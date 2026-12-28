@@ -5,7 +5,7 @@
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, TENSOR_RANK_KEYS, viewPages } from './calcKeys.ts'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, TENSOR_KEYS, TENSOR_RANK_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
 import { VIEW_FEATURES } from './views/features.ts'
 import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
@@ -45,7 +45,7 @@ function convert(insert: string): string | null {
 const allKeys: AnyKey[] = [
   ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...CALC_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()),
-  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...TENSOR_RANK_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
+  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...TENSOR_KEYS.flat(), ...TENSOR_RANK_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...SPECIAL_PAGES.flatMap((p) => p.keys),
   ...SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))),
 ]
@@ -92,7 +92,7 @@ const MOST = 8
 for (const k of allKeys) {
   if (typeof k !== 'string' && Array.isArray(k.variants) && k.variants.length > MOST) fail(`${k.label ?? k.latex} の長押しの候補が ${k.variants.length} 個（${MOST} 個まで。仲間のキーに分けるか、例はサンプルへ）`)
 }
-for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }, { title: 'テンソルの階数', rows: TENSOR_RANK_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
+for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }, { title: 'テンソル', rows: TENSOR_KEYS }, { title: 'テンソルの階数', rows: TENSOR_RANK_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
 for (const page of CALC_PAGES) {
   page.rows.forEach((row, i) => { if (row.length > 9) fail(`∑∫∈ の ${page.title} の ${i + 1} 段目: ${row.length} 個`) })
 }
@@ -110,8 +110,8 @@ for (const page of viewAll) {
 // 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
 const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
 if (otherPages.length + viewAll.length - matrixViews.length - calcViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
-// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数・テンソルの階数の 7 頁 ＋ 分野の頁
-if (7 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数・テンソル・テンソルの階数の 8 頁 ＋ 分野の頁
+if (8 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
 for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} がキーボードに出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方

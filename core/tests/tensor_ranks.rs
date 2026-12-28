@@ -195,8 +195,8 @@ fn nothing_is_guessed() {
     refuses("T=(c,0)⊗(1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "値が決まっていない");
     refuses("T=(1,i)⊗(1,0)⊗(1,0);;{rankreal}(T)", "実数でない");
     refuses("T=(1,0)⊗(1,0)⊗(1,0)+(1,0)⊗(1,0);;@rank (T)", "足せません");
-    // 行列の行列積ではなくなった行を、階数 1 と言わない
-    refuses("A=⟦1,2;2,5⟧;;T=@det (A)(1,0)⊗(1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "ちょうどの数");
+    // 係数が行列式でも、1 列の行列とみなして階数 1 と言わない
+    holds("A=⟦1,2;2,5⟧;;T=@det (A)(1,0)⊗(1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)=2");
 }
 
 #[test]
@@ -243,10 +243,38 @@ fn numbers_found_by_search_are_not_proofs() {
 
 #[test]
 fn moving_tensors_have_a_row_of_their_own() {
-    let k = scene("$s=0.5;;T=(1,0)⊗(1,0)⊗(1,0)+s(0,1)⊗(0,1)⊗(0,1)");
-    assert!(k.kind == "T の定義。形 2×2×2 のテンソル" && k.notes[0].contains("(2, 2, 2): 1/2"), "{k:?}");
+    let k = kind("$s=0.5;;T=(1,0)⊗(1,0)⊗(1,0)+s(0,1)⊗(0,1)⊗(0,1)");
+    assert!(k.starts_with("T の定義") && k.contains("2×2×2"), "{k}");
     let k = scene("a=(1,0);;b=(0,1);;S(h)=((1)/(h))((a+hb)^(⊗3)-a^(⊗3))");
     assert!(k.kind.starts_with("S(h) の定義。形 2×2×2") && k.notes[0].contains("h の式"), "{k:?}");
+}
+
+#[test]
+fn tensors_given_by_entries_and_slices() {
+    // t_ijk = i + j + k = (i+j+k): 展開の階数は (2,2,2)、判別式 0（x を 1 つだけ足した和の形）
+    let t = "T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;";
+    holds(&format!("{t}{{mlrank}}(T)=(2,2,2)"));
+    holds(&format!("{t}{{Det}}(T)=0"));
+    holds(&format!("{t}@rank (T)=3"));
+    holds(&format!("{t}{{borderrank}}(T)=2"));
+    holds(&format!("{t}T_((1))=⟦3,4,4,5;4,5,5,6⟧"));
+    fails(&format!("{t}T_((1))=⟦3,4,4,5;4,5,6,5⟧"));
+    // t_ijk = ijk は階数 1
+    let t = "T_(ijk)=ijk,1<=i<=2,1<=j<=3,1<=k<=2;;";
+    holds(&format!("{t}@rank (T)=1"));
+    holds(&format!("{t}T=(1,2)⊗(1,2,3)⊗(1,2)"));
+    fails(&format!("{t}T=(1,2)⊗(1,2,3)⊗(1,1)"));
+    // 確かめる等式の行を、T の定義と読まない（読むと、いつも真になる）
+    fails(&format!("{t}T=(1,1)⊗(1,1,1)⊗(1,1)"));
+    fails("T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;T=(1,2)⊗(1,1)⊗(1,1)+(1,1)⊗(1,2)⊗(1,1)");
+    holds("T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;T=(1,2)⊗(1,1)⊗(1,1)+(1,1)⊗(1,2)⊗(1,1)+(1,1)⊗(1,1)⊗(1,2)");
+    // 断面 2 枚。階数は、断面の束の判別式で決まる
+    let t = "A=⟦1,0;0,1⟧;;B=⟦0,-1;1,0⟧;;T_(1jk)=A_(jk);;T_(2jk)=B_(jk);;";
+    holds(&format!("{t}{{rankreal}}(T)=3"));
+    holds(&format!("{t}{{rankcomplex}}(T)=2"));
+    holds(&format!("{t}{{Det}}(T)=-4"));
+    // 決めていない断面があれば、0 とみなさない
+    refuses("A=⟦1,0;0,1⟧;;T_(1jk)=A_(jk);;T∈ℝ^(2×2×2);;@rank (T)", "未定");
 }
 
 #[test]

@@ -214,7 +214,7 @@ pub(crate) fn unfolding(t: &Given, axis: usize) -> Result<(String, String), Stri
     }
     let m = core::unfolding(&t.shape, &t.items, axis - 1);
     let text = m.a.chunks(m.cols.max(1)).map(|r| r.iter().map(Rad::engine).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";");
-    Ok((format!("⟦{text}⟧"), format!("{} の軸 {axis} の展開: 行が {axis} 番目の番号、列は {}", t.called(), order(&t.shape, axis - 1))))
+    Ok((format!("⟦{text}⟧"), format!("{} の軸 {axis} の展開: 行が {axis} 番目の番号、列は{}", t.called(), order(&t.shape, axis - 1))))
 }
 
 /// 列の並べ方: 残りの番号の組を、後ろの番号から先に動かした順

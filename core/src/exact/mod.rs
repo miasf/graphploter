@@ -424,6 +424,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::tensor_ranks::rows::report(source, params) {
         return rep;
     }
+    // 添字つきのテンソルの行
+    if let Some(rep) = crate::views::tensors::report(source) {
+        return rep;
+    }
     // 外積代数の行（文書 40 の EA1・EA2）
     if let Some(rep) = crate::views::exterior::report(source, params) {
         return rep;

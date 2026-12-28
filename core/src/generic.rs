@@ -256,13 +256,6 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 
 /// [`open`] の、矢印の並びを分けた後: 群・環の行
 fn open_structures(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
-    // テンソルの階数・展開・超行列式の行（tensors/ranks/）。値の決まる命令は、数・行列の文に
-    if let Some(read) = crate::tensor_ranks::rows::open(src, rows, params)? {
-        let out = open_structures(&read.src, rows, params)?.unwrap_or(read.src);
-        also(Vec::new(), read.uses);
-        read.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
-        return Ok(Some(out));
-    }
     // H ≤ G・G ↷ X の行があれば、同じ G = ℤ/nℤ でも群として使っている。G/H・|X/G| は、群の読みが先
     if src.lines().chain(rows.iter().map(String::as_str)).any(crate::groups::as_group) {
         let read = crate::groups::open(src, rows, params)?;
@@ -694,6 +687,19 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // テンソルの階数・展開・超行列式の行（tensors/ranks/）。値の決まる命令は、数・行列の文に。テンソルの行が書き換わる前に
+    let Some(read) = crate::tensor_ranks::rows::open(src, rows, params)? else { return install_tensors(src, rows, params) };
+    let out = install_tensors(&read.src, rows, params)?;
+    also(Vec::new(), read.uses);
+    read.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
+    Ok(out)
+}
+
+/// [`install_opened`] の、階数の行を開いた後
+fn install_tensors(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 添字つきのテンソルの行（番号の i を虚数単位と、⊗ を行列の積と読む前に）
+    let (tensors, _within) = crate::tensors::open(src, rows, params)?;
+    let src = tensors.as_deref().unwrap_or(src);
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
     let odes = crate::views::states::numbered::open(src, rows, params);

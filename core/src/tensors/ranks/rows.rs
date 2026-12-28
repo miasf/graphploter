@@ -100,6 +100,8 @@ struct Sheet<'a> {
     /// 標準基底 $e_i$ と読んだか
     units: Cell<bool>,
     deep: Cell<usize>,
+    /// 土台に、この一覧を読ませたか
+    opened: Cell<bool>,
 }
 
 /// 値の定義 `T=…` の右辺（右に、もう 1 つ関係のある行は定義でない）
@@ -136,7 +138,13 @@ impl<'a> Sheet<'a> {
     fn new(lines: Vec<&'a str>, params: &'a Params) -> Sheet<'a> {
         let functions = lines.iter().filter_map(|l| function(l)).map(|f| f.0).collect();
         let basis = lines.iter().filter(|l| l.contains('⊗')).filter_map(|l| Scan::new(l)).flat_map(|s| s.names()).filter_map(|n| unit(&n)).max().unwrap_or(2).max(2);
-        Sheet { lines, params, functions, basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0) }
+        Sheet { lines, params, functions, basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) }
+    }
+
+    /// 名前を決める行（`T=…` か `T_(…)=…` の、いちばん先のもの）
+    fn owner(&self, name: &str) -> Option<&'a str> {
+        let parts = format!("{}_(", crate::generic::written(name));
+        self.lines.iter().copied().find(|l| l.contains('=') && (l.starts_with(&parts) && !l.starts_with(&format!("{parts}(")) || definition(l).is_some_and(|d| d.0 == name)))
     }
 
     fn value_of(&self, text: &str) -> Result<Value, Halt> {
@@ -146,6 +154,37 @@ impl<'a> Sheet<'a> {
 
     fn uses(&self) -> Vec<String> {
         self.used.borrow().iter().cloned().collect()
+    }
+
+    /// 成分・断面・縮約で決めたテンソルの値（[`crate::tensors::read`]）。軸 3 本からの、全部の成分が決まったものだけ
+    fn founded(&self, text: &str) -> Result<Option<Value>, Halt> {
+        if !self.opened.replace(true) {
+            // 一覧を読ませる（ほかの行は書き換えない）。読めない行の誤りは、その行を読むときに出る
+            let _ = crate::tensors::open(&self.lines.join("\n"), &mut [text.to_string()], self.params);
+        }
+        let t = match crate::tensors::read(text) {
+            Some(Ok(t)) if t.axes() >= 3 => t,
+            // 行列・ベクトルは、今までの道
+            _ => return Ok(None),
+        };
+        if t.count() > crate::exact::num::Int::from(100_000) {
+            return Err(Halt::Fail(answers::LARGE.into()));
+        }
+        let cells = t.cells().map_err(|e| Halt::Fail(e.text()))?;
+        self.names_in(text);
+        Ok(Some(Value::of_cells(t.shape().to_vec(), &cells)))
+    }
+
+    /// 式と、その中の名前の定義の行に出てくる、決めてある名前を「使った」に数える
+    fn names_in(&self, text: &str) {
+        let mut wanted: Vec<String> = Scan::new(text).map(|s| s.names()).unwrap_or_default();
+        while let Some(n) = wanted.pop() {
+            let head = |l: &&&str| Scan::new(l).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if *v == n));
+            let owners: Vec<&&str> = self.lines.iter().filter(head).filter(|l| l.contains('=')).collect();
+            if (self.params.contains_key(&n) || !owners.is_empty()) && self.used.borrow_mut().insert(n.clone()) {
+                wanted.extend(owners.iter().filter_map(|l| Scan::new(l)).flat_map(|s| s.names()));
+            }
+        }
     }
 
     /// 計算できない理由を言うのは、⊗ の出てくる式だけ（ほかの式の誤りは、今までの道が言う）
@@ -201,7 +240,11 @@ impl<'a> Sheet<'a> {
     /// 引数のテンソル。`least` は軸の数の下限（2 なら、行列も）
     fn tensor(&self, text: &str, least: usize) -> Result<(Value, Option<Given>), Halt> {
         let v = match self.value_of(text) {
-            Err(Halt::Not) if least == 2 => self.matrix(text)?,
+            Err(Halt::Not) => match self.founded(text)? {
+                Some(v) => v,
+                None if least == 2 => self.matrix(text)?,
+                None => return Err(Halt::Not),
+            },
             Err(Halt::Fail(e)) => return Err(if self.ours(text) { Halt::Fail(e) } else { Halt::Not }),
             v => v?,
         };
@@ -220,7 +263,14 @@ impl Names for Sheet<'_> {
             self.used.borrow_mut().insert(name.into());
             return Ok(Some(Value::fixed(Vec::new(), vec![c])));
         }
-        if let Some((_, body)) = self.lines.iter().filter_map(|l| definition(l)).find(|d| d.0 == name) {
+        // 成分・断面で決めたテンソル `T_(ijk)=…` は、土台から。決めるのはいちばん先の行だけで、後の `T=…` は確かめる等式
+        let owner = self.owner(name);
+        if owner.is_some_and(|l| definition(l).is_none()) {
+            if let Some(v) = self.founded(&crate::generic::written(name))? {
+                return Ok(Some(v));
+            }
+        }
+        if let Some((_, body)) = owner.and_then(definition) {
             if self.deep.get() > 24 {
                 return Err(Halt::Not);
             }
@@ -770,7 +820,7 @@ fn decomposed(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     }
     let Some((l, Sign::Eq, r)) = sides(line) else { return Ok(None) };
     // この行が T を決める行なら、比べる相手は無い。左が 1 つの名前でない等式は、今までの道
-    let owner = definition(line).and_then(|(n, _)| sheet.lines.iter().find(|x| definition(x).is_some_and(|d| d.0 == n)));
+    let owner = definition(line).and_then(|(n, _)| sheet.owner(&n));
     if owner.is_none_or(|x| x.trim() == line.trim()) {
         return Ok(None);
     }
@@ -784,24 +834,18 @@ fn decomposed(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     Ok(Some(scene(answers::written(&a, &b, count)?)))
 }
 
-/// 成分がスライダーか引数で動く、軸が 3 本以上のテンソルの定義の行 `T=a⊗a⊗a+s b⊗b⊗b`・`S(h)=…`（成分が数だけの行は、今までの道が読む）
+/// 引数で動く、軸が 3 本以上のテンソルの定義の行 `S(h)=…`（引数の無い定義は [`crate::tensors`] が読む）
 fn moving(line: &str, sheet: &Sheet) -> Option<(String, Scene)> {
     if !line.contains('⊗') {
         return None;
     }
-    let (name, shown, body) = match (definition(line), function(line)) {
-        (Some((n, body)), _) => (n.clone(), screen_name(&n), body),
-        (None, Some((n, args, body))) => (n.clone(), format!("{}({})", screen_name(&n), args.iter().map(|a| screen_name(a)).collect::<Vec<_>>().join(", ")), body),
-        _ => return None,
-    };
+    let (name, args, body) = function(line)?;
     let v = sheet.value_of(&body).ok().filter(|v| v.shape.len() >= 3)?;
-    let slides = sheet.used.borrow().iter().any(|n| sheet.params.contains_key(n));
-    let mut out = Scene::new(format!("{shown} の定義。形 {} のテンソル", answers::size(&v.shape)));
-    match v.constants() {
-        Ok(_) if !slides || sheet.units.get() => return None,
-        Ok(items) => out.note(format!("0 でない成分は {}", nonzero(&Given { name: String::new(), shape: v.shape.clone(), items }))),
-        Err(left) => out.note(format!("成分は {} の式", left.iter().map(|n| screen_name(n)).collect::<Vec<_>>().join("・"))),
-    }
+    let mut out = Scene::new(format!("{}({}) の定義。形 {} のテンソル", screen_name(&name), args.iter().map(|a| screen_name(a)).collect::<Vec<_>>().join(", "), answers::size(&v.shape)));
+    out.note(match v.constants() {
+        Ok(items) => format!("0 でない成分は {}", nonzero(&Given { name: String::new(), shape: v.shape.clone(), items })),
+        Err(left) => format!("成分は {} の式", left.iter().map(|n| screen_name(n)).collect::<Vec<_>>().join("・")),
+    });
     Some((name, out))
 }
 
@@ -820,7 +864,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let [h, to] = &args[..] else { return Ok(None) };
     // スライダーと同じ名前でも、束縛した h は文字のまま（値を入れない）
     let hidden: Params = sheet.params.iter().filter(|p| p.0 != h).map(|(k, v)| (k.clone(), *v)).collect();
-    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0) };
+    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) };
     if to.trim() != "0" || !Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_)))) {
         return Ok(None);
     }
@@ -932,7 +976,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         }
     }
     // 同じ名前の関数を自分で決めていれば、そちら。引数がほかの行で決めた名前（Det(T)=0 の T）なら、定義でなく等式
-    let given = |n: &String| lines.iter().filter_map(|l| definition(l)).any(|d| d.0 == *n);
+    let given = |n: &String| lines.iter().any(|l| (l.contains('=') || l.contains('∈')) && Scan::new(l).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if v == n)));
     if lines.iter().filter(|l| l.starts_with('{')).filter_map(|l| function(l)).any(|f| NAMES.iter().any(|n| n.0.trim_matches(['{', '}']) == f.0) && !f.1.iter().any(given)) {
         return Ok(None);
     }
