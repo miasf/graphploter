@@ -99,18 +99,18 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '制御点を 1 つ動かしたとき、どこまで動くか — 同じ 6 つの点から、ベジエ曲線は全体が、B スプラインは近くだけが動く（効く所が太い線）。点 P₂ をつまむか、式の下の棒（選んだ点での重み。和は 1）をたたいて比べる',
+      label: '制御点を 1 つ動かしたとき、どこまで動くか — 同じ 8 つの点から、ベジエ曲線は全体が、B スプラインは近くだけが動く（効く所が太い線）。点 P₂ をつまむか、式の下の棒（選んだ点での重み。和は 1）をたたいて比べる',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-0.8, 6.8, -2.6, 3.4] },
+      view: { dims: 3, half: 4, xy: [-0.6, 7.8, -2.4, 3.6] },
       items: [
-        { latex: 'a=3', param: 'a', options: slider(0, 6, 0.1) },
+        { latex: 'a=2.5', param: 'a', options: slider(0, 7, 0.1) },
         { latex: 'b=3', param: 'b', options: slider(-2, 3, 0.1) },
-        ...['P_0=\\left(0,0\\right)', 'P_1=\\left(1,2\\right)', 'P_2=\\left(a,b\\right)', 'P_3=\\left(4,-1\\right)', 'P_4=\\left(5,2\\right)', 'P_5=\\left(6,0\\right)'].map((latex) => ({ latex, options: HIDDEN })),
+        ...['P_0=\\left(0,0\\right)', 'P_1=\\left(1,2\\right)', 'P_2=\\left(a,b\\right)', 'P_3=\\left(3,-1\\right)', 'P_4=\\left(4,1\\right)', 'P_5=\\left(5,2\\right)', 'P_6=\\left(6,-1\\right)', 'P_7=\\left(7,0\\right)'].map((latex) => ({ latex, options: HIDDEN })),
         { latex: String.raw`B_i^n\left(t\right)=\binom{n}{i}t^i\left(1-t\right)^{n-i}`, options: HIDDEN },
-        { latex: String.raw`\sum_{i=0}^{5}B_i^5\left(t\right)P_i\ \left(0\le t\le1\right)`, options: { color: RED, view: { exMode: 'sum', exK: 2 } } },
+        { latex: String.raw`\sum_{i=0}^{7}B_i^7\left(t\right)P_i\ \left(0\le t\le1\right)`, options: { color: RED, view: { exMode: 'sum', exK: 2 } } },
         { latex: String.raw`N_{i,0}\left(t\right)=\begin{cases}1&i\le t<i+1\\0&\text{otherwise}\end{cases}`, options: HIDDEN },
         { latex: String.raw`N_{i,p}\left(t\right)=\frac{t-i}{p}N_{i,p-1}\left(t\right)+\frac{i+p+1-t}{p}N_{i+1,p-1}\left(t\right)`, options: HIDDEN },
-        { latex: String.raw`\sum_{i=0}^{5}N_{i,3}\left(t\right)P_i\ \left(3\le t<6\right)`, options: { color: BLUE, view: { exMode: 'sum', exK: 2 } } },
+        { latex: String.raw`\sum_{i=0}^{7}N_{i,3}\left(t\right)P_i\ \left(3\le t<8\right)`, options: { color: BLUE, view: { exMode: 'sum', exK: 2 } } },
       ],
     },
     {

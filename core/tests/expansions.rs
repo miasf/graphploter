@@ -97,6 +97,30 @@ fn each_weight_belongs_to_its_polynomials() {
 }
 
 #[test]
+fn orthogonality_for_every_pair_of_a_finite_set() {
+    let set = "⦃0,1,2,3⦄";
+    right(&format!("@forall(m∈{set}) @forall(n∈{set}) m≠n⇒ @int(x,-1,1)(P_(m)(x)P_(n)(x)) =0"));
+    wrong(&format!("@forall(m∈{set}) @forall(n∈{set}) @int(x,-1,1)(P_(m)(x)P_(n)(x)) =0"));
+    right(&format!("@forall(n∈{set}) @int(x,-1,1)(P_(n)(x)^(2)) =((2)/(2n+1))"));
+    // 重みの無いチェビシェフは、直交しない組がある
+    let k = kind(&format!("@forall(m∈{set}) @forall(n∈{set}) m≠n⇒ @int(x,-1,1)(T_(m)(x)T_(n)(x)) =0"));
+    assert!(k.starts_with("成り立たない（偽）") && k.contains("反例"), "{k}");
+    right(&format!("@exists(n∈{set}) @int(x,-1,1)(P_(n)(x)) =2"));
+    wrong(&format!("@exists(n∈{set}) @int(x,-1,1)(P_(n)(x)) =1"));
+}
+
+#[test]
+fn slopes_of_named_polynomials() {
+    // P_2'(x) = 3x、T_3''(x) = 24x
+    right("P_2'(1)=3");
+    wrong("P_2'(1)=2");
+    right("T_3''(1)=24");
+    right("$n=2;;P_(n)'(1)=3");
+    // 自分で決めた P は、そのまま
+    right("P_(n)(x)=nx^(2);;P_3'(1)=6");
+}
+
+#[test]
 fn squares_of_coefficients_are_the_length_only_when_orthonormal() {
     // |x|² の積分は 2/3。a_0² + a_2² = 1/2 + 5/32 = 21/32
     right("a_(n)= sqrt(((2n+1)/(2))) @int(x,-1,1)(abs(x)P_(n)(x));; @sum(n,0,2) a_(n)^(2)=((21)/(32))");

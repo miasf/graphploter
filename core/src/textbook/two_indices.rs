@@ -187,6 +187,8 @@ struct Book<'a> {
     families: BTreeMap<(String, bool), Family>,
     /// 決まっている名前（$j$・$Y$ を特殊関数と読まない）
     defined: Vec<String>,
+    /// 番号 1 つの関数 `P_(n)(x)=…` の名前
+    numbered: Vec<String>,
     /// 作った隠れた定義（名前 → 行。作っている途中は空の文）
     made: BTreeMap<String, String>,
     /// これまでに使った名前とスライダー
@@ -209,7 +211,7 @@ impl Book<'_> {
 
     /// 文の中の使い方を全部、隠れた名前の呼び出しに（変わらなければ None）
     fn rewrite(&mut self, text: &str) -> Result<Option<String>, String> {
-        if !text.contains("_(") && !text.contains("^(") {
+        if !text.contains("_(") && !text.contains("^(") && !text.contains("'(") && !text.contains("Y_") {
             return Ok(None);
         }
         let Some(s) = Scan::new(text) else { return Ok(None) };
@@ -253,6 +255,9 @@ impl Book<'_> {
     fn special(&mut self, s: &Scan, k: usize) -> Result<Option<(Option<String>, usize)>, String> {
         let free = |n: &str, book: &Self| !book.defined.iter().any(|d| d == n) && !book.params.contains_key(n);
         let Some(Tok::Var(v)) = s.tok(k) else { return Ok(None) };
+        if let Some(found) = self.primed(s, k)? {
+            return Ok(Some(found));
+        }
         // Y_{21}(θ,φ): 数字 2 つは ℓ と m
         if let (Some([l, m]), Some(Tok::LParen)) = (v.strip_prefix('Y').and_then(|d| <[char; 2]>::try_from(d.chars().collect::<Vec<_>>()).ok()).filter(|d| d.iter().all(char::is_ascii_digit)), s.tok(k + 1)) {
             let Some(close) = s.close(k + 1) else { return Ok(None) };
@@ -286,6 +291,26 @@ impl Book<'_> {
         let ([l, m], [a, b]) = (index.as_slice(), args.as_slice()) else { return Ok(None) };
         let (a, b) = (self.opened(a)?, self.opened(b)?);
         Ok(Some((Some(format!("Y_({l})^({m})({a},{b})")), close + 1)))
+    }
+
+    /// 決めていない名前の $P_2'(x)$・$J_n''(x)$（番号が決まるとき）: 番号を入れた 1 変数の関数にして、そのプライムに
+    fn primed(&mut self, s: &Scan, k: usize) -> Result<Option<(Option<String>, usize)>, String> {
+        let Some(Tok::Var(v)) = s.tok(k) else { return Ok(None) };
+        let cut = v.len() - v.bytes().rev().take_while(u8::is_ascii_digit).count();
+        let (name, next) = (&v[..cut], if s.tok(k + 1) == Some(&Tok::Sub) { s.close(k + 2).map(|e| e + 1) } else { Some(k + 1) });
+        let Some(next) = next.filter(|n| s.tok(*n) == Some(&Tok::Prime)) else { return Ok(None) };
+        let after = s.after_primes(next);
+        let index = if s.tok(k + 1) == Some(&Tok::Sub) { s.chars(s.end(k + 2), s.start(next - 1)) } else { v[cut..].to_string() };
+        let taken = |n: &str| self.defined.iter().any(|d| d == n) || self.params.contains_key(n);
+        // 番号の付いた関数 P_n(x)=… を自分で決めていれば、その P_3′
+        let known = self.numbered.iter().any(|d| d == name) || !taken(name) && crate::parser::special_sub(name, true, false, 1).is_some();
+        if name.is_empty() || index.is_empty() || s.tok(after) != Some(&Tok::LParen) || !known || v != name && taken(v) {
+            return Ok(None);
+        }
+        let Some(n) = self.value(&index) else { return Ok(None) };
+        let hidden = format!("{name}{MARK}{}{MARK}", n.to_string().replace('-', "m"));
+        self.made.entry(hidden.clone()).or_insert_with(|| format!("{}(s)={name}_({n})(s)", written(&hidden)));
+        Ok(Some((Some(format!("{}{}", written(&hidden), "'".repeat(after - next))), after)))
     }
 
     /// 番号 `text` の値（数とスライダーだけなら）
@@ -392,7 +417,7 @@ impl Book<'_> {
 /// 式の一覧 `lines` とこれから読む行 `rows` を書き直す（変わらなければ None）
 pub(super) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Result<Option<Vec<String>>, String> {
     let all = || lines.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim()));
-    let special = |l: &str| l.contains("j_(") && l.contains(',') || l.contains("Y_");
+    let special = |l: &str| l.contains("j_(") && l.contains(',') || l.contains("Y_") || l.contains('_') && l.contains("'(");
     let raised = |l: &str| l.contains("^(") && l.contains(")(");
     if !all().any(|l| special(l) || l.contains("_(") && l.contains(',') || raised(l)) {
         return Ok(None);
@@ -467,13 +492,27 @@ pub(super) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Re
     let naming = |l: &str| {
         let s = Scan::new(l.split_once('=')?.0)?;
         let Some(Tok::Var(v)) = s.tok(0) else { return None };
+        // P_2'(1)=3 は、値の主張
+        if s.tok(s.after_primes(0) - 1) == Some(&Tok::Prime) {
+            return None;
+        }
         let claimed = matches!(v.as_str(), "j" | "Y") && s.tok(1) == Some(&Tok::Sub) && clause(l).is_none_or(|c| c.2.slots.iter().all(|s| matches!(s, Slot::Number(_)))) && s.close(2).is_some_and(|end| s.arguments(2, end).len() == 2);
         (!claimed).then(|| v.clone())
     };
     families.retain(|(n, _), f| f.arity > 0 || !matches!(n.as_str(), "j" | "Y"));
     heads.retain(|h| families.contains_key(&h.1));
     let defined = all().filter_map(naming).collect();
-    let mut book = Book { params, families, defined, made: BTreeMap::new(), used: Vec::new(), told: Vec::new() };
+    let numbered = all()
+        .filter(|l| l.contains("_(") && l.contains(")("))
+        .filter_map(Scan::new)
+        .filter_map(|s| {
+            let Some(Tok::Var(v)) = s.tok(0) else { return None };
+            let (end, last) = (s.close(2)?, s.close(s.close(2)? + 1)?);
+            let one = |a: usize, b: usize| letter(&s.chars(s.end(a), s.start(b))).is_some();
+            (s.tok(1) == Some(&Tok::Sub) && s.tok(end + 1) == Some(&Tok::LParen) && one(2, end) && one(end + 1, last) && s.tok(last + 1) == Some(&Tok::Rel(Rel::Eq))).then(|| v.clone())
+        })
+        .collect();
+    let mut book = Book { params, families, defined, numbered, made: BTreeMap::new(), used: Vec::new(), told: Vec::new() };
     let mut changed = !heads.is_empty();
     let mut out: Vec<String> = Vec::new();
     for l in lines {
@@ -543,7 +582,8 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if !text.contains("_(") && !text.contains("^(") {
         return Ok(Shaped::No);
     }
-    let Some((name, _, c)) = clause(text) else { return Ok(Shaped::No) };
+    // 番号が文字の族は、`index_rows` がもう `@indexed(…)` に直している
+    let Some((name, _, c)) = clause(text).filter(|_| !text.contains("@indexed(")) else { return Ok(Shaped::No) };
     if c.args.is_empty() || c.slots.iter().all(|s| matches!(s, Slot::Number(_))) {
         return Ok(Shaped::No);
     }

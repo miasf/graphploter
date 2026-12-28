@@ -10,6 +10,7 @@ pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
 pub(crate) mod closed;
+mod each;
 mod eval;
 mod induction;
 mod integral;
@@ -308,7 +309,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
             Some((t, shown)) => Answer::Known(t, shown),
-            None => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+            None => match periodic::decide(f, params).or_else(|| nowhere(f, params)) {
+                Some(t) => Answer::Known(t, Vec::new()),
+                // 書き並べた集合の元を 1 つずつ入れて、厳密値の道で
+                None => crate::expand::isolated(|| each::decide(f, params)).map_or(found.answer, |(t, shown)| Answer::Known(t, shown)),
+            },
         },
         known => known,
     };
