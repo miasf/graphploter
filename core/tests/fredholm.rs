@@ -321,3 +321,13 @@ fn ordinary_integrals_are_left_alone() {
     all(&["F(x)=@int(t,0,1)(x t)"], &[("F(2)=1", true), ("F(2)=2", false)]);
     all(&["u(x)=x^(2)"], &[("u(1/2)-@int(y,0,1)(u(y))=-1/12", true), ("u(1/2)-@int(y,0,1)(u(y))=1/12", false)]);
 }
+
+/// 分かれる核でも、答えの式が長くなりすぎるときは近似で（計算を止めない）。別に組んだ求積の値と比べる
+#[test]
+fn long_exact_answers_become_approximate() {
+    let row = "u(x)=1+@int(y,0,1)((cos (x-y)+cos (2x-2y)+cos (3x-3y))u(y))";
+    says(&[row], &["近似", "6 個の a(x)b(y)", "長すぎる"]);
+    all(&[row], &[("abs(u(0)+0.16011326696)<10^(-8)", true), ("u(0)>0", false)]);
+    // 周期の 1 周なら、どの積の積分も π か 0 で、厳密に: 1 + 右辺の積分が 0 なので u = 1
+    says(&["u(x)=1+@int(y,0,2 pi )((cos (x-y)+cos (2x-2y))u(y))"], &["4 個の a(x)b(y)", "厳密"]);
+}

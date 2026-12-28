@@ -240,8 +240,13 @@ impl Near {
         self.residual() * self.growth.max(1.0) / self.size
     }
 
-    pub fn note(&self, name: &str) -> String {
-        format!("近似: 核が a(x)b(y) の有限個の和に分かれないので、{} 個の点で式が成り立つ {name} を求めました。解くのに使っていない {} 点での残差は最大 {}", self.basis.len(), self.probes, small(self.residual()))
+    /// `parts` は、核が a(x)b(y) の和に分かれたときの項の数
+    pub fn note(&self, name: &str, parts: Option<usize>) -> String {
+        let why = match parts {
+            None => "核が a(x)b(y) の有限個の和に分かれない".to_string(),
+            Some(n) => format!("核は {n} 個の a(x)b(y) の和だが、答えの式が書けないか長すぎる"),
+        };
+        format!("近似: {why}ので、{} 個の点で式が成り立つ {name} を求めました。解くのに使っていない {} 点での残差は最大 {}", self.basis.len(), self.probes, small(self.residual()))
     }
 }
 

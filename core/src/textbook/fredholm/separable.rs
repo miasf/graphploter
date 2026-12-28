@@ -243,6 +243,71 @@ pub(super) fn parts(f: &Found, params: &Params) -> Option<Parts> {
     .0
 }
 
+/// 消去を途中で止めたわけ
+enum Halt {
+    /// 割る数が 0 かが決まらない
+    Undecided,
+    /// 式が長くなりすぎる
+    Long,
+}
+
+/// 消去で掛けてよい 2 つの式の大きさの積（cos 1・e のように関係の無い数が並ぶと、消すたびに掛け算で長くなる）
+const LONG: usize = 2_000;
+
+/// 右端の列（右辺）つきの行列の、簡約した形と、割った列。右辺の列でも割れれば、式が食い違っている
+fn reduced(m: EMat) -> Result<(EMat, Vec<usize>), Halt> {
+    if m.a.iter().all(|t| t.as_rat().is_some()) {
+        return Ok(rref(&m));
+    }
+    let (rows, cols) = (m.rows, m.cols);
+    let mut a = m;
+    let mut pivots = Vec::new();
+    let zero = |t: &Term| if t.is_zero() { Some(true) } else { ball::is_zero(t, &mut Vec::new()) };
+    for c in 0..cols {
+        let r = pivots.len();
+        let mut found = None;
+        for i in r..rows {
+            if !zero(a.at(i, c)).ok_or(Halt::Undecided)? {
+                // 短い式で割る
+                if found.is_none_or(|p: usize| a.at(i, c).size() < a.at(p, c).size()) {
+                    found = Some(i);
+                }
+            } else {
+                a.a[i * cols + c] = Term::zero();
+            }
+        }
+        let Some(p) = found else { continue };
+        for j in 0..cols {
+            a.a.swap(p * cols + j, r * cols + j);
+        }
+        let by = a.at(r, c).clone();
+        for j in 0..cols {
+            a.a[r * cols + j] = if j == c { Term::one() } else { div(a.at(r, j).clone(), by.clone()) };
+        }
+        for i in (0..rows).filter(|i| *i != r) {
+            let f = a.at(i, c).clone();
+            if f.is_zero() {
+                continue;
+            }
+            for j in c..cols {
+                let own = a.at(r, j).clone();
+                if own.is_zero() {
+                    continue;
+                }
+                if f.size().saturating_mul(own.size()) > LONG || crate::exact::exhausted() {
+                    return Err(Halt::Long);
+                }
+                a.a[i * cols + j] = if j == c { Term::zero() } else { expanded(&add(vec![a.at(i, j).clone(), neg(mul(vec![f.clone(), own]))])) };
+            }
+        }
+        pivots.push(c);
+        if pivots.len() == rows {
+            break;
+        }
+    }
+    Ok((a, pivots))
+}
+
 /// 見やすい形にそろえた式
 fn tidy(t: Term) -> Term {
     let flat = expanded(&t);
@@ -267,24 +332,14 @@ pub(super) fn answer(f: &Found, p: &Parts, params: &Params) -> Option<Answer> {
             if r == s { add(vec![Term::one(), v]) } else { v }
         };
         let square = EMat { rows: n, cols: n, a: (0..n * n).map(|k| entry(k / n, k % n)).collect() };
-        let det = if n == 0 { Term::one() } else { crate::exact::matrix::det(&square).ok()? };
         let sum = |c: &[Term]| mul(vec![lambda.clone(), add(c.iter().zip(&p.pairs).map(|(c, (a, _))| mul(vec![c.clone(), a.clone()])).collect())]);
         let with = |c: &[Term]| tidy(add(vec![g.clone(), expanded(&sum(c))]));
-        match ball::is_zero(&det, &mut Vec::new()) {
-            None => return Some(Answer::Unsure { why: format!("λ が固有値の逆数にちょうど重なるかを、{n} 元の連立 1 次方程式の行列式の値から決められません") }),
-            Some(false) if n <= 1 => {
-                let c: Vec<Term> = right.iter().map(|r| div(r.clone(), det.clone())).collect();
-                let u = with(&c);
-                let (text, latex) = shown(&u, &f.eq.var);
-                return Some(Answer::Exact { text, latex, terms: n });
-            }
-            _ => {}
-        }
         let aug = EMat { rows: n, cols: n + 1, a: (0..n).flat_map(|r| (0..n).map(|s| square.at(r, s).clone()).chain([right[r].clone()]).collect::<Vec<_>>()).collect() };
-        let (m, pivots) = rref(&aug);
-        if crate::exact::exhausted() {
-            return None;
-        }
+        let (m, pivots) = match reduced(aug) {
+            Ok(r) => r,
+            Err(Halt::Undecided) => return Some(Answer::Unsure { why: format!("λ が固有値の逆数にちょうど重なるかを、{n} 元の連立 1 次方程式の値から決められません") }),
+            Err(Halt::Long) => return None,
+        };
         if pivots.contains(&n) {
             return Some(Answer::Nothing { why: format!("λ が固有値の逆数で、{n} 元の連立 1 次方程式が食い違います") });
         }

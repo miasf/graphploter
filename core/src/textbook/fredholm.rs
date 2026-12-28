@@ -629,7 +629,7 @@ fn written(f: &Rc<Found>, sheet: &Sheet, notes: &mut Vec<String>) -> String {
     let (u, x) = (crate::views::written(&f.eq.unknown), crate::views::written(&f.eq.var));
     let (body, own) = match &f.answer {
         Answer::Exact { text, terms, .. } => (Some(text.clone()), format!("核は {terms} 個の a(x)b(y) の和なので、積分 {terms} 個を未知数にした {terms} 元の連立 1 次方程式で厳密に解きました")),
-        Answer::Near(n) => (Some(format!("{NEAR}{},{X})", name_of_found(f))), n.note(&f.eq.unknown)),
+        Answer::Near(n) => (Some(format!("{NEAR}{},{X})", name_of_found(f))), n.note(&f.eq.unknown, f.parts.as_ref().map(|p| p.pairs.len()))),
         _ => (None, String::new()),
     };
     let text = match body {
