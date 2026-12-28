@@ -2,7 +2,7 @@
 //! 像の線の上に、来る元の**個数** $N(y)$ の段と、**密度** $\sum\frac{p(x)}{\lvert g'(x)\rvert}$ の曲線を並べる（個数だけでは密度にならない）。
 //! $g(x)\le y$ となる元の側の区間を太く描き、その長さ（確率）で $P(Y\le y)$ を確かめる
 
-use super::board::{beside, raised, ring, stack, under, Frame};
+use super::board::{beside, kept, raised, ring, stack, under, Frame};
 use super::folded::Folded;
 use crate::eval::Program;
 use crate::expand::sliders;
@@ -137,8 +137,8 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
         let v = Some(law.at(&f, x - 1e-9 * (x1 - x0))).filter(|v| v.is_finite()).unwrap_or(0.0).min(tall);
         let gap = 20.0 * px;
         let v = if (v - n).abs() < gap { n - gap } else { v };
-        s.labels.push(Label { at: raised(row, x + 4.0 * px, n - 8.0 * px), text: "来る点の個数".into(), role: Role::Aux });
-        s.labels.push(Label { at: raised(row, x + 4.0 * px, v - 8.0 * px), text: "密度".into(), role: Role::Main });
+        s.labels.push(Label { at: raised(row, kept(row, x + 4.0 * px, 78.0, px), n - 8.0 * px), text: "来る点の個数".into(), role: Role::Aux });
+        s.labels.push(Label { at: raised(row, kept(row, x + 4.0 * px, 26.0, px), v - 8.0 * px), text: "密度".into(), role: Role::Main });
     }
     // 選んだ y
     let first = 0.5 * (levels[0] + levels[1]);

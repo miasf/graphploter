@@ -2987,7 +2987,7 @@ class Converter {
     if (t === '|' || t === '\\vert' || t === '\\lvert' || t === '\\rvert') {
       if (this.bars === 0 && this.peek() === '_' && this.restriction()) return
       // \lvert はいつも開き、\rvert はいつも閉じ
-      if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue())) {
+      if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue() || /\/\s*∼\s*$/.test(this.out))) {
         this.out += ')'
         this.bars--
         this.padicBar()
@@ -7856,6 +7856,8 @@ function colonIndex(cond: string): string {
   if (!m) return cond
   const names = m[1].replace(/[()\s]/g, '').split(',')
   const pinned = /=/.test(m[2]) && !/[<>∈∣]|\bmod\b/.test(m[2]) && names.every((n) => /^[p-z]$/.test(n))
+  // z・w は複素数の文字: \sum_{z:\,z^3=8} は根の全部
+  if (pinned && names.length === 1 && /^[zw]$/.test(names[0])) return m[2]
   return pinned ? `${m[1]}∈${names.map(() => 'ℝ').join('×')},${m[2]}` : m[2]
 }
 

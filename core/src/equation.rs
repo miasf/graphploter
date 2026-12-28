@@ -1689,6 +1689,15 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
         }
         Err(e) if e.starts_with("ここに値が必要") => Err(crate::numbered::unsettled(source, params).unwrap_or(e)),
+        // 逆像の上の和の定義 w(u, v) = Σ_{F(x,y)=(u,v)} … は、点 w(3, 4) の値には使える
+        Err(e) if e.contains(crate::discrete::real_index::OUTSIDE) => match crate::claim::waiting_definition(source) {
+            Some(name) => {
+                crate::expand::mark_def_line(&name, None);
+                crate::expand::set_kind(format!("{name} の定義（引数に数を入れると値が決まります）"));
+                Ok(Plot::Multi(Vec::new()))
+            }
+            None => Err(e),
+        },
         // 個数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}| は、曲線には描けなくても、c(20) の値には使える
         Err(e) if COUNT_NEEDS_VALUE.iter().any(|w| e.contains(w)) => match crate::claim::counting_definition(source) {
             Some(name) => {

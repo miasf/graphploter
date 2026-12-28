@@ -103,6 +103,36 @@ fn preimages_right() {
     ]);
 }
 
+/// 平面の写像の重みの定義の行は、誤りでなく定義
+#[test]
+fn definitions_waiting_for_values() {
+    let k = rows::Sets::new().def("F(x,y)=(x+y,x-y)");
+    let row = "w(u,v)= @sumset((x,y); (x,y)∈F^(-1)(⦃(u,v)⦄)) ((1)/(abs( @det DF(x,y))))";
+    let text = k.clone().def(row).read(row).unwrap();
+    assert!(text.starts_with("w の定義"), "{text}");
+    check(&[(&format!("F(x,y)=(x+y,x-y) ; {row}"), "w(3,4)", "=\\frac{1}{2}")]);
+}
+
+/// 複素数の番号: 根の全部を数える
+#[test]
+fn complex_sources_right() {
+    let h = "h(z)=z^(3)";
+    check(&[
+        (h, "@sumset(z; z∈h^(-1)(⦃8⦄)) 1", "=3"),
+        (h, "abs(h^(-1)(⦃8⦄))", "~3"),
+        (h, "@sumset(w; w∈h^(-1)(⦃8⦄)) w", "=0"),
+        ("", "@sumset(z; z∈ℂ,z^(2)+1=0) 1", "=2"),
+        ("", "@sumset(z; z∈ℂ,z^(2)+1=0) z^(2)", "=-2"),
+        ("", "@sumset(z; z^(3)=8) 1", "=3"),
+        // 実数の文字なら、実数の根だけ
+        ("h(x)=x^(3)", "@sumset(x; x∈h^(-1)(⦃8⦄)) 1", "=1"),
+    ]);
+    // 並べられない番号を、整数だけで数えない
+    for row in ["@sumset(z; z∈ℂ, e^(z)=1) 1", "@sumset(z; z∈ℂ, abs(z)=1) 1"] {
+        assert!(rows::Sets::new().read(row).is_err(), "{row}: {:?}", rows::Sets::new().read(row));
+    }
+}
+
 /// 関係の合成の組の数・矢印で決めた写像の像・並べた集合の上の一様分布
 #[test]
 fn relations_and_draws_right() {

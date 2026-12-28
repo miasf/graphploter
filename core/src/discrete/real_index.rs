@@ -14,6 +14,8 @@ use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
 use crate::solve::RootCond;
 
+/// 外の文字のために式にできない誤りの、決まり文句
+pub(crate) const OUTSIDE: &str = "外の文字に数を入れると";
 /// 名前の付いた集合をたどる深さ
 const DEPTH: usize = 16;
 
@@ -218,7 +220,9 @@ pub(crate) fn listed_cases(sum: bool, vars: &Expr, names: &[String], cond: &Form
 
 /// 等式に外の文字が入る $\sum_{x\in[-1,3],\,x^2=y}f(x)$: 番号について解いた枝ごとの和
 fn branches(sum: bool, names: &[String], parts: &[Formula], body: &Expr, params: &Params) -> Option<Result<Expr, String>> {
-    let [v] = names else { return None };
+    let [v] = names else {
+        return Some(Err(format!("{} の番号 ({}) の等式を解いた式には、まだできません（{OUTSIDE}、値が決まることがあります）", if sum { "Σ" } else { "Π" }, names.join(", "))));
+    };
     let point = Expr::Var(v.clone());
     // 集合の条件を開いて、番号の条件だけにする
     let mut flat = Vec::new();
@@ -238,7 +242,7 @@ fn branches(sum: bool, names: &[String], parts: &[Formula], body: &Expr, params:
     let open = |e: &Expr| crate::expand::expand(e, params).ok();
     let lit = Lit { l: open(&c.exprs[0])?, op: Op::Eq, r: open(&c.exprs[1])? };
     let Some(roots) = crate::logic::solve_for(&lit, v, params) else {
-        return Some(Err(format!("{} の番号 {v} の等式を、{v} について解けないので、式にできません（外の文字に数を入れると、値が決まることがあります）", if sum { "Σ" } else { "Π" })));
+        return Some(Err(format!("{} の番号 {v} の等式を、{v} について解けないので、式にできません（{OUTSIDE}、値が決まることがあります）", if sum { "Σ" } else { "Π" })));
     };
     let zero = || Expr::Num(0.0);
     let chain = |a: &Expr, r: Rel, b: Expr| Formula::Chain(crate::parser::Chain { exprs: vec![a.clone(), b], rels: vec![r], pos: vec![0, 0] });

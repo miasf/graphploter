@@ -79,6 +79,15 @@ fn fibre(map: &Map, target: &str, sheet: &Sheet) -> Option<String> {
     })
 }
 
+/// 複素数の関数の、1 点の逆像の番号 $z\in h^{-1}(\{8\})$ の条件: 番号の字句の位置と、`z∈ℂ,h(z)=(8)`
+fn complex_roots(s: &Scan, k: usize, map: &Map, target: &str) -> Option<(usize, String)> {
+    let index = k.checked_sub(2)?;
+    let Some(Tok::Var(n)) = s.tok(index) else { return None };
+    let one = braced(bare(target.trim())).filter(|i| !i.trim().is_empty() && outside(i, |c| c == '∣' || c == ',').is_empty())?;
+    let value = renamed(&map.value, &[(map.args[0].clone(), n.clone())])?;
+    Some((index, format!("{0}∈ℂ,{value}=({1})", written(n), one.trim())))
+}
+
 /// 字句 `k` から `^(-1)` か
 fn minus_one(s: &Scan, k: usize) -> bool {
     let one = matches!(s.tok(k + 3), Some(Tok::Num(n)) if *n == 1.0);
@@ -228,6 +237,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         let summed = before(k) == Some(&Tok::Sym('∈')) && around.first().is_some_and(|o| matches!(before(*o), Some(Tok::Op(o)) if o == "sumset" || o == "prodset"));
         let counted = defines && around.first().is_some_and(|o| matches!(before(*o), Some(Tok::Func(Func::Abs))) || matches!(before(*o), Some(Tok::Var(n)) if n == "count"));
         if !(summed || counted || map.arrow && s.tok(open) == Some(&Tok::LParen)) {
+            continue;
+        }
+        // 複素数の関数 h(z) の逆像の上の和は、等式の根の全部（実数だけを数えない）
+        if summed && map.args.len() == 1 && map.domain.is_none() && matches!(map.args[0].as_str(), "z" | "w") {
+            let Some((index, value)) = complex_roots(&s, k, &map, &inside) else { continue };
+            out.push_str(&s.chars(from, s.start(index)));
+            out.push_str(&value);
+            from = s.end(end);
+            used.push(name.clone());
             continue;
         }
         let Some(set) = fibre(&map, &inside, sheet) else { continue };

@@ -5922,7 +5922,7 @@ impl<'a> Expander<'a> {
         }
         // Σ_{z ∈ {1, i, −1, −i}}・Σ_{zⁿ = 1}（文書 44 の CN5）
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
-            return self.scalar(&e);
+            return self.scalar(&e?);
         }
         // Σ_{p ∈ A} の番号が点（文書 30 の NX2）
         let points = crate::views::point_letters::spelled_arguments(args);

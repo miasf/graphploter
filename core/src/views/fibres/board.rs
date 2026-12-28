@@ -305,26 +305,39 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
 
 /// 段のいちばん左の点 `p` の、左に置く名前（行の凡例にすると、押したときに下の行が動く）
 pub(super) fn beside(row: &Row, p: P3, name: &str, px: f64) -> Label {
-    let long: f64 = name.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum();
-    let side = p[0] - (long + 28.0) * px;
+    let side = p[0] - (long(name) + 28.0) * px;
     let at = if row.flat { [side, p[1] - 8.0 * px, p[2]] } else { [side, p[1], p[2] - 8.0 * px] };
     Label { at, text: name.to_string(), role: Role::Aux }
 }
 
 /// 点の真下に字を置く場所
 pub(super) fn under(row: &Row, p: P3, text: &str, down: f64, px: f64) -> P3 {
-    let long: f64 = text.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum();
     // 画面の字は、置いた点の少し右上から始まる
-    let side = -(0.5 * long + 6.0) * px;
+    let side = -(0.5 * long(text) + 6.0) * px;
     if row.flat { [p[0] + side, p[1] - down, p[2]] } else { [p[0] + side, p[1], p[2] - down] }
+}
+
+/// 文の長さ（画素）
+fn long(text: &str) -> f64 {
+    text.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum()
+}
+
+/// 横 `x` から右へ書く長さ `long`（画素）の字が、2D の画面の右の端を越えるなら、入る所まで左へ
+pub(super) fn kept(row: &Row, x: f64, long: f64, px: f64) -> f64 {
+    if !row.flat {
+        return x;
+    }
+    let (mid, half) = (0.5 * (row.view[0] + row.view[1]), 0.5 * (row.view[1] - row.view[0]) / 1.5);
+    x.min(mid + half - (long + 14.0) * px).max(mid - half)
 }
 
 /// 説明の行を、点の上に下から積む
 pub(super) fn stack(row: &Row, s: &mut Scene, p: P3, words: &[String], px: f64) {
     let n = words.len();
+    let x = kept(row, p[0] + 6.0 * px, words.iter().map(|w| long(w)).fold(0.0, f64::max), px);
     for (k, w) in words.iter().enumerate() {
         let up = (26.0 + 20.0 * (n - 1 - k) as f64) * px;
-        let at = if row.flat { [p[0] + 6.0 * px, p[1] + up, p[2]] } else { [p[0] + 6.0 * px, p[1], p[2] + up] };
+        let at = if row.flat { [x, p[1] + up, p[2]] } else { [x, p[1], p[2] + up] };
         s.labels.push(Label { at, text: w.clone(), role: Role::Result });
     }
 }
