@@ -1,0 +1,190 @@
+# メッシュのビット比較（mesh_bits.rs）の行。書き方は mesh_bits.rs の頭
+
+# 2D の曲線・点・塗り
+%flat;;y=x^(3)-2x
+%flat;;y=sin(5x)
+%flat;;y=tan x
+%flat;;y=1/(x^(2)-1)
+%flat;;y=floor(x)
+%flat;;y=sqrt(4-x^(2))
+%flat;;y=sin(1/x)
+%flat;;y=abs(x)-1
+%flat;;y=x sin(8x)
+%flat;;$a=0.7;;y=e^(-ax^(2))cos(9x)
+%flat;;x^(2)+y^(2)=4
+%flat;;x^(3)+y^(3)=3xy
+%flat;;(x^(2)+y^(2))^(2)=4(x^(2)-y^(2))
+%flat;;sin(x)+cos(2y)=0.3
+%flat;;x^(2)+y^(2)<=4
+%flat;;y>x^(2)-1
+%flat;;1<x^(2)+y^(2)<4
+%flat;;abs(x)+abs(y)<2
+%flat;;(cos(3t),sin(2t))
+%flat;;(t cos(t)/3,t sin(t)/3)
+%flat;;(tan(t),t-3)
+%flat;;(floor(t),t/2)
+%flat;;(1.5cos(t)+cos(5t)/2,1.5sin(t)-sin(5t)/2)
+
+# 陽関数の曲面
+z=x^(2)-y^(2)
+z=sin(x)cos(y)
+z=sin(3x y)
+z=1/(x y)
+z=floor(x)+floor(y)
+z=floor(x+y/2)
+z=sqrt(4-x^(2)-y^(2))
+z=tan(x)
+z=abs(x)-abs(y)
+z=max(x,y)
+z=e^(-(x^(2)+y^(2)))cos(6x)
+z=x y/(x^(2)+y^(2))
+z=ln(x^(2)+y^(2))
+z=mod(x+2y,1)
+z=sin(1/(x^(2)+y^(2)))
+z=x^(3)-3x y^(2)
+$a=1.3;;z=a sin(x)/(1+y^(2))
+z=sign(x y)
+z=1/sin(x+y)
+x=y^(2)+z
+y=sin(x)+z^(2)/4
+z=atan(y/x)
+z=((x^(2)-y^(2))/(x^(2)+y^(2)))
+%half=10;;z=sin(sqrt(x^(2)+y^(2)))
+%half=0.5;;z=x^(2)+y^(3)
+
+# 陰関数の曲面
+x^(2)+y^(2)+z^(2)=4
+x^(2)+y^(2)-z^(2)=1
+x^(2)+y^(2)-z^(2)=0
+x^(2)+y^(2)-z^(2)=0.01
+x^(2)+y^(2)+z^(2)=0.01
+(x-1)^(2)+(y+0.5)^(2)+z^(2)=0.003
+(sqrt(x^(2)+y^(2))-2)^(2)+z^(2)=0.25
+(sqrt(x^(2)+y^(2))-2)^(2)+z^(2)=0.002
+sin(x)+sin(y)+sin(z)=0
+%half=6;;sin(x)cos(y)+sin(y)cos(z)+sin(z)cos(x)=0
+%half=6;;cos(x)+cos(y)+cos(z)=0.2
+x^(4)+y^(4)+z^(4)-5(x^(2)+y^(2)+z^(2))+11.8=0
+(x^(2)+y^(2)+z^(2)-1)(x-1)=0
+x y z=1
+x y z=0
+1/(x y)=z
+abs(x)+abs(y)+abs(z)=2
+max(abs(x),abs(y),abs(z))=1.5
+z^(2)=x^(2)y
+x^(2)=y^(2)z
+x^(3)+y^(3)+z^(3)+1=(x+y+z+1)^(3)
+(x^(2)+(9/4)y^(2)+z^(2)-1)^(3)-x^(2)z^(3)-(9/80)y^(2)z^(3)=0
+(x^(2)+y^(2)-1)^(2)+(z^(2)-1)^(2)=0.05
+floor(x)+floor(y)+z=0
+tan(x)+y^(2)-z=0
+sqrt(x)+sqrt(y)+z=2
+x^(2)+y^(2)+z^(2)+sin(4x)sin(4y)sin(4z)=4
+$a=0.2;;(x^(2)+y^(2)+z^(2)+2y-1)((x^(2)+y^(2)+z^(2)-2y-1)^(2)-8z^(2))+16x z(x^(2)+y^(2)+z^(2)-2y-1)=a
+x^(2)+y^(2)=1
+x^(2)+z=y
+y^(2)=x^(2)(x+1)
+(x^(2)+y^(2))^(2)=4(x^(2)-y^(2))
+ln(abs(x y))=z
+e^(x)+e^(y)+z=3
+((x-1.5)^(2)+y^(2)+z^(2)-0.02)((x+1.5)^(2)+y^(2)+z^(2)-0.05)=0
+(x^(2)+y^(2)+z^(2)-1)^(2)=0
+(x-y)^(2)=0
+x^(2)+y^(2)=0
+(x^(2)+y^(2)-1)^(2)+(z-x)^(2)=0
+(x^(2)+y^(2)+z^(2)-4)^(2)+((x-1)^(2)+y^(2)-1)^(2)=0
+(z-x^(2))^(2)+(y-x^(3))^(2)=0
+(x y)^(2)+(z-1)^(2)=0
+%res=60,48;;x^(2)+y^(2)-z^(2)=0
+%res=60,40;;sin(2x)+sin(2y)+sin(2z)=0
+
+# 不等式の立体・切り取り
+x^(2)+y^(2)+z^(2)<=4
+x^(2)+y^(2)+z^(2)<4
+1<=x^(2)+y^(2)+z^(2)<=4
+z>=x^(2)+y^(2)
+x+y+z<1
+0<=z<=sin x cos y
+abs(x)+abs(y)+abs(z)<=2
+x^(2)+y^(2)<=1
+max(abs(x),abs(y),abs(z))<1.5
+x y z>0.5
+x^(2)+y^(2)-z^(2)<=0.2
+sin(x)+sin(y)+sin(z)>0
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)<=4)∧(x>=0)∧(z>=y)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)=4)∧(x+y>=0)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)=1)∧(0<=z<=1)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)=4)∧(x+y+z=1)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)<=1)∧(z=x)⦄
+⦃(x,y,z)∣(z=x y)∧(x^(2)+y^(2)<=4)⦄
+
+# 連立
+⦃(x,y,z)∣(x^(2)+y^(2)=1)∧(y^(2)+z^(2)=1)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)=4)∧((x-1)^(2)+y^(2)=1)⦄
+⦃(x,y,z)∣(z=x^(2)-y^(2))∧(x^(2)+y^(2)=2)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)=3)∧(x y=z)⦄
+⦃(x,y,z)∣(sin(x)+sin(y)+sin(z)=0)∧(x+y+z=1)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)=4)∧(x=y)∧(y=z)⦄
+⦃(x,y,z)∣(x^(2)+y^(2)-z^(2)=1)∧(x=1)⦄
+
+# 媒介変数
+(cos t,sin t,t/3)
+(t cos(3t)/3,t sin(3t)/3,t/2)
+(tan t,sin t,t-3)
+(sin(3t),cos(4t),sin(5t))
+(floor(t),sin t,cos t)
+(cos u cos v,sin u cos v,sin v)
+((2+cos v)cos u,(2+cos v)sin u,sin v)
+(u cos v/2,u sin v/2,v/2)
+(u/2,v/2,floor(u))
+(u/2-1,v/2-1,tan(u))
+(sqrt(u-1),v/2,sin(u v))
+(cos u,sin u,v/3)
+(sin(u)cos(3v),sin(v)cos(2u),sin(u+v))
+%t=-1,1;;(u,v,1/(u^(2)+v^(2)+0.01))
+%t=-1,1;;(u,v,sign(u-v))
+%t=-2,2;;(u-u^(3)/3+u v^(2),v-v^(3)/3+v u^(2),u^(2)-v^(2))
+%t=0,1;;(t cos u,t sin u,v)
+%t=0,1;;(u+v,v t,t-u)
+$a=0.4;;((2+a cos v)cos u,(2+a cos v)sin u,a sin v+sin(3u)/5)
+[1,2,0]+[0,1,1]t
+
+# 4 次元以上
+%dims=4;;x^(2)+y^(2)+z^(2)+w^(2)=4
+%dims=4;;%slice=0,0,0,0.6;;x^(2)+y^(2)+z^(2)+w^(2)=1
+%dims=4;;%slice=0,0,0,0.6;;%rot=0.1,0,0.4,0,0.2,0;;x^(2)+y^(2)-z^(2)-w^(2)=0.5
+%dims=4;;w=sin x+sin y+sin z
+%dims=4;;%rot=0,0,0.5,0,0.3,0;;z=x^(2)-y^(2)
+%dims=4;;(cos u,sin u,cos v,sin v)
+%dims=4;;%rot=0,0,0.7,0,0.4,0;;(cos u,sin u,cos v,sin v)
+%dims=4;;(cos t,sin t,cos(2t),sin(2t))
+%dims=4;;%rot=0.3,0,0.7,0.2,0.4,0;;(u cos v/3,u sin v/3,floor(u),v/3)
+%dims=4;;%rot=0.3,0,0.7,0.2,0.4,0;;%t=0,1;;(u,v,t,u v t)
+%dims=4;;%t=0,1;;(t1,t2,t3,t4)
+%dims=5;;%t=0,1;;(t1,t2,t3,t4,t1 t2)
+%dims=4;;%over=w:-1,1;;x^(2)+y^(2)+z^(2)+w^(2)=4
+%dims=4;;%over=w:0,2;;x^(2)+y^(2)-z=w
+%dims=4;;%over=w:-1,1;;x y=z w
+%dims=6;;x_1^(2)+x_2^(2)+x_3^(2)+x_4^(2)=2
+
+# 複素数の等式・宣言
+%dims=4;;(x+i z)^(2)+(y+i w)^(2)=1
+%dims=4;;%over=w:-3,3;;(x+i z)^(2)+(y+i w)^(2)=1
+%dims=4;;%over=w:-inf,inf;;(x+i z)^(2)+(y+i w)^(2)=1
+%dims=4;;%over=w:-3,3;;(x+i z)(y+i w)=1
+%dims=4;;%over=w:-3,3;;(y+i w)=e^(x+i z)
+%dims=4;;%over=w:-2,2;;%half=2;;(y+i w)^(2)=(x+i z)^(2)(x+i z+1)
+%dims=4;;%over=z:-3,3;;(x+i z)^(3)+(y+i w)^(3)=1
+%dims=4;;%over=w:-3,3;;%res=100,48;;sin(x+i z)=y+i w
+%dims=4;;%over=w:-3,3;;%res=100,100;;(x+i z)^(2)-(y+i w)^(3)=0.5
+%dims=4;;%over=w:-3,3;;(x+i z)^(2)=abs(y+i w)
+%dims=4;;(x,y)∈ℂ^(2);;x^(2)+y^(2)=1
+%dims=4;;%over=w:-3,3;;(x,y)∈ℂ^(2);;x^(2)+y^(2)=1
+%dims=4;;%over=w:-inf,inf;;(x,y)∈ℂ^(2);;x^(2)+y^(2)=1
+%dims=4;;%over=w:-0.5,0.5;;(x,y)∈ℂ^(2);;x^(2)+y^(2)=1
+%dims=4;;%over=w:-3,3;;(x,y)∈ℂ^(2);;x y=1
+%dims=4;;%over=w:-3,3;;(x,y)∈ℂ^(2);;y^(2)=x^(3)-x
+%dims=4;;%over=y:-3,3;;%axes=0,2,3;;(x,y)∈ℂ^(2);;x^(2)-y^(2)=1
+%dims=4;;%slice=0,0,0,0.5;;(z,w)∈ℂ^(2);;z w=1
+%dims=4;;(z,w)∈ℂ^(2);;w^(2)=z^(3)-z
+%dims=6;;%axes=0,2,4;;%over=y:-inf,inf;;(x,y,z)∈ℂ^(3);;x^(2)+y^(2)+z^(2)=1

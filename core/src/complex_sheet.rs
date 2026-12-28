@@ -11,7 +11,6 @@
 use crate::eval::Program;
 use crate::mesh::{Domain, Mesh};
 use num_complex::Complex64 as C;
-use std::collections::HashMap;
 
 /// いちばん細かい格子の 1 辺のマスの数の上限（番号を u32 に収め、待ち時間を抑える）
 const MOST: usize = 96;
@@ -35,8 +34,12 @@ impl Field4<'_> {
     }
 
     fn eval(&self, pts: &[[f64; 4]]) -> Vec<C> {
-        let cols: [Vec<f64>; 4] = std::array::from_fn(|c| pts.iter().map(|p| if c == 3 { self.last(p[3]) } else { p[c] }).collect());
-        let mut out = vec![C::new(0.0, 0.0); pts.len()];
+        self.at(&std::array::from_fn(|c| pts.iter().map(|p| if c == 3 { self.last(p[3]) } else { p[c] }).collect()))
+    }
+
+    /// 本当の座標の列（4 つ目は [`Field4::last`] の後）での値
+    fn at(&self, cols: &[Vec<f64>; 4]) -> Vec<C> {
+        let mut out = vec![C::new(0.0, 0.0); cols[0].len()];
         self.prog.eval_batch(&[&cols[0], &cols[1], &cols[2], &cols[3]], &mut out);
         out
     }
@@ -107,9 +110,11 @@ struct Values {
 impl Values {
     fn new(f: &Field4, g: Grid, cells: &[[usize; 4]]) -> Values {
         let mut bits = vec![0u64; (g.0 + 1).pow(4) / 64 + 1];
+        let steps = corner_steps(g);
         for c in cells {
-            for k in 0..16 {
-                let id = corner(g, *c, k) as usize;
+            let first = g.id(*c);
+            for s in steps {
+                let id = (first + s) as usize;
                 bits[id / 64] |= 1 << (id % 64);
             }
         }
@@ -123,8 +128,19 @@ impl Values {
                 b &= b - 1;
             }
         }
-        let pts: Vec<[f64; 4]> = ids.iter().map(|&i| g.point(f, i)).collect();
-        let vals = f.eval(&pts);
+        // 格子の座標は軸ごとの表で引く（点ごとの割り算・掛け算をしない）
+        let axis: [Vec<f64>; 4] = std::array::from_fn(|c| {
+            (0..=g.0).map(|i| if i == g.0 { f.hi[c] } else { f.lo[c] + (f.hi[c] - f.lo[c]) * i as f64 / g.0 as f64 }).map(|x| if c == 3 { f.last(x) } else { x }).collect()
+        });
+        let m = g.0 as u32 + 1;
+        let mut cols: [Vec<f64>; 4] = std::array::from_fn(|_| Vec::with_capacity(ids.len()));
+        for mut k in ids {
+            for (col, own) in cols.iter_mut().zip(&axis) {
+                col.push(own[(k % m) as usize]);
+                k /= m;
+            }
+        }
+        let vals = f.at(&cols);
         Values { bits, before, vals }
     }
     /// 値の大きさの中央値（ずらす量は、どの格子点でも同じにする。単体ごとに変えると、隣との継ぎ目が合わない）
@@ -136,14 +152,23 @@ impl Values {
         let m = a.len() / 2;
         *a.select_nth_unstable_by(m, f64::total_cmp).1
     }
-    fn get(&self, id: u32) -> C {
+    /// 使う格子点の中での順番
+    fn rank(&self, id: u32) -> u32 {
         let (w, b) = (id as usize / 64, id % 64);
-        self.vals[(self.before[w] + (self.bits[w] & ((1u64 << b) - 1)).count_ones()) as usize]
+        self.before[w] + (self.bits[w] & ((1u64 << b) - 1)).count_ones()
+    }
+    fn get(&self, id: u32) -> C {
+        self.vals[self.rank(id) as usize]
     }
 }
 
 fn corner(g: Grid, c: [usize; 4], k: usize) -> u32 {
     g.id(std::array::from_fn(|a| c[a] + (k >> a & 1)))
+}
+
+/// マスのいちばん小さい角から見た、16 の角の番号のずれ
+fn corner_steps(g: Grid) -> [u32; 16] {
+    std::array::from_fn(|k| corner(g, [0; 4], k))
 }
 
 /// マスの中に $F=0$ がありうるか。1 次式なら $|\bar F|\le\frac12\max|F_i-F_j|$ なので、曲がりの分の余裕を見て 2 倍まで残す
@@ -152,6 +177,16 @@ fn may_vanish(v: &[C; 16]) -> bool {
         return true;
     }
     let mean = v.iter().sum::<C>() / 16.0;
+    // 長さの 2 乗どうしで、丸めの違いより大きく離れていれば決まる（平方根を 17 回とらない）。際どいときと、2 乗があふれるときは長さで
+    let (near2, far2) = (mean.norm_sqr(), v.iter().map(|z| (z - mean).norm_sqr()).fold(0.0, f64::max));
+    if (1e-200..1e200).contains(&near2) && (1e-200..1e200).contains(&far2) {
+        if near2 < 4.0 * far2 * (1.0 - 1e-12) {
+            return true;
+        }
+        if near2 > 4.0 * far2 * (1.0 + 1e-12) {
+            return false;
+        }
+    }
     let far = v.iter().map(|z| (z - mean).norm()).fold(0.0, f64::max);
     mean.norm() <= 2.0 * far
 }
@@ -209,17 +244,42 @@ fn simplex_faces() -> ([[usize; 3]; 10], [[usize; 4]; 5]) {
     (tris, tets)
 }
 
-/// 4 本の軸の並べ方 24 通り（マスを、対角線を共有する単体に分ける。隣のマスと面の分け方が合う）
-fn orders() -> Vec<[usize; 4]> {
-    let mut out = Vec::new();
-    for a in 0..4 {
-        for b in (0..4).filter(|b| *b != a) {
-            for c in (0..4).filter(|c| *c != a && *c != b) {
-                out.push([a, b, c, 6 - a - b - c]);
+/// マスの角の番号の組（$m_0\subset m_1\subset m_2$）で決まる、マスの中の三角形の種類の数
+const KINDS: usize = 110;
+
+/// マスを分けた 24 個の単体（対角線を共有する。隣のマスと面の分け方が合う）の表
+struct Simplices {
+    /// 単体ごとの: 5 つの角（ビットの集まり）・三角形 10 枚のマスの中での番号
+    each: [(u16, [u8; 10]); 24],
+    /// マスの中の三角形ごとの: 3 つの角・いちばん小さい角から見た形の番号（隣のマスから見ても同じ）
+    kinds: [([usize; 3], u8); KINDS],
+}
+
+impl Simplices {
+    fn new(tris: &[[usize; 3]; 10]) -> Simplices {
+        let mut each = [(0u16, [0u8; 10]); 24];
+        let mut kinds = [([0usize; 3], 0u8); KINDS];
+        let (mut n, mut found) = (0, 0);
+        // 4 本の軸の並べ方 24 通り
+        for a in 0..4 {
+            for b in (0..4).filter(|b| *b != a) {
+                for c in (0..4).filter(|c| *c != a && *c != b) {
+                    let path = [0, 1 << a, 1 << a | 1 << b, 1 << a | 1 << b | 1 << c, 15usize];
+                    let own = tris.map(|t| {
+                        let t = t.map(|k| path[k]);
+                        let k = kinds[..found].iter().position(|k| k.0 == t).unwrap_or(found);
+                        kinds[k] = (t, ((t[1] ^ t[0]) << 4 | (t[2] ^ t[0])) as u8);
+                        found = found.max(k + 1);
+                        k as u8
+                    });
+                    each[n] = (path.iter().fold(0, |m, k| m | 1 << k), own);
+                    n += 1;
+                }
             }
         }
+        debug_assert_eq!((n, found), (24, KINDS));
+        Simplices { each, kinds }
     }
-    out
 }
 
 /// 頂点: 位置・止めてある座標（箱の端の上）・元の三角形での $F$ の大きさ
@@ -240,7 +300,16 @@ pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n
     let mut cells: Vec<[usize; 4]> = (0..base.pow(4)).map(|k| [k % base, k / base % base, k / base.pow(2) % base, k / base.pow(3)]).collect();
     let vals = loop {
         let vals = Values::new(&f, g, &cells);
-        cells.retain(|c| may_vanish(&std::array::from_fn(|k| vals.get(corner(g, *c, k)))));
+        let steps = corner_steps(g);
+        cells.retain(|c| {
+            let first = g.id(*c);
+            // 配列の map は中まで展開されず、ここでは時間の 1 割を使うので、ふつうのくり返しで埋める
+            let mut v = [C::new(0.0, 0.0); 16];
+            for (v, s) in v.iter_mut().zip(&steps) {
+                *v = vals.get(first + s);
+            }
+            may_vanish(&v)
+        });
         if g.0 >= 4 * base {
             break vals;
         }
@@ -253,62 +322,96 @@ pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n
     }
     // 2. 単体ごとの多角形
     let (tris, tets) = simplex_faces();
-    let orders = orders();
+    let simplices = Simplices::new(&tris);
     let shift = SHIFT * vals.typical();
-    let mut index: HashMap<[u32; 3], u32> = HashMap::new();
+    // 頂点は三角形に 1 つ。三角形は、いちばん番号の小さい格子点（の順番）と、そこから見た形で決まる。同じ格子点から始まるものを
+    // つないでおく（表を引かずに済む）: 格子点ごとの最後の頂点と、頂点ごとの（形・前の頂点）
+    const NONE: u32 = u32::MAX;
+    let mut last_of = vec![NONE; vals.vals.len()];
+    let mut before: Vec<(u8, u32)> = Vec::new();
     let mut corners: Vec<Corner> = Vec::new();
     let mut faces: Vec<[u32; 3]> = Vec::new();
+    let steps = corner_steps(g);
     for c in &cells {
-        for o in &orders {
-            let mut at = 0usize;
-            let ids: [u32; 5] = std::array::from_fn(|k| {
-                if k > 0 {
-                    at |= 1 << o[k - 1];
-                }
-                corner(g, *c, at)
-            });
-            let v = ids.map(|i| vals.get(i));
-            if v.iter().any(|z| !z.is_finite()) {
+        let first = g.id(*c);
+        // 零点の無い単体を先に捨てる（実部か虚部の符号がそろう）。ずらした後の値で見る（格子点の値が丸めで 0 の片側へ寄った単体を落とさない）。
+        // 有限か・4 通りの符号は、角ごとに 1 ビット
+        let (mut ranks, mut v) = ([0u32; 16], [C::new(0.0, 0.0); 16]);
+        let (mut finite, mut sides) = (0u16, [0u16; 4]);
+        for k in 0..16 {
+            ranks[k] = vals.rank(first + steps[k]);
+            let raw = vals.vals[ranks[k] as usize];
+            v[k] = raw + shift;
+            finite |= u16::from(raw.is_finite()) << k;
+            for (side, on) in sides.iter_mut().zip([v[k].re > 0.0, v[k].re < 0.0, v[k].im > 0.0, v[k].im < 0.0]) {
+                *side |= u16::from(on) << k;
+            }
+        }
+        if sides.contains(&u16::MAX) {
+            continue;
+        }
+        // マスの中の三角形の頂点（まだ見ていなければ None、零点が無ければ NONE）
+        let mut seen: [Option<u32>; KINDS] = [None; KINDS];
+        for (own, faces_of) in &simplices.each {
+            if finite & own != *own || sides.iter().any(|s| s & own == *own) {
                 continue;
             }
-            // 零点の無い単体を先に捨てる（実部か虚部の符号がそろう）。ずらした後の値で見る（格子点の値が丸めで 0 の片側へ寄った単体を落とさない）
-            let v = v.map(|z| z + shift);
-            if v.iter().all(|z| z.re > 0.0) || v.iter().all(|z| z.re < 0.0) || v.iter().all(|z| z.im > 0.0) || v.iter().all(|z| z.im < 0.0) {
-                continue;
-            }
-            let mut hit = [None; 10];
-            for (k, t) in tris.iter().enumerate() {
-                let Some(w) = zero_on(t.map(|k| v[k])) else { continue };
-                let key = t.map(|a| ids[a]);
-                hit[k] = Some(*index.entry(key).or_insert_with(|| {
-                    let q = key.map(|i| g.point(&f, i));
-                    let grid = key.map(|i| g.at(i));
+            let mut hit = [NONE; 10];
+            for (hit, &k) in hit.iter_mut().zip(faces_of) {
+                *hit = *seen[k as usize].get_or_insert_with(|| {
+                    let (t, shape) = simplices.kinds[k as usize];
+                    let Some(w) = zero_on(t.map(|k| v[k])) else { return NONE };
+                    let head = &mut last_of[ranks[t[0]] as usize];
+                    let mut at = *head;
+                    while at != NONE && before[at as usize].0 != shape {
+                        at = before[at as usize].1;
+                    }
+                    if at != NONE {
+                        return at;
+                    }
+                    let q = t.map(|k| g.point(&f, first + steps[k]));
+                    let grid = t.map(|k| g.at(first + steps[k]));
                     corners.push(Corner {
                         p: std::array::from_fn(|a| (0..3).map(|j| w[j] * q[j][a]).sum()),
                         held: std::array::from_fn(|a| [0, g.0].iter().any(|e| grid.iter().all(|i| i[a] == *e))),
                         size: t.map(|a| v[a].norm()).into_iter().fold(0.0, f64::max),
                     });
-                    corners.len() as u32 - 1
-                }));
+                    before.push((shape, *head));
+                    *head = corners.len() as u32 - 1;
+                    *head
+                });
             }
             // 四面体ごとの線分をつないで、多角形にする
-            let mut links: Vec<[u32; 2]> = tets
-                .iter()
-                .filter_map(|own| {
-                    let e: Vec<u32> = own.iter().filter_map(|k| hit[*k]).collect();
-                    (e.len() == 2).then(|| [e[0], e[1]])
-                })
-                .collect();
-            let Some([first, mut last]) = links.pop() else { continue };
-            let mut ring = vec![first];
+            let mut links = [[0u32; 2]; 5];
+            let mut count = 0;
+            for own in &tets {
+                let (mut e, mut n) = ([0u32; 4], 0);
+                for h in own.iter().map(|k| hit[*k]).filter(|h| *h != NONE) {
+                    e[n] = h;
+                    n += 1;
+                }
+                if n == 2 {
+                    links[count] = [e[0], e[1]];
+                    count += 1;
+                }
+            }
+            if count == 0 {
+                continue;
+            }
+            count -= 1;
+            let [first, mut last] = links[count];
+            let (mut ring, mut n) = ([first; 6], 1);
             while last != first {
-                ring.push(last);
-                let Some(k) = links.iter().position(|l| l.contains(&last)) else { break };
-                let l = links.swap_remove(k);
+                ring[n] = last;
+                n += 1;
+                let Some(k) = links[..count].iter().position(|l| l.contains(&last)) else { break };
+                let l = links[k];
+                count -= 1;
+                links[k] = links[count];
                 last = if l[0] == last { l[1] } else { l[0] };
             }
-            if last == first && ring.len() >= 3 {
-                faces.extend((1..ring.len() - 1).map(|k| [ring[0], ring[k], ring[k + 1]]));
+            if last == first && n >= 3 {
+                faces.extend((1..n - 1).map(|k| [ring[0], ring[k], ring[k + 1]]));
             }
         }
     }
@@ -352,7 +455,7 @@ fn cut(f: &Field4, g: &Program, corners: &mut Vec<Corner>, good: &mut Vec<bool>,
     };
     let at = level(corners);
     let inside = |k: u32| at[k as usize] <= 0.0;
-    let mut edges: HashMap<[u32; 2], u32> = HashMap::new();
+    let mut edges: crate::adaptive::HashMap<(u32, u32), u32> = Default::default();
     let mut list: Vec<[u32; 2]> = Vec::new();
     let first = corners.len() as u32;
     let mut out = Vec::with_capacity(faces.len());
@@ -366,7 +469,7 @@ fn cut(f: &Field4, g: &Program, corners: &mut Vec<Corner>, good: &mut Vec<bool>,
             }
             if inside(a) != inside(b) {
                 let key = if inside(a) { [a, b] } else { [b, a] };
-                ring.push(*edges.entry(key).or_insert_with(|| {
+                ring.push(*edges.entry((key[0], key[1])).or_insert_with(|| {
                     list.push(key);
                     first + list.len() as u32 - 1
                 }));
@@ -436,6 +539,8 @@ fn slopes(f: &Field4, corners: &[Corner], which: &[usize], step: [f64; 4]) -> Ve
 fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec<[f64; 3]>) {
     let start: Vec<[f64; 4]> = corners.iter().map(|c| c.p).collect();
     let mut left: Vec<usize> = (0..corners.len()).collect();
+    // 止まった所での値と勾配（勾配を作り直した歩で止まった頂点は、最後にもう一度計算しなくてよい）
+    let mut last: Vec<Option<(C, [C; 4])>> = vec![None; corners.len()];
     let mut known: Vec<(C, [C; 4])> = Vec::new();
     const TURNS: usize = 12;
     for turn in 0..TURNS {
@@ -447,10 +552,12 @@ fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec
                 own.0 = v;
             }
         }
+        let fresh = turn % 3 == 0;
         let mut stay = Vec::with_capacity(left.len());
         for (&k, (v, d)) in left.iter().zip(&known) {
             let c = &mut corners[k];
             if v.norm() <= 1e-10 * c.size {
+                last[k] = fresh.then_some((*v, *d));
                 stay.push(false);
                 continue;
             }
@@ -465,6 +572,7 @@ fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec
             let det = aa * bb - ab * ab;
             if !(det > 1e-14 * (aa + bb).powi(2)) || !v.is_finite() {
                 // 今の勾配では動けない（次に勾配を作り直しても同じ所なので、外す）
+                last[k] = fresh.then_some((*v, *d));
                 stay.push(false);
                 continue;
             }
@@ -486,9 +594,12 @@ fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec
             break;
         }
     }
-    let all: Vec<usize> = (0..corners.len()).collect();
-    slopes(f, corners, &all, step)
-        .into_iter()
+    let rest: Vec<usize> = (0..corners.len()).filter(|&k| last[k].is_none()).collect();
+    for (&k, own) in rest.iter().zip(slopes(f, corners, &rest, step)) {
+        last[k] = Some(own);
+    }
+    last.into_iter()
+        .map(|own| own.expect("どの頂点にも値がある"))
         .enumerate()
         .map(|(k, (v, d))| {
             let c = &corners[k];
@@ -504,6 +615,7 @@ fn settle(f: &Field4, corners: &mut [Corner], step: [f64; 4]) -> (Vec<bool>, Vec
 mod tests {
     use super::*;
     use crate::eval::Params;
+    use std::collections::HashMap;
 
     fn made(src: &str, half: f64, range: (f64, f64), n: usize) -> (Program, Sheet) {
         let e = crate::parser::parse(src).unwrap();

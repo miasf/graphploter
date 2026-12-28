@@ -3318,7 +3318,11 @@ fn stitched_nets(
     sel_list.sort_unstable();
     let mut fvals: Vec<f32> = vec![f32::NAN; sel_list.len() * S * S * S];
     {
-        let mut need: Vec<(usize, [usize; 3])> = Vec::new();
+        // 軸ごとの、細かい格子の番号 → 座標
+        let axis: [Vec<f64>; 3] = [0, 1, 2].map(|a| (0..=nf).map(|v| dom.at(a, v as f64 / 2.0, n)).collect());
+        let odd = sel_list.len() * (S * S * S - (BLOCK + 1).pow(3));
+        let mut need: Vec<usize> = Vec::with_capacity(odd);
+        let mut cols: [Vec<f64>; 3] = [0; 3].map(|_| Vec::with_capacity(odd));
         for (k, &b) in sel_list.iter().enumerate() {
             slot[b] = k;
             let b3 = [b % nb, (b / nb) % nb, b / (nb * nb)];
@@ -3334,44 +3338,20 @@ fn stitched_nets(
                         if q.iter().all(|v| v % 2 == 0) {
                             fvals[at] = field.f(q.map(|v| v / 2));
                         } else {
-                            need.push((at, q));
+                            need.push(at);
+                            for a in 0..3 {
+                                cols[a].push(axis[a][q[a]]);
+                            }
                         }
                     }
                 }
             }
         }
-        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| need.iter().map(|(_, q)| dom.at(a, q[a] as f64 / 2.0, n)).collect());
         let vals = eval([&cols[0], &cols[1], &cols[2]]);
-        for ((at, _), v) in need.into_iter().zip(vals) {
+        for (at, v) in need.into_iter().zip(vals) {
             fvals[at] = v as f32;
         }
     }
-    // 細かい格子の点 q の F（元の格子の点なら field。ほかは、q を含む細かくしたブロックの配列）
-    let value = |q: [usize; 3]| -> f32 {
-        if q.iter().all(|v| v % 2 == 0) {
-            return field.f(q.map(|v| v / 2));
-        }
-        // q を含むブロック（ブロックの境目の点は、どちらのブロックにもある）
-        let cand = |v: usize| {
-            let b = v / (2 * BLOCK);
-            if v % (2 * BLOCK) == 0 && b > 0 { [b.min(nb - 1), b - 1] } else { [b.min(nb - 1), b.min(nb - 1)] }
-        };
-        for bz in cand(q[2]) {
-            for by in cand(q[1]) {
-                for bx in cand(q[0]) {
-                    let k = slot[bid([bx, by, bz])];
-                    if k == usize::MAX {
-                        continue;
-                    }
-                    let l = [q[0] - 2 * BLOCK * bx, q[1] - 2 * BLOCK * by, q[2] - 2 * BLOCK * bz];
-                    if l.iter().all(|&v| v < S) {
-                        return fvals[k * S * S * S + l[0] + S * (l[1] + S * l[2])];
-                    }
-                }
-            }
-        }
-        f32::NAN
-    };
     // 細かい格子の座標でのセル（細かいセル 1 つ分の場所）を、葉のセルに写す
     let leaf = |fc: [i64; 3]| -> Option<Leaf> {
         if fc.iter().any(|&v| v < 0 || v >= nf as i64) {
@@ -3393,21 +3373,24 @@ fn stitched_nets(
             let b3 = [b % nb, (b / nb) % nb, b / (nb * nb)];
             let lo = b3.map(|x| 2 * BLOCK * x);
             let hi = b3.map(|x| (2 * BLOCK * (x + 1)).min(nf));
-            for z in lo[2]..=hi[2] {
-                for y in lo[1]..=hi[1] {
-                    for x in lo[0]..=hi[0] {
-                        for a in 0..3 {
-                            let p = [x, y, z];
-                            if p[a] + 1 > hi[a] {
+            // このブロックの点の値（境目の点は、隣のブロックにも同じ値がある）
+            let own = &fvals[slot[b] * S * S * S..][..S * S * S];
+            let size = [0, 1, 2].map(|a| hi[a] - lo[a]);
+            for z in 0..=size[2] {
+                for y in 0..=size[1] {
+                    let row = S * (y + S * z);
+                    for x in 0..=size[0] {
+                        let f0 = own[row + x];
+                        for (a, step) in [1, S, S * S].into_iter().enumerate() {
+                            if [x, y, z][a] == size[a] {
                                 continue;
                             }
                             // 符号の変わらない辺は、面を張らないので調べない
-                            let mut q = p;
-                            q[a] += 1;
-                            let (f0, f1) = (value(p), value(q));
-                            if !f0.is_finite() || !f1.is_finite() || (f0 < 0.0) == (f1 < 0.0) {
+                            let f1 = own[row + x + step];
+                            if (f0 < 0.0) == (f1 < 0.0) || !f0.is_finite() || !f1.is_finite() {
                                 continue;
                             }
+                            let p = [lo[0] + x, lo[1] + y, lo[2] + z];
                             let (bx, cx) = ((a + 1) % 3, (a + 2) % 3);
                             let any_fine = [(0i64, 0i64), (1, 0), (0, 1), (1, 1)].iter().any(|&(db, dc)| {
                                 let mut fc = p.map(|v| v as i64);
@@ -3425,49 +3408,54 @@ fn stitched_nets(
         }
     }
     // (ii) 元の格子の辺で、周りのセルが全部元のセルのもの
-    for bz in 0..nb {
-        for by in 0..nb {
-            for bx_ in 0..nb {
-                let b = [bx_, by, bz];
-                if !field.occupied[bid(b)] {
-                    continue;
-                }
-                let lo = b.map(|x| BLOCK * x);
-                let hi = b.map(|x| (BLOCK * (x + 1)).min(n));
-                for z in lo[2]..hi[2] {
-                    for y in lo[1]..hi[1] {
-                        for x in lo[0]..hi[0] {
-                            let c = [x, y, z];
-                            let f0 = field.f(c);
-                            for a in 0..3 {
-                                // 符号の変わらない辺は、面を張らないので調べない（ほとんどの辺はここで終わる）
-                                let mut q = c;
-                                q[a] += 1;
-                                let f1 = field.f(q);
-                                if !f0.is_finite() || !f1.is_finite() || (f0 < 0.0) == (f1 < 0.0) {
-                                    continue;
-                                }
-                                let (bx, cx) = ((a + 1) % 3, (a + 2) % 3);
-                                let all_coarse = [(0i64, 0i64), (1, 0), (0, 1), (1, 1)].iter().all(|&(db, dc)| {
-                                    let mut fc = c.map(|v| 2 * v as i64);
-                                    fc[bx] -= 2 * db;
-                                    fc[cx] -= 2 * dc;
-                                    !matches!(leaf(fc), Some(Leaf::Fine(_)))
-                                });
-                                if all_coarse && c[a] < n {
-                                    edges.push((c.map(|v| 2 * v), a, 2, f0, f1));
-                                }
-                            }
+    let mut buf = [f32::NAN; BLOCK_BUF * BLOCK_BUF * BLOCK_BUF];
+    field.for_blocks(&mut buf, |data, view, owned| {
+        let end = owned.clone().map(|r| r.end.min(n));
+        for z in owned[2].start..end[2] {
+            for y in owned[1].start..end[1] {
+                let row = view.at([owned[0].start, y, z]);
+                for x in owned[0].start..end[0] {
+                    let at = row + (x - owned[0].start) * view.strides[0];
+                    let f0 = data[at];
+                    for a in 0..3 {
+                        // 符号の変わらない辺は、面を張らないので調べない（ほとんどの辺はここで終わる）
+                        let f1 = data[at + view.strides[a]];
+                        if (f0 < 0.0) == (f1 < 0.0) || !f0.is_finite() || !f1.is_finite() {
+                            continue;
+                        }
+                        let c = [x, y, z];
+                        let (bx, cx) = ((a + 1) % 3, (a + 2) % 3);
+                        let all_coarse = [(0i64, 0i64), (1, 0), (0, 1), (1, 1)].iter().all(|&(db, dc)| {
+                            let mut fc = c.map(|v| 2 * v as i64);
+                            fc[bx] -= 2 * db;
+                            fc[cx] -= 2 * dc;
+                            !matches!(leaf(fc), Some(Leaf::Fine(_)))
+                        });
+                        if all_coarse {
+                            edges.push((c.map(|v| 2 * v), a, 2, f0, f1));
                         }
                     }
                 }
             }
         }
-    }
+    });
     // 符号の変わる辺ごとに、交わる点と、周りの葉のセル
-    let mut sums: crate::adaptive::HashMap<Leaf, ([f64; 3], f64)> = Default::default();
-    // 周りの葉のセル（3 つか 4 つ。辺ごとに Vec を作らない）
-    let mut polys: Vec<([Leaf; 4], usize, bool)> = Vec::new();
+    // 葉のセル → 出てきた順の番号（元のセルは格子の番号の順、細かいセルは細かくしたブロックごとに並べた表で引く）
+    const F: usize = 2 * BLOCK;
+    let coarse_cells = n * n * n;
+    let mut number = vec![NONE; coarse_cells + sel_list.len() * F * F * F];
+    let place = |l: Leaf| match l {
+        Leaf::Coarse(c) => c[0] + n * (c[1] + n * c[2]),
+        Leaf::Fine(f) => {
+            // 端のブロックは、格子の終わりまでを受け持つ（block_of）が、葉になる細かいセルはどのブロックでも F³ 個まで
+            let b = f.map(|v| v / F);
+            let i = [0, 1, 2].map(|a| f[a] - F * b[a]);
+            coarse_cells + slot[bid(b)] * F * F * F + i[0] + F * (i[1] + F * i[2])
+        }
+    };
+    let mut leaves: Vec<(Leaf, [f64; 3], f64)> = Vec::new();
+    // 周りの葉のセルの番号（3 つか 4 つ。辺ごとに Vec を作らない）
+    let mut polys: Vec<([u32; 4], usize, bool)> = Vec::new();
     for &(p, a, len, f0, f1) in &edges {
         let t = (f0 / (f0 - f1)) as f64;
         let mut x = p.map(|v| v as f64);
@@ -3498,29 +3486,41 @@ fn stitched_nets(
         if count > 1 && ring[0] == ring[count - 1] {
             count -= 1;
         }
-        for l in &ring[..count] {
-            let e = sums.entry(*l).or_insert(([0.0; 3], 0.0));
-            for (s, v) in e.0.iter_mut().zip(x) {
+        let mut own = [NONE; 4];
+        for (l, id) in ring[..count].iter().zip(&mut own) {
+            let k = &mut number[place(*l)];
+            if *k == NONE {
+                *k = leaves.len() as u32;
+                leaves.push((*l, [0.0; 3], 0.0));
+            }
+            *id = *k;
+            let e = &mut leaves[*k as usize];
+            for (s, v) in e.1.iter_mut().zip(x) {
                 *s += v;
             }
-            e.1 += 1.0;
+            e.2 += 1.0;
         }
         if count >= 3 {
-            polys.push((ring, count, f0 < 0.0));
+            polys.push((own, count, f0 < 0.0));
         }
     }
     let mut mesh = Mesh::default();
-    let mut ids: crate::adaptive::HashMap<Leaf, u32> = Default::default();
-    let mut order: Vec<Leaf> = sums.keys().copied().collect();
-    order.sort_by_key(|l| match l {
-        Leaf::Coarse(c) => (0, c[2], c[1], c[0]),
-        Leaf::Fine(c) => (1, c[2], c[1], c[0]),
-    });
+    // 頂点の並び: 元のセル、細かいセルの順に、それぞれ (z, y, x) の順
+    let mut ids = vec![NONE; leaves.len()];
+    let mut order: Vec<(usize, u32)> = leaves
+        .iter()
+        .zip(0..)
+        .map(|(l, k)| match l.0 {
+            Leaf::Coarse(c) => (c[0] + n * (c[1] + n * c[2]), k),
+            Leaf::Fine(c) => (coarse_cells + c[0] + nf * (c[1] + nf * c[2]), k),
+        })
+        .collect();
+    order.sort_unstable();
     let mut cells: Vec<u32> = Vec::with_capacity(order.len());
-    for l in order {
-        let (sum, cnt) = sums[&l];
+    for (_, k) in order {
+        let (l, sum, cnt) = leaves[k as usize];
         let p = sum.map(|v| v / cnt / 2.0); // 細かい格子の座標 → 元の格子の座標
-        ids.insert(l, mesh.push_vertex([dom.at(0, p[0], n), dom.at(1, p[1], n), dom.at(2, p[2], n)]));
+        ids[k as usize] = mesh.push_vertex([dom.at(0, p[0], n), dom.at(1, p[1], n), dom.at(2, p[2], n)]);
         let c = match l {
             Leaf::Coarse(c) => c,
             Leaf::Fine(f) => f.map(|v| v / 2),
@@ -3529,10 +3529,10 @@ fn stitched_nets(
     }
     for (ring, count, neg) in polys {
         let tri = |a: u32, b: u32, c: u32| if neg { [a, b, c] } else { [a, c, b] };
-        let (a, b, c) = (ids[&ring[0]], ids[&ring[1]], ids[&ring[2]]);
+        let [a, b, c] = [0, 1, 2].map(|k| ids[ring[k] as usize]);
         mesh.indices.extend_from_slice(&tri(a, b, c));
         if count == 4 {
-            mesh.indices.extend_from_slice(&tri(a, c, ids[&ring[3]]));
+            mesh.indices.extend_from_slice(&tri(a, c, ids[ring[3] as usize]));
         }
     }
     (mesh, cells)
@@ -4937,13 +4937,20 @@ pub(crate) fn nets_on_grid(
     let mut mesh = Mesh::default();
     for z in 0..dims[2] {
         for y in 0..dims[1] {
+            // 1 つ手前のセルの角の値（奥の 4 つは、次のセルの手前の 4 つ。CORNERS は番号の一番下の位が x）
+            let mut before: Option<[f32; 8]> = None;
             for x in 0..dims[0] {
                 let c = [x, y, z];
                 if !cell_ok(c) {
+                    before = None;
                     continue;
                 }
                 let corner = |d: [usize; 3]| [x + d[0], y + d[1], z + d[2]];
-                let corner_val: [f32; 8] = std::array::from_fn(|i| val(corner(CORNERS[i])));
+                let corner_val: [f32; 8] = match before {
+                    Some(v) => std::array::from_fn(|i| if i & 1 == 0 { v[i + 1] } else { val(corner(CORNERS[i])) }),
+                    None => std::array::from_fn(|i| val(corner(CORNERS[i]))),
+                };
+                before = Some(corner_val);
                 let corner_neg: [bool; 8] = corner_val.map(|v| v < 0.0);
                 let count = corner_neg.iter().filter(|&&b| b).count();
                 if count == 0 || count == 8 {
@@ -5368,7 +5375,7 @@ fn zero_in_box(prog: &Program, lo: [f64; 3], hi: [f64; 3], depth: usize, budget:
         return false;
     }
     *budget -= 1;
-    let boxes: Vec<Interval> = (0..3).map(|a| Interval::new(lo[a].min(hi[a]), lo[a].max(hi[a]))).collect();
+    let boxes: [Interval; 3] = [0, 1, 2].map(|a| Interval::new(lo[a].min(hi[a]), lo[a].max(hi[a])));
     if !prog.eval_interval(&boxes).may_contain_zero() {
         return false;
     }
@@ -5454,7 +5461,7 @@ fn tight_zero_box(
             return true;
         }
         *budget -= 1;
-        let boxes: Vec<Interval> = (0..3).map(|a| Interval::new(l[a], h[a])).collect();
+        let boxes: [Interval; 3] = [0, 1, 2].map(|a| Interval::new(l[a], h[a]));
         prog.eval_interval(&boxes).may_contain_zero()
     };
     if !may(lo, hi, budget) {
@@ -5511,9 +5518,11 @@ fn local_nets(
     let len = pts[0] * pts[1] * pts[2];
     let at = |q: [usize; 3]| q[0] + pts[0] * (q[1] + pts[1] * q[2]);
     let unat = |l: usize| [l % pts[0], (l / pts[0]) % pts[1], l / (pts[0] * pts[1])];
+    // 軸ごとの、格子の番号 → 座標
+    let axis: [Vec<f64>; 3] = [0, 1, 2].map(|a| (0..pts[a]).map(|q| lo[a] + q as f64 * s).collect());
     let point = |l: usize| {
         let q = unat(l);
-        [0, 1, 2].map(|a| lo[a] + q[a] as f64 * s)
+        [0, 1, 2].map(|a| axis[a][q[a]])
     };
     let mut vals = vec![f32::NAN; len];
     let mut sc = FieldScratch::default();
@@ -5570,45 +5579,51 @@ fn local_nets(
     }
     let ids: Vec<usize> = (0..len).filter(|&l| need[l]).collect();
     for part in ids.chunks(FIELD_CHUNK) {
-        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| part.iter().map(|&l| point(l)[a]).collect());
+        // 番号から座標へ戻す割り算は、点ごとに 1 回だけ
+        let mut cols: [Vec<f64>; 3] = [0; 3].map(|_| Vec::with_capacity(part.len()));
+        for &l in part {
+            for (col, x) in cols.iter_mut().zip(point(l)) {
+                col.push(x);
+            }
+        }
         let v = field_values_with(prog, combos, [&cols[0], &cols[1], &cols[2]], &mut sc);
         for (&l, &x) in part.iter().zip(v) {
             vals[l] = x as f32;
         }
     }
+    // 点 l と、番号が st 先の点で符号が変わるか（格子の端の先は、隣の列の点か、範囲の外。向きごとの端は呼ぶ側で見る）
     let changes = |l: usize, st: usize| {
-        let (f0, f1) = (vals[l], vals[l + st]);
-        f0.is_finite() && f1.is_finite() && (f0 < 0.0) != (f1 < 0.0)
+        let (f0, Some(&f1)) = (vals[l], vals.get(l + st)) else { return false };
+        (f0 < 0.0) != (f1 < 0.0) && f0.is_finite() && f1.is_finite()
     };
+    let strides = [1, pts[0], pts[0] * pts[1]];
     // 符号の変わる辺のうち、F = 0 になる点が無いもの（極など）を除く（[`refine_blocks`] と同じ）
     let mut sign_edges: Vec<SignEdge> = Vec::new();
     let mut sign_ids: Vec<usize> = Vec::new();
+    // 符号の変わる辺（点と向き）。ほとんどの点には無いので、割り算で番号を戻すのは変わる所だけ
+    let mut turning: Vec<(usize, usize, [usize; 3])> = Vec::new();
     for l in 0..len {
-        let p = unat(l);
-        for a in 0..3 {
-            if p[a] + 1 >= pts[a] {
-                continue;
-            }
-            let st = [1, pts[0], pts[0] * pts[1]][a];
-            if !changes(l, st) {
-                continue;
-            }
-            let (f0, f1) = (vals[l], vals[l + st]);
-            if p[a] >= 1 && p[a] + 2 < pts[a] {
-                let (fl, fr) = (vals[l - st], vals[l + 2 * st]);
-                let (sl, d, sr) = (f0 - fl, f1 - f0, fr - f1);
-                if sl * d > 0.0 && sr * d > 0.0 && d.abs() <= 4.0 * sl.abs().max(sr.abs()) {
-                    continue;
+        for (a, st) in strides.into_iter().enumerate() {
+            if changes(l, st) {
+                let p = unat(l);
+                if p[a] + 1 < pts[a] {
+                    turning.push((l, a, p));
                 }
             }
-            sign_edges.push(SignEdge {
-                p0: point(l),
-                p1: point(l + st),
-                f0: f0 as f64,
-                f1: f1 as f64,
-            });
-            sign_ids.push(3 * l + a);
         }
+    }
+    for &(l, a, p) in &turning {
+        let st = strides[a];
+        let (f0, f1) = (vals[l], vals[l + st]);
+        if p[a] >= 1 && p[a] + 2 < pts[a] {
+            let (fl, fr) = (vals[l - st], vals[l + 2 * st]);
+            let (sl, d, sr) = (f0 - fl, f1 - f0, fr - f1);
+            if sl * d > 0.0 && sr * d > 0.0 && d.abs() <= 4.0 * sl.abs().max(sr.abs()) {
+                continue;
+            }
+        }
+        sign_edges.push(SignEdge { p0: point(l), p1: point(l + st), f0: f0 as f64, f1: f1 as f64 });
+        sign_ids.push(3 * l + a);
     }
     let not_zero: crate::adaptive::HashSet<usize> = {
         let flags = false_crossings(
@@ -5623,19 +5638,10 @@ fn local_nets(
             .collect()
     };
     // 箱の外側の面の上で、曲面が横切る辺があるか
-    for l in 0..len {
-        let p = unat(l);
-        for a in 0..3 {
-            if p[a] + 1 >= pts[a] {
-                continue;
-            }
-            let on_face = (0..3).any(|b| b != a && (p[b] == 0 || p[b] + 1 == pts[b]));
-            if on_face
-                && changes(l, [1, pts[0], pts[0] * pts[1]][a])
-                && !not_zero.contains(&(3 * l + a))
-            {
-                return Err(());
-            }
+    for (l, a, p) in turning {
+        let on_face = (0..3).any(|b| b != a && (p[b] == 0 || p[b] + 1 == pts[b]));
+        if on_face && !not_zero.contains(&(3 * l + a)) {
+            return Err(());
         }
     }
     let cross = |p: [usize; 3], a: usize| -> Option<(f64, bool)> {
@@ -5993,15 +5999,14 @@ fn refine_blocks(
         let mut sign_edges: Vec<SignEdge> = Vec::new();
         let mut sign_ids: Vec<usize> = Vec::new();
         let point = |q: [u32; 3]| [0, 1, 2].map(|a| coord_q(q, a));
+        let strides = [1, pts[0], pts[0] * pts[1]];
         for (&l, &pq) in list.iter().zip(&list_q) {
             let p = pq.map(|v| v as usize);
-            for a in 0..3 {
-                if p[a] + 1 >= pts[a] {
-                    continue;
-                }
-                let st = [1, pts[0], pts[0] * pts[1]][a];
-                let (f0, f1) = (vals[l], vals[l + st]);
-                if !f0.is_finite() || !f1.is_finite() || (f0 < 0.0) == (f1 < 0.0) {
+            let f0 = vals[l];
+            for (a, st) in strides.into_iter().enumerate() {
+                // ほとんどの辺は符号が変わらないので、それを先に見る（格子の端の先は、隣の列の点か、範囲の外）
+                let Some(&f1) = vals.get(l + st) else { continue };
+                if (f0 < 0.0) == (f1 < 0.0) || !f0.is_finite() || !f1.is_finite() || p[a] + 1 >= pts[a] {
                     continue;
                 }
                 // なめらかに 0 を横切っているだけの辺は調べない（[`implicit_solid`] の 1'' と同じ判定）
@@ -7858,19 +7863,39 @@ fn covers(t: &[[f64; 2]; 3], h: &[f64; 2]) -> bool {
     [(0, 1), (1, 2), (2, 0)].iter().any(|&(a, b)| d[a][0] * d[b][0] + d[a][1] * d[b][1] <= 0.0)
 }
 
+/// 曲面を細かくする間の、1 つの点。4 次元までは大きさの決まった配列（余った成分は 0。長さ・有限かの判定は変わらない）、
+/// それより上は `Vec`。点ごとに `Vec` を作ると、確保と解放だけで時間の 2 割を使う
+trait NdPoint: Clone + AsRef<[f64]> + AsMut<[f64]> {
+    fn of(p: &[f64]) -> Self;
+}
+
+impl NdPoint for [f64; 4] {
+    fn of(p: &[f64]) -> Self {
+        let mut out = [0.0; 4];
+        out[..p.len()].copy_from_slice(p);
+        out
+    }
+}
+
+impl NdPoint for Vec<f64> {
+    fn of(p: &[f64]) -> Self {
+        p.to_vec()
+    }
+}
+
 /// 媒介変数の曲面の、値が飛ぶ所（[`param_jumps`]）
-struct ParamJump {
+struct ParamJump<P> {
     /// 辺の上の位置（0: 番号の小さい端, 1: 大きい端）
     t: f64,
     /// 飛ぶ直前（番号の小さい端の側）と直後の点
-    before: Vec<f64>,
-    after: Vec<f64>,
+    before: P,
+    after: P,
 }
 
 /// [`param_jumps`] の結果
-struct ParamCut {
+struct ParamCut<P> {
     /// 値が飛ぶ辺（番号の小さい頂点, 大きい頂点）
-    jumps: crate::adaptive::HashMap<(u32, u32), ParamJump>,
+    jumps: crate::adaptive::HashMap<(u32, u32), ParamJump<P>>,
     /// 極の先の点を、遠くにそろえた（射影で捨てないよう、[`NdShape::keep_far`] を立てる）
     far: bool,
 }
@@ -7883,46 +7908,48 @@ struct ParamCut {
 /// 2 倍だけ離れた点にそろえる。
 /// その後、陽関数（S20）と同じく、段差の線が三角形の中で終わる・交わる所（1 辺だけ・3 辺とも飛ぶ三角形）だけを、
 /// 5 回まで二分する（足す三角形は 20,000 個まで）
-fn param_jumps(
-    r: &mut crate::adaptive::Triangulation<Vec<f64>>,
-    eval: &mut crate::adaptive::Eval<'_, Vec<f64>>,
+fn param_jumps<P: NdPoint>(
+    r: &mut crate::adaptive::Triangulation<P>,
+    eval: &mut crate::adaptive::Eval<'_, P>,
     diag: f64,
-) -> ParamCut {
+) -> ParamCut<P> {
     const ROUNDS: usize = 12;
     let threshold = 0.02 * diag;
-    let dist = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+    let dist = |a: &P, b: &P| a.as_ref().iter().zip(b.as_ref()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+    let finite = |p: &P| finite(p.as_ref());
     let ek = |a: u32, b: u32| if a < b { (a, b) } else { (b, a) };
     let mut far = false;
     // 辺の一覧（`from` 以上の番号の頂点を持つ辺だけ）で段差を探す
-    let mut search = |r: &crate::adaptive::Triangulation<Vec<f64>>,
+    let mut search = |r: &crate::adaptive::Triangulation<P>,
                       tris: &[[u32; 3]],
                       from: usize,
-                      eval: &mut crate::adaptive::Eval<'_, Vec<f64>>,
-                      out: &mut crate::adaptive::HashMap<(u32, u32), ParamJump>| {
+                      eval: &mut crate::adaptive::Eval<'_, P>,
+                      out: &mut crate::adaptive::HashMap<(u32, u32), ParamJump<P>>| {
         let (uv, vals) = (r.uv(), r.vals());
         let mut seen: crate::adaptive::HashSet<(u32, u32)> = Default::default();
-        struct Cand {
+        struct Cand<P> {
             e: (u32, u32),
             ta: f64,
             tb: f64,
-            pa: Vec<f64>,
-            pb: Vec<f64>,
+            pa: P,
+            pb: P,
             first: f64,
             smooth: bool,
         }
-        let mut cands: Vec<Cand> = Vec::new();
+        let mut cands: Vec<Cand<P>> = Vec::new();
         for t in tris {
             for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                 let e = ek(a, b);
-                if (e.1 as usize) < from || !seen.insert(e) {
+                if (e.1 as usize) < from {
                     continue;
                 }
                 let (pa, pb) = (&vals[e.0 as usize], &vals[e.1 as usize]);
                 if !finite(pa) || !finite(pb) {
                     continue;
                 }
+                // 隣の三角形と共有する辺は 1 回だけ（ほとんどの辺は短いので、表に入れるのは長い辺だけ）
                 let d = dist(pa, pb);
-                if d > threshold {
+                if d > threshold && seen.insert(e) {
                     cands.push(Cand { e, ta: 0.0, tb: 1.0, pa: pa.clone(), pb: pb.clone(), first: d, smooth: false });
                 }
             }
@@ -7947,7 +7974,10 @@ fn param_jumps(
                 let t = 0.5 * (c.ta + c.tb);
                 let ok = finite(&pm);
                 if round < 2 {
-                    let avg: Vec<f64> = c.pa.iter().zip(&c.pb).map(|(x, y)| 0.5 * (x + y)).collect();
+                    let mut avg = c.pa.clone();
+                    for (x, y) in avg.as_mut().iter_mut().zip(c.pb.as_ref()) {
+                        *x = 0.5 * (*x + y);
+                    }
                     let smooth = ok && dist(&pm, &avg) < 0.2 * dist(&c.pa, &c.pb);
                     if round == 0 {
                         c.smooth = smooth;
@@ -7976,7 +8006,7 @@ fn param_jumps(
             for (p, base) in [(&mut c.pa, &vals[c.e.0 as usize]), (&mut c.pb, &vals[c.e.1 as usize])] {
                 let l = dist(p, base);
                 if l > 100.0 * diag {
-                    for (x, b) in p.iter_mut().zip(base) {
+                    for (x, b) in p.as_mut().iter_mut().zip(base.as_ref()) {
                         *x = b + (*x - b) / l * 2.0 * diag;
                     }
                     far = true;
@@ -7985,7 +8015,7 @@ fn param_jumps(
             out.insert(c.e, ParamJump { t: 0.5 * (c.ta + c.tb), before: c.pa, after: c.pb });
         }
     };
-    let mut jumps: crate::adaptive::HashMap<(u32, u32), ParamJump> = Default::default();
+    let mut jumps: crate::adaptive::HashMap<(u32, u32), ParamJump<P>> = Default::default();
     let mut tris = r.tris();
     search(r, &tris, 0, eval, &mut jumps);
     if !jumps.is_empty() {
@@ -8073,6 +8103,25 @@ pub fn parametric_surface_nd_opt(
         }
         return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     };
+    if dims <= 4 {
+        refined_surfaces::<[f64; 4]>(sets, (u, v), n, tol, holes, points, grid)
+    } else {
+        refined_surfaces::<Vec<f64>>(sets, (u, v), n, tol, holes, points, grid)
+    }
+}
+
+/// [`parametric_surface_nd_opt`] の、曲面ごとに細かくする所（`points`・`grid` は一様な格子の点と、その媒介変数の値）
+fn refined_surfaces<P: NdPoint>(
+    sets: &[Vec<Program>],
+    (u, v): ((f64, f64), (f64, f64)),
+    n: usize,
+    tol: f64,
+    holes: &[[f64; 2]],
+    mut points: Vec<f64>,
+    mut grid: Vec<f32>,
+) -> NdShape {
+    let m = n + 1;
+    let dims = sets.first().map_or(0, |p| p.len());
     // 曲面ごとに細かくする。足した点は、全部の曲面の一様な格子の点の後ろに並べる
     let base = sets.len() * m * m;
     let (mut extra_points, mut extra_grid, mut tris) = (Vec::new(), Vec::new(), Vec::new());
@@ -8082,14 +8131,15 @@ pub fn parametric_surface_nd_opt(
     let diag = tol * 1e3;
     for (s, progs) in sets.iter().enumerate() {
         let set = ProgramSet::new(progs);
-        let first: Vec<Vec<f64>> = points[s * m * m * dims..(s + 1) * m * m * dims].chunks_exact(dims).map(|p| p.to_vec()).collect();
+        let first: Vec<P> = points[s * m * m * dims..(s + 1) * m * m * dims].chunks_exact(dims).map(P::of).collect();
+        let mut out = Vec::new();
         let mut eval = |a: &[f64], b: &[f64]| {
-            let mut out = Vec::with_capacity(a.len() * dims);
+            out.clear();
             set.eval_points(&[a, b], a.len(), &mut out);
-            out.chunks_exact(dims).map(|p| p.to_vec()).collect::<Vec<_>>()
+            out.chunks_exact(dims).map(P::of).collect::<Vec<_>>()
         };
-        let mut decide = |c: &crate::adaptive::Candidate<Vec<f64>>| -> Option<f64> {
-            let pts = [c.vals[0], c.vals[1], c.vals[2], c.mid];
+        let mut decide = |c: &crate::adaptive::Candidate<P>| -> Option<f64> {
+            let pts = [c.vals[0], c.vals[1], c.vals[2], c.mid].map(|p| p.as_ref());
             let defined = pts.iter().filter(|p| finite(p)).count();
             if defined == 0 {
                 return None;
@@ -8100,7 +8150,7 @@ pub fn parametric_surface_nd_opt(
             if holes.iter().any(|h| covers(&c.pos, h)) {
                 return Some(f64::INFINITY);
             }
-            let e = c.mid.iter().zip(c.vals[0].iter().zip(c.vals[1])).map(|(&q, (&a, &b))| (q - 0.5 * (a + b)).powi(2)).sum::<f64>().sqrt();
+            let e = pts[3].iter().zip(pts[0].iter().zip(pts[1])).map(|(&q, (&a, &b))| (q - 0.5 * (a + b)).powi(2)).sum::<f64>().sqrt();
             if e <= tol {
                 return None;
             }
@@ -8125,7 +8175,7 @@ pub fn parametric_surface_nd_opt(
         keep_far |= cut.far;
         let offset = base + extra_points.len() / dims;
         for (p, w) in r.uv[m * m..].iter().zip(&r.vals[m * m..]) {
-            extra_points.extend_from_slice(w);
+            extra_points.extend_from_slice(&w.as_ref()[..dims]);
             extra_grid.extend_from_slice(&[(p[0] - u.0) as f32, (p[1] - v.0) as f32]);
         }
         let map = |k: u32| if (k as usize) < m * m { (s * m * m) as u32 + k } else { (offset + k as usize - m * m) as u32 };
@@ -8140,7 +8190,7 @@ pub fn parametric_surface_nd_opt(
             let mut ids = [0u32; 2];
             for (q, pt) in [jp.before, jp.after].into_iter().enumerate() {
                 ids[q] = (base + (extra_points.len() / dims)) as u32;
-                extra_points.extend_from_slice(&pt);
+                extra_points.extend_from_slice(&pt.as_ref()[..dims]);
                 extra_grid.extend_from_slice(&[(uv[0] - u.0) as f32, (uv[1] - v.0) as f32]);
             }
             jump_vertex.insert(e, (ids[0], ids[1]));
