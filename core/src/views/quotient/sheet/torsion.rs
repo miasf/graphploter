@@ -65,7 +65,7 @@ fn related(page: &Page) -> Option<Space> {
 }
 
 /// 数とスライダーだけの式か
-fn known(text: &str, page: &Page) -> bool {
+pub(super) fn known(text: &str, page: &Page) -> bool {
     crate::parser::tokenize(text).is_ok_and(|t| t.iter().all(|t| if let crate::parser::Tok::Var(v) = &t.tok { page.params.contains_key(v) } else { true }))
 }
 
@@ -338,6 +338,15 @@ fn sums(line: &str, page: &Page, judged: bool) -> Result<Option<Answer>, String>
     }
     let sides = split(line, |c| "=≠∼".contains(c));
     let all = classes(line);
+    // 平らな距離 d([a],[b]) と、過程の名前などの入った @class(W,3) は、今までの道
+    let distance = |c: &Class| {
+        let before = line[..c.from].trim_end();
+        let before = before.strip_suffix(',').map_or(before, |b| classes(b).last().map_or(b, |l| line[..l.from].trim_end()));
+        before.strip_suffix("d(").is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+    };
+    if all.iter().any(|c| distance(c) || line[c.from..].starts_with("@class(") && !known(&c.inner, page)) {
+        return Ok(None);
+    }
     let single = |t: &str| classes(t).first().is_some_and(|c| c.from == 0 && c.to == t.trim().len());
     let bare = sides.iter().all(|t| single(t.trim()));
     let spaces: Option<Vec<Space>> = all.iter().map(|c| home(c, page)).collect();
@@ -348,6 +357,10 @@ fn sums(line: &str, page: &Page, judged: bool) -> Result<Option<Answer>, String>
     }
     let not = cuts.first().is_some_and(|c| c.1 == '≠');
     if let Kind::Plane(p) = &first.kind {
+        // 折り返した直線 ℝ/(x∼-x) の類は、同じ類の点も言う今までの道
+        if bare && sides.len() == 1 && p.real() && super::space::tidy(&first.text).contains("∼-") {
+            return Ok(None);
+        }
         if !bare || sides.len() > 2 {
             return Err(format!("{} の類の足し算・掛け算は、代表の取り方で変わるので計算できません", first.label()));
         }

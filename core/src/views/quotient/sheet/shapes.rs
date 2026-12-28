@@ -125,6 +125,10 @@ fn homogeneous(line: &str, page: &Page) -> Option<Result<Answer, String>> {
         Some(Space { kind: Kind::Proj(n), .. }) => Some(*n),
         Some(_) => return None,
     };
+    // 群の指数 [G : H] など、数でない名前の比は、ほかの行が読む
+    if dim.is_none() && !v.iter().all(|t| torsion::known(t, page)) {
+        return None;
+    }
     page.reads(point);
     Some(Ok(Answer::Own(Rc::new(move |row| {
         let p: Vec<Term> = v.iter().map(|t| terms(row, t, &[], false, false).and_then(|v| <[Term; 1]>::try_from(v).map(|[t]| t).map_err(|_| "斉次座標の成分は、数にしてください".to_string()))).collect::<Result<_, _>>()?;

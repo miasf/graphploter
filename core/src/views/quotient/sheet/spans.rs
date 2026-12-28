@@ -61,6 +61,10 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
     if !["@zspan(", "@dot(", "@gen("].iter().any(|w| line.contains(w)) || line.contains("^(×)") {
         return Ok(None);
     }
+    // ⟨4⟩ ∩ ⟨6⟩ = {0}・⟨4⟩ = {4k ∣ k ∈ G} は、どの群の中かが決まらないと読めない
+    if line.contains("@gen(") && line.contains('⦃') && !line.contains("∈ℤ⦄") {
+        return Ok(None);
+    }
     let mut text = line.to_string();
     let mut notes: Vec<String> = Vec::new();
     for word in ["@zspan", "@dot", "@gen"] {
