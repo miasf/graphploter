@@ -175,6 +175,8 @@ fn law_row(row: &Row, g: &Given) -> Result<Shaped, String> {
         (w, _) => refusal(g, w),
     });
     let body = placed(g, row.params);
+    // 面と塗りは、範囲の中だけ（外の 0 で画面の全部を塗らない）
+    let inside = body.strip_suffix(";0)").map_or(body.clone(), |b| format!("{b})"));
     Ok(match g.names.len() {
         // 分布関数は、範囲の右で 1
         1 if g.kind == Kind::Below => {
@@ -183,8 +185,8 @@ fn law_row(row: &Row, g: &Given) -> Result<Shaped, String> {
             Shaped::Recast(format!("y= {}", whole.unwrap_or(body)), s)
         }
         1 => Shaped::Recast(format!("y= {body}"), s),
-        2 => Shaped::Recast(format!("z= {body}"), s),
-        3 => Shaped::Recast(body, s),
+        2 => Shaped::Recast(format!("z= {inside}"), s),
+        3 => Shaped::Recast(inside, s),
         n => {
             let mut own = Scene::new(format!("{n} 個の乱数の同時密度"));
             own.notes = s.notes;
@@ -260,8 +262,18 @@ fn compare(x: &mut Expander, g: &Given) -> Result<Same, String> {
             return Ok(Same::Formula);
         }
     }
+    // ∫ の入った右辺は、点の値を入れてから計算する（端が数なら、中の折れ目で区切れて速い）
+    let direct = |x: &mut Expander, points: &[Vec<f64>]| -> Result<Vec<f64>, String> {
+        points.iter().map(|p| {
+            let at: Vec<Expr> = p.iter().map(|v| num(*v)).collect();
+            let e = if below { g.plain(x, &at)? } else { g.value(x, &at)? };
+            Ok(constant(&e, x.params).unwrap_or(0.0))
+        }).collect()
+    };
+    let slow = g.body.contains("@int");
+    let params = x.params;
     let run = |e: &Expr, points: &[Vec<f64>]| -> Result<Vec<f64>, String> {
-        let p = Program::compile_with(e, &refs, x.params)?;
+        let p = Program::compile_with(e, &refs, params)?;
         crate::expand::note_params(p.used_params());
         let cols: Vec<Vec<f64>> = (0..refs.len()).map(|i| points.iter().map(|q| q[i]).collect()).collect();
         let mut out = vec![0.0; points.len()];
@@ -270,12 +282,13 @@ fn compare(x: &mut Expander, g: &Given) -> Result<Same, String> {
         Ok(out.into_iter().map(|v| if v.is_nan() { 0.0 } else { v }).collect())
     };
     // 点ごとに積分する式は、点を減らす
-    let (cols, n) = columns(&nodes, x.params, if g.body.contains("@int") { 24 } else { 200 })?;
+    let (cols, n) = columns(&nodes, x.params, if slow { 40 } else { 200 })?;
     let mut inside: Vec<Vec<f64>> = (0..n).map(|k| cols.iter().map(|c| c[k]).collect()).collect();
     inside.retain(|p| p.iter().all(|v| v.is_finite()));
     let differs = |at: &Vec<f64>, a: f64, b: f64| Same::Differs(format!("{} では、この行は {}、決めた分布は {} です", place(g, at), short(a), short(b)));
     let far = |a: f64, b: f64| (a - b).abs() > 1e-6 * a.abs().max(b.abs()).max(1e-9);
-    let (a, b) = (run(&own, &inside)?, run(&law, &inside)?);
+    let mine = |x: &mut Expander, points: &[Vec<f64>]| if slow { crate::expand::isolated(|| direct(x, points)) } else { run(&own, points) };
+    let (a, b) = (mine(x, &inside)?, run(&law, &inside)?);
     if let Some(k) = (0..inside.len()).find(|k| far(a[*k], b[*k])) {
         return Ok(differs(&inside[k], a[k], b[k]));
     }
@@ -294,7 +307,7 @@ fn compare(x: &mut Expander, g: &Given) -> Result<Same, String> {
             }
         }
     }
-    let (a, b) = (run(&own, &outside)?, run(&law, &outside)?);
+    let (a, b) = (mine(x, &outside)?, run(&law, &outside)?);
     match (0..outside.len()).find(|k| far(a[*k], b[*k])) {
         Some(_) if g.bare || below => Ok(Same::Inside),
         Some(k) => Ok(differs(&outside[k], a[k], b[k])),

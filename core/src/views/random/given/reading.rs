@@ -470,7 +470,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
 /// 引き受けた行（分布を決める行と、確かめる行）
 pub(in crate::views::random) fn claimed(line: &str) -> Option<(Vec<String>, Option<Given>)> {
     if let Some(g) = Given::parse(line, LAW) {
-        return Some((g.names.iter().map(|n| unwritten(n)).collect(), Some(g)));
+        // 代表の名前は # で始める: 同じ X を決める行が 2 つあっても、画面が「隠れた定義」とみて片方を渡さなくなることがないように
+        let own = std::iter::once(format!("#law{}", g.names.join(","))).chain(g.names.iter().map(|n| unwritten(n)));
+        return Some((own.collect(), Some(g)));
     }
     let check = line.starts_with(CLAIM) || Given::parse(line, CHECK).is_some();
     check.then(|| (vec![format!("#check{}", fieldnum::rng::name_id(line))], None))

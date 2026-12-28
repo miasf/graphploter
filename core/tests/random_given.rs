@@ -285,6 +285,11 @@ fn own_masses() {
 /// 定義の積分・和の式と、平均の記号が同じ値。1 か所変えると違う値
 #[test]
 fn definitions_agree() {
+    // 画面では、行そのものも式の一覧に入る
+    for row in ["E[X]= @int(x,-∞,∞)(xf_(X)(x))", "{Var} (X)= @int(x,0,1)((x-((2)/(3)))^(2)f_(X)(x))"] {
+        sides(&[LINE, row], &[(row, true)]);
+        sides(&["f_(X)(x)= @cases(3x^(2),0<=x<=1)", "E[X]= @int(x,0,1)(f_(X)(x))"], &[("E[X]= @int(x,0,1)(f_(X)(x))", false)]);
+    }
     sides(&[LINE], &[("E[X]= @int(x,0,1)(x f_(X)(x))", true), ("E[X]= @int(x,0,1)(x^(2) f_(X)(x))", false), ("E[X]=((2)/(3))", true), ("E[X]=((1)/(2))", false)]);
     sides(&[DICE], &[("E[X^(2)]= @sum(k,1,4)(k^(2)p_(X)(k))", true), ("E[X^(2)]=9", false), ("{Var} (X)=E[X^(2)]-E[X]^(2)", true), ("{Var} (X)=E[X^(2)]", false)]);
     sides(&[PAIR], &[("{Cov} (X,Y)=E[XY]-E[X]E[Y]", true), ("E[XY]=E[X]E[Y]", false), ("@int(y,0,1)(f_(X,Y)(((1)/(2)),y))=f_(X)(((1)/(2)))", true), ("@int(y,0,1)(f_(X,Y)(((1)/(2)),y))=f_(X)(1)", false)]);
