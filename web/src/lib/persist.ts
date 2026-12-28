@@ -216,6 +216,8 @@ export interface SavedState {
   flat?: boolean
   /** 4D 以上の空間から見る（lib/ndView.ts。無ければ 2D・3D。読めない版なら無視する） */
   ndView?: unknown
+  /** 計測: 遠近感を全部外して見る（強さ・見方は元の値のまま） */
+  measuring?: boolean
   /** 表示範囲の形（lib/regionShape.ts。直方体だけなら無い。形の合わないものは直方体で開く） */
   region?: unknown
   /** 3D・2D で見ている間の、前の 4D 以上の見方（名前を付けた向きを持つときだけ） */

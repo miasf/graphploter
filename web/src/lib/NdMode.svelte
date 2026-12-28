@@ -5,6 +5,7 @@
   import { axisShare, ndAxisColor, type NdLens } from './ndFrame'
   import { axisName, DENSE_AXES, isMany, type ManyAxes } from './manyAxes'
   import ManyAxesBar from './ManyAxesBar.svelte'
+  import { holdPeek } from './holdPeek'
   import type { Space } from './types'
 
   interface Props {
@@ -14,6 +15,11 @@
     /** 2: 2D・3: 3D・4〜: その次元の空間から見る */
     onDims: (n: number) => void
     onLook: (look: NdView['look']) => void
+    /** 計測: 遠近感を全部外して見る（強さ・見方は覚えたまま） */
+    measuring: boolean
+    onMeasure: (on: boolean) => void
+    /** 押し続けている間だけ反対の見方を覗く。始めと終わりに 1 回ずつ */
+    onPeek: () => void
     /** 範囲の箱: 無しなら世界と一緒に回る、screen なら画面に固定 */
     onRange: (range: NdView['range']) => void
     /** 世界全体の回転（座標の組 '0.3' → 度） */
@@ -40,7 +46,7 @@
     /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
     covered: boolean
   }
-  let { flat, view, space, onDims, onLook, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
+  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -111,16 +117,23 @@
         {#if !isMany(view)}<button class="item six" role="menuitem" title="4 次元の超立方体を、6 つの座標平面で同じ角だけ回して並べる" onclick={() => { onSix(); open = false; button?.focus() }}>6 つの向きで比べる</button>{/if}
       {/if}
       {#if view && !isMany(view) && !flat}<button class="item" role="menuitem" onclick={() => { open = false; onTour() }}>向きを巡る・探す・覚える…</button>{/if}
+      {#if !view && !flat}<button class="item six" role="menuitemcheckbox" aria-checked={measuring} title="奥にある物も手前の物も同じ長さに描く平行投影。遠近感の強さは覚えたまま" onclick={() => { onMeasure(!measuring); open = false; button?.focus() }}>{measuring ? '計測を終わる（遠近感を戻す）' : '計測（遠近感を外す）'}</button>{/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
   {/if}
 </div>
+{#snippet measure()}
+  <button class="measure" class:selected={measuring} aria-pressed={measuring} title="遠近感を全部外して、長さ・平行・対称を見比べる。もう一度押すと前の見方に戻る。押し続けている間だけ反対の見方を覗ける" use:holdPeek={onPeek} onclick={() => onMeasure(!measuring)}>計測</button>
+{/snippet}
+{#if !view && !flat && measuring}
+  <div class="nd-look">{@render measure()}</div>
+{/if}
 {#if view && !flat && !covered}
   <div class="nd-look">
-    <span class="now" title="見ている座標: {names(view.n)}">{view.n}D</span>
-    <div role="radiogroup" aria-label="隠れた座標の扱い">
-      <button role="radio" aria-checked={view.look === 'keep'} class:selected={view.look === 'keep'} title="隠れた座標を落とすだけ。画面の 3 つの座標の値は、元の点のまま" onclick={() => onLook('keep')}>座標を保つ</button>
-      <button role="radio" aria-checked={view.look === 'lens'} class:selected={view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
+    {@render measure()}
+    <div role="radiogroup" aria-label="隠れた座標の扱い（見ている座標: {names(view.n)}）">
+      <button role="radio" aria-checked={!measuring && view.look === 'keep'} class:selected={!measuring && view.look === 'keep'} title="隠れた座標を落とすだけ。画面の 3 つの座標の値は、元の点のまま" onclick={() => onLook('keep')}>座標を保つ</button>
+      <button role="radio" aria-checked={!measuring && view.look === 'lens'} class:selected={!measuring && view.look === 'lens'} title="隠れた座標の向きに視点を置く。視点に近い点ほど大きく見える（式の点は動かない）" onclick={() => onLook('lens')}>透視</button>
     </div>
   </div>
   {#if isMany(view)}
@@ -174,7 +187,9 @@
   .step:disabled { opacity: 0.35; cursor: default }
   p { margin: 4px 8px 6px; font-size: 12px; color: var(--muted) }
   .nd-look { position: fixed; top: 56px; right: 12px; z-index: 5; display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--panel); font-size: 13px; font-weight: 600 }
-  .nd-look .now { padding: 0 10px; border-right: 1px solid var(--border) }
+  .nd-look .measure { padding: 8px 12px; color: var(--muted); font-weight: 600; border-right: 1px solid var(--border); touch-action: manipulation; user-select: none; -webkit-touch-callout: none }
+  .nd-look .measure:last-child { border-right: 0 }
+  .nd-look .measure.selected { color: var(--text) }
   .nd-look [role='radio'] { padding: 8px 12px; color: var(--muted); font-weight: 600 }
   .nd-look [role='radio'].selected { color: var(--text) }
   .nd-turn { top: 100px; gap: 6px; padding: 0 4px; height: 36px }

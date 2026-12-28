@@ -273,6 +273,30 @@
   let flat = $state(false)
   /** 4D 以上の空間から見る（lib/ndView.ts）。無ければ今までの 3D。式の空間（space）は書き換えない */
   let ndView = $state<NdView | undefined>()
+  /** 計測: 遠近感を全部外して見る（隠れた座標は落とすだけ・画面は平行投影）。元の強さ・見方・式で決めた欄は書き換えない */
+  let measuring = $state(false)
+  /** ［計測］を押し続けている間だけ、反対の見方を覗く（保存・元に戻すには入れない） */
+  let peeking = $state(false)
+  const measured = $derived(measuring !== peeking)
+  /** 3D → 画面の遠近感（2D と計測では平行投影） */
+  const cameraStrength = () => (flat || measured ? 0 : perspective / 100)
+  /** 4D 以上の見方。計測の間は、隠れた座標を落とすだけ */
+  const seenNd = $derived(measured && ndView ? { ...ndView, look: 'keep' as const } : ndView)
+  /** 3D のまま見るときの「4次元の遠近感」 */
+  const hiddenDepth = () => (measured ? 0 : space.perspective)
+  function setMeasuring(on: boolean, peek = false) {
+    const was = measured
+    if (peek) peeking = on
+    else {
+      peeking = false
+      measuring = on
+    }
+    if (measured === was) return
+    viewer?.setPerspective(cameraStrength())
+    if (flat) return
+    if (ndView) redrawWorld()
+    else if (space.dims > 3 && space.perspective > 0) replotAll(0)
+  }
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
   /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
@@ -461,7 +485,7 @@
         }
       }
       viewer?.setDark(dark)
-      viewer?.setPerspective(flat ? 0 : perspective / 100)
+      viewer?.setPerspective(cameraStrength())
       viewer?.setAspect(aspect2d)
       viewer?.setFlat(flat, viewerDomain())
       viewer?.setLogs(logNow())
@@ -2074,6 +2098,7 @@
       cut,
       flat,
       ndView,
+      measuring: measuring || undefined,
       ndKept: !ndView && lastNd?.turns ? lastNd : undefined,
       region: regionSpec.shape === 'box' ? undefined : { ...regionSpec, home: regionHome },
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
@@ -2188,6 +2213,7 @@
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
     ndView = parseView(s.ndView)
+    measuring = s.measuring === true
     lastNd = parseView(s.ndKept)
     openRegion(s.region)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
@@ -2664,6 +2690,7 @@
     implicitResolution = s.implicitResolution
     findSmall = s.findSmall ?? false
     perspective = s.perspective
+    measuring = s.measuring === true
     dark = s.dark
     if (hit(/^g\/fieldExprs$/)) {
       fieldExprs = { ...(s.fieldExprs ?? {}) }
@@ -2753,10 +2780,10 @@
       }
       tiltChanged()
     }
-    viewer?.setPerspective(flat ? 0 : perspective / 100)
+    viewer?.setPerspective(cameraStrength())
     if (JSON.stringify(cut) !== JSON.stringify(s.cut) && s.cut) void setCut(s.cut)
     if (hit(/^g\/region$/)) openRegion(s.region)
-    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall|ndView|region$))/)) {
+    if (hit(/^(space\/|coordSystems|groups|domain\/|g\/(resolution|implicitResolution|findSmall|ndView|measuring|region$))/)) {
       refreshCoordGrids()
       updateSpaceRangeErrors()
       replotAll(0)
@@ -4709,8 +4736,8 @@
     if (key === 'resolution') return { get: () => resolution, set: (v) => { resolution = v; replotAll(0) } }
     if (key === 'implicitResolution') return { get: () => implicitResolution, set: (v) => { implicitResolution = v; replotAll(0) } }
     if (key === 'space.samples') return { get: () => space.samples, set: (v) => { space.samples = v; replotAll(0) } }
-    if (key === 'space.perspective') return { get: depth4, set: setDepth4 }
-    if (key === 'perspective') return { get: () => perspective, set: (v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) } }
+    if (key === 'space.perspective') return { get: depth4, set: (v) => setDepth4(v, false) }
+    if (key === 'perspective') return { get: () => perspective, set: (v) => { perspective = v; viewer?.setPerspective(cameraStrength()) } }
     if (key === 'cut.pos') return { get: () => cut.pos, set: (v) => void setCut({ pos: v }) }
     // A8: 表示しない座標の断面の値（setSlice の GPU の速い道を通る）
     const sl = /^slice\.(\d+)$/.exec(key)
@@ -5654,7 +5681,7 @@
       used.ires,
       ranges,
       requestParams(item),
-      observed({ ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose }, flat ? undefined : ndView),
+      observed({ ...space, perspective: hiddenDepth(), axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose }, flat ? undefined : seenNd),
       currentStacks(),
       flat ? null : cutRequest(),
       complexIdle(item) ? (item.complexRow?.plain?.complexMode ?? 'off') : (item.complexMode ?? 'off'),
@@ -9055,7 +9082,7 @@
     const b = poiBase.get(item.id)
     if (!b) return null
     const own = untiltedSpace.get(item.id) ?? b.space
-    return { ...b, coord: b.surface?.same ? coordRequest(item) : b.coord, space: { ...own, axes: [...space.axes], perspective: perspectiveDistance(space.perspective, domain) } }
+    return { ...b, coord: b.surface?.same ? coordRequest(item) : b.coord, space: { ...own, axes: [...space.axes], perspective: perspectiveDistance(hiddenDepth(), domain) } }
   }
   /** 十字を at に: 断面を出す全部の行の ⚙ に書く。欄をスライダーの名前に結んだ座標は、スライダーを動かす */
   function setSliceCross(at: P3) {
@@ -10356,7 +10383,9 @@
 
   /** ⚙ の「4次元の遠近感」が指す強さ。4 次元以上で見ているときはその透視、3D・2D では隠れた座標の縮み方（軸と目盛りは縮まないので、標準は 0） */
   const depth4 = () => (ndView ? strengthOf(ndView) : space.perspective)
-  function setDepth4(v: number) {
+  /** byHand: 欄・スライダーを手で動かした（計測を抜ける）。式で決めた欄の更新では抜けない */
+  function setDepth4(v: number, byHand = true) {
+    if (byHand) setMeasuring(false)
     if (ndView) changeNdView({ strength: v })
     else {
       space.perspective = v
@@ -12170,10 +12199,10 @@
   /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
   const ndLens = $derived.by((): NdLens | null => {
     if (flat || !ndView) return null
-    if (isMany(ndView)) return wideLens(space, ndView, ndView.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
+    if (isMany(ndView)) return wideLens(space, ndView, seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, ndView.n)
-    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: ndView.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
+    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
   })
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
@@ -12645,7 +12674,7 @@
     viewer?.clearRotationTrails()
     // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
     // 切り替え先の遠近感と箱で、目盛りの作成と視点のリセットを一度で済ませる。
-    viewer?.setPerspective(on ? 0 : perspective / 100)
+    viewer?.setPerspective(on || measured ? 0 : perspective / 100)
     syncViewerFlatPos()
     viewer?.setFlat(on, viewerDomain())
     viewer?.setCut(cutRequest())
@@ -13936,7 +13965,7 @@
     }
     // 隅の図の形は傾けない（傾けるのは面だけ。SL10）: 傾きを掛ける前の回転で頼む。座標面の頼みは外す（3D の形）
     const base = { ...tilted, space: untiltedSpace.get(it.id) ?? tilted.space, surface: undefined }
-    const req = insetRequest(base, domain, space.axes, perspectiveDistance(space.perspective, domain))
+    const req = insetRequest(base, domain, space.axes, perspectiveDistance(hiddenDepth(), domain))
     const key = insetKey(req)
     const st = insetShapes.get(it.id)
     if (st?.key === key) return
@@ -13996,7 +14025,7 @@
 
   /** 依頼 req の格子の鍵（設定の箱・巡回させない軸・設定の箱で決めた 4 次元の遠近法） */
   function volumeKeyOf(req: PlotRequest): string {
-    return volumeKey(volumeRequest(req, domain, space.axes, perspectiveDistance(space.perspective, domain)))
+    return volumeKey(volumeRequest(req, domain, space.axes, perspectiveDistance(hiddenDepth(), domain)))
   }
 
   /** 描く依頼を作った: 鍵が決まった。前の格子の鍵と違えば捨てる */
@@ -14078,7 +14107,7 @@
     const now = st
     const gone = () => volumes.get(item.id) !== now || !items.includes(item) || volumeKeys.get(item.id) !== key
     const box = { ...domain }
-    const req = volumeRequest(base, box, space.axes, perspectiveDistance(space.perspective, box))
+    const req = volumeRequest(base, box, space.axes, perspectiveDistance(hiddenDepth(), box))
     for (let first = true; ; first = false) {
       const n = nextVolumeStage(now.n, now.moving, now.ms[64])
       if (n === null) return
@@ -15664,7 +15693,7 @@
               <span>
                 遠近感:
                 <EditableValue value={perspective} label="遠近感" suffix={perspective === 0 ? '%（平行投影）' : '%'} field="perspective"
-                  onChange={(v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) }} {...settingField('perspective')} />
+                  onChange={(v) => { perspective = v; setMeasuring(false); viewer?.setPerspective(cameraStrength()) }} {...settingField('perspective')} />
               </span>
               <input
                 type="range"
@@ -15675,7 +15704,7 @@
                 max="100"
                 step="1"
                 bind:value={perspective}
-                oninput={() => !flat && viewer?.setPerspective(perspective / 100)}
+                oninput={() => { setMeasuring(false); viewer?.setPerspective(cameraStrength()) }}
               />
             </div>
             <div class="buttons">
@@ -15975,7 +16004,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} onLook={(look) => changeNdView({ look })} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}

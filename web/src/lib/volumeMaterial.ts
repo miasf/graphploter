@@ -117,6 +117,21 @@ export interface VolumeUniforms {
   uBandStep: { value: number }
 }
 
+/**
+ * 視線の始点。平行投影（遠近感 0%）ではカメラが箱の千倍も遠くにあり、カメラの位置から測ると 32 ビットの桁が足りない（殻の間の粒が画面いっぱいの点々になった）。
+ * 箱の対角線の 2 倍より遠ければ、始点を箱のすぐ手前へ寄せる。pulled は寄せた長さ（1 画素の幅はカメラからの距離で決まるので、足して使う）
+ */
+export const EYE_GLSL = /* glsl */ `
+vec3 eye;
+float pulled;
+vec3 lookFrom(vec3 at, vec3 lo, vec3 hi) {
+  vec3 dir = normalize(at - cameraPosition);
+  pulled = max(distance(at, cameraPosition) - 2.0 * distance(lo, hi), 0.0);
+  eye = pulled > 0.0 ? at - 2.0 * distance(lo, hi) * dir : cameraPosition;
+  return dir;
+}
+`
+
 export const VOLUME_VERTEX = /* glsl */ `
 varying vec3 vWorld;
 void main() {
@@ -158,6 +173,7 @@ uniform float uRegion;
 uniform float uAdaptive;
 uniform float uProbe;
 varying vec3 vWorld;
+${EYE_GLSL}
 ${COLORMAP_GLSL}
 
 // 値の位置 t（0〜1）での、単位の長さあたりの濃さの形。値 0 の近く（形 4）は、ここでは値の位置での近さ（重ね方が最大値などのとき）
@@ -257,10 +273,10 @@ vec3 lit(vec3 c, vec3 g, vec3 dir, vec3 size, float span, float always) {
 }
 
 void main() {
-  vec3 dir = normalize(vWorld - cameraPosition);
+  vec3 dir = lookFrom(vWorld, uRayMin, uRayMax);
   vec3 inv = 1.0 / dir;
-  vec3 t0 = (uRayMin - cameraPosition) * inv;
-  vec3 t1 = (uRayMax - cameraPosition) * inv;
+  vec3 t0 = (uRayMin - eye) * inv;
+  vec3 t1 = (uRayMax - eye) * inv;
   vec3 tlo = min(t0, t1);
   vec3 thi = max(t0, t1);
   float tn = max(max(max(tlo.x, tlo.y), tlo.z), 0.0);
@@ -268,7 +284,7 @@ void main() {
   // 切り口: 残す側だけを進む
   if (uCutOn > 0.5) {
     float dn = dot(uCut.xyz, dir);
-    float d0 = dot(uCut.xyz, cameraPosition) + uCut.w;
+    float d0 = dot(uCut.xyz, eye) + uCut.w;
     if (abs(dn) < 1e-9) {
       if (d0 < 0.0) discard;
     } else {
@@ -312,7 +328,7 @@ void main() {
     float m = 1.0;
     j += 1.0;
     samples += 1.0;
-    vec3 p = cameraPosition + dir * t;
+    vec3 p = eye + dir * t;
     vec3 q = (p - uBoxMin) / size;
     gReads += 1.0;
     vec4 texel = textureLod(uTex, q, 0.0);

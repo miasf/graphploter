@@ -4,7 +4,7 @@
 //   使う値は霧・切り欠きと同じ（volumeMaterial.ts の VolumeUniforms）
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
-import { VOLUME_VERTEX, type VolumeUniforms } from './volumeMaterial.ts'
+import { EYE_GLSL, VOLUME_VERTEX, type VolumeUniforms } from './volumeMaterial.ts'
 
 const FRAGMENT = /* glsl */ `
 precision highp float;
@@ -31,6 +31,7 @@ uniform int uShellCount;
 uniform float uShellPlaces[16];
 uniform float uUneven;
 varying vec3 vWorld;
+${EYE_GLSL}
 ${COLORMAP_GLSL}
 
 vec3 size;
@@ -106,12 +107,14 @@ const float DOTS = 11.0;
 float gap;
 float dotAt(vec3 dir, float t, float u, out vec3 c) {
   vec3 mid = 0.5 * (uRayMin + uRayMax);
-  c = mid + gap * floor((cameraPosition + dir * (0.5 * (t + u)) - mid) / gap + 0.5);
-  vec3 o = cameraPosition - c;
+  float half_ = 0.5 * (t + u);
+  vec3 p = eye + dir * half_;
+  c = mid + gap * floor((p - mid) / gap + 0.5);
+  vec3 o = p - c;
   float b = dot(o, dir);
   float r = 0.085 * gap;
   float h = r * r - dot(o, o) + b * b;
-  float s = h > 0.0 ? -b - sqrt(h) : -1.0;
+  float s = h > 0.0 ? half_ - b - sqrt(h) : -1.0;
   return s > t && s <= u ? s : -1.0;
 }
 // 値 v を挟む殻の番号（v 以下の殻の数）
@@ -136,24 +139,24 @@ float line(float v, float fw) {
 void main() {
   size = uBoxMax - uBoxMin;
   cell = max(max(size.x, size.y), size.z) / (uN - 1.0);
-  vec3 dir = normalize(vWorld - cameraPosition);
+  vec3 dir = lookFrom(vWorld, uRayMin, uRayMax);
   vec3 inv = 1.0 / dir;
-  vec3 t0 = (uRayMin - cameraPosition) * inv;
-  vec3 t1 = (uRayMax - cameraPosition) * inv;
+  vec3 t0 = (uRayMin - eye) * inv;
+  vec3 t1 = (uRayMax - eye) * inv;
   vec3 tlo = min(t0, t1);
   vec3 thi = max(t0, t1);
   float tn = max(max(max(tlo.x, tlo.y), tlo.z), 0.0);
   float tf = min(min(thi.x, thi.y), thi.z);
   if (uCutOn > 0.5) {
     float dn = dot(uCut.xyz, dir);
-    float d0 = dot(uCut.xyz, cameraPosition) + uCut.w;
+    float d0 = dot(uCut.xyz, eye) + uCut.w;
     if (abs(dn) < 1e-9) { if (d0 < 0.0) tf = tn - 1.0; }
     else if (dn > 0.0) tn = max(tn, -d0 / dn);
     else tf = min(tf, -d0 / dn);
   }
   // 箱の手前と奥の面での値（隣の画素との差は、分かれる前に取る）
-  vec2 f0 = field(cameraPosition + dir * tn);
-  vec2 f1 = field(cameraPosition + dir * tf);
+  vec2 f0 = field(eye + dir * tn);
+  vec2 f1 = field(eye + dir * tf);
   float w0 = fwidth(f0.x);
   float w1 = fwidth(f1.x);
   if (tf <= tn) discard;
@@ -184,7 +187,7 @@ void main() {
       ev = ink > 0.0 ? 4 : 0;
     } else {
       float u = min(t + dt, tf);
-      vec2 now = field(cameraPosition + dir * u);
+      vec2 now = field(eye + dir * u);
       if (k0 < 0 && was.y < 0.0) k0 = under(was.x);
       bool from = was.y < 0.0;
       float up = 1.0;
@@ -196,7 +199,7 @@ void main() {
         float a = t;
         for (int h = 0; h < 7; h++) {
           float m = 0.5 * (a + at);
-          vec2 f = field(cameraPosition + dir * m);
+          vec2 f = field(eye + dir * m);
           if (ev == 1 ? (f.y < 0.0) == from : (f.x - level) * up < 0.0) a = m; else at = m;
         }
       }
@@ -208,7 +211,7 @@ void main() {
       was = now;
     }
     if (ev > 0) {
-      vec3 q = cameraPosition + dir * at;
+      vec3 q = eye + dir * at;
       if (ev != 3) p = q;
       vec2 f = field(p);
       if (ev == 1 || ev == 3) level = f.x;

@@ -3464,7 +3464,9 @@ export class Viewer {
    */
   setPerspective(strength: number) {
     this.dirty = true
-    const tanNew = Math.max(strength, 0.004) // ちょうど 0 は計算できないので、ほぼ平行投影で代用
+    // ちょうど 0 は計算できないので、箱の手前と奥で辺の長さの違いが 1 画素に満たない（実測 0.3 画素）平行投影で代用。
+    // これより小さくすると、カメラが遠くなりすぎて、光線の描き方（raycastMaterial など）の 32 ビットの計算が粗くなる
+    const tanNew = Math.max(strength, 0.001)
     const target = this.controls.target
     const offset = this.camera.position.clone().sub(target)
     const halfHeight = offset.length() * this.perspective // 注視点の位置で見えている高さの半分

@@ -5,7 +5,7 @@
 //   使う値は霧と同じ（volumeMaterial.ts の VolumeUniforms）なので、霧との切り替えで計算し直さない
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
-import { VOLUME_VERTEX, fillOutside, type VolumeUniforms } from './volumeMaterial.ts'
+import { EYE_GLSL, VOLUME_VERTEX, fillOutside, type VolumeUniforms } from './volumeMaterial.ts'
 
 const FRAGMENT = /* glsl */ `
 precision highp float;
@@ -34,6 +34,7 @@ uniform float uPlanes;
 uniform float uLevel;
 uniform float uBandStep;
 varying vec3 vWorld;
+${EYE_GLSL}
 ${COLORMAP_GLSL}
 
 vec3 size;
@@ -65,18 +66,18 @@ float enter(vec3 dir, float a, float b, out bool flatFace) {
   flatFace = false;
   // 切り開いた角から入る視線では a = b。丸めで b がわずかに大きくなっても、外側の面を描かない
   if (b - a < 1e-3 * cell) return -1.0;
-  float s = edgeAt(cameraPosition + dir * a);
+  float s = edgeAt(eye + dir * a);
   if (s < 0.0) { flatFace = true; return a; }
   float t = a;
   for (int i = 0; i < 400; i++) {
     // 距離は格子の 1.5 マスで頭打ちなので、縁を飛び越さない
     float u = min(t + max(0.5 * cell, 0.7 * s), b);
-    float su = edgeAt(cameraPosition + dir * u);
-    if (su > 0.0 && su / (pixel * u) < missBy) { missBy = su / (pixel * u); missAt = u; }
+    float su = edgeAt(eye + dir * u);
+    if (su > 0.0 && su / (pixel * (u + pulled)) < missBy) { missBy = su / (pixel * (u + pulled)); missAt = u; }
     if (su < 0.0) {
       for (int k = 0; k < 10; k++) {
         float m = 0.5 * (t + u);
-        if (edgeAt(cameraPosition + dir * m) < 0.0) u = m; else t = m;
+        if (edgeAt(eye + dir * m) < 0.0) u = m; else t = m;
       }
       return u;
     }
@@ -108,19 +109,19 @@ vec3 argColor(vec2 z) {
 void main() {
   size = uBoxMax - uBoxMin;
   cell = max(max(size.x, size.y), size.z) / (uN - 1.0);
-  vec3 dir = normalize(vWorld - cameraPosition);
+  vec3 dir = lookFrom(vWorld, uRayMin, uRayMax);
   // 1 画素の幅（視点からの距離 1 あたり）。描かない画素でも微分が決まるように、分かれる前に取る
   pixel = max(length(dFdx(dir)), length(dFdy(dir)));
   vec3 inv = 1.0 / dir;
-  vec3 t0 = (uRayMin - cameraPosition) * inv;
-  vec3 t1 = (uRayMax - cameraPosition) * inv;
+  vec3 t0 = (uRayMin - eye) * inv;
+  vec3 t1 = (uRayMax - eye) * inv;
   vec3 tlo = min(t0, t1);
   vec3 thi = max(t0, t1);
   float tn = max(max(max(tlo.x, tlo.y), tlo.z), 0.0);
   float tf = min(min(thi.x, thi.y), thi.z);
   if (uCutOn > 0.5) {
     float dn = dot(uCut.xyz, dir);
-    float d0 = dot(uCut.xyz, cameraPosition) + uCut.w;
+    float d0 = dot(uCut.xyz, eye) + uCut.w;
     if (abs(dn) < 1e-9) { if (d0 < 0.0) tf = tn - 1.0; }
     else if (dn > 0.0) tn = max(tn, -d0 / dn);
     else tf = min(tf, -d0 / dn);
@@ -129,7 +130,7 @@ void main() {
   float c0 = tf;
   float c1 = tf;
   if (uOpenSide.x != 0.0) {
-    vec3 a = (uOpenAt - cameraPosition) * inv;
+    vec3 a = (uOpenAt - eye) * inv;
     // 軸ごとに、開いた側にいる間（大きな数との mix は、GPU によっては a − 1e30 の桁落ちで 0 になる）
     float o0 = tn;
     float o1 = tf;
@@ -145,10 +146,10 @@ void main() {
   int sheet = -1;
   if (uPlanes > 0.5) {
     flatFace = true;
-    vec3 a = (uOpenAt - cameraPosition) * inv;
+    vec3 a = (uOpenAt - eye) * inv;
     for (int i = 0; i < 3; i++) {
       if (!(a[i] > tn && a[i] < tf) || (t >= 0.0 && a[i] >= t)) continue;
-      if (edgeAt(cameraPosition + dir * a[i]) < 0.0) { t = a[i]; sheet = i; }
+      if (edgeAt(eye + dir * a[i]) < 0.0) { t = a[i]; sheet = i; }
     }
   } else t = enter(dir, tn, min(tf, c0), flatFace);
   if (uPlanes < 0.5 && t < 0.0 && c1 > c0 && tf > c1) {
@@ -159,7 +160,7 @@ void main() {
   // 縁のすぐ外の視線は、通り過ぎた近さの分だけ薄く塗る（輪郭のギザギザを取る）
   float cover = 1.0;
   if (!hit && uEdge > 0.5 && missBy < 1.0) {
-    float s = dot(step(vec3(0.0), (cameraPosition + dir * missAt - uOpenAt) * uOpenSide), abs(uOpenSide));
+    float s = dot(step(vec3(0.0), (eye + dir * missAt - uOpenAt) * uOpenSide), abs(uOpenSide));
     if (s < 2.5) { hit = true; flatFace = false; t = missAt; cover = 1.0 - missBy; }
   }
   // 切り開いて無くなった所の縁（ガラス）
@@ -170,13 +171,13 @@ void main() {
     bool cutHere;
     float tg = enter(dir, c0, c1, cutHere);
     if (tg >= 0.0 && !cutHere) {
-      vec3 n = outward(cameraPosition + dir * tg);
+      vec3 n = outward(eye + dir * tg);
       float f = 1.0 - abs(dot(n, dir));
       glass = 0.05 + 0.5 * f * f * f;
       glint = 0.55 * pow(max(dot(n, normalize(L - dir)), 0.0), 70.0);
     }
   }
-  vec3 p = cameraPosition + dir * max(t, 0.0);
+  vec3 p = eye + dir * max(t, 0.0);
   vec4 texel = readTex(p);
   float v = uGradient > 0.5 ? texel.r : uComplex > 0.5 ? length(texel.rg) : uEdge > 0.5 ? texel.a : texel.r / max(texel.g, 1e-3);
   // 等値線の間隔あたりの、隣の画素との値の差
@@ -204,7 +205,7 @@ void main() {
     float d = abs(x - floor(x + 0.5)) / max(fw, 1e-9);
     c = mix(c, ink, (ink.r > 0.5 ? 0.3 : 0.45) * (1.0 - smoothstep(0.4, 1.3, d)) * (1.0 - smoothstep(0.15, 0.35, fw)) * smoothstep(5e-4, 2e-3, fw));
   }
-  float px = max(pixel * t, 1e-9);
+  float px = max(pixel * (t + pulled), 1e-9);
   if (flatFace) {
     // 平らな面: 向き（どの軸に垂直か）ごとに明るさを少し変える。切り口は、さらに少し暗く（凹んで見える）
     vec3 w = inner ? abs(p - uOpenAt) : min(abs(p - uRayMin), abs(p - uRayMax));
