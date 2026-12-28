@@ -5127,7 +5127,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。F4 の小窓と同じ絵（p, q のスライダー）',
+        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。p, q のスライダーで動かす',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [
