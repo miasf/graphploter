@@ -25,11 +25,8 @@ pub(crate) fn settled(var: &str, args: &[Expr], body: &Expr, params: &Params) ->
     };
     let mut near = params.clone();
     near.remove(var);
-    let opened = has(body, &|e| matches!(e, Expr::Call(Func::Floor | Func::Ceil, _) | Expr::Apply { .. }) || matches!(e, Expr::Op { op, .. } if op == "gauss")).then(|| crate::expand::isolated(|| crate::expand::expand(body, &near)))?.ok()?;
-    let steps = |e: &Expr| matches!(e, Expr::Call(Func::Floor | Func::Ceil, v) if v.len() == 1 && uses(&v[0], var));
-    if !has(&opened, &steps) {
-        return None;
-    }
+    let steps = |e: &Expr| is_step(e, var);
+    let opened = opened(body, var, &near)?;
     let (point, ways) = match target.infinity_sign() {
         Some(s) => (None, vec![f64::from(s)]),
         None => (Some(crate::discrete::letters::number(target, &near)?.0), if side == 0.0 { vec![-1.0, 1.0] } else { vec![side] }),
@@ -59,6 +56,25 @@ pub(crate) fn settled(var: &str, args: &[Expr], body: &Expr, params: &Params) ->
         crate::expand::add_note("切り捨て・切り上げの中身は整数に近づくので、上と下のどちらから近づくかで値を決めました");
         out
     })
+}
+
+/// 変数 `var` を使う切り捨て・切り上げか
+fn is_step(e: &Expr, var: &str) -> bool {
+    matches!(e, Expr::Call(Func::Floor | Func::Ceil, v) if v.len() == 1 && uses(&v[0], var))
+}
+
+/// 決めた関数を開いた中身（変数を使う切り捨て・切り上げが無ければ None）
+fn opened(body: &Expr, var: &str, params: &Params) -> Option<Expr> {
+    let may = has(body, &|e| matches!(e, Expr::Call(Func::Floor | Func::Ceil, _) | Expr::Apply { .. }) || matches!(e, Expr::Op { op, .. } if op == "gauss"));
+    let e = may.then(|| crate::expand::isolated(|| crate::expand::expand(body, params)))?.ok()?;
+    has(&e, &|e| is_step(e, var)).then_some(e)
+}
+
+/// 中身に、変数を使う切り捨て・切り上げがあるか
+pub(crate) fn has_steps(body: &Expr, var: &str, params: &Params) -> bool {
+    let mut near = params.clone();
+    near.remove(var);
+    opened(body, var, &near).is_some()
 }
 
 /// 中身 `u` が整数に片側から近づくときの、切り捨て・切り上げの値

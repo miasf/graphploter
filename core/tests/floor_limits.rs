@@ -40,3 +40,12 @@ fn different_sides_have_no_limit() {
         }
     }
 }
+
+/// 図の曲線と、近づく先での値 f(a) は、そばの値に替えた中身でなく書いた中身から（$[\cos0]=1$、極限は 0）
+#[test]
+fn the_panel_keeps_the_written_function() {
+    for (row, at, limit) in [("@lim(x,0) @gauss(cos x)", 1.0, 0.0), ("@lim(x,0) @gauss(-x^(2))", 0.0, -1.0), ("@lim(x,1,-1) @gauss(x)", 1.0, 0.0)] {
+        let v = Sheet::new(&[row]).mesh(0).limit_values();
+        assert_eq!((v[6], v[7]), (at, limit), "{row}: {v:?}");
+    }
+}

@@ -2155,7 +2155,16 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     // 数論の関数は、証明された定理の主な項に（遠くの点での個数の数え上げを何度もしない。文書 36 の RG9）
     let main = crate::views::landau::theorems::main_part(var, args, body, params);
     match crate::expand::limit_line(op, var, args, main.as_ref().unwrap_or(body), params)? {
-        crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
+        crate::expand::LimitLine::Panel(graph, mut report) => {
+            // 切り捨てをそばの値に替えた中身は、左右の極限にだけ使う。図の曲線と f(a) は、書いた中身のまま
+            let written = main.as_ref().filter(|_| crate::limit::steps::has_steps(body, var, params)).map(|_| crate::expand::limit_line(op, var, args, body, params));
+            if let Some(Ok(crate::expand::LimitLine::Panel(graph, own))) = written {
+                report.defined = own.defined;
+                report.lesson = own.lesson;
+                return Ok(Some(Plot::Limit { graph, report }));
+            }
+            Ok(Some(Plot::Limit { graph, report }))
+        }
         crate::expand::LimitLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::LimitLine::Pointwise(names) => {
             // 表示中の座標のうち、横の座標だけを使うか（表示していない座標・外の極限の変数などは数えない）
