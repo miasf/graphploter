@@ -103,7 +103,10 @@ fn laws(lines: &[&str], params: &Params) -> Vec<Law> {
             out.push(Law { name, atoms, only_here });
         }
     }
-    let known: BTreeSet<String> = lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).collect();
+    // 分布の行 X∼… のほか、量の行 Z=(X−3)² で決めた名前の P(Z=1)=1/6 は、分布の表の一部でなく、確かめる等式
+    let quantity = |l: &&&str| table(l).is_none() && l.contains('=');
+    let known: BTreeSet<String> =
+        lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).chain(lines.iter().filter(quantity).filter_map(|l| super::left_name(l))).collect();
     let mut tables: Vec<Law> = Vec::new();
     for (found, p) in lines.iter().filter_map(|l| table(l)) {
         for (name, v) in found.into_iter().filter(|(n, _)| !known.contains(n)) {

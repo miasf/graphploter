@@ -47,4 +47,14 @@ check(R`\sum_{a^2+b^2=n}1`, '@sumset((a,b);a^(2)+b^(2)=n)1')
 check(R`\sum_{a+b=n,a,b\ge0}ab`, '@sumset((a,b);a+b=n,a>=0,b>=0)ab')
 check(R`\sum_{x\in X}x`, '@sumset(x;x∈X)x')
 check(R`\sum_{d\mid12}d`, '@sumset(d;d∣12)d')
+// 新しい行の、1 要素の集合の像・逆像
+const set = (latex: string, want: string) => {
+  const got = read(latexToSetText, latex)
+  if (got !== want) throw new Error(`${latex}: ${got} → expected ${want}`)
+}
+set(R`f^{-1}(f(\{1\}))=\{-1,1\}`, 'f^(-1)(f(⦃1⦄))=⦃-1,1⦄')
+set(R`f^{-1}(f(\{1\}))=\{1\}`, 'f^(-1)(f(⦃1⦄))=⦃1⦄')
+set(R`f(f^{-1}(\{-1,2\}))=\{2\}`, 'f(f^(-1)(⦃-1,2⦄))=⦃2⦄')
+set(R`f^{-1}(f(\{1\}))`, 'f^(-1)(f(⦃1⦄))')
+set(R`f(\{a\})`, 'f(@fracpart(a))')
 console.log('OK 像の 1 点に来る元の上の和の添字')

@@ -12022,6 +12022,16 @@ function singleBrace(side: string): string | undefined {
   return inner !== undefined && splitOutside(inner, () => false) !== null ? inner.trim() : undefined
 }
 
+/** 1 要素の集合の像 f(\{2\})（文書 36 の RG4）・像の逆像 f^{-1}(f(\{1\})) の、いちばん中の波括弧を集合に。ほかの形は null */
+function imaged(s: string): string | null {
+  const call = /^((?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?)\s*\((.*)\)$/s.exec(s)
+  if (!call) return null
+  const e = singleBrace(call[2].trim())
+  if (e !== undefined) return usesCoordinate(e) ? null : `${call[1]}(⦃${e}⦄)`
+  const inner = imaged(call[2].trim())
+  return inner === null ? null : `${call[1]}(${inner})`
+}
+
 /**
  * 新しい行の、集合どうしの等式 `集合=集合`・その反対 `集合≠集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
  * 左辺が名前だけの行 `A=…` は定義なので、そのまま。どれかの辺が集合の記号で書いてあるときだけ、1 要素の波括弧の辺を ⦃…⦄ に直し、冪を開く。
@@ -12030,21 +12040,17 @@ function singleBrace(side: string): string | undefined {
 function setEqualityRow(text: string): string {
   const sides = splitOutside(text, (c) => c === '=' || c === '≠')?.map((s) => s.trim())
   const signs = outsideText(text).match(/[=≠]/g) ?? []
+  // 逆像だけの行 f^{-1}(f(\{1\}))
+  if (signs.length === 0 && /^(?:[A-Za-z]|\{\w+\})\^\(-1\)\s*\(/.test(text)) return imaged(text.trim()) ?? text
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
-  // 1 要素の集合の像 f(\{2\})=\{4\}（文書 36 の RG4）
-  const imaged = (s: string) => {
-    const call = /^((?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?)\s*\((.*)\)$/s.exec(s)
-    const e = call ? singleBrace(call[2].trim()) : undefined
-    return call && e !== undefined && !usesCoordinate(e) ? `${call[1]}(⦃${e}⦄)` : null
-  }
   if (sides.some((s) => imaged(s) !== null)) sides.forEach((s, k) => (sides[k] = imaged(s) ?? s))
   const single = sides.map(singleBrace)
   // 集合の像 f(\{-1,1\})・f(A\cap B) の辺も集合
-  const image = (s: string) => {
+  const image = (s: string): boolean => {
     const call = /^(?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?\s*\((.*)\)$/s.exec(s)
-    return call !== null && (/[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
+    return call !== null && (image(call[1].trim()) || /[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
   }
   // ⋃・⋂ の辺も集合（文書 42 の D2・ST9）
   const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@(?:big(?:cup|cap)|prodsets?)\(/.test(outsideText(s)) || image(s)

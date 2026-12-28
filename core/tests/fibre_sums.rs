@@ -176,3 +176,14 @@ fn claims_right() {
         ("", "⦃sqrt(4-a^(2)-b^(2))∣a^(2)+b^(2)<=4⦄=[0,4]", "偽"),
     ]);
 }
+
+/// 量の行で決めた名前の P(Y=3)=2/7 は、分布の表の一部でなく、確かめる等式
+#[test]
+fn laws_of_defined_quantities_right() {
+    let k = rows::Sets::new().def("X∼U⦃-3,-2,-1,0,1,2,3⦄").def("Y=X^(2)-1");
+    let text = k.read(" @prob(@cases(1,Y=3;0)) =((2)/(7))").unwrap();
+    assert!(text.starts_with("左辺: 値 0.285714（正確）、右辺: 0.285714"), "{text}");
+    // 決めていない名前なら、分布の表の一部のまま
+    let text = rows::Sets::new().read(" @prob(@cases(1,Z=1;0)) =((1)/(6))").unwrap();
+    assert!(text.contains("分布の一部"), "{text}");
+}
