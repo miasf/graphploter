@@ -423,7 +423,19 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     };
     for (k, (c, a, b, complex)) in relations.iter().enumerate() {
         let rel = SetRel::of(*c).unwrap();
-        let v = relation(rel, a, b, complex.as_ref(), params)?;
+        // 有限個の点の組の集合は、点を並べて比べる（条件の境目の数値で調べると、違う答えになることがある）
+        let v = match super::finite_points::both(a, b, false, params) {
+            Some((p, q)) => relation(rel, &p, &q, None, params),
+            None => relation(rel, a, b, complex.as_ref(), params),
+        };
+        let v = match v {
+            Ok(v) if v.unsure.is_none() => v,
+            // 決まらなければ、数の集合も点を並べて（条件が込み入ったもの）。絶対値どうしの大小は、2 乗の大小に直して
+            v => match super::finite_points::both(a, b, true, params).or_else(|| Some((squared(a)?, squared(b)?)).filter(|p| p.0 != *a || p.1 != *b)) {
+                Some((p, q)) => relation(rel, &p, &q, None, params).or(v)?,
+                None => v?,
+            },
+        };
         if v.unsure.is_some() {
             unsure = unsure.or(v.unsure);
             continue;
@@ -455,6 +467,45 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         },
     });
     Ok(Plot::Multi(Vec::new()))
+}
+
+/// $\lvert u\rvert<\lvert v\rvert$ の形の条件を $u^2<v^2$ に直した集合（同じ集合。前は、共通部分の中で端が決まらなかった）。読まない形は None
+fn squared(s: &SetE) -> Option<SetE> {
+    use crate::functions::Func;
+    use crate::parser::{BinOp, Formula as F};
+    fn formula(f: &F) -> F {
+        let all = |v: &[F]| v.iter().map(formula).collect();
+        let bx = |f: &F| Box::new(formula(f));
+        match f {
+            F::Chain(c) if c.exprs.len() == 2 => match (&c.exprs[0], &c.exprs[1]) {
+                (Expr::Call(Func::Abs, a), Expr::Call(Func::Abs, b)) if a.len() == 1 && b.len() == 1 => {
+                    let two = |e: &Expr| Expr::Bin(BinOp::Pow, Box::new(e.clone()), Box::new(Expr::Num(2.0)));
+                    F::Chain(crate::parser::Chain { exprs: vec![two(&a[0]), two(&b[0])], rels: c.rels.clone(), pos: c.pos.clone() })
+                }
+                _ => f.clone(),
+            },
+            F::Not(a) => F::Not(bx(a)),
+            F::And(v) => F::And(all(v)),
+            F::Or(v) => F::Or(all(v)),
+            F::Xor(a, b) => F::Xor(bx(a), bx(b)),
+            F::Iff(a, b) => F::Iff(bx(a), bx(b)),
+            F::Implies(a, b) => F::Implies(bx(a), bx(b)),
+            f => f.clone(),
+        }
+    }
+    let two = |a: &SetE, b: &SetE| Some((Box::new(squared(a)?), Box::new(squared(b)?)));
+    Some(match s {
+        SetE::Named(n) => match crate::expand::set_def(n)? {
+            SetE::Named(_) => s.clone(),
+            d => squared(&d).filter(|t| *t != d).unwrap_or_else(|| s.clone()),
+        },
+        SetE::Builder { point: point @ Expr::Var(_), cond } => SetE::Builder { point: point.clone(), cond: Box::new(formula(cond)) },
+        SetE::Union(a, b) => two(a, b).map(|(a, b)| SetE::Union(a, b))?,
+        SetE::Inter(a, b) => two(a, b).map(|(a, b)| SetE::Inter(a, b))?,
+        SetE::Diff(a, b) => two(a, b).map(|(a, b)| SetE::Diff(a, b))?,
+        SetE::SymDiff(a, b) => two(a, b).map(|(a, b)| SetE::SymDiff(a, b))?,
+        s => s.clone(),
+    })
 }
 
 /// 関係 1 つの真偽と、偽のときの説明。`complex` は、両辺の書いたままの形
@@ -720,6 +771,9 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         if let Some(c) = visible_integers(x, y, params) {
             return Ok(c);
         }
+        if let Some(c) = no_span(x, y, params) {
+            return Ok(c);
+        }
     }
     // 平面の集合と空集合: 空集合を、左と同じ成分の数の空の集合に
     if matches!(shape(y, params, 0), Shape::Empty) && !one_dim(x) {
@@ -737,6 +791,26 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         return Ok(Check::unsure(NO_SHAPE.into()));
     }
     grid_subset(x, y, params)
+}
+
+/// 数直線の集合 x が空か（y が空集合のとき）。点と区間の並びに直せれば、並びが無いことで決める
+fn no_span(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
+    if !matches!(shape(y, params, 0), Shape::Empty) {
+        return None;
+    }
+    let spans = crate::views::line_ends(x, params)?;
+    let Some((low, high)) = spans.first() else { return Some(Check { how: How::Numeric, ..Check::exact(true, None) }) };
+    let at = match (low.0.is_finite(), high.0.is_finite()) {
+        (true, true) => 0.5 * (low.0 + high.0),
+        (true, false) => low.0 + 1.0,
+        (false, true) => high.0 - 1.0,
+        (false, false) => 0.0,
+    };
+    // 丸めの幅の区間は、空かどうか分からない
+    if low.0 != high.0 && high.0 - low.0 <= 1e-9 * (1.0 + at.abs()) {
+        return Some(Check::unsure("区間の端の大小が、数値では分かりません".into()));
+    }
+    Some(Check { point: vec![at], ..Check::exact(false, Some(point_text(&[at]))) })
 }
 
 const NO_SHAPE: &str = "有理数を条件に使う集合の片方が、区間・等間隔の点・分数の格子に直せません";
@@ -771,7 +845,8 @@ fn rational_inside(s: &SetE, depth: usize) -> bool {
 fn past_an_end(x: &SetE, y: &SetE, params: &Params) -> bool {
     let of = |s: &SetE| crate::views::line_ends(s, params);
     let (Some(p), Some(q)) = (of(x), of(y)) else { return false };
-    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + a.abs().max(b.abs()));
+    // ∞ の端は、有限の端と近くない（∞ − 1 ≤ 10⁻⁹·∞ なので、比べると「近い」になる。検算 qa6）
+    let near = |a: f64, b: f64| a.is_finite() && b.is_finite() && (a - b).abs() <= 1e-9 * (1.0 + a.abs().max(b.abs()));
     let out = |e: &(f64, Expr, bool), low: bool| {
         // 同じ側の端で、丸めの幅の中にあるもの
         q.iter().filter(|(l, h)| near(if low { l.0 } else { h.0 }, e.0)).any(|(l, h)| {

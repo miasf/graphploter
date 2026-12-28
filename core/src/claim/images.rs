@@ -274,12 +274,28 @@ fn solvable(point: &Expr, cond: &Formula) -> bool {
     crate::logic::solved(cond, &crate::expand::sliders(), &opts, &crate::expand::set_def)
 }
 
+/// 整数を並べた有限集合の像は、値を並べた集合（$f(x)=x\bmod3$ のように、逆に解けない写像でも決まる）
+fn finite_image(f: &str, a: &SetE, params: &Params) -> Option<SetE> {
+    let whole = |p: &Vec<f64>| matches!(p.as_slice(), [v] if v.fract() == 0.0 && v.abs() < 9e15);
+    let points = crate::relation::enumerate(a, params).filter(|p| p.iter().all(whole))?;
+    let Some(SetE::Builder { point, cond }) = crate::equation::map_image(f, a, params) else { return None };
+    let Formula::In(Expr::Var(t), _) = &*cond else { return None };
+    let values: Vec<Expr> = points.iter().map(|p| super::sets::expanded(&point.substitute(&|n: &str| (n == t).then(|| Expr::Num(p[0]))), params).ok()).collect::<Option<_>>()?;
+    if values.is_empty() {
+        return Some(SetE::Empty);
+    }
+    values.iter().all(|e| !matches!(e, Expr::Tuple(_))).then_some(SetE::Finite(values))
+}
+
 /// 写像の像 `f[A]` を、要素を式で書いた像 `{f(t) ∣ t∈A}` に（集合の演算の中も。写像でない名前は、そのまま）
 pub(super) fn spelled(s: &SetE, params: &Params) -> SetE {
     let go = |a: &SetE| Box::new(spelled(a, params));
     match s {
         SetE::Image(f, a) => {
             let a = go(a);
+            if let Some(s) = finite_image(f, &a, params) {
+                return s;
+            }
             match crate::equation::map_image(f, &a, params) {
                 // 値が点の写像 f(t) = (cos t, sin t) は、成分を並べた組に
                 Some(SetE::Builder { point, cond }) => match super::sets::expanded(&point, params) {

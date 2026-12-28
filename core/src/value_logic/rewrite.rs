@@ -570,7 +570,7 @@ impl Row<'_> {
         let mut cuts = Vec::new();
         for k in self.outside(from, b) {
             match &self.toks[k].tok {
-                Tok::Rel(_) | Tok::Sym('∈' | '∉' | '∋' | '≠' | '∣' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋' | '⊄' | '⊈' | '⊅' | '⊉') => cuts.push(k),
+                Tok::Rel(_) | Tok::Sym('∈' | '∉' | '∋' | '≠' | '∣' | '∤' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋' | '⊄' | '⊈' | '⊅' | '⊉') => cuts.push(k),
                 // 関係 x∼y・x R y は、そのまま
                 Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃') => return Ok(Item::Stmt(self.text(a, b))),
                 // 収束・漸近の主張（f_n ⇉ f・f ∼ g・→）も文

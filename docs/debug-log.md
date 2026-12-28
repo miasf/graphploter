@@ -3,6 +3,21 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-28 検算: 集合・論理・整数・数え上げ・関係（担当 qa6）
+
+式を決まりから作り（22 組。`core/scripts/qa_logic/`。乱数の種は引数）、Python の総当たり・端の厳密な計算・z3 の答えとエンジンの答えを突き合わせた。
+流し方: `core/` で `cargo build --profile fasttest --example row_answers`、`core/scripts/qa_logic/run.sh 種 1組の数`。直した行は `core/tests/qa_logic.rs`（表は `core/tests/data/qa_logic.tsv`）。
+
+- **間違っていた値・真偽**（根ごと。全部直した）
+  - $\min_{1\le j<k\le4}jk$ などの番号を 2 つ以上動かす最大・最小: 番号を実数で動かしていた（$\min_{j\le k}(-1)^{j+k}=1$、$\binom jk$ の最小が −0.07）。Σ と同じく整数を並べる
+  - $\sum_{\varnothing\ne A\subseteq S}\max A$ が、どの部分集合でも初めの値: 集合の名前だけで上限を覚えていた
+  - $f(x)=\lvert x\rvert$ の $f(A)$ が $\lvert A\rvert$（個数）: 小文字の引数は数の文字と読む
+  - $\{s\mid\lnot(-\frac53\le s\le1)\}=(-\infty,-\frac53)\cup(1,\infty)$ が偽: ∞ の端と有限の端を「近い」とみなしていた（区間が 2 つ以上あり、端が分数のとき）
+  - $\min\{k\in\mathbb N\mid22^k\equiv1\pmod8\}=12$: 大きい累乗を小数で計算して余りが消えていた。余りの周期で調べ、「空集合」と言う
+  - $R=\{(x,y)\in X^2\mid x\equiv y\pmod2\}$ の $R\subseteq R^{-1}$ が偽: 条件の境目の数値で調べていた。有限個の組は点を並べて比べる
+- **読めるようにした書き方**: `\not\equiv`・$\max$ の下の `\substack`・`x\text{ は素数}`・$f(A)=[4,7)$・$f(A)=\{5\}$・$\sup f(A)$・$\lvert f^{-1}(B)\cap A\rvert$・$R=R^{-1}$・$\lvert R\circ R\rvert$・
+  $\{A\subseteq S\mid\sum_{a\in A}a=7\}$・$\lnot(c\nmid a)$・括弧の中の $\{-1\}\cup\dots$・$\bigcap_i(-1,i+3]=(-1,4]$
+
 ## 2026-12-27 集合の組・条件・判定の残り（担当 se2）
 
 足した読み方は、どれも決まった行でなく同じ形の全部に効く。テストは `core/tests/set_pairs_rest.rs`（行と答えの表は `tests/data/set_pairs_rest.tsv`）。

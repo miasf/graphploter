@@ -355,6 +355,17 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     if let Some(hit) = MEMO.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, e)| e.clone())) {
         return Ok(hit);
     }
+    // 余りの条件の整数の集合は、周期で残らず調べた端の元（見えている範囲の外にあっても。検算 qa6）
+    if let Order::Natural { flip } = order {
+        match crate::judge::residues::end_point(s, up != *flip, params) {
+            Some(Ok(pts)) => return finite_extent(&pts, order, params, up),
+            Some(Err(())) => {
+                let bound = vec![if up != *flip { f64::INFINITY } else { f64::NEG_INFINITY }];
+                return Ok(Extent { dim: 1, up, finite: false, order: order.text(1), bound, no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: None, upper: Vec::new(), unsure: false, note: None });
+            }
+            None => {}
+        }
+    }
     // 条件で絞った有限集合 {z ∈ D ∣ …} も、要素を並べて全部調べる（文書 32 の BA1。前は端の探索が要素を見落とした）
     let listed = super::enumerate(&open_points(s, 0), params).or_else(|| crate::value_logic::finite::listed(s, params));
     // 番号の式 {a_k ∣ k∈ℤ∩[1,3]} は、番号を 1 つずつ入れた値。値にできない番号があれば、その誤りを覚えておく

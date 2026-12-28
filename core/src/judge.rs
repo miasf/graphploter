@@ -18,6 +18,7 @@ pub(crate) mod many;
 pub(crate) mod matrices;
 pub(crate) mod periodic;
 pub(crate) mod regions;
+pub(crate) mod residues;
 mod monotone;
 mod sandwich;
 mod simplify;
@@ -304,7 +305,10 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     let found = remembered(f, params)?;
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
-        Answer::Open { .. } => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+        Answer::Open { .. } => match residues::decide(f, params) {
+            Some((t, shown)) => Answer::Known(t, shown),
+            None => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+        },
         known => known,
     };
     Some((answer, found.used))

@@ -127,6 +127,16 @@ impl Expr {
                     }
                 }
             }
+            // 部分集合を動く Σ_{J ⊆ S} の J は、この節が束縛する（前は主張の行で、J に数 0.8 を入れて調べた。検算 qa6）
+            Expr::Op { op, args } if (op == SUBSET_SUM || op == SUBSET_PRODUCT) && matches!(args.first(), Some(Expr::Var(_))) => {
+                let mut inner = Vec::new();
+                args[1..].iter().for_each(|a| a.collect_vars(&mut inner));
+                inner.into_iter().filter(|v| args[0] != Expr::Var(v.clone())).for_each(|v| {
+                    if !out.contains(&v) {
+                        out.push(v);
+                    }
+                });
+            }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().for_each(|a| a.collect_vars(out)),
             Expr::Matrix { items, .. } => items.iter().for_each(|a| a.collect_vars(out)),
             Expr::Index { index, .. } => index.collect_vars(out),
@@ -4456,6 +4466,7 @@ impl Parser<'_> {
             return Ok(e);
         }
         let own = |n: &str| vars.iter().any(|v| v == n) && !self.names.iter().any(|d| d == n);
+        let cond = if vars.iter().all(|v| own(v)) { crate::value_logic::index_extremes::whole(vars, &cond).unwrap_or(cond) } else { cond };
         let fresh = |e: &Expr| {
             e.rewrite(&|x| match x {
                 Expr::Var(n) if own(n) => Some(Expr::Var(format!("{n}′"))),

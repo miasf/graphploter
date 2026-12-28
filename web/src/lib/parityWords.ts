@@ -1,4 +1,4 @@
-// 奇数・偶数の条件を言葉で書いた所 `i\text{ odd}`・`n\text{ は偶数}`・`n:\text{even}` を、`\operatorname{mod}(i,2)=1` に直す。
+// 奇数・偶数・素数の条件を言葉で書いた所 `i\text{ odd}`・`n\text{ は偶数}`・`n:\text{even}` を、`\operatorname{mod}(i,2)=1` に直す。
 //
 // 場合分けの条件・集合の条件・Σ の添字・文のどこでも同じ。整数でない数は、奇数でも偶数でもない（mod(2.5, 2) = 0.5）。
 // 言葉の前の式は、いちばん近い区切り（& ・コンマ・∣・「かつ」など）から言葉まで。間に等号・不等号があれば、何が奇数かが決まらないので直さない
@@ -15,7 +15,9 @@ const CLOSES = new Set([')', ']', '}', '\\}', '\\rbrace', '\\rbrack', '\\end'])
 const OPENS = new Set(['(', '[', '{', '\\{', '\\lbrace', '\\lbrack', '\\begin'])
 
 /** 言葉の、2 で割った余り。前に文字まで書いた言葉 `\text{if n is odd}` なら、その文字も。奇数・偶数の言葉でなければ null */
-function parity(word: string): { rest: '0' | '1'; letter: string } | null {
+function parity(word: string): { rest: '0' | '1'; letter: string; prime?: true } | null {
+  const prime = /^([A-Za-z])?(?:は|が)?素数(でない|ではない)?(?:のとき|の場合|の時|なら|ならば|である|です)?[、。]?$/.exec(word) ?? /^(?:if|when|for)?([A-Za-z])?(?:is|:)?(not)?(?:a)?prime(?:number)?[.,]?$/.exec(word)
+  if (prime) return { rest: prime[2] ? '0' : '1', letter: prime[1] ?? '', prime: true }
   const en = /^(?:if|when|for)?([A-Za-z])?(?:is|:)?(?:an?)?(odd|even)(?:number|integer)?[.,]?$/.exec(word)
   if (en) return { rest: en[2] === 'odd' ? '1' : '0', letter: en[1] ?? '' }
   const ja = /^([A-Za-z])?(?:は|が)?(奇数|偶数)(?:のとき|の場合|の時|なら|ならば|である|です)?[、。]?$/.exec(word)
@@ -63,7 +65,8 @@ export function parityConditions(toks: Token[]): Token[] {
   for (let k = 0; k < toks.length; k++) {
     const end = TEXT.has(toks[k]) && toks[k + 1] === '{' ? toks.indexOf('}', k + 2) : -1
     const found = end < 0 ? null : parity(toks.slice(k + 2, end).filter((t) => !SPACES.has(t) && t.trim() !== '').join(''))
-    if (!found) {
+    // \operatorname{isprime}(q) は関数の名前
+    if (!found || (found.prime && toks[k] === '\\operatorname')) {
       out.push(toks[k])
       continue
     }
@@ -78,7 +81,8 @@ export function parityConditions(toks: Token[]): Token[] {
       continue
     }
     const of = inside ? [found.letter] : out.slice(from, to)
-    out = [...out.slice(0, inside ? to : from), '\\operatorname', '{', 'm', 'o', 'd', '}', '(', ...of, ',', '2', ')', '=', found.rest]
+    const call = found.prime ? [...'isprime', '}', '(', ...of, ')'] : ['m', 'o', 'd', '}', '(', ...of, ',', '2', ')']
+    out = [...out.slice(0, inside ? to : from), '\\operatorname', '{', ...call, '=', found.rest]
     k = end
     changed = true
   }

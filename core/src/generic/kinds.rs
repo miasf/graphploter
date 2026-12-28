@@ -353,9 +353,11 @@ fn either(body: &Scan, s: &str) -> bool {
     })
 }
 
-/// 個数にも絶対値にも読める `|S|` だけに使われているか
+/// 個数にも絶対値にも読める `|S|` だけに使われているか。小文字の x・t などは数の文字なので、$f(x)=|x|$ の $f(A)$ は像
+/// （前は $|A|$ と読んで、像 $f(\{-1,0,1\})$ を個数の 3 と答えた。検算 qa6）
 fn counted(body: &Scan, s: &str) -> bool {
-    body.uses(s).any(|k| k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && body.tok(k - 2) == Some(&Tok::Func(crate::functions::Func::Abs)) && body.tok(k + 1) == Some(&Tok::RParen))
+    !matches!(s, "x" | "y" | "z" | "t" | "u" | "v" | "w" | "n" | "k" | "m" | "i" | "j" | "r")
+        && body.uses(s).any(|k| k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && body.tok(k - 2) == Some(&Tok::Func(crate::functions::Func::Abs)) && body.tok(k + 1) == Some(&Tok::RParen))
 }
 
 fn set(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {

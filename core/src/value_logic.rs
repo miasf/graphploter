@@ -25,6 +25,7 @@ pub(crate) mod draw;
 pub(crate) mod heads;
 pub(crate) mod extent;
 pub(crate) mod finite;
+pub(crate) mod index_extremes;
 mod roots;
 pub(crate) mod rewrite;
 pub(crate) mod table;
