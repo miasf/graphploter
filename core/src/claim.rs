@@ -981,7 +981,7 @@ fn near(a: C, b: C) -> bool {
 }
 
 /// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
-const ROUGH: &str = "積分の誤差の見積もりが目標";
+pub(crate) const ROUGH: &str = "積分の誤差の見積もりが目標";
 /// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
 /// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
 const TRACED: &str = "境界は ";

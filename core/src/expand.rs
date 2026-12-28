@@ -4139,6 +4139,9 @@ impl<'a> Expander<'a> {
         }
         let engine = f.names()[0];
         crate::ellipsis::record_note(format!(r"{head}\ \text{{を{what}（{engine}）と読みました}}"));
+        if let ("He", Some(n), [x]) = (call.name, call.sub, call.args) {
+            return Ok(crate::parser::probabilist_hermite(n, x));
+        }
         Ok(Expr::Call(f, call.sub.into_iter().chain(call.sup).chain(call.args).cloned().collect()))
     }
 
@@ -6889,7 +6892,12 @@ impl<'a> Expander<'a> {
         });
         if let Ok((expanded, prog)) = symbolic {
             prog.used_params().iter().for_each(|p| note_param(p));
-            let mut sample = |xs: &[f64]| Ok(limit::program_samples(&prog, xs));
+            let mut sample = |xs: &[f64]| {
+                let mut out = limit::program_samples(&prog, xs);
+                // 途中の値だけがあふれた所（n!eⁿ/(nⁿ√n)）
+                crate::log_eval::mend(&expanded, &local, xs, &mut out, self.params);
+                Ok(out)
+            };
             // 振れ幅のゆっくり縮む極限（D8・#362）は、値と一緒に残る振れ幅を説明に出す
             let explain = |report: &limit::Report| {
                 if let Some(note) = report.decay_note() {
@@ -7028,7 +7036,7 @@ impl<'a> Expander<'a> {
             crate::convergence::settle_partial_sums(&mut report, &mut sums, start);
             // 部分和の外挿（10 桁ほど）と同じ値を、級数の加速がもっと細かく出せば、そちらを
             if let (false, crate::limit::Behavior::Value(v)) = (product, report.right) {
-                if let Ok(w) = sum_to_infinity(&prog, lo) {
+                if let Ok(w) = sum_to_infinity(&prog, lo, None) {
                     if (v - w).abs() <= 1e-8 * w.abs() {
                         report.right = crate::limit::Behavior::Value(w);
                     }
@@ -7223,6 +7231,10 @@ impl<'a> Expander<'a> {
                 };
                 let (lo, hi) = (self.scalar(lo).ok()?, self.scalar(hi).ok()?);
                 let (a, b) = (end(self, &lo)?, end(self, &hi)?);
+                // 有限の範囲の累次積分は、端の極限の絵でなく値の状態（+∞ に発散）で答える
+                if a.is_finite() && b.is_finite() && matches!(&**body, Expr::Binder { op, .. } if op == "int") {
+                    return None;
+                }
                 let g = self.scalar(body).ok()?;
                 let f = Program::compile_with(&g, &[var], self.params).ok()?;
                 f.used_params().iter().for_each(|p| note_param(p));
@@ -8678,6 +8690,42 @@ impl<'a> Expander<'a> {
         Some(sum)
     }
 
+    /// 端が数で、変数を分けられる累次積分の値（[`crate::separable`]）。どの 1 変数の積分も、目標の誤差で有限のときだけ
+    fn separated(&mut self, levels: &[(String, Expr, Expr)], g: &Expr) -> Option<num_complex::Complex64> {
+        let vars: Vec<&str> = levels.iter().map(|l| l.0.as_str()).collect();
+        if levels.iter().any(|l| vars.iter().any(|v| l.1.uses_var(v) || l.2.uses_var(v)) || l.1.infinity_sign().is_some() || l.2.infinity_sign().is_some()) {
+            return None;
+        }
+        let parts = crate::separable::terms(g, &vars)?;
+        // 同じ因子の積分は 1 回だけ（2 変数の係数 c_{kl} の表では、k ごと・l ごとの積分が何度も出る）
+        let mut total = num_complex::Complex64::default();
+        for p in &parts {
+            let mut value = num_complex::Complex64::new(1.0, 0.0);
+            for (k, f) in crate::separable::by_variable(p, &vars).into_iter().enumerate() {
+                let mut names = Vec::new();
+                [&f, &levels[k].1, &levels[k].2].iter().for_each(|e| e.collect_vars(&mut names));
+                let values: Vec<(&String, num_complex::Complex64)> = names.iter().filter_map(|n| self.params.get(n).map(|v| (n, *v))).collect();
+                let key = crate::timing::digest(&[&levels[k], &f, &values]);
+                let v = match crate::separable::known(&key) {
+                    Some(v) => {
+                        values.iter().for_each(|(n, _)| note_param(n));
+                        v
+                    }
+                    None => match self.closed_integral_value(&levels[k].0, &levels[k].1, &levels[k].2, &f, false) {
+                        Some(Ok((v, false, _))) if v.is_finite() => {
+                            crate::separable::remember(key, v);
+                            v
+                        }
+                        _ => return None,
+                    },
+                };
+                value *= v;
+            }
+            total += value;
+        }
+        Some(total)
+    }
+
     /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err。
     /// 値は、中身が複素数の 1 重の定積分（文書 6 の Z2）だけ複素数で、ほかは実数
     fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(num_complex::Complex64, bool, bool), String>> {
@@ -8733,6 +8781,12 @@ impl<'a> Expander<'a> {
             }
         });
         let limit_sample = self.limit_sample_depth > 0;
+        // 複素数の波・球面の波の中身は、変数ごとの積分の積に分けられれば、先に分けて（separable.rs）。実数の中身は、今までの道で積めなかったときだけ
+        if levels.len() > 1 && !limit_sample && !pv && (crate::parser::uses_i(&g) || crate::separable::turns(&g)) {
+            if let Some(v) = self.separated(&levels, &g) {
+                return Some(Ok((v, false, false)));
+            }
+        }
         let budget = crate::quad::Budget::new(if limit_sample { 24_000 } else { CLOSED_BUDGET });
         let infinite = bounds.iter().any(|(a, b)| matches!(a, Bound::Inf(_)) || matches!(b, Bound::Inf(_)));
         let v = if levels.len() == 1 && !limit_sample {
@@ -8854,6 +8908,10 @@ impl<'a> Expander<'a> {
         // 累次積分が上限に届いた・誤差が目標に届かずに値にならなかったときは、今までの点の和の道に戻さない
         // （戻すと、誤りの印なしに外れた値になる。∫₋₁¹∫₋₁¹ |x² − y²|^(−1/3) dx dy が 7.392。#360）
         let nested = levels.len() > 1 && !limit_sample;
+        let failed = nested && (budget.exhausted() || !v.is_finite() && !infinite && budget.rough.get());
+        if let Some(v) = if failed && !pv { self.separated(&levels, &g) } else { None } {
+            return Some(Ok((v, false, false)));
+        }
         if nested && budget.exhausted() {
             return Some(Err("計算の回数の上限に届いたので、累次積分の値を確かめられません（中身が発散しうる所・折れる所が多い、内側の積分の値が尖るなど）".into()));
         }
@@ -8868,6 +8926,24 @@ impl<'a> Expander<'a> {
             return infinite.then_some(Ok((real(v), true, true)));
         }
         let rough = budget.rough.get();
+        if nested && rough {
+            // 内側の積分の値が、外側の端で 1/x くらいの速さで大きくなる（∫₀¹∫₀ˣ dy dx/(x² + y²)）。前は 29.8 のような途中の値を出していた
+            let moving = crate::breakpoints::Moving::new(&g, &names, self.params);
+            let (a, b) = (bound_at(&bounds[0].0, &[]), bound_at(&bounds[0].1, &[]));
+            let inner = crate::quad::Budget::new(CLOSED_BUDGET);
+            let mut outer = |ts: &[f64], out: &mut [f64]| {
+                for (o, &t) in out.iter_mut().zip(ts) {
+                    *o = if inner.exhausted() { f64::NAN } else { nested_integral(&bounds, &f, &moving, 1, [t, 0.0, 0.0], &inner, false, false) };
+                }
+            };
+            for (at, dir) in [(a, (b - a).signum()), (b, (a - b).signum())] {
+                if at.is_finite() && (b - a).is_finite() && a != b {
+                    if let Some(t @ crate::quad::Trouble::Diverges { .. }) = crate::quad::end_check(&mut outer, at, dir, 0.5 * (b - a).abs()) {
+                        return Some(Err(trouble_message(&names[0], t).replacen("中身の大きさ", "内側の積分の大きさ", 1)));
+                    }
+                }
+            }
+        }
         if rough {
             add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
         }
@@ -12608,6 +12684,7 @@ impl<'a> Expander<'a> {
         let scalar = self.scalar(body).ok();
         let closed = scalar.as_ref().and_then(|g| crate::eval::Program::compile_with(g, &names, self.params).ok());
         self.int_depth -= n;
+        let mut unsure = None;
         if let Some(f) = closed {
             // 中身が max・min・⌊⌋・⌈⌉ で式の変わる所は、領域を分けて積分する（跳ぶ・折れる所が中身の中にあると、適応型の積分が終わらない）
             if let Some(e) = self.split_piecewise(vars, pairs, scalar.as_ref().unwrap_or(body), &progs, &known)? {
@@ -12628,7 +12705,16 @@ impl<'a> Expander<'a> {
                 return Ok(Some(e));
             }
             let reduced = if n == 3 { self.reduced_region(vars, pairs, &f, &budget) } else { None };
-            let rv = reduced.or_else(|| crate::region::integrate(progs.clone(), n, &known, &crate::region::program_integrand(&f), &budget));
+            // 計算の回数を使い切ったときの、途中の値（粗い求積の値と比べる）と、箱の格子で領域が見つからなかったか
+            let mut partial = None;
+            let mut unseen = false;
+            let rv = reduced.or_else(|| {
+                let r = crate::region::integrate_in(progs.clone(), n, &known, Vec::new(), 1.0, 0, &crate::region::program_integrand(&f), &budget);
+                unseen = r.is_err();
+                let r = r.ok().flatten();
+                partial = r.map(|r| r.0);
+                r.filter(|r| r.1).map(|r| r.0)
+            });
             // 平面の 2 次までの条件なら、境目の交わる所で帯に分けた求積とも比べる（文書 33。三日月形の先を切り落とした値を出していた）
             let fine = if n == 2 && pairs.len() <= 6 { self.banded(vars, pairs, &f) } else { None };
             let rv = match (rv, fine) {
@@ -12636,23 +12722,56 @@ impl<'a> Expander<'a> {
                     budget.rough.set(false);
                     Some(w)
                 }
-                // 標本で探す道が、とがった先で計算の回数を使い切った
-                (None, Some(w)) if w != 0.0 => {
+                // 標本で探す道が、とがった先で計算の回数を使い切った。中身が限りなく大きくなるときは、この求積も当てにならない
+                (None, Some(w)) if w != 0.0 && crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) == Some(true) => {
                     budget.rough.set(false);
                     Some(w)
                 }
                 (v, _) => v,
             };
+            // 決まらないのは、1 点や曲がった縁で中身が大きくなるときが多い。半直線に沿って求め直す
+            let tame = || crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) != Some(false);
+            // 遠くの小さい円板（見つからないだけ）で、中身がふつうの大きさなら、下の求積で足りる
+            let far = rv.is_none() && unseen && tame();
+            if !far && (rv.is_none() || budget.rough.get()) {
+                let area = || {
+                    let one = |_: &[&[f64]], out: &mut [f64]| out.fill(1.0);
+                    let budget = crate::quad::Budget::new(CLOSED_BUDGET);
+                    crate::region::integrate(progs.clone(), n, &known, &one, &budget).filter(|_| !budget.rough.get())
+                };
+                match crate::region_polar::integrate(&progs, n, &known, &crate::region::program_integrand(&f), &area) {
+                    crate::region_polar::Rays::Value(v) => return Ok(Some(Expr::Num(v))),
+                    crate::region_polar::Rays::Diverges { sign, center, endless } => {
+                        let at = match center {
+                            Some(c) => format!("点 ({}) の近くで", c[..n].iter().map(|v| short_number(*v)).collect::<Vec<_>>().join(", ")),
+                            None if endless => "領域がどこまでも続いていて、遠くで".into(),
+                            None => "領域の縁の近くで".into(),
+                        };
+                        let to = match sign {
+                            0 => "正の側にも負の側にも発散するので、値がありません",
+                            1.. => "+∞ に発散します",
+                            _ => "−∞ に発散します",
+                        };
+                        return Err(format!("積分は発散します（{at}、中身が大きいまま残る。{to}）"));
+                    }
+                    crate::region_polar::Rays::Unknown => {}
+                }
+            }
             if let Some(v) = rv {
                 if budget.rough.get() {
+                    if !tame() {
+                        return Err("積分の値を確かめられません（中身が限りなく大きくなる所があって、誤差の見積もりが目標に届かない。発散するかもしれません）".into());
+                    }
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
                 } else if self.edge_waves(vars, pairs, &progs, &known) {
                     add_note(EDGE_WAVES);
                 }
                 return Ok(Some(Expr::Num(v)));
             }
+            // 中身がふつうの大きさなら、粗い求積の値でよい
+            unsure = (!far && !tame()).then_some(partial);
         }
-        // 適応型の積分が計算の回数を使い切った領域も、ここへ来る
+        // 適応型の積分が計算の回数を使い切った領域も、ここへ来る。`unsure` は、値の定まる積分の、使い切ったときの途中の値
         if self.edge_waves(vars, pairs, &progs, &known) {
             add_note(EDGE_WAVES);
         }
@@ -12685,6 +12804,14 @@ impl<'a> Expander<'a> {
             Ok(if terms.is_empty() { Expr::Num(0.0) } else { balanced(terms, BinOp::Add) })
         })();
         self.int_depth -= n;
+        // 粗い求積の値は、誤差が分からない。適応型の途中の値と合わなければ、値として出さない（2π が 6.07 になっていた）
+        if let (Some(unsure), Ok(e)) = (unsure, &result) {
+            let rough = self.number(e, "積分").ok();
+            if !matches!((unsure, rough), (Some(v), Some(w)) if (v - w).abs() <= 1e-4 * (1.0 + w.abs())) {
+                return Err("計算の回数の上限に届いたので、積分の値を確かめられません（中身が大きくなる所・折れる所が領域の中にある、領域がとがっているなど）".into());
+            }
+            add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
+        }
         result.map(Some)
     }
 
@@ -13275,7 +13402,7 @@ impl<'a> Expander<'a> {
         if let Some(v) = wide_sums::growing(body, var, &f, a) {
             return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
         }
-        match sum_to_infinity(&f, a) {
+        match sum_to_infinity(&f, a, Some((&g, self.params))) {
             Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => {
                 use num_complex::Complex64 as C;
                 let values = |xs: &[f64]| {
@@ -14294,12 +14421,17 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
 /// べき級数の収束する範囲の注の頭
 const RANGE_NOTE: &str = "Σ の収束する範囲は";
 
-fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
+fn sum_to_infinity(f: &crate::eval::Program, a: i64, term: Option<(&Expr, &Params)>) -> Result<f64, String> {
     use num_complex::Complex64 as C;
     let eval = |xs: &[f64]| -> Vec<f64> {
         let mut out = vec![C::new(0.0, 0.0); xs.len()];
         f.eval_batch(&[xs], &mut out);
-        out.iter().map(|v| crate::eval::as_real(*v)).collect()
+        let mut out: Vec<f64> = out.iter().map(|v| crate::eval::as_real(*v)).collect();
+        // 途中の値だけがあふれた項（C(2n, n)/4ⁿ）
+        if let (Some((term, params)), [var]) = (term, f.vars()) {
+            crate::log_eval::mend(term, var, xs, &mut out, params);
+        }
+        out
     };
     sum_to_infinity_with(&eval, a)
 }
@@ -14458,7 +14590,25 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
             }
         }
     }
-    Err("Σ が収束しないようです（発散する・収束がとても遅い）".into())
+    // 4. 符号のそろった項が、べきの速さで 0 に近づく（1 − cos(1/n) は、遠くで桁が落ちて ∫ が求まらない）: 部分和の外挿
+    let ns: Vec<f64> = (0..32).map(|j| (16.0 * 1.25f64.powi(j)).round()).collect();
+    let most = ns[ns.len() - 1] as usize;
+    let ts = terms(a, most);
+    if quick || ts.iter().any(|t| !t.is_finite() || *t == 0.0 || t.signum() != ts[0].signum()) {
+        return Err("Σ が収束しないようです（発散する・収束がとても遅い）".into());
+    }
+    let mut run = ts.iter().scan(0.0, |s, t| {
+        *s += t;
+        Some(*s)
+    });
+    let mut done = 0;
+    let sums: Vec<f64> = ns.iter().map(|&n| {
+        let v = run.nth(n as usize - 1 - done).unwrap_or(f64::NAN);
+        done = n as usize;
+        v
+    }).collect();
+    let last: Vec<f64> = ns.iter().map(|&n| ts[n as usize - 1]).collect();
+    crate::quad_tail::settled(&ns, &sums, &last, 1e-9).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into())
 }
 
 /// ちょうど 0 の項の並びの周期 p（2〜64）。初めの項 `ts` の 64 番目から先で、0 の項の位置が周期 p でくり返し、

@@ -2,7 +2,8 @@
 import * as THREE from 'three'
 import { bandEdges, bandStep } from './bands.ts'
 import { colormapColor, levelStep, valueColor, type ValueColormap } from './valueColor.ts'
-import { darkInk, scaleAt, scaleGradient, scaleLabels, scaleMarks, scaleText, type ValueScale } from './valueScale.ts'
+import { argColor } from './complexSurface.ts'
+import { colorAt, darkInk, scaleAt, scaleGradient, scaleLabels, scaleMarks, scaleText, type ValueScale } from './valueScale.ts'
 
 function check(actual: unknown, expected: unknown, msg = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${msg} ${JSON.stringify(actual)} → expected ${JSON.stringify(expected)}`)
@@ -67,6 +68,20 @@ for (const map of MAPS) for (let k = 0; k <= 200; k++) {
     const y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
     ok(y > last - 1e-6, `viridis の明るさが ${k / 200} で下がる`)
     last = y
+  }
+}
+// 複素数の値の帯は偏角 −π〜π。両端は同じ色で、色は図（complexSurface.ts の argColor）と同じ色相
+{
+  const arg = s(-Math.PI, Math.PI, { map: 'arg' })
+  check(texts(arg), ['−π/2', '0', 'π/2'], '偏角の目盛り')
+  const at = (t: number) => colorAt(arg, t).toArray()
+  ok(at(0).every((v, k) => Math.abs(v - at(1)[k]) < 1e-6), '−π と π が同じ色')
+  for (const a of [-2.5, -1, 0, 0.7, 2, 3]) {
+    const [x, y, z] = argColor([Math.cos(a), Math.sin(a)]).map((v) => v / 255)
+    const [p, q] = [at(0.5 + a / (2 * Math.PI)), new THREE.Color().setRGB(x, y, z, THREE.SRGBColorSpace).toArray()]
+    // 明るさの縞（|値|）の分は比で割る
+    const [m, n] = [Math.max(...p), Math.max(...q)]
+    ok(p.every((v, k) => Math.abs(v / m - q[k] / n) < 0.02), `偏角 ${a} の色が図と違う ${p} ${q}`)
   }
 }
 console.log('valueScale: OK')

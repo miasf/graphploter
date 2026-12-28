@@ -29,7 +29,21 @@ check('スライダーの文字', names([R`a\star b=b\star a`], ['a', 'b']), [nu
 check('座標だけの短い式', names([R`x\star y=1`, R`x\star y=y\star x`]), [null, null])
 check('ほかの意味の記号・ふつうの式', names([R`a\oplus b=b\oplus a`, R`(a+b)+c=a+(b+c)`, R`y=x^{-1}`, R`f(x)=x^2`]), [null, null, null, null])
 check('組の行のある演算', names([ASSOC, R`M=(\{0,1\},\star)`]), [null, null])
-check('集合の上の文', names([ASSOC, R`\forall a\in G,\ a\star a=a`]), ['⋆', null])
+check('決めた集合の上の文', names([ASSOC, R`G=\{0,1\}`, R`\forall a\in G,\ a\star a=a`]), ['⋆', null, null])
+
+// 台を書いた公理・∃・条件つき・2 つの演算
+check('∀a∈G の公理', names([R`\forall a,b,c\in G\ (a\star b)\star c=a\star(b\star c)`, R`\exists e\in G\ \forall a\in G\ a\star e=e\star a=a`, R`\forall a\in G\ \exists b\in G\ a\star b=e`]), ['⋆', '⋆', '⋆'])
+check('条件つき', names([ASSOC, R`a\star b=a\star c\Rightarrow b=c`, R`a\star a=a\Rightarrow a=e`]), ['⋆', '⋆', '⋆'])
+check('分配', names([ASSOC, R`a\diamond(b\star c)=(a\diamond b)\star(a\diamond c)`]), ['⋆', '⋄'])
+check('束', names([R`a\sqcup b=b\sqcup a`, R`a\sqcup(a\sqcap b)=a`]), ['⊔', '⊔'])
+check('⊕ は、式の無い宣言があるときだけ', names([R`\oplus:R\times R\to R`, R`a\oplus b=b\oplus a`]), [null, '⊕'])
+
+// 値を 1 つずつ書いた演算
+const G = R`G=\{e,a\}`
+check('値の行', names([G, R`e\star e=e`, R`e\star a=a,\ a\star e=a`, R`a\star a=e`, R`a\star a=a\star e`]), [null, '⋆', '⋆', '⋆', null])
+check('決まりの式があれば文', names([R`G=\{a,b\}`, R`x\star y=x`, R`a\star b=a`, R`a\star a=a`]), [null, null, null, null])
+check('集合が無ければ公理', names([R`a\star a=e`]), ['⋆'])
+check('演算表', names([R`\begin{array}{c|cc}\star&e&a\\\hline e&e&a\\a&a&e\end{array}`, R`a\star a=e`]), ['⋆', null])
 
 // ⚙ の印は、公理の行の形のときだけ付く
 check('公理にする印', rowText(R`a\star b=b\star a`, { law: 'axiom' }), '@law(axiom)a⋆b=b⋆a')

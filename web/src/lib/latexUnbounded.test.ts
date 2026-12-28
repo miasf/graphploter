@@ -43,6 +43,10 @@ set(String.raw`f^{-1}(\prod_{n=1}^{\infty}(-1,1))=\{0\}`, 'f^(-1)( @prod(n,1,∞
 // 逆極限・p 進の整数・写像の存在
 set(String.raw`\varprojlim_{n}\mathbb Z/2^n\mathbb Z`, '@invlim(n) ℤ/2^(n)ℤ')
 set(String.raw`\left(1,3,3,\dots\right)\in\varprojlim\mathbb{Z}/2^{n}\mathbb{Z}`, '(1,3,3,…)∈ @invlim(n) ℤ/2^(n)ℤ')
+set(String.raw`\varprojlim X_n`, '@invlim(n) X_(n)')
+set(String.raw`\varprojlim_{k}[0,\frac1k]`, '@invlim(k) [0,((1)/(k))]')
+set(String.raw`\varprojlim_{n\in\mathbb N}X_{n}`, '@invlim(n) X_(n)')
+set(String.raw`(0,0,0,\dots)\in\varprojlim_{n}X_n`, '(0,0,0,…)∈ @invlim(n) X_(n)')
 set(String.raw`\mathbb Z_2`, '@adic(ℤ,2)')
 set(String.raw`\mathbb Z/2\mathbb Z`, 'ℤ/2ℤ')
 set(String.raw`\exists f:\mathbb N\to\mathbb Q\ \text{全単射}`, '@mapexists(bijective;ℕ;ℚ)')
@@ -57,6 +61,18 @@ if (viewDefinitionName(latexToText(String.raw`K=\bigcap_{n=0}^{\infty}C_n`)) !==
 // 保存した行の文は変えない
 cases++
 if (!latexToText(String.raw`\bigcup_{n=1}^{3}\{n\}`).includes('@fracpart(n)')) wrong.push('保存した行の波括弧の読みが変わった')
+
+// 書き並べた波括弧が、開いた区間 (0,1) にならない
+const saved: [string, string][] = [
+  [String.raw`\{0,1\}^{\mathbb N}`, '⦃0,1⦄^(ℕ)'],
+  [String.raw`\prod_{n=1}^{\infty}\{0,1\}`, '@prodsets(n;1) ⦃0,1⦄'],
+  [String.raw`\{0,1\}\text{ はコンパクト}`, '⦃0,1⦄ はコンパクト'],
+  [String.raw`\prod_{n=1}^{\infty}(0,1)`, '@prod(n,1,∞) (0,1)'],
+]
+for (const [latex, text] of saved) {
+  cases++
+  if (latexToText(latex).trim() !== text) wrong.push(`${latex} → ${latexToText(latex)}（${text}）`)
+}
 
 if (wrong.length) throw new Error(`${wrong.length} 個が違う:\n${wrong.join('\n')}`)
 console.log(`無限の側の書き方 ${cases} 個を確かめた`)

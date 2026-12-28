@@ -28,7 +28,7 @@ export interface BodyPose {
 
 /** 本体の見方から。row は、その行の回転（度。座標の組の順）と中心 */
 export function bodyView(space: Pick<Space, 'axes'>, view: NdView, v: { size: number; distance: number; ranges: Record<number, Range>; row: { rotation: readonly number[]; center: readonly number[] }; fixed?: boolean }): BodyPose {
-  const seen = observedAxes(space, view.n)
+  const seen = observedAxes(space, view.n, view.depth)
   const n = Math.max(v.size, v.row.center.length)
   // 見ている座標の外の組の角は、本体と同じく使わない（ndView.ts の observed）
   const count = pairs(v.row.center.length)

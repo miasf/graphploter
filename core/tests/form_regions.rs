@@ -340,7 +340,8 @@ fn half_planes_are_limits_of_large_ranges() {
     let w = "{omega}=((x dy-y dx)/((1+x^(2)+y^(2))^(2)))";
     let (k, notes) = told(&[h, w, &stokes("M", "")], &[]);
     assert!(k.starts_with(TRUE) && k.contains("左 = 0、右 = 0"), "{k}\n{notes}");
-    assert!(notes.contains("極限"), "{notes}");
+    // 左辺は、前は大きな範囲の極限で、今は半直線に沿った積分（region_polar.rs）で決まる
+    assert!(notes.contains("極限") || notes.contains("縁の片ごとの寄与"), "{notes}");
     // ω = (y dx − x dy)/(1+r²): dω = −2/(1+r²)² dx∧dy → −π
     let w = "{omega}=((y dx-x dy)/(1+x^(2)+y^(2)))";
     let (k, _) = told(&[h, w, &stokes("M", "")], &[]);

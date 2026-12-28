@@ -8,7 +8,7 @@
   import { requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { definesStar, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -48,6 +48,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { isLagInput, lagRows, readsLag } from './lib/views/lagRows'
   import { numberedOdeNames } from './lib/views/numberedOde'
   import { emptyReason, REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
@@ -63,7 +64,7 @@
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
-  import { firstView, paintsValues } from './lib/viewChoices'
+  import { firstView, paintsValues, solvedFor } from './lib/viewChoices'
   import { SHADOW_ID_BASE } from './lib/shadowSection'
   import ComplexShadowCard from './lib/ComplexShadowCard.svelte'
   import { drawFigures, shadeStarts, onScreen, readShadow, shadeText, shadeAxes, type ComplexShadow, type Figures, type ShadowSummary } from './lib/complexShadow'
@@ -136,6 +137,7 @@
   import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules, UNITS_RULE } from './lib/cliffordRows'
+  import { productNames, productRules } from './lib/productRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
   import { lawNames } from './lib/lawRows'
   import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
@@ -160,6 +162,9 @@
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { STATEMENT_KIND } from './lib/views/evidenceRow'
   import TripleSlices from './lib/views/TripleSlices.svelte'
+  import SightCard from './lib/views/SightCard.svelte'
+  import SightMasks from './lib/views/SightMasks.svelte'
+  import { hasSight, RAY_AT, rayFrom, rayOf, rayPatch, SIGHT, sightOf } from './lib/sight'
   import { crossWrites, slicedRows, TRIPLE_AT, TRIPLE_ON, type P3 } from './lib/tripleSlices'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
@@ -178,7 +183,7 @@
   import PreimageCard from './lib/PreimageCard.svelte'
   import { apart, branchLines, Follower, moveProbe, preimageText, readoutTail, restartTrail, trailPoints, type Followed, type Preimage } from './lib/complexBranch'
   import ShadowCard from './lib/ShadowCard.svelte'
-  import { SHADE, closedShell, shellKey, shellRequest, spanRanges, sweptRequest, type Span } from './lib/rangeShell'
+  import { SHADE, closedShell, nowCutRequest, shellKey, shellRequest, spanRanges, sweptRequest, type Span } from './lib/rangeShell'
   import { complexLetters } from './lib/hiddenSets'
   import { advance, rateKey, savedRates } from './lib/rotationPlay'
   import { conditionsOf, type Condition } from './lib/shadowConditions'
@@ -409,6 +414,7 @@
     }
     viewer.onPick = handlePick
     viewer.onValueScale = tellScale
+    viewer.holdRange = shapeChanging
     viewer.gpuParamsNow = () => gpuParamValues()
     viewer.onComplexPress = pressComplex
     viewer.onZoomPoint = (point) => {
@@ -1016,6 +1022,10 @@
     dropOrigins()
     valueAt = null
     if (r?.scene) return pickScene(r)
+    if (r?.sight) {
+      openSight(r.id, r.sight)
+      if (r.value === undefined) return clearPick()
+    }
     if (r?.value !== undefined && viewer) {
       const it = items.find((x) => x.id === r.id)
       if (!it) return clearPick()
@@ -1512,7 +1522,7 @@
       item.viewFrame = undefined
       viewerFor(item.id)?.setSceneFrame(item.id, null)
     }
-    if (item.volumeLook === 'slices' && TRIPLE_AT.some((k) => k in patch)) restyle(item)
+    if (SIGHT in patch || (item.volumeLook === 'slices' && TRIPLE_AT.some((k) => k in patch))) restyle(item)
     if (viewRequest(item.view, []) === before) return
     schedule(item, 0)
     const name = defNameOf(item)
@@ -3930,7 +3940,8 @@
     const out: Record<string, ParamValue> = {}
     for (const it of items) {
       // 上の行が決めた名前の 2 行目は、等式として読む行（計算し直す前の値を、上の行の値の代わりに渡さない）
-      if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id)) {
+      // 積の行で元と分かった p = a + be（前に数と読んだ値が残っている）も渡さない
+      if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id) && !productRows.has(it.id)) {
         out[it.param.name] = { re: it.param.re, im: it.param.im, complex: it.slider.complex }
       }
     }
@@ -3987,9 +3998,19 @@
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
   const engineText = new Map<string, string | null>()
+  /** a*b=a-b の行があれば、シートの * はその演算（文書 43） */
+  const starOperation = $derived(definesStar(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)))
+  let starRead = false
+  $effect.pre(() => {
+    setStarOperation(starOperation)
+    if (starRead === starOperation) return
+    starRead = starOperation
+    untrack(() => { for (const it of items) if (it.latex.includes('*')) schedule(it, 0) })
+  })
   function engineTextOf(latex: string, view?: ViewSettings): string | null {
+    setStarOperation(starOperation)
     // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
-    const key = `${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    const key = `${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
     let t = engineText.get(key)
     if (t === undefined) {
       try {
@@ -4035,6 +4056,16 @@
     return new Map(dependentParamNames(sources, known).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
+  /**
+   * 構造定数で決めた積の行（lib/productRows.ts）: 行の id → 名前。$e^2=s$ の行を足す前に数と読んだ $p=a+be$ は、値のスライダーの行になって
+   * いるので、スライダーの行も見る（ただの数の行 $a=2$ の名前は、元の名前にしない）
+   */
+  const productTexts = $derived(items.filter((it) => !isAux(it)).map((it) => ({ id: it.id, text: engineTextOf(it.latex, it.view), plain: it.param && isPlainNumberRow(it.latex) ? it.param.name : undefined })))
+  const productRows = $derived.by(() => {
+    const names = productNames(productTexts.map((r) => r.text), new Set(productTexts.flatMap((r) => r.plain ?? [])))
+    return new Map(names.flatMap((n, k): [number, string][] => (n === null ? [] : [[productTexts[k].id, n]])))
+  })
+
   /** 性質だけで決めた写像の行（文書 35 の DT3）・外積代数の決まりの行（文書 40）・集合関数の表の行（文書 41 の CG8）: 行の id → 名前。何行も集まって 1 つを決めるので、同じ名前の行が並んでよい */
   const axiomRows = $derived.by(() => {
     const rows = items.filter((it) => !isAux(it) && !it.param)
@@ -4047,7 +4078,7 @@
     const laws = lawNames(texts)
     // 番号の付いた連立の微分方程式 \dot x_i = … と、その端・初めの条件の行
     const odes = numberedOdeNames(texts)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? productRows.get(rows[k].id) ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }).concat([...productRows]))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
@@ -4111,9 +4142,11 @@
 
   /** クリフォード代数の決まりの行（文書 40 の EA6）。変わったら、並べて書いた積 uv の読みが変わるので、行を全部計算し直す */
   const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view)), new Set(items.flatMap((it) => (it.param ? [it.param.name] : [])))))
+  /** 構造定数で決めた積の行（lib/productRows.ts）。クリフォードの決まりと同じで、変わったら行を全部計算し直す */
+  const productContext = $derived(productRules(productTexts.map((r) => r.text)))
   let hadClifford: string | null = null
   $effect(() => {
-    const now = cliffordContext
+    const now = productContext === null ? cliffordContext : `${cliffordContext ?? ''}\n${productContext}`
     if (now === hadClifford) return
     hadClifford = now
     untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))
@@ -4333,6 +4366,9 @@
     }
   }
 
+  /** 遅れの積の行と、その入力の並び x=[…]（views/lagRows.ts。並びは座標と同じ字なので、定義としては渡らない） */
+  const lags = $derived(lagRows(items.map((it) => (isAux(it) || it.param ? null : engineTextOf(it.latex, it.view)))))
+
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
   function currentDefinitions(except: PlotItem, own = true): string {
     // 複素数の図で描く定義の行 f(z) = … は z = f(x + iy) を頼むので、自分の定義も要る
@@ -4344,7 +4380,7 @@
     const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
-      return isCompanionRow(text) || (ranged && isRangeRow(text))
+      return isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
     }
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
@@ -4534,14 +4570,15 @@
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
     const complex = isComplexRow(source)
-    const now = range || curve || complex || isCompanionRow(source) ? source : null
+    const now = range || curve || complex || isCompanionRow(source) || isLagInput(source, lags) ? source : null
     const before = lastCompanion.get(item.id) ?? null
     if (now === (lastCompanion.get(item.id) ?? null)) return
     if (now === null) lastCompanion.delete(item.id)
     else lastCompanion.set(item.id, now)
     const curves = curve || isCurveRow(before) || equationOfMotion(before)
     const reads = (it: PlotItem) => (curves && (readsCurve(engineTextOf(it.latex, it.view)) || equationOfMotion(engineTextOf(it.latex, it.view)))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
-    for (const it of items) if (it !== item && !isAux(it) && reads(it)) schedule(it, 0)
+    const input = isLagInput(source, lags) || isLagInput(before, lags)
+    for (const it of items) if (it !== item && !isAux(it) && (reads(it) || (input && readsLag(engineTextOf(it.latex, it.view), lags)))) schedule(it, 0)
     // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
     if (complex || isComplexRow(before)) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
@@ -5894,7 +5931,7 @@
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     if (item.id === shadowId) shadowRev++
-    if (item.view?.[TRIPLE_ON] === true) sliceRev++
+    if (item.view?.[TRIPLE_ON] === true || hasSight(item)) sliceRev++
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
     noteVolumeKey(item, vKey)
@@ -6322,6 +6359,7 @@
     else if (!ctx) ndSections.delete(item.id)
     const inWorld = !ctx && placeSection(item)
     if (!ctx) syncShell(item)
+    if (!ctx) syncCut(item)
     if (!ctx) askShade(item)
     if (!inWorld && !res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
@@ -8683,6 +8721,7 @@
     view.volumeLook = item.volumeLook ?? 'shells'
     view.cutDepth = item.cutDepth
     view.valueColors = item.valueColors
+    if (sightOf(item.view) || sightOf(view.view)) view.view = patchView(view.view, { [SIGHT]: sightOf(item.view) ?? undefined })
   }
   /** ［3 断面］の十字を動かす小窓を、一緒に開け閉めする */
   function showSlices(item: PlotItem, on: boolean) {
@@ -8693,6 +8732,8 @@
   function setVolumeLook(item: PlotItem, look: VolumeLook) {
     if ((item.volumeLook === 'slices') !== (look === 'slices')) showSlices(item, look === 'slices')
     item.volumeLook = look
+    // 見せ方を選んだら、奥行きをまとめるのはやめる
+    if (sightOf(item.view)) return setView(item, { [SIGHT]: undefined })
     restyle(item)
   }
   function setCutDepth(item: PlotItem, v: number) {
@@ -9123,6 +9164,27 @@
       }
       if (Object.keys(patch).length > 0) setViewByHand(row, patch)
     }
+  }
+  // ---- 体積の図の、押した視線の上の値（lib/sight.ts・views/SightCard.svelte） ----
+  /** 行の値の図を描いている行（3 重積分の行では、図のために足した行）。値の図でなければ undefined */
+  function sightPlot(item: PlotItem): PlotItem | undefined {
+    if (hasSight(item)) return item
+    const view = integralItem(item)
+    return view?.auxField && hasSight(view) ? view : undefined
+  }
+  const sightCard = $derived.by(() => {
+    if (flat || viewerError) return null
+    const item = items.find((it) => it.visible && !it.param && it.integralOf === undefined && rayOf(it.view) && sightPlot(it))
+    const plot = item && sightPlot(item)
+    return item && plot ? { item, plot, ray: rayOf(item.view)! } : null
+  })
+  /** 値の図を押した: その視線を行に覚える（札は 1 つだけ） */
+  function openSight(id: number, s: { eye: readonly number[]; dir: readonly number[] }) {
+    const plot = items.find((it) => it.id === id)
+    const item = plot && (items.find((it) => it.id === plot.integralOf) ?? plot)
+    if (!item || !sightPlot(item)) return
+    for (const it of items) if (it !== item && rayOf(it.view)) setView(it, rayPatch(null))
+    setView(item, rayPatch(rayFrom(s.eye, s.dir, domain)))
   }
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
@@ -10293,6 +10355,8 @@
       if (next.colormap === 'viridis') next.colormap = 'shade'
     }
     item.hidden = next
+    // 見せ方を選んだら、奥行きをまとめるのはやめる
+    if (patch.mode && sightOf(item.view)) setView(item, { [SIGHT]: undefined })
     // ほかの見せ方のために用意した範囲は、値の色塗りに持ち込まない（自分で決めた範囲は残す）
     if (paintsValues(next.mode) && !paintsValues(prev.mode)) {
       for (const [n, r] of Object.entries(item.ranges)) if (/^w\d*$/.test(n) && r[0] === String(space.sliceMin) && r[1] === String(space.sliceMax)) delete item.ranges[n]
@@ -10310,9 +10374,20 @@
       if (prev.mode === 'fog' && next.mode === 'slice' && item.opacity === 1) item.opacity = 0.45
     }
     syncShell(item)
+    syncCut(item)
     const recompute = next.mode !== prev.mode || (next.count !== prev.count && next.mode !== 'volume' && next.mode !== 'field')
     if (recompute) schedule(item, next.mode === prev.mode ? 150 : 0)
     else viewerFor(item.id)?.setStyle(item.id, item)
+  }
+
+  /** 隠れた座標を範囲で動かす見せ方の間は、今の値の切り口をその図に重ねる（見せ方は変えない） */
+  function showCut(item: PlotItem) {
+    if (item.hidden && usesHiddenRanges(item.hidden.mode) && !item.hidden.now) setHidden(item, { now: true })
+  }
+  /** この行の図が、座標 k の断面の値によらないか（その座標を範囲で動かして描いている） */
+  function sweepsCoord(item: PlotItem, k: number): boolean {
+    const [mode, name] = [item.hidden?.mode, coordName(k)]
+    return !!mode && usesHiddenRanges(mode) && !flat && !ndView && !item.error && (!!item.ranges[name] || (paintsValues(mode) && solvedFor(item.latex, [name])))
   }
 
   /** この式の断面の値（式だけの値があればそれ、無ければ次元の設定の値） */
@@ -11304,9 +11379,12 @@
   let playingSlices = $state<number[]>([])
   /** 再生中の断面の値（刻みにそろえる前の値） */
   const slicePos = new Map<number, number>()
+  /** 最小値へ戻る向きに動いている座標 */
+  const sliceBack = new Set<number>()
 
   function togglePlaySlice(k: number) {
     slicePos.delete(k)
+    sliceBack.delete(k)
     playingSlices = playingSlices.includes(k) ? playingSlices.filter((j) => j !== k) : [...playingSlices, k]
     animationChanged()
   }
@@ -11391,12 +11469,14 @@
       // −180〜180 の範囲で回り続ける（小数第1位まで）
       setRotation(gid, advance(rotPos, key, cur.rotation, ks, ks.map((k) => rates[rateKey(...planes[k])] ?? 1), dt), cur.center)
     }
-    // 断面の値: 最小値から最大値まで 4 秒で動かし、最大値に来たら最小値に戻る
+    // 断面の値: 最小値と最大値の間を往復する
     for (const k of playingSlices) {
       const { sliceMin: min, sliceMax: max } = space
       if (!(min < max)) continue
-      let v = (slicePos.get(k) ?? space.slice[k]) + ((max - min) / PARAM_PLAY_SECONDS) * dt
-      if (v > max || v < min) v = min
+      // 端から端まで 4 秒の往復（端から端へ飛ぶと、図が 1 コマで別の形に替わってちらついて見える）
+      let v = Math.min(max, Math.max(min, slicePos.get(k) ?? space.slice[k])) + (sliceBack.has(k) ? -1 : 1) * ((max - min) / PARAM_PLAY_SECONDS) * dt
+      if (v >= max) [v] = [Math.max(min, 2 * max - v), sliceBack.add(k)]
+      else if (v <= min) [v] = [Math.min(max, 2 * min - v), sliceBack.delete(k)]
       slicePos.set(k, v)
       setSlice(k, Number(v.toPrecision(6)))
     }
@@ -12212,7 +12292,10 @@
       sliceStale.add(it.id)
       sliceFastSkips++
     }
-    paramsChanged([coordName(k)], undefined, skip)
+    // 値によらない図は計算し直さず、重ねた切り口だけを動かす
+    const swept = items.filter((it) => it.usedParams.includes(coordName(k)) && sweepsCoord(it, k) && viewerFor(it.id)?.hasPlot(it.id))
+    paramsChanged([coordName(k)], undefined, [...skip, ...swept])
+    for (const it of swept) syncCut(it)
   }
 
   // ---- 見る空間の次元 ----
@@ -12233,7 +12316,7 @@
     if (flat || !ndView) return null
     if (isMany(ndView)) return wideLens(space, ndView, seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
-    const seen = observedAxes(space, ndView.n)
+    const seen = observedAxes(space, ndView.n, ndView.depth)
     return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
   })
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
@@ -12429,6 +12512,36 @@
         syncShell(item)
       }
     }, () => shells.delete(item.id))
+  }
+  /** 今の値の切り口を重ねる層: 行の id → 描いた切り口の鍵・計算中か・計算中に変わったか */
+  const cuts = new Map<number, { key: string; busy: boolean; again: boolean }>()
+  function syncCut(item: PlotItem) {
+    const base = poiBase.get(item.id)
+    if (!item.hidden?.now || !usesHiddenRanges(item.hidden.mode) || flat || item.error || !item.visible || !base || placed.get(item.id) === 'pane') {
+      if (cuts.delete(item.id)) viewer?.setNowCut(item.id, null)
+      return
+    }
+    const state = cuts.get(item.id) ?? { key: '', busy: false, again: false }
+    cuts.set(item.id, state)
+    if (state.busy) return void (state.again = true)
+    const moving = isCoarse()
+    const req = nowCutRequest(base, sliceFor(item), moving ? Math.min(48, implicitResolution) : implicitResolution)
+    req.flags = moving ? req.flags | PLOT_NO_REFINE : req.flags & ~PLOT_NO_REFINE
+    const key = shellKey(req)
+    if (key === state.key && viewer?.hasNowCut(item.id)) return
+    state.busy = true
+    void requestSlicePane(req).then((res) => {
+      if (cuts.get(item.id) !== state) return
+      state.busy = false
+      state.key = key
+      const lens = ndLens && !isMany(ndView!) ? ndLens : null
+      const mesh = res.ok && !res.param ? (lens ? placeInWorld(placement(lens, [...req.space.slice]), ndView?.range === 'screen' ? null : shownBox(), res.mesh) : res.mesh) : null
+      viewer?.setNowCut(item.id, mesh, item)
+      if (state.again || (moving && !isCoarse())) {
+        state.again = false
+        syncCut(item)
+      }
+    }, () => cuts.delete(item.id))
   }
   /** 世界を回している間か（層を粗く作る。止まったら細かく作り直す） */
   let worldTurnedAt = -Infinity
@@ -12665,11 +12778,11 @@
     if (!ndView || !ndLens) return
     if (isMany(ndView)) return setWorldTurn(equalTurn(space, ndView))
     const size = ndLens.world.length
-    const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
+    const angles = givensAngles(equalAxes(observedAxes(space, ndView.n, ndView.depth), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
   }
   /** 向きを探すための、描いてある図の点（見ている座標の並び） */
-  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
+  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n, ndView!.depth), requestSlicePane)
   /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
   function complexBodyOf(item: PlotItem) {
     if (!ndLens || !ndView) return undefined
@@ -14801,10 +14914,25 @@
             multiView={multiViewOf(item)}
             shadowOpen={shadowId === item.id}
             onCut={(k, v) => {
-              // 断面の値を使わない見せ方で値を動かしたら、その値の断面を（通る範囲に重ねて）描く
-              if (item.hidden && usesHiddenRanges(item.hidden.mode)) setHidden(item, { mode: 'slice', shell: true })
+              showCut(item)
               if (item.slice?.[coordName(k)] !== undefined ) setItemSlice(item, coordName(k), v)
               else setSlice(k, v)
+            }}
+            playingCuts={playingSlices}
+            onPlayCut={(k) => {
+              if (playingSlices.includes(k)) return stopSlice(k)
+              showCut(item)
+              // 自動の動きは、全体の断面の値を動かす（この式だけの値・欄の式は外す）
+              if (item.slice?.[coordName(k)] !== undefined) setItemSlice(item, coordName(k), null)
+              bindField(`slice.${k}`, null)
+              togglePlaySlice(k)
+            }}
+            onHomeCut={(k) => {
+              stopSlice(k)
+              bindField(`slice.${k}`, null)
+              if (item.slice?.[coordName(k)] !== undefined) setItemSlice(item, coordName(k), 0)
+              else setSlice(k, 0)
+              if (item.hidden?.now) setHidden(item, { now: undefined })
             }}
             cutRange={[space.sliceMin, space.sliceMax]}
             onSpan={(k, span) => setSpan(item, k, span)}
@@ -15321,6 +15449,34 @@
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
         <button class="julia-close" title={imageItem && !paneHostItem ? '小窓を閉じる（写像の ⚙ の「写した先を小窓に出す」を切る）' : paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
+    {/if}
+    {#if viewer && !flat && region}
+      <SightMasks rows={items.filter((it) => it.visible && hasSight(it) && sightOf(it.view))} {viewer} box={domain} rev={sliceRev} base={sliceBase} />
+    {/if}
+    {#if sightCard && viewer}
+      {@const { item: yItem, plot: yPlot, ray: yRay } = sightCard}
+      {@const yAt = yItem.view?.[RAY_AT]}
+      <SightCard
+        index={items.indexOf(yItem) + 1}
+        color={yItem.color}
+        plot={yPlot.id}
+        hidden={/ の値の伝達関数/.test(yPlot.kind ?? '') && !/^陰関数/.test(yPlot.kind ?? '')}
+        ray={yRay}
+        at={typeof yAt === 'number' && Number.isFinite(yAt) ? yAt : undefined}
+        main={viewer}
+        box={domain}
+        cut={JSON.stringify(cut)}
+        base={() => sliceBase(yPlot)}
+        rev={sliceRev}
+        {dark}
+        width={viewerW}
+        height={viewerH}
+        raised={sliceRows.length > 0 || !!shadowView || !!multiCard || !!complexItem?.complexRow}
+        crossing={sliceRows.includes(yItem)}
+        onCross={setSliceCross}
+        onAt={(v) => setView(yItem, { [RAY_AT]: v })}
+        onClose={() => setView(yItem, rayPatch(null))}
+      />
     {/if}
     {#if sliceRows.length > 0 && viewer}
       <TripleSlices
@@ -16039,7 +16195,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth })} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}

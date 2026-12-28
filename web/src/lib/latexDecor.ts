@@ -42,6 +42,56 @@ export function bracedModulus(latex: string): string {
   return latex.includes('\\pmod') ? latex.replace(/\\pmod(?:\s*([a-zA-Z])(?![a-zA-Z])|\s*(\d)(?!\d))/g, (_, a, d) => `\\pmod{${a ?? d}}`) : latex
 }
 
+/**
+ * `a\equiv b\bmod n`・`a\equiv b\mod n` は合同式なので `\pmod{n}` と読む。`a=b\bmod n`・`a\bmod n\equiv b` の `\bmod` は余りのまま。
+ * 法は、同じ深さの区切り（関係の記号・`,`・閉じ括弧・`\land` など）の手前まで
+ */
+export function congruenceModulus(latex: string): string {
+  if (!latex.includes('\\equiv') || !/\\b?mod(?![a-zA-Z])/.test(latex)) return latex
+  const tokens = [...latex.matchAll(/\\[a-zA-Z]+|\\.|[^\\]/gs)]
+  const text = (k: number) => tokens[k]?.[0] ?? ''
+  const at = (k: number) => tokens[k]?.index ?? latex.length
+  let out = ''
+  let from = 0
+  for (let k = 0; k < tokens.length; k++) {
+    if (text(k) !== '\\equiv') continue
+    let depth = 0
+    let mod = -1
+    let j = k + 1
+    for (; j < tokens.length; j++) {
+      const t = text(j)
+      if (t === '\\left') {
+        depth++
+        j++
+      } else if (t === '\\right') {
+        if (depth === 0) break
+        depth--
+        j++
+      } else if ('([{'.includes(t) || t === '\\{') depth++
+      else if (')]}'.includes(t) || t === '\\}') {
+        if (depth === 0) break
+        depth--
+      } else if (depth === 0 && (STOPS.has(t) || (/^\\(bmod|mod|pmod)$/.test(t) && mod >= 0))) break
+      else if (depth === 0 && (t === '\\bmod' || t === '\\mod')) mod = j
+      else if (depth === 0 && t === '\\pmod') {
+        mod = -1
+        break
+      }
+    }
+    const n = mod < 0 ? '' : latex.slice(at(mod + 1), at(j)).trim()
+    if (n) {
+      out += `${latex.slice(from, at(mod))}\\pmod{${n}}`
+      from = at(j)
+    }
+    k = j - 1
+  }
+  return out + latex.slice(from)
+}
+const STOPS = new Set([
+  ',', ';', '=', '<', '>', '&', ':', '|', '∣', '\\\\', '\\cr', '\\equiv', '\\mid', '\\ne', '\\neq', '\\le', '\\leq', '\\ge', '\\geq', '\\land', '\\wedge', '\\lor', '\\vee', '\\iff', '\\implies',
+  '\\Leftrightarrow', '\\Longleftrightarrow', '\\Rightarrow', '\\Longrightarrow', '\\quad', '\\qquad', '\\text', '\\colon', '\\end', '\\middle', '\\rbrace',
+])
+
 /** 飾りを取り除いた LaTeX。飾りが無ければ、同じ文字列をそのまま返す */
 export function plainLatex(latex: string): string {
   if (!isDecorated(latex)) return latex
@@ -86,4 +136,9 @@ export function plainLatex(latex: string): string {
     k = at
   }
   return out
+}
+
+/** ∀ の範囲の回転の集まり `\in SO(2)` は、文字 S と O の積でなく 1 つの名前（`\operatorname{SO}`） */
+export function turningGroup(latex: string): string {
+  return latex.includes('\\forall') ? latex.replace(/(\\in(?![A-Za-z])\s*)SO(?=\s*(?:\\left\s*)?\()/g, '$1\\operatorname{SO}') : latex
 }

@@ -11,6 +11,13 @@ fn head(line: &str) -> Option<(String, Vec<String>, &str)> {
     parts(line).filter(|h| h.1.len() >= 2)
 }
 
+/// 一覧の行 `x(r,theta)=…` で決めた座標の名前 `name` の、引数と右辺の文（右辺に座標があれば、座標の式なので読まない）
+pub(crate) fn written<'a>(lines: &'a [String], name: &str) -> Option<(Vec<String>, &'a str)> {
+    let (_, args, right) = lines.iter().filter_map(|l| head(l)).find(|h| h.0 == name)?;
+    let names = crate::generic::Scan::new(right)?.names();
+    (!names.iter().any(|n| NAMES.contains(&n.as_str()))).then(|| (args, right.trim()))
+}
+
 /// 引数が 1 つの行 `x(t)=…` も含めた、名前・引数・右辺の文
 fn parts(line: &str) -> Option<(String, Vec<String>, &str)> {
     let (left, right) = line.split_once('=')?;

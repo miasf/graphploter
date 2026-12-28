@@ -559,6 +559,12 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
         return Err(if oscillating { Trouble::Unsure { at, power: p, oscillating } } else { Trouble::Diverges { at, power: p.min(-all) } });
     }
     if p < -0.956 || (p < -0.5 && (p - p_first).abs() > 0.01) {
+        // 端が 0 なら、端のすぐ近くまで点を取れる。t = 1/u と置いて、ゆっくり小さくなる ∞ までの積分として求める
+        if a == 0.0 && !oscillating {
+            if let Some(v) = crate::quad_tail::at_zero(f, dir, h, tol, budget) {
+                return Ok(v);
+            }
+        }
         return Err(Trouble::Unsure { at, power: p, oscillating });
     }
     // 先の分: 公比 r の等比級数（振動していて区間ごとの値がそろわなければ、足さずに誤差として見る）
@@ -1106,6 +1112,14 @@ fn half_line(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: To
 /// base から dir の向きの無限の区間。写して積分し、収束しなければ（振動して遅く 0 になる関数。∫₀^∞ sin t / t dt）、
 /// 零点の間ごとに積分して部分和を Wynn の ε で加速する（[`oscillatory`]）
 fn infinite(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: Tol, budget: &Budget) -> f64 {
+    // ゆっくり小さくなる中身: 下の写し方は遠くを丸めて切り捨てるので、発散するときも有限の数を返してしまう
+    if let crate::quad_tail::Tail::Slow { p, steady } = crate::quad_tail::tail(f, base, dir, budget) {
+        let v = crate::quad_tail::integrate(f, base, dir, p, steady, tol, budget);
+        if v.is_none() {
+            budget.rough.set(true);
+        }
+        return v.unwrap_or(f64::NAN);
+    }
     let was = budget.rough.replace(false);
     let v = half_line(f, base, dir, tol, budget);
     let rough = budget.rough.get();
@@ -1341,7 +1355,7 @@ fn one_signed(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, touche
 }
 
 /// 最小二乗 $\min\lVert A c - b\rVert$ の解の最初の成分（ハウスホルダーの QR。列の数 ≤ 行の数）
-fn least_squares_first(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<f64> {
+pub(crate) fn least_squares_first(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<f64> {
     let (rows, cols) = (a.len(), a.first()?.len());
     if rows < cols {
         return None;
