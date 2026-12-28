@@ -175,6 +175,23 @@ fn unified(text: &str, names: &[String], letter: &str, own_d: bool) -> Option<St
             k = end + 1;
             continue;
         }
+        // 点での値 @at(@diff(X) f(X),X,3) は f'(3)
+        if matches!(s.tok(k), Some(Tok::Op(o)) if o == "at") {
+            let e = s.close(k + 1)?;
+            let [body, v, a]: [String; 3] = s.arguments(k + 1, e).try_into().ok()?;
+            let body = unified(&body, names, letter, own_d)?;
+            let b = Scan::new(&body)?;
+            let (f, stop) = (matches!(b.tok(0), Some(Tok::Var(f)) if names.contains(f)), b.after_primes(0));
+            let whole = b.len_tokens() == stop || b.len_tokens() == stop + 3 && b.tok(stop) == Some(&Tok::LParen) && matches!(b.tok(stop + 1), Some(Tok::Var(x)) if x == letter);
+            if !f || !whole || unwritten(v.trim()) != letter {
+                return None;
+            }
+            out += &s.chars(from, s.start(k));
+            out += &format!("{}({a})", b.until(stop).trim());
+            from = s.end(e);
+            k = e + 1;
+            continue;
+        }
         // (fg)'・f(X)'
         if s.tok(k) == Some(&Tok::LParen) {
             let e = s.close(k)?;

@@ -61,7 +61,8 @@ fn ask(defs: &[&str], row: &str, line: bool) -> Got {
             names.push(name);
         }
     }
-    let defs = defs.join("\n");
+    // 画面と同じく、読む行そのものも並びの終わりに入れる
+    let defs = [defs, &[row]].concat().join("\n");
     graph_core::written_sliders(&written.join("\n"));
     let mut got = Got::default();
     {
@@ -264,6 +265,7 @@ fn other_rings() {
         (&[r"f∈ℚ @gauss(X)", r"f(X)=X^(3)+2X"], r"f'(X)=2", false, False),
         (&[r"f∈ {vec_F}_7 @gauss(x)", r"f(x)=x^(7)-x"], r"@diff(x) f(x)=-1", false, True),
         (&[r"f∈ {vec_F}_7 @gauss(x)", r"f(x)=x^(7)-x"], r"@diff(x) f(x)=1", false, False),
+        (&[r"f∈ {vec_F}_7 @gauss(x)", r"f(x)=x^(7)-x"], r"@at(@diff(x) f(x),x,3)", false, Says("値 6")),
         (&[r"f∈ {vec_F}_3 @gauss(X)", r"f(x)=x^(3)+2x"], r"f'(x)=2", false, True),
         (&[r"f∈ℝ @gauss(x)", r"f(x)=x^(3)"], r"f'(2)", false, Latex(r"12")),
     ]);
@@ -414,6 +416,7 @@ fn differentiated_letters_are_real() {
         (&[], r"@diff(n) n^(2)=n", false, False),
         (&[], r"@diff(a) sin (ab)=b cos (ab)", false, True),
         (&[], r"@diff(a) sin (ab)=a cos (ab)", false, False),
+        (&[], r"@diff(a) sin (ab)", false, Latex(r"b\cos\left(ab\right)")),
         (&[], r"@diff(k) sin ( pi k)= pi cos ( pi k)", false, True),
     ]);
 }

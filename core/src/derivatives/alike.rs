@@ -298,8 +298,38 @@ pub(super) fn definitions(src: &str, rows: &mut [String], params: &Params) -> Op
     new.iter().any(Option::is_some).then(|| lines.iter().zip(new).map(|(l, t)| t.unwrap_or_else(|| l.clone())).collect::<Vec<_>>().join("\n"))
 }
 
-/// これから読む行の、導関数の書き方をそろえる
-pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+/// これから読む行の、導関数の書き方をそろえる。画面は、読む行そのものも一覧 `src` に入れて渡すので、一覧の同じ行も替える
+/// （$y'$ のまま残ると、ほかの段が $y$ を微分方程式の未知の関数と読む）。一覧が変わったら、その文
+pub(super) fn open(src: &str, rows: &mut [String], params: &Params, told: &mut dyn FnMut(&str, Vec<String>)) -> Option<String> {
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let mut changed = false;
+    for r in rows.iter_mut() {
+        let old = r.trim().to_string();
+        if !maybe(&old) || super::answered(&old).is_some() {
+            continue;
+        }
+        super::USED.with(|u| u.borrow_mut().clear());
+        let new = {
+            let others: Vec<String> = lines.iter().filter(|l| **l != old).cloned().collect();
+            let sheet = Sheet::new(params, &others, std::slice::from_ref(r));
+            match read(&old, &sheet, &mut Vec::new()) {
+                Ok(Some(t)) if t != old => {
+                    told(&t, super::reached(super::USED.take(), &sheet));
+                    t
+                }
+                _ => continue,
+            }
+        };
+        for l in lines.iter_mut().filter(|l| **l == old) {
+            *l = new.clone();
+            changed = true;
+        }
+        *r = new;
+    }
+    changed.then(|| lines.join("\n"))
+}
+
+fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if !maybe(line) || elsewhere(line) {
         return Ok(None);
     }

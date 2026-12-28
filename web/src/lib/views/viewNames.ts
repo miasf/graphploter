@@ -9,6 +9,7 @@ import { operatorDefinition } from '../operatorText.ts'
 import { spaceDefinition } from '../spaceText.ts'
 import { operationDefinition } from '../operationText.ts'
 import { groupDefinition } from '../groupText.ts'
+import { declaredPolynomials } from '../polynomialRings.ts'
 
 export interface ViewName {
   name: string
@@ -1327,6 +1328,9 @@ export function viewDefinitionName(source: string): string | null {
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
   const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
   if (endless) return plainName(endless[1]) + (endless[2] ?? '')
+  // 多項式の環の元 f,g∈𝔽₃[X]（core/src/derivatives/formal.rs）
+  const polynomials = declaredPolynomials(text)
+  if (polynomials.length > 0) return polynomials[0]
   // 斉次座標の点 p=[1:3i:2]（core/src/generic/projective.rs）
   const point = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\[[^[\]=,;]*:[^[\]=,;]*\]$/.exec(text)
   if (point) return plainName(point[1]) + (point[2] ?? '')

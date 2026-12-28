@@ -378,7 +378,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
 }
 
 /// 文字 `v` での微分が入っているか
-fn differentiates(e: &Expr, v: &str) -> bool {
+pub(super) fn differentiates(e: &Expr, v: &str) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
         found.set(found.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && var == v) || matches!(x, Expr::Apply { primes: 1.., args, .. } if args.iter().any(|a| a.uses_var(v))));

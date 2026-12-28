@@ -12,7 +12,7 @@ type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[super::nilpotent::read, super::functional::early, super::matrix::early, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
-const FIRST: &[Step] = &[super::alike::read, super::strict::read];
+const FIRST: &[Step] = &[super::strict::read];
 
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);
@@ -46,6 +46,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         return Ok(Some(read));
     }
     if let Some(read) = super::alike::definitions(src, rows, params) {
+        return Ok(Some(read));
+    }
+    if let Some(read) = super::alike::open(src, rows, params, &mut used) {
         return Ok(Some(read));
     }
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
