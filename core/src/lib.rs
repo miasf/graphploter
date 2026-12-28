@@ -88,6 +88,7 @@ pub mod pixel;
 pub mod poi;
 pub mod groebner;
 pub mod quad;
+mod quad_tail;
 pub mod breakpoints;
 pub mod jets;
 pub mod selfsimilar;
