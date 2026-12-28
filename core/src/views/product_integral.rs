@@ -21,7 +21,8 @@ use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 pub(crate) use draw::row;
-use solve::{Field, C};
+pub(crate) use solve::Field;
+use solve::C;
 
 /// $\prod_a^b(\dots ds\dots)$
 pub(crate) const PRODUCT: &str = "prodint";
@@ -114,7 +115,7 @@ pub(crate) fn generator(op: &str, body: &Expr, params: &Params) -> Result<Expr, 
 }
 
 /// 展開した $A(s)$（成分の式と、その中の文字の名前）
-fn field_of(x: &mut Expander, op: &str, var: &str, body: &Expr) -> Result<(Mat, String), String> {
+pub(crate) fn field_of(x: &mut Expander, op: &str, var: &str, body: &Expr) -> Result<(Mat, String), String> {
     let a = generator(op, body, x.params)?;
     let mut local = "prodvar".to_string();
     while a.uses_var(&local) {
@@ -255,4 +256,62 @@ fn limit(x: &mut Expander, m: &Mat, [n, i]: [&str; 2], lo: &Expr, hi: &Expr) -> 
     }
     crate::expand::add_note("普通の Π は、番号の小さい方が左です。積の積分（後の時刻が左）と比べるときは、番号の大きい方が左になるように書きます");
     Ok(matrix_of(size, &y))
+}
+
+/// 読み終えた積の積分（両端・ベクトルが数で、成分が実数の 2 次・3 次）。項ごとに開く図（[`super::histories::orders`]）が使う
+pub(crate) struct Ready {
+    pub n: usize,
+    pub a: f64,
+    pub b: f64,
+    /// 積む文字（画面の名前）
+    pub name: String,
+    /// 右から掛けるベクトル
+    pub start: Option<Vec<f64>>,
+    field: Field,
+}
+
+impl Ready {
+    /// 時刻 s の行列
+    pub(crate) fn at(&self, s: f64) -> Option<Vec<f64>> {
+        self.field.at(&[s]).ok()?.pop().map(|m| m.iter().map(|z| z.re).collect())
+    }
+
+    /// 時刻ごとの、積の積分と成分ごとの積分
+    pub(crate) fn along(&self, times: &[f64], params: &Params) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>), String> {
+        let real = |m: Vec<C>| m.iter().map(|z| z.re).collect::<Vec<f64>>();
+        Ok(self.field.along(times, params)?.into_iter().map(|r| (real(r.y), real(r.sum))).unzip())
+    }
+
+    /// 行列の大きさ（行の絶対値の和の最大）の積分の近似
+    pub(crate) fn size(&self, times: &[f64]) -> f64 {
+        let of = |s: f64| self.at(s).map_or(f64::NAN, |m| m.chunks(self.n).map(|r| r.iter().map(|v| v.abs()).sum()).fold(0.0, f64::max));
+        times.windows(2).map(|w| (w[1] - w[0]).abs() / 6.0 * (of(w[0]) + 4.0 * of(0.5 * (w[0] + w[1])) + of(w[1]))).sum()
+    }
+}
+
+/// 行の全体が積の積分（後ろにベクトルを掛けたものも）なら、読んだもの
+pub(crate) fn ready(row: &super::Row) -> Result<Option<Ready>, String> {
+    let Ok(e) = crate::parser::parse_with(row.source, &crate::expand::names()) else { return Ok(None) };
+    let Some((Expr::Binder { op, var, args, body }, start)) = draw::shape(&e) else { return Ok(None) };
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    let (_, _, Some((a, b))) = ends(&mut x, args)? else { return Ok(None) };
+    let (m, local) = field_of(&mut x, op, var, body)?;
+    let n = m.rows;
+    if !(2..=3).contains(&n) || a == b {
+        return Ok(None);
+    }
+    let start = match start {
+        None => None,
+        Some(v) => match crate::expand::matrix_value(v, row.params)?.filter(|v| v.0 == n && v.1 == 1).and_then(|v| crate::expand::numbers(&v.2, row.params)) {
+            Some(v) => Some(v),
+            None => return Ok(None),
+        },
+    };
+    let field = Field::new(n, m.items, &local, row.params)?;
+    let probe: Vec<f64> = (0..=16).map(|k| a + (b - a) * (k as f64 + 0.5) / 17.0).collect();
+    if !field.at(&probe).is_ok_and(|v| v.iter().flatten().all(|z| z.im == 0.0)) {
+        return Ok(None);
+    }
+    Ok(Some(Ready { n, a, b, name: crate::expand::screen_name(var).to_string(), start, field }))
 }

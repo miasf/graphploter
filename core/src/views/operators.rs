@@ -24,6 +24,19 @@ use crate::parser::{Expr, Rel, Tok};
 use crate::scene::Scene;
 use crate::views::{split_args, split_outside, written, Row, Shaped};
 
+/// 関数の式の文（x² − 1/3 のように）
+pub(super) fn function_text(t: &crate::exact::term::Term) -> String {
+    function_text_in(t, "x")
+}
+
+/// [`function_text`] の、文字を `var` で書いたもの
+pub(super) fn function_text_in(t: &crate::exact::term::Term, var: &str) -> String {
+    say::function_text(t, var)
+}
+
+pub(super) use fun::smooth;
+pub(super) use read::is_function_letter;
+
 mod coef;
 mod draw;
 mod fun;

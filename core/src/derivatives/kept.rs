@@ -91,7 +91,7 @@ fn branch(e: &Expr, gone: &dyn Fn(&Expr) -> Option<bool>) -> Option<Expr> {
 
 /// 文の中の、場合分けの関数の呼び出しを本体に開いた式。場合分けが無ければ None
 fn opened(text: &str, sheet: &Sheet) -> Option<Expr> {
-    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    let e = point::conditions(&crate::parser::parse_with(text, &crate::expand::names()).ok()?);
     let e = e.rewrite(&|e| match e {
         Expr::Apply { name, primes: 0, args } => point::opened(sheet, name, args, 0),
         _ => None,
@@ -324,12 +324,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let split = s.names().iter().any(|n| function(sheet, n).is_some()) && sheet.lines.iter().any(|l| l.contains("@cases("));
     let equation = line.contains('=');
     if split {
-        if let Some(t) = with_definitions(sheet, || replaced(&s, sheet, equation, notes)) {
+        if let Some(t) = with_definitions(sheet, || replaced(&s, sheet, notes)) {
             super::remember(super::slope::names(line, sheet));
             return Ok(Some(t));
         }
     }
     let Some(free) = undecided(&s, sheet).filter(|f| !f.is_empty()) else { return Ok(None) };
+    if line.contains("@mlim(") && super::strict::called(line, sheet) {
+        return Ok(None);
+    }
     if split {
         if let Some((kind, latex)) = with_definitions(sheet, || lettered(line, &free, sheet)) {
             notes.push(format!("{} は、決めていない実数の文字のまま計算しました", letters_text(&free)));
@@ -343,7 +346,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     // 式だけの行
     let own = |v: &String| !PLACES.contains(&v.as_str());
-    let marked = if line.contains("@diff(") { free.iter().any(|v| numbered(v)) && free.iter().all(|v| numbered(v) || own(v)) } else { free.iter().all(own) };
+    // 決めた関数を使わない、文字だけの式 ∂/∂a sin(ab)（決めた関数の ∂f/∂p は、ほかの段の図・答え）
+    let plain = !equation && !line.contains("@falling(") && free.iter().all(own) && !s.names().iter().any(|n| function(sheet, n).is_some());
+    let marked = if line.contains("@diff(") && !plain { free.iter().any(|v| numbered(v)) && free.iter().all(|v| numbered(v) || own(v)) } else { free.iter().all(own) };
     // 番号つきの文字の偏微分の等式 ∂/∂x_1(x_1x_2)=x_2
     if equation && marked && line.contains("@diff(") {
         let Some((parts, signs)) = sides(line).filter(|p| p.1.iter().all(|c| *c == '=')) else { return Ok(None) };
@@ -393,7 +398,7 @@ pub(super) fn neat(t: Term) -> Term {
 }
 
 /// 文字を残さずに読める所（多変数の極限・点での方向微分）を、場合分けの無い式に
-fn replaced(s: &Scan, sheet: &Sheet, equation: bool, notes: &mut Vec<String>) -> Option<String> {
+fn replaced(s: &Scan, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < s.len_tokens() {
         let hit = match s.tok(k) {
@@ -407,7 +412,7 @@ fn replaced(s: &Scan, sheet: &Sheet, equation: bool, notes: &mut Vec<String>) ->
                 let l: Vec<String> = l.iter().map(|v| crate::views::unwritten(v)).collect();
                 Some((surrounded(&l, &a, &s.chars(s.start(end + 1), s.end(to)), sheet)?, to))
             })(),
-            Some(Tok::Op(o)) if o == "at" && equation => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, unit)| {
+            Some(Tok::Op(o)) if o == "at" => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, unit)| {
                 let how = if unit == Some(true) { crate::expand::ALONG_UNIT } else { crate::expand::ALONG };
                 if unit.is_some() && !notes.iter().any(|n| n == how) {
                     notes.push(how.into());

@@ -276,6 +276,9 @@ pub(crate) fn asked(text: &str, params: &Params) -> Outcome {
 
 /// 台が無限の演算の構造の法則（隠れた関数で書いた定義の文を、文書 31 の判定に渡す）と、分かったことの知らせ
 pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<String>) {
+    if let Some(found) = super::matrices::laws(s, params) {
+        return found;
+    }
     let world = crate::algebra::world();
     let Ok(set) = world.set_name(k) else { return (Vec::new(), Vec::new()) };
     let written = s.carrier.as_ref().map_or(set.clone(), |c| c.text.clone());
@@ -402,7 +405,7 @@ pub(crate) fn endless(k: &str, s: &Source, params: &Params) -> (Vec<Found>, Vec<
 }
 
 /// 成分が 2 つ以上の元の演算の法則
-fn several(b: &Body, sign: &str, params: &Params) -> Vec<Found> {
+pub(super) fn several(b: &Body, sign: &str, params: &Params) -> Vec<Found> {
     let [x, y, z] = [0, 1, 2].map(|s| b.letters(s));
     let law = |many: usize, text: Option<String>| text.map_or(Outcome::Open("式の計算ができません".into()), |t| asked(&format!("{}({t})", b.all(many)), params));
     let both = |l: Option<Vec<_>>, r: Option<Vec<_>>| l.zip(r).map(|(l, r)| b.same(&l, &r));
@@ -415,7 +418,7 @@ fn several(b: &Body, sign: &str, params: &Params) -> Vec<Found> {
         Unit::Found(u) => {
             let holds = law(1, both(b.at(&u, &x), Some(x.clone())).zip(both(b.at(&x, &u), Some(x.clone()))).map(|(l, r)| format!("{l}∧{r}")));
             let inverse = if holds.holds() { solved::inverse_outcome(b, &u, None, params).map(|r| (r.0, r.1)) } else { None };
-            (holds, Some([solved::told(&u), solved::engine(&u)]), inverse.unwrap_or((Outcome::Open("この方法では決められません".into()), None)))
+            (holds, Some([b.show(&u), solved::engine(&u)]), inverse.unwrap_or((Outcome::Open("この方法では決められません".into()), None)))
         }
         Unit::None(why) => (Outcome::Fails(why.replace('⋆', sign)), None, (Outcome::Open("単位元が無いので、逆元も決まらない".into()), None)),
         Unit::Unknown => (Outcome::Open("この方法では決められません".into()), None, (Outcome::Open("単位元が決まらないので、逆元も決まらない".into()), None)),

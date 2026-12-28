@@ -175,9 +175,41 @@ fn needs_within(e: &Expr, x: &str, term: &mut dyn FnMut(&Expr) -> Result<Term, S
                 needs_within(&body, x, term, out, depth + 1)?;
             }
         }
+        // 端に x のある積分 $\int_0^xf(t)\,dt$: 中身も端もどこでも滑らかなら、どの x でも決まる
+        Expr::Binder { op, args, body, .. } if op == "int" && args.len() == 2 => {
+            if !args.iter().chain([&**body]).all(|e| smooth(e, DEPTH)) {
+                return Err(unknown());
+            }
+        }
         _ => return Err(unknown()),
     }
     Ok(())
+}
+
+/// 書いた式が、どの文字の値でも滑らかか（和・積・自然数のべき・$e^u$・$\sin$・$\cos$ など。定義した関数は中身で見る）
+fn smooth(e: &Expr, depth: usize) -> bool {
+    use crate::parser::Constant;
+    let go = |e: &Expr| smooth(e, depth);
+    let fixed = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.is_empty()
+    };
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => go(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => go(a) && go(b),
+        Expr::Bin(BinOp::Div, a, b) => go(a) && matches!(**b, Expr::Num(v) if v != 0.0),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (a, Expr::Num(k)) if *k >= 0.0 && k.fract() == 0.0 => go(a),
+            (Expr::Const(Constant::E), b) => go(b),
+            (Expr::Num(a), b) if *a > 0.0 => go(b),
+            _ => false,
+        },
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, v) => v.iter().all(go),
+        Expr::Apply { args, .. } => depth > 0 && args.iter().all(go) && crate::expand::inlined(e).is_some_and(|b| !matches!(b, Expr::Apply { .. }) && smooth(&b, depth - 1)),
+        _ => fixed(e) && matches!(e, Expr::Call(Func::Sqrt, v) if matches!(v.as_slice(), [Expr::Num(a)] if *a >= 0.0)),
+    }
 }
 
 /// 差 h = 0 の成り立つ区間と、区間から離れた解の点。`domain` は書いた式の側の条件（正規化で消えたもの）

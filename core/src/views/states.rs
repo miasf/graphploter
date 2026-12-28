@@ -24,6 +24,7 @@ use crate::scene::{Act, Action, Follow, Frames, InputPoint, Layer, MiniSeries, P
 use crate::timing;
 
 /// 番号の付いた連立 $\dot x_i = x_{i+1} - x_{i-1}$（行はいくつに分けてもよい）
+pub(crate) mod momenta;
 pub(crate) mod numbered;
 
 /// ふだんの解き方の 1 歩の誤差の許し（絶対, 相対）。見張る量のずれが 10⁻⁸ より小さくなるように、今までの道（10⁻⁹, 10⁻⁶）より厳しくする
@@ -206,6 +207,11 @@ pub fn claim(line: &str, _: &Known) -> Option<Claim> {
     Some(c)
 }
 
+/// 決めていない文字の時間の微分だけを並べた行か（[`row`] が解く系）
+pub(super) fn is_system(line: &str) -> bool {
+    read(line).is_some_and(|s| s.odd.is_empty() && s.equations.len() + s.conditions.len() > 1 && s.equations.iter().all(|e| coord_index(&e.name).is_none() && !defined(&e.name)))
+}
+
 thread_local! {
     /// 系の行の式を展開している間（x_k の k が決まって x_1 が出てくるので、状態の文字をそのまま残す）
     static READING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -233,8 +239,13 @@ fn pretty(name: &str) -> String {
         ("theta", "θ"), ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"), ("rho", "ρ"), ("sigma", "σ"),
         ("tau", "τ"), ("phi", "φ"), ("varphi", "φ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("Omega", "Ω"),
     ];
+    let greek = |n: &str| GREEK.iter().find(|g| g.0 == n).map_or(n.to_string(), |g| g.1.to_string());
+    // 運動量・速度の成分 p_theta（[`momenta`]）
+    if let Some((head, sub)) = name.split_once('_').filter(|(h, s)| !h.is_empty() && !s.is_empty()) {
+        return format!("{}_{}", greek(head), greek(sub));
+    }
     let (head, digits) = crate::expand::split_subscript(name).unwrap_or((name, ""));
-    let head = GREEK.iter().find(|g| g.0 == head).map_or(head, |g| g.1);
+    let head = greek(head);
     let sub: String = digits.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x2080 + d)).unwrap_or(c)).collect();
     format!("{head}{sub}")
 }
@@ -251,6 +262,9 @@ fn primes(order: usize) -> String {
 
 /// LaTeX の名前（ボタンが行に足す文）
 fn latex(name: &str) -> String {
+    if let Some((head, sub)) = name.split_once('_').filter(|(h, s)| !h.is_empty() && !s.is_empty()) {
+        return format!("{}_{{{}}}", latex(head).trim_end(), latex(sub).trim_end());
+    }
     let (head, digits) = crate::expand::split_subscript(name).unwrap_or((name, ""));
     let head = if head.chars().count() > 1 { format!("\\{head} ") } else { head.to_string() };
     if digits.is_empty() { head } else { format!("{}_{{{digits}}}", head.trim_end()) }

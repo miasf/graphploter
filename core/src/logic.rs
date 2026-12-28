@@ -114,7 +114,7 @@ fn element_size(e: &Expr) -> usize {
 }
 
 /// 要素の式を成分の組に計算したもの（点を使わない式なら None）
-fn components_of(e: &Expr) -> Option<Vec<Expr>> {
+pub(crate) fn components_of(e: &Expr) -> Option<Vec<Expr>> {
     let mut vector = false;
     let seen = std::cell::RefCell::new(&mut vector);
     e.rewrite(&|e| {
@@ -701,9 +701,15 @@ fn inverse_affine(items: &[Expr], names: &[String], target: &[Expr]) -> Option<V
     };
     let mut rows = Vec::new();
     let mut shifted = Vec::new();
+    // 1 次式の係数（式のまま）と、無理数の係数があるか
+    let (mut exact, mut surd) = (Vec::new(), false);
     for (i, (expr, output)) in items.iter().zip(target).enumerate() {
         for name in names {
-            rows.push(number(&crate::diff::diff(expr, name).ok()?)?);
+            let slope = crate::diff::diff(expr, name).ok()?;
+            let value = number(&slope)?;
+            surd |= crate::belongs::is_rounded(value);
+            rows.push(value);
+            exact.push(slope);
         }
         rows.extend((0..n).map(|j| f64::from(i == j)));
         let origin = number(&expr.substitute(&|_| Some(Expr::Num(0.0))))?;
@@ -713,12 +719,39 @@ fn inverse_affine(items: &[Expr], names: &[String], target: &[Expr]) -> Option<V
     if reduced.pivots.len() != n {
         return None;
     }
+    // 小数で解くと、$m+\frac n2=-\frac12$・$\frac{\sqrt3}2n=\frac{\sqrt3}2$ の $m,n$ がちょうど整数かが分からなくなる
+    if surd && n <= 3 {
+        let origins = items.iter().map(|e| e.substitute(&|_| Some(Expr::Num(0.0))));
+        let right: Vec<Expr> = target.iter().cloned().zip(origins).map(|(p, o)| crate::diff::sub(p, o)).collect();
+        return Some(cramer(&exact, &right));
+    }
     Some((0..n).map(|i| {
         (0..n).filter_map(|j| {
             let coefficient = reduced.rref.at(i, n + j);
             (coefficient != 0.0).then(|| Expr::Bin(BinOp::Mul, Box::new(Expr::Num(coefficient)), Box::new(shifted[j].clone())))
         }).reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(0.0))
     }).collect())
+}
+
+/// 連立 1 次方程式（係数は行ごとの並び。行列式は 0 でない）の解を、式のまま。0 の係数の項は書かない
+fn cramer(m: &[Expr], right: &[Expr]) -> Vec<Expr> {
+    use crate::parser::BinOp;
+    fn det(m: &[Expr], n: usize) -> Expr {
+        if n == 1 {
+            return m[0].clone();
+        }
+        (0..n).filter(|&k| m[k] != Expr::Num(0.0)).fold(Expr::Num(0.0), |sum, k| {
+            let minor: Vec<Expr> = (n..n * n).filter(|at| at % n != k).map(|at| m[at].clone()).collect();
+            let term = crate::diff::mul(m[k].clone(), det(&minor, n - 1));
+            if k % 2 == 0 { crate::diff::add(sum, term) } else { crate::diff::sub(sum, term) }
+        })
+    }
+    let n = right.len();
+    let whole = det(m, n);
+    (0..n).map(|k| {
+        let put: Vec<Expr> = m.iter().enumerate().map(|(at, e)| if at % n == k { right[at / n].clone() } else { e.clone() }).collect();
+        Expr::Bin(BinOp::Div, Box::new(det(&put, n)), Box::new(whole.clone()))
+    }).collect()
 }
 
 /// 点 `ps` が内包 {`point` ∣ `cond`}（成分は `qs`）に属する条件（文書 26 の 2.3）。束縛の名前は [`crate::bound::names`] の決まりで、
@@ -1946,6 +1979,47 @@ pub fn propositional(source: &str, names: &[String], sets: SetLookup) -> Option<
     Some((f, vars))
 }
 
+/// 命題変数の全部に ∀・∃ の付いた文 $\forall p,q,\ \lnot(p\land q)\Leftrightarrow\lnot p\lor\lnot q$ の真偽と、
+/// 外側の ∀（∃）だけで決まる反例（例）の値。範囲の書いていない文字だけで、量化していない文字の残る文は None
+pub fn quantified_propositional(source: &str, names: &[String], sets: SetLookup) -> Option<(bool, Vec<(String, bool)>)> {
+    let mut rest = source.trim();
+    let mut heads: Vec<(bool, String)> = Vec::new();
+    loop {
+        let exists = if rest.starts_with("@forall(") { false } else if rest.starts_with("@exists(") { true } else { break };
+        let (inside, after) = rest["@forall(".len()..].split_once(')')?;
+        for v in inside.split(',').map(str::trim) {
+            if v.is_empty() || !v.chars().all(|c| c.is_alphanumeric() || c == '_') || heads.iter().any(|(_, w)| w == v) {
+                return None;
+            }
+            heads.push((exists, v.to_string()));
+        }
+        rest = after.trim_start();
+    }
+    // 囲む括弧の中の量化は読まない（記号のある文だけ。文字 1 つの ∀p p も、数の文字との見分けが付かないので受けない）
+    let (f, vars) = propositional(rest, names, sets)?;
+    if heads.is_empty() || heads.len() > 12 || !vars.iter().all(|v| heads.iter().any(|(_, w)| w == v)) {
+        return None;
+    }
+    fn run(k: usize, heads: &[(bool, String)], put: &mut Vec<bool>, f: &Formula) -> Option<bool> {
+        let Some((exists, _)) = heads.get(k) else {
+            return truth_value(f, &|n| heads.iter().position(|(_, v)| v == n).map(|i| put[i]));
+        };
+        for v in [true, false] {
+            put.truncate(k);
+            put.push(v);
+            if run(k + 1, heads, put, f)? == *exists {
+                return Some(*exists);
+            }
+        }
+        Some(!exists)
+    }
+    let mut put = Vec::new();
+    let truth = run(0, &heads, &mut put, &f)?;
+    // 決め手の値があるのは、答えと同じ向きの量化が外側に並ぶ所まで
+    let shown = heads.iter().zip(&put).take_while(|((exists, _), _)| *exists == truth).map(|((_, v), p)| (v.clone(), *p)).collect();
+    Some((truth, shown))
+}
+
 /// 原子が全部、名前だけ（`Formula::Set(SetE::Named)`）か ⊤・⊥ か。名前を `out` に足す
 fn atoms_are_names(f: &Formula, out: &mut Vec<String>) -> bool {
     match f {
@@ -2326,7 +2400,7 @@ fn split_tuples(c: Vec<Lit>) -> Vec<Lit> {
 }
 
 /// 範囲の端の値（±∞ も。数とパラメータで書けていなければ None）
-fn end_value(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
+pub(crate) fn end_value(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
     match e {
         Expr::Num(v) if v.is_infinite() => Some(*v),
         Expr::Neg(a) => match &**a {

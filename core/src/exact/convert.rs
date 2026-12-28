@@ -119,6 +119,8 @@ pub struct Converter<'a> {
     pub as_written: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
     pub analytic: bool,
+    /// 多変数の極限を定理で決め、点の近くの高い精度の値とも照らし合わせた（[`crate::derivatives::strict`]）
+    pub matched: bool,
     /// 入力に自然対数 `ln` があった（D5: 書き出しは `\ln`）
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
@@ -230,7 +232,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -647,6 +649,20 @@ impl<'a> Converter<'a> {
             let t = self.term(a)?;
             return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
         }
+        // 道の反復積分（views/histories/paths.rs）
+        if crate::views::histories::paths::is_name(op) {
+            return crate::views::histories::paths::exact(self, op, args);
+        }
+        // 並びの 1 番目より前を 0 とした項（views/histories/lags.rs）
+        if let (crate::views::histories::lags::PAST, [of, index]) = (op, args) {
+            let k = i64::try_from(&self.integer(index, "並びの番号")?).unwrap_or(i64::MAX);
+            return match of {
+                _ if k < 1 => Ok(Term::zero()),
+                Expr::Var(name) => self.term(&Expr::Index { name: name.clone(), index: Box::new(index.clone()) }),
+                Expr::List(items, _) => self.term(items.get(k as usize - 1).ok_or_else(|| Stop::NotFound("入力の並びより後の番号です".into()))?),
+                _ => Err(Stop::NotFound("並びの項の形が違います".into())),
+            };
+        }
         // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
         if crate::views::elimination::values::is_name(op) {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;
@@ -920,6 +936,10 @@ impl<'a> Converter<'a> {
                             _ => mul(vec![half, neg(Term::Atom(Atom::I)), add(vec![z.clone(), neg(w)])]),
                         });
                     }
+                }
+                // 次数の決まった直交多項式・球面調和関数は、多項式に開く
+                if let Some(t) = super::orthogonal::open(*f, &args) {
+                    return Ok(t);
                 }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;

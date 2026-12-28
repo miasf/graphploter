@@ -142,6 +142,8 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
             Tok::Var(v) if v == "Var" && !taken("Var") => 'V',
             Tok::Op(o) if o == "mean" => 'E',
             Tok::Op(o) if o == "prob" => 'P',
+            // キュムラント κ_3(X)（字句は kappa3 の 1 つの名前。平均のまわりのモーメントの式で書ける 6 次まで）
+            Tok::Var(v) if v.strip_prefix("kappa").is_some_and(|d| matches!(d, "1" | "2" | "3" | "4" | "5" | "6")) && !taken(v) && !taken("kappa") => v.chars().last().unwrap_or('1'),
             _ => continue,
         };
         if !matches!(scan.tok(k + 1), Some(Tok::LParen | Tok::LBracket)) {
@@ -162,6 +164,11 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
         let random: Vec<&String> = names.iter().filter(|n| lines.iter().any(|l| l.split_once('∼').is_some_and(|(a, _)| a.split(',').any(|a| a.trim() == **n))) || laws.iter().any(|l| l.name == **n)).collect();
         let [name] = random[..] else { continue };
         let Some(law) = laws.iter().find(|l| l.name == *name) else { continue };
+        // 量だけの行 E[s^X] は、文字を横軸にした曲線（views/random/given/rows.rs）。複素数の入る E[e^{itX}] はここで開く
+        let alone = what == 'E' && !law.only_here && k == 0 && close + 1 == scan.len_tokens() && !(0..inner.len_tokens()).any(|j| inner.tok(j) == Some(&Tok::Const(crate::parser::Constant::I)));
+        if alone {
+            continue;
+        }
         let free = names.iter().any(|n| n != name && !params.contains_key(n) && !matches!(n.as_str(), "e" | "i" | "pi") && crate::equation::coord_index(n).is_none() && !taken(n));
         if !(law.only_here || free && what != 'P') || total(law, params).is_none_or(|s| (s - 1.0).abs() > 1e-9) {
             continue;
@@ -170,6 +177,16 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
         let mean = sum(&|t| format!("({t})"));
         let text = match what {
             'V' => format!("({}-abs({mean})^(2))", sum(&|t| format!("abs({t})^(2)"))),
+            '2'..='6' => {
+                let c = |j: u32| format!("({})", sum(&|t| format!("(({t})-({mean}))^({j})")));
+                match what {
+                    '2' => c(2),
+                    '3' => c(3),
+                    '4' => format!("({}-3{}^(2))", c(4), c(2)),
+                    '5' => format!("({}-10{}{})", c(5), c(3), c(2)),
+                    _ => format!("({}-15{}{}-10{}^(2)+30{}^(3))", c(6), c(4), c(2), c(3), c(2)),
+                }
+            }
             _ => format!("({mean})"),
         };
         return Some((format!("{}{text}{}", scan.chars(0, scan.start(k)), scan.chars(scan.end(close), scan.len())), name.clone()));
