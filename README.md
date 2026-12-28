@@ -2349,6 +2349,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\pi_x[A\cap B]=\pi_x[A]\cap\pi_x[B]$ の真偽も調べる
   - **引数や定義を略した書き方**（`textbook/abbreviations.rs`）: $\int_0^1f\,dx$・$\iint_Df\,dA$・$\int_0^1fg\,dx$、$D_xf(x)$・$D_x^2f(x)$、行列の $A^t$・$A^H$、
     $\mathfrak R(z)$・$\operatorname{Ln}z$・$\operatorname{frac}(x)$・$\operatorname{Vol}(\{\dots\})$、$X\sim B(10,0.3)$ と $E[X]$。同じ名前を自分で決めてあれば、そちらを使う
+  - **解の個数で決めた集合** $\{x\in\mathbb R\mid\#\{t\in\mathbb R\mid t^3-3t=x\}=3\}$（`textbook/root_counts.rs`）: 方程式が $t$ の多項式（有理数の係数）で、外の文字について 1 次なら、
+    臨界値で区切って数え、$(-2,2)$ のような範囲に直す。文字は何でもよく、$t^2+a=0$ の形も読む。ほかの形は、文字の値によらない個数を答えずに「決められません」
   - **整数を関係で割った商** $\mathbb Z/{\sim}$・$\mathbb N_0/{\sim}$・$\mathbb Z/(a\equiv b\pmod4)$・$\mathbb Z/(n\sim n+4)$・$\mathbb Z/(n\sim-n)$（`views/quotient/integers.rs`）: 同値関係だと示せて、くり返しの周期も示せたときだけ、
     類の数を言う（$\lvert\mathbb Z/{\sim}\rvert=4$ の真偽も）。周期が無ければ（$a^2=b^2$）、0 の近くの元だけを分けて見せる
   - **集合まわりの略した書き方**（同じ所）: 導集合 $\{\frac1n\mid n\in\mathbb N\}'$、部分空間の中の閉包 $\overline A^{X}$、点から集合までの距離 $d(x,A)$、像の上限 $\sup g[S]$、

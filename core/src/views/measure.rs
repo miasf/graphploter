@@ -341,6 +341,15 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 Some(v) => format!("変数 '{v}' の値が決まらないので、集合の測度を決められません"),
                 None => e,
             })?;
+            // 決まっていない文字 a のある {t ∣ t² = a} を形だけ解いて（±√a）、a によらない「2 個」と答えない
+            if let Some(v) = unsettled(&set, x.params).filter(|v| matches!(&args[0], Expr::Var(n) if n == "count") && !out.expr.uses_var(v)) {
+                // 外の集合 {a ∣ #{…} = 2} の文字は、内側の名前になっている
+                return Err(if v.starts_with("#pt") {
+                    "中の集合の個数が、外の文字の値でどう変わるかを決められません".into()
+                } else {
+                    format!("変数 '{v}' の値が決まらないので、集合の個数を決められません")
+                });
+            }
             if let Some(name) = &m.assumed {
                 let what = ["大きさ", "長さ", "面積", "体積"][Meter { x }.arity(&set)?.min(3)];
                 out.notes.insert(0, format!("{what}で測りました（{name} を決めていないとき）"));
