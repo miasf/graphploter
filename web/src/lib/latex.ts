@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { derivativeSpellings } from './derivativeSpellings.ts'
+import { statementSpellings } from './statementSpellings.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { keepsBraces, unboundedRow } from './unboundedText.ts'
@@ -5045,13 +5046,21 @@ class Converter {
       this.out += taken.map(({ v, n }) => ` @coef(${v},${new Converter(n).run().trim()}) `).join('')
       return true
     }
-    // 大きさを合わせた \left[x+1\right]^2 の、括弧の外の + − のある中身は、括弧の重ね（今のまま）。[x+0.5] はガウス記号
-    if (scalable) {
+    // 括弧として使った角括弧 2\left[3+4\right]・\sum_k[a_k+b_k]。L=\left[a+1\right] は、数 1 つのリストのまま
+    const group = () => {
+      if (rest.length === 0 && before.at(-1) === '=' || rest[0] === '=' && before.length === 0) return false
+      const body = new Converter(this.toks.slice(this.i, close)).run().trim()
+      this.i = after
+      this.out += `(${body})`
+      return true
+    }
+    // 大きさを合わせた \left[x+1\right]^2 の、括弧の外の + − のある中身は、括弧の重ね。[x+0.5] はガウス記号（和・極限の記号の直後は括弧）
+    if (scalable || /@(?:sum|prod|lim|seqlim)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*$/.test(this.out)) {
       let d = 0
       for (const t of inner) {
         if (t === '(' || t === '\\left' || t === '{' || t === '[') d++
         else if (t === ')' || t === '\\right' || t === '}' || t === ']') d--
-        else if (d === 0 && (t === '+' || t === '-' || t === '−')) return false
+        else if (d === 0 && (t === '+' || t === '-' || t === '−')) return group()
       }
     }
     if ((inner[0] === '(' || inner[0] === '\\left') && inner.some((t, k) => k > 0 && (t === '+' || t === '-'))) {
@@ -5060,7 +5069,7 @@ class Converter {
       for (const t of inner) {
         if (t === '(' || t === '\\left') d++
         else if (t === ')' || t === '\\right') d--
-        else if (d === 0 && (t === '+' || t === '-')) return false
+        else if (d === 0 && (t === '+' || t === '-')) return group()
       }
     }
     const x = new Converter(this.toks.slice(this.i, close)).run().trim()
@@ -5196,6 +5205,9 @@ class Converter {
     const square = ['[', '\\lbrack'].includes(tokens[first + (tokens[first] === '\\left' ? 1 : 0)])
     const nested = square ? nestedBoundedIntegral(tokens) : null
     let body = new Converter(nested?.tokens ?? tokens).run()
+    // 中身の全体を角括弧で囲んだ \int_0^1[f(x)+g(x)]dx は括弧、\int_0^2[x]dx はガウス記号
+    const whole = square && !nested ? /^\s*\[([^[\],;…]*)\]\s*$/.exec(body)?.[1] : undefined
+    if (whole !== undefined) body = splitOutside(whole.trim().replace(/^[+-]/, ''), (c) => c === '+' || c === '-' || c === '−')?.[1] !== undefined ? `(${whole})` : ` @gauss(${whole}) `
     // ∮ |dz| だけ（経路の長さ）は、中身 1
     if (body.trim() === '' && span.arc) body = '1'
     if (body === '') throw new LatexError('積分する式を書いてください')
@@ -12416,7 +12428,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex))))
+  latex = derivativeSpellings(bareQuantifiers(trailingQuantifier(statementSpellings(normalizeExternalLatex(latex)))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior
