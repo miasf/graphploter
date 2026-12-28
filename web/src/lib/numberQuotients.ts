@@ -158,7 +158,9 @@ function classes(latex: string, convert: (t: string) => string, kept: string[]):
       const at = end + 1 + low[0].length
       const stop = plain[at] === '{' ? closing(plain, at) : at
       const sub = plain[at] === '{' ? plain.slice(at + 1, stop) : plain[at]
-      const number = /^\s*\d+\s*$/.test(sub)
+      // 文字の式 1 つだけの行 [x^2]_3 は、評価の角括弧の上端の書き忘れかもしれないので、今までどおり断って案内する（法 0 も）
+      const lone = latex.slice(0, k).trim() === '' && plain.slice(stop + 1).trim() === '' && /[A-Za-z]/.test(inner.replace(/\\[A-Za-z]+/g, ''))
+      const number = /^\s*0*[1-9]\d*\s*$/.test(sub) && !lone
       // 評価の角括弧 [F]_0^1 と区別する: 同じ法の、上付きの無い類がほかにあるときだけ、数の上付きをべきと読む
       const raised = number && /^\s*\^\s*(?:\{\s*)?\d/.test(plain.slice(stop + 1))
       const same = new RegExp(String.raw`\]\s*_\s*(?:\{\s*)?${sub.trim()}(?!\d)(?:\s*\})?(?!\s*[\^\d}])`)

@@ -38,6 +38,8 @@ for (const [latex, want] of [
   [R`\{[\frac{3n}{7}]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}`, '⦃[((3n)/(7))]_(ℝ/ℤ)∣n∈ℕ⦄'],
   [R`[3]_7^2=[2]_7`, '[3]_(7)^(2)=[2]_(7)'],
   [R`\forall a\in\mathbb Z\ [a]_2=[0]_2\lor[a]_2=[1]_2`, '@forall(a∈ℤ)[a]_(2)=[0]_(2)∨[a]_(2)=[1]_(2)'],
+  [R`[3]_{12}`, '[3]_(12)'],
+  [R`[\frac{6}{2}]_{12}`, '[((6)/(2))]_(12)'],
   // 評価の角括弧・関係の類は、そのまま
   [R`[x^2]_0^1`, bare(latexToSetText(R`\left[x^2\right]_{0}^{1}`))],
   [R`[a]_{\sim}`, '@class(a,∼)'],
@@ -50,6 +52,17 @@ for (const [latex, want] of [
   [R`\mathbb P^1(\mathbb C)`, 'ℂP^(1)'],
 ] as const)
   check(latex, bare(latexToSetText(latex)), want)
+
+// 文字の式だけに下の端 1 つは、評価の角括弧の書き忘れとして断る
+for (const latex of [R`[x^2]_{3}`, R`[x^2]_0`]) {
+  let told = ''
+  try {
+    latexToSetText(latex)
+  } catch (e) {
+    told = (e as Error).message
+  }
+  check(`${latex} の案内`, told.includes('上端'), true)
+}
 
 check('写像の名前', viewDefinitionName(latexToSetText(R`\varphi:\mathbb R/\mathbb Z\to S^1,\ \varphi([t])=e^{2\pi it}`)), 'phi')
 

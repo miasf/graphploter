@@ -1,5 +1,5 @@
 //! 数の集合の商・位数・生成を、短い書き方と、教科書の定義の式のまま（∀・∃・min・個数）の両方で書いた行（担当 nq1）。
-//! どちらも同じ答えになること。真の行と偽の行を対で。文は画面から届く形（保存した `docs` の LaTeX を変換したもの）。答えは手計算
+//! どちらも同じ答えになること。真の行と偽の行を対で。文は画面から届く形（`web/src/lib/latex.ts` の `latexToSetText` の出力）。答えは手計算
 
 #[path = "common/sets.rs"]
 mod sets;
@@ -193,5 +193,111 @@ fn others() {
         (false, "@exists(t) 1= tanh t"),
         (true, "@forall(x∈(-1,1)) @exists(t) x= tanh t"),
         (false, "@forall(x,-1,1) @exists(t) x= tanh t"),
+    ]);
+}
+
+/// 法の違う類（名前・法を変えて）
+#[test]
+fn different_moduli() {
+    check(&[
+        (true, "@forall(k∈ℤ) [k]_(12) = [0]_(12) ⇒ [k]_(3) = [0]_(3)"),
+        (false, "@forall(k∈ℤ) [k]_(3) = [0]_(3) ⇒ [k]_(12) = [0]_(12)"),
+        (true, "@forall(x∈ℤ) @forall(y∈ℤ) ( [x]_(2) = [y]_(2) ∧ [x]_(3) = [y]_(3) )⇒ [x]_(6) = [y]_(6)"),
+        (false, "@forall(x∈ℤ) @forall(y∈ℤ) ( [x]_(2) = [y]_(2) ∧ [x]_(4) = [y]_(4) )⇒ [x]_(8) = [y]_(8)"),
+        (true, "@forall(p∈ℤ) @forall(q∈ℤ) [p]_(9) ≠ [q]_(9) ⇒ [p]_(18) ≠ [q]_(18)"),
+        (false, "@forall(p∈ℤ) @forall(q∈ℤ) [p]_(18) ≠ [q]_(18) ⇒ [p]_(9) ≠ [q]_(9)"),
+    ]);
+}
+
+/// 実数の差が整数: 前提の式の整数倍の和で書けるか
+#[test]
+fn whole_differences() {
+    check(&[
+        (true, "@forall(u) @forall(v) u-v∈ℤ⇒3u-3v∈ℤ"),
+        (false, "@forall(u) @forall(v) 3u-3v∈ℤ⇒u-v∈ℤ"),
+        (true, "@forall(x) @forall(y) @forall(u) @forall(v) (x-u∈ℤ∧y-v∈ℤ)⇒(2x+y)-(2u+v)∈ℤ"),
+        (false, "@forall(x) @forall(y) @forall(u) @forall(v) (x-u∈ℤ∧y-v∈ℤ)⇒((x+y)/(2))-((u+v)/(2))∈ℤ"),
+        (true, "@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒2x∈ℤ"),
+        (false, "@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒x∈ℤ"),
+    ]);
+}
+
+/// 分母を払う番号・無理数の倍
+#[test]
+fn denominators() {
+    check(&[
+        (true, "@exists(m∈ℕ) 10^(m)*((7)/(40))∈ℤ"),
+        (false, "@exists(m∈ℕ) 10^(m)*((7)/(30))∈ℤ"),
+        (true, "@forall(m∈ℕ) ((5m)/(9))∈ℤ⇔mod((m)-(0),9)=0"),
+        (false, "@forall(m∈ℕ) ((6m)/(9))∈ℤ⇔mod((m)-(0),9)=0"),
+        (true, "@forall(m∈ℤ) (((m)/(2))∈ℤ∧((m)/(3))∈ℤ)⇔((m)/(6))∈ℤ"),
+        (false, "@forall(m∈ℤ) (((m)/(2))∈ℤ∧((m)/(4))∈ℤ)⇔((m)/(8))∈ℤ"),
+        (false, "@exists(k∈ℤ) k≠0∧k sqrt(3)∈ℤ"),
+        (true, "@exists(k∈ℤ) k≠0∧k sqrt(4)∈ℤ"),
+        (false, "@exists(k∈ℕ) k pi +((1)/(2))∈ℤ"),
+        (true, "@forall(k∈ℤ) k pi ∈ℤ⇒k=0"),
+        (false, "@forall(k∈ℤ) ((k)/(5))∈ℤ⇒k=0"),
+        (true, "@forall(q∈ℚ) @exists(m∈ℕ) mq∈ℤ"),
+        (true, "@forall(x∈ℚ) @exists(n∈ℤ) n>0∧3nx∈ℤ"),
+        (false, "@forall(t) @exists(m∈ℕ) mt∈ℤ"),
+    ]);
+}
+
+/// 2 つの番号: (m − n)/6 ∈ ℤ なら m² − n² は 12 の倍数
+#[test]
+fn two_indices() {
+    check(&[
+        (true, "@forall(m∈ℤ) @forall(n∈ℤ) ((m-n)/(6))∈ℤ⇒((m^(2)-n^(2))/(12))∈ℤ∨((m^(2)-n^(2))/(6))∈ℤ"),
+        (true, "@forall(m∈ℤ) @forall(n∈ℤ) ((m-n)/(6))∈ℤ⇒((m^(2)-n^(2))/(12))∈ℤ"),
+        (false, "@forall(m∈ℤ) @forall(n∈ℤ) ((m-n)/(6))∈ℤ⇒((m^(2)-n^(2))/(24))∈ℤ"),
+        (true, "@forall(m∈ℤ) @forall(n∈ℤ) ((m-n)/(4))∈ℤ⇒((m^(2)-n^(2))/(8))∈ℤ"),
+        (false, "@forall(m∈ℤ) @forall(n∈ℤ) ((m-n)/(4))∈ℤ⇒((m^(2)-n^(2))/(16))∈ℤ"),
+        (true, "@forall(s∈ℤ) @forall(t∈ℤ) s sqrt(2)+t∈ℤ⇒s=0"),
+        (false, "@forall(s∈ℤ) @forall(t∈ℤ) s sqrt(2)+t∈ℤ⇒t=0"),
+    ]);
+}
+
+/// λ 倍・番号の累乗: 0 倍・3 つの成分・−1 倍
+#[test]
+fn multiples() {
+    check(&[
+        (true, "@exists({lambda}∈ℂ) (2i,4)= {lambda} (i,2)"),
+        (false, "@exists({lambda}∈ℂ) (2i,4)= {lambda} (1,2)"),
+        (false, "@exists({lambda}∈ℂ∖⦃0⦄) (0,0)= {lambda} (1,2)"),
+        (true, "@exists({lambda}∈ℂ) (0,0)= {lambda} (1,2)"),
+        (true, "@exists(c∈ℂ∖⦃0⦄) (1+i,2)=c(1,1-i)"),
+        (false, "@exists(c∈ℂ∖⦃0⦄) (1+i,2)=c(1,1+i)"),
+        (true, "@exists(c∈ℂ^(×)) c(1,i,-1)=(i,-1,-i)"),
+        (false, "@exists(c∈ℂ^(×)) c(1,i,-1)=(i,-1,i)"),
+        (true, "@exists(k∈ℤ) -4=(1+i)^(k)"),
+        (false, "@exists(k∈ℤ) 4=(1+i)^(k)"),
+        (true, "@exists(n∈ℤ) ((i)/(2))=(2i)^(n)*(-1)"),
+        (false, "@exists(n∈ℤ) ((1)/(2))=(2i)^(n)"),
+        (true, "@exists(n∈ℤ) -3=i^(n)*3"),
+        (false, "@exists(n∈ℤ) 3i=(-1)^(n)*3"),
+    ]);
+}
+
+/// 切り捨てた残りの個数
+#[test]
+fn remainder_counts() {
+    check(&[
+        (true, "abs( ⦃((2n)/(5))- floor(((2n)/(5)))∣n∈ℤ⦄ )=5"),
+        (false, "abs( ⦃((2n)/(5))- floor(((2n)/(5)))∣n∈ℤ⦄ )=2"),
+        (true, "abs( ⦃((n^(2))/(5))- floor(((n^(2))/(5)))∣n∈ℕ⦄ )=3"),
+        (false, "abs( ⦃((n^(2))/(5))- floor(((n^(2))/(5)))∣n∈ℕ⦄ )=5"),
+        (false, "abs( ⦃n sqrt(2)- floor(n sqrt(2))∣n∈ℕ⦄ )=5"),
+    ]);
+}
+
+/// 決めた関係の、反射・対称・足し算
+#[test]
+fn relations_by_definition() {
+    check(&[
+        (true, "(a,b)∼(c,d)⇔a+d=b+c ; @forall(a∈ℕ) @forall(b∈ℕ) (a,b)∼(a,b)"),
+        (true, "(p,q)∼(r,s)⇔ps=qr ; @forall(p∈ℤ) @forall(r∈ℤ) @forall(q∈ℕ) @forall(s∈ℕ) (p,q)∼(r,s)⇒(r,s)∼(p,q)"),
+        (false, "(p,q)∼(r,s)⇔ps=qr ; @forall(p∈ℤ) @forall(r∈ℤ) @forall(q∈ℕ) @forall(s∈ℕ) (p,q)∼(r,s)⇒(p+1,q)∼(r+1,s)"),
+        (false, "@forall(p∈ℕ) @forall(q∈ℕ) @forall(r∈ℕ) @forall(s∈ℕ) @forall(a∈ℕ) @forall(b∈ℕ) ps=qr⇒(p+a)(s+b)=(q+b)(r+a)"),
+        (true, "@forall(p∈ℕ) @forall(q∈ℕ) @forall(r∈ℕ) @forall(s∈ℕ) @forall(a∈ℕ) @forall(b∈ℕ) ps=qr⇒(pa)(sb)=(qb)(ra)"),
     ]);
 }
