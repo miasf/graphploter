@@ -370,7 +370,7 @@ impl Page {
         if !settled && crate::exterior::clifford_page(&lines.join("\n"), &[], params) || params.contains_key(&basis) || given(lines, &basis, params) || matches!(first, Rule::Square(_)) && !letter_used(&refs) {
             return Ok(None);
         }
-        // もう決まっている組の積だけを書いた行 $e_2^2=-e_1$ は、決まりでなく、確かめる等式
+        // もう決まっている組の積だけを書いた行 $e_2^2=-e_1$ は、決まりでなく、確かめる等式。括弧積は、逆の順 $[e_2,e_1]=-[e_1,e_2]$ も決まっている
         let mut settled: Vec<(Vec<i64>, Vec<i64>)> = Vec::new();
         let mut whole = false;
         let mine: Vec<&(String, (String, usize, Rule, Vec<String>, bool))> = rules
@@ -384,6 +384,9 @@ impl Page {
                     };
                 if let (true, Rule::Listed(v, _)) = (fresh, &r.1 .2) {
                     settled.extend(v.iter().map(|x| (x.0.clone(), x.1.clone())));
+                    if bracket {
+                        settled.extend(v.iter().map(|x| (x.1.clone(), x.0.clone())));
+                    }
                 }
                 whole |= fresh && (r.1 .4 || !matches!(r.1 .2, Rule::Listed(..)));
                 fresh

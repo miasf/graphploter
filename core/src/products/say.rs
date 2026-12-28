@@ -407,5 +407,9 @@ fn equation(page: &Page, a: &Expr, b: &Expr, base: Shown) -> Result<Shown, Strin
         Verdict::Fails(p) => format!("成り立たない（偽）。{} のとき外れる", vanish::point_text(&p)),
         Verdict::Unknown => "真か偽か、この方法では決められません".into(),
     };
-    Ok(Shown { kind, notes: vec![both], ..base })
+    let mut notes = vec![both];
+    if page.bracket {
+        notes.push("括弧積は [y, x] = −[x, y] とします。書いていない順の積は、ここから決まります".into());
+    }
+    Ok(Shown { kind, notes, ..base })
 }

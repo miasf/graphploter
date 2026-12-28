@@ -213,7 +213,19 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
     if names.iter().all(|n| values(n).is_some()) {
         return counted(g, cond, params);
     }
-    let [node] = names.as_slice() else { return None };
+    let [node] = names.as_slice() else {
+        if cond.is_some() {
+            return None;
+        }
+        // 値が有限個の乱数の組は、組ごとの和。ほかは、独立な乱数ごとの平均の積の和に分ける
+        return counted(g, None, params).or_else(|| {
+            let parts = separated(g)?;
+            parts.into_iter().try_fold(num(0.0), |out, (c, own)| {
+                let one = own.iter().try_fold(c, |p, (_, e)| Some(mul(p, mean(e, None, params)?)))?;
+                Some(add(out, one))
+            })
+        });
+    };
     // 真ん中のある分布は、真ん中を 0 にずらして積分する（$e^{-(v-1)^2/8}$ でなく $e^{-v^2/8}$）
     let (law, at) = match named_law(node)? {
         Dist::Normal { mean, var } => (Dist::Normal { mean: 0.0, var }, mean),
@@ -260,6 +272,51 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
         out = add(out, mul(fraction(*c)?, div(over(mul(power, weight.clone())), whole.clone())));
     }
     Some(out)
+}
+
+/// 独立な乱数の式を、項の和に: 項は、乱数の無い係数と、乱数 1 つずつの因子の積。分けられない式・項が多い式は `None`
+fn separated(g: &Expr) -> Option<Vec<(Expr, Vec<(Expr, Expr)>)>> {
+    type Terms = Vec<(Expr, Vec<(Expr, Expr)>)>;
+    fn times(a: &Terms, b: &Terms) -> Option<Terms> {
+        let mut out: Terms = Vec::new();
+        for (c, x) in a {
+            for (d, y) in b {
+                let mut own = x.clone();
+                for (n, e) in y {
+                    match own.iter_mut().find(|t| t.0 == *n) {
+                        Some(t) => t.1 = mul(t.1.clone(), e.clone()),
+                        None => own.push((n.clone(), e.clone())),
+                    }
+                }
+                out.push((mul(c.clone(), d.clone()), own));
+            }
+        }
+        (out.len() <= 64).then_some(out)
+    }
+    match nodes(g)?.as_slice() {
+        [] => return Some(vec![(g.clone(), Vec::new())]),
+        [n] => return Some(vec![(num(1.0), vec![(n.clone(), g.clone())])]),
+        _ => {}
+    }
+    match g {
+        Expr::Neg(a) => Some(separated(a)?.into_iter().map(|(c, v)| (Expr::Neg(Box::new(c)), v)).collect()),
+        Expr::Bin(BinOp::Add, a, b) => {
+            let mut out = separated(a)?;
+            out.extend(separated(b)?);
+            Some(out)
+        }
+        Expr::Bin(BinOp::Sub, a, b) => separated(&add((**a).clone(), Expr::Neg(b.clone()))),
+        Expr::Bin(BinOp::Mul, a, b) => times(&separated(a)?, &separated(b)?),
+        Expr::Bin(BinOp::Div, a, b) if nodes(b)?.is_empty() => Some(separated(a)?.into_iter().map(|(c, v)| (div(c, (**b).clone()), v)).collect()),
+        Expr::Bin(BinOp::Pow, a, n) => match &**n {
+            Expr::Num(n) if n.fract() == 0.0 && (1.0..=6.0).contains(n) => {
+                let one = separated(a)?;
+                (1..*n as usize).try_fold(one.clone(), |p, _| times(&p, &one))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// 変数 [`V`] の多項式（6 次まで。係数は 2 進の短い小数）なら、低い次数からの係数。0〜9 での値の差分から読む
