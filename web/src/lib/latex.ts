@@ -3890,6 +3890,14 @@ class Converter {
             this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
+          // 番号がギリシャ文字の \sum_{\mu}・\sum_{\mu,\nu} と、カンマの無い \sum_{ij}（テンソルの縮約。範囲はテンソルの大きさから）
+          if (hi === null && !big) {
+            const letters = /^\s*(?:\{[a-z]+\}|[A-Za-z])(?:\s*,\s*(?:\{[a-z]+\}|[A-Za-z]))*\s*$/.test(cond) ? cond.split(',').map((n) => n.trim()) : GREEK_INDICES.test(cond) ? cond.split(',').map((n) => `{${n.replace(/[{}\s]/g, '')}}`) : /^\s*[a-z]{2,6}\s*$/.test(cond) ? [...cond.trim()] : []
+            if (letters.length > 0 && new Set(letters).size === letters.length) {
+              this.out += letters.length === 1 ? ` @${op}(${letters[0]}; ⊤) ` : ` @${op}((${letters.join(',')}); ⊤) `
+              return
+            }
+          }
           // \bigcup_{r>0}\bigcap_{r<t} の内側で動くのは、外の r でないほう
           const pair = big ? /^\s*([A-Za-z]\w*|\{\w+\})\s*(?:<=|<|>=|>)\s*([A-Za-z]\w*|\{\w+\})\s*$/.exec(cond) : null
           const v =
@@ -8177,6 +8185,9 @@ function listedLimitApproach(groups: Token[][], sup: Token[] | null): { variable
   if (targets.some((t) => t === '')) throw new LatexError('多変数の極限の近づく先を書いてください')
   return { variables, targets }
 }
+
+/** 番号に使うギリシャ文字の並び（変換した後の字 `mu`・`{alpha} , beta`） */
+const GREEK_INDICES = /^(?:\s*\{?(?:alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|chi|psi|omega|theta|phi)\}?\s*(?:,|$))+$/
 
 function limitApproach(sub: Token[] | null, sup: Token[] | null, conditioned = false) {
   let conditions = sub ?? []

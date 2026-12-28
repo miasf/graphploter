@@ -10,7 +10,7 @@ use sets::Sets;
 fn ctx(text: &str) -> (Sets, String, Vec<String>, Vec<(String, f64)>) {
     let mut parts: Vec<&str> = text.split(" ; ").collect();
     let row = parts.pop().unwrap().to_string();
-    let (mut c, mut defs, mut sliders) = (Sets::new(), Vec::new(), Vec::new());
+    let (mut c, mut defs, mut sliders) = (Sets::new().set("line=true"), Vec::new(), Vec::new());
     for p in parts {
         c = match p.split_once('=').filter(|(n, _)| n.trim().chars().all(char::is_alphanumeric)).and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
             Some((n, v)) => {
@@ -103,6 +103,7 @@ fn entries_and_slices() {
         "T_(ijk)=i-2j+3k, i=[1,2], j,k=[1,…,3]",
         "T_(abc)=a-2b+3c, 1<=a<=2,1<=b<=3,1<=c<=3",
         "n=3 ; T_(ijk)=i-2j+3k, 1<=i<=n-1,1<=j<=n,1<=k<=n",
+        "T_({alpha} {beta} {gamma})= {alpha} -2 {beta} +3 {gamma} , {alpha} ∈⦃1,2⦄, {beta} , {gamma} ∈⦃1,2,3⦄",
     ] {
         values(&texts(&with(base, &rows)));
         says(&texts(&with(base, &[("T_(3,1,1)", "範囲"), ("T_(1,4,1)", "範囲"), ("T", "2×3×3 のテンソル（軸 3 本、成分 18 個）")])));
@@ -116,7 +117,7 @@ fn entries_and_slices() {
 fn defined_by_slices() {
     let t = format!("{AB} ; T_(ij1)=A_(ij) ; T_(ij2)=B_(ij)");
     values(&texts(&with(&t, &[("T_(2,1,1)", "3"), ("T_(1,2,2)", "1"), ("T_(ij2)", "0,1;1,0"), ("T_(1jk)", "1,0;2,1"), ("T_(:,2,:)", "2,1;4,0"), ("@det(T_(::1))", "-2")])));
-    says(&texts(&with(&t, &[("T_(ij2)=B_(ij)", "成り立つ（真）"), ("T_(ij1)=B_(ij)", "成り立たない（偽）"), ("T", "2×2×2 のテンソル"), ("T_(ij1)=A_(ij)", "T の定義。2×2×2 のテンソル")])));
+    says(&texts(&with(&t, &[("B_(ij)=T_(ij2)", "成り立つ（真）"), ("T_(ij1)=B_(ij)", "成り立たない（偽）"), ("T", "2×2×2 のテンソル"), ("T_(ij1)=A_(ij)", "T の定義。断面 (:, :, 1) を決める行。2×2×2 のテンソル")])));
     for base in ["T_(::1)=A ; T_(::3)=B", "T_(ij1)=A_(ij) ; T_(ij3)=⟦0,1;1,0⟧"] {
         let t = format!("{AB} ; {base}");
         values(&texts(&with(&t, &[("T_(1,2,3)", "1"), ("T_(2,2,1)", "4")])));
@@ -134,8 +135,8 @@ fn products() {
     for t in ["T=u⊗v⊗w", "T_(ijk)=u_(i)v_(j)w_(k)", "T=(1,2)⊗(3,4)⊗(5,6)", "T=u⊗(v⊗w)", "T=(1)/(2)(2u)⊗v⊗w"] {
         let t = format!("{UVW} ; {t}");
         values(&texts(&with(&t, &[("T_121", "20"), ("T_(2,1,2)", "36"), ("T_(1jk)", "15,18;20,24"), ("T(u,v,w)", "7625"), ("T(*,v,w)", "(1525,3050)"), ("@dot(T,T)", "7625"), ("@lpnorm(T,F)", "5\\sqrt{305}")])));
-        holds(&texts(&with(&t, &[("T_(ijk)=u_(i)v_(j)w_(k)", ""), ("T_(ijk)=w_(k)u_(i)v_(j)", ""), ("T=u⊗v⊗w", ""), ("T(u,v,w)=@sumset((i,j,k); ⊤) T_(ijk)u_(i)v_(j)w_(k)", "")])).iter().map(|x| x.0).collect::<Vec<_>>());
-        says(&texts(&with(&t, &[("T_(ijk)=v_(i)u_(j)w_(k)", "成り立たない（偽）。(i, j, k) = (1, 1, 1)"), ("T=v⊗u⊗w", "成り立たない（偽）"), ("T_(ijk)=T_(jik)", "成り立たない（偽）。(i, j, k) = (1, 2, 1) の成分は、左が 20、右が 30")])));
+        holds(&texts(&with(&t, &[("u_(i)v_(j)w_(k)=T_(ijk)", ""), ("T_(ijk)=w_(k)u_(i)v_(j)", ""), ("u⊗v⊗w=T", ""), ("T(u,v,w)=@sumset((i,j,k); ⊤) T_(ijk)u_(i)v_(j)w_(k)", "")])).iter().map(|x| x.0).collect::<Vec<_>>());
+        says(&texts(&with(&t, &[("T_(ijk)=v_(i)u_(j)w_(k)", "成り立たない（偽）。(i, j, k) = (1, 2, 1) の成分は、左が 20、右が 30"), ("T=v⊗u⊗w", "成り立たない（偽）"), ("T_(ijk)=T_(jik)", "成り立たない（偽）。(i, j, k) = (1, 2, 1) の成分は、左が 20、右が 30")])));
     }
     values(&[("v=(1,2) ; T=v^(⊗3) ; T_(2,2,2)", "8"), ("v=(1,2) ; T=v^(⊗3) ; T_(1,2,2)", "4")]);
     let rank2 = "a_1=(1,0) ; a_2=(1,1) ; b_1=(0,1) ; b_2=(1,2) ; T=@sum(r,1,2) a_(r)⊗b_(r)⊗a_(r)";
@@ -175,7 +176,7 @@ fn contractions() {
         ],
     )));
     // 部分だけのトレース
-    values(&[("T_(ijk)=i+j k,1<=i<=2,1<=j<=2,1<=k<=3 ; @sumset(i; ⊤) T_(iik)", "(8,13,18)"), ("T_(ijkl)=i j+k l,i,j,k,l∈⦃1,2⦄ ; @sumset((i,j); ⊤) T_(ijij)", "18")]);
+    values(&[("T_(ijk)=i+j k,1<=i<=2,1<=j<=2,1<=k<=3 ; @sumset(i; ⊤) T_(iik)", "(6,9,12)"), ("T_(ijkl)=i j+k l,i,j,k,l∈⦃1,2⦄ ; @sumset((i,j); ⊤) T_(ijij)", "18")]);
 }
 
 /// 軸の入れ替え・対称化・ノルム
@@ -183,7 +184,7 @@ fn contractions() {
 fn rearranged() {
     let s = format!("{T} ; S_(kij)=T_(ijk)");
     values(&texts(&with(&s, &[("S_(1,2,3)", "-1"), ("S_(3,1,1)", "8")])));
-    says(&texts(&with(&s, &[("S_(kij)=T_(ijk)", "S_{kij} の定義"), ("S_(ijk)=T_(jki)", "成り立つ（真）"), ("S=T", "成り立たない（偽）。形が違います"), ("@lpnorm(S,F)=@lpnorm(T,F)", "成り立つ（真）"), ("S", "3×2×3 のテンソル")])));
+    says(&texts(&with(&s, &[("S_(kij)=T_(ijk)", "S_{kij} の定義"), ("S_(ijk)=T_(jki)", "成り立つ（真）"), ("S=T", "成り立たない（偽）。形が違います"), ("S_(ijk)=T_(kij)", "成り立たない（偽）。番号 j の動く範囲"), ("@lpnorm(S,F)=@lpnorm(T,F)", "成り立つ（真）"), ("S", "3×2×3 のテンソル")])));
     let t = "T_(ijk)=i+2j+4k,1<=i<=2,1<=j<=2,1<=k<=2";
     values(&texts(&with(t, &[("T_((ij)1)", "7,\\frac{17}{2};\\frac{17}{2},10"), ("T_([ij]1)", "0,\\frac{1}{2};-\\frac{1}{2},0"), ("T_([12]1)", "\\frac{1}{2}")])));
     says(&texts(&with(
@@ -212,6 +213,24 @@ fn signs() {
         (&format!("{e} ; E_(ijk)=E_(jki)"), "成り立つ（真）"),
         (&format!("{e} ; E_(ijk)=E_(jik)"), "成り立たない（偽）"),
     ]);
+    // 式の成分 (p×q)_i・(A^2)_{ik}
+    let pq = format!("{e} ; c=2 ; p=(1,2,c) ; q=(3,0,1)");
+    says(&texts(&with(&pq, &[("@sumset((j,k); ⊤) E_(ijk)p_(j)q_(k)= @falling(p×q,i)", "成り立つ（真）"), ("@sumset((j,k); ⊤) E_(ijk)p_(j)q_(k)= @falling(q×p,i)", "成り立たない（偽）")])));
+    says(&[(&format!("{AB} ; T_(ijk)=A_(ij)A_(jk) ; @sumset(j; ⊤) T_(ijk)= @falling(A^(2),ik)"), "成り立つ（真）"), (&format!("{AB} ; T_(ijk)=A_(ij)A_(jk) ; @sumset(j; ⊤) T_(ijk)= @falling(A^(3),ik)"), "成り立たない（偽）")]);
+    // ε の行が無くても
+    says(&[
+        ("@sumset(i; ⊤) {varepsilon}_(ijk) {varepsilon}_(ilm)= @cdiff(jl) @cdiff(km) - @cdiff(jm) @cdiff(kl)", "成り立つ（真）。81 個"),
+        ("@sum(i,1,3) {varepsilon}_(ijk) {varepsilon}_(ilm)= @cdiff(jl) @cdiff(km) + @cdiff(jm) @cdiff(kl)", "成り立たない（偽）"),
+        ("u=(1,2,3) ; v=(4,5,6) ; @falling(u×v,i) = @sumset((j,k); ⊤) {varepsilon}_(ijk)u_(j)v_(k)", "成り立つ（真）"),
+        ("u=(1,2,3) ; v=(4,5,6) ; @falling(v×u,i) = @sumset((j,k); ⊤) {varepsilon}_(ijk)u_(j)v_(k)", "成り立たない（偽）"),
+        (&format!("{AB} ; @falling(AB,ik) = @sumset(j; ⊤) A_(ij)B_(jk)"), "成り立つ（真）"),
+        (&format!("{AB} ; @falling(BA,ik) = @sumset(j; ⊤) A_(ij)B_(jk)"), "成り立たない（偽）"),
+        (&format!("{AB} ; @sumset(j; ⊤) A_(ij) @cdiff(jk) =A_(ik)"), "成り立つ（真）"),
+        (&format!("{AB} ; @sumset(j; ⊤) A_(ij) @cdiff(jk) =A_(ki)"), "成り立たない（偽）"),
+    ]);
+    values(&[(&format!("{AB} ; @dot(A,B)"), "5"), (&format!("{UVW} ; @falling(u⊗v⊗w,121)"), "20"), (&format!("{AB} ; @falling(A^(2),ik)"), "7,10;15,22")]);
+    // ε だけの行は、番号の数だけの次元
+    values(&[("u=(1,2,3) ; v=(4,5,6) ; @sumset((j,k); ⊤) {varepsilon}_(ijk)u_(j)v_(k)", "(-3,6,-3)")]);
 }
 
 /// 番号と値の組の集合
@@ -220,6 +239,8 @@ fn from_sets() {
     let t = "T=⦃((i,j,k),ijk)∣i,j,k∈⦃1,2⦄⦄";
     values(&texts(&with(t, &[("T_(2,1,2)", "4"), ("T_(ij2)", "2,4;4,8")])));
     says(&texts(&with(t, &[("T_(ijk)=ijk", "成り立つ（真）"), ("T_(ijk)=i+j+k", "成り立たない（偽）")])));
+    says(&texts(&with(t, &[("((1,2,2),4)∈T", "成り立つ（真）"), ("((1,2,2),5)∈T", "成り立たない（偽）"), ("((1,2,3),6)∈T", "成り立たない（偽）"), ("((1,2,2),5)∉T", "成り立つ（真）")])));
+    says(&[("⦃((i,j,k),ijk)∣i,j,k∈⦃1,2⦄⦄", "番号と値の組 8 個の集合")]);
     let pairs = "T=⦃((1,1),5),((1,2),6),((2,1),7),((2,2),8)⦄";
     values(&texts(&with(pairs, &[("T_(2,1)", "7")])));
     // 抜けがある・同じ番号に 2 つの値: テンソルとしては使えない
@@ -237,6 +258,40 @@ fn many_axes() {
     values(&texts(&with(t, &[("{size} (T)", "1099511627776"), ("{ndim} (T)", "40"), ("@dot(T,T)", "9094947017729282379150390625")])));
     values(&[(&format!("{T} ; {{shape}} (T)"), "(2,3,3)")]);
     says(&[(&format!("{T} ; T∈ℝ^(2×3×3)"), "成り立つ（真）"), (&format!("{UVW} ; T=u⊗v⊗w ; T∈ℝ^(2×2×3)"), "偽"), ("T∈ℝ^(2×3×4)", "成分 24 個")]);
+}
+
+/// ギリシャ文字の番号
+#[test]
+fn greek_letters() {
+    let t = "T_({mu} {nu} {rho})= {mu} {nu} + {rho} , {mu} , {nu} , {rho} ∈⦃1,2⦄";
+    values(&texts(&with(t, &[("T_(1,2,2)", "4"), ("@sumset({rho}; ⊤) T_({mu} {nu} {rho})", "5,7;7,11")])));
+    says(&texts(&with(t, &[("T_({mu} {nu} 1)", "行は μ、列は ν"), ("T_({mu} {nu} {rho})=T_({nu} {mu} {rho})", "成り立つ（真）"), ("T_({mu} {nu} {rho})=T_({mu} {rho} {nu})", "成り立たない（偽）。(μ, ν, ρ) = (2, 1, 2) の成分は、左が 4、右が 5")])));
+}
+
+/// 0 との等式・番号の重なり・‖T‖ の読み
+#[test]
+fn zero_and_repeated_letters() {
+    let t = "u=(1,2) ; T=u⊗u⊗u";
+    says(&texts(&with(
+        t,
+        &[
+            ("T-u^(⊗3)=0", "成り立つ（真）"),
+            ("T=0", "成り立たない（偽）。番号 (1, 1, 1) の成分は、左が 1、右が 0"),
+            ("T≠0", "成り立つ（真）"),
+            ("T_(ijk)=T_(kji)=T_(jik)", "成り立つ（真）"),
+            ("T_(ijj)", "足していません"),
+            ("S=T⊗u⊗u ; {shape} (S)", "5 成分のベクトル (2, 2, 2, 2, 2)"),
+            ("@norm(T)=@lpnorm(T,F)", "成り立つ（真）"),
+            ("T_(ijk)=u_(i)u_(j)", "番号 k が、等式の片側"),
+            ("T_(iij)q_(j)", "q が決まっていません"),
+        ],
+    )));
+    says(&[
+        ("T_(ijkl)=ij-kl, i,j,k,l∈⦃1,2⦄ ; T_(ijkl)=-T_(klij)", "成り立つ（真）。16 個"),
+        ("T_(ijkl)=ij-kl, i,j,k,l∈⦃1,2⦄ ; T_(ijkl)=T_(klij)", "成り立たない（偽）。(i, j, k, l) = (1, 1, 1, 2)"),
+        ("T_(ijk)= @cases(1, (i=j=k); 0) ,1<=i<=3,1<=j<=3,1<=k<=3 ; T_(ijk)= @cdiff(ij) @cdiff(jk)", "成り立つ（真）。27 個"),
+    ]);
+    values(&[("T_(ijk)=((i)/(j+k)), i,j,k∈⦃1,2⦄ ; @sum(i,1,2) @sum(j,1,2) @sum(k,1,2) T_(ijk)", "\\frac{17}{4}"), ("T_(ijk)=ijk, i,j,k∈⦃1,2⦄ ; u=(1,1) ; v_(k)= @sumset((i,j); ⊤) T_(ijk)u_(i)u_(j) ; v", "(9,18)")]);
 }
 
 /// スライダー・根号・虚数
@@ -268,8 +323,22 @@ fn inside_other_rows() {
     let (c, row, ..) = ctx(&format!("{t} ; f(x)=T_(1,1,1)x^(2) ; f(2)"));
     assert_eq!(c.mesh(&row).values()[5], 60.0);
     values(&texts(&with(&t, &[("D_(ij)=T_(ij1)+u_(i)u_(j) ; D", "16,22;32,44"), ("D_(ij)=T_(ij1) ; @det(D)", "0"), ("@sum(n,1,3) n", "6")])));
+    // 値が行列の行は、今までの行列と同じ
+    says(&[(&format!("{t} ; D_(ij)=T_(ij1) ; @rank D"), "rank = 1"), (&format!("{t} ; D=T_(::1) ; @rank D"), "rank = 1"), (&format!("{t} ; @sumset(k; ⊤) (T_(ijk)+T_(jik))"), "行は i、列は j")]);
+    assert!(!whole(&format!("{t} ; @sumset(k; ⊤) (T_(ijk)+T_(jik))")).contains("足していません"));
+    says(&[(&format!("{t} ; M_(ij)=@sumset(k; ⊤) T_(ijk) ; M_(ij)=11u_(i)v_(j)"), "成り立つ（真）"), (&format!("{t} ; M_(ij)=@sumset(k; ⊤) T_(ijk) ; M_(ij)=11i j"), "成り立たない（偽）")]);
+    values(&texts(&with(&t, &[("c=T_111+T_222 ; c+1", "64")])));
     // 決めていない名前・合わない形は、値にしない
     says(&texts(&with(&t, &[("T(u,v)", "2 個あります"), ("T_(1,1)", "番号は 3 個"), ("S=T+u", "形の違う"), ("T T", "どの軸をつなぐか"), ("T_(ij)", "番号は 3 個"), ("T^(T)", "1 通りに決まりません")])));
+}
+
+/// 決めていないベクトルを入れた値は、成分の式。どんなベクトルでも成り立つ等式も答える
+#[test]
+fn any_vectors() {
+    let t = "T_(ijk)=i j k,1<=i<=2,1<=j<=2,1<=k<=2";
+    holds(&texts(&with(t, &[("T(p,q,s)=@sumset((i,j,k); ⊤) T_(ijk)p_(i)q_(j)s_(k)", ""), ("T(p,q,s)=T(q,p,s)", ""), ("T(2p,q,q)=2T(p,q,q)", "")])).iter().map(|x| x.0).collect::<Vec<_>>());
+    says(&[("T_(ijk)=i+2j k,1<=i<=2,1<=j<=2,1<=k<=2 ; T(p,q,s)=T(q,p,s)", "成り立たない（偽）"), ("T_(ijk)=i j k,1<=i<=2,1<=j<=2,1<=k<=2 ; T(p,(1,0),(1,0))", "p₁+2p₂")]);
+    values(&[("T_(ijk)=i j k,1<=i<=2,1<=j<=2,1<=k<=2 ; T(p,(1,0),(1,0))", "p_{1}+2p_{2}")]);
 }
 
 /// 今までの読みを変えない
