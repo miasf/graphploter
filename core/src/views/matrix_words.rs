@@ -83,14 +83,17 @@ pub(crate) enum Cell<T> {
     One(T),
 }
 
+/// 同じ行（列）`line` に並べた 2 つのブロックの高さ（幅）が違うときの文。それぞれ (大きさ, 升の番号)
+pub(crate) fn mismatch(what: &str, line: usize, (m, first): (usize, usize), (n, k): (usize, usize), cols: usize) -> String {
+    let place = |k: usize| format!("({}, {}) の升", k / cols + 1, k % cols + 1);
+    format!("{} {what}目に、{m} {what}と {n} {what}のブロックがあります。{}と{}", line + 1, place(first), place(k))
+}
+
 /// ブロックを並べた行列の、行・列・成分。大きさの書いていない所（0・I）は、同じ行・同じ列のブロックに合わせる
 pub(crate) fn assemble<T: Clone>(rows: usize, cols: usize, cells: &[Cell<T>], zero: &T) -> Result<(usize, usize, Vec<T>), String> {
     // 大きさを決めた升の番号も覚える（合わない 2 つの升を言うため）
     let set = |slot: &mut Option<(usize, usize)>, n: usize, what: &str, line: usize, k: usize| match slot {
-        Some((m, first)) if *m != n => {
-            let place = |k: usize| format!("({}, {}) の升", k / cols + 1, k % cols + 1);
-            Err(format!("ブロック行列の大きさが合いません（{} {what}目に、{m} {what}と {n} {what}のブロックがあります。{}と{}）", line + 1, place(*first), place(k)))
-        }
+        Some((m, first)) if *m != n => Err(format!("ブロック行列の大きさが合いません（{}）", mismatch(what, line, (*m, *first), (n, k), cols))),
         Some(_) => Ok(()),
         None => {
             *slot = Some((n, k));

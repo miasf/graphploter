@@ -165,6 +165,7 @@ impl<'a> Sizes<'a> {
         let me = self.blocks.len();
         self.blocks.push(Block { high: high.clone(), wide: wide.clone(), spots: Vec::new() });
         let mut made = Vec::with_capacity(items.len());
+        let mut sizes: Vec<(usize, usize)> = Vec::with_capacity(items.len());
         for (k, e) in items.iter().enumerate() {
             let (i, j) = (k / cols, k % cols);
             let e = if matches!(e, Expr::Num(v) if *v == 0.0) { Expr::Var("O".into()) } else { e.clone() };
@@ -178,8 +179,18 @@ impl<'a> Sizes<'a> {
                 self.pair(&e)?
             };
             let (r, c) = self.lengths(s);
-            self.same(high[i], r)?;
-            self.same(wide[j], c)?;
+            // 合わなければ、先に大きさの決まっていた升と一緒に言う
+            for (what, line, slot, n, along) in [("行", i, high[i], r, 0), ("列", j, wide[j], c, 1)] {
+                if let (Some(m), Some(v)) = (self.size(slot), self.size(n)) {
+                    if m != v {
+                        let first = (0..k).find(|q| if along == 0 { q / cols == i && self.size(sizes[*q].0) == Some(m) } else { q % cols == j && self.size(sizes[*q].1) == Some(m) });
+                        self.sys.clash = Some(crate::views::matrix_words::mismatch(what, line, (m, first.unwrap_or(k)), (v, k), cols));
+                        return None;
+                    }
+                }
+                self.same(slot, n)?;
+            }
+            sizes.push((r, c));
             made.push(e);
         }
         let shape = Shape::Mat(self.total(high), self.total(wide));
