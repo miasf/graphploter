@@ -171,12 +171,7 @@ export function perspectiveDistance(strength: number, d: Domain): number {
   return (half * 0.6) / (strength / 100)
 }
 
-/** 曲面の計算を頼む。結果は Promise で返る。 */
-export function requestPlot(...args: Parameters<typeof buildPlotRequest>): Promise<PlotResponse> {
-  return planned(buildPlotRequest(...args))
-}
-
-/** 作った依頼（buildPlotRequest）を頼む */
+/** 曲面の計算を頼む（依頼は buildPlotRequest で作る）。結果は Promise で返る */
 export function sendPlotRequest(req: PlotRequest): Promise<PlotResponse> {
   return planned(req)
 }
@@ -298,7 +293,7 @@ export function whenIdle(): Promise<void> {
   })
 }
 
-/** 曲面の計算の依頼を作る（requestPlot と同じ引数。頼むのは sendPlotRequest） */
+/** 曲面の計算の依頼を作る（頼むのは sendPlotRequest） */
 export function buildPlotRequest(
   itemId: number,
   source: string,

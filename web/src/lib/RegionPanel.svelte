@@ -16,12 +16,9 @@
     /** 計算エンジンが読めなかったわけ（枠を作るとき） */
     error: string
     onChange: (spec: RegionSpec) => void
-    /** 4 次元以上で、範囲が世界と一緒に回るか（3 次元なら undefined） */
-    turning?: boolean
-    onTurning: (on: boolean) => void
     children: Snippet
   }
-  let { spec, n, half, flat, error, onChange, turning, onTurning, children }: Props = $props()
+  let { spec, n, half, flat, error, onChange, children }: Props = $props()
 
   const text = $derived(regionText(spec, n))
   const why = $derived(text.problem ?? error)
@@ -74,9 +71,6 @@
       {/if}
     </p>
   </div>
-  {#if turning !== undefined}
-    <label class="check"><input type="checkbox" checked={turning} onchange={(e) => onTurning(e.currentTarget.checked)} /> 世界と一緒に回す</label>
-  {/if}
   {#if spec.shape === 'cylinder' || spec.shape === 'formula'}<p class="box-note">{spec.shape === 'cylinder' ? '高さ' : '探す範囲（この箱の中で、条件に合う所が枠になります）'}</p>{/if}
 {/if}
 {@render children()}
@@ -149,13 +143,6 @@
     margin: 0;
     font-size: 12px;
     color: var(--muted);
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 34px;
-    font-size: 13px;
   }
   .box-note {
     margin: 2px 0 6px;

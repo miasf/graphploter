@@ -66,6 +66,7 @@
   import { FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import DePaint from './DePaint.svelte'
+  import { drawsLines } from './drawsLines'
   import { isGraphSurface } from './lift'
   import PaletteStrip from './PaletteStrip.svelte'
   import ValueBar from './ValueBar.svelte'
@@ -1260,6 +1261,11 @@
   )
   /** 式のすぐ下の ℂ（⚙「座標を複素数にする」と同じ） */
   // 多変数関数の定義の行には出さない（見方ごとに種類が変わり、帯が出たり消えたりして下の行が動く。使うときは f(x, y, z) = c と書く）
+  /** 「座標を複素数にする」を ⚙ のチェックで変えた。⚙ を閉じるまではチェックを残す（入れると式の下に ℂ が出るが、⚙ からは見えない） */
+  let complexFromGear = $state(false)
+  $effect(() => {
+    if (!item.showSettings) complexFromGear = false
+  })
   const complexButton = $derived(!item.param && (!multiView || !!item.complexCoords) && complexButtonOffered(showComplexCoords, !!item.complexCoords, item.kind, hiddenCoords))
   /** 3 変数の関数 f(x, y, z)（= の無い式。文書 10 の D4）。3D は伝達関数、2D は断面の値の塗り */
   const scalarField = $derived(/^3 変数の関数/.test(item.kind ?? ''))
@@ -1443,7 +1449,7 @@
       : hiddenCoords.length > 0
         ? [...HIDDEN_MODES, ...(canField || hidden.mode === 'field' ? [{ mode: 'field' as const, label: 'F の値を色で' }] : [])]
         : [
-            { mode: 'slice' as const, label: '曲面（F = 0）' },
+            { mode: 'slice' as const, label: flatView ? '曲線（F = 0）' : '曲面（F = 0）' },
             { mode: 'field' as const, label: 'F の値を色で' },
           ],
   )
@@ -1482,8 +1488,6 @@
     }
     blobFrame = requestAnimationFrame(step)
   }
-  /** 色の帯の数（有効数字 3 桁） */
-  const ftleNum = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(3)).toString() : '—')
 
   // ⚙ を開いている間は、式の下の説明（計算の結果の文・誤り）の高さを縮めない。⚙ の項目を変えると文がすぐ短くなり
   // （FTLE を外すと 3 行）、下の ⚙ の欄が上へずれて、続けて押した指が別の項目に当たった。計算の後で伸びるときも、
@@ -1579,6 +1583,8 @@
   const fractal3d = $derived(/^(メンガーのスポンジ|マンデルバルブ)/.test(item.kind ?? ''))
   /** 分野ごとの見方の絵だけの行（文書 25）: 線の太さと、三角形があれば面の濃さを出す。格子線は無い */
   const sceneOnly = $derived(item.scene?.over === false)
+  /** 媒介変数を使わない式で、線だけを描いている行（面の濃さは効かない）: 2D の y = f(x)・等式・切り口、連立の曲線 */
+  const linesOnly = $derived(drawsLines(item.kind))
   const tabs = $derived(
     [
       { id: 'look' as const, label: '見た目' },
@@ -1841,6 +1847,8 @@
 {/snippet}
 
 {#snippet motionSwitch(fixedText: string)}
+  <!-- 式の下の帯で選べる行では出さない -->
+  {#if viewChoices?.name !== '反復の見せ方'}
   <div class="complex-mode">
     <span class="label">見せ方</span>
     <select
@@ -1852,6 +1860,7 @@
       <option value="motion">動き（点を反復で動かす）</option>
     </select>
   </div>
+  {/if}
 {/snippet}
 
 <!-- 動きの見せ方の項目: 点の色（ニュートン法の行だけ）・始めの点の範囲・横と縦の数（上限なし。100 万点を超えたら一言。決めたこと 3） -->
@@ -1993,7 +2002,7 @@
         class="icon settings-icon"
         class:active={item.showSettings}
         bind:this={settingsButton}
-        title="式の設定（見た目・格子線・回転）"
+        title="式の設定（見た目・格子線・回転・座標系）"
         aria-label="式の設定"
         aria-expanded={item.showSettings}
         aria-controls={item.showSettings ? `row-settings-${item.id}` : undefined}
@@ -3626,7 +3635,8 @@
           {/if}
           <!-- z を複素数として読む（文書 6 の Z6）。押すと 3 変数の関数 ⇄ 複素関数の面で下の項目が入れ替わるので、「色」のすぐ下
                （上に出し入れのある項目を置かない。断面の積分のグラフのチェックは 3 変数の関数の 2D だけに出る） -->
-          {#if onComplexZ && (complexZApplies || item.complexZ)}
+          <!-- 式のすぐ下に ℂ がある行では、同じスイッチなので出さない -->
+          {#if onComplexZ && complexZApplies && !complexStrip}
             <label class="check">
               <input type="checkbox" checked={item.complexZ ?? false} onchange={(e) => onComplexZ(e.currentTarget.checked)} />
               z を複素数 x + iy として読む（複素関数 f(z)。z = f(x + iy) と書いたのと同じ）
@@ -3705,9 +3715,9 @@
           <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
                出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ。
                式のすぐ下に ℂ がある行（等式）では、同じものなので出さない -->
-          {#if showComplexCoords && !complexButton}
+          {#if showComplexCoords && (!complexButton || complexFromGear)}
             <label class="check">
-              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
+              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => { complexFromGear = true; onComplexCoords(e.currentTarget.checked) }} />
               座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
             </label>
             {#if onComplexShadow && /=/.test(item.latex)}
@@ -3911,8 +3921,8 @@
           {:else}
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
                3D のフラクタル（I3）も不透明な光線の面 -->
-          {#if sceneOnly}{@render lineWidthRow()}{/if}
-          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && (item.scene?.fills.length === 0 || item.scene?.feature === 'chain'))}
+          {#if sceneOnly || linesOnly}{@render lineWidthRow()}{/if}
+          {#if !linesOnly && !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && (item.scene?.fills.length === 0 || item.scene?.feature === 'chain'))}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input
@@ -4038,7 +4048,7 @@
               <input type="checkbox" checked={item.field?.unit ?? false} onchange={(e) => onField({ unit: e.currentTarget.checked })} />
               矢印の長さをそろえる（向きだけを見る。色は大きさ）
             </label>
-            {#if flatView}
+            {#if flatView && parts?.length !== 2}
               <!-- 面に垂直な成分の色（文書 10 の SL8）。成分が 3 つで、垂直な成分が 0 でない場だけ効く -->
               <label class="check">
                 <input type="checkbox" checked={!(item.field?.normalOff ?? false)} onchange={(e) => onField({ normalOff: !e.currentTarget.checked || undefined })} />
@@ -4545,7 +4555,9 @@
           {#if onRelationView && (item.diagramAvailable || item.diagramArrows || item.relation?.view)}
             {@const square = item.diagramAvailable || (!item.diagramArrows && !!item.relation?.view)}
             {@const image = item.diagramArrows === 3}
-            <!-- 有限集合の関係の見せ方（文書 13 の FN1〜FN3・D12）。説明は選び方で変えない（押しても下の行が動かない。行の種類だけで決まる） -->
+            <!-- 有限集合の関係の見せ方（文書 13 の FN1〜FN3・D12）。説明は選び方で変えない（押しても下の行が動かない。行の種類だけで決まる）。
+                 選ぶのは式の下の帯（帯の出ない行にだけ、ここに出す） -->
+            {#if viewChoices?.name !== '関係の見せ方'}
             <div class="complex-mode">
               <span class="label">見せ方</span>
               <select
@@ -4567,6 +4579,7 @@
                 {/if}
               </select>
             </div>
+            {/if}
             <p class="hint">
               {#if image}
                 像 f[A₀]・逆像 f⁻¹[B₀] を、数直線の点か、f の矢印図（左の列に A、右の列に B）の上で描きます。矢印図では部分集合と像の点を塗った丸にし、
@@ -4742,7 +4755,7 @@
           {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
             <!-- 見せ方は式のすぐ下の帯で選ぶ。帯の出ない行（2D の等式など）にだけ、ここに出す -->
-            {#if !viewChoices}
+            {#if !viewChoices && !multiSource}
             <div class="complex-mode">
               <span class="label">{hiddenCoords.length > 0 ? `${hiddenCoords.map(prettyName).join('・')} の見せ方` : '描き方'}</span>
               <select value={hidden.mode} onchange={(e) => onHidden({ mode: e.currentTarget.value as HiddenStyle['mode'] })}>
@@ -4843,10 +4856,10 @@
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
                 {:else if volumeRow && look === 'shells'}
                   値の色の帯の目盛りごとの面（値がちょうどその数になる点の全部）を、薄い殻で重ねています。切らずに中まで見え、殻の色が値です。
-                  枚数は「色の段」で変えられます。
+                  枚数は、式の下の色の帯を押して「段で区切る」で変えられます。
                 {:else if volumeRow && look === 'cut'}
                   表示範囲の箱（値のある所が一部だけなら、その形）を値の色で塗り、手前の角を切り開いて中を見せています。視線が初めに当たる所の値だけを塗るので、
-                  色がそのまま値です（線は等値線）。切り口の深さは、色の帯の右のスライダー（2 度押しで初めの深さ）。角は、いつも見ている側が開きます。
+                  色がそのまま値です（線は等値線）。切り口の深さは、式の下の色の帯の右のスライダー（2 度押しで初めの深さ）。角は、いつも見ている側が開きます。
                 {:else if volumeRow && look === 'grains'}
                   表示範囲の箱を小さな立方体に分け、1 つずつ球で表しています。色 = 真ん中の値、球の体積 ∝ |値|（0 の所は点になります）。
                 {:else if volumeRow && look === 'slices'}
@@ -4857,7 +4870,7 @@
                 {:else if hidden.mode === 'layers'}
                   範囲を等分した値ごとの図形を重ね、値で色を付けています（{hiddenCoords.length >= 2 ? '色は 1 つ目の座標の値。' : ''}範囲は式の下の欄）。
                 {:else if hidden.mode === 'stack'}
-                  範囲で動かしたときに図形が通る領域を、立体で描いています（範囲は式の下の欄。何等分して調べるかは右上の ⚙ の「範囲で重ねる枚数」）。
+                  範囲で動かしたときに図形が通る領域を、立体で描いています（範囲は式の下の欄。何等分して調べるかは、設定の「細かさ」の「範囲で重ねる枚数」）。
                 {:else if hidden.mode === 'planes'}
                   表示範囲の中の平面（各軸に等間隔）を、{prettyName(hiddenCoords[0])} = f の値で塗っています（{prettyName(hiddenCoords[0])} = f(x, y, z) の形の式だけ）。
                 {:else if isVolume && complexVolume}
@@ -4895,6 +4908,8 @@
               {/if}
             </p>
           {:else if isExplicit}
+            <!-- ℂ を押した行では、式の下の［色］［高さ］と、グラフの左下の札で選ぶ -->
+            {#if !item.complexRow}
             <div class="complex-mode">
               <span class="label">複素数の色分け</span>
               <select
@@ -4906,6 +4921,7 @@
                 {/each}
               </select>
             </div>
+            {/if}
             {#if (item.complexMode ?? 'off') !== 'off'}
               <p class="hint">
                 色は偏角 arg f（赤: 正の実数、水色: 負の実数、黄緑: +i の向き、紫: −i の向き）。|f| が 2 倍になるごとに明るさの縞が1本

@@ -4,7 +4,6 @@
 // 計算エンジンの側は core/src/log_axes.rs
 
 import type { Domain } from './types'
-import type { Rect } from './flatView.ts'
 import { axisTickText } from './axisTicks.ts'
 import { tickLines, viewTicks } from './flatView.ts'
 
@@ -35,13 +34,6 @@ export function pow10(v: number): number {
 /** 画面の座標 → 本当の値の点 */
 export function fromLog(p: readonly number[], l: LogAxes): [number, number] {
   return [l[0] ? pow10(p[0]) : p[0], l[1] ? pow10(p[1]) : p[1]]
-}
-
-/** 画面の長方形 → 本当の値の長方形 */
-export function realRect(r: Rect, l: LogAxes): Rect {
-  const [x0, y0] = fromLog([r.x0, r.y0], l)
-  const [x1, y1] = fromLog([r.x1, r.y1], l)
-  return { x0, x1, y0, y1 }
 }
 
 /** 並び [横の最小, 最大, 縦の最小, 最大, …] の始めの 4 つを本当の値に（計算エンジンへ渡す画面 V） */

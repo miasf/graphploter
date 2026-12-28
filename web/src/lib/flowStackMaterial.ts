@@ -7,8 +7,8 @@
  * 分類（吸引域）は近いほうの画素・近いほうの断面（番号を混ぜない）。位置が範囲の外なら端の断面
  */
 import * as THREE from 'three'
-import { RASTER_COLOR_GLSL, RASTER_MISSING, RASTER_VERTEX, setRasterOptions } from './rasterMaterial.ts'
-import { RASTER_CLASS, type RasterOptions } from './rasterColor.ts'
+import { RASTER_COLOR_GLSL, RASTER_MISSING, RASTER_VERTEX } from './rasterMaterial.ts'
+import { RASTER_CLASS } from './rasterColor.ts'
 import type { FlowStackData } from './flowStack.ts'
 
 const FRAGMENT = /* glsl */ `
@@ -77,11 +77,6 @@ export function flowStackMaterial(s: FlowStackData, tex: THREE.Data3DTexture, po
     depthTest: false,
     side: THREE.DoubleSide,
   })
-}
-
-/** 色の設定（画像の層と同じ uniform） */
-export function setFlowStackOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) {
-  setRasterOptions(mat, opt)
 }
 
 /** 断面の位置を変える（計算し直さない） */

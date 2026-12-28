@@ -201,13 +201,6 @@ export function pivotDelta(T: M3, B: V3, pivot: V3): number {
   return -B[2] + dot(n, [B[0] - pivot[0], B[1] - pivot[1], B[2] - pivot[2]]) + pivot[2]
 }
 
-/** 2 つの枠が同じか */
-export function sameFrame(a: TiltFrame | null, b: TiltFrame | null): boolean {
-  const x = a ?? NO_TILT
-  const y = b ?? NO_TILT
-  return x.delta === y.delta && x.T.every((v, k) => v === y.T[k]) && x.pivot.every((v, k) => v === y.pivot[k])
-}
-
 /**
  * 画素ごとの層の 1 次式（座標ごとに [A_k0, A_k1, A_k2, b_k]。画素の (横, 奥, uPos) から式の座標へ）を、枠 from で作ったものから
  * 枠 to のものに直す（SL10 の 4。依頼を待たずに画面で直す）。uPos は画面の位置 c のまま（to の delta はここで足す。

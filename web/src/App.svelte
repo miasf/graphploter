@@ -3021,10 +3021,10 @@
     { id: 'rotate', icon: '⟳', label: '回転', desc: '全体・グループごとの回転と再生' },
     { id: 'dims', icon: '⧉', label: '次元', desc: '4次元以上、表示する座標と断面' },
     { id: 'coords', icon: '◍', label: '座標系', desc: '極座標・球座標・自作の座標系と、直交座標からの移行' },
-    { id: 'range', icon: '⬚', label: '表示範囲', desc: 'x, y, z の最小値・最大値' },
+    { id: 'range', icon: '⬚', label: '表示範囲', desc: '最小値・最大値と、球・円柱などの形。2D の縦の倍率・対数の軸' },
     { id: 'detail', icon: '▦', label: '細かさ', desc: '曲面・陰関数の細かさ、重ねる枚数' },
-    { id: 'look', icon: '◎', label: '見え方', desc: '動かしている間の画質、遠近感、視点のリセット、背景' },
-    { id: 'control', icon: '✥', label: '操作', desc: 'マウスの操作モード A / B、グラフを押したら値を出す' },
+    { id: 'look', icon: '◎', label: '見え方', desc: '動かしている間の画質、遠近感、背景' },
+    { id: 'control', icon: '✥', label: '操作', desc: 'マウスの操作 A / B、グラフを押したら値を出す、厳密値' },
     { id: 'cut', icon: '✂', label: '切り口', desc: '立体を平面で切る' },
     { id: 'save', icon: '⇪', label: '保存・共有', desc: 'グラフの一覧、共有リンク、最初の状態に戻す' },
     { id: 'help', icon: '?', label: '書き方のヒント', desc: '式の書き方と操作' },
@@ -15542,8 +15542,7 @@
             {/if}
           {:else if settingsCat === 'range'}
             <RegionPanel spec={regionSpec} n={regionN} {flat} half={regionHalf}
-              error={typeof regionMade === 'string' ? regionMade : ''} onChange={setRegionSpec}
-              turning={ndView && !isMany(ndView) ? ndView.range !== 'screen' : undefined} onTurning={(on) => changeNdView({ range: on ? undefined : 'screen' })}>
+              error={typeof regionMade === 'string' ? regionMade : ''} onChange={setRegionSpec}>
             <div class="ranges">
               <!-- 形で端が決まっている座標の欄は出さない（円柱の高さ・式の範囲だけ） -->
               {#each axes.filter((_, i) => !(space.axes[i] in regionEnds(regionSpec))) as a (a)}
@@ -15743,7 +15742,6 @@
               />
             </div>
             <div class="buttons">
-              <button class="secondary" onclick={() => viewer?.resetCamera()}>視点をリセット</button>
               <button class="secondary" onclick={() => (dark = !dark)}>{dark ? '明るい背景' : '暗い背景'}</button>
             </div>
             {@render settingLines(['space.perspective', 'perspective'])}
@@ -15786,6 +15784,10 @@
               <input type="checkbox" checked={pick3d} onchange={(e) => setPickSetting('3d', e.currentTarget.checked)} />
               3D でグラフを押したら値と注目する点を出す
             </label>
+            <p class="note">
+              オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
+              2D では、式の欄に入るとその式の点が出て、マウスで点に乗ると札が薄く出ます。2D は標準でオン、3D はタッチで操作すると印が出て見づらいので標準はオフです（このブラウザに覚えます）。
+            </p>
             <label class="check-row">
               <input type="checkbox" checked={exactValues} onchange={(e) => setExactValues(e.currentTarget.checked)} />
               厳密値を計算する
@@ -15793,10 +15795,6 @@
             <p class="note">
               オンにすると、定数の式の右下に厳密値（√2、π²/6 など）を出します。厳密値は別の計算担当で計算し、別の方法で計算した値と照らし合わせてから出します。
               見つからないときは何も出しません（このブラウザに覚えます）。
-            </p>
-            <p class="note">
-              オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
-              2D では、式の欄に入るとその式の点が出て、マウスで点に乗ると札が薄く出ます。2D は標準でオン、3D はタッチで操作すると印が出て見づらいので標準はオフです（このブラウザに覚えます）。
             </p>
           {:else if settingsCat === 'cut'}
             {#if flat}<p class="note">2D 表示では使えません</p>{/if}
@@ -15881,7 +15879,7 @@
                 <li>曲線: <code>(cos t, sin t, t/4)</code>（t を使う。範囲は式の下で指定）</li>
                 <li>
                   複素平面: <code>e^(it)</code> のように、座標を使わず t（または u, v）だけの式は、値を複素平面（横 = 実部、奥 = 虚部）に描く（単位円）。
-                  式の下の帯［縦の軸］で t・|f|・arg f を縦にとれる（らせん）。<code>1 + 2i</code> や複素数のパラメータ <code>c</code>、<code>c^2</code> は複素平面の点になる
+                  3D では式の下の［媒介変数］［|f|］［arg f］で縦の軸を選べる（らせん）。<code>1 + 2i</code> や複素数のパラメータ <code>c</code>、<code>c^2</code> は複素平面の点になる
                 </li>
                 <li>曲面: <code>(u cos v, u sin v, u)</code>（u と v を使う）</li>
                 <li>掛け算の <code>*</code> は省略可: <code>2xy</code>, <code>x sin(y)</code></li>
@@ -15911,8 +15909,8 @@
               <li>入力欄に入ると数式用のキーボードが出ます。右上に三角があるキーは、長押しして候補まで指を滑らせ、離すと入力できます（例：＝ で不等号、sin で arcsin・sinh、π で e・i・∞）。キーの名前はマウスを重ねるか長押しで確認できます</li>
               <li>「f(x)」の newton は、先に別の行で <code>f(z)=z^3-1</code> などを定義し、<code>newton(f,20)</code> の形で 2D 表示にします。⇥ で次の空欄へ進みます。引数の段の 1 を長押しすると 2〜9 も入ります。</li>
               <li>
-                4次元以上: 「次元」を増やすと座標 w、w₂、w₃… が使えます（4次元目が w、5次元目が w₂。w₁ と書くと w と同じ）。
-                表示する3つの座標を選び、残りはスライダーで固定した断面を描きます
+                4次元以上: 設定の「次元」を増やすと座標 w、w₂、w₃… が使えます（4次元目が w、5次元目が w₂。w₁ と書くと w と同じ）。
+                表示する3つの座標を選び、残りはスライダーで固定した断面を描きます。右上の ▾ で、4D〜100D の空間から見られます
               </li>
               <li>
                 添字: 文字の後ろに数字を打つと添字になります（<code>w2</code> → w₂、<code>t10</code> → t₁₀）。
@@ -15929,7 +15927,7 @@
               </li>
               <li>
                 回転: 中心の点と、座標の組（xy, xw など）ごとの角度で図形を回せます。▶ で回し続けます。
-                「4次元の遠近感」を上げると、w の奥にある部分ほど小さく描きます
+                設定の「見え方」の「4次元の遠近感」を上げると、w の奥にある部分ほど小さく描きます
               </li>
               <li>
                 リスト: <code>(t, [-1,1], [-1,1], [-1,1])</code> や <code>x^2 + y^2 + z^2 = [1, 4, 9]</code>
@@ -15963,7 +15961,7 @@
               </li>
               <li>式の欄でエンター（⏎）を押すと、すぐ下に新しい式を足します。左端の番号をつまんで上下にドラッグすると並べ替えられます</li>
               <li>式の ⚙ ボタンで、色・格子線・回転を式ごとに変えられます。回転は標準では式ごとに別々で、「全体と同じ」やグループを選ぶと、同じものを選んだ式が一緒に回ります（同期）</li>
-                <li>マウスの操作は「⚙ 設定」→「マウス操作」で、操作 A（標準: 左ドラッグで回転、右ドラッグで移動）と操作 B（Google Earth 風）を切り替えられます。右上の「⟲ 視点」で最初の視点に戻ります</li>
+                <li>マウスの操作は右上の「設定」→「操作」で、操作 A（標準: 左ドラッグで回転、右ドラッグで移動）と操作 B（Google Earth 風）を切り替えられます。右上の「視点」で最初の視点に戻ります</li>
               </ul>
 
             </div>

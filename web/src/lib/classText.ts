@@ -48,11 +48,6 @@ function doubt(status: number): string {
   return status === 4 ? '（同値関係かを確かめ切れていないので、類とは限りません）' : ''
 }
 
-/** 点 a の書き方（平面は組） */
-function pointText(a: number[]): string {
-  return a.length === 1 ? branchNum(a[0]) : `(${a.map((v) => branchNum(v)).join(', ')})`
-}
-
 /**
  * 情報の行。実数の台: 「[0.3] = {…, −0.7, 0.3, 1.3, …}（画面の x の範囲 [−5, 5] の中に 10 個）」。点は a に近い順に 8 個まで選んで小さい順に並べ、
  * 選ばなかった点が左右にあれば「…」。区間は ∪ でつなぐ。同値関係でない・と言い切れないときは、後ろにそう書く（[`doubt`]）。平面の類は文を出さない（null）

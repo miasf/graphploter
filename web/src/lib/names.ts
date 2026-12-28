@@ -148,4 +148,3 @@ export function nameText(name: string): string | null {
 /** 名前に使える命令か（latex.ts が、まだ使えない命令と分けるのに使う） */
 export const isNameCommand = (cmd: string) => cmd in GREEK_LOWER || cmd in GREEK_UPPER || cmd in LETTERLIKE
 export const isAccentCommand = (cmd: string) => cmd in ACCENTS
-export const isFontCommand = (cmd: string) => cmd in FONTS

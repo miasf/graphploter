@@ -10,7 +10,6 @@ const slider = (min: number, max: number, step?: number) => ({
 const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
-const ORANGE = '#fa7e19'
 const GRAY = '#9a9aa2'
 const BLACKISH = '#333333'
 

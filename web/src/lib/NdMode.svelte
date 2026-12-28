@@ -128,9 +128,9 @@
         </div>
       {/each}
       {#if view && !flat}
-        <div class="range" role="group" aria-label="範囲の箱">
-          <span>範囲の箱</span>
-          <button role="menuitemradio" aria-checked={!view.range} class:selected={!view.range} title="{view.n} 次元の箱。世界を回すと、箱も一緒に回る" onclick={() => onRange(undefined)}>世界と一緒に回す</button>
+        <div class="range" role="group" aria-label="表示範囲">
+          <span>表示範囲</span>
+          <button role="menuitemradio" aria-checked={!view.range} class:selected={!view.range} title="{view.n} 次元の箱（形を選んでいればその形）。世界を回すと、一緒に回る" onclick={() => onRange(undefined)}>世界と一緒に回す</button>
           <button role="menuitemradio" aria-checked={view.range === 'screen'} class:selected={view.range === 'screen'} title="3D と同じ直方体のまま。世界を回すと、中に見える所が変わる" onclick={() => onRange('screen')}>画面に固定</button>
         </div>
         {#if !isMany(view)}<button class="item six" role="menuitem" title="4 次元の超立方体を、6 つの座標平面で同じ角だけ回して並べる" onclick={() => { onSix(); open = false; button?.focus() }}>6 つの向きで比べる</button>{/if}
