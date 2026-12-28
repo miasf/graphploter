@@ -6755,9 +6755,28 @@ fn false_crossings(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignE
 /// 途中で値が有限でなくなった辺はその点。極は、値が有限でなくなったか、狭めた区間の両端の |F| が初めの 100 倍より大きくなった辺
 /// （値が飛ぶだけの段差では、両端の値は変わらない）
 fn jump_positions(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEdge]) -> Vec<Option<(f64, bool)>> {
+    crossings(eval, edges).into_iter().map(|c| match c {
+        Crossing::Jump(t, pole) => Some((t, pole)),
+        _ => None,
+    }).collect()
+}
+
+/// 符号の変わる辺の、変わり目（[`crossings`]）
+#[derive(Clone, Copy)]
+enum Crossing {
+    /// 零点で、直線の補間でほぼ合う
+    Plain,
+    /// 零点だが、直線の補間では合わない（$\lfloor y\rfloor+y$ が $y\to0^-$ で 0 に近づいてから飛ぶ所など）。二分で求めた位置
+    Zero(f64),
+    /// 零点ではない（飛ぶ所の位置, 極か）
+    Jump(f64, bool),
+}
+
+/// [`jump_positions`] の本体
+fn crossings(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEdge]) -> Vec<Crossing> {
     const ROUNDS: usize = 6;
     const EXTRA_ROUNDS: usize = 18;
-    let mut result = vec![None; edges.len()];
+    let mut result = vec![Crossing::Plain; edges.len()];
     if edges.is_empty() {
         return result;
     }
@@ -6788,7 +6807,13 @@ fn jump_positions(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEd
     for round in 0..ROUNDS + EXTRA_ROUNDS {
         if round == ROUNDS {
             // 3. 縮んだ辺は本当の零点。縮まなかった辺だけ、二分を続ける
-            rest.retain(|&(k, _, _, fa, fb)| !shrunk(k, fa, fb));
+            rest.retain(|&(k, ta, tb, fa, fb)| {
+                let zero = shrunk(k, fa, fb);
+                if zero {
+                    result[k] = Crossing::Zero(ta + (tb - ta) * crossing_fraction(fa, fb));
+                }
+                !zero
+            });
         }
         if rest.is_empty() {
             break;
@@ -6801,7 +6826,7 @@ fn jump_positions(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEd
             .filter_map(|((k, ta, tb, fa, fb), fm)| {
                 let t = 0.5 * (ta + tb);
                 if !fm.is_finite() {
-                    result[k] = Some((t, true));
+                    result[k] = Crossing::Jump(t, true);
                     return None;
                 }
                 Some(if (fm < 0.0) != (fa < 0.0) { (k, ta, t, fa, fm) } else { (k, t, tb, fm, fb) })
@@ -6809,10 +6834,12 @@ fn jump_positions(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEd
             .collect();
     }
     for (k, ta, tb, fa, fb) in rest {
-        if !shrunk(k, fa, fb) {
+        result[k] = if shrunk(k, fa, fb) {
+            Crossing::Zero(ta + (tb - ta) * crossing_fraction(fa, fb))
+        } else {
             let pole = fa.abs() + fb.abs() > 100.0 * (edges[k].f0.abs() + edges[k].f1.abs());
-            result[k] = Some((0.5 * (ta + tb), pole));
-        }
+            Crossing::Jump(0.5 * (ta + tb), pole)
+        };
     }
     result
 }
@@ -7336,23 +7363,19 @@ impl Field {
     }
 
     /// [`Field::cap_clipped`] の、不等式の領域の格子（横 `mu` × 縦 `mv` 点。番号 i + mu j、`uv` の向きに並ぶ）での飛ぶ所。
-    /// `g` は中身なら負になる値（厳密な不等式の `g_eps` を足したもの）。定義されない格子点の値は、すぐ脇（元の格子 `n` 等分の 1 マスの 10⁻³）の値に置き換える。
-    /// 戻り値は、符号の変わる辺（横・縦と、マスを三角形に分ける対角線）のうち零点ではないものの、(小さい番号, 大きい番号) → 位置
+    /// `g` は中身なら負になる値（厳密な不等式の分を足したもの）で、`eval` は点での同じ値。定義されない格子点の値は、すぐ脇（元の格子 `n` 等分の 1 マスの 10⁻³）の値に置き換える。
+    /// 戻り値は、符号の変わる辺（横・縦と、マスを三角形に分ける対角線）のうち、零点ではないものと、零点だが値の直線の補間から大きく外れるものの、
+    /// (小さい番号, 大きい番号) → 位置
     #[allow(clippy::too_many_arguments)]
     fn cap_jumps(
-        &self,
+        eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>,
         g: &mut [f64],
         cols: &[Vec<f64>; 3],
         uv: [usize; 2],
         dom: Domain,
         n: usize,
         [mu, mv]: [usize; 2],
-        g_eps: f64,
     ) -> crate::adaptive::HashMap<(usize, usize), f64> {
-        let neg = self.negative;
-        let mut eval = |xyz: [&[f64]; 3]| -> Vec<f64> {
-            self.values([xyz[0].to_vec(), xyz[1].to_vec(), xyz[2].to_vec()]).into_iter().map(|v| if neg { v } else { -v } + g_eps).collect()
-        };
         let bad: Vec<usize> = (0..g.len()).filter(|&k| !g[k].is_finite()).collect();
         if !bad.is_empty() {
             let mut moved: [Vec<f64>; 3] = Default::default();
@@ -7383,7 +7406,17 @@ impl Field {
                 }
             }
         }
-        pairs.into_iter().zip(jump_positions(&mut eval, &edges)).filter_map(|(e, t)| t.map(|(t, _)| (e, t))).collect()
+        pairs
+            .into_iter()
+            .zip(&edges)
+            .zip(crossings(eval, &edges))
+            .filter_map(|((id, e), c)| match c {
+                Crossing::Jump(t, _) => Some((id, t)),
+                // 直線の補間と 1/4 マスより離れているときだけ
+                Crossing::Zero(t) => ((t - crossing_fraction(e.f0, e.f1)).abs() > 0.25).then_some((id, t)),
+                Crossing::Plain => None,
+            })
+            .collect()
     }
 
     /// 平面「`axis` 番目の座標 = `pos`」での切り口（中身の部分）を、`n × n` マスの格子で三角形にする。
@@ -7551,24 +7584,69 @@ impl Field {
         }
         let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
         // 一緒に満たす式の値（格子点ごと）
+        let mut also_eps = vec![0.0; self.also.len()];
         let mut also: Vec<Vec<f64>> = self.also.iter().map(|p| field_values(p, &[Vec::new()], [&cols[0], &cols[1], &cols[2]])).collect();
         let f = self.values(cols.clone());
         // 中身なら負になる値
         let mut g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
         // 厳密な不等式 G < 0 は、G ≤ −ε（ε はこの面の格子での |G| の最大の 10⁻⁹ 倍）にする。境目の上を中身に入れない
-        let margin = |v: &[f64]| (1e-9 * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300);
+        let margin = |v: &[f64]| (1e-9 * typical_size(v)).max(1e-300);
         let g_eps = if self.strict.first() == Some(&true) { margin(&g) } else { 0.0 };
         for (k, vals) in std::iter::once(&mut g).chain(also.iter_mut()).enumerate() {
             if self.strict.get(k) == Some(&true) {
                 let eps = margin(vals);
                 vals.iter_mut().for_each(|x| *x += eps);
+                if k > 0 {
+                    also_eps[k - 1] = eps;
+                }
             }
         }
         // 不等式の領域で、G が 0 を通らずに符号を変える辺（極・値が飛ぶ所。境目の面は [`implicit_jumps`]）の、二分で求めた飛ぶ所
         // （格子点の番号の組 (小, 大) → 小さいほうから測った位置）。直線で補間すると、極をはさむ辺では本当の位置を辺の中点で
         // 折り返した所になり、境目の面から 1 マスほどずれる。ちょうど極の上にある格子点（値が定義されない）は、すぐ脇の値にする
         // （そのままでは、その点を含む三角形を描かず、境目の面に沿ってふたが細く欠ける）
-        let jump_t = if self.region { self.cap_jumps(&mut g, &cols, [ua, va], dom, n, [mu, mv], g_eps) } else { Default::default() };
+        let neg = self.negative;
+        let mut own = |xyz: [&[f64]; 3]| -> Vec<f64> { self.values(xyz.map(|c| c.to_vec())).into_iter().map(|v| if neg { v } else { -v } + g_eps).collect() };
+        let jump_t = if self.region { Field::cap_jumps(&mut own, &mut g, &cols, [ua, va], dom, n, [mu, mv]) } else { Default::default() };
+        // 一緒に満たす式も同じ。前は最初の式だけだったので、$x>0,\ \frac1x+\frac1y<2$ の $y=0$ のような 2 本目の式の極で、塗りが 1 マスほどずれた
+        let also_t: Vec<crate::adaptive::HashMap<(usize, usize), f64>> = if self.region {
+            self.also
+                .iter()
+                .zip(also.iter_mut())
+                .zip(&also_eps)
+                .map(|((p, v), eps)| {
+                    let mut own = |xyz: [&[f64]; 3]| -> Vec<f64> { field_values(p, &[Vec::new()], xyz).into_iter().map(|v| v + eps).collect() };
+                    Field::cap_jumps(&mut own, v, &cols, [ua, va], dom, n, [mu, mv])
+                })
+                .collect()
+        } else {
+            vec![Default::default(); self.also.len()]
+        };
+        // 三角形の頂点での、一緒に満たす式 `a` の値。辺の上に飛ぶ所があれば、直線の補間がちょうどそこで 0 になる値に置き換える
+        // （符号が 1 つだけ違う頂点 p から、2 本の辺の境目までの割合 t に合わせて −(1 − t)/t 倍）
+        let corners_of = |tri: [usize; 3], a: usize| -> [f64; 3] {
+            let v = tri.map(|k| also[a][k]);
+            let inside = v.map(|x| x <= 0.0);
+            let Some(p) = (0..3).find(|&e| inside[e] != inside[(e + 1) % 3] && inside[e] != inside[(e + 2) % 3]) else { return v };
+            if also_t[a].is_empty() || v.iter().any(|x| !x.is_finite()) {
+                return v;
+            }
+            let to = |q: usize| {
+                let (k, l) = (tri[p], tri[q]);
+                also_t[a].get(&(k.min(l), k.max(l))).map(|&t| if k < l { t } else { 1.0 - t })
+            };
+            let (q, w) = ((p + 1) % 3, (p + 2) % 3);
+            if to(q).is_none() && to(w).is_none() {
+                return v;
+            }
+            let own = if v[p] == 0.0 { -f64::MIN_POSITIVE } else { v[p].signum() };
+            let mut out = [own; 3];
+            for e in [q, w] {
+                let t = to(e).unwrap_or(v[p] / (v[p] - v[e])).clamp(1e-9, 1.0 - 1e-9);
+                out[e] = -own * (1.0 - t) / t;
+            }
+            out
+        };
 
         let mut mesh = Mesh::default();
         // 細かくした格子（[`Field::jump_grid`]）では、4 つの角で全部の式が中身の升を、細かくした向きと直角の向きにつないだ長方形にする
@@ -7616,12 +7694,13 @@ impl Field {
                     let mut poly: Vec<[f64; 3]> = Vec::with_capacity(4);
                     // 多角形の頂点での、一緒に満たす式の値（三角形の辺の上で直線で補間）
                     let mut vals: Vec<Vec<f64>> = Vec::new();
-                    let at = |k: usize| also.iter().map(|a| a[k]).collect::<Vec<f64>>();
+                    let own: Vec<[f64; 3]> = (0..also.len()).map(|a| corners_of(tri, a)).collect();
+                    let at = |e: usize| own.iter().map(|v| v[e]).collect::<Vec<f64>>();
                     for e in 0..3 {
                         let (p, q) = (tri[e], tri[(e + 1) % 3]);
                         if g[p] <= 0.0 {
                             poly.push(point(p));
-                            vals.push(at(p));
+                            vals.push(at(e));
                         }
                         if (g[p] <= 0.0) != (g[q] <= 0.0) {
                             let t = match jump_t.get(&(p.min(q), p.max(q))) {
@@ -7630,7 +7709,7 @@ impl Field {
                             };
                             let (pp, pq) = (point(p), point(q));
                             poly.push([0, 1, 2].map(|x| pp[x] + (pq[x] - pp[x]) * t));
-                            vals.push(also.iter().map(|a| a[p] + (a[q] - a[p]) * t).collect());
+                            vals.push(own.iter().map(|a| a[e] + (a[(e + 1) % 3] - a[e]) * t).collect());
                         }
                     }
                     // 一緒に満たす式で順に切る（凸多角形を半平面で切るくり返し。三角形の中の角も立つ）
@@ -7734,6 +7813,20 @@ impl Field {
         mesh.normals = (0..mesh.positions.len() / 3).flat_map(|_| nrm).collect();
         mesh
     }
+}
+
+/// 値の並びの大きさの物差し: ふつうは |値| の最大。格子点が極にほぼ乗って（$2/\cos y$ の $y=\pi/2$ で 10¹⁶）最大だけが桁違いなら、
+/// 真ん中の値の 10³ 倍までの中の最大。最大のままだと、そこから決める余裕（10⁻⁹ 倍）がふつうの値より大きくなり、領域が全部消える
+pub(crate) fn typical_size(v: &[f64]) -> f64 {
+    let most = |cap: f64| v.iter().map(|x| x.abs()).filter(|x| *x <= cap).fold(0.0f64, f64::max);
+    let top = most(f64::MAX);
+    if top < 1e6 {
+        return top;
+    }
+    let mut all: Vec<f64> = v.iter().map(|x| x.abs()).filter(|x| x.is_finite()).collect();
+    let k = all.len() / 2;
+    let middle = *all.select_nth_unstable_by(k, f64::total_cmp).1;
+    if middle > 0.0 && top > 1e6 * middle { most(1e3 * middle) } else { top }
 }
 
 /// [`Field::jump_grid`]: 飛ぶ回数を数える窓（前後の升の数）
@@ -9942,11 +10035,23 @@ fn implicit_curve_2d_raw(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f3
     // 因数に分ける（#140・#120）: A B = 0 は A = 0 と B = 0、|A| = 0・√A = 0・Aⁿ = 0・A/B = 0 は A = 0（3D の部品と同じ。
     // `Program::zero_factors`）。|A| や √|A| は符号が変わらず、0 に接するだけの所として探すしかなかった（√|x² + y² − 1| = 0 は何も描かなかった）。
     // 因数の零点のうち、元の式が定義されない所（分母が 0 など）は切り落とす
-    let (factors, changed) = prog.zero_factors();
+    let (split, mut changed) = prog.zero_factors();
+    // 0/0 の点を通る曲線（(x² − y)/(x + y) = 1 の (0, 0)・(−1, 1)）: その点のマスでは、符号の変わり目が極のものか零点のものか
+    // 分けられずに線が切れるので、通分した分子 N = 0 をたどり、分母も 0 になる線だけを捨てる（印が真の因数）
+    let mut factors: Vec<(Program, bool)> = Vec::new();
+    for f in split {
+        match f.rationalized().filter(|(num, den)| crate::attained::may_meet(num, den, dom, n)) {
+            Some((num, _)) => {
+                changed = true;
+                factors.extend(num.zero_factors().0.into_iter().map(|f| (f, true)));
+            }
+            None => factors.push((f, false)),
+        }
+    }
     if changed {
         let mut curves = Vec::new();
         let mut extras = Vec::new();
-        for f in factors.iter().filter(|f| !f.is_constant()) {
+        for (f, holed) in factors.iter().filter(|f| !f.0.is_constant()) {
             if !factor_may_vanish(f, dom, true) {
                 // merge が入れる因数間の区切りも維持する。
                 curves.push(Mesh::default());
@@ -9955,8 +10060,8 @@ fn implicit_curve_2d_raw(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f3
             }
             let mut m = implicit_curve_2d_single(f, dom, n);
             let mut e = Mesh { positions: jump_lines(f, dom, n), ..Default::default() };
-            drop_undefined_2d(&mut m, prog, f, dom, n);
-            drop_undefined_2d(&mut e, prog, f, dom, n);
+            drop_undefined_2d(&mut m, prog, f, dom, n, *holed);
+            drop_undefined_2d(&mut e, prog, f, dom, n, *holed);
             curves.push(m);
             extras.push(e);
         }
@@ -10006,6 +10111,7 @@ fn jump_lines(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
     };
     let mut frozen: crate::adaptive::HashMap<Vec<i64>, Program> = Default::default();
     let mut extra: Vec<f32> = Vec::new();
+    let tape = crate::attained::Tape::new(prog);
     for c in &conds {
         let vals = eval_2d(&c.prog, &gx, &gy);
         let (lo, hi) = vals.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
@@ -10051,11 +10157,30 @@ fn jump_lines(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
                 let v = eval_2d(f, &[xs[t]], &[ys[t]])[0];
                 zero[q] = v.abs() <= 1e-9;
             }
-            // 両端が 0 になる線分だけ（線分は 2 点と NaN の組）
+            // 両端が 0 になる線分だけ（線分は 2 点と NaN の組）。片方だけなら、解の終わる所（ほかの段差の飛ぶ所）まで二分して切る
+            // （前は線分ごと捨てたので、⌊y⌋ + y = 3⌊x⌋ の y = 3, 2 ≤ x < 3 が右の端で半マス足りなかった）
+            let mut at = vec![[f64::NAN; 2]; pos.len() / 3];
+            verts.iter().enumerate().for_each(|(t, &q)| at[q] = [xs[t], ys[t]]);
             for seg in (0..pos.len() / 3).collect::<Vec<_>>().chunks(3) {
-                if seg.len() == 3 && pos[3 * seg[0]].is_finite() && pos[3 * seg[1]].is_finite() && zero[seg[0]] && zero[seg[1]] {
-                    extra.extend_from_slice(&pos[3 * seg[0]..3 * seg[0] + 3]);
-                    extra.extend_from_slice(&pos[3 * seg[1]..3 * seg[1] + 3]);
+                if seg.len() == 3 && pos[3 * seg[0]].is_finite() && pos[3 * seg[1]].is_finite() && (zero[seg[0]] || zero[seg[1]]) {
+                    let mut ends = [0, 1].map(|k| [pos[3 * seg[k]], pos[3 * seg[k] + 1], pos[3 * seg[k] + 2]]);
+                    if !(zero[seg[0]] && zero[seg[1]]) {
+                        let k = usize::from(zero[seg[0]]);
+                        let (a, b) = (at[seg[1 - k]], at[seg[k]]);
+                        let (mut lo, mut hi) = (0.0, 1.0);
+                        for _ in 0..30 {
+                            let m = 0.5 * (lo + hi);
+                            let p = [a[0] + m * (b[0] - a[0]), a[1] + m * (b[1] - a[1]), 0.0];
+                            if tape.as_ref().is_some_and(|t| t.vanishes(p, 1e-2 * d)) { lo = m } else { hi = m }
+                        }
+                        let q = crate::origin::xy2([a[0] + lo * (b[0] - a[0]), a[1] + lo * (b[1] - a[1])]);
+                        ends[k] = [q[0], q[1], 0.0];
+                        if lo < 1e-3 {
+                            continue;
+                        }
+                    }
+                    extra.extend_from_slice(&ends[0]);
+                    extra.extend_from_slice(&ends[1]);
                     extra.extend_from_slice(&[f32::NAN; 3]);
                 }
             }
@@ -10472,8 +10597,9 @@ pub fn branch_regions_2d(prog: &Program, dom: Domain, n: usize) -> Option<Mesh> 
 /// 頂点を因数の零点へ寄せ（ニュートン法 1 歩）、因数の勾配の向きにほんの少し（マスの 10⁻⁵）ずらした両側で元の式を調べ、
 /// どちらかで値が有限で、まわり（マスの 1/4 ずらした所）の値の 1/10 より小さければ残す。
 /// √(x² + y² − 1) = 0 の円（丸めで x² + y² − 1 がわずかに負になり、頂点では値が無い）は残り、
-/// 分母が 0 になる所（(x² − 1)/(x − 1) = 0 の x = 1。近くの値は 2）は捨てる
-fn drop_undefined_2d(mesh: &mut Mesh, prog: &Program, factor: &Program, dom: Domain, n: usize) {
+/// 分母が 0 になる所（(x² − 1)/(x − 1) = 0 の x = 1。近くの値は 2）は捨てる。
+/// `points` なら、零点でない頂点しか無い区切りだけを捨てる（曲線が、分母も 0 になる点を 1 つ通るだけの所は残す）
+fn drop_undefined_2d(mesh: &mut Mesh, prog: &Program, factor: &Program, dom: Domain, n: usize, points: bool) {
     let pos = &mesh.positions;
     let idx: Vec<usize> = (0..pos.len() / 3).filter(|&k| pos[3 * k].is_finite()).collect();
     if idx.is_empty() {
@@ -10505,30 +10631,99 @@ fn drop_undefined_2d(mesh: &mut Mesh, prog: &Program, factor: &Program, dom: Dom
         eval_2d(prog, &px, &py)
     };
     let (tiny_p, tiny_m, wide_p, wide_m) = (at(1e-5 * cell), at(-1e-5 * cell), at(0.25 * cell), at(-0.25 * cell));
+    // 符号を変えずに接する線（xy/(x² + y²) = 1/2 の y = x）では、因数の勾配が丸めだけになって向きが決まらない。横と縦でも調べる
+    let mut level = vec![false; xs.len()];
+    if points {
+        for d in [[1.0, 0.0], [0.0, 1.0]] {
+            let near = |r: f64| eval_2d(prog, &xs.iter().map(|x| x + r * d[0]).collect::<Vec<_>>(), &ys.iter().map(|y| y + r * d[1]).collect::<Vec<_>>());
+            for s in [1.0, -1.0] {
+                for ((l, a), b) in level.iter_mut().zip(near(s * 1e-3 * cell)).zip(near(s * 0.25 * cell)) {
+                    *l |= a.is_finite() && b.is_finite() && a.abs() <= 0.01 * b.abs();
+                }
+            }
+        }
+    }
     let here = eval_2d(prog, &xs, &ys);
     let mut defined = vec![true; pos.len() / 3];
     for (t, &k) in idx.iter().enumerate() {
         let side = |tiny: f64, wide: f64| tiny.is_finite() && wide.is_finite() && tiny.abs() <= 0.1 * wide.abs();
         // 勾配が無い因数（段差だけの式。飛ぶ線の上の解は [`with_jump_lines`] で確かめてある）は、頂点で値があれば残す
-        defined[k] = if u[t] == [0.0, 0.0] { !here[t].is_nan() } else { side(tiny_p[t], wide_p[t]) || side(tiny_m[t], wide_m[t]) };
+        defined[k] = if u[t] == [0.0, 0.0] { !here[t].is_nan() } else { level[t] || side(tiny_p[t], wide_p[t]) || side(tiny_m[t], wide_m[t]) };
     }
     let mut out: Vec<f32> = Vec::with_capacity(pos.len());
     let mut run: Vec<f32> = Vec::new();
     let mut ok = true;
+    let mut some = false;
     for k in 0..=pos.len() / 3 {
         if k == pos.len() / 3 || !pos[3 * k].is_finite() {
-            if ok && !run.is_empty() {
+            if (ok || points && some) && !run.is_empty() {
                 out.extend_from_slice(&run);
                 out.extend_from_slice(&[f32::NAN; 3]);
             }
             run.clear();
-            ok = true;
+            (ok, some) = (true, false);
             continue;
         }
         ok &= defined[k];
+        some |= defined[k];
         run.extend_from_slice(&pos[3 * k..3 * k + 3]);
     }
     mesh.positions = out;
+}
+
+/// 0 に接するだけの点 `dots` のうち、隣との間も 0 に接しているものを線分で結んで `pts` に足し、残りを返す。
+///
+/// 接する線が格子点をちょうど通ると（$\frac{xy}{x^2+y^2}=\frac12$ の $y=x$）、格子点の値が丸めで正にも負にもなり、マスごとの結び方では
+/// 線にならずに点だけが並ぶ。間の点の |F| が、線と直角に半マスずらした所の |F| よりずっと小さければ、線の一部とみなす
+fn join_dots(prog: &Program, dots: Vec<[f64; 2]>, cell: [f64; 2], pts: &mut Vec<f32>) -> Vec<[f64; 2]> {
+    if dots.len() < 3 {
+        return dots;
+    }
+    let mut dots = dots;
+    dots.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let far = |p: [f64; 2], q: [f64; 2]| ((q[0] - p[0]) / cell[0]).hypot((q[1] - p[1]) / cell[1]);
+    dots.dedup_by(|a, b| far(*a, *b) < 1e-3);
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for (k, &p) in dots.iter().enumerate() {
+        // 点から見て、いちばん近い点と、その反対の側でいちばん近い点
+        let near = |i: &usize| dots[*i][0] - p[0];
+        let around: Vec<usize> = (0..k).rev().take_while(|i| -near(i) <= 1.6 * cell[0]).chain((k + 1..dots.len()).take_while(|i| near(i) <= 1.6 * cell[0])).filter(|&i| far(p, dots[i]) <= 1.6).collect();
+        let Some(&first) = around.iter().min_by(|a, b| far(p, dots[**a]).total_cmp(&far(p, dots[**b]))) else { continue };
+        let to = |i: usize| [(dots[i][0] - p[0]) / cell[0], (dots[i][1] - p[1]) / cell[1]];
+        let ahead = to(first);
+        let second = around.iter().filter(|&&i| to(i)[0] * ahead[0] + to(i)[1] * ahead[1] < 0.0).min_by(|a, b| far(p, dots[**a]).total_cmp(&far(p, dots[**b])));
+        for i in std::iter::once(first).chain(second.copied()) {
+            let e = (k.min(i), k.max(i));
+            if !pairs.contains(&e) {
+                pairs.push(e);
+            }
+        }
+    }
+    let probe: Vec<[f64; 2]> = pairs
+        .iter()
+        .flat_map(|&(a, b)| {
+            let (p, q) = (dots[a], dots[b]);
+            let m = [0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])];
+            let d = [(q[0] - p[0]) / cell[0], (q[1] - p[1]) / cell[1]];
+            let len = 2.0 * d[0].hypot(d[1]);
+            let side = [-d[1] / len * cell[0], d[0] / len * cell[1]];
+            [m, [m[0] + side[0], m[1] + side[1]], [m[0] - side[0], m[1] - side[1]]]
+        })
+        .collect();
+    let (xs, ys): (Vec<f64>, Vec<f64>) = probe.iter().map(|p| (p[0], p[1])).unzip();
+    let v = eval_2d(prog, &xs, &ys);
+    let mut joined = vec![false; dots.len()];
+    for (&(a, b), v) in pairs.iter().zip(v.chunks_exact(3)) {
+        if v[0].abs() <= 1e-3 * v[1].abs().min(v[2].abs()) {
+            for p in [dots[a], dots[b]] {
+                pts.extend(crate::origin::xy2(p));
+                pts.push(0.0);
+            }
+            pts.extend_from_slice(&[f32::NAN; 3]);
+            (joined[a], joined[b]) = (true, true);
+        }
+    }
+    dots.into_iter().zip(joined).filter_map(|(p, j)| (!j).then_some(p)).collect()
 }
 
 /// 点 p の周りの箱（半径 r）で、F が 0 になりうるか（区間演算。分からなければ true）。
@@ -11099,6 +11294,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         .chain(found_points)
         .filter(|&p| !near_segment(p))
         .collect();
+    let dots = join_dots(prog, dots, [(dom.hi[0] - dom.lo[0]) / n as f64, (dom.hi[1] - dom.lo[1]) / n as f64], &mut pts);
     // マスより小さい閉じた曲線（#142）: 中心から 4 つの向きに符号が戻る所を二分法で探し、その大きさの格子で作り直す
     let (hx, hy) = ((dom.hi[0] - dom.lo[0]) / n as f64, (dom.hi[1] - dom.lo[1]) / n as f64);
     for (c, sign) in loops {

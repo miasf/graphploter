@@ -157,35 +157,51 @@ fn edge(x: &[C; PROBES], f: impl Fn(C) -> C) -> Cell {
 
 /// 値の有る所の端になりうる式 A（端は A = 0）: 根号・累乗の中身、逆三角関数の引数 ∓ 1、場合分けの条件の余裕
 fn edges(prog: &Program) -> Vec<Program> {
+    edge_ops(prog).into_iter().map(|e| prog.register(e.arg, e.level)).collect()
+}
+
+/// 値の有る所の端になりうる命令
+struct Edge {
+    /// 引数の命令の番号と、端での値
+    arg: usize,
+    level: f64,
+    /// 端での、命令の番号と値（場合分け・条件つきの値では決めない）
+    at_edge: Option<(usize, f64)>,
+}
+
+fn edge_ops(prog: &Program) -> Vec<Edge> {
     let (ops, _) = prog.view();
-    let mut out: Vec<(usize, f64)> = Vec::new();
-    let mut push = |i: usize, level: f64| {
-        if !matches!(ops[i], OpView::Const(_)) && !out.contains(&(i, level)) {
-            out.push((i, level));
+    let mut out: Vec<Edge> = Vec::new();
+    let mut push = |arg: usize, level: f64, at_edge: Option<(usize, f64)>| {
+        if !matches!(ops[arg], OpView::Const(_)) && !out.iter().any(|e| e.arg == arg && e.level == level) {
+            out.push(Edge { arg, level, at_edge });
         }
     };
-    for op in &ops {
+    for (i, op) in ops.iter().enumerate() {
         match op {
-            OpView::Call(Func::Sqrt, a) => push(a[0], 0.0),
-            OpView::Call(Func::Guard, a) => push(a[1], 0.0),
-            OpView::Call(Func::Asin | Func::Acos, a) => {
-                push(a[0], 1.0);
-                push(a[0], -1.0);
+            OpView::Call(Func::Sqrt, a) => push(a[0], 0.0, Some((i, 0.0))),
+            // 0 だけ別の値を取る（⌊…⌋ と違って、0 の点は端の線にしか無い）
+            OpView::Call(Func::Sign | Func::Heaviside, a) => push(a[0], 0.0, None),
+            OpView::Call(Func::Guard, a) => push(a[1], 0.0, None),
+            OpView::Call(f @ (Func::Asin | Func::Acos), a) => {
+                for s in [1.0, -1.0] {
+                    push(a[0], s, Some((i, f.call(&[C::new(s, 0.0)]).re)));
+                }
             }
-            OpView::Bin(BinOp::Pow, a, e) if matches!(ops[*e], OpView::Const(c) if c.im == 0.0 && c.re > 0.0 && c.re.fract() != 0.0) => push(*a, 0.0),
+            OpView::Bin(BinOp::Pow, a, e) if matches!(ops[*e], OpView::Const(c) if c.im == 0.0 && c.re > 0.0 && c.re.fract() != 0.0) => push(*a, 0.0, Some((i, 0.0))),
             OpView::Call(Func::Piece, a) => {
                 let mut at = 0;
                 while at + 2 < a.len() {
                     let OpView::Const(count) = ops[a[at]] else { break };
                     let count = count.re as usize;
-                    a.iter().skip(at + 2).take(count).for_each(|&m| push(m, 0.0));
+                    a.iter().skip(at + 2).take(count).for_each(|&m| push(m, 0.0, None));
                     at += count + 3;
                 }
             }
             _ => {}
         }
     }
-    out.into_iter().map(|(i, level)| prog.register(i, level)).collect()
+    out
 }
 
 /// 点を、2D の曲線 `a` = 0 へ寄せる（勾配の向きのニュートン法）
@@ -206,12 +222,7 @@ fn onto(a: &Program, points: &mut [P3], d: f64) {
 
 /// 2D の曲線 `a` = 0 の線分（両端を `a` = 0 へ寄せたもの）
 fn edge_line(a: &Program, dom: Domain, n: usize) -> Vec<[P3; 2]> {
-    let mut ends: Vec<P3> = mesh::implicit_curve_2d(a, dom, n)
-        .positions
-        .chunks_exact(9)
-        .filter(|s| s[..6].iter().all(|v| v.is_finite()))
-        .flat_map(|s| [0, 3].map(|k| [crate::origin::abs64(s[k], 0), crate::origin::abs64(s[k + 1], 1), 0.0]))
-        .collect();
+    let mut ends: Vec<P3> = crate::system::flat_segments(&mesh::implicit_curve_2d(a, dom, n).positions).into_iter().flatten().collect();
     onto(a, &mut ends, 1e-7 * (dom.hi[0] - dom.lo[0]).max(dom.hi[1] - dom.lo[1]));
     ends.chunks_exact(2).map(|e| [e[0], e[1]]).collect()
 }
@@ -285,6 +296,66 @@ impl Tape {
     }
 }
 
+/// どの式も、点 `p` で本当に 0 になるか（`h` はマスの大きさ。1 命令ずつ計算できない式・跳ばない式は調べない）
+pub(crate) fn holds(progs: &[&Program], p: P3, h: f64) -> bool {
+    progs.iter().all(|f| Tape::new(f).filter(Tape::may_break).is_none_or(|t| t.vanishes(p, SLACK * h)))
+}
+
+/// 1 本の線分にしか出てこない端
+fn loose_ends(points: &[P3], segs: &[[usize; 2]]) -> Vec<usize> {
+    let mut count = vec![0usize; points.len()];
+    segs.iter().flatten().for_each(|&k| count[k] += 1);
+    (0..points.len()).filter(|&k| count[k] == 1).collect()
+}
+
+/// 線の端の点のうち、全部の式を満たすもの
+pub(crate) fn ends_that_solve(progs: &[&Program], points: &[P3], segs: &[[usize; 2]], h: f64) -> Vec<P3> {
+    let ends = loose_ends(points, segs);
+    let Some(tapes) = progs.iter().map(|f| Tape::new(f)).collect::<Option<Vec<_>>>() else { return Vec::new() };
+    ends.into_iter().map(|k| points[k]).filter(|&p| tapes.iter().all(|t| t.vanishes(p, SLACK * h))).collect()
+}
+
+/// 3D の交わる線 F₁ = F₂ = 0 の、定義域の端の手前で切れた所（$z=\sqrt x,\ y=x$ の原点）を、端までのばす。
+///
+/// 格子のマスの角に値が無いと面が作れないので、線は端の 1 マスほど手前で切れる。端 A = 0 では根号の値が 0 と決まっているので、そこを 0 に
+/// 固定したなめらかな式と A = 0 の交点へ寄せ、間の点は元の式へ寄せる
+pub(crate) fn tails(f1: &Program, f2: &Program, points: &mut Vec<P3>, segs: &mut Vec<[usize; 2]>, h: f64) {
+    let mut ways: Vec<[Program; 3]> = Vec::new();
+    for (f, other) in [(f1, f2), (f2, f1)] {
+        for e in edge_ops(f) {
+            if let Some((i, v)) = e.at_edge {
+                ways.push([f.register(e.arg, e.level), f.with_register(i, v), other.clone()]);
+            }
+        }
+    }
+    if ways.is_empty() {
+        return;
+    }
+    let (Some(t1), Some(t2)) = (Tape::new(f1), Tape::new(f2)) else { return };
+    let slack = SLACK * h;
+    let dist = |a: P3, b: P3| (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>().sqrt();
+    for k in loose_ends(points, segs) {
+        let start = points[k];
+        let to = ways
+            .iter()
+            .filter_map(|w| crate::system::newton_onto(&[&w[0], &w[1], &w[2]], &[start], h)[0])
+            .filter(|&p| t1.vanishes(p, slack) && t2.vanishes(p, slack) && dist(p, start) > 1e-6 * h)
+            .min_by(|a, b| dist(*a, start).total_cmp(&dist(*b, start)));
+        let Some(end) = to else { continue };
+        // 端に近いほど急に曲がるので、間の点は端へ半分ずつ寄せて取る
+        let mids: Vec<P3> = (1..=6).map(|j| 0.5f64.powi(j)).map(|s| [0, 1, 2].map(|c| end[c] + s * (start[c] - end[c]))).collect();
+        let mut last = k;
+        for p in crate::system::newton_onto(&[f1, f2], &mids, h).into_iter().flatten().chain(std::iter::once(end)) {
+            // 端へ近づかない点（ほかの枝へ寄ったもの）は使わない
+            if dist(p, end) < dist(points[last], end) || p == end {
+                points.push(p);
+                segs.push([last, points.len() - 1]);
+                last = points.len() - 1;
+            }
+        }
+    }
+}
+
 /// 2D の曲線 F = 0 のうち、定義域の端に沿う所（$\sqrt x=x$ の $x=0$）の線分。端の向こうに値が無いので、符号の変わり目としては見つからない
 pub(crate) fn edge_parts(f: &Program, dom: Domain, n: usize) -> Vec<f32> {
     let Some(t) = Tape::new(f) else { return Vec::new() };
@@ -313,12 +384,10 @@ pub(crate) fn edge_parts(f: &Program, dom: Domain, n: usize) -> Vec<f32> {
 pub(crate) fn overlaps(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<f32> {
     let Some(t) = Tape::new(f2) else { return Vec::new() };
     let (h, size) = (cell_size(dom, n), (dom.hi[0] - dom.lo[0]).max(dom.hi[1] - dom.lo[1]));
-    let (line, extra) = mesh::implicit_curve_2d_parts(f1, dom, n);
-    let raw: Vec<&[f32]> = line.positions.chunks_exact(9).chain(extra.chunks_exact(9)).filter(|s| s[..6].iter().all(|v| v.is_finite()) && s[..3] != s[3..6]).collect();
-    let end = |s: &[f32], k: usize| [crate::origin::abs64(s[k], 0), crate::origin::abs64(s[k + 1], 1), 0.0];
+    let raw: Vec<[P3; 2]> = crate::system::flat_segments(&mesh::implicit_curve_2d(f1, dom, n).positions).into_iter().filter(|s| s[0] != s[1]).collect();
     let mix = |a: P3, b: P3, s: f64| [0, 1, 2].map(|c| a[c] + s * (b[c] - a[c]));
     // 端 2 つと、4 等分の点（粗い所で、たまたま両端だけ 0 になるのを避ける）
-    let mut at: Vec<P3> = raw.iter().flat_map(|s| [0.0, 0.25, 0.5, 0.75, 1.0].map(|k| mix(end(s, 0), end(s, 3), k))).collect();
+    let mut at: Vec<P3> = raw.iter().flat_map(|s| [0.0, 0.25, 0.5, 0.75, 1.0].map(|k| mix(s[0], s[1], k))).collect();
     onto(f1, &mut at, 1e-7 * size);
     // まず値だけで絞る（ふつうの連立では、どこも 0 でない）
     let rough = crate::system::values_of(f2)(&at);
@@ -328,7 +397,7 @@ pub(crate) fn overlaps(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec
         return Vec::new();
     }
     // つながる線分をまとめる（端の点が同じもの）
-    let key = |p: &[f32]| (p[0].to_bits(), p[1].to_bits());
+    let key = |p: &P3| (p[0].to_bits(), p[1].to_bits());
     let mut group: Vec<usize> = (0..raw.len()).collect();
     fn head(g: &mut [usize], mut k: usize) -> usize {
         while g[k] != k {
@@ -337,11 +406,11 @@ pub(crate) fn overlaps(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec
         }
         k
     }
-    let mut seen: std::collections::HashMap<(u32, u32), usize> = Default::default();
+    let mut seen: std::collections::HashMap<(u64, u64), usize> = Default::default();
     for (k, s) in raw.iter().enumerate() {
-        for (e, z) in [(0, on[k][0]), (3, on[k][4])] {
+        for (e, z) in [(0, on[k][0]), (1, on[k][4])] {
             if z {
-                let other = *seen.entry(key(&s[e..])).or_insert(k);
+                let other = *seen.entry(key(&s[e])).or_insert(k);
                 let (a, b) = (head(&mut group, k), head(&mut group, other));
                 group[a] = b;
             }
@@ -380,9 +449,15 @@ pub(crate) fn overlaps(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec
         }
     }
     let soft: Vec<usize> = soft.into_iter().map(|k| head(&mut group, k)).collect();
+    // マスよりずっと短いまとまりは、1 点で交わる所のまわりで丸めだけ 0 になったもの
+    let mut lengths = vec![0.0; raw.len()];
+    for (k, e) in &pieces {
+        lengths[head(&mut group, *k)] += (e[1][0] - e[0][0]).hypot(e[1][1] - e[0][1]);
+    }
     let mut out = Vec::new();
     for (k, e) in pieces {
-        if soft.contains(&head(&mut group, k)) {
+        let g = head(&mut group, k);
+        if soft.contains(&g) || lengths[g] < 0.05 * h {
             continue;
         }
         for p in e {
@@ -393,9 +468,40 @@ pub(crate) fn overlaps(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec
     out
 }
 
+/// 2D の範囲に、`f` と `g` が同時に 0 になる点がありうるか。両方が 0 になりうる箱だけを 4 つに分けていき、マスの 1/16 まで
+/// 分けても残れば「ある」。区間演算が使えない式・箱が多すぎる（重なる線がある）ときも「ある」
+pub(crate) fn may_meet(f: &Program, g: &Program, dom: Domain, n: usize) -> bool {
+    use crate::interval::Interval;
+    let may = |b: &[Interval; 3]| [f, g].iter().all(|p| p.vars().len() <= 3 && p.eval_interval(&b[..p.vars().len()]).may_contain_zero());
+    let mut boxes = vec![[Interval::new(dom.lo[0], dom.hi[0]), Interval::new(dom.lo[1], dom.hi[1]), Interval::point(0.0)]];
+    let levels = (16.0 * n.max(2) as f64).log2().ceil() as usize;
+    for _ in 0..levels {
+        let mut next = Vec::with_capacity(4 * boxes.len());
+        for b in &boxes {
+            let (mx, my) = (0.5 * (b[0].lo + b[0].hi), 0.5 * (b[1].lo + b[1].hi));
+            for x in [Interval::new(b[0].lo, mx), Interval::new(mx, b[0].hi)] {
+                for y in [Interval::new(b[1].lo, my), Interval::new(my, b[1].hi)] {
+                    let q = [x, y, b[2]];
+                    if may(&q) {
+                        next.push(q);
+                    }
+                }
+            }
+        }
+        if next.is_empty() {
+            return false;
+        }
+        if next.len() > 4 * n {
+            return true;
+        }
+        boxes = next;
+    }
+    true
+}
+
 /// 点のうち、線分の並び `line` から `near` より離れているもの
 pub(crate) fn off_line(points: Vec<P3>, line: &[f32], near: f64) -> Vec<P3> {
-    let segs: Vec<[P3; 2]> = line.chunks_exact(9).map(|s| [0, 3].map(|k| [crate::origin::abs64(s[k], 0), crate::origin::abs64(s[k + 1], 1), 0.0])).collect();
+    let segs = crate::system::flat_segments(line);
     points
         .into_iter()
         .filter(|p| {

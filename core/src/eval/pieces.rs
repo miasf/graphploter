@@ -208,6 +208,16 @@ impl Program {
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
 
+    /// 命令 `i`（[`Program::view`] の番号）の値を `c` に固定した式
+    pub(crate) fn with_register(&self, i: usize, c: f64) -> Program {
+        let mut b = Builder::like(&self.code);
+        let mut ops = self.code.ops.clone();
+        ops[i] = Op::Const(C::new(c, 0.0));
+        let at = b.append(&ops, &Op::Var);
+        let root = at[self.code.outs[0]];
+        Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
+    }
+
     /// 命令 `i`（[`Program::view`] の番号）の値から `level` を引いた式
     pub(crate) fn register(&self, i: usize, level: f64) -> Program {
         let mut b = Builder::like(&self.code);

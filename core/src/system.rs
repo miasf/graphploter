@@ -150,6 +150,17 @@ pub fn newton_onto_in(progs: &[&Program], points: &[[f64; 3]], h: f64, dims: usi
                 continue;
             }
             let dot = |a: &[f64; 3], b: &[f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            // 式ごとの勾配の大きさが桁違いなら、式を勾配で割ってそろえる（段差の上の点では差分の勾配が 10⁶ になり、λ がもう 1 本の式の
+            // 勾配より大きくなって、点が進まなかった）
+            let (mut f, mut jac) = (f, jac);
+            let sizes: Vec<f64> = jac.iter().map(|r| dot(r, r).sqrt()).collect();
+            let (small, large) = sizes.iter().filter(|s| **s > 0.0).fold((f64::INFINITY, 0.0f64), |(a, b), &s| (a.min(s), b.max(s)));
+            if large > 1e4 * small {
+                for ((r, f), s) in jac.iter_mut().zip(f.iter_mut()).zip(&sizes).filter(|(_, s)| **s > 0.0) {
+                    *f /= s;
+                    r.iter_mut().for_each(|v| *v /= s);
+                }
+            }
             let jjt: Vec<Vec<f64>> = (0..m).map(|r| (0..m).map(|c| dot(&jac[r], &jac[c])).collect()).collect();
             let lambda = 1e-12 * (0..m).map(|r| jjt[r][r]).sum::<f64>();
             let mut a = jjt;
@@ -222,6 +233,7 @@ fn curve_points(f1: &Program, f2: &Program, dom: Domain, n: usize, refine: Refin
     for c in crossings {
         join_at_crossing(f1, f2, &mut keep, &mut out_segs, c, h);
     }
+    crate::attained::tails(f1, f2, &mut keep, &mut out_segs, h);
     (keep, out_segs)
 }
 
@@ -492,7 +504,10 @@ pub fn points_on_curve(progs: &[Program], dom: Domain, n: usize, refine: Refine)
     let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| points.iter().map(|p| p[c]).collect());
     let seeds = sign_changes(&points, &segs, &values_at(&progs[2], &cols));
     let refs: Vec<&Program> = progs.iter().collect();
-    distinct_inside(newton_onto(&refs, &seeds, h).into_iter().flatten(), dom, 3, DISTINCT * h)
+    // 定義域の端で終わる線の端の点は、符号の変わり目にならないので、値で見る
+    let ends = crate::attained::ends_that_solve(&refs, &points, &segs, h);
+    let found = newton_onto(&refs, &seeds, h).into_iter().flatten().filter(|&p| crate::attained::holds(&refs, p, h));
+    distinct_inside(found.chain(ends), dom, 3, DISTINCT * h)
 }
 
 /// 点を、描画側が点とみなす形（同じ点を 2 つと NaN）の曲線のメッシュにする
@@ -652,18 +667,23 @@ fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64
     (cur, step)
 }
 
+/// 2D の線（NaN で区切った点の列）の線分。区切りの NaN の数によらない: 因数ごとの線をつなぐと区切りが 1 つ増えるので、9 個ずつに切ると、
+/// 2 つ目の因数の線が全部ずれて捨てられる（$\sin x\,(y-e^x)=0$ の 2 つ目の因数の交点が無かった）
+pub(crate) fn flat_segments(positions: &[f32]) -> Vec<[[f64; 3]; 2]> {
+    let at = |p: &[f32]| [crate::origin::abs64(p[0], 0), crate::origin::abs64(p[1], 1), 0.0];
+    let points: Vec<&[f32]> = positions.chunks_exact(3).collect();
+    points.split(|p| p.iter().any(|v| !v.is_finite())).flat_map(|run| run.windows(2).map(|w| [at(w[0]), at(w[1])])).collect()
+}
+
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
     let curve = mesh::implicit_curve_2d(f1, dom, n);
     let mut points = Vec::new();
     let mut segs = Vec::new();
-    for s in curve.positions.chunks_exact(9) {
-        if s[..6].iter().all(|v| v.is_finite()) {
-            points.push([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0]);
-            points.push([crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
-            segs.push([points.len() - 2, points.len() - 1]);
-        }
+    for [a, b] in flat_segments(&curve.positions) {
+        points.extend([a, b]);
+        segs.push([points.len() - 2, points.len() - 1]);
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let g = values_of(f2)(&points);

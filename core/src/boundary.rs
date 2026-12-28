@@ -768,7 +768,7 @@ impl SetScene {
         self.eps = self
             .values(&pts)
             .iter()
-            .map(|v| (TOLERANCE * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300))
+            .map(|v| (TOLERANCE * crate::mesh::typical_size(v)).max(1e-300))
             .collect();
         self.size = (0..d).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
         self.nudged = self.atoms.iter().map(|a| a.g.nudged()).collect();

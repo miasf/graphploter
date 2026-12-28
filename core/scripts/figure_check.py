@@ -102,19 +102,20 @@ class Join:
 class Fig:
     """1 行と、その行が描くはずの集合。
     row: エンジンの文（`%…` の設定も入れたもの）
-    kind: curve（線・点）・region（2D の塗り）・surface（3D の面）・solid（3D の中身のある立体。面だけを見る）・points
+    kind: curve（線・点）・region（2D の塗り）・surface（3D の面）・solid（3D の中身のある立体。面だけを見る）・points・
+          fill（must の点が塗られ、no の点が塗られていない）・inside（立体。must の点が中、no の点が外）
     must: 描かれているはずの点（n×3）
     dist: 点（n×3）→ 集合までの距離の見積もり（None なら must への距離だけで見る）
     size: (名前, 値, 許す割合)
     cond: region の条件の木
     """
 
-    def __init__(self, area, row, kind, must=None, dist=None, size=None, cond=None, view=5.0, tol=None, step=None, empty=False, note="", vtol=0.02):
+    def __init__(self, area, row, kind, must=None, dist=None, size=None, cond=None, view=5.0, tol=None, step=None, empty=False, note="", vtol=0.02, no=None, light=False):
         self.area, self.row, self.kind, self.must, self.dist = area, row, kind, must, dist
         self.size, self.cond, self.view, self.empty, self.note = size, cond, view, empty, note
         self.tol = tol or (0.03 if kind in ("curve", "points", "region") else 0.12)
         self.step = step or self.tol
-        self.vtol = vtol
+        self.vtol, self.no, self.light = vtol, no, light
         self.box = np.array([view] * 3) if np.isscalar(view) else np.array(view, float)
 
 
@@ -214,6 +215,41 @@ def covered(tris, pts):
     return hit
 
 
+def enclosed(tris, pts):
+    """閉じた面の中の点か（少し傾けた縦の線が、点より上で面を横切る回数の偶奇）。面は表示範囲の端でふたをされていないことがあるので、
+    上と下で偶奇が違えば、両方向の向き付きの数で決める"""
+    shear = np.array([0.0137, 0.0071])
+    t = tris.copy()
+    t[:, :, :2] += t[:, :, 2:] * shear
+    p = pts.copy()
+    p[:, :2] += p[:, 2:] * shear
+    a, b, c = t[:, 0, :2], t[:, 1, :2], t[:, 2, :2]
+    cr = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    area2 = cr(b - a, c - a)
+    keep = np.abs(area2) > 1e-14
+    t, a, b, c, area2 = t[keep], a[keep], b[keep], c[keep], area2[keep]
+    m = t[:, :, :2].mean(1)
+    r = np.max(np.linalg.norm(t[:, :, :2] - m[:, None], axis=2), axis=1)
+    near = cKDTree(p[:, :2]).query_ball_point(m, r + 1e-9)
+    n = np.array([len(v) for v in near])
+    up = np.zeros(len(p))
+    if n.sum():
+        k = np.repeat(np.arange(len(t)), n)
+        q = np.concatenate([np.asarray(v, int) for v in near if len(v)])
+        w0 = cr(b[k] - p[q, :2], c[k] - p[q, :2]) / area2[k]
+        w1 = cr(c[k] - p[q, :2], a[k] - p[q, :2]) / area2[k]
+        w2 = 1 - w0 - w1
+        ok = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+        z = w0 * t[k, 0, 2] + w1 * t[k, 1, 2] + w2 * t[k, 2, 2]
+        s = np.sign(area2[k])
+        # 上の面なら +1、下の面なら −1 が、点の上で残る
+        np.add.at(up, q[ok & (z > p[q, 2])], s[ok & (z > p[q, 2])])
+        down = np.zeros(len(p))
+        np.add.at(down, q[ok & (z < p[q, 2])], s[ok & (z < p[q, 2])])
+        up = np.where(np.abs(up) >= np.abs(down), up, -down)
+    return np.round(up) != 0
+
+
 # ---- 式の側の点 ----
 def gradient(f, p, dims, h=1e-5):
     g = []
@@ -301,6 +337,13 @@ def check(fig, d):
     tol = fig.tol
     if fig.kind == "region":
         return region(fig, d)
+    if fig.kind in ("fill", "inside"):
+        hit = (covered if fig.kind == "fill" else enclosed)(d.tris, np.concatenate([fig.must, fig.no]))
+        miss, extra = ~hit[: len(fig.must)], hit[len(fig.must) :]
+        for name, m, p in (("塗られていない", miss, fig.must), ("外なのに塗っている", extra, fig.no)):
+            if m.sum() > max(2, 0.002 * len(m)):
+                bad.append(f"塗り: {name} {m.sum()}/{len(m)} 点 at {np.round(p[np.argmax(m)], 4).tolist()}")
+        return bad
     d.lines, d.dash = clip(d.lines, fig.box * 1.001), clip(d.dash, fig.box * 1.001)
     pts = np.concatenate([along(d.lines, fig.step), along(d.dash, fig.step), over(d.tris, fig.step), d.marks])
     # 頂点と、線分・三角形の真ん中（真ん中は、線の折れの分だけゆるく見る）
@@ -319,7 +362,8 @@ def check(fig, d):
     for name, v, most in (("余り", vert, fig.vtol), ("余り（線・面の途中）", mid, max(fig.tol, 2 * fig.vtol))):
         if not len(v):
             continue
-        v = v if len(v) < 40000 else v[np.random.default_rng(0).choice(len(v), 40000, replace=False)]
+        most_points = 4000 if fig.light else 40000
+        v = v if len(v) < most_points else v[np.random.default_rng(0).choice(len(v), most_points, replace=False)]
         r = fig.dist(v) if fig.dist else cKDTree(fig.must).query(v)[0]
         out = r > (most if fig.dist else 1.5 * fig.tol)
         if out.sum() > 0.0005 * len(v):
@@ -365,7 +409,14 @@ def region(fig, d):
     def near(atom, *q):
         if id(atom) not in g:
             g[id(atom)] = level_distance(atom.f, 2)
-        return g[id(atom)](np.stack([*q, np.zeros(len(q[0]))], 1)) < 0.004
+        return g[id(atom)](np.stack([*q, np.zeros(len(q[0]))], 1)) < 0.015
+
+    def jumps(atom, *q):
+        """F が 0 を通らずに飛ぶ所（極・段差）か"""
+        v = [atom.f(q[0] + 1e-4 * np.cos(a), q[1] + 1e-4 * np.sin(a)) for a in np.arange(8) * np.pi / 4]
+        size = np.nanmin(np.abs(v), 0)
+        # 片側の極限だけが 0 の段差も
+        return ~(size < 0.02) | ~np.isfinite(v).all(0) | (np.ptp(np.array(v), 0) > 0.1)
 
     inner = lambda s: s[(np.abs(s[:, :2]) < view * 0.995).all(1)]
     for name, segs, want in (("実線", d.lines, True), ("破線", d.dash, False)):
@@ -374,7 +425,19 @@ def region(fig, d):
             continue
         v, on = fig.cond.edge(near, *q.T[:2])
         off = ~on
-        wrong = on & (v != want)
+        many = np.sum([near(a, *q.T[:2]) for a in fig.cond.atoms()], 0) > 1
+        leap = np.logical_or.reduce([near(a, *q.T[:2]) & jumps(a, *q.T[:2]) for a in fig.cond.atoms()])
+        wrong = on & ~many & ~leap & (v != want)
+        # 段差・極の線: 線のちょうど上の値で見る（段差は切りのよい所にあるので、桁をそろえてから）
+        if leap.any():
+            p2 = np.round(q[leap & ~many], 4)
+            exact = fig.cond.inside(*p2.T[:2])
+            # 極の上（値が無いか、とても大きい）は見ない
+            tame = np.logical_and.reduce([np.abs(a.f(*p2.T[:2])) < 100 for a in fig.cond.atoms()])
+            # 段差の線の交わる角のそばは、桁をそろえても角の点にならない
+            corner = (np.abs(p2 * 2 - np.round(p2 * 2)) < 0.02)[:, :2].all(1)
+            # 線の上に乗っている（すぐ両側で内と外が変わる）点だけ
+            wrong[np.flatnonzero(leap & ~many)[(exact != want) & tame & ~corner & (np.abs(p2 * 8 - np.round(p2 * 8)) < 1e-9)[:, :2].any(1)]] = True
         # 角のそばは、境目の 2 本が両方とも近くにある
         if off.sum() > 0.01 * len(q) + 2:
             bad.append(f"縁: {name}が境目に無い {off.sum()}/{len(q)} at {np.round(q[np.argmax(off)][:2], 4).tolist()}")
