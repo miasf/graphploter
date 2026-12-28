@@ -134,8 +134,18 @@ fn merged(list: Pairs) -> Pairs {
     done
 }
 
-/// 核を $\sum a_r(x)b_r(y)$ に分ける
-fn separate(t: &Term) -> Option<Pairs> {
+/// $x\ge0,\ y\ge0$ のとき、負にならないと式の形で分かるか
+fn never_negative(t: &Term) -> bool {
+    match t {
+        Term::Sym(_) => true,
+        Term::Mul(v) | Term::Add(v) => v.iter().all(never_negative),
+        Term::Pow(b, _) => never_negative(b),
+        t => crate::exact::term::is_positive_number(t),
+    }
+}
+
+/// 核を $\sum a_r(x)b_r(y)$ に分ける。`right` は、区間が 0 以上の側にあるか
+fn separate(t: &Term, right: bool) -> Option<Pairs> {
     if crate::exact::exhausted() {
         return None;
     }
@@ -150,14 +160,14 @@ fn separate(t: &Term) -> Option<Pairs> {
         Term::Add(v) => {
             let mut out = Vec::new();
             for i in v {
-                out.extend(separate(i)?);
+                out.extend(separate(i, right)?);
             }
             Some(merged(out))
         }
         Term::Mul(v) => {
             let mut out = vec![(Term::one(), Term::one())];
             for i in v {
-                out = product(&out, &separate(i)?);
+                out = product(&out, &separate(i, right)?);
             }
             Some(out)
         }
@@ -168,8 +178,14 @@ fn separate(t: &Term) -> Option<Pairs> {
                 let (p, q) = sum_of(e).filter(|_| positive)?;
                 return Some(vec![(pow((**b).clone(), p), pow((**b).clone(), q))]);
             }
+            let base = separate(b, right)?;
+            // √(xy) = √x√y（どちらも負にならないとき）
+            if let ([(p, q)], true) = (base.as_slice(), right && e.is_number()) {
+                if never_negative(p) && never_negative(q) {
+                    return Some(vec![(pow(p.clone(), (**e).clone()), pow(q.clone(), (**e).clone()))]);
+                }
+            }
             let k = e.as_rat().and_then(crate::exact::num::as_int).and_then(|k| i64::try_from(&k).ok())?;
-            let base = separate(b)?;
             if let [(p, q)] = base.as_slice() {
                 return Some(vec![(pow(p.clone(), Term::int(k)), pow(q.clone(), Term::int(k)))]);
             }
@@ -222,7 +238,7 @@ fn in_y(t: &Term) -> Term {
 pub(super) fn parts(f: &Found, params: &Params) -> Option<Parts> {
     crate::exact::with_work_limit(WORK, || {
         let k = term(&f.eq.kernel, params)?;
-        let pairs = separate(&k)?;
+        let pairs = separate(&k, f.ends.0 >= 0.0)?;
         if pairs.iter().any(|(a, b)| a.has_division_by_zero() || b.has_division_by_zero()) {
             return None;
         }

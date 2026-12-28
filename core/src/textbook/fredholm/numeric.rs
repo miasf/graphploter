@@ -2,6 +2,7 @@
 //!
 //! - 解は小区間ごとの多項式。点の数は 4 → 8 → 16 → …（途中から小区間を半分ずつに）。芯は `fieldnum::fredholm`
 //! - 残差 $g+\lambda\int Ku-u$ は、**解くのに使っていない点**で、別の点の数の積分で測る。点を増やしても小さくならなければ、解を出さない
+//! - 端や対角で値・傾きが限りなく大きくなる式（$\ln\lvert x-y\rvert$・$x^y$）は、小区間を端へ、積分を折れ目へ向かって細かく切った形でも解く
 //! - 核の折れ目（$\lvert x-y\rvert$ の $y=x$）は、式の中の abs・min・sign・根号の中身の 0 から探し、積分をそこで切る
 //! - $\lambda$ が固有値の逆数にとても近いと、わずかな丸めで答えが変わる。数値では、解が無い・決まらない・大きな解がある、を見分けられないと書く
 
@@ -38,6 +39,8 @@ pub(crate) struct Near {
     pub growth: f64,
     /// 解の大きさ（残差を測った点での最大）
     pub size: f64,
+    /// 端と折れ目へ向かって細かく切ったか
+    pub graded: bool,
     /// 残差を測った点の数
     pub probes: usize,
     /// エンジンの文（区間ごとの多項式）
@@ -97,7 +100,10 @@ fn zeros(f: &dyn Fn(&[f64]) -> Vec<f64>, a: f64, b: f64, out: &mut Vec<f64>) {
                 let m = (p + q) / 2.0;
                 if f(&[m])[0] * low > 0.0 { p = m } else { q = m }
             }
-            out.push((p + q) / 2.0);
+            // 丸めで隣の数にずれないよう、値がいちばん 0 に近いもの
+            let near = [p, (p + q) / 2.0, q];
+            let v = f(&near);
+            out.push((0..3).min_by(|i, j| v[*i].abs().total_cmp(&v[*j].abs())).map_or(p, |i| near[i]));
         }
         // 触れるだけの 0（√((x−y)²) など）
         if k > 0 && k + 1 < SCAN && v[k - 1] * v[k + 1] > 0.0 && v[k].abs() <= v[k - 1].abs() && v[k].abs() <= v[k + 1].abs() && v[k] != 0.0 {
@@ -154,23 +160,42 @@ pub(crate) fn breaks(f: &Found) -> Vec<f64> {
 pub(crate) fn with_kernel<T>(f: &Found, go: impl FnOnce(&Kernel, &dyn Fn(&[f64], &mut [f64])) -> T) -> T {
     let value = |xs: &[f64], ys: &[f64], out: &mut [f64]| f.kernel.eval_batch_real(&[xs, ys], out);
     let free = |xs: &[f64], out: &mut [f64]| f.free.eval_batch_real(&[xs], out);
-    go(&Kernel { value: &value, cuts: &|x| cuts(f, x) }, &free)
+    let grade = if matches!(&f.answer, Answer::Near(n) if n.graded) { GRADE } else { 0 };
+    go(&Kernel { value: &value, cuts: &|x| cuts(f, x), grade }, &free)
 }
+
+/// 折れ目へ向かって積分を細かく切る回数（$3^{-30}\approx5\times10^{-15}$）と、端へ向かって小区間を切る回数
+const GRADE: usize = 30;
+const LEVELS: usize = 18;
 
 /// 近似で解く
 pub(super) fn answer(f: &Found) -> Result<Answer, String> {
     let whole = breaks(f);
-    // 小区間を半分に分ける回数と、小区間ごとの点の数
-    let steps = [(0, 4), (0, 8), (0, 16), (1, 16), (2, 16), (3, 16), (4, 16)];
+    // 小区間を半分に分ける回数と、小区間ごとの点の数。None は、端と折れ目へ向かって細かく切る形
+    let steps = [Some((0, 4)), Some((0, 8)), Some((0, 16)), Some((1, 16)), Some((2, 16)), None, Some((3, 16)), Some((4, 16))];
     let mut best: Option<(f64, Near, f64)> = None;
-    let mut tried = Vec::new();
+    let mut tried: Vec<(usize, f64)> = Vec::new();
     with_kernel(f, |k, g| {
-        for (halves, degree) in steps {
-            let mut at = whole.clone();
-            for _ in 0..halves {
-                at = at.windows(2).flat_map(|w| [w[0], (w[0] + w[1]) / 2.0]).chain([f.ends.1]).collect();
+        for step in steps {
+            // 点を 2 倍にして残差がぐんと減っているなら、細かく切る形は試さずに続ける
+            if step.is_none() && tried.len() >= 2 && tried[tried.len() - 1].1 < 0.02 * tried[tried.len() - 2].1 {
+                continue;
             }
+            let mut at = whole.clone();
+            let degree = match step {
+                Some((halves, degree)) => {
+                    for _ in 0..halves {
+                        at = at.windows(2).flat_map(|w| [w[0], (w[0] + w[1]) / 2.0]).chain([f.ends.1]).collect();
+                    }
+                    degree
+                }
+                None => {
+                    at = fredholm::graded(&at, LEVELS);
+                    12
+                }
+            };
             let basis = Basis { breaks: at, degree };
+            let k = &Kernel { value: k.value, cuts: k.cuts, grade: if step.is_none() { GRADE } else { 0 } };
             let Some(s) = fredholm::solve(k, g, f.lambda, &basis) else {
                 tried.push((basis.len(), f64::INFINITY));
                 continue;
@@ -183,13 +208,14 @@ pub(super) fn answer(f: &Found) -> Result<Answer, String> {
             // もう減らなくなったら（丸めの底）、それまでのいちばんよいもの
             let settled = !better && best.as_ref().is_some_and(|b| b.0 < 1e-9);
             if better {
-                best = Some((r / size, Near { growth: s.growth, size, probes: at.len(), basis, c: s.c, tried: Vec::new(), text: String::new() }, s.growth));
+                best = Some((r / size, Near { graded: step.is_none(), growth: s.growth, size, probes: at.len(), basis, c: s.c, tried: Vec::new(), text: String::new() }, s.growth));
             }
-            if settled || best.as_ref().is_some_and(|b| b.0 <= GOAL) {
+            if settled || best.as_ref().is_some_and(|b| b.0 <= GOAL) || step.is_none() && best.as_ref().is_some_and(|b| b.0 < 1e-7) {
                 break;
             }
         }
     });
+    tried.sort_by_key(|t| t.0);
     let near_singular = || Answer::Unsure { why: "λ が固有値の逆数にちょうど重なるか、とても近い。わずかな丸めで答えが変わるので、解が無い・1 つに決まらない・大きな解がある、のどれかを数値では決められません".into() };
     match best {
         Some((_, _, growth)) if growth > STIFF => Ok(near_singular()),

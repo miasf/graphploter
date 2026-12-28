@@ -225,7 +225,7 @@ fn product(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
     let u = solution(f, row)?;
     let (name, x, y) = (&f.eq.unknown, &f.eq.var, &f.eq.dummy);
     let x0 = row.settings.number("ikX", (a + b) / 2.0).clamp(a, b);
-    s.kind = format!("{y} ↦ K({x}₀, {y}){name}({y}) の符号つき面積（{x}₀ = {}）", numeric::number(x0));
+    s.kind = format!("{y} ↦ K({x}₀, {y}){name}({y}) の符号つき面積（{x}₀ = {}{}）", numeric::number(x0), if row.flat { format!("、横は {y}") } else { String::new() });
     // 3D では、核の曲面の上の x = x₀ の面に立てる
     let at = |y: f64, h: f64| -> P3 { if row.flat { [y, h, 0.0] } else { row.place(&[x0, y, h]) } };
     let mut ys = along(a, b, POINTS);

@@ -41,6 +41,8 @@ pub fn gauss(n: usize) -> Vec<(f64, f64)> {
 pub struct Kernel<'a> {
     pub value: &'a dyn Fn(&[f64], &[f64], &mut [f64]),
     pub cuts: &'a dyn Fn(f64) -> Vec<f64>,
+    /// 折れ目へ向かって 1/3 ずつ細かく切る回数（$\ln\lvert x-y\rvert$ のように、折れ目で値が限りなく大きくなる核。0 なら切るだけ）
+    pub grade: usize,
 }
 
 /// 小区間ごとのルジャンドル多項式の基底
@@ -147,13 +149,37 @@ fn spread(rule: &[(f64, f64)], c: f64, d: f64) -> Vec<(f64, f64)> {
     rule.iter().map(|(t, w)| ((c + d) / 2.0 + (d - c) / 2.0 * t, w * (d - c) / 2.0)).collect()
 }
 
-/// 端 `ends` の間を、`cuts` で分けた区間
-fn between(c: f64, d: f64, cuts: &[f64]) -> Vec<(f64, f64)> {
+/// 端 `ends` の間を、`cuts` で分けた区間（`grade` 回、折れ目へ向かって細かく）
+fn between(c: f64, d: f64, cuts: &[f64], grade: usize) -> Vec<(f64, f64)> {
     let mut at = vec![c];
     at.extend(cuts.iter().copied().filter(|y| *y > c && *y < d));
     at.push(d);
+    let size = d - c;
+    // すぐ隣の小区間にある折れ目も
+    for y in cuts.iter().filter(|_| grade > 0).filter(|y| **y > c - size && **y < d + size) {
+        let mut step = size;
+        for _ in 0..grade {
+            step /= 3.0;
+            at.extend([y - step, y + step].into_iter().filter(|p| *p > c && *p < d));
+        }
+    }
     at.sort_by(f64::total_cmp);
     at.windows(2).filter(|w| w[1] > w[0]).map(|w| (w[0], w[1])).collect()
+}
+
+/// 端の列の、どの区間も両端へ向かって 1/3 ずつ `levels` 回細かく切ったもの（端で傾きが限りなく大きくなる解を、短い小区間で表す）
+pub fn graded(breaks: &[f64], levels: usize) -> Vec<f64> {
+    let mut out = breaks.to_vec();
+    for w in breaks.windows(2) {
+        let mut step = w[1] - w[0];
+        for _ in 0..levels {
+            step /= 3.0;
+            out.extend([w[0] + step, w[1] - step]);
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|p, q| (*p - *q).abs() <= 1e-13 * (breaks[breaks.len() - 1] - breaks[0]));
+    out
 }
 
 /// $\int_a^bK(x_i,y)\varphi_j(y)\,dy$（行の順）。1 つの切れ端に `points` 個のガウスの点
@@ -164,7 +190,7 @@ pub fn rows(k: &Kernel, basis: &Basis, xs: &[f64], points: usize) -> Vec<f64> {
     for (i, x) in xs.iter().enumerate() {
         let cuts = (k.cuts)(*x);
         for (p, ends) in basis.breaks.windows(2).enumerate() {
-            for (c, d) in between(ends[0], ends[1], &cuts) {
+            for (c, d) in between(ends[0], ends[1], &cuts, k.grade) {
                 for (y, w) in spread(&rule, c, d) {
                     at.push((i, p, w));
                     left.push(*x);
@@ -175,6 +201,13 @@ pub fn rows(k: &Kernel, basis: &Basis, xs: &[f64], points: usize) -> Vec<f64> {
     }
     let mut v = vec![0.0; at.len()];
     (k.value)(&left, &right, &mut v);
+    // 折れ目のすぐ隣で、丸めて折れ目そのものになった点の値（ln 0 など）は使わない。重みは区間の 10⁻¹⁴ 倍ほどしかない
+    let whole = basis.breaks[basis.breaks.len() - 1] - basis.breaks[0];
+    for j in 0..v.len() {
+        if !v[j].is_finite() && at[j].2 < 1e-13 * whole && (k.cuts)(left[j]).iter().any(|c| (c - right[j]).abs() <= 1e-13 * whole) {
+            v[j] = 0.0;
+        }
+    }
     let mut out = vec![0.0; xs.len() * n];
     for (j, (i, p, w)) in at.iter().enumerate() {
         for (m, b) in basis.at(*p, right[j]).iter().enumerate() {
@@ -364,7 +397,7 @@ mod tests {
     /// $u=1+\int_0^1\min(x,y)u(y)dy$ は $u''=-u,\ u(0)=1,\ u'(1)=0$: $\cos x+\tan1\sin x$
     #[test]
     fn the_smaller_of_two_against_its_differential_equation() {
-        let k = Kernel { value: &least, cuts: &|x| vec![x] };
+        let k = Kernel { value: &least, cuts: &|x| vec![x], grade: 0 };
         let g = |_: &[f64], out: &mut [f64]| out.fill(1.0);
         let b = whole(16);
         let u = solve(&k, &g, 1.0, &b).unwrap();
@@ -374,7 +407,7 @@ mod tests {
         }
         assert!(residual(&k, &g, 1.0, &b, &u.c, &probes(&b)) < 1e-12);
         // 折れ目で切らないと、残差は小さくならない（切る意味の確かめ）
-        let blind = Kernel { value: &least, cuts: &|_| Vec::new() };
+        let blind = Kernel { value: &least, cuts: &|_| Vec::new(), grade: 0 };
         assert!(residual(&blind, &g, 1.0, &b, &u.c, &probes(&b)) > 1e-6);
         // 冪の係数に直しても同じ
         let p = &b.powers(&u.c)[0];
@@ -386,7 +419,7 @@ mod tests {
     /// 固有値は 1/((r−1/2)²π²)、固有関数は √2 sin((r−1/2)πx)
     #[test]
     fn singular_values_of_the_smaller_of_two() {
-        let k = Kernel { value: &least, cuts: &|x| vec![x] };
+        let k = Kernel { value: &least, cuts: &|x| vec![x], grade: 0 };
         let b = whole(24);
         let m = matrix(&k, &b);
         let d = singular(&b, &m).unwrap();
@@ -407,7 +440,7 @@ mod tests {
     #[test]
     fn a_kernel_that_is_not_symmetric() {
         let value = |x: &[f64], y: &[f64], out: &mut [f64]| out.iter_mut().enumerate().for_each(|(i, o)| *o = x[i] * y[i] * y[i]);
-        let k = Kernel { value: &value, cuts: &|_| Vec::new() };
+        let k = Kernel { value: &value, cuts: &|_| Vec::new(), grade: 0 };
         let b = whole(6);
         let m = matrix(&k, &b);
         let d = singular(&b, &m).unwrap();
@@ -422,7 +455,7 @@ mod tests {
     /// 小区間を分けても同じ。折れた g は、折れ目を小区間の端にすれば正しい
     #[test]
     fn a_bent_right_side() {
-        let k = Kernel { value: &|_, _, out| out.fill(1.0), cuts: &|_| Vec::new() };
+        let k = Kernel { value: &|_, _, out| out.fill(1.0), cuts: &|_| Vec::new(), grade: 0 };
         let g = |x: &[f64], out: &mut [f64]| out.iter_mut().zip(x).for_each(|(o, x)| *o = (x - 0.25).abs());
         let b = Basis { breaks: vec![0.0, 0.25, 1.0], degree: 4 };
         let u = solve(&k, &g, 0.5, &b).unwrap();
@@ -432,10 +465,36 @@ mod tests {
         }
     }
 
+    /// 対角で限りなく大きくなる核: ∫₀¹ln|x−y|dy = x ln x + (1−x)ln(1−x) − 1
+    #[test]
+    fn a_kernel_that_grows_on_the_diagonal() {
+        let value = |x: &[f64], y: &[f64], out: &mut [f64]| out.iter_mut().enumerate().for_each(|(i, o)| *o = (x[i] - y[i]).abs().ln());
+        let one = |_: &[f64], out: &mut [f64]| out.fill(1.0);
+        let b = Basis { breaks: graded(&[0.0, 1.0], 6), degree: 8 };
+        let k = Kernel { value: &value, cuts: &|x| vec![x], grade: 24 };
+        let c = b.project(&one);
+        for x in [0.02f64, 0.3, 0.71] {
+            let got: f64 = rows(&k, &b, &[x], 14).iter().zip(&c).map(|(t, c)| t * c).sum();
+            assert!((got - x * x.ln() - (1.0 - x) * (1.0 - x).ln() + 1.0).abs() < 1e-11, "{x}: {got}");
+        }
+    }
+
+    /// 折れ目が丸めで 2 つに分かれて見つかっても、対角の無限大に当たらない
+    #[test]
+    fn cuts_that_split_by_rounding() {
+        let value = |x: &[f64], y: &[f64], out: &mut [f64]| out.iter_mut().enumerate().for_each(|(i, o)| *o = (x[i] - y[i]).abs().ln());
+        let one = |_: &[f64], out: &mut [f64]| out.fill(1.0);
+        for (grade, breaks) in [(0, vec![0.0, 1.0]), (30, graded(&[0.0, 1.0], 6))] {
+            let k = Kernel { value: &value, cuts: &|x| vec![x, x * (1.0 + 2.3e-16), x + 1e-15], grade };
+            let u = solve(&k, &one, 1.0, &Basis { breaks, degree: 8 }).unwrap();
+            assert!(u.growth < 10.0);
+        }
+    }
+
     /// λ = 2 のとき K = 1 のくり返しは 2 倍ずつ離れるが、解は 1/(1 − 2) = −1
     #[test]
     fn iterations_leave_although_a_solution_exists() {
-        let k = Kernel { value: &|_, _, out| out.fill(1.0), cuts: &|_| Vec::new() };
+        let k = Kernel { value: &|_, _, out| out.fill(1.0), cuts: &|_| Vec::new(), grade: 0 };
         let g = |_: &[f64], out: &mut [f64]| out.fill(1.0);
         let b = whole(3);
         let u = solve(&k, &g, 2.0, &b).unwrap();

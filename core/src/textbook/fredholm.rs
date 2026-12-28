@@ -368,7 +368,8 @@ fn equation(line: &str, sheet: &Sheet) -> Result<Equation, Miss> {
         Some((e, d)) => (e, Some(d.to_string())),
         None => (*right, None),
     };
-    if domain.is_none() && right.contains(['<', '>', '≤', '≥', '≠', '∈']) {
+    // 場合分けの条件（括弧の中）の < はよい
+    if !crate::views::set_of_sets::outside(right, |c| "<>≤≥≠∈".contains(c)).is_empty() {
         return Err(Miss::Other);
     }
     // 未知の関数: 両辺に 2 つの文字で現れる、ほかの行で決めていない名前。左が u(x) だけなら、それ

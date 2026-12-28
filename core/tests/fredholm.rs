@@ -159,7 +159,7 @@ fn equations_that_are_not_linear_are_refused() {
     says(&["u(x)=1+@int(y,0,1)(u(1-y))"], &["誤り", "u(y) の形"]);
     // 積分の外の u(x) が打ち消し合えば、第 1 種
     says(&["u(x)=u(x)+x+@int(y,0,1)(x y u(y))"], &["誤り", "第 1 種"]);
-    says(&["u(x)=1+@int(y,0,1)((u(y))/(sqrt( abs(x-y))))"], &["誤り", "残差が小さくならない"]);
+    says(&["u(x)=1+@int(y,0,1)((u(y))/( abs(x-y)))"], &["誤り", "残差が小さくならない"]);
     // 上の端が動くものは、今までどおり微分方程式に
     says(&["u(x)=2x^(2)+@int(y,0,x)((x-y)u(y))"], &["微分して"]);
 }
@@ -334,4 +334,28 @@ fn a_small_picture_can_be_zoomed() {
     let mut near = s.clone();
     near.view = [-0.2, 1.6, -0.2, 2.0, -1.0, 1.0];
     assert!(near.scene(0).actions.is_empty(), "{:?}", near.scene(0).actions);
+}
+
+/// 場合分けの核 G(x, y)（u″ = −u − … の境界値問題の核）・場合分けの右辺・負にならない根号の積
+#[test]
+fn kernels_by_cases_and_roots() {
+    // min(x, y) を場合分けで書いた形
+    all(&["u(x)=1+@int(y,0,1)(@cases(y, y<x; x, y>=x) u(y))"], &[("abs(u(1/2)-cos (1/2)-tan (1)sin (1/2))<10^(-8)", true), ("u(1/2)>2", false)]);
+    // u = x + ∫Gu、G = y(1−x)（y < x）・x(1−y): u″ = −u, u(0) = 0, u(1) = 1 で sin x/sin 1
+    all(&["G(x,y)=@cases(y(1-x),y<x;x(1-y),y>=x)", "u(x)=x+@int(y,0,1)(G(x,y)u(y))"], &[("abs(u(1/2)-(sin (1/2))/(sin (1)))<10^(-8)", true), ("u(1/2)>3/5", false)]);
+    // 1（x < 1/2）+ x∫yu: ∫yu = (1/8)/(1 − 1/3) = 3/16
+    all(&["u(x)= @cases(1, x<((1)/(2)); 0, x>=((1)/(2))) + @int(y,0,1)(x y u(y))"], &[("abs(u(3/4)-9/64)<10^(-8)", true), ("abs(u(1/4)-67/64)<10^(-8)", true), ("u(3/4)=3/4", false)]);
+    // √(xy): c = ∫√y(1 + c√y) = 2/3 + c/2 = 4/3
+    all(&["u(x)=1+@int(y,0,1)(sqrt(x y)u(y))"], &[("u(1/4)=5/3", true), ("u(1)=7/3", true), ("u(1)=2", false)]);
+}
+
+/// 対角で限りなく大きくなる核。値は、特異点を引き算する別の求積と比べた
+#[test]
+fn weakly_singular_kernels() {
+    let ln = "u(x)=1+@int(y,0,1)(ln abs(x-y)u(y))";
+    says(&[ln], &["近似", "残差は最大"]);
+    all(&[ln], &[("abs(u(3/4)-0.3832254)<10^(-4)", true), ("abs(u(1/4)-u(3/4))<10^(-4)", true), ("abs(u(1/4)-u(1/2))<10^(-3)", false)]);
+    all(&["u(x)=1+@int(y,0,1)((u(y))/(sqrt( abs(x-y))))"], &[("abs(u(3/4)+0.464197)<10^(-4)", true), ("u(3/4)>0", false)]);
+    // 端の近くでとてもゆっくり変わる解（1/ln x のような形）は、残差が小さくならないので断る
+    says(&["u(x)=1+@int(y,0,1)(x^(y)u(y))"], &["誤り", "残差が小さくならない"]);
 }
