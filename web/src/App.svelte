@@ -8,7 +8,7 @@
   import { requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { definesStar, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -3988,9 +3988,19 @@
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
   const engineText = new Map<string, string | null>()
+  /** a*b=a-b の行があれば、シートの * はその演算（文書 43） */
+  const starOperation = $derived(definesStar(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)))
+  let starRead = false
+  $effect.pre(() => {
+    setStarOperation(starOperation)
+    if (starRead === starOperation) return
+    starRead = starOperation
+    untrack(() => { for (const it of items) if (it.latex.includes('*')) schedule(it, 0) })
+  })
   function engineTextOf(latex: string, view?: ViewSettings): string | null {
+    setStarOperation(starOperation)
     // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
-    const key = `${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    const key = `${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
     let t = engineText.get(key)
     if (t === undefined) {
       try {
