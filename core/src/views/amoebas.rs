@@ -71,6 +71,7 @@ pub(crate) fn report(source: &str) -> Option<crate::exact::Report> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(k) = row.source.strip_prefix(HEAD).and_then(|r| r.strip_suffix(')')).and_then(|k| k.parse::<usize>().ok()) else { return Ok(folded(row).map_or(Shaped::No, Shaped::Over)) };
     let Some(r) = READ.with(|r| r.borrow().get(k).cloned()) else { return Err("内部エラー: 像の行の読みがありません".into()) };
+    r.uses.iter().for_each(|n| crate::expand::note_used(n));
     if let Some(why) = r.wrong {
         return Err(why);
     }

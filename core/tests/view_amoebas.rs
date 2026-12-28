@@ -204,6 +204,18 @@ fn membership() {
     assert!(s.clone().param("s", 0.5).kind(1).contains("真") && s.param("s", 0.8).kind(1).contains("偽"));
 }
 
+/// 使った行の名前を知らせる（その行を直したら、この行も計算し直す）
+#[test]
+fn rows_tell_what_they_use() {
+    let used = |rows: &[&str]| Sheet::new(rows).read(rows.len() - 1).unwrap().used;
+    let a = "A= ⦃( ln abs(z), ln abs(w))∣(z,w)∈ℂ^(2),z+w=1⦄";
+    assert!(used(&[a, "(2,0)∈A"]).contains(&"A".to_string()));
+    assert!(used(&["V= ⦃(z,w)∈ℂ^(2)∣z+w=1⦄", "{amoeba} (V)"]).contains(&"V".to_string()));
+    assert!(used(&["f(z,w)=z+w-1", "{amoeba} (f)"]).contains(&"f".to_string()));
+    assert!(used(&["f(z,w)=1+z+w", "p=(1,2)", "{termpolygon} (f,p)"]).contains(&"p".to_string()));
+    assert!(!used(&[a, "{amoeba} (z+w-1)"]).contains(&"A".to_string()));
+}
+
 /// 図に出ない解（z = 0・w = 0）
 #[test]
 fn solutions_on_the_axes_are_told() {

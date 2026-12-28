@@ -7,6 +7,7 @@ use crate::functions::Func;
 use crate::generic::body::Scan;
 use crate::parser::{BinOp, Expr, Rel};
 use num_complex::Complex64 as C;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 /// 画面が、組の行に渡すほかの等式の行の頭（`web/src/lib/logImages.ts`）
@@ -41,6 +42,8 @@ pub(super) struct Reading {
     pub at: Option<[String; 2]>,
     /// 点 `at` が像に入るか（∈ なら真・∉ なら偽）を聞く行
     pub member: Option<bool>,
+    /// 中身を読んだ、ほかの行の名前（その行を直したら、この行も計算し直す）
+    pub uses: Vec<String>,
     /// 読めない理由
     pub wrong: Option<String>,
 }
@@ -151,12 +154,14 @@ pub(super) struct Book<'a> {
     under: Vec<String>,
     /// 範囲の行 `@within(z)…`
     within: Vec<String>,
+    /// [`Book::define`] が中身を返した名前
+    used: RefCell<Vec<String>>,
     params: &'a Params,
 }
 
 impl<'a> Book<'a> {
     pub fn new(src: &str, params: &'a Params) -> Book<'a> {
-        let mut b = Book { lines: Vec::new(), under: Vec::new(), within: Vec::new(), params };
+        let mut b = Book { lines: Vec::new(), under: Vec::new(), within: Vec::new(), used: RefCell::default(), params };
         for l in src.lines().map(str::trim).filter(|l| !l.is_empty()) {
             if let Some(rest) = l.strip_prefix(UNDER.trim_end()) {
                 b.under.push(squeezed(rest));
@@ -182,7 +187,7 @@ impl<'a> Book<'a> {
 
     /// 名前を決めた行 `名前(文字, …) = 中身`・`名前 = 中身` の、文字と中身
     fn define(&self, name: &str) -> Option<(Vec<String>, String)> {
-        self.lines.iter().find_map(|l| {
+        let found = self.lines.iter().find_map(|l| {
             let (head, body) = l.split_once('=')?;
             let (own, args) = match head.split_once('(') {
                 Some((n, a)) if !n.is_empty() => (n, split_at(a.strip_suffix(')')?, &[',']).iter().map(|a| name_of(a)).collect::<Option<Vec<_>>>()?),
@@ -192,7 +197,11 @@ impl<'a> Book<'a> {
             // f(z,w)=0 は、f の定義でなく等式（中身が引数を使わない）
             let uses = |b: &str| Scan::new(b).is_some_and(|s| s.names().iter().any(|n| args.contains(n)));
             (name_of(own)? == name && (args.is_empty() || uses(body))).then(|| (args, body.to_string()))
-        })
+        });
+        if found.is_some() && !self.used.borrow().iter().any(|n| n == name) {
+            self.used.borrow_mut().push(name.to_string());
+        }
+        found
     }
 
     /// 式の文の、まだ決まっていない文字（定義した名前は、その中身の文字）
@@ -425,16 +434,18 @@ impl<'a> Book<'a> {
 
     /// 行を読む。自分の行でなければ None
     pub fn read(&self, line: &str) -> Option<Reading> {
+        self.used.borrow_mut().clear();
         let mut r = self.told(line)?;
         r.left = self.opened(&r.left, &r.letters, 0);
         r.right = r.right.map(|t| self.opened(&t, &r.letters, 0));
+        r.uses = self.used.take();
         Some(r)
     }
 
     fn told(&self, line: &str) -> Option<Reading> {
         let line = squeezed(line);
         let own = line.clone();
-        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, member: None, wrong: None };
+        let mut r = Reading { kind: Kind::Log, letters: ["z".into(), "w".into()], left: String::new(), right: None, axes: None, bounds: Vec::new(), at: None, member: None, uses: Vec::new(), wrong: None };
         // 名前を付けた行 A = …
         let line = match line.split_once('=') {
             Some((n, rest)) if name_of(n).is_some() && (rest.starts_with('⦃') || command(rest).is_some()) => rest.to_string(),
