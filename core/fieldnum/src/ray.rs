@@ -275,7 +275,7 @@ pub fn profile(line: &Line, s0: f64, s1: f64) -> Profile {
     let (mut plus, mut minus, mut error) = (Part::default(), Part::default(), stray);
     for p in &done {
         let (k, e, abs, m) = p.sums();
-        error += e + 4.0 * f64::EPSILON * abs;
+        error += e + 16.0 * f64::EPSILON * abs;
         let part = if k >= 0.0 { &mut plus } else { &mut minus };
         part.mass += k.abs();
         part.moment += if k >= 0.0 { m } else { -m };
