@@ -160,7 +160,7 @@ void main() {
   float w0 = fwidth(f0.x);
   float w1 = fwidth(f1.x);
   if (tf <= tn) discard;
-  vec3 L = normalize(-dir + 0.55 * vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) + 0.35 * vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
+  vec3 L = normalize(-dir + 0.55 * viewUp() + 0.35 * viewRight());
 
   float ink0 = f0.y < 0.0 ? 0.8 * line(f0.x, w0) : 0.0;
   float ink1 = f1.y < 0.0 ? 0.55 * line(f1.x, w1) : 0.0;

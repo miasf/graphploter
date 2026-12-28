@@ -221,6 +221,10 @@
     onShadow?: () => void
     /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
     onCut?: (k: number, v: number) => void
+    /** 隠れた座標を自動で動かす・0 に戻す（式の下の帯） */
+    playingCuts?: readonly number[]
+    onPlayCut?: (k: number) => void
+    onHomeCut?: (k: number) => void
     cutRange?: readonly [number, number]
     /** 式の下の欄で、隠れた座標の動かす範囲を決めたとき（null なら止める） */
     onSpan?: (k: number, span: readonly [number, number] | null) => void
@@ -601,6 +605,9 @@
     shadowOpen = false,
     onShadow,
     onCut,
+    playingCuts,
+    onPlayCut,
+    onHomeCut,
     cutRange = [-5, 5],
     onSpan,
     onComplexRow,
@@ -1354,6 +1361,7 @@
     hiddenColored ? hiddenName
       : /動かした跡の面。色は /.test(item.kind ?? '') ? coordText(hiddenCoords.find((n) => item.ranges[n]) ?? hiddenCoords[0] ?? 'w')
       : !item.shownScale ? undefined
+        : item.shownScale.map === 'arg' ? 'arg F' : hidden.mode === 'field' && !flatView ? 'F'
         : item.curvature && !flatView ? (item.curvature === 'mean' ? 'H' : 'K')
           : item.shownScale.map === 'facing' ? '垂直' : item.shownScale.map === 'vivid' ? '大きさ'
           : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined,
@@ -2102,7 +2110,7 @@
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
     {#if (viewChoices || complexButton) && item.visible}
-      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
+      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
@@ -3189,7 +3197,7 @@
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{shown}{/if}
       {/snippet}
-      <p class="info" class:kind-reserve={!!infoGhosts} class:loose={!!item.linearLoose}>
+      <p class="info" class:kind-reserve={!!infoGhosts} class:two={viewCoords.length > 0} class:loose={!!item.linearLoose}>
         {#if infoGhosts}
           <!-- 種類の文を一番長いものに替えた見えない写しを同じ升に重ね、説明の高さを取る（kindReserve.ts） -->
           {#each infoGhosts as g, k (k)}<span class="kind-ghost" aria-hidden="true">{@render infoText(g)}</span>{/each}
@@ -5663,6 +5671,10 @@
     opacity: 0.55;
   }
   /* 種類の文の行（PP6）: 写しと本物を同じ升に重ね、高さは一番高いもの（kindReserve.ts） */
+  /* 見せ方の帯のある行: 見せ方ごとに説明が 1 行か 2 行なので、いつも 2 行分取る（押しても下の行が動かない） */
+  .info.two {
+    min-height: 2lh;
+  }
   .info.kind-reserve {
     display: grid;
   }

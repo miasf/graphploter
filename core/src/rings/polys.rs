@@ -29,6 +29,8 @@ struct Field<'a> {
     sheet: &'a Sheet<'a>,
     /// 微分を使ったか
     slopes: std::cell::Cell<bool>,
+    /// 定数でない多項式の微分が 0 になったか
+    lost: std::cell::Cell<bool>,
 }
 
 /// 行の終わりに書いた環 $\mathbb F_p[x]$ と、その前の文
@@ -141,6 +143,17 @@ impl Field<'_> {
         }
     }
 
+    /// 並べた積の最後が、名前か、その導関数か
+    fn ends_in_name(&self, n: &Node) -> bool {
+        self.callable(n) || matches!(n, Node::Op { op: '*' | '/', b, .. } if self.ends_in_name(b))
+    }
+
+    fn slope(&self, a: &[u64]) -> Poly {
+        let d = slope(a, self.p);
+        self.lost.set(self.lost.get() || d.is_empty() && a.len() > 1);
+        d
+    }
+
     fn times(&self, a: &[u64], b: &[u64]) -> Res<Poly> {
         if a.len() + b.len() > DEGREE {
             return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
@@ -169,14 +182,14 @@ impl Field<'_> {
             Node::Neg(a) => pneg(&sub(a)?, p),
             Node::Call("diff", a) => {
                 self.slopes.set(true);
-                slope(&sub(a)?, p)
+                self.slope(&sub(a)?)
             }
             Node::Op { op: '∂', a, b, .. } => {
                 if **a != Node::Name(self.letter.into()) {
                     return Err(Stop::Not);
                 }
                 self.slopes.set(true);
-                slope(&sub(b)?, p)
+                self.slope(&sub(b)?)
             }
             Node::Call("gcd", a) => {
                 let Node::Paren(v) = &**a else { return Err(Stop::Not) };
@@ -186,13 +199,17 @@ impl Field<'_> {
                 }
                 g
             }
-            Node::Op { op: '*', a, b, juxt: true } if self.callable(a) && matches!(&**b, Node::Paren(v) if v.len() == 1) => {
-                let (f, at) = (sub(a)?, sub(b)?);
-                if f.len().saturating_mul(at.len()) > DEGREE {
-                    return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
+            Node::Op { op: '*', a, b, juxt: true } if self.ends_in_name(a) && matches!(&**b, Node::Paren(v) if v.len() == 1) => match &**a {
+                // 2f(x)・f(x)g(x) は、左から並べた積 ((2f)(x))。括弧は、すぐ前の名前への代入
+                Node::Op { op, a: left, b: name, juxt } => sub(&Node::Op { op: *op, a: left.clone(), b: Box::new(Node::Op { op: '*', a: name.clone(), b: b.clone(), juxt: true }), juxt: *juxt })?,
+                _ => {
+                    let (f, at) = (sub(a)?, sub(b)?);
+                    if f.len().saturating_mul(at.len()) > DEGREE {
+                        return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
+                    }
+                    f.iter().rev().fold(Vec::new(), |s, c| padd(&pmul(&s, &at, p), &if *c == 0 { Vec::new() } else { vec![*c] }, p))
                 }
-                f.iter().rev().fold(Vec::new(), |s, c| padd(&pmul(&s, &at, p), &if *c == 0 { Vec::new() } else { vec![*c] }, p))
-            }
+            },
             Node::Op { op, a, b, .. } => {
                 let (a, b) = (sub(a)?, sub(b)?);
                 match op {
@@ -269,7 +286,7 @@ impl Sheet<'_> {
             }
         };
         let Some(node) = parse(body) else { return Ok(None) };
-        let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default() };
+        let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default(), lost: Default::default() };
         let depth = named.len() + 1;
         let show = |a: &[u64]| poly_text(a, &letter);
         let mut notes = Vec::new();
@@ -317,6 +334,8 @@ fn frobenius(p: u64) -> Poly {
 
 fn slopes(f: &Field, notes: &mut Vec<String>) {
     if f.slopes.get() {
-        notes.push(format!("微分は、項ごとに ({0}ᵏ)′ = k·{0}ᵏ⁻¹（k も {1} で割った余り）", f.letter, f.p));
+        // f′ = 0 は、f が定数という意味ではない
+        let lost = if f.lost.get() { format!("。{0}{1} の微分が 0 になるので、f′ = 0 でも f が定数とは限りません（ここでも定数ではありません）", f.letter, super::ring::raised(f.p as usize)) } else { String::new() };
+        notes.push(format!("微分は、項ごとに ({0}ᵏ)′ = k·{0}ᵏ⁻¹（k も {1} で割った余り）{lost}", f.letter, f.p));
     }
 }

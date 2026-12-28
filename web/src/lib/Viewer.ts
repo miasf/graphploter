@@ -54,7 +54,7 @@ import { createSolidMaterial, definedBounds, levelHit, openCorner, placeSheets, 
 import { createShellMaterial, shellLevels, shellPlaces } from './shellMaterial'
 import { crossOf } from './tripleSlices'
 import { valueUnit } from './volumeGradient'
-import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
+import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, gridRay, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import { CUT_DEPTH, hiddenOf, volumeLookOf, type VolumeLook, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
@@ -277,7 +277,7 @@ type PlotObject = { isLimit?: boolean; faint?: boolean } & (
       /** 曲率の色分け（0 を中心にした発散型の色の対応表で塗る。計画 N2） */
       diverging: boolean
       /** 伝達関数（表示範囲の箱。group の子）と、その材質の値 */
-      volume: { box: THREE.Mesh; u: VolumeUniforms; look: VolumeLook; depth: number; mesh: NonNullable<MeshData['volume']>; grains: THREE.Mesh | null; shells?: number[] } | null
+      volume: { box: THREE.Mesh; u: VolumeUniforms; look: VolumeLook; depth: number; mesh: NonNullable<MeshData['volume']>; grains: THREE.Mesh | null; /** 前の粒の材質（値が変わったときに使い回す） */ grainStuff?: THREE.ShaderMaterial; shells?: number[] } | null
       /** 2D の z = f(x, y) の塗り分け（MeshData.heat。格子用の座標の 3 つ目が値） */
       heat: boolean
       /**
@@ -512,6 +512,14 @@ type Gpu3dLayer = {
   dims: number
   shift: number[]
 }
+
+/** 今の値の切り口の図の番号 = CUT_ID + 行の id（行の id と重ならない大きさ） */
+const CUT_ID = 2 ** 40
+/** 今の値の切り口の見た目: 下の図の塗りと見分けられるように、式の色の不透明な面 */
+const cutStyle = (s: PlotStyle): PlotStyle => ({ ...s, opacity: 1, lineWidth: s.lineWidth + 2, hidden: undefined, valueColors: undefined, paintRange: undefined, paintShared: undefined, valueSign: undefined })
+
+/** 等式 F = 0 の F の値の図か（積分の図の被積分関数は、濃さが |値| なので違う） */
+const equationField = (s: PlotStyle | undefined) => s?.hidden?.mode === 'field' && s.hidden.opacity === 'zero'
 
 /** 範囲を包む面 */
 export interface ShapeShell {
@@ -1824,7 +1832,7 @@ export class Viewer {
     for (const [id, p] of this.plots) {
       if (p.kind === 'surface' && shown(id) && p.group.children[0]) {
         meshes.push(p.group.children[0])
-        owner.set(p.group.children[0], id)
+        owner.set(p.group.children[0], id >= CUT_ID ? id - CUT_ID : id)
       }
     }
     // 3D のフラクタル（文書 3 の I3）: CPU の光線 1 本。メッシュの曲面より手前なら、そちら
@@ -1869,7 +1877,12 @@ export class Viewer {
       if (p.kind !== 'surface' || !p.volume || p.volume.look === 'fog' || !shown(id)) continue
       const v = p.volume
       const r = v.u.uRange.value
-      const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(ray, v.u, v.mesh) : v.look === 'shells' ? levelHit(ray, v.u, v.mesh) : v.grains ? grainHit(ray, v.grains.userData.grains as Grains, [r.x, r.y]) : null
+      const near = v.mesh.place ? gridRay(ray, v.u.uPlace.value, v.u.uRayMin.value, v.u.uRayMax.value) : ray
+      const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(near, v.u, v.mesh) : v.look === 'shells' ? levelHit(near, v.u, v.mesh) : v.grains ? grainHit(near, v.grains.userData.grains as Grains, [r.x, r.y]) : null
+      if (hit && v.mesh.place) {
+        hit.point.applyMatrix4(v.u.uPlace.value)
+        hit.t = hit.point.distanceTo(ray.origin)
+      }
       if (hit && (!best || hit.t < best.t)) best = { id, ...hit }
     }
     return best
@@ -7960,6 +7973,8 @@ export class Viewer {
 
   /** 図が使っている値の色の範囲と色が変わった（無くなったら null）。式の下の色の帯は、これだけから描く */
   onValueScale: ((id: number, s: DrawnScale | null) => void) | null = null
+  /** スライダー・再生で形を動かしている間か（App が決める）。その間は、値の色の範囲を縮めない */
+  holdRange: (() => boolean) | null = null
   private told = new Map<number, string>()
   private reportScale(id: number) {
     const s = this.drawnScale(id)
@@ -7976,6 +7991,8 @@ export class Viewer {
     if (p?.kind !== 'surface' || !style) return null
     const g = p.grid
     const more = { ...(style.valueColors ? { colors: style.valueColors } : {}), ...(style.bands ? { bands: style.bands } : {}) }
+    // 値が複素数の格子: 色は偏角
+    if (p.volume && p.volume.u.uRegion.value < 0.5 && p.volume.u.uComplex.value > 0.5 && !this.flat) return { range: [-Math.PI, Math.PI], map: 'arg' }
     if (p.volume && p.volume.u.uRegion.value < 0.5 && p.volume.u.uComplex.value < 0.5 && !(p.paint && this.flat)) {
       const r = p.volume.u.uRange.value
       return { range: [r.x, r.y], map: p.volume.look === 'fog' ? (style.hidden?.colormap ?? 'viridis') : this.solidMap(style, r), ...(style.valueColors ? { colors: style.valueColors } : {}), ...(p.volume.look !== 'fog' && style.bands ? { bands: style.bands } : {}), ...(p.volume.look === 'shells' && p.volume.shells?.length ? { shells: p.volume.shells, ...(p.volume.u.uUneven.value > 0.5 ? { places: Array.from(p.volume.u.uShellPlaces.value.subarray(0, p.volume.shells.length)) } : {}) } : {}) }
@@ -8070,21 +8087,32 @@ export class Viewer {
   private setVolume(p: PlotObject, mesh: MeshData) {
     if (p.kind !== 'surface') return
     // 前の箱が見えていたか（見えていたなら、そのシェーダーはもうコンパイルしてある）
-    const wasShown = p.volume !== null && p.volume.box.parent === p.group
-    if (p.volume) {
-      p.volume.u.uTex.value.dispose()
-      p.volume.u.uNrm.value?.dispose()
-      p.volume.box.geometry.dispose()
-      ;(p.volume.box.material as THREE.Material).dispose()
-      p.group.remove(p.volume.box)
-      this.dropGrains(p, p.volume)
+    const had = p.volume
+    const wasShown = had !== null && had.box.parent === p.group
+    // 世界を回している間（同じ格子の置き直し）は、写し方だけを替える。格子を送り直さない
+    if (had && mesh.volume && had.mesh.values === mesh.volume.values && had.mesh.edge === mesh.volume.edge && this.domain) {
+      had.mesh = mesh.volume
+      this.placeVolume(p)
+      return
+    }
+    if (had) {
+      had.u.uTex.value.dispose()
+      had.u.uNrm.value?.dispose()
+      had.box.geometry.dispose()
+      p.group.remove(had.box)
       p.volume = null
+    }
+    /** 前の材質を使わないとき */
+    const drop = () => {
+      if (!had) return
+      ;(had.box.material as THREE.Material).dispose()
+      this.dropGrains(p, had)
     }
     const v = mesh.volume
     const d = this.domain
-    if (!v || !d) return
+    if (!v || !d) return drop()
     const edgeUnit = v.edge ? valueUnit(v.edge) : 1
-    const u = createVolumeUniforms(volumeTexture(v.values, v.n, v.edge, v.unit, edgeUnit, !!v.unit && this.renderer.extensions.has('OES_texture_float_linear')), !!v.edge)
+    let u = createVolumeUniforms(volumeTexture(v.values, v.n, v.edge, v.unit, edgeUnit, !!v.unit && this.renderer.extensions.has('OES_texture_float_linear')), !!v.edge)
     if (u.uTex.value.type === THREE.HalfFloatType) {
       u.uUnit.value = v.unit ?? 1
       u.uEdgeUnit.value = edgeUnit
@@ -8092,8 +8120,14 @@ export class Viewer {
     const vb = v.box ?? [d.xmin, d.xmax, d.ymin, d.ymax, d.zmin, d.zmax]
     u.uBoxMin.value.set(vb[0], vb[2], vb[4])
     u.uBoxMax.value.set(vb[1], vb[3], vb[5])
-    if (mesh.valueRange) u.uRange.value.set(mesh.valueRange[0], mesh.valueRange[1])
-    u.uSteps.value = Math.min(192, Math.max(64, Math.round(1.5 * v.n)))
+    if (mesh.valueRange) {
+      let [a, b] = mesh.valueRange
+      // スライダーを動かしている間は、色の範囲を広げるだけにする（コマごとに縮めると、同じ値の色と殻の値が飛び移ってちらつく）
+      if (wasShown && this.holdRange?.() && had.u.uRegion.value < 0.5) [a, b] = [Math.min(a, had.u.uRange.value.x), Math.max(b, had.u.uRange.value.y)]
+      u.uRange.value.set(a, b)
+    }
+    // 動かしている間の粗い格子でも、歩数はふだんと同じ（ぼやけた面の幅が格子によらないので、踏み外さない）
+    u.uSteps.value = Math.min(192, Math.max(120, Math.round(1.5 * v.n)))
     u.uN.value = v.n
     u.uComplex.value = v.values.length === 2 * v.n ** 3 ? 1 : 0
     // 値の範囲が無い格子は、不等式の領域の霧。境目の薄い所を踏み外さないよう、歩数を多めにする
@@ -8108,7 +8142,7 @@ export class Viewer {
       const b = regionBounds(v.values, v.n, [d.xmin, d.ymin, d.zmin], [d.xmax, d.ymax, d.zmax])
       if (!b) {
         u.uTex.value.dispose()
-        return
+        return drop()
       }
       u.uRayMin.value.set(...b[0])
       u.uRayMax.value.set(...b[1])
@@ -8135,7 +8169,18 @@ export class Viewer {
     geo.setDrawRange(0, front.length)
     const now = this.styles.get(this.idOf(p))
     const look: VolumeLook = now && u.uRegion.value < 0.5 ? volumeLookOf(now) : 'fog'
-    const box = new THREE.Mesh(geo, this.lookMaterial(u, now ? look : 'fog', now?.opacity ?? 1))
+    // 見えていた図の続き（スライダー・再生）は、材質をそのまま使って値だけを入れ替える。
+    // 作り直すと、使う人のいなくなったシェーダーが捨てられ、次の 1 コマで組み立て直す間（1〜2 秒）画面が固まる。
+    // 見せ方が変わったときも、前の材質のまま出しておき、styleSolid が裏で組み立ててから替える
+    const keep = wasShown && had.u.uRegion.value === u.uRegion.value
+    if (keep) {
+      const [to, from] = [had.u, u] as unknown as Record<string, { value: unknown }>[]
+      // 切り開く角は、少し視点が動いただけでは替えないので、前のまま
+      for (const k of Object.keys(from)) if (k !== 'uOpenAt' && k !== 'uOpenSide') to[k].value = from[k].value
+      u = had.u
+    } else drop()
+    const box = new THREE.Mesh(geo, keep ? (had.box.material as THREE.ShaderMaterial) : this.lookMaterial(u, now ? look : 'fog', now?.opacity ?? 1))
+    if (keep) (box.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
     box.raycast = () => {} // 視点の操作の「カーソルの下の図形」には使わない
     box.renderOrder = 1 // 半透明の面より後に重ねる
     // ふだんは箱の表の面を描く（中の不透明な図形より手前に霧を重ねる）。視点が箱の中（か、表の面が近くの切り捨ての面で
@@ -8144,15 +8189,21 @@ export class Viewer {
     const eye = new THREE.Vector3()
     box.onBeforeRender = (_r, _s, camera) => {
       eye.setFromMatrixPosition(camera.matrixWorld)
-      box.worldToLocal(eye)
+      if (u.uPlaced.value > 0.5) this.eyeInGrid(u, eye, lo, hi, [box, p.volume?.grains])
+      else box.worldToLocal(eye)
       const margin = 2 * ((camera as THREE.PerspectiveCamera).near ?? 0)
       const inside = eye.x > lo.x - margin && eye.x < hi.x + margin && eye.y > lo.y - margin && eye.y < hi.y + margin && eye.z > lo.z - margin && eye.z < hi.z + margin
       geo.setDrawRange(inside ? front.length : 0, front.length)
       const mat = box.material as THREE.ShaderMaterial
       if (p.volume?.look === 'cut' && openCorner(u, lo, hi, eye, p.volume.depth)) mat.uniformsNeedUpdate = true
     }
-    p.volume = { box, u, look, depth: now?.cutDepth ?? CUT_DEPTH, mesh: v, grains: null }
-    this.applyVolumeCut(p)
+    p.volume = { box, u, look: keep ? had.look : look, depth: now?.cutDepth ?? CUT_DEPTH, mesh: v, grains: null }
+    if (keep && had.grains) {
+      p.group.remove(had.grains)
+      had.grains.geometry.dispose()
+      p.volume.grainStuff = had.grains.material as THREE.ShaderMaterial
+    } else if (keep) p.volume.grainStuff = had.grainStuff
+    this.placeVolume(p)
     const style = this.styles.get(this.idOf(p))
     if (style) applyVolumeStyle(u, hiddenOf(style.hidden, style.valueSign), new THREE.Color(style.color), style.opacity, mesh.valuePaint === true)
     // シェーダーのコンパイルは裏で行い（KHR_parallel_shader_compile。無い環境ではその場で）、終わってから箱を見せる。
@@ -8171,9 +8222,38 @@ export class Viewer {
     this.compileAsync(box).then(show, show)
   }
 
+  /** 格子を画面に置く写し方（4 次元以上の見方。無ければそのまま）を入れる */
+  private placeVolume(p: PlotObject) {
+    if (p.kind !== 'surface' || !p.volume) return
+    const { u, mesh, box, grains } = p.volume
+    u.uPlaced.value = mesh.place ? 1 : 0
+    if (mesh.place) u.uPlace.value.set(...(mesh.place as Parameters<THREE.Matrix4['set']>))
+    // 写した先は元の箱の外に出るので、元の箱での「画面の外なら描かない」は使えない
+    for (const m of [box, grains]) if (m) m.frustumCulled = !mesh.place && m !== grains
+    this.applyVolumeCut(p)
+    this.dirty = true
+  }
+  /** 格子の座標での視点（同次座標）を uniform に入れ、eye をその点に（無限遠の向こうなら、箱から見たその向きの遠い点に）する */
+  private eyeInGrid(u: VolumeUniforms, eye: THREE.Vector3, lo: THREE.Vector3, hi: THREE.Vector3, meshes: (THREE.Mesh | null | undefined)[]) {
+    const back = u.uPlace.value.clone().invert()
+    const e = u.uEye.value.set(eye.x, eye.y, eye.z, 1).applyMatrix4(back)
+    u.uBack.value.setFromMatrix4(back)
+    if (e.w > 1e-9) eye.set(e.x, e.y, e.z).divideScalar(e.w)
+    else {
+      const mid = lo.clone().add(hi).multiplyScalar(0.5)
+      eye.set(e.x, e.y, e.z).addScaledVector(mid, -e.w).normalize().multiplyScalar(1e4 * lo.distanceTo(hi)).add(mid)
+    }
+    for (const m of meshes) if (m) (m.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+  }
+
   /** 値の格子を切り欠きで描くか霧で描くかを替え、等値線・段・切り口の深さを入れる（格子はそのまま。計算し直さない） */
   private styleSolid(p: PlotObject, v: NonNullable<Extract<PlotObject, { kind: 'surface' }>['volume']>, style: PlotStyle) {
     const r = v.u.uRange.value
+    // 等式の F の値は、いつも 0（解の所）が真ん中。断面の値によって F が全部正になっても、配色が切り替わらない
+    if ((r.x >= 0 || r.y <= 0) && v.u.uRegion.value < 0.5 && v.u.uComplex.value < 0.5 && equationField(style)) {
+      const m = Math.max(Math.abs(r.x), Math.abs(r.y))
+      r.set(-m, m)
+    }
     v.u.uLevel.value = levelStep([r.x, r.y])
     v.u.uBandStep.value = style.bands ? bandStep(r.x, r.y, style.bands) : 0
     this.setShells(p, v, [r.x, r.y])
@@ -8227,7 +8307,7 @@ export class Viewer {
     const id = this.idOf(p)
     const key = `${range},${v.u.uBandStep.value}`
     const had = this.shellsOf.get(id)
-    const levels = shellLevels(sortedValues(v.mesh), range, v.u.uLevel.value, v.u.uBandStep.value, had?.key === key ? had.levels : undefined)
+    const levels = shellLevels(sortedValues(v.mesh), range, v.u.uLevel.value, v.u.uBandStep.value, had && (had.key === key || this.holdRange?.()) ? had.levels : undefined)
     // 図を作っている間は、まだ行の番号が無い（すぐ後の applyStyle でもう一度来る）
     if (id >= 0) this.shellsOf.set(id, { key, levels })
     v.shells = levels.slice(0, 16)
@@ -8244,11 +8324,12 @@ export class Viewer {
 
   /** 透かし・切り欠き・粒の色の対応表（配色を選んでいないとき） */
   private solidMap(style: PlotStyle, r: THREE.Vector2): ValueColormap {
-    if (style.hidden?.mode === 'field') return r.x < 0 && r.y > 0 ? 'signed' : 'viridis'
+    if (style.hidden?.mode === 'field') return (r.x < 0 && r.y > 0) || equationField(style) ? 'signed' : 'viridis'
     return style.hidden?.colormap ?? 'viridis'
   }
 
-  private dropGrains(p: PlotObject, v: { grains: THREE.Mesh | null }) {
+  private dropGrains(p: PlotObject, v: { grains: THREE.Mesh | null; grainStuff?: THREE.ShaderMaterial }) {
+    v.grainStuff?.dispose()
     if (!v.grains || p.kind !== 'surface') return
     v.grains.geometry.dispose()
     ;(v.grains.material as THREE.Material).dispose()
@@ -8263,8 +8344,13 @@ export class Viewer {
       const [a, b] = [v.u.uBoxMin.value, v.u.uBoxMax.value]
       const g = pickGrains(v.mesh.values, v.mesh.n, a.toArray(), b.toArray(), undefined, v.mesh.unit)
       if (!g) return
-      v.grains = grainMesh(g, v.u, style.opacity)
+      v.grains = grainMesh(g, v.u, style.opacity, v.grainStuff)
+      v.grainStuff = undefined
       v.grains.userData.grains = g
+      const eye = new THREE.Vector3()
+      v.grains.onBeforeRender = (_r, _s, camera) => {
+        if (v.u.uPlaced.value > 0.5) this.eyeInGrid(v.u, eye.setFromMatrixPosition(camera.matrixWorld), a, b, [v.grains])
+      }
       p.group.add(v.grains)
     }
     v.grains.visible = true
@@ -8274,8 +8360,18 @@ export class Viewer {
   private applyVolumeCut(p: PlotObject) {
     if (p.kind !== 'surface' || !p.volume) return
     const c = this.cutPlane
-    p.volume.u.uCutOn.value = c ? 1 : 0
-    if (c) p.volume.u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
+    const { u, mesh } = p.volume
+    // 4 次元以上の見方では、格子の座標での平面に直す（視点の手前を通るときは、切り口が無くてもそこで切る）
+    const near = !c && mesh.place && mesh.near && this.behindEye(u, mesh.near) ? mesh.near : null
+    u.uCutOn.value = c || near ? 1 : 0
+    if (c) u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
+    if (c && mesh.place) u.uCut.value.applyMatrix4(u.uPlace.value.clone().transpose())
+    if (near) u.uCut.value.fromArray(near)
+  }
+  /** 箱の角に、視点の手前の平面を越えるものがあるか */
+  private behindEye(u: VolumeUniforms, near: readonly number[]): boolean {
+    const [lo, hi] = [u.uRayMin.value.toArray(), u.uRayMax.value.toArray()]
+    return near[3] + [0, 1, 2].reduce((s, k) => s + Math.min(near[k] * lo[k], near[k] * hi[k]), 0) < 0
   }
 
   /** 描画物の式の番号 */
@@ -9187,6 +9283,36 @@ export class Viewer {
   hasRangeShell(id: number): boolean {
     return this.shells.has(id)
   }
+  /** 範囲で動かしている図に重ねる、今の値の切り口（null なら消す） */
+  setNowCut(id: number, mesh: MeshData | null, style?: PlotStyle) {
+    const at = CUT_ID + id
+    if (!mesh || !style) {
+      this.cutWait.delete(id)
+      if (this.plots.has(at)) this.removePlot(at)
+      return
+    }
+    // 初めての 1 枚は、面のシェーダーを裏で組み立ててから出す（そのまま描くと、組み立てを待つ 1 秒ほど画面が止まる）
+    const first = !this.plots.has(at)
+    if (first) this.cutWait.add(id)
+    this.setPlot(at, mesh, this.cutLook(id, style))
+    const p = this.plots.get(at)
+    if (!first || !p) return
+    const show = () => {
+      const now = this.styles.get(id)
+      if (!this.cutWait.delete(id) || !this.plots.has(at)) return
+      this.setStyleInner(at, cutStyle(now ?? style))
+      this.dirty = true
+    }
+    this.compileAsync(p.kind === 'surface' ? p.group : p.line).then(show, show)
+  }
+  /** 切り口の面のシェーダーを組み立てている行（終わるまで隠す） */
+  private cutWait = new Set<number>()
+  private cutLook(id: number, s: PlotStyle): PlotStyle {
+    return this.cutWait.has(id) ? { ...cutStyle(s), visible: false } : cutStyle(s)
+  }
+  hasNowCut(id: number): boolean {
+    return this.plots.has(CUT_ID + id)
+  }
   /** 通過範囲の層を置く（null なら消す） */
   setRangeShell(id: number, mesh: MeshData | null, style?: PlotStyle) {
     let s = this.shells.get(id)
@@ -9529,6 +9655,7 @@ export class Viewer {
     // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
     if (((this.deepKeep && !this.deepKeep.has(id)) || this.quietFields.has(id)) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
+    if (this.plots.has(CUT_ID + id)) this.setStyleInner(CUT_ID + id, this.cutLook(id, style))
     this.scenes.style(id, style)
     // 図の中の札（FN1）は、見せる・隠すで置き直す
     if (this.plotLabels.has(id)) this.labelLayoutWidth = 0
@@ -9774,6 +9901,7 @@ export class Viewer {
     this.setDirectionalLesson(id, null)
     this.setNeighborhood(id)
     this.setRangeShell(id, null)
+    if (id < CUT_ID) this.setNowCut(id, null)
     this.setPoi(id, undefined)
     this.curvePts.delete(id)
     if (this.pickFor === id) this.showPick(null)

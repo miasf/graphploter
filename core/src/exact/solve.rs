@@ -1136,8 +1136,20 @@ pub fn solve(lhs: &Term, rhs: &Term, x: &str, budget: &Budget) -> Result<Solutio
 
 /// [`solve`] と同じ。`domain` は、書いた式から読んだ定義域の条件（正規化で消えたものも入る。[`super::spans::needs_of_expr`]）
 pub fn solve_on(lhs: &Term, rhs: &Term, x: &str, domain: &[super::spans::Need], budget: &Budget) -> Result<Solutions, Stop> {
-    let h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
-    let mut s = verify(&h, x, solve_zero(&h, x, budget, 0)?)?;
+    let mut h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
+    let found = match solve_zero(&h, x, budget, 0) {
+        // どこでも滑らかな式は、まとめても定義域が変わらない。$e^x(1-(x+1)e^{-x})-e^x+x+1$ は 0 で、恒等式
+        Err(Stop::NotFound(why)) if super::ode::entire(&h) => {
+            let short = super::vanish::simple(&h, &Default::default());
+            if short.size() >= h.size() {
+                return Err(Stop::NotFound(why));
+            }
+            h = short;
+            solve_zero(&h, x, budget, 0)?
+        }
+        found => found?,
+    };
+    let mut s = verify(&h, x, found)?;
     // 恒等式になったのが、絶対値・根号の場合分けの先だけのことがある（|x| = x は x ≥ 0 だけ）。元の式で範囲を決める
     if s.all && (!domain.is_empty() || !h.is_zero()) {
         let (spans, points) = super::spans::find(&h, x, domain, budget)?;
