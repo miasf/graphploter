@@ -647,6 +647,10 @@ impl<'a> Converter<'a> {
             let t = self.term(a)?;
             return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
         }
+        // 道の反復積分（views/histories/paths.rs）
+        if crate::views::histories::paths::is_name(op) {
+            return crate::views::histories::paths::exact(self, op, args);
+        }
         // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
         if crate::views::elimination::values::is_name(op) {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;

@@ -78,6 +78,10 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
   // 行列の標準形（文書 37 の LN4）
+  // 道の反復積分（core/src/views/histories/paths.rs）
+  { name: 'sig', feature: 'histories', args: ['X'], ja: '道 X の反復積分（通る順で変わる数）: 1 次・2 次・3 次の値と、囲む符号つきの面積。sig₁₂(X) は ∫_{s<t} dX¹ dX² の値' },
+  { name: 'concat', feature: 'histories', args: ['X', 'Y'], ja: '折れ線の道 X の終点から、Y を続けた道' },
+  { name: 'reverse', feature: 'histories', args: ['X'], ja: '折れ線の道 X を、終点から始点へ戻る道' },
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
   { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数のいちばん低い多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
   { name: 'jordanblocks', feature: 'canonical', args: ['A'], ja: 'ジョルダン細胞の大きさを、固有値ごとの箱で' },
@@ -226,6 +230,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'x⊕y=xy', insert: 'x\\oplus y=xy', ja: '自分で決めた和（a⊙x = … と V = (ℝ₍＞0₎, ⊕, ⊙) の行と一緒に）' },
       { label: 'a⊙x=xᵃ', insert: 'a\\odot x=x^{a}', ja: '自分で決めた定数倍' },
+    ],
+  },
+  {
+    group: '空間', feature: 'histories', label: '∫dX¹dX²', insert: '\\int_{s<t}dX^1_s\\,dX^2_t', ja: '道 X の反復積分: s < t の順に、1 番目の成分の増え × 2 番目の成分の増え（X = [(0,0),(1,0),(1,1)] か X(t) = (t, t²) を先に。長押しでほかの書き方）',
+    variants: [
+      { label: 'sig', insert: '\\operatorname{sig}\\left(X\\right)', ja: '道の図と、3 次までの反復積分・囲む面積' },
+      { label: 'sig₁₂', insert: '\\operatorname{sig}_{12}\\left(X\\right)', ja: '反復積分の値 ∫_{s<t} dX¹ dX²（番号は 1 桁ずつ）' },
+      { label: 'concat', insert: '\\operatorname{concat}\\left(X,Y\\right)', ja: 'X の後に Y を続けた道' },
+      { label: 'reverse', insert: '\\operatorname{reverse}\\left(X\\right)', ja: '逆向きの道' },
+      { label: 'Σhu+ΣHuu', insert: 'y_t=\\sum_{i=1}^{2}h_iu_{t-i}+\\sum_{i=1}^{2}\\sum_{j=1}^{2}H_{ij}u_{t-i}u_{t-j}', ja: '遅れの積: 過去の入力の 1 次と 2 次の和で決まる出力（h・H・u を先に。下のボタンで、効いた組の格子）' },
+      { label: 'I+∫A+∫∫AA+⋯', insert: 'I+\\int_0^1A\\left(s\\right)\\,ds+\\int_0^1\\int_0^sA\\left(s\\right)A\\left(r\\right)\\,dr\\,ds+\\cdots', ja: '順番のある指数の級数（A(s) を先に。下のボタンで、項ごとに開く）' },
     ],
   },
   {
@@ -1231,6 +1246,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
  */
 export const READY_FEATURES: readonly ViewFeature[] = [
   'amoebas',
+  'histories',
   'random',
   'data',
   'evolve',

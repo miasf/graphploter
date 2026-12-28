@@ -109,6 +109,7 @@ pub(crate) mod matrix_words;
 pub(crate) mod map_checks;
 pub(crate) mod mappings;
 pub mod measure;
+pub(crate) mod histories;
 pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
@@ -282,6 +283,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
+    // 道の反復積分（`@iterint(…)`・`sig(X)`。命令が無ければすぐ帰る）
+    ("histories", histories::paths::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
     // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）
@@ -545,6 +548,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("entropy", edge_bits::entropy),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
+    // 道の反復積分・道のつなぎ・逆向き（`histories/paths.rs`）
+    ("sig", histories::paths::sig),
+    ("concat", histories::paths::concat),
+    ("reverse", histories::paths::reverse),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
@@ -671,6 +678,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("strat", stochastic::strat),
     ("dtint", stochastic::dtint),
     ("qvar", stochastic::qvar),
+    // ∫_{s<t} dX¹ dX²（`iteratedText.ts` が作る）
+    (histories::paths::WHOLE, histories::paths::whole),
+    (histories::paths::BETWEEN, histories::paths::between),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
@@ -727,7 +737,7 @@ pub fn named(name: &str) -> bool {
 
 /// 添字を取る命令 $\operatorname{Inf}_x(f)$・$\operatorname{Stab}_{1/2}(f)$（[`CALLS`] の名前）。添字は、関数の引数の頭に入る:
 /// `Inf_x(f)` は `[x, f]`、`Inf(f)` は `[f]`
-const SUBSCRIPTED: &[&str] = &["Inf", "Stab", "gramschmidt", "orthogonalize", "qr", "svd", "polardec", "polar", "proj"];
+const SUBSCRIPTED: &[&str] = &["Inf", "Stab", "gramschmidt", "orthogonalize", "qr", "svd", "polardec", "polar", "proj", "sig"];
 
 /// 字句の名前が添字を取る命令なら、その命令と、名前に付いて届いた添字（`Inf1` → `1`・`Stab_rho` → `rho`。`{Inf}_(x)` の `Inf` なら無し）
 pub fn subscripted(name: &str) -> Option<(&'static str, Option<&str>)> {
@@ -1429,6 +1439,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
+    // 順序と履歴の展開（項ごとに開く図）のボタンと図（views/histories.rs）
+    (feature, shaped) = histories::decorate(&row, feature, shaped)?;
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {

@@ -73,6 +73,7 @@ import SdeSettings from './SdeSettings.svelte'
 import FormsSettings from './FormsSettings.svelte'
 import SupportSettings from './SupportSettings.svelte'
 import ApproachSettings from './ApproachSettings.svelte'
+import HistoriesSettings from './HistoriesSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
@@ -109,6 +110,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'disc', settings: DiscSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
+  { feature: 'histories', settings: HistoriesSettings },
   { feature: 'evidence', settings: EvidenceSettings },
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },

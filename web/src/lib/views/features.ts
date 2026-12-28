@@ -60,6 +60,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 順序と履歴の展開: 道の反復積分・遅れの積・順番のある指数・遠くから見た電荷（core/src/views/histories.rs）
+  'histories',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
