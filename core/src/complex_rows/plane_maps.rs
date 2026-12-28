@@ -381,6 +381,10 @@ fn slopes(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
+    // dz・dz̄・∂̄f のある行は、微分形式
+    if packed.contains("@cl(") || s.names().iter().any(|n| matches!(n.as_str(), "d" | "dz" | "dx" | "dy" | "dw")) {
+        return Ok(None);
+    }
     let mut spots = Vec::new();
     let mut k = 0;
     while k < s.len_tokens() {
@@ -401,7 +405,7 @@ fn slopes(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     let ratio = quotient(both.map_or(line, |b| b.0));
     let subscript = spots.iter().any(|(_, f)| f.3);
     let bar = spots.iter().any(|(_, f)| f.1);
-    let inline = line.contains('∂');
+    let inline = spots.iter().any(|(k, _)| s.tok(*k) == Some(&Tok::Sym('∂')));
     let pair = spots.iter().any(|(_, f)| !f.0.complex());
     // 添字の書き方・∂f/∂z̄ の 1 行の書き方・値が組の写像の比だけ。ほかは今までの道が読む。f_z だけの行（z̄ が無い）は、今までの偏微分
     if !(subscript && (bar || pair) || inline && bar || ratio.is_some() || pair && !bar && !subscript) {
@@ -492,6 +496,13 @@ fn fibre(s: &Scan, page: &Page, k: usize, counted: bool) -> Option<(usize, Strin
     let braced = set || inside.contains("@fracpart") || Scan::new(inside.trim()).is_some_and(|i| i.tok(0) == Some(&Tok::LParen) && i.close(0) == Some(i.len_tokens() - 1));
     let (args, body) = page.function(name)?;
     let one = args.len() == 1;
+    // 値の表・宣言 f:X→Y・有限の位相で決めた写像と、1 変数の逆像の集合は、それぞれの機能が読む
+    let head = format!("{}(", tight(&crate::views::written(name)));
+    let lines: Vec<String> = page.lines.iter().map(|l| tight(l)).collect();
+    let real = one && !matches!(args[0].as_str(), "z" | "w" | "zeta");
+    if one && !counted || lines.iter().filter(|l| l.starts_with(&head)).count() > 1 || real && lines.iter().any(|l| l.contains('→') || l.starts_with('(') && !l.contains('=')) {
+        return None;
+    }
     // f⁻¹(1) は逆関数の値。{1} と書いたときか、個数を数えるときだけ、戻る点の集合
     if !(braced && (set || inside.contains("@fracpart") || !one)) && !counted {
         return None;
@@ -680,7 +691,8 @@ fn letters_of_d(page: &Page, line: &str) -> Option<String> {
         let head = s.chars(s.end(k + 1), s.start(e));
         let Some((range, by)) = head.split_once(';') else { continue };
         let by: Option<Vec<String>> = by.split(',').map(|d| Some(d.trim().strip_prefix("{d_")?.strip_suffix('}')?.to_string())).collect();
-        let Some(by) = by.filter(|b| b.len() >= 2) else { continue };
+        // dz dw は、複素数の座標
+        let Some(by) = by.filter(|b| b.len() >= 2 && !b.iter().any(|v| v == "z" || v.starts_with("bar_"))) else { continue };
         let own: Vec<&str> = ["x", "y", "z"][..by.len().min(3)].to_vec();
         let point = format!("({0}),({0})∈", own.join(","));
         let Some(set) = tight(range).strip_prefix(&point).map(str::to_string) else { continue };
@@ -892,6 +904,19 @@ fn areas(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
         values.push(page.with("0", |_| measures::image(&source, set, g, page.params))?);
     }
     // 重ならず、向きも保つ写像は、今までの積分（正確な値）が同じ答え
+    // 1 次の写像は |det| × D の面積（今までの area の道が、正確に計算する）
+    if spots.iter().zip(&values).all(|(p, v)| v.affine && (matches!(s.tok(p.0), Some(Tok::Var(_))) || bare(&p.4) == "1")) {
+        let (mut out, mut from) = (String::new(), 0);
+        for p in &spots {
+            out.push_str(&s.chars(from, s.start(p.0)));
+            let args = if p.2.complex() || crate::views::set_of_sets::name_of(&p.3).is_some() { p.3.clone() } else { format!("⦃(x,y)∣(x,y)∈{}⦄", p.3) };
+            let args = if p.3.contains('⦃') { p.3.clone() } else { args };
+            out.push_str(&format!("{{area}} ({}({args}))", crate::views::written(&p.2.name)));
+            from = s.end(p.1);
+        }
+        out.push_str(&s.chars(from, s.len()));
+        return Ok((tight(&out) != tight(line)).then(|| (out, Told { names: names(line), notes: Vec::new() })));
+    }
     let exact = spots.iter().all(|p| matches!(s.tok(p.0), Some(Tok::Op(_)))) && values.iter().all(|v| v.simple);
     if exact {
         return Ok(None);

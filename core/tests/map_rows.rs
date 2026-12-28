@@ -174,7 +174,16 @@ fn areas_of_images() {
     // 重ならず、向きも保つ写像は、今までの正確な値のまま。裏返すだけの写像は負にしない
     let square = "D=⦃(x,y)∣(x,y)∈[-1,1]×[0,1]⦄";
     check(&[(&format!("F(u,v)=(2u,v) ; {square}"), "@intset((x,y),(x,y)∈F(D); {d_A})(1)", "=4")]);
-    assert!(area(&["F(u,v)=(v,u)", square], "@intset((x,y),(x,y)∈F(D); {d_A})(1)").starts_with("≈ 2（近似）"));
+    // 1 次の写像は正確に
+    let swap = format!("F(u,v)=(v,u) ; {square}");
+    check(&[
+        (&swap, "@intset((x,y),(x,y)∈F(D); {d_A})(1)", "=2"),
+        (&swap, "@intset((x,y),(x,y)∈F(D); {d_A})(1)=2", "真"),
+        (&swap, "@intset((x,y),(x,y)∈F(D); {d_A})(1)=-2", "偽"),
+        (&swap, "{lambda} (F(D))=2", "真"),
+        (&swap, "{Area} (F(D))=3", "偽"),
+        (&swap, "{area} (F(D))", "=2"),
+    ]);
     assert!(area(&["F(u,v)=(2u+v,v)", square], "∂F(D)=F(∂D)").starts_with("近似では一致します"));
     // 名前の無い Area は area と同じ
     check(&[("D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "{Area} (D)", "=\\pi")]);
