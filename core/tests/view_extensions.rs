@@ -94,6 +94,8 @@ fn quantified_elements() {
         ("@forall(u∈ℤ @gauss(i)∖⦃0⦄) @exists(v∈ℤ @gauss(i)) uv=1", false),
         ("(1+sqrt(-5))(1-sqrt(-5))=6", true),
         ("(1+sqrt(-5))(1-sqrt(-5))=-4", false),
+        ("sqrt(-3)^(2)=-3", true),
+        ("sqrt(-3)^(2)=3", false),
     ]);
 }
 

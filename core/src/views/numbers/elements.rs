@@ -241,7 +241,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result
         }
     }
     // 数だけの等式 (1+√−5)(1−√−5)=6
-    if line.contains("sqrt(-") && line.contains(['=', '≠']) && !line.contains(['∈', '@', '<', '>']) && !open_letters(&line.replace(['=', '≠'], "+"), sheet.params) {
+    let bare_root = |t: &str| t.trim().strip_prefix("sqrt").is_some_and(|r| crate::views::set_of_sets::matching(r) == Some(r.len() - 1));
+    // √(−3)=2 のように片側が根号だけの行は、実数の等式として断る（前からの読み）
+    if line.contains("sqrt(-") && !line.split(['=', '≠']).any(bare_root) && line.contains(['=', '≠']) && !line.contains(['∈', '@', '<', '>']) && !open_letters(&line.replace(['=', '≠'], "+"), sheet.params) {
         if let Some(t) = extensions::negative_roots(line) {
             notes.push("負の数の平方根 √(−a) は i√a と読みました".into());
             return Ok(Some(t));
