@@ -344,6 +344,46 @@ fn rows_that_define() {
     }
 }
 
+/// 名前を通して使ったスライダーも、行が使ったスライダーに数える（動かしたとき、答えが古いままにならない）
+#[test]
+fn sliders_behind_names() {
+    for (rows, used) in [
+        (&["a=(1,s,0,0)", "{dft} (a)"][..], "s"),
+        (&["a=(1,3s,7)", "@forall(i∈⦃1,2⦄) a_(i)<a_(i+1)"][..], "s"),
+        (&["a=(1,3s,7)", "a_1<a_2<…<a_(n)"][..], "s"),
+        (&["w=(1,s)", "m_(i,j)=m_(i-1,j)+w_(1)+w_(2)j, m_(0,j)=0", "m_(2,3)=17"][..], "s"),
+        (&["f(x,y)=(x-sy)^(2)", "@min(x,0,1) @max(y,0,1) f(x,y)"][..], "s"),
+    ] {
+        let names = Sheet::new(rows).param("s", 2.0).mesh(rows.len() - 1).used_params();
+        assert!(names.split(',').any(|n| n == used), "{rows:?}: {names}");
+    }
+}
+
+/// 変換の名前の等式の行があっても、ほかの行のたたみ込みは読める
+#[test]
+fn an_equation_is_not_a_definition() {
+    let got = kind(&["{dft} (x)=(1,-i,-1,i)", "a=(1,2,3)", "b=(4,5,6)", "a ⊛ b"]);
+    assert!(got.contains("(4, 13, 28, 27, 18)"), "{got}");
+}
+
+/// 式で書いたスライダー ω は、小数でなく式の値で
+#[test]
+fn written_roots_of_unity() {
+    let rows = ["x=(0,1,0,0)", "{hat_x}_(k)= @sum(n,0,3) x_(n) {omega} ^(kn)", "{hat_x} =(1,-i,-1,i)"];
+    let w = num_complex::Complex64::from_polar(1.0, -std::f64::consts::FRAC_PI_2);
+    let params: graph_core::eval::Params = [("omega".to_string(), w)].into();
+    let read = |written: &str| {
+        graph_core::written_sliders(written);
+        let mut own = [rows[2].to_string()];
+        let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
+        graph_core::views::look(&own[0], &params, &graph_core::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").unwrap().kind
+    };
+    assert!(read("omega=e^(-2 pi i/4)").starts_with("成り立つ（真）"));
+    // 動かして小数になれば、真とも偽とも言わない
+    let loose = read("");
+    assert!(!loose.contains("（真）") && !loose.contains("（偽）"), "{loose}");
+}
+
 /// 約束で決めた写像・関数を関数に写す行の組は、漸化式・作用素と読まない（今までの答え）
 #[test]
 fn other_rows_right() {

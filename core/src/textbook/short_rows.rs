@@ -93,7 +93,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 lines.push(r.trim().into());
             }
         }
-        let edit = step(&Page { lines, params }, rows)?;
+        let page = Page { lines, params };
+        let edit = step(&page, rows)?;
         if edit.is_empty() {
             continue;
         }
@@ -110,6 +111,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 told.notes.splice(0..0, before.notes);
                 told.uses(before.names);
             }
+            // 使った名前の行 a=(1,s,0) の中のスライダーも（動かしたとき、答えを計算し直すため）
+            told.uses(sliders_of(&told.names, &page));
             // 直した行の定義の行（表の行など）は、一覧にも要る
             if let Some((_, new)) = edit.lines.iter().find(|e| e.0 == rows[k].trim()) {
                 out.extend(new.iter().filter(|n| !out.contains(n)).cloned().collect::<Vec<_>>());
@@ -120,6 +123,29 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         now = Some(out.join("\n"));
     }
     Ok(now)
+}
+
+/// 名前 `names` を決める行をたどって、使っているスライダー
+fn sliders_of(names: &[String], page: &Page) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut open = names.to_vec();
+    while let Some(n) = open.pop() {
+        if seen.contains(&n) {
+            continue;
+        }
+        if page.params.contains_key(&n) {
+            out.push(n.clone());
+        }
+        for l in &page.lines {
+            let Some((left, right)) = l.split_once('=') else { continue };
+            if Scan::new(left).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if *v == n)) {
+                open.extend(Scan::new(right).map(|s| s.names()).unwrap_or_default());
+            }
+        }
+        seen.push(n);
+    }
+    out
 }
 
 fn listed_has(src: &str, line: &str) -> bool {

@@ -270,6 +270,13 @@ impl Calc<'_> {
                 if let Some((n, k)) = self.numbered(v) {
                     return Ok(Num(self.item(&n, k, false)?));
                 }
+                // \omega=e^{-2\pi i/4} と式で書いたスライダーは、小数でなく式の値で
+                if self.page.params.contains_key(v) {
+                    if let Some(t) = crate::exact::convert::written_term(v, self.page.params) {
+                        self.mark(v);
+                        return Ok(Num(t));
+                    }
+                }
                 Num(self.outside(e, env)?)
             }
             Expr::Const(Constant::I) => Num(env.iter().rev().find(|x| x.0 == "i").map_or(Term::Atom(Atom::I), |x| Term::int(x.1))),
@@ -718,8 +725,13 @@ fn paired(head: &str, right: &str) -> String {
 }
 
 fn shape(v: &[Term]) -> (String, String) {
-    let words = v.iter().map(complex_rows::words).collect::<Vec<_>>().join(", ");
-    let tex = v.iter().map(complex_rows::latex).collect::<Vec<_>>().join(",\\ ");
+    // 丸めた小数のスライダーから出た、桁の長い分数は小数で
+    let rough = |t: &Term| {
+        let long = complex_rows::latex(t).split(|c: char| !c.is_ascii_digit()).any(|d| d.len() >= 12);
+        if long { complex_rows::number(t).map(complex_rows::short) } else { None }
+    };
+    let words = v.iter().map(|t| rough(t).map_or_else(|| complex_rows::words(t), |s| format!("約 {s}"))).collect::<Vec<_>>().join(", ");
+    let tex = v.iter().map(|t| rough(t).map_or_else(|| complex_rows::latex(t), |s| s.replace('−', "-"))).collect::<Vec<_>>().join(",\\ ");
     (format!("({words})"), format!("\\left({tex}\\right)"))
 }
 
@@ -738,7 +750,9 @@ fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let Some(c) = calc(page) else { return Ok(edit) };
     // `dft(x)=(1,-i,-1,i)` の x が並びなら、関数の定義でなく等式
     let list = |a: &String| c.lists.iter().any(|l| l.0 == *a) || c.series.iter().any(|l| l.name == *a);
-    if CALLS.iter().any(|n| page.function(n).is_some_and(|f| !f.0.iter().all(list)) || page.value(n).is_some()) {
+    // 右辺が引数を使わない `dft(x)=(1,-i,-1,i)` も等式（x の並びを決める行が、この行の計算に来ていなくても）
+    let own = |f: &(Vec<String>, String)| !f.0.iter().all(list) && Scan::new(&f.1).is_some_and(|s| s.names().iter().any(|n| f.0.contains(n)));
+    if CALLS.iter().any(|n| page.function(n).is_some_and(|f| own(&f)) || page.value(n).is_some()) {
         return Ok(edit);
     }
     let concerns = |line: &str| {
