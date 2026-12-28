@@ -44,13 +44,13 @@ pub enum Need {
 }
 
 impl Need {
-    fn term(&self) -> &Term {
+    pub(crate) fn term(&self) -> &Term {
         match self {
             Need::NonNegative(t) | Need::Positive(t) | Need::NonZero(t) | Need::Fold(t) => t,
         }
     }
     /// x = v で条件が成り立つか（決まらなければ None）
-    fn holds(&self, x: &str, v: &Term) -> Option<bool> {
+    pub(crate) fn holds(&self, x: &str, v: &Term) -> Option<bool> {
         if let Need::Fold(_) = self {
             return Some(true);
         }
@@ -112,6 +112,7 @@ fn needs_of_call(f: Func, a: &[Term], out: &mut Vec<Need>) -> Result<(), Stop> {
         (Func::Abs, [t]) => out.push(Need::Fold(t.clone())),
         (Func::Sqrt, [t]) => out.push(Need::NonNegative(t.clone())),
         (Func::Ln | Func::Log10, [t]) => out.push(Need::Positive(t.clone())),
+        (Func::Tan, [t]) => out.push(Need::NonZero(super::term::call(Func::Cos, vec![t.clone()]))),
         (Func::Asin | Func::Acos, [t]) => out.push(Need::NonNegative(one_minus_square(t))),
         (Func::Atanh, [t]) => out.push(Need::Positive(one_minus_square(t))),
         (Func::Acosh, [t]) => out.push(Need::NonNegative(add(vec![t.clone(), Term::int(-1)]))),

@@ -124,7 +124,7 @@ mod quantities;
 mod quotients;
 mod reciprocals;
 mod residue_sets;
-mod root_counts;
+pub(crate) mod root_counts;
 pub(crate) use residue_sets::{residues, NOTE as CLASSES};
 mod restrictions;
 mod ring_names;

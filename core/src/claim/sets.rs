@@ -530,6 +530,14 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
             }
         }
         let c = subset(x, y, params)?;
+        // 数直線の反例は、点 1 つの所属でも確かめる（条件の中の個数が、値を入れないと決まらない集合では、食い違うことがある）
+        if let (false, [v]) = (c.holds, &c.point[..]) {
+            let at = Expr::Num(*v);
+            let says = |s: &SetE| line::belongs(&at, s, params).map(|a| a.0);
+            if says(x) == Some(crate::belongs::Answer::No) || says(y) == Some(crate::belongs::Answer::Yes) {
+                return Ok(Check::unsure("集合の条件を、点を入れない形では決められません".into()));
+            }
+        }
         if c.empty {
             return Err("左の集合に表示範囲の格子の点が無く、包含を確かめられません".into());
         }

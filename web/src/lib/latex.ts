@@ -202,7 +202,7 @@ const SYMBOLS: Record<string, string> = {
   triangle: '△',
   bigtriangleup: '△',
   vartriangle: '△',
-  // ⊖ は、演算の行 x⊖y=… が無ければ対称差
+  // 集合の ⊖ は、演算の行 x⊖y=… が無ければ、平行移動して入る点 {t ∣ t+B ⊆ A}（core の set_writings/erosion.rs）
   ominus: '⊖',
   in: '∈',
   notin: '∉',
@@ -2943,6 +2943,11 @@ class Converter {
         this.out = `${this.out.replace(/\(\)$/, '')}_(${sub})`
         return
       }
+      // 全体の集合を添えた補集合 \complement_X A（core の set_writings/complements.rs）
+      if (/∁\s*$/.test(this.out)) {
+        this.out = `${this.out.trimEnd()}_(${sub})`
+        return
+      }
       // 計量の名前つきの X^{\flat_h}・\omega^{\sharp_h}（文書 39）
       if (!/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
@@ -3065,6 +3070,15 @@ class Converter {
       const not = name === 'nexists' ? ' ¬' : ''
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
+      // 条件の後ろに書いた、範囲の無い x^\top Ax \ge 0\ \forall x（core の set_writings/quadratic.rs）
+      if (name === 'forall' && /[=<>≤≥≠]/.test(this.out)) {
+        const rest = /^(?:[a-z]|\\(?:mathbf|bm|boldsymbol|vec)\{?[a-z]\}?)$/.test(this.toks.slice(this.i).join('')) ? new Converter(this.toks.slice(this.i)).run().trim() : ''
+        if (rest !== '') {
+          this.out += ` @forall(${rest}) `
+          this.i = this.toks.length
+          return
+        }
+      }
       // 部分集合を動く ∀s ⊆ X は、冪集合の要素を動く ∀s ∈ 𝒫(X)（文書 31 の LF7・文書 32 の BA10）
       const chosen = subsetsAsMembers(this.toks, this.i)
       // 並べた波括弧を、組 (0,1) にしない（convertRow が元に戻す）

@@ -114,6 +114,7 @@ pub mod system;
 mod set_image;
 mod set_limit;
 mod set_power;
+mod set_writings;
 pub mod timing;
 pub mod topology;
 pub mod tube;
