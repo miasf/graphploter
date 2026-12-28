@@ -125,6 +125,12 @@ fn is_ring(s: &Source, o: &Opened) -> bool {
 pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
     let source = crate::algebra::world().source(k)?;
     let s = &*source;
+    // 行列を条件で書いた集合は、数の集合と取り違えない
+    if let Some(c) = s.carrier.as_ref().filter(|c| !matches!(c.form, Form::Listed(_)) && matrices::size(&c.text).is_none()) {
+        if c.text.contains('⟦') || crate::algebra::world().value(&c.text).is_some_and(|v| v.contains('⟦')) {
+            return Err("行列を条件で書いた集合の台は、まだ調べられません（行列を書き並べるか、M_2(ℝ)・GL_2(ℝ) と書いてください）".into());
+        }
+    }
     // ⚙「図」の「描かない」: 法則の答えだけ
     let quiet = Row { draw: row.draw && row.settings.text("draw") != Some("none"), ..*row };
     let row = if s.shape == Shape::Algebra { row } else { &quiet };

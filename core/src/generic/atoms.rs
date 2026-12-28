@@ -434,7 +434,9 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
         if let Some(a) = element {
             let beside = |t: Option<&Tok>| matches!(t, Some(Tok::Var(_) | Tok::Num(_) | Tok::Const(_)));
             let function = left == Some(&Tok::LParen) && k > 1 && matches!(s.tok(k - 2), Some(Tok::Func(_) | Tok::Recip(..)));
-            if reckons(left) || reckons(right) || compares(left) || compares(right) || beside(left) || beside(right) || function {
+            // 決めた演算の冪 a^(⋆3) は、数の計算でない
+            let repeated = right == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && matches!(s.tok(k + 3), Some(Tok::Sym(c)) if crate::operations::signed(*c));
+            if reckons(left) || reckons(right) && !repeated || compares(left) || compares(right) || beside(left) || beside(right) || function {
                 return Some(refuse(&a));
             }
         }

@@ -594,7 +594,7 @@ impl<'a> Lines<'a> {
             if let Some(op) = self.signs.get(&c) {
                 return Some(op.clone());
             }
-            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) || crate::operations::is_own(c) {
+            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠∘".contains(c) || crate::operations::is_own(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
         }

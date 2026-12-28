@@ -262,7 +262,7 @@ fn nameless(line: &str) -> bool {
     let parts = read::parens(line.trim()).and_then(crate::views::split_args);
     let sign = |t: &str| {
         let mut cs = t.trim().chars();
-        cs.next().is_some_and(|c| matches!(c, '+' | '*' | '×' | '⊓' | '⊔' | '≤' | '⊆' | '∣' | '∩' | '∪' | '∧' | '∨') || crate::operations::is_star(c) || crate::operations::is_own(c)) && cs.next().is_none()
+        cs.next().is_some_and(|c| matches!(c, '+' | '*' | '×' | '∘' | '⊓' | '⊔' | '≤' | '⊆' | '∣' | '∩' | '∪' | '∧' | '∨') || crate::operations::is_star(c) || crate::operations::is_own(c)) && cs.next().is_none()
     };
     parts.is_some_and(|p| (2..=3).contains(&p.len()) && p[1..].iter().all(|a| sign(&a.text)))
 }
@@ -414,6 +414,11 @@ impl World {
         let k = crate::views::unwritten(g);
         let one = self.sources.get(&k)?.as_ref().is_ok_and(|s| s.shape == Shape::One);
         (one && !h.contains('/') && !h.contains('=')).then_some((k, h.trim()))
+    }
+
+    /// 引数の無い定義の行の右辺
+    pub(crate) fn value(&self, name: &str) -> Option<&String> {
+        self.values.get(&crate::views::unwritten(name))
     }
 
     /// 構造の間の矢印の写像の両側

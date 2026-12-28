@@ -89,6 +89,8 @@ fn values_written_one_by_one() {
     laws(&format!("{THREE} ; (G,⋆)"), "可換群", ALL, &[]);
     note(&format!("{THREE} ; (G,⋆)"), "ℤ/3ℤ と同じ形");
     yes(&format!("{THREE} ; (a⋆a)⋆a=e"));
+    yes(&format!("{THREE} ; a^(⋆3)=e"));
+    no(&format!("{THREE} ; a^(⋆4)=b"));
     no(&format!("{THREE} ; (a⋆a)⋆b=e"));
     yes(&format!("{THREE} ; @forall(x∈G) @forall(y∈G) x⋆y=y⋆x"));
     no(&format!("{THREE} ; @forall(x∈G) x⋆x=e"));
@@ -115,6 +117,10 @@ fn a_table_with_its_sign() {
     yes(&format!("{t} ; a⋆a=e"));
     no(&format!("{t} ; a⋆a=a"));
     laws(&format!("{t} ; (⦃e,a⦄,⋆)"), "可換群", ALL, &[]);
+    let own = "∘= @optable(p,q;p,p,q;q,q,q)";
+    yes(&format!("{own} ; (q∘p)∘p=q"));
+    no(&format!("{own} ; (q∘p)∘p=p"));
+    assert!(kind(&format!("{t} ; {t}")).starts_with("演算 ⋆ の表（元 2 個）"));
     laws("∘=@optable(0,1;0,0,1;1,1,1) ; (⦃0,1⦄,∘)", "構造", &["結合", "単位元 0", "交換"], &["逆元"]);
 }
 
@@ -148,6 +154,10 @@ fn carriers_of_other_things() {
     laws(turns, "可換群", ALL, &[]);
     note(turns, "ℤ/4ℤ と同じ形");
     laws("G=(⦃1,-1,i,-i⦄) ; a⋆b=ab ; (G,⋆)", "可換群", ALL, &[]);
+    // 1 の 3 乗根
+    laws("G=(⦃1,e^(2 pi i/3),e^(4 pi i/3)⦄) ; a⋆b=ab ; (G,⋆)", "可換群", ALL, &[]);
+    laws("G=(⦃1, sqrt(2)⦄) ; a⋆b=ab ; (G,⋆)", "構造", &["単位元"], &["閉じている"]);
+    laws("S=(⦃f,g⦄) ; f(x)=x ; g(x)=1/x ; (S,∘)", "可換群", ALL, &[]);
     laws("G=(⦃1,i⦄) ; a⋆b=ab ; (G,⋆)", "構造", &["単位元"], &["閉じている"]);
     // 関数の合成: x・−x・1/x・−1/x
     let four = "S=(⦃f,g,h,k⦄) ; f(x)=x ; g(x)=-x ; h(x)=1/x ; k(x)=-1/x ; u⋆v=u(v(x)) ; (S,⋆)";
@@ -163,6 +173,8 @@ fn carriers_of_all_matrices() {
     laws("A⋆B=A+B ; (M_2(ℝ),⋆)", "可換群", ALL, &[]);
     laws("A⋆B=AB-BA ; (M_2(ℝ),⋆)", "構造", &["閉じている"], &["結合", "単位元", "交換"]);
     laws("A⋆B=((AB+BA)/(2)) ; (M_2(ℝ),⋆)", "構造", &["閉じている", "単位元 [[1, 0], [0, 1]]", "交換"], &["結合"]);
+    laws("A⋆B=AB ; (M_3(ℝ),⋆)", "構造", &["閉じている", "結合", "単位元 I"], &["交換"]);
+    laws("A⋆B=A+B ; (M_3(ℝ),⋆)", "構造", &["閉じている", "結合", "単位元 O", "交換"], &[]);
     laws("A⋆B=AB ; (GL_2(ℝ),⋆)", "群", &["閉じている", "結合", "単位元", "逆元"], &["交換"]);
     laws("A⋆B=A+B ; (GL_2(ℝ),⋆)", "構造", &["結合", "交換"], &["閉じている", "単位元"]);
 }
@@ -216,6 +228,9 @@ fn declarations_say_whether_they_are_closed() {
     note("@op(⋆;ℕ×ℕ;ℕ)a⋆b=a-b", "演算になっていません（反例 a = 1, b = 1、1 ⋆ 1 = 0");
     note("@op(⋆;ℤ×ℤ;ℤ)a⋆b=a-b", "演算になっています");
     note("@op(⋆;ℤ×ℤ;ℤ)a⋆b=((a+b)/(2))", "演算になっていません");
+    note("@op(⋆;ℝ^(2)×[-∞,∞]×[-∞,∞];ℝ^(2))(a,b)⋆(c,d)=(ac,ad+b)", "演算になっています");
+    note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=((a+b)/(1+ab))", "演算になっています");
+    note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=a+b", "演算になっていません");
     note("G=(⦃0,1,2⦄) ; @op(⊞;G×G;G)a⊞b=(a+b)%%3", "演算になっています");
     // 台を書いていない・台が決まっていない宣言には、何も言わない
     for t in ["a⋆b=a-b", "@op(⋆;G×G;G)a⋆b=a-b"] {
@@ -256,6 +271,13 @@ fn axioms_with_two_operations() {
     no(&format!("{lattice} ; (a⊔b)⊓b=a"));
     // 吸収が 1 つだけなら出ない
     no("a⊔b=b⊔a ; a⊓b=b⊓a ; @law(axiom)a⊔(a⊓b)=a ; a⊓a=a");
+    // 分配・吸収の行は、頭の印が無くても公理。右の分配もあれば、−a の掛け算が出る
+    yes("a⊔b=b⊔a ; a⊓b=b⊓a ; a⊔(a⊓b)=a ; a⊓(a⊔b)=a ; a⊔a=a");
+    let both = "@op(⊕;R×R;R) ; @op(⊙;R×R;R) ; (a⊕b)⊕c=a⊕(b⊕c) ; a⊕b=b⊕a ; a⊕0=a ; a⊕(-a)=0 ; (a⊙b)⊙c=a⊙(b⊙c) ; a⊙(b⊕c)=(a⊙b)⊕(a⊙c) ; (b⊕c)⊙a=(b⊙a)⊕(c⊙a)";
+    yes(&format!("{both} ; 0⊙a=0"));
+    yes(&format!("{both} ; (-a)⊙b=-(a⊙b)"));
+    yes(&format!("{both} ; (-a)⊙(-b)=a⊙b"));
+    no(&format!("{both} ; a⊙b=b⊙a"));
     // もとの意味のある ⊕ は、式の無い宣言があるときだけ
     let typed = "@op(⊕;R×R;R) ; (a⊕b)⊕c=a⊕(b⊕c) ; a⊕0=a ; a⊕(-a)=0";
     yes(&format!("{typed} ; 0⊕a=a"));
@@ -317,6 +339,7 @@ fn powers_with_moving_counts() {
 /// 名前の無い組の行の誤りに、内部の名前を出さない
 #[test]
 fn internal_names_stay_inside() {
+    error("S= ⦃⟦a,0;0,a⟧∣a∈ℝ⦄ ; A⋆B=AB ; (S,⋆)", "行列を条件で書いた集合");
     for t in ["a⋆b=a+b ; S= ⦃(x,y)∣x>0⦄ ; (S,⋆)", "A⋆B=AB ; (⦃1,2⦄,⋆)"] {
         let (c, row) = rows(t);
         if let Err(e) = c.read(&row) {

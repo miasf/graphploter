@@ -128,7 +128,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         let own: Vec<&str> = rows.iter().map(|r| r.trim()).filter(|r| !src.lines().any(|l| l.trim() == *r)).collect();
         src.lines().map(str::trim).chain(own).filter(|l| !l.is_empty()).map(String::from).collect()
     };
-    if !lines.iter().any(|l| has(l)) || !lines.iter().any(|l| l.contains('⦃') || l.contains("=@optable(")) {
+    if !lines.iter().any(|l| has(l)) || !lines.iter().any(|l| l.contains('⦃') || l.contains("@optable(")) {
         return Ok(None);
     }
     let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -276,7 +276,7 @@ mod tests {
         let src = ["G=(⦃e,a⦄)", "e⋆e=e, e⋆a=a", "a⋆e=a", "a⋆a=e"];
         let want = "x⋆y=@cases((e),(x=e)∧(y=e); (a),(x=e)∧(y=a); (a),(x=a)∧(y=e); (e),(x=a)∧(y=a))";
         assert_eq!(opened(&src, "(G,⋆)"), Ok((vec![src[0].into(), want.into()], "(G,⋆)".into())));
-        assert_eq!(opened(&["⋆=@optable(e,a;e,e,a;a,a,e)"], "a⋆a"), Ok((vec![want.into(), "{entryǀset0}=(⦃e,a⦄)".into()], "a⋆a".into())));
+        assert_eq!(opened(&["⋆= @optable(e,a;e,e,a;a,a,e)"], "a⋆a"), Ok((vec![want.into(), "{entryǀset0}=(⦃e,a⦄)".into()], "a⋆a".into())));
         // x・y が元の名前なら、ほかの文字で
         let own = opened(&["G=(⦃x,y⦄)", "x⋆x=x", "x⋆y=y", "y⋆x=y", "y⋆y=x"], "(G,⋆)").unwrap().0;
         assert!(own[1].starts_with("u⋆v=@cases((x),(u=x)∧(v=x); "), "{own:?}");

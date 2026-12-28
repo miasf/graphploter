@@ -128,6 +128,8 @@ struct Told {
     general: bool,
     /// 宣言した台 $A\times B\to C$ と、値を計算する関数の名前
     on: Option<[String; 3]>,
+    /// 台の名前が区間 V=(-1,1) なら、区間の文に替えたもの
+    sets: Option<[String; 3]>,
     call: String,
 }
 
@@ -183,6 +185,7 @@ pub(crate) fn closure(page: &str, params: &Params) -> Option<String> {
     }
     let body = &t.rule.as_ref()?.1;
     // 成分ごとの集合と、値の成分
+    let [a, b, c] = t.sets.as_ref()?;
     let split = |s: &str, n: usize| if n == 1 { Some(vec![s.to_string()]) } else { crate::structure::solved::factors(s).filter(|v| v.len() == n) };
     let (x, y) = (ps.first()?, ps.get(1)?);
     let (from, to) = ([split(a, x.len())?, split(b, y.len())?].concat(), split(c, x.len())?);
@@ -247,6 +250,11 @@ fn postfix_name() -> String {
 /// 内部の記号か
 pub(crate) fn is_own(c: char) -> bool {
     (FIRST..FIRST + MOST).contains(&(c as u32))
+}
+
+/// 演算を決められる記号か
+pub(crate) fn signed(c: char) -> bool {
+    SIGNS.iter().any(|s| s.0 == c) || is_own(c)
 }
 
 /// 決めた演算（積と同じ強さ）の記号か
@@ -799,10 +807,23 @@ fn typed(line: &str, key: &Key) -> Option<[String; 3]> {
     let sign: Vec<char> = parts.next()?.chars().collect();
     sign_at(&sign, 0).filter(|s| s.0 == *key)?;
     let (from, to) = (parts.next()?, parts.next()?);
-    let sides = crate::views::split_outside(from, '×')?;
+    let mut sides: Vec<String> = crate::views::split_outside(from, '×')?.into_iter().map(|a| a.text.trim().to_string()).collect();
+    // ℝ^2×ℝ^2 は、ℝ^(2)×ℝ×ℝ の形で届くことがある
+    if sides.len() > 2 {
+        sides = crate::structure::solved::factors(from).unwrap_or(sides);
+    }
     let half = sides.len() / 2;
-    let join = |v: &[crate::views::Arg]| v.iter().map(|a| a.text.trim().to_string()).collect::<Vec<_>>().join("×");
+    let join = |v: &[String]| v.join("×");
     (sides.len() % 2 == 0).then(|| [join(&sides[..half]), join(&sides[half..]), to.trim().to_string()])
+}
+
+/// 名前 `n` の行が、小さい順の 2 つの数の組 V=(-1,1) なら、その区間の文（⋆:V×V→V と台に使ったので、点ではない）
+fn interval_named(lines: &[&str], n: &str) -> Option<String> {
+    let text = lines.iter().find_map(|l| l.split_once('=').filter(|(h, _)| h.trim() == n && name(n)).map(|p| p.1.trim()))?;
+    let ends = crate::views::split_args(crate::algebra::read::parens(text)?)?;
+    let [a, b] = &ends[..] else { return None };
+    let value = |t: &str| crate::equation::eval_constant_complex(t, &Params::new()).ok().filter(|v| v.im == 0.0).map(|v| v.re);
+    (value(&a.text)? < value(&b.text)?).then(|| text.to_string())
 }
 
 /// 行の中の宣言の、台の書き方（`@op(⋆;A×A;C)` の C・`x,y∈A` の A・`@forall(x∈A)` の A）
@@ -878,7 +899,8 @@ fn powered(line: &str, found: &[Found], lines: &[&str], made: &mut Vec<String>, 
         let rule = found.iter().find(|f| f.key == key);
         let numbers = rule.is_none_or(|f| {
             let body = f.body.as_deref().unwrap_or("");
-            [Some(&f.left), f.right.as_ref()].into_iter().flatten().filter_map(|t| operand(t)).flatten().all(|v| !v.starts_with(char::is_uppercase) && !applied(body, &v))
+            // 場合分けの決まり（演算表など）の 1 回以上の冪は、⋆ を並べて
+            !(body.trim().starts_with("@cases(") && n.trim_matches(['(', ')']).parse::<usize>().is_ok_and(|n| n > 0)) && [Some(&f.left), f.right.as_ref()].into_iter().flatten().filter_map(|t| operand(t)).flatten().all(|v| !v.starts_with(char::is_uppercase) && !applied(body, &v))
         });
         let new = if !numbers {
             let count = n.trim_matches(['(', ')']).parse::<usize>().ok().filter(|n| (1..=64).contains(n));
@@ -1189,12 +1211,13 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
             let mut all = all.borrow_mut();
             let rule = f.right.as_ref().and_then(|r| Some((vec![operand(&f.left)?, operand(r)?], uses(f.body.as_ref()?))));
             let on = lines.iter().find_map(|l| typed(l, &f.key));
+            let sets = on.clone().map(|on| on.map(|s| interval_named(&lines, &s).unwrap_or(s)));
             match own.iter().position(|o| o.key == f.key) {
                 Some(k) => {
                     let call = own[k].call.clone();
-                    all[k] = Told { line, what, rule, general: call.is_some(), on, call: call.unwrap_or_else(|| function_name(k)), ..all[k].clone() };
+                    all[k] = Told { line, what, rule, general: call.is_some(), on, sets, call: call.unwrap_or_else(|| function_name(k)), ..all[k].clone() };
                 }
-                None if f.right.is_some() => PLAIN.with(|p| p.borrow_mut().push((f.key.first(), Told { shown: s, page: f.key.page(), line, what, rule, general: false, on, call: crate::algebra::star_name(f.key.first()) }))),
+                None if f.right.is_some() => PLAIN.with(|p| p.borrow_mut().push((f.key.first(), Told { shown: s, page: f.key.page(), line, what, rule, general: false, on, sets, call: crate::algebra::star_name(f.key.first()) }))),
                 None if f.right.is_none() => all.push(Told { shown: s, page: f.key.page(), line, what, ..Told::default() }),
                 None => {}
             }

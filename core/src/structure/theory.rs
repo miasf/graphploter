@@ -3,7 +3,7 @@
 //!
 //! - 演算の決まりの行（$x\star y=\dots$）が無い記号の行を集める。1 つの行に一緒に出る記号（環の和と積・束の 2 つ）は、1 つの集まりにする
 //! - **公理か、聞いている文か**: 初めの行・新しい記号や定数や $^{-1}$ が初めて出る行・2 つの演算が初めて一緒に出る行と、∃ で単位元か逆元を決める行は公理。
-//!   ほかは、公理から出るかを聞いている文。⚙ と、聞いている文の下のボタンで替えられる（画面が、行の頭に `@law(axiom)`・`@law(ask)` を付けて送る）
+//!   演算が 2 つ以上の集まりでは、結合・分配・吸収の行も公理。ほかは、公理から出るかを聞いている文。⚙ と、聞いている文の下のボタンで替えられる（画面が、行の頭に `@law(axiom)`・`@law(ask)` を付けて送る）
 //! - 式の無い宣言 $\star:A\times A\to A$ の行があってもよい
 //! - 初めの公理の行に、公理を満たす小さい表の個数と図（[`models`]）
 //! - 聞いた文には、公理を満たして成り立たない表があれば、それを付けて「偽」。等式の書きかえ（[`rewriting`]）で示せたときだけ「真」。
@@ -109,6 +109,9 @@ pub(crate) fn collect(lines: &[&str], signs: Vec<Sign>, at: axiom_rows::At, free
             };
         // x⋆y=y⋆x のような座標だけの短い式は、ほかに公理の行があるときだけ
         strong |= said.ops > 0 && !said.names.is_empty() && (said.most >= 3 || said.names.iter().any(|n| !crate::operations::coordinate(n)));
+        // 演算が 2 つ以上の集まり（環・束）では、結合・分配・吸収の行は、いつも決まりのほう
+        let named = || !list.is_empty() && list.iter().all(|e| out.called(e).is_some_and(|n| ["結合", "分配", "吸収"].iter().any(|w| n.ends_with(w))));
+        let new = new || out.words.signs.len() > 1 && !given && named();
         let axiom = forced.unwrap_or(new) && equations.is_some();
         if axiom {
             out.words = words;

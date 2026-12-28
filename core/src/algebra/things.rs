@@ -39,14 +39,14 @@ fn kind(items: &[String], params: &Params) -> Option<Kind> {
     if items.iter().all(|t| defined(t) == Some(true)) {
         return Some(Kind::Function);
     }
-    let imaginary = |t: &String| tokenize(t).is_ok_and(|v| v.iter().any(|t| t.tok == Tok::Const(crate::parser::Constant::I)));
     let matrix = |t: &String| t.contains('⟦') || defined(t) == Some(false);
     if items.iter().all(matrix) {
         return Some(Kind::Value);
     }
-    let number = |t: &String| crate::equation::eval_constant_complex(t, params).is_ok();
-    // {e,i,j} の i は文字
-    (items.iter().any(imaginary) && items.iter().all(number)).then_some(Kind::Value)
+    // 数（ほかの行で決めた名前も）。{e,i,j} の i のような文字と混ざれば、文字の元。分数で書ける数だけなら、今までの表で
+    let exact = |t: &String| super::eval::number(t, params).is_some();
+    let value = |t: &String| term(t, Kind::Value, params).is_some_and(|v| crate::exact::ball::value(&v, 64).is_ok() || v.is_zero());
+    (!items.iter().all(exact) && items.iter().all(value)).then_some(Kind::Value)
 }
 
 /// 式 `text` を正確な式に

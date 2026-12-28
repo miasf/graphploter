@@ -2,9 +2,9 @@
 //!
 //! 2×2 の行列は、成分 4 つの組として、[`super::solved`] の式の計算で調べる（単位元と逆元も解いて出す）。
 //! $GL_2$ では、行列式の式で「閉じている」「逆元がある」を決める: $\det(A\star B)$ が $\det A\det B$ の数倍なら閉じている。
-//! 3×3 からは成分が多いので、行列の文のまま判定（文書 31）に渡し、単位元は $O$・$I$ と $cI$ だけを試す。
+//! 3×3 からも、結合・交換は成分の式の計算で決める。単位元は $O$・$I$・$2I$・$-I$ だけを試し、逆元は調べない。
 
-use super::laws::{asked, several, Found, Outcome};
+use super::laws::{several, Found, Outcome};
 use super::solved::{denominators, inverse_outcome, minus, vanishes, work, Body, Unit, LETTERS};
 use crate::algebra::{OpDef, Role, Shape, Source};
 use crate::eval::Params;
@@ -72,7 +72,7 @@ pub(super) fn laws(s: &Source, params: &Params) -> Option<(Vec<Found>, Vec<Strin
         return refuse("行列の全体では、演算 1 つずつの組にしてください");
     }
     if n > 2 {
-        return if regular { refuse("3×3 からの可逆な行列の全体は、まだ調べられません") } else { Some((large(op, set, n, params), Vec::new())) };
+        return if regular { refuse("3×3 からの可逆な行列の全体は、まだ調べられません") } else { Some((large(op, n, params), Vec::new())) };
     }
     let Some(b) = body(op, params) else { return refuse("演算の式を、2×2 の行列の成分の式にできません（値が 2×2 の行列でないか、扱えない関数があります）") };
     if !regular {
@@ -157,35 +157,60 @@ fn invertible(b: &Body, sign: &str, params: &Params) -> Vec<Found> {
     vec![Found::new("閉じている", shut), Found::new("結合", within(&whole[1], witness(b, 3))), unit, inverse, Found::new("交換", within(&whole[4], witness(b, 2)))]
 }
 
-/// 3×3 からの行列の全体: 行列の文のまま
-fn large(op: &OpDef, set: &str, n: usize, params: &Params) -> Vec<Found> {
-    let f = |x: &str, y: &str| applied(op, x, y).unwrap_or_default();
-    let all = |v: &str| v.chars().map(|c| format!("@forall({c}∈{set}) ")).collect::<String>();
-    let scalar = |c: &str| format!("⟦{}⟧", (0..n).map(|i| (0..n).map(|j| if i == j { c } else { "0" }).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";"));
+/// 3×3 からの行列の全体: 結合・交換は成分の式で、単位元は $cI$ の形だけを試す
+fn large(op: &OpDef, n: usize, params: &Params) -> Vec<Found> {
     let open = |what: &str| Outcome::Open(what.into());
-    let square = f("A", "B");
-    // 値が n×n の行列になる式か: 成分を数にして確かめる
-    let one = scalar("1");
-    let shut = crate::parser::parse_with(&f(&one, &one), &crate::expand::names()).ok().and_then(|e| {
-        let defs = crate::expand::current_defs();
-        work(|| Converter::new(&defs, params).with_letters(&[], &[], &e).ok())
-    });
-    let shut = match shut {
-        Some(Term::Matrix(r, c, _)) if (r, c) == (n, n) && !square.contains(['/', '@', '|']) && !square.contains("^(-") => Outcome::Proved,
-        _ => open("この方法では決められません"),
+    let defs = crate::expand::current_defs();
+    // 成分の文字 a1, a2, …
+    let letters: Vec<String> = "abc".chars().flat_map(|c| (1..=n * n).map(move |k| format!("{c}{k}"))).collect();
+    let written: Vec<String> = "abc".chars().flat_map(|c| (1..=n * n).map(move |k| format!("{c}_{k}"))).collect();
+    let whole = |v: &[String]| format!("⟦{}⟧", v.chunks(n).map(|r| r.join(",")).collect::<Vec<_>>().join(";"));
+    let general = |k: usize| whole(&written[k * n * n..(k + 1) * n * n]);
+    let entry = |i: usize, j: usize, extra: i64| whole(&(0..n * n).map(|k| if k == i * n + j { "1".into() } else if k / n == k % n { extra.to_string() } else { "0".to_string() }).collect::<Vec<_>>());
+    let scalar = |c: i64| whole(&(0..n * n).map(|k| if k / n == k % n { c.to_string() } else { "0".into() }).collect::<Vec<_>>());
+    let value = |t: &str| -> Option<Vec<Term>> {
+        let e = crate::parser::parse_with(t, &crate::expand::names()).ok()?;
+        match work(|| Converter::new(&defs, params).with_letters(&letters, &[], &e).ok())? {
+            Term::Matrix(r, c, v) if (r, c) == (n, n) => Some(v),
+            _ => None,
+        }
     };
-    let unit = [("I", "1"), ("O", "0"), ("2I", "2"), ("−I", "-1")].into_iter().find(|(_, c)| {
-        let u = scalar(c);
-        asked(&format!("{}{}=A", all("A"), f(&u, "A")), params).holds() && asked(&format!("{}{}=A", all("A"), f("A", &u)), params).holds()
-    });
+    let f = |x: &str, y: &str| applied(op, x, y);
+    // 0 でない差があれば Some(false)、全部 0 なら Some(true)
+    let same = |l: Option<String>, r: Option<String>| -> Option<bool> {
+        let (l, r) = (value(&l?)?, value(&r?)?);
+        let d: Vec<Term> = l.iter().zip(&r).map(|(l, r)| crate::exact::commands::expand(&minus(l, r))).collect();
+        if d.iter().all(Term::is_zero) { Some(true) } else { d.iter().any(|t| t.as_rat().is_some() && !t.is_zero()).then_some(false) }
+    };
+    let swap = |x: &str, y: &str| same(f(x, y), f(y, x));
+    let regroup = |x: &str, y: &str, z: &str| same(f(x, y).and_then(|v| f(&v, z)), f(y, z).and_then(|v| f(x, &v)));
+    let [a, b, c] = [0, 1, 2].map(general);
+    // 反例は、1 か所だけ 1 の行列と、それに I を足したもの
+    let few: Vec<String> = [(0, 1), (1, 0), (1, 2)].iter().flat_map(|(i, j)| [entry(*i, *j, 0), entry(*i, *j, 1)]).collect();
+    let shown = |t: &str| value(t).map_or(t.to_string(), |v| format!("[{}]", v.chunks(n).map(|r| format!("[{}]", r.iter().map(crate::limits_state::say::term).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(", ")));
+    let undecided = || open("この方法では決められません");
+    let commutes = match swap(&a, &b) {
+        Some(true) => Outcome::Proved,
+        _ => few.iter().flat_map(|x| few.iter().map(move |y| (x, y))).find(|(x, y)| swap(x, y) == Some(false)).map_or_else(undecided, |(x, y)| Outcome::Fails(format!("A = {}, B = {}", shown(x), shown(y)))),
+    };
+    let joins = match regroup(&a, &b, &c) {
+        Some(true) => Outcome::Proved,
+        _ => few.iter().flat_map(|x| few.iter().map(move |y| (x, y))).flat_map(|(x, y)| few.iter().map(move |z| (x, y, z))).find(|(x, y, z)| regroup(x, y, z) == Some(false)).map_or_else(undecided, |(x, y, z)| Outcome::Fails(format!("A = {}, B = {}, C = {}", shown(x), shown(y), shown(z)))),
+    };
+    // 成分の式に分母が無ければ、どの行列でも値がある
+    let shut = match f(&a, &b).and_then(|t| value(&t)) {
+        Some(v) if v.iter().all(|t| denominators(t).is_empty()) => Outcome::Proved,
+        _ => undecided(),
+    };
+    let unit = [("O", 0), ("I", 1), ("2I", 2), ("−I", -1)].into_iter().find(|(_, k)| same(f(&scalar(*k), &a), Some(a.clone())) == Some(true) && same(f(&a, &scalar(*k)), Some(a.clone())) == Some(true));
     vec![
         Found::new("閉じている", shut),
-        Found::new("結合", asked(&format!("{}{}={}", all("ABC"), f(&f("A", "B"), "C"), f("A", &f("B", "C"))), params)),
+        Found::new("結合", joins),
         match unit {
             Some((name, _)) => Found { value: Some(name.into()), ..Found::new("単位元", Outcome::Proved) },
             None => Found::new("単位元", open("O・I・2I・−I は単位元でない。ほかは、3×3 からの行列では調べていない")),
         },
         Found::new("逆元", open("3×3 からの行列の全体では、まだ調べられません")),
-        Found::new("交換", asked(&format!("{}{}={}", all("AB"), square, f("B", "A")), params)),
+        Found::new("交換", commutes),
     ]
 }
