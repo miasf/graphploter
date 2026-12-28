@@ -25,6 +25,11 @@ struct Page<'a> {
 }
 
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
+    // 積分などを開いたときの注を、行に残さない
+    crate::expand::isolated(|| judged(f, params))
+}
+
+fn judged(f: &Formula, params: &Params) -> Option<Answer> {
     let (mut letters, mut at): (Vec<Letter>, _) = (Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         let end = |e: &Expr| value(e, params).filter(|v| v.im == 0.0).map(|v| v.re);
@@ -40,7 +45,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
         at = body;
     }
     let Formula::Chain(c) = at else { return None };
-    if letters.is_empty() || letters.len() > 4 {
+    if letters.is_empty() || letters.len() > 4 || !c.exprs.iter().all(super::literal::faithful) {
         return None;
     }
     let page = Page { letters, params };

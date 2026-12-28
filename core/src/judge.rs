@@ -322,7 +322,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         return Some((Answer::Known(true, Vec::new()), Vec::new()));
     }
     // 範囲つきの恒等式も、反例を探す前に
-    if let Some(Answer::Known(true, shown)) = formulas::decide(f, params) {
+    let ahead = formulas::decide(f, params);
+    if let Some(Answer::Known(true, shown)) = ahead {
         let mut used = Vec::new();
         f.collect_vars(&mut used);
         used.retain(|v| params.contains_key(v));
@@ -335,7 +336,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             Some((t, shown)) => Answer::Known(t, shown),
             None => match periodic::decide(f, params).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
                 Some(t) => Answer::Known(t, Vec::new()),
-                None => multiples::decide(f, params).or_else(|| formulas::decide(f, params)).unwrap_or(found.answer),
+                None => multiples::decide(f, params).or(ahead).unwrap_or(found.answer),
             },
         },
         known => known,

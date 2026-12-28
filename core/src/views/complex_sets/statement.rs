@@ -688,7 +688,7 @@ fn formal(f: &Formula, params: &Params) -> bool {
         f = body;
     }
     let Formula::Chain(c) = f else { return false };
-    if names.is_empty() || c.rels.iter().any(|r| *r != Rel::Eq) {
+    if names.is_empty() || c.rels.iter().any(|r| *r != Rel::Eq) || !c.exprs.iter().all(judge::literal::faithful) {
         return false;
     }
     crate::expand::isolated(|| {
