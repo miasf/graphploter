@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { unboundedRow } from './unboundedText.ts'
@@ -3245,6 +3246,13 @@ class Converter {
         if (/^[1-9]$/.test(n)) order = `,${n}`
         else this.i = save
       }
+      const end = partialOperandEnd(this.toks, this.i)
+      if (end !== null) {
+        const body = new Converter(this.toks.slice(this.i, end)).run()
+        this.out += ` (@diff(${v.replace(/[{}]/g, '')}${order}) ${body}) `
+        this.i = end
+        return
+      }
       this.out += ` @diff(${v.replace(/[{}]/g, '')}${order}) `
       return
     }
@@ -3281,7 +3289,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? closedDerivative(derivative(a, b), this.toks, this.i)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -5128,9 +5136,10 @@ function jacobian(a: string, b: string): string | null {
  */
 function derivative(a: string, b: string): string | null {
   // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
-  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/) ?? bracedGreek(a, b)
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? letterOrder(a, b) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/) ?? bracedGreek(a, b)
   if (!num) return null
   const den = b.replace(/\s+/g, '')
+  if (/[a-z]/.test(num[2] ?? '')) return ` @diff(${/^(?:d|∂)([A-Za-z])/.exec(den)?.[1]},${num[2]}) ${num[3] ?? ''} `
   const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?|\{[A-Za-z]+\})(?:\^\((\d+)\))?(?=d|∂|$)/g)]
   // dμ/dλ は測度の密度（@diff にしない）
   if (num[1] === 'd' && /\{/.test(den) && (/^(?:mu|nu|\{\w+\})$/.test(num[3] ?? '') || (den === 'd{lambda}' && /^[A-Z]$/.test(num[3] ?? '')))) return null
@@ -5143,6 +5152,12 @@ function derivative(a: string, b: string): string | null {
   const mark = num[1] === 'd' && !num[3] && parts.length === 1 && /^[xyt]$/.test(parts[0][2]) ? TOTAL : ''
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** 階数が文字の \frac{d^nf}{dx^n}・\frac{d^{n}}{dx^{n}}（分子と分母の肩が同じ式） */
+function letterOrder(a: string, b: string): RegExpMatchArray | null {
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)\^\(([a-z](?:[+-]\d+)?)\)([A-Za-z]\w*(?:\([^()=]*\))?)?$/)
+  return num && b.replace(/\s+/g, '').match(/^(d|∂)[A-Za-z]\^\(([^()]*)\)$/)?.[2] === num[2] ? num : null
 }
 
 /** 波括弧で写すギリシャ文字の \frac{d\omega}{dt}・\frac{\partial\omega}{\partial x}（分母が英字の変数のとき。dλ/dμ は測度の密度） */

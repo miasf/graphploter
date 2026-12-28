@@ -97,6 +97,7 @@ pub(crate) mod spectral;
 pub(crate) mod subgradient;
 mod supports;
 mod total;
+mod uncalled;
 mod vector_step;
 pub(crate) mod whole;
 pub(crate) mod wirtinger;
@@ -157,11 +158,14 @@ pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eva
 
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+    if (maybe(line) || line.contains("_(")) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
 }
 
 /// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some(t) = uncalled::read(line, sheet) {
+        return Ok(Some(read(&t, sheet, notes)?.unwrap_or(t)));
+    }
     if !maybe(line) {
         return Ok(None);
     }

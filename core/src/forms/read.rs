@@ -292,6 +292,11 @@ impl<'a> Book<'a> {
                     k = t.close(k + 1).map_or(b, |e| e + 1);
                     continue;
                 }
+                // 発散・ラプラシアンの値は数なので、係数に書ける（(div X) dx∧dy∧dz）
+                Tok::Op(o) if matches!(o.as_str(), "div" | "lap") && self.operand(t, k + 1, b).is_some() => {
+                    k = self.operand(t, k + 1, b).unwrap_or(b);
+                    continue;
+                }
                 Tok::Rel(_) | Tok::Op(_) | Tok::Comma | Tok::LMat | Tok::Str(_) => {
                     if !self.inside_call(t, a, k) {
                         return false;
