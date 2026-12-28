@@ -167,3 +167,11 @@ fn letters_that_are_not_bare_functions() {
     // 線分までの距離・商の類の距離は、前からの読み
     assert!(list(&[]).shape("⦃p∣d(p,((-2,0),(2,0)))<1⦄").kind.contains("領域"));
 }
+
+/// 略した積分の読みを広げすぎない: 高さの集合 {f ≥ t} の f・∫ g df の g は、そのまま
+#[test]
+fn integrals_against_a_function_stay() {
+    let s = Sets::new().set("line=true").def("f(x)=x").def("g(x)=x^2");
+    let shown = |row: &str| s.shape(row).kind;
+    assert!(!shown("@int(g,0,2)(f)").contains("積分の中の"), "{}", shown("@int(g,0,2)(f)"));
+}

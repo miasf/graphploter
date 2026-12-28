@@ -517,7 +517,14 @@ fn solved_set(set: &str, page: &Page) -> bool {
 /// 戻る点の個数の式か（$\lvert\{q\mid\dots\}\rvert$・$\lvert F^{-1}(\dots)\rvert$・$\#F^{-1}(\dots)$）
 fn counting(body: &str) -> bool {
     let packed = tight(body);
-    (packed.starts_with("abs(⦃") || packed.starts_with("abs(") && packed.contains("^(-1)(") || packed.starts_with("{count}")) && packed.ends_with(')')
+    let Some(inner) = packed.strip_prefix("abs(").or_else(|| packed.strip_prefix("{count}(")).and_then(|t| t.strip_suffix(')')) else { return false };
+    // 個数 1 つだけの式で（#A² − 2#A は、集合 A の関数）、中が条件で書いた集合か逆像
+    let mut depth = 0i32;
+    let one = inner.chars().all(|c| {
+        depth += i32::from("([{⦃".contains(c)) - i32::from(")]}⦄".contains(c));
+        depth >= 0
+    });
+    one && (inner.starts_with('⦃') || inner.contains("^(-1)(") || packed.starts_with("{count}") && inner.contains("^(-1)"))
 }
 
 /// `N(x,y) = |{(u,v) ∣ F(u,v) = (x,y)}|` の形の関数を、呼んだ所に開く

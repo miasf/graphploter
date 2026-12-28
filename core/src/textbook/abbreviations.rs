@@ -55,6 +55,13 @@ fn integrands(text: &str, vars: &[String], sheet: &Sheet, notes: &mut Vec<String
                 let end = s.close(k + 1)?;
                 let head = s.arguments(k + 1, end);
                 let more = head.first().and_then(|h| moving(h));
+                // 関数で測る積分 ∫ f dg の g は、動く文字ではない
+                if let (Some(v), Some(Tok::LParen)) = (&more, s.tok(end + 1)) {
+                    if v.iter().any(|v| sheet.functions().contains_key(v.as_str())) {
+                        k = s.close(end + 1)? + 1;
+                        continue;
+                    }
+                }
                 if let (Some(more), Some(Tok::LParen)) = (more, s.tok(end + 1)) {
                     let close = s.close(end + 1)?;
                     let all: Vec<String> = vars.iter().cloned().chain(more).collect();
@@ -70,6 +77,8 @@ fn integrands(text: &str, vars: &[String], sheet: &Sheet, notes: &mut Vec<String
             }
             // 中で別の文字を束縛する命令・微分の命令の中は、そのまま
             Some(Tok::Op(_)) if s.tok(k + 1) == Some(&Tok::LParen) => k = s.close(k + 1)? + 1,
+            // 高さの集合 {f ≥ t} の f は、点を書かない関数のまま
+            Some(Tok::Sym('⦃')) => k = s.close(k)? + 1,
             // 添字の名前 J_F・u_(f) は、関数の値ではない
             Some(Tok::Sub) => k = if s.tok(k + 1) == Some(&Tok::LParen) { s.close(k + 1)? + 1 } else { k + 2 },
             // ベクトル場 \vec F と、命令のすぐ後ろの名前 \operatorname{rot}F は、前から引数なしで読む
@@ -135,7 +144,7 @@ fn whole(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
     }
     letters.sort();
     letters.dedup();
-    let told = |n: &String| given(sheet, n) || (0..c.len_tokens()).any(|j| var(c.tok(j)) == Some(n) && (c.tok(j + 1) == Some(&Tok::Sym('∈')) || (j + 1..c.len_tokens()).take_while(|i| matches!(c.tok(*i), Some(Tok::Comma | Tok::Var(_)))).last().is_some_and(|i| c.tok(i + 1) == Some(&Tok::Sym('∈')))));
+    let told = |n: &String| given(sheet, n) || (0..c.len_tokens()).any(|j| var(c.tok(j)) == Some(n) && (c.tok(j + 1) == Some(&Tok::Sym('∈')) || (j + 1..c.len_tokens()).take_while(|i| matches!(c.tok(*i), Some(Tok::Comma | Tok::Var(_) | Tok::RParen))).last().is_some_and(|i| c.tok(i + 1) == Some(&Tok::Sym('∈')))));
     // 元に書いた文字だけ（a(n)=|{k ∣ gcd(k,n)=1}| の n は外の文字）
     let head = Scan::new(point)?;
     letters.retain(|n| !told(n) && (0..head.len_tokens()).any(|j| var(head.tok(j)) == Some(n)));
@@ -150,6 +159,11 @@ fn whole(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
 fn nested(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
     let end = s.close(k)?;
     let name = var(s.tok(k + 1)).filter(|n| s.tok(k + 2) == Some(&Tok::Sym('∣')) && crate::equation::coord_index(n).is_none() && !given(sheet, n))?;
+    // ほかの行の式がこの文字で決まる（z_(n+1) = z_(n)² + c の c）なら、名前を替えると別の文字になる
+    let row = s.chars(0, s.len());
+    if sheet.lines.iter().any(|l| *l != row && l.contains('=') && Scan::new(l).is_some_and(|l| l.names().iter().any(|n| n == name))) {
+        return None;
+    }
     let quantified = |q: &str| (k..end).any(|j| matches!(s.tok(j), Some(Tok::Op(o)) if o == q));
     if !quantified("exists") || !quantified("forall") {
         return None;
