@@ -182,7 +182,7 @@ fn inverses(line: &str, page: &Page) -> Result<Option<String>, String> {
             };
             let _ = p;
             let m = Int::from(q.count());
-            crate::exact::num::mod_inverse(&p0, &m).ok_or_else(|| format!("{} では、{} に掛けて [1] になる類がないので、逆元がありません（{} と {m} の公約数が 1 でない）", f.label, f.class_text(&[Term::Num(Rat::from(p0.clone()))]), p0))
+            crate::exact::num::mod_inverse(&p0, &m).ok_or_else(|| format!("{p0} は {} の単元でないので、逆元がありません（{p0} と {m} の公約数が 1 でない）", f.label))
         })?;
         let tail = if k == 1 { String::new() } else { format!("^({k})") };
         let sub = c.space.as_ref().map_or(String::new(), |s| format!("_({s})"));
@@ -357,8 +357,9 @@ fn sums(line: &str, page: &Page, judged: bool) -> Result<Option<Answer>, String>
     }
     let not = cuts.first().is_some_and(|c| c.1 == '≠');
     if let Kind::Plane(p) = &first.kind {
-        // 折り返した直線 ℝ/(x∼-x) の類は、同じ類の点も言う今までの道
-        if bare && sides.len() == 1 && p.real() && super::space::tidy(&first.text).contains("∼-") {
+        // 折り返し・ずらした直線 ℝ/(x∼-x)・ℝ/(x∼x+1) の類は、同じ類の点も言う今までの道
+        let whole = super::space::tidy(&first.text);
+        if bare && p.real() && !whole.contains("^(×)") && !whole.contains('∖') && all.iter().all(|c| c.space.is_some()) {
             return Ok(None);
         }
         if !bare || sides.len() > 2 {

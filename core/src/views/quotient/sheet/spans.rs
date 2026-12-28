@@ -75,12 +75,14 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
             from = open;
             let named = word == "@zspan";
             // 商の割る側 ℤ/⟨4,6⟩ は、商の行が読む
-            if text[..k].trim_end().ends_with('/') || word == "@gen" && grouped(page, line) {
+            if text[..k].trim_end().ends_with('/') || !named && grouped(page, line) {
                 continue;
             }
             let inner = text[open + 1..end].to_string();
             let items: Vec<&str> = split(&inner, |c| c == ',').into_iter().map(str::trim).collect();
-            if items.iter().any(|t| t.is_empty()) {
+            // 巡回置換 (1 2 3 4) の生成する群は、群の行が読む
+            let cycle = |t: &str| t.starts_with('(') && !t.contains(',') && t.split_whitespace().count() > 1;
+            if items.iter().any(|t| t.is_empty() || !named && cycle(t)) {
                 continue;
             }
             // 点の生成元

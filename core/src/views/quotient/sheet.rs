@@ -222,7 +222,9 @@ fn classes(text: &str) -> Vec<Class> {
         }
         let mut to = k + end + 1;
         if h == "@class(" {
-            if let Some((p, s)) = inner.rsplit_once(',') {
+            // @class(5,q) は q 整数 [5]_q、@class(W,3) は過程の 2 乗変分。商の類は、記号 ∼ か空間の下付きのとき
+            let number = |s: &str| s.trim().chars().all(|c| c.is_ascii_alphanumeric()) && !s.trim().starts_with(|c: char| c.is_ascii_uppercase());
+            if let Some((p, s)) = inner.rsplit_once(',').filter(|p| !number(p.1)) {
                 out.push(Class { from: k, to, inner: p.trim().into(), space: Some(s.trim().into()) });
             }
             at = to;
