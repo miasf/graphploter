@@ -829,14 +829,26 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         s.note(if near { "両辺は同じ点です（計算の丸めの範囲で。証明ではありません）" } else { "両辺は違う点です" });
         return Ok(Some(s));
     }
-    let same = match (&out[0], &out[1]) {
+    // 厳密値の道で、両辺の差が 0 と示せるか（二項分布の P(X=5) = 63/256）
+    let proved = || {
+        let term = |k: usize| crate::exact::evaluate_term(&parsed[k].0, row.params).ok().filter(|t| !t.1).map(|t| t.0);
+        let gap = crate::exact::term::sub(term(0)?, term(1)?);
+        Some(crate::exact::vanish::simple(&gap, &Default::default()).is_zero())
+    };
+    let (word, same) = match (&out[0], &out[1]) {
         ((_, Some(a), true), (_, Some(b), true)) => {
             let near = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3);
-            if near { "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）" } else { "両辺は違う値です" }
+            if !near {
+                ("成り立たない（偽）。", "両辺は違う値です")
+            } else if proved() == Some(true) {
+                ("成り立つ（真）。", "両辺は同じ値です（厳密値で確かめました）")
+            } else {
+                ("", "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）")
+            }
         }
-        _ => "標本からの値が入っているので、等しいかは決められません",
+        _ => ("", "標本からの値が入っているので、等しいかは決められません"),
     };
-    let mut s = Scene::new(format!("左辺: {}、右辺: {}", out[0].0, out[1].0));
+    let mut s = Scene::new(format!("{word}左辺: {}、右辺: {}", out[0].0, out[1].0));
     s.note(same);
     Ok(Some(s))
 }

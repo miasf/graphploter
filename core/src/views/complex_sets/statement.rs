@@ -389,6 +389,33 @@ fn by_solving(h: &Heads, holds: &dyn Fn(&[(Expr, Expr)]) -> Option<bool>) -> Opt
     None
 }
 
+/// 「a ≠ b」（「かつ」の 1 つ）の両辺が、点の値で 10⁻¹¹ まで同じか
+fn alike(test: &Formula, given: &[(String, Expr)], params: &Params) -> bool {
+    let value = |e: &Expr| {
+        let e = e.substitute(&|n: &str| given.iter().find(|(m, _)| m == n).map(|(_, e)| e.clone()));
+        let p = crate::eval::Program::compile_with(&crate::expand::expand(&e, params).ok()?, &[], params).ok()?;
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
+    };
+    let same = |a: &Expr, b: &Expr| matches!((value(a), value(b)), (Some(p), Some(q)) if (p - q).norm() <= 1e-11 * (1.0 + p.norm()));
+    // 「違う」が、どの項でも成り立たない
+    fn never(f: &Formula, same: &dyn Fn(&Expr, &Expr) -> bool) -> bool {
+        match f {
+            Formula::And(v) => v.iter().any(|g| never(g, same)),
+            Formula::Or(v) => v.iter().all(|g| never(g, same)),
+            Formula::Ne(a, b) => same(a, b),
+            Formula::Not(g) => match &**g {
+                Formula::Chain(c) => c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.windows(2).all(|p| same(&p[0], &p[1])),
+                Formula::And(v) => v.iter().all(|g| never(&not(g.clone()), same)),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+    never(test, &same)
+}
+
 /// 頭の量化に点を入れて、例（∃）・反例（∀）を探す
 fn search(f: &Formula, params: &Params) -> Option<Seen> {
     let h = heads(f)?;
@@ -404,6 +431,10 @@ fn search(f: &Formula, params: &Params) -> Option<Seen> {
     }
     let holds = |at: &[(Expr, Expr)]| {
         let given = placed(names, at);
+        // 数値で同じ値になる点は、反例の候補にしない（点ごとの厳密な計算は重い）
+        if alike(&test, &given, params) {
+            return Some(false);
+        }
         exactly(&substitute(&test, &|n: &str| given.iter().find(|(m, _)| m == n).map(|(_, e)| e.clone())), params)
     };
     let shown = |at: &[(Expr, Expr)]| Seen::At(Found::known(h.exists, names.iter().zip(at).map(|(h, e)| (h.name.clone(), format!("= {}", text(e)))).collect()));
@@ -608,6 +639,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = spread(&super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?);
+    // 決めた関数の中の虚数単位（$f(x)=e^{ix}$ の $f(x+y)=f(x)f(y)$）
+    let inside = f.rewrite_exprs(&|e| matches!(e, Expr::Apply { primes: 0, .. }).then(|| crate::expand::expand(e, params).ok()).flatten().filter(crate::parser::uses_i));
+    let f = if judge::quantified(&f) && !mentions(&f) && !region::mentions_i(&f) && region::mentions_i(&inside) { inside } else { f };
     let deep = deep_member(&f);
     // 複素数の集合が無くても、虚数単位の入った式の文（∀t ∈ ℝ, |e^{it}| = 1）は、決まるときだけ
     if !(judge::quantified(&f) && (mentions(&f) || region::mentions_i(&f)) || deep) {
@@ -619,6 +653,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     crate::views::note_sliders(source, params);
+    if formal(&f, params) {
+        return judge::report(Answer::Known(true, Vec::new()), &[], params);
+    }
     let found = decide(&f, params);
     // 複素数を動く変数が無ければ、決まらないときは今までの道でも調べる
     if found.as_ref().is_none_or(|f| f.truth.is_none()) && !over_complex(&f) && !deep {
@@ -631,6 +668,65 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     };
     crate::expand::set_kind(kind);
     Some(Ok(Plot::Multi(Vec::new())))
+}
+
+/// $\forall x,y\in\mathbb R\ e^{i(x+y)}=e^{ix}e^{iy}$・$\forall z,w\in\mathbb C\ f(z+w)=f(z)f(w)$: 全部の変数が ℝ か ℂ の全体を動く等式が、
+/// 式の計算だけで示せるか。どこでも値のある式（分母・根号・対数の無いもの）だけ。
+/// 文字は実数として計算するが、$\lvert z\rvert$・$\bar z$ の無い式は整関数なので、実数で等しければ複素数でも等しい
+fn formal(f: &Formula, params: &Params) -> bool {
+    let (mut names, mut f, mut complex) = (Vec::new(), f, false);
+    while let Formula::Quant { exists: false, var, range, body } = f {
+        match range.as_deref() {
+            None | Some(SetE::Numbers('ℝ')) => {}
+            Some(SetE::Numbers('ℂ')) => complex = true,
+            _ => return false,
+        }
+        if names.contains(var) {
+            return false;
+        }
+        names.push(var.clone());
+        f = body;
+    }
+    let Formula::Chain(c) = f else { return false };
+    if names.is_empty() || c.rels.iter().any(|r| *r != Rel::Eq) {
+        return false;
+    }
+    crate::expand::isolated(|| {
+        let sides: Option<Vec<Expr>> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok().filter(|e| everywhere(e, &names, complex))).collect();
+        // 名前から正の数・整数と読まれない文字に替えてから
+        let free: Vec<String> = (0..names.len()).map(|k| format!("ϑ{k}")).collect();
+        let put = |e: &Expr| e.substitute(&|n: &str| names.iter().position(|m| m == n).map(|k| Expr::Var(free[k].clone())));
+        sides.is_some_and(|v| {
+            v.windows(2).all(|p| {
+                let (a, b) = (put(&p[0]), put(&p[1]));
+                crate::discrete::complex_letters::same(&a, &b, &free, params) || crate::discrete::letters::proved(&a, &b, &free, &[], params)
+            })
+        })
+    })
+}
+
+/// `names` のどの値でも、値のある式か
+fn everywhere(e: &Expr, names: &[String], complex: bool) -> bool {
+    use crate::functions::Func;
+    let ok = |e: &Expr| everywhere(e, names, complex);
+    let fixed = |e: &Expr| !names.iter().any(|n| e.uses_var(n));
+    match e {
+        Expr::Num(_) | Expr::Const(_) => true,
+        Expr::Var(n) => names.contains(n),
+        Expr::Neg(a) => ok(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => ok(a) && ok(b),
+        // 指数関数は 0 にならない
+        Expr::Bin(BinOp::Div, a, b) if matches!(&**b, Expr::Call(Func::Exp, _)) || matches!(&**b, Expr::Bin(BinOp::Pow, e, _) if **e == Expr::Const(Constant::E)) => ok(a) && ok(b),
+        Expr::Bin(BinOp::Div, a, b) => ok(a) && fixed(b) && matches!(**b, Expr::Num(n) if n != 0.0),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (Expr::Const(Constant::E), b) => ok(b),
+            (a, Expr::Num(n)) => ok(a) && *n >= 1.0 && n.fract() == 0.0,
+            _ => false,
+        },
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, v) => v.iter().all(ok),
+        Expr::Call(Func::Abs | Func::Conj | Func::Re | Func::Im, v) => !complex && v.iter().all(ok),
+        _ => false,
+    }
 }
 
 /// 点が組の集合の包含 A ⊆ B の答え

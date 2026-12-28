@@ -22,6 +22,19 @@ export function shellRequest(base: PlotRequest, v: { spans: readonly Span[]; axe
   return req
 }
 
+/** 隠れた座標を範囲で動かしている図の、今の値の切り口だけの依頼 */
+export function nowCutRequest(base: PlotRequest, slice: readonly number[], resolution: number): PlotRequest {
+  const { poiOnly: _p, sliceArea: _a, field: _f, strip: _s, ...rest } = base
+  return {
+    ...rest,
+    itemId: SHADOW_ID_BASE + 128 * (base.itemId % 2 ** 21) + SLOT + 3,
+    implicitResolution: resolution,
+    hidden: { mode: SECTION, count: 5 },
+    space: { ...base.space, slice: [...slice], ranges: base.space.ranges.map(() => null), nd: undefined },
+    inset: true,
+  }
+}
+
 /** パラメータを範囲で動かしたときに通る領域の依頼（今の値は使わないので、動かしても同じ依頼になる） */
 export function sweptRequest(base: PlotRequest, swept: Record<string, [number, number]>): PlotRequest {
   const { poiOnly: _p, sliceArea: _a, ...rest } = base
@@ -44,6 +57,7 @@ export interface Span {
 }
 /** 計算エンジンの見せ方の番号（hidden_style）: 範囲で重ねる・4 次元以上の見方での影 */
 const STACK = 4
+const SECTION = 0
 export const SHADE = 7
 const endText = (v: number) => (v === Infinity ? '∞' : v === -Infinity ? '-∞' : String(v))
 /** 行の範囲に、動かす座標の範囲を座標の名前で足す（式で書いた範囲はそのまま） */

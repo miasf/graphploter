@@ -88,7 +88,7 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
         (Statistic::Mean, [g]) => mean(g, None, params),
         (Statistic::Mean, [g, c]) => mean(g, Some(c), params),
         // 条件の確率は、書き並べた値の乱数だけ
-        (Statistic::Ratio, [a]) => counted(a, None, params),
+        (Statistic::Ratio, [a]) => poisson(a, params).or_else(|| counted(a, None, params)),
         (Statistic::Ratio, [a, b]) => counted(&mul(a.clone(), b.clone()), Some(b), params),
         (Statistic::Var, [g]) => cov(g, g, params).or_else(|| Some(sub(mean(&square(g), None, params)?, square(&mean(g, None, params)?)))),
         (Statistic::Var, [g, c]) => Some(sub(mean(&square(g), Some(c), params)?, square(&mean(g, Some(c), params)?))),
@@ -311,11 +311,129 @@ fn density(d: &Dist) -> Option<(Expr, (Expr, Expr))> {
     })
 }
 
+/// 二項分布の乱数の、値と確率の式 $\binom nk\frac{a^k(b-a)^{n-k}}{b^n}$（成功の確率が分母 1000 までの分数 $\frac ab$ のとき）
+fn binomial_atoms(node: &Expr) -> Option<Vec<(f64, Expr)>> {
+    let Some((Dist::Binomial { n, p }, _)) = law_of_node(node) else { return None };
+    if !(1.0..=50.0).contains(&n) || n.fract() != 0.0 || p <= 0.0 || p >= 1.0 {
+        return None;
+    }
+    let b = (1..=1000).map(f64::from).find(|b| (p * b).round() / b == p)?;
+    let a = (p * b).round();
+    let power = |x: f64, k: f64| bin(BinOp::Pow, num(x), num(k));
+    let mut ways = 1.0;
+    let mut out = Vec::new();
+    for k in 0..=n as usize {
+        let j = k as f64;
+        out.push((j, div(mul(num(ways), mul(power(a, j), power(b - a, n - j))), power(b, n))));
+        ways = ways * (n - j) / (j + 1.0);
+    }
+    // 数の道の確率と同じか
+    let known = super::expect::atoms_of(node)?;
+    let same = known.iter().all(|(v, w)| out.iter().any(|(x, e)| x == v && constant(e, &Params::default()).is_some_and(|e| (e - w).abs() <= 1e-9)));
+    same.then_some(out)
+}
+
+/// ポアソン分布の乱数 1 つの範囲の確率 $\sum_k\frac{\lambda^k}{k!}e^{-\lambda}$（上に限りの無い範囲は、1 から引く）
+fn poisson(event: &Expr, params: &Params) -> Option<Expr> {
+    /// 並べる項の数
+    const TERMS: f64 = 40.0;
+    let names = nodes(event)?;
+    let [node] = names.as_slice() else { return None };
+    let Some(Dist::Poisson { rate }) = named_law(node) else { return None };
+    let (mut lo, mut hi) = (0.0f64, INF);
+    for (margin, strict) in events_of(event)? {
+        let l = linear(&margin, params, &is_draw)?;
+        let [(n, d)] = l.terms.as_slice() else { return None };
+        if n != node || !clean(*d) || *d == 0.0 {
+            return None;
+        }
+        // c + d·X ≥ 0（strict なら > 0）を満たす整数の端
+        let c = constant(&l.rest, params).filter(|c| clean(*c))?;
+        let edge = -c / d;
+        let whole = edge.fract() == 0.0;
+        if !whole && (edge - edge.round()).abs() < 1e-9 {
+            return None;
+        }
+        if *d > 0.0 {
+            lo = lo.max(if whole && strict { edge + 1.0 } else { edge.ceil() });
+        } else {
+            hi = hi.min(if whole && strict { edge - 1.0 } else { edge.floor() });
+        }
+    }
+    let rate = fraction(rate)?;
+    let sum = |lo: f64, hi: f64| -> Option<Expr> {
+        if hi < lo {
+            return Some(num(0.0));
+        }
+        if hi - lo >= TERMS || hi > 60.0 {
+            return None;
+        }
+        let term = |k: f64| {
+            let ways: f64 = (1..=k as u32).map(f64::from).product();
+            // 階乗は 2^53 まで正確（18 より先は、掛け算のまま書く）
+            let under = if k <= 18.0 { num(ways) } else { (1..=k as u32).map(|j| num(f64::from(j))).reduce(mul).unwrap_or(num(1.0)) };
+            div(bin(BinOp::Pow, rate.clone(), num(k)), under)
+        };
+        let total = (lo as u32..=hi as u32).map(|k| term(f64::from(k))).reduce(add)?;
+        Some(mul(total, bin(BinOp::Pow, Expr::Const(Constant::E), Expr::Neg(Box::new(rate.clone())))))
+    };
+    if hi.is_finite() { sum(lo, hi) } else { Some(sub(num(1.0), sum(0.0, lo - 1.0)?)) }
+}
+
+/// 二項分布の乱数の入った平均・確率: 値の組ごとの、値 × 確率の和（0 の項は書かない）
+fn weighted(g: &Expr, cond: Option<&Expr>, names: &[Expr], params: &Params) -> Option<Expr> {
+    let lists: Vec<Vec<(f64, Expr)>> = names
+        .iter()
+        .map(|n| match values(n) {
+            Some(v) => {
+                let one = div(num(1.0), num(v.len() as f64));
+                Some(v.into_iter().map(|x| (x, one.clone())).collect())
+            }
+            None => binomial_atoms(n),
+        })
+        .collect::<Option<_>>()?;
+    let size = lists.iter().map(Vec::len).fold(1, usize::saturating_mul);
+    if names.is_empty() || size > 4_000 {
+        return None;
+    }
+    let (mut top, mut under): (Vec<Expr>, Vec<Expr>) = Default::default();
+    for k in 0..size {
+        let mut rest = k;
+        let at: Vec<&(f64, Expr)> = lists.iter().map(|l| {
+            let v = &l[rest % l.len()];
+            rest /= l.len();
+            v
+        }).collect();
+        let put = |e: &Expr| e.rewrite(&|n: &Expr| names.iter().position(|m| m == n).map(|j| num(at[j].0)));
+        let weight = at.iter().map(|a| a.1.clone()).reduce(mul)?;
+        if let Some(c) = cond {
+            if constant(&put(c), params)? == 0.0 {
+                continue;
+            }
+            under.push(weight.clone());
+        }
+        let term = put(g);
+        let v = constant(&term, params)?;
+        if v != 0.0 {
+            top.push(mul(fraction(v).unwrap_or(term), weight));
+        }
+        if top.len().max(under.len()) > 120 {
+            return None;
+        }
+    }
+    let total = top.into_iter().reduce(add).unwrap_or(num(0.0));
+    match (cond, under.into_iter().reduce(add)) {
+        (None, _) => Some(total),
+        (_, Some(w)) => Some(div(total, w)),
+        _ => None,
+    }
+}
+
 /// 書き並べた値の乱数だけの平均: 値の組を全部調べた分数
 fn counted(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
     let mut names = nodes(g)?;
     names.extend(cond.map_or(Some(Vec::new()), nodes)?.into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
-    let lists: Vec<Vec<f64>> = names.iter().map(values).collect::<Option<_>>()?;
+    let Some(lists) = names.iter().map(values).collect::<Option<Vec<Vec<f64>>>>() else { return weighted(g, cond, &names, params) };
     let size = lists.iter().map(Vec::len).fold(1, usize::saturating_mul);
     if names.is_empty() || size > 4_000 {
         return None;

@@ -90,8 +90,11 @@ fn classes_belong_to_the_quotient() {
 fn infinite_carriers_and_points() {
     let s = Sets::new().def("x∼y⇔mod((x)-(y),3)=0");
     truths(&s, &[("@gauss(2) ∈ℤ/(∼)", true), ("@gauss(1/2) ∈ℤ/(∼)", false), ("@gauss(-7) ∈ℤ/(∼)", true)]);
-    // 整数の上でだけ同値関係（実数の全体では、1/3 + 1/3 が偶数でないので反射しない）。示せないので「同値関係でない」とも言わない
-    refuses(&Sets::new().def("x∼y⇔mod(x+y,2)=0"), "@gauss(3) ∈ℤ/(∼)", "確かめられない");
+    // 整数の上でだけ同値関係（実数の全体では、1/3 + 1/3 が偶数でないので反射しない）。台は ℤ なので、整除の計算で示せる
+    let s = Sets::new().def("x∼y⇔mod(x+y,2)=0");
+    truths(&s, &[("@gauss(3) ∈ℤ/(∼)", true), ("@gauss(1/2) ∈ℤ/(∼)", false)]);
+    let e = Sets::new().def("x∼y⇔mod(x+y,3)=0").read("@gauss(3) ∈ℤ/(∼)");
+    assert!(!e.as_ref().is_ok_and(|k| k.contains("（真）")), "{e:?}");
     let s = Sets::new().def("A=(⦃(1,1),(2,2),(1,2)⦄)").def("(a,b)∼(c,d)⇔a+d=b+c");
     truths(&s, &[("@gauss((1,1)) ∈A/(∼)", true), ("@gauss((3,3)) ∈A/(∼)", false), ("A/(∼)=⦃@gauss((1,1)) , @gauss((1,2))⦄", true), ("A/(∼)=⦃@gauss((1,1)) , @gauss((2,2))⦄", false)]);
 }
