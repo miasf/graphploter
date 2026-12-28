@@ -1,171 +1,191 @@
 # 集合の書き方（core/src/set_writings.rs・textbook/root_counts.rs）を、短い書き方・教科書の定義の式そのまま・名前や次元や数を変えた例の 3 通りで確かめる表
 # 1 行 = 番号 <TAB> 分野・書き方 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算
-1	補集合・短い	A=[0,1];;X=[0,3];;A^{c_X}=(1,3]	真
-2	補集合・定義	A=[0,1];;X=[0,3];;\{x\in X\mid x\notin A\}=(1,3]	真
+1	補集合・短い	A=[0,1];;X=[0,3];;A^{c_X}=(1,3]	真	
+2	補集合・定義	A=[0,1];;X=[0,3];;\{x\in X\mid x\notin A\}=(1,3]	真	
 3	補集合・定義	A=[0,1];;X=[0,3];;\{x\in X\mid x\notin A\}=[1,3]	偽	1 は A に入る
-4	補集合・定義	A=[0,1];;X=[0,3];;\complement_XA=\{x\mid x\in X\land\lnot(x\in A)\}	真
+4	補集合・定義	A=[0,1];;X=[0,3];;\complement_XA=\{x\mid x\in X\land\lnot(x\in A)\}	真	
 5	補集合・定義	A=[0,1];;X=[0,3];;A^{c_X}=\{x\in\mathbb R\mid x\notin A\}	偽	右は X の外も
-6	補集合・定義	A=[0,1];;X=[0,3];;\forall x\in X\ (x\in\complement_XA\Leftrightarrow x\notin A)	真
-7	補集合・変	M=\{2,3,5\};;U=\{1,2,3,4,5,6\};;\{u\in U\mid u\notin M\}=M^{c_U}	真
+6	補集合・定義	A=[0,1];;X=[0,3];;\forall x\in X\ (x\in\complement_XA\Leftrightarrow x\notin A)	真	
+7	補集合・変	M=\{2,3,5\};;U=\{1,2,3,4,5,6\};;\{u\in U\mid u\notin M\}=M^{c_U}	真	
 8	補集合・変	M=\{2,3,5\};;U=\{1,2,3,4,5,6\};;\{u\in U\mid u\notin M\}=\{1,4\}	偽	6 も
 9	補集合・変	D=\{(x,y)\mid x^2+y^2<1\};;Q=[-1,1]\times[-1,1];;D^{c_Q}=\{(x,y)\in Q\mid x^2+y^2\ge1\}	真	平面
 10	補集合・変	D=\{(x,y)\mid x^2+y^2<1\};;Q=[-1,1]\times[-1,1];;D^{c_Q}=\{(x,y)\in Q\mid x^2+y^2>1\}	偽	(1,0) が入る
-11	場合分けの列・短い	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=[0,3]	真
-12	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\forall n\in\mathbb N\ \exists k\ge n\ x\in A_k\}=[0,3]	真
-13	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\forall n\in\mathbb N\ \exists k\ge n\ x\in A_k\}=[1,2]	偽
-14	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[1,2]	真
-15	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[0,3]	偽
-16	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=\{x\in\mathbb R\mid\forall n\in\mathbb N,\ \exists k\in\mathbb N,\ k\ge n\land x\in A_k\}	真
-17	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\bigcap_{n=1}^\infty\bigcup_{k=n}^\infty A_k=\{x\mid\forall n\ \exists k\ge n\ x\in A_k\}	真
-18	場合分けの列・変	E_m=\begin{cases}(0,4)&m\equiv0\pmod3\\ [2,5]&m\not\equiv0\pmod3\end{cases};;\{y\mid\exists N\in\mathbb N\ \forall m\ge N\ y\in E_m\}=[2,4)	真
+11	場合分けの列・短い	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=[0,3]	真	
+12	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\forall n\in\mathbb N\ \exists k\ge n\ x\in A_k\}=[0,3]	真	
+13	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\forall n\in\mathbb N\ \exists k\ge n\ x\in A_k\}=[1,2]	偽	
+14	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[1,2]	真	
+15	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[0,3]	偽	
+16	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=\{x\in\mathbb R\mid\forall n\in\mathbb N,\ \exists k\in\mathbb N,\ k\ge n\land x\in A_k\}	真	
+17	場合分けの列・定義	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\bigcap_{n=1}^\infty\bigcup_{k=n}^\infty A_k=\{x\mid\forall n\ \exists k\ge n\ x\in A_k\}	真	
+18	場合分けの列・変	E_m=\begin{cases}(0,4)&m\equiv0\pmod3\\ [2,5]&m\not\equiv0\pmod3\end{cases};;\{y\mid\exists N\in\mathbb N\ \forall m\ge N\ y\in E_m\}=[2,4)	真	
 19	場合分けの列・変	E_m=\begin{cases}(0,4)&m\equiv0\pmod3\\ [2,5]&m\not\equiv0\pmod3\end{cases};;\{y\mid\exists N\in\mathbb N\ \forall m\ge N\ y\in E_m\}=[2,4]	偽	4 は (0,4) に入らない
-20	場合分けの列・変	E_m=\begin{cases}(0,4)&m\equiv0\pmod3\\ [2,5]&m\not\equiv0\pmod3\end{cases};;\{y\mid\forall N\in\mathbb N\ \exists m\ge N\ y\in E_m\}=(0,5]	真
+20	場合分けの列・変	E_m=\begin{cases}(0,4)&m\equiv0\pmod3\\ [2,5]&m\not\equiv0\pmod3\end{cases};;\{y\mid\forall N\in\mathbb N\ \exists m\ge N\ y\in E_m\}=(0,5]	真	
 21	場合分けの列・変	A_n=[0,1+\frac1n];;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[0,1]	真	場合分けの無い列
-22	場合分けの列・変	A_n=[0,1+\frac1n];;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[0,2]	偽
+22	場合分けの列・変	A_n=[0,1+\frac1n];;\{x\mid\exists n\in\mathbb N\ \forall k\ge n\ x\in A_k\}=[0,2]	偽	
 23	場合分けの列・変	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n^c=(\liminf A_n)^c	真	補集合の列
 24	場合分けの列・変	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n^c=(\limsup A_n)^c	偽	0 は左だけに入る
-25	集合の漸化式・短い	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac34,1]	真
-26	集合の漸化式・定義	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=\{\frac x4\mid x\in[0,1]\}\cup\{\frac{x+3}4\mid x\in[0,1]\}	真
-27	集合の漸化式・定義	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=\{\frac x4\mid x\in[0,1]\}\cup\{\frac{x+2}4\mid x\in[0,1]\}	偽
+25	集合の漸化式・短い	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac34,1]	真	
+26	集合の漸化式・定義	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=\{\frac x4\mid x\in[0,1]\}\cup\{\frac{x+3}4\mid x\in[0,1]\}	真	
+27	集合の漸化式・定義	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=\{\frac x4\mid x\in[0,1]\}\cup\{\frac{x+2}4\mid x\in[0,1]\}	偽	
 28	集合の漸化式・定義	K_{n+1}=\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\},\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac34,1]	真	段も定義の式で
-29	集合の漸化式・定義	K_{n+1}=\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\},\ K_0=[0,1];;\lambda(K_n)=2^{-n}	真
-30	集合の漸化式・定義	K_{n+1}=\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\},\ K_0=[0,1];;\lambda(K_n)=3^{-n}	偽
+29	集合の漸化式・定義	K_{n+1}=\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\},\ K_0=[0,1];;\lambda(K_n)=2^{-n}	真	
+30	集合の漸化式・定義	K_{n+1}=\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\},\ K_0=[0,1];;\lambda(K_n)=3^{-n}	偽	
 31	集合の漸化式・変	T_{m+1}=\frac{T_m}5\cup\frac{T_m+2}5\cup\frac{T_m+4}5,\ T_0=[0,1];;\lambda(T_m)=\left(\frac35\right)^m	真	3 つの写像
 32	集合の漸化式・変	T_{m+1}=\frac{T_m}5\cup\frac{T_m+2}5\cup\frac{T_m+4}5,\ T_0=[0,1];;\lambda(T_2)=\frac3{25}	偽	9/25
-33	2 元の部分集合・短い	S=\{1,2,3,4\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=6	真
-34	2 元の部分集合・定義	S=\{1,2,3,4\};;\lvert\{X\subseteq S\mid\lvert X\rvert=2\}\rvert=6	真
-35	2 元の部分集合・定義	S=\{1,2,3,4\};;\lvert\{X\subseteq S\mid\lvert X\rvert=2\}\rvert=12	偽
-36	2 元の部分集合・定義	S=\{1,2,3,4\};;\{\{a,b\}\subseteq S\mid a\ne b\}=\{X\in\mathcal P(S)\mid\lvert X\rvert=2\}	真
-37	2 元の部分集合・定義	S=\{1,2,3,4\};;\{\{a,b\}\subseteq S\mid a\ne b\}=\{\{a,b\}\mid a\in S,\ b\in S,\ a<b\}	真
+33	2 元の部分集合・短い	S=\{1,2,3,4\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=6	真	
+34	2 元の部分集合・定義	S=\{1,2,3,4\};;\lvert\{X\subseteq S\mid\lvert X\rvert=2\}\rvert=6	真	
+35	2 元の部分集合・定義	S=\{1,2,3,4\};;\lvert\{X\subseteq S\mid\lvert X\rvert=2\}\rvert=12	偽	
+36	2 元の部分集合・定義	S=\{1,2,3,4\};;\{\{a,b\}\subseteq S\mid a\ne b\}=\{X\in\mathcal P(S)\mid\lvert X\rvert=2\}	真	
+37	2 元の部分集合・定義	S=\{1,2,3,4\};;\{\{a,b\}\subseteq S\mid a\ne b\}=\{\{a,b\}\mid a\in S,\ b\in S,\ a<b\}	真	
 38	2 元の部分集合・定義	S=\{1,2,3,4\};;\{\{a,b\}\subseteq S\mid a\ne b\}=\{X\in\mathcal P(S)\mid\lvert X\rvert\le2\}	偽	1 元と空も
 39	2 元の部分集合・変	V=\{0,1,2,3,4\};;\lvert\{\{u,v,w\}\subseteq V\mid u<v<w\}\rvert=\lvert\{Y\subseteq V\mid\lvert Y\rvert=3\}\rvert	真	3 元
 40	2 元の部分集合・変	V=\{0,1,2,3,4\};;\lvert\{Y\subseteq V\mid\lvert Y\rvert=3\}\rvert=9	偽	10
-41	平行移動して入る点・短い	A=[0,5];;B=[0,2];;A\ominus B=[0,3]	真
-42	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\{t\in\mathbb R\mid\forall b\in B,\ t+b\in A\}=[0,3]	真
-43	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\{t\in\mathbb R\mid\forall b\in B,\ t+b\in A\}=[0,5]	偽
-44	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A-b)=[0,3]	真
-45	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A-b)=[0,4]	偽
-46	平行移動して入る点・定義	A=[0,5];;B=[0,2];;A\ominus B=\bigcap_{b\in B}(A-b)	真
+41	平行移動して入る点・短い	A=[0,5];;B=[0,2];;A\ominus B=[0,3]	真	
+42	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\{t\in\mathbb R\mid\forall b\in B,\ t+b\in A\}=[0,3]	真	
+43	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\{t\in\mathbb R\mid\forall b\in B,\ t+b\in A\}=[0,5]	偽	
+44	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A-b)=[0,3]	真	
+45	平行移動して入る点・定義	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A-b)=[0,4]	偽	
+46	平行移動して入る点・定義	A=[0,5];;B=[0,2];;A\ominus B=\bigcap_{b\in B}(A-b)	真	
 47	平行移動して入る点・変	F=\{(x,y)\mid x^2+y^2\le16\};;G=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\forall g\in G,\ p+g\in F\}=\{(x,y)\mid x^2+y^2\le9\}	真	平面
-48	平行移動して入る点・変	F=\{(x,y)\mid x^2+y^2\le16\};;G=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\forall g\in G,\ p+g\in F\}=\{(x,y)\mid x^2+y^2\le10\}	偽
+48	平行移動して入る点・変	F=\{(x,y)\mid x^2+y^2\le16\};;G=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\forall g\in G,\ p+g\in F\}=\{(x,y)\mid x^2+y^2\le10\}	偽	
 49	平行移動して入る点・変	F=(-1,6];;G=(0,1);;\{s\mid\forall g\in G,\ s+g\in F\}=[-1,5]	真	端の開閉
 50	平行移動して入る点・変	F=(-1,6];;G=(0,1);;\{s\mid\forall g\in G,\ s+g\in F\}=(-1,5]	偽	−1 も入る
-51	2 次形式の族・短い	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真
-52	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ x^\top Ax\ge0\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真
-53	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ x^\top Ax\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽
-54	2 次形式の族・定義	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2\ x^\top Ax\ge0	真
-55	2 次形式の族・定義	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2\ x^\top Ax\ge0	偽
+51	2 次形式の族・短い	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	
+52	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ x^\top Ax\ge0\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	
+53	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ x^\top Ax\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	
+54	2 次形式の族・定義	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2\ x^\top Ax\ge0	真	
+55	2 次形式の族・定義	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2\ x^\top Ax\ge0	偽	
 56	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\ \forall x\in\mathbb R^2\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	成分の和
-57	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\ \forall x\in\mathbb R^2\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽
-58	2 次形式の族・変	S=\{M\in\mathbb R^{3\times3}\mid M^\top=M,\ \forall u\in\mathbb R^3\ u^\top Mu\ge0\};;\begin{pmatrix}1&1&1\\1&1&1\\1&1&1\end{pmatrix}\in S	真
-59	2 次形式の族・変	S=\{M\in\mathbb R^{3\times3}\mid M^\top=M,\ \forall u\in\mathbb R^3\ u^\top Mu\ge0\};;\begin{pmatrix}1&0&2\\0&1&0\\2&0&1\end{pmatrix}\in S	偽
+57	2 次形式の族・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\ \forall x\in\mathbb R^2\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	
+58	2 次形式の族・変	S=\{M\in\mathbb R^{3\times3}\mid M^\top=M,\ \forall u\in\mathbb R^3\ u^\top Mu\ge0\};;\begin{pmatrix}1&1&1\\1&1&1\\1&1&1\end{pmatrix}\in S	真	
+59	2 次形式の族・変	S=\{M\in\mathbb R^{3\times3}\mid M^\top=M,\ \forall u\in\mathbb R^3\ u^\top Mu\ge0\};;\begin{pmatrix}1&0&2\\0&1&0\\2&0&1\end{pmatrix}\in S	偽	
 60	2 次形式の族・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A=1,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&1\end{pmatrix}\in P	真	条件を足す
 61	2 次形式の族・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A=1,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	偽	行列式 3
 62	2 次形式の族・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \operatorname{tr}A=2,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	跡は 2 だが半正定値でない
-63	多項式の族・短い	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;\dim V=2	真
-64	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;\dim V=2	真
-65	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;\dim V=3	偽
-66	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;x^2-1\in V	真
-67	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;x^2+1\in V	偽
-68	多項式の族・定義	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;V=\operatorname{span}\{x-1,x^2-1\}	真
-69	多項式の族・定義	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;V=\operatorname{span}\{x-1,x^2+1\}	偽
-70	多項式の族・変	W=\{q\in\mathbb R[t]\mid\deg q\le4,\ q(0)=0,\ q(2)=0\};;\dim W=3	真
-71	多項式の族・変	W=\{q\in\mathbb R[t]\mid\deg q\le4,\ q(0)=0,\ q(2)=0\};;W=\operatorname{span}\{t^2-2t,t^3-2t^2,t^4-2t^3\}	真
+63	多項式の族・短い	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;\dim V=2	真	
+64	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;\dim V=2	真	
+65	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;\dim V=3	偽	
+66	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;x^2-1\in V	真	
+67	多項式の族・定義	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;x^2+1\in V	偽	
+68	多項式の族・定義	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;V=\operatorname{span}\{x-1,x^2-1\}	真	
+69	多項式の族・定義	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;V=\operatorname{span}\{x-1,x^2+1\}	偽	
+70	多項式の族・変	W=\{q\in\mathbb R[t]\mid\deg q\le4,\ q(0)=0,\ q(2)=0\};;\dim W=3	真	
+71	多項式の族・変	W=\{q\in\mathbb R[t]\mid\deg q\le4,\ q(0)=0,\ q(2)=0\};;W=\operatorname{span}\{t^2-2t,t^3-2t^2,t^4-2t^3\}	真	
 72	多項式の族・変	W=\{q\in\mathbb R[t]\mid\deg q\le4,\ q(0)=0,\ q(2)=0\};;W=\operatorname{span}\{t^2-2t,t^3-2t^2\}	偽	次元 2
-73	名前の無い写像・短い	\operatorname{dom}(x\mapsto\sqrt{4-x^2})=[-2,2]	真
-74	名前の無い写像・定義	\{x\in\mathbb R\mid4-x^2\ge0\}=\operatorname{dom}(x\mapsto\sqrt{4-x^2})	真
+73	名前の無い写像・短い	\operatorname{dom}(x\mapsto\sqrt{4-x^2})=[-2,2]	真	
+74	名前の無い写像・定義	\{x\in\mathbb R\mid4-x^2\ge0\}=\operatorname{dom}(x\mapsto\sqrt{4-x^2})	真	
 75	名前の無い写像・定義	\{x\in\mathbb R\mid4-x^2>0\}=\operatorname{dom}(x\mapsto\sqrt{4-x^2})	偽	端
-76	名前の無い写像・定義	\operatorname{im}(x\mapsto\sqrt{4-x^2})=\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}	真
-77	名前の無い写像・定義	\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}=[0,2]	真
-78	名前の無い写像・定義	\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}=[-2,2]	偽
-79	名前の無い写像・定義	\{\sqrt{4-x^2}\mid x\in[-2,2]\}=\operatorname{im}(x\mapsto\sqrt{4-x^2})	真
-80	名前の無い写像・変	\operatorname{im}(s\mapsto\sqrt{9-4s^2})=\{\sqrt{9-4s^2}\mid s\in[-\frac32,\frac32]\}	真
+76	名前の無い写像・定義	\operatorname{im}(x\mapsto\sqrt{4-x^2})=\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}	真	
+77	名前の無い写像・定義	\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}=[0,2]	真	
+78	名前の無い写像・定義	\{y\mid\exists x\in[-2,2]\ y=\sqrt{4-x^2}\}=[-2,2]	偽	
+79	名前の無い写像・定義	\{\sqrt{4-x^2}\mid x\in[-2,2]\}=\operatorname{im}(x\mapsto\sqrt{4-x^2})	真	
+80	名前の無い写像・変	\operatorname{im}(s\mapsto\sqrt{9-4s^2})=\{\sqrt{9-4s^2}\mid s\in[-\frac32,\frac32]\}	真	
 81	名前の無い写像・変	\operatorname{im}(s\mapsto\sqrt{9-4s^2})=\{\sqrt{9-4s^2}\mid s\in[1,\frac32]\}	偽	3 が抜ける
-82	その場の合成・短い	\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+1)\mid x\in\mathbb Z\}	真
-83	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in S\land(y,z)\in R)\}	真
+82	その場の合成・短い	\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+1)\mid x\in\mathbb Z\}	真	
+83	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in S\land(y,z)\in R)\}	真	
 84	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in R\land(y,z)\in S)\}	偽	順が逆
-85	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,2),(3,3)\}	真
-86	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,3)\}	偽
+85	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,2),(3,3)\}	真	
+86	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,3)\}	偽	
 87	その場の合成・変	P=\{(a,3a)\mid a\in\mathbb R\};;Q=\{(a,a^2)\mid a\in\mathbb R\};;P\circ Q=\{(a,3a^2)\mid a\in\mathbb R\}	真	実数で
 88	その場の合成・変	P=\{(a,3a)\mid a\in\mathbb R\};;Q=\{(a,a^2)\mid a\in\mathbb R\};;P\circ Q=\{(a,9a^2)\mid a\in\mathbb R\}	偽	順が逆
-89	解の個数・短い	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]	真
-90	解の個数・定義	\{x\mid\exists!t\in[0,2]\ t^2=x\}=[0,4]	真
-91	解の個数・定義	\{x\mid\exists!t\in[0,2]\ t^2=x\}=(0,4)	偽
-92	解の個数・定義	\{x\mid\exists t\in[0,2]\ (t^2=x\land\forall s\in[0,2]\ (s^2=x\Rightarrow s=t))\}=[0,4]	真
-93	解の個数・定義	\{x\mid\exists t\in[0,2]\ (t^2=x\land\forall s\in[0,2]\ (s^2=x\Rightarrow s=t))\}=[0,2]	偽
-94	解の個数・変	\{c\mid\exists!u\in[-1,3]\ u^2=c\}=\{0\}\cup(1,9]	真
+89	解の個数・短い	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]	真	
+90	解の個数・定義	\{x\mid\exists!t\in[0,2]\ t^2=x\}=[0,4]	真	
+91	解の個数・定義	\{x\mid\exists!t\in[0,2]\ t^2=x\}=(0,4)	偽	
+92	解の個数・定義	\{x\mid\exists t\in[0,2]\ (t^2=x\land\forall s\in[0,2]\ (s^2=x\Rightarrow s=t))\}=[0,4]	真	
+93	解の個数・定義	\{x\mid\exists t\in[0,2]\ (t^2=x\land\forall s\in[0,2]\ (s^2=x\Rightarrow s=t))\}=[0,2]	偽	
+94	解の個数・変	\{c\mid\exists!u\in[-1,3]\ u^2=c\}=\{0\}\cup(1,9]	真	
 95	解の個数・変	\{c\mid\exists!u\in[-1,3]\ u^2=c\}=[0,9]	偽	c = 1 は 2 個
-96	解の個数・変	\{c\mid\exists!u\in[0,\pi]\ \sin u=c\}=\{1\}	真
+96	解の個数・変	\{c\mid\exists!u\in[0,\pi]\ \sin u=c\}=\{1\}	真	
 97	解の個数・変	\{c\mid\exists!u\in[0,\pi]\ \sin u=c\}=[0,1]	偽	1/2 は 2 個
 98	補集合の列・変	B_k=\begin{cases}\{1,2\}&k\text{ が偶数}\\ \{2,3\}&k\text{ が奇数}\end{cases};;\liminf B_k^c=(\limsup B_k)^c	真	ド・モルガン
 99	補集合の列・変	B_k=\begin{cases}\{1,2\}&k\text{ が偶数}\\ \{2,3\}&k\text{ が奇数}\end{cases};;2\in\limsup B_k^c	偽	2 はいつも入る
 100	補集合の列・変	A_n=[0,1+\frac1n];;\limsup A_n^c=(\liminf A_n)^c	真	場合分けの無い列
-101	補集合の列・変	A_n=[0,1+\frac1n];;\bigcup_{n=1}^\infty A_n^c=[0,1]^c	真
+101	補集合の列・変	A_n=[0,1+\frac1n];;\bigcup_{n=1}^\infty A_n^c=[0,1]^c	真	
 102	補集合の列・変	A_n=[0,1+\frac1n];;\bigcup_{n=1}^\infty A_n^c=[0,2]^c	偽	1.5 が入る
-103	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A+b)=[0,7]	真
-104	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A+b)=[0,5]	偽
-105	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A-b)=[-2,5]	真
+103	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A+b)=[0,7]	真	
+104	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A+b)=[0,5]	偽	
+105	平行移動・変	A=[0,5];;B=[0,2];;\bigcup_{b\in B}(A-b)=[-2,5]	真	
 106	平行移動・変	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A+b)=[2,5]	真	向きが逆
-107	平行移動・変	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A+b)=[0,3]	偽
+107	平行移動・変	A=[0,5];;B=[0,2];;\bigcap_{b\in B}(A+b)=[0,3]	偽	
 108	平行移動・変	E=\{(x,y)\mid x^2+y^2\le9\};;D=\{(x,y)\mid x^2+y^2\le1\};;\bigcap_{d\in D}(E-d)=\{(x,y)\mid x^2+y^2\le4\}	真	平面
-109	平行移動・変	E=\{(x,y)\mid x^2+y^2\le9\};;D=\{(x,y)\mid x^2+y^2\le1\};;\bigcap_{d\in D}(E-d)=\{(x,y)\mid x^2+y^2\le3\}	偽
+109	平行移動・変	E=\{(x,y)\mid x^2+y^2\le9\};;D=\{(x,y)\mid x^2+y^2\le1\};;\bigcap_{d\in D}(E-d)=\{(x,y)\mid x^2+y^2\le3\}	偽	
 110	平行移動・変	F=[0,4]\times[0,3];;G=[0,1]\times[0,1];;\{(x,y)\mid\forall(u,v)\in G,\ (x+u,y+v)\in F\}=[0,3]\times[0,2]	真	組で書いた条件
-111	平行移動・変	F=[0,4]\times[0,3];;G=[0,1]\times[0,1];;\{(x,y)\mid\forall(u,v)\in G,\ (x+u,y+v)\in F\}=[0,3]\times[0,3]	偽
+111	平行移動・変	F=[0,4]\times[0,3];;G=[0,1]\times[0,1];;\{(x,y)\mid\forall(u,v)\in G,\ (x+u,y+v)\in F\}=[0,3]\times[0,3]	偽	
 112	平行移動・変	F=[0,4]\times[0,3];;G=[0,1]\times[0,1];;\{p\in\mathbb R^2\mid\forall g\in G,\ p-g\in F\}=[1,4]\times[1,3]	真	引く向き
-113	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid x^2+y^2\le1\};;A\ominus B=\{p\in\mathbb R^2\mid\forall b\in B,\ b+p\in A\}	真
-114	集合の漸化式・変	C_0=[0,3],\ C_{n+1}=\{\frac x3\mid x\in C_n\}\cup\{2+\frac x3\mid x\in C_n\};;\lambda(C_n)=3\left(\frac23\right)^n	真
+113	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid x^2+y^2\le1\};;A\ominus B=\{p\in\mathbb R^2\mid\forall b\in B,\ b+p\in A\}	真	
+114	集合の漸化式・変	C_0=[0,3],\ C_{n+1}=\{\frac x3\mid x\in C_n\}\cup\{2+\frac x3\mid x\in C_n\};;\lambda(C_n)=3\left(\frac23\right)^n	真	
 115	集合の漸化式・変	C_0=[0,3],\ C_{n+1}=\{\frac x3\mid x\in C_n\}\cup\{2+\frac x3\mid x\in C_n\};;\lambda(C_n)=\left(\frac23\right)^n	偽	初めの長さ 3
 116	2 次形式・変	N=\{B\in\mathbb R^{3\times3}\mid B=B^\top,\ \sum_{i,j=1}^3B_{ij}v_iv_j\le0\ \forall v\};;\begin{pmatrix}-1&0&0\\0&-1&0\\0&0&0\end{pmatrix}\in N	真	3 次元・逆向き
-117	2 次形式・変	N=\{B\in\mathbb R^{3\times3}\mid B=B^\top,\ \sum_{i,j=1}^3B_{ij}v_iv_j\le0\ \forall v\};;\begin{pmatrix}-1&0&2\\0&-1&0\\2&0&-1\end{pmatrix}\in N	偽
+117	2 次形式・変	N=\{B\in\mathbb R^{3\times3}\mid B=B^\top,\ \sum_{i,j=1}^3B_{ij}v_iv_j\le0\ \forall v\};;\begin{pmatrix}-1&0&2\\0&-1&0\\2&0&-1\end{pmatrix}\in N	偽	
 118	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	∀ が前
-119	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽
-120	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \operatorname{tr}A=2,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&1\\1&1\end{pmatrix}\in P	真
+119	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \forall x\in\mathbb R^2\ \sum_{i=1}^2\sum_{j=1}^2A_{ij}x_ix_j\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	
+120	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \operatorname{tr}A=2,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&1\\1&1\end{pmatrix}\in P	真	
 121	2 次形式・変	P=\{A\in\mathbb R^{3\times3}\mid A=A^\top,\ \operatorname{tr}A=1,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}\frac13&0&0\\0&\frac13&0\\0&0&\frac13\end{pmatrix}\in P	真	密度行列
 122	2 次形式・変	P=\{A\in\mathbb R^{3\times3}\mid A=A^\top,\ \operatorname{tr}A=1,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&0&0\\0&1&0\\0&0&1\end{pmatrix}\notin P	真	跡 3
 123	多項式・変	W=\{at^3+bt\mid a,b\in\mathbb R\};;\dim W=2	真	奇関数
-124	多項式・変	W=\{at^3+bt\mid a,b\in\mathbb R\};;t^3-5t\in W	真
-125	多項式・変	W=\{at^3+bt\mid a,b\in\mathbb R\};;t^3-5\in W	偽
+124	多項式・変	W=\{at^3+bt\mid a,b\in\mathbb R\};;t^3-5t\in W	真	
+125	多項式・変	W=\{at^3+bt\mid a,b\in\mathbb R\};;t^3-5\in W	偽	
 126	多項式・変	W=\{at^3+bt^2+ct+d\mid a,b,c,d\in\mathbb R,\ d=0,\ 3a+2b+c=0\};;W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q'(1)=0\}	真	係数の条件と値の条件
-127	多項式・変	W=\{at^3+bt^2+ct+d\mid a,b,c,d\in\mathbb R,\ d=0,\ 3a+2b+c=0\};;W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q(1)=0\}	偽
+127	多項式・変	W=\{at^3+bt^2+ct+d\mid a,b,c,d\in\mathbb R,\ d=0,\ 3a+2b+c=0\};;W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q(1)=0\}	偽	
 128	多項式・変	V=\operatorname{span}\{1,x,x^2\};;\dim V=3	真	名前を付けた span（x で書いたもの）
-129	多項式・変	V=\operatorname{span}\{1,x,x^2\};;\dim V=2	偽
-130	多項式・変	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;V=\operatorname{span}\{x-1,x^2-x\}	真
-131	多項式・変	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\}	真
-132	解の個数・変	\{y\mid\exists!t\in(0,2\pi)\ \cos t=y\}=\{-1\}	真
+129	多項式・変	V=\operatorname{span}\{1,x,x^2\};;\dim V=2	偽	
+130	多項式・変	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;V=\operatorname{span}\{x-1,x^2-x\}	真	
+131	多項式・変	V=\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\};;V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\}	真	
+132	解の個数・変	\{y\mid\exists!t\in(0,2\pi)\ \cos t=y\}=\{-1\}	真	
 133	解の個数・変	\{y\mid\exists!t\in[0,2\pi]\ \cos t=y\}=\{-1,1\}	偽	1 は 0 と 2π
-134	解の個数・変	\{y\mid\exists!t\in\mathbb R\ e^t=y\}=(0,\infty)	真
-135	解の個数・変	\{y\mid\exists!t\in\mathbb R\ e^t=y\}=[0,\infty)	偽
-136	解の個数・変	\{y\mid\exists!t\in\mathbb R\ \lvert t\rvert=y\}=\{0\}	真
+134	解の個数・変	\{y\mid\exists!t\in\mathbb R\ e^t=y\}=(0,\infty)	真	
+135	解の個数・変	\{y\mid\exists!t\in\mathbb R\ e^t=y\}=[0,\infty)	偽	
+136	解の個数・変	\{y\mid\exists!t\in\mathbb R\ \lvert t\rvert=y\}=\{0\}	真	
 137	解の個数・変	\{y\in[0,1]\mid\exists!t\in[0,\pi]\ \sin t=y\}=\{1\}	真	外の範囲つき
 138	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z,\ t\ne0\}	真	整数を動く t
-139	解の個数・変	9\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	真
-140	解の個数・変	8\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	偽
+139	解の個数・変	9\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	真	
+140	解の個数・変	8\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	偽	
 141	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z\}	偽	0 は t = 0 の 1 個だけ
-142	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=1\}=\{0\}	真
+142	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=1\}=\{0\}	真	
 143	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=2\}=\{t^2+t\mid t\in\mathbb Z\}	真	軸が −1/2 なので、どの値も 2 個
-144	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=1\}=\varnothing	真
-145	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid 3t-1=y\}=1\}=\{3t-1\mid t\in\mathbb Z\}	真
+144	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=1\}=\varnothing	真	
+145	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid 3t-1=y\}=1\}=\{3t-1\mid t\in\mathbb Z\}	真	
 146	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid 3t-1=y\}=1\}=\mathbb Z	偽	0 は入らない
 147	補集合の列・変	A_n=(\frac1n,2);;\bigcap_{n=1}^\infty(\mathbb R\setminus A_n)=\mathbb R\setminus(0,2)	真	ド・モルガン
 148	補集合の列・変	A_n=(\frac1n,2);;\bigcap_{n=1}^\infty(\mathbb R\setminus A_n)=\mathbb R\setminus[0,2)	偽	0 はどの A_n にも入らない
 149	補集合・変	([0,1]\cup[2,3])^c=(-\infty,0)\cup(1,2)\cup(3,\infty)	真	式に書いた集合
-150	補集合・変	([0,1]\cup[2,3])^c=(-\infty,0)\cup(3,\infty)	偽
+150	補集合・変	([0,1]\cup[2,3])^c=(-\infty,0)\cup(3,\infty)	偽	
 151	場合分けの列・変	A_n=\begin{cases}\{(x,y)\mid x^2+y^2\le1\}&n\text{ が偶数}\\ \{(x,y)\mid x^2+y^2\le4\}&n\text{ が奇数}\end{cases};;\{(x,y)\mid\exists N\in\mathbb N\ \forall n\ge N\ (x,y)\in A_n\}=\{(x,y)\mid x^2+y^2\le1\}	真	平面の列
-152	場合分けの列・変	A_n=\begin{cases}\{(x,y)\mid x^2+y^2\le1\}&n\text{ が偶数}\\ \{(x,y)\mid x^2+y^2\le4\}&n\text{ が奇数}\end{cases};;\{(x,y)\mid\forall N\in\mathbb N\ \exists n\ge N\ (x,y)\in A_n\}=\{(x,y)\mid x^2+y^2\le1\}	偽
+152	場合分けの列・変	A_n=\begin{cases}\{(x,y)\mid x^2+y^2\le1\}&n\text{ が偶数}\\ \{(x,y)\mid x^2+y^2\le4\}&n\text{ が奇数}\end{cases};;\{(x,y)\mid\forall N\in\mathbb N\ \exists n\ge N\ (x,y)\in A_n\}=\{(x,y)\mid x^2+y^2\le1\}	偽	
 153	平行移動・変	A=[0,5];;B=[0,2];;\{t\mid\forall b\ (b\in B\Rightarrow t+b\in A)\}=[0,3]	真	⇒ で書いた定義
-154	平行移動・変	A=[0,5];;B=[0,2];;\{t\mid\forall b\ (b\in B\Rightarrow t+b\in A)\}=[0,4]	偽
+154	平行移動・変	A=[0,5];;B=[0,2];;\{t\mid\forall b\ (b\in B\Rightarrow t+b\in A)\}=[0,4]	偽	
 155	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid(x-1)^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists b\in B\ p+b\in A\}=\{(x,y)\mid(x+1)^2+y^2\le16\}	真	当たる点。中心は −1
 156	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid(x-1)^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists b\in B\ p+b\in A\}=\{(x,y)\mid(x-1)^2+y^2\le16\}	偽	向きが逆
-157	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid(x-1)^2+y^2\le1\};;\{p\in\mathbb R^2\mid(p+B)\cap A\ne\varnothing\}=\{(x,y)\mid(x+1)^2+y^2\le16\}	真
+157	平行移動・変	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid(x-1)^2+y^2\le1\};;\{p\in\mathbb R^2\mid(p+B)\cap A\ne\varnothing\}=\{(x,y)\mid(x+1)^2+y^2\le16\}	真	
 158	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid\forall i,j\ A_{ij}=A_{ji},\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	対称を成分で
 159	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid\forall i,j\ A_{ij}=A_{ji},\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\0&2\end{pmatrix}\in P	偽	対称でない
 160	2 次形式・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A\ge0,\ \operatorname{tr}A\ge0\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	行列式と跡で書いた半正定値
-161	2 次形式・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A\ge0,\ \operatorname{tr}A\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽
+161	2 次形式・定義	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A\ge0,\ \operatorname{tr}A\ge0\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	
 162	多項式・変	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(x)=p(-x)\};;\dim V=2	真	偶関数
-163	多項式・変	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(x)=p(-x)\};;\dim V=1	偽
+163	多項式・変	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(x)=p(-x)\};;\dim V=1	偽	
 164	合成・変	R=\{(x,y)\mid x<y\};;S=\{(x,y)\mid y=x^2\};;R\circ S=\{(x,y)\mid x^2<y\}	真	不等式の関係
-165	合成・変	R=\{(x,y)\mid x<y\};;S=\{(x,y)\mid y=x^2\};;R\circ S=\{(x,y)\mid x<y^2\}	偽
+165	合成・変	R=\{(x,y)\mid x<y\};;S=\{(x,y)\mid y=x^2\};;R\circ S=\{(x,y)\mid x<y^2\}	偽	
 166	解の個数・定義	\{x\mid\exists s,t\in[-2,2]\ (s\ne t\land s^2=x\land t^2=x)\}=(0,4]	真	2 個以上
 167	解の個数・定義	\{x\mid\exists s,t\in[-2,2]\ (s\ne t\land s^2=x\land t^2=x)\}=[0,4]	偽	0 は 1 個
 168	集合の計算・変	\{1,1+10^{-20}\}=\{1\}	偽	小さい差でも別の元
 169	集合の計算・変	\{6a+10b+14c\mid a,b,c\in\mathbb Z\}=\mathbb Z	偽	最大公約数 2
+170	平行移動・変	A=[0,1];;\bigcup_{n\in\mathbb Z}(A+n)=\mathbb R	真	整数のずらし
+171	平行移動・変	A=[0,1);;\bigcap_{n\in\mathbb Z}(A+n)=\varnothing	真	
+172	平行移動・変	A=[0,1);;\bigcap_{n\in\mathbb Z}(A+n)=[0,1)	偽	
+173	平行移動・変	A=[0,4]\times[0,4];;B=[0,1]\times[0,1];;\bigcup_{b\in B}(A+b)=[0,5]\times[0,5]	真	平面の和
+174	平行移動・変	A=[0,4]\times[0,4];;B=[0,1]\times[0,1];;\bigcup_{b\in B}(A+b)=[0,4]\times[0,4]	偽	
+175	平行移動・変	A=\{(x,y)\mid x^2+y^2<9\};;B=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists b\in B\ p+b\in A\}=\{(x,y)\mid x^2+y^2<16\}	真	開いた円板
+176	平行移動・変	A=\{(x,y)\mid x^2+y^2<9\};;B=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists b\in B\ p+b\in A\}=\{(x,y)\mid x^2+y^2\le16\}	偽	
+177	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A=1,\ x^\top Ax>0\ \forall x\ne0\};;\begin{pmatrix}-2&1\\1&-1\end{pmatrix}\in P	偽	行列式は 1 だが負定値
+178	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \det A=1,\ x^\top Ax>0\ \forall x\ne0\};;\begin{pmatrix}2&1\\1&1\end{pmatrix}\in P	真	
+179	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ A\begin{pmatrix}1\\1\end{pmatrix}=0,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&-1\\-1&1\end{pmatrix}\in P	真	核の条件つき
+180	2 次形式・変	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ A\begin{pmatrix}1\\1\end{pmatrix}=0,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&0\\0&1\end{pmatrix}\in P	偽	
+181	多項式・変	W=\{(a+b)x+a+b\mid a,b\in\mathbb R\};;\dim W=1	真	係数が従属
+182	多項式・変	W=\{(a+b)x+a+b\mid a,b\in\mathbb R\};;\dim W=2	偽	
+183	多項式・変	V=\operatorname{span}\{1,x\};;W=\operatorname{span}\{x,x^2\};;\dim(V\cap W)=1	真	
+184	多項式・変	V=\operatorname{span}\{1,x\};;W=\operatorname{span}\{x,x^2\};;\dim(V\cap W)=2	偽	
+185	解の個数・変	\{c\mid\exists!t\in\mathbb R\ te^t=c\}=[0,\infty)\cup\{-\frac1e\}	真	
+186	解の個数・変	\{c\mid\exists!t\in\mathbb R\ te^t=c\}=[0,\infty)	偽	最小の値も 1 回だけ
+187	解の個数・変	\{c\mid\#\{t\in\mathbb Z\mid 2t^2+t=c\}=1\}=\{2t^2+t\mid t\in\mathbb Z\}	真	折り返しが整数にならない
+188	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,3)\in R\circ S	真	
+189	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,4)\in R\circ S	偽	

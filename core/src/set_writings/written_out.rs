@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$ | $A\ominus B$・$A\oplus B$ |
 //! | $\bigcap_{b\in B}(A+b)$・$\bigcup_{b\in B}(A-b)$（数直線） | $\bigcap_{b\in B}\{x\mid x-b\in A\}$・$\bigcup_{b\in B}\{x\mid x+b\in A\}$ |
+//! | 整数のずらし $\bigcup_{n\in\mathbb Z}(A+n)$（$A$ は区間） | $\bigcup_{n\in\mathbb Z}[a+n,b+n]$ |
 //! | 集合の列の補集合 $A_n^c$ | $\mathbb R\setminus A_n$（平面の集合の列なら $\mathbb R^2\setminus A_n$） |
 //! | 終わりの無い番号の $\bigcup_n(X\setminus A_n)$・$\bigcap_n(X\setminus A_n)$ | $X\setminus\bigcap_nA_n$・$X\setminus\bigcup_nA_n$（ド・モルガン） |
 //! | 名前の付いていない集合の補集合 $[0,1]^c$・$(\liminf A_n)^c$・$([0,1]\times[0,1])^c$ | $\mathbb R\setminus[0,1]$ など（名前の $A^c$ は、今までの道が読む） |
@@ -11,8 +12,8 @@
 use super::{factor, factor_before, name_of, placed, Page, Told};
 use crate::views::set_of_sets::{bare, matching, outside, split};
 
-/// 平行移動した集合の、共通部分と合併
-fn shifts(line: &str, page: &Page) -> Option<String> {
+/// 平行移動した集合の、共通部分と合併（直した文と、文から消えた名前）
+fn shifts(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
     for (head, all) in [("@bigcap(", true), ("@bigcup(", false)] {
         for (from, _) in line.match_indices(head) {
             let read = || {
@@ -25,13 +26,24 @@ fn shifts(line: &str, page: &Page) -> Option<String> {
                 let body = bare(line[close + 1..end].trim());
                 let [(k, sign)] = outside(body, |c| c == '+' || c == '-')[..] else { return None };
                 let (l, r) = (body[..k].trim(), body[k + 1..].trim());
-                // b∈ℤ の合併 ⋃(A+k) は、番号の合併の道
-                if name_of(b).as_deref() != Some(b) || !page.is_set(set) || matches!(set, "ℤ" | "ℕ") {
+                if name_of(b).as_deref() != Some(b) || !page.is_set(set) {
                     return None;
                 }
                 let own = if r == b { l } else if l == b && sign == '+' { r } else { return None };
                 if crate::generic::uses(own, b) || !page.is_set(own) {
                     return None;
+                }
+                // 整数のずらしは、区間の両端に入れて、番号の合併の道へ
+                if matches!(set, "ℤ" | "ℕ") {
+                    let mut names = Told::default();
+                    let t = page.spelled(own, &mut names);
+                    let inside = super::builder(t).and_then(|(x, c)| c.strip_prefix(x)?.trim_start().strip_prefix('∈')).map_or(t, |c| bare(c.trim()));
+                    let (lo, left, hi, right) = super::interval(inside)?;
+                    if lo.contains('∞') || hi.contains('∞') || crate::generic::uses(inside, b) {
+                        return None;
+                    }
+                    let new = format!("{}{}({lo}){sign}{b},({hi}){sign}{b}{}", &line[from..close + 1], if left { '[' } else { '(' }, if right { ']' } else { ')' });
+                    return Some((placed(&line[..from], &new, &line[end..]), names.names));
                 }
                 let sized = |t: &str| if split(t, |c| "∪∩∖△+-×".contains(c)).len() > 1 { format!("({t})") } else { t.to_string() };
                 let new = match (all, sign) {
@@ -44,7 +56,7 @@ fn shifts(line: &str, page: &Page) -> Option<String> {
                         format!("{}⦃{x}∣{x}{back}{b}∈{own}⦄", &line[from..close + 1])
                     }
                 };
-                Some(placed(&line[..from], &new, &line[end..]))
+                Some((placed(&line[..from], &new, &line[end..]), Vec::new()))
             };
             if let Some(t) = read() {
                 return Some(t);
@@ -149,7 +161,8 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
         }
     }
     if line.contains("@big") && line.contains(['+', '-']) {
-        while let Some(t) = shifts(out.as_deref().unwrap_or(line), page) {
+        while let Some((t, names)) = shifts(out.as_deref().unwrap_or(line), page) {
+            names.iter().for_each(|n| told.uses(n));
             out = Some(t);
         }
     }

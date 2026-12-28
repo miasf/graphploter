@@ -327,7 +327,10 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
     }
     if line.contains("{lambda}") || line.contains("abs") {
         let read = settled(line, page, told).or_else(|| measured(line, page, told));
-        if let (None, Some((n, l, _))) = (&read, stage_measure(line, page)) {
+        // λ(K_n) だけの行と、λ(K_n)=… の行
+        let sides = split(line, |c| c == '=');
+        let open = || if sides.len() <= 2 { sides.iter().find_map(|t| stage_measure(t, page)) } else { None };
+        if let (None, Some((n, l, _))) = (&read, open()) {
             if recursion(&n, page).is_some() {
                 return Err(format!("λ({n}_{l}) を {l} の式にできません（写した先が重ならないと示せないときは、段ごとに同じ倍になりません）。{l} のスライダーを足すか、λ({n}_3) のように番号を数にすると計算します"));
             }

@@ -98,6 +98,21 @@ impl Family<'_> {
     }
 }
 
+/// 係数を動かして書いた、文字 1 つの式の集合 `⦃ax^2+a^2∣a∈ℝ⦄` か（部分空間とは限らない）
+fn coefficients(text: &str, page: &Page) -> bool {
+    let read = || {
+        let (head, cond) = builder(text)?;
+        if head.contains(['(', '⟦', '⦃', ',']) && super::tuple(head).is_some() || head.contains(['⟦', '⦃', '∈']) {
+            return None;
+        }
+        let names = crate::generic::Scan::new(head)?.names();
+        let moving = crate::generic::Scan::new(cond)?.names();
+        let free = names.iter().filter(|n| !moving.contains(n) && !page.params.contains_key(*n) && page.right(n).is_none()).count();
+        (free == 1 && names.len() > 1).then_some(())
+    };
+    read().is_some()
+}
+
 /// 係数を動かして書いた多項式の族 `⦃ax^2+bx+c∣a,b,c∈ℝ, a+b+c=0⦄` の、張る空間の文。
 /// 式が係数の 1 次同次式で、条件が係数の 1 次同次の等式だけのとき（ほかは部分空間でないか、多項式の族でない）
 fn swept(text: &str, page: &Page) -> Option<String> {
@@ -231,7 +246,7 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
     }
     let marked = |t: &str| t.contains("@gauss(") || t.contains("P_") || t.contains("{cal_P}_");
     let named = || page.lines.iter().any(|l| l.contains("@deg") || marked(l));
-    if !marked(line) && !line.contains('∈') && !line.contains('∉') && !line.contains("@dim") || !marked(line) && !named() {
+    if !marked(line) && !line.contains('∈') && !line.contains('∉') && !line.contains("@dim") || !marked(line) && !line.contains("@dim") && !named() {
         return Ok(None);
     }
     // 名前の付いた多項式 q(x)=… の q∈V は、その式で（線型写像の q と読まれないように）
@@ -279,6 +294,8 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
                 Some(Degree::Is(_)) => return Err("次数がちょうど n の多項式の集合は、足し算で閉じないので部分空間ではありません（次元は deg p ≤ n の集合に）".into()),
                 Some(Degree::Most(_)) => {}
             }
+        } else if coefficients(text, page) && swept(text, page).is_none() {
+            return Err("係数を動かして書いた多項式の集合は、式も条件も係数の 1 次の等式（定数の項なし）で、係数が ℝ の全体を動くときだけ、部分空間として次元を計算します".into());
         }
     }
     let mut out = line.to_string();
