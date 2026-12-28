@@ -56,7 +56,7 @@ pub(crate) fn nearer(t: &Given, ranks: &[usize]) -> Result<Scene, String> {
     let x = t.floats();
     let whole = numeric::norm(&x);
     let first = numeric::hosvd(&t.shape, &x, ranks).ok_or(FAILED)?;
-    let best = numeric::nearer(&t.shape, &x, ranks, 300).ok_or(FAILED)?;
+    let best = numeric::nearer(&t.shape, &x, ranks, STARTS, 300).ok_or(FAILED)?;
     let own = answers::multilinear(t)?;
     let mut out = Scene::default();
     let s = drawn(t, &mut out)?;
@@ -75,7 +75,7 @@ pub(crate) fn nearer(t: &Given, ranks: &[usize]) -> Result<Scene, String> {
     } else {
         format!("捨てた特異値から、どの近似の残差も約 {} 以上。ここで見つけたものが、いちばん近いとは言い切れません", number_text(low))
     });
-    out.note(format!("HOSVD を切った残差 約 {}、1 軸ずつ {} 回取り直して 約 {}", number_text(first.residual), best.rounds, number_text(best.residual)));
+    out.note(format!("HOSVD を切っただけなら残差 約 {}。そこと乱数の出発点 {STARTS} 個までから、1 軸ずつ取り直した中のいちばん近いもの", number_text(first.residual)));
     Ok(out)
 }
 

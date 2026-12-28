@@ -191,7 +191,7 @@ fn larger_shapes_give_bounds() {
 
 #[test]
 fn nothing_is_guessed() {
-    refuses("T=(1,0)⊗(@sin 1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)".replace('@', "").as_str(), "ちょうどの数");
+    refuses("T=(1,0)⊗( sin 1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "ちょうどの数");
     refuses("T=(c,0)⊗(1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "値が決まっていない");
     refuses("T=(1,i)⊗(1,0)⊗(1,0);;{rankreal}(T)", "実数でない");
     refuses("T=(1,0)⊗(1,0)⊗(1,0)+(1,0)⊗(1,0);;@rank (T)", "足せません");
@@ -242,7 +242,17 @@ fn numbers_found_by_search_are_not_proofs() {
 }
 
 #[test]
+fn moving_tensors_have_a_row_of_their_own() {
+    let k = scene("$s=0.5;;T=(1,0)⊗(1,0)⊗(1,0)+s(0,1)⊗(0,1)⊗(0,1)");
+    assert!(k.kind == "T の定義。形 2×2×2 のテンソル" && k.notes[0].contains("(2, 2, 2): 1/2"), "{k:?}");
+    let k = scene("a=(1,0);;b=(0,1);;S(h)=((1)/(h))((a+hb)^(⊗3)-a^(⊗3))");
+    assert!(k.kind.starts_with("S(h) の定義。形 2×2×2") && k.notes[0].contains("h の式"), "{k:?}");
+}
+
+#[test]
 fn other_rows_are_read_as_before() {
+    assert!(kind("{xi}=e_1⊗e_2;;{xi}=e_2⊗e_1").contains("e₁⊗e₂ の係数の差"));
+    assert!(kind("T=e_1⊗e_1⊗e_2").contains("3 階のテンソル"));
     // 行列の ⊗ はクロネッカー積・行列の階数・近い低い階数・ふつうの極限
     let ab = "A=⟦1,2;2,5⟧;;B=⟦1,2;2,4⟧;;";
     assert!(kind(&format!("{ab}@rank (A)")).starts_with("rank = 2"));

@@ -93,10 +93,33 @@ pub fn hosvd(shape: &[usize], items: &[C], ranks: &[usize]) -> Option<Tucker> {
     Some(Tucker::of(shape, items, factors, 0))
 }
 
-/// 展開の階数が `ranks` 以下のテンソルのうち近いもの（HOSVD から始めて、1 軸ずつ取り直す）。
-/// 1 回ごとに残差は増えないが、いちばん近いとは限らない（真の距離は [`distance_bound`] 以上）
-pub fn nearer(shape: &[usize], items: &[C], ranks: &[usize], rounds: usize) -> Option<Tucker> {
-    let mut best = hosvd(shape, items, ranks)?;
+/// 展開の階数が `ranks` 以下のテンソルのうち近いもの。HOSVD と、決まった乱数の `starts` 個の出発点から、1 軸ずつ取り直す
+/// （1 回ごとに残差は増えないが、出発点によっては、いちばん近くない所で止まる。例: $e_1e_1e_2+e_1e_2e_1+e_2e_1e_1$ の HOSVD は残差 $\sqrt2$ で
+/// 止まり、本当は $\sqrt{5/3}$ まで近づける）。真の距離は [`distance_bound`] 以上
+pub fn nearer(shape: &[usize], items: &[C], ranks: &[usize], starts: usize, rounds: usize) -> Option<Tucker> {
+    let first = hosvd(shape, items, ranks)?;
+    let whole = norm(items);
+    let low = distance_bound(&singular(shape, items)?, ranks);
+    let mut best = settle(shape, items, ranks, first, rounds)?;
+    for start in 0..starts {
+        if best.residual - low <= 1e-12 * whole {
+            break;
+        }
+        let factors = shape.iter().zip(ranks).enumerate().map(|(k, (n, r))| {
+            let r = (*r).min(*n);
+            let a: Vec<C> = (0..n * r).map(|i| C(2.0 * crate::rng::unit(start as u64 + 101, k as u64, i as i64, 0, 0) - 1.0, 0.0)).collect();
+            Some(leading(*n, &decompose::svd(*n, r, &a)?, r))
+        });
+        let next = settle(shape, items, ranks, Tucker::of(shape, items, factors.collect::<Option<Vec<_>>>()?, 0), rounds)?;
+        if next.residual < best.residual {
+            best = next;
+        }
+    }
+    Some(best)
+}
+
+/// `best` から始めて、残差が減らなくなるまで 1 軸ずつ取り直す
+fn settle(shape: &[usize], items: &[C], ranks: &[usize], mut best: Tucker, rounds: usize) -> Option<Tucker> {
     let mut factors = best.factors.clone();
     for n in 1..=rounds {
         for k in 0..shape.len() {

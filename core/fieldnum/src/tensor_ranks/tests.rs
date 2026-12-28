@@ -360,7 +360,7 @@ fn hosvd_multiplies_back_and_bounds_the_distance() {
         s.iter().for_each(|x| assert!((x.s.iter().map(|v| v * v).sum::<f64>() - size * size).abs() < 1e-9 * size * size));
         assert!(num::hosvd(&shape, &t, &shape).unwrap().residual < 1e-10 * size);
         let ranks: Vec<usize> = shape.iter().map(|n| (n - 1).max(1)).collect();
-        let (first, better) = (num::hosvd(&shape, &t, &ranks).unwrap(), num::nearer(&shape, &t, &ranks, 200).unwrap());
+        let (first, better) = (num::hosvd(&shape, &t, &ranks).unwrap(), num::nearer(&shape, &t, &ranks, 6, 200).unwrap());
         let low = num::distance_bound(&s, &ranks);
         assert!(better.residual <= first.residual + 1e-12 && low <= better.residual + 1e-9, "{low} {} {}", better.residual, first.residual);
         // HOSVD の残差は、いちばん近いものの √d 倍以下
@@ -370,6 +370,9 @@ fn hosvd_multiplies_back_and_bounds_the_distance() {
             assert!((num::distance(&t, &near) - left).abs() < 1e-9 && (better.residual - left).abs() < 1e-6);
         }
     }
+    // W のいちばん近い階数 1: x⊗x⊗x との内積の最大は 2/√3（x = (√2, 1)/√3）なので、残差は √(3 − 4/3)
+    let near = num::nearer(&CUBE, &floats(&q(&W)), &[1, 1, 1], 6, 300).unwrap();
+    assert!((near.residual - (5.0f64 / 3.0).sqrt()).abs() < 1e-9, "{}", near.residual);
     // e1³ + e2³ の特異値は重なる。2 e1³ + e2³ は重ならない
     let s = |a: i64| num::singular(&CUBE, &floats(&q(&[a, 0, 0, 0, 0, 0, 0, 1]))).unwrap().iter().map(|x| num::clusters(&x.s, 1e-9)).collect::<Vec<_>>();
     assert_eq!((s(1), s(2)), (vec![vec![2]; 3], vec![vec![1, 1]; 3]));

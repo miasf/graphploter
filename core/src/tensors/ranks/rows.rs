@@ -36,6 +36,8 @@ use crate::scene::{Follow, MiniSeries, Scene, Series};
 #[derive(Debug, Clone)]
 struct Shown {
     scene: Scene,
+    /// 名前を決める行なら、その名前
+    name: Option<String>,
     uses: Vec<String>,
     /// 右下の値（計算エンジンの式の文）
     value: Option<String>,
@@ -551,6 +553,8 @@ enum Fate {
     /// 書き直した文と、注
     Pass(String, Vec<String>),
     Mine(Box<Scene>, Option<String>),
+    /// 名前を決める行
+    Named(String, Box<Scene>),
 }
 
 /// 行の関係の記号
@@ -602,6 +606,7 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
         return Ok(match read(&text, sheet)? {
             Fate::Keep => Fate::Pass(text, notes),
             Fate::Pass(t, more) => Fate::Pass(t, [notes, more].concat()),
+            Fate::Named(..) => Fate::Keep,
             Fate::Mine(mut s, v) => {
                 notes.iter().for_each(|n| s.note(n.clone()));
                 Fate::Mine(s, v)
@@ -632,6 +637,9 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
     }
     if let Some(s) = decomposed(line, sheet)? {
         return Ok(Fate::Mine(Box::new(s), None));
+    }
+    if let Some((n, s)) = moving(line, sheet) {
+        return Ok(Fate::Named(n, Box::new(s)));
     }
     // 式の中の命令は、値の文に
     let c: Vec<char> = line.chars().collect();
@@ -761,9 +769,9 @@ fn decomposed(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
         return Ok(None);
     }
     let Some((l, Sign::Eq, r)) = sides(line) else { return Ok(None) };
-    // この行が T を決める行なら、比べる相手は無い
+    // この行が T を決める行なら、比べる相手は無い。左が 1 つの名前でない等式は、今までの道
     let owner = definition(line).and_then(|(n, _)| sheet.lines.iter().find(|x| definition(x).is_some_and(|d| d.0 == n)));
-    if owner.is_some_and(|x| x.trim() == line.trim()) {
+    if owner.is_none_or(|x| x.trim() == line.trim()) {
         return Ok(None);
     }
     let side = |t: &str| match sheet.tensor(t, 3) {
@@ -774,6 +782,27 @@ fn decomposed(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let (Some((_, Some(a))), Some((v, Some(b)))) = (side(&l)?, side(&r)?) else { return Ok(None) };
     let Some(count) = v.count() else { return Ok(None) };
     Ok(Some(scene(answers::written(&a, &b, count)?)))
+}
+
+/// 成分がスライダーか引数で動く、軸が 3 本以上のテンソルの定義の行 `T=a⊗a⊗a+s b⊗b⊗b`・`S(h)=…`（成分が数だけの行は、今までの道が読む）
+fn moving(line: &str, sheet: &Sheet) -> Option<(String, Scene)> {
+    if !line.contains('⊗') {
+        return None;
+    }
+    let (name, shown, body) = match (definition(line), function(line)) {
+        (Some((n, body)), _) => (n.clone(), screen_name(&n), body),
+        (None, Some((n, args, body))) => (n.clone(), format!("{}({})", screen_name(&n), args.iter().map(|a| screen_name(a)).collect::<Vec<_>>().join(", ")), body),
+        _ => return None,
+    };
+    let v = sheet.value_of(&body).ok().filter(|v| v.shape.len() >= 3)?;
+    let slides = sheet.used.borrow().iter().any(|n| sheet.params.contains_key(n));
+    let mut out = Scene::new(format!("{shown} の定義。形 {} のテンソル", answers::size(&v.shape)));
+    match v.constants() {
+        Ok(_) if !slides || sheet.units.get() => return None,
+        Ok(items) => out.note(format!("0 でない成分は {}", nonzero(&Given { name: String::new(), shape: v.shape.clone(), items }))),
+        Err(left) => out.note(format!("成分は {} の式", left.iter().map(|n| screen_name(n)).collect::<Vec<_>>().join("・"))),
+    }
+    Some((name, out))
 }
 
 /// $\lim_{h\to0}S(h)$ と $\lim_{h\to0}S(h)=T$（S は軸が 2 本以上の、⊗ の式）
@@ -902,8 +931,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             lines.push(l);
         }
     }
-    // 同じ名前の関数を自分で決めていれば、そちら
-    if NAMES.iter().any(|n| lines.iter().any(|l| l.starts_with(&format!("{}(", n.0)) && function(l).is_some_and(|f| format!("{{{}}}", f.0) == n.0))) {
+    // 同じ名前の関数を自分で決めていれば、そちら。引数がほかの行で決めた名前（Det(T)=0 の T）なら、定義でなく等式
+    let given = |n: &String| lines.iter().filter_map(|l| definition(l)).any(|d| d.0 == *n);
+    if lines.iter().filter(|l| l.starts_with('{')).filter_map(|l| function(l)).any(|f| NAMES.iter().any(|n| n.0.trim_matches(['{', '}']) == f.0) && !f.1.iter().any(given)) {
         return Ok(None);
     }
     let sheet = Sheet::new(lines, params);
@@ -921,11 +951,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 *r = text;
                 changed = true;
             }
-            Fate::Mine(mut scene, value) => {
+            fate => {
+                let (mut scene, value, name) = match fate {
+                    Fate::Named(n, s) => (s, None, Some(n)),
+                    Fate::Mine(s, v) => (s, v, None),
+                    _ => continue,
+                };
                 if sheet.units.get() {
                     scene.note(format!("e₁, e₂, … は ℝ^{} の標準基底（⊗ の式に出る、いちばん大きい番号まで。2 以上）", sheet.basis));
                 }
-                let shown = Shown { scene: *scene, uses: sheet.uses(), value };
+                let shown = Shown { scene: *scene, name, uses: sheet.uses(), value };
                 let n = format!("{line}{shown:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
                 let key = format!("{KEY}{})", n % 1_000_000_007);
                 // 書き直した後の一覧で、もう一度ここを通る。答えの番号の行は、そのまま残す
@@ -960,6 +995,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, String> {
     let Some(s) = shown(row.source) else { return Ok(crate::views::Shaped::No) };
     crate::exterior::mark(&s.uses);
+    if let Some(n) = &s.name {
+        crate::expand::mark_def_line(n, Some(s.scene.kind.clone()));
+    }
     crate::expand::set_kind(s.scene.kind.clone());
     Ok(crate::views::Shaped::Scene(s.scene))
 }
