@@ -34,3 +34,33 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/tk1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:15 JST。`docs/PAUSE.md` の知らせで、ここで止めた）
+
+**できたこと**（全部 push 済み。土台 tn1 の f9a12c01 を取り込み済み）
+- 計算の芯 `core/fieldnum/src/tensor_ranks.rs`・`tensor_ranks/`（形と行優先の成分を受ける。テスト 19 個は `cd core/fieldnum && cargo test tensor_ranks`、数秒）
+- 行の読みと答え `core/src/tensors/ranks/`（`mod.rs` の表が入口。`lib.rs` では `tensor_ranks` の名前で `#[path]`）。`generic.rs` の `install_opened` の頭で、土台の `tensors::open` より**先に**読む（後だと T の行が書き換わっている）
+- `rank`・`rank_ℝ`・`rank_ℂ`・境界階数・`mlrank`・`ttrank`・`T_{(1)}`・`Det`・`hosvd`・`lowrank`・`tt`・`cp`・`symform`・`symtensor`・$\lim_{h\to0}$・分解の行の判定
+- 画面: `tensorRanksLatex.ts`、キーの頁「テンソルの階数」、サンプル 3 個（`samples/views/tensorRanks.ts`。欄「外積代数」）、README
+
+**確かめたこと**
+- `core/tests/tensor_ranks.rs` 15 個が通過（dev の設定で）。芯の 19 個も通過
+- lib の単体テスト `tensor_ranks::tests`（9 個）は、始めの版で 8 個通過・1 個失敗（W の階数 1 の近似が停留点で止まる本物の不具合。直して芯のテストを足した）。**直した後の lib の単体テストは、まだ流し直していない**
+- `row_digest`: 階数・極限・⊗ のある 161 行と、サンプル・テストの式の半分 3,606 行で、種類の文・頂点・線の数に違い無し（tn1 を取り込む前の版で比較。ハッシュは基準の版どうしでも毎回変わるので比べない）
+- `npm run check`・`npm test`: 誤り 0・327 個のテストのファイルが全部通過
+
+**残り・次にすること**
+1. core の全体のテストを 1 回（まだ流していない）。`cargo nextest run --cargo-profile fasttest` は組み立てでメモリ（15 GB）が足りなくなった。`CARGO_BUILD_JOBS=2` を付け、`cargo check` などを同時に流さない。途中の確かめは `CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 cargo test --test tensor_ranks`（1〜1.5 分）が速い
+2. 画面の確かめ（まだ見ていない）。WASM は `npm run wasm -- --fast` で 14 分。見る式: サンプル 3 個と、下の行。幅 390 でも。式の下の小さなグラフ（誤差と係数・特異値）が出るか、スライダーで行の高さが揺れないか
+3. tn1 の新しい版の取り込み（`tensors::read`・`tensors::open` の口が変わっていないか）と、`row_digest` のやり直し
+4. 最後に `docs/fix-tk1.md` を消し、題に `[skip ci]` を付けずに push
+
+**分かっている弱い所**
+- CP 階数は、2 枚の断面に落ちない形では界だけ（$\varepsilon_{ijk}$ は 5 以上 6 以下。$2\times2$ の行列積のテンソルは 6 以上 8 以下）。良い分解を書いた行の項の数は、その行の答えにだけ使い、`rank(T)` の上界にはまだ使っていない
+- 実数の上の境界階数は、判別式が負の $2\times2\times2$ で 2 以上 3 以下のまま（開集合なので本当は 3。証明を足せば決まる）
+- $u,v$ の外積 $P=uv^{\mathsf T}-vu^{\mathsf T}$ と決めた行列の $P_{12}$ は、今の読みでは読めない（元からの制限）
+
+**画面で見る式**（1 行に 1 組）
+- $T=e_1\otimes e_1\otimes e_2+e_1\otimes e_2\otimes e_1+e_2\otimes e_1\otimes e_1$ と `\underline{\operatorname{rank}}(T)`・`\operatorname{rank}(T)=2`・`T_{(1)}`
+- $T_{ijk}=i+j+k,\ 1\le i,j,k\le2$ と `\operatorname{Det}(T)`・`\operatorname{hosvd}(T)`・`\operatorname{lowrank}(T,(1,1,1))`
+- $a=(1,0)$・$b=(0,1)$ と `\lim_{h\to0}\frac1h\left((a+hb)^{\otimes3}-a^{\otimes3}\right)`
