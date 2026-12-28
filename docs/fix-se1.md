@@ -61,3 +61,8 @@
 - 本体の組み立ては 1 つで 10 GB 使い、ほかの検査と重なるとメモリ不足で止まった。1 つずつ流し、スワップを足す（`.github/workflows/test.yml` と同じ）。最適化ありは初回 16 分ほど。
 - 直しながら試すときは、最適化なしの差分の組み立てが 2 分で済む: `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OVERFLOW_CHECKS=false CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false CARGO_PROFILE_DEV_INCREMENTAL=true cargo build --example row_answers`（走らせる前に `ulimit -s unlimited`）。
 - 表の行を足したら、`set_writings.txt` を同じ順に作り直す（tsv の 3 列目を `;;` で分け、1 つずつ `latexToSetText` に掛け、` ; ` でつなぐ）。作業用の台本は、消える一時置き場にあったので残っていない。
+
+# 続きから始めるときの追記（2026-12-29）
+- 最初に `git fetch origin` と `git merge origin/integ-1229e` で本体の新しい版を取り込み、ぶつかった所は両方の働きが残るように合わせてから始める（本体で名前や作りが変わっていれば、本体の作りに合わせる）。`git log` で自分の前の続きを確かめる。
+- **一番大事な確かめ**: 足した分野ごとに、(1) 短い書き方、(2) 教科書の定義の式そのまま（∀・∃・Σ・∫・場合分けのまま）、(3) 名前・次元・数を変えた例、の 3 通りが同じ答えになること。真の行と偽の行を必ず対にし、テストに入れる。手本は `core/tests/written_out.rs`。
+- 仕上げのコミットの本文に、この 3 通りで何行確かめ、何行が答えられなかったか（とその理由）を書く。
