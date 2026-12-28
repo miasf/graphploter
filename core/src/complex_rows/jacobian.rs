@@ -132,7 +132,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
 }
 
 /// $\lvert f_z\rvert^2-\lvert f_{\bar z}\rvert^2$（$z,\bar z$ の式）
-fn determinant(page: &Page, f: &str) -> Result<Term, String> {
+pub(super) fn determinant(page: &Page, f: &str) -> Result<Term, String> {
     let (args, _) = page.function(f).ok_or("関数が決まっていません")?;
     let t = page.term(&format!("{}({})", crate::views::written(f), args[0]), &[(&args[0], sym(Z), Props::NONE)])?;
     let t = split(&t, false)?;

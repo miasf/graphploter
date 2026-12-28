@@ -118,10 +118,22 @@ fn verdict(page: &Page, left: &Term, right: &Term, about: &str) -> Result<String
                 vanish::Zero::Always(_) => format!("成り立つ（真）。どの点でも等しい{shown}"),
                 vanish::Zero::Never(p, _) if p.is_empty() => format!("成り立たない（偽）{shown}"),
                 vanish::Zero::Never(p, _) => format!("成り立たない（偽）。{} で左右が違います{shown}", vanish::point_text(&p)),
-                vanish::Zero::Unknown => format!("真偽を決められません{shown}"),
+                // 差が虚数なら、点を入れて 0 でないことを確かめる
+                vanish::Zero::Unknown => match apart(&d) {
+                    Some((x, y)) => format!("成り立たない（偽）。x = {x}、y = {y} で左右が違います{shown}").replace('-', "−"),
+                    None => format!("真偽を決められません{shown}"),
+                },
             },
             String::new(),
         ))
+    })
+}
+
+/// 両辺の差 `d`（実数の x, y の式）が、確かに 0 でない点
+fn apart(d: &Term) -> Option<(i64, i64)> {
+    [(1, 0), (0, 1), (1, 1), (2, -1), (1, 2), (-1, 3)].into_iter().find(|(a, b)| {
+        let Ok(t) = diff::subst_checked(d, "x", &Term::int(*a)).and_then(|t| diff::subst_checked(&t, "y", &Term::int(*b))) else { return false };
+        t.is_number() && !t.has_division_by_zero() && crate::exact::ball::eval(&t, 160).is_ok_and(|v| !v.contains_zero())
     })
 }
 
@@ -636,6 +648,7 @@ fn letters_of_d(page: &Page, line: &str) -> Option<String> {
     if now.contains("@det") {
         while let Some(t) = pointed(page, &now) {
             now = t;
+            changed = true;
         }
     }
     let mut at = 0;
@@ -696,11 +709,31 @@ fn pointed(page: &Page, t: &str) -> Option<String> {
             return None;
         }
         let (Some(Tok::Var(d)), Some(Tok::Var(f))) = (s.tok(k + 1), s.tok(k + 2)) else { return None };
-        if d != "D" || page.taken("D") && page.function("D").is_some() || s.tok(k + 3) == Some(&Tok::LParen) {
+        if d != "D" || page.function("D").is_some() || page.params.contains_key("D") {
             return None;
         }
-        let (args, _) = page.function(f).filter(|f| f.0.len() >= 2)?;
-        Some(format!("{}({}){}", s.until(k + 3), args.join(","), s.from(k + 3)))
+        let (args, _) = page.function(f)?;
+        let called = s.tok(k + 3) == Some(&Tok::LParen);
+        // 領域の名前も D なら、行列 J_F と書く（D を集合と読まない）
+        let named = page.value("D").is_some();
+        if called && !named {
+            return None;
+        }
+        if let ([z], true) = (&args[..], named) {
+            // f(z): |f_z|² − |f_z̄|² を x, y の式で
+            if !matches!(z.as_str(), "z" | "w" | "zeta") {
+                return None;
+            }
+            let end = if called { s.close(k + 3)? + 1 } else { k + 3 };
+            let t = super::jacobian::determinant(page, f).ok()?;
+            return Some(format!("{}{}{}", s.until(k), text(&neat(&real_form(&t))), s.from(end)));
+        }
+        if args.len() < 2 {
+            return None;
+        }
+        let point = if called { String::new() } else { format!("({})", args.join(",")) };
+        let head = if named { format!("{} @det J_({f})", s.until(k)) } else { s.until(k + 3) };
+        Some(format!("{head}{point}{}", s.from(k + 3)))
     })
 }
 
@@ -756,9 +789,14 @@ fn plain_number(page: &Page, t: &str) -> Result<f64, String> {
     page.with(t, |t| crate::equation::eval_constant_with(t, page.params).map(|v| v.0))
 }
 
+/// 利用者が決めた名前か（主張の行 $\operatorname{Area}(F(D))=1$ は、名前の定義ではない）
+fn defined(page: &Page, v: &str) -> bool {
+    page.params.contains_key(v) || page.function(v).is_some() || page.value(v).is_some()
+}
+
 /// 面積の名前（`{Area}(…)`・`{area}(…)`・`{lambda}(…)`）か
 fn area_word(page: &Page, v: &str) -> bool {
-    matches!(v, "Area" | "area") && !page.taken(v) || v == "lambda" && !page.taken(v)
+    matches!(v, "Area" | "area" | "lambda") && !defined(page, v)
 }
 
 /// 面積を頼む所: 始まり・終わりの字句・写像・領域・被積分関数
@@ -793,7 +831,7 @@ fn areas(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
         let mut text = String::new();
         let mut from = 0;
         for k in 0..s.len_tokens() {
-            if s.tok(k) == Some(&Tok::Var("Area".into())) && s.tok(k + 1) == Some(&Tok::LParen) && !page.taken("Area") {
+            if s.tok(k) == Some(&Tok::Var("Area".into())) && s.tok(k + 1) == Some(&Tok::LParen) && !defined(page, "Area") {
                 let inside = s.chars(s.end(k + 1), s.start(s.close(k + 1).unwrap_or(k + 1)));
                 let set = inside.contains(['⦃', '×', '∪', '∩', '∖']) || crate::views::set_of_sets::name_of(&inside).is_some_and(|n| page.value(&n).is_some_and(|r| r.contains(['⦃', '×', '∪', '∩', '∖'])));
                 if set {
@@ -884,6 +922,7 @@ fn images(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
+    let whole = page;
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
@@ -898,6 +937,13 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if !uses.iter().any(|n| page.function(n).is_some()) && !has("{Area}") && !has("@intset") && !uses.iter().any(|n| page.value(n).is_some_and(|v| v.contains('('))) {
             continue;
         }
+        let rest;
+        let page = if crate::parser::definition_head(line).is_some_and(|(n, a)| page.function(&n).is_some_and(|f| f.0 == a)) {
+            page
+        } else {
+            rest = Page { lines: page.lines.iter().filter(|l| l.as_str() != line).cloned().collect(), params: page.params };
+            &rest
+        };
         let mut found = operators(page, line)?;
         for step in [slopes, fibres, member, areas, images] {
             if found.is_some() {
@@ -911,7 +957,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if let Some((t, told)) = found.filter(|f| f.0.trim() != line) {
             if image_name(page, line).is_some() {
                 // 一覧の側の同じ行も、関数の定義と読まない
-                edit.lines.extend(page.lines.iter().position(|l| l == line).map(|k| (k, String::new())));
+                edit.lines.extend(whole.lines.iter().position(|l| l == line).map(|k| (k, String::new())));
             }
             edit.rows.push((r, t, told));
         }

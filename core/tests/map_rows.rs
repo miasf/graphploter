@@ -53,7 +53,7 @@ fn slopes_and_their_ratio() {
         (SHEAR, "F_(conj(z))=-((i)/(2))", "偽"),
         (SHEAR, "F_(z)=1-((i)/(2))", "真"),
         (SHEAR, "abs(((F_(conj(z)))/(F_(z))))", "~0.4472135954999579"),
-        (SHEAR, "abs((@diff({bar_z}) F)/(@diff(z) F))=((1)/(√(5)))", "真"),
+        (SHEAR, "abs((@diff({bar_z}) F)/(@diff(z) F))=((1)/(sqrt(5)))", "真"),
         (SHEAR, "abs((@diff({bar_z}) F)/(@diff(z) F))=((1)/(2))", "偽"),
         // 点の値: z² + z̄ の比は 1/(2|z|)
         ("g(z)=z^(2)+conj(z)", "abs(((g_(conj(z))(2))/(g_(z)(2))))", "~0.25"),
@@ -120,6 +120,10 @@ fn integrals_over_a_named_region() {
         (FOLD, over("abs( @det DF(u,v))") + "=2", "真"),
         (FOLD, over("abs( @det DF(u,v))") + "=1", "偽"),
         (FOLD, over("abs( @det DF)"), "~2"),
+        (FOLD, over(" @det J_(F)(u,v)") + "=0", "真"),
+        // f(z) = z²: ∬_D |2z|² = 4·π/2
+        ("f(z)=z^(2) ; D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "@intset((x,y),(x,y)∈D; {d_A})( @det Df)=2pi".to_string(), "真"),
+        ("f(z)=z^(2) ; D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "@intset((x,y),(x,y)∈D; {d_A})( @det Df)=pi".to_string(), "偽"),
         (FOLD, over(" @det DF(u,v)") + "=0", "真"),
         (FOLD, over(" @det DF(u,v)") + "=2", "偽"),
         (tri, over("abs( @det DF(u,v))") + "=1/3", "真"),
