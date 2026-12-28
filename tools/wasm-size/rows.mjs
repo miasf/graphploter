@@ -66,8 +66,42 @@ export function drawRow(api, r) {
   }
 }
 
-/** 出力の全部の欄（座標・線・文・印）のビットの指紋 */
+/**
+ * 出力の全部の欄（座標・線・文・印）のビットの指紋を 2 つ返す: そのままのもの・境目の線（take_outline）を線の集まりとして見たもの。
+ * std の HashMap の種は、wasm では番地から決まる。境目の線は HashMap をたどって並ぶので、中身が同じでも、
+ * 組み立てが変わると線の順だけが変わる（ネイティブでは、同じ実行ファイルでも流すたびに変わる）
+ */
 export function fingerprint(out) {
+  const values = []
+  if (out.error !== undefined) values.push(['', out.error])
+  else {
+    const proto = Object.getPrototypeOf(out.mesh)
+    for (const key of Object.getOwnPropertyNames(proto).sort()) {
+      if (key === 'constructor' || key === 'free' || key.startsWith('__')) continue
+      const d = Object.getOwnPropertyDescriptor(proto, key)
+      if (d.get) values.push([key, d.get.call(out.mesh)])
+      else if (typeof d.value === 'function' && d.value.length === 0) values.push([key, d.value.call(out.mesh)])
+    }
+  }
+  return [hash(values.map((v) => v[1])), hash(values.map(([key, v]) => (key === 'take_outline' ? lineSet(v) : v)))].join('\t')
+}
+
+/** NaN の点で区切った線を、ビットの文字にして並べ替える */
+function lineSet(v) {
+  const bits = new Uint32Array(v.slice().buffer)
+  const lines = []
+  let line = []
+  for (let i = 0; i < v.length; i += 3) {
+    if (Number.isNaN(v[i])) {
+      lines.push(line.join())
+      line = []
+    } else line.push(bits[i], bits[i + 1], bits[i + 2])
+  }
+  lines.push(line.join())
+  return lines.sort()
+}
+
+function hash(values) {
   let [a, b] = [0x811c9dc5, 0x1000193]
   const eat = (x) => {
     a = Math.imul(a ^ x, 0x01000193)
@@ -84,17 +118,8 @@ export function fingerprint(out) {
       const words = new Uint32Array(bytes.buffer, 0, n)
       for (let i = 0; i < n; i++) eat(words[i])
       for (let i = 4 * n; i < bytes.length; i++) eat(bytes[i])
-    } else if (Array.isArray(v)) v.forEach(value)
+    } else if (Array.isArray(v)) v.forEach((x) => (eat(1), value(x)))
   }
-  if (out.error !== undefined) value(out.error)
-  else {
-    const proto = Object.getPrototypeOf(out.mesh)
-    for (const key of Object.getOwnPropertyNames(proto).sort()) {
-      if (key === 'constructor' || key === 'free' || key.startsWith('__')) continue
-      const d = Object.getOwnPropertyDescriptor(proto, key)
-      if (d.get) value(d.get.call(out.mesh))
-      else if (typeof d.value === 'function' && d.value.length === 0) value(d.value.call(out.mesh))
-    }
-  }
+  value(values)
   return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
 }
