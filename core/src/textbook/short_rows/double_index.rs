@@ -44,6 +44,8 @@ struct Piece {
     slots: [Slot; 2],
     right: String,
     conds: Vec<String>,
+    /// ∀ を付けて書いた
+    every: bool,
 }
 
 /// 項 `c_(a,b)`・`S(a,b)` の頭の字句 `k` なら、名前・添字か・番号の文・終わりの字句
@@ -89,6 +91,17 @@ fn trailing(piece: &str) -> (String, Option<String>) {
 
 /// 行の中の、番号 2 つの項の等式（ほかの形が混ざれば空）
 fn read_line(line: &str) -> Vec<Piece> {
+    let whole = line;
+    let (quantifiers, body) = super::quantified(line);
+    let line = body.as_str();
+    // ∀i,j≥0 は、条件 i>=0 と同じ
+    let mut ranges = Vec::new();
+    for q in &quantifiers {
+        match q.from() {
+            Some(from) if !q.exists => ranges.extend(from.map(|a| (q.letter.clone(), format!("{}>={a}", q.letter)))),
+            _ => return Vec::new(),
+        }
+    }
     if !line.contains(',') || !line.contains('=') || line.contains(['⦃', '∣', '⇒', '⇔', '∈', '→']) || line.starts_with("@arrow") {
         return Vec::new();
     }
@@ -116,7 +129,10 @@ fn read_line(line: &str) -> Vec<Piece> {
             if end + 1 != s.len_tokens() {
                 return Vec::new();
             }
-            made.push(Piece { line: line.into(), name, sub, slots: [a, b], right: right.trim().into(), conds: cond.iter().cloned().collect() });
+            let slots = [a, b];
+            let own = ranges.iter().filter(|r| slots.iter().any(|s| matches!(s, Slot::Letter(l, _) if *l == r.0))).map(|r| r.1.clone());
+            let conds = cond.iter().cloned().chain(own).collect();
+            made.push(Piece { line: whole.into(), name, sub, slots, right: right.trim().into(), conds, every: !quantifiers.is_empty() });
         }
         last = made.len();
         out.extend(made);
@@ -155,6 +171,8 @@ struct Table {
     lo: [i64; 2],
     /// 漸化式の行が決める、いちばん小さい番号
     from: [i64; 2],
+    /// ℕ（1 以上）の ∀ を付けた漸化式か
+    natural: bool,
 }
 
 /// 計算が止まったわけ
@@ -233,7 +251,11 @@ impl Table {
             });
             most.get()
         });
-        Ok(Some(Table { name: name.into(), sub: main.sub, letters: vars, right, conds, starts, lo, from: [lo[0] + back[0], lo[1] + back[1]] }))
+        // 初めの値まで場合分けの中に書いた式は、番号の初めから式のとおり
+        let closed = matches!(&right, Expr::Op { op, .. } if op == "cases");
+        let from = [0, 1].map(|k| if closed && fixed(k).is_none() { lo[k] } else { lo[k] + back[k] });
+        let natural = super::quantified(&main.line).0.iter().any(|q| q.range.as_deref() == Some("ℕ"));
+        Ok(Some(Table { name: name.into(), sub: main.sub, letters: vars, right, conds, starts, lo, from, natural }))
     }
 
     fn cell(&self, at: [i64; 2]) -> String {
@@ -283,7 +305,8 @@ impl Table {
             [] => "この番号の値を決める行がありません。漸化式の条件を見直すか、初めの値の行を足してください".to_string(),
             v => format!("初めの値 {} = … の行を足してください", v.join(" = … か ")),
         };
-        format!("{} が決まっていません。{need}", self.cell(at))
+        let hint = if self.natural { "（ℕ は 1 以上と読みます。0 も入れるなら ℕ₀ か i ≥ 0）" } else { "" };
+        format!("{} が決まっていません。{need}{hint}", self.cell(at))
     }
 }
 
@@ -650,6 +673,10 @@ fn grid_lines(own: &[&Piece], names: &[&str], main: &Piece) -> Option<Vec<(Strin
     if own.iter().any(|p| both(p) && !std::ptr::eq(*p, main)) {
         return None;
     }
+    // 場合分けだけで決まる表
+    if own.len() == 1 && main.right.trim_start().starts_with("@cases") {
+        return None;
+    }
     let mut out = vec![(main.line.clone(), as_grid(main, names)?)];
     // 番号が 2 つとも決まった行、条件の無い行、条件の付いた行の順（重なる升は、先の行の値）
     let mut rest: Vec<&&Piece> = own.iter().filter(|p| !both(p)).collect();
@@ -725,7 +752,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         let own: Vec<Piece> = all.iter().filter(|p| p.name == *n).cloned().collect();
         let (sure, maybe): (Vec<Piece>, Vec<Piece>) = own.into_iter().partition(|p| !matches!(p.slots, [Slot::Fixed(_), Slot::Fixed(_)]));
         // c_{n,k}=\binom nk（条件の無い 2 文字の等式で、漸化式でないもの）は、初めの値でなく主張
-        let general = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && p.conds.is_empty() && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
+        let general = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && (p.conds.is_empty() || p.every) && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
         let (stated, sure): (Vec<Piece>, Vec<Piece>) = sure.into_iter().partition(general);
         claims.extend(stated);
         let Some(first) = Table::read(n, &sure, &known)? else { continue };
@@ -858,6 +885,17 @@ impl Work<'_> {
 
 /// 表を使う行の、直した文
 fn used(page: &Page, tables: &[Table], known: &[String], line: &str) -> Result<(String, Told), String> {
+    // ∀n,k≥0 の付いた等式は、その番号の範囲で反例を探す
+    let (quantifiers, body) = super::quantified(line);
+    let mut low: Vec<(String, i64)> = Vec::new();
+    let mut ranged = !quantifiers.is_empty();
+    for q in &quantifiers {
+        match q.from() {
+            Some(from) if !q.exists => low.extend(from.map(|a| (q.letter.clone(), a))),
+            _ => ranged = false,
+        }
+    }
+    let line = if ranged { body.as_str() } else { line };
     let whole_row = !line.contains(['∣', '⦃', '⇒', '⇔', '∧', '∨', '≠', '→', ';', '∈']) && !line.contains("@forall") && !line.contains("@exists");
     let sides: Option<(Vec<Expr>, Vec<Rel>)> = whole_row
         .then(|| {
@@ -873,7 +911,7 @@ fn used(page: &Page, tables: &[Table], known: &[String], line: &str) -> Result<(
     free.retain(|v| !page.taken(v) && !known.contains(v));
     let index = |v: &String| v.chars().count() == 1 && matches!(v.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q" | "r" | "s" | "a" | "b");
     if !free.is_empty() && !rels.is_empty() && free.iter().all(index) && free.len() <= 3 {
-        return universal(page, tables, &exprs, &rels, &free);
+        return universal(page, tables, &exprs, &rels, &free, &low);
     }
     if let (Some(v), true) = (free.first(), free.iter().all(index)) {
         return Err(format!("変数 '{v}' はここでは使えません（番号 {} の値を決めてください）", shown(v)));
@@ -907,12 +945,13 @@ fn used(page: &Page, tables: &[Table], known: &[String], line: &str) -> Result<(
 }
 
 /// 番号の文字の入った等式: 反例を探す
-fn universal(page: &Page, tables: &[Table], exprs: &[Expr], rels: &[Rel], free: &[String]) -> Result<(String, Told), String> {
+fn universal(page: &Page, tables: &[Table], exprs: &[Expr], rels: &[Rel], free: &[String], low: &[(String, i64)]) -> Result<(String, Told), String> {
     page.with("0", |_| {
         let mut work = Work { page, tables, done: HashMap::new(), clash: None, used: Vec::new() };
         let lo = tables.iter().flat_map(|t| t.lo).min().unwrap_or(0);
         let mut points: Vec<Vec<i64>> = vec![Vec::new()];
-        for _ in free {
+        for v in free {
+            let lo = low.iter().find(|x| x.0 == *v).map_or(lo, |x| x.1);
             points = points.into_iter().flat_map(|p| (lo..=lo + BOX).map(move |k| p.iter().copied().chain([k]).collect())).collect();
         }
         points.sort_by_key(|p| p.iter().sum::<i64>());

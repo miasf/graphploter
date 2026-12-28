@@ -634,6 +634,10 @@ fn argument(line: &str, page: &Page, told: &mut Told) -> Option<String> {
     let Some(c) = cut else { return hit.then_some(left) };
     // argmin f = 1 は、取る点が 1 つだけで、それが 1
     let right = t.chars(t.end(c), t.len());
+    // 取る点の集合との等号なので、\{2\} は小数部分でなく集合
+    if let Some(set) = crate::textbook::braces::as_set(&right) {
+        return Some(format!("{left}=({set})"));
+    }
     let single = page.term(&right, &[]).is_ok_and(|v| v.is_number());
     if single {
         told.note("右辺の数は、取る点がその 1 つだけ、と読みました".to_string());

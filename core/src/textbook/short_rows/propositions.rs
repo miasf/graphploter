@@ -16,12 +16,25 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
-        if !line.contains('⊃') || !implies(line, page) {
+        // ∀p,q∈{⊤,⊥} は ∀p,q と同じ
+        let (q, body) = super::quantified(line);
+        let truths = |r: &str| matches!(r.replace(' ', "").as_str(), "⦃⊤,⊥⦄" | "⦃⊥,⊤⦄" | "(⦃⊤,⊥⦄)" | "(⦃⊥,⊤⦄)");
+        let ranged = q.iter().any(|x| x.range.is_some());
+        if q.iter().any(|x| x.range.as_deref().is_some_and(|r| !truths(r))) {
+            continue;
+        }
+        let arrow = body.contains('⊃') && implies(&body, page);
+        if !arrow && !ranged {
             continue;
         }
         let mut told = Told::default();
+        let head: String = q.iter().map(|x| format!("@{}({}) ", if x.exists { "exists" } else { "forall" }, x.letter)).collect();
+        if !arrow {
+            edit.rows.push((r, head + &body, told));
+            continue;
+        }
         told.note("⊃ は「ならば」（⇒）と読みました。集合の包含なら、名前の集合を決める行を足してください");
-        edit.rows.push((r, line.replace('⊃', "⇒"), told));
+        edit.rows.push((r, head + &body.replace('⊃', "⇒"), told));
     }
     Ok(edit)
 }

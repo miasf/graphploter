@@ -14,12 +14,20 @@ const IMPLIES = new Set(['\\Rightarrow', '\\implies', '\\Longrightarrow', '\\Lef
 const SPACES = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '\\quad', '\\left', '\\right'])
 const TOKEN = /\\(?:[A-Za-z]+|[^A-Za-z])|\s+|[\s\S]/g
 
+/** 行の頭の ∀p,q・∀p,q∈{⊤,⊥} の並び */
+const HEAD = /^(?:\s*\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*(?:\s*\\in\s*(?:\\left)?\\\{\s*\\(?:top|bot)\s*,\s*\\(?:top|bot)\s*(?:\\right)?\\\})?(?:\s|\\[ ,;:!]|\\quad|[,:.])*)+/
+
 /** 命題の行なら、矢印を ⇒・⇔ にした LaTeX。ほかの行は、そのまま */
 export function propositionArrows(latex: string): string {
+  const head = HEAD.exec(latex)?.[0] ?? ''
+  return head === '' ? arrows(latex) : head + arrows(latex.slice(head.length))
+}
+
+function arrows(latex: string): string {
   if (!/\\(?:to|(?:long)?rightarrow|(?:long)?leftrightarrow|equiv)(?![A-Za-z])/.test(latex)) return latex
   const toks = latex.match(TOKEN) ?? []
   const names: string[] = []
-  let [arrows, joins, same] = [0, 0, 0]
+  let [ways, joins, same] = [0, 0, 0]
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]
     if (/^\s+$/.test(t) || SPACES.has(t) || /^[()[\]{}]$/.test(t)) continue
@@ -36,14 +44,14 @@ export function propositionArrows(latex: string): string {
       for (let left = index[0].length; left > 0; left -= toks[++k].length);
       continue
     }
-    if (t in ARROWS) arrows++
+    if (t in ARROWS) ways++
     else if (t === '\\equiv') same++
     else if (JOINS.has(t)) joins++
     else if (!IMPLIES.has(t)) return latex
   }
-  if (arrows + same === 0 || names.length === 0) return latex
+  if (ways + same === 0 || names.length === 0) return latex
   const usual = names.every((n) => /[pqrsPQRS]/.test(n))
   // ≡ だけの行は、合同・恒等かもしれない
-  if (joins === 0 && (!usual || arrows === 0)) return latex
+  if (joins === 0 && (!usual || ways === 0)) return latex
   return toks.map((t) => (t in ARROWS ? `${ARROWS[t]} ` : t === '\\equiv' ? '\\Leftrightarrow ' : t)).join('')
 }

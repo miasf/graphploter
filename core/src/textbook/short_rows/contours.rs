@@ -313,10 +313,83 @@ fn with_circle(line: &str, page: &Page) -> Option<String> {
     (open && cond.trim_start().starts_with("abs(") && !cond.contains(['∧', ',', '<', '>'])).then(|| format!("{}(z),{};{rest}", &line[..at], cond.trim()))
 }
 
+/// 条件つきの主張 1 つ: 条件の行と、等式
+type Case = (Vec<String>, String);
+
+/// $\forall a\in\mathbb C\ (\lvert a\rvert<2\Rightarrow\oint=2\pi i)$・$\oint=2\pi i\ (\lvert a\rvert<2)$・$\oint=\begin{cases}\dots\end{cases}$ を、条件つきの等式の並びに。
+/// 条件は $\lvert a-c\rvert<R$・$>R$ だけ（≤ は、特異点が曲線に乗る $a$ が入りうる）
+fn conditioned(line: &str) -> Option<Vec<Case>> {
+    let (q, body) = super::quantified(line);
+    if q.iter().any(|x| x.exists || x.range.as_deref().is_some_and(|r| r != "ℂ")) {
+        return None;
+    }
+    let strict = |t: &str| {
+        let t = crate::views::set_of_sets::bare(t.trim()).trim().to_string();
+        (t.starts_with("abs(") && t.contains(['<', '>']) && !t.contains(['=', ',', '∧', '∨', '@'])).then_some(t)
+    };
+    let claim = |t: &str| t.matches("@intset(").count() == 1 && !t.contains(['⇒', '⇔', '∧', '∨']);
+    if let Some((c, e)) = super::implication(&body) {
+        return if claim(&e) { Some(vec![(vec![strict(&c)?], e)]) } else { None };
+    }
+    let sides = crate::views::set_of_sets::split(&body, |c| c == '=');
+    if let [l, r] = sides[..] {
+        if let Some(inner) = r.trim().strip_prefix("@cases(").and_then(|t| t.strip_suffix(')')) {
+            let mut out = Vec::new();
+            for part in crate::views::set_of_sets::split(inner, |c| c == ';') {
+                let [v, c] = crate::views::set_of_sets::split(part, |c| c == ',')[..] else { return None };
+                out.push((vec![strict(c)?], format!("{}={}", l.trim(), v.trim())));
+            }
+            return claim(l).then_some(out);
+        }
+    }
+    let v = super::pieces(&body);
+    let (e, conds) = v.split_first()?;
+    if conds.is_empty() && q.is_empty() || !claim(e) || !e.contains('=') {
+        return None;
+    }
+    Some(vec![(conds.iter().map(|c| strict(c)).collect::<Option<_>>()?, e.clone())])
+}
+
+/// 条件つきの主張の行の答え
+fn judged(line: &str, page: &Page) -> Option<(String, Told)> {
+    let cases = conditioned(line)?;
+    let mut told = Told::default();
+    let mut good = Vec::new();
+    for (conds, claim) in &cases {
+        let mut lines: Vec<String> = page.lines.iter().filter(|l| *l != line).cloned().collect();
+        lines.extend(conds.iter().cloned());
+        let own = Page { lines, params: page.params };
+        let edit = read(&own, &[claim.clone()]).ok()?;
+        let (_, t, more) = edit.rows.into_iter().next()?;
+        let kind = crate::derivatives::answered(&t)?.kind;
+        told.uses(more.names);
+        let place = conds.iter().map(|c| c.replace("abs(", "|").replace(')', "|").replace('<', " < ").replace('>', " > ")).collect::<Vec<_>>().join("、");
+        if kind.starts_with("成り立つ（真）") {
+            good.push(place);
+        } else if kind.starts_with("成り立たない（偽）") {
+            let place = if place.is_empty() { String::new() } else { format!("（条件 {place} の下）") };
+            return Some((answered(format!("{kind}{place}"), "", None), told));
+        } else if kind.contains("だけ成り立つ（真）") {
+            // 一部の a だけで成り立つ主張は、「どの a でも」では偽
+            return Some((answered(format!("成り立たない（偽）。どの場所でもではなく、{}", kind.replace("成り立つ（真）", "成り立つ")), "", None), told));
+        } else {
+            return None;
+        }
+    }
+    let on = good.iter().filter(|g| !g.is_empty()).cloned().collect::<Vec<_>>().join(" と ");
+    Some((answered(if on.is_empty() { "成り立つ（真）".to_string() } else { format!("成り立つ（真）。{on} の、どの場所でも") }, "", None), told))
+}
+
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
+        if line.contains("@intset(") && line.contains("{d_z}") {
+            if let Some((t, told)) = judged(line, page) {
+                edit.rows.push((r, t, told));
+                continue;
+            }
+        }
         if !line.contains("@intset(") || !(line.contains("{d_z}") || line.contains("{form}")) || line.contains(['⇒', '⇔', '⦃', '∧', '∨']) || line.matches("@intset(").count() != 1 {
             continue;
         }

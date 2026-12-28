@@ -1,6 +1,6 @@
 // 名前は付かないが、細かい記法の行の読み方を決める行（読む側は core/src/textbook/short_rows）。使う行にだけ、定義の行と一緒に渡す:
 //
-// - 2 つの番号の漸化式の行と、その初めの値 c_{i+1,j+1}=…・c_{i,0}=1・S(n,0)=0 (n≥1)（同じ名前の項を使う行へ）
+// - 2 つの番号の漸化式の行と、その初めの値 c_{i+1,j+1}=…・c_{i,0}=1・S(n,0)=0 (n≥1)・∀i,j≥0 を付けた形（同じ名前の項を使う行へ）
 // - たたみ込みを決める行 (x*y)_n=Σ_m x_m y_{n-m}（x*y を使う行へ）
 // - 曲線の上の積分 ∮_C dz/(z-a) の a の条件 |a|<1（同じ文字の積分の行へ）
 
@@ -9,6 +9,8 @@ const NAME = String.raw`(?:[A-Za-z]|\{\w+\})`
 const INDEX = String.raw`\s*(?:\d+|[a-z]\s*(?:[+-]\s*\d+)?)\s*`
 /** 行の頭の、番号 2 つの項の等式 */
 const TWO = new RegExp(String.raw`^\s*(${NAME})\s*(_?)\(${INDEX},${INDEX}\)\s*=(?!=)`)
+/** 頭に ∀i,j≥0 の付いた漸化式・初めの値の、∀ の並び（番号の範囲は整数だけ） */
+const EVERY = /^(?:\s*@forall\([a-z]\s*∈\s*\(?ℤ?ℕ?(?:∩\[-?\d+,∞\))?\)?\)\s*)+/
 /** たたみ込みを決める行 */
 const PRODUCT = new RegExp(String.raw`^\s*@falling\(\s*(${NAME})\s*[*⊛]\s*(${NAME})\s*,\s*[a-z]\s*\)\s*=\s*@sum`)
 /** 1 つの文字の大きさの条件 */
@@ -19,7 +21,8 @@ const escaped = (name: string) => name.replace(/[{}]/g, (c) => `\\${c}`)
 const term = (name: string) => new RegExp(String.raw`(?<![A-Za-z_@{])${escaped(name)}\s*_?\(`)
 
 /** 番号 2 つの項の等式の行なら、その名前 */
-function table(source: string): string | null {
+function table(row: string): string | null {
+  const source = row.replace(EVERY, '')
   const m = TWO.exec(source)
   if (!m || /[⦃∣⇒⇔∈→]/.test(source)) return null
   // 引数の書き方 f(a,b)=… は、ふつうの関数の定義・値の行かもしれない。0・1 などの番号があるか、右辺が自分を使うときだけ
@@ -41,7 +44,8 @@ export function shortRowsFor(rows: readonly (string | null)[], at: number): numb
   // 漸化式（右辺が自分を使う行）のある名前だけ
   const recurring = new Set(rows.flatMap((r) => {
     const n = r === null || r.includes('\n') ? null : table(r)
-    return n !== null && term(n).test(r!.slice(r!.indexOf('='))) ? [n] : []
+    const plain = r?.replace(EVERY, '') ?? ''
+    return n !== null && term(n).test(plain.slice(plain.indexOf('='))) ? [n] : []
   }))
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return

@@ -14,7 +14,7 @@ use crate::parser::{Rel, Tok};
 const LONG: i64 = 40;
 
 /// 名前 `x` の並び `x=(1,2,3)` の個数
-fn size(name: &str, page: &Page) -> Option<i64> {
+pub(super) fn size(name: &str, page: &Page) -> Option<i64> {
     let right = page.value(name)?;
     let s = Scan::new(right.trim())?;
     let end = s.close(0).filter(|e| s.tok(0) == Some(&Tok::LParen) && *e + 1 == s.len_tokens())?;
@@ -29,7 +29,7 @@ fn sequence(name: &str, page: &Page) -> bool {
 }
 
 /// 番号の付いた項 `x_1`・`x_(n)`: 名前・番号の文・終わりの字句
-fn indexed(s: &Scan, k: usize) -> Option<(String, String, usize)> {
+pub(super) fn indexed(s: &Scan, k: usize) -> Option<(String, String, usize)> {
     let Some(Tok::Var(v)) = s.tok(k) else { return None };
     if s.tok(k + 1) == Some(&Tok::Sub) {
         let end = s.close(k + 2)?;
@@ -166,7 +166,9 @@ fn counted(line: &str, page: &Page, told: &mut Told) -> Option<String> {
     let mut sizes: Vec<(String, i64)> = Vec::new();
     for k in 0..n {
         let Some((name, at, _)) = indexed(&s, k) else { continue };
-        if k > dots && at.chars().count() == 1 && at.chars().all(char::is_alphabetic) && !page.taken(&at) {
+        // Σ_{i=1}^{2}a_i の i は、… の終わりの番号でない
+        let bound = ["@sum(", "@prod("].iter().any(|b| line.contains(&format!("{b}{at},")));
+        if k > dots && !bound && at.chars().count() == 1 && at.chars().all(char::is_alphabetic) && !page.taken(&at) {
             if letter.as_ref().is_some_and(|l| *l != at) {
                 return None;
             }

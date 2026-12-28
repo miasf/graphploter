@@ -12,6 +12,7 @@
 //! | [`shifts`] | ずらす作用素 $E$・$\Delta$・$\nabla$ の式 $(E-1)^2a_n$・$E=1+\Delta$ |
 //! | [`open_sums`] | 下の端を書かない和分 $\sum_{k<n}$ の、始まりの番号で真偽が変わる等式 |
 //! | [`listed_terms`] | $a_1+a_2+\cdots+a_n$・$x_1<x_2<\cdots<x_n$ の $n$ と、つながりの比べ |
+//! | [`each_item`] | 並びの項の、番号を動く文 $\forall i\in\{1,2\}\ (a_i<a_{i+1})$ |
 //!
 //! - 答えは、書いた定義の式から計算する。近似しか出せないものは近似と書き、決められないものは何が足りないかを言う
 //! - 使った行の名前は [`Told`] に入れる（[`crate::textbook::open`] が注と、計算し直す決まりに足す）
@@ -22,11 +23,14 @@ use std::cell::RefCell;
 use crate::complex_rows::{self, Page, Told};
 use crate::eval::Params;
 use crate::exact::term::Term;
+use crate::generic::Scan;
+use crate::parser::{Constant, Tok};
 use crate::scene::Scene;
 
 mod contours;
 mod differential;
 mod double_index;
+mod each_item;
 mod listed_terms;
 mod minimax;
 mod number_lists;
@@ -52,7 +56,7 @@ impl Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[double_index::read, differential::read, number_lists::read, listed_terms::named, listed_terms::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
+const STEPS: &[Step] = &[double_index::read, differential::spelled, differential::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
@@ -100,6 +104,87 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 
 fn listed_has(src: &str, line: &str) -> bool {
     src.lines().any(|l| l.trim() == line)
+}
+
+/// 行の頭の ∀・∃ 1 つ
+#[derive(Debug, Clone)]
+struct Quantifier {
+    exists: bool,
+    letter: String,
+    /// 範囲の文（書いていなければ None）
+    range: Option<String>,
+}
+
+impl Quantifier {
+    /// 整数の範囲なら、始まりの番号（ℤ なら None）。整数の範囲でなければ外側が None
+    fn from(&self) -> Option<Option<i64>> {
+        let Some(r) = &self.range else { return Some(None) };
+        let t: String = crate::views::set_of_sets::bare(r.trim()).chars().filter(|c| !c.is_whitespace()).collect();
+        match t.as_str() {
+            "ℤ" => Some(None),
+            "ℕ" => Some(Some(1)),
+            _ => t.strip_prefix("ℤ∩[")?.strip_suffix(",∞)")?.parse().ok().map(Some),
+        }
+    }
+}
+
+/// 行の頭の ∀・∃ の並びと、その後ろの文。後ろに書いた `… (∀i,j≥0)`・`…, ∀i≥0` も同じ
+fn quantified(line: &str) -> (Vec<Quantifier>, String) {
+    let line = line.trim();
+    if let Some(at) = line.find("@forall(").filter(|at| *at > 0 && !line.starts_with('@')) {
+        let before = line[..at].trim_end();
+        let wrapped = before.ends_with('(');
+        if wrapped || before.ends_with(',') {
+            let (q, rest) = quantified(&line[at..]);
+            if rest.trim() == if wrapped { ")" } else { "" } {
+                return (q, before[..before.len() - 1].trim_end().to_string());
+            }
+        }
+        return (Vec::new(), line.into());
+    }
+    let (mut out, mut rest) = (Vec::new(), line);
+    loop {
+        let exists = rest.starts_with("@exists(");
+        if !exists && !rest.starts_with("@forall(") {
+            break;
+        }
+        // 半開区間 [0,∞) もあるので、括弧の種類は見ない
+        let mut depth = 0;
+        let Some(end) = rest.char_indices().find_map(|(k, c)| {
+            depth += i32::from(matches!(c, '(' | '[' | '⦃')) - i32::from(matches!(c, ')' | ']' | '⦄'));
+            (depth == 0 && c == ')').then_some(k)
+        }) else { break };
+        let inner = &rest["@forall(".len()..end];
+        let (letter, range) = match inner.split_once('∈') {
+            Some((v, r)) => (v.trim(), Some(r.trim().to_string())),
+            None => (inner.trim(), None),
+        };
+        if letter.is_empty() || letter.contains([',', '(', ' ']) {
+            break;
+        }
+        out.push(Quantifier { exists, letter: letter.into(), range });
+        rest = rest[end + 1..].trim_start();
+    }
+    if out.is_empty() {
+        return (out, line.into());
+    }
+    let body = rest.strip_prefix(':').unwrap_or(rest).trim();
+    (out, crate::views::set_of_sets::bare(body).to_string())
+}
+
+/// 番号の文字 `v` を使う字句（`i` は、字句では虚数単位になっている）
+fn spots(s: &Scan, v: &str) -> Vec<usize> {
+    if v == "i" {
+        return (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Const(Constant::I)))).collect();
+    }
+    s.uses(v).collect()
+}
+
+/// 括弧の外の ⇒ が 1 つだけなら、その左と右
+fn implication(text: &str) -> Option<(String, String)> {
+    let v = crate::views::set_of_sets::split(text, |c| c == '⇒');
+    let [a, b] = v[..] else { return None };
+    Some((crate::views::set_of_sets::bare(a.trim()).trim().into(), crate::views::set_of_sets::bare(b.trim()).trim().into()))
 }
 
 /// 括弧の外のカンマで分けた、行の部分

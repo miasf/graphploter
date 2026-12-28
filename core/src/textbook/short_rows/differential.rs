@@ -47,6 +47,8 @@ struct Book<'a> {
     open: bool,
     /// 決めていない定数の文字
     constants: std::cell::RefCell<Vec<String>>,
+    /// 「どの関数でも」（∀f）の行か
+    every: bool,
 }
 
 fn tidy(t: Term) -> Term {
@@ -557,7 +559,7 @@ fn book<'a>(page: &'a Page<'a>) -> Option<Book<'a>> {
         return None;
     }
     let var = variable(&bare.iter().map(|h| h.1).collect::<Vec<_>>())?;
-    let mut b = Book { page, var, ops: Vec::new(), used: Default::default(), open: false, constants: Default::default() };
+    let mut b = Book { page, var, ops: Vec::new(), used: Default::default(), open: false, constants: Default::default(), every: false };
     // ほかの作用素で決める行もあるので、増えなくなるまで
     loop {
         let before = b.ops.len();
@@ -690,7 +692,8 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             let Some(s) = Scan::new(l) else { return false };
             (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), None | Some(Tok::Plus | Tok::Minus | Tok::Comma | Tok::RParen | Tok::RBracket | Tok::Rel(_)))))
         };
-        if !page.lines.iter().any(loose) {
+        let any = |l: &String| l.contains('=') && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| matches!(n.as_str(), "f" | "g" | "h" | "u" | "v" | "phi" | "varphi" | "psi") && !page.taken(n)));
+        if !page.lines.iter().any(loose) && !rows.iter().any(any) {
             return Ok(edit);
         }
         out = page.with("0", |_| lines(page, rows));
@@ -705,7 +708,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             continue;
         }
         let made = page.with("0", |_| {
-            let b = Book { page, var: "x".into(), ops: vec![("D".into(), vec![Term::zero(), Term::one()])], used: Default::default(), open: true, constants: Default::default() };
+            let b = Book { page, var: "x".into(), ops: vec![("D".into(), vec![Term::zero(), Term::one()])], used: Default::default(), open: true, constants: Default::default(), every: false };
             row_of(&b, row.trim())
         });
         if let Ok(Some((t, mut told))) = made {
@@ -715,6 +718,30 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         }
     }
     Ok(edit)
+}
+
+/// 「どの関数でも」の等式: $\forall f\ (D(xf)-xDf=f)$ と、$D$ の行の無い $\frac d{dx}(xf(x))-x\frac d{dx}f(x)=f(x)$。
+/// ∀ の無い行は、恒等式のときだけ答える（ほかは微分方程式かもしれない）
+fn for_any(b: &Book, line: &str) -> Option<(String, Told)> {
+    let (q, body) = super::quantified(line);
+    if !body.contains('=') || body.contains(['⇒', '⇔', '⦃', '∈', '∧', '∨']) {
+        return None;
+    }
+    let s = Scan::new(&body)?;
+    let function = |n: &str| matches!(n, "f" | "g" | "h" | "u" | "v" | "phi" | "varphi" | "psi") && !b.page.taken(n) && b.page.function(n).is_none();
+    if q.is_empty() {
+        // 名前の付いた作用素の行は、いつもの道
+        let any = s.names().iter().any(|n| function(n));
+        if !b.ops.is_empty() || !any || !line.contains("@diff(") {
+            return None;
+        }
+    } else if q.iter().any(|x| x.exists || x.range.is_some() || !function(&x.letter)) || !b.operates(&s, 0, s.len_tokens()) {
+        return None;
+    }
+    let b = Book { page: b.page, var: b.var.clone(), ops: b.ops.clone(), used: Default::default(), open: true, constants: Default::default(), every: true };
+    let (t, told) = row_of(&b, &body).ok()??;
+    let kind = crate::derivatives::answered(&t)?.kind;
+    (!q.is_empty() && kind.starts_with("成り立") || kind.starts_with("成り立つ（真）")).then_some((t, told))
 }
 
 fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
@@ -729,16 +756,20 @@ fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
             Some(b) => b,
             None => {
                 let Some(var) = variable(&[line]).filter(|_| line.contains("@diff(")) else { continue };
-                own = Book { page, var, ops: Vec::new(), used: Default::default(), open: true, constants: Default::default() };
+                own = Book { page, var, ops: Vec::new(), used: Default::default(), open: true, constants: Default::default(), every: false };
                 &own
             }
         };
-        let b = &Book { page, var: b.var.clone(), ops: b.ops.clone(), used: Default::default(), open: true, constants: Default::default() };
+        let b = &Book { page, var: b.var.clone(), ops: b.ops.clone(), used: Default::default(), open: true, constants: Default::default(), every: false };
         if let Some((n, _)) = definition(line).filter(|d| b.ops.iter().any(|o| o.0 == d.0) && page.lines.iter().find(|l| definition(l).is_some_and(|x| x.0 == d.0)).is_some_and(|l| l == line)) {
             let o = b.ops.iter().find(|o| o.0 == n).expect("作用素").1.clone();
             let d = format!("d/d{}", b.var);
             let kind = format!("微分の作用素 {} = {}。{}(f) は関数、{0} の積は続けて掛けること", shown(&n), normal(&o, &d, false).replace(&format!("{d}²"), &format!("d²/d{}²", b.var)).replace(&format!("{d}³"), &format!("d³/d{}³", b.var)), shown(&n));
             edit.rows.push((r, answered(kind, "", Some(&n)), Told::default()));
+            continue;
+        }
+        if let Some(answer) = for_any(b, line) {
+            edit.rows.push((r, answer.0, answer.1));
             continue;
         }
         let Some(s) = Scan::new(line) else { continue };
@@ -940,6 +971,17 @@ fn row_of(b: &Book, line: &str) -> Result<Option<(String, Told)>, String> {
         let all: std::collections::BTreeSet<String> = unknown.iter().map(|n| shown(n)).collect();
         return Ok(Some((answered(format!("成り立つ（真）。どの関数 {} でも、両辺は同じ", all.into_iter().collect::<Vec<_>>().join(", ")), "", None), told(b))));
     }
+    if b.every {
+        return Ok(differs(b, &gap, &unknown).map(|t| (answered(format!("成り立たない（偽）。{t}"), "", None), told(b))));
+    }
+    // f = 0 のほかの関数では違う
+    if let ([y], true) = (names.as_slice(), rest.is_empty() && vanish::vanishes(&gap.value())) {
+        if let [c] = gap.parts[*y].as_slice() {
+            let t = normal(&vec![c.clone()], "", false);
+            let t = if t == "1" { shown(y) } else { format!("({t}){}", shown(y)) };
+            return Ok(Some((answered(format!("成り立たない（偽）。両辺の差は {t} で、{} = 0 のほかの関数では違う", shown(y)), "", None), told(b))));
+        }
+    }
     let [y] = names.as_slice() else { return Err("決めていない関数が 2 つ以上あります（1 つずつの行に分けてください）".into()) };
     let o = &gap.parts[*y];
     if o.len() < 2 {
@@ -955,6 +997,51 @@ fn row_of(b: &Book, line: &str) -> Result<Option<(String, Told)>, String> {
     }
     told.note(format!("{} についての微分方程式 {} = {}", shown(y), prime_words(o, &shown(y)), words(&complex_rows::neat(&tidy(neg(gap.value()))))));
     Ok(Some((text, told)))
+}
+
+/// 左右の差が 0 にならない関数の例
+fn differs(b: &Book, gap: &Lin, unknown: &[&String]) -> Option<String> {
+    let names: std::collections::BTreeSet<String> = unknown.iter().map(|n| shown(n)).collect();
+    for k in 0..6 {
+        let f = Lin::of(pow(Term::Sym(b.var.clone()), Term::int(k)));
+        let mut sum = vec![gap.value()];
+        for o in gap.parts.values() {
+            sum.push(b.apply(o, &f).ok()?.value());
+        }
+        let d = tidy(add(sum));
+        if !vanish::vanishes(&d) && matches!(vanish::decide(&d, &real(&names_of(b)), &[], b.page.params), Zero::Never(..)) {
+            let w = |t: &Term| words(&complex_rows::neat(t));
+            return Some(format!("反例: {} = {} のとき、左辺 − 右辺 = {}", names.iter().cloned().collect::<Vec<_>>().join(" = "), w(&f.value()), w(&d)));
+        }
+    }
+    None
+}
+
+/// 差分商の極限で書いた微分 $D(f)(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}h$ の行を、$D=\frac d{dx}$ に
+pub(super) fn spelled(page: &Page, rows: &[String]) -> Result<Edit, String> {
+    let mut edit = Edit::default();
+    for l in page.lines.iter().filter(|l| l.contains("@lim(")) {
+        let Some((head, right)) = l.split_once('=') else { continue };
+        let Some(s) = Scan::new(head.trim()) else { continue };
+        let (Some(Tok::Var(d)), Some(Tok::Var(f)), Some(Tok::Var(x))) = (s.tok(0), s.tok(2), s.tok(5)) else { continue };
+        let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        let (d, f, x) = (crate::generic::body::written(d), crate::generic::body::written(f), x.clone());
+        if tight(head) != format!("{d}({f})({x})") {
+            continue;
+        }
+        let right = tight(right);
+        let Some(h) = right.strip_prefix("@lim(").and_then(|r| r.split_once(",0)")).map(|r| r.0.to_string()).filter(|h| h.chars().count() == 1) else { continue };
+        let slope = |a: &str, b: &str| format!("@lim({h},0)(({f}({a})-{f}({b}))/({h}))");
+        if right != slope(&format!("{x}+{h}"), &x) && right != slope(&x, &format!("{x}-{h}")) {
+            continue;
+        }
+        let new = format!("{d}= @diff({x})");
+        edit.lines.push((l.clone(), vec![new.clone()]));
+        for (r, _) in rows.iter().enumerate().filter(|r| r.1.trim() == l) {
+            edit.rows.push((r, new.clone(), Told::default()));
+        }
+    }
+    Ok(edit)
 }
 
 /// 地の文の $y''-3y'+2y$

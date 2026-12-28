@@ -404,7 +404,7 @@ pub(crate) fn answer(a: Answer) -> String {
     })
 }
 
-fn answered(source: &str) -> Option<Answer> {
+pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())
 }

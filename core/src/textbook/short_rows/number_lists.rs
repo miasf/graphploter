@@ -524,6 +524,9 @@ fn calc<'a>(page: &'a Page<'a>) -> Option<Calc<'a>> {
     let mut kept = Vec::new();
     for l in &page.lines {
         let Some((a, b)) = l.split_once('=') else { continue };
+        let (b, range) = ranged(b);
+        let b = paired(a, &b);
+        let b = b.as_str();
         if !b.contains("@sum") || b.contains('=') && !b.contains("@sumset") || b.contains(['∈', '⇔', '⦃']) {
             continue;
         }
@@ -549,9 +552,16 @@ fn calc<'a>(page: &'a Page<'a>) -> Option<Calc<'a>> {
             continue;
         }
         let Some(k) = letter(&s.arguments(2, s.close(2)?).join(",")) else { continue };
-        kept.push((l.clone(), name.clone(), k, b.to_string()));
+        let range = match range {
+            Some(t) => match upto(&t, &k, &c) {
+                Some(n) => Some(n),
+                None => continue,
+            },
+            None => None,
+        };
+        kept.push((l.clone(), name.clone(), k, b.to_string(), range));
     }
-    for (line, name, letter, right) in kept {
+    for (line, name, letter, right, range) in kept {
         let Ok(e) = crate::parser::parse_with(&right, &crate::expand::names()) else { continue };
         // 0 から始まる和の中で、並びの項を使う式
         let used = |v: &Expr| {
@@ -600,12 +610,83 @@ fn calc<'a>(page: &'a Page<'a>) -> Option<Calc<'a>> {
             }
             None
         });
-        if let Some(count) = count.get().filter(|n| *n > 0) {
+        if let Some(count) = count.get().filter(|n| *n > 0).map(|n| range.unwrap_or(n)) {
             c.base = 0;
             c.series.push(Series { line, name, letter, right: e, count });
         }
     }
     Some(c)
+}
+
+/// 右辺の後ろに書いた番号の範囲 `…,0<=k<=3`・`… (k=0,1,…,3)` を外す
+fn ranged(right: &str) -> (String, Option<String>) {
+    let t = right.trim();
+    if t.ends_with(')') {
+        let hit = t.char_indices().filter(|(_, c)| *c == '(').find(|(at, _)| crate::views::set_of_sets::matching(&t[*at..]) == Some(t.len() - at - 1));
+        if let Some((at, _)) = hit {
+            let inner = &t[at + 1..t.len() - 1];
+            if at > 0 && inner.contains(['=', '<']) && !inner.contains(['(', '@', '∈']) && !t[..at].ends_with(|c: char| c.is_alphabetic()) {
+                return (t[..at].trim_end().trim_end_matches(',').to_string(), Some(inner.into()));
+            }
+        }
+    }
+    let v = super::pieces(t);
+    match v.split_first() {
+        Some((first, rest)) if !rest.is_empty() && first.contains("@sum") && rest[0].contains(['<', '=']) => (first.clone(), Some(rest.join(","))),
+        _ => (right.into(), None),
+    }
+}
+
+/// 番号の範囲 `0<=k<=3`・`0<=k<N`・`k=0,1,…,3`・`k=[0,1,2,3]` の個数（0 から始まるものだけ）
+fn upto(range: &str, letter: &str, c: &Calc) -> Option<usize> {
+    let t: String = range.chars().filter(|c| !c.is_whitespace()).collect();
+    let (last, more) = if let Some(list) = t.strip_prefix(&format!("{letter}=")) {
+        let list = list.trim_start_matches('[').trim_end_matches(']');
+        let (first, _) = list.split_once(',')?;
+        (first == "0").then_some(())?;
+        (list.rsplit(',').next()?.to_string(), 1)
+    } else {
+        let rest = t.strip_prefix(&format!("0<={letter}<"))?;
+        match rest.strip_prefix('=') {
+            Some(r) => (r.to_string(), 1),
+            None => (rest.to_string(), 0),
+        }
+    };
+    let e = crate::parser::parse_with(&last, &crate::expand::names()).ok()?;
+    let n = c.whole(&e, &[]).ok()? + more;
+    usize::try_from(n).ok().filter(|n| (1..=MOST).contains(n))
+}
+
+/// $\sum_{i+j=n}u_iv_j$ を、番号 1 つの和 $\sum_iu_iv_{n-i}$ に
+fn paired(head: &str, right: &str) -> String {
+    let made = || -> Option<String> {
+        let s = Scan::new(right)?;
+        let k = (0..s.len_tokens()).find(|k| matches!(s.tok(*k), Some(Tok::Op(o)) if o == "sumset"))?;
+        let end = s.close(k + 1)?;
+        let inner = s.chars(s.end(k + 1), s.start(end));
+        let (vars, cond) = inner.split_once(';')?;
+        let vars: Vec<String> = vars.trim().trim_start_matches('(').trim_end_matches(')').split(',').map(|v| v.trim().to_string()).collect();
+        let [i, j] = vars.as_slice() else { return None };
+        let (sum, n) = cond.split_once('=')?;
+        let sum: String = sum.chars().filter(|c| !c.is_whitespace()).collect();
+        let n = n.trim();
+        // 和の番号は、左辺の番号
+        if n.chars().count() != 1 || !head.contains(n) || sum != format!("{i}+{j}") && sum != format!("{j}+{i}") {
+            return None;
+        }
+        let body = s.chars(s.end(end), s.len());
+        let b = Scan::new(&body)?;
+        let (mut out, mut from) = (String::new(), 0);
+        for x in super::spots(&b, j) {
+            out.push_str(&b.chars(from, b.start(x)));
+            let alone = x > 0 && b.tok(x - 1) == Some(&Tok::LParen) && b.tok(x + 1) == Some(&Tok::RParen);
+            out.push_str(&if alone { format!("{n}-{i}") } else { format!("({n}-{i})") });
+            from = b.end(x);
+        }
+        out.push_str(&b.chars(from, b.len()));
+        Some(format!("{} @sumset({i}; ⊤){out}", s.chars(0, s.start(k))))
+    };
+    made().unwrap_or_else(|| right.into())
 }
 
 fn shape(v: &[Term]) -> (String, String) {
@@ -627,7 +708,9 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
 fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     let Some(c) = calc(page) else { return Ok(edit) };
-    if CALLS.iter().any(|n| page.function(n).is_some() || page.value(n).is_some()) {
+    // `dft(x)=(1,-i,-1,i)` の x が並びなら、関数の定義でなく等式
+    let list = |a: &String| c.lists.iter().any(|l| l.0 == *a) || c.series.iter().any(|l| l.name == *a);
+    if CALLS.iter().any(|n| page.function(n).is_some_and(|f| !f.0.iter().all(list)) || page.value(n).is_some()) {
         return Ok(edit);
     }
     let concerns = |line: &str| {

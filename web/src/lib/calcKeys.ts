@@ -45,7 +45,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9} と、細かく分けた倍率を掛け続ける積の積分 ∏(1 + f(s) ds)'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?', '\\prod_{#?}^{#?}\\left(1+#?\\,ds\\right)'] },
         { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の全部 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
-        key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁）'),
+        { ...key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁。長押しで、作用素の名前を決める行 D = d/dx と、その式・交換子 [D, x]）'), variants: ['D=\\frac{d}{dx}', '\\left(D^{2}-3D+2\\right)y=0', '\\left[D,x\\right]'] },
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
         { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
         { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
@@ -234,7 +234,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         { ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ）'), variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}'] },
-        { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
+        { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ と 2 階の ∇²aₙ）'), variants: ['\\nabla a_{n}', '\\nabla^{2}a_{n}'] },
         { ...key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)（長押しで、番号が同じなら 1・違えば 0 のクロネッカーの δ_{mn}）'), variants: ['\\delta_{mn}'] },
         key('n^k̲', '#@^{\\underline{#?}}', '下降階乗 n(n−1)⋯（差分で、べきの代わりになる。(n)_r とも書ける）'),
         { ...key('[n]_q', '\\left[#?\\right]_{q}', 'q 数 [n]_q = 1 + q + ⋯ + q^{n−1}（長押しで、q 階乗 [n]_q!）'), variants: ['\\left[#?\\right]_{q}!'] },
@@ -309,7 +309,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\exists a\\in\\left(#?,#?\\right),', '\\exists k\\in\\left\\{#?,#?\\right\\},', '\\exists n\\in\\mathbb{Z},'] },
         { ...key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\forall a\\in\\left(#?,#?\\right),', '\\forall k\\in\\left\\{#?,#?\\right\\},', '\\forall n\\in\\mathbb{Z},'] },
         { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは場合分けの式。式で決まらなければ 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
-        { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?'] },
+        { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ・2 つ重ねた min max。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?', '\\min_{x\\in\\left[#?,#?\\right]}\\max_{y\\in\\left[#?,#?\\right]}#?'] },
       ],
     ],
   },
@@ -365,7 +365,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     title: '漸化式',
     rows: [
       [
-        { ...key('aₙ₊₁', 'a_{n+1}=#?', '数列の漸化式（初項は a_0 = … の行。長押しで、番号と段の 2 つの漸化式 u_i^{(0)} = …・u_i^{(k+1)} = … の 2 行と、i ∈ ℤ/nℤ）'), variants: ['u_{i}^{\\left(0\\right)}=#?', 'u_{i}^{\\left(k+1\\right)}=#?', 'u_{i-1}^{\\left(k\\right)}', ',\\ i\\in\\mathbb{Z}/n\\mathbb{Z}'] },
+        { ...key('aₙ₊₁', 'a_{n+1}=#?', '数列の漸化式（初項は a_0 = … の行。長押しで、番号と段の 2 つの漸化式 u_i^{(0)} = …・u_i^{(k+1)} = … の 2 行と、i ∈ ℤ/nℤ。番号 2 つの表 c_{i+1,j+1} = … と、その初めの値）'), variants: ['c_{i+1,j+1}=c_{i,j}+c_{i,j+1}', 'c_{i,0}=1,\\ c_{0,j}=0\\ \\left(j\\ge1\\right)', 'u_{i}^{\\left(0\\right)}=#?', 'u_{i}^{\\left(k+1\\right)}=#?', 'u_{i-1}^{\\left(k\\right)}', ',\\ i\\in\\mathbb{Z}/n\\mathbb{Z}'] },
         { ...key('aₙ', 'a_{#?}', '数列の項（長押しで、番号の範囲を付けた定義 x_i = …, 1 ≤ i ≤ n と T_{ijk} = …）'), variants: ['x_{i}=#?,\\ 1\\le i\\le n', 'T_{ij}=#?,\\ 1\\le i,j\\le n', 'T_{ijk}=#?,\\ 1\\le i,j,k\\le n'] },
         key('cobweb', '\\operatorname{cobweb}\\left(#?,#?\\right)', 'クモの巣図 cobweb(a₀, N)（開始項・反復回数）。関数なら cobweb(f, x₀, N)'),
         key('行列軌道', '\\operatorname{orbit}\\left(#?,\\left(#?,#?\\right),#?\\right)', '行列の反復 orbit(A, (x₀,y₀), N)。3D は初期点に第 3 成分を追加'),
@@ -431,8 +431,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∧', '\\land', 'かつ（x > 0 ∧ y > 0 は両方の条件。両側が 0・1 の値なら値の演算: f(x, y) = x ∧ y）'),
         key('∨', '\\lor', 'または（両側が 0・1 の値なら値の演算: x ∨ y は、どちらかが 1 なら 1）'),
         key('¬', '\\neg', 'でない（0・1 の値なら ¬0 = 1・¬1 = 0）'),
-        key('⇒', '\\Rightarrow', 'ならば（0・1 の値なら ¬x ∨ y）'),
-        key('⇔', '\\Leftrightarrow', '同値'),
+        { ...key('⇒', '\\Rightarrow', 'ならば（0・1 の値なら ¬x ∨ y。長押しで、命題の文字の p → q・p ⊃ q）'), variants: ['p\\to q', 'p\\supset q'] },
+        { ...key('⇔', '\\Leftrightarrow', '同値（長押しで、命題の文字の p ↔ q・いつも真かを見る (p → q) ↔ (¬p ∨ q)）'), variants: ['p\\leftrightarrow q', '\\left(p\\to q\\right)\\leftrightarrow\\left(\\neg p\\lor q\\right)'] },
         {
           ...key('XOR', '\\oplus', '排他的論理和（どちらか一方だけ。0・1 の値なら 1 ⊕ 1 = 0。長押しで、添字で重ねた ⨁_{k=1}^{n}・0・1 の組の全部で重ねた ⨁・0・1 の n 個の組 {0, 1}ⁿ・ブール関数の微分 ∂f/∂x = f(0, y) ⊕ f(1, y)）', true),
           variants: ['\\bigoplus_{k=1}^{#?}#?', '\\bigoplus_{b\\in\\left\\{0,1\\right\\}^{#?}}#?', '\\left\\{0,1\\right\\}^{#?}', '\\frac{\\partial f}{\\partial x}'],
@@ -729,7 +729,7 @@ export const FUNCTION_PAGES = [
     rows: [
       [call('weierstrass', 'f, g', '極小曲面（z の式 2 つ）'), key('surface', '\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '辺の貼り合わせ（トーラスの例）', true)],
       [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), { ...key('z ↦', 'z\\mapsto #0', '等角写像（長押しで平面から平面への写像。⚙「写した先を小窓に出す」で、格子と図形の行き先・面積の倍率・回った回数）', true), variants: ['\\left(x,y\\right)\\mapsto\\left(#?,#?\\right)', 'F\\left(x,y\\right)=\\left(#?,#?\\right)', 'f\\left(z\\right)=#?'] }],
-      [call('fourier', 'f, N', 'フーリエ級数'), call('fourier', 'f, N, P', '周期を指定するフーリエ級数', '周期指定'), call('epicycles', 'γ, N, τ', '周転円')],
+      [{ ...call('fourier', 'f, N', 'フーリエ級数（長押しで、数の並びの離散フーリエ変換 dft・逆変換 idft・たたみ込み ∗ と、巡回のたたみ込み ⊛）'), variants: ['\\operatorname{dft}\\left(#?\\right)', '\\operatorname{idft}\\left(#?\\right)', 'a\\ast b', 'a\\circledast b'] }, call('fourier', 'f, N, P', '周期を指定するフーリエ級数', '周期指定'), call('epicycles', 'γ, N, τ', '周転円')],
     ],
   },
   {
