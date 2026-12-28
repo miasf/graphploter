@@ -33,3 +33,31 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/nq1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+## 途中の様子（2026-12-28 21:20 JST、いったん停止）
+
+### できたこと
+
+- 土台 `core/src/views/quotient/sheet.rs` と `sheet/`（change・space・map・plane・torsion・pairs・spans・shapes・picture）。`generic::install` から 1 回だけ呼ぶ
+- web の読み `web/src/lib/numberQuotients.ts` とキーの長押し、README の項「商の間の写像と、ℂ の商・位数・組から作る数」
+- 上の表の行は、手元の確かめで、ほぼ全部が正しく答える（始めは約半分が誤り）
+- ついでに直した既存の誤り: `algebra/rewrite.rs` の `substitute`。括弧の無い引数 `sin 2 pi x` に値を入れると、`sin(2π)·値` と読まれていた
+- 通ったテスト（最適化なしの組み立て）: number_quotients 16・quotient_classes・class_arithmetic・integer_quotients・quotient_keys。web は numberQuotients と keyboardCoverage
+
+### まだ確かめていないこと（次にすること。この順）
+
+1. fasttest で組み立て（`CARGO_INCREMENTAL=0`。増分つきや 2 つ重ねるとメモリ不足で落ちた。8〜14 分）
+2. `row_digest` で、始め（`988bdc5c`）と今の答えを比べる。**今正しい行の答えが変わっていないことは、まだ全体では見ていない**（始めの控えは、容器と一緒に消えていれば取り直す。時間で変わる行は、始めの版を 2 回流して見分ける）
+3. core の全体のテスト（`--lib` と `--test '*'` に分ける）
+4. web: `npm run wasm -- --fast`・`npm run check`・`npm test`（wasm の無い状態では classText・latexCatalog・latexOperators・wasmNames だけ落ちた。wasm を作って確かめる）
+5. Chrome で絵を見る: `\mathbb C^\times/(z\sim 3z)`、`\mathbb C/(z\sim -z)`、`f([a])=[5a]`、`F([x,y])`、`\mathbb{CP}^1`、`\{[3n/7]\}`、`(\mathbb N\times\mathbb N)/\sim`
+6. README に足す: 番号の範囲が有限の類の集まり、ℂ/{1,i,−1,−i}、値の決まらない点のある写像、比の類の上の写像
+7. `docs/nq1-work/` とこのファイルを消し、最後のコミット（` [skip ci]` なし）
+
+### 残すもの（この仕事の外か、決められないもの）
+
+3 つ以上の引数の gcd、⊕、ℂ²/(p∼−p)、ℂ^×/ℝ_{>0}、丸括弧の斉次座標 (1:i)、`z∼w⇔w=±z` だけの行（始めから誤り）、1 次式でない円の写像のうち巻き付く数が ±1 のものの単射（決められないと言う）
+
+### 台本
+
+`docs/nq1-work/`（途中だけ置く）: 例の表 `a.tex`（上の表）・`b`・`d`・`g`・`k`、LaTeX をエンジンの文に直す `conv.mjs`、答えを並べる `run.sh ファイル.tex`（中の道は、置き場所に合わせて直す）

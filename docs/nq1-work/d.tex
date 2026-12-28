@@ -1,0 +1,117 @@
+# 写像: 有限
+g:\mathbb Z/12\mathbb Z\to\mathbb Z/8\mathbb Z,\ g([n])=[6n]
+g:\mathbb Z/12\mathbb Z\to\mathbb Z/8\mathbb Z,\ g([n])=[3n]
+h:\mathbb Z/8\mathbb Z\to\mathbb Z/8\mathbb Z,\ h([k])=[3k]
+h:\mathbb Z/8\mathbb Z\to\mathbb Z/8\mathbb Z,\ h([k])=[2k]
+h:\mathbb Z/8\mathbb Z\to\mathbb Z/8\mathbb Z,\ h([k])=[k+3]
+f:\mathbb Z/5\mathbb Z\to\mathbb Z/5\mathbb Z,\ [x]\mapsto[x^2]
+f:\mathbb Z/3\mathbb Z\to\mathbb Z/3\mathbb Z,\ [x]\mapsto[x^3]
+f:\mathbb Z/4\mathbb Z\to\mathbb Z/8\mathbb Z,\ [x]\mapsto[x^2]
+f:\mathbb Z/4\mathbb Z\to\mathbb Z/16\mathbb Z,\ [x]\mapsto[x^2]
+f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z,\ [x]\mapsto[\frac{x(x+1)}{2}]
+f:\mathbb Z/6\mathbb Z\to\mathbb Z/3\mathbb Z,\ [x]\mapsto[\frac{x(x+1)}{2}]
+f:\mathbb Z/1000003\mathbb Z\to\mathbb Z/1000003\mathbb Z,\ [a]\mapsto[5a]
+\psi:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z,\ \psi([a])=[5a]
+f:\mathbb Z\to\mathbb Z/5\mathbb Z,\ f(n)=[2n]
+f:\mathbb Z\to\mathbb R/\mathbb Z,\ f(n)=[n\sqrt2]
+f:\mathbb Z\to\mathbb R/\mathbb Z,\ f(n)=[\frac{n}{6}]
+# 写像: 円・トーラス
+f:\mathbb R/2\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[\frac{x}{2}]
+f:\mathbb R/\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[-x]
+f:\mathbb R/\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[x+\frac13]
+f:\mathbb R/\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[2x+\sin2\pi x]
+f:\mathbb R/\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[x^2]
+f:\mathbb R^2/\mathbb Z^2\to\mathbb R^2/\mathbb Z^2,\ f([(x,y)])=[(2x+y,x+y)]
+f:\mathbb R^2/\mathbb Z^2\to\mathbb R^2/\mathbb Z^2,\ f([(x,y)])=[(2x,y)]
+f:\mathbb R^2/\mathbb Z^2\to\mathbb R/\mathbb Z,\ f([(x,y)])=[x-y]
+f:\mathbb R^2/\mathbb Z^2\to\mathbb R/\mathbb Z,\ f([(x,y)])=[xy]
+f:\mathbb R/\mathbb Z\to\mathbb R^2/\mathbb Z^2,\ f([t])=[(2t,3t)]
+f:\mathbb R/\mathbb Z\to\mathbb R,\ f([x])=|\sin\pi x|
+f:\mathbb R/\mathbb Z\to\mathbb R,\ f([x])=\sin\pi x
+f:\mathbb R/\mathbb Z\to\mathbb R,\ f([x])=x-\lfloor x\rfloor
+f:\mathbb C/(\mathbb Z+i\mathbb Z)\to\mathbb C/(\mathbb Z+i\mathbb Z),\ f([z])=[iz]
+f:\mathbb C/(\mathbb Z+i\mathbb Z)\to\mathbb C/(\mathbb Z+i\mathbb Z),\ f([z])=[(1+i)z]
+f:\mathbb C/(\mathbb Z+i\mathbb Z)\to\mathbb C/(\mathbb Z+i\mathbb Z),\ f([z])=[\frac z2]
+f:\mathbb Q/\mathbb Z\to\mathbb Q/\mathbb Z,\ f([x])=[3x]
+f:\mathbb Z[\frac12]/\mathbb Z\to\mathbb Z[\frac12]/\mathbb Z,\ f([x])=[3x]
+f:\mathbb Z[\frac12]/\mathbb Z\to\mathbb Z[\frac12]/\mathbb Z,\ f([x])=[2x]
+f:\mathbb Z[\frac12]/\mathbb Z\to\mathbb Z[\frac12]/\mathbb Z,\ f([x])=[\frac x3]
+# 写像: 平面の商
+f:\mathbb C/(z\sim iz)\to\mathbb C,\ f([z])=z^4
+f:\mathbb C/(z\sim iz)\to\mathbb C,\ f([z])=z^2
+f:\mathbb C^\times/(z\sim3z)\to\mathbb C,\ f([z])=\frac{z}{|z|}
+f:\mathbb C^\times/(z\sim3z)\to\mathbb C,\ f([z])=|z|
+f:\mathbb{CP}^1\to\mathbb C,\ f([z:w])=\frac{z\bar w}{|z|^2+|w|^2}
+f:\mathbb{CP}^1\to\mathbb R,\ f([z:w])=\frac{|z|^2}{|z|^2+|w|^2}
+f:\mathbb{CP}^1\to\mathbb C,\ f([z:w])=z+w
+# 値
+f:\mathbb Z/7\mathbb Z\to\mathbb Z/7\mathbb Z,\ f([a])=[5a] ;; f([3])
+f:\mathbb Z/7\mathbb Z\to\mathbb Z/7\mathbb Z,\ f([a])=[5a] ;; f([3])=[1]
+f:\mathbb Z/7\mathbb Z\to\mathbb Z/7\mathbb Z,\ f([a])=[5a] ;; f([3])=[2]
+f:\mathbb Z/7\mathbb Z\to\mathbb Z/7\mathbb Z,\ f([a])=[5a] ;; f([3])+f([4])=[0]
+f:\mathbb R/\mathbb Z\to\mathbb R/\mathbb Z,\ f([x])=[\frac x2] ;; f([1])
+F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F([x,y])=\sin2\pi x+\cos2\pi y ;; F([\frac14,\frac12])
+F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F([x,y])=\sin2\pi x+\cos2\pi y ;; F([\frac14,\frac12])=0
+F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F([x,y])=\sin2\pi x+\cos2\pi y ;; F([\frac14,1])=0
+# 位数・属する
+\operatorname{ord}([\frac{5}{12}]_{\mathbb Q/\mathbb Z})=12
+\operatorname{ord}([\frac{5}{12}]_{\mathbb Q/\mathbb Z})=6
+\operatorname{ord}([\sqrt2]_{\mathbb R/\mathbb Z})
+\operatorname{ord}([\sqrt2]_{\mathbb R/\mathbb Z})=5
+\operatorname{ord}([(\frac12,\frac13)]_{\mathbb R^2/\mathbb Z^2})=6
+\mathbb Z[\frac12]/\mathbb Z ;; \operatorname{ord}([\frac38])
+\mathbb Q/\mathbb Z ;; [\frac13]+[\frac23]=[0]
+\mathbb Q/\mathbb Z ;; [\frac13]+[\frac13]=[0]
+[\frac{5}{12}]\in\mathbb Z[\frac16]/\mathbb Z
+[\frac{5}{14}]\in\mathbb Z[\frac16]/\mathbb Z
+[\sqrt2]\in\mathbb Q/\mathbb Z
+[0]\in\mathbb C^\times/(z\sim3z)
+[1:2:3]\in\mathbb{CP}^2
+[0:0]\in\mathbb{CP}^1
+[2]_7^{-1}=[3]_7
+# 集合
+\{[\frac{5n}{12}]\mid n\in\mathbb Z\}\subset\mathbb R/\mathbb Z
+\{[\frac{5n}{12}]\mid n\in\mathbb Z\}\subset\mathbb Z[\frac12]/\mathbb Z
+\{[\frac{n^2}{7}]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}
+|\{[\frac{n^2}{7}]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}|=4
+|\{[\frac{n^2}{7}]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}|=7
+|\{[(\frac n2,\frac n3)]_{\mathbb R^2/\mathbb Z^2}\mid n\in\mathbb Z\}|=6
+|\{[\frac m6+\frac n{10}]_{\mathbb R/\mathbb Z}\mid m,n\in\mathbb Z\}|=30
+|\{[n\sqrt2]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}|=7
+# 生成
+\langle9,12\rangle_{\mathbb Z}=3\mathbb Z
+\langle9,12\rangle_{\mathbb Z}=\mathbb Z
+\langle\frac12,\frac13\rangle_{\mathbb Z}=\frac16\mathbb Z
+\langle(2,0),(1,3)\rangle_{\mathbb Z}
+(3,3)\in\langle(2,0),(1,3)\rangle_{\mathbb Z}
+(2,3)\in\langle(2,0),(1,3)\rangle_{\mathbb Z}
+\langle6\rangle\cap\langle4\rangle=\langle12\rangle
+\langle6\rangle\cap\langle4\rangle=\langle24\rangle
+# 組
+(a,b)\sim(c,d)\iff a+d=b+c ;; [(1,3)]<[(5,2)]
+(a,b)\sim(c,d)\iff a+d=b+c ;; [(1,3)]>[(5,2)]
+(a,b)\sim(c,d)\iff a+d=b+c ;; [(1,3)]^2=4
+(m,n)\sim(k,l)\iff m+l=n+k ;; [(m,n)]\cdot[(k,l)]=[(mk+nl,ml+nk)]
+(m,n)\sim(k,l)\iff m+l=n+k ;; [(m,n)]\cdot[(k,l)]=[(mk,nl)]
+(a,b)\sim(c,d)\iff a+d=b+c ;; -[(a,b)]=[(b,a)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(a,b)]+[(c,d)]=[(ad+bc,bd)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(a,b)]+[(c,d)]=[(a+c,b+d)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(1,2)]\cdot[(2,3)]=[(1,3)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(1,2)]\cdot[(2,3)]=[(1,2)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(1,2)]<[(2,3)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(1,2)]
+(a,b)\sim(c,d)\iff ad=bc ;; [(1,2)]+[(1,0)]=[(1,1)]
+# 平面の商
+\mathbb C^\times/(z\sim2iz)
+\mathbb C/(z\sim e^{2\pi i/5}z)
+\mathbb C/(z\sim e^{i}z)
+\mathbb C/(z\sim z+1,z\sim z+i)
+\mathbb C/(z\sim-z+2)
+[1+i]_{\mathbb C/(z\sim iz)}=[-1+i]_{\mathbb C/(z\sim iz)}
+[1+i]_{\mathbb C/(z\sim iz)}=[2+i]_{\mathbb C/(z\sim iz)}
+[2]_{\mathbb C^\times/(z\sim3z)}=[7]_{\mathbb C^\times/(z\sim3z)}
+[2]_{\mathbb C^\times/(z\sim3z)}
+\mathbb C^\times/(z\sim3z)\cong S^1\times S^1
+\mathbb C/(z\sim-z)\cong\mathbb C
+\mathbb C/(z\sim-z)\cong S^2
+\mathbb R/\mathbb Z\cong\mathbb R/3\mathbb Z
