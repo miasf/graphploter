@@ -43,14 +43,8 @@ pub fn sum(values: &[f64]) -> f64 {
 
 /// 2 のべき 2ᵉ（e が f64 の指数の範囲を超えても、2 回に分けて掛ける）
 fn scale(v: f64, e: i32) -> f64 {
-    let [p, q] = factors(e);
-    v * p * q
-}
-
-/// [`scale`] で掛ける 2 つの数（同じ e で何個も掛けるとき、べきを 1 回だけ作る）
-fn factors(e: i32) -> [f64; 2] {
     let h = e / 2;
-    [2f64.powi(h), 2f64.powi(e - h)]
+    v * 2f64.powi(h) * 2f64.powi(e - h)
 }
 
 /// 指数（v = m 2ᵉ、0.5 ≤ |m| < 1 の e）
@@ -180,10 +174,9 @@ pub fn dot(a: &[f64], b: &[f64]) -> f64 {
     }
     let ea = a.iter().map(|&v| exponent(v)).max().unwrap_or(0);
     let eb = b.iter().map(|&v| exponent(v)).max().unwrap_or(0);
-    let ([ap, aq], [bp, bq]) = (factors(-ea), factors(-eb));
     let mut parts = Vec::with_capacity(2 * a.len());
     for (&x, &y) in a.iter().zip(b) {
-        let (x, y) = (x * ap * aq, y * bp * bq);
+        let (x, y) = (scale(x, -ea), scale(y, -eb));
         let p = x * y;
         parts.push(p);
         parts.push(x.mul_add(y, -p));
@@ -198,8 +191,7 @@ pub fn norm(values: &[f64]) -> f64 {
         return values.iter().map(|v| v * v).sum::<f64>().sqrt();
     }
     let e = exponent(m);
-    let [p, q] = factors(-e);
-    let s: Vec<f64> = values.iter().map(|&v| v * p * q).map(|v| v * v).collect();
+    let s: Vec<f64> = values.iter().map(|&v| scale(v, -e)).map(|v| v * v).collect();
     scale(sum(&s).sqrt(), e)
 }
 
