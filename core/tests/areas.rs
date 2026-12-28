@@ -270,7 +270,13 @@ fn the_picture_in_the_space() {
     let a = s.scene(2);
     let b = s.clone().set("extpick", 4).scene(2);
     assert_eq!((a.notes.len(), a.fills.len(), a.lines.len(), a.labels.len()), (b.notes.len(), b.fills.len(), b.lines.len(), b.labels.len()));
-    assert!(a.notes[0].contains("√17") || a.notes.iter().any(|n| n.contains("本当の面積は、どこから見ても √17")), "{:?}", a.notes);
+    assert!(a.notes.last().unwrap().contains("面積 √17"), "{:?}", a.notes);
+    // 影のカードと、説明の数が同じ（ボタンで行き来しても、下の欄が動かない）
+    for lines in [&[U, V, "u∧v"][..], &["e_1∧e_2+e_3∧e_4"], &["2e_1∧e_3-e_1∧e_4"], &["a=(1,0,2,0,1)", "b=(0,1,1,1,0)", "c=(1,1,0,0,2)", "a∧b∧c"]] {
+        let s = Sheet::new(lines).solid();
+        let k = lines.len() - 1;
+        assert_eq!(s.scene(k).notes.len(), s.clone().set("extpic", "world").scene(k).notes.len(), "{lines:?}");
+    }
     assert!(b.labels.iter().any(|l| l.text.contains("e₂∧e₄")), "{:?}", b.labels);
     let backs = a.fills.iter().find(|f| f.pick == "extpick").expect("棒の欄");
     assert_eq!(backs.pieces.len(), 6);

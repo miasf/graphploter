@@ -5,7 +5,9 @@
 use crate::scene::{Label, Layer, Role, Scene, BREAK, P3};
 use crate::views::Row;
 
-/// 名前と値を全部書く棒の数。これより多ければ、選んだ 1 本だけ
+/// 名前と値を、図の中に全部書く棒の数（4 次元の 6 本まで）。これより多いと字が重なるので、選んだ 1 本だけ（ほかは、たたくと出る）
+const LABELS: usize = 6;
+/// 行の文に、名前と値を全部書く棒の数
 pub(crate) const WRITTEN: usize = 15;
 
 /// 棒 1 本
@@ -15,8 +17,8 @@ pub(crate) struct Column {
     /// 値の字
     pub text: String,
     pub value: f64,
-    /// 枠だけの棒の高さ（別の読み方での値。無ければ出さない）
-    pub outline: Option<f64>,
+    /// 枠だけの棒の高さ（別の読み方での値）と、たたいたときに出す説明。無ければ出さない
+    pub outline: Option<(f64, String)>,
 }
 
 /// 表 1 枚
@@ -30,7 +32,7 @@ pub(crate) struct Chart<'a> {
     pub keep: &'a str,
     /// 負の値があるか（あれば、0 は真ん中の高さ）
     pub signed: bool,
-    /// 塗った棒（正・負）と、枠の棒の、凡例の名前
+    /// 塗った棒（正・負）と、枠の棒の、凡例の名前（空なら凡例に出さない）
     pub names: [&'a str; 3],
 }
 
@@ -106,7 +108,10 @@ pub(crate) fn draw(row: &Row, chart: &Chart, out: &mut Scene) {
     // たたく所: 棒 1 本ごとの、上から下までの欄
     let mut backs = Layer::new(Role::Faint, &(0..count).flat_map(|k| place.quad(slot(k), [0.02, 0.98])).collect::<Vec<_>>());
     backs.pieces = (0..count).map(|k| 6 * k as u32).collect();
-    backs.tags = chart.columns.iter().map(|c| format!("{} {}", c.text, c.name)).collect();
+    backs.tags = chart.columns.iter().map(|c| match &c.outline {
+        Some((_, t)) => format!("{} {}（{t}）", c.text, c.name),
+        None => format!("{} {}", c.text, c.name),
+    }).collect();
     backs.pick = chart.pick.into();
     out.fill(backs);
     for (role, sign, name) in [(Role::Main, 1.0, chart.names[0]), (Role::Warn, -1.0, chart.names[1])] {
@@ -115,17 +120,17 @@ pub(crate) fn draw(row: &Row, chart: &Chart, out: &mut Scene) {
             out.fill(Layer::new(role, &points).named(name));
         }
     }
-    out.fill(Layer::new(Role::Result, &place.quad(slot(count), from_zero(chart.total.2))).named(&format!("{}の棒", chart.total.0)));
+    out.fill(Layer::new(Role::Result, &place.quad(slot(count), from_zero(chart.total.2))));
     out.line(Layer::new(Role::Aux, &[place.at(0.0, zero), place.at(1.0, zero), BREAK]));
     if chart.columns.iter().any(|c| c.outline.is_some()) {
-        let points: Vec<P3> = chart.columns.iter().enumerate().flat_map(|(k, c)| place.frame(slot(k), from_zero(c.outline.unwrap_or(0.0)))).collect();
+        let points: Vec<P3> = chart.columns.iter().enumerate().flat_map(|(k, c)| place.frame(slot(k), from_zero(c.outline.as_ref().map_or(0.0, |o| o.0)))).collect();
         out.line(Layer::new(Role::Aux, &points).named(chart.names[2]));
     }
-    out.line(Layer::new(Role::Result, &place.frame(slot(chart.picked.min(count.saturating_sub(1))), [0.02, 0.98])).named("選んだ影"));
+    out.line(Layer::new(Role::Result, &place.frame(slot(chart.picked.min(count.saturating_sub(1))), [0.02, 0.98])));
     // 斜めから見ても隣の字と重ならないように、棒が多ければ 3 段にずらす
     let low = |k: usize| if count > 4 && k < count { -0.06 - 0.13 * (k % 3) as f64 } else { -0.06 };
     let middle = |k: usize| place.at(0.5 * (slot(k)[0] + slot(k)[1]), low(k));
-    for (k, c) in chart.columns.iter().enumerate().filter(|(k, _)| count <= WRITTEN || *k == chart.picked) {
+    for (k, c) in chart.columns.iter().enumerate().filter(|(k, _)| count <= LABELS || *k == chart.picked) {
         out.labels.push(Label { at: middle(k), text: format!("{} {}", c.text, c.name), role: Role::Main });
     }
     out.labels.push(Label { at: middle(count), text: format!("{} {}", chart.total.0, chart.total.1), role: Role::Result });

@@ -5,10 +5,10 @@
 //!   2 乗の和はどちらも同じ
 //! - 画面に写った四角の大きさは、本当の面積と分けて書く
 
-use super::board::{factor, hold, number, role_of, signed, Board};
-use super::{area_text, name_of, PICK};
+use super::board::{hold, number, role_of, signed, Board};
+use super::{area_text, cards, name_of, PICK};
 use crate::areas::blade::chosen;
-use crate::areas::chart::{self, Chart, Column, WRITTEN};
+use crate::areas::chart::{self, Chart, Column};
 use crate::exterior::picture::Block;
 use crate::mesh::View;
 use crate::scene::{Arrow, Knob, Label, Layer, Role, Scene, BREAK, P3};
@@ -116,46 +116,37 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
     let arms: Vec<Vec<f64>> = b.arms.iter().map(|a| a.parts.iter().map(|p| p.value).collect()).collect();
     let simple = arms.len() == b.k;
     let (key, top) = &b.coefs[picked];
-    let (what, thing) = if b.k == 2 { ("面積", "平行四辺形") } else { ("体積", "平行六面体") };
+    let what = if b.k == 2 { "面積" } else { "体積" };
     let size = area_text(board, b);
-    if simple {
-        figure(&lens, b, &arms, (key, top.value), (what, &size), out);
-    }
+    let seen = if simple { figure(&lens, b, &arms, (key, top.value), (what, &size), out) } else { String::new() };
     bars(&lens, b, (&arms, simple), picked, (what, &size), out);
-    // 説明の行の数は、値や見る向きが変わっても同じ
-    let squares: Vec<String> = b.coefs.iter().map(|(_, x)| format!("{}²", factor(x))).collect();
-    let sum = if count <= WRITTEN { format!("影の 2 乗の和 {}", squares.join(" + ")) } else { format!("{count} 枚の影の 2 乗の和") };
-    if simple {
-        out.note(format!("{thing}の本当の{what}は {size}。{sum} = {what}²"));
-    } else {
-        match &b.mixed {
-            Some((relation, value)) => out.note(format!("1 つの{thing}には戻せない: {relation} = {value}（戻せる元では 0）。{sum} の平方根は {size}")),
-            None => out.note(format!("1 つの{thing}に戻せるかは、今の値では決められません。{sum} の平方根は {size}")),
-        }
-    }
-    out.note(format!("選んだ影 {}（棒をたたくと選べる）: {} 番目の成分だけを使う。向きつきの大きさは {}", name_of(key), key.iter().map(|k| (k + 1).to_string()).collect::<Vec<_>>().join("・"), signed(top)));
-    if row.space.dims < b.n {
-        out.note(format!("図は {} 番目までの座標だけの形。次元を {} にすると、{} 次元の中で回せる", row.space.dims, b.n, b.n));
+    // 説明の数と長さは、影のカードと同じに（ボタンで行き来しても、下の欄が動かない）
+    cards::told(b, out);
+    let shown = if row.space.dims < b.n { format!("図は {} 番目の座標まで（次元 {} で回せる）", row.space.dims, b.n) } else { seen };
+    match simple {
+        true if shown.is_empty() => out.note(format!("{count} 本の棒は座標ごとの影。影の 2 乗の和 = {what}²（{what} {size}）")),
+        true => out.note(format!("{shown}。影の 2 乗の和 = {what}²（{what} {size}）")),
+        false => out.note(format!("形は描かず、成分の棒だけを出す。2 乗の和の平方根は {size}")),
     }
 }
 
-/// 張る形と、選んだ座標面への影
-fn figure(lens: &Lens, b: &Block, arms: &[Vec<f64>], (key, value): (&[usize], f64), (what, size): (&str, &str), out: &mut Scene) {
+/// 張る形と、選んだ座標面への影。返すのは、図に写った大きさの文（面積のときだけ。本当の面積と混ぜない）
+fn figure(lens: &Lens, b: &Block, arms: &[Vec<f64>], (key, value): (&[usize], f64), (what, size): (&str, &str), out: &mut Scene) -> String {
     let (faces, edges) = shape(arms);
     let down: Vec<Vec<f64>> = arms.iter().map(|a| dropped(a, key)).collect();
     let (low, rims) = shape(&down);
     let thing = if b.k == 2 { "平行四辺形" } else { "平行六面体" };
-    out.fill(lens.faces(Role::Result, &faces).named(&format!("張る{thing}（{what} {size}）")));
+    out.fill(lens.faces(Role::Result, &faces).named(&format!("張る{thing}")));
     out.line(lens.runs(Role::Result, &edges));
     // 正と負の層をいつも両方置く（つぶれても裏返っても、凡例の行が変わらない）
     let zero = [vec![0.0; b.n], vec![0.0; b.n], vec![0.0; b.n], vec![0.0; b.n]];
-    for (role, sign, name) in [(Role::Main, 1.0, "選んだ座標面への影（正の向き）"), (Role::Warn, -1.0, "選んだ座標面への影（負の向き）")] {
+    for (role, sign, name) in [(Role::Main, 1.0, "影（正の向き）"), (Role::Warn, -1.0, "影（負の向き）")] {
         let own: Vec<[Vec<f64>; 4]> = low.iter().map(|f| if value * sign > 0.0 { f.clone() } else { zero.clone() }).collect();
         out.fill(lens.faces(role, &own).named(name));
     }
     out.line(lens.runs(role_of(value), &rims));
     let drops: Vec<Vec<Vec<f64>>> = (1..1usize << arms.len()).map(|s| corner(arms, s)).map(|p| { let q = dropped(&p, key); vec![p, q] }).collect();
-    out.line(lens.runs(Role::Aux, &drops).named("影へ落とす線"));
+    out.line(lens.runs(Role::Aux, &drops));
     let zero = lens.at(&vec![0.0; b.n]);
     for (a, own) in b.arms.iter().zip(arms) {
         let tip = lens.at(own);
@@ -176,17 +167,17 @@ fn figure(lens: &Lens, b: &Block, arms: &[Vec<f64>], (key, value): (&[usize], f6
     out.labels.push(Label { at: lens.at(&far), text: format!("本当の{what} {size}"), role: Role::Result });
     let middle: Vec<f64> = corner(&down, (1 << arms.len()) - 1).iter().map(|x| 0.5 * x).collect();
     out.labels.push(Label { at: lens.at(&middle), text: format!("{} への影 {}", name_of(key), number(value)), role: role_of(value) });
-    if b.k == 2 {
-        // 写った四角の面積（3D では 3 次元の図の中の面積）。本当の面積と混ぜない
-        let c = [0, 1, 3, 2].map(|s| lens.at(&corner(arms, s)));
-        let half = |p: P3, q: P3, r: P3| {
-            let (u, v) = (super::board::sub(q, p), super::board::sub(r, p));
-            0.5 * (super::board::dot(u, u) * super::board::dot(v, v) - super::board::dot(u, v).powi(2)).max(0.0).sqrt()
-        };
-        let seen = half(c[0], c[1], c[2]) + half(c[0], c[2], c[3]);
-        let text = if seen.is_finite() { format!("約 {}", crate::limit::number_text((seen * 1e3).round() / 1e3)) } else { "（視点の後ろに入る）".into() };
-        out.note(format!("図に写った四角の大きさは {text} で、見る向きで変わる。本当の面積は、どこから見ても {size}"));
+    if b.k != 2 {
+        return String::new();
     }
+    // 写った四角の面積（3D では 3 次元の図の中の面積）
+    let c = [0, 1, 3, 2].map(|s| lens.at(&corner(arms, s)));
+    let half = |p: P3, q: P3, r: P3| {
+        let (u, v) = (super::board::sub(q, p), super::board::sub(r, p));
+        0.5 * (super::board::dot(u, u) * super::board::dot(v, v) - super::board::dot(u, v).powi(2)).max(0.0).sqrt()
+    };
+    let seen = half(c[0], c[1], c[2]) + half(c[0], c[2], c[3]);
+    if seen.is_finite() { format!("写った大きさ 約 {} は、見る向きで変わる", crate::limit::number_text((seen * 1e3).round() / 1e3)) } else { "一部が視点の後ろに入っている".into() }
 }
 
 /// 成分の棒と、大きさの棒
@@ -201,14 +192,12 @@ fn bars(lens: &Lens, b: &Block, (arms, simple): (&[Vec<f64>], bool), picked: usi
         Some(m) => carried(&own, m, b.k),
         None => own.clone(),
     };
-    let columns: Vec<Column> = b.coefs.iter().zip(&seen).map(|((key, c), v)| Column { name: name_of(key), text: signed(c), value: c.value, outline: Some(*v) }).collect();
-    let total = own.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let chart = Chart { columns: &columns, total: (what, size, total), picked, pick: PICK, keep: "extb", signed: true, names: ["成分（正）", "成分（負）", "見る向きに回した座標での成分"] };
-    chart::draw(row, &chart, out);
+    // 棒をたたくと出る字に、回した座標で読んだ値も
     let written = |v: f64| crate::limit::number_text((v * 1e3).round() / 1e3);
-    let list = if keys.len() <= WRITTEN { format!("（{}）", seen.iter().map(|v| written(*v)).collect::<Vec<_>>().join(", ")) } else { String::new() };
-    let after = seen.iter().map(|x| x * x).sum::<f64>();
-    out.note(format!("枠の棒は、見る向きに回した座標で読んだ成分{list}。2 乗の和は {} のまま。塗った棒は元の成分で、回しても変わらない", written(after)));
+    let columns: Vec<Column> = b.coefs.iter().zip(&seen).map(|((key, c), v)| Column { name: name_of(key), text: signed(c), value: c.value, outline: Some((*v, format!("見る向きに回した座標では {}", written(*v)))) }).collect();
+    let total = own.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let chart = Chart { columns: &columns, total: (what, size, total), picked, pick: PICK, keep: "extb", signed: true, names: ["", "", "枠: 見る向きの成分"] };
+    chart::draw(row, &chart, out);
 }
 
 #[cfg(test)]
