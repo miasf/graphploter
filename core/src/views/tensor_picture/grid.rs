@@ -6,6 +6,7 @@
 //! - 番号は整数。成分どうしを線でつながない。固定した番号が軸の範囲の外なら、別の番号にすり替えずに、そう言って何も描かない
 //! - 塗りの色は値（テンソル全体の最小〜最大。断面を替えても目盛りは同じ）、中の形の大きさは絶対値、形は符号（正は四角・負はひし形）。
 //!   複素数は、形の大きさが絶対値、色が偏角（色の輪）。0 には偏角が無いので、色も形も付けない
+//! - 決めていない成分は「未定」（0 と書かない）。未定の成分を足した和も未定
 //! - 足す軸があれば、足す番号ごとの断面を横に並べ、右の端に和を置く。選んだ成分の、足している項を棒で描く。和は同じ項を足したもの
 
 use crate::equation::format_number;
@@ -30,6 +31,15 @@ pub(crate) struct Value {
 }
 
 impl Value {
+    /// 決めていない成分。足しても掛けても未定のまま
+    fn undecided() -> Value {
+        Value { z: Complex64::new(f64::NAN, 0.0), exact: None }
+    }
+
+    fn is_undecided(&self) -> bool {
+        self.z.re.is_nan() || self.z.im.is_nan()
+    }
+
     fn zero() -> Value {
         Value { z: Complex64::new(0.0, 0.0), exact: Some(Rat::ZERO) }
     }
@@ -71,6 +81,9 @@ impl Value {
     }
 
     fn text(&self) -> String {
+        if self.is_undecided() {
+            return "未定".into();
+        }
         if let Some(q) = &self.exact {
             return super::zeros::number(q);
         }
@@ -267,11 +280,11 @@ fn weights(row: &Row, parts: &[Part]) -> Result<Vec<Option<Vec<Value>>>, String>
         .collect()
 }
 
-/// 図。`name` は呼び名、`letters` は軸の文字（無ければ i, j, k, …）、`cells` は行優先の成分の式
-pub(crate) fn picture(row: &Row, name: &str, letters: Option<&[String]>, shape: &[usize], cells: &[Expr]) -> Result<Scene, String> {
+/// 図。`name` は呼び名、`letters` は軸の文字（無ければ i, j, k, …）、`cells` は行優先の成分の式（決めていない成分は `None`）
+pub(crate) fn picture(row: &Row, name: &str, letters: Option<&[String]>, shape: &[usize], cells: &[Option<Expr>]) -> Result<Scene, String> {
     let size = shape.iter().map(usize::to_string).collect::<Vec<_>>().join("×");
     let mut out = Scene::new(format!("{name} の成分の格子（{} 軸、{size}）", shape.len()));
-    let Some(values) = cells.iter().map(|e| Value::of(e, row.params)).collect::<Option<Vec<_>>>() else {
+    let Some(values) = cells.iter().map(|e| e.as_ref().map_or_else(|| Some(Value::undecided()), |e| Value::of(e, row.params))).collect::<Option<Vec<_>>>() else {
         return Err(format!("{name} の成分に、数と決まらないものがあります（文字はスライダーか定義にしてください）"));
     };
     let parts = parts(row, shape.len());
@@ -336,7 +349,7 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     let total: Vec<Entry> = if adding { (0..r).flat_map(|i| (0..c).map(move |j| (i, j))).map(|(i, j)| t.entry(i, j)).collect() } else { Vec::new() };
     let value = |b: usize, i: usize, j: usize| if b < sums.len() { t.at(i, j, &sums[b]).clone() } else { total[i * c + j].sum.clone() };
 
-    let all: Vec<&Value> = t.cells.iter().chain(total.iter().map(|e| &e.sum)).collect();
+    let all: Vec<&Value> = t.cells.iter().chain(total.iter().map(|e| &e.sum)).filter(|v| !v.is_undecided()).collect();
     let complex = all.iter().any(|v| v.z.im != 0.0);
     let far = all.iter().map(|v| v.z.norm()).fold(0.0, f64::max);
     let (lo, hi) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v.z.re), b.max(v.z.re)));
@@ -353,7 +366,7 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
                 raster.data[at] = if complex { v.z.norm() } else { v.z.re } as f32;
                 texts[at] = v.text();
                 let size = if far > 0.0 { 0.46 * (v.z.norm() / far).sqrt() } else { 0.0 };
-                if size == 0.0 {
+                if size == 0.0 || v.is_undecided() {
                     continue;
                 }
                 let q = corners(left(b) + j as f64 + 0.5, -(i as f64) - 1.0, size, !complex && v.z.re < 0.0).map(|p| row.place(&p));
@@ -368,7 +381,7 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
         }
     }
     out.cells = Some(Cells { raster, numbers: true, texts, index: None });
-    let range = if complex { (0.0, far) } else { (lo, hi) };
+    let range = if complex || lo > hi { (0.0, far) } else { (lo, hi) };
     out.cell_style = CellStyle { range: Some(if range.0 < range.1 { range } else { (range.0 - 0.5, range.1 + 0.5) }), pick: Some(PICK.map(String::from)), unit: "", over: true };
     // 層の数は、値で変えない
     if complex {
@@ -379,6 +392,7 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     }
 
     // 番号と題
+    let vague = (0..blocks).any(|b| (0..r).any(|i| (0..c).any(|j| value(b, i, j).is_undecided())));
     let mut label = |x: f64, y: f64, text: String, role: Role| out.labels.push(Label { at: row.place(&[x, y]), text, role });
     for i in 0..r {
         label(0.2, -(i as f64) - 1.0, (i + 1).to_string(), Role::Aux);
@@ -390,6 +404,10 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
         let middle = left(b) + c as f64 / 2.0;
         let title = if b == sums.len() { "和".into() } else { let s: Vec<usize> = sums[b].iter().map(|k| k + 1).collect(); format!("({})", index_text(letters, t.parts, None, Some(&s))) };
         label(middle, 0.3, title, Role::Main);
+    }
+
+    if vague {
+        out.note("「未定」は、決めた行の無い成分です（0 とは限りません）");
     }
 
     // 選んだ成分。並びの間・外を押したままなら、近い成分にすり替えずに言う
@@ -420,6 +438,10 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     let scale = if top > 0.0 { BARS / top } else { 0.0 };
     let (mut plus, mut minus, mut hues) = (Vec::new(), Vec::new(), Vec::new());
     for (b, v) in e.terms.iter().map(|t| &t.2).chain([&e.sum]).enumerate() {
+        if v.is_undecided() {
+            out.labels.push(Label { at: row.place(&[left(b) + j as f64 + 0.5, base + 0.25]), text: v.text(), role: Role::Aux });
+            continue;
+        }
         let (x, h) = (left(b) + j as f64 + 0.5, scale * if complex { v.z.norm() } else { v.z.re });
         let q = [[x - 0.35, base], [x + 0.35, base], [x + 0.35, base + h], [x - 0.35, base + h]].map(|p| row.place(&p));
         let bar = [q[0], q[1], q[2], q[0], q[2], q[3]];
@@ -442,10 +464,14 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     out.line(Layer::new(Role::Faint, &[row.place(&[0.5, base]), row.place(&[0.5 + width as f64, base])]));
     let summed = t.parts.iter().zip(letters).filter(|(p, _)| **p == Part::Sum).map(|(_, l)| l.as_str()).collect::<Vec<_>>().join(", ");
     let heavy = t.weights.iter().zip(t.parts).any(|(w, p)| *p == Part::Sum && w.is_some());
-    out.note(format!("{summed} について足す: 和の ({}, {}) 成分 {} {}（{} 個の項の和{}）", i + 1, j + 1, if e.sum.plain() { "=" } else { "≈" }, e.sum.text(), e.terms.len(), if heavy { "。項は、成分 × 重み" } else { "" }));
+    out.note(format!("{summed} について足す: 和の ({}, {}) 成分 {} {}（{} 個の項の和{}）", i + 1, j + 1, if e.sum.plain() || e.sum.is_undecided() { "=" } else { "≈" }, e.sum.text(), e.terms.len(), if heavy { "。項は、成分 × 重み" } else { "" }));
     let shown = e.terms.iter().map(|t| t.2.text()).collect::<Vec<_>>();
     // 項が多いときは、文には初めの 8 つ（棒は全部）
     let list = shown.iter().take(8).map(|t| if t.starts_with('−') { format!("({t})") } else { t.clone() }).collect::<Vec<_>>().join(" + ");
+    if e.sum.is_undecided() {
+        out.note("足す項に未定の成分があるので、和も未定です");
+        return;
+    }
     let exact = e.sum.plain() && e.terms.iter().all(|t| t.2.plain());
     out.note(format!("{} {} {list}{}", e.sum.text(), if exact { "=" } else { "≈" }, if shown.len() > 8 { format!(" + …（ほか {} 個）", shown.len() - 8) } else { String::new() }));
 }
@@ -533,6 +559,9 @@ mod tests {
 
     #[test]
     fn fractions_and_the_phase() {
+        // 未定は、足しても掛けても（0 を掛けても）未定
+        let open = Value::undecided();
+        assert_eq!((open.plus(&Value::zero()).text(), open.times(&Value::zero()).text()), ("未定".into(), "未定".into()));
         let third = Value::rational(Rat::ONE / Rat::from(3));
         assert_eq!(third.plus(&third).plus(&third).text(), "1");
         // 再生中の値のような長い分数は、丸めて書く（値は分数のまま）

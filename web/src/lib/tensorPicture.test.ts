@@ -40,8 +40,10 @@ check('番号の付いた族', [
   row(R`T_{i,j,k}=i+jk`, FAMILY, []),
   row(R`x_i=i^2,\ 1\le i\le5`, 'x_i の定義（番号の付いた数の族。1≤i≤5）', []),
   row(R`p_{ij}=(i,j)`, 'p_{ij} の定義（番号の付いた点の族。…）', []),
+  row(R`T=u\otimes v\otimes w`, 'T の定義（2×2×3 のテンソル（軸 3 本、成分 12 個））', [], { scene: { feature: 'tensors' } }),
+  row(R`R\in\mathbb{R}^{2\times2\times2\times2}`, 'R の形の宣言。2×2×2×2（軸 4 本、成分 16 個）', [], { scene: { feature: 'tensors' } }),
   row('T_{ijk}=i', '', [], { view: { tcells: true }, error: '範囲' }),
-].map((r) => [isFamilyRow(r), hasFeature(r, 'tensor_picture')]), [[true, true], [true, true], [false, false], [false, false], [true, true]])
+].map((r) => [isFamilyRow(r), hasFeature(r, 'tensor_picture')]), [[true, true], [true, true], [false, false], [false, false], [true, true], [false, false], [true, true]])
 check('スライダーの名前', slidersOf({ ...row('', '', ['u', 'v']), params: ['v', 'a'] } as PlotItem), ['u', 'v', 'a'])
 
 // 2. 小窓に出せる種類・保存

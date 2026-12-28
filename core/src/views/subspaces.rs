@@ -80,7 +80,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         },
         "cells" => match matrix_value(expr, row.params)? {
             Some((r, c, items)) if c > 1 && crate::expand::numbers(&items, row.params).is_some() => {
-                Some(super::tensor_picture::grid::picture(row, &name.as_deref().map_or_else(|| label(expr), crate::expand::screen_name), None, &[r, c], &items)?)
+                Some(super::tensor_picture::grid::picture(row, &name.as_deref().map_or_else(|| label(expr), crate::expand::screen_name), None, &[r, c], &items.into_iter().map(Some).collect::<Vec<_>>())?)
             }
             _ => None,
         },

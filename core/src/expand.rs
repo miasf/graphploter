@@ -707,6 +707,7 @@ impl Defs {
                     || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
                     || made()
+                    || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && times_tuple(&chain.exprs[1], n))
                     || units::written(&chain.exprs[1], &|n| params.contains_key(n) || names.iter().any(|d| d == n) || lines.iter().any(|l| plain_head(l) == Some(n)))
                     || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
@@ -2237,6 +2238,16 @@ fn plain_head(line: &str) -> Option<&str> {
 }
 
 /// 式が、組（ベクトル）か行列を含むか（`{vec_b} = (1, 2, 3)`・`A = ⟦1, 2; 3, 4⟧` を定義として読むため）
+/// 行列・ベクトルの名前 `name` の直後に、成分 2 つ以上の組が付いているか（行列に点を掛けた $Q=A(1,2)$。関数の呼び出しの形で届く）
+fn times_tuple(e: &Expr, name: &str) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::Apply { name: n, primes: 0, args } if n == name && args.len() > 1));
+        None
+    });
+    found.get()
+}
+
 fn has_vector_or_matrix(e: &Expr) -> bool {
     match e {
         Expr::Tuple(_) | Expr::Matrix { .. } => true,

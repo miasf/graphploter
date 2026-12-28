@@ -46,6 +46,8 @@ export function isTensorPictureRow(item: Row): boolean {
 export function isFamilyRow(item: Row): boolean {
   if (item.param !== undefined) return false
   if (item.view?.[CELLS_ON] === true) return true
+  // 軸 3 本からのテンソルの行（core/src/tensors.rs。形の宣言だけの行・真偽の行には出さない）
+  if (item.scene?.feature === 'tensors') return !item.error && / のテンソル（軸 \d+ 本、成分/.test(item.kind ?? '')
   return !item.error && /の定義（番号の付いた数の族/.test(item.kind ?? '') && /^\s*[A-Za-z]_\{(?:\s*[a-z]\s*,?){2,}\}/.test(item.latex)
 }
 

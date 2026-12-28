@@ -223,7 +223,7 @@ fn a_column_written_sideways() {
         assert_eq!(Sheet::new(&[a, e]).kind(1), curve, "{e}");
     }
     // A(1,2)^T = (5, 2)
-    let y = |e: &str| Sheet::new(&[a, &format!("P={e}"), "y=P_(1)+10P_(2)"]).graph(2, &[0.0])[0];
+    let y = |e: &str| Sheet::new(&[a, &format!("Q={e}"), "y=Q_(1)+10Q_(2)"]).graph(2, &[0.0])[0];
     assert_eq!(y("A(1,2)^(T)"), 25.0);
     assert_eq!(y("2A(1,2)^(T)"), 50.0);
     assert_eq!(y("A A(1,2)^(T)"), 29.0); // A(5,2) = (9, 2)
@@ -337,10 +337,38 @@ fn four_axes_and_matrices() {
 
 #[test]
 fn families_that_are_not_boxes_keep_their_own_picture() {
-    for (e, why) in [("T_(ij)=i+j", "終わりが決まっていません"), ("T_(ij)=i+j,0<=i<=2,1<=j<=2", "1 から始まっていません"), ("T_(ij)=i+j,1<=i<j<=3", "値がありません")] {
+    for (e, why) in [("T_(ij)=i+j", "終わりが決まっていません"), ("T_(ij)=i+j,0<=i<=2,1<=j<=2", "1 から始まっていません"), ("T_(ij)=i+j,1<=i<j<=3", "1 から始まっていません"), ("T_(ij)=i+j,1<=i<=2,1<=j<=2,i≠j", "値がありません")] {
         let on = Sheet::new(&[e]).set("tcells", true);
         assert!(on.kind(0).starts_with(Sheet::new(&[e]).kind(0).split('（').next().unwrap()), "{e}");
         assert!(on.scene(0).notes.iter().all(|n| !n.contains("成分 =")), "{e}");
         assert!(on.kind(0).contains(why), "{}", on.kind(0));
     }
+}
+
+// ---- テンソルの行（土台は tensors.rs）----
+
+#[test]
+fn tensor_rows_use_the_same_grid() {
+    // u⊗v⊗w の (i, j, k) 成分は u_i v_j w_k
+    let rows = ["a=(1,2)", "b=(3,-1)", "c=(1,0,5)", "T=a⊗b⊗c"];
+    let s = Sheet::new(&rows).set("tcells", true).set("tat3", 3).scene(3);
+    assert!(s.kind.contains("3 軸") && s.kind.contains("2×2×3"), "{}", s.kind);
+    assert_eq!(texts(&s), [["15", "−5"], ["30", "−10"]]);
+    // Σ_k: (1 + 0 + 5) 倍
+    let s = Sheet::new(&rows).set("tcells", true).set("tax3", "sum").set("tcy", -2).set("tcx", 1).scene(3);
+    has(&s, 1, &["36 = 6 + 0 + 30"]);
+    // ⚙ が切ってあれば、土台の絵のまま
+    assert!(!Sheet::new(&rows).kind(3).contains("成分の格子"));
+}
+
+#[test]
+fn undecided_entries_are_not_zero() {
+    // 1 つ目の断面だけを決めた 2×2×2
+    let rows = ["A= ⟦1,2;3,4⟧", "T∈ℝ^(2×2×2)", "T_(ij1)=A_(ij)", "S=2T"];
+    let sheet = Sheet::new(&rows).set("tcells", true);
+    let s = sheet.clone().set("tat3", 2).scene(3);
+    assert_eq!(texts(&s), [["未定", "未定"], ["未定", "未定"]]);
+    assert!(s.notes.iter().any(|n| n.contains("0 とは限りません")));
+    let s = sheet.set("tax3", "sum").scene(3);
+    assert!(s.notes.iter().any(|n| n.contains("和も未定")), "{:?}", s.notes);
 }
