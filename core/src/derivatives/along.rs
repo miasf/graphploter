@@ -101,7 +101,7 @@ fn last(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         // 近づく先そのものは、極限ではもともと見ない
         let bare = |t: &str| t.replace([' ', '(', ')'], "");
         let itself = !several && (bare(l) == bare(var) && bare(r) == bare(target) || bare(r) == bare(var) && bare(l) == bare(target));
-        if itself || undefined_on(body, l, r) {
+        if itself || undefined_on(body, l, r) || several && super::strict::divides(body, l, r, sheet) {
             let op = if several { "mlim" } else { "lim" };
             return done(format!("@{op}({var},{target}){body}"));
         }

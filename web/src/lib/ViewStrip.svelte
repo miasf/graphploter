@@ -30,10 +30,15 @@
     /** 範囲が図に効く見せ方か（断面だけのときは、スライダーの端に使う） */
     ranged: boolean
     onSlice: (k: number, v: number) => void
+    /** 値を自動で動かしている座標 */
+    playing?: readonly number[]
+    onPlay?: (k: number) => void
+    /** 0 に戻す（自動の動きも止める） */
+    onHome: (k: number) => void
     /** 範囲を決める（null なら動かすのをやめて、断面の値で止める） */
     onSpan: (k: number, span: readonly [number, number] | null) => void
   }
-  let { group, complex, onComplex, shadow, onShadow, onPick, coords, range, ranged, onSlice, onSpan }: Props = $props()
+  let { group, complex, onComplex, shadow, onShadow, onPick, coords, range, ranged, onSlice, playing = [], onPlay, onHome, onSpan }: Props = $props()
   const num = (v: number) => (Object.is(v, -0) ? '0' : String(+v.toPrecision(4))).replace('-', '−')
   /** スライダーの端（値がいつも中に入る） */
   function ends(q: Coord): [number, number] {
@@ -65,7 +70,11 @@
     <span class="name">{letters(q.name)[0]}<sub>{letters(q.name)[1]}</sub></span>
     <input type="range" min={lo} max={hi} step={(hi - lo) / 200} value={q.value} aria-label="{q.name} の値" style:--at="{(100 * (q.value - lo)) / (hi - lo)}%" oninput={(e) => onSlice(q.k, e.currentTarget.valueAsNumber)} />
     <span class="value">{num(q.value)}</span>
-    <button type="button" class="home" disabled={q.value === 0} title="{q.name} を 0 に戻す" aria-label="{q.name} を 0 に戻す" onclick={() => onSlice(q.k, 0)}>⟲</button>
+    {#if onPlay}
+      {@const on = playing.includes(q.k)}
+      <button type="button" class="home play" aria-pressed={on} title={on ? '止める' : `${q.name} を自動で動かす（端から端まで 4 秒の往復）`} aria-label={on ? `${q.name} を止める` : `${q.name} を自動で動かす`} onclick={() => onPlay(q.k)}>{on ? '❚❚' : '▶'}</button>
+    {/if}
+    <button type="button" class="home" disabled={q.value === 0 && !playing.includes(q.k)} title="{q.name} を 0 に戻す" aria-label="{q.name} を 0 に戻す" onclick={() => onHome(q.k)}>⟲</button>
   </div>
   <!-- 範囲の行は、どの見せ方でも同じ高さで出しておく（見せ方を替えても下の行が動かない） -->
   <div class="cut span" class:idle={!ranged} style:--axis={ndAxisColor(q.k)}>
@@ -215,6 +224,9 @@
     height: 24px;
     padding: 0;
     font-size: 14px;
+  }
+  .cut .play {
+    font-size: 11px;
   }
   .cut .home:disabled {
     opacity: 0.4;

@@ -70,7 +70,7 @@ fn exponential(n: usize, m: &[C]) -> Vec<C> {
 }
 
 /// 積の積分そのもの。右から掛かるベクトルがあれば、それも
-fn shape(e: &Expr) -> Option<(&Expr, Option<&Expr>)> {
+pub(super) fn shape(e: &Expr) -> Option<(&Expr, Option<&Expr>)> {
     match e {
         Expr::Binder { op, .. } if is_name(op) => Some((e, None)),
         Expr::Bin(BinOp::Mul, a, v) => match shape(a)? {

@@ -139,6 +139,7 @@ pub mod pointwise;
 pub mod polytope;
 mod near;
 pub mod product;
+mod products;
 pub mod primes;
 pub mod directional;
 mod discrete;
@@ -172,6 +173,7 @@ mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 mod oscillation;
+mod separable;
 mod crease_regions;
 mod injective;
 mod saturated;
@@ -3250,6 +3252,7 @@ fn plot_body(
     diagram::set_pixels(diagram_spec.and_then(|s| s.1));
     expand::take_series_stage();
     // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
+    views::set_param_box(&range_of);
     let views_entered = views::enter(real, flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
     let reading = log_axes::reading(logs);
     // 要素の全部が分かる集合は、「像集合（近似）」でなく有限集合と言う（文書 33 の TI13）

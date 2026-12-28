@@ -37,6 +37,19 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
         "cov" | "Cov" => Statistic::Cov,
         "corr" => Statistic::Corr,
         "prob" => Statistic::Ratio,
+        "cumulant" | "cumulantof" => {
+            let refs: Vec<&Expr> = if op == "cumulant" { args.iter().skip(1).collect() } else { args.iter().collect() };
+            let own = match inner(&mut Expander::new(defs, params), &refs) {
+                Ok(p) => p,
+                Err(e) => return Some(Err(e)),
+            };
+            let own = match (op, args.first().and_then(|n| constant(n, params))) {
+                ("cumulant", Some(k)) if (1.0..=12.0).contains(&k) && k.fract() == 0.0 && own.len() == 1 => vec![own[0].clone(); k as usize],
+                ("cumulant", _) => return Some(Err("この次数のキュムラントは、厳密値の式にできません".into())),
+                _ => own,
+            };
+            return Some(cumulant::form(&own, params).ok_or_else(|| "このキュムラントは、厳密値の式にできません".into()));
+        }
         _ => return None,
     };
     // 点の並びの共分散行列 cov(P)
@@ -61,6 +74,12 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
 }
 
 pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<Expr> {
+    // 文字の残った母関数 E[e^{tX}]（ln を取って t で微分すると、キュムラント）
+    if let (Statistic::Mean, [g]) = (what, parts) {
+        if !free_vars(g, params).is_empty() {
+            return generating::formal(g);
+        }
+    }
     if parts.iter().any(|p| matches!(p, Expr::Tuple(_)) || !free_vars(p, params).is_empty()) {
         return None;
     }
@@ -88,7 +107,7 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
         (Statistic::Mean, [g]) => mean(g, None, params),
         (Statistic::Mean, [g, c]) => mean(g, Some(c), params),
         // 条件の確率は、書き並べた値の乱数だけ
-        (Statistic::Ratio, [a]) => counted(a, None, params),
+        (Statistic::Ratio, [a]) => poisson(a, params).or_else(|| counted(a, None, params)),
         (Statistic::Ratio, [a, b]) => counted(&mul(a.clone(), b.clone()), Some(b), params),
         (Statistic::Var, [g]) => cov(g, g, params).or_else(|| Some(sub(mean(&square(g), None, params)?, square(&mean(g, None, params)?)))),
         (Statistic::Var, [g, c]) => Some(sub(mean(&square(g), Some(c), params)?, square(&mean(g, Some(c), params)?))),
@@ -108,14 +127,14 @@ fn clean(v: f64) -> bool {
 }
 
 /// 数を分数の式に（`clean` でない数があれば `None`）
-fn fraction(v: f64) -> Option<Expr> {
+pub(super) fn fraction(v: f64) -> Option<Expr> {
     if !clean(v) {
         return None;
     }
     Some(if v.fract() == 0.0 { num(v) } else { div(num(v * 1024.0), num(1024.0)) })
 }
 
-fn named_law(node: &Expr) -> Option<Dist> {
+pub(super) fn named_law(node: &Expr) -> Option<Dist> {
     let d = law_of_node(node)?.0;
     let Expr::Call(_, args) = node else { return None };
     (args[1..3].iter().all(|a| matches!(a, Expr::Num(v) if clean(*v)))).then_some(d)
@@ -150,7 +169,7 @@ fn law_moments(node: &Expr) -> Option<(Expr, Expr)> {
 }
 
 /// 書き並べた値（どれも等しい確率）
-fn values(node: &Expr) -> Option<Vec<f64>> {
+pub(super) fn values(node: &Expr) -> Option<Vec<f64>> {
     let Expr::Call(_, args) = node else { return None };
     if args[0] != num(FROM_TABLE as f64) {
         return None;
@@ -194,7 +213,19 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
     if names.iter().all(|n| values(n).is_some()) {
         return counted(g, cond, params);
     }
-    let [node] = names.as_slice() else { return None };
+    let [node] = names.as_slice() else {
+        if cond.is_some() {
+            return None;
+        }
+        // 値が有限個の乱数の組は、組ごとの和。ほかは、独立な乱数ごとの平均の積の和に分ける
+        return counted(g, None, params).or_else(|| {
+            let parts = separated(g)?;
+            parts.into_iter().try_fold(num(0.0), |out, (c, own)| {
+                let one = own.iter().try_fold(c, |p, (_, e)| Some(mul(p, mean(e, None, params)?)))?;
+                Some(add(out, one))
+            })
+        });
+    };
     // 真ん中のある分布は、真ん中を 0 にずらして積分する（$e^{-(v-1)^2/8}$ でなく $e^{-v^2/8}$）
     let (law, at) = match named_law(node)? {
         Dist::Normal { mean, var } => (Dist::Normal { mean: 0.0, var }, mean),
@@ -241,6 +272,51 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
         out = add(out, mul(fraction(*c)?, div(over(mul(power, weight.clone())), whole.clone())));
     }
     Some(out)
+}
+
+/// 独立な乱数の式を、項の和に: 項は、乱数の無い係数と、乱数 1 つずつの因子の積。分けられない式・項が多い式は `None`
+fn separated(g: &Expr) -> Option<Vec<(Expr, Vec<(Expr, Expr)>)>> {
+    type Terms = Vec<(Expr, Vec<(Expr, Expr)>)>;
+    fn times(a: &Terms, b: &Terms) -> Option<Terms> {
+        let mut out: Terms = Vec::new();
+        for (c, x) in a {
+            for (d, y) in b {
+                let mut own = x.clone();
+                for (n, e) in y {
+                    match own.iter_mut().find(|t| t.0 == *n) {
+                        Some(t) => t.1 = mul(t.1.clone(), e.clone()),
+                        None => own.push((n.clone(), e.clone())),
+                    }
+                }
+                out.push((mul(c.clone(), d.clone()), own));
+            }
+        }
+        (out.len() <= 64).then_some(out)
+    }
+    match nodes(g)?.as_slice() {
+        [] => return Some(vec![(g.clone(), Vec::new())]),
+        [n] => return Some(vec![(num(1.0), vec![(n.clone(), g.clone())])]),
+        _ => {}
+    }
+    match g {
+        Expr::Neg(a) => Some(separated(a)?.into_iter().map(|(c, v)| (Expr::Neg(Box::new(c)), v)).collect()),
+        Expr::Bin(BinOp::Add, a, b) => {
+            let mut out = separated(a)?;
+            out.extend(separated(b)?);
+            Some(out)
+        }
+        Expr::Bin(BinOp::Sub, a, b) => separated(&add((**a).clone(), Expr::Neg(b.clone()))),
+        Expr::Bin(BinOp::Mul, a, b) => times(&separated(a)?, &separated(b)?),
+        Expr::Bin(BinOp::Div, a, b) if nodes(b)?.is_empty() => Some(separated(a)?.into_iter().map(|(c, v)| (div(c, (**b).clone()), v)).collect()),
+        Expr::Bin(BinOp::Pow, a, n) => match &**n {
+            Expr::Num(n) if n.fract() == 0.0 && (1.0..=6.0).contains(n) => {
+                let one = separated(a)?;
+                (1..*n as usize).try_fold(one.clone(), |p, _| times(&p, &one))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// 変数 [`V`] の多項式（6 次まで。係数は 2 進の短い小数）なら、低い次数からの係数。0〜9 での値の差分から読む
@@ -311,11 +387,129 @@ fn density(d: &Dist) -> Option<(Expr, (Expr, Expr))> {
     })
 }
 
+/// 二項分布の乱数の、値と確率の式 $\binom nk\frac{a^k(b-a)^{n-k}}{b^n}$（成功の確率が分母 1000 までの分数 $\frac ab$ のとき）
+fn binomial_atoms(node: &Expr) -> Option<Vec<(f64, Expr)>> {
+    let Some((Dist::Binomial { n, p }, _)) = law_of_node(node) else { return None };
+    if !(1.0..=50.0).contains(&n) || n.fract() != 0.0 || p <= 0.0 || p >= 1.0 {
+        return None;
+    }
+    let b = (1..=1000).map(f64::from).find(|b| (p * b).round() / b == p)?;
+    let a = (p * b).round();
+    let power = |x: f64, k: f64| bin(BinOp::Pow, num(x), num(k));
+    let mut ways = 1.0;
+    let mut out = Vec::new();
+    for k in 0..=n as usize {
+        let j = k as f64;
+        out.push((j, div(mul(num(ways), mul(power(a, j), power(b - a, n - j))), power(b, n))));
+        ways = ways * (n - j) / (j + 1.0);
+    }
+    // 数の道の確率と同じか
+    let known = super::expect::atoms_of(node)?;
+    let same = known.iter().all(|(v, w)| out.iter().any(|(x, e)| x == v && constant(e, &Params::default()).is_some_and(|e| (e - w).abs() <= 1e-9)));
+    same.then_some(out)
+}
+
+/// ポアソン分布の乱数 1 つの範囲の確率 $\sum_k\frac{\lambda^k}{k!}e^{-\lambda}$（上に限りの無い範囲は、1 から引く）
+fn poisson(event: &Expr, params: &Params) -> Option<Expr> {
+    /// 並べる項の数
+    const TERMS: f64 = 40.0;
+    let names = nodes(event)?;
+    let [node] = names.as_slice() else { return None };
+    let Some(Dist::Poisson { rate }) = named_law(node) else { return None };
+    let (mut lo, mut hi) = (0.0f64, INF);
+    for (margin, strict) in events_of(event)? {
+        let l = linear(&margin, params, &is_draw)?;
+        let [(n, d)] = l.terms.as_slice() else { return None };
+        if n != node || !clean(*d) || *d == 0.0 {
+            return None;
+        }
+        // c + d·X ≥ 0（strict なら > 0）を満たす整数の端
+        let c = constant(&l.rest, params).filter(|c| clean(*c))?;
+        let edge = -c / d;
+        let whole = edge.fract() == 0.0;
+        if !whole && (edge - edge.round()).abs() < 1e-9 {
+            return None;
+        }
+        if *d > 0.0 {
+            lo = lo.max(if whole && strict { edge + 1.0 } else { edge.ceil() });
+        } else {
+            hi = hi.min(if whole && strict { edge - 1.0 } else { edge.floor() });
+        }
+    }
+    let rate = fraction(rate)?;
+    let sum = |lo: f64, hi: f64| -> Option<Expr> {
+        if hi < lo {
+            return Some(num(0.0));
+        }
+        if hi - lo >= TERMS || hi > 60.0 {
+            return None;
+        }
+        let term = |k: f64| {
+            let ways: f64 = (1..=k as u32).map(f64::from).product();
+            // 階乗は 2^53 まで正確（18 より先は、掛け算のまま書く）
+            let under = if k <= 18.0 { num(ways) } else { (1..=k as u32).map(|j| num(f64::from(j))).reduce(mul).unwrap_or(num(1.0)) };
+            div(bin(BinOp::Pow, rate.clone(), num(k)), under)
+        };
+        let total = (lo as u32..=hi as u32).map(|k| term(f64::from(k))).reduce(add)?;
+        Some(mul(total, bin(BinOp::Pow, Expr::Const(Constant::E), Expr::Neg(Box::new(rate.clone())))))
+    };
+    if hi.is_finite() { sum(lo, hi) } else { Some(sub(num(1.0), sum(0.0, lo - 1.0)?)) }
+}
+
+/// 二項分布の乱数の入った平均・確率: 値の組ごとの、値 × 確率の和（0 の項は書かない）
+fn weighted(g: &Expr, cond: Option<&Expr>, names: &[Expr], params: &Params) -> Option<Expr> {
+    let lists: Vec<Vec<(f64, Expr)>> = names
+        .iter()
+        .map(|n| match values(n) {
+            Some(v) => {
+                let one = div(num(1.0), num(v.len() as f64));
+                Some(v.into_iter().map(|x| (x, one.clone())).collect())
+            }
+            None => binomial_atoms(n),
+        })
+        .collect::<Option<_>>()?;
+    let size = lists.iter().map(Vec::len).fold(1, usize::saturating_mul);
+    if names.is_empty() || size > 4_000 {
+        return None;
+    }
+    let (mut top, mut under): (Vec<Expr>, Vec<Expr>) = Default::default();
+    for k in 0..size {
+        let mut rest = k;
+        let at: Vec<&(f64, Expr)> = lists.iter().map(|l| {
+            let v = &l[rest % l.len()];
+            rest /= l.len();
+            v
+        }).collect();
+        let put = |e: &Expr| e.rewrite(&|n: &Expr| names.iter().position(|m| m == n).map(|j| num(at[j].0)));
+        let weight = at.iter().map(|a| a.1.clone()).reduce(mul)?;
+        if let Some(c) = cond {
+            if constant(&put(c), params)? == 0.0 {
+                continue;
+            }
+            under.push(weight.clone());
+        }
+        let term = put(g);
+        let v = constant(&term, params)?;
+        if v != 0.0 {
+            top.push(mul(fraction(v).unwrap_or(term), weight));
+        }
+        if top.len().max(under.len()) > 120 {
+            return None;
+        }
+    }
+    let total = top.into_iter().reduce(add).unwrap_or(num(0.0));
+    match (cond, under.into_iter().reduce(add)) {
+        (None, _) => Some(total),
+        (_, Some(w)) => Some(div(total, w)),
+        _ => None,
+    }
+}
+
 /// 書き並べた値の乱数だけの平均: 値の組を全部調べた分数
 fn counted(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
     let mut names = nodes(g)?;
     names.extend(cond.map_or(Some(Vec::new()), nodes)?.into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
-    let lists: Vec<Vec<f64>> = names.iter().map(values).collect::<Option<_>>()?;
+    let Some(lists) = names.iter().map(values).collect::<Option<Vec<Vec<f64>>>>() else { return weighted(g, cond, &names, params) };
     let size = lists.iter().map(Vec::len).fold(1, usize::saturating_mul);
     if names.is_empty() || size > 4_000 {
         return None;

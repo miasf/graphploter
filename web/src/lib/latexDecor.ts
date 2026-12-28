@@ -137,3 +137,8 @@ export function plainLatex(latex: string): string {
   }
   return out
 }
+
+/** ∀ の範囲の回転の集まり `\in SO(2)` は、文字 S と O の積でなく 1 つの名前（`\operatorname{SO}`） */
+export function turningGroup(latex: string): string {
+  return latex.includes('\\forall') ? latex.replace(/(\\in(?![A-Za-z])\s*)SO(?=\s*(?:\\left\s*)?\()/g, '$1\\operatorname{SO}') : latex
+}

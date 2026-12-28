@@ -10,6 +10,7 @@ pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
 pub(crate) mod closed;
+mod each;
 mod eval;
 mod induction;
 mod integral;
@@ -19,7 +20,11 @@ pub(crate) mod matrices;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 pub(crate) mod residues;
+mod convex;
+mod divisors;
+mod formulas;
 mod monotone;
+mod multiples;
 mod near;
 mod sandwich;
 mod simplify;
@@ -53,6 +58,11 @@ pub(crate) enum Answer {
 
 /// ∀・∃ の行（座標を使わないもの）の答え。受けない行は None（今までの道で）
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    // 命題変数を動く文 ∀p, q ¬(p ∧ q) ⇔ ¬p ∨ ¬q は、真理値を全部入れて
+    if let Some((truth, shown)) = crate::logic::quantified_propositional(source, &crate::expand::names(), &crate::expand::set_def) {
+        let shown = shown.iter().map(|(n, v)| (n.clone(), if *v { "⊤" } else { "⊥" }.to_string())).collect();
+        return report(Answer::Known(truth, shown), &[], params);
+    }
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
     // 行列を動く ∀A ∈ ℝ^(n×n) は、成分の文に直してから（文書 35 の DT2）
@@ -162,7 +172,13 @@ fn components(f: &Formula, params: &Params) -> Formula {
                 }
                 _ => None,
             };
-            let body = if n > 1 { body.rewrite_exprs(&part) } else { (**body).clone() };
+            // 成分の番号を動かす和 $\sum_{i=1}^nv_iw_i$ は、項に開く
+            let own = [(var.clone(), Vec::new())];
+            let sums = |e: &Expr| match e {
+                Expr::Binder { op, .. } if op == "sum" || op == "prod" => Some(crate::views::point_letters::unrolled(e, &own)).filter(|open| open != e),
+                _ => None,
+            };
+            let body = if n > 1 { body.rewrite_exprs(&sums).rewrite_exprs(&part) } else { (**body).clone() };
             Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: bx(&body) }
         }
         Formula::Not(a) => Formula::Not(bx(a)),
@@ -289,30 +305,43 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
+    let reached = || crate::expand::reached_by(f, params);
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
     }
     // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
     if let Some(t) = crate::expand::isolated(|| waves::decide(f, params)) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
+    }
+    if multiples::shown(f, params) {
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 範囲つきの恒等式も、反例を探す前に
+    let ahead = formulas::decide(f, params);
+    if let Some(Answer::Known(true, shown)) = ahead {
+        return Some((Answer::Known(true, shown), reached()));
     }
     let found = remembered(f, params)?;
+    let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
             Some((t, shown)) => Answer::Known(t, shown),
-            None => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+            None => match periodic::decide(f, params).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
+                Some(t) => Answer::Known(t, Vec::new()),
+                // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
+                None => multiples::decide(f, params)
+                    .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or(ahead)
+                    .unwrap_or(found.answer),
+            },
         },
         known => known,
     };
-    Some((answer, found.used))
+    let used = if settled || !matches!(answer, Answer::Known(..)) { found.used } else { reached() };
+    Some((answer, used))
 }
 
 /// 値の範囲だけで空と決まる集合（$\{(x,y)\mid(x^2+y^2-1)^2=-0.1\}$）の上の量化: ∃ は偽、∀ は真

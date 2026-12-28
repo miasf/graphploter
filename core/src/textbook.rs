@@ -15,10 +15,12 @@
 //! | [`hypercomplex`] | 二重数 $\mathbb R[\varepsilon]/(\varepsilon^2)$・$\mathbb R[j]/(j^2-1)$・四元数 $\mathbb H$ の中の計算 |
 //! | [`coproducts`] | 非交和 $\coprod_{i=1}^3A_i$・$A\sqcup B$ |
 //! | [`complex_heads`] | 実部と虚部・極形式で決めた複素関数 $f(x+iy)=u+iv$・$f(re^{i\theta})$ |
+//! | [`plane_letters`] | 範囲を書かない集合の複素数の文字 $\{\bar z\mid|z|<2\}$ |
 //! | [`permutations`] | 置換 $\sigma\in S_n$・$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を、辞書順の番号の式に（文書 35 の DT1） |
 //! | [`entries`] | 成分で決めた行列 $H_{ij}=\dots$・小行列 $A_{\hat i\hat j}$・$\varepsilon_{ijk}$（文書 35 の DT1） |
 //! | [`hulls`] | 点を結ぶ折れ線 $\bigcup_j[p_j,p_{j+1}]$・有限個の点の凸包とその合併 |
 //! | [`index_rows`] | 番号と範囲を付けた定義 $x_i=\dots,\ 1\le i\le n$・$T_{ijk}=\dots,\ (i,j,k)\in I^3$ と、その番号 $T_{ljk}$ |
+//! | [`iterated`] | 道の反復積分 $S^{12}(X)$・順番のある指数の級数 $I+\int A+\iint AA+\cdots$ |
 //! | [`listed`] | 2 点の並びの名前 `L=[A,B]` と、並びの個数 `{length}(L)` |
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`cosets`] | 有限集合を関係で割った商 `D/R`・`D/(∼)` と、代数をイデアルで割った商 `K/I` の類の全部 |
@@ -41,6 +43,7 @@
 //! | [`arc_products`] | 経路の直積の上の積分 $\iint_D\lvert dz\rvert\lvert dw\rvert$ を、経路ごとの積分の入れ子に |
 //! | [`spheres`] | 拡張した複素平面の上の写像の宣言 $T\colon\widehat{\mathbb C}\to\widehat{\mathbb C}$（[`crate::generic::install`] が先に呼ぶ） |
 //! | [`vector_names`] | 太字の無い行で決めた $F$ を使う $\iint_S\mathbf F\cdot d\mathbf S$ |
+//! | [`integral_equations`]・[`fredholm`] | 積分方程式: 上の端が動くものは微分方程式に、両端が決まったものは解いた $u(x)=\dots$ に |
 //! | [`solutions`] | 微分方程式の解の値 $u(1)$・$y'(2)$ を、初期条件で決まる解の式に |
 //! | [`value_tables`] | 写像の値の行 $f(a)=1$・$f(b)=2$ を 1 つの表に（文書 42 の ST1。[`crate::generic::open`] が文字の元のすぐ後に呼ぶ） |
 //! | [`braces`] | 1 つだけの波括弧 $\{x\}$ が集合か小数部分か（文書 42 の D2。読み分けはここだけ） |
@@ -49,6 +52,7 @@
 //! | [`padic`] | $p$ 進の $\lvert x\rvert_p$・$v_p(x)$ を、分数の値と割り切れる条件に（文書 42 の ST9） |
 //! | [`unbounded`] | 段の共通部分に付けた名前 $C=\bigcap_nC_n$ を開く（文書 42 の ST9） |
 //! | [`tuple_conditions`] | 場合分けの条件 $(x,y)\ne(0,0)$ は $x\ne0\lor y\ne0$ |
+//! | [`two_indices`] | 番号 2 つの関数 $\psi_{j,k}(x)$・$B_i^n(t)$・漸化式の $N_{i,p}(t)$・1 つずつ書いた点 $P_{0,1}$・零点 $j_{m,k}$ |
 //! | [`densities`] | 決めた測度の $\frac{d\nu}{d\lambda}(2)$・$d\nu=2x\,d\mu$ は密度 |
 //! | [`lie_letters`] | ベクトル場 $X$ の $L_X$ はリー微分・関数の $\delta f$ は余微分 |
 //! | [`plain_letters`] | 決めていない $H(x)$ は段の関数・引数の名前に使った $e$・$i$ は引数 |
@@ -68,6 +72,7 @@ use std::cell::RefCell;
 
 use crate::eval::Params;
 
+mod figures;
 mod again;
 mod arc_products;
 pub(crate) mod braces;
@@ -99,12 +104,14 @@ mod least;
 mod lengths;
 mod listed;
 mod inclusions;
+mod iterated;
 mod kernels;
 pub(crate) use kernels::KERNEL;
 mod known_names;
 mod projections;
 mod abbreviations;
 pub(crate) mod generated_maps;
+pub(crate) mod fredholm;
 mod integral_equations;
 mod operator_families;
 mod memberships;
@@ -123,8 +130,11 @@ pub(crate) mod permutations;
 mod densities;
 mod derived;
 pub(crate) mod tuple_conditions;
+pub(crate) mod two_indices;
 mod lie_letters;
 mod plain_letters;
+mod plane_letters;
+mod subset_complements;
 pub(crate) mod principal;
 mod point_classes;
 mod quantities;
@@ -176,7 +186,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[empty_index::read, kernels::read, set_statements::read, abbreviations::read, projections::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, whole_numbers::read, resultants::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read];
+const STEPS: &[Step] = &[empty_index::read, iterated::read, kernels::read, set_statements::read, abbreviations::read, projections::read, figures::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, fredholm::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, whole_numbers::read, resultants::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, lattices::read, hypercomplex::read, complex_heads::read, plane_letters::read, subset_complements::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 
@@ -273,6 +283,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             remember(old.trim(), new, Vec::new());
             depends(new, used.clone());
         }
+    }
+    // 番号 2 つの関数 ψ_{j,k}(x)・B_i^n(t) と、1 つずつ書いた点 P_{0,1}
+    if let Some(lines) = two_indices::open(now.as_deref().unwrap_or(&listed), rows, params)? {
+        now = Some(lines);
     }
     // 引数の名前の e・i と、定義の中の段の関数 H(x)
     let mut changed = now.is_some();
