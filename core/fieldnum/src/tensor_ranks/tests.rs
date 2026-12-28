@@ -293,6 +293,21 @@ fn bounds_of_larger_tensors() {
 }
 
 #[test]
+fn slices_always_add_up() {
+    let mut dice = Dice(90_000);
+    for shape in [vec![3, 3, 3], vec![2, 3, 2, 2], vec![4], vec![2, 5], vec![2, 1, 3, 1, 2]] {
+        for _ in 0..10 {
+            let t = dice.ints(shape.iter().product(), 2);
+            assert_eq!(sum_of(&Q, &shape, &sliced(&Q, &shape, &t)), t);
+        }
+    }
+    // e_ij ⊗ e_ij の 4 項は、ちょうどの分解として返る
+    let mut t = vec![(0, 1); 16];
+    (0..4).for_each(|n| t[flat(&[2, 2, 2, 2], &[n / 2, n % 2, n / 2, n % 2])] = (1, 1));
+    assert_eq!(two::decomposition(&Q, Over::Real, &[2, 2, 2, 2], &t).unwrap().len(), 4);
+}
+
+#[test]
 fn symmetric_tensors_are_forms() {
     // x³ + 3x²y の判別式と -27 Det
     let mut dice = Dice(40_000);

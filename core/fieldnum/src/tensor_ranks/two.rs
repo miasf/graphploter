@@ -47,6 +47,12 @@ fn factors<F: Field>(f: &F, m: &[F::E]) -> Option<(Vec<F::E>, Vec<F::E>)> {
     Some((vec![m[j].clone(), m[2 + j].clone()], vec![f.mul(&m[2 * i], &inv), f.mul(&m[2 * i + 1], &inv)]))
 }
 
+/// 向きだけの使うベクトルを、初めの 0 でない成分が 1 の形に
+fn tidy<F: Field>(f: &F, v: Vec<F::E>) -> Vec<F::E> {
+    let Some(inv) = v.iter().find(|x| !f.is_zero(x)).map(|x| f.inv(x)) else { return v };
+    v.iter().map(|x| f.mul(x, &inv)).collect()
+}
+
 fn combine<F: Field>(f: &F, u: &F::E, v: &F::E, t: &[F::E]) -> Vec<F::E> {
     (0..4).map(|k| f.add(&f.mul(u, &t[k]), &f.mul(v, &t[4 + k]))).collect()
 }
@@ -66,7 +72,8 @@ fn pair<F: Number>(f: &F, t: &[F::E]) -> Option<Vec<Simple<F::E>>> {
         let twice = f.add(&p, &p);
         [[f.sub(&s, &q), twice.clone()], [f.neg(&f.add(&s, &q)), twice]]
     };
-    let parts = roots.iter().map(|[u, v]| factors(f, &combine(f, u, v, t))).collect::<Option<Vec<_>>>()?;
+    let roots = roots.map(|r| tidy(f, r.to_vec()));
+    let parts = roots.iter().map(|r| factors(f, &combine(f, &r[0], &r[1], t))).collect::<Option<Vec<_>>>()?;
     let back = canon::inverse(f, &Mat::new(2, 2, roots.iter().flatten().cloned().collect()))?;
     Some(parts.into_iter().enumerate().map(|(k, (x, y))| vec![vec![back.at(0, k).clone(), back.at(1, k).clone()], x, y]).collect())
 }
@@ -113,7 +120,7 @@ fn tangent<F: Number>(f: &F, t: &[F::E]) -> Option<Tangent<F::E>> {
             return None;
         }
         // φ(a)=0 の a
-        base.push(vec![f.neg(&root[1]), root[0].clone()]);
+        base.push(tidy(f, vec![f.neg(&root[1]), root[0].clone()]));
     }
     // a',b',c' の 6 つの成分の連立 1 次方程式（8 本）
     let cols: Vec<Vec<F::E>> = (0..6)
@@ -176,7 +183,9 @@ pub fn decomposition<F: Number>(f: &F, over: Over, shape: &[usize], items: &[F::
         };
         three.into_iter().map(|t| { let mut t = t.into_iter(); core.shape.iter().map(|n| if *n == 1 { vec![f.one()] } else { t.next().unwrap_or_default() }).collect() }).collect()
     } else {
-        return None;
+        // 断面ごとに分けた和が、証明できた階数とちょうど同じ数の項なら、それ
+        let b = super::cp_bounds(f, over, shape, items)?;
+        Some(super::sliced(f, &core.shape, &core.items)).filter(|s| b.exact() == Some(s.len()))?
     };
     let out = lifted(f, &core, &small);
     first_difference(f, shape, &sum_of(f, shape, &out), items).is_none().then_some(out)

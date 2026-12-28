@@ -17,6 +17,7 @@ import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
+import { tensorRankNames } from './tensorRanksLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -12155,7 +12156,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex)))
+  latex = bareQuantifiers(trailingQuantifier(tensorRankNames(normalizeExternalLatex(latex))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

@@ -174,25 +174,44 @@ pub fn first_difference<R: Ring>(r: &R, shape: &[usize], a: &[R::E], b: &[R::E])
     a.iter().zip(b).position(|(x, y)| !r.is_zero(&r.sub(x, y))).map(|k| (index(shape, k), a[k].clone(), b[k].clone()))
 }
 
-/// 分解の作れる上界: 行列（軸 2 本）まで断面に切って、断面の階数を足す。軸の選び方のうち、いちばん小さいもの
-pub fn sliced_bound<F: Field>(f: &F, shape: &[usize], items: &[F::E]) -> usize {
+/// 行列（軸 2 本）まで断面に切って、断面を階数ちょうどの項に分けた和。切る軸の選び方のうち、項のいちばん少ないもの（どんな体でも作れる）
+pub fn sliced<F: Field>(f: &F, shape: &[usize], items: &[F::E]) -> Vec<Simple<F::E>> {
     let long: Vec<usize> = (0..shape.len()).filter(|k| shape[*k] > 1).collect();
     if items.iter().all(|x| f.is_zero(x)) {
-        return 0;
+        return Vec::new();
     }
-    if long.len() <= 1 {
-        return 1;
+    let unit = |n: usize, i: usize| -> Vec<F::E> { (0..n).map(|j| if i == j { f.one() } else { f.zero() }).collect() };
+    if long.len() <= 2 {
+        // M = Σ (軸になった列) ⊗ (段の形の行)
+        let (p, q) = (long.first().copied().unwrap_or(0), long.get(1).copied());
+        let m = Mat::new(shape.get(p).copied().unwrap_or(1), q.map_or(1, |q| shape[q]), items.to_vec());
+        let (r, pivots) = canon::rref(f, &m);
+        return pivots
+            .iter()
+            .enumerate()
+            .map(|(row, c)| {
+                let axis = |k: usize| match k {
+                    k if k == p => (0..m.rows).map(|i| m.at(i, *c).clone()).collect(),
+                    k if Some(k) == q => (0..m.cols).map(|j| r.at(row, j).clone()).collect(),
+                    _ => vec![f.one()],
+                };
+                (0..shape.len()).map(axis).collect()
+            })
+            .collect();
     }
-    if long.len() == 2 {
-        return canon::rank(f, &Mat::new(shape[long[0]], shape[long[1]], items.to_vec()));
-    }
-    let slices = |k: usize| -> usize {
+    let along = |k: usize| -> Vec<Simple<F::E>> {
         let rest: Vec<usize> = (0..shape.len()).filter(|j| *j != k).collect();
         let part: Vec<usize> = rest.iter().map(|j| shape[*j]).collect();
         let m = matricize(shape, items, &[k], &rest);
-        (0..m.rows).map(|i| sliced_bound(f, &part, &m.a[i * m.cols..(i + 1) * m.cols])).sum()
+        (0..m.rows)
+            .flat_map(|i| {
+                let mut terms = sliced(f, &part, &m.a[i * m.cols..(i + 1) * m.cols]);
+                terms.iter_mut().for_each(|t| t.insert(k, unit(shape[k], i)));
+                terms
+            })
+            .collect()
     };
-    long.into_iter().map(slices).min().unwrap_or(0)
+    long.into_iter().map(along).min_by_key(Vec::len).unwrap_or_default()
 }
 
 /// CP 階数を考える体
@@ -282,6 +301,6 @@ pub fn cp_bounds<F: Number>(f: &F, over: Over, shape: &[usize], items: &[F::E]) 
         _ => {}
     }
     let (low, rows) = split_bound(f, &core.shape, &core.items);
-    let high = sliced_bound(f, &core.shape, &core.items);
+    let high = sliced(f, &core.shape, &core.items).len();
     (!f.stopped()).then_some(Bounds { low, high, why: if low == high { Why::Squeezed } else { Why::Open }, rows })
 }

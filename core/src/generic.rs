@@ -33,7 +33,7 @@ mod points;
 pub(crate) mod related;
 mod statements;
 
-pub(crate) use body::Scan;
+pub(crate) use body::{written, Scan};
 use kinds::{Kind, Taken, KINDS};
 
 /// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）
@@ -256,6 +256,13 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 
 /// [`open`] の、矢印の並びを分けた後: 群・環の行
 fn open_structures(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // テンソルの階数・展開・超行列式の行（tensors/ranks/）。値の決まる命令は、数・行列の文に
+    if let Some(read) = crate::tensor_ranks::rows::open(src, rows, params)? {
+        let out = open_structures(&read.src, rows, params)?.unwrap_or(read.src);
+        also(Vec::new(), read.uses);
+        read.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
+        return Ok(Some(out));
+    }
     // H ≤ G・G ↷ X の行があれば、同じ G = ℤ/nℤ でも群として使っている。G/H・|X/G| は、群の読みが先
     if src.lines().chain(rows.iter().map(String::as_str)).any(crate::groups::as_group) {
         let read = crate::groups::open(src, rows, params)?;
