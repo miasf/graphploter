@@ -198,6 +198,25 @@ fn right_and_wrong_claims() {
     }
 }
 
+/// 2D 表示で等式が 3 本以上の行は、今までは「等式は 2 本まで」の誤り。解いた点か、少ない等式の図に
+#[test]
+fn many_equations_in_the_plane_are_drawn() {
+    let f = "f(x,y)=(x^(2)-1)*(y-2)";
+    for row in ["⦃(x,y)∣f=0,f_(x)=0,f_(y)=0⦄", "S=⦃(x,y)∣f=0,f_(x)=0,f_(y)=0⦄", "f=0,f_(x)=0,f_(y)=0"] {
+        let s = Sheet::new(&[f, row]).scene(1);
+        let mut at = points(&s.points[0]);
+        at.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        assert_eq!(at, [[-1.0, 2.0, 0.0], [1.0, 2.0, 0.0]], "{row}");
+    }
+    has(&[f, "S=⦃(x,y)∣f=0,f_(x)=0,f_(y)=0⦄"], &["S の定義（有限集合（2 個: (−1, 2), (1, 2)）"]);
+    // 特異点の式でない連立・解の無い連立
+    has(&["x^(2)+y^(2)=25,x*y=12,x-y=1"], &["連立方程式の点（2 個: (−3, −4), (4, 3)）"]);
+    has(&["⦃(x,y)∣x+y=1,x-y=1,x*y=1⦄"], &["空集合"]);
+    // 無限個なら、少ない等式の曲線
+    let l = Sheet::new(&["⦃(x,y)∣x*y^(2)=0,y^(2)=0,2x*y=0⦄"]).read(0).unwrap();
+    assert!(!matches!(l.plot, Plot::Scene(_)) && l.over.is_some_and(|s| s.notes[0].contains("孤立していません: y = 0")));
+}
+
 /// 関数を渡す定義の中の、名前だけの関数は、今までの道のまま
 #[test]
 fn functions_passed_by_name_are_untouched() {

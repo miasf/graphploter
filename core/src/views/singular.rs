@@ -122,12 +122,28 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
     let words = crate::generic::Scan::new(&given).map_or(Vec::new(), |s| s.names());
     let used: Vec<String> = MEMORY.with(|m| m.borrow().used.iter().filter(|u| u.0 == given || u.1.as_ref().is_some_and(|h| words.contains(h))).flat_map(|u| u.2.clone()).collect());
     used.iter().for_each(|n| crate::expand::note_used(n));
-    if !row.draw || DEPTH.with(|d| d.get()) > 0 || matches!(shaped, Shaped::Each(_)) {
+    // 絵の要らない頼み・図形として使うときは、図が替わる行だけ（2D で等式が 3 本以上の行）
+    let plain = !row.draw || DEPTH.with(|d| d.get()) > 0;
+    if plain && !(row.flat && given.matches('=').count() > 2) || matches!(shaped, Shaped::Each(_)) {
         return (feature, shaped);
     }
     let Some(found) = crate::expand::isolated(|| study(row, &given)) else { return (feature, shaped) };
+    if plain && matches!(found, Found::Over(_)) {
+        return (feature, shaped);
+    }
     match (found, shaped) {
-        (Found::Own(s), Shaped::No) => ("singular", Shaped::Scene(s)),
+        (Found::Own(s), Shaped::No) => {
+            // 名前を付けた集合の行 S = {…} は、定義の行のまま
+            if let Some(n) = head_of(&given).0.strip_suffix('=').and_then(super::set_of_sets::name_of) {
+                crate::expand::mark_def_line(&n, Some(s.kind.clone()));
+            }
+            ("singular", Shaped::Scene(s))
+        }
+        (Found::Fewer(t, s), Shaped::No) => ("singular", Shaped::Recast(t, s)),
+        (Found::Fewer(_, s), shaped) => (feature, match shaped {
+            Shaped::Over(o) => Shaped::Over(joined(o, s)),
+            other => other,
+        }),
         (Found::Own(s) | Found::Over(s), shaped) => match shaped {
             Shaped::No => ("singular", Shaped::Over(s)),
             Shaped::Over(o) => (feature, Shaped::Over(joined(o, s))),
@@ -136,6 +152,14 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
             Shaped::Rewrite(t) => (feature, Shaped::Recast(t, s)),
             other => (feature, other),
         },
+    }
+}
+
+/// 名前を付けた集合の行 `S=⦃…⦄` の、頭 `S=` と右辺（ほかの行は、空と全体）
+fn head_of(given: &str) -> (&str, &str) {
+    match given.split_once('=') {
+        Some((h, b)) if b.trim_start().starts_with('⦃') && super::set_of_sets::name_of(h).is_some() => (&given[..=h.len()], b.trim()),
+        _ => ("", given),
     }
 }
 
@@ -151,6 +175,8 @@ enum Found {
     Over(Scene),
     /// この行の図そのもの
     Own(Scene),
+    /// 同じ集合を少ない等式で書いた文を今までの道で描いて、その上に重ねる
+    Fewer(String, Scene),
 }
 
 /// f と、その偏微分の全部
@@ -281,16 +307,16 @@ fn study(row: &Row, given: &str) -> Option<Found> {
         return None;
     }
     // 名前を付けた集合の行 S = {…} は、右辺を見る
-    let body = given.split_once('=').filter(|(h, b)| b.trim().starts_with('⦃') && super::set_of_sets::name_of(h).is_some()).map_or(given, |x| x.1.trim());
+    let (head, body) = head_of(given);
     if let Some((vars, complex, cond)) = set_parts(body) {
-        return of_set(row, &vars, complex, &cond, body.len() < given.len());
+        return of_set(row, &vars, complex, &cond, head);
     }
     // V ∩ S（どちらも ℂ² の集合）
     let sides = split(body, |c| c == '∩');
     if let [a, b] = sides[..] {
         let (a, b) = (set_parts(&resolved(a, &lines))?, set_parts(&resolved(b, &lines))?);
         if a.1 && b.1 && a.0 == b.0 {
-            return of_set(row, &a.0, true, &format!("({})∧({})", a.2, b.2), body.len() < given.len());
+            return of_set(row, &a.0, true, &format!("({})∧({})", a.2, b.2), head);
         }
         return None;
     }
@@ -371,8 +397,37 @@ fn singular_system(row: &Row, parts: &[String], given: &str) -> Option<Found> {
     let names: &[&str] = if given.contains('z') { &["x", "y", "z"] } else { &["x", "y"] };
     let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
     let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, &names, row.params)).collect::<Option<_>>()?;
-    let f = whose(&ps, names.len())?;
-    report(row, &f, &names, true, true).map(|s| Found::Over(quiet(s)))
+    let notes = whose(&ps, names.len()).and_then(|f| report(row, &f, &names, true, true)).map(quiet);
+    crowded(row, &names, &ps, notes.clone().unwrap_or_default(), None).or(notes.map(Found::Over))
+}
+
+/// 2D 表示の、2 文字の多項式の等式が 3 本以上ある行（今までの道は 2 本まで）: 有限個なら点を、無限個なら同じ集合の少ない等式を。
+/// `set` は集合の行の頭（`S=` か空）。連立の行なら None
+fn crowded(row: &Row, vars: &[String], ps: &[MPoly], mut s: Scene, set: Option<&str>) -> Option<Found> {
+    if !row.flat || vars.len() != 2 || ps.len() < 3 {
+        return None;
+    }
+    let at: Vec<P3> = match zeros::zeros(ps, 2, true) {
+        Zeros::Points(p) => {
+            s.kind = match (set.is_some(), p.len()) {
+                (_, 0) => "空集合".into(),
+                (true, n) => format!("有限集合（{n} 個: {}）", listed(&p)),
+                (false, n) => format!("連立方程式の点（{n} 個: {}）", listed(&p)),
+            };
+            p.iter().map(|q| row.place(&q.iter().map(|c| c.approx().0).collect::<Vec<_>>())).collect()
+        }
+        Zeros::Near(p) if !p.is_empty() => {
+            s.kind = format!("点（近似で {} 個）", p.len());
+            p.iter().map(|q| row.place(q)).collect()
+        }
+        Zeros::Many(eqs, _) if eqs.len() < 3 => {
+            let rows = eqs.iter().map(|e| format!("{}=0", words::engine(e, vars))).collect::<Vec<_>>().join(", ");
+            return Some(Found::Fewer(set.map_or(rows.clone(), |head| format!("{head}⦃({})∣{rows}⦄", vars.join(","))), s));
+        }
+        _ => return None,
+    };
+    s.point(Layer::new(Role::Main, &at));
+    Some(Found::Own(s))
 }
 
 /// 点は今までの図が描くので、重ねない
@@ -396,14 +451,14 @@ fn whose(sys: &[MPoly], n: usize) -> Option<MPoly> {
 }
 
 /// 集合の行
-fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, named: bool) -> Option<Found> {
+fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, head: &str) -> Option<Found> {
     let parts = conditions(cond)?;
     if complex {
         let pair = <[String; 2]>::try_from(vars.to_vec()).ok()?;
         let sys: Vec<Expr> = parts.iter().map(|p| gaps_of(row, p)).collect::<Option<Vec<_>>>()?.concat();
         if let [a, b] = sys.as_slice() {
             if let Some(s) = link::scene(row, &[a.clone(), b.clone()], &pair) {
-                return Some(if named { Found::Over(quiet(s)) } else { Found::Own(s) });
+                return Some(Found::Own(s));
             }
         }
         let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, vars, row.params)).collect::<Option<_>>()?;
@@ -423,20 +478,21 @@ fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, named: bool) ->
             let at: Vec<P3> = p.iter().map(|q| row.place(&q.iter().flat_map(|c| { let (a, b) = c.approx(); [a, b] }).collect::<Vec<_>>())).collect();
             s.point(Layer::new(Role::Main, &at));
         }
-        return Some(if named { Found::Over(quiet(s)) } else { Found::Own(s) });
+        return Some(Found::Own(s));
     }
     if !(vars == ["x", "y"] || vars == ["x", "y", "z"] || vars.len() == 2 || vars.len() == 3) {
         return None;
     }
     let sys: Vec<Expr> = parts.iter().map(|p| gaps_of(row, p)).collect::<Option<Vec<_>>>()?.concat();
     let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, vars, row.params)).collect::<Option<_>>()?;
-    let f = whose(&ps, vars.len())?;
     let slides = sys.iter().any(|e| sliding(row, e, vars));
-    let mut s = report(row, &f, vars, true, true)?;
-    if slides && s.notes.len() > 1 {
-        s.notes = vec![s.notes.join(" ／ ")];
-    }
-    Some(Found::Over(quiet(s)))
+    let notes = whose(&ps, vars.len()).and_then(|f| report(row, &f, vars, true, true)).map(|mut s| {
+        if slides && s.notes.len() > 1 {
+            s.notes = vec![s.notes.join(" ／ ")];
+        }
+        quiet(s)
+    });
+    crowded(row, vars, &ps, notes.clone().unwrap_or_default(), Some(head)).or(notes.map(Found::Over))
 }
 
 fn listed(p: &[Vec<Cx>]) -> String {

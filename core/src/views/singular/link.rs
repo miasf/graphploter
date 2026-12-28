@@ -212,7 +212,7 @@ pub(super) fn scene(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Sc
         let part = |v: f64| if v.abs() < 1e-12 { 0.0 } else { v };
         match (part(c[0]), part(c[1])) {
             (a, 0.0) => decimal(a),
-            (0.0, 1.0) => "i".into(),
+            (0.0, b) if decimal(b) == "1" => "i".into(),
             (0.0, b) => format!("{}i", decimal(b)),
             (a, b) => format!("{} + ({}i)", decimal(a), decimal(b)),
         }
