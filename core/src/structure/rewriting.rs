@@ -323,8 +323,15 @@ fn small_terms(shape: Shape) -> Vec<Tree> {
     out
 }
 
-/// 変数の無い等式 `goals` の全部が、`laws` から出るか
+/// 変数の無い等式 `goals` の全部が、`laws` から出るか。向きの付かない公理（交換）は重なりをとても増やすので、まず使わずに試す
 fn equal(laws: &[Equation], goals: &[(Tree, Tree)]) -> Option<Vec<Equation>> {
+    let directed: Vec<Equation> = laws.iter().filter(|e| larger(&e.left, &e.right) || larger(&e.right, &e.left)).cloned().collect();
+    let first = if directed.len() < laws.len() { completed(&directed, goals) } else { None };
+    first.or_else(|| completed(laws, goals))
+}
+
+/// [`equal`] の、`laws` の全部を使う完備化
+fn completed(laws: &[Equation], goals: &[(Tree, Tree)]) -> Option<Vec<Equation>> {
     let mut p = Prover { rules: Vec::new(), steps: 0, used: None };
     let mut waiting: Vec<(Tree, Tree)> = laws.iter().map(|e| renamed(&e.left, &e.right, 0)).collect();
     for _ in 0..MOST_RULES {
@@ -484,5 +491,8 @@ mod tests {
         assert!(proved(two, &laws, &goal(on(1, v(0), E), E)).is_some());
         assert!(proved(two, &laws, &goal(on(1, v(0), inv(v(1))), inv(on(1, v(0), v(1))))).is_some());
         assert!(proved(two, &laws, &goal(on(1, E, v(0)), E)).is_none());
+        // 和の交換が要るもの
+        assert!(proved(two, &laws, &goal(on(1, v(0), op(v(1), E)), op(E, on(1, v(0), v(1))))).is_some());
+        assert!(proved(two, &laws, &goal(op(v(0), v(1)), op(v(1), v(0)))).is_some());
     }
 }
