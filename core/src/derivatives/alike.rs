@@ -138,8 +138,8 @@ fn hit(s: &Scan, k: usize, sheet: &Sheet, own: [bool; 2]) -> Option<Hit> {
             }
             (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then_some(())?;
             let e = s.close(k + 2)?;
-            // 引数が座標だけの f_x は、もう読める。引数を書いた u_t(x,t) も
-            if args.len() > 1 && (args.iter().all(|a| coord_index(a).is_some()) || s.tok(e + 1) == Some(&Tok::LParen)) {
+            // 多変数の u_t は、それだけの行のとき（等式 u_t=u_xx・S_u×S_v は、ほかの段が読む）。引数が座標だけの f_x と、引数を書いた u_t(x,t) は、もう読める
+            if args.len() > 1 && (k > 0 || e + 1 < s.len_tokens() || args.iter().all(|a| coord_index(a).is_some()) || s.tok(e + 1) == Some(&Tok::LParen)) {
                 return None;
             }
             let by = letters(&s.chars(s.end(k + 2), s.start(e)), &args)?;
