@@ -111,7 +111,9 @@ fn clause(line: &str) -> Option<(String, bool, Clause)> {
     let slot = |t: &String| letter(t).map(Slot::Letter).or_else(|| t.trim().parse().ok().map(Slot::Number));
     let slots = [slot(&c.index[0])?, slot(&c.index[1])?];
     if let [Slot::Letter(a), Slot::Letter(b)] = &slots {
-        if a == b {
+        // f_{X,Y}(x,y) の X・Y は、番号でなく乱数の名前（同時密度）
+        let capital = |v: &str| v.starts_with(char::is_uppercase);
+        if a == b || capital(a) && capital(b) {
             return None;
         }
     }

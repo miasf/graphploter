@@ -71,7 +71,7 @@
     </label>
     <div class="plot" style:height="{PLOT_HEIGHT}px" bind:clientWidth={width}>
       {#if picture}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <svg {width} height={PLOT_HEIGHT} role="application" tabindex="0" aria-label="{weight ? '重み' : '係数'}の図（矢印キーで項を選ぶ）" onkeydown={step} onpointerleave={() => (pointed = null)}>
           {#if !two}<line class="zero" x1="0" x2={width} y1={picture.zero} y2={picture.zero} />{/if}
           {#each picture.cells as c (`${c.k},${c.l}`)}

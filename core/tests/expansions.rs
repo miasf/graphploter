@@ -193,6 +193,13 @@ fn listed_points_with_two_indices() {
     assert!(s.kind(3).contains("Q の定義"), "{}", s.kind(3));
 }
 
+#[test]
+fn capital_letters_name_random_variables() {
+    // 同時密度 f_{X,Y}(x,y) は、番号 2 つの関数でない
+    let (s, _) = sheet("X∼U(0,1);;Y∼U(0,1);;f_(X,Y)(x,y)");
+    assert!(!s.kind(2).contains("番号"), "{}", s.kind(2));
+}
+
 // ---- 波 ----
 
 #[test]

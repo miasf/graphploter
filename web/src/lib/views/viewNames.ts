@@ -1384,8 +1384,8 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
-  // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と、1 つずつ書いた点 P_{0,1}=…（core/src/textbook/two_indices.rs）
-  const twice = /^([A-Za-z]|\{\w+\})_(?:\(-?\d+,-?\d+\)|\([^(),]+,[^(),]+\)\([^()]*\)|(?:\d+|\([^(),]+\))\^\([^(),]+\)\([^()]*\))\s*=(?!=)/.exec(text)
+  // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と、1 つずつ書いた点 P_{0,1}=…（core/src/textbook/two_indices.rs。f_{X,Y}(x,y) は同時密度）
+  const twice = /^([A-Za-z]|\{\w+\})_(?:\(-?\d+,-?\d+\)|\((?![A-Z]\w*,[A-Z])[^(),]+,[^(),]+\)\([^()]*\)|(?:\d+|\([^(),]+\))\^\([^(),]+\)\([^()]*\))\s*=(?!=)/.exec(text)
   if (twice) return plainName(twice[1])
   // 乱数の分布を決める行は、名前で 1 つに絞らず全部をほかの行へ渡す（views/quotientRows.ts の isCompanionRow。食い違いを言うため）
   if (isLawRow(text)) return null
