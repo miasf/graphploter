@@ -2314,6 +2314,19 @@ class Converter {
     return true
   }
 
+  /** 実射影空間 `\mathbb{RP}^2`・`\mathbb{R}P^2`: 球面の向かい合う点を同じ点にした商 $S^2/(x\sim-x)$ */
+  private projectiveSpace(c: string): boolean {
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    if (c === 'R' && this.toks[k] === 'P') k++
+    else if (c !== 'RP') return false
+    const n = this.toks[k] !== '^' ? '' : this.toks[k + 1] === '{' && this.toks[k + 3] === '}' ? this.toks[k + 2] : this.toks[k + 1]
+    if (!/^[1-9]$/.test(n ?? '')) return false
+    this.i = k + (this.toks[k + 1] === '{' ? 4 : 2)
+    this.out += `S^(${n})/(x∼-x)`
+    return true
+  }
+
   /**
    * 確率 `P(X\le1)`・`\Pr(X\le1,Y\le1)`（文書 25 の FV0。名前は読んだ後）→ `@prob(@cases(1,X<=1;0))`（関係は引数にできないので、条件の指示関数にして渡す）。
    * 条件のカンマは「かつ」、`\mid` の後ろは条件つき確率の条件（2 つ目の引数）。`any` でなければ、括弧の中が乱数の条件（[`isEvent`]）のときだけ
@@ -3395,6 +3408,7 @@ class Converter {
         return
       case 'mathbb': {
         const c = this.rawGroup(true)
+        if (this.projectiveSpace(c)) return
         const sets: Record<string, string> = { R: 'ℝ', Z: 'ℤ', N: 'ℕ', C: 'ℂ', Q: 'ℚ' }
         if (c in sets) {
           this.out += this.restrictedSet(c, sets[c]) ?? sets[c]
@@ -3419,6 +3433,7 @@ class Converter {
           return
         }
         const n = engineNameOf('mathbb', c)
+        if (c === 'RP') throw new LatexError('射影空間は \\mathbb{RP}^2 のように、次元を右上に書いてください')
         if (!n) throw new LatexError(`\\mathbb{${c}} はまだ使えません`)
         this.out += ` {${n}} `
         return

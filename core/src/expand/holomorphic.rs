@@ -61,8 +61,23 @@ pub(crate) const NOT_HOLOMORPHIC: &str = "複素数の関数として微分で�
 /// 複素数の変数の極限が ∞ のときの文の中の言葉
 pub(crate) const EVERY_WAY: &str = "どの向きからでも";
 
+/// 共役・絶対値などの無い式の、除去できる点での値（$\frac{(z-i)^2}{(z^2+1)^2}$ の導関数の $z=i$）。
+/// 円を半分にするたびに値のばらつきも半分ほどになり、円の上の平均が続く 3 つの円でそろえば、その平均。
+/// 小さい円では $0/0$ の桁落ちで値が乱れるので、大きい円から見て初めてそろう所を使う
+fn removable(rings: &[Vec<C>]) -> Option<C> {
+    let mean = |v: &Vec<C>| v.iter().sum::<C>() / v.len() as f64;
+    let spread = |v: &Vec<C>| v.iter().map(|c| (c - mean(v)).norm()).fold(0.0, f64::max);
+    rings.windows(4).find_map(|w| {
+        let m: Vec<C> = w.iter().map(mean).collect();
+        let size = m[3].norm().max(1.0);
+        let shrinks = w.windows(2).all(|p| (0.05..0.6).contains(&(spread(&p[1]) / spread(&p[0]))));
+        let agree = m[1..].windows(2).all(|p| (p[1] - p[0]).norm() <= 1e-11 * size);
+        (shrinks && agree).then(|| m[2])
+    })
+}
+
 /// 点のまわりの円の上の値から、極限を決める。円の上の平均は、正則な関数ではちょうど中心の値になる
-pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C, String> {
+pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display, analytic: bool) -> Result<C, String> {
     const TURN: usize = 16;
     let circle = |k: i32| {
         let r = 2f64.powi(-k);
@@ -86,6 +101,10 @@ pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C,
     if rings.windows(2).all(|p| least(&p[1]) > 1.05 * least(&p[0])) && least(last) > 1e2 {
         return Err(format!("極限は有限の値になりません（絶対値が、{EVERY_WAY} +∞ に発散します。拡張した複素平面では ∞）"));
     }
+    if let Some(v) = removable(&rings).filter(|_| analytic) {
+        let near = |x: f64| if (x - (x * 1e9).round() / 1e9).abs() <= 1e-11 * v.norm().max(1.0) { (x * 1e9).round() / 1e9 } else { x };
+        return Ok(C::new(near(v.re), near(v.im)));
+    }
     let size = mean(last).norm().max(1.0);
     let half = &rings[rings.len() / 2];
     if spread(last) <= 1e-5 * size && (spread(last) <= 0.1 * spread(half) || spread(last) <= 1e-9 * size) {
@@ -103,6 +122,11 @@ pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display) -> Result<C,
     }
     // 向きごとの値が落ち着いているのに、向きで違う
     let before = &rings[rings.len() - 4];
+    // 向きごとの差が、同じ向きの値の揺れと変わらなければ、桁落ちの乱れかもしれない
+    let moved = last.iter().zip(before).map(|(a, b)| (a - b).norm()).fold(0.0, f64::max);
+    if spread(last) <= 1e-2 * size && spread(last) <= 10.0 * moved {
+        return Err("極限を数値計算で判定できません（近くの値が、桁落ちで乱れます）".into());
+    }
     if last.iter().zip(before).all(|(a, b)| (a - b).norm() <= 1e-3 * size) {
         let (a, b) = (0..TURN).flat_map(|a| (0..a).map(move |b| (b, a))).max_by(|p, q| (last[p.0] - last[p.1]).norm().total_cmp(&(last[q.0] - last[q.1]).norm())).unwrap_or((0, 4));
         let way = |j: usize| match j {
@@ -210,7 +234,7 @@ impl Expander<'_> {
         let f = opened.substitute(&|n| (n == local).then(|| point(Expr::Var("#u".into()), Expr::Var("#v".into()))));
         let f = Program::compile_with(&f, &["#u", "#v"], self.params).ok()?;
         f.used_params().iter().for_each(|p| note_param(p));
-        let value = toward(&f, at, screen_name(var));
+        let value = toward(&f, at, screen_name(var), analytic(&opened, &local));
         if whole {
             return Some(value.map(complex_constant));
         }

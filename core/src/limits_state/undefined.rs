@@ -125,7 +125,7 @@ impl Called {
         let point = bin(BinOp::Add, Expr::Var("#u".into()), bin(BinOp::Mul, Expr::Const(crate::parser::Constant::I), Expr::Var("#v".into())));
         let e = self.with(&if self.at.is_none() { bin(BinOp::Div, Expr::Num(1.0), point) } else { point });
         let Ok(p) = crate::eval::with_real_strict(false, || Program::compile_with(&e, &["#u", "#v"], params)) else { return Extended::None };
-        match crate::expand::toward(&p, self.at.unwrap_or_default(), &self.letter) {
+        match crate::expand::toward(&p, self.at.unwrap_or_default(), &self.letter, crate::expand::analytic(&self.body, AT)) {
             Ok(v) => Extended::Number(v),
             Err(e) if e.contains(crate::expand::EVERY_WAY) => Extended::Infinity,
             Err(_) => Extended::None,

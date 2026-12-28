@@ -106,7 +106,45 @@ fn conditional(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Str
     Some(out + &line[from..])
 }
 
+/// 事象の独立 $A\perp B$（両側が集合の行の名前）: $P(A\cap B)=P(A)P(B)$。決めたベクトルなら、直交 $u\cdot v=0$
+fn independent(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Result<String, String>> {
+    let (a, b) = line.trim().split_once('⟂')?;
+    let (a, b) = (a.trim(), b.trim());
+    // 決めたベクトルどうしは、内積が 0 か
+    let vector = |t: &str| {
+        let n = crate::views::set_of_sets::name_of(t);
+        n.is_some() && sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(l, r)| {
+            let inside = r.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+            crate::views::set_of_sets::name_of(l) == n && inside.is_some_and(|r| !crate::views::set_of_sets::outside(r, |c| c == ',').is_empty())
+        })
+    };
+    if vector(a) && vector(b) {
+        return Some(Ok(format!("{a}·{b}=0")));
+    }
+    let finite = |t: &str| {
+        let n = crate::views::set_of_sets::name_of(t)?;
+        set_row(sheet, &n).map(|r| r.starts_with('⦃') && !r.contains('∣'))
+    };
+    let (p, q) = (finite(a)?, finite(b)?);
+    let said = "A ⟂ B は、事象の独立 P(A∩B) = P(A)P(B)";
+    if sheet.functions().contains_key("P") {
+        notes.push(said.into());
+        return Some(Ok(format!("P({a}∩{b})=P({a})*P({b})")));
+    }
+    if !p || !q {
+        return None;
+    }
+    if set_row(sheet, "Omega").is_none() {
+        return Some(Err(format!("{said} を調べます。確率を P(S) = |S|/4 のような行で決めるか、全体の集合 Ω = {{…}} の行を足してください")));
+    }
+    notes.push(format!("{said}。P を決めていないので、Ω のどの元も同じ確からしさ"));
+    Some(Ok(format!("{{count}}({a}∩{b})*{{count}}({{Omega}})={{count}}({a})*{{count}}({b})")))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some(new) = independent(line, sheet, notes) {
+        return new.map(Some);
+    }
     let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_", "S^(", "{vec_S}"];
     if let Some(new) = conditional(line, sheet, notes) {
         return Ok(Some(new));

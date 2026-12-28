@@ -5613,11 +5613,14 @@ impl SequencePoints {
 fn cobweb_line(source: &str, params: &Params) -> Result<Plot, String> {
     let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err("階段図は単独の式の行に書いてください".into()) };
-    let [start, steps] = args.as_slice() else { return Err("階段図は cobweb(a_1, 12) のように開始項と反復回数を書いてください".into()) };
     if op != "cobweb" {
         return Err("階段図は cobweb(a_1, 12) の形で書いてください".into());
     }
-    let terms = crate::expand::cobweb_terms(start, steps, params)?;
+    let terms = match args.as_slice() {
+        [start, steps] => crate::expand::cobweb_terms(start, steps, params)?,
+        [Expr::Var(f), start, steps] => crate::expand::cobweb_of(f, start, steps, params)?,
+        _ => return Err("階段図は cobweb(a_1, 12)（数列の開始項と反復回数）か cobweb(f, 0.5, 12)（関数・始まりの値・反復回数）の形で書いてください".into()),
+    };
     let mut points = Vec::with_capacity(2 * terms.len() - 1);
     points.push([terms[0], terms[0], 0.0]);
     for pair in terms.windows(2) {
@@ -5627,7 +5630,7 @@ fn cobweb_line(source: &str, params: &Params) -> Result<Plot, String> {
         }
     }
     let line = points.len() > 1;
-    crate::expand::set_kind(format!("数列の階段図（{} 回の反復）", terms.len() - 1));
+    crate::expand::set_kind(if args.len() == 3 { format!("階段図（{} 回の反復）", terms.len() - 1) } else { format!("数列の階段図（{} 回の反復）", terms.len() - 1) });
     Ok(Plot::Points { points, line, sequence: None })
 }
 

@@ -70,6 +70,16 @@ fn formula(line: &str, sheet: &Sheet) -> Option<String> {
         let point = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).is_some_and(|r| !outside(r, |c| c == ',').is_empty());
         !point && !t.starts_with(['⦃', '⟦', '[']) && outside(t, |c| "=<>≤≥≠∈∉⊆⊂⊇⊃⊊⊋∧∨¬⇒⇔∼".contains(c)).is_empty()
     };
+    // 引数の名前が、どれも決めたベクトル $u=(1,2)$ なら、その値での主張 $P(u,v)=v$
+    let vector = |n: &String| {
+        sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(l, r)| {
+            let inside = r.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+            name_of(l).as_ref() == Some(n) && inside.is_some_and(|r| !outside(r, |c| c == ',').is_empty())
+        })
+    };
+    if letters && args.iter().all(vector) && sheet.others.iter().any(|l| before(&l)) {
+        return Some(format!("1{}", line.trim()));
+    }
     let (_, right) = line.split_once('=')?;
     let used = crate::generic::Scan::new(right)?.names();
     let decided = |n: &String| sheet.params.contains_key(n) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)) || l.split_once('∈').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)));

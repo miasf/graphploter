@@ -1653,6 +1653,29 @@ pub(crate) fn cobweb_terms(start: &Expr, steps: &Expr, params: &Params) -> Resul
     (first..=last).map(|k| sequence_plot_value(&mut expander, name, k, "階段図")).collect()
 }
 
+/// 関数 f を始まりの値からくり返した値 $x_0,\ f(x_0),\ f(f(x_0)),\dots$（階段図 cobweb(f, x_0, N)）
+pub(crate) fn cobweb_of(f: &str, start: &Expr, steps: &Expr, params: &Params) -> Result<Vec<f64>, String> {
+    let defs = current();
+    let mut expander = Expander::new(&defs, params);
+    let steps = expander.integer(steps, "階段図の反復回数")?;
+    if !(1..=MAX_SEQUENCE_PLOT_STEPS).contains(&steps) {
+        return Err(format!("階段図の反復回数は 1〜{MAX_SEQUENCE_PLOT_STEPS} にしてください"));
+    }
+    let real = |v: num_complex::Complex64| (v.im == 0.0 && (v.re as f32).is_finite()).then_some(v.re);
+    let start = expander.scalar(start)?;
+    let first = expander.numeric_value(&start).and_then(real).ok_or("階段図の始まりは、有限な実数にしてください")?;
+    let body = expander.scalar(&Expr::Apply { name: f.into(), primes: 0, args: vec![Expr::Var("#c".into())] }).map_err(|_| format!("階段図の最初の引数は、1 変数の関数の名前（{0}(x) = … の {0}）にしてください", screen_name(f)))?;
+    let rule = crate::eval::Program::compile_with(&body, &["#c"], params)?;
+    let mut out = vec![first];
+    for k in 1..=steps {
+        let mut next = [num_complex::Complex64::default()];
+        rule.eval_batch(&[&[out[out.len() - 1]]], &mut next);
+        out.push(real(next[0]).ok_or_else(|| format!("{k} 回目の値が、描画できる有限な実数になりません"))?);
+    }
+    rule.used_params().iter().for_each(|p| note_param(p));
+    Ok(out)
+}
+
 /// 脱出時間の回数の上限（文書 3 の F0）。利用者の設定に上限は付けない（文書 3 の K4。2026-12-11 に利用者が決めた）ので、
 /// 回数を持つ `u32` の上限。重いときは画面が知らせ、深い拡大の GPU は少しずつ描く（止まらない）
 pub const MAX_ESCAPE_ITER: i64 = u32::MAX as i64;
@@ -4738,7 +4761,11 @@ impl<'a> Expander<'a> {
                     Some(v) => Val::S(v),
                     None => {
                         self.check_kinks_at(&body, &names, &values)?;
-                        Val::S(body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone())))
+                        let put = body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone()));
+                        match self.continued(&args[0], &names, &values, &put) {
+                            Some(v) => v,
+                            None => Val::S(put),
+                        }
                     }
                 }
             }
@@ -12944,6 +12971,22 @@ impl<'a> Expander<'a> {
     /// 数とパラメータだけの式の値（変数を含めば None）。使ったパラメータを覚える
     pub(crate) fn constant_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
         self.numeric_value(e).filter(|v| v.re.is_finite() && v.im.is_finite())
+    }
+
+    /// 複素関数の留数の計算 $\left.\frac{d}{dz}\bigl((z-a)^2f(z)\bigr)\right|_{z=a}$: $z=a$ では $f$ が決まっていないので、正則に続けた値（$z\to a$ の極限）
+    fn continued(&mut self, e: &Expr, names: &[String], values: &[Expr], put: &Expr) -> Option<Val> {
+        let ([n], [a]) = (names, values) else { return None };
+        if !matches!(n.as_str(), "z" | "w" | "zeta") || self.numeric_value(put).is_some_and(|v| v.re.is_finite() && v.im.is_finite()) {
+            return None;
+        }
+        self.numeric_value(a).filter(|v| v.re.is_finite() && v.im.is_finite())?;
+        let lim = Expr::Binder { op: "lim".into(), var: n.clone(), args: vec![a.clone()], body: Box::new(e.clone()) };
+        let v = trial(|| match self.val(&lim).ok()? {
+            Val::S(v) => self.numeric_value(&v).filter(|c| c.re.is_finite() && c.im.is_finite()).map(|_| v),
+            Val::Fn { .. } => None,
+        })?;
+        add_note(&format!("その点では式が決まっていないので、続けた値（{} をその点へ近づけた極限）", screen_name(n)));
+        Some(Val::S(v))
     }
 
     /// 1 変数の k 階の導関数 $f^{(k)}(a)$ を、点 a が折れ目の印（場合分けの境目・|u| の 0 など）の上にあるとき、定義どおりに決める（#345）。

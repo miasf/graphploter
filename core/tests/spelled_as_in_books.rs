@@ -487,3 +487,54 @@ fn standard_spheres() {
     // 数の式の S は、累乗のまま
     assert!(read(&["y=S^(2)"]).contains("'S'"), "{}", read(&["y=S^(2)"]));
 }
+
+/// 留数の公式: 極の分母を払った式の微分の、極での値と極限
+#[test]
+fn residues_by_the_derivative() {
+    let f = "f(z)=((e^(z))/(z^(2)))";
+    holds(&[f, "@at(@diff(z) (z^(2)f(z)),z,0)=1"]);
+    fails(&[f, "@at(@diff(z) (z^(2)f(z)),z,0)=2"]);
+    holds(&["@lim(z,i) (@diff(z) ((z-i)^(2)/(z^(2)+1)^(2)))=-i/4"]);
+    fails(&["@lim(z,i) (@diff(z) ((z-i)^(2)/(z^(2)+1)^(2)))=i/4"]);
+    // 近づく向きで値が違うものは、今までどおり値を出さない
+    let k = read(&["@lim(z,0) conj(z)/z"]);
+    assert!(k.contains("極限は存在しません"), "{k}");
+}
+
+/// 決めたベクトルを、同じ名前の引数に渡した値の主張
+#[test]
+fn a_map_at_the_decided_vectors() {
+    let rows = ["u=(1,2)", "v=(2,1)", "P(u,v)=((u·v)/(u·u))u"];
+    let with = |row: &'static str| rows.iter().copied().chain([row]).collect::<Vec<_>>();
+    holds(&with("P(u,v)=(4/5,8/5)"));
+    fails(&with("P(u,v)=v"));
+    holds(&with("P(u,u)=u"));
+}
+
+/// 階段図は、関数と始まりの値からも
+#[test]
+fn a_cobweb_of_a_function() {
+    use graph_core::equation::{Plot, Space};
+    let params = graph_core::eval::Params::new();
+    let of = |row: &str| {
+        let _d = graph_core::generic::install("f(x)=3x*(1-x)", &mut [row.to_string()], &params).unwrap();
+        graph_core::equation::compile_with(row, &params, &Space::standard())
+    };
+    let Ok(Plot::Points { points, line: true, .. }) = of("@cobweb (f,0.5,2)") else { panic!("階段図") };
+    assert_eq!(points, vec![[0.5, 0.5, 0.0], [0.5, 0.75, 0.0], [0.75, 0.75, 0.0], [0.75, 0.5625, 0.0], [0.5625, 0.5625, 0.0]]);
+    assert!(of("@cobweb (g,0.5,2)").is_err());
+}
+
+/// 事象の独立 A ⟂ B
+#[test]
+fn independent_events() {
+    let (a, b, c, p) = ("A=(⦃1,2⦄)", "B=(⦃1,3⦄)", "C=(⦃1,2,3⦄)", "P(S)= {count} (S) /4");
+    holds(&[a, b, p, "A⟂B"]);
+    fails(&[a, c, p, "A⟂C"]);
+    holds(&["{Omega}=(⦃1,2,3,4⦄)", a, b, "A⟂B"]);
+    fails(&["{Omega}=(⦃1,2,3,4⦄)", a, c, "A⟂C"]);
+    assert!(read(&[a, b, "A⟂B"]).contains("Ω"), "{}", read(&[a, b, "A⟂B"]));
+    // ベクトルなら直交
+    holds(&["u=(1,2)", "v=(2,-1)", "u⟂v"]);
+    fails(&["u=(1,2)", "v=(2,1)", "u⟂v"]);
+}

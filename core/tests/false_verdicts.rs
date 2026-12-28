@@ -355,3 +355,16 @@ fn an_integral_that_cannot_be_opened_does_not_stall() {
     let k = read("@forall(m∈ℤ) @forall(n∈ℤ) m≠n⇒@int(t,0,2π) sin(m*t)sin(n*t)=0");
     assert!(k.contains("（偽）") && k.contains("m = 1、n = -1"), "{k}");
 }
+
+/// 有理数の変数だけの係数の 1 次方程式は、係数が 0 でなければ有理数の解を持つ
+#[test]
+fn a_linear_equation_over_the_rationals() {
+    check(
+        "真 | @forall(a∈ℚ∖(⦃0⦄)) @exists(b∈ℚ) a*b=1
+         真 | @forall(a∈ℚ) @forall(b∈ℚ) a≠b⇒@exists(c∈ℚ) a*c-b*c=a+b
+         偽 | @forall(a∈ℚ) @exists(b∈ℚ) a*b=1
+         偽 | @forall(a∈ℚ∖(⦃0⦄)) @exists(b∈ℚ) a*b=1∧b>0
+         偽 | @forall(a∈ℚ∖(⦃0⦄)) @exists(b∈ℤ) a*b=1
+         ≠真 | @forall(a∈ℝ∖(⦃0⦄)) @exists(b∈ℚ) a*b=1",
+    );
+}

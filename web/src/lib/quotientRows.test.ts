@@ -10,6 +10,11 @@ function check(name: string, got: unknown, want: unknown) {
   console.log(`NG  ${name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
 }
 
+// 射影平面 ℝP² は、球面の向かい合う点を同じ点にした商
+for (const latex of [R`\mathbb{RP}^2`, R`\mathbb{R}P^{2}`, R`\mathbb RP^2`]) check(latex, latexToSetText(latex), 'S^(2)/(x∼-x)')
+check('X=ℝP²', latexToSetText(R`X=\mathbb{RP}^2`), 'X=S^(2)/(x∼-x)')
+check('ℝ^2 はそのまま', latexToSetText(R`X=\mathbb{R}^2`), 'X=ℝ^(2)')
+
 for (const convert of [latexToText, latexToSetText]) {
   for (const latex of [
     R`\left(0,t\right)\sim\left(1,1-t\right)`,

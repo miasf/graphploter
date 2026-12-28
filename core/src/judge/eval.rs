@@ -599,7 +599,13 @@ fn substitute_equation(v: usize, phi: &Cond, kinds: &Kinds, int: bool) -> R<Opti
             continue;
         }
         let g = algebra::coefficients(p, v);
-        let Some(a) = g[1].as_constant() else { continue };
+        let Some(a) = g[1].as_constant() else {
+            // 有理数の変数だけの係数なら、0 でない所で v = −q/p も有理数（$ab=1$）
+            if !int && (0..N).all(|i| g[0].deg_in(i) + g[1].deg_in(i) == 0 || lattice(kinds, i, false)) {
+                return Ok(Some(and(vec![atom(g[1].clone(), Sign::Ne), eliminate(phi, v)?])));
+            }
+            continue;
+        };
         let value = g[0].scale(&(-Rat::ONE / a));
         let ok = if int { whole(&value, kinds) } else { (0..N).all(|i| value.deg_in(i) == 0 || lattice(kinds, i, false)) };
         if ok {
