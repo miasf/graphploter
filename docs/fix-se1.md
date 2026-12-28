@@ -33,3 +33,31 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/se1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:20 JST。本体の知らせで、いったん止めた。続きはここから）
+**できたこと**（この枝に push 済み。組み立ては通る）
+- 表の 10 形は全部読める。新しい段 `core/src/set_writings.rs`（入口は `generic.rs` の `install`）と `core/src/set_writings/` の 9 ファイル。解の個数は `core/src/textbook/root_counts.rs` を書き直した。
+- 答えの表 `core/tests/data/set_writings.tsv`（272 行。真と偽の対。手計算）が、新しい行の読みで全部合う。テストは `core/tests/set_writings.rs` と `web/src/lib/latexSetWritings.test.ts`。
+- 途中で見つけた、間違った答えの直し:
+  - 解の個数の範囲つき `{x∣#{t∈[0,2]∣t²=x}=1}=[0,4]` が偽だった。
+  - ∀ の中の < と ≤ の混ざった条件が、境目の点まで入れていた（`logic.rs` の `forall`）。
+  - 数直線の反例を、点 1 つの所属でも確かめるようにした（`claim/sets.rs`）。
+- 集合の `A⊖B` は、対称差からエロージョンに変えた（指示のとおり。対称差は `A△B`。決めた演算 `x⊖y=…` はそのまま）。README も直した。
+- 画面の側: `latex.ts` に `\complement_X A` と、条件の後ろの範囲の無い `\forall x`。`views/setUse.ts` に ⊖ と添えた補集合。
+
+**確かめたもの**
+- 最適化なしの組み立てで `set_writings`・`operations` は全部通過。`root_count_sets` は、前は断った `t²=x, t<9` に今は正しく答えるので、期待を直した（`(0,81)`）。
+- `npm test` は、WASM が無くて落ちる `wasmNames` のほか全部通過（325 個。最後の数か所の直しの前に流した）。
+
+**まだ流していないもの・残り**
+1. core の全体のテスト（最適化ありの版は、この変更の後は一度も組み立てていない）。
+2. 前の版（`b6b49d92`）との `row_digest` の比べ。サンプルの行（`web/scripts/sample-rows.mjs`）と、`--all --tests` を付けた行の両方。
+3. `npm run check`・`npm run wasm -- --fast`・Chrome での画面の確かめ（`A_n` の場合分け・1 行の `K_{n+1}` の行が、ほかの行へ定義として渡るか）。
+4. 保存した行の文（`latexToText`）では、`A=[0,1]` が並びと読まれるので、名前を使う行の一部は今までどおり誤りになる（約 20 行）。
+5. 読めないまま断るもの: `V=span{…}` の等式、`det A=1` などの条件を足した行列の族、`limsup A_n^c`（添字つきの補集合の列）、`{x∣∀n ∃k≥n x∈A_k}`、整数を動く t の個数の集合の全体。
+6. 終わりに、`docs/fix-se1.md` を消し、` [skip ci]` を付けない最後のコミットをする。
+
+**次に始めるときのこつ**
+- 本体の組み立ては 1 つで 10 GB 使い、ほかの検査と重なるとメモリ不足で止まった。1 つずつ流し、スワップを足す（`.github/workflows/test.yml` と同じ）。最適化ありは初回 16 分ほど。
+- 直しながら試すときは、最適化なしの差分の組み立てが 2 分で済む: `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OVERFLOW_CHECKS=false CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false CARGO_PROFILE_DEV_INCREMENTAL=true cargo build --example row_answers`（走らせる前に `ulimit -s unlimited`）。
+- 表の行を足したら、`set_writings.txt` を同じ順に作り直す（tsv の 3 列目を `;;` で分け、1 つずつ `latexToSetText` に掛け、` ; ` でつなぐ）。作業用の台本は、消える一時置き場にあったので残っていない。
