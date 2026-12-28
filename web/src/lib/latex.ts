@@ -2245,7 +2245,9 @@ class Converter {
       if (!sup?.length && sub.length && splitTop(sub, (token) => token === '=').length === 2) {
         const body = new Converter(this.toks.slice(start, k)).run().trim()
         if (!body) throw new LatexError('角括弧の中に評価する式を書いてください')
-        this.out += ` @at(${body},${pointPairs(sub)}) `
+        // \frac{d}{dt}[F]_{t=1} は、微分してから t = 1（先に値を入れると、微分はいつも 0）
+        const before = /^(.*?)((?:@diff\([^()]*\)\s*)+)$/s.exec(this.out)
+        this.out = before ? `${before[1]} @at(${before[2].trim()} (${body}),${pointPairs(sub)}) ` : `${this.out} @at(${body},${pointPairs(sub)}) `
         this.i = next
         return true
       }
@@ -3332,7 +3334,7 @@ class Converter {
         const save = this.i
         this.i++
         const n = this.arg().replace(/\s+/g, '')
-        if (/^[1-9]$/.test(n)) order = `,${n}`
+        if (/^(?:[1-9]|[a-z](?:[+-]\d)?)$/.test(n)) order = `,${n}`
         else this.i = save
       }
       this.out += ` @diff(${v.replace(/[{}]/g, '')}${order}) `
@@ -5025,6 +5027,13 @@ class Converter {
     const after = close + (scalable ? 2 : 1)
     const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
     if (inner.length === 0) return false
+    // 微分の記号の後ろの \frac{d}{dx}[x^4]・\nabla[x^2+y^2] は、微分する範囲の括弧（切り捨てにすると、いつも 0 になる）
+    if (/(?:@diff\([^()]*\)|@(?:grad|div|rot|curl|lap))\s*$/.test(this.out)) {
+      const body = new Converter(this.toks.slice(this.i, close)).run().trim()
+      this.i = after
+      this.out += ` (${body}) `
+      return true
+    }
     const rest = this.toks.slice(after).filter((t) => !isSpaceTok(t))
     const before = this.toks.slice(0, open).filter((t) => !isSpaceTok(t))
     if (before.length === 0 && rest.length === 0) return false
@@ -5227,6 +5236,8 @@ function jacobian(a: string, b: string): string | null {
  * d/dx → "@diff(x) "、d²/dx² → "@diff(x,2) "、∂²/∂x∂y → "@diff(x) @diff(y) "、df/dx → "@diff(x) f"
  */
 function derivative(a: string, b: string): string | null {
+  const lettered = letteredDerivative(a, b)
+  if (lettered !== null) return lettered
   // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
   const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/) ?? derivedGroup(a) ?? a.replace(/\s+/g, '').match(/^(d)(?:\^\((\d+)\))?((?:[A-Za-z]|\{\w+\})_(?:\d+|\([^()]*\))(?:\(t\))?)$/) ?? bracedGreek(a, b)
   if (!num) return null
@@ -5243,6 +5254,21 @@ function derivative(a: string, b: string): string | null {
   const mark = num[1] === 'd' && !num[3] && parts.length === 1 && /^[xyt]$/.test(parts[0][2]) ? TOTAL : ''
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/**
+ * 階数が文字の微分 \frac{d^n}{dx^n}・\frac{d^{n+1}f}{dx^{n+1}}・\frac{\partial^{m+n}}{\partial x^m\partial y^n}（ロドリゲスの公式など）→ "@diff(x,n) "。
+ * 分子の階数が、分母の階数の和と同じ字のときだけ（違えば、ただの分数）
+ */
+function letteredDerivative(a: string, b: string): string | null {
+  const num = /^(d|∂)\^\(([\w+-]+)\)((?:[A-Za-z]|\{\w+\})(?:_(?:\d+|\([^()]*\)))?(?:\([^()=]*\))?)?$/.exec(a.replace(/\s+/g, ''))
+  if (!num || !/[a-z]/.test(num[2])) return null
+  const den = b.replace(/\s+/g, '')
+  const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?|\{[A-Za-z]+\})(?:\^\(([\w+-]+)\))?(?=d|∂|$)/g)]
+  if (parts.length === 0 || parts.map((m) => m[0]).join('') !== den || parts.some((m) => m[1] !== num[1])) return null
+  const terms = (t: string) => t.split('+').sort().join('+')
+  if (terms(num[2]) !== terms(parts.map((m) => m[3] ?? '1').join('+'))) return null
+  return ` ${parts.map((m) => `@diff(${m[2]}${m[3] ? `,${m[3]}` : ''}) `).join('')}${num[3] ?? ''} `
 }
 
 /** 波括弧で写すギリシャ文字の \frac{d\omega}{dt}・\frac{\partial\omega}{\partial x}（分母が英字の変数のとき。dλ/dμ は測度の密度） */

@@ -1108,6 +1108,10 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
         None => drawn,
     };
     crate::expand::mark_def_line(&name, drawn);
+    // 番号の式 P_n(x)=… があるときの P_2(x)=…: 番号の式と同じか
+    if let Some(note) = crate::textbook::family_claims::member_note(source, params) {
+        crate::expand::add_note(&note);
+    }
     let call = |args: Vec<&str>| Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(|a| Expr::Var(a.into())).collect() };
     let one = |e: Expr| crate::parser::Chain { exprs: vec![e], rels: vec![], pos: vec![0] };
     let eq = |l: Expr, r: Expr| crate::parser::Chain { exprs: vec![l, r], rels: vec![Rel::Eq], pos: vec![0, 0] };

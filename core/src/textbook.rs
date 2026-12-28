@@ -90,7 +90,7 @@ mod domains;
 mod empty_index;
 pub(crate) use empty_index::EMPTY_PRODUCT;
 mod endless;
-mod family_claims;
+pub(crate) mod family_claims;
 pub(crate) mod entries;
 pub(crate) mod growth;
 pub(crate) mod fills;

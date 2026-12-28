@@ -154,7 +154,7 @@ pub(crate) fn replaced(s: &Scan, new: impl Fn(&Tok) -> Option<String>) -> String
 }
 
 /// 文字 `letters` を数にした文。括弧の中にそれだけの所は、もう 1 重の括弧を付けない（`t^((1))(1-t)` は 1 階の微分の書き方になる）
-fn numbered(s: &Scan, letters: &[(String, String)]) -> String {
+pub(super) fn numbered(s: &Scan, letters: &[(String, String)]) -> String {
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(v)) = s.tok(k) else { continue };

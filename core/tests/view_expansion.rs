@@ -579,3 +579,18 @@ fn other_rows_keep_their_reading() {
     holds(&[a, "p(t)= @det (tI-A)", "p(A)=O"]);
     fails(&[a, "B=⟦1,1;0,1⟧", "p(t)= @det (tI-A)", "p(B)=O"]);
 }
+
+/// 時刻を書いた $U'(t)=A(t)U(t)$・$\frac{d}{dt}U(t)=A(t)U(t)$ も、同じ微分方程式。U を決めてあれば、確かめる等式
+#[test]
+fn a_matrix_equation_may_write_its_time() {
+    let want = [1.1723, 1.0853, 0.5340, 1.3474];
+    for row in ["U'(t)=A(t)U(t)", "@diff(t) U(t)=A(t)U(t)", "U'(t)=A(t)U(t),U(0)=I"] {
+        let s = Sheet::new(&["A(s)= ⟦0,1;s,0⟧", row]).scene(1);
+        near(&numbers(&s, "値 ≈ "), &want, 1e-4);
+    }
+    let turn = "A= ⟦0,-1;1,0⟧";
+    holds(&[turn, "U'(t)=AU(t)", "U(pi)=-I"]);
+    fails(&[turn, "U'(t)=AU(t)", "U(pi)=I"]);
+    holds(&[turn, "U(t)=e^(tA)", "U'(t)=AU(t)"]);
+    fails(&[turn, "U(t)=e^(tA)", "U'(t)=2AU(t)"]);
+}

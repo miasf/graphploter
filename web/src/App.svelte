@@ -40,7 +40,7 @@
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
-  import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
+  import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
@@ -4408,7 +4408,12 @@
     // dy/dx・y'(2) の行には、y を決める曲線の行 y=x^3 も（views/curveRows.ts）
     if (!isAux(except) && !except.param && (readsCurve(engineTextOf(except.latex, except.view)) || equationOfMotion(engineTextOf(except.latex, except.view)))) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
-      for (const k of curveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+      for (const k of curveRowsFor(rows, items.indexOf(except))) {
+        if (!out.includes(rows[k]!)) out.push(rows[k]!)
+        // y(x)=… と名前を付けて決めた行は、解でないことも言えるように、書いた形も渡す
+        const named = writtenAsFunction(items[k].latex, rows[k]!)
+        if (named !== null && !out.includes(named)) out.push(named)
+      }
     }
     // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
     if (!isAux(except) && !except.param) {
@@ -6098,8 +6103,10 @@
       const name = res.param.name
       const k = items.indexOf(item)
       if (items.slice(0, k).some((it) => it.param?.name === name && !it.error)) {
-        item.error = `${prettyName(name)} は上の行ですでに定義されています`
-        item.info = undefined
+        // 数列の項 a_10=99 で、ほかの行の式から値が決まるなら、2 行目は確かめる主張（値は上の行のまま）
+        const claim = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]?.replace(/。この一覧では .*$/s, '')
+        item.error = claim === undefined ? `${prettyName(name)} は上の行ですでに定義されています` : undefined
+        item.info = claim
         dropParam(item)
         for (const id of awaitingParam) retryAwaiting(id)
         return

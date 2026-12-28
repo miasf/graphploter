@@ -10,6 +10,7 @@ import { spaceDefinition } from '../spaceText.ts'
 import { operationDefinition } from '../operationText.ts'
 import { groupDefinition } from '../groupText.ts'
 import { declaredPolynomials } from '../polynomialRings.ts'
+import { hasLetter } from './curveRows.ts'
 
 export interface ViewName {
   name: string
@@ -1552,9 +1553,10 @@ export function viewDefinitionName(source: string): string | null {
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
   // 番号 n の式で決めた関数の列 f_(n)(x) = x^(n)（収束の行 f_n → 0 が使う。core/src/views/lebesgue/converge.rs）。
-  // 特殊関数の名前（P_n(x) = 0 は方程式）は除く（core/src/views/steps.rs の step_rule と同じ並び）
-  const run = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\)\s*\([^()=]*\)\s*=/.exec(text)
-  if (run && !/^[xyzwJYIKTUHLPCA]$/.test(run[1])) return plainName(run[1])
+  // 特殊関数の名前は、右辺が番号も使うときだけ（P_n(x) = 0 は方程式、P_n(x) = x^n は定義。core/src/views/steps.rs の any_rule と同じ）
+  const run = /^([A-Za-z]|\{\w+\})_\(([A-Za-z])\)\s*\([^()=]*\)\s*=(.*)$/s.exec(text)
+  const numbered = run !== null && hasLetter(run[3], run[2])
+  if (run && !/^[xyzw]$/.test(run[1]) && (numbered || !/^[JYIKTUHLPCA]$/.test(run[1]))) return plainName(run[1])
   // 番号の付いた集合の名前 C_0 = {…}（集合の漸化式の初めの段。core/src/views/recursion.rs。番号の無い名前は App.svelte の SET_DEF_HEAD）
   const start = /^([A-Za-z]|\{\w+\})_(\d+)\s*=.*[⦃∪∩∖△ᶜ∁∂∅]/.exec(text)
   if (start) return plainName(start[1]) + start[2]

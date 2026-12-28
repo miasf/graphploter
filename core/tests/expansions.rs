@@ -406,3 +406,39 @@ fn numbered_members_and_sums_in_t_are_claims() {
     right(" @sum(k,0,3) t^(k)(1-t)=1-t^(4)");
     wrong(" @sum(k,0,3) t^(k)(1-t)=1-t^(3)");
 }
+
+/// 自分で決めた $P_n(x)$・$T_n(x)$・$H_n(x)$ は、特殊関数の名前と同じでも、その式で
+#[test]
+fn own_families_win_over_built_in_polynomials() {
+    for name in ["P", "T", "H", "L", "J", "U"] {
+        right(&format!("{name}_(n)(x)=x^(n);;{name}_2(3)=9"));
+        wrong(&format!("{name}_(n)(x)=x^(n);;{name}_2(3)=13"));
+        let k = kind(&format!("{name}_(n)(x)=x^(n)"));
+        assert!(k.contains("の定義"), "{name}: {k}");
+    }
+    right("T_(n)(x)=x^(n);;@int(x,0,1)(T_2(x)) =((1)/(3))");
+}
+
+/// 番号の式と、番号を数で書いた 1 つの行・∀ の文
+#[test]
+fn one_member_is_compared_with_the_rule() {
+    let legendre = "P_(n)(x)=((1)/(2^(n)n!)) @diff(x,n) (x^(2)-1)^(n)";
+    let hermite = "H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))";
+    let chebyshev = "T_0(x)=1;;T_1(x)=x;;T_(n+1)(x)=2xT_(n)(x)-T_(n-1)(x)";
+    for (rule, good, bad) in [
+        (legendre, "P_2(x)=((3x^(2)-1)/(2))", "P_2(x)=((3x^(2)+1)/(2))"),
+        (hermite, "H_2(x)=4x^(2)-2", "H_2(x)=4x^(2)+2"),
+        (chebyshev, "T_3(x)=4x^(3)-3x", "T_3(x)=4x^(3)+3x"),
+        ("f_(n)(x)=x^(n)", "f_2(x)=x^(2)", "f_2(x)=x^(3)"),
+    ] {
+        let k = kind(&format!("{rule};;{good}"));
+        assert!(k.contains("の定義") && k.contains("成り立つ（真）"), "{good}: {k}");
+        let k = kind(&format!("{rule};;{bad}"));
+        assert!(k.contains("の定義") && k.contains("成り立たない（偽）"), "{bad}: {k}");
+        right(&format!("{rule};;@forall(x∈ℝ) {good}"));
+        wrong(&format!("{rule};;@forall(x∈ℝ) {bad}"));
+    }
+    // 漸化式の始めの段は、確かめる主張ではない
+    let k = kind("T_0(x)=1;;T_(n+1)(x)=2xT_(n)(x)-T_(n-1)(x);;T_1(x)=x");
+    assert!(k.contains("の定義") && !k.contains("番号の式で決まる"), "{k}");
+}

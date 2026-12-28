@@ -183,8 +183,11 @@ fn read_equation(row: &Row) -> Result<Option<Read>, String> {
     let ([left, right], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return Ok(None) };
     let (name, t) = match left {
         Expr::Prime { name, order: 1 } => (name, "t"),
+        // U'(t)・d/dt U(t) と、時刻を書いてもよい
+        Expr::Apply { name, primes: 1, args } if matches!(args.as_slice(), [Expr::Var(v)] if v == "t") => (name, "t"),
         Expr::Binder { op, var, args, body } if op == "diff" && args.is_empty() => match &**body {
             Expr::Var(n) => (n, var.as_str()),
+            Expr::Apply { name: n, primes: 0, args } if matches!(args.as_slice(), [Expr::Var(v)] if v == var) => (n, var.as_str()),
             _ => return Ok(None),
         },
         _ => return Ok(None),
@@ -236,6 +239,12 @@ pub(crate) fn claim(line: &str, known: &crate::views::Known) -> Option<Claim> {
     if !(a.contains('⟦') || known.lines.iter().any(matrix)) || known.params.contains_key(&name) {
         return None;
     }
+    // 時刻を書いた U'(t) = A(t)U(t) は、U を決めた行がほかにあれば、確かめる等式
+    let timed = |l: &str| l.split_once('=').is_some_and(|(h, _)| h.trim_end().ends_with("(t)"));
+    let made = |l: &str| named(l).is_some_and(|m| m.0 == name && !timed(l)) || crate::parser::definition_head(l).is_some_and(|h| crate::views::unwritten(&h.0) == name);
+    if timed(line) && known.lines.iter().any(|l| l.trim() != line.trim() && made(l)) {
+        return None;
+    }
     let mut c = Claim::new("行列の微分方程式", line, &[&name]);
     c.callable = true;
     c.value = Some(value_at);
@@ -250,6 +259,7 @@ fn named(line: &str) -> Option<(String, String, String)> {
     let parts = crate::views::split_args(line)?;
     let (left, right) = parts.first()?.text.split_once('=')?;
     let left: String = left.chars().filter(|c| !c.is_whitespace()).collect();
+    let left = left.strip_suffix("(t)").unwrap_or(&left);
     let name = left.strip_suffix('\'').or_else(|| left.strip_prefix("@diff(t)"))?.to_string();
     if name.chars().count() != 1 || !name.chars().all(|c| c.is_ascii_uppercase()) {
         return None;
