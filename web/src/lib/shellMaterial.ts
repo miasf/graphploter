@@ -28,6 +28,7 @@ uniform float uOpacity;
 uniform float uN;
 uniform float uShells[16];
 uniform int uShellCount;
+uniform vec2 uEmpty;
 uniform float uShellPlaces[16];
 uniform float uUneven;
 varying vec3 vWorld;
@@ -217,7 +218,7 @@ void main() {
       if (ev == 1 || ev == 3) level = f.x;
       vec3 color = colorOf(level, p);
       if (ev == 4) over(0.72 * color, ink);
-      else if (ev == 3) { if (f.y < 0.0 && f.x >= uRange.x && f.x <= uRange.y) over(color * (0.72 + 0.28 * max(dot(normalize(q - p), L), 0.0)), 0.9); }
+      else if (ev == 3) { if (f.y < 0.0 && f.x >= uRange.x && f.x <= uRange.y && !(abs(f.x - uEmpty.x) <= uEmpty.y)) over(color * (0.72 + 0.28 * max(dot(normalize(q - p), L), 0.0)), 0.9); }
       else shell(color, slope(p, ev == 1 ? vec2(0.0, 1.0) : vec2(1.0, 0.0)), dir, L, ev == 1 ? 0.045 : 0.12, ev == 1 ? 0.42 : 0.8);
       if (i > 0) was = field(q);
     }
@@ -272,33 +273,62 @@ function nice(v: number, digits: number): number {
 }
 
 /**
+ * ほとんどの所で値が同じ（差が range の幅の 1000 分の 1 まで）なら、その値と、同じと見る幅。
+ * 狭い所にだけ山がある式（e^{−r²} など）のまわりの空間で、ここには殻も粒も置かない
+ */
+export function emptyLevel(sorted: Float32Array, range: readonly [number, number]): { base: number; tol: number } | null {
+  if (sorted.length === 0) return null
+  const base = sorted[sorted.length >> 1]
+  const tol = 1e-3 * Math.max(range[1] - range[0], 0)
+  let same = 0
+  for (const v of sorted) if (Math.abs(v - base) <= tol) same++
+  return tol > 0 && same < sorted.length && 2 * same >= sorted.length ? { base, tol } : null
+}
+/** まわりの値 base からの山・谷を、中心までの距離がほぼ等しい間隔になるように分ける値（遠い順の rank の 3 乗根で割る） */
+function around(sorted: Float32Array, base: number, tol: number): number[] {
+  const up = Array.from(sorted).filter((v) => v > base + tol).reverse()
+  const down = Array.from(sorted).filter((v) => v < base - tol)
+  const all = up.length + down.length
+  const sides = [up, down].filter((s) => s.length >= 0.1 * all)
+  const want = sides.length > 1 ? WANT / 2 : WANT
+  return sides.flatMap((s) => Array.from({ length: want }, (_, k) => s[Math.min(s.length - 1, Math.floor(s.length * ((k + 0.5) / want) ** 3))]))
+}
+
+/**
  * 殻の値（小さい順）。sorted は、今見えている箱の中の値を小さい順に並べたもの（抜き出し）。
  * 1. 色の範囲を等間隔に区切った、きりの良い値。殻が 3 枚以上出て、どの区切りも空間の 6 割までなら、これ
  * 2. 見えている値の幅を等間隔に区切った値（拡大して、色の範囲の一部しか見えていないとき）
  * 3. 空間をほぼ等分する、きりの良い値（1/r² のように、値がほとんどの所で小さい式）
+ * 狭い所にだけ山・谷がある式は、値の変わらない空間を除き、山の中を中心までの距離でほぼ等分する値
  * kept（前の殻）がまだ足りていれば、それを使う（スライダーを動かす間に、殻の値が飛び移らない）
  */
 export function shellLevels(sorted: Float32Array, range: readonly [number, number], level: number, band: number, kept?: readonly number[]): number[] {
   if (band > 0) return even(range, level, band)
   // 色の範囲の外の値（両端の 1 % ほど）は数えない。範囲を手で書いて、見えている値がほとんど外なら、全部で
   const inside = sorted.filter((v) => v >= range[0] && v <= range[1])
-  const seen = inside.length >= 0.05 * sorted.length ? inside : sorted
+  const whole = inside.length >= 0.05 * sorted.length ? inside : sorted
+  const empty = emptyLevel(whole, range)
+  const lump = empty && whole.filter((v) => Math.abs(v - empty.base) > empty.tol)
+  const lone = empty && lump && lump.length >= 12
+  const seen = lone ? lump : whole
   if (seen.length === 0 || !(seen[seen.length - 1] > seen[0])) return []
   const enough = (l: readonly number[], widest: number) => {
     const s = spread(seen, l)
     return s.count >= 3 && s.widest <= widest
   }
   if (kept && enough(kept, 0.75)) return [...kept]
-  const first = even(range, level, 0)
+  // 空間のほとんどを占める値の殻は置かない（まわりの空間・箱の面が、全部その殻になる）
+  const off = (v: number) => !empty || Math.abs(v - empty.base) > empty.tol
+  const first = even(range, level, 0).filter(off)
   if (enough(first, 0.6)) return first
   const own: [number, number] = [seen[0], seen[seen.length - 1]]
-  const second = even(own, 10 ** Math.floor(Math.log10((own[1] - own[0]) / 50)), 0).filter((v) => v > own[0] && v < own[1])
+  const second = even(own, 10 ** Math.floor(Math.log10((own[1] - own[0]) / 50)), 0).filter((v) => v > own[0] && v < own[1] && off(v))
   if (enough(second, 0.6)) return second
-  const at = Array.from({ length: WANT }, (_, k) => seen[Math.min(seen.length - 1, Math.floor(((k + 0.5) / WANT) * seen.length))])
+  const at = lone ? around(seen, empty.base, empty.tol) : Array.from({ length: WANT }, (_, k) => seen[Math.min(seen.length - 1, Math.floor(((k + 0.5) / WANT) * seen.length))])
   // 0 をまたぐ値なら、0 の面をいつも入れる
-  if (own[0] < 0 && own[1] > 0) at[at.reduce((b, v, k) => (Math.abs(v) < Math.abs(at[b]) ? k : b), 0)] = 0
+  if (!lone && own[0] < 0 && own[1] > 0) at[at.reduce((b, v, k) => (Math.abs(v) < Math.abs(at[b]) ? k : b), 0)] = 0
   for (let digits = 1; digits <= 6; digits++) {
-    const got = [...new Set(at.map((v) => nice(v, digits)))].filter((v) => v > own[0] && v < own[1]).sort((a, b) => a - b)
+    const got = [...new Set(at.map((v) => nice(v, digits)))].filter((v) => v > own[0] && v < own[1] && off(v)).sort((a, b) => a - b)
     if (got.length >= 4 || digits === 6) return got
   }
   return []

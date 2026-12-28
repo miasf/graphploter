@@ -101,6 +101,9 @@ check('正負は 0 が真ん中', [sign.sum[0] === -sign.sum[1], sign.max[0] ===
 check('負だけ', [box(() => -1).sum[1], box(() => -2).max], [0, [-2, 0]])
 check('値が無い・全部 0', [box(() => NaN), box(() => 0)], [{ sum: [0, 1], max: [0, 1] }, { sum: [0, 1], max: [0, 1] }])
 check('極だけに引っぱられない', box((x, y, z) => 1 / (x * x + y * y + z * z + 1e-9)).max[1] < 1e4, true)
+// 狭い山（極でないと分かっているとき）は、頂上まで
+const lump = (x: number, y: number, z: number) => Math.exp(-100 * (x * x + y * y + z * z))
+check('狭い山の頂上', [filmRanges(at(lump), n, [-1, -1, -1], [1, 1, 1], true).max[1] > 0.99, box(lump).max[1] < 0.5], [true, true])
 
 // 7. 図の印
 const mark = rayScene(ray, [R - 3, R + 3], R)

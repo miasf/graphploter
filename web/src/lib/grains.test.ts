@@ -1,6 +1,6 @@
 // 色の粒: 置く所・値・足し合わせが積分に近いこと、値のある所の縁の箱
 import * as THREE from 'three'
-import { shellLevels, shellPlaces } from './shellMaterial.ts'
+import { emptyLevel, shellLevels, shellPlaces } from './shellMaterial.ts'
 import { grainHit, pickGrains } from './grains.ts'
 import { definedBounds, levelHit, openCorner, placeSheets, solidHit } from './solidMaterial.ts'
 import { createVolumeUniforms, volumeTexture } from './volumeMaterial.ts'
@@ -88,6 +88,13 @@ check('深さ 0 は開かない', openCorner(u, L, H, new THREE.Vector3(-3, -5, 
   check('1/r² でも足りる', steep.length >= 3 && steep[0] < 0.03, steep)
   const zoom = shellLevels(Float32Array.from({ length: 4000 }, (_, k) => 0.51 + (0.03 * k) / 3999), [-3, 3], 0.5, 0)
   check('一部しか見えないとき', zoom.length >= 3 && zoom.every((v) => v > 0.5099 && v < 0.5401), zoom)
+  // 狭い所にだけ山のある式: 値の変わらない空間は除き、山の中を外から頂上の近くまで分ける
+  const lump = shellLevels(grid((r) => Math.exp(-(r ** 2))), [0, 1], 0.1, 0)
+  check('狭い山', lump.length >= 4 && lump[0] < 0.05 && lump.at(-1)! >= 0.5 && lump[0] > 0.001, lump)
+  const both = shellLevels(Float32Array.from({ length: 8000 }, (_, k) => { const r = 6 * Math.cbrt((k + 0.5) / 8000), u = 2 * ((k * 0.618034) % 1) - 1; return r * u * Math.exp(-(r ** 2)) }).sort(), [-0.43, 0.43], 0.1, 0)
+  check('山と谷', both.filter((v) => v > 0.001).length >= 2 && both.filter((v) => v < -0.001).length >= 2, both)
+  const calm = emptyLevel(grid((r) => 3 + Math.exp(-(r ** 2))), [3, 4])
+  check('まわりの値', !!calm && Math.abs(calm.base - 3) < 1e-3 && emptyLevel(line2, [-3, 3]) === null && emptyLevel(grid((r) => 1 / r ** 2), [0.01, 1.4]) === null, calm)
   check('前の殻を保つ', String(shellLevels(line2, [-3, 3], 0.5, 0, [-1.5, 0, 1.5])) === '-1.5,0,1.5')
   check('一定の値には無い', shellLevels(new Float32Array(50).fill(2), [2, 2], 0, 0).length === 0)
   check('等間隔の殻は直線の目盛り', shellPlaces([-2, 0, 2], [-3, 3]) === null)

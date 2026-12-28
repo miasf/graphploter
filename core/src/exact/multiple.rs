@@ -334,9 +334,11 @@ fn gamma_type(f: &Term, x: &str) -> Option<Term> {
             Term::Pow(b, e) if **b == Term::Atom(Atom::E) && ek.is_none() => {
                 let p = poly::to_poly(e, x)?;
                 let m = p.deg();
-                if m < 1 || p.0[..m as usize].iter().any(|q| !q.is_zero()) || num::sign(&p.0[m as usize]) >= 0 {
+                if m < 1 || p.0[1..m as usize].iter().any(|q| !q.is_zero()) || num::sign(&p.0[m as usize]) >= 0 {
                     return None;
                 }
+                // 肩の定数 e^{−x²−1} は、因子 e^{−1}
+                c.push(pow(Term::Atom(Atom::E), Term::Num(p.0[0].clone())));
                 ek = Some((-p.0[m as usize].clone(), m));
             }
             _ => return None,

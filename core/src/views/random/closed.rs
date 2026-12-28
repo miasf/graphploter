@@ -13,6 +13,8 @@ use fieldnum::dist::Dist;
 use super::expect::{atoms_of, nodes};
 use super::*;
 
+mod interval;
+
 const INF: f64 = f64::INFINITY;
 /// 積分の変数の名前
 pub(super) const V: &str = "v";
@@ -107,7 +109,7 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
         (Statistic::Mean, [g]) => mean(g, None, params),
         (Statistic::Mean, [g, c]) => mean(g, Some(c), params),
         // 条件の確率は、書き並べた値の乱数だけ
-        (Statistic::Ratio, [a]) => poisson(a, params).or_else(|| counted(a, None, params)),
+        (Statistic::Ratio, [a]) => poisson(a, params).or_else(|| counted(a, None, params)).or_else(|| interval::chance(a, params)),
         (Statistic::Ratio, [a, b]) => counted(&mul(a.clone(), b.clone()), Some(b), params),
         (Statistic::Var, [g]) => cov(g, g, params).or_else(|| Some(sub(mean(&square(g), None, params)?, square(&mean(g, None, params)?)))),
         (Statistic::Var, [g, c]) => Some(sub(mean(&square(g), Some(c), params)?, square(&mean(g, Some(c), params)?))),

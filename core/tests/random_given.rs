@@ -485,3 +485,26 @@ fn samples_follow_the_law() {
     assert!((mean(0) - 8.0 / 15.0).abs() < 0.03 && (mean(1) - 0.8).abs() < 0.03, "{} {}", mean(0), mean(1));
     value(&half, "E[X]", 8.0 / 15.0);
 }
+
+/// 一様分布・指数分布の、2 次までの条件と絶対値の確率は、厳密値で比べる。真偽の対
+#[test]
+fn interval_chances_are_compared_exactly() {
+    for (law, event, value, truth) in [
+        ("U(-1,1)", "X^(2)<=((1)/(4))", "((1)/(2))", true),
+        ("U(-1,1)", "X^(2)<=((1)/(4))", "((1)/(4))", false),
+        ("U(-1,3)", "X^(2)-2X<=0", "((1)/(2))", true),
+        ("U(-1,3)", "X^(2)-2X>=0", "((1)/(2))", true),
+        ("U(0,1)", "X<=((1)/(3))", "((1)/(3))", true),
+        ("U(0,1)", "X^(2)<=((1)/(2))", "((1)/(sqrt(2)))", true),
+        ("U(-1,1)", "abs(X)<=((1)/(2))", "((1)/(2))", true),
+        ("U(-1,1)", "abs(X)>((3)/(4))", "((1)/(2))", false),
+        ("U(0,4)", "abs(X-1)<=2", "((3)/(4))", true),
+        ("Exp(2)", "X>1", "e^(-2)", true),
+        ("Exp(2)", "X^(2)<=1", "1-e^(-2)", true),
+        ("Exp(2)", "X^(2)<=1", "e^(-2)", false),
+    ] {
+        let (law, row) = (format!("X∼{law}"), format!("@prob(@cases(1,{event};0)) ={value}"));
+        let text = read(&[law.as_str()], &row);
+        assert!(text.contains(if truth { "（真）" } else { "（偽）" }), "{law}, {row}: {text}");
+    }
+}

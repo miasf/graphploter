@@ -129,6 +129,8 @@ export interface VolumeUniforms {
   /** 透かしの殻の値（小さい順）と枚数（shellMaterial.ts） */
   uShells: { value: Float32Array }
   uShellCount: { value: number }
+  /** ほとんどの所の値と、同じと見る幅（shellMaterial.ts の emptyLevel。無ければ幅 −1）: 粒を置かない */
+  uEmpty: { value: THREE.Vector2 }
   /** 殻の値が不等間隔のとき（uUneven = 1）の、殻ごとの色の場所（0〜1） */
   uShellPlaces: { value: Float32Array }
   uUneven: { value: number }
@@ -659,6 +661,7 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture, edge = false): Vo
     uLevel: { value: 0 },
     uShells: { value: new Float32Array(16) },
     uShellCount: { value: 0 },
+    uEmpty: { value: new THREE.Vector2(0, -1) },
     uShellPlaces: { value: new Float32Array(16) },
     uUneven: { value: 0 },
     uUnit: { value: 1 },

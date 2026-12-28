@@ -262,14 +262,16 @@ const LOOKS: P3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [1,
 
 /**
  * 合計・一番大きい値の図の色の範囲: 格子の値（at は格子の番号 → 値。無い所は NaN）を 13 の向きの視線でまとめた、一番小さい数と大きい数。
- * 極を通る視線だけが桁違いに大きいときは、98 % の視線が入る数まで（外は端の色）。正負の両方があれば 0 が真ん中で、無ければ 0 から
+ * 極を通る視線だけが桁違いに大きいときは、98 % の視線が入る数まで（外は端の色）。正負の両方があれば 0 が真ん中で、無ければ 0 から。
+ * coarse なら、動かしている間の粗い見積もり（手間は 8 分の 1）。
+ * whole なら（一番大きい値が極でないと分かっている）、狭い山の頂上まで
  */
-export function filmRanges(at: (i: number) => number, n: number, lo: readonly number[], hi: readonly number[]): { sum: [number, number]; max: [number, number] } {
+export function filmRanges(at: (i: number) => number, n: number, lo: readonly number[], hi: readonly number[], whole = false, coarse = false): { sum: [number, number]; max: [number, number] } {
   const size = lo.map((v, k) => hi[k] - v)
   const center = lo.map((v, k) => (v + hi[k]) / 2)
   const reach = Math.hypot(...size) / 2
-  const m = 32
-  const step = (2 * reach) / 96
+  const m = coarse ? 16 : 32
+  const step = (2 * reach) / (coarse ? 48 : 96)
   const sums: number[] = []
   const tops: number[] = []
   for (const look of LOOKS) {
@@ -312,7 +314,7 @@ export function filmRanges(at: (i: number) => number, n: number, lo: readonly nu
     list.sort((a, b) => a - b)
     const q = (t: number) => list[Math.round(t * (list.length - 1))]
     const usual = Math.max(Math.abs(q(0.02)), Math.abs(q(0.98)))
-    const far = (v: number) => usual > 0 && Math.abs(v) > 20 * usual
+    const far = (v: number) => !whole && usual > 0 && Math.abs(v) > 20 * usual
     const [low, high] = [far(q(0)) ? q(0.02) : q(0), far(q(1)) ? q(0.98) : q(1)]
     if (low < -1e-6 * Math.abs(high) && high > -1e-6 * low) return [-Math.max(-low, high), Math.max(-low, high)]
     return high > 0 ? [0, high] : low < 0 ? [low, 0] : [0, 1]

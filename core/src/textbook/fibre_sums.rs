@@ -8,6 +8,7 @@
 //! | $X\sim U(\{1,2,3\})$・$X\sim U(A)$ | 計算エンジンの `X∼U⦃1,2,3⦄` |
 //! | $g:X\to\mathbb R,\ x\mapsto x^2-1$ と $g^{-1}(\{3\})$ | $\{x\mid x\in X,\ x^2-1=3\}$（矢印で決めた写像の逆像は、定義域の中だけ） |
 //!
+//! 像・逆像を動く ∀・∃ と、文字で動く逆像の個数は `fibre_sums/heads.rs`。
 //! 定義域を宣言した写像（$g:X\to Y$）の逆像は、X の中だけ。実数の番号の和は `discrete/real_index.rs`
 
 use super::{Read, Sheet};
@@ -17,6 +18,8 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::views::mappings;
 use crate::views::set_of_sets::{bare, braced, outside, split};
+
+mod heads;
 
 /// 写像 1 つ: 引数の文字と、その点での値の文を作る式
 struct Map {
@@ -219,7 +222,12 @@ fn same_relation(line: &str, sheet: &Sheet) -> Option<String> {
     Some(format!("{}{sign}⦃(x,y)∣(x,y)∈{}⦄", linked(&first), linked(&second)))
 }
 
-pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some((new, used)) = heads::rewritten(line, sheet, notes) {
+        super::carry(line, &new);
+        super::depends(&new, used);
+        return Ok(Some(new));
+    }
     if (line.contains('∘') || line.contains("^(-1)")) && (line.contains("abs") || line.contains("count")) {
         if let Some(new) = composed_count(line, sheet) {
             super::carry(line, &new);

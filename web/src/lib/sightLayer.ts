@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { COLORMAP_INDEX, type ValueColormap } from './valueColor.ts'
 import { RAMP } from './valueRamp.ts'
-import type { VolumeUniforms } from './volumeMaterial.ts'
+import { sortedValues, type VolumeUniforms } from './volumeMaterial.ts'
 import { createSolidMaterial, placeSheets } from './solidMaterial.ts'
 import { createSightMaterial, maskTexture, setMode, sightUniforms, type SightUniforms } from './sightMaterial.ts'
 import { filmRanges, sightOf, type P3, type SightMode } from './sight.ts'
@@ -13,7 +13,7 @@ import type { DrawnScale } from './valueScale.ts'
 type Grid = NonNullable<MeshData['volume']>
 
 const films = new WeakMap<VolumeUniforms, { u: SightUniforms; mode: SightMode; scale: DrawnScale; mask: object | null }>()
-const ranges = new WeakMap<object, ReturnType<typeof filmRanges>>()
+const ranges = new WeakMap<object, ReturnType<typeof filmRanges> & { whole: boolean; coarse: boolean }>()
 
 /** 格子の点の値を読む口（不等式の領域の霧では、中で 1・外で 0） */
 function reader(mesh: Grid, region: boolean): (i: number) => number {
@@ -28,9 +28,9 @@ export interface Mask { data: Float32Array; n: number }
 
 /**
  * まとめる見せ方を選んだ行なら、材質の値を今の設定にして true。選んでいない・使えない（値が複素数の）行は false で、何も作らない。
- * lo・hi は表示範囲の箱
+ * lo・hi は表示範囲の箱。hold はスライダーを動かしている間: 色の範囲を広げるだけにする（コマごとに変えると、同じ値の色が飛び移ってちらつく）
  */
-export function filmStyle(u: VolumeUniforms, mesh: Grid, style: PlotStyle, lo: THREE.Vector3, hi: THREE.Vector3, mask: Mask | null): boolean {
+export function filmStyle(u: VolumeUniforms, mesh: Grid, style: PlotStyle, lo: THREE.Vector3, hi: THREE.Vector3, mask: Mask | null, hold = false): boolean {
   const mode = sightOf(style.view)
   // 4 次元以上の見方で写した格子は、画面の視線と格子の中の長さが合わないので使わない
   if (!mode || mesh.place || u.uComplex.value > 0.5) {
@@ -38,13 +38,18 @@ export function filmStyle(u: VolumeUniforms, mesh: Grid, style: PlotStyle, lo: T
     return false
   }
   const region = u.uRegion.value > 0.5
+  // 色の範囲（計算エンジンが、極でない山は頂上まで入れて決める）が格子の値を全部含むなら、極は無い
+  const all = region ? null : sortedValues(mesh)
+  const whole = !!all && all.length > 0 && u.uRange.value.x <= all[0] + 1e-6 * Math.abs(all[0]) && u.uRange.value.y >= all[all.length - 1] * (1 - 1e-6 * Math.sign(all[all.length - 1]))
   let got = ranges.get(mesh.values)
-  if (!got) ranges.set(mesh.values, (got = filmRanges(reader(mesh, region), mesh.n, u.uBoxMin.value.toArray(), u.uBoxMax.value.toArray())))
+  if (!got || got.whole !== whole || (got.coarse && !hold)) ranges.set(mesh.values, (got = { ...filmRanges(reader(mesh, region), mesh.n, u.uBoxMin.value.toArray(), u.uBoxMax.value.toArray(), whole, hold), whole, coarse: hold }))
   const own = style.paintRange
-  const range: [number, number] = mode === 'depth' ? [0, lo.distanceTo(hi)] : mode === 'max' && own && own[1] > own[0] ? [own[0], own[1]] : got[mode]
+  let range: [number, number] = mode === 'depth' ? [0, lo.distanceTo(hi)] : mode === 'max' && own && own[1] > own[0] ? [own[0], own[1]] : got[mode]
+  const last = films.get(u)
+  if (hold && last && last.mode === mode && !(mode === 'max' && own)) range = [Math.min(range[0], last.scale.range[0]), Math.max(range[1], last.scale.range[1])]
   const chosen = style.hidden?.mode === 'field' ? undefined : style.hidden?.colormap
   const map: ValueColormap = mode !== 'depth' && range[0] < 0 && range[1] > 0 ? 'signed' : (chosen ?? 'viridis')
-  const film = films.get(u) ?? { u: sightUniforms(u, lo.clone(), hi.clone()), mode, scale: { range, map }, mask: null }
+  const film = last ?? { u: sightUniforms(u, lo.clone(), hi.clone()), mode, scale: { range, map }, mask: null }
   films.set(u, film)
   film.mode = mode
   film.scale = { range, map, ...(style.valueColors ? { colors: style.valueColors } : {}) }

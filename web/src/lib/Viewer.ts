@@ -51,7 +51,7 @@ import { fitRange, heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { grainHit, grainMesh, pickGrains, type Grains } from './grains'
 import { createSolidMaterial, definedBounds, levelHit, openCorner, placeSheets, solidHit } from './solidMaterial'
-import { createShellMaterial, shellLevels, shellPlaces } from './shellMaterial'
+import { createShellMaterial, emptyLevel, shellLevels, shellPlaces } from './shellMaterial'
 import { crossOf } from './tripleSlices'
 import { valueUnit } from './volumeGradient'
 import { dropFilm, filmMaterial, filmScale, filmStyle, moveSheets, sheetFits, sheetMesh, type Mask } from './sightLayer'
@@ -8340,6 +8340,8 @@ export class Viewer {
     if (id >= 0) this.shellsOf.set(id, { key, levels })
     v.shells = levels.slice(0, 16)
     const places = v.u.uBandStep.value > 0 ? null : shellPlaces(v.shells, range)
+    const empty = emptyLevel(sortedValues(v.mesh), range)
+    v.u.uEmpty.value.set(empty?.base ?? 0, empty?.tol ?? -1)
     v.u.uUneven.value = places ? 1 : 0
     if (places) v.u.uShellPlaces.value.set(places)
     v.u.uShells.value.set(levels.slice(0, 16))
@@ -8389,7 +8391,7 @@ export class Viewer {
   /** 奥行きをまとめる見せ方なら、その材質の値を今の設定にして true */
   private filmNow(p: PlotObject, u: VolumeUniforms, mesh: NonNullable<MeshData['volume']>, style: PlotStyle): boolean {
     const d = this.domain
-    return !!d && filmStyle(u, mesh, style, new THREE.Vector3(d.xmin, d.ymin, d.zmin), new THREE.Vector3(d.xmax, d.ymax, d.zmax), this.sightMasks.get(this.idOf(p)) ?? null)
+    return !!d && filmStyle(u, mesh, style, new THREE.Vector3(d.xmin, d.ymin, d.zmin), new THREE.Vector3(d.xmax, d.ymax, d.zmax), this.sightMasks.get(this.idOf(p)) ?? null, this.holdRange?.() ?? false)
   }
   /** 行の id → 表示範囲の形の縁までの距離 */
   private sightMasks = new Map<number, Mask>()

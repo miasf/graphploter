@@ -7795,6 +7795,13 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       special = true
       at = toks[at] === "'" ? at + 1 : group(at + 1)
     }
+    // 像 g(X)・g(\{1,2\})・逆像 g^{-1}(\{3\}) は、すぐ後ろの引数まで。中身の文の括弧 \forall a\in A(a>0) とは、関係の有無と、集合らしさで見分ける
+    if (/^[A-Za-z]$/.test(t) || isNameCommand(t.slice(1))) {
+      const image = bracketSpan(toks, at, ['(', '['])
+      const inner = (image?.inner ?? []).filter((x) => !SPACES.has(x)).join('')
+      const setLike = /^([A-Z](_(\w|\{\w+\}))?|\\mathbb(\{[RQZN]\}|[RQZN]))$/.test(inner) || /^(\\left)?\\(\{|lbrace).*\\(\}|rbrace)$/.test(inner) || /^(\\left)?(\[|\\lbrack)[^=<>]*,[^=<>]*(\)|\]|\\rbrack)$/.test(inner)
+      if (image && setLike && skip(image.next) < toks.length && !['O', 'M', '\\Omega'].includes(t)) at = image.next
+    }
     // 行列の全体 M_2(\mathbb R)・M_{2,3}(\mathbb R)（文書 35 の DT2）
     const reals = t === 'M' && toks[at - 1] !== 'M' ? bracketSpan(toks, skip(at), ['(']) : null
     if (reals && /^\\mathbb\{?R\}?$/.test(reals.inner.join(''))) at = reals.next

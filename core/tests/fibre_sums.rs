@@ -222,7 +222,7 @@ fn claims_right() {
 fn laws_of_defined_quantities_right() {
     let k = rows::Sets::new().def("X∼U⦃-3,-2,-1,0,1,2,3⦄").def("Y=X^(2)-1");
     let text = k.read(" @prob(@cases(1,Y=3;0)) =((2)/(7))").unwrap();
-    assert!(text.starts_with("左辺: 値 0.285714（正確）、右辺: 0.285714"), "{text}");
+    assert!(text.starts_with("成り立つ（真）") && text.contains("0.285714（正確）"), "{text}");
     // 決めていない名前なら、分布の表の一部のまま
     let text = rows::Sets::new().read(" @prob(@cases(1,Z=1;0)) =((1)/(6))").unwrap();
     assert!(text.contains("分布の一部"), "{text}");
@@ -241,4 +241,31 @@ fn densities_at_folds_are_refused() {
         let k = rows::Sets::new().def(law).def(y);
         assert!(k.read(&format!("f_(Y)({at})")).is_ok(), "{y}");
     }
+}
+
+/// 像・逆像を動く ∀・∃ と、文字で動く逆像の個数（定義のまま）。真偽の対
+#[test]
+fn quantifiers_over_images_and_preimages() {
+    check(&[
+        (X, "@forall(y∈g(X)) @exists(x∈X) g(x)=y", "真"),
+        (X, "@forall(y∈g(X)) @exists(x∈X) g(x)=y+1", "偽"),
+        (X, "@forall(y∈g(X)) y<=8", "真"),
+        (X, "@forall(y∈g(X)) y<=7", "偽"),
+        (X, "@exists(y∈g(X)) y=3", "真"),
+        (X, "@exists(y∈g(X)) y=4", "偽"),
+        (X, "@forall(x∈g^(-1)(⦃3⦄)) x^(2)=4", "真"),
+        (X, "@forall(x∈g^(-1)(⦃3⦄)) x=2", "偽"),
+        (X, "@exists(x∈X∩g^(-1)(⦃3⦄)) x=-2", "真"),
+        (X, "@exists(x∈X∩g^(-1)(⦃3⦄)) x=1", "偽"),
+        (X, "@sumset(y; y∈g(X)) {count} (g^(-1)(⦃y⦄)∩X)=7", "真"),
+        (X, "@sumset(y; y∈g(X)) {count} (g^(-1)(⦃y⦄)∩X)=6", "偽"),
+        // 区間の像・逆像
+        ("f(x)=x^(2)", "@forall(y∈f([-1,2])) y<=4", "真"),
+        ("f(x)=x^(2)", "@forall(y∈f([-1,2])) y>0", "偽"),
+        ("f(x)=x^(2)", "@forall(x∈f^(-1)([0,4])) abs(x)<=2", "真"),
+        ("f(x)=x^(2)", "@forall(x∈f^(-1)([0,4])) x>=0", "偽"),
+        // 名前を変えた例: 束縛の文字が引数と同じでも、ほかの束縛とぶつかっても
+        ("A=⦃1,2,3⦄ ; h(t)=2t+1", "@forall(t∈h(A)) @exists(s∈A) t=2s+1", "真"),
+        ("A=⦃1,2,3⦄ ; h(t)=2t+1", "@forall(t∈h(A)) t<7", "偽"),
+    ]);
 }
