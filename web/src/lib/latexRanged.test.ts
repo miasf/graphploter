@@ -45,6 +45,13 @@ check(R`\exists a,b\left(a+b=1\land ab=\frac14\right)`, '@exists(a)@exists(b)a+b
 check(R`\exists y,x\left(y+1\right)=1`, '@exists(y)x(y+1)=1')
 
 // 区切り無しで続く絶対値の文
+// 比例の定数は実数、番号として使う文字は整数
+check(R`\exists k>0,\ x=ky`, '@exists(k∈(0,∞))x=ky')
+check(R`\exists k>0,\ x=2^k`, '@exists(k∈ℤ∩(0,∞))x=2^(k)')
+check(R`\exists m>0,\ a_m=0`, '@exists(m∈ℤ∩(0,∞))a_(m)=0')
+check(R`\exists k>0,\ f\left(k\right)=0`, '@exists(k∈ℤ∩(0,∞))f(k)=0')
+check(R`\exists n>0,\ x=ny`, '@exists(n∈ℤ∩(0,∞))x=ny')
+check(R`\forall k>0,\ x<ky`, '@forall(k∈ℤ∩(0,∞))x<ky')
 check(R`\exists N\ \forall n\ge N\ \left|\frac{1}{n}\right|<\varepsilon`, '@exists(N∈ℤ)@forall(n∈ℤ∩[N,∞))abs(((1)/(n)))<{varepsilon}')
 check(R`\forall n>N\left|a_n-L\right|<\varepsilon`, '@forall(n∈ℤ∩(N,∞))abs(a_(n)-L)<{varepsilon}')
 check(R`\forall x>1\ x^2>1`, '@forall(x∈(1,∞))x^(2)>1')

@@ -48,7 +48,7 @@ const COORDS: [&str; 4] = ["x", "y", "z", "w"];
 // ---------------------------------------------------------------------------
 
 /// r×c の行列の全体 `ℝ^(2×2)`・`M_2(ℝ)`・`M_(2,3)(ℝ)` の大きさ
-fn whole(text: &str) -> Option<(usize, usize)> {
+pub(crate) fn whole(text: &str) -> Option<(usize, usize)> {
     let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     let sizes = |s: &str, at: char| -> Option<(usize, usize)> {
         let mut it = s.split(at).map(|v| v.parse::<usize>().ok().filter(|n| (1..=9).contains(n)));

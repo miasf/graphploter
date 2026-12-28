@@ -405,7 +405,9 @@ fn candidate(src: &str, row: &str, params: &Params) -> Option<Candidate> {
         ('t', paths, true)
     } else {
         let g = lines.iter().rev().find_map(|l| sides(l).filter(|(l, r)| *l == "y" && !has(r, 'y') && !has(r, 'z')))?.1;
-        (unknown == ['y']).then(|| ('x', vec![('y', g.to_string())], false))?
+        // y(x)=… と名前を付けて決めた関数なら、違うときも言う（y=… の行は、別の曲線かもしれない）
+        let named = lines.iter().any(|l| l.split_once('=').is_some_and(|(h, b)| h.trim() == "y(x)" && b.trim() == g.trim()));
+        (unknown == ['y']).then(|| ('x', vec![('y', g.to_string())], named))?
     };
     let put = |text: &str| -> Option<String> {
         let chars: Vec<char> = text.chars().collect();

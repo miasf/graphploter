@@ -186,6 +186,10 @@ impl Expr {
             Expr::Apply { name, primes, args } => {
                 Expr::Apply { name: name.clone(), primes: *primes, args: args.iter().map(|a| a.substitute(f)).collect() }
             }
+            Expr::Op { op, args } if op == "sumset" || op == "prodset" => {
+                let args = crate::bound::apart_from(args, f);
+                Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() }
+            }
             Expr::Op { op, args } => Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() },
             Expr::Matrix { rows, cols, items } => {
                 Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|a| a.substitute(f)).collect() }
@@ -485,6 +489,8 @@ pub const SPECIAL_SUBS: &[(&str, bool, bool, usize, Func, &str)] = &[
     ("T", true, false, 1, Func::ChebyshevT, "チェビシェフ多項式"),
     ("U", true, false, 1, Func::ChebyshevU, "第 2 種チェビシェフ多項式"),
     ("H", true, false, 1, Func::HermiteH, "エルミート多項式"),
+    // 先頭の係数が 1 のほう（正規分布の重み）。式は [`probabilist_hermite`] が作る
+    ("He", true, false, 1, Func::HermiteH, "エルミート多項式（先頭の係数が 1 のほう。正規分布の重み）"),
     ("L", true, false, 1, Func::LaguerreL, "ラゲール多項式"),
     ("P", true, false, 1, Func::LegendreP, "ルジャンドル多項式"),
     ("Y", true, true, 2, Func::SphericalHarmonicY, "球面調和関数"),
@@ -497,6 +503,41 @@ pub const SPECIAL_SUBS: &[(&str, bool, bool, usize, Func, &str)] = &[
 /// [`SPECIAL_SUBS`] の行
 pub fn special_sub(name: &str, sub: bool, sup: bool, args: usize) -> Option<(Func, &'static str)> {
     SPECIAL_SUBS.iter().find(|s| s.0 == name && s.1 == sub && s.2 == sup && s.3 == args).map(|s| (s.4, s.5))
+}
+
+/// $He_n(x)$ の式: 次数が数なら整数の係数の多項式、文字なら $2^{-n/2}H_n(x/\sqrt2)$
+pub(crate) fn probabilist_hermite(n: &Expr, x: &Expr) -> Expr {
+    let bin = |op, a, b| Expr::Bin(op, Box::new(a), Box::new(b));
+    match n {
+        Expr::Num(k) if (0.0..=20.0).contains(k) && k.fract() == 0.0 => {
+            // 係数 (−1)^j n!/(j! (n−2j)! 2^j)
+            let k = *k as u32;
+            let mut out: Option<Expr> = None;
+            let mut c = 1.0;
+            for j in 0..=k / 2 {
+                let power = k - 2 * j;
+                let term = match power {
+                    0 => Expr::Num(c),
+                    p => {
+                        let v = if p == 1 { x.clone() } else { bin(BinOp::Pow, x.clone(), Expr::Num(f64::from(p))) };
+                        if c == 1.0 { v } else { bin(BinOp::Mul, Expr::Num(c), v) }
+                    }
+                };
+                out = Some(match out {
+                    None => term,
+                    Some(e) => bin(if j % 2 == 1 { BinOp::Sub } else { BinOp::Add }, e, term),
+                });
+                c = (c * f64::from(power) * (f64::from(power) - 1.0) / f64::from(2 * (j + 1))).round();
+            }
+            out.unwrap_or(Expr::Num(1.0))
+        }
+        _ => {
+            let two = || Expr::Num(2.0);
+            let scale = bin(BinOp::Pow, two(), Expr::Neg(Box::new(bin(BinOp::Div, n.clone(), two()))));
+            let at = bin(BinOp::Div, x.clone(), Expr::Call(Func::Sqrt, vec![two()]));
+            bin(BinOp::Mul, scale, Expr::Call(Func::HermiteH, vec![n.clone(), at]))
+        }
+    }
 }
 
 /// [`SUBCALL`] の節の中身
@@ -2249,6 +2290,12 @@ impl Parser<'_> {
             // 番号が数の F_5(x)・a_5(2, 3) も（字句は F5・a5 の 1 つの名前にする）
             if !digits.is_empty() && digits.len() < 15 && digits.bytes().all(|b| b.is_ascii_digit()) {
                 if let Some(call) = self.indexed_call(&head.to_string(), &Expr::Num(digits.parse::<u64>().unwrap_or(0) as f64))? {
+                    return Ok(call);
+                }
+            }
+            // He_3(x)（字句は He3 の 1 つの名前）
+            if let Some(d) = name.strip_prefix("He").filter(|d| !d.is_empty() && d.len() < 4 && d.bytes().all(|b| b.is_ascii_digit())) {
+                if let Some(call) = self.special_sub_call("He", Some(Expr::Num(d.parse::<u64>().unwrap_or(0) as f64))) {
                     return Ok(call);
                 }
             }
@@ -5536,7 +5583,14 @@ pub fn definition_head(src: &str) -> Option<(String, Vec<String>)> {
             _ => return None,
         }
     }
-    (toks.get(k + 2)?.tok == Tok::Rel(Rel::Eq)).then(|| (name.clone(), args))
+    if toks.get(k + 2)?.tok != Tok::Rel(Rel::Eq) {
+        return None;
+    }
+    // 命令の値の等式 `{perm}(A)=10`: 右辺に引数の文字が無ければ、命令と同じ名前の関数を決める行でなく、値を確かめる主張
+    if crate::views::named(name) && !toks[k + 3..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if args.contains(v))) {
+        return None;
+    }
+    Some((name.clone(), args))
 }
 
 #[cfg(test)]

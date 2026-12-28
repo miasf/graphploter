@@ -5,6 +5,9 @@
 // - 商だけの行 X/∼・X/R（下付きの無い [1]=[2]・q(x)=[x] が、どの関係の類かを決める）
 // - 商の上の写像 f̄([x])=f(x)（ほかの行の f̄([2]) を決める）
 // - 経路の範囲だけの行 0≤t≤1（別の行の C(t)=(1+i)t の範囲。∫_C が使う。読む側は core/src/textbook/paths.rs。[`isRangeRow`]。積分の行にだけ渡す）
+// - 乱数の分布を決める行 f_{X,Y}(x,y)=x+y（0≤x,y≤1。[`isLawRow`]。名前 X を使う行が読む。同じ X を決める行が 2 つあれば、どちらも渡して食い違いを言う）
+
+import { isLawRow } from './viewNames.ts'
 
 /** はり合わせの行（X∼N(0,1) のような乱数の宣言は、左が大文字） */
 const GLUING = /^\s*[^\sA-Z⇔⇒∧∨¬@/=∈∣[<>≠~][^⇔⇒∧∨¬@=∈∣[<>≠~]*∼[^⇔⇒∧∨¬@=∈∣[<>≠~]*$/
@@ -63,10 +66,11 @@ const INCLUSION = /^\s*@inclusion\(/
 
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
 export function isCompanionRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source))
+  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || isLawRow(source))
 }
 
 /** 上の行が変わったら計算し直す行か（LaTeX） */
 export function readsCompanions(latex: string): boolean {
-  return /\\sim(?![A-Za-z])|\[|\\lbrack/.test(latex) || /(?:\\iota|[ij])\s*\^\s*\{?\s*(?:\\ast|\\star|\*)/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex)
+  // 大文字 1 つの名前（乱数 X の分布を決める行を使う E[X]・P(X≤1)・Y=X^2）
+  return /\\sim(?![A-Za-z])|\[|\\lbrack|(?<![A-Za-z\\])[A-Z](?![A-Za-z])/.test(latex) || /(?:\\iota|[ij])\s*\^\s*\{?\s*(?:\\ast|\\star|\*)/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex)
 }

@@ -96,6 +96,12 @@ fn judge(a: &[Expr], b: &[Expr], params: &Params) -> Verdict {
     if a.is_empty() || b.is_empty() {
         return Verdict::Known(true, "決まった値（乱数の無い量）は、どの乱数とも独立です".into());
     }
+    if let Some((yes, why)) = given::independent(&a, &b, params) {
+        return Verdict::Known(yes, why);
+    }
+    if a.iter().chain(&b).any(given::involved) && a.iter().chain(&b).any(|e| nodes(e).is_none()) {
+        return Verdict::Open("同時密度と、別々の密度の積が違う点が見つからず、同じ式だとも確かめられません".into());
+    }
     let used = |v: &[Expr]| v.iter().map(nodes).collect::<Option<Vec<_>>>().map(|n| n.concat());
     let (Some(p), Some(q)) = (used(&a), used(&b)) else {
         return Verdict::Open("ほかの乱数で決まる母数・過程の値などが入っています。宣言した乱数の式だけなら調べられます".into());

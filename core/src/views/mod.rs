@@ -46,6 +46,7 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod amoebas;
 pub(crate) mod axioms;
 pub(crate) mod bands;
 pub(crate) mod braids;
@@ -68,8 +69,12 @@ pub(crate) mod decompose;
 pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
+mod partial_sums;
+mod ranged_points;
 pub(crate) mod exterior;
+pub(crate) mod fibres;
 pub mod evolve;
+pub(crate) mod expansion;
 pub mod families;
 pub(crate) mod form_pictures;
 pub(crate) mod forms;
@@ -80,6 +85,7 @@ pub(crate) mod integral_sets;
 pub(crate) mod picked;
 pub mod family;
 pub(crate) mod finite_topology;
+mod infinite_topology;
 pub mod frame;
 pub(crate) mod general;
 pub mod grid;
@@ -103,14 +109,17 @@ pub(crate) mod matrix_rows;
 pub(crate) mod principal;
 mod scatter;
 pub(crate) mod product_integral;
+pub(crate) mod products;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub(crate) mod map_checks;
 pub(crate) mod mappings;
 pub mod measure;
+pub(crate) mod histories;
 pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
+pub(crate) mod kernel;
 pub(crate) mod landau;
 pub(crate) mod approach;
 pub(crate) mod neighborhood;
@@ -171,6 +180,7 @@ pub(crate) fn line_ends(s: &crate::parser::SetE, params: &crate::eval::Params) -
 }
 pub(crate) mod setmath;
 pub mod signal;
+pub(crate) mod ray_depth;
 pub mod slice_point;
 pub mod spread;
 pub mod states;
@@ -180,6 +190,7 @@ pub mod subspaces;
 pub(crate) mod singular;
 pub(crate) mod support;
 pub(crate) mod supremum;
+pub(crate) mod symmetry;
 pub mod surface_geometry;
 pub mod table;
 pub(crate) mod point_letters;
@@ -211,6 +222,11 @@ mod unfold;
 /// 名前で始まる行 `act(S, f)`（行の全体がこの形のとき）: 名前, 機能（ファイルの名前。[`Scene::feature`]）, 関数。`No` なら今までの道
 pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("viewprobe", "probe", probe::row),
+    // 複素数の等式の、対数・偏角の平面での像（`amoebas::open` が先に `@amoeba(番号)` に替える。利用者が同じ名前を決めた行だけがここへ来る）
+    ("amoeba", "amoebas", amoebas::row),
+    ("coamoeba", "amoebas", amoebas::row),
+    ("dominant", "amoebas", amoebas::row),
+    ("termpolygon", "amoebas", amoebas::row),
     ("orbit", "steps", steps::orbit),
     ("descent", "steps", steps::descent),
     ("act", "act", act::row),
@@ -245,6 +261,10 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("jordanblocks", "canonical", canonical::row),
     ("gershgorin", "canonical", canonical::row),
     ("neumann", "canonical", canonical::row),
+    // 対称性での分け方
+    ("parts", "symmetry", symmetry::row),
+    ("pauli", "symmetry", symmetry::row),
+    ("powersum", "symmetry", symmetry::row),
     // ブール代数とその拡張（文書 32）
     ("cube", "cube", cube::cube),
     ("walsh", "walsh", walsh::walsh),
@@ -258,6 +278,9 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("bdd", "waveform", waveform::bdd),
     // 置換だけの行（文書 35 の DT1。`textbook/permutations.rs` が作る）
     ("permutation", "permutation", permutation::single),
+    // ルンゲ・クッタの表の次数・三角形の網の上の流れの残りの次元（`expansion.rs`）
+    ("rkorder", "expansion", expansion::order_row),
+    ("hodge", "expansion", expansion::mesh_row),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -268,12 +291,24 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 無限の直積・逆極限・「コンパクト」の言葉の行。言葉か直積・列の記号が無ければすぐ帰る
+    ("infinite_topology", infinite_topology::row),
+    // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
+    ("amoebas", amoebas::row),
+    // 解の行にできない積分方程式・積分核の固有値の行 `@inteq(番号)`（`textbook/fredholm.rs` が作る。無ければすぐ帰る）
+    ("kernel", kernel::row),
+    // 番号 2 つの関数の定義 ψ_{j,k}(x)=…（`textbook/two_indices.rs`。形が違えばすぐ帰る）
+    ("two_indices", crate::textbook::two_indices::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
+    // 道の反復積分（`@iterint(…)`・`sig(X)`）と、入力が並びの遅れの積（`@pastof(…)`）。命令が無ければすぐ帰る
+    ("histories", histories::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
+    // U′ = A(t)U・決めていない f の y″ = f′f・関数の名前だけの流れの等式など（`expansion.rs`。記号が無ければすぐ帰る）
+    ("expansion", expansion::row),
     // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）
     ("braids", braids::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
@@ -292,6 +327,12 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_values", matrix_values::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // 回数が文字の行列の累乗 A^n と、その等式。大文字か括弧で始まる「…^(n)」でなければすぐ帰る
+    ("symmetry", symmetry::shear::row),
+    // 括弧の累乗のある多項式の等式が恒等式なら、注を足すだけ（いつも今までの道へ）
+    ("symmetry", symmetry::identity),
+    // 構造定数で決めた積の行 `@products(番号)`（`products::open` が作る。無ければすぐ帰る）
+    ("products", products::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
     ("exterior", exterior::row),
     // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）
@@ -325,6 +366,10 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 成分が微分形式の行列（文書 39 の WF7）。1 つの形式の行より先に
     ("matrix_forms", matrix_forms::row),
     ("forms", forms::row),
+    // 範囲を後ろに書いた、値が点の和・関数 Σ P_i B_i(t) (0≤t≤1)
+    ("ranged_points", ranged_points::row),
+    // 媒介変数だけの、点どうしの等式の反例
+    ("parameter_points", crate::discrete::parameter_points::row),
     ("lagrange", lagrange::row),
     ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
@@ -461,6 +506,8 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("sde", sde::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),
+    // 行列の微分方程式 U′ = A(t)U の U(t)（連立の系の状態より先に）
+    ("expansion", expansion::claim),
     ("states", states::claim),
     ("grid", grid::claim),
     ("steps", steps::claim),
@@ -524,6 +571,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
     ("absorbtime", chain::values::absorb_time),
+    // 見えない状態の列: 前向きの和・観測の全部で分かる確率・一番起きやすい道
+    ("forward", chain::hidden::forward),
+    ("posterior", chain::hidden::posterior),
+    ("viterbi", chain::hidden::viterbi),
     // ブール代数とその拡張（文書 32）
     ("Inf", cube::influence),
     ("anf", cube::anf),
@@ -533,22 +584,39 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("Stab", walsh::stability),
     ("luk", fuzzy::luk),
     ("entropy", edge_bits::entropy),
+    // 三角形の網の接続行列（`expansion/mesh.rs`）
+    ("incidence", expansion::incidence),
+    ("hodge", expansion::left_over),
+    // ルンゲ・クッタの表の次数（`expansion/trees.rs`）
+    ("rkorder", expansion::order_value),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
+    // 道の反復積分・道のつなぎ・逆向き（`histories/paths.rs`）
+    ("sig", histories::paths::sig),
+    ("concat", histories::paths::concat),
+    ("reverse", histories::paths::reverse),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 番号が式の単位ベクトル e_i と、全部 1 のベクトル（`textbook/index_rows.rs` が次元を決めて作る）
+    // ベッセル関数の零点 j_{m,k}（`textbook/two_indices.rs` が作る）
+    ("jzero", crate::textbook::two_indices::zero),
     ("unitvec", index_rows::unit_vector),
     ("onesvec", index_rows::ones_vector),
     // p 進の絶対値と付値（文書 42 の ST9）
     ("padicabs", unbounded::padic::norm),
     ("valuation", unbounded::padic::count),
+    // 積分方程式の近似の解の値（`textbook/fredholm.rs` が作る）
+    ("nearsol", crate::textbook::fredholm::near),
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
+    // キュムラント κ_3(X)・κ(X,Y,Z)（`random/cumulant.rs`）と、0・1 の乱数の ⊕（`random/exclusive.rs`）
+    ("cumulant", random::cumulant),
+    ("cumulantof", random::cumulant_of),
+    ("xorof", random::xor),
     ("meangiven", random::given_mean),
     ("vargiven", random::given_var),
     // 密度 f_X(x)・f_{X,Y}(x,y)・f_{Y∣X}(y∣x)・f_{X∣X>1}(x)（`random/shorthand.rs` が書き直す）
@@ -661,6 +729,11 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("strat", stochastic::strat),
     ("dtint", stochastic::dtint),
     ("qvar", stochastic::qvar),
+    // ∫_{s<t} dX¹ dX²（`iteratedText.ts` が作る）
+    (histories::paths::WHOLE, histories::paths::whole),
+    (histories::paths::BETWEEN, histories::paths::between),
+    // 並びの 1 番目より前を 0 とした項 u_(t-i)（`textbook/iterated.rs` が作る）
+    (histories::lags::PAST, histories::lags::past),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
@@ -670,7 +743,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increm
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("complexrow", complex_row::answer), ("complexshadow", crate::complex_shadow::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("conditions", conditions::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("complexrow", complex_row::answer), ("complexshadow", crate::complex_shadow::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer), ("raydepth", ray_depth::answer), ("sightmask", ray_depth::mask)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -717,7 +790,7 @@ pub fn named(name: &str) -> bool {
 
 /// 添字を取る命令 $\operatorname{Inf}_x(f)$・$\operatorname{Stab}_{1/2}(f)$（[`CALLS`] の名前）。添字は、関数の引数の頭に入る:
 /// `Inf_x(f)` は `[x, f]`、`Inf(f)` は `[f]`
-const SUBSCRIPTED: &[&str] = &["Inf", "Stab", "gramschmidt", "orthogonalize", "qr", "svd", "polardec", "polar", "proj"];
+const SUBSCRIPTED: &[&str] = &["Inf", "Stab", "gramschmidt", "orthogonalize", "qr", "svd", "polardec", "polar", "proj", "sig"];
 
 /// 字句の名前が添字を取る命令なら、その命令と、名前に付いて届いた添字（`Inf1` → `1`・`Stab_rho` → `rho`。`{Inf}_(x)` の `Inf` なら無し）
 pub fn subscripted(name: &str) -> Option<(&'static str, Option<&str>)> {
@@ -1254,6 +1327,8 @@ struct Context {
 
 thread_local! {
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+    /// 画面の欄の、媒介変数の範囲（[`param_range`]）
+    static PARAM_BOX: RefCell<Vec<(String, f64, f64)>> = const { RefCell::new(Vec::new()) };
     /// 書き直した文・重ねる行の元の文を、今までの道で読んでいる間（機能に二度見せない）
     static PASSED: Cell<bool> = const { Cell::new(false) };
     /// 今読んでいる行の、= の左の文（[`indexed_by`]）
@@ -1270,6 +1345,16 @@ impl Drop for Entered {
         CONTEXT.with(|c| *c.borrow_mut() = None);
         PASSED.with(|p| p.set(false));
     }
+}
+
+/// 画面の欄の、媒介変数の範囲を覚える（`lib.rs` の `plot`。次に呼ぶまで効く）
+pub(crate) fn set_param_box(ranges: &[(String, f64, f64)]) {
+    PARAM_BOX.with(|b| *b.borrow_mut() = ranges.to_vec());
+}
+
+/// 媒介変数 `name` の範囲: 行に書いた範囲、無ければ画面の欄
+pub(super) fn param_range(name: &str) -> Option<(f64, f64)> {
+    crate::expand::param_range(name).or_else(|| PARAM_BOX.with(|b| b.borrow().iter().find(|r| r.0 == name).map(|r| (r.1, r.2)))).filter(|(a, b)| a < b && a.is_finite() && b.is_finite())
 }
 
 /// 行を読む前に、表示範囲・⚙ の値などを置く
@@ -1417,8 +1502,25 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
+    // 解いた積分方程式の行（核・くり返しの図は ⚙）
+    (feature, shaped) = kernel::decorate(&row, feature, shaped)?;
+    // 行列と流れの展開（views/expansion.rs）: ⚙ で入れた行だけ、その行の絵に替える
+    if expansion::wanted(&row) {
+        (feature, shaped) = expansion::attach(&row, feature, shaped)?;
+    }
+    // 有限和の展開を 1 項ずつ見る（views/partial_sums.rs）: ⚙ で入れた行だけ
+    if partial_sums::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "partial_sums";
+        }
+        shaped = partial_sums::attach(&row, shaped);
+    }
+    // 像の 1 点に来る元の点（views/fibres.rs）: ボタンと、⚙ で入れた行の矢印の図
+    (feature, shaped) = fibres::attach(&row, feature, shaped);
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
+    // 順序と履歴の展開（項ごとに開く図）のボタンと図（views/histories.rs）
+    (feature, shaped) = histories::decorate(&row, feature, shaped)?;
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {

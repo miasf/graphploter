@@ -15,6 +15,9 @@
 //! | [`rate`] | 距離微分 $\lvert\dot\gamma\rvert(t)$ と、その定義の極限 |
 //! | [`moving`] | 時刻 $t$ だけの微分・積分・極限の等式、決まっていない関数の微分の規則の等式 |
 //! | [`ahead`] | ほかの段より先に読む行（[`nilpotent`]・汎関数の定義の極限など） |
+//! | [`formal`] | 多項式の環の元と宣言した $f\in\mathbb F_p[X]$ の形式微分 |
+//! | [`strict`] | 2 つの点を動かす差の商 $\lim_{(u,v)\to(a,a),\,u\ne v}\frac{f(u)-f(v)}{u-v}$ |
+//! | [`alike`] | 引数を略した 1 変数の導関数 $\dot y$・$\frac{dy}{dt}$・$D_ty$・$\partial_ty$・$y_t$・$y'$ |
 //! | [`nilpotent`] | 何乗かで 0 になる文字 $\varepsilon$（二重数）の計算 $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ |
 //! | [`kept`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
 //! | [`matrix_images`] | 行列の集合の像 $f(S)$・$\{XH+HX\mid X\in S\}$ |
@@ -59,6 +62,7 @@ use crate::textbook::{Read, Sheet};
 mod bare;
 pub(crate) mod numbered;
 mod ahead;
+mod alike;
 pub(crate) mod along;
 mod calc;
 mod chain;
@@ -67,6 +71,7 @@ mod direction;
 mod distribution;
 pub(crate) mod fields;
 mod flow;
+mod formal;
 mod formula;
 mod functional;
 mod held;
@@ -94,6 +99,7 @@ mod slope;
 mod spelled;
 mod squeeze;
 pub(crate) mod spectral;
+pub(crate) mod strict;
 pub(crate) mod subgradient;
 mod supports;
 mod total;
@@ -312,6 +318,16 @@ pub(crate) fn with_definitions<T>(sheet: &Sheet, f: impl FnOnce() -> T) -> T {
     crate::expand::isolated(|| {
         let _defs = crate::expand::install(crate::expand::Defs::parse(&sheet.lines.join("\n"), sheet.params));
         f()
+    })
+}
+
+/// 決めた関数の微分 `@diff(p) H(q,p)` を済ませた式の文。スライダーの文字は文字のまま残す
+pub(crate) fn worked(text: &str, sheet: &Sheet) -> Option<String> {
+    with_definitions(sheet, || {
+        let none = crate::eval::Params::default();
+        let calc = calc::Calc::new(&none, std::collections::BTreeSet::new());
+        let t = calc.neat(&formula::read(text, &calc).ok()?);
+        if t.has_division_by_zero() { None } else { calc.engine(&t) }
     })
 }
 

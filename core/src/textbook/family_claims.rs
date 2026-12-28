@@ -8,7 +8,8 @@
 //! - 前の段から決める列 $F_{n+1}(x)=1+\int_0^xF_n$ は、初めの段の文と、$F_n(0)$ に主張の右辺を入れて 1 段進めた文の「かつ」（数学的帰納法）。
 //!   1 段進めた式に前の段が残れば（その点だけでは決まらない列）、そのまま断る
 //!
-//! に直す。集合の族の 1 つ $H_3=\{1,2,3\}$（$H_n$ を決めてあるとき）も、2 つ目の定義でなく等しさの主張
+//! に直す。番号を数で書いた 1 つ $P_2(x)=\frac{3x^2-1}2$（[`member_note`]）は、描く定義のまま、番号の式と同じかを添える。
+//! ∀・∃ の文の中の $P_2(x)$ は番号の式に開く（[`members`]）。集合の族の 1 つ $H_3=\{1,2,3\}$（$H_n$ を決めてあるとき）も、2 つ目の定義でなく等しさの主張
 
 use super::{Read, Sheet};
 use crate::generic::body::written;
@@ -329,7 +330,184 @@ pub(super) fn term(name: &str, i: &str, sheet: &Sheet) -> Option<String> {
     if let [one] = found.as_slice() { Some(format!("({one})")) } else { None }
 }
 
+/// 開いた文の長さの限り（前の段を何度も使う漸化式）
+const LONGEST: usize = 4000;
+
+/// 文の中の `P_2(x)`・`P_(2)(x)` の呼び出し（番号が数のもの）。`at` は名前の始まり
+fn fixed(text: &str, at: usize) -> Option<(i64, Call)> {
+    let rest = &text[at..];
+    let sub = rest.find('_')?;
+    let name = name_of(&rest[..sub])?;
+    let more = &rest[sub + 1..];
+    let (index, used) = if more.starts_with('(') {
+        let close = matching(more)?;
+        (more[1..close].to_string(), close + 1)
+    } else {
+        let digits = more.len() - more.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        (more[..digits].to_string(), digits)
+    };
+    let k = whole(&index)?;
+    let open = sub + 1 + used + (more[used..].len() - more[used..].trim_start().len());
+    rest[open..].starts_with('(').then_some(())?;
+    let end = open + matching(&rest[open..])?;
+    Some((k, Call { name, index, args: split(&rest[open + 1..end], |c| c == ',').into_iter().map(|a| a.trim().to_string()).collect(), end: at + end + 1 }))
+}
+
+/// 番号の文 `3`・`(3)-1` の値（足し算と引き算だけ）
+fn whole(text: &str) -> Option<i64> {
+    let t: String = text.chars().filter(|c| !matches!(c, '(' | ')' | ' ')).collect();
+    (!t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | '-'))).then_some(())?;
+    t.replace('-', "+-").split('+').filter(|p| !p.is_empty()).try_fold(0i64, |s, p| s.checked_add(p.parse().ok()?))
+}
+
+/// 段 `k` の、引数を入れた値を、番号の式と漸化式だけで書いた文。`own` の行（確かめる行）は使わない
+fn stage(name: &str, k: i64, args: &[String], sheet: &Sheet, own: &str, depth: usize) -> Option<String> {
+    if depth > 12 {
+        return None;
+    }
+    let known = rules(name, sheet);
+    let is_own = |r: &Rule| own.split_once('=').is_some_and(|(h, b)| b.trim() == r.body && whole(&r.call.index).is_some() && h.contains(&r.call.index));
+    let first = known.iter().find(|r| whole(&r.call.index) == Some(k) && !is_own(r));
+    let (rule, body) = match first {
+        Some(r) => (r, r.body.clone()),
+        None => {
+            let r = known.iter().find(|r| step(&r.call.index).is_some())?;
+            let (v, shift) = step(&r.call.index)?;
+            let n = k - shift;
+            // 前の段を使う式は、始めの段の先だけ
+            let least = known.iter().filter(|r| !is_own(r)).filter_map(|r| whole(&r.call.index)).min();
+            if r.body.contains(&format!("{}_", written(name))) && least.is_none_or(|l| k < l) || n < 0 {
+                return None;
+            }
+            (r, super::two_indices::numbered(&crate::generic::Scan::new(&r.body)?, &[(v.to_string(), n.to_string())]))
+        }
+    };
+    let body = opened_calls(&body, name, sheet, own, depth + 1)?;
+    (rule.call.args.len() == args.len()).then_some(())?;
+    let same = rule.call.args.iter().zip(args).all(|(a, b)| a.trim() == b.trim());
+    match (same, rule.call.args.as_slice(), args) {
+        (true, ..) => Some(body),
+        // 微分・積分の文字にもなっている引数は、式を作ってから値を入れる
+        (_, [a], [b]) if body.contains('@') => Some(format!("@at(({body}),{},({b}))", name_of(a)?)),
+        (_, [a], [b]) => put(&body, &name_of(a)?, b),
+        _ => None,
+    }
+    .filter(|t| t.len() < LONGEST)
+}
+
+/// `text` の中の、番号が数の `name` の呼び出しを、段の式に。1 つでも開けなければ None
+fn opened_calls(text: &str, name: &str, sheet: &Sheet, own: &str, depth: usize) -> Option<String> {
+    let head = format!("{}_", written(name));
+    let (mut out, mut from) = (String::new(), 0);
+    while let Some(at) = text[from..].find(&head).map(|k| k + from) {
+        let inside = text[..at].ends_with(|c: char| c.is_ascii_alphabetic() && !text[..at].ends_with(|c: char| c.is_ascii_digit()) || c == '_' || c == '{');
+        let whole_word = text[..at].chars().rev().take_while(|c| c.is_ascii_alphabetic()).count() > 1;
+        if inside && whole_word {
+            out.push_str(&text[from..at + head.len()]);
+            from = at + head.len();
+            continue;
+        }
+        let (k, c) = fixed(text, at)?;
+        out.push_str(&text[from..at]);
+        out.push_str(&format!("({})", stage(name, k, &c.args, sheet, own, depth)?));
+        from = c.end;
+        (out.len() < LONGEST).then_some(())?;
+    }
+    Some(out + &text[from..])
+}
+
+/// ∀・∃ の文の中の、番号を数で書いた $P_2(x)$ を、番号の式 $P_n(x)=\dots$ に開く（その段を決めた行がほかにあれば、そのまま）
+fn members(line: &str, sheet: &Sheet) -> Option<String> {
+    let line = line.trim();
+    ["@forall(", "@exists("].iter().any(|q| line.starts_with(q)).then_some(())?;
+    let mut now = line.to_string();
+    let mut names: Vec<String> = sheet.others.iter().filter_map(|l| call(l.trim(), 0).filter(|c| plain(c) && step(&c.index).is_some())).map(|c| c.name).collect();
+    names.sort();
+    names.dedup();
+    for name in names {
+        if !now.contains(&format!("{}_", written(&name))) {
+            continue;
+        }
+        if let Some(t) = opened_calls(&now, &name, sheet, "", 0) {
+            now = t;
+        }
+    }
+    (now != line).then_some(now)
+}
+
+/// 番号の式 $P_n(x)=\dots$ がほかの行にあるときの、番号を数で書いた定義の行 $P_2(x)=\frac{3x^2-1}2$
+#[derive(Clone)]
+struct Member {
+    /// 左辺（空白なし）
+    head: String,
+    /// 見せる名前と引数
+    shown: String,
+    each: String,
+    /// どの引数でも番号の式と同じ、の文
+    text: String,
+    /// 答えた文（スライダーの値ごと）
+    answer: Option<(String, Option<String>)>,
+}
+
+thread_local! {
+    static MEMBERS: std::cell::RefCell<Vec<Member>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn compact(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// [`Member`] の行なら、番号の式を開いた文を覚える（答えるのは、描くときの [`member_note`]）
+fn remember_member(line: &str, sheet: &Sheet) -> Option<()> {
+    let line = line.trim();
+    let (at, _) = outside(line, |c| c == '=').first().copied()?;
+    let (left, right) = (line[..at].trim(), line[at + '='.len_utf8()..].trim());
+    let (k, c) = fixed(left, 0).filter(|(_, c)| c.end == left.len())?;
+    let head = compact(left);
+    let mut old = None;
+    MEMBERS.with(|m| m.borrow_mut().retain(|m| m.head != head || { old = Some(m.clone()); false }));
+    (!right.is_empty() && plain(&c) && outside(right, |c| "=,<>≤≥∈∣".contains(c)).is_empty()).then_some(())?;
+    // 始めの段の行（その段を、ほかの行の番号の式が決めていない）は、ここで None
+    let body = stage(&c.name, k, &c.args, sheet, line, 0)?;
+    let every: String = c.args.iter().map(|a| format!("@forall({a}∈ℝ) ")).collect();
+    let each = c.args.iter().map(|a| crate::expand::screen_name(a)).collect::<Vec<_>>().join("・");
+    let shown = format!("{}_{k}", crate::expand::screen_name(&c.name));
+    let text = format!("{every}(({body})=({right}))");
+    // 同じ文なら、前の答えを使う（描き直すたびに調べない）
+    let answer = old.filter(|o| o.text == text).and_then(|o| o.answer);
+    MEMBERS.with(|m| m.borrow_mut().push(Member { head, shown, each, text, answer }));
+    Some(())
+}
+
+/// 定義の行 $P_2(x)=\frac{3x^2-1}2$ に添える文: 番号の式の $P_2$ と同じか（決められなければ何も言わない）
+pub(crate) fn member_note(line: &str, params: &crate::eval::Params) -> Option<String> {
+    let head = compact(line.split_once('=')?.0);
+    let m = MEMBERS.with(|m| m.borrow().iter().find(|m| m.head == head).cloned())?;
+    let key = params.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join(",");
+    if let Some((_, out)) = m.answer.filter(|a| a.0 == key) {
+        return out;
+    }
+    let kind = crate::expand::isolated(|| crate::equation::judged(&m.text, params).and_then(Result::ok).and_then(|_| crate::expand::kind_label()));
+    let (shown, each) = (&m.shown, &m.each);
+    let out = kind.and_then(|t| {
+        if t.contains("（真）") {
+            return Some(format!("番号の式で決まる {shown} と、どの {each} でも同じ: 成り立つ（真）"));
+        }
+        let more = t.split_once("（偽）")?.1.trim_start_matches('。').trim();
+        let more = if more.is_empty() { String::new() } else { format!("。{more}") };
+        Some(format!("番号の式で決まる {shown} とは違うので、成り立たない（偽）{more}。この一覧では {shown} だけを、この行の式に決め直して使います"))
+    });
+    MEMBERS.with(|all| all.borrow_mut().iter_mut().filter(|o| o.head == head).for_each(|o| o.answer = Some((key.clone(), out.clone()))));
+    out
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some(t) = members(line, sheet) {
+        return Ok(Some(t));
+    }
+    if line.contains('_') {
+        remember_member(line, sheet);
+    }
     if line.contains("_(") {
         if let Some(t) = claim(line, sheet, notes) {
             return Ok(Some(t));
