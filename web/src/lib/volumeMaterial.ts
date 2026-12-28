@@ -116,6 +116,14 @@ export interface VolumeUniforms {
   uOpenSide: { value: THREE.Vector3 }
   /** 1 なら、切り欠きの代わりに uOpenAt を通る 3 枚の面を塗る（solidMaterial.ts） */
   uPlanes: { value: number }
+  /**
+   * 4 次元以上の見方（ndPlace.ts）で、格子の座標から画面の座標への射影変換 uPlace（uPlaced が 1 のとき）。
+   * 光線は格子の座標のまま進める: uEye は格子の座標での視点（同次座標）、uBack は向きの逆変換
+   */
+  uPlaced: { value: number }
+  uPlace: { value: THREE.Matrix4 }
+  uEye: { value: THREE.Vector4 }
+  uBack: { value: THREE.Matrix3 }
   /** 切り欠き: 等値線の間隔・色の段の幅（0 なら無し） */
   uLevel: { value: number }
   /** 透かしの殻の値（小さい順）と枚数（shellMaterial.ts） */
@@ -134,20 +142,36 @@ export interface VolumeUniforms {
 export const EYE_GLSL = /* glsl */ `
 vec3 eye;
 float pulled;
+uniform float uPlaced;
+uniform mat4 uPlace;
+uniform vec4 uEye;
+uniform mat3 uBack;
 vec3 lookFrom(vec3 at, vec3 lo, vec3 hi) {
+  if (uPlaced > 0.5) {
+    // 元の座標での視線。視点が写す前の無限遠より向こうに来る（uEye.w ≤ 0）こともあるので、割らずに向きを出す
+    vec3 dir = normalize(at * uEye.w - uEye.xyz);
+    float diag = distance(lo, hi);
+    pulled = uEye.w > 1e-6 ? max(distance(at, uEye.xyz / uEye.w) - 2.0 * diag, 0.0) : 1e4 * diag;
+    eye = pulled > 0.0 ? at - 2.0 * diag * dir : uEye.xyz / uEye.w;
+    return dir;
+  }
   vec3 dir = normalize(at - cameraPosition);
   pulled = max(distance(at, cameraPosition) - 2.0 * distance(lo, hi), 0.0);
   eye = pulled > 0.0 ? at - 2.0 * distance(lo, hi) * dir : cameraPosition;
   return dir;
 }
+vec3 viewRight() { vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); return uPlaced > 0.5 ? normalize(uBack * r) : r; }
+vec3 viewUp() { vec3 r = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); return uPlaced > 0.5 ? normalize(uBack * r) : r; }
 `
 
 export const VOLUME_VERTEX = /* glsl */ `
+uniform float uPlaced;
+uniform mat4 uPlace;
 varying vec3 vWorld;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = projectionMatrix * viewMatrix * (uPlaced > 0.5 ? uPlace * w : w);
 }
 `
 
@@ -266,8 +290,8 @@ vec3 lit(vec3 c, vec3 g, vec3 dir, vec3 size, float span, float always) {
   if (!(gl > 0.0)) return c;
   vec3 n = g / gl;
   if (dot(n, dir) > 0.0) n = -n;
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 right = viewRight();
+  vec3 up = viewUp();
   vec3 L = normalize(-dir + 0.45 * up + 0.3 * right);
   float diff = max(dot(n, L), 0.0);
   float spec = pow(max(dot(n, normalize(L - dir)), 0.0), 60.0);
@@ -628,6 +652,10 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture, edge = false): Vo
     uOpenAt: { value: new THREE.Vector3() },
     uOpenSide: { value: new THREE.Vector3() },
     uPlanes: { value: 0 },
+    uPlaced: { value: 0 },
+    uPlace: { value: new THREE.Matrix4() },
+    uEye: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uBack: { value: new THREE.Matrix3() },
     uLevel: { value: 0 },
     uShells: { value: new Float32Array(16) },
     uShellCount: { value: 0 },
@@ -701,4 +729,17 @@ export function sortedValues(mesh: { n: number; values: Float32Array | Uint16Arr
   const got = Float32Array.from(out).sort()
   sorted.set(mesh.values, got)
   return got
+}
+
+/** 画面の視線を、格子の座標の視線に直す（射影変換は直線を直線に写す）。箱 lo〜hi より遠い始点は、箱の手前に寄せる */
+export function gridRay(ray: THREE.Ray, place: THREE.Matrix4, lo: THREE.Vector3, hi: THREE.Vector3): THREE.Ray {
+  const back = place.clone().invert()
+  const e = new THREE.Vector4(ray.origin.x, ray.origin.y, ray.origin.z, 1).applyMatrix4(back)
+  // 視線の先の、いちばん箱に近い点の像を通る
+  const mid = lo.clone().add(hi).multiplyScalar(0.5)
+  const to = ray.closestPointToPoint(mid.clone().applyMatrix4(place), new THREE.Vector3()).applyMatrix4(back)
+  const dir = to.clone().multiplyScalar(e.w).sub(new THREE.Vector3(e.x, e.y, e.z)).normalize()
+  const far = 2 * lo.distanceTo(hi) + to.distanceTo(mid)
+  const origin = e.w > 1e-6 && to.distanceTo(new THREE.Vector3(e.x, e.y, e.z).divideScalar(e.w)) < far ? new THREE.Vector3(e.x, e.y, e.z).divideScalar(e.w) : to.addScaledVector(dir, -far)
+  return new THREE.Ray(origin, dir)
 }

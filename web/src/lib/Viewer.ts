@@ -54,7 +54,7 @@ import { createSolidMaterial, definedBounds, levelHit, openCorner, placeSheets, 
 import { createShellMaterial, shellLevels, shellPlaces } from './shellMaterial'
 import { crossOf } from './tripleSlices'
 import { valueUnit } from './volumeGradient'
-import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
+import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, gridRay, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import { CUT_DEPTH, hiddenOf, volumeLookOf, type VolumeLook, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
@@ -517,6 +517,9 @@ type Gpu3dLayer = {
 const CUT_ID = 2 ** 40
 /** 今の値の切り口の見た目: 下の図の塗りと見分けられるように、式の色の不透明な面 */
 const cutStyle = (s: PlotStyle): PlotStyle => ({ ...s, opacity: 1, lineWidth: s.lineWidth + 2, hidden: undefined, valueColors: undefined, paintRange: undefined, paintShared: undefined, valueSign: undefined })
+
+/** 等式 F = 0 の F の値の図か（積分の図の被積分関数は、濃さが |値| なので違う） */
+const equationField = (s: PlotStyle | undefined) => s?.hidden?.mode === 'field' && s.hidden.opacity === 'zero'
 
 /** 範囲を包む面 */
 export interface ShapeShell {
@@ -1874,7 +1877,12 @@ export class Viewer {
       if (p.kind !== 'surface' || !p.volume || p.volume.look === 'fog' || !shown(id)) continue
       const v = p.volume
       const r = v.u.uRange.value
-      const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(ray, v.u, v.mesh) : v.look === 'shells' ? levelHit(ray, v.u, v.mesh) : v.grains ? grainHit(ray, v.grains.userData.grains as Grains, [r.x, r.y]) : null
+      const near = v.mesh.place ? gridRay(ray, v.u.uPlace.value, v.u.uRayMin.value, v.u.uRayMax.value) : ray
+      const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(near, v.u, v.mesh) : v.look === 'shells' ? levelHit(near, v.u, v.mesh) : v.grains ? grainHit(near, v.grains.userData.grains as Grains, [r.x, r.y]) : null
+      if (hit && v.mesh.place) {
+        hit.point.applyMatrix4(v.u.uPlace.value)
+        hit.t = hit.point.distanceTo(ray.origin)
+      }
       if (hit && (!best || hit.t < best.t)) best = { id, ...hit }
     }
     return best
@@ -8081,6 +8089,12 @@ export class Viewer {
     // 前の箱が見えていたか（見えていたなら、そのシェーダーはもうコンパイルしてある）
     const had = p.volume
     const wasShown = had !== null && had.box.parent === p.group
+    // 世界を回している間（同じ格子の置き直し）は、写し方だけを替える。格子を送り直さない
+    if (had && mesh.volume && had.mesh.values === mesh.volume.values && had.mesh.edge === mesh.volume.edge && this.domain) {
+      had.mesh = mesh.volume
+      this.placeVolume(p)
+      return
+    }
     if (had) {
       had.u.uTex.value.dispose()
       had.u.uNrm.value?.dispose()
@@ -8175,7 +8189,8 @@ export class Viewer {
     const eye = new THREE.Vector3()
     box.onBeforeRender = (_r, _s, camera) => {
       eye.setFromMatrixPosition(camera.matrixWorld)
-      box.worldToLocal(eye)
+      if (u.uPlaced.value > 0.5) this.eyeInGrid(u, eye, lo, hi, [box, p.volume?.grains])
+      else box.worldToLocal(eye)
       const margin = 2 * ((camera as THREE.PerspectiveCamera).near ?? 0)
       const inside = eye.x > lo.x - margin && eye.x < hi.x + margin && eye.y > lo.y - margin && eye.y < hi.y + margin && eye.z > lo.z - margin && eye.z < hi.z + margin
       geo.setDrawRange(inside ? front.length : 0, front.length)
@@ -8188,7 +8203,7 @@ export class Viewer {
       had.grains.geometry.dispose()
       p.volume.grainStuff = had.grains.material as THREE.ShaderMaterial
     } else if (keep) p.volume.grainStuff = had.grainStuff
-    this.applyVolumeCut(p)
+    this.placeVolume(p)
     const style = this.styles.get(this.idOf(p))
     if (style) applyVolumeStyle(u, hiddenOf(style.hidden, style.valueSign), new THREE.Color(style.color), style.opacity, mesh.valuePaint === true)
     // シェーダーのコンパイルは裏で行い（KHR_parallel_shader_compile。無い環境ではその場で）、終わってから箱を見せる。
@@ -8207,9 +8222,38 @@ export class Viewer {
     this.compileAsync(box).then(show, show)
   }
 
+  /** 格子を画面に置く写し方（4 次元以上の見方。無ければそのまま）を入れる */
+  private placeVolume(p: PlotObject) {
+    if (p.kind !== 'surface' || !p.volume) return
+    const { u, mesh, box, grains } = p.volume
+    u.uPlaced.value = mesh.place ? 1 : 0
+    if (mesh.place) u.uPlace.value.set(...(mesh.place as Parameters<THREE.Matrix4['set']>))
+    // 写した先は元の箱の外に出るので、元の箱での「画面の外なら描かない」は使えない
+    for (const m of [box, grains]) if (m) m.frustumCulled = !mesh.place && m !== grains
+    this.applyVolumeCut(p)
+    this.dirty = true
+  }
+  /** 格子の座標での視点（同次座標）を uniform に入れ、eye をその点に（無限遠の向こうなら、箱から見たその向きの遠い点に）する */
+  private eyeInGrid(u: VolumeUniforms, eye: THREE.Vector3, lo: THREE.Vector3, hi: THREE.Vector3, meshes: (THREE.Mesh | null | undefined)[]) {
+    const back = u.uPlace.value.clone().invert()
+    const e = u.uEye.value.set(eye.x, eye.y, eye.z, 1).applyMatrix4(back)
+    u.uBack.value.setFromMatrix4(back)
+    if (e.w > 1e-9) eye.set(e.x, e.y, e.z).divideScalar(e.w)
+    else {
+      const mid = lo.clone().add(hi).multiplyScalar(0.5)
+      eye.set(e.x, e.y, e.z).addScaledVector(mid, -e.w).normalize().multiplyScalar(1e4 * lo.distanceTo(hi)).add(mid)
+    }
+    for (const m of meshes) if (m) (m.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+  }
+
   /** 値の格子を切り欠きで描くか霧で描くかを替え、等値線・段・切り口の深さを入れる（格子はそのまま。計算し直さない） */
   private styleSolid(p: PlotObject, v: NonNullable<Extract<PlotObject, { kind: 'surface' }>['volume']>, style: PlotStyle) {
     const r = v.u.uRange.value
+    // 等式の F の値は、いつも 0（解の所）が真ん中。断面の値によって F が全部正になっても、配色が切り替わらない
+    if ((r.x >= 0 || r.y <= 0) && v.u.uRegion.value < 0.5 && v.u.uComplex.value < 0.5 && equationField(style)) {
+      const m = Math.max(Math.abs(r.x), Math.abs(r.y))
+      r.set(-m, m)
+    }
     v.u.uLevel.value = levelStep([r.x, r.y])
     v.u.uBandStep.value = style.bands ? bandStep(r.x, r.y, style.bands) : 0
     this.setShells(p, v, [r.x, r.y])
@@ -8280,7 +8324,7 @@ export class Viewer {
 
   /** 透かし・切り欠き・粒の色の対応表（配色を選んでいないとき） */
   private solidMap(style: PlotStyle, r: THREE.Vector2): ValueColormap {
-    if (style.hidden?.mode === 'field') return r.x < 0 && r.y > 0 ? 'signed' : 'viridis'
+    if (style.hidden?.mode === 'field') return (r.x < 0 && r.y > 0) || equationField(style) ? 'signed' : 'viridis'
     return style.hidden?.colormap ?? 'viridis'
   }
 
@@ -8303,6 +8347,10 @@ export class Viewer {
       v.grains = grainMesh(g, v.u, style.opacity, v.grainStuff)
       v.grainStuff = undefined
       v.grains.userData.grains = g
+      const eye = new THREE.Vector3()
+      v.grains.onBeforeRender = (_r, _s, camera) => {
+        if (v.u.uPlaced.value > 0.5) this.eyeInGrid(v.u, eye.setFromMatrixPosition(camera.matrixWorld), a, b, [v.grains])
+      }
       p.group.add(v.grains)
     }
     v.grains.visible = true
@@ -8312,8 +8360,18 @@ export class Viewer {
   private applyVolumeCut(p: PlotObject) {
     if (p.kind !== 'surface' || !p.volume) return
     const c = this.cutPlane
-    p.volume.u.uCutOn.value = c ? 1 : 0
-    if (c) p.volume.u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
+    const { u, mesh } = p.volume
+    // 4 次元以上の見方では、格子の座標での平面に直す（視点の手前を通るときは、切り口が無くてもそこで切る）
+    const near = !c && mesh.place && mesh.near && this.behindEye(u, mesh.near) ? mesh.near : null
+    u.uCutOn.value = c || near ? 1 : 0
+    if (c) u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
+    if (c && mesh.place) u.uCut.value.applyMatrix4(u.uPlace.value.clone().transpose())
+    if (near) u.uCut.value.fromArray(near)
+  }
+  /** 箱の角に、視点の手前の平面を越えるものがあるか */
+  private behindEye(u: VolumeUniforms, near: readonly number[]): boolean {
+    const [lo, hi] = [u.uRayMin.value.toArray(), u.uRayMax.value.toArray()]
+    return near[3] + [0, 1, 2].reduce((s, k) => s + Math.min(near[k] * lo[k], near[k] * hi[k]), 0) < 0
   }
 
   /** 描画物の式の番号 */

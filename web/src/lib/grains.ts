@@ -2,7 +2,7 @@
 //   色 = 値、球の体積 ∝ |値|。体積分なら 1 粒が f · ΔV で、足し合わせたものが積分の値に近づく。粒の間から奥が見える
 import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial.ts'
-import { ARG_COLOR_GLSL, type VolumeUniforms } from './volumeMaterial.ts'
+import { ARG_COLOR_GLSL, EYE_GLSL, type VolumeUniforms } from './volumeMaterial.ts'
 
 export interface Grains {
   /** 粒の真ん中（x, y, z の順に並べる） */
@@ -79,6 +79,8 @@ export function grainHit(ray: THREE.Ray, g: Grains, range: readonly [number, num
 const VERTEX = /* glsl */ `
 uniform vec2 uRange;
 uniform float uCell;
+uniform float uPlaced;
+uniform mat4 uPlace;
 attribute vec3 center;
 attribute float value;
 attribute vec2 zValue;
@@ -95,7 +97,7 @@ void main() {
   vec4 w = modelMatrix * vec4(center + position * r, 1.0);
   vN = position;
   vP = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = projectionMatrix * viewMatrix * (uPlaced > 0.5 ? uPlace * w : w);
 }
 `
 const FRAGMENT = /* glsl */ `
@@ -114,15 +116,16 @@ varying vec3 vN;
 varying vec3 vP;
 ${COLORMAP_GLSL}
 ${ARG_COLOR_GLSL}
+${EYE_GLSL}
 void main() {
   if (uCutOn > 0.5 && dot(uCut.xyz, vP) + uCut.w < 0.0) discard;
   float span = uRange.y - uRange.x;
   float v = uBandStep > 0.0 ? (floor(vValue / uBandStep) + 0.5) * uBandStep : vValue;
   vec3 c = uComplex > 0.5 ? argColor(vZ) : colormap(span > 0.0 ? clamp((v - uRange.x) / span, 0.0, 1.0) : 0.5, uColormap, uBase);
   vec3 n = normalize(vN);
-  vec3 dir = normalize(vP - cameraPosition);
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 dir = uPlaced > 0.5 ? normalize(vP * uEye.w - uEye.xyz) : normalize(vP - cameraPosition);
+  vec3 right = viewRight();
+  vec3 up = viewUp();
   vec3 l = normalize(-dir + 0.6 * up + 0.4 * right);
   // 正面の広い所は帯と同じ色のまま、縁だけ暗くして丸く見せる
   c *= 0.55 + 0.45 * smoothstep(0.0, 0.75, dot(n, l));
