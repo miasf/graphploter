@@ -3050,7 +3050,7 @@ class Converter {
     if (t === '|' || t === '\\vert' || t === '\\lvert' || t === '\\rvert') {
       if (this.bars === 0 && this.peek() === '_' && this.restriction()) return
       // \lvert はいつも開き、\rvert はいつも閉じ
-      if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue())) {
+      if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue() || /\/\s*∼\s*$/.test(this.out))) {
         this.out += ')'
         this.bars--
         this.padicBar()
@@ -3962,7 +3962,7 @@ class Converter {
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
-          const plain = indexConditions(lo.trim(), sym, big)
+          const plain = indexConditions(big ? lo.trim() : fibreIndex(colonIndex(lo.trim())), sym, big)
           const several = rangedIndices(plain)
           const solved = big || several.length > 0 ? null : solvedIndices(plain)
           const cond = solved?.cond ?? plain
@@ -7988,6 +7988,46 @@ function rootIndex(cond: string): string | undefined {
   return rest.every((p) => p.startsWith(`${letter}≠`) || p.startsWith(`${letter} ≠`)) ? letter : undefined
 }
 
+/** 1 点の逆像 \sum_{x\in g^{-1}(y)}・\sum_{(x,y)\in F^{-1}(3,4)} の括弧の中を、1 点の集合に（∈ の右なので、逆関数の値ではない） */
+function fibreIndex(cond: string): string {
+  return cond.replace(/(∈\s*(?:[A-Za-z]|\{\w+\})\s*\^\(-1\)\s*)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, (all, head: string, own: string) => {
+    // \{4\} は、数の式の中では小数部分とも読む
+    const inside = /^\s*@fracpart\((.*)\)\s*$/s.exec(own)?.[1] ?? own
+    const set = /[⦃∪∩∖ℝℤℕℚ[\]]/.test(inside) || /^\s*[A-Z](?:_\w+)?\s*$/.test(inside)
+    return set ? all : `${head}(⦃${topCommas(inside).length > 1 ? `(${inside})` : inside}⦄)`
+  })
+}
+
+/**
+ * 添字の後ろに : で条件を書いた \sum_{x:\,g(x)=y}・\sum_{(x,y):\,F(x,y)=p}・\sum_{d:\,d\mid n}。等式で決まる x・y などは実数、ほかは条件だけを残す
+ */
+function colonIndex(cond: string): string {
+  const m = /^(\([A-Za-z](?:\s*,\s*[A-Za-z])*\)|[A-Za-z])\s*:\s*(?!=)(.+)$/s.exec(cond)
+  if (!m) return cond
+  const names = m[1].replace(/[()\s]/g, '').split(',')
+  const pinned = /=/.test(m[2]) && !/[<>∈∣]|\bmod\b/.test(m[2]) && names.every((n) => /^[p-z]$/.test(n))
+  // z・w は複素数の文字: \sum_{z:\,z^3=8} は根の全部
+  if (pinned && names.length === 1 && /^[zw]$/.test(names[0])) return m[2]
+  return pinned ? `${m[1]}∈${names.map(() => 'ℝ').join('×')},${m[2]}` : m[2]
+}
+
+/**
+ * 先の条件 `x∈X`・`(x,y)∈S` が添字を決めていて、続く条件 `g(x)=3`・`F(x,y)=(3,4)` のほかの文字が、呼び出した関数の名前だけか
+ * （像の 1 点に来る元の上の和 \sum_{x\in X,\,g(x)=y}）
+ */
+function calledBeside(pieces: string[], at: string, names: string[]): boolean {
+  const own = pieces
+    .slice(0, pieces.indexOf(at))
+    .flatMap((p) => (/^(?:([A-Za-z])|\(([A-Za-z](?:\s*,\s*[A-Za-z])*)\))\s*∈/.exec(p)?.slice(1).find((m) => m !== undefined) ?? '').split(','))
+    .map((n) => n.trim())
+    .filter((n) => n !== '')
+  // e^x の e は、番号でなく定数
+  const napier = (n: string) => n === 'e' && !own.includes(n) && /(?<![A-Za-z])e\s*\^/.test(at)
+  if (own.length > 0 && names.some(napier)) return names.every((n) => own.includes(n) || napier(n))
+  const rest = names.filter((n) => !own.includes(n))
+  return own.length > 0 && rest.length > 0 && rest.every((n) => !new RegExp(`(?<![A-Za-z])${n}(?!\\s*(?:'\\s*)*\\()`).test(at))
+}
+
 /**
  * 式の値の条件で決まる添字（文書 44）: `a^(2)+b^(2)=n`・`a+b=n,a,b>=0`・`ab<=n,a,b>=1`・`k^(2)<=n`。最初の条件の、文字が 2 つ以上ある辺
  * （無ければ、1 文字の式 k² ≤ n の側）の文字が添字で、反対の辺の文字 n は外の文字。並べた `a,b>=0` は 1 つずつに開く。
@@ -8015,6 +8055,8 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
     if (/[_{}@#]/.test(s)) return null
     // gcd(m, n) = 1 の m・n は、範囲を決めない（どちらが外の文字かも、これだけでは分からない）
     let plain = s.replace(/\babs(?=\s*\()/g, ' ')
+    // 括弧の無い sin x・ln x の名前も、文字の積ではない
+    plain = plain.replace(/(?<![A-Za-z])(?:a?(?:sin|cos|tan|cot|sec|csc)h?|ln|log|exp|sqrt)(?=\s+[A-Za-z\d])/g, ' ')
     // 内側の括弧から（mod((k)-(1),4) の中の括弧は、印 ‹› にしてから名前ごと消す）
     for (let k = 0; k < 16 && /\([^()]*\)/.test(plain); k++) plain = plain.replace(/[A-Za-z]{2,}\s*\([^()]*\)/g, ' ').replace(/\(([^()]*)\)/g, '‹$1›')
     plain = plain.replace(/[A-Za-z]{2,}\s*‹[^]*$/, ' ')
@@ -8061,6 +8103,7 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
     // 1 文字の式は k² ≤ n・2k ≤ n の形だけ
     const lone = sides.length === 2 && /^[^=>]*<=?[^=>]*$/.test(p) && letters[0]!.length === 1 && /\^\(|^\d+\s*[A-Za-z]/.test(sides[0]) ? letters[0]! : null
     const names = rich.length === 1 ? rich[0]! : rich.length === 0 ? lone : null
+    if (names && calledBeside(open, p, names)) return null
     if (!names || (names.length === 1 && /^[xyzt]$/.test(names[0])) || letters.some((l) => l !== names && l!.some((n) => names.includes(n)))) continue
     return { names, cond: open.join(',') }
   }
@@ -12136,6 +12179,16 @@ function singleBrace(side: string): string | undefined {
   return inner !== undefined && splitOutside(inner, () => false) !== null ? inner.trim() : undefined
 }
 
+/** 1 要素の集合の像 f(\{2\})（文書 36 の RG4）・像の逆像 f^{-1}(f(\{1\})) の、いちばん中の波括弧を集合に。ほかの形は null */
+function imaged(s: string): string | null {
+  const call = /^((?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?)\s*\((.*)\)$/s.exec(s)
+  if (!call) return null
+  const e = singleBrace(call[2].trim())
+  if (e !== undefined) return usesCoordinate(e) ? null : `${call[1]}(⦃${e}⦄)`
+  const inner = imaged(call[2].trim())
+  return inner === null ? null : `${call[1]}(${inner})`
+}
+
 /**
  * 新しい行の、集合どうしの等式 `集合=集合`・その反対 `集合≠集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
  * 左辺が名前だけの行 `A=…` は定義なので、そのまま。どれかの辺が集合の記号で書いてあるときだけ、1 要素の波括弧の辺を ⦃…⦄ に直し、冪を開く。
@@ -12144,21 +12197,17 @@ function singleBrace(side: string): string | undefined {
 function setEqualityRow(text: string): string {
   const sides = splitOutside(text, (c) => c === '=' || c === '≠')?.map((s) => s.trim())
   const signs = outsideText(text).match(/[=≠]/g) ?? []
+  // 逆像だけの行 f^{-1}(f(\{1\}))
+  if (signs.length === 0 && /^(?:[A-Za-z]|\{\w+\})\^\(-1\)\s*\(/.test(text)) return imaged(text.trim()) ?? text
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
-  // 1 要素の集合の像 f(\{2\})=\{4\}（文書 36 の RG4）
-  const imaged = (s: string) => {
-    const call = /^((?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?)\s*\((.*)\)$/s.exec(s)
-    const e = call ? singleBrace(call[2].trim()) : undefined
-    return call && e !== undefined && !usesCoordinate(e) ? `${call[1]}(⦃${e}⦄)` : null
-  }
   if (sides.some((s) => imaged(s) !== null)) sides.forEach((s, k) => (sides[k] = imaged(s) ?? s))
   const single = sides.map(singleBrace)
   // 集合の像 f(\{-1,1\})・f(A\cap B) の辺も集合
-  const image = (s: string) => {
+  const image = (s: string): boolean => {
     const call = /^(?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?\s*\((.*)\)$/s.exec(s)
-    return call !== null && (/[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
+    return call !== null && (image(call[1].trim()) || /[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1])) || /^\s*@prod(?:sets?)?\(/.test(call[1]))
   }
   // ⋃・⋂ の辺も集合（文書 42 の D2・ST9）
   const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]|^@(?:big(?:cup|cap)|prodsets?)\(/.test(outsideText(s)) || image(s)

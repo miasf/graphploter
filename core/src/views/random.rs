@@ -44,6 +44,7 @@ mod expansion;
 mod expect;
 mod family;
 mod generating;
+mod folding;
 pub(crate) mod given;
 mod inequality;
 mod limits;
@@ -64,6 +65,7 @@ pub(crate) use exclusive::xor;
 pub(crate) use family::{extremum, over_numbers};
 pub use moments::equality;
 pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
+pub(super) use folding::folded_row;
 pub(super) use laws::dist;
 pub(super) use moments::fixed as mean_of;
 pub(crate) use density::{over_support, pdf, pdf_given, pdf_within};
@@ -108,6 +110,8 @@ pub(super) enum Table {
     Arrivals(super::arrivals::Arrivals),
     /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
     Levels(super::bands::Pointwise),
+    /// 単調な区間に分けた $Y=g(X)$
+    Fold(folding::Fold),
     /// 自分で決めた、確率つきの値（$p_X(k)=\dots$）
     Weighted(given::Weighted),
     /// 自分で決めた同時密度（$f_{X,Y}(x,y)=\dots$）
@@ -231,6 +235,10 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             _ => f64::NAN,
         },
         given::JOINT | given::PICK => given::draw_at(kind, v),
+        folding::DENSITY | folding::BELOW => match table(v[1] as u64).as_deref() {
+            Some(Table::Fold(f)) => f.at(kind, v[2]),
+            _ => f64::NAN,
+        },
         AVERAGE => match table(v[1] as u64).as_deref() {
             Some(Table::Average(t)) => t.at(&v[2..]),
             _ => f64::NAN,
@@ -1128,6 +1136,8 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         }
         _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params).or_else(|| family::chance(&m, x.params))),
     };
+    // 座標の入った P(g(X) ≤ y) は、値が y 以下になる元の側の区間から
+    let exact = exact.or_else(|| if what == Statistic::Mean && !free_vars(&parts[0], x.params).is_empty() { folding::chance(&own[0], x.params) } else { None });
     // 乱数の部分と座標の部分が足し算で分かれる条件 1 つ（P(Y > x)）は、標本を並べ替えて一度に引く
     let ranked = if what == Statistic::Mean && exact.is_none() { rank_curve(&parts[0], x.params)? } else { None };
     if let Some(curve) = ranked {

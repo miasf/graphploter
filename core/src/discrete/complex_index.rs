@@ -185,7 +185,22 @@ fn solved(z: &str, parts: &[Formula], params: &crate::eval::Params) -> Option<Ve
 }
 
 /// `args` は [番号, 条件, 中身]
-pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
+///
+/// $z\in\mathbb C,\ z^2+1=0$ と、番号が複素数だと書いてあるのに、根を並べられない等式・不等式なら断る（整数だけを調べると、黙って 0 になる）
+pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) -> Option<Result<Expr, String>> {
+    let [Expr::Var(z), Expr::Cond(cond), body] = args else { return None };
+    let whole = |f: &Formula| matches!(f, Formula::In(Expr::Var(v), SetE::Numbers('ℂ')) if v == z);
+    match &**cond {
+        Formula::And(parts) if parts.iter().any(whole) => {
+            let rest: Vec<Formula> = parts.iter().filter(|f| !whole(f)).cloned().collect();
+            let args = [args[0].clone(), Expr::Cond(Box::new(Formula::And(rest))), body.clone()];
+            Some(read(sum, &args, params).ok_or_else(|| format!("{} の番号になる複素数の全部を並べられないので、値を決められません（等式が解けないか、無限個あります）", if sum { "Σ" } else { "Π" })))
+        }
+        _ => read(sum, args, params).map(Ok),
+    }
+}
+
+fn read(sum: bool, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
     let [Expr::Var(z), Expr::Cond(cond), body] = args else { return None };
     let put = |e: &Expr| body.substitute(&|v: &str| (v == z).then(|| e.clone()));
     let parts = match &**cond {

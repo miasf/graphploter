@@ -72,6 +72,7 @@ pub(crate) mod evidence;
 mod partial_sums;
 mod ranged_points;
 pub(crate) mod exterior;
+pub(crate) mod fibres;
 pub mod evolve;
 pub(crate) mod expansion;
 pub mod families;
@@ -1513,6 +1514,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = partial_sums::attach(&row, shaped);
     }
+    // 像の 1 点に来る元の点（views/fibres.rs）: ボタンと、⚙ で入れた行の矢印の図
+    (feature, shaped) = fibres::attach(&row, feature, shaped);
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
     // 順序と履歴の展開（項ごとに開く図）のボタンと図（views/histories.rs）

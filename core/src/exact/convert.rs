@@ -2026,8 +2026,25 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        // 実数の番号の等式には、外の文字に入れた分数も先に入れる（$w(u,v)=\sum_{F(x,y)=(u,v)}\cdots$ の w(3, 1/4)）
+        let placed = if let [vars, Expr::Cond(cond), body] = args {
+            let mut own = Vec::new();
+            vars.collect_vars(&mut own);
+            let given = |n: &str| {
+                let Some(Term::Num(q)) = (!own.iter().any(|v| v == n)).then(|| self.lookup(n)).flatten() else { return None };
+                let whole = |v: &dashu::integer::IBig| i64::try_from(v).ok().filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64));
+                let (top, low) = (whole(q.numerator())?, whole(&dashu::integer::IBig::from(q.denominator().clone()))?);
+                Some(if matches!(low, Expr::Num(1.0)) { top } else { Expr::Bin(BinOp::Div, Box::new(top), Box::new(low)) })
+            };
+            Some([vars.clone(), Expr::Cond(Box::new(crate::logic::substitute(cond, &given))), body.clone()])
+        } else {
+            None
+        };
+        if let Some(e) = crate::discrete::real_index::rewritten(sum, placed.as_ref().map_or(args, |a| a.as_slice()), self.params) {
+            return self.term(&e.map_err(Stop::NotFound)?);
+        }
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
-            return self.term(&e);
+            return self.term(&e.map_err(Stop::NotFound)?);
         }
         // 番号が点 p ∈ A なら、成分の組に開く（文書 30 の NX2）
         let points = crate::views::point_letters::sum_arguments(args);

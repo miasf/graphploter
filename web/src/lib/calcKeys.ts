@@ -504,8 +504,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         {
-          ...key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など。長押しで a + b = n・a² + b² = n の組の和、1 の n 乗根の和、ℤ[i] の点の和）'),
-          variants: ['\\sum_{a+b=#?,\\,a,b\\ge0}#?', '\\sum_{a^{2}+b^{2}=#?}#?', '\\sum_{z^{#?}=1}#?', '\\sum_{z\\in\\mathbb{Z}\\left[i\\right],\\,\\left|z\\right|\\le#?}#?'],
+          ...key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など。長押しで a + b = n・a² + b² = n の組の和、1 の n 乗根の和、ℤ[i] の点の和、像の 1 点に来る元の上の和 Σ_{x ∈ g⁻¹({y})}）'),
+          variants: ['\\sum_{a+b=#?,\\,a,b\\ge0}#?', '\\sum_{a^{2}+b^{2}=#?}#?', '\\sum_{z^{#?}=1}#?', '\\sum_{z\\in\\mathbb{Z}\\left[i\\right],\\,\\left|z\\right|\\le#?}#?', '\\sum_{x\\in g^{-1}\\left(\\{#?\\}\\right)}#?'],
         },
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),

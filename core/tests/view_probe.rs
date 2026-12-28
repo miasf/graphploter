@@ -185,8 +185,9 @@ fn integer_ranges_that_end_at_a_letter() {
     let sheet = Sheet::new(&["⦃(k,k^(2))∣(k∈ℤ)∧(0<=k<=n-1)⦄"]).param("n", 4.0);
     let l = sheet.read(0).unwrap();
     assert_eq!(l.used_params, ["n"], "{}", l.kind);
-    let r = sheet.mesh(0);
-    assert!(r.scene_head().is_empty(), "今までの集合の道で描く: {}", r.kind());
+    // 足すのは、下のボタン「元の点を見る」（views/fibres.rs）だけ
+    let s = sheet.over(0);
+    assert!(s.points.is_empty() && s.lines.is_empty() && s.labels.is_empty() && s.notes.is_empty() && s.actions.len() == 1, "今までの集合の道で描く: {}", l.kind);
 }
 
 #[test]

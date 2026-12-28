@@ -35,6 +35,7 @@ pub(crate) use complex_letters::complex_text;
 pub(crate) mod delta;
 pub(crate) mod fractional;
 mod kinks;
+pub(crate) mod real_index;
 pub(crate) mod letters;
 pub(crate) mod moving;
 pub(crate) mod parameter_points;

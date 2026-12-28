@@ -5811,7 +5811,7 @@
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
     const many = flat || ctx ? [] : manySettings(ndView, ndHalf)
     if (many.length > 0) req.view = [...(req.view ? [req.view] : []), ...many].join('\n')
-    if (shownWidth && target && (wantsPixel(source) || worldPixel(source, item.view, items) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
+    if (shownWidth && target && (wantsPixel(source) || worldPixel(source, item.view, items) || item.view?.line === true || item.view?.fibre === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
