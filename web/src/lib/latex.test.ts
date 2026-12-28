@@ -1637,6 +1637,12 @@ check('RL3 入れ子', quant('\\exists a\\in[0,1],\\exists b\\in[0,1],x=a\\land 
 check('RL3 否定の下', quant('\\neg\\exists a\\in[0,1],x=a'), '¬@exists(a,0,1)x=a')
 check('RL3 範囲の無い ∃', quant('\\exists a\\in\\mathbb R,y=a^2+x'), '@exists(a)y=a^(2)+x')
 check('RL3 範囲の無い ∃（波括弧）', quant('\\exists q\\in\\mathbb{R},(x,q)\\in F\\land(q,y)\\in G'), '@exists(q)(x,q)∈F∧(q,y)∈G')
+check('不等式の範囲の後の空白（等式）', quant('\\forall x>0\\ \\sqrt{x}\\sqrt{x}=x'), '@forall(x∈(0,∞))sqrt(x)sqrt(x)=x')
+check('不等式の範囲の後の空白（名前の並び）', quant('\\forall a,b>0\\ ab=ba'), '@forall(a∈(0,∞))@forall(b∈(0,∞))ab=ba')
+check('不等式の範囲の後の空白（割り切れる）', quant('\\forall n\\ge2\\ 3\\mid n^3-n'), '@forall(n∈ℤ∩[2,∞))3∣n^(3)-n')
+check('倍数の集合を動く', quant('\\forall x\\in6\\mathbb Z\\ x\\in3\\mathbb Z'), '@forall(x∈6ℤ)x∈3ℤ')
+check('倍数の集合を動く（ずらした形）', quant('\\forall x\\in2\\mathbb{Z}+1,\\ x^2\\in1+8\\mathbb{Z}'), '@forall(x∈2ℤ+1)x^(2)∈1+8ℤ')
+check('倍数の集合を動く（前にずらした形）', quant('\\exists x\\in1+2\\mathbb Z\\ (x>3)'), '@exists(x∈1+2ℤ)x>3')
 check('RL3 範囲の無い名前の並び', quant('\\forall a,b\\in\\mathbb R,x\\ge a'), '@forall(a)@forall(b)x>=a')
 check('RL3 半分の無限', quant('\\exists a\\in[0,\\infty),y=a'), '@exists(a,0,∞)y=a')
 // \nexists は ¬∃（決めたこと 7。作用域は ∃ と同じ）

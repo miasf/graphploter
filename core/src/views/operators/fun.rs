@@ -321,7 +321,7 @@ fn definite(f: &Term, lo: &Term, hi: &Term) -> R<Term> {
 }
 
 /// どの x でも決まり、途切れない式（多項式・e^x・sin x・cos x の和と積）
-fn smooth(t: &Term) -> bool {
+pub(in crate::views) fn smooth(t: &Term) -> bool {
     use crate::exact::term::Atom;
     use crate::functions::Func;
     if t.is_number() {

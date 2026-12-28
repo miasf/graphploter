@@ -285,6 +285,15 @@ fn open_groups(src: &str, rows: &mut [String], params: &Params) -> Result<Option
 
 /// [`open`] の、群の行を開いた後
 fn open_letters(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 値を 1 つずつ書いた演算 a⋆a=b（文書 43 の OP3）を、決まりの式 1 つに
+    if let Some(read) = crate::operations::entries::open(src, rows, params)? {
+        return Ok(Some(open_elements(&read, rows, params)?.unwrap_or(read)));
+    }
+    open_elements(src, rows, params)
+}
+
+/// [`open`] の、値で決めた演算を直した後
+fn open_elements(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
     let opened = match atoms::open(src, rows, params)? {
         Some(read) => open_tables(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
@@ -334,6 +343,16 @@ fn open_sums(src: &str, rows: &mut [String], params: &Params) -> Result<Option<S
 
 /// [`open`] の、確率積分の書き方をそろえた後
 fn opened_marks(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 関数を元とする空間の計算: 直交化・射影・作用素のノルム
+    let read = crate::views::function_spaces::open(src, rows, params)?;
+    match read {
+        Some(src) => Ok(Some(opened_operators(&src, rows, params)?.unwrap_or(src))),
+        None => opened_operators(src, rows, params),
+    }
+}
+
+/// [`open`] の、関数の空間の行を開いた後
+fn opened_operators(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 数列・多項式の作用素（文書 37 の LN7）
     let operators = crate::views::operators::open(src, rows, params)?;
     if let Some(src) = operators {
@@ -658,12 +677,18 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
+    let marked = crate::views::amoebas::open(src, rows, params);
+    let src = marked.as_deref().unwrap_or(src);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
     let written = rows.to_vec();
+    // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
+    let laws = crate::views::random::given::open(src, rows, params);
+    let src = laws.as_deref().unwrap_or(src);
     let mapped = crate::textbook::spheres::open(src, rows);
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
@@ -691,8 +716,13 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 構造定数で決めた積 e_ie_j=Σ C^k_{ij} e_k の行（e_i を単位ベクトルと、番号の i を虚数単位と読む前に）
+    let tabled = crate::products::open(src, rows, params)?;
+    let src = tabled.as_deref().unwrap_or(src);
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
+    let components = crate::views::states::momenta::open(src, rows);
+    let src = components.as_deref().unwrap_or(src);
     let odes = crate::views::states::numbered::open(src, rows, params);
     let src = odes.as_deref().unwrap_or(src);
     let sets = crate::numbered::open(src, rows, params);

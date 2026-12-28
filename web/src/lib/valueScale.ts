@@ -10,8 +10,8 @@ import { rampColor, type ValueColors } from './valueRamp.ts'
 /** 図が実際に使っている色の範囲と色（Viewer が行に知らせる。帯はこれだけから描くので、図と食い違わない） */
 export interface DrawnScale {
   range: readonly [number, number]
-  /** 色の対応表（heat は、2D の塗り分けの既定の、式の色の濃淡） */
-  map: ValueColormap | 'heat'
+  /** 色の対応表（heat は、2D の塗り分けの既定の、式の色の濃淡。arg は、複素数の値の偏角 −π〜π の色相） */
+  map: ValueColormap | 'heat' | 'arg'
   /** 選んだ配色（あれば map の代わり） */
   colors?: ValueColors
   bands?: number
@@ -23,7 +23,7 @@ export interface DrawnScale {
 }
 export interface ValueScale {
   range: readonly [number, number]
-  map: ValueColormap | 'heat'
+  map: ValueColormap | 'heat' | 'arg'
   colors?: ValueColors
   /** 式の色（CSS。「式の色の明暗」に使う） */
   base: string
@@ -46,6 +46,8 @@ export interface ScaleLabel extends ScaleMark {
 }
 
 const MINUS = '−'
+/** 偏角の帯の目盛り（両端 ±π は、帯の端と同じ色） */
+const ARG_MARKS = [{ value: -Math.PI / 2, text: `${MINUS}π/2` }, { value: 0, text: '0' }, { value: Math.PI / 2, text: 'π/2' }]
 /** 目盛りの数（きりの良い値なので、丸め誤差だけを取る） */
 export function scaleText(v: number): string {
   if (v === 0) return '0'
@@ -73,12 +75,18 @@ const heat = (c: number, t: number) => 0.25 * c * (1 - t) + (c + 0.75 * (1 - c))
 const tmp = new THREE.Color()
 const base = new THREE.Color()
 /** 帯の割合 t の色（線形）。段があれば、その段の色 */
-function colorAt(s: ValueScale, t: number): THREE.Color {
+export function colorAt(s: ValueScale, t: number): THREE.Color {
   base.set(s.base)
   const [lo, hi] = s.range
   if (s.bands && s.bands > 0) {
     if (s.log) t = Math.min(1 - 1e-9, bandT(Math.min(1 - 1e-9, t), s.bands))
     else if (hi > lo) t = (bandValue(lo + t * (hi - lo), bandStep(lo, hi, s.bands)) - lo) / (hi - lo)
+  }
+  // 複素数の色（volumeMaterial.ts の argColor）の色相。明るさの縞は |値| なので、帯では真ん中の明るさ
+  if (s.map === 'arg') {
+    const h = 6 * (t - 0.5)
+    const part = (d: number) => 0.86 * (0.15 + 0.85 * Math.min(1, Math.max(0, Math.abs(((((h + d) % 6) + 6) % 6) - 3) - 1)))
+    return tmp.setRGB(part(0), part(4), part(2))
   }
   if (s.colors) return rampColor(s.colors, t, tmp)
   if (s.map === 'heat') return tmp.setRGB(heat(base.r, t), heat(base.g, t), heat(base.b, t))
@@ -107,6 +115,7 @@ function bandCuts(s: ValueScale): number[] | null {
 export function scaleMarks(s: ValueScale): ScaleMark[] {
   const [lo, hi] = s.range
   if (!(hi > lo) || s.places) return [] // 不等間隔の目盛りは、殻の印だけ
+  if (s.map === 'arg') return ARG_MARKS.map((m) => ({ value: m.value, at: scaleAt(s, m.value) }))
   if (s.log) return logValues(s.range).map((value) => ({ value, at: scaleAt(s, value) })).filter((m) => m.at > 0 && m.at < 1)
   const step = s.bands ? bandStep(lo, hi, s.bands) : levelStep(s.range)
   return bandEdges(lo, hi, step).map((value) => ({ value, at: (value - lo) / (hi - lo) }))
@@ -135,6 +144,7 @@ export function scaleLabels(s: ValueScale, width: number): ScaleLabel[] {
   const [lo, hi] = s.range
   const label = (value: number, at: number, text = scaleText(value)): ScaleLabel => ({ value, at, text, dark: darkInk(colorAt(s, at)) })
   if (!(hi > lo)) return [label(lo, 0.5, readText(lo))]
+  if (s.map === 'arg') return ARG_MARKS.map((m) => label(m.value, scaleAt(s, m.value), m.text))
   const fits = (list: ScaleLabel[]) => {
     let end = 0
     for (const l of list) {

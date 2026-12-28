@@ -1431,6 +1431,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
         crate::rings::explain(source, params);
         crate::groups::explain(params);
         crate::views::operators::explain(params);
+        crate::views::function_spaces::explain(params);
         crate::exterior::explain(source);
         crate::views::exterior::lay(source, params, space);
         crate::implicit_maps::explain();
@@ -1626,7 +1627,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
             Ok(plot)
         }
     };
-    crate::limits_state::row::settle(source, params, row())
+    // どの道も終わってから（途中で偽にすると、$z$ を実数と読む道が、続けて別の答えを出す）
+    missing_limit(source, crate::limits_state::row::settle(source, params, row()))
 }
 
 /// 負の番号の係数の行 `c_{-1} = 2`（ローラン級数の係数）: $c_1=2$ と同じスライダーの行
@@ -1713,6 +1715,53 @@ fn note_statement(source: &str, params: &Params) {
     if let Ok(f) = crate::parser::parse_formula(source, &crate::expand::names()) {
         crate::expand::note_reached(&f, params);
     }
+}
+
+/// 勾配・偏微分・極限の値の主張を「かつ」でつないだ行 $f(0,0)=0\land\nabla f(0,0)=(0,0)$（特異点の定義）: 1 つずつの真偽から答える。
+/// 1 つでも真偽の決まらない所（座標の式など）があれば None（今までの道で）
+fn joined_claims(source: &str, params: &Params, space: &Space) -> Option<Plot> {
+    if !source.contains('∧') || !source.contains('@') || source.contains(['∨', '¬', '⇒', '⇔', '⊕']) || ["@forall", "@exists", "@unique"].iter().any(|q| source.contains(q)) {
+        return None;
+    }
+    let parts = crate::views::set_of_sets::split(source, |c| c == '∧');
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut wrong = None;
+    for (k, part) in parts.into_iter().enumerate() {
+        let part = part.trim();
+        let kind = crate::expand::isolated(|| {
+            let plot = compile_undeclared(part, params, space).ok()?;
+            Some(crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()))
+        })?;
+        if kind.starts_with("成り立たない（偽）") {
+            wrong = wrong.or(Some(k + 1));
+        } else if !kind.starts_with("成り立つ（真）") {
+            return None;
+        }
+    }
+    crate::expand::set_kind(match wrong {
+        Some(k) => format!("成り立たない（偽）。{k} つ目の式が成り立ちません"),
+        None => "成り立つ（真）".into(),
+    });
+    Some(Plot::Multi(Vec::new()))
+}
+
+/// 「極限 = 値」と書いた主張で、極限が存在しないと分かったときは、誤りでなく偽（1 変数の極限と同じ答え方）
+fn missing_limit(source: &str, out: Result<Plot, String>) -> Result<Plot, String> {
+    let why = match &out {
+        Err(e) if e.starts_with("極限は存在しません") => e.strip_prefix("極限は存在しません").unwrap_or("").to_string(),
+        _ => return out,
+    };
+    let sides = crate::views::set_of_sets::split(source, |c| c == '=');
+    let limit = |s: &str| ["@lim(", "@mlim("].iter().any(|h| s.trim_start().starts_with(h));
+    // z = lim … はグラフの行、L = lim … は名前を決める行で、主張ではない
+    let named = |s: &str| crate::generic::Scan::new(s).is_some_and(|s| s.len_tokens() == 1 && !s.names().is_empty());
+    if sides.len() != 2 || sides.iter().any(|s| named(s)) || !(limit(sides[0]) || limit(sides[1])) || source.contains(['≠', '∧', '∨', '⇒', '⇔', '¬']) {
+        return out;
+    }
+    crate::expand::set_kind(format!("成り立たない（偽）: 極限は存在しません{why}"));
+    Ok(Plot::Multi(Vec::new()))
 }
 
 fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
@@ -1805,7 +1854,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if let Some(p) = crate::judge::joined_row(source, params) {
+    if let Some(p) = crate::judge::joined_row(source, params).or_else(|| joined_claims(source, params, space).map(Ok)) {
         return p;
     }
     if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) && !set_value_row(source) && !crate::views::measure::value_row(source) {
@@ -3678,7 +3727,7 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     let quantified = crate::logic::has_quantifier(&formula, &watch) || crate::logic::open_images(&formula, &lookup).is_some();
     let _loose = LooseNumbers::enter(match () {
         _ if params.is_empty() => Loose::No,
-        _ if made.get() || crate::views::disc::condition::made() || crate::space::numbers_put() || crate::views::operators::numbers_put() => Loose::All,
+        _ if made.get() || crate::views::disc::condition::made() || crate::space::numbers_put() || crate::views::operators::numbers_put() || crate::views::function_spaces::numbers_put() => Loose::All,
         _ if quantified => Loose::Most,
         _ => Loose::No,
     });

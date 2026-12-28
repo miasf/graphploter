@@ -631,7 +631,10 @@ impl Region {
                 whole += budget.size.get();
                 v
             } else {
+                // 内側の中身の絶対値の積分の大きさ。初めの 2 区間の点だけで決める: 中身が限りなく大きくなる所（1/(x² + y²) の x = 0）へ
+                // 点を詰めていくと、大きさの最大も限りなく大きくなり、それを丸めの大きさとみなして、粗い値のまま終わっていた
                 let mut top = 0.0f64;
+                let mut seen = 0;
                 let mut g = |ts: &[f64], out: &mut [f64]| {
                     for (o, &t) in out.iter_mut().zip(ts) {
                         let mut q = base;
@@ -640,7 +643,10 @@ impl Region {
                         // 内側の積分は、自分の値に合わせた目標のまま
                         budget.floor.set(0.0);
                         *o = self.integrate_level(&mut q, d + 1, Some(&h), f, budget);
-                        top = top.max(self.size.get());
+                        if seen < 30 {
+                            top = top.max(self.size.get());
+                            seen += 1;
+                        }
                         budget.floor.set(ROUNDING * top * (sec.b - sec.a));
                     }
                 };

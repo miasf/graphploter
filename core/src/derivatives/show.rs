@@ -12,7 +12,7 @@ pub(super) fn name_latex(name: &str) -> String {
 }
 
 /// 式の、地の文に書く形（長くて書けなければ None）
-pub(super) fn term_text(t: &Term) -> Option<String> {
+pub(crate) fn term_text(t: &Term) -> Option<String> {
     words(&to_latex(t, &Style { decimal: false, input: false }))
 }
 
