@@ -30,7 +30,12 @@ pub(super) fn given(sheet: &Sheet, n: &str) -> bool {
         }
         // proj_u v=(1,1) は、値の主張
         if s.tok(k) == Some(&Tok::LParen) {
-            k = s.close(k)? + 1;
+            let end = s.close(k)?;
+            // 数だけを渡した frac(2.75)=3/4 は、値の主張
+            if !(k + 1..end).any(|j| var(s.tok(j)).is_some()) {
+                return Some(false);
+            }
+            k = end + 1;
         }
         Some(var(s.tok(0)) == Some(n) && s.tok(k) == Some(&Tok::Rel(Rel::Eq)))
     };
