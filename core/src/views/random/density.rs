@@ -243,7 +243,7 @@ impl Gauss {
 // 量の密度
 // ---------------------------------------------------------------------------
 
-const UNKNOWN: &str = "この量の密度は、式で求められません（求められるのは、宣言した乱数・その 1 次式・e^X・ln X・|X|・√X・X^n・1/X と、独立な 2 つの和や差、正規分布の 1 次式）。分布の形は、量だけの行で見られます";
+pub(super) const UNKNOWN: &str = "この量の密度は、式で求められません（求められるのは、宣言した乱数・その 1 次式・e^X・ln X・|X|・√X・X^n・1/X と、独立な 2 つの和や差、正規分布の 1 次式）。分布の形は、量だけの行で見られます";
 
 /// 量 1 つの密度の、値 `v` での式（続いた値の乱数だけの式）
 fn through(x: &mut Expander, e: &Expr, v: &Expr) -> Result<Expr, String> {
@@ -396,7 +396,11 @@ fn worlds(discrete: &[Expr]) -> Option<Vec<(Vec<f64>, f64)>> {
 }
 
 /// 量の組の、値 `vs` での密度（離散の量だけなら確率）の式
-fn joint(x: &mut Expander, qs: &[Expr], vs: &[Expr]) -> Result<Expr, String> {
+pub(super) fn joint(x: &mut Expander, qs: &[Expr], vs: &[Expr]) -> Result<Expr, String> {
+    // 自分で決めた分布の乱数
+    if let Some(own) = given::density(x, qs, vs) {
+        return own;
+    }
     let params = x.params;
     let own: Vec<Vec<Expr>> = qs.iter().map(nodes).collect::<Option<_>>().ok_or("道すじ・過程の値の密度は、まだ求められません（1 次式の確率微分方程式なら、決まった時刻の P(X_1 ≤ x) は使えます）")?;
     if own.iter().any(Vec::is_empty) {
@@ -556,6 +560,10 @@ pub(crate) fn pdf_given(x: &mut Expander, args: &[Expr]) -> Result<Val, String> 
     let refs: Vec<&Expr> = q.iter().collect();
     if let Some(g) = gauss(&refs, x.params) {
         return g.given(k, &v[k..], &v[..k]).map(Val::S);
+    }
+    // 自分で決めた分布の乱数
+    if let Some(own) = given::conditional(x, &q, &v, k) {
+        return own.map(Val::S);
     }
     // 条件の量と独立なら、そのままの密度
     let own: Vec<Vec<Expr>> = q.iter().map(nodes).collect::<Option<_>>().ok_or(UNKNOWN)?;

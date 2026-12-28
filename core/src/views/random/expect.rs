@@ -87,6 +87,7 @@ impl Source {
             let t = table(*a as u64)?;
             return match &*t {
                 Table::Values(v, _) => Some(Source::Atoms(v.iter().map(|v| (*v, 1.0 / v_len(&t))).collect())),
+                Table::Weighted(w) => Some(Source::Atoms(w.at.iter().copied().zip(w.p.iter().copied()).collect())),
                 Table::Density(..) => Some(Source::Own(t)),
                 _ => None,
             };

@@ -162,6 +162,11 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
         let random: Vec<&String> = names.iter().filter(|n| lines.iter().any(|l| l.split_once('∼').is_some_and(|(a, _)| a.split(',').any(|a| a.trim() == **n))) || laws.iter().any(|l| l.name == **n)).collect();
         let [name] = random[..] else { continue };
         let Some(law) = laws.iter().find(|l| l.name == *name) else { continue };
+        // 量だけの行 E[s^X] は、文字を横軸にした曲線（views/random/given/rows.rs）。複素数の入る E[e^{itX}] はここで開く
+        let alone = what == 'E' && !law.only_here && k == 0 && close + 1 == scan.len_tokens() && !(0..inner.len_tokens()).any(|j| inner.tok(j) == Some(&Tok::Const(crate::parser::Constant::I)));
+        if alone {
+            continue;
+        }
         let free = names.iter().any(|n| n != name && !params.contains_key(n) && !matches!(n.as_str(), "e" | "i" | "pi") && crate::equation::coord_index(n).is_none() && !taken(n));
         if !(law.only_here || free && what != 'P') || total(law, params).is_none_or(|s| (s - 1.0).abs() > 1e-9) {
             continue;

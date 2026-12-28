@@ -39,6 +39,7 @@ mod closed;
 pub(super) mod density;
 mod expect;
 mod family;
+pub(crate) mod given;
 mod inequality;
 mod limits;
 pub(super) mod laws;
@@ -99,12 +100,18 @@ pub(super) enum Table {
     Arrivals(super::arrivals::Arrivals),
     /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
     Levels(super::bands::Pointwise),
+    /// 自分で決めた、確率つきの値（$p_X(k)=\dots$）
+    Weighted(given::Weighted),
+    /// 自分で決めた同時密度（$f_{X,Y}(x,y)=\dots$）
+    Joint(given::Joint),
 }
 
 /// 自分の密度の式（変数は [`SAMPLE`]。合計で割る前）
 pub(super) struct Own {
     body: Expr,
     prog: Program,
+    /// 分布を決める行 $f_X(x)=\dots$ から作った密度なら、分数のままの形
+    given: Option<given::Shape>,
 }
 
 /// 点ごとの平均: 標本の列（乱数だけの部分は先に計算しておく）と、列と座標の式
@@ -210,8 +217,10 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             Some(Table::Values(_, s)) => share_below(s, v[2] + snap(v[2]) * if v[3] != 0.0 { -1.0 } else { 1.0 }, v[3] != 0.0),
             Some(Table::Density(d, _)) => d.cdf(v[2]),
             Some(Table::Curve(c)) => c.cdf(v[2]),
+            Some(Table::Weighted(w)) => w.below(v[2], v[3] != 0.0),
             _ => f64::NAN,
         },
+        given::JOINT | given::PICK => given::draw_at(kind, v),
         AVERAGE => match table(v[1] as u64).as_deref() {
             Some(Table::Average(t)) => t.at(&v[2..]),
             _ => f64::NAN,
@@ -239,6 +248,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             if kind == FROM_TABLE {
                 return match table(v[1] as u64).as_deref() {
                     Some(Table::Density(d, _)) => d.sample(&mut draws),
+                    Some(Table::Weighted(w)) => w.sample(draws.next()),
                     Some(Table::Values(s, _)) => s[((draws.next() * s.len() as f64) as usize).min(s.len() - 1)],
                     _ => f64::NAN,
                 };
@@ -548,6 +558,8 @@ enum Held {
     Rule(Vec<String>, String),
     /// まとめて決めた乱数の組 $(X,Y)\sim N(\mu,\Sigma)$
     Vector(vector::Vector),
+    /// 分布を決める行 $f_{X,Y}(x,y)=\dots$・$p_X(k)=\dots$
+    Given(given::Given),
 }
 
 const LABEL: &str = "乱数";
@@ -613,6 +625,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         c.data = Some(Rc::new(held));
         c
     };
+    // 自分で決めた密度・確率の行と、それと比べる行（given.rs が命令に直してある）
+    if let Some((names, law)) = given::claimed(line) {
+        let fresh = names.iter().all(|n| !known.params.contains_key(n));
+        return fresh.then(|| with(&names, law.map_or(Held::Passed, Held::Given)));
+    }
     // 関数の列 F_(n+1)(x) = F_(n)(x) + ε_(n) sin(x) は steps.rs が読む
     if super::steps::step_rule(line).is_some() {
         return None;
@@ -799,7 +816,12 @@ fn starts_walk(name: &str) -> bool {
 
 /// 引き受けた名前の値
 fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
+    // 同じ名前の分布を決めた行が食い違っていれば、どちらも使わない
+    if of.index.is_none() {
+        given::clash(x, of.name)?;
+    }
     match held(claim) {
+        Some(Held::Given(g)) => given::value(x, claim.name(), g, of).map(Some),
         Some(Held::Base(d)) => draw(x, claim.name(), d, of).map(Some),
         Some(Held::Vector(v)) => vector::value(x, claim.name(), v, of).map(Some),
         Some(Held::Passed) => walk_value(x, claim, of),
@@ -1016,7 +1038,7 @@ fn density(x: &mut Expander, f: &str) -> Result<(u64, Expr), String> {
     let prog = compile(&body, x.params)?;
     let id = table_of(&print_of(&[&body], x.params), || {
         let made = Density::new(&|xs, ys| prog.eval_batch_real(&[xs], ys));
-        made.map(|d| Table::Density(d, Own { body: body.clone(), prog })).map_err(|e| match e {
+        made.map(|d| Table::Density(d, Own { body: body.clone(), prog, given: None })).map_err(|e| match e {
             DensityError::Negative(x) => format!("{f} は密度にできません: 値が負の所があります（x = {} の近く）。0 以上の関数にしてください", short(x)),
             DensityError::Infinite => format!("{f} は密度にできません: 全部を足した大きさ（−∞ から ∞ までの積分）が有限になりません。区間の外を 0 にしてください（例: {f}(x) に 1_[0, 1](x) を掛ける）"),
             DensityError::Zero => format!("{f} は密度にできません: どこでも 0 です（山の幅がとても狭いと見つけられません）"),
@@ -1077,6 +1099,10 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         p[0] = mul(p[0].clone(), p[1].clone());
     }
     let own = own.unwrap_or_else(|| parts.clone());
+    // 自分で決めた分布の乱数
+    if let Some(found) = given::chance(&own, x.params) {
+        return summarize(x, parts, what, Some(found?));
+    }
     let exact = match what {
         Statistic::Ratio => {
             let whole = events_of(&own[1]);
@@ -1743,6 +1769,7 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
     match &*table(a as u64)? {
         Table::Density(d, _) => Some((d.mean, d.var)),
         Table::Curve(c) if c.mean.is_finite() => Some((c.mean, c.var)),
+        Table::Weighted(w) => Some(w.moments()),
         Table::Values(v, _) => {
             let v = std::slice::from_ref(v);
             Some((statistic(Statistic::Mean, v), statistic(Statistic::Var, v)))
@@ -1757,6 +1784,9 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
 
 /// 乱数の宣言の行と、乱数の名前を使う行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(shaped) = given::row(row)? {
+        return Ok(shaped);
+    }
     if row.source.contains('∼') {
         return declaration_row(row);
     }

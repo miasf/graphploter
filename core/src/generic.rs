@@ -656,6 +656,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
+    let laws = crate::views::random::given::open(src, rows, params);
+    let src = laws.as_deref().unwrap_or(src);
     let mapped = crate::textbook::spheres::open(src, rows);
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
