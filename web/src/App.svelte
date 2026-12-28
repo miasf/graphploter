@@ -5503,8 +5503,18 @@
         return
       }
       noteCompanion(item, null)
-      item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
       item.rangeSliders = pendingSliders
+      // t ∈ ℝ だけの行は、種類を言うだけで、値は要らない
+      if (/^\s*(?:\\[A-Za-z]+|[A-Za-z])(?:\s*,\s*(?:\\[A-Za-z]+|[A-Za-z]))*\s*\\in\s*\\mathbb\s*(?:R|\{\s*R\s*\})\s*$/.test(item.latex)) {
+        item.error = undefined
+        item.usedParams = []
+        item.info = `${names} は実数（範囲の条件はありません。媒介変数なら、このまま使えます）`
+        return
+      }
+      // f(x,y,z) ≤ a・x²+y² ≤ a: 値を決めると図になる
+      item.error = /(?:^|[^A-Za-z\\])[xyz](?![A-Za-z])/.test(item.latex)
+        ? `${names} の値がまだありません（${names} を決めると、この不等式の図になります）`
+        : `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
       return
     }
     item.rangeSliders = undefined

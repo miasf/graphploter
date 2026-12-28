@@ -17,6 +17,7 @@ mod domain;
 pub(crate) mod joint;
 mod parts;
 pub(crate) mod source;
+mod vectors;
 
 use crate::equation::{coord_index, coord_name};
 use crate::eval::{Params, Program};
@@ -159,7 +160,7 @@ fn base(text: &str, params: &Params) -> Option<Vec<Field>> {
         return base(inner, params);
     }
     let (set, power) = text.rsplit_once('^')?;
-    let n = whole(unwrapped(power).unwrap_or(power), params).filter(|n| (1..=64).contains(n))?;
+    let n = whole(unwrapped(power).unwrap_or(power), params).filter(|n| (1..=100).contains(n))?;
     let one = base(set, params)?;
     Some(std::iter::repeat_n(one, n).flatten().collect())
 }
@@ -203,6 +204,9 @@ fn face(name: &str) -> String {
 }
 
 fn listed(names: &[&str]) -> String {
+    if names.len() > 12 {
+        return format!("{}, {}, …, {}", face(names[0]), face(names[1]), face(names[names.len() - 1]));
+    }
     names.iter().map(|n| face(n)).collect::<Vec<_>>().join(", ")
 }
 
@@ -354,6 +358,8 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
     if !src.contains('∈') && !given.iter().any(|r| r.contains('∈')) {
         return Ok(());
     }
+    let opened = vectors::open(src, given, rows, params);
+    let (src, given) = opened.as_ref().map_or((src, given), |(s, g)| (s.as_str(), g.as_slice()));
     let (spans, listed): (Vec<&str>, Vec<&str>) = lines_of(src).into_iter().partition(|l| l.trim_start().starts_with(WITHIN));
     let spans: Vec<(&str, &str)> = spans.iter().filter_map(|l| l.trim_start().strip_prefix(WITHIN)?.split_once(')')).collect();
     for (place, line) in listed.iter().filter_map(|l| l.trim_start().strip_prefix(LOST)?.split_once(')')) {
@@ -369,6 +375,10 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
             lines.push(&given[k]);
         }
         let known = collect(&lines, params);
+        if let Some(system) = fibre(row, &lines, &known) {
+            crate::expand::add_note("写像の値がこの値になる点の全部（成分ごとの等式を同時に満たす所）");
+            *row = system;
+        }
         match source::drawn(row, &given[k], &lines, &known, &spans, params) {
             Some(Ok((text, what))) => {
                 READING.with(|r| r.borrow_mut().push(Reading { text: text.clone(), what }));
@@ -407,6 +417,26 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
         }
     }
     Ok(())
+}
+
+/// 別の行で決めた写像の、値の等式 $F(a,b)=(1,i)$（引数は宣言した文字のまま）を、成分ごとの等式 $a+b=1,\ b+c=i$ に
+fn fibre(row: &str, lines: &[&str], known: &[Declaration]) -> Option<String> {
+    let (head, value) = row.split_once('=')?;
+    let (own, head) = (squeezed(row), squeezed(head));
+    let (_, args) = head.strip_suffix(')')?.split_once('(')?;
+    let args: Vec<&str> = split_at(args, ',');
+    args.iter().all(|a| known.iter().any(|d| d.has(a) && !d.all_real())).then_some(())?;
+    let used = Scan::new(value)?.names();
+    (!value.contains(['=', '<', '>', '≤', '≥']) && !used.iter().any(|n| args.contains(&n.as_str()))).then_some(())?;
+    let body = lines.iter().filter(|l| squeezed(l) != own).find_map(|l| l.split_once('=').filter(|(h, _)| squeezed(h) == head).map(|x| squeezed(x.1)))?;
+    let value = squeezed(value);
+    match (unwrapped(&body), unwrapped(&value)) {
+        (Some(b), Some(v)) => {
+            let (b, v) = (split_at(b, ','), split_at(v, ','));
+            (b.len() == v.len() && b.len() > 1).then(|| b.iter().zip(v).map(|(b, v)| format!("{b}={v}")).collect::<Vec<_>>().join(","))
+        }
+        _ => (split_at(&body, ',').len() == 1 && split_at(&value, ',').len() == 1).then(|| format!("{body}={value}")),
+    }
 }
 
 /// 書き直した行・宣言の行の読み。宣言に関わらない行なら None

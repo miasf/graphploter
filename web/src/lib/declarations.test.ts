@@ -129,6 +129,12 @@ check('消した後に保存して開いても、移らない', resolveDeclarati
 check('開いた後も使える', resolveDeclarations([{ id: 7, text: C2 }, { id: 8, text: null, note: 'a' }, { id: 9, text: 'zw=1', bound: reopen(history(2, both).bound) }]).lines.get(9), [C2])
 check('壊れた覚え', [restoredBound(3), restoredBound({ z: 5 }), restoredBound({ z: 'z=1' }), restoredBound({}), restoredBound([C2])], [undefined, undefined, undefined, undefined, undefined])
 
+// ベクトルの宣言 Z∈ℂ^(6) は、番号の付いた成分だけの行にも渡す
+const V6 = 'Z∈ℂ^(6)'
+check('Z_(j) の行に、ベクトルの宣言', history(1, [V6, '@sum(j,1,6) Z_(j)^(2)=1']).lines, [V6])
+check('Z_1 の行にも', history(1, [V6, 'Z_1Z_2=1']).lines, [V6])
+check('2 つのまとまりのベクトルは、自分のまとまりのもの', history(5, ['#a', V6, 'Z_1=1', '#b', 'Z∈ℂ^(2)', 'Z_(1)=1']).lines, ['@declared(b)Z∈ℂ^(2)'])
+
 if (failures > 0) {
   console.log(`declarations: ${failures} 個の失敗`)
   throw new Error('declarations')

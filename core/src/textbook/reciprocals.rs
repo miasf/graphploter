@@ -58,10 +58,21 @@ fn sides(line: &str) -> Option<(String, String)> {
     (free && !value.contains(['⟦', '⦃'])).then_some((name, value))
 }
 
+/// 分布の行・範囲の行 `U∼…`・`(U,V)∼…`・`U∈…` で決めた文字か
+fn chosen(sheet: &Sheet, name: &str) -> bool {
+    sheet.lines.iter().any(|l| {
+        let Some(s) = Scan::new(l) else { return false };
+        let k = s.find_outside(|t| matches!(t, Tok::Sym('∼' | '∈')));
+        k.and_then(|k| Scan::new(&s.until(k))).is_some_and(|left| left.names().iter().any(|n| n == name))
+    })
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let Some((name, value)) = sides(line) else { return Ok(None) };
     let earlier = sheet.lines.iter().take_while(|l| l.trim() != line.trim()).any(|l| sides(l).is_some_and(|s| s.0 == name));
-    if earlier || given(sheet, &name) || sheet.functions().contains_key(&name) {
+    // V = 1/U は V の定義。U ~ N(0,1)・U ∈ [0,1] の行の U は決めてある
+    let defines = Scan::new(&value).is_some_and(|s| s.len_tokens() == 1 && s.names().iter().any(|n| !given(sheet, n) && !sheet.functions().contains_key(n)));
+    if earlier || defines || chosen(sheet, &name) || given(sheet, &name) || sheet.functions().contains_key(&name) {
         return Ok(None);
     }
     let shown = crate::expand::screen_name(&name);

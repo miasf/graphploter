@@ -640,3 +640,52 @@ fn rows_that_are_not_whole_declarations_stay() {
     let (a, b) = (page(&["(x,y)∈ℤ×ℤ", "x^(2)+y^(2)<=5"]).dims(3).flat().draw(), page(&["x^(2)+y^(2)<=5"]).dims(3).flat().draw());
     assert_eq!((a.kind, a.points), (b.kind, b.points));
 }
+
+// ---- 短い書き方の宣言（ベクトル Z ∈ ℂⁿ・組の中の e）と、写像の値の等式 ----
+
+/// $Z\in\mathbb C^2$ は、$(p,q)\in\mathbb C^2$ と同じ図
+#[test]
+fn vectors_are_tuples_of_their_components() {
+    let tuple = "(p,q)∈ℂ^(2)";
+    for (short, long) in [
+        ("@sum(j,1,2) Z_(j)^(2)=1", "p^(2)+q^(2)=1"),
+        ("@norm(Z)=1", "abs(p)^(2)+abs(q)^(2)=1"),
+        ("Z_(1)Z_(2)=1", "pq=1"),
+        ("@sum(j,1,2) jZ_(j)=1", "p+2q=1"),
+    ] {
+        let (a, b) = (page(&["Z∈ℂ^(2)", short]).at(0.5).draw(), page(&[tuple, long]).at(0.5).draw());
+        assert!(!b.points.is_empty(), "{long}");
+        for k in 0..3 {
+            near(short, a.lo[k], b.lo[k], 0.01);
+            near(short, a.hi[k], b.hi[k], 0.01);
+        }
+    }
+    assert_eq!(page(&["Z∈ℂ^(2)"]).kind(), Ok("Z₁, Z₂ は複素数。この一覧の行で使います".into()));
+    // 描けない大きさは、要る実の座標の数を言う
+    fails(&page(&["Z∈ℂ^(6)", "@sum(j,1,6) Z_(j)^(2)=1"]), &["ℂ⁶", "12 個"]);
+    fails(&page(&["Z∈ℂ^(100)", "@sum(j,1,100) abs(Z_(j))^(2)=1"]), &["200 個"]);
+}
+
+/// 組に書いた e は文字、書いていない e はネイピア数
+#[test]
+fn e_in_a_tuple_is_a_letter() {
+    let s = page(&["(c,d,e)∈ℝ^(3)", "c^(2)+d^(2)+e^(2)=4"]).dims(3).draw();
+    boxed("半径 2 の球面", &s, [-2.0; 3], [2.0; 3], 0.02);
+    let s = page(&["(a,b,c,d,e,f)∈ℝ^(6)", "a^(2)+b^(2)+c^(2)-d^(2)-e^(2)-f^(2)=1"]).dims(6).at(1.0).draw();
+    boxed("d = 1 の断面は半径 √2", &s, [-(2f64.sqrt()); 3], [2f64.sqrt(); 3], 0.02);
+    let s = page(&["(c,d)∈ℝ^(2)", "c^(2)+d^(2)=e"]).dims(3).flat().draw();
+    near("c² + d² = e", s.hi[0], std::f64::consts::E.sqrt(), 0.01);
+}
+
+/// 別の行で決めた写像の値の等式は、その値になる点の全部
+#[test]
+fn fibres_of_a_defined_map() {
+    let s = page(&["t∈ℂ", "P(t)=t conj(t)", "P(t)=4"]).dims(3).draw();
+    boxed("|t|² = 4", &s, [-2.0, -2.0, 0.0], [2.0, 2.0, 0.0], 0.02);
+    // e^t = 1 は、範囲 |Im t| ≤ 3 では t = 0 だけ
+    let s = page(&["t∈ℂ", "P(t)=exp(t)", "P(t)=1"]).dims(3).draw();
+    boxed("eᵗ = 1", &s, [0.0; 3], [0.0; 3], 1e-6);
+    // 決める行は、定義のまま
+    let kind = page(&["t∈ℂ", "P(t)=t conj(t)"]).dims(3).kind().unwrap();
+    assert!(!kind.contains("写像の値"), "{kind}");
+}

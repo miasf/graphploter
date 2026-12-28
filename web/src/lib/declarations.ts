@@ -125,13 +125,16 @@ function declaredAs(text: string): Map<string, { base: string; tuple: string }> 
 const redeclares = (a: { base: string; tuple: string }, b: { base: string; tuple: string }) =>
   a.base !== b.base || (a.tuple !== '' && b.tuple !== '' && a.tuple !== b.tuple)
 
-/** 文 text に文字 name が出てくるか（z は z_1 と別。{zeta} は名前ごと） */
-function mentions(text: string, name: string): boolean {
+/** ベクトルの宣言 Z∈ℂ^(6)（組に書かない 1 文字と、2 乗から上の台）の文字。Z_1・Z_(j) もこの宣言を使う（core/src/declare/vectors.rs） */
+const vectorLetter = (text: string): string | undefined => /^([A-Za-z])∈ℂ\^(?:\d+|\(\d+\))$/.exec(text.replace(/\s/g, ''))?.[1]
+
+/** 文 text に文字 name が出てくるか（z は z_1 と別。{zeta} は名前ごと）。`vector`: 番号を付けた成分も数える */
+function mentions(text: string, name: string, vector = false): boolean {
   const t = text.replace(/\s/g, '')
   const sub = name.includes('_')
   for (let at = t.indexOf(name); at >= 0; at = t.indexOf(name, at + 1)) {
     const after = t.slice(at + name.length)
-    if (sub ? /^\d/.test(after) : after.startsWith('_')) continue
+    if (sub ? /^\d/.test(after) : !vector && after.startsWith('_')) continue
     return true
   }
   return false
@@ -197,6 +200,7 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
     groups.push(group)
     if (letters.length > 0) found.push({ row, group, letters })
   }
+  const vectors = new Set(found.map((f) => vectorLetter(f.row.text!)).filter((n) => n !== undefined))
   /** 2 つ以上のまとまりで宣言した文字 */
   const spread = new Set<string>()
   const first = new Map<string, number>()
@@ -228,7 +232,7 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
       return above.length > 0 ? Math.max(...above) : Math.min(...at)
     }
     const own = declaredLetters(row.text)
-    const mentioned = all.filter((n) => mentions(row.text!, n))
+    const mentioned = all.filter((n) => mentions(row.text!, n, vectors.has(n)))
     // 名前で決めた式 P = z² を通して使う文字は、文には出てこない。文字がどれも 1 か所だけの宣言は、いつも渡す
     const chosen = found.filter((f) => {
       const letters = own.length > 0 ? own : f.letters.some((n) => spread.has(n)) ? mentioned : f.letters
@@ -239,7 +243,7 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
     const out = chosen.map(line)
     const now: Bound = {}
     if (own.length === 0) {
-      for (const [n, old] of Object.entries(row.bound ?? {})) if (mentions(row.text, n)) now[n] = old
+      for (const [n, old] of Object.entries(row.bound ?? {})) if (mentions(row.text, n, vectors.has(n))) now[n] = old
       for (const n of mentioned) {
         const group = near(n)
         if (group !== null) {
