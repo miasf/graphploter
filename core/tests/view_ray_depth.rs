@@ -160,17 +160,17 @@ fn two_hills_in_a_line_have_the_same_maximum_as_one() {
 #[test]
 fn signs_have_separate_centers() {
     // z を −3〜5 で: 正 25/2（重心 10/3）・負 9/2（重心 −2）・合計 8
-    let got = ask("z", &up(0.3, 0.1, [-3.0, 5.0]));
+    let got = ask("0x+0y+z", &up(0.3, 0.1, [-3.0, 5.0]));
     got.total(8.0);
     got.max(5.0, &[[5.0, 5.0]]);
     let (p, m) = (got.part("plus").unwrap(), got.part("minus").unwrap());
     assert!(near(p.0, 12.5) && near(p.1, 10.0 / 3.0) && near(m.0, 4.5) && near(m.1, -2.0), "{p:?} {m:?}");
     // 打ち消して合計 0 でも、両方の重心はある（合計 0 は「全部 0」ではない）
-    let got = ask("sin(z)", &up(0.0, 0.0, [0.0, 2.0 * PI]));
+    let got = ask("0x+0y+sin(z)", &up(0.0, 0.0, [0.0, 2.0 * PI]));
     got.total(0.0);
     assert!(near(got.part("plus").unwrap().1, PI / 2.0) && near(got.part("minus").unwrap().1, 1.5 * PI));
     // 全部負: 正の部分は無い
-    let got = ask("-1-z^(2)", &up(0.0, 0.0, [-1.0, 1.0]));
+    let got = ask("0x+0y-1-z^(2)", &up(0.0, 0.0, [-1.0, 1.0]));
     got.total(-2.0 - 2.0 / 3.0);
     assert!(got.part("plus").is_none());
     got.max(-1.0, &[[0.0, 0.0]]);
@@ -188,7 +188,7 @@ fn all_zero_has_no_center() {
 #[test]
 fn a_flat_top_is_a_whole_interval() {
     // min(1, 2 − |z|): −1〜1 で 1。台形の面積 3
-    let got = ask("min(1,2-|z|)", &up(0.0, 0.0, [-2.0, 2.0]));
+    let got = ask("0x+0y+min(1,2-abs(z))", &up(0.0, 0.0, [-2.0, 2.0]));
     got.total(3.0);
     let at = got.spans("at");
     assert!(at.len() == 1 && (at[0][0] + 1.0).abs() < 1e-9 && (at[0][1] - 1.0).abs() < 1e-9, "{at:?}");
@@ -238,7 +238,7 @@ fn inequalities_count_the_length_inside() {
     ask(ball, &up(0.0, 0.0, [0.5, 5.0])).total(1.5);
     // 立方体を対角線に: 2√3
     let u = 1.0 / 3f64.sqrt();
-    ask("|x|≤1,|y|≤1,|z|≤1", &Ray { o: [0.0; 3], d: [u, u, u], span: [-4.0, 4.0] }).total(2.0 * 3f64.sqrt());
+    ask("abs(x)≤1,abs(y)≤1,abs(z)≤1", &Ray { o: [0.0; 3], d: [u, u, u], span: [-4.0, 4.0] }).total(2.0 * 3f64.sqrt());
 }
 
 #[test]
@@ -252,11 +252,11 @@ fn a_function_on_a_region() {
 #[test]
 fn the_shape_of_the_range_cuts_the_line() {
     let ball = Place { region: "x^(2)+y^(2)+z^(2)<=1", ..PLAIN };
-    let got = try_ask(&["1+z^(2)"], &[], &up(0.0, 0.0, [-5.0, 5.0]), &ball).unwrap();
-    assert!((got.number("total").unwrap() - (2.0 + 2.0 / 3.0)).abs() < 1e-7, "{}", got.head);
+    let got = try_ask(&["0x+0y+1+z^(2)"], &[], &up(0.0, 0.0, [-5.0, 5.0]), &ball).unwrap();
+    got.total(2.0 + 2.0 / 3.0);
     // 穴のあいた範囲では 2 つに分かれる
     let hole = Place { region: "1<=x^(2)+y^(2)+z^(2) and x^(2)+y^(2)+z^(2)<=4", ..PLAIN };
-    if let Ok(got) = try_ask(&["1"], &[], &up(0.0, 0.0, [-5.0, 5.0]), &hole) {
+    if let Ok(got) = try_ask(&["0x+0y+0z+1"], &[], &up(0.0, 0.0, [-5.0, 5.0]), &hole) {
         assert_eq!(got.spans("pieces").len(), 2);
     }
 }
@@ -268,19 +268,19 @@ fn hidden_coordinates_and_rotations() {
     try_ask(&["w=x^(2)+y^(2)+z^(2)"], &[], &up(0.0, 0.0, [-1.0, 2.0]), &w).unwrap().total(3.0);
     // 4 変数の関数を w = 2 の断面で: 2 + z² を −1〜1
     let at = Place { dims: 4, slice: &[0.0, 0.0, 0.0, 2.0], ..PLAIN };
-    try_ask(&["f(x,y,z,w)", "f(x,y,z,w)=w+z^(2)"], &[], &up(0.0, 0.0, [-1.0, 1.0]), &at).unwrap().total(4.0 + 2.0 / 3.0);
+    try_ask(&["f(x,y,z,w)", "f(x,y,z,w)=w+z^(2)+0x+0y"], &[], &up(0.0, 0.0, [-1.0, 1.0]), &at).unwrap().total(4.0 + 2.0 / 3.0);
     // xy の向きに 90° 回した x² は、表示中の y の向きに変わる: ∫₀³ s² ds = 9
     let turned = Place { rotation: &[(0, PI / 2.0)], ..PLAIN };
-    let got = try_ask(&["x^(2)"], &[], &Ray { o: [0.0; 3], d: [0.0, 1.0, 0.0], span: [0.0, 3.0] }, &turned).unwrap();
+    let got = try_ask(&["x^(2)+0y+0z"], &[], &Ray { o: [0.0; 3], d: [0.0, 1.0, 0.0], span: [0.0, 3.0] }, &turned).unwrap();
     got.total(9.0);
 }
 
 #[test]
 fn steps_and_special_functions() {
     // ⌊z⌋ を 0〜3 で 0 + 1 + 2
-    ask("floor(z)", &up(0.0, 0.0, [0.0, 3.0])).total(3.0);
+    ask("0x+0y+floor(z)", &up(0.0, 0.0, [0.0, 3.0])).total(3.0);
     // 特殊関数。奇関数なので 0
-    let got = ask("erf(z)", &up(0.0, 0.0, [-2.0, 2.0]));
+    let got = ask("0x+0y+erf(z)", &up(0.0, 0.0, [-2.0, 2.0]));
     got.total(0.0);
 }
 

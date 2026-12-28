@@ -92,7 +92,7 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     if !(q.span[0] < q.span[1]) {
         return Err("視線が表示範囲の箱を通りません".into());
     }
-    let region = q.region.as_deref().map(|text| Region::parse(text, row.params)).transpose()?;
+    let region = q.region.as_deref().map(|text| Region::parse(text, row.params).map(Region::exact)).transpose()?;
     let before = equation::flat_view();
     equation::set_flat_view(false);
     let made = if q.hidden {

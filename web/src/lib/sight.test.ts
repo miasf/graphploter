@@ -144,7 +144,7 @@ else {
   is('w = f', 3, 9, ask([s`w=x^2+y^2+z^2`], {}, z, [-1, 2], { hidden: true, space: space(4, [0, 0, 0, 0]) }))
   is('等式の左 − 右', -6, 6, ask([s`x^2+y^2+z^2=4`], {}, z, [-3, 3]))
   is('根号', Math.PI / 2, Math.PI, ask([s`\sqrt{1-x^2-y^2-z^2}`], {}, y, [-3, 3]))
-  is('符号', 8, 17, ask(['z'], {}, z, [-3, 5]))
+  is('符号', 8, 17, ask([s`0x+0y+z`], {}, z, [-3, 5]))
   is('表示範囲の形', 2, 10, ask([s`x+y+z+1`], {}, z, [-5, 5], { region: 'x^(2)+y^(2)+z^(2)<=1' }))
   // 2 つの玉: 並ぶ向きと並ばない向きで、一番大きい値は同じ、合計は 2 倍
   const ball = samples[0].items[1]
@@ -154,9 +154,9 @@ else {
   check('1 つだけを通る視線と、最大は同じ', Math.abs(beside.max!.value - lined.max!.value) < 1e-11, true)
   check('合計は 2 倍', Math.abs(total(lined) / total(beside) - 2) < 1e-3, true)
   check('同点は 2 つ', lined.max!.at.map(([a]) => Math.round(a * 100) / 100), [-1.3, 1.3])
-  check('全部 0', [ask([s`0\cdot x`], {}, z, [-1, 1])].map((p) => [p.total, p.plus, p.minus]), [[0, null, null]])
+  check('全部 0', [ask([s`0xyz`], {}, z, [-1, 1])].map((p) => [p.total, p.plus, p.minus]), [[0, null, null]])
   check('極', [ask([s`\frac1{x^2+y^2+z^2}`], {}, z, [-5, 5])].map((p) => [p.total, p.trouble, p.unbounded]), [[null, 'diverges', true]])
-  check('途中の値', ask(['z^2'], {}, z, [-3, 3, 1.5]).here, 2.25)
+  check('途中の値', ask([s`0x+0y+z^2`], {}, z, [-3, 3, 1.5]).here, 2.25)
   const mask = maskArgs(9, cube, { space: space(), region: 'x^(2)+y^(2)+z^(2)<=4' })
   check('範囲の形の格子', api.view_ask('sightmask', mask, '1', '', new Float64Array(0)).take_data().length, 729)
 }

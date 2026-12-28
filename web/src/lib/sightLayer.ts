@@ -68,7 +68,7 @@ export function dropFilm(u: VolumeUniforms) {
 }
 
 /**
- * 点 at を通る 3 枚の断面（本体の値の図に重ねる）。色は図と同じ値の色。合計・深さの図では、帯の色と混ざらないように、灰色の面に等値線だけを引く。
+ * 点 at を通る 3 枚の断面（本体の値の図に重ねる）。色は図と同じ値の色。合計・深さの図では、帯の色と混ざらないように、ほとんど透明な面に等値線だけを引く。
  * 一番大きい値の図では、その図と同じ範囲の色。
  * geometry・onBeforeRender は、値の図の箱のものを使う
  */
@@ -81,10 +81,17 @@ export function sheetMesh(u: VolumeUniforms, box: THREE.Mesh, at: P3): THREE.Mes
     uOpenSide: { value: new THREE.Vector3() },
     uPlanes: { value: 1 },
     uOpacity: { value: 1 },
-    ...(plain ? { uRange: { value: new THREE.Vector2(0, 0) }, uColormap: { value: COLORMAP_INDEX.shade }, uBase: { value: new THREE.Color(0.5, 0.5, 0.5) }, uBandStep: { value: 0 } } : film ? { uRange: film.u.uFilm, uColormap: film.u.uFilmMap } : {}),
+    ...(plain ? { uRange: { value: new THREE.Vector2(0, 0) }, uColormap: { value: COLORMAP_INDEX.shade }, uBase: { value: new THREE.Color(0.9, 0.9, 0.9) }, uBandStep: { value: 0 } } : film ? { uRange: film.u.uFilm, uColormap: film.u.uFilmMap } : {}),
   }
   placeSheets(own, at)
-  const mesh = new THREE.Mesh(box.geometry, createSolidMaterial(own))
+  const mat = createSolidMaterial(own)
+  if (plain) {
+    // 面はほとんど透明、等値線（面より暗い所）だけを濃く: 後ろの、まとめた図の色が読める
+    mat.fragmentShader = mat.fragmentShader.replace('vec4(c, cover * uOpacity)', 'vec4(c * 0.3, mix(0.08, 0.9, smoothstep(0.16, 0.42, 1.0 - c.r / colormap(0.5, uColormap, uBase).r)))')
+    mat.transparent = true
+    mat.depthWrite = false
+  }
+  const mesh = new THREE.Mesh(box.geometry, mat)
   mesh.raycast = () => {}
   mesh.renderOrder = 0
   mesh.onBeforeRender = box.onBeforeRender

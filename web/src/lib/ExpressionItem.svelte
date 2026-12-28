@@ -42,7 +42,7 @@
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SightSettings from './views/SightSettings.svelte'
-  import { hasSight, sightName, sightOf } from './sight'
+  import { hasSight, SIGHTS, sightName, sightOf } from './sight'
   import SequenceTable from './SequenceTable.svelte'
   import { readAsComplex } from './views/complexSet'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
@@ -2226,7 +2226,7 @@
           </div>
         {/if}
         <ValueColors
-          name="f"
+          name={sightOf(item.view) && !flatView ? SIGHTS.find((s) => s.id === sightOf(item.view))?.bar : "f"}
           scale={f.scale ?? null}
           at={valueAt}
           base={item.color}
@@ -4841,7 +4841,8 @@
                   <span class="value">{Math.round(hidden.density * 100)}%</span>
                 </div>
               {/if}
-              <p class="hint">
+              <!-- 奥行きをまとめる見せ方の間は、式の下の見せ方の説明を隠す（場所は残す: 下の項目が動かない） -->
+              <p class="hint" style:visibility={hasSight(item) && sightOf(item.view) && !flatView ? 'hidden' : undefined}>
                 {#if painted2d}
                   {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は{hiddenCoords.length > 0 ? '式の下のスライダー' : '画面の上のスライダー'}で動かせます。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。

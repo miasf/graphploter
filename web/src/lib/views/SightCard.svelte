@@ -87,7 +87,7 @@
   const p = $derived(why ? null : (got?.p ?? null))
   /** 印の深さ: つまんだ所。まだなら、一番大きい値の所 */
   const mark = $derived(at ?? (p?.max ? (p.max.at[0][0] + p.max.at[0][1]) / 2 : undefined))
-  const here = $derived(!p ? '' : at === undefined ? (p.max ? short(p.max.value, 6) : '—') : p.here === null ? '値がありません' : short(p.here, 6))
+  const here = $derived(!p ? '' : at === undefined ? (p.max ? short(p.max.value, 6) : '—') : p.here === null ? 'なし' : short(p.here, 6))
   const rows = $derived(p ? readings(p) : null)
 
   // ---- 本体の図の印 ----
