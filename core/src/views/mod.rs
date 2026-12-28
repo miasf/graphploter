@@ -99,6 +99,7 @@ pub(crate) mod matrix_order;
 pub(crate) mod matrix_series;
 pub(crate) mod matrix_values;
 pub(crate) mod matrix_rows;
+pub(crate) mod block_rows;
 pub(crate) mod principal;
 mod scatter;
 pub(crate) mod product_integral;

@@ -550,12 +550,13 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
 }
 
 /// 番号の文字に値を入れた文。中の Σ が同じ文字を使い直していれば、その中はそのまま
+/// （場合分け `@cases(i,i=j;0)`・クロネッカーのデルタ `@cdiff(i,j+1)`・部分の番号の i は、使い直しではない）
 pub(super) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
     let s = Scan::new(text)?;
     let mut shadow: Vec<(String, usize, usize)> = Vec::new();
     for k in 0..s.len_tokens() {
         if let (Some(Tok::Op(_)), Some(Tok::LParen), Some(v)) = (s.tok(k), s.tok(k + 1), letter(s.tok(k + 2))) {
-            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || o == "minor") {
+            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || matches!(o.as_str(), "minor" | "cases" | "cdiff" | "submat")) {
                 let outer = s.around(k).first().and_then(|o| s.close(*o)).unwrap_or(s.len_tokens());
                 shadow.push((v, k + 2, outer));
             }

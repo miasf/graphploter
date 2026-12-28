@@ -60,6 +60,8 @@ pub(crate) mod parts;
 mod symbols;
 pub(crate) mod slow_items;
 pub(crate) mod units;
+pub(crate) mod block_sizes;
+pub(crate) mod kron_sizes;
 pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
 
@@ -2431,7 +2433,7 @@ pub fn kind_label() -> Option<String> {
 pub fn matrix_value(e: &Expr, params: &Params) -> Result<Option<(usize, usize, Vec<Expr>)>, String> {
     let defs = current();
     let mut x = Expander::new(&defs, params);
-    Ok(match x.val(e)? {
+    Ok(match x.val(units::sized_inside(e, params).as_ref().unwrap_or(e))? {
         Val::S(v) => Mat::of(&v).map(|m| (m.rows, m.cols, m.items)),
         Val::Fn { .. } => None,
     })
@@ -3466,7 +3468,7 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     let of_coordinates = crate::views::coordinate_functions::opened(e);
     let e = of_coordinates.as_ref().unwrap_or(e);
     // ブロック行列の中の I・O の大きさを、掛ける相手・等式の向こう側から（文書 37 の LN9）
-    let sized = if units::open_blocks(e) { units::opened(e, params) } else { None };
+    let sized = units::sized_inside(e, params);
     let e = sized.as_ref().unwrap_or(e);
     let terms = current().capital_terms(e, params);
     let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
@@ -4088,7 +4090,8 @@ impl<'a> Expander<'a> {
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
-            Def::Value(e) => match self.val(&e)? {
+            // 右辺の中の I・O の大きさは、右辺の中で決まるものを先に（M = [I O; C I][A B; O S]・A⊗I + I⊗B）
+            Def::Value(e) => match self.val(units::sized_inside(&e, self.params).as_ref().unwrap_or(&e))? {
                 // J = E_{21} − E_{12} は、決めた所で大きさも決まる。1 のベクトルや I の残る式は、使う所で（文書 37 の LN1）
                 Val::S(e) if units::mentions(&e) => Val::S(units::settled(e.clone()).unwrap_or(e)),
                 Val::S(e) => Val::S(named_lists(e, name)),
@@ -4948,12 +4951,12 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if symbols::is_binder(op) => Val::S(self.symbol_binder(op, var, args, body)?),
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
-            Expr::Matrix { rows, cols, items } => {
-                let items = match self.slow_items(items) {
+            Expr::Matrix { rows, cols, items: written } => {
+                let items = match self.slow_items(written) {
                     Some(v) => v?,
-                    None => items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
+                    None => written.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
                 };
-                Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
+                Val::S(crate::views::matrix_words::blocks(*rows, *cols, written, items)?.into_expr())
             }
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {

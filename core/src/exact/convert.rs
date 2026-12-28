@@ -1151,7 +1151,7 @@ impl<'a> Converter<'a> {
                 }
                 if a.iter().any(|t| super::matrix::EMat::of_term(t).is_some()) {
                     let unit: Vec<bool> = items.iter().zip(&words).map(|(x, w)| *w && *x != Expr::Var("O".into())).collect();
-                    super::matrix::blocks(*rows, *cols, a, &unit)?.into_term()
+                    super::matrix::blocks(*rows, *cols, a, &unit, &|k| crate::views::matrix_words::exact_one(&items[k]))?.into_term()
                 } else if let Some(k) = words.iter().position(|w| *w) {
                     self.term(&items[k])?
                 } else {

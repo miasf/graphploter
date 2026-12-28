@@ -2331,6 +2331,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 1 つずつ決めた $M_1,M_2,M_3$ の $\prod_{j=1}^3M_j$（左から掛ける）・$\sum_jM_j$、行列を返す関数 $R(t)=e^{tA}$・行列を受け取る関数 $q(X)=X^2-5X-2I$・行列の漸化式 $M_{k+1}=AM_k$
     - ブロック行列の続き（文書 37 の LN9）: $\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$・$\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}$。
       ブロックの中の $I$・$O$ の大きさは、周りのブロックから決める。大きさが合わなければどの列かを、$A$ が正則でなければ逆行列が無いことを言う。$\det A(3)$ は $(\det A)\cdot3$
+      - 区切りと大きさ: 同じ行のブロックは同じ高さ・$I$ は正方・積は内側・等式は外側がそろう、という必ず成り立つ条件だけで大きさを決める（`core/src/expand/block_sizes.rs`）。
+        区切りの違う積 $\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}$ は、両側の区切りを合わせて細かくして計算する。合わないときは、どの升とどの升かを言う
+      - 大きさが 1 つに決まらない $I$・$O$ の等式（`core/src/views/block_rows.rs`）: $\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4$ は分け方の全部で比べ、
+        $\begin{pmatrix}A&O\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&O\\O&I\end{pmatrix}$ は「どの大きさでも」真。$\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$ のように
+        大きさで変わる文は、成り立つ大きさと成り立たない大きさを 1 つずつ言って、真・偽を言わない。
+        $J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ の $J^2=-I$ のように「同じ番号の区切りは同じ大きさ」と補って答えたときは、そう書く。図・値で一番小さい大きさに補ったときも書く
+      - $I_n$ の n が値の無い文字なら、どの n でも言えるか: $\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\operatorname{tr}\begin{pmatrix}I_n&O\\O&2I_n\end{pmatrix}$（$3n$）
+      - $A\otimes I+I\otimes B$（クロネッカー和）・$(A\otimes I)(I\otimes B)$ の $I$ は、同じ位置に並ぶ行列と同じ大きさ（`core/src/expand/kron_sizes.rs`）。固有値は和
     - もう決めた行列の名前が左の行 $A=LU$・$A=PDP^{-1}$・$A=Q\Lambda Q^{\mathsf T}$・$A_{12}=2$ は、定義のやり直しでなく等式として真偽を言う。新しく打った行だけで、前に保存した行は 2 つ目の定義のまま。
       まだ決めていない名前のある $A=LU$ は、今までどおり分解
     - 図に描けない大きさの行列だけの行（$A\otimes B$・$\operatorname{vec}(A)$）は、大きさと、厳密値の欄に成分の表

@@ -6,9 +6,11 @@
 //! ほかは「大きさが決まりません」と言う（[`settled`]）
 
 use super::linalg::{settled_binary, Mat};
+use super::block_sizes::System;
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 use crate::views::matrix_words::{free, given};
+use std::collections::BTreeMap;
 
 /// 成分が全部 1 のベクトルの名前（`latex.ts` の `onesVectors` が作る）
 const ONES: &str = "ones";
@@ -74,96 +76,84 @@ pub(crate) fn unit_name(i: i64, j: i64) -> Result<Expr, String> {
 }
 
 #[derive(Clone, Copy)]
-enum Shape {
+pub(crate) enum Shape {
     Scalar,
     /// 行・列の大きさの未知数の番号
     Mat(usize, usize),
 }
 
-/// 大きさの未知数の連立（同じ大きさのものをまとめる）
+/// ブロック行列 1 つの、行ごとの高さ・列ごとの幅の未知数と、大きさを書かない $I$・$O$ のある升（行・列・名前）
+#[derive(Clone)]
+pub(crate) struct Block {
+    pub(crate) high: Vec<usize>,
+    pub(crate) wide: Vec<usize>,
+    pub(crate) spots: Vec<(usize, usize, String)>,
+}
+
+/// 式の中の大きさの未知数
 #[derive(Default)]
-struct Sizes<'a> {
-    parent: Vec<usize>,
-    known: Vec<Option<usize>>,
-    /// 番号が入るために要る大きさ
-    least: Vec<usize>,
+pub(crate) struct Sizes<'a> {
+    pub(crate) sys: System,
     atoms: Vec<(Atom, usize, usize)>,
-    /// 全体の大きさ ＝ 並べたブロックの大きさの和
-    sums: Vec<(usize, Vec<usize>)>,
+    pub(crate) blocks: Vec<Block>,
     /// 0 の行と列を足すと値が変わる演算（逆行列・行列式・$I$・$\mathbf 1$）があった
     rigid: bool,
+    /// ブロックの大きさが決まらない定義の名前 $M$ を、中の $I$・$O$ から読むか（同じ名前は同じ大きさ）
+    inline: bool,
+    /// 大きさの分かっているブロック行列も、升まで読む
+    pub(crate) deep: bool,
+    /// $I\otimes A$ のように、並べた区切りの和では書けない大きさがあった
+    pub(crate) tangled: bool,
+    named: BTreeMap<String, Option<(Shape, Expr)>>,
+    /// $I_n$ の、値の無い文字 n
+    pub(crate) letters: BTreeMap<String, usize>,
     of: Option<&'a mut dyn FnMut(&Expr) -> Option<(usize, usize)>>,
 }
 
-impl Sizes<'_> {
-    fn fresh(&mut self, known: Option<usize>, least: usize) -> usize {
-        self.parent.push(self.parent.len());
-        self.known.push(known);
-        self.least.push(least);
-        self.parent.len() - 1
+impl<'a> Sizes<'a> {
+    /// 定義の中の $I$・$O$ と、$I_n$ の文字 n も未知数にして読む
+    pub(crate) fn reading(of: &'a mut dyn FnMut(&Expr) -> Option<(usize, usize)>, letters: &[String]) -> Sizes<'a> {
+        let mut s = Sizes { of: Some(of), inline: true, ..Sizes::default() };
+        for n in letters {
+            let k = s.fresh(None, 1);
+            s.letters.insert(n.clone(), k);
+        }
+        s
     }
 
-    fn root(&self, mut k: usize) -> usize {
-        while self.parent[k] != k {
-            k = self.parent[k];
-        }
-        k
+    fn fresh(&mut self, known: Option<usize>, least: usize) -> usize {
+        self.sys.fresh(known, least)
     }
 
     fn size(&self, k: usize) -> Option<usize> {
-        self.known[self.root(k)]
+        self.sys.size(k)
     }
 
-    /// 2 つの大きさが同じ。違うと分かっていれば None
     fn same(&mut self, a: usize, b: usize) -> Option<()> {
-        let (a, b) = (self.root(a), self.root(b));
-        if a == b {
-            return Some(());
-        }
-        let known = match (self.known[a], self.known[b]) {
-            (Some(x), Some(y)) if x != y => return None,
-            (x, y) => x.or(y),
-        };
-        self.parent[b] = a;
-        self.known[a] = known;
-        self.least[a] = self.least[a].max(self.least[b]);
-        Some(())
+        self.sys.same(a, b)
     }
 
     fn set(&mut self, k: usize, n: usize) -> Option<()> {
-        let one = self.fresh(Some(n), n);
-        self.same(k, one)
+        self.sys.set(k, n)
     }
 
-    /// ブロックの大きさの和から決まるものを、増えなくなるまで決める。合わなければ None
-    fn add_up(&mut self) -> Option<()> {
-        loop {
-            let mut moved = false;
-            for k in 0..self.sums.len() {
-                let (total, parts) = self.sums[k].clone();
-                let known: usize = parts.iter().filter_map(|p| self.size(*p)).sum();
-                let open: Vec<usize> = parts.iter().copied().filter(|p| self.size(*p).is_none()).collect();
-                match (self.size(total), open.as_slice()) {
-                    (Some(n), []) if n != known => return None,
-                    (Some(_), []) => continue,
-                    (None, []) => self.set(total, known)?,
-                    (Some(n), [one]) => self.set(*one, n.checked_sub(known).filter(|n| *n > 0)?)?,
-                    _ => continue,
-                }
-                moved = true;
-            }
-            if !moved {
-                // 同じ大きさを、同じ数のブロックに分けた 2 つ（積の内側・等式の両辺）は、同じ所で分ける
-                let pair = (0..self.sums.len()).flat_map(|a| (0..a).map(move |b| (a, b))).find(|(a, b)| {
-                    let (x, y) = (&self.sums[*a], &self.sums[*b]);
-                    self.root(x.0) == self.root(y.0) && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).any(|(p, q)| self.root(*p) != self.root(*q))
-                });
-                let Some((a, b)) = pair else { return Some(()) };
-                let pairs: Vec<(usize, usize)> = self.sums[a].1.iter().copied().zip(self.sums[b].1.iter().copied()).collect();
-                for (p, q) in pairs {
-                    self.same(p, q)?;
-                }
-            }
+    /// 並べた大きさの和
+    fn total(&mut self, parts: Vec<usize>) -> usize {
+        let t = self.fresh(None, parts.len());
+        self.sys.sums.push((t, parts));
+        t
+    }
+
+    fn slot(&mut self, a: Atom, r: usize, c: usize) -> (Shape, Expr) {
+        self.atoms.push((a, r, c));
+        (Shape::Mat(r, c), Expr::Var(format!("#unit{}", self.atoms.len() - 1)))
+    }
+
+    /// 行・列の大きさの未知数。数は 1 × 1
+    fn lengths(&mut self, s: Shape) -> (usize, usize) {
+        match s {
+            Shape::Mat(r, c) => (r, c),
+            Shape::Scalar => (self.fresh(Some(1), 1), self.fresh(Some(1), 1)),
         }
     }
 
@@ -171,32 +161,110 @@ impl Sizes<'_> {
     fn blocks(&mut self, rows: usize, cols: usize, items: &[Expr]) -> Option<(Shape, Expr)> {
         let high: Vec<usize> = (0..rows).map(|_| self.fresh(None, 1)).collect();
         let wide: Vec<usize> = (0..cols).map(|_| self.fresh(None, 1)).collect();
+        // 先に番号を取る（中のブロック行列は、後の番号）
+        let me = self.blocks.len();
+        self.blocks.push(Block { high: high.clone(), wide: wide.clone(), spots: Vec::new() });
         let mut made = Vec::with_capacity(items.len());
         for (k, e) in items.iter().enumerate() {
+            let (i, j) = (k / cols, k % cols);
             let e = if matches!(e, Expr::Num(v) if *v == 0.0) { Expr::Var("O".into()) } else { e.clone() };
+            if let Some(name) = unsized_name(&e) {
+                self.blocks[me].spots.push((i, j, name));
+            }
             let (s, e) = if matches!(&e, Expr::Var(n) if n == "O") {
                 let (r, c) = (self.fresh(None, 1), self.fresh(None, 1));
-                self.atoms.push((Atom::Zero, r, c));
-                (Shape::Mat(r, c), Expr::Var(format!("#unit{}", self.atoms.len() - 1)))
+                self.slot(Atom::Zero, r, c)
             } else {
                 self.pair(&e)?
             };
-            match s {
-                Shape::Mat(r, c) => {
-                    self.same(high[k / cols], r)?;
-                    self.same(wide[k % cols], c)?;
-                }
-                Shape::Scalar => {
-                    self.set(high[k / cols], 1)?;
-                    self.set(wide[k % cols], 1)?;
-                }
-            }
+            let (r, c) = self.lengths(s);
+            self.same(high[i], r)?;
+            self.same(wide[j], c)?;
             made.push(e);
         }
-        let (total, across) = (self.fresh(None, rows), self.fresh(None, cols));
-        self.sums.push((total, high));
-        self.sums.push((across, wide));
-        Some((Shape::Mat(total, across), Expr::Matrix { rows, cols, items: made }))
+        let shape = Shape::Mat(self.total(high), self.total(wide));
+        Some((shape, Expr::Op { op: format!("#block{me}"), args: vec![Expr::Matrix { rows, cols, items: made }] }))
+    }
+
+    /// $I_n$・$I_{2n}$・$I_{n+1}$ の、文字の残る大きさ
+    fn form(&mut self, e: &Expr) -> Option<usize> {
+        if let Expr::Var(n) = e {
+            if let Some(k) = self.letters.get(n) {
+                return Some(*k);
+            }
+        }
+        if !self.lettered(e) {
+            let n = crate::expand::numbers(std::slice::from_ref(e), &crate::expand::sliders())?[0];
+            return (n.fract() == 0.0 && (1.0..1e6).contains(&n)).then(|| self.fresh(Some(n as usize), 1));
+        }
+        match e {
+            Expr::Bin(BinOp::Add, a, b) => {
+                let parts = vec![self.form(a)?, self.form(b)?];
+                Some(self.total(parts))
+            }
+            Expr::Bin(BinOp::Sub, a, b) => {
+                let (a, b) = (self.form(a)?, self.form(b)?);
+                let rest = self.fresh(None, 1);
+                self.sys.sums.push((a, vec![rest, b]));
+                Some(rest)
+            }
+            Expr::Bin(BinOp::Mul, a, b) => {
+                let (times, e) = if self.lettered(a) { (b, a) } else { (a, b) };
+                let k = self.form(times)?;
+                let k = self.size(k)?;
+                let one = self.form(e)?;
+                Some(self.total(vec![one; k]))
+            }
+            _ => None,
+        }
+    }
+
+    /// 大きさの文字を使う式か
+    fn lettered(&self, e: &Expr) -> bool {
+        self.letters.keys().any(|n| e.uses_var(n))
+    }
+
+    /// 大きさの決まっていないものがあるか
+    fn loose(&self, e: &Expr) -> bool {
+        if any_atom(e) || self.lettered(e) || self.deep && has_blocks(e) {
+            return true;
+        }
+        if !self.inline {
+            return false;
+        }
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.iter().any(|n| self.named.contains_key(n) || open_definition(n).is_some())
+    }
+
+    /// ブロックの大きさが決まらない定義の名前なら、中身の形（読めなければ中の None）。同じ名前は、1 つの行の中では同じ大きさ
+    fn definition(&mut self, name: &str) -> Option<Option<(Shape, Expr)>> {
+        if let Some(v) = self.named.get(name) {
+            return Some(v.clone());
+        }
+        let body = open_definition(name)?;
+        // 自分自身を使う定義では、2 度目に読めない式になる
+        self.named.insert(name.into(), None);
+        let v = self.walk(&body);
+        self.named.insert(name.into(), v.clone());
+        Some(v)
+    }
+
+    /// $I_n$・$O_{m,n}$（n は値の無い文字）
+    fn lettered_unit(&mut self, name: &str, index: &Expr) -> Option<(Shape, Expr)> {
+        if !matches!(name, "I" | "E" | "O") || !free(name) {
+            return None;
+        }
+        self.rigid = true;
+        let (a, r, c) = match (index, name) {
+            (Expr::Tuple(v), "O") if v.len() == 2 => (Atom::Zero, self.form(&v[0])?, self.form(&v[1])?),
+            (Expr::Tuple(_), _) => return None,
+            (n, _) => {
+                let n = self.form(n)?;
+                (if name == "O" { Atom::Zero } else { Atom::Identity(None) }, n, n)
+            }
+        };
+        Some(self.slot(a, r, c))
     }
 
     /// 1 × 1 は数
@@ -230,10 +298,24 @@ impl Sizes<'_> {
                     (n, n)
                 }
             };
-            self.atoms.push((a, r, c));
-            return Some((Shape::Mat(r, c), Expr::Var(format!("#unit{}", self.atoms.len() - 1))));
+            return Some(self.slot(a, r, c));
         }
-        if !any_atom(e) {
+        if let (Expr::Var(n), true) = (e, self.inline) {
+            if let Some(v) = self.definition(n) {
+                return v;
+            }
+        }
+        if self.lettered(e) {
+            if let Expr::Index { name, index } = e {
+                return self.lettered_unit(name, index);
+            }
+            // 文字のほかは数だけの式 (-1)^n
+            let one = e.substitute(&|n| self.letters.contains_key(n).then_some(Expr::Num(2.0)));
+            if !loose_matrix(&one) && crate::expand::numbers(&[one], &crate::expand::sliders()).is_some() {
+                return Some((Shape::Scalar, e.clone()));
+            }
+        }
+        if !self.loose(e) {
             let (r, c) = self.of.as_mut()?(e)?;
             let s = if (r, c) == (1, 1) { Shape::Scalar } else { Shape::Mat(self.fresh(Some(r), 1), self.fresh(Some(c), 1)) };
             return Some((s, e.clone()));
@@ -279,6 +361,10 @@ impl Sizes<'_> {
                 }
                 k if !any_atom(k) => {
                     let (s, a) = self.pair(a)?;
+                    // 行列のべきの指数は、大きさの文字でない整数
+                    if matches!(s, Shape::Mat(..)) && self.lettered(k) {
+                        return None;
+                    }
                     if let Shape::Mat(r, c) = s {
                         self.same(r, c)?;
                         self.rigid |= !matches!(k, Expr::Num(v) if *v >= 1.0);
@@ -290,6 +376,33 @@ impl Sizes<'_> {
             // 行列の名前の後の括弧 A(I − E_{12}) は積
             Expr::Apply { name, primes: 0, args } if args.len() == 1 && super::is_factor_name(name) => {
                 return self.walk(&bin(BinOp::Mul, Expr::Var(name.clone()), args[0].clone()));
+            }
+            // 片方の大きさが分かっている ⊗（全体は、もう片方の大きさを、その個数だけ足したもの）
+            Expr::Op { op, args } if args.len() == 2 && op == crate::parser::KRONECKER => {
+                let ((s, a), (t, b)) = (self.pair(&args[0])?, self.pair(&args[1])?);
+                let ((r, c), (p, q)) = (self.lengths(s), self.lengths(t));
+                let mut times = |x: usize, y: usize| match (self.size(x), self.size(y)) {
+                    (Some(n), _) => Some(self.total(vec![y; n])),
+                    (None, Some(n)) => {
+                        self.tangled = true;
+                        Some(self.total(vec![x; n]))
+                    }
+                    _ => None,
+                };
+                let (r, c) = (times(r, p)?, times(c, q)?);
+                (Shape::Mat(r, c), Expr::Op { op: op.clone(), args: vec![a, b] })
+            }
+            // 直和・行列を対角に並べたもの
+            Expr::Op { op, args } if args.len() > 1 && (op == crate::parser::DIRECT_SUM || op == "diag") => {
+                let (mut high, mut wide, mut made) = (Vec::new(), Vec::new(), Vec::new());
+                for a in args {
+                    let (s, a) = self.pair(a)?;
+                    let (r, c) = self.lengths(s);
+                    high.push(r);
+                    wide.push(c);
+                    made.push(a);
+                }
+                (Shape::Mat(self.total(high), self.total(wide)), Expr::Op { op: op.clone(), args: made })
             }
             Expr::Op { op, args } if args.len() == 1 => {
                 let (s, a) = self.walk(&args[0])?;
@@ -327,9 +440,14 @@ impl Sizes<'_> {
 
     /// 決まった大きさの行列を入れた式。`least` なら、決まらない大きさを一番小さく取る
     fn filled(&self, e: &Expr, least: bool) -> Result<Expr, String> {
+        self.filled_in(&self.sys, e, least)
+    }
+
+    /// 大きさを `sys` のとおりにした式
+    pub(crate) fn filled_in(&self, sys: &System, e: &Expr, least: bool) -> Result<Expr, String> {
+        let size = |k: usize| sys.size(k).or_else(|| least.then(|| sys.least(k)));
         let mut made = Vec::with_capacity(self.atoms.len());
         for (a, r, c) in &self.atoms {
-            let size = |k: usize| self.size(k).or_else(|| least.then(|| self.least[self.root(k)]));
             let (Some(rows), Some(cols)) = (size(*r), size(*c)) else { return Err(UNDECIDED.into()) };
             super::linalg::check_numbers(rows, cols)?;
             let mut items = vec![0.0; rows * cols];
@@ -342,7 +460,138 @@ impl Sizes<'_> {
             }
             made.push(Mat { rows, cols, items: items.into_iter().map(Expr::Num).collect() }.into_expr());
         }
-        Ok(e.substitute(&|n| made.get(n.strip_prefix("#unit")?.parse::<usize>().ok()?).cloned()))
+        Ok(self.put(sys, &made, e))
+    }
+
+    fn put(&self, sys: &System, made: &[Expr], e: &Expr) -> Expr {
+        e.rewrite(&|x| match x {
+            Expr::Var(n) => match n.strip_prefix("#unit") {
+                Some(k) => made.get(k.parse::<usize>().ok()?).cloned(),
+                None => self.letters.get(n).and_then(|k| sys.size(*k)).map(|v| Expr::Num(v as f64)),
+            },
+            Expr::Op { op, args } => {
+                let b = &self.blocks[op.strip_prefix("#block")?.parse::<usize>().ok()?];
+                let [Expr::Matrix { rows, cols, items }] = args.as_slice() else { return None };
+                let one = |k: usize| sys.size(k) == Some(1);
+                let items = items.iter().enumerate().map(|(k, c)| {
+                    let v = self.put(sys, made, c);
+                    // 1×1 と決まった升は、値が 0 でも、周りに合わせて広げない（1×1 の行列のまま渡す。`matrix_words::exact_one`）
+                    if v != *c && one(b.high[k / cols]) && one(b.wide[k % cols]) {
+                        Expr::Matrix { rows: 1, cols: 1, items: vec![v] }
+                    } else {
+                        v
+                    }
+                });
+                Some(Expr::Matrix { rows: *rows, cols: *cols, items: items.collect() })
+            }
+            _ => None,
+        })
+    }
+
+    /// 決まらない大きさについて、式の値（行列なら [`System::regular`] の $K$・$C_i$ の成分）が、大きさの式としてどう変わるか
+    pub(crate) fn growth(&self, e: &Expr) -> Option<Growth> {
+        use Growth::{Fixed, Linear, Powers};
+        // 決まった大きさのものだけの式は、数・行列のまま
+        let steady = |e: &Expr| {
+            let mut names = Vec::new();
+            e.collect_vars(&mut names);
+            names.iter().all(|n| match n.strip_prefix("#unit").and_then(|k| k.parse::<usize>().ok()) {
+                Some(k) => self.size(self.atoms[k].1).is_some() && self.size(self.atoms[k].2).is_some(),
+                None => !self.letters.contains_key(n),
+            })
+        };
+        if steady(e) {
+            return Some(Fixed);
+        }
+        let widest = |v: &[Expr]| v.iter().try_fold(Fixed, |s, a| Some(s.wider(self.growth(a)?)));
+        Some(match e {
+            Expr::Var(n) => match n.strip_prefix("#unit").and_then(|k| k.parse::<usize>().ok()) {
+                Some(k) if matches!(self.atoms[k].0, Atom::Identity(_) | Atom::Zero) => Fixed,
+                Some(_) => return None,
+                None => Linear,
+            },
+            Expr::Neg(a) => self.growth(a)?,
+            Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => match (self.growth(a)?, self.growth(b)?) {
+                (a, b) if matches!(a, Powers(_)) || matches!(b, Powers(_)) => Powers(a.terms() + b.terms()),
+                (a, b) => a.wider(b),
+            },
+            Expr::Bin(BinOp::Mul, a, b) => match (self.growth(a)?, self.growth(b)?) {
+                (Fixed, g) | (g, Fixed) => g,
+                (a, b) => Powers(a.terms() * b.terms()),
+            },
+            Expr::Bin(BinOp::Div, a, b) if self.growth(b)? == Fixed => self.growth(a)?,
+            Expr::Bin(BinOp::Pow, a, k) => match (self.growth(a)?, &**k) {
+                (g, Expr::Var(t)) if matches!(t.as_str(), "T" | "†" | "∗") => g,
+                (Fixed, k) if steady(k) => Fixed,
+                (g, Expr::Num(k)) if (1.0..=6.0).contains(k) && k.fract() == 0.0 => Powers(g.terms().pow(*k as u32)),
+                // 0 でない数のべき c^n
+                (Fixed, k) if self.growth(k)? == Linear && crate::expand::numbers(std::slice::from_ref(&**a), &crate::expand::sliders()).is_some_and(|v| v[0] != 0.0) => Powers(1),
+                _ => return None,
+            },
+            Expr::Op { op, args } => match (op.as_str(), args.as_slice()) {
+                ("transpose", [a]) => self.growth(a)?,
+                ("inv", [a]) if self.growth(a)? == Fixed => Fixed,
+                // det(K ⊕ C⊗I_s) = det K · (det C)^s、tr・階数は s の 1 次式
+                ("det", [a]) if self.growth(a)? == Fixed => Powers(1),
+                ("tr" | "rank", [a]) if self.growth(a)? == Fixed => Linear,
+                (crate::parser::KRONECKER, [a, b]) if self.growth(a)? == Fixed && self.growth(b)? == Fixed => Fixed,
+                (o, v) if o.starts_with("#block") || o == crate::parser::DIRECT_SUM || o == "diag" => widest(v)?,
+                _ => return None,
+            },
+            Expr::Matrix { items, .. } => widest(items)?,
+            _ => return None,
+        })
+    }
+
+    /// 式の形と、大きさの未知数を入れた式。大きさの合わない式・読めない式は None
+    pub(crate) fn read(&mut self, e: &Expr) -> Option<(Shape, Expr)> {
+        self.walk(e)
+    }
+
+    /// 等式の両辺の大きさは同じ
+    pub(crate) fn equal(&mut self, a: Shape, b: Shape) -> Option<()> {
+        let ((r, c), (p, q)) = (self.lengths(a), self.lengths(b));
+        for (what, x, y) in [("行", r, p), ("列", c, q)] {
+            if let (Some(m), Some(n)) = (self.size(x), self.size(y)) {
+                if m != n {
+                    self.sys.clash = Some(format!("左辺は {m} {what}、右辺は {n} {what}です"));
+                    return None;
+                }
+            }
+            self.same(x, y)?;
+        }
+        Some(())
+    }
+}
+
+/// 式の値の、決まらない大きさ s への依り方（[`Sizes::growth`]）
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Growth {
+    /// 変わらない
+    Fixed,
+    /// 1 次式 $a+bs$
+    Linear,
+    /// $c^s$・$s\,c^s$ の形の項の和。項の数は、これ以下
+    Powers(usize),
+}
+
+impl Growth {
+    /// 続いた何個の大きさで 0 なら、いつでも 0 か（定数係数の線型の漸化式の階数）
+    pub(crate) fn terms(self) -> usize {
+        match self {
+            Growth::Fixed => 1,
+            Growth::Linear => 2,
+            Growth::Powers(k) => k,
+        }
+    }
+
+    /// 並べた成分のどちらにも足りるほう
+    fn wider(self, other: Growth) -> Growth {
+        match (self, other) {
+            (Growth::Fixed, g) | (g, Growth::Fixed) => g,
+            (Growth::Linear, Growth::Linear) => Growth::Linear,
+            (a, b) => Growth::Powers(a.terms().max(b.terms())),
+        }
     }
 }
 
@@ -468,29 +717,160 @@ pub(crate) fn opened(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
     if !mentions(e) && !open_blocks(e) {
         return None;
     }
-    let mut of = |e: &Expr| {
-        if matches!(e, Expr::Const(Constant::E | Constant::Pi | Constant::I) | Expr::Num(_)) {
-            return Some((1, 1));
-        }
-        super::isolated(|| super::expand(e, params)).ok().and_then(|v| literal(&v))
-    };
-    let mut s = Sizes { of: Some(&mut of), ..Sizes::default() };
-    let (_, made) = s.walk(e)?;
-    s.add_up()?;
-    let rigid = s.rigid;
-    s.filled(&made, !rigid && s.sums.is_empty()).ok()
+    let mut of = |e: &Expr| shape_of(e, params);
+    // ⊗ の中の I は、同じ位置の行列と同じ大きさ
+    let placed = super::kron_sizes::filled(&[e], &mut of).map(|mut v| v.remove(0));
+    let e = placed.as_ref().unwrap_or(e);
+    let mut s = Sizes { of: Some(&mut of), inline: true, ..Sizes::default() };
+    let made = s.walk(e).and_then(|(_, made)| {
+        s.sys.aligned()?;
+        s.filled(&made, !s.rigid && s.sys.sums.is_empty()).ok()
+    });
+    made.or(placed)
 }
 
-/// 大きさを書かない $I$・$O$ を並べたブロック行列があるか（文書 37 の LN9。大きさは、掛ける相手・等式の向こう側からも決まる）
+/// ブロック行列・⊗ の中の、大きさを書かない $I$・$O$ を、式の中で決めた式。無いか、決まらなければ None
+pub(crate) fn sized_inside(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
+    if open_blocks(e) { opened(e, params) } else { None }
+}
+
+/// 大きさの書いてある式の (行, 列)。数は (1, 1)
+pub(crate) fn shape_of(e: &Expr, params: &crate::eval::Params) -> Option<(usize, usize)> {
+    if matches!(e, Expr::Const(Constant::E | Constant::Pi | Constant::I) | Expr::Num(_)) {
+        return Some((1, 1));
+    }
+    super::isolated(|| super::expand(e, params)).ok().and_then(|v| literal(&v))
+}
+
+/// 大きさを書かない $I$・$O$ を並べたブロック行列があるか（文書 37 の LN9。大きさは、掛ける相手・等式の向こう側からも決まる）。
+/// ⊗・⊕ の中の $I$ と、大きさの決まらない定義の名前も
 pub(crate) fn open_blocks(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
-        if let Expr::Matrix { items, .. } = x {
-            found.set(found.get() || items.len() > 1 && items.iter().any(|c| matches!(atom(c), Some(Atom::Identity(_) | Atom::Zero)) || !matches!(c, Expr::Var(_)) && any_atom(c)));
+        if found.get() {
+            return Some(Expr::Num(0.0));
         }
+        found.set(match x {
+            Expr::Matrix { items, .. } => items.len() > 1 && items.iter().any(|c| matches!(atom(c), Some(Atom::Identity(_) | Atom::Zero)) || !matches!(c, Expr::Var(_)) && any_atom(c)),
+            Expr::Op { op, args } if op == crate::parser::KRONECKER || op == crate::parser::DIRECT_SUM => args.iter().any(any_atom),
+            Expr::Var(n) => open_definition(n).is_some(),
+            _ => false,
+        });
         None
     });
     found.get()
+}
+
+/// 定義の名前ごとの答えの覚え（[`open_definition`]）
+#[derive(Default)]
+struct Opened {
+    defs: Option<std::rc::Rc<super::Defs>>,
+    open: std::collections::HashMap<String, Option<Expr>>,
+}
+
+thread_local! {
+    static OPENED: std::cell::RefCell<Opened> = std::cell::RefCell::default();
+}
+
+/// 名前の定義の右辺に、右辺だけでは大きさの決まらない $I$・$O$（か、値の無い文字の $I_n$）があれば、その右辺
+pub(crate) fn open_definition(name: &str) -> Option<Expr> {
+    if !name.starts_with(|c: char| c.is_uppercase()) {
+        return None;
+    }
+    let defs = super::current_defs();
+    let Some(super::Def::Value(body)) = defs.get(name) else { return None };
+    if matches!(body, Expr::Num(_)) {
+        return None;
+    }
+    let known = OPENED.with(|o| {
+        let mut o = o.borrow_mut();
+        if !o.defs.as_ref().is_some_and(|d| std::rc::Rc::ptr_eq(d, &defs)) {
+            *o = Opened { defs: Some(defs.clone()), open: Default::default() };
+        }
+        // 自分自身を使う定義で止まるように、調べている間は「無い」
+        o.open.get(name).cloned().or_else(|| {
+            o.open.insert(name.into(), None);
+            None
+        })
+    });
+    known.unwrap_or_else(|| {
+        let open = pending(body);
+        OPENED.with(|o| o.borrow_mut().open.insert(name.into(), open.clone()));
+        open
+    })
+}
+
+/// 式だけからは、ブロックの大きさが（必ず成り立つ条件では）決まらなければ、その式（⊗ の中の $I$ は決めてから）
+fn pending(e: &Expr) -> Option<Expr> {
+    let letters = size_letters(e);
+    if letters.is_empty() && !open_blocks(e) {
+        return None;
+    }
+    let params = super::sliders();
+    let mut of = |e: &Expr| shape_of(e, &params);
+    let e = super::kron_sizes::filled(&[e], &mut of).map_or_else(|| e.clone(), |mut v| v.remove(0));
+    let mut s = Sizes::reading(&mut of, &letters);
+    s.walk(&e)?;
+    s.sys.strong()?;
+    (!s.sys.open().is_empty()).then_some(e)
+}
+
+/// 名前を並べた行列があるか
+fn has_blocks(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Matrix { items, .. } if items.iter().any(|c| matches!(c, Expr::Var(_)))));
+        None
+    });
+    found.get()
+}
+
+/// 升の中の、大きさを書かない $I$・$O$ の名前（$-2I$ は I）
+fn unsized_name(e: &Expr) -> Option<String> {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    names.into_iter().find(|n| unsized_unit(&Expr::Var(n.clone())).is_some())
+}
+
+/// 大きさを書かない $I$（true）・$O$（false）
+pub(crate) fn unsized_unit(e: &Expr) -> Option<bool> {
+    match atom(e)? {
+        Atom::Identity(None) => Some(true),
+        Atom::Zero => Some(false),
+        _ => None,
+    }
+}
+
+/// 式に、行列か、行列かもしれないものがあるか
+fn loose_matrix(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(any_atom(e));
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Matrix { .. } | Expr::Index { .. } | Expr::Op { .. } | Expr::Apply { .. }));
+        None
+    });
+    found.get()
+}
+
+/// $I_n$・$O_{m,n}$ の、値の無い文字（1 文字の小文字）。大きさの決まらない定義の中のものも
+pub(crate) fn size_letters(e: &Expr) -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    e.rewrite(&|x| {
+        match x {
+            Expr::Index { name, index } if matches!(name.as_str(), "I" | "E" | "O") && free(name) => index.collect_vars(&mut found.borrow_mut()),
+            Expr::Var(n) => {
+                if let Some(body) = open_definition(n) {
+                    found.borrow_mut().extend(size_letters(&body));
+                }
+            }
+            _ => {}
+        }
+        None
+    });
+    let mut v = found.into_inner();
+    v.sort();
+    v.dedup();
+    v.retain(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'a'..=b'd' | b'f'..=b'h' | b'j'..=b's') && free(n));
+    v
 }
 
 /// 大きさの決まらない行列に、数の関数を使おうとしたか
