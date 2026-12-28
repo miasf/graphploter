@@ -13,7 +13,7 @@ function check(what: string, got: unknown, want: unknown) {
 
 const text = (latex: string) => latexToText(latex)
 const pair = String.raw`(\ln\lvert z\rvert,\ln\lvert w\rvert)`
-for (const l of [pair, String.raw`(\log|w|,\log|z|)`, String.raw`(\arg z,\arg w)`, String.raw`(\operatorname{Arg}z,\operatorname{Arg}w)`, `${pair}=(0,1)`, `${pair},z+w=1`, String.raw`(\log_{10}|z|,\log_{10}|w|)`])
+for (const l of [pair, String.raw`(\log|w|,\log|z|)`, String.raw`(\operatorname{Log}|z|,\operatorname{Log}|w|)`, String.raw`(\arg z,\arg w)`, String.raw`(\operatorname{Arg}z,\operatorname{Arg}w)`, `${pair}=(0,1)`, `${pair},z+w=1`, String.raw`(\log_{10}|z|,\log_{10}|w|)`])
   check(`組の行 ${l}`, logPair(text(l)), true)
 for (const l of ['(z,w)', String.raw`(\ln z,w)`, String.raw`(z,w)\in\mathbb C^2`, String.raw`(\sin t,\cos t)`, 'z+w=1', String.raw`(\ln|z|)(\ln|w|)`])
   check(`組の行でない ${l}`, logPair(text(l)), false)

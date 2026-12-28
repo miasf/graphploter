@@ -16,7 +16,7 @@ export function logPair(text: string | null): boolean {
   const [head, rest] = [t.slice(1, end), t.slice(end + 1)]
   if (rest !== '' && !/^[=,]/.test(rest)) return false
   const of = (word: RegExp) => (head.match(word) ?? []).length
-  return of(/(?:ln|log|@logbase\([^()]*\))\(?abs\(/g) >= 2 || of(/arg|\{Arg\}/g) >= 2
+  return of(/(?:ln|log|\{Log\}|@logbase\([^()]*\))\(?abs\(/g) >= 2 || of(/arg|\{Arg\}/g) >= 2
 }
 
 /** 等号 1 つだけの行か（不等式・集合・並び・印の付いた行を除く） */

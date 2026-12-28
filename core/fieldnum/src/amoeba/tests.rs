@@ -143,6 +143,15 @@ fn line_fans_match_the_formula() {
     close(s[0][1], 2.0);
 }
 
+/// とても大きい・小さい $z$ でも、係数があふれず、脚の先の値が合う: $z+w^2=1$ は $\ln|w|\to u/2$
+#[test]
+fn far_legs() {
+    let c = curve(&[(1.0, 1, 0), (1.0, 0, 2), (-1.0, 0, 0)]);
+    close(c.column(500.0)[0][1], 250.0);
+    let s = c.column(-500.0);
+    assert!(s.len() == 1 && s[0][0].abs() < 1e-9 && s[0][1].abs() < 1e-9);
+}
+
 /// 台形をつないだ面積: $z+w=1$ の対数の像の面積は $\pi^2/2$、偏角の像は $\pi^2$（どちらも手計算の値）
 #[test]
 fn areas_agree() {
@@ -194,5 +203,58 @@ fn the_middle_hole() {
         assert!(c(k).holes(240).is_empty());
         // |z| = |w| = 1 の上では 2cos θ + 2cos φ = c で、曲線になる（c が 4 に近いと短い弧）
         assert_eq!(c(k).over(0.0, 0.0), Over::Endless, "{k}");
+    }
+}
+
+/// 別の方法での検算: 乱数の $z$ から作った解は、どれも列の区間に入り、区間の中の点の上には解がある。区間の外の点の上には無い
+#[test]
+fn random_solutions_lie_in_the_columns() {
+    let t = |a: f64, b: f64, m, n| Term { a: (a, b), m, n };
+    let curves = [
+        Curve::new(&[t(1.0, 0.0, 0, 0), t(1.0, 2.0, 1, 0), t(0.5, -1.0, 0, 1), t(3.0, 0.3, 1, 1), t(1.0, 0.0, 0, 2)]),
+        Curve::new(&[t(1.0, 0.0, 3, 0), t(-1.0, 0.0, 0, 3), t(4.0, 1.0, 1, 1), t(1.0, 0.0, 0, 0)]),
+        Curve::new(&[t(1.0, 0.0, 0, 4), t(2.0, 0.0, 1, 2), t(-3.0, 0.0, 2, 1), t(0.0, 1.0, 4, 0), t(1.0, 0.0, 0, 0)]),
+        Curve::new(&[t(1.0, 0.0, 0, 5), t(-7.0, 0.0, 2, 2), t(1.0, 0.0, 5, 0), t(0.2, 0.0, 0, 0), t(1.0, 1.0, 1, 3)]),
+    ];
+    // 決まった並びの乱数
+    let mut seed = 20_261_228u64;
+    let mut next = move || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    for (k, c) in curves.iter().enumerate() {
+        for _ in 0..60 {
+            let (u, a) = (4.0 * next() - 2.0, TAU * next() - PI);
+            let (column, fan) = (c.column(u), c.fan(a));
+            let (mut work, mut roots) = (Vec::new(), Vec::new());
+            let sigma = c.roots(u, a, &mut work, &mut roots);
+            assert_eq!(roots.len(), c.d);
+            for w in &roots {
+                let (v, p) = (abs(*w).ln() + sigma, arg(*w));
+                assert!(column.iter().any(|s| s[0] - 1e-7 <= v && v <= s[1] + 1e-7), "{k}: ln|w| = {v} が {column:?} に無い（u = {u}）");
+                assert!(fan.iter().any(|s| [0.0, TAU, -TAU].iter().any(|h| s[0] - 1e-6 <= p + h && p + h <= s[1] + 1e-6)), "{k}: arg w = {p} が {fan:?} に無い（θ = {a}）");
+            }
+            // 区間の中と外の点
+            let v = 6.0 * next() - 3.0;
+            if column.iter().flatten().all(|e| (e - v).abs() > 1e-4) {
+                let inside = column.iter().any(|s| s[0] < v && v < s[1]);
+                let Over::Points(found) = c.over(u, v) else { panic!("{k}: 曲線ではない") };
+                assert_eq!(!found.is_empty(), inside, "{k}: ({u}, {v}) {column:?}");
+                for s in &found {
+                    let (sum, size) = c.terms.iter().fold(((0.0, 0.0), 0.0), |(p, q), t| {
+                        let x = mul(t.a, polar((t.m as f64 * u + t.n as f64 * abs(s.w).ln()).exp(), t.m as f64 * arg(s.z) + t.n as f64 * arg(s.w)));
+                        (add(p, x), q + abs(x))
+                    });
+                    assert!(abs(sum) < 1e-9 * size, "{k}: {s:?} は解でない");
+                    assert!((abs(s.w).ln() - v).abs() < 1e-7);
+                }
+            }
+            let p = TAU * next() - PI;
+            if fan.iter().flatten().all(|e| turn(polar(1.0, *e), polar(1.0, p)).abs() > 1e-3) {
+                let inside = fan.iter().any(|s| [0.0, TAU, -TAU].iter().any(|h| s[0] < p + h && p + h < s[1]));
+                let Over::Points(found) = c.along(a, p) else { panic!("{k}: 曲線ではない") };
+                assert_eq!(!found.is_empty(), inside, "{k}: ({a}, {p}) {fan:?}");
+            }
+        }
     }
 }

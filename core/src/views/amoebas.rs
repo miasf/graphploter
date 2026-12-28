@@ -42,9 +42,9 @@ thread_local! {
 /// 自分の行を `@amoeba(番号)` に替える。画面が付けた印の行があれば、それを除いた一覧を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     READ.with(|r| r.borrow_mut().clear());
-    let worth = |r: &String| ["amoeba}", "Amoeba}", "{dominant}", "{termpolygon}"].iter().any(|w| r.contains(w)) || r.contains('(') && ["ln", "log", "arg", "Arg"].iter().any(|w| r.contains(w));
+    let worth = |r: &String| ["amoeba}", "Amoeba}", "{dominant}", "{termpolygon}"].iter().any(|w| r.contains(w)) || r.contains('(') && ["ln", "log", "Log", "arg", "Arg"].iter().any(|w| r.contains(w));
     // 像に名前を付けた集合の所属 (0,1)∈A
-    let named = src.contains('∣') && ["ln", "log", "arg", "Arg"].iter().any(|w| src.contains(w)) || src.contains("moeba}");
+    let named = src.contains('∣') && ["ln", "log", "Log", "arg", "Arg"].iter().any(|w| src.contains(w)) || src.contains("moeba}");
     let worth = |r: &String| worth(r) || named && r.contains(['∈', '∉']) && r.trim_start().starts_with('(');
     if rows.iter().any(worth) {
         let book = Book::new(src, params);

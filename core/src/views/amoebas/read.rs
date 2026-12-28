@@ -84,6 +84,18 @@ fn pair(text: &str) -> Option<[String; 2]> {
     <[String; 2]>::try_from(split_at(inside(text, '(', ')')?, &[','])).ok()
 }
 
+/// 「かつ」で並べた条件。条件ごとの括弧 $((z,w)\in V)\land(z+w=1)$ は外す
+fn conjuncts(text: &str) -> Vec<String> {
+    let parts = split_at(text, &[',', '∧']);
+    parts
+        .into_iter()
+        .flat_map(|p| match inside(&p, '(', ')').filter(|i| i.contains(['=', '<', '>', '≤', '≥', '≠', '∈'])) {
+            Some(i) => conjuncts(i),
+            None => vec![p],
+        })
+        .collect()
+}
+
 /// 名前 1 つの文（`z`・`z_1`・`{zeta}`）の名前
 fn name_of(text: &str) -> Option<String> {
     let s = Scan::new(text)?;
@@ -99,7 +111,7 @@ fn planes(text: &str) -> Option<usize> {
     if factors.len() > 1 {
         return factors.iter().map(|f| planes(f)).sum();
     }
-    if matches!(text, "ℂ" | "ℂ∖⦃0⦄" | "ℂ^*" | "ℂ^(*)" | "ℂ^×" | "ℂ^(×)") {
+    if matches!(text, "ℂ" | "ℂ∖⦃0⦄" | "ℂ^*" | "ℂ^(*)" | "ℂ^∗" | "ℂ^(∗)" | "ℂ^×" | "ℂ^(×)") {
         return Some(1);
     }
     if let Some(inner) = inside(text, '(', ')') {
@@ -285,7 +297,7 @@ impl<'a> Book<'a> {
             let mut parts = split_at(inner, &['∣']);
             (parts.len() == 2).then(|| (parts.remove(0), parts.remove(0)))?
         };
-        let mut parts = split_at(&cond, &[',', '∧']);
+        let mut parts = conjuncts(&cond);
         // {(z,w)∈ℂ² ∣ …}
         let (point, head) = match point.split_once('∈') {
             Some((p, _)) => (p.to_string(), complex_letters(&point)),
@@ -574,9 +586,9 @@ fn magnitude(text: &str) -> bool {
     sides.len() == 2 && sides.iter().any(whole)
 }
 
-/// 文を式に（`Arg` は、主値の偏角 `arg` と同じ）
+/// 文を式に（`Arg` は主値の偏角 `arg` と、`Log` は自然対数と同じ）
 fn parsed(text: &str) -> Option<Expr> {
-    crate::parser::parse_with(&text.replace("{Arg}", " arg "), &crate::expand::names()).ok()
+    crate::parser::parse_with(&text.replace("{Arg}", " arg ").replace("{Log}", " ln "), &crate::expand::names()).ok()
 }
 
 /// 数だけの式の値
@@ -662,7 +674,7 @@ pub(super) fn axis(text: &str, kind: Kind, letters: &[String; 2], params: &Param
 /// 組が、対数か偏角の図か（どちらの文字も使い、2 つの成分が独立なもの）
 fn kind_of(axes: &[String; 2], letters: &[String; 2], params: &Params) -> Option<Kind> {
     let text = axes.join(",");
-    if !["ln", "log", "arg", "Arg"].iter().any(|w| text.contains(w)) {
+    if !["ln", "log", "Log", "arg", "Arg"].iter().any(|w| text.contains(w)) {
         return None;
     }
     [Kind::Log, Kind::Arg].into_iter().find(|k| {

@@ -304,17 +304,23 @@ impl Curve {
         seen
     }
 
-    /// $z$（対数の大きさと偏角）での根。大きさは [`solve`] の約束のとおり
-    fn roots(&self, u: f64, t: f64, c: &mut Vec<Z>, out: &mut Vec<Z>) {
+    /// $z$（対数の大きさと偏角）での根 $w=e^{\sigma}\omega$ の $\omega$ を `out` に入れ、$\sigma$ を返す。大きさは [`solve`] の約束のとおり。
+    /// $\sigma$ は両端の係数がつり合う所（$z$ がとても大きいか小さいときに、係数があふれたり 0 に落ちたりしないように）
+    fn roots(&self, u: f64, t: f64, c: &mut Vec<Z>, out: &mut Vec<Z>) -> f64 {
         c.clear();
         c.resize(self.d + 1, (0.0, 0.0));
-        let scale = self.terms.iter().map(|x| abs(x.a).ln() + x.m as f64 * u).fold(f64::NEG_INFINITY, f64::max);
+        let size = |x: &Term| abs(x.a).ln() + x.m as f64 * u;
+        let end = |n: i32| self.terms.iter().filter(|x| x.n == n).map(size).fold(f64::NEG_INFINITY, f64::max);
+        let sigma = if self.d == 0 { 0.0 } else { (end(self.low) - end(self.low + self.d as i32)) / self.d as f64 };
+        let part = |x: &Term| x.m as f64 * u + (x.n - self.low) as f64 * sigma;
+        let scale = self.terms.iter().map(|x| abs(x.a).ln() + part(x)).fold(f64::NEG_INFINITY, f64::max);
         for x in &self.terms {
-            let k = polar((x.m as f64 * u - scale).exp(), x.m as f64 * t);
+            let k = polar((part(x) - scale).exp(), x.m as f64 * t);
             let at = &mut c[(x.n - self.low) as usize];
             *at = add(*at, mul(x.a, k));
         }
         solve(c, out);
+        sigma
     }
 
     /// 調べ始める角の数（$z$・$w$ の次数の幅から）
@@ -325,9 +331,9 @@ impl Curve {
 
     /// 大きさの順に並べた、根の大きさの対数
     fn sizes(&self, u: f64, t: f64, work: &mut Work) {
-        self.roots(u, t, &mut work.c, &mut work.w);
+        let sigma = self.roots(u, t, &mut work.c, &mut work.w);
         work.m.clear();
-        work.m.extend(work.w.iter().map(|w| abs(*w).ln()));
+        work.m.extend(work.w.iter().map(|w| abs(*w).ln() + sigma));
         work.m.sort_by(f64::total_cmp);
     }
 
@@ -425,7 +431,8 @@ impl Curve {
             }
             path.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut take = |t: f64, double: bool, work: &mut Work| {
-                self.roots(u, t, &mut work.c, &mut work.w);
+                let sigma = self.roots(u, t, &mut work.c, &mut work.w).exp();
+                work.w.iter_mut().for_each(|w| *w = (w.0 * sigma, w.1 * sigma));
                 let Some(w) = work.w.iter().copied().min_by(|a, b| (abs(*a).ln() - v).abs().total_cmp(&(abs(*b).ln() - v).abs())) else { return };
                 // 同じ大きさの根が 2 つ以上なら、どれも解
                 for w in work.w.iter().filter(|x| (abs(**x).ln() - abs(w).ln()).abs() < 1e-9) {
@@ -489,7 +496,7 @@ impl Curve {
         wide + (self.terms.len() as f64).ln() + 1.0
     }
 
-    /// 半直線 $\arg z=\theta$ の上で根を追った道: 段ごとの $(\ln r,\text{根})$。根の並びは隣の段とつながっている
+    /// 半直線 $\arg z=\theta$ の上で根を追った道: 段ごとの $(\ln r,\omega)$（[`Curve::roots`] の $\omega$。偏角は根と同じ）。根の並びは隣の段とつながっている
     fn ray(&self, t: f64) -> Vec<(f64, Vec<Z>)> {
         let mut work = Work::default();
         let end = self.reach() + 34.0 * self.d.max(1) as f64;
@@ -514,7 +521,7 @@ impl Curve {
             while let Some(&s) = stack.last() {
                 let (from, before) = out.last().map(|o| (o.0, o.1.clone())).unwrap_or_default();
                 let next = matched(&before, &at(s, &mut work));
-                let calm = before.iter().zip(&next).all(|(a, b)| turn(*a, *b).abs() < 0.35);
+                let calm = before.iter().zip(&next).all(|(a, b)| !(turn(*a, *b).abs() >= 0.35));
                 if calm || s - from < 1e-7 {
                     out.push((s, next));
                     stack.pop();
@@ -593,14 +600,16 @@ impl Curve {
                     continue;
                 }
                 let mut near = path[i].1[k];
+                let mut sigma = 0.0;
                 for _ in 0..60 {
                     let s = (a.0 + b.0) / 2.0;
-                    self.roots(s, t, &mut work.c, &mut work.w);
+                    sigma = self.roots(s, t, &mut work.c, &mut work.w);
                     near = work.w.iter().copied().min_by(|x, y| apart(near, *x).total_cmp(&apart(near, *y))).unwrap_or(near);
                     let y = turn(way, near);
                     if y * a.1 > 0.0 { a = (s, y) } else { b = (s, y) }
                 }
                 let z = polar(((a.0 + b.0) / 2.0).exp(), t);
+                let near = (near.0 * sigma.exp(), near.1 * sigma.exp());
                 // 0 や ∞ に近づくだけの脚は、解ではない
                 if (a.0).abs() > self.reach() + 30.0 * self.d as f64 {
                     continue;

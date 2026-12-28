@@ -121,6 +121,12 @@ fn definitions_draw_the_same_picture() {
     same(&["A= ⦃( ln abs(z), ln abs(w))∣(z,w)∈(ℂ∖⦃0⦄)^(2),z+w=1⦄"]);
     same(&["V= ⦃(z,w)∈ℂ^(2)∣z+w=1⦄", "⦃( ln abs(z), ln abs(w))∣(z,w)∈V⦄"]);
     same(&["V= ⦃(z,w)∈ℂ^(2)∣z+w=1⦄", "{amoeba} (V)"]);
+    // 画面の変換が、条件を ∧ と括弧でつないだ形
+    same(&["V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z+w=1)⦄", "⦃( ln abs(z), ln abs(w))∣(z,w)∈V⦄"]);
+    same(&["⦃( ln abs(z), ln abs(w))∣z∈ℂ^(∗),w∈ℂ^(×),z+w=1⦄"]);
+    same(&["⦃( ln abs(z), ln abs(w))∣z,w∈ℂ, z+w=1⦄"]);
+    same(&["f(z,w)=z+w-1", "⦃( ln abs(z), ln abs(w))∣f(z,w)=0, (z,w)∈ℂ^(2), z≠0, w≠0⦄"]);
+    same(&[DECLARED, "z+w=1", "( {Log} abs(z), {Log} abs(w))"]);
     same(&["f(z,w)=z+w-1", "{amoeba} (f)"]);
     same(&["{amoeba} (z+w=1)"]);
     same(&["{amoeba} (z+w-1)"]);
