@@ -372,7 +372,7 @@ fn level(line: &str, laws: &[Given]) -> Option<String> {
 
 /// 行の全部を見て、分布を決める行を命令に直す（変わらなければ `None`）。[`crate::generic::install`] が、ほかの書き直しより先に呼ぶ
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    let marks = ["f_(", "p_(", "F_(", "@prob(@cases(1,"];
+    let marks = ["f_(", "p_(", "F_(", "G_(", "M_(", "@prob(@cases(1,"];
     let before: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     let all: Vec<String> = before.iter().cloned().chain(rows.iter().map(|r| r.trim().to_string())).collect();
     if !all.iter().any(|l| l.contains('=') && marks.iter().any(|m| l.starts_with(m))) {
@@ -410,6 +410,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             laws.push(g.clone());
         }
     }
+    let all_names: Vec<String> = random.iter().cloned().chain(all.iter().filter_map(|l| equal(l)).map(|p| p.0.to_string()).filter(|n| capital(n))).collect();
     let known = |n: &String| laws.iter().any(|l| l.names.contains(n)) || drawn(n) || from_random(n);
     // 1 つの名前の、範囲の無い定数 f_X(x)=1 は、密度がどこでも同じ値の分布（一様分布）なら確かめる行（ほかは等高線）
     let steady = |line: &str| -> Option<String> {
@@ -424,6 +425,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         Some(Given { names, letters, kind, body: right.into(), lists: Vec::new(), bare: true, ends: false, parts: None }.text(CHECK))
     };
+    // 決めた名前についての、文字を残した主張
+    let claim = |line: &str| -> Option<String> {
+        let (left, right) = equal(line)?;
+        let c: Vec<char> = left.chars().collect();
+        if !matches!(c.first(), Some('f' | 'p' | 'F' | 'G' | 'M')) || c.get(1) != Some(&'_') || c.get(2) != Some(&'(') {
+            return None;
+        }
+        let close = matching(&c, 2)?;
+        let (sub, args): (String, String) = (c[3..close].iter().collect(), c[close + 1..].iter().collect());
+        let args = args.trim().strip_prefix('(')?.strip_suffix(')')?;
+        let letters: Vec<&str> = args.split([',', '∣']).map(str::trim).collect();
+        let about = |q: &str| all_names.iter().any(|n| uses(q, n) && known(n));
+        let whole = list(right, ',').is_some_and(|v| v.len() == 1) && !right.contains(['∼', '⇔']);
+        let own = matches!(c[0], 'G' | 'M') || sub.contains(['∣', '+', '-', '^', '*']);
+        (own && whole && letters.iter().all(|l| small(l)) && sub.split(['∣', ',']).all(about) && letters.iter().any(|l| uses(right, l))).then(|| format!("{CLAIM}{left},{right})"))
+    };
     let put = |line: &str, g: &Option<Given>| -> Option<String> {
         if let Some(n) = itself(line) {
             return laws.iter().find(|l| l.names == [n.clone()]).map(|l| l.text(LAW));
@@ -432,7 +449,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             Some(g) if laws.contains(g) => Some(g.text(LAW)),
             Some(g) if g.names.iter().all(known) && !g.names.iter().any(|n| params.contains_key(&unwritten(n))) => Some(g.text(CHECK)),
             Some(_) => None,
-            None => steady(line).or_else(|| level(line, &laws)),
+            None => steady(line).or_else(|| level(line, &laws)).or_else(|| claim(line)),
         }
     };
     let mut changed = false;
@@ -455,7 +472,8 @@ pub(in crate::views::random) fn claimed(line: &str) -> Option<(Vec<String>, Opti
     if let Some(g) = Given::parse(line, LAW) {
         return Some((g.names.iter().map(|n| unwritten(n)).collect(), Some(g)));
     }
-    Given::parse(line, CHECK).map(|_| (vec![format!("#check{}", fieldnum::rng::name_id(line))], None))
+    let check = line.starts_with(CLAIM) || Given::parse(line, CHECK).is_some();
+    check.then(|| (vec![format!("#check{}", fieldnum::rng::name_id(line))], None))
 }
 
 #[cfg(test)]

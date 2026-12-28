@@ -81,7 +81,9 @@ pub(in crate::views::random) fn row(row: &Row) -> Result<Option<Shaped>, String>
 /// 右辺が左辺の文字を使わない行（等高線など）は、今までの読みのまま
 fn claim_row(row: &Row) -> Result<Option<Shaped>, String> {
     let defs = current_defs();
-    let Some((left, right)) = super::reading::equal(row.source) else { return Ok(None) };
+    let split = row.source.strip_prefix(CLAIM).and_then(|t| t.strip_suffix(')')).and_then(|t| crate::views::split_outside(t, ','));
+    let own = split.as_ref().and_then(|v| if let [a, b] = v.as_slice() { Some((a.text.as_str(), b.text.as_str())) } else { None });
+    let Some((left, right)) = own.or_else(|| super::reading::equal(row.source)) else { return Ok(None) };
     if defs.views.is_empty() || !mentions(left, &defs.views) || right.contains(['=', '<', '>', '∼', '∈']) && !right.contains('@') {
         return Ok(None);
     }
@@ -127,17 +129,17 @@ fn claim_row(row: &Row) -> Result<Option<Shaped>, String> {
     let seen = cols.iter().flatten().filter(|v| v.is_finite());
     let (lo, hi) = seen.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
     let (lo, hi) = (lo.max(-20.0), hi.min(20.0));
-    const POINTS: usize = 300;
+    let points = if row.source.contains("@int") { 30 } else { 300 };
     let steps = [0.754_877_666, 0.569_840_291, 0.430_159_709, 0.324_717_957];
-    let grid: Vec<Vec<f64>> = (0..vars.len()).map(|i| (0..POINTS).map(|k| lo + (hi - lo) * ((k as f64 + 0.5) * steps[i % 4]).fract()).collect()).collect();
+    let grid: Vec<Vec<f64>> = (0..vars.len()).map(|i| (0..points).map(|k| lo + (hi - lo) * ((k as f64 + 0.5) * steps[i % 4]).fract()).collect()).collect();
     let cols: Vec<&[f64]> = grid.iter().map(Vec::as_slice).collect();
     let values: Vec<Vec<f64>> = progs.iter().map(|p| {
-        let mut out = vec![0.0; POINTS];
+        let mut out = vec![0.0; points];
         p.eval_batch_real(&cols, &mut out);
         out
     }).collect();
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1e-6);
-    let met: Vec<usize> = (0..POINTS).filter(|k| values[0][*k].is_finite() && values[1][*k].is_finite()).collect();
+    let met: Vec<usize> = (0..points).filter(|k| values[0][*k].is_finite() && values[1][*k].is_finite()).collect();
     if met.is_empty() {
         return Err("両辺に値のある点が見つからないので、比べられません".into());
     }
@@ -267,7 +269,8 @@ fn compare(x: &mut Expander, g: &Given) -> Result<Same, String> {
         // 場合の外は 0
         Ok(out.into_iter().map(|v| if v.is_nan() { 0.0 } else { v }).collect())
     };
-    let (cols, n) = columns(&nodes, x.params, 200)?;
+    // 点ごとに積分する式は、点を減らす
+    let (cols, n) = columns(&nodes, x.params, if g.body.contains("@int") { 24 } else { 200 })?;
     let mut inside: Vec<Vec<f64>> = (0..n).map(|k| cols.iter().map(|c| c[k]).collect()).collect();
     inside.retain(|p| p.iter().all(|v| v.is_finite()));
     let differs = |at: &Vec<f64>, a: f64, b: f64| Same::Differs(format!("{} では、この行は {}、決めた分布は {} です", place(g, at), short(a), short(b)));

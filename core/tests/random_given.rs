@@ -351,6 +351,13 @@ fn claims_with_letters() {
     judged(PAIR, &[("E[Y∣X=x]=((3x+2)/(6x+3))", true), ("E[Y∣X=x]=((3x+2)/(6x+4))", false)]);
     judged(DICE, &[("G_(X)(s)=((s+2s^(2)+3s^(3)+4s^(4))/(10))", true), ("G_(X)(s)=((s+2s^(2)+3s^(3)+4s^(5))/(10))", false)]);
     judged("X∼U⦃1,2⦄", &[("M_(X)(t)=((e^(t)+e^(2t))/(2))", true), ("M_(X)(t)=((e^(t)+e^(3t))/(2))", false)]);
+    // 主張の行があっても、ほかの行の読みは変わらない
+    let with = [PAIR, "f_(Y∣X)(y∣x)=((x+y)/(x+((1)/(2))))"];
+    value(&with, "f_(X)(((1)/(4)))", 0.75);
+    assert!(read(&with, with[1]).contains("等しい"));
+    let with = [DICE, "G_(X)(s)=((s+2s^(2)+3s^(3)+4s^(4))/(10))"];
+    value(&with, "G_(X)(2)", 9.8);
+    assert!(read(&with, with[1]).contains("等しい"));
     // 標本からの平均とは比べない（正しい式を「偽」と言わない）
     refused(&["X∼N(0,1)"], "M_(X)(t)=e^(t^(2)/2)", "決められません");
     // 分布関数の定義の積分

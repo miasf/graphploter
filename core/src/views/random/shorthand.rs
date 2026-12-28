@@ -142,7 +142,9 @@ fn law(c: &[char], k: usize, claims: &Claims) -> Option<(String, usize)> {
     let given: String = c[open + 1..end].iter().collect();
     let lines = claims.lines();
     let all: Vec<&str> = lines.iter().map(|l| l.as_ref()).collect();
-    if all.iter().any(|l| defines(l, head) && !is_level(l, &all)) {
+    // 決めた乱数についての主張 f_{Y∣X}(y∣x)=…・G_X(s)=… は、別の関数の定義でない
+    let about = |l: &str| l.trim().split_once("_(").and_then(|(_, r)| r.split_once(")(")).is_some_and(|(sub, _)| sub.split(['∣', ',']).all(|q| mentions(q, claims)));
+    if all.iter().any(|l| defines(l, head) && !is_level(l, &all) && !about(l)) {
         return None;
     }
     let list = |t: &str| Some(split_outside(t, ',')?.into_iter().map(|a| a.text.trim().to_string()).collect::<Vec<_>>());

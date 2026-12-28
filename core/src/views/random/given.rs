@@ -8,6 +8,7 @@
 //! |---|---|
 //! | 名前をほかの行（$X\sim\dots$・$Y=X^2$・もっと多くの名前の同時密度）で決めていない | [`LAW`]: 分布を決める行 |
 //! | 決めてある | [`CHECK`]: 同じ分布かを確かめる行。違えば、その名前を使う行も断る（書いた順で選ばない） |
+//! | $f_{Y\mid X}(y\mid x)=\dots$・$f_{X+Y}(z)=\dots$・$G_X(s)=\dots$（X を決めてあるとき） | [`CLAIM`]: 両辺を比べる行（関数の列の定義と読まない） |
 //! | 右辺が引数を使わず範囲も無い $f_{X,Y}(x,y)=1$ | 等高線（決める行があれば、その式 $x+y=1,\ 0\le x\le1,\dots$） |
 //!
 //! $f_n(x)=x^n$ のように添字が小文字の行・$p_A(x)=\dots$（A と x が対応しない）は、今までの読みのまま。
@@ -40,6 +41,8 @@ pub(super) use values::{chance, conditional, density, form, given_value, indepen
 /// 分布を決める行・確かめる行の命令
 const LAW: &str = "@givenlaw(";
 const CHECK: &str = "@lawcheck(";
+/// 文字を残した主張 $f_{Y\mid X}(y\mid x)=\dots$・$G_X(s)=\dots$ の命令: 左辺, 右辺
+const CLAIM: &str = "@lawclaim(";
 
 /// 同時密度の成分の節: [`JOINT`], 表の番号, 何番目の成分か, 種, 名前の番号, 0, 標本の番号
 pub(super) const JOINT: usize = 28;
