@@ -1,0 +1,60 @@
+x=(1,2) ;; x_1
+x=(1,2,3) ;; x_2
+x=(1,2,3) ;; y=(4,5,6) ;; x\cdot y
+x=(1,2,3) ;; |x|
+x=(1,2,3) ;; 2x
+x=(3,1,4,1,5) ;; x_3
+x=(3,1,4,1,5) ;; \sum_{k=1}^{5}x_k
+x=(3,1,4,1,5) ;; \max_ix_i
+a_n=2^n ;; Ea_n=3a_n
+a_n=2^n ;; (E-1)^2a_n=a_n
+E-1=\Delta
+\Delta\nabla=\Delta-\nabla
+E=1+\Delta
+a_n=n^2 ;; (E^2-2E+1)a_n
+a_n=n^2 ;; (E^2-2E+1)a_n=2
+a_n=n^2 ;; \nabla\Delta a_n=2
+a_n=n^2 ;; \Delta\nabla a_n
+a_n=3^n ;; (E-3)a_n=0
+\sum_{k<4}2^k
+\sum_{k<n}2^k=2^n-1
+\sum_{0\le k<n}2^k=2^n-1
+\sum_{k<n}k=\frac{n(n-1)}2
+$n=6 ;; \sum_{k<n}k^2
+$n=6 ;; \sum_{k<n}1
+p=\{1,2\} ;; q=\{1\} ;; p\supset q
+\lnot(p\supset q)
+(P\supset Q)\Leftrightarrow(\lnot P\lor Q)
+A\supset B\land B\supset C\Rightarrow A\supset C
+f(x,y)=\sin x\cos y ;; \min_{x\in[0,1]}\max_{y\in[0,1]}f(x,y)
+\hat x_1
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4} ;; \hat x
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4}
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4} ;; \hat x=(1,-i,-1,i)
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4} ;; \hat x=(1,i,-1,-i)
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4} ;; \sum_{k=0}^{3}|\hat x_k|^2=4\sum_{n=0}^{3}|x_n|^2
+x=(0,1,0,0) ;; \hat x_k=\sum_{n=0}^{3}x_ne^{-2\pi ikn/4} ;; x_n=\frac14\sum_{k=0}^{3}\hat x_ke^{2\pi ikn/4}
+a=(1,2,3) ;; b=(4,5,6) ;; \operatorname{dft}(a\circledast b)=\operatorname{dft}(a)\operatorname{dft}(b)
+a=(1,2,3) ;; b=(4,5,6) ;; \operatorname{dft}(a\ast b)=\operatorname{dft}(a)\operatorname{dft}(b)
+a=(1,2,3) ;; b=(4,5,6) ;; (a\circledast b)_n=\sum_{m=0}^{2}a_mb_{(n-m)\bmod3} ;; a\circledast b
+a=(1,2,3) ;; b=(4,5,6) ;; c_n=\sum_{m=0}^{2}a_mb_{(n-m)\bmod3} ;; c_0
+a=(1,2,3) ;; b=(4,5,6) ;; (a*b)_n=\sum_ma_mb_{n-m} ;; a*b
+a=(1,2,3) ;; b=(4,5,6) ;; (a*b)_n=\sum_ma_mb_{n-m} ;; a*b=(4,13,28,27,18)
+a=(1,2,3) ;; b=(4,5,6) ;; (a*b)_n=\sum_ma_mb_{n-m} ;; (a*b)_4
+a=(1,2,3) ;; b=(4,5,6) ;; (1+2t+3t^2)(4+5t+6t^2)=4+13t+28t^2+27t^3+18t^4
+a=(1,2,3,4,5,6,7,8) ;; \operatorname{dft}(a)
+a=(1,2,3) ;; \operatorname{dft}(a)_1
+a=(1,2,3) ;; X=\operatorname{dft}(a) ;; X_1
+\operatorname{dft}((1,1,1,1))=(4,0,0,0)
+\operatorname{dft}((1,1,1,1))=(4,0,0,1)
+c_{n+1,k+1}=c_{n,k}+c_{n,k+1},\ c_{n,0}=1,\ c_{0,k}=0\ (k\ge1) ;; c_{n,k}=\binom nk
+c_{n+1,k+1}=c_{n,k}+c_{n,k+1},\ c_{n,0}=1,\ c_{0,k}=0\ (k\ge1) ;; c_{n,k}=\binom kn
+c_{n+1,k+1}=c_{n,k}+c_{n,k+1},\ c_{n,0}=1,\ c_{0,k}=0\ (k\ge1) ;; \sum_{k=0}^{6}c_{6,k}=2^6
+c_{n+1,k+1}=c_{n,k}+c_{n,k+1},\ c_{n,0}=1,\ c_{0,k}=0\ (k\ge1) ;; $n=7 ;; $k=3 ;; c_{n,k}
+C(n,k)=C(n-1,k-1)+C(n-1,k),\ C(n,0)=C(n,n)=1 ;; C(6,3)
+C(n,k)=C(n-1,k-1)+C(n-1,k)\ (0<k<n),\ C(n,0)=C(n,n)=1 ;; C(6,3)
+C(n,k)=C(n-1,k-1)+C(n-1,k),\ C(n,0)=C(n,n)=1
+E(n,k)=(k+1)E(n-1,k)+(n-k)E(n-1,k-1),\ E(0,0)=1,\ E(n,0)=1\ (n\ge1),\ E(0,k)=0\ (k\ge1) ;; E(4,1)=11
+s_{n+1,k}=s_{n,k-1}-ns_{n,k},\ s_{0,0}=1,\ s_{n,0}=0\ (n\ge1),\ s_{0,k}=0\ (k\ge1) ;; s_{4,2}=11
+w=(2,3,4) ;; v=(3,4,5) ;; m_{i,j}=\begin{cases}m_{i-1,j}&(j<w_i)\\\max(m_{i-1,j},m_{i-1,j-w_i}+v_i)&(j\ge w_i)\end{cases},\ m_{0,j}=0 ;; m_{3,6}
+u=(1,2,3,2) ;; v=(2,3,2,1) ;; L_{i,j}=\begin{cases}L_{i-1,j-1}+1&(u_i=v_j)\\\max(L_{i-1,j},L_{i,j-1})&(u_i\ne v_j)\end{cases},\ L_{i,0}=0,\ L_{0,j}=0 ;; L_{4,4}

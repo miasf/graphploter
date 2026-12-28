@@ -31,3 +31,40 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/nt2` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:20 JST。docs/PAUSE.md の知らせで止めた）
+
+**できたこと**（読みは `core/src/textbook/short_rows.rs` と `short_rows/`。入口は `generic::open` の、複素解析の段のすぐ後）
+
+| ファイル | 中身 |
+|---|---|
+| `double_index.rs` | 2 つの番号の漸化式（添字・引数・1 行に並べた形・条件 $j\ge1$・$C(n,n)=1$・場合分けの動的計画法）。値は分数のまま。足りない初めの値を言う。図は `views/grid.rs` か、自分の表 |
+| `differential.rs` | $D=\frac d{dx}$ と多項式の作用素、交換子、関数への適用、$Ly=g$ を微分方程式へ。$D$ の行が無い $(D^2-3D+2)y=0$ も |
+| `number_lists.rs` | $\hat x_k=\sum\dots$・`dft`・`idft`・`\ast`・`\circledast`・$(x*y)_n=\dots$・$(a*b)_2$（前は下降階乗の 992） |
+| `contours.rs` | 決めた曲線・$\partial D$ の上の積分で、決めていない $a$（2 文字まで）の場所ごとの値 |
+| `minimax.rs` | $\min\max$ の厳密な値・取る点・順を替えた値、`argmin_x f`・`argmin … = 数` |
+| `shifts.rs`・`open_sums.rs` | $E,\Delta,\nabla$ の式。$\sum_{k<n}$ の始まりで真偽が変わる等式を「偽」と言わない |
+| `listed_terms.rs` | $a_1+\cdots+a_n$ の $n$ を並びの個数に、$x_1<\cdots<x_n$、座標と同じ字の並び `x=(1,2,3)` の $x_k$ |
+| `propositions.rs`・web の `propositionArrows.ts` | $p\supset q$・$p\to q$・$p\leftrightarrow q$・$\equiv$ |
+
+- 画面で、名前の無い行（漸化式の初めの値など）を使う行に渡す所: `web/src/lib/views/shortRows.ts`（`complexRows.ts` から呼ぶ）
+- テスト: `core/tests/short_rows.rs` の 31 本は通過（dev の組み立て）。`web/src/lib/propositionArrows.test.ts` も通過
+
+**まだ流していない・確かめていない**
+
+- core の全体のテスト、`row_digest` の前後比較（前の版は `f0378b0f`）、`npm run check`・`npm test`、wasm の組み立て、Chrome での確かめ。
+  今正しい行の答えを変えていないかは、`…_right` のテストの分しか確かめていない
+
+**残り・次にすること**
+
+1. `row_digest` を `f0378b0f` の版と比べる（`node scripts/sample-rows.mjs rows.tsv --all --tests` は 15,928 行。1 回 2 分ほど）。変わった行を見る
+2. core の全体のテスト → 落ちたら直す。min max の行は、近似の注が消えて厳密な値の注に替わるので、文を見るテストに注意
+3. `npm run check`・`npm test`・wasm・Chrome で確かめる。とくに、漸化式の行を分けて打ったとき（行の受け渡し・計算し直し）、表の図、スライダーを動かしたときに説明の行の数が変わらないか（min max の注は、値が等しくなると文の長さだけ変わる）
+4. キー: `dft`・`idft`・`\circledast`・`p\to q`・`p\leftrightarrow q` の入れ口がまだ無い（`calcKeys.ts` の「方程式」「数論」か論理の段の長押し）。README も未着手
+5. 弱い所: $\frac1{D-1}e^{2x}$・$e^{hD}$ は断る。$\min\max$ は中の文字について 2 次までの多項式だけ厳密で、ほかは今までの近似。
+   文字の番号の等式 $c_{n,k}=\binom nk$ は、調べた範囲だけを言う。$\nabla^2$ は latex.ts がラプラシアンと同じ文にするので、
+   $E,\nabla$ の式では $\Delta$ と読み違える（$\nabla^2=(1-E^{-1})^2$ を偽と言いうる。latex.ts で分けるか、断ること）
+
+**台本**: `docs/fix-nt2/`（終わったら、この指示と一緒に消す）。`rows-*.txt` は 1 行に ` ;; ` で行を並べた LaTeX（`$n=5` はスライダー）、
+`conv.mjs` はそれを `row_answers` の文にする（`web/` で `node --experimental-strip-types --no-warnings ../docs/fix-nt2/conv.mjs 入.txt 出.src`、
+続けて `row_answers 出.src 出.tsv 4 60`）。`cargo build --example row_answers`（dev）なら、直した後の組み立ては 1 分半
