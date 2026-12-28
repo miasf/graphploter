@@ -40,7 +40,7 @@ fn factors(e: &Expr, params: &Params, claims: &crate::views::Claims, out: &mut V
             factors(a, params, claims, out, k)
         }
         Expr::Bin(BinOp::Pow, a, n) => match **n {
-            Expr::Num(n) if (1.0..=8.0).contains(&n) && n.fract() == 0.0 => (0..n as usize).try_for_each(|_| factors(a, params, claims, out, k)),
+            Expr::Num(n) if (1.0..=64.0).contains(&n) && n.fract() == 0.0 => (0..n as usize).try_for_each(|_| factors(a, params, claims, out, k)),
             _ => {
                 out.push(e.clone());
                 Some(())

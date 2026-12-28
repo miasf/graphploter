@@ -15,7 +15,7 @@ fn power(e: &Expr) -> Option<(Expr, Expr)> {
 }
 
 /// 乱数の 1 次式の、文字の残った係数: (乱数の無い所, 節と係数)
-fn slopes(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
+pub(super) fn slopes(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
     if !random(e) {
         return Some((e.clone(), Vec::new()));
     }

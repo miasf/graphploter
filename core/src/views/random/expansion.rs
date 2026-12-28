@@ -189,7 +189,22 @@ fn mgf(x: &mut Expander, e: &Expr, ts: &[f64]) -> (Vec<f64>, bool) {
         Ok(Reached::Value(v, _)) => v,
         _ => f64::NAN,
     };
-    (ts.iter().map(|t| if *t == 0.0 { 1.0 } else { at(*t) }).collect(), false)
+    let job = timing::job();
+    let mut done = 0;
+    let out = ts
+        .iter()
+        .map(|t| {
+            if job.out_of_time() {
+                return f64::NAN;
+            }
+            done += 1;
+            if *t == 0.0 { 1.0 } else { at(*t) }
+        })
+        .collect();
+    if done < ts.len() {
+        timing::note_unfinished(&format!("曲線の点 {done} 個まで"));
+    }
+    (out, false)
 }
 
 fn generating(row: &Row, (e, _): &(Expr, Expr)) -> Result<Scene, String> {
@@ -312,7 +327,7 @@ impl Family {
             return Err("この分布の分散が有限でないので、直交多項式で展開できません".into());
         }
         let s = v.sqrt();
-        let atoms: Vec<(f64, f64)> = fine(node, params).ok_or("この分布の直交多項式は求められません")?.into_iter().map(|(x, w)| ((x - m) / s, w)).collect();
+        let atoms: Vec<(f64, f64)> = fine(node, params, None, 20).ok_or("この分布の直交多項式は求められません")?.into_iter().map(|(x, w)| ((x - m) / s, w)).collect();
         // 点に分けた分布の全体・平均・分散が、もとの分布と合うか
         let sum = |f: &dyn Fn(f64) -> f64| atoms.iter().map(|(x, w)| w * f(*x)).sum::<f64>();
         if (sum(&|_| 1.0) - 1.0).abs() > 1e-8 || sum(&|x| x).abs() > 1e-7 || (sum(&|x| x * x) - 1.0).abs() > 1e-6 {
@@ -329,16 +344,49 @@ impl Family {
     }
 }
 
-/// 続いた値の分布を、細かい点と重さに分ける（累積の割合で区切った区間ごとに、20 点のガウスの公式）
-fn fine(node: &Expr, params: &Params) -> Option<Vec<(f64, f64)>> {
+/// 続いた値の分布の $E[g\,p_k]$（$k<n$）を、1 組の細かい点でまとめて。点の数を変えて合わなければ `None`（1 つずつの積分に任せる）
+fn together(e: &Expr, node: &Expr, family: &Family, n: usize, params: &Params) -> Option<Vec<f64>> {
+    const X: &str = "#expand";
+    let g = e.rewrite(&|m: &Expr| (m == node).then(|| Expr::Var(X.into())));
+    let prog = Program::compile_with(&g, &[X], params).ok()?;
+    let run = |points: usize| -> Option<Vec<f64>> {
+        let atoms = fine(node, params, Some(&g), points)?;
+        let xs: Vec<f64> = atoms.iter().map(|a| a.0).collect();
+        let mut ys = vec![0.0; xs.len()];
+        prog.eval_batch_real(&[&xs], &mut ys);
+        let mut out = vec![0.0; n];
+        for ((x, w), y) in atoms.iter().zip(&ys).filter(|p| p.0 .1 > 0.0) {
+            if !y.is_finite() {
+                return None;
+            }
+            let p = family.rule.values(n - 1, (x - family.middle) / family.scale);
+            out.iter_mut().zip(p).for_each(|(o, p)| *o += w * y * p);
+        }
+        Some(out)
+    };
+    let (rough, sharp) = (run(14)?, run(20)?);
+    let size = |v: &[f64]| v.iter().enumerate().map(|(k, c)| c.abs() / family.rule.size(k).sqrt()).fold(0.0, f64::max);
+    let gap: Vec<f64> = rough.iter().zip(&sharp).map(|(a, b)| a - b).collect();
+    (size(&gap) <= 1e-11 * size(&sharp)).then_some(sharp)
+}
+
+/// 続いた値の分布を、細かい点と重さに分ける（累積の割合で区切った区間ごとに、`points` 点のガウスの公式）。`g` の折れ目・特異点でも分ける
+fn fine(node: &Expr, params: &Params, g: Option<&Expr>, points: usize) -> Option<Vec<(f64, f64)>> {
     let mut shares = vec![1e-13, 1e-10, 1e-7, 1e-5, 1e-3];
     shares.extend((1..50).map(|k| 0.02 * f64::from(k)));
     let ends: Vec<f64> = shares[..5].iter().rev().map(|p| 1.0 - p).collect();
     shares.extend(ends);
     let (mut cuts, density): (Vec<f64>, Box<dyn Fn(&[f64]) -> Vec<f64>>) = if let Some((d, _)) = law_of_node(node) {
+        // とびとびの値は積分しない（呼ぶ側が和で求める）
+        if d.discrete() {
+            return None;
+        }
         let mut cuts: Vec<f64> = shares.iter().map(|p| d.quantile(&|x| crate::views::spread::below(&d, x), *p)).collect();
         let (a, b) = d.support();
         cuts.extend([a, b].into_iter().filter(|v| v.is_finite()));
+        // 高い次数の多項式では、密度の小さい裾も効く
+        let (m, sd) = d.middle();
+        cuts.extend([9.0, 12.0, 16.0, 22.0, 30.0, 40.0].iter().flat_map(|k| [m - k * sd, m + k * sd]).filter(|x| (a..=b).contains(x)));
         (cuts, Box::new(move |xs| xs.iter().map(|x| d.pdf(*x)).collect()))
     } else {
         let Expr::Call(_, args) = node else { return None };
@@ -358,8 +406,12 @@ fn fine(node: &Expr, params: &Params) -> Option<Vec<(f64, f64)>> {
     };
     cuts.retain(|c| c.is_finite());
     cuts.sort_by(f64::total_cmp);
+    if let (Some(g), Some(lo), Some(hi)) = (g, cuts.first().copied(), cuts.last().copied()) {
+        cuts.extend(crate::breakpoints::find(g, "#expand", params, lo, hi).points.into_iter().filter(|c| (lo..=hi).contains(c)));
+        cuts.sort_by(f64::total_cmp);
+    }
     cuts.dedup();
-    let rule = legendre(20).gauss(20);
+    let rule = legendre(points).gauss(points);
     let mut out = Vec::new();
     for w in cuts.windows(2) {
         let (c, h) = (0.5 * (w[0] + w[1]), 0.5 * (w[1] - w[0]));
@@ -414,7 +466,12 @@ fn orthogonal(row: &Row, (e, _): &(Expr, Expr)) -> Result<Scene, String> {
     let polys = family.rule.coefficients(n - 1);
     let mut coefficients = Vec::new();
     let mut t = Terms::new(None, row.params);
+    let quick = together(e, node, &family, n, row.params);
     for (k, p) in polys.iter().enumerate() {
+        if let Some(q) = &quick {
+            coefficients.push(q[k] / family.rule.size(k) / family.lead[k]);
+            continue;
+        }
         let product = if k == 0 { e.clone() } else { mul(e.clone(), polynomial(p, &at)) };
         let v = match t.total(&product) {
             Ok(v) => v,

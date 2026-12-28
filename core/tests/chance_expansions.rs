@@ -98,6 +98,14 @@ fn cumulants_from_moments_and_from_the_law() {
     value(&["T∼t(5)"], "{kappa}_4(T)", 50.0 / 3.0);
     // Z² は自由度 1 のカイ二乗: κ₃ = 2²·2! = 8
     value(&["Z∼N(0,1)"], "{kappa}_3(Z^(2))", 8.0);
+    // 係数に座標の入った 1 次式: κ₃(xX) = 2x³。0 次は 0
+    let (s, k) = sheet(&["X,Y∼ {Exp} (1)"], "y= {kappa}_3(xX-2Y)");
+    assert_eq!(s.graph(k, &[1.0, 2.0]), [2.0 - 16.0, 16.0 - 16.0]);
+    value(&["X∼ {Exp} (1)"], "3+ {kappa}_0(X)+ {kappa}_1(X)", 4.0);
+    // 確率を 1 つずつ書いて決めた分布
+    let (s, k) = sheet(&["@prob(@cases(1,X=1;0)) =((1)/(4))", "@prob(@cases(1,X=0;0)) =((3)/(4))"], "y= {kappa}_3(X)");
+    assert!((s.graph(k, &[0.0])[0] - 3.0 / 32.0).abs() < 1e-15);
+    refused(&["X∼ {Exp} (1)"], "{kappa}_3(X,X)", "数が合いません");
     // 次数がスライダー
     value(&["$k=3", "X∼ {Exp} (1)"], "{kappa}_(k)(X)", 2.0);
 }
@@ -282,6 +290,8 @@ fn pairings_are_drawn_one_by_one() {
     told(&["%expand=pairs", "X∼N(0,1)"], "E[X^(3)]", &["平均は 0"]);
     // 平均が 0 でない N(1,1): E[X⁴] = 1 + 6 + 3
     told(&["%expand=pairs", "X∼N(1,1)"], "E[X^(4)]", &["E = 10"]);
+    refused(&["%expand=pairs", "X∼N(0,1)"], "E[X^(9)]", "8 個まで");
+    refused(&["%expand=pairs", "X∼N(0,1)"], "X^(2)", "平均だけの行");
     refused(&["%expand=pairs", "X∼ {Cauchy} (0,1)"], "E[X^(4)]", "モーメントが有限でない");
 }
 
@@ -367,6 +377,11 @@ fn hermite_and_legendre_expansions() {
     assert!((s.graphs[0].series[1].ys[0] - (e * e - e)).abs() < 1e-8);
     // e^X（[−1, 1]）: c₀ = sinh 1、c₁ = 3/e
     told(&["%expand=poly", "X∼U(-1,1)"], "e^(X)", &["ルジャンドル", "c₀ = 1.1752", "c₁ = 1.10364", "c₂ = 0.357814"]);
+    // 項が多くても、まとめて計算する。30 項で丸めの範囲まで
+    told(&["%expand=poly", "%exn=30", "X∼N(0,1)"], "e^(X)", &["100 %（丸めの範囲で全部）", "丸めの範囲で同じ"]);
+    told(&["%expand=poly", "%exn=25", "X∼U(-1,1)"], " sin (3X)", &["100 %（丸めの範囲で全部）"]);
+    // 跳びのある sgn X: c₁ = 3/2、c₃ = −7/8
+    told(&["%expand=poly", "X∼U(-1,1)"], " sign (X)", &["c₁ = 1.5", "c₃ = −0.875", "85.9375 %"]);
     // 多項式は有限個で終わる: X³ = He₃ + 3He₁
     told(&["%expand=poly", "X∼N(0,1)"], "X^(3)", &["c₁ = 3", "c₂ = 0", "c₃ = 1", "差の最大は 0"]);
     // N(1, 4) の X²: ξ = (x−1)/2 で 5 + 4ξ + 4(ξ²−1)

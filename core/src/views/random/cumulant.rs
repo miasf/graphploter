@@ -97,7 +97,8 @@ pub(super) fn spelled(chars: &[char], k: usize, claims: &crate::views::Claims, t
                 let each: Vec<String> = list.iter().zip(all).flat_map(|(n, t)| std::iter::repeat_n(t.clone(), *n)).collect();
                 format!(" @cumulantof({})", each.join(","))
             } else {
-                return None;
+                // 次数と量の数が合わない（κ_3(X, X)）: 命令の側で、書き方を言う
+                format!(" @cumulant({n},{})", all.join(","))
             }
         }
     };
@@ -260,6 +261,30 @@ fn straight(kinds: &[Expr], top: &[u8], params: &Params) -> Option<Result<(f64, 
     Some(Ok((out, how)))
 }
 
+/// 係数に文字の残った、独立な乱数の 1 次式のキュムラント
+fn lettered(parts: &[Expr], params: &Params) -> Option<Expr> {
+    let lines = parts.iter().map(generating::slopes).collect::<Option<Vec<_>>>()?;
+    let mut nodes: Vec<Expr> = Vec::new();
+    for (n, _) in lines.iter().flat_map(|l| &l.1) {
+        if !nodes.contains(n) {
+            nodes.push(n.clone());
+        }
+    }
+    let mut out = num(0.0);
+    for n in &nodes {
+        let own = lines.iter().map(|l| l.1.iter().find(|t| t.0 == *n).map(|t| t.1.clone())).collect::<Option<Vec<_>>>();
+        let Some(own) = own else { continue };
+        let Ok(Reached::Value(k, _)) = exact(&vec![n.clone(); parts.len()], params) else { return None };
+        if k != 0.0 {
+            out = add(out, own.into_iter().fold(num(k), mul));
+        }
+    }
+    if parts.len() == 1 {
+        out = add(lines[0].0.clone(), out);
+    }
+    Some(out)
+}
+
 /// 標本でないキュムラント
 pub(super) fn exact(parts: &[Expr], params: &Params) -> Result<Reached, String> {
     if let [one] = parts {
@@ -355,6 +380,11 @@ fn value(x: &mut Expander, parts: Vec<Expr>) -> Result<Val, String> {
         return Err("キュムラント κ の中は、数 1 つの量にしてください（点なら成分ごとに書く）".into());
     }
     if parts.iter().any(|p| !free_vars(p, x.params).is_empty()) {
+        // 係数に座標の入った 1 次式 κ₃(xX + Y): 乱数ごとのキュムラント × 係数の積
+        if let Some(e) = lettered(&parts, x.params) {
+            crate::expand::add_note("正確な値です（標本でなく、分布の式から）");
+            return Ok(Val::S(e));
+        }
         return Err(parts.iter().find_map(|p| crate::eval::param_error_in(p, &[SAMPLE], x.params)).unwrap_or_else(|| "キュムラント κ の中は、乱数と、数とスライダーだけで書いてください".into()));
     }
     // 決まった量: 1 次はその量、2 次からは 0（ほかの量と組でも）
@@ -383,20 +413,26 @@ fn value(x: &mut Expander, parts: Vec<Expr>) -> Result<Val, String> {
 
 /// `@cumulant(次数,量)`: $\kappa_k(X)$。次数が Σ の番号の文字なら、[`LISTED`] 次までの表から引く
 pub(crate) fn single(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    let [n, e] = args else { return Err("キュムラントは κ_3(X) のように、次数と量 1 つで書いてください".into()) };
+    let [n, e] = args else {
+        return Err("キュムラントの次数と量の数が合いません。κ₃(X) と次数と量 1 つで書くか、κ(X, X, Y)・κ_{2,1}(X, Y) のように書いてください".into());
+    };
     let order = x.scalar(n)?;
     let part = inner(x, &[e])?.remove(0);
     let one = |x: &mut Expander, k: usize| value(x, vec![part.clone(); k]);
     if let Some(k) = constant(&order, x.params) {
+        if k == 0.0 {
+            // ln E[e^{0·X}] = 0
+            return Ok(Val::S(num(0.0)));
+        }
         if !(k >= 1.0 && k.fract() == 0.0 && k <= 200.0) {
-            return Err(format!("キュムラントの次数は、1 以上の整数にしてください（今は {}）", short(k)));
+            return Err(format!("キュムラントの次数は、0 以上の整数にしてください（今は {}）", short(k)));
         }
         return one(x, k as usize);
     }
     if random(&order) {
         return Err("キュムラントの次数に乱数は使えません".into());
     }
-    let mut list = vec![f64::NAN];
+    let mut list = vec![0.0];
     for k in 1..=LISTED {
         match exact(&vec![part.clone(); k], x.params)? {
             Reached::Value(v, _) => list.push(v),
