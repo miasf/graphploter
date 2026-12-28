@@ -6,10 +6,11 @@
 //!
 //! | 仕事 | 1 行目 | 答え |
 //! |---|---|---|
-//! | `points` | `points;x,y,x,y,…` | 見出し `{"ok":[[u, v, det, 長い軸, 短い軸], …]}`（値が無ければ `null`） |
+//! | `points` | `points;x,y,x,y,…`（`;1` を付けると、等角の破れの文も） | 見出し `{"ok":[[u, v, det, 長い軸, 短い軸], …]}`（値が無ければ `null`。`;1` なら `"bends":[文, …]` も） |
 //! | `grid` | `grid;本体の x0,x1,y0,y1;小窓の x0,x1,y0,y1;間隔;倍率の色 0/1;円 0/1` | 格子の写した先の [`Scene`] |
 //! | `circles` | `grid` と同じ | 本体に重ねる、写す前の小さな円 |
 //! | `figure` | `figure;本体の範囲;小窓の範囲` | 図形の写した先 |
+//! | `checks`・`checksfrom` | [`super::map_checks`] | 重なりの枚数・像の縁・面積・等角の破れ（小窓の絵と、本体の絵） |
 //! | `turns` | `turns;本体の範囲;小窓の範囲;中心の点 u,v` | 偏角の移り変わりのグラフと回った回数（文は `notes`） |
 //!
 //! 写像の計算は [`map`]、曲線・三角形を細かくして写すのは [`trace`]、回った回数は [`turns`]。
@@ -18,12 +19,12 @@ mod map;
 mod trace;
 mod turns;
 
-pub use map::PlaneMap;
+pub use map::{Bend, PlaneMap};
+pub(super) use trace::{curve, join, to_segment, Path, Window};
 
 use super::{Answer, Figure, Row, Shaped};
 use crate::equation::Plot;
 use crate::scene::{Act, Action, Layer, Palette, Role, Scene, P3};
-use trace::Window;
 
 /// 小さな円の半径（格子の間隔の何倍か）
 const CIRCLE: f64 = 0.25;
@@ -82,7 +83,7 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     let map = PlaneMap::read(row)?;
     if parts[0] == "points" {
         let at: Vec<[f64; 2]> = nums(1).chunks_exact(2).map(|p| [p[0], p[1]]).collect();
-        return Ok(Answer { head: points(&map, &at), data: Vec::new() });
+        return Ok(Answer { head: points(&map, &at, parts.get(2).is_some_and(|v| *v == "1")), data: Vec::new() });
     }
     let (area, pane) = (rect(1)?, Window::new(rect(2)?));
     let on = |k: usize| parts.get(k).is_some_and(|v| *v == "1");
@@ -94,6 +95,10 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             } else {
                 circles(&area, step)
             }
+        }
+        "checks" | "checksfrom" => {
+            let about = <[f64; 2]>::try_from(nums(3)).map_err(|_| bad())?;
+            super::map_checks::scene(row, &map, &area, about, rest, parts[0] == "checksfrom", on(4))?
         }
         "figure" | "turns" => {
             let (ranges, source) = rest.split_once('\n').ok_or_else(bad)?;
@@ -117,7 +122,7 @@ fn finite(p: &[f64; 2]) -> bool {
 }
 
 /// 点ごとの写した先・面積の倍率・小さな円の写した先（楕円）の長い軸と短い軸
-fn points(map: &PlaneMap, at: &[[f64; 2]]) -> String {
+fn points(map: &PlaneMap, at: &[[f64; 2]], bends: bool) -> String {
     let (to, bend) = (map.at(at), map.bend(at));
     let items: Vec<String> = to
         .iter()
@@ -131,7 +136,8 @@ fn points(map: &PlaneMap, at: &[[f64; 2]]) -> String {
             format!("[{}]", [p[0], p[1], j.det(), long, short].map(num).join(","))
         })
         .collect();
-    format!("{{\"ok\":[{}]}}", items.join(","))
+    let more = if bends { format!(",\"bends\":[{}]", bend.iter().map(|b| format!("\"{}\"", super::map_checks::point_text(b))).collect::<Vec<_>>().join(",")) } else { String::new() };
+    format!("{{\"ok\":[{}]{more}}}", items.join(","))
 }
 
 /// 範囲 `lo`〜`hi` の、間隔の倍数の並び
@@ -322,15 +328,15 @@ fn drawable(plot: &Plot) -> bool {
 }
 
 /// 写す前の図形
-struct Shape {
-    paths: Vec<trace::Path>,
-    fills: Vec<[[f64; 2]; 3]>,
+pub(super) struct Shape {
+    pub(super) paths: Vec<trace::Path>,
+    pub(super) fills: Vec<[[f64; 2]; 3]>,
     points: Vec<[f64; 2]>,
 }
 
 impl Shape {
     /// 図形の行の文から。`ranges` は媒介変数の範囲（`t=0,2π;u=…`）
-    fn read(row: &Row, source: &str, ranges: &str, area: &[f64; 4]) -> Result<Shape, String> {
+    pub(super) fn read(row: &Row, source: &str, ranges: &str, area: &[f64; 4]) -> Result<Shape, String> {
         let written = |name: &str| {
             let ends = ranges.split(';').filter_map(|r| r.split_once('=')).find(|(n, _)| *n == name).and_then(|(_, r)| super::split_args(r))?;
             match ends.as_slice() {
@@ -362,4 +368,23 @@ impl Shape {
             points: f.points.iter().map(|p| [p[0], p[1]]).collect(),
         }
     }
+}
+
+/// 図形の縁の線（無ければ、三角形の並びから作る）
+pub(super) fn outline_of(shape: Shape) -> Vec<Path> {
+    if shape.paths.is_empty() { outline(&shape.fills) } else { shape.paths }
+}
+
+/// 三角形の並びの、1 枚だけが使う辺
+fn outline(cells: &[[[f64; 2]; 3]]) -> Vec<Path> {
+    let mut seen = std::collections::BTreeMap::new();
+    let bits = |p: [f64; 2]| p.map(|v| (v + 0.0).to_bits());
+    for t in cells {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            let key = if bits(a) < bits(b) { (bits(a), bits(b)) } else { (bits(b), bits(a)) };
+            seen.entry(key).or_insert((0, a, b)).0 += 1;
+        }
+    }
+    join(seen.into_values().filter(|e| e.0 == 1).map(|e| vec![e.1, e.2]).collect()).into_iter().map(Path::Line).collect()
 }

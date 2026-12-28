@@ -2,7 +2,8 @@
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  areaText, askFigure, askGrid, askTurns, cursorText, dotScene, IMAGE_CURVE, IMAGE_ON, imageRow, isCurveKind, isMapRow, isPointKind, paneMoved, sourceRect, turnsRow,
+  areaText, askChecks, askFigure, askGrid, askTurns, CHECK_NOTES, cursorText, dotScene, IMAGE_CHECK, IMAGE_CURVE, IMAGE_ON, IMAGE_REGION, imageRow, isCurveKind, isMapRow, isPointKind,
+  isRegionKind, paneMoved, regionRow, sourceRect, turnsRow,
 } from './imagePane.ts'
 import { latexToText } from './latex.ts'
 import { part, type SceneData } from './views/scene.ts'
@@ -76,6 +77,9 @@ check('点の行', ['点', 'P の定義（点）', '点 × 3', '媒介変数表�
 check('曲線の行', ['媒介変数表示の曲線', '陰関数の曲線', '不等式の領域（2D）', '点', 'y = f(x)'].map(isCurveKind), [true, true, true, false, false])
 const curves = [{ latex: 'A' }, { latex: 'B' }]
 check('数える曲線', [undefined, { [IMAGE_CURVE]: 'B' }, { [IMAGE_CURVE]: '無い' }, { [IMAGE_CURVE]: 'off' }].map((v) => turnsRow(curves, v)?.latex), ['A', 'B', 'A', undefined])
+check('領域の行', ['不等式の領域（2D）', '像集合（近似）', 'D の定義（不等式の領域）', '有限集合（2 個: 1, 3）', '点', '陰関数の曲線'].map(isRegionKind), [true, true, true, false, false, false])
+check('調べる領域', [undefined, { [IMAGE_REGION]: 'B' }, { [IMAGE_REGION]: '無い' }, { [IMAGE_REGION]: 'view' }].map((v) => regionRow(curves, v)?.latex), ['A', 'B', 'A', undefined])
+check('検査の頼み', askChecks('checks', [-1, 1, -2, 2], [-3, 3, -3, 3], [0, 0.5], true, null), 'checks;-1,1,-2,2;-3,3,-3,3;0,0.5;1')
 check('点の絵', Array.from(part(dotScene([[1, 2], [3, 4]]), dotScene([[1, 2], [3, 4]]).points[0])), [1, 2, 0, 3, 4, 0])
 
 // 5. サンプルと、計算エンジンの答え（WASM が無ければ飛ばす）
@@ -108,6 +112,15 @@ else {
         const at = { [slider.param!]: v }
         const lines = rest.map((r) => r.text)
         check(`${group}: 格子`, ask(lines, at, askGrid('grid', box, pane, 0.5, true, true)).lines.length > 0, true)
+        // 像の検査: スライダーのどこでも、説明の行の数が同じ
+        if (s.items[1].options?.view?.[IMAGE_CHECK]) {
+          const source = rest.slice(1).find((r) => !r.hidden)!.text
+          for (const bends of [false, true]) {
+            const got = ask(lines, at, askChecks('checks', box, pane, [0.2, 0.2], bends, { ranges: t, source }))
+            check(`${group}: 検査 ${v}`, [got.notes.length, got.notes.every((n) => n !== ''), got.fills.length > 0], [CHECK_NOTES, true, true])
+          }
+          ask(lines, at, askChecks('checksfrom', box, pane, [0.2, 0.2], false, { ranges: t, source }))
+        }
         for (const r of rest.slice(1).filter((r) => !r.hidden)) {
           const got = ask(lines, at, askFigure(box, pane, t, r.text))
           check(`${group}: ${r.text}`, got.lines.length + got.points.length > 0 || r.text === '(0,1.5)', true)

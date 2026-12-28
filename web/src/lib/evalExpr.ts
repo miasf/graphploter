@@ -370,13 +370,22 @@ export function quotientMove(
  * 計算の準備待ち・写像でないなら null
  */
 export function imagePoints(v: Pick<PickView, 'source' | 'defs' | 'params'>, points: readonly (readonly [number, number])[]): ImagePoint[] | null {
+  return imageAnswer(v, points, false)?.ok ?? null
+}
+
+/** 点 1 つの、等角の破れの文（F_z・F_z̄・比。core/src/views/map_checks.rs） */
+export function imageBend(v: Pick<PickView, 'source' | 'defs' | 'params'>, point: readonly [number, number]): string | null {
+  return imageAnswer(v, [point], true)?.bends?.[0] ?? null
+}
+
+function imageAnswer(v: Pick<PickView, 'source' | 'defs' | 'params'>, points: readonly (readonly [number, number])[], bends: boolean): { ok: ImagePoint[]; bends?: string[] } | null {
   if (!ready(() => {})) return null
   try {
     definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
     const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
-    const answer = view_ask('imagepane', `points;${points.map((p) => p.join(',')).join(',')}`, v.source, Object.keys(v.params).join(','), values)
+    const answer = view_ask('imagepane', `points;${points.map((p) => p.join(',')).join(',')}${bends ? ';1' : ''}`, v.source, Object.keys(v.params).join(','), values)
     try {
-      return (JSON.parse(answer.head()) as { ok: ImagePoint[] }).ok
+      return JSON.parse(answer.head()) as { ok: ImagePoint[]; bends?: string[] }
     } finally {
       answer.free()
     }

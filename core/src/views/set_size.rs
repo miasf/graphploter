@@ -74,6 +74,13 @@ fn words(set: &SetE, params: &Params) -> Option<(String, Vec<Vec<Num>>)> {
     Some((text_of(&items), items))
 }
 
+/// 集合の文の要素の全部（連立の解も）。有限個に決まらなければ None
+pub(crate) fn finite(source: &str, params: &Params) -> Option<Vec<Vec<Num>>> {
+    let set = read(source, params)?;
+    let all = |w: &(String, Vec<Vec<Num>>)| w.0 == "空集合" || w.0.starts_with("有限集合") && !w.1.is_empty();
+    crate::expand::trial(|| words(&set, params).or_else(|| solutions::words(&set, params))).filter(all).map(|w| w.1)
+}
+
 fn text_of(items: &[Vec<Num>]) -> String {
     if items.is_empty() {
         return "空集合".into();
