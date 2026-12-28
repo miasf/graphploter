@@ -314,6 +314,11 @@ fn components_of_computed_matrices() {
     let b = "B= ⟦0,1;1,1⟧";
     is_true(&[a, b, "C_(ij)=A_(ik)B_(kj)", "C-AB=O"]);
     is_false(&[a, b, "C_(ij)=A_(ik)B_(kj)", "C-BA=O"]);
+    // 括弧の中の和は、項ごとに足す: E = (FᵀF − I)/2 の δ は 1 回だけ
+    let f = "F= ⟦1,((1)/(2));0,1⟧";
+    assert_eq!(latex(&[f, "E_(ij)=((1)/(2))(F_(ki)F_(kj)- @cdiff(ij))"]), latex(&[f, "E=((1)/(2))(F^(T)F-I)"]));
+    // a_i(b_i + c_i) は、外と中で 2 回
+    gives(&["A= ⟦1,2;3,4⟧", "b=(1,2)", "c=(3,4)", "d_(i)=A_(ij)(b_(j)+c_(j))", "d_2"], "36", 36.0);
     // 番号の i と虚数単位・数列は、そのまま
     gives(&["b=(1,2)", "a_(k)=2b_(k)", "a_2"], "4", 4.0);
     gives(&["a_(n)=n^(2)", "a_3"], "9", 9.0);

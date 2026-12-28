@@ -796,7 +796,8 @@ fn defines(s: &Scan, name: &str) -> bool {
     }
 }
 
-/// 番号の定義の行の右辺（範囲の条件の前まで）で、1 つの項にちょうど 2 回出て、ほかで決まっていない番号について足した式と、その番号
+/// 番号の定義の行の右辺（範囲の条件の前まで）で、1 つの項にちょうど 2 回出て、ほかで決まっていない番号について足した式と、その番号。
+/// 括弧の中の和は項ごとに見る: $\frac12(F_{ki}F_{kj}-\delta_{ij})$ の k は、かっこの中の 1 つ目の項だけで足す
 fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> {
     let (_, own, from) = indexed_head(s)?;
     let right = s.from(from);
@@ -804,47 +805,117 @@ fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> 
         return None;
     }
     let b = Scan::new(&right)?;
-    let end = b.len_tokens();
-    let stop = b.find_outside(|t| *t == Tok::Comma).unwrap_or(end);
-    // 項に分ける
-    let cuts: Vec<usize> = (0..stop).filter(|&k| b.around(k).is_empty() && matches!(b.tok(k), Some(Tok::Plus | Tok::Minus))).collect();
-    let starts: Vec<usize> = std::iter::once(0).chain(cuts.iter().map(|k| k + 1)).collect();
-    let mut out = String::new();
-    let mut all: Vec<String> = Vec::new();
-    for (i, &a) in starts.iter().enumerate() {
-        let z = cuts.get(i).copied().unwrap_or(stop);
-        let mut seen: Vec<(String, usize)> = Vec::new();
-        for k in (a..z).filter(|&k| b.tok(k) == Some(&Tok::Sub) && b.tok(k + 1) == Some(&Tok::LParen)) {
-            for v in plain_indices(&b, k + 2, b.close(k + 1)?)? {
-                match seen.iter_mut().find(|x| x.0 == v) {
-                    Some(x) => x.1 += 1,
-                    None => seen.push((v, 1)),
+    let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
+    let mut walk = Contract { b: &b, t, sheet, own: &own, all: Vec::new() };
+    let (text, _) = walk.sum(0, end)?;
+    (!walk.all.is_empty()).then_some((text, walk.all))
+}
+
+/// 2 回出る番号について足す（[`summed`]）
+struct Contract<'a> {
+    b: &'a Scan,
+    t: &'a Tables,
+    sheet: &'a Sheet<'a>,
+    /// 左辺の番号
+    own: &'a [String],
+    /// 足した番号
+    all: Vec<String>,
+}
+
+impl Contract<'_> {
+    /// 字句 `a..z` の和（同じ深さの + と − で分ける）の文と、足さずに残った番号の回数（項ごとの最大）
+    fn sum(&mut self, a: usize, z: usize) -> Option<(String, BTreeMap<String, usize>)> {
+        let (mut out, mut most) = (String::new(), BTreeMap::new());
+        let mut from = a;
+        let mut k = a;
+        loop {
+            if k < z && !matches!(self.b.tok(k), Some(Tok::Plus | Tok::Minus)) {
+                k = match self.b.tok(k) {
+                    Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => self.b.close(k)? + 1,
+                    _ => k + 1,
+                };
+                continue;
+            }
+            let (text, counts) = self.term(from, k)?;
+            out += &text;
+            for (v, n) in counts {
+                let best = most.entry(v).or_insert(0);
+                *best = n.max(*best);
+            }
+            if k >= z {
+                return Some((out, most));
+            }
+            out += if self.b.tok(k) == Some(&Tok::Minus) { "-" } else { "+" };
+            k += 1;
+            from = k;
+        }
+    }
+
+    /// 項 1 つ
+    fn term(&mut self, a: usize, z: usize) -> Option<(String, BTreeMap<String, usize>)> {
+        let b = self.b;
+        let (mut out, mut counts, mut bound) = (String::new(), BTreeMap::<String, usize>::new(), Vec::new());
+        let next = |k: usize| if k < b.len_tokens() { b.start(k) } else { b.len() };
+        let mut k = a;
+        while k < z {
+            let open = b.tok(k + 1) == Some(&Tok::LParen) && k + 1 < z;
+            match b.tok(k)? {
+                Tok::Sub if open => {
+                    let e = b.close(k + 1)?;
+                    for v in plain_indices(b, k + 2, e)? {
+                        *counts.entry(v).or_insert(0) += 1;
+                    }
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // Σ・Π が動かす文字
+                Tok::Op(_) if open && matches!(b.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && letter(b.tok(k + 2)).is_some() => {
+                    let e = b.close(k + 1)?;
+                    bound.extend(letter(b.tok(k + 2)));
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                Tok::LParen => {
+                    let e = b.close(k)?;
+                    // 引数の並びは、カンマごとに
+                    out += "(";
+                    let mut from = k + 1;
+                    let commas: Vec<usize> = (k + 1..e).filter(|&j| b.tok(j) == Some(&Tok::Comma) && b.around(j).first() == Some(&k)).chain([e]).collect();
+                    for (i, &c) in commas.iter().enumerate() {
+                        let (text, inner) = self.sum(from, c)?;
+                        if i > 0 {
+                            out += ",";
+                        }
+                        out += &text;
+                        for (v, n) in inner {
+                            *counts.entry(v).or_insert(0) += n;
+                        }
+                        from = c + 1;
+                    }
+                    out += ")";
+                    k = e + 1;
+                }
+                _ => {
+                    out += &b.chars(b.start(k), next(k + 1));
+                    k += 1;
                 }
             }
         }
-        let bound = |v: &str| (a..z).any(|k| matches!(b.tok(k), Some(Tok::Op(_))) && b.tok(k + 1) == Some(&Tok::LParen) && letter(b.tok(k + 2)).as_deref() == Some(v) && matches!(b.tok(k + 3), Some(Tok::Comma | Tok::Semi)));
         let one = |v: &str| v.chars().count() == 1 && v.chars().all(char::is_alphabetic) && index_letter(v);
-        let mut heads = String::new();
-        for (v, _) in seen.iter().filter(|x| x.1 == 2 && one(&x.0) && !own.contains(&x.0) && !bound(&x.0) && !sheet.params.contains_key(&x.0)) {
-            let n = t.extent(v, &b, a, z)?;
-            heads += &format!("@sum({v},1,{n}) ");
-            if !all.contains(v) {
-                all.push(v.clone());
+        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.sheet.params.contains_key(*v)).map(|x| x.0.clone()).collect();
+        for v in bound {
+            counts.remove(&v);
+        }
+        for v in twice {
+            let n = self.t.extent(&v, b, a, z)?;
+            out = format!("@sum({v},1,{n}) ({})", out.trim());
+            counts.remove(&v);
+            if !self.all.contains(&v) {
+                self.all.push(v);
             }
         }
-        if let Some(k) = i.checked_sub(1) {
-            out += if b.tok(cuts[k]) == Some(&Tok::Minus) { "-" } else { "+" };
-        }
-        if a >= z {
-            continue;
-        }
-        let text = b.chars(b.start(a), if z < end { b.start(z) } else { b.len() });
-        out += &if heads.is_empty() { text } else { format!("{heads}({})", text.trim()) };
+        Some((out, counts))
     }
-    if all.is_empty() {
-        return None;
-    }
-    Some((out, all))
 }
 
 /// 関数の定義の行 `D(M)=…` の、大文字の引数
