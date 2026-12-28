@@ -23,7 +23,7 @@ check(R`\frac{\partial^2g}{\partial x\partial y}\left(5,1\right)`, '@argat(@diff
 check(R`\frac{\partial u}{\partial t}\left(1,2\right)`, '@argat(@diff(t) u,1,2)')
 // 点が無い・分子が座標の文字・分子に式が付いた形は今までどおり
 check(R`\frac{df}{dx}`, '@diff(x) f')
-check(R`\frac{dy}{dx}\left(x+1\right)`, '@diff(x) y (x+1)')
+check(R`\frac{dy}{dx}\left(x+1\right)`, '(@diff(x) y) (x+1)')
 check(R`\frac{d}{dx}\left(x^2\right)`, '@diff(x) (x^(2))')
 check(R`\frac{\partial\left(x,y\right)}{\partial\left(u,v\right)}`, '@det(@jacobianof((x,y),u,v))')
 check(R`\frac{\partial F}{\partial\left(u,v\right)}`, '@jacobianof(F,u,v)')

@@ -7,7 +7,8 @@ mod sets;
 use graph_core::eval::Params;
 use graph_core::{equation, exact_eval, generic, mesh};
 use num_complex::Complex64;
-pub use sets::Sets;
+#[allow(unused_imports)]
+pub use sets::{check_table as check_statements, Sets};
 
 /// 定義の行とスライダー
 fn split(defs: &str) -> (Vec<&str>, Vec<(&str, f64)>) {

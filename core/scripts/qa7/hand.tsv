@@ -1,0 +1,102 @@
+h1	言葉と記号	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;A\text{ は対角化可能}	偽
+h2	言葉と記号	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;A\text{ は対角化可能である}	真
+h3	言葉と記号	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;A\text{ は対角化できない}	真
+h4	言葉と記号	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;A\text{ は }\mathbb C\text{ 上で対角化可能}	真
+h5	言葉と記号	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;A\text{ は }\mathbb R\text{ 上で対角化可能}	偽
+h6	言葉と記号	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;3\text{ は }A\text{ の固有値である}	真
+h7	言葉と記号	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;2\text{ は }A\text{ の固有値である}	偽
+h8	言葉と記号	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;2\text{ は }A\text{ の固有値でない}	真
+h9	言葉と記号	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;\begin{pmatrix}1\\0\end{pmatrix}\text{ は }A\text{ の固有ベクトル}	真
+h10	言葉と記号	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;v=(1,1);;v\text{ は }A\text{ の固有ベクトルである}	偽
+h11	言葉と記号	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;A\text{ は対称行列}	真
+h12	言葉と記号	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;A\text{ は対称行列である}	偽
+h13	言葉と記号	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;A\text{ は直交行列}	偽
+h14	言葉と記号	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;A\text{ は直交行列}	真
+h15	言葉と記号	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;A\text{ は正定値}	真
+h16	言葉と記号	A=\begin{pmatrix}1&2\\2&3\end{pmatrix};;A\text{ は正定値である}	偽
+h17	言葉と記号	a=(1,2,3);;b=(2,4,6);;a\parallel b	真
+h18	言葉と記号	a=(1,2,3);;b=(2,4,5);;a\parallel b	偽
+h19	言葉と記号	a=(1,2,3,1);;b=(2,4,6,2);;a\parallel b	真
+h20	言葉と記号	a=(1,2);;b=(2,3);;c=(0,1);;a,b\text{ は一次独立}	真
+h21	言葉と記号	a=(1,2);;b=(2,3);;c=(0,1);;\{a,b,c\}\text{ は一次独立である}	偽
+h22	言葉と記号	a=(1,2);;b=(2,3);;c=(0,1);;a,b,c\text{ は一次従属}	真
+h23	言葉と記号	T(x,y)=(x+y,x-y);;T\text{ は単射}	真
+h24	言葉と記号	T(x,y)=(x+y,2x+2y);;T\text{ は単射}	偽
+h25	言葉と記号	T(x,y)=(x+y,2x+2y);;T\text{ は全射}	偽
+h26	言葉と記号	T(x,y,z)=(x+y,y+z);;T\text{ は全射}	真
+h27	言葉と記号	T(x,y,z)=(x+y,y+z);;T\text{ は単射でない}	真
+h28	言葉と記号	T(x,y)=(x+y,x-y);;T\text{ は全単射}	真
+h29	言葉と記号	r(t)=(3\cos t,3\sin t,4t);;\kappa(0)=\frac3{25}	真
+h30	言葉と記号	r(t)=(3\cos t,3\sin t,4t);;\tau(1)=\frac4{25}	真
+h31	言葉と記号	r(t)=(3\cos t,3\sin t,4t);;\tau(1)=\frac3{25}	偽
+h32	言葉と記号	r(t)=(2\cos t,3\sin t);;\kappa(0)=\frac29	真
+h33	言葉と記号	T(x,y)=(x+2y,3y);;B=((1,1),(0,1));;C=((1,0),(1,1));;[T]_B^C=\begin{pmatrix}0&-1\\3&3\end{pmatrix}	真
+h34	言葉と記号	T(x,y)=(x+2y,3y);;B=((1,1),(0,1));;C=((1,0),(1,1));;[T]_B^C=\begin{pmatrix}0&-1\\3&2\end{pmatrix}	偽
+h35	言葉と記号	B=((1,1),(0,1));;C=((1,0),(1,1));;[I]_B^C=\begin{pmatrix}0&-1\\1&1\end{pmatrix}	真
+h36	言葉と記号	f(x,y)=(x+y,x-y);;f^{-1}(3,1)=(2,1)	真
+h37	言葉と記号	f(x,y)=(x+y,x-y);;f^{-1}(3,1)=(1,2)	偽
+h38	言葉と記号	f(x,y)=(x+y+1,x-y);;p=(4,1);;f^{-1}(p)=(2,1)	真
+h39	言葉と記号	p=(1,2,3);;H=\{(x,y,z)\mid x+2y+2z=2\};;d(p,H)=3	真
+h40	言葉と記号	p=(1,2,3);;H=\{(x,y,z)\mid x+2y+2z=2\};;d(p,H)=2	偽
+h41	言葉と記号	p=(1,2,3);;H=\{(x,y,z)\mid x=0,\ y=0\};;d(p,H)=\sqrt5	真
+h42	言葉と記号	p=(1,2,3);;l=\{(t,0,0)\mid t\in\mathbb R\};;d(p,l)=\sqrt{13}	真
+h43	言葉と記号	p=(1,2,3);;H=\{(x,y,z)\mid x+2y+2z\le20\};;d(p,H)=0	真
+h44	言葉と記号	A=\begin{pmatrix}1\\2\end{pmatrix};;\operatorname{rank}(A^{\mathsf T}A)=1	真
+h45	言葉と記号	a=(-2,1,4,-2);;b=(-1,-1,-3,-3);;\operatorname{proj}_ab=\left(\frac25,-\frac15,-\frac45,\frac25\right)	真
+h46	言葉と記号	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;A\text{ は対角化可能}\iff\det A=0	真
+h47	言葉と記号	\lim_{n\to\infty}(-2)^n=0	偽
+h48	言葉と記号	\lim_{n\to\infty}(\frac12)^n=0	真
+h49	言葉と記号	\lim_{n\to\infty}((-2)^n,1)=(0,1)	偽
+h50	言葉と記号	r(t)=(\cos t,\sin t);;\kappa(t)=1	真
+h51	分数の形の微分	f(x)=x^2;;\frac{df}{dx}\cdot x=2x^2	真
+h52	分数の形の微分	f(x)=x^2;;\frac{df}{dx}\cdot x=3x^2	偽
+h53	分数の形の微分	f(x)=x^2;;\frac{df}{dx}x=2x^2	真
+h54	分数の形の微分	f(x)=x^2;;x\frac{df}{dx}=2x^2	真
+h55	分数の形の微分	f(x)=x^2;;g(x)=\sin x;;\frac{df}{dx}\frac{dg}{dx}=2x\cos x	真
+h56	分数の形の微分	f(x)=x^2;;g(x)=\sin x;;\frac{df}{dx}\cdot\frac{dg}{dx}=2x\cos x	真
+h57	分数の形の微分	f(x)=x^2;;g(x)=\sin x;;\frac{df}{dx}g+f\frac{dg}{dx}=(fg)'	真
+h58	分数の形の微分	f(x)=x^2;;g(x)=\sin x;;\frac{df}{dx}g(x)+f(x)\frac{dg}{dx}=2x\sin x+x^2\cos x	真
+h59	分数の形の微分	f(x)=x^2;;\frac{df}{dx}/x=2	真
+h60	分数の形の微分	f(x,y)=x^2y;;\frac{\partial f}{\partial x}\frac{\partial f}{\partial y}=2x^3y	真
+h61	分数の形の微分	f(x,y)=x^2y;;\frac{\partial f}{\partial x}y=2xy^2	真
+h62	分数の形の微分	f(x,y)=x^2y;;x\frac{\partial f}{\partial x}+y\frac{\partial f}{\partial y}=3f(x,y)	真
+h63	分数の形の微分	f(x,y)=x^2y;;\frac{\partial f}{\partial x}x+\frac{\partial f}{\partial y}y=3f(x,y)	真
+h64	分数の形の微分	r(t)=(\cos t,\sin t,t);;\frac{dr}{dt}\cdot\frac{d^2r}{dt^2}=0	真
+h65	分数の形の微分	r(t)=(t,t^2,t^3);;\frac{dr}{dt}\cdot\frac{d^2r}{dt^2}=4t+18t^3	真
+h66	分数の形の微分	r(t)=(t,t^2,t^3);;\frac{dr}{dt}\times\frac{d^2r}{dt^2}=(6t^2,-6t,2)	真
+h67	分数の形の微分	f(x)=x^2;;\frac{df}{dx}^2=4x^2	真
+h68	分数の形の微分	f(x)=x^2;;\frac{df(x)}{dx}x=2x^2	真
+h69	分数の形の微分	f(x,y)=x^2y;;\frac{\partial f(x,y)}{\partial x}y=2xy^2	真
+h70	分数の形の微分	\frac{d(x^2)}{dx}x=2x^2	真
+h71	分数の形の微分	f(x)=x^2;;\frac{df}{dx}(3)=6	真
+h72	分数の形の微分	r(t)=(t,t^2,t^3);;\frac{dr}{dt}\cdot(1,2,3)=1+4t+9t^2	真
+h73	分数の形の微分	f(x)=x^2;;\frac{df}{dx}\sin x=2x\sin x	真
+h74	手の例	r(t)=(t,t^2,1);;\left.\frac{d}{dt}\lVert r(t)\rVert^2\right|_{t=2}=36	真
+h75	手の例	r(t)=(t,t^2,1);;\left.\frac{d}{dt}(r(t)\cdot r(t))\right|_{t=2}=36	真
+h76	手の例	r(t)=(t,t^2,1);;\left.\frac{d}{dt}\lVert r(t)\rVert\right|_{t=1}=\sqrt3	真
+h77	手の例	\left.\frac{d}{dt}\sqrt{t^2+1}\right|_{t=1}=\frac1{\sqrt2}	真
+h78	手の例	\left.\frac{d}{dt}\lVert(t,1)\rVert\right|_{t=1}=\frac1{\sqrt2}	真
+h79	手の例	\left.\frac{d}{dt}\lvert t\rvert^2\right|_{t=3}=6	真
+h80	手の例	\left.\frac{d}{dt}t^2\right|_{t=3}=6	真
+h81	手の例	\left.\frac{d}{dt}(t^2+1)\right|_{t=3}=6	真
+h82	手の例	f(t)=t^2;;\left.\frac{d}{dt}f(t)^2\right|_{t=3}=108	真
+h83	手の例	f(x)=x^2;;\left.\frac{d}{dx}f(x)^2\right|_{x=3}=108	真
+h84	手の例	f(x)=x^2;;\left.\frac{d}{dx}f(x)\right|_{x=3}=6	真
+h85	手の例	r(s)=(s,s^2,1);;\left.\frac{d}{ds}\lVert r(s)\rVert^2\right|_{s=2}=36	真
+h86	手の例	w=\begin{pmatrix}0\\-2\end{pmatrix};;H=I-2\frac{ww^{\mathsf T}}{w^{\mathsf T}w};;\det H=-1	真
+h87	手の例	w=\begin{pmatrix}0\\-2\end{pmatrix};;K=I-2\frac{ww^{\mathsf T}}{w^{\mathsf T}w};;\det K=-1	真
+h88	手の例	H=\begin{pmatrix}0&1\\2&3\end{pmatrix};;\det H=-2	真
+h89	手の例	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;H=A^2;;\det H=1	真
+h90	手の例	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}(AA^{-1}-I)=0	真
+h91	手の例	A=\begin{pmatrix}1&2\\3&-4\end{pmatrix};;\operatorname{rank}(AA^{-1}-I)=0	真
+h92	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;\dim\ker(A^{-1}A-I)=2	真
+h93	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;\ker(A^{-1}A-I)=\mathbb R^2	真
+h94	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;\det(A^{-1}A-I)=0	真
+h95	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;A^{-1}A-I=O	真
+h96	手の例	A=\begin{pmatrix}\frac13&\frac27\\1&\frac67\end{pmatrix};;\operatorname{rank}A=1	真
+h97	手の例	A=\begin{pmatrix}\sqrt2&2\\1&\sqrt2\end{pmatrix};;\operatorname{rank}A=1	真
+h98	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;\operatorname{rank}(A^{-1}A-I)=2	偽
+h99	手の例	A=\begin{pmatrix}3&7\\1&-4\end{pmatrix};;B=A^{-1};;\operatorname{Im}(BA-I)=\{0\}	真
+h100	手の例	T(x,y)=(x+2y,3y);;B=((1,1),(0,1));;C=((1,0),(1,1));;[T]_{C\leftarrow B}=\begin{pmatrix}0&-1\\3&3\end{pmatrix}	真
+h101	手の例	T(x,y)=(x+2y,3y);;B=((1,1),(0,1));;C=((1,0),(1,1));;[T]_B^C=\begin{pmatrix}0&-1\\3&3\end{pmatrix}	真
+h102	手の例	T(x,y)=(x+2y,3y);;B=((1,1),(0,1));;[T]_B=\begin{pmatrix}3&2\\0&1\end{pmatrix}	真

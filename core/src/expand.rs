@@ -58,6 +58,7 @@ pub mod linalg;
 pub(crate) mod parts;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
+mod shadowed;
 pub(crate) mod slow_items;
 pub(crate) mod units;
 pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
@@ -3436,6 +3437,8 @@ pub(crate) struct Expander<'a> {
     flat_gradient: bool,
     /// 点ごとに範囲の変わる Σ・Π の添字（中の Σ・Π の端に使える。[`ends`]）
     moving: Vec<String>,
+    /// 今展開している ∫・Σ・微分・点での値の変数のうち、スライダーと同じ名前のもの（[`shadowed`]）。中身では、スライダーの値の数にしない
+    shadows: Vec<String>,
     /// 番号と範囲を付けた族の値（[`crate::views::index_rows`]）
     pub(crate) families: crate::views::index_rows::Memo,
 }
@@ -3871,6 +3874,12 @@ fn complex_constant(v: num_complex::Complex64) -> Expr {
     if v.re == 0.0 { im } else { crate::diff::add(Expr::Num(v.re), im) }
 }
 
+/// 小数の、0 でない最初の桁から最後の桁までの数（書いた短い小数か、計算の途中の丸めた数かを見分ける）
+fn significant_digits(v: f64) -> usize {
+    let text = format!("{:e}", v.abs());
+    text.split('e').next().map_or(0, |m| m.chars().filter(char::is_ascii_digit).count())
+}
+
 fn fn_as_value_error(e: &Expr) -> String {
     let mut vs = Vec::new();
     e.collect_vars(&mut vs);
@@ -3912,7 +3921,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), nudged: None, term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(), families: Default::default(),
+            contour_piece: None, path_letters: Vec::new(), jump_split: false, whole_tails: false, flat_gradient: false, moving: Vec::new(), shadows: Vec::new(), families: Default::default(),
         }
     }
 
@@ -4196,6 +4205,19 @@ impl<'a> Expander<'a> {
     }
 
     pub(crate) fn val(&mut self, e: &Expr) -> Result<Val, String> {
+        if let Expr::Binder { .. } | Expr::Op { .. } = e {
+            if let Some((names, own)) = shadowed::of(e, self.params, &self.shadows) {
+                let depth = self.shadows.len();
+                self.shadows.extend(names);
+                let v = self.val_of(&own);
+                self.shadows.truncate(depth);
+                return v;
+            }
+        }
+        self.val_of(e)
+    }
+
+    fn val_of(&mut self, e: &Expr) -> Result<Val, String> {
         // 分野ごとの見方の機能が引き受けた名前の値（X・X_(k)・F_(5)(x)。文書 25）。引き受けた行が無ければ見ない
         if !self.defs.views.is_empty() {
             if let Some(v) = crate::views::claimed_value(self, e)? {
@@ -4521,6 +4543,9 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "lim" | "seqlim") && crate::views::matrix_series::closed(op, var, args, body, self.params).is_some() => {
                 let e = crate::views::matrix_series::closed(op, var, args, body, self.params).ok_or("内部エラー: 行列の級数")?;
                 self.val(&e)?
+            }
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") && crate::views::matrix_series::no_limit(op, var, args, body, self.params).is_some() => {
+                return Err(crate::views::matrix_series::no_limit(op, var, args, body, self.params).unwrap_or_default());
             }
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => match crate::views::partition::bounds(self, var, args, body)? {
                 Some(args) => Val::S(self.sum_or_prod(op == "sum", var, &args, body)?),
@@ -4966,6 +4991,13 @@ impl<'a> Expander<'a> {
                 None if self.undefined_name(name) => {
                     return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）{}", crate::complex_rows::guidance(name, self.defs)))
                 }
+                // 媒介変数の面 S(u,v) の S_u・S_{uv}: 引数の名前の添字（座標の f_x は上の腕）
+                Some(_) if self.argument_letters(name, index).is_some() => {
+                    let (args, vars) = self.argument_letters(name, index).unwrap_or_default();
+                    let whole = Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(Expr::Var).collect() };
+                    let d = vars.into_iter().fold(whole, |e, v| Expr::Binder { op: "diff".into(), var: v, args: Vec::new(), body: Box::new(e) });
+                    return self.val(&d);
+                }
                 _ => return Err(format!("{name}_(…) の添字はまだ使えません")),
             },
             // 決めていない名前のプライム f'(x)・f^{(3)}(x)（文書 21 の RD4）: 名前の誤りにして、画面が「f(x) の定義を追加」を出す
@@ -4974,6 +5006,31 @@ impl<'a> Expander<'a> {
             }
             Expr::Prime { name, order } => return Err(format!("{name}{} はまだ使えません", "'".repeat(*order as usize))),
         })
+    }
+
+    /// 添字が、関数 `name` を決めた行の引数の名前（1 文字ずつ）だけなら、引数の全部と、微分する順の名前
+    fn argument_letters(&self, name: &str, index: &Expr) -> Option<(Vec<String>, Vec<String>)> {
+        fn walk(e: &Expr, args: &[String], out: &mut Vec<String>) -> bool {
+            match e {
+                Expr::Var(v) if args.contains(v) => {
+                    out.push(v.clone());
+                    true
+                }
+                Expr::Var(v) => !v.is_empty() && v.chars().all(|c| {
+                    let one = c.to_string();
+                    let known = args.contains(&one);
+                    if known {
+                        out.push(one);
+                    }
+                    known
+                }),
+                Expr::Bin(BinOp::Mul, a, b) => walk(a, args, out) && walk(b, args, out),
+                _ => false,
+            }
+        }
+        let Some(Def::Function { args, .. }) = self.defs.get(name) else { return None };
+        let mut vars = Vec::new();
+        (walk(index, args, &mut vars) && vars.len() <= 8).then(|| (args.clone(), vars))
     }
 
     /// 番号 `index` の付いた名前 `M2` を、行 `M_2=…` で決めてあれば、その名前。番号が決まらない・決めていない番号なら None
@@ -5112,6 +5169,14 @@ impl<'a> Expander<'a> {
             }
             _ => return Err("dim の中を ker A か Im A にしてください（dim ker A・dim Im A の形で使います）".into()),
         };
+        // 1 × 1 になった積（列ベクトルの $A^{\mathsf T}A$）は、数 1 つの行列
+        if !matches!(inner, Expr::Var(_) | Expr::Num(_)) {
+            let v = self.scalar(inner)?;
+            if let Some(c) = (Mat::of(&v).is_none() && !matches!(v, Expr::List(..))).then(|| self.constant_value(&v)).flatten() {
+                let rank = usize::from(c.norm() > 0.0);
+                return Ok(if kind == "ker" { 1 - rank } else { rank });
+            }
+        }
         let m = self.mat(inner, &format!("@{op}"))?;
         // 成分の式が有理数の計算なら、正確に掃き出す（`1/3` を f64 の有限小数にしない。#350）
         let Some(a) = crate::linalg::Matrix::from_items(m.rows, m.cols, &m.items, self.params) else {
@@ -10946,7 +11011,20 @@ impl<'a> Expander<'a> {
                 // 変数の端だけの「かつ」（t ∈ [0, x]）は、0 ≤ t ≤ x と書いたのと同じに、端として渡す
                 let is_end = |e: &Expr| matches!(e, Expr::Var(v) if vars.contains(v));
                 if let [clause] = clauses.as_slice() {
-                    if !clause.is_empty() && clause.iter().all(|lit| matches!(lit.op, L::Lt | L::Le) && (is_end(&lit.l) || is_end(&lit.r))) {
+                    // 多項式の「かつ」（四面体 x, y, z ≥ 0, x + y + z/3 ≤ 1 を集合に書いた形）も、条件を並べて書いたのと同じ累次積分に
+                    // （多項式なら値の無い所が無いので、1 本の min にまとめなくてよい）
+                    fn polynomial(e: &Expr) -> bool {
+                        match e {
+                            Expr::Num(_) | Expr::Var(_) | Expr::Const(_) => true,
+                            Expr::Neg(a) => polynomial(a),
+                            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => polynomial(a) && polynomial(b),
+                            Expr::Bin(BinOp::Div, a, b) => polynomial(a) && matches!(**b, Expr::Num(v) if v != 0.0),
+                            Expr::Bin(BinOp::Pow, a, k) => polynomial(a) && matches!(**k, Expr::Num(v) if v.fract() == 0.0 && v >= 0.0),
+                            _ => false,
+                        }
+                    }
+                    let flat = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, self.params)).is_ok_and(|e| polynomial(&e));
+                    if !clause.is_empty() && clause.iter().all(|lit| matches!(lit.op, L::Lt | L::Le) && (is_end(&lit.l) || is_end(&lit.r) || flat(&lit.l) && flat(&lit.r))) {
                         for lit in clause {
                             pairs.push((self.scalar(&lit.l)?, lit.op == L::Lt, self.scalar(&lit.r)?));
                         }
@@ -12693,16 +12771,45 @@ impl<'a> Expander<'a> {
     /// 6×6 より大きく、小数では桁の足りない成分（2⁵³ 以上）のある行列の、行列式・階数の値。厳密値の道で決める
     /// （成分が 3¹¹⁸ + 2¹¹⁸ まである階数 2 の行列が、小数では階数 1 に見えた）。ほかの行列は None
     fn long_matrix(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
+        // dim ker A = 列の数 − 階数、dim Im A = 階数
+        if let ("dim", [Expr::Op { op: part, args: a }]) = (op, args) {
+            if !matches!(part.as_str(), "ker" | "im") || a.len() != 1 {
+                return Ok(None);
+            }
+            let Some(rank) = self.long_matrix("rank", a)? else { return Ok(None) };
+            let cols = self.scalar(&a[0]).ok().and_then(|v| linalg::Mat::of(&v)).map(|m| m.cols as f64);
+            return Ok(match (rank, cols) {
+                (Expr::Num(r), Some(c)) => Some(Expr::Num(if part == "ker" { c - r } else { r })),
+                _ => None,
+            });
+        }
         let ("det" | "rank", [of]) = (op, args) else { return Ok(None) };
         let Ok(value) = self.scalar(of) else { return Ok(None) };
         let Some(m) = linalg::Mat::of(&value) else { return Ok(None) };
         let size = m.rows.max(m.cols);
-        if size <= linalg::MAX_SIZE || !m.items.iter().any(|e| matches!(e, Expr::Num(v) if v.abs() >= 9_007_199_254_740_992.0)) {
+        let long = size > linalg::MAX_SIZE && m.items.iter().any(|e| matches!(e, Expr::Num(v) if v.abs() >= 9_007_199_254_740_992.0));
+        // 小数の計算を通った成分（$AA^{-1}-I$ の丸めの残り 10⁻¹⁷ など）の階数は、小数の掃き出しで決まらない
+        let rounded = || op == "rank" && m.items.iter().any(|e| !matches!(e, Expr::Num(v) if v.fract() == 0.0) && self.constant_value(e).is_some_and(|v| v.im == 0.0 && significant_digits(v.re) >= 15));
+        if !long && !rounded() {
             return Ok(None);
         }
         let call = &Expr::Op { op: op.into(), args: args.to_vec() };
+        let mut exact = call.clone();
+        // 分数だけの行列は、書いた式を分数のまま計算する。大きさを書かない I は、全体の大きさの単位行列（同じ値になるときだけ）
+        if !long {
+            let plain = |n: &str| matches!(n, "I" | "E") && self.undefined_name(n) && !self.params.contains_key(n);
+            let whole = of.rewrite(&|x| matches!(x, Expr::Var(n) if plain(n)).then(|| linalg::Mat::identity(m.rows).into_expr()));
+            let same = whole == *of || self.scalar(&whole).ok().and_then(|v| linalg::Mat::of(&v)).is_some_and(|w| (w.rows, w.cols) == (m.rows, m.cols) && w.items.iter().zip(&m.items).all(|(a, b)| self.constant_value(a) == self.constant_value(b)));
+            if same {
+                exact = Expr::Op { op: op.into(), args: vec![whole] };
+            }
+            if let Some(crate::exact::fractions::Value::Number(r)) = crate::exact::fractions::of_expr(&exact, self.params) {
+                note_params(&reached_in(call, self.params));
+                return Ok(Some(Expr::Num(r.to_f64().value())));
+            }
+        }
         let t = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
-            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(call).ok()?;
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(&exact).ok()?;
             (!crate::exact::exhausted() && t.is_number()).then_some(t)
         });
         match t.0.and_then(|t| crate::exact::ball::value(&t, 96).ok()).map(|b| b.to_f64()) {
@@ -13205,6 +13312,10 @@ impl<'a> Expander<'a> {
         // 数列で既に数にした項や初期値を、表と描画のために再コンパイルしない。
         if let Expr::Num(n) = e {
             return Some(num_complex::Complex64::new(*n, 0.0));
+        }
+        // ∫_0^1 ‖(s, 1)‖ ds の中の s は、スライダー s の値ではない
+        if self.shadows.iter().any(|n| e.uses_var(n)) {
+            return None;
         }
         if let Expr::Var(name) = e {
             let value = self.params.get(name)?;

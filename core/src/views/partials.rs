@@ -134,9 +134,11 @@ fn undefined(source: &str, book: &Book, row: &Row) -> Option<String> {
 }
 
 /// ベクトルの恒等式 $\operatorname{rot}(\operatorname{grad}f)=0$・$\nabla\times F=(0,0,2)$: 成分の差が全部、式のまま 0 なら真。
-/// 1 つでも残れば、今までどおり、成り立つ点の図
+/// 1 つでも残れば、今までどおり、成り立つ点の図（式のまま 0 でないと分かれば、恒等式としては偽と、外れる点を注に書く）。
+/// $\operatorname{div}(\operatorname{rot}F)=0$・$\operatorname{div}(fF)=\nabla f\cdot F+f\operatorname{div}F$ のような数の等式も
 fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> {
-    if !["@rot", "@curl"].iter().any(|w| source.contains(w)) || source.contains(',') && !source.contains('(') {
+    let scalar = source.contains("@div") && ["@rot", "@curl", "@grad"].iter().any(|w| source.contains(w));
+    if !["@rot", "@curl"].iter().any(|w| source.contains(w)) && !scalar || source.contains(',') && !source.contains('(') {
         return None;
     }
     let (l, r) = source.split_once('=').filter(|(_, r)| !r.contains(['=', '<', '>', '≤', '≥']))?;
@@ -150,7 +152,7 @@ fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> 
     let (mut a, mut b) = (side(l)?, side(r)?);
     let zero = |v: &[crate::parser::Expr]| matches!(v, [crate::parser::Expr::Num(z)] if *z == 0.0);
     let n = a.len().max(b.len());
-    if n < 2 {
+    if n < 2 && !scalar {
         return None;
     }
     for v in [&mut a, &mut b] {
@@ -158,9 +160,25 @@ fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> 
             *v = vec![crate::parser::Expr::Num(0.0); n];
         }
     }
-    let same = a.len() == n && b.len() == n && a.iter().zip(&b).all(|(p, q)| {
-        vanish::expr_with(&crate::diff::sub(p.clone(), q.clone()), params, &[]).is_ok_and(|(t, asm)| matches!(vanish::decide(&t, &asm, &[], params), Zero::Always(_)))
-    });
+    if (a.len(), b.len()) != (n, n) {
+        return None;
+    }
+    // 座標のほかの決めていない文字があれば、今までの道
+    let mut names = Vec::new();
+    a.iter().chain(&b).for_each(|e| e.collect_vars(&mut names));
+    if names.iter().any(|v| !params.contains_key(v) && !matches!(v.as_str(), "x" | "y" | "z")) {
+        return None;
+    }
+    let found: Vec<Zero> = a.iter().zip(&b).map(|(p, q)| vanish::expr_with(&crate::diff::sub(p.clone(), q.clone()), params, &[]).map_or(Zero::Unknown, |(t, asm)| vanish::decide(&t, &asm, &[], params))).collect();
+    if let Some((k, p, d)) = found.iter().enumerate().find_map(|(k, z)| if let Zero::Never(p, d) = z { Some((k, p, d)) } else { None }) {
+        let place = if p.is_empty() { "どの点でも".to_string() } else { format!("{} で", vanish::point_text(p)) };
+        let which = if n > 1 { format!("第 {} 成分の", k + 1) } else { String::new() };
+        crate::expand::add_note(&format!("恒等式としては偽: {place} {which}左 − 右 = {}。図は、成り立つ点", crate::critical::num_text(*d)));
+    }
+    let same = found.iter().all(|z| matches!(z, Zero::Always(_)));
+    if n == 1 {
+        return same.then(|| Scene::new("成り立つ（真）。どの点でも、両辺が等しい（恒等式）"));
+    }
     same.then(|| Scene::new(if n == 2 { "成り立つ（真）。どの (x, y) でも、両辺の成分が全部等しい" } else { "成り立つ（真）。どの (x, y, z) でも、両辺の成分が全部等しい" }))
 }
 

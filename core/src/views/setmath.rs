@@ -22,6 +22,7 @@ mod argmin;
 pub(crate) mod quadratic;
 pub(crate) mod convex;
 mod dist;
+mod flats;
 pub(super) mod extent;
 mod image;
 mod mark;

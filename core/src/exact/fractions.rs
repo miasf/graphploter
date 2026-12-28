@@ -38,6 +38,11 @@ pub fn value(source: &str, params: &Params) -> Option<Value> {
     Reader { params, bound: Vec::new(), budget: Budget::new(WORK), depth: 0 }.value(&e)
 }
 
+/// 式の分数の値
+pub(crate) fn of_expr(e: &Expr, params: &Params) -> Option<Value> {
+    Reader { params, bound: Vec::new(), budget: Budget::new(WORK), depth: 0 }.value(e)
+}
+
 fn small(q: &Rat) -> Option<i64> {
     num::as_int(q).and_then(|k| i64::try_from(&k).ok())
 }

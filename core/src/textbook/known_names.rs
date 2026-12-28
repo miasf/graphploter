@@ -40,7 +40,7 @@ pub(super) fn given(sheet: &Sheet, n: &str) -> bool {
 fn size(sheet: &Sheet, n: &str) -> Option<usize> {
     sheet.lines.iter().find_map(|l| {
         let s = Scan::new(l)?;
-        (var(s.tok(0)) == Some(n) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && s.tok(2) == Some(&Tok::LParen) && s.close(2)? + 1 == s.len_tokens()).then(|| s.arguments(2, s.len_tokens() - 1).len()).filter(|n| (2..=3).contains(n))
+        (var(s.tok(0)) == Some(n) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && s.tok(2) == Some(&Tok::LParen) && s.close(2)? + 1 == s.len_tokens()).then(|| s.arguments(2, s.len_tokens() - 1).len()).filter(|n| *n >= 2)
     })
 }
 

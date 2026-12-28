@@ -334,7 +334,9 @@ fn radius2(z: &[Z]) -> Expr {
 fn number(m: &Mat, x: &Expander, v: &[C], what: What) -> f64 {
     let z: Vec<(f64, f64)> = v.iter().map(|c| (c.re, c.im)).collect();
     if what == What::Radius {
-        return fieldnum::matrices::spectral_radius(m.rows, &z);
+        // 有理数の行列は、重なった固有値の桁が落ちないように、固有多項式の因数から
+        let exact = Matrix::from_items(m.rows, m.cols, &m.items, x.params).and_then(|a| a.rationals()).and_then(|q| super::radius::of(m.rows, &q));
+        return exact.map_or_else(|| fieldnum::matrices::spectral_radius(m.rows, &z), |r| r.0);
     }
     let s = fieldnum::matrices::singular_values(m.rows, m.cols, &z);
     if what == What::Greatest {
@@ -525,7 +527,7 @@ fn reduced(mut a: Vec<Rat>, m: usize, n: usize) -> Option<(Vec<Rat>, Vec<usize>)
 }
 
 /// 厳密値の道（`exact/convert.rs`）に渡す式: 有理数の行列（スライダーなし）の特異値・条件数・スペクトル半径を、根号の式に。
-/// 短い辺が 2 まで（スペクトル半径は 2 × 2 で固有値が実数のとき）。自分の命令でなければ None
+/// 短い辺が 2 まで（スペクトル半径は、いちばん大きい固有値が 2 次までの因数の根のとき）。自分の命令でなければ None
 pub(crate) fn exact_form(op: &str, args: &[Expr], params: &crate::eval::Params) -> Option<Result<Expr, String>> {
     // 行列の ‖A‖・‖A‖_p（ベクトル・関数のノルムは、ほかの道）
     let shape = |e: &Expr| matches!(crate::expand::isolated(|| crate::expand::matrix_value(e, params)), Ok(Some((_, c, _))) if c > 1);
@@ -557,7 +559,7 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &crate::eval::Params) 
         let two = Rat::new(2, 1)?;
         if op == "specrad" {
             if (rows, cols) != (2, 2) {
-                return None;
+                return if rows == cols { super::radius::of(rows, &q)?.1 } else { None };
             }
             let t = q[0].add(&q[3])?;
             let d = q[0].mul(&q[3])?.add(&q[1].mul(&q[2])?.neg())?;
@@ -629,7 +631,7 @@ fn exact_entries(a: &Expr, p: Power, params: &crate::eval::Params) -> Option<Exp
 }
 
 /// 分数の式（分子と分母が、f64 の整数でちょうど表せるときだけ）
-fn fraction(r: &Rat) -> Option<Expr> {
+pub(crate) fn fraction(r: &Rat) -> Option<Expr> {
     let v = r.f();
     let whole = |v: f64| v.fract() == 0.0 && v.abs() < 9e15;
     if whole(v) {

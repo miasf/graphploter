@@ -274,6 +274,32 @@ fn power_limit(var: &str, body: &Expr, params: &Params) -> Option<Expr> {
     Some(parts.into_iter().enumerate().map(|(k, (p, _))| if k == at { e.clone() } else { p }).reduce(times)?)
 }
 
+/// 有理数の行列の $\lim_{n\to\infty}L\,A^{pn+q}R$（[`super::matrix_limits`]）
+fn plain_power(var: &str, body: &Expr, params: &Params) -> Option<Expr> {
+    let t = read(var, body, params).filter(|t| t.factorial.is_none() && t.powers.is_empty())?;
+    let (n, _, items) = crate::expand::isolated(|| crate::expand::matrix_value(&raised(t.base.clone(), t.at.0), params)).ok()??;
+    let a = crate::linalg::Matrix::from_items(n, n, &items, params)?.rationals()?;
+    let whole = super::matrix_limits::power(&a.into_iter().map(|v| v.0).collect::<Vec<_>>(), n)??;
+    let items = whole.into_iter().map(|v| super::subspaces::values::fraction(&crate::groebner::Rat(v))).collect::<Option<Vec<_>>>()?;
+    let limit = Expr::Matrix { rows: n, cols: n, items };
+    let whole = if t.at.1 > 0 { times(raised(t.base, t.at.1), limit) } else { limit };
+    let whole = t.left.into_iter().fold(whole, |w, l| times(l, w));
+    Some(times(t.scale, t.right.into_iter().fold(whole, times)))
+}
+
+/// $\lim_{n\to\infty}L\,A^{pn+q}R$ の $A^{pn}$ が収束しないと、分数の計算で分かるとき、その知らせ
+pub(crate) fn no_limit(op: &str, var: &str, args: &[Expr], body: &Expr, params: &Params) -> Option<String> {
+    let (true, [to]) = (matches!(op, "lim" | "seqlim"), args) else { return None };
+    if to.infinity_sign() != Some(1) || !super::matrix_language::may_be_matrix(body) && !may_hold_matrix(body) {
+        return None;
+    }
+    // 両側に掛けた行列で、発散する向きが消えることがある
+    let t = read(var, body, params).filter(|t| t.factorial.is_none() && t.powers.is_empty() && t.left.is_none() && t.right.is_none())?;
+    let (n, _, items) = crate::expand::isolated(|| crate::expand::matrix_value(&raised(t.base.clone(), t.at.0), params)).ok()??;
+    let a = crate::linalg::Matrix::from_items(n, n, &items, params)?.rationals()?;
+    super::matrix_limits::power(&a.into_iter().map(|v| v.0).collect::<Vec<_>>(), n)?.is_none().then(|| "行列のべきの極限はありません（絶対値が 1 より大きい固有値か、1 のほかの絶対値 1 の固有値か、重なりのある固有値 1 がある）".into())
+}
+
 /// $\frac{tB}n$ から、書いた $tB$
 fn without_division(e: &Expr, var: &str) -> Option<Expr> {
     match e {
@@ -297,7 +323,7 @@ pub(crate) fn closed(op: &str, var: &str, args: &[Expr], body: &Expr, params: &P
             let from = crate::expand::numbers(std::slice::from_ref(a), params)?[0];
             (from.fract() == 0.0 && (0.0..9e15).contains(&from)).then(|| sum(var, from as i64, body, params)).flatten()
         }
-        ("lim" | "seqlim", [a]) if endless(a) => power_limit(var, body, params),
+        ("lim" | "seqlim", [a]) if endless(a) => power_limit(var, body, params).or_else(|| plain_power(var, body, params)),
         _ => None,
     }
 }

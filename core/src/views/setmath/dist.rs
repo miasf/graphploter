@@ -10,7 +10,7 @@ use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{Expr, Formula, SetE};
 
-const ONLY: &str = "この集合までの距離は、まだ計算できません（点・線分・多角形・円板・円・半平面・区間と、その合併、1 つの文字で書いた曲線だけ）";
+const ONLY: &str = "この集合までの距離は、まだ計算できません（点・線分・多角形・円板・円・半平面・区間と、その合併、1 つの文字で書いた曲線、平面・直線・半空間だけ）";
 
 fn call(f: Func, args: Vec<Expr>) -> Expr {
     Expr::Call(f, args)
@@ -227,6 +227,17 @@ pub fn value(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     match closed(&at, &set) {
         Some(Some(e)) => Ok(Val::S(e)),
         Some(None) => Err(empty.into()),
-        None => along(x, &at, &set)?.map(Val::S).ok_or_else(|| ONLY.into()),
+        None => {
+            let mut open = set.clone();
+            while let SetE::Named(n) = &open {
+                let Some(inner) = crate::expand::set_def(n) else { break };
+                open = inner;
+            }
+            match super::flats::closed(&at, &open) {
+                Some(Some(e)) => Ok(Val::S(e)),
+                Some(None) => Err(empty.into()),
+                None => along(x, &at, &set)?.map(Val::S).ok_or_else(|| ONLY.into()),
+            }
+        }
     }
 }

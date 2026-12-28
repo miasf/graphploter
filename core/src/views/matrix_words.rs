@@ -316,6 +316,20 @@ pub(crate) fn unknown_row(source: &str, params: &crate::eval::Params) -> Option<
     let coefficients = coefficients(&d, name, params)?;
     // 根は、同伴行列の固有値
     let n = coefficients.len() - 1;
+    // 両辺が文字の式なら、値を求める方程式だけでなく、公式の主張 $\det(\lambda I-A)=\lambda^2-5\lambda+6$ のことも多い
+    let formula = l.uses_var(name) && r.uses_var(name);
+    if n == 0 {
+        // 差がいつも同じ数。丸めの残りなら、言わない
+        let mut p = params.clone();
+        p.insert(name.clone(), num_complex::Complex64::new(2.5, 0.0));
+        let v = crate::expand::numbers(&[l.clone(), r.clone()], &p)?;
+        if (v[0] - v[1]).abs() <= 1e-7 * (1.0 + v[0].abs() + v[1].abs()) {
+            return None;
+        }
+        crate::expand::set_kind(format!("成り立たない（偽）。どの {shown} でも、左辺 − 右辺 = {}", crate::equation::format_number(coefficients[0])));
+        return Some(Ok(()));
+    }
+    let tail = if formula { format!("（どの {shown} でも成り立つ公式としては偽）") } else { String::new() };
     let items = (0..n * n).map(|k| if k % n == n - 1 { -coefficients[k / n] / coefficients[n] } else { f64::from(u8::from(k / n == k % n + 1)) }).collect();
     let mut roots: Vec<(f64, f64)> = crate::linalg::Matrix::new(n, n, items).eigenvalues().iter().map(|e| (e.re, e.im)).collect();
     roots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
@@ -324,7 +338,7 @@ pub(crate) fn unknown_row(source: &str, params: &crate::eval::Params) -> Option<
     // 正確に書けた根が、違う根の数だけあれば、それで全部
     if let Some((found, _)) = exact.filter(|(found, all)| *all || !found.is_empty() && found.len() == roots.len()) {
         let texts: Vec<String> = found.into_iter().map(|r| r.1).collect();
-        crate::expand::set_kind(format!("{shown} = {} のとき成り立つ", texts.join("、")));
+        crate::expand::set_kind(format!("{shown} = {} のとき成り立つ{tail}", texts.join("、")));
         return Some(Ok(()));
     }
     let short = |v: f64| format!("{}", (v * 1e6).round() / 1e6 + 0.0).replace('-', "−");
@@ -334,7 +348,7 @@ pub(crate) fn unknown_row(source: &str, params: &crate::eval::Params) -> Option<
     };
     let mut texts: Vec<String> = roots.iter().map(text).collect();
     texts.dedup();
-    crate::expand::set_kind(if texts.is_empty() { format!("成り立つ {shown} は無い") } else { format!("{shown} ≈ {} のとき成り立つ", texts.join("、")) });
+    crate::expand::set_kind(if texts.is_empty() { format!("成り立つ {shown} は無い") } else { format!("{shown} ≈ {} のとき成り立つ{tail}", texts.join("、")) });
     Some(Ok(()))
 }
 
@@ -370,7 +384,7 @@ fn coefficients(d: &Expr, name: &str, params: &crate::eval::Params) -> Option<Ve
     while out.last().is_some_and(|c| c.abs() <= 1e-9 * size) {
         out.pop();
     }
-    (out.len() > 1).then_some(out)
+    (!out.is_empty()).then_some(out)
 }
 
 /// 自然対数の底か

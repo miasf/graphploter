@@ -2008,6 +2008,22 @@ class Converter {
   }
 
   /**
+   * 分子に関数を書いた微分 \frac{\partial S}{\partial u} は、その関数だけの微分。後ろに因子が続けば括弧で閉じる: \frac{\partial S}{\partial u}\times T → (@diff(u) S) ×T
+   * （前は `@diff(u) S×T` で、計算エンジンが積の全部を微分した。曲面積 \iint\lVert S_u\times S_v\rVert が 2 倍になっていた）。
+   * \frac{d}{dx}fg のように分子が d だけなら、今までどおり直後の項の全部に掛かる
+   */
+  private closedDerivative(a: string, b: string): string | null {
+    const d = derivative(a, b)
+    if (d === null || /^(?:d|∂)(?:\^\(\d+\))?$/.test(a.replace(/\s+/g, ''))) return d
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
+    const args = bracketSpan(this.toks, k, ['('])
+    // 座標の文字の y'(0)・x'(t) は点での値（初期条件）。中に式があれば因子 \frac{dy}{dx}(1+x^2)
+    const factor = args ? args.inner.some((t) => /^[-+^]$/.test(t)) && args.inner.some((t) => /^[a-z]$/.test(t)) : FACTOR.test(this.toks[k] ?? '') && !differentialAt(this.toks, k)
+    return factor ? ` (${d.trim()}) ` : d
+  }
+
+  /**
    * 測度の密度 \frac{d\nu}{d\mu} → @rnd(nu,mu)、点での値 \frac{d\nu}{d\mu}(2) → @rnd(nu,mu,2)（文書 41 の CG1）。分子と分母がどちらも測度の名前になる文字か、
    * それを足した括弧のときだけ。測度でない μ・ν なら、計算エンジンが今までの微分に戻す
    */
@@ -3281,7 +3297,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? this.closedDerivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -5142,6 +5158,10 @@ function derivative(a: string, b: string): string | null {
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${mark}${m[2]},${m[3]}) ` : `@diff(${mark}${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
 }
+
+/** 積の続き（掛け算の記号・べき・次の因子の始まり）の字。関係・足し算・閉じ括弧・縦線・文は入れない */
+const FACTOR =
+  /^(?:[A-Za-z0-9*/^]|\\(?:cdot|times|wedge|otimes|[dt]?frac|sqrt|sin|cos|tan|sinh|cosh|tanh|exp|ln|log|partial|nabla|vec|hat|mathbf|boldsymbol|bm|lVert|lvert|pi|alpha|beta|gamma|delta|varepsilon|epsilon|theta|lambda|mu|nu|rho|sigma|tau|varphi|phi|psi|omega|kappa|xi|eta|zeta))$/
 
 /** 常微分 \frac{d}{dx}(…) の仮の印。行の文が決まったところで totalMark が、空白か無しにする */
 const TOTAL = '\uE0D0'
