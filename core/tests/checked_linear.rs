@@ -131,6 +131,25 @@ fn claims_are_not_definitions_of_the_distance() {
         let got = read(&[p, q, h, row], row);
         assert!(got.starts_with(want), "{row}: {got}");
     }
+    // 命令の値の主張も。前は adj(A)=M が adj の定義と読まれて、どんな M でも真だった
+    let a = "A=⟦1,2;3,4⟧";
+    for (row, want) in [
+        ("{adj} (A)=⟦4,-2;-3,1⟧", "成り立つ（真）"),
+        ("{adj} (A)=⟦4,-2;-3,2⟧", "成り立たない（偽）"),
+        ("{pinv} (A)=⟦1,0;0,1⟧", "成り立たない（偽）"),
+        ("{rref} (A)=⟦1,0;0,1⟧", "成り立つ（真）"),
+        ("{rref} (A)=⟦1,0;0,2⟧", "成り立たない（偽）"),
+        ("{vec} (A)=(1,3,2,4)", "成り立つ（真）"),
+        ("{vec} (A)=(1,3,2,5)", "成り立たない（偽）"),
+    ] {
+        let got = read(&[a, row], row);
+        assert!(got.starts_with(want), "{row}: {got}");
+    }
+    let t = ["A=(0,0)", "B=(4,0)", "C=(0,3)"];
+    for (row, want) in [("{lambda} ({conv} (A,B,C))=6", "成り立つ（真）"), ("{lambda} ({conv} (A,B,C))=5", "成り立たない（偽）")] {
+        let got = read(&[t[0], t[1], t[2], row], row);
+        assert!(got.starts_with(want), "{row}: {got}");
+    }
     // 自分で決めた距離は、その定義
     check(&[("d(a,b)=abs(a-b)^(2)", "d(1,3)", "~4"), ("d((a,b),(c,e))=abs(a-c)+abs(b-e)", "d((1,2),(2,4))", "~3")]);
 }

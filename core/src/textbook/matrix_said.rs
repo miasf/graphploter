@@ -35,6 +35,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(Some(new));
         }
     }
+    if let Some(new) = (line.starts_with('{') && line.contains('=')).then(|| own_name(line, sheet)).flatten() {
+        return Ok(Some(new));
+    }
     if let Some(new) = line.contains('∥').then(|| parallel(line, sheet)).flatten() {
         return Ok(Some(new));
     }
@@ -363,6 +366,23 @@ fn coordinates(line: &str, sheet: &Sheet) -> Option<String> {
         (args.len() == by.len() && args.iter().zip(&by).all(|(a, b)| written(a) == *b || a == b)).then(|| format!("({body})"))
     }).collect::<Option<_>>()?;
     Some(format!("{}({}){after}", &line[..at], parts.join(",")))
+}
+
+/// 命令の値の主張 `{adj}(A)=⟦…⟧`（$A$ はほかの行で決めた）は、adj の定義ではない。画面は読む行も一覧に入れて渡すので、そのままだと
+/// 自分の右辺を adj の値と読んで、どんな行列でも「真」になる。左辺を括弧でくくって、定義の形でなくする
+fn own_name(line: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(line)?;
+    let Some(Tok::Var(name)) = s.tok(0) else { return None };
+    if s.tok(1) != Some(&Tok::LParen) {
+        return None;
+    }
+    let end = s.close(1).filter(|e| s.tok(e + 1) == Some(&Tok::Rel(crate::parser::Rel::Eq)))?;
+    let args = s.arguments(1, end);
+    let known = |a: &String| Scan::new(a.trim()).is_some_and(|t| t.len_tokens() == 1) && value(sheet, a.trim()).is_some();
+    let command = crate::views::has(name) && args.iter().all(known);
+    // λ({conv}(A,B,C))=6 の λ は長さ・面積
+    let area = name == "lambda" && line[..line.find('=')?].contains("{conv}");
+    (command || area).then(|| format!("({}){}", s.chars(0, s.end(end)), s.chars(s.end(end), s.len())))
 }
 
 /// 媒介変数の面 $S(u,v)$ の、引数を略した $S_u$・$S_{uv}$ を $\frac{\partial S}{\partial u}$ に（座標の $f_x$ と、点での値 $S_u(1,0)$ は、今までの道）
