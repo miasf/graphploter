@@ -346,7 +346,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     // 式だけの行
     let own = |v: &String| !PLACES.contains(&v.as_str());
-    let marked = if line.contains("@diff(") && (equation || line.contains("@falling(") || !free.iter().all(own)) { free.iter().any(|v| numbered(v)) && free.iter().all(|v| numbered(v) || own(v)) } else { free.iter().all(own) };
+    // 決めた関数を使わない、文字だけの式 ∂/∂a sin(ab)（決めた関数の ∂f/∂p は、ほかの段の図・答え）
+    let plain = !equation && !line.contains("@falling(") && free.iter().all(own) && !s.names().iter().any(|n| function(sheet, n).is_some());
+    let marked = if line.contains("@diff(") && !plain { free.iter().any(|v| numbered(v)) && free.iter().all(|v| numbered(v) || own(v)) } else { free.iter().all(own) };
     // 番号つきの文字の偏微分の等式 ∂/∂x_1(x_1x_2)=x_2
     if equation && marked && line.contains("@diff(") {
         let Some((parts, signs)) = sides(line).filter(|p| p.1.iter().all(|c| *c == '=')) else { return Ok(None) };
