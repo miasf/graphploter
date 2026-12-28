@@ -562,7 +562,11 @@ fn composition(line: &str, t: &Tables) -> bool {
     let Some((end, f)) = head.and_then(|e| Some((e, found(&s, e + 2).filter(|f| matches!(f.head, Head::Best(_)))?))) else { return false };
     let used: Vec<Vec<String>> = (f.end + 1..s.len_tokens()).filter_map(|k| entry(&s, k, t)).map(|e| e.0).collect();
     match (entries::plain_indices(&s, 3, end).as_deref(), used.as_slice()) {
-        (Some([i, j]), [a, b]) => *a == [i.clone(), f.letter.clone()] && *b == [f.letter.clone(), j.clone()],
+        (Some([i, j]), [a, b]) => {
+            // 書く順は、どちらが先でもよい
+            let pair = |a: &[String], b: &[String]| *a == [i.clone(), f.letter.clone()] && *b == [f.letter.clone(), j.clone()];
+            pair(a, b) || pair(b, a)
+        }
         _ => false,
     }
 }
