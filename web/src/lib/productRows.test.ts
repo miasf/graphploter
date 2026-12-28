@@ -16,6 +16,7 @@ assert.deepEqual(names([R`e_ie_j=e_{(i+j)\bmod3},\ 0\le i,j\le2`]), ['e'])
 assert.deepEqual(names(['s=-1', 'e^2=s', 'u=1+2e', 'uv'], ['s']), [null, 'e', 'u', null])
 assert.deepEqual(names(['s=1', 'a=2', 'b=1', 'e^2=s', 'p=a+be', 'q=a-be', 'pq'], ['s', 'a', 'b']), [null, null, null, 'e', 'p', 'q', null])
 assert.deepEqual(names(['e^2=1', R`y=\sec x`, R`u=\sec 1`]), [null, null, null])
+assert.deepEqual(names(['e^2=-1', 'p=2+3e', R`f_if_j=f_j,\ 1\le i,j\le2`, 'v=f_1+f_2', 'pv']), ['e', 'p', 'f', 'v', null])
 assert.deepEqual(names([R`[e_1,e_2]=e_3,\ [e_2,e_3]=e_1`, R`[e_i,e_j]=\sum_kC^k_{ij}e_k`]), ['e', 'e'])
 assert.deepEqual(names([R`\mathbf{e}_1\mathbf{e}_2=\mathbf{e}_1`]), ['e'])
 

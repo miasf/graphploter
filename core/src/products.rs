@@ -316,6 +316,13 @@ fn range(tail: &[String], letters: &[String], sheet: &Sheet) -> Result<Option<(i
     Ok(out)
 }
 
+/// 積の種類: 基底の文字・番号の個数（0 は $e^2=s$）・括弧積か。1 つの一覧に、いくつあってもよい
+type Key = (String, usize, bool);
+
+fn key_of(r: &(String, usize, Rule, Vec<String>, bool)) -> Key {
+    (r.0.clone(), r.1, r.2.bracket())
+}
+
 /// 読んだ一覧
 struct Page {
     basis: String,
@@ -351,9 +358,10 @@ fn head_name(line: &str) -> Option<(String, String)> {
 }
 
 impl Page {
-    fn read(lines: &[String], params: &Params) -> Result<Option<Page>, String> {
+    /// `key` の積（基底の文字・番号の個数・括弧積か）の一覧を読む
+    fn read(lines: &[String], params: &Params, key: &Key) -> Result<Option<Page>, String> {
         let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let rules: Vec<(String, (String, usize, Rule, Vec<String>, bool))> = lines.iter().filter_map(|l| rule(l).map(|r| (l.clone(), r))).collect();
+        let rules: Vec<(String, (String, usize, Rule, Vec<String>, bool))> = lines.iter().filter_map(|l| rule(l).map(|r| (l.clone(), r))).filter(|r| key_of(&r.1) == *key).collect();
         let lists: Vec<(String, (String, Coefficients, Vec<String>, bool))> = lines.iter().filter_map(|l| coefficients(l).map(|c| (l.clone(), c))).collect();
         let Some((_, (basis, arity, first, ..))) = rules.first() else { return Ok(None) };
         let (basis, arity, bracket) = (basis.clone(), *arity, first.bracket());
@@ -810,16 +818,31 @@ fn tabled(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
             lines.push(l.to_string());
         }
     }
-    if !lines.iter().any(|l| rule(l).is_some()) {
-        return Ok(None);
+    let mut keys: Vec<Key> = Vec::new();
+    for k in lines.iter().filter_map(|l| rule(l).map(|r| key_of(&r))) {
+        if !keys.contains(&k) {
+            keys.push(k);
+        }
     }
-    let page = match Page::read(&lines, params) {
+    let mut src = src.to_string();
+    let mut changed = false;
+    for key in &keys {
+        if let Some(rest) = one(&src, &lines, rows, params, key)? {
+            src = rest;
+            changed = true;
+        }
+    }
+    Ok(changed.then_some(src))
+}
+
+/// 積 1 種類の行を印に替える
+fn one(src: &str, lines: &[String], rows: &mut [String], params: &Params, key: &Key) -> Result<Option<String>, String> {
+    let page = match Page::read(lines, params, key) {
         Ok(None) => return Ok(None),
         Ok(Some(p)) => p,
         Err(why) => {
             // 誤りは、積・係数を使う行だけに出す
-            let basis = lines.iter().find_map(|l| rule(l)).map(|r| r.0).unwrap_or_default();
-            let owned = |l: &str| rule(l).is_some() || coefficients(l).is_some() || text::refs(l).iter().any(|r| r.name == basis);
+            let owned = |l: &str| rule(l).is_some_and(|r| key_of(&r) == *key) || key.1 > 0 && (coefficients(l).is_some() || rule(l).is_none() && text::refs(l).iter().any(|r| r.name == key.0));
             if rows.iter().any(|r| owned(r.trim())) {
                 return Err(why);
             }
@@ -827,12 +850,14 @@ fn tabled(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         }
     };
     let mine = |l: &str| page.products.iter().any(|p| p == l) || page.constants.iter().any(|c| c.0 == l) || page.named.iter().any(|n| n.0 == l);
-    for r in rows.iter_mut() {
+    // ほかの積の決まりの行は、その積の番で読む
+    let other = |l: &str| rule(l).is_some_and(|r| key_of(&r) != *key);
+    for r in rows.iter_mut().filter(|r| !r.starts_with(MARK)) {
         let line = r.trim().to_string();
-        let found = if mine(&line) { say::defined(&page, &line)? } else if page.owns(&line) { say::used(&page, &line)? } else { continue };
+        let found = if mine(&line) { say::defined(&page, &line)? } else if page.owns(&line) && !other(&line) { say::used(&page, &line)? } else { continue };
         *r = kept(found);
     }
-    Ok(Some(src.lines().filter(|l| !mine(l.trim()) && !page.owns(l.trim())).collect::<Vec<_>>().join("\n")))
+    Ok(Some(src.lines().filter(|l| !mine(l.trim()) && (other(l.trim()) || !page.owns(l.trim()))).collect::<Vec<_>>().join("\n")))
 }
 
 /// 差が恒等的に 0 か、スライダーの今の値で 0 か

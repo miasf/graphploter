@@ -50,8 +50,13 @@ export function productRules(sources: readonly (string | null)[]): string | null
 /** 行ごとの名前。`taken` はスライダーの名前。積の決め方の行が無ければ、全部 null */
 export function productNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
   const bases = sources.map((s) => (s === null ? null : product(s)))
-  const basis = bases.find((b) => b !== null && !taken.has(b))
-  if (!basis) return sources.map(() => null)
+  // 基底の文字の違う積は、別々の表
+  const all = [...new Set(bases)].filter((b): b is string => b !== null && !taken.has(b)).map((b) => namesOf(sources, bases, b, taken))
+  return sources.map((_, k) => all.map((names) => names[k]).find((n) => n !== null) ?? null)
+}
+
+/** 基底 `basis` の積の表に関わる行の名前 */
+function namesOf(sources: readonly (string | null)[], bases: readonly (string | null)[], basis: string, taken: ReadonlySet<string>): (string | null)[] {
   const coefficients = new Set<string>()
   sources.forEach((s, k) => {
     if (s !== null && bases[k] !== null) for (const m of s.matchAll(COEFFICIENT)) coefficients.add(m[1] ?? m[2])

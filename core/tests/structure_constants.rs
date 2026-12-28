@@ -218,6 +218,18 @@ fn one_letter_with_a_square() {
     says("e^(2)=e+1", "(1+e)(1+e)", &["値 2 + 3e"]);
 }
 
+/// 1 つの一覧に、積の表が 2 つ
+#[test]
+fn two_tables_on_one_page() {
+    let page = format!("e^(2)=-1 ;; p=2+3e ;; {COMPLEX} ;; u=2e_1+e_2 ;; f_(i)f_(j)=f_(j),1<=i<=2,1<=j<=2");
+    says(&page, "p^(2)", &["値 −5 + 12e"]);
+    says(&page, "u^(2)", &["値 3e_1 + 4e_2"]);
+    says(&page, "f_1f_2", &["値 f_2"]);
+    says(&page, COMPLEX, &["単位元 e_1・交換する・結合する"]);
+    says(&page, "e^(2)=-1", &["複素数と同じ種類"]);
+    says(&page, "f_(i)f_(j)=f_(j),1<=i<=2,1<=j<=2", &["左の単位元だけ"]);
+}
+
 /// 数 e の行・数列・クリフォードの決まりは、今までどおり
 #[test]
 fn other_rows_are_left_alone() {
