@@ -169,6 +169,8 @@ fn norms_of_operators() {
     }
     near(&["D @falling(a,n) =((a_(n))/(n+1))", "@sup(a; @lpnorm(a,2) <=1) @lpnorm(D(a),2)"], 0.5);
     near(&["A= ⟦3,0;4,5⟧", "@sup(v; @norm(v) <=1) @norm(Av)"], 45f64.sqrt());
+    near(&["A= ⟦3,0;4,5⟧", "f(v)=Av", "@sup(v; @norm(v) =1) @norm(f(v))"], 45f64.sqrt());
+    near(&["S(a)=(0,a_1,a_2,…)", "@sup(a; @lpnorm(a,2) =1) @lpnorm(S(a),2)"], 1.0);
 }
 
 #[test]

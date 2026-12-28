@@ -417,12 +417,12 @@ fn analytic(t: &Term) -> bool {
     }
 }
 
-/// 数列・関数の作用素に決めている名前か（行列は、今までの道）
+/// 数列・関数の作用素に決めている名前か（行列と、行列で決めた写像 f(v)=Av は、今までの道）
 fn operator(lines: &[String], name: &str) -> bool {
     let own = super::written(name);
     lines.iter().any(|l| {
         let l = l.trim_start();
-        l.strip_prefix(&own).is_some_and(|r| r.trim_start().starts_with("@falling(") || r.trim_start().starts_with('(') && r.contains('=')) || l.strip_prefix('(').and_then(|l| l.strip_prefix(&own)).is_some_and(|r| r.contains(")("))
+        l.strip_prefix(&own).is_some_and(|r| r.trim_start().starts_with("@falling(") || r.trim_start().starts_with('(') && r.contains('=') && (r.contains('…') || r.split('=').next().is_some_and(|h| h.contains(")(")))) || l.strip_prefix('(').and_then(|l| l.strip_prefix(&own)).is_some_and(|r| r.contains(")("))
     })
 }
 
