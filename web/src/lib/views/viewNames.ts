@@ -24,6 +24,13 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'interp', feature: 'data', args: ['P'], ja: '点を全部通る多項式' },
   { name: 'spline', feature: 'data', args: ['P'], ja: '点を滑らかに通る 3 次スプライン' },
   { name: 'bezier', feature: 'data', args: ['P'], ja: 'ベジエ曲線（点は制御点）' },
+  // 平面の点が共有する添字（core/src/views/shared_index.rs）
+  { name: 'share', feature: 'shared_index', args: ['\\left\\{P,Q,R\\right\\}', '2'], ja: '点の集まりが d 個の値の添字を共有するテンソル D_I(d) と、線の長さ w（凸包の周の半分 × log₂ d）' },
+  { name: 'cuts', feature: 'shared_index', args: ['Y'], ja: '点を 2 つに分ける切り方ごとの、テンソルの階数（cuts(Y, U) は 2 つを並べて比べる）' },
+  { name: 'detour', feature: 'shared_index', args: ['P', 'Q', 'R'], ja: 'P と Q が共有する添字を R にも配るときの、長さの増えと、増えが等しい楕円' },
+  { name: 'twoerrors', feature: 'shared_index', args: ['Y^{\\otimes n}', 'Z_n', 'G_n', 'L_n'], ja: 'Y^{⊗n} = Z_n + G_n + L_n の確かめ: 等式・G_n の 2 で割れる回数・Z_n の分母・L_n の大きさ・使った線' },
+  { name: 'places', feature: 'shared_index', args: ['\\frac{45}{28}'], ja: '有理数の大きさを、ふつうの絶対値と、素数ごとの |x|_p で並べる（全部掛けると 1）' },
+  { name: 'embeddings', feature: 'shared_index', args: ['1+\\sqrt{2}'], ja: '根号の数の、体の埋め込みごとの値と、トレース（和）・ノルム（積）' },
   { name: 'hull', feature: 'data', args: ['P'], ja: '点を全部囲む、いちばん小さい凸な形（凸包。area(hull(P)) のように集合としても使える）' },
   { name: 'voronoi', feature: 'data', args: ['P'], ja: 'いちばん近い点ごとに平面を分ける（ボロノイ図）' },
   { name: 'delaunay', feature: 'data', args: ['P'], ja: '点を結ぶ三角形分割（ドロネー。⚙ で外接円・最小全域木）' },
@@ -1201,6 +1208,37 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '共役', insert: '\\overline{#?}\\text{ in }K', ja: '√d の符号を変えた元' },
     ],
   },
+  {
+    ...command('添字の共有', 'share'), insert: '\\operatorname{share}\\left(\\left\\{#?,#?,#?\\right\\},2\\right)', ja: '点 P=(0,0) などが d 個の値の添字を共有するテンソルと、線の長さ w（長押しで、D_I(d) の書き方・Δ・w・積和の形・3 点目の増え）',
+    variants: [
+      { label: 'D_I(d)', insert: 'D_{\\left\\{#?,#?,#?\\right\\}}\\left(2\\right)', ja: '同じもの。⊗ でつなぐと、独立な添字の積' },
+      { label: 'Δ(I)', insert: '\\Delta\\left(\\left\\{#?,#?,#?\\right\\}\\right)', ja: '点の凸包の周の半分（2 点なら距離）' },
+      { label: 'w(Y)', insert: 'w\\left(Y\\right)', ja: 'Δ·log₂ d の和（Y = D_{…}(2)⊗… の行と一緒に）' },
+      { label: 'Σa·b·c', insert: '\\operatorname{share}\\left(\\sum_{i,j,k}a_{ij}b_{jk}c_{ki},\\left(#?,#?,#?\\right),2\\right)', ja: '積和の形: 因子を順に点へ置き、同じ添字を使う点を結ぶ' },
+      { label: 'detour', insert: '\\operatorname{detour}\\left(#?,#?,#?\\right)', ja: '3 点目にも配るときの長さの増えと、増えが等しい楕円' },
+    ],
+  },
+  {
+    ...command('添字の共有', 'cuts'), ja: '2 つに分ける切り方ごとの階数（長押しで、2 つを並べる・e_j の和・2 つの誤差の分解）',
+    variants: [
+      { label: 'cuts(Y,U)', insert: '\\operatorname{cuts}\\left(Y,U\\right)', ja: '2 つのテンソルの階数を並べて比べる' },
+      { label: 'U=Σe⊗e⊗e', insert: 'U=\\sum_{j=2}^{d}\\left(e_1\\otimes e_j\\otimes e_j+e_j\\otimes e_1\\otimes e_j+e_j\\otimes e_j\\otimes e_1\\right)', ja: '線 3 組の和（標準の基底 e_j で書いたテンソル。d の行と一緒に）' },
+      { label: 'Y^{⊗n}=Z+G+L', insert: 'Y^{\\otimes n}=Z_n+G_n+L_n', ja: '2 で割り切れる誤差 G_n と、小さい誤差 L_n に分けた式の確かめ（Y・Z_n・G_n・L_n の行と一緒に）' },
+      { label: 'twoerrors', insert: '\\operatorname{twoerrors}\\left(Y^{\\otimes n},#?,#?,#?\\right)', ja: '同じ確かめを、3 つの部分を直接書いて' },
+    ],
+  },
+  {
+    ...command('添字の共有', 'places'), insert: '\\operatorname{places}\\left(\\frac{#?}{#?}\\right)', ja: '有理数の、ふつうの絶対値と素数ごとの大きさの棒（長押しで、積の公式）',
+    variants: [
+      { label: '|x|∏|x|ₚ=1', insert: '\\left|\\frac{45}{28}\\right|_{\\infty}\\prod_{p}\\left|\\frac{45}{28}\\right|_{p}=1', ja: '積の公式: 全部の大きさを掛けると 1（0 でない有理数）' },
+    ],
+  },
+  {
+    ...command('添字の共有', 'embeddings'), insert: '\\operatorname{embeddings}\\left(\\left(1+\\sqrt{2}\\right)^{#?}\\right)', ja: '√2 ↦ ±√2 などの、埋め込みごとの値と、和（トレース）・積（ノルム）。長押しで、いつも整数か',
+    variants: [
+      { label: '∀n Tr∈ℤ', insert: '\\forall n\\in\\mathbb{N}\\ \\operatorname{Tr}_{\\mathbb{Q}\\left(\\sqrt{2}\\right)/\\mathbb{Q}}\\left(\\left(1+\\sqrt{2}\\right)^{n}\\right)\\in\\mathbb{Z}', ja: 'n 乗のトレースが、どの n でも整数か' },
+    ],
+  },
 ]
 
 /**
@@ -1237,6 +1275,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'set_of_sets',
   'permutation',
   'rings',
+  'shared_index',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',
   'cube',
@@ -1267,6 +1306,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '測度', groups: ['測度'], tab: 'calc' },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   { title: '環・体・加群', groups: ['環と体'], tab: 'calc' },
+  { title: '添字の共有と素数の大きさ', groups: ['添字の共有'], tab: 'calc' },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束'] },
@@ -1324,6 +1364,11 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 添字の共有の積 Y=D_{P,Q}(2)⊗…・e_j で書いた和 U=Σ e_j⊗e_j・番号つきの冪の式 Z_n=Y^{⊗n}−…（core/src/views/shared_index.rs）
+  const shared = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*(?:\{share\}|@ddir\(\((?:[A-Z]|\()|D_\([A-Z]\)|@sum\(.*e_\(.*⊗))[^=<>≤≥∈]*$/.exec(text)
+  if (shared && !/^[xyzwr]$/.test(shared[1])) return plainName(shared[1]) + (shared[2] ?? '')
+  const member = /^([A-Za-z]|\{\w+\})_\([a-z]\)\s*=(?=.*\^\(⊗)[^=<>≤≥∈]*$/.exec(text)
+  if (member) return plainName(member[1])
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
   const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
   if (endless) return plainName(endless[1]) + (endless[2] ?? '')

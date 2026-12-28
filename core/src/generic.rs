@@ -656,6 +656,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    // 添字の共有 D_I(d)・w(Y)・∏_p|x|_p（views/shared_index.rs）。テンソルを決める行は、ほかの段に見せない
+    let shared = crate::views::shared_index::open(src, rows, params)?;
+    let src = shared.as_deref().unwrap_or(src);
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
@@ -682,6 +685,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
+    crate::views::shared_index::close(rows);
     Ok(out)
 }
 

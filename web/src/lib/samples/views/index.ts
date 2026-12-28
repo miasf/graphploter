@@ -107,6 +107,7 @@ import { SAMPLES as LINEAR_REST } from './linearRest.ts'
 import { SAMPLES as MAPPINGS } from './mappings.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './unbounded.ts'
+import { SAMPLES as SHARED_INDEX } from './sharedIndex.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -120,6 +121,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   SHORTHAND,
   // 無限の側（文書 42 の ST9）
   UNBOUNDED,
+  // 添字の共有・素数ごとの大きさ・体の埋め込み
+  SHARED_INDEX,
   // 定義の棚（文書 31 の LF8）
   DEFINITIONS,
   // 行列式の定理（文書 35 の DT2）

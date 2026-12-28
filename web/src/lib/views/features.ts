@@ -50,6 +50,8 @@ export const VIEW_FEATURES = [
   'permutation',
   // 環・体・加群の図（文書 42 の ST8）
   'rings',
+  // 平面の点が共有する添字・素数ごとの大きさ・体の埋め込み
+  'shared_index',
   // 確率微分方程式（文書 36 の RG1）
   'sde',
   // 微分形式の図（文書 39 の WF5）

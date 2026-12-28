@@ -10,7 +10,7 @@ use super::Budget;
 use std::collections::BTreeMap;
 
 /// 根号 1 つ: 虚数単位を掛けるか・素数と指数（0 より大きく 1 より小さい分数 `n/d`）
-type Key = (bool, Vec<(Int, u32, u32)>);
+pub(crate) type Key = (bool, Vec<(Int, u32, u32)>);
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Rad(BTreeMap<Key, Rat>);
@@ -31,6 +31,11 @@ impl Rad {
 
     pub fn i() -> Rad {
         Rad([((true, Vec::new()), Rat::ONE)].into_iter().collect())
+    }
+
+    /// 根号 1 つ（係数 1）
+    pub fn root_of(k: &Key) -> Rad {
+        Rad([(k.clone(), Rat::ONE)].into_iter().collect())
     }
 
     pub fn is_zero(&self) -> bool {
@@ -196,6 +201,11 @@ impl Rad {
     /// 実部と虚部の厳密値から
     pub fn of_pair(z: &(Term, Term)) -> Option<Rad> {
         Some(Rad::of_term(&z.0)?.add(&Rad::i().mul(&Rad::of_term(&z.1)?)))
+    }
+
+    /// 根号（虚数単位が付くか・素数と指数）と係数の並び
+    pub fn parts(&self) -> impl Iterator<Item = (&Key, &Rat)> {
+        self.0.iter()
     }
 
     /// 計算エンジンの式の文に

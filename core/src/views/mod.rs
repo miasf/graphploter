@@ -169,6 +169,7 @@ pub(crate) fn line_ends(s: &crate::parser::SetE, params: &crate::eval::Params) -
     (same(&a, &b) && same(&b, &c)).then(|| c.iter().map(|(l, h)| (end(l, f64::NEG_INFINITY), end(h, f64::INFINITY))).collect())
 }
 pub(crate) mod setmath;
+pub(crate) mod shared_index;
 pub mod signal;
 pub mod slice_point;
 pub mod spread;
@@ -218,6 +219,13 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("table", "table", table::row),
     ("spectrum", "signal", signal::spectrum),
     ("hull", "data", data::hull),
+    // 平面の点が共有する添字（`shared_index::open` が先に印に替える。ここに来るのは、読めなかった行だけ）
+    ("share", "shared_index", shared_index::command_row),
+    ("cuts", "shared_index", shared_index::command_row),
+    ("detour", "shared_index", shared_index::command_row),
+    ("twoerrors", "shared_index", shared_index::command_row),
+    ("places", "shared_index", shared_index::command_row),
+    ("embeddings", "shared_index", shared_index::command_row),
     // 分解 plu(A)・ldl(A)（文書 37 の LN3）
     ("plu", "elimination", elimination::command),
     ("ldl", "elimination", elimination::command),
@@ -269,6 +277,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
+    // 平面の点が共有する添字・素数ごとの大きさ・体の埋め込み（`shared_index::open` が印に替える。無ければすぐ帰る）
+    ("shared_index", shared_index::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る

@@ -24,6 +24,11 @@ pub(super) mod scaled;
 mod strips;
 pub(crate) use scaled::{plane_lattice, relations};
 
+/// 根号の数の文の厳密値（複素数も）。根号と有理数だけで書けなければ None
+pub(crate) fn radical(text: &str, params: &crate::eval::Params) -> Option<crate::exact::radical_field::Rad> {
+    extensions::value(text, params).ok().flatten()
+}
+
 const NAMES: [&str; 3] = ["x", "y", "z"];
 /// 点の印（8 px）どうしが近すぎる間隔 [px]。これより詰まった点は、点の集まりの小さい印に、線は細くする
 const CROWDED: f64 = 14.0;

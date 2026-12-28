@@ -117,6 +117,7 @@ mod set_power;
 pub mod timing;
 pub mod topology;
 pub mod tube;
+mod tensors;
 pub mod weierstrass;
 pub mod complex_sheet;
 pub mod conformal;
