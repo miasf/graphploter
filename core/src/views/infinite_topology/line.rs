@@ -169,9 +169,12 @@ fn ringed(f: &[Vec<Lit>], vars: &[String]) -> bool {
     !f.is_empty() && f.iter().all(|c| c.iter().any(one))
 }
 
-/// 補集合だけの行 `ℝ∖((-∞,0)∪(1,∞))`: 数直線の集合の内包に
+/// 保存した行の、補集合だけの `ℝ∖((-∞,0)∪(1,∞))`: 数直線の集合の内包に（新しく打った行は `views/lines.rs` が読む）
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let t = row.source;
+    if crate::views::lines::marked(row.settings) {
+        return Ok(Shaped::No);
+    }
     // ℝ∖{0}・ℝ∖ℚ・決めた集合の名前は、今までの道。区間を引く形だけ
     if !(t.starts_with("ℝ∖(") || t.starts_with("ℝ∖[")) || t.contains('⦃') || !outside(t, |c| "=≠∈∉⊆⊇⊂⊃∧∨⇒⇔<>≤≥∣,".contains(c)).is_empty() {
         return Ok(Shaped::No);
@@ -184,6 +187,10 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
 pub(super) fn said(row: &Row, s: &Said) -> Result<Shaped, String> {
     let text = subject(&s.subject);
     let Ok(set) = crate::views::setmath::read(&text) else {
+        // 「ω は閉じている」（微分形式）のような、集合でないものの開・閉は、ほかの機能の行
+        if matches!(s.trait_, Trait::Open | Trait::Closed) {
+            return Ok(Shaped::No);
+        }
         return Ok(unknown(&format!("集合「{}」を読めません", crate::views::unbounded::tidy(&s.subject))));
     };
     let found = match traits(&set) {

@@ -1011,7 +1011,20 @@ pub(crate) fn traits(s: &SetE) -> Result<Traits, String> {
     let (open, closed) = openness(&state).map_or((None, None), |(a, b)| (Some(a), Some(b)));
     let first = |c: Result<Cells, String>| c.ok().and_then(|c| c.cuts.iter().zip(&c.at).find(|p| *p.1).map(|p| p.0.clone()));
     let plain = state.plain();
-    let missing = if plain { first(cells.closure().zip(cells, |a, b| a && !b)) } else { state.thin.iter().flat_map(|t| &t.limits).map(|l| l.at.clone()).find(|_| closed == Some(false)) };
+    let missing = if plain { first(cells.closure().zip(cells, |a, b| a && !b)) } else {
+        // 点の列の集まる先のうち、区間の側にも点の列にも入らないもの
+        let mut out = None;
+        for l in state.thin.iter().flat_map(|t| &t.limits).filter(|_| closed == Some(false)) {
+            let mut one = Cells::uniform(NONE);
+            one.put(&l.at, true);
+            let beside = one.zip(cells, |a, b| a && !b).is_ok_and(|c| !c.is_empty());
+            if beside && state.thin.iter().all(|t| t.has(&l.at) == Ok(false)) {
+                out = Some(l.at.clone());
+                break;
+            }
+        }
+        out
+    };
     let edge = plain.then(|| first(cells.zip(&cells.interior(), |a, b| a && !b))).flatten();
     let bounded = if !state.less.is_empty() {
         cells.bounded().then_some(true)
@@ -1032,8 +1045,8 @@ pub(crate) fn traits(s: &SetE) -> Result<Traits, String> {
             }
             _ => true,
         });
-    } else if state.less.is_empty() && cells.scattered() {
-        // 番号で並べた列は、2 つより多くの離れた点
+    } else if state.less.is_empty() && cells.scattered() && state.thin.iter().any(|t| matches!(t.set, SetE::Builder { .. })) {
+        // 番号で並べた列の全部は、2 つより多くの離れた点（区間で切ったものは、1 点かもしれないので決めない）
         connected = Some(false);
     }
     Ok(Traits { open, closed, bounded, connected, empty: plain && cells.is_empty(), missing, edge, gap })

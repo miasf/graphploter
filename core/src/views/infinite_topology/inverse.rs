@@ -195,7 +195,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             (_, Some(p)) => format!("1 点（列 ({p}, {p}, {p}, …) だけ）"),
             (Some(e), _) => format!("{} と同じ集まり（同じ値を並べた列の全部）", set(e)),
         };
-        let mut s = Scene::new(format!("逆極限 lim {}: {kind}", tidy(body).replace(&format!("_({n})"), if n == "k" { "ₖ" } else { "ₙ" })));
+        let mut s = Scene::new(format!("逆極限 lim {}: {kind}", tidy(body).replace(&format!("_({n})"), super::small(n).1)));
         s.note(CONDITION);
         s.note(meet);
         return Ok(Shaped::Scene(s));

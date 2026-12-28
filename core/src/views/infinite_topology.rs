@@ -33,6 +33,17 @@ fn named(text: &str) -> Option<String> {
     super::set_of_sets::name_of(text).filter(|n| !n.starts_with(['ℝ', 'ℤ', 'ℕ', 'ℚ', 'ℂ', '∅']))
 }
 
+/// 番号の文字の、上付き・下付きの字（無い字は n のもの）
+fn small(n: &str) -> (&'static str, &'static str) {
+    match n {
+        "k" => ("ᵏ", "ₖ"),
+        "m" => ("ᵐ", "ₘ"),
+        "j" => ("ʲ", "ⱼ"),
+        "i" => ("ⁱ", "ᵢ"),
+        _ => ("ⁿ", "ₙ"),
+    }
+}
+
 /// 決められない形（どの担当でも同じ言い方）
 fn unknown(why: &str) -> Shaped {
     Shaped::Scene(open(&format!("この形はまだ決められません。{why}")))

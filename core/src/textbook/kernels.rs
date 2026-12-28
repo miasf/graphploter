@@ -111,6 +111,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let missing: Vec<&str> = list.iter().zip(&v).filter(|p| p.1.is_none()).map(|p| p.0.as_str()).collect();
         if missing.is_empty() {
             let v: Vec<String> = v.into_iter().flatten().collect();
+            // 同じ値かが字だけで決まるのは、分数と、決めていない文字の元（√4 と 2 を違う値と言わない）
+            let plain = |t: &String| super::padic::parsed(t).and_then(|e| super::padic::value(&e, &|_| None).ok()?).is_some() || t.chars().count() == 1 && t.starts_with(char::is_alphabetic) && !sheet.params.contains_key(t);
+            if !v.iter().all(plain) {
+                return Ok(Some(format!("{KERNEL}{};{q};{q} の値を、分数か、元の文字で書いた行)", bare(x))));
+            }
             let pairs: Vec<String> = (0..list.len()).flat_map(|i| (0..list.len()).map(move |j| (i, j))).filter(|(i, j)| same(&v[*i], &v[*j])).map(|(i, j)| format!("({},{})", list[i], list[j])).collect();
             let text = format!("({FINITE}{},⦃{}⦄))", bare(x), pairs.join(","));
             notes.push(format!("類は、{q} の値が同じ元の集まり。商は、{q} の像と同じ集まりです（類の数は、値の種類の数）"));

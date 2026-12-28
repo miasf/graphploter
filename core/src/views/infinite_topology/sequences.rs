@@ -328,7 +328,7 @@ fn alone(s: &Sequence, defines: bool) -> Result<Scene, String> {
 }
 
 fn described(s: &Sequence, defines: bool) -> Scene {
-    let shown = format!("{}⁽ⁿ⁾", crate::expand::pretty_name(&s.name)).replace('ⁿ', if s.n == "k" { "ᵏ" } else { "ⁿ" });
+    let shown = format!("{}⁽{}⁾", crate::expand::pretty_name(&s.name), super::small(&s.n).0);
     let l = match limit(s) {
         Ok(l) => l,
         Err(why) => {

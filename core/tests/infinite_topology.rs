@@ -84,6 +84,13 @@ fn empty_intersections_need_a_universe() {
     says(&s, "⦃x∣(x∈X)∧(@exists(i∈I) x∈A_(i))⦄", &["2 個: 1, 2"]);
 }
 
+/// 開集合を動く ∀U∈T は、族の番号でない（有限の位相の閉包の定義のまま）
+#[test]
+fn open_sets_are_not_indices() {
+    let s = page(&["X=⦃1,2,3⦄", "T=⦃∅,⦃1⦄,⦃1,2⦄,X⦄", "A=⦃2⦄", "(X,T)"]);
+    truths(&s, &[("@relcl(T) (A)= ⦃x∣(x∈X)∧(@forall(U∈T) x∈U⇒U∩A≠∅)⦄", true), ("@relcl(T) (A)= ⦃x∣(x∈X)∧(@exists(U∈T) x∈U∧U∩A≠∅)⦄", false)]);
+}
+
 // ---- コンパクト・開・閉 ----
 
 #[test]
@@ -119,6 +126,8 @@ fn compact_sets_on_the_line() {
         ]);
     }
     says(&page(&["U=(0,1)"]), "ℝ∖U はコンパクト", &["有界でない", "閉"]);
+    // 微分形式の「閉じている」は、集合の話でない
+    says(&page(&["{omega}=2x dx+2y dy"]), "{omega} は閉じている", &["（真）", "dω"]);
 }
 
 #[test]
@@ -129,7 +138,11 @@ fn sequences_of_points_are_compact_with_their_limit() {
         ("⦃((1)/(n))∣n∈ℕ⦄ ∪⦃0⦄ はコンパクト", true),
         ("⦃((1)/(n))∣n∈ℕ⦄ は有界", true),
         ("⦃n^(2)∣n∈ℕ⦄ は有界", false),
+        ("⦃((1)/(n))∣n∈ℕ⦄ は連結", false),
     ]);
+    // 抜けている集まる先は 1（0 は入っている）
+    says(&s, "⦃((1)/(n))∣n∈ℕ⦄∪⦃1+((1)/(n))∣n∈ℕ⦄∪⦃0⦄ は閉集合", &["（真）"]);
+    says(&s, "⦃((1)/(n))∣n∈ℕ⦄∪⦃3+((1)/(n))∣n∈ℕ⦄∪⦃0⦄ は閉集合", &["（偽）", "閉でない（3 は"]);
 }
 
 #[test]
@@ -227,6 +240,11 @@ fn subsets_of_the_cantor_space() {
     ]);
     says(&s, "⦃x∣(x∈X)∧(x_1=1)⦄", &["直積の位相でも箱の位相でも開かつ閉"]);
     says(&s, "B= ⦃x∣(x∈X)∧(@forall(n∈ℤ) x_(n)=0)⦄", &["直積の位相で閉（開でない）・箱の位相で開かつ閉"]);
+    // 空間の定義の行と、その名前だけの行
+    for def in [CANTOR, "X=⦃0,1⦄^(ℕ)", "X=(⦃0,1⦄^(ℕ))"] {
+        says(&page(&[]), def, &["X の定義", "可算個の直積 ∏ {0, 1}"]);
+        says(&page(&[def]), "X", &["可算個の直積 ∏ {0, 1}"]);
+    }
     // 空間を書かない {x ∣ …}: 一覧の直積の点
     for (row, words) in [("⦃x∣x_1=1⦄", "でも開かつ閉"), ("⦃x∣@forall(n∈ℤ) x_(n)=0⦄", "直積の位相で閉（開でない）")] {
         says(&page(&["@prodsets(n;1) ⦃0,1⦄"]), row, &[words, "一覧にある直積"]);
@@ -331,6 +349,8 @@ fn quotients_by_the_values_of_a_map() {
     let s = page(&["X=⦃1,2,3⦄", "q:X→Y", "q(1)=5", "q(2)=5", "q(3)=7", REL]);
     says(&s, "X/(∼)", &["2 個の類"]);
     assert_eq!(s.mesh("abs(X/(∼))").values()[5], 2.0);
+    // 値が同じか、字だけでは決まらない（√4 = 2）
+    says(&page(&["X=⦃1,2⦄", "q(1)=sqrt(4)", "q(2)=2", REL]), "X/(∼)", &["足りない"]);
     // 式
     says(&page(&["X=⦃-2,-1,0,1,2⦄", "q(x)=x^(2)", REL]), "X/(∼)", &["3 個の類"]);
     // 区間は、像と同じ集まり: x² の像 [0, 1]

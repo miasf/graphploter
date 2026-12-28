@@ -129,6 +129,11 @@ fn conditions(line: &str, sheet: &Sheet) -> Option<String> {
         });
         let stop = stop.map_or(rest.len(), |p| p.0);
         let body = rest[..stop].trim();
+        // 族の番号 A_(i)・A_(1,i) に使う文字だけ（開集合を動く ∀U∈T・元を動く ∀y∈S は、今までの道）
+        let index = body.match_indices("_(").any(|(k, _)| matching(&body[k + 1..]).is_some_and(|e| crate::views::set_of_sets::split(&body[k + 2..k + 1 + e], |c| c == ',').iter().any(|t| t.trim() == i.trim())));
+        if !index || items.iter().any(|t| t.contains(['⦃', '∅'])) {
+            continue;
+        }
         let Some(parts) = items.iter().map(|x| put(body, &i, x).map(|t| format!("({t})"))).collect::<Option<Vec<_>>>() else { continue };
         let new = if parts.is_empty() { if all { "0=0".to_string() } else { "0=1".into() } } else { parts.join(if all { "∧" } else { "∨" }) };
         let new = format!("({new})");

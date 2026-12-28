@@ -199,8 +199,14 @@ fn closures(line: &str, sheet: &Sheet) -> Option<String> {
 
 /// 内部の主張 $(A\cup B)^\circ=A^\circ\cup B^\circ$ の中の、`A=(0,1)`・`A=[0,1]` と決めた名前を、点や数の並びでなく区間に
 fn interiors(line: &str, sheet: &Sheet) -> Option<String> {
-    if outside(line, |c| "=≠⊆⊂⊇⊃".contains(c)).len() != 1 || line.contains(['∣', '⇔']) {
+    if outside(line, |c| "=≠⊆⊂⊇⊃".contains(c)).len() != 1 || line.contains(['∣', '⇔', '↦']) {
         return None;
+    }
+    // 名前を決める行 W=(A∪B)^(°)・K=(…) は、主張でない（左の名前を、ほかの行がもう決めていれば主張）
+    if let Some(n) = line.split_once('=').and_then(|(h, _)| name_of(h)) {
+        if !sheet.lines.iter().any(|l| l.trim() != line.trim() && l.split_once('=').and_then(|(h, _)| name_of(h)).as_ref() == Some(&n)) {
+            return None;
+        }
     }
     let (mut out, used) = super::named_intervals::opened(line, &sheet.lines).unwrap_or((line.to_string(), Vec::new()));
     // 相手の側の (0,1) も、点でなく区間（集合の内部は、点と等しくならない）
@@ -214,6 +220,8 @@ fn interiors(line: &str, sheet: &Sheet) -> Option<String> {
     if used.is_empty() && out == line {
         return None;
     }
+    // 中の横線は閉包（実数の共役でなく）
+    out = out.replace("conj(", "@cl(");
     // 集合のかたまりの肩の ° は、読める書き方の @interior に
     while let Some(k) = out.find(")^(°)") {
         let open = out[..k].char_indices().rev().map(|p| p.0).find(|&j| out[j..].starts_with('(') && matching(&out[j..]) == Some(k - j))?;

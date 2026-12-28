@@ -305,7 +305,6 @@ fn of_cells(c: &Cond, x: &Space) -> Option<Found> {
     };
     let state: Vec<Option<bool>> = (0..total).map(|m| within(m).then(|| inside(m))).collect();
     let empty = !state.contains(&Some(true));
-    let all = !state.contains(&Some(false));
     let (mut open, mut closed) = (true, true);
     if f.whole.is_none() {
         // 点のマスに、となりの間のマスから近づける: 入る・入らないが食い違えば、どちらかの理由
@@ -330,7 +329,6 @@ fn of_cells(c: &Cond, x: &Space) -> Option<Found> {
             }
         }
     }
-    let _ = all;
     if empty {
         return Some(Found { empty, product: both(true), boxed: both(true), compact: Some(true), compact_box: Some(true), why: vec!["条件を満たす点が無いので、空集合です".into()] });
     }
@@ -780,6 +778,17 @@ fn of_whole(x: &Space, s: &Said) -> Shaped {
     }
 }
 
+/// 直積の空間だけの文 `∏F`・`F^ℕ` の答えと図（直積でなければ None）
+fn whole_row(row: &Row, text: &str) -> Result<Option<Scene>, String> {
+    let Some(p) = product(text) else { return Ok(None) };
+    let t = if p.first.is_empty() { format!("@prodsets({};{}) {}", p.letter, p.from, p.body) } else { text.to_string() };
+    let next = Row { source: &t, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
+    Ok(match crate::views::unbounded::products::row(&next)? {
+        Shaped::Scene(s) => Some(s),
+        _ => None,
+    })
+}
+
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     // 部分集合に決めた名前だけの行
@@ -789,17 +798,23 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         }
         // 直積の空間に決めた名前だけの行は、その直積の行と同じ
         let right = lines().iter().find_map(|l| l.split_once('=').filter(|(h, _)| named(h).as_ref() == Some(&n)).map(|p| p.1.trim().to_string()));
-        if let Some(p) = right.as_ref().and_then(|t| product(t)) {
+        if let Some(s) = right.as_ref().map(|t| whole_row(row, t)).transpose()?.flatten() {
             crate::expand::note_used(&n);
-            // F^ℕ と書いた空間も、∏F の行と同じに
-            let t = if p.first.is_empty() { format!("@prodsets({};{}) {}", p.letter, p.from, p.body) } else { right.unwrap_or_default() };
-            let next = Row { source: &t, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
-            return crate::views::unbounded::products::row(&next);
+            return Ok(Shaped::Scene(s));
         }
         return match subset(text) {
             Some(x) => alone(x, None),
             None => Ok(Shaped::No),
         };
+    }
+    // 空間の定義の行 X=∏{0,1}・X={0,1}^ℕ（ℝ^ℕ などの数列の集まりは、前からある道）
+    if let Some((n, right)) = text.split_once('=').and_then(|(h, r)| Some((named(h)?, bare(r)))) {
+        if right.contains("@prod") || right.ends_with("^(ℕ)") && right.contains(['⦃', '[']) {
+            if let Some(s) = whole_row(row, right)? {
+                crate::expand::mark_def_line(&n, Some(s.kind.clone()));
+                return Ok(Shaped::Scene(s));
+            }
+        }
     }
     // 名前の所属 A∈𝒯_prod も
     if let Some((l, sign, boxed)) = in_topology(text) {
