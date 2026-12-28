@@ -65,11 +65,12 @@
   import { SHADOW_ID_BASE } from './lib/shadowSection'
   import ComplexShadowCard from './lib/ComplexShadowCard.svelte'
   import { drawFigures, shadeStarts, onScreen, readShadow, shadeText, shadeAxes, type ComplexShadow, type Figures, type ShadowSummary } from './lib/complexShadow'
-  import { complexCoordsOff, complexCoordsOn, dimsFor, mentionsZ, partName, savedComplexFrom } from './lib/complexCoords'
+  import { complexCoordsOff, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
+  import { asCoordinates } from './lib/asCoordinates'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -6978,6 +6979,24 @@
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
   }
 
+  /** 決めていない文字を座標にする宣言（asCoordinates.ts）。同じメモのまとまりの、見えている行だけで考える */
+  function axesFor(item: PlotItem) {
+    const rows = items.filter((it) => it === item || (!it.param && !isAux(it) && !!it.error))
+    const found = asCoordinates(rows.map((it) => ({ latex: it.latex, missing: missingParams(it.error, (first) => (it.missing?.[0] === first ? it.missing : [first])) })), rows.indexOf(item))
+    return found && { ...found, above: rows[found.first] }
+  }
+
+  /** 「u, v を座標にする」: 宣言の行を上に足し、式の空間をその次元にする */
+  function declareAxes(item: PlotItem) {
+    const found = axesFor(item)
+    if (!found) return
+    const k = items.indexOf(found.above)
+    items.splice(k, 0, newItem(found.latex, { folder: found.above.folder }))
+    schedule(items[k], 0)
+    if (flat) setFlat(false)
+    if (found.dims > space.dims) setLayout(resizeSpace(space, found.dims))
+  }
+
   /** 名前の範囲だけの行 0 \le t \le 2\pi の、名前ごとの条件（宣言した座標の範囲になる候補。lib/declarations.ts） */
   function declaredSpans(item: PlotItem): { name: string; text: string }[] | undefined {
     if (item.param || isAux(item) || !/[<>]|\\(?:le|ge|lt|gt|in)(?![A-Za-z])/.test(item.latex)) return undefined
@@ -10374,8 +10393,14 @@
   const partsNamed = $derived(
     items.some((it) => it.complexCoords && it.visible) && !items.some((it) => !it.complexCoords && it.visible && ['w', 'w2', 'w3'].some((n) => it.usedParams.includes(n))),
   )
+  /** 宣言 (x, y, z) ∈ ℂ³ の一覧の、軸の呼び名（x = Re x, y = Im x, z = Re y, …）。宣言を使わずに座標で描く行が混ざれば、座標の名前のまま */
+  const givenAxes = $derived.by(() => {
+    const drawn = items.filter((it) => it.visible && !it.param && !it.error && !isAux(it) && !!it.kind && !it.kind.includes('この一覧の行で使います'))
+    const named = drawn.map((it) => declaredNames(it.kind))
+    return named.some((n) => n !== null) ? sharedNames(named.filter((n, k) => n !== null || /(?:^|[^a-zA-Z\\])[xyzw](?![a-zA-Z])/.test(drawn[k].latex))) : null
+  })
   /** 画面に出す座標の名前 */
-  const axisText = (n: string) => (partsNamed ? partName(n) : prettyName(n))
+  const axisText = (n: string) => givenAxes?.[n] ?? (partsNamed ? partName(n) : prettyName(n))
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
   const axisNames = $derived((!flat && ndView && isMany(ndView) ? wideAxes(space, ndView) : space.axes).map(coordName))
   /**
@@ -14827,6 +14852,8 @@
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
             onSetDims={(n) => { if (n > 10) setViewDims(n); else if (n > space.dims) setLayout(resizeSpace(space, n)) }}
+            asAxes={item.error?.startsWith("変数 '") ? (axesFor(item)?.label ?? null) : null}
+            onAsAxes={() => declareAxes(item)}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
           rangeLabels={rangeLabelsOf(item)}

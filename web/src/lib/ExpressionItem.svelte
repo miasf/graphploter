@@ -8,7 +8,7 @@
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
-  import { complexButtonOffered, complexCoordsOffered, partName } from './complexCoords'
+  import { complexButtonOffered, complexCoordsOffered, declaredNames, partName } from './complexCoords'
   import { LINEAR_PLANES_GROUP, linearAxesHint, linearGroups, linearHint } from './linearKeys'
   import { linearGroupShown, linearOptional } from './linearKeys'
   import { canStage, stagedOn, stageLabels, stageTicks } from './linearCompose'
@@ -406,6 +406,9 @@
     onIntegralStorySpeed?: (v: number) => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
+    /** 決めていない文字を座標にするボタンの字（App の asCoordinates。できなければ null）と、押したとき */
+    asAxes?: string | null
+    onAsAxes?: () => void
     onLineWidth: (width: number) => void
     onRange: (name: string, side: 0 | 1, value: string) => void
     /** 範囲の欄の名前（t・u・v）→ 行に書いた媒介変数の名前（theta・s）。後ろの括弧の範囲 `(s,t,st)\ (0\le s,t\le1)` で付け替えた名前（AB3） */
@@ -692,6 +695,8 @@
     onIntegralStory,
     onIntegralStorySpeed,
     onSetDims,
+    asAxes = null,
+    onAsAxes,
     onLineWidth,
     onRange,
     rangeLabels,
@@ -1260,8 +1265,10 @@
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
   const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.paintShared ?? item.valuePaint) : undefined)
+  /** 宣言 (x, y, z) ∈ ℂ³ を使った行の、座標の呼び名（w → Im y） */
+  const givenNames = $derived(declaredNames(item.kind))
   /** 座標の呼び名（座標を複素数にした行では、w → Im x など） */
-  const coordText = (n: string) => (item.complexCoords ? partName(n) : prettyName(n))
+  const coordText = (n: string) => givenNames?.[n] ?? (item.complexCoords ? partName(n) : prettyName(n))
   /** 影の色に使う、表示していない 1 つ目の座標の名前 */
   const hiddenName = $derived(coordText(hiddenCoords.find((n) => solvedFor(item.latex, [n])) ?? coordName(Array.from({ length: dims }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? 3)))
   /** 4 次元以上で、今見えている図が断面か影か（式の下に書く。値はスライダーの今の値から） */
@@ -1278,6 +1285,7 @@
           parameters: item.params.length,
           cut: drawMode === 'section',
           many: hiddenCoords.length > 0 && !['slice', 'field', 'fog'].includes(hidden.mode),
+          ...(givenNames ? { names: (k: number) => coordText(coordName(k)) } : {}),
           ...(item.complexCoords ? { names: (k: number) => coordText(coordName(k)), used: Array.from({ length: dims }, (_, k) => k).filter((k) => hiddenCoords.includes(coordName(k))) } : {}),
         }),
   )
@@ -3140,6 +3148,10 @@
              フォーカスを動かさないようにする -->
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => addAll(b.names, b.as)}>＋ {b.label}</button>
       {/each}
+      {#if asAxes && !awaited}
+        <!-- u, v を、動かす数でなく空間の座標に: 宣言 (x, y, z, u, v) ∈ ℝ⁵ の行を足して、次元を合わせる（asCoordinates.ts） -->
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onAsAxes?.()}>＋ {asAxes}</button>
+      {/if}
       {#if rangeSliders}
         <!-- 条件の行（a ∈ [0, 2]・n ∈ ℕ）の名前のスライダーを、条件の範囲で足す（Q2）。ボタンは式の欄より下なので、出ても欄・⚙ は動かない -->
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => rangeSliders.forEach((s) => onAddSlider(s.name, s))}

@@ -1,5 +1,5 @@
 // complexCoords.ts のテスト（文書 14 の区切りの直し 組 A）。実行: npm test
-import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, dimsFor, mentionsZ, partName, savedComplexFrom, type ComplexCoordsRow } from './complexCoords.ts'
+import { complexButtonOffered, complexCoordsOff, complexCoordsOffered, complexCoordsOn, declaredNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, type ComplexCoordsRow } from './complexCoords.ts'
 import { latexToText } from './latex.ts'
 import { matrixShape } from './matrixEdit.ts'
 import { resizeSpace } from './params.ts'
@@ -80,6 +80,12 @@ check('関数の行には出さない（⚙ から）', complexButtonOffered(tru
 check('w を使う等式には出さない', complexButtonOffered(true, false, '陰関数', ['w']), false)
 check('もう複素数の等式には出さない', complexButtonOffered(true, false, '複素数の陰関数（Re F = Im F = 0 の曲線）', []), false)
 check('入れた行には、外せるようにいつも出す', complexButtonOffered(true, true, undefined, ['w']), true)
+const c3 = declaredNames('連立方程式の曲線（宣言 (x, y, z) ∈ ℂ³: x = Re x, y = Im x, z = Re y, w = Im y, w₂ = Re z, w₃ = Im z。実の等式 2 つなので、ふつう 4 次元の図形）')
+check('宣言の呼び名', c3, { x: 'Re x', y: 'Im x', z: 'Re y', w: 'Im y', w2: 'Re z', w3: 'Im z' })
+check('実の宣言の呼び名', declaredNames('y = f(x, z)（宣言 (x, y, a) ∈ ℝ³: x = x, y = y, z = a。実の等式 1 つなので、ふつう 2 次元の図形）'), { x: 'x', y: 'y', z: 'a' })
+check('括弧の入った名前', declaredNames('曲線（宣言 t ∈ ℂ: x = Re(t²), y = Im(t²), z = Re(t−t³/3)）'), { x: 'Re(t²)', y: 'Im(t²)' })
+check('宣言の無い行', [declaredNames('陰関数'), declaredNames(undefined)], [null, null])
+check('軸の共通の呼び名', [sharedNames([c3, { x: 'Re x' }])?.w, sharedNames([c3, { x: 'Re t' }]), sharedNames([c3, null]), sharedNames([])], ['Im y', null, null, null])
 check('虚部の呼び名', ['x', 'w', 'w2', 'w3', 'w4'].map(partName), ['x', 'Im x', 'Im y', 'Im z', 'w₄'])
 // 入れ直しても同じ
 check('入れて外して入れて外す', complexCoordsOff(complexCoordsOn(off)!, false, 3)!.dims, 3)

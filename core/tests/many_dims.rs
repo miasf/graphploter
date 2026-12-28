@@ -815,3 +815,32 @@ fn products_of_many_factors_are_drawn_factor_by_factor() {
     let same = page(&["@sum(k,1,3) (x+y+k*w)=3x+3y+6w"]).dims(3).kind().unwrap();
     assert!(same.contains("成り立つ（真）"), "{same}");
 }
+
+/// $x_4=\cdots=x_{100}=a$ は、残りの座標をまとめて a にした所で切る行。$\sum x_j^2=1$ の切り口は半径 $\sqrt{1-97a^2}$ の球面
+#[test]
+fn many_coordinates_are_cut_at_one_value() {
+    let tie = "x_4=…=x_100=a";
+    let at = |row: &str, a: f64| page(&[tie, row]).dims(3).param("a", a);
+    for a in [0.0, 0.05, 0.1] {
+        let s = at("@sum(j,1,100) x_(j)^(2)=1", a).draw();
+        let r = (1.0 - 97.0 * a * a).sqrt();
+        for k in 0..3 {
+            near("球の半径", s.hi[k], r, 0.02);
+            near("球の半径", s.lo[k], -r, 0.02);
+        }
+    }
+    // 97 × 0.11² > 1 なら空
+    assert_eq!(at("@sum(j,1,100) x_(j)^(2)=1", 0.11).draw().drawn, 0);
+    let kind = at("@sum(j,1,100) x_(j)^(2)=1", 0.1).kind().unwrap();
+    assert!(kind.contains("x₄ = … = x₁₀₀ = a") && !kind.contains("残りの"), "{kind}");
+    // 宣言 x ∈ ℝ¹⁰⁰ のある |x| = 1 も同じ
+    let s = page(&["x∈ℝ^(100)", tie, "abs(x)=1"]).dims(3).param("a", 0.1).draw();
+    near("|x| = 1", s.hi[0], 0.03f64.sqrt(), 0.02);
+    // 切る番号が一部なら、残りは今までどおり 0（x₄ = x₅ = 0.5 なら 半径² = 1/2）
+    let s = page(&["x_4=…=x_5=0.5", "@sum(j,1,12) x_(j)^(2)=1"]).dims(3).draw();
+    near("一部", s.hi[0], 0.5f64.sqrt(), 0.02);
+    // 値の無い文字は、いつもの案内
+    assert!(page(&[tie]).kind().unwrap_err().contains("変数 'a'"));
+    // 番号の飛んだ並び・切る行の無い一覧は、今までどおり
+    assert!(page(&["x_4=x_6=…=x_10=a"]).param("a", 1.0).kind().is_err());
+}

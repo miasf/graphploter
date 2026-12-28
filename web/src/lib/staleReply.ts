@@ -22,6 +22,8 @@ export function staleError(error: string, asked: { params: object; definitions: 
  * 書いてある行を全部計算し直すために、文字だけで広めに見分ける（違う行を計算し直しても、答えは変わらない）
  */
 export function writesName(latex: string, name: string): boolean {
+  // x_4=⋯=x_{100}=a（番号の座標を切る行）は、番号の付いた x か |x| を書いた行に効く
+  if (name.startsWith('x_tied')) return writesName(latex, 'x')
   const m = /^([A-Za-z])(\d*)$/.exec(name)
   if (!m) return latex.includes(name.replace(/^(?:hat|vec|bar|tilde)_/, '').replace(/^(\w{2,}?)\d+$/, '$1'))
   const letters = latex.replace(/\\[A-Za-z]+/g, ' ')

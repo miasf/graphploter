@@ -1332,6 +1332,9 @@ export function viewDefinitionName(source: string): string | null {
   if (point) return plainName(point[1]) + (point[2] ?? '')
   // 番号の座標の宣言 x∈ℝ^(n)・(x_1,…,x_n)∈ℝ^(n)（core/src/numbered.rs）
   if (/^(?:x|\(x_1,[^=∈]*\))∈(?:ℝ\^\(?\w+\)?|\[-∞,∞\](?:×\[-∞,∞\])+)$/.test(text.replace(/\s+/g, ''))) return 'x'
+  // 番号の座標をまとめて切る行 x_4=…=x_100=a（core/src/numbered.rs の Tie）
+  const tied = /^x_(\d+)=(?:x_\d+=)*…=x_\d+=[^=<>≤≥,…]+$/.exec(text.replace(/\s+/g, ''))
+  if (tied) return `x_tied${tied[1]}`
   // 空間と写像（文書 37 の LN5。core/src/space.rs）
   const space = spaceDefinition(text)
   if (space) return space

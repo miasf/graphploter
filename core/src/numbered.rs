@@ -405,6 +405,64 @@ struct Wide {
     drawn: Vec<usize>,
     /// 0 に固定した番号があるか（番号を 1 つずつ書いた行は、書いた番号を全部割り当てる）
     fixed: bool,
+    /// ほかの行 $x_4=\cdots=x_{100}=a$ で値を決めた番号
+    ties: Vec<Tie>,
+}
+
+/// まとめて 1 つの値にした番号 $x_4=\cdots=x_{100}=a$
+#[derive(Clone)]
+struct Tie {
+    from: usize,
+    to: usize,
+    value: String,
+}
+
+impl Tie {
+    /// 画面へ渡す、この行の決める名前（web の views/viewNames.ts と同じ）
+    fn name(&self) -> String {
+        format!("x_tied{}", self.from)
+    }
+    fn holds(&self, k: usize) -> bool {
+        (self.from..=self.to).contains(&k)
+    }
+    fn face(&self) -> String {
+        let value = self.value.trim();
+        let name = value.chars().next().is_some_and(char::is_alphabetic) && value.chars().all(|c| c.is_alphanumeric() || c == '_');
+        format!("x{} = … = x{} = {}", subscript(self.from), subscript(self.to), if name { crate::expand::screen_name(value) } else { value.to_string() })
+    }
+}
+
+/// 行 $x_4=x_5=\cdots=x_{100}=a$（… を 1 つ書いたものだけ。右の値に番号の x は無い）
+fn tie(line: &str) -> Option<Tie> {
+    if !line.contains('…') || !line.trim_start().starts_with('x') {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let (mut k, mut at, mut dots) = (0, Vec::new(), None);
+    loop {
+        match s.tok(k) {
+            Some(Tok::Ellipsis) if dots.is_none() && !at.is_empty() => dots = Some(at.len()),
+            Some(Tok::Var(v)) => match numbered(v) {
+                Some(j) => at.push(j),
+                None => break,
+            },
+            _ => break,
+        }
+        if s.tok(k + 1) != Some(&Tok::Rel(crate::parser::Rel::Eq)) {
+            return None;
+        }
+        k += 2;
+    }
+    let (from, to, d) = (*at.first()?, *at.last()?, dots?);
+    // … の後ろは終わりの番号 1 つ、前は続きの番号
+    let steps = d + 1 == at.len() && at[..d].iter().enumerate().all(|(i, j)| *j == from + i) && from >= 1 && to >= from + d && to <= MAX_NUMBER;
+    let value = s.from(k);
+    let free = Scan::new(&value)?.names().iter().all(|n| n != "x" && numbered(n).is_none() && coord_index(n).is_none());
+    (steps && free && !value.trim().is_empty() && !value.contains(['=', '<', '>', '≤', '≥', ',', '…'])).then_some(Tie { from, to, value })
+}
+
+fn ties(lines: &[&str]) -> Vec<Tie> {
+    lines.iter().filter_map(|l| tie(l)).collect()
 }
 
 /// いちばん大きい番号の上限（これより大きい番号の行は、今までどおり描けない）
@@ -412,11 +470,11 @@ const MAX_NUMBER: usize = 1000;
 
 /// 行 `text` の割り当て。番号を 1 つずつ書いた行 $x_1^2+x_{100}^2=1$ は、書いた番号だけを座標にする（ほかの番号は式に無いので自由）。
 /// 和 $\sum_{j=1}^{100}x_j^2=1$ は、書いた番号と小さいほうから、今の次元の分だけを座標にして、残りは 0 で切る
-fn wide(text: &str, top: usize, params: &Params, space: &Space) -> Option<Wide> {
+fn wide(text: &str, top: usize, params: &Params, space: &Space, ties: Vec<Tie>, whole_vector: bool) -> Option<Wide> {
     let filled = filled(text, &["x"]).unwrap_or_else(|| text.into());
     let s = Scan::new(&filled)?;
     let mut written: Vec<usize> = s.names().iter().filter_map(|v| numbered(v)).collect();
-    let mut ranged = false;
+    let mut ranged = whole_vector;
     for k in 0..s.len_tokens() {
         if s.tok(k) == Some(&Tok::Var("x".into())) && s.tok(k + 1) == Some(&Tok::Sub) {
             // x_(100) は番号、x_(j) は動く番号
@@ -432,34 +490,40 @@ fn wide(text: &str, top: usize, params: &Params, space: &Space) -> Option<Wide> 
     if size > MAX_NUMBER || written.len() > most_dims() {
         return None;
     }
-    let mut drawn = written;
+    let tied = |k: &usize| ties.iter().any(|t| t.holds(*k));
+    let mut drawn: Vec<usize> = written.into_iter().filter(|k| !tied(k)).collect();
     if ranged {
         let want = space.dims.clamp(3, most_dims()).max(drawn.len());
         for k in 1..=size {
             if drawn.len() >= want {
                 break;
             }
-            if !drawn.contains(&k) {
+            if !drawn.contains(&k) && !tied(&k) {
                 drawn.push(k);
             }
         }
         drawn.sort_unstable();
     }
-    Some(Wide { size, fixed: ranged && drawn.len() < size, drawn })
+    let left = (1..=size).filter(|k| !tied(k)).count();
+    Some(Wide { size, fixed: ranged && drawn.len() < left, drawn, ties })
 }
 
 /// 割り当ての文「x₁ = x, x₁₀₀ = y」
 fn wide_note(w: &Wide) -> String {
     let one = |(a, k): (usize, &usize)| format!("x{} = {}", subscript(*k), shown(a));
     let list = w.drawn.iter().enumerate().map(one).collect::<Vec<_>>().join(", ");
-    let rest = if !w.fixed {
+    let tied: String = w.ties.iter().map(|t| format!("。{}（ほかの行の条件）", t.face())).collect();
+    let left = (1..=w.size).filter(|k| !w.drawn.contains(k) && !w.ties.iter().any(|t| t.holds(*k))).count();
+    let rest = if !w.fixed && !w.ties.is_empty() {
+        String::new()
+    } else if !w.fixed {
         "。ほかの番号は式に無いので、どの値でも同じ形です".to_string()
     } else if w.drawn.len() != MAX_DIMS && w.drawn.len() < crate::many_axes::MOST {
-        format!("。残りの {} 個の座標は 0（そこで切った断面）。次元を上げると、動かせる座標が増えます", w.size - w.drawn.len())
+        format!("。残りの {} 個の座標は 0（そこで切った断面）。次元を上げると、動かせる座標が増えます", left)
     } else {
-        format!("。残りの {} 個の座標は 0（そこで切った断面）", w.size - w.drawn.len())
+        format!("。残りの {} 個の座標は 0（そこで切った断面）", left)
     };
-    format!("座標を番号で読みました: {list}{rest}")
+    format!("座標を番号で読みました: {list}{tied}{rest}")
 }
 
 /// 読み替えた文 `text` を、座標のベクトルを入れて読む
@@ -472,11 +536,15 @@ fn compiled_with(text: &str, n: Option<usize>, wide: Option<&Wide>, params: &Par
     let opened = opened(&filled, n, params).unwrap_or(filled);
     let replaced = hidden(&opened).ok_or("内部エラー: 番号の座標")?;
     let vector: Vec<Expr> = match wide {
-        Some(w) => (1..=w.size).map(|k| w.drawn.iter().position(|d| *d == k).map_or(Expr::Num(0.0), |a| Expr::Var(coord_name(a)))).collect(),
+        Some(w) => (1..=w.size).map(|k| {
+                let tied = || w.ties.iter().find(|t| t.holds(k)).and_then(|t| crate::parser::parse(&t.value).ok());
+                w.drawn.iter().position(|d| *d == k).map_or_else(|| tied().unwrap_or(Expr::Num(0.0)), |a| Expr::Var(coord_name(a)))
+            }).collect(),
         None => (0..n.unwrap_or(most_dims())).map(|k| Expr::Var(coord_name(k))).collect(),
     };
     let _held = crate::expand::with_value(HIDDEN, Expr::Tuple(vector));
     crate::expand::note_used("x");
+    wide.iter().flat_map(|w| &w.ties).for_each(|t| crate::expand::note_used(&t.name()));
     read(&replaced).map_err(|e| {
         // 「w2 を使うには、次元を 5 以上に…」は、書いた番号で
         let named = e.split_once(" を使うには").and_then(|(v, _)| coord_index(v)).filter(|k| *k >= 3);
@@ -521,7 +589,7 @@ fn explain(n: usize) {
 }
 
 /// 宣言のある行の、今までの道より先の読み（$\lvert x\rvert=1$ を x = ±1 と読まない）。宣言が無いか、x だけの行でなければ None
-pub(crate) fn declared(source: &str, params: &Params, read: &dyn Fn(&str) -> Result<Plot, String>) -> Option<Result<Plot, String>> {
+pub(crate) fn declared(source: &str, params: &Params, space: &Space, read: &dyn Fn(&str) -> Result<Plot, String>) -> Option<Result<Plot, String>> {
     if !source.contains('x') || source.contains(HIDDEN) || declaration(source, params).is_some() {
         return None;
     }
@@ -534,13 +602,19 @@ pub(crate) fn declared(source: &str, params: &Params, read: &dyn Fn(&str) -> Res
     };
     let s = Scan::new(&text)?;
     uses(&s).filter(|u| u.numbered || u.vector)?;
-    if taken(source, &lines, params) {
+    if taken(source, &lines, params) || tie(source).is_some() {
         return None;
     }
     let n = match n {
         Ok(n) => n,
         Err(e) => return Some(Err(e)),
     };
+    let cut = ties(&lines);
+    if !cut.is_empty() {
+        if let Some(w) = wide(&text, n, params, space, cut, true) {
+            return Some(compiled_with(&text, None, Some(&w), params, read).inspect(|_| crate::expand::add_note(&wide_note(&w))));
+        }
+    }
     for (name, _) in params.iter().filter(|(k, _)| lines.iter().any(|l| declaration(l, params).is_some() && squeezed(l).ends_with(&format!("^({k})")))) {
         crate::expand::note_params(&[name.clone()]);
     }
@@ -833,6 +907,16 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
         }
         return Ok(Plot::Multi(Vec::new()));
     }
+    if let Some(t) = tie(source).filter(|_| !taken(source, &lines, params)) {
+        let names = Scan::new(&t.value).map(|s| s.names()).unwrap_or_default();
+        if let Some(n) = names.iter().find(|n| !params.contains_key(*n) && !crate::expand::is_defined(n)) {
+            return Err(format!("変数 '{n}' はここでは使えません（パラメータとして定義してください）"));
+        }
+        crate::expand::note_params(&names);
+        crate::expand::mark_def_line(&t.name(), None);
+        crate::expand::set_kind(format!("{}（番号の座標 x₁, x₂, … を使う行を、ここで切ります）", t.face()));
+        return Ok(Plot::Multi(Vec::new()));
+    }
     let Some(u) = Scan::new(source).and_then(|s| uses(&s)).filter(|u| u.numbered) else { return Err(err) };
     if taken(source, &lines, params) {
         return Err(err);
@@ -849,9 +933,17 @@ pub(crate) fn settle(source: &str, params: &Params, space: &Space, err: String, 
         return Err("番号の動く範囲が決まっていません（x ∈ ℝ^4 のような行を足すか、1 ≤ j ≤ 4 のように書いてください）".into());
     }
     let index = |e: &str| e.split_once(" 番目の成分").and_then(|(l, _)| l.rsplit(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok()).filter(|k| *k > most_dims());
+    let cut = ties(&lines);
+    if !cut.is_empty() {
+        if let Some(w) = wide(source, top(source, params), params, space, cut, false) {
+            let plot = compiled_with(source, None, Some(&w), params, read)?;
+            crate::expand::add_note(&wide_note(&w));
+            return Ok(plot);
+        }
+    }
     let first = compiled(source, None, params, read);
     // 次元の上限より大きい番号
-    if let Some(w) = first.as_ref().err().and_then(|e| index(e)).and_then(|k| wide(source, k.max(top(source, params)), params, space)) {
+    if let Some(w) = first.as_ref().err().and_then(|e| index(e)).and_then(|k| wide(source, k.max(top(source, params)), params, space, Vec::new(), false)) {
         let plot = compiled_with(source, None, Some(&w), params, read)?;
         crate::expand::add_note(&wide_note(&w));
         return Ok(plot);

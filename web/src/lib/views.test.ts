@@ -112,6 +112,9 @@ const names: [string, string | null][] = [
   [String.raw`x\in\mathbb{R}^5`, 'x'],
   [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
   [String.raw`x\in\mathbb{R}^3`, 'x'],
+  [String.raw`x_4=\cdots=x_{100}=a`, 'x_tied4'],
+  [String.raw`x_4=x_5=\cdots=x_{9}=0.1`, 'x_tied4'],
+  [String.raw`x_4=x_5`, null],
   [String.raw`x\in\mathbb{R}`, null],
   [String.raw`(1,2)\in\mathbb R^2`, null],
 ]
