@@ -29,7 +29,7 @@ check('1 変数', isOpenTable(cases('f(x)', '1&x>0', '0&x\\le0')), false)
 const row = (latex: string, more: Partial<PlotItem> = {}) => ({ latex, ...more }) as PlotItem
 check('入れた行は、誤りでも戻せる', hasTruthForms(row('f(x,y)=x+y', { view: { tf: true }, error: '…' })), true)
 check('ふつうの関数', hasTruthForms(row('f(x,y)=x+y')), false)
-check('スライダー', hasTruthForms(row('a=1', { param: 'a' })), false)
+check('スライダー', hasTruthForms(row('a=1', { param: { name: 'a', re: 1, im: 0 } })), false)
 check('選んだマス', [pickCell(1, 6), pickCell(3, 0)], [{ tfpick: 25 }, { tfpick: 3 }])
 
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
