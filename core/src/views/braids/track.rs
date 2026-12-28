@@ -769,16 +769,27 @@ fn look(part: &Part, from: f64, to: f64) -> (f64, Kind) {
     };
     if v.is_finite() && touch(at) {
         let t = settle(part, at, touch);
+        // 1 本ずつは √ε ほどずれて求まるので、m 本の平均から、P の m − 1 階の微分の根（重ならない根）へ寄せる
         let middle = roots(&part.at_time(t), None).map_or(ZERO, |z| {
-            let (_, i, j) = closest(&z);
-            0.5 * (z[i] + z[j])
+            let (_, i, _) = closest(&z);
+            let near: Vec<C> = z.iter().copied().filter(|w| (w - z[i]).norm() < 1e-3 * scale).collect();
+            let middle = near.iter().sum::<C>() / near.len() as f64;
+            let mut a = part.at_time(t);
+            for _ in 1..near.len() {
+                a = a.iter().enumerate().skip(1).map(|(k, c)| c * k as f64).collect();
+            }
+            let better = (0..4).fold(middle, |z, _| {
+                let (p, dp) = a.iter().rev().fold((ZERO, ZERO), |(p, dp), c| (p * z + c, dp * z + p));
+                z - p / dp
+            });
+            if (better - middle).norm() < 1e-3 * scale { better } else { middle }
         });
         return (t, Kind::Merge(middle));
     }
     // 幅のとても狭い間に、係数が大きく変わる
     let (a, b) = (part.at(from), part.at(to));
     if to - from <= 1e-4 * total && a.iter().zip(&b).any(|(a, b)| (a - b).norm() > 1e-2 * size) {
-        return (part.time(0.5 * (from + to)), Kind::Jump);
+        return (settle(part, 0.5 * (from + to), |s| (from..=to).contains(&s)), Kind::Jump);
     }
     (part.time(at), Kind::Unsure)
 }

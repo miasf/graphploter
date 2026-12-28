@@ -557,6 +557,12 @@ fn plain(v: f64) -> Option<String> {
     Some(over(if p == 1.0 { "π".into() } else { format!("{p}π") }, q))
 }
 
+/// 小数点以下 9 桁に丸めた数が、分母の小さい分数なら、その文
+fn near_plain(v: f64) -> Option<String> {
+    let (p, q) = (1..=60).map(|q| ((v * q as f64).round(), q)).find(|(p, q)| (v - p / *q as f64).abs() <= 2e-9)?;
+    plain(p / q as f64)
+}
+
 fn number(v: f64) -> String {
     plain(v).unwrap_or_else(|| crate::limit::number_text(v))
 }
@@ -567,9 +573,14 @@ fn told(v: f64) -> String {
 }
 
 fn complex(z: C, scale: f64) -> String {
-    let clean = |x: f64| if x.abs() < 1e-7 * scale { 0.0 } else { (x * 1e6 / scale).round() * scale / 1e6 };
+    let clean = |x: f64| if x.abs() < 1e-9 * scale { 0.0 } else { (x * 1e9).round() / 1e9 };
     let (a, b) = (clean(z.re), clean(z.im));
-    let imaginary = |b: f64| if b == 1.0 { "i".to_string() } else { format!("{}i", number(b)) };
+    let number = |v: f64| near_plain(v).unwrap_or_else(|| number(v));
+    let imaginary = |b: f64| match number(b) {
+        t if t == "1" => "i".to_string(),
+        t if t.contains('/') => format!("({t})i"),
+        t => format!("{t}i"),
+    };
     match (a == 0.0, b == 0.0) {
         (_, true) => number(a),
         (true, _) if b < 0.0 => format!("−{}", imaginary(-b)),
@@ -604,6 +615,14 @@ fn cycle_text(p: &[usize]) -> String {
         return "恒等置換".into();
     }
     c.iter().map(|c| format!("({})", c.iter().map(|k| (k + 1).to_string()).collect::<Vec<_>>().join(" "))).collect()
+}
+
+/// 「(1 3 2)、3 周で元に戻る」
+fn told_cycles(p: &[usize], unit: &str) -> String {
+    match turns(p) {
+        1 => "は恒等置換（入れ替わらない）".into(),
+        n => format!(" {}、{n} {unit}元に戻る", cycle_text(p)),
+    }
 }
 
 /// 何回くり返すと元に戻るか（巡回の長さの最小公倍数）
@@ -895,7 +914,7 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
                 s.note(numbering(r, &w));
             }
             Some(p) if r.word => {
-                s.kind = format!("{title}: 置換 {}、{} 回くり返すと元に戻る", cycle_text(p), turns(p));
+                s.kind = format!("{title}: 置換{}", told_cycles(p, "回くり返すと"));
                 s.note(numbering(r, &w));
             }
             Some(p) => {
@@ -904,11 +923,11 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
                 match one {
                     Some(q) => {
                         let more = if m > 1 { format!("。この範囲は {m} 周で、合わせて {}", cycle_text(p)) } else { String::new() };
-                        s.kind = format!("{title}: 一周の置換 {}、{} 周で元に戻る{more}", cycle_text(&q), turns(&q));
+                        s.kind = format!("{title}: 一周の置換{}{more}", told_cycles(&q, "周で"));
                         s.note(numbering(r, &w));
                     }
                     None => {
-                        s.kind = format!("{title}: 置換 {}、{} 周で元に戻る", cycle_text(p), turns(p));
+                        s.kind = format!("{title}: 置換{}", told_cycles(p, "周で"));
                         s.note(numbering(r, &w));
                     }
                 }
@@ -922,7 +941,8 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
                 let at = if steady { "いつも同じ".to_string() } else { format!("{place}{} {} の {} 番と {} 番", r.name, told(t), i + 1, j + 1) };
                 s.note(format!("いちばん近づいた 2 本の距離は {}（{at}）", told((dist * 1e12).round() / 1e12)));
             }
-            _ => s.note("いちばん近づいた 2 本の距離は 0 か、決まりません"),
+            _ if w.stops.iter().any(|x| matches!(x.kind, Kind::Merge(_))) => s.note("いちばん近づいた 2 本の距離は 0（重なる）"),
+            _ => s.note("いちばん近づいた 2 本の距離は、この道では決まりません"),
         }
         // 3 行目: 続けた値の式・逆向き・道ごとの置換
         if r.word {
@@ -945,8 +965,8 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
 
 /// 番号の付け方の文
 fn numbering(r: &Reading, w: &Walk) -> String {
-    let t = if r.word { "道の始め".to_string() } else { format!("{} = {}", r.name, number(w.samples[0].t)) };
-    format!("番号は、{t} の根を、根の平均から見た向きの順に 1 から付けた。(1 2) は、1 番が 2 番の始めの位置へ行くこと。どの刻みでも、根の動きは次の根までの距離の 1/4 より小さい")
+    let t = if r.word { "道の始めの点".to_string() } else { format!("{} = {} ", r.name, number(w.samples[0].t)) };
+    format!("番号は、{t}の根を、根の平均から見た向きの順に 1 から付けた。(1 2) は、1 番が 2 番の始めの位置へ行くこと。どの刻みでも、根の動きは次の根までの距離の 1/4 より小さい")
 }
 
 /// 範囲が m 周のときの、1 周の置換
@@ -959,7 +979,12 @@ fn single_turn(part: &Part, w: &Walk, start: &[C], m: usize) -> Option<Vec<usize
 /// 道ごとの置換と、逆の順に回ったときの置換
 fn orders(row: &Row, r: &Reading, start: &[C], whole: Option<&[usize]>) -> String {
     let each: Vec<Option<Vec<usize>>> = r.loops.iter().map(|l| around(row, &l.forward, start)).collect();
-    let told: Vec<String> = r.loops.iter().zip(&each).map(|(l, p)| format!("{} だけなら {}", l.label, p.as_ref().map_or("決まらない".into(), |p| cycle_text(p)))).collect();
+    let alone = |l: &Loop, p: &Option<Vec<usize>>| match p {
+        Some(p) => format!("{} だけなら {}", l.label, cycle_text(p)),
+        None if !same_roots(&l.forward.at_time(l.forward.from), &l.forward.at_time(l.forward.to)) => format!("{} だけでは閉じた道でない", l.label),
+        None => format!("{} だけの置換は決まらない", l.label),
+    };
+    let told: Vec<String> = r.loops.iter().zip(&each).map(|(l, p)| alone(l, p)).collect();
     let compose = |order: &[(usize, bool)]| -> Option<Vec<usize>> {
         order.iter().try_fold((0..start.len()).collect::<Vec<_>>(), |p, (k, back)| {
             let q = each[*k].as_ref()?;
