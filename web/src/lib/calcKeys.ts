@@ -669,9 +669,9 @@ export const MATRIX_ROWS: CalcKey[][] = [
 /** 「行列」のタブの「外積代数」の頁（文書 40 の EA1〜EA6）。1・2 段目は外積、3 段目は幾何積（クリフォード代数）。定理や例の全文はサンプルの欄「外積代数」 */
 export const EXTERIOR_KEYS: CalcKey[][] = [
   [
-    key('∧', '\\wedge', '外積（ベクトルどうし。文どうしなら「かつ」）'),
+    { ...key('∧', '\\wedge', '外積（ベクトルどうし。文どうしなら「かつ」）。長押しで、2 本が張る平行四辺形の面積 |u ∧ v|・同じ面積を集合で書いた形・媒介変数の面の面積'), variants: ['\\left|#?\\wedge#?\\right|', '\\operatorname{area}\\left(\\left\\{s#?+t#?\\mid0\\le s\\le1,0\\le t\\le1\\right\\}\\right)', '\\int_0^{2\\pi}\\int_0^{2\\pi}\\left|\\sigma_s\\wedge\\sigma_t\\right|\\,ds\\,dt'] },
     { ...key('e₁∧e₂', 'e_1\\wedge e_2', '基本のベクトルの外積（大きさ 1 の、向きのある面）。長押しで、2 本の外積 1 つに戻せるか・直角な 2 本に戻せるか・2 つの外積の和に書けるか'), variants: ['\\exists u,v,\\ #?=u\\wedge v', '\\exists u,v,\\ #?=u\\wedge v\\land u\\cdot v=0', '\\exists u,v,w,z,\\ #?=u\\wedge v+w\\wedge z'] },
-    { ...key('⋀vᵢ', '\\bigwedge_{i=1}^{#?}v_i', '番号で並べた外積 v₁ ∧ v₂ ∧ ⋯（v_i の行が要る）。長押しで、列を 2 本ずつ選んだ小さな行列式の積の和 det A_S det B_S'), variants: ['\\sum_{S}\\det A_S\\det B_S', '\\sum_{1\\le i<j\\le n}\\det A_{ij}\\det B_{ij}'] },
+    { ...key('⋀vᵢ', '\\bigwedge_{i=1}^{#?}v_i', '番号で並べた外積 v₁ ∧ v₂ ∧ ⋯（v_i の行が要る）。長押しで、列を 2 本ずつ選んだ小さな行列式の積の和 det A_S det B_S・長方形の行列が面積や体積を何倍にするか'), variants: ['\\sqrt{\\sum_{S}\\left(\\det A_S\\right)^2}', '\\sum_{S}\\det A_S\\det B_S', '\\sum_{1\\le i<j\\le n}\\det A_{ij}\\det B_{ij}'] },
     key('Λ²T', '\\left(\\Lambda^{2}T\\right)\\left(#?\\right)', '写像 T を面に働かせる (Λ²T)(u ∧ v) = Tu ∧ Tv'),
     { ...key('dim Λᵏ', '\\dim\\Lambda^{#?}\\left(\\mathbb{R}^{#?}\\right)', 'k 本の外積の空間の次元 = 二項係数（長押しで、2 次の小行列式の表の階数 rank Λ²A・大きさ n の行列 K_n の、k 次の小さな行列式の和 tr ΛᵏK_n・次数が文字の元 α ∈ ΛᵖV）'), variants: ['\\operatorname{rank}\\Lambda^{2}A', '\\operatorname{tr}\\Lambda^{k}K_n', '\\forall\\alpha\\in\\Lambda^{p}V,\\ '] },
   ],

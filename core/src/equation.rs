@@ -234,6 +234,18 @@ impl Space {
         }
     }
 
+    /// 見る向き（行の回転と、世界の回転）の行列。平行移動・透視は入れない。軸が多くて全部の行の無い世界（[`crate::many_axes`]）では None
+    pub(crate) fn turn(&self) -> Option<Vec<Vec<f64>>> {
+        if self.dims > crate::many_axes::DENSE {
+            return None;
+        }
+        let m = self.rotation_matrix();
+        let own: Vec<Vec<f64>> = (0..self.dims).map(|k| self.view_row(k, &m).1).collect();
+        let world = WORLD.with(|w| w.borrow().as_ref().map(|w| w.turn.clone()));
+        let Some(w) = world else { return Some(own) };
+        Some((0..self.dims).map(|a| (0..self.dims).map(|j| (0..self.dims).map(|k| w.get(a).and_then(|r| r.get(k)).copied().unwrap_or(f64::from(u8::from(a == k))) * own[k][j]).sum()).collect()).collect())
+    }
+
     /// [`World`] から見る射影: 行の回転 → 世界の回転 → 奥行き 1 つの透視（中心は原点）
     fn world_view(&self, w: &World) -> crate::mesh::View {
         if self.dims > crate::many_axes::DENSE {

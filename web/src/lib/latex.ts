@@ -2091,11 +2091,11 @@ class Converter {
     return ` @rnd(${nu},${mu},${new Converter(parts[0]).run().trim()}) `
   }
 
-  /** ハウスドルフ測度 \mathcal H^1(C)・\mathcal H^0(A)・\mathcal H^2(D) → {length}(C)・{count}(A)・{area}(D)（文書 41 の CG1）。括弧が続かなければ null */
+  /** ハウスドルフ測度 \mathcal H^1(C)・\mathcal H^0(A)・\mathcal H^2(D)・\mathcal H^3(K) → {length}(C)・{count}(A)・{area}(D)・{volume}(K)（文書 41 の CG1）。括弧が続かなければ null */
   private hausdorff(): string | null {
     const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
     const digit = sup?.filter((t) => !SPACES.has(t)) ?? []
-    const word = digit.length === 1 && !sub ? ({ 0: 'count', 1: 'length', 2: 'area' } as Record<string, string>)[digit[0]] : undefined
+    const word = digit.length === 1 && !sub ? ({ 0: 'count', 1: 'length', 2: 'area', 3: 'volume' } as Record<string, string>)[digit[0]] : undefined
     const args = word ? bracketSpan(this.toks, this.skipSpaces(k), ['(']) : null
     if (!word || !args) return null
     this.i = args.next
@@ -3636,6 +3636,17 @@ class Converter {
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
           return
+        }
+        // k 次元の体積 \operatorname{Vol}_2(P) は、\mathcal H^2(P) と同じ
+        if ((s === 'vol' || s === 'Vol') && this.peek() === '_') {
+          const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+          const digit = sub?.filter((t) => !SPACES.has(t)).join('') ?? ''
+          const args = !sup && /^[2-9]$/.test(digit) ? bracketSpan(this.toks, this.skipSpaces(k), ['(']) : null
+          if (args) {
+            this.i = args.next
+            this.out += ` {${({ 2: 'area', 3: 'volume' } as Record<string, string>)[digit] ?? `Vol_${digit}`}}(${setText(args.inner)}) `
+            return
+          }
         }
         // 体積の形式 \mathrm{vol}・\mathrm{vol}_g（文書 39 の WF4。集合の体積 \mathrm{vol}(V) は今までどおり）
         if (s === 'vol' && !['(', '\\left'].includes(this.peek() ?? '')) {
@@ -6112,6 +6123,9 @@ function formIntegrandEnd(toks: Token[], start: number): number | null {
   const term = (from: number) => {
     let depth = 0
     let [wedge, plain, any, named] = [false, false, false, false]
+    // 大きさ |σ_s∧σ_t|・‖σ_s∧σ_t‖ の中か（中の ∧ はベクトルの外積で、値は数。形式の ∧ ではない）
+    let sized = 0
+    const BARS = ['|', '\\|', '\\vert', '\\Vert', '\\lvert', '\\lVert', '\\rvert', '\\rVert']
     let k = from
     if (toks[k] === '-' || toks[k] === '+') k++
     for (; k < toks.length; k++) {
@@ -6120,15 +6134,17 @@ function formIntegrandEnd(toks: Token[], start: number): number | null {
         if (t === '\\right' && depth === 0) break
         depth += t === '\\left' ? 1 : -1
         k++
+        if (BARS.includes(toks[k])) sized += t === '\\left' ? 1 : -1
         continue
       }
+      if (BARS.includes(t)) sized += t.startsWith('\\l') || (!t.startsWith('\\r') && sized === 0) ? 1 : -1
       if (depth === 0 && (['+', '-', '=', ',', ';', '&', '\\\\', '\\ne', '\\approx'].includes(t) || RELATIONS.has(t) || INTEGRALS.has(t))) break
       if (['{', '(', '[', '\\{', '\\begin'].includes(t)) depth++
       else if (['}', ')', ']', '\\}', '\\end'].includes(t)) {
         if (depth === 0) break
         depth--
       }
-      if (t === '\\wedge' || t === '\\land') wedge = true
+      if ((t === '\\wedge' || t === '\\land') && sized <= 0) wedge = true
       const d = differentialAt(toks, k)
       if (d) {
         any = true

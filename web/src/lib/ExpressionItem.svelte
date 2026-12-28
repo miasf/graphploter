@@ -48,6 +48,7 @@
   import ViewSettings from './views/ViewSettings.svelte'
   import SightSettings from './views/SightSettings.svelte'
   import { hasSight, SIGHTS, sightName, sightOf } from './sight'
+  import SurfaceAreaSettings from './views/SurfaceAreaSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { readAsComplex } from './views/complexSet'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
@@ -3980,6 +3981,7 @@
           {/if}
 
           {@render hiddenColorRow()}
+          {#if item.params.length === 2 && !flatView}<SurfaceAreaSettings {item} {onView} />{/if}
           {@render drawModeRow()}
           {#if isSheets && drawMode === 'sheets'}
             <div class="sliders">

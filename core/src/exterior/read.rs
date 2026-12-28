@@ -1355,6 +1355,23 @@ impl<'a> Reader<'a> {
                 }
             }
             "tr" | "rank" => self.measure(op, t, at, end, env),
+            // 成分の微分・点での値は、式のままの塊（描く所が計算する）。`(@diff(s) (cos(s)))` の形だけ
+            "diff" | "at" if t.around(*at).first().is_none_or(|o| t.close(*o).is_none_or(|c| c >= end)) => {
+                let from = *at - 1;
+                let mut to = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)? + 1;
+                while op == "diff" && to < end {
+                    to = match t.tok(to) {
+                        Some(Tok::Op(o)) if o == "diff" => t.close(to + 1).filter(|e| *e < end).ok_or(Halt::Not)? + 1,
+                        Some(Tok::LParen) => {
+                            to = t.close(to).filter(|e| *e < end).ok_or(Halt::Not)? + 1;
+                            break;
+                        }
+                        _ => return Err(Halt::Not),
+                    };
+                }
+                *at = to;
+                self.whole_text(t, from, to, env)
+            }
             "eig" | "inv" | "diagonalize" | "jordan" | "ker" => self.beyond(op, t, at, end, env),
             "cdiff" => self.kronecker(t, at, end, env),
             "sumset" => match self.over_sets(t, at, end, env)? {

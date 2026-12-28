@@ -19,6 +19,7 @@ pub(crate) mod rings;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;
+mod areas;
 mod arith;
 mod axioms;
 mod basis;
@@ -3267,6 +3268,8 @@ fn plot_body(
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
     // 曲面の法線・主方向・平行移動（文書 30 の DF6。面を作った後に重ねる）
     let surface_view = Some(views::settings()).filter(|s| !poi_only && views::surface_geometry::wanted(s));
+    // 面積を座標面ごとの寄与に分けて塗る（⚙。[`areas::surface`]）
+    let area_view = Some(views::settings()).filter(|s| !poi_only && areas::surface::wanted(s));
     // 影の色分け（⚙「隠れた成分の値で色を付ける」）
     let hidden_color = views::settings().on("hiddenColor", false);
     // 色にする座標の番号と、色の範囲の半幅（軸の多い空間。無ければ、隠れた座標の 1 つ目・値のある範囲）
@@ -3794,6 +3797,12 @@ fn plot_body(
     }
     // 影の色分け: 4 成分以上の点の曲線・曲面・立体を、表示していない座標（1 つ目）の値の色で塗る（⚙「隠れた成分の値で色を付ける」）
     let hidden_colored = !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && hidden_color && color_by_hidden(&plot, &mut built, &space, color_axis, color_half);
+    if let Some(settings) = area_view.filter(|_| !flat && coord.is_none() && flags & FLAG_LOCAL == 0 && scene_out.is_none()) {
+        match paint_areas(&plot, &mut built, source, &settings, &ctx) {
+            Some(s) => scene_out = Some(s.pack(true)),
+            None => expand::add_note("座標面ごとの面積は、成分が 3 つ以上の、媒介変数 2 つの曲面で使えます"),
+        }
+    }
     // 範囲を決めた色は、写し直しても同じなので、形を覚えてよい（行の回転が変われば、画面が作り直す）
     let hidden_colored = hidden_colored && !steady_color;
     // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
@@ -9333,6 +9342,27 @@ fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom:
         P::Weierstrass(_) => true,
         _ => false,
     }
+}
+
+/// 媒介変数の曲面の頂点に、選んだ座標面の、面積への寄与の割合の色を付け、棒の表を返す（[`areas::surface`]）
+fn paint_areas(plot: &equation::Plot, b: &mut Built, source: &str, settings: &views::Settings, ctx: &Ctx) -> Option<scene::Scene> {
+    let equation::Plot::Surface { sets, vars } = plot else { return None };
+    let ([set], Some(shape)) = (&sets[..], b.shape.as_mut()) else { return None };
+    let (_, grid) = shape.grid.as_ref()?;
+    if grid.len() != 2 * (shape.points.len() / shape.dims.max(1)) {
+        return None;
+    }
+    let range = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1])];
+    let uv: Vec<[f64; 2]> = grid.chunks_exact(2).map(|g| [f64::from(g[0]) + range[0].0, f64::from(g[1]) + range[1].0]).collect();
+    let dom = ctx.dom;
+    let view = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1], dom.lo[2], dom.hi[2]];
+    let row = views::Row { source, params: ctx.params, space: ctx.space, view, flat: false, coarse: !ctx.refine, draw: true, settings };
+    let set = eval::ProgramSet::new(set);
+    let (values, scene) = areas::surface::paint(&areas::surface::Sheet { set: &set, range, vars: [vars[0].clone(), vars[1].clone()] }, &uv, &row)?;
+    shape.complex = values.iter().flat_map(|v| [if v.is_finite() { *v as f32 } else { 0.0 }, 0.0, 0.0]).collect();
+    b.value_range = Some((-1.0, 1.0));
+    scene.check().ok()?;
+    Some(scene)
 }
 
 /// 点の座標で決まる図形（影）の頂点に、表示していない座標（1 つ目）の回した後の値を付ける。付けられたら true

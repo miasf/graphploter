@@ -438,6 +438,10 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// どちらも $V=\mathbb R^4$・$\dim V$・$V^*$・$\Lambda^2T$ を読む。外積だけの記号（∧・⊗・Λ）がどこかにあれば外積を先に、無ければ空間を先に見る。
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 平行体の大きさ |u∧v|・曲面の E=σ_s·σ_s
+    if let Some(read) = crate::areas::open(src, rows, params) {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     // 大きい順の固有値 λ_1(H)・λ_{\min}(H)（文書 37 の LN8）
     if let Some(read) = crate::views::matrix_open::open(src, rows, params) {
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));

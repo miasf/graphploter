@@ -162,6 +162,28 @@ enum Fate {
     Fail(String),
 }
 
+/// 2 つの外積の元の内積 $\sum_Ix_Iy_I$（標準基底 $e_I$ が正規直交）を、係数の式の文に。`lines` は式の一覧の行。
+/// 外積の元と読めない・次元の合わないものは None
+pub(crate) fn paired(x: &str, y: &str, lines: &[String], params: &Params) -> Option<String> {
+    let sheet = Sheet::new(prepared(lines), params);
+    let (x, y) = (normal(x), normal(y));
+    let (field, dim) = setting(&sheet, &x);
+    let r = Reader::new(&sheet, field, dim);
+    let read = |t: &str| match r.text(t, &Env::new()) {
+        Ok(Value::Elem(e)) if !e.dual && field.p().is_none() && !e.is_degree(0) => Some(e),
+        _ => None,
+    };
+    let (p, q) = (read(&x)?, read(&y)?);
+    p.join(&q).ok()?;
+    let mut out: Vec<String> = Vec::new();
+    for (k, a) in &p.x.terms {
+        let Some(b) = q.x.terms.get(k) else { continue };
+        let (a, b) = (Style::Engine.coef(&r.s, a), Style::Engine.coef(&r.s, b));
+        out.push(if a == b { format!("({a})^(2)") } else { format!("({a})*({b})") });
+    }
+    Some(if out.is_empty() { "0".into() } else { out.join("+") })
+}
+
 /// 外積代数だけの記号のある文か（次元・双対・空間の名前だけの行は、文書 37 の空間の行でもある）
 pub(crate) fn strong(line: &str) -> bool {
     line.contains(['∧', '⊗']) || ["{Lambda}", "@wedgepow", "{ideal}", "{freealgebra}", "@gauss("].iter().any(|w| line.contains(w))
