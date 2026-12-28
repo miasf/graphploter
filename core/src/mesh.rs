@@ -4937,13 +4937,20 @@ pub(crate) fn nets_on_grid(
     let mut mesh = Mesh::default();
     for z in 0..dims[2] {
         for y in 0..dims[1] {
+            // 1 つ手前のセルの角の値（奥の 4 つは、次のセルの手前の 4 つ。CORNERS は番号の一番下の位が x）
+            let mut before: Option<[f32; 8]> = None;
             for x in 0..dims[0] {
                 let c = [x, y, z];
                 if !cell_ok(c) {
+                    before = None;
                     continue;
                 }
                 let corner = |d: [usize; 3]| [x + d[0], y + d[1], z + d[2]];
-                let corner_val: [f32; 8] = std::array::from_fn(|i| val(corner(CORNERS[i])));
+                let corner_val: [f32; 8] = match before {
+                    Some(v) => std::array::from_fn(|i| if i & 1 == 0 { v[i + 1] } else { val(corner(CORNERS[i])) }),
+                    None => std::array::from_fn(|i| val(corner(CORNERS[i]))),
+                };
+                before = Some(corner_val);
                 let corner_neg: [bool; 8] = corner_val.map(|v| v < 0.0);
                 let count = corner_neg.iter().filter(|&&b| b).count();
                 if count == 0 || count == 8 {
@@ -5368,7 +5375,7 @@ fn zero_in_box(prog: &Program, lo: [f64; 3], hi: [f64; 3], depth: usize, budget:
         return false;
     }
     *budget -= 1;
-    let boxes: Vec<Interval> = (0..3).map(|a| Interval::new(lo[a].min(hi[a]), lo[a].max(hi[a]))).collect();
+    let boxes: [Interval; 3] = [0, 1, 2].map(|a| Interval::new(lo[a].min(hi[a]), lo[a].max(hi[a])));
     if !prog.eval_interval(&boxes).may_contain_zero() {
         return false;
     }
@@ -5454,7 +5461,7 @@ fn tight_zero_box(
             return true;
         }
         *budget -= 1;
-        let boxes: Vec<Interval> = (0..3).map(|a| Interval::new(l[a], h[a])).collect();
+        let boxes: [Interval; 3] = [0, 1, 2].map(|a| Interval::new(l[a], h[a]));
         prog.eval_interval(&boxes).may_contain_zero()
     };
     if !may(lo, hi, budget) {
@@ -5511,9 +5518,11 @@ fn local_nets(
     let len = pts[0] * pts[1] * pts[2];
     let at = |q: [usize; 3]| q[0] + pts[0] * (q[1] + pts[1] * q[2]);
     let unat = |l: usize| [l % pts[0], (l / pts[0]) % pts[1], l / (pts[0] * pts[1])];
+    // 軸ごとの、格子の番号 → 座標
+    let axis: [Vec<f64>; 3] = [0, 1, 2].map(|a| (0..pts[a]).map(|q| lo[a] + q as f64 * s).collect());
     let point = |l: usize| {
         let q = unat(l);
-        [0, 1, 2].map(|a| lo[a] + q[a] as f64 * s)
+        [0, 1, 2].map(|a| axis[a][q[a]])
     };
     let mut vals = vec![f32::NAN; len];
     let mut sc = FieldScratch::default();
@@ -5570,45 +5579,51 @@ fn local_nets(
     }
     let ids: Vec<usize> = (0..len).filter(|&l| need[l]).collect();
     for part in ids.chunks(FIELD_CHUNK) {
-        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| part.iter().map(|&l| point(l)[a]).collect());
+        // 番号から座標へ戻す割り算は、点ごとに 1 回だけ
+        let mut cols: [Vec<f64>; 3] = [0; 3].map(|_| Vec::with_capacity(part.len()));
+        for &l in part {
+            for (col, x) in cols.iter_mut().zip(point(l)) {
+                col.push(x);
+            }
+        }
         let v = field_values_with(prog, combos, [&cols[0], &cols[1], &cols[2]], &mut sc);
         for (&l, &x) in part.iter().zip(v) {
             vals[l] = x as f32;
         }
     }
+    // 点 l と、番号が st 先の点で符号が変わるか（格子の端の先は、隣の列の点か、範囲の外。向きごとの端は呼ぶ側で見る）
     let changes = |l: usize, st: usize| {
-        let (f0, f1) = (vals[l], vals[l + st]);
-        f0.is_finite() && f1.is_finite() && (f0 < 0.0) != (f1 < 0.0)
+        let (f0, Some(&f1)) = (vals[l], vals.get(l + st)) else { return false };
+        (f0 < 0.0) != (f1 < 0.0) && f0.is_finite() && f1.is_finite()
     };
+    let strides = [1, pts[0], pts[0] * pts[1]];
     // 符号の変わる辺のうち、F = 0 になる点が無いもの（極など）を除く（[`refine_blocks`] と同じ）
     let mut sign_edges: Vec<SignEdge> = Vec::new();
     let mut sign_ids: Vec<usize> = Vec::new();
+    // 符号の変わる辺（点と向き）。ほとんどの点には無いので、割り算で番号を戻すのは変わる所だけ
+    let mut turning: Vec<(usize, usize, [usize; 3])> = Vec::new();
     for l in 0..len {
-        let p = unat(l);
-        for a in 0..3 {
-            if p[a] + 1 >= pts[a] {
-                continue;
-            }
-            let st = [1, pts[0], pts[0] * pts[1]][a];
-            if !changes(l, st) {
-                continue;
-            }
-            let (f0, f1) = (vals[l], vals[l + st]);
-            if p[a] >= 1 && p[a] + 2 < pts[a] {
-                let (fl, fr) = (vals[l - st], vals[l + 2 * st]);
-                let (sl, d, sr) = (f0 - fl, f1 - f0, fr - f1);
-                if sl * d > 0.0 && sr * d > 0.0 && d.abs() <= 4.0 * sl.abs().max(sr.abs()) {
-                    continue;
+        for (a, st) in strides.into_iter().enumerate() {
+            if changes(l, st) {
+                let p = unat(l);
+                if p[a] + 1 < pts[a] {
+                    turning.push((l, a, p));
                 }
             }
-            sign_edges.push(SignEdge {
-                p0: point(l),
-                p1: point(l + st),
-                f0: f0 as f64,
-                f1: f1 as f64,
-            });
-            sign_ids.push(3 * l + a);
         }
+    }
+    for &(l, a, p) in &turning {
+        let st = strides[a];
+        let (f0, f1) = (vals[l], vals[l + st]);
+        if p[a] >= 1 && p[a] + 2 < pts[a] {
+            let (fl, fr) = (vals[l - st], vals[l + 2 * st]);
+            let (sl, d, sr) = (f0 - fl, f1 - f0, fr - f1);
+            if sl * d > 0.0 && sr * d > 0.0 && d.abs() <= 4.0 * sl.abs().max(sr.abs()) {
+                continue;
+            }
+        }
+        sign_edges.push(SignEdge { p0: point(l), p1: point(l + st), f0: f0 as f64, f1: f1 as f64 });
+        sign_ids.push(3 * l + a);
     }
     let not_zero: crate::adaptive::HashSet<usize> = {
         let flags = false_crossings(
@@ -5623,19 +5638,10 @@ fn local_nets(
             .collect()
     };
     // 箱の外側の面の上で、曲面が横切る辺があるか
-    for l in 0..len {
-        let p = unat(l);
-        for a in 0..3 {
-            if p[a] + 1 >= pts[a] {
-                continue;
-            }
-            let on_face = (0..3).any(|b| b != a && (p[b] == 0 || p[b] + 1 == pts[b]));
-            if on_face
-                && changes(l, [1, pts[0], pts[0] * pts[1]][a])
-                && !not_zero.contains(&(3 * l + a))
-            {
-                return Err(());
-            }
+    for (l, a, p) in turning {
+        let on_face = (0..3).any(|b| b != a && (p[b] == 0 || p[b] + 1 == pts[b]));
+        if on_face && !not_zero.contains(&(3 * l + a)) {
+            return Err(());
         }
     }
     let cross = |p: [usize; 3], a: usize| -> Option<(f64, bool)> {
@@ -5993,15 +5999,14 @@ fn refine_blocks(
         let mut sign_edges: Vec<SignEdge> = Vec::new();
         let mut sign_ids: Vec<usize> = Vec::new();
         let point = |q: [u32; 3]| [0, 1, 2].map(|a| coord_q(q, a));
+        let strides = [1, pts[0], pts[0] * pts[1]];
         for (&l, &pq) in list.iter().zip(&list_q) {
             let p = pq.map(|v| v as usize);
-            for a in 0..3 {
-                if p[a] + 1 >= pts[a] {
-                    continue;
-                }
-                let st = [1, pts[0], pts[0] * pts[1]][a];
-                let (f0, f1) = (vals[l], vals[l + st]);
-                if !f0.is_finite() || !f1.is_finite() || (f0 < 0.0) == (f1 < 0.0) {
+            let f0 = vals[l];
+            for (a, st) in strides.into_iter().enumerate() {
+                // ほとんどの辺は符号が変わらないので、それを先に見る（格子の端の先は、隣の列の点か、範囲の外）
+                let Some(&f1) = vals.get(l + st) else { continue };
+                if (f0 < 0.0) == (f1 < 0.0) || !f0.is_finite() || !f1.is_finite() || p[a] + 1 >= pts[a] {
                     continue;
                 }
                 // なめらかに 0 を横切っているだけの辺は調べない（[`implicit_solid`] の 1'' と同じ判定）
