@@ -2893,7 +2893,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 
   | 書いたもの | 意味 |
   |---|---|
-  | `a\equiv b`、`a\equiv b\pmod{n}` | `a = b`、$\operatorname{mod}(a - b, n) = 0$（集合の条件の中でも: `\{(x,y)\mid x\equiv y\pmod{3},\ 0\le x,y\le5\}`） |
+  | `a\equiv b`、`a\equiv b\pmod{n}`（`a\equiv b\bmod n`・`a\equiv b\mod n` と書いても同じ。`a=b\bmod n` の `\bmod` は余り） | `a = b`、$\operatorname{mod}(a - b, n) = 0$（集合の条件の中でも: `\{(x,y)\mid x\equiv y\pmod{3},\ 0\le x,y\le5\}`） |
   | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ）。整数のべき・階乗・二項係数は余りを取りながら計算する（`5^{100}\bmod7` = 2、`100!\bmod101` = 100、`\binom{100}{50}\bmod7` = 4）。`3^{-1}\bmod11` = 4 は法の下の逆元（法と互いに素でなければ「逆元がありません」） |
   | `a\mid b`（集合の括弧の外）・`\divides` | $b$ が $a$ で割り切れる（整数。負の $a$ でもよく、$0\mid b$ は $b=0$ のときだけ）。行の全体が $3\mid12$ なら真偽。$\sum_{d\mid n}$・$\prod_{d\mid n}$ の $d$ は正の約数 |
   | `x\equiv1\pmod4,\ x\equiv2\pmod5`（`\begin{cases}` でも） | 1 つの合同式 $x\equiv17\pmod{20}$ にまとめて描く。`\lfloor x\rfloor=1,\ y=2`・`\operatorname{sgn}x=1,\ y=0` のような床・天井・符号の等式は、$1\le x<2$・$x>0$ に開く（`core/src/step_equations.rs`）。`\lfloor x\rfloor=1,\ \lfloor3x\rfloor=4` は $\frac43\le x<\frac53$ と書き添え、区間が重ならなければ「解がありません」。集合の条件の中の床・天井も同じ |
