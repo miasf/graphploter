@@ -94,6 +94,7 @@ pub mod selfsimilar;
 pub mod series;
 mod cut_curve;
 mod hidden_cuts;
+pub mod thin;
 mod holes;
 mod limit;
 mod limits_state;
@@ -10316,6 +10317,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             } else {
                 // 「または」「∂」のある集合では、条件が全部は成り立たない所にも面がある
                 let conds: Vec<Cond> = if scene.is_none() { cuts.iter().map(Cond::Below).collect() } else { Vec::new() };
+                thin::take_unsure();
                 b.inner = fit_to_shape(dom, ctx.implicit_resolution, &conds, |d| {
                     let m = system::region_faces_typed(cuts, strict, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref());
                     match &typing {
@@ -10323,6 +10325,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         _ => m,
                     }
                 });
+                if thin::take_unsure() {
+                    b.kind.push_str(thin::UNSURE_NOTE);
+                }
             }
             // 三角形が 1 つも残らなかった面（(x − 1)² < 0）の、頂点だけを残さない
             if b.inner.indices.is_empty() {

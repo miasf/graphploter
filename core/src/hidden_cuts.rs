@@ -276,7 +276,7 @@ fn refine(mesh: &mut Mesh, prog: &Program, seeds: &[usize]) {
 }
 
 /// 三角形を、割る辺の中点（`m[k]` は k 番目の辺の中点）で分けた三角形（向きは同じ）
-fn pieces(v: [u32; 3], m: [Option<u32>; 3]) -> Vec<[u32; 3]> {
+pub(crate) fn pieces(v: [u32; 3], m: [Option<u32>; 3]) -> Vec<[u32; 3]> {
     match m.iter().flatten().count() {
         0 => vec![v],
         3 => {

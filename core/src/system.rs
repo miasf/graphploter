@@ -897,7 +897,7 @@ pub fn values_of(prog: &Program) -> impl FnMut(&[[f64; 3]]) -> Vec<f64> + '_ {
 /// 辺 a → b（a が中、b が外）の上の境目の比 s（a から b へ）を、まとめて求める。
 /// 両端の値がどちらも有限なら、はさみうち法（イリノイ法。残った側の値を半分にして、片側だけが動き続けるのを防ぐ）、
 /// 外の端が NaN なら二分。全部の辺を 1 回ずつまとめて計算するのを `rounds` 回くり返し、中の側の端を返す
-fn edge_cuts(
+pub(crate) fn edge_cuts(
     ends: &[([f64; 3], [f64; 3], f64, f64)],
     value: &mut dyn FnMut(&[[f64; 3]]) -> Vec<f64>,
     rounds: usize,
@@ -1464,7 +1464,12 @@ pub fn region_faces_typed(
                 drop_off_surface(&mut m, g);
                 m
             }
-            _ => mesh::implicit_solid_opt(g, dom, n, &[], 0, refine),
+            _ => {
+                let mut m = mesh::implicit_solid_opt(g, dom, n, &[], 0, refine);
+                // 格子の間に落ちた細い管・薄いすき間・小さな島の面を足す（[`crate::thin`]）
+                crate::thin::complete(&mut m, g, dom, n);
+                m
+            }
         };
         for (j, other) in cuts.iter().enumerate() {
             if j != i {
@@ -1488,6 +1493,8 @@ pub fn region_faces_typed(
                     }
                     vals
                 };
+                // 三角形の内側だけに入る細い穴・すき間・島の点を、先に頂点にする
+                crate::thin::faces::split(&mut m, other, &mut inward, crate::thin::WORK);
                 trim_mesh(&mut m, &mut inward, 8);
             }
         }

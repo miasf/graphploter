@@ -7577,6 +7577,13 @@ impl Field {
         let refined_v = vs.len() != n + 1;
         let merge = clip.is_none() && (refined_u || refined_v);
         let full = |k: usize| g[k] <= 0.0 && also.iter().all(|v| v[k] <= 0.0);
+        // 升の間に落ちた細い穴・すき間・島のある升だけ、その点を頂点にして切ったもの（[`crate::thin::cap`]）に替える
+        let patch = if self.region && self.map.is_none() && !merge {
+            let cuts: Vec<&Program> = std::iter::once(&self.prog).chain(&self.also).collect();
+            crate::thin::cap::patch(&cuts, [&us, &vs], [ua, va, axis], pos, clip)
+        } else {
+            None
+        };
         let filled: Vec<bool> = if merge {
             (0..(mu - 1) * (mv - 1))
                 .map(|c| {
@@ -7593,6 +7600,9 @@ impl Field {
         for j in 0..mv - 1 {
             for i in 0..mu - 1 {
                 if merge && filled[j * (mu - 1) + i] {
+                    continue;
+                }
+                if patch.as_ref().is_some_and(|p| p.0.contains(&(i, j))) {
                     continue;
                 }
                 let (a, b, c, d) = (j * mu + i, j * mu + i + 1, (j + 1) * mu + i, (j + 1) * mu + i + 1);
@@ -7721,6 +7731,11 @@ impl Field {
                     }
                 }
             }
+        }
+        if let Some((_, m)) = patch {
+            let base = mesh.positions.len() as u32 / 3;
+            mesh.positions.extend(m.positions);
+            mesh.indices.extend(m.indices.iter().map(|k| k + base));
         }
         // 三角形の向き: (ua, va, axis) が x→y→z の順の巡回なら、そのままで +axis の向き
         let up = (ua + 1) % 3 == va;
