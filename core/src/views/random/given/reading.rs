@@ -519,7 +519,10 @@ mod tests {
             open(src, &mut rows, &Params::new());
             rows[0].clone()
         };
-        assert_eq!(read("f_(X,Y)(x,y)=x+y,0<=x<=1,0<=y<=1", "f_(X,Y)(x,y)=1"), "x+y=1,0<=x<=1,0<=y<=1");
+        assert_eq!(read("f_(X,Y)(x,y)=x+y,0<=x<=1,0<=y<=1", "f_(X,Y)(x,y)=1").replace(' ', ""), "x+y=1,0<=x<=1,0<=y<=1");
+        assert!(read("f_(X,Y)(x,y)=x+y,0<=x<=1,0<=y<=1", "f_(Y∣X)(y∣x)=((x+y)/(x+1/2))").starts_with(CLAIM));
+        assert!(read("p_(X)(k)=((k)/(10)), k=[1,2,3,4]", "G_(X)(s)=s").starts_with(CLAIM));
+        assert_eq!(read("X∼U(0,1)", "f_(X+1)(z)=0.5"), "f_(X+1)(z)=0.5");
         assert!(read("X∼U(0,1)", "f_(X)(x)=2x").starts_with(CHECK));
         assert!(read("f_(X,Y)(x,y)=x+y,0<=x<=1,0<=y<=1", "f_(X)(x)=x+((1)/(2)),0<=x<=1").starts_with(CHECK));
         assert!(read("X∼U(0,1)\nY=X^(2)", "f_(Y)(y)=1,0<y<1").starts_with(CHECK));
