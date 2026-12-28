@@ -25,7 +25,7 @@ export const COMPLEX_SOURCES: Sample[] = [
     view: { dims: 4, rotation: {}, perspective: 0, half: 2.4, play: ZW },
   },
   {
-    label: '複素数の曲線の、実部だけを見る — 成分 3 つの複素数の写像 F に e^{ia} を掛けて、実部を取った面。a を動かすと、長さも曲がり具合も変えないまま、エネパーの曲面が回りながら自分に重なっていく',
+    label: '複素数の曲線の、実部だけを見る — 成分 3 つの複素数の写像 F に e^{ia} を掛けて、実部を取った面。a を動かすと、長さも曲がり具合も変えないまま、エンネパーの曲面が回りながら自分に重なっていく',
     openFolder: true,
     items: [
       { latex: F`\tau\in\mathbb{C}` },

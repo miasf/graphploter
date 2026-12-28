@@ -3293,7 +3293,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が同じ線は原点で虚軸に接する円で、原点に近づくほど段が細かく詰まり、どんな値の近くも通る',
+        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が 0 の線は原点で実軸に接する円で、原点に近づくほど細かく詰まり、間ではどんな値の近くも通る',
         flat: true,
         view: { dims: 3, half: 0.6 },
         items: [{ latex: String.raw`z = \operatorname{Re}\left(e^{\frac{1}{x+iy}}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
@@ -3913,7 +3913,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 4 },
       },
       {
-        label: 'シャーク（陰関数 e^z cos y = cos x）',
+        label: 'シェルクの曲面を平均曲率で塗る（陰関数 e^z cos y = cos x。どこも 0 なので 1 色）',
         items: [{ latex: 'e^z\\cos y=\\cos x', options: { color: '#388c46', curvature: 'mean' } }],
         view: { dims: 3, half: 4.5 },
       },
@@ -4361,7 +4361,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: 'z\\mapsto\\sin z', options: { color: '#1a9ea0', ranges: { re: ['-1.5', '1.5'], im: ['-2', '2'] } } }],
       },
       {
-        label: '√z — 負の実軸で枝が切れて線が切れる（つなぐのは文書 1 のリーマン面）',
+        label: '√z — 負の実軸で枝が切れて線が切れる（切れずにつないだ形は、欄「リーマン面と複素数の曲線」）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: 'z\\mapsto\\sqrt{z}', options: { color: '#b5651d', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
@@ -4744,7 +4744,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         label: 'フェイェール核 (1/N)(sin(Nx/2)/sin(x/2))² — 0 より下に行かず、N を増やすと x = 0 に集まる（1 周の面積は 2π のまま）',
         flat: true,
         openFolder: true,
-        view: { dims: 3, half: 4, xy: [-4, 4, -1, 6] },
+        view: { dims: 3, half: 4, xy: [-4, 4, -1, 11] },
         items: [
           { latex: 'N=5', param: 'N', options: { slider: { min: 1, max: 10, step: 1, stepExpr: '1', complex: false, stack: false } } },
           { latex: String.raw`y = \frac{1}{N} \left(\frac{\sin(N x / 2)}{\sin(x / 2)}\right)^2`, options: { color: '#c74440' } },

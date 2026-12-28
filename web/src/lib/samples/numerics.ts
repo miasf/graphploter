@@ -72,10 +72,10 @@ export const GROUP: SampleGroup = {
     {
       label: 'ブリーザー解 — サイン・ゴルドン方程式（y が時間）。その場で膨らんだりへこんだりを繰り返し、広がらない',
       view: { dims: 3, half: 3, xy: [-6, 6, -6, 6] },
-      items: [{ latex: String.raw`z = 4\arctan\left(\frac{0.5 \sin(0.8 y)}{\cosh(0.6 x)}\right)`, options: { color: '#6042a6', heightColor: 'viridis' } }],
+      items: [{ latex: String.raw`z = 4\arctan\left(\frac{0.75 \sin(0.8 y)}{\cosh(0.6 x)}\right)`, options: { color: '#6042a6', heightColor: 'viridis' } }],
     },
     {
-      label: '調和関数 r⁴cos 4θ（ラプラス方程式の解。原点のまわりに山と谷が 4 つずつ交互に並び、中は平ら）',
+      label: '調和関数 r⁴cos 4θ（ラプラス方程式の解。原点から 4 つの向きに上り、その間の 4 つの向きに下る。原点の近くは平ら）',
       view: { dims: 3, half: 1.2 },
       items: [{ latex: String.raw`z = r^4 \cos(4\theta)`, options: { color: '#388c46', heightColor: 'viridis' } }],
     },
@@ -123,7 +123,7 @@ export const GROUP: SampleGroup = {
       flat: true,
       openFolder: true,
       play: 'a',
-      view: { dims: 3, half: 3.5, xy: [-3.5, 3.5, -4, 5.5] },
+      view: { dims: 3, half: 3.5, xy: [-3.5, 3.5, -3, 6.5] },
       items: [
         knob('a', 0.8, 0, 0.9, 0.01),
         { latex: String.raw`y = \left|\frac{e^{ix} - 0.5}{e^{ix} - a e^{0.5i}}\right|`, options: { color: RED } },
@@ -280,7 +280,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ガボールフィルタ e^{−(x² + y²)/2} cos(4x + 2y) — ガウスの山に斜めの縞を掛けた形（縞の向きは (4, 2)、遠くでは平ら）',
+      label: 'ガボールフィルタ e^{−(x² + y²)/2} cos(4x + 2y) — ガウスの山に縞を掛けた形（縞は (4, 2) の向きに並ぶ。遠くでは平ら）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = e^{-(x^2 + y^2)/2} \cos(4x + 2y)`, options: { color: '#1a9ea0' } }],
     },

@@ -143,7 +143,7 @@ export const GROUP: SampleGroup = {
       items: [{ latex: String.raw`\cos(3\pi x)\cos(5\pi y) - \cos(5\pi x)\cos(3\pi y) = 0`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'KdV 方程式の 2 つのソリトン（t を ▶）— 高く速い波が低い波に追いつき、重なった後も形を保って抜ける（抜けた後は少し前へずれる）',
+      label: 'KdV 方程式の 2 つのソリトン（t を ▶）— 高く速い波が低い波に追いつき、重なった後も形を保って抜ける（抜けた後、高い波は少し前へ、低い波は少し後ろへずれる）',
       play: 't',
       openFolder: true,
       view: { dims: 3, half: 2.5, xy: [-12, 12, -2, 2] },
