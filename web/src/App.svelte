@@ -42,6 +42,7 @@
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
+  import { braidRowsFor } from './lib/views/braidRows'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
@@ -4515,6 +4516,8 @@
   const rangePaths = new Map<number, string | null>()
   const rangePathOf = (item: PlotItem) => pathOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
   const rangeOwnerOf = (item: PlotItem) => argumentOfRange(engineTextOf(item.latex, item.view), items.map((it) => (it === item || isAux(it) ? null : engineTextOf(it.latex, it.view))))
+  /** 範囲の行 `item` を、係数の動く方程式の根を追う行（views/braidRows.ts）が使っているか */
+  const tracesRoots = (item: PlotItem) => braidRowsFor(items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view))), items.indexOf(item)).length > 0
   /** 文字の範囲だけの行 `item` を、別の行が使っているか */
   function usedAsRange(item: PlotItem): boolean {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
@@ -5533,7 +5536,7 @@
         item.error = undefined
         item.rangeSliders = pendingSliders
         item.usedParams = []
-        item.info = `${names} の範囲（${names} の入った円の上の積分が使っています）`
+        item.info = `${names} の範囲（${tracesRoots(item) ? '方程式の根を追う道に使っています' : `${names} の入った円の上の積分が使っています`}）`
         noteCompanion(item, engineTextOf(item.latex, item.view))
         return
       }

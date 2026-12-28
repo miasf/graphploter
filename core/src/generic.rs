@@ -669,7 +669,12 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);
     let out = crate::declare::within(src, params, || install_opened(plain.as_deref().unwrap_or(src), rows, params))?;
-    crate::declare::rewrite(src, &given, rows, params)?;
+    // 係数が動く方程式の根を追う行（views/braids.rs）は、宣言の書き直しより先に。ほかの行の書き直しは今までどおり
+    let braid = given.first().and_then(|g| crate::views::braids::find(src, g, params));
+    match (crate::declare::rewrite(src, &given, rows, params), braid) {
+        (_, Some(text)) => rows[0] = text,
+        (done, None) => done?,
+    }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
     Ok(out)
