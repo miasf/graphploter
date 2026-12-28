@@ -27,6 +27,7 @@ use std::sync::Arc;
 mod f32sim;
 mod glsl;
 mod glsl_complex;
+mod lanes;
 mod pieces;
 pub use glsl::{glsl_bundle, glsl_prelude_all, GlslCode, GlslOptions, MAX_GLSL_OPS};
 pub use glsl_complex::{glsl_complex_bundle, GlslComplex};
@@ -520,6 +521,12 @@ fn real_fn1(f: Func) -> bool {
     )
 }
 
+/// 実数だけの計算で、引数が有限なら値も必ず有限の 1 引数の関数か（使える範囲の外は、その前に複素数の計算へ回す）
+fn keeps_finite(f: Func) -> bool {
+    use Func::*;
+    matches!(f, Sin | Cos | Asin | Acos | Atan | Tanh | Sqrt | Abs | Sinc | Floor | Ceil | Round | Sign | Re | Im | Conj)
+}
+
 /// 実数だけの計算で扱える2引数の関数か
 fn real_fn2(f: Func) -> bool {
     matches!(f, Func::Min | Func::Max | Func::Mod | Func::Guard | Func::Surd)
@@ -686,8 +693,10 @@ impl Code {
         let mut cx: Vec<C> = SCRATCH_CX.with(|c| c.take());
         let mut cx_ready = false;
         if self.try_real {
-            re.clear();
-            re.resize(m * w, 0.0);
+            // 定数のほかの命令は、読む前に必ず書くので、前の呼び出しの値が残っていてよい（0 で埋め直さない）
+            if re.len() < m * w {
+                re.resize(m * w, 0.0);
+            }
             for (i, op) in self.ops.iter().enumerate() {
                 if let Op::Const(c) = op {
                     re[i * w..(i + 1) * w].fill(c.re);
@@ -704,8 +713,9 @@ impl Code {
             } else {
                 if !cx_ready {
                     cx_ready = true;
-                    cx.clear();
-                    cx.resize(m * w, C::new(0.0, 0.0));
+                    if cx.len() < m * w {
+                        cx.resize(m * w, C::new(0.0, 0.0));
+                    }
                     for (i, op) in self.ops.iter().enumerate() {
                         if let Op::Const(c) = op {
                             cx[i * w..(i + 1) * w].fill(*c);
@@ -765,10 +775,8 @@ impl Code {
                     }
                 }
                 Op::Bin(o, a, b) => {
-                    let (a, b) = (arg(*a), arg(*b));
-                    for j in 0..len {
-                        dst[j] = binop(*o, a[j], b[j]);
-                    }
+                    let fixed = if let Op::Const(c) = self.ops[*b] { Some(c) } else { None };
+                    lanes::bin_complex(*o, arg(*a), arg(*b), fixed, dst);
                 }
                 // 引数が直前の点とビットまで同じなら、直前の値を使う（[`Code::chunk_real`] の map1_memo と同じ）。
                 // 複素数の関数・特殊関数はどれも重いので、全部この形にする
@@ -832,7 +840,8 @@ impl Code {
                 Op::Root(m, args) => root_complex(m, args, done, w, len, dst),
             }
             // 実数の式（D11）: 実数の引数から実数でない値を作った初等関数の命令は、その点で値なし
-            if self.strict && domain_op(op) {
+            // （めったに無いので、実数とみなせない値があるかを先にまとめて見る）
+            if self.strict && domain_op(op) && lanes::any_unreal(dst) {
                 for (j, d) in dst.iter_mut().enumerate() {
                     if leaves_reals(op, |k| done[k * w + j], *d) {
                         *d = NOT_REAL;
@@ -1175,6 +1184,16 @@ impl Code {
             macro_rules! map1_memo {
                 ($a:expr, $f:expr) => {{
                     const MEMO: usize = 64;
+                    // 数点だけの呼び出し（二分法・追跡）では、表を用意するほうが高くつく。直前の点だけを見る
+                    if len <= 4 {
+                        let mut last = (u64::MAX, f64::NAN);
+                        for (d, &x) in dst.iter_mut().zip(arg($a)) {
+                            if x.to_bits() != last.0 || last.0 == u64::MAX {
+                                last = (x.to_bits(), $f(x));
+                            }
+                            *d = last.1;
+                        }
+                    } else {
                     let mut keys = [u64::MAX; MEMO];
                     let mut vals = [0.0f64; MEMO];
                     for (d, &x) in dst.iter_mut().zip(arg($a)) {
@@ -1185,6 +1204,7 @@ impl Code {
                             vals[slot] = $f(x);
                         }
                         *d = vals[slot];
+                    }
                     }
                 }};
             }
@@ -1206,6 +1226,21 @@ impl Code {
                     let (a, b) = (arg($a), arg($b));
                     for j in 0..len {
                         dst[j] = $f(a[j], b[j]);
+                    }
+                }};
+            }
+            // 四則・小さい整数べき・符号・最大最小: 計算と有限の確かめを 1 回の走査で。全部有限なら次の命令へ
+            macro_rules! map1_finite {
+                ($a:expr, $f:expr) => {{
+                    if lanes::map1_finite(arg($a), dst, $f) {
+                        continue;
+                    }
+                }};
+            }
+            macro_rules! map2_finite {
+                ($a:expr, $b:expr, $f:expr) => {{
+                    if lanes::map2_finite(arg($a), arg($b), dst, $f) {
+                        continue;
                     }
                 }};
             }
@@ -1242,25 +1277,30 @@ impl Code {
             match op {
                 Op::Const(_) => continue,
                 Op::Var(k) => dst.copy_from_slice(&inputs[*k][start..start + len]),
-                Op::Neg(a) => map1!(*a, |x: f64| -x),
-                Op::Bin(BinOp::Add, a, b) => map2!(*a, *b, |x: f64, y: f64| x + y),
-                Op::Bin(BinOp::Sub, a, b) => map2!(*a, *b, |x: f64, y: f64| x - y),
-                Op::Bin(BinOp::Mul, a, b) => map2!(*a, *b, |x: f64, y: f64| x * y),
-                Op::Bin(BinOp::Div, a, b) => map2!(*a, *b, |x: f64, y: f64| x / y),
+                Op::Neg(a) => map1_finite!(*a, |x: f64| -x),
+                Op::Bin(BinOp::Add, a, b) => map2_finite!(*a, *b, |x: f64, y: f64| x + y),
+                Op::Bin(BinOp::Sub, a, b) => map2_finite!(*a, *b, |x: f64, y: f64| x - y),
+                Op::Bin(BinOp::Mul, a, b) => map2_finite!(*a, *b, |x: f64, y: f64| x * y),
+                Op::Bin(BinOp::Div, a, b) => map2_finite!(*a, *b, |x: f64, y: f64| x / y),
                 // 累乗は複素数の pow と同じ場合分けにする（整数乗 / 0 以上の数の実数乗。それ以外は複素数になる）
                 Op::Bin(BinOp::Pow, a, b) => match self.ops[*b] {
                     Op::Const(e) if e.re.fract() == 0.0 && e.re.abs() <= 1024.0 => {
                         // よく出る 2〜4 乗は掛け算にする（`powi` は関数の呼び出しになり、まとめて計算できない）。
                         // `powi` と同じ順番で掛けるので、結果のビットまで同じ
                         match e.re as i32 {
-                            1 => map1!(*a, |x: f64| x),
-                            2 => map1!(*a, |x: f64| x * x),
-                            3 => map1!(*a, |x: f64| x * (x * x)),
-                            4 => map1!(*a, |x: f64| {
+                            1 => map1_finite!(*a, |x: f64| x),
+                            2 => map1_finite!(*a, |x: f64| x * x),
+                            3 => map1_finite!(*a, |x: f64| x * (x * x)),
+                            4 => map1_finite!(*a, |x: f64| {
                                 let s = x * x;
                                 s * s
                             }),
-                            e => map1!(*a, |x: f64| x.powi(e)),
+                            e => lanes::powi_real(arg(*a), dst, e),
+                        }
+                    }
+                    Op::Const(e) => {
+                        if !lanes::pow_real(arg(*a), dst, e.re) {
+                            return false;
                         }
                     }
                     _ => {
@@ -1311,9 +1351,9 @@ impl Code {
                     _ => return false,
                 },
                 Op::Call2(f, a, b) => match f {
-                    Func::Min => map2!(*a, *b, |x: f64, y: f64| if y < x { y } else { x }),
-                    Func::Max => map2!(*a, *b, |x: f64, y: f64| if y > x { y } else { x }),
-                    Func::Guard => map2!(*a, *b, |v: f64, m: f64| if m >= 0.0 { v } else { f64::NAN }),
+                    Func::Min => map2_finite!(*a, *b, |x: f64, y: f64| if y < x { y } else { x }),
+                    Func::Max => map2_finite!(*a, *b, |x: f64, y: f64| if y > x { y } else { x }),
+                    Func::Guard => map2_finite!(*a, *b, |v: f64, m: f64| if m >= 0.0 { v } else { f64::NAN }),
                     Func::Mod => map2!(*a, *b, crate::functions::real_mod),
                     Func::Surd => map2!(*a, *b, surd_real_path),
                     _ => return false,
@@ -1336,6 +1376,10 @@ impl Code {
                     m.eval(&cols, dst);
                 }
                 Op::Root(m, args) => root_real(m, args, done, w, len, dst),
+            }
+            // 引数が有限なら必ず有限な関数は、確かめない（定数だけの引数は畳み込んであるので、引数は前に確かめた列）
+            if cut.is_empty() && matches!(op, Op::Call1(f, _) if keeps_finite(*f)) {
+                continue;
             }
             // 有限でない値（0 での割り算・桁あふれなど）が1つでもあれば、v·0 の和が NaN になる。
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
