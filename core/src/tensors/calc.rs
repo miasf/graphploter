@@ -1,0 +1,794 @@
+//! 式の一覧の中のテンソル [`Sheet`] と、式の値の計算。
+//!
+//! 式は計算エンジンの解析器で読み（下ごしらえは [`super::text`]）、テンソルの所だけをここで計算する。ほかの所（関数・根号・場合分け）は、
+//! 今までの厳密値の道にそのまま渡す。値はいつも [`Tensor`]（数は軸 0 本）で、成分は聞かれた番号だけ計算する
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use super::text::{self, plain};
+use super::value::{contraction, places, say, Got, Halt, Tensor};
+use crate::eval::Params;
+use crate::exact::term::{self, Term};
+use crate::exact::{self, num};
+use crate::expand::{Def, Defs};
+use crate::parser::{BinOp, Expr, Formula};
+
+/// 式の中だけの名前の値（番号の文字 → 今の番号）
+pub(super) type Env = Vec<(String, usize)>;
+
+/// 左辺の番号 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Place {
+    /// 文字（行の中だけの名前）
+    Letter(String),
+    /// 留めた番号
+    At(usize),
+    /// `:`
+    All,
+}
+
+/// 決め方 1 つ（1 行）
+pub(super) struct Rule {
+    /// 左辺の番号（`T=…` なら None）
+    pub places: Option<Vec<Place>>,
+    pub body: Expr,
+    /// 書いてある番号の範囲（文字 → 1 から何まで）
+    pub ranges: BTreeMap<String, usize>,
+}
+
+/// 式の一覧
+pub(crate) struct Sheet {
+    pub(super) defs: Rc<Defs>,
+    pub(super) params: Params,
+    /// テンソルを決めた行
+    pub(super) rules: RefCell<BTreeMap<String, Rc<Vec<Rule>>>>,
+    /// `T∈ℝ^(2×3×3)` で決めた形
+    pub(super) shapes: BTreeMap<String, Vec<usize>>,
+    /// 範囲だけの行 `1<=i<=2,1<=j<=3`
+    pub(super) ranges: BTreeMap<String, usize>,
+    /// 求めたテンソル
+    pub(super) made: RefCell<BTreeMap<String, Option<Got<Tensor>>>>,
+    /// 計算の途中の名前（自分自身を使う定義を止める）
+    busy: RefCell<Vec<String>>,
+    /// $e_i$ の空間の次元を、書いてある番号の最大とした
+    pub(super) guessed: Cell<usize>,
+}
+
+/// テンソルの計算に使う命令の名前（同じ名前の定義があれば、そちら）
+pub(super) const WORDS: &[&str] = &["einsum", "Sym", "sym", "Alt", "alt", "shape", "size", "ndim"];
+
+fn is_word(op: &str, words: &[&str]) -> bool {
+    words.contains(&op)
+}
+
+/// 式の節の、番号の並び
+fn listed(index: &Expr) -> Vec<Expr> {
+    if let Expr::Tuple(v) = index { v.clone() } else { vec![index.clone()] }
+}
+
+/// 集合の無い `@sumset(j; ⊤)`・`@sumset((i,j); ⊤)` の、番号の文字と中身
+fn open_sum(e: &Expr) -> Option<(Vec<String>, &Expr)> {
+    let Expr::Op { op, args } = e else { return None };
+    let [vars, Expr::Cond(c), body] = args.as_slice() else { return None };
+    if op != "sumset" || **c != Formula::True {
+        return None;
+    }
+    let names = listed(vars).into_iter().map(|v| if let Expr::Var(v) = v { Some(v) } else { None }).collect::<Option<_>>()?;
+    Some((names, body))
+}
+
+impl Sheet {
+    pub(super) fn new(defs: Rc<Defs>, params: &Params) -> Sheet {
+        Sheet {
+            defs,
+            params: params.clone(),
+            rules: RefCell::default(),
+            shapes: BTreeMap::new(),
+            ranges: BTreeMap::new(),
+            made: RefCell::default(),
+            busy: RefCell::default(),
+            guessed: Cell::new(0),
+        }
+    }
+
+    /// 名前を決めた行
+    pub(super) fn rule(&self, name: &str) -> Option<Rc<Vec<Rule>>> {
+        self.rules.borrow().get(name).cloned()
+    }
+
+    /// 定義の表が決めている名前か
+    pub(super) fn known(&self, name: &str) -> bool {
+        self.rule(name).is_some() || self.defs.get(name).is_some() || self.params.contains_key(name)
+    }
+
+    /// 名前のテンソル（決めた行・ほかの行の行列とベクトル）。テンソルでなければ None
+    pub(crate) fn named(self: &Rc<Self>, name: &str) -> Option<Got<Tensor>> {
+        if let Some(t) = self.made.borrow().get(name) {
+            return t.clone();
+        }
+        if self.busy.borrow().iter().any(|b| b == name) {
+            return Some(say(format!("{} の決め方が、自分自身を使っています", crate::expand::pretty_name(name))));
+        }
+        self.busy.borrow_mut().push(name.into());
+        let t = if self.rule(name).is_some() { Some(self.ruled(name)) } else { self.given(name).map(Ok) };
+        self.busy.borrow_mut().pop();
+        self.made.borrow_mut().insert(name.into(), t.clone());
+        t
+    }
+
+    /// 名前の軸の数（テンソルでなければ None）
+    pub(super) fn axes(self: &Rc<Self>, name: &str) -> Option<usize> {
+        match name {
+            text::DELTA | text::SIGN => return None,
+            _ => {}
+        }
+        if let Some(n) = self.rule(name).and_then(|r| r[0].places.as_ref().map(Vec::len)) {
+            return Some(n);
+        }
+        self.named(name).and_then(|t| t.ok()).map(|t| t.axes())
+    }
+
+    /// ほかの行の行列・ベクトル
+    fn given(&self, name: &str) -> Option<Tensor> {
+        if !matches!(self.defs.get(name), Some(Def::Value(_))) {
+            return None;
+        }
+        let t = self.converted(&Expr::Var(name.into()), Vec::new()).ok()?;
+        Tensor::of_term(&t).filter(|t| t.axes() > 0)
+    }
+
+    /// 決めた行から
+    fn ruled(self: &Rc<Self>, name: &str) -> Got<Tensor> {
+        let Some(rules) = self.rule(name) else { return say("内部エラー: 決めた行がありません") };
+        let shown = crate::expand::pretty_name(name);
+        let declared = self.shapes.get(name);
+        let fits = |t: Tensor| -> Got<Tensor> {
+            match declared {
+                Some(s) if s.as_slice() != t.shape() => {
+                    say(format!("{shown} の形は {} と書いてありますが、決めた式の形は {} です", super::value::shape_text(s), super::value::described(t.shape())))
+                }
+                _ => Ok(t),
+            }
+        };
+        if rules[0].places.is_none() {
+            return fits(self.value(&rules[0].body, &Env::new())?);
+        }
+        let axes = rules[0].places.as_ref().map_or(0, Vec::len);
+        // 留めた番号の軸の大きさは、宣言した形か、書いてある番号の最大
+        let mut shape = declared.cloned().unwrap_or_else(|| vec![0; axes]);
+        if shape.len() != axes {
+            return say(format!("{shown} の軸は {} 本と書いてありますが、番号は {axes} 個です", shape.len()));
+        }
+        let mut parts: Vec<(Vec<Place>, Tensor)> = Vec::new();
+        for r in rules.iter() {
+            let places = r.places.clone().unwrap_or_default();
+            let part = self.part(r, &places, declared.map(Vec::as_slice)).map_err(|e| match e {
+                Halt::Say(s) => Halt::Say(format!("{shown} の行: {s}")),
+                e => e,
+            })?;
+            let mut sizes = part.shape().iter();
+            for (k, p) in places.iter().enumerate() {
+                let n = match p {
+                    Place::At(i) => *i,
+                    _ => *sizes.next().unwrap_or(&0),
+                };
+                match (declared, p) {
+                    (Some(s), Place::At(i)) if *i > s[k] => return say(format!("{shown} の {} 番目の番号 {i} は範囲の外です（1 から {} まで）", k + 1, s[k])),
+                    (Some(s), Place::Letter(_) | Place::All) if n != s[k] => return say(format!("{shown} の {} 番目の番号は 1 から {} までと書いてありますが、式では {n} までです", k + 1, s[k])),
+                    (None, Place::At(_)) => shape[k] = shape[k].max(n),
+                    (None, _) => {
+                        let fixed = rules.iter().filter_map(|r| r.places.as_ref()).any(|q| matches!(q[k], Place::At(i) if i > n));
+                        if shape[k] != 0 && parts.iter().any(|(q, _)| !matches!(q[k], Place::At(_))) && shape[k] != n || fixed {
+                            return say(format!("{shown} の断面の大きさがそろいません（{} 番目の番号が {} までと {n} まで）", k + 1, shape[k].max(1)));
+                        }
+                        shape[k] = shape[k].max(n);
+                    }
+                    _ => {}
+                }
+            }
+            parts.push((places, part));
+        }
+        if let [(places, part)] = parts.as_slice() {
+            if places.iter().all(|p| !matches!(p, Place::At(_))) {
+                return Ok(part.clone());
+            }
+        }
+        Ok(Tensor::new(shape, move |at| {
+            let mut found: Option<Term> = None;
+            for (places, part) in &parts {
+                if places.iter().zip(at).any(|(p, i)| matches!(p, Place::At(k) if k != i)) {
+                    continue;
+                }
+                let own: Vec<usize> = places.iter().zip(at).filter(|(p, _)| !matches!(p, Place::At(_))).map(|(_, i)| *i).collect();
+                let x = part.at(&own)?;
+                match &found {
+                    Some(y) if !exact::vanish::vanishes(&term::sub(x.clone(), y.clone())) => return say(format!("番号 {} の成分を、2 つの行が違う値に決めています", super::value::place(at))),
+                    _ => found = Some(x),
+                }
+            }
+            found.ok_or_else(|| Halt::Undecided(at.to_vec()))
+        }))
+    }
+
+    /// 1 行が決める所（留めた番号を除いた軸のテンソル）
+    fn part(self: &Rc<Self>, r: &Rule, places: &[Place], declared: Option<&[usize]>) -> Got<Tensor> {
+        let letters: Vec<String> = places.iter().filter_map(|p| if let Place::Letter(v) = p { Some(v.clone()) } else { None }).collect();
+        // T_{::1}=A・T_{ij1}=（行列）: 右辺の軸を、左から順に
+        let used = letters.iter().any(|v| r.body.uses_var(v));
+        if !used && places.iter().any(|p| !matches!(p, Place::At(_))) {
+            let free = places.iter().filter(|p| !matches!(p, Place::At(_))).count();
+            let v = self.value(&r.body, &Env::new())?;
+            if v.axes() == free {
+                return Ok(v);
+            }
+            if v.axes() > 0 || letters.len() != free {
+                return say(format!("左辺に残る軸は {free} 本ですが、右辺は {} です", super::value::described(v.shape())));
+            }
+        }
+        if letters.len() != places.iter().filter(|p| !matches!(p, Place::At(_))).count() {
+            return say("番号は、文字か : のどちらかにそろえて書いてください");
+        }
+        let mut shape = Vec::new();
+        let mut at = 0;
+        for (k, p) in places.iter().enumerate() {
+            let Place::Letter(v) = p else { continue };
+            let n = match r.ranges.get(v) {
+                Some(n) => Some(*n),
+                None => match self.extent(&r.body, v)? {
+                    Some(n) => Some(n),
+                    None => self.ranges.get(v).copied().or(declared.map(|s| s[k])),
+                },
+            };
+            let Some(n) = n else {
+                let v = plain(v).unwrap_or(v);
+                return say(format!("番号 {v} の範囲が決まりません。1 ≤ {v} ≤ 3 のように、同じ行か別の行に書いてください"));
+            };
+            shape.push(n);
+            at += 1;
+        }
+        debug_assert_eq!(at, letters.len());
+        Ok(self.lettered(r.body.clone(), letters, shape, Env::new()))
+    }
+
+    /// 番号の文字を軸にした値（名前の無い式）
+    pub(super) fn unnamed(self: &Rc<Self>, r: &Rule) -> Got<Tensor> {
+        self.part(r, r.places.as_deref().unwrap_or_default(), None)
+    }
+
+    /// 番号の文字 `letters` を軸にしたテンソル
+    fn lettered(self: &Rc<Self>, body: Expr, letters: Vec<String>, shape: Vec<usize>, env: Env) -> Tensor {
+        let sheet = self.clone();
+        Tensor::new(shape, move |at| {
+            let mut env = env.clone();
+            env.extend(letters.iter().cloned().zip(at.iter().copied()));
+            sheet.number(&body, &env)
+        })
+    }
+
+    /// 番号の文字 `v` の動く範囲（使っているテンソルの大きさから。分からなければ None）
+    pub(super) fn extent(self: &Rc<Self>, e: &Expr, v: &str) -> Got<Option<usize>> {
+        let found: RefCell<Vec<(usize, String)>> = RefCell::default();
+        let failed: RefCell<Option<Halt>> = RefCell::default();
+        e.rewrite(&|n| {
+            match n {
+                Expr::Index { name, index } => {
+                    let list = listed(index);
+                    for (k, i) in list.iter().enumerate().filter(|(_, i)| **i == Expr::Var(v.into())) {
+                        let _ = i;
+                        match self.named(name) {
+                            Some(Ok(t)) if t.axes() == list.len() => found.borrow_mut().push((t.shape()[k], name.clone())),
+                            Some(Err(e)) => *failed.borrow_mut() = Some(e),
+                            _ => {}
+                        }
+                    }
+                    // a_r（ベクトルの並び）は、番号の付いた名前の数だけ
+                    if list == [Expr::Var(v.into())] && self.named(name).is_none() {
+                        let count = (1..).take_while(|k| self.defs.get(&format!("{name}{k}")).is_some()).count();
+                        if count > 0 {
+                            found.borrow_mut().push((count, name.clone()));
+                        }
+                    }
+                }
+                // 中の Σ が同じ文字を使い直している
+                e if open_sum(e).is_some_and(|(vars, _)| vars.iter().any(|x| x == v)) => return Some(e.clone()),
+                Expr::Binder { var, .. } if var == v => return Some(n.clone()),
+                _ => {}
+            }
+            None
+        });
+        if let Some(e) = failed.into_inner() {
+            return Err(e);
+        }
+        let found = found.into_inner();
+        if let Some(((a, x), (b, y))) = found.iter().zip(found.iter().skip(1)).find(|(p, q)| p.0 != q.0) {
+            let name = |n: &str| crate::expand::pretty_name(n);
+            return say(format!("番号 {} の動く範囲が合いません（{} では 1 から {a}、{} では 1 から {b}）", plain(v).unwrap_or(v), name(x), name(y)));
+        }
+        Ok(found.first().map(|f| f.0))
+    }
+
+    /// 数の値
+    pub(super) fn number(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<Term> {
+        let v = self.value(e, env)?;
+        if v.axes() > 0 {
+            return say(format!("数になるはずの所が {} です", super::value::described(v.shape())));
+        }
+        v.at(&[])
+    }
+
+    /// 正の整数の値（番号・範囲の端）
+    pub(super) fn whole(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<i64> {
+        match e {
+            Expr::Var(v) => {
+                if let Some((_, i)) = env.iter().rev().find(|(n, _)| n == v) {
+                    return Ok(*i as i64);
+                }
+            }
+            Expr::Num(v) if v.fract() == 0.0 => return Ok(*v as i64),
+            _ => {}
+        }
+        let t = self.number(e, env)?;
+        // スライダーの文字は、今の値で
+        let t = exact::vanish::at_sliders(&t, &self.params).unwrap_or(t);
+        let n = t.as_rat().and_then(num::as_int).and_then(|n| i64::try_from(&n).ok());
+        n.map_or_else(|| say("番号が整数に決まりません"), Ok)
+    }
+
+    /// テンソルの節か（中を、ここで計算する）
+    fn ours(self: &Rc<Self>, e: &Expr) -> bool {
+        match e {
+            Expr::Var(v) => self.rule(v).is_some(),
+            Expr::Index { name, .. } => matches!(name.as_str(), text::DELTA | text::SIGN) || self.named(name).is_some(),
+            Expr::Apply { name, .. } => self.rule(name).is_some() || is_word(name, WORDS) && !self.known(name),
+            Expr::Op { op, args } if open_sum(e).is_some() || matches!(op.as_str(), "lpnorm" | "dot") => args.iter().any(|a| self.touches(a)),
+            Expr::Binder { op, body, .. } if op == "sum" => self.touches(body),
+            _ => false,
+        }
+    }
+
+    /// 式の中に、テンソルの節があるか
+    pub(super) fn touches(self: &Rc<Self>, e: &Expr) -> bool {
+        let found = Cell::new(false);
+        e.rewrite(&|n| {
+            if found.get() || self.ours(n) {
+                found.set(true);
+                return Some(n.clone());
+            }
+            None
+        });
+        found.get()
+    }
+
+    /// 式の値
+    pub(super) fn value(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<Tensor> {
+        match e {
+            Expr::Var(v) => {
+                if let Some((_, i)) = env.iter().rev().find(|(n, _)| n == v) {
+                    return Ok(Tensor::scalar(Term::int(*i as i64)));
+                }
+                if let Some(t) = self.named(v) {
+                    return t;
+                }
+                if let Some(t) = self.unit(v) {
+                    return Ok(t);
+                }
+            }
+            Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e15 => return Ok(Tensor::scalar(Term::int(*v as i64))),
+            Expr::Neg(a) if self.touches(a) => return Ok(self.value(a, env)?.scaled(Term::int(-1))),
+            Expr::Bin(op, a, b) if self.touches(a) || self.touches(b) || self.apart(e) => {
+                if let Some(t) = self.binary(*op, a, b, env)? {
+                    return Ok(t);
+                }
+            }
+            Expr::Index { name, index } => {
+                if let Some(t) = self.entry(name, index, env)? {
+                    return Ok(t);
+                }
+            }
+            Expr::Op { op, .. } if op == crate::parser::KRONECKER => {
+                if let Some(t) = self.product(e, env)? {
+                    return Ok(t);
+                }
+            }
+            Expr::Op { op, args } if op == crate::parser::KRONECKER_POWER && args.len() == 2 => {
+                let t = self.value(&args[0], env)?;
+                if t.axes() != 2 && t.axes() != 0 {
+                    let n = self.whole(&args[1], env)?;
+                    if n < 1 {
+                        return say(format!("⊗ の累乗の指数は 1 以上の整数にしてください（今は {n}）"));
+                    }
+                    return Ok((1..n).fold(t.clone(), |s, _| s.outer(&t)));
+                }
+            }
+            // 並べて書いた集合の成分（`sets.rs`）
+            Expr::Op { op, args } if op == super::sets::CELLS => {
+                let shape = listed(&args[0]).iter().map(|n| self.whole(n, env).map(|n| n as usize)).collect::<Got<Vec<_>>>()?;
+                let cells = args[1..].iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
+                return Tensor::dense(shape, cells);
+            }
+            Expr::Op { op, .. } if op == "sumset" && self.touches(e) => {
+                if let Some((vars, body)) = open_sum(e) {
+                    let mut ranges = Vec::new();
+                    for v in &vars {
+                        let n = self.extent(body, v)?.or(self.ranges.get(v).copied());
+                        let Some(n) = n else {
+                            let v = plain(v).unwrap_or(v);
+                            return say(format!("Σ の番号 {v} の範囲が決まりません。Σ の下と上に、1 から何までかを書いてください"));
+                        };
+                        ranges.push((1, n as i64));
+                    }
+                    return self.total(&vars, &ranges, body, env);
+                }
+            }
+            Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && (self.touches(body) || self.apart(body)) => {
+                let (lo, hi) = (self.whole(&args[0], env)?, self.whole(&args[1], env)?);
+                return self.total(std::slice::from_ref(var), &[(lo, hi)], body, env);
+            }
+            Expr::Op { op, args } if op == "lpnorm" && args.len() == 2 && matches!(&args[1], Expr::Var(f) if f == "F") && self.touches(&args[0]) => {
+                let t = self.value(&args[0], env)?;
+                return Ok(Tensor::scalar(term::pow(square(&t)?, Term::rat(1, 2))));
+            }
+            Expr::Op { op, args } if op == "dot" && args.len() == 2 && args.iter().any(|a| self.touches(a)) => {
+                return Ok(Tensor::scalar(self.value(&args[0], env)?.dot(&self.value(&args[1], env)?)?));
+            }
+            Expr::Apply { name, primes: 0, args } => {
+                if let Some(t) = self.applied(name, args, env)? {
+                    return Ok(t);
+                }
+            }
+            Expr::Tuple(items) => {
+                let cells = items.iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
+                return Tensor::dense(vec![cells.len()], cells);
+            }
+            Expr::Matrix { rows, cols, items } => {
+                let cells = items.iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
+                return Tensor::dense(vec![*rows, *cols], cells);
+            }
+            _ => {}
+        }
+        let t = self.plainly(e, env)?;
+        Tensor::of_term(&t).map_or_else(|| say("この式の値は、数・ベクトル・行列になりません"), Ok)
+    }
+
+    /// 今までの厳密値の道で。中のテンソルの節は、先に計算した値の文字に
+    fn plainly(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<Term> {
+        let bound: RefCell<Vec<(String, Term)>> = RefCell::default();
+        let failed: RefCell<Option<Halt>> = RefCell::default();
+        let e = e.rewrite(&|n| {
+            if let Expr::Var(v) = n {
+                if let Some((_, i)) = env.iter().rev().find(|(x, _)| x == v) {
+                    return Some(Expr::Num(*i as f64));
+                }
+            }
+            if failed.borrow().is_some() || !self.ours(n) {
+                return None;
+            }
+            match self.value(n, env).and_then(|t| t.term()) {
+                Ok(t) => {
+                    let name = format!("tnvalue{}", bound.borrow().len());
+                    bound.borrow_mut().push((name.clone(), t));
+                    Some(Expr::Var(name))
+                }
+                Err(e) => {
+                    *failed.borrow_mut() = Some(e);
+                    None
+                }
+            }
+        });
+        if let Some(e) = failed.into_inner() {
+            return Err(e);
+        }
+        self.converted(&e, bound.into_inner())
+    }
+
+    /// 厳密な式に（スライダーは文字のまま）
+    fn converted(&self, e: &Expr, bound: Vec<(String, Term)>) -> Got<Term> {
+        let (r, _) = exact::with_work_limit(exact::DEFAULT_WORK, || {
+            let mut c = exact::convert::Converter::new(&self.defs, &self.params);
+            c.keep_params = true;
+            c.term_with(bound, e).map(|t| exact::assume::refine(&t, &c.assume))
+        });
+        r.map_err(|s| match s {
+            exact::Stop::NotFound(s) | exact::Stop::NotExist(s) => Halt::Say(super::text::restored(&s)),
+            exact::Stop::TimeUp => Halt::Late,
+        })
+    }
+
+    /// 番号の付いた名前の値。`:` の軸は残す
+    fn entry(self: &Rc<Self>, name: &str, index: &Expr, env: &Env) -> Got<Option<Tensor>> {
+        let list = listed(index);
+        if matches!(name, text::DELTA | text::SIGN) {
+            let at = list.iter().map(|i| self.whole(i, env)).collect::<Got<Vec<_>>>()?;
+            let v = if name == text::DELTA { i64::from(at.windows(2).all(|w| w[0] == w[1])) } else { sign(&at) };
+            return Ok(Some(Tensor::scalar(Term::int(v))));
+        }
+        let Some(t) = self.named(name) else { return Ok(None) };
+        let t = t?;
+        let fixed = list.iter().map(|i| if matches!(i, Expr::Var(v) if v == text::ALL) { Ok(None) } else { self.whole(i, env).map(Some) }).collect::<Got<Vec<_>>>()?;
+        let shown = crate::expand::pretty_name(name);
+        if fixed.len() != t.axes() {
+            return say(format!("{shown} の番号は {} 個ですが、{} 個あります", t.axes(), fixed.len()));
+        }
+        let mut at = Vec::new();
+        for (k, f) in fixed.iter().enumerate() {
+            at.push(match f {
+                None => None,
+                Some(i) => match usize::try_from(*i).ok().filter(|i| (1..=t.shape()[k]).contains(i)) {
+                    Some(i) => Some(i),
+                    None => return say(format!("{shown} の {} 番目の番号 {i} は範囲の外です（1 から {} まで）", k + 1, t.shape()[k])),
+                },
+            });
+        }
+        if let Some(at) = at.iter().copied().collect::<Option<Vec<usize>>>() {
+            let x = t.at(&at).map_err(|e| match e {
+                Halt::Undecided(at) => Halt::Say(format!("{shown}: {}", Halt::Undecided(at).text())),
+                e => e,
+            })?;
+            return Ok(Some(Tensor::scalar(x)));
+        }
+        t.sliced(&at).map(Some)
+    }
+
+    /// Σ の値
+    fn total(self: &Rc<Self>, vars: &[String], ranges: &[(i64, i64)], body: &Expr, env: &Env) -> Got<Tensor> {
+        if ranges.iter().any(|r| r.0 < 1 && self.indexes(body, vars)) {
+            return say("テンソルの番号は 1 から始まります");
+        }
+        let sizes: Vec<usize> = ranges.iter().map(|(a, b)| usize::try_from(b - a + 1).unwrap_or(0)).collect();
+        let first = ranges.iter().map(|r| r.0).collect::<Vec<_>>();
+        let shift = |at: &[usize]| -> Got<Env> {
+            let mut env = env.clone();
+            for ((v, i), lo) in vars.iter().zip(at).zip(&first) {
+                let Ok(i) = usize::try_from(*i as i64 - 1 + lo) else { return say("Σ の番号は 0 以上にしてください") };
+                env.push((v.clone(), i));
+            }
+            Ok(env)
+        };
+        let job = crate::timing::job();
+        let mut sum: Vec<Term> = Vec::new();
+        let mut tensors: Vec<Tensor> = Vec::new();
+        for (k, at) in places(&sizes).enumerate() {
+            if k % 64 == 63 && job.out_of_time() {
+                return Err(Halt::Late);
+            }
+            let t = self.value(body, &shift(&at)?)?;
+            if t.axes() == 0 {
+                sum.push(t.at(&[])?);
+            } else {
+                tensors.push(t);
+            }
+        }
+        let Some(one) = tensors.first() else { return Ok(Tensor::scalar(term::add(sum))) };
+        if !sum.is_empty() {
+            return say("数とテンソルは足せません");
+        }
+        if let Some(t) = tensors.iter().find(|t| t.shape() != one.shape()) {
+            return say(format!("形の違うテンソルは足せません（{} と {}）", super::value::described(one.shape()), super::value::described(t.shape())));
+        }
+        if tensors.len() == 1 {
+            return Ok(one.clone());
+        }
+        Ok(Tensor::new(one.shape().to_vec(), move |at| Ok(term::add(tensors.iter().map(|t| t.at(at)).collect::<Got<Vec<_>>>()?))))
+    }
+
+    /// Σ の文字を、テンソルの番号に使っているか
+    fn indexes(self: &Rc<Self>, body: &Expr, vars: &[String]) -> bool {
+        vars.iter().any(|v| self.extent(body, v).is_ok_and(|n| n.is_some()))
+    }
+
+    /// 式の中に ⊗ の積があって、行列だけの積でないか
+    fn apart(self: &Rc<Self>, e: &Expr) -> bool {
+        let found = Cell::new(false);
+        e.rewrite(&|n| {
+            if let Expr::Op { op, .. } = n {
+                if op == crate::parser::KRONECKER || op == crate::parser::KRONECKER_POWER {
+                    found.set(true);
+                }
+            }
+            None
+        });
+        found.get()
+    }
+
+    /// ⊗ の積。因子が全部行列（か数）なら None（今までのクロネッカー積）
+    fn product(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<Option<Tensor>> {
+        fn factors<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+            match e {
+                Expr::Op { op, args } if op == crate::parser::KRONECKER => args.iter().for_each(|a| factors(a, out)),
+                e => out.push(e),
+            }
+        }
+        let mut list = Vec::new();
+        factors(e, &mut list);
+        let list = list.into_iter().map(|f| self.value(f, env)).collect::<Got<Vec<_>>>()?;
+        // 行列の入った積は、軸が 3 本以上のテンソルが混じるときだけテンソル積（行列とベクトルだけなら、今までのクロネッカー積）
+        let matrices = list.iter().any(|t| t.axes() == 2);
+        if matrices && !list.iter().any(|t| t.axes() > 2) || list.iter().all(|t| t.axes() == 0) {
+            return Ok(None);
+        }
+        Ok(list.into_iter().reduce(|a, b| a.outer(&b)))
+    }
+
+    /// 二項の計算（今までの道に渡すなら None）
+    fn binary(self: &Rc<Self>, op: BinOp, a: &Expr, b: &Expr, env: &Env) -> Got<Option<Tensor>> {
+        if op == BinOp::Mul {
+            // T(u,v,w) が、名前と組の積と読まれた形
+            if let Expr::Var(n) = a {
+                let args = if let Expr::Tuple(v) = b { v.clone() } else { vec![b.clone()] };
+                if self.rule(n).is_some() && matches!(b, Expr::Tuple(_)) || is_word(n, WORDS) && !self.known(n) {
+                    return self.applied(n, &args, env);
+                }
+            }
+        }
+        if op == BinOp::Pow && matches!(b, Expr::Var(t) if t == "T") {
+            let t = self.value(a, env)?;
+            return match t.axes() {
+                2 => t.permuted(&[1, 0]).map(Some),
+                n if n > 2 => say(format!("軸が {n} 本のテンソルの転置は 1 通りに決まりません。S_{{jik}}=T_{{ijk}} のように、軸の入れ替えを番号で書いてください")),
+                _ => Ok(None),
+            };
+        }
+        let (x, y) = (self.value(a, env)?, self.value(b, env)?);
+        let number = |t: &Tensor| t.at(&[]);
+        match (op, x.axes(), y.axes()) {
+            (BinOp::Add, 0, 0) => Ok(Some(Tensor::scalar(term::add(vec![number(&x)?, number(&y)?])))),
+            (BinOp::Sub, 0, 0) => Ok(Some(Tensor::scalar(term::sub(number(&x)?, number(&y)?)))),
+            (BinOp::Add, ..) => x.plus(&y).map(Some),
+            (BinOp::Sub, ..) => x.plus(&y.scaled(Term::int(-1))).map(Some),
+            (BinOp::Mul, 0, 0) => Ok(Some(Tensor::scalar(term::mul(vec![number(&x)?, number(&y)?])))),
+            (BinOp::Mul, 0, _) => Ok(Some(y.scaled(number(&x)?))),
+            (BinOp::Mul, _, 0) => Ok(Some(x.scaled(number(&y)?))),
+            (BinOp::Div, _, 0) => {
+                let c = number(&y)?;
+                if exact::vanish::vanishes(&c) {
+                    return say("0 で割っています");
+                }
+                Ok(Some(if x.axes() == 0 { Tensor::scalar(term::div(number(&x)?, c)) } else { x.scaled(term::div(Term::one(), c)) }))
+            }
+            (BinOp::Mul, 2, 1 | 2) => {
+                let (n, m) = (x.shape().to_vec(), y.shape().to_vec());
+                if n[1] != m[0] {
+                    return say(format!("{} と {} の積は、大きさが合いません", super::value::described(&n), super::value::described(&m)));
+                }
+                Ok(Some(if m.len() == 1 { contraction(vec![(x, vec![0, 1]), (y, vec![1])], vec![n[0], n[1]], vec![0]) } else { contraction(vec![(x, vec![0, 1]), (y, vec![1, 2])], vec![n[0], n[1], m[1]], vec![0, 2]) }))
+            }
+            (BinOp::Mul, p, q) if p > 2 || q > 2 => say("テンソルどうしの積は、どの軸をつなぐかで違います。T⊗S か、Σ と番号（\\sum_k T_{ijk}S_{kl}）で書いてください"),
+            (BinOp::Pow, 0, 0) => Ok(Some(Tensor::scalar(term::pow(number(&x)?, number(&y)?)))),
+            (BinOp::Pow | BinOp::Div, ..) if x.axes() > 2 || y.axes() > 2 => say("テンソルの累乗・割り算は決まっていません。T^{⊗2} か、番号を付けた式で書いてください"),
+            _ => Ok(None),
+        }
+    }
+
+    /// 命令と、多重線形の値 T(u,v,w)
+    fn applied(self: &Rc<Self>, name: &str, args: &[Expr], env: &Env) -> Got<Option<Tensor>> {
+        if self.rule(name).is_some() {
+            let Some(t) = self.named(name) else { return Ok(None) };
+            let t = t?;
+            let shown = crate::expand::pretty_name(name);
+            if args.len() != t.axes() {
+                return say(format!("{shown} の軸は {} 本なので、{shown}(…) に入れるベクトルも {} 個です（{} 個あります）", t.axes(), t.axes(), args.len()));
+            }
+            let n = t.axes();
+            let mut factors = vec![(t.clone(), (0..n).collect::<Vec<usize>>())];
+            let mut out = Vec::new();
+            for (k, a) in args.iter().enumerate() {
+                if matches!(a, Expr::Var(v) if v == text::ALL) {
+                    out.push(k);
+                    continue;
+                }
+                let v = self.value(a, env)?;
+                if v.shape() != [t.shape()[k]] {
+                    return say(format!("{shown} の {} 番目に入れるのは、成分が {} 個のベクトルです（{} があります）", k + 1, t.shape()[k], super::value::described(v.shape())));
+                }
+                factors.push((v, vec![k]));
+            }
+            let v = contraction(factors, t.shape().to_vec(), out);
+            return Ok(Some(if v.axes() == 0 { Tensor::scalar(v.at(&[])?) } else { v }));
+        }
+        if !is_word(name, WORDS) || self.known(name) {
+            return Ok(None);
+        }
+        if name == "einsum" {
+            return self.einsum(args, env).map(Some);
+        }
+        let [a] = args else { return say(format!("{name} には、テンソルを 1 つ書いてください")) };
+        let t = self.value(a, env)?;
+        let int = |n: &num::Int| Term::Num(num::Rat::from(n.clone()));
+        Ok(Some(match name {
+            "Sym" | "sym" => t.symmetrized(false)?,
+            "Alt" | "alt" => t.symmetrized(true)?,
+            "shape" => Tensor::dense(vec![t.axes()], t.shape().iter().map(|n| Term::int(*n as i64)).collect())?,
+            "size" => Tensor::scalar(int(&t.count())),
+            _ => Tensor::scalar(Term::int(t.axes() as i64)),
+        }))
+    }
+
+    /// `einsum("ij,jk->ik",A,B)`: 答えに無い番号について足す
+    fn einsum(self: &Rc<Self>, args: &[Expr], env: &Env) -> Got<Tensor> {
+        let Some((Expr::Text(rule), rest)) = args.split_first() else {
+            return say("einsum(\"ij,jk->ik\", A, B) の形で書いてください（1 つ目は番号の付け方）");
+        };
+        let rule: String = rule.chars().filter(|c| !c.is_whitespace()).collect();
+        let (left, right) = rule.split_once("->").map_or((rule.as_str(), None), |(a, b)| (a, Some(b)));
+        let groups: Vec<Vec<char>> = left.split(',').map(|g| g.chars().collect()).collect();
+        if groups.len() != rest.len() {
+            return say(format!("einsum の番号の組は {} つ、テンソルは {} つです", groups.len(), rest.len()));
+        }
+        let mut letters: Vec<char> = Vec::new();
+        let mut sizes: Vec<usize> = Vec::new();
+        let mut factors = Vec::new();
+        for (g, a) in groups.iter().zip(rest) {
+            let t = self.value(a, env)?;
+            if g.len() != t.axes() || g.iter().any(|c| !c.is_alphabetic()) {
+                return say(format!("einsum の番号「{}」は {} 個ですが、テンソルの軸は {} 本です", g.iter().collect::<String>(), g.len(), t.axes()));
+            }
+            let mut own = Vec::new();
+            for (c, n) in g.iter().zip(t.shape()) {
+                let k = letters.iter().position(|x| x == c).unwrap_or_else(|| {
+                    letters.push(*c);
+                    sizes.push(*n);
+                    letters.len() - 1
+                });
+                if sizes[k] != *n {
+                    return say(format!("einsum の番号 {c} の範囲が合いません（1 から {} と、1 から {n}）", sizes[k]));
+                }
+                own.push(k);
+            }
+            factors.push((t, own));
+        }
+        let out: Vec<usize> = match right {
+            Some(r) => {
+                let list: Option<Vec<usize>> = r.chars().map(|c| letters.iter().position(|x| *x == c)).collect();
+                let Some(list) = list else { return say("einsum の -> の右には、左にある番号だけを書いてください") };
+                if (1..list.len()).any(|k| list[..k].contains(&list[k])) {
+                    return say("einsum の -> の右に、同じ番号が 2 回あります");
+                }
+                list
+            }
+            // -> の無い形: 1 回だけ出る番号を、アルファベットの順に残す
+            None => {
+                let mut once: Vec<char> = letters.iter().copied().filter(|c| groups.iter().flatten().filter(|x| *x == c).count() == 1).collect();
+                once.sort_unstable();
+                once.iter().filter_map(|c| letters.iter().position(|x| x == c)).collect()
+            }
+        };
+        let v = contraction(factors, sizes, out);
+        if v.axes() == 0 { Ok(Tensor::scalar(v.at(&[])?)) } else { Ok(v) }
+    }
+
+    /// 標準の単位ベクトル $e_k$（次元は、宣言した形か、行に書いてある番号の最大）
+    fn unit(&self, name: &str) -> Option<Tensor> {
+        let k = text::unit(name)?;
+        let n = self.guessed.get();
+        if k > n || self.defs.get(name).is_some() || self.params.contains_key(name) {
+            return None;
+        }
+        Tensor::dense(vec![n], (1..=n).map(|j| Term::int(i64::from(j == k))).collect()).ok()
+    }
+}
+
+/// 2 乗の和（複素数の成分は絶対値の 2 乗）
+fn square(t: &Tensor) -> Got<Term> {
+    let real = t.map(|x| x);
+    let has_i = t.count() <= num::Int::from(4096) && t.cells()?.iter().any(term::has_i);
+    if has_i {
+        return t.dot(&real.map(|x| match term::re_im(&x) {
+            Some((re, im)) => term::add(vec![re, term::mul(vec![Term::int(-1), Term::Atom(term::Atom::I), im])]),
+            None => term::call(crate::functions::Func::Conj, vec![x]),
+        }));
+    }
+    t.dot(t)
+}
+
+/// 番号の並びの符号（重なりがあれば 0）
+fn sign(at: &[i64]) -> i64 {
+    let mut s = 1;
+    for i in 0..at.len() {
+        for j in i + 1..at.len() {
+            s *= (at[j] - at[i]).signum();
+        }
+    }
+    s
+}

@@ -26,6 +26,7 @@ const LISTED: usize = 5;
 /// 自分で答える行
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(s) = net::shown(row.source).filter(|s| s.what != What::Button) else { return Ok(Shaped::No) };
+    crate::exterior::mark(&s.uses);
     if s.what == What::Declared {
         return Ok(Shaped::Scene(declared(&s, row.params)));
     }
@@ -608,6 +609,15 @@ impl Figure {
                 fig.tags.push((k, polar(spots[n + h], 0.2, t)));
             }
         }
+        // 線は丸の縁から
+        for l in &mut fig.lines {
+            for t in &on[l.letter] {
+                trimmed(&mut l.path, spots[*t], DISC);
+                l.path.reverse();
+                trimmed(&mut l.path, spots[*t], DISC);
+                l.path.reverse();
+            }
+        }
         fig
     }
 
@@ -617,7 +627,8 @@ impl Figure {
         let range = |k: usize| (points().map(|p| p[k]).fold(f64::MAX, f64::min), points().map(|p| p[k]).fold(f64::MIN, f64::max));
         let ((x0, x1), (y0, y1)) = (range(0), range(1));
         let scale = (8.4 / (x1 - x0).max(1e-9)).min(8.0 / (y1 - y0).max(1e-9)).min(2.6);
-        let place = |p: V| row.place(&[0.8 + (p[0] - x0) * scale, 1.0 + (p[1] - y0) * scale]);
+        let low = 5.0 - (y1 - y0) * scale / 2.0;
+        let place = |p: V| row.place(&[0.8 + (p[0] - x0) * scale, low + (p[1] - y0) * scale]);
         let steps = st.f.shape.plan(&st.tree).steps;
         let plan = st.f.plan(&st.tree);
         let frames = steps.len() + 1;
@@ -669,7 +680,7 @@ impl Figure {
                 tracks.push(Track { target: Target::Fills(layer), part: Part::All, data: flat((0..frames).flat_map(at).collect()) });
             }
         }
-        let discs: Vec<P3> = self.at.iter().flat_map(|p| capsule(&[*p, *p], DISC)).map(place).collect();
+        let discs: Vec<P3> = self.at.iter().flat_map(|p| capsule(&[*p], DISC)).map(place).collect();
         out.fill(Layer::new(Role::Main, &discs));
         type Seen = fn(Option<usize>, usize) -> bool;
         let wires: [(&str, Role, Seen); 3] = [
@@ -717,27 +728,50 @@ impl Figure {
     }
 }
 
-/// 折れ線を太らせた帯の三角形（両端は丸い）
+/// 折れ線を太らせた帯の三角形（両端は丸い。三角形どうしは重ならない）。点 1 つなら円
 fn capsule(path: &[V], r: f64) -> Vec<V> {
-    const ROUND: usize = 24;
+    /// 半円を分ける数
+    const ROUND: usize = 16;
     let mut out = Vec::new();
-    for w in path.windows(2) {
-        let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
-        let l = d[0].hypot(d[1]);
-        if l < 1e-9 {
-            continue;
-        }
-        let n = [-d[1] / l * r, d[0] / l * r];
-        let c = |p: V, s: f64| [p[0] + s * n[0], p[1] + s * n[1]];
-        out.extend([c(w[0], 1.0), c(w[0], -1.0), c(w[1], -1.0), c(w[0], 1.0), c(w[1], -1.0), c(w[1], 1.0)]);
-    }
-    let ends = if path.first() == path.last() { &path[..1] } else { path };
-    let step = ends.len().saturating_sub(1).max(1);
-    for p in ends.iter().step_by(step) {
+    // 点 p のまわりの、向き from から半周
+    let half = |out: &mut Vec<V>, p: V, from: f64| {
         for k in 0..ROUND {
-            let t = |k: usize| TAU * k as f64 / ROUND as f64;
-            out.extend([*p, polar(*p, r, t(k)), polar(*p, r, t(k + 1))]);
+            let t = |k: usize| from + PI * k as f64 / ROUND as f64;
+            out.extend([p, polar(p, r, t(k)), polar(p, r, t(k + 1))]);
         }
+    };
+    let lean = |a: V, b: V| (b[1] - a[1]).atan2(b[0] - a[0]);
+    let [first, .., last] = path else {
+        if let [p] = path {
+            half(&mut out, *p, 0.0);
+            half(&mut out, *p, PI);
+        }
+        return out;
+    };
+    // 頂点ごとの、両側へのずれ（前後の向きの真ん中）
+    let sides: Vec<[V; 2]> = (0..path.len())
+        .map(|k| {
+            let t = lean(path[k.saturating_sub(1)], path[(k + 1).min(path.len() - 1)]);
+            [polar(path[k], r, t + FRAC_PI_2), polar(path[k], r, t - FRAC_PI_2)]
+        })
+        .collect();
+    for w in sides.windows(2) {
+        out.extend([w[0][0], w[0][1], w[1][1], w[0][0], w[1][1], w[1][0]]);
     }
+    half(&mut out, *first, lean(path[0], path[1]) + FRAC_PI_2);
+    half(&mut out, *last, lean(path[path.len() - 2], *last) - FRAC_PI_2);
     out
+}
+
+/// 丸 `o`（半径 r）の中に入っている始まりを、縁まで縮めた曲線（点の数は変えない）
+fn trimmed(path: &mut [V], o: V, r: f64) {
+    let far = |p: V| (p[0] - o[0]).hypot(p[1] - o[1]);
+    let Some(k) = path.iter().position(|p| far(*p) > r) else { return };
+    if k == 0 {
+        return;
+    }
+    let (a, b) = (path[k - 1], path[k]);
+    let t = ((r - far(a)) / (far(b) - far(a)).max(1e-9)).clamp(0.0, 1.0);
+    let edge = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+    path[..k].fill(edge);
 }

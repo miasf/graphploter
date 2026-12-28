@@ -6,7 +6,7 @@
 //! | `{network}(式)` | 図と、縮約の順の費用 |
 //! | `{contractionorder}(A,B,C)`・`{contractionorder}(式)` | 同じ図に、順ごとの費用の表を足す |
 //! | 3 つ以上のテンソルの式だけの行で、今までの道が答えるもの | 今までの答えのまま、行の下に図へ進むボタン |
-//! | 3 つ以上のテンソルの式だけの行で、今までは誤りのもの（外に出る番号のある Σ・成分の決まっていない Σ） | `{network}(式)` と同じ図 |
+//! | 3 つ以上のテンソルの式だけの行で、成分の決まっていないもの（Σ の式・形だけ宣言した行列の積） | `{network}(式)` と同じ図 |
 //! | `A∈ℝ^(50×3)`（A を決めた行が無い） | 形だけの宣言 |
 //!
 //! - 入口は [`open`]（`generic::install` の頭）。`{network}`・`Σ`・行列の名前の並びのどれでもない行は、字の並びだけ見てすぐ帰る。自分で答える行は `@tensornet(番号)` に替える
@@ -94,7 +94,7 @@ pub(crate) enum What {
     Picture,
     /// `{contractionorder}(…)`
     Orders,
-    /// 式だけの行（今までは誤り）
+    /// 式だけの行（成分が決まっていない）
     Alone,
     /// 式だけの行（今までの答えのまま、ボタンだけ）
     Button,
@@ -111,12 +111,25 @@ pub(crate) struct Shown {
     declared: Vec<Option<Vec<String>>>,
     /// 宣言の行なら、名前と形
     pub declares: Vec<(String, Vec<String>)>,
+    /// 使った定義とスライダー（定義の行をたどったもの）
+    pub uses: Vec<String>,
 }
 
 thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
-    /// これから読む行（番号）の、今までの答えのままボタンを足す読み
-    static OFFER: RefCell<Option<(usize, Shown)>> = const { RefCell::new(None) };
+}
+
+/// 覚えておく行の数。1 つの行を読む間に、ほかの機能が式の一覧をもう一度開くことがあるので、そのたびには消さない
+const KEPT: usize = 64;
+
+fn keep(key: String, s: Shown) {
+    SHOWN.with(|x| {
+        let mut x = x.borrow_mut();
+        x.retain(|o| o.0 != key);
+        x.push((key, s));
+        let more = x.len().saturating_sub(KEPT);
+        x.drain(..more);
+    });
 }
 
 pub(crate) fn shown(source: &str) -> Option<Shown> {
@@ -127,7 +140,7 @@ fn remember(line: &str, s: Shown) -> String {
     let text = format!("{line}{s:?}");
     let n = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     let key = format!("{MARK}{})", n % 1_000_000_007);
-    SHOWN.with(|x| x.borrow_mut().push((key.clone(), s)));
+    keep(key.clone(), s);
     key
 }
 
@@ -154,10 +167,12 @@ fn right_side(line: &str) -> &str {
     if simple && !left.is_empty() && !right.contains(['=', '⇔', '⇒']) { right } else { line }
 }
 
+/// 今までの答えのままボタンを足す行（番号）と、その読み
+pub(crate) type Offer = Option<(usize, Shown)>;
+
 /// 式の一覧 `src` を見ながら、これから読む行を読む
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<(), String> {
-    OFFER.with(|o| o.borrow_mut().take());
-    SHOWN.with(|s| s.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Offer, String> {
+    let mut offer = None;
     for (at, r) in rows.iter_mut().enumerate() {
         if !maybe(r) {
             continue;
@@ -171,21 +186,20 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<()
             *r = remember(&line, s);
         } else if let Some(s) = page.formula(&line) {
             if s.what == What::Button {
-                OFFER.with(|o| *o.borrow_mut() = Some((at, s)));
+                offer = Some((at, s));
             } else {
                 *r = remember(&line, s);
             }
         }
     }
-    Ok(())
+    Ok(offer)
 }
 
-/// 全部の書き直しの後: ボタンを足す行の、今の文を覚える
-pub(crate) fn settle(rows: &[String]) {
-    if let Some((at, s)) = OFFER.with(|o| o.borrow_mut().take()) {
-        if let Some(r) = rows.get(at) {
-            SHOWN.with(|x| x.borrow_mut().push((r.trim().to_string(), s)));
-        }
+/// 全部の書き直しの後: ボタンを足す行の、今の文を覚える（前に読んだときのボタンは消す）
+pub(crate) fn settle(offer: Offer, rows: &[String]) {
+    SHOWN.with(|x| x.borrow_mut().retain(|o| o.1.what != What::Button || !rows.iter().any(|r| r.trim() == o.0)));
+    if let Some((r, s)) = offer.and_then(|(at, s)| Some((rows.get(at)?, s))) {
+        keep(r.trim().to_string(), s);
     }
 }
 
@@ -285,7 +299,26 @@ impl Page<'_> {
 
     fn shown(&self, what: What, reading: Reading) -> Shown {
         let declared = reading.tensors.iter().map(|t| self.declared(&t.name).filter(|_| t.label.is_empty() && self.definition(&t.name).is_none())).collect();
-        Shown { what, reading, declared, declares: Vec::new() }
+        let mut uses: Vec<String> = reading.tensors.iter().filter(|t| t.label.is_empty()).map(|t| t.name.clone()).collect();
+        uses.extend(reading.letters.iter().flat_map(|l| &l.range).flat_map(|(a, b)| names_in(a).into_iter().chain(names_in(b))));
+        uses.extend(reading.coefficients.iter().flat_map(|c| names_in(c)));
+        let uses = self.reached(uses);
+        Shown { what, reading, declared, declares: Vec::new(), uses }
+    }
+
+    /// 名前から、定義・宣言の行をたどって行き着く、定義とスライダーの名前
+    fn reached(&self, from: Vec<String>) -> Vec<String> {
+        let (mut out, mut waiting) = (Vec::new(), from);
+        while let Some(n) = waiting.pop() {
+            if out.contains(&n) || !self.params.contains_key(&n) && !self.known(&n) {
+                continue;
+            }
+            let text = written(&n);
+            waiting.extend(self.lines.iter().filter(|l| l.starts_with(&text)).flat_map(|l| names_in(l)));
+            waiting.extend(self.declared(&n).into_iter().flatten().flat_map(|t| names_in(&t)));
+            out.push(n);
+        }
+        out
     }
 
     /// `{network}(式)`・`{contractionorder}(A,B,C)` だけの行
@@ -316,7 +349,8 @@ impl Page<'_> {
         if !list.iter().any(|(_, s)| s.len() >= 2) || !list.iter().all(|(n, _)| own(n)) {
             return None;
         }
-        Some(Shown { what: What::Declared, reading: Reading::default(), declared: Vec::new(), declares: list })
+        let uses = self.reached(list.iter().flat_map(|d| &d.1).flat_map(|t| names_in(t)).collect());
+        Some(Shown { what: What::Declared, reading: Reading::default(), declared: Vec::new(), declares: list, uses })
     }
 
     /// 式だけの行・名前を決める行の右辺
@@ -339,12 +373,12 @@ impl Page<'_> {
         if !reading.tensors.iter().any(|t| t.axes.len() > 1) {
             return all.then(|| self.shown(What::Button, reading));
         }
-        if all && (reading.open.is_empty() || body != line) {
+        if all {
             return Some(self.shown(What::Button, reading));
         }
-        // 外に出る番号のある式・成分の決まっていない式。決めた行がいくつかだけあるときは、足りない行を今までの誤りが言う
+        // 成分の決まっていない式。決めた行がいくつかだけあるときは、足りない行を今までの誤りが言う
         let none = !reading.tensors.iter().any(|t| self.definition(&t.name).is_some());
-        (body == line && (all || none)).then(|| self.shown(What::Alone, reading))
+        (body == line && none).then(|| self.shown(What::Alone, reading))
     }
 
     fn read(&self, text: &str, command: bool) -> Result<Reading, String> {
@@ -367,6 +401,11 @@ fn plain_i(text: &str) -> String {
         if *x == 'i' && digit && !word { out.push_str("{i}") } else { out.push(*x) }
     }
     out
+}
+
+/// 文に出てくる名前
+fn names_in(text: &str) -> Vec<String> {
+    Scan::new(text).map(|s| (0..s.len_tokens()).filter_map(|k| if let Some(Tok::Var(v)) = s.tok(k) { Some(v.clone()) } else { None }).collect()).unwrap_or_default()
 }
 
 /// 文の一部の読み
@@ -1032,8 +1071,9 @@ type Block = (Vec<usize>, Option<Vec<Term>>);
 fn components(t: &Tensor, matrix_way: bool, params: &Params) -> Result<Option<Block>, String> {
     let name = shown_name(&t.name);
     let text = written(&t.name);
-    if crate::expand::current_defs().get(&t.name).is_none() {
-        return Ok(None);
+    // 添字つきのテンソルの行（軸 3 本から・断面で決めたもの）
+    if crate::expand::current_defs().get(&t.name).is_none() || t.axes.len() > 2 {
+        return tensor(&t.name);
     }
     crate::expand::note_used(&t.name);
     let e = crate::expand::isolated(|| {
@@ -1062,6 +1102,15 @@ fn components(t: &Tensor, matrix_way: bool, params: &Params) -> Result<Option<Bl
         e = matrix::inverse(&e).map_err(|_| format!("{name} の逆行列を計算できません"))?;
     }
     Ok(Some((shape, Some(e.a))))
+}
+
+/// テンソルの行で決めたものの、形と成分。未定の成分があれば形だけ
+fn tensor(name: &str) -> Result<Option<Block>, String> {
+    let Some(found) = super::read(&written(name)) else { return Ok(None) };
+    let t = found.map_err(|e| e.text())?;
+    crate::expand::note_used(name);
+    let cells = (t.count() <= num::Int::from(WORTH)).then(|| t.cells().ok()).flatten();
+    Ok(Some((t.shape().to_vec(), cells)))
 }
 
 impl Facts {

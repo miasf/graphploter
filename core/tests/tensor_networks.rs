@@ -148,6 +148,40 @@ fn values_do_not_depend_on_the_order() {
 }
 
 #[test]
+fn tensors_with_three_letters() {
+    // T_ijk = i + j + k（2×2×2）、w = (1, 1): Σ_k T_ijk w_k = 2i + 2j + 3、もう一度 w で 4i + 12
+    let rows = ["T_(ijk)=i+j+k, 1<=i<=2,1<=j<=2,1<=k<=2", "w=(1,1)", "{network}(@sumset((j,k); ⊤) T_(ijk)w_(j)w_(k))"];
+    says(&rows, &["外に出る番号 i", "値: (16, 20)。まとめる順 3 通り"]);
+    // 鎖の 3 つ（真ん中は番号 3 つ）に、R と R⁻¹ を挟んでも同じ。R = (2 1; 1 1)、逆は (1 −1; −1 2)
+    let chain = ["G=⟦1,2;0,1⟧", "K=⟦1,0;1,1⟧", "H_(aqb)=a+q*b, 1<=a<=2,1<=q<=2,1<=b<=2", "R=⟦2,1;1,1⟧", "S=⟦1,-1;-1,2⟧"];
+    let plain = "{network}(@sumset((a,b); ⊤) G_(pa)H_(aqb)K_(br))";
+    let mixed = "{network}(@sumset((a,b,c,d); ⊤) G_(pc)R_(cd)S_(da)H_(aqb)K_(br))";
+    let broken = "{network}(@sumset((a,b,c,d); ⊤) G_(pc)R_(cd)R_(da)H_(aqb)K_(br))";
+    let value = |line: &str| last(&with(&chain, line)).notes.iter().find_map(|n| n.strip_prefix("値: ").and_then(|v| v.split('。').next()).map(str::to_string)).unwrap();
+    assert_eq!(value(plain), value(mixed));
+    assert_ne!(value(plain), value(broken));
+    // p = q = r = 1: Σ G_1a H_a1b K_b1 = (2 + 3) + 2(3 + 4) = 19
+    assert!(value(plain).contains("）19, "), "{}", value(plain));
+    // 決めていない成分があるテンソルは、値を出さない
+    let part = ["T_(ij1)=A_(ij)", "A=⟦1,2;3,4⟧", "T∈ℝ^(2×2×2)", "w=(1,1)", "{network}(@sumset((j,k); ⊤) T_(ijk)w_(j)w_(k))"];
+    let text = notes(&part);
+    assert!(text.contains("値は") && !text.contains("値: "), "{text}");
+}
+
+#[test]
+fn sliders_inside_the_matrices_are_followed() {
+    let sheet = Sheet::new(&["A=⟦1,a;0,1⟧", "B=⟦2,1;1,1⟧", "{network}(ABA)"]);
+    let look = sheet.clone().param("a", 2.0).read(2).unwrap();
+    assert!(look.used_params.contains(&"a".to_string()), "{:?}", look.used_params);
+    assert!(look.used.contains(&"A".to_string()));
+    // (1 a; 0 1)(2 1; 1 1)(1 a; 0 1) = (2+a, a(2+a)+1+a; 1, a+1)
+    for (a, want) in [(2.0, "値: (4, 11; 1, 3)"), (-1.0, "値: (1, −1; 1, 0)")] {
+        let s = sheet.clone().param("a", a).scene(2);
+        assert!(s.notes.iter().any(|n| n.starts_with(want)), "{:?}", s.notes);
+    }
+}
+
+#[test]
 fn a_letter_shared_by_three() {
     // Σ_j A_ij B_jk C_jl: (1,1,1) は 1·0·2 + 2·1·1 = 2、(2,2,1) は 3·1·2 + 4·1·1 = 10
     let shared = with(&TWO, "{network}(@sumset(j; ⊤) A_(ij)B_(jk)C_(jl))");
@@ -212,8 +246,10 @@ fn what_cannot_be_drawn_is_said() {
 
 #[test]
 fn a_sum_with_free_letters_has_a_value_and_a_picture() {
+    // 決まっていれば、値はテンソルの行（tensors.rs）が答え、ボタンが付く
     let rows = with(&TWO, "@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl)");
-    says(&rows, &["外に出る番号 i, l", "値: (7, 3; 15, 7)"]);
+    let look = Sheet::new(&rows).read(3).unwrap();
+    assert!(look.over.is_some_and(|s| s.actions.len() == 1), "{}", look.kind);
     says(&["@sum(j,1,3) @sum(k,1,4) A_(ij)B_(jk)C_(kl)"], &["値は出せません（A、B、C の成分が決まっていません）"]);
     // 決めた行列と決めていない行列が混ざる行は、今までの誤りのまま
     assert!(Sheet::new(&["A=⟦1,2;3,4⟧", "@sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(kl)"]).read(1).is_err());

@@ -657,7 +657,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
     // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える
-    crate::tensors::networks::open(src, rows, params)?;
+    let offer = crate::tensors::networks::open(src, rows, params)?;
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
@@ -684,12 +684,15 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
-    crate::tensors::networks::settle(rows);
+    crate::tensors::networks::settle(offer, rows);
     Ok(out)
 }
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 添字つきのテンソルの行（番号の i を虚数単位と、⊗ を行列の積と読む前に）
+    let (tensors, _within) = crate::tensors::open(src, rows, params)?;
+    let src = tensors.as_deref().unwrap_or(src);
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
     let odes = crate::views::states::numbered::open(src, rows, params);

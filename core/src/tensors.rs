@@ -1,3 +1,1127 @@
-//! 添字つきのテンソルの計算
+//! 添字つきのテンソルを、式の一覧の値として扱う土台。
+//!
+//! | 書き方 | |
+//! |---|---|
+//! | $T_{ijk}=i-2j+3k,\ 1\le i\le2,\ \dots$・$T_{ij1}=A_{ij}$・$T_{::1}=A$ | 成分・断面で決める |
+//! | $T=u\otimes v\otimes w$・$v^{\otimes3}$・$\sum_{r}a_r\otimes b_r\otimes c_r$・$2T-3S$ | 式で決める |
+//! | $T=\{((i,j,k),ijk)\mid i,j,k\in\{1,2\}\}$ | 番号から値への対応が 1 つに決まり、抜けの無い集合 |
+//! | $T_{231}$・$T_{ij2}$・$\sum_kT_{ijk}w_k$・$T(\cdot,v,w)$・$\lVert T\rVert_F$・$T_{(ijk)}$ | 使う |
+//!
+//! # ほかの機能から使う口
+//!
+//! - 値の型は [`Tensor`]（[`value`]）: 形 [`Tensor::shape`]（`&[usize]`）と、成分の入口 [`Tensor::at`]（番号は 1 から）。
+//!   全部を行優先に並べるのは [`Tensor::cells`]。決めていない成分は [`Halt::Undecided`]（0 ではない）
+//! - 行の中の名前・式の値は [`read`]（`tensors::read("T")`・`tensors::read("u⊗v⊗w")`）。式の一覧は、[`open`] が読んだもの
+//! - 自分の行の見分けは、自分のファイルに置く。[`open`] は、下の形の行だけを書き換える
+//!
+//! # 行の読み方
+//!
+//! [`open`]（`generic::install` の、ほかの段より先）が、テンソルを決めた行と、使う行を見つける。軸 2 本までの答えは、今までの数・組・行列の文に書き換えて
+//! 今までの道が描く。軸 3 本からの答えと、番号の付いた等式は `@tensor(番号)` に替えて `views/tensors.rs` が描く。
+//! 範囲の書いてある $T_{ijk}=\dots$ は今までの族（`textbook/index_rows.rs`）のままで、範囲を別の行・右辺から補うだけにする。
+//! 番号の文字は、その行の中だけの名前に替えて読む（虚数単位 $i$・スライダー $k$ と紛れず、行の外に漏れない）
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use crate::eval::Params;
+use crate::exact::latex::to_engine;
+use crate::exact::term::{self, Term};
+use crate::exact::vanish::{self, Zero};
+use crate::generic::Scan;
+use crate::parser::{Expr, Rel, Tok};
+use crate::textbook::{entries, index_rows};
+use crate::views::set_of_sets::split;
+
+mod calc;
 pub(crate) mod networks;
+mod sets;
+mod text;
+pub mod value;
+
+use calc::{Env, Place, Rule, Sheet};
+use text::{is_index, marked, own, plain, sealed, single, spread, symbols};
+pub use value::{described, place, places, shape_text, Got, Halt, Tensor};
+
+/// 行の答え（軸 3 本からのテンソル・番号の付いた等式）
+#[derive(Clone, Default)]
+pub(crate) struct Shown {
+    pub kind: String,
+    pub notes: Vec<String>,
+    pub tensor: Option<Tensor>,
+    /// この行が決める名前
+    pub name: Option<String>,
+    /// 使った定義とスライダー
+    pub uses: Vec<String>,
+}
+
+thread_local! {
+    /// 直前に読んだ式の一覧（ほかの機能が [`read`] で使う）
+    static SHEET: RefCell<Option<Rc<Sheet>>> = const { RefCell::new(None) };
+    /// 行の番号の文 → 答え
+    static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
+    /// 書き換えた行の文 → 注と、使った名前
+    static NOTES: RefCell<Vec<(String, Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 前の一覧（答えの成分を、まだ計算するかもしれない）
+    static OLD: RefCell<Vec<Rc<Sheet>>> = const { RefCell::new(Vec::new()) };
+    /// 一覧を読む途中で、中からもう一度読んでいる間は、開かない
+    static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 一覧を読み終わるまで（[`INSIDE`]）
+pub(crate) struct Within(bool);
+
+impl Within {
+    fn enter() -> Within {
+        Within(INSIDE.with(|i| i.replace(true)))
+    }
+}
+
+impl Drop for Within {
+    fn drop(&mut self) {
+        INSIDE.with(|i| i.set(self.0));
+    }
+}
+
+/// 行 `@tensor(番号)` の答え
+pub(crate) fn shown(source: &str) -> Option<Shown> {
+    SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 書き換えた行に、読み方の注と、使った名前を足す
+pub(crate) fn explain(source: &str) {
+    let found = NOTES.with(|n| n.borrow().iter().find(|x| x.0 == source.trim()).cloned());
+    let Some((_, notes, uses)) = found else { return };
+    notes.iter().for_each(|n| crate::expand::add_note(n));
+    crate::exterior::mark(&uses);
+}
+
+/// 式 `text`（`T`・`u⊗v⊗w`・`2T-S`・行列やベクトルの名前）の値。テンソルの行の無い一覧・テンソルにならない式は None
+pub fn read(text: &str) -> Option<Got<Tensor>> {
+    let sheet = SHEET.with(|s| s.borrow().clone())?;
+    let e = compile(&sheet, text, &[]).ok()?;
+    if !matches!(e, Expr::Var(_)) && !sheet.touches(&e) && !text.contains('⊗') {
+        return None;
+    }
+    Some(sheet.value(&e, &Env::new()))
+}
+
+fn close() {
+    // テンソルは一覧を持ち、一覧はテンソルを覚えるので、輪を切ってから捨てる
+    retire();
+    for s in OLD.with(|s| std::mem::take(&mut *s.borrow_mut())) {
+        s.made.borrow_mut().clear();
+        s.rules.borrow_mut().clear();
+    }
+    SHOWN.with(|s| s.borrow_mut().clear());
+    NOTES.with(|n| n.borrow_mut().clear());
+}
+
+/// 今の一覧を、前の一覧にする
+fn retire() {
+    if let Some(s) = SHEET.with(|s| s.borrow_mut().take()) {
+        OLD.with(|o| o.borrow_mut().push(s));
+    }
+}
+
+/// 左辺の形
+#[derive(Debug, Clone)]
+struct Head {
+    name: String,
+    /// 左辺の番号（`T=…` なら None）。文字は書いたまま
+    places: Option<Vec<Place>>,
+    body: String,
+    /// 右辺の後ろに書いた条件
+    tail: Vec<String>,
+}
+
+/// 行 `T_(…)=…`・`T=…` の形
+fn head(line: &str) -> Option<Head> {
+    if line.starts_with('@') || !line.contains('=') {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let Tok::Var(name) = s.tok(0)? else { return None };
+    let (places, at) = match text::subscript(&s, 0) {
+        Some((list, end)) => {
+            let one = |t: &String| {
+                if t.as_str() == format!("{{{}}}", text::ALL) || t == text::ALL {
+                    return Some(Place::All);
+                }
+                match t.parse::<usize>() {
+                    Ok(0) => None,
+                    Ok(n) => Some(Place::At(n)),
+                    Err(_) => single(t).filter(|v| is_index(v)).map(Place::Letter),
+                }
+            };
+            (Some(list.iter().map(one).collect::<Option<Vec<_>>>()?), end + 1)
+        }
+        None => (None, 1),
+    };
+    if s.tok(at) != Some(&Tok::Rel(Rel::Eq)) {
+        return None;
+    }
+    let right = s.from(at + 1);
+    let parts = split(&right, |c| c == ',');
+    let body = parts.first()?.to_string();
+    let b = Scan::new(&body)?;
+    if body.is_empty() || b.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('⇔' | '⇒' | '∈'))) {
+        return None;
+    }
+    if let Some(p) = &places {
+        let letters: Vec<&String> = p.iter().filter_map(|p| if let Place::Letter(v) = p { Some(v) } else { None }).collect();
+        if letters.iter().enumerate().any(|(k, v)| letters[..k].contains(v)) {
+            return None;
+        }
+    }
+    Some(Head { name: name.clone(), places, body, tail: parts[1..].iter().map(|p| p.to_string()).collect() })
+}
+
+/// 文の中の Σ・Π が動かす文字
+fn bound(s: &Scan) -> Vec<String> {
+    let mut out = Vec::new();
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "sum" | "prod" | "sumset" | "prodset")) || s.tok(k + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        let end = s.close(k + 1).unwrap_or(0);
+        for j in k + 2..end {
+            match s.tok(j) {
+                Some(Tok::LParen | Tok::RParen | Tok::Comma) if s.around(j).len() > 1 || s.tok(j) == Some(&Tok::LParen) => continue,
+                t => match entries::letter(t) {
+                    Some(v) if !out.contains(&v) => out.push(v),
+                    Some(_) => {}
+                    None => break,
+                },
+            }
+            // `(r,1,R)` の後ろの端は、文字でない
+            if s.around(j).len() == s.around(k).len() + 1 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// 命令の名前 einsum の 1 つ目の引数に、引用符を補う（`\operatorname{einsum}(\text{ij,jk->ik},A,B)`）
+fn quoted(line: &str) -> String {
+    let Some(k) = line.find("einsum}") else { return line.into() };
+    let Some(open) = line[k..].find('(').map(|o| k + o + 1) else { return line.into() };
+    let rest = &line[open..];
+    if rest.trim_start().starts_with('"') {
+        return line.into();
+    }
+    let Some(arrow) = rest.find("->") else { return line.into() };
+    let end = rest[arrow..].find([',', ')']).map_or(rest.len(), |e| arrow + e);
+    let out = format!("{}\"{}\"{}", &line[..open], rest[..end].trim(), &rest[end..]);
+    // 後ろにもう 1 つあれば、それも
+    let next = open + end + 2;
+    if out[next.min(out.len())..].contains("einsum}") { format!("{}{}", &out[..next], quoted(&out[next..])) } else { out }
+}
+
+/// 名前（`T`・`T_231` の T）
+fn named_by(v: &str) -> &str {
+    crate::expand::split_subscript(v).map_or(v, |x| x.0)
+}
+
+/// 式を読む。`letters` は、この行の番号の文字
+fn compile(sheet: &Rc<Sheet>, body: &str, letters: &[String]) -> Result<Expr, String> {
+    let body = symbols(body, !sheet.known("delta"), !sheet.known("varepsilon") && !sheet.known("epsilon")).ok_or("この行の字を読めません")?;
+    let mut all = letters.to_vec();
+    let s = Scan::new(&body).ok_or("この行の字を読めません")?;
+    all.extend(bound(&s).into_iter().filter(|v| !letters.contains(v)));
+    let body = sealed(&body, &all).ok_or("この行の字を読めません")?;
+    let body = spread(&body, &|n| sheet.axes(n))?;
+    let mut names: Vec<String> = sheet.rules.borrow().keys().cloned().collect();
+    names.extend(calc::WORDS.iter().filter(|w| !sheet.known(w)).map(|w| w.to_string()));
+    names.extend(sheet.defs.names());
+    crate::parser::parse_with(&body, &names).map_err(|e| text::restored(&e.to_string()))
+}
+
+/// 番号の文字ごとの範囲（1 から何まで）。1 から始まらない範囲・読めない条件があれば None
+fn ranges(tail: &[String], letters: &[String], sheet: &Rc<Sheet>) -> Option<BTreeMap<String, usize>> {
+    let mut out = BTreeMap::new();
+    if tail.is_empty() {
+        return Some(out);
+    }
+    let parts: Vec<&str> = tail.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+    let whole = |t: &str| compile(sheet, t, &[]).ok().and_then(|e| sheet.whole(&e, &Env::new()).ok());
+    for c in index_rows::conditions(&parts, letters)? {
+        let c = c.trim();
+        let (v, n) = if let Some((v, (lo, hi))) = entries::condition(c) {
+            (v, (whole(&lo)? == 1).then_some(whole(&hi)?)?)
+        } else {
+            let (v, items) = match c.split_once('∈') {
+                Some((_, set)) if matches!(set.trim(), "ℤ" | "ℕ") => continue,
+                Some((v, set)) => (v, set.trim()),
+                None => c.split_once('=')?,
+            };
+            let inner = items.trim().strip_prefix(['⦃', '[']).and_then(|t| t.strip_suffix(['⦄', ']']));
+            let list: Vec<i64> = match inner {
+                Some(t) if !t.contains('∣') => split(t, |c| c == ',').into_iter().map(whole).collect::<Option<_>>()?,
+                _ => crate::views::set_items(items, &sheet.params)?.iter().map(|t| t.parse().ok()).collect::<Option<_>>()?,
+            };
+            let set: BTreeSet<i64> = list.into_iter().collect();
+            let n = set.len() as i64;
+            (single(v)?, (set.first() == Some(&1) && set.last() == Some(&n)).then_some(n)?)
+        };
+        let n = usize::try_from(n).ok().filter(|n| *n > 0)?;
+        if !letters.contains(&v) || out.insert(v, n).is_some_and(|m| m != n) {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// 行の全部が番号の範囲なら、文字（`1<=i<=2,1<=j<=3`・`i,j∈⦃1,2⦄`・`i=[1,…,3]`）
+fn only_ranges(line: &str) -> Option<Vec<String>> {
+    if line.starts_with('@') || !(line.contains("<=") || line.contains('∈') || line.contains("=[")) || line.contains("_(") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    // 出てくる文字が、番号の文字と、範囲の端だけ
+    let mut out: Vec<String> = Vec::new();
+    for p in split(line, |c| c == ',') {
+        let t = Scan::new(p)?;
+        let v = if let Some((v, _)) = entries::condition(p) { v } else { entries::letter(t.tok(0))? };
+        if !is_index(&v) {
+            // `i=[1,…],m` の終わりの m は番号でない
+            return None;
+        }
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    (s.len_tokens() > 1 && !out.is_empty()).then_some(out)
+}
+
+/// `T∈ℝ^(2×3×3)` の名前と、軸の大きさの文
+fn declared(line: &str) -> Option<(String, Vec<String>)> {
+    let (name, space) = line.split_once('∈')?;
+    let name = single(name.trim())?;
+    let inner = space.trim().strip_prefix(['ℝ', 'ℂ', 'ℚ', 'ℤ'])?.trim().strip_prefix("^(")?.strip_suffix(')')?;
+    let sizes = split(inner, |c| c == '×');
+    (sizes.len() > 1 && !inner.contains('…')).then(|| (name, sizes.iter().map(|s| s.to_string()).collect()))
+}
+
+/// 決めた行 1 つ
+struct Given {
+    line: String,
+    head: Head,
+}
+
+/// 名前の決め方の種類
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    /// 今までの族の行のまま（範囲がその行に書いてある）
+    Family,
+    /// 今までの族の行に、範囲を足した行
+    Filled,
+    /// ここだけで読む
+    Own,
+    /// 今までの行のまま使う（V⊗V の元 `T=u⊗v`・`T=e_1⊗e_2⊗e_1`）。番号を付けた使い方だけ、ここで読む
+    Beside,
+}
+
+struct Page<'a> {
+    sheet: Rc<Sheet>,
+    lines: Vec<String>,
+    ways: BTreeMap<String, Way>,
+    /// 決めた行（印を付けた文） → 名前
+    owners: BTreeMap<String, String>,
+    /// 範囲だけの行
+    spans: Vec<(String, Vec<String>)>,
+    params: &'a Params,
+}
+
+/// 行の行き先
+enum Fate {
+    Keep,
+    /// 今までの道へ、この文で（注）
+    Text(String, Vec<String>),
+    Show(Box<Shown>),
+    /// 定義の一覧から外す
+    Drop,
+}
+
+fn hint(l: &str) -> bool {
+    l.contains('⊗') || l.contains("einsum") || l.contains("_(") || l.contains("⦃((")
+}
+
+/// 式の一覧の行 `src`（改行区切り）とこれから読む行 `rows` の、テンソルの行を読む。返すのは書き直した `src`（変わらなければ None）
+/// 返す 2 つ目を捨てるまで、中からの読み直しでは開かない
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<(Option<String>, Within), String> {
+    if INSIDE.with(|i| i.get()) {
+        return Ok((None, Within::enter()));
+    }
+    let within = Within::enter();
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(hint) {
+        retire();
+        return Ok((None, within));
+    }
+    close();
+    Ok((opened(src, rows, params)?, within))
+}
+
+fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let Some(page) = gathered(src, rows, params) else { return Ok(None) };
+    let mut changed = false;
+    let mut out: Vec<String> = Vec::new();
+    // これから読む行が使う行だけを開く
+    let needed = page.reached(rows);
+    for l in src.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let own = rows.iter().any(|r| r.trim() == l);
+        let fate = if needed.contains(l) && !own { page.fate(l, false).unwrap_or(Fate::Drop) } else if page.drops(l) { Fate::Drop } else { Fate::Keep };
+        match fate {
+            Fate::Text(t, _) => {
+                changed = true;
+                out.push(t);
+            }
+            Fate::Drop | Fate::Show(_) => changed = true,
+            Fate::Keep => out.push(l.into()),
+        }
+    }
+    for r in rows.iter_mut() {
+        let line = r.trim().to_string();
+        match page.fate(&line, true)? {
+            Fate::Keep => {}
+            Fate::Drop => {}
+            Fate::Text(t, notes) => {
+                // 定義の行は、一覧にも同じ文で
+                if head(&t).is_some_and(|h| h.name.chars().any(char::is_alphabetic)) && page.owners.contains_key(&marked(&line)) {
+                    out.push(t.clone());
+                }
+                NOTES.with(|n| n.borrow_mut().push((t.clone(), notes, page.uses(&line))));
+                *r = t;
+                changed = true;
+            }
+            Fate::Show(s) => {
+                *r = remember(&line, Shown { uses: page.uses(&line), ..*s });
+                changed = true;
+            }
+        }
+    }
+    SHEET.with(|s| *s.borrow_mut() = Some(page.sheet.clone()));
+    Ok(changed.then(|| out.join("\n")))
+}
+
+fn remember(line: &str, s: Shown) -> String {
+    let n = format!("{line}{}{:?}", s.kind, s.notes).bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let key = format!("@tensor({})", n % 1_000_000_007);
+    SHOWN.with(|x| x.borrow_mut().push((key.clone(), s)));
+    key
+}
+
+/// 文の中の名前
+fn names(line: &str) -> Vec<String> {
+    let Some(s) = Scan::new(line) else { return Vec::new() };
+    let mut out = s.names();
+    for v in s.names() {
+        let n = named_by(&v).to_string();
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// 右辺が、ここで読む書き方か
+fn special(body: &str) -> bool {
+    body.contains('⊗') || body.contains("einsum") || body.contains(text::ALL) || ["{Sym}", "{sym}", "{Alt}", "{alt}"].iter().any(|w| body.contains(w))
+}
+
+/// 一覧から、テンソルを決めた行を集める。1 つも無く、これから読む行にも書き方が無ければ None
+fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'a>> {
+    let mut lines: Vec<String> = src.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    for r in rows.iter().map(|r| r.trim()) {
+        if !lines.iter().any(|l| l == r) {
+            lines.push(r.into());
+        }
+    }
+    // 自分で決めた演算 (a,b)⊗(c,d)=… の ⊗ は、テンソル積ではない
+    let mine = lines.iter().any(|l| l.split_once('=').is_some_and(|(left, _)| left.contains('⊗') && left.starts_with('(')));
+    let read: Vec<(String, String)> = lines.iter().map(|l| (l.clone(), quoted(&marked(l)))).collect();
+    let mut heads: Vec<Given> = Vec::new();
+    for (l, m) in &read {
+        let Some(h) = head(m).or_else(|| sets::head(m)) else { continue };
+        if !crate::expand::definable(&h.name) || params.contains_key(&h.name) || mine && h.body.contains('⊗') {
+            continue;
+        }
+        heads.push(Given { line: l.clone(), head: h });
+    }
+    // 軸 3 本からの番号の行・ここで読む右辺の行と、それを使う行
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((");
+    let plural = |h: &Head| h.body.contains("⊤)") && h.places.as_ref().is_some_and(|p| p.len() == 1);
+    loop {
+        let more: Vec<String> = heads
+            .iter()
+            .filter(|g| !taken.contains(&g.head.name) && (many(&g.head) || plural(&g.head) || names(&g.head.body).iter().any(|n| n != &g.head.name && taken.contains(n))))
+            .map(|g| g.head.name.clone())
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        taken.extend(more);
+    }
+    // 名前ごとの、決める行。1 行目と同じ形の行は、確かめる等式
+    let mut groups: BTreeMap<String, Vec<Given>> = BTreeMap::new();
+    for g in heads.into_iter().filter(|g| taken.contains(&g.head.name)) {
+        let list = groups.entry(g.head.name.clone()).or_default();
+        let fixed = |h: &Head| h.places.as_ref().map(|p| p.iter().map(|p| if let Place::At(n) = p { *n } else { 0 }).collect::<Vec<_>>());
+        let own = names(&g.head.body).contains(&g.head.name);
+        let first = list.first().map(|f| (f.head.places.as_ref().map(Vec::len), fixed(&f.head)));
+        let fits = match (&first, fixed(&g.head)) {
+            (None, _) => true,
+            (Some((_, None)), _) | (_, None) => false,
+            // 断面で決める行の続き
+            (Some((n, Some(f))), Some(p)) => *n == Some(p.len()) && f.iter().any(|i| *i > 0) && p.iter().any(|i| *i > 0) && !list.iter().any(|l| fixed(&l.head).as_ref() == Some(&p)),
+        };
+        if fits && !own {
+            list.push(g);
+        }
+    }
+    groups.retain(|_, g| !g.is_empty());
+    let mut spans: Vec<(String, Vec<String>)> = Vec::new();
+    for l in &lines {
+        let Some(letters) = only_ranges(l) else { continue };
+        let used = |g: &Given| g.head.places.iter().flatten().any(|p| matches!(p, Place::Letter(v) if letters.contains(v)));
+        if groups.values().flatten().any(used) {
+            spans.push((l.clone(), letters));
+        }
+    }
+    // 番号の付いたテンソルの行が無くても、行列の番号の式・einsum・テンソル積の式はここで読む
+    let loose = rows.iter().any(|r| {
+        let m = marked(r);
+        special(&m) && !mine || m.contains("⊤)") || Scan::new(&m).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(_))) && text::subscript(&s, k).is_some_and(|(l, _)| l.iter().any(|t| single(t).is_some_and(|v| is_index(&v))))))
+    });
+    if groups.is_empty() && !loose {
+        return None;
+    }
+    // ほかの行の定義の表。テンソルを使う行は、ここで読むので入れない
+    let ours: BTreeSet<&String> = groups.values().flatten().map(|g| &g.line).collect();
+    let rest: Vec<&str> = lines
+        .iter()
+        .filter(|l| !ours.contains(l) && !spans.iter().any(|s| s.0 == **l) && declared(l).is_none() && !names(&marked(l)).iter().any(|n| groups.contains_key(n)) && (l.contains('=') || l.contains('∈')))
+        .map(String::as_str)
+        .collect();
+    let rest = rest.join("\n");
+    let guard = crate::generic::install(&rest, &mut [], params).unwrap_or_else(|_| crate::expand::install(crate::expand::Defs::parse(&rest, params)));
+    let mut sheet = Sheet::new(crate::expand::current_defs(), params);
+    for l in &lines {
+        let Some((name, sizes)) = declared(l) else { continue };
+        let whole = |t: &String| t.trim().parse::<usize>().ok().or_else(|| crate::equation::eval_constant_with(t, params).ok().filter(|v| v.0.fract() == 0.0 && v.0 >= 1.0).map(|v| v.0 as usize)).filter(|n| *n > 0);
+        if let Some(s) = sizes.iter().map(whole).collect::<Option<Vec<_>>>() {
+            sheet.shapes.entry(name).or_insert(s);
+        }
+    }
+    let mut sheet = Rc::new(sheet);
+    let mut found = BTreeMap::new();
+    for (l, letters) in &spans {
+        let parts: Vec<String> = split(l, |c| c == ',').into_iter().map(String::from).collect();
+        found.extend(ranges(&parts, letters, &sheet)?.into_iter().map(|(v, n)| (own(&v), n)));
+    }
+    if let Some(s) = Rc::get_mut(&mut sheet) {
+        s.ranges = found;
+    }
+    let mut page = Page { sheet, lines, ways: BTreeMap::new(), owners: BTreeMap::new(), spans, params };
+    page.settle(groups);
+    drop(guard);
+    // 決まったものが無く、ばらの行も無ければ、今までの道へ
+    (!page.ways.is_empty() || loose).then_some(page)
+}
+
+impl Page<'_> {
+    /// 使う名前が全部そろった順に、行を読んで登録する。読めない名前は、今までの道に任せる
+    fn settle(&mut self, mut groups: BTreeMap<String, Vec<Given>>) {
+        loop {
+            let ready: Vec<String> = groups.iter().filter(|(n, g)| !g.iter().any(|g| names(&g.head.body).iter().any(|m| m != *n && groups.contains_key(m)))).map(|x| x.0.clone()).collect();
+            if ready.is_empty() {
+                break;
+            }
+            for name in ready {
+                let Some(list) = groups.remove(&name) else { continue };
+                let Some((rules, way)) = self.rules(&name, &list) else { continue };
+                self.sheet.rules.borrow_mut().insert(name.clone(), Rc::new(rules));
+                self.sheet.made.borrow_mut().remove(&name);
+                let beside = way == Way::Own && list.len() == 1 && list[0].head.places.is_none() && list[0].head.body.contains('⊗');
+                if beside {
+                    // 行列だけの ⊗・数にならない式は、今までのまま
+                    let t = self.sheet.named(&name);
+                    let two = |t: &Tensor| t.axes() < 3;
+                    let units = names(&list[0].head.body).iter().any(|n| text::unit(n).is_some() && !self.sheet.known(n));
+                    match t {
+                        Some(Ok(t)) if t.axes() > 1 && (units || two(&t)) && !self.kronecker(&list[0].head.body) => {
+                            self.ways.insert(name.clone(), Way::Beside);
+                        }
+                        Some(Ok(t)) if t.axes() > 2 => {
+                            self.ways.insert(name.clone(), Way::Own);
+                        }
+                        _ => {
+                            self.sheet.rules.borrow_mut().remove(&name);
+                            self.sheet.made.borrow_mut().remove(&name);
+                            continue;
+                        }
+                    }
+                } else {
+                    self.ways.insert(name.clone(), way);
+                }
+                for g in &list {
+                    self.owners.insert(quoted(&marked(&g.line)), name.clone());
+                    self.owners.insert(marked(&g.line), name.clone());
+                }
+            }
+        }
+    }
+
+    /// 式の ⊗ が、行列どうしのクロネッカー積か
+    fn kronecker(&self, body: &str) -> bool {
+        names(body).iter().any(|n| self.sheet.axes(n) == Some(2)) || body.contains('⟦')
+    }
+
+    /// 名前を決める行を読む
+    fn rules(&self, name: &str, list: &[Given]) -> Option<(Vec<Rule>, Way)> {
+        let mut out = Vec::new();
+        let mut way = Way::Own;
+        for g in list {
+            if let Some(r) = sets::rule(&g.head, &self.sheet) {
+                out.push(r);
+                continue;
+            }
+            let letters: Vec<String> = g.head.places.iter().flatten().filter_map(|p| if let Place::Letter(v) = p { Some(v.clone()) } else { None }).collect();
+            if g.head.body.contains(['⦃', '→', '↦', '"']) && !g.head.body.contains("einsum") {
+                return None;
+            }
+            let ranges = ranges(&g.head.tail, &letters, &self.sheet)?;
+            if g.head.places.is_none() && !g.head.tail.is_empty() {
+                return None;
+            }
+            // e_1 の空間の次元
+            let top = names(&g.head.body).iter().filter(|n| text::unit(n).is_some() && !self.sheet.known(n)).filter_map(|n| text::unit(n)).max();
+            if let Some(k) = top {
+                let own = self.sheet.shapes.get(name).map(|s| s.iter().copied().max().unwrap_or(k));
+                let space = self.lines.iter().find_map(|l| l.split_once('=')?.1.trim().strip_prefix("ℝ^(")?.strip_suffix(')')?.parse::<usize>().ok());
+                self.sheet.guessed.set(own.or(space).unwrap_or(0).max(k).max(self.sheet.guessed.get()));
+            }
+            let body = compile(&self.sheet, &g.head.body, &letters).ok()?;
+            let places = g.head.places.as_ref().map(|p| p.iter().map(|p| if let Place::Letter(v) = p { Place::Letter(own(v)) } else { p.clone() }).collect::<Vec<_>>());
+            let plainly = list.len() == 1 && places.as_ref().is_some_and(|p| p.len() > 2 && p.iter().all(|p| matches!(p, Place::Letter(_))));
+            if plainly && !special(&g.head.body) {
+                let full = letters.iter().all(|v| ranges.contains_key(v));
+                let theirs = names(&g.head.body).iter().all(|n| !matches!(self.ways.get(n), Some(Way::Own | Way::Beside))) && !g.head.body.contains("⊤)") && !g.head.body.contains("lpnorm") && !g.head.body.contains("@dot");
+                way = if !theirs { Way::Own } else if full { Way::Family } else { Way::Filled };
+            }
+            out.push(Rule { places, body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect() });
+        }
+        Some((out, way))
+    }
+
+    /// テンソルを決めた行のうち、定義の一覧から外す行
+    fn drops(&self, line: &str) -> bool {
+        self.owners.get(&marked(line)).is_some_and(|n| self.ways.get(n) == Some(&Way::Own)) || self.spans.iter().any(|s| s.0 == line)
+    }
+
+    /// これから読む行が（ほかの行を通して）使う行
+    fn reached(&self, rows: &[String]) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        let mut wanted: Vec<String> = rows.iter().flat_map(|r| names(&marked(r))).collect();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        while let Some(n) = wanted.pop() {
+            if !seen.insert(n.clone()) {
+                continue;
+            }
+            for l in &self.lines {
+                let Some(s) = Scan::new(&marked(l)) else { continue };
+                if matches!(s.tok(0), Some(Tok::Var(v)) if *v == n || named_by(v) == n) && out.insert(l.clone()) {
+                    wanted.extend(s.names().iter().flat_map(|v| [v.clone(), named_by(v).to_string()]));
+                }
+            }
+        }
+        out
+    }
+
+    /// 行が（ほかの行を通して）使う定義とスライダー
+    fn uses(&self, line: &str) -> Vec<String> {
+        let own = self.owners.get(&marked(line));
+        let mut out: Vec<String> = Vec::new();
+        for l in self.reached(&[line.to_string()]).iter().map(String::as_str).chain([line]) {
+            for n in names(&marked(l)) {
+                let known = self.sheet.known(&n) || self.lines.iter().any(|l| l.starts_with(&format!("{}_", crate::views::written(&n))) || l.starts_with(&format!("{}=", crate::views::written(&n))));
+                if known && Some(&n) != own && !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+        out
+    }
+
+    /// 行に、ここで読む書き方があるか
+    fn mentions(&self, m: &str) -> bool {
+        if special(m) && self.lines.iter().any(|l| marked(l) == m) && !m.contains('⊗') || m.contains("einsum") && !self.sheet.known("einsum") {
+            return true;
+        }
+        let Some(s) = Scan::new(m) else { return false };
+        let sums = bound(&s);
+        let known = |v: &str| self.params.contains_key(v) || self.sheet.known(v);
+        let free = |list: &[String]| list.iter().any(|t| t.contains(text::ALL) || single(t).is_some_and(|v| is_index(&v) && !sums.contains(&v) && !known(&v)));
+        (0..s.len_tokens()).any(|k| {
+            let Some(Tok::Var(v)) = s.tok(k) else { return false };
+            let digits = named_by(v) != v && !self.ways.contains_key(v);
+            match self.ways.get(if digits { named_by(v) } else { v }) {
+                Some(Way::Family | Way::Filled) if digits => false,
+                Some(Way::Beside) => digits || s.tok(k + 1) == Some(&Tok::Sub) || s.tok(k + 1) == Some(&Tok::LParen),
+                Some(Way::Family | Way::Filled) => text::subscript(&s, k).is_none_or(|(l, _)| free(&l) || l.iter().any(|t| single(t).is_some_and(|v| sums.contains(&v))) && m.contains("⊤)")),
+                Some(Way::Own) => true,
+                None => false,
+            }
+        })
+    }
+
+    /// 行列・ベクトルの番号だけの行 `A_(ij)`・`@sumset(j; ⊤) A_(ij)B_(jk)`（等号の無い行だけ。等式は今までの道が読む）
+    fn lettered(&self, m: &str) -> bool {
+        let Some(s) = Scan::new(m) else { return false };
+        !s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma | Tok::Sym(_))) && !self.free(m).is_empty()
+    }
+
+    /// 文の中の、動かす Σ の無い番号の文字（出てくる順）
+    fn free(&self, m: &str) -> Vec<String> {
+        let m = symbols(m, true, true).unwrap_or_else(|| m.into());
+        let Some(s) = Scan::new(&m) else { return Vec::new() };
+        let sums = bound(&s);
+        let mut out: Vec<String> = Vec::new();
+        for k in 0..s.len_tokens() {
+            let Some(Tok::Var(v)) = s.tok(k) else { continue };
+            if !matches!(v.as_str(), text::DELTA | text::SIGN) && self.sheet.axes(v).is_none_or(|n| n == 0) {
+                continue;
+            }
+            // T_{(ij)k} のかっこの中も
+            let Some(end) = (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then(|| s.close(k + 2)).flatten() else { continue };
+            for v in (k + 3..end).filter_map(|j| entries::letter(s.tok(j))) {
+                if is_index(&v) && !sums.contains(&v) && !self.params.contains_key(&v) && !self.sheet.known(&v) && !out.contains(&v) {
+                    out.push(v);
+                }
+            }
+        }
+        out
+    }
+
+    fn fate(&self, line: &str, row: bool) -> Result<Fate, String> {
+        if let Some((_, letters)) = self.spans.iter().find(|s| s.0 == line) {
+            if !row {
+                return Ok(Fate::Drop);
+            }
+            let list: Vec<String> = letters.iter().filter_map(|v| self.sheet.ranges.get(&own(v)).map(|n| format!("{v} は 1 から {n}"))).collect();
+            return Ok(Fate::Show(Box::new(Shown { kind: format!("番号の範囲（{}）", list.join("、")), notes: vec!["範囲の書いていない、番号の付いた式の行で使います".into()], ..Default::default() })));
+        }
+        let m = quoted(&marked(line));
+        if let Some(name) = self.owners.get(&m) {
+            return self.definition(name, line, row);
+        }
+        if let Some((name, _)) = declared(line) {
+            return Ok(if row { self.shaped(&name, line).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else { Fate::Keep });
+        }
+        if !self.mentions(&m) && !(row && self.lettered(&m)) {
+            return Ok(Fate::Keep);
+        }
+        let s = Scan::new(&m).ok_or("この行の字を読めません")?;
+        // ほかの行の関数の中の成分・座標の入った式は、値に置き換える
+        let sides: Vec<usize> = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_) | Tok::Sym('≠' | '∈' | '⇔' | '⇒' | '∧' | '∨' | '≈')))).collect();
+        let equal = |k: &usize| matches!(s.tok(*k), Some(Tok::Rel(Rel::Eq) | Tok::Sym('≠')));
+        let head = head(&m).filter(|h| h.places.is_none() && !self.sheet.known(&h.name) && crate::expand::definable(&h.name));
+        if head.is_none() && !sides.is_empty() && sides.iter().all(equal) {
+            let mut parts = Vec::new();
+            let mut from = 0;
+            for k in sides.iter().copied().chain([s.len_tokens()]) {
+                parts.push(s.chars(if from == 0 { 0 } else { s.start(from) }, if k < s.len_tokens() { s.start(k) } else { s.len() }));
+                from = k + 1;
+            }
+            let signs: Vec<bool> = sides.iter().map(|&k| matches!(s.tok(k), Some(Tok::Rel(Rel::Eq)))).collect();
+            if let Some(shown) = self.equality(&parts, &signs)? {
+                return Ok(Fate::Show(Box::new(shown)));
+            }
+        } else if sides.is_empty() && !s.outside(|t| *t == Tok::Comma) {
+            if let Some(f) = self.bare(&m, None)? {
+                return Ok(f);
+            }
+        }
+        self.replaced(&m)
+    }
+
+    /// 決めた行そのもの
+    fn definition(&self, name: &str, line: &str, row: bool) -> Result<Fate, String> {
+        let Some(way) = self.ways.get(name) else { return Ok(Fate::Keep) };
+        let named = || self.sheet.named(name).unwrap_or_else(|| value::say("テンソルになりません"));
+        match way {
+            Way::Family | Way::Beside => return Ok(Fate::Keep),
+            Way::Filled => {
+                // 範囲を足して、今までの族の行に。範囲が決まらなければ、今までのまま
+                let Ok(t) = named() else { return if row && self.sure(name) { named().map(|_| Fate::Keep).map_err(|e| e.text()) } else { Ok(Fate::Keep) } };
+                let letters: Vec<String> = self.sheet.rule(name).and_then(|r| r[0].places.clone()).unwrap_or_default().iter().filter_map(|p| if let Place::Letter(v) = p { plain(v).map(String::from) } else { None }).collect();
+                let h = head(&marked(line)).ok_or("左辺を読めません")?;
+                let conditions: Vec<String> = letters.iter().zip(t.shape()).map(|(v, n)| format!("1<={v}<={n}")).collect();
+                return Ok(Fate::Text(format!("{}_({})={},{}", crate::views::written(name), letters.join(","), h.body, conditions.join(",")), Vec::new()));
+            }
+            Way::Own => {}
+        }
+        if !row {
+            // 使う行は、もう値に置き換えてある。軸 2 本までの値は、今までの名前としても使える
+            let Ok(t) = named() else { return Ok(Fate::Drop) };
+            return Ok(if t.axes() > 2 { Fate::Drop } else { literal(&t).map_or(Fate::Drop, |v| Fate::Text(format!("{}={v}", crate::views::written(name)), Vec::new())) });
+        }
+        let t = named().map_err(|e| e.text())?;
+        if t.axes() <= 2 {
+            let v = literal(&t).map_err(|e| e.text())?;
+            return Ok(Fate::Text(format!("{}={v}", crate::views::written(name)), Vec::new()));
+        }
+        let shown = crate::expand::pretty_name(name);
+        let mut s = self.tensor(&t, format!("{shown} の定義。"), &shown);
+        s.name = Some(name.into());
+        if let Some(note) = sets::note(line) {
+            s.notes.insert(0, note);
+        }
+        Ok(Fate::Show(Box::new(s)))
+    }
+
+    /// 範囲が決まらないことを、誤りにしてよいか（右辺が、大きさの決まった名前を使っている）
+    fn sure(&self, name: &str) -> bool {
+        self.sheet.rule(name).is_some_and(|r| {
+            let mut vars = Vec::new();
+            r[0].body.rewrite(&|e| {
+                if let Expr::Index { name, .. } = e {
+                    return self.sheet.named(name).map(|_| Expr::Var("tnsized".into()));
+                }
+                None
+            }).collect_vars(&mut vars);
+            vars.iter().any(|v| v == "tnsized") && !self.lines.iter().any(|l| l.contains('@') && l.contains("indexed"))
+        })
+    }
+
+    /// 形の行 `T∈ℝ^(2×3×3)`
+    fn shaped(&self, name: &str, line: &str) -> Option<Shown> {
+        let shape = self.sheet.shapes.get(name)?;
+        let own = declared(line).map(|d| d.1.len());
+        let text = shape_text(shape);
+        let Some(t) = self.sheet.named(name) else {
+            if shape.len() < 3 || self.sheet.known(name) {
+                return None;
+            }
+            return Some(Shown { kind: format!("{} の形の宣言。{text}（軸 {} 本、成分 {} 個）", crate::expand::pretty_name(name), shape.len(), value::count(shape)), notes: vec!["成分は、まだ決めていません".into()], ..Default::default() });
+        };
+        if self.sheet.rule(name).is_none() {
+            return None;
+        }
+        let kind = match t {
+            Ok(t) if own == Some(t.axes()) => format!("成り立つ（真）。{} の形は {text}（軸 {} 本、成分 {} 個）", crate::expand::pretty_name(name), t.axes(), t.count()),
+            Ok(t) => format!("成り立たない（偽）。{} の形は {}", crate::expand::pretty_name(name), shape_text(t.shape())),
+            Err(e) => format!("成り立たない（偽）。{}", e.text()),
+        };
+        Some(Shown { kind, ..Default::default() })
+    }
+
+    /// 座標などの、決めていない文字が残っているか
+    fn open_letters(&self, e: &Expr) -> bool {
+        let mut vars = Vec::new();
+        // σ などの、番号の付いた名前は別
+        e.rewrite(&|n| match n {
+            Expr::Op { op, args } if op == "lpnorm" => Some(args[0].clone()),
+            Expr::Index { index, .. } => Some((**index).clone()),
+            _ => None,
+        })
+        .collect_vars(&mut vars);
+        vars.iter().any(|v| plain(v).is_none() && !self.sheet.known(v) && v != text::ALL && !calc::WORDS.contains(&v.as_str()) && !text::unit(v).is_some() && matches!(v.as_str(), "x" | "y" | "z" | "t" | "w"))
+    }
+
+    /// 式 1 つの値（番号の文字が残れば、それを軸に）
+    fn valued(&self, m: &str, letters: &[String]) -> Result<Option<Tensor>, String> {
+        let e = compile(&self.sheet, m, letters)?;
+        if self.open_letters(&e) {
+            return Ok(None);
+        }
+        if letters.is_empty() {
+            return self.sheet.value(&e, &Env::new()).map(Some).map_err(|e| e.text());
+        }
+        let places = Some(letters.iter().map(|v| Place::Letter(own(v))).collect());
+        let shape = letters.iter().map(|v| self.sheet.extent(&e, &own(v)).map(|n| n.or(self.sheet.ranges.get(&own(v)).copied()))).collect::<Got<Vec<_>>>().map_err(|e| e.text())?;
+        if let Some(k) = shape.iter().position(Option::is_none) {
+            return Err(format!("番号 {} の範囲が決まりません", letters[k]));
+        }
+        let ranges = letters.iter().map(|v| own(v)).zip(shape.into_iter().flatten()).collect();
+        self.sheet.unnamed(&Rule { places, body: e, ranges }).map(Some).map_err(|e| e.text())
+    }
+
+    /// 等号の無い行
+    fn bare(&self, m: &str, _name: Option<&str>) -> Result<Option<Fate>, String> {
+        let letters = self.free(m);
+        let Some(t) = self.valued(m, &letters)? else { return Ok(None) };
+        if t.axes() > 2 {
+            return Ok(Some(Fate::Show(Box::new(self.tensor(&t, String::new(), "")))));
+        }
+        let v = literal(&t).map_err(|e| e.text())?;
+        let notes = match letters.as_slice() {
+            [a, b] => vec![format!("行は {a}、列は {b}")],
+            [a] => vec![format!("{a} の順に並べた成分")],
+            _ => Vec::new(),
+        };
+        Ok(Some(Fate::Text(v, notes)))
+    }
+
+    /// 等式（`signs` は = か、≠ か）
+    fn equality(&self, parts: &[String], signs: &[bool]) -> Result<Option<Shown>, String> {
+        let mut letters: Vec<String> = Vec::new();
+        let each: Vec<Vec<String>> = parts.iter().map(|p| self.free(p)).collect();
+        each.iter().flatten().for_each(|v| {
+            if !letters.contains(v) {
+                letters.push(v.clone());
+            }
+        });
+        // 番号の付いた式と、番号の無い 0
+        for (p, own) in parts.iter().zip(&each) {
+            if own.len() != letters.len() && !own.is_empty() || own.is_empty() && !letters.is_empty() && !p.chars().any(|c| c.is_ascii_digit()) {
+                return Err("等式の両側で、残る番号の文字がそろっていません".into());
+            }
+        }
+        let numbers = letters.is_empty() && parts.iter().all(|p| !self.sums(p));
+        let mut values = Vec::new();
+        let mut shape: Option<Vec<usize>> = None;
+        for (p, own) in parts.iter().zip(&each) {
+            if own.is_empty() && !letters.is_empty() {
+                values.push(None);
+                continue;
+            }
+            let Some(t) = self.valued(p, &letters)? else { return Ok(None) };
+            if numbers && t.axes() == 0 && !self.whole_tensor(p) {
+                return Ok(None);
+            }
+            match &shape {
+                Some(s) if s != t.shape() => {
+                    let kind = if signs == [false] { "成り立つ（真）" } else { "成り立たない（偽）" };
+                    return Ok(Some(Shown { kind: format!("{kind}。形が違います（{} と {}）", described(s), described(t.shape())), ..Default::default() }));
+                }
+                _ => shape = Some(t.shape().to_vec()),
+            }
+            values.push(Some(t));
+        }
+        let shape = shape.ok_or("等式の両側に番号がありません")?;
+        let values: Vec<Tensor> = parts
+            .iter()
+            .zip(values)
+            .map(|(p, t)| match t {
+                Some(t) => Ok(t),
+                None => {
+                    let c = self.valued(p, &[])?.ok_or("この等式は読めません")?;
+                    let c = c.at(&[]).map_err(|e| e.text())?;
+                    Ok(Tensor::new(shape.clone(), move |_| Ok(c.clone())))
+                }
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Some(self.compared(&values, signs, &letters)))
+    }
+
+    /// 式の中に、範囲の無い Σ か、テンソルの全部（ノルム・内積）があるか
+    fn sums(&self, p: &str) -> bool {
+        p.contains("⊤)")
+    }
+
+    /// 番号の付いていないテンソルの名前がある（`T(u,v,w)`・`‖T‖_F`）
+    fn whole_tensor(&self, p: &str) -> bool {
+        let Some(s) = Scan::new(p) else { return false };
+        (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if self.ways.contains_key(v)) && s.tok(k + 1) != Some(&Tok::Sub)) || special(p)
+    }
+
+    fn compared(&self, values: &[Tensor], signs: &[bool], letters: &[String]) -> Shown {
+        let mut kinds = Vec::new();
+        for (k, equal) in signs.iter().enumerate() {
+            kinds.push((self.pair(&values[k], &values[k + 1], letters), *equal));
+        }
+        // どれかが成り立たなければ偽
+        let wrong = kinds.iter().find(|((v, _), equal)| *v == Some(!equal));
+        let unknown = kinds.iter().find(|((v, _), _)| v.is_none());
+        let kind = match (wrong, unknown) {
+            (Some(((_, why), _)), _) => format!("成り立たない（偽）。{why}"),
+            (None, Some(((_, why), _))) => why.clone(),
+            (None, None) => format!("成り立つ（真）。{}", kinds[0].0 .1),
+        };
+        Shown { kind, ..Default::default() }
+    }
+
+    /// 2 つのテンソルが同じか（分からなければ None）と、その理由
+    fn pair(&self, a: &Tensor, b: &Tensor, letters: &[String]) -> (Option<bool>, String) {
+        let job = crate::timing::job();
+        let mut open: Option<String> = None;
+        let mut now = false;
+        for (k, at) in places(a.shape()).enumerate() {
+            if k % 64 == 63 && job.out_of_time() {
+                crate::timing::note_unfinished(&format!("成分 {} 個まで", crate::timing::count_text(k as f64)));
+                return (None, format!("真か偽か、まだ決められません（{k} 個の成分を比べた所では、違いがありません）"));
+            }
+            let spot = match (letters, at.as_slice()) {
+                (_, []) => String::new(),
+                ([_, _, ..], _) if letters.len() == at.len() => format!("({}) = {} の成分は、", letters.join(", "), place(&at)),
+                ([v], [i]) => format!("{v} = {i} の成分は、"),
+                _ => format!("番号 {} の成分は、", place(&at)),
+            };
+            let (x, y) = match (a.at(&at), b.at(&at)) {
+                (Ok(x), Ok(y)) => (x, y),
+                (Err(e), _) | (_, Err(e)) => {
+                    open.get_or_insert(format!("真か偽か決められません。{}", e.text()));
+                    continue;
+                }
+            };
+            let d = term::sub(x.clone(), y.clone());
+            match vanish::decide(&d, &Default::default(), &[], self.params) {
+                Zero::Always(by) => now |= by,
+                Zero::Never(p, v) => {
+                    let when = if p.is_empty() { String::new() } else { format!("（{} のとき、差は {}）", vanish::point_text(&p), crate::critical::num_text(v)) };
+                    return (Some(false), format!("{spot}左が {}、右が {}{when}", number(&x), number(&y)));
+                }
+                Zero::Unknown => {
+                    open.get_or_insert(format!("真か偽か、この方法では決められません（{spot}差が 0 かどうかを示せません）"));
+                }
+            }
+        }
+        match open {
+            Some(why) => (None, why),
+            None => {
+                let by = if now { "スライダーの今の値で、" } else { "" };
+                (Some(true), if a.axes() == 0 { format!("{by}どちらも {}", a.at(&[]).map_or(String::new(), |t| number(&t))) } else { format!("{by}{} 個の成分が全部同じ", a.count()) })
+            }
+        }
+    }
+
+    /// テンソルの答え
+    fn tensor(&self, t: &Tensor, head: String, name: &str) -> Shown {
+        let kind = format!("{head}{} のテンソル（軸 {} 本、成分 {} 個）", shape_text(t.shape()), t.axes(), t.count());
+        Shown { kind, notes: slices(t, name), tensor: Some(t.clone()), ..Default::default() }
+    }
+
+    /// 文の中の成分・値だけを、数に置き換える
+    fn replaced(&self, m: &str) -> Result<Fate, String> {
+        let s = Scan::new(m).ok_or("この行の字を読めません")?;
+        let sums = bound(&s);
+        let mut out = String::new();
+        let mut at = 0;
+        let mut k = 0;
+        while k < s.len_tokens() {
+            let owned = |v: &str| self.ways.contains_key(v);
+            let end = match s.tok(k) {
+                Some(Tok::Op(o)) if matches!(o.as_str(), "lpnorm" | "dot") && s.tok(k + 1) == Some(&Tok::LParen) => {
+                    s.close(k + 1).filter(|e| (k..*e).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if owned(v))))
+                }
+                Some(Tok::Op(o)) if matches!(o.as_str(), "sum" | "sumset") && s.tok(k + 1) == Some(&Tok::LParen) => {
+                    // Σ は、次の + − = まで
+                    let after = s.close(k + 1).unwrap_or(k + 1);
+                    let depth = s.around(k).len();
+                    let stop = (after + 1..s.len_tokens()).find(|&j| s.around(j).len() < depth || s.around(j).len() == depth && matches!(s.tok(j), Some(Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::Comma | Tok::Semi | Tok::RParen | Tok::RBracket)) && j > after + 1).unwrap_or(s.len_tokens());
+                    let body = s.chars(s.start(k), s.end(stop - 1));
+                    (self.mentions(&body) && !compile(&self.sheet, &body, &[]).is_ok_and(|e| self.open_letters(&e))).then_some(stop - 1)
+                }
+                Some(Tok::Var(v)) if owned(v) => match s.tok(k + 1) {
+                    Some(Tok::Sub) => s.close(k + 2),
+                    Some(Tok::LParen) => s.close(k + 1),
+                    _ => Some(k),
+                },
+                Some(Tok::Var(v)) if owned(named_by(v)) => Some(k),
+                Some(Tok::Var(v)) if calc::WORDS.contains(&v.as_str()) && !self.sheet.known(v) && s.tok(k + 1) == Some(&Tok::LParen) => s.close(k + 1),
+                _ => None,
+            };
+            if let Some(end) = end {
+                let span = s.chars(s.start(k), s.end(end));
+                let moving = Scan::new(&span).is_some_and(|x| (0..x.len_tokens()).any(|j| entries::letter(x.tok(j)).is_some_and(|v| sums.contains(&v)))) && !span.starts_with('@');
+                if moving {
+                    return Err("Σ の中のテンソルと座標の式が混じった、この書き方はまだ読めません。Σ の値を別の行で決めてください".into());
+                }
+                if !self.free(&span).is_empty() {
+                    return Err(format!("番号の文字 {} が残っているので、数になりません。数の番号を入れるか、両側に同じ番号を付けた等式にしてください", self.free(&span).join(", ")));
+                }
+                let t = self.valued(&span, &[])?.ok_or("この書き方はまだ読めません")?;
+                if t.axes() > 2 {
+                    return Err(format!("{span} は {} のテンソルなので、この式には使えません", shape_text(t.shape())));
+                }
+                out += &s.chars(at, s.start(k));
+                out += &literal(&t).map_err(|e| e.text())?;
+                at = s.end(end);
+                k = end;
+            }
+            k += 1;
+        }
+        if at == 0 {
+            return Ok(Fate::Keep);
+        }
+        Ok(Fate::Text(out + &s.chars(at, s.len()), Vec::new()))
+    }
+}
+
+/// 数・組・行列の文（計算エンジンの形）
+fn literal(t: &Tensor) -> Got<String> {
+    let v = t.term()?;
+    let text = to_engine(&v);
+    if text.contains('?') {
+        return value::say("この値は、式に書けません");
+    }
+    Ok(match &v {
+        Term::Num(_) | Term::Matrix(..) => text,
+        Term::Tuple(v) if v.len() > 1 => text,
+        _ => format!("({text})"),
+    })
+}
+
+/// 数の字（文の中に書く形）
+pub(crate) fn number(t: &Term) -> String {
+    crate::exact::plain::text(t).unwrap_or_else(|| {
+        let latex = crate::exact::latex::to_latex(t, &crate::exact::latex::Style { decimal: false, input: false });
+        crate::views::forms::words(&latex)
+    })
+}
+
+/// 断面の表に並べる成分の数（これより多ければ、式の下には形だけを書く。計算はいつでも、聞かれた成分だけ）
+const TABLE: usize = 64;
+
+/// 断面ごとの成分の文「$T_{::1}$ = [1 2; 3 4]」
+fn slices(t: &Tensor, name: &str) -> Vec<String> {
+    let shape = t.shape();
+    if t.count() > crate::exact::num::Int::from(TABLE) {
+        return vec!["成分が多いので、全部は並べません。T_{2,1,…} のように番号を入れると、その成分を計算します".into()];
+    }
+    let (r, c) = (shape[0], shape[1]);
+    let mut out = Vec::new();
+    for rest in places(&shape[2..]) {
+        let cell = |i: usize, j: usize| match t.at(&[&[i, j], rest.as_slice()].concat()) {
+            Ok(x) => number(&x),
+            Err(Halt::Undecided(_)) => "未定".into(),
+            Err(_) => "?".into(),
+        };
+        let rows: Vec<String> = (1..=r).map(|i| (1..=c).map(|j| cell(i, j)).collect::<Vec<_>>().join(", ")).collect();
+        out.push(format!("{}断面 (:, :, {}) = [{}]", if name.is_empty() { String::new() } else { format!("{name} の") }, rest.iter().map(usize::to_string).collect::<Vec<_>>().join(", "), rows.join("; ")));
+    }
+    out
+}
+
+/// 右下の式（断面の行列）
+pub(crate) fn latex(s: &Shown) -> Option<String> {
+    let t = s.tensor.as_ref()?;
+    let style = crate::exact::latex::Style { decimal: false, input: false };
+    if t.count() > crate::exact::num::Int::from(TABLE) || t.axes() < 3 {
+        return None;
+    }
+    let name = s.name.as_deref().map_or("T".into(), crate::axioms::latex_name);
+    let mut out = Vec::new();
+    for rest in places(&t.shape()[2..]) {
+        let fixed: Vec<Option<usize>> = [None, None].into_iter().chain(rest.iter().map(|k| Some(*k))).collect();
+        let part = t.sliced(&fixed).ok()?;
+        let cells: Vec<Vec<String>> = (1..=t.shape()[0])
+            .map(|i| {
+                (1..=t.shape()[1])
+                    .map(|j| match part.at(&[i, j]) {
+                        Ok(x) => crate::exact::latex::to_latex(&x, &style),
+                        Err(_) => "?".into(),
+                    })
+                    .collect()
+            })
+            .collect();
+        let rows: Vec<String> = cells.iter().map(|r| r.join(" & ")).collect();
+        let tail = rest.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+        out.push(format!("{name}_{{:,:,{tail}}}=\\begin{{pmatrix}}{}\\end{{pmatrix}}", rows.join("\\\\")));
+    }
+    Some(out.join(",\\ "))
+}
