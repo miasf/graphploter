@@ -36,15 +36,21 @@ use crate::timing;
 mod apart;
 mod cells;
 mod closed;
+mod cumulant;
 pub(super) mod density;
+mod effects;
+mod exclusive;
+mod expansion;
 mod expect;
 mod family;
+mod generating;
 pub(crate) mod given;
 mod inequality;
 mod limits;
 pub(super) mod laws;
 pub(super) mod increments;
 mod moments;
+mod pairing;
 mod pairs;
 pub(crate) mod shorthand;
 mod truncated;
@@ -53,6 +59,8 @@ mod words;
 use expect::How;
 use laws::HOW;
 pub(crate) use closed::{exact_form, exact_row};
+pub(crate) use cumulant::{joint as cumulant_of, single as cumulant};
+pub(crate) use exclusive::xor;
 pub(crate) use family::{extremum, over_numbers};
 pub use moments::equality;
 pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
@@ -137,6 +145,8 @@ enum Statistic {
     /// 2 つの量の共分散・相関係数
     Cov,
     Corr,
+    /// キュムラント（列は違う量ごと、数は量ごとの重なり。[`cumulant`]）
+    Cumulant([u8; cumulant::KINDS]),
 }
 
 impl Statistic {
@@ -301,6 +311,7 @@ fn statistic(what: Statistic, columns: &[Vec<f64>]) -> f64 {
         }
         Statistic::Cov => cross(&columns[0], &columns[1]),
         Statistic::Corr => cross(&columns[0], &columns[1]) / (cross(&columns[0], &columns[0]) * cross(&columns[1], &columns[1])).sqrt(),
+        Statistic::Cumulant(top) => cumulant::sampled(&top[..columns.len()], columns),
     }
 }
 
@@ -587,7 +598,7 @@ fn outside(text: &str) -> Option<Vec<String>> {
     let (mut depth, mut inside, mut out) = (0usize, None, Vec::new());
     for t in crate::parser::tokenize(text).ok()? {
         match t.tok {
-            Tok::Op(o) if inside.is_none() && ["prob", "mean", "var", "cov", "corr", "pdf", "pdfgiven", "pdfwithin"].contains(&o.as_str()) => inside = Some(depth),
+            Tok::Op(o) if inside.is_none() && ["prob", "mean", "var", "cov", "corr", "cumulant", "cumulantof", "pdf", "pdfgiven", "pdfwithin"].contains(&o.as_str()) => inside = Some(depth),
             Tok::LParen => depth += 1,
             Tok::RParen => {
                 depth = depth.saturating_sub(1);
@@ -610,7 +621,7 @@ pub(super) fn spoken(text: &str, row: &str, params: &Params) -> Option<String> {
 
 /// 文に、乱数の名前か確率・平均の記号があるか
 pub(super) fn mentions(text: &str, claims: &super::Claims) -> bool {
-    if ["@prob", "@mean", "@var", "@cov", "@corr", "@pdf"].iter().any(|n| text.contains(n)) || shorthand::written(text, claims) {
+    if ["@prob", "@mean", "@var", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| text.contains(n)) || shorthand::written(text, claims) {
         return true;
     }
     !claims.is_empty() && crate::parser::tokenize(text).is_ok_and(|toks| toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if random_claim(claims, v))))
@@ -1324,6 +1335,7 @@ fn influence(what: Statistic, columns: &[Vec<f64>]) -> Vec<f64> {
             let own = |a: f64, b: f64| if what == Statistic::Corr { 0.5 * v * (a * a + b * b) } else { v };
             columns[0].iter().zip(&columns[1]).map(|(x, y)| ((x - p) / s, (y - q) / t)).map(|(a, b)| a * b - own(a, b)).collect()
         }
+        Statistic::Cumulant(top) => cumulant::influence(&top[..columns.len()], columns),
     }
 }
 
@@ -1784,6 +1796,10 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
 
 /// 乱数の宣言の行と、乱数の名前を使う行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    // ⚙「展開」を入れた行（項ごと・足した所まで・元との差）
+    if let Some(scene) = expansion::row(row)? {
+        return Ok(Shaped::Scene(scene));
+    }
     if let Some(shaped) = given::row(row)? {
         return Ok(shaped);
     }
@@ -2094,7 +2110,7 @@ fn running(steps: &[usize], found: &[Estimate]) -> Vec<Vec<f64>> {
                 Statistic::Mean => mean,
                 Statistic::Var => b / n - (mean - shift) * (mean - shift),
                 Statistic::Ratio | Statistic::Given => a / c,
-                Statistic::GivenVar | Statistic::Cov | Statistic::Corr => {
+                Statistic::GivenVar | Statistic::Cov | Statistic::Corr | Statistic::Cumulant(_) => {
                     let first: Vec<Vec<f64>> = f.columns.iter().map(|v| v[..m].to_vec()).collect();
                     statistic(f.what, &first)
                 }
@@ -2131,7 +2147,7 @@ fn single_row(row: &Row, text: &str) -> Result<Scene, String> {
                 return Ok(s);
             }
             // 平均・確率の値との等式で、決めていない文字がある
-            if ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| text.contains(n)) {
+            if ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| text.contains(n)) {
                 if let Some(v) = vars.iter().find(|v| !random_claim(&defs.views, v) && !row.params.contains_key(*v) && defs.get(v).is_none()) {
                     return Err(format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）"));
                 }

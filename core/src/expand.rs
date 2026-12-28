@@ -4139,6 +4139,9 @@ impl<'a> Expander<'a> {
         }
         let engine = f.names()[0];
         crate::ellipsis::record_note(format!(r"{head}\ \text{{を{what}（{engine}）と読みました}}"));
+        if let ("He", Some(n), [x]) = (call.name, call.sub, call.args) {
+            return Ok(crate::parser::probabilist_hermite(n, x));
+        }
         Ok(Expr::Call(f, call.sub.into_iter().chain(call.sup).chain(call.args).cloned().collect()))
     }
 

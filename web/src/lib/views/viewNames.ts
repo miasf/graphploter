@@ -76,6 +76,10 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  // 見えない状態の列（core/src/views/chain/hidden.rs）
+  { name: 'viterbi', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '見えない状態の、一番起きやすい道（初めの確率 π・推移 A・状態ごとの観測の確率 B・観測の番号の並び o）' },
+  { name: 'forward', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '前向きの和: 行が時刻、列が状態の表 P(初めからその時刻までの観測, その時刻の状態)' },
+  { name: 'posterior', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '観測の全部を知ったときの、時刻ごとの状態の確率の表' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
   // 行列の標準形（文書 37 の LN4）
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
@@ -350,6 +354,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '乱数', feature: 'random', label: 'κ₃(X)', insert: '\\kappa_{3}\\left(X\\right)', ja: 'キュムラント: ln E[e^(tX)] の係数（κ₁ は平均、κ₂ は分散、κ₃ はゆがみの元。独立な和では足し算になる）',
+    variants: [
+      { label: 'κ(X,Y,Z)', insert: '\\kappa\\left(X,Y,Z\\right)', ja: 'いくつかの乱数のキュムラント（2 つなら共分散。独立な 2 つの組に分けられれば 0）' },
+      { label: 'ln E[e^(tX)]', insert: '\\ln E\\left[e^{tX}\\right]', ja: 'キュムラントの元の関数（t で k 回微分して t = 0 と置くと κ_k）' },
+      { label: 'X⊕Y', insert: 'X\\oplus Y', ja: '0 か 1 の乱数の排他的論理和（どちらか片方だけが 1 のとき 1）' },
+      { label: 'Heₖ(x)', insert: '\\operatorname{He}_{#?}\\left(x\\right)', ja: 'エルミート多項式（先頭の係数が 1 のほう。正規分布の重みで直交する）' },
+    ],
+  },
+  {
     ...command('乱数', 'quantile'), insert: '\\operatorname{quantile}\\left(X,#?\\right)', ja: '分位: それ以下になる割合が p の値（乱数 X・数の並び L・有限集合。長押しで中央値・四分位範囲・経験分布）',
     variants: [
       { label: 'median', insert: '\\operatorname{median}\\left(X\\right)', ja: '中央値' },
@@ -454,6 +467,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
       { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸い込まれるまでの平均の歩数' },
       { label: '(1,0)Pⁿ', insert: '\\left(1,0\\right)P^{#?}', ja: 'n 歩後の分布（左の組は横の並び。P は 2×2 の確率の行列）' },
+    ],
+  },
+  {
+    ...command('乱数', 'viterbi'), ja: '見えない状態の、一番起きやすい道（初めの確率・推移の行列・状態ごとの観測の確率の行列・観測の番号の並び。長押しで、前向きの和・時刻ごとの確率・時刻ごとに違う推移）',
+    variants: [
+      { label: 'forward', insert: '\\operatorname{forward}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '前向きの和（行が時刻、列が状態。最後の行の和が、観測の並びの確率）' },
+      { label: 'posterior', insert: '\\operatorname{posterior}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '観測の全部を知ったときの、時刻ごとの状態の確率' },
+      { label: 'pₜ₊₁=pₜPₜ', insert: 'p_{t+1}=p_tP_t', ja: '時刻ごとに違う推移（p_0 = (1, 0) と P_t = … の行と一緒に。⚙「推移の図」で、時刻を横に並べた図）' },
     ],
   },
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },

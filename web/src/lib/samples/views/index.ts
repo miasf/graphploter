@@ -95,6 +95,7 @@ import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as MATRIX_FORMS } from './matrixForms.ts'
 import { SAMPLES as CLOSED_FORMS } from './closedForms.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
+import { SAMPLES as CHANCE_EXPANSIONS } from './chanceExpansions.ts'
 import { SAMPLES as PROCESSES } from './processes.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
 import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
@@ -144,6 +145,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AM
   MATRIX_FORMS, CLOSED_FORMS,
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
+  CHANCE_EXPANSIONS,
   PROCESSES,
   // 条件で決める写像（文書 36 の RG5）
   CONDITION_MAPS,
