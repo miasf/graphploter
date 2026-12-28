@@ -1,0 +1,121 @@
+## A 類の写像
+T f:\mathbb Z/7\mathbb Z\to\mathbb Z/7\mathbb Z,\ f([a])=[5a]
+F f:\mathbb Z/6\mathbb Z\to\mathbb Z/4\mathbb Z,\ f([a])=[a]
+T \forall a,b\in\mathbb Z,\ a\equiv b\pmod7\Rightarrow5a\equiv5b\pmod7
+F \forall a,b\in\mathbb Z,\ a\equiv b\pmod6\Rightarrow a\equiv b\pmod4
+T \forall a,b\in\mathbb Z,\ [a]_7=[b]_7\Rightarrow[5a]_7=[5b]_7
+F \forall a,b\in\mathbb Z,\ [a]_6=[b]_6\Rightarrow[a]_4=[b]_4
+T \forall m,n\in\mathbb Z,\ [m]_{12}=[n]_{12}\Rightarrow[6m]_8=[6n]_8
+F \forall m,n\in\mathbb Z,\ [m]_{12}=[n]_{12}\Rightarrow[3m]_8=[3n]_8
+T \forall a,b\in\mathbb Z,\ [5a]_7=[5b]_7\Rightarrow[a]_7=[b]_7
+F \forall a,b\in\mathbb Z,\ [2a]_8=[2b]_8\Rightarrow[a]_8=[b]_8
+T \forall b\in\mathbb Z\ \exists a\in\mathbb Z\ [5a]_7=[b]_7
+F \forall b\in\mathbb Z\ \exists a\in\mathbb Z\ [2a]_8=[b]_8
+T \forall x,y\in\mathbb Z,\ [5(x+y)]_7=[5x]_7+[5y]_7
+F \forall x,y\in\mathbb Z,\ [(x+y)^2]_5=[x^2]_5+[y^2]_5
+T \forall x,y\in\mathbb R,\ x-y\in\mathbb Z\Rightarrow5x-5y\in\mathbb Z
+F \forall x,y\in\mathbb R,\ x-y\in\mathbb Z\Rightarrow\frac x2-\frac y2\in\mathbb Z
+T \forall x\in\mathbb R\ \forall n\in\mathbb Z,\ 5(x+n)-5x\in\mathbb Z
+F \forall x\in\mathbb R\ \forall n\in\mathbb Z,\ \frac{x+n}2-\frac x2\in\mathbb Z
+T \forall a\in\mathbb Z,\ 5^6a\equiv a\pmod7
+F \forall a\in\mathbb Z,\ 5^3a\equiv a\pmod7
+## B 位数
+T \operatorname{ord}([\frac38]_{\mathbb Q/\mathbb Z})=8
+F \operatorname{ord}([\frac38]_{\mathbb Q/\mathbb Z})=4
+T \min\{n\in\mathbb N\mid n\ge1,\ \frac{3n}8\in\mathbb Z\}=8
+F \min\{n\in\mathbb N\mid n\ge1,\ \frac{3n}8\in\mathbb Z\}=4
+T \min\{k\in\mathbb N\mid k\ge1,\ k\cdot\frac5{12}\in\mathbb Z\}=12
+F \min\{k\in\mathbb N\mid k\ge1,\ k\cdot\frac5{12}\in\mathbb Z\}=6
+T \exists k\in\mathbb N,\ 2^k\cdot\frac38\in\mathbb Z
+F \exists k\in\mathbb N,\ 2^k\cdot\frac13\in\mathbb Z
+T \exists k\in\mathbb N,\ 6^k\cdot\frac5{12}\in\mathbb Z
+F \exists k\in\mathbb N,\ 6^k\cdot\frac5{14}\in\mathbb Z
+T \forall x\in\mathbb Q\ \exists n\in\mathbb N,\ n\ge1\land nx\in\mathbb Z
+F \forall x\in\mathbb R\ \exists n\in\mathbb N,\ n\ge1\land nx\in\mathbb Z
+F \exists n\in\mathbb N,\ n\ge1\land n\sqrt2\in\mathbb Z
+T \frac38+\frac34-\frac18\in\mathbb Z
+F \frac38+\frac34-\frac14\in\mathbb Z
+## C 平面の商
+T [2]_{\mathbb C^\times/(z\sim3z)}=[6]_{\mathbb C^\times/(z\sim3z)}
+F [2]_{\mathbb C^\times/(z\sim3z)}=[7]_{\mathbb C^\times/(z\sim3z)}
+T \exists n\in\mathbb Z,\ 6=3^n\cdot2
+F \exists n\in\mathbb Z,\ 7=3^n\cdot2
+T \exists k\in\mathbb Z,\ -20=(2i)^k\cdot5
+F \exists k\in\mathbb Z,\ 20=(2i)^k\cdot5
+T \forall z,w\in\mathbb C,\ (w=z\lor w=-z)\Rightarrow w^2=z^2
+F \forall z,w\in\mathbb C,\ (w=z\lor w=-z)\Rightarrow w^3=z^3
+T \forall z\in\mathbb C,\ (-z)^2=z^2
+F \forall z\in\mathbb C,\ (-z)^3=z^3
+T \forall z,w\in\mathbb C,\ z^2=w^2\Rightarrow(w=z\lor w=-z)
+F \forall z,w\in\mathbb C,\ z^4=w^4\Rightarrow(w=z\lor w=-z)
+T \forall w\in\mathbb C\ \exists z\in\mathbb C,\ z^2=w
+T \forall z\in\mathbb C,\ (iz)^4=z^4
+F \forall z\in\mathbb C,\ (iz)^2=z^2
+T \exists m,n\in\mathbb Z,\ \frac12+i-\frac12=m+ni
+F \exists m,n\in\mathbb Z,\ \frac i2-\frac12=m+ni
+T \frac12+i-\frac12\in\mathbb Z+i\mathbb Z
+F \frac i2-\frac12\in\mathbb Z+i\mathbb Z
+## D 射影直線
+T [1:i]=[i:-1]
+F [1:i]=[i:1]
+T \exists\lambda\in\mathbb C\setminus\{0\},\ (i,-1)=\lambda(1,i)
+F \exists\lambda\in\mathbb C\setminus\{0\},\ (i,1)=\lambda(1,i)
+T \exists\mu\in\mathbb C^\times,\ (2,4)=\mu(1,2)
+F \exists\mu\in\mathbb C^\times,\ (2,5)=\mu(1,2)
+T \exists t\in\mathbb C\setminus\{0\},\ (2,4,6)=t(1,2,3)
+F \exists t\in\mathbb C\setminus\{0\},\ (2,4,7)=t(1,2,3)
+## E 小数部分
+T |\{[\frac{3n}7]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}|=7
+F |\{[\frac{3n}7]_{\mathbb R/\mathbb Z}\mid n\in\mathbb N\}|=3
+T |\{\frac{3n}7-\lfloor\frac{3n}7\rfloor\mid n\in\mathbb N\}|=7
+F |\{\frac{3n}7-\lfloor\frac{3n}7\rfloor\mid n\in\mathbb N\}|=3
+T |\{\frac{5k}{12}-\lfloor\frac{5k}{12}\rfloor\mid k\in\mathbb Z\}|=12
+F |\{\frac{5k}{12}-\lfloor\frac{5k}{12}\rfloor\mid k\in\mathbb Z\}|=5
+F \forall m,n\in\mathbb N,\ \frac{3m}7-\frac{3n}7\in\mathbb Z\Rightarrow m=n
+T \forall m,n\in\mathbb N,\ m\sqrt2-n\sqrt2\in\mathbb Z\Rightarrow m=n
+T \forall m,n\in\mathbb N,\ m\equiv n\pmod7\Leftrightarrow\frac{3m}7-\frac{3n}7\in\mathbb Z
+## F 生成
+T \langle6,10,15\rangle_{\mathbb Z}=\mathbb Z
+F \langle4,6\rangle_{\mathbb Z}=\mathbb Z
+T \{6a+10b+15c\mid a,b,c\in\mathbb Z\}=\mathbb Z
+F \{4a+6b\mid a,b\in\mathbb Z\}=\mathbb Z
+T \exists a,b,c\in\mathbb Z,\ 6a+10b+15c=1
+F \exists a,b\in\mathbb Z,\ 4a+6b=1
+T \forall n\in\mathbb Z\ \exists a,b\in\mathbb Z,\ 4a+6b=2n
+F \forall n\in\mathbb Z\ \exists a,b\in\mathbb Z,\ 4a+6b=n
+T \{9s+12t\mid s,t\in\mathbb Z\}=3\mathbb Z
+F \{9s+12t\mid s,t\in\mathbb Z\}=6\mathbb Z
+T \exists m,n\in\mathbb Z,\ m(2,1)+n(1,3)=(3,4)
+F \exists m,n\in\mathbb Z,\ m(2,1)+n(1,3)=(1,1)
+T (3,4)\in\{m(2,1)+n(1,3)\mid m,n\in\mathbb Z\}
+F (1,1)\in\{m(2,1)+n(1,3)\mid m,n\in\mathbb Z\}
+## G 組から作る数
+T (a,b)\sim(c,d)\iff a+d=b+c ;; [(a,b)]+[(c,d)]=[(a+c,b+d)]
+F (a,b)\sim(c,d)\iff a+d=b+c ;; [(a,b)]\cdot[(c,d)]=[(ac,bd)]
+T \forall a,b,c,d,p,q,r,s\in\mathbb N,\ (a+q=b+p\land c+s=d+r)\Rightarrow(a+c)+(q+s)=(b+d)+(p+r)
+F \forall a,b,c,d,p,q,r,s\in\mathbb N,\ (a+q=b+p\land c+s=d+r)\Rightarrow ac+qs=bd+pr
+T \forall a,b,c,d,p,q,r,s\in\mathbb N,\ (a+q=b+p\land c+s=d+r)\Rightarrow(ac+bd)+(ps+qr)=(ad+bc)+(pr+qs)
+T (a,b)\sim(c,d)\iff a+d=b+c ;; \forall a,b,c,d\in\mathbb N,\ (a,b)\sim(c,d)\Rightarrow(b,a)\sim(d,c)
+F (a,b)\sim(c,d)\iff a+d=b+c ;; \forall a,b,c,d\in\mathbb N,\ (a,b)\sim(c,d)\Rightarrow(a,b)\sim(d,c)
+T (a,b)\sim(c,d)\iff a+d=b+c ;; (1,3)\sim(4,6)
+F (a,b)\sim(c,d)\iff a+d=b+c ;; (1,3)\sim(4,7)
+T (p,q)\sim(r,s)\iff ps=qr ;; (1,2)\sim(2,4)
+F (p,q)\sim(r,s)\iff ps=qr ;; (1,2)\sim(2,5)
+T (p,q)\sim(r,s)\iff ps=qr ;; [(1,2)]+[(1,3)]=[(1\cdot3+2\cdot1,2\cdot3)]
+F (p,q)\sim(r,s)\iff ps=qr ;; [(1,2)]+[(1,3)]=[(1+1,2+3)]
+## H 商からの写像
+T F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F([x,y])=\sin2\pi x+\cos2\pi y
+F F:\mathbb R^2/\mathbb Z^2\to\mathbb R,\ F([x,y])=x
+T \forall x,y\in\mathbb R\ \forall m,n\in\mathbb Z,\ \sin2\pi(x+m)+\cos2\pi(y+n)=\sin2\pi x+\cos2\pi y
+F \forall x,y\in\mathbb R\ \forall m,n\in\mathbb Z,\ x+m=x
+T \forall t\in\mathbb R\ \forall k\in\mathbb Z,\ e^{2\pi i(t+k)}=e^{2\pi it}
+F \forall t\in\mathbb R\ \forall k\in\mathbb Z,\ e^{i(t+k)}=e^{it}
+T \forall x\in\mathbb R\ \forall n\in\mathbb Z,\ |\sin\pi(x+n)|=|\sin\pi x|
+F \forall x\in\mathbb R\ \forall n\in\mathbb Z,\ \sin\pi(x+n)=\sin\pi x
+## I 残り
+T \{x\mid\exists t\in\mathbb R,\ x=\tanh t\}=(-1,1)
+F \{x\mid\exists t\in\mathbb R,\ x=\tanh t\}=[-1,1]
+T \exists t\in\mathbb R,\ \frac12=\tanh t
+F \exists t\in\mathbb R,\ 1=\tanh t
+T \forall x\in(-1,1)\ \exists t\in\mathbb R,\ x=\tanh t
+F \forall x\in[-1,1]\ \exists t\in\mathbb R,\ x=\tanh t
