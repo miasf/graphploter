@@ -278,6 +278,7 @@ impl ComplexMode {
 }
 
 impl Mesh {
+    #[inline]
     fn push_vertex(&mut self, p: [f64; 3]) -> u32 {
         let k = (self.positions.len() / 3) as u32;
         self.positions.extend(crate::origin::p32(p));
@@ -329,6 +330,7 @@ pub(crate) fn complex_attr(z: C) -> [f32; 3] {
 }
 
 /// 複素数の値 z を、`mode` の表し方での高さにする
+#[inline]
 pub(crate) fn height(z: C, mode: ComplexMode) -> f64 {
     let w = match mode {
         ComplexMode::Off | ComplexMode::Param => as_real(z),
@@ -1429,6 +1431,7 @@ impl SeedMap {
         if need.is_finite() && need > 0.0 { SEED_PASSES.max(need as usize + 2) } else { SEED_PASSES }
     }
 
+    #[inline]
     fn cell_of(&self, p: [f64; 2]) -> (usize, usize) {
         let n = self.n as f64;
         let i = ((p[0] - self.u.0) / (self.u.1 - self.u.0) * n).floor().clamp(0.0, n - 1.0) as usize;

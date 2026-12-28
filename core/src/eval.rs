@@ -845,6 +845,7 @@ impl Code {
     /// 1つの CHUNK を実数だけで計算する。実数に収まらない所（`sqrt` の中が負など）や、
     /// 有限でない値が出たら false を返す（呼び出し側が複素数で計算し直す）
     /// 区間演算（[`Program::eval_interval`]）。命令は [`Code::chunk_real`] と同じものを扱う。分からなければ None
+    #[inline]
     fn interval(&self, boxes: &[Interval]) -> Option<Interval> {
         // 命令ごとの区間の置き場は使い回す（陽関数の細い山探しなどで、1 回の描画に何万回も呼ばれる）
         let mut regs: Vec<Interval> = SCRATCH_IV.with(|c| c.take());
@@ -943,6 +944,7 @@ impl Code {
 
     /// 飾り付きの区間演算（[`Program::eval_interval_dec`]）。今の区間演算の関数（`iv::*`）をそのまま使い、
     /// 「分からない」になった理由（極・定義域・あふれ）で飾りを決める
+    #[inline]
     fn interval_dec(&self, boxes: &[Interval]) -> crate::interval::DecInterval {
         // 命令ごとの区間の置き場は使い回す（[`Code::interval`] と同じ）。取り出して使うので、中から呼び直されても（`Op::Sweep`）ぶつからない
         let mut regs = SCRATCH_DEC.with(|c| c.take());
@@ -1655,6 +1657,7 @@ impl Program {
         self.eval_all(inputs, out)
     }
 
+    #[inline]
     fn eval_all(&self, inputs: &[&[f64]], out: &mut [C]) {
         assert_eq!(inputs.len(), self.vars.len());
         let n = out.len();
@@ -1999,6 +2002,7 @@ impl Program {
     /// 飾り付きの区間演算（計画 12 章の G1）: 箱の上の値の範囲と、「定義されていて連続か」などの飾り。
     /// 区間演算が使えない式（複素数・特殊関数）は、全部の実数で飾り Trv。
     /// [`Program::eval_interval`] が値の範囲を返す所では、同じ区間を返す（その上で、`mod` の箱・極の箱なども「何も言えない」以外の答えを返す）
+    #[inline]
     pub fn eval_interval_dec(&self, boxes: &[Interval]) -> crate::interval::DecInterval {
         assert_eq!(boxes.len(), self.vars.len());
         if !self.code.real {
@@ -2484,6 +2488,7 @@ impl ProgramSet {
     }
 }
 
+#[inline]
 fn binop(o: BinOp, a: C, b: C) -> C {
     match o {
         BinOp::Add => a + b,
