@@ -12,6 +12,9 @@
  * | `u=2e_1+e_2`（積の行があるとき） | u |
  */
 
+import { ENGINE_NAMES } from './autoNames.ts'
+
+const WORDS = new RegExp(`(?<![A-Za-z])(?:${ENGINE_NAMES.filter((n) => n.length > 1).sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z])`, 'g')
 const INDEX = String.raw`(?:_\d+|_\((?:[^()]|\([^()]*\))*\))`
 /** 基底の元どうしの積だけの左辺 `e_1e_2`・`{vec_e}_1 {vec_e}_2`・`e_1^(2)`。1 番目が基底の文字 */
 const PRODUCT = new RegExp(String.raw`^\s*(?:\{vec_)?([A-Za-z])\}?${INDEX}(?:\^\(2\)|\s*(?:\{vec_)?\1\}?${INDEX})\s*=(.*)$`)
@@ -53,10 +56,13 @@ export function productNames(sources: readonly (string | null)[], taken: Readonl
   sources.forEach((s, k) => {
     if (s !== null && bases[k] !== null) for (const m of s.matchAll(COEFFICIENT)) coefficients.add(m[1] ?? m[2])
   })
-  const unit = new RegExp(basis === 'e' ? String.raw`(?<![A-Za-z{@])e(?:_|(?!\^\((?!\d+\)))(?![A-Za-z(]))|\{vec_e\}_` : String.raw`(?<![A-Za-z{@])${basis}_`)
+  // 名前の付いた字・命令・関数の名前（sec など）を除いた文。続けて書いた `be` は b と e の積
+  const plain = (t: string) => t.replace(/\{\w+\}|@\w+/g, (w) => (w === '{vec_e}' ? 'e' : ' ')).replace(WORDS, ' ')
+  // e の累乗は、指数が整数のときだけ元（e^x は数の e）
+  const unit = basis === 'e' ? /e(?!\^\((?!\d+\)))/ : new RegExp(`${basis}_`)
   // $e^2=1$ だけの一覧の e は、数のまま（ほかの行か右辺が、e を元として使うときだけ文字。計算エンジンの `letter_used` と同じ）
-  const squares = (s: string) => /^\s*e\^\(2\)\s*=/.test(s)
-  const letter = (s: string) => unit.test(s.replace(/\{\w+\}|@\w+/g, ' ')) && !/[xyzt]/.test(s.replace(/\{\w+\}|@\w+/g, ' '))
+  const squares = (t: string) => /^\s*e\^\(2\)\s*=/.test(t)
+  const letter = (t: string) => unit.test(plain(t)) && !/[xyzt]/.test(plain(t))
   if (sources.every((s, k) => bases[k] !== basis || (s !== null && squares(s))) && !sources.some((s) => s !== null && letter(squares(s) ? s.slice(s.indexOf('=')) : s))) return sources.map(() => null)
   const named = new Set<string>()
   const left = (s: string) => /^\s*(?:([A-Za-z])|\{(\w+)\})\s*=([^=]*)$/.exec(s)
@@ -66,7 +72,7 @@ export function productNames(sources: readonly (string | null)[], taken: Readonl
       const m = s === null ? null : left(s)
       const name = m && (m[1] ?? m[2])
       if (!m || !name || named.has(name) || taken.has(name) || /^[xyztei]$/.test(name)) continue
-      const right = m[3].replace(/\{\w+\}|@\w+/g, (t) => (t === '{vec_e}' ? t : ' '))
+      const right = plain(m[3])
       if (unit.test(right) || [...named].some((n) => n.length === 1 && right.includes(n))) {
         named.add(name)
         grew = true

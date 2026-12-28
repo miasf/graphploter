@@ -141,6 +141,7 @@ fn draw(row: &Row, boards: &[Board], out: &mut Scene) {
     let (Some(w), Some(h)) = (boards.iter().map(|b| b.at.0 + b.cols).max(), boards.iter().map(|b| b.at.1 + b.rows).max()) else { return };
     let mut values = vec![f64::NAN; w * h];
     let mut texts = vec![String::new(); w * h];
+    let mut rounded = boards.iter().flat_map(|b| &b.cells).flatten().any(|c| !c.is_number());
     for b in boards {
         for (k, c) in b.cells.iter().enumerate() {
             let (x, y) = (b.at.0 + k % b.cols, b.at.1 + k / b.cols);
@@ -148,9 +149,19 @@ fn draw(row: &Row, boards: &[Board], out: &mut Scene) {
             let p = (h - 1 - y) * w + x;
             let shown = c.as_ref().and_then(|c| vanish::at_sliders(c, row.params));
             values[p] = shown.as_ref().and_then(|c| now(c, row.params)).unwrap_or(f64::NAN);
-            texts[p] = shown.map_or(String::new(), |c| crate::textbook::hypercomplex::coefficient(&c));
+            // 升に入る短い式（3/2 など）はそのまま、長ければ小数で
+            let text = shown.map_or(String::new(), |c| crate::textbook::hypercomplex::coefficient(&c));
+            texts[p] = if text.chars().count() > 5 && values[p].is_finite() {
+                rounded = true;
+                crate::limit::number_text((values[p] * 100.0).round() / 100.0 + 0.0)
+            } else {
+                text
+            };
         }
         out.labels.push(Label { at: [b.at.0 as f64 + b.cols as f64 / 2.0, 0.45 - b.at.1 as f64, 0.0], text: b.title.clone(), role: Role::Main });
+    }
+    if rounded {
+        out.note("升の数は、長い式なら小数第 2 位までに丸めた値");
     }
     let place = Place { index: None, corner: [0.5, 0.5 - h as f64], ..Place::matrix([0, 0], h, w) };
     let most = values.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));

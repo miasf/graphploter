@@ -98,7 +98,6 @@ export const SAMPLES: ViewSamples = {
         { latex: 'x^3-3sxy^2=1', options: { color: BLUE, lineWidth: 3 } },
         { latex: R`\operatorname{powersum}\left(x^3-3sxy^2\right)`, options: { color: RED } },
         { latex: R`\operatorname{powersum}\left(6x^2y\right)`, options: { color: GREEN } },
-        { latex: R`6x^2y=\left(x+y\right)^3-\left(x-y\right)^3-2y^3`, options: { color: GREEN } },
       ],
     },
   ],

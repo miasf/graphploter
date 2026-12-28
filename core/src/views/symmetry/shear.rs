@@ -296,7 +296,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     crate::expand::set_kind(a.kind.clone());
     let mut out = Scene::new(a.kind);
     a.notes.into_iter().for_each(|n| out.note(n));
-    picture(row, &a.base, &mut out);
+    // 図は A^n だけの行に（等式の行にも描くと、同じ図が重なる）
+    if r.right.is_none() {
+        picture(row, &a.base, &mut out);
+    }
     Ok(Shaped::Scene(out))
 }
 

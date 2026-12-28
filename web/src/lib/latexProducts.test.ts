@@ -1,4 +1,5 @@
 // 構造定数の積・対称性での分け方の行が、計算エンジンの読む文（core/tests/structure_constants.rs と同じ文）になること
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import assert from 'node:assert/strict'
 import { latexToText } from './latex.ts'
 
