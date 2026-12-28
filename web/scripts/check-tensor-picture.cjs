@@ -182,6 +182,17 @@ async function run(browser, mobile) {
   await calm(page)
   check(`${at}: 開き直した後`, await saved(page), kept)
   check(`${at}: 開き直した後の小窓`, await page.locator('.pane-window canvas').count(), 1)
+  // 共有リンク: 別の窓（保存の無い所）で開いても、同じ選び方
+  const url = await page.evaluate(async () => {
+    const { shareUrl } = await import('/src/lib/persist.ts')
+    const id = localStorage.getItem('graphploter:current')
+    return shareUrl(JSON.parse(Object.entries(localStorage).find(([key, v]) => id && key.includes(id) && v.includes('"items"'))[1]))
+  })
+  const other = await open(browser, mobile, url.slice(new URL(url).origin.length))
+  await calm(other)
+  check(`${at}: 共有リンク`, await saved(other), kept)
+  check(`${at}: 共有リンクの小窓`, await other.locator('.pane-window canvas').count(), 1)
+  await other.context().close()
   check(`${at}: 誤り`, page.errors, [])
   await page.context().close()
 
