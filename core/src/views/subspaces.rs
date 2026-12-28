@@ -74,13 +74,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         "mix" => match numbers(row, expr)? {
             Some(m) if m.cols > 1 => {
                 let items = matrix_value(expr, row.params)?.map(|v| v.2).unwrap_or_default();
-                Some(super::tensor_picture::mixing::image(row, &name.as_deref().map_or_else(|| mixed_label(expr), crate::expand::screen_name), &m, &items))
+                Some(super::tensor_picture::mixing::image(row, &name.as_deref().map_or_else(|| label(expr), crate::expand::screen_name), &m, &items))
             }
             _ => None,
         },
         "cells" => match matrix_value(expr, row.params)? {
             Some((r, c, items)) if c > 1 && crate::expand::numbers(&items, row.params).is_some() => {
-                Some(super::tensor_picture::grid::picture(row, &name.as_deref().map_or_else(|| mixed_label(expr), crate::expand::screen_name), None, &[r, c], &items)?)
+                Some(super::tensor_picture::grid::picture(row, &name.as_deref().map_or_else(|| label(expr), crate::expand::screen_name), None, &[r, c], &items)?)
             }
             _ => None,
         },
@@ -185,12 +185,6 @@ fn label(e: &Expr) -> String {
         Expr::Bin(BinOp::Mul, a, b) => format!("{}{}", label(a), label(b)),
         e => matrix_label(e),
     }
-}
-
-/// 混ぜ方の図の呼び名: 和は括弧に入れる（det (uA + vB)）
-fn mixed_label(e: &Expr) -> String {
-    let name = label(e);
-    if matches!(e, Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_)) { format!("({name})") } else { name }
 }
 
 /// 左辺が、行列と、まだ決めていないベクトル x の積かもしれないか（文字の並びだけで決める）

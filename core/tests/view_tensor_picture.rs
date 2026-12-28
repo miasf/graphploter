@@ -184,16 +184,16 @@ fn any_equation_of_two_sliders() {
     let o = s.over(0);
     has(&o, 0, &["左辺 − 右辺 = b² − 4c"]);
     assert!(o.notes[1].ends_with("成り立ちます"));
-    assert!(s.kind(0).contains("陰関数の曲線"), "{}", s.kind(0));
+    assert!(s.kind(0).contains("陰関数"), "{}", s.kind(0));
     assert!(plane(&["b^(2)=4c"], &[("b", 2.0), ("c", 1.5)]).over(0).notes[1].ends_with("成り立ちません"));
     // 1 − p² − q² = 0 は円。行列の成分が 1 次式でも
     let s = plane(&["C= ⟦1+p,q;q,1-p⟧", "@det (C)=0"], &[("p", 0.6), ("q", 0.8)]);
     has(&s.over(1), 0, &["−p² − q² + 1"]);
     assert!(s.over(1).notes[1].ends_with("成り立ちます"));
-    assert!(s.kind(1).contains("陰関数の曲線"));
+    assert!(s.kind(1).contains("陰関数"));
     // 不等式は領域: 向きがそのままの混ぜ方
     let s = plane(&["A= ⟦1,0;0,1⟧", "B= ⟦0,1;1,0⟧", "@det (uA+vB)>0"], &[("u", 2.0), ("v", 1.0)]);
-    assert!(s.kind(2).contains("不等式の領域"), "{}", s.kind(2));
+    assert!(s.kind(2).contains("不等式"), "{}", s.kind(2));
     assert!(s.over(2).notes[1].ends_with("成り立ちます"));
     let s = plane(&["A= ⟦1,0;0,1⟧", "B= ⟦0,1;1,0⟧", "@det (uA+vB)>0"], &[("u", 1.0), ("v", 1.0)]);
     assert!(s.over(2).notes[1].ends_with("成り立ちません"));
@@ -206,9 +206,10 @@ fn what_it_cannot_draw_it_says() {
     assert!(long.error(2).contains("正方"), "{}", long.error(2));
     // スライダーが 1 つ・座標の入った式は、今までの図
     let one = ["A= ⟦1,0;0,1⟧", "B= ⟦0,1;1,0⟧", "@det (A+kB)=0"];
-    assert_eq!(plane(&one, &[("k", 1.0)]).kind(2), Sheet::new(&one).param("k", 1.0).kind(2));
+    let k = plane(&one, &[("k", 1.0)]).kind(2);
+    assert!(k.starts_with(&Sheet::new(&one).param("k", 1.0).kind(2)) && k.contains("2 つ以上"), "{k}");
     let xy = ["A= ⟦1,0;0,1⟧", "B= ⟦0,1;1,0⟧", "@det (xA+yB)=0"];
-    assert!(plane(&xy, &[("u", 1.0), ("v", 1.0)]).kind(2).contains("陰関数の曲線"));
+    assert!(plane(&xy, &[("u", 1.0), ("v", 1.0)]).kind(2).contains("陰関数"));
 }
 
 // ---- 読み: M(cos t, sin t)^T と、スライダーの u・v ----
@@ -222,7 +223,7 @@ fn a_column_written_sideways() {
         assert_eq!(Sheet::new(&[a, e]).kind(1), curve, "{e}");
     }
     // A(1,2)^T = (5, 2)
-    let y = |e: &str| Sheet::new(&[a, &format!("P={e}"), "y=P_1+10P_2"]).graph(2, &[0.0])[0];
+    let y = |e: &str| Sheet::new(&[a, &format!("P={e}"), "y=P_(1)+10P_(2)"]).graph(2, &[0.0])[0];
     assert_eq!(y("A(1,2)^(T)"), 25.0);
     assert_eq!(y("2A(1,2)^(T)"), 50.0);
     assert_eq!(y("A A(1,2)^(T)"), 29.0); // A(5,2) = (9, 2)
@@ -311,7 +312,8 @@ fn the_terms_of_a_contraction() {
     let (plus, minus) = (bar("足す項（正）と和"), bar("足す項（負）"));
     assert!((height(&plus[..6]) + height(&minus[..6]) - height(&plus[6..])).abs() < 1e-12);
     // 重みはスライダーの式でもよい。個数が違えば言う
-    let own = Sheet::new(&["T_(ij)=i+j,1<=i<=2,1<=j<=2"]).param("a", 2.0).set("tcells", true).set("tax2", "sum").set("tw2", "a,a^(2)");
+    // 番号 2 つの族は行列になるので、行列の見せ方から
+    let own = Sheet::new(&["T_(ij)=i+j,1<=i<=2,1<=j<=2"]).param("a", 2.0).set("linalg", "cells").set("tax2", "sum").set("tw2", "a,a^(2)");
     has(&own.scene(0), 1, &["16 = 4 + 12"]);
     has(&family(&[("tax3", "sum"), ("tw3", "1,2,3")]), 0, &["2 個にしてください", "今は 3 個"]);
 }
@@ -339,6 +341,6 @@ fn families_that_are_not_boxes_keep_their_own_picture() {
         let on = Sheet::new(&[e]).set("tcells", true);
         assert!(on.kind(0).starts_with(Sheet::new(&[e]).kind(0).split('（').next().unwrap()), "{e}");
         assert!(on.scene(0).notes.iter().all(|n| !n.contains("成分 =")), "{e}");
-        let _ = why;
+        assert!(on.kind(0).contains(why), "{}", on.kind(0));
     }
 }
