@@ -182,7 +182,7 @@ fn minor(m: &[Vec<f64>], i: usize, j: usize) -> Vec<Vec<f64>> {
 }
 
 /// 余因子（$\det\cdot(A^{-1})_{ij}$）
-fn adjugate(m: &[Vec<f64>], i: usize, j: usize) -> f64 {
+pub(super) fn adjugate(m: &[Vec<f64>], i: usize, j: usize) -> f64 {
     let v = det(&minor(m, j, i));
     if (i + j) % 2 == 0 { v } else { -v }
 }

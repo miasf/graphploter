@@ -180,6 +180,8 @@ fn formulas_that_keep_a_letter() {
     told(&[PAIR], "f_(Y∣X)(y∣x)", "(y + x)/(x + 1/2)");
     // E[Y ∣ X = x] = (x/2 + 1/3)/(x + 1/2)
     height(&[PAIR], "E[Y∣X=x]", &[(0.02, 0.66), (0.5, 0.5833), (0.98, 0.556)]);
+    // 正規分布の組なら 1 + (x − 0)·½
+    height(&["(X,Y)∼N((0,1), ⟦2,1;1,2⟧ )"], "y=E[Y∣X=x]", &[(0.0, 1.0), (2.0, 2.0)]);
     told(&square, "f_(Y)(y)", "式にすると 1（0 ≤ y ≤ 1）");
     // 母関数の定義の式を書いた行と、記号の行が同じ曲線（宣言した一様な値でも）
     for row in ["G_(X)(s)", "E[s^(X)]"] {
@@ -363,12 +365,20 @@ fn a_bell_in_the_plane() {
     // 1 − e^{−1/2}
     value(&d, "@prob(@cases(1,X^(2)+Y^(2)<=1;0))", 1.0 - (-0.5f64).exp());
     value(&d, "E[X^(2)Y^(2)]", 1.0);
+    value(&d, "@prob(@cases(1,X<=0;0))", 0.5);
+    // Φ(1/√2)
+    value(&d, "@prob(@cases(1,X+Y<=1;0))", 0.760_249_9);
     value(&d, "f_(X)(0)", 1.0 / (2.0 * std::f64::consts::PI).sqrt());
     assert!(read(&d, "X⟂Y").contains("（真）"));
     // 相関 1/2 の組: Cov = 1/2
     let tilted = ["f_(X,Y)(x,y)=((1)/( pi sqrt(3)))e^(-(2/3)(x^(2)-xy+y^(2)))"];
     value(&tilted, "{Cov} (X,Y)", 0.5);
     assert!(read(&tilted, "X⟂Y").contains("（偽）"));
+    value(&tilted, "f_(Y∣X)(1∣2)", 1.0 / (1.5 * std::f64::consts::PI).sqrt());
+    // 定数の違う式は、密度でない
+    refused(&["f_(X,Y)(x,y)=((1)/( pi ))e^(-(x^(2)+y^(2))/2)"], "E[X]", "約 0.5 倍すれば密度");
+    // 平均 1・分散 4
+    value(&["f_(X)(x)=((1)/(2 sqrt(2 pi)))e^(-(x-1)^(2)/8)"], "{Var} (X)", 4.0);
     value(&["f_(X,Y)(x,y)=2e^(-x-2y),x>0,y>0"], "@prob(@cases(1,XY<=0;0))", 0.0);
 }
 

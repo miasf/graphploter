@@ -396,7 +396,7 @@ pub(super) fn covariance(a: &Expr, b: &Expr, params: &Params) -> Option<(f64, f6
 // E[X ∣ Y]
 // ---------------------------------------------------------------------------
 
-fn given_var_name(k: usize) -> String {
+pub(super) fn given_var_name(k: usize) -> String {
     format!("{GIVEN}{k}")
 }
 
