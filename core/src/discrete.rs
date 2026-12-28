@@ -37,6 +37,7 @@ pub(crate) mod fractional;
 mod kinks;
 pub(crate) mod letters;
 pub(crate) mod moving;
+pub(crate) mod parameter_points;
 pub(crate) mod whole_sums;
 pub(crate) mod quantum;
 pub(crate) mod scale;

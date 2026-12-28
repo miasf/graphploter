@@ -171,6 +171,8 @@ export function systemNames(source: string): string[] {
 export function functionDefinitionName(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
   if (m) return (m[1] ?? m[2]) + m[3]
+  // ψ(x)=…（計算エンジンの文では波括弧の無い psi。定義が無ければディガンマ関数）
+  if (/^\s*psi\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.test(source)) return 'psi'
   // 組み込みの記号と同じ字の π(x,y)=x・Γ(t)=(…)
   const own = ownLetterName(source)
   if (own) return own
@@ -194,6 +196,9 @@ export function sequenceDefinitionName(source: string): string | null {
 export function definitionKey(name: string, source: string): string {
   // 環だけを決める f∈𝔽₃[X] は、式を決める f(X)=… と別の行
   if (declaredPolynomials(source).length > 0) return `${name}∈`
+  // 番号 2 つの ψ_{j,k}(x) と ψ(x)、漸化式の N_{i,0}(t) と N_{i,p}(t)、点 P_{0,0} と P_{0,1} は、どれも別の行（core/src/textbook/two_indices.rs）
+  const twice = /^\s*(?:[A-Za-z]|\{\w+\})(_(?:\(-?\d+,-?\d+\)|\([^(),]+,[^(),]+\)(?=\s*\()|(?:\d+|\([^(),]+\))\^\([^(),]+\)(?=\s*\())).*=/.exec(source)
+  if (twice) return name + twice[1]
   const start = /^\s*(?:[A-Za-z]|\{\w+\})_\(?(\d+)\)?\s*=/.exec(source)
   return start && !/\d$/.test(name) ? `${name}${start[1]}` : name
 }

@@ -398,7 +398,20 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],
   },
-  command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),
+  command('データ', 'interp'), command('データ', 'spline'),
+  {
+    ...command('データ', 'bezier'), ja: 'ベジエ曲線（点は制御点。長押しで、定義の和・B スプラインの重み・ハール・J_m の零点・球面の波の、番号 2 つの書き方）',
+    variants: [
+      { label: 'Bᵢⁿ(t)=', insert: 'B_i^n\\left(t\\right)=\\binom{n}{i}t^i\\left(1-t\\right)^{n-i}', ja: 'ベジエの重みの定義（番号 i と次数 n）' },
+      { label: 'ΣBᵢPᵢ', insert: '\\sum_{i=0}^{3}B_i^3\\left(t\\right)P_i,0\\le t\\le1', ja: '制御点 P_0〜P_3 の和（B_i^n と P_i の行の下で。⚙「展開として見る」で、選んだ点での重み）' },
+      { label: 'N_{i,p}(t)=', insert: 'N_{i,p}\\left(t\\right)=\\frac{t-i}{p}N_{i,p-1}\\left(t\\right)+\\frac{i+p+1-t}{p}N_{i+1,p-1}\\left(t\\right)', ja: 'B スプラインの重みの漸化式（始めの N_{i,0} の行と一緒に）' },
+      { label: 'N_{i,0}(t)=', insert: 'N_{i,0}\\left(t\\right)=\\begin{cases}1&i\\le t<i+1\\\\0&\\text{otherwise}\\end{cases}', ja: 'B スプラインの重みの始め（区間 [i, i+1) で 1）' },
+      { label: 'ψ_{j,k}(x)=', insert: '\\psi_{j,k}\\left(x\\right)=2^{j/2}\\psi\\left(2^jx-k\\right)', ja: '段 j・場所 k のハールの関数（もとの ψ の行と一緒に）' },
+      { label: 'P_{0,1}=', insert: 'P_{0,1}=\\left(0,1,0\\right)', ja: '番号 2 つの制御点（P_{i,j} で使える）' },
+      { label: 'j_{m,k}', insert: 'j_{#?,#?}', ja: 'ベッセル関数 J_m の k 番目の正の零点' },
+      { label: 'Y_ℓᵐ(θ,φ)', insert: 'Y_{#?}^{#?}\\left(\\theta,\\phi\\right)', ja: '球面の波（球面調和関数。θ は軸からの角、φ は回る角）' },
+    ],
+  },
   command('データ', 'hull'), command('データ', 'voronoi'), command('データ', 'delaunay'),
   {
     group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に。長押しで平面の上の式・波動関数・流れの式）',
@@ -1421,6 +1434,9 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と、1 つずつ書いた点 P_{0,1}=…（core/src/textbook/two_indices.rs。f_{X,Y}(x,y) は同時密度）
+  const twice = /^([A-Za-z]|\{\w+\})_(?:\(-?\d+,-?\d+\)|\((?![A-Z]\w*,[A-Z])[^(),]+,[^(),]+\)\([^()]*\)|(?:\d+|\([^(),]+\))\^\([^(),]+\)\([^()]*\))\s*=(?!=)/.exec(text)
+  if (twice) return plainName(twice[1])
   // 乱数の分布を決める行は、名前で 1 つに絞らず全部をほかの行へ渡す（views/quotientRows.ts の isCompanionRow。食い違いを言うため）
   if (isLawRow(text)) return null
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す

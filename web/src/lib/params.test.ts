@@ -64,6 +64,8 @@ check('小さい複素数', complexLatex(3e-9, -2e-9, 1e-10), '0.000000003-0.000
 check('座標を使う初項は番号まで見る', [definitionKey('s', 's_0=x+iy'), definitionKey('s', 's_(1)=x+iy+0.01')].join(), 's0,s1')
 check('多項式の環の宣言は、式の定義と別の行', ['f∈ {vec_F}_3 @gauss(X)', 'f,g∈ℚ @gauss(X)', 'f∈K[X]', 'f(X)=X^(3)+2X', 'c∈[0,1]', 'f∈A'].map((s) => definitionKey('f', s)).join(), 'f∈,f∈,f∈,f,f,f')
 check('宣言した多項式の名前の全部', systemNames('f,g∈ {vec_F}_3 @gauss(X)').join(), 'f,g')
+check('番号 2 つの行は、番号の書き方ごとに別の行', [['psi', 'psi (x)=x'], ['psi', '{psi}_(j,k)(x)=2^(j/2) psi (2^(j)x-k)'], ['N', 'N_(i,0)(t)=1'], ['N', 'N_(i,p)(t)=N_(i,p-1)(t)'], ['P', 'P_(0,1)=(0,1,0)'], ['B', 'B_(i)^(n)(t)=t^(i)']].map(([n, s]) => definitionKey(n, s)).join(' '), 'psi psi_(j,k) N_(i,0) N_(i,p) P_(0,1) B_(i)^(n)')
+check('ψ(x)=… の名前（隠した行でも定義と分かる）', [functionDefinitionName('psi (x)= @cases(1, 0<=x<1; 0)'), functionDefinitionName('psi (2)=1')], ['psi', null])
 check('関数・番号つきの関数の名前はそのまま', [definitionKey('f', 'f(x)=x^2'), definitionKey('f1', 'f_1(x)=x')].join(), 'f,f1')
 check('べき付きの数列定義', sequenceDefinitionName('a_(n+1)^(2)=a_(n)+1'), 'a')
 check('名前付きの数列定義', sequenceDefinitionName('{alpha}_(n-2)^3=1'), 'alpha')

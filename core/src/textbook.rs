@@ -51,6 +51,7 @@
 //! | [`padic`] | $p$ 進の $\lvert x\rvert_p$・$v_p(x)$ を、分数の値と割り切れる条件に（文書 42 の ST9） |
 //! | [`unbounded`] | 段の共通部分に付けた名前 $C=\bigcap_nC_n$ を開く（文書 42 の ST9） |
 //! | [`tuple_conditions`] | 場合分けの条件 $(x,y)\ne(0,0)$ は $x\ne0\lor y\ne0$ |
+//! | [`two_indices`] | 番号 2 つの関数 $\psi_{j,k}(x)$・$B_i^n(t)$・漸化式の $N_{i,p}(t)$・1 つずつ書いた点 $P_{0,1}$・零点 $j_{m,k}$ |
 //! | [`densities`] | 決めた測度の $\frac{d\nu}{d\lambda}(2)$・$d\nu=2x\,d\mu$ は密度 |
 //! | [`lie_letters`] | ベクトル場 $X$ の $L_X$ はリー微分・関数の $\delta f$ は余微分 |
 //! | [`plain_letters`] | 決めていない $H(x)$ は段の関数・引数の名前に使った $e$・$i$ は引数 |
@@ -127,6 +128,7 @@ pub(crate) mod permutations;
 mod densities;
 mod derived;
 pub(crate) mod tuple_conditions;
+pub(crate) mod two_indices;
 mod lie_letters;
 mod plain_letters;
 mod plane_letters;
@@ -279,6 +281,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             remember(old.trim(), new, Vec::new());
             depends(new, used.clone());
         }
+    }
+    // 番号 2 つの関数 ψ_{j,k}(x)・B_i^n(t) と、1 つずつ書いた点 P_{0,1}
+    if let Some(lines) = two_indices::open(now.as_deref().unwrap_or(&listed), rows, params)? {
+        now = Some(lines);
     }
     // 引数の名前の e・i と、定義の中の段の関数 H(x)
     let mut changed = now.is_some();

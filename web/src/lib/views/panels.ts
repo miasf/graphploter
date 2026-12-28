@@ -25,6 +25,8 @@ import DiscSettings from './DiscSettings.svelte'
 import EliminationPanel from './EliminationPanel.svelte'
 import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
+import PartialSumsPanel from './PartialSumsPanel.svelte'
+import PartialSumsSettings from './PartialSumsSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import ExpansionPanel from './ExpansionPanel.svelte'
 import ExpansionSettings from './ExpansionSettings.svelte'
@@ -114,6 +116,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'disc', settings: DiscSettings, top: true },
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
+  { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'evidence', settings: EvidenceSettings },
