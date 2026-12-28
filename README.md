@@ -6734,6 +6734,25 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   解が 1 つ・無数・無いのどれかは、$y$ の行と同じに書く
 - 正しさは `core/tests/vector_calculus.rs`・`web/src/lib/latexVectorCalculus.test.ts`
 
+#### 教科書の細かい記法
+
+式の一覧の行どうしで決まる記法（`core/src/textbook/short_rows.rs` と `short_rows/`）。短い書き方と、定義の式をそのまま書いた行（∀・場合分け・Σ・極限）は同じ答えになる。
+決めるものが足りなければ、何の行が足りないかを書く。
+
+| 書き方 | 答え |
+|---|---|
+| **2 つの番号の漸化式** `c_{i+1,j+1}=c_{i,j}+c_{i,j+1},\ c_{i,0}=1,\ c_{0,j}=0\ (j\ge1)` と `c_{6,3}` | $20$ と、升の表。行を分けても、`S(n,k)=kS(n-1,k)+S(n-1,k-1)` の引数の形でも、`\forall i,j\ge0,` を付けても、初めの値まで `\begin{cases}` に入れてもよい。値は分数のまま。`\max`・場合分けの動的計画法も。`c_{n,k}=\binom nk` のような文字の番号の等式は反例を探し、無ければ「調べた範囲では」とだけ言う（$\mathbb N$ は 1 以上） |
+| **微分の作用素** `D=\frac{d}{dx}`（`D(f)=f'`・`D(f)(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}h` も） | `[D,x]=1`・`(xD)^2=x^2D^2+xD` は作用素どうしの等式、`D(x^3)`・`(xD)^2f` は掛けた値、`(D^2-3D+2)y=0` は微分方程式。`\forall f\ (D(xf)-xDf=f)` はどの関数でもの真偽（偽なら反例の関数）。$D$ の行の無い `(D^2-3D+2)y=0` は $D=\frac d{dx}$ と読んで、そう書く。$\frac1{D-1}$・$e^{hD}$ はまだ読めない |
+| **命題の矢印** `p\to q`・`p\leftrightarrow q`・`p\supset q` | ⇒・⇔ と同じ（真理値表・恒真か）。`\forall p,q\ (\dots)`・`\forall p,q\in\{\top,\bot\}` なら真偽。写像 `f:A\to B` と、集合を決めた `A\supset B` は今までどおり |
+| **離散フーリエ変換** `\hat x_k=\sum_{n=0}^{N-1}x_ne^{-2\pi ikn/N}`・`\operatorname{dft}(x)`・`\operatorname{idft}(x)` | 並び `x=(0,1,0,0)` なら $(1,-i,-1,i)$（番号は 0 から。24 個までは式のまま、多ければ近似と書く） |
+| **たたみ込み** `a\ast b`・`(a*b)_n=\sum_ma_mb_{n-m}`・`c_n=\sum_{i+j=n}a_ib_j` と、巡回の `a\circledast b` | $(1,2,3)\ast(4,5,6)=(4,13,28,27,18)$・$(1,2,3)\circledast(4,5,6)=(31,31,28)$。決めた行の無い `a*b` は今までどおり内積 |
+| **決めた曲線の上の積分** `C:\|z\|=2` と `\oint_C\frac{dz}{z-a}`・`\oint_{\partial D}` | $\lvert a\rvert<2$ のとき $2\pi i$・$\lvert a\rvert>2$ のとき $0$ と、場所ごとに。`\|a\|<2` の行、`\|a\|<2\Rightarrow\oint_C\dots=2\pi i`、`\begin{cases}` の値との等式も。$a$ が曲線に乗りうる範囲では「決まりません」 |
+| **最小の最大** `\min_{x\in A}\max_{y\in B}f(x,y)`・`\operatorname*{argmin}_{x\in A}f(x)` | 値・取る点・順を替えた値との大小（中の文字について 2 次までの多項式なら厳密。ほかは近似） |
+| **ずらす作用素** `(E-1)^2a_n`・`\Delta\nabla=\Delta-\nabla`・`\nabla^2=(1-E^{-1})^2` | $Ea_n=a_{n+1}$、$\Delta=E-1$、$\nabla=1-E^{-1}$。`\sum_{k<n}` の始まりで真偽の変わる等式は、0 からと 1 からの両方を書く |
+| **並べ書き** `a_1+a_2+\cdots+a_n`・`x_1<x_2<\cdots<x_n` | $n$ を決めていなければ、並び `a=(3,1,4)` の個数。`\forall i\in\{1,2\}\ (a_i<a_{i+1})`・`\exists i`・`a_i<a_{i+1}\ (1\le i\le2)` は、番号を 1 つずつ調べて反例か例を書く |
+
+キー: 「∑∫∈」のタブの aₙ₊₁（2 つの番号の漸化式）・d/dx（作用素）・⇒ と ⇔（命題の矢印）・min_t（min max）・∇ₓ、「曲面・級数」の fourier（dft・idft・たたみ込み）の長押し。
+
 #### とびとびの微積分・$q$ 解析・分数階の微積分
 
 短い記号を、教科書の定義の式に直して計算する（文書 41 の CG4。`core/src/discrete/`）。どう読んだかは、行の下の「読み方」に書く。

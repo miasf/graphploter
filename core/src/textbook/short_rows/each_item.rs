@@ -75,6 +75,15 @@ fn put(text: &str, at: &Point) -> String {
     text
 }
 
+/// 並びの外の番号の項があれば、その文
+fn outside(text: &str, page: &Page) -> Option<String> {
+    let s = Scan::new(text)?;
+    (0..s.len_tokens()).filter_map(|k| listed_terms::indexed(&s, k)).find_map(|(name, at, _)| {
+        let (n, k) = (listed_terms::size(&name, page)?, whole(&at, page)?);
+        (k < 1 || k > n).then(|| format!("{} は {n} 個の並びなので、{k} 番目はありません（番号の範囲を見直してください）", shown(&name)))
+    })
+}
+
 /// 比べの文 `a_(1)<a_(2)` の真偽
 fn compare(text: &str, page: &Page) -> Result<bool, Halt> {
     let s = Scan::new(bare(text.trim())).ok_or(Halt::Other)?;
@@ -97,7 +106,8 @@ fn compare(text: &str, page: &Page) -> Result<bool, Halt> {
         if c == from {
             return Err(Halt::Other);
         }
-        let t = page.term(&s.chars(s.start(from), s.end(c - 1)), &[]).map_err(Halt::Text)?;
+        let side = s.chars(s.start(from), s.end(c - 1));
+        let t = page.term(&side, &[]).map_err(|e| Halt::Text(outside(&side, page).unwrap_or(e)))?;
         if !t.is_number() {
             return Err(Halt::Other);
         }

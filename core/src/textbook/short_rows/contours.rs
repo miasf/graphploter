@@ -101,6 +101,29 @@ fn border(cond: &str, page: &Page) -> Option<Curve> {
     Some(Curve::Oval(q))
 }
 
+/// 名前 `from` を `to` に替えた文
+fn renamed(text: &str, from: &str, to: &str) -> String {
+    let Some(s) = Scan::new(text) else { return text.into() };
+    let (mut out, mut at) = (String::new(), 0);
+    for k in s.uses(from) {
+        out.push_str(&s.chars(at, s.start(k)));
+        out.push_str(to);
+        at = s.end(k);
+    }
+    out.push_str(&s.chars(at, s.len()));
+    out
+}
+
+/// 積分の変数を z にそろえた行（$\oint_C\frac{dw}{w-a}$・$\zeta$ でも）
+fn in_z(line: &str) -> String {
+    let own = || {
+        let v = line.split_once("; {d_")?.1.split_once('}')?.0;
+        let s = Scan::new(line)?;
+        (v != "z" && s.uses(v).next().is_some() && s.uses("z").next().is_none()).then(|| renamed(&line.replace(&format!("{{d_{v}}}"), "{d_z}"), v, "z"))
+    };
+    own().unwrap_or_else(|| line.into())
+}
+
 /// 名前 `n` の曲線（`edge` なら、集合 n の縁）
 fn named(n: &str, edge: bool, page: &Page, depth: usize) -> Option<Loop> {
     use crate::views::set_of_sets::{bare, braced, name_of, split};
@@ -113,7 +136,12 @@ fn named(n: &str, edge: bool, page: &Page, depth: usize) -> Option<Loop> {
             return named(&name_of(bare(d))?, true, page, depth + 1);
         }
         let inner = braced(r)?;
-        let [_, cond] = split(inner, |c| c == '∣')[..] else { return None };
+        let [v, cond] = split(inner, |c| c == '∣')[..] else { return None };
+        // {w ∣ |w−i|=2} の w も z と同じ
+        let cond = &match name_of(v) {
+            Some(v) if v != "z" => renamed(cond, &v, "z"),
+            _ => cond.to_string(),
+        };
         let related = |c: &str| {
             let closed = c.contains('<') || c.contains('>');
             (closed == edge).then(|| border(c, page))?
@@ -283,6 +311,51 @@ fn allowed(page: &Page, a: &str, v: Complex64) -> bool {
     })
 }
 
+/// $a$ の平面の円（中心・半径）: 条件 $\lvert\alpha a+\beta\rvert<R$ の境目と、特異点が曲線に乗る $a$
+fn rings(page: &Page, a: &str, curve: &Curve, gates: &[Gate]) -> (Vec<(Complex64, f64)>, Vec<(Complex64, f64)>) {
+    let ring = |t: &Term, center: Complex64, radius: f64| {
+        let c = solve::poly_in(t, a)?;
+        let [b, k] = c.as_slice() else { return None };
+        let (b, k) = (complex_rows::number(b)?, complex_rows::number(k)?);
+        (k.norm() > 0.0 && radius > 0.0).then(|| ((center - b) / k, radius / k.norm()))
+    };
+    let mut conds = Vec::new();
+    for l in page.lines.iter().filter(|l| l.contains("abs(") && l.contains(['<', '>']) && !l.contains(['⦃', '∣', '@', '⇒'])) {
+        let Some(s) = Scan::new(l) else { continue };
+        let Some(open) = (0..s.len_tokens()).find(|k| matches!(s.tok(*k), Some(Tok::Func(Func::Abs)))).map(|k| k + 1) else { continue };
+        let Some(end) = s.close(open) else { continue };
+        let Ok(inner) = page.term(&s.chars(s.end(open), s.start(end)), &[(a, sym(a), Props::NONE)]) else { continue };
+        // 両側の数
+        for part in crate::views::set_of_sets::split(l, |c| matches!(c, '<' | '>' | '=')) {
+            let r = page.term(part, &[]).ok().and_then(|t| complex_rows::number(&t));
+            conds.extend(r.and_then(|r| ring(&inner, Complex64::new(0.0, 0.0), r.re)));
+        }
+    }
+    let mut edges = Vec::new();
+    if let Curve::Circle { center, radius } = curve {
+        if let (Some(c), Some(r)) = (complex_rows::number(center), complex_rows::number(radius)) {
+            edges.extend(gates.iter().filter(|g| g.letter == a).flat_map(|g| &g.points).filter_map(|p| ring(p, c, r.re)));
+        }
+    }
+    (conds, edges)
+}
+
+/// 調べる $a$: 粗い格子と、どの円についても、中心・境目のすぐ内と外（ほかの円の中心の向きを必ず入れる）
+fn samples(far: f64, all: &[(Complex64, f64)]) -> Vec<Complex64> {
+    let steps = 6i32;
+    let mut out: Vec<Complex64> = (-steps..=steps).flat_map(|p| (-steps..=steps).map(move |q| Complex64::new(f64::from(p) * 0.547 * far + 0.011, f64::from(q) * 0.547 * far + 0.007))).collect();
+    for (c, r) in all {
+        out.push(*c + Complex64::new(1e-3 * r, 0.7e-3 * r));
+        let mut angles: Vec<f64> = (0..24).map(|k| f64::from(k) * std::f64::consts::TAU / 24.0 + 0.013).collect();
+        for (d, _) in all.iter().filter(|o| (o.0 - c).norm() > 1e-12) {
+            let t = (d - c).arg();
+            angles.extend([t, t + std::f64::consts::PI]);
+        }
+        out.extend(angles.iter().flat_map(|t| [1.0 - 1e-4, 1.0 + 1e-4].map(|s| *c + Complex64::from_polar(r * s, *t))));
+    }
+    out
+}
+
 /// $\pm\sqrt{a^2}$ の組は $\pm a$ と同じ
 fn unrooted(t: &Term) -> Term {
     match t {
@@ -317,19 +390,19 @@ fn with_circle(line: &str, page: &Page) -> Option<String> {
 type Case = (Vec<String>, String);
 
 /// $\forall a\in\mathbb C\ (\lvert a\rvert<2\Rightarrow\oint=2\pi i)$・$\oint=2\pi i\ (\lvert a\rvert<2)$・$\oint=\begin{cases}\dots\end{cases}$ を、条件つきの等式の並びに。
-/// 条件は $\lvert a-c\rvert<R$・$>R$ だけ（≤ は、特異点が曲線に乗る $a$ が入りうる）
+/// 条件は $\lvert a-c\rvert$ の大きさだけ
 fn conditioned(line: &str) -> Option<Vec<Case>> {
     let (q, body) = super::quantified(line);
     if q.iter().any(|x| x.exists || x.range.as_deref().is_some_and(|r| r != "ℂ")) {
         return None;
     }
-    let strict = |t: &str| {
+    let size = |t: &str| {
         let t = crate::views::set_of_sets::bare(t.trim()).trim().to_string();
-        (t.starts_with("abs(") && t.contains(['<', '>']) && !t.contains(['=', ',', '∧', '∨', '@'])).then_some(t)
+        (t.starts_with("abs(") && t.contains(['<', '>']) && !t.contains([',', '∧', '∨', '@'])).then_some(t)
     };
     let claim = |t: &str| t.matches("@intset(").count() == 1 && !t.contains(['⇒', '⇔', '∧', '∨']);
     if let Some((c, e)) = super::implication(&body) {
-        return if claim(&e) { Some(vec![(vec![strict(&c)?], e)]) } else { None };
+        return if claim(&e) { Some(vec![(vec![size(&c)?], e)]) } else { None };
     }
     let sides = crate::views::set_of_sets::split(&body, |c| c == '=');
     if let [l, r] = sides[..] {
@@ -337,7 +410,7 @@ fn conditioned(line: &str) -> Option<Vec<Case>> {
             let mut out = Vec::new();
             for part in crate::views::set_of_sets::split(inner, |c| c == ';') {
                 let [v, c] = crate::views::set_of_sets::split(part, |c| c == ',')[..] else { return None };
-                out.push((vec![strict(c)?], format!("{}={}", l.trim(), v.trim())));
+                out.push((vec![size(c)?], format!("{}={}", l.trim(), v.trim())));
             }
             return claim(l).then_some(out);
         }
@@ -347,7 +420,7 @@ fn conditioned(line: &str) -> Option<Vec<Case>> {
     if conds.is_empty() && q.is_empty() || !claim(e) || !e.contains('=') {
         return None;
     }
-    Some(vec![(conds.iter().map(|c| strict(c)).collect::<Option<_>>()?, e.clone())])
+    Some(vec![(conds.iter().map(|c| size(c)).collect::<Option<_>>()?, e.clone())])
 }
 
 /// 条件つきの主張の行の答え
@@ -363,7 +436,12 @@ fn judged(line: &str, page: &Page) -> Option<(String, Told)> {
         let (_, t, more) = edit.rows.into_iter().next()?;
         let kind = crate::derivatives::answered(&t)?.kind;
         told.uses(more.names);
-        let place = conds.iter().map(|c| c.replace("abs(", "|").replace(')', "|").replace('<', " < ").replace('>', " > ")).collect::<Vec<_>>().join("、");
+        let place = conds.iter().map(|c| c.replace("abs(", "|").replace(')', "|").replace("<=", " ≤ ").replace(">=", " ≥ ").replace('<', " < ").replace('>', " > ")).collect::<Vec<_>>().join("、");
+        if kind.starts_with("成り立つ（真）") && kind.contains("決まりません") {
+            // 範囲の中に、積分の決まらない a がある
+            let why = kind.trim_start_matches("成り立つ（真）").trim_matches(['（', '）']).to_string();
+            return Some((answered(format!("真か偽か決まりません。{why}。ほかの {place} では成り立ちます"), "", None), told));
+        }
         if kind.starts_with("成り立つ（真）") {
             good.push(place);
         } else if kind.starts_with("成り立たない（偽）") {
@@ -383,7 +461,8 @@ fn judged(line: &str, page: &Page) -> Option<(String, Told)> {
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
-        let line = row.trim();
+        let turned = if row.contains("@intset(") { in_z(row.trim()) } else { row.trim().to_string() };
+        let line = turned.as_str();
         if line.contains("@intset(") && line.contains("{d_z}") {
             if let Some((t, told)) = judged(line, page) {
                 edit.rows.push((r, t, told));
@@ -471,22 +550,30 @@ fn one(page: &Page, line: &str, f: &Integral, names: &[&String]) -> Result<Optio
     };
     // 文字ごとに、その文字の特異点の組
     let mut seen: Vec<std::collections::BTreeSet<usize>> = vec![Default::default(); names.len()];
-    let steps = 24i32;
-    for p in -steps..=steps {
-        for q in -steps..=steps {
-            let v = Complex64::new(f64::from(p) * 0.137 * far + 0.011, f64::from(q) * 0.137 * far + 0.007);
-            for (a, found) in names.iter().zip(&mut seen) {
-                if !allowed(page, a, v) {
-                    continue;
-                }
-                let mask: Option<usize> = gates.iter().enumerate().filter(|(_, g)| g.letter == **a).try_fold(0, |m, (k, g)| match value_at(&g.points[0], a, v).and_then(|p| side(curve, p))? {
-                    1 => Some(m | 1 << k),
-                    -1 => Some(m),
-                    _ => None,
-                });
-                found.extend(mask);
+    // 条件の中に、特異点が曲線に乗る a があるか（条件が無ければ、いつもある）
+    let mut touches = false;
+    for (a, found) in names.iter().zip(&mut seen) {
+        let (conds, edges) = rings(page, a, curve, &gates);
+        let all: Vec<(Complex64, f64)> = conds.iter().chain(&edges).copied().collect();
+        for v in samples(far, &all) {
+            if !allowed(page, a, v) {
+                continue;
             }
+            let mask: Option<usize> = gates.iter().enumerate().filter(|(_, g)| g.letter == **a).try_fold(0, |m, (k, g)| match value_at(&g.points[0], a, v).and_then(|p| side(curve, p))? {
+                1 => Some(m | 1 << k),
+                -1 => Some(m),
+                _ => None,
+            });
+            found.extend(mask);
         }
+        // 同じ半径の |a|≤2 と曲線 |z|=2 は、ちょうど触れる
+        touches |= conds.is_empty() || edges.is_empty() || edges.iter().any(|(c, r)| {
+            let toward = conds.iter().filter(|o| (o.0 - c).norm() > 1e-12).flat_map(|o| [(o.0 - c).arg(), (c - o.0).arg()]);
+            (0..24).map(|k| f64::from(k) * std::f64::consts::TAU / 24.0).chain(toward).any(|t| {
+                let v = c + Complex64::from_polar(*r, t);
+                conds.iter().any(|o| ((v - o.0).norm() - o.1).abs() < 1e-9 && page.lines.iter().any(|l| l.contains("abs(") && l.contains("<=") | l.contains(">=") && !l.contains(['⦃', '∣', '@']))) || allowed(page, a, v) && conds.iter().all(|o| ((v - o.0).norm() - o.1).abs() >= 1e-9)
+            })
+        });
     }
     let mut cells: Vec<(String, Term)> = Vec::new();
     let possible = seen.iter().fold(std::collections::BTreeSet::from([0usize]), |all, one| all.iter().flat_map(|m| one.iter().map(move |n| m | n)).collect());
@@ -500,7 +587,7 @@ fn one(page: &Page, line: &str, f: &Integral, names: &[&String]) -> Result<Optio
         return Ok(None);
     }
     let edge = gates.iter().map(|g| g.on.clone()).collect::<Vec<_>>().join("、");
-    let on = if gates.is_empty() { String::new() } else { format!("{edge}{}では特異点が {} の上にあるので決まりません", if edge.ends_with(|c: char| c.is_ascii()) { " " } else { "" }, f.name) };
+    let on = if gates.is_empty() || !touches { String::new() } else { format!("{edge}{}では特異点が {} の上にあるので決まりません", if edge.ends_with(|c: char| c.is_ascii()) { " " } else { "" }, f.name) };
     let shown_names = names.iter().map(|a| shown(a)).collect::<Vec<_>>().join(", ");
     // どこにあっても同じ値
     if (cells.len() > 1 || gates.is_empty()) && cells.iter().all(|c| vanish::vanishes(&sub(c.1.clone(), cells[0].1.clone()))) {
