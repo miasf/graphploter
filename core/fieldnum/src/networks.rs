@@ -277,6 +277,8 @@ impl<C: Count> Net<C> {
             let low = set & set.wrapping_neg();
             let rest = set ^ low;
             let mut best: Option<(C, C, usize)> = None;
+            // 同じ費用なら、並びを変えない分け方（左の全部が右より前）
+            let split = |l: usize| l.ilog2() < (set ^ l).trailing_zeros();
             // いちばん若いテンソルのある側だけを動かす（左右を入れ替えた組は同じ）
             let mut part = rest;
             loop {
@@ -291,7 +293,7 @@ impl<C: Count> Net<C> {
                         wide = wide.max(sizes[set].clone());
                     }
                     let key = if narrow { (wide, count) } else { (count, wide) };
-                    if best.as_ref().is_none_or(|b| (&key.0, &key.1) < (&b.0, &b.1)) {
+                    if best.as_ref().is_none_or(|b| (&key.0, &key.1, !split(l)) < (&b.0, &b.1, !split(b.2))) {
                         best = Some((key.0, key.1, l));
                     }
                 }

@@ -48,6 +48,8 @@ export const VIEW_FEATURES = [
   'exterior',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
+  // 縮約の順とテンソルネットワークの図
+  'networks',
   // 環・体・加群の図（文書 42 の ST8）
   'rings',
   // 確率微分方程式（文書 36 の RG1）

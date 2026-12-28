@@ -62,6 +62,7 @@ pub mod functions;
 pub mod generic;
 mod groups;
 /// 教科書の定義の書き方（終わりの無い列挙・商の構成など。文書 34 の NS6・NS7）
+mod tensors;
 mod textbook;
 pub mod gpu2d;
 pub mod interval;

@@ -1,0 +1,323 @@
+//! 縮約の順とテンソルネットワークの図（`core/src/tensors/networks.rs`・`core/src/views/networks.rs`）の行のテスト。
+//! 届く文は `latexToText` の出力（`web/src/lib/latexNetworks.test.ts` が同じ文を留めている）。答えは手で計算した値
+
+#[path = "common/view.rs"]
+mod view;
+
+use graph_core::equation::Plot;
+use graph_core::scene::{Act, Role, Scene, Target};
+use view::Sheet;
+
+/// 最後の行の絵
+fn last(rows: &[&str]) -> Scene {
+    Sheet::new(rows).scene(rows.len() - 1)
+}
+
+fn notes(rows: &[&str]) -> String {
+    let s = last(rows);
+    format!("{}\n{}", s.kind, s.notes.join("\n"))
+}
+
+fn error(rows: &[&str]) -> String {
+    Sheet::new(rows).error(rows.len() - 1)
+}
+
+/// 文が全部入っているか
+fn says(rows: &[&str], words: &[&str]) {
+    let text = notes(rows);
+    for w in words {
+        assert!(text.contains(w), "「{w}」が無い: {rows:?}\n{text}");
+    }
+}
+
+fn denies(rows: &[&str], words: &[&str]) {
+    let text = notes(rows);
+    for w in words {
+        assert!(!text.contains(w), "「{w}」がある: {rows:?}\n{text}");
+    }
+}
+
+const SHAPES: [&str; 3] = ["A∈ℝ^(50×3)", "B∈ℝ^(3×80)", "C∈ℝ^(80×2)"];
+const TWO: [&str; 3] = ["A=⟦1,2;3,4⟧", "B=⟦0,1;1,1⟧", "C=⟦2,0;1,1⟧"];
+
+fn with<'a>(rows: &[&'a str], last: &'a str) -> Vec<&'a str> {
+    rows.iter().copied().chain([last]).collect()
+}
+
+// ---------------------------------------------------------------------------
+// 費用
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_example_of_three_matrices() {
+    // (AB)C: 50·3·80 + 50·80·2 = 20000、A(BC): 3·80·2 + 50·3·2 = 780
+    for line in ["{contractionorder}(A,B,C)", "{contractionorder}(ABC)", "{contractionorder} ( @sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))"] {
+        says(&with(&SHAPES, line), &["① A(BC): 掛け算 780 回、途中の最大 6 個、同時に持つ数 556 個", "② (AB)C: 掛け算 20,000 回、途中の最大 4,000 個、同時に持つ数 4,550 個", "③ (AC)B: 掛け算 48,000 回"]);
+    }
+    says(&with(&SHAPES, "{network}(ABC)"), &["掛け算が最小の順は A(BC)（780 回）。途中の最大 6 個も、いちばん小さい"]);
+    // 括弧を書いた式は、書いたとおりに
+    says(&with(&SHAPES, "{network}((AB)C)"), &["式の括弧のとおり (AB)C）: 掛け算 20,000 回", "最小の順は A(BC)（780 回）"]);
+    says(&with(&SHAPES, "{network}(A(BC))"), &["式の括弧のとおり A(BC)）: 掛け算 780 回"]);
+}
+
+#[test]
+fn fewest_products_is_not_always_the_smallest_middle() {
+    let rows = ["P∈ℝ^(1×3)", "Q∈ℝ^(3×10)", "R∈ℝ^(10×3)", "{contractionorder}(P,Q,R)"];
+    says(&rows, &["掛け算が最小の順は (PQ)R（60 回、途中 10 個）、途中が最小の順は P(QR)（99 回、途中 9 個）で、2 つは違います"]);
+    denies(&with(&SHAPES, "{contractionorder}(A,B,C)"), &["2 つは違います"]);
+    // ボタンで順を替える
+    let sheet = Sheet::new(&rows);
+    let shown = |key: &str| sheet.clone().set("order", key).scene(3);
+    assert!(shown("middle").notes[1].contains("途中が最小の順 P(QR)）: 掛け算 99 回"));
+    assert!(shown("products").notes[1].contains("掛け算が最小の順 (PQ)R）: 掛け算 60 回"));
+    assert!(shown("left").notes[1].contains("左から順に (PQ)R"));
+    let s = shown("left");
+    let sets: Vec<&Act> = s.actions.iter().map(|a| &a.what).collect();
+    assert_eq!(sets, [&Act::Set("order".into(), "products".into()), &Act::Set("order".into(), "middle".into()), &Act::Set("order".into(), "left".into())]);
+}
+
+#[test]
+fn sizes_written_in_other_ways() {
+    // 1 行に並べた宣言・M_{m,n}(ℝ)・Σ の範囲・スライダーの大きさ
+    says(&["A∈ℝ^(50×3),B∈ℝ^(3×80),C∈ℝ^(80×2)", "{network}(ABC)"], &["780 回"]);
+    says(&["A∈M_(50,3)(ℝ)", "B∈M_(3,80)(ℝ)", "C∈M_(80,2)(ℝ)", "{network}(ABC)"], &["780 回"]);
+    says(&["{network}(@sum(i,1,50) @sum(j,1,3) @sum(k,1,80) @sum(l,1,2) A_(ij)B_(jk)C_(kl))"], &["番号の大きさ: i = 50、j = 3、k = 80、l = 2", "外に出る番号なし"]);
+    says(&["{network}(@sumset((j,k); 1<=j<=3,1<=k<=80) A_(ij)B_(jk)C_(kl))"], &["j = 3、k = 80。番号 i, l の大きさが決まっていません"]);
+    let sheet = Sheet::new(&["A∈ℝ^(n×n)", "B∈ℝ^(n×2)", "C∈ℝ^(2×7)", "{contractionorder}(ABC)"]);
+    // (AB)C: 2n² + 14n、A(BC): 14n + 7n²
+    let at = |n: f64| sheet.clone().param("n", n).scene(3);
+    assert!(at(4.0).notes.iter().any(|t| t.contains("① (AB)C: 掛け算 88 回")));
+    assert!(at(9.0).notes.iter().any(|t| t.contains("① (AB)C: 掛け算 288 回")));
+    // スライダーを動かしても、説明の行とボタンの数は変わらない
+    let lines = |n: f64| (at(n).notes.len(), at(n).actions.len());
+    assert!((1..=12).all(|n| lines(n as f64) == lines(4.0)));
+    assert!(sheet.clone().param("n", 4.0).read(3).unwrap().used_params.contains(&"n".to_string()));
+}
+
+#[test]
+fn letters_for_the_sizes_give_a_formula() {
+    let rows = ["A∈ℝ^(m×n)", "B∈ℝ^(n×p)", "C∈ℝ^(p×q)", "{contractionorder}(ABC)"];
+    says(&rows, &["(AB)C: 掛け算 m·n·p + m·p·q 回、途中の成分 m·p 個", "A(BC): 掛け算 n·p·q + m·n·q 回", "どの順が最小かは決められません"]);
+    denies(&rows, &["最小の順は"]);
+    // 大きさの無い式
+    says(&["{network}(@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))"], &["番号 i, j, k, l の大きさが決まっていません", "d_i·d_j·d_k + d_i·d_k·d_l", "決められません"]);
+}
+
+#[test]
+fn huge_sizes_are_counted_exactly() {
+    let n = "100000000000000000000";
+    let rows = [format!("A∈ℝ^({n}×3)"), format!("B∈ℝ^(3×{n})"), format!("C∈ℝ^({n}×5)"), "{network}(ABC)".to_string()];
+    // 3·10²⁰·5 + 10²⁰·3·5 = 3·10²¹
+    says(&rows.iter().map(String::as_str).collect::<Vec<_>>(), &["A(BC)（3,000,000,000,000,000,000,000 回）"]);
+}
+
+#[test]
+fn many_matrices() {
+    // 20 個の 2×2: どの括弧の付け方でも 19 手 × 8 回
+    says(&["A=⟦1,1;1,0⟧", "{network}(A^(20))"], &["行列 20 個の積", "括弧の付け方の中で掛け算が最小の順: 152 回", "値: (10946, 6765; 6765, 4181)"]);
+    denies(&["A=⟦1,1;1,0⟧", "{network}(A^(20))"], &["全部の順を調べた"]);
+    // 番号で書いた 15 個の環は候補だけ
+    let letters = "abcdefghjkmnopq";
+    let ring: String = (0..15).map(|k| format!("T_({}{})", &letters[k..k + 1], &letters[(k + 1) % 15..(k + 1) % 15 + 1])).collect();
+    let line = format!("{{network}}(@sumset(({}); ⊤) {ring})", letters.chars().map(String::from).collect::<Vec<_>>().join(","));
+    says(&["T=⟦1,1;1,0⟧", &line], &["候補", "最小とは言えません"]);
+    // 14 個なら厳密
+    says(&["A=⟦1,1;1,0⟧", "{network}(A^(14))"], &["掛け算が最小の順は", "全部の順を調べた"]);
+}
+
+// ---------------------------------------------------------------------------
+// 値
+// ---------------------------------------------------------------------------
+
+#[test]
+fn values_do_not_depend_on_the_order() {
+    says(&with(&TWO, "{network}(ABC)"), &["値: (7, 3; 15, 7)。まとめる順 3 通りの全部で計算して、同じ値でした"]);
+    says(&with(&TWO, "{network}(@sumset((i,j,k); ⊤) A_(ij)B_(jk)C_(ki))"), &["値は数 1 つ", "値: 14。"]);
+    says(&with(&TWO, "{network}( @tr (ABC))"), &["値は数 1 つ", "値: 14。"]);
+    // 並びを変えると違う値: BAC = (3 4; 4 6)(2 0; 1 1)
+    says(&with(&TWO, "{network}(BAC)"), &["値: (10, 4; 14, 6)"]);
+    // 転置・逆行列・ベクトル・べき・前に掛けた数
+    says(&with(&TWO, "{network}(A^(T)BC)"), &["値: (10, 4; 14, 6)"]);
+    says(&["A=⟦1,2;3,4⟧", "u=(1,2)", "v=(3,4)", "{network}(u^(T)Av)"], &["値: 61"]);
+    says(&["M=⟦1,2;3,4⟧", "{network}(M^(4))"], &["値: (199, 290; 435, 634)"]);
+    says(&with(&TWO, "{network}(3ABC)"), &["値: (21, 9; 45, 21)", "前に掛けた数は、掛け算の数に入れません"]);
+    // 分数・根号のまま
+    says(&["A=⟦1/2,1;0,1⟧", "B=⟦sqrt(2),0;0,1⟧", "C=⟦1,0;0,3⟧", "{network}(ABC)"], &["値: (√2/2, 3; 0, 3)"]);
+    // 番号を数で書いた成分
+    says(&with(&TWO, "{network}(@sumset((j,k); ⊤) A_(1j)B_(jk)C_(k2))"), &["値: 3。"]);
+}
+
+#[test]
+fn a_letter_shared_by_three() {
+    // Σ_j A_ij B_jk C_jl: (1,1,1) は 1·0·2 + 2·1·1 = 2、(2,2,1) は 3·1·2 + 4·1·1 = 10
+    let shared = with(&TWO, "{network}(@sumset(j; ⊤) A_(ij)B_(jk)C_(jl))");
+    says(&shared, &["番号 i, k, l の", "2, 2, 4, 2, 4, 4, 10, 4", "1 つの点に集まる線"]);
+    // δ_{abc} を入れた式と、同じ図・同じ値
+    let delta = with(&TWO, "{network}(@sumset((a,b,c); ⊤) @cdiff(abc) A_(ia)B_(bk)C_(cl))");
+    says(&delta, &["2, 2, 4, 2, 4, 4, 10, 4", "δ は、番号 a, b, c を 1 つの点にまとめたもの"]);
+    let (a, b) = (last(&shared), last(&delta));
+    assert_eq!(a.points.len(), 1);
+    assert_eq!(a.points[0].len(), 1);
+    assert_eq!(a.points[0].points, b.points[0].points);
+    let paths = |s: &Scene| s.lines.iter().map(|l| l.points.iter().map(|v| v.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>();
+    assert_eq!(paths(&a), paths(&b));
+    // 2 つだけがつながる番号には、共有の点が無い
+    assert!(last(&with(&TWO, "{network}(@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))")).points.is_empty());
+}
+
+#[test]
+fn a_matrix_and_its_inverse_in_the_middle() {
+    let rows = ["A=⟦1,2;3,4⟧", "R=⟦2,1;1,1⟧", "B=⟦0,1;1,1⟧", "{network}((AR)(R^(-1)B))"];
+    // AB = (2 3; 4 7)
+    says(&rows, &["値: (2, 3; 4, 7)"]);
+    // R を 2 度掛ければ変わる: AR = (4 3; 10 7)、ARR = (11 7; 27 17)、ARRB = (7 18; 17 44)
+    says(&["A=⟦1,2;3,4⟧", "R=⟦2,1;1,1⟧", "B=⟦0,1;1,1⟧", "{network}((AR)(RB))"], &["値: (7, 18; 17, 44)"]);
+    // 逆行列の無い R
+    assert!(error(&["A=⟦1,2;3,4⟧", "R=⟦2,1;4,2⟧", "B=⟦0,1;1,1⟧", "{network}((AR)(R^(-1)B))"]).contains("行列式が 0"));
+}
+
+#[test]
+fn letters_are_summed_only_when_written() {
+    // Σ_k だけなら、j は外に出る番号
+    says(&with(&TWO, "{network}(@sumset(k; ⊤) A_(ij)B_(jk)C_(kl))"), &["足す番号 k、外に出る番号 i, j, l", "番号 j は 3 つ以上の所で使う"]);
+    // Σ が無ければ、2 度出る番号を足す
+    says(&with(&TWO, "{network}(A_(ij)B_(jk)C_(kl))"), &["足す番号 j, k、外に出る番号 i, l", "縮約の約束", "値: (7, 3; 15, 7)"]);
+    // 入れ子の Σ は、括弧の順
+    says(&with(&TWO, "{network}(@sumset(k; ⊤) (@sumset(j; ⊤) A_(ij)B_(jk))C_(kl))"), &["式の括弧のとおり (AB)C", "値: (7, 3; 15, 7)"]);
+    // 内側の Σ と外側の Σ が同じ字でも、別の番号
+    says(&with(&TWO, "{network}(@sumset(j; ⊤) (@sumset(j; ⊤) A_(1j)B_(j2))C_(j1))"), &["値: 9"]);
+}
+
+// ---------------------------------------------------------------------------
+// 断る形
+// ---------------------------------------------------------------------------
+
+#[test]
+fn what_cannot_be_drawn_is_said() {
+    assert!(error(&["A=⟦1,2,3;3,4,5⟧", "B=⟦0,1;1,1⟧", "C=⟦2,0;1,1⟧", "{network}(ABC)"]).contains("大きさが合いません（A では 3、B では 2）"));
+    assert!(error(&["A∈ℝ^(2×3)", "B∈ℝ^(4×2)", "{network}(@sumset(j; ⊤) A_(ij)B_(jk))"]).contains("番号 j の大きさが合いません（A では 3、B では 4）"));
+    assert!(error(&["A∈ℝ^(2×3)", "{network}(@sum(j,1,4) A_(ij)B_(jk))"]).contains("番号 j は 4 まで動きますが、A のその軸の大きさは 3"));
+    assert!(error(&["{network}(@sumset(j; ⊤) A_(i,j)B_(j+1,k))"]).contains("番号の式"));
+    assert!(error(&["{network}(@sumset(j; ⊤) A_(ij)^(2)B_(jk))"]).contains("べき"));
+    assert!(error(&["{network}()"]).contains("書いてください"));
+    assert!(error(&["{network}(A+B)"]).contains("図にできません"));
+    assert!(error(&["T∈ℝ^(2×3×4)", "{network}(@sumset(k; ⊤) T_(jk)u_(k))"]).contains("軸が 3 本なのに、番号が 2 個"));
+    assert!(error(&["A∈ℝ^(2×2)", "{network}(A_(3j)B_(jk))"]).contains("番号 3 はありません"));
+    assert!(error(&["u=(1,2)", "A=⟦1,2;3,4⟧", "{network}(uAA)"]).contains("転置"));
+}
+
+// ---------------------------------------------------------------------------
+// 式だけの行・宣言の行
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_sum_with_free_letters_has_a_value_and_a_picture() {
+    let rows = with(&TWO, "@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl)");
+    says(&rows, &["外に出る番号 i, l", "値: (7, 3; 15, 7)"]);
+    says(&["@sum(j,1,3) @sum(k,1,4) A_(ij)B_(jk)C_(kl)"], &["値は出せません（A、B、C の成分が決まっていません）"]);
+    // 決めた行列と決めていない行列が混ざる行は、今までの誤りのまま
+    assert!(Sheet::new(&["A=⟦1,2;3,4⟧", "@sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(kl)"]).read(1).is_err());
+}
+
+#[test]
+fn rows_with_an_answer_only_get_a_button() {
+    let button = |rows: &[&str]| -> Option<String> {
+        let look = Sheet::new(rows).read(rows.len() - 1).unwrap();
+        assert!(!matches!(look.plot, Plot::Scene(_)), "{rows:?} が別の絵になった");
+        look.over.and_then(|s| match &s.actions.first()?.what {
+            Act::AddRows(v) => Some(v[0].clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(button(&with(&TWO, "ABC")).unwrap(), r"\operatorname{network}\left(ABC\right)");
+    assert_eq!(button(&with(&TWO, "(AB)C")).unwrap(), r"\operatorname{network}\left(\left(AB\right)C\right)");
+    assert_eq!(button(&with(&TWO, "D=ABC")).unwrap(), r"\operatorname{network}\left(ABC\right)");
+    assert_eq!(button(&with(&TWO, "@tr (ABC)")).unwrap(), r"\operatorname{network}\left(\operatorname{tr}\left(ABC\right)\right)");
+    assert_eq!(button(&with(&TWO, "@sumset((i,j,k); ⊤) A_(ij)B_(jk)C_(ki)")).unwrap(), r"\operatorname{network}\left(\sum_{i,j,k}A_{i j}B_{j k}C_{k i}\right)");
+    assert_eq!(button(&with(&TWO, "@sum(i,1,2) @sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(ki)")).unwrap(), r"\operatorname{network}\left(\sum_{i=1}^{2}\sum_{j=1}^{2}\sum_{k=1}^{2}A_{i j}B_{j k}C_{k i}\right)");
+    assert_eq!(button(&with(&TWO, "D_(il)=@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl)")).unwrap(), r"\operatorname{network}\left(\sum_{j,k}A_{i j}B_{j k}C_{k l}\right)");
+    // 2 つの積・行列でないもの・Σ の番号の計算がある式には付かない
+    for line in ["AB", "@sumset((i,j); ⊤) A_(ij)B_(ji)", "ABC+A", "@sum(i,1,3) i^2"] {
+        assert_eq!(button(&with(&TWO, line)), None, "{line}");
+    }
+}
+
+#[test]
+fn shapes_alone() {
+    says(&["A∈ℝ^(50×3)"], &["A は 50×3 の行列（形だけ）"]);
+    says(&["T∈ℝ^(2×3×4),u∈ℝ^(4)"], &["T は 2×3×4 のテンソル"]);
+    // 決めた行列なら、今までどおり所属の行
+    let look = Sheet::new(&["A=⟦1,2;3,4⟧", "A∈ℝ^(2×2)"]).read(1);
+    assert!(!look.is_ok_and(|l| l.kind.contains("形だけ")));
+}
+
+#[test]
+fn a_name_of_the_user_wins() {
+    let look = Sheet::new(&["{network}(x)=x+1", "y={network}(2)"]).read(1);
+    assert!(!look.is_ok_and(|l| l.kind.contains("テンソルネットワーク")));
+}
+
+// ---------------------------------------------------------------------------
+// 図
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_frames_follow_the_order() {
+    let s = last(&with(&SHAPES, "{network}((AB)C)"));
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!(f.times, [0.0, 1.0, 2.0]);
+    assert!(f.texts[1].contains("A と B をまとめる。番号 j について足す → 50×80。掛け算 12,000 回、ここまで 12,000 回"), "{}", f.texts[1]);
+    assert!(f.texts[2].contains("AB と C をまとめる。番号 k について足す → 50×2。掛け算 8,000 回、ここまで 20,000 回"), "{}", f.texts[2]);
+    assert_eq!(s.graphs[0].series[0].ys, [0.0, 12000.0, 20000.0]);
+    // 手で足す番号の線は、その手だけ目立つ色の層に出る
+    let k = s.lines.iter().position(|l| l.role == Role::Result).unwrap();
+    let t = f.tracks.iter().find(|t| t.target == Target::Lines(k)).unwrap();
+    let unit = t.data.len() / 3;
+    let wide = |at: usize| {
+        let frame: Vec<f64> = t.data[at * unit..(at + 1) * unit].to_vec();
+        frame.split(|v| v.is_nan()).filter(|p| p.len() > 3 && p.chunks(3).any(|q| q[0] != p[0] || q[1] != p[1])).count()
+    };
+    assert_eq!([wide(0), wide(1), wide(2)], [0, 1, 1]);
+    // 絵の要らない頼みでも、文は同じ
+    assert_eq!(s.labels.iter().filter(|l| l.role == Role::Main).map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
+}
+
+#[test]
+fn the_ring_closes_with_a_trace() {
+    let s = last(&with(&TWO, "{network}(@sumset((i,j,k); ⊤) (A_(ij)B_(jk))C_(ki))"));
+    let f = s.frames.unwrap();
+    assert!(f.texts[2].contains("番号 i, k について足す → 数 1 つ"), "{}", f.texts[2]);
+}
+
+#[test]
+fn trees_chains_rings_and_grids_are_drawn() {
+    let shape = |line: &str| {
+        let s = last(&[line]);
+        // 丸の名前が重ならず、第 1 象限に収まる
+        let at: Vec<[f64; 3]> = s.labels.iter().filter(|l| l.role == Role::Main).map(|l| l.at).collect();
+        for (k, a) in at.iter().enumerate() {
+            assert!((0.0..=10.0).contains(&a[0]) && (0.0..=10.0).contains(&a[1]), "{line} {a:?}");
+            assert!(at[..k].iter().all(|b| (a[0] - b[0]).hypot(a[1] - b[1]) > 0.5), "{line}");
+        }
+        (at.len(), s.lines.iter().find(|l| l.role == Role::Main).unwrap().points.chunks(3).filter(|p| p[0].is_nan()).count())
+    };
+    // 鎖（右と左の番号・出る番号）: 線は 結び 3 + 外 4
+    assert_eq!(shape("{network}(@sumset((a,b,c); ⊤) G_(pa)H_(aqb)K_(brc)L_(cs))"), (4, 7));
+    // 環
+    assert_eq!(shape("{network}(@sumset((a,b,c,d,e); ⊤) A_(ab)B_(bc)C_(cd)D_(de)E_(ea))"), (5, 5));
+    // 木: 根 R の下に 2 つ、その下に 4 つの外の番号
+    assert_eq!(shape("{network}(@sumset((a,b); ⊤) R_(ab)U_(apq)V_(brs))"), (3, 6));
+    // 2×2 の格子
+    assert_eq!(shape("{network}(@sumset((a,b,c,d); ⊤) P_(ab)Q_(bc)R_(cd)S_(da))"), (4, 4));
+    // 同じ 2 つを 2 本でつなぐ・自分につながる輪・片方だけの足す番号
+    assert_eq!(shape("{network}(@sumset((i,j); ⊤) A_(ij)B_(ij))"), (2, 2));
+    assert_eq!(shape("{network}(@sumset((i,j); ⊤) A_(ii)B_(jk))"), (2, 3));
+}
+
+#[test]
+fn labels_above_and_greek_letters() {
+    says(&["{network}( @sumset(({alpha},{beta}); ⊤) A_(i {alpha})^((1))A_({alpha} j {beta})^((2))A_({beta} k)^((3)))"], &["足す番号 α, β、外に出る番号 i, j, k", "A⁽¹⁾A⁽²⁾"]);
+    says(&["A=⟦1,2;3,4⟧", "{network}( @sumset((i_1,i_2); ⊤) A_(i_1i_2)A_(i_2i_1))"], &["足す番号 i_1, i_2", "値: 29"]);
+    // 上に書いた番号
+    says(&["{network}(T_(k)^(ij)u_(i)v_(j))"], &["足す番号 i, j、外に出る番号 k"]);
+}
