@@ -531,6 +531,27 @@ fn power_reach(row: &Row, e: &Expansion, phi: &str, out: &mut Scene) -> Result<(
     Ok(())
 }
 
+/// 表示範囲 `view` に入る所で、隣との u の開きが `step` より大きい間を、x の中点で割っていく
+/// （φ が速く増える所は、x を等間隔に取ると線が粗い折れ線になる。φ が跳ぶ点では終わらないので、回数を決める）
+fn finer(mut ts: Vec<f64>, mut us: Vec<f64>, view: (f64, f64), step: f64, along: impl Fn(&Vec<f64>) -> Result<Vec<f64>, String>) -> Result<(Vec<f64>, Vec<f64>), String> {
+    for _ in 0..12 {
+        let wide = |k: usize| {
+            let (a, b) = (us[k].min(us[k + 1]), us[k].max(us[k + 1]));
+            a.is_finite() && b.is_finite() && b - a > step && b >= view.0 && a <= view.1
+        };
+        let split: Vec<usize> = (0..ts.len() - 1).filter(|k| wide(*k)).collect();
+        if split.is_empty() {
+            break;
+        }
+        let mid: Vec<f64> = split.iter().map(|&k| 0.5 * (ts[k] + ts[k + 1])).collect();
+        let at = along(&mid)?;
+        let mut all: Vec<(f64, f64)> = ts.into_iter().zip(us).chain(mid.into_iter().zip(at)).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (ts, us) = all.into_iter().unzip();
+    }
+    Ok((ts, us))
+}
+
 /// 横の軸を u にした図
 fn along_u(row: &Row, e: &Expansion, show: &str, text: &str) -> Result<Scene, String> {
     let phi = e.phi.as_deref().ok_or("別の関数の冪での展開の行だけで選べます")?;
@@ -543,7 +564,9 @@ fn along_u(row: &Row, e: &Expansion, show: &str, text: &str) -> Result<Scene, St
     // u が表示範囲に入る x を、広めに動かす
     let n = if row.coarse { 1500 } else { 6000 };
     let ts: Vec<f64> = (0..=n).map(|k| p.a + (hi - lo) * 4.0 * (2.0 * k as f64 / n as f64 - 1.0)).collect();
-    let us: Vec<f64> = values(row, phi, &x, std::slice::from_ref(&ts))?.into_iter().map(|v| v - p.start).collect();
+    let along = |ts: &Vec<f64>| -> Result<Vec<f64>, String> { Ok(values(row, phi, &x, std::slice::from_ref(ts))?.into_iter().map(|v| v - p.start).collect()) };
+    let us = along(&ts)?;
+    let (ts, us) = finer(ts, us, (lo - 0.05 * (hi - lo), hi + 0.05 * (hi - lo)), (hi - lo) / if row.coarse { 200.0 } else { 800.0 }, along)?;
     let mut scene = Scene::new(format!("横の軸は u = φ(x) − φ({})、縦は{}", num_text(p.a), match show {
         "whole" => "元の式の値",
         "term" => "選んだ 1 項",

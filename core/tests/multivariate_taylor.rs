@@ -431,6 +431,10 @@ fn u_axis() {
     let u = &s.lines[0].points;
     let p = u.chunks(3).filter(|p| p[0].is_finite()).find(|p| (p[0] - 1.0).abs() < 0.02).expect("u = 1 のそば");
     assert!((p[1] - (1.0 + p[0]).ln()).abs() < 1e-9);
+    // φ が速く増える所でも、線が粗い折れ線にならない（隣との u の開きが、表示範囲の幅の 1/200 より小さい）
+    let us: Vec<f64> = u.chunks(3).map(|p| p[0] as f64).collect();
+    let gap = us.windows(2).map(|w| (w[1] - w[0]).abs()).filter(|d| d.is_finite()).fold(0.0, f64::max);
+    assert!(gap < 0.1, "{gap}");
 }
 
 // ---------------------------------------------------------------- 汎関数と行列
