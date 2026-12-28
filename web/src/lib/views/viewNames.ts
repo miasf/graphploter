@@ -1013,6 +1013,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'maxₖ min', insert: 'Q_{ij}=\\max_{k}\\min\\left(R_{ik},S_{kj}\\right)', ja: '合成の定義の行（R・S の行が要る）' },
       { label: '∘(max,T)', insert: '#?\\circ_{\\max,T}#?', ja: 'min の代わりに自分の演算 T を使う合成（T の行が要る）' },
       { label: '∘(max,·)', insert: '#?\\circ_{\\max,\\cdot}#?', ja: 'min の代わりに積を使う合成' },
+      // 足した番号 k を開いて見る行（core/src/views/opened.rs）。番号の範囲は、表の大きさから決まる
+      { label: 'Σₖ PₖQₖⱼ', insert: '\\sum_{k}P_{k}Q_{kj}', ja: '中間の点 k を全部足す（P は組、Q は行列の行が要る。k の範囲は書かなくてよい）' },
+      { label: 'maxₖ PₖQₖⱼ', insert: '\\max_{k}P_{k}Q_{kj}', ja: '一番起きやすい 1 本の道（答えを決めた k は「番号ごとに開く」で）' },
+      { label: 'minₖ(cₖ+dₖⱼ)', insert: '\\min_{k}\\left(c_{k}+d_{kj}\\right)', ja: '一番安い道（通れない所は ∞）' },
+      { label: '⋁ₖ(Rᵢₖ∧Sₖⱼ)', insert: '\\bigvee_{k}\\left(R_{ik}\\land S_{kj}\\right)', ja: 'どこかを通って届くか（R・S は 0 と 1 の行列）' },
     ],
   },
   {

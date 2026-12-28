@@ -632,6 +632,10 @@ impl<'a> Converter<'a> {
 
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        if crate::views::opened::values::is_name(op) {
+            let e = crate::views::opened::values::extreme(&mut crate::expand::Expander::new(self.defs, self.params), args, op == crate::views::opened::values::MOST).map_err(Stop::NotFound)?;
+            return self.term(&e);
+        }
         if matches!(op, "pinv" | "adj" | "diag") {
             return self.matrix_op(op, args);
         }

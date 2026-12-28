@@ -36,6 +36,8 @@
   import type { ViewPanelProps } from './views/panels'
   import type { SceneAction } from './views/scene'
   import OpenDefinition from './views/OpenDefinition.svelte'
+  import OpenTerms from './views/OpenTerms.svelte'
+  import { isOpenable } from './views/openedRow'
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
@@ -3143,6 +3145,7 @@
     {#if !draft}
       <!-- 「定義を開く」（文書 33 の TS7）: 出るかは式の形だけで決まる。計算の結果で伸び縮みする図・注より上なので、値が変わっても動かない -->
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
+      {#if isOpenable(item)}<OpenTerms {item} {onView} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
       {#if !spaceRow}<PairChoice {item} {onView} />{/if}
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->

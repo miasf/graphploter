@@ -120,6 +120,7 @@ pub mod numbers;
 mod vector_values;
 pub(crate) mod operators;
 pub(crate) mod onesided;
+pub(crate) mod opened;
 pub(crate) mod pairwise;
 pub mod partition;
 pub mod permutation;
@@ -278,6 +279,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("infinite_topology", infinite_topology::row),
     // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
     ("amoebas", amoebas::row),
+    // ⚙ で足した番号を開いた行（切ってあれば何も見ない）
+    ("opened", opened::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
@@ -553,6 +556,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 番号が式の単位ベクトル e_i と、全部 1 のベクトル（`textbook/index_rows.rs` が次元を決めて作る）
     ("unitvec", index_rows::unit_vector),
     ("onesvec", index_rows::ones_vector),
+    // 番号の最大・最小 max_k P_k Q_{kj}（`textbook/contracted.rs` が、範囲を決めて作る）
+    (opened::values::MOST, opened::values::indexmax),
+    (opened::values::LEAST, opened::values::indexmin),
     // p 進の絶対値と付値（文書 42 の ST9）
     ("padicabs", unbounded::padic::norm),
     ("valuation", unbounded::padic::count),
@@ -674,7 +680,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
-pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment", product_integral::PRODUCT, product_integral::ORDERED, "ito", "strat", "dtint"];
+pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment", product_integral::PRODUCT, product_integral::ORDERED, "ito", "strat", "dtint", opened::values::MOST, opened::values::LEAST];
 
 /// 直後の項に掛かる命令: `@infpart U(f,Δ)`・`@suppart L(f,Δ)`
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
