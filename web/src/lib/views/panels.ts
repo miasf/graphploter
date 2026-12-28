@@ -31,6 +31,7 @@ import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
 import JointSettings from './JointSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
+import KernelSettings from './KernelSettings.svelte'
 import LinesSettings from './LinesSettings.svelte'
 import ImagePanePanel from './ImagePanePanel.svelte'
 import ImagePaneSettings from './ImagePaneSettings.svelte'
@@ -178,6 +179,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'orbit', settings: OrbitSettings },
   // 見せ方を替えると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す（文書 39 の WF5）
   { feature: 'forms', settings: FormsSettings, top: true },
+  // 積分核と積分方程式。図を替えると行の種類が変わり、上の項目（線の太さなど）が出入りするので、上に出す
+  { feature: 'kernel', settings: KernelSettings, top: true },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

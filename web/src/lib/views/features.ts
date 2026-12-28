@@ -60,6 +60,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 積分核と、両端の決まった積分方程式（core/src/views/kernel.rs）
+  'kernel',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

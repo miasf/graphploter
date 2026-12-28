@@ -112,6 +112,7 @@ pub mod measure;
 pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
+pub(crate) mod kernel;
 pub(crate) mod landau;
 pub(crate) mod approach;
 pub(crate) mod neighborhood;
@@ -278,6 +279,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("infinite_topology", infinite_topology::row),
     // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
     ("amoebas", amoebas::row),
+    // 解の行にできない積分方程式・積分核の固有値の行 `@inteq(番号)`（`textbook/fredholm.rs` が作る。無ければすぐ帰る）
+    ("kernel", kernel::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
@@ -556,6 +559,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // p 進の絶対値と付値（文書 42 の ST9）
     ("padicabs", unbounded::padic::norm),
     ("valuation", unbounded::padic::count),
+    // 積分方程式の近似の解の値（`textbook/fredholm.rs` が作る）
+    ("nearsol", crate::textbook::fredholm::near),
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
@@ -1427,6 +1432,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
+    // 解いた積分方程式の行（核・くり返しの図は ⚙）
+    (feature, shaped) = kernel::decorate(&row, feature, shaped)?;
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
