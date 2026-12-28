@@ -65,6 +65,8 @@ export interface HiddenStyle {
   mode: HiddenMode
   /** 断面の図に、隠れた座標を動かしたとき通る範囲の全体を薄く重ねるか（mode が slice のとき。rangeShell.ts） */
   shell?: boolean
+  /** 隠れた座標を範囲で動かす見せ方の図に、今の値の切り口を重ねるか（式の下のスライダーを動かしたとき。見せ方は変えない） */
+  now?: boolean
   /** 等値面の枚数（layers）・各軸の平面の枚数（planes）・濃い所の数（volume の bands）・ぼやけた面の幅（zero。格子の 0.5 マス単位） */
   count: number
   colormap: ColorMap

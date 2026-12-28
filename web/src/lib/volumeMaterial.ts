@@ -30,6 +30,16 @@ export function fogNormalsOn(): boolean {
   return q.get('fognormal') !== '0' && q.get('fogstep') !== '0'
 }
 
+/** 複素数の値の色（霧・透かし・切り欠き・粒で同じ） */
+export const ARG_COLOR_GLSL = /* glsl */ `
+vec3 argColor(vec2 z) {
+  float hue = atan(z.y, z.x) / 6.28318530718;
+  vec3 rgb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  rgb = mix(vec3(1.0), rgb, 0.85);
+  return rgb * (0.72 + 0.28 * fract(log2(max(length(z), 1e-30))));
+}
+`
+
 export interface VolumeUniforms {
   uTex: { value: THREE.Data3DTexture }
   uGradient: { value: number }
@@ -144,6 +154,8 @@ void main() {
 const FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
+// ふだんの格子の、1 辺のマスの数（ぼやけた面の幅の単位）
+#define FOG_CELLS 80.0
 uniform sampler3D uTex;
 uniform float uUnit;
 uniform float uGradient;
@@ -208,13 +220,7 @@ float shapeAt(float s, float v) {
 
 // 複素数の色: 色相 = 偏角（0 で赤、π/2 で黄緑、π で水色、−π/2 で紫）、|z| が 2 倍になるごとに明るさが少しずつ変わる縞
 // （surfaceMaterial の陽関数の複素数の色分けと同じ）
-vec3 argColor(vec2 z) {
-  float hue = atan(z.y, z.x) / 6.28318530718;
-  vec3 rgb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  rgb = mix(vec3(1.0), rgb, 0.85);
-  return rgb * (0.72 + 0.28 * fract(log2(max(length(z), 1e-30))));
-}
-
+${ARG_COLOR_GLSL}
 // 点 q での値（複素数なら |f|。実部・虚部を補間してから大きさにする。偏角や |f| を補間すると、偏角が ±π をまたぐ所や 0 の近くで崩れる）
 float gReads = 0.0; // テクスチャを読んだ回数（uProbe の数え用）
 float valueAt(vec3 q) {
@@ -241,12 +247,13 @@ vec3 gradAt(vec3 q, vec3 size) {
     valueAt(q + vec3(0.0, 0.0, h)) - valueAt(q - vec3(0.0, 0.0, h))) / (2.0 * h * size);
 }
 
-// 値 0 の近くだけ濃い形（重ね塗りのとき）: 0 の面からの距離を |v| / |∇v| で見積もり、格子の uWidth マスの幅のぼやけた面にする
+// 値 0 の近くだけ濃い形（重ね塗りのとき）: 0 の面からの距離を |v| / |∇v| で見積もり、ふだんの細かさの格子の uWidth マスの幅のぼやけた面にする。
+// 今の格子のマスで決めると、動かしている間の粗い格子で幅が 2〜3 倍に太り、離すと細く戻って、ちらついて見える
 // （値の大きさで幅を決めると、勾配の大きい所は薄く、小さい所は厚くなる）。g は値の勾配
 float shell(float v, vec3 g, vec3 size) {
   float gl = length(g);
   if (!(gl > 0.0)) return 0.0;
-  float w = uWidth * max(max(size.x, size.y), size.z) / uN;
+  float w = uWidth * max(max(size.x, size.y), size.z) / FOG_CELLS;
   float d = v / gl / w;
   return 4.0 * exp(-0.5 * d * d);
 }

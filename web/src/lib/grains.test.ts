@@ -26,7 +26,11 @@ check('足し合わせ = 積分 ∭(1 + 2x − y + 3z) dV = 64', Math.abs(sum - 
 // 領域の外には置かない
 const ball = pickGrains(make(([x, y, z]) => (x * x + y * y + (z - 1) ** 2 < 0.8 ? 1 : NaN)), n, lo, hi)!
 check('領域の中だけ', ball.value.length > 50 && [...ball.value].every((_, i) => ball.at[3 * i] ** 2 + ball.at[3 * i + 1] ** 2 + (ball.at[3 * i + 2] - 1) ** 2 < 0.8), ball.value.length)
-check('複素数の格子には無い', pickGrains(new Float32Array(2 * n ** 3), n, lo, hi) === null)
+// 複素数の格子: 実部・虚部を補間してから絶対値にする（|f| を補間しない）
+const w = (p: number[]) => [1 + p[0], p[1] - p[2]]
+const c = pickGrains(Float32Array.from({ length: 2 * n ** 3 }, (_, i) => w(at(i >> 1))[i & 1]), n, lo, hi)!
+check('複素数の粒', c.value.length === g.value.length && c.z!.length === 2 * c.value.length && [...c.value].every((v, i) => { const [x, y] = w([c.at[3 * i], c.at[3 * i + 1], c.at[3 * i + 2]]); return Math.abs(c.z![2 * i] - x) < 1e-5 && Math.abs(c.z![2 * i + 1] - y) < 1e-5 && Math.abs(v - Math.hypot(x, y)) < 1e-5 }))
+check('実数の粒に偏角は無い', g.z === undefined)
 
 const b = definedBounds(make(([x, y, z]) => Math.hypot(x, y, z - 1) - 0.5), n, lo, hi)!
 check('値のある所を囲む箱', b[0].every((v, a) => v <= [-0.5, -0.5, 0.5][a] && v > [-0.8, -0.7, 0.3][a]) && b[1].every((v, a) => v >= [0.5, 0.5, 1.5][a] && v < [0.8, 0.7, 1.7][a]), b)
