@@ -3,10 +3,13 @@
 //!
 //! - $\deg p<n$ は $n-1$ 次以下。$\{p\in P_n\mid\dots\}$・$\mathcal P_n$ は、その名前を決めていなければ $n$ 次以下の多項式
 //! - 次数の条件が無い $\{p\in\mathbb R[x]\mid p(1)=0\}$ は、有限次元でない。属するかは、その多項式の次数までの族で決まる
+//! - 係数を動かして書いた族 $\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\}$ は、係数の 1 次の等式を解いて、張る空間 $\operatorname{span}\{\dots\}$ に（[`swept`]）
 //! - $\deg p=n$ の族は、足し算で閉じないので部分空間ではない。属するかだけを答え、次元は断る
 
 use super::{builder, conditions, placed, sets_in, Page, Told};
-use crate::exact::poly::to_poly;
+use crate::exact::num::Rat;
+use crate::exact::poly::{to_poly, Poly};
+use crate::textbook::index_sets::put;
 use crate::views::set_of_sets::name_of;
 
 /// 次数の条件
@@ -95,6 +98,93 @@ impl Family<'_> {
     }
 }
 
+/// 係数を動かして書いた多項式の族 `⦃ax^2+bx+c∣a,b,c∈ℝ, a+b+c=0⦄` の、張る空間の文。
+/// 式が係数の 1 次同次式で、条件が係数の 1 次同次の等式だけのとき（ほかは部分空間でないか、多項式の族でない）
+fn swept(text: &str, page: &Page) -> Option<String> {
+    let (head, cond) = builder(text)?;
+    let mut moving: Vec<String> = Vec::new();
+    let mut waiting: Vec<String> = Vec::new();
+    let mut equations = Vec::new();
+    for c in conditions(cond) {
+        match c.split_once('∈') {
+            Some((l, set)) if set.trim() == "ℝ" => {
+                moving.append(&mut waiting);
+                moving.push(name_of(l.trim())?);
+            }
+            Some(_) => return None,
+            // a,b,c∈ℝ の a と b
+            None if name_of(c).is_some() => waiting.push(name_of(c)?),
+            None => equations.push(c.split_once('=').filter(|(l, r)| !l.ends_with(['<', '>', '≠']) && !r.contains('='))?),
+        }
+    }
+    let names = crate::generic::Scan::new(head)?.names();
+    let free: Vec<&String> = names.iter().filter(|n| !moving.contains(n) && !page.params.contains_key(*n)).collect();
+    let [variable] = free[..] else { return None };
+    if !waiting.is_empty() || moving.is_empty() || variable.chars().count() != 1 || page.right(variable).is_some() {
+        return None;
+    }
+    let mut params = page.params.clone();
+    params.retain(|n, _| !moving.contains(n) && n != "x");
+    // 係数に数を入れた、x の多項式
+    let at = |t: &str, values: &[i64]| -> Option<Poly> {
+        let mut t = t.to_string();
+        for (m, v) in moving.iter().zip(values) {
+            t = put(&t, m, &format!("({v})"))?;
+        }
+        let t = if variable == "x" { t } else { put(&t, variable, "x")? };
+        to_poly(&crate::exact::convert_source_with(&t, &params, 100_000).0.ok()?.term, "x")
+    };
+    let n = moving.len();
+    // 係数の 1 次同次式の、係数ごとの式。ほかの次数の項があれば、大きい素数を入れた値と、その 2 倍・3 倍・−1 倍で合わなくなる
+    let linear = |t: &str| -> Option<Vec<Poly>> {
+        let parts: Vec<Poly> = (0..n).map(|k| at(t, &(0..n).map(|j| i64::from(j == k)).collect::<Vec<_>>())).collect::<Option<_>>()?;
+        for shift in [0, 3] {
+            let far: Vec<i64> = (0..n).map(|k| [10_007, -20_011, 30_011, 40_009, -50_021, 60_013, 70_001][(k + shift) % 7] + 7 * (k / 7) as i64).collect();
+            for by in [1, 2, 3, -1] {
+                let own = at(t, &far.iter().map(|v| v * by).collect::<Vec<_>>())?;
+                let sum = parts.iter().zip(&far).fold(Poly::zero(), |s, (p, v)| s.add(&p.scale(&Rat::from(v * by))));
+                if !own.sub(&sum).is_zero() {
+                    return None;
+                }
+            }
+        }
+        Some(parts)
+    };
+    let parts = linear(head)?;
+    // 条件の行列を掃き出して、動かせる係数ごとに 1 つずつ
+    let mut rows: Vec<Vec<Rat>> = Vec::new();
+    for (l, r) in equations {
+        rows.push(linear(&format!("({l})-({r})"))?.iter().map(|p| (p.deg() <= 0).then(|| p.coefficient(0))).collect::<Option<_>>()?);
+    }
+    let mut pivots: Vec<usize> = Vec::new();
+    for c in 0..n {
+        let at = pivots.len();
+        let Some(k) = (at..rows.len()).find(|&k| rows[k][c] != Rat::ZERO) else { continue };
+        rows.swap(at, k);
+        let lead = rows[at][c].clone();
+        rows[at].iter_mut().for_each(|v| *v /= lead.clone());
+        for k in (0..rows.len()).filter(|k| *k != at) {
+            let f = rows[k][c].clone();
+            for j in 0..n {
+                let d = &f * &rows[at][j];
+                rows[k][j] -= d;
+            }
+        }
+        pivots.push(c);
+    }
+    let basis: Vec<String> = (0..n)
+        .filter(|c| !pivots.contains(c))
+        .map(|c| {
+            let p = pivots.iter().enumerate().fold(parts[c].clone(), |s, (k, p)| s.add(&parts[*p].scale(&-rows[k][c].clone())));
+            let t = crate::exact::latex::to_engine(&crate::exact::poly::from_poly(&p, "x"));
+            if variable == "x" { Some(t) } else { put(&t, "x", variable) }
+        })
+        .collect::<Option<_>>()?;
+    // 0 だけの空間と、変数の消えた式（数の集合）は、多項式の族として読まない
+    let own = |t: &String| crate::generic::uses(t, variable);
+    basis.iter().any(own).then(|| format!("@span({})", basis.join(",")))
+}
+
 /// 元の多項式の次数
 fn order(text: &str, variable: &str, page: &Page, told: &mut Told) -> Option<i64> {
     let t = page.spelled(text, told);
@@ -105,7 +195,40 @@ fn order(text: &str, variable: &str, page: &Page, told: &mut Told) -> Option<i64
     Some(if p.is_zero() { -1 } else { p.deg() as i64 })
 }
 
+/// 行の中の、係数を動かして書いた族を張る空間に。空間として使う行だけ
+fn as_span(line: &str, page: &Page) -> Option<String> {
+    let k = line.find('⦃')?;
+    let (a, b) = sets_in(line, k)?;
+    let (before, after) = (line[..a].trim(), line[b..].trim());
+    let spacey = |t: &str| t.contains("@span(") || t.contains("{polys}") || t.contains("@gauss(");
+    let named = before.strip_suffix('=').is_some_and(|n| name_of(n).is_some()) && after.is_empty();
+    let element = before.ends_with(['∈', '∉']) && after.is_empty();
+    let equal = before.is_empty() && after.strip_prefix('=').is_some_and(|r| spacey(r) || page.right(r.trim()).is_some_and(spacey)) || before.strip_suffix(['=', '⊆']).is_some_and(spacey);
+    // 名前の定義は、次元・元・空間の等式に使う行があるときだけ
+    let used = || {
+        let name = before.trim_end_matches('=').trim();
+        page.lines.iter().any(|l| {
+            let l = l.trim();
+            let ends = l.strip_suffix(name).is_some_and(|h| h.trim_end().ends_with(['∈', '∉']));
+            l != line.trim() && (ends || l.contains(&format!("@dim {name}")) || l.contains(&format!("@dim({name})")) || l.contains(&format!("@dim ({name})")) || spacey(l) && crate::generic::uses(l, name))
+        })
+    };
+    if !(before.ends_with("@dim") || before.ends_with("@dim(") || element || equal || named && used()) {
+        return None;
+    }
+    let new = swept(&line[a..b], page)?;
+    // 元の多項式と同じ変数の族だけ（数 2 が {ax ∣ a∈ℝ} に入るかは、x の決まった数の集合）
+    if element && !crate::generic::uses(before, crate::generic::Scan::new(&new)?.names().first()?) {
+        return None;
+    }
+    Some(format!("{}{new}{}", &line[..a], &line[b..]))
+}
+
 pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<String>, String> {
+    // 係数を動かして書いた族: 名前の定義・次元・∈ と空間の等式の相手（数直線の像としてだけの行は、今までの図）
+    if let Some(t) = as_span(line, page) {
+        return Ok(Some(t));
+    }
     let marked = |t: &str| t.contains("@gauss(") || t.contains("P_") || t.contains("{cal_P}_");
     let named = || page.lines.iter().any(|l| l.contains("@deg") || marked(l));
     if !marked(line) && !line.contains('∈') && !line.contains('∉') && !line.contains("@dim") || !marked(line) && !named() {

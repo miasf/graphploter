@@ -159,6 +159,11 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             continue;
         }
         let alone = out[..a].trim().is_empty() && out[from + len..].trim().is_empty();
+        // 名前で書いた、グラフどうしの合成だけの行は、写像の合成の図（代入した式も言う）
+        let graph = |t: &str| matches!(pairs(t), Some(Pairs::Traced { graph: Some(_), .. }));
+        if alone && !literal(left) && !literal(right) && graph(&r) && graph(&s) {
+            continue;
+        }
         let Some(new) = composed(&r, &s, alone, page) else { continue };
         own.names.iter().for_each(|n| told.uses(n));
         let before = out[..a].to_string();

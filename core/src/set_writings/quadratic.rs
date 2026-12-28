@@ -4,6 +4,8 @@
 //! - **属するか**: $x^\top Ax=x^\top Sx$（$S=\frac{A+A^\top}2$）を、合同変換で平方の和に直して厳密に決める（[`against`]）。属さなければ、
 //!   $x^\top Ax$ の符号が合わない $x$ を必ず言う。成分に根号があれば、主小行列式の符号で決め、$x$ は小さい整数の組から探す
 //! - **図**: $2\times2$ は、成分の条件（$a\ge0,\ d\ge0,\ ad\ge b^2$）で書いた行列の集合に直して、今までの道が描く
+//! - 成分の和 $\sum_i\sum_jA_{ij}x_ix_j$ で書いた 2 次形式も同じ
+//! - ほかの条件（$\det A=1$・$\operatorname{tr}A=2$）は残して、2 次形式の条件を満たす行列だけを、残りの条件の族に入るかの行に渡す
 //! - $\forall x$ に $x\ne0$ の無い $x^\top Ax>0$ は、$x=0$ で成り立たないので、書いたとおり空集合
 
 use super::{builder, conditions, Page, Told};
@@ -23,34 +25,86 @@ struct Family {
     strict: bool,
     /// x≠0 だけを動くか
     apart: bool,
+    /// 行列の文字と、ほかの条件
+    letter: String,
+    rest: Vec<String>,
+}
+
+/// 条件が、どの $i,j$ でも $A_{ij}=A_{ji}$ か（∀ は前でも後ろでも。番号の範囲は、行列の大きさまで）
+fn alike(plain: &str, a: &str) -> bool {
+    let Some((left, right)) = plain.split_once('=') else { return false };
+    let entry = |t: &str| {
+        let (k, i) = t.find(&format!("{a}_(")).map(|k| (k, k + a.len() + 1))?;
+        let end = i + matching(&t[i..])?;
+        let v: Vec<char> = t[i + 1..end].chars().filter(|c| *c != ',').collect();
+        let [p, q] = v[..] else { return None };
+        (p != q && p.is_alphabetic() && q.is_alphabetic()).then(|| (p, q, t[..k].to_string(), t[end + 1..].to_string()))
+    };
+    let (Some((i, j, before, _)), Some((p, q, between, after))) = (entry(left), entry(right)) else { return false };
+    // 前後に残るのは、i と j の ∀ だけ
+    let ranges = |t: &str| t.is_empty() || t.starts_with("@forall(") && t.contains(i) && t.contains(j) && !t.contains(['=', '<', '>', '≠', '∧', '⇒']);
+    (p, q) == (j, i) && between.is_empty() && ranges(&before) && ranges(&after)
+}
+
+/// 成分の和 `@sum(i,1,n)@sum(j,1,n)A_(ij)x_(i)x_(j)`（掛ける順は自由）の、大きさの文と x
+fn entries(own: &str, a: &str) -> Option<(String, String)> {
+    let mut rest: String = own.chars().filter(|c| !c.is_whitespace() && *c != '*').collect();
+    let mut heads: Vec<(String, String)> = Vec::new();
+    while let Some(k) = rest.find("@sum(") {
+        let end = k + 4 + matching(&rest[k + 4..])?;
+        let v: Vec<String> = split(&rest[k + 5..end], |c| c == ',').into_iter().map(String::from).collect();
+        // Σ_{i,j=1}^n は、文字 2 つ
+        let (first, last) = (v.get(v.len().checked_sub(2)?)?, v.last()?);
+        if first != "1" {
+            return None;
+        }
+        heads.extend(v[..v.len() - 2].iter().map(|l| (l.clone(), last.clone())));
+        rest.replace_range(k..=end, "");
+    }
+    let [(i, n), (j, m)] = heads.as_slice() else { return None };
+    if n != m || i == j {
+        return None;
+    }
+    let mut rest = bare(&rest).to_string();
+    let entry = [format!("{a}_({i}{j})"), format!("{a}_({i},{j})")].into_iter().find(|e| rest.contains(e.as_str()))?;
+    rest = rest.replacen(&entry, "", 1);
+    // 残りは x_(i)x_(j)
+    let x = rest.split("_(").next()?.to_string();
+    let factors = [format!("{x}_({i})"), format!("{x}_({j})")];
+    (!x.is_empty() && x != a && (rest == factors.concat() || rest == format!("{}{}", factors[1], factors[0]))).then(|| (n.clone(), x))
 }
 
 /// `x^(T)Ax>=0` の比べ（A は `a`）。返すのは、符号・真に・動く文字
-fn form<'a>(text: &'a str, a: &str) -> Option<(i32, bool, &'a str)> {
+fn form(text: &str, a: &str) -> Option<(i32, bool, String, Option<String>)> {
     let (mark, k) = [">=", "<=", "≥", "≤", ">", "<"].iter().find_map(|m| text.find(m).map(|k| (*m, k)))?;
     let (l, r) = (text[..k].trim(), text[k + mark.len()..].trim());
     let (own, flip) = if r == "0" { (l, 1) } else if l == "0" { (r, -1) } else { return None };
     let plain = |t: &str| t.chars().filter(|c| !c.is_whitespace() && *c != '*').collect::<String>();
     // 内積 ⟨Ax,x⟩・⟨x,Ax⟩・Ax·x も
-    let x = if let Some(inner) = own.strip_prefix("@dot(").and_then(|r| r.strip_suffix(')')) {
+    let mut size = None;
+    let x = if own.contains("@sum(") {
+        let (n, x) = entries(own, a)?;
+        size = Some(n);
+        x
+    } else if let Some(inner) = own.strip_prefix("@dot(").and_then(|r| r.strip_suffix(')')) {
         let [p, q] = split(inner, |c| c == ',')[..] else { return None };
         let x = if plain(p).len() < plain(q).len() { p } else { q };
         let other = if x == p { q } else { p };
-        (!x.is_empty() && plain(other) == plain(&format!("{a}{x}"))).then_some(x.trim())?
+        (!x.is_empty() && plain(other) == plain(&format!("{a}{x}"))).then(|| x.trim().to_string())?
     } else {
         let (x, rest) = own.split_once("^(T)")?;
         let x = x.trim();
         if x.is_empty() || plain(rest) != plain(&format!("{a}{x}")) {
             return None;
         }
-        x
+        x.to_string()
     };
     let sign = if mark.starts_with(['>', '≥']) { flip } else { -flip };
-    Some((sign, matches!(mark, ">" | "<"), x))
+    Some((sign, matches!(mark, ">" | "<"), x, size))
 }
 
 /// 条件 `∀x…, x^T A x ≥ 0`（∀ は前にも後ろにも書く）
-fn condition(text: &str, a: &str) -> Option<(i32, bool, bool)> {
+fn condition(text: &str, a: &str) -> Option<(i32, bool, bool, Option<String>)> {
     let t = bare(text);
     let k = t.find("@forall(")?;
     let open = k + "@forall".len();
@@ -60,14 +114,14 @@ fn condition(text: &str, a: &str) -> Option<(i32, bool, bool)> {
     if k > 0 && !t[end + 1..].trim().is_empty() {
         return None;
     }
-    let (sign, strict, x) = form(bare(body), a)?;
+    let (sign, strict, x, size) = form(bare(body), a)?;
     let own: String = range.chars().filter(|c| !c.is_whitespace()).collect();
     // どの x でも・0 でないどの x でも
     let rest = own.strip_prefix(&x.replace(' ', ""))?;
     let apart = rest.ends_with("∖⦃0⦄") || rest.ends_with("≠0") || rest.ends_with("∖@fracpart(0)") || rest.ends_with("∖(⦃0⦄)");
     let over = rest.trim_end_matches("∖⦃0⦄").trim_end_matches("∖(⦃0⦄)").trim_end_matches("∖@fracpart(0)").trim_end_matches("≠0").trim_end_matches(',');
     let whole = over.is_empty() || over.strip_prefix('∈').is_some_and(|s| s.starts_with('ℝ') || s.split('×').all(|p| p == "[-∞,∞]"));
-    whole.then_some((sign, strict, apart))
+    whole.then_some((sign, strict, apart, size))
 }
 
 /// 大きさ `ℝ^(2×2)`・`M_2(ℝ)`・`ℝ^(n×n)`
@@ -100,7 +154,7 @@ fn square(text: &str, page: &Page, told: &mut Told) -> Option<Result<usize, Stri
 /// 2 次形式の条件のある族（ほかの条件が残れば None）
 fn family(text: &str, page: &Page, told: &mut Told) -> Option<Result<Family, String>> {
     let (head, cond) = builder(text)?;
-    if !cond.contains("^(T)") && !cond.contains("@dot(") {
+    if !["^(T)", "@dot(", "@sum("].iter().any(|w| cond.contains(w)) {
         return None;
     }
     let (a, mut parts, set) = match head.split_once('∈') {
@@ -115,26 +169,37 @@ fn family(text: &str, page: &Page, told: &mut Told) -> Option<Result<Family, Str
     let mut quadratic = None;
     let mut even = false;
     // ∀x の後ろの「, x≠0」は、分かれて届く
-    let apart = parts.iter().position(|p| p.ends_with("≠0") && !p.contains('@'));
+    let apart = parts.iter().position(|p| p.strip_suffix("≠0").is_some_and(|x| super::name_of(x.trim()).is_some_and(|x| x != a)));
     if let Some(k) = apart {
         parts.remove(k);
     }
+    let mut rest = Vec::new();
     for p in &parts {
         let plain: String = bare(p).chars().filter(|c| !c.is_whitespace()).collect();
         if plain == format!("{a}={a}^(T)") || plain == format!("{a}^(T)={a}") {
             even = true;
+        } else if alike(&plain, a) {
+            // 成分で書いた A_ij = A_ji（どの i, j でも）
+            even = true;
         } else if let Some(q) = condition(p, a).filter(|_| quadratic.is_none()) {
             quadratic = Some(q);
         } else {
-            return None;
+            rest.push(p.to_string());
         }
     }
-    let (sign, strict, own) = quadratic?;
+    let (sign, strict, own, count) = quadratic?;
     let size = match square(set, page, told)? {
         Ok(n) => n,
         Err(e) => return Some(Err(e)),
     };
-    Some(Ok(Family { size, even, sign, strict, apart: own || apart.is_some() }))
+    // 成分の和の番号の終わりは、行列の大きさ
+    if let Some(n) = count {
+        let q = super::rational(page.right(&n).unwrap_or(&n), page.params)?;
+        if q != Rat::from(size as i64) {
+            return Some(Err(format!("Σ の番号の終わり {n} が、行列の大きさ {size} と違います")));
+        }
+    }
+    Some(Ok(Family { size, even, sign, strict, apart: own || apart.is_some(), letter: a.into(), rest }))
 }
 
 /// 書いた行列の成分
@@ -278,6 +343,12 @@ impl Family {
         format!("{0}×{0} の{word}の{1}行列", self.size, if self.even { "対称" } else { "" })
     }
 
+    /// 条件 `cond` の、行列式と跡に式を入れた文
+    fn without(&self, cond: &str, det: &str, tr: &str) -> String {
+        let a = &self.letter;
+        [("@det", det), ("@tr", tr)].into_iter().fold(cond.to_string(), |t, (w, v)| [format!("{w} {a}"), format!("{w}({a})"), format!("{w} ({a})")].iter().fold(t, |t, f| t.replace(f.as_str(), v)))
+    }
+
     /// 属するかと、その理由
     fn holds(&self, a: &[Vec<Term>]) -> Result<(bool, String), String> {
         let n = self.size;
@@ -323,7 +394,8 @@ impl Family {
 
     /// 2×2 の、成分の条件で書いた集合
     fn drawn(&self, page: &Page) -> Option<String> {
-        if self.size != 2 {
+        // 残りの条件は、行列式と跡なら成分の式に
+        if self.size != 2 || !self.rest.iter().all(|c| ["@det", "@tr"].iter().any(|w| c.contains(w)) && !crate::generic::uses(&self.without(c, "0", "0"), &self.letter)) {
             return None;
         }
         let letters: Vec<&str> = ["a", "b", "c", "d", "p", "q", "r", "s", "u", "v"].into_iter().filter(|l| page.free(l)).collect();
@@ -343,12 +415,14 @@ impl Family {
         conds.push(format!("({a}{up}0)"));
         conds.push(format!("({d}{up}0)"));
         conds.push(if self.even { format!("({a}*{d}{wide}{b}^(2))") } else { format!("(4*{a}*{d}{wide}({b}+{c})^(2))") });
+        let (det, tr) = (format!("({a}*{d}-{b}*{c})"), format!("({a}+{d})"));
+        conds.extend(self.rest.iter().map(|r| format!("({})", self.without(r, &det, &tr))));
         Some(format!("⦃⟦{a},{b};{c},{d}⟧∣{}⦄", conds.join("∧")))
     }
 }
 
 pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<String>, String> {
-    let marked = |l: &str| (l.contains("^(T)") || l.contains("@dot(")) && l.contains("@forall(");
+    let marked = |l: &str| ["^(T)", "@dot(", "@sum("].iter().any(|w| l.contains(w)) && l.contains("@forall(");
     if !marked(line) && !(line.contains(['∈', '∉']) && page.lines.iter().any(|l| marked(l))) {
         return Ok(None);
     }
@@ -368,6 +442,12 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             }
         }
         own.names.iter().for_each(|n| told.uses(n));
+        // 2 次形式の条件に合えば、残りの条件で決まる
+        if holds && !f.rest.is_empty() {
+            told.note(why);
+            let conds: String = f.rest.iter().map(|c| format!("∧({c})")).collect();
+            return Ok(Some(format!("{element}{mark}⦃{0}∣({0}∈ℝ^({1}×{1})){conds}⦄", f.letter, f.size)));
+        }
         let truth = holds == (mark == '∈');
         let kind = format!("{}: {why}", if truth { "成り立つ（真）" } else { "成り立たない（偽）" });
         return Ok(Some(answer(Answer { kind, latex: String::new() })));
@@ -389,7 +469,8 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             let n = f.size;
             let free = if f.even { n * (n + 1) / 2 } else { n * n };
             let own = head.map_or(String::new(), |h| format!("{h} の定義: "));
-            answer(Answer { kind: format!("{own}{}の集合（動ける成分が {free} 個なので、図は描きません。行列が属するかは、∈ の行で確かめられます）", f.name()), latex: String::new() })
+            let more = if f.rest.is_empty() { String::new() } else { format!("で、ほかの条件 {} 個に合うもの", f.rest.len()) };
+            answer(Answer { kind: format!("{own}{}{more}の集合（動ける成分が{} {free} 個なので、図は描きません。行列が属するかは、∈ の行で確かめられます）", f.name(), if f.rest.is_empty() { "" } else { "多くて" }), latex: String::new() })
         }
     }))
 }

@@ -12,6 +12,12 @@ fn every_statement_gets_the_right_answer() {
     sets::check_table(include_str!("data/set_writings.tsv"), include_str!("data/set_writings.txt"));
 }
 
+/// 分野ごとに、短い書き方・教科書の定義の式そのまま・名前や次元や数を変えた例の 3 通り（`data/set_writings_ways.tsv`）
+#[test]
+fn definitions_written_out_agree_with_the_short_forms() {
+    sets::check_table(include_str!("data/set_writings_ways.tsv"), include_str!("data/set_writings_ways.txt"));
+}
+
 fn sheet(defs: &[&str]) -> Sets {
     defs.iter().fold(Sets::new().set("line=true").half(12.0), |s, d| s.def(d))
 }
@@ -84,6 +90,9 @@ fn what_cannot_be_decided_is_refused() {
     refuses(&[], "⦃x∣{count} (⦃t∣(t∈[0,2])∧(cos (t^(2))+t=x)⦄) =1⦄=[0,1]", "どう変わるかを決められません");
     refuses(&["V= ⦃p∣(p∈ℝ @gauss(x))∧(p(1)=0)⦄"], "@dim V", "有限次元ではありません");
     refuses(&[], "⟦1,2;2,1⟧ ∈ ⦃A∣(A∈ℝ^(n×n))∧(A=A^(T), x^(T)Ax>=0 @forall(x))⦄", "n×n の値が決まりません");
+    refuses(&["P= ⦃A∣(A∈ℝ^(2×2))∧(A=A^(T), @sum(i,1,3) @sum(j,1,3) A_(ij)x_(i)x_(j)>=0 @forall(x))⦄"], "⟦2,1;1,2⟧ ∈P", "行列の大きさ 2 と違います");
+    // 0 を通らないので、部分空間でない
+    assert!(sheet(&["V= ⦃ax^(2)+bx+c∣a,b,c∈ℝ, a+b+c=1⦄"]).read("@dim V=2").is_err());
     // 写した先が重なるので、段ごとに同じ倍にならない
     refuses(&["L_(n+1)=((2L_(n))/(3))∪((L_(n)+1)/(2)), L_0=[0,1]"], "{lambda} (L_(n))", "重ならない");
 }

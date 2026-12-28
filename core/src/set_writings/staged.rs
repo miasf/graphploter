@@ -2,6 +2,7 @@
 //!
 //! - 並べた行は、段の行と初めの段の行に分ける。番号の範囲だけの片（$n\ge0$・$n=0,1,2,\dots$）は、読むのに要らない
 //! - 決めた漸化式の段の行 $K_1=[0,\frac14]\cup[\frac34,1]$ は、2 つ目の定義でなく、等しさの主張
+//! - 段の行は、像の形 $\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\}$ でも同じ
 //! - 番号が文字の長さ $\lambda(K_n)$: 段の行が 1 次の写像 $f_i(x)=a_ix+b_i$ の合併で、初めの段が区間 $I$、$f_i(I)\subseteq I$ が（端のほかで）重ならなければ、
 //!   どの段も $I$ の中なので、長さは毎回ちょうど $\sum\lvert a_i\rvert$ 倍。$\lambda(K_n)=\lvert I\rvert(\sum\lvert a_i\rvert)^{n-n_0}$ の式にする
 
@@ -107,7 +108,15 @@ fn lengths(name: &str, page: &Page) -> Option<(Rat, Rat, i64)> {
     let mut images: Vec<(Rat, Rat)> = Vec::new();
     let mut ratio = Rat::ZERO;
     for p in split(right, |c| c == '∪') {
-        let text = p.replace(&before, "x");
+        // 像の形 {g(x) ∣ x∈K_n} は、g(K_n) と同じ
+        let image = super::builder(p).filter(|(_, c)| c.contains(&before)).map(|(g, c)| {
+            let v = c.strip_suffix(before.as_str())?.trim_end().strip_suffix('∈')?.trim();
+            (name_of(v).as_deref() == Some(v)).then(|| crate::textbook::index_sets::put(g, v, "x"))?
+        });
+        let text = match image {
+            Some(t) => t?,
+            None => p.replace(&before, "x"),
+        };
         if text.contains(&format!("{name}_")) || crate::generic::uses(&text, letter) || !crate::generic::uses(&text, "x") {
             return None;
         }

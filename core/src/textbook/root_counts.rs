@@ -11,6 +11,8 @@
 //! 3. 個数が変わるのは、それらの値（臨界値・端の値）の所だけ。値と、その間の区間ごとに数える（標本では決めない）
 //! 4. 限りの無い $D$ の上の周期のある $q$（$\sin t$）は、1 周期の中で取る値を無限回、ほかは 0 回取る
 //!
+//! 整数の全体を動く $t$ は、2 次以下の多項式だけ、同じ値を取る相手を式で決めて数える（[`whole_steps`]）。
+//!
 //! 個数が決まらない式では、集合の全体を聞く行は断る（値を 1 つ入れた `0.5∈⦃…⦄` は、その値で数えられるので、今までの道）
 
 use std::cmp::Ordering;
@@ -626,7 +628,7 @@ impl Equation {
 }
 
 /// 個数の条件を満たす x の範囲の文
-fn spans(c: &Count, x: &str, sheet: &Sheet) -> Result<String, Unread> {
+fn spans(c: &Count, x: &str, asked: bool, sheet: &Sheet) -> Result<String, Unread> {
     let inner = braced(bare(c.set.trim())).ok_or(Unread::Other)?;
     let (bar, _) = *outside(inner, |ch| ch == '∣').first().ok_or(Unread::Other)?;
     let (t, cond) = (inner[..bar].trim(), &inner[bar + '∣'.len_utf8()..]);
@@ -638,6 +640,7 @@ fn spans(c: &Count, x: &str, sheet: &Sheet) -> Result<String, Unread> {
     let mut found = None;
     let mut range = whole();
     let mut unread = false;
+    let mut integer = false;
     let mut parts = split(cond, |ch| ch == '∧' || ch == ',');
     // (t∈ℝ)∧(0≤t≤2, t²=x) の、括弧の中の並び
     while let Some((k, inside)) = parts.iter().enumerate().find_map(|(k, p)| Some((k, split(unwrapped(p)?, |ch| ch == '∧' || ch == ',')))) {
@@ -647,6 +650,11 @@ fn spans(c: &Count, x: &str, sheet: &Sheet) -> Result<String, Unread> {
         let p = bare(part.trim());
         let own = p.strip_prefix(t).map(str::trim_start).and_then(|r| r.strip_prefix('∈'));
         if let Some(set) = own {
+            // 整数の全体を動く t（値を 1 つ入れて聞いた行は、その値で数えられるので、今までの道）
+            if set.trim() == "ℤ" && !asked && !integer {
+                integer = true;
+                continue;
+            }
             // 整数・有理数だけを動く t は、範囲では数えられない
             if set.contains(['ℤ', 'ℕ', 'ℚ']) || split(set, |ch| "∪∩∖".contains(ch)).iter().any(|s| name_of(s).is_some_and(|n| discrete(&n, sheet, 0))) {
                 return Err(Unread::Other);
@@ -677,9 +685,54 @@ fn spans(c: &Count, x: &str, sheet: &Sheet) -> Result<String, Unread> {
     if unread {
         return Err(Unread::Unsure);
     }
+    if integer {
+        // ほかの条件が付けば、対になる相手が範囲の外のことがある
+        let alone = range.len() == 1 && matches!((&range[0].lo.0, &range[0].hi.0), (Point::MinusInf, Point::PlusInf));
+        return alone.then(|| whole_steps(c, x, &equation(left, right, &l)?, t)).flatten().ok_or(Unread::Other);
+    }
     let e = equation(left, right, &l).ok_or(Unread::Unsure)?;
     let taken = e.taken(&range).ok_or(Unread::Unsure)?;
     written(c, x, &e.side, &taken).ok_or(Unread::Unsure)
+}
+
+/// 整数の全体を動く t の、2 次以下の多項式 $q(t)=x$ の解の個数の条件。$q$ が 1 次なら、取る値はどれも 1 個。2 次なら、軸 $s$ で
+/// 折り返した $t\leftrightarrow2s-t$ だけが同じ値なので、$2s$ が整数でなければどれも 1 個、整数なら $t\ne s$ の値は 2 個、$t=s$ の値は 1 個。
+/// 取らない値（0 個）が条件に合う集合は、読み替えない
+fn whole_steps(c: &Count, x: &str, e: &Equation, t: &str) -> Option<String> {
+    let q = to_poly(&e.q, "t").filter(|q| e.side == x && matches!(q.deg(), 1 | 2))?;
+    let good = |n: i64| match c.rel {
+        None => n != c.number,
+        Some(Rel::Eq) => n == c.number,
+        Some(Rel::Lt) => n < c.number,
+        Some(Rel::Le) => n <= c.number,
+        Some(Rel::Gt) => n > c.number,
+        Some(Rel::Ge) => n >= c.number,
+    };
+    let twice = if q.deg() == 2 { Some(-q.coefficient(1) / q.coefficient(2)).filter(|s| s.denominator().is_one()) } else { None };
+    let centre = twice.as_ref().map(|s| s / Rat::from(2)).filter(|s| s.denominator().is_one());
+    if good(0) {
+        return (good(1) && good(2)).then(|| format!("({x}={x})"));
+    }
+    let text = |v: &Term| crate::exact::latex::to_engine(v);
+    let value = super::index_sets::put(&text(&crate::exact::poly::from_poly(&q, "t")), "t", t)?;
+    let taken = |more: &str| format!("(@exists({t}∈ℤ) (({x}={value}){more}))");
+    let at = |s: &Rat| text(&Term::Num(s.clone()));
+    let mut out = Vec::new();
+    match (&twice, &centre) {
+        (None, _) if good(1) => out.push(taken("")),
+        (Some(_), None) if good(2) => out.push(taken("")),
+        (Some(_), Some(s)) => {
+            if good(1) && good(2) {
+                out.push(taken(""));
+            } else if good(2) {
+                out.push(taken(&format!("∧({t}>{})", at(s))));
+            } else if good(1) {
+                out.push(format!("({x}={})", at(&q.eval(s))));
+            }
+        }
+        _ => {}
+    }
+    Some(if out.is_empty() { format!("({x}<{x})") } else { out.remove(0) })
 }
 
 /// 読み替えなかった理由
@@ -777,7 +830,48 @@ fn written(c: &Count, x: &str, side: &str, taken: &Taken) -> Option<String> {
     Some(if out.len() == 1 { out.remove(0) } else { format!("({})", out.join("∨")) })
 }
 
+/// 集合の条件の全体の `@unique(u,0,pi) sin u=c`・`@unique(u∈I) …` を、`{count} (⦃u∣(u∈[0,pi])∧(sin u=c)⦄) =1` に（関数の入った等式 1 つだけ）
+fn single(line: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let k = (0..s.len_tokens()).find(|&k| k > 0 && matches!(s.tok(k), Some(Tok::Op(n)) if n == "unique"))?;
+    let open = (k..s.len_tokens()).find(|&j| s.tok(j) == Some(&Tok::LParen))?;
+    let close = s.close(open)?;
+    // 条件の全体か、∧ でつないだ括弧の 1 つ
+    let around = s.around(k);
+    let outer = *around.first()?;
+    let set = |j: usize| s.tok(j) == Some(&Tok::Sym('⦃'));
+    let whole = set(outer) && s.tok(k - 1) == Some(&Tok::Sym('∣'));
+    let part = outer + 1 == k && s.tok(outer) == Some(&Tok::LParen) && matches!(s.tok(outer - 1), Some(Tok::Sym('∧' | '∣'))) && around.get(1).is_some_and(|j| set(*j));
+    if !(whole || part) {
+        return None;
+    }
+    let end = s.close(outer)?;
+    let has = |f: &dyn Fn(&Tok) -> bool| (close + 1..end).any(|j| s.tok(j).is_some_and(f));
+    if !has(&|t| matches!(t, Tok::Func(_) | Tok::Const(_))) || has(&|t| matches!(t, Tok::Op(_) | Tok::Sym(_))) {
+        return None;
+    }
+    let head = s.chars(s.end(open), s.start(close));
+    let range = match split(&head, |c| c == ',')[..] {
+        [u, a, b] => (u.to_string(), format!("({u}∈[{a},{b}])")),
+        [one] => match one.split_once('∈') {
+            Some((u, _)) => (u.trim().to_string(), format!("({one})")),
+            None => (one.to_string(), format!("({one}∈ℝ)")),
+        },
+        _ => return None,
+    };
+    let body = s.chars(s.end(close), s.start(end));
+    Some(format!("{}{{count}} (⦃{}∣{}∧({})⦄) =1{}", s.chars(0, s.start(k)), range.0, range.1, body.trim(), s.chars(s.start(end), s.len())))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    // {c ∣ ∃!u∈D, q(u)=c} は、個数が 1 の集合。多項式は、今までの ∃! の道が答える
+    if line.contains("@unique(") && line.contains('⦃') {
+        if let Some(t) = single(line) {
+            if let Ok(Some(t)) = opened(&t, sheet, notes) {
+                return Ok(Some(t));
+            }
+        }
+    }
     if !(line.contains("abs(") || line.contains("count")) || line.matches('⦃').count() < 2 {
         return Ok(None);
     }
@@ -811,7 +905,7 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         if names.iter().any(|n| n != x && !sheet.params.contains_key(n) && given(sheet, n) && !known(n)) {
             continue;
         }
-        let new = match spans(&c, x, sheet) {
+        let new = match spans(&c, x, *asked, sheet) {
             Ok(new) => new,
             Err(Unread::Unsure) if !asked => return Err(format!("解の個数が、{x} の値でどう変わるかを決められません（臨界値と端の値を、式で全部は求められませんでした）")),
             Err(_) => continue,

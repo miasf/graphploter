@@ -41,10 +41,14 @@ for (const row of [R`A\ominus B`, R`B\ominus A`, R`A^{c_X}`, R`A^{c_{\mathbb R}}
 check('自分で決めた演算の点', usedAsSet('u', [R`u\ominus v`]), false)
 
 const lines = (file: string): string[] => readFileSync(new URL(`../../../core/tests/data/${file}`, import.meta.url), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
-const table = lines('set_writings.tsv').map((l) => l.split('\t'))
-const converted = lines('set_writings.txt')
-check('行の数', table.length, converted.length)
-for (const [k, r] of table.entries()) check(`${r[0]} 番`, r[2].split(';;').map((t) => read(latexToSetText, t)).join(';'), flat(converted[k]))
+let count = 0
+for (const name of ['set_writings', 'set_writings_ways']) {
+  const table = lines(`${name}.tsv`).map((l) => l.split('\t'))
+  const converted = lines(`${name}.txt`)
+  count += table.length
+  check(`${name} の行の数`, table.length, converted.length)
+  for (const [k, r] of table.entries()) check(`${name} の ${r[0]} 番`, r[2].split(';;').map((t) => read(latexToSetText, t)).join(';'), flat(converted[k]))
+}
 
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)
-console.log(`latexSetWritings.test.ts: ok（文 ${table.length} 個）`)
+console.log(`latexSetWritings.test.ts: ok（文 ${count} 個）`)

@@ -16,7 +16,7 @@ use crate::exact::limit::Point;
 use crate::exact::num::Rat;
 use crate::exact::term::{add, mul, neg, pow, Term};
 use crate::textbook::root_counts::{meet, pieces, sorted, whole, Span};
-use crate::views::set_of_sets::{bare, braced, name_of, outside, split};
+use crate::views::set_of_sets::{bare, braced, matching, name_of, outside, split};
 
 /// 平面の条件 1 つ
 enum Shape {
@@ -389,6 +389,23 @@ pub(super) fn line_text(v: &[Span]) -> String {
     v.iter().map(one).collect::<Vec<_>>().join("∪")
 }
 
+/// 円板 A と円板 B で、ある b∈B で p±b∈A となる p の条件（中心を B の中心だけずらした、半径が和の円板）
+fn touched(point: &[String], b: &str, minus: bool, a: &str, page: &Page, told: &mut Told) -> Option<String> {
+    let [x, y] = point else { return None };
+    let mut own = Told::default();
+    let [Shape::Disc { center, square, inside: true, strict }] = &plane(a, page, &mut own)?[..] else { return None };
+    let Moved::Disc { center: m, square: r, strict: open } = moved(b, page, &mut own)? else { return None };
+    if *square <= Rat::ZERO {
+        return None;
+    }
+    let turn = Rat::from(if minus { 1 } else { -1 });
+    let (p, q) = (&center.0 + &turn * &m.0, &center.1 + &turn * &m.1);
+    let bound = simple(add(vec![num(&(square + &r)), mul(vec![Term::int(2), root(&(square * &r))])]));
+    own.names.iter().for_each(|n| told.uses(n));
+    let less = |l: &str, q: &Rat| if *q == Rat::ZERO { l.to_string() } else { format!("({l}-{})", to_engine(&num(q))) };
+    Some(format!("{}^2+{}^2{}{}", less(x, &p), less(y, &q), if *strict || open { "<" } else { "<=" }, to_engine(&bound)))
+}
+
 /// 数直線の A・B（区間と点の有限個の和）の、つながった部分ごとに計算したエロージョン（`grow` なら和 A+B）。
 ///
 /// つながった $I$ を動かした $t+I$ が $A$ に入るのは、$A$ のつながった部分のどれか 1 つに入るとき。だから
@@ -464,6 +481,33 @@ fn on_line(a: &str, b: &str, minus: bool, grow: bool, page: &Page, told: &mut To
     Some(all)
 }
 
+/// 定義の式で書いた条件 `@forall(g∈G) p+g∈F`・`@exists(g∈G) p-g∈F`（点は文字 1 つか、文字の組）の、G・符号・F・∃ か。
+/// 数直線の集合は、この形のまま今までの道が解く
+fn quantified(cond: &str, point: &[String], page: &Page) -> Option<(String, bool, String, bool)> {
+    let t = bare(cond);
+    let (rest, some) = match t.strip_prefix("@forall") {
+        Some(r) => (r, false),
+        None => (t.strip_prefix("@exists")?, true),
+    };
+    let end = matching(rest)?;
+    let (g, b) = rest[1..end].split_once('∈')?;
+    let (g, b, body) = (g.trim(), b.trim(), bare(&rest[end + 1..]));
+    let [(k, mark)] = outside(body, |c| "∈∉=<>≤≥≠⊆∧∨⇒⇔¬".contains(c))[..] else { return None };
+    let (at, a) = (body[..k].trim(), body[k + mark.len_utf8()..].trim());
+    if mark != '∈' || !page.is_set(b) || !page.is_set(a) || page.size(a, 0).is_none_or(|n| n < 2) {
+        return None;
+    }
+    let plain = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let (at, moved) = (plain(at), tuple(g).unwrap_or_else(|| vec![g]));
+    let own = |sign: char| {
+        let each: Vec<String> = point.iter().zip(&moved).map(|(p, g)| format!("{p}{sign}{g}")).collect();
+        moved.len() == point.len() && at == if each.len() == 1 { each[0].clone() } else { format!("({})", each.join(",")) } || at == format!("({}){sign}{}", point.join(","), plain(g))
+    };
+    let turned = point.len() == 1 && moved.len() == 1 && at == format!("{g}+{}", point[0]);
+    let minus = own('-');
+    (minus || turned || own('+')).then(|| (b.to_string(), minus, a.to_string(), some))
+}
+
 /// 集合 `⦃t∣…⦄` の中の、平行移動の条件を直す
 fn within(text: &str, page: &Page, told: &mut Told) -> Option<String> {
     let (head, cond) = builder(text)?;
@@ -474,6 +518,9 @@ fn within(text: &str, page: &Page, told: &mut Told) -> Option<String> {
     let mut changed = false;
     let mut size = 1;
     let related = |p: &str| -> Option<(String, bool, String, bool)> {
+        if let Some(q) = quantified(p, &point, page) {
+            return Some(q);
+        }
         let marks = outside(p, |c| "⊆⊂⊇⊃≠=∈".contains(c));
         let [(k, mark)] = marks[..] else { return None };
         let (l, r) = (p[..k].trim(), p[k + mark.len_utf8()..].trim());
@@ -504,7 +551,7 @@ fn within(text: &str, page: &Page, told: &mut Told) -> Option<String> {
     for (p, f) in parts.iter().zip(&found) {
         match f {
             Some((b, minus, a, some)) => {
-                let text = if *some { spelled(&point, b, *minus, a, true, page)? } else { eroded(&point, b, *minus, a, page, told)? };
+                let text = if *some { touched(&point, b, *minus, a, page, told).or_else(|| spelled(&point, b, *minus, a, true, page))? } else { eroded(&point, b, *minus, a, page, told)? };
                 out.push(format!("({text})"));
                 changed = true;
             }
@@ -589,7 +636,7 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             changed = true;
         }
     }
-    if out.contains(['⊆', '⊂', '⊇', '⊃', '≠']) && out.contains(['+', '-']) {
+    if (out.contains(['⊆', '⊂', '⊇', '⊃', '≠']) || out.contains("@forall(") || out.contains("@exists(")) && out.contains(['+', '-']) {
         let mut from = 0;
         while let Some((a, b)) = sets_in(&out, from) {
             match within(&out[a..b], page, told) {
