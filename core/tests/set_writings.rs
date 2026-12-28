@@ -117,6 +117,32 @@ fn declared_operations_keep_their_meaning() {
     assert_eq!(sheet(&["x⊕y=x*y"]).mesh("3⊕4").values()[5], 12.0);
 }
 
+/// 画面は、読む行そのものも定義の一覧に入れて渡す。漸化式で決まった段の行は、それでも主張
+#[test]
+fn a_stage_row_listed_beside_itself_is_still_a_claim() {
+    for (row, truth) in [("K_1=([0,((1)/(4))]∪[((3)/(4)),1])", "（真）"), ("K_1=[0,((1)/(4))]", "（偽）")] {
+        says(&[QUARTERS, row], row, &[truth]);
+        // 間違った主張の行があっても、次の段は漸化式のとおり
+        says(&[QUARTERS, row], "{lambda} (K_2)=((1)/(4))", &["（真）"]);
+    }
+}
+
+/// 前の 2 段を使う漸化式は、初めの段が 2 つ（どちらも定義）。その先の段は主張
+#[test]
+fn two_first_stages_are_both_definitions() {
+    let defs = ["F_(n+2)=F_(n+1)∪(F_(n)+2), F_0=[0,1], F_1=[1,2]", "F_1=[1,2]"];
+    says(&defs, "F_2=[1,3]", &["（真）"]);
+    says(&defs, "F_2=[0,3]", &["（偽）"]);
+}
+
+/// 係数が 3 つの多項式の族は、その行だけでも空間として読む
+#[test]
+fn a_family_of_polynomials_reads_alone() {
+    let v = "V= ⦃ax^(2)+bx+c∣a,b,c∈ℝ, a+b+c=0⦄";
+    says(&[], v, &["2 次元"]);
+    says(&[v], v, &["2 次元"]);
+}
+
 /// ただの A⊕B は、前からの対称差。A⊖B のある一覧では点の和
 #[test]
 fn a_circled_plus_is_a_sum_only_next_to_an_erosion() {

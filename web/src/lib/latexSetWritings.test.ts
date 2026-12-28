@@ -1,5 +1,6 @@
 // 集合の書き方の残り（添えた補集合・場合分けの集合の列・平行移動して入る点など）の読み。計算エンジンの側は core/tests/set_writings.rs。
 // 答えの表 core/tests/data/set_writings.tsv の行が、計算エンジンのテストの読む set_writings.txt と同じに変換されることも見る。実行: npm test
+// @ts-ignore node の型を入れていない
 import { readFileSync } from 'node:fs'
 import { latexToSetText, latexToText } from './latex.ts'
 import { usedAsSet } from './views/setUse.ts'

@@ -228,7 +228,9 @@ fn as_span(line: &str, page: &Page) -> Option<String> {
             l != line.trim() && (ends || l.contains(&format!("@dim {name}")) || l.contains(&format!("@dim({name})")) || l.contains(&format!("@dim ({name})")) || spacey(l) && crate::generic::uses(l, name))
         })
     };
-    if !(before.ends_with("@dim") || before.ends_with("@dim(") || element || equal || named && used()) {
+    // 動く係数が 3 つ以上の像は、今までの図では描けないので、いつも空間として
+    let many = || builder(&line[a..b]).is_some_and(|(_, c)| conditions(c).iter().filter(|p| name_of(p.split('∈').next().unwrap_or("").trim()).is_some()).count() >= 3);
+    if !(before.ends_with("@dim") || before.ends_with("@dim(") || element || equal || named && (many() || used())) {
         return None;
     }
     let new = swept(&line[a..b], page)?;

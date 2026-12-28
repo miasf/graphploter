@@ -79,6 +79,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     for step in STEPS {
         let page = Page { lines: lines.iter().map(|l| l.trim().to_string()).chain(rows.iter().map(|r| r.trim().to_string())).collect(), params, named: RefCell::default() };
         let mut more = Vec::new();
+        // 漸化式で決まった段の行 K_1=… は主張なので、定義の一覧からは外す（画面は、読む行そのものも一覧に入れて渡す）
+        let kept = lines.len();
+        lines.retain(|l| !staged::claimed(l.trim(), &page));
+        changed |= lines.len() != kept;
         for l in lines.iter_mut() {
             let mut own = Told::default();
             if let Ok(Some(t)) = step(l.trim(), &page, &mut own) {

@@ -89,6 +89,27 @@ fn recursion<'a>(name: &str, page: &'a Page) -> Option<(&'a str, &'a str, i64, V
     (joined(right) || starts.iter().any(|s| joined(s.1) || interval(s.1).is_some() && split(right, |c| c == '∪').len() > 1)).then_some((right, letter, shift, starts))
 }
 
+/// 初めの段として決める、最後の番号（$F_{n+2}=F_{n+1}\cup F_n$ は 2 つなので、$F_0$ から始まれば 1）
+fn given(name: &str, page: &Page) -> Option<i64> {
+    let (right, letter, shift, starts) = recursion(name, page)?;
+    let mark = format!("{name}_(");
+    let lowest = right.match_indices(&mark).filter_map(|(k, m)| {
+        let open = k + m.len() - 1;
+        let end = open + matching(&right[open..])?;
+        head(&right[k..=end]).filter(|h| h.1 == letter).map(|h| h.2)
+    });
+    Some(starts.iter().map(|s| s.0).min()? + shift - lowest.min()? - 1)
+}
+
+/// 行が、集合の漸化式の、初めの段より先の段についての主張 `K_1=…` か
+pub(super) fn claimed(line: &str, page: &Page) -> bool {
+    let read = || {
+        let (name, k) = first(line.split_once('=')?.0)?;
+        Some(k > given(name, page)?)
+    };
+    line.contains('_') && read() == Some(true)
+}
+
 /// 番号が文字の長さの、初めの長さ・倍・初めの番号
 fn lengths(name: &str, page: &Page) -> Option<(Rat, Rat, i64)> {
     let (right, letter, shift, starts) = recursion(name, page)?;
@@ -342,9 +363,11 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
     }
     let Some((left, right)) = line.split_once('=') else { return Ok(None) };
     let Some((name, k)) = first(left) else { return Ok(None) };
-    let Some((_, _, _, starts)) = recursion(name, page) else { return Ok(None) };
+    if recursion(name, page).is_none() {
+        return Ok(None);
+    }
     let set = start(right);
-    if starts.iter().map(|s| s.0).min().is_none_or(|m| k <= m) {
+    if given(name, page).is_none_or(|m| k <= m) {
         // 初めの段 S_0={0}
         return Ok((set != right.trim()).then(|| format!("{left}={set}")));
     }
