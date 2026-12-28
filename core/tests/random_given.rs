@@ -414,6 +414,9 @@ fn the_same_law_from_every_row() {
 /// 等高線は、範囲の中の線だけ
 #[test]
 fn level_lines() {
+    // 面は範囲の中だけで、縁まで（真上から見た正方形）
+    let g = sheet(&[]).solid().shape(PAIR);
+    assert!((g.area - 3f64.sqrt()).abs() < 0.02, "{}", g.area);
     let g = sheet(&[PAIR]).def("f_(X,Y)(x,y)=1").shape("f_(X,Y)(x,y)=1");
     assert!((g.solid - 2f64.sqrt()).abs() < 0.02, "{g:?}");
     // 範囲の無い x + y でも、線は描く

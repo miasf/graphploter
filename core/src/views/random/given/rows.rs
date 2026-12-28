@@ -175,8 +175,12 @@ fn law_row(row: &Row, g: &Given) -> Result<Shaped, String> {
         (w, _) => refusal(g, w),
     });
     let body = placed(g, row.params);
-    // 面と塗りは、範囲の中だけ（外の 0 で画面の全部を塗らない）
-    let inside = body.strip_suffix(";0)").map_or(body.clone(), |b| format!("{b})"));
+    // 面と塗りは、範囲の中だけ（外の 0 で画面の全部を塗らない）。条件で切り取る形 z=x+y,0<=x<=1,0<=y<=1 なら、縁まで描ける
+    let cut = || -> Option<String> {
+        let inner = body.strip_prefix("@cases(")?.strip_suffix(";0)")?;
+        (row.space.dims >= 3 && crate::views::split_outside(inner, ';')?.len() == 1 && g.names.len() == 2).then(|| format!("z={inner}"))
+    };
+    let inside = cut().unwrap_or_else(|| body.strip_suffix(";0)").map_or(body.clone(), |b| format!("{b})")));
     Ok(match g.names.len() {
         // 分布関数は、範囲の右で 1
         1 if g.kind == Kind::Below => {
