@@ -96,6 +96,11 @@
     格子の 1 マスより小さい円（`x^2+y^2+z^2 = 1, z = 0.999999`）は点で描く（文書 22 の RC5）
     面どうしが接する所は、交わる線と両方あっても探し（`x^2+y^2+z^2 = 4, (x^2+y^2-4)(z-1) = 0` の円 2 つ）、内側から接する球も点にする。
     見つけた点は、1 本の線につなぐ（`core/src/touching.rs`。球と円柱が赤道で接する円）
+    線は定義域の端まで描く（`z = \sqrt x, y = x` は原点から。端では根号の値が 0 と決まっているので、そこを固定した式で端の点を求める。`core/src/attained.rs` の `tails`）
+  - 連立方程式の 2D の交点（等式 2 本）は、**その点で本当に両方の式が成り立つものだけ**を描く（`core/src/attained.rs`）:
+    極限だけの点（`\lfloor x\rfloor + y = 3` と円の $(2,2)$）・$\frac00$ の点（`xy/(x^2+y^2) = 0, y = x^2` の原点）は入れず、定義域の端の点（`y = \sqrt x, y = x` の原点）・
+    場合分けの閉じた端の点は入れる。曲線の一部だけが重なるとき（`y = |x|, y = x` の $x \ge 0$・`y = \lfloor x\rfloor, y = 1` の $1 \le x < 2$）は、重なる所を線で、ほかを点で描き、
+    「2 本の式が、一部で同じ曲線」と書く
   - 等式に不等式を足すと、その条件を満たす部分だけを描く（`x^2 + y^2 + z^2 = 4, z ≥ 0` → 半球）。等式の行を今までの道
     （陽関数・陰関数・回した陽関数）で描いてから、三角形・線分を切る。境目は辺の上で、はさみうち法で求める（`system::trim_mesh`・`clip_segments`）
   - 不等式の領域（`x ≤ y ≤ z`・`abs(x) ≤ 2, abs(y) ≤ 2, abs(z) ≤ 2`）: 境目の面 $G_i = 0$ ごとに陰関数の道で作り、ほかの不等式で切り取るので、角が立つ。
@@ -1455,6 +1460,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `web/` | `npm run build` | 公開用のファイルを `web/dist/` に作る |
 | `core/` | `cargo test --release --test bench -- --ignored --nocapture` | ベンチマーク。式ごとの時間の内訳（式の計算 / メッシュ / 粗い版）・頂点と三角形の数・形の傷（縁や重なりの辺の数など）を表で出す |
 | `core/` | `cargo test --release --test systems curve_report -- --ignored --nocapture` | 連立方程式の曲線の物差し（欠け・ずれ・偽の線・途切れ・時間。式の順番を 2 通り）を表で出す |
+| `core/` | `cargo build --profile fasttest --example figure_dump` のあと `python3 scripts/figure_check.py` | 図の検算（numpy・scipy が要る）。種を固定した乱数で 1,900 行ほどの式（陰関数・領域・連立・媒介変数・極座標・場合分け・4 次元の断面と影・複素数の等式）を作り、描いた頂点・線・塗りが式と合うかを別の計算で確かめて、食い違いを分野ごとに数える（3 分ほど）。`--only 領域`・`--seed 9`・`--count 3` で絞る・替える・増やす。行を作る決まりは `scripts/figure_rows.py` |
 | `core/` | `cargo test --release --test textbook_regions -- --nocapture` | 大学の微積分の問題集にある 40 の領域の重積分を、厳密な値と比べた表を出す（相対誤差 1e-6 を超えたら落ちる） |
 | `core/` | `cargo test --release --test systems -- --ignored --nocapture` | 線・点だけの解の陰関数の、点の数と時間を表で出す |
 | `core/` | `cargo test --release --test shape -- --ignored --nocapture` | 形の正しさの報告（数分かかる）。変な形の陽関数・陰関数を 6 通りの回転で描き、正解の面と比べた「欠け」「余計」「破片」を表で出す。`SHAPE_ONLY=floor` のように付けると、その文字を含む式だけ |

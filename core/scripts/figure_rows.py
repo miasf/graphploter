@@ -749,6 +749,46 @@ def sections(rng):
     return [Fig("", x, "surface", must, level_distance(f, 3), tol=0.13, vtol=0.03) for x in rows]
 
 
+@area("次元の断面（5・6 次元）", 40)
+def deep(rng):
+    l, r = many(rng)
+    dims = pick(rng, [5, 6])
+    at = [float(v) / 2 for v in rng.integers(-2, 3, dims - 3)]
+    c = par(num(rng, half=False))
+    more = f"w_2**2/4+{c}*w_2" + ("-w_3/2" if dims == 6 else "")
+    extra = at[1] ** 2 / 4 + float(c.strip("()")) * at[1] - (at[2] / 2 if dims == 6 else 0)
+    f4 = fn(f"({l})-({r})", "xyzW")
+    f = lambda x, y, z: f4(x, y, z, np.full(np.shape(x), at[0])) + extra
+    must = zeros_on_grid(f, 4.9, 3, 50)
+    must = must[rng.choice(len(must), min(6000, len(must)), replace=False)]
+    row = f"%dims={dims};;%slice=0,0,0,{','.join(f'{v:g}' for v in at)};;"
+    text = f"{tx(l)}+{tx(more)}={tx(r)}", f"{tx(r)}={tx(more)}+{tx(l)}"
+    return [Fig("", row + t.replace("W", "w"), "surface", must, level_distance(f, 3), tol=0.13, vtol=0.03) for t in text]
+
+
+@area("宣言した複素数の等式", 50)
+def declared(rng):
+    """z ∈ ℂ の 1 本の等式（平面の曲線・点）と、(z, w) ∈ ℂ² の等式を Im w = 一定で切った空間曲線"""
+    p, q = num(rng, half=False, sign=False), par(num(rng, half=False))
+    r = f"{0.5 * rng.integers(1, 6):g}"
+    if rng.random() < 0.4:
+        text, value = pick(rng, [(f"abs(z-{q})={r}", f"abs(Z-{q})-{r}"), (f"Re(z^2)={r}", f"(Z**2).real-{r}"), (f"abs(z-i)=abs(z+{q})", "abs(Z-1j)-abs(Z+%s)" % q), (f"abs(z^2-1)={r}", f"abs(Z**2-1)-{r}")])
+        f = lambda x, y: np.asarray(eval(value, {"abs": np.abs}, {"Z": x + 1j * y}), float)
+        n = pick(rng, ["z", "w", "{zeta}"])
+        return [Fig("", f"{n}∈ℂ;;%flat;;{named(text, 'z', n)}", "curve", zeros_on_grid(f, 4.95, 2, 400), level_distance(f, 2))]
+    text, value = pick(rng, [
+        ("w=z^2", "W-Z**2"), (f"w=z^2+{p}", f"W-Z**2-{p}"), (f"z w={p}", f"Z*W-{p}"), (f"w^2=z^2-{p}", f"W**2-Z**2+{p}"), (f"w=z^3/{p}", f"W-Z**3/{p}"), (f"w={q}z+i", f"W-{q}*Z-1j"),
+        ("w=conj(z)+z^2/2", "W-Z.conj()-Z**2/2"), ("w=e^z", "W-EXP(Z)"),
+    ])
+    c = float(rng.integers(-2, 3)) / 2 + 0.25
+    v = lambda x, y, z: eval(value, {"EXP": np.exp}, {"Z": x + 1j * y, "W": z + 1j * c})
+    fs = [lambda x, y, z: np.real(v(x, y, z)), lambda x, y, z: np.imag(v(x, y, z))]
+    must, e = project(fs, rng.uniform(-5, 5, (6000, 3)), 3, 40)
+    must = spread(must[(e < 1e-10) & (np.abs(must) < 4.9).all(1)], 0.02)
+    a, b = pick(rng, [("z", "w"), ("{zeta}", "{eta}"), ("z_1", "z_2")])
+    return [Fig("", f"({a},{b})∈ℂ^(2);;%dims=4;;%slice=0,0,0,{c:g};;{named(named(text, 'w', '§'), 'z', a).replace('§', b)}", "curve", must, system_dist(fs, 3), tol=0.08, empty=not len(must))]
+
+
 @area("範囲で動かした影", 60)
 def shadows(rng):
     """w を範囲で動かしたとき、(x, y, z) のどれかの w で成り立つ点の全体。2D では z = 0 の面"""
