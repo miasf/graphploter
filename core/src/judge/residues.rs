@@ -152,12 +152,19 @@ impl Reader<'_> {
                 Q(-(-v.0).div_euclid(v.1), 1)
             }
             Expr::Call(Func::Mod, a) if a.len() == 2 => {
-                let m = self.value(&a[1], n)?.whole().filter(|m| *m >= 2)?;
+                // 法が 1 なら、整数はどれも 0（整数でない値は None）
+                let m = self.value(&a[1], n)?.whole().filter(|m| *m >= 1)?;
                 Q(self.rest(&a[0], n, m)?, 1)
             }
             Expr::Call(Func::Gcd, a) if !a.is_empty() => {
                 let c = a.iter().filter(|x| !x.uses_var(self.name)).try_fold(0, |g, x| Some(gcd(g, self.value(x, n)?.whole()?)))?;
                 Q(a.iter().filter(|x| x.uses_var(self.name)).try_fold(c, |g, x| Some(gcd(g, if c == 0 { self.value(x, n)?.whole()? } else { self.rest(x, n, c)? })))?, 1)
+            }
+            // 整数の引数で整数になる関数（小数でちょうど表せる大きさだけ）
+            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol), a) => {
+                let x = a.iter().map(|x| Some(num_complex::Complex64::new(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as f64, 0.0))).collect::<Option<Vec<_>>>()?;
+                let v = f.call(&x);
+                (v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 9e15).then_some(Q(v.re as i128, 1))?
             }
             _ => return None,
         })
@@ -259,7 +266,7 @@ impl Reader<'_> {
             Expr::Bin(BinOp::Pow, a, k) if !k.uses_var(self.name) => self.repeats(a, t),
             Expr::Call(Func::Abs, a) => a.iter().try_for_each(|a| self.repeats(a, t)),
             Expr::Call(Func::Mod, a) if a.len() == 2 && !a[1].uses_var(self.name) => {
-                let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 2)?;
+                let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 1)?;
                 self.modulo(&a[0], m, t)
             }
             Expr::Call(Func::Gcd, a) => {
@@ -527,6 +534,31 @@ fn whole_range(range: &SetE, var: &str, params: &Params, depth: usize) -> Option
         }
         _ => None,
     }
+}
+
+/// 文字の残らない式の、分数のままの値（分子と分母）
+pub(super) fn exact(e: &Expr, params: &Params) -> Option<(i128, i128)> {
+    let r = Reader { name: "", params, way: 1 };
+    r.value(e, 0).map(|q| (q.0, q.1))
+}
+
+/// 番号で周期を持つ整数の式の、番号 `from` から先（`both` なら負の番号も）の値の全部（小さい順）と、周期
+pub(crate) fn orbit(e: &Expr, name: &str, from: i128, both: bool, params: &Params) -> Option<(Vec<i128>, i128)> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut period = 1;
+    for way in if both { &[1, -1][..] } else { &[1] } {
+        let r = Reader { name, params, way: *way };
+        let mut t = Tail { start: from, period: 1 };
+        r.repeats(e, &mut t)?;
+        if t.start + t.period - from > MOST {
+            return None;
+        }
+        for n in from..t.start + t.period {
+            found.insert(r.value(e, way * n)?.whole()?);
+        }
+        period = t.period;
+    }
+    Some((found.into_iter().collect(), period))
 }
 
 /// 整数を 1 つ動かす文の真偽と、例・反例

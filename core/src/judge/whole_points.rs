@@ -1,0 +1,185 @@
+//! 整数を動かす文と集合を、範囲が有限と言えるときに、点を全部調べて決める（検算 qa9）。
+//!
+//! - $\exists x,y,z\in\mathbb Z,\ x^2+y^2+z^2=28$・$\exists x,y\in\mathbb N_0,\ 5x+9y=13$・$\exists x,y\in\mathbb N,\ x^2-16y^2=1$（どれも偽）:
+//!   条件を満たす整数の点を全部並べ（`views/set_of_sets.rs` の `whole_points`）、無ければ偽、あれば例。∀ は反例の集合が空か
+//! - $\min\{x\in\mathbb N\mid x>1,\ \exists y\in\mathbb N,\ x^2-11y^2=1\}=10$: 1 から順に調べ、初めて入った数。
+//!   それより小さい数が全部入らないと決まったときだけ答える
+//!
+//! 範囲が有限と言えなければ（$x^2-2y^2=-1$ など）None（ほかの道に任せる）
+
+use crate::eval::Params;
+use crate::parser::{Expr, Formula, SetE};
+
+/// [`least`] で調べる数の目安（時間の守りは別に置く）
+const MOST: usize = 200_000;
+/// [`least`] の時間の守り [ms]
+const TIME: f64 = 1500.0;
+
+/// 範囲が整数の集合なら、点の条件に（ℕ・ℤ・ℤ∩[0,∞)・名前）
+fn ranged(var: &str, set: &SetE, depth: usize) -> Option<Vec<Formula>> {
+    let own = |s: &SetE| Formula::In(Expr::Var(var.into()), s.clone());
+    match set {
+        SetE::Numbers('ℕ' | 'ℤ') => Some(vec![own(set)]),
+        SetE::Named(n) if depth < 8 => ranged(var, &crate::expand::set_def(n)?, depth + 1),
+        SetE::Inter(a, b) => {
+            let (first, other) = match (ranged(var, a, depth + 1), ranged(var, b, depth + 1)) {
+                (Some(v), _) => (v, b),
+                (None, Some(v)) => (v, a),
+                _ => return None,
+            };
+            matches!(**other, SetE::Interval { .. }).then(|| first.into_iter().chain([own(other)]).collect())
+        }
+        _ => None,
+    }
+}
+
+/// 重なった同じ種類の量化を外した、文字・条件・中身
+fn peeled(f: &Formula, some: bool, vars: &mut Vec<String>, conds: &mut Vec<Formula>) -> Option<Formula> {
+    match f {
+        Formula::Quant { exists, var, range: Some(set), body } if *exists == some => {
+            if vars.contains(var) {
+                return None;
+            }
+            conds.extend(ranged(var, set, 0)?);
+            vars.push(var.clone());
+            peeled(body, some, vars, conds)
+        }
+        f if crate::judge::quantified(f) => None,
+        f => Some(f.clone()),
+    }
+}
+
+/// 整数だけを動かす文の真偽と、例・反例
+pub(super) fn decide(f: &Formula) -> Option<(bool, Vec<(String, String)>)> {
+    if let Formula::Not(a) = f {
+        return decide(a).map(|(t, shown)| (!t, shown));
+    }
+    let Formula::Quant { exists, .. } = f else { return None };
+    let (mut vars, mut conds) = (Vec::new(), Vec::new());
+    let body = peeled(f, *exists, &mut vars, &mut conds)?;
+    conds.push(if *exists { body } else { Formula::Not(Box::new(body)) });
+    let points = crate::views::set_of_sets::integers(&Formula::And(conds), &vars)?;
+    let shown = points.first().map_or_else(Vec::new, |p| vars.iter().zip(p).map(|(v, x)| (v.clone(), format!("= {}", x.to_string().replace('-', "−")))).collect());
+    Some((points.is_empty() != *exists, shown))
+}
+
+/// 並べた整数だけを動く文 $\forall n\in\{1,\dots,15\},\ \sum_{d\mid n}\mu(d)=\lfloor\frac1n\rfloor$ の真偽と、例・反例。
+/// 値を 1 つずつ入れて展開し（Σ・Π の番号も並ぶ）、分数のまま比べる。分数にならない式があれば None
+pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    /// 調べる組の数の目安
+    const PAIRS: usize = 20_000;
+    let mut runs: Vec<(String, Vec<f64>)> = Vec::new();
+    let Formula::Quant { exists, .. } = f else { return None };
+    let mut at = f;
+    while let Formula::Quant { exists: e, var, range: Some(set), body } = at {
+        if e != exists {
+            return None;
+        }
+        let SetE::Finite(items) = &**set else { return None };
+        let items = items.iter().map(|e| super::residues::exact(e, params).filter(|q| q.1 == 1).map(|q| q.0 as f64)).collect::<Option<Vec<_>>>()?;
+        runs.push((var.clone(), items));
+        at = body;
+    }
+    if super::quantified(at) || runs.iter().try_fold(1usize, |s, r| s.checked_mul(r.1.len())).is_none_or(|n| n > PAIRS) {
+        return None;
+    }
+    let mut pick = vec![0; runs.len()];
+    if runs.iter().any(|r| r.1.is_empty()) {
+        return Some((!exists, Vec::new()));
+    }
+    loop {
+        let here = |m: &str| runs.iter().zip(&pick).find(|(r, _)| r.0 == m).map(|(r, k)| Expr::Num(r.1[*k]));
+        let t = holds(&crate::logic::substitute(at, &here), params)?;
+        if t == *exists {
+            let shown = runs.iter().zip(&pick).map(|(r, k)| (r.0.clone(), format!("= {}", r.1[*k].to_string().replace('-', "−")))).collect();
+            return Some((*exists, shown));
+        }
+        let Some(k) = (0..pick.len()).rev().find(|k| pick[*k] + 1 < runs[*k].1.len()) else { return Some((!exists, Vec::new())) };
+        pick[k] += 1;
+        pick[k + 1..].iter_mut().for_each(|p| *p = 0);
+    }
+}
+
+/// 文字の無い条件の真偽を、展開して分数のまま
+fn holds(f: &Formula, params: &Params) -> Option<bool> {
+    let value = |e: &Expr| super::residues::exact(&crate::expand::expand(e, params).ok()?, params);
+    let gap = |a: &Expr, b: &Expr| {
+        let (p, q) = (value(a)?, value(b)?);
+        Some(p.0.checked_mul(q.1)?.cmp(&q.0.checked_mul(p.1)?))
+    };
+    Some(match f {
+        Formula::True => true,
+        Formula::False => false,
+        Formula::Not(a) => !holds(a, params)?,
+        Formula::And(v) => v.iter().map(|g| holds(g, params)).collect::<Option<Vec<_>>>()?.into_iter().all(|t| t),
+        Formula::Or(v) => v.iter().map(|g| holds(g, params)).collect::<Option<Vec<_>>>()?.into_iter().any(|t| t),
+        Formula::Implies(a, b) => !holds(a, params)? || holds(b, params)?,
+        Formula::Iff(a, b) => holds(a, params)? == holds(b, params)?,
+        Formula::Ne(a, b) => gap(a, b)?.is_ne(),
+        Formula::Chain(c) => {
+            use crate::parser::Rel;
+            let v = c.exprs.windows(2).map(|w| gap(&w[0], &w[1])).collect::<Option<Vec<_>>>()?;
+            v.iter().zip(&c.rels).all(|(o, r)| match r {
+                Rel::Eq => o.is_eq(),
+                Rel::Lt => o.is_lt(),
+                Rel::Le => o.is_le(),
+                Rel::Gt => o.is_gt(),
+                Rel::Ge => o.is_ge(),
+            })
+        }
+        _ => return None,
+    })
+}
+
+/// 文字の無い条件の真偽（∃ は、整数の点を全部調べて）
+fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    match f {
+        Formula::And(v) => {
+            let mut all = Some(true);
+            for g in v {
+                match truth(g, params) {
+                    Some(false) => return Some(false),
+                    None => all = None,
+                    _ => {}
+                }
+            }
+            all
+        }
+        Formula::Not(a) => truth(a, params).map(|t| !t),
+        Formula::Quant { .. } => decide(f).map(|d| d.0),
+        f => super::holds(f, params),
+    }
+}
+
+/// 自然数の集合 $\{n\in\mathbb N\mid\cdots\}$ のいちばん小さい元
+pub(crate) fn least(s: &SetE, params: &Params) -> Option<f64> {
+    let named = if let SetE::Named(n) = s { crate::expand::set_def(n) } else { None };
+    let SetE::Builder { point: Expr::Var(v), cond } = named.as_ref().unwrap_or(s) else { return None };
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let natural = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(n), SetE::Numbers('ℕ')) if n == v))?;
+    parts.remove(natural);
+    let rest = Formula::And(parts);
+    // ほかの条件は、今までの道が端から決める
+    let prime = std::cell::Cell::new(false);
+    rest.rewrite_exprs(&|e| {
+        prime.set(prime.get() || matches!(e, Expr::Call(crate::functions::Func::IsPrime, _)));
+        None
+    });
+    let some = |f: &Formula| matches!(f, Formula::And(v) if v.iter().any(crate::judge::quantified));
+    if !prime.get() && !some(&rest) {
+        return None;
+    }
+    let start = crate::timing::now_ms();
+    for n in 1..=MOST {
+        if n % 64 == 0 && crate::timing::now_ms() - start > TIME {
+            crate::timing::note_cut();
+            return None;
+        }
+        let at = crate::logic::substitute(&rest, &|m: &str| (m == v).then_some(Expr::Num(n as f64)));
+        if truth(&at, params)? {
+            return Some(n as f64);
+        }
+    }
+    None
+}

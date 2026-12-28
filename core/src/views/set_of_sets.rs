@@ -848,7 +848,7 @@ enum Whole {
 }
 
 /// [`whole_points`] が有限個と分かるときの点
-fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>> {
+pub(crate) fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>> {
     if let Whole::Points(p) = whole_points(cond, vars)? { Some(p) } else { None }
 }
 
@@ -948,6 +948,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     for c in &clauses {
         let mut lits = Vec::new();
         let mut linear = Vec::new();
+        let mut gaps = Vec::new();
         for l in c {
             let gap = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
             // 同じ式どうしの積は 2 乗に（区間演算で負にならないように。ノルムの √ の中）
@@ -959,6 +960,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             let gap = crate::expand::lattice::real_sizes(&gap, vars, &params);
             let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
             linear.extend(crate::integer_ranges::halves(&gap, l.op, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re)));
+            gaps.push((gap.clone(), l.op));
             // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
             let most = match (&l.l, l.op, &l.r) {
                 (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) => match a.as_slice() {
@@ -972,7 +974,9 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         // 文字が 2 つ以上のときだけ（1 つなら、区間演算でそのまま端が分かる）
         match crate::integer_ranges::bounds(if vars.len() > 1 { &linear } else { &[] }, vars.len()) {
             crate::integer_ranges::Bounds::Empty => continue,
-            crate::integer_ranges::Bounds::Box(b) => {
+            crate::integer_ranges::Bounds::Box(mut b) => {
+                b.iter_mut().zip(&natural).filter(|x| *x.1).for_each(|(b, _)| b.0 = b.0.max(1.0));
+                crate::integer_bounds::tighten(&gaps, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re), &mut b);
                 frame = Some(match frame.take() {
                     Some(f) => f.iter().zip(&b).map(|(p, q)| (p.0.min(q.0), p.1.max(q.1))).collect(),
                     None => b,

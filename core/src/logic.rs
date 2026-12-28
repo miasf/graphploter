@@ -2450,7 +2450,15 @@ impl Eliminator<'_> {
     fn quant(&mut self, exists: bool, var: &str, range: Option<&SetE>, body: &Formula, depth: usize) -> Result<Formula, String> {
         let sym = if exists { "∃" } else { "∀" };
         if crate::equation::coord_index(var).is_some() || self.opts.coords.iter().any(|c| c == var) {
-            return Err(format!("{sym} の変数に座標 {var} は使えません"));
+            // {x ∣ ∃y …} の y は、外の座標と別の文字に
+            let mut used = Vec::new();
+            body.collect_vars(&mut used);
+            let new = format!("{var}′");
+            if used.contains(&new) || range.is_some_and(|r| { let mut v = Vec::new(); r.collect_vars(&mut v); v.iter().any(|n| n == var) }) {
+                return Err(format!("{sym} の変数に座標 {var} は使えません"));
+            }
+            let body = substitute(body, &|n: &str| (n == var).then(|| Expr::Var(new.clone())));
+            return self.quant(exists, &new, range, &body, depth);
         }
         let span = match range {
             Some(set @ SetE::Interval { lo, hi, lo_open, hi_open }) => {

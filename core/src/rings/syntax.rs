@@ -313,7 +313,11 @@ impl Reader<'_> {
     fn product(&mut self) -> Option<Node> {
         let mut a = self.factor()?;
         loop {
-            if let Some(c) = self.sym().filter(|c| matches!(c, '*' | '/')) {
+            // 余り a%%b
+            if self.sym() == Some('%') && matches!(self.toks.get(self.at + 1), Some((Tok::Sym('%'), _))) {
+                self.at += 2;
+                a = op('%', a, self.factor()?, false);
+            } else if let Some(c) = self.sym().filter(|c| matches!(c, '*' | '/')) {
                 self.at += 1;
                 let mut b = self.factor()?;
                 // M/4M・R/aR の割る側は、大文字の名前までの 1 つの積

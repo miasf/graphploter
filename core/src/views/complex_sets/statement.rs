@@ -519,9 +519,40 @@ fn merged(names: &[Head], w: &[(String, String)]) -> Vec<(String, String)> {
 
 /// 文の答え。複素数の式を実部と虚部に直せなければ None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<Found> {
+    if let Some(used) = identity(f, params) {
+        return Some(Found { used, ..Found::known(true, Vec::new()) });
+    }
     let mut found = decided(&region::hidden(f), params)?;
     found.at.iter_mut().for_each(|(n, _)| *n = region::plain_name(n));
     Some(found)
+}
+
+/// 数を動かす ∀ の、多項式の等式（$P_1=0\land\cdots\Rightarrow Q=0$ か $Q=0$）が、式の計算だけで出るか（根と係数の関係・恒等式。検算 qa9）。
+/// 使ったスライダーを返す
+fn identity(f: &Formula, params: &Params) -> Option<Vec<String>> {
+    let mut names = Vec::new();
+    let mut at = f;
+    while let Formula::Quant { exists: false, var, range: Some(range), body } = at {
+        matches!(&**range, SetE::Numbers(_)).then_some(())?;
+        names.push(var.as_str());
+        at = body;
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let (premises, claim) = if let Formula::Implies(a, b) = at { (conjuncts(a), &**b) } else { (Vec::new(), at) };
+    let gaps = |f: &Formula| -> Option<Vec<Expr>> {
+        let Formula::Chain(c) = f else { return None };
+        c.rels.iter().all(|r| *r == Rel::Eq).then(|| c.exprs.windows(2).map(|w| crate::diff::sub(w[0].clone(), w[1].clone())).collect())
+    };
+    // 等式でない前提は、使わなくてもよい
+    let given: Vec<Expr> = premises.iter().filter_map(|p| gaps(p)).flatten().collect();
+    let claims: Vec<Expr> = conjuncts(claim).iter().map(|c| gaps(c)).collect::<Option<Vec<_>>>()?.into_iter().flatten().collect();
+    (!claims.is_empty() && claims.iter().all(|q| crate::groebner::follows(&given, q, &names, params))).then_some(())?;
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    used.retain(|n| params.contains_key(n) && !names.contains(&n.as_str()));
+    Some(used)
 }
 
 /// 量化の文どうしの「でない・かつ・または」（A = ∅ は ¬∃p ∈ A）を、1 つずつ決めて合わせる。どれかが決まらず、残りでも決まらなければ None

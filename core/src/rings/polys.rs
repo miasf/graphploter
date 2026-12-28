@@ -58,13 +58,22 @@ fn ringed<'t>(text: &'t str, sheet: &Sheet) -> Option<(&'t str, u64, String)> {
 }
 
 /// 行の頭の名前 `f`・`f(x)` と、右辺
-fn headed(line: &str) -> Option<(String, Option<String>, &str)> {
+pub(super) fn headed(line: &str) -> Option<(String, Option<String>, &str)> {
     let (a, b) = line.split_once('=')?;
     let a = a.trim();
     let (name, arg) = a.split_once('(').map_or((a, None), |(n, r)| (n.trim(), r.strip_suffix(')').map(|r| r.trim().to_string())));
     let one = |t: &str| t.chars().next().is_some_and(char::is_alphabetic) && t.chars().skip(1).all(|c| c.is_ascii_digit() || c == '_');
     let fine = one(name) && if a.contains('(') { arg.as_deref().is_some_and(one) } else { crate::equation::coord_index(name).is_none() };
     fine.then(|| (crate::views::unwritten(name), arg, b.trim()))
+}
+
+/// 括弧の外の 1 つだけの $a\mid b$・$a\nmid b$（ほかの関係・条件が無いとき）の、左・否定か・右
+pub(super) fn divides_at(text: &str) -> Option<(&str, bool, &str)> {
+    if text.contains(['⦃', '⇒', '⇔', '∧', '∨', '¬']) || text.contains("@forall") || text.contains("@exists") {
+        return None;
+    }
+    let [(k, c @ ('∣' | '∤'))] = outside(text, |c| "∣∤=≠<>≤≥∈∉,".contains(c))[..] else { return None };
+    Some((text[..k].trim(), c == '∤', text[k + c.len_utf8()..].trim()))
 }
 
 fn table(sheet: &Sheet) -> Vec<Named> {
@@ -199,6 +208,8 @@ impl Field<'_> {
                     '+' => padd(&a, &b, p),
                     '-' => padd(&a, &pneg(&b, p), p),
                     '*' => self.times(&a, &b)?,
+                    '%' if b.is_empty() => return say("0 では割れません"),
+                    '%' => pdivrem(&a, &b, p).1,
                     '/' if b.is_empty() => return say("0 では割れません"),
                     '/' => {
                         let (q, r) = pdivrem(&a, &b, p);
@@ -268,6 +279,17 @@ impl Sheet<'_> {
                 (line, n.p, n.letter.clone())
             }
         };
+        // 割り切る g∣f
+        if let Some((a, not, b)) = divides_at(body) {
+            let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default() };
+            let (Some(a), Some(b)) = (parse(a), parse(b)) else { return Ok(None) };
+            let (a, b) = (field.poly(&a, named.len() + 1)?, field.poly(&b, named.len() + 1)?);
+            let (q, r) = if a.is_empty() { (Vec::new(), b.clone()) } else { pdivrem(&b, &a, p) };
+            let show = |a: &[u64]| poly_text(a, &letter);
+            let note = if r.is_empty() { format!("{} の中で、{} = ({})({})", field.name(), show(&b), show(&a), show(&q)) } else { format!("{} の中で割った余りは {}", field.name(), show(&r)) };
+            let kind = if r.is_empty() != not { "成り立つ（真）" } else { "成り立たない（偽）" };
+            return Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes: vec![note], defines: None, uses: Vec::new(), picture: None })));
+        }
         let Some(node) = parse(body) else { return Ok(None) };
         let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default() };
         let depth = named.len() + 1;

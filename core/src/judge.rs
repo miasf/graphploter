@@ -23,6 +23,7 @@ mod monotone;
 mod sandwich;
 mod simplify;
 mod waves;
+pub(crate) mod whole_points;
 
 pub(crate) use build::{put_set, POWER_SET};
 
@@ -302,12 +303,23 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         used.retain(|v| params.contains_key(v));
         return Some((Answer::Known(t, Vec::new()), used));
     }
-    let found = remembered(f, params)?;
+    // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
+    let Some(found) = remembered(f, params) else {
+        let (t, shown) = whole_points::listed(f, params)?;
+        let mut used = Vec::new();
+        f.collect_vars(&mut used);
+        used.retain(|v| params.contains_key(v));
+        return Some((Answer::Known(t, shown), used));
+    };
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
             Some((t, shown)) => Answer::Known(t, shown),
-            None => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+            None => match periodic::decide(f, params).or_else(|| nowhere(f, params)) {
+                Some(t) => Answer::Known(t, Vec::new()),
+                // 範囲が有限と言える整数の文は、点を全部調べて（検算 qa9）
+                None => crate::expand::isolated(|| whole_points::decide(f)).map_or(found.answer, |(t, shown)| Answer::Known(t, shown)),
+            },
         },
         known => known,
     };

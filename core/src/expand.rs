@@ -3458,7 +3458,13 @@ pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
     if crate::parser::uses_i(e) {
         return crate::eval::with_real_strict(false, || expand_any(e, params));
     }
-    expand_any(e, params)
+    let out = expand_any(e, params)?;
+    let slider = |v: &str| {
+        let c = params.get(v).filter(|c| c.im == 0.0)?;
+        note_param(v);
+        Some(c.re)
+    };
+    Ok(crate::modular::settled(&out, &slider)?.unwrap_or(out))
 }
 
 fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
@@ -13197,15 +13203,7 @@ impl<'a> Expander<'a> {
 
     /// スライダー・番号の入った整数のべきの余り $a^n\bmod m$ を、余りを取りながら計算する（[`crate::modular`]）。小数で正しければ None
     fn big_remainder(&mut self, a: &Expr, m: &Expr) -> Result<Option<Expr>, String> {
-        fn grows(e: &Expr) -> bool {
-            match e {
-                Expr::Bin(BinOp::Pow, ..) | Expr::Call(Func::Gamma | Func::NCr, _) => true,
-                Expr::Bin(_, a, b) => grows(a) || grows(b),
-                Expr::Neg(a) => grows(a),
-                _ => false,
-            }
-        }
-        if !grows(a) || DIRECTIONAL_XYZ.iter().chain(&["t", "u", "v"]).any(|c| a.uses_var(c) || m.uses_var(c)) {
+        if !crate::modular::grows(a) || DIRECTIONAL_XYZ.iter().chain(&["t", "u", "v"]).any(|c| a.uses_var(c) || m.uses_var(c)) {
             return Ok(None);
         }
         let mut leaf = |e: &Expr| {

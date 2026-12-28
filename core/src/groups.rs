@@ -117,13 +117,14 @@ fn declares(line: &str) -> bool {
 fn maybe(line: &str) -> bool {
     let ring = |l: &str| l.split('(').skip(1).any(|t| t.split(')').next().is_some_and(|t| t.trim().contains(' ') && t.chars().all(|c| c.is_ascii_digit() || c == ' ')));
     let digit = |w: &str| line.match_indices(w).any(|(k, _)| line[k + w.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '('));
-    worded(line) || line.contains("ℤ/") || ["S_", "A_", "D_", "Q_", "V_", "frak_S}_"].iter().any(|w| digit(w)) || line.contains("sign") && line.contains("@ker") || ring(line)
+    worded(line) || line.contains("ℤ/") || line.contains("{ord} (") || line.contains("{ord}(") || line.contains("{Aut}") || ["S_", "A_", "D_", "Q_", "V_", "frak_S}_"].iter().any(|w| digit(w)) || line.contains("sign") && line.contains("@ker") || ring(line)
 }
 
 /// 式の一覧の行 `src`（改行区切り）と、これから読む行 `rows` の、群の言葉を開く。返すのは書き直した `src`（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|t| *t.borrow_mut() = Shown::default());
+    rows.iter_mut().for_each(|r| if let Some(t) = worded_claim(r) { *r = t });
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
         // 画面が群の行のために渡した宣言 H⊆G・g·x=… は、群が無ければ誰の定義でもない。写像の宣言 f:X→Y は、写像の行（views/mappings.rs）も使う
         let kept: Vec<&str> = src.lines().filter(|l| !declares(l) || !worded(l) && matches!(read::line(l), Some(Line::Map(_, _, _, None)))).collect();
@@ -201,6 +202,25 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         })
         .collect();
     Ok(changed.then(|| out.join("\n")))
+}
+
+/// $G$ は巡回群・可換群（アーベル群）の行を、定義の式に
+fn worded_claim(line: &str) -> Option<String> {
+    let t = line.trim().trim_end_matches("である").trim_end_matches("です").trim();
+    let (g, what) = t.rsplit_once('は')?;
+    let g = g.trim();
+    // 群の名前か、群の書き方だけ
+    let plain = g.starts_with(|c: char| c.is_ascii_uppercase()) && g.len() <= 6 || g.starts_with("ℤ/") || g.starts_with("(ℤ/");
+    if !plain || !matches!(read::line(g), Some(Line::Row(_))) {
+        return None;
+    }
+    let mut letters = ["a", "b", "g", "h", "k"].into_iter().filter(|c| !g.contains(c));
+    let (a, b) = (letters.next()?, letters.next()?);
+    match what.trim() {
+        "巡回群" => Some(format!("@exists({a}∈{g}) @gen({a}) ={g}")),
+        "可換群" | "アーベル群" | "可換" => Some(format!("@forall({a}∈{g}) @forall({b}∈{g}) {a}*{b}={b}*{a}")),
+        _ => None,
+    }
 }
 
 /// 対称群の文か、対称群に付けた名前か（文の形だけで見る）

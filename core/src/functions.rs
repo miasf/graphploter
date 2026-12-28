@@ -668,22 +668,8 @@ pub(crate) mod integer {
         if n < 1 {
             return None;
         }
-        let mut m = n as u64;
-        let mut r = m;
-        let mut p = 2u64;
-        while p * p <= m {
-            if m % p == 0 {
-                while m % p == 0 {
-                    m /= p;
-                }
-                r -= r / p;
-            }
-            p += if p == 2 { 1 } else { 2 };
-        }
-        if m > 1 {
-            r -= r / m;
-        }
-        Some(r as f64)
+        // 大きい数（条件を区間で調べるときの端）でも試し割りだけにしない
+        Some(crate::arith::factor(n as u64).into_iter().fold(n as u64, |r, (p, _)| r / p * (p - 1)) as f64)
     }
 
     /// a の m を法とする逆元（0 以上 |m| 未満）。a と m が互いに素でなければ None

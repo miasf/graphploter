@@ -72,7 +72,7 @@ pub(crate) enum Line {
 /// 立体の名前と、演算子の名前
 const WORDS: &[(&str, &str)] = &[
     ("ord", "ord"), ("gen", "gen"), ("Sub", "Sub"), ("Im", "im"), ("im", "im"), ("abs", "abs"), ("count", "abs"), ("sign", "sgn"), ("sgn", "sgn"), ("Orb", "Orb"), ("orb", "Orb"), ("Stab", "Stab"), ("stab", "Stab"),
-    ("Fix", "Fix"), ("fix", "Fix"), ("Cl", "Cl"), ("cl", "Cl"), ("Conj", "Cl"), ("Sym", "Sym"), ("ker", "ker"), ("Cen", "Z"), ("lcm", "lcm"), ("gcd", "gcd"), ("id", "id"), ("Id", "id"),
+    ("Fix", "Fix"), ("fix", "Fix"), ("Cl", "Cl"), ("cl", "Cl"), ("Conj", "Cl"), ("Sym", "Sym"), ("ker", "ker"), ("Cen", "Z"), ("lcm", "lcm"), ("gcd", "gcd"), ("id", "id"), ("Id", "id"), ("Aut", "Aut"),
 ];
 const GREEK: &[&str] = &[
     "varsigma", "varphi", "alpha", "beta", "gamma", "delta", "zeta", "eta", "theta", "iota", "kappa", "lambda", "sigma", "tau", "rho", "phi", "chi", "psi", "omega", "pi", "mu", "nu", "xi", "epsilon", "varepsilon", "Gamma", "Delta", "Theta", "Lambda", "Sigma", "Phi", "Psi", "Omega", "Pi",
@@ -392,6 +392,22 @@ impl P {
                     self.need(')')?;
                     return Some(E::Word("class", None, vec![e]));
                 }
+                // 元を動かした最大・最小 max_{σ∈S_n} ord(σ)
+                "choicemax" | "choicemin" => {
+                    self.need('(')?;
+                    let Some(T::Name(v)) = self.peek().cloned() else { return None };
+                    self.i += 1;
+                    self.need('∈')?;
+                    let over = self.sets()?;
+                    self.need(')')?;
+                    let body = self.product()?;
+                    return Some(E::Word(if name == "choicemax" { "max" } else { "min" }, None, vec![E::Such(bx(body), vec![E::Rel('∈', bx(E::Name(v)), bx(over))])]));
+                }
+                // 1 要素の集合 {0}・{e}（群の行では、小数部分ではない）
+                "fracpart" => {
+                    self.need('(')?;
+                    return Some(E::List(self.list(')')?));
+                }
                 "relcl" => {
                     self.need('(')?;
                     let g = self.sets()?;
@@ -629,6 +645,10 @@ pub(crate) fn settled(l: Line, all: &[Line]) -> Line {
             Line::Row(E::Rel('=', bx(E::Call(bx(E::Name(n)), args)), bx(e)))
         }
         Line::Def(n, None, e) if super::eval::named(&E::Name(n.clone())).is_some() && (matches!(e, E::Word("ker" | "Z", ..) | E::Bracket(..)) || matches!(&e, E::Gen(v, _) if v.iter().any(|x| matches!(x, E::Perm(_))))) => {
+            Line::Row(E::Rel('=', bx(E::Name(n)), bx(e)))
+        }
+        // もう $H=\langle4\rangle$ と決めた名前の $H=\{0,4,8\}$
+        Line::Def(n, None, e @ (E::List(_) | E::Gen(..))) if all.iter().any(|l| matches!(l, Line::Def(m, None, d @ (E::Gen(..) | E::Word("ker" | "im" | "Z" | "C" | "N", ..) | E::Bracket(..))) if *m == n && *d != e)) => {
             Line::Row(E::Rel('=', bx(E::Name(n)), bx(e)))
         }
         l => l,

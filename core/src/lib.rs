@@ -124,6 +124,7 @@ pub mod fourier;
 pub mod section;
 mod modular;
 pub mod slice_area;
+mod integer_bounds;
 mod integer_ranges;
 mod step_equations;
 pub mod surface;

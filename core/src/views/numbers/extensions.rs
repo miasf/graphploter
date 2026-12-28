@@ -107,7 +107,7 @@ impl Adjoined {
 }
 
 /// 数の文の厳密値。根号で書けない数は None、値の無い文は Err
-pub(super) fn value(text: &str, params: &Params) -> Result<Option<Rad>, String> {
+pub(crate) fn value(text: &str, params: &Params) -> Result<Option<Rad>, String> {
     let z = exact(text, params)?;
     Ok(z.and_then(|z| Rad::of_pair(&z)))
 }

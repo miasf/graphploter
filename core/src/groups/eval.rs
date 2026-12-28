@@ -1214,6 +1214,17 @@ impl<'a> World<'a> {
     }
 
     fn such(&self, head: &E, conds: &[E], env: &Env, out: &mut Vec<V>) -> R<()> {
+        // (a,b)∈G² は、a∈G と b∈G
+        let free = |e: &E| matches!(e, E::Name(n) if !env.iter().any(|v| v.0 == *n));
+        let pairs = |c: &E| -> Option<Vec<E>> {
+            let E::Rel('∈', a, s) = c else { return None };
+            let (E::Tuple(t), E::Bin('^', base, k)) = (&**a, &**s) else { return None };
+            (**k == E::Num(t.len() as _) && t.iter().all(free)).then(|| t.iter().map(|n| E::Rel('∈', Box::new(n.clone()), base.clone())).collect())
+        };
+        if let Some((k, own)) = conds.iter().enumerate().find_map(|(k, c)| Some((k, pairs(c)?))) {
+            let all: Vec<E> = own.into_iter().chain(conds.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.clone())).collect();
+            return self.such(head, &all, env, out);
+        }
         // 動く文字の範囲 h∈H を先に
         let ranged = |c: &E| match c {
             E::Rel('∈', a, s) => match &**a {
@@ -1251,6 +1262,26 @@ impl<'a> World<'a> {
     }
 
     fn binary(&self, c: char, a: &E, b: &E, env: &Env) -> R {
+        // 写像の逆像 f^{-1}({0})・1 対 1 の写像の f^{-1}(3)
+        if let ('*', E::Bin('^', m, k)) = (c, a) {
+            if let (E::Name(n), true) = (&**m, **k == E::Neg(Box::new(E::Num(1)))) {
+                if self.maps.contains_key(n) && !env.iter().any(|v| v.0 == *n) {
+                    let f = self.map(n)?;
+                    let v = self.eval(b, env)?;
+                    self.group_word();
+                    let set = matches!(v, V::Set(..) | V::List(_));
+                    let want = if set { self.items(&v)?.iter().map(|x| index(&f.to.0, x)).collect::<R<Part>>()? } else { vec![index(&f.to.0, &v)?] };
+                    let from: Part = f.from.1.iter().copied().filter(|x| want.contains(&f.at(*x))).collect();
+                    if set {
+                        return Ok(V::Set(f.from.0.clone(), from));
+                    }
+                    return match from.as_slice() {
+                        [x] => Ok(V::El(f.from.0.clone(), *x)),
+                        _ => Err(format!("{} に写る元は {} 個なので、逆写像の値は 1 つに決まりません（逆像の集合なら {}⁻¹({{{}}}) と書いてください）", text(&v), from.len(), f.name, text(&v))),
+                    };
+                }
+            }
+        }
         // 片方が読めなくても、もう片方が群の言葉かは見ておく
         let (x, y) = (self.eval(a, env), self.eval(b, env));
         let (x, y) = (x?, y?);
@@ -1485,6 +1516,28 @@ impl<'a> World<'a> {
                 }
             }
             "id" => Ok(V::Unit),
+            // 自己同型群は個数だけ（元の名前が無いので、群としては並べない）
+            "abs" if matches!(args, [E::Word("Aut", None, a)] if a.len() == 1) => {
+                let [E::Word(_, _, a)] = args else { return Err(BIG.into()) };
+                let g = self.eval(&a[0], env)?;
+                let g = self.as_group(&g)?;
+                self.group_word();
+                Ok(num(g.automorphisms()? as i64))
+            }
+            "Aut" => {
+                self.group_word();
+                Err("自己同型群 Aut(G) は、個数 |Aut(G)| だけ計算できます".into())
+            }
+            "max" | "min" => {
+                let v = self.items(&one()?)?;
+                let mut out: Option<i64> = None;
+                for x in &v {
+                    let V::Num(k, 1) = x else { return Err("最大・最小は、整数の値だけで調べます".into()) };
+                    let k = i64::try_from(*k).map_err(|_| BIG.to_string())?;
+                    out = Some(out.map_or(k, |o| if w == "max" { o.max(k) } else { o.min(k) }));
+                }
+                out.map(num).ok_or_else(|| "動かす元が無いので、最大も最小もありません".into())
+            }
             "abs" => {
                 let v = one()?;
                 match &v {
