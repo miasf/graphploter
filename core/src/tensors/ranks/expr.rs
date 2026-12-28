@@ -48,18 +48,18 @@ impl Letters {
     }
 
     /// 土台（[`crate::tensors`]）の成分から。ちょうどの数にならない部分は、中身の分からない 1 つの文字（[`OPAQUE`]）
-    fn of_term(t: &Term) -> Letters {
+    fn of_term(t: &Term, slider: &dyn Fn(&str) -> Option<Rad>) -> Letters {
         let number = |c: Rad| Letters::number(c);
         match t {
             Term::Num(q) => number(Rad::rational(q.clone())),
             Term::Atom(Atom::I) => number(Rad::i()),
-            Term::Sym(n) => Letters::letter(n),
-            Term::Add(v) => v.iter().fold(Letters::default(), |s, x| s.add(&Letters::of_term(x))),
-            Term::Mul(v) => v.iter().fold(number(Rad::rational(Rat::ONE)), |s, x| s.mul(&Letters::of_term(x))),
+            Term::Sym(n) => slider(n).map_or_else(|| Letters::letter(n), number),
+            Term::Add(v) => v.iter().fold(Letters::default(), |s, x| s.add(&Letters::of_term(x, slider))),
+            Term::Mul(v) => v.iter().fold(number(Rad::rational(Rat::ONE)), |s, x| s.mul(&Letters::of_term(x, slider))),
             Term::Pow(b, e) => {
                 let whole = e.as_rat().and_then(as_int).and_then(|n| i64::try_from(n).ok()).filter(|n| n.abs() <= 200);
                 let power = whole.and_then(|n| {
-                    let b = Letters::of_term(b);
+                    let b = Letters::of_term(b, slider);
                     let b = if n < 0 { b.inverse().ok()? } else { b };
                     Some((0..n.abs()).fold(number(Rad::rational(Rat::ONE)), |p, _| p.mul(&b)))
                 });
@@ -187,8 +187,8 @@ impl Value {
     }
 
     /// 土台で読んだテンソル（成分は行優先）
-    pub fn of_cells(shape: Vec<usize>, cells: &[Term]) -> Value {
-        let items: Vec<Letters> = cells.iter().map(Letters::of_term).collect();
+    pub fn of_cells(shape: Vec<usize>, cells: &[Term], slider: &dyn Fn(&str) -> Option<Rad>) -> Value {
+        let items: Vec<Letters> = cells.iter().map(|c| Letters::of_term(c, slider)).collect();
         if shape.len() == 1 { Value::vector(items) } else { Value { shape, items, terms: None } }
     }
 

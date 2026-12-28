@@ -130,8 +130,16 @@ fn reason(t: &Given, over: Over, b: &Bounds, multi: &[usize]) -> String {
         }
         Why::HyperdeterminantComplex(zero) => format!("展開の階数が {m} で、det(uA + vB) = {}{cut} の判別式が 0 {}", form(), if *zero { "で、根が重なる" } else { "でなく、違う根が 2 つ" }),
         Why::Pencil { m: a, n, normal, heavy } => format!("展開の階数が {m}。断面 2 枚の束 sA + B の不変因子のうち、{f}で違う 1 次式の積にならないものが {heavy} 個なので {a} + {n} − {normal} + {heavy}（ヤ・ヤの定理）"),
-        Why::Squeezed => format!("展開の階数が {m}。{}の展開の階数 {} が下界で、断面ごとに分けた和がその項の数で書ける", split(t, &b.rows), b.low),
-        Why::Open => format!("展開の階数が {m}。{}の展開の階数から {} 以上、断面ごとに分けた和で {} 以下", split(t, &b.rows), b.low, b.high),
+        Why::Squeezed => format!("展開の階数が {m}。{}から {} 以上で、断面ごとに分けた和がその項の数で書ける", below(t, b), b.low),
+        Why::Open => format!("展開の階数が {m}。{}から {} 以上、断面ごとに分けた和で {} 以下", below(t, b), b.low, b.high),
+    }
+}
+
+/// 下界の出どころ
+fn below(t: &Given, b: &Bounds) -> String {
+    match b.wedge {
+        Some((k, r, by)) => format!("軸 {} のベクトルとの ∧ を取った行列の階数 {r}（単純テンソル 1 つからは {by}）", k + 1),
+        None => format!("{}の階数 {}", split(t, &b.rows), b.low),
     }
 }
 
@@ -177,7 +185,7 @@ pub(crate) struct Border {
 pub(crate) fn border(t: &Given, over: Over) -> Result<Border, String> {
     let b = bounds(t, over)?;
     let f = Surds::default();
-    let low = core::split_bound(&f, &t.shape, &t.items).0;
+    let low = core::low_bound(&f, &core::compress(&f, &t.shape, &t.items)).0;
     if f.stopped() {
         return Err(LARGE.into());
     }
@@ -191,7 +199,8 @@ pub(crate) fn border_rank(t: &Given, over: Over) -> Result<Answer, String> {
     let f = field(over);
     let cp = r.exact().map_or(format!("{} 以上 {} 以下", r.low, r.high), |r| r.to_string());
     let kind = if b.low == b.high { format!("{f}の境界階数 {}（CP 階数は {cp}）", b.low) } else { format!("{f}の境界階数は {} 以上 {} 以下（CP 階数は {cp}）", b.low, b.high) };
-    let below = format!("下界: 展開の階数の最大が {}。{} へ近づくテンソルの展開の階数は、近くではこれより小さくならない", b.low, t.called());
+    let from = if r.wedge.is_some() { below(t, &r) } else { "展開の階数".into() };
+    let below = format!("下界: {from}から {} 以上（行列の階数なので、{} へ近づく途中で、これより小さくはならない）", b.low, t.called());
     let above = match &b.made {
         Some(m) => format!("上界: h → 0 で {} → {}", near_text(m), t.called()),
         None => format!("上界: CP 階数の上界 {}（それより少ない項で近づく列は、ここでは作っていません）", b.high),

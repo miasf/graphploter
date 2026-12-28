@@ -172,7 +172,7 @@ impl<'a> Sheet<'a> {
         }
         let cells = t.cells().map_err(|e| Halt::Fail(e.text()))?;
         self.names_in(text);
-        Ok(Some(Value::of_cells(t.shape().to_vec(), &cells)))
+        Ok(Some(Value::of_cells(t.shape().to_vec(), &cells, &|n| expr::slider(n, self.params))))
     }
 
     /// 式と、その中の名前の定義の行に出てくる、決めてある名前を「使った」に数える
@@ -283,7 +283,7 @@ impl Names for Sheet<'_> {
         // 成分 a_1・T_111（決めた名前の後ろの数字。軸が 2 本以上なら 1 桁ずつ）
         let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let (head, tail) = name.split_at(name.len() - digits);
-        if digits > 0 && !head.is_empty() && self.lines.iter().filter_map(|l| definition(l)).any(|d| d.0 == head) {
+        if digits > 0 && !head.is_empty() && self.owner(head).is_some() {
             if let Some(v) = self.value(head)?.filter(|v| !v.shape.is_empty()) {
                 let at: Vec<usize> = if v.shape.len() == 1 { vec![tail.parse().map_err(|_| Halt::Not)?] } else { tail.bytes().map(|b| usize::from(b - b'0')).collect() };
                 if at.len() != v.shape.len() || at.iter().zip(&v.shape).any(|(i, n)| *i == 0 || i > n) {
@@ -915,9 +915,9 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
         let near = v.count().unwrap_or(0);
         out.note(format!("極限の CP 階数は {rank}（{}）。{} ≠ 0 では {near} 項の和", answers::field(over), screen_name(&h)));
         out.note(match (near, low) {
-            (n, l) if n == l => format!("{n} 項の和で近づけ、展開の階数から {l} 項より少なくはできないので、境界階数は {n}"),
-            (n, l) if n > 0 => format!("境界階数は {n} 以下（この列）、展開の階数から {l} 以上"),
-            (_, l) => format!("展開の階数から、境界階数は {l} 以上"),
+            (n, l) if n == l => format!("{n} 項の和で近づけ、行列の階数から {l} 項より少なくはできないので、境界階数は {n}"),
+            (n, l) if n > 0 => format!("境界階数は {n} 以下（この列）、行列の階数から {l} 以上"),
+            (_, l) => format!("行列の階数から、境界階数は {l} 以上"),
         });
     }
     if let Some(g) = curves(&v, &far, &h) {

@@ -282,7 +282,8 @@ fn bounds_of_larger_tensors() {
         t[flat(&[4, 4, 4], &[2 * i + j, 2 * j + k, 2 * k + i])] = (1, 1);
     }
     let b = ranks(Over::Real, &[4, 4, 4], &t);
-    assert_eq!((b.low, b.high, b.exact()), (4, 8, None));
+    // 展開の階数は 4、∧ の行列の階数 16 を 3 で割って 6 以上（本当の階数は 7）
+    assert_eq!((split_bound(&Q, &[4, 4, 4], &t).0, b.low, b.high, b.exact()), (4, 6, 8, None));
     // 4 本の軸: 2 本ずつに分けると 4。e_i⊗e_j⊗e_i⊗e_j の和
     let mut t = vec![(0, 1); 16];
     (0..4).for_each(|n| t[flat(&[2, 2, 2, 2], &[n / 2, n % 2, n / 2, n % 2])] = (1, 1));
@@ -305,6 +306,30 @@ fn slices_always_add_up() {
     let mut t = vec![(0, 1); 16];
     (0..4).for_each(|n| t[flat(&[2, 2, 2, 2], &[n / 2, n % 2, n / 2, n % 2])] = (1, 1));
     assert_eq!(two::decomposition(&Q, Over::Real, &[2, 2, 2, 2], &t).unwrap().len(), 4);
+}
+
+#[test]
+fn wedges_give_better_lower_bounds() {
+    // ε_ijk（本当の階数も境界階数も 5）
+    let mut t = vec![(0, 1); 27];
+    for (at, s) in [([0, 1, 2], 1), ([1, 2, 0], 1), ([2, 0, 1], 1), ([0, 2, 1], -1), ([2, 1, 0], -1), ([1, 0, 2], -1)] {
+        t[flat(&[3, 3, 3], &at)] = (s, 1);
+    }
+    let b = ranks(Over::Real, &[3, 3, 3], &t);
+    assert_eq!((b.low, b.high), (5, 6), "{b:?}");
+    // 書いた r 項の和の下界は、r を超えない
+    let mut dice = Dice(110_000);
+    for shape in [[3, 3, 3], [3, 4, 4], [4, 4, 4], [5, 3, 3]] {
+        for r in 1..8 {
+            for _ in 0..4 {
+                let t = sum_of(&Q, &shape, &(0..r).map(|_| shape.iter().map(|n| dice.ints(*n, 1)).collect()).collect::<Vec<_>>());
+                for k in 0..3 {
+                    assert!(wedge_bound(&Q, &shape, &t, k).unwrap().1 <= r, "{shape:?} {r}");
+                }
+                assert!(ranks(Over::Complex, &shape, &t).low <= r);
+            }
+        }
+    }
 }
 
 #[test]

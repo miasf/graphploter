@@ -121,6 +121,37 @@ pub fn split_bound<F: Field>(f: &F, shape: &[usize], items: &[F::E]) -> (usize, 
     best
 }
 
+/// 軸 `axis`（長さ m ≥ 3）のベクトル $e_i$ との $\wedge$ を取った行列の階数と、そこから出る下界。
+///
+/// $T=\sum_i e_i\otimes M_i$ から、$e_j\otimes y\mapsto\sum_i(e_i\wedge e_j)\otimes M_iy$ の行列を作る。階数 1 の項 $a\otimes b\otimes c$ からは
+/// $(a\wedge\cdot)\otimes(b\otimes c)$ が出て、階数は $a\wedge\cdot$ の階数の m − 1。だから、項の数は（この行列の階数）/(m − 1) 以上。
+/// 行列の階数は極限で増えないので、境界階数の下界でもある
+pub fn wedge_bound<F: Field>(f: &F, shape: &[usize], items: &[F::E], axis: usize) -> Option<(usize, usize)> {
+    let m = shape[axis];
+    let long: Vec<usize> = (0..shape.len()).filter(|k| *k != axis && shape[*k] > 1).collect();
+    let [p, q] = long[..] else { return None };
+    if m < 3 {
+        return None;
+    }
+    let rest: Vec<usize> = (0..shape.len()).filter(|k| *k != axis).collect();
+    let slices = matricize(shape, items, &[axis], &rest);
+    let (b, c) = (shape[p], shape[q]);
+    let pairs: Vec<(usize, usize)> = (0..m).flat_map(|i| (i + 1..m).map(move |j| (i, j))).collect();
+    let mut a = vec![f.zero(); pairs.len() * b * m * c];
+    for (k, (i, j)) in pairs.iter().enumerate() {
+        for y in 0..b {
+            for z in 0..c {
+                // e_i∧e_j の成分: 列 j から +M_i、列 i から −M_j
+                let row = (k * b + y) * m * c;
+                a[row + j * c + z] = slices.at(*i, y * c + z).clone();
+                a[row + i * c + z] = f.neg(slices.at(*j, y * c + z));
+            }
+        }
+    }
+    let r = canon::rank(f, &Mat::new(pairs.len() * b, m * c, a));
+    Some((r, r.div_ceil(m - 1)))
+}
+
 /// 切り詰めたテンソル: 軸ごとに 1 次独立な断面だけを残したもの。もとへは軸ごとの行列 `back[k]`（もとの長さ × 残した長さ）で戻る。
 /// 戻す行列は単射なので、CP 階数も境界階数も変わらない
 #[derive(Debug, Clone)]
@@ -250,11 +281,23 @@ pub struct Bounds {
     pub why: Why,
     /// 下界を出した展開の、行の軸（0 始まり）
     pub rows: Vec<usize>,
+    /// 展開より良い下界を [`wedge_bound`] が出したなら、その軸（0 始まり）・行列の階数・割る数
+    pub wedge: Option<(usize, usize, usize)>,
 }
 
 impl Bounds {
     pub fn exact(&self) -> Option<usize> {
         (self.low == self.high).then_some(self.low)
+    }
+}
+
+/// 切り詰めたテンソルの、項の数の下界（境界階数の下界でもある）: 展開の階数と [`wedge_bound`] の大きいほう
+pub fn low_bound<F: Field>(f: &F, core: &Core<F::E>) -> (usize, Vec<usize>, Option<(usize, usize, usize)>) {
+    let (split, rows) = split_bound(f, &core.shape, &core.items);
+    let best = (0..core.shape.len()).filter_map(|k| wedge_bound(f, &core.shape, &core.items, k).map(|(r, b)| (b, k, r))).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
+    match best {
+        Some((b, k, r)) if b > split => (b, rows, Some((k, r, core.shape[k] - 1))),
+        _ => (split, rows, None),
     }
 }
 
@@ -264,7 +307,7 @@ pub fn cp_bounds<F: Number>(f: &F, over: Over, shape: &[usize], items: &[F::E]) 
     if over == Over::Real && !real {
         return None;
     }
-    let sure = |r: usize, why: Why, rows: Vec<usize>| Some(Bounds { low: r, high: r, why, rows });
+    let sure = |r: usize, why: Why, rows: Vec<usize>| Some(Bounds { low: r, high: r, why, rows, wedge: None });
     let core = compress(f, shape, items);
     if f.stopped() {
         return None;
@@ -300,7 +343,7 @@ pub fn cp_bounds<F: Number>(f: &F, over: Over, shape: &[usize], items: &[F::E]) 
         }
         _ => {}
     }
-    let (low, rows) = split_bound(f, &core.shape, &core.items);
+    let (low, rows, wedge) = low_bound(f, &core);
     let high = sliced(f, &core.shape, &core.items).len();
-    (!f.stopped()).then_some(Bounds { low, high, why: if low == high { Why::Squeezed } else { Why::Open }, rows })
+    (!f.stopped()).then_some(Bounds { low, high, why: if low == high { Why::Squeezed } else { Why::Open }, rows, wedge })
 }

@@ -268,6 +268,17 @@ fn tensors_given_by_entries_and_slices() {
     fails(&format!("{t}T=(1,1)⊗(1,1,1)⊗(1,1)"));
     fails("T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;T=(1,2)⊗(1,1)⊗(1,1)+(1,1)⊗(1,2)⊗(1,1)");
     holds("T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;T=(1,2)⊗(1,1)⊗(1,1)+(1,1)⊗(1,2)⊗(1,1)+(1,1)⊗(1,1)⊗(1,2)");
+    // スライダーのある成分・成分の番号で書いた、定義の式
+    holds("$s=2;;T_(ijk)=i+sj+k,1<=i<=2,1<=j<=2,1<=k<=2;;@rank (T)=3");
+    let t = "T_(ijk)=ij+k,1<=i<=2,1<=j<=2,1<=k<=2;;";
+    let form = "(T_111T_222+T_211T_122-T_112T_221-T_121T_212)^(2)-4(T_111T_122-T_112T_121)(T_211T_222-T_212T_221)";
+    holds(&format!("{t}{{Det}}(T)={form}"));
+    fails(&format!("{t}{{Det}}(T)={form}+1"));
+    // ε_ijk: 3 ではなく 5 以上と言える
+    let e = "T_(ijk)={varepsilon}_(ijk),1<=i<=3,1<=j<=3,1<=k<=3;;";
+    holds(&format!("{e}@rank (T)≥5"));
+    fails(&format!("{e}@rank (T)=4"));
+    open(&format!("{e}@rank (T)=5"));
     // 断面 2 枚。階数は、断面の束の判別式で決まる
     let t = "A=⟦1,0;0,1⟧;;B=⟦0,-1;1,0⟧;;T_(1jk)=A_(jk);;T_(2jk)=B_(jk);;";
     holds(&format!("{t}{{rankreal}}(T)=3"));
