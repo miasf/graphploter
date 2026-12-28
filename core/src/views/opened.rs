@@ -735,7 +735,7 @@ fn look(row: &Row, x: &mut Expander, o: &Opened) -> Result<Shown, String> {
     let (mut terms, cut) = o.terms(x, cell.0, cell.1, most)?;
     // 表 2 枚の全部は、小さいときだけ
     let mut tables = None;
-    if let Some((_, k)) = split.filter(|(_, k)| (m + n) * k <= SMALL && *k > 0) {
+    if let Some((_, k)) = split.filter(|(_, k)| (m + n) * k <= SMALL && m * n * k <= WHOLE && *k > 0) {
         let (mut a, mut b) = (Vec::with_capacity(m * k), vec![Num::int(0); k * n]);
         for i in 0..m {
             let (t, _) = o.terms(x, i, 0, most)?;
@@ -812,7 +812,7 @@ fn look(row: &Row, x: &mut Expander, o: &Opened) -> Result<Shown, String> {
     let list: Vec<Num> = terms.iter().map(|t| t.value.clone()).collect();
     let made = total(&list);
     let mut answers = None;
-    if let Some(t) = tables.as_ref().filter(|t| m * n * t.k <= WHOLE) {
+    if let Some(t) = &tables {
         let one = |i: usize, j: usize| {
             let term = |r: usize| join(&t.a[i * t.k + r], &t.b[r * n + j]);
             match held {

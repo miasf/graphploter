@@ -48,14 +48,14 @@ const R = String.raw
   const text = async (page, k) => {
     let last = ''
     await mark(page)
-    for (let n = 0; n < 40; n++) {
+    for (let n = 0; n < 80; n++) {
       await page.waitForTimeout(250)
       const now = await row(page, k).evaluate((li) => {
         const c = li.cloneNode(true)
         c.querySelectorAll('.kind-ghost, .ghost').forEach((g) => g.remove())
         return c.textContent.replace(/\s+/g, ' ')
       })
-      if (now === last && n > 2) return now
+      if (now === last && n > 2 && !now.includes('計算中')) return now
       last = now
     }
     return last
