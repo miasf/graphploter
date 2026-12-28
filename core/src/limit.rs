@@ -677,7 +677,10 @@ fn lost_growth(s: &[f64], v: f64) -> Option<(f64, bool)> {
     }
     let at = |y: f64| (y - v).abs() <= 1e-9 * v.abs().max(1.0);
     let settled = (0..s.len().saturating_sub(WINDOW)).find(|&i| s[i..i + WINDOW].iter().all(|&y| y == s[i] && at(y)))?;
-    if settled < 2 * WINDOW || s[..settled].iter().any(|y| !y.is_finite()) {
+    // 遠くの標本は、定義域の外のことがある（√(1 + 4x) の x = −0.35）
+    let first = s[..settled].iter().rposition(|y| !y.is_finite()).map_or(0, |i| i + 1);
+    let (s, settled) = (&s[first..], settled - first);
+    if settled < 2 * WINDOW {
         return None;
     }
     let ratio: Vec<f64> = s[..settled].windows(2).map(|w| w[1] / w[0]).collect();

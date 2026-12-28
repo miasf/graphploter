@@ -21,8 +21,8 @@ const WORK: [u64; 2] = [4_000_000, 10_000_000];
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Rays {
     Value(f64),
-    /// 発散する（どの向きの半直線でも）。符号（正負の両方なら 0）と、大きくなる点か端か（中心なら true）
-    Diverges { sign: i32, center: Option<[f64; 3]> },
+    /// 発散する（どの向きの半直線でも）。符号（正負の両方なら 0）・大きくなる点（縁か遠くなら None）・領域がどこまでも続くか
+    Diverges { sign: i32, center: Option<[f64; 3]>, endless: bool },
     Unknown,
 }
 
@@ -231,10 +231,10 @@ impl Star<'_> {
     }
 }
 
-/// 領域の中で中身が限りなく大きくならなそうか（格子の点の |f| の最大と、そこから詰めた最大が、同じくらい）
-pub(crate) fn tame(progs: &[Program], n: usize, known: &[(Option<f64>, Option<f64>)], f: &Integrand) -> bool {
-    let Ok(Some(e)) = crate::region::extent(progs.to_vec(), n, known, Vec::new()) else { return false };
-    peak(progs, n, &e.lo, &e.hi, f).is_some_and(|(_, coarse, top)| top.is_finite() && top <= 10.0 * coarse)
+/// 領域の中で中身が限りなく大きくならなそうか（格子の点の |f| の最大と、そこから詰めた最大が、同じくらい）。領域が見つからなければ None
+pub(crate) fn tame(progs: &[Program], n: usize, known: &[(Option<f64>, Option<f64>)], f: &Integrand) -> Option<bool> {
+    let e = crate::region::extent(progs.to_vec(), n, known, Vec::new()).ok()??;
+    peak(progs, n, &e.lo, &e.hi, f).map(|(_, coarse, top)| top.is_finite() && top <= 10.0 * coarse)
 }
 
 /// 領域の中で |f| のいちばん大きい（か、値が無い）点と、格子の点での最大、詰めた最大。格子で探し、幅を縮めながら詰める
@@ -345,7 +345,7 @@ pub(crate) fn integrate(progs: &[Program], n: usize, known: &[(Option<f64>, Opti
                 }
                 return Rays::Value(v);
             }
-            Err(Some((sign, center))) => return Rays::Diverges { sign, center: center.then_some(c) },
+            Err(Some((sign, center))) => return Rays::Diverges { sign, center: center.then_some(c), endless: ext.is_none() },
             Err(None) => {}
         }
     }

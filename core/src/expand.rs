@@ -7211,6 +7211,10 @@ impl<'a> Expander<'a> {
                 };
                 let (lo, hi) = (self.scalar(lo).ok()?, self.scalar(hi).ok()?);
                 let (a, b) = (end(self, &lo)?, end(self, &hi)?);
+                // 有限の範囲の累次積分は、端の極限の絵でなく値の状態（+∞ に発散）で答える
+                if a.is_finite() && b.is_finite() && matches!(&**body, Expr::Binder { op, .. } if op == "int") {
+                    return None;
+                }
                 let g = self.scalar(body).ok()?;
                 let f = Program::compile_with(&g, &[var], self.params).ok()?;
                 f.used_params().iter().for_each(|p| note_param(p));
@@ -12635,10 +12639,13 @@ impl<'a> Expander<'a> {
                 return Ok(Some(e));
             }
             let reduced = if n == 3 { self.reduced_region(vars, pairs, &f, &budget) } else { None };
-            // 計算の回数を使い切ったときの、途中の値（粗い求積の値と比べる）
+            // 計算の回数を使い切ったときの、途中の値（粗い求積の値と比べる）と、箱の格子で領域が見つからなかったか
             let mut partial = None;
+            let mut unseen = false;
             let rv = reduced.or_else(|| {
-                let r = crate::region::integrate_in(progs.clone(), n, &known, Vec::new(), 1.0, 0, &crate::region::program_integrand(&f), &budget).ok().flatten();
+                let r = crate::region::integrate_in(progs.clone(), n, &known, Vec::new(), 1.0, 0, &crate::region::program_integrand(&f), &budget);
+                unseen = r.is_err();
+                let r = r.ok().flatten();
                 partial = r.map(|r| r.0);
                 r.filter(|r| r.1).map(|r| r.0)
             });
@@ -12650,14 +12657,17 @@ impl<'a> Expander<'a> {
                     Some(w)
                 }
                 // 標本で探す道が、とがった先で計算の回数を使い切った。中身が限りなく大きくなるときは、この求積も当てにならない
-                (None, Some(w)) if w != 0.0 && crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) => {
+                (None, Some(w)) if w != 0.0 && crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) == Some(true) => {
                     budget.rough.set(false);
                     Some(w)
                 }
                 (v, _) => v,
             };
             // 決まらないのは、1 点や曲がった縁で中身が大きくなるときが多い。半直線に沿って求め直す
-            if rv.is_none() || budget.rough.get() {
+            let tame = || crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) != Some(false);
+            // 遠くの小さい円板（見つからないだけ）で、中身がふつうの大きさなら、下の求積で足りる
+            let far = rv.is_none() && unseen && tame();
+            if !far && (rv.is_none() || budget.rough.get()) {
                 let area = || {
                     let one = |_: &[&[f64]], out: &mut [f64]| out.fill(1.0);
                     let budget = crate::quad::Budget::new(CLOSED_BUDGET);
@@ -12665,10 +12675,11 @@ impl<'a> Expander<'a> {
                 };
                 match crate::region_polar::integrate(&progs, n, &known, &crate::region::program_integrand(&f), &area) {
                     crate::region_polar::Rays::Value(v) => return Ok(Some(Expr::Num(v))),
-                    crate::region_polar::Rays::Diverges { sign, center } => {
+                    crate::region_polar::Rays::Diverges { sign, center, endless } => {
                         let at = match center {
                             Some(c) => format!("点 ({}) の近くで", c[..n].iter().map(|v| short_number(*v)).collect::<Vec<_>>().join(", ")),
-                            None => "領域の縁の近くか、限りなく遠くで".into(),
+                            None if endless => "領域がどこまでも続いていて、遠くで".into(),
+                            None => "領域の縁の近くで".into(),
                         };
                         let to = match sign {
                             0 => "正の側にも負の側にも発散するので、値がありません",
@@ -12682,7 +12693,7 @@ impl<'a> Expander<'a> {
             }
             if let Some(v) = rv {
                 if budget.rough.get() {
-                    if !crate::region_polar::tame(&progs, n, &known, &crate::region::program_integrand(&f)) {
+                    if !tame() {
                         return Err("積分の値を確かめられません（中身が限りなく大きくなる所があって、誤差の見積もりが目標に届かない。発散するかもしれません）".into());
                     }
                     add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
@@ -12691,7 +12702,8 @@ impl<'a> Expander<'a> {
                 }
                 return Ok(Some(Expr::Num(v)));
             }
-            unsure = Some(partial);
+            // 中身がふつうの大きさなら、粗い求積の値でよい
+            unsure = (!far && !tame()).then_some(partial);
         }
         // 適応型の積分が計算の回数を使い切った領域も、ここへ来る。`unsure` は、値の定まる積分の、使い切ったときの途中の値
         if self.edge_waves(vars, pairs, &progs, &known) {
