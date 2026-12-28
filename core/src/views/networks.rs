@@ -277,7 +277,10 @@ impl<'a> Story<'a> {
 
     fn value(&self, v: &Value) -> String {
         let style = Style { decimal: v.decimal, input: false };
-        let word = |t: &Term| super::forms::words(&to_latex(t, &style)).replace('-', "−");
+        let word = |t: &Term| match crate::exact::plain::text(t).filter(|_| !v.decimal) {
+            Some(w) => w,
+            None => super::forms::words(&to_latex(t, &style)).replace('-', "−"),
+        };
         let list = |v: &[Term]| v.iter().map(word).collect::<Vec<_>>().join(", ");
         let text = match v.shape.as_slice() {
             [] => word(&v.items[0]),

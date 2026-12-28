@@ -61,12 +61,17 @@ export function readsRanges(latex: string): boolean {
 /** 包含写像の宣言 ι: ∂M ↪ M（引き戻し ι^*ω の行が使う） */
 const INCLUSION = /^\s*@inclusion\(/
 
+/** 行列・テンソルの形だけの宣言 A∈ℝ^(50×3)・G∈ℝ^(2×m),H∈ℝ^(m×2×m)・A∈M_(2,3)(ℝ)（縮約の順を数える行が使う。core/src/tensors/networks.rs） */
+const SHAPE = /^[^=<>∣@∀∃⦃]*∈\s*(?:[ℝℂℚℤ]\^\([^()]*×[^()]*\)|M_\([^()]*\)\s*\([ℝℂℚℤ]\))[^=<>∣@∀∃⦃]*$/
+/** 形の宣言を使いうる行か（LaTeX）: 図の命令・Σ・行列の名前の並び */
+const SHAPED = /\\operatorname\{(?:network|contractionorder)\}|\\sum|^[A-Z(\\][A-Za-z0-9_{}^\\() ]*[A-Z)}]$/
+
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
 export function isCompanionRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source))
+  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || SHAPE.test(source))
 }
 
 /** 上の行が変わったら計算し直す行か（LaTeX） */
 export function readsCompanions(latex: string): boolean {
-  return /\\sim(?![A-Za-z])|\[|\\lbrack/.test(latex) || /(?:\\iota|[ij])\s*\^\s*\{?\s*(?:\\ast|\\star|\*)/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex)
+  return /\\sim(?![A-Za-z])|\[|\\lbrack/.test(latex) || /(?:\\iota|[ij])\s*\^\s*\{?\s*(?:\\ast|\\star|\*)/.test(latex) || /\/\s*(?:\{?\\sim|[A-Z]\s*$)/.test(latex) || SHAPED.test(latex)
 }
