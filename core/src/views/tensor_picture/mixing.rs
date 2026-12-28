@@ -121,7 +121,7 @@ pub(crate) fn image(row: &Row, label: &str, m: &Matrix, items: &[Expr]) -> Scene
         (true, [_, _]) => match zeros::determinant(n, items, &first, row.params) {
             Some(p) => {
                 let z = zeros::zeros(&p, &first);
-                let formula = format!("det {label} = {}", zeros::text(&p, &first));
+                let formula = format!("det {label} {}", zeros::equated(&p, &first));
                 z.map_or_else(|| formula.clone(), |z| format!("{formula}。{}", zeros::told(&z, &format!("det {label}"), &first)))
             }
             None => format!("det {label} は {} の多項式として展開できないので、つぶれる所は式では言えません", first.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ")),

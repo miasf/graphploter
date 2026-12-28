@@ -50,6 +50,7 @@
     grid-template-columns: 92px 1fr 44px;
     align-items: center;
     gap: 4px 8px;
+    grid-template-rows: 26px 26px;
     height: 58px;
   }
   .axis select {

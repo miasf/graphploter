@@ -87,8 +87,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let found = p.as_ref().and_then(|p| zeros::zeros(p, &pair));
     let gap_name = if sides[1] == Expr::Num(0.0) { "左辺" } else { "左辺 − 右辺" };
     out.note(match (&p, &found) {
-        (Some(p), Some(z)) => format!("{gap_name} = {}。{}", zeros::text(p, &pair), zeros::told(z, gap_name, &pair)),
-        (Some(p), None) => format!("{gap_name} = {}", zeros::text(p, &pair)),
+        (Some(p), Some(z)) => format!("{gap_name} {}。{}", zeros::equated(p, &pair), zeros::told(z, gap_name, &pair)),
+        (Some(p), None) => format!("{gap_name} {}", zeros::equated(p, &pair)),
         _ => format!("{gap_name}は {}, {} の多項式ではないので、図は数値で探した所です", shown[0], shown[1]),
     });
     // 今の点の真偽: 有理数で決まるときだけ言い切る

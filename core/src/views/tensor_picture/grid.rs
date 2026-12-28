@@ -65,6 +65,11 @@ impl Value {
         }
     }
 
+    /// 文が値そのものか（丸めていないか）
+    fn plain(&self) -> bool {
+        self.exact.as_ref().is_some_and(super::zeros::plain)
+    }
+
     fn text(&self) -> String {
         if let Some(q) = &self.exact {
             return super::zeros::number(q);
@@ -437,11 +442,11 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     out.line(Layer::new(Role::Faint, &[row.place(&[0.5, base]), row.place(&[0.5 + width as f64, base])]));
     let summed = t.parts.iter().zip(letters).filter(|(p, _)| **p == Part::Sum).map(|(_, l)| l.as_str()).collect::<Vec<_>>().join(", ");
     let heavy = t.weights.iter().zip(t.parts).any(|(w, p)| *p == Part::Sum && w.is_some());
-    out.note(format!("{summed} について足す: 和の ({}, {}) 成分 = {}（{} 個の項の和{}）", i + 1, j + 1, e.sum.text(), e.terms.len(), if heavy { "。項は、成分 × 重み" } else { "" }));
+    out.note(format!("{summed} について足す: 和の ({}, {}) 成分 {} {}（{} 個の項の和{}）", i + 1, j + 1, if e.sum.plain() { "=" } else { "≈" }, e.sum.text(), e.terms.len(), if heavy { "。項は、成分 × 重み" } else { "" }));
     let shown = e.terms.iter().map(|t| t.2.text()).collect::<Vec<_>>();
     // 項が多いときは、文には初めの 8 つ（棒は全部）
     let list = shown.iter().take(8).map(|t| if t.starts_with('−') { format!("({t})") } else { t.clone() }).collect::<Vec<_>>().join(" + ");
-    let exact = e.sum.exact.is_some();
+    let exact = e.sum.plain() && e.terms.iter().all(|t| t.2.plain());
     out.note(format!("{} {} {list}{}", e.sum.text(), if exact { "=" } else { "≈" }, if shown.len() > 8 { format!(" + …（ほか {} 個）", shown.len() - 8) } else { String::new() }));
 }
 
@@ -530,6 +535,10 @@ mod tests {
     fn fractions_and_the_phase() {
         let third = Value::rational(Rat::ONE / Rat::from(3));
         assert_eq!(third.plus(&third).plus(&third).text(), "1");
+        // 再生中の値のような長い分数は、丸めて書く（値は分数のまま）
+        let long = Value::rational(Rat::from(1i64 << 40) / Rat::from((1i64 << 40) + 1) * Rat::from(2));
+        assert_eq!((long.text(), long.plain()), ("2".into(), false));
+        assert!(third.plain());
         assert_eq!(phase(Complex64::new(0.0, 0.0)), None);
         assert_eq!(phase(Complex64::new(0.0, -2.0)), Some(0.75));
         assert_eq!(phase(Complex64::new(-1.0, 0.0)), Some(0.5));

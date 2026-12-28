@@ -12,6 +12,7 @@ use crate::exact::roots::real_roots_f64;
 use crate::exact::Budget;
 use crate::parser::Expr;
 use dashu::base::Abs;
+use dashu::integer::UBig;
 
 /// 根を探す仕事の量
 const WORK: u64 = 4_000_000;
@@ -53,18 +54,37 @@ pub(crate) fn determinant(n: usize, items: &[Expr], names: &[String], params: &P
     crate::textbook::resultants::determinant(&rows, names.len())
 }
 
-/// 数の文: 整数・短い小数・分数
-pub(crate) fn number(c: &Rat) -> String {
-    let d = c.denominator();
-    let mut left = d.clone();
+/// 分母が 2 と 5 だけか（有限の小数で書ける）
+fn finite_decimal(c: &Rat) -> bool {
+    let mut left = c.denominator().clone();
     for p in [2u32, 5] {
-        while (&left % p) == 0 && left > dashu::integer::UBig::ONE {
+        while (&left % p) == 0 && left > UBig::ONE {
             left /= p;
         }
     }
-    let short = c.to_f64().value();
-    let text = if left == dashu::integer::UBig::ONE && *d <= dashu::integer::UBig::from(1_000_000u32) && short.abs() < 1e9 { format_number(short) } else { format!("{}/{d}", c.numerator()) };
+    left == UBig::ONE
+}
+
+/// [`number`] が、値をそのまま書けるか（偽なら 4 桁に丸めて書く。再生中のスライダーの値など）
+pub(crate) fn plain(c: &Rat) -> bool {
+    let d = c.denominator();
+    if finite_decimal(c) { *d <= UBig::from(1_000_000u32) } else { *d <= UBig::from(1000u32) }
+}
+
+/// 数の文: 整数・短い小数・小さな分数。長いものは 4 桁に丸める（[`plain`] が偽のとき。書く側が ≈ を付ける）
+pub(crate) fn number(c: &Rat) -> String {
+    let v = c.to_f64().value();
+    let text = match (plain(c), finite_decimal(c)) {
+        (true, false) => format!("{}/{}", c.numerator(), c.denominator()),
+        (true, true) => format_number(v),
+        _ => format_number(format!("{v:.4}").parse().unwrap_or(v)),
+    };
     text.replace('-', "−")
+}
+
+/// 「= u² − v²」・「≈ 1.2346u² − v²」（丸めた係数があれば ≈）
+pub(crate) fn equated(p: &MPoly, names: &[String]) -> String {
+    format!("{} {}", if p.t.values().all(plain) { "=" } else { "≈" }, text(p, names))
 }
 
 fn power(name: &str, k: u32) -> String {
@@ -109,6 +129,9 @@ fn slope(s: &Rat, names: &[String; 2]) -> String {
     let [u, v] = names;
     if s.is_zero() {
         return format!("{v} = 0");
+    }
+    if !plain(s) {
+        return format!("{v} ≈ {}{u}", number(s));
     }
     let sign = if *s < Rat::ZERO { "−" } else { "" };
     let (n, d) = (s.numerator().clone().abs().to_string(), s.denominator().to_string());

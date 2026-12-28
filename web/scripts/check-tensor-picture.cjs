@@ -189,12 +189,16 @@ async function run(browser, mobile) {
   const two = await open(browser, mobile)
   await sample(two, '横 1 行に値段を掛けて足す')
   await shot(two, `cells-${mobile ? 390 : 1280}`)
+  // サンプルの ▶ を止めてから
+  await two.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === '❚❚')?.click())
+  await calm(two)
   const rows = await tops(two)
   for (const p of [0, 1.7, 5]) {
     await slide(two, 'p', p)
     await calm(two)
     check(`${at}: 値段 p = ${p} で行の位置`, await tops(two), rows)
   }
+  console.log(await rowText(two, 'S='))
   // 1 行目の和: 2p + 1·2 + 3·(−1) = 9（p = 5）
   check(`${at}: 和`, /9 = 10 \+ 2 \+ \(−3\)/.test(await rowText(two, 'S=')), true)
   await sample(two, '放物線が横の線にちょうど触れる')
