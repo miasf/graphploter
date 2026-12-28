@@ -42,8 +42,5 @@ const used = (...rows: string[]) => {
 check('宣言と範囲', used(r`\left(z,w\right)\in\mathbb{C}^2`, 'a>0', 'zw=a'), [['(z,w)∈ℂ^(2)'], ['(z,w)∈ℂ^(2)'], ['(z,w)∈ℂ^(2)', 'a>0']])
 check('範囲だけの行は、宣言として数えない', resolveDeclarations([{ id: 1, text: 'a>0' }]).bound.size, 0)
 
-if (failures > 0) {
-  console.log(`${failures} 個の失敗`)
-  process.exit(1)
-}
-console.log('letterRanges: OK')
+if (failures > 0) throw new Error(`letterRanges: ${failures} 個の失敗`)
+console.log('letterRanges: ok')
