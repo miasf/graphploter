@@ -11567,7 +11567,7 @@ function textbookQuantity(written: string): string {
   if (!m || m[2] === m[3]) return latex
   const end = /(?:\\[,;:! ]\s*)*\s*d\s*x\s*$/.exec(m[4])
   const body = end ? m[4].slice(0, end.index) : m[4]
-  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})'*(?![A-Za-z'])(?!\s*(?:\\left\s*)?\()`, 'g')
+  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})(?:'+(?!')|(?![A-Za-z']))(?!\s*(?:\\left\s*)?\()`, 'g')
   // 1 文字ずつの並び fg を分けて見る
   const letters = body.replace(/\\[A-Za-z]+/g, (c) => `${c} `).replace(new RegExp(`(?<![A-Za-z\\\\])([${m[2]}${m[3]}])(?=[${m[2]}${m[3]}](?![A-Za-z]))`, 'g'), '$1 ')
   if (!end && /(?<![A-Za-z\\])d\s*(?:[a-z]|\\[a-z]+)/.test(letters) || !bare.test(letters)) return latex

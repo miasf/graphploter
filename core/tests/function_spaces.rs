@@ -90,10 +90,16 @@ fn the_written_definition_and_the_command_agree() {
         ("@gramschmidt (1,x,x^(2))", &["誤り"]),
         (&format!("{h};;@gramschmidt (1,x,1+x)"), &["1 本を除きました"]),
         (&format!("{h};;@gramschmidt ((1,1),(0,1))"), &["正規直交化", "0.707107"]),
+        // 式だけで決めた関数の列は、今までの図のまま。その 1 次結合は、計算した式も書く
+        ("@dot(f,g) = @int(x,-pi,pi)(f(x)g(x));;s_(k)(x)=sin(kx)", &["s の定義", "関数の列"]),
+        ("@dot(f,g) = @int(x,-pi,pi)(f(x)g(x));;f(x)=x;;s_(k)(x)=sin(kx);;y=@sum(k,1,2) ((@dot(f,s_(k)))/(@dot(s_(k),s_(k))))s_(k)(x)", &["2sin(x) − sin(2x)"]),
         // 自分に戻る定義で止まらない
         (&format!("{h};;e_2=x-e_2"), &["自分に戻って"]),
     ]);
     near(&[&h, "P= @gramschmidt (1,x,x^(2))", "P_3(2)"], 11.0 / 3.0);
+    near(&[&h, "P= @gramschmidt (1,x,x^(2))", "@dot(P_3,P_3)"], 8.0 / 45.0);
+    near(&[&h, "P= @gramschmidt (1,x,x^(2))", "@dot(P_2,P_3)"], 0.0);
+    near(&["mu = @restrict({lambda},[0,1])", "f(x)=x", "@dot(f,g) = @int(x,0,1)(f(x)g(x))", "((@dot(f,1))/(@norm(f) @norm(1)))"], 0.75f64.sqrt());
     near(&[&h, "f_(n)(x)=x^(n)", "e_(n)(x)=f_(n)(x)- @sum(j,0,n-1) ((@dot(f_(n),e_(j)))/(@dot(e_(j),e_(j))))e_(j)(x)", "e_2(2)"], 11.0 / 3.0);
 }
 
@@ -150,6 +156,8 @@ fn norms_of_operators() {
     size("(Tf)(x)= @int(t,0,1)(xtf(t))", 1.0 / 3.0);
     size("(Tf)(x)= @int(t,0,1)((x+t)f(t))", 0.5 + 1.0 / 3f64.sqrt());
     size("(Tf)(x)=0", 0.0);
+    near(&[&inner("-∞", "∞", ""), "(Tf)(x)= @int(t,-∞,∞)(e^(-x^(2)-t^(2))f(t))", "@norm(T)"], (std::f64::consts::PI / 2.0).sqrt());
+    near(&[&inner("-∞", "∞", ""), "(Tf)(x)=f(2x)", "@norm(T)"], 0.5f64.sqrt());
     // 長さを変えた範囲・重み
     near(&["T:L^(2)[0,2]→L^(2)[0,2]", "(Tf)(x)= @int(t,0,x)(f(t))", "@norm(T)"], 4.0 / std::f64::consts::PI);
     near(&[&inner("0", "∞", "e^(-x)"), "(Tf)(x)=f(x+1)", "@norm(T)"], 0.5f64.exp());
@@ -194,6 +202,10 @@ fn bounds_when_the_norm_is_not_known() {
         (&row("xf(x)", "f(x)=x^(2);;@norm(Tf) <= @norm(T) @norm(f)"), &[YES]),
         (&row("xf(x)", "f(x)=x^(2);;@norm(Tf) = @norm(T) @norm(f)"), &[NO]),
         (&row("@int(t,0,x)(f(t))", "g(x)=x;;T^(2)g"), &["(1/6)x³"]),
+        // 決まっていない f・g の等式は、作用素の道のまま
+        (&row("xf(x)", "@dot(Tf,g) = @dot(f,Tg)"), &[YES]),
+        (&row("xf(x)", "f(x)=x;;g(x)=x^(2);;@dot(Tf,g) = @dot(f,Tg)"), &[YES, "1/5"]),
+        (&row("xf(x)", "f(x)=x;;g(x)=x^(2);;@dot(Tf,g) = @dot(f,g)"), &[NO]),
     ]);
 }
 

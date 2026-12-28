@@ -5,7 +5,7 @@
 //! - $m(x)f(x)$: $\lvert m\rvert$ の本質的な上限
 //! - $m(x)f(\varphi(x))$（$\varphi$ は単調）: 変数を替えて $\sup\frac{\lvert m\rvert^2w}{(w\circ\varphi)\lvert\varphi'\rvert}$ の平方根
 //! - $f'$・1 点の値 $f(c)$ が残る: 有界でない
-//! - $c\int_a^xf$・$c\int_x^bf$（重み 1）: $\frac2\pi\lvert c\rvert(b-a)$（$T^*Tf=\lambda f$ は $f''=-\frac{c^2}\lambda f$、$f'(a)=0$、$f(b)=0$）
+//! - $c\int_a^xf$・$c\int_x^bf$（重み 1）: $\frac2\pi\lvert c\rvert(b-a)$（$T^*Tf=\lambda f$ は $f''=-\frac{c^2}\lambda f$ と、片方の端で $f'=0$・もう片方で $f=0$）
 //! - $K(x,t)=\sum u_i(x)v_i(t)$: 有限次元の行列 $(\langle u_i,u_j\rangle)(\int v_iv_j/w)$ の最大の固有値の平方根
 //!
 //! ほかは、多項式を入れた $\lVert Tf\rVert/\lVert f\rVert$ のいちばん大きい値で「少なくとも」、核の 2 乗の積分で「多くとも」だけを言う
@@ -104,7 +104,15 @@ fn split(e: &Expr, f: &str, var: &str, c: &Expr, out: &mut Vec<Piece>) -> Result
 /// 部品を、x・t の正確な式に
 enum Exact {
     Point { m: Term, k: u8, u: Term },
-    Kernel { k: Term, lo: Term, hi: Term },
+    /// 端が ±∞ なら None
+    Kernel { k: Term, lo: Option<Term>, hi: Option<Term> },
+}
+
+fn agree(a: &Option<Term>, b: &Option<Term>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => same(a, b),
+        _ => a.is_none() && b.is_none(),
+    }
 }
 
 fn same(a: &Term, b: &Term) -> bool {
@@ -267,9 +275,10 @@ impl World<'_> {
                     }
                 }
                 Piece::Kernel { k, lo, hi } => {
-                    let (k, lo, hi) = (exact(k)?, exact(lo)?, exact(hi)?);
+                    let side = |e: &Expr| if e.infinity_sign().is_some() { Ok(None) } else { exact(e).map(Some) };
+                    let (k, lo, hi) = (exact(k)?, side(lo)?, side(hi)?);
                     match parts.iter_mut().find_map(|p| match p {
-                        Exact::Kernel { k, lo: a, hi: b } if same(a, &lo) && same(b, &hi) => Some(k),
+                        Exact::Kernel { k, lo: a, hi: b } if agree(a, &lo) && agree(b, &hi) => Some(k),
                         _ => None,
                     }) {
                         Some(n) => *n = expand(&add(vec![n.clone(), k])),
@@ -290,7 +299,7 @@ impl World<'_> {
             let (a, b) = match p {
                 Exact::Point { u, .. } if *u == x() => continue,
                 Exact::Point { u, .. } => self.reach(u, d),
-                Exact::Kernel { lo, hi, .. } => match (self.reach(lo, d), self.reach(hi, d)) {
+                Exact::Kernel { lo, hi, .. } => match (lo.as_ref().map_or(Some((f64::NEG_INFINITY, f64::NEG_INFINITY)), |t| self.reach(t, d)), hi.as_ref().map_or(Some((f64::INFINITY, f64::INFINITY)), |t| self.reach(t, d))) {
                     (Some(p), Some(q)) => Some((p.0.min(q.0), p.1.max(q.1))),
                     _ => None,
                 },
@@ -398,18 +407,18 @@ impl World<'_> {
     }
 
     /// 積分の作用素
-    fn kernel(&self, k: &Term, lo: &Term, hi: &Term, d: &Domain) -> Result<Option<Size>, String> {
+    fn kernel(&self, k: &Term, lo: &Option<Term>, hi: &Option<Term>, d: &Domain) -> Result<Option<Size>, String> {
         let (a, b) = (end(&d.lo, self), end(&d.hi, self));
-        let at = |t: &Term, e: &Option<Term>| e.as_ref().is_some_and(|e| same(t, e));
+        let at = |t: &Option<Term>, e: &Option<Term>| t.is_some() && agree(t, e);
+        let moving = Some(x());
         if let (Some(p), Some(q), true) = (&a, &b, d.plain()) {
             let steady = !uses(k, "x") && !uses(k, T);
-            if steady && (at(lo, &a) && *hi == x() || at(hi, &b) && *lo == x()) {
+            if steady && (at(lo, &a) && *hi == moving || at(hi, &b) && *lo == moving) {
                 let size = mul(vec![Term::rat(2, 1), pow(Term::Atom(Atom::Pi), Term::int(-1)), call(Func::Abs, vec![k.clone()]), sub(q.clone(), p.clone())]);
-                return Ok(Some(Size::Exact(vanish::simple(&expand(&size), &Default::default()), "T*T の最大の固有値の平方根。4 分の 1 周期の余弦で届く".into())));
+                return Ok(Some(Size::Exact(vanish::simple(&expand(&size), &Default::default()), "T*T の最大の固有値の平方根。4 分の 1 周期の余弦か正弦で届く".into())));
             }
         }
-        let whole = |t: &Term, e: &Option<Term>, text: &str| at(t, e) || text.contains('∞') && value(t, self.params).is_none() && !uses(t, "x");
-        if !(whole(lo, &a, &d.lo) && whole(hi, &b, &d.hi)) {
+        if !(agree(lo, &a) && agree(hi, &b)) {
             return Ok(None);
         }
         let Some(parts) = apart(k) else { return Ok(None) };
@@ -476,7 +485,7 @@ impl World<'_> {
         let above = match parts {
             [Exact::Kernel { k, lo, hi }] => {
                 let square = mul(vec![k.clone(), k.clone(), d.weight.clone(), div(Term::one(), crate::exact::diff::subst(&d.weight, "x", &Term::Sym(T.into())))]);
-                let text = format!("@int(x,{},{})(@int({T},{},{})({}))", d.lo, d.hi, engine(lo), engine(hi), engine(&expand(&square)));
+                let text = format!("@int(x,{},{})(@int({T},{},{})({}))", d.lo, d.hi, lo.as_ref().map_or("-∞".into(), engine), hi.as_ref().map_or("∞".into(), engine), engine(&expand(&square)));
                 crate::exact::evaluate_term(&text, self.params).ok().and_then(|t| value(&t.0, self.params)).filter(|v| *v > 0.0).map(|v| (v.sqrt() * (1.0 + 1e-9) * 1e6).ceil() / 1e6)
             }
             _ => None,

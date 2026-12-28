@@ -93,6 +93,10 @@ impl World<'_> {
         if self.short_rule() && ["@dot(", "@norm("].iter().any(|w| line.contains(w)) {
             return true;
         }
+        // ‖f‖ だけの行のほかは、長さも式のまま
+        if self.lengths(line) && whole_call(line, "norm").is_none() {
+            return true;
+        }
         let Some(s) = Scan::new(&t) else { return false };
         let related = split_outside(line, '=').is_some_and(|v| v.len() == 2);
         (0..s.len_tokens()).any(|k| {
@@ -113,9 +117,16 @@ impl World<'_> {
         })
     }
 
+    /// 関数の長さ ‖f‖ が入っているか
+    fn lengths(&self, text: &str) -> bool {
+        text.contains("@norm(") && Scan::new(text).is_some_and(|s| {
+            (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "norm") && s.close(k + 1).is_some_and(|e| self.functional(&s.chars(s.end(k + 1), s.start(e)))))
+        })
+    }
+
     /// 射影・番号の和・内積の入った右辺か
     fn made(&self, body: &str) -> bool {
-        body.contains("@dot(") || self.placed(body).is_ok_and(|t| t.contains('ǂ'))
+        body.contains("@dot(") || self.lengths(body) || self.placed(body).is_ok_and(|t| t.contains('ǂ'))
     }
 
     /// 数でなく、関数の式か（内積・ノルムの外に、関数か x がある）
@@ -141,7 +152,8 @@ impl World<'_> {
 
     /// 内積・ノルムの値で決めた数 $c=\frac{\langle f,g\rangle}{\langle g,g\rangle}$ の名前か
     fn scalar(&self, name: &str) -> bool {
-        self.funs.get(name).is_some_and(|f| f.bare && (f.body.contains("@dot(") || f.body.contains("norm(")) && !self.functional(&f.body))
+        let Some(f) = self.funs.get(name).filter(|f| f.bare && (f.body.contains("@dot(") || f.body.contains("norm("))) else { return false };
+        self.asking(name, || !self.functional(&f.body)).unwrap_or(false)
     }
 
     /// 番号ごとの決まりの行 $e_n(x)=f_n(x)-\dots$: 初めのいくつか
@@ -217,6 +229,10 @@ impl World<'_> {
         if let Some(out) = self.numbered_rule(line) {
             return Ok(Some(out));
         }
+        // 式だけで決めた関数の列 s_k(x)=sin(kx) は、今までの道
+        if self.family_line(line).is_some() {
+            return Ok(None);
+        }
         if let Some(out) = self.orthogonalized(line)? {
             return Ok(Some(out));
         }
@@ -245,7 +261,16 @@ impl World<'_> {
         if powered.is_none() && !self.ours(line) {
             return Ok(None);
         }
-        let out = self.statement(own)?;
+        // 決まっていない f のまま確かめる等式は、作用素の道
+        if !self.maps.is_empty() && self.undecided(line) {
+            return Ok(None);
+        }
+        let marked = powered.is_some() || self.short_rule() || self.made(line);
+        let out = match self.statement(own) {
+            // この道の書き方が無い行は、読めなければ今までの道へ
+            Err(why) if !marked && !why.contains("自分に戻って") => return Ok(None),
+            r => r?,
+        };
         Ok(match (out, self.domain().filter(|_| powered.is_some())) {
             (Some(Out::Text(t, mut notes)), Some(d)) => {
                 notes.push(range_note(&d));
@@ -257,10 +282,9 @@ impl World<'_> {
 
     /// $T:L^2[0,1]\to L^2[0,1]$・$V=\operatorname{span}\{1,x\}$
     fn declaration(&self, line: &str) -> Option<Out> {
-        if let Some((name, rest)) = line.split_once(':').filter(|p| p.1.contains('→') && p.1.contains("L^(2)")) {
+        if let Some((name, _)) = line.split_once(':').filter(|p| p.1.contains('→') && p.1.contains("L^(2)")) {
             let n = crate::views::unwritten(name);
             if self.rooms.contains_key(&n) && self.maps.contains_key(&n) {
-                let _ = rest;
                 let (_, d) = self.space_of(&n).ok()?;
                 return Some(Out::Said(Said { kind: format!("{} は L²({}) からそれ自身への作用素", crate::expand::screen_name(&n), d.shown()), defines: Some(n), ..Said::default() }));
             }
@@ -408,16 +432,8 @@ impl World<'_> {
             None if !World::related(line) => ("y".into(), line.to_string()),
             None => return Ok(None),
         };
-        let Some(args) = ["gramschmidt", "orthogonalize"].iter().find_map(|o| whole_call(&right, o)) else { return Ok(None) };
-        let args = match args.as_slice() {
-            [one] if one.trim().starts_with(['[', '⦃']) => {
-                let t = one.trim();
-                let inner: String = t.chars().skip(1).take(t.chars().count().saturating_sub(2)).collect();
-                crate::views::split_args(&inner).map(|v| v.into_iter().map(|a| a.text).collect()).unwrap_or(args)
-            }
-            [one] if self.spans.contains_key(&crate::views::unwritten(one)) => self.spans[&crate::views::unwritten(one)].clone(),
-            _ => args,
-        };
+        let Some(args) = super::sheet::listed(&right) else { return Ok(None) };
+        let args = self.items(args);
         // ベクトル・行列の直交化は、今までの道
         let vector = |a: &String| {
             let t = a.trim();
@@ -608,7 +624,6 @@ impl World<'_> {
         }
         // ‖…‖・‖…‖²
         let Some(b) = Scan::new(bare(&body)) else { return Ok(None) };
-        let text = bare(&body).to_string();
         let (inner, squared) = match (b.tok(0), b.close(1)) {
             (Some(Tok::Op(o)), Some(end)) if o == "norm" => {
                 let rest: String = b.chars(b.end(end), b.len()).chars().filter(|c| !c.is_whitespace()).collect();
@@ -618,10 +633,7 @@ impl World<'_> {
                     _ => return Ok(None),
                 }
             }
-            _ => {
-                let _ = text;
-                return Ok(None);
-            }
+            _ => return Ok(None),
         };
         // 動く文字について 1 次か: 0 と 1 を入れて、もとになる関数を取り出す
         let at = |v: &dyn Fn(usize) -> i64| -> Result<Term, String> {
@@ -762,7 +774,7 @@ impl World<'_> {
         let name = Scan::new(head).filter(|s| s.len_tokens() == 1).and_then(|s| if let Some(Tok::Var(v)) = s.tok(0) { Some(v.clone()) } else { None });
         let Some(name) = name else { return Ok(None) };
         let Some(own) = self.funs.get(&name).filter(|f| f.line == line) else { return Ok(None) };
-        if !self.ours(&own.body) {
+        if !self.ours(&own.body) && !self.made(&own.body) {
             return Ok(None);
         }
         // 数 c=⟨f,g⟩ の定義

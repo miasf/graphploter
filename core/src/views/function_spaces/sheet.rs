@@ -256,9 +256,14 @@ impl<'a> World<'a> {
     }
 
     /// 関数の名前か（番号だけの `f_1` は、数でも関数）
-    /// `e_(n)(x)=…` の決まりだけがある名前の 1 つ（`e_3`）か
+    /// `e_(n)(x)=…`・`P=@gramschmidt(…)` の決まりだけがある名前の 1 つ（`e_3`・`P_3`）か
     pub fn from_family(&self, name: &str) -> bool {
-        !self.params.contains_key(name) && !self.funs.contains_key(name) && self.family_member(name).is_some()
+        !self.params.contains_key(name) && !self.funs.contains_key(name) && (self.family_member(name).is_some() || self.listed_member(name).is_some())
+    }
+
+    /// 決める行の無い 1 文字の関数（$\langle Tf,g\rangle=\langle f,Tg\rangle$ の f・g）が残っているか
+    pub fn undecided(&self, line: &str) -> bool {
+        Scan::new(line).is_some_and(|s| s.names().iter().any(|n| super::super::operators::is_function_letter(n) && !self.is_function(n) && !self.params.contains_key(n) && !self.maps.contains_key(n)))
     }
 
     /// 数だけで決めた名前 `c=3`
@@ -274,7 +279,26 @@ impl<'a> World<'a> {
     }
 
     pub fn is_function(&self, name: &str) -> bool {
-        !self.params.contains_key(name) && (self.funs.contains_key(name) || self.family_member(name).is_some())
+        !self.params.contains_key(name) && (self.funs.contains_key(name) || self.family_member(name).is_some() || self.listed_member(name).is_some())
+    }
+
+    /// 直交化した並び `P=@gramschmidt(1,x,x^2)` の 1 つ `P_3` の、並びと番号
+    fn listed_member(&self, name: &str) -> Option<(Vec<String>, usize)> {
+        let cut = name.find(|c: char| c.is_ascii_digit())?;
+        let k = name[cut..].parse::<usize>().ok().filter(|k| *k > 0)?;
+        let f = self.funs.get(name[..cut].trim_end_matches('_'))?;
+        Some((self.items(listed(&f.body)?), k))
+    }
+
+    /// 並び 1 つ `[1,x]`・張る空間の名前で渡した引数を、関数の並びに
+    pub fn items(&self, args: Vec<String>) -> Vec<String> {
+        let [one] = args.as_slice() else { return args };
+        let t = one.trim();
+        if t.starts_with(['[', '⦃']) {
+            let inner: String = t.chars().skip(1).take(t.chars().count().saturating_sub(2)).collect();
+            return split_args(&inner).map(|v| v.into_iter().map(|a| a.text).collect()).unwrap_or(args);
+        }
+        self.spans.get(&unwritten(t)).cloned().unwrap_or(args)
     }
 
     fn family_member(&self, name: &str) -> Option<(String, i64)> {
@@ -393,7 +417,7 @@ impl<'a> World<'a> {
             // e_1(x)・f_2(x): 引数を書かずに決めた関数も、x・t の値の呼び出しなら
             for k in 0..s.len_tokens() {
                 if let Some(Tok::Var(n)) = s.tok(k) {
-                    let called = s.tok(k + 1) == Some(&Tok::LParen) && (self.funs.contains_key(n) || self.family_member(n).is_some()) && !names.contains(n);
+                    let called = s.tok(k + 1) == Some(&Tok::LParen) && self.is_function(n) && !names.contains(n);
                     if n.contains(FAMILY) || called && matches!((s.tok(k + 2), s.tok(k + 3)), (Some(Tok::Var(_) | Tok::Num(_)), Some(Tok::RParen))) {
                         names.push(n.clone());
                     }
@@ -423,6 +447,18 @@ impl<'a> World<'a> {
         out
     }
 
+    /// 名前 `name` の右辺の種類を見る。見ている途中の名前に戻れば None
+    pub fn asking<T>(&self, name: &str, go: impl FnOnce() -> T) -> Option<T> {
+        let key = format!("{name}?");
+        if self.busy.borrow().contains(&key) {
+            return None;
+        }
+        self.busy.borrow_mut().push(key);
+        let out = go();
+        self.busy.borrow_mut().pop();
+        Some(out)
+    }
+
     /// 名前の無くなった式を、正確な式に
     pub fn term(&self, e: &Expr) -> Result<Term, String> {
         self.term_in(e, &["x"])
@@ -442,7 +478,9 @@ impl<'a> World<'a> {
         if let Some(n) = names.iter().find(|n| !known(n)) {
             return Err(format!("{} がどんな関数か数かの行を足してください", crate::expand::screen_name(n)));
         }
-        let (t, a) = vanish::expr_with(e, self.params, &letters.iter().map(|s| s.to_string()).collect::<Vec<_>>())?;
+        let free: Vec<String> = letters.iter().map(|s| s.to_string()).collect();
+        // 場合分けなど、書いた形のままでは式にできない記法は、開いてから
+        let (t, a) = vanish::expr_with(e, self.params, &free).or_else(|why| crate::expand::isolated(|| crate::expand::expand(e, self.params)).ok().and_then(|e| vanish::expr_with(&e, self.params, &free).ok()).ok_or(why))?;
         Ok(vanish::simple(&crate::exact::commands::expand(&t), &a))
     }
 
@@ -453,7 +491,7 @@ impl<'a> World<'a> {
     }
 
     pub fn expr(t: &Term) -> Result<Expr, String> {
-        crate::parser::parse(&engine(t)).map_err(|_| "式を書けません".to_string())
+        crate::parser::parse(&engine(t)).map_err(|_| "場合分けなどの入った関数の内積・射影は、まだ式で計算できません".to_string())
     }
 
     /// 関数・内積・射影・作用素を、全部 x の式に開いた構文木
@@ -680,6 +718,10 @@ impl<'a> World<'a> {
             self.once(name, || self.with_inner(&f.body, &env, &[]))?
         } else if let Some((family, k)) = self.family_member(name) {
             self.member(&family, k)?
+        } else if let Some((items, k)) = self.listed_member(name) {
+            let fs = items.iter().map(|f| self.function(f)).collect::<Result<Vec<_>, _>>()?;
+            let (es, _) = self.orthogonal(&fs)?;
+            es.get(k - 1).map(|e| e.0.clone()).ok_or_else(|| format!("直交化した関数は {} 個です", es.len()))?
         } else {
             return Err(format!("{} がどんな関数かの行を足してください（例: {}(x) = x²）", crate::expand::screen_name(name), crate::expand::screen_name(name)));
         };
@@ -883,6 +925,11 @@ impl<'a> World<'a> {
     pub fn related(line: &str) -> bool {
         Scan::new(line).is_none_or(|s| s.outside(|t| matches!(t, Tok::Rel(_)))) || line.contains(['≠', '∈', '∉', '⟂'])
     }
+}
+
+/// 直交化の命令の引数
+pub(super) fn listed(text: &str) -> Option<Vec<String>> {
+    ["gramschmidt", "orthogonalize"].iter().find_map(|o| whole_call(text, o))
 }
 
 /// 値が数でない右辺か（ベクトル・行列・並び・集合・命令で作るもの）

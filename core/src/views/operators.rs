@@ -35,6 +35,7 @@ pub(super) fn function_text_in(t: &crate::exact::term::Term, var: &str) -> Strin
 }
 
 pub(super) use fun::smooth;
+pub(super) use read::is_function_letter;
 
 mod coef;
 mod draw;

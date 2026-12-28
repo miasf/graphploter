@@ -402,12 +402,14 @@ pub(super) fn measure_scene(row: &Row, m: &Measure, name: &str) -> Result<Scene,
                 }
             }
             if m.parts.iter().any(|p| matches!(p.kind, Kind::Image { .. })) {
-                // 部分が 1 つなら、密度と点の重みを式で
-                let exact = match m.parts.as_slice() {
-                    [Part { kind: Kind::Image { map, of }, scale, .. }] if exprs::value(scale, row.params) == Some(1.0) => line.exact_image(map, of).map(|f| f.note()),
-                    _ => None,
-                };
-                s.note(exact.unwrap_or_else(|| "写した測度の密度は、標本を帯に集めた見積もりです（大きさの計算には使いません）".into()));
+                // 写した部分ごとの、密度と点の重みの式
+                let exact: Option<Vec<String>> = m
+                    .parts
+                    .iter()
+                    .filter_map(|p| if let Kind::Image { map, of } = &p.kind { Some((map, of, p)) } else { None })
+                    .map(|(map, of, p)| if p.on.is_none() && exprs::value(&p.scale, row.params) == Some(1.0) { line.exact_image(map, of).map(|f| f.note()) } else { None })
+                    .collect();
+                s.note(exact.map(|v| v.join("。")).unwrap_or_else(|| "写した測度の密度は、標本を帯に集めた見積もりです（大きさの計算には使いません）".into()));
             }
         }
         2 => plane(&mut s, row, m, None),
