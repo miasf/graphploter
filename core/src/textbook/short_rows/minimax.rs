@@ -521,6 +521,11 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         let related = Scan::new(&line).is_some_and(|s| s.outside(|t| matches!(t, Tok::Rel(Rel::Eq | Rel::Lt | Rel::Le | Rel::Gt | Rel::Ge))));
         for f in &found {
             let letters: Vec<(&str, Term, crate::exact::assume::Props)> = std::iter::once(&f.outer).chain(&f.inner).map(|h| (h.var.as_str(), Term::Sym(h.var.clone()), crate::exact::assume::Props::REAL)).collect();
+            // 2 つとも最小の積分 min_a min_b ∫(x²−a−bx)² は、射影（関数の空間の道）
+            if f.inner.as_ref().is_some_and(|h| h.max == f.outer.max) && f.body.contains("@int(") {
+                good = false;
+                break;
+            }
             let Ok(body) = page.term(&f.body, &letters) else {
                 good = false;
                 break;

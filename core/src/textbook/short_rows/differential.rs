@@ -1020,6 +1020,11 @@ fn differs(b: &Book, gap: &Lin, unknown: &[&String]) -> Option<String> {
 /// 差分商の極限で書いた微分 $D(f)(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}h$ の行を、$D=\frac d{dx}$ に
 pub(super) fn spelled(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
+    // ほかにも関数を関数に写す行 J(f)(x)=∫… があれば、今までの道（写像どうしの合成）
+    let maps = page.lines.iter().filter(|l| l.split_once('=').is_some_and(|(a, _)| a.trim_end().ends_with(')') && a.contains(")("))).count();
+    if maps != 1 {
+        return Ok(edit);
+    }
     for l in page.lines.iter().filter(|l| l.contains("@lim(")) {
         let Some((head, right)) = l.split_once('=') else { continue };
         let Some(s) = Scan::new(head.trim()) else { continue };
@@ -1035,10 +1040,13 @@ pub(super) fn spelled(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if right != slope(&format!("{x}+{h}"), &x) && right != slope(&x, &format!("{x}-{h}")) {
             continue;
         }
-        let new = format!("{d}= @diff({x})");
-        edit.lines.push((l.clone(), vec![new.clone()]));
-        for (r, _) in rows.iter().enumerate().filter(|r| r.1.trim() == l) {
-            edit.rows.push((r, new.clone(), Told::default()));
+        // D(p)(x)・D(p)(2) と使う行と、決める行そのものは、今までの読みのまま
+        let plain = |r: &String| {
+            let t = tight(r);
+            r.trim() != l && t.contains(&d) && !t.match_indices(&format!("{d}(")).any(|(k, _)| crate::views::set_of_sets::matching(&t[k + d.len()..]).is_some_and(|e| t[k + d.len() + e + 1..].starts_with('(')))
+        };
+        if rows.iter().all(plain) {
+            edit.lines.push((l.clone(), vec![format!("{d}= @diff({x})")]));
         }
     }
     Ok(edit)

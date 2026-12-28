@@ -221,7 +221,11 @@ impl Table {
             [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b => Some([a.clone(), b.clone()]),
             _ => None,
         };
-        let uses = |p: &Piece| Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == name)));
+        // 右辺の項の番号が、どれも左辺の文字そのまま（D(u,v)=-D(v,u) のような性質の行）なら、漸化式でない
+        let uses = |p: &Piece| {
+            let bare = |a: &String| slot(a).is_some_and(|a| p.slots.contains(&a));
+            Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == name && !r.2.iter().all(bare))))
+        };
         let Some(main) = own.iter().find(|p| letters(p).is_some() && uses(p)) else { return Ok(None) };
         let vars = letters(main).expect("文字 2 つ");
         let shift = [0, 1].map(|k| if let Slot::Letter(_, s) = main.slots[k] { s } else { 0 });
@@ -744,6 +748,12 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             names.push(p.name.clone());
         }
     }
+    // もう式で決めた関数 C(n,k)=n!/(k!(n-k)!) の、C(n,k)=C(n,n-k) は主張
+    names.retain(|n| {
+        let own = |p: &&Piece| p.name == *n && matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b);
+        let first = all.iter().find(own);
+        !first.is_some_and(|p| p.conds.is_empty() && p.slots.iter().all(|s| matches!(s, Slot::Letter(_, 0))) && !p.right.trim_start().starts_with("@cases") && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n))))
+    });
     let known = names.clone();
     // 番号が 2 つとも決まった行のうち、漸化式から出る値の行は、初めの値でなく等式の文
     let mut tables = Vec::new();
@@ -751,8 +761,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     for n in &names {
         let own: Vec<Piece> = all.iter().filter(|p| p.name == *n).cloned().collect();
         let (sure, maybe): (Vec<Piece>, Vec<Piece>) = own.into_iter().partition(|p| !matches!(p.slots, [Slot::Fixed(_), Slot::Fixed(_)]));
-        // c_{n,k}=\binom nk（条件の無い 2 文字の等式で、漸化式でないもの）は、初めの値でなく主張
-        let general = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && (p.conds.is_empty() || p.every) && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
+        // c_{n,k}=\binom nk・c_{n,k}=c_{n,n-k}（条件の無い 2 文字の等式で、初めに書いた漸化式でないもの）は、初めの値でなく主張
+        let recursive = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
+        let main = sure.iter().find(|p| recursive(p)).map(|p| (p.line.clone(), p.right.clone()));
+        let general = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && (p.conds.is_empty() || p.every) && main.as_ref().is_none_or(|m| *m != (p.line.clone(), p.right.clone()));
         let (stated, sure): (Vec<Piece>, Vec<Piece>) = sure.into_iter().partition(general);
         claims.extend(stated);
         let Some(first) = Table::read(n, &sure, &known)? else { continue };

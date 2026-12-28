@@ -88,6 +88,9 @@ fn recurrences() {
         (true, &["p_(i,j)= @cases(1, (i=0∨j=0); p_(i-1,j)+p_(i,j-1)+p_(i-1,j-1))", "p_(3,3)=63"]),
         (false, &["p_(i,j)= @cases(1, (i=0∨j=0); p_(i-1,j)+p_(i,j-1)+p_(i-1,j-1))", "p_(3,3)=64"]),
         (false, &["c_(i+1,j+1)=c_(i,j)+c_(i,j+1), c_(i,0)=1, c_(0,j)=0,j>=1", "@forall(n∈ℤ∩[0,∞)) @forall(k∈ℤ∩[0,∞)) c_(n,k)= nCr(n+1,k)"]),
+        (true, &["C(n,k)=((n!)/(k!(n-k)!))", "C(6,3)=20"]),
+        (true, &["C(n,k)= nCr(n,k)", "C(6,3)=C(5,2)+C(5,3)"]),
+        (false, &["c_(i+1,j+1)=c_(i,j)+c_(i,j+1), c_(i,0)=1, c_(0,j)=0,j>=1", "c_(n,k)=c_(n,n-k)+1"]),
     ]);
 }
 
@@ -120,6 +123,10 @@ fn operators() {
         (false, &["T(g)(t)= @lim(h,0) ((g(t+h)-g(t))/(h))", "T(t^(4))=t^(3)"]),
         (true, &["D(f)(x)= @lim(h,0) ((f(x+h)-f(x))/(h))", "[D,x]=1"]),
         (false, &["D(f)(x)= @lim(h,0) ((f(x+h)-f(x))/(h))", "[D,x]=0"]),
+        (true, &["D(f)=f'", "D(x^(3))=3x^(2)"]),
+        (true, &["L(f)(x)= @lim(k,0) ((f(x+k)-f(x))/(k))", "J(f)(x)= @int(t,0,x)(f(t))", "p(x)= sin x", "J(L(p))(x)=p(x)-p(0)"]),
+        (false, &["L(f)(x)= @lim(k,0) ((f(x+k)-f(x))/(k))", "J(f)(x)= @int(t,0,x)(f(t))", "p(x)= cos x", "J(L(p))(x)=p(x)"]),
+        (true, &["L(f)(x)= @lim(k,0) ((f(x+k)-f(x))/(k))", "p(x)=x^(3)", "L(p)(2)=12"]),
     ]);
 }
 
@@ -276,6 +283,7 @@ fn items() {
         (true, &["a=(5,3,7)", "@exists(i∈⦃1,2,3⦄) @forall(j∈⦃1,2,3⦄) a_(i)<=a_(j)"]),
         (true, &["v=(2,4,8)", "@forall(k∈⦃1,2⦄) v_(k+1)=2v_(k)"]),
         (false, &["v=(2,4,9)", "@forall(k∈⦃1,2⦄) v_(k+1)=2v_(k)"]),
+        (true, &["D(au+bv,w)=aD(u,w)+bD(v,w)", "D(u,v)=-D(v,u)", "D(e_1,e_2)=1", "D(Au,Av)= @det (A)D(u,v)"]),
     ]);
 }
 
