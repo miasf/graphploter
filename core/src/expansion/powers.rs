@@ -143,7 +143,7 @@ pub(crate) fn expand(x: &mut Expander, f: &Expr, phi: &Expr, center: &Expr, orde
         }
     }
     let text = crate::expand::taylor_text(n, &["u".into()], &[0.0], &shown);
-    crate::expand::add_note(&format!("{}、u = φ({var}) − φ({})", super::part_text(text, n, least, &None), crate::critical::num_text(a.re)));
+    crate::expand::add_note(&format!("{}、u = φ({var}) − φ({})", super::part_text(text, n, least, &None).replacen("次の項だけ", "乗の項だけ", 1), crate::critical::num_text(a.re)));
     Ok(Some(terms.into_iter().reduce(add).unwrap_or(Expr::Num(0.0))))
 }
 

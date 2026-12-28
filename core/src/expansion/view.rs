@@ -297,6 +297,9 @@ fn gap_note(row: &Row, e: &Expansion, text: &str) -> String {
     if most.is_nan() {
         return head.into();
     }
+    if most > 1e9 {
+        return format!("{head}。表示範囲の中に、差がいくらでも大きくなる所がある");
+    }
     let missing = if v.iter().any(|v| !v.is_finite()) { "。値の無い点は除く" } else { "" };
     format!("{head}。表示範囲の格子の {} 点で見た、いちばん大きい差は {}（格子の点だけの値で、範囲の全部での上限ではない{missing}）", v.len(), short(most))
 }
@@ -382,7 +385,7 @@ fn taylor_reach(row: &Row, e: &Expansion, out: &mut Scene) -> Result<(), String>
         }
         let axes: Vec<usize> = names.iter().map(|v| crate::equation::coord_index(v)).collect::<Option<_>>().ok_or("座標でない変数")?;
         let far = 4.0 * row.view.chunks(2).map(|s| (s[1] - s[0]).abs()).fold(0.0, f64::max) + at.iter().map(|a| a.abs()).fold(0.0, f64::max);
-        let mut ring = |role: Role, name: &str, size: &dyn Fn([f64; 2]) -> f64, count: usize| {
+        let mut ring = |tone: u8, name: &str, size: &dyn Fn([f64; 2]) -> f64, count: usize| {
             let mut pts = Vec::with_capacity(count + 1);
             for k in 0..=count {
                 let a = std::f64::consts::TAU * (k % count) as f64 / count as f64;
@@ -397,10 +400,10 @@ fn taylor_reach(row: &Row, e: &Expansion, out: &mut Scene) -> Result<(), String>
                 p[axes[1]] = at[1] + t * v[1];
                 pts.push(row.place(&p));
             }
-            out.line(Layer::new(role, &pts).named(name));
+            out.line(Layer::new(Role::Main, &pts).tone(tone).named(name));
         };
-        ring(Role::Aux, "次数ごとに足して収束する範囲の端", &|v| r.grouped(&v), 720);
-        ring(Role::Warn, "どの順で足しても収束する範囲の端", &|v| r.absolute(v), 240);
+        ring(1, "次数ごとに足して収束する範囲の端", &|v| r.grouped(&v), 720);
+        ring(2, "どの順で足しても収束する範囲の端", &|v| r.absolute(v), 240);
     }
     Ok(())
 }
@@ -474,7 +477,7 @@ fn powers(row: &Row, e: &Expansion, phi: &str) -> Result<Powers, String> {
         None => (guessed(row, e)?, false),
     };
     // |φ(x) − φ(a)| < R の、a を含む区間
-    let inside = |v: f64| at(v).is_ok_and(|y| (y - start).abs() < radius);
+    let inside = |v: f64| at(v).is_ok_and(|y| (y - start).abs() < radius * (1.0 + 1e-12)); // e^x − 1 は x → −∞ で −1 に丸まる（端に届いたのではない）
     let step = 0.002 * (row.view[1] - row.view[0]).abs();
     let edge = |s: f64| {
         let far = (1..=20_000).map(|k| a + s * step * k as f64).find(|v| !inside(*v));

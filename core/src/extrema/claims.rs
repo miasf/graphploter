@@ -241,6 +241,32 @@ fn look(t: &Term, letters: &[String], at: &[Term]) -> Option<(Kind, Vec<String>)
 
 // ---------------------------------------------------------------- 定義の式のまま
 
+/// 点のまわりで連続と形から分かる式の、点での符号（0 か、分からなければ None）
+fn sign_by_continuity(t: &Term, letters: &[String], at: &[Term]) -> Option<i32> {
+    let put = |t: &Term| letters.iter().zip(at).try_fold(t.clone(), |t, (v, a)| crate::exact::diff::subst_checked(&t, v, a).ok());
+    let sign = |t: &Term| crate::claim::sure_sign(&put(t)?).map(|s| s.0).filter(|s| *s != 0);
+    fn smooth(t: &Term, sign: &dyn Fn(&Term) -> Option<i32>) -> bool {
+        let go = |t: &Term| smooth(t, sign);
+        match t {
+            Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+            Term::Add(v) | Term::Mul(v) => v.iter().all(go),
+            Term::Pow(b, _) if **b == Term::Atom(term::Atom::E) => t_exponent(t).is_some_and(go),
+            Term::Pow(b, e) => match e.as_rat() {
+                Some(k) if crate::exact::num::as_int(k).is_some() => go(b) && (crate::exact::num::sign(k) >= 0 || sign(b).is_some()),
+                Some(_) => go(b) && sign(b) == Some(1),
+                None => false,
+            },
+            Term::Fn(Func::Abs | Func::Sin | Func::Cos | Func::Exp | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Max | Func::Min, v) => v.iter().all(go),
+            Term::Fn(Func::Sqrt | Func::Ln, v) => v.iter().all(|x| go(x) && sign(x) == Some(1)),
+            _ => false,
+        }
+    }
+    fn t_exponent(t: &Term) -> Option<&Term> {
+        if let Term::Pow(_, e) = t { Some(e) } else { None }
+    }
+    if smooth(t, &sign) { sign(t) } else { None }
+}
+
 /// 範囲の無い（実数の全部の）文字か
 fn whole(range: &Option<Box<SetE>>) -> bool {
     let end = |e: &Expr, up: bool| match e {
@@ -470,7 +496,14 @@ fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
                 Rel::Le | Rel::Lt => (term::sub(of(r)?, of(l)?), rel == Rel::Lt),
                 _ => return None,
             };
-            let s = crate::exact::with_work_limit(60_000_000, || study(&t, &letters, &here)).0?;
+            let Some(s) = crate::exact::with_work_limit(60_000_000, || study(&t, &letters, &here)).0 else {
+                // 展開できなくても、点で連続で 0 でなければ、近くでも同じ符号
+                let v = sign_by_continuity(&t, &letters, &here)?;
+                let left = if matches!(rel, Rel::Ge | Rel::Gt) { "左辺 − 右辺" } else { "右辺 − 左辺" };
+                why.push(format!("{left} は {} で{}", super::point_words(&here), if v > 0 { "正（連続なので、近くでも正）" } else { "負" }));
+                all = if v < 0 { Some(false) } else { all };
+                continue;
+            };
             let v = crate::exact::num::sign(&s.value);
             let one = match (v, s.kind()) {
                 (1, _) => Some(true),

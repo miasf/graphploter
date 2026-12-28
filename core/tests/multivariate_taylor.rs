@@ -206,6 +206,16 @@ fn minimum_by_words_and_by_definition() {
     both(false, "f(x,y)=x^(2)+y^(2)-3xy");
 }
 
+/// 点で 0 でない差は、連続なので近くでも同じ符号（極小でない、ほかの近くの文）
+#[test]
+fn nearby_by_continuity() {
+    let near = |f: &str, rel: &str, truth| judged(truth, &[f, &format!("@exists({{delta}}∈(0,∞)) @forall(x) @forall(y) x^(2)+y^(2)<{{delta}}^(2)⇒{rel}")]);
+    near("f(x,y)=x^(2)+y^(4)", "f(x,y)<=1", true);
+    near("f(x,y)=x^(2)+y^(4)", "abs(f(x,y))<1", true);
+    near("f(x,y)=1+x^(2)+y^(4)", "abs(f(x,y))<1", false);
+    near("f(x,y)=2+x", "abs(f(x,y))<1", false);
+}
+
 /// 球 B_δ(a) で書いた定義
 #[test]
 fn minimum_on_a_ball() {

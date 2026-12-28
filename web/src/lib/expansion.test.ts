@@ -1,7 +1,7 @@
 // テイラー展開の「見せるもの」の ⚙ と、多重指数・δ のべきの読み（文は core/src/derivatives/repeated.rs・core/src/extrema/claims.rs が受ける）。実行: npm test
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/expansion.ts'
-import { isExpansionRow, isPowersRow, monomialName, monomials, pickDegree, SHOWS, variableCount, writtenOrder } from './views/expansion.ts'
+import { isExpansionRow, isPowersRow, monomialName, monomials, pickDegree, pickShow, SHOWS, variableCount, writtenOrder } from './views/expansion.ts'
 import { hasFeature } from './views/features.ts'
 
 const R = String.raw
@@ -37,6 +37,7 @@ check(monomials(3, 2), ['3,0', '2,1', '1,2', '0,3'], '3 次の混合項')
 check(monomials(2, 3).length, 6, '3 変数の 2 次は 6 個')
 check(['2,1', '1,1', '0,3', '0,0'].map((m) => monomialName(m)), ['x²y', 'xy', 'y³', '1'], '名前')
 check(pickDegree(2), { exk: 2, exshow: 'term' }, '次数を変えると、混合項は外れる')
+check([pickShow('term', 2, undefined), pickShow('term', 2, 3), pickShow('', 2, 3)], [{ exshow: 'term', exk: 2 }, { exshow: 'term' }, {}], '1 項を初めて選ぶと、次数も書く')
 check(SHOWS.map((s) => s[0]), ['whole', 'term', '', 'gap'], '見せるもの')
 
 // ---- 読み ----
@@ -58,8 +59,5 @@ for (const s of Object.values(SAMPLES).flat()) for (const i of s.items) {
   }
 }
 
-if (failures > 0) {
-  console.log(`expansion.test.ts: ${failures} 件`)
-  process.exit(1)
-}
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('expansion.test.ts: ok')

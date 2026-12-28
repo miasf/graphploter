@@ -91,3 +91,8 @@ export function monomialName(mono: string, letters: readonly string[] = ['x', 'y
 export function pickDegree(k: number): Record<string, ViewValue | undefined> {
   return { exk: k, exmono: undefined, exshow: 'term' }
 }
+
+/** 見せるものを替えたときの書き換え。1 項を初めて選んだら、欄に出ている次数も書く（次数がスライダーの行でも、欄と図が合うように） */
+export function pickShow(show: string, degree: number, picked: unknown): Record<string, ViewValue | undefined> {
+  return show === 'term' && picked === undefined ? { exshow: show, exk: degree } : { exshow: show || undefined }
+}

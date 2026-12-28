@@ -4,7 +4,7 @@
   // どの欄もいつも同じ所に出し、使わないときは薄くするだけ（選んでもほかの欄の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
-  import { isPowersRow, monomialName, monomials, pickDegree, SHOWS, variableCount, writtenOrder } from './expansion'
+  import { isPowersRow, monomialName, monomials, pickDegree, pickShow, SHOWS, variableCount, writtenOrder } from './expansion'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
@@ -23,7 +23,7 @@
 
 <label class="row">
   <span class="name">見せるもの</span>
-  <select value={show} onchange={(e) => onView({ exshow: e.currentTarget.value || undefined })}>
+  <select value={show} onchange={(e) => onView(pickShow(e.currentTarget.value, degree, item.view?.exk))}>
     {#each SHOWS as [key, name] (key)}
       <option value={key}>{name}</option>
     {/each}
