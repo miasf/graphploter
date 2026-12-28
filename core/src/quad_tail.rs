@@ -100,12 +100,6 @@ fn by_log(g: &mut dyn FnMut(&[f64], &mut [f64]), tol: Tol, budget: &Budget) -> O
     if at.iter().any(|v| !v.is_finite() || *v == 0.0) {
         return None;
     }
-    // 遠くの q。1/u に近い・1 へ寄っていくなら、数値では決めない
-    let q = |a: usize, b: usize| (at[a] / at[b]).ln() / (us[b] / us[a]).ln();
-    let (mid, far) = (q(N - 13, N - 7), q(N - 7, N - 1));
-    if far.is_nan() || far < 1.05 || far + (far - mid).min(0.0) < 1.05 {
-        return None;
-    }
     let inner = Tol { rel: tol.rel.min(1e-12), ..tol };
     let (mut from, mut sum) = (0.0, 0.0);
     let mut sums = Vec::with_capacity(N);
@@ -114,8 +108,20 @@ fn by_log(g: &mut dyn FnMut(&[f64], &mut [f64]), tol: Tol, budget: &Budget) -> O
         sums.push(sum);
         from = u;
     }
+    settled(&us, &sums, &at, 1e-9)
+}
+
+/// 部分和 $S(U)$（足す項・中身 $g(U)$ が $U^{-q}(c_0+c_1/U+\cdots)$ の形で小さくなる）の行き先。`at` は $g$ の値。
+/// $q$ が 1 に近い・1 へ寄っていく（$\frac1{u\ln u}$）・外挿の値がそろわないなら None
+pub(crate) fn settled(us: &[f64], sums: &[f64], at: &[f64], tol: f64) -> Option<f64> {
+    let n = us.len();
+    let q = |a: usize, b: usize| (at[a] / at[b]).ln() / (us[b] / us[a]).ln();
+    let (mid, far) = (q(n - 13, n - 7), q(n - 7, n - 1));
+    if far.is_nan() || far < 1.05 || far + (far - mid).min(0.0) < 1.05 {
+        return None;
+    }
     let fit = |k: usize, n0: usize| {
-        let rows = (n0..N)
+        let rows = (n0..n)
             .map(|m| {
                 let w = us[m] * at[m];
                 std::iter::once(1.0).chain((0..k).map(|i| w * (us[n0] / us[m]).powi(i as i32))).collect()
@@ -125,8 +131,8 @@ fn by_log(g: &mut dyn FnMut(&[f64], &mut [f64]), tol: Tol, budget: &Budget) -> O
     };
     // 点の取り方 2 通りと次数 3 つの、6 つの値がそろうこと
     let mut best: Option<(f64, f64)> = None;
-    for k in 4..9 {
-        let vs: Option<Vec<f64>> = [(k, 0), (k, 6), (k + 1, 0), (k + 1, 6), (k + 2, 0), (k + 2, 6)].iter().map(|&(k, n0)| fit(k, n0)).collect();
+    for k in 3..8 {
+        let vs: Option<Vec<f64>> = [(k, n / 5), (k, n / 2), (k + 1, n / 5), (k + 1, n / 2), (k + 2, n / 5), (k + 2, n / 2)].iter().map(|&(k, n0)| fit(k, n0)).collect();
         let vs = vs?;
         let (lo, hi) = vs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
         if best.is_none_or(|(d, _)| hi - lo < d) {
@@ -134,7 +140,7 @@ fn by_log(g: &mut dyn FnMut(&[f64], &mut [f64]), tol: Tol, budget: &Budget) -> O
         }
     }
     let (d, v) = best?;
-    (v.is_finite() && d <= 1e-9 * v.abs()).then_some(v)
+    (v.is_finite() && d <= tol * v.abs()).then_some(v)
 }
 
 /// 0 から `dir` の向きに幅 `h` の区間の積分で、中身が 0 の近くで $\frac1t$ に近い速さで大きくなるもの。$t = \frac1u$ と置く

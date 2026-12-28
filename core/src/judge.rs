@@ -19,6 +19,7 @@ pub(crate) mod matrices;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 mod monotone;
+mod near;
 mod sandwich;
 mod simplify;
 mod waves;
@@ -667,6 +668,7 @@ impl Search<'_> {
                     let (h, exists, names) = put(f, at, &c)?;
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
+                    near::reset();
                     let got = match crate::expand::isolated(|| numbers(&h, self.params)) {
                         Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
                         None => attempt(&h, self.params, TRY_WORK, &[true, false]),
@@ -678,6 +680,7 @@ impl Search<'_> {
                     self.holds += usize::from(got.truth == Some(true));
                     // ∀ を 1 つの値にした文は弱い: それが偽なら偽。∃ なら強い: それが真なら真
                     if got.truth == Some(exists) {
+                        near::told();
                         let shown = if at == 0 { names.into_iter().zip(c.iter().cloned().map(Given::Exact)).collect() } else { Vec::new() };
                         return Some((exists, shown));
                     }
@@ -698,7 +701,20 @@ fn numbers(f: &Formula, params: &Params) -> Option<bool> {
         }
         _ => return None,
     };
-    let sides: Vec<Expr> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
+    let (sides, rounded): (Vec<Expr>, Vec<bool>) = c
+        .exprs
+        .iter()
+        .map(|e| {
+            let (e, rounded) = crate::expand::expand_exactly(e, params);
+            e.ok().map(|e| (e, rounded))
+        })
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    // 極限・∞ までの和・積分が、近似の数になった。その数を正確な値として比べない（正しい Σ(2x)ⁿ/n! = e^{2x} が偽になっていた）
+    if rounded.contains(&true) {
+        return near::decide(&c.rels, &sides, params);
+    }
     let curved = |e: &Expr| {
         let text = format!("{e:?}");
         ["Exp", "Sin", "Cos", "Const(E)"].iter().any(|w| text.contains(w))

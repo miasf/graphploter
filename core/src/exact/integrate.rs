@@ -217,6 +217,15 @@ pub fn antiderivative_traced(f: &Term, x: &str, asm: &Assumptions) -> Result<Opt
     if super::laplace::has_step(f) {
         return step_antiderivative(f, x, asm);
     }
+    match by_rules(f, x, asm)? {
+        // 絶対値の折れ目・積の微分の逆
+        None => super::reversed_parts::search(&normalize(f), x, asm),
+        found => Ok(found),
+    }
+}
+
+/// 規則の表（[`RULES`]）だけで見つかる原始関数
+pub(super) fn by_rules(f: &Term, x: &str, asm: &Assumptions) -> Result<Option<(Term, Vec<&'static str>)>, Stop> {
     let mut ctx = Ctx { asm, rules: Vec::new(), subs: 0 };
     let f = normalize(f);
     let Some(g) = integrate(&f, x, &mut ctx, 0)? else { return Ok(None) };

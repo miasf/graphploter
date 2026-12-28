@@ -496,8 +496,14 @@ pub fn solve_zero(h: &Term, x: &str, budget: &Budget, depth: u32) -> Result<Solu
     kernels(h, x, &mut ks);
     if ks.is_empty() {
         // x の多項式で、係数に定数（ln 5 など）を含む: 1 次と 2 次だけ
-        let cs = poly_in(h, x).ok_or_else(|| nf("多項式にできません"))?;
-        let mut cs = cs;
+        let Some(mut cs) = poly_in(h, x) else {
+            // 分母に x があって係数に定数を含む（1/(1 + πx) = 2。微分方程式の初期値の 1/(1 + C₁e) = 2）: 分母を払う
+            let cleared = clear_denominators(h, x).ok_or_else(|| nf("多項式にできません"))?;
+            let mut out = solve_zero(&cleared, x, budget, depth + 1)?;
+            // 分母が 0 になる所は解でない
+            out.points.retain(|p| super::diff::subst_checked(h, x, p).is_ok_and(|t| !t.has_division_by_zero()));
+            return Ok(out);
+        };
         while cs.last().is_some_and(Term::is_zero) {
             cs.pop();
         }
@@ -545,6 +551,31 @@ pub fn solve_zero(h: &Term, x: &str, budget: &Budget, depth: u32) -> Result<Solu
         return Ok(s);
     }
     Err(nf("この形の方程式は、まだ解けません"))
+}
+
+/// 和 h の項の分母のうち x を含むものを、全体に掛けて払った式。払うものが無ければ None
+fn clear_denominators(h: &Term, x: &str) -> Option<Term> {
+    let Term::Add(terms) = h else { return None };
+    let mut dens: Vec<(Term, Rat)> = Vec::new();
+    for t in terms {
+        let factors = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
+        for f in factors {
+            let Term::Pow(b, e) = &f else { continue };
+            let Some(q) = e.as_rat().filter(|q| num::sign(q) < 0 && num::as_int(q).is_some()) else { continue };
+            if contains(b, x) {
+                let k = -q.clone();
+                match dens.iter_mut().find(|d| d.0 == **b) {
+                    Some(d) => d.1 = d.1.clone().max(k),
+                    None => dens.push(((**b).clone(), k)),
+                }
+            }
+        }
+    }
+    if dens.is_empty() {
+        return None;
+    }
+    let by: Vec<Term> = dens.into_iter().map(|(b, k)| pow(b, Term::Num(k))).collect();
+    Some(add(terms.iter().map(|t| mul(std::iter::once(t.clone()).chain(by.iter().cloned()).collect())).collect()))
 }
 
 /// 根号 g^{1/n}（g は x を含む）の (g, n)

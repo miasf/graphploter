@@ -686,7 +686,6 @@ def sums(R, rng, n):
         if form == 0:
             put(f"n**{m}*({rs})**n", 1, ("値", mp.nsum(lambda j: j ** m * r ** j, [1, inf], method="d") if m > 9 else mp.polylog(-m, r)))
         elif form == 1:
-            put(f"(-1)**n*({rs})**n", rng.randint(0, 3), None) if False else None
             a = rng.randint(0, 4)
             put(f"(-1)**n*({rs})**n", a, ("値", (-r) ** a / (1 + r)))
         elif form == 2:
@@ -946,7 +945,7 @@ def singular(R, rng, n):
         put = lambda src, v, **o: R.add(K, ints("", src, a, b), v, **o)
         put(f"ln(abs({x}))", ("値", A * mp.log(A) - A + B * mp.log(B) - B))
         put(f"1/sqrt(abs({x}))", ("値", 2 * mp.sqrt(A) + 2 * mp.sqrt(B)))
-        put(f"1/cbrt({x})", ("値", (mp.cbrt(B) ** 2 - mp.cbrt(A) ** 2) * 1.5 if False else mp.mpf(3) / 2 * (mp.cbrt(B) ** 2 - mp.cbrt(A) ** 2)))
+        put(f"1/cbrt({x})", ("値", mp.mpf(3) / 2 * (mp.cbrt(B) ** 2 - mp.cbrt(A) ** 2)))
         put(f"1/{x}", ("発散", 0))
         put(f"1/{x}**2", ("発散", 1))
         put(f"1/abs({x})", ("発散", 1))
@@ -1029,8 +1028,253 @@ def systems(R, rng, n):
         R.add("連立の微分方程式", f"x'={side(a, b)}+{text(F)}, y'={side(c, d)}, x(0)={u}, y(0)={v}", ("系", (a, b, c, d, F), (u, v)))
 
 
+def hard_integrals(R, rng, n):
+    """無理数の所の極・狭い山・速い振動・途中で実数でなくなる中身・条件収束"""
+    for _ in range(n):
+        k, m, j = rng.randint(1, 5), rng.randint(1, 4), rng.randint(2, 9)
+        K = "積分・難しい形"
+        put = lambda src, a, b, v, **o: R.add(K, ints("", src, a, b), v, **o)
+        r = mp.sqrt(j)
+        inside = 0 < r < 3
+        put(f"1/(x**2-{j})", 0, 3, ("発散", 0) if inside else ("発散", -1) if j == 9 else ("値", mp.quad(lambda x: 1 / (x * x - j), [0, 3])))
+        put(f"1/(x**2-{j})**2", 0, 3, ("発散", 1) if j <= 9 else ("値", mp.quad(lambda x: 1 / (x * x - j) ** 2, [0, 3])))
+        put(f"1/sqrt(abs(x**2-{j}))", 0, 4, ("値", mp.pi / 2 + mp.acosh(4 / r)))
+        put(f"ln(abs(x**2-{j}))", 0, 4, ("値", (4 + r) * mp.log(4 + r) + (4 - r) * mp.log(4 - r) - 8))
+        put(f"tan({k}*x)", 0, 1, ("値", -mp.log(mp.cos(k)) / k) if k == 1 else ("発散", 0))
+        put(f"1/cos({k}*x)**2", 0, 1, ("値", mp.tan(1)) if k == 1 else ("発散", 1))
+        put(f"1/({m+1}-cos({k}*x))", 0, "2*pi", ("値", 2 * mp.pi / mp.sqrt((m + 1) ** 2 - 1)))
+        put(f"1/(sin(x)-1/{m+1})", 0, "pi", ("発散", 0))
+        put("sqrt(x)", -1, 1, ("無い", 0))
+        put(f"ln(x-{k})", 0, k + 1, ("無い", 0))
+        tiny = rng.randint(2, 6)
+        e = mp.mpf(10) ** -tiny
+        c = mp.mpf(rng.randint(10, 90)) / 97
+        cs = str(int(c * 97 + mp.mpf(1) / 2)) + "/97"
+        put(f"1/({k}/10**{tiny}+(x-{cs})**2)", 0, 1, ("値", (mp.atan((1 - c) / mp.sqrt(k * e)) + mp.atan(c / mp.sqrt(k * e))) / mp.sqrt(k * e)), tol=1e-6)
+        put(f"exp(-(x-{100*k+3})**2)", 0, 1000, ("値", mp.sqrt(mp.pi)))
+        put(f"exp(-(x-{100*k+3})**2)", "-∞", "∞", ("値", mp.sqrt(mp.pi)))
+        put(f"cos({100*k+m}*x)", 0, 1, ("値", mp.sin(100 * k + m) / (100 * k + m)))
+        put(f"cos({100*k+m}*x)*x**2", 0, 1, ("値", (lambda w: mp.sin(w) / w + 2 * mp.cos(w) / w ** 2 - 2 * mp.sin(w) / w ** 3)(mp.mpf(100 * k + m))))
+        put(f"abs(sin({k}*x))", 0, f"{10*m}*pi", ("値", mp.mpf(20 * m)))
+        put(f"floor(x/{k})", 0, 100 * k, ("値", mp.mpf(4950 * k)))
+        put(f"(-1)**floor(x)*x", 0, 2 * j * 5, ("値", mp.mpf(-5 * j)))
+        put(f"{k}*x**{j}/10**12", 0, 10, ("値", mp.mpf(k) * 10 ** (j + 1) / (j + 1) / mp.mpf(10) ** 12))
+        put(f"sin({k}*x**2)", 0, "∞", ("値", mp.sqrt(mp.pi / (8 * k))))
+        put(f"cos({k}*x**2)", "-∞", "∞", ("値", mp.sqrt(mp.pi / (2 * k))))
+        put(f"x*sin({k}*x**3)", 0, "∞", ("値", mp.gamma(mp.mpf(2) / 3) * mp.sin(mp.pi / 3) / 3 / mp.mpf(k) ** (mp.mpf(2) / 3)))
+        put(f"cos(x**3)", 0, "∞", ("値", mp.gamma(mp.mpf(1) / 3) * mp.cos(mp.pi / 6) / 3))
+        put(f"sin({k}*x)**2/x**2", 0, "∞", ("値", mp.pi * k / 2))
+        put(f"sin({k}*x)**2/x", 1, "∞", ("発散", 1))
+        put(f"abs(sin({k}*x))/x", 1, "∞", ("発散", 1))
+        put(f"sin({k}*x)**3/x", 0, "∞", ("値", mp.pi / 4))
+        put(f"sin({k}*x)*sin({k+m}*x)/x**2", 0, "∞", ("値", mp.pi * k / 2))
+        put(f"(1-cos({k}*x))/x**2", 0, "∞", ("値", mp.pi * k / 2))
+        put(f"exp(-x/{100*k})*sin(x)", 0, "∞", ("値", 1 / (1 + 1 / mp.mpf(100 * k) ** 2)))
+        put(f"sin(x)*cos({k+1}*x)/x", 0, "∞", ("値", mp.mpf(0)))
+        put(f"cos({k}*x)/(x**2+{m*m})", 0, "∞", ("値", mp.pi / (2 * m) * mp.exp(-k * m)))
+        put(f"x*sin({k}*x)/(x**2+{m*m})", 0, "∞", ("値", mp.pi / 2 * mp.exp(-k * m)))
+        put(f"1/(1+x**2*sin(x)**2)", 0, "∞", ("発散", 1))
+        put(f"sin(1/x)*{k}", 0, 1, ("値", k * (mp.sin(1) - mp.ci(1))))
+        put(f"sin(1/x)/x**2", 0, 1, ("発散", 0))
+        put(f"x**{k}/(exp(x)-1)", 0, "∞", ("値", mp.gamma(k + 1) * mp.zeta(k + 1)))
+        put(f"ln(x)/(x**2+{k*k})", 0, "∞", ("値", mp.pi * mp.log(k) / (2 * k)))
+        put(f"ln(sin(x))", 0, "pi/2", ("値", -mp.pi * mp.log(2) / 2))
+        put(f"sqrt(x)*ln(x)/(1+x)**2", 0, "∞", ("値", mp.pi))
+        put(f"1/(x**{m+1}*sqrt(x**2-1))", 1, "∞", ("値", mp.sqrt(mp.pi) / 2 * mp.gamma(mp.mpf(m + 1) / 2) / mp.gamma(mp.mpf(m + 2) / 2)))
+        put(f"(1/x-1/(x+{k}))", 1, "∞", ("値", mp.log(k + 1)))
+        put(f"(x/(x**2+1)-{k}/(2*x+1))", 0, "∞", ("値", -mp.log(2)) if k == 2 else ("発散", 1 if k < 2 else -1))
+        # 累次と領域: 順序で値が変わる・発散する
+        D = "重積分・難しい形"
+        f = "((x^(2)-y^(2))/((x^(2)+y^(2))^(2)))"
+        R.add(D, f"@int(x,0,1)(@int(y,0,1)({f}))", ("値", mp.pi / 4), tol=1e-6)
+        R.add(D, f"@int(y,0,1)(@int(x,0,1)({f}))", ("値", -mp.pi / 4), tol=1e-6)
+        R.add(D, f"@int(x,0,1)(@int(y,0,1)({f}))=@int(y,0,1)(@int(x,0,1)({f}))", ("真偽", False))
+        R.add(D, f"@intset((x,y),x^(2)+y^(2)<={k}; {{d_x}},{{d_y}})(((1)/(sqrt(x^(2)+y^(2)))))", ("値", 2 * mp.pi * mp.sqrt(k)), tol=1e-6)
+        R.add(D, f"@intset((x,y),x^(2)+y^(2)<={k}; {{d_x}},{{d_y}})(((1)/(x^(2)+y^(2))))", ("発散", 1))
+        R.add(D, f"@intset((x,y),x^(2)+y^(2)>={k}; {{d_x}},{{d_y}})(((1)/((x^(2)+y^(2))^(2))))", ("値", mp.pi / k), tol=1e-6)
+        R.add(D, f"@intset((x,y),x>=0,y>=0; {{d_x}},{{d_y}})(e^(-x-{k}y))", ("値", mp.mpf(1) / k), tol=1e-6)
+        R.add(D, f"@int(x,0,1)(@int(y,x,1)(((sin({k}y))/(y))))", ("値", (1 - mp.cos(k)) / k), tol=1e-6)
+        R.add(D, f"@int(x,0,∞)(@int(y,0,x)(e^(-{k}x)))", ("値", mp.mpf(1) / k ** 2), tol=1e-6)
+        R.add(D, f"@int(x,0,1)(@int(y,0,1)(((1)/(x+y))^({k})))", {1: ("値", 2 * mp.log(2))}.get(k, ("発散", 1)), tol=1e-6)
+        R.add(D, f"@int(x,0,1)(@int(y,0,1)(floor({k+1}x*y)))", ("値", mp.nsum(lambda i: 1 - i / (k + 1) + i / (k + 1) * mp.log(i / mp.mpf(k + 1)), [1, k + 1])), tol=1e-6)
+        R.add(D, f"@intset((x,y,z),x^(2)+y^(2)+z^(2)<={k*k}; {{d_x}},{{d_y}},{{d_z}})(z^(2))", ("値", 4 * mp.pi * mp.mpf(k) ** 5 / 15), tol=1e-6)
+
+
+def hard_series(R, rng, n):
+    """比べる判定のすぐ際・符号の並びの落とし穴"""
+    for _ in range(n):
+        k, m = rng.randint(1, 5), rng.randint(1, 4)
+        K = "級数・難しい形"
+        put = lambda src, a, v, **o: R.add(K, f"@sum(n,{a},∞)({text(src)})", v, **o)
+        put(f"(-1)**n/(sqrt(n)+(-1)**n)", 2, ("発散", -1))
+        put(f"(-1)**n/(n+(-1)**n)", 2, ("値", mp.nsum(lambda i: 1 / (2 * i + 1) - 1 / (2 * i), [1, inf])))
+        put(f"{k}/(n*ln(n)**2)", 2, ("値", k * mp.mpf("2.10974280123689197447925719761")))
+        put(f"{k}/(n*ln(n))", 2, ("発散", 1))
+        put(f"n**(-1-1/n)", 1, ("発散", 1))
+        put(f"(1-1/n)**(n**2)", 1, ("値", sum((1 - mp.mpf(1) / i) ** (i * i) for i in range(2, 120))))
+        put(f"n**(1/n)-1", 1, ("発散", 1))
+        put(f"e-(1+1/n)**n", 1, ("発散", 1))
+        put(f"1-cos({k}/n)", 1, ("値", mp.nsum(lambda i: 2 * mp.sin(k / (2 * i)) ** 2, [1, inf])))
+        put(f"tan(1/(n+{k}))", 1, ("発散", 1))
+        put(f"abs(sin(n))/n", 1, ("発散", 1))
+        put(f"sin(n)**2/n", 1, ("発散", 1))
+        put(f"cos(n*pi)/n", 1, ("値", -mp.log(2)))
+        put(f"sin(n*pi/2)/n", 1, ("値", mp.pi / 4))
+        put(f"cos(n*pi/3)/n", 1, ("値", mp.mpf(0)))
+        put(f"cos({k}*n)/n", 1, ("値", -mp.log(2 * mp.sin(mp.mpf(k) / 2))))
+        put(f"sin({k}*n)/n**2", 1, ("値", mp.clsin(2, k)))
+        put(f"ln(n)/n**2", 1, ("値", -mp.zeta(2, derivative=1)))
+        put(f"(-1)**n*ln(n)/n", 1, ("値", mp.euler * mp.log(2) - mp.log(2) ** 2 / 2))
+        put(f"(ln(n+1)-ln(n))/n", 1, ("値", mp.nsum(lambda i: mp.log(1 + 1 / i) / i, [1, inf])))
+        put(f"1/n-ln(1+1/n)", 1, ("値", +mp.euler))
+        put(f"(sqrt(n+1)-sqrt(n))/n", 1, ("値", mp.nsum(lambda i: (mp.sqrt(i + 1) - mp.sqrt(i)) / i, [1, inf], method="e")))
+        put(f"(-1)**(n*(n+1)/2)/n", 1, ("値", -mp.pi / 4 - mp.log(2) / 2))
+        put(f"1/(floor(n/2)+1)**2", 0, ("値", mp.pi ** 2 / 3))
+        put(f"(n+{k})/fact(n)", 0, ("値", mp.e * (1 + k)))
+        put(f"fact(n)/({k}**n)", 0, ("発散", 1))
+        put(f"n**{m}*exp(-{k}*n)", 1, ("値", mp.polylog(-m, mp.exp(-k))))
+        put(f"exp(-sqrt(n))", 1, ("値", mp.nsum(lambda i: mp.exp(-mp.sqrt(i)), [1, inf], method="e")))
+        put(f"1/(n**{m}*(n+{k})**{m})" if m > 1 else f"1/(n**2*(n+{k}))", 1, ("値", mp.nsum(lambda i: 1 / (i ** m * (i + k) ** m) if m > 1 else 1 / (i * i * (i + k)), [1, inf])))
+        put(f"1/(4*n**2-1)", 1, ("値", mp.mpf(1) / 2))
+        put(f"n/(n**4+4)", 1, ("値", mp.mpf(3) / 8))
+        put(f"1/((n+{k})*sqrt(n)+n*sqrt(n+{k}))", 1, ("値", sum(1 / mp.sqrt(i) for i in range(1, k + 1)) / k))
+        put(f"arctan({2}/n**2)", 1, ("値", 3 * mp.pi / 4))
+        put(f"binom(n+{k},{k})/2**n", 0, ("値", mp.mpf(2) ** (k + 1)))
+        put(f"(-1)**n*binom(2*n,n)/4**n", 0, ("値", 1 / mp.sqrt(2)))
+        D = "二重級数"
+        R.add(D, f"@sum(n,1,∞)(@sum(j,1,n)(((1)/({k+1}^(n)))))", ("値", mp.mpf(k + 1) / k ** 2))
+        R.add(D, f"@sum(n,1,∞)(@sum(j,1,∞)(((1)/((n+j)^({k+2})))))", ("値", mp.zeta(k + 1) - mp.zeta(k + 2)), tol=1e-6)
+        R.add(D, f"@sum(n,1,∞)(((@sum(j,1,n)(((1)/(j))))/(n*2^(n))))", ("値", mp.pi ** 2 / 12))
+        R.add(D, f"@sum(n,1,∞)(((@sum(j,1,n)(((1)/(j))))/(n^(2))))", ("値", 2 * mp.zeta(3)))
+        for a, b in (("@sum(n,0,∞)((-1)^(n))", "((1)/(2))"), ("@sum(n,1,∞)(n)", "-((1)/(12))"), ("@int(x,-1,1)(((1)/(x)))", "0"), ("@int(x,0,∞)(cos(x))", "0"), ("@int(x,-∞,∞)(((2x)/(1+x^(2))))", "0"), ("@sum(n,1,∞)(((1)/(n)))", f"{k+9}")):
+            R.add("値の無いものの主張", f"{a}={b}", ("真偽", False))
+
+
+def hard_limits(R, rng, n):
+    """数列と関数で違う極限・大きい定数・ゆっくりした収束・平らな関数"""
+    for _ in range(n):
+        k, m, j = rng.randint(1, 5), rng.randint(1, 4), rng.randint(3, 8)
+        A, B = mp.mpf(k), mp.mpf(m)
+        K = "極限・難しい形"
+        put = lambda src, p, v, **o: R.add(K, f"@lim(x,{p})({text(src)})", v, **o)
+        seq = lambda src, v, **o: R.add(K, f"@seqlim(n,∞)({text(src)})", v, **o)
+        big = 10 ** j
+        zero, one, none = ("値", mp.mpf(0)), ("値", mp.mpf(1)), ("無い", 0)
+        put(f"{k}*x/(x+{big})", "∞", ("値", A))
+        put(f"sin({big}*x)/x", 0, ("値", mp.mpf(big)))
+        put(f"(exp(x/{big})-1)/x", 0, ("値", 1 / mp.mpf(big)))
+        put(f"tanh(x/{big})", "∞", one)
+        put(f"x/(sqrt(x**2+{big}))", "∞", one)
+        put(f"exp(-1/x**2)/x**{k}", 0, zero)
+        put(f"x*sin(x)/(x**2+{k})", "∞", zero)
+        put(f"x**2*sin({k}/x)/sin(x)", 0, zero)
+        put(f"(1+{k}*sin(x))**({m}/x)", 0, ("値", mp.exp(A * B)))
+        put(f"floor(x)/({k}*x)", "∞", ("値", 1 / A))
+        put(f"x-floor(x)", "∞", none)
+        put(f"x*floor({k}/x)", 0, ("値", A))
+        put(f"sin(pi*x)", "∞", none)
+        seq(f"sin(pi*n)", zero)
+        seq(f"sin(pi*sqrt(n**2+{k}))", zero)
+        seq(f"sin(pi*sqrt(n**2+n))", none)
+        seq(f"cos(2*pi*n/{k+1})", none)
+        seq(f"cos(2*pi*n)+{k}/n", one)
+        seq(f"(2+sin(n))**(1/n)", one)
+        seq(f"n**({k}/n)", one)
+        seq(f"n**({k}/ln(n))", ("値", mp.exp(A)))
+        seq(f"(1+{k}/n)**(n**2)*exp(-{k}*n)", ("値", mp.exp(-A * A / 2)))
+        seq(f"fact(n)/(n**n*exp(-n)*sqrt(n))", ("値", mp.sqrt(2 * mp.pi)))
+        seq(f"n*(1-{k}/n)**n", ("発散", 1))
+        seq(f"{k}**n/fact(n)", zero)
+        seq(f"(1+1/n**2)**n", one)
+        seq(f"n**2*(1-cos({k}/n))", ("値", A * A / 2))
+        seq(f"(n+{k})**(1/3)-n**(1/3)", zero)
+        seq(f"(n+{k})**(2/3)-n**(2/3)", zero)
+        seq(f"n**(1/3)*((n+{k})**(2/3)-n**(2/3))", ("値", 2 * A / 3))
+        seq(f"(-1)**n*sin({k}/n)", zero)
+        seq(f"((-1)**n+{k})/2", none)
+        seq(f"sin(n)/ln(n+1)", zero, tol=1e-6)
+        seq(f"ln(n)/ln(n+{big})", one)
+        seq(f"ln(ln(n))/ln(n)", zero)
+        R.add(K, "@lim(x,0,1)(x^(x^(x)))", zero)
+        R.add(K, "@lim(x,0,1)((x^(x))^(x))", one)
+        R.add(K, "@lim(x,((pi)/(4)))((tan(x))^(tan(2x)))", ("値", mp.exp(-1)))
+        R.add(K, "@lim(x,1,-1)(((arccos(x))/(sqrt(1-x))))", ("値", mp.sqrt(2)))
+        put(f"ln(1+exp({k}*x))/x", "∞", ("値", A))
+        put(f"ln(1+exp({k}*x))/x", "-∞", zero)
+        put(f"x**(1/x)", "∞", one)
+        put(f"(x+{k})**(1+1/x)-x**(1+1/(x+{k}))", "∞", ("値", A))
+        put(f"ln(x)-ln(x+sin(x))", "∞", zero)
+        put(f"(3*x+sin(x))/(x+cos(x))", "∞", ("値", mp.mpf(3)))
+        put(f"exp(sin(x))/x", "∞", zero)
+        put(f"x*(2+sin(x))", "∞", ("発散", 1))
+        put(f"x*(1+sin(x))", "∞", none)
+        put(f"x+{k}*cos(x)", "-∞", ("発散", -1))
+        put(f"(1/sin(x)**2-1/x**2)*{k}", 0, ("値", A / 3))
+        put(f"(sin(tan(x))-tan(sin(x)))/x**7", 0, ("値", mp.mpf(-1) / 30))
+        put(f"(cos(sin(x))-cos(x))/x**4", 0, ("値", mp.mpf(1) / 6))
+        put(f"(exp(x)-exp(sin(x)))/x**3", 0, ("値", mp.mpf(1) / 6))
+        put(f"((1+x)**(1/x)-e)/x", 0, ("値", -mp.e / 2))
+        put(f"(abs({k}+x)-abs({k}-x))/x", 0, ("値", mp.mpf(2)))
+        put(f"x**2*(exp(1/x)-exp(1/(x+{k})))", "∞", ("値", A))
+        put(f"cos(1/x)*x**2", "∞", ("発散", 1))
+        put(f"sqrt(x**2+{k}*x)-sqrt(x**2-{m}*x)", "∞", ("値", (A + B) / 2))
+        put(f"sqrt(x**2+{k}*x)-sqrt(x**2-{m}*x)", "-∞", ("値", -(A + B) / 2))
+        # 積分・和を中に持つ極限
+        I = "積分・和の極限"
+        R.add(I, f"@lim(x,0)(((@int(t,0,x)(sin({k}t^(2))))/(x^(3))))", ("値", A / 3), tol=1e-6)
+        R.add(I, f"@lim(x,∞)(((@int(t,0,x)(e^(t^(2))))/(((e^(x^(2)))/(x)))))", ("値", mp.mpf(1) / 2), tol=1e-6)
+        R.add(I, f"@lim(x,∞)(((@int(t,0,x)(abs(sin(t))))/(x)))", ("値", 2 / mp.pi), tol=1e-6)
+        R.add(I, f"@lim(h,0)(((@int(t,{k},{k}+h)(e^(t)))/(h)))", ("値", mp.exp(k)), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@int(x,0,{k})(((sin(n*x))/(x))))", ("値", mp.pi / 2), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@int(x,0,1)(n^(2)*x*e^(-n*x)))", one, tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@int(x,0,pi)((sin(n*x))^(2)))", ("値", mp.pi / 2), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@int(x,0,n)((1-((x)/(n)))^(n)*e^(((x)/({k+1})))))", ("値", mp.mpf(k + 1) / k), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@sum(j,1,n)(((1)/(sqrt(n^(2)+{k}j)))))", one, tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(@sum(j,1,n)(((n)/(n^(2)+j^(2)))))", ("値", mp.pi / 4), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(((@sum(j,1,n)(sqrt(j)))/(n*sqrt(n))))", ("値", mp.mpf(2) / 3), tol=1e-6)
+        R.add(I, f"@seqlim(n,∞)(((@sum(j,1,n)(ln(j)))/(n*ln(n))))", one, tol=1e-6)
+
+
+def singular_regions(R, rng, n):
+    """1 点・縁・直線で大きくなる中身の、領域の積分。半径・中心・指数を変える"""
+    K = "領域の積分・大きくなる中身"
+    pi = mp.pi
+    for _ in range(n):
+        r, a, b = rng.randint(1, 3), rng.randint(-2, 2), rng.randint(-2, 2)
+        num, den = rng.choice([(1, 4), (1, 2), (3, 4), (9, 10), (1, 1), (5, 4), (2, 1)])
+        p = mp.mpf(num) / den
+        x = f"(x-({a}))" if a else "x"
+        y = f"(y-({b}))" if b else "y"
+        s = f"({x}^(2)+{y}^(2))"
+        disc = f"@intset((x,y),{x}^(2)+{y}^(2)<={r*r}; {{d_x}},{{d_y}})"
+        half = f"@intset((x,y),{x}^(2)+{y}^(2)<={r*r},{y}>=0; {{d_x}},{{d_y}})"
+        put = lambda row, v: R.add(K, row, v, tol=1e-6)
+        ok = p < 1
+        whole = pi * mp.mpf(r) ** (2 - 2 * p) / (1 - p) if ok else 0
+        put(f"{disc}(((1)/({s}^((({num})/({den}))))))", ("値", whole) if ok else ("発散", 1))
+        put(f"{half}(((1)/({s}^((({num})/({den}))))))", ("値", whole / 2) if ok else ("発散", 1))
+        put(f"{disc}(((-1)/(({r*r}-{s})^((({num})/({den}))))))", ("値", -whole) if ok else ("発散", -1))
+        put(f"{disc}(ln{s})", ("値", 2 * pi * (mp.mpf(r) ** 2 * mp.log(r) - mp.mpf(r) ** 2 / 2)))
+        put(f"{disc}((({x})/({s})))", ("値", mp.mpf(0)))
+        put(f"{disc}(((abs({x}))/({s})))", ("値", mp.mpf(4 * r)))
+        # |x − c|^{-p}: ∫ |u|^{-p} 2√(r² − u²) du
+        put(f"{disc}(((1)/(abs({x})^((({num})/({den}))))))", ("値", 2 * mp.mpf(r) ** (2 - p) * mp.beta((1 - p) / 2, 1.5)) if ok else ("発散", 1))
+        box = f"@intset((x,y),{a}<=x<={a+1},{b}<=y<={b+1}; {{d_x}},{{d_y}})"
+        put(f"{box}(((1)/(sqrt{s})))", ("値", 2 * mp.log(1 + mp.sqrt(2))))
+        put(f"{box}(((1)/({s})))", ("発散", 1))
+        put(f"{box}(((1)/({x}+{y})))", ("値", 2 * mp.log(2)))
+        ball = f"@intset((x,y,z),x^(2)+y^(2)+z^(2)<={r*r}; {{d_x}},{{d_y}},{{d_z}})"
+        t = "(x^(2)+y^(2)+z^(2))"
+        put(f"{ball}(((1)/({t}^((({num})/({den}))))))", ("値", 4 * pi * mp.mpf(r) ** (3 - 2 * p) / (3 - 2 * p)) if 2 * p < 3 else ("発散", 1))
+        put(f"{ball}(((1)/(sqrt({r*r}-{t}))))", ("値", pi ** 2 * r * r))
+        far = f"@intset((x,y),x^(2)+y^(2)>={r*r}; {{d_x}},{{d_y}})"
+        e = 1 + mp.mpf(num) / den
+        put(f"{far}(((1)/((x^(2)+y^(2))^((({num+den})/({den}))))))", ("値", pi * mp.mpf(r) ** (2 - 2 * e) / (e - 1)))
+        put(f"{far}(((1)/((x^(2)+y^(2))^((({num})/({den}))))))", ("値", pi * mp.mpf(r) ** (2 - 2 * p) / (p - 1)) if p > 1 else ("発散", 1))
+
+
 PLAN = {
-    "definite": 150, "bumpy": 220, "rational": 160, "improper": 260, "double": 60, "paths": 45, "primitives": 420, "limits": 110, "sums": 110, "claims": 40, "odes": 150, "functions": 40, "for_all": 8, "sequences": 28, "singular": 32, "expansions": 90, "products": 110, "systems": 40,
+    "definite": 150, "bumpy": 220, "rational": 160, "improper": 260, "double": 60, "paths": 45, "primitives": 420, "limits": 110, "sums": 110, "claims": 40, "odes": 150, "functions": 40, "for_all": 8, "sequences": 28, "singular": 32, "expansions": 90, "products": 110, "systems": 40, "hard_integrals": 12, "hard_series": 12, "hard_limits": 16, "singular_regions": 12,
 }
 
 
@@ -1111,6 +1355,8 @@ def judge_number(case, out):
             return "合", ""
         return "未", f"{status} {why} | {kind}"
     # 発散・極限が無い
+    if want[0] == "無い" and all(i for _, _, i in got):
+        return "合", ""
     for n, r, i in got:
         if r is None or mp.isnan(r):
             continue
@@ -1310,7 +1556,7 @@ def judge(case, out):
 
 # ---------------------------------------------------------------- エンジンに流す
 
-def run(rows, limit=float(os.environ.get("ANSWER_LIMIT", 20)), workers=4):
+def run(rows, limit=float(os.environ.get("ANSWER_LIMIT", 20)), workers=int(os.environ.get("ANSWER_WORKERS", 4))):
     todo, out = queue.Queue(), [None] * len(rows)
     for i, r in enumerate(rows):
         todo.put((i, r))

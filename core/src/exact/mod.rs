@@ -68,6 +68,7 @@ pub mod rational_int;
 pub mod recurrence;
 pub(crate) mod path_integral;
 pub mod residue;
+mod reversed_parts;
 pub mod riemann;
 pub mod roots;
 pub mod sequential;
