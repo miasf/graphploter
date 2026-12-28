@@ -49,7 +49,8 @@ fn words(line: &str, sheet: &Sheet) -> Option<String> {
     let chars: Vec<char> = line.chars().collect();
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < chars.len() {
-        let alone = chars[k] == 'S' && (k == 0 || !(chars[k - 1].is_alphanumeric() || matches!(chars[k - 1], '_' | '{')));
+        // 前の数は倍率（2S^(12)）。名前の途中の S だけを除く
+        let alone = chars[k] == 'S' && (k == 0 || !(chars[k - 1].is_alphabetic() || matches!(chars[k - 1], '_' | '{')));
         let found = alone.then(|| {
             // S^(12)(X)・S^1(X)
             let at = k + 1;

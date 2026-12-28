@@ -130,6 +130,9 @@ fn the_shoulder_notation_is_the_same_value() {
     holds(&[BENT, "S^(1)(Z)S^(2)(Z)=S^(12)(Z)+S^(21)(Z)"]);
     fails(&[BENT, "S^(1)(Z)S^(2)(Z)=S^(12)(Z)+S^(12)(Z)"]);
     assert_eq!(exact(&[RIGHT_UP, "{sig}_(12)(X)"]), "1");
+    // 前に数を掛けたもの: S¹S¹² = 2S¹¹² + S¹²¹
+    holds(&["X(t)=(t,t^(2))", "S^(1)(X)S^(12)(X)=2S^(112)(X)+S^(121)(X)"]);
+    fails(&["X(t)=(t,t^(2))", "S^(1)(X)S^(12)(X)=2S^(112)(X)+2S^(121)(X)"]);
     // 自分で決めた S は、今までどおり
     near(number(&["S(t)=t+1"], &[("X", 3.0)], "S^(2)(X)"), 16.0, 1e-12);
 }
