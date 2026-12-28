@@ -54,6 +54,7 @@ import { createSolidMaterial, definedBounds, levelHit, openCorner, placeSheets, 
 import { createShellMaterial, shellLevels, shellPlaces } from './shellMaterial'
 import { crossOf } from './tripleSlices'
 import { valueUnit } from './volumeGradient'
+import { dropFilm, filmMaterial, filmScale, filmStyle, moveSheets, sheetFits, sheetMesh, type Mask } from './sightLayer'
 import { sortedValues, applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import { CUT_DEPTH, hiddenOf, volumeLookOf, type VolumeLook, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
@@ -230,6 +231,8 @@ export interface PickResult {
   scene?: { text: string; set?: [string, number][] }
   /** 値の格子の図（切り欠き・粒）を押した: 格子から補間した値 */
   value?: number
+  /** 値の格子の図を通る視線（視点と向き。sight.ts） */
+  sight?: { eye: [number, number, number]; dir: [number, number, number] }
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
   /** 脱出時間の図（文書 3 の F2）の平面を押した（札に、その点の回数を出す） */
@@ -277,7 +280,7 @@ type PlotObject = { isLimit?: boolean; faint?: boolean } & (
       /** 曲率の色分け（0 を中心にした発散型の色の対応表で塗る。計画 N2） */
       diverging: boolean
       /** 伝達関数（表示範囲の箱。group の子）と、その材質の値 */
-      volume: { box: THREE.Mesh; u: VolumeUniforms; look: VolumeLook; depth: number; mesh: NonNullable<MeshData['volume']>; grains: THREE.Mesh | null; shells?: number[] } | null
+      volume: { box: THREE.Mesh; u: VolumeUniforms; look: VolumeLook | 'sight'; sheets?: THREE.Mesh; depth: number; mesh: NonNullable<MeshData['volume']>; grains: THREE.Mesh | null; shells?: number[] } | null
       /** 2D の z = f(x, y) の塗り分け（MeshData.heat。格子用の座標の 3 つ目が値） */
       heat: boolean
       /**
@@ -1740,7 +1743,10 @@ export class Viewer {
       // 当たったかは曲線・点・注目する点だけ（平面を覆う脱出時間の図・2D の面はどこを押しても当たるので、何も無い所と同じ。#279）
       const area = !!r && r.poi === undefined && this.plots.get(r.id)?.kind === 'surface'
       if (q) this.onFlatPress?.([q[0], q[1], 0], this.pixelSizeAt([q[0], q[1], 0]), this.viewSpan(), e.pointerType === 'touch', pressHit(r, area))
-      this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}) })
+      // 値の図を押した: その視線も知らせる（霧・合計などの、当たる面の無い図では、視線だけ）
+      const sight = r && r.value === undefined ? null : this.sightAt(e.clientX, e.clientY, r?.id)
+      const hit: PickResult | null = r ?? (sight && { id: sight.id, point: sight.eye })
+      this.onPick?.(hit && { ...hit, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}), ...(sight ? { sight: { eye: sight.eye, dir: sight.dir } } : {}) })
     }
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', () => {
@@ -1866,7 +1872,7 @@ export class Viewer {
   private volumeHit(ray: THREE.Ray, shown: (id: number) => boolean): { id: number; point: THREE.Vector3; value: number; t: number } | null {
     let best: { id: number; point: THREE.Vector3; value: number; t: number } | null = null
     for (const [id, p] of this.plots) {
-      if (p.kind !== 'surface' || !p.volume || p.volume.look === 'fog' || !shown(id)) continue
+      if (p.kind !== 'surface' || !p.volume || p.volume.look === 'fog' || p.volume.look === 'sight' || !shown(id)) continue
       const v = p.volume
       const r = v.u.uRange.value
       const hit = v.look === 'cut' || v.look === 'slices' ? solidHit(ray, v.u, v.mesh) : v.look === 'shells' ? levelHit(ray, v.u, v.mesh) : v.grains ? grainHit(ray, v.grains.userData.grains as Grains, [r.x, r.y]) : null
@@ -7974,9 +7980,13 @@ export class Viewer {
     const p = this.plots.get(id)
     const style = this.styles.get(id)
     if (p?.kind !== 'surface' || !style) return null
+    // 不等式の領域の霧は、奥行きをまとめる見せ方（通る長さ・深さ）のときだけ、色が数を表す
+    if (p.volume && p.volume.u.uRegion.value > 0.5) return filmScale(p.volume.u)
     const g = p.grid
     const more = { ...(style.valueColors ? { colors: style.valueColors } : {}), ...(style.bands ? { bands: style.bands } : {}) }
     if (p.volume && p.volume.u.uRegion.value < 0.5 && p.volume.u.uComplex.value < 0.5 && !(p.paint && this.flat)) {
+      const film = filmScale(p.volume.u)
+      if (film) return film
       const r = p.volume.u.uRange.value
       return { range: [r.x, r.y], map: p.volume.look === 'fog' ? (style.hidden?.colormap ?? 'viridis') : this.solidMap(style, r), ...(style.valueColors ? { colors: style.valueColors } : {}), ...(p.volume.look !== 'fog' && style.bands ? { bands: style.bands } : {}), ...(p.volume.look === 'shells' && p.volume.shells?.length ? { shells: p.volume.shells, ...(p.volume.u.uUneven.value > 0.5 ? { places: Array.from(p.volume.u.uShellPlaces.value.subarray(0, p.volume.shells.length)) } : {}) } : {}) }
     }
@@ -8078,6 +8088,8 @@ export class Viewer {
       ;(p.volume.box.material as THREE.Material).dispose()
       p.group.remove(p.volume.box)
       this.dropGrains(p, p.volume)
+      this.dropSheets(p, p.volume)
+      dropFilm(p.volume.u)
       p.volume = null
     }
     const v = mesh.volume
@@ -8134,10 +8146,10 @@ export class Viewer {
     geo.clearGroups()
     geo.setDrawRange(0, front.length)
     const now = this.styles.get(this.idOf(p))
-    const look: VolumeLook = now && u.uRegion.value < 0.5 ? volumeLookOf(now) : 'fog'
+    const look = now && this.filmNow(p, u, v, now) ? 'sight' : now && u.uRegion.value < 0.5 ? volumeLookOf(now) : 'fog'
     const box = new THREE.Mesh(geo, this.lookMaterial(u, now ? look : 'fog', now?.opacity ?? 1))
     box.raycast = () => {} // 視点の操作の「カーソルの下の図形」には使わない
-    box.renderOrder = 1 // 半透明の面より後に重ねる
+    box.renderOrder = look === 'sight' ? -1 : 1 // 半透明の面より後に重ねる（奥行きをまとめた図は、箱の向こう側の面に写したものなので先に）
     // ふだんは箱の表の面を描く（中の不透明な図形より手前に霧を重ねる）。視点が箱の中（か、表の面が近くの切り捨ての面で
     // 切られるほど近く）に入ると表の面が画面に無くなり、霧が消えるので、そのときは裏の面を描く（光線は視点から進める）。
     // 材質の side を替えると three.js がシェーダーを組み立て直し、中へ寄った瞬間に 1.4 秒止まる。頂点の並びを裏返した三角形で描く
@@ -8153,6 +8165,7 @@ export class Viewer {
     }
     p.volume = { box, u, look, depth: now?.cutDepth ?? CUT_DEPTH, mesh: v, grains: null }
     this.applyVolumeCut(p)
+    this.placeSheetsOf(p, p.volume)
     const style = this.styles.get(this.idOf(p))
     if (style) applyVolumeStyle(u, hiddenOf(style.hidden, style.valueSign), new THREE.Color(style.color), style.opacity, mesh.valuePaint === true)
     // シェーダーのコンパイルは裏で行い（KHR_parallel_shader_compile。無い環境ではその場で）、終わってから箱を見せる。
@@ -8178,16 +8191,21 @@ export class Viewer {
     v.u.uBandStep.value = style.bands ? bandStep(r.x, r.y, style.bands) : 0
     this.setShells(p, v, [r.x, r.y])
     v.depth = style.cutDepth ?? CUT_DEPTH
-    const want = v.u.uRegion.value < 0.5 ? volumeLookOf(style) : 'fog'
+    const want = this.filmNow(p, v.u, v.mesh, style) ? 'sight' : v.u.uRegion.value < 0.5 ? volumeLookOf(style) : 'fog'
     if (want === 'slices') {
       const [a, b] = [v.u.uBoxMin.value, v.u.uBoxMax.value]
       if (placeSheets(v.u, crossOf(style.view, { xmin: a.x, xmax: b.x, ymin: a.y, ymax: b.y, zmin: a.z, zmax: b.z }))) (v.box.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
     } else v.u.uPlanes.value = 0
     // 0 をはさむ F の値・被積分関数は、0 が白の正負の色（配色を選んでいれば、それ）
-    if (want !== 'fog' && !style.valueColors) v.u.uColormap.value = COLORMAP_INDEX[this.solidMap(style, r)]
+    if (want !== 'fog' && want !== 'sight' && !style.valueColors) v.u.uColormap.value = COLORMAP_INDEX[this.solidMap(style, r)]
     if (want === 'grains') this.showGrains(p, v, style)
     else if (v.grains) v.grains.visible = false
     v.box.visible = want !== 'grains' || !v.grains
+    v.box.renderOrder = want === 'sight' ? -1 : 1
+    this.placeSheetsOf(p, v)
+    if (v.sheets && want === 'cut') v.box.visible = false
+    // 断面の色が、手前の殻・霧と混ざりすぎないように
+    if (v.sheets && (want === 'shells' || want === 'fog')) v.u.uOpacity.value *= 0.3
     const old = v.box.material as THREE.ShaderMaterial
     if (want === v.look && (want === 'cut' || want === 'slices')) {
       const clear = style.opacity < 1 || v.u.uEdge.value > 0.5
@@ -8238,7 +8256,8 @@ export class Viewer {
     v.u.uShellCount.value = Math.min(16, levels.length)
   }
 
-  private lookMaterial(u: VolumeUniforms, look: VolumeLook, opacity: number) {
+  private lookMaterial(u: VolumeUniforms, look: VolumeLook | 'sight', opacity: number) {
+    if (look === 'sight') return filmMaterial(u)
     return look === 'cut' || look === 'slices' ? createSolidMaterial(u, opacity) : look === 'shells' ? createShellMaterial(u) : createVolumeMaterial(u)
   }
 
@@ -8268,6 +8287,68 @@ export class Viewer {
       p.group.add(v.grains)
     }
     v.grains.visible = true
+  }
+
+  // ---- 奥行きの読み方（sight.ts・sightLayer.ts） ----
+  /** 奥行きをまとめる見せ方なら、その材質の値を今の設定にして true */
+  private filmNow(p: PlotObject, u: VolumeUniforms, mesh: NonNullable<MeshData['volume']>, style: PlotStyle): boolean {
+    const d = this.domain
+    return !!d && filmStyle(u, mesh, style, new THREE.Vector3(d.xmin, d.ymin, d.zmin), new THREE.Vector3(d.xmax, d.ymax, d.zmax), this.sightMasks.get(this.idOf(p)) ?? null)
+  }
+  /** 行の id → 表示範囲の形の縁までの距離 */
+  private sightMasks = new Map<number, Mask>()
+  setSightMask(id: number, mask: Mask | null) {
+    if (mask) this.sightMasks.set(id, mask)
+    else if (!this.sightMasks.delete(id)) return
+    const style = this.styles.get(id)
+    if (style) this.setStyle(id, style)
+  }
+  /** 押した視線の途中の点を通る 3 枚の断面（行の id → 点） */
+  private sheetsAt = new Map<number, [number, number, number]>()
+  setSheets(id: number, at: [number, number, number] | null) {
+    const had = this.sheetsAt.has(id)
+    if (at) this.sheetsAt.set(id, at)
+    else if (!this.sheetsAt.delete(id)) return
+    const [p, style] = [this.plots.get(id), this.styles.get(id)]
+    if (p?.kind !== 'surface' || !p.volume) return
+    if (had === !!at) this.placeSheetsOf(p, p.volume)
+    else if (style) this.setStyle(id, style)
+    this.dirty = true
+  }
+  private placeSheetsOf(p: PlotObject, v: NonNullable<Extract<PlotObject, { kind: 'surface' }>['volume']>) {
+    if (p.kind !== 'surface') return
+    const at = v.u.uRegion.value < 0.5 ? this.sheetsAt.get(this.idOf(p)) : undefined
+    if (!at) return this.dropSheets(p, v)
+    if (v.sheets && !sheetFits(v.sheets, v.u)) this.dropSheets(p, v)
+    if (v.sheets) return moveSheets(v.sheets, at)
+    v.sheets = sheetMesh(v.u, v.box, at)
+    p.group.add(v.sheets)
+  }
+  private dropSheets(p: PlotObject, v: { sheets?: THREE.Mesh }) {
+    if (!v.sheets || p.kind !== 'surface') return
+    ;(v.sheets.material as THREE.Material).dispose()
+    p.group.remove(v.sheets)
+    v.sheets = undefined
+  }
+  /** 画面の点の視線が通る値の図と、視点・向き。id があればその行、無ければ、押して当たる面の無い図（霧・奥行きをまとめた図）。値が複素数の図は除く */
+  private sightAt(clientX: number, clientY: number, id?: number): { id: number; eye: [number, number, number]; dir: [number, number, number] } | null {
+    if (this.flat) return null
+    const { ray } = this.rayAt(clientX, clientY)
+    let best: { id: number; t: number } | null = null
+    for (const [k, p] of this.plots) {
+      if (p.kind !== 'surface' || !p.volume || p.volume.u.uComplex.value > 0.5 || !mainPlotVisible(p, this.styles.get(k)) || this.lifted(k)) continue
+      if (id === undefined ? p.volume.look !== 'fog' && p.volume.look !== 'sight' : k !== id) continue
+      const { u } = p.volume
+      const at = ray.intersectBox(new THREE.Box3(u.uRayMin.value, u.uRayMax.value), new THREE.Vector3())
+      const t = at ? at.distanceTo(ray.origin) : Infinity
+      if (t < (best?.t ?? Infinity)) best = { id: k, t }
+    }
+    return best && { id: best.id, eye: ray.origin.toArray(), dir: ray.direction.toArray() }
+  }
+  /** 今の切り口で残した側（n·p + c ≥ 0）。切っていなければ null */
+  keptHalf(): [number, number, number, number] | null {
+    const c = this.cutPlane
+    return c && [c.normal.x, c.normal.y, c.normal.z, c.constant]
   }
 
   /** 伝達関数の箱に、切り口の平面を渡す */
@@ -9805,7 +9886,11 @@ export class Viewer {
         if (!p.stencil || (o !== p.stencil.inc && o !== p.stencil.dec)) o.geometry.dispose()
         this.retired.push(o.material as THREE.Material)
       }
-      if (p.volume) this.dropGrains(p, p.volume)
+      if (p.volume) {
+        this.dropGrains(p, p.volume)
+        this.dropSheets(p, p.volume)
+        dropFilm(p.volume.u)
+      }
       p.volume?.u.uTex.value.dispose()
       disposeGeometry(p.geo) // 粗い版を描いている最中でも、両方の版を捨てる
       this.root.remove(p.group)
