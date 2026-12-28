@@ -184,7 +184,9 @@ impl Frame {
         // `row.view` は、見えている範囲の 1.5 倍
         let k = if row.flat { 2 } else { 4 };
         let tall = (row.view[k + 1] - row.view[k]) / if row.flat { 1.5 } else { 1.0 };
-        Frame { step: (0.2 * tall).min(0.42 * tall / (levels.max(2) - 1) as f64), px: crate::views::numbers::pixel(row) }
+        // 3D では、いちばん下の段の名前も箱の中に入れる（箱の外は切り取られる）
+        let deep = if row.flat { 0.42 } else { 0.34 };
+        Frame { step: (0.2 * tall).min(deep * tall / (levels.max(2) - 1) as f64), px: crate::views::numbers::pixel(row) }
     }
 }
 

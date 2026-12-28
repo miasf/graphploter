@@ -1394,6 +1394,7 @@ graphploter/
             ├── samples/derivatives.ts 微分の種類のサンプル 3 個と、2 変数の汎関数のサンプル 1 個（文書 41 の CG2・CG9。旧い欄「極限」の終わりへ）
             ├── samples/views/linearTheorems.ts 線型代数の定理のつながりのサンプル 5 個（文書 37 の LN8。旧い欄「ベクトル・行列」の終わりへ）
             ├── samples/views/matrixIntegral.ts 値が行列の積分・積の積分のサンプル 3 個（文書 41 の CG6。旧い欄「ベクトル・行列」の終わりへ）
+            ├── samples/views/fibres.ts 像の 1 点に来る元の点のサンプル 4 個（有限の写像・関係の合成・集合の漸化式・密度。`core/src/views/fibres.rs`）
             ├── samples/views/chance.ts 条件つきの平均・確率微分方程式のサンプル 5 個（文書 36 の RG1）と、確率積分のサンプル 4 個（文書 41 の CG5・CG9）
             ├── samples/numerics.ts    欄「数値計算と信号」
             ├── samples/knots.ts       欄「結び目と絡み目」
@@ -4635,6 +4636,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
       番号は $\sum_{x:\,g(x)=y}$ とも書ける
     - **そのほか**: 像の上のいちばん大きい個数 $\max_{y\in g(X)}\lvert\{x\in X\mid g(x)=y\}\rvert$、逆の関係と合成の組の個数 $\lvert R^{-1}\circ R\rvert$、
       関係どうしの等しさ $R\circ R=R$・$R=R^{-1}$（同値関係・対称の確かめ）も読む。$n(y)=\sum_{x\in X,\,g(x)=y}1$ のグラフは、番号 x と座標 x を混ぜない。
+      複素数の番号 $\sum_{z\in\mathbb C,\,z^2+1=0}1$・$\sum_{z\in h^{-1}(\{8\})}1$（$h(z)=z^3$）は根の全部。折り返しの値での密度 $f_Y(0)$（$Y=X^2$）は、近づくと限りなく大きくなるので 1 点の値を出さない。
       範囲が実数の全部で等式の無い $\sum_{x\in\mathbb R,\,x^2\le4}1$ は、無限個なので値を出さない（整数を数えるなら $x\in\mathbb Z$ と書く）
   **写像の宣言**（文書 42 の ST3。`core/src/views/mappings.rs`。サンプルは「写像の行き先と数え上げ」。キーは「集合」の頁の f:A→B の長押し）:
   - `f\colon X\to Y` だけの行は、別の行の決まり（$f(x)=\dots$・場合分け・矢印の写像・`f=\{(1,0),(2,1)\}`・`f(1)=0,\ f(2)=1`）を読み、値が $Y$ に入るか・単射か・全射かを、
