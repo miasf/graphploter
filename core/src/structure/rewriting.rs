@@ -7,12 +7,14 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use super::models::{Equation, Tree};
+use super::models::{Equation, Goal, Model, Shape, Tree};
 
 /// 処理する等式の数・重なりの大きさ・書きかえの回数の上限
 const MOST_RULES: usize = 160;
 const MOST_SIZE: usize = 26;
 const MOST_STEPS: usize = 1_000_000;
+/// ∃ に入れる項のうち、書きかえで確かめてみる数
+const MOST_TRIES: usize = 4;
 
 type Put = BTreeMap<usize, Tree>;
 
@@ -20,8 +22,8 @@ fn put(t: &Tree, s: &Put) -> Tree {
     match t {
         Tree::Var(v) => s.get(v).map_or(Tree::Var(*v), |t| put(t, s)),
         Tree::Const(c) => Tree::Const(*c),
-        Tree::Op(l, r) => Tree::Op(Box::new(put(l, s)), Box::new(put(r, s))),
-        Tree::Inv(t) => Tree::Inv(Box::new(put(t, s))),
+        Tree::Op(k, l, r) => Tree::Op(*k, Box::new(put(l, s)), Box::new(put(r, s))),
+        Tree::Inv(k, t) => Tree::Inv(*k, Box::new(put(t, s))),
     }
 }
 
@@ -29,8 +31,8 @@ fn occurs(v: usize, t: &Tree, s: &Put) -> bool {
     match t {
         Tree::Var(w) => *w == v || s.get(w).is_some_and(|t| occurs(v, t, s)),
         Tree::Const(_) => false,
-        Tree::Op(l, r) => occurs(v, l, s) || occurs(v, r, s),
-        Tree::Inv(t) => occurs(v, t, s),
+        Tree::Op(_, l, r) => occurs(v, l, s) || occurs(v, r, s),
+        Tree::Inv(_, t) => occurs(v, t, s),
     }
 }
 
@@ -56,8 +58,8 @@ fn unify(a: &Tree, b: &Tree, s: &mut Put) -> bool {
             true
         }
         (Tree::Const(a), Tree::Const(b)) => a == b,
-        (Tree::Op(a, b), Tree::Op(c, d)) => unify(a, c, s) && unify(b, d, s),
-        (Tree::Inv(a), Tree::Inv(b)) => unify(a, b, s),
+        (Tree::Op(j, a, b), Tree::Op(k, c, d)) => j == k && unify(a, c, s) && unify(b, d, s),
+        (Tree::Inv(j, a), Tree::Inv(k, b)) => j == k && unify(a, b, s),
         _ => false,
     }
 }
@@ -73,8 +75,8 @@ fn fit(p: &Tree, t: &Tree, s: &mut Put) -> bool {
             }
         },
         (Tree::Const(a), Tree::Const(b)) => a == b,
-        (Tree::Op(a, b), Tree::Op(c, d)) => fit(a, c, s) && fit(b, d, s),
-        (Tree::Inv(a), Tree::Inv(b)) => fit(a, b, s),
+        (Tree::Op(j, a, b), Tree::Op(k, c, d)) => j == k && fit(a, c, s) && fit(b, d, s),
+        (Tree::Inv(j, a), Tree::Inv(k, b)) => j == k && fit(a, b, s),
         _ => false,
     }
 }
@@ -88,20 +90,20 @@ fn counts(t: &Tree, out: &mut BTreeMap<usize, i32>, by: i32) {
     match t {
         Tree::Var(v) => *out.entry(*v).or_insert(0) += by,
         Tree::Const(_) => {}
-        Tree::Op(l, r) => {
+        Tree::Op(_, l, r) => {
             counts(l, out, by);
             counts(r, out, by);
         }
-        Tree::Inv(t) => counts(t, out, by),
+        Tree::Inv(_, t) => counts(t, out, by),
     }
 }
 
-/// 重さ: $^{-1}$ は 0（いちばん強い記号）、ほかは 1
+/// 重さ: 0 番の関数（$^{-1}$）は 0（いちばん強い記号）、ほかは 1
 fn weight(t: &Tree) -> i64 {
     match t {
         Tree::Var(_) | Tree::Const(_) => 1,
-        Tree::Op(l, r) => 1 + weight(l) + weight(r),
-        Tree::Inv(t) => weight(t),
+        Tree::Op(_, l, r) => 1 + weight(l) + weight(r),
+        Tree::Inv(k, t) => weight(t) + i64::from(*k > 0),
     }
 }
 
@@ -121,15 +123,16 @@ fn larger(a: &Tree, b: &Tree) -> bool {
     let rank = |t: &Tree| match t {
         Tree::Var(_) => 0,
         Tree::Const(c) => 1 + *c,
-        Tree::Op(..) => usize::MAX - 1,
-        Tree::Inv(_) => usize::MAX,
+        Tree::Op(k, ..) => usize::MAX / 4 + *k,
+        // 0 番がいちばん強い
+        Tree::Inv(k, _) => usize::MAX - *k,
     };
     match (a, b) {
         // (…(x^{-1})…)^{-1} は x より大きい
-        (Tree::Inv(_), Tree::Var(_)) => true,
+        (Tree::Inv(..), Tree::Var(_)) => true,
         (_, Tree::Var(_)) | (Tree::Var(_), _) => false,
-        (Tree::Inv(a), Tree::Inv(b)) => larger(a, b),
-        (Tree::Op(a, b), Tree::Op(c, d)) => larger(a, c) || a == c && larger(b, d),
+        (Tree::Inv(j, a), Tree::Inv(k, b)) if j == k => larger(a, b),
+        (Tree::Op(j, a, b), Tree::Op(k, c, d)) if j == k => larger(a, c) || a == c && larger(b, d),
         _ => rank(a) > rank(b),
     }
 }
@@ -175,8 +178,8 @@ impl Prover {
     /// これ以上書きかえられない形
     fn normal(&mut self, t: &Tree) -> Tree {
         let mut t = match t {
-            Tree::Op(l, r) => Tree::Op(Box::new(self.normal(l)), Box::new(self.normal(r))),
-            Tree::Inv(x) => Tree::Inv(Box::new(self.normal(x))),
+            Tree::Op(k, l, r) => Tree::Op(*k, Box::new(self.normal(l)), Box::new(self.normal(r))),
+            Tree::Inv(k, x) => Tree::Inv(*k, Box::new(self.normal(x))),
             t => t.clone(),
         };
         if self.steps < MOST_STEPS {
@@ -199,11 +202,11 @@ fn renamed(a: &Tree, b: &Tree, from: usize) -> (Tree, Tree) {
                 }
             }
             Tree::Const(_) => {}
-            Tree::Op(l, r) => {
+            Tree::Op(_, l, r) => {
                 walk(l, out);
                 walk(r, out);
             }
-            Tree::Inv(t) => walk(t, out),
+            Tree::Inv(_, t) => walk(t, out),
         }
     }
     walk(a, &mut names);
@@ -219,11 +222,11 @@ fn parts(t: &Tree, whole: &dyn Fn(Tree) -> Tree, f: &mut dyn FnMut(&Tree, &dyn F
     }
     f(t, whole);
     match t {
-        Tree::Op(l, r) => {
-            parts(l, &|x| whole(Tree::Op(Box::new(x), r.clone())), f);
-            parts(r, &|x| whole(Tree::Op(l.clone(), Box::new(x))), f);
+        Tree::Op(k, l, r) => {
+            parts(l, &|x| whole(Tree::Op(*k, Box::new(x), r.clone())), f);
+            parts(r, &|x| whole(Tree::Op(*k, l.clone(), Box::new(x))), f);
         }
-        Tree::Inv(x) => parts(x, &|x| whole(Tree::Inv(Box::new(x))), f),
+        Tree::Inv(k, x) => parts(x, &|x| whole(Tree::Inv(*k, Box::new(x))), f),
         _ => {}
     }
 }
@@ -249,22 +252,91 @@ fn overlaps(a: &Rule, b: &Rule, out: &mut Vec<(Tree, Tree)>) {
     }
 }
 
-/// `laws` から `goal` が出るか。出ると示せたら、途中で使った等式（公理そのものを除く）。`consts`: 公理の定数の数
-pub(crate) fn proved(consts: usize, laws: &[Equation], goal: &Equation) -> Option<Vec<Equation>> {
-    let ground = |t: &Tree| t.put(&|v| Tree::Const(consts + v));
-    let (gl, gr) = (ground(&goal.left), ground(&goal.right));
+/// `laws` から `goal` が出るか。出ると示せたら、途中で使った等式（公理そのものを除く）と、∃ に入れた項（`shape` の後ろに、頭の ∀ の変数を定数として並べた番号）。
+///
+/// 前提は、頭の ∀ の変数を動かない定数にして、公理に足す。条件つきの公理は使わない（使わなくても、出た等式は正しい）
+pub(crate) fn proved(shape: Shape, laws: &[Equation], goal: &Goal) -> Option<(Vec<Equation>, Vec<Tree>)> {
+    let (given, all) = goal.fixed(shape.consts);
+    if given.iter().any(|e| !e.given.is_empty()) {
+        return None;
+    }
+    let laws: Vec<Equation> = laws.iter().filter(|e| e.given.is_empty()).cloned().chain(given).collect();
+    let consts = shape.consts + goal.vars;
+    let ground = |all: &[(Tree, Tree)], put: &dyn Fn(usize) -> Tree| all.iter().map(|(l, r)| (l.put(put), r.put(put))).collect::<Vec<_>>();
+    if goal.rest.is_empty() {
+        return equal(&laws, &all).map(|v| (v, Vec::new()));
+    }
+    // ∃x… ∀y…: x に入れる項を、小さい表で確かめてから
+    let chosen = goal.rest.iter().take_while(|every| !**every).count();
+    if chosen == 0 || goal.rest[chosen..].iter().any(|every| !every) {
+        return None;
+    }
+    let shape = Shape { consts, ..shape };
+    let models: Vec<Model> = (1..=3).flat_map(|n| super::models::all(n, shape, &laws, 200_000).0.into_iter().take(40)).collect();
+    let terms = small_terms(shape);
+    let mut tried = 0;
+    let mut at = vec![0; chosen];
+    loop {
+        let pick: Vec<Tree> = at.iter().map(|k| terms.get(*k).cloned()).collect::<Option<_>>()?;
+        let put = |v: usize| pick.get(v).cloned().unwrap_or_else(|| Tree::Var(v - chosen));
+        let filled = ground(&all, &put);
+        let every = goal.rest.len() - chosen;
+        if models.iter().all(|m| m.agrees(&filled, every)) {
+            // y は、新しい定数
+            let fixed = ground(&filled, &|v| Tree::Const(consts + v));
+            if let Some(v) = equal(&laws, &fixed) {
+                return Some((v, pick));
+            }
+            tried += 1;
+            if tried >= MOST_TRIES {
+                return None;
+            }
+        }
+        let k = at.iter().rposition(|k| k + 1 < terms.len())?;
+        at[k] += 1;
+        at[k + 1..].fill(0);
+        if chosen > 1 && at[0] > 40 {
+            return None;
+        }
+    }
+}
+
+/// ∃ に入れてみる項: 定数と、記号を 2 つまで重ねたもの（小さい順）
+fn small_terms(shape: Shape) -> Vec<Tree> {
+    let first: Vec<Tree> = (0..shape.consts).map(Tree::Const).collect();
+    let grown = |a: &[Tree], b: &[Tree]| -> Vec<Tree> {
+        let one = a.iter().flat_map(|t| (0..shape.unary).map(move |k| Tree::Inv(k, Box::new(t.clone()))));
+        let two = a.iter().flat_map(|l| b.iter().map(move |r| (l, r))).flat_map(|(l, r)| (0..shape.ops).flat_map(move |k| [Tree::Op(k, Box::new(l.clone()), Box::new(r.clone())), Tree::Op(k, Box::new(r.clone()), Box::new(l.clone()))]));
+        one.chain(two).collect()
+    };
+    let second = grown(&first, &first);
+    let third = grown(&second, &first);
+    let mut out: Vec<Tree> = Vec::new();
+    for t in first.into_iter().chain(second).chain(third) {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+        if out.len() >= 400 {
+            break;
+        }
+    }
+    out
+}
+
+/// 変数の無い等式 `goals` の全部が、`laws` から出るか
+fn equal(laws: &[Equation], goals: &[(Tree, Tree)]) -> Option<Vec<Equation>> {
     let mut p = Prover { rules: Vec::new(), steps: 0, used: None };
     let mut waiting: Vec<(Tree, Tree)> = laws.iter().map(|e| renamed(&e.left, &e.right, 0)).collect();
     for _ in 0..MOST_RULES {
         p.used = Some(Vec::new());
-        let done = p.normal(&gl) == p.normal(&gr);
+        let done = goals.iter().all(|(l, r)| p.normal(l) == p.normal(r));
         let used = p.used.take().unwrap_or_default();
         if done {
             let mut out: Vec<Equation> = Vec::new();
             for r in used {
                 let (left, right) = renamed(&r.left, &r.right, 0);
                 let vars = 1 + top(&left).max(top(&right));
-                let e = Equation { left, right, vars: vars as usize };
+                let e = Equation { left, right, vars: vars as usize, given: Vec::new() };
                 let same = |l: &Equation| {
                     let (a, b) = renamed(&l.left, &l.right, 0);
                     let (c, d) = renamed(&l.right, &l.left, 0);
@@ -325,8 +397,8 @@ fn top(t: &Tree) -> i64 {
     match t {
         Tree::Var(v) => *v as i64,
         Tree::Const(_) => -1,
-        Tree::Op(l, r) => top(l).max(top(r)),
-        Tree::Inv(t) => top(t),
+        Tree::Op(_, l, r) => top(l).max(top(r)),
+        Tree::Inv(_, t) => top(t),
     }
 }
 
@@ -338,13 +410,17 @@ mod tests {
         Tree::Var(k)
     }
     fn op(l: Tree, r: Tree) -> Tree {
-        Tree::Op(Box::new(l), Box::new(r))
+        Tree::Op(0, Box::new(l), Box::new(r))
     }
     fn inv(t: Tree) -> Tree {
-        Tree::Inv(Box::new(t))
+        Tree::Inv(0, Box::new(t))
     }
     fn eq(left: Tree, right: Tree, vars: usize) -> Equation {
-        Equation { left, right, vars }
+        Equation { left, right, vars, given: Vec::new() }
+    }
+    fn shown(consts: usize, laws: &[Equation], e: &Equation) -> Option<Vec<Equation>> {
+        let goal = Goal { vars: e.vars, all: vec![(e.left.clone(), e.right.clone())], ..Goal::default() };
+        proved(Shape { consts, unary: 1, ops: 1 }, laws, &goal).map(|p| p.0)
     }
     const E: Tree = Tree::Const(0);
     fn group() -> Vec<Equation> {
@@ -356,18 +432,18 @@ mod tests {
     fn right_axioms_give_the_left_ones() {
         let g = group();
         for goal in [eq(op(E, v(0)), v(0), 1), eq(op(inv(v(0)), v(0)), E, 1), eq(inv(inv(v(0))), v(0), 1), eq(inv(E), E, 0), eq(inv(op(v(0), v(1))), op(inv(v(1)), inv(v(0))), 2)] {
-            assert!(proved(1, &g, &goal).is_some(), "{goal:?}");
+            assert!(shown(1, &g, &goal).is_some(), "{goal:?}");
         }
     }
 
     /// 出ない等式は、示せない
     #[test]
-    fn false_statements_are_not_proved() {
+    fn false_statements_are_not_shown() {
         let g = group();
         for goal in [eq(op(v(0), v(1)), op(v(1), v(0)), 2), eq(op(v(0), v(0)), v(0), 1), eq(v(0), v(1), 2), eq(inv(v(0)), v(0), 1)] {
-            assert!(proved(1, &g, &goal).is_none(), "{goal:?}");
+            assert!(shown(1, &g, &goal).is_none(), "{goal:?}");
         }
-        assert!(proved(1, &g[..2], &eq(op(E, v(0)), v(0), 1)).is_none());
+        assert!(shown(1, &g[..2], &eq(op(E, v(0)), v(0), 1)).is_none());
     }
 
     /// どの元も自分が逆元の群は、交換できる。交換と結合からは、並べ替えた 3 つの積も等しい
@@ -375,9 +451,38 @@ mod tests {
     fn commutativity_from_squares() {
         let mut g = group();
         g.push(eq(op(v(0), v(0)), E, 1));
-        assert!(proved(1, &g, &eq(op(v(0), v(1)), op(v(1), v(0)), 2)).is_some());
+        assert!(shown(1, &g, &eq(op(v(0), v(1)), op(v(1), v(0)), 2)).is_some());
         let c = [group()[0].clone(), eq(op(v(0), v(1)), op(v(1), v(0)), 2)];
-        assert!(proved(0, &c, &eq(op(op(v(0), v(1)), v(2)), op(op(v(2), v(1)), v(0)), 3)).is_some());
-        assert!(proved(0, &c, &eq(op(op(v(0), v(1)), v(2)), op(op(v(2), v(1)), v(1)), 3)).is_none());
+        assert!(shown(0, &c, &eq(op(op(v(0), v(1)), v(2)), op(op(v(2), v(1)), v(0)), 3)).is_some());
+        assert!(shown(0, &c, &eq(op(op(v(0), v(1)), v(2)), op(op(v(2), v(1)), v(1)), 3)).is_none());
+    }
+
+    /// 前提のある文（a⋆b = a⋆c なら b = c）と、∃ のある文（a⋆x = b の解がある）
+    #[test]
+    fn conditions_and_solutions() {
+        let one = Shape { consts: 1, unary: 1, ops: 1 };
+        let g = group();
+        let cancel = Goal { vars: 3, given: vec![eq(op(v(0), v(1)), op(v(0), v(2)), 3)], all: vec![(v(1), v(2))], ..Goal::default() };
+        assert!(proved(one, &g, &cancel).is_some());
+        assert!(proved(one, &g[..2], &cancel).is_none());
+        let solve = Goal { vars: 2, rest: vec![false], all: vec![(op(v(0), v(2)), v(1))], ..Goal::default() };
+        let (_, put) = proved(one, &g, &solve).unwrap();
+        // x = a⁻¹ ⋆ b（a・b は 1・2 番の定数）
+        assert_eq!(put, [op(inv(Tree::Const(1)), Tree::Const(2))]);
+        assert!(proved(one, &g[..2], &solve).is_none());
+    }
+
+    /// 環: 分配と、和の群から、0 を掛けると 0
+    #[test]
+    fn zero_times_anything() {
+        let on = |k: usize, l: Tree, r: Tree| Tree::Op(k, Box::new(l), Box::new(r));
+        let mut laws = group();
+        laws.push(eq(op(v(0), v(1)), op(v(1), v(0)), 2));
+        laws.push(eq(on(1, v(0), op(v(1), v(2))), op(on(1, v(0), v(1)), on(1, v(0), v(2))), 3));
+        let two = Shape { consts: 1, unary: 1, ops: 2 };
+        let goal = |l: Tree, r: Tree| Goal { vars: 2, all: vec![(l, r)], ..Goal::default() };
+        assert!(proved(two, &laws, &goal(on(1, v(0), E), E)).is_some());
+        assert!(proved(two, &laws, &goal(on(1, v(0), inv(v(1))), inv(on(1, v(0), v(1))))).is_some());
+        assert!(proved(two, &laws, &goal(on(1, E, v(0)), E)).is_none());
     }
 }

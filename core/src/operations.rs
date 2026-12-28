@@ -22,6 +22,9 @@
 //! 宣言と使う所の両方をそれに替える。だから、同じ $\star$ でも $\star_G$ と $\star_H$ は別の演算になり、1 つの式の中で混ぜられる。
 //! $+$・$\cdot$ などは、添字の付いたものだけが替わる（添字なしの $3+4$ はいつも 7）。
 
+pub(crate) mod entries;
+pub(crate) mod exponents;
+
 use std::cell::RefCell;
 
 use crate::eval::Params;
@@ -120,11 +123,102 @@ struct Told {
     /// そろえた後の宣言の行と、その説明
     line: String,
     what: String,
+    /// 引数の文字・決まりの式（中の演算は、呼び出しに直してある）と、集合・行列・関数・組も受ける演算か
+    rule: Option<(Vec<Vec<String>>, String)>,
+    general: bool,
+    /// 宣言した台 $A\times B\to C$ と、値を計算する関数の名前
+    on: Option<[String; 3]>,
+    call: String,
+}
+
+thread_local! {
+    /// 記号のまま `algebra` に渡す演算（⋆ など）の分
+    static PLAIN: RefCell<Vec<(char, Told)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn told<T>(c: char, f: impl FnOnce(&Told) -> Option<T>) -> Option<T> {
+    if is_own(c) {
+        return SHOWN.with(|s| s.borrow().get((c as u32 - FIRST) as usize).and_then(f));
+    }
+    PLAIN.with(|p| p.borrow().iter().find(|x| x.0 == c).and_then(|x| f(&x.1)))
+}
+
+/// 集合・行列・関数・組を受ける演算の、引数の文字と決まりの式
+pub(crate) fn rule(c: char) -> Option<(Vec<Vec<String>>, String)> {
+    told(c, |t| t.rule.clone().filter(|_| t.general))
+}
+
+/// 決めた演算の、引数の文字と決まりの式
+pub(crate) fn formula(c: char) -> Option<(Vec<Vec<String>>, String)> {
+    told(c, |t| t.rule.clone())
+}
+
+/// 和の強さの演算（⊕・$+_K$）か
+pub(crate) fn sums(c: char) -> bool {
+    c == '+' || told(c, |t| Some(t.page.ends_with(['⊕', '+']))).unwrap_or(false)
+}
+
+/// 演算 `c` を、台 `k` の上のものと宣言しているか
+pub(crate) fn typed_on(c: char, k: &str) -> bool {
+    told(c, |t| t.on.clone()).is_some_and(|on| on.iter().all(|s| s == k))
+}
+
+/// 画面での名前 `page` の、決めた演算
+fn paged(page: &str) -> Option<Told> {
+    let own = SHOWN.with(|s| s.borrow().iter().find(|t| t.page == page).cloned());
+    own.or_else(|| PLAIN.with(|p| p.borrow().iter().find(|x| x.1.page == page).map(|x| x.1.clone())))
+}
+
+/// 宣言した台 $A\times B\to C$ の値が、いつも C に入るか（宣言の行の説明。台を書いていなければ None）
+pub(crate) fn closure(page: &str, params: &Params) -> Option<String> {
+    let t = paged(page)?;
+    let [a, b, c] = t.on.as_ref()?;
+    let ps = &t.rule.as_ref()?.0;
+    let shown = |s: &str| crate::structure::solved::set_shown(s).trim().to_string();
+    let head = format!("{}: {} × {} → {}", t.shown, shown(a), shown(b), shown(c));
+    // 台の名前が、一覧に無い（G×G→G と書いただけ）
+    let known = |s: &str| !name(s) || crate::expand::names().iter().any(|n| n == s) || crate::expand::current_defs().get(s).is_some();
+    if ![a, b, c].iter().all(|s| known(s)) {
+        return None;
+    }
+    let body = &t.rule.as_ref()?.1;
+    // 成分ごとの集合と、値の成分
+    let split = |s: &str, n: usize| if n == 1 { Some(vec![s.to_string()]) } else { crate::structure::solved::factors(s).filter(|v| v.len() == n) };
+    let (x, y) = (ps.first()?, ps.get(1)?);
+    let (from, to) = ([split(a, x.len())?, split(b, y.len())?].concat(), split(c, x.len())?);
+    let values: Vec<String> = if to.len() == 1 { vec![body.clone()] } else { crate::views::split_args(crate::algebra::read::parens(body.trim())?)?.into_iter().map(|a| a.text).collect() };
+    if values.len() != to.len() {
+        return None;
+    }
+    let bound: String = ps.iter().flatten().zip(&from).map(|(n, s)| format!("@forall({n}∈{s}) ")).collect();
+    let inside: Vec<String> = values.iter().zip(&to).map(|(v, s)| format!("(({v})∈{s})")).collect();
+    let text = format!("{bound}{}", inside.join("∧"));
+    let plain = ps.iter().flatten().all(|n| !n.starts_with(char::is_uppercase));
+    use crate::structure::laws::{asked, Outcome};
+    Some(match asked(&text, params) {
+        Outcome::Holds(_) | Outcome::Proved => format!("{head} は演算になっています（値はいつも {} に入る）", shown(c)),
+        Outcome::Fails(at) => {
+            // 反例の値
+            let put: Vec<String> = ps.iter().flatten().filter_map(|n| at.split(", ").find_map(|p| p.strip_prefix(&format!("{} = ", crate::expand::screen_name(n))).map(|v| v.replace('−', "-")))).collect();
+            let names: Vec<&String> = ps.iter().flatten().collect();
+            let value = (put.len() == 2 && names.len() == 2).then(|| crate::algebra::substitute(body, &names, &put).and_then(|v| crate::equation::eval_constant_complex(&v, params).ok())).flatten().filter(|v| v.re.is_finite() && v.im == 0.0);
+            let value = value.map_or(String::new(), |v| format!("、{} {} {} = {}", put[0], t.shown, put[1], crate::views::table::number_text(v.re)).replace('-', "−"));
+            format!("{head} は演算になっていません（反例 {at}{value}。値が {} に入らない）", shown(c))
+        }
+        // 集合・行列・関数の演算は、決まらなければ何も言わない
+        _ if !plain => return None,
+        _ => format!("{head} の値がいつも {} に入るかは、この方法では決められません", shown(c)),
+    })
 }
 
 thread_local! {
     /// 内部の記号の順の、画面での字（終わりに、後ろに付く印 a^* の分）
     static SHOWN: RefCell<Vec<Told>> = const { RefCell::new(Vec::new()) };
+}
+
+fn forget() {
+    SHOWN.with(|s| s.borrow_mut().clear());
+    PLAIN.with(|p| p.borrow_mut().clear());
 }
 
 /// 内部の記号の、画面が行の名前に使う字
@@ -371,12 +465,15 @@ fn declaration(line: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Opt
         return None;
     }
     // もとの意味のある記号の、論理・集合の式との等式 x⊕y=(x∧¬y)∨(¬x∧y) は、恒等式の行
-    if meaning && body.contains(['∧', '∨', '¬', '∩', '∪', '∖']) {
+    if meaning && !body.trim().starts_with("@cases(") && body.contains(['∧', '∨', '¬', '∩', '∪', '∖']) {
         return None;
     }
     if claim && !letters.iter().all(|l| bound.contains(l)) {
         return None;
     }
+    let all: Vec<&String> = letters.iter().collect();
+    let joined = composed(body, &all);
+    let body = joined.as_deref().unwrap_or(body);
     Some(Found { plain: !claim && !ranged && left.trim().chars().next().is_some_and(|c| c.is_alphanumeric() || c == '('), key, left: a, right: b, body: Some(body.to_string()), claim })
 }
 
@@ -387,7 +484,9 @@ pub(crate) fn coordinate(n: &str) -> bool {
 
 /// 台の名前 `k` が、組の行 `k=(台,演算,…)` か（その添字の演算は `algebra` が読む）
 fn structured(k: &str, lines: &[&str]) -> bool {
-    lines.iter().any(|l| l.split_once('=').is_some_and(|(n, r)| n.trim() == k && r.trim().starts_with('(') && r.contains(',')))
+    // G=(⦃0,1,2⦄) は、かっこで囲んだだけの集合
+    let pair = |r: &str| r.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')')).and_then(crate::views::split_args).is_some_and(|v| v.len() > 1);
+    lines.iter().any(|l| l.split_once('=').is_some_and(|(n, r)| n.trim() == k && pair(r)))
 }
 
 /// `at` で終わる式 1 つ（後ろに印の付いた相手）の始まり
@@ -519,7 +618,47 @@ fn called(line: &str, signs: &[(char, &str)], loose: bool) -> Result<String, Str
 
 /// 文字 `n` を、後ろに括弧を付けて関数として使っているか（`f(t)`。積の `a(b+c)` は、名前が f・g・h のときだけ関数）
 fn applied(body: &str, n: &str) -> bool {
-    matches!(n, "f" | "g" | "h") && body.contains(&format!("{n}("))
+    let called = format!("{n}(");
+    if matches!(n, "f" | "g" | "h") {
+        return body.contains(&called);
+    }
+    // ほかの文字は、括弧の中に x があるときだけ u(v(x))
+    n.chars().count() == 1 && n != "x" && body.match_indices(&called).any(|(k, _)| {
+        let before = body[..k].chars().next_back();
+        let cs: Vec<char> = body[k + n.len()..].chars().collect();
+        !before.is_some_and(char::is_alphanumeric) && close(&cs, 0).is_some_and(|e| crate::generic::uses(&cs[1..e].iter().collect::<String>(), "x"))
+    })
+}
+
+/// 決まりの式の合成 `f∘g`（どちらも引数の文字）を、値の式 `f(g(x))` に
+fn composed(body: &str, letters: &[&String]) -> Option<String> {
+    let (a, b) = body.trim().split_once('∘')?;
+    let of = |t: &str| letters.iter().any(|l| *l == t.trim() && l.starts_with(char::is_lowercase)).then(|| t.trim().to_string());
+    Some(format!("{}({}(x))", of(a)?, of(b)?))
+}
+
+/// 組の文字に書いた e・i（自然対数の底・虚数単位と同じ字）$(a,b,c)\star(d,e,f)$ を、ほかの文字に
+fn plain_letters(line: &str) -> Option<String> {
+    let (l, r) = line.split_once('=')?;
+    let cs: Vec<char> = l.trim().chars().collect();
+    let first = close(&cs, 0).filter(|_| cs.first() == Some(&'('))?;
+    let (_, end) = sign_at(&cs, first + 1)?;
+    let last = close(&cs, end).filter(|e| *e + 1 == cs.len())?;
+    let inner = |a: usize, b: usize| cs[a + 1..b].iter().collect::<String>().split(',').map(|t| t.trim().to_string()).collect::<Vec<_>>();
+    let all = [inner(0, first), inner(end, last)].concat();
+    let odd: Vec<&String> = all.iter().filter(|t| matches!(t.as_str(), "e" | "i")).collect();
+    if odd.is_empty() || !all.iter().all(|t| name(t) || matches!(t.as_str(), "e" | "i")) {
+        return None;
+    }
+    let mut out = format!("{}={r}", l.trim());
+    for n in odd {
+        let new = ["h", "k", "m", "n", "s", "u", "v", "w"].into_iter().find(|c| !all.iter().any(|a| a == c) && !crate::generic::uses(&out, c))?;
+        let cs: Vec<char> = out.chars().collect();
+        let toks = tokenize(&out).ok()?;
+        let at: Vec<usize> = toks.iter().filter(|t| matches!(t.tok, Tok::Const(_)) && cs.get(t.pos).is_some_and(|c| n.starts_with(*c))).map(|t| t.pos).collect();
+        out = cs.iter().enumerate().map(|(k, c)| if at.contains(&k) { new.to_string() } else { c.to_string() }).collect();
+    }
+    Some(out)
 }
 
 /// 数でないものを受ける演算の、一般の定義の行 `名前(p,q)=…`。数だけの演算なら None
@@ -569,7 +708,11 @@ fn lifted(line: &str, calls: &[String], function: &dyn Fn(&str) -> bool, define:
             _ => {}
         }
     }
-    let at = cut?;
+    let Some(at) = cut else {
+        // 関数の値の式 u⋆v だけの行は、曲線 y=(u⋆v)(x)
+        let whole = calls.iter().any(|c| line.trim().strip_prefix(c.as_str()).is_some_and(|r| r.starts_with('(') && close(&r.chars().collect::<Vec<_>>(), 0) == Some(r.chars().count() - 1)));
+        return whole.then(|| format!("y={}(x)", line.trim()));
+    };
     let side = |t: &[char]| -> (String, bool, bool) {
         let mut t: String = t.iter().collect::<String>().trim().to_string();
         while t.starts_with('(') && close(&t.chars().collect::<Vec<_>>(), 0) == Some(t.chars().count() - 1) {
@@ -616,6 +759,20 @@ fn replaced(line: &str, own: &[Own]) -> String {
     out
 }
 
+/// 文の ∀・∃ が動く台が、どれも同じ 1 つの名前なら、それ（D3: 添字の無い ⋆ を、文字の台で決める）
+fn carrier_in(line: &str) -> Option<String> {
+    let mut out: Option<String> = None;
+    for (k, _) in line.match_indices("@forall(").chain(line.match_indices("@exists(")) {
+        let inner = line[k + 8..].split(')').next()?;
+        let g = inner.split_once('∈')?.1.trim().to_string();
+        if !name(&g) || out.as_ref().is_some_and(|o| *o != g) {
+            return None;
+        }
+        out = Some(g);
+    }
+    out
+}
+
 /// 後ろの印 `a^(∗)` を、隠れた関数の呼び出しに替える
 fn starred(line: &str, function: &str) -> String {
     let mark: Vec<char> = "^(∗)".chars().collect();
@@ -632,6 +789,20 @@ fn starred(line: &str, function: &str) -> String {
         cs.splice(a..at + 4, new);
     }
     cs.into_iter().collect()
+}
+
+/// 宣言 `@op(⋆;A×B;C)` の A・B・C
+fn typed(line: &str, key: &Key) -> Option<[String; 3]> {
+    let cs: Vec<char> = line.trim().strip_prefix("@op(").map(|_| line.trim().chars().collect())?;
+    let inner: String = cs[4..close(&cs, 3)?].iter().collect();
+    let mut parts = inner.split(';');
+    let sign: Vec<char> = parts.next()?.chars().collect();
+    sign_at(&sign, 0).filter(|s| s.0 == *key)?;
+    let (from, to) = (parts.next()?, parts.next()?);
+    let sides = crate::views::split_outside(from, '×')?;
+    let half = sides.len() / 2;
+    let join = |v: &[crate::views::Arg]| v.iter().map(|a| a.text.trim().to_string()).collect::<Vec<_>>().join("×");
+    (sides.len() % 2 == 0).then(|| [join(&sides[..half]), join(&sides[half..]), to.trim().to_string()])
 }
 
 /// 行の中の宣言の、台の書き方（`@op(⋆;A×A;C)` の C・`x,y∈A` の A・`@forall(x∈A)` の A）
@@ -764,9 +935,14 @@ const ABSTRACT: [char; 5] = ['⋆', '⋄', '⊞', '⊠', '⊘'];
 
 /// 式の一覧と、これから読む行の、演算の宣言をそろえる。公理だけの演算（文書 43 の OP6）の行は、先に抜き出す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    if src.lines().chain(rows.iter().map(String::as_str)).any(|l| plain_letters(l).is_some()) {
+        let read = src.lines().map(|l| plain_letters(l).unwrap_or_else(|| l.to_string())).collect::<Vec<_>>().join("\n");
+        rows.iter_mut().for_each(|r| if let Some(new) = plain_letters(r) { *r = new });
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     crate::structure::theory::clear();
     let marked = |l: &str| l.contains("@law(");
-    let any = |l: &str| l.contains('=') && (l.contains(ABSTRACT) || l.contains('}')) || marked(l);
+    let any = |l: &str| l.contains('=') && (l.contains(ABSTRACT) || l.contains(['}', '⊔'])) || marked(l) || l.starts_with("@op(");
     if !src.lines().chain(rows.iter().map(String::as_str)).any(any) {
         return opened(src, rows, params);
     }
@@ -777,7 +953,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let mut touched = false;
     let mut kept: Vec<String> = Vec::new();
     // 式の無い宣言 @op(⋆;A×A;A) も、公理の行と一緒に抜き出す
-    let bare = |l: &str| declaration(l, params, &|_| false).filter(|d| d.body.is_none()).and_then(|d| theories.iter().find(|t| t.page() == d.key.page()));
+    let bare = |l: &str| declaration(l, params, &|_| false).filter(|d| d.body.is_none()).and_then(|d| theories.iter().find(|t| t.owns(&d.key.page())));
     for l in src.lines() {
         if theories.iter().any(|t| t.index(l).is_some()) || bare(l).is_some() {
             touched = true;
@@ -811,33 +987,59 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     Ok(Some(out.unwrap_or(src)))
 }
 
-/// 決まりの行が無く、公理の行だけのある演算の全部
+/// 決まりの行が無く、公理の行だけのある演算の全部。1 つの行に一緒に出る演算（環の和と積など）は、1 つの集まりに
 fn theories(lines: &[&str], params: &Params) -> Vec<std::rc::Rc<crate::structure::theory::Theory>> {
+    let found = collected(lines, params);
+    // もとの意味のある記号 ⊕・∘ と、束の ⊔・⊓ は、式の無い宣言 ⊕:R×R→R があるときだけ（⊔・⊓ は、使う行が 2 つとも公理の形のとき）
+    let bare = |key: &Key| found.iter().any(|f| f.key == *key && f.body.is_none());
+    let lattice = lines.iter().any(|l| l.contains('⊔') && l.contains('⊓')) && !lines.iter().any(|l| l.contains(",⊓") || l.contains(",⊔"));
+    let open = |key: &Key| ABSTRACT.contains(&key.first()) || key.first() == '{' || lattice && key.of.is_none() && matches!(key.first(), '⊔' | '⊓') || bare(key);
     let mut keys: Vec<Key> = Vec::new();
-    for l in lines.iter().filter(|l| l.contains('=')) {
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    for l in lines.iter().filter(|l| l.contains('=') || l.starts_with("@op(")) {
         let cs: Vec<char> = l.chars().collect();
+        let mut own = Vec::new();
         for k in 0..cs.len() {
-            if let Some((key, _)) = sign_at(&cs, k).filter(|s| ABSTRACT.contains(&s.0.first()) || s.0.first() == '{') {
-                if !keys.contains(&key) {
+            if let Some((key, _)) = sign_at(&cs, k).filter(|s| open(&s.0)) {
+                let at = keys.iter().position(|x| *x == key).unwrap_or_else(|| {
                     keys.push(key);
+                    keys.len() - 1
+                });
+                if !own.contains(&at) {
+                    own.push(at);
                 }
             }
         }
+        rows.push(own);
     }
     if keys.is_empty() {
         return Vec::new();
     }
-    let found = collected(lines, params);
     let free = |n: &str| !params.contains_key(n) && !taken(lines, n);
-    keys.iter()
-        .filter(|key| !found.iter().filter(|f| f.body.is_some()).any(|f| f.key == **key || f.key.sign == key.sign && key.of.is_none()))
-        // 組の行 M=(A,⋆) の演算は、組の行が決める
-        .filter(|key| !lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim().starts_with('(') && r.replace(' ', "").contains(&format!(",{}", key.text())))))
-        .filter_map(|key| {
-            let at = |cs: &[char], k: usize| sign_at(cs, k).filter(|s| s.0 == *key).map(|s| s.1);
-            crate::structure::theory::collect(lines, (key.shown(), key.page()), &at, &free).map(std::rc::Rc::new)
-        })
-        .collect()
+    let settled = |key: &Key| {
+        found.iter().filter(|f| f.body.is_some()).any(|f| f.key == *key || f.key.sign == key.sign && key.of.is_none())
+            // 組の行 M=(A,⋆) の演算は、組の行が決める
+            || lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim().starts_with('(') && r.replace(' ', "").contains(&format!(",{}", key.text()))))
+    };
+    let left: Vec<usize> = (0..keys.len()).filter(|k| !settled(&keys[*k])).collect();
+    // 一緒に出る演算をつなぐ
+    let mut group: Vec<usize> = (0..keys.len()).collect();
+    for r in rows.iter().filter(|r| r.iter().all(|k| left.contains(k))) {
+        for k in r.iter().skip(1) {
+            let (a, b) = (group[r[0]], group[*k]);
+            group.iter_mut().filter(|g| **g == b).for_each(|g| *g = a);
+        }
+    }
+    // ∀a∈G の G: ほかの行で決めていない名前
+    let carrier = |t: &str| name(t) && t.starts_with(char::is_uppercase) && free(t);
+    let mut out = Vec::new();
+    for head in left.iter().filter(|k| left.iter().find(|j| group[**j] == group[**k]) == Some(k)) {
+        let own: Vec<&Key> = left.iter().filter(|k| group[**k] == group[*head]).map(|k| &keys[*k]).collect();
+        let at = |cs: &[char], k: usize| sign_at(cs, k).and_then(|s| Some((own.iter().position(|x| **x == s.0)?, s.1)));
+        let signs = own.iter().map(|k| crate::structure::axiom_rows::Sign { shown: k.shown(), page: k.page(), loose: k.loose() }).collect();
+        out.extend(crate::structure::theory::collect(lines, signs, &at, &free, &carrier).map(std::rc::Rc::new));
+    }
+    out
 }
 
 /// 演算の宣言をそろえる（冪 `a^(⋆n)` を開いてから）
@@ -858,6 +1060,13 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         return settle(src, rows, params);
     }
     let found = found();
+    // 回数が ∀ で動く文字の冪の法則
+    exponents::take(rows, &|key| {
+        let settled = |f: &&Found| f.right.is_some() && f.body.is_some();
+        let same: Vec<&Key> = found.iter().filter(settled).map(|f| &f.key).filter(|k| *k == key || k.sign == key.sign && key.of.is_none()).collect();
+        same.iter().find(|k| **k == key).or(if let [one] = &same[..] { Some(one) } else { None }).map(|k| (*k).clone())
+    });
+    let read = rows.to_vec();
     let mut made = Vec::new();
     for (r, new) in read.iter().zip(rows.iter_mut()) {
         *new = powered(r, &found, &lines, &mut made, params)?;
@@ -874,7 +1083,7 @@ fn collected(lines: &[&str], params: &Params) -> Vec<Found> {
     let taken = |n: &str| taken(lines, n);
     let mut found: Vec<Found> = Vec::new();
     // ベクトル空間の行 V=(台,⊕,⊙) があれば、⊕・⊙ は `space` が読む
-    let vectors = lines.iter().any(|l| l.contains(",⊕,") && l.contains(",⊙)"));
+    let vectors = lines.iter().any(|l| l.contains(",⊕,") && l.contains(",⊙)")) && !both_inside(lines);
     // 1 回目は、文でない宣言。∀ の行は、ほかに宣言が無いときだけ
     for claims in [false, true] {
         for l in lines {
@@ -892,6 +1101,12 @@ fn collected(lines: &[&str], params: &Params) -> Vec<Found> {
     found
 }
 
+/// ⊕ と ⊙ が、どちらも台の元 2 つの演算か（環など）: ⊙ の 1 つ目の文字が、⊕ の文字と同じ。ベクトル空間の $c\odot x$ は、違う文字で書く
+fn both_inside(lines: &[&str]) -> bool {
+    let letters = |c: char| lines.iter().filter_map(|l| left_side(l.split_once('=')?.0)).find(|s| s.0.first() == c && s.0.of.is_none()).and_then(|s| Some([operand(&s.1)?, operand(&s.2?)?]));
+    matches!((letters('⊕'), letters('⊙')), (Some([a, b]), Some([c, _])) if a.len() == 1 && c.len() == 1 && (a == c || b == c))
+}
+
 /// ほかの行で決めた名前か
 fn taken(lines: &[&str], n: &str) -> bool {
     !coordinate(n) && lines.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == n))
@@ -905,13 +1120,13 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let lines: Vec<&str> = src.lines().chain(read.iter().map(String::as_str)).collect();
     let quick = |l: &&str| l.contains(|c| SIGNS.iter().any(|s| s.0 == c)) || l.contains("@op(") || l.contains("^(∗)=") || INDEXED.iter().any(|c| l.contains(&format!("{c}_("))) || l.contains("} ") && l.contains('=');
     if !lines.iter().any(quick) {
-        SHOWN.with(|s| s.borrow_mut().clear());
+        forget();
         return Ok(None);
     }
     let taken = |n: &str| taken(&lines, n);
     let found = collected(&lines, params);
     if found.is_empty() {
-        SHOWN.with(|s| s.borrow_mut().clear());
+        forget();
         return Ok(None);
     }
     let mut own: Vec<Own> = Vec::new();
@@ -924,6 +1139,7 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         own.push(Own { key: f.key.clone(), sign, call, loose: f.key.loose() });
         names.push(Told { shown: f.key.shown(), page: f.key.page(), ..Told::default() });
     }
+    PLAIN.with(|p| p.borrow_mut().clear());
     SHOWN.with(|s| *s.borrow_mut() = names);
     let postfix = found.iter().find(|f| f.right.is_none() && f.body.is_some()).cloned();
     let function = postfix_name();
@@ -971,9 +1187,15 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         let what = format!("演算 {s} の定義（{form} の形で使います）");
         SHOWN.with(|all| {
             let mut all = all.borrow_mut();
+            let rule = f.right.as_ref().and_then(|r| Some((vec![operand(&f.left)?, operand(r)?], uses(f.body.as_ref()?))));
+            let on = lines.iter().find_map(|l| typed(l, &f.key));
             match own.iter().position(|o| o.key == f.key) {
-                Some(k) => (all[k].line, all[k].what) = (line, what),
-                None if f.right.is_none() => all.push(Told { shown: s, page: f.key.page(), line, what }),
+                Some(k) => {
+                    let call = own[k].call.clone();
+                    all[k] = Told { line, what, rule, general: call.is_some(), on, call: call.unwrap_or_else(|| function_name(k)), ..all[k].clone() };
+                }
+                None if f.right.is_some() => PLAIN.with(|p| p.borrow_mut().push((f.key.first(), Told { shown: s, page: f.key.page(), line, what, rule, general: false, on, call: crate::algebra::star_name(f.key.first()) }))),
+                None if f.right.is_none() => all.push(Told { shown: s, page: f.key.page(), line, what, ..Told::default() }),
                 None => {}
             }
         });
@@ -1011,6 +1233,11 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
                         k = end;
                         continue;
                     }
+                    [_, _, ..] if alone && !l.contains(['⊨', '⊭']) && carrier_in(l).is_some_and(|g| same.iter().any(|f| f.key.of.as_ref() == Some(&g))) => {
+                        out.push_str(&Key { of: carrier_in(l), ..key }.text());
+                        k = end;
+                        continue;
+                    }
                     [_, _, ..] if alone && !l.contains(['⊨', '⊭']) => {
                         let all: Vec<String> = same.iter().filter_map(|f| f.key.of.clone()).collect();
                         let s = key.shown();
@@ -1028,7 +1255,7 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let missing = |l: &str| found.iter().find(|f| f.body.is_none() && l.contains(&f.key.text())).map(|f| f.key.shown());
     // 値が関数の演算
     let whole: Vec<String> = own.iter().filter_map(|o| Some((o.call.clone()?, found.iter().find(|f| f.key == o.key)?))).filter(|(c, f)| general(f, c, f.body.as_deref().unwrap_or("")).is_some_and(|g| g.contains(")(x)="))).map(|o| o.0).collect();
-    let function = |n: &str| name(n) && lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.trim() == format!("{n}(x)") || h.trim() == format!("{n}(t)")));
+    let function = |n: &str| (name(n) || n.starts_with('{') && n.ends_with('}')) && lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| ["x", "t"].iter().any(|v| h.replace(' ', "") == format!("{n}({v})"))));
     let mut out: Vec<String> = Vec::new();
     for l in src.lines() {
         match settled(l) {

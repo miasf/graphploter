@@ -2111,12 +2111,15 @@ class Converter {
     this.out += ` @class([${body}],${this.arg().trim()}) `
   }
 
-  /** 見出しつきの演算表（文書 32 の BA2）→ `@optable(列の見出し;行の見出し,値,…;…)`。左上の欄は記号なので使わない */
+  /** 見出しつきの演算表（文書 32 の BA2）→ `@optable(列の見出し;行の見出し,値,…;…)`。左上の欄は記号なので使わない。
+   *  名前の無い表だけの行で、左上が決めた演算の記号 ⋆・∘ などなら、その演算の表 `⋆=@optable(…)`（文書 43 の OP3） */
   private operationTable(rows: string[][]) {
     const cell = (c: string | undefined) => (c ?? '').trim()
     const [head, ...body] = rows.filter((r) => r.some((c) => cell(c) !== ''))
     if (!head || head.length < 2 || body.length === 0) throw new LatexError('演算表は、1 行目と 1 列目に見出しを書いてください')
     const lines = body.map((r) => head.map((_, k) => cell(r[k])).join(','))
+    const corner = cell(head[0])
+    if (this.out.trim() === '' && this.i >= this.toks.length && /^[⋆⊞⊠⋄⊖⊗⊓⊔•⊛⊕⊙∘⊘](?:_\(\w+\))?$/.test(corner)) this.out = `${corner}=`
     this.out += ` @optable(${[head.slice(1).map(cell).join(','), ...lines].join(';')}) `
   }
 
