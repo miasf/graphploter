@@ -14,7 +14,7 @@ const PURPLE = '#6042a6'
 export const SAMPLES: ViewSamples = {
   関係と写像: [
     {
-      label: '足すと 0 でも、2 つ来ている — −3 から 3 の 7 つの数を (x − c)² へ写す。c が整数なら左右の 2 つが同じ点に重なり、c が半端なら重なる相手が変わる。重み x の和は 0 になることがあるが、来る点が無いわけではない（c を ▶。像の点をたたくと、来る元が全部光る）',
+      label: '足すと 0 でも、2 つ来ている — −3 から 3 の 7 つの数を (x − c)² − 1 へ写す。c が整数なら左右の 2 つが同じ点に重なり、c が半端なら重なる相手が変わる。重み x の和は 0 になることがあるが、来る点が無いわけではない（c を ▶。像の点をたたくと、来る元が全部光る）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 6, xy: [-6, 8, -7, 3.5] },
       items: [
         { latex: 'n=4', param: 'n', options: slider(1, 6, 1) },
-        { latex: R`X_0=\left\{1\right\}`, options: { visible: false } },
+        { latex: R`X_0=\left\{1\right\}`, options: { visible: false, view: { line: true } } },
         { latex: R`X_{k+1}=\left\{x+1\mid x\in X_k\right\}\cup\left\{x-1\mid x\in X_k\right\}`, options: { visible: false } },
         { latex: R`X_n`, options: { color: GREEN, view: { fibre: true, line: true } } },
       ],

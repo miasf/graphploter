@@ -201,6 +201,31 @@ thread_local! {
     static ISSUED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// 集合の上の Σ・Π（`args` は [番号, 条件, 中身]）に `f` で入れる式が、番号と同じ名前を使うなら、番号を先に付け替える:
+/// $n(y)=\sum_{x\in A,\,x\le y}1$ の $n(x)$ は $\sum_{x'\in A,\,x'\le x}1$（そのまま入れると、条件が $x\le x$ になる）
+pub(crate) fn apart_from<'a>(args: &'a [Expr], f: &dyn Fn(&str) -> Option<Expr>) -> std::borrow::Cow<'a, [Expr]> {
+    let mut names = Vec::new();
+    if let Some(vars) = args.first() {
+        vars.collect_vars(&mut names);
+    }
+    let mut used = Vec::new();
+    args.iter().for_each(|a| a.collect_vars(&mut used));
+    let mut put = Vec::new();
+    used.iter().filter(|v| !names.contains(v)).filter_map(|v| f(v)).for_each(|e| e.collect_vars(&mut put));
+    if !names.iter().any(|n| put.contains(n)) {
+        return args.into();
+    }
+    let fresh = |n: &str| {
+        let mut new = format!("{n}'");
+        while used.contains(&new) || put.contains(&new) || names.contains(&new) {
+            new.push('\'');
+        }
+        Expr::Var(new)
+    };
+    let turned = |n: &str| (names.iter().any(|m| m == n) && put.iter().any(|p| p == n)).then(|| fresh(n));
+    args.iter().map(|a| a.substitute(&turned)).collect::<Vec<_>>().into()
+}
+
 /// 外の名前とぶつかる束縛の名前を付け替えた論理式。ぶつからない名前はそのまま（今の図・文を変えない）。
 /// - 集合 {要素 ∣ 条件} の要素の名前: 束縛（[`names`]）なのに、スライダー・定義か、外の ⋃・∃ の変数と同じ名前
 /// - ∃・∀ の変数: 座標（`coords` は座標系の名前）か定義と同じ名前（同じ名前のスライダーは、消す計算が前から見分けている）

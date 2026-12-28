@@ -174,6 +174,10 @@ impl Expr {
             Expr::Apply { name, primes, args } => {
                 Expr::Apply { name: name.clone(), primes: *primes, args: args.iter().map(|a| a.substitute(f)).collect() }
             }
+            Expr::Op { op, args } if op == "sumset" || op == "prodset" => {
+                let args = crate::bound::apart_from(args, f);
+                Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() }
+            }
             Expr::Op { op, args } => Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() },
             Expr::Matrix { rows, cols, items } => {
                 Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|a| a.substitute(f)).collect() }

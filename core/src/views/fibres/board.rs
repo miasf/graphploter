@@ -161,7 +161,7 @@ impl Board {
         let mut out = vec![format!("{end} ← {}", list(0, &from))];
         let all = self.levels[0].len();
         let share = crate::views::setmath::Num::whole(n as i32).div(&Num::whole(all as i32));
-        out.push(if self.even { format!("{n} 個（どの元も同じ確率なら {}）", super::number_text(&share)) } else { format!("{n} 個") });
+        out.push(if self.even { format!("{n} 個（等確率なら {}）", super::number_text(&share)) } else { format!("{n} 個") });
         if let Some(w) = &self.weights {
             let sum = from.iter().fold(Num::whole(0), |s, k| s.add(&w.of[*k]));
             let zero = sum.is_zero();
@@ -260,7 +260,7 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
     // 点。終わりの段（組を選ぶ図では、組の点）をたたくと選べる
     let count = b.counts(None);
     for (k, points) in at.iter().enumerate() {
-        let mut layer = Layer::new(if k == last { Role::Closed } else { Role::Main }, points).tone(if k == last { 0 } else { 1 }).named(b.names.get(k).map_or("", String::as_str));
+        let mut layer = Layer::new(if k == last { Role::Closed } else { Role::Main }, points).tone(if k == last { 0 } else { 1 });
         layer.pieces = (0..points.len() as u32).collect();
         layer.tags = b.levels[k].iter().enumerate().map(|(j, n)| if k == 0 { n.text.clone() } else { format!("{}: 来る道 {} 本", n.text, crate::timing::count_text(count[k][j])) }).collect();
         if k == last && b.pairs.is_empty() {
@@ -286,10 +286,16 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
         glow.extend(ring(row, row.place(&[b.levels[0][*p].at.clone(), b.levels[last][*q].at.clone()].concat()), 11.0 * f.px));
     }
     s.line(Layer::new(Role::Result, &glow));
-    // 名前: 前の段は点の下、像の段は選んだものの説明だけ（数直線の目盛りがある）
-    for (k, nodes) in b.levels.iter().enumerate().filter(|(k, n)| *k < last && n.len() <= NAMED) {
-        for (n, p) in nodes.iter().zip(&at[k]) {
-            s.labels.push(Label { at: under(row, *p, &n.text, 20.0 * f.px, f.px), text: n.text.clone(), role: Role::Main });
+    // 名前: 前の段は点の下、像の段は選んだものの説明だけ（数直線の目盛りがある）。段の名前は、段のいちばん左に
+    for (k, nodes) in b.levels.iter().enumerate().filter(|(k, _)| *k < last) {
+        if nodes.len() <= NAMED {
+            for (n, p) in nodes.iter().zip(&at[k]) {
+                s.labels.push(Label { at: under(row, *p, &n.text, 34.0 * f.px, f.px), text: n.text.clone(), role: Role::Main });
+            }
+        }
+        let first = at[k].iter().copied().min_by(|p, q| p[0].total_cmp(&q[0]));
+        if let (Some(p), Some(name)) = (first, b.names.get(k).filter(|n| !n.is_empty())) {
+            s.labels.push(beside(row, p, name, f.px));
         }
     }
     let words = b.words(c);
@@ -297,10 +303,19 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
     stack(row, s, top, &words, f.px);
 }
 
+/// 段のいちばん左の点 `p` の、左に置く名前（行の凡例にすると、押したときに下の行が動く）
+pub(super) fn beside(row: &Row, p: P3, name: &str, px: f64) -> Label {
+    let long: f64 = name.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum();
+    let side = p[0] - (long + 28.0) * px;
+    let at = if row.flat { [side, p[1] - 8.0 * px, p[2]] } else { [side, p[1], p[2] - 8.0 * px] };
+    Label { at, text: name.to_string(), role: Role::Aux }
+}
+
 /// 点の真下に字を置く場所
 pub(super) fn under(row: &Row, p: P3, text: &str, down: f64, px: f64) -> P3 {
     let long: f64 = text.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum();
-    let side = -0.5 * long * px;
+    // 画面の字は、置いた点の少し右上から始まる
+    let side = -(0.5 * long + 6.0) * px;
     if row.flat { [p[0] + side, p[1] - down, p[2]] } else { [p[0] + side, p[1], p[2] - down] }
 }
 

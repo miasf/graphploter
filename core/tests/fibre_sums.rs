@@ -27,6 +27,10 @@ fn finite_sources_right() {
         // 像の点ごとの個数を足すと、元の全部
         (X, "@sumset(y; y∈g(X)) abs( ⦃x∣(x∈X)∧(g(x)=y)⦄ )", "=7"),
         (X, "@sumset(y; y∈g(X)) y", "=10"),
+        // いちばん重なる所
+        (X, "@choicemax(y∈g(X)) abs( ⦃x∣(x∈X)∧(g(x)=y)⦄ )", "~2"),
+        (X, "@choicemin(y∈g(X)) abs( ⦃x∣(x∈X)∧(g(x)=y)⦄ )", "~1"),
+        (X, "@choicemax(y∈g(X)) y", "~8"),
         ("A=(⦃1,2,3⦄) ; B=(⦃1,2⦄)", "@sumset(s; s∈⦃a+b∣a∈A,b∈B⦄) s", "=14"),
         // 名前・式・元を替えて
         ("K=(⦃0,1,2,3,4,5,6⦄) ; r(k)= mod (k^(2),7)", "@sumset(k; k∈K,r(k)=2) k", "=7"),
@@ -63,6 +67,21 @@ fn real_sources_right() {
     ]);
 }
 
+/// 関数の引数に、番号と同じ名前の座標を入れる: $n(y)=\sum_{x\in A,\,x\le y}1$ の $n(x)$ は、条件が $x\le x$ にならない
+#[test]
+fn arguments_named_like_the_index_right() {
+    let steps = "A=(⦃1,2,3⦄) ; n(y)= @sumset(x; x∈A,x<=y) 1";
+    let twice = "n(y)= @sumset(x; x∈ℝ,x^(2)=y) x^(2)";
+    check(&[
+        (steps, "@int(x,0,4)(n(x))", "~6"),
+        (steps, "@int(y,0,4)(n(y))", "~6"),
+        (twice, "@int(x,1,4)(n(x))", "~15"),
+        ("n(y)= @sumset(x; x∈ ⦃x∣x^(2)=y⦄) x^(2)", "@int(x,1,4)(n(x))", "~15"),
+        ("g(x)=x^(2) ; n(y)= @sumset(x; x∈g^(-1)(⦃y⦄)) ((1)/(abs(g'(x))))", "@int(x,1,4)(n(x))", "~2"),
+        ("", "@sumset(x; x∈ℝ,e^(x)=2) e^(x)", "=2"),
+    ]);
+}
+
 /// 逆像の個数・平面の写像
 #[test]
 fn preimages_right() {
@@ -89,6 +108,7 @@ fn preimages_right() {
 fn relations_and_draws_right() {
     let pairs = "R=(⦃(1,2),(2,3),(1,4)⦄) ; S=(⦃(2,5),(4,5),(3,6)⦄)";
     let less = "A=(⦃1,2,3,4⦄) ; R=⦃(x,y)∣((x,y)∈A×A)∧(x<y)⦄";
+    let same = "A=(⦃1,2,3,4,5,6⦄) ; R=⦃(x,y)∣((x,y)∈A×A)∧( mod (x-y,3)=0)⦄";
     let arrow = "@arrow g=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2)-1)⦄";
     let die = "X∼U(⦃-3,-2,-1,0,1,2,3⦄) ; Y=X^(2)-1";
     check(&[
@@ -97,6 +117,15 @@ fn relations_and_draws_right() {
         (pairs, "abs(R∘S)", "=0"),
         (&format!("{pairs} ; T=S∘R"), "abs(T)", "=2"),
         (less, "abs(R∘R)", "=3"),
+        (less, "abs(R^(-1))", "=6"),
+        (less, "abs(R^(-1)∘R)", "=9"),
+        (less, "abs(R∘R^(-1))=9", "真"),
+        (less, "abs(R∘R^(-1))=6", "偽"),
+        (same, "R∘R=R", "真"),
+        (same, "R=R^(-1)", "真"),
+        (less, "R∘R=R", "偽"),
+        (less, "R^(-1)=R", "偽"),
+        (less, "(R∘R)=R", "偽"),
         (less, "abs(R∘R∘R)", "=1"),
         (pairs, "abs(S∘R)=2", "真"),
         (pairs, "abs(S∘R)=3", "偽"),

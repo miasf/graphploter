@@ -37,6 +37,10 @@ check(R`\sum_{x:\,x^2=4}x`, '@sumset(x;x∈ℝ,x^(2)=4)x')
 check(R`\sum_{x:g(x)=y}1`, '@sumset(x;x∈ℝ,g(x)=y)1')
 check(R`\sum_{(x,y):\,F(x,y)=(3,4)}1`, '@sumset((x,y);(x,y)∈ℝ×ℝ,F(x,y)=(3,4))1')
 check(R`\sum_{d:\,d\mid12}d`, '@sumset(d;d∣12)d')
+// e^x の e は番号でない
+check(R`\sum_{x\in\mathbb{R},e^x=2}x`, '@sumset(x;x∈ℝ,e^(x)=2)x')
+check(R`\sum_{x\in\mathbb{R},\sin x=0}1`, '@sumset(x;x∈ℝ,sinx=0)1')
+check(R`\sum_{x\in[0,3],\ln x=1}1`, '@sumset(x;x∈[0,3],lnx=1)1')
 // 今までの読みのまま
 check(R`\sum_{i<j,i,j\in S}1`, '@sumset((i,j);i<j,i∈S,j∈S)1')
 check(R`\sum_{a^2+b^2=n}1`, '@sumset((a,b);a^(2)+b^(2)=n)1')

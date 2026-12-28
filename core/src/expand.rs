@@ -5958,8 +5958,13 @@ impl<'a> Expander<'a> {
         }
         let values = match self.enumerate_open(&names, &cond, body, sum) {
             Ok(values) => values,
-            // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
+            // 並べた集合の上で、条件に座標が入る Σ_{x ∈ X, g(x) = y}
             Err(e) => {
+                // 並べた集合の上で、条件に座標が入る Σ_{x ∈ X, g(x) = y}
+                if let Some(e) = crate::discrete::real_index::moving(&names, &cond, self.params).then(|| crate::discrete::real_index::listed_cases(sum, vars, &names, &cond, body, self.params)).flatten() {
+                    return self.scalar(&e);
+                }
+                // 整数の組の全体を動く Σ_{(m,n)≠(0,0)}
                 if let Some(v) = if sum { crate::exact::cube::value(self.defs, self.params, &names, &cond, body) } else { None } {
                     let mut used = Vec::new();
                     body.collect_vars(&mut used);

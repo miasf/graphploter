@@ -7869,6 +7869,9 @@ function calledBeside(pieces: string[], at: string, names: string[]): boolean {
     .flatMap((p) => (/^(?:([A-Za-z])|\(([A-Za-z](?:\s*,\s*[A-Za-z])*)\))\s*∈/.exec(p)?.slice(1).find((m) => m !== undefined) ?? '').split(','))
     .map((n) => n.trim())
     .filter((n) => n !== '')
+  // e^x の e は、番号でなく定数
+  const napier = (n: string) => n === 'e' && !own.includes(n) && /(?<![A-Za-z])e\s*\^/.test(at)
+  if (own.length > 0 && names.some(napier)) return names.every((n) => own.includes(n) || napier(n))
   const rest = names.filter((n) => !own.includes(n))
   return own.length > 0 && rest.length > 0 && rest.every((n) => !new RegExp(`(?<![A-Za-z])${n}(?!\\s*(?:'\\s*)*\\()`).test(at))
 }
@@ -7900,6 +7903,8 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
     if (/[_{}@#]/.test(s)) return null
     // gcd(m, n) = 1 の m・n は、範囲を決めない（どちらが外の文字かも、これだけでは分からない）
     let plain = s.replace(/\babs(?=\s*\()/g, ' ')
+    // 括弧の無い sin x・ln x の名前も、文字の積ではない
+    plain = plain.replace(/(?<![A-Za-z])(?:a?(?:sin|cos|tan|cot|sec|csc)h?|ln|log|exp|sqrt)(?=\s+[A-Za-z\d])/g, ' ')
     // 内側の括弧から（mod((k)-(1),4) の中の括弧は、印 ‹› にしてから名前ごと消す）
     for (let k = 0; k < 16 && /\([^()]*\)/.test(plain); k++) plain = plain.replace(/[A-Za-z]{2,}\s*\([^()]*\)/g, ' ').replace(/\(([^()]*)\)/g, '‹$1›')
     plain = plain.replace(/[A-Za-z]{2,}\s*‹[^]*$/, ' ')

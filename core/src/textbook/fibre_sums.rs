@@ -79,11 +79,15 @@ fn fibre(map: &Map, target: &str, sheet: &Sheet) -> Option<String> {
     })
 }
 
+/// 字句 `k` から `^(-1)` か
+fn minus_one(s: &Scan, k: usize) -> bool {
+    let one = matches!(s.tok(k + 3), Some(Tok::Num(n)) if *n == 1.0);
+    s.tok(k) == Some(&Tok::Caret) && s.tok(k + 1) == Some(&Tok::LParen) && s.tok(k + 2) == Some(&Tok::Minus) && one && s.tok(k + 4) == Some(&Tok::RParen)
+}
+
 /// 字句 `k` の逆像 `g^(-1)(S)`・`g^(-1)[S]` の、括弧の始まりと終わり
 fn inverse_at(s: &Scan, k: usize) -> Option<(usize, usize)> {
-    let one = matches!(s.tok(k + 4), Some(Tok::Num(n)) if *n == 1.0);
-    let head = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::Minus) && one && s.tok(k + 5) == Some(&Tok::RParen);
-    (head && matches!(s.tok(k + 6), Some(Tok::LParen | Tok::LBracket))).then_some(())?;
+    (minus_one(s, k + 1) && matches!(s.tok(k + 6), Some(Tok::LParen | Tok::LBracket))).then_some(())?;
     Some((k + 6, s.close(k + 6)?))
 }
 
@@ -114,12 +118,41 @@ fn even_draw(line: &str, sheet: &Sheet) -> Option<String> {
     Some(new)
 }
 
-/// 関係の合成の組の個数 $\lvert S\circ R\rvert$・$\#(S\circ R)$（S・R は集合の行）: 絶対値の中を、点の集合の形に
+/// ほかの行で決めた関係（組の集合・関係の合成）の名前か
+fn relation(n: &str, line: &str, sheet: &Sheet) -> bool {
+    let own = |l: &str| l.trim() == line.trim();
+    sheet.lines.iter().filter(|l| !own(l)).filter_map(|l| l.split_once('=')).any(|(l, r)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n) && (braced(bare(r)).is_some() || r.contains('∘')))
+}
+
+/// 字句 `from..to` が、関係の名前と逆 `R^(-1)` を ∘ でつないだものか。つないだ数と、逆があるか
+fn chain(s: &Scan, from: usize, to: usize, relation: &dyn Fn(&str) -> bool) -> Option<(usize, bool)> {
+    let (mut j, mut parts, mut reversed) = (from, 0, false);
+    loop {
+        if j >= to || !matches!(s.tok(j), Some(Tok::Var(n)) if relation(n)) {
+            return None;
+        }
+        j += 1;
+        if j < to && s.tok(j) == Some(&Tok::Caret) {
+            if !minus_one(s, j) {
+                return None;
+            }
+            reversed = true;
+            j += 5;
+        }
+        parts += 1;
+        if j == to {
+            return Some((parts, reversed));
+        }
+        if s.tok(j) != Some(&Tok::Compose) {
+            return None;
+        }
+        j += 1;
+    }
+}
+
+/// 関係の合成・逆の関係の組の個数 $\lvert S\circ R\rvert$・$\lvert R^{-1}\rvert$・$\#(S\circ R)$（S・R は集合の行）: 絶対値の中を、点の集合の形に
 fn composed_count(line: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(line)?;
-    let relation = |n: &str| {
-        sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(l, r)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n) && (braced(bare(r)).is_some() || r.contains('∘')))
-    };
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
         let counted = matches!(s.tok(k), Some(Tok::Func(Func::Abs))) || matches!(s.tok(k), Some(Tok::Var(n)) if n == "count");
@@ -127,9 +160,7 @@ fn composed_count(line: &str, sheet: &Sheet) -> Option<String> {
             continue;
         }
         let end = s.close(k + 1)?;
-        let inner = (k + 2..end).map(|j| s.tok(j)).collect::<Option<Vec<_>>>()?;
-        let names = inner.iter().step_by(2).all(|t| matches!(t, Tok::Var(n) if relation(n)));
-        if inner.len() < 3 || inner.len() % 2 == 0 || !names || !inner.iter().skip(1).step_by(2).all(|t| **t == Tok::Compose) {
+        if !chain(&s, k + 2, end, &|n| relation(n, line, sheet)).is_some_and(|(n, reversed)| n > 1 || reversed) {
             continue;
         }
         out.push_str(&s.chars(from, s.end(k + 1)));
@@ -139,9 +170,40 @@ fn composed_count(line: &str, sheet: &Sheet) -> Option<String> {
     (from > 0).then(|| out + &s.chars(from, s.len()))
 }
 
+/// 関係どうしの等しさ $R\circ R=R$（推移的で反射的）・$R=R^{-1}$（対称）: 片方を点の集合の形にして、集合の等式の道へ
+fn same_relation(line: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(line)?;
+    let at = (0..s.len_tokens()).find(|&k| s.tok(k) == Some(&Tok::Rel(crate::parser::Rel::Eq)) && s.around(k).is_empty())?;
+    let known = |n: &str| relation(n, line, sheet);
+    // 括弧でくくった (R∘R)
+    let side = |mut a: usize, mut b: usize| {
+        while a + 2 < b && s.tok(a) == Some(&Tok::LParen) && s.close(a) == Some(b - 1) {
+            (a, b) = (a + 1, b - 1);
+        }
+        chain(&s, a, b, &known).map(|c| (c, s.chars(s.start(a), s.end(b - 1)).trim().to_string()))
+    };
+    let (l, r) = (side(0, at)?, side(at + 1, s.len_tokens())?);
+    let plain = |c: &(usize, bool)| *c == (1, false);
+    if plain(&l.0) && plain(&r.0) {
+        return None;
+    }
+    // 名前だけの側を右に（左に置くと、その名前の定義に見える）
+    let (first, second) = if plain(&l.0) { (r.1, l.1) } else { (l.1, r.1) };
+    Some(format!("{first}=⦃(x,y)∣(x,y)∈{second}⦄"))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    if line.contains('∘') && (line.contains("abs") || line.contains("count")) {
-        return Ok(composed_count(line, sheet).inspect(|new| super::carry(line, new)));
+    if (line.contains('∘') || line.contains("^(-1)")) && (line.contains("abs") || line.contains("count")) {
+        if let Some(new) = composed_count(line, sheet) {
+            super::carry(line, &new);
+            return Ok(Some(new));
+        }
+    }
+    if line.contains('=') && (line.contains('∘') || line.contains("^(-1)")) {
+        if let Some(new) = same_relation(line, sheet) {
+            super::carry(line, &new);
+            return Ok(Some(new));
+        }
     }
     if line.contains('∼') {
         return Ok(even_draw(line, sheet));

@@ -100,6 +100,20 @@ impl Look {
     }
 }
 
+/// 番号が ℝ の全部か、不等式だけで切った $x\in\mathbb R,\ x^2\le4$ か（整数だけを数えると、黙って違う値になる）
+fn whole_line(parts: &[Formula]) -> Option<String> {
+    let mut found = None;
+    for f in parts {
+        match f {
+            Formula::In(Expr::Var(v), SetE::Numbers('ℝ')) if found.is_none() => found = Some(v.clone()),
+            Formula::Chain(c) if !c.rels.contains(&Rel::Eq) && !c.exprs.iter().any(integral_function) => {}
+            Formula::Ne(..) => {}
+            _ => return None,
+        }
+    }
+    found.filter(|_| parts.len() > 1)
+}
+
 /// `args` は [番号, 条件, 中身]。実数の番号でなければ None
 pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &Params) -> Option<Result<Expr, String>> {
     let [vars, Expr::Cond(cond), body] = args else { return None };
@@ -110,6 +124,9 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &Params) -> Option<Res
     let held = |n: &String| parts.iter().any(|f| matches!(f, Formula::In(p, _) if matches!(p, Expr::Var(v) if v == n) || matches!(p, Expr::Tuple(v) if v.iter().any(|e| matches!(e, Expr::Var(m) if m == n)))));
     if !names.iter().all(held) {
         return None;
+    }
+    if let Some(v) = whole_line(&parts) {
+        return Some(Err(format!("{v} ∈ ℝ の範囲には数が無限個あるので、{} の値を決められません（整数だけなら {v} ∈ ℤ と書いてください）", if sum { "Σ" } else { "Π" })));
     }
     let mut look = Look::default();
     parts.iter().for_each(|f| look.formula(f, 0));
@@ -124,6 +141,9 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &Params) -> Option<Res
         return None;
     }
     if !free.is_empty() {
+        if let Some(e) = listed_cases(sum, vars, &names, cond, body, params) {
+            return Some(Ok(e));
+        }
         return branches(sum, &names, &parts, body, params);
     }
     let set = match parts.as_slice() {
@@ -158,6 +178,42 @@ fn joined(terms: Vec<Expr>, sum: bool) -> Expr {
         return Expr::Num(if sum { 0.0 } else { 1.0 });
     }
     crate::expand::balanced(terms, if sum { BinOp::Add } else { BinOp::Mul })
+}
+
+/// 条件に、番号でもスライダーでも引数でもない文字（座標）が入るか
+pub(crate) fn moving(names: &[String], cond: &Formula, params: &Params) -> bool {
+    let mut free = Vec::new();
+    cond.collect_vars(&mut free);
+    free.retain(|n| !names.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
+    !free.is_empty() && !free.iter().any(|n| crate::expand::is_argument(n))
+}
+
+/// 並べられる集合の上で、条件に外の文字 $y$ が入る $\sum_{x\in X,\,g(x)=y}f(x)$（$X=\{-3,\dots,3\}$）: 元ごとに、条件が成り立つときだけ足す
+pub(crate) fn listed_cases(sum: bool, vars: &Expr, names: &[String], cond: &Formula, body: &Expr, params: &Params) -> Option<Expr> {
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let fixed = |s: &SetE| {
+        let mut used = Vec::new();
+        Formula::In(vars.clone(), s.clone()).collect_vars(&mut used);
+        used.iter().all(|n| names.contains(n) || params.contains_key(n) || crate::expand::is_defined(n))
+    };
+    let at = parts.iter().position(|f| matches!(f, Formula::In(p, s) if p == vars && !matches!(s, SetE::Numbers(_) | SetE::Interval { .. }) && fixed(s)))?;
+    let Formula::In(_, set) = parts.remove(at) else { return None };
+    if parts.is_empty() {
+        return None;
+    }
+    let points = crate::expand::trial(|| crate::views::set_size::elements(&set, params))?;
+    let idle = Expr::Num(if sum { 0.0 } else { 1.0 });
+    let case = |v: Vec<Expr>| Expr::Op { op: "case".into(), args: v };
+    let terms = points
+        .iter()
+        .map(|p| {
+            let put = |n: &str| names.iter().position(|m| m == n).and_then(|k| p.get(k)).map(|v| v.expr());
+            let held = parts.iter().map(|f| crate::logic::substitute(f, &put)).collect();
+            (p.len() == names.len()).then(|| Expr::Op { op: "cases".into(), args: vec![case(vec![body.substitute(&put), Expr::Cond(Box::new(Formula::And(held)))]), case(vec![idle.clone()])] })
+        })
+        .collect::<Option<Vec<Expr>>>()?;
+    Some(joined(terms, sum))
 }
 
 /// 等式に外の文字が入る $\sum_{x\in[-1,3],\,x^2=y}f(x)$: 番号について解いた枝ごとの和

@@ -33,8 +33,9 @@ fn button(s: &Scene) -> Option<String> {
     s.actions.iter().find(|a| matches!(&a.what, Act::Set(k, _) if k == "fibre")).map(|a| a.label.clone())
 }
 
-fn named<'a>(list: &'a [Layer], name: &str) -> &'a Layer {
-    list.iter().find(|l| l.name == name).unwrap_or_else(|| panic!("層 {name} が無い: {:?}", list.iter().map(|l| &l.name).collect::<Vec<_>>()))
+/// 役割と色の番号の層。行の凡例を増やさない（押したときに下の行が動く）ので、名前は無い
+fn layer(list: &[Layer], role: Role, tone: u8) -> &Layer {
+    list.iter().find(|l| l.role == role && l.tone == tone && l.name.is_empty()).unwrap_or_else(|| panic!("層 {role:?} {tone} が無い: {:?}", list.iter().map(|l| (l.role, l.tone, &l.name)).collect::<Vec<_>>()))
 }
 
 #[track_caller]
@@ -72,13 +73,13 @@ fn the_button_is_offered_for_images() {
 fn chosen_point_lights_every_source() {
     let rows = [X, "g(x)=x^(2)-1", "g(X)"];
     // 像は小さい順に −1, 0, 3, 8
-    says(&on(&rows, &["fibat=2"]), &["3 ← −2, 2", "2 個（どの元も同じ確率なら 2/7）"]);
-    says(&on(&rows, &["fibat=0"]), &["−1 ← 0", "1 個（どの元も同じ確率なら 1/7）"]);
+    says(&on(&rows, &["fibat=2"]), &["3 ← −2, 2", "2 個（等確率なら 2/7）"]);
+    says(&on(&rows, &["fibat=0"]), &["−1 ← 0", "1 個（等確率なら 1/7）"]);
     let s = on(&rows, &["fibat=2"]);
     assert_eq!(s.arrows.len(), 2);
-    assert_eq!(points(named(&s.points, "元の点")).len(), 7);
-    assert_eq!(points(named(&s.points, "像")).len(), 4);
-    assert_eq!(named(&s.points, "像").pick, "fibat");
+    assert_eq!(points(layer(&s.points, Role::Main, 1)).len(), 7);
+    assert_eq!(points(layer(&s.points, Role::Closed, 0)).len(), 4);
+    assert_eq!(layer(&s.points, Role::Closed, 0).pick, "fibat");
     // 重み x の和は 0。でも来る点は 2 つ
     says(&on(&rows, &["fibat=2", "fibw=x"]), &["重み x の和 0（0 でも、来る点はある）", "2 個"]);
     says(&on(&rows, &["fibat=2", "fibw=x^(2)"]), &["の和 8"]);
@@ -89,7 +90,7 @@ fn chosen_point_lights_every_source() {
 /// 名前・式・元の数を替えても
 #[test]
 fn other_maps() {
-    says(&on(&["⦃a+b∣a∈⦃1,2,3⦄,b∈⦃1,2⦄⦄"], &["fibat=1"]), &["3 ← (1, 2), (2, 1)", "2 個（どの元も同じ確率なら 1/3）"]);
+    says(&on(&["⦃a+b∣a∈⦃1,2,3⦄,b∈⦃1,2⦄⦄"], &["fibat=1"]), &["3 ← (1, 2), (2, 1)", "2 個（等確率なら 1/3）"]);
     says(&on(&["⦃a+b∣a∈⦃1,2,3⦄,b∈⦃1,2⦄⦄"], &["fibat=1", "fibw=a-b"]), &["の和 0"]);
     says(&on(&["⦃ mod (k^(2),7)∣k∈ℤ,0<=k<7⦄"], &["fibat=2"]), &["2 ← 3, 4"]);
     // 分数・根号: 近い値でなく、同じ値だけを 1 点に
@@ -150,14 +151,14 @@ fn densities_and_counts() {
     // X は [−1, 3] で一様。0 < y < 1 では 2 つ来て 1/(4√y)、1 < y < 9 では 1 つで 1/(8√y)
     for rows in [vec!["X∼U(-1,3)", "Y=X^( 2)"], vec!["X∼U(-1,3)", "Y=X^( 2)", "f_(Y)(x)"], vec!["⦃x^(2)∣x∈[-1,3]⦄"]] {
         let s = on(&rows, &["fiby=0.25"]);
-        says(&s, &["y = 0.25 ← −0.5, 0.5（2 個）", "密度 0.5", "確率 0.25、P(Y = y) = 0"]);
+        says(&s, &["y = 0.25 ← −0.5, 0.5（2 個）", "密度 0.5", "確率 0.25", "P(Y = y) = 0"]);
         assert_eq!(s.arrows.len(), 2);
         says(&on(&rows, &["fiby=4"]), &["y = 4 ← 2（1 個）", "密度 0.0625", "確率 0.75"]);
-        says(&on(&rows, &["fiby=0"]), &["y = 0 ← 0（1 個）", "密度は限りなく大きい", "確率 0、P(Y = y) = 0"]);
+        says(&on(&rows, &["fiby=0"]), &["y = 0 ← 0（1 個）", "密度は限りなく大きい", "確率 0", "P(Y = y) = 0"]);
         // 個数の段は 2 と 1。密度は同じ所で段にならない（個数だけでは決まらない）
-        let steps: Vec<f64> = points(named(&s.lines, "来る点の個数")).iter().filter(|p| p[0].is_finite()).map(|p| p[1]).collect();
+        let steps: Vec<f64> = points(layer(&s.lines, Role::Aux, 2)).iter().filter(|p| p[0].is_finite()).map(|p| p[1]).collect();
         assert_eq!(steps, [2.0, 2.0, 1.0, 1.0]);
-        let curve = points(named(&s.lines, "密度"));
+        let curve = points(layer(&s.lines, Role::Main, 0));
         for p in curve.iter().filter(|p| p[0].is_finite() && p[0] > 1e-6) {
             let want = if p[0] < 1.0 { 0.25 } else { 0.125 } / p[0].sqrt();
             assert!((p[1] - want).abs() < 1e-6 * want, "{p:?} は {want}");

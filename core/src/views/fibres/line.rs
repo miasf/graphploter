@@ -2,7 +2,7 @@
 //! 像の線の上に、来る元の**個数** $N(y)$ の段と、**密度** $\sum\frac{p(x)}{\lvert g'(x)\rvert}$ の曲線を並べる（個数だけでは密度にならない）。
 //! $g(x)\le y$ となる元の側の区間を太く描き、その長さ（確率）で $P(Y\le y)$ を確かめる
 
-use super::board::{raised, ring, stack, under, Frame};
+use super::board::{beside, raised, ring, stack, under, Frame};
 use super::folded::Folded;
 use crate::eval::Program;
 use crate::expand::sliders;
@@ -63,11 +63,14 @@ impl Law {
     }
 }
 
-/// 数の短い文（きりのよい値はそのまま、ほかは 4 桁の近似）
+/// 数の短い文（4 桁で言い切れる値はそのまま、丸めたものは ≈ を付ける）
 fn short(v: f64) -> String {
     let near = (v * 1e9).round() / 1e9;
     let text = number_text(near);
-    if text.len() <= 7 { text } else { format!("≈ {}", crate::sig3(v).replace('-', "−")) }
+    match text.replace('−', "-").parse::<f64>() {
+        Ok(t) if (t - near).abs() > 1e-9 * near.abs().max(1.0) => format!("≈ {text}"),
+        _ => text,
+    }
 }
 
 /// 端のある閉じた区間
@@ -100,12 +103,14 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
     // 元の側の線
     let (l, r) = (a.max(x0), b.min(x1));
     if l < r {
-        s.line(Layer::new(Role::Main, &[raised(row, l, down), raised(row, r, down)]).tone(1).named("元の側"));
+        s.line(Layer::new(Role::Main, &[raised(row, l, down), raised(row, r, down)]).tone(1));
+        s.labels.push(beside(row, raised(row, l, down), "元の側", px));
         s.point(Layer::new(Role::Main, &[raised(row, l, down), raised(row, r, down)]).tone(1));
     }
     // 個数と密度: 式の変わる値の間ごとに、端へ詰めた点で
     let tall = (row.view[if row.flat { 3 } else { 5 }] - row.view[if row.flat { 2 } else { 4 }]).abs();
     let (mut density, mut count): (Vec<P3>, Vec<P3>) = (Vec::new(), Vec::new());
+    let mut ends = None;
     for w in levels.windows(2) {
         let (p, q) = (w[0].max(x0), w[1].min(x1));
         if p >= q {
@@ -113,6 +118,7 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
         }
         let n = f.sources(0.5 * (p + q), false).map_or(0, |v| v.len()) as f64;
         count.extend([raised(row, p, n), raised(row, q, n), BREAK]);
+        ends = Some((q, n));
         const POINTS: usize = 160;
         for k in 0..=POINTS {
             let t = k as f64 / POINTS as f64;
@@ -124,8 +130,16 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
         }
         density.push(BREAK);
     }
-    s.line(Layer::new(Role::Aux, &count).tone(2).named("来る点の個数"));
-    s.line(Layer::new(Role::Main, &density).named("密度"));
+    s.line(Layer::new(Role::Aux, &count).tone(2));
+    s.line(Layer::new(Role::Main, &density));
+    // 線の名前は、右の端に（行の凡例にすると、押したときに下の行が動く）
+    if let Some((x, n)) = ends {
+        let v = Some(law.at(&f, x - 1e-9 * (x1 - x0))).filter(|v| v.is_finite()).unwrap_or(0.0).min(tall);
+        let gap = 20.0 * px;
+        let v = if (v - n).abs() < gap { n - gap } else { v };
+        s.labels.push(Label { at: raised(row, x + 4.0 * px, n - 8.0 * px), text: "来る点の個数".into(), role: Role::Aux });
+        s.labels.push(Label { at: raised(row, x + 4.0 * px, v - 8.0 * px), text: "密度".into(), role: Role::Main });
+    }
     // 選んだ y
     let first = 0.5 * (levels[0] + levels[1]);
     let y = row.settings.number(super::PLACE, first).clamp(low, high);
@@ -134,7 +148,7 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
     let below = f.below(y);
     let part: Vec<P3> = below.iter().filter(|p| p.1 > x0 && p.0 < x1).flat_map(|p| [raised(row, p.0.max(x0), down), raised(row, p.1.min(x1), down), BREAK]).collect();
     if !part.is_empty() {
-        s.line(Layer::new(Role::Result, &part).named("値が y 以下になる元"));
+        s.line(Layer::new(Role::Result, &part));
     }
     let share: f64 = below.iter().map(|p| law.share(p.0, p.1)).sum();
     let mut words = Vec::new();
@@ -144,7 +158,7 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
             for &x in &v {
                 let from = raised(row, x, down);
                 s.arrows.push(Arrow { role: Role::Result, tone: 0, from, to: at, tag: String::new() });
-                s.labels.push(Label { at: under(row, from, &short(x), 20.0 * px, px), text: short(x), role: Role::Main });
+                s.labels.push(Label { at: under(row, from, &short(x), 34.0 * px, px), text: short(x), role: Role::Main });
             }
             let dots: Vec<P3> = v.iter().map(|x| raised(row, *x, down)).collect();
             s.point(Layer::new(Role::Result, &dots));
@@ -154,7 +168,9 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
             words.push(if total.is_finite() { format!("密度 {}{}", short(total), if even { "（元が一様なとき）" } else { "" }) } else { "密度は限りなく大きい（傾き 0 の元が来る）".into() });
         }
     }
-    words.push(format!("P(Y ≤ y) = 太い所の確率 {}、P(Y = y) = {}", short(share), if f.flat.iter().any(|p| (p.2 - y).abs() < 1e-12) { short(f.flat.iter().filter(|p| (p.2 - y).abs() < 1e-12).map(|p| law.share(p.0, p.1)).sum()) } else { "0".into() }));
+    words.push(format!("P(Y ≤ y) = 太い所の確率 {}", short(share)));
+    let lump: f64 = f.flat.iter().filter(|p| (p.2 - y).abs() < 1e-12).map(|p| law.share(p.0, p.1)).sum();
+    words.push(format!("P(Y = y) = {}", short(lump)));
     s.line(Layer::new(Role::Result, &ring(row, at, 11.0 * px).collect::<Vec<_>>()));
     stack(row, s, at, &words, px);
     Ok(())
