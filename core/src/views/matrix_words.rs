@@ -17,7 +17,17 @@ pub(crate) fn free(name: &str) -> bool {
 
 /// 式の一覧に、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
 fn numbered(name: &str) -> bool {
-    name.len() == 1 && crate::expand::current_defs().views.lines().iter().any(|l| l.contains('=') && l.trim_start().strip_prefix(name).is_some_and(|r| r.starts_with("_(")))
+    // 左辺の全体が E_(…) の行だけ（I_(n)^(2)=I_(n) は、単位行列の等式）
+    let head = |l: &str| {
+        let Some(rest) = l.trim_start().strip_prefix(name).and_then(|r| r.strip_prefix("_(")) else { return false };
+        let mut depth = 1;
+        let end = rest.char_indices().find(|(_, c)| {
+            depth += i32::from(*c == '(') - i32::from(*c == ')');
+            depth == 0
+        });
+        end.is_some_and(|(at, _)| rest[at + 1..].trim_start().starts_with('='))
+    };
+    name.len() == 1 && crate::expand::current_defs().views.lines().iter().any(|l| head(l))
 }
 
 /// 単位行列（`I`・`E`）・零行列（`O`）

@@ -105,6 +105,8 @@ pub(crate) struct Sizes<'a> {
     /// $I\otimes A$ のように、並べた区切りの和では書けない大きさがあった
     pub(crate) tangled: bool,
     named: BTreeMap<String, Option<(Shape, Expr)>>,
+    /// 1 つの行に同じ書き方で 2 度出てくるブロック行列は、同じ行列（同じ名前の M と同じ）。使うなら、書き方ごとの形
+    pub(crate) alike: Option<BTreeMap<String, (Shape, Expr)>>,
     /// $I_n$ の、値の無い文字 n
     pub(crate) letters: BTreeMap<String, usize>,
     of: Option<&'a mut dyn FnMut(&Expr) -> Option<(usize, usize)>>,
@@ -333,7 +335,17 @@ impl<'a> Sizes<'a> {
         }
         let bin = |o: BinOp, a: Expr, b: Expr| Expr::Bin(o, Box::new(a), Box::new(b));
         Some(match e {
-            Expr::Matrix { rows, cols, items } => return self.blocks(*rows, *cols, items),
+            Expr::Matrix { rows, cols, items } => {
+                let key = self.alike.is_some().then(|| format!("{e:?}"));
+                if let Some(v) = key.as_ref().and_then(|k| self.alike.as_ref()?.get(k)) {
+                    return Some(v.clone());
+                }
+                let v = self.blocks(*rows, *cols, items)?;
+                if let Some((k, known)) = key.zip(self.alike.as_mut()) {
+                    known.insert(k, v.clone());
+                }
+                return Some(v);
+            }
             Expr::Neg(a) => {
                 let (s, a) = self.walk(a)?;
                 (s, Expr::Neg(Box::new(a)))

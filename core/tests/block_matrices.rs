@@ -14,6 +14,21 @@ fn every_statement_gets_the_right_answer() {
     sets::check_table(include_str!("data/block_matrices.tsv"), include_str!("data/block_matrices.txt"));
 }
 
+/// 画面と同じに、自分の行も式の一覧に入れて読んでも、同じ答え
+#[test]
+fn the_row_itself_in_the_list_changes_nothing() {
+    let want = include_str!("data/block_matrices.tsv").lines().filter(|l| !l.starts_with('#')).map(|l| l.split('\t').nth(3).unwrap());
+    let wrong: Vec<String> = include_str!("data/block_matrices.txt")
+        .lines()
+        .zip(want)
+        .filter_map(|(row, want)| {
+            let got = say(&row.split(" ; ").collect::<Vec<_>>());
+            (!got.contains(&format!("（{want}）"))).then(|| format!("{row}\n    答え {want}、判定 {got}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 const A: &str = "A=⟦1,2;3,5⟧";
 
 /// 最後の行の文か、誤りの文
@@ -95,6 +110,9 @@ fn equal_cuts_are_an_assumption() {
     says(&["⟦O,I;I,O⟧^(2)=I"], &["（真）", same, "行を 2＋1、列を 1＋2 に分けると成り立たない"]);
     says(&["J=⟦O,I;-I,O⟧", "J^(2)=-I"], &["（真）", same]);
     says(&["J=⟦O,I;-I,O⟧", "J^(2)=I"], &["（偽）", same]);
+    // 同じ書き方の行列は、同じ行列。合わなければ、別々の大きさ
+    says(&["S=⟦1,2;2,4⟧", "@rank ⟦I,O;O,S⟧=@rank ⟦I,O;O,S⟧"], &["（真）", "どの大きさでも"]);
+    says(&["X=⟦1,2;3,4⟧", "Y=⟦1,0,0;0,1,0;0,0,1⟧", "@rank (⟦I;O⟧X)=@rank (⟦I;O⟧Y)"], &["（偽）", "どの大きさでも"]);
     says(&["J=⟦O,I;-I,O⟧", "v=⟦1;2;3;4⟧", "Jv"], &["同じ番号の区切りを同じ大きさとした"]);
     assert_eq!(exact(&["J=⟦O,I;-I,O⟧", "v=⟦1;2;3;4⟧", "Jv"]), r"\left(3,4,-1,-2\right)");
 }
@@ -152,6 +170,10 @@ fn letters_as_sizes() {
     says(&[&format!("{d}=1")], &["（偽）", "n = 1 のとき"]);
     says(&["@det ⟦2I_(n),I_(n);I_(n),2I_(n)⟧"], &["det = 3^n"]);
     says(&["@tr ⟦I_(n),O;O,2I_(n)⟧"], &["tr = 3n"]);
+    // 相手から大きさが決まる文字・同じでなければならない 2 つの文字
+    says(&["⟦1,0;0,1⟧=I_(n)"], &["（真）", "n = 2 のときだけ"]);
+    says(&["⟦1,0;0,2⟧=I_(n)"], &["（偽）", "n = 2 のときだけ"]);
+    says(&["I_(m)I_(n)=I_(n)"], &["（真）", "m = n のときだけ"]);
     let at = |n: f64| Sheet::new(&[&format!("{d}=1")]).set("line", true).param("n", n).kind(0);
     assert!(at(2.0).contains("（真）") && at(3.0).contains("（偽）"), "{} {}", at(2.0), at(3.0));
 }

@@ -148,6 +148,8 @@ fn compare(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Opti
         }
         found.endless = true;
         let full = count.filter(|n| sys.regular() && n.checked_pow(sys.free().len() as u32).is_some_and(|n| n <= GRID));
+        // 組の一部が条件に合わなければ、全部は確かめられていない
+        let full = full.filter(|n| grid(&sys, *n).len() == n.pow(sys.free().len() as u32));
         let Some(n) = full else {
             found.proven = false;
             found.tried.join(look(grid(&sys, 3)));
@@ -218,8 +220,16 @@ pub(crate) fn statement(source: &str, l: &Expr, r: &Expr, different: bool, param
     letters.sort();
     letters.dedup();
     let mut of = |e: &Expr| units::shape_of(e, params);
+    let mut again = |e: &Expr| units::shape_of(e, params);
     let mut s = Sizes::reading(&mut of, &letters);
-    let Some((l1, r1)) = read_both(&mut s, &l0, &r0) else {
+    // 同じ書き方の行列は、同じ大きさ。それでは合わなければ、別々の大きさ
+    s.alike = Some(Default::default());
+    let mut both = read_both(&mut s, &l0, &r0);
+    if both.is_none() {
+        s = Sizes::reading(&mut again, &letters);
+        both = read_both(&mut s, &l0, &r0);
+    }
+    let Some((l1, r1)) = both else {
         // 今までの道が両辺の値を出せて、大きさも同じなら、そちら
         let old = |e: &Expr| units::shape_of(e, params);
         return match s.sys.clash.take() {
@@ -227,6 +237,13 @@ pub(crate) fn statement(source: &str, l: &Expr, r: &Expr, different: bool, param
             _ => Step::Pass,
         };
     };
+    // 文字 n の大きさが、相手から決まるか、ほかの文字と同じでなければならないとき
+    let fixed: Vec<String> = letters.iter().filter_map(|n| Some(format!("{n} = {}", s.sys.size(s.letters[n])?))).collect();
+    let tied = letters.iter().enumerate().filter_map(|(k, n)| letters[..k].iter().find(|m| s.sys.size(s.letters[n]).is_none() && s.sys.root(s.letters[*m]) == s.sys.root(s.letters[n])).map(|m| format!("{m} = {n}")));
+    let only: Vec<String> = fixed.into_iter().chain(tied).collect();
+    if !only.is_empty() {
+        crate::expand::add_note(&format!("大きさが合うのは {} のときだけ", only.join("、")));
+    }
     if s.sys.open().is_empty() {
         // 今までの道が読める行は、今までの道
         let old = |e: &Expr, made: &Expr| !units::open_blocks(e) || s.filled_in(&s.sys, made, false).is_ok_and(|m| units::shape_of(&m, params) == units::shape_of(e, params) && !mentions_unit(e, params));

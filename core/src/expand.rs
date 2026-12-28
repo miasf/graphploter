@@ -1205,6 +1205,10 @@ pub(crate) fn sequence_head(mut e: &Expr) -> Option<SequenceHead> {
                     return None;
                 }
                 let (step, shift) = sequence_index(index, var)?;
+                // 単位行列・零行列のべきの等式 I_n² = I_n は、数列の規則ではない
+                if matches!(name.as_str(), "I" | "O") && inverses.iter().any(|i| matches!(i, SequenceInverse::Root(_))) {
+                    return None;
+                }
                 return (step != 0).then(|| SequenceHead {
                     name: name.clone(),
                     index: SequenceIndex { var: var.clone(), step, shift },
