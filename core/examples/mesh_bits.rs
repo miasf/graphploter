@@ -10,6 +10,7 @@
 //! `%over=w:-1,1`（重ねる座標と範囲。`inf` も書ける）・`%res=100,80`（陽関数・陰関数の分割数）・`%flags=…`。
 //!
 //! 欄: 式・文・頂点・三角形・線の点の数と、頂点／法線／番号／格子の座標と色／粗い版／線と印／文と数の、7 つのハッシュ。
+//! 線のうち輪郭だけは、線分の順番を見ない（前から起動ごとに変わる。[`any_order`]）。
 //! 時間は [`mesh::set_fixed_timing`] で止めるので、同じ版なら何回流しても同じになる
 
 use graph_core::equation::rot_dims;
@@ -115,6 +116,15 @@ impl Hash {
     }
 }
 
+/// 箱の面の上の縁（`mesh::box_edge_lines`）は、起動ごとに種の変わるハッシュの表の順に出てくる。NaN で区切った線分を並べ直して、
+/// 順番だけの違いを消す
+fn any_order(line: &[f32]) -> Vec<f32> {
+    let bits: Vec<[u32; 3]> = line.chunks_exact(3).map(|p| [p[0], p[1], p[2]].map(f32::to_bits)).collect();
+    let mut pieces: Vec<&[[u32; 3]]> = bits.split(|p| f32::from_bits(p[0]).is_nan()).collect();
+    pieces.sort_unstable();
+    pieces.iter().flat_map(|p| p.iter().flatten().map(|b| f32::from_bits(*b)).chain([f32::NAN])).collect()
+}
+
 fn digest(line: &str) -> String {
     let mut m = draw(line);
     let (pos, idx) = (m.positions(), m.indices());
@@ -131,7 +141,7 @@ fn digest(line: &str) -> String {
         .whole(&[m.lod_indices(), m.take_lod_mesh_indices()])
         .floats(&[m.take_lod_positions(), m.take_lod_normals(), m.take_lod_complex_values()]);
     let lines = [
-        m.take_outline(), m.take_outline_dashed(), m.take_extra(), m.take_holes(), m.take_marks(), m.take_scene_data(), m.take_volume(), m.take_volume_edge(), m.take_slice_volume(), m.take_outline_values(),
+        any_order(&m.take_outline()), m.take_outline_dashed(), m.take_extra(), m.take_holes(), m.take_marks(), m.take_scene_data(), m.take_volume(), m.take_volume_edge(), m.take_slice_volume(), m.take_outline_values(),
     ];
     let points: usize = lines.iter().map(|l| l.len() / 3).sum();
     let hashes = [Hash::new().floats(&[pos]), normals, Hash::new().whole(&[idx]), colors, coarse, Hash::new().floats(&lines), text];
