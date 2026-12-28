@@ -304,7 +304,7 @@ fn literal(s: &Scan, at: usize) -> Option<(usize, usize)> {
 
 impl Tables {
     pub(super) fn read(sheet: &Sheet) -> Tables {
-        let maybe = |l: &String| l.contains('⟦') || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+        let maybe = |l: &String| l.contains('⟦') || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
         if !sheet.lines.iter().any(maybe) {
             return Tables { idle: true, ..Tables::default() };
         }
@@ -377,7 +377,7 @@ impl Tables {
             }
         }
         let named = !out.sizes.is_empty() || !out.rules.is_empty() || !out.columns.is_empty();
-        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains(NAME) || l.contains("hat_"));
+        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains("@slope(") || l.contains(NAME) || l.contains("hat_"));
         out
     }
 
@@ -711,7 +711,7 @@ struct Line<'a> {
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = sheet.entries();
-    if !line.contains('_') && !line.contains(NAME) && t.sliders.values().all(Vec::is_empty) {
+    if !line.contains('_') && !line.contains(NAME) && !line.contains("@slope(") && t.sliders.values().all(Vec::is_empty) {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };

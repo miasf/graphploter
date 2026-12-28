@@ -164,10 +164,14 @@ fn partial(s: &Scan, k: usize, all: &[Field], lines: &[String]) -> Option<(Strin
         if s.tok(to) == Some(&Tok::LParen) {
             return None;
         }
-        let own = letter(s.tok(k + 2)).filter(|_| e == k + 3);
-        let j = match own.as_ref().and_then(|v| f.args.iter().position(|a| a == v)) {
-            Some(at) => (at + 1).to_string(),
-            None => own.or_else(|| matches!(s.tok(k + 2), Some(Tok::Num(_))).then(|| s.chars(s.start(k + 2), s.end(k + 2)).trim().to_string()))?,
+        // ∂_y・∂/∂x_2・∂_i・∂_2
+        let j = match variable(s, k + 2, f).filter(|v| v.1 == e) {
+            Some(v) => v.0,
+            None if e != k + 3 => return None,
+            None => match s.tok(k + 2) {
+                Some(Tok::Num(_)) => s.chars(s.start(k + 2), s.end(k + 2)).trim().to_string(),
+                t => letter(t).filter(|v| v.chars().count() == 1)?,
+            },
         };
         return Some((called(f, &i, &j, ""), to));
     }

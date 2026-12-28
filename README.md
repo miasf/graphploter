@@ -6131,6 +6131,30 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **断るとき**: 特異値が 3 次以上の方程式の根なら根号の式は出さない（小数の値と図は出る）。0 に近い固有値のある小数の行列では、`inertia` は正負 0 を言わない。6×6 まで（番号の式の絵を除く）
 - キー: 「行列」のタブの「図と分解」の頁の qr・gramschmidt と、その長押し。サンプルは 6 個（「内積と分解」「直交多項式と球面の波」「データの当てはめと情報の量」「連立方程式と掃き出し」）
 
+#### テンソルを使う題材（状態の分割・応力・ひずみ・注意の重み）
+
+教科書の定義の式で書いた行が、そのまま動く（`core/src/views/tensor_uses.rs`。成分の番号は 1 から）。図の命令 `schmidt`・`mohr`・`attention` は、同じ値に図を付けるだけ。
+
+| 題材 | 定義の式 | 図と値 |
+|---|---|---|
+| 状態を 2 つに分ける | $\psi=\frac1{\sqrt2}(e_1\otimes e_1+e_2\otimes e_2)$、$\rho_{ii'}=\sum_j\psi_{ij}\overline{\psi_{i'j}}$、$-\operatorname{tr}(\rho\log_2\rho)$、$-\sum_k\lambda_k(\rho)\log_2\lambda_k(\rho)$ | `\operatorname{schmidt}(\psi)`・`\operatorname{schmidt}(\psi,\{1,2\})`（1 つ目の部分に入れる番号）・`\operatorname{entropy}(\rho)` |
+| 応力 | $t_i=\sum_j\sigma_{ij}n_j$、$\sigma_n=n^{\mathsf T}\sigma n$、$\frac{\lambda_1(\sigma)-\lambda_2(\sigma)}2$ | `\operatorname{mohr}(\sigma,\theta)`・`\operatorname{mohr}(\sigma,n)`（2×2・3×3） |
+| ひずみ・変形 | $U=\sqrt{F^{\mathsf T}F}$・$R=FU^{-1}$、$\varepsilon=\frac12(\nabla u+\nabla u^{\mathsf T})$、$\varepsilon_{ij}=\frac12\left(\frac{\partial u_i}{\partial x_j}+\frac{\partial u_j}{\partial x_i}\right)$、$F=I+J_u$ | `(R,U)=\operatorname{polar}(F)` |
+| 注意の重み | $W_{ij}=\frac{e^{S_{ij}}}{\sum_ke^{S_{ik}}}$（$S=\frac{QK^{\mathsf T}}{\sqrt d}$） | `\operatorname{softmax}(S)V`・`\operatorname{attention}(Q,K,V,i)`（i 番目の出力への寄与の棒） |
+
+- **番号の範囲**は、使った行列の大きさから決まる。計算で作った行列 $S=QK^{\mathsf T}$・$B=A^2$・$(R,U)=\operatorname{polar}(F)$ の成分 $S_{ij}$・$B_{12}$・$R_{12}$ も使える。
+  番号 1 つの式 $t_i=\dots$ はベクトルになり、$\lvert t\rvert$・$t\cdot n$ と続けられる。番号のダッシュ $\rho_{ii'}$ も書ける
+- **和の記号の省略** $t_i=\sigma_{ij}n_j$・$C_{ij}=A_{ik}B_{kj}$: 1 つの項に 2 回出る番号について足す（説明にそう書く）
+- **状態**: 単位ベクトルの積の和は、$e_{112}$（$e_1\otimes e_1\otimes e_2$）・`|001\rangle`（0 から数える番号に 1 を足す）でも書ける。シュミットの係数は $\psi$ を行列とみた特異値、その 2 乗が $\rho$ の固有値。
+  部分トレースの後ろの $\psi$ は共役。$\sum\lvert\psi\rvert^2\ne1$ なら「規格化されていません」と言ってから、割って計算する。`entropy` は、トレースが 1 でない・エルミートでない・負の固有値がある行列を断る
+- **$0\log0=0$ と約束する**のは、`entropy` と、固有値 0 のある $\operatorname{tr}(\rho\log\rho)$（$\log\rho$ が無いので、ふつうに計算すると誤りになる）。説明にそう書く
+- **応力の符号**: 引張が正・圧縮が負。平面のせん断成分は、$n$ を 90° 回した向きの成分（符号つき）、立体では大きさ。$n$ を $\theta$ 回すと、モールの円の上の点は逆の向きに $2\theta$ 回る（▶）。
+  静水圧だけなら円は点につぶれる。$\sigma_n$ の n がベクトルの行なら、番号でなく 1 つの名前と読む。$\sigma_x$・$\tau_{xy}$・$\tau_{\max}$ も 1 つの名前
+- **$\nabla u$ の向き**: u の値がベクトルのとき、$(i,j)$ 成分は $\partial_iu_j$（$J_u$ の転置）。変形勾配は $F=I+J_u$（$=I+\nabla u^{\mathsf T}$）と書く
+- **溢れない**: $e^{1000}$ のような大きな数でも、`softmax` と、指数の和で割る式は $\infty/\infty$ にならない（いちばん大きい指数を引いてから計算する）。全部の点数に同じ数を足しても、重みは変わらない
+- 値は、有理数・根号・$\ln$ の式のまま（$\ln3$ の点数なら重みは $\frac34$）。固有値は、大きさ 2 までのブロックと、成分が有理数の行列で式になり、ほかは小数
+- キー: 「行列」のタブの「置換と成分」の頁の softmax と、その長押し。サンプルは 5 個（「確率・統計・情報」「物理」「数値計算と信号」）
+
 #### 可逆の同値な条件と、定理の行
 
 線型代数の定理を、**図と表で同時に見る**か、**行に書いて確かめる**（文書 37 の LN8。`core/src/views/conditions.rs`・`core/src/space/compound.rs`・`core/src/judge/matrices.rs`）。
