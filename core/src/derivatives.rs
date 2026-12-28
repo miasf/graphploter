@@ -311,6 +311,16 @@ pub(crate) fn with_definitions<T>(sheet: &Sheet, f: impl FnOnce() -> T) -> T {
     })
 }
 
+/// 決めた関数の微分 `@diff(p) H(q,p)` を済ませた式の文。スライダーの文字は文字のまま残す
+pub(crate) fn worked(text: &str, sheet: &Sheet) -> Option<String> {
+    with_definitions(sheet, || {
+        let none = crate::eval::Params::default();
+        let calc = calc::Calc::new(&none, std::collections::BTreeSet::new());
+        let t = calc.neat(&formula::read(text, &calc).ok()?);
+        if t.has_division_by_zero() { None } else { calc.engine(&t) }
+    })
+}
+
 /// 片側の極限の様子
 #[derive(Debug, Clone, PartialEq)]
 enum Edge {

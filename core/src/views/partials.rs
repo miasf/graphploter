@@ -172,6 +172,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !source.contains('=') || !["_(", "@diff(", "@lap"].iter().any(|k| source.contains(k)) || source.contains(['∣', '⦃', '⇔', '<', '>', '≠', '∈']) {
         return Ok(Shaped::No);
     }
+    // 正準方程式 q'=∂H/∂p, p'=-∂H/∂q は、状態 q, p の微分方程式
+    if super::states::is_system(source) {
+        return Ok(Shaped::No);
+    }
     let defs = crate::expand::current_defs();
     let book = Book::new(defs.views.lines(), row.params);
     let Some(parts) = split_args(source) else { return Ok(Shaped::No) };
