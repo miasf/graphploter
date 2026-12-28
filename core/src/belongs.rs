@@ -10,6 +10,7 @@
 //! 真偽は 3 つ目の「決められない」を持って「かつ・または・でない」を計算するので、片方だけで決まるときは答えが出る
 
 mod near;
+pub(crate) mod regions;
 
 use crate::eval::{Params, Program};
 use crate::exact::num::{self, Int, Rat};
@@ -111,6 +112,20 @@ pub(crate) fn exact_rational(e: &Expr, params: &Params) -> Option<Rat> {
     let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
     let n = judge.number(e).ok().filter(|n| !n.rounded)?;
     n.term.as_ref().and_then(Term::as_rat).cloned()
+}
+
+/// 分母・分子の小さい有理数か、その π 倍か。集合の端の値と、小数の近さで取り違えない数（1 + 10⁻²⁰・erf(10)・10²⁰π は違う）
+pub(crate) fn short_number(e: &Expr, params: &Params) -> bool {
+    let most = Int::from(1_000_000);
+    let by_pi = Expr::Bin(crate::parser::BinOp::Div, Box::new(e.clone()), Box::new(Expr::Const(crate::parser::Constant::Pi)));
+    let short = |q: &Rat| Int::from(q.denominator().clone()) <= most && *q.numerator() <= most && -q.numerator().clone() <= most;
+    exact_rational(e, params).as_ref().is_some_and(short) || simple_term(&by_pi, params).as_ref().and_then(Term::as_rat).is_some_and(short)
+}
+
+/// 数の式の、簡約した厳密な形
+fn simple_term(e: &Expr, params: &Params) -> Option<Term> {
+    let t = exact(e, params)?.0;
+    Some(crate::exact::with_work_limit(WORK, || simplify::simplify(&t, &assume::Assumptions::new(), simplify::Prefer::Expanded, &Budget::new(WORK))).0)
 }
 
 /// 座標の無い文の真偽。決まらない・数値の近さでしか分からなければ None
@@ -1299,6 +1314,8 @@ impl Judge<'_> {
             match exact(if s.is_point() { s.lo } else { inside(s) })? {
                 Answer::Yes => return Ok(Some(Answer::Yes)),
                 Answer::No if !s.is_point() || s.lo.abs() >= line_set::image::FAR => near += 1,
+                // 幅のある所の中の数でも等しいと言えない: 値が近づくだけ（$\tanh t=1$ は t > 19 でどれも同じ小数）
+                Answer::Unsure(_) if !s.is_point() => near += 1,
                 _ => {}
             }
         }

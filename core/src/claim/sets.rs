@@ -273,7 +273,7 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     // 閉包・内部の等しさ conj(A) = A（文書 26 の SN22）
     let topological = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
         Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
-        Ok(s) => crate::views::topology::on_line(&s),
+        Ok(s) => crate::views::topology::on_line(&s) || (crate::logic::set_has_topology(&s, &crate::expand::set_def) && matches!(crate::logic::arity(&s, &crate::expand::set_def), Ok(2 | 3))),
         Err(_) => false,
     });
     // 3 つ組と読める並び（保存した行のベクトル）か
@@ -524,7 +524,16 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
             by(!c.holds, c.holds.then(|| "右は左に含まれます".to_string()), &c)
         }
         SetRel::Equal => {
-            let c = sub(a, b)?;
+            // 左に点が見つからなくても、右に「左に無い点」があれば偽（閉包 cl(A ∩ B) が空で、右は直線）
+            let c = match sub(a, b) {
+                Ok(c) => c,
+                Err(e) => {
+                    return match sub(b, a) {
+                        Ok(d) if !d.holds && d.unsure.is_none() && d.witness.is_some() => Ok(by(false, right_not_left(&d), &d)),
+                        _ => Err(e),
+                    };
+                }
+            };
             if !c.holds {
                 return Ok(by(false, left_not_right(&c), &c));
             }
@@ -795,9 +804,17 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
     match (shape(x, params, 0), shape(y, params, 0)) {
         (Shape::Empty, _) => exact(true, None),
         (Shape::Finite(items), _) => {
-            let written = match open(x) {
-                SetE::Finite(v) if v.len() == items.len() => Some(v),
-                _ => None,
+            // 小数では同じになる要素（1 と 1 + 10⁻²⁰）があれば、書いた式ごとに
+            let whole = |v: &Vec<Expr>| -> Option<Vec<Vec<f64>>> {
+                v.iter().map(|e| crate::relation::enumerate(&SetE::Finite(vec![e.clone()]), params).filter(|l| l.len() == 1).map(|mut l| l.remove(0))).collect()
+            };
+            let (written, items) = match open(x) {
+                SetE::Finite(v) if v.len() == items.len() => (Some(v), items),
+                SetE::Finite(v) => match whole(&v) {
+                    Some(each) => (Some(v), each),
+                    None => (None, items),
+                },
+                _ => (None, items),
             };
             let mut unsure = None;
             for (k, p) in items.iter().enumerate() {
@@ -874,6 +891,19 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
         (Shape::Numbers('ℂ'), _) => Err("ℂ との包含は確かめられません".into()),
         _ => Ok(None),
     }
+}
+
+/// 数 p が数直線の集合 s に入るか。所属の判定が、数値の近さで「入る」と答えたか決められなかったときに、
+/// 集合の端が取られるかを数直線の計算で見る（$1\in\{\tanh t\mid t\in\mathbb R\}$ は、上限が取られないので偽）。決まらなければ None
+pub(crate) fn number_in(p: &Expr, s: &SetE, params: &Params) -> Option<bool> {
+    if !matches!(crate::logic::arity(s, &crate::expand::set_def), Ok(1)) {
+        return None;
+    }
+    crate::expand::isolated(|| match line::subset(&SetE::Finite(vec![p.clone()]), s, params) {
+        Some(Outcome::Fails(_)) => Some(false),
+        Some(Outcome::Holds { reach: Reach::Exact, .. }) => Some(true),
+        _ => None,
+    })
 }
 
 /// 有限集合の要素が y に入るか。中の Err は、決められない理由
@@ -953,6 +983,16 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         return Err(format!("{da} 成分の点の集合の包含は確かめられません（3 成分まで）"));
     }
     let cols = grid(da);
+    // 平面・空間の集合の閉包・内部・境界・外部は、点の近くの様子で（文書 26 の SN22）
+    if da >= 2 && (crate::logic::set_has_topology(x, &lookup) || crate::logic::set_has_topology(y, &lookup)) {
+        use crate::belongs::regions::Compared;
+        return Ok(match crate::belongs::regions::compare(x, y, &cols, grid_size(da), params)? {
+            Compared::Missing { point, exact: true } => Check { point: point.clone(), ..Check::exact(false, Some(point_text(&point))) },
+            Compared::Missing { point, exact: false } => Check::sampled(Some(point), How::Edge),
+            Compared::None { empty } => Check { empty, ..Check::sampled(None, How::Grid) },
+            Compared::Unsure(why) => Check::unsure(why),
+        });
+    }
     let right = match Members::new(y, da, params) {
         Ok(m) => m,
         // 右の像の条件が解けない: 確かめる道が無い

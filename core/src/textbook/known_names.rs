@@ -5,6 +5,7 @@
 //! | $f(\mathbb H)$・$z\in\mathbb H$・$f(\mathbb D)$（$f(z)$ は複素数の関数） | 上半平面 $\{z\mid\operatorname{Im}z>0\}$・開円板 $\{z\mid\lvert z\rvert<1\}$ |
 //! | $B_d(p,r)$（$d(x,y)=\dots$ の行がある） | 球 $\{q\mid d(q,p)<r\}$ |
 //! | $(1,0,0)\in S^2$・$X=S^1$・$\mathbb S^2$（$S$ を数に決めていない） | 単位球面 $\{(x,y,z)\mid x^2+y^2+z^2=1\}$・単位円周 |
+//! | $S^1\setminus\{(1,0)\}$・$S^1\times[0,1]$・$D^2\cap A$（集合の演算の中） | 単位円周・単位球面・閉じた単位円板（球） |
 //! | $\operatorname{proj}_uv$（$u$ がベクトルの行） | $\frac{u\cdot v}{u\cdot u}u$ |
 //! | $P(A\mid B)$（$A$・$B$ が集合の行） | $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{\lvert A\cap B\rvert}{\lvert B\rvert}$ |
 
@@ -148,7 +149,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(new) = divisors(line, sheet, notes) {
         return Ok(Some(new));
     }
-    let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_", "S^(", "{vec_S}"];
+    let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_", "S^(", "{vec_S}", "D^("];
     if let Some(new) = conditional(line, sheet, notes) {
         return Ok(Some(new));
     }
@@ -158,7 +159,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < s.len_tokens() {
-        let new = plane(&s, k, sheet, notes).or_else(|| ball(&s, k, sheet, notes)).or_else(|| projection(&s, k, sheet)).or_else(|| sphere(&s, k, sheet));
+        let new = plane(&s, k, sheet, notes).or_else(|| ball(&s, k, sheet, notes)).or_else(|| projection(&s, k, sheet)).or_else(|| sphere(&s, k, sheet)).or_else(|| in_operation(&s, k, sheet, notes));
         let Some((end, text)) = new else {
             k += 1;
             continue;
@@ -263,6 +264,64 @@ fn sphere(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String)> {
         return None;
     }
     Some((k + 5, format!("⦃{}∣{}=1⦄", point[0], point[1])))
+}
+
+/// 集合の演算の中の単位球面 $S^n$・閉じた単位球 $D^n$（$n\le3$）: $S^1\setminus\{(1,0)\}$・$S^1\times[0,1]$・$D^2\setminus\{0\}$（0 は原点）。
+/// $S^1\times S^1$ だけの行（トーラスの図）と、貼り合わせの一覧は、その機能が読む
+fn in_operation(s: &Scan, k: usize, sheet: &Sheet, notes: &mut Vec<String>) -> Option<(usize, String)> {
+    let power = |j: usize| -> Option<(&str, usize)> {
+        let name = var(s.tok(j)).filter(|n| matches!(*n, "S" | "vec_S" | "D" | "vec_D"))?;
+        match (s.tok(j + 1), s.tok(j + 2), s.tok(j + 3), s.tok(j + 4)) {
+            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) => (1..=3).find(|d| *d as f64 == *n).map(|d| (name, d)),
+            _ => None,
+        }
+    };
+    let (name, n) = power(k)?;
+    let after = k + 5;
+    let joins = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('∖' | '∩' | '∪' | '△' | '⊆' | '⊂' | '⊊' | '⊇' | '⊃' | '⊋') | Tok::Cross));
+    let before = k.checked_sub(1).and_then(|j| s.tok(j));
+    if !joins(before) && !joins(s.tok(after)) {
+        return None;
+    }
+    // トーラス S¹×S¹ の図
+    let circle = |j: usize| power(j).is_some_and(|(name, n)| n == 1 && name.ends_with('S'));
+    let torus = circle(0) && s.tok(5) == Some(&Tok::Cross) && circle(6) && s.len_tokens() == 11;
+    let own = |name: &str| sheet.params.contains_key(name) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(name) && !is_sphere(r)));
+    if torus || own(name) || sheet.lines.iter().any(|l| l.contains('∼')) {
+        return None;
+    }
+    let letters = &["x", "y", "z", "w"][..=n];
+    let point = format!("({})", letters.join(","));
+    let squares = letters.iter().map(|v| format!("{v}^(2)")).collect::<Vec<_>>().join("+");
+    let solid = name.ends_with('D');
+    // D^n は n 次元の球なので、座標は n 個
+    let (point, squares) = if solid && n >= 2 {
+        (format!("({})", letters[..n].join(",")), squares.rsplit_once('+').map_or(squares.clone(), |p| p.0.to_string()))
+    } else if solid {
+        ("x".into(), "x^(2)".into())
+    } else {
+        (point, squares)
+    };
+    let what = match (solid, n) {
+        (false, 1) => "単位円周",
+        (false, _) => "単位球面",
+        (true, 1) => "区間 [−1, 1]",
+        (true, 2) => "閉じた単位円板",
+        (true, _) => "閉じた単位球",
+    };
+    let up = ["¹", "²", "³"][n - 1];
+    let said = format!("{}{up} は{what}", if solid { "D" } else { "S" });
+    if !notes.contains(&said) {
+        notes.push(said);
+    }
+    let size = if solid { n } else { n + 1 };
+    let set = format!("⦃{point}∣{squares}{}1⦄", if solid { "<=" } else { "=" });
+    // D²∖{0} の 0 は、原点
+    let origin = size >= 2 && matches!((s.tok(after), s.tok(after + 1), s.tok(after + 2), s.tok(after + 3)), (Some(Tok::Sym('∖')), Some(Tok::Sym('⦃')), Some(Tok::Num(z)), Some(Tok::Sym('⦄'))) if *z == 0.0);
+    if origin {
+        return Some((after + 4, format!("{set}∖⦃({})⦄", vec!["0"; size].join(","))));
+    }
+    Some((after, set))
 }
 
 /// 正射影 $\operatorname{proj}_uv$

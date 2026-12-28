@@ -3286,7 +3286,20 @@ pub(crate) fn constant_membership(f: &crate::parser::Formula, params: &Params, s
         _ => return None,
     };
     let eliminate = |g: &Formula| crate::logic::eliminate(g, params, &quant_options(space), &crate::expand::set_def);
-    let text = match crate::belongs::judge(p, set, params, &eliminate)? {
+    let before = crate::expand::notes();
+    let mut answer = crate::belongs::judge(p, set, params, &eliminate)?;
+    // 数値の近さで「入る」と見えた・決まらなかった数は、集合の端が取られるかで決め直す（1 ∈ {tanh t ∣ t ∈ ℝ} は偽）
+    let numeric = crate::expand::notes().len() > before.len();
+    let unsure = matches!(&answer, Ok(crate::belongs::Answer::Unsure(_)));
+    if (unsure || numeric && matches!(&answer, Ok(crate::belongs::Answer::Yes))) && crate::belongs::short_number(p, params) {
+        // 「入る」と確かめてあったものは、そのまま
+        if let Some(sure) = crate::claim::number_in(p, set, params).filter(|sure| unsure || !sure) {
+            crate::expand::clear_notes();
+            before.iter().for_each(|n| crate::expand::add_note(n));
+            answer = Ok(if sure { crate::belongs::Answer::Yes } else { crate::belongs::Answer::No });
+        }
+    }
+    let text = match answer {
         Ok(crate::belongs::Answer::Unsure(why)) => format!("真偽は決められません（{why}）"),
         Ok(answer) => if (answer == crate::belongs::Answer::Yes) != negated { "成り立つ（真）".into() } else { "成り立たない（偽）".into() },
         Err(e) => return Some(Err(e)),
@@ -4158,7 +4171,10 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
         if chains.is_empty() {
             chains.push(everything());
         }
-        let plot = compile_chains(chains, params, space)?;
+        let Some(plot) = unless_contradictory(compile_chains(chains, params, space))? else {
+            crate::expand::add_note("空集合");
+            return Ok(Plot::Multi(Vec::new()));
+        };
         // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。座標を使う ≠ は `solid_ne` で塗りにも `whole` にも入れた）
         let solid = !flat && !space.complex_coords && whole[0].iter().all(|l| l.op != Op::Eq);
         return Ok(if planar {
@@ -4192,7 +4208,13 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
         });
     }
     for c in surfaces {
-        plots.push(compile_chains(c.iter().map(chain_of).collect(), params, space)?);
+        // 矛盾する枝 {(0, 0)} ∩ {(0, 1)} には、点が無い
+        if let Some(plot) = unless_contradictory(compile_chains(c.iter().map(chain_of).collect(), params, space))? {
+            plots.push(plot);
+        }
+    }
+    if plots.is_empty() {
+        crate::expand::add_note("空集合");
     }
     Ok(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) })
 }
@@ -7209,6 +7231,17 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
     Ok(out)
 }
 
+const CONTRADICTION: &str = "解がありません（連立一次方程式が矛盾しています）";
+
+/// 集合の条件のかたまりの図。1 次の等式が矛盾していれば、点が無いので None
+pub(crate) fn unless_contradictory(plot: Result<Plot, String>) -> Result<Option<Plot>, String> {
+    match plot {
+        Ok(p) => Ok(Some(p)),
+        Err(e) if e == CONTRADICTION => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// 連立一次方程式の掃き出し。等式が 2 本以上あり、全部が全座標の 1 次式（係数は数とパラメータ）で、階数が等式の数より小さいとき、
 /// 行の簡約形の独立な等式に置き換えた関係の列を返す（不等式はそのまま後ろに付ける）。矛盾していればエラー。
 /// 1 次式でない・もう独立・リストや範囲で重ねる座標を使う、なら None（今までの道のまま）。
@@ -7267,7 +7300,7 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
     if (rank..eqs.len()).any(|i| red.rref.at(i, 3) != 0.0) {
         let all = crate::linalg::Matrix::new(eqs.len(), n + 1, whole).reduce(n);
         let nowhere = (all.pivots.len()..eqs.len()).any(|i| all.rref.at(i, n) != 0.0);
-        return Err(if nowhere { "解がありません（連立一次方程式が矛盾しています）" } else { "この断面には解がありません" }.into());
+        return Err(if nowhere { CONTRADICTION } else { "この断面には解がありません" }.into());
     }
     if rank == eqs.len() {
         return Ok(None);

@@ -26,7 +26,7 @@ pub(crate) mod vectors;
 
 pub(crate) use images::{unfold, unfold_formula};
 pub(crate) use limits::{at_integers, limit_claim_row, value_text as landau_value};
-pub(crate) use sets::{includes, is_set_equality, shaped, subset_row, undefined_name};
+pub(crate) use sets::{includes, is_set_equality, number_in, shaped, subset_row, undefined_name};
 
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
 use crate::eval::{Params, Program};

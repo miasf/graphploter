@@ -19,7 +19,8 @@ fn name_start(text: &str, open: usize) -> usize {
 
 /// 値が集合の関数の定義の行 `h(S)=S∩⦃1,2⦄` を引く: 引数の名前と右辺
 pub(super) fn function(name: &str) -> Option<(Vec<String>, String)> {
-    if CALLS.with(|c| c.borrow().iter().any(|n| n == name)) {
+    // 上線 `conj(A)=A` は閉包についての主張で、関数 conj の定義ではない
+    if name == "conj" || CALLS.with(|c| c.borrow().iter().any(|n| n == name)) {
         return None;
     }
     let defs = crate::expand::current_defs();

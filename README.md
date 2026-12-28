@@ -2344,6 +2344,13 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **点での極限** $f(x)\to1\quad(x\to0)$・$\frac{xy}{x^2+y^2}\to0\quad((x,y)\to(0,0))$ は $\lim$ の等式と同じ。数列は $a_n\to0$
   - **名前を付けた環・群** $R=\mathbb Z$・$I=4\mathbb Z$ の $R/I$・$R^\times$・$a\sim b\iff a-b\in I$、$G=\mathbb Z/6\mathbb Z$ の $\{H\subseteq G\mid\dots\}$・$\ker f$。$X=\{a,b,c\}$ と $T=\{\varnothing,\{a\},X\}$ を並べれば、$\overline A$ は $T$ の中の閉包
   - **単位円周・単位球面** $S^1$・$S^2$: $(1,0,0)\in S^2$、$S=S^2$ の後の $\iint_SF\cdot n\,dS$、$\iint_{S^2}z^2\,dS$、$\oint_{S^1}\frac{dz}z$（$S$ を数に決めていないとき）
+  - **集合の演算の中の $S^n$・$D^n$**（$n\le3$）: $S^1\setminus\{(1,0)\}$・$S^1\times[0,1]$（円柱）・$D^2\setminus\{0\}$（0 は原点）・$S^1\subseteq D^2$。$S^1\times S^1$ だけの行は、今までどおりトーラスの図
+  - **成分への射影** $\pi_1(A)$・$\pi_x[A]$・$\operatorname{pr}_1(A)$・$\pi_{x,y}[A]$（$A$ が点の集合のとき。`textbook/projections.rs`）: 定義 $\{x\mid\exists y,(x,y)\in A\}$ のとおり。
+    $\pi_x[A\cap B]=\pi_x[A]\cap\pi_x[B]$ の真偽も調べる
+  - **引数や定義を略した書き方**（`textbook/abbreviations.rs`）: $\int_0^1f\,dx$・$\iint_Df\,dA$・$\int_0^1fg\,dx$、$D_xf(x)$・$D_x^2f(x)$、行列の $A^t$・$A^H$、
+    $\mathfrak R(z)$・$\operatorname{Ln}z$・$\operatorname{frac}(x)$・$\operatorname{Vol}(\{\dots\})$、$X\sim B(10,0.3)$ と $E[X]$。同じ名前を自分で決めてあれば、そちらを使う
+  - **平面・空間の集合の閉包・内部・境界の主張** $\overline A=A$・$\partial A=\overline A\setminus\operatorname{int}A$・$\overline{A\cap B}=\overline A\cap\overline B$（`core/src/belongs/regions.rs`）:
+    偽なら反例の点。真は「表示範囲の格子で確かめた。証明ではない」と書く
   - **留数の公式** $\left.\frac d{dz}\bigl(z^2f(z)\bigr)\right|_{z=0}$・$\lim_{z\to i}\frac d{dz}\frac{(z-i)^2}{(z^2+1)^2}$: 極の点では式が決まっていないので、続けた値（そこへ近づけた極限）で答え、そう注に書く（文字が $z$・$w$・$\zeta$ のとき）
   - **事象の独立** $A\perp B$（$A$・$B$ が集合の行の名前のとき）: $P(A\cap B)=P(A)P(B)$。$P$ を決めていなければ、全体の集合 $\Omega$ の行から
   - **体の拡大と添加した環** $\mathbb Q(\sqrt2,\sqrt3)$・$\mathbb Q(\sqrt[3]2)$・$\mathbb Q(i)$・$\mathbb Z[\sqrt{-5}]$・$\mathbb Z[\tfrac12]$（`views/numbers/extensions.rs`）: 次数と基底、所属 $1+\sqrt2\in\mathbb Q(\sqrt2)$、

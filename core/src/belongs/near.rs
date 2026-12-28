@@ -16,15 +16,15 @@ use crate::parser::{BinOp, Expr, Formula, SetE};
 const AROUND: usize = 16;
 
 /// 点の上で 0 になる式
-struct Edge {
-    at: Program,
-    /// 長さ 1 の勾配と、元の長さ
-    grad: Vec<f64>,
-    size: f64,
+pub(super) struct Edge {
+    pub(super) at: Program,
+    /// 長さ 1 の勾配と、元の長さ。角（$|x|+|y|=1$ の頂点）で勾配は決まらないが、すぐ近くに正の所も負の所もあるときは空
+    pub(super) grad: Vec<f64>,
+    pub(super) size: f64,
 }
 
 /// 条件 1 つ: 近くでいつも同じ真偽か、`edges[k]` の符号（`flip` なら逆）で決まる
-enum Near {
+pub(super) enum Near {
     Fixed(bool),
     Sign { edge: usize, flip: bool, op: Op },
 }
@@ -33,7 +33,7 @@ fn unsure<T>(why: &str) -> Result<T, Unclear> {
     Err(Unclear::Why(why.into()))
 }
 
-enum Unclear {
+pub(super) enum Unclear {
     Why(String),
     Stop(Stop),
 }
@@ -51,7 +51,7 @@ impl From<String> for Unclear {
 }
 
 /// 点のまわりを見る向き（長さ 1）
-fn around(dims: usize) -> Vec<Vec<f64>> {
+pub(super) fn around(dims: usize) -> Vec<Vec<f64>> {
     let mut out = Vec::new();
     for a in 0..dims {
         for b in a + 1..dims {
@@ -86,7 +86,7 @@ fn steady(at: &Program, p: &[f64], scale: f64, sign: i32, dirs: &[Vec<f64>]) -> 
 }
 
 /// p の近くで、値が 1 次式と同じ動きをするときの勾配（どの向きにも確かめる）
-fn slope(at: &Program, p: &[f64], scale: f64, dirs: &[Vec<f64>]) -> Option<Vec<f64>> {
+pub(super) fn slope(at: &Program, p: &[f64], scale: f64, dirs: &[Vec<f64>]) -> Option<Vec<f64>> {
     let n = p.len();
     let axes: Vec<Vec<f64>> = (0..2 * n).map(|k| (0..n).map(|c| if c == k / 2 { if k % 2 == 0 { 1.0 } else { -1.0 } } else { 0.0 }).collect()).collect();
     (3..=6).find_map(|k| {
@@ -97,6 +97,17 @@ fn slope(at: &Program, p: &[f64], scale: f64, dirs: &[Vec<f64>]) -> Option<Vec<f
         let straight = |h: f64| dirs.iter().zip(values(at, p, h, dirs)).all(|(d, v)| (v / h - dot(&g, d)).abs() <= 0.02 * size);
         (size.is_finite() && size > 0.0 && straight(h) && straight(h * 0.1)).then_some(g)
     })
+}
+
+/// 0 になる点 p の、どんなに近くにも正の所と負の所があるか（2 つの大きさで確かめる）。連続な式なら、間に 0 の所もある
+pub(super) fn straddles(at: &Program, p: &[f64], scale: f64, dirs: &[Vec<f64>]) -> bool {
+    let both = |h: f64| {
+        let v = values(at, p, h * scale, dirs);
+        // 平らに近い点（$x^3$）の値の丸めを、正負と数えない
+        let tiny = 1e-13 * scale;
+        v.iter().all(|v| v.is_finite()) && v.iter().any(|v| *v > tiny) && v.iter().any(|v| *v < -tiny) && v.iter().all(|v| v.abs() <= 1e3 * h * scale)
+    };
+    both(1e-3) && both(1e-4) && both(1e-5)
 }
 
 /// 勾配が独立か（長さ 1 のベクトルを直交化した残りの長さで）
@@ -115,7 +126,14 @@ fn independent(edges: &[Edge]) -> bool {
 }
 
 /// p の近く（と p 自身。全部 0）にある、符号の組み合わせの全部
-fn cells(edges: &[Edge], dims: usize) -> Result<Vec<Vec<i32>>, Unclear> {
+pub(super) fn cells(edges: &[Edge], dims: usize) -> Result<Vec<Vec<i32>>, Unclear> {
+    // 1 つの式だけなら、正の所・負の所・0 の所が近くにあると分かれば足りる
+    if edges.len() > 1 && edges.iter().any(|e| e.grad.is_empty()) {
+        return unsure("角のある境目と、ほかの境目が、この点で交わっています");
+    }
+    if let [_] = edges {
+        return Ok(vec![vec![-1], vec![0], vec![1]]);
+    }
     if edges.len() <= dims && independent(edges) {
         return Ok((0..3usize.pow(edges.len() as u32)).map(|k| (0..edges.len()).map(|j| (k / 3usize.pow(j as u32) % 3) as i32 - 1).collect()).collect());
     }
@@ -145,7 +163,7 @@ fn cells(edges: &[Edge], dims: usize) -> Result<Vec<Vec<i32>>, Unclear> {
 }
 
 /// 符号の組み合わせ `s` の所が集合に入るか。位相の演算は、`s` のすぐ近くにある組み合わせ（0 の所だけが変わる）を見る
-fn inside(t: &Topo<Vec<Vec<Near>>>, s: &[i32], cells: &[Vec<i32>]) -> bool {
+pub(super) fn inside(t: &Topo<Vec<Vec<Near>>>, s: &[i32], cells: &[Vec<i32>]) -> bool {
     let near = |a: &Topo<Vec<Vec<Near>>>, want: bool| cells.iter().filter(|c| s.iter().zip(*c).all(|(a, b)| *a == 0 || a == b)).any(|c| inside(a, c, cells) == want);
     match t {
         Topo::Leaf(clauses) => clauses.iter().any(|c| {
@@ -273,11 +291,16 @@ impl Judge<'_> {
             }));
         }
         let Some(g) = slope(&program, at, scale, dirs) else {
+            if straddles(&program, at, scale, dirs) {
+                edges.push(Edge { at: program, grad: Vec::new(), size: 0.0 });
+                return Ok(Near::Sign { edge: edges.len() - 1, flip: false, op: l.op });
+            }
             return unsure("条件の式の傾きが、この点で 0 か、1 つに決まりません（かど・尖った点・交わる点）");
         };
         let size = dot(&g, &g).sqrt();
         let edge = Edge { at: program, grad: g.iter().map(|x| x / size).collect(), size };
         for (k, e) in edges.iter().enumerate() {
+            // 角の辺は向きが無い（[`cells`] で断る）
             let c = dot(&e.grad, &edge.grad);
             if c.abs() < 1.0 - 1e-9 {
                 continue;

@@ -455,6 +455,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         None
     };
     let mut parts = Vec::new();
+    let mut contradictory = false;
     // 入力 1 つの条件を数直線の上で解いたものは、点・区間を [`build`] で作る
     let clauses = if line.is_some() { Vec::new() } else { clauses };
     // 点の列は、項を添字の順に [`build`] で計算する（枝を作らない）
@@ -543,7 +544,11 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         }
         for chains in branches {
             let bounds = linear_bounds(&chains, &coords, &consts);
-            let source = equation::compile_chains(chains, &consts, &input_space)?;
+            // 矛盾する枝 x = 0 ∧ x = 1 には、点が無い
+            let Some(source) = equation::unless_contradictory(equation::compile_chains(chains, &consts, &input_space))? else {
+                contradictory = true;
+                continue;
+            };
             for n in source.used_params() {
                 record(&n);
             }
@@ -553,6 +558,10 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
                 spans: Vec::new(),
             });
         }
+    }
+    if contradictory && parts.is_empty() {
+        crate::expand::add_note("空集合");
+        return Ok(Plot::Multi(Vec::new()));
     }
     let arity = maps.len();
     Ok(Plot::SetImage(Box::new(Image {
