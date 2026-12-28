@@ -13873,6 +13873,8 @@ function isResultant(f: Token[], g: Token[]): boolean {
   const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t))
   const [a, b] = [solid(f), solid(g)]
   if (a.length === 1 && b.length === 1) return /^[fghFGHPQ]$/.test(a[0]) && /^[fghFGHPQ]$/.test(b[0])
+  // 関数とその導関数 Res(f, f')（判別式の定義の式）
+  if (a.length === 1 && /^[fghFGHPQ]$/.test(a[0]) && b[0] === a[0] && /^('|\^\{?\\prime\}?)$/.test(b.slice(1).join(''))) return true
   if (b.length === 1 || a.some((t) => /^\\(d|t)?frac$/.test(t)) || a.includes('/')) return false
   const main = ['z', 'w', 's', 'x', 't', 'y', 'X'].find((v) => a.includes(v))
   return main !== undefined && b.includes(main)

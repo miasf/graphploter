@@ -29,6 +29,7 @@ import { SAMPLES as MEASURE } from './measure.ts'
 import { SAMPLES as NETLIMIT } from './netlimit.ts'
 import { SAMPLES as NEIGHBORHOOD } from './neighborhood.ts'
 import { SAMPLES as DISC } from './disc.ts'
+import { SAMPLES as SINGULAR } from './singular.ts'
 import { SAMPLES as APPROACH } from './approach.ts'
 import { SAMPLES as SET_FAMILY } from './setFamily.ts'
 import { SAMPLES as PLANE } from './plane.ts'
@@ -158,7 +159,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 線型代数の定理のつながり（文書 37 の LN8）
   LINEAR_THEOREMS,
   // 線型代数の続き（文書 37 の LN9）
-  LINEAR_REST]
+  LINEAR_REST,
+  // 特異点のほどき・絡み目
+  SINGULAR]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

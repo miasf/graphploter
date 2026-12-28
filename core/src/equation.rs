@@ -1386,7 +1386,7 @@ fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::expand::clear_kind();
     }
     if let Some(done) = crate::declare::row(source, space) {
-        return done;
+        return done.or_else(|e| crate::views::singular::alone(source, params, space).ok_or(e));
     }
     // 宣言した複素数の、いつも成り立ちそうな不等式: 今までの判定が「真」と示せなければ、書き直した式の領域
     if let Some(text) = crate::declare::asked(source) {

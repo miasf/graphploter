@@ -129,7 +129,7 @@ pub(crate) use residue_sets::{residues, NOTE as CLASSES};
 mod restrictions;
 mod ring_names;
 pub(crate) mod related_things;
-mod resultants;
+pub(crate) mod resultants;
 mod sequences;
 mod set_statements;
 pub(crate) mod terms;

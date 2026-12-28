@@ -176,6 +176,7 @@ pub mod states;
 pub mod steps;
 pub(crate) mod stochastic;
 pub mod subspaces;
+pub(crate) mod singular;
 pub(crate) mod support;
 pub(crate) mod supremum;
 pub mod surface_geometry;
@@ -1415,6 +1416,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
+    // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
+    (feature, shaped) = singular::attach(&row, feature, shaped);
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {
