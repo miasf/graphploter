@@ -9,7 +9,7 @@
 
 use super::germ::{Cx, Germ, Local};
 use super::words::{decimal, point};
-use super::zeros::{zeros, Zeros};
+use super::zeros::Zeros;
 use crate::exact::mpoly::MPoly;
 use crate::scene::{Layer, Role, Scene, P3};
 use crate::views::Row;
@@ -209,7 +209,7 @@ pub(super) fn scene(row: &Row, g: &MPoly, delta: f64) -> Option<Scene> {
             let mut told = Vec::new();
             for at in &points {
                 let f = super::germ::moved(g, at);
-                let isolated = matches!(zeros(&super::system(g), n, false), Zeros::Points(_) | Zeros::Unknown);
+                let isolated = !matches!(super::singular_zeros(g, false), Zeros::Many(..));
                 let Some(germ) = super::germ::germ(&f, n, isolated) else { continue };
                 let (text, ring) = change(&f, &germ, at, delta);
                 told.push(format!("{} — {text}", point(at)));

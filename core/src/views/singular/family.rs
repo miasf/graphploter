@@ -157,10 +157,12 @@ fn told(o: &Seen) -> Option<Vec<String>> {
         .iter()
         .map(|v| {
             let how = v.exact.as_ref().map(|at| {
-                let left = fibre(&o.f, o.x, s, at).len();
-                match left {
-                    0 => format!("（式の全体が 0 になる）"),
-                    n => format!("（次数が {d} から {} に下がり、根が {} 個無限遠へ行く）", n - 1, d as usize + 1 - n),
+                let left = fibre(&o.f, o.x, s, at);
+                // 残った式の根も重なっているか
+                let again = left.iter().map(Cx::as_rational).collect::<Option<Vec<_>>>().map(Poly::new).is_some_and(|p| poly::gcd(&p, &p.deriv()).deg() > 0);
+                match left.len() {
+                    0 => "（式の全体が 0 になる）".to_string(),
+                    n => format!("（次数が {d} から {} に下がり、根が {} 個無限遠へ行く{}）", n - 1, d as usize + 1 - n, if again { "。残りの根も重なる" } else { "" }),
                 }
             });
             format!("{letter} {}{}", if v.exact.is_some() { format!("= {}", v.text()) } else { v.text() }, how.unwrap_or_default())

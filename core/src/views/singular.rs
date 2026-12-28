@@ -41,6 +41,8 @@ use zeros::Zeros;
 
 /// 一覧に書き並べる点の数（残りは個数だけ書く）
 const LISTED: usize = 12;
+/// 覚えておく答えの数
+const REMEMBERED: usize = 64;
 
 #[derive(Default)]
 struct Memory {
@@ -54,6 +56,7 @@ struct Memory {
 
 thread_local! {
     static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
+    static SOLVED: RefCell<Vec<(MPoly, bool, Zeros)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 一覧 `src` とこれから読む行 `rows` の、名前だけで書いた関数・特異点の集合を開く。返すのは書き直した `src`（変わらなければ None）
@@ -155,8 +158,20 @@ fn system(f: &MPoly) -> Vec<MPoly> {
     std::iter::once(f.clone()).chain((0..f.n).map(|k| zeros::partial(f, k))).collect()
 }
 
+/// 特異点の全部。表示範囲を動かすたびに同じ式を解き直さないように、少し前の答えを覚える
 fn singular_zeros(f: &MPoly, real: bool) -> Zeros {
-    zeros::zeros(&system(f), f.n, real)
+    if let Some(z) = SOLVED.with(|s| s.borrow().iter().find(|(g, r, _)| *r == real && g == f).map(|x| x.2.clone())) {
+        return z;
+    }
+    let z = zeros::zeros(&system(f), f.n, real);
+    SOLVED.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.len() >= REMEMBERED {
+            s.remove(0);
+        }
+        s.push((f.clone(), real, z.clone()));
+    });
+    z
 }
 
 /// 括弧の外の「,」「∧」で分けた条件（「∨」があれば None）

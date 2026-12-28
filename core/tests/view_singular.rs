@@ -173,6 +173,42 @@ fn statements_about_the_singular_set() {
     }
 }
 
+/// 同じ形の行を、正しい主張と間違った主張の対で
+#[test]
+fn right_and_wrong_claims() {
+    let f = "f(x,s)=sx^(2)+2x+1";
+    let q = "q(x,a)=x^(3)+ax+2";
+    let h = "h(x,y,z)=x^(2)+y^(2)-z^(2)";
+    let c = "f(z,w)=z^(2)+w^(3)";
+    let ch = "⦃(z,w)∣((z,w)∈ℂ^(2))∧(f=0,f_(z)=0,f_(w)=0)⦄";
+    let sh = "⦃(x,y,z)∣h=0,h_(x)=0,h_(y)=0,h_(z)=0⦄";
+    for (def, right, wrong) in [
+        (f, "{disc}_(x)(f)=4-4s".to_string(), "{disc}_(x)(f)=4+4s".to_string()),
+        (f, "⦃s∣{disc}_(x)(f)=0⦄=⦃1⦄".into(), "⦃s∣{disc}_(x)(f)=0⦄=⦃0,1⦄".into()),
+        (f, "⦃s∣@resultant(f;f_(x);x)=0⦄=⦃0,1⦄".into(), "⦃s∣@resultant(f;f_(x);x)=0⦄=⦃1⦄".into()),
+        (q, "{disc}_(x)(q)=-4a^(3)-108".into(), "{disc}_(x)(q)=4a^(3)+108".into()),
+        (h, format!("(0,0,0)∈{sh}"), format!("(1,0,1)∈{sh}")),
+        (h, "{Sing} ((x^(2)-1)^(2)+y^(2))=⦃(1,0),(-1,0)⦄".into(), "{Sing} ((x^(2)-1)^(2)+y^(2))=⦃(1,0)⦄".into()),
+        ("g(x,y)=x^(2)-y^(2)", "⦃(x,y)∣g=0,g_(x)=0,g_(y)=0⦄⊆⦃(x,y)∣x=0⦄".into(), "⦃(x,y)∣g=0,g_(x)=0,g_(y)=0⦄=∅".into()),
+        (c, format!("(0,0)∈{ch}"), format!("(1,0)∈{ch}")),
+    ] {
+        let (r, w) = (last(&[def, &right]), last(&[def, &wrong]));
+        assert!(r.starts_with("成り立つ（真）"), "{right}: {r}");
+        assert!(w.starts_with("成り立たない（偽）"), "{wrong}: {w}");
+    }
+}
+
+/// 関数を渡す定義の中の、名前だけの関数は、今までの道のまま
+#[test]
+fn functions_passed_by_name_are_untouched() {
+    let rows = ["P(x,y)=-y", "Q(x,y)=x", "K(P,Q)(x,y)= @diff(x) Q - @diff(y) P", "K(P,Q)(0,0)"];
+    let s = Sheet::new(&rows);
+    assert!(told(&s, 2).contains("K(P, Q)(x, y) の定義"));
+    assert!(s.read(3).is_ok());
+    // 名前だけの f の等式は読める
+    has(&["f(x,y)=y^(2)-x^(3)", "f=0"], &["陰関数", "尖点"]);
+}
+
 /// 式に開いた関数を直したら、行が計算し直されるように、使った名前に数える
 #[test]
 fn opened_functions_are_used() {
@@ -211,6 +247,8 @@ fn families_of_polynomials() {
     has(&["{disc}_(x)(x^(4)+sx^(2)+1)=0"], &["s = −2（重なる根 x = −1, 1）", "s = 2（重なるのは、実数でない x）"]);
     // 3 次: 判別式 108s² − 27s³… = s·27(4 − s)
     has(&["{disc}_(x)(sx^(3)-3x+1)"], &["s = 4（重なる根 x = 1/2）", "s = 0（次数が 3 から 1 に下がり、根が 2 個無限遠へ行く）"]);
+    // s = 0 で、根が 1 つ無限遠へ行き、残りの (x − 1)² も重なる
+    has(&["{disc}_(x)(sx^(3)+(x-1)^(2))"], &["s = 0（次数が 3 から 2 に下がり、根が 1 個無限遠へ行く。残りの根も重なる）"]);
     // 無理数の s
     has(&["{disc}_(x)((s^(2)-2)*x^(2)+x+1)"], &["s = −3/2", "s = 3/2", "s = −√2", "s = √2"]);
     // 文字が 2 つなら、族とは読まない

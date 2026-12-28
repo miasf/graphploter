@@ -151,7 +151,8 @@ pub(super) fn opened(text: &str, fs: &[Function], vars: &[&str]) -> Option<Strin
                         continue;
                     }
                     let call = format!("({})", f.args.join(","));
-                    let used = if t.replace(' ', "").starts_with(&call) { matching(t)? + 1 } else { 0 };
+                    let skip = t.len() - t.trim_start().len();
+                    let used = if t.replace(' ', "").starts_with(&call) { skip + matching(&t[skip..])? + 1 } else { 0 };
                     if used == 0 && t.starts_with('(') {
                         continue;
                     }
@@ -226,13 +227,8 @@ pub(super) fn open(line: &str, fs: &[Function], taken: &dyn Fn(&str) -> bool) ->
             out.push_str(&now[at..]);
             now = out;
         } else if !now.contains(['∈', '⇒', '⇔', '∧', '∨', ';']) && split(&now, |c| c == '=').len() > 1 {
-            // 名前だけの f のある等式・連立 f=0, f_x=0, f_y=0（自分の定義の行・今までも読めた行は、そのまま）
-            let lone = |f: &Function| {
-                now.match_indices(f.name.as_str()).any(|(k, w)| {
-                    !now[..k].ends_with(wordy) && !now[k + w.len()..].trim_start().starts_with(['(', '_', '\'']) && !now[k + w.len()..].starts_with(wordy) && !now[..k].trim_end().ends_with(['∘', '⊛'])
-                        && !now[..k].trim_end().ends_with(|c: char| c == ')' || c.is_alphabetic())
-                })
-            };
+            // 片側が名前だけの等式 f=0 と、その連立 f=0, f_x=0, f_y=0（関数を渡す K(P,Q)=∂Q/∂x−… や δJ/δu=0 は、名前だけの側が無い）
+            let lone = |f: &Function| split(&now, |c| c == ',').iter().any(|p| split(p, |c| c == '=').contains(&f.name.as_str()));
             if let Some(f) = fs.iter().find(|f| lone(f)) {
                 let vars: Vec<&str> = f.args.iter().map(String::as_str).collect();
                 // f = xy は、名前を決める行
