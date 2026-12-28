@@ -110,7 +110,7 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
     let (view, flat, coarse) = super::CONTEXT.with(|c| c.borrow().as_ref().map(|c| (c.view, c.flat, c.coarse)))?;
     let settings = super::settings();
     let row = Row { source, params, space, view, flat, coarse, draw: true, settings: &settings };
-    let Found::Own(s) = crate::expand::isolated(|| study(&row, &given))? else { return None };
+    let Found::Own(s) = crate::expand::peeked(|| study(&row, &given))? else { return None };
     super::note_sliders(&given, params);
     Some(crate::equation::Plot::Scene(Box::new(Scene { feature: "singular", ..s })))
 }
@@ -127,7 +127,7 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
     if plain && !(row.flat && given.matches('=').count() > 2) || matches!(shaped, Shaped::Each(_)) {
         return (feature, shaped);
     }
-    let Some(found) = crate::expand::isolated(|| study(row, &given)) else { return (feature, shaped) };
+    let Some(found) = crate::expand::peeked(|| study(row, &given)) else { return (feature, shaped) };
     if plain && matches!(found, Found::Over(_)) {
         return (feature, shaped);
     }
@@ -405,6 +405,10 @@ fn singular_system(row: &Row, parts: &[String], given: &str) -> Option<Found> {
 /// `set` は集合の行の頭（`S=` か空）。連立の行なら None
 fn crowded(row: &Row, vars: &[String], ps: &[MPoly], mut s: Scene, set: Option<&str>) -> Option<Found> {
     if !row.flat || vars.len() != 2 || ps.len() < 3 {
+        return None;
+    }
+    // 連立の中の恒等式 x+0=x は、今までの道が名前を挙げて外す
+    if set.is_none() && s.notes.is_empty() && ps.iter().any(MPoly::is_zero) {
         return None;
     }
     let at: Vec<P3> = match zeros::zeros(ps, 2, true) {

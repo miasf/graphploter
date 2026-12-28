@@ -224,6 +224,11 @@ fn functions_passed_by_name_are_untouched() {
     let s = Sheet::new(&rows);
     assert!(told(&s, 2).contains("K(P, Q)(x, y) の定義"));
     assert!(s.read(3).is_ok());
+    // 余微分 δf と f の等式・連立の中の恒等式・ほかの機能の行の「使った名前」も、前のまま
+    lacks(&["f(x,y,z)=x^(2)y+z^(3)", "{delta} f=f"], &["陰関数"]);
+    has(&["y=x, x+0=x, 2x=1"], &["恒等式: x+0 = x"]);
+    let used = Sheet::new(&["f(s)=s-s^3", "u_(t)=a u_(xx)+f(u),u(x,0)=0.5"]).param("a", 0.1).read(1).unwrap().used;
+    assert_eq!(used, ["f"]);
     // 名前だけの f の等式は読める
     has(&["f(x,y)=y^(2)-x^(3)", "f=0"], &["陰関数", "尖点"]);
 }

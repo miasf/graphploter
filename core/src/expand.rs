@@ -2869,6 +2869,17 @@ pub(crate) fn trial<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
     out
 }
 
+/// ほかの道の答えを変えない調べ: 種類・注は残さず、答えが無ければ、使った名前にも数えない
+pub(crate) fn peeked<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
+    let before = (USED.with(|u| u.borrow().clone()), USED_PARAMS.with(|u| u.borrow().clone()));
+    let out = isolated(f);
+    if out.is_none() {
+        USED.set(before.0);
+        USED_PARAMS.set(before.1);
+    }
+    out
+}
+
 pub fn add_note(s: &str) {
     if ["近似", "打ち切り", "までの和"].iter().any(|w| s.contains(w)) {
         ROUNDED.with(|r| r.set(true));

@@ -228,7 +228,12 @@ pub(super) fn open(line: &str, fs: &[Function], taken: &dyn Fn(&str) -> bool) ->
             now = out;
         } else if !now.contains(['∈', '⇒', '⇔', '∧', '∨', ';']) && split(&now, |c| c == '=').len() > 1 {
             // 片側が名前だけの等式 f=0 と、その連立 f=0, f_x=0, f_y=0（関数を渡す K(P,Q)=∂Q/∂x−… や δJ/δu=0 は、名前だけの側が無い）
-            let lone = |f: &Function| split(&now, |c| c == ',').iter().any(|p| split(p, |c| c == '=').contains(&f.name.as_str()));
+            // {delta} f=f のように、記号を f に掛けた所があれば、関数そのものの等式
+            let applied = |f: &Function| now.match_indices(f.name.as_str()).any(|(k, w)| {
+                let operator = now[..k].trim_end().ends_with(|c: char| c.is_alphanumeric() || matches!(c, '}' | ')' | '⋆' | '@'));
+                operator && !now[..k].trim_end().ends_with(|c: char| c.is_ascii_digit()) && !now[k + w.len()..].starts_with(wordy) && !now[..k].contains("@diff(")
+            });
+            let lone = |f: &Function| !applied(f) && split(&now, |c| c == ',').iter().any(|p| split(p, |c| c == '=').contains(&f.name.as_str()));
             if let Some(f) = fs.iter().find(|f| lone(f)) {
                 let vars: Vec<&str> = f.args.iter().map(String::as_str).collect();
                 // f = xy は、名前を決める行
