@@ -494,8 +494,9 @@ pub(super) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Re
     let naming = |l: &str| {
         let s = Scan::new(l.split_once('=')?.0)?;
         let Some(Tok::Var(v)) = s.tok(0) else { return None };
-        // P_2'(1)=3 は、値の主張
-        if s.tok(s.after_primes(0) - 1) == Some(&Tok::Prime) {
+        // P_2'(1)=3・P_{n}'(1)=3 は、値の主張
+        let last = if s.tok(1) == Some(&Tok::Sub) { s.close(2)? } else { 0 };
+        if s.tok(last + 1) == Some(&Tok::Prime) {
             return None;
         }
         let claimed = matches!(v.as_str(), "j" | "Y") && s.tok(1) == Some(&Tok::Sub) && clause(l).is_none_or(|c| c.2.slots.iter().all(|s| matches!(s, Slot::Number(_)))) && s.close(2).is_some_and(|end| s.arguments(2, end).len() == 2);

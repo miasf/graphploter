@@ -8778,8 +8778,8 @@ impl<'a> Expander<'a> {
             }
         });
         let limit_sample = self.limit_sample_depth > 0;
-        // 複素数の波・跳びのある中身は、変数ごとの積分の積に分けられれば、先に分けて（separable.rs）
-        if levels.len() > 1 && !limit_sample && !pv && (crate::parser::uses_i(&g) || crate::separable::jumps(&g)) {
+        // 複素数の波・球面の波の中身は、変数ごとの積分の積に分けられれば、先に分けて（separable.rs）。実数の中身は、今までの道で積めなかったときだけ
+        if levels.len() > 1 && !limit_sample && !pv && (crate::parser::uses_i(&g) || crate::separable::turns(&g)) {
             if let Some(v) = self.separated(&levels, &g) {
                 return Some(Ok((v, false, false)));
             }
@@ -8905,6 +8905,10 @@ impl<'a> Expander<'a> {
         // 累次積分が上限に届いた・誤差が目標に届かずに値にならなかったときは、今までの点の和の道に戻さない
         // （戻すと、誤りの印なしに外れた値になる。∫₋₁¹∫₋₁¹ |x² − y²|^(−1/3) dx dy が 7.392。#360）
         let nested = levels.len() > 1 && !limit_sample;
+        let failed = nested && (budget.exhausted() || !v.is_finite() && !infinite && budget.rough.get());
+        if let Some(v) = if failed && !pv { self.separated(&levels, &g) } else { None } {
+            return Some(Ok((v, false, false)));
+        }
         if nested && budget.exhausted() {
             return Some(Err("計算の回数の上限に届いたので、累次積分の値を確かめられません（中身が発散しうる所・折れる所が多い、内側の積分の値が尖るなど）".into()));
         }

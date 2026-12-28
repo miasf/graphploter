@@ -10,11 +10,21 @@ use crate::parser::{Expr, Formula, SetE};
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
     // 量化が 1 つも無いか、集合を書き並べていなければ、この道ではない
     let Formula::Quant { range: Some(r), .. } = f else { return None };
-    if !matches!(**r, SetE::Finite(_)) {
+    if !matches!(**r, SetE::Finite(_)) || !integrates(f) {
         return None;
     }
     let job = crate::timing::job();
     go(f, params, &job)
+}
+
+/// 積分の入った文か（ほかの文は、今までの道の答えのまま）
+fn integrates(f: &Formula) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = f.rewrite_exprs(&|e| {
+        found.set(found.get() || matches!(e, Expr::Binder { op, .. } if op == "int"));
+        None
+    });
+    found.get()
 }
 
 fn go(f: &Formula, params: &Params, job: &crate::timing::Job) -> Option<(bool, Vec<(String, String)>)> {

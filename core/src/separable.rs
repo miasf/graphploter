@@ -149,11 +149,11 @@ pub(crate) fn by_variable(p: &[Expr], vars: &[&str]) -> Vec<Expr> {
     out.iter().map(|v| product(v)).collect()
 }
 
-/// 跳び・折れ目のある関数か、球面の波を使うか（そのまま 2 重に積むと、点を使い切るか、とても遅い）
-pub(crate) fn jumps(e: &Expr) -> bool {
+/// 球面の波を使うか（2 変数のまま積むと、とても遅い）
+pub(crate) fn turns(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|e| {
-        found.set(found.get() || matches!(e, Expr::Call(Func::Sign | Func::Floor | Func::Ceil | Func::Round | Func::Piece | Func::Abs | Func::SphericalHarmonicY, _)));
+        found.set(found.get() || matches!(e, Expr::Call(Func::SphericalHarmonicY, _)));
         None
     });
     found.get()
