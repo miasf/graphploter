@@ -88,8 +88,14 @@ impl Region {
         Ok(Region { clauses, coords: used_coords.last().map_or(1, |k| k + 1), used_coords, used_params, tol: Cell::new(EXACT) })
     }
 
+    /// 端の許しを付けない（境目をはさんだ長さ・積分を正確に求めるとき）
+    pub(crate) fn exact(self) -> Region {
+        self.tol.set([0.0; 2]);
+        self
+    }
+
     /// 点ごとの $h$（内側 ⇔ 0 以下。定義されない所は +∞）
-    fn values(&self, cols: &[Vec<f64>]) -> Vec<f64> {
+    pub(crate) fn values(&self, cols: &[Vec<f64>]) -> Vec<f64> {
         let n = cols[0].len();
         let zero = vec![0.0; n];
         let inputs: Vec<&[f64]> = (0..MAX_COORDS).map(|k| cols.get(k).map_or(&zero[..], |c| &c[..])).collect();
@@ -117,7 +123,7 @@ impl Region {
     }
 
     /// 箱の上の $h$ の下の限りと上の限り。下が正なら全部が外、上が 0 以下なら全部が内
-    fn range(&self, b: &[Interval]) -> (f64, f64) {
+    pub(crate) fn range(&self, b: &[Interval]) -> (f64, f64) {
         let mut full = [Interval::point(0.0); MAX_COORDS];
         full[..b.len().min(MAX_COORDS)].copy_from_slice(&b[..b.len().min(MAX_COORDS)]);
         let mut out = (f64::INFINITY, f64::INFINITY);

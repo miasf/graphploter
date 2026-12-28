@@ -265,22 +265,16 @@ fn series_and_integrals_of_the_plan() {
     assert_eq!(s.verdict().0, 3.0, "Σ (−1)^k: {:?}", s.limit);
     assert_eq!(s.hints.len(), 1);
     assert_eq!(s.hints[0][..2], [TERM_NOT_ZERO, 1.0]);
-    // Σ 1/k^1.01: 判定できない（値は出ない）、p = 1.01 ± 0.005（収束の目安）
-    let s = shown("@sum(k,1,∞) 1/k^1.01");
-    assert_eq!(s.verdict().0, 0.0, "Σ 1/k^1.01: {:?}", s.limit);
-    assert!(s.limit[7].is_nan());
-    let p = s.hint(POWER).expect("Σ 1/k^1.01: べきの目安が無い");
-    assert!((p[2] - 1.01).abs() <= 0.005 && p[3] == 1.0 && p[4] == 1.0, "Σ 1/k^1.01: {p:?}");
+    // Σ 1/k^1.01 = ζ(1.01): 前は「判定できない」だった。ゆっくり小さくなる ∫ が求まるので（quad_tail.rs）、値が出る
+    value_only("@sum(k,1,∞) 1/k^1.01", 100.577943338497, 1e-6);
     // Σ_{k≥2} 1/(k ln k): 収束と言わない・収束の目安を出さない
     let s = shown("@sum(k,2,∞) 1/(k ln(k))");
     assert_ne!(s.verdict().0, 1.0, "Σ 1/(k ln k): {:?}", s.limit);
     assert!(!s.says_converges(), "Σ 1/(k ln k): 収束の目安を出した {:?}", s.hints);
     let p = s.hint(POWER).expect("Σ 1/(k ln k): べきの目安が無い");
     assert!(p[3] == 0.0 || p[4] == -1.0, "Σ 1/(k ln k): {p:?}");
-    // Σ 1/(k ln(k+1)²): 収束と言わない（値が出ない）。収束の目安は出してよい
-    let s = shown("@sum(k,1,∞) 1/(k ln(k+1)^2)");
-    assert_ne!(s.verdict().0, 1.0, "Σ 1/(k ln² (k+1)): {:?}", s.limit);
-    assert!(!s.says_diverges(), "Σ 1/(k ln² (k+1)): 発散の目安を出した {:?}", s.hints);
+    // Σ 1/(k ln(k+1)²): 前は値が出なかった。∫ を u = ln k で外挿して値が出る（quad_tail.rs。mpmath で 3.387735531952）
+    value_only("@sum(k,1,∞) 1/(k ln(k+1)^2)", 3.387735531952, 1e-9);
     // Σ (−1)^(k+1)/k・Σ 1/k²・∫_0^∞ sin x / x: 値（今と同じ。パネルは出さない）
     value_only("@sum(k,1,∞) (-1)^(k+1)/k", std::f64::consts::LN_2, 1e-10);
     value_only("@sum(k,1,∞) 1/k^2", std::f64::consts::PI.powi(2) / 6.0, 1e-10);
@@ -295,11 +289,8 @@ fn series_and_integrals_of_the_plan() {
     }
     // 下の端 0 を R にする（右から近づく）
     assert_eq!(shown("@int(x,0,1) 1/x").limit[..2], [0.0, 1.0]);
-    // ∫_1^∞ x^(−1.01): 判定できない、p ≈ 1.01（収束の目安）
-    let s = shown("@int(x,1,∞) x^(-1.01)");
-    assert_eq!(s.verdict().0, 0.0, "∫ x^(−1.01): {:?}", s.limit);
-    let p = s.hint(END_POWER).expect("∫ x^(−1.01): 端のべきが無い");
-    assert!((p[2] - 1.01).abs() <= 0.005 && p[4] == 1.0, "∫ x^(−1.01): {p:?}");
+    // ∫_1^∞ x^(−1.01) = 100: 前は「判定できない」だった
+    value_only("@int(x,1,∞) x^(-1.01)", 100.0, 1e-8);
     // ∫_0^∞ sin x: 振動
     for src in ["@int(x,0,∞) sin(x)", "@int(t,0,∞) cos(t)"] {
         let s = shown(src);
@@ -340,19 +331,17 @@ fn slow_divergence_is_not_called_convergent() {
 #[test]
 fn slow_convergence_is_not_called_divergent() {
     for src in [
-        "@sum(k,1,∞) 1/k^1.01",
         "@sum(k,1,∞) (-1)^k/k^0.01",
         "@sum(k,1,∞) (-1)^k/ln(k+1)",
         "@sum(k,1,∞) sin(k)/k^0.01",
         "@sum(k,1,∞) cos(k)/ln(k+1)",
-        "@int(x,1,∞) x^(-1.01)",
-        "@int(x,0,1) x^(-0.97)",
         "@int(t,1,∞) sin(t)/t^0.1",
     ] {
         let s = shown(src);
         assert!(![2.0, 3.0].contains(&s.verdict().0), "{src}: 発散・振動と出た {:?}", s.limit);
         assert!(!s.says_diverges(), "{src}: 発散の目安を出した {:?}", s.hints);
     }
+    value_only("@int(x,0,1) x^(-0.97)", 100.0 / 3.0, 1e-8);
     // 交代級数: 符号が交互で |a_k| は減るが、0 に近づくかは確かめられない（k^{0.01}）
     let s = shown("@sum(k,1,∞) (-1)^k/k^0.01");
     assert_eq!(s.hint(ALTERNATING).map(|h| h[1]), Some(0.0), "{:?}", s.hints);

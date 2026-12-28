@@ -30,6 +30,8 @@
     half: number
     /** 選んだ面（座標の組 '0.3'）。その面の格子を足す。視点を動かす向きを選んだら null */
     onPlane: (plane: string | null) => void
+    /** 奥行きにする座標（画面に出していない座標が 2 つ以上あるとき） */
+    onDepth: (k: number) => void
     /** 視点の移動（世界の座標の番号 → 量） */
     onEye: (eye: Record<string, number>) => void
     /** 世界の回転と視点を、初めの姿勢に戻す */
@@ -46,7 +48,7 @@
     /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
     covered: boolean
   }
-  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
+  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -71,6 +73,23 @@
   const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
   const turned = $derived(!!view?.turn || !!view?.eye)
   const lines = $derived(view && !isMany(view) ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
+  /** 奥行きにできる座標と、今の奥行き。4 次元では 1 つしか無いので出さない */
+  const behind = $derived(view && !isMany(view) && view.n > 4 ? observedAxes(space, view.n).slice(3) : [])
+  const depth = $derived(view ? observedAxes(space, view.n, view.depth)[3] : 3)
+  /** 平面・視点の欄で選んだとき。「奥行き」の項目なら、奥行きを替えて、画面の横とその座標の面を選ぶ */
+  function pick(e: Event & { currentTarget: HTMLSelectElement }) {
+    const v = e.currentTarget.value
+    if (v.startsWith('d')) {
+      const k = Number(v.slice(1))
+      chosen = [space.axes[0], k].sort((a, b) => a - b).join('.')
+      onDepth(k)
+      e.currentTarget.value = chosen
+      onPlane(chosen)
+      return
+    }
+    chosen = v
+    onPlane(v.includes('.') ? v : null)
+  }
   const percent = (v: number) => Math.round(v * 100)
   function choose(n: number) {
     onDims(n)
@@ -140,9 +159,10 @@
     <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} />
   {:else}
   <div class="nd-look nd-turn" title="世界全体を回すか、視点を動かす。式の点は動かない">
-    <select bind:value={() => plane, (v) => { chosen = v; onPlane(v.includes('.') ? v : null) }} aria-label="世界を回す面か、視点を動かす向き">
+    <select value={plane} onchange={pick} aria-label="世界を回す面・視点を動かす向き{behind.length > 0 ? '・奥行きにする座標' : ''}">
       <optgroup label="世界を回す">{#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
       <optgroup label="視点を動かす">{#each lines as p (p.key)}<option value={p.key}>視点 {p.name}{view.eye?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
+      {#if behind.length > 0}<optgroup label="奥行きにする座標（透視の向き）">{#each behind as k (k)}<option value="d{k}">奥行き {prettyName(coordName(k))}{k === depth ? ' ✓' : ''}</option>{/each}</optgroup>{/if}
     </select>
     {#if eye}
       <input type="range" min={-half} max={half} step={half / 100} value={angle} aria-label="視点の位置" oninput={(e) => onEye({ ...view.eye, [eye]: e.currentTarget.valueAsNumber })} />

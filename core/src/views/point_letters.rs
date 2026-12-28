@@ -34,6 +34,55 @@ pub(crate) fn open(s: SetE) -> SetE {
     }
 }
 
+/// 条件の中のベクトルの等式 $Ax=0$・$Av=2v$ を、成分ごとの等式に（$0$ は零ベクトルとも読む）
+fn by_component(f: Formula) -> Formula {
+    let all = |v: Vec<Formula>| v.into_iter().map(by_component).collect::<Vec<_>>();
+    match f {
+        Formula::And(v) => Formula::And(all(v)),
+        Formula::Or(v) => Formula::Or(all(v)),
+        Formula::Not(a) => Formula::Not(Box::new(by_component(*a))),
+        Formula::Chain(c) => {
+            let ([l, r], [crate::parser::Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return Formula::Chain(c) };
+            // 組どうしの等式は、今までの道が成分に分ける
+            if matches!((l, r), (Expr::Tuple(_), Expr::Tuple(_))) {
+                return Formula::Chain(c);
+            }
+            let zeros = |e: &Expr, n: usize| matches!(e, Expr::Num(v) if *v == 0.0).then(|| vec![Expr::Num(0.0); n]);
+            let sides = match (crate::logic::components_of(l), crate::logic::components_of(r)) {
+                (Some(a), Some(b)) => Some((a, b)),
+                (Some(a), None) => zeros(r, a.len()).map(|b| (a, b)),
+                (None, Some(b)) => zeros(l, b.len()).map(|a| (a, b)),
+                (None, None) => None,
+            };
+            match sides.filter(|(a, b)| a.len() == b.len() && a.len() >= 2) {
+                Some((a, b)) => Formula::And(a.into_iter().zip(b).map(|(a, b)| Formula::Chain(crate::parser::Chain { exprs: vec![a, b], ..c.clone() })).collect()),
+                None => Formula::Chain(c),
+            }
+        }
+        f => f,
+    }
+}
+
+/// 点の文字を開き、要素の式も成分の組 $(a_1+b_1,\ a_2+b_2)$ に計算した集合（集合どうしを比べる行。組で書いた集合と同じ道で比べる）
+pub(crate) fn in_components(s: SetE) -> SetE {
+    let go = |a: Box<SetE>| Box::new(in_components(*a));
+    match open(s) {
+        SetE::Builder { point, cond } => {
+            let point = match &point {
+                Expr::Tuple(_) => point,
+                _ => crate::logic::components_of(&point).filter(|v| v.len() >= 2).map_or(point, Expr::Tuple),
+            };
+            SetE::Builder { point, cond: Box::new(by_component(*cond)) }
+        }
+        SetE::Union(a, b) => SetE::Union(go(a), go(b)),
+        SetE::Inter(a, b) => SetE::Inter(go(a), go(b)),
+        SetE::Diff(a, b) => SetE::Diff(go(a), go(b)),
+        SetE::SymDiff(a, b) => SetE::SymDiff(go(a), go(b)),
+        SetE::Complement(a) => SetE::Complement(go(a)),
+        s => s,
+    }
+}
+
 fn boxed(s: Box<SetE>) -> Box<SetE> {
     Box::new(open(*s))
 }
@@ -186,7 +235,7 @@ fn component(e: &Expr, new: &[(String, Vec<Expr>)]) -> Option<Expr> {
 }
 
 /// 成分の番号を動かす和・積 $\sum_{i=1}^nx_i$ を、項に開いた式。範囲が数に決まるときだけ
-fn unrolled(e: &Expr, new: &[(String, Vec<Expr>)]) -> Expr {
+pub(crate) fn unrolled(e: &Expr, new: &[(String, Vec<Expr>)]) -> Expr {
     e.rewrite(&|e| {
         let Expr::Binder { op, var, args, body } = e else { return None };
         let ("sum" | "prod", [lo, hi]) = (op.as_str(), args.as_slice()) else { return None };
@@ -236,6 +285,11 @@ fn put(f: &Formula, new: &[(String, Vec<Expr>)]) -> Formula {
     let held: Vec<(String, Vec<Expr>)> = new.iter().map(|(n, v)| (n.clone(), (0..v.len()).map(|k| Expr::Var(format!("{n}..{k}"))).collect())).collect();
     let flat = f.rewrite_exprs(&|e| match e {
         Expr::Tuple(items) if items.iter().any(|a| letter(a).is_some_and(|n| new.iter().any(|(m, _)| m == n))) => Some(put_expr(e, &held)),
+        // 条件の中の $x\cdot y=\sum_{i=1}^nx_iy_i$
+        Expr::Binder { op, .. } if op == "sum" || op == "prod" => {
+            let open = unrolled(e, new);
+            (open != *e).then(|| put_expr(&open, &held))
+        }
         e => component(e, &held),
     });
     let back = |n: &str| {
@@ -277,7 +331,7 @@ fn builder(point: Expr, cond: Formula) -> SetE {
         })
         .collect();
     // 点の文字を開くと、中の ∀y (x·y ≤ 1) が y の 1 次式と分かる
-    SetE::Builder { point: put_expr(&point, &new), cond: Box::new(crate::logic::corners::everywhere(put(&cond, &new))) }
+    SetE::Builder { point: put_expr(&point, &new), cond: Box::new(crate::logic::corners::everywhere(by_component(put(&cond, &new)))) }
 }
 
 /// 外で決まっている名前（スライダー・定義）か

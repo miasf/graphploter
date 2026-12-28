@@ -29,7 +29,7 @@
 
   // item はスライダーのたびに書き換わるので、要る所だけを取り出す
   const scene = $derived<SceneData | null>(item.param ? null : (item.scene ?? null))
-  const extras = $derived(panelsOf(item).filter((p) => p.panel && (p.feature !== 'sound' || item.view?.[SOUND_SHOWN] === true)))
+  const extras = $derived(panelsOf(item).filter((p) => p.panel && !p.above && (p.feature !== 'sound' || item.view?.[SOUND_SHOWN] === true)))
   const open = $derived(item.view?.[PANEL_HIDDEN] !== true)
 
   const count = $derived(scene ? frameCount(scene) : 0)

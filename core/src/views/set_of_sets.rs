@@ -1162,8 +1162,33 @@ fn merged(mut points: Vec<Vec<Num>>) -> Option<Vec<Vec<Num>>> {
     Some(out)
 }
 
+/// 関係の合成 $S\circ R$・逆関係 $R^{-1}$（名前の付いたもの・$\{(x,z)\mid(x,z)\in S\circ R\}$ も）の、組の全部。合成・逆関係でなければ None、
+/// 有限個と分からなければ Some(None)
+#[allow(clippy::option_option)]
+fn related(s: &SetE) -> Option<Option<Vec<Vec<Num>>>> {
+    let mut s = s.clone();
+    for _ in 0..32 {
+        s = match &s {
+            SetE::Named(n) => crate::expand::set_def(n)?,
+            SetE::Builder { point, cond } if crate::bound::distinct_names(point).is_some() => match &**cond {
+                Formula::In(p, inner) if p == point => inner.clone(),
+                _ => return None,
+            },
+            SetE::Compose(..) | SetE::Inverse(_) => {
+                let points = crate::claim::finite_points(&s, &crate::expand::sliders());
+                return Some(points.map(|v| v.iter().map(|p| p.iter().map(|x| Num::of(*x)).collect()).collect()));
+            }
+            _ => return None,
+        };
+    }
+    None
+}
+
 /// 数・点の有限集合の要素の全部（小さい順。文書 33 の TI13）。有限個に決まらなければ None
 pub(crate) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
+    if let Some(found) = related(s) {
+        return found;
+    }
     merged(plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect::<Option<_>>()?)
 }
 

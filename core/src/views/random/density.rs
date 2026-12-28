@@ -121,6 +121,11 @@ fn node_density(node: &Expr, v: &Expr, params: &Params) -> Option<Expr> {
     }
 }
 
+/// [`node_density`]（[`super::folding`] が使う）
+pub(super) fn of_node(node: &Expr, v: &Expr, params: &Params) -> Option<Expr> {
+    node_density(node, v, params)
+}
+
 /// 値の範囲（自分の密度は、全部の実数とみる）
 fn support(node: &Expr) -> (f64, f64) {
     law_of_node(node).map_or((f64::NEG_INFINITY, f64::INFINITY), |(d, _)| d.support())
@@ -182,7 +187,7 @@ fn minor(m: &[Vec<f64>], i: usize, j: usize) -> Vec<Vec<f64>> {
 }
 
 /// 余因子（$\det\cdot(A^{-1})_{ij}$）
-fn adjugate(m: &[Vec<f64>], i: usize, j: usize) -> f64 {
+pub(super) fn adjugate(m: &[Vec<f64>], i: usize, j: usize) -> f64 {
     let v = det(&minor(m, j, i));
     if (i + j) % 2 == 0 { v } else { -v }
 }
@@ -243,7 +248,7 @@ impl Gauss {
 // 量の密度
 // ---------------------------------------------------------------------------
 
-const UNKNOWN: &str = "この量の密度は、式で求められません（求められるのは、宣言した乱数・その 1 次式・e^X・ln X・|X|・√X・X^n・1/X と、独立な 2 つの和や差、正規分布の 1 次式）。分布の形は、量だけの行で見られます";
+pub(super) const UNKNOWN: &str = "この量の密度は、式で求められません（求められるのは、宣言した乱数・その 1 次式・e^X・ln X・|X|・√X・X^n・1/X と、独立な 2 つの和や差、正規分布の 1 次式）。分布の形は、量だけの行で見られます";
 
 /// 量 1 つの密度の、値 `v` での式（続いた値の乱数だけの式）
 fn through(x: &mut Expander, e: &Expr, v: &Expr) -> Result<Expr, String> {
@@ -318,7 +323,7 @@ fn through(x: &mut Expander, e: &Expr, v: &Expr) -> Result<Expr, String> {
             let (up, down) = (through(x, a, &root)?, through(x, a, &neg(root))?);
             Ok(mul(when(v.clone(), up, down), slope))
         }
-        _ => Err(UNKNOWN.into()),
+        e => super::folding::density(e, v, params).unwrap_or_else(|| Err(UNKNOWN.into())),
     }
 }
 
@@ -396,7 +401,11 @@ fn worlds(discrete: &[Expr]) -> Option<Vec<(Vec<f64>, f64)>> {
 }
 
 /// 量の組の、値 `vs` での密度（離散の量だけなら確率）の式
-fn joint(x: &mut Expander, qs: &[Expr], vs: &[Expr]) -> Result<Expr, String> {
+pub(super) fn joint(x: &mut Expander, qs: &[Expr], vs: &[Expr]) -> Result<Expr, String> {
+    // 自分で決めた分布の乱数
+    if let Some(own) = given::density(x, qs, vs) {
+        return own;
+    }
     let params = x.params;
     let own: Vec<Vec<Expr>> = qs.iter().map(nodes).collect::<Option<_>>().ok_or("道すじ・過程の値の密度は、まだ求められません（1 次式の確率微分方程式なら、決まった時刻の P(X_1 ≤ x) は使えます）")?;
     if own.iter().any(Vec::is_empty) {
@@ -541,6 +550,11 @@ pub(crate) fn pdf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
     let (q, v) = read(x, &args[1..=k], &args[k + 1..])?;
     sound(&q, x.params)?;
+    if let ([q], [v]) = (q.as_slice(), v.as_slice()) {
+        if let Some(c) = constant(v, x.params).filter(|c| super::folding::endless(x, q, *c)) {
+            return Err(format!("密度は、値が {} に近づくと限りなく大きくなるので、この 1 点の値は決まりません（1 点の確率は P(Y = {0}) の形で見られます）", short(c)));
+        }
+    }
     joint(x, &q, &v).map(Val::S)
 }
 
@@ -556,6 +570,10 @@ pub(crate) fn pdf_given(x: &mut Expander, args: &[Expr]) -> Result<Val, String> 
     let refs: Vec<&Expr> = q.iter().collect();
     if let Some(g) = gauss(&refs, x.params) {
         return g.given(k, &v[k..], &v[..k]).map(Val::S);
+    }
+    // 自分で決めた分布の乱数
+    if let Some(own) = given::conditional(x, &q, &v, k) {
+        return own.map(Val::S);
     }
     // 条件の量と独立なら、そのままの密度
     let own: Vec<Vec<Expr>> = q.iter().map(nodes).collect::<Option<_>>().ok_or(UNKNOWN)?;

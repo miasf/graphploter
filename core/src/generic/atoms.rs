@@ -37,6 +37,8 @@ thread_local! {
     static ATOMS: RefCell<Vec<Atom>> = const { RefCell::new(Vec::new()) };
     /// 座標の文字で決めた写像 q(x)=… の行と、名前
     static CALLED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// 決まりの式の行 x⋆y=…（元でない文字で書いた）がある記号
+    static RULED: RefCell<Vec<char>> = const { RefCell::new(Vec::new()) };
     /// 目印を計算した値を文にしたか
     static STRANGE: Cell<bool> = const { Cell::new(false) };
     /// これから読む行の文に並べてある文字（行の注と、数にするボタンに使う）
@@ -188,6 +190,12 @@ fn heads(line: &str, scan: &Scan) -> Vec<String> {
     }
     // 決めた演算 a⋆b=…・(a,b)⋆(c,d)=…
     let own = (0..eq).any(|k| matches!(scan.tok(k), Some(Tok::Sym(c)) if crate::operations::is_star(*c)) || matches!(scan.tok(k), Some(Tok::Ast)));
+    // 決まりの式が別の行にあれば、元だけの行 a⋆b=c・(a⋆a)⋆b=c は文
+    let sign = (0..eq).find_map(|k| if let Some(Tok::Sym(c)) = scan.tok(k) { Some(*c) } else { None });
+    let elements = || names(0, eq).iter().all(|n| ATOMS.with(|a| a.borrow().iter().any(|a| a.name == *n)));
+    if sign.is_some_and(|c| RULED.with(|r| r.borrow().contains(&c))) && elements() {
+        return Vec::new();
+    }
     if own && line.split_once('=').is_some_and(|(l, _)| !l.contains('⦃')) {
         return names(0, eq);
     }
@@ -426,7 +434,9 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
         if let Some(a) = element {
             let beside = |t: Option<&Tok>| matches!(t, Some(Tok::Var(_) | Tok::Num(_) | Tok::Const(_)));
             let function = left == Some(&Tok::LParen) && k > 1 && matches!(s.tok(k - 2), Some(Tok::Func(_) | Tok::Recip(..)));
-            if reckons(left) || reckons(right) || compares(left) || compares(right) || beside(left) || beside(right) || function {
+            // 決めた演算の冪 a^(⋆3) は、数の計算でない
+            let repeated = right == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && matches!(s.tok(k + 3), Some(Tok::Sym(c)) if crate::operations::signed(*c));
+            if reckons(left) || reckons(right) && !repeated || compares(left) || compares(right) || beside(left) || beside(right) || function {
                 return Some(refuse(&a));
             }
         }
@@ -449,6 +459,7 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
 pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     ATOMS.with(|a| a.borrow_mut().clear());
     TABLES.with(|t| t.borrow_mut().clear());
+    RULED.with(|r| r.borrow_mut().clear());
     STRANGE.with(|s| s.set(false));
     TOLD.with(|t| t.borrow_mut().clear());
     // 波括弧に 1 文字の元を並べた行が無ければ、字の並びだけ見て帰る
@@ -480,6 +491,11 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         Atom { name, value, written: format!("{value}"), fraction: format!("{}/8192", value * FINE) }
     });
     ATOMS.with(|a| *a.borrow_mut() = atoms.collect());
+    let ruled = scans.iter().filter_map(|(_, s)| match (s.tok(0), s.tok(1), s.tok(2), s.tok(3)) {
+        (Some(Tok::Var(a)), Some(Tok::Sym(c)), Some(Tok::Var(b)), Some(Tok::Rel(Rel::Eq))) if a != b && ATOMS.with(|x| !x.borrow().iter().any(|x| x.name == *a || x.name == *b)) => Some(*c),
+        _ => None,
+    });
+    RULED.with(|r| *r.borrow_mut() = ruled.collect());
     for r in rows.iter_mut() {
         let Some(s) = Scan::new(r) else { continue };
         if let Some(e) = misused(r, &s, &scans) {
@@ -527,6 +543,10 @@ pub(crate) fn dress(s: &mut Scene) {
     s.notes.retain(|n| !line_only(n));
     s.labels.iter_mut().for_each(|l| back(&mut l.text));
     s.actions.iter_mut().for_each(|a| back(&mut a.label));
+    // 演算の表などの、升の字と色の見出し
+    if let Some(c) = &mut s.cells {
+        c.texts.iter_mut().chain(&mut c.raster.labels).for_each(back);
+    }
     if s.labels.is_empty() {
         let at: Vec<[f64; 3]> = s.points.iter().flat_map(|l| l.points.chunks_exact(3).map(|p| [p[0], p[1], p[2]])).collect();
         if at.len() <= LABELS {

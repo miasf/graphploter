@@ -38,6 +38,8 @@ fn numbers(s: &Scan, mut k: usize, by_d: bool) -> Option<(Vec<usize>, usize)> {
         }
         out.extend(std::iter::repeat_n(n, times));
     }
+    // ∂_1∂_2f = ∂_1(∂_2f) は、2 番目で先に微分する（f_{yx}）
+    out.reverse();
     (!out.is_empty() && out.len() <= ORDER).then_some((out, k))
 }
 
@@ -65,6 +67,18 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         }
         let letters: Vec<String> = list.iter().map(|n| if args[n - 1].chars().count() > 1 { format!(" {} ", args[n - 1]) } else { args[n - 1].clone() }).collect();
         out += &s.chars(from, s.start(at));
+        // 番号つきの名前 x_4 は添字に書けないので、微分の並びで
+        if list.iter().any(|n| args[n - 1].contains(|c: char| c.is_ascii_digit())) {
+            let by: String = list.iter().rev().map(|n| format!("@diff({}) ", crate::views::written(&args[n - 1]))).collect();
+            let end = (s.tok(f + 1) == Some(&Tok::LParen)).then(|| s.close(f + 1)).flatten();
+            match end {
+                Some(e) => out += &format!(" {}{by}{},{}) ", super::named::NAME, crate::views::written(name), s.arguments(f + 1, e).join(",")),
+                None => out += &format!(" {by}{}({}) ", crate::views::written(name), args.iter().map(|a| crate::views::written(a)).collect::<Vec<_>>().join(",")),
+            }
+            k = end.unwrap_or(f) + 1;
+            from = s.end(k - 1);
+            continue;
+        }
         out += &format!(" {name}_({})", letters.concat().trim());
         if s.tok(f + 1) != Some(&Tok::LParen) {
             out += &format!("({})", args.join(","));

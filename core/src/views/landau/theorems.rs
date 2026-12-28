@@ -362,7 +362,12 @@ pub(super) struct Told {
 
 /// 極限 $\lim_{x\to\infty}$ の中身を、数論の関数を主な項に替えた式に。誤差の項が全部 0 に近づくときだけ（そのとき極限は同じ）。
 /// 数論の関数が無い中身は、今までの道のまま（`None`）
+///
+/// 切り捨ての中身が整数に近づく極限も、ここで数に替える（[`crate::limit::steps`]）
 pub(crate) fn main_part(var: &str, args: &[Expr], body: &Expr, params: &Params) -> Option<Expr> {
+    if let Some(settled) = crate::limit::steps::settled(var, args, body, params) {
+        return Some(settled);
+    }
     let [target] = args else { return None };
     if target.infinity_sign() != Some(1) {
         return None;

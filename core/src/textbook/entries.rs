@@ -70,7 +70,7 @@ pub(crate) struct Tables {
     idle: bool,
 }
 
-pub(super) fn letter(t: Option<&Tok>) -> Option<String> {
+pub(crate) fn letter(t: Option<&Tok>) -> Option<String> {
     match t? {
         Tok::Var(v) => Some(v.clone()),
         Tok::Const(Constant::I) => Some("i".into()),
@@ -202,7 +202,7 @@ fn indexed_head(s: &Scan) -> Option<(String, Vec<String>, usize)> {
 }
 
 /// 条件 `1<=i<=n` の、文字と両端
-pub(super) fn condition(text: &str) -> Option<(String, Range)> {
+pub(crate) fn condition(text: &str) -> Option<(String, Range)> {
     let s = Scan::new(text)?;
     let rels: Vec<usize> = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_)))).collect();
     let [a, b] = rels.as_slice() else { return None };
