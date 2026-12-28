@@ -27,11 +27,11 @@ export const SAMPLES: ViewSamples = {
     {
       label: '順番のずれを、指数の中に書きためる — 2 つの動きを続けてすると、逆の順とは別の所に着く。そのずれを交換子で 1 次・2 次・3 次と指数の中に足していくと、近似の道の終わりが本当の終わりに寄っていく。黒い点をつまんでも動く',
       flat: true,
-      view: { dims: 3, half: 3, xy: [-1.5, 4.5, -1.5, 3.5] },
+      view: { dims: 3, half: 2, xy: [-1.9, 2.3, -0.9, 2.3] },
       items: [
         { latex: 'k=1', param: 'k', options: slider(0.1, 1.5, 0.05) },
-        { latex: R`A=\begin{pmatrix}0&1\\0&0\end{pmatrix}`, options: { visible: false } },
-        { latex: R`B=\begin{pmatrix}0&0\\1&0\end{pmatrix}`, options: { visible: false } },
+        { latex: R`A=\begin{pmatrix}0&-1\\1&0\end{pmatrix}`, options: { visible: false } },
+        { latex: R`B=\begin{pmatrix}\frac12&0\\0&-\frac12\end{pmatrix}`, options: { visible: false } },
         { latex: R`e^{kA}e^{kB}`, options: { color: GREEN, view: { exp: true, exshow: 'sum', exk: 2 } } },
         { latex: R`\lim_{t\to0}\frac{e^{tA}e^{tB}-e^{tB}e^{tA}}{t^2}=\left[A,B\right]` },
         { latex: R`\lim_{t\to0}\frac{e^{tA}e^{tB}-e^{t\left(A+B\right)}}{t^2}=\frac12\left[A,B\right]` },

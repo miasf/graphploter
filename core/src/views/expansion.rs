@@ -24,6 +24,8 @@ mod symmetric;
 mod trees;
 
 pub(crate) use mesh::incidence;
+pub(crate) use isotropy::declared;
+pub(crate) use ordered::claim;
 pub use mesh::row as mesh_row;
 pub use trees::order_row;
 
@@ -143,7 +145,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(shaped);
     }
     if s.contains("^(T)") || s.contains("@det") || s.contains("@tr") {
-        if let Some(kind) = isotropy::decide(row) {
+        if let Some(kind) = isotropy::declared(s, row.params).or_else(|| isotropy::decide(row)) {
             super::note_sliders(s, row.params);
             return Ok(Shaped::Scene(Scene::new(kind)));
         }

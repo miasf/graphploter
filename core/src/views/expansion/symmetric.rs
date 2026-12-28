@@ -223,13 +223,13 @@ fn picture(row: &Row, m: &Split, picked: &[f64], s: &mut Scene) {
     for k in 0..n {
         let mut way = Vec::new();
         for i in 0..n {
-            let aside = along((i + 1) % n, reach * 0.02 * (k + 1) as f64);
+            let aside = along((i + 1) % n, reach * 0.035 * (k + 1) as f64);
             for v in [if k == 0 { 0.0 } else { m.reached(i, k - 1) }, m.reached(i, k)] {
                 way.push(put(&along(i, v).iter().zip(&aside).map(|(x, y)| x + y).collect::<Vec<_>>()));
             }
             way.push(BREAK);
         }
-        line(s, Role::Aux, k as u8 + 1, &format!("主軸の上の a{}{}", below(k), power(k)), &way);
+        line(s, Role::Main, k as u8 + 1, &format!("主軸の上の a{}{}", below(k), power(k)), &way);
     }
     for i in 0..n {
         let v: f64 = image(n, picked, &m.axes[i]).iter().zip(&m.axes[i]).map(|(x, y)| x * y).sum();

@@ -104,13 +104,15 @@ export interface ViewPanels {
   top?: boolean
   /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
   panel?: Component<ViewPanelProps>
+  /** 式の下の欄を、▶ と小さなグラフより上に出すか（押すとグラフが出入りする欄。押したボタンが動かないように） */
+  above?: boolean
 }
 
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
-  { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true },
+  { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'evidence', settings: EvidenceSettings },

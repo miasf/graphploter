@@ -196,8 +196,8 @@ pub(super) fn made(row: &Row) -> Result<Option<Made>, String> {
     let words = match choice.show {
         Show::Whole => "元の流れ F".to_string(),
         Show::Term => names[choice.k - 1].to_string(),
-        Show::Sum => format!("{} まで足した所", names[choice.k - 1]),
-        Show::Rest => format!("元の流れと、{} まで足した所の差", names[choice.k - 1]),
+        Show::Sum => format!("{} まで足した所", ["∇p", "∇p + R", "∇p + R + h"][choice.k - 1]),
+        Show::Rest => format!("F と、{} の差", ["∇p", "∇p + R", "∇p + R + h"][choice.k - 1]),
     };
     let squares = [mean_square(&parts.gradient), mean_square(&parts.turning), parts.constant.iter().map(|v| v * v).sum::<f64>()].map(|v| v * volume);
     s.note(format!("見せているもの: {words}"));

@@ -152,6 +152,17 @@ fn turning_first_or_last_right() {
     holds(&["Q∈SO(3)", " @det Q=1"]);
 }
 
+/// 決めるだけの行は、誤りにしない。決まった行列なら、今までどおり真偽
+#[test]
+fn rows_that_only_declare_a_matrix() {
+    assert!(kind(&["Q^(T)Q=I"]).contains("直交する行列"));
+    assert!(kind(&["R∈{SO}(3)"]).contains("行列式が 1"));
+    assert!(kind(&["S^(T)=S"]).contains("対称な行列"));
+    holds(&["Q= ⟦0,-1;1,0⟧", "Q^(T)Q=I"]);
+    fails(&["Q= ⟦0,-1;1,1⟧", "Q^(T)Q=I"]);
+    fails(&["S= ⟦0,-1;1,1⟧", "S^(T)=S"]);
+}
+
 #[test]
 fn turning_first_or_last_wrong() {
     // 向きを選ぶ関数
@@ -265,6 +276,17 @@ fn a_matrix_equation_is_solved() {
     near(&numbers(&Sheet::new(&["M= ⟦0,1;0,0⟧", "V'=MV"]).scene(1), "値 ≈ "), &[1.0, 1.0, 0.0, 1.0], 1e-9);
     let e = Sheet::new(&["A(s)= ⟦0,1;s,0⟧", "U'=A(t)U,U(0)=2I"]).error(1);
     assert!(e.contains("始めの条件"), "{e}");
+}
+
+/// U(t) は、ほかの行の式で使える。始めの時刻も。数の方程式 N′ = rN は今までどおり
+#[test]
+fn the_solution_is_a_function_of_time() {
+    // M = [[0,1],[0,0]]: V(t) = I + tM
+    holds(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,3;0,1⟧"]);
+    fails(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,2;0,1⟧"]);
+    holds(&["M= ⟦0,1;0,0⟧", "V'=MV,V(1)=I", "V(3)= ⟦1,2;0,1⟧"]);
+    let look = Sheet::new(&["N'=rN,N(0)=5"]).param("r", 0.5).kind(0);
+    assert!(look.contains("系") || look.contains("微分方程式"), "{look}");
 }
 
 /// Ω₁(1) = [[0,1],[½,0]]、Ω₂(1) = ½∬[A(s),A(r)] = −diag(1,−1)/12

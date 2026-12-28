@@ -142,6 +142,24 @@
   {/if}
 {/snippet}
 
+{#snippet own(above: boolean)}
+  {#each extras.filter((p) => (p.above ?? false) === above) as p (p.feature)}
+    {@const Panel = p.panel!}
+    <Panel
+      {item}
+      {onView}
+      {ask}
+      {field}
+      {onCursor}
+      onFrame={(n: number) => {
+        stop()
+        if (!bound) onFrame(n)
+      }}
+    />
+  {/each}
+{/snippet}
+
+{@render own(true)}
 {#if open && scene && !item.error}
   {#if scene.feature === 'set_algebra'}
     <!-- 商・イデアルの行は、⚙ の見せ方で ▶ の有無が変わる。一度取った高さを保ち、下の行を動かさない（文書 32 の BA6） -->
@@ -153,20 +171,7 @@
     <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
   {/each}
 {/if}
-{#each extras as p (p.feature)}
-  {@const Panel = p.panel!}
-  <Panel
-    {item}
-    {onView}
-    {ask}
-    {field}
-    {onCursor}
-    onFrame={(n: number) => {
-      stop()
-      if (!bound) onFrame(n)
-    }}
-  />
-{/each}
+{@render own(false)}
 
 <style>
   /* 中の余白も高さに数える */

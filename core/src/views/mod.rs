@@ -477,6 +477,8 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("sde", sde::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),
+    // 行列の微分方程式 U′ = A(t)U の U(t)（連立の系の状態より先に）
+    ("expansion", expansion::claim),
     ("states", states::claim),
     ("grid", grid::claim),
     ("steps", steps::claim),

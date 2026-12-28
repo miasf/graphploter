@@ -248,6 +248,25 @@ fn orthogonal(line: &str) -> Option<(String, bool, Option<usize>)> {
     (!name.is_empty() && name.chars().all(char::is_alphanumeric)).then_some((name, false, None))
 }
 
+/// 直交・対称と決めるだけの行 $Q^{\mathsf T}Q=I$・$S^{\mathsf T}=S$（その名前を、ほかの行が決めていないとき）の種類の文
+pub(crate) fn declared(source: &str, params: &crate::eval::Params) -> Option<String> {
+    let free = |n: &str| n.chars().count() == 1 && !crate::expand::is_defined(n) && !params.contains_key(n) && crate::expand::current_defs().views.get(n).is_none_or(|c| c.line.trim() == source.trim());
+    let t: String = source.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some((n, proper, size)) = orthogonal(source).filter(|q| free(&q.0) && q.0.chars().all(|c| c.is_ascii_uppercase())) {
+        let size = size.map_or(String::new(), |k| format!("{k} 次の"));
+        return Some(format!("{n} は、{size}直交する行列（{n}ᵀ{n} = I）{}。{n} の入ったほかの等式を、どの {n} でも成り立つか確かめます", if proper { "で、行列式が 1" } else { "" }));
+    }
+    let within = t.split_once('∈').filter(|(_, set)| set.replace(['{', '}'], "").starts_with("Sym(") && set.ends_with(')')).map(|(n, _)| n.to_string());
+    let n = same_when_turned(&t).or(within).filter(|n| free(n) && n.chars().all(|c| c.is_ascii_uppercase()))?;
+    Some(format!("{n} は、対称な行列（{n}ᵀ = {n}）。{n} の入ったほかの等式で使います"))
+}
+
+/// $S^{\mathsf T}=S$ の行の S（空白を除いた文）
+fn same_when_turned(l: &str) -> Option<String> {
+    let (a, b) = l.split_once('=')?;
+    a.strip_suffix("^(T)").filter(|n| *n == b).or_else(|| b.strip_suffix("^(T)").filter(|n| *n == a)).map(str::to_string)
+}
+
 /// 行の答えの文。直交する文字が無い・読めない・決められないなら None
 pub(super) fn decide(row: &Row) -> Option<String> {
     let mut text = row.source.trim().to_string();
@@ -287,9 +306,7 @@ pub(super) fn decide(row: &Row) -> Option<String> {
             if let Some((n, set)) = l.split_once('∈') {
                 return set.replace(['{', '}'], "").starts_with("Sym(").then(|| n.to_string());
             }
-            let (a, b) = l.split_once('=')?;
-            let n = a.strip_suffix("^(T)").filter(|n| *n == b).or_else(|| b.strip_suffix("^(T)").filter(|n| *n == a))?;
-            Some(n.to_string())
+            same_when_turned(&l)
         })
         .collect();
     // 成分が対称に書いてある行列の名前
@@ -305,7 +322,8 @@ pub(super) fn decide(row: &Row) -> Option<String> {
     let shown = crate::expand::screen_name(&q).to_string();
     let same = (|| Some(Open::plus(&of.open(l, &[], 0)?, &of.open(r, &[], 0)?, -1)))();
     if same.is_some_and(|d| d.is_empty()) {
-        return Some(format!("成り立つ（真）。直交するどの {shown} でも（両辺を開き、{shown}ᵀ{shown} = {shown}{shown}ᵀ = I で縮めると同じ式）"));
+        let which = if proper { "行列式が 1 の、直交する" } else { "直交する" };
+        return Some(format!("成り立つ（真）。{which}どの {shown} でも（両辺を開き、{shown}ᵀ{shown} = {shown}{shown}ᵀ = I で縮めると同じ式）"));
     }
     match counter(row, l, r, &q, proper, size) {
         (_, Some(why)) => Some(format!("成り立たない（偽）。反例: {why}")),

@@ -16,11 +16,12 @@ use crate::diff::mul;
 use crate::exact::matrix::{add_m, mul_m, scale, EMat};
 use crate::exact::term::Term;
 use crate::exact::vanish;
-use crate::expand::Expander;
+use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr, Rel};
 use crate::scene::{Act, Action, Arrow, Follow, Frames, InputPoint, Knob, MiniSeries, Part, Role, Scene, Series, Target, Track, Write, P3};
 use crate::views::product_integral::{self as product, closed};
+use crate::views::{Claim, Use};
 use fieldnum::expansion::{dyson, exponential, identity, log_series, size, times};
 
 type M = Vec<f64>;
@@ -219,6 +220,63 @@ fn read_equation(row: &Row) -> Result<Option<Read>, String> {
     Ok(Some(Read { n, kind: Kind::Ordered { items, var: t.into(), from, to }, start: None, letter: Some((t.into(), to)), name: Some(name.clone()) }))
 }
 
+/// $U'=A(t)U$ の行の U（A が行列と、行の文から分かるときだけ）: ほかの行の式の中で $U(1)$ と使える
+pub(crate) fn claim(line: &str, known: &crate::views::Known) -> Option<Claim> {
+    let (name, _, a) = named(line)?;
+    let matrix = |l: &&str| l.contains('⟦') && l.split_once('=').is_some_and(|(h, _)| a.starts_with(h.split('(').next().unwrap_or("").trim()) && !h.trim().is_empty());
+    if !(a.contains('⟦') || known.lines.iter().any(matrix)) || known.params.contains_key(&name) {
+        return None;
+    }
+    let mut c = Claim::new("行列の微分方程式", line, &[&name]);
+    c.callable = true;
+    c.value = Some(value_at);
+    Some(c)
+}
+
+/// 行の文の、U の名前（大文字 1 つ）・始めの時刻の文・A(t) の文
+fn named(line: &str) -> Option<(String, String, String)> {
+    if !(line.contains('\'') || line.contains("@diff(t)")) || !line.contains('=') {
+        return None;
+    }
+    let parts = crate::views::split_args(line)?;
+    let (left, right) = parts.first()?.text.split_once('=')?;
+    let left: String = left.chars().filter(|c| !c.is_whitespace()).collect();
+    let name = left.strip_suffix('\'').or_else(|| left.strip_prefix("@diff(t)"))?.to_string();
+    if name.chars().count() != 1 || !name.chars().all(|c| c.is_ascii_uppercase()) {
+        return None;
+    }
+    let right = right.trim();
+    let a = right.strip_suffix("(t)").map_or(right, str::trim_end).strip_suffix(name.as_str())?.trim().to_string();
+    if a.is_empty() || right.contains(['=', '<', '>', '∈']) {
+        return None;
+    }
+    let mut from = "0".to_string();
+    for p in &parts[1..] {
+        let (head, value) = p.text.split_once('=')?;
+        from = head.trim().strip_prefix(name.as_str())?.trim().strip_prefix('(')?.strip_suffix(')')?.to_string();
+        if value.trim() != "I" {
+            return None;
+        }
+    }
+    Some((name, from, a))
+}
+
+/// 式の中の $U(t_1)$: 始めの時刻からの積の積分
+fn value_at(x: &mut Expander, c: &Claim, of: &Use) -> Result<Option<Val>, String> {
+    let ([at], None) = (of.args, of.index) else {
+        return Err(format!("{0} は時刻の関数です。{0}(1) のように、時刻を書いてください", of.name));
+    };
+    let Some((_, from, a)) = named(&c.line) else { return Ok(None) };
+    let read = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string());
+    let (ends, body) = (vec![read(&from)?, x.scalar(at)?], read(&a)?);
+    // 式で書ければ、式の値（小数で解いた近似にしない）
+    if let Ok(m) = closed::form(x, product::ORDERED, "t", &ends, &body) {
+        let items = m.items.iter().map(|e| x.scalar(e)).collect::<Result<Vec<_>, _>>()?;
+        return Ok(Some(Val::S(crate::expand::linalg::Mat { items, ..m }.into_expr())));
+    }
+    x.val(&Expr::Binder { op: product::ORDERED.into(), var: "t".into(), args: ends, body: Box::new(body) }).map(Some)
+}
+
 /// ⚙ を入れた行
 pub(super) fn made(row: &Row) -> Result<Option<Made>, String> {
     let read = match read_product(row) {
@@ -242,7 +300,7 @@ pub(super) fn unopened(row: &Row) -> Result<Option<Made>, String> {
     };
     // ⚙ を入れた行の絵は、この後で [`made`] が作る
     if super::wanted(row) {
-        return Ok(read.map(|_| Made { scene: Scene::new(""), name: None }));
+        return Ok(read.map(|_| Made { scene: Scene::new("展開できない行列の式"), name: None }));
     }
     read.map(|r| build(row, r, false)).transpose()
 }
