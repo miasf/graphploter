@@ -166,6 +166,11 @@ pub(super) fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) ->
         let moved: Vec<String> = at.iter().zip(&v).map(|(a, c)| format!("({a})+{h}*({c})")).collect();
         return Ok(Some(format!("(@lim({h},0) (({name}({})-{name}({}))/({h})))", moved.join(","), at.join(","))));
     }
+    // 向きの x・y は、点を入れて消える文字ではない
+    let parts: Option<Vec<Vec<String>>> = dirs.iter().map(|v| components(std::slice::from_ref(v), n, sheet).or_else(|| listed(v, n))).collect();
+    if let Some(parts) = parts.filter(|p| p.iter().flatten().any(|c| Scan::new(c).is_some_and(|s| s.names().iter().any(|m| LETTERS[..n].contains(&m.as_str()))))) {
+        return Ok(Some(super::repeated::componentwise(f, &at, &parts)));
+    }
     let inner: String = dirs.iter().map(|v| format!("@dirv({v}) ")).collect();
     let point: String = at.iter().zip(LETTERS).map(|(a, x)| format!(",{x},{a}")).collect();
     // 2 つ目からは括弧で囲む（D_u(D_v f)）

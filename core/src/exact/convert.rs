@@ -1080,6 +1080,7 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
+            Expr::Op { op, args } if op == "taylor" => crate::expansion::exact(self, args)?,
             Expr::Op { op, args } if matches!(op.as_str(), "ddir" | "dirv") && args.len() == 2 => self.directional(&args[0], &args[1], op == "ddir")?,
             // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k）
             Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {

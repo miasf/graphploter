@@ -601,6 +601,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "diagonalize" | "jordan" | "gramschmidt" => OpKind::Func,
         // テイラー多項式 @taylor(f, x, a, n)
         "taylor" => OpKind::Func,
+        // 多重指数の和 @multisum(α, 0, N)（derivatives/repeated.rs が、読む前に @taylor へ直す）
+        "multisum" => OpKind::Func,
         // フーリエ級数の部分和 @fourier(f, N)・@fourier(f, N, P)（文書 4 の E0）
         "fourier" => OpKind::Func,
         // 周転円 @epicycles(γ, N, τ)（1 行にそれだけ。文書 4 の E1）

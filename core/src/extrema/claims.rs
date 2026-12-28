@@ -163,7 +163,7 @@ fn words(line: &str, sheet: &Sheet) -> Option<String> {
         let params = without(sheet.params, &letters);
         let at = place(&at, &letters, sheet.params)?;
         let e = crate::parser::parse_with(&text, &crate::expand::names()).ok()?;
-        let looked = crate::exact::term_of(&e, &params).and_then(|t| crate::exact::with_work_limit(60_000_000, || look(&t, &letters, &at)).0);
+        let looked = crate::exact::term_in(&e, &params, &letters).and_then(|t| crate::exact::with_work_limit(60_000_000, || look(&t, &letters, &at)).0);
         let Some((kind, why)) = looked else {
             // 0 以上と形で分かる式（|x|+|y|・√(x²+y²)）が、その点で 0
             if let Some(v) = floor(&e, &letters, &at, &params, what) {
@@ -192,7 +192,7 @@ fn floor(e: &Expr, letters: &[String], at: &[Term], params: &Params, what: Said)
             _ => false,
         }
     }
-    let t = crate::exact::term_of(e, params)?;
+    let t = crate::exact::term_in(e, params, letters)?;
     let here = letters.iter().zip(at).try_fold(t.clone(), |t, (v, a)| crate::exact::diff::subst_checked(&t, v, a).ok())?;
     (here.is_number() && !here.has_division_by_zero()).then_some(())?;
     let gap = crate::exact::commands::expand(&term::sub(t.clone(), here.clone()));
@@ -400,7 +400,8 @@ fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
             v.contains(d)
         };
         let params = without(sheet.params, &letters);
-        let of = |e: &Expr| crate::exact::term_of(e, &params);
+        let free: Vec<String> = letters.iter().cloned().chain([d.clone()]).collect();
+        let of = |e: &Expr| crate::exact::term_in(e, &params, &free);
         let mut near: Vec<Term> = Vec::new();
         let mut open = false;
         let mut away: Vec<Vec<Term>> = Vec::new();

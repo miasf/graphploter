@@ -2304,8 +2304,8 @@ fn critical_line(source: &str, params: &Params, space: &Space) -> Result<Option<
         if xs.len() == 1 { format!("{} = {}", vars[0], xs[0]) } else { format!("({})", xs.join(", ")) }
     };
     // 判定できない点がたくさんあれば、停留点は孤立していない（(x − y)² の直線・sin x sin y sin z の座標軸など）
-    let degenerate = found.points.iter().filter(|c| c.class == crate::critical::Class::Degenerate).count();
-    let spread = if degenerate >= 5 && !found.more { "。判定できない点が多いので、線・面に沿って続いている可能性" } else { "" };
+    let degenerate = found.points.iter().filter(|c| c.class == crate::critical::Class::Degenerate || c.reason.contains(crate::extrema::NOT_ALONE)).count();
+    let spread = if degenerate >= 5 && !found.more { "。2 次の項で決まらない点が多いので、線・面に沿って続いている可能性" } else { "" };
     let mut parts = vec![format!(
         "停留点 ∇f = 0（{} の範囲で {} 個{}{spread}。種のマスより狭く固まった点は見落とすことがある）",
         boxes.iter().zip(&vars).map(|((lo, hi), v)| format!("{} ≤ {v} ≤ {}", crate::critical::num_text(*lo), crate::critical::num_text(*hi))).collect::<Vec<_>>().join(", "),

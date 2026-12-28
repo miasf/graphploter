@@ -11,7 +11,6 @@
 //!
 //! $D^kf(a)[h,\dots,h]=\sum_{\lvert\alpha\rvert=k}\frac{k!}{\alpha!}\partial^\alpha f(a)h^\alpha$。混合項の個数 $\frac{k!}{\alpha!}$ は、左辺の中に 1 回だけ入っている
 
-use super::direction::components;
 use super::{function, taken};
 use crate::generic::Scan;
 use crate::parser::Tok;
@@ -21,6 +20,16 @@ use crate::textbook::{Read, Sheet};
 const SUM: &str = "multisum";
 /// 展開する文字（利用者の文字とぶつからない名前）
 const LETTERS: [&str; 3] = ["{hx}", "{hy}", "{hz}"];
+
+/// 利用者の書いていない文字（説明の多項式に出さない）
+pub(crate) fn hidden(name: &str) -> bool {
+    name.starts_with('#') || LETTERS.iter().any(|l| l[1..l.len() - 1] == *name)
+}
+
+/// ベクトルの成分: 決めた名前・点での値・書いたままの組
+fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
+    super::direction::components(args, n, sheet).or_else(|| if let [one] = args { super::direction::listed(one, n) } else { None })
+}
 
 fn squeezed(t: &str) -> String {
     t.chars().filter(|c| !c.is_whitespace()).collect()
@@ -120,6 +129,28 @@ fn power(s: &Scan, k: usize, sheet: &Sheet) -> Result<Option<(String, usize)>, S
     Ok(Some((format!("(({order})!*{})", shifted(&f, &at, &by, &format!("{order},{order}"))), to)))
 }
 
+/// 向きに座標の文字の入った $D^mf(a)[v_1,\dots,v_m]$（$z=\frac1{2!}D^2f(0,0)[(x,y),(x,y)]$）を、成分ごとの偏微分の値の和に。
+/// 向きの文字は、点を入れる文字とは別のもの
+pub(super) fn componentwise(f: &str, at: &[String], dirs: &[Vec<String>]) -> String {
+    let (n, m) = (at.len(), dirs.len());
+    let mut sums: std::collections::BTreeMap<Vec<usize>, Vec<String>> = Default::default();
+    for k in 0..n.pow(m as u32) {
+        let picks: Vec<usize> = (0..m).map(|j| k / n.pow(j as u32) % n).collect();
+        let alpha: Vec<usize> = (0..n).map(|i| picks.iter().filter(|p| **p == i).count()).collect();
+        sums.entry(alpha).or_default().push(picks.iter().zip(dirs).map(|(p, v)| format!("({})", v[*p])).collect::<Vec<_>>().join("*"));
+    }
+    let ones = vec!["1".to_string(); n];
+    let parts: Vec<String> = sums
+        .into_iter()
+        .map(|(alpha, products)| {
+            let count: usize = alpha.iter().map(|a| (1..=*a).product::<usize>()).product();
+            let order = format!("({})", alpha.iter().map(usize::to_string).collect::<Vec<_>>().join(","));
+            format!("{count}*{}*({})", shifted(f, at, &ones, &order), products.join("+"))
+        })
+        .collect();
+    format!("({})", parts.join("+"))
+}
+
 /// 字句 `k` から始まる $(h\cdot\nabla)^kf(a)$ を、$D^kf(a)[h,\dots,h]$ と同じに直した文と、終わりの字句
 fn dotted(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
     (s.tok(k)? == &Tok::LParen).then_some(())?;
@@ -168,7 +199,7 @@ fn factors(text: &str, up: bool, out: &mut Vec<(String, bool)>) -> Option<()> {
             }
             Tok::LParen => {
                 let end = s.close(k)?;
-                let more = matches!(s.tok(end + 1), Some(Tok::Caret | Tok::Bang | Tok::LParen));
+                let more = matches!(s.tok(end + 1), Some(Tok::Caret | Tok::Bang));
                 // 分数・積のまとまりは、中の因子に
                 if !more && s.arguments(k, end).len() == 1 && s.len_tokens() > end + 1 - k {
                     factors(&s.chars(s.start(k), s.end(end)), up, out)?;
@@ -211,8 +242,15 @@ fn multi(alpha: &str, lo: &str, hi: &str, body: &str, sheet: &Sheet) -> Result<S
     let mut by: Option<Vec<String>> = None;
     let mut split: Vec<(usize, String)> = Vec::new();
     let mut divided = false;
+    // α の入らない因子（k 階の値の中の個数 3!/α! の 3!）
+    let mut scale = String::new();
     for (t, up) in &parts {
         let s = Scan::new(t).ok_or(SHAPE)?;
+        let name = crate::views::unwritten(alpha);
+        if !s.names().iter().any(|n| *n == name || n.strip_prefix(name.as_str()).is_some_and(|r| r.trim_start_matches('_').bytes().all(|b| b.is_ascii_digit()))) {
+            scale += &format!("{}({t})", if *up { "*" } else { "/" });
+            continue;
+        }
         // α!
         if !up && s.tok(s.len_tokens() - 1) == Some(&Tok::Bang) && index(&s.until(s.len_tokens() - 1)) {
             divided = true;
@@ -269,7 +307,7 @@ fn multi(alpha: &str, lo: &str, hi: &str, body: &str, sheet: &Sheet) -> Result<S
         }
     };
     super::remember(vec![f.clone()]);
-    Ok(format!("({})", shifted(&f, &at, &by, &format!("{hi},{lo}"))))
+    Ok(format!("({}{scale})", shifted(&f, &at, &by, &format!("{hi},{lo}"))))
 }
 
 /// ベクトルの成分: 組・決めた名前・その差 $\mathbf x-\mathbf a$
@@ -357,7 +395,50 @@ fn term_end(s: &Scan, from: usize) -> usize {
     k
 }
 
+/// 極限の中の `@taylor(f,(x,y),(a,b),n)` を、係数を計算した多項式の文に（$\frac{f(x)-T_n(x)}{\lvert x-a\rvert^n}\to0$ を、極限の道が式の形で示せるように）
+fn spelled(line: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "taylor") || s.start(k) < from {
+            continue;
+        }
+        let end = s.close(k + 1)?;
+        let args = s.arguments(k + 1, end);
+        let [f, vars, center, order] = args.as_slice() else { return None };
+        let n: u32 = order.trim().parse().ok().filter(|n| *n <= 20)?;
+        let group = |t: &str| Scan::new(t).map(|s| if s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1) { s.arguments(0, s.len_tokens() - 1) } else { vec![t.trim().to_string()] });
+        let vars: Vec<String> = group(vars)?.iter().map(|v| crate::views::unwritten(v.trim())).collect();
+        let center = if vars.len() == 1 { vec![center.clone()] } else { components(&[center.clone()], vars.len(), sheet)? };
+        let called = Scan::new(f.trim()).and_then(|s| if let (1, Some(Tok::Var(g))) = (s.len_tokens(), s.tok(0)) { function(sheet, g).map(|_| format!("{}({})", f.trim(), vars.iter().map(|v| crate::views::written(v)).collect::<Vec<_>>().join(","))) } else { None });
+        let text = super::with_definitions(sheet, || {
+            let parse = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).ok();
+            let params = sheet.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+            let t = crate::exact::term_in(&parse(called.as_deref().unwrap_or(f))?, &params, &vars)?;
+            let at: Vec<crate::exact::term::Term> = center.iter().map(|c| crate::exact::term_of(&parse(c)?, sheet.params)).collect::<Option<_>>()?;
+            let g = crate::extrema::expanded(&t, &vars, &at, n)?;
+            let items: Vec<String> = g.p.t.iter().filter(|(e, _)| e.iter().sum::<u32>() <= n).map(|(e, c)| {
+                let body: String = e.iter().zip(vars.iter().zip(&center)).filter(|(a, _)| **a > 0).map(|(a, (v, c))| format!("*({}-({c}))^({a})", crate::views::written(v))).collect();
+                format!("({}/{}){body}", c.numerator(), c.denominator())
+            }).collect();
+            Some(if items.is_empty() { "0".into() } else { items.join("+") })
+        })?;
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!("({text})"));
+        from = s.end(end);
+        if let Some(Tok::Var(g)) = Scan::new(f.trim()).as_ref().and_then(|s| s.tok(0)) {
+            super::remember(vec![g.clone()]);
+        }
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if line.contains("@taylor") && line.contains("lim(") {
+        if let Some(t) = spelled(line, sheet) {
+            return Ok(Some(t));
+        }
+    }
     let sums = line.contains("@multisum(");
     let powers = line.contains("D^") && line.contains(['[', '@']) && !taken(sheet, "D");
     let parts = line.contains("((∂^(");

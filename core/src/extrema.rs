@@ -21,6 +21,9 @@ use crate::functions::Func;
 use crate::parser::Expr;
 use germ::{small, Curve, Germ, Low};
 
+/// 狭義でない極小・極大の文
+pub(crate) const NOT_ALONE: &str = "点のどんなに近くにも、f の値が同じ点がほかにある";
+
 /// 点からのずれの文字
 fn shift(i: usize) -> String {
     format!("#u{i}")
@@ -84,6 +87,8 @@ pub(crate) struct Study {
     /// $f-f(a)$ と、その符号を替えたものが、近くで負になるか
     pub down: Low,
     pub up: Low,
+    /// 割ってから見たものの文（$e^{x^2-y^4}$ の点での値・$e^xy^2$ の $e^x$。どちらも符号を変えない）
+    pub scale: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +106,67 @@ pub(crate) enum Kind {
 
 /// $f$ を点 `at` のまわりで調べる
 pub(crate) fn study(t: &Term, vars: &[String], at: &[Term]) -> Option<Study> {
+    if let Some((rest, words)) = stripped(t, vars, at) {
+        if let Some(s) = studied(&rest, vars, at, false) {
+            return Some(Study { scale: Some(words), ..s });
+        }
+    }
+    studied(t, vars, at, false)
+}
+
+/// 点で値が 0 の積 $e^xy^2$ から、点で 0 でない因子（指数関数・$\cos$ など）を外したもの。符号は、外した因子の点での符号だけ
+fn stripped(t: &Term, vars: &[String], at: &[Term]) -> Option<(Term, String)> {
+    let Term::Mul(v) = t else { return None };
+    let put = |t: &Term| vars.iter().zip(at).try_fold(t.clone(), |t, (v, a)| exact::diff::subst_checked(&t, v, a).ok());
+    let moves = |t: &Term| vars.iter().any(|v| exact::diff::subst(t, v, &Term::int(7)) != *t);
+    let (mut kept, mut gone, mut sign) = (Vec::new(), Vec::new(), 1);
+    for f in v {
+        // 多項式の因子はそのまま
+        let whole = !moves(f) || expanded(f, vars, at, 2).is_some_and(|g| g.known.is_none());
+        match put(f).filter(|_| !whole).and_then(|c| crate::claim::sure_sign(&c)) {
+            Some((s, _)) if s != 0 => {
+                sign *= s;
+                gone.push(f.clone());
+            }
+            _ => kept.push(f.clone()),
+        }
+    }
+    (!gone.is_empty() && !kept.is_empty() && put(&term::mul(kept.clone()))?.is_zero()).then_some(())?;
+    if sign < 0 {
+        kept.push(Term::int(-1));
+    }
+    let words = format!("f を、点で{}の因子 {} で割って見る", if sign > 0 { "正" } else { "負" }, point_words(&[term::mul(gone)]));
+    Some((term::mul(kept), words))
+}
+
+/// 係数が分数にならない $f$ を、点での指数関数の値 $e^c$（正の数）で割って調べる
+fn divided(t: &Term, vars: &[String], at: &[Term]) -> Option<Study> {
+    fn powers(t: &Term, put: &dyn Fn(&Term) -> Option<Term>, out: &mut Vec<Term>) {
+        match t {
+            Term::Pow(b, e) if **b == Term::Atom(term::Atom::E) => {
+                if let Some(c) = put(e).filter(|c| c.is_number() && !c.is_zero() && !out.contains(c)) {
+                    out.push(c);
+                }
+            }
+            Term::Pow(b, e) => {
+                powers(b, put, out);
+                powers(e, put, out);
+            }
+            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().for_each(|x| powers(x, put, out)),
+            _ => {}
+        }
+    }
+    let put = |t: &Term| vars.iter().zip(at).try_fold(t.clone(), |t, (v, a)| exact::diff::subst_checked(&t, v, a).ok());
+    let mut all = Vec::new();
+    powers(t, &put, &mut all);
+    all.into_iter().take(3).find_map(|c| {
+        let e = |c: Term| term::pow(Term::Atom(term::Atom::E), c);
+        let s = studied(&term::mul(vec![e(term::neg(c.clone())), t.clone()]), vars, at, true)?;
+        Some(Study { scale: Some(format!("f を正の数 {} で割って見る", point_words(&[e(c)]))), ..s })
+    })
+}
+
+fn studied(t: &Term, vars: &[String], at: &[Term], scaled: bool) -> Option<Study> {
     let budget = Budget::new(400_000_000);
     let look = |k: u32| -> Option<Study> {
         let mut g = expanded(t, vars, at, k)?;
@@ -108,9 +174,9 @@ pub(crate) fn study(t: &Term, vars: &[String], at: &[Term]) -> Option<Study> {
         let value = g.p.t.remove(&zero).unwrap_or(Rat::ZERO);
         let down = germ::lowest(&g, &budget);
         let up = germ::lowest(&Germ { p: g.p.neg(), known: g.known }, &budget);
-        Some(Study { germ: g, value, down, up })
+        Some(Study { germ: g, value, down, up, scale: None })
     };
-    let s = look(order(vars.len()))?;
+    let Some(s) = look(order(vars.len())) else { return if scaled { None } else { divided(t, vars, at) } };
     // 決まらなければ、次数を上げてもう 1 回
     if matches!(s.kind(), Kind::Unknown(_)) && s.germ.known.is_some() && vars.len() <= 2 {
         return look(order(vars.len()) + 6).or(Some(s));
@@ -134,7 +200,7 @@ impl Study {
 
     /// 決め手の文（曲線・最初の 0 でない項・直線だけでは足りないこと）
     pub fn reasons(&self, vars: &[String], at: &[Rat]) -> Vec<String> {
-        let mut out = Vec::new();
+        let mut out: Vec<String> = self.scale.iter().cloned().collect();
         let Some((d, form)) = germ::low_part(&self.germ.p) else {
             if self.germ.known.is_none() {
                 out.push("f は一定".into());
@@ -155,7 +221,7 @@ impl Study {
         let words = poly_words(&form, vars, at);
         let circle = (vars.len() == 2).then(|| harmonics(&form, d)).flatten();
         let at_zero = at.iter().all(Rat::is_zero);
-        let turn = circle.filter(|_| at_zero || d > 2).map_or(String::new(), |c| format!(" = {c}{}", if at_zero { "" } else { "（r, θ は点からの極座標）" }));
+        let turn = circle.filter(|_| d > 2).map_or(String::new(), |c| format!(" = {c}{}", if at_zero { "" } else { "（r, θ は点からの極座標）" }));
         out.push(format!("0 でない最初の項は {d} 次の {words}{turn}"));
         let kind = self.kind();
         let named = |c: &Curve| self.on_curve(c, vars, at);
@@ -166,7 +232,7 @@ impl Study {
                     out.push(format!("{}、{}", named(u), named(l)));
                 }
             }
-            Kind::Min { strict: false } | Kind::Max { strict: false } => out.push("点のどんなに近くにも、f の値が同じ点がほかにある".into()),
+            Kind::Min { strict: false } | Kind::Max { strict: false } => out.push(NOT_ALONE.into()),
             _ => {}
         }
         if kind == Kind::Neither {
@@ -183,7 +249,7 @@ impl Study {
         let whole = self.germ.known.is_none() && germ::along(&self.germ.p, c).is_some_and(|p| p.0.iter().filter(|c| !c.is_zero()).count() == 1);
         let sign = if num::sign(&v) < 0 { "< 0" } else { "> 0" };
         let point = if at.len() == 1 { number(&at[0]) } else { format!("({})", at.iter().map(number).collect::<Vec<_>>().join(", ")) };
-        let left = if self.value.is_zero() { "f".to_string() } else { format!("f − f{}", if at.len() == 1 { format!("({point})") } else { point }) };
+        let left = if self.value.is_zero() { "f".to_string() } else if vars[0].starts_with('Δ') { "f − f(点)".into() } else { format!("f − f{}", if at.len() == 1 { format!("({point})") } else { point }) };
         let (path, letter, scale) = curve_words(c, vars, at, k);
         let size = v / scale.pow(k as isize);
         format!("{path}では {left} = {}{} {sign}", monomial_words(&size, &letter, k), if whole { "" } else { " + …" })
@@ -322,7 +388,7 @@ fn curve_words(c: &Curve, vars: &[String], at: &[Rat], k: u32) -> (String, Strin
             })
             .collect();
         let kind = if c.iter().all(|p| p.is_zero() || straight(p)) { "直線" } else { "曲線" };
-        let path = if n == 1 { format!("{}の側", if num::sign(&s) > 0 { format!("{} > {}", vars[0], number(&at[0])) } else { format!("{} < {}", vars[0], number(&at[0])) }) } else { format!("{kind} {}{side} の上", rest.join(", ")) };
+        let path = if n == 1 { format!("{} の側", if num::sign(&s) > 0 { format!("{} > {}", vars[0], number(&at[0])) } else { format!("{} < {}", vars[0], number(&at[0])) }) } else { format!("{kind} {}{}の上", rest.join(", "), if side.is_empty() { " " } else { &side }) };
         return (path, wrapped(j), s);
     }
     let parts: Vec<String> = (0..n)
@@ -379,12 +445,16 @@ fn harmonics(form: &MPoly, d: u32) -> Option<String> {
         }
     }
     items.reverse();
+    let still = items.len() == 1 && d % 2 == 0 && !c[d as usize / 2].0.is_zero();
     if items.len() > 3 || items.is_empty() {
         return None;
     }
     let r = format!("r{}", power(d));
     let tidy = |t: String| t.replace("  ", " ").replace("− ", "−").trim().to_string();
-    Some(if items.len() == 1 {
+    Some(if still {
+        // 円の上で一定
+        times(&c[d as usize / 2].0, &r)
+    } else if items.len() == 1 {
         let t = tidy(items.remove(0));
         match t.strip_prefix('−') {
             Some(t) => format!("−{r} {t}"),
@@ -422,7 +492,7 @@ fn near(v: f64, reach: f64) -> Vec<Term> {
 
 /// 停留点の行の、ヘッセ行列で決まらない点を、高い次数まで見て決める。決まらなければ None
 pub(crate) fn refine(f: &Expr, vars: &[String], point: &[f64], reach: f64, params: &Params) -> Option<(Class, String, Vec<f64>)> {
-    let t = exact::term_of(f, params)?;
+    let t = exact::term_in(f, params, vars)?;
     let choices: Vec<Vec<Term>> = point.iter().map(|v| near(*v, reach)).collect();
     if choices.iter().any(Vec::is_empty) {
         return None;

@@ -321,7 +321,7 @@ fn short(v: f64) -> String {
 fn term(row: &Row, text: &str, vars: &[String]) -> Option<Term> {
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
     let params = row.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
-    crate::exact::term_of(&e, &params)
+    crate::exact::term_in(&e, &params, vars)
 }
 
 const ENDLESS: &str = "無限に足したとき";
@@ -340,15 +340,18 @@ fn taylor_reach(row: &Row, e: &Expansion, out: &mut Scene) -> Result<(), String>
     let whole = Expansion { at: String::new(), head: String::new(), f: e.f.clone(), vars: e.vars.clone(), phi: None, center: e.center.clone(), order: e.order.clone() }.whole();
     let at = row.numbers(&e.center.text, "展開の中心")?;
     let n = e.vars.len();
-    // 係数が全部 0 なのに、f は 0 でない（e^{−1/x²}）
-    if n == 1 {
-        if let Some(note) = flat(row, e, &whole, at[0]) {
-            out.note(note);
-            return Ok(());
-        }
-    }
-    let t = term(row, &whole, &e.vars).ok_or("場合分け・絶対値など、解析的な式で書けない所がある")?;
-    let r = Reach::new(&t, &e.vars, &at)?;
+    let r = term(row, &whole, &e.vars).ok_or("場合分け・絶対値など、解析的な式で書けない所がある".to_string()).and_then(|t| Reach::new(&t, &e.vars, &at));
+    let r = match r {
+        Ok(r) => r,
+        // 係数が全部 0 なのに、f は 0 でない（e^{−1/x²}）
+        Err(why) => match (n == 1).then(|| flat(row, e, &whole, at[0])).flatten() {
+            Some(note) => {
+                out.note(note);
+                return Ok(());
+            }
+            None => return Err(why),
+        },
+    };
     if r.everywhere() {
         out.note(format!("{ENDLESS}は、どこでも元の式に収束する"));
         return Ok(());
@@ -424,9 +427,13 @@ fn flat(row: &Row, e: &Expansion, whole: &str, a: f64) -> Option<String> {
     if v.iter().all(|v| v.abs() < 1e-300 || !v.is_finite()) {
         return None;
     }
-    let first = Expansion { order: "8".into(), at: String::new(), head: String::new(), f: e.f.clone(), vars: e.vars.clone(), phi: None, center: e.center.clone() };
-    let t = crate::expand::isolated(|| row.exprs(&first.sum())).ok()?;
-    matches!(t.as_slice(), [crate::parser::Expr::Num(z)] if *z == 0.0).then(|| format!("8 次までの係数は全部 0 なのに、元の式は 0 ではない。係数が全部 0 なら、無限に足しても 0 のままで、元の式とは x = {} でしか合わない（何回でも微分できても、冪級数で書けるとは限らない）", num_text(a)))
+    // 高い次数ほど、点のまわりの値から極限を決めにくいので、決まる次数まで
+    let zero = |k: u32| {
+        let first = Expansion { order: k.to_string(), at: String::new(), head: String::new(), f: e.f.clone(), vars: e.vars.clone(), phi: None, center: e.center.clone() };
+        row.exprs(&first.sum()).ok().map(|t| matches!(t.as_slice(), [crate::parser::Expr::Num(z)] if *z == 0.0))
+    };
+    let k = [8, 6, 5, 4, 3].into_iter().find(|k| zero(*k).is_some())?;
+    (zero(k) == Some(true)).then(|| format!("{k} 次までの係数は全部 0 なのに、元の式は 0 ではない。係数が全部 0 なら、無限に足しても 0 のままで、元の式とは x = {} でしか合わない（何回でも微分できても、冪級数で書けるとは限らない）", num_text(a)))
 }
 
 /// 横の軸の上の区間（端は ○）

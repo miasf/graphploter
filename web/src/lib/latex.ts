@@ -1478,6 +1478,9 @@ class Converter {
     if (t === '{') {
       this.seq('}')
       this.i++ // '}'
+    } else if (t === '\\delta') {
+      // B_\delta(0,0) の \delta は、後ろに括弧が続いても文字（デルタ関数 \delta(0,0) ではない）
+      this.out += ' {delta} '
     } else {
       this.token(t)
     }

@@ -407,6 +407,11 @@ impl Reader<'_> {
                 let (a, b) = (i64::try_from(r.numerator().clone()).map_err(|_| BIG)?, i64::try_from(crate::exact::num::Int::from(r.denominator().clone())).map_err(|_| BIG)?);
                 still(Val::number(a, b))
             }
+            // 階乗 k!（Γ(k + 1)）
+            Expr::Call(Func::Gamma, a) if matches!(a.as_slice(), [Expr::Bin(BinOp::Add, k, _)] if integer(k).is_some_and(|k| (0..=20).contains(&k))) => {
+                let [Expr::Bin(_, k, _)] = a.as_slice() else { return Err(BIG.into()) };
+                still(Val::number((1..=integer(k).unwrap_or(0)).product(), 1))
+            }
             Expr::Var(n) => {
                 if let Some((_, p)) = env.iter().find(|p| p.0 == *n) {
                     return Ok(Pair { v: p.v.clone(), d: p.d.clone() });

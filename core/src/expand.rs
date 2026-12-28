@@ -12985,6 +12985,11 @@ impl<'a> Expander<'a> {
             (Expr::Tuple(items), _) if items.len() == k => items.iter().map(|c| self.scalar(c)).collect::<Result<_, _>>()?,
             (Expr::Tuple(_), 1) => return Err("1 変数のテイラー展開の中心は、数 1 つにしてください".into()),
             (c, 1) => vec![self.scalar(c)?],
+            // 点の名前 a = (1, 2)
+            (c @ Expr::Var(_), _) if matches!(self.scalar(c), Ok(Expr::Tuple(p)) if p.len() == k) => match self.scalar(c)? {
+                Expr::Tuple(p) => p,
+                p => vec![p],
+            },
             _ => return Err(format!("テイラー展開の中心は、変数と同じ {k} 個の組 (a, b{}) にしてください", if k == 3 { ", c" } else { "" })),
         };
         if centers.iter().any(|c| names.iter().any(|v| c.uses_var(v))) {
@@ -13047,7 +13052,9 @@ impl<'a> Expander<'a> {
                     }
                     if real {
                         let shown: Vec<(Vec<usize>, num_complex::Complex64)> = coefs.iter().enumerate().filter(|(j, _)| kept(&[*j])).map(|(j, c)| (vec![j], num_complex::Complex64::new(c.re, 0.0))).collect();
-                        add_note(&crate::expansion::part_text(taylor_text(n, &names, &[a.re], &shown), n, least, &only));
+                        if !crate::derivatives::repeated::hidden(&names[0]) {
+                            add_note(&crate::expansion::part_text(taylor_text(n, &names, &[a.re], &shown), n, least, &only));
+                        }
                     }
                     return Ok(balanced(terms, BinOp::Add));
                 }
@@ -13127,7 +13134,9 @@ impl<'a> Expander<'a> {
         }
         // 中心が数なら、説明に多項式を出す
         if let (true, Some(cv)) = (numeric, center_values) {
-            add_note(&crate::expansion::part_text(taylor_text(n, &names, &cv, &shown), n, least, &only));
+            if !crate::derivatives::repeated::hidden(&names[0]) {
+                            add_note(&crate::expansion::part_text(taylor_text(n, &names, &cv, &shown), n, least, &only));
+                        }
         }
         Ok(balanced(terms, BinOp::Add))
     }

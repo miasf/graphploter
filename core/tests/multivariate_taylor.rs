@@ -111,9 +111,30 @@ fn partial_sums() {
     // 次数がスライダー
     let s = Sheet::new(&[WAVE, "z= @sum(k,0,N) ((1)/(k!))D^(k)f(0,0)[(x,y),…,(x,y)]"]).param("N", 1.0);
     near(height(&s, 1, POINT), 1.0 + x);
+    // 混合項の個数を外に書いた k 階の値
+    judged(true, &[WAVE, "h=(1,2)", "D^(3)f(0,0)[h,h,h]= @multisum({alpha},3,3) ((3!)/({alpha}!))D^({alpha})f(0,0)h^({alpha})"]);
+    judged(false, &[WAVE, "h=(1,2)", "D^(3)f(0,0)[h,h,h]= @multisum({alpha},3,3) ((1)/({alpha}!))D^({alpha})f(0,0)h^({alpha})"]);
     // 3 変数: xyz の 3 次の項は、混合項 1 つ
     judged(true, &["f(x,y,z)=xyz", "D^(3)f(1,1,1)[(1,2,3),…,(1,2,3)]=36"]);
     judged(false, &["f(x,y,z)=xyz", "D^(3)f(1,1,1)[(1,2,3),…,(1,2,3)]=6"]);
+}
+
+/// 余り f − T_n は、n 次より速く 0 に近づく（テイラーの定理の文）
+#[test]
+fn the_rest_is_small() {
+    judged(true, &[WAVE, "@mlim((x,y),(0,0)) ((f(x,y)- @taylor (f,(x,y),(0,0),2))/(x^(2)+y^(2)))=0"]);
+    judged(false, &[WAVE, "@mlim((x,y),(0,0)) ((f(x,y)- @taylor (f,(x,y),(0,0),1))/(x^(2)+y^(2)))=0"]);
+}
+
+/// 向きに x・y の入った 2 階の微分（前は黙って 0 になっていた）と、向きごとに別の式
+#[test]
+fn directions_with_coordinates() {
+    let [x, y] = POINT;
+    let second = |row: &str| height(&Sheet::new(&["g(p,q)=p^(2)q+3pq", row]), 1, POINT);
+    // (1,2) で g_pp = 4, g_pq = 2p+3 = 5, g_qq = 0
+    near(second("z=D^(2)g(1,2)[(x,y),(x,y)]"), 4.0 * x * x + 10.0 * x * y);
+    near(second("z=D^(2)g(1,2)[(x,y),(1,0)]"), 4.0 * x + 5.0 * y);
+    near(second("z=Dg(1,2)[(x-1,y-2)]"), 10.0 * (x - 1.0) + 4.0 * (y - 2.0));
 }
 
 /// 向きが決まらないときは、わけを言う
@@ -219,14 +240,20 @@ fn other_words() {
     judged(true, &["f(x,y)=x^(4)-y^(4)", "(0,0) は f の停留点"]);
     judged(false, &["f(x,y)=x^(4)-y^(4)", "(1,0) は f の停留点"]);
     judged(true, &["x^(2)+y^(4) は (0,0) で極小"]);
+    // 係数に e の残る点
+    judged(true, &["f(x,y)=e^(x)y^(2)", "f は (1,0) で極小"]);
+    judged(false, &["f(x,y)=e^(x)y^(3)", "f は (1,0) で極小"]);
     // 折れ目のある関数
     judged(true, &["f(x,y)= abs (x)+ abs (y)", "f は (0,0) で極小"]);
     judged(true, &["f(x,y)=1- sqrt (x^(2)+y^(2))", "f は (0,0) で極大"]);
     judged(true, &["f(x)= abs (x-1)", "f は x=1 で極小"]);
     judged(false, &["f(x)=x abs (x)", "f は 0 で極小"]);
     judged(true, &["f(x,y)= sin (x)+ sin (y)", "f は (((pi)/(2)),((pi)/(2))) で極大"]);
-    judged(true, &["c=2", "f(x,y)=x^(2)+c y^(4)", "f は (0,0) で極小"]);
-    judged(false, &["c=-2", "f(x,y)=x^(2)+c y^(4)", "f は (0,0) で極小"]);
+    // 係数がスライダー
+    for (c, word) in [(2.0, "成り立つ（真）"), (0.5, "成り立つ（真）"), (-2.0, "成り立たない（偽）")] {
+        let k = Sheet::new(&["f(x,y)=x^(2)+c y^(4)", "f は (0,0) で極小"]).param("c", c).kind(1);
+        assert!(k.starts_with(word), "c = {c}: {k}");
+    }
 }
 
 /// どの直線の上でも正なのに極小でない: 直線の文は真、曲線の上では負
@@ -244,7 +271,7 @@ fn every_line_is_not_enough() {
 #[test]
 fn undecided() {
     // 折れ目のある関数・係数が分数にならず 2 次で決まらない点
-    for (f, row) in [("f(x,y)=x abs (y)", "f は (0,0) で極小"), ("f(x,y)=e^(x)(y-1)^(4)+( pi -3)(x-1)^(4)", "f は (1,1) で極小")] {
+    for (f, row) in [("f(x,y)=x abs (y)", "f は (0,0) で極小"), ("f(x,y)= pi (y-1)^(4)+(x-1)^(4)", "f は (1,1) で極小")] {
         let k = kind(&[f, row]);
         assert!(k.starts_with("真か偽か決められません"), "{f}: {k}");
     }
