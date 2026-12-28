@@ -409,6 +409,9 @@
     /** 決めていない文字を座標にするボタンの字（App の asCoordinates。できなければ null）と、押したとき */
     asAxes?: string | null
     onAsAxes?: () => void
+    /** 宣言の行: その宣言を使う等式の行を 1 つの連立にまとめるスイッチ（rowSystem.ts。at ≧ 0 なら、もうまとめた行がある） */
+    system?: import('./rowSystem').RowSystem | null
+    onSystem?: () => void
     onLineWidth: (width: number) => void
     onRange: (name: string, side: 0 | 1, value: string) => void
     /** 範囲の欄の名前（t・u・v）→ 行に書いた媒介変数の名前（theta・s）。後ろの括弧の範囲 `(s,t,st)\ (0\le s,t\le1)` で付け替えた名前（AB3） */
@@ -696,6 +699,8 @@
     onIntegralStorySpeed,
     onSetDims,
     asAxes = null,
+    system = null,
+    onSystem,
     onAsAxes,
     onLineWidth,
     onRange,
@@ -3220,6 +3225,14 @@
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}
     <ViewNotes {item} held={!!valueReserve} onAction={onSceneAction} />
+    {#if asAxes && !item.error}
+      <!-- 複素数の文字の等式 w² = z を「いつでも成り立つか」と読んだ行: 宣言 (z, w) ∈ ℂ² を足して、図形として見る（asCoordinates.ts） -->
+      <button type="button" class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onAsAxes?.()}>＋ {asAxes}</button>
+    {/if}
+    {#if system && !item.error}
+      <!-- 別々の行の等式の共通部分（連立の行を下に足す・消す）。押しても字も高さも変わらないので、この行は動かない -->
+      <button type="button" class="add-slider" aria-pressed={system.at >= 0} onmousedown={(e) => e.preventDefault()} onclick={() => onSystem?.()}>{system.label}</button>
+    {/if}
     {#if asComplex}
       <!-- \{z\mid z^4=1\} の図は実数の集合のまま。押すと z\in\mathbb{C} を足す（式の欄より下なので、出ても欄・⚙ は動かない） -->
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => asComplex && onInput(asComplex.latex)}>{asComplex.label}</button>
@@ -6000,6 +6013,9 @@
     color: #2d70b3;
     font-size: 13px;
     cursor: pointer;
+  }
+  .add-slider[aria-pressed='true'] {
+    background: color-mix(in srgb, #2d70b3 16%, transparent);
   }
   .row-settings {
     /* 中のスライダーの並べ方を、この枠の幅で決める（下の @container） */

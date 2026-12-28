@@ -116,10 +116,11 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
     return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
   }
   if (as === null) return null
-  if (v.many) return `断面を重ねた図（${hidden.map(name).join('・')} を動かした切り口）`
   const fixed = hidden.filter((k) => !v.ranged.includes(k))
   const moved = hidden.filter((k) => v.ranged.includes(k))
   const at = fixed.map((k) => `${name(k)} = ${value(v.slice[k] ?? 0)}`).join(', ')
+  // 動かした座標だけを書く（v = 0 で止めたまま u だけを動かした跡）。どれを動かしたかが分からなければ、全部
+  if (v.many) return `断面を重ねた図（${(moved.length > 0 ? moved : hidden).map(name).join('・')} を動かした切り口${moved.length > 0 && at ? `。${at}` : ''}）`
   if (moved.length > 0) return `${moved.map(name).join('・')} の範囲で重ねた影${at ? `（${at} の断面）` : ''}`
   const fresh = !v.drawnAt || fixed.every((k) => Math.abs((v.drawnAt![k] ?? 0) - (v.slice[k] ?? 0)) < 1e-12)
   const note = fresh ? sectionNote(v.kind) : ''

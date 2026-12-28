@@ -689,3 +689,26 @@ fn fibres_of_a_defined_map() {
     let kind = page(&["t∈ℂ", "P(t)=t conj(t)"]).dims(3).kind().unwrap();
     assert!(!kind.contains("写像の値"), "{kind}");
 }
+
+/// 宣言した文字が左辺の等式は、その文字の関数の定義でなく、座標の間の方程式（u·z = |z|² と読んで、違う図を描いていた）
+#[test]
+fn equations_solved_for_a_declared_letter() {
+    // (z, u) ∈ ℂ×ℝ: x = Re z, y = Im z, z = u
+    let all = |rows: &[&str], off: &dyn Fn([f64; 3]) -> f64| {
+        let s = page(rows).dims(3).draw();
+        assert!(s.points.len() > 100, "{rows:?}: {}", s.kind);
+        let worst = s.points.iter().map(|&p| off(p).abs()).fold(0.0, f64::max);
+        assert!(worst < 0.02, "{rows:?}: {worst}（{}）", s.kind);
+    };
+    all(&["(z,u)∈ℂ×ℝ", "u=abs(z)^2/4"], &|[x, y, u]| u - (x * x + y * y) / 4.0);
+    all(&["(z,u)∈ℂ×ℝ", "u=Re(z)"], &|[x, _, u]| u - x);
+    all(&["(z,s)∈ℂ×ℝ", "s=abs(z)"], &|[x, y, s]| s - x.hypot(y));
+    all(&["(x,y,u)∈ℝ^(3)", "u=(x^2+y^2)/4"], &|[x, y, u]| u - (x * x + y * y) / 4.0);
+    all(&["(x,y,s)∈ℝ^(3)", "s=x^2/4"], &|[x, _, s]| s - x * x / 4.0);
+    // 使う行があっても、同じ等式のまま（断面 q = z² の Im q = 0 は、x = 0 か y = 0）
+    let s = page(&["(z,q)∈ℂ^(2)", "q=z^2/4"]).at(0.0).draw();
+    assert!(!s.points.is_empty() && s.points.iter().all(|p| (p[0] * p[1]).abs() < 0.05 && (p[2] - (p[0] * p[0] - p[1] * p[1]) / 4.0).abs() < 0.05), "{}", s.kind);
+    // 宣言が無ければ、今までどおり名前の付いた式
+    let s = page(&["u=(x^2+y^2)/4"]).dims(3).draw();
+    assert!(s.kind.contains("u の定義"), "{}", s.kind);
+}

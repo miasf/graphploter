@@ -6,6 +6,7 @@
 //! - 引数は、右辺に出てくる座標（`x`・`y`・`z`・`w` の順）。ほかの行の $f$ は、演算子・添字・プライムの相手なら関数の名前のまま、
 //!   ほかの所（$f=1$・$u^2+v^2$）には右辺の式を入れる
 //! - 同じ名前のスライダー（$c=4$ の行）があれば、今までどおり方程式 $c=x^2+y^2$
+//! - 宣言した座標の間の等式（$(z,u)\in\mathbb C\times\mathbb R$ の下の $u=\lvert z\rvert^2$）は、名前の定義でなく方程式
 //! - 右辺が組・行列・集合・微分形式の行は、今までの読みのまま
 
 use std::collections::BTreeSet;
@@ -105,7 +106,7 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<S
     loop {
         let all: Vec<&str> = lines.iter().chain(rows.iter()).map(String::as_str).collect();
         // 名前の後に括弧の無い左辺だけ
-        let found: Vec<(String, String)> = all.iter().filter(|l| !l.trim_start().starts_with('@')).filter_map(|l| sides(l)).filter(|(n, _)| nameable(n, params) && !done.contains(n)).collect();
+        let found: Vec<(String, String)> = all.iter().filter(|l| !l.trim_start().starts_with('@') && !crate::declare::relation(l)).filter_map(|l| sides(l)).filter(|(n, _)| nameable(n, params) && !done.contains(n)).collect();
         if found.is_empty() {
             break;
         }

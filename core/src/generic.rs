@@ -668,7 +668,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);
-    let out = install_opened(plain.as_deref().unwrap_or(src), rows, params)?;
+    let out = crate::declare::within(src, params, || install_opened(plain.as_deref().unwrap_or(src), rows, params))?;
     crate::declare::rewrite(src, &given, rows, params)?;
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;

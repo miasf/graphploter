@@ -1,6 +1,6 @@
 // 決めていない文字を座標にする宣言（asCoordinates.ts）。
 //   cd web && npm test -- asCoordinates
-import { asCoordinates, type OpenRow } from './asCoordinates.ts'
+import { asComplexCoordinates, asCoordinates, type OpenRow } from './asCoordinates.ts'
 
 let failures = 0
 const check = (what: string, got: unknown, want: unknown) => {
@@ -21,6 +21,13 @@ check('番号の付いた文字', line([row('x+u_1=u_2', 'u1', 'u2')]), '\\left(
 check('スライダーだけの行（座標が無い）', line([row('a+b=1', 'a', 'b')]), null)
 check('関数の定義・呼び出し・集合・和', ['f(x)=ax', 'y=a\\left(x\\right)', 'x\\in A', 'y=\\sum_{n=1}^{N}x^n'].map((l) => line([row(l, 'a')])), [null, null, null, null])
 check('10 次元まで', line([row('x=abcdfghkm', ...'abcdfghkm')]), null)
+
+const told = (when: string) => `いつでも成り立つ式ではありません（偽）。反例: ${when} のとき、左辺 0.3 + 5.1i・右辺 1。4 次元の図形として見るには、次元を 4 にしてください`
+const complex = (s: string | undefined) => { const c = asComplexCoordinates(s); return c && [c.label, c.latex, c.dims] }
+check('平方根の面', complex(told('w = 0.7 + 0.9i、z = -0.4 + 4.2i')), ['z, w を複素数の座標にする（4 次元）', '\\left(z,w\\right)\\in\\mathbb{C}^{2}', 4])
+check('ζ', complex(told('z = 0.7 + 0.9i、ζ = -0.4 + 4.2i')), ['z, ζ を複素数の座標にする（4 次元）', '\\left(z,\\zeta\\right)\\in\\mathbb{C}^{2}', 4])
+check('番号の付いた文字', complex(told('z₁ = 0.7 + 0.9i、z₂ = -0.4 - 4.2i')), ['z₁, z₂ を複素数の座標にする（4 次元）', '\\left(z_{1},z_{2}\\right)\\in\\mathbb{C}^{2}', 4])
+check('実数の反例・1 文字・ほかの文', [told('a = 1、b = 2'), told('z = 0.7 + 0.9i'), '成り立つ（真）', undefined].map(complex), [null, null, null, null])
 
 if (failures > 0) throw new Error('asCoordinates')
 console.log('asCoordinates: ok')

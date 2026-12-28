@@ -8,6 +8,8 @@ import { calledAsFunction, latexName, prettyName } from './params.ts'
 /** 式の行と、そこで決めていない文字 */
 export type OpenRow = { latex: string; missing: string[] }
 
+const GREEK: Record<string, string> = Object.fromEntries('α alpha,β beta,γ gamma,δ delta,ζ zeta,η eta,θ theta,λ lambda,μ mu,ν nu,ξ xi,ρ rho,σ sigma,τ tau,φ phi,ψ psi,ω omega'.split(',').map((p) => p.split(' ')))
+
 /** 式の空間の次元の上限（core の equation::MAX_DIMS） */
 const MOST = 10
 
@@ -18,6 +20,27 @@ const letterIn = (latex: string, c: string): boolean =>
 /** 図形の等式・不等式の行か（座標 x, y, z のどれかを使い、集合・矢印・定義 f(x)=… でない） */
 const figure = (latex: string): boolean =>
   /[=<>]|\\(?:le|ge|lt|gt|leq|geq)(?![a-zA-Z])/.test(latex) && !/\\(?:in|to|mapsto|lim|sum|int|forall|exists|colon|sim)(?![a-zA-Z])|\\\{|:/.test(latex) && !/^\s*[a-zA-Z](?:_\{?\w+\}?)?\s*(?:\\left)?\([^=]*=/.test(latex) && ['x', 'y', 'z'].some((c) => letterIn(latex, c))
+
+/**
+ * 複素数の文字の等式を「いつでも成り立つか」と読んだ行（$w^2=z$・$z+\zeta=1$。反例に使った文字が全部、複素数の値）を、
+ * その文字を座標にした図形として見る宣言 $(z,w)\in\mathbb C^2$。`told` は行の説明の文。ほかの読みの行は null
+ */
+export function asComplexCoordinates(told: string | undefined): Omit<AsCoordinates, 'first'> | null {
+  const sample = /^いつでも成り立つ式ではありません（偽）。反例: (.+?) のとき、/.exec(told ?? '')?.[1]
+  if (!sample) return null
+  const pairs = sample.split('、').map((p) => /^(\S+) = (.+)$/.exec(p))
+  if (pairs.length < 2 || !pairs.every((p) => p && /\di$/.test(p[2]) && /^(?:[a-zA-Z]|[α-ω])[₀-₉]*$/.test(p[1]))) return null
+  const order = (n: string) => (/^[xyz]$/.test(n) ? 'xyz'.indexOf(n) : n === 'w' ? 3 : 4)
+  const shown = pairs.map((p) => p![1]).sort((a, b) => order(a) - order(b))
+  if (2 * shown.length > MOST) return null
+  const names = shown.map((n) => GREEK[n] ?? n.replace(/[₀-₉]/g, (d) => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(d))))
+  return {
+    label: `${shown.join(', ')} を複素数の座標にする（${2 * shown.length} 次元）`,
+    names,
+    dims: 2 * shown.length,
+    latex: `\\left(${names.map((n) => latexName(n)).join(',')}\\right)\\in\\mathbb{C}^{${shown.length}}`,
+  }
+}
 
 export type AsCoordinates = { label: string; names: string[]; dims: number; latex: string; first: number }
 

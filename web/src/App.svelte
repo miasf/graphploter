@@ -69,7 +69,8 @@
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
   import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
-  import { asCoordinates } from './lib/asCoordinates'
+  import { asComplexCoordinates, asCoordinates } from './lib/asCoordinates'
+  import { rowSystem } from './lib/rowSystem'
   import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
@@ -7015,13 +7016,31 @@
 
   /** 「u, v を座標にする」: 宣言の行を上に足し、式の空間をその次元にする */
   function declareAxes(item: PlotItem) {
-    const found = axesFor(item)
+    const complex = item.error ? null : asComplexCoordinates(item.info)
+    const found = complex ? { ...complex, above: item } : axesFor(item)
     if (!found) return
     const k = items.indexOf(found.above)
     items.splice(k, 0, newItem(found.latex, { folder: found.above.folder }))
     schedule(items[k], 0)
     if (flat) setFlat(false)
     if (found.dims > space.dims) setLayout(resizeSpace(space, found.dims))
+  }
+
+  /** 宣言の行 (x, y, z, u, v) ∈ ℝ⁵ を使う等式の行を、1 つの連立にまとめる行（rowSystem.ts）。宣言の行でないか、2 つ無ければ null */
+  function systemOf(item: PlotItem) {
+    if (item.param || isAux(item) || !/\\in(?![a-zA-Z])/.test(item.latex)) return null
+    const uses = items.flatMap((it, k) => (!it.param && !isAux(it) && Object.values(declared.bound.get(it.id) ?? {}).some((b) => typeof b !== 'string' && b.row === item.id) ? [k] : []))
+    return uses.length < 2 ? null : rowSystem(items.map((it) => it.latex), uses)
+  }
+
+  /** 「N つの等式の共通部分を描く」: まとめた行を、最後の等式のすぐ下に足す。もう一度押せば消す */
+  function toggleSystem(item: PlotItem) {
+    const found = systemOf(item)
+    if (!found) return
+    if (found.at >= 0) return removeItem(items[found.at])
+    const last = Math.max(...found.of)
+    items.splice(last + 1, 0, newItem(found.latex, { folder: items[last].folder }))
+    schedule(items[last + 1], 0)
   }
 
   /** 名前の範囲だけの行 0 \le t \le 2\pi の、名前ごとの条件（宣言した座標の範囲になる候補。lib/declarations.ts） */
@@ -14881,8 +14900,10 @@
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
             onSetDims={(n) => { if (n > 10) return setViewDims(n); if (flat && n > 3) setFlat(false); if (n > space.dims) setLayout(resizeSpace(space, n)) }}
-            asAxes={item.error?.startsWith("変数 '") ? (axesFor(item)?.label ?? null) : null}
+            asAxes={item.error?.startsWith("変数 '") ? (axesFor(item)?.label ?? null) : item.error ? null : (asComplexCoordinates(item.info)?.label ?? null)}
             onAsAxes={() => declareAxes(item)}
+            system={systemOf(item)}
+            onSystem={() => toggleSystem(item)}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
           rangeLabels={rangeLabelsOf(item)}

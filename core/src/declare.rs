@@ -107,6 +107,8 @@ thread_local! {
     static READING: RefCell<Vec<Reading>> = const { RefCell::new(Vec::new()) };
     /// 描く行の一覧で宣言している文字（[`names`]）
     static NAMED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// いま開いている一覧の宣言（[`relation`]。[`within`] の間だけ）
+    static OPENING: RefCell<Vec<Declaration>> = const { RefCell::new(Vec::new()) };
 }
 
 fn squeezed(text: &str) -> String {
@@ -334,6 +336,23 @@ fn relates(line: &str, n: &str, d: &Declaration) -> bool {
 
 fn lines_of(src: &str) -> Vec<&str> {
     src.lines().filter(|l| !l.trim().is_empty()).collect()
+}
+
+/// 一覧 `src` の宣言を覚えたまま `run` を呼ぶ（終わったら、前の覚えに戻す）
+pub(crate) fn within<T>(src: &str, params: &Params, run: impl FnOnce() -> T) -> T {
+    let known = if src.contains('∈') { collect(&lines_of(src), params) } else { Vec::new() };
+    let before = OPENING.with(|o| o.replace(known));
+    let out = run();
+    OPENING.with(|o| *o.borrow_mut() = before);
+    out
+}
+
+/// 行が、宣言した文字の間の等式か: 宣言 $(z,u)\in\mathbb C\times\mathbb R$ の下の $u=\lvert z\rvert^2$ は、関数 $u(z)$ の定義ではない（[`within`] の間）
+pub(crate) fn relation(line: &str) -> bool {
+    OPENING.with(|o| {
+        let known = o.borrow();
+        !known.is_empty() && crate::generic::left_name(line).is_some_and(|h| known.iter().any(|d| d.has(&h) && relates(line, &h, d)))
+    })
 }
 
 /// 定義の表に入れる前に外す行: 画面が付けた印の行と、宣言した文字の間の等式 $\zeta=z^2$（ζ の定義ではない）。外す行が無ければ None
