@@ -27,6 +27,8 @@ struct Body {
     /// 体積の式
     text: String,
     note: String,
+    /// 半径の式（1 なら None）
+    radius: Option<String>,
 }
 
 fn squeezed(text: &str) -> String {
@@ -51,7 +53,7 @@ fn plain(text: &str) -> bool {
 
 fn ball(n: &str, r: Option<&str>) -> Body {
     let scale = r.map_or(String::new(), |r| format!("({r})^({n})"));
-    Body { dim: n.into(), text: format!("(((pi)^(({n})/2))/(gamma(({n})/2+1))){scale}"), note: format!("{}の体積 πⁿᐟ²/Γ(n/2 + 1)·rⁿ", called(n, "球")) }
+    Body { dim: n.into(), text: format!("(((pi)^(({n})/2))/(gamma(({n})/2+1))){scale}"), note: format!("{}の体積 πⁿᐟ²/Γ(n/2 + 1)·rⁿ", called(n, "球")), radius: r.map(str::to_string) }
 }
 
 fn sphere(k: &str, r: Option<&str>) -> Body {
@@ -60,6 +62,7 @@ fn sphere(k: &str, r: Option<&str>) -> Body {
         dim: k.into(),
         text: format!("((2(pi)^((({k})+1)/2))/(gamma((({k})+1)/2))){scale}"),
         note: format!("{}の体積 2π⁽ᵏ⁺¹⁾ᐟ²/Γ((k + 1)/2)·rᵏ（k は球面の次元）", called(k, "球面")),
+        radius: r.map(str::to_string),
     }
 }
 
@@ -74,13 +77,13 @@ fn norm_ball(n: &str, p: &str, r: Option<&str>) -> Option<Body> {
         return Some(ball(n, r));
     }
     if p == "∞" {
-        return Some(Body { dim: n.into(), text: format!("2^({n}){scale}"), note: "‖x‖∞ ≤ r は、1 辺 2r の立方体".into() });
+        return Some(Body { dim: n.into(), text: format!("2^({n}){scale}"), note: "‖x‖∞ ≤ r は、1 辺 2r の立方体".into(), radius: r.map(str::to_string) });
     }
     // p < 1 も同じ式だが、三角不等式の無い「ノルム」なので読まない
     if !p.parse::<f64>().is_ok_and(|p| p >= 1.0) {
         return None;
     }
-    Some(Body { dim: n.into(), text: format!("(((2gamma(1/{p}+1))^({n}))/(gamma(({n})/{p}+1))){scale}"), note: format!("‖x‖ₚ ≤ r の体積は (2Γ(1/p + 1))ⁿ/Γ(n/p + 1)·rⁿ（p = {p}）") })
+    Some(Body { dim: n.into(), text: format!("(((2gamma(1/{p}+1))^({n}))/(gamma(({n})/{p}+1))){scale}"), note: format!("‖x‖ₚ ≤ r の体積は (2Γ(1/p + 1))ⁿ/Γ(n/p + 1)·rⁿ（p = {p}）"), radius: r.map(str::to_string) })
 }
 
 impl Page<'_> {
@@ -160,6 +163,15 @@ impl Page<'_> {
 
     /// 条件 `@norm(x)<=r`・`x_1^(2)+…<=r` の球（端は体積に関わらない）
     fn inside(&self, cond: &str, point: &str, names: &[String], n: &str) -> Option<Body> {
+        let same = cond.replace("<=", "≤").replace('<', "≤");
+        if let [a, middle, b] = same.split('≤').collect::<Vec<_>>().as_slice() {
+            // 半径の小さい方が 0 以上の数のときだけ
+            if a.parse::<f64>().ok()? < 0.0 || a.parse::<f64>().ok()? >= b.parse::<f64>().ok()? {
+                return None;
+            }
+            let (inner, outer) = (self.inside(&format!("{middle}≤{a}"), point, names, n)?, self.inside(&format!("{middle}≤{b}"), point, names, n)?);
+            return Some(Body { dim: outer.dim, text: format!("({}-{})", outer.text, inner.text), note: format!("外側の球から内側の球を引く（{}）", outer.note), radius: None });
+        }
         let (left, right) = split_relation(cond)?;
         let radius = |r: &str, squared: bool| -> Option<Option<String>> {
             if !plain(r) {
@@ -279,7 +291,7 @@ fn cuboid(t: &str) -> Option<Body> {
         Some(n) => n.to_string(),
         None => dims.iter().map(|d| format!("({d})")).collect::<Vec<_>>().join("+"),
     };
-    Some(Body { dim, text: format!("({})", lengths.join("*")), note: "直積の体積は、辺の長さの積".into() })
+    Some(Body { dim, text: format!("({})", lengths.join("*")), note: "直積の体積は、辺の長さの積".into(), radius: None })
 }
 
 const HEADS: [&str; 10] = ["{vol}", "{Vol}", "{volume}", "vol", "Vol", "{area}", "{Area}", "mu", "{lambda}", "abs"];
@@ -309,8 +321,14 @@ fn command(c: &[char], at: usize, page: &Page) -> Option<(usize, Body)> {
     }
     let close = matching(c, k)?;
     let inner: String = c[k + 1..close].iter().collect();
-    let body = page.body(&inner, 4)?;
     let volume = name.eq_ignore_ascii_case("vol") || name == "volume";
+    let Some(body) = page.body(&inner, 4) else {
+        // ほかの集合は、測度 μ の道に
+        let t = squeezed(&inner);
+        let named = page.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| squeezed(h) == t && r.contains('⦃')));
+        let measured = (volume || name.eq_ignore_ascii_case("area")) && size.is_none() && page.open("mu") && (t.starts_with('⦃') || named);
+        return measured.then(|| (close + 1, Body { dim: String::new(), text: format!("mu ({inner})"), note: String::new(), radius: None }));
+    };
     let area = name.eq_ignore_ascii_case("area");
     let round = squeezed(&inner).contains('S') && !squeezed(&inner).contains('⦃');
     if size.is_some_and(|s| s != body.dim) || area && body.dim != "2" {
@@ -399,13 +417,17 @@ fn rewritten(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
     }
     let c: Vec<char> = text.chars().collect();
     let (mut out, mut notes, mut k, mut hit) = (String::new(), Vec::new(), 0, false);
+    let mut radii: Vec<String> = Vec::new();
     while k < c.len() {
         let found = if c[k] == '@' { integral(&c, k, page, given.as_deref()) } else { command(&c, k, page) };
         match found {
             Some((end, b)) => {
                 out.push_str(&b.text);
-                if !notes.contains(&b.note) {
+                if !b.note.is_empty() && !notes.contains(&b.note) {
                     notes.push(b.note);
+                }
+                if let Some(r) = b.radius.filter(|r| r.chars().count() == 1 && r.chars().all(char::is_alphabetic) && page.open(r) && !radii.contains(r)) {
+                    radii.push(r);
                 }
                 k = end;
                 hit = true;
@@ -414,6 +436,12 @@ fn rewritten(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
                 out.push(c[k]);
                 k += 1;
             }
+        }
+    }
+    // 半径の文字は正の数（等式の行。範囲を書いた行は、そのまま）
+    if hit && out.contains('=') && left_name(line).is_none_or(|_| page.claims(line)) && !out.contains([',', '<', '>', '≤', '≥', '⇒', '∈']) {
+        for r in radii {
+            out.push_str(&format!(",{r}>0"));
         }
     }
     hit.then_some((out, notes))

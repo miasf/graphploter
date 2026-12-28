@@ -24,6 +24,8 @@ struct Frames {
     complex: bool,
     /// 行の方が正規直交（$UU^\top=I$）
     turned: bool,
+    /// 行列式が 1 のものだけ（正方）
+    special: bool,
 }
 
 impl Frames {
@@ -34,13 +36,14 @@ impl Frames {
     /// 実の次元（1 つも無ければ None）
     fn dimension(&self) -> Option<usize> {
         let (n, k) = (self.n, self.k);
-        (!self.empty()).then(|| if self.complex { 2 * n * k - k * k } else { n * k - k * (k + 1) / 2 })
+        // 実の直交行列の行列式は ±1 なので、1 のものだけにしても次元は同じ。複素数では、偏角の 1 つ分が減る
+        (!self.empty()).then(|| if self.complex { 2 * n * k - k * k - usize::from(self.special) } else { n * k - k * (k + 1) / 2 })
     }
 
     fn sum(&self) -> String {
         let (n, k) = (self.n, self.k);
         if self.complex {
-            format!("実の成分 2·{n}·{k} = {} 個から、独立な等式 {k}² = {} 本を引く", 2 * n * k, k * k)
+            format!("実の成分 2·{n}·{k} = {} 個から、独立な等式 {k}² = {} 本{}を引く", 2 * n * k, k * k, if self.special { "と、行列式の偏角の 1 本" } else { "" })
         } else {
             format!("成分 {n}·{k} = {} 個から、独立な等式 {k}·{}/2 = {} 本を引く", n * k, k + 1, k * (k + 1) / 2)
         }
@@ -49,9 +52,10 @@ impl Frames {
     fn name(&self) -> String {
         let field = if self.complex { "ℂ" } else { "ℝ" };
         let up = crate::rings::ring::raised(self.n);
+        let special = if self.special { ("特殊", "S") } else { ("", "") };
         match (self.complex, self.n == self.k) {
-            (false, true) => format!("直交群 O({})", self.n),
-            (true, true) => format!("ユニタリ群 U({})", self.n),
+            (false, true) => format!("{}直交群 {}O({})", special.0, special.1, self.n),
+            (true, true) => format!("{}ユニタリ群 {}U({})", special.0, special.1, self.n),
             _ => format!("シュティーフェル多様体 V{}({field}{up})", crate::numbered::subscript(self.k)),
         }
     }
@@ -121,7 +125,7 @@ fn frames(shape: &Shape, turned: bool, conjugate: bool, size: Option<usize>) -> 
     if shape.complex && !conjugate || size.is_some_and(|s| s != k) {
         return None;
     }
-    Some(Frames { n, k, complex: shape.complex, turned })
+    Some(Frames { n, k, complex: shape.complex, turned, special: false })
 }
 
 /// `宣言, 等式` か、集合 `⦃U∣(U∈…)∧(U^(T)U=I)⦄` の中身
@@ -143,12 +147,10 @@ fn set(text: &str) -> Option<(String, Frames)> {
     }
     let plain = t.replace(['{', '}'], "");
     let group = |head: &str| plain.strip_prefix(head)?.strip_prefix('(')?.strip_suffix(')')?.parse::<usize>().ok().filter(|n| *n > 0);
-    // SO(n) は、O(n) の開いた部分なので次元は同じ
-    if let Some(n) = group("SO").or_else(|| group("O")) {
-        return Some(("O".into(), Frames { n, k: n, complex: false, turned: false }));
-    }
-    if let Some(n) = group("U") {
-        return Some(("U".into(), Frames { n, k: n, complex: true, turned: false }));
+    for (head, complex, special) in [("SO", false, true), ("SU", true, true), ("O", false, false), ("U", true, false)] {
+        if let Some(n) = group(head) {
+            return Some((head.into(), Frames { n, k: n, complex, turned: false, special }));
+        }
     }
     // V_2(ℝ^(4))
     let (k, space) = plain.strip_prefix("V_")?.split_once('(')?;
@@ -159,7 +161,7 @@ fn set(text: &str) -> Option<(String, Frames)> {
         None => (true, space.strip_prefix("ℂ^")?),
     };
     let n: usize = n.trim_matches(['(', ')']).parse().ok()?;
-    Some(("V".into(), Frames { n, k, complex, turned: false }))
+    Some(("V".into(), Frames { n, k, complex, turned: false, special: false }))
 }
 
 /// 答えの印の行。値の決まった名前の行・読む形でない行なら None
@@ -195,6 +197,15 @@ fn answered(row: &str, lines: &[&str], params: &Params) -> Option<String> {
         return Some(said(format!("行列の集合: {}", f.told(&n))));
     }
     let parts = crate::views::split_args(row)?;
+    if let [a, b] = parts.as_slice() {
+        if let (Some((n, s)), Some((u, turned, _, Some(size)))) = (declared(&a.text), orthonormal(&b.text)) {
+            let own = if turned { s.rows } else { s.cols };
+            if n == u && size != own && undecided(&n) {
+                let face = crate::expand::screen_name(&n);
+                return Some(said(format!("空集合（{face} の大きさから、左辺は {own} 次の行列なので、{size} 次の単位行列とは等しくなりません）")));
+            }
+        }
+    }
     let (name, f) = match parts.as_slice() {
         [a, b] => pair(&a.text, &b.text).or_else(|| pair(&b.text, &a.text))?,
         [one] => {

@@ -234,6 +234,23 @@ fn sphere_row(row: &str, page: &Page) -> Option<Split> {
 /// `宣言, 条件` を分ける
 fn condition(row: &str, page: &Page) -> Option<Split> {
     let parts = split_args(row).filter(|p| p.len() > 1)?;
+    // 宣言を前に。球面への所属 (z,w) ∈ S³ は、宣言と条件に分ける
+    let mut spheres = Vec::new();
+    let mut heads = Vec::new();
+    let mut tail = Vec::new();
+    for p in parts {
+        match p.text.split_once('∈').and_then(|(l, r)| Some((l, sphere(r).filter(|_| page.open("S"))?))) {
+            Some((left, k)) if tuple(left).is_some() => {
+                let (lines, cond) = sphere_row(&format!("{left}∈S^({k})"), page)?;
+                heads.extend(lines);
+                spheres.push(cond);
+            }
+            _ if p.text.contains('∈') => heads.push(p.text),
+            _ => tail.push(p.text),
+        }
+    }
+    let ball = !spheres.is_empty();
+    let parts: Vec<crate::views::Arg> = heads.into_iter().chain(spheres).chain(tail).map(|text| crate::views::Arg { text, at: 0 }).collect();
     let mut lines = Vec::new();
     let mut at = 0;
     let mut vector = None;
@@ -282,7 +299,7 @@ fn condition(row: &str, page: &Page) -> Option<Split> {
             NOTES.with(|t| t.borrow_mut().push(if four { format!("四元数 {face} = a + bi + cj + dk の (a, b, c, d) を、座標にとりました") } else { format!("{face} の成分を、座標にとりました") }));
             Some((vec![format!("x∈ℝ^({n})")], now))
         }
-        None if plain => None,
+        None if plain && !ball => None,
         None => Some((lines, rest)),
     }
 }

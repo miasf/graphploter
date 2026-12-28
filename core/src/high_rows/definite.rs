@@ -27,6 +27,21 @@ struct Asked {
     strict: bool,
 }
 
+impl Asked {
+    /// 「正定値」「負定値」「差が正定値」
+    fn what(&self) -> String {
+        let zero = |t: &str| matches!(t.trim(), "0" | "O");
+        let half = if self.strict { "" } else { "半" };
+        if zero(&self.big) { format!("{half}負定値") } else if zero(&self.small) { format!("{half}正定値") } else { format!("差が{half}正定値") }
+    }
+
+    /// 小行列式を取る行列の言い方
+    fn whose(&self) -> &'static str {
+        let zero = |t: &str| matches!(t.trim(), "0" | "O");
+        if zero(&self.big) { "符号を変えた行列の、" } else if zero(&self.small) { "" } else { "差の、" }
+    }
+}
+
 fn asked(source: &str) -> Option<Asked> {
     if let Some(a) = by_definition(source) {
         return Some(a);
@@ -129,8 +144,8 @@ pub(super) fn row(source: &str, params: &Params, failed: bool, again: &dyn Fn(&s
         Ok(s) => s,
         Err(kind) => return Some(said(kind)),
     };
-    let say = |t: &Term| crate::derivatives::show::term_text(t).unwrap_or_else(|| crate::limits_state::say::term(t));
-    let what = if a.strict { "正定値" } else { "半正定値" };
+    let say = |t: &Term| crate::textbook::hypercomplex::coefficient(t);
+    let what = a.what();
     let faces = letters.iter().map(|v| crate::expand::screen_name(v)).collect::<Vec<_>>();
     let sign = if a.strict { ">" } else { "≥" };
     let words = conditions.iter().map(|t| format!("{} {sign} 0", say(t))).collect::<Vec<_>>().join(" かつ ");
@@ -146,7 +161,7 @@ pub(super) fn row(source: &str, params: &Params, failed: bool, again: &dyn Fn(&s
         return Some(said(never(&a, &letters, &format!("{words} を満たす値は無い"))));
     }
     let used: Vec<String> = all.iter().filter(|v| params.contains_key(*v)).cloned().collect();
-    let why = if a.strict { "左上からの小行列式が全部正" } else { "対角を選んだ小行列式が全部 0 以上" };
+    let why = format!("{}{}", a.whose(), if a.strict { "左上からの小行列式が全部正" } else { "対角を選んだ小行列式が全部 0 以上" });
     let kind = format!("{what}になるのは {words} のとき（{why}）");
     let text = if coordinates {
         texts.join(",")
@@ -234,7 +249,7 @@ fn solved(a: &Asked, params: &Params) -> Option<Result<Solved, String>> {
             }
         }
     }
-    let say = |t: &Term| crate::derivatives::show::term_text(t).unwrap_or_else(|| crate::limits_state::say::term(t));
+    let say = |t: &Term| crate::textbook::hypercomplex::coefficient(t);
     if !uneven.is_empty() {
         let when = if uneven.iter().any(Term::is_number) { "どの値でも対称になりません".to_string() } else { format!("対称になるのは {} のときだけ", uneven.iter().map(|t| format!("{} = 0", say(t))).collect::<Vec<_>>().join("、")) };
         return Some(Err(format!("真偽が決まりません（対称行列ではないので、正定値の順序で比べられません。{when}）")));
@@ -261,7 +276,7 @@ fn solved(a: &Asked, params: &Params) -> Option<Result<Solved, String>> {
 
 fn never(a: &Asked, letters: &[String], why: &str) -> String {
     let faces = letters.iter().map(|v| crate::expand::screen_name(v)).collect::<Vec<_>>().join("・");
-    format!("成り立たない（偽）。どの実数 {faces} でも{}になりません（{why}）", if a.strict { "正定値" } else { "半正定値" })
+    format!("成り立たない（偽）。どの実数 {faces} でも{}になりません（{why}）", a.what())
 }
 
 /// 文字の条件との同値 $M\succ0\iff a>0\land ab>1$ を、文字を動かした文に

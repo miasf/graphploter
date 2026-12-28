@@ -247,7 +247,7 @@ pub(crate) fn coefficient(c: &Term) -> String {
 
 /// 文の中のギリシャ文字の名前を、その字に
 fn greek(text: String) -> String {
-    [("theta", "θ"), ("phi", "φ"), ("alpha", "α"), ("beta", "β"), ("delta", "δ"), ("lambda", "λ"), ("omega", "ω"), ("psi", "ψ")].iter().fold(text, |t, (a, b)| t.replace(a, b))
+    [("theta", "θ"), ("phi", "φ"), ("alpha", "α"), ("beta", "β"), ("delta", "δ"), ("lambda", "λ"), ("omega", "ω"), ("psi", "ψ"), ("rho", "ρ"), ("sigma", "σ"), ("tau", "τ"), ("kappa", "κ"), ("chi", "χ"), ("eta", "η")].iter().fold(text, |t, (a, b)| t.replace(a, b))
 }
 
 /// 文の、括弧の外の ` in R`・`∈ {vec_H}` を分ける

@@ -242,7 +242,11 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     let kind = || crate::expand::kind_label().unwrap_or_default();
     if source.trim_start().starts_with("@forall(") {
         let open = old.is_err() || kind().contains("決められません");
-        return if open { quantified(source, params, again).map_or(old, said) } else { old };
+        let found = if open { quantified(source, params, again).or_else(|| over_ranges(source, params, again)) } else { None };
+        return found.map_or(old, said);
+    }
+    if source.trim_start().starts_with("@exists(") {
+        return if old.is_err() { over_ranges(source, params, again).map_or(old, said) } else { old };
     }
     if old.is_ok() && (kind().starts_with("成り立つ（真）") || kind().is_empty()) || source.contains(['⦃', '∈', '∣']) || source.contains("@forall") {
         return old;
@@ -272,6 +276,17 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     let found = crate::expand::isolated(|| if claim_like(&claim) { judged(&claim, &letters, &given, again) } else { value(&claim, &letters, &given, params) });
     let Some(text) = found.or_else(|| kind_within(&kind(), &given)) else { return old };
     said(text)
+}
+
+/// 範囲の行 $\varepsilon>0$ のある文字を使う $\exists\delta>0,\ \delta<\varepsilon$: どの ε でも成り立つか
+fn over_ranges(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> Option<String> {
+    let mut given: Vec<Span> = others(source).iter().filter_map(|l| spans(l, params)).flatten().collect();
+    let letters = free(source, params)?;
+    given.retain(|g| letters.contains(&g.letter) && !g.real_part);
+    if given.is_empty() || letters.iter().any(|v| !given.iter().any(|g| g.letter == *v)) {
+        return None;
+    }
+    crate::expand::isolated(|| judged(source, &letters, &given, again))
 }
 
 /// 決まらなかった $\forall r\in\mathbb R,\ \lvert r\rvert<1\Rightarrow\dots$ を、範囲を動く $\forall r\in(-1,1)$ の文に

@@ -83,6 +83,9 @@ fn ranges_are_conditions() {
     // 値だけの行
     has(&["a>0", "@int(x,0,∞)(e^(-ax))"], "値 1/a");
     has(&["a<0", "@int(x,0,∞)(e^(-ax))"], "値 +∞");
+    // 範囲の文字を使う ∃
+    judged(true, &["{varepsilon} >0", "@exists({delta}∈(0,∞)) {delta} < {varepsilon}"]);
+    judged(false, &["{varepsilon} >0", "@exists({delta}∈(1,∞)) {delta} < {varepsilon}"]);
     // 条件の無い文字の値は、決めない
     has(&["a>0", "abs(x)< {varepsilon}"], "誤り");
 }
@@ -178,6 +181,7 @@ fn three_spheres_are_the_same() {
         &["(a,b,c,d)∈S^(3)"],
         &["q∈ {vec_H} , abs(q)=1"],
         &["S^(3)"],
+        &["abs(z)^(2)+ abs(w)^(2)=1, (z,w)∈ℂ^(2)"],
     ] {
         let k = within(4, lines);
         assert!(k.starts_with("陰関数"), "{lines:?}: {k}");
@@ -186,6 +190,9 @@ fn three_spheres_are_the_same() {
     }
     assert!(within(6, &["(z_1,z_2,z_3)∈S^(5)"]).starts_with("陰関数"));
     assert!(within(5, &["(z,w)∈S^(4)"]).starts_with("誤り"));
+    // 球面と、ほかの等式の交わり
+    let k = within(4, &["(z,w)∈S^(3), z=w"]);
+    assert!(k.starts_with("連立方程式"), "{k}");
 }
 
 #[test]
@@ -215,6 +222,12 @@ fn definite_matrices_with_letters() {
     }
     has(&["⟦x,1;1,y⟧ ≻0"], "x > 0 かつ xy−1 > 0");
     has(&["⟦p,i;-i,q⟧ ≻0"], "p > 0 かつ pq−1 > 0");
+    // ≺ 0 は負定値、行列どうしは差
+    has(&["⟦s,1;1,s⟧ ≺0"], "負定値になるのは −s > 0 かつ s²−1 > 0");
+    has(&["⟦a,1;1,b⟧ ≻ ⟦1,0;0,1⟧"], "差が正定値になるのは");
+    has(&["⟦1, rho ; rho ,1⟧ ≽0"], "1−ρ² ≥ 0");
+    judged(true, &["⟦s,1;1,s⟧ ≺0⇔s<-1"]);
+    judged(false, &["⟦s,1;1,s⟧ ≺0⇔s<1"]);
     // 対称でなければ、決めない
     has(&["⟦a,1;2,b⟧ ≻0"], "真偽が決まりません");
     judged(true, &["⟦a^(2)+1,0;0,1⟧ ≻0"]);
@@ -264,6 +277,10 @@ fn orthonormal_columns() {
     judged(true, &["@dim V_2(ℝ^(4))=5"]);
     judged(true, &["@dim SO(3)=3"]);
     judged(false, &["@dim O(4)=10"]);
+    judged(true, &["@dim U(2)=4"]);
+    judged(true, &["@dim SU(2)=3"]);
+    judged(false, &["@dim SU(3)=9"]);
+    has(&["W∈ℝ^(6×3), W^(T)W=I_2"], "空集合");
     // 決めた行列が満たすか
     judged(true, &["U= ⟦1,0;0,1;0,0;0,0⟧", "U∈ℝ^(4×2), U^(T)U=I"]);
     judged(false, &["U= ⟦1,0;0,1;0,1;0,0⟧", "U∈ℝ^(4×2), U^(T)U=I"]);
@@ -323,6 +340,14 @@ fn volumes_in_n_dimensions() {
     judged(false, &["{vol} (B^(6))=((pi ^(3))/(3))"]);
     judged(true, &["{vol} (S^(3))=2 pi ^(2)"]);
     judged(true, &["{vol} (⦃x∣(x∈ℝ^(4))∧(@lpnorm(x,1) <=1)⦄)=((2)/(3))"]);
+    judged(true, &["{vol} (B^(4)(r))=((pi ^(2))/(2))r^(4)"]);
+    judged(false, &["{vol} (B^(2)(r))=2 pi r"]);
+    judged(true, &["@sum(n,0,∞) {vol} (B^(2n))=e^(pi)"]);
+    // 殻と、3 次元までのほかの集合・まだ計算できない集合
+    judged(true, &["{vol} (⦃x∣(x∈ℝ^(4))∧(1<= @norm(x) <=2)⦄)=((15 pi ^(2))/(2))"]);
+    judged(false, &["{vol} (⦃x∣(x∈ℝ^(4))∧(1<= @norm(x) <=2)⦄)=8 pi ^(2)"]);
+    judged(true, &["{vol} (⦃(x,y)∣0<=x<=1, 0<=y<=x⦄)=((1)/(2))"]);
+    has(&["{vol} (⦃x∣(x∈ℝ^(4))∧(@norm(x) >=1)⦄)"], "誤り");
     // 自分で決めた vol は、その関数
     has(&["{vol} (r)=2r", "{vol} (3)"], "z = f(x, y)");
 }

@@ -497,6 +497,17 @@
       宣言の行には「N つの等式の共通部分を描く」（その宣言を使う別々の行の等式を、1 つの連立の行にまとめて下に足す。もう一度押すと消す。`rowSystem.ts`）。$x_4=\cdots=x_{100}=a$ の行は、番号の座標の行をそこで切る（`core/src/numbered.rs`）
     - 複素数の両辺の < ・宣言に無い座標・$z\in\{1,2\}$ のような行は、描かずに理由を書く。どの点でも成り立つ等式は、今までどおり「成り立つ（真）」
     - 同じ文字を 2 か所で宣言したら、メモの行で分けたまとまりごとに、近い宣言（自分のまとまり → 上 → 下）を使い、使った宣言とまとまりの名前を説明に書く。メモの行が無くても、違う台や違う組で宣言し直した行（$(x,y,z,w)\in\mathbb R^4$ の下の $(z,w)\in\mathbb C^2$）から下は、新しい宣言で読む
+    - **1 行に並べた宣言と条件・球面**（`core/src/high_rows/inline.rs`）: $(z,w)\in\mathbb C^2,\ \lvert z\rvert^2+\lvert w\rvert^2=1$・$p\in\mathbb R^4,\ \lVert p\rVert=1$（2 行に分けても）・
+      $q\in\mathbb H,\ \lvert q\rvert=1$・$(z,w)\in S^3$・$(a,b,c,d)\in S^3$・$p\in S^3$・$S^3$ は、どれも同じ 3 次元の球面。複素数 $m$ 個の組は $S^{2m-1}$。
+      $\{(z,w)\in\mathbb C^2\mid\dots\}=S^3$・$S^3\subset\mathbb R^4$ は真偽。3 次元までの $p\in S^2$ は、今までどおり「点を 1 つ選ぶ」行
+    - **とびとびの座標との組** $(x,k)\in\mathbb R\times\mathbb Z$ の下の $y=x^2+k$ は、番号ごとの曲線の族 $\{(x,y)\mid\exists k\in\mathbb Z,\ y=x^2+k\}$（`numbered_curves.rs`）
+    - **文字の範囲だけの行** $\varepsilon>0$・$0<r<1$・$a,b>0$・$\Re s>1$ は宣言で、その文字を使うほかの行の条件になる（`ranges.rs`。画面は `letterRanges.ts` で渡す）。行の後ろの $\sqrt{a^2}=a\ (a>0)$・
+      $a>0\Rightarrow\dots$・$\forall r\in\mathbb R,\ \lvert r\rvert<1\Rightarrow\dots$ も、範囲を動く $\forall a\in(0,\infty)$ と同じ答え。値だけの行 $\int_0^\infty e^{-ax}dx$ は、その範囲での値。
+      $\Re s>1$ は実数で確かめ、両辺が $s$ の正則な式のときだけ複素数でも真と言う（$\lvert s\rvert=s$ は決めない）。スライダーのある文字の $a>0$ は真偽、座標の $x>0$ は領域のまま
+    - **列の直交する行列の全体** $U\in\mathbb R^{4\times2},\ U^\top U=I$（$\mathbb C$ なら $U^*U=I$。1 行でも 2 行でも、集合 $\{U\in\dots\mid\dots\}$ でも）は、名前（シュティーフェル多様体・直交群）と次元。
+      $\dim\{\dots\}=5$・$\dim V_2(\mathbb R^4)$・$\dim O(3)$ も（`frames.rs`）。値の決まった U なら、今までどおり満たすかの真偽
+    - **$n$ 次元の体積**（`volumes.rs`）: $\operatorname{vol}(B^n)$・$\operatorname{vol}(S^k)$・$\operatorname{vol}([a,b]^n)$ と、定義の式のままの $\mu(\{x\in\mathbb R^4\mid\lVert x\rVert\le1\})$・
+      $\int_{\mathbb R^4}\mathbf1_{\lVert x\rVert\le1}dx$・$\int_{x_1^2+\dots+x_4^2\le1}dx$ は同じ厳密な式（半径・次元は文字でもよい。$\lVert x\rVert_p\le r$ も）。vol・B・S を自分で決めた一覧では、その名前
     - 宣言を消すと元の読みに戻る。別のまとまりに同じ文字の宣言があっても、黙ってそちらへ移さない（保存して開き直しても同じ）
     - 整数・自然数の文字のある組 $(n,x)\in\mathbb Z\times\mathbb R$・$(m,n)\in\mathbb N^2$（ℕ は 1 から）: その文字を使う行を、集合 $\{(x,n)\in\mathbb R\times\mathbb Z\mid\dots\}$ として描く
       （$x^2+n^2\le5$ は線分 5 本。x・y・z は自分の軸、ほかの文字は空いた軸）。有理数 $\mathbb Q$ の文字を使う行は、絵では実数と見分けられないので、理由を書いて描かない。
@@ -2248,6 +2259,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $9 \times 9$ の格子を種にして（Z2 の探し方）探す。内訳の和が積分の値と合わなければ（$10^{-7}$）、表を出さずに説明に
     「…見つけられない特異点（真性特異点・分岐点など）がある可能性があるので、留数の表は出しません」と書く。
     極でない特異点が経路の中にある・正則でない関数（$\bar z$・$|z|$ など）・弧長 $|dz|$・閉じていない経路では、表を出さない
+    $\Gamma$・$\zeta$ の極のまわりの展開も厳密（$\operatorname{Res}_{z=-n}\Gamma=\frac{(-1)^n}{n!}$。極限 $\lim_{z\to-2}(z+2)\Gamma(z)$ と円の積分も同じ値。`core/src/exact/known_poles.rs`）。
   - グラフに描く積分（端や中身が座標で変わるもの）は、点ごとに同じ式を何万回も計算するので、重み付きの和の式にしてから計算する。
     いちばん外側の積分は、$s = s_0 + (s_1 - s_0)\frac{1 - \cos \pi u}{2}$ と置き換えて端に点を集め、$u$ の 8 区間（曲面は 4 区間。両端に向かって
     幅を半分ずつ）ごとのガウス・クロンロッド 15 点の和 K と、同じ点の 7 点の和 G を作る。$|K - G| > 10^{-5}(1 + |K|)$ の点
@@ -2525,6 +2537,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | `-nvn^{-1}`・`Rv\tilde R`（$R=\cos\frac t2-\sin\frac t2e_1e_2$） | 鏡で写した矢印・$t$ だけ回した矢印。`w=Rv\tilde R` と名前を付ければ、ほかの行でベクトルとして使える。`f(v)=-nvn^{-1}` は行列に直る |
     | `i^2=j^2=k^2=ijk=-1` | 四元数。この行がある一覧では $i$ は虚数単位でない。`i=e_2e_3` のように決めれば、クリフォード代数の中で確かめる |
     | `p=1+2i+3j`・`pq=qp` | $j$・$k$ のある、数と単位の和（係数が数なら単位が 2 つ以上、文字なら 3 つ）で決めた名前は四元数（$p,q\in\mathbb H$ の行はあってもなくてもよい）。数の無い $2i+3j$ はベクトルかもしれないので決めない |
+    | `q=\frac{1+j}{\sqrt2}`・`q=\cos\theta+\mathbf n\sin\theta` | $\mathbb H$ と書いていない四元数の値（`core/src/textbook/quaternion_rows.rs`）。数とベクトルの和か、名前が p・q で $j$ のある式（$k$ だけなら、ほかの行に $q\dots q^{-1}$・$\bar q$・$\lvert q\rvert$ があるとき）。決めた行に、$x\mapsto qxq^{-1}$ の軸と角を書く。決めていない $\mathbf n$ は長さ 1 のどの向きも。$p=2k+1$・$a=1+k$ の $k$ は数の文字のまま |
     | $\gamma_0=\begin{pmatrix}\cdots\end{pmatrix}$ などを行で決めた一覧の `\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}I` | 決まりではなく、行列の積を番号の組ごとに計算して確かめる |
   - **行列式の定義式**（文書 35 の DT1。`core/src/permutation.rs`・`core/src/textbook/permutations.rs`・`core/src/textbook/entries.rs`・`core/src/views/permutation.rs`）
     - 置換: $\sigma=\begin{pmatrix}1&2&3\\2&1&3\end{pmatrix}$・$\sigma=(1\ 2\ 3)$（番号の間は空白 `\ `。巡回の書き方は $s=(1\ 2)$ のようにどの名前でもよく、名前の無い $(1\ 2)(2\ 3)$ も置換の積）・場合分けの $\sigma(k)=\dots$。
@@ -2591,6 +2604,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | 行列を動く文 `\forall A,B\in\mathbb R^{2\times2}(\det(AB)=\det A\det B)`・`\exists B\in M_3(\mathbb R)(\dots)`（$\mathbb R^{m\times n}$・$\mathbb R^{n\times n}$（$n$ はスライダー）・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$。6×6 まで） | 真か偽か、反例・例を行列で（文書 35 の DT2。`core/src/judge/matrices.rs`・`many.rs`）。行列を成分の文字に直し、簡単な行列を入れて反例を探すのと、式の計算（展開・代入・平方の和・グレブナー基底）で決めるのと、両方をする。「成分の文字 18 個の式の計算で決まった」と出れば全部の行列で確か。行列を入れて見つからないだけなら「決められません」。仮定つき（$A^{\mathsf T}A=I\Rightarrow\dots$）・階数・逆行列・ブロック行列・ベクトルとの組み合わせも。$A_{1,2}$・$A_{12}$ は成分。答えの表は `core/tests/data/determinants.tsv` |
     | 数の行列の文 `\det A\ne0\Leftrightarrow\operatorname{rank}A=2` | 真か偽か（同じ所） |
     | `A\succ0`・`A\succeq0`・`A\succeq B`（≺・≼ も） | 正定値の順序: $A-B$ が正定値・半正定値か。成分が複素数ならエルミート行列で、根号の成分は式のまま調べる。`2I\preceq A\preceq4I` のように続けてもよい。対称（エルミート）でない行列・正方でない行列は比べる順序が無いので、偽とは言わず「真偽が決まりません」（$\neg$・$\Rightarrow$ の中でも。`core/src/views/matrix_order.rs`）。$\land$・$\Rightarrow$・$\forall A\in\mathbb R^{2\times2}(A^{\mathsf T}A\succeq O)$ の中でも（4 次まで。半正定値は、全部の主小行列式で調べる） |
+    | `\begin{pmatrix}a&1\\1&b\end{pmatrix}\succ0` | 決めていない文字があれば、文字の条件（$\succ$ は左上からの、$\succeq$ は対角を選んだ全部の小行列式）と、その領域の図（文字を出てくる順に横・縦・奥。座標の文字ならその座標）。$\forall v\ne0,\ v^\top Mv>0$・$\{(a,b)\mid M\succ0\}$・$M\succ0\iff a>0\land ab>1$ も同じ条件で（`core/src/high_rows/definite.rs`） |
     | `\ker A` | $A\mathbf x = \mathbf 0$ の解（原点を通る点・直線・平面。表示範囲の箱の中だけ。全体なら箱）。成分は数とスライダーの文字 |
     | `\operatorname{Im} A`（`\operatorname{im}`・`Image`・`range` も） | 行全体が `Im` で、引数が成分の全部実数の行列（列が 2 つ以上）なら、列ベクトルが張る空間（像）。キーボードの「行列」タブの Im。それ以外（スカラー・ベクトル・複素数の成分がある行列・式の中の `Im`）は虚部（ベクトル・行列は成分ごと） |
     | `\operatorname{span}\left\{\mathbf v_1, \mathbf v_2, \ldots\right\}`（`\mathrm{span}`・`Span` も。波括弧の中にベクトルをカンマで並べる） | 列が $\mathbf v_i$ の行列の `Im` と同じ図と説明（原点を通る点・直線・平面・全体）。1 本でも直線（虚部と読まない）。ベクトルは組・ベクトルの名前（`\vec{u}`）・縦のベクトルで、成分は数とスライダーの文字。1 次従属なら階数の次元で、説明は `span{(1, 0, 0), (0, 1, 0), (1, 1, 0)} = span{(1, 0, 0), (0, 1, 0)}、…、z = 0（2 次元。平面）`。1 行にそれだけ（式の中では `\dim\operatorname{span}\{…\}`）。キーボードの「行列」タブの Im の長押し（文書 23 の ST4） |
