@@ -98,3 +98,12 @@ fn sums_over_conditions_with_a_hole() {
     let line = "S= ⦃k∣(k∈ℤ)∧(0<=k<=6∧(((k+2)/(k-3))>=0)∧mod((k^(2))-(1),4)=0)⦄ ; @sumset(j; j∈S) j";
     assert_eq!(wrong("=5", line), None);
 }
+
+/// 残り: ∪・∩・∖ を重ねた有限集合 $E=\{0,2,4\}$ の上の Σ。E の行・個数・最大は答えるのに、Σ だけが条件を「または」に開いて断る
+/// （`expand::listed_index` が要素を並べる前に、別の道が条件を開いている見込み。原因はまだ絞れていない）
+#[test]
+#[ignore = "∪・∖ を重ねた有限集合の上の Σ は、条件が 64 個を超えると断る（条件が複雑すぎます）"]
+fn sums_over_deeply_built_sets() {
+    let line = "A=(⦃1,2,4,5,6⦄) ; B=(⦃0,2,3,4⦄) ; C=(⦃0,1,2,4,6⦄) ; D=((⦃2⦄∖B)∪(C∩B))∪((B∩A)∖(⦃5⦄∖A)) ; @sumset(k; k∈D) k^(2)";
+    assert_eq!(wrong("=20", line), None);
+}
