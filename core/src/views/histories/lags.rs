@@ -46,6 +46,11 @@ pub(crate) fn past(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
 }
 
+/// 入力が並び `u=[…]` の、遅れの積の行か
+pub(crate) fn listed(row: &Row) -> bool {
+    row.source.contains("@pastof(") && mentioned(row.source)
+}
+
 /// 1 つの組: 遅れの並び・係数を掛けた積の命令（変数は入力の値）
 struct Cell {
     lags: Vec<i64>,
@@ -276,13 +281,15 @@ fn shaped(row: &Row) -> bool {
 }
 
 pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
-    if !super::opened(row) {
-        return Ok(shaped(row).then(|| Scene::new("遅れの積")));
+    let listed = listed(row);
+    if !super::opened(row) && !(listed && row.draw) {
+        return Ok(shaped(row).then(|| Scene::new(if listed { "数列の点" } else { "遅れの積" })));
     }
     let Some(mut f) = read(row) else { return Ok(None) };
     let top = f.degree();
     let n = order(row, top.min(2)).min(top);
     let show = match row.settings.text("exshow") {
+        _ if !super::opened(row) => Show::Whole,
         None => Show::Term,
         _ => Show::of(row),
     };
@@ -293,8 +300,8 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
         Show::Sum => format!("{n} 次まで足した出力"),
         Show::Rest => format!("元の出力 − {n} 次まで足した出力"),
     };
-    let mut out = Scene::new(format!("遅れの積: {what}"));
-    if !super::opened(row) || !row.draw {
+    let mut out = Scene::new(if super::opened(row) { format!("遅れの積: {what}") } else { "数列の点".into() });
+    if !row.draw {
         return Ok(Some(out));
     }
     super::super::note_sliders(row.source, row.params);

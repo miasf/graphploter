@@ -283,8 +283,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
-    // 道の反復積分（`@iterint(…)`・`sig(X)`。命令が無ければすぐ帰る）
-    ("histories", histories::paths::row),
+    // 道の反復積分（`@iterint(…)`・`sig(X)`）と、入力が並びの遅れの積（`@pastof(…)`）。命令が無ければすぐ帰る
+    ("histories", histories::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
     // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）

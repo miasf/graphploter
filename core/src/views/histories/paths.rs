@@ -31,6 +31,7 @@ pub(crate) fn is_name(op: &str) -> bool {
 
 const NEEDS_PATH: &str = "反復積分の道は、点の並び X = [(0, 0), (1, 0), (1, 1)] か、関数 X(t) = (t, t²) で決めてください";
 const NEEDS_WORD: &str = "反復積分には、成分の番号を書いてください（sig₁₂(X) は ∫_{s<t} dX¹ dX²）";
+const ASSUMED: &str = "範囲を書いていない関数の道は 0 ≤ t ≤ 1 としました（X(t) = …, 0 ≤ t ≤ 2 のように書けば、その範囲）";
 const CORNERS: &str = "折れ線の道は、時刻の決め方（どこをいつ通るか）を書いていないので、道の全部でだけ計算できます（範囲を ∫_{s<t} か 0 から 1 にしてください）";
 
 /// 道
@@ -38,8 +39,8 @@ const CORNERS: &str = "折れ線の道は、時刻の決め方（どこをいつ
 pub(crate) enum Path {
     /// 折れ線の点（成分の式）
     Corners(Vec<Vec<Expr>>),
-    /// 関数の成分（文字は [`TIME`]）と両端
-    Curve { parts: Vec<Expr>, ends: (Expr, Expr) },
+    /// 関数の成分（文字は [`TIME`]）と両端。`assumed` は、行に範囲が無く $0\le t\le1$ とした道
+    Curve { parts: Vec<Expr>, ends: (Expr, Expr), assumed: bool },
 }
 
 /// 関数の道の時刻の文字（利用者は書けない）
@@ -84,6 +85,40 @@ fn written_curve(x: &Expander, name: &str) -> Option<(String, String, Option<(St
     })
 }
 
+/// 画面は範囲つきの行 `X(t)=(t,t²), 0≤t≤2` を、成分ごとの場合分け `(@cases(t,0<=t<=2),@cases(t^(2),0<=t<=2))` にして渡す。
+/// 文字 `letter` の範囲を取り出し、場合が 1 つなら中身だけにする。どの場合にも両端があるときだけ（場合が 2 つ以上なら、始めから終わりまで）
+fn ranged(x: &mut Expander, e: &Expr, letter: &str, found: &mut Vec<(f64, f64, Expr, Expr)>) -> Expr {
+    match e {
+        Expr::Tuple(items) => Expr::Tuple(items.iter().map(|i| ranged(x, i, letter, found)).collect()),
+        Expr::Op { op, args } if op == "cases" => {
+            let mut bounds = Vec::new();
+            for case in args {
+                let Expr::Op { args: case, .. } = case else { return e.clone() };
+                let [_, Expr::Op { op: rel, args: chain }] = case.as_slice() else { return e.clone() };
+                let (Some(rels), [lo, Expr::Var(v), hi]) = (rel.strip_prefix("rel:"), chain.as_slice()) else { return e.clone() };
+                let up = rels.chars().all(|c| matches!(c, '<' | '≤'));
+                if v != letter || !(up || rels.chars().all(|c| matches!(c, '>' | '≥'))) {
+                    return e.clone();
+                }
+                let (lo, hi) = if up { (lo, hi) } else { (hi, lo) };
+                let mut real = |e: &Expr| x.scalar(e).ok().and_then(|v| x.constant_value(&v)).filter(|v| v.im == 0.0).map(|v| v.re);
+                let (Some(a), Some(b)) = (real(lo), real(hi)) else { return e.clone() };
+                bounds.push((a, b, lo.clone(), hi.clone()));
+            }
+            let first = bounds.iter().min_by(|p, q| p.0.total_cmp(&q.0)).cloned();
+            let last = bounds.iter().max_by(|p, q| p.1.total_cmp(&q.1)).cloned();
+            if let (Some(p), Some(q)) = (first, last) {
+                found.push((p.0, q.1, p.2, q.3));
+            }
+            match args.as_slice() {
+                [Expr::Op { args: case, .. }] => case[0].clone(),
+                _ => e.clone(),
+            }
+        }
+        e => e.clone(),
+    }
+}
+
 fn unit() -> (Expr, Expr) {
     (Expr::Num(0.0), Expr::Num(1.0))
 }
@@ -92,21 +127,32 @@ fn unit() -> (Expr, Expr) {
 fn curve(x: &mut Expander, name: &str) -> Option<Path> {
     let made = written_curve(x, name);
     let read = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).ok();
-    let ends = match made.as_ref().and_then(|m| m.2.clone()) {
+    let written = match made.as_ref().and_then(|m| m.2.clone()) {
         Some((lo, hi)) => {
             let (lo, hi) = (read(&lo)?, read(&hi)?);
-            (x.scalar(&lo).ok()?, x.scalar(&hi).ok()?)
+            Some((x.scalar(&lo).ok()?, x.scalar(&hi).ok()?))
         }
-        None => unit(),
+        None => None,
     };
-    if let Ok(Val::Fn { arity: 1, body }) = x.val(&Expr::Var(name.into())) {
-        return Some(Path::Curve { parts: vector(&body), ends });
+    let opened = made.and_then(|(letter, body, _)| {
+        let mut found = Vec::new();
+        let e = ranged(x, &read(&body)?, &letter, &mut found);
+        // 成分ごとに範囲が違えば、共通の範囲
+        let low = found.iter().max_by(|p, q| p.0.total_cmp(&q.0)).cloned();
+        let high = found.iter().min_by(|p, q| p.1.total_cmp(&q.1)).cloned();
+        Some((e.substitute(&|n| (n == letter).then(|| Expr::Var(TIME.into()))), low.zip(high).map(|(p, q)| (p.2, q.3))))
+    });
+    let own = opened.as_ref().and_then(|o| o.1.clone());
+    let assumed = written.is_none() && own.is_none();
+    let ends = own.clone().or(written).unwrap_or_else(unit);
+    if own.is_none() {
+        if let Ok(Val::Fn { arity: 1, body }) = x.val(&Expr::Var(name.into())) {
+            return Some(Path::Curve { parts: vector(&body), ends, assumed });
+        }
     }
-    let (letter, body, _) = made?;
-    let e = read(&body)?.substitute(&|n| (n == letter).then(|| Expr::Var(TIME.into())));
-    let Val::S(v) = x.val(&e).ok()? else { return None };
+    let Val::S(v) = x.val(&opened?.0).ok()? else { return None };
     crate::expand::note_used(name);
-    (!matches!(v, Expr::List(..))).then(|| Path::Curve { parts: vector(&v), ends })
+    (!matches!(v, Expr::List(..))).then(|| Path::Curve { parts: vector(&v), ends, assumed })
 }
 
 /// 式の道
@@ -123,7 +169,7 @@ pub(crate) fn path(x: &mut Expander, e: &Expr) -> Result<Path, String> {
         Val::S(Expr::List(items, _)) => items,
         // 行列は、行ごとに 1 つの点
         Val::S(Expr::Matrix { cols, items, .. }) if cols > 1 => items.chunks(cols).map(|r| Expr::Tuple(r.to_vec())).collect(),
-        Val::Fn { arity: 1, body } => return Ok(Path::Curve { parts: vector(&body), ends: unit() }),
+        Val::Fn { arity: 1, body } => return Ok(Path::Curve { parts: vector(&body), ends: unit(), assumed: true }),
         _ => return Err(NEEDS_PATH.into()),
     };
     let points: Vec<Vec<Expr>> = list.iter().map(vector).collect();
@@ -245,16 +291,19 @@ fn joined(x: &mut Expander, a: &Asked) -> Result<Path, String> {
         };
         match (&mut out, p) {
             (None, Path::Corners(p)) => out = Some(Path::Corners(p.into_iter().map(|q| vec![q[k].clone()]).collect())),
-            (None, Path::Curve { parts, ends }) => out = Some(Path::Curve { parts: vec![parts[k].clone()], ends }),
+            (None, Path::Curve { parts, ends, assumed }) => out = Some(Path::Curve { parts: vec![parts[k].clone()], ends, assumed }),
             (Some(Path::Corners(o)), Path::Corners(p)) if o.len() == p.len() => o.iter_mut().zip(p).for_each(|(o, q)| o.push(q[k].clone())),
-            (Some(Path::Curve { parts: o, ends: e }), Path::Curve { parts, ends }) if *e == ends || a.between.is_some() => o.push(parts[k].clone()),
+            (Some(Path::Curve { parts: o, ends: e, .. }), Path::Curve { parts, ends, .. }) if *e == ends || a.between.is_some() => o.push(parts[k].clone()),
             _ => return Err("2 つの道の時刻の範囲（折れ線なら点の数）が違うので、同じ時刻の順に並べられません".into()),
         }
     }
     let mut out = out.ok_or(NEEDS_WORD)?;
     if let Some((lo, hi)) = &a.between {
         match &mut out {
-            Path::Curve { ends, .. } => *ends = (lo.clone(), hi.clone()),
+            Path::Curve { ends, assumed, .. } => {
+                *ends = (lo.clone(), hi.clone());
+                *assumed = false;
+            }
             Path::Corners(_) if is_number(lo, 0.0) && is_number(hi, 1.0) => {}
             Path::Corners(_) => return Err(CORNERS.into()),
         }
@@ -320,7 +369,10 @@ fn value(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
             }
             Ok(Val::S(w.value().clone()))
         }
-        Path::Curve { parts, ends } => {
+        Path::Curve { parts, ends, assumed } => {
+            if assumed {
+                crate::expand::add_note(ASSUMED);
+            }
             unbroken(x, &parts, &ends)?;
             let e = nested(&parts, &ends, &a.word)?;
             x.val(&e)
@@ -355,7 +407,7 @@ pub(crate) fn exact(c: &mut Converter, op: &str, args: &[Expr]) -> Result<Term, 
             }
             Ok(w.value().clone())
         }
-        Path::Curve { parts, ends } => {
+        Path::Curve { parts, ends, .. } => {
             unbroken(&x, &parts, &ends).map_err(Stop::NotFound)?;
             let e = nested(&parts, &ends, &a.word).map_err(Stop::NotFound)?;
             c.term(&e)
@@ -438,7 +490,7 @@ fn drawn(x: &mut Expander, p: Path, between: &Option<(Expr, Expr)>) -> Result<(V
             let all: Option<Vec<Vec<f64>>> = p.iter().map(|p| p.iter().map(|e| x.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re)).collect()).collect();
             Ok((all.ok_or("道の点の値が決まりません（文字はスライダーにしてください）")?, true))
         }
-        Path::Curve { parts, ends } => {
+        Path::Curve { parts, ends, .. } => {
             let (lo, hi) = between.clone().unwrap_or(ends);
             let mut real = |e: &Expr| -> Result<f64, String> {
                 let v = x.scalar(e)?;
@@ -481,6 +533,9 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let mut out = Scene { value_only: true, ..Scene::new(format!("道の反復積分（{d} 成分）")) };
     if !row.draw {
         return Ok(if only { Shaped::Scene(out) } else { Shaped::Over(out) });
+    }
+    if only && matches!(&p, Path::Curve { assumed: true, .. }) {
+        out.note(ASSUMED);
     }
     let (points, broken) = drawn(&mut x, p, &s.between)?;
     if points.iter().flatten().any(|v| !v.is_finite()) {

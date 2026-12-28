@@ -72,6 +72,18 @@ pub(crate) fn even(v: f64) -> String {
     format!("{}{:.4}", if v < 0.0 { '−' } else { '\u{2007}' }, v.abs())
 }
 
+/// 形で見つける行: 道の反復積分と、入力が並びの遅れの積（並びより後の番号では値が無いので、閉じていても自分で描く）
+pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
+    if lags::listed(row) {
+        let Some(mut scene) = lags::scene(row)? else { return Ok(Shaped::No) };
+        scene.actions.push(button(opened(row), GRID));
+        return Ok(Shaped::Scene(scene));
+    }
+    paths::row(row)
+}
+
+const GRID: &str = "効いた組を格子で見る";
+
 /// 機能が答えを決めた後の行に、展開のボタンか、展開の図を付ける（[`super::row`] が呼ぶ）
 pub(crate) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Result<(&'static str, Shaped), String> {
     let (label, made): (&str, Option<Scene>) = if feature == "product_integral" && matches!(shaped, Shaped::Scene(_)) || orders::mentioned(row.source) {
@@ -79,7 +91,7 @@ pub(crate) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
     } else if matches!(shaped, Shaped::No) && poles::mentioned(row.source) {
         ("遠くから見た近似を出す", poles::scene(row)?)
     } else if matches!(shaped, Shaped::No) && lags::mentioned(row.source) {
-        ("効いた組を格子で見る", lags::scene(row)?)
+        (GRID, lags::scene(row)?)
     } else {
         return Ok((feature, shaped));
     };
@@ -89,6 +101,7 @@ pub(crate) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
         scene.actions.push(button(true, label));
         return Ok(("histories", Shaped::Scene(scene)));
     }
+    // 誤りの文の行は、閉じていても自分で描く
     if scene.problem.is_some() {
         scene.actions.push(button(false, label));
         return Ok(("histories", Shaped::Scene(scene)));

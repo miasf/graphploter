@@ -93,6 +93,16 @@ fn curves_agree_with_the_integrals() {
     near(number(&[c], &[], "(@iterint(C,1,C,2)-@iterint(C,2,C,1))/2"), 4.0 * std::f64::consts::PI, 1e-9);
     // 1 成分の道を 2 つ: x = t²、y = t³ で ∫ t²·3t² = 3/5
     assert_eq!(exact(&["x(t)=t^(2)", "y(t)=t^(3)", "(@iterint(x,0,y,0))"]), r"\frac{3}{5}");
+    // 画面は、範囲つきの行を成分ごとの場合分けにして渡す
+    let long = "X(t)=(@cases(t,0<=t<=2),@cases(t^(2),0<=t<=2))";
+    assert_eq!(exact(&[long, "(@iterint(X,1,X,2))"]), r"\frac{16}{3}");
+    fails(&[long, "(@iterint(X,1,X,2))=((2)/(3))"]);
+    holds(&[long, "(@iterintin(0,1,X,1,X,2))=((2)/(3))"]);
+    // 2 つの場合に分けた、右 → 上の道
+    let turn = "X(t)=(@cases(t,0<=t<1;1,1<=t<=2),@cases(0,0<=t<1;t-1,1<=t<=2))";
+    assert_eq!(exact(&[turn, "(@iterint(X,1,X,2))"]), "1");
+    // 範囲の無い道は、0 ≤ t ≤ 1 としたことを言う
+    assert!(claim(&[x, "(@iterint(X,1,X,2))"]).contains("0 ≤ t ≤ 1") && !claim(&[long, "(@iterint(X,1,X,2))"]).contains("0 ≤ t ≤ 1"));
     // 範囲を書いたほうが勝つ
     near(number(&[c], &[], "@iterintin(0,pi,C,2,C,1)"), -2.0 * std::f64::consts::PI, 1e-9);
 }
@@ -140,7 +150,7 @@ fn wrong_paths_say_what_is_missing() {
     let error = |rows: &[&str]| Sheet::new(rows).error(rows.len() - 1);
     assert!(error(&[RIGHT_UP, "y=0x+@iterint(X,1,X,3)"]).contains("3 番目の成分はありません"));
     assert!(error(&[RIGHT_UP, "y=0x+@iterintin(0,1/2,X,1,X,2)"]).contains("時刻の決め方"));
-    assert!(error(&["J(t)=(⌊2t⌋,t)", "y=0x+@iterint(J,1,J,2)"]).contains("跳ぶ"));
+    assert!(error(&["J(t)=(floor(2t),t)", "y=0x+@iterint(J,1,J,2)"]).contains("跳ぶ"));
 }
 
 #[test]
