@@ -3,6 +3,9 @@
 
 use std::collections::BTreeSet;
 
+/// 点の成分の番号の上限（$x_1x_2+x_{20}$ の 20。$\mathbb C^n$ の宣言と同じ）
+const MOST: usize = 100;
+
 use super::kinds::Taken;
 use crate::parser::{OpKind, Tok, Token};
 
@@ -311,7 +314,7 @@ impl Scan {
         if self.tok(k + 1) == Some(&Tok::Sub) {
             let j = match self.tok(k + 3)? {
                 Tok::Var(l) => ["x", "y", "z"].iter().position(|c| c == l)?,
-                Tok::Num(n) if (1.0..=3.0).contains(n) && n.fract() == 0.0 => *n as usize - 1,
+                Tok::Num(n) if (1.0..=MOST as f64).contains(n) && n.fract() == 0.0 => *n as usize - 1,
                 _ => return None,
             };
             return (self.tok(k + 4) == Some(&Tok::RParen)).then_some((v, j, k + 4));
@@ -525,6 +528,6 @@ fn component(v: &str) -> Option<(&str, usize)> {
     }
     let (p, d) = crate::expand::split_subscript(v)?;
     let d: usize = d.parse().ok()?;
-    (1..=3).contains(&d).then(|| (p, d - 1))
+    (1..=MOST).contains(&d).then(|| (p, d - 1))
 }
 

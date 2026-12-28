@@ -1072,7 +1072,7 @@ impl<'a> World<'a> {
             let Some(last) = scan.close(end + 1) else { return Ok(None) };
             let mut rest = scan.arguments(end + 1, last);
             // 点を 1 つ取る所に成分を並べた `B_1(1,0)` は、点 (1, 0)
-            if count - first == 1 && (2..=3).contains(&rest.len()) && t.slots[first].iter().zip(KINDS).any(|(u, k)| *u && k.label == kinds::POINT) {
+            if count - first == 1 && rest.len() >= 2 && t.slots[first].iter().zip(KINDS).any(|(u, k)| *u && k.label == kinds::POINT) {
                 rest = vec![format!("({})", rest.join(","))];
             }
             if rest.len() != count - first {

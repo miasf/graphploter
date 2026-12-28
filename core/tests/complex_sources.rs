@@ -443,3 +443,17 @@ fn a_set_written_in_one_line_is_the_same_surface() {
         assert_eq!(t.at, s.at, "{row}");
     }
 }
+
+/// 実数だけの宣言と、名前の無い組: a, b の動く図（z = ab の上。範囲は −2 〜 2）
+#[test]
+fn real_letters_move_an_unnamed_tuple() {
+    let rows = ["(a,b)∈ℝ^(2)", "(a,b,a*b)"];
+    let s = draw(&rows, &[], 3, [0, 1, 2]);
+    assert!(s.at.len() > 100 && s.at.iter().all(|p| (p[2] - p[0] * p[1]).abs() < 1e-4), "{}", s.kind);
+    let far = s.at.iter().map(|p| p[0].abs().max(p[1].abs())).fold(0.0, f64::max);
+    assert!((far - 2.0).abs() < 1e-6, "{far}");
+    // 1 つずつの宣言 a ∈ ℝ は「元を 1 つ選ぶ」行、u, v の組は範囲の欄のある図のまま
+    for rows in [["(u,v)∈ℝ^(2)", "(u,v,u*v)"], ["(x,y)∈ℝ^(2)", "(1,2,3)"]] {
+        assert!(!kind(&rows, &[], 3).unwrap_or_default().contains("宣言"), "{rows:?}");
+    }
+}

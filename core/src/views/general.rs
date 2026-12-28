@@ -33,7 +33,21 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let takes = if takes.is_empty() { String::new() } else { format!("（{}を渡して使います）", takes.join("、")) };
     crate::expand::set_kind(format!("{} の定義{takes}", call(&|j| pretty_name(&d.params[j].0))));
     let mut s = Scene::new(kind);
-    s.note(format!("使い方の例: {}", call(&|j| d.params[j].1.map_or(pretty_name(&d.params[j].0), |k| k.example.into()))));
+    let body = crate::generic::body::Scan::new(row.source);
+    // 点の成分の数は、本体が使う番号のいちばん大きいものまで
+    let example = |j: usize| -> String {
+        let Some(k) = d.params[j].1 else { return pretty_name(&d.params[j].0) };
+        match body.as_ref().and_then(|b| b.components(&d.params[j].0)).filter(|n| *n > 2 && k.example.starts_with("(1, 2")) {
+            None => k.example.into(),
+            Some(n) if n <= 6 => format!("({})", (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(", ")),
+            Some(n) => format!("(1, 2, …, {n})"),
+        }
+    };
+    s.note(format!("使い方の例: {}", call(&example)));
+    let most = (0..d.params.len()).filter_map(|j| d.params[j].1.and(body.as_ref()?.components(&d.params[j].0))).max().unwrap_or(0);
+    if most > 6 {
+        s.note(format!("成分は {most} 個（使っていない番号の成分は、どの値でも同じです）"));
+    }
     Ok(Shaped::Scene(s))
 }
 

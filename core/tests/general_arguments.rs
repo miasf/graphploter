@@ -138,6 +138,15 @@ fn a_general_definition_says_what_it_takes() {
         let s = s.clone().slider("c", 2.0).slider("lambda", 2.0).def(row);
         assert!(!s.read(row).unwrap_or_default().contains("渡して"), "{row}");
     }
+    // 使い方の例は、本体が使う番号までの成分
+    let notes = |row: &str| match s.clone().def(row).plot(row) {
+        Ok(graph_core::equation::Plot::Scene(scene)) => scene.notes.join("、"),
+        other => format!("絵の行でない: {}", other.is_ok()),
+    };
+    for (row, example) in [("q(x)=x_1*x_2+x_3", "q((1, 2, 3))"), ("q(x)=x_1*x_2", "q((1, 2))"), ("q(x)=x_1*x_2+x_20/100", "q((1, 2, …, 20))")] {
+        let n = notes(row);
+        assert!(n.contains(example), "{row}: {n}");
+    }
     // 積に読める a(x+1) は、今までどおり 2 変数の関数
     assert!(!kind("p(a,x)=a(x+1)").contains("渡して"));
 }
@@ -344,4 +353,30 @@ fn sequences_are_one_more_kind() {
     same_value("A=(1,2,3) ; I(p,q,n)= @sum(k,1,n) p_(k)q_(k)", "I(A,(4,5,6),3)", 32.0);
     let e = with(SD).error("S(3,4)");
     assert!(e.contains("数列を渡してください"), "{e}");
+}
+
+/// 描ける次元より多い成分の箱は、集合の行の印が無くても、次元の案内（「w を使うには」ではない）
+#[test]
+fn boxes_beyond_the_space_say_how_many_components() {
+    for (row, want) in [("x∈[-1,1]^(5)", "成分が 5 個の点の集合（次元を 5 に"), ("p∈[-1,1]^(20)", "成分が 20 個の点の集合"), ("x∈[-1,1]^(20)", "10 次元まで")] {
+        let k = with("").read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(k.contains(want), "{row}: {k}");
+    }
+}
+
+/// 4 成分以上の点を取る関数（成分の番号に、3 までの決め打ちは無い）
+#[test]
+fn points_may_have_many_components() {
+    let q = "q(x)=x_1*x_2+x_4";
+    same_value(q, "q((1,2,3,4))", 6.0);
+    same_value(q, "q(1,2,3,4)", 6.0);
+    same_value(&format!("{q} ; v=(1,2,3,4)"), "q(v)", 6.0);
+    same_value(&format!("{q} ; v=(1,2,3,4)"), "q(2v)", 16.0);
+    same_value("q(x)=x_1*x_2+x_20/100", "q((1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20))", 2.2);
+    same_value("d(p,q)=sqrt((p_1-q_1)^(2)+(p_2-q_2)^(2)+(p_3-q_3)^(2)+(p_4-q_4)^(2))", "d((0,0,0,0),(1,1,1,1))", 2.0);
+    // 残りの成分を止めた、片方だけの切り口: y = q(x, 2, 0, 1)
+    same(q, "y=q((x,2,0,1))", "y=2x+1");
+    // 足りない成分は、どれだけ要るかを言う
+    let e = with(q).read("q((1,2))").unwrap_err();
+    assert!(e.contains("4 成分の点を渡してください"), "{e}");
 }

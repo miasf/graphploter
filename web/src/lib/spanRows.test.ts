@@ -86,6 +86,21 @@ check('図ごとの範囲（図から書く）', [ranges(P, U, R, raw`3\le u\le4
 check('図ごとの範囲（範囲から書く）', ranges(U, V, P, raw`3\le u\le4`, raw`5\le v\le6`, R), [[2, { u: ['0', '2'], v: ['-1', '1'] }], [5, { u: ['3', '4'], v: ['5', '6'] }]])
 check('図の説明', run(P, U, raw`0\le v<\frac{\pi}{2}`).uses.get(0)?.told, '範囲の行 0 ≤ u ≤ 2、0 ≤ v < π/2 の中だけ')
 
+// ---- 番号つきの名前・ベクトルの箱（spanIndices.ts） ----
+const T = '(u_1,u_2,u_1u_2)'
+const box2 = [[1, { u: ['-1', '1'], v: ['-1', '1'] }]]
+check('u₁, u₂ の組の箱', ranges(raw`(u_1,u_2)\in[-1,1]^2`, T), box2)
+check('ベクトルの箱', ranges(raw`u\in[-1,1]^{2}`, raw`(u_{1},u_{2},u_{1}u_{2})`), box2)
+check('違う区間の直積', ranges(raw`u\in[0,1]\times[0,\pi]`, T), [[1, { u: ['0', '1'], v: ['0', raw`\pi`] }]])
+check('1 つずつの範囲', ranges(raw`0\le u_1\le1`, raw`0\le u_2\le2`, 'P(u_1,u_2)=(u_1,u_2,1)'), [[2, { u: ['0', '1'], v: ['0', '2'] }]])
+check('計算エンジンへ渡す文は u, v', source(raw`u\in[-1,1]^2`, T), ['(u,v,uv)'])
+check('説明は元の名前', [says(raw`u\in[-1,1]^2`, T), run(raw`u\in[-1,1]^2`, T).uses.get(1)?.told], [['u₁, u₂ の範囲（組 (u₁, u₂ の式) に掛けています）'], '範囲の行 −1 ≤ u₁ ≤ 1、−1 ≤ u₂ ≤ 1 の中だけ'])
+check('番号つきの定義の名前は、そのまま', run('f_1(u,v)=(u,v,uv)', raw`0\le u\le v`, raw`0\le v\le s_1`).uses.get(0)?.def?.name, 'f1')
+check('成分を使わない箱は、今までどおり図', says(raw`u\in[-1,1]^2`, P), [])
+check('u₁ がスライダーなら掛けない', ranges('$u1', '$u2', raw`(u_1,u_2)\in[-1,1]^2`, T), [])
+const kept = run(raw`u\in[-1,1]^2`, T).bound.get(1)
+check('覚えは元の行の文', kept, { u_1: { text: raw`u\in[-1,1]^2`, row: 0 }, u_2: { text: raw`u\in[-1,1]^2`, row: 0 } })
+
 // ---- まとまり ----
 check('自分のまとまり', ranges('#a', P, U, '#b', R, raw`3\le u\le4`), [[1, { u: ['0', '2'] }], [4, { u: ['3', '4'] }]])
 check('無ければ上のまとまり', [ranges('#a', P, U, '#b', R), run('#a', P, U, '#b', R).uses.get(4)?.told], [[[1, { u: ['0', '2'] }], [4, { u: ['0', '2'] }]], '範囲の行 0 ≤ u ≤ 2 の中だけ（「a」のまとまり）'])

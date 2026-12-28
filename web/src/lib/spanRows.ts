@@ -4,12 +4,14 @@
 //   - まとまり（メモの行で分ける）の決まりは宣言（declarations.ts）と同じ: 自分のまとまり → 上の近いまとまり → 下の近いまとまり。
 //     使っていた範囲の行が消えたら、ほかのまとまりの範囲へ黙って移さず、元の範囲に戻す（行が覚える。`SpanBound`）
 //   - 1 つのまとまりに同じ名前の範囲の行がいくつもあれば、そのまとまりが範囲から書き始めていれば図のすぐ上の行、図から書き始めていればすぐ下の行
+//   - 番号つきの名前 u₁, u₂ と、ベクトルの箱 u ∈ [−1,1]² は、空いた 1 文字に置き換えてから読む（spanIndices.ts）
 //   - 端が別の媒介変数（0 ≤ v ≤ u）なら、v = 下の端 + (上の端 − 下の端) v′（0 ≤ v′ ≤ 1）と置き換えて、縁まで正しく描く。上の端が下の端より小さい所には点が無い
 //
 // 範囲の端の値はここでは計算しない（計算エンジンが、行の範囲の欄と同じ道で読む）。
 
 import { latexToText, letterTokens, paramRangeRow, renameLetters, spanConditions } from './latex.ts'
 import { functionDefinitionName, prettyName } from './params.ts'
+import { withoutIndices } from './spanIndices.ts'
 
 export interface SpanSource {
   id: number
@@ -213,6 +215,11 @@ function useOf(fig: Figure, spans: Span[]): SpanUse | string {
  * `skip` は、ほかの読みが先の範囲の行（宣言した座標の範囲・座標系を選んだ領域）
  */
 export function resolveSpans(rows: readonly SpanSource[], taken: (name: string) => boolean, skip: (id: number) => boolean = () => false): SpanRows {
+  const plain = withoutIndices(rows, taken)
+  return plain ? plain.back(resolve(plain.rows, taken, skip)) : resolve(rows, taken, skip)
+}
+
+function resolve(rows: readonly SpanSource[], taken: (name: string) => boolean, skip: (id: number) => boolean): SpanRows {
   const out: SpanRows = { uses: new Map(), rows: new Map(), bound: new Map(), lost: new Map() }
   const engine = (n: string) => n.replace(/^\\/, '')
   const free = (n: string) => !taken(engine(n))

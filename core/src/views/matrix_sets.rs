@@ -873,7 +873,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     let marked = super::lines::marked(row.settings);
     // 保存した行の [0,1]^4 などは今までの読み
     // 最後の成分が点の色の値の頼み（積分の図）は、座標の数に数えない
-    if !(text.contains('⦃') || marked) || crate::set_image::value_color() {
+    // （名前を付けた S = [0,1]^4 と、点の範囲 x ∈ [0,1]^4 は、今までは誤りだったので、印が無くても案内する）
+    let boxed = name.is_some() || crate::generic::body::Scan::new(line).is_some_and(|s| s.outside(|t| *t == crate::parser::Tok::Sym('∈')));
+    if !(text.contains('⦃') || marked || boxed) || crate::set_image::value_color() {
         return Ok(Shaped::No);
     }
     let Ok(raw) = crate::parser::parse_set(text, &crate::expand::names()) else { return Ok(Shaped::No) };
@@ -885,6 +887,9 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         return Ok(Shaped::No);
     }
     if k <= row.space.dims {
+        if boxed && !(text.contains('⦃') || marked) {
+            return Ok(Shaped::No);
+        }
         let shaped = raised(row, &set, text)?;
         // 像は、書いたままの行で
         if matches!(&shaped, Shaped::Rewrite(t) if t == text) {

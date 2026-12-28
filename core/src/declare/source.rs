@@ -260,7 +260,10 @@ fn value(e: &Expr, params: &Params) -> Result<Value, String> {
 /// 複素数の媒介変数の行を、実の媒介変数の組の文に。関わらない行は None。`lines` は一覧の行（宣言と定義）
 pub(super) fn drawn(row: &str, given: &str, lines: &[&str], known: &[Declaration], spans: &[(&str, &str)], params: &Params) -> Option<Result<(String, What), String>> {
     // 早い帰り道
-    if !row.contains('(') || row.contains('↦') || !known.iter().any(|d| !d.all_real()) && !row.contains('ℂ') && !lines.iter().any(|l| punctured(l).is_some()) {
+    // 実数だけの宣言 (a,b) ∈ ℝ² でも、名前の無い組 (a, b, ab) は a, b の動く図（文字のままの行は、今までは「a が決まっていません」だった）
+    let free = |n: &str| coord_index(n).is_none() && !is_param_var(n) && !params.contains_key(n);
+    let real = row.trim_start().starts_with('(') && known.iter().any(|d| d.tuple && d.all_real() && d.items.iter().any(|i| free(&i.0)));
+    if !row.contains('(') || row.contains('↦') || !known.iter().any(|d| !d.all_real()) && !row.contains('ℂ') && !real && !lines.iter().any(|l| punctured(l).is_some()) {
         return None;
     }
     let r = read(row, params)?;
@@ -298,7 +301,9 @@ pub(super) fn drawn(row: &str, given: &str, lines: &[&str], known: &[Declaration
             out
         }
     };
-    if !args.iter().any(|a| field(a) == Some(Field::Complex)) {
+    let plane = |a: &String| known.iter().any(|d| d.tuple && d.has(a));
+    let real = real && r.head.is_none() && !args.is_empty() && args.iter().any(|a| free(a)) && args.iter().all(|a| field(a) == Some(Field::Real) && plane(a));
+    if !real && !args.iter().any(|a| field(a) == Some(Field::Complex)) {
         return None;
     }
     let set = row.trim_start().starts_with('⦃');
