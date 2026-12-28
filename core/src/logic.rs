@@ -701,9 +701,15 @@ fn inverse_affine(items: &[Expr], names: &[String], target: &[Expr]) -> Option<V
     };
     let mut rows = Vec::new();
     let mut shifted = Vec::new();
+    // 1 次式の係数（式のまま）と、無理数の係数があるか
+    let (mut exact, mut surd) = (Vec::new(), false);
     for (i, (expr, output)) in items.iter().zip(target).enumerate() {
         for name in names {
-            rows.push(number(&crate::diff::diff(expr, name).ok()?)?);
+            let slope = crate::diff::diff(expr, name).ok()?;
+            let value = number(&slope)?;
+            surd |= crate::belongs::is_rounded(value);
+            rows.push(value);
+            exact.push(slope);
         }
         rows.extend((0..n).map(|j| f64::from(i == j)));
         let origin = number(&expr.substitute(&|_| Some(Expr::Num(0.0))))?;
@@ -713,12 +719,39 @@ fn inverse_affine(items: &[Expr], names: &[String], target: &[Expr]) -> Option<V
     if reduced.pivots.len() != n {
         return None;
     }
+    // 小数で解くと、$m+\frac n2=-\frac12$・$\frac{\sqrt3}2n=\frac{\sqrt3}2$ の $m,n$ がちょうど整数かが分からなくなる
+    if surd && n <= 3 {
+        let origins = items.iter().map(|e| e.substitute(&|_| Some(Expr::Num(0.0))));
+        let right: Vec<Expr> = target.iter().cloned().zip(origins).map(|(p, o)| crate::diff::sub(p, o)).collect();
+        return Some(cramer(&exact, &right));
+    }
     Some((0..n).map(|i| {
         (0..n).filter_map(|j| {
             let coefficient = reduced.rref.at(i, n + j);
             (coefficient != 0.0).then(|| Expr::Bin(BinOp::Mul, Box::new(Expr::Num(coefficient)), Box::new(shifted[j].clone())))
         }).reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(0.0))
     }).collect())
+}
+
+/// 連立 1 次方程式（係数は行ごとの並び。行列式は 0 でない）の解を、式のまま。0 の係数の項は書かない
+fn cramer(m: &[Expr], right: &[Expr]) -> Vec<Expr> {
+    use crate::parser::BinOp;
+    fn det(m: &[Expr], n: usize) -> Expr {
+        if n == 1 {
+            return m[0].clone();
+        }
+        (0..n).filter(|&k| m[k] != Expr::Num(0.0)).fold(Expr::Num(0.0), |sum, k| {
+            let minor: Vec<Expr> = (n..n * n).filter(|at| at % n != k).map(|at| m[at].clone()).collect();
+            let term = crate::diff::mul(m[k].clone(), det(&minor, n - 1));
+            if k % 2 == 0 { crate::diff::add(sum, term) } else { crate::diff::sub(sum, term) }
+        })
+    }
+    let n = right.len();
+    let whole = det(m, n);
+    (0..n).map(|k| {
+        let put: Vec<Expr> = m.iter().enumerate().map(|(at, e)| if at % n == k { right[at / n].clone() } else { e.clone() }).collect();
+        Expr::Bin(BinOp::Div, Box::new(det(&put, n)), Box::new(whole.clone()))
+    }).collect()
 }
 
 /// 点 `ps` が内包 {`point` ∣ `cond`}（成分は `qs`）に属する条件（文書 26 の 2.3）。束縛の名前は [`crate::bound::names`] の決まりで、

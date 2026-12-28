@@ -110,3 +110,13 @@ fn same_as_the_definitions() {
         &["BC=@norm(B-A)", "(B-A)*(C-B)=0", "((DE)/(AB))=((EF)/(CA))", "△ABC=AB*AC", "@exists(k∈(0,∞)) DE=kAB∧EF=kBC∧FD=kAB", "AB⟂BC⇔(B-A)*(C-A)=0", "conj(AB)=⦃(1-t)A+tC∣0<=t<=1⦄", "(3,3)∈△ABC"],
     );
 }
+
+/// 角の大きさ。度（90°）でも弧度でも
+#[test]
+fn angles_in_degrees() {
+    check(
+        &["A=(0,0)", "B=(4,0)", "C=(0,3)", "D=(2,2)"],
+        &["@angle(B,A,C) =90^(°)", "@angle(B,A,C) =((pi)/(2))", "@angle(B,A,D) =45^(°)"],
+        &["@angle(B,A,C) =60^(°)", "@angle(B,A,D) =((pi)/(3))"],
+    );
+}

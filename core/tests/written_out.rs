@@ -365,3 +365,16 @@ fn divisibility_with_letters() {
         assert!(k.contains(if truth { "（真）" } else { "（偽）" }), "{row}: {k}");
     }
 }
+
+/// 無理数の成分のベクトルで張った格子（六角格子など）への所属
+#[test]
+fn lattices_with_irrational_vectors() {
+    all_judged(&[
+        ("(-1/2, sqrt(3)/2)∈ ⦃m(1,0)+n(1/2, sqrt(3)/2)∣m,n∈ℤ⦄", true),
+        ("(1/2, sqrt(3))∈ ⦃m(1,0)+n(1/2, sqrt(3)/2)∣m,n∈ℤ⦄", false),
+        ("(4,3+sqrt(2))∈ ⦃p(1,1)+q(1,sqrt(2))∣p,q∈ℤ⦄", true),
+        ("(3,3+sqrt(2))∈ ⦃p(1,1)+q(1,sqrt(2))∣p,q∈ℤ⦄", false),
+        ("(1,sqrt(2),2+sqrt(5))∈ ⦃p(1,0,2)+q(0,sqrt(2),0)+r(0,0,sqrt(5))∣p,q,r∈ℤ⦄", true),
+        ("(1,sqrt(2),1+sqrt(5))∈ ⦃p(1,0,2)+q(0,sqrt(2),0)+r(0,0,sqrt(5))∣p,q,r∈ℤ⦄", false),
+    ]);
+}

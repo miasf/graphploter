@@ -321,6 +321,13 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if multiples::shown(f, params) {
         return Some((Answer::Known(true, Vec::new()), Vec::new()));
     }
+    // 範囲つきの恒等式も、反例を探す前に
+    if let Some(Answer::Known(true, shown)) = formulas::decide(f, params) {
+        let mut used = Vec::new();
+        f.collect_vars(&mut used);
+        used.retain(|v| params.contains_key(v));
+        return Some((Answer::Known(true, shown), used));
+    }
     let found = remembered(f, params)?;
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
