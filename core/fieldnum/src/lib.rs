@@ -23,6 +23,7 @@ pub mod elimination;
 pub mod exterior;
 pub mod finite_algebra;
 pub mod kripke;
+pub mod fredholm;
 pub mod lattice;
 pub mod links;
 pub mod lsq;

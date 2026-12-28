@@ -102,6 +102,7 @@ import { SAMPLES as MATRIX_INTEGRAL } from './matrixIntegral.ts'
 import { SAMPLES as BOOL_FINISH } from './boolFinish.ts'
 import { SAMPLES as MATRIX_FAMILY } from './matrixFamily.ts'
 import { SAMPLES as SPACES } from './spaces.ts'
+import { SAMPLES as KERNEL } from './kernel.ts'
 import { SAMPLES as OPERATORS } from './operators.ts'
 import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 import { SAMPLES as LINEAR_REST } from './linearRest.ts'
@@ -156,6 +157,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AM
   // 空間と写像（文書 37 の LN5）
   SPACES,
   // 数列・多項式・関数の作用素（文書 37 の LN7）
+  KERNEL,
   OPERATORS,
   // 線型代数の定理のつながり（文書 37 の LN8）
   LINEAR_THEOREMS,
