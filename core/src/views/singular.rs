@@ -110,7 +110,7 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
     let (view, flat, coarse) = super::CONTEXT.with(|c| c.borrow().as_ref().map(|c| (c.view, c.flat, c.coarse)))?;
     let settings = super::settings();
     let row = Row { source, params, space, view, flat, coarse, draw: true, settings: &settings };
-    let Found::Own(s) = crate::expand::peeked(|| study(&row, &given))? else { return None };
+    let Found::Own(s) = crate::expand::isolated(|| study(&row, &given))? else { return None };
     super::note_sliders(&given, params);
     Some(crate::equation::Plot::Scene(Box::new(Scene { feature: "singular", ..s })))
 }
@@ -127,7 +127,7 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
     if plain && !(row.flat && given.matches('=').count() > 2) || matches!(shaped, Shaped::Each(_)) {
         return (feature, shaped);
     }
-    let Some(found) = crate::expand::peeked(|| study(row, &given)) else { return (feature, shaped) };
+    let Some(found) = crate::expand::isolated(|| study(row, &given)) else { return (feature, shaped) };
     if plain && matches!(found, Found::Over(_)) {
         return (feature, shaped);
     }
@@ -223,6 +223,12 @@ fn gaps_of(row: &Row, text: &str) -> Option<Vec<Expr>> {
     if sides.len() < 2 || text.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '∈']) {
         return None;
     }
+    // 番号つきの関数 F_10(x)・偏微分 u_(t) は展開しない。
+    // 段を重ねた値は 1 度だけ計算して覚えるので、ここで先に開くと、行が使った名前が数えられなくなる
+    let numbered = |t: &str| t.contains("_(") || t.match_indices('_').any(|(k, _)| t[k + 1..].trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('('));
+    if numbered(text) {
+        return None;
+    }
     let one = |t: &str| row.exprs(t).ok().and_then(|v| <[Expr; 1]>::try_from(v).ok()).map(|[e]| e);
     let each: Vec<Expr> = sides.into_iter().map(one).collect::<Option<_>>()?;
     let minus = |a: &Expr, b: &Expr| Expr::Bin(crate::parser::BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
@@ -231,6 +237,13 @@ fn gaps_of(row: &Row, text: &str) -> Option<Vec<Expr>> {
         return Some(each.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, e)| minus(e, &each[k])).collect());
     }
     Some(each.windows(2).map(|w| minus(&w[0], &w[1])).collect())
+}
+
+/// グラフの行 y = …（右辺に y が無い）。特異点が無いので、展開しない
+fn graph(text: &str) -> bool {
+    let sides = split(text, |c| c == '=');
+    let one = |a: &str, b: &str| matches!(a, "x" | "y" | "z") && !b.contains(a) && b != "0";
+    matches!(sides[..], [a, b] if one(a, b) || one(b, a))
 }
 
 fn letters(e: &Expr) -> Vec<String> {
@@ -344,6 +357,9 @@ fn study(row: &Row, given: &str) -> Option<Found> {
         return report(row, &f, &names, false, false).map(Found::Over);
     }
     let [one] = parts.as_slice() else { return singular_system(row, &parts, given) };
+    if graph(one) {
+        return None;
+    }
     let e = gaps_of(row, one)?;
     let [e] = e.as_slice() else { return None };
     let used = letters(e);
@@ -361,7 +377,7 @@ fn study(row: &Row, given: &str) -> Option<Found> {
         return None;
     }
     // 並べた行 f = 0 のほどき
-    for l in lines.iter().map(|l| l.trim()).filter(|l| *l != given && l.contains('=') && !l.contains(['∈', '⦃', ';', '\'', ','])) {
+    for l in lines.iter().map(|l| l.trim()).filter(|l| *l != given && l.contains('=') && !graph(l) && !l.contains(['∈', '⦃', ';', '\'', ','])) {
         let Some(g) = gaps_of(row, l).filter(|g| g.len() == 1 && letters(&g[0]).iter().all(|v| names.contains(v))).and_then(|g| polynomial(row, &g[0], &names)) else { continue };
         if let Some(delta) = smoothing::shift(&f, &g).filter(|d| *d != 0.0 || sliding(row, e, &names)) {
             if let Some(s) = smoothing::scene(row, &g, delta) {

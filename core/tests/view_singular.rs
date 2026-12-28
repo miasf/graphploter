@@ -229,6 +229,9 @@ fn functions_passed_by_name_are_untouched() {
     has(&["y=x, x+0=x, 2x=1"], &["恒等式: x+0 = x"]);
     let used = Sheet::new(&["f(s)=s-s^3", "u_(t)=a u_(xx)+f(u),u(x,0)=0.5"]).param("a", 0.1).read(1).unwrap().used;
     assert_eq!(used, ["f"]);
+    // 段を重ねた関数のグラフの、使った名前
+    let used = Sheet::new(&["F_0(x)=((1)/(1+x^(2)))", "F_(n+1)(x)=((F_(n)(x-1)+F_(n)(x+1))/(2))", "y=F_7(x)"]).read(2).unwrap().used;
+    assert!(["F", "F0"].iter().all(|n| used.iter().any(|u| u == n)), "{used:?}");
     // 名前だけの f の等式は読める
     has(&["f(x,y)=y^(2)-x^(3)", "f=0"], &["陰関数", "尖点"]);
 }
@@ -370,6 +373,7 @@ fn links_of_singularities() {
         ("z^(4)+w^(6)=0", 2, &["gcd(4, 6) = 2 と同じ", "絡み数: 6（"]),
         ("z^(2)=w^(5)", 1, &["(2, 5) 型のトーラス結び目"]),
         ("z^(5)+w=0", 1, &["ほどける輪"]),
+        ("w=z^(2)", 1, &["ほどける輪"]),
         ("z*w=0", 2, &["絡み数: 1（"]),
         // 接する 2 本: 交わりの重なり 2
         ("w*(w-z^(2))=0", 2, &["絡み数: 2（"]),
