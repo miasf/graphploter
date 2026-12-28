@@ -642,6 +642,22 @@ fn zero_set(line: &str, params: &Params, lines: &[String]) -> Option<String> {
     hit.then(|| out + rest)
 }
 
+/// $V_K(p)$ の $p$ が、$p(x)=x^2+1$ の行で決めた関数の名前なら、その式に
+fn named_polynomials(line: &str, functions: &std::collections::HashMap<String, (Vec<String>, String)>) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = line;
+    let mut hit = false;
+    while let Some(k) = rest.find("V_(") {
+        out.push_str(&rest[..k]);
+        let Some((field, f, after)) = zero_parts(&rest[k..]) else { break };
+        let named = crate::views::set_of_sets::name_of(f).and_then(|n| functions.get(&n));
+        hit |= named.is_some();
+        out.push_str(&format!("V_({field})({})", named.map_or(f, |d| d.1.as_str())));
+        rest = after;
+    }
+    hit.then(|| out + rest)
+}
+
 /// 逆元の一覧（元が 16 個まで。0 のほかの、逆元のある元）
 pub(crate) fn inverses(r: &Ring) -> Option<String> {
     const MANY: u64 = 16;
@@ -676,6 +692,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     SHOWN.with(|s| s.borrow_mut().clear());
     READ.with(|s| s.borrow_mut().clear());
     LETTERS.with(|l| *l.borrow_mut() = written_letters(src.lines().map(str::trim)));
+    let mut renamed = None;
+    if src.contains("V_(") || rows.iter().any(|r| r.contains("V_(")) {
+        let all: Vec<String> = src.lines().map(String::from).chain(rows.iter().cloned()).collect();
+        let functions = crate::derivatives::functions(&all);
+        rows.iter_mut().for_each(|r| if let Some(t) = named_polynomials(r, &functions) { *r = t });
+        let new: Vec<String> = src.lines().map(|l| named_polynomials(l, &functions).unwrap_or_else(|| l.to_string())).collect();
+        renamed = Some(new.join("\n")).filter(|t| t != src);
+    }
+    let whole = renamed.clone();
+    let src = whole.as_deref().unwrap_or(src);
     let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/");
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
@@ -758,5 +784,5 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             _ => l.to_string(),
         }
     }).collect();
-    Ok(changed.then(|| out.join("\n")))
+    Ok(changed.then(|| out.join("\n")).or(renamed))
 }

@@ -173,7 +173,7 @@ impl Sum {
         };
         let grown = |a: &Expr| Sum::one((0, go(a)?.slope()?), (Coef::default(), false), Coef::rational(Rat::ONE));
         match e {
-            Expr::Num(v) => Some(Sum::constant(Coef::rational(rat_of_literal(*v)?))),
+            Expr::Num(v) if !crate::expand::unsure_number(*v) => Some(Sum::constant(Coef::rational(rat_of_literal(*v)?))),
             Expr::Const(Constant::Pi) => Some(Sum::constant(Coef(BTreeMap::from([(1, Rat::ONE)])))),
             Expr::Var(v) if v == t => Sum::one((1, Coef::default()), (Coef::default(), false), Coef::rational(Rat::ONE)),
             Expr::Neg(a) => Sum::default().add(go(a)?, &-Rat::ONE),

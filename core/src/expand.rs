@@ -2525,6 +2525,11 @@ fn settle(names: &BTreeSet<String>) {
     CURRENT.set(Rc::new(kept));
 }
 
+/// 式の中の数 `v` が、書いた値そのものと言えないか（倍精度で下の桁が落ちた字句・$2^{53}$ 以上の整数・計算の途中で丸めた小数）
+pub(crate) fn unsure_number(v: f64) -> bool {
+    !v.is_finite() || v.fract() == 0.0 && v.abs() >= 9007199254740992.0 || crate::belongs::is_rounded(v) || current().digits.contains_key(&v.abs().to_bits())
+}
+
 fn current() -> Rc<Defs> {
     CURRENT.with(|c| c.borrow().clone())
 }

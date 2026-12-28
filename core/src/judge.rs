@@ -295,7 +295,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         return Some((Answer::Known(t, Vec::new()), used));
     }
     // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
-    if let Some(t) = waves::decide(f, params) {
+    if let Some(t) = crate::expand::isolated(|| waves::decide(f, params)) {
         let mut used = Vec::new();
         f.collect_vars(&mut used);
         used.retain(|v| params.contains_key(v));
@@ -667,7 +667,7 @@ impl Search<'_> {
                     let (h, exists, names) = put(f, at, &c)?;
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
-                    let got = match numbers(&h, self.params) {
+                    let got = match crate::expand::isolated(|| numbers(&h, self.params)) {
                         Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
                         None => attempt(&h, self.params, TRY_WORK, &[true, false]),
                     };
@@ -705,7 +705,14 @@ fn numbers(f: &Formula, params: &Params) -> Option<bool> {
     };
     let mut left = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut left));
-    if !sides.iter().any(curved) || left.iter().any(|v| !params.contains_key(v)) {
+    let unsure = std::cell::Cell::new(false);
+    sides.iter().for_each(|e| {
+        e.rewrite(&|x| {
+            unsure.set(unsure.get() || matches!(x, Expr::Num(v) if crate::expand::unsure_number(*v)));
+            None
+        });
+    });
+    if unsure.get() || !sides.iter().any(curved) || left.iter().any(|v| !params.contains_key(v)) {
         return None;
     }
     let mut all = true;

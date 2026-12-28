@@ -79,6 +79,12 @@ for (const set of [raw`\left[0,1\right]\cup\left[2,3\right]`, raw`(0,1]`, raw`[0
 }
 for (const row of [raw`A=(0,1)`, raw`A=[0,0.3,1]`, raw`A=(1,2)+(3,4)`, raw`a=2(x+1)`]) check(`集合でない ${row}`, sheetSetDefinition(row), null)
 check('点の行は集合でない', sheetSetDefinition(raw`\mathrm{A}(1,2)`), null)
+// 単位円周 S^1・単位球面 S^2 の標準の記号
+check('S = S^2 の行', sheetSetDefinition('S=S^2'), { name: 'S', set: raw`\left\{\left(x,y,z\right)\mid x^2+y^2+z^2=1\right\}` })
+check('C = 𝕊^1 の行', sheetSetDefinition(raw`C=\mathbb{S}^1`)?.name, 'C')
+check('S^3 は図の範囲にしない', sheetSetDefinition('X=S^3'), null)
+check('∬_{S^2}', latexToText(raw`\iint_{S^2}z^2\,dS`), '@intset((x,y,z),x^(2)+y^(2)+z^(2)=1; {d_S})(z^(2))')
+check('複素積分の S^1', latexToText(raw`\oint_{S^1}\frac{dz}{z}`), '@intset((z),abs(z)=1; {d_z})(((1)/(z)))')
 check('パラメータの行', sheetSetDefinition('C=2'), null)
 check('関数の定義', sheetSetDefinition('f(x)=x^2'), null)
 check('ふつうの式', sheetSetDefinition('y=x'), null)

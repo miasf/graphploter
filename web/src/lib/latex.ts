@@ -6445,6 +6445,13 @@ export function regionLabel(name: string): string {
  * 条件だけの書き方 ∬_{x² + y² ≤ 1}（よく使う略記）は、点を d の文字（dx dy）か積分記号の数（∬ なら (x, y)）にした集合にする
  */
 function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
+  // 単位円周 S^1・単位球面 S^2
+  const sphere = unitSphere(sub)
+  if (sphere !== null) {
+    // 複素積分の S^1 は |z| = 1
+    if (vars.length === 1 && /^[zw]$/.test(vars[0]) && sphere.includes('x,y\\right')) return regionTokens(tokenize(`\\left|${vars[0]}\\right|=1`), vars, multi)
+    return tokenize(sphere)
+  }
   if (isSetMember(sub)) return namedSetTokens(sub, vars, multi)
   let toks = sub
   const name = regionNameOf(sub)
@@ -14014,11 +14021,20 @@ export function sheetSetDefinition(latex: string): { name: string; set: string }
     const name = regionNameOf(toks[0] === '{' && toks[eq - 1] === '}' ? toks.slice(1, eq - 1) : toks.slice(0, eq))
     const rest = toks.slice(eq + 1)
     if (name === null) return null
+    const sphere = unitSphere(rest)
+    if (sphere !== null) return { name, set: sphere }
     const braces = rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{')
     return braces || writtenLineSet(rest) ? { name, set: joinToks(rest) } : null
   } catch {
     return null
   }
+}
+
+/** 単位円周 `S^1`・単位球面 `S^2`（`\mathbb S^2` も）の、点の集合の LaTeX。ほかの文なら null */
+function unitSphere(toks: Token[]): string | null {
+  const text = toks.join('').replace(/[\s{}]|\\mathbb/g, '')
+  if (text === 'S^1') return String.raw`\left\{\left(x,y\right)\mid x^2+y^2=1\right\}`
+  return text === 'S^2' ? String.raw`\left\{\left(x,y,z\right)\mid x^2+y^2+z^2=1\right\}` : null
 }
 
 /**

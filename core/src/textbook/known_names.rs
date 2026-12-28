@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $f(\mathbb H)$・$z\in\mathbb H$・$f(\mathbb D)$（$f(z)$ は複素数の関数） | 上半平面 $\{z\mid\operatorname{Im}z>0\}$・開円板 $\{z\mid\lvert z\rvert<1\}$ |
 //! | $B_d(p,r)$（$d(x,y)=\dots$ の行がある） | 球 $\{q\mid d(q,p)<r\}$ |
+//! | $(1,0,0)\in S^2$・$X=S^1$・$\mathbb S^2$（$S$ を数に決めていない） | 単位球面 $\{(x,y,z)\mid x^2+y^2+z^2=1\}$・単位円周 |
 //! | $\operatorname{proj}_uv$（$u$ がベクトルの行） | $\frac{u\cdot v}{u\cdot u}u$ |
 //! | $P(A\mid B)$（$A$・$B$ が集合の行） | $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{\lvert A\cap B\rvert}{\lvert B\rvert}$ |
 
@@ -106,7 +107,7 @@ fn conditional(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Str
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_"];
+    let marks = ["{vec_H}", "{vec_D}", "B_(", "{proj}_", "S^(", "{vec_S}"];
     if let Some(new) = conditional(line, sheet, notes) {
         return Ok(Some(new));
     }
@@ -116,7 +117,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
     while k < s.len_tokens() {
-        let new = plane(&s, k, sheet, notes).or_else(|| ball(&s, k, sheet, notes)).or_else(|| projection(&s, k, sheet));
+        let new = plane(&s, k, sheet, notes).or_else(|| ball(&s, k, sheet, notes)).or_else(|| projection(&s, k, sheet)).or_else(|| sphere(&s, k, sheet));
         let Some((end, text)) = new else {
             k += 1;
             continue;
@@ -172,6 +173,36 @@ fn ball(s: &Scan, k: usize, sheet: &Sheet, notes: &mut Vec<String>) -> Option<(u
         notes.push(said);
     }
     Some((end + 1, format!("⦃{point}∣{}({point},{})<{}⦄", s.chars(s.start(k + 3), s.end(k + 3)).trim(), center.trim(), radius.trim())))
+}
+
+/// 単位球面 $S^n$（$n\le3$）の行か
+fn is_sphere(text: &str) -> bool {
+    let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    t.strip_prefix("S^(").or_else(|| t.strip_prefix("{vec_S}^(")).is_some_and(|r| matches!(r, "1)" | "2)" | "3)"))
+}
+
+/// 単位球面 $S^n$: 集合の行の右辺の全部か、$\in$ の右。貼り合わせの行（$S^2/{\sim}$）がある一覧では、その段が読む
+fn sphere(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String)> {
+    let name = var(s.tok(k)).filter(|n| matches!(*n, "S" | "vec_S"))?;
+    let (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) = (s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) else { return None };
+    let point = match n {
+        n if *n == 1.0 => ["(x,y)", "x^(2)+y^(2)"],
+        n if *n == 2.0 => ["(x,y,z)", "x^(2)+y^(2)+z^(2)"],
+        n if *n == 3.0 => ["(x,y,z,w)", "x^(2)+y^(2)+z^(2)+w^(2)"],
+        _ => return None,
+    };
+    let last = k + 5 == s.len_tokens();
+    let place = match k.checked_sub(1).and_then(|j| s.tok(j)) {
+        Some(Tok::Rel(Rel::Eq)) => k == 2 && last && var(s.tok(0)).is_some_and(|n| n.starts_with(char::is_uppercase)),
+        Some(Tok::Sym('∈' | '∉')) => !matches!(s.tok(k + 5), Some(Tok::Cross | Tok::Slash | Tok::Star)),
+        None => last && name == "vec_S",
+        _ => false,
+    };
+    let own = sheet.params.contains_key(name) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(name) && !is_sphere(r)));
+    if !place || own || sheet.lines.iter().any(|l| l.contains('∼')) {
+        return None;
+    }
+    Some((k + 5, format!("⦃{}∣{}=1⦄", point[0], point[1])))
 }
 
 /// 正射影 $\operatorname{proj}_uv$

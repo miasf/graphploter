@@ -378,6 +378,8 @@ fn kernel(line: &str, lines: &[String], own: &[String], params: &Params) -> Opti
     } else if names.iter().any(|n| n.as_bytes().windows(3).any(|w| w[0].is_ascii_digit() && w[1] == b'.' && w[2].is_ascii_digit())) {
         notes.push("小数の係数は、書いたとおりの分数（0.1 = 1/10）として正確に計算しました".into());
     }
-    let matrix = matrix.strip_prefix('(').and_then(|m| m.strip_suffix(')')).unwrap_or(&matrix).to_string();
+    // (A-2I) の括弧は 1 組でよい。(A-2I)^(2) の括弧は残す
+    let wrapped = matrix.starts_with('(') && crate::views::set_of_sets::matching(&matrix) == Some(matrix.len() - 1);
+    let matrix = if wrapped { matrix[1..matrix.len() - 1].to_string() } else { matrix };
     Some((format!("{head}@ker({matrix})"), notes))
 }
