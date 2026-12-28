@@ -250,11 +250,10 @@ pub(crate) fn row(row: &Row) -> Option<Scene> {
         Some(why) => why,
         None => format!("{n} 個の元 {} の、{known} 個の組の値が全部決まっています（使うときは、組の行 (集合, {s}) で法則も調べられます）", t.items.join(", ")),
     });
-    // 全部決まった表の絵（値も元のとき）
+    // 絵は、演算表の行だけ（値の行は何行もあるので、同じ表を重ねない。組の行 (G,⋆) が描く）
     let cells: Option<Vec<u8>> = t.cells.iter().map(|v| t.items.iter().position(|i| Some(i) == v.as_ref()).and_then(|k| u8::try_from(k).ok())).collect();
-    if let Some(cells) = cells.filter(|_| row.draw && problem(&t).is_none() && row.settings.text("draw") != Some("none")) {
-        let marks: Vec<[u32; 2]> = own.iter().filter_map(|[a, b, _]| Some([a, b].map(|x| t.items.iter().position(|i| i == x).unwrap_or(0) as u32))).collect();
-        crate::structure::draw::small_table(&mut out, &t.items, &s, &cells, if marks.len() < n * n { &marks } else { &[] });
+    if let Some(cells) = cells.filter(|_| own.is_empty() && row.draw && row.settings.text("draw") != Some("none")) {
+        crate::structure::draw::small_table(&mut out, &t.items, &s, &cells, &[]);
     }
     crate::expand::mark_def_line(&t.key.page(), None);
     crate::expand::set_kind(out.kind.clone());

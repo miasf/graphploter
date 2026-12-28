@@ -975,10 +975,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let own: Vec<&str> = read.iter().map(|r| r.trim()).filter(|r| !src.lines().any(|l| l.trim() == *r)).collect();
     let lines: Vec<&str> = src.lines().map(str::trim).chain(own).filter(|l| !l.is_empty()).collect();
     let theories = theories(&lines, params);
+    crate::structure::theory::listed(&theories);
     let mut touched = false;
     let mut kept: Vec<String> = Vec::new();
     // 式の無い宣言 @op(⋆;A×A;A) も、公理の行と一緒に抜き出す
-    let bare = |l: &str| declaration(l, params, &|_| false).filter(|d| d.body.is_none()).and_then(|d| theories.iter().find(|t| t.owns(&d.key.page())));
+    let bare = |l: &str| declaration(l, params, &|_| false).filter(|d| d.body.is_none()).and_then(|d| Some((theories.iter().find(|t| t.owns(&d.key.page()))?, d.key.page())));
     for l in src.lines() {
         if theories.iter().any(|t| t.index(l).is_some()) || bare(l).is_some() {
             touched = true;
@@ -989,10 +990,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     for (r, l) in rows.iter_mut().zip(&read) {
         if let Some((t, k)) = theories.iter().find_map(|t| t.index(l).map(|k| (t, k))) {
-            *r = crate::structure::theory::remember(t, k);
+            *r = crate::structure::theory::remember(t, k, None);
             touched = true;
-        } else if let Some(t) = bare(l) {
-            *r = crate::structure::theory::remember(t, crate::structure::theory::DECLARATION);
+        } else if let Some((t, page)) = bare(l) {
+            *r = crate::structure::theory::remember(t, crate::structure::theory::DECLARATION, Some(page));
             touched = true;
         } else if marked(l) {
             *r = crate::structure::theory::unmarked(l).1.to_string();
@@ -1306,6 +1307,11 @@ fn settle(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         *r = match settled(r) {
             Some(new) => new?,
             None => {
+                // 同じ記号の、2 つ目の宣言
+                if let Some(d) = Some(&*r).filter(|r| r.starts_with("@op(")).and_then(|r| declaration(r, params, &taken)) {
+                    let s = d.key.shown();
+                    return Err(format!("{s} は、ほかの行で別の決まりにしてあります。台が違う演算なら、{s}_G のように台の名前を付けて分けてください"));
+                }
                 if let Some(s) = missing(r) {
                     return Err(format!("{s} の式がまだありません（x {s} y = … の行を足してください）"));
                 }

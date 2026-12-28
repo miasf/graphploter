@@ -49,7 +49,9 @@ pub(crate) struct Theory {
 
 thread_local! {
     /// 印の行 `@operationlaw(番号)` の中身
-    static SHOWN: RefCell<Vec<(Rc<Theory>, usize)>> = const { RefCell::new(Vec::new()) };
+    static SHOWN: RefCell<Vec<(Rc<Theory>, usize, String)>> = const { RefCell::new(Vec::new()) };
+    /// 一覧の、公理だけの演算の全部（画面が行の名前に使う字）
+    static PAGES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 印の行の名前
@@ -57,6 +59,11 @@ const ROW: &str = "@operationlaw(";
 
 pub(crate) fn clear() {
     SHOWN.with(|s| s.borrow_mut().clear());
+}
+
+/// 一覧の公理の集まりの全部を覚える
+pub(crate) fn listed(all: &[Rc<Theory>]) {
+    PAGES.with(|p| *p.borrow_mut() = all.iter().flat_map(|t| t.words.signs.iter().map(|s| s.page.clone())).collect());
 }
 
 /// 頭の印と、残りの文
@@ -257,11 +264,12 @@ impl Theory {
     }
 }
 
-/// 行を印に替える
-pub(crate) fn remember(t: &Rc<Theory>, k: usize) -> String {
+/// 行を印に替える。`page`: 式の無い宣言の行なら、その演算（画面が行の名前に使う字）
+pub(crate) fn remember(t: &Rc<Theory>, k: usize, page: Option<String>) -> String {
+    let page = page.or_else(|| t.words.signs.first().map(|s| s.page.clone())).unwrap_or_default();
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();
-        s.push((t.clone(), k));
+        s.push((t.clone(), k, page));
         format!("{ROW}{})", s.len() - 1)
     })
 }
@@ -269,8 +277,11 @@ pub(crate) fn remember(t: &Rc<Theory>, k: usize) -> String {
 /// 印の行の答え（印の行でなければ None）
 pub(crate) fn row(row: &Row) -> Option<Scene> {
     let k: usize = row.source.trim().strip_prefix(ROW)?.strip_suffix(')')?.parse().ok()?;
-    let (t, at) = SHOWN.with(|s| s.borrow().get(k).cloned())?;
-    t.words.signs.iter().for_each(|x| crate::expand::note_used(&x.page));
+    let (t, at, page) = SHOWN.with(|s| s.borrow().get(k).cloned())?;
+    // 公理の行は、一覧のどの公理の集まりにも関わり得る（2 つの演算をつなぐ行が後から入る）ので、全部を使ったことにする。
+    // 定義の行としても覚えると、画面が、行を足した・直したときに、ほかの公理の行と聞いた文を計算し直す
+    PAGES.with(|p| p.borrow().iter().for_each(|n| crate::expand::note_used(n)));
+    crate::expand::mark_def_line(&page, None);
     let mut s = if at == DECLARATION { declaration(&t) } else if t.laws[at].axiom { axiom(row, &t, at) } else { asked(row, &t, at) };
     // 公理から外すのは ⚙ で
     if t.laws.get(at).is_some_and(|l| !l.axiom && l.equations.is_some()) {

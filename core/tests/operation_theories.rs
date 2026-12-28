@@ -232,6 +232,7 @@ fn declarations_say_whether_they_are_closed() {
     note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=((a+b)/(1+ab))", "演算になっています");
     note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=a+b", "演算になっていません");
     note("G=(⦃0,1,2⦄) ; @op(⊞;G×G;G)a⊞b=(a+b)%%3", "演算になっています");
+    error("a⋆b=a+b ; @op(⋆;ℕ×ℕ;ℕ)a⋆b=a-b", "⋆ は、ほかの行で別の決まりに");
     // 台を書いていない・台が決まっていない宣言には、何も言わない
     for t in ["a⋆b=a-b", "@op(⋆;G×G;G)a⋆b=a-b"] {
         assert!(scenes(t).iter().all(|s| s.notes.iter().all(|n| !n.contains("演算になって"))), "{t}");
@@ -301,6 +302,15 @@ fn quantified_axioms() {
     no(&format!("{GROUP} ; @exists(x∈G) @forall(a∈G) a⋆x=x"));
     // 結合だけでは、解があるとは言えない
     no("(a⋆b)⋆c=a⋆(b⋆c) ; @forall(a) @forall(b) @exists(x) a⋆x=b");
+}
+
+/// 公理の行は、定義の行として覚える（行を足したとき、画面がほかの公理の行と聞いた文を計算し直す）
+#[test]
+fn rows_of_axioms_depend_on_each_other() {
+    let two = "@op(⊕;R×R;R) ; @op(⊙;R×R;R) ; (a⊕b)⊕c=a⊕(b⊕c) ; a⊙(b⊕c)=(a⊙b)⊕(a⊙c) ; a⊙b=b⊙a";
+    let (c, row) = rows(two);
+    let used = c.used(&row).unwrap();
+    assert!(["⊕", "⊙"].iter().all(|n| used.contains(&n.to_string())), "{used:?}");
 }
 
 /// ⇒ と ⇔ のある文

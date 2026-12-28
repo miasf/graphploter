@@ -543,6 +543,10 @@ pub(crate) fn dress(s: &mut Scene) {
     s.notes.retain(|n| !line_only(n));
     s.labels.iter_mut().for_each(|l| back(&mut l.text));
     s.actions.iter_mut().for_each(|a| back(&mut a.label));
+    // 演算の表などの、升の字と色の見出し
+    if let Some(c) = &mut s.cells {
+        c.texts.iter_mut().chain(&mut c.raster.labels).for_each(back);
+    }
     if s.labels.is_empty() {
         let at: Vec<[f64; 3]> = s.points.iter().flat_map(|l| l.points.chunks_exact(3).map(|p| [p[0], p[1], p[2]])).collect();
         if at.len() <= LABELS {
