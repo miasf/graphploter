@@ -119,6 +119,8 @@ pub struct Converter<'a> {
     pub as_written: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
     pub analytic: bool,
+    /// 多変数の極限を定理で決め、点の近くの高い精度の値とも照らし合わせた（[`crate::derivatives::strict`]）
+    pub matched: bool,
     /// 入力に自然対数 `ln` があった（D5: 書き出しは `\ln`）
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
@@ -230,7 +232,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）

@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { derivativeSpellings } from './derivativeSpellings.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { unboundedRow } from './unboundedText.ts'
@@ -4024,6 +4025,14 @@ class Converter {
             return
           }
           this.i = save
+        }
+        // 向きのベクトルを下に書いた \nabla_{\mathbf v}f(1,2)・\nabla_{(1,2)}f は、D_{\mathbf v}f の、長さで割らない方向微分（定義の極限のまま）
+        if (name === 'nabla' && this.peek() === '_') {
+          const from = this.out.length
+          if (this.directional()) {
+            this.out = this.out.slice(0, from) + this.out.slice(from).replace('@ddir(', '@dirv(')
+            return
+          }
         }
         let sub: string | null = null
         let sup: string | null = null
@@ -12133,7 +12142,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex)))
+  latex = derivativeSpellings(bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior
