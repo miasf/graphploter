@@ -42,6 +42,17 @@ check('座標の不等式は、文字の範囲でない', isComplexRow(latexToTe
 check('X(0)=1', [0, 2, 3].map((at) => complexRowsFor([R`dX=-2X\,dt+0.3\,dW`, 'X(0)=1', R`E[X(1)]`, 'y=x'].map(latexToText), at)), [[1], [1], []])
 check('方程式が無ければ、ただの等式', given(['X(0)=1', 'X(1)']), [])
 check('ふつうの曲線', isComplexRow(latexToText('y=x^2')), false)
+// 特異点のほどき（core/src/views/singular）: 座標だけの等式を、同じ座標とほかの文字の等式に
+check('x²+y²=ε', given(['x^2+y^2=0', R`x^2+y^2=\varepsilon`]), [0])
+check('円錐', given(['x^2+y^2-z^2=0', 'x^2+y^2-z^2=q']), [0])
+check('xy=a', given(['xy=0', 'xy=a']), [0])
+check('座標が違えば渡さない', given(['x^2+y^2=0', 'x^2+y^2-z^2=a']), [])
+check('グラフの行は渡さない', given(['y=x^2', 'y^2=x^3+a']), [])
+check('文字の無い等式には渡さない', given(['x^2+y^2=0', 'x^2+y^2=1']), [])
+check('陰関数の曲線', isComplexRow(latexToText('y^2=x^3')), true)
+// 判別式の定義の式と、留数
+check('Res(f, f′)', tight(latexToText(R`\operatorname{Res}(f,f')`)), "@resultant(f;f')")
+check('留数の点', tight(latexToText(R`\operatorname{Res}(f,a)`)), '(@res(z,a)(f))')
 
 // リーマン球面は、定義のまま ℂ ∪ {∞}
 for (const s of [R`\widehat{\mathbb{C}}`, R`\hat{\mathbb C}`, R`\mathbb{C}_\infty`]) check(s, tight(latexToText(R`\infty\in${s}`)), '∞∈(ℂ∪⦃∞⦄)')

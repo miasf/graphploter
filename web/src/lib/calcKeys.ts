@@ -324,8 +324,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
         key('d∣n', '\\mid', '割り切る d ∣ n'),
         {
-          ...key('disc', '\\operatorname{disc}\\left(#?\\right)', '多項式の判別式 disc(x³ + ax + b)（係数は文字のままでよい。長押しで、2 つの多項式の終結式 Res(f, g)・𝔽₅[x] の中の形式微分・体 𝔽₇ の演算の表）'),
-          variants: ['\\operatorname{Res}\\left(#?,#?\\right)', '\\left(#?\\right)^{\\prime}\\text{ in }\\mathbb{F}_{5}[x]', '\\operatorname{table}\\left(\\mathbb{F}_{7}\\right)'],
+          ...key('disc', '\\operatorname{disc}\\left(#?\\right)', '多項式の判別式 disc(x³ + ax + b)（係数は文字のままでよい。長押しで、文字を書いた判別式 disc_x・2 つの多項式の終結式 Res(f, g)・特異点の集合 Sing(f)・𝔽₅[x] の中の形式微分・体 𝔽₇ の演算の表）'),
+          variants: ['\\operatorname{disc}_{x}\\left(#?\\right)', '\\operatorname{Res}\\left(#?,#?\\right)', '\\operatorname{Sing}\\left(#?\\right)', '\\left(#?\\right)^{\\prime}\\text{ in }\\mathbb{F}_{5}[x]', '\\operatorname{table}\\left(\\mathbb{F}_{7}\\right)'],
         },
       ],
       // 数論の関数（文書 36 の RG3）。長押しは、どんな式でも使える長い名前

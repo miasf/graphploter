@@ -23,6 +23,7 @@ pub mod exterior;
 pub mod finite_algebra;
 pub mod kripke;
 pub mod lattice;
+pub mod links;
 pub mod lsq;
 pub mod markov;
 pub mod matrices;

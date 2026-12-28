@@ -656,6 +656,10 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
+    let singular = crate::views::singular::open(src, rows, params);
+    let src = singular.as_deref().unwrap_or(src);
+    let written = rows.to_vec();
     let mapped = crate::textbook::spheres::open(src, rows);
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
@@ -672,6 +676,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     crate::declare::rewrite(src, &given, rows, params)?;
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
+    crate::views::singular::remember(&written, rows);
     Ok(out)
 }
 

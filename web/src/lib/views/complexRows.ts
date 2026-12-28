@@ -4,6 +4,7 @@
 // - 「u+iv が正則」・「v は u の調和共役」・コーシー・リーマンの方程式の 2 行（v を使う行、f′・Df のある行へ）
 // - 文字の範囲の行 0<ε<1・r>1（半径が ε の円の上の積分の行へ）
 // - 確率微分方程式の初めの値 X(0)=1（方程式の行と、X を使う行へ。X_0=1 はスライダーなので、もう渡っている）
+// - 座標だけの多項式の等式 x^2+y^2=0（同じ文字の、ほかの文字も入った等式 x^2+y^2=ε の行へ。ほどき。core/src/views/singular/smoothing.rs）
 // - 複素数の係数の微分方程式 u'=iu と、その条件 u(0)=1（値 u(π) を使う行へ。実数の方程式は odeConditions.ts が渡す）
 
 const LETTER = String.raw`(?:[A-Za-z]|\{\w+\})`
@@ -60,9 +61,26 @@ function rangeLetter(source: string): string | null {
   return v === undefined || /^[xyzt]$/.test(v) ? null : v
 }
 
+/** 座標だけの、2 次以上の多項式の等式の、使う座標（ほかの形なら空） */
+function coordinateCurve(source: string): string {
+  if (!/^[xyz\d\s.+\-*^()=]+$/.test(source) || source.split('=').length !== 2 || !/\^|[xyz)]\s*[*(]?\s*[xyz(]/.test(source)) return ''
+  // y = x² は関数のグラフ（特異点が無い）
+  if (source.split('=').some((s) => /^\s*[xyz]\s*$/.test(s))) return ''
+  const used = 'xyz'.split('').filter((v) => source.includes(v)).join('')
+  return used.length > 1 ? used : ''
+}
+
+/** 座標だけの等式 `other` = 0 を、文字の入った等式 `own`（x^2+y^2=ε）に渡すか */
+function smooths(own: string, other: string): boolean {
+  const used = coordinateCurve(other)
+  if (used === '' || /[∈∣⦃⦄@;,'<>≤≥≠]/.test(own) || own.split('=').length !== 2) return false
+  const letters = own.replace(/\{\w+\}/g, 'a')
+  return 'xyz'.split('').filter((v) => letters.includes(v)).join('') === used && /[a-wA-W]/.test(letters)
+}
+
 /** ほかの行の読み方を決める行か */
 export function isComplexRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null && imaginary(source) || START.test(source))
+  return source !== null && !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null && imaginary(source) || START.test(source))
 }
 
 /** 行 `at` に渡す行の番号（rows は計算エンジンの式の文。使わない行は null） */
@@ -72,6 +90,7 @@ export function complexRowsFor(rows: (string | null)[], at: number): number[] {
   const out = new Set<number>()
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return
+    if (smooths(own, r)) out.add(k)
     const process = started(r, rows)
     if (process !== null && new RegExp(String.raw`(?<![A-Za-z_@{])d?${process}(?![A-Za-z}])`).test(own)) out.add(k)
     if (coefficients(r).some((c) => new RegExp(String.raw`(?<![A-Za-z_@{])${c.replace(/[{}]/g, (b) => `\\${b}`)}_`).test(own))) out.add(k)

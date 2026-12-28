@@ -73,12 +73,18 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<(
             }
             let f = polynomial(&args[0], sheet)?;
             let x = main_letter(&[&f], letter.as_deref())?;
-            (discriminant_of(&f, &x)?, x)
+            let d = discriminant_of(&f, &x)?;
+            crate::views::singular::discriminant(line, &f.names, &x, &f.p, &d.p, false);
+            (d, x)
         } else {
             let parts = split(&args[0], |c| c == ';');
             let (Some(f), Some(g)) = (parts.first(), parts.get(1)) else { return Err("終結式は Res(f, g) の形で、多項式を 2 つ書いてください".into()) };
             let (f, g) = (polynomial(f, sheet)?, polynomial(g, sheet)?);
             let x = main_letter(&[&f, &g], parts.get(2).copied())?;
+            // Res_x(f, f_x) は、判別式の定義の式
+            if let Some(d) = f.names.iter().position(|n| *n == x).filter(|k| crate::views::singular::partial(&f.p, *k) == g.over(&f.names) && together(&[&f, &g]) == f.names).and_then(|_| discriminant_of(&f, &x).ok()) {
+                crate::views::singular::discriminant(line, &f.names, &x, &f.p, &d.p, true);
+            }
             (resultant_of(&f, &g, &x)?, x)
         };
         hit = true;
@@ -134,9 +140,33 @@ struct Polynomial {
     p: MPoly,
 }
 
+/// 2 変数以上の関数の名前だけの $f$・$f(x,s)$ と、偏微分 $f_x$・1 変数の関数の導関数 $f'$
+fn slope(t: &str, sheet: &Sheet) -> Option<Polynomial> {
+    let partial = |p: Polynomial, x: &str| -> Option<Polynomial> {
+        let at = p.names.iter().position(|n| n == x)?;
+        Some(Polynomial { p: crate::views::singular::partial(&p.p, at), names: p.names })
+    };
+    if let Some((head, tail)) = t.split_once('\'') {
+        let name = head.trim();
+        let (x, _) = function(name, sheet)?;
+        let tail = tail.replace(' ', "");
+        return if tail.is_empty() || tail == format!("({x})") { partial(polynomial(&format!("{name}({x})"), sheet).ok()?, &x) } else { None };
+    }
+    let lines = sheet.lines.iter().map(String::as_str);
+    let (body, x) = crate::views::singular::named(t, lines)?;
+    let p = Polynomial::of(&crate::parser::parse(&body).ok()?)?;
+    match x {
+        Some(x) => partial(p, &x),
+        None => Some(p),
+    }
+}
+
 /// 文から多項式を読む。$f$・$f(x)$ は、一覧の関数の右辺
 fn polynomial(text: &str, sheet: &Sheet) -> Result<Polynomial, String> {
     let t = bare(text);
+    if let Some(p) = slope(t, sheet) {
+        return Ok(p);
+    }
     let called = t.split_once('(').filter(|(_, r)| r.ends_with(')'));
     let (name, arg) = called.map_or((t, None), |(n, r)| (n.trim(), Some(r[..r.len() - 1].trim())));
     let refuse = || format!("{} は、多項式ではありません（終結式・判別式は、多項式のときだけ決まります）", t.replace("^(2)", "²").replace("^(3)", "³"));
@@ -245,7 +275,7 @@ impl Polynomial {
 }
 
 /// 式を展開する。多項式でなければ None
-fn expanded(e: &Expr, names: &[String]) -> Option<MPoly> {
+pub(crate) fn expanded(e: &Expr, names: &[String]) -> Option<MPoly> {
     let n = names.len();
     let sub = |e: &Expr| expanded(e, names);
     match e {
