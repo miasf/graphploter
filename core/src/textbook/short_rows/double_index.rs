@@ -741,18 +741,20 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     if !page.lines.iter().any(|l| l.contains('=') && (l.contains("_(") || l.contains('(')) && l.contains(',')) {
         return Ok(Edit::default());
     }
-    let all: Vec<Piece> = page.lines.iter().flat_map(|l| read_line(l)).collect();
+    // 画面からは、自分の行が定義の並びにも入って 2 度来る
+    let mut seen = std::collections::HashSet::new();
+    let all: Vec<Piece> = page.lines.iter().filter(|l| seen.insert(l.as_str())).flat_map(|l| read_line(l)).collect();
     let mut names: Vec<String> = Vec::new();
     for p in &all {
         if !names.contains(&p.name) && !page.params.contains_key(&p.name) {
             names.push(p.name.clone());
         }
     }
-    // もう式で決めた関数 C(n,k)=n!/(k!(n-k)!) の、C(n,k)=C(n,n-k) は主張
+    // 初めの値の行が無く、式で決めた行 C(n,k)=n!/(k!(n-k)!) があれば、C(n,k)=C(n-1,k-1)+C(n-1,k) は主張（行の順は、画面では決まらない）
     names.retain(|n| {
-        let own = |p: &&Piece| p.name == *n && matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b);
-        let first = all.iter().find(own);
-        !first.is_some_and(|p| p.conds.is_empty() && p.slots.iter().all(|s| matches!(s, Slot::Letter(_, 0))) && !p.right.trim_start().starts_with("@cases") && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n))))
+        let own = || all.iter().filter(|p| p.name == *n);
+        let closed = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, 0), Slot::Letter(b, 0)] if a != b) && p.conds.is_empty() && !p.right.trim_start().starts_with("@cases") && !Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
+        !own().any(closed) || own().any(|p| p.slots.iter().any(|s| matches!(s, Slot::Fixed(_))))
     });
     let known = names.clone();
     // 番号が 2 つとも決まった行のうち、漸化式から出る値の行は、初めの値でなく等式の文
@@ -809,12 +811,14 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
         if let Some((_, new)) = grids.iter().find(|g| g.0 == line) {
-            if new.len() == 1 && new[0].replace(' ', "") == line.replace(' ', "") {
+            // 角の行 c(0,0)=1 を足した初めの値の行も、読むのは自分の行（1 行に並べた式は、初めの漸化式）
+            let own = if new.len() == 2 && all.iter().filter(|p| p.line == line).count() == 1 { &new[1] } else { &new[0] };
+            if own.replace(' ', "") == line.replace(' ', "") {
                 continue;
             }
             let mut told = Told::default();
-            told.uses(only.iter().filter(|t| new.iter().any(|n| n.contains(&format!("{}(", written(&t.name))))).map(|t| t.name.clone()).filter(|n| !new[0].starts_with(&format!("{}(", written(n)))));
-            edit.rows.push((r, new[0].clone(), told));
+            told.uses(only.iter().filter(|t| new.iter().any(|n| n.contains(&format!("{}(", written(&t.name))))).map(|t| t.name.clone()).filter(|n| !own.starts_with(&format!("{}(", written(n)))));
+            edit.rows.push((r, own.clone(), told));
             continue;
         }
         if let Some(p) = all.iter().find(|p| p.line == line && plain.contains(&p.name)).filter(|p| !claims.iter().any(|c| c.line == p.line)) {

@@ -49,8 +49,19 @@ check('a*b の行', shortRowsFor(more, 2), [])
 check('a の積分の行', shortRowsFor(more, 4), [3])
 check('b の積分の行', shortRowsFor(more, 5), [])
 
-if (failed) {
-  console.error(`${failed} 件の失敗`)
-  process.exit(1)
-}
+// 座標と同じ字の並び: 番号の付いた項・変換で使う行と、それで決めた名前を使う行へ
+const lists = ['x=(0,1,0,0)', '{hat_x}_(k)= @sum(n,0,3) x_(n)e^(-2 pi ikn/4)', '{hat_x}_1', '{dft} (x)', 'y=x^(2)', 'x=(cos(t),sin(t))', 'a_1']
+check('x_n を使う行', shortRowsFor(lists, 1), [0])
+check('\\hat x_1 の行', shortRowsFor(lists, 2), [0])
+check('dft(x) の行', shortRowsFor(lists, 3), [0])
+check('座標の x の行', shortRowsFor(lists, 4), [])
+check('曲線の成分は並びでない', isShortRow(lists[5]), false)
+check('a_1 の行', shortRowsFor(lists, 6), [])
+check('条件の行へ、積分の行', shortRowsFor(more, 3), [4])
+// ∀ を付けた漸化式
+const every = ['@forall(i∈ℤ∩[0,∞)) @forall(j∈ℤ∩[0,∞)) c_(i+1,j+1)=c_(i,j)+c_(i,j+1)', '@forall(i∈ℤ∩[0,∞)) c_(i,0)=1', 'c_(6,3)']
+check('∀ の付いた漸化式', shortRowsFor(every, 2), [0, 1])
+check('∀p,q の矢印', tight(latexToText(r`\forall p,q\ ((p\to q)\leftrightarrow(\neg p\lor q))`)), '@forall(p)@forall(q)(p⇒q)⇔(¬p∨q)')
+
+if (failed > 0) throw new Error(`${failed} 件の失敗`)
 console.log('propositionArrows: 全部通過')

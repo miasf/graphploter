@@ -461,6 +461,16 @@ fn judged(line: &str, page: &Page) -> Option<(String, Told)> {
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
+        // 積分の文字の条件の行 |a|<1（使う積分の行が一覧にあるときだけ）
+        if row.trim_start().starts_with("abs(") && !row.contains("@intset(") {
+            let own = Scan::new(row).map(|s| s.names()).unwrap_or_default();
+            if let ([a], true) = (own.as_slice(), row.contains(['<', '>'])) {
+                if page.free(a) && !matches!(a.as_str(), "x" | "y" | "z") && page.lines.iter().any(|l| l.contains("@intset(") && l.contains("; {d_") && Scan::new(l).is_some_and(|s| s.uses(a).next().is_some())) {
+                    edit.rows.push((r, answered(format!("{} の条件（この文字を使う積分の行が、この範囲で答えます）", shown(a)), "", None), Told::default()));
+                }
+            }
+            continue;
+        }
         let turned = if row.contains("@intset(") { in_z(row.trim()) } else { row.trim().to_string() };
         let line = turned.as_str();
         if line.contains("@intset(") && line.contains("{d_z}") {

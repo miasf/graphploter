@@ -54,9 +54,23 @@ pub(super) fn named(page: &Page, rows: &[String]) -> Result<Edit, String> {
     if lists.is_empty() {
         return Ok(edit);
     }
+    // 並びを決める行そのもの: 点や曲線として読めないときだけ、並びと答える
+    for (r, row) in rows.iter().enumerate() {
+        let Some((v, right)) = lists.iter().find(|(v, right)| row.trim().split_once('=').is_some_and(|(a, b)| a.trim() == *v && b.trim() == right.trim())) else { continue };
+        let space = crate::equation::Space::standard();
+        let read = page.with(row.trim(), |t| crate::views::look(t, page.params, &space, [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, ""));
+        if read.is_err() {
+            let n = size(v, page).unwrap_or(0);
+            edit.rows.push((r, super::answered(format!("数の並び {v}（{n} 個。{v}_1 のように番号を付けて使います。座標の {v} とは別）"), "", None), Told::default()));
+            let _ = right;
+        }
+    }
     // もとの字と、替えた字（x と y を同じ字にしない）
     let mut chosen: Vec<(&str, &str)> = Vec::new();
     for (r, row) in rows.iter().enumerate() {
+        if edit.rows.iter().any(|e| e.0 == r) {
+            continue;
+        }
         let mut line = row.trim().to_string();
         let mut told = Told::default();
         for (v, right) in &lists {

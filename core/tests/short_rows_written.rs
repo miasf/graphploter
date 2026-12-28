@@ -24,6 +24,17 @@ fn judged(list: &[(bool, &[&str])]) {
         })
         .collect();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+    // 画面は、どの行も読み、自分の行を定義の並びの終わりにもう 1 度渡す。どの行も答えが終わり、問いの行の答えは同じ
+    for (_, lines) in list {
+        for k in 0..lines.len() {
+            let mut twice = lines.to_vec();
+            twice.push(lines[k]);
+            let again = kind(&twice);
+            if k + 1 == lines.len() {
+                assert_eq!(again, kind(lines), "{lines:?}");
+            }
+        }
+    }
 }
 
 /// 決めた曲線の上の積分と、a の条件
@@ -303,4 +314,45 @@ fn what_is_missing() {
     assert!(k.starts_with("真か偽か決まりません") && k.contains("|a| = 2"), "{k}");
     // ⇒ の無い、並びの外の番号
     says(&["a=(1,3,7)", "@forall(k∈⦃1,2,3⦄) a_(k)<a_(k+1)"], &["3 個の並び", "4 番目"]);
+}
+
+/// 行を分けて打った一覧の、決める側の行の答え（問いの行だけでなく、どの行も画面に出る）
+#[test]
+fn rows_that_define() {
+    let says = |lines: &[&str], k: usize, words: &[&str]| {
+        let mut twice = lines.to_vec();
+        twice.push(lines[k]);
+        let got = kind(&twice);
+        assert!(words.iter().all(|w| got.contains(w)), "{:?}: {got}", lines[k]);
+    };
+    let pascal = ["c_(i+1,j+1)=c_(i,j)+c_(i,j+1)", "c_(i,0)=1", "c_(0,j)=0,j>=1", "c_(6,3)=20"];
+    says(&pascal, 0, &["c の定義", "端から埋めた表"]);
+    says(&pascal, 1, &["c(i,0) の定義"]);
+    says(&pascal, 2, &["c(0,j) の定義"]);
+    let list = ["x=(0,1,0,0)", "{hat_x}_(k)= @sum(n,0,3) x_(n)e^(-2 pi ikn/4)", "{hat_x}_1", "{dft} (x)=(1,-i,-1,i)", "{hat_x} =(1,-i,-1,i)"];
+    says(&list, 0, &["数の並び x（4 個"]);
+    says(&list, 1, &["(1, −i, −1, i)"]);
+    says(&list, 3, &["成り立つ（真）"]);
+    says(&list, 4, &["成り立つ（真）"]);
+    let ring = ["C= ⦃(x,y,z)∣abs(z)=2⦄", "abs(a)<1", "@intset(C; {d_z})(((1)/(z-a))) =2 pi i"];
+    says(&ring, 1, &["a の条件"]);
+    says(&ring, 2, &["成り立つ（真）"]);
+    // 式で決めた C(n,k) の漸化式は、行の順によらず主張
+    for lines in [["C(n,k)= nCr(n,k)", "C(n,k)=C(n-1,k-1)+C(n-1,k)"], ["C(n,k)=C(n-1,k-1)+C(n-1,k)", "C(n,k)= nCr(n,k)"]] {
+        let got = kind(&lines);
+        assert!(!got.contains("決まっていません"), "{got}");
+    }
+}
+
+/// 約束で決めた写像・関数を関数に写す行の組は、漸化式・作用素と読まない（今までの答え）
+#[test]
+fn other_rows_right() {
+    let rules = ["D(au+bv,w)=a D(u,w)+b D(v,w)", "D(u,v)=-D(v,u)", "D(e_1,e_2)=1", "D(Au,Av)= @det (A)D(u,v)"];
+    for (k, words) in [(0, "D の性質"), (1, "D の性質"), (2, "D の性質"), (3, "成り立つ（真）")] {
+        let got = Sheet::new(&rules).kind(k);
+        assert!(got.contains(words), "{}: {got}", rules[k]);
+    }
+    let maps = ["L(f)(x)= @lim(k,0) ((f(x+k)-f(x))/(k))", "J(f)(x)= @int(t,0,x)(f(t))", "p(x)= sin x", "J(L(p))(x)=p(x)-p(0)"];
+    assert!(Sheet::new(&maps).kind(3).starts_with("成り立つ（真）"));
+    assert!(Sheet::new(&maps).kind(0).contains("L(f)(x) の定義"));
 }

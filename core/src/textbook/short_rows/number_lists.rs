@@ -26,6 +26,11 @@ const MOST: usize = 2048;
 /// この段だけの関数の名前
 const CALLS: [&str; 7] = ["dft", "idft", "fft", "ifft", "convolved", "cyclic", "item"];
 
+thread_local! {
+    /// 値の組に直した行 `X=((3),…)` と、もとの行 `X=dft(x)` が使っていた名前
+    static MADE: std::cell::RefCell<Vec<(String, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[derive(Debug, Clone)]
 enum Val {
     Num(Term),
@@ -492,7 +497,8 @@ fn numeric(x: &[num_complex::Complex64], back: bool) -> Vec<num_complex::Complex
 /// 一覧の並びと、番号ごとの式
 fn calc<'a>(page: &'a Page<'a>) -> Option<Calc<'a>> {
     let mut c = Calc { page, lists: Vec::new(), series: Vec::new(), product: None, base: 1, used: Default::default(), notes: Default::default(), done: Default::default() };
-    // 同じ名前の行が 2 つあれば、先の行が定義（\hat x_k=\sum… の後の \hat x=(1,-i,-1,i) は、等式）
+    // 同じ名前の行が 2 つあれば、番号ごとの和の行が定義（\hat x_k=\sum… と \hat x=(1,-i,-1,i) の、後のほうは等式）。
+    // ただし、和をたどると自分に戻る逆変換の行 x_n=\frac1N\sum\hat x_k… は等式で、並び x=(…) が定義。行の順は、画面では決まらない
     let named = |l: &String| -> Option<String> {
         let (a, _) = l.split_once('=')?;
         crate::views::set_of_sets::name_of(a).or_else(|| match Scan::new(a.trim())? {
@@ -500,11 +506,33 @@ fn calc<'a>(page: &'a Page<'a>) -> Option<Calc<'a>> {
             _ => None,
         })
     };
+    let sums = |n: &str| -> Option<Vec<String>> {
+        page.lines.iter().filter(|m| m.contains("@sum") && named(m).as_deref() == Some(n) && m.split_once('=').is_some_and(|(a, _)| a.contains("_("))).find_map(|m| Scan::new(m.split_once('=')?.1).map(|s| s.names()))
+    };
+    let derived = |n: &str| {
+        let Some(mut open) = sums(n) else { return false };
+        let mut seen: Vec<String> = Vec::new();
+        while let Some(m) = open.pop() {
+            if m == n {
+                return false;
+            }
+            if !seen.contains(&m) {
+                // X=dft(x) のような行も
+                for l in page.lines.iter().filter(|l| named(l).as_deref() == Some(m.as_str())) {
+                    let before = MADE.with(|v| v.borrow().iter().rev().find(|x| x.0 == *l).map(|x| x.1.clone()));
+                    let own = l.split_once('=').filter(|(_, b)| tuple(b).is_none()).and_then(|(_, b)| Scan::new(b)).map(|s| s.names());
+                    open.extend(before.or(own).unwrap_or_default());
+                }
+                seen.push(m);
+            }
+        }
+        true
+    };
     let first = |n: &str, l: &String| page.lines.iter().find(|m| named(m).as_deref() == Some(n)) == Some(l);
     for l in &page.lines {
         let Some((a, b)) = l.split_once('=') else { continue };
         let (Some(n), Some(v)) = (crate::views::set_of_sets::name_of(a), tuple(b)) else { continue };
-        if c.lists.iter().any(|x| x.0 == n) || !first(&n, l) {
+        if c.lists.iter().any(|x| x.0 == n) || derived(&n) || !first(&n, l) && sums(&n).is_none() {
             continue;
         }
         let terms: Option<Vec<Term>> = v.iter().map(|t| {
@@ -749,6 +777,10 @@ fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
             edit.rows.push((r, answered(kind, tex, def), told));
             continue;
         }
+        // 並びを決める行そのもの b=(1,0,2) は、定義のまま
+        if line.split_once('=').is_some_and(|(a, b)| tuple(b).is_some() && crate::views::set_of_sets::name_of(a).is_some_and(|n| c.lists.iter().any(|l| l.0 == n) && page.lines.iter().find(|m| m.split_once('=').is_some_and(|(a, b)| tuple(b).is_some() && crate::views::set_of_sets::name_of(a).as_ref() == Some(&n))).is_some_and(|m| m == line))) {
+            continue;
+        }
         if !concerns(line) || line.contains(['⦃', '∣', '⇒', '⇔', '∧', '∨', '∈', '→']) || line.contains("@forall") {
             continue;
         }
@@ -794,11 +826,20 @@ fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if c.series.iter().any(|s| s.line == *l) || c.product.as_ref().is_some_and(|p| p.0 == *l) || rows.iter().any(|r| r.trim() == l) || !concerns(l) {
             continue;
         }
-        let Some((a, b)) = l.split_once('=') else { continue };
+        // 数を並べた \hat x=(1,-i,-1,i) は、もう値（番号ごとの式の行があれば、等式）
+        let Some((a, b)) = l.split_once('=').filter(|(_, b)| tuple(b).is_none()) else { continue };
         if let Ok((e, k)) = c.parse(b) {
             if let ([e], []) = (e.as_slice(), k.as_slice()) {
                 if let Ok(Val::List(v)) = c.value(e, &[]) {
-                    edit.lines.push((l.clone(), vec![format!("{}=({})", a.trim(), v.iter().map(|t| complex_rows::text(&complex_rows::neat(t))).collect::<Vec<_>>().join(","))]));
+                    let made = format!("{}=({})", a.trim(), v.iter().map(|t| complex_rows::text(&complex_rows::neat(t))).collect::<Vec<_>>().join(","));
+                    MADE.with(|v| {
+                        let mut v = v.borrow_mut();
+                        if v.len() >= 256 {
+                            v.remove(0);
+                        }
+                        v.push((made.clone(), Scan::new(b).map(|s| s.names()).unwrap_or_default()));
+                    });
+                    edit.lines.push((l.clone(), vec![made]));
                 }
             }
         }

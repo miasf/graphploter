@@ -58,9 +58,29 @@ impl Edit {
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
 const STEPS: &[Step] = &[double_index::read, differential::spelled, differential::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
 
+/// 直した一覧を読み直す回数の限り（直し方が毎回変わっても、ここで止まる）
+const AGAIN: usize = 24;
+
+thread_local! {
+    static DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// 直した一覧の読み直し `f`。その中の [`open`] は、重なった回数を数える
+pub(crate) fn again<T>(f: impl FnOnce() -> T) -> T {
+    struct Out;
+    impl Drop for Out {
+        fn drop(&mut self) {
+            DEPTH.with(|d| d.set(d.get() - 1));
+        }
+    }
+    DEPTH.with(|d| d.set(d.get() + 1));
+    let _out = Out;
+    f()
+}
+
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
-    if complex_rows::busy() {
+    if complex_rows::busy() || DEPTH.with(std::cell::Cell::get) > AGAIN {
         return Ok(None);
     }
     let mut now: Option<String> = None;
