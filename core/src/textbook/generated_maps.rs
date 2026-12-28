@@ -216,6 +216,21 @@ fn count(set: &str, p: Option<&str>, sheet: &Sheet, notes: &mut Vec<String>) -> 
     Some(Ok((orbit.len(), text.map(|t| format!("⦃{}⦄", t.join(","))))))
 }
 
+/// 群の行そのもの `G= @dot(r,s,q)`（生成元 3 つ以上）。3 つ以上の組は内積に無いので、初めの 2 つの行にして、群のことは注に書く
+fn generators(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let Some((head, right)) = line.split_once('=') else { return Ok(None) };
+    let Some(n) = name_of(head) else { return Ok(None) };
+    let inside = right.trim().strip_prefix("@dot").and_then(|r| r.trim().strip_prefix('(')?.strip_suffix(')'));
+    let names = inside.map(|i| split(i, |c| c == ',')).unwrap_or_default();
+    if names.len() < 3 {
+        return Ok(None);
+    }
+    let Some(g) = group(&n, sheet) else { return Ok(None) };
+    let g = g?;
+    notes.push(format!("⟨{}⟩ は、合成で増えなくなるまで並べて {} 個の元の群", g.names, g.maps.len()));
+    Ok(Some(format!("{}= @dot({},{})", head.trim(), names[0].trim(), names[1].trim())))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     if !sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(_, r)| r.trim().starts_with("@dot") || r.trim().starts_with("@gen"))) {
@@ -224,6 +239,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // 軌道・固定部分群の定義の行そのもの
     if line.split_once('=').is_some_and(|(h, r)| h.contains('(') && !h.contains("abs") && family(r).is_some()) {
         return Ok(None);
+    }
+    if let Some(first) = generators(line, sheet, notes)? {
+        return Ok(Some(first));
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let name = |k: usize| if let Some(Tok::Var(v)) = s.tok(k) { Some(v.as_str()) } else { None };

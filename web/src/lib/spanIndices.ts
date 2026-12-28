@@ -3,8 +3,8 @@
 
 import type { SpanBound, SpanRows, SpanSource } from './spanRows.ts'
 
-/** 番号を付けて媒介変数にできる文字（座標 x, y, z, w と e, i, d、もう読める t は除く） */
-const INDEXED = /(?<![\\A-Za-z])([abcf-hj-su-v])\s*_\s*(?:\{\s*(\d+)\s*\}|(\d))/g
+/** 番号を付けて媒介変数にできる文字（座標 x, y, z, w と e, i, d、もう読める t は除く）。前に文字が付いた ku_1 は積、\nu_1 のような命令の中は除く */
+const INDEXED = /(?<!\\[A-Za-z]*)([abcf-hj-su-v])\s*_\s*(?:\{\s*(\d+)\s*\}|(\d))/g
 /** u ∈ [−1,1]²・u ∈ [0,1] × [0,π] */
 const VECTOR = /^\s*([abcf-hj-su-v])\s*\\in(?![A-Za-z])([\s\S]*)$/
 const SPARE = 'ABCDEFGHIJKLMNOPQRSUVWabcfghjklmnopqrs'

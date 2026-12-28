@@ -25,6 +25,7 @@ import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
 import { FOUR_CUT, HIDDEN_SOLUTIONS, WHOLE_SWEEPS } from './samples/fourSections.ts'
 import { ANCHORS } from './samples/anchors.ts'
 import { COMPLEX_SHADOWS } from './samples/complexShadow.ts'
+import { BUILT, DECLARED, PASSED } from './samples/declared.ts'
 import { MEASURED, NUMBERED } from './samples/countable.ts'
 // 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
 import { GROUP as GROUP_SPECIAL } from './samples/special.ts'
@@ -1201,8 +1202,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: 'p_1=1', param: 'p1' },
           { latex: 'h(x)=\\sqrt{2}^{x}', options: { color: '#2d70b3' } },
           { latex: 'y=x', options: { color: '#888888' } },
-          { latex: 'p_{n+1}=h(p_n)', options: { visible: false } },
-          { latex: '\\operatorname{cobweb}\\left(p_1,14\\right)', options: { color: '#c74440', lineWidth: 3 } },
+          { latex: '\\operatorname{cobweb}\\left(h,p_1,14\\right)', options: { color: '#c74440', lineWidth: 3 } },
           { latex: '\\sqrt{2}^{\\sqrt{2}^{\\sqrt{2}^{\\cdots}}}', options: { color: '#388c46' } },
         ],
       },
@@ -2367,9 +2367,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: 'q=-0.5', param: 'q', options: { slider: { min: -1.2, max: 1.2, step: 0.05, complex: false, stack: false } } },
           { latex: 'h(x)=1+q(x-1)', options: { color: '#2d70b3' } },
           { latex: 'y=x', options: { color: '#888888' } },
-          { latex: 'j_{n+1}=h(j_n)', options: { visible: false } },
           { latex: 'J=12', param: 'J', options: { slider: { min: 1, max: 32, step: 1, stepExpr: '1', complex: false, stack: false } } },
-          { latex: '\\operatorname{cobweb}\\left(j_1,J\\right)', options: { color: '#c74440', lineWidth: 4 } },
+          { latex: '\\operatorname{cobweb}\\left(h,j_1,J\\right)', options: { color: '#c74440', lineWidth: 4 } },
         ],
       },
       {
@@ -3232,12 +3231,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         // 2 行目は足した行（比べる単位円）
-        label: '1 の 3 乗根 — (x + iy)³ − 1 = 0 の解は、単位円（灰色）の上に 120° ずつ並ぶ 3 点',
+        label: '1 の 3 乗根 — z³ = 1 の解は、単位円（灰色）の上に 120° ずつ並ぶ 3 点',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1.6 },
         items: [
-          { latex: String.raw`(x + iy)^3 - 1 = 0`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`z\in\mathbb C` },
+          { latex: 'z^3=1', options: { color: '#c74440', lineWidth: 4 } },
           { latex: 'x^2+y^2=1', options: { color: '#888888', lineWidth: 1.5 } },
         ],
       },
@@ -3245,7 +3245,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         label: 'eᶻ = z の解 — 実数の解は無いが、複素平面では共役の組が虚部およそ 2π おきに並び、上下へ無限に続く',
         flat: true,
         view: { dims: 3, half: 16, xy: [-6, 8, -16, 16] },
-        items: [{ latex: String.raw`e^{x + iy} - (x + iy) = 0`, options: { color: '#c74440', lineWidth: 4 } }],
+        items: [{ latex: String.raw`z\in\mathbb C` }, { latex: 'e^z=z', options: { color: '#c74440', lineWidth: 4 } }],
       },
       {
         label: '3 つの回る円の和 e^{it} + ½e^{3it} + ¼e^{−5it} — 大きい矢印の先に、3 倍の速さで回る矢印、その先に逆向きに 5 倍で回る矢印をつなぐと、先が紫の曲線を描く（▶ で時刻 s）。速さ 1, 3, −5 の差がどれも 2 の倍数なので、180° 回しても同じ形',
@@ -4325,6 +4325,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   HIDDEN_SOLUTIONS,
   WHOLE_SWEEPS,
   COMPLEX_SHADOWS,
+  DECLARED, BUILT, PASSED,
   ANCHORS,
   NUMBERED,
   MEASURED,
