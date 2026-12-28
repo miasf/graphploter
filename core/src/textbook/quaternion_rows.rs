@@ -153,8 +153,21 @@ impl Page<'_> {
             let exponential = s.tok(0) == Some(&Tok::Const(crate::parser::Constant::E));
             let sum = scalar && (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Plus | Tok::Minus))) || exponential;
             let polar = s.outside(|t| *t == Tok::Func(Func::Sin)) && s.outside(|t| *t == Tok::Func(Func::Cos));
-            let named = matches!(usual, "p" | "q") && (sum && (found.contains("j") || found.contains("i") || exponential) || polar || self.conjugated(n));
-            if self.mixed(r) || self.exponential(r) || units_ok && beyond && (named || found.len() > 1 && scalar && !s.outside(|t| *t == Tok::Comma)) {
+            // 足し算のどこかに、単位の無い項があるか（(i + j)/√2 は、ベクトルの書き方でもある）
+            let mut terms = vec![(false, false)];
+            for k in 0..s.len_tokens() {
+                match s.tok(k) {
+                    Some(Tok::Plus | Tok::Minus) => terms.push((false, false)),
+                    t => {
+                        let last = terms.len() - 1;
+                        terms[last].0 |= unit(t).is_some();
+                        terms[last].1 |= matches!(t, Some(Tok::Num(_) | Tok::Var(_) | Tok::Func(_)));
+                    }
+                }
+            }
+            let scalar_term = terms.iter().any(|t| !t.0 && t.1);
+            let named = matches!(usual, "p" | "q") && (sum && (scalar_term || exponential) && (found.contains("j") || found.contains("i") || exponential) || polar || self.conjugated(n));
+            if self.mixed(r) || self.exponential(r) || units_ok && beyond && (named || found.len() > 1 && scalar && scalar_term && !s.outside(|t| *t == Tok::Comma)) {
                 out.insert(n.clone());
             }
         }
@@ -187,6 +200,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let page = Page { lines: all, params };
     let mut names = page.quaternions();
     if names.is_empty() || crate::exterior::reads_units(&page.lines) {
+        return None;
+    }
+    // 決めていない p・q は、数か四元数か分からない（実数と読むと pq = qp が真になる）
+    let unknown = |l: &str| Scan::new(l).is_some_and(|s| s.names().iter().any(|v| matches!(v.trim_end_matches(|c: char| c.is_ascii_digit()), "p" | "q") && !names.contains(v) && !params.contains_key(v) && page.right(v).is_none()));
+    if rows.iter().any(|r| unknown(r)) {
         return None;
     }
     // p i p^{-1} は、文では円周率の pi と p に見える（\pi は、後ろに空白が付く）

@@ -146,6 +146,13 @@ fn squares(names: &[String]) -> String {
     format!("{}=1", names.iter().map(|n| format!("abs({n})^(2)")).collect::<Vec<_>>().join("+"))
 }
 
+/// 球面だけの行 $S^3$ の、座標の等式の文と注・要る次元。円周・球面（$S^1$・$S^2$）は、今までの図
+pub(super) fn alone(row: &str) -> Option<(String, String, usize)> {
+    let k = sphere(row.trim()).filter(|k| *k > 2 && !crate::expand::is_defined("S"))?;
+    let names: Vec<String> = (0..=k).map(|j| crate::views::written(&crate::equation::coord_name(j))).collect();
+    Some((format!("{}=1", names.iter().map(|n| format!("{n} ^(2)")).collect::<Vec<_>>().join("+")), format!("{k} 次元の球面 S{}（ℝ{} の中の、原点からの距離が 1 の点の全体）", raised(k), raised(k + 1)), k + 1))
+}
+
 /// 球面との等式・包含 $\{(z,w)\in\mathbb C^2\mid\lvert z\rvert^2+\lvert w\rvert^2=1\}=S^3$・$S^3\subset\mathbb R^4$ を、点を動かす文に
 fn compared(row: &str, page: &Page) -> Option<String> {
     if !row.contains("S^") || !page.open("S") {
@@ -199,9 +206,7 @@ fn sphere_row(row: &str, page: &Page) -> Option<Split> {
     }
     let named = |k: usize| NOTES.with(|n| n.borrow_mut().push(format!("{k} 次元の球面 S{}（ℝ{} の中の、原点からの距離が 1 の点の全体）", raised(k), raised(k + 1))));
     let Some((left, right)) = row.split_once('∈') else {
-        let k = sphere(row).filter(|k| *k > 2 && page.open("x"))?;
-        named(k);
-        return Some((Vec::new(), format!("{}=1", (1..=k + 1).map(|j| format!("x_{j} ^(2)")).collect::<Vec<_>>().join("+"))));
+        return None;
     };
     let k = sphere(right)?;
     let Some(parts) = tuple(left) else {

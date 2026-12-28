@@ -43,6 +43,15 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     if old.is_ok() {
         inline::notes().iter().chain(&crate::textbook::quaternion_rows::notes()).for_each(|n| crate::expand::add_note(n));
     }
+    if let (Err(e), Some((text, note, dims))) = (&old, inline::alone(source)) {
+        return match again(&text) {
+            Ok(p) => {
+                crate::expand::add_note(&note);
+                Ok(p)
+            }
+            Err(_) => Err(format!("{e}（次元を {dims} 以上にしてください。断面・影で見られます）")),
+        };
+    }
     if let Some(p) = definite::row(source, params, old.is_err(), again) {
         return p;
     }

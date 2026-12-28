@@ -17,7 +17,8 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         [_] => (whole.clone(), None),
         _ => return None,
     };
-    if !row.contains(['=', '<', '>', '≤', '≥']) || row.contains(['∈', '⦃', '⇒', '⇔', '∧', '∨', '¬', '∣', '@']) || !src.contains(['ℤ', 'ℕ', '⦃']) && own.is_none() {
+    // 不等式の族は、合わせると平面のほとんど全部になって番号が見えないので、今までどおり断る
+    if !row.contains('=') || row.contains(['<', '>', '≤', '≥', '∈', '⦃', '⇒', '⇔', '∧', '∨', '¬', '∣', '@']) || !src.contains(['ℤ', 'ℕ', '⦃']) && own.is_none() {
         return None;
     }
     let s = Scan::new(&row)?;

@@ -121,6 +121,10 @@ impl Page<'_> {
             // 前に半径を掛けた rB^(4)
             let Some(at) = t.find(head).filter(|_| self.open(letter)) else { continue };
             let (before, rest) = (&t[..at], &t[at + head.len()..]);
+            // D_(f) は不連続点の集合。番号だけの形は B_4 だけ
+            if !rest.contains('^') && (letter != "B" && letter != "bb_B" || !rest.trim_start_matches('_').chars().all(|c| c.is_ascii_digit())) {
+                continue;
+            }
             let (dim, radius) = exponent(rest)?;
             let front = if before.is_empty() { None } else { Some(before.trim_end_matches('*')) };
             let r = match (front, radius) {
@@ -322,11 +326,16 @@ fn command(c: &[char], at: usize, page: &Page) -> Option<(usize, Body)> {
     let close = matching(c, k)?;
     let inner: String = c[k + 1..close].iter().collect();
     let volume = name.eq_ignore_ascii_case("vol") || name == "volume";
+    // area・volume は、集合の測度の命令（views/measure.rs）。球面・立方体の記号だけをここで
+    let taken = matches!(name, "area" | "volume") && !squeezed(&inner).contains('^') || name == "area" && !squeezed(&inner).contains("S^");
+    if taken || matches!(name, "area" | "volume") && squeezed(&inner).contains('⦃') {
+        return None;
+    }
     let Some(body) = page.body(&inner, 4) else {
         // ほかの集合は、測度 μ の道に
         let t = squeezed(&inner);
         let named = page.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| squeezed(h) == t && r.contains('⦃')));
-        let measured = (volume || name.eq_ignore_ascii_case("area")) && size.is_none() && page.open("mu") && (t.starts_with('⦃') || named);
+        let measured = name.eq_ignore_ascii_case("vol") && size.is_none() && page.open("mu") && (t.starts_with('⦃') || named);
         return measured.then(|| (close + 1, Body { dim: String::new(), text: format!("mu ({inner})"), note: String::new(), radius: None }));
     };
     let area = name.eq_ignore_ascii_case("area");

@@ -181,6 +181,11 @@ fn polar_quaternions() {
     // p i p⁻¹ は、文では円周率の pi と p に見える
     judged(true, &["p=((i+j)/(sqrt(2)))", "pip^(-1)=j"]);
     judged(false, &["p=((i+j)/(sqrt(2)))", "pip^(-1)=i"]);
+    // 決めていない q は、実数とも四元数とも言えない（実数と読むと pq = qp が真になる）
+    for p in ["p=2i+3j", "p=cos theta + {vec_n} sin theta"] {
+        let k = kind(&[p, "pq=qp"]);
+        assert!(!k.contains("（真）"), "{p}: {k}");
+    }
     // z 軸のまわりの角 θ の回転
     let turn = ["{vec_n}=(0,0,1)", "q= cos ((theta)/(2))+ {vec_n} sin ((theta)/(2))", "{vec_v}=(1,0,0)"];
     judged(true, &[turn[0], turn[1], turn[2], "q {vec_v} q^(-1)=(cos theta,sin theta,0)"]);
@@ -389,6 +394,9 @@ fn volumes_in_n_dimensions() {
     judged(false, &["{vol} (⦃x∣(x∈ℝ^(4))∧(1<= @norm(x) <=2)⦄)=8 pi ^(2)"]);
     judged(true, &["{vol} (⦃(x,y)∣0<=x<=1, 0<=y<=x⦄)=((1)/(2))"]);
     has(&["{vol} (⦃x∣(x∈ℝ^(4))∧(@norm(x) >=1)⦄)"], "誤り");
+    // 不連続点の集合 D_(f)・集合の面積の命令は、今までどおり
+    has(&["f(x)=floor(x)", "{lambda} (D_(f))"], "z = f(x, y)");
+    assert!(!kind(&["{area}(⦃(x,y)∣x^2+4y^2<1⦄)"]).contains("面積で測りました"));
     // 自分で決めた vol は、その関数
     has(&["{vol} (r)=2r", "{vol} (3)"], "z = f(x, y)");
 }
