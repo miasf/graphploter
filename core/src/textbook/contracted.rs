@@ -559,7 +559,7 @@ fn elsewhere(name: &str, line: &str, sheet: &Sheet) -> bool {
 fn composition(line: &str, t: &Tables) -> bool {
     let Some(s) = Scan::new(line) else { return false };
     let head = (s.tok(1) == Some(&Tok::Sub) && s.tok(2) == Some(&Tok::LParen)).then(|| s.close(2)).flatten().filter(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq)));
-    let Some((end, f)) = head.and_then(|e| Some((e, found(&s, e + 2).filter(|f| matches!(f.head, Head::Best(_)) && f.open)?))) else { return false };
+    let Some((end, f)) = head.and_then(|e| Some((e, found(&s, e + 2).filter(|f| matches!(f.head, Head::Best(_)))?))) else { return false };
     let used: Vec<Vec<String>> = (f.end + 1..s.len_tokens()).filter_map(|k| entry(&s, k, t)).map(|e| e.0).collect();
     match (entries::plain_indices(&s, 3, end).as_deref(), used.as_slice()) {
         (Some([i, j]), [a, b]) => *a == [i.clone(), f.letter.clone()] && *b == [f.letter.clone(), j.clone()],
