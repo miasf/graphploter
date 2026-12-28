@@ -38,15 +38,21 @@ const alone = process.argv.includes('--alone')
 const compareOnly = process.argv.includes('--compare')
 const kinds = compareOnly ? [] : both ? [false, true] : [process.argv.includes('--nosimd')]
 
+// 公開の版は、関数を呼ぶ側へ埋め込む大きさの上限を下げる（LLVM の既定は opt-level = 3 で 275。めったに通らない所は既定と同じ 45 のまま）。
+// 2026-12-28: 55.9 → 50.8 MB・gzip 20.8 → 19.2 MB。計算の時間の差は測りの揺れの中で、結果はビットまで同じ（docs/perf/wasm-size.md）。
+// 上限が低くても埋め込みたい、何万回も呼ばれる小さな関数には、core の側で #[inline] を付ける（付けたものは 325 まで埋め込まれる）。
+// -Cllvm-args は LLVM の内側の名前なので、rustc を上げて「Unknown command line argument」と出たら、ここを空にすれば今までどおり組み立つ
+const SMALLER = fast ? '' : '-C llvm-args=-inline-threshold=100 -C llvm-args=-inlinecold-threshold=45'
+
 /** SIMD 版・SIMD 無し版の環境（RUSTFLAGS と置き場） */
 function envFor(nosimd) {
   const env = { ...process.env }
   if (nosimd) {
-    delete env.RUSTFLAGS
+    env.RUSTFLAGS = SMALLER
     // ビルドの置き場を分ける（RUSTFLAGS が違うビルドを同じ置き場で交互に作ると、毎回全部作り直しになる）
     env.CARGO_TARGET_DIR = path.join(core, 'target', 'nosimd')
   } else {
-    env.RUSTFLAGS = '-C target-feature=+simd128'
+    env.RUSTFLAGS = `-C target-feature=+simd128 ${SMALLER}`.trim()
   }
   return env
 }

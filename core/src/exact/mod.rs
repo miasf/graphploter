@@ -190,6 +190,8 @@ pub struct Converted {
     pub term: Term,
     pub decimal: bool,
     pub analytic: bool,
+    /// 解析の規則は、点の近くの高い精度の値と照らし合わせた多変数の極限だけ
+    pub matched: bool,
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）
     pub antiderivative: Option<(Term, String)>,
@@ -236,7 +238,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         }
         let notes = limit::take_notes();
         let nest_notes = nest::take_notes();
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes, matrix_notes: std::mem::take(&mut c.matrix_notes), matrix_function: c.matrix_function })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, matched: c.matched, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes, matrix_notes: std::mem::take(&mut c.matrix_notes), matrix_function: c.matrix_function })
     })
 }
 
@@ -629,7 +631,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         rep.outcome = Outcome::NotFound("実数の値になりません（実数の式で、途中の値が実数でない）".into());
         return rep;
     }
-    let tol = if c.analytic { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
+    let tol = if c.analytic || c.matched { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
     // 照らし合わせの相手（計画の 2.4 の 2）: 元の積分・∞ までの和・極限を、規則を使わずに高い精度の数値で計算した値（EX10）が
     // あればそれ（基準 10^{−30}）、無ければ今の f64 の道（基準 10^{−8}）。数値の道の無い記法（微分など）を含む式は f64 の道
     let hi = if c.analytic && !c.beyond_f64 && items.is_none() {
@@ -663,7 +665,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     };
     // 分数だけで直接計算できる式なら、f64 でなくその値と比べる（桁落ちする有限和・有理数の行列）
     let verdict = match verdict {
-        check::Check::Disagree { exact, other } if !c.analytic => match check::against_fractions(&t, source, params) {
+        check::Check::Disagree { exact, other } if !c.analytic && !c.matched => match check::against_fractions(&t, source, params) {
             Some(true) => {
                 rep.rules.push("分数の直接の計算と照らし合わせた");
                 check::Check::Agree
@@ -688,7 +690,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
                 // 高い精度の数値はもう試して出なかった（だから f64 の相手を使った）ので、推定はしない
                 return rep;
             }
-            rep.rules.push("四則と整数の関数だけなので、相手なしで採った");
+            rep.rules.push(if c.matched { "点の近くの高い精度の値と照らし合わせた" } else { "四則と整数の関数だけなので、相手なしで採った" });
         }
         check::Check::NoValue(e) => {
             rep.outcome = Outcome::NotFound(format!("値を確かめられません（{e}）"));

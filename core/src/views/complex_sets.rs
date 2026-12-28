@@ -17,7 +17,7 @@ mod condition;
 pub(crate) mod counted;
 mod region;
 pub(crate) mod statement;
-mod zeros;
+pub(crate) mod zeros;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -765,6 +765,11 @@ fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
         }
     }
     all.extend(inputs.iter().flat_map(|z| [re_name(z), im_name(z)]).map(|n| Formula::In(var(n), SetE::Numbers('ℝ'))));
+    // $\{\operatorname{Re}z\mid|z|=1\}$ の要素は、文字 1 つでも条件の点でなく、式の値（虚部は動く）
+    let point = match point {
+        Expr::Var(n) => Expr::Bin(BinOp::Add, Box::new(Expr::Num(0.0)), Box::new(var(n))),
+        p => p,
+    };
     match condition::real(&Formula::And(rest)) {
         Formula::True => {}
         Formula::And(v) => all.extend(v),
@@ -782,6 +787,11 @@ pub(crate) fn pair(a: &SetE, b: &SetE, params: &crate::eval::Params) -> Option<(
     }
     let ready = |s: &SetE| zeros::set(&plane(s), params);
     Some((ready(a), ready(b)))
+}
+
+/// 比べる 2 つの集合のどちらかが、見えている範囲の解だけを並べたものか（範囲の外の点を、反例にしない）
+pub(crate) fn only_in_view(a: &SetE, b: &SetE, params: &crate::eval::Params) -> bool {
+    [a, b].into_iter().any(|s| !matches!(s, SetE::Numbers(_)) && is_complex(s) && zeros::partial(&plane(s), params))
 }
 
 /// 式の中に書いたままの複素数の集合（$\lambda(\{z\in\mathbb C\mid\dots\})$ の引数）なら、平面の集合に直したもの
