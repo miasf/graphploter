@@ -164,6 +164,8 @@ pub(crate) struct Search<'a> {
     slopes: &'a Slopes,
     /// 残りの手間（区間の計算の回数）
     left: usize,
+    /// 動かせる座標（平面の上だけで探すときは 2 つ）
+    free: [bool; 3],
     /// 上限に当たって、決められなかった所がある
     pub unsure: bool,
 }
@@ -171,13 +173,16 @@ pub(crate) struct Search<'a> {
 /// 値の大きさに対する丸めの見積もり。これより小さい値は 0 とみなす
 pub(crate) const ROUND: f64 = 1e-13;
 
+/// 箱を半分ずつ分ける回数の上限（始めの大きさの 2¹⁵ 分の 1 まで。手間の上限のほうが先に来ることが多い）
+const LEVELS: i32 = 16;
+
 /// 片の付かなかった小さい箱
 pub(crate) type Leaf = (P3, P3);
 
 impl<'a> Search<'a> {
     /// `work` は命令の数の上限
     pub fn new(g: &'a Program, slopes: &'a Slopes, work: usize) -> Search<'a> {
-        Search { g, slopes, left: work / slopes.cost(), unsure: false }
+        Search { g, slopes, left: work / slopes.cost(), free: [true; 3], unsure: false }
     }
 
     /// 箱の中に、値の符号が 2 度変わる線が無いと示せない小さい箱（どの辺も `size` 以下）の列。
@@ -234,31 +239,96 @@ impl<'a> Search<'a> {
         self.thin(vec![off_grid(dom.lo, dom.hi, h)], h).into_iter().flat_map(|w| [(w.sides[0], norm(sub(w.sides[0], w.deep))), (w.sides[1], norm(sub(w.sides[1], w.deep)))]).collect()
     }
 
-    /// 細い形（どれかの座標の向きに、両側の面までが `size` より近い所）。`size` ごとの箱で始めて、片の付かない箱は 1/8 まで分ける。
+    /// 細い形（どれかの座標の向きに、両側の面までが `size` より近い所）。`size` ごとの箱で始めて、片の付かない箱は半分ずつ分ける。
     /// 太い形・交わる面・尖った先のまわりの箱は、分けるうちに片が付くか、両側の面が見つからない
     pub fn thin(&mut self, from: Vec<Leaf>, size: f64) -> Vec<Thin> {
+        self.free = [0, 1, 2].map(|a| from.iter().any(|(lo, hi)| hi[a] > lo[a]));
         let mut open = self.leaves(from, size);
         let mut found = Vec::new();
-        for deeper in 1..=4 {
+        for deeper in 1..=LEVELS {
             if open.is_empty() {
                 break;
             }
             let (thin, mixed, rest) = self.sort(&open, size);
             found.extend(thin);
-            if deeper == 4 {
-                // 1/8 マスまで分けても、反対の符号の点が無いとは言えない所（符号の混ざった箱は、尖った先・交わる所）
+            // 符号の混ざった箱が最後まで残るのは、尖った先・面の交わる所。そろった箱は、無いと示せるまで分ける
+            let mixed = if deeper < 4 { mixed } else { Vec::new() };
+            if deeper == LEVELS {
                 self.unsure |= !rest.is_empty();
                 break;
             }
             open = self.leaves(rest.into_iter().chain(mixed).collect(), size * 0.5f64.powi(deeper));
         }
-        found
+        self.slender(found, size)
+    }
+
+    /// 太い部分のすぐそば（尖った先・2 つの面が交わる線のまわり）を除く: 深い点から、まわりの `size` の箱のうち全部の角が同じ符号の箱まで、
+    /// まっすぐ同じ符号のまま行ければ、そこは格子から見えている形の一部
+    fn slender(&self, found: Vec<Thin>, size: f64) -> Vec<Thin> {
+        if found.is_empty() {
+            return found;
+        }
+        let free: Vec<usize> = self.free.iter().enumerate().filter(|(_, f)| **f).map(|(a, _)| a).collect();
+        let mut value = crate::system::values_of(self.g);
+        // まわりの 4 × 4 × 4 の点（平面の上では 6 × 6）
+        let wide = if free.len() == 3 { 4usize } else { 6 };
+        let grid = wide.pow(free.len() as u32);
+        let spot = |p: P3, k: usize, shift: f64| {
+            let mut q = p;
+            for (i, &a) in free.iter().enumerate() {
+                q[a] += size * ((k / wide.pow(i as u32) % wide) as f64 - 0.5 * (wide - 1) as f64 + shift);
+            }
+            q
+        };
+        let deep = value(&found.iter().map(|w| w.deep).collect::<Vec<_>>());
+        let mut fat: Vec<(usize, P3)> = Vec::new();
+        for (part, first) in found.chunks(4096).zip((0..).step_by(4096)) {
+            let pts: Vec<P3> = part.iter().flat_map(|w| (0..grid).map(move |k| (w.deep, k))).map(|(p, k)| spot(p, k, 0.0)).collect();
+            let v = value(&pts);
+            for j in 0..part.len() {
+                let same = |k: usize| v[j * grid + k] * deep[first + j] > 0.0;
+                for k in (0..grid).filter(|&k| (0..free.len()).all(|i| k / wide.pow(i as u32) % wide < wide - 1)) {
+                    let corner = |c: usize| (0..free.len()).map(|i| (c >> i & 1) * wide.pow(i as u32)).sum::<usize>();
+                    if (0..1 << free.len()).all(|c| same(k + corner(c))) {
+                        fat.push((first + j, spot(part[j].deep, k, 0.5)));
+                    }
+                }
+            }
+        }
+        const STEPS: usize = 24;
+        let line: Vec<P3> = fat.iter().flat_map(|&(j, q)| (1..=STEPS).map(move |s| (j, q, s))).map(|(j, q, s)| lerp(found[j].deep, q, s as f64 / STEPS as f64)).collect();
+        let v = value(&line);
+        let mut seen = vec![false; found.len()];
+        for (&(j, _), v) in fat.iter().zip(v.chunks_exact(STEPS)) {
+            seen[j] |= v.iter().all(|x| x * deep[j] > 0.0);
+        }
+        found.into_iter().zip(seen).filter(|(_, s)| !s).map(|(w, _)| w).collect()
     }
 
     /// 箱ごとに、細い形・角の符号がそろわず細い形も見つからない箱・片の付かなかった箱（0 に触れるだけと分かったものは除く）
     fn sort(&self, open: &[Leaf], size: f64) -> (Vec<Thin>, Vec<Leaf>, Vec<Leaf>) {
         let corners: Vec<P3> = open.iter().flat_map(|(lo, hi)| (0..8).map(move |k| [0, 1, 2].map(|a| if k >> a & 1 == 0 { lo[a] } else { hi[a] }))).collect();
         let v = crate::system::values_of(self.g)(&corners);
+        // 角の符号がそろわない箱の、角から外へ箱の半分・1 つ分だけ離れた点: 同じ符号なら、その側は太い（格子から見えている）
+        let across: Vec<usize> = (0..open.len()).filter(|&k| (0..8).any(|c| v[8 * k + c] > 0.0) && (0..8).any(|c| v[8 * k + c] < 0.0)).collect();
+        let outer: Vec<P3> = across
+            .iter()
+            .flat_map(|&k| (0..16).map(move |i| (k, i % 8, if i < 8 { 0.5 } else { 1.0 })))
+            .map(|(k, c, t)| {
+                let (lo, hi) = open[k];
+                [0, 1, 2].map(|a| corners[8 * k + c][a] + t * if c >> a & 1 == 0 { lo[a] - hi[a] } else { hi[a] - lo[a] })
+            })
+            .collect();
+        let w = crate::system::values_of(self.g)(&outer);
+        let mut fat = vec![[false; 2]; open.len()];
+        for (j, &k) in across.iter().enumerate() {
+            for c in 0..8 {
+                let x = v[8 * k + c];
+                if x * w[16 * j + c] > 0.0 && x * w[16 * j + 8 + c] > 0.0 {
+                    fat[k][(x > 0.0) as usize] = true;
+                }
+            }
+        }
         // 探す所と、箱の番号・角の符号がそろっているか・値の大きさ
         let (mut places, mut from) = (Vec::new(), Vec::new());
         for (k, (lo, hi)) in open.iter().enumerate() {
@@ -267,8 +337,9 @@ impl<'a> Search<'a> {
             // 丸めほどの値は、0 に触れているだけとみなす
             let has = |s: f64| v.iter().any(|&x| x.is_finite() && s * x > ROUND * big);
             let (plus, minus) = (has(1.0), has(-1.0));
+            // `sign` のまわりから探すのは、その逆の符号の深い点。逆の側が太ければ探さない
             for (sign, on) in [(1.0, plus), (-1.0, minus)] {
-                if on {
+                if on && !(plus && minus && fat[k][(sign < 0.0) as usize]) {
                     places.push(Place::of_box(*lo, *hi, sign));
                     from.push((k, plus && minus, big));
                 }
