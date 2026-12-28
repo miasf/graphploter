@@ -514,10 +514,15 @@ fn solved_set(set: &str, page: &Page) -> bool {
     point.starts_with('(') && cond.contains('=') && names(cond).iter().any(|n| map_of(page, n).is_some_and(|m| !m.complex()))
 }
 
-/// 戻る点の個数の式か（$\lvert\{q\mid\dots\}\rvert$・$\lvert F^{-1}(\dots)\rvert$・$\#F^{-1}(\dots)$）
-fn counting(body: &str) -> bool {
+/// 平面の写像に戻る点の個数の式か（$\lvert\{(u,v)\mid F(u,v)=\dots\}\rvert$・$\lvert F^{-1}(\dots)\rvert$・$\#F^{-1}(\dots)$）。
+/// 整数の条件などの個数 $c(n)=\lvert\{k\mid\dots\}\rvert$ は、今までの関数の定義のまま
+fn counting(page: &Page, body: &str) -> bool {
     let packed = tight(body);
-    (packed.starts_with("abs(⦃") || packed.starts_with("abs(") && packed.contains("^(-1)(") || packed.starts_with("{count}")) && packed.ends_with(')')
+    let Some(inside) = packed.strip_suffix(')') else { return false };
+    if let Some(set) = inside.strip_prefix("abs(").filter(|t| t.starts_with('⦃')) {
+        return solved_set(set, page);
+    }
+    (inside.starts_with("abs(") || inside.starts_with("{count}")) && inside.contains("^(-1)(") && names(inside).iter().any(|n| map_of(page, n).is_some())
 }
 
 /// `N(x,y) = |{(u,v) ∣ F(u,v) = (x,y)}|` の形の関数を、呼んだ所に開く
@@ -526,7 +531,7 @@ fn opened(page: &Page, line: &str) -> Option<String> {
     (0..s.len_tokens()).find_map(|k| {
         let (Tok::Var(n), Some(Tok::LParen)) = (s.tok(k)?, s.tok(k + 1)) else { return None };
         let (args, body) = page.function(n)?;
-        if !counting(&body) {
+        if !counting(page, &body) {
             return None;
         }
         let e = s.close(k + 1)?;
@@ -566,7 +571,7 @@ fn fibres(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     let Some(s) = Scan::new(&now) else { return Ok(None) };
     let last = s.len_tokens().saturating_sub(1);
     // 個数の関数を決める行そのもの
-    if let Some((n, args)) = crate::parser::definition_head(line).filter(|(n, a)| page.function(n).is_some_and(|f| f.0 == *a && counting(&f.1))) {
+    if let Some((n, args)) = crate::parser::definition_head(line).filter(|(n, a)| page.function(n).is_some_and(|f| f.0 == *a && counting(page, &f.1))) {
         let kind = format!("{0}({1}) の定義（戻る点の個数）。{0} に点を入れた行で、異なる点を数えます", crate::expand::screen_name(&n), args.join(", "));
         return Ok(Some((said(kind, String::new()), told(Vec::new()))));
     }
@@ -963,7 +968,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         // 写像を使う行だけ: 名前のどれかが、平面の写像か、個数の関数
         let has = |w: &str| line.contains(w);
         let near = has("@diff(") || has("∂") || has("_(") || has("^(-1)") || has("abs") || has("{count}") || has("@intset") || has("rea") || has("lambda") || has("∈") || has("∉") || has("=") || has("(");
-        let defines = |line: &str| crate::parser::definition_head(line).is_some_and(|(n, a)| page.function(&n).is_some_and(|f| f.0 == a && !counting(&f.1)));
+        let defines = |line: &str| crate::parser::definition_head(line).is_some_and(|(n, a)| page.function(&n).is_some_and(|f| f.0 == a && !counting(page, &f.1)));
         if !near || line.is_empty() || defines(line) && image_name(page, line).is_none() {
             continue;
         }

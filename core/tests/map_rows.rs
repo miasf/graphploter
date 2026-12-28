@@ -193,6 +193,10 @@ fn an_image_equals_a_set() {
 /// 今まで正しく答えていた行は、そのまま
 #[test]
 fn other_rows_are_untouched() {
+    // 個数の関数の定義の行は、グラフのまま（戻る点の個数の定義と取り違えない）
+    let row = "c(n)=abs(⦃k∣(k∈ℤ)∧(1<=k<=n)⦄)";
+    let kind = Sets::new().def(row).read(row).unwrap();
+    assert!(!kind.contains("戻る点"), "{kind}");
     check(&[
         (MIX, "(@diff({bar_z}) f)", "=\\frac{1}{2}"),
         (MIX, "(@diff({bar_z}) f) =((1)/(2))( @diff(x) f +i @diff(y) f )", "真"),
@@ -202,6 +206,8 @@ fn other_rows_are_untouched() {
         (TWO, "@det DF(u,v)=4uv+1", "偽"),
         ("f(x,y)=x^(2) y", "( @diff(x) + @diff(y) )f=2x y+x^(2)", "真"),
         ("f(x)=x^(2)", "abs(f(-3))", "~9"),
+        // 整数の条件の個数の関数は、戻る点の個数ではない
+        ("c(n)=abs(⦃k∣(k∈ℤ)∧(1<=k<=n)⦄)", "c(5)", "~5"),
         ("D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "@intset((x,y),(x,y)∈D; {d_A})(1)", "=\\pi"),
         ("f(z)=z^(3)", "abs( ⦃z∣(z∈ℂ)∧(f(z)=1)⦄ )=3", "真"),
     ]);
