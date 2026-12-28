@@ -778,10 +778,15 @@ fn bound_names(point: &Expr, cond: &Formula, elements: &[String]) -> (Vec<String
     let bound = crate::bound::names(point, cond, &crate::expand::is_slider);
     let coordinate = |n: &String| crate::equation::coord_index(crate::bound::shown(n)).is_some();
     let any_coordinate = elements.iter().any(coordinate);
-    // 条件に出てこない名前は、ほかに束縛の名前があれば外の名前（{an ∣ n ∈ ℤ} の a。値が無ければ、a が決まっていないと言う）
+    // 条件に出てこない名前は、ほかに束縛の名前があれば外の名前（{an ∣ n ∈ ℤ} の a。値が無ければ、a が決まっていないと言う）。
+    // 組の成分の名前 {(c, d) ∣ 1 ≤ c} の d は、束縛
     let mut said = Vec::new();
     cond.collect_vars(&mut said);
-    let outside = |n: &String| !said.contains(n) && elements.iter().any(|m| bound.contains(m));
+    let component = |n: &String| match point {
+        Expr::Tuple(p) => p.iter().any(|e| matches!(e, Expr::Var(v) if v == n)),
+        _ => false,
+    };
+    let outside = |n: &String| !component(n) && !said.contains(n) && elements.iter().any(|m| bound.contains(m));
     // スライダー・定義か、座標と並ぶ名前（{(a, y) ∣ …} の a）は外の名前
     let free = |n: &String| crate::belongs::is_quantified(n) || !bound.contains(n) && (any_coordinate || outside(n) || crate::expand::is_slider(n) || crate::expand::is_defined(n));
     let names: Vec<String> = elements.iter().filter(|n| !free(n)).cloned().collect();
