@@ -4,7 +4,8 @@
 //! 命令の名前は要らない。`y_(t)=…` の右辺を足し算と Σ でほどき、番号に $t$ を使う $u_{t-d}$ の数を次数、$d$ を遅れと読む
 //! （$H$ の名前・入れ子の形・Σ の範囲は何でもよい。$y$ 自身を使う漸化式は、ここでは扱わない）。
 //!
-//! 過去が無い所の決め方: 点の並び $u=[u_1,u_2,\dots]$ の、1 番目より前は 0。並びの終わりより後の時刻は値なし。
+//! 過去が無い所の決め方: 並び $u=[u_1,u_2,\dots]$ の、1 番目より前は 0。並びの終わりより後の時刻は値なし。
+//! 式の中では `@pastof(u,t-i)`（[`past`]。`textbook/iterated.rs` が、並びの名前 u を使う `y_(t)=…u_(t-i)…` の行に付ける）。
 
 use std::collections::BTreeMap;
 
@@ -20,7 +21,29 @@ use crate::scene::{CellIndex, CellStyle, Cells, Layer, Role, Scene, BREAK, P3};
 pub(crate) fn mentioned(source: &str) -> bool {
     let Some((left, right)) = source.split_once('=') else { return false };
     let Some(letter) = left.trim().strip_suffix(')').and_then(|l| l.split_once("_(")).map(|l| l.1) else { return false };
-    letter.chars().all(char::is_alphabetic) && right.contains("@sum(") && right.contains(&format!("_({letter}-"))
+    letter.chars().all(char::is_alphabetic) && right.contains("@sum(") && (right.contains(&format!("_({letter}-")) || right.contains("@pastof("))
+}
+
+/// 並びの項。1 番目より前は 0
+pub(crate) const PAST: &str = "pastof";
+
+pub(crate) fn past(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    let [of, index] = args else { return Err("内部エラー: 並びの項の形".into()) };
+    let at = x.scalar(index)?;
+    let at = x.constant_value(&at).filter(|v| v.im == 0.0 && v.re.fract() == 0.0).map(|v| v.re);
+    if at.is_some_and(|k| k < 1.0) {
+        return Ok(Val::S(Expr::Num(0.0)));
+    }
+    match (of, at) {
+        // 座標と同じ字の並び x=[1,2,3] は、名前でなく並びのまま届く
+        (Expr::List(items, _), Some(k)) => match items.get(k as usize - 1) {
+            Some(e) => x.val(e),
+            None => Err(format!("入力は {} 個の並びなので、{k} 番目はありません", items.len())),
+        },
+        (Expr::List(..), None) => Err("入力の並びの番号が、整数に決まりません".into()),
+        (Expr::Var(name), _) => x.val(&Expr::Index { name: name.clone(), index: Box::new(index.clone()) }),
+        _ => Err("内部エラー: 並びの項の形".into()),
+    }
 }
 
 /// 1 つの組: 遅れの並び・係数を掛けた積の命令（変数は入力の値）
@@ -111,10 +134,29 @@ fn read(row: &Row) -> Option<Lagged> {
         opened(&mut x, s, p, &mut all)?;
     }
     let mut out = Lagged { name: name.clone(), letter: letter.clone(), cells: Vec::new(), series: BTreeMap::new() };
+    // 名前でなく、並びのまま書いた入力（名前は #0・#1）
+    let lists = std::cell::RefCell::new(Vec::<Expr>::new());
     for (sign, e) in all {
         // u_(t-d) を、変数に替える
         let found = std::cell::RefCell::new(Vec::<(String, Expr)>::new());
         let held = e.rewrite(&|e| match e {
+            Expr::Op { op, args } if op == PAST => {
+                let [of, index] = args.as_slice() else { return None };
+                let name = match of {
+                    Expr::Var(name) => name.clone(),
+                    of => {
+                        let mut l = lists.borrow_mut();
+                        let k = l.iter().position(|o| o == of).unwrap_or_else(|| {
+                            l.push(of.clone());
+                            l.len() - 1
+                        });
+                        format!("#{k}")
+                    }
+                };
+                let mut f = found.borrow_mut();
+                f.push((name, index.clone()));
+                Some(Expr::Var(format!("#lag{}", f.len() - 1)))
+            }
             Expr::Index { name, index } if index.uses_var(letter) => {
                 let mut f = found.borrow_mut();
                 f.push((name.clone(), (**index).clone()));
@@ -144,7 +186,8 @@ fn read(row: &Row) -> Option<Lagged> {
         out.cells.push(Cell { lags: inputs.iter().map(|i| i.1).collect(), inputs, prog });
     }
     for u in out.cells.iter().flat_map(|c| &c.inputs).map(|i| i.0.clone()).collect::<std::collections::BTreeSet<_>>() {
-        let list = match x.val(&Expr::Var(u.clone())) {
+        let of = u.strip_prefix('#').and_then(|k| lists.borrow().get(k.parse::<usize>().ok()?).cloned()).unwrap_or(Expr::Var(u.clone()));
+        let list = match x.val(&of) {
             Ok(Val::S(Expr::List(items, _))) => Some(items),
             Ok(Val::S(Expr::Tuple(items))) => Some(items),
             _ => None,
@@ -202,17 +245,40 @@ impl Lagged {
         self.cells.iter().map(|c| c.lags.len()).max().unwrap_or(0)
     }
 
-    /// 時刻の範囲（入力が並びなら 1 から終わりまで。式なら図の横の範囲）
+    /// 時刻の範囲（入力が並びなら 1 から、要る入力が全部ある終わりまで。式なら図の横の範囲）
     fn times(&self, row: &Row) -> Vec<i64> {
         let long = self.series.values().filter_map(|s| if let Series::List(v) = s { Some(v.len() as i64) } else { None }).min();
         match long {
-            Some(n) => (1..=n).collect(),
+            Some(n) => (1..=n + self.cells.iter().flat_map(|c| &c.inputs).map(|i| i.1).min().unwrap_or(0).max(0)).collect(),
             None => ((row.view[0].ceil() as i64).max(1)..=(row.view[1].floor() as i64).min(100_000)).collect(),
         }
     }
 }
 
+/// 組の値を求めずに、式の形だけで遅れの積の行かを見る（閉じている行の計算を増やさない）
+fn shaped(row: &Row) -> bool {
+    let Ok(chains) = crate::parser::parse_system_with(row.source, &crate::expand::names()) else { return false };
+    let [chain] = chains.as_slice() else { return false };
+    let [Expr::Index { name, index }, body] = chain.exprs.as_slice() else { return false };
+    let Expr::Var(letter) = &**index else { return false };
+    let (late, own) = (std::cell::Cell::new(false), std::cell::Cell::new(row.params.contains_key(letter)));
+    body.rewrite(&|e| {
+        match e {
+            Expr::Index { name: u, .. } if u == name => own.set(true),
+            Expr::Index { index, .. } if index.uses_var(letter) => late.set(true),
+            Expr::Op { op, .. } if op == PAST => late.set(true),
+            Expr::Binder { op, .. } if op != "sum" => own.set(true),
+            _ => {}
+        }
+        None
+    });
+    late.get() && !own.get()
+}
+
 pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
+    if !super::opened(row) {
+        return Ok(shaped(row).then(|| Scene::new("遅れの積")));
+    }
     let Some(mut f) = read(row) else { return Ok(None) };
     let top = f.degree();
     let n = order(row, top.min(2)).min(top);
@@ -271,7 +337,7 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
             let names: Vec<String> = s.iter().enumerate().filter(|(k, _)| f.cells.iter().any(|c| c.lags.len() == *k)).map(|(k, v)| format!("{k} 次 {}", even(*v))).collect();
             out.note(format!("{y}({now}) = {} = {}", even(s.iter().sum()), names.join(" ＋ ")));
         }
-        None => out.note(format!("{y}({now}) は値なし（入力 {} が、その時刻まで決まっていません）", f.series.keys().cloned().collect::<Vec<_>>().join("・"))),
+        None => out.note(format!("{y}({now}) は値なし（入力が、その時刻まで決まっていません）")),
     }
     out.note(match f.series.values().any(|s| matches!(s, Series::List(_))) {
         true => format!("過去が無い所の決め方: 並びの 1 番目より前の入力は 0（{t} の始めの方では、その組は効きません）"),

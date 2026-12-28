@@ -62,20 +62,51 @@ fn vector(e: &Expr) -> Vec<Expr> {
     }
 }
 
-/// 関数の定義の行 `X(t)=(…),0<=t<=2` に書いた範囲
-fn written_range(x: &mut Expander, name: &str) -> Option<(Expr, Expr)> {
-    let lines: Vec<String> = x.defs.views.lines().iter().map(|l| l.to_string()).collect();
-    let line = lines.iter().find(|l| super::super::unwritten(l.split('(').next().unwrap_or("").trim()) == name && l.contains('='))?;
-    let letter = line.split_once('(')?.1.split_once(')')?.0.trim().to_string();
-    let parts = super::super::split_args(line)?;
-    let last = &parts.get(1..)?.last()?.text;
-    let ends: Vec<&str> = last.split(['<', '≤']).map(|t| t.trim_start_matches('=').trim()).collect();
-    let [lo, mid, hi] = ends.as_slice() else { return None };
-    if *mid != letter {
-        return None;
+/// 関数の定義の行 `X(t)=(…),0<=t<=2`: 文字・右辺の文・範囲の文
+fn written_curve(x: &Expander, name: &str) -> Option<(String, String, Option<(String, String)>)> {
+    x.defs.views.lines().iter().find_map(|line| {
+        let (left, right) = line.split_once('=')?;
+        let (head, letter) = left.trim().strip_suffix(')')?.split_once('(')?;
+        let letter = letter.trim();
+        if super::super::unwritten(head.trim()) != name || letter.is_empty() || !letter.chars().all(char::is_alphabetic) {
+            return None;
+        }
+        let parts = super::super::split_args(right)?;
+        let (body, more) = parts.split_first()?;
+        let range = more.last().and_then(|p| {
+            let ends: Vec<&str> = p.text.split(['<', '≤']).map(|t| t.trim_start_matches('=').trim()).collect();
+            match ends.as_slice() {
+                [lo, mid, hi] if *mid == letter => Some((lo.to_string(), hi.to_string())),
+                _ => None,
+            }
+        });
+        Some((letter.to_string(), body.text.clone(), range))
+    })
+}
+
+fn unit() -> (Expr, Expr) {
+    (Expr::Num(0.0), Expr::Num(1.0))
+}
+
+/// 名前だけの X が、行 `X(t)=…` で決めた関数のとき（座標と同じ字の `x(t)=t^2` も、範囲つきの曲線の行も）
+fn curve(x: &mut Expander, name: &str) -> Option<Path> {
+    let made = written_curve(x, name);
+    let read = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).ok();
+    let ends = match made.as_ref().and_then(|m| m.2.clone()) {
+        Some((lo, hi)) => {
+            let (lo, hi) = (read(&lo)?, read(&hi)?);
+            (x.scalar(&lo).ok()?, x.scalar(&hi).ok()?)
+        }
+        None => unit(),
+    };
+    if let Ok(Val::Fn { arity: 1, body }) = x.val(&Expr::Var(name.into())) {
+        return Some(Path::Curve { parts: vector(&body), ends });
     }
-    let mut read = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).ok().and_then(|e| x.scalar(&e).ok());
-    Some((read(lo)?, read(hi)?))
+    let (letter, body, _) = made?;
+    let e = read(&body)?.substitute(&|n| (n == letter).then(|| Expr::Var(TIME.into())));
+    let Val::S(v) = x.val(&e).ok()? else { return None };
+    crate::expand::note_used(name);
+    (!matches!(v, Expr::List(..))).then(|| Path::Curve { parts: vector(&v), ends })
 }
 
 /// 式の道
@@ -83,9 +114,8 @@ pub(crate) fn path(x: &mut Expander, e: &Expr) -> Result<Path, String> {
     // 名前だけの X が、関数 X(t) のとき
     if let Expr::Var(name) = e {
         if !x.params.contains_key(name) {
-            if let Ok(Val::Fn { arity: 1, body }) = x.val(e) {
-                let ends = written_range(x, name).unwrap_or((Expr::Num(0.0), Expr::Num(1.0)));
-                return Ok(Path::Curve { parts: vector(&body), ends });
+            if let Some(p) = curve(x, name) {
+                return Ok(p);
             }
         }
     }
@@ -93,7 +123,7 @@ pub(crate) fn path(x: &mut Expander, e: &Expr) -> Result<Path, String> {
         Val::S(Expr::List(items, _)) => items,
         // 行列は、行ごとに 1 つの点
         Val::S(Expr::Matrix { cols, items, .. }) if cols > 1 => items.chunks(cols).map(|r| Expr::Tuple(r.to_vec())).collect(),
-        Val::Fn { arity: 1, body } => return Ok(Path::Curve { parts: vector(&body), ends: (Expr::Num(0.0), Expr::Num(1.0)) }),
+        Val::Fn { arity: 1, body } => return Ok(Path::Curve { parts: vector(&body), ends: unit() }),
         _ => return Err(NEEDS_PATH.into()),
     };
     let points: Vec<Vec<Expr>> = list.iter().map(vector).collect();

@@ -651,6 +651,16 @@ impl<'a> Converter<'a> {
         if crate::views::histories::paths::is_name(op) {
             return crate::views::histories::paths::exact(self, op, args);
         }
+        // 並びの 1 番目より前を 0 とした項（views/histories/lags.rs）
+        if let (crate::views::histories::lags::PAST, [of, index]) = (op, args) {
+            let k = i64::try_from(&self.integer(index, "並びの番号")?).unwrap_or(i64::MAX);
+            return match of {
+                _ if k < 1 => Ok(Term::zero()),
+                Expr::Var(name) => self.term(&Expr::Index { name: name.clone(), index: Box::new(index.clone()) }),
+                Expr::List(items, _) => self.term(items.get(k as usize - 1).ok_or_else(|| Stop::NotFound("入力の並びより後の番号です".into()))?),
+                _ => Err(Stop::NotFound("並びの項の形が違います".into())),
+            };
+        }
         // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
         if crate::views::elimination::values::is_name(op) {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;

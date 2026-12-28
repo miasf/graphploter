@@ -107,6 +107,12 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
         Show::Sum => format!("{n} 次まで足した和"),
         Show::Rest => format!("元の値 − {n} 次まで足した和"),
     };
+    // 収束しない無限個の和には値が無い。有限個の和と逆行列は、展開の図で見られる
+    if let (Kind::Power { told, .. }, true) = (&kind, row.source.starts_with("@sum(") && !super::opened(row)) {
+        if !told.inside {
+            return Ok(Some(Scene { problem: Some(format!("この無限個の和には値がありません。{}", told.text.replace('A', "M"))), ..Scene::new("行列のべきの和") }));
+        }
+    }
     let head = if matches!(kind, Kind::Field(_)) { "順番のある指数" } else { "行列のべきの和" };
     let mut out = Scene::new(format!("{head}: {what}"));
     if !super::opened(row) || !row.draw {
@@ -285,12 +291,18 @@ pub(crate) fn read(line: &str) -> Option<String> {
     if !line.contains('…') || line.matches("@int(").count() < 3 {
         return None;
     }
-    let (left, right) = match line.split_once('=') {
-        Some((l, r)) if !r.contains('=') => (Some(l), r),
-        Some(_) => return None,
-        None => (None, line),
-    };
-    let body = right.trim().strip_suffix('…')?.trim_end().strip_suffix('+')?.trim_end();
+    // 等式なら、級数の側だけを直す
+    let sides = super::super::split_outside(line, '=')?;
+    let made: Vec<Option<String>> = sides.iter().map(|s| side(&s.text)).collect();
+    if made.iter().all(Option::is_none) {
+        return None;
+    }
+    Some(made.into_iter().zip(&sides).map(|(m, s)| m.unwrap_or_else(|| s.text.clone())).collect::<Vec<_>>().join("="))
+}
+
+/// 級数だけの式
+fn side(text: &str) -> Option<String> {
+    let body = text.trim().strip_suffix('…')?.trim_end().strip_suffix('+')?.trim_end();
     let rest = body.strip_prefix('I').or_else(|| body.strip_prefix('E')).or_else(|| body.strip_prefix('1'))?.trim_start().strip_prefix('+')?;
     let parts = super::super::split_outside(rest, '+')?;
     let mut read = Vec::new();
@@ -327,11 +339,7 @@ pub(crate) fn read(line: &str) -> Option<String> {
     let close = super::super::matching(&all, 0)?;
     let head: String = all[1..close].iter().collect();
     let inner: String = all[close + 1..].iter().collect();
-    let made = format!("(@pexp({head}){})", inner.trim());
-    Some(match left {
-        Some(l) => format!("{l}={made}"),
-        None => made,
-    })
+    Some(format!("(@pexp({head}){})", inner.trim()))
 }
 
 /// 積の因子を、書いた順に

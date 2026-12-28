@@ -91,6 +91,8 @@ fn curves_agree_with_the_integrals() {
     // 半径 2 の円を 1 周: 面積 4π
     let c = "C(t)=(2cos(t),2sin(t)),0<=t<=2pi";
     near(number(&[c], &[], "(@iterint(C,1,C,2)-@iterint(C,2,C,1))/2"), 4.0 * std::f64::consts::PI, 1e-9);
+    // 1 成分の道を 2 つ: x = t²、y = t³ で ∫ t²·3t² = 3/5
+    assert_eq!(exact(&["x(t)=t^(2)", "y(t)=t^(3)", "(@iterint(x,0,y,0))"]), r"\frac{3}{5}");
     // 範囲を書いたほうが勝つ
     near(number(&[c], &[], "@iterintin(0,pi,C,2,C,1)"), -2.0 * std::f64::consts::PI, 1e-9);
 }
@@ -119,7 +121,7 @@ fn the_shoulder_notation_is_the_same_value() {
     fails(&[BENT, "S^(1)(Z)S^(2)(Z)=S^(12)(Z)+S^(12)(Z)"]);
     assert_eq!(exact(&[RIGHT_UP, "{sig}_(12)(X)"]), "1");
     // 自分で決めた S は、今までどおり
-    near(number(&["X=3", "S(t)=t+1"], &[], "S(X)"), 4.0, 0.0);
+    near(number(&["S(t)=t+1"], &[("X", 3.0)], "S^(2)(X)"), 16.0, 1e-12);
 }
 
 #[test]
@@ -192,12 +194,23 @@ fn a_symmetric_table_gives_the_same_output() {
     assert_eq!(values("H=⟦1,3;1,2⟧"), values("H=⟦1,2;2,2⟧"));
     assert_ne!(values("H=⟦1,3;1,2⟧"), values("H=⟦1,3;2,2⟧"));
     let all = values("H=⟦1,3;1,2⟧");
-    // y₁ = 0、y₂ = 2 + 1、y₃ = 4 + 5 + (4 + 3·2 + 2 + 2)、y₄ = 9
-    assert_eq!(all.iter().map(|p| p[1]).collect::<Vec<_>>(), vec![0.0, 3.0, 23.0, 9.0]);
+    // y₁ = 0、y₂ = 2 + 1、y₃ = 4 + 5 + (4 + 3·2 + 2 + 2)、y₄ = 9、y₅ = 1 + (9 − 9 − 3 + 2)
+    assert_eq!(all.iter().map(|p| p[1]).collect::<Vec<_>>(), vec![0.0, 3.0, 23.0, 9.0, 0.0]);
     // 1 次まで足した所と、元との差
     let line = |show: &str| points(lagged("H=⟦1,3;1,2⟧", 4, show, 1).points.last().unwrap()).iter().map(|p| p[1]).collect::<Vec<_>>();
-    assert_eq!(line("sum"), vec![0.0, 2.0, 9.0, 8.0]);
-    assert_eq!(line("rest"), vec![0.0, 1.0, 14.0, 1.0]);
+    assert_eq!(line("sum"), vec![0.0, 2.0, 9.0, 8.0, 1.0]);
+    assert_eq!(line("rest"), vec![0.0, 1.0, 14.0, 1.0, -1.0]);
+}
+
+#[test]
+fn the_output_is_a_sequence_from_the_first_time() {
+    // 入力の名前が座標と同じ x でも、始めの時刻から値が決まる
+    for u in ["U", "x", "u"] {
+        let (list, row) = (U.replace('U', u), LAGGED.replace('U', u));
+        for (t, want) in [(1, "0"), (2, "3"), (3, "23"), (4, "9")] {
+            assert_eq!(exact(&["h=[2,5]", &list, "H=⟦1,3;1,2⟧", &row, &format!("y_{t}")]), want, "{u} {t}");
+        }
+    }
 }
 
 #[test]
@@ -215,10 +228,11 @@ fn the_series_with_dots_is_the_ordered_exponential() {
     let a = "A(s)=⟦s,-1;1,-s⟧";
     let row = "I+@int(s,0,1)(A(s))+@int(s,0,1)(@int(r,0,s)(A(s)A(r)))+…";
     let (k, want) = (claim(&[a, row]), claim(&[a, "(@pexp(s,0,1)(A(s)))"]));
-    assert_eq!(k, want);
+    assert!(k.starts_with(&want) && k.contains("後の時刻が左"), "{k}");
+    fails(&[a, &format!("{row}=e^(@int(s,0,1)(A(s)))")]);
     // 順が逆（後の時刻が右）の級数は、そう読まない
     let wrong = "I+@int(s,0,1)(A(s))+@int(s,0,1)(@int(r,0,s)(A(r)A(s)))+…";
-    assert!(Sheet::new(&[a, wrong]).read(1).map(|l| l.kind != want).unwrap_or(true));
+    assert!(Sheet::new(&[a, wrong]).read(1).map(|l| !l.kind.starts_with(&want)).unwrap_or(true));
 }
 
 fn ordered(show: &str, n: usize) -> Scene {
@@ -256,6 +270,9 @@ fn a_sum_that_leaves_and_an_inverse_that_stays() {
     let close = look("((1)/(2))", "rest");
     assert!(notes(&close).contains("収束して"), "{}", notes(&close));
     assert_eq!(away.notes.len(), close.notes.len());
+    // 発散する無限個の和の行は、値が無いと言って、展開のボタンを出す
+    let sum = Sheet::new(&["K=⟦0,1;((1)/(2)),0⟧", "@sum(n,0,∞) 2^(n)K^(n)"]).scene(1);
+    assert!(sum.problem.as_ref().is_some_and(|p| p.contains("値がありません") && p.contains("発散")) && sum.actions.len() == 1);
     // 逆行列の無い所（λK の固有値が 1）
     let none = Sheet::new(&["(I-⟦1,0;0,((1)/(2))⟧)^(-1)"]);
     assert!(none.read(0).is_err() || !none.kind(0).contains("収束して"));

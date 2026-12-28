@@ -681,6 +681,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // ∫_{s<t} dX¹ dX²（`iteratedText.ts` が作る）
     (histories::paths::WHOLE, histories::paths::whole),
     (histories::paths::BETWEEN, histories::paths::between),
+    // 並びの 1 番目より前を 0 とした項 u_(t-i)（`textbook/iterated.rs` が作る）
+    (histories::lags::PAST, histories::lags::past),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

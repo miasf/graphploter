@@ -89,6 +89,10 @@ pub(crate) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
         scene.actions.push(button(true, label));
         return Ok(("histories", Shaped::Scene(scene)));
     }
+    if scene.problem.is_some() {
+        scene.actions.push(button(false, label));
+        return Ok(("histories", Shaped::Scene(scene)));
+    }
     Ok(match shaped {
         Shaped::Scene(mut s) => {
             s.actions.push(button(false, label));

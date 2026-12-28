@@ -23,6 +23,10 @@ reads(R`\int dX^1`, '(@iterint(X,1))')
 reads(R`\int_0^1dX^2_t`, '(@iterintin(0,1,X,2))')
 // 式の中
 reads(R`\frac{1}{2}\left(\int_{s<t}dX^1_s\,dX^2_t-\int_{s<t}dX^2_s\,dX^1_t\right)`, '((1)/(2))((@iterint(X,1,X,2))-(@iterint(X,2,X,1)))')
+// 名前を付けた行。肩の番号が成分と違えば、べきのまま
+reads(R`S^{12}=\int_{s<t}dX^1_s\,dX^2_t`, 'S_12=(@iterint(X,1,X,2))')
+reads(R`S^1=\int dX^1`, 'S_1=(@iterint(X,1))')
+reads(R`S^2=\int dX^1`, 'S^(2)=(@iterint(X,1))')
 // 触らないもの: ふつうの積分・確率積分・微分形式・時刻の合わないもの
 reads(R`\int_0^1\int_0^t2s\,ds\,dt`, '@int(t,0,1)(@int(s,0,t)(2s))')
 reads(R`\int_0^1x\,dx`, '@int(x,0,1)(x)')

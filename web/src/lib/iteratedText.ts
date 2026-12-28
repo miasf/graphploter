@@ -3,6 +3,7 @@
 //
 //   \int_{s<t}dX^1_s\,dX^2_t・\int_{0<s<t<1}…・\iint_{t>s}…    → (@iterint(X,1,X,2))・(@iterintin(0,1,X,1,X,2))
 //   \int_0^1\int_0^tdX^1_s\,dX^2_t・\int_0^1\left(\int_0^t…\right)…  → (@iterintin(0,1,X,1,X,2))
+//   S^{12}=\int_{s<t}dX^1_s\,dX^2_t（肩の番号が、右辺の成分の番号と同じとき）         → S_12=(@iterint(X,1,X,2))
 //   \int dX^1・\int_0^1dX^1_t                                       → (@iterint(X,1))・(@iterintin(0,1,X,1))
 //
 // 引数は、時刻の早い順の [道の名前, 成分の番号]（番号の無い道 dx_s は 0）。時刻の添字が範囲の文字と合わないときは触らない
@@ -134,7 +135,7 @@ interface Range {
 }
 
 /** 位置 k の \int の並びと、その後の dX の並び */
-function iterated(toks: Token[], k: number): { out: Token[]; next: number } | null {
+function iterated(toks: Token[], k: number): { out: Token[]; next: number; parts: string[] } | null {
   const signs: { count: number; sub: Token[] | null; sup: Token[] | null }[] = []
   let at = k
   let open = 0
@@ -180,7 +181,7 @@ function iterated(toks: Token[], k: number): { out: Token[]; next: number } | nu
   if (steps.some((s) => s.time === null) && !(steps.length === 1 && !range.lo && /^[A-Z]$/.test(steps[0].name))) return null
   const words = order.flatMap((s) => [raw(','), s.name, raw(','), ...(s.part ?? [raw('0')])]).slice(1)
   const head = range.lo && range.hi ? [raw(' (@iterintin('), ...range.lo, raw(','), ...range.hi, raw(',')] : [raw(' (@iterint(')]
-  return { out: [...head, ...words, raw(')) ')], next }
+  return { out: [...head, ...words, raw(')) ')], next, parts: order.map((s) => (s.part ?? []).join('')) }
 }
 
 const same = (a: Token[] | null, b: Token[] | null) => (a ?? []).join(' ') === (b ?? []).join(' ')
@@ -211,9 +212,25 @@ function readRange(signs: { count: number; sub: Token[] | null; sup: Token[] | n
   return { times: null, lo: signs[0].sub, hi: signs[0].sup }
 }
 
+/** 行の頭 `S^{12}=` の後ろが、成分 1・2 の反復積分 1 つだけなら、肩の番号は名前の一部（`S_{12}=`） */
+function shoulderName(toks: Token[]): Token[] {
+  const at = skip(toks, 0)
+  if (!/^[A-Z]$/.test(toks[at] ?? '')) return toks
+  const s = scripts(toks, at + 1)
+  const eq = s ? skip(toks, s.next) : -1
+  if (!s || s.sub || !s.sup || !s.sup.every((d) => /^\d+$/.test(d)) || toks[eq] !== '=') return toks
+  const start = skip(toks, eq + 1)
+  const hit = INTS.has(toks[start] ?? '') ? iterated(toks, start) : null
+  if (!hit || skip(toks, hit.next) < toks.length) return toks
+  // 命令の引数は [端 2 つ,] 道, 番号, 道, 番号, …
+  const word = hit.parts.join('')
+  return word === s.sup.join('') ? [toks[at], '_', '{', ...s.sup, '}', ...toks.slice(eq)] : toks
+}
+
 /** 字句の並びの、道の反復積分を命令にする。無ければ、同じ並びをそのまま返す */
 export function iteratedTokens(toks: Token[]): Token[] {
   if (!toks.some((t) => INTS.has(t))) return toks
+  toks = shoulderName(toks)
   let out: Token[] | null = null
   for (let k = 0; k < toks.length; ) {
     const hit = INTS.has(toks[k]) ? iterated(toks, k) : null

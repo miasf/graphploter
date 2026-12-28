@@ -7,7 +7,8 @@
   let { item, onView, field }: ViewPanelProps = $props()
 
   const kind = $derived(item.kind ?? '')
-  const path = $derived(kind.includes('反復積分') || /\\operatorname\{sig\}|\\int/.test(item.latex) && !item.scene?.lines.every((l) => l.name !== '道'))
+  /** 道の行（値の行に重ねる絵なので、種類の文では見分けない） */
+  const path = $derived(item.scene?.lines.some((l) => l.name === '道') ?? false)
   const lagged = $derived(kind.includes('遅れの積'))
   const poles = $derived(kind.includes('遠くから見た電荷'))
   const ordered = $derived(kind.includes('順番のある指数'))

@@ -24,6 +24,36 @@ pub(crate) fn mentioned(source: &str) -> bool {
         && (["sqrt", "@norm", "|", "ln", "abs", "^("].iter().any(|w| source.contains(w)) || source.split_once('=').is_some_and(|(_, r)| r.contains('(')))
 }
 
+/// 使う定義の行まで見て、軽い式だけでできているか（積分・極限・漸化式などの重い行を、見分けのために 2 度計算しない）。
+/// 距離の逆数か ln になりうる字が 1 つも無いときも偽
+fn light(source: &str) -> bool {
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    let (mut wait, mut seen, mut far) = (vec![source.to_string()], Vec::<String>::new(), false);
+    while let Some(text) = wait.pop() {
+        let plain = text.replace("@sum(", "").replace("@norm(", "").replace("@falling(", "");
+        if plain.contains(['@', '…', '⦃', '∈']) || seen.len() > 40 {
+            return false;
+        }
+        far |= ["sqrt", "@norm", "|", "ln", "abs", "^("].iter().any(|w| text.contains(w));
+        let Ok(toks) = crate::parser::tokenize(&text) else { return false };
+        for t in toks {
+            let crate::parser::Tok::Var(name) = t.tok else { continue };
+            if seen.contains(&name) {
+                continue;
+            }
+            for l in lines.iter().filter(|l| l.trim() != source.trim()) {
+                let head = l.split(['=', '(']).next().unwrap_or("").trim().trim_end_matches('_');
+                if l.contains('=') && super::super::unwritten(head) == name {
+                    wait.push(l.to_string());
+                }
+            }
+            seen.push(name);
+        }
+    }
+    far
+}
+
 /// 読んだ電荷。`shift` は $\ln$ の中の倍率から出る定数
 struct Found {
     charges: Charges,
@@ -55,7 +85,7 @@ fn summands(e: &Expr, scale: &Expr, vars: &[String], out: &mut Vec<(Expr, Expr)>
 /// $f=s\bigl((x-a)^2+(y-b)^2+h^2\bigr)$ なら $(s,[a,b,h])$
 fn quadratic(f: &dyn Fn(&[[f64; 2]]) -> Vec<f64>, plane: bool) -> Option<(f64, [f64; 3])> {
     let v = f(&[[0.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]]);
-    let along = |p: f64, m: f64| ((p + m) / 2.0 - v[0], (m - p) / 2.0);
+    let along = |p: f64, m: f64| ((p + m) / 2.0 - v[0], (m - p) / 4.0);
     let (s, sa) = along(v[1], v[2]);
     let (t, sb) = if plane { along(v[3], v[4]) } else { (s, 0.0) };
     if !(s.is_finite() && s > 0.0 && (s - t).abs() <= 1e-9 * s) {
@@ -79,6 +109,9 @@ fn quadratic(f: &dyn Fn(&[[f64; 2]]) -> Vec<f64>, plane: bool) -> Option<(f64, [
 }
 
 fn read(row: &Row) -> Option<Found> {
+    if !light(row.source) {
+        return None;
+    }
     let chains = crate::parser::parse_system_with(row.source, &crate::expand::names()).ok()?;
     let [chain] = chains.as_slice() else { return None };
     let [left, right] = chain.exprs.as_slice() else { return None };
