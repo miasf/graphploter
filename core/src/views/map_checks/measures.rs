@@ -18,6 +18,8 @@ pub(crate) struct Image {
     pub error: f64,
     /// 重なりも、裏返る所も無い
     pub simple: bool,
+    /// 1 次の写像（$DF$ がどこでも同じ）
+    pub affine: bool,
 }
 
 fn with_row<T>(source: &str, params: &Params, f: impl FnOnce(&Row, &PlaneMap) -> Result<T, String>) -> Result<T, String> {
@@ -77,12 +79,16 @@ pub(crate) fn image(source: &str, set: &str, g: &str, params: &Params) -> Result
             let [e] = <[_; 1]>::try_from(row.expanded(&e)?).map_err(|_| "被積分関数は、数の式で書いてください".to_string())?;
             Some(row.compile(&e, &["x", "y"])?)
         };
+        let affine = std::cell::Cell::new(false);
         let go = |margin: f64, lines: usize| -> Result<(f64, bool), String> {
             let s = shape(row, &set, &b, margin)?;
             let sheet = Sheet::new(map, &s.fills).ok_or("領域 D に面積がありません")?;
             if sheet.broken {
                 return Err(POLE.into());
             }
+            let first = sheet.bend[0].0;
+            let top = first.iter().flatten().fold(0.0f64, |a, v| a.max(v.abs()));
+            affine.set(sheet.bend.iter().all(|b| (0..4).all(|k| (b.0[k / 2][k % 2] - first[k / 2][k % 2]).abs() <= 1e-12 * top)));
             let pairs = sheet.pairs();
             let Some(cover) = Cover::new(pairs.iter().map(|c| (&c.0, &c.1)), lines) else { return Ok((0.0, false)) };
             let whole = cover.area();
@@ -111,7 +117,7 @@ pub(crate) fn image(source: &str, set: &str, g: &str, params: &Params) -> Result
         };
         let (value, simple) = go(0.031, 1601)?;
         let (other, _) = go(0.137, 1117)?;
-        Ok(Image { value, error: 3.0 * (value - other).abs() + 2e-5 * value.abs(), simple })
+        Ok(Image { value, error: 3.0 * (value - other).abs() + 2e-5 * value.abs(), simple, affine: affine.get() })
     })
 }
 
