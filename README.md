@@ -6075,6 +6075,7 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **関数の作用素のノルム** $\lVert T\rVert$・$\sup_{\lVert f\rVert\le1}\lVert Tf\rVert$・$\sup_{f\ne0}\frac{\lVert Tf\rVert}{\lVert f\rVert}$: 内積の行か $T:L^2[0,1]\to L^2[0,1]$ の行と、$(Tf)(x)=\dots$ の行から。
   掛け算 $xf(x)$ は $1$（届かない上限と書く）、積分 $\int_0^xf$ は $\frac2\pi$、$f(\varphi(x))$ は $\varphi$ が単調なとき、核が $u(x)v(t)$ の和の積分は有限次元の行列の特異値。$f'$・$f(\frac12)$ は有界でない。
   ほかは多項式を入れた倍率で「少なくとも」、核の 2 乗の積分で「多くとも」だけを書き、それで決まる不等式だけに答える
+- 場合分けで決めた関数・複素数の値の関数の内積と射影は、まだ計算できない（そう言って断る）
 - **内積でないもの**は断って、理由を言う: 引数について 1 次でない・対称でない・負になる向きがある・0 でないのに長さ 0 の向きがある
 - **図**: `(U,Σ,V)=\operatorname{svd}(A)`・`(Q,S)=\operatorname{polar}(A)` は、単位円（3 次なら 3D 表示で 3 つの大円）が 1 段ずつ動く ▶。`(Q,R)=\operatorname{qr}(A)` は直交化の段
 - **くり返しの図**は、写像を決めて今までの `\operatorname{orbit}` で: べき乗法 `G(x,y)=\frac{A(x,y)}{\lVert A(x,y)\rVert}`・ヤコビ法 `J(x,y)=\left(\frac{6-y}4,\frac{7-x}3\right)`
