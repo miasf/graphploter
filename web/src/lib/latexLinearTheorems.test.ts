@@ -45,7 +45,7 @@ for (const [latex, want] of [
 const row = (latex: string, kind = '', more: object = {}) => ({ latex, kind, visible: true, ...more }) as unknown as PlotItem
 const scene = { scene: { feature: 'conditions' } }
 const M = R`A=\begin{pmatrix}2&1\\4&5\end{pmatrix}`
-const all = ['four', 'qr', 'norm', 'elim', 'equiv']
+const all = ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']
 check('見せ方（前）', matrixViews(row(M, 'A の定義（列ベクトル）')), all)
 check('見せ方（後）', matrixViews(row(M, 'A の定義（A と、同値な 8 つの条件）', scene)), all)
 check('見せ方（後・積）', matrixViews(row('AB', '(AB) と、同値な 8 つの条件', scene)), all)
