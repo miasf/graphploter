@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { propositionArrows } from './propositionArrows.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { unboundedRow } from './unboundedText.ts'
@@ -83,6 +84,8 @@ const SYMBOLS: Record<string, string> = {
   times: '×',
   // 両側が関数の名前なら畳み込み、ほかは積（計算エンジンの解析器が読み分ける。文書 25 の D6）。上付きの ^{\ast} は共役（superscript）
   ast: ' ⊛ ',
+  // 数の並びの、巡回のたたみ込み（core の textbook/short_rows/number_lists.rs）
+  circledast: ' @cyclic ',
   div: '/',
   ',': ' ',
   ';': ' ',
@@ -11461,7 +11464,7 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(latex)
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
     const row = riemannSphere(planar)
     const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
     textCache.set(latex, text)
@@ -11701,7 +11704,7 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(latex)
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
     const row = riemannSphere(planar)
     const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row))))))))))) + mark
     setTextCache.set(latex, text)

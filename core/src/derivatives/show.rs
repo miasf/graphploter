@@ -36,7 +36,7 @@ fn group(s: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn raised(s: &str) -> Option<String> {
+pub(crate) fn raised(s: &str) -> Option<String> {
     const UP: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹";
     s.chars().map(|c| match c {
         '-' | '−' => Some('⁻'),
