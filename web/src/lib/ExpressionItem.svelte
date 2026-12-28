@@ -4908,8 +4908,8 @@
               {/if}
             </p>
           {:else if isExplicit}
-            <!-- ℂ を押した行では、式の下の［色］［高さ］と、グラフの左下の札で選ぶ -->
-            {#if !item.complexRow}
+            <!-- ℂ を押した行では、式の下の［色］［高さ］と、グラフの左下の札で選ぶ。線で描いている行（2D の y = f(x)）には効かないので出さない -->
+            {#if !item.complexRow && !linesOnly}
             <div class="complex-mode">
               <span class="label">複素数の色分け</span>
               <select
@@ -5046,8 +5046,8 @@
           {/if}
           {#if onBasin && item.odeStates && (item.odeStates.length === 2 || item.odeStates.length === 3)}
             <!-- 吸引域（文書 4 の B5・D5）。2D 表示で、平面の点ごとに、そこから動き始めた解が落ち着く先で塗り分ける -->
-            <label class="check">
-              <input type="checkbox" checked={item.basin !== undefined} onchange={(e) => onBasin(e.currentTarget.checked ? {} : null)} />
+            <label class="check" title={flatView ? undefined : '2D 表示にすると選べます'}>
+              <input type="checkbox" checked={item.basin !== undefined} disabled={!flatView && item.basin === undefined} onchange={(e) => onBasin(e.currentTarget.checked ? {} : null)} />
               吸引域（2D 表示の背景を、そこから動き始めた解がどこへ落ち着くかで塗り分ける）
             </label>
             {#if item.basin}
@@ -5071,8 +5071,8 @@
           {/if}
           {#if onFtle && (isField || item.odeStates?.length === 2 || item.odeStates?.length === 3)}
             <!-- FTLE（文書 4 の B4・D9・D17）。見方を伝えるため、点のかたまりを置いて流す絵も一緒に（0 章の B2 の (8)） -->
-            <label class="check">
-              <input type="checkbox" checked={item.ftle !== undefined} onchange={(e) => onFtle(e.currentTarget.checked ? {} : null)} />
+            <label class="check" title={flatView ? undefined : '2D 表示にすると選べます'}>
+              <input type="checkbox" checked={item.ftle !== undefined} disabled={!flatView && item.ftle === undefined} onchange={(e) => onFtle(e.currentTarget.checked ? {} : null)} />
               FTLE（2D 表示の背景を、近くの点がどれだけ速く引き離されるかで塗る）
             </label>
             {#if item.ftle}

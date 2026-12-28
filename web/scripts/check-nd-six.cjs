@@ -33,7 +33,7 @@ async function dims(page, label) {
 }
 async function openCard(page) {
   await page.click('.nd-menu .arrow')
-  await page.click('.nd-menu .six')
+  await page.locator('.nd-menu .six', { hasText: '6 つの向き' }).click()
   await page.waitForSelector(card)
 }
 /** 札の中の、押すもの・図・表の位置 */
@@ -49,7 +49,7 @@ const world = (page) => page.evaluate(() => [document.querySelector('.nd-turn se
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
 
 async function tour(page, name) {
-  check(`${name}: 3D のメニューには出ない`, await page.evaluate(() => { document.querySelector('.nd-menu .arrow').click(); return new Promise((r) => setTimeout(() => { const n = document.querySelectorAll('.nd-menu .six').length; document.querySelector('.nd-menu .arrow').click(); r(n) }, 100)) }), 0)
+  check(`${name}: 3D のメニューには出ない`, await page.evaluate(() => { document.querySelector('.nd-menu .arrow').click(); return new Promise((r) => setTimeout(() => { const n = [...document.querySelectorAll('.nd-menu .six')].filter((e) => e.textContent.includes('6 つの向き')).length; document.querySelector('.nd-menu .arrow').click(); r(n) }, 100)) }), 0)
   await dims(page, '4D')
   await openCard(page)
   check(`${name}: はみ出さない`, await outside(page), [false, false, false])

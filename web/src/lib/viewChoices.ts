@@ -7,6 +7,8 @@ export interface ViewChoice {
   /** 短い名前（式の一覧の幅に全部並ぶ長さ） */
   label: string
   title: string
+  /** 今の表示では効かないわけ（押せない形で出しておく。並びと高さは変えない） */
+  off?: string
 }
 export interface ViewGroup {
   /** 今は効かない（押せない形で出しておく） */
@@ -131,7 +133,7 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
     if (arrows) list.push(c('arrows', '矢印図', '左の集合から右の集合への矢印'))
     return list.length > 1 ? { name: '関係の見せ方', value, choices: list } : null
   }
-  if (r.field) return { name: 'ベクトル場の見せ方', value: r.field, choices: [c('arrows', '矢印', '格子の点の矢印'), c('lic', '流れの筋', '向きに沿った筋の模様（LIC）'), c('both', '両方', '筋の模様に矢印を重ねる')] }
+  if (r.field) return { name: 'ベクトル場の見せ方', value: r.field, choices: [c('arrows', '矢印', '格子の点の矢印'), ...[c('lic', '流れの筋', '向きに沿った筋の模様（LIC）'), c('both', '両方', '筋の模様に矢印を重ねる')].map((v) => (r.flat ? v : { ...v, off: '2D 表示にすると選べます' }))] }
   if (r.motion !== undefined) return { name: '反復の見せ方', value: r.motion ? 'motion' : 'fixed', choices: [c('fixed', '塗り', '反復の結果で平面を塗る'), c('motion', '点の動き', '点を反復で動かす')] }
   if (r.params >= 3 && r.drawMode) {
     const list = [c('sheets', '面', r.params === 3 ? '範囲の直方体の 6 つの面の像' : '媒介変数を 2 つずつ動かした面'), c('edges', '辺', '辺の像だけ')]

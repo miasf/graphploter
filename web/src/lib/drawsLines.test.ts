@@ -32,5 +32,5 @@ check('複素数の陰関数の F の値の伝達関数（80³、色は偏角）
 check('', false)
 check(undefined, false)
 
-if (failed) process.exit(1)
+if (failed) throw new Error(`${failed} 件が合わない`)
 console.log('drawsLines: 通過')

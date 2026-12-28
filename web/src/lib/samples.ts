@@ -1503,7 +1503,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: String.raw`x\,B\,y\iff\left|x-y\right|\le1`, options: { color: '#c74440', opacity: 0.35 } }],
       },
       {
-        label: '同値関係 x ∼ y ⇔ x − y ∈ ℤ と同値類 [a]（a を動かすと類の点が動く。⚙「類ごとに塗る」の縞。類を 1 点に貼ると円周になる → 群「位相幾何」の「商 ℝ/ℤ → 円周」）',
+        label: '同値関係 x ∼ y ⇔ x − y ∈ ℤ と同値類 [a]（a を動かすと類の点が動く。⚙「類ごとに塗る」の縞。類を 1 点に貼ると円周になる → 欄「円とトーラスへの巻き付け」の「商 ℝ/ℤ → 円周」）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -3177,14 +3177,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         // ⚙「z を複素数 x + iy として読む」（文書 6 の Z6）: 式の欄は f(z) のまま、z = f(x + iy) として色分けする。
         // 2D は偏角の色の塗り（複素積分の図の下敷きと同じ）。極 ±i の周りで虹色が 1 周する（向きは零点と逆）
-        label: '1/(1 + z²) を複素関数 f(z) として（⚙「z を複素数として読む」。極 ±i、色は偏角）',
+        label: '1/(1 + z²) を複素関数 f(z) として（式の下の ℂ を押して。極 ±i、色は偏角）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: '\\frac{1}{1+z^2}', options: { complexZ: true, complexMode: 'abs' } }],
       },
       {
         // 同じ ⚙ でリーマン面（文書 1 の R2）も使える: 2 枚・分岐点 ±1（e = 2）。無限遠では枝が入れ替わらないので、閉じた面は球（種数 0）
-        label: '√(z² − 1) のリーマン面（⚙「z を複素数として読む」。2 枚・分岐点 ±1・種数 0）',
+        label: '√(z² − 1) のリーマン面（式の下の ℂ を押して。2 枚・分岐点 ±1・種数 0）',
         view: { dims: 3, half: 2.5 },
         items: [{ latex: '\\sqrt{z^2-1}', options: { complexZ: true, complexMode: 're', riemannSurface: true } }],
       },
@@ -4873,7 +4873,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [CUBIC, integerSlider('N', 40, 10, 100), { latex: String.raw`\operatorname{newton}\left(f,N\right)`, options: { color: '#2d70b3' } }],
       },
       {
-        label: 'ニュートン法の点が根へ動く（⚙ の見せ方「動き」。正方形に並べた始点を z ↦ z − f/f′ で 1 回ずつ。▶ で再生）',
+        label: 'ニュートン法の点が根へ動く（式の下の［点の動き］。正方形に並べた始点を z ↦ z − f/f′ で 1 回ずつ。▶ で再生）',
         flat: true,
         playIterate: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },

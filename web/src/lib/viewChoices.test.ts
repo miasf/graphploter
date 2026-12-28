@@ -44,6 +44,9 @@ check('3 変数の関数', [ids({ scalar: true, look: 'fog' }), viewGroup(row({ 
 check('値の格子の描き方', (['cut', 'grains', 'fog'] as const).map((look) => [viewGroup(row({ implicit: true, look, style: { ...DEFAULT_HIDDEN, mode: 'field' } }))?.value, hiddenChoice({ ...DEFAULT_HIDDEN, ...hiddenPatch(look === 'fog' ? 'volume' : look) }, look)]), [['fieldcut', 'cut'], ['fieldgrains', 'grains'], ['field', 'volume']])
 check('領域', ids({ region: true }), ['slice', 'fog'])
 check('ベクトル場', viewGroup(row({ field: 'lic', flat: true }))?.value, 'lic')
+// LIC は 2D 表示だけ。3D では押せない形にして、並びは同じ（矢印へは戻せる）
+check('ベクトル場の 3D', viewGroup(row({ field: 'lic' }))!.choices.map((v) => [v.id, !!v.off]), [['arrows', false], ['lic', true], ['both', true]])
+check('ベクトル場の 2D', viewGroup(row({ field: 'lic', flat: true }))!.choices.some((v) => v.off), false)
 check('媒介変数 3 つ', ids({ params: 3, drawMode: 'sheets', section: 'w' }), ['sheets', 'edges', 'outline', 'section'])
 check('媒介変数 5 つ', ids({ params: 5, drawMode: 'sheets', section: 'w' }), ['sheets', 'edges'])
 check('面', viewGroup(row({ surface: { height: true, heightOn: true, curvature: true } })), { name: '面の色', value: 'height', choices: viewGroup(row({ surface: { height: true, heightOn: false, curvature: true } }))!.choices })

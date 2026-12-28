@@ -55,7 +55,7 @@
       <button type="button" class="field shade" aria-pressed={shadow} aria-label="複素数の解の影" title={shadow ? '複素数の解の影を消す' : '複素数の解を、実部だけ見た影で重ねる。影の 1 点を選ぶと、その上にある虚部の解が全部出る'} onmousedown={(e) => e.preventDefault()} onclick={() => onShadow?.(!shadow)}>影</button>
     {/if}
     {#each group?.choices ?? [] as v (v.id)}
-      <button type="button" disabled={group?.idle} aria-pressed={group?.value === v.id} title={group?.idle ? '変数を範囲で重ねている間は選べません' : v.title} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>
+      <button type="button" disabled={group?.idle || !!v.off} aria-pressed={group?.value === v.id} title={group?.idle ? '変数を範囲で重ねている間は選べません' : (v.off ?? v.title)} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>
     {/each}
   </div>
 {/if}
