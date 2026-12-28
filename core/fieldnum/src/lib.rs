@@ -29,6 +29,7 @@ pub mod markov;
 pub mod matrices;
 pub mod matrix_family;
 pub mod multilinear;
+pub mod networks;
 pub mod order;
 pub mod pde1;
 pub mod pde2;
