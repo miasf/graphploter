@@ -106,6 +106,7 @@ import { SAMPLES as OPERATORS } from './operators.ts'
 import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 import { SAMPLES as LINEAR_REST } from './linearRest.ts'
 import { SAMPLES as MAPPINGS } from './mappings.ts'
+import { SAMPLES as FIBRES } from './fibres.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './unbounded.ts'
 
@@ -117,6 +118,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AM
   VALUE_LOGIC, ALGEBRA, STRUCTURES, GROUPS, ELEMENTS, NOT_LINEAR, RINGS, QUOTIENT_REST, CUBE, WALSH, ORDER, SET_ALGEBRA, FUZZY, TRANSITIONS, WAVEFORM, MODAL, EDGE_BITS, BOOL_FINISH,
   // 写像の宣言・写像の集まり・添字の付いた族（文書 42 の ST3・ST2）
   MAPPINGS,
+  // 像の 1 点に来る元の点
+  FIBRES,
   // 文字の元の写像・Log・直交する部分空間（文書 42 の ST1・ST10）
   SHORTHAND,
   // 無限の側（文書 42 の ST9）

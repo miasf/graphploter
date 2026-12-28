@@ -3893,7 +3893,7 @@ class Converter {
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
-          const plain = indexConditions(lo.trim(), sym, big)
+          const plain = indexConditions(big ? lo.trim() : fibreIndex(colonIndex(lo.trim())), sym, big)
           const several = rangedIndices(plain)
           const solved = big || several.length > 0 ? null : solvedIndices(plain)
           const cond = solved?.cond ?? plain
@@ -7838,6 +7838,41 @@ function rootIndex(cond: string): string | undefined {
   return rest.every((p) => p.startsWith(`${letter}≠`) || p.startsWith(`${letter} ≠`)) ? letter : undefined
 }
 
+/** 1 点の逆像 \sum_{x\in g^{-1}(y)}・\sum_{(x,y)\in F^{-1}(3,4)} の括弧の中を、1 点の集合に（∈ の右なので、逆関数の値ではない） */
+function fibreIndex(cond: string): string {
+  return cond.replace(/(∈\s*(?:[A-Za-z]|\{\w+\})\s*\^\(-1\)\s*)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, (all, head: string, own: string) => {
+    // \{4\} は、数の式の中では小数部分とも読む
+    const inside = /^\s*@fracpart\((.*)\)\s*$/s.exec(own)?.[1] ?? own
+    const set = /[⦃∪∩∖ℝℤℕℚ[\]]/.test(inside) || /^\s*[A-Z](?:_\w+)?\s*$/.test(inside)
+    return set ? all : `${head}(⦃${topCommas(inside).length > 1 ? `(${inside})` : inside}⦄)`
+  })
+}
+
+/**
+ * 添字の後ろに : で条件を書いた \sum_{x:\,g(x)=y}・\sum_{(x,y):\,F(x,y)=p}・\sum_{d:\,d\mid n}。等式で決まる x・y などは実数、ほかは条件だけを残す
+ */
+function colonIndex(cond: string): string {
+  const m = /^(\([A-Za-z](?:\s*,\s*[A-Za-z])*\)|[A-Za-z])\s*:\s*(?!=)(.+)$/s.exec(cond)
+  if (!m) return cond
+  const names = m[1].replace(/[()\s]/g, '').split(',')
+  const pinned = /=/.test(m[2]) && !/[<>∈∣]|\bmod\b/.test(m[2]) && names.every((n) => /^[p-z]$/.test(n))
+  return pinned ? `${m[1]}∈${names.map(() => 'ℝ').join('×')},${m[2]}` : m[2]
+}
+
+/**
+ * 先の条件 `x∈X`・`(x,y)∈S` が添字を決めていて、続く条件 `g(x)=3`・`F(x,y)=(3,4)` のほかの文字が、呼び出した関数の名前だけか
+ * （像の 1 点に来る元の上の和 \sum_{x\in X,\,g(x)=y}）
+ */
+function calledBeside(pieces: string[], at: string, names: string[]): boolean {
+  const own = pieces
+    .slice(0, pieces.indexOf(at))
+    .flatMap((p) => (/^(?:([A-Za-z])|\(([A-Za-z](?:\s*,\s*[A-Za-z])*)\))\s*∈/.exec(p)?.slice(1).find((m) => m !== undefined) ?? '').split(','))
+    .map((n) => n.trim())
+    .filter((n) => n !== '')
+  const rest = names.filter((n) => !own.includes(n))
+  return own.length > 0 && rest.length > 0 && rest.every((n) => !new RegExp(`(?<![A-Za-z])${n}(?!\\s*(?:'\\s*)*\\()`).test(at))
+}
+
 /**
  * 式の値の条件で決まる添字（文書 44）: `a^(2)+b^(2)=n`・`a+b=n,a,b>=0`・`ab<=n,a,b>=1`・`k^(2)<=n`。最初の条件の、文字が 2 つ以上ある辺
  * （無ければ、1 文字の式 k² ≤ n の側）の文字が添字で、反対の辺の文字 n は外の文字。並べた `a,b>=0` は 1 つずつに開く。
@@ -7911,6 +7946,7 @@ function solvedIndices(source: string): { names: string[]; cond: string } | null
     // 1 文字の式は k² ≤ n・2k ≤ n の形だけ
     const lone = sides.length === 2 && /^[^=>]*<=?[^=>]*$/.test(p) && letters[0]!.length === 1 && /\^\(|^\d+\s*[A-Za-z]/.test(sides[0]) ? letters[0]! : null
     const names = rich.length === 1 ? rich[0]! : rich.length === 0 ? lone : null
+    if (names && calledBeside(open, p, names)) return null
     if (!names || (names.length === 1 && /^[xyzt]$/.test(names[0])) || letters.some((l) => l !== names && l!.some((n) => names.includes(n)))) continue
     return { names, cond: open.join(',') }
   }

@@ -5,6 +5,7 @@
 //! 1. 条件が宣言している名前（[`declared`]）は、同じ名前のスライダーがあっても束縛
 //! 2. 要素が別々の名前だけの組で、座標の名前が無ければ、条件に出てくる名前は束縛
 //!    （成分が名前だけの {(s, t²) ∣ 0 ≤ t ≤ s} の s と、{s ∣ ∃t ∀u |t − u| ≤ s} の s も。スライダーか外の番号があれば、そちら）
+//!    要素が式の $\{\sqrt{4-a^2-b^2}\mid a^2+b^2\le4\}$ の a・b も、決めていない名前が全部 1 つの辺にそろっていれば束縛（[`tied`]）
 //! 3. 座標と、スライダーでない媒介変数（t・u・v）は束縛
 //! 4. ほかは外の名前
 //!
@@ -40,6 +41,7 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
         e => std::slice::from_ref(e),
     };
     let lone = |n: &str| !any_coordinate && !outer(n) && items.iter().any(|e| matches!(e, Expr::Var(v) if v == n));
+    let tied = if any_coordinate || !given.is_empty() || elements.iter().any(|n| is_param_var(n)) { Vec::new() } else { tied(&elements, cond, &outer) };
     let mut found: Vec<String> = elements
         .iter()
         .filter(|n| {
@@ -49,6 +51,7 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
                 || (is_param_var(n) && !slider(n) && !(index(n) && (any_coordinate || !given.is_empty() || !used)))
                 || (whole_tuple && used && !(index(n) && !given.is_empty()))
                 || (used && lone(n))
+                || tied.contains(n)
         })
         .cloned()
         .collect();
@@ -60,6 +63,20 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
         }
     }
     found
+}
+
+/// 要素の式 $\{\sqrt{4-a^2-b^2}\mid a^2+b^2\le4\}$ の a・b: 決めていない要素の名前の全部が、1 つの関係の 1 つの辺にそろい、ほかの辺が
+/// 数と外の名前だけなら、その集合の中だけの名前（$\{ca\mid a^2\le c\}$ のように、どれが外の文字か分からない条件では、空）
+fn tied(elements: &[String], cond: &Formula, outer: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let free: Vec<String> = elements.iter().filter(|n| !outer(n)).cloned().collect();
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let whole = |c: &crate::parser::Chain| {
+        let used: Vec<usize> = c.exprs.iter().map(|e| { let v = vars_of(e); free.iter().filter(|n| v.contains(n)).count() }).collect();
+        let others = c.exprs.iter().all(|e| vars_of(e).iter().all(|v| outer(v) || free.contains(v)));
+        others && used.iter().filter(|n| **n > 0).count() == 1 && used.contains(&free.len())
+    };
+    if !free.is_empty() && parts.iter().any(|f| matches!(f, Formula::Chain(c) if whole(c))) { free } else { Vec::new() }
 }
 
 /// 要素の名前のうち、条件が宣言しているもの。相手の式は数と外の名前だけ。同じ名前のスライダーがあっても答えが変わらないように、

@@ -2006,6 +2006,9 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        if let Some(e) = crate::discrete::real_index::rewritten(sum, args, self.params) {
+            return self.term(&e.map_err(Stop::NotFound)?);
+        }
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
             return self.term(&e);
         }

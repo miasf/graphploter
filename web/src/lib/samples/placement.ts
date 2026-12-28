@@ -15,6 +15,7 @@ import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
+import { SAMPLES as FIBRES } from './views/fibres.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
@@ -27,7 +28,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  fibres: FIBRES, mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -816,6 +817,7 @@ export const PLACEMENT: readonly Placement[] = [
         '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
       ] },
       { old: '関係と写像', file: 'mappings' },
+      { old: '関係と写像', file: 'fibres' },
       { old: '関係と写像', file: 'shorthand' },
       { old: '動かして確かめる', labels: [
         '引いてから影を取るか、影を取ってから引くか — A（青）と B（緑）は 1 段ちがいで、重なる点は無い。だから A から B を引いても減らず、横の位置だけを見た影 S（赤。高さ −1 に描いた）には n 個とも残る。先に影を取ると A と B の影は同じなので、引いた T は空集合。高さ −2 には何も出ない',

@@ -121,6 +121,11 @@ fn node_density(node: &Expr, v: &Expr, params: &Params) -> Option<Expr> {
     }
 }
 
+/// [`node_density`]（[`super::folding`] が使う）
+pub(super) fn of_node(node: &Expr, v: &Expr, params: &Params) -> Option<Expr> {
+    node_density(node, v, params)
+}
+
 /// 値の範囲（自分の密度は、全部の実数とみる）
 fn support(node: &Expr) -> (f64, f64) {
     law_of_node(node).map_or((f64::NEG_INFINITY, f64::INFINITY), |(d, _)| d.support())
@@ -318,7 +323,7 @@ fn through(x: &mut Expander, e: &Expr, v: &Expr) -> Result<Expr, String> {
             let (up, down) = (through(x, a, &root)?, through(x, a, &neg(root))?);
             Ok(mul(when(v.clone(), up, down), slope))
         }
-        _ => Err(UNKNOWN.into()),
+        e => super::folding::density(e, v, params).unwrap_or_else(|| Err(UNKNOWN.into())),
     }
 }
 

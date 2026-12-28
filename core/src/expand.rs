@@ -5916,6 +5916,10 @@ impl<'a> Expander<'a> {
     /// 集合の上の総和・総積 `@sumset(n; 条件) 項`
     fn set_sum(&mut self, sum: bool, args: &[Expr]) -> Result<Expr, String> {
         let sym = if sum { "Σ" } else { "Π" };
+        // Σ_{x ∈ g⁻¹({3})}・Σ_{x ∈ [−1,3], x² = y}（実数の番号）
+        if let Some(e) = crate::discrete::real_index::rewritten(sum, args, self.params) {
+            return self.scalar(&e?);
+        }
         // Σ_{z ∈ {1, i, −1, −i}}・Σ_{zⁿ = 1}（文書 44 の CN5）
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
             return self.scalar(&e);

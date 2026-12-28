@@ -19,6 +19,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
 import { isManyLimit } from './approachPaths.ts'
+import { isFibreRow } from './fibreRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -60,6 +61,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 像の 1 点に来る元の点（core/src/views/fibres.rs）
+  'fibres',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -217,6 +220,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 多変数の極限の、自分の経路（issue 127）: ⚙ に経路を書く前から、誤りのときも
     case 'approach':
       return isManyLimit(item)
+    // 像の 1 点に来る元の点: 集合・乱数の行の絵に重ねるので、ボタンの付いた行と、もう入れてある行
+    case 'fibres':
+      return isFibreRow(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

@@ -70,6 +70,7 @@ pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
 pub(crate) mod exterior;
+pub(crate) mod fibres;
 pub mod evolve;
 pub mod families;
 pub(crate) mod form_pictures;
@@ -1427,6 +1428,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
+    // 像の 1 点に来る元の点（views/fibres.rs）: ボタンと、⚙ で入れた行の矢印の図
+    (feature, shaped) = fibres::attach(&row, feature, shaped);
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
