@@ -148,6 +148,10 @@ fn term(text: &str, mut fronts: Vec<String>, out: &mut Sum) -> Option<()> {
         return if back.is_empty() { sum(&chars[from + 1..to].iter().collect::<String>(), &fronts, out) } else { None };
     }
     let set: String = chars[from..=to].iter().collect();
+    // ℚ(√2) は体の拡大で、√2 倍ではない
+    if set == "ℚ" && super::extensions::is_field(&format!("ℚ{back}")) {
+        return None;
+    }
     // ℤ[√2]
     let with = back.strip_prefix("@gauss(").and_then(|b| b.strip_suffix(')')).map(str::to_string);
     if let Some(w) = &with {
@@ -290,7 +294,7 @@ fn on_line(v: &Solved) -> Line {
 // ---------------------------------------------------------------------------
 
 /// 値の無い所（定義を読むとき）で使う行
-fn blank<'a>(params: &'a crate::eval::Params, space: &'a crate::equation::Space, settings: &'a Settings) -> Row<'a> {
+pub(super) fn blank<'a>(params: &'a crate::eval::Params, space: &'a crate::equation::Space, settings: &'a Settings) -> Row<'a> {
     Row { source: "", params, space, view: [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], flat: true, coarse: false, draw: false, settings }
 }
 
@@ -664,6 +668,19 @@ fn decided(row: &Row, text: &str) -> Result<Option<bool>, String> {
         }
     };
     Ok(Some(inside == yes))
+}
+
+/// 和の文の集合の絵（`extensions.rs` から。名前は `label`）
+pub(super) fn drawn(row: &Row, label: &str) -> Result<Scene, String> {
+    let sum = parse(row.source).ok_or_else(|| format!("{label} は、まだ描けません"))?;
+    scene(row, &sum, label)
+}
+
+/// 2 次の数 1 つを添加した環の定義 `A=ℤ[√2]`（この読みの和で足りるもの）か
+pub(super) fn simple(line: &str) -> bool {
+    let params = crate::eval::Params::new();
+    let (space, settings) = (crate::equation::Space::standard(), Settings::default());
+    line.split_once('=').and_then(|p| parse(p.1.trim())).is_some_and(|s| solve(&blank(&params, &space, &settings), &s).is_ok_and(|v| v.plane))
 }
 
 /// 伸ばした集合の絵

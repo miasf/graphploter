@@ -9,6 +9,7 @@
 //! - [`hiprec`]: 元の問題の高い精度の数値（EX10）、[`pslq`]: 形の推定（EX11）
 
 pub mod algebraic;
+pub(crate) mod radical_field;
 pub mod angles;
 pub mod assume;
 pub mod ball;

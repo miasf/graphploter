@@ -2,7 +2,7 @@
 // (4) 行の |x|, |y| ≤ 1 は式ごとの範囲（読み替えは計算エンジン。ここでは、画面側が名前ごとに開かずにそのまま渡すこと）
 // (5) シートの行で定義した集合 C: x^2+y^2=1 の名前は、範囲の欄を隠し、積分の分類にその集合を使う
 // (6) 積分する式を書かない ∮_C ds・∬_D dA・∭_V dV・∫_0^1 dx は、被積分関数 1 を書いたものと同じ
-import { integralDisplay, integralKinds, latexToText, regionFieldEmpty, regionsUsed, riemannDisplay, setRegions, setSheetSets, sheetSetDefinition, withSheetSets } from './latex.ts'
+import { integralDisplay, integralKinds, latexToSetText, latexToText, regionFieldEmpty, regionsUsed, riemannDisplay, setRegions, setSheetSets, sheetSetDefinition, withSheetSets } from './latex.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -86,6 +86,12 @@ check('S^3 は図の範囲にしない', sheetSetDefinition('X=S^3'), null)
 check('∬_{S^2}', latexToText(raw`\iint_{S^2}z^2\,dS`), '@intset((x,y,z),x^(2)+y^(2)+z^(2)=1; {d_S})(z^(2))')
 check('複素積分の S^1', latexToText(raw`\oint_{S^1}\frac{dz}{z}`), '@intset((z),abs(z)=1; {d_z})(((1)/(z)))')
 check('パラメータの行', sheetSetDefinition('C=2'), null)
+// 体の拡大・行列の群を動く文
+check('∀u∈ℚ(√2)', latexToSetText(raw`\forall u,v\in\mathbb{Q}(\sqrt2),\ uv=vu`).replace(/\s+/g, ''), '@forall(u∈ℚ(sqrt(2)))@forall(v∈ℚ(sqrt(2)))uv=vu')
+check('∀u∈ℤ[i]', latexToSetText(raw`\forall u\in\mathbb{Z}[i],\ u=u`).replace(/\s+/g, ''), '@forall(u∈ℤ@gauss(i))u=u')
+check('ℚ の後ろの括弧は中身', latexToSetText(raw`\forall a\in\mathbb{Q}(a^2\ne2)`).replace(/\s+/g, ''), '@forall(a∈ℚ)a^(2)≠2')
+check('∃P∈GL_2', latexToSetText(raw`\exists P\in GL_2(\mathbb{R}),\ AP=PB`).replace(/\s+/g, ''), '@exists(P∈M_2(ℝ))(@detP≠0)∧(AP=PB)')
+check('∀P∈SL_2', latexToSetText(raw`\forall P\in\mathrm{SL}_2(\mathbb R),\ \det P=1`).replace(/\s+/g, ''), '@forall(P∈M_2(ℝ))(@detP=1)⇒(@detP=1)')
 check('関数の定義', sheetSetDefinition('f(x)=x^2'), null)
 check('ふつうの式', sheetSetDefinition('y=x'), null)
 check('欄が空', regionFieldEmpty(''), true)

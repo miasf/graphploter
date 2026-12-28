@@ -5463,6 +5463,7 @@ impl<'a> Expander<'a> {
                             Op::Le => ("≤", lit.l, lit.r),
                             Op::Eq => ("=", lit.l, lit.r),
                             // a ≠ b は |a − b| > 0
+                            Op::Ne if whole_gap(&lit.l, &lit.r).is_some() => (">", whole_gap(&lit.l, &lit.r).unwrap_or(Expr::Num(0.0)), Expr::Num(0.0)),
                             Op::Ne => (">", Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(lit.l), Box::new(lit.r))]), Expr::Num(0.0)),
                         };
                         chains.push(Expr::Op { op: format!("rel:{rel}"), args: vec![l, r] });
@@ -5489,8 +5490,14 @@ impl<'a> Expander<'a> {
             for chain in &args[1..] {
                 let Expr::Op { op, args: exprs } = chain else { return Err("内部エラー: 条件の形".into()) };
                 let rels: Vec<char> = op.trim_start_matches("rel:").chars().collect();
+                let gaps: Vec<Option<Expr>> = rels.iter().enumerate().map(|(j, r)| whole_gap(exprs.get(j)?, exprs.get(j + 1)?).filter(|_| *r == '=')).collect();
                 let exprs = exprs.iter().map(|e| self.scalar(e)).collect::<Result<Vec<_>, _>>()?;
                 for (j, r) in rels.iter().enumerate() {
+                    if let Some(gap) = &gaps[j] {
+                        let gap = self.scalar(gap)?;
+                        margins.push(Expr::Neg(Box::new(gap)));
+                        continue;
+                    }
                     let (l, rr) = (exprs[j].clone(), exprs[j + 1].clone());
                     let d = |a: Expr, b: Expr| Expr::Bin(BinOp::Sub, Box::new(a), Box::new(b));
                     let (m, s) = match r {
@@ -15875,4 +15882,19 @@ fn point_parts(var: &str, lo: &Expr, hi: &Expr, g: &Expr, kind: f64) -> Expr {
         body: Box::new(Expr::Call(f, vec![inner.clone()])),
     };
     crate::diff::add(part(Func::Re), crate::diff::mul(part(Func::Im), Expr::Const(crate::parser::Constant::I)))
+}
+
+/// 整数の条件 $\sin\pi u=0$（`logic.rs` の ℤ の書き直し）の、いちばん近い整数との差 $|u-\operatorname{round}u|$。
+/// 倍精度の $\sin2\pi$ は 0 にならず、場合分けで「2 は整数でない」と選んでいた
+fn whole_gap(l: &Expr, r: &Expr) -> Option<Expr> {
+    use crate::functions::Func;
+    use crate::parser::Constant;
+    let (Expr::Call(Func::Sin, a), Expr::Num(0.0)) = (l, r) else { return None };
+    let [Expr::Bin(BinOp::Mul, p, q)] = a.as_slice() else { return None };
+    let u = match (&**p, &**q) {
+        (Expr::Const(Constant::Pi), u) | (u, Expr::Const(Constant::Pi)) => u,
+        _ => return None,
+    };
+    let near = Expr::Call(Func::Round, vec![u.clone()]);
+    Some(Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(u.clone()), Box::new(near))]))
 }

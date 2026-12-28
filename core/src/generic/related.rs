@@ -48,7 +48,7 @@ fn cuts(t: &Tok) -> bool {
 }
 
 /// 開き括弧の後ろ `at` から始まる項の、頭の字句（左へ戻る）
-fn left_edge(s: &Scan, at: usize) -> usize {
+pub(crate) fn left_edge(s: &Scan, at: usize) -> usize {
     let level = s.around(at);
     let mut k = at;
     while k > 0 && s.around(k - 1).len() >= level.len() {
@@ -69,7 +69,7 @@ fn left_edge(s: &Scan, at: usize) -> usize {
 }
 
 /// `at` から始まる項の、終わりの次の字句
-fn right_edge(s: &Scan, at: usize) -> usize {
+pub(crate) fn right_edge(s: &Scan, at: usize) -> usize {
     let mut k = at;
     while k < s.len_tokens() {
         match s.tok(k) {

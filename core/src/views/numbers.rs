@@ -18,6 +18,8 @@ use crate::parser::{Expr, SetE};
 use crate::scene::{Layer, Role, Scene, BREAK, P3};
 
 pub(crate) mod grow;
+pub(crate) mod elements;
+pub(crate) mod extensions;
 pub(super) mod scaled;
 mod strips;
 pub(crate) use scaled::{plane_lattice, relations};
@@ -190,7 +192,7 @@ fn definition(text: &str) -> Option<(String, &str)> {
 
 /// 積・略記の定義の行と、伸ばした集合の定義 `A=2ℤ` を引き受ける
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    product_claim(line, known).or_else(|| strips::claim(line, known)).or_else(|| scaled::claim(line, known))
+    product_claim(line, known).or_else(|| extensions::claim(line, known)).or_else(|| elements::claim(line, known)).or_else(|| strips::claim(line, known)).or_else(|| scaled::claim(line, known))
 }
 
 /// 複素数の集合 ℝ+iℝ の和か
@@ -217,6 +219,9 @@ fn product_claim(line: &str, known: &Known) -> Option<Claim> {
 
 /// 数の集合だけの行・その定義の行・その名前だけの行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(s) = extensions::row(row)?.or_else(|| elements::row(row)) {
+        return Ok(s);
+    }
     let marked = row.settings.on("line", false);
     let mut by_name = false;
     // ほかの行で決めた集合の A = ℂ は、ℂ の図でなく主張（文書 34 の NS4）

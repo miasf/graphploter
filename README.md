@@ -2335,6 +2335,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **単位円周・単位球面** $S^1$・$S^2$: $(1,0,0)\in S^2$、$S=S^2$ の後の $\iint_SF\cdot n\,dS$、$\iint_{S^2}z^2\,dS$、$\oint_{S^1}\frac{dz}z$（$S$ を数に決めていないとき）
   - **留数の公式** $\left.\frac d{dz}\bigl(z^2f(z)\bigr)\right|_{z=0}$・$\lim_{z\to i}\frac d{dz}\frac{(z-i)^2}{(z^2+1)^2}$: 極の点では式が決まっていないので、続けた値（そこへ近づけた極限）で答え、そう注に書く（文字が $z$・$w$・$\zeta$ のとき）
   - **事象の独立** $A\perp B$（$A$・$B$ が集合の行の名前のとき）: $P(A\cap B)=P(A)P(B)$。$P$ を決めていなければ、全体の集合 $\Omega$ の行から
+  - **体の拡大と添加した環** $\mathbb Q(\sqrt2,\sqrt3)$・$\mathbb Q(\sqrt[3]2)$・$\mathbb Q(i)$・$\mathbb Z[\sqrt{-5}]$・$\mathbb Z[\tfrac12]$（`views/numbers/extensions.rs`）: 次数と基底、所属 $1+\sqrt2\in\mathbb Q(\sqrt2)$、
+    等しいか $\mathbb Q(\sqrt2+\sqrt3)=\mathbb Q(\sqrt2,\sqrt3)$、次数の式 $[L:K][K:\mathbb Q]=[L:\mathbb Q]$、体の元を動く文 $\exists u\in\mathbb Q(\sqrt2),\ u^2=3$（偽。解が入らない）。根号の数の計算（`exact/radical_field.rs`）でちょうど決め、
+    $\sqrt{2+\sqrt2}$ のように外れない入れ子は「判定できません」
+  - **元で決めた写像** $\sigma(a+b\sqrt2)=a-b\sqrt2$・$N(a+bi)=a^2+b^2$・$\varphi(a+bi)=\begin{pmatrix}a&-b\\b&a\end{pmatrix}$（`views/numbers/elements.rs`）: 値 $\sigma(3+2\sqrt2)$ と、$\forall u,v\in\mathbb Q(\sqrt2),\ \sigma(uv)=\sigma(u)\sigma(v)$ のような文
+  - **行列・集合・関数の間の関係** $A\sim B\iff\det A=\det B$・$f\sim g\iff f'=g'$・$f\sim g\iff\lambda(\{x\mid f(x)\ne g(x)\})=0$（`textbook/related_things.rs`）: $A\sim B$ と $[f]=[g]$（同値関係だと条件の形から言えるときだけ）。関数の名前どうしの $f\le g$ は、どの点でも。
+    行列の群を動く $\exists P\in GL_2(\mathbb R),\ B=P^{-1}AP$（SL・O・SO も）
   - **写像で生成した群** $r(x,y)=(-y,x)$・$s(x,y)=(x,-y)$・$G=\langle r,s\rangle$: $\lvert G\rvert=8$、軌道 $O(p)=\{g(p)\mid g\in G\}$ と固定部分群 $H(p)=\{g\in G\mid g(p)=p\}$ の点・個数。平面・空間の 1 次の写像（平行移動つきも）を合成で増えなくなるまで並べる（400 個を超えたら、有限かどうかを言わない）
   - **切り捨ての極限** $a_n=\frac{\lfloor10^n\sqrt2\rfloor}{10^n}\to\sqrt2$・$\frac{\lfloor nx\rfloor}n\to x$: 分母が限りなく大きくなるとき、切り捨て（切り上げ・四捨五入）を外した極限と同じ
   - **減衰する振動の符号** $\forall t\in\mathbb R,\ E^{\prime}(t)\le0$（$E=\frac{u^{\prime2}}2+u^2$、$u=e^{-t}\sin t$ など）: $e^{\alpha t}(a+b\cos\omega t+c\sin\omega t)$ の和に正確に開き、平均と振幅を比べて決める

@@ -30,7 +30,7 @@ mod maps;
 pub(crate) mod members;
 pub(crate) mod projective;
 mod points;
-mod related;
+pub(crate) mod related;
 mod statements;
 
 pub(crate) use body::Scan;

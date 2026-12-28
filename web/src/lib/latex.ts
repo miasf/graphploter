@@ -3041,6 +3041,7 @@ class Converter {
       return
     }
     if (name === 'exists' || name === 'forall' || name === 'nexists') {
+      this.toks = matrixGroupHead(this.toks, this.i, name)
       if (!matrixStatement && MATRIX_SPACE.test(this.toks.join(''))) {
         // この頭から後ろを、行列を動く文として読む（中の括弧は、別の Converter が読む）
         matrixStatement = true
@@ -7286,7 +7287,7 @@ function boundsSpan(toks: Token[], k: number): number | null {
 }
 
 /** 行列の全体 \mathbb R^{2\times2}・M_2(\mathbb R) が書いてある（文書 35 の DT2） */
-const MATRIX_SPACE = /\\mathbb\{?R\}?\^\{\w+\\times|M_(?:\w|\{[\w,]+\})(?:\\left)?\(\\mathbb\{?R/
+const MATRIX_SPACE = /(?:GL|SL|SO|O)(?:\})?_(?:\w|\{\w+\})(?:\\left)?\(\\mathbb\{?R\}?|\\mathbb\{?R\}?\^\{\w+\\times|M_(?:\w|\{[\w,]+\})(?:\\left)?\(\\mathbb\{?R/
 /** 行列を動く文を読んでいる間 */
 let matrixStatement = false
 
@@ -7531,6 +7532,46 @@ function residueClasses(toks: Token[], k: number): number | null {
 }
 
 /**
+ * 行列の群を動く頭 ∃P∈GL_2(ℝ), 中身 を、∃P∈M_2(ℝ), (det P≠0)∧(中身) に（∀ なら ⇒）。toks[k] は量化の記号の次。
+ * SL は det P=1、O は PᵀP=I、SO は両方。ほかの範囲はそのまま
+ */
+function matrixGroupHead(toks: Token[], k: number, quantifier: string): Token[] {
+  const at = toks.indexOf('\\in', k)
+  if (at < 0) return toks
+  let text = ''
+  let end = at + 1
+  let found: RegExpExecArray | null = null
+  for (; end < toks.length && text.length < 60 && !found; end++) {
+    text += SPACES.has(toks[end]) ? '' : toks[end]
+    found = /^(?:\\(?:operatorname|mathrm)\{(GL|SL|SO|O)\}|(GL|SL|SO|O))_\{?(\w+)\}?(?:\\left)?\(\\mathbb(?:\{R\}|R)(?:\\right)?\)$/.exec(text)
+  }
+  if (!found) return toks
+  const names = toks.slice(k, at).filter((t) => !SPACES.has(t) && t !== ',')
+  if (!names.every((t) => /^[A-Za-z]$/.test(t))) return toks
+  let from = end
+  while (SPACES.has(toks[from] ?? '') || toks[from] === ',' || toks[from] === ':') from++
+  // 作用域は、囲む括弧の終わりか行の終わりまで
+  let depth = 0
+  let stop = from
+  for (; stop < toks.length; stop++) {
+    if (['(', '[', '{', '\\{', '\\lbrack'].includes(toks[stop])) depth++
+    else if ([')', ']', '}', '\\}', '\\rbrack'].includes(toks[stop]) && --depth < 0) break
+  }
+  if (depth < 0 && toks[stop - 1] === '\\right') stop--
+  if (stop === from) return toks
+  const group = found[1] ?? found[2]
+  const size = [...found[3]]
+  const one = (v: Token): Token[][] => [
+    ...(group === 'O' || group === 'SO' ? [[v, '^', '{', '\\top', '}', v, '=', 'I', '_', '{', ...size, '}']] : []),
+    ...(group === 'GL' ? [['\\det', v, '\\ne', '0']] : group === 'O' ? [] : [['\\det', v, '=', '1']]),
+  ]
+  const conditions = names.flatMap(one).flatMap((c, j) => (j ? ['\\land', ...c] : c))
+  const space = ['M', '_', '{', ...size, '}', '(', '\\mathbb', '{', 'R', '}', ')', ',']
+  const link = quantifier === 'forall' ? '\\Rightarrow' : '\\land'
+  return [...toks.slice(0, at + 1), ...space, '(', ...conditions, ')', link, '(', ...toks.slice(from, stop), ')', ...toks.slice(stop)]
+}
+
+/**
  * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置と、項をつなぐ記号の位置。
  * 項（括弧 1 組・波括弧 1 組・数の集合・名前と上下の添字）を演算の記号でつないだ所まで。区間 1 つ・ℝ（組の変数 `pair` でないとき）・読めない形は null
  */
@@ -7567,7 +7608,11 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       at = braces.next
     } else if (t === '\\mathbb' || t === '\\overline') {
       if (t === '\\overline' || !['R', '{'].includes(toks[at + 1]) || (toks[at + 1] === '{' && toks[at + 2] !== 'R')) special = true
+      const letter = toks.slice(at + 1, group(at + 1)).join('').replace(/[{}]/g, '')
       at = group(at + 1)
+      // 体の拡大 ℚ(√2)・ℚ(√2,√3) と、添加した環 ℤ[i]（続けて書いた括弧。関係のある文の括弧は、量化の中身）
+      const adjoined = t === '\\mathbb' && /^[QZ]$/.test(letter) ? bracketSpan(toks, at, letter === 'Q' ? ['(', '['] : ['[']) : null
+      if (adjoined && !isStatement(adjoined.inner)) at = adjoined.next
     } else if (t === '\\mathcal') {
       // 冪集合 𝒫(X) は引数まで。集合の族 \forall U\in\mathcal O\ (U\cup V\in\mathcal O) の括弧（関係のある文か、後ろに何も無い括弧）は中身
       special = true

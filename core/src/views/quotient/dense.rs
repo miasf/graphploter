@@ -236,7 +236,9 @@ pub(in crate::views) fn shown(t: &Term) -> String {
 }
 
 pub(in crate::views) fn readable(text: &str) -> String {
-    roots(&pretty(text))
+    // 角括弧は @gauss(…) と渡ってくる
+    let square = |t: String| t.find("@gauss(").and_then(|k| Some((k, k + 6 + crate::views::set_of_sets::matching(&t[k + 6..])?))).map_or(t.clone(), |(k, e)| format!("{}[{}]{}", &t[..k], &t[k + 7..e], &t[e + 1..]));
+    square(roots(&pretty(text)))
 }
 
 /// 数の書き方をそろえる: `√(2)`・`2^(1/2)` → `√2`、`(√2+(1/2))` → `√2+1/2`

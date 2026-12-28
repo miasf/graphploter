@@ -462,3 +462,25 @@ fn sliders_are_noticed() {
     assert!(look.used_params.contains(&"a".to_string()) && look.used_params.contains(&"c".to_string()), "{:?}", look.used_params);
     close(s.mesh(0).values()[5], 9.0);
 }
+
+/// 整数かどうかの場合分け。前は sin(πx) = 0 を倍精度で比べていて、0 でない整数がどれも「整数でない」側に入っていた
+#[test]
+fn whole_numbers_choose_their_branch() {
+    for (row, want) in [
+        ("@cases(1, 2∈ℤ; 0)", 1.0),
+        ("@cases(1, -7∈ℤ; 0)", 1.0),
+        ("@cases(1, (1)/(2)∈ℤ; 0)", 0.0),
+        ("@cases(1, 3∉ℤ; 0)", 0.0),
+        ("@cases(1, (5)/(2)∉ℤ; 0)", 1.0),
+        ("@cases(1, 2∈ℕ; 0)", 1.0),
+        ("@cases(1, -2∈ℕ; 0)", 0.0),
+        ("@sum(k,1,4) @cases(1, k∈ℕ; 0)", 4.0),
+    ] {
+        assert_eq!(value(&[], row), want, "{row}");
+    }
+    assert_eq!(value(&["A=ℤ∩[-2,2]"], "@sum(k,-2,2) @cases(1, k∈A; 0)"), 5.0);
+    assert_eq!(value(&["A=2ℤ"], "@sum(k,-2,2) @cases(1, k∈A; 0)"), 3.0);
+    assert_eq!(value(&["f(x)=@cases(1, x∈ℤ; 0)"], "f(3)+f((1)/(3))"), 1.0);
+    // 整数の点は測度 0
+    assert_eq!(value(&["f(x)=@cases(1, x∈ℤ; 0)"], "@int(x,0,3)(f(x))"), 0.0);
+}

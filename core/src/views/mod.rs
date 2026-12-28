@@ -298,6 +298,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("random", random::equality),
     // 関数の空間に入るか f ∈ C^1([0,1])・f ∈ L^2(ℝ)。∈ と C・L の無い行はすぐ帰る
     ("function_spaces", function_spaces::row),
+    // 関数の間の関係の定義 f ∼ g ⇔ λ({x ∣ f(x) ≠ g(x)}) = 0。⇔ の無い行はすぐ帰る
+    ("related_things", crate::textbook::related_things::row),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）
     ("condition_maps", condition_maps::row),
     // 閉じた形式・完全な形式・H^k_dR（文書 39 の WF8）。言葉か ∃・ker・im の無い行はすぐ帰る
