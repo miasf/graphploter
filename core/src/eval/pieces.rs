@@ -208,6 +208,15 @@ impl Program {
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
 
+    /// 命令 `i`（[`Program::view`] の番号）の値から `level` を引いた式
+    pub(crate) fn register(&self, i: usize, level: f64) -> Program {
+        let mut b = Builder::like(&self.code);
+        let at = b.append_code(&self.code, &Op::Var);
+        let k = b.push(Op::Const(C::new(level, 0.0)));
+        let root = b.push(Op::Bin(BinOp::Sub, at[i], k));
+        Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
+    }
+
     /// 対数の軸（文書 25 の FV23b。[`crate::log_axes`]）: `inputs[k]` が真の変数 $k$ を $10^{x_k}$ に置き換え、`out` なら値の $\log_{10}$ をとった式
     pub fn log_axes(&self, inputs: &[bool], out: bool) -> Program {
         let mut b = Builder::like(&self.code);

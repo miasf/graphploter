@@ -19,6 +19,7 @@ pub(crate) mod rings;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;
+mod attained;
 mod arith;
 mod axioms;
 mod basis;
@@ -10783,6 +10784,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 None => "陰関数の曲線".into(),
             };
             (b.inner, b.extra) = mesh::implicit_curve_2d_parts(prog, dom, res2);
+            b.extra.extend(attained::edge_parts(prog, dom, res2));
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
             b.gpu2d = implicit_gpu(prog, gpu, space);
             let (line, extra) = (&mut b.inner.positions, &mut b.extra);
@@ -10958,6 +10960,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     if c.straight(axis, dom) { Vec::new() } else { mesh::implicit_curve_2d(&eqs[0], dom, res2).positions }
                 } else {
                     (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
+                    b.extra.extend(attained::edge_parts(&eqs[0], dom, res2));
                     b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                     if let Some(note) = unresolved::mend_2d(&eqs[0], dom, res2, ctx.refine, &mut b.inner.positions, &mut b.extra) {
                         b.kind.push_str(note);
@@ -11024,6 +11027,22 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
                 let pts = system::points_inside(pts, cuts, strict, h, 2);
                 b.curve = true;
+                // 一部だけが同じ曲線（|x| = x の x ≥ 0・⌊x⌋ = 1 の 1 ≤ x < 2）: 重なる所は線、ほかは点
+                let mut shared = attained::overlaps(&eqs[0], &eqs[1], dom, res2);
+                if !shared.is_empty() {
+                    let pts = attained::off_line(pts, &shared, 0.5 * h);
+                    for (i, g) in cuts.iter().enumerate() {
+                        let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
+                        system::clip_segments(&mut shared, &mut value, 12);
+                    }
+                    b.kind = "連立方程式の曲線（2 本の式が、一部で同じ曲線）".into();
+                    if !pts.is_empty() {
+                        b.kind.push_str(&format!("と点（{} 個）", pts.len()));
+                        b.extra = system::points_mesh(&pts).positions;
+                    }
+                    b.inner = mesh::Mesh { positions: shared, ..Default::default() };
+                    return Ok(b);
+                }
                 b.kind = format!("連立方程式の点（{} 個）", pts.len());
                 b.inner = system::points_mesh(&pts);
             }

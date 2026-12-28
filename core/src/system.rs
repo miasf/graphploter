@@ -672,7 +672,8 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
-    distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
+    let found = distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h);
+    crate::attained::settle(f1, f2, found, dom, n)
 }
 
 /// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。
