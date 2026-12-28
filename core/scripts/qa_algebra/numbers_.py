@@ -28,7 +28,7 @@ def gcd_lcm():
             yield [], rf"\exists x\in\mathbb Z\ \exists y\in\mathbb Z\ \left({a}x-{b}y={c}\right)", tf(c % d == 0)
     elif k == 4:
         yield from pair([], lambda v: rf"\gcd({a},{b})\cdot{lcm}({a},{b})={v}", a * b, near(a * b))
-        yield from pair([f"a={a}", f"b={b}"], lambda v: rf"\gcd(a,b)={v}", math.gcd(a, b), near(math.gcd(a, b), 1))
+        yield from pair([f"$a={a}", f"$b={b}"], lambda v: rf"\gcd(a,b)={v}", math.gcd(a, b), near(math.gcd(a, b), 1))
     elif k == 5:
         m, n = R.randint(2, 9), R.randint(2, 9)
         x = R.choice([2, 3])
@@ -370,7 +370,7 @@ def pell():
             a, b = rec[-1]
             rec.append((x * a + d * y * b, y * a + x * b))
         i = R.randint(2, 4)
-        yield [rf"x_1={x}", rf"y_1={y}", rf"x_{{n+1}}={x}x_n+{d*y}y_n", rf"y_{{n+1}}={y}x_n+{x}y_n"], rf"x_{i}", rec[i - 1][0]
+        yield [f"$x1={x}", f"$y1={y}", rf"x_{{n+1}}={x}x_n+{d*y}y_n", rf"y_{{n+1}}={y}x_n+{x}y_n"], rf"x_{i}", rec[i - 1][0]
         yield [], rf"\left|\{{(x,y)\in\mathbb Z^2\mid x^2-{d}y^2=1,\ |x|\le {x}\}}\right|", 6
 
 

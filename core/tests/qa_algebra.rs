@@ -100,6 +100,7 @@ groups! {
     sums_over_roots "根の全部の和"
     cyclotomic_polynomials "円分多項式"
     more_group_words "群の言葉"
+    claims_over_listed_integers "並べた整数の文"
     identities_over_the_complex_numbers "複素数の恒等式"
     several_arguments "3つ以上の最大公約数"
     kept_as_before "今までどおり"
