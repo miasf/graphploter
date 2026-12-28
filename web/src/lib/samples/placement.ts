@@ -19,6 +19,7 @@ import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
+import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
@@ -28,7 +29,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -1351,6 +1352,8 @@ export const PLACEMENT: readonly Placement[] = [
         '丸い波だけで、まっすぐな線をまねる — n を増やすと、赤い波が斜めの線に寄っていく。どの波をどれだけ混ぜるかは、線に「影」を落として決めている（端の角だけは、いつまでも頑固）',
         '終わりの無い棒を、全部つなぐと — c を下げると棒の減り方がゆるくなる。c が 1 まで下がると、つないだ長さが急に無限大に化ける。高さはどれも 0 に近づくのに',
       ] },
+      // 自分で決めた積の表・対称性での分け方
+      { old: 'ベクトル・行列', file: 'products' },
     ],
   },
   {

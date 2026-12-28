@@ -104,6 +104,7 @@ pub(crate) mod matrix_rows;
 pub(crate) mod principal;
 mod scatter;
 pub(crate) mod product_integral;
+pub(crate) mod products;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub(crate) mod map_checks;
@@ -182,6 +183,7 @@ pub mod subspaces;
 pub(crate) mod singular;
 pub(crate) mod support;
 pub(crate) mod supremum;
+pub(crate) mod symmetry;
 pub mod surface_geometry;
 pub mod table;
 pub(crate) mod point_letters;
@@ -252,6 +254,10 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("jordanblocks", "canonical", canonical::row),
     ("gershgorin", "canonical", canonical::row),
     ("neumann", "canonical", canonical::row),
+    // 対称性での分け方
+    ("parts", "symmetry", symmetry::row),
+    ("pauli", "symmetry", symmetry::row),
+    ("powersum", "symmetry", symmetry::row),
     // ブール代数とその拡張（文書 32）
     ("cube", "cube", cube::cube),
     ("walsh", "walsh", walsh::walsh),
@@ -305,6 +311,12 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_values", matrix_values::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // 回数が文字の行列の累乗 A^n と、その等式。大文字か括弧で始まる「…^(n)」でなければすぐ帰る
+    ("symmetry", symmetry::shear::row),
+    // 括弧の累乗のある多項式の等式が恒等式なら、注を足すだけ（いつも今までの道へ）
+    ("symmetry", symmetry::identity),
+    // 構造定数で決めた積の行 `@products(番号)`（`products::open` が作る。無ければすぐ帰る）
+    ("products", products::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
     ("exterior", exterior::row),
     // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）

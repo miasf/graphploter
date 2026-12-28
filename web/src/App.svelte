@@ -136,6 +136,7 @@
   import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules, UNITS_RULE } from './lib/cliffordRows'
+  import { productNames, productRules } from './lib/productRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
   import { lawNames } from './lib/lawRows'
   import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
@@ -3931,7 +3932,8 @@
     const out: Record<string, ParamValue> = {}
     for (const it of items) {
       // 上の行が決めた名前の 2 行目は、等式として読む行（計算し直す前の値を、上の行の値の代わりに渡さない）
-      if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id)) {
+      // 積の行で元と分かった p = a + be（前に数と読んだ値が残っている）も渡さない
+      if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id) && !productRows.has(it.id)) {
         out[it.param.name] = { re: it.param.re, im: it.param.im, complex: it.slider.complex }
       }
     }
@@ -4046,6 +4048,16 @@
     return new Map(dependentParamNames(sources, known).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
+  /**
+   * 構造定数で決めた積の行（lib/productRows.ts）: 行の id → 名前。$e^2=s$ の行を足す前に数と読んだ $p=a+be$ は、値のスライダーの行になって
+   * いるので、スライダーの行も見る（ただの数の行 $a=2$ の名前は、元の名前にしない）
+   */
+  const productTexts = $derived(items.filter((it) => !isAux(it)).map((it) => ({ id: it.id, text: engineTextOf(it.latex, it.view), plain: it.param && isPlainNumberRow(it.latex) ? it.param.name : undefined })))
+  const productRows = $derived.by(() => {
+    const names = productNames(productTexts.map((r) => r.text), new Set(productTexts.flatMap((r) => r.plain ?? [])))
+    return new Map(names.flatMap((n, k): [number, string][] => (n === null ? [] : [[productTexts[k].id, n]])))
+  })
+
   /** 性質だけで決めた写像の行（文書 35 の DT3）・外積代数の決まりの行（文書 40）・集合関数の表の行（文書 41 の CG8）: 行の id → 名前。何行も集まって 1 つを決めるので、同じ名前の行が並んでよい */
   const axiomRows = $derived.by(() => {
     const rows = items.filter((it) => !isAux(it) && !it.param)
@@ -4058,7 +4070,7 @@
     const laws = lawNames(texts)
     // 番号の付いた連立の微分方程式 \dot x_i = … と、その端・初めの条件の行
     const odes = numberedOdeNames(texts)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? productRows.get(rows[k].id) ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }).concat([...productRows]))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
@@ -4122,9 +4134,11 @@
 
   /** クリフォード代数の決まりの行（文書 40 の EA6）。変わったら、並べて書いた積 uv の読みが変わるので、行を全部計算し直す */
   const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view)), new Set(items.flatMap((it) => (it.param ? [it.param.name] : [])))))
+  /** 構造定数で決めた積の行（lib/productRows.ts）。クリフォードの決まりと同じで、変わったら行を全部計算し直す */
+  const productContext = $derived(productRules(productTexts.map((r) => r.text)))
   let hadClifford: string | null = null
   $effect(() => {
-    const now = cliffordContext
+    const now = productContext === null ? cliffordContext : `${cliffordContext ?? ''}\n${productContext}`
     if (now === hadClifford) return
     hadClifford = now
     untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))

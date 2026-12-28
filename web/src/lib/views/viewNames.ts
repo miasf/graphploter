@@ -85,6 +85,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   // 行列の標準形（文書 37 の LN4）
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
   { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数のいちばん低い多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
+  { name: 'parts', feature: 'symmetry', args: ['T'], ja: '行列を、跡・交代・跡の無い対称の 3 つに分ける（番号 3 つの T_{ijk} なら、全対称・全交代・残り）' },
+  { name: 'pauli', feature: 'symmetry', args: ['A'], ja: '2×2・4×4 … の行列を、I, X, Y, Z のテンソル積の和で書く（係数は 2⁻ⁿ tr(P*A)）' },
+  { name: 'powersum', feature: 'symmetry', args: ['6x^2y'], ja: '次数のそろった多項式を、1 次式の累乗の和で書く（2 変数の 3 次なら、最小の個数も）' },
   { name: 'jordanblocks', feature: 'canonical', args: ['A'], ja: 'ジョルダン細胞の大きさを、固有値ごとの箱で' },
   { name: 'gershgorin', feature: 'canonical', args: ['A'], ja: '固有値の入る円板（ゲルシュゴリン）。▶ で対角行列から A まで動かす' },
   { name: 'neumann', feature: 'canonical', args: ['A'], ja: 'I + A + A² + … が収束するか（スペクトル半径）と、‖Aᵏ‖ の動き' },
@@ -244,6 +247,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'eᵗᴬ', insert: 'e^{tA}', ja: '行列の指数関数（A を先に定義する）' },
       { label: '√A', insert: '\\sqrt{A}', ja: '行列の平方根（主値）' },
       { label: 'ln A', insert: '\\ln\\left(A\\right)', ja: '行列の対数（主値）' },
+    ],
+  },
+  {
+    group: '置換', feature: 'symmetry', label: 'parts', insert: '\\operatorname{parts}\\left(T\\right)', ja: '跡・交代・跡の無い対称に分ける（長押しで、I, X, Y, Z の和・1 次式の累乗の和・自分で決める積の表）',
+    variants: [
+      { label: 'pauli', insert: '\\operatorname{pauli}\\left(A\\right)', ja: 'I, X, Y, Z のテンソル積の和で書く' },
+      { label: 'c_P=…', insert: 'A=\\sum_{P}c_PP,\\ c_P=2^{-1}\\operatorname{tr}\\left(P^{*}A\\right)', ja: '同じ和を、定義の式で（4×4 なら 2⁻²）' },
+      { label: 'powersum', insert: '\\operatorname{powersum}\\left(6x^2y\\right)', ja: '次数のそろった多項式を、1 次式の累乗の和で' },
+      { label: 'eᵢeⱼ', insert: 'e_ie_j=\\sum_kC^k_{ij}e_k', ja: '係数 C で決める積（C の行と一緒に）' },
+      { label: 'Cᵏᵢⱼ', insert: 'C^k_{ij}=\\left[k\\equiv i+j\\pmod 3\\right],\\ 0\\le i,j,k\\le2', ja: '積の係数を、番号の式で' },
+      { label: 'e²=s', insert: 'e^2=-1', ja: '基底 1, e の積（−1 なら複素数、0 なら二重数、1 なら分かれる）' },
     ],
   },
   {
@@ -1279,6 +1293,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'decompose',
   'chain',
   'canonical',
+  'symmetry',
   'set_of_sets',
   'permutation',
   'rings',

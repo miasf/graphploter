@@ -52,6 +52,8 @@ export const VIEW_FEATURES = [
   'permutation',
   // 環・体・加群の図（文書 42 の ST8）
   'rings',
+  // 対称性での分け方: 行列の 3 つの部分・I, X, Y, Z の和・1 次式の累乗の和
+  'symmetry',
   // 確率微分方程式（文書 36 の RG1）
   'sde',
   // 微分形式の図（文書 39 の WF5）
