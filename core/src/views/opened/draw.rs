@@ -257,7 +257,7 @@ fn bars(pen: &Pen, out: &mut Scene, s: &Shown, l: &Lanes) {
         // 項が多いときは、上から順に足していった値の線
         if count > WRITTEN && sums.iter().all(|v| v.is_finite()) {
             let line: Vec<P3> = (0..count).map(|k| pen.put([x(sums[k + 1]), l.each[k]])).collect();
-            out.line(Layer::new(Role::Result, &line).named("ここまでの和"));
+            out.line(Layer::new(Role::Aux, &line).tone(2).named("ここまでの和"));
         }
     }
     let far = l.left + l.long;

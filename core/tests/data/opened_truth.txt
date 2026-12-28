@@ -117,3 +117,25 @@ F|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; @falling(A+B,ij) =A_(ij)B_(ij)
 T|A= ⟦1,2,0;3,4,1⟧ ; @falling(A^(T)A,ij) = @sumset(k; ⊤) A_(ki)A_(kj)
 F|A= ⟦1,2,0;3,4,1⟧ ; @falling(AA^(T),ij) = @sumset(k; ⊤) A_(ik)A_(jk)+1
 T|A= ⟦1,2,0;3,4,1⟧ ; @falling(AA^(T),ij) = @sumset(k; ⊤) A_(ik)A_(jk)
+T|R= ⟦1,0;1,1⟧ ; @exists(k∈ℤ) R_(1k)∧R_(k1)
+T|R= ⟦1,0;1,1⟧ ; @forall(k∈ℤ) R_(kk)∨R_(1k)
+F|R= ⟦1,0;1,1⟧ ; @forall(k∈ℤ) R_(1k)∧R_(kk)
+F|R= ⟦1,0;1,1⟧ ; @forall(k∈ℤ) R_(kk)=0
+F|R= ⟦1,0;1,1⟧ ; @exists(k∈ℤ) R_(kk)=0
+T|R= ⟦1,0;1,1⟧ ; @exists(k∈ℤ) R_(1k)=0
+T|R= ⟦1,0;1,1⟧ ; @forall(i∈ℤ) @forall(j∈ℤ) R_(ij)>=0
+T|R= ⟦1,0;1,1⟧ ; @forall(i∈ℤ) R_(ii)≠0
+F|R= ⟦1,0;1,1⟧ ; @forall(i∈ℤ) @forall(j∈ℤ) R_(ij)≠0
+F|R= ⟦1,0;1,1⟧ ; @bigcup(k; ⊤) (R_(1k)∧R_(k1))=0
+T|R= ⟦1,0;1,1⟧ ; @bigcup(k; ⊤) (R_(1k)∧R_(k2))=0
+F|A= ⟦1,2;3,4⟧ ; @forall(i∈ℤ) @choicemax(j) A_(ij)=4
+T|A= ⟦1,2;3,4⟧ ; @forall(i∈ℤ) @choicemax(j) A_(ij)<=4
+T|A= ⟦1,2;3,4⟧ ; @forall(i∈ℤ) @choicemax(j) A_(ij)=A_(i2)
+F|A= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(ik)<7
+T|A= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(ik)<=7
+T|u=(1,2,3) ; @choicemax(k) u_(k)=3
+F|u=(1,2,3) ; @choicemax(k) u_(k)=2
+T|u=(1,2,3) ; v=(3,1,0) ; @choicemax(k) (u_(k)+v_(k))=4
+T|u=(1,2,3) ; v=(3,1,0) ; @choicemin(k) (u_(k)+v_(k))=3
+T|u=(1,2,3) ; v=(3,1,0) ; @sumset(k; ⊤) u_(k)v_(k)=u*v
+F|u=(1,2,3) ; v=(3,1,0) ; @choicemax(k) u_(k)v_(k)= @choicemax(k) u_(k)* @choicemax(k) v_(k)

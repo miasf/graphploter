@@ -331,6 +331,14 @@ fn logical(line: &str, sheet: &Sheet) -> Read {
     if !line.contains(['∧', '∨', '¬', '⊤', '∅']) && !line.contains("@big") || line.contains(TRUTH) {
         return Ok(None);
     }
+    // ∃k (R∧S)=1 の = は、∃ の届く中身の側。=1 は書かなくても同じ、=0 は「(R∧S)=0 となる k がある」なので、∃ の全体を 0 と比べない
+    let head = line.trim_start();
+    let quantified = head.starts_with("@exists") || head.starts_with("@forall");
+    let line = match line.split_once('=') {
+        Some((l, r)) if quantified && r.trim() == "1" => l,
+        Some(_) if line.contains("@exists") || line.contains("@forall") => return Ok(None),
+        _ => line,
+    };
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let t = sheet.entries();
     // 等号は 1 つまで（(R_{1k}=1)∧… は、今までの条件の文）
@@ -364,7 +372,7 @@ fn logical(line: &str, sheet: &Sheet) -> Read {
         out += &read.unwrap_or(part);
     }
     // ∃・∀ で始まる文は、数でなく真偽を答える
-    if changed && eq.is_empty() && line.trim_start().starts_with(['@']) && (line.trim_start().starts_with("@exists") || line.trim_start().starts_with("@forall")) {
+    if changed && quantified {
         out += "=1";
     }
     Ok(changed.then_some(out))

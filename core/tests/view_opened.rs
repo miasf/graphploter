@@ -167,6 +167,12 @@ fn truth_tables() {
     judged(true, &[r, s, "(R_(11)∧S_(12))∨(R_(12)∧S_(22))=1"]);
     judged(true, &[r, s, "@exists(k∈ℤ) (R_(1k)∧S_(k2))"]);
     judged(false, &[r, s, "@exists(k∈ℤ) (R_(1k)∧S_(k1))"]);
+    // = は ∃ の届く中身の側。∃k (φ_k=0) は「∃k φ_k が偽」とは違うので、そうは読まない
+    judged(true, &[r, s, "@exists(k∈ℤ) (R_(1k)∧S_(k2))=1"]);
+    let k = kind(&[r, s, "@exists(k∈ℤ) (R_(1k)∧S_(k2))=0"]);
+    assert!(!k.starts_with("成り立たない"), "{k}");
+    judged(false, &[r, "@forall(k∈ℤ) R_(kk)=0"]);
+    judged(false, &[r, "@exists(k∈ℤ) R_(kk)=0"]);
     // 届くかは、本数が 1 以上かと同じ（本数の表とは値が違う）
     let two = "E=⟦1,1;1,1⟧";
     judged(true, &[two, "@bigcup(k; ⊤) (E_(1k)∧E_(k1))=1"]);
@@ -218,7 +224,12 @@ fn textbook_lines() {
     let table = include_str!("data/opened_truth.txt");
     for line in table.lines() {
         let (want, rows) = line.split_once('|').unwrap();
-        let k = kind(&rows.split(" ; ").collect::<Vec<_>>());
+        // 新しく打った行の印（T_{12}=1 は、2 つ目の定義でなく主張）
+        let lines: Vec<&str> = rows.split(" ; ").collect();
+        let k = match Sheet::new(&lines).set("line", true).read(lines.len() - 1) {
+            Ok(l) => l.kind,
+            Err(e) => format!("誤り: {e}"),
+        };
         let got = if k.starts_with("成り立つ") { "T" } else if k.starts_with("成り立たない") { "F" } else { "E" };
         assert_eq!(got, want, "{rows}: {k}");
         assert!(want != "E" || k.starts_with("誤り"), "{rows}: {k}");
