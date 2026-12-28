@@ -124,6 +124,22 @@ console.log(`\n関数 ${funcs.length} 個・${kb(code)} KB。上位 100 個で $
 table(`関数の上位 ${N}`, ['KB', '関数'], funcs.slice(0, N).map(([f, n]) => [kb(n), cell(f)]))
 table('同じ形の関数（型の引数・閉包の番号だけが違うもの）をまとめた上位', ['KB', '個', '関数'],
   group((s) => generic(s).replace(/\{closure#\d+\}/g, '{closure}').replace(/\{\{closure\}\}/g, '{closure}')).filter((g) => g[1][1] > 1).slice(0, N).map(([f, [n, c]]) => [kb(n), c, cell(f)]))
+// 安定な並べ替え（sort・sort_by・sort_by_key）は、比べる閉包ごとに 1 組できる。並べるものの型ごとに 1 組ならいくつになるか
+const sorts = new Map()
+for (const [name, n] of funcs) {
+  const m = /slice::sort::stable::(quicksort::quicksort|drift::sort|driftsort_main)::<(.*)/.exec(name)
+  if (!m) continue
+  let [i, depth] = [0, 0]
+  for (; i < m[2].length && (depth > 0 || m[2][i] !== ','); i++) {
+    if ('<([{'.includes(m[2][i])) depth++
+    else if (')]}'.includes(m[2][i]) || (m[2][i] === '>' && m[2][i - 1] !== '-')) depth--
+  }
+  const key = `${m[1]} ${m[2].slice(0, i)}`
+  const g = sorts.get(key) ?? [0, 0]
+  sorts.set(key, [g[0] + n, Math.max(g[1], n)])
+}
+const sumOf = (k) => [...sorts.values()].reduce((s, g) => s + g[k], 0)
+console.log(`\n安定な並べ替えの本体は ${kb(sumOf(0))} KB。並べるものの型（${Math.round(sorts.size / 3)} 種類ほど）ごとに 1 組なら ${kb(sumOf(1))} KB`)
 const place = (s) => /(?:graph_core|core|alloc|std|dashu_\w+|num_complex|fieldnum|hashbrown|compiler_builtins|libm|wasm_bindgen|js_sys)(?=::)/.exec(s)?.[0] ?? 'ほか'
 table('箱（crate）ごと', ['KB', '割合', '個', '箱'], group(place).slice(0, 20).map(([f, [n, c]]) => [kb(n), share(n), c, f]))
 table('graph_core のファイル（モジュール）ごとの上位', ['KB', '割合', '個', 'モジュール'],
