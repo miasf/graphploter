@@ -207,12 +207,31 @@ fn marked(s: &mut Scene, marks: &[[u32; 2]]) {
 }
 
 /// 元の番号だけの小さい表（公理の反例。`structure::theory`）
-pub(super) fn small_table(s: &mut Scene, names: &[String], sign: &str, cells: &[u8], marks: &[[u32; 2]]) {
+pub(crate) fn small_table(s: &mut Scene, names: &[String], sign: &str, cells: &[u8], marks: &[[u32; 2]]) {
     let values: Vec<f64> = cells.iter().map(|v| f64::from(*v)).collect();
     let texts: Vec<String> = cells.iter().map(|v| names[*v as usize].clone()).collect();
     let paint = Paint::new(values.iter().copied(), Color::Class);
     let legend = if let Paint::Class(seen) = &paint { seen.iter().map(|v| names[*v as usize].clone()).collect() } else { Vec::new() };
     grid(s, names, sign, &values, &texts, &paint, legend);
+    marked(s, marks);
+}
+
+/// 升の字を並べた表（同じ字は同じ色。積の値が元 1 つとは限らない表。`crate::products`）
+pub(crate) fn worded_table(s: &mut Scene, names: &[String], texts: &[String], marks: &[[u32; 2]]) {
+    let mut seen: Vec<&String> = Vec::new();
+    let values: Vec<f64> = texts
+        .iter()
+        .map(|t| {
+            let k = seen.iter().position(|x| *x == t).unwrap_or_else(|| {
+                seen.push(t);
+                seen.len() - 1
+            });
+            k as f64
+        })
+        .collect();
+    let paint = Paint::new(values.iter().copied(), Color::Class);
+    let legend = seen.into_iter().cloned().collect();
+    grid(s, names, "×", &values, texts, &paint, legend);
     marked(s, marks);
 }
 

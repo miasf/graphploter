@@ -19,6 +19,10 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     if let Some(s) = crate::structure::theory::row(row) {
         return Ok(Shaped::Scene(s));
     }
+    // 値を 1 つずつ書いて決めた演算の行（文書 43 の OP3）
+    if let Some(s) = crate::operations::entries::row(row).or_else(|| crate::operations::exponents::row(row)) {
+        return Ok(Shaped::Scene(s));
+    }
     let Some(q) = crate::algebra::query(row.source) else {
         return match with_readings(row)? {
             Shaped::No => Ok(crate::structure::clauses::note(row)),
@@ -33,7 +37,10 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
         Query::Algebra(k) => return definition(row, k).map(Shaped::Scene),
         Query::Operation(name, what) => {
             mark_def_line(name, None);
-            Scene::new(what.clone())
+            let mut s = Scene::new(what.clone());
+            // 宣言した台で、本当に演算になっているか（D7）
+            crate::operations::closure(name, row.params).into_iter().for_each(|n| s.note(n));
+            s
         }
         Query::Table(t) => {
             mark_def_line(&t.name, None);
@@ -94,10 +101,17 @@ fn with_readings(row: &Row) -> Result<Shaped, String> {
 
 /// 代数の行の絵と種類の文。同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）なので、誤りの文でも、書いた名前で言う
 pub(super) fn definition(row: &Row, k: &str) -> Result<Scene, String> {
-    let s = algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
+    let mut s = algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
         Some((name, _)) => e.replace(k, name),
+        // 名前の無い組の行 (ℝ,⋆)
+        None if k == crate::algebra::NAMELESS => e.replace(&format!("{k} の "), "").replace(&format!("{k} の"), "").replace(k, "この組"),
         None => e,
     })?;
+    if k == crate::algebra::NAMELESS {
+        if let Ok(own) = crate::algebra::world().source(k) {
+            s.kind = s.kind.replace(k, &crate::structure::nameless_text(&own));
+        }
+    }
     set_kind(s.kind.clone());
     Ok(s)
 }

@@ -33,7 +33,7 @@ pub(super) fn owns(line: &str, params: &crate::eval::Params, lines: &[&str]) -> 
 }
 
 /// 真偽の文だけの行
-pub(super) fn truth(v: bool, why: &str) -> Scene {
+pub(in crate::views) fn truth(v: bool, why: &str) -> Scene {
     let mut s = Scene::new(if v { "成り立つ（真）" } else { "成り立たない（偽）" });
     if !why.is_empty() {
         s.note(why);
@@ -42,7 +42,7 @@ pub(super) fn truth(v: bool, why: &str) -> Scene {
 }
 
 /// 計算エンジンの文を、説明に出す形に（`(-((1)/(n)),((1)/(n)))` は `(−1/n, 1/n)`）
-pub(super) fn tidy(text: &str) -> String {
+pub(in crate::views) fn tidy(text: &str) -> String {
     let mut t = text.trim().to_string();
     // 分数 ((a)/(b)) の、かたまり 1 つずつの括弧
     while let Some(k) = t.find("((") {
@@ -59,6 +59,6 @@ pub(super) fn tidy(text: &str) -> String {
 }
 
 /// 決められない行（理由）
-pub(super) fn open(why: &str) -> Scene {
+pub(in crate::views) fn open(why: &str) -> Scene {
     Scene::new(format!("真偽は決められません（{why}）"))
 }

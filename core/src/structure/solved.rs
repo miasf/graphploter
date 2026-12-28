@@ -22,7 +22,7 @@ use crate::functions::Func;
 use crate::limits_state::say;
 
 /// 成分の文字（左の元・右の元・3 つ目の元）
-const LETTERS: [[&str; 3]; 3] = [["a", "b", "c"], ["p", "q", "r"], ["u", "v", "w"]];
+pub(super) const LETTERS: [[&str; 4]; 3] = [["a", "b", "c", "d"], ["p", "q", "r", "s"], ["u", "v", "w", "t"]];
 /// 試しに入れる数
 const SAMPLES: [(i64, u64); 12] = [(2, 1), (3, 1), (1, 2), (1, 3), (5, 1), (-2, 1), (-1, 2), (1, 1), (1, 5), (0, 1), (7, 1), (-3, 1)];
 
@@ -53,7 +53,7 @@ fn unlogged(t: &Term) -> Term {
 pub(crate) fn factors(set: &str) -> Option<Vec<String>> {
     let t = set.trim();
     if let Some(d) = plane(t) {
-        return (d <= 3).then(|| vec![t.chars().next().map(String::from).unwrap_or_default(); d]);
+        return (d <= 4).then(|| vec![t.chars().next().map(String::from).unwrap_or_default(); d]);
     }
     let mut out = vec![String::new()];
     let mut depth = 0;
@@ -74,7 +74,7 @@ pub(crate) fn factors(set: &str) -> Option<Vec<String>> {
             None => all.push(f.to_string()),
         }
     }
-    (all.len() <= 3).then_some(all)
+    (all.len() <= 4).then_some(all)
 }
 
 /// 演算 1 つ
@@ -83,6 +83,8 @@ pub(super) struct Body {
     sets: Vec<String>,
     /// $f(x,y)$ の成分。文字は [`LETTERS`] の 1 つ目と 2 つ目
     f: Vec<Term>,
+    /// 成分の並びを、2×2 の行列として見せるか
+    square: bool,
 }
 
 /// 0 と決まるか
@@ -141,6 +143,19 @@ pub(super) struct Inverse {
 }
 
 impl Body {
+    /// 成分が 4 つの、2×2 の行列の演算
+    pub(super) fn square(f: Vec<Term>) -> Body {
+        Body { sets: vec!["ℝ".into(); 4], f, square: true }
+    }
+
+    /// 元の、画面の文
+    pub(super) fn show(&self, v: &[Term]) -> String {
+        match v {
+            [a, b, c, d] if self.square => format!("[[{}, {}], [{}, {}]]", say::term(a), say::term(b), say::term(c), say::term(d)),
+            v => told(v),
+        }
+    }
+
     /// 隠れた関数 `{Mǀand}` の式を読む
     pub(super) fn read(k: &str, tail: &str, set: &str, params: &Params) -> Option<Body> {
         let sets = factors(set)?;
@@ -155,7 +170,7 @@ impl Body {
             t if d == 1 => vec![t],
             _ => return None,
         };
-        Some(Body { sets, f })
+        Some(Body { sets, f, square: false })
     }
 
     /// 式の計算だけで決まる等式か（分母の無い演算だけ。値の決まらない所を見落とさないため）
@@ -296,15 +311,15 @@ impl Body {
         match (&l, &r) {
             (Side::Only(v), Side::Only(w)) => match v.iter().find(|x| w.iter().any(|y| same(x, y))) {
                 Some(u) if self.has(u, params) => Unit::Found(u.clone()),
-                Some(u) => Unit::None(format!("解いて出る {} が、台に入らない", told(u))),
+                Some(u) => Unit::None(format!("解いて出る {} が、台に入らない", self.show(u))),
                 None => Unit::None("左からの単位元と、右からの単位元が違う".into()),
             },
             (Side::None, _) => match one(&r, false) {
-                Some(u) => Unit::None(format!("右からの単位元 {} だけがある。どの a でも u ⋆ a = a となる u は無い", told(&u))),
+                Some(u) => Unit::None(format!("右からの単位元 {} だけがある。どの a でも u ⋆ a = a となる u は無い", self.show(&u))),
                 None => Unit::None("どの a でも u ⋆ a = a となる u が無い".into()),
             },
             (_, Side::None) => match one(&l, true) {
-                Some(u) => Unit::None(format!("左からの単位元 {} だけがある。どの a でも a ⋆ u = a となる u は無い", told(&u))),
+                Some(u) => Unit::None(format!("左からの単位元 {} だけがある。どの a でも a ⋆ u = a となる u は無い", self.show(&u))),
                 None => Unit::None("どの a でも a ⋆ u = a となる u が無い".into()),
             },
             (Side::Only(v), _) | (_, Side::Only(v)) => v.iter().find(|u| holds(u, true) && holds(u, false)).cloned().map_or(Unit::Unknown, Unit::Found),
@@ -319,6 +334,11 @@ impl Body {
         let rows: Vec<Term> = v.iter().zip(e).map(|(x, e)| minus(x, e)).collect();
         let names = &LETTERS[1][..d];
         let checked = |g: &[Term]| [self.at(&a, g), self.at(g, &a)].into_iter().all(|v| v.is_some_and(|v| v.iter().zip(e).all(|(x, y)| vanishes(&minus(x, y), d))));
+        // 行列の積の形なら、余因子で k·adj(a)/det(a)（連立 1 次方程式の公式より短い）
+        if let Some(g) = self.adjugate(e).filter(|g| checked(g)) {
+            let condition = Some(format!("{} = 0", say::term(&tidy(&minus(&mul(vec![a[0].clone(), a[3].clone()]), &mul(vec![a[1].clone(), a[2].clone()]))))));
+            return Some(Inverse { formula: g, without: Vec::new(), condition });
+        }
         if let Some((m, c)) = linear(&rows, names) {
             let det = determinant(&m);
             if vanishes(&det, d) {
@@ -357,6 +377,46 @@ impl Body {
         Some(Inverse { formula: g, without: Vec::new(), condition: None })
     }
 
+    /// 2×2 の行列の演算で、値の行列式が、2 つの行列式の積の数倍（0 でない）か
+    pub(super) fn multiplicative(&self) -> bool {
+        let det = |v: &[Term]| minus(&mul(vec![v[0].clone(), v[3].clone()]), &mul(vec![v[1].clone(), v[2].clone()]));
+        let (x, y) = (self.letters(0), self.letters(1));
+        let one: Vec<Term> = [1, 0, 0, 1].iter().map(|v| Term::int(*v)).collect();
+        let scale = || crate::exact::commands::expand(&det(&self.at(&one, &one)?)).as_rat().filter(|k| crate::exact::num::sign(k) != 0).cloned();
+        let same = |k| self.at(&x, &y).is_some_and(|v| vanishes(&minus(&det(&v), &mul(vec![Term::Num(k), det(&x), det(&y)])), 4));
+        self.square && scale().is_some_and(same)
+    }
+
+    /// $a\star b=e$ の解 $b$ が無いと確かめられる元（2×2 の行列の中から）
+    fn without_inverse(&self, e: &[Term]) -> Option<Vec<Term>> {
+        let y = self.letters(1);
+        [[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0]].into_iter().map(|m| m.map(Term::int).to_vec()).find(|m| {
+            let rows: Option<Vec<Term>> = self.at(m, &y).map(|v| v.iter().zip(e).map(|(x, e)| minus(x, e)).collect());
+            rows.and_then(|r| linear(&r, &LETTERS[1][..4])).and_then(numeric_solution).is_some_and(|s| s.is_none())
+        })
+    }
+
+    /// 2×2 の行列の、逆元の候補 $k\operatorname{adj}(a)/\det a$。$k$ は、$a=I$ の逆元が $kI$ になる数
+    fn adjugate(&self, e: &[Term]) -> Option<Vec<Term>> {
+        // $\det(a\star b)$ が $\det a\det b$ の数倍のときだけ（だから、$\det a=0$ の元には逆元が無い）
+        if !self.multiplicative() {
+            return None;
+        }
+        let one: Vec<Term> = [1, 0, 0, 1].iter().map(|v| Term::int(*v)).collect();
+        // I ⋆ (tI) は t の 1 次式: t = 0 と t = 1 の値から
+        let at = |t: i64| self.at(&one, &[t, 0, 0, t].map(Term::int)).and_then(|v| v[0].as_rat().cloned());
+        let (zero, first, goal) = (at(0)?, at(1)?, e[0].as_rat()?.clone());
+        let slope = &first - &zero;
+        if crate::exact::num::sign(&slope) == 0 {
+            return None;
+        }
+        let k = Term::Num((&goal - &zero) / slope);
+        let a = self.letters(0);
+        let det = minus(&mul(vec![a[0].clone(), a[3].clone()]), &mul(vec![a[1].clone(), a[2].clone()]));
+        let over = |t: Term| mul(vec![k.clone(), t, pow(det.clone(), Term::int(-1))]);
+        Some(vec![over(a[3].clone()), over(neg(a[1].clone())), over(neg(a[2].clone())), over(a[0].clone())])
+    }
+
     /// 分母の条件 `c = 0` が、台の中で起こらないか
     pub(super) fn never_zero(&self, g: &Inverse, params: &Params) -> bool {
         g.condition.is_none() || g.formula.iter().flat_map(denominators).all(|d| asked(&format!("{}({})≠0", self.all(1), to_engine(&d)), params).holds())
@@ -369,7 +429,7 @@ pub(super) fn inverse_at(b: &Body, e: &[Term], x: &[Term], numeric: bool, params
     if !numeric {
         return Ok(g.formula);
     }
-    let none = || format!("{} には逆元がありません", told(x));
+    let none = || format!("{} には逆元がありません", b.show(x));
     if g.without.iter().any(|t| x == std::slice::from_ref(t)) {
         return Err(none());
     }
@@ -457,8 +517,8 @@ enum Side {
 }
 
 /// 計算エンジンの集合の文を、画面の字に
-pub(super) fn set_shown(set: &str) -> String {
-    let t = set.replace("[-∞,∞]", "ℝ").replace('⦃', "{").replace('⦄', "}").replace('-', "−").replace(',', ", ");
+pub(crate) fn set_shown(set: &str) -> String {
+    let t = set.replace("[-∞,∞]", "ℝ").replace("{cal_P} ", "𝒫").replace("{cal_P}", "𝒫").replace('⦃', "{").replace('⦄', "}").replace('-', "−").replace(',', ", ");
     if t.chars().all(|c| c.is_alphanumeric() || c == '_') { crate::expand::screen_name(&t) } else { t }
 }
 
@@ -556,13 +616,20 @@ pub(super) fn inverse_outcome(b: &Body, e: &[Term], skip: Option<&str>, params: 
     }
     let given = apart.map_or(String::new(), |z| format!("a≠{z}⇒"));
     let a = b.letters(0);
-    let name = format!("{}⁻¹ = {}", told(&a), told(&g.formula));
+    let name = format!("{}⁻¹ = {}", b.show(&a), b.show(&g.formula));
     if !g.without.is_empty() {
         let gone = g.without.iter().map(say::term).collect::<Vec<_>>().join("・");
         return Some((Outcome::Fails(format!("a = {gone} には無い。ほかの a では {name}")), None, g.without));
     }
     if !b.never_zero(&g, params) {
         let c = g.condition.unwrap_or_default();
+        // 分母が 0 でも解のあることがあるので、無いと確かめた元だけを言う
+        if b.square && !b.multiplicative() {
+            return Some((b.without_inverse(e).map_or(Outcome::Open("分母が 0 になる元に逆元があるかは、決められません".into()), |m| Outcome::Fails(format!("a = {} には無い", b.show(&m)))), None, Vec::new()));
+        }
+        // 長い式は書かない
+        let name = if name.chars().count() > 240 { "式で書ける（長いので省く）".to_string() } else { name };
+        let c = if c.chars().count() > 120 { format!("{sign}を解く式の分母が 0", sign = "逆元") } else { c };
         return Some((Outcome::Fails(format!("{c} となる元には無い。ほかでは {name}")), None, Vec::new()));
     }
     Some(match asked(&format!("{}({given}({}))", b.all(1), b.inside(&g.formula)), params) {

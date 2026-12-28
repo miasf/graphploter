@@ -71,6 +71,15 @@ fn named(name: &str, sheet: &[String], family: bool) -> bool {
     })
 }
 
+/// 集合の名前の和・差・倍か（`A-B`・`2A+1`）
+fn summed(text: &str, sheet: &[String]) -> bool {
+    let parts: Vec<&str> = crate::views::set_of_sets::split(text, |c| matches!(c, '+' | '-' | '−')).into_iter().map(str::trim).filter(|p| !p.is_empty()).collect();
+    let digits = |p: &str| p.len() - p.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.').len();
+    let own = |p: &str| named(p[digits(p)..].trim_start(), sheet, false);
+    let made = text.trim().starts_with(['-', '−']) || parts.len() > 1 || parts.iter().any(|p| digits(p) > 0);
+    made && parts.iter().any(|p| own(p)) && parts.iter().all(|p| own(p) || digits(p) == p.len())
+}
+
 /// 集合を並べた集合か
 fn nested(t: &str) -> bool {
     t.strip_prefix('⦃').is_some_and(|i| i.contains(['⦃', '∅']))
@@ -99,7 +108,7 @@ fn position(line: &str, a: usize, b: usize, sheet: &[String]) -> bool {
     // ∅・波括弧の並びとの等号（数の等式 {2.5}=0.5・{a}={b} は小数部分のまま）
     let plain = |t: &str| t.trim_matches([' ', '(', ')']) == "∅" || bare(t.trim()).starts_with('⦃') && bare(t.trim()).ends_with('⦄');
     // B={1} の行があるときの {1}=B
-    let set = |t: &str| plain(t) || named(t.trim(), sheet, false);
+    let set = |t: &str| plain(t) || named(t.trim(), sheet, false) || summed(t, sheet);
     let whole = |side: &str| !side.contains(['=', '≠', '<', '>', '≤', '≥', ',']);
     if matches!(after, Some('=' | '≠')) && left.is_empty() {
         let other = &right[after.map_or(0, char::len_utf8)..];
@@ -109,7 +118,7 @@ fn position(line: &str, a: usize, b: usize, sheet: &[String]) -> bool {
     }
     if matches!(before, Some('=' | '≠')) && right.is_empty() {
         let other = &left[..left.len() - before.map_or(0, char::len_utf8)];
-        if whole(other) && plain(other) {
+        if whole(other) && (plain(other) || summed(other, sheet)) {
             return true;
         }
         // A_(n)={n}: 大文字の名前の番号つきの集合
@@ -178,11 +187,13 @@ mod tests {
             ("@bigcup(n; 1<=n<=3) @fracpart(n)", "@bigcup(n;1<=n<=3)⦃n⦄"),
             ("f^(-1)( @fracpart(4) )", "f^(-1)(⦃4⦄)"),
             ("@fracpart(1) ∪ @fracpart(2) =⦃1,2⦄", "⦃1⦄∪⦃2⦄=⦃1,2⦄"),
+            ("A-A= @fracpart(1)", "A-A=⦃1⦄"),
+            ("@fracpart(1) =2A+1", "⦃1⦄=2A+1"),
         ] {
             assert_eq!(read(from), to, "{from}");
         }
         // 小数部分のまま
-        for t in ["y= @fracpart(x)", "@fracpart(2.5) =0.5", "@fracpart(a) = @fracpart(b)", "@fracpart(x) <1", "f(x)= @fracpart(x)", "a× @fracpart(3)", "@fracpart(1) ∈A", "a_(n)= @fracpart(n)", "f( @fracpart(2) )", "(n) @fracpart(x)"] {
+        for t in ["y= @fracpart(x)", "a-1= @fracpart(3)", "@fracpart(2.5) =0.5", "@fracpart(a) = @fracpart(b)", "@fracpart(x) <1", "f(x)= @fracpart(x)", "a× @fracpart(3)", "@fracpart(1) ∈A", "a_(n)= @fracpart(n)", "f( @fracpart(2) )", "(n) @fracpart(x)"] {
             assert_eq!(read(t), t.replace(' ', ""), "{t}");
         }
     }

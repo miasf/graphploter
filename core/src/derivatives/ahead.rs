@@ -11,6 +11,9 @@ use crate::textbook::{Read, Sheet};
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[super::nilpotent::read, super::functional::early, super::matrix::early, super::kept::read];
 
+/// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
+const FIRST: &[Step] = &[super::strict::read];
+
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);
 
@@ -38,6 +41,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(read) = super::matrix_images::open(src, rows, params, &mut told)? {
         return Ok(Some(read));
     }
+    let mut used = |row: &str, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
+    if let Some(read) = super::formal::open(src, rows, params, &mut used) {
+        return Ok(Some(read));
+    }
+    if let Some(read) = super::alike::definitions(src, rows, params) {
+        return Ok(Some(read));
+    }
+    if let Some(read) = super::alike::open(src, rows, params, &mut used) {
+        return Ok(Some(read));
+    }
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     for k in 0..rows.len() {
         let mut row = rows[k].trim().to_string();
@@ -53,6 +66,19 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
+        }
+        for step in FIRST {
+            let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+            let mut notes = Vec::new();
+            super::USED.with(|u| u.borrow_mut().clear());
+            let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            let names = super::reached(super::USED.take(), &sheet);
+            TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
+            rows[k] = new.trim().into();
+            row = rows[k].clone();
+        }
+        if super::answered(&row).is_some() {
+            continue;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         for step in STEPS {

@@ -135,6 +135,12 @@ pub(crate) fn flow(row: &Row) -> Result<Option<Scene>, String> {
     let programs = items.iter().map(|e| row.compile(e, &["t"])).collect::<Result<Vec<_>, _>>();
     let Ok(programs) = programs else { return Ok(None) };
     let mut out = Scene::new(format!("e^(tA)（{rows}×{cols} の行列。x' = Ax の流れで、t 秒後の点は e^(tA) x）"));
+    // A = λI + N なら、伸びとせん断の積
+    let velocity = crate::exact::vanish::term_with(row.source, row.params, &[]).ok().and_then(|(t, _)| crate::exact::matrix::EMat::of_term(&t)).and_then(|m| {
+        let a = m.a.iter().map(|x| crate::exact::diff::subst_checked(&crate::exact::diff::diff(x, "t").ok()?, "t", &crate::exact::term::Term::zero()).ok()).collect::<Option<_>>()?;
+        super::symmetry::shear::stretch_and_shear(&crate::exact::matrix::EMat { a, ..m })
+    });
+    velocity.into_iter().for_each(|n| out.note(n));
     if rows != 2 {
         out.note("図は 2 次の行列で描きます");
         return Ok(Some(out));
@@ -603,18 +609,33 @@ fn circle(rho: f64, exact: Option<&Eigen>) -> Circle {
     if on { Circle::On } else { Circle::Unsure }
 }
 
+/// Σ Aᵏ が収束するかの文
+fn power_words(told: &Circle, rho: f64) -> String {
+    match told {
+        Circle::Inside => format!("Σ Aᵏ は収束して、和は (I − A)⁻¹（スペクトル半径 ρ(A) ≈ {} < 1）", short(rho)),
+        Circle::Outside => format!("Σ Aᵏ は発散（スペクトル半径 ρ(A) ≈ {} > 1）", short(rho)),
+        Circle::On => "Σ Aᵏ は発散（スペクトル半径 ρ(A) = 1 なので、Aᵏ が 0 に近づかない）".into(),
+        Circle::Unsure => "Σ Aᵏ が収束するかは、数値では決められません（スペクトル半径 ρ(A) が 1 に近すぎる）".into(),
+    }
+}
+
+/// 行列の文の Σ Aᵏ が収束するか（文と、収束すると分かったか）。項ごとに開く図（[`super::histories::orders`]）が使う
+pub(crate) fn power_sum(row: &Row, text: &str) -> Result<(String, bool), String> {
+    let m = numbers(row, text)?;
+    let n = m.square("ノイマン級数 Σ Aᵏ ")?;
+    let exact = m.exact(row);
+    let rho = m.eigenvalues(exact.as_ref()).map(|v| v.iter().map(|z| z.0.hypot(z.1)).fold(0.0, f64::max)).unwrap_or_else(|_| spectral_radius(n, &m.a));
+    let told = circle(rho, exact.as_ref());
+    Ok((power_words(&told, rho), matches!(told, Circle::Inside)))
+}
+
 fn neumann(row: &Row, arg: &Arg) -> Result<Scene, String> {
     let m = numbers(row, &arg.text)?;
     let n = m.square("ノイマン級数 Σ Aᵏ ")?;
     let exact = m.exact(row);
     let rho = m.eigenvalues(exact.as_ref()).map(|v| v.iter().map(|z| z.0.hypot(z.1)).fold(0.0, f64::max)).unwrap_or_else(|_| spectral_radius(n, &m.a));
     let told = circle(rho, exact.as_ref());
-    let mut out = Scene::new(match told {
-        Circle::Inside => format!("Σ Aᵏ は収束して、和は (I − A)⁻¹（スペクトル半径 ρ(A) ≈ {} < 1）", short(rho)),
-        Circle::Outside => format!("Σ Aᵏ は発散（スペクトル半径 ρ(A) ≈ {} > 1）", short(rho)),
-        Circle::On => "Σ Aᵏ は発散（スペクトル半径 ρ(A) = 1 なので、Aᵏ が 0 に近づかない）".into(),
-        Circle::Unsure => "Σ Aᵏ が収束するかは、数値では決められません（スペクトル半径 ρ(A) が 1 に近すぎる）".into(),
-    });
+    let mut out = Scene::new(power_words(&told, rho));
     // ‖A^k‖₂（作用素ノルム）
     const TERMS: usize = 40;
     let times = |p: &[(f64, f64)], q: &[(f64, f64)]| -> Vec<(f64, f64)> {

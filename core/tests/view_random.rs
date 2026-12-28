@@ -390,9 +390,9 @@ fn probabilities_with_a_coordinate_are_curves() {
     ]);
     // もとの分布そのものは正確な曲線
     assert!((sheet.graph(2, &[1.0, 0.0])[0] - 0.8413447460685429).abs() < 1e-9 && sheet.kind(2).contains("正確な値"));
-    // P(X² > 1) = 2(1 − Φ(1)) = 0.317311。標本 10,000 個なので 0.02 まで
+    // P(X² > 1) = 2(1 − Φ(1))。値が 1 より大きくなる X の範囲から（前は標本 10,000 個の見積もりだった）
     let v = sheet.graph(3, &[1.0, -1.0]);
-    assert!((v[0] - 0.317311).abs() < 0.02 && v[1] == 1.0 && sheet.kind(3).contains("標本"), "{v:?} {}", sheet.kind(3));
+    assert!((v[0] - 0.31731050786291415).abs() < 1e-9 && v[1] == 1.0 && sheet.kind(3).contains("正確な値"), "{v:?} {}", sheet.kind(3));
     // 特性関数 E[cos(xX)] = e^(−x²/2)
     let v = sheet.clone().set("n", 20_000).graph(4, &[0.0, 1.0, 2.0]);
     assert!(v[0] == 1.0 && (v[1] - (-0.5f64).exp()).abs() < 0.02 && (v[2] - (-2f64).exp()).abs() < 0.03, "{v:?}");

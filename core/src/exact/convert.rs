@@ -119,6 +119,8 @@ pub struct Converter<'a> {
     pub as_written: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
     pub analytic: bool,
+    /// 多変数の極限を定理で決め、点の近くの高い精度の値とも照らし合わせた（[`crate::derivatives::strict`]）
+    pub matched: bool,
     /// 入力に自然対数 `ln` があった（D5: 書き出しは `\ln`）
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
@@ -230,7 +232,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -647,6 +649,20 @@ impl<'a> Converter<'a> {
             let t = self.term(a)?;
             return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
         }
+        // 道の反復積分（views/histories/paths.rs）
+        if crate::views::histories::paths::is_name(op) {
+            return crate::views::histories::paths::exact(self, op, args);
+        }
+        // 並びの 1 番目より前を 0 とした項（views/histories/lags.rs）
+        if let (crate::views::histories::lags::PAST, [of, index]) = (op, args) {
+            let k = i64::try_from(&self.integer(index, "並びの番号")?).unwrap_or(i64::MAX);
+            return match of {
+                _ if k < 1 => Ok(Term::zero()),
+                Expr::Var(name) => self.term(&Expr::Index { name: name.clone(), index: Box::new(index.clone()) }),
+                Expr::List(items, _) => self.term(items.get(k as usize - 1).ok_or_else(|| Stop::NotFound("入力の並びより後の番号です".into()))?),
+                _ => Err(Stop::NotFound("並びの項の形が違います".into())),
+            };
+        }
         // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
         if crate::views::elimination::values::is_name(op) {
             let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;
@@ -920,6 +936,10 @@ impl<'a> Converter<'a> {
                             _ => mul(vec![half, neg(Term::Atom(Atom::I)), add(vec![z.clone(), neg(w)])]),
                         });
                     }
+                }
+                // 次数の決まった直交多項式・球面調和関数は、多項式に開く
+                if let Some(t) = super::orthogonal::open(*f, &args) {
+                    return Ok(t);
                 }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
@@ -2006,8 +2026,25 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        // 実数の番号の等式には、外の文字に入れた分数も先に入れる（$w(u,v)=\sum_{F(x,y)=(u,v)}\cdots$ の w(3, 1/4)）
+        let placed = if let [vars, Expr::Cond(cond), body] = args {
+            let mut own = Vec::new();
+            vars.collect_vars(&mut own);
+            let given = |n: &str| {
+                let Some(Term::Num(q)) = (!own.iter().any(|v| v == n)).then(|| self.lookup(n)).flatten() else { return None };
+                let whole = |v: &dashu::integer::IBig| i64::try_from(v).ok().filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64));
+                let (top, low) = (whole(q.numerator())?, whole(&dashu::integer::IBig::from(q.denominator().clone()))?);
+                Some(if matches!(low, Expr::Num(1.0)) { top } else { Expr::Bin(BinOp::Div, Box::new(top), Box::new(low)) })
+            };
+            Some([vars.clone(), Expr::Cond(Box::new(crate::logic::substitute(cond, &given))), body.clone()])
+        } else {
+            None
+        };
+        if let Some(e) = crate::discrete::real_index::rewritten(sum, placed.as_ref().map_or(args, |a| a.as_slice()), self.params) {
+            return self.term(&e.map_err(Stop::NotFound)?);
+        }
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
-            return self.term(&e);
+            return self.term(&e.map_err(Stop::NotFound)?);
         }
         // 番号が点 p ∈ A なら、成分の組に開く（文書 30 の NX2）
         let points = crate::views::point_letters::sum_arguments(args);

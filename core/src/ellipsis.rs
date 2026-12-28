@@ -217,6 +217,11 @@ pub(crate) fn record_note(latex: String) {
     record(Reading { shape: Shape::Convention, latex, rewritten: String::new() });
 }
 
+/// [`take_readings`] で取り出した文を戻す（間にたまった文は捨てる。図のためだけの計算の読み方を、行に出さないように）
+pub(crate) fn put_back(all: Vec<Reading>) {
+    READINGS.with(|r| *r.borrow_mut() = all);
+}
+
 /// 式の LaTeX（読み方の文に入れる）
 pub(crate) fn tex_of(e: &Expr) -> String {
     show::tex(e)

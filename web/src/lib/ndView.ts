@@ -28,6 +28,8 @@ export interface NdView {
   eye?: Record<string, number>
   /** 範囲の箱。無ければ、世界と一緒に回る n 次元の箱。screen なら、画面に固定した今までの直方体 */
   range?: 'screen'
+  /** 奥行きにする座標（10 次元まで。無ければ、画面に出していない座標の 1 つ目。11 次元からは many.depth） */
+  depth?: number
   /** 11 次元からの項目（manyAxes.ts） */
   many?: ManyAxes
   /** 名前を付けた世界の向きと、巡りの続き（ndTour.ts） */
@@ -45,13 +47,15 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
   const many = fitMany(before?.many, dims)
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(before?.depth !== undefined && before.depth < dims ? { depth: before.depth } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
 }
 
-/** 見る n 本の座標（番号）: 画面の 3 本と、番号の若い順に残りの座標 */
-export function observedAxes(space: Pick<Space, 'axes'>, n: number): number[] {
+/** 見る n 本の座標（番号）: 画面の 3 本・奥行き（depth。無い・画面の座標なら番号の若い座標）・番号の若い順に残りの座標 */
+export function observedAxes(space: Pick<Space, 'axes'>, n: number, depth?: number): number[] {
   const out: number[] = [...space.axes]
   for (let k = 0; out.length < n; k++) if (!out.includes(k)) out.push(k)
+  const at = depth === undefined ? -1 : out.indexOf(depth)
+  if (at > 3) out.splice(3, 0, ...out.splice(at, 1))
   return out
 }
 
@@ -97,5 +101,5 @@ export function parseView(raw: unknown): NdView | undefined {
   }
   const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
   const many = 'many' in raw ? parseMany(raw.many, n) : undefined
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...('depth' in raw && typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 0 && raw.depth < n ? { depth: raw.depth } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
 }

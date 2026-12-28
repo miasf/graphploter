@@ -163,6 +163,8 @@ fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
         Some(Def::Function { args, .. }) => Some(args.len()),
         // 合成 h=g∘f
         Some(Def::Value(Expr::Op { op, .. })) if op == "compose" => crate::expand::function_arity(n),
+        // 矢印で決めた写像 g:ℝ→ℝ, x↦x²−1 の g([0,2])
+        _ if defs.views.lines().iter().any(|l| super::mappings::arrow_rule(l, n).is_some()) => Some(1),
         _ => None,
     };
     let whole = |t: &str| {
@@ -312,6 +314,11 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
 /// 集合の計算の入った文（`((1)/(3))C_(2)∪[0,1]`）を集合に（`recursion.rs` の段の右辺）
 pub(super) fn read(text: &str) -> Result<SetE, String> {
     with_names(true, |n| operand(text, n))
+}
+
+/// [`read`] に、像 $f(\{1\})$ の書き直しも掛けたもの
+pub(super) fn read_with_images(text: &str) -> Result<SetE, String> {
+    with_names(true, |n| operand(image::line(text, n).as_deref().unwrap_or(text), n))
 }
 
 /// 値が並びの入った式か

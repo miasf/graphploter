@@ -8,6 +8,7 @@ import { SAMPLES as EVOLVE2 } from './evolve2.ts'
 import { SAMPLES as STEPS } from './steps.ts'
 import { SAMPLES as TABLE } from './table.ts'
 import { SAMPLES as ACT } from './act.ts'
+import { SAMPLES as AMOEBAS } from './amoebas.ts'
 import { SAMPLES as STATES } from './states.ts'
 import { SAMPLES as SIGNAL } from './signal.ts'
 import { SAMPLES as SOUND } from './sound.ts'
@@ -59,7 +60,9 @@ import { SAMPLES as TIME_FREQUENCY } from './timeFrequency.ts'
 import { SAMPLES as JOINT } from './joint.ts'
 import { SAMPLES as TRANSPORT } from './transport.ts'
 import { SAMPLES as PLANE_TRANSFORM } from './planeTransform.ts'
+import { SAMPLES as PARTIAL_SUMS } from './partialSums.ts'
 import { SAMPLES as TRIPLE_SLICES } from './tripleSlices.ts'
+import { SAMPLES as SIGHT } from './sight.ts'
 import { SAMPLES as VALUE_LOGIC } from './valueLogic.ts'
 import { SAMPLES as ALGEBRA } from './algebra.ts'
 import { SAMPLES as ELEMENTS } from './elements.ts'
@@ -84,6 +87,7 @@ import { SAMPLES as AXIOMS } from './axioms.ts'
 import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as EXTERIOR_PICTURES } from './exteriorPictures.ts'
 import { SAMPLES as CLIFFORD } from './clifford.ts'
+import { SAMPLES as PRODUCTS } from './products.ts'
 import { SAMPLES as FROM_KEYS } from './fromKeys.ts'
 import { SAMPLES as CANONICAL } from './canonical.ts'
 import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
@@ -94,28 +98,35 @@ import { SAMPLES as COMPLEX_FORMS } from './complexForms.ts'
 import { SAMPLES as MATRIX_FORMS } from './matrixForms.ts'
 import { SAMPLES as CLOSED_FORMS } from './closedForms.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
+import { SAMPLES as CHANCE_EXPANSIONS } from './chanceExpansions.ts'
 import { SAMPLES as PROCESSES } from './processes.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
 import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
+import { SAMPLES as EXPANSION } from './expansion.ts'
 import { SAMPLES as MATRIX_INTEGRAL } from './matrixIntegral.ts'
+import { SAMPLES as HISTORIES } from './histories.ts'
 import { SAMPLES as BOOL_FINISH } from './boolFinish.ts'
 import { SAMPLES as MATRIX_FAMILY } from './matrixFamily.ts'
 import { SAMPLES as SPACES } from './spaces.ts'
+import { SAMPLES as KERNEL } from './kernel.ts'
 import { SAMPLES as OPERATORS } from './operators.ts'
 import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 import { SAMPLES as LINEAR_REST } from './linearRest.ts'
 import { SAMPLES as MAPPINGS } from './mappings.ts'
+import { SAMPLES as FIBRES } from './fibres.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './unbounded.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, SET_QUANTITIES, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, UNIVERSE, TEXTBOOK_VALUES, SET_LIMITS, SPREAD, NEIGHBORHOOD, APPROACH, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY, JOINT, CONVERGENCE, TRANSPORT, PLANE_TRANSFORM, CHAIN, TRIPLE_SLICES, CONSTRUCT, SUPREMUM, DISC, DEFINITION_PAIRS, EVIDENCE, TEXTBOOK_SECOND, PERMUTATION, ELIMINATION, DECOMPOSE, TEXTBOOK_REST,
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AMOEBAS, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, SET_QUANTITIES, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, UNIVERSE, TEXTBOOK_VALUES, SET_LIMITS, SPREAD, NEIGHBORHOOD, APPROACH, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY, JOINT, CONVERGENCE, TRANSPORT, PLANE_TRANSFORM, PARTIAL_SUMS, CHAIN, TRIPLE_SLICES, CONSTRUCT, SUPREMUM, DISC, DEFINITION_PAIRS, EVIDENCE, TEXTBOOK_SECOND, PERMUTATION, ELIMINATION, DECOMPOSE, TEXTBOOK_REST,
   // ブール代数とその拡張（文書 32）
   VALUE_LOGIC, ALGEBRA, STRUCTURES, GROUPS, ELEMENTS, NOT_LINEAR, RINGS, QUOTIENT_REST, CUBE, WALSH, ORDER, SET_ALGEBRA, FUZZY, TRANSITIONS, WAVEFORM, MODAL, EDGE_BITS, BOOL_FINISH,
   // 写像の宣言・写像の集まり・添字の付いた族（文書 42 の ST3・ST2）
   MAPPINGS,
+  // 像の 1 点に来る元の点
+  FIBRES,
   // 文字の元の写像・Log・直交する部分空間（文書 42 の ST1・ST10）
   SHORTHAND,
   // 無限の側（文書 42 の ST9）
@@ -129,6 +140,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   EXTERIOR, EXTERIOR_PICTURES,
   // クリフォード代数の積（文書 40 の EA6）
   CLIFFORD,
+  // 構造定数で決める積・対称性での分け方
+  PRODUCTS,
   FROM_KEYS,
   // 固有値・標準形・行列の関数（文書 37 の LN4）
   CANONICAL,
@@ -143,25 +156,30 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   MATRIX_FORMS, CLOSED_FORMS,
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
+  CHANCE_EXPANSIONS,
   PROCESSES,
   // 条件で決める写像（文書 36 の RG5）
   CONDITION_MAPS,
   // 行列の式の書き方（文書 37 の LN1）
   MATRIX_LANGUAGE,
+  EXPANSION,
   // 値が行列の積分と、積の積分（文書 41 の CG6）
   MATRIX_INTEGRAL,
+  // 順序と履歴を忘れない展開（道の反復積分・遅れの積・順番のある指数・遠くから見た電荷）
+  HISTORIES,
   // 大きさが文字 n の行列（文書 37 の LN2）
   MATRIX_FAMILY,
   // 空間と写像（文書 37 の LN5）
   SPACES,
   // 数列・多項式・関数の作用素（文書 37 の LN7）
+  KERNEL,
   OPERATORS,
   // 線型代数の定理のつながり（文書 37 の LN8）
   LINEAR_THEOREMS,
   // 線型代数の続き（文書 37 の LN9）
   LINEAR_REST,
   // 特異点のほどき・絡み目
-  SINGULAR]
+  SINGULAR, SIGHT]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

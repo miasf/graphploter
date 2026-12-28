@@ -203,7 +203,31 @@ impl<'a> Sheet<'a> {
         // 添字つきで特殊関数の名前 T_4(x)・J_0(x) は、その関数
         let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
         let special = crate::parser::SPECIAL_SUBS.iter().any(|s| s.0 == base && s.1 == (base.len() < name.len()));
-        !special && !self.is_defined(name) && !self.params.contains_key(name) && !COORDS.contains(&name) && unit(name).is_none() && !self.scans.iter().flatten().any(|s| s.uses(name).any(|k| matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub))))
+        !special && !self.about_chance(base) && !self.is_defined(name) && !self.params.contains_key(name) && !COORDS.contains(&name) && unit(name).is_none() && !self.scans.iter().flatten().any(|s| s.uses(name).any(|k| matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub))))
+    }
+
+    /// 決めた乱数（`X,Y∼N(0,1)` の行の名前）を取る、平均・分散・キュムラントの書き方か。
+    /// $\operatorname{Var}(X+Y)=\operatorname{Var}(X)+\operatorname{Var}(Y)$ は、Var の性質でなく両辺の値の等式
+    fn about_chance(&self, name: &str) -> bool {
+        if !["E", "V", "Var", "Cov", "Corr", "sigma", "rho", "kappa", "Cum", "cum", "vec_E", "vec_V"].contains(&name) {
+            return false;
+        }
+        let drawn: Vec<String> = self
+            .lines
+            .iter()
+            .filter(|l| !l.contains('⇔'))
+            .filter_map(|l| l.split_once('∼'))
+            .flat_map(|(left, _)| left.split([',', '(', ')', '⟦', '⟧', ';', ' ']).map(|n| n.replace('_', "")).collect::<Vec<_>>())
+            .filter(|n| n.starts_with(char::is_uppercase))
+            .collect();
+        !drawn.is_empty()
+            && self.scans.iter().flatten().any(|s| {
+                (0..s.len_tokens()).any(|k| {
+                    let own = matches!(s.tok(k), Some(Tok::Var(v)) if v.trim_end_matches(|c: char| c.is_ascii_digit()) == name);
+                    let Some(end) = own.then(|| s.close(k + 1)).flatten() else { return false };
+                    (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if drawn.contains(v)))
+                })
+            })
     }
 
     /// 値の行 `A=…` の右辺（決めた行が無ければ None、値の行でなければ Some(None)）

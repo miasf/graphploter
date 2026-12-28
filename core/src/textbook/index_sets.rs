@@ -107,9 +107,10 @@ fn end(text: &str, sheet: &Sheet) -> Option<f64> {
 }
 
 /// 並べた集合の元の文（名前は、定義の行をたどる）
-fn listed(text: &str, sheet: &Sheet, depth: usize) -> Option<Vec<String>> {
+pub(super) fn listed(text: &str, sheet: &Sheet, depth: usize) -> Option<Vec<String>> {
     let t = bare(text);
-    if t == "∅" {
+    // 保存した行の `I=\{\}` は `()`
+    if t == "∅" || t == "()" || t.is_empty() && !text.trim().is_empty() {
         return Some(Vec::new());
     }
     if let Some(inner) = braced(t) {
@@ -246,6 +247,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let made = complements(&made);
+    // 空の ⋂ の代わりに残った外の集合 X=[0,1] は、数の並びでなく区間
+    let made = if notes.iter().any(|n| n.starts_with("添字の集合が空なので、⋂")) { super::empty_index::sets_named(made, sheet) } else { made };
     if !defines(line) && outside(line, |c| "=⊆⊂⊇⊃≠".contains(c)).len() == 1 {
         notes.push("書いてある族についての答え（ほかの族でも同じとは限りません）".into());
     }
@@ -500,6 +503,36 @@ impl Ratio {
         self.top.0.is_empty()
     }
 
+    pub(crate) fn times(&self, o: &Ratio) -> Ratio {
+        Ratio { top: self.top.mul(&o.top), under: self.under.mul(&o.under) }
+    }
+
+    /// 割り算（0 で割るなら None）
+    pub(crate) fn over(&self, o: &Ratio) -> Option<Ratio> {
+        (!o.is_zero()).then(|| Ratio { top: self.top.mul(&o.under), under: self.under.mul(&o.top) })
+    }
+
+    /// 分母がいつも正と示せるか
+    pub(crate) fn divisor_positive(&self, low: &dyn Fn(&str) -> i64) -> bool {
+        self.under.positive(low, true)
+    }
+
+    /// 分母の、文字 v の最高次の係数がいつも正と示せるか
+    pub(crate) fn leading_positive(&self, v: &str, low: &dyn Fn(&str) -> i64) -> bool {
+        self.under.top(v).1.positive(low, true)
+    }
+
+    /// 文字の無い分数式の値
+    pub(crate) fn number(&self) -> Option<Rat> {
+        let one = |m: &Many| match m.0.iter().collect::<Vec<_>>().as_slice() {
+            [] => Some(Rat::ZERO),
+            [(k, c)] if k.values().all(|n| *n == 0) => Some((*c).clone()),
+            _ => None,
+        };
+        let (a, b) = (one(&self.top)?, one(&self.under)?);
+        (!b.is_zero()).then(|| a / b)
+    }
+
     /// 文字 v を文字 w に
     pub(crate) fn renamed(&self, v: &str, w: &str) -> Ratio {
         Ratio { top: self.top.put(v, &Many::letter(w)), under: self.under.put(v, &Many::letter(w)) }
@@ -510,7 +543,7 @@ impl Ratio {
     }
 
     /// v → ∞ の極限（±∞ は None の文）
-    fn limit(&self, v: &str) -> Option<Ratio> {
+    pub(crate) fn limit(&self, v: &str) -> Option<Ratio> {
         let ((p, a), (q, b)) = (self.top.top(v), self.under.top(v));
         match p.cmp(&q) {
             std::cmp::Ordering::Less => Some(Ratio { top: Many::default(), under: Many::whole(1) }),

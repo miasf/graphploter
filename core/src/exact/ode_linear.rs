@@ -1406,7 +1406,7 @@ fn residual_zero(r: &Term, x: &str, consts: usize, defined: &[Term]) -> Checked 
             if !t.is_number() {
                 return Checked::Failed;
             }
-            let Ok(b) = ball::value(&t, 128) else { continue };
+            let Ok(b) = ball::residue(&t) else { continue };
             if !b.contains_zero() {
                 return Checked::Failed;
             }
