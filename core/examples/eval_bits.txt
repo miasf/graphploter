@@ -1,0 +1,115 @@
+# 式の値の計算のビット比較（mesh_bits.rs・eval_cost.rs）の行。書き方は mesh_bits.rs の頭。docs/perf/eval.md
+
+# 整数べき（実数）: 指数の大きさ・負・0・スライダー・整数でない・底の符号
+%flat;;y=x^(5)-3x^(3)+x
+%flat;;y=x^(6)/40-x^(4)/8
+%flat;;y=x^(7)-x^(9)/5
+%flat;;y=x^(-1)
+%flat;;y=x^(-2)-x^(-3)
+%flat;;y=x^(-5)+x
+%flat;;y=x^(0)+x/2
+%flat;;y=(x/2)^(33)
+%flat;;y=(x/3)^(1500)
+%flat;;y=(x/3)^(1501)
+%flat;;$n=5;;y=x^(n)/20
+%flat;;$n=2.5;;y=x^(n)
+%flat;;$n=-3;;y=(x-0.5)^(n)
+%flat;;y=x^(1/3)
+%flat;;y=x^(2/3)
+%flat;;y=(x^(2)-1)^(1.5)
+%flat;;y=abs(x)^(x)
+%flat;;y=2^(x)-3^(-x)
+%flat;;y=(-2)^(x)
+%flat;;x^(6)+y^(6)=20
+x^(8)+y^(8)+z^(8)=50
+z=(x^(2)+y^(2))^(-1)
+z=(x+y)^(5)/30
+
+# 値の無い所・あふれ・実数の式の約束
+%flat;;y=sqrt(x)sqrt(x)
+%flat;;y=sqrt(x)^(2)
+%flat;;y=ln(x)-ln(x)+x
+%flat;;y=sqrt(x-1)sqrt(x+1)
+%flat;;y=asin(x)+acos(x)
+%flat;;y=acosh(x)-atanh(x/3)
+%flat;;y=e^(e^(x^(2)))
+%flat;;y=(x-x)/(x-x)
+%flat;;y=1/(x-1)-1/(x-1)
+%flat;;y=x/abs(x)
+%flat;;y=ln(ln(x))
+%flat;;y=sin(x)/x
+%flat;;y=(sin x)^(1/2)
+z=sqrt(x y)
+z=sqrt(x)sqrt(y)
+z=ln(x)+ln(y)
+z=(x y)^(1.3)
+z=x^(y)
+
+# 場合分け・段差・余り・最大最小
+%flat;;y=@cases(x^(2), x<0; sin(3x), 0<=x<2; 1)
+%flat;;y=@cases(sqrt(x), x>=0; -x^(3), x<0)
+%flat;;y=@cases(1, 0<x<1; 0)
+%flat;;y=mod(x^(3),2)-1
+%flat;;y=floor(x^(2))+x
+%flat;;y=max(x^(3),min(x,1),-2)
+%flat;;y=x-floor(x+1/2)
+z=@cases(x^(2)+y^(2), x+y<1; 2-x y)
+z=max(x^(2),y^(2))-min(x,y)
+z=mod(x y,1)^(3)
+
+# 和・積・積分・入れ子の定義
+%flat;;y=@sum(k,1,20) sin(k x)/k
+%flat;;y=@sum(k,0,12) (-1)^(k)x^(2k)/((2k)!)
+%flat;;y=@sum(k,1,30) (1/2)^(k)cos(3^(k)x)
+%flat;;$N=9;;y=@sum(k,1,N) x^(k)/k
+%flat;;y=@prod(k,1,8)(1-x^(2)/k^(2))
+%flat;;f(x)=x^(2)-1;;y=f(f(f(x)))
+%flat;;f(x)=x^(3)-2x;;y=f'(x)
+%flat;;f(x)=sin(x)e^(-x^(2)/4);;y=f''(x)
+%flat;;f(x)=x^(2)-x;;g(x)=f(x)+f(x-1);;y=g(x)f(x)
+%flat;;y=@int(t,0,x) sin(t^(2))
+$a=1.2;;f(x,y)=a x^(2)-y^(2);;z=f(x,y)+f(y,x)/3
+z=@sum(k,1,6) sin(k x)sin(k y)/k^(2)
+
+# 特殊関数
+%flat;;y=gamma(x)
+%flat;;y=x!
+%flat;;y=erf(x)+erf(2x)
+%flat;;y=zeta(x)
+%flat;;y=J_(0)(4x)
+%flat;;y=sinc(5x)
+%flat;;y=tanh(x)^(3)+asinh(x)
+z=gamma(x)/(1+y^(2))
+z=J_(0)(3sqrt(x^(2)+y^(2)))
+
+# 複素数の値（i を書いた式。高さ・等式・媒介変数）
+%flat;;y=abs((x+i)^(5))/50
+%flat;;y=Re((x+i)^(3))/9
+%flat;;y=Im((x+2i)^(-2))
+%flat;;y=abs((x+i)^(1/2))
+%flat;;y=Re((x+i)^(i))
+%flat;;y=arg((x+i/2)^(4))
+%flat;;y=i^(2)x+i^(4)
+%flat;;y=Re(e^(i x)/(x+i))
+z=abs((x+i y)^(2)+1)
+z=Re((x+i y)^(3))/9
+z=abs(((x+i y)^(2)-1)/((x+i y)^(2)+1))
+z=Im(ln(x+i y))
+z=abs(sin(x+i y))
+z=Re(sqrt(x+i y))
+z=arg((x+i y)^(3)-1)
+z=abs(gamma(x+i y))
+%flat;;abs((x+i y)^(2)-1)=1
+%flat;;Re((x+i y)^(4))>1
+%dims=4;;%over=w:-3,3;;(x+i z)^(4)+(y+i w)^(2)=1
+%dims=4;;%over=w:-3,3;;(x+i z)^(-1)+(y+i w)^(-1)=1
+%dims=4;;%over=w:-3,3;;(x+i z)^(5)=(y+i w)^(3)
+
+# 媒介変数・多変数・不等式
+(cos(u)^(3)cos(v)^(3),sin(u)^(3)cos(v)^(3),sin(v)^(3))
+%flat;;(cos(t)^(5),sin(t)^(5))
+$k=0.3;;(cos u(1+k cos(5v)^(2)),sin u(1+k cos(5v)^(2)),v^(2)/9)
+%dims=4;;%slice=0,0,0,0.6;;x^(4)+y^(4)+z^(4)+w^(4)=3
+%flat;;x^(4)+y^(4)<x^(2)+y^(2)+1
+%flat;;sqrt(x)+sqrt(y)<=1.5
+x^(4)+y^(4)+z^(4)<=6
