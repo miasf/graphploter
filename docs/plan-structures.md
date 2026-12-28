@@ -286,3 +286,31 @@ $G=D_4$・$X=\{0,1\}^4$・$G\curvearrowright X$・$\lvert X/G\rvert$
 - 濃度: 番号の式が 2 つの項の和 $\{n^2+n\}$ の像、素数の集合
 
 **手元で見る式**: `C_0=[0,1]`・`C_{n+1}=\frac{C_n}3\cup(\frac23+\frac{C_n}3)`・`C=\bigcap_{n=0}^{\infty}C_n`・`\frac14\in C`、`d(x,y)=|x-y|_2`、`\prod_{n=1}^{\infty}(-\frac1n,\frac1n)`、`|\mathbb Z^2|`、`1+\omega\ne\omega+1`、`\varprojlim_n\mathbb Z/2^n\mathbb Z`
+
+### ST9 の続き: 無限の直積・逆極限・商・コンパクトの残りの書き方（2026-12-28）
+
+**作ったもの**
+
+- **位相の言葉**（`core/src/views/infinite_topology/words.rs`・`line.rs`）: 行の終わりの `\text{ はコンパクト}`・`\text{ is closed}`・`\text{ は箱の位相で開}`。言葉の全部が決まった形に当てはまる行だけを受け持つ。
+  数直線の集合は `views/topology.rs` の `traits`（開・閉・有界・連結）で正確に。平面は、条件が $\le$・$=$ だけなら閉、$<$・$\ne$ だけなら開と言えるときだけ
+- **直積の部分集合**（`spaces.rs`）: 座標ごとの条件の「かつ」は箱 $\prod S_n$、「または」はその補集合、有限個の座標だけの条件は切り目で分けたマスで決める。ほかは「開どうしの和は開」のように言えることだけ
+- **数列の列**（`sequences.rs`・`terms.rs`）: 一般項を分数式・$c\,n^{\alpha k+\beta}r^n$・番号で分けた場合分けに読み、座標ごとの極限と、有限個の座標を除いて極限に止まるかを見る
+- **逆極限**（`inverse.rs`）: 縮んでいく区間の族は $\bigcap X_n$。$\mathbb Z/m^n\mathbb Z$ の元の「…」は、同じ項か $cr^n+d$ に合えば読む
+- **空の添字**（`textbook/empty_index.rs`）・**写像の値の商**（`textbook/kernels.rs`）・区間に決めた名前（`textbook/named_intervals.rs`）
+
+**直した間違い**
+
+- 空の直積 $\prod_{i\in\varnothing}A_i$ が数のグラフになっていた。$x^{(n)}=\frac1n$ の後の $x^{(n)}\to0$ が「偽」だった（$x$ の $n$ 乗と読んでいた）
+- $S=(0,1)$ の後の $S^\circ=S$ が「偽」だった（$S$ を点と読んでいた）
+- 保存した行の $\{0,1\}^{\mathbb N}$・$\prod\{0,1\}$ が、開いた区間 $(0,1)$ の直積になっていた
+
+**決めたこと**: 位相を書かない直積の主張は、直積の位相で読んでそう書く。直積の空間そのものの「開集合」は、どの空間の中かで変わるので決めない。
+$\{x\mid x_1=1\}$ だけの行は、一覧の直積が 1 つだけのとき、その点と読む
+
+**残り**
+
+- 因数が番号で変わる直積の部分集合、$\sum x_n^2<1$ のような条件、$\forall n\ x_n\le\frac1n$（座標ごとに違う集合）
+- 写像 $f_n$ を決めた逆極限 $\varprojlim(X_n,f_n)$・$\varprojlim\mathbb Z/n\mathbb Z$
+- 平面の集合の有界でないこと・連結、開と閉の混ざった条件
+
+**手元で見る式**: `\mathbb R\setminus((-\infty,0)\cup(1,\infty))\text{ はコンパクト}`、`\{x\in\{0,1\}^{\mathbb N}\mid\forall n\in\mathbb N,\ x_n=0\}`、`x^{(n)}=(\frac1n,\frac1n,\dots)`、`X_n=[0,\frac1n]`・`\varprojlim X_n`

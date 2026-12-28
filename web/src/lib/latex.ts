@@ -9,7 +9,7 @@
 
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
-import { unboundedRow } from './unboundedText.ts'
+import { keepsBraces, unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
@@ -11441,7 +11441,8 @@ export function latexToText(latex: string): string {
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(latex)
     const row = riemannSphere(planar)
-    const text = ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
+    // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
+    const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
     textCache.set(latex, text)
     return text
   } catch (e) {

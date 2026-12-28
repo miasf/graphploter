@@ -8,6 +8,7 @@
 //! | $\{x\mid x\in\overline{E\setminus\{x\}}\}$ | 同じ |
 //! | $\{x\mid\forall\varepsilon>0\ \exists y\in E,\ \lvert x-y\rvert<\varepsilon\}$ | 閉包 $x\in\overline E$ の内包 |
 //! | 数直線の集合 E の行の $\overline E=E$ | `@cl(E)`（実数の共役と読むと、いつも真になっていた） |
+//! | $(A\cup B)^\circ=A^\circ\cup B^\circ$（`A=(0,1)` の行） | A を区間に |
 //!
 //! 値は [`crate::views::topology`] が、区間・点・点の列の集まる先から決める。関数の $f'$ と、$E'(x)$ の形には触らない
 
@@ -196,6 +197,53 @@ fn closures(line: &str, sheet: &Sheet) -> Option<String> {
     (from > 0).then(|| out + &line[from..])
 }
 
+/// 内部の主張 $(A\cup B)^\circ=A^\circ\cup B^\circ$ の中の、`A=(0,1)`・`A=[0,1]` と決めた名前を、点や数の並びでなく区間に
+fn interiors(line: &str, sheet: &Sheet) -> Option<String> {
+    if outside(line, |c| "=≠⊆⊂⊇⊃".contains(c)).len() != 1 || line.contains(['∣', '⇔']) {
+        return None;
+    }
+    let (mut out, used) = super::named_intervals::opened(line, &sheet.lines).unwrap_or((line.to_string(), Vec::new()));
+    // 相手の側の (0,1) も、点でなく区間（集合の内部は、点と等しくならない）
+    if let [(k, c)] = outside(&out, |c| "=≠⊆⊂⊇⊃".contains(c))[..] {
+        let (l, r) = (out[..k].trim().to_string(), out[k + c.len_utf8()..].trim().to_string());
+        let open = |t: &str| t.starts_with('(').then(|| super::named_intervals::as_set(t)).flatten();
+        if open(&l).is_some() || open(&r).is_some() {
+            out = format!("{}{c}{}", open(&l).unwrap_or(l), open(&r).unwrap_or(r));
+        }
+    }
+    if used.is_empty() && out == line {
+        return None;
+    }
+    // 集合のかたまりの肩の ° は、読める書き方の @interior に
+    while let Some(k) = out.find(")^(°)") {
+        let open = out[..k].char_indices().rev().map(|p| p.0).find(|&j| out[j..].starts_with('(') && matching(&out[j..]) == Some(k - j))?;
+        let inner = out[open..=k].to_string();
+        out.replace_range(open..k + ")^(°)".len(), &format!(" @interior {inner}"));
+    }
+    super::depends(&out, used);
+    Some(out)
+}
+
+/// 平面の点の集合 `S=⦃(x,y)∣…⦄` の $\overline S=S$・$S^\circ=S$ は、閉集合・開集合だという文（横線を複素共役と読むと、対称な集合でいつも真になっていた）
+fn stable(line: &str, sheet: &Sheet) -> Option<String> {
+    let [(k, c @ ('=' | '≠'))] = outside(line, |c| "=≠⊆⊂⊇⊃⇒⇔∧∨<>".contains(c))[..] else { return None };
+    let (l, r) = (line[..k].trim(), line[k + c.len_utf8()..].trim());
+    let one = |a: &str, b: &str| -> Option<String> {
+        let n = name_of(b)?;
+        let word = if a == format!("conj({b})") {
+            "閉集合"
+        } else if [format!("{b}^(°)"), format!("@interior({b})"), format!("@interior ({b})")].iter().any(|t| t == a) {
+            "開集合"
+        } else {
+            return None;
+        };
+        let set = right(&n, sheet).map(bare).and_then(braced)?;
+        let head = set.split('∣').next()?.trim();
+        (head.starts_with('(') && split(&head[1..head.len() - 1], |c| c == ',').len() >= 2 && set.contains('∣')).then(|| format!("{b} は{word}{}", if c == '=' { "" } else { "でない" }))
+    };
+    one(l, r).or_else(|| one(r, l))
+}
+
 /// 点とも区間とも（保存した行では $\{0,1\}$ とも）読める `E=(0,1)` の $E'$ は、どれかを聞く
 fn unclear(line: &str, sheet: &Sheet) -> Option<String> {
     for (k, _) in line.match_indices('\'').filter(|(k, _)| !line[k + 1..].trim_start().starts_with(['(', '\''])) {
@@ -215,6 +263,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if crate::views::finite_topology::spoken(&sheet.lines) {
         return Ok(None);
     }
+    if line.contains("conj(") || line.contains('°') || line.contains("@interior") {
+        if let Some(t) = stable(line, sheet) {
+            return Ok(Some(t));
+        }
+    }
     if let Some(why) = unclear(line, sheet) {
         return Err(why);
     }
@@ -229,6 +282,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }
     if line.contains("conj(") {
         now = closures(now.as_deref().unwrap_or(line), sheet).or(now);
+    }
+    if line.contains("^(°)") || line.contains("@interior") {
+        now = interiors(now.as_deref().unwrap_or(line), sheet).or(now);
     }
     Ok(now)
 }

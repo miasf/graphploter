@@ -78,6 +78,7 @@ pub(crate) mod integral_sets;
 pub(crate) mod picked;
 pub mod family;
 pub(crate) mod finite_topology;
+mod infinite_topology;
 pub mod frame;
 pub(crate) mod general;
 pub mod grid;
@@ -264,6 +265,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 無限の直積・逆極限・「コンパクト」の言葉の行。言葉か直積・列の記号が無ければすぐ帰る
+    ("infinite_topology", infinite_topology::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）

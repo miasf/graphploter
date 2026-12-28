@@ -2950,6 +2950,18 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 濃度: `|\mathbb N|=|\mathbb Q|`・`\aleph_0<2^{\aleph_0}`・`|\mathbb R^{\mathbb N}|=\mathfrak c`・`\exists f:\mathbb N\to\mathbb Q\ \text{全単射}`。$\aleph_1=2^{\aleph_0}$ は「この公理からは決まりません」
   - 順序数: `1+\omega=\omega`・`\omega\cdot2`・`\sup\{\omega,\omega^2,\dots\}`。$\omega$ のスライダー・ほかの文字がある行・`\omega` だけの行は、ふつうの文字のまま
   - 逆極限 `\varprojlim_n\mathbb Z/2^n\mathbb Z` と、元の所属（`\frac13\in\dots`・`(2^n-1)_{n\in\mathbb N}\in\dots`）。`\mathbb Z_2` だけの行は、2 進の整数か $\mathbb Z/2\mathbb Z$ かを聞く
+  - **空の添字**: $I=\varnothing$ なら `\prod_{i\in I}A_i` は空の組だけの 1 点（個数 1）、`\bigcup` は空集合。`\bigcap_{i\in I}A_i` は外の集合が要り、`X\cap\bigcap\dots`・
+    後ろの `\text{（}X\text{ の中で）}`・定義の式 `\{x\in X\mid\forall i\in I,\ x\in A_i\}` なら $X$。書いていなければ「決まりません」
+  - **コンパクト・開・閉・有界・連結**: 集合の後ろに `\text{ はコンパクト}`・`\text{ is closed}`・`\text{ は開集合でない}` と書くと真偽と理由。`\mathbb R\setminus((-\infty,0)\cup(1,\infty))` は真、
+    `\mathbb R\setminus(0,1)` は有界でないので偽、`\{\frac1n\mid n\in\mathbb N\}` は $0$ が抜けるので偽。平面の集合は、条件の形から言えるときだけ
+  - **直積の部分集合** `\{x\in\{0,1\}^{\mathbb N}\mid x_1=1\}`・`\{x\in X\mid\forall n,\ x_n=0\}` は、直積の位相と箱の位相で開か・閉か（`\text{ は箱の位相で開}`・`\in\mathcal T_{\mathrm{box}}`・`\text{ はコンパクト}` で真偽）。
+    条件は、座標 1 つずつの条件を「かつ・または・でない・$\forall n$・$\exists n$」でつないだもの
+  - **数列の列** `x^{(n)}=(\frac1n,\frac1n,\dots)` は、直積の位相（座標ごと）と箱の位相で収束するか。`x^{(n)}\to(0,0,\dots)`・`x^{(n)}\text{ は箱の位相で収束する}` で真偽。`x_k^{(n)}=\frac k{n+k}` のように座標の式でも書ける。
+    「…」は、同じ項・番号の 1 次式・等比に合うときだけ読み、読んだ式を行に出す
+  - **逆極限の続き**: `(1,1,1,\dots)`・`(1,3,7,15,\dots)` は規則を読んで判定（`(1,3,3,11,\dots)` は決められない）。縮んでいく区間の族 `X_n=[0,\frac1n]` の `\varprojlim X_n` は 1 点。
+    定義の式 `\{(x_n)\in\prod_{n=1}^{\infty}X_n\mid x_{n+1}=x_n\}` でも同じ答え
+  - **写像の値で決めた関係** `x\sim y\iff q(x)=q(y)` の `X/{\sim}`: $X$ が並べた集合なら類の一覧（$q$ は式でも、`q(1)=5` のような値の行でもよい）、区間なら像 $q(X)$。行が足りなければ、何が足りないかを言う
+  - 上の続きの中身は `core/src/views/infinite_topology/`・`core/src/textbook/empty_index.rs`・`kernels.rs`。証明器ではなく、決まる形だけを決める
   **集合の漸化式**（文書 26 の SN17。`core/src/views/recursion.rs`。サンプルは「無限と集合の世界」「縮めた写しで作るフラクタル」。キーは「集合」の頁の ⋃ の長押し）:
   - 初めの段 `C_0=[0,1]` と、前の段から次の段を作る行 `C_{n+1}=\frac13C_n\cup\left(\frac23+\frac13C_n\right)` の 2 行で、`C_3`・`C_k`（$k$ はスライダー）が 1 つの集合になる。
     右辺は ∪・∩・∖・△・補集合、下の「集合の計算」の倍・ずらし・和、1 次式の写像の像 `f(C_n)`・`\{\frac{x}{3}\mid x\in C_n\}`、番号の入った端 `C_n\setminus\left(\frac1{2^{n+1}},\frac1{2^n}\right)` で書く。
