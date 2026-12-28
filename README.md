@@ -1811,6 +1811,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $S(x)=\sum_{k=1}^{x}k$ と名前を付けても同じで、$S(2.5)=3$、$S'(x)$ は段の上で 0・跳ぶ整数の所では無い（$\frac{x(x+1)}2$ の微分ではない）
   - ∞・−∞: `\sum_{k=x}^{\infty}`・`\sum_{n=-\infty}^{\infty}`・`\sum_{n\in\mathbb{Z}}`（`\prod` も）。両側の和は $n\ge0$ と $n<0$ に分け、両方が収束するときだけ値を出す（$\sum_{n=-\infty}^{\infty}n$ は 0 でなく発散）
   - 決めていない文字の等式 `\prod_{k=1}^{n}k=n!`・`\sum_{k=1}^{n}(ak+b)=\ldots`・`S(n+1)-S(n)=n+1`: 両辺を別々に閉じた形にして、真か偽（反例つき）か、決められないかを答える。閉じた形は端が整数のときだけ使う
+  - 決めていない整数の文字 2 つ以上の、二項係数・順列の数・階乗の等式 $\binom nr=\binom n{n-r}$・$\binom nr=\binom{n-1}{r-1}+\binom{n-1}r$・${}_nP_r=\frac{n!}{(n-r)!}$（`core/src/discrete/counting.rs`）: 階乗に直して証明するか、小さい整数の反例を出す（$0\le r\le n$ など、両辺の決まる範囲で）。$\binom nr=10$ は、今までどおりスライダーの案内
   - 決めていない文字の複素数の恒等式 $e^{it}=\cos t+i\sin t$・$|e^{it}|=1$・$(a+bi)(a-bi)=a^2+b^2$（`core/src/discrete/complex_letters.rs`）: 文字は実数、$r$・$R$・$\rho$ は正、$n$・$k$・$m$・$j$・$l$ は整数として調べ、読み方を行に書く
   - **母関数の係数** $[x^n]f(x)$（`core/src/exact/coefficient.rs`）: `[x^3](1+x)^5`・`[q^{10}]\prod_{k=1}^{\infty}\frac{1}{1-q^k}`（分割数 42）・`[q^5]\left(\sum_{n=-\infty}^{\infty}q^{n^2}\right)^2`・
     `[x^2y^3](1+x+y)^5`・`y=[t^3]\frac{1}{\sqrt{1-2xt+t^2}}`（ルジャンドル多項式のグラフ）。0 のまわりで厳密に展開し、∞ までの和・積は番号の入った指数が $n$ を越える所までで足りることを確かめる。

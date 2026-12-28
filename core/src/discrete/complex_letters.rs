@@ -59,6 +59,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
+    if let Some(shaped) = super::counting::identity(row, sides, &free) {
+        return Some(shaped);
+    }
     // 曲面の媒介変数の文字 u・v: 真と示せるときと、決めた関数・行列式などの値の式だけを判定する（$u=v^2$ は、今までの案内）
     let surface = free.iter().any(|n| matches!(n.as_str(), "u" | "v"));
     // 行列の式なら、極座標の r・θ も（$r=1+\cos\theta$ は曲線の式のまま）
