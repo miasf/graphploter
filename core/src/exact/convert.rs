@@ -690,8 +690,27 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof" | "hessian") {
             return self.jacobian(op, args);
         }
+        if op == crate::views::tensor_uses::weights::NAME {
+            let v = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+            return crate::views::tensor_uses::weights::exact(v);
+        }
+        if let (crate::views::tensor_uses::strain::SLOPE, [f, i, j, ..]) = (op, args) {
+            let (i, j) = (self.integer(i, "偏微分の番号")?, self.integer(j, "偏微分の番号")?);
+            let m = super::matrix::EMat::of_term(&self.jacobian("jacobian", &crate::views::tensor_uses::strain::whole(f, args))?);
+            let at = |k: &num::Int| usize::try_from(k).ok().and_then(|k| k.checked_sub(1));
+            return match (m, at(&i), at(&j)) {
+                (Some(m), Some(i), Some(j)) if i < m.rows && j < m.cols => Ok(m.at(i, j).clone()),
+                _ => Err(Stop::NotFound("偏微分の番号が、成分か変数の数を超えています".into())),
+            };
+        }
         // 出力の情報の量（文書 32 の BA11）は、対数の式の値
         if op == "entropy" {
+            // 密度行列・確率の並び
+            if let Some(v) = crate::views::tensor_uses::entropy::value(&mut crate::expand::Expander::new(self.defs, self.params), args) {
+                v.map_err(Stop::NotFound)?;
+                let t = self.term(&args[0])?;
+                return crate::views::tensor_uses::entropy::exact(&t);
+            }
             let e = crate::views::edge_bits::entropy(&mut crate::expand::Expander::new(self.defs, self.params), args).map_err(Stop::NotFound)?;
             return match e {
                 crate::expand::Val::S(e) => self.term(&e),
@@ -1743,7 +1762,11 @@ impl<'a> Converter<'a> {
                 return crate::views::product_integral::closed::det(self, of, var, ends, body);
             }
         }
-        let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+        let vals = match args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>() {
+            // 固有値 0 があって log M が無い tr(M log M)（0 log 0 = 0 と約束した値）
+            Err(e) if op == "tr" => return crate::views::tensor_uses::entropy::exact_trace_log(&args[0], &mut |e| self.term(e)).unwrap_or(Err(e)),
+            v => v?,
+        };
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
             // 1 × 1（数）の行列式は、その数（今の道と同じ）

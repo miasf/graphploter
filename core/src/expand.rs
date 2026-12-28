@@ -5041,7 +5041,11 @@ impl<'a> Expander<'a> {
             },
             "tr" => {
                 // 1 × 1（スカラー）のトレースは、その数（行 × 列の積 BA など）
-                let v = self.scalar(&args[0])?;
+                let v = match self.scalar(&args[0]) {
+                    // 固有値 0 があって log M が無い tr(M log M) は、0 log 0 = 0 と約束した値
+                    Err(e) => return crate::views::tensor_uses::entropy::trace_log(self, &args[0]).ok_or(e),
+                    v => v?,
+                };
                 let Some(m) = Mat::of(&v) else {
                     if matches!(v, Expr::List(..)) {
                         return Err(format!("{what} には行列・ベクトルを書いてください"));
@@ -14118,6 +14122,8 @@ impl<'a> Expander<'a> {
         Ok(match (a, b) {
             (Val::S(a), Val::S(b)) => match linalg::binary(op, &a, &b)? {
                 Some(v) => Val::S(v),
+                // e^{1000}/(e^{1000}+e^{1001}) は、∞/∞ にならない形に
+                None if op == BinOp::Div => Val::S(crate::views::tensor_uses::weights::steady(self, &a, &b).unwrap_or_else(|| mk(a, b))),
                 None => Val::S(mk(a, b)),
             },
             // 名前だけで書いた場 f に、場の式を掛ける（$f\,\Delta g$・$f\,\nabla g$。引数 1 個の関数なら、今までどおり f x の当てはめ）

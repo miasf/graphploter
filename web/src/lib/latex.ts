@@ -480,6 +480,12 @@ function nameSubscript(raw: Token[]): { kind: 'digits' | 'name'; text: string } 
   return g ? { kind: 'name', text: g } : null
 }
 
+/** 1 つの名前にする、文字の並びの添字: 最大・最小 \tau_{\max}・\tau_{\text{max}} と、応力・ひずみの成分 \tau_{xy}（座標の文字 1〜2 個）。ほかは null */
+function wordSubscript(raw: Token[]): string | null {
+  const word = raw.filter((t) => !SPACES.has(t) && !['{', '}', '\\mathrm', '\\text'].includes(t)).join('').replace('\\', '')
+  return /^(?:max|min|[xyz]{1,2})$/.test(word) ? word : null
+}
+
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
 function closingBrace(toks: Token[], open: number): number {
   let depth = 0
@@ -2296,11 +2302,24 @@ class Converter {
     const latin = greek ? null : /(?:^|[^A-Za-z{\\])([A-Za-z])$/.exec(this.out)
     if (!greek && !latin) return false
     const save = this.i
-    const sub = nameSubscript(this.rawTokens())
+    const raw = this.rawTokens()
+    const word = wordSubscript(raw)
+    const sub = word !== null ? { kind: 'name', text: word } : nameSubscript(raw)
     let k = this.i
     while (SPACES.has(this.toks[k] ?? '')) k++
     const call = this.toks[k] === '(' || this.toks[k] === '\\left'
     // 挿入 i_X(dx\wedge dy)（文書 39 の WF4）だけは、括弧が続いても名前 {i_X}
+    if (word !== null) {
+      // \tau_{\max} は、後ろに何も掛かっていないときだけ（\lambda_{\max}(A) は固有値）。\sigma_x・\tau_{xy} は応力・ひずみの文字だけ
+      // （関数 σ(x,y) の行があれば、計算エンジンが偏微分に戻す）。ほかの文字の座標の添字は、偏微分か番号
+      const next = this.toks[k]
+      const alone = next === undefined || /^(?:[=+\-*/<>,;)\]}^&]|\\(?:le|ge|leq|geq|ne|approx|cdot|times|right|\\|[,;! ])|\\q?quad)$/.test(next)
+      const axis = greek !== null && !call && ['sigma', 'tau', 'varepsilon', 'epsilon', 'gamma'].includes(greek[1])
+      if (!(/^m/.test(word) ? alone : axis)) {
+        this.i = save
+        return false
+      }
+    }
     if (!sub || (latin && (sub.kind === 'digits' || (call && latin[1] !== 'i')))) {
       this.i = save
       return false
@@ -3866,7 +3885,7 @@ class Converter {
           return
         }
         // 添字は 1 つか、カンマで並べた複数（\sum_{x,y,z=0}^{n} は x・y・z それぞれ 0〜n の 3 重の和）
-        const m = lo?.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*=(.+)$/)
+        const m = lo?.match(/^\s*([A-Za-z]\w*'*(?:\s*,\s*[A-Za-z]\w*'*)*)\s*=(.+)$/)
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
@@ -3880,12 +3899,12 @@ class Converter {
           const listed = cond.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[∈∉]/)?.[1].split(',').map((n) => n.trim())
           const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
           // 添字の文字だけ（\prod_p・\sum_p）は、条件の無い ⊤（文書 19 の EL14。p を素数と読む慣習（D22）は計算エンジンが決める）
-          if (hi === null && /^[A-Za-z]$/.test(cond)) {
+          if (hi === null && /^[A-Za-z]'*$/.test(cond)) {
             this.out += ` @${op}(${cond}; ⊤) `
             return
           }
           // 範囲の無い \sum_{i,j,k}\varepsilon_{ijk}…（文書 35 の DT1。番号の範囲は、計算エンジンが行列の大きさから決める）
-          if (hi === null && !big && /^[A-Za-z](?:\s*,\s*[A-Za-z])+$/.test(cond)) {
+          if (hi === null && !big && /^[A-Za-z]'*(?:\s*,\s*[A-Za-z]'*)+$/.test(cond)) {
             this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
@@ -12154,8 +12173,21 @@ function trailingQuantifier(latex: string): string {
   )
 }
 
+/**
+ * 0 から数える番号だけのケット |01\rangle を、単位ベクトルの積 e_1\otimes e_2 に（番号に 1 を足す。並べた |0\rangle|1\rangle も）。
+ * 内積・ブラの \langle がある式は変えない
+ */
+function digitKets(latex: string): string {
+  if (!latex.includes('\\rangle') || latex.includes('\\langle')) return latex
+  const ket = String.raw`(?:\\left\s*)?(?:\||\\vert(?![A-Za-z])|\\lvert(?![A-Za-z]))\s*([0-8]+)\s*(?:\\right\s*)?\\rangle(?![A-Za-z])`
+  return latex.replace(new RegExp(`${ket}(?:\\s*${ket})*`, 'g'), (whole) => {
+    const digits = [...whole.matchAll(new RegExp(ket, 'g'))].map((m) => m[1]).join('')
+    return ` e_{${[...digits].map((d) => Number(d) + 1).join('}\\otimes e_{')}} `
+  })
+}
+
 function convertLatex(latex: string): string {
-  latex = bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex)))
+  latex = digitKets(bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

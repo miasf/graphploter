@@ -181,6 +181,7 @@ pub(crate) mod support;
 pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
+pub mod tensor_uses;
 pub(crate) mod point_letters;
 pub(crate) mod terms;
 pub(crate) mod time_frequency;
@@ -257,6 +258,10 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("bdd", "waveform", waveform::bdd),
     // 置換だけの行（文書 35 の DT1。`textbook/permutations.rs` が作る）
     ("permutation", "permutation", permutation::single),
+    // テンソルを使う図: モールの円・状態の分割・注意の重み
+    ("mohr", "tensor_uses", tensor_uses::stress::row),
+    ("schmidt", "tensor_uses", tensor_uses::states::row),
+    ("attention", "tensor_uses", tensor_uses::attention::row),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -534,6 +539,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("entropy", edge_bits::entropy),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
+    // 指数の和で割った重み（行ごと）
+    ("softmax", tensor_uses::weights::softmax),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
@@ -660,6 +667,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("strat", stochastic::strat),
     ("dtint", stochastic::dtint),
     ("qvar", stochastic::qvar),
+    // 値がベクトルの関数 u の ∂u_i/∂x_j（`tensor_uses::open` が作る）
+    (tensor_uses::strain::SLOPE, tensor_uses::strain::slope),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

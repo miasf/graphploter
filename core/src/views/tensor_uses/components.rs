@@ -1,0 +1,129 @@
+//! 図の命令に渡した状態 $\psi$ の、形と成分（行優先）
+//!
+//! - 行列 $\psi_{ij}$（名前・式）は、そのまま形 (行の数, 列の数)
+//! - 単位ベクトルの積の和 $\frac1{\sqrt2}(e_1\otimes e_1+e_2\otimes e_2)$・$\frac1{\sqrt3}(e_{112}+e_{121}+e_{211})$ は、積ごとの係数を読む。
+//!   軸の長さはどれも、出てくる番号の最大（2 より小さければ 2）。[`open`] が `{schmidt}([2,2,2],[成分, …],…)` に直す
+
+use super::Read;
+use crate::exact::term::Term;
+use crate::generic::Scan;
+use crate::parser::{Rel, Tok};
+use crate::views::Row;
+
+/// 状態 1 つ
+pub(super) struct State {
+    pub shape: Vec<usize>,
+    pub terms: Vec<Term>,
+    /// スライダーを使っているか（説明の数を小数で書く）
+    pub slides: bool,
+}
+
+pub(super) fn read(row: &Row, text: &str) -> Result<State, String> {
+    if let Some((shape, parts)) = listed(text) {
+        let mut slides = false;
+        let mut terms = Vec::with_capacity(parts.len());
+        for p in &parts {
+            if p == "0" {
+                terms.push(Term::zero());
+                continue;
+            }
+            let r = Read::of(row, p, "状態の成分")?;
+            slides |= r.slides;
+            terms.push(r.all.and_then(|t| t.into_iter().next()).ok_or("状態の成分を、数として読めません")?);
+        }
+        return Ok(State { shape, terms, slides });
+    }
+    let r = Read::of(row, text, "状態")?;
+    if r.cols < 2 || r.rows < 2 {
+        return Err("状態の番号の分け方が決まりません。行列 ψ_{ij} か、e_1 ⊗ e_2 の和の形で書いてください".into());
+    }
+    Ok(State { shape: vec![r.rows, r.cols], terms: r.all.ok_or("状態の成分を、数として読めません")?, slides: r.slides })
+}
+
+/// `[2,2],[c_1,…]`（[`open`] が作った 1 つの引数 `[[2,2],[c_1,…]]`）
+fn listed(text: &str) -> Option<(Vec<usize>, Vec<String>)> {
+    let s = Scan::new(text.trim())?;
+    let last = s.len_tokens().checked_sub(1)?;
+    if s.tok(0) != Some(&Tok::LBracket) || s.close(0) != Some(last) || s.tok(1) != Some(&Tok::LBracket) {
+        return None;
+    }
+    let first = s.close(1)?;
+    let second = first + 2;
+    if s.tok(first + 1) != Some(&Tok::Comma) || s.tok(second) != Some(&Tok::LBracket) || s.close(second) != Some(last - 1) {
+        return None;
+    }
+    let shape: Vec<usize> = s.arguments(1, first).iter().map(|t| t.trim().parse().ok()).collect::<Option<_>>()?;
+    let parts: Vec<String> = s.arguments(second, last - 1).iter().map(|t| t.trim().to_string()).collect();
+    (shape.iter().product::<usize>() == parts.len()).then_some((shape, parts))
+}
+
+/// 名前 `e12`（$e_{12}$）・`e1` の番号
+fn unit(t: Option<&Tok>) -> Option<Vec<usize>> {
+    let Tok::Var(v) = t? else { return None };
+    let d = v.strip_prefix('e')?;
+    (!d.is_empty() && d.bytes().all(|b| (b'1'..=b'9').contains(&b))).then(|| d.bytes().map(|b| usize::from(b - b'0')).collect())
+}
+
+/// 単位ベクトルの積の和の文を、形と成分の文に。単位ベクトルの積が無い・番号の数がそろわないなら None
+fn components(text: &str) -> Option<(Vec<usize>, Vec<String>)> {
+    let s = Scan::new(text)?;
+    let end = s.len_tokens();
+    // (始まりの字句, 終わりの次, 番号)
+    let mut found: Vec<(usize, usize, Vec<usize>)> = Vec::new();
+    let mut k = 0;
+    while k < end {
+        let Some(mut index) = unit(s.tok(k)) else {
+            k += 1;
+            continue;
+        };
+        let from = k;
+        k += 1;
+        while s.tok(k) == Some(&Tok::Sym('⊗')) {
+            index.extend(unit(s.tok(k + 1))?);
+            k += 2;
+        }
+        found.push((from, k, index));
+    }
+    let n = found.first()?.2.len();
+    if n < 2 || found.iter().any(|f| f.2.len() != n) || (0..end).any(|k| s.tok(k) == Some(&Tok::Sym('⊗')) && !found.iter().any(|f| f.0 < k && k < f.1)) {
+        return None;
+    }
+    let size = found.iter().flat_map(|f| &f.2).copied().max()?.max(2);
+    // 成分の文: その番号の積を 1、ほかの積を 0 にしたもの
+    let put = |index: &[usize]| {
+        let mut out = String::new();
+        let mut at = 0;
+        for (a, b, own) in &found {
+            out += &s.chars(at, s.start(*a));
+            out += if own == index { " (1) " } else { " (0) " };
+            at = if *b < end { s.start(*b) } else { s.len() };
+        }
+        out + &s.chars(at, s.len())
+    };
+    let total = size.checked_pow(n as u32).filter(|t| *t <= 1 << 16)?;
+    let parts = (0..total)
+        .map(|at| {
+            let index: Vec<usize> = (0..n).rev().map(|k| at / size.pow(k as u32) % size + 1).collect();
+            if found.iter().any(|f| f.2 == index) { put(&index).trim().to_string() } else { "0".into() }
+        })
+        .collect();
+    Some((vec![size; n], parts))
+}
+
+/// `{schmidt}(ψ)` の ψ が単位ベクトルの積の和（名前なら、その行の右辺）なら、成分を並べた形に
+pub(super) fn open(row: &str, lines: &[String]) -> Option<String> {
+    let rest = row.strip_prefix("{schmidt}")?.trim_start();
+    let s = Scan::new(rest)?;
+    let last = s.close(0).filter(|k| k + 1 == s.len_tokens())?;
+    let args = s.arguments(0, last);
+    let first = args.first()?.trim().to_string();
+    let named = lines.iter().find_map(|l| {
+        let o = Scan::new(l)?;
+        let head = o.find_outside(|t| *t == Tok::Rel(Rel::Eq)).filter(|k| *k == 1)?;
+        (o.until(head).trim() == first).then(|| o.from(head + 1))
+    });
+    let (shape, parts) = components(named.as_deref().unwrap_or(&first))?;
+    let shape = shape.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+    let others: String = args[1..].iter().map(|a| format!(",{}", a.trim())).collect();
+    Some(format!("{{schmidt}}([[{shape}],[{}]]{others})", parts.join(",")))
+}

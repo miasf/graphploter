@@ -745,6 +745,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             out.push_str(&rest[..at]);
             let digits: usize = after.bytes().take_while(u8::is_ascii_digit).count();
             let index = if digits > 0 { Some((after[..digits].to_string(), digits)) } else { ["(min)", "(max)"].iter().find(|w| after.starts_with(**w)).map(|w| ((if *w == "(min)" { "0" } else { "1" }).to_string(), w.len())) };
+            // Σ_k λ_k(ρ) の k（和の番号のときだけ）
+            let index = index.or_else(|| {
+                let v = after.strip_prefix('(')?.chars().next().filter(char::is_ascii_alphabetic)?;
+                (after[2..].starts_with(')') && (line.contains(&format!("@sum({v},")) || line.contains(&format!("@sumset({v};")))).then(|| (v.to_string(), 3))
+            });
             let read = index.filter(|i| i.0 != "0" || digits == 0).and_then(|(k, len)| {
                 let gap = after[len..].len() - after[len..].trim_start().len();
                 let cs: Vec<char> = after[len + gap..].chars().collect();

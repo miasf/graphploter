@@ -1,0 +1,177 @@
+//! テンソルを使う題材: 量子の状態の分割・応力・ひずみ・注意の重み。どれも、教科書の定義の式で書いた行がそのまま動くように、
+//! 添字の読みと値の土台を足す（題材だけの電卓は作らない。図の命令は、同じ値に図を付けるだけ）。
+//!
+//! | ファイル | 中身 |
+//! |---|---|
+//! | [`names`] | 番号でない添字: $i'$・$\sigma_n$（n はベクトル）・関数の $\sigma_x$ |
+//! | [`shapes`] | 計算で作った行列の大きさ（$S=QK^{\mathsf T}$ の成分 $S_{ij}$。使うのは [`crate::textbook`] の成分の段） |
+//! | [`strain`] | $\partial u_i/\partial x_j$・$\nabla u$（u は値がベクトルの関数） |
+//! | [`weights`] | $\operatorname{softmax}$ と、溢れない指数の割り算 |
+//! | [`entropy`] | 固有値の並びの $-\sum\lambda\log_2\lambda$ |
+//! | [`states`]・[`components`] | `schmidt(ψ)`: 状態を 2 つに分けたときの係数・固有値・エントロピーの棒 |
+//! | [`stress`] | `mohr(σ,θ)`: 面に働く力とモールの円 |
+//! | [`attention`] | `attention(Q,K,V)`: 1 つの出力への寄与の棒 |
+//!
+//! - 成分の添字は 1 始まり。応力は引張が正
+//! - テストは `core/tests/tensor_uses.rs`
+
+use std::cell::RefCell;
+
+use crate::eval::Params;
+use crate::exact::term::Term;
+use crate::expand::linalg::Mat;
+use crate::expand::{Expander, Val};
+use crate::views::Row;
+
+pub mod attention;
+mod components;
+pub(crate) mod entropy;
+mod names;
+pub(crate) mod shapes;
+pub mod states;
+pub(crate) mod strain;
+pub mod stress;
+pub(crate) mod weights;
+
+/// 説明に出す数
+pub(crate) fn short(v: f64) -> String {
+    super::signal::num_short(v)
+}
+
+/// 式の数の文（√3/2・1/3）。地の文に書けない長い式は小数
+pub(crate) fn number_text(t: &Term) -> String {
+    let value = || entropy::number(t).map_or("?".into(), |v| short(v.0));
+    if t.as_rat().is_some() {
+        return crate::exact::plain::text(t).unwrap_or_else(value);
+    }
+    match crate::exact::plain::text(t) {
+        Some(s) => format!("{s} ≈ {}", value()),
+        None => value(),
+    }
+}
+
+/// 図の命令の引数 1 つ（数・ベクトル・行列）
+pub(crate) struct Read {
+    pub rows: usize,
+    pub cols: usize,
+    pub values: Vec<(f64, f64)>,
+    /// 式のままの成分。スライダーを使っていれば None（説明の数の形が、動かすたびに変わらないように）
+    pub terms: Option<Vec<Term>>,
+    /// 式のままの成分（スライダーは今の値）
+    pub all: Option<Vec<Term>>,
+    pub slides: bool,
+}
+
+impl Read {
+    pub fn of(row: &Row, text: &str, what: &str) -> Result<Read, String> {
+        let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+        let defs = crate::expand::current_defs();
+        let mut x = Expander::new(&defs, row.params);
+        let Val::S(v) = x.val(&e)? else { return Err(format!("{what}は、数・ベクトル・行列で書いてください（関数です）")) };
+        let m = Mat::of(&v).unwrap_or(Mat { rows: 1, cols: 1, items: vec![v] });
+        let values = entropy::numbers(&x, &m.items).ok_or_else(|| format!("{what}は、数とスライダーだけで書いてください"))?;
+        let mut used = Vec::new();
+        m.items.iter().for_each(|e| e.collect_vars(&mut used));
+        let slides = used.iter().any(|n| row.params.contains_key(n));
+        let all = crate::exact::term_of(&e, row.params).map(|t| match t {
+            Term::Tuple(a) | Term::Matrix(_, _, a) => a,
+            t => vec![t],
+        });
+        let all = all.filter(|a| a.len() == values.len() && a.iter().all(Term::is_number));
+        Ok(Read { rows: m.rows, cols: m.cols, values, terms: all.clone().filter(|_| !slides), all, slides })
+    }
+
+    /// k 番目の成分の文
+    pub fn text(&self, k: usize) -> String {
+        self.terms.as_ref().map_or_else(|| short(self.values[k].0), |t| number_text(&t[k]))
+    }
+}
+
+/// [`open`] が読んだこと（行を読んだ後に [`told`] が渡す）
+#[derive(Default)]
+struct Told {
+    notes: Vec<String>,
+    /// 1 つにした名前と、もとの文字
+    names: Vec<(String, Vec<String>)>,
+}
+
+thread_local! {
+    static TOLD: RefCell<Told> = RefCell::new(Told::default());
+}
+
+/// 式の一覧の行 `src` とこれから読む行 `rows` の、添字と偏微分の書き方をそろえる（`generic::install` の頭。変わらなければ None）
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    TOLD.with(|t| *t.borrow_mut() = Told::default());
+    let all = |f: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(f);
+    if !all(&|l| l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
+        return None;
+    }
+    let mut told = Told::default();
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let mut own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
+    let mut hit = false;
+    // 番号のプライム
+    {
+        let heads: Vec<String> = lines.iter().chain(&own).filter_map(|l| crate::generic::left_name(l)).collect();
+        let taken = |n: &str| params.contains_key(n) || heads.iter().any(|h| h == n);
+        for l in lines.iter_mut().chain(own.iter_mut()) {
+            if let Some(t) = names::primes(l, &taken) {
+                *l = t;
+                hit = true;
+            }
+        }
+    }
+    // 関数 σ(x,y) の偏微分 σ_x
+    {
+        let functions: Vec<String> = lines.iter().chain(&own).filter_map(|l| l.split_once('=')).filter_map(|(h, _)| crate::parser::definition_head(&format!("{h}=0"))).map(|h| h.0).collect();
+        for l in lines.iter_mut().chain(own.iter_mut()) {
+            if let Some(t) = names::derivatives(l, &|n| functions.iter().any(|f| f == n)) {
+                *l = t;
+                hit = true;
+            }
+        }
+    }
+    // σ_n
+    let found = names::aliases(&lines.iter().chain(&own).map(String::as_str).collect::<Vec<_>>(), params);
+    if !found.is_empty() {
+        for l in lines.iter_mut().chain(own.iter_mut()) {
+            if let Some(t) = names::named(l, &found) {
+                *l = t;
+                hit = true;
+            }
+        }
+        told.names = found.iter().map(|a| (a.to.trim().trim_matches(['{', '}']).to_string(), vec![a.base.clone()])).collect();
+    }
+    // ∂u_i/∂x_j・∇u
+    let whole: Vec<String> = lines.iter().chain(own.iter().filter(|r| !lines.contains(r))).cloned().collect();
+    let last = lines.len();
+    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
+        if let Some(c) = strain::change(l, &whole, params) {
+            *l = c.text;
+            hit = true;
+            told.notes.extend(c.note.filter(|n| k >= last && !told.notes.contains(n)));
+        }
+    }
+    // 状態の図に渡した、単位ベクトルの積の和
+    for r in own.iter_mut() {
+        if let Some(t) = components::open(r, &whole) {
+            *r = t;
+            hit = true;
+        }
+    }
+    if !hit {
+        return None;
+    }
+    rows.clone_from_slice(&own);
+    TOLD.with(|t| *t.borrow_mut() = told);
+    Some(lines.join("\n"))
+}
+
+/// [`open`] の読み方の注と、使った名前（`generic::install` の終わり）
+pub(crate) fn told() {
+    let told = TOLD.with(|t| std::mem::take(&mut *t.borrow_mut()));
+    told.notes.iter().for_each(|n| crate::expand::add_note(n));
+    if !told.names.is_empty() {
+        crate::generic::also(told.names, Vec::new());
+    }
+}

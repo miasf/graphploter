@@ -20,6 +20,7 @@ import { SAMPLES as QUOTIENT } from './quotient.ts'
 import { SAMPLES as CURVE_ENDS } from './curveEnds.ts'
 import { SAMPLES as PARTITION } from './partition.ts'
 import { SAMPLES as CHAIN } from './chain.ts'
+import { SAMPLES as TENSOR_USES } from './tensorUses.ts'
 import { SAMPLES as PERMUTATION } from './permutation.ts'
 import { SAMPLES as CHOICE } from './choice.ts'
 import { SAMPLES as DARBOUX } from './darboux.ts'
@@ -161,7 +162,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 線型代数の続き（文書 37 の LN9）
   LINEAR_REST,
   // 特異点のほどき・絡み目
-  SINGULAR]
+  SINGULAR,
+  // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み
+  TENSOR_USES]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

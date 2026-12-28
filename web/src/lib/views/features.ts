@@ -58,6 +58,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 状態の分割・モールの円・注意の重み
+  'tensor_uses',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
