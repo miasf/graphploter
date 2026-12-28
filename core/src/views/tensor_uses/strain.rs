@@ -43,9 +43,11 @@ pub(crate) fn whole(f: &Expr, args: &[Expr]) -> Vec<Expr> {
     std::iter::once(f).chain(args.iter().skip(5)).cloned().collect()
 }
 
-fn letter(t: Option<&Tok>) -> Option<String> {
+pub(super) fn letter(t: Option<&Tok>) -> Option<String> {
     match t? {
         Tok::Var(v) => Some(v.clone()),
+        // ψ の字句は、関数の名前
+        Tok::Func(crate::functions::Func::Digamma) => Some("psi".into()),
         Tok::Const(Constant::I) => Some("i".into()),
         _ => None,
     }

@@ -93,10 +93,35 @@ struct Told {
     notes: Vec<String>,
     /// 1 つにした名前と、もとの文字
     names: Vec<(String, Vec<String>)>,
+    /// 状態の図が使う定義とスライダー（成分を文に入れるので、行の文からは消える）
+    uses: Vec<String>,
 }
 
 thread_local! {
     static TOLD: RefCell<Told> = RefCell::new(Told::default());
+}
+
+/// 行 `line` で、文字 `v` が Σ・Π の番号か
+pub(crate) fn summed(line: &str, v: char) -> bool {
+    ["sum", "prod"].iter().any(|o| line.contains(&format!("@{o}({v},")) || line.contains(&format!("@{o}set({v};")))
+}
+
+/// 範囲の無い `@sumset(k; ⊤)`・`@prodset(k; ⊤)` に、番号ごとの個数で範囲を付ける
+pub(crate) fn ranged(line: &str, sizes: &[(String, usize)]) -> String {
+    sizes.iter().fold(line.to_string(), |s, (v, n)| s.replace(&format!("@sumset({v}; ⊤)"), &format!("@sum({v},1,{n})")).replace(&format!("@prodset({v}; ⊤)"), &format!("@prod({v},1,{n})")))
+}
+
+/// 式が、番号 `v` の固有値・特異値 $\lambda_k(M)$・$\sigma_k(M)$ を使うか（厳密値の道が、番号に数を入れてから 1 つずつ足す）
+pub(crate) fn spectral(e: &crate::parser::Expr, v: &str) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|e| {
+        if let crate::parser::Expr::Op { op, args } = e {
+            let own = op == super::conditions::EIGEN || op == super::matrix_values::SINGULAR;
+            found.set(found.get() || own && matches!(args.first(), Some(crate::parser::Expr::Var(k)) if k == v));
+        }
+        None
+    });
+    found.get()
 }
 
 /// 式の一覧の行 `src` とこれから読む行 `rows` の、添字と偏微分の書き方をそろえる（`generic::install` の頭。変わらなければ None）
@@ -154,6 +179,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     // 状態の図に渡した、単位ベクトルの積の和
     for r in own.iter_mut() {
+        if r.starts_with("{schmidt}") {
+            told.uses = reached(r, &whole, params);
+            hit = true;
+        }
         if let Some(t) = components::open(r, &whole) {
             *r = t;
             hit = true;
@@ -167,10 +196,30 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     Some(lines.join("\n"))
 }
 
+/// 行 `line` が、定義をたどって使う名前とスライダー
+fn reached(line: &str, lines: &[String], params: &Params) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut open = vec![line.to_string()];
+    while let Some(l) = open.pop() {
+        for n in crate::generic::Scan::new(&l).map(|s| s.names()).unwrap_or_default() {
+            if out.contains(&n) {
+                continue;
+            }
+            let from: Vec<&String> = lines.iter().filter(|o| *o != line && crate::generic::Scan::new(o).is_some_and(|s| strain::letter(s.tok(0)).as_deref() == Some(&n))).collect();
+            if !from.is_empty() || params.contains_key(&n) {
+                out.push(n);
+            }
+            open.extend(from.into_iter().cloned());
+        }
+    }
+    out
+}
+
 /// [`open`] の読み方の注と、使った名前（`generic::install` の終わり）
 pub(crate) fn told() {
     let told = TOLD.with(|t| std::mem::take(&mut *t.borrow_mut()));
     told.notes.iter().for_each(|n| crate::expand::add_note(n));
+    crate::exterior::mark(&told.uses);
     if !told.names.is_empty() {
         crate::generic::also(told.names, Vec::new());
     }

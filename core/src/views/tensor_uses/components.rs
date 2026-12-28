@@ -33,6 +33,15 @@ pub(super) fn read(row: &Row, text: &str) -> Result<State, String> {
         }
         return Ok(State { shape, terms, slides });
     }
+    // 番号 3 つ以上のテンソル ψ_{ijk}=…（crate::tensors）
+    if let Some(found) = crate::tensors::read(text) {
+        let t = found.map_err(|h| h.text())?;
+        if t.shape().len() > 2 {
+            let terms = t.cells().map_err(|h| h.text())?;
+            let slides = crate::expand::used_params().iter().any(|n| row.params.contains_key(n));
+            return Ok(State { shape: t.shape().to_vec(), terms, slides });
+        }
+    }
     let r = Read::of(row, text, "状態")?;
     if r.cols < 2 || r.rows < 2 {
         return Err("状態の番号の分け方が決まりません。行列 ψ_{ij} か、e_1 ⊗ e_2 の和の形で書いてください".into());

@@ -1075,6 +1075,16 @@ impl<'a> Converter<'a> {
                 }
             }
             // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
+            // Σ_kλ_k(M)・Π_kσ_k(M) は、番号に数を入れてから
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && crate::views::tensor_uses::spectral(body, var) => {
+                let (lo, hi) = self.whole_range(args).ok_or_else(|| Stop::NotFound("固有値の番号の範囲が整数に決まりません".into()))?;
+                let mut parts = Vec::new();
+                for k in lo..=hi {
+                    let put = Expr::Num(k as f64);
+                    parts.push(self.term(&body.substitute(&|v: &str| (v == var).then(|| put.clone())))?);
+                }
+                if op == "sum" { add(parts) } else { mul(parts) }
+            }
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && (crate::views::matrix_language::may_be_matrix(body) || self.vector_items(body)) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
             }

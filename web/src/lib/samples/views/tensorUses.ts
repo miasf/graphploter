@@ -43,13 +43,13 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '回しただけなのに、ひずみが出る — 角 c の回転 F は形を変えないので、極分解 F = RU の U は単位行列のまま。ところが小さいひずみ ε = (F + Fᵀ)/2 − I は cos c − 1 が残る。小さな回転でしか使えない式だと分かる',
+      label: '回しただけなのに、ひずみが出る — 角 c の回転 F は形を変えないので、伸び縮みを表す U = √(FᵀF) は単位行列のまま。ところが小さいひずみ ε = (F + Fᵀ)/2 − I は cos c − 1 が残る。小さな回転でしか使えない式だと分かる',
       flat: true,
       view: { dims: 3, half: 2 },
       items: [
         { latex: 'c=0.8', param: 'c', options: slider(0, 1.5) },
         { latex: R`F=\begin{pmatrix}\cos c&-\sin c\\\sin c&\cos c\end{pmatrix}`, options: { visible: false } },
-        { latex: R`\left(R,U\right)=\operatorname{polar}\left(F\right)`, options: { color: '#388c46' } },
+        { latex: R`U=\sqrt{F^{\mathsf T}F}`, options: { color: '#388c46' } },
         { latex: R`\varepsilon=\frac{1}{2}\left(F+F^{\mathsf T}\right)-I`, options: { color: '#c74440' } },
       ],
     },

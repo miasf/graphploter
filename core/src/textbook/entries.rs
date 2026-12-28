@@ -304,7 +304,7 @@ fn literal(s: &Scan, at: usize) -> Option<(usize, usize)> {
 
 impl Tables {
     pub(super) fn read(sheet: &Sheet) -> Tables {
-        let maybe = |l: &String| l.contains('⟦') || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+        let maybe = |l: &String| l.contains('⟦') || l.contains("J_(") || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
         if !sheet.lines.iter().any(maybe) {
             return Tables { idle: true, ..Tables::default() };
         }
@@ -707,6 +707,16 @@ struct Line<'a> {
     only: Option<String>,
     used: Vec<String>,
     notes: Vec<String>,
+}
+
+/// 成分・番号 1 つで決めた行を、行列・ベクトルの行に直した式の一覧（大きさや固有値を、段より前に調べる所が使う）
+pub(crate) fn settled(lines: &[String], params: &crate::eval::Params) -> Vec<String> {
+    let head = |l: &String| l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+    if !lines.iter().any(head) {
+        return lines.to_vec();
+    }
+    let sheet = Sheet::new(params, lines, &[]);
+    lines.iter().map(|l| if head(l) { read(l, &sheet, &mut Vec::new()).ok().flatten().unwrap_or_else(|| l.clone()) } else { l.clone() }).collect()
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
