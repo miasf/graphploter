@@ -130,7 +130,9 @@ fn clause(line: &str) -> Option<(String, bool, Clause)> {
         Tok::Const(Constant::E) if e => Some("{arg_e}".into()),
         _ => None,
     });
-    (!body.trim().is_empty()).then_some((c.name, c.raised, Clause { slots, args, body }))
+    // 番号の範囲を後ろに書いた族 T_{i,j}(x)=…, 1≤i≤n は、index_rows が読む
+    let whole = Scan::new(&body)?.find_outside(|t| *t == Tok::Comma).is_none();
+    (whole && !body.trim().is_empty()).then_some((c.name, c.raised, Clause { slots, args, body }))
 }
 
 /// 字句ごとに替えた文

@@ -280,6 +280,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("infinite_topology", infinite_topology::row),
     // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
     ("amoebas", amoebas::row),
+    // 番号 2 つの関数の定義 ψ_{j,k}(x)=…（`textbook/two_indices.rs`。形が違えばすぐ帰る）
+    ("two_indices", crate::textbook::two_indices::row),
     // 番号と範囲を付けた定義の族 x_i=…, 1≤i≤n（`textbook/index_rows.rs` が作る。印が無ければすぐ帰る）
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
@@ -337,7 +339,6 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 成分が微分形式の行列（文書 39 の WF7）。1 つの形式の行より先に
     ("matrix_forms", matrix_forms::row),
     ("forms", forms::row),
-    ("two_indices", crate::textbook::two_indices::row),
     // 範囲を後ろに書いた、値が点の和・関数 Σ P_i B_i(t) (0≤t≤1)
     ("ranged_points", ranged_points::row),
     // 媒介変数だけの、点どうしの等式の反例
@@ -1273,6 +1274,8 @@ struct Context {
 
 thread_local! {
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+    /// 画面の欄の、媒介変数の範囲（[`param_range`]）
+    static PARAM_BOX: RefCell<Vec<(String, f64, f64)>> = const { RefCell::new(Vec::new()) };
     /// 書き直した文・重ねる行の元の文を、今までの道で読んでいる間（機能に二度見せない）
     static PASSED: Cell<bool> = const { Cell::new(false) };
     /// 今読んでいる行の、= の左の文（[`indexed_by`]）
@@ -1289,6 +1292,16 @@ impl Drop for Entered {
         CONTEXT.with(|c| *c.borrow_mut() = None);
         PASSED.with(|p| p.set(false));
     }
+}
+
+/// 画面の欄の、媒介変数の範囲を覚える（`lib.rs` の `plot`。次に呼ぶまで効く）
+pub(crate) fn set_param_box(ranges: &[(String, f64, f64)]) {
+    PARAM_BOX.with(|b| *b.borrow_mut() = ranges.to_vec());
+}
+
+/// 媒介変数 `name` の範囲: 行に書いた範囲、無ければ画面の欄
+pub(super) fn param_range(name: &str) -> Option<(f64, f64)> {
+    crate::expand::param_range(name).or_else(|| PARAM_BOX.with(|b| b.borrow().iter().find(|r| r.0 == name).map(|r| (r.1, r.2)))).filter(|(a, b)| a < b && a.is_finite() && b.is_finite())
 }
 
 /// 行を読む前に、表示範囲・⚙ の値などを置く

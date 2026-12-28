@@ -76,11 +76,12 @@ export const SAMPLES: ViewSamples = {
         { latex: 'k=2', param: 'k', options: slider(1, 4, 1) },
         { latex: String.raw`h\left(x,y\right)=J_m\left(j_{m,k}\sqrt{x^2+y^2}\right)\cos\left(m\operatorname{atan2}\left(y,x\right)\right)`, options: HIDDEN },
         { latex: String.raw`z=h\left(x,y\right),x^2+y^2\le1`, options: PALE },
-        { latex: String.raw`h\left(x,y\right)=0,z=0,x^2+y^2\le1`, options: { color: RED } },
+        { latex: String.raw`\left\{\left(\frac{j_{m,s}}{j_{m,k}}\cos t,\frac{j_{m,s}}{j_{m,k}}\sin t,0\right)\mid0\le t\le2\pi,s\in\left\{1,\dots,k\right\}\right\}`, options: { color: RED } },
+        { latex: String.raw`\operatorname{Re}\left(\left(x+iy\right)^m\right)=0,z=0,x^2+y^2\le1`, options: { color: RED } },
       ],
     },
     {
-      label: '球面の波を回すと、同じ ℓ = 2 の中だけで混ざる — 角 a だけ傾けた波 F の係数 c_m は m ごとに変わるが、大きさの 2 乗の和は 1 のまま（棒は m = −2 から 2 の |c_m|）',
+      label: '球面の波を回すと、同じ ℓ = 2 の中だけで混ざる — 角 a だけ傾けた波 F の係数 c_m は m ごとに変わるが、大きさの 2 乗の和は 1 のまま（赤い線は、波が 0 になる節）',
       view: { dims: 3, half: 1.3 },
       items: [
         { latex: 'a=0.6', param: 'a', options: slider(0, 3.1, 0.1) },
@@ -98,13 +99,13 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '制御点を 1 つ動かしたとき、どこまで動くか — ベジエ曲線（赤）は全体が、B スプライン（青）は近くだけが動く。点 P₂ をつまむか、式の下の棒（選んだ点での重み。和は 1）をたたいて比べる',
+      label: '制御点を 1 つ動かしたとき、どこまで動くか — 同じ 6 つの点から、ベジエ曲線は全体が、B スプラインは近くだけが動く（効く所が太い線）。点 P₂ をつまむか、式の下の棒（選んだ点での重み。和は 1）をたたいて比べる',
       flat: true,
       view: { dims: 3, half: 4, xy: [-0.8, 6.8, -2.6, 3.4] },
       items: [
         { latex: 'a=3', param: 'a', options: slider(0, 6, 0.1) },
         { latex: 'b=3', param: 'b', options: slider(-2, 3, 0.1) },
-        ...['P_0=\\left(0,0\\right)', 'P_1=\\left(1,2\\right)', 'P_2=\\left(a,b\\right)', 'P_3=\\left(4,-1\\right)', 'P_4=\\left(5,2\\right)', 'P_5=\\left(6,0\\right)'].map((latex) => ({ latex, options: { color: GRAY } })),
+        ...['P_0=\\left(0,0\\right)', 'P_1=\\left(1,2\\right)', 'P_2=\\left(a,b\\right)', 'P_3=\\left(4,-1\\right)', 'P_4=\\left(5,2\\right)', 'P_5=\\left(6,0\\right)'].map((latex) => ({ latex, options: HIDDEN })),
         { latex: String.raw`B_i^n\left(t\right)=\binom{n}{i}t^i\left(1-t\right)^{n-i}`, options: HIDDEN },
         { latex: String.raw`\sum_{i=0}^{5}B_i^5\left(t\right)P_i\ \left(0\le t\le1\right)`, options: { color: RED, view: { exMode: 'sum', exK: 2 } } },
         { latex: String.raw`N_{i,0}\left(t\right)=\begin{cases}1&i\le t<i+1\\0&\text{otherwise}\end{cases}`, options: HIDDEN },

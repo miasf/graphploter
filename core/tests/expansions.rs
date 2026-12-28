@@ -112,6 +112,9 @@ fn haar_functions_by_level_and_place() {
     right(&format!("{HAAR};; @int(x,0,1)(h_(2,1)(x)^(2)) =1"));
     right(&format!("{HAAR};; @int(x,0,1)(h_(2,1)(x)h_(1,0)(x)) =0"));
     wrong(&format!("{HAAR};; @int(x,0,1)(h_(2,1)(x)) =1"));
+    let (s, _) = sheet("psi (x)=x^(2);;{psi}_(j,k)(x)=2^(j/2) psi (2^(j)x-k);;{psi}_(1,0)(1)");
+    assert!(s.kind(1).contains("の定義（"), "{}", s.kind(1));
+    right("psi (x)=x^(2);;{psi}_(j,k)(x)=2^(j/2) psi (2^(j)x-k);;{psi}_(2,0)(1)=32");
     // 番号の順を取り違えない
     right("q(x)=x^(2);;{psi}_(j,k)(x)=q(2^(j)x-k);;{psi}_(1,3)(2)=1");
     wrong("q(x)=x^(2);;{psi}_(j,k)(x)=q(2^(j)x-k);;{psi}_(3,1)(2)=1");
@@ -187,6 +190,9 @@ fn separated_double_integrals_keep_plain_values() {
     wrong("@int(y,- pi,pi)(@int(x,- pi,pi)(sin (x) sin (y)e^(-i(x+y))))=pi^(2)");
     // 分けられない中身も、前のまま: ∬|x−y| = 8/3
     right("abs(@int(y,-1,1)(@int(x,-1,1)(abs(x-y)))-((8)/(3)))<=10^(-6)");
+    // 球面の波: θ と φ に分ける
+    right("abs(@int(phi,0,2 pi)(@int(theta,0,pi)(Y_3^(2)( theta , phi ) conj(Y_3^(2)( theta , phi )) sin theta))-1)<=10^(-6)");
+    wrong("@int(phi,0,2 pi)(@int(theta,0,pi)(Y_3^(2)( theta , phi ) conj(Y_3^(1)( theta , phi )) sin theta))=1");
 }
 
 #[test]
@@ -290,6 +296,14 @@ fn a_named_partial_sum_opens() {
     let got = s.clone().set("exMode", "term").set("exK", 0).graph(k, &[0.3])[0];
     near(got, 0.5, 1e-9);
     near(s.clone().set("exMode", "sum").graph(k, &[0.0])[0], 0.5 - 0.3125, 1e-9);
+}
+
+#[test]
+fn the_gap_is_looked_at_inside_the_written_range() {
+    let (s, k) = sheet(&format!("{POLY};;$N=0;;y= @sum(n,0,N) c_(n)P_(n)(x),-1<=x<=1"));
+    let scene = s.set("exMode", "sum").over(k);
+    // | |x| − 1/2 | は [−1, 1] で 1/2 まで。図の範囲（±10）の端の 9.5 ではない
+    assert!(scene.notes[2].contains("最大 0.5（"), "{:?}", scene.notes);
 }
 
 #[test]

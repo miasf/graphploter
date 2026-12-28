@@ -49,6 +49,7 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
         return shaped;
     }
     let mut mine = Scene::default();
+    let read = crate::ellipsis::take_readings();
     let text = match crate::expand::isolated(|| picture(row, &mut mine)) {
         Ok(t) => t,
         Err(why) => {
@@ -58,6 +59,7 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
         }
     };
     let ranged = if let Shaped::Rewrite(t) = &shaped { Some(t.clone()) } else { None };
+    crate::ellipsis::put_back(read);
     if let Shaped::Over(s) = shaped {
         mine.notes.splice(0..0, s.notes);
         mine.lines.extend(s.lines);
@@ -323,8 +325,8 @@ fn across(left: &str, right: &str) -> Result<(Vec<String>, String), String> {
     }
 }
 
-/// 条件 `k^2+l^2≤N^2` を、番号の関数の比べに。入る番号を囲む箱は、広げても増えなくなるまで
-fn condition(row: &Row, text: &str, vars: &[String]) -> Result<Range, String> {
+/// 比べだけの条件 `k^2+l^2≤N^2`・`-1≤x≤1` を、文字 `vars` の関数の比べに
+fn comparisons(row: &Row, text: &str, vars: &[String]) -> Result<Vec<Condition>, String> {
     let bad = || "番号の範囲の条件が読めません（k² + l² ≤ N² のような、比べだけの条件で使えます）".to_string();
     let chains = crate::parser::parse_system_with(text, &crate::expand::names()).map_err(|_| bad())?;
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
@@ -336,6 +338,12 @@ fn condition(row: &Row, text: &str, vars: &[String]) -> Result<Range, String> {
         }
         list.push(Condition { sides, rels: c.rels });
     }
+    Ok(list)
+}
+
+/// 番号の条件。入る番号を囲む箱は、広げても増えなくなるまで
+fn condition(row: &Row, text: &str, vars: &[String]) -> Result<Range, String> {
+    let list = comparisons(row, text, vars)?;
     let job = crate::timing::job();
     let (mut size, mut quiet) = (4i64, 0);
     let mut bounds: Option<Vec<(i64, i64)>> = None;
@@ -374,7 +382,11 @@ fn each(bounds: &[(i64, i64)], mut f: impl FnMut(&[i64])) {
 }
 
 fn holds(list: &[Condition], k: &[i64]) -> bool {
-    let at: Vec<[f64; 1]> = k.iter().map(|v| [*v as f64]).collect();
+    meets(list, &k.iter().map(|v| *v as f64).collect::<Vec<_>>())
+}
+
+fn meets(list: &[Condition], at: &[f64]) -> bool {
+    let at: Vec<[f64; 1]> = at.iter().map(|v| [*v]).collect();
     let cols: Vec<&[f64]> = at.iter().map(|v| v.as_slice()).collect();
     list.iter().all(|c| {
         let v: Vec<f64> = c.sides.iter().map(|p| {
@@ -589,10 +601,12 @@ fn largest(row: &Row, sum: &Sum, rest: &str) -> Result<(f64, String), String> {
         let grid: Vec<(f64, f64)> = across(PLANE, row.view[2], row.view[3]).flat_map(|y| across(PLANE, row.view[0], row.view[1]).map(move |x| (x, y))).collect();
         (vec![grid.iter().map(|p| p.0).collect(), grid.iter().map(|p| p.1).collect()], format!("{PLANE} × {PLANE} 点"))
     };
+    let within = comparisons(row, sum.tail.trim_start_matches([',', ' ']), &sum.coords).unwrap_or_default();
     let mut out = vec![C::default(); cols[0].len()];
     p.eval_batch(&cols.iter().map(Vec::as_slice).collect::<Vec<_>>(), &mut out);
-    let most = out.iter().map(|v| v.norm()).filter(|v| v.is_finite()).fold(f64::NAN, f64::max);
-    Ok((most, text))
+    let inside = |j: usize| meets(&within, &cols.iter().map(|c| c[j]).collect::<Vec<_>>());
+    let most = out.iter().enumerate().filter(|(j, v)| v.is_finite() && inside(*j)).map(|(_, v)| v.norm()).fold(f64::NAN, f64::max);
+    Ok((most, if within.is_empty() { text } else { format!("{text}のうち、書いた範囲の点") }))
 }
 
 // ---------------------------------------------------------------------------
@@ -827,10 +841,10 @@ fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<St
     if let [r] = ranges.as_slice() {
         trace(vec![steps(r, 4 * REACH)]);
     } else {
-        for v in steps(&ranges[1], 13) {
+        for v in steps(&ranges[1], 5) {
             trace(vec![steps(&ranges[0], REACH), vec![v; REACH]]);
         }
-        for u in steps(&ranges[0], 13) {
+        for u in steps(&ranges[0], 5) {
             trace(vec![vec![u; REACH], steps(&ranges[1], REACH)]);
         }
     }
@@ -865,7 +879,7 @@ fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<St
     Ok(term.then(|| sum.one(&chosen_at, false)))
 }
 
-/// 媒介変数の範囲: 行の後ろの条件 `0≤t≤1`、無ければ 0〜1
+/// 媒介変数の範囲: 行の後ろの条件 `0≤t≤1`、画面の範囲の欄、どちらも無ければ 0〜1
 fn domain(row: &Row, sum: &Sum) -> Vec<(f64, f64)> {
     let bound = |v: &str| {
         let chains = crate::parser::parse_system_with(sum.tail.trim_start_matches([',', ' ']), &crate::expand::names()).ok()?;
@@ -876,5 +890,5 @@ fn domain(row: &Row, sum: &Sum) -> Vec<(f64, f64)> {
             (a != b).then_some((a.min(b), a.max(b)))
         })
     };
-    sum.coords.iter().map(|v| bound(v).unwrap_or((0.0, 1.0))).collect()
+    sum.coords.iter().map(|v| bound(v).or_else(|| super::param_range(v)).unwrap_or((0.0, 1.0))).collect()
 }

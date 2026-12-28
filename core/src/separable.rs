@@ -119,7 +119,18 @@ pub(crate) fn terms(e: &Expr, vars: &[&str]) -> Option<Vec<Product>> {
         }
         Expr::Call(Func::Exp, a) => vec![addends(a.first()?, vars)?.into_iter().map(|u| Expr::Call(Func::Exp, vec![u])).collect()],
         Expr::Call(f @ (Func::Cos | Func::Sin), a) => turned(&addends(a.first()?, vars)?, *f == Func::Cos),
-        // 積の絶対値・符号・共役は、積（1 つの項だけなら）
+        // Y_ℓ^m(θ,φ) = Y_ℓ^m(θ,0) e^{imφ}
+        Expr::Call(Func::SphericalHarmonicY, a) => {
+            let [l, m, theta, phi] = a.as_slice() else { return None };
+            if !owner(l, vars).is_empty() || !owner(m, vars).is_empty() || !single(theta, vars) || !single(phi, vars) {
+                return None;
+            }
+            let turn = [Expr::Const(Constant::I), m.clone(), phi.clone()];
+            vec![vec![Expr::Call(Func::SphericalHarmonicY, vec![l.clone(), m.clone(), theta.clone(), Expr::Num(0.0)]), Expr::Call(Func::Exp, vec![product(&turn)])]]
+        }
+        // 共役は、項ごと・因子ごと
+        Expr::Call(Func::Conj, a) => terms(a.first()?, vars)?.into_iter().map(|p| p.into_iter().map(|u| Expr::Call(Func::Conj, vec![u])).collect()).collect(),
+        // 積の絶対値・符号は、積（1 つの項だけなら）
         Expr::Call(f @ (Func::Abs | Func::Sign), a) => {
             let [p] = <[Product; 1]>::try_from(terms(a.first()?, vars)?).ok()?;
             vec![p.into_iter().map(|u| Expr::Call(*f, vec![u])).collect()]
@@ -138,11 +149,11 @@ pub(crate) fn by_variable(p: &[Expr], vars: &[&str]) -> Vec<Expr> {
     out.iter().map(|v| product(v)).collect()
 }
 
-/// 跳び・折れ目のある関数を使うか（そのまま 2 重に積むと、点を使い切ることがある）
+/// 跳び・折れ目のある関数か、球面の波を使うか（そのまま 2 重に積むと、点を使い切るか、とても遅い）
 pub(crate) fn jumps(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|e| {
-        found.set(found.get() || matches!(e, Expr::Call(Func::Sign | Func::Floor | Func::Ceil | Func::Round | Func::Piece | Func::Abs, _)));
+        found.set(found.get() || matches!(e, Expr::Call(Func::Sign | Func::Floor | Func::Ceil | Func::Round | Func::Piece | Func::Abs | Func::SphericalHarmonicY, _)));
         None
     });
     found.get()
