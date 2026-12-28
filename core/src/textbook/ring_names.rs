@@ -37,7 +37,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if given(line).is_some() {
         return Ok(None);
     }
-    let names: Vec<(String, String)> = sheet.lines.iter().filter_map(|l| given(l)).filter(|n| !sheet.params.contains_key(&n.0)).collect();
+    // 同じ名前の別の定義 A={…} があれば、A=ℂ の行は、等しいかを聞く主張
+    let twice = |n: &(String, String)| sheet.lines.iter().any(|l| given(l).is_none() && l.split_once('=').is_some_and(|(h, _)| name_of(h).as_ref() == Some(&n.0)));
+    let names: Vec<(String, String)> = sheet.lines.iter().filter_map(|l| given(l)).filter(|n| !sheet.params.contains_key(&n.0) && !twice(n)).collect();
     let mut now = line.trim().to_string();
     let used: Vec<&(String, String)> = Scan::new(line).map_or_else(Vec::new, |s| names.iter().filter(|n| s.uses(&n.0).next().is_some()).collect());
     let quotient = |s: &Scan| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Slash) && k > 0 && matches!((s.tok(k - 1), s.tok(k + 1)), (Some(Tok::Var(a)), Some(Tok::Var(b))) if used.iter().any(|n| n.0 == *a) && used.iter().any(|n| n.0 == *b)));
