@@ -145,15 +145,7 @@ impl Terms<'_, '_> {
             return Ok(out);
         };
         let head = t[..k].trim_end();
-        let from = match last_group(head) {
-            Some(open) => open,
-            None => {
-                // 名前 1 つ: 続けて書いた 2^(n)Y は Y から
-                let name = head.char_indices().rev().take_while(|(_, c)| c.is_alphanumeric() || "_{}".contains(*c)).last().map(|x| x.0).ok_or_else(bad)?;
-                let word = &head[name..];
-                name + word.find(|c: char| !c.is_ascii_digit()).ok_or_else(bad)?
-            }
-        };
+        let from = base_start(head).ok_or_else(bad)?;
         let (_, n) = power(&t[from..]).ok_or_else(bad)?;
         self.exponent(n)?;
         let base = self.base(&head[from..])?;
@@ -254,8 +246,8 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String>
         }
         return split_four(&v, sheet).map(Some);
     }
-    // w(Y^{⊗4}) = 6 は、長さの式
-    if !line.contains("^(⊗") || line.contains("w(") && !sheet.owns("w") {
+    // w(Y^{⊗4}) = 6 は、長さの式。行列の A^{⊗2} は、今までどおりクロネッカー積
+    if !line.contains("^(⊗") || line.contains("w(") && !sheet.owns("w") || !ours(line, sheet) {
         return Ok(None);
     }
     let Some((h, r)) = line.split_once('=') else { return Ok(None) };
@@ -286,6 +278,30 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String>
     let (left, right) = (t.sum(h, 0)?, t.sum(r, 0)?);
     let (n, bases, _) = t.finish()?;
     Ok(Some(Reading::Equal { n, bases, left, right }))
+}
+
+/// 冪 $X^{\otimes n}$ の底の始まり（文 `head` の終わりが底）
+fn base_start(head: &str) -> Option<usize> {
+    match last_group(head) {
+        Some(open) => Some(open),
+        None => {
+            // 名前 1 つ: 続けて書いた 2^(n)Y は Y から
+            let name = head.char_indices().rev().take_while(|(_, c)| c.is_alphanumeric() || "_{}".contains(*c)).last().map(|x| x.0)?;
+            Some(name + head[name..].find(|c: char| !c.is_ascii_digit())?)
+        }
+    }
+}
+
+/// 冪の底のどれかが、添字の共有の積か、Σ と e_j で書いたテンソルか
+pub(super) fn ours(line: &str, sheet: &Sheet) -> bool {
+    line.match_indices("^(⊗").any(|(k, _)| {
+        let head = line[..k].trim_end();
+        base_start(head).is_some_and(|b| {
+            let t = &head[b..];
+            let listed = || name_of(bare(t)).and_then(|n| sheet.right(&n)).unwrap_or(t).contains("@sum(");
+            !matches!(sheet.product(t), Ok(None)) || listed() && !matches!(sheet.explicit(t), Ok(None))
+        })
+    })
 }
 
 fn truth(t: bool) -> &'static str {

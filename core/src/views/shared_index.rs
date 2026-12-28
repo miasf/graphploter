@@ -93,7 +93,7 @@ fn defines(l: &str) -> Option<bool> {
         return Some(false);
     }
     if h.trim().ends_with(')') && h.contains("_(") && !h.contains(['⊗', '+', ' ', '@']) {
-        return Some(r.contains("^(⊗"));
+        return if r.contains("^(⊗") { None } else { Some(false) };
     }
     // w(Y)=3/2 は、Y がテンソルの名前なら主張（関数の定義に見せない）
     if h.trim_start().starts_with("w(") {
@@ -135,6 +135,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             let sheet = Sheet { lines: lines.clone(), params, used: RefCell::new(Vec::new()) };
             l.split_once('=').is_some_and(|(h, r)| match command(h, "w") {
                 Some(y) => sheet.tensor_name(y),
+                None if name_of(h).is_none() => errors::ours(r, &sheet),
                 None => matches!(sheet.product(r.trim()), Ok(Some(_))),
             })
         };
@@ -266,6 +267,16 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
         notes.push("Δ(I) は点の凸包の周の半分（2 点なら距離、1 点なら 0）と読みました".into());
         Ok(Some(delta(&points)))
     })?;
+    // 括弧の無い Δ I
+    if let Some(k) = text.find("@lap ").filter(|k| !text[k + 5..].starts_with(['(', '@', ' '])) {
+        let rest = &text[k + 5..];
+        let end = rest.find(|c: char| !(c.is_alphanumeric() || "_{}".contains(c))).unwrap_or(rest.len());
+        let set = name_of(&rest[..end]).and_then(|n| sheet.right(&n)).is_some_and(|r| r.starts_with('⦃'));
+        if let Some(points) = if set { sheet.points(&rest[..end])? } else { None } {
+            notes.push("Δ I は点の凸包の周の半分（2 点なら距離、1 点なら 0）と読みました".into());
+            text = format!("{}({}){}", &text[..k], delta(&points), &rest[end..]);
+        }
+    }
     text = places::product(&text, sheet, &mut notes)?;
     text = conjugates::traces(&text, sheet, &mut notes)?;
     notes.dedup();

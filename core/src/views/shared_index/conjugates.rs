@@ -3,7 +3,7 @@
 //! 計算は、基底の係数（有理数）で厳密に行う（[`crate::exact::radical_field`]）。埋め込みの小数は図のためだけで、整数かどうかの判断には使わない。
 //! 2 次の体の $\operatorname{Tr}$・$\operatorname{N}$ の値と等式は、今までどおり `rings/numbers.rs` が読む
 
-use super::read::{named, Sheet};
+use super::read::{named, substitute, Sheet};
 use super::{matching, short};
 use crate::exact::num::{Int, Rat};
 use crate::exact::radical_field::{coordinates, Field, Rad};
@@ -28,6 +28,21 @@ pub(super) struct Reading {
 /// 根号の数の文の厳密値
 fn number(text: &str, sheet: &Sheet) -> Result<Option<Rad>, String> {
     sheet.note_text(text);
+    // 別の行で決めた数 α=1+√2（スライダーでない名前）は、その右辺で
+    let mut text = text.to_string();
+    for _ in 0..8 {
+        let named = crate::generic::Scan::new(&text).map_or(Vec::new(), |s| s.names()).into_iter().find_map(|n| {
+            let r = sheet.right(&n).filter(|r| !sheet.params.contains_key(&n) && !r.contains(['⦃', 'ℚ', '⟦', '∈']))?;
+            Some((n.clone(), format!("({r})")))
+        });
+        let Some((n, r)) = named else { break };
+        let new = substitute(&substitute(&text, &format!("{{{n}}}"), &r), &n, &r);
+        if new == text {
+            break;
+        }
+        text = new;
+    }
+    let text = text.as_str();
     let t = match crate::exact::evaluate_term(text, sheet.params) {
         Ok(t) => t.0,
         // √−5 など、複素数は実部と虚部で
@@ -352,7 +367,11 @@ pub(super) fn whole_numbers(line: &str, sheet: &Sheet) -> Result<Option<(String,
     let start: i64 = match set.trim() {
         "ℕ" | "ℤ_(>0)" | "ℤ_(≥1)" | "ℤ_(>=1)" | "ℤ^(+)" => 1,
         "ℤ_(≥0)" | "ℤ_(>=0)" | "ℕ_0" | "ℕ_(0)" | "ℕ∪⦃0⦄" => 0,
-        _ => return Ok(None),
+        // ℤ_{≥0} は (ℤ∩[0,∞))
+        t => match bare(t).strip_prefix("ℤ∩[").and_then(|t| t.strip_suffix(",∞)")).and_then(|t| t.trim().parse::<i64>().ok()).filter(|v| (0..=64).contains(v)) {
+            Some(v) => v,
+            None => return Ok(None),
+        },
     };
     let body = rest[end + 1..].trim_start_matches([',', ' ', ':']);
     let Some(e) = body.trim().strip_suffix("∈ℤ") else { return Ok(None) };

@@ -86,20 +86,33 @@ pub(super) fn substitute(text: &str, name: &str, new: &str) -> String {
         at = end;
     }
     let out = out + &text[at..];
-    // P_(3) は P_3
+    // P_(3) は P_3、P_(2+1) も P_3
     let mut fixed = String::new();
     let mut rest = out.as_str();
     while let Some(k) = rest.find("_(") {
-        let digits: String = rest[k + 2..].chars().take_while(char::is_ascii_digit).collect();
-        if !digits.is_empty() && rest[k + 2 + digits.len()..].starts_with(')') {
-            fixed += &format!("{}_{digits}", &rest[..k]);
-            rest = &rest[k + 3 + digits.len()..];
+        let sub: String = rest[k + 2..].chars().take_while(|c| c.is_ascii_digit() || "+-".contains(*c)).collect();
+        let number = (rest[k + 2 + sub.len()..].starts_with(')') && sub.starts_with(|c: char| c.is_ascii_digit())).then(|| total(&sub)).flatten();
+        if let Some(v) = number {
+            fixed += &format!("{}_{v}", &rest[..k]);
+            rest = &rest[k + 3 + sub.len()..];
         } else {
             fixed += &rest[..k + 2];
             rest = &rest[k + 2..];
         }
     }
     fixed + rest
+}
+
+/// 整数の足し算・引き算 `2+1` の値（負になれば None）
+fn total(t: &str) -> Option<i64> {
+    let mut sum = 0i64;
+    let mut from = 0;
+    let ends = t.char_indices().skip(1).filter(|(_, c)| "+-".contains(*c)).map(|x| x.0).chain([t.len()]).collect::<Vec<_>>();
+    for e in ends {
+        sum = sum.checked_add(t[from..e].trim_start_matches('+').parse::<i64>().ok()?)?;
+        from = e;
+    }
+    (sum >= 0).then_some(sum)
 }
 
 /// `名前(中身)` の全体なら、中身（括弧の前の空白はあってよい）
@@ -327,6 +340,13 @@ impl Sheet<'_> {
             return Ok(Some(vec![self.share(points, d)?]));
         }
         if let Some((set, d)) = script(t, "D_(").filter(|_| !self.owns("D_") && !self.owns("D")) {
+            // 点 1 つの集合 D_{\{P\}} は、小数部分の形で届く
+            if let Some(p) = command(set, "@fracpart") {
+                return match self.points(p)? {
+                    Some(points) => Ok(Some(vec![self.share(points, d)?])),
+                    None => Ok(None),
+                };
+            }
             let own = crate::views::set_of_sets::name_of(set).and_then(|n| self.right(&n).map(str::to_string)).is_some_and(|r| braced(&r).is_some());
             let Some(points) = (if own { self.points(set)? } else { None }) else { return Ok(None) };
             return Ok(Some(vec![self.share(points, d)?]));

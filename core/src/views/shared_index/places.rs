@@ -58,7 +58,7 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
         let body = rest[end + 1..].trim_start();
         // 素数の全部を動く（条件が無いか、「素数」と書いてある）
         let all = rest[open + 2..end].trim_start_matches([';', ' ', ',']);
-        let all = matches!(all.trim(), "⊤" | "" | "p∈ℙ" | "∈ℙ" | "p∈{bb_P}" | "∈{bb_P}");
+        let all = matches!(all.trim(), "⊤" | "" | "isprime (p)=1" | "isprime(p)=1" | "p∈ℙ" | "∈ℙ" | "p∈{bb_P}" | "∈{bb_P}");
         let inner = body.strip_prefix("@padicabs(p,").and_then(|b| {
             let end = matching(&body["@padicabs".len()..])? + "@padicabs".len();
             Some((&b[..end - "@padicabs(p,".len()], &body[end + 1..]))
