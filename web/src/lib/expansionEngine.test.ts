@@ -36,7 +36,7 @@ else {
       const from = performance.now()
       draw(k, view)
       if (!view?.exMode) return
-      const points = /P_i/.test(item.latex)
+      const points = /P_(?:i|\{i,j\})/.test(item.latex)
       for (const [mode, name] of EXPAND_MODES) {
         if (points && (mode === 'of' || mode === 'rest')) continue
         const { kind, size, scene } = draw(k, { ...view, exMode: mode })

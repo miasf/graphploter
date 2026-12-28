@@ -39,7 +39,7 @@
     if (!Number.isFinite(c.value)) return `${label(c)}: ${weight ? 'この番号の制御点はありません' : '係数を決められません'}`
     const turn = phase && !weight && !plain ? phase.data[(c.k - Math.round(phase.image.rect[0] + 0.5)) + phase.image.w * (two ? c.l - Math.round(phase.image.rect[2] + 0.5) : 0)] : NaN
     const angle = Number.isFinite(turn) && c.value !== 0 ? `・偏角 ${Math.round((turn * 180) / Math.PI)}°` : ''
-    return minus(`${label(c)}: ${weight ? '重み' : two || !plain ? '|係数|' : '係数'} ${shortNumber(c.value, 4)}${angle}${c.inside ? '' : '（足していない）'}`)
+    return minus(`${label(c)}: ${weight ? '重み' : two || !plain ? '|係数|' : '係数'} ${shortNumber(c.share < 1e-9 ? 0 : c.value, 4)}${angle}${c.inside ? '' : '（足していない）'}`)
   })
 
   function pick(c: Cell) {

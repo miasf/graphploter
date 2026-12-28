@@ -662,7 +662,7 @@ fn picture(row: &Row, s: &mut Scene) -> Result<Option<String>, String> {
         .iter()
         .filter(|c| c.2 && c.0.iter().any(|v| *v != 0))
         .fold(None::<&(Vec<i64>, Option<C>, bool)>, |best, c| match best {
-            Some(b) if norm(&c.1) < norm(&b.1) * (1.0 - 1e-9) => Some(b),
+            Some(b) if norm(&c.1) < norm(&b.1) * (1.0 - 1e-6) => Some(b),
             _ => Some(c),
         })
         .or_else(|| cells.iter().find(|c| c.2))
