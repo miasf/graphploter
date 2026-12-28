@@ -114,7 +114,7 @@ fn element_size(e: &Expr) -> usize {
 }
 
 /// 要素の式を成分の組に計算したもの（点を使わない式なら None）
-fn components_of(e: &Expr) -> Option<Vec<Expr>> {
+pub(crate) fn components_of(e: &Expr) -> Option<Vec<Expr>> {
     let mut vector = false;
     let seen = std::cell::RefCell::new(&mut vector);
     e.rewrite(&|e| {
@@ -1946,6 +1946,47 @@ pub fn propositional(source: &str, names: &[String], sets: SetLookup) -> Option<
     Some((f, vars))
 }
 
+/// 命題変数の全部に ∀・∃ の付いた文 $\forall p,q,\ \lnot(p\land q)\Leftrightarrow\lnot p\lor\lnot q$ の真偽と、
+/// 外側の ∀（∃）だけで決まる反例（例）の値。範囲の書いていない文字だけで、量化していない文字の残る文は None
+pub fn quantified_propositional(source: &str, names: &[String], sets: SetLookup) -> Option<(bool, Vec<(String, bool)>)> {
+    let mut rest = source.trim();
+    let mut heads: Vec<(bool, String)> = Vec::new();
+    loop {
+        let exists = if rest.starts_with("@forall(") { false } else if rest.starts_with("@exists(") { true } else { break };
+        let (inside, after) = rest["@forall(".len()..].split_once(')')?;
+        for v in inside.split(',').map(str::trim) {
+            if v.is_empty() || !v.chars().all(|c| c.is_alphanumeric() || c == '_') || heads.iter().any(|(_, w)| w == v) {
+                return None;
+            }
+            heads.push((exists, v.to_string()));
+        }
+        rest = after.trim_start();
+    }
+    // 囲む括弧の中の量化は読まない（記号のある文だけ。文字 1 つの ∀p p も、数の文字との見分けが付かないので受けない）
+    let (f, vars) = propositional(rest, names, sets)?;
+    if heads.is_empty() || heads.len() > 12 || !vars.iter().all(|v| heads.iter().any(|(_, w)| w == v)) {
+        return None;
+    }
+    fn run(k: usize, heads: &[(bool, String)], put: &mut Vec<bool>, f: &Formula) -> Option<bool> {
+        let Some((exists, _)) = heads.get(k) else {
+            return truth_value(f, &|n| heads.iter().position(|(_, v)| v == n).map(|i| put[i]));
+        };
+        for v in [true, false] {
+            put.truncate(k);
+            put.push(v);
+            if run(k + 1, heads, put, f)? == *exists {
+                return Some(*exists);
+            }
+        }
+        Some(!exists)
+    }
+    let mut put = Vec::new();
+    let truth = run(0, &heads, &mut put, &f)?;
+    // 決め手の値があるのは、答えと同じ向きの量化が外側に並ぶ所まで
+    let shown = heads.iter().zip(&put).take_while(|((exists, _), _)| *exists == truth).map(|((_, v), p)| (v.clone(), *p)).collect();
+    Some((truth, shown))
+}
+
 /// 原子が全部、名前だけ（`Formula::Set(SetE::Named)`）か ⊤・⊥ か。名前を `out` に足す
 fn atoms_are_names(f: &Formula, out: &mut Vec<String>) -> bool {
     match f {
@@ -2326,7 +2367,7 @@ fn split_tuples(c: Vec<Lit>) -> Vec<Lit> {
 }
 
 /// 範囲の端の値（±∞ も。数とパラメータで書けていなければ None）
-fn end_value(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
+pub(crate) fn end_value(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
     match e {
         Expr::Num(v) if v.is_infinite() => Some(*v),
         Expr::Neg(a) => match &**a {

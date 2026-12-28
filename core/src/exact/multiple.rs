@@ -192,8 +192,20 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
         return Ok(mul(vec![c, one_var(&g, x, a, b, asm)?]));
     }
     let r = symbolic(&g, x, a, b, asm)?;
+    // 範囲の分からない文字（行の座標 x の入った $\int_0^xf(t)g(x-t)\,dt$ など）: 中身も端もどこでも滑らかなら、
+    // どの値でも区間の中に不連続が無いので、正負の数を入れて確かめれば足りる。途中で発散しうる中身（$\frac1{1-t}$）は今までどおり断る
+    let smooth = super::ode::entire(&g) && [a, b].iter().all(|p| point_term(p).is_some_and(super::ode::entire));
+    let free = syms_of(&rest, x);
     // 確かめ: 外側の変数に範囲の中の数を入れて、数の端の定積分（区間の中の不連続を調べる道）と同じ値か
-    for vals in samples()? {
+    for (k, mut vals) in samples()?.into_iter().enumerate() {
+        if smooth {
+            for (i, v) in free.iter().enumerate() {
+                if !vals.iter().any(|(n, _)| n == v) {
+                    let sign = if (k + i) % 2 == 0 { 1 } else { -1 };
+                    vals.push((v.clone(), Term::rat(sign * (4 + 3 * k as i64 + 5 * i as i64), 3 + 2 * i as u64)));
+                }
+            }
+        }
         let gs = subst_all(&g, &vals);
         let (sa, sb) = (subst_point(a, &vals), subst_point(b, &vals));
         let mut left: Vec<&Term> = vec![&gs];

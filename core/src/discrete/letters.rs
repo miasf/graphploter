@@ -138,7 +138,35 @@ fn antiderivative(row: &Row) -> Option<String> {
 fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
     let out = equation(row, own);
     crate::expand::keep_params(row.params);
+    if let Ok(Shaped::Scene(_)) = &out {
+        if let Some(name) = unreadable_name(row.source) {
+            return Err(format!("{0} を決めた行 {0} = … を読めないので、この式が正しいかは決められません", crate::expand::screen_name(&name)));
+        }
+    }
     out
+}
+
+/// 文の中の、決めた行 `名前=右辺` が一覧にあるのに使えない名前（$p=1+2i+3j$ の $j$ が分からないときの $p$）。どんなものか分からないので、
+/// 勝手に動く数の文字として真偽を言わない。右辺がまだ決めていない数の文字の式だけ（$p=mv$）なら、数の文字のまま
+fn unreadable_name(source: &str) -> Option<String> {
+    let names = crate::generic::Scan::new(source)?.names();
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    fn plain(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) | Expr::Const(_) => true,
+            Expr::Neg(a) => plain(a),
+            Expr::Bin(_, a, b) => plain(a) && plain(b),
+            Expr::Call(_, v) => v.iter().all(plain),
+            _ => false,
+        }
+    }
+    names.into_iter().filter(|n| !crate::expand::is_defined(n)).find(|n| {
+        let head = crate::views::written(n);
+        lines.iter().filter(|l| l.trim() != source.trim()).filter_map(|l| l.split_once('=')).any(|(h, r)| {
+            h.trim() == head && !crate::parser::parse_with(r, &crate::expand::names()).is_ok_and(|e| plain(&e) && !crate::parser::uses_i(&e))
+        })
+    })
 }
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
@@ -169,7 +197,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if jacobian {
         chain.exprs = chain.exprs.iter().map(|e| crate::views::coordinate_functions::opened(e).unwrap_or_else(|| e.clone())).collect();
     }
-    if (named || jacobian) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
+    // 角の文字のある偏微分の等式 $\frac\partial{\partial r}(r\cos\theta)=\cos\theta$ も
+    let polar = calculus && !circle && s.contains("@diff(") && !s.contains("@int") && !s.contains("@lim") && super::complex_letters::polar_slopes(&chain.exprs);
+    if (named || jacobian || polar) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
             return Ok(shaped);
         }

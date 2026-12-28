@@ -500,13 +500,29 @@ function closingBrace(toks: Token[], open: number): number {
   return -1
 }
 
+/** 括弧を付けない 1 字の分母 \frac{dz}z・\frac{dx}2 に括弧を付ける（MathLive も手書きの LaTeX も、この形を書く） */
+function bracedDenominators(toks: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    out.push(toks[k])
+    if (!['\\frac', '\\dfrac', '\\tfrac'].includes(toks[k]) || toks[k + 1] !== '{') continue
+    const end = closingBrace(toks, k + 1)
+    const den = end > 0 ? toks[end + 1] : undefined
+    if (den === undefined || !(/^[A-Za-z0-9]$/.test(den) || BARE_COORDINATES.has(den) || den === '\\pi')) continue
+    out.push(...bracedDenominators(toks.slice(k + 1, end + 1)), '{', den, '}')
+    k = end + 1
+  }
+  return out
+}
+
 /**
  * 積分の中の分子に d の文字がある分数 \frac{dz}{z}・\frac{e^z\,dz}{z-1} を、\frac{1}{z}\,dz・\frac{e^z}{z-1}\,dz にする（文書 6 の Z1）。
  * 2 つ並べた \frac{dz\,dw}{zw}・\frac{|dz||dw|}{|w|} も同じ。
  * 分母が d で始まる分数（微分 \frac{dy}{dx}）は変えない。積分記号より後の分数だけ
  */
-function fractionDifferentials(toks: Token[]): Token[] {
-  if (!toks.some((t) => INTEGRALS.has(t))) return toks
+function fractionDifferentials(row: Token[]): Token[] {
+  if (!row.some((t) => INTEGRALS.has(t))) return row
+  const toks = bracedDenominators(row)
   const out: Token[] = []
   let seen = false
   for (let k = 0; k < toks.length; k++) {
@@ -7570,7 +7586,7 @@ function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '�
         j++
       } else if (t === '(' || t === '[' || t === '{' || t === '\\{') depth++
       else if (t === ')' || t === ']' || t === '}' || t === '\\}') depth--
-      else if (depth === 0 && (COMPARISONS[t] || MEMBER_SIGNS.has(t))) return true
+      else if (depth === 0 && (COMPARISONS[t] || MEMBER_SIGNS.has(t) || STATEMENT_SIGNS.has(t))) return true
       else if (depth === 0 && (t === ',' || t === ':' || t === '\\colon' || QUANTIFIERS.has(t))) return false
       if (depth < 0) return false
     }
@@ -7708,9 +7724,13 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     const span = bracketSpan(toks, at)
     const braces = braceSpan(toks, at)
     const classes = residueClasses(toks, at)
+    const lattice = classes === null ? multiplesOfInteger(toks, at) : null
     if (classes !== null) {
       special = true
       at = classes
+    } else if (lattice !== null) {
+      special = true
+      at = lattice
     } else if (span) {
       if (residueClasses(span.inner, 0) === span.inner.length) special = true
       at = span.next
@@ -7751,6 +7771,33 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     operators.push(next)
     at = skip(next + 1)
   }
+}
+
+/** toks[at] から、倍数の集合 6ℤ・2ℤ+1・1+2ℤ・nℤ が続いていれば、その終わりの位置（ℤ/6ℤ の形は [`residueClasses`]） */
+function multiplesOfInteger(toks: Token[], at: number): number | null {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '')) j++
+    return j
+  }
+  // 数か 1 文字
+  const factor = (j: number) => {
+    let end = j
+    while (/^\d+$/.test(toks[end] ?? '')) end++
+    return end > j ? end : /^[a-z]$/.test(toks[j] ?? '') ? j + 1 : null
+  }
+  const integers = (j: number) => (toks[j] !== '\\mathbb' ? null : toks[j + 1] === 'Z' ? j + 2 : toks[j + 1] === '{' && toks[j + 2] === 'Z' && toks[j + 3] === '}' ? j + 4 : null)
+  const multiple = (j: number) => {
+    const c = factor(j)
+    return c === null ? null : integers(skip(c))
+  }
+  const sign = (j: number) => toks[skip(j)] === '+' || toks[skip(j)] === '-'
+  const whole = multiple(at)
+  if (whole !== null) {
+    const shift = sign(whole) ? factor(skip(skip(whole) + 1)) : null
+    return shift ?? whole
+  }
+  const shift = factor(at)
+  return shift !== null && toks[skip(shift)] === '+' ? multiple(skip(skip(shift) + 1)) : null
 }
 
 /** 括弧の外に関係・論理の記号がある文か（集合の族の後ろの括弧が、引数でなく量化の中身だと見分ける） */

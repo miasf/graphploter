@@ -17,6 +17,47 @@ pub(super) struct Points {
     pub listed: Vec<Vec<f64>>,
 }
 
+/// 2 つ以上の文字を動かす像を、∃ の条件に直した集合: $\{a\mid a,b\in\mathbb R,\ a^2+b^2=1\}$ は $\{a\mid\exists b\ (a^2+b^2=1)\}$、
+/// $\{ab\mid\dots\}$ は $\{t\mid\exists a\exists b\ (t=ab\wedge\dots)\}$。要素が組のもの・動く範囲を書いていない文字のあるものは None
+pub(super) fn projected(s: &SetE) -> Option<SetE> {
+    let SetE::Builder { point, cond } = super::sets::open(s) else { return None };
+    // `0 + a` は、文字 1 つの像の印（`views/complex_sets.rs`）
+    let point = match point {
+        Expr::Bin(crate::parser::BinOp::Add, zero, v) if *zero == Expr::Num(0.0) && matches!(*v, Expr::Var(_)) => *v,
+        Expr::Tuple(_) => return None,
+        p => p,
+    };
+    let items = crate::logic::conjuncts(&cond);
+    let mut moving: Vec<(String, SetE)> = Vec::new();
+    let mut rest: Vec<Formula> = Vec::new();
+    for f in &items {
+        match f {
+            Formula::In(Expr::Var(n), range) if !moving.iter().any(|m| m.0 == *n) && !crate::expand::is_slider(n) => moving.push((n.clone(), range.clone())),
+            f => rest.push((*f).clone()),
+        }
+    }
+    let mut used = Vec::new();
+    point.collect_vars(&mut used);
+    if moving.len() < 2 || used.is_empty() || !used.iter().all(|n| moving.iter().any(|m| m.0 == *n) || crate::expand::is_slider(n)) {
+        return None;
+    }
+    let value = match &point {
+        Expr::Var(v) => {
+            let k = moving.iter().position(|m| m.0 == *v)?;
+            let (n, range) = moving.remove(k);
+            rest.insert(0, Formula::In(Expr::Var(n), range));
+            point.clone()
+        }
+        p => {
+            let t = Expr::Var("#image".into());
+            rest.insert(0, Formula::Chain(crate::parser::Chain { exprs: vec![t.clone(), p.clone()], rels: vec![crate::parser::Rel::Eq], pos: vec![0, 0] }));
+            t
+        }
+    };
+    let body = moving.into_iter().rev().fold(Formula::And(rest), |g, (var, range)| Formula::Quant { exists: true, var, range: Some(Box::new(range)), body: Box::new(g) });
+    Some(SetE::Builder { point: value, cond: Box::new(body) })
+}
+
 /// 名前の数ごとの、1 つの名前の標本の数
 fn samples(names: usize) -> usize {
     match names {
