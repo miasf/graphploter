@@ -83,11 +83,11 @@ fn find(s: &Scan, params: &Params) -> Option<(Vector, usize, usize)> {
         let op = open.checked_sub(1).and_then(|o| s.tok(o));
         let vector = || Vector { name: v.clone(), n, others: others(s, v, n, params) };
         // Σ・Π の添字と、∀・∃: 中身は、囲む括弧の終わりまで
-        let binder = matches!(op, Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset") && s.tok(open + 1) == Some(&Tok::Var(v.clone())) && s.tok(open + 2) == Some(&Tok::Semi) || matches!(o.as_str(), "forall" | "exists" | "unique") && open + 1 == k);
+        let binder = matches!(op, Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset" | "bigoplus") && s.tok(open + 1) == Some(&Tok::Var(v.clone())) && s.tok(open + 2) == Some(&Tok::Semi) || matches!(o.as_str(), "forall" | "exists" | "unique") && open + 1 == k);
         if binder {
             let stop = s.around(open - 1).map_or(end, |o| s.close[o]);
             // 同じ文字を束縛し直す所まで
-            let again = (s.close[open] + 1..stop).find(|&i| matches!(s.tok(i), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset" | "forall" | "exists" | "unique")) && s.tok(i + 2) == Some(&Tok::Var(v.clone())));
+            let again = (s.close[open] + 1..stop).find(|&i| matches!(s.tok(i), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset" | "bigoplus" | "forall" | "exists" | "unique")) && s.tok(i + 2) == Some(&Tok::Var(v.clone())));
             return Some((vector(), open + 1, again.unwrap_or(stop)));
         }
         // ⦃v∣…⦄（条件の並びが括弧の中にあってもよい）
@@ -395,7 +395,9 @@ pub(super) fn open(source: &str, names: &Names, params: &Params) -> Option<Strin
     let source = headed.as_deref().unwrap_or(source);
     // 束縛する文字が無ければ、名前は替えない
     let text = named_basis(source);
-    find(&Scan::new(&text)?, params)?;
+    if find(&Scan::new(&text)?, params).is_none() {
+        return ordered;
+    }
     let mut out: Option<String> = Some(text);
     for _ in 0..16 {
         let text = out.as_deref().unwrap_or(source);
