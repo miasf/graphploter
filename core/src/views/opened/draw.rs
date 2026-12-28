@@ -11,7 +11,7 @@
 
 use super::ways::{Fold, Num};
 use super::{Shown, Tables};
-use crate::scene::{Label, Layer, Palette, Role, Scene, BREAK, P3};
+use crate::scene::{Knob, Label, Layer, Palette, Role, Scene, BREAK, P3};
 use crate::views::table::{board, Color, Paint, Place};
 use crate::views::Row;
 
@@ -30,6 +30,8 @@ const REACH: f64 = 4.0;
 const STEP: f64 = 1.6;
 /// 棒の太さの半分
 const THICK: f64 = 0.32;
+/// 表の無い図で、項の棒を並べる高さの目安（項が多ければ、細くして入れる）
+const TALL: f64 = 20.0;
 /// 項の文の幅（升の数で）
 const WORDS: f64 = 4.2;
 
@@ -108,6 +110,8 @@ struct Lanes {
     left: f64,
     long: f64,
     each: Vec<f64>,
+    /// 項の棒の太さの半分
+    half: f64,
     total: f64,
 }
 
@@ -126,7 +130,8 @@ fn grid(row: &Row, out: &mut Scene, s: &Shown, t: Option<&Tables>) {
     let (top, side) = if t.is_some() { (count as f64 + 1.0, count as f64 + 1.0) } else { (0.0, 0.0) };
     let wide = if answers.is_some() || t.is_some() { side + n as f64 } else { 0.0 };
     let left = if wide > 0.0 { wide + 1.6 } else { 1.0 };
-    let low = if t.is_some() { top + m as f64 } else { (count as f64 + 1.0).max(if answers.is_some() { m as f64 } else { 0.0 }) };
+    let step = if t.is_some() { 1.0 } else { (TALL / count.max(1) as f64).min(1.0) };
+    let low = if t.is_some() { top + m as f64 } else { (step * count as f64 + 1.0).max(if answers.is_some() { m as f64 } else { 0.0 }) };
     let long = (0.45 * wide.max(low)).max(3.2);
     let pen = pen(row, out, (-1.0, left + long + WORDS, -low - 0.5, 1.4));
     let (i, j) = s.cell;
@@ -167,9 +172,9 @@ fn grid(row: &Row, out: &mut Scene, s: &Shown, t: Option<&Tables>) {
         out.line(Layer::new(Role::Result, &pen.frame(side + j as f64, -(top + i as f64), 1.0, 1.0, 0.03)).named("見ている成分"));
         headings(&pen, out, s, t, (top, side));
     }
-    let each = (0..count).map(|k| -(k as f64) - 0.5).collect();
-    let total = if t.is_some() { -(top + i as f64) - 0.5 } else { -(count as f64) - 0.5 };
-    bars(&pen, out, s, &Lanes { left, long, each, total });
+    let each = (0..count).map(|k| -step * (k as f64 + 0.5)).collect();
+    let total = if t.is_some() { -(top + i as f64) - 0.5 } else { -step * count as f64 - 0.5 };
+    bars(&pen, out, s, &Lanes { left, long, each, half: step * THICK, total });
     // 止めた番号の、表の列と行
     if let (Some(k), Some(_), Some(_)) = (s.held, t, answers) {
         let mut held = pen.frame(k as f64, -top, 1.0, m as f64, 0.06).to_vec();
@@ -215,6 +220,8 @@ fn bars(pen: &Pen, out: &mut Scene, s: &Shown, l: &Lanes) {
     }
     let all = s.terms.iter().map(|t| t.value.v).chain(sums.iter().copied()).filter(|v| v.is_finite());
     let (lo, hi) = all.fold((0.0, if logical { 3.0 } else { 0.0 }), |(a, b), v| (f64::min(a, v), f64::max(b, v)));
+    let hi = pen.row.settings.text("opscale").and_then(|t| t.trim().parse::<f64>().ok()).filter(|v| *v > lo && v.is_finite()).unwrap_or(hi);
+    out.knobs.push(Knob { key: "opscale", name: String::new(), value: hi, slider: None });
     let scale = if hi > lo { l.long / (hi - lo) } else { 0.0 };
     let x = |v: f64| l.left + scale * (v - lo);
     let solid = |k: usize| match s.fold {
@@ -223,7 +230,7 @@ fn bars(pen: &Pen, out: &mut Scene, s: &Shown, l: &Lanes) {
     };
     let shape = |k: usize| {
         let v = s.terms[k].value.v;
-        if v.is_finite() && v != 0.0 { slab(pen, x(0.0), x(v), l.each[k], THICK).to_vec() } else { Vec::new() }
+        if v.is_finite() && v != 0.0 { slab(pen, x(0.0), x(v), l.each[k], l.half).to_vec() } else { Vec::new() }
     };
     let tag = |k: usize| format!("{} = {}: {}", s.letter, s.terms[k].k, s.term_text(&s.terms[k]));
     let split = |on: bool| (0..count).map(|k| (if solid(k) == on { shape(k) } else { Vec::new() }, tag(k))).collect::<Vec<_>>();
@@ -247,6 +254,11 @@ fn bars(pen: &Pen, out: &mut Scene, s: &Shown, l: &Lanes) {
             .collect();
         let colors = class(&list);
         out.fill(pieces(Role::Main, "", "opk", list).colored(colors, Palette::Class));
+        // 項が多いときは、上から順に足していった値の線
+        if count > WRITTEN && sums.iter().all(|v| v.is_finite()) {
+            let line: Vec<P3> = (0..count).map(|k| pen.put([x(sums[k + 1]), l.each[k]])).collect();
+            out.line(Layer::new(Role::Result, &line).named("ここまでの和"));
+        }
     }
     let far = l.left + l.long;
     for k in 0..count {
@@ -344,5 +356,5 @@ fn paths(row: &Row, out: &mut Scene, s: &Shown, t: &Tables) {
         pen.label(out, [c[0] + 1.2 * DOT, c[1]], told(q), if q == j { Role::Result } else { Role::Main });
     }
     let each = (0..k).map(|r| spot(1, r, k)[1]).collect();
-    bars(&pen, out, s, &Lanes { left, long, each, total: -tall - 0.5 });
+    bars(&pen, out, s, &Lanes { left, long, each, half: THICK, total: -tall - 0.5 });
 }

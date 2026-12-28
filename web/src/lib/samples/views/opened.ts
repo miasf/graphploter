@@ -25,8 +25,8 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'a=0', param: 'a', options: slider(0, 1) },
         { latex: R`M=\begin{pmatrix}1&a\\a&1\end{pmatrix}`, options: { visible: false } },
-        { latex: R`\max_i\sum_jM_{ij}`, options: { color: '#2d70b3', view: { opensum: true, opframe: '0,2.2,0.8' } } },
-        { latex: R`\sum_j\max_iM_{ij}`, options: { color: '#388c46', view: { opensum: true, opframe: '0,-2.2,0.8' } } },
+        { latex: R`\max_i\sum_jM_{ij}`, options: { color: '#2d70b3', view: { opensum: true, opscale: 2, opframe: '0,2.2,0.8' } } },
+        { latex: R`\sum_j\max_iM_{ij}`, options: { color: '#388c46', view: { opensum: true, opscale: 2, opframe: '0,-2.2,0.8' } } },
       ],
     },
   ],
@@ -45,13 +45,13 @@ export const SAMPLES: ViewSamples = {
   ],
   '離散数学': [
     {
-      label: '大きなかけ算の、ひとマスだけをのぞく — 512 × 512 の表どうしの積の、升 (i, j) を作る 512 個の項。全部の升を計算せずに、見ている升の項だけを出す（⚙ の「見る成分」を替える）。正の項と負の項が打ち消し合い、右下の棒で少しずつ答えに近づく',
+      label: '大きなかけ算の、ひとマスだけをのぞく — 512 × 512 の表どうしの積の、升 (i, j) を作る 512 個の項。全部の升を計算せずに、見ている升の項だけを出す（⚙ の「見る成分」を替える）。正の項と負の項が打ち消し合い、上から順に足していった値の線が、答えに落ち着いていく',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
         { latex: R`A_{ij}=\frac{1}{i+j},\quad 1\le i,j\le512`, options: { visible: false } },
         { latex: R`B_{ij}=\cos(ij),\quad 1\le i,j\le512`, options: { visible: false } },
-        { latex: R`C_{ij}=\sum_kA_{ik}B_{kj},\quad 1\le i,j\le512`, options: { color: '#c74440', view: { opensum: true, opcell: 1030, opframe: '0,0,0.0165' } } },
+        { latex: R`C_{ij}=\sum_kA_{ik}B_{kj},\quad 1\le i,j\le512`, options: { color: '#c74440', view: { opensum: true, opcell: 1030, opframe: '0,0,0.4' } } },
       ],
     },
   ],

@@ -101,14 +101,53 @@ fn reach(s: &Scan, from: usize) -> usize {
     k
 }
 
+/// 行列の名前・転置 $A^{\top}$・べき・積・和だけの式の大きさ
+fn whole_size(s: &Scan, a: usize, b: usize, t: &Tables) -> Option<(usize, usize)> {
+    let (mut sum, mut product): (Option<(usize, usize)>, Option<(usize, usize)>) = (None, None);
+    let mut k = a;
+    while k < b {
+        if matches!(s.tok(k), Some(Tok::Plus | Tok::Minus)) {
+            let one = product.take()?;
+            if sum.is_some_and(|x| x != one) {
+                return None;
+            }
+            sum = Some(one);
+            k += 1;
+            continue;
+        }
+        let (mut size, mut next) = if s.tok(k) == Some(&Tok::LParen) {
+            let e = s.close(k).filter(|e| *e < b)?;
+            (whole_size(s, k + 1, e, t)?, e + 1)
+        } else {
+            (t.size_of(&entries::letter(s.tok(k))?)?, k + 1)
+        };
+        if s.tok(next) == Some(&Tok::Caret) && s.tok(next + 1) == Some(&Tok::LParen) {
+            let e = s.close(next + 1).filter(|e| *e < b)?;
+            if e == next + 3 && matches!(s.tok(next + 2), Some(Tok::Var(v)) if v == "T") {
+                size = (size.1, size.0);
+            } else if size.0 != size.1 {
+                return None;
+            }
+            next = e + 1;
+        }
+        product = Some(match product {
+            Some((r, c)) if c == size.0 => (r, size.1),
+            Some(_) => return None,
+            None => size,
+        });
+        k = next;
+    }
+    product.filter(|p| sum.is_none_or(|x| x == *p))
+}
+
 /// 字句 `k` が、表の成分 `A_(…)` か、行列の式の成分 `@falling(AB,…)` なら、番号の並びと、番号の書いてある所の字句の範囲
 fn entry(s: &Scan, k: usize, t: &Tables) -> Option<(Vec<String>, Vec<usize>, (usize, usize), String)> {
     if matches!(s.tok(k), Some(Tok::Op(o)) if o == "falling") && s.tok(k + 1) == Some(&Tok::LParen) {
         let end = s.close(k + 1)?;
         let comma = (k + 2..end).find(|&j| s.tok(j) == Some(&Tok::Comma) && s.around(j).last() == Some(&(k + 1)))?;
-        let names: Vec<(usize, usize)> = (k + 2..comma).map(|j| entries::letter(s.tok(j)).and_then(|n| t.size_of(&n))).collect::<Option<_>>()?;
         let list = entries::plain_indices(s, comma + 1, end)?;
-        let sizes = vec![names.first()?.0, names.last()?.1];
+        let (rows, cols) = whole_size(s, k + 2, comma, t)?;
+        let sizes = vec![rows, cols];
         return (list.len() == 2).then(|| (list, sizes, (comma + 1, end), s.chars(s.start(k + 2), s.start(comma))));
     }
     if s.tok(k + 1) != Some(&Tok::Sub) || s.tok(k + 2) != Some(&Tok::LParen) {
@@ -649,6 +688,10 @@ fn one_value(line: &str, sheet: &Sheet) -> Option<String> {
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     empty(line)?;
+    // 要素の無い波括弧の番号 k∈{}
+    if line.contains("∈⦃⦄") {
+        return Ok(Some(line.replace("∈⦃⦄", "∈∅")));
+    }
     if !line.contains('_') && !line.contains("@submat") || line.contains(super::index_rows::NAME) {
         return Ok(None);
     }
@@ -672,8 +715,5 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
     }
     let out = opened(now.as_deref().unwrap_or(line), line, sheet, notes)?.or(now);
-    if out.is_some() && std::env::var("IX1_TRACE").is_ok() {
-        eprintln!("IX1 {line} => {out:?}");
-    }
     Ok(out)
 }

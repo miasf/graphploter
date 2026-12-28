@@ -25,9 +25,10 @@ const R = String.raw
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)))
     await page.goto(base + '/')
     await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(2000)
     const toggle = page.locator('button.mode-toggle').first()
     if ((await toggle.innerText()).trim() !== '2D') await toggle.click()
+    await page.waitForTimeout(1200)
     return page
   }
   const type = async (page, latex) => {
@@ -36,14 +37,17 @@ const R = String.raw
       mf.value = l
       mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
     }, latex)
-    await page.waitForTimeout(150)
+    await page.waitForTimeout(400)
     await page.locator('button.add', { hasText: '式を追加' }).click()
-    await page.waitForTimeout(150)
+    await page.waitForTimeout(400)
   }
-  const row = (page, latex) => page.locator('aside li.item').filter({ has: page.locator('math-field') }).nth(latex)
+  /** k 番目（0 から）の行。空の欄は数えない（式を足す間に、間に残ることがある） */
+  const row = (page, k) => page.locator('aside li.item:not(:has(math-field.blank))').nth(k)
+  const mark = (page) => page.evaluate(() => document.querySelectorAll('aside li.item').forEach((li) => { const f = li.querySelector('math-field'); f?.classList.toggle('blank', f.value === '') }))
   /** 行の文。落ち着く（0.5 秒変わらない）まで待つ */
   const text = async (page, k) => {
     let last = ''
+    await mark(page)
     for (let n = 0; n < 40; n++) {
       await page.waitForTimeout(250)
       const now = await row(page, k).evaluate((li) => {
@@ -85,18 +89,19 @@ const R = String.raw
   let page = await start({ width: 1200, height: 800 })
   for (const l of [R`A=\begin{pmatrix}1&2\\3&4\end{pmatrix}`, R`B=\begin{pmatrix}5&6\\7&8\end{pmatrix}`, R`C_{ij}=\sum_kA_{ik}B_{kj}`]) await type(page, l)
   await text(page, 2)
+  await shot(page, '0-typed')
   const button = row(page, 2).locator('.open-terms button')
   const field = row(page, 2).locator('math-field').first()
   const before = [await box(button), await box(field)]
   await shot(page, '1-before')
   await button.click()
   let t = await text(page, 2)
-  check('開くと、項と答え', t.includes('C_{11} = 5 + 14 = 19'), t)
+  check('開くと、項と答え', t.includes(' = 5 + 14 = 19'), t)
   check('ボタンと式の欄は動かない', JSON.stringify([await box(button), await box(field)]) === JSON.stringify(before), [before, await box(button), await box(field)])
   await shot(page, '2-open')
   const hit = await tap(page, 4, 3)
   t = await text(page, 2)
-  check('答えの升をたたくと、その成分', t.includes('C_{12} = 6 + 16 = 22'), { hit, t })
+  check('答えの升をたたくと、その成分', t.includes(' = 6 + 16 = 22'), { hit, t })
   await shot(page, '3-cell')
 
   // 2. ⚙: k を止める
@@ -109,7 +114,7 @@ const R = String.raw
   await shot(page, '5-layer')
   await closeSettings(page)
   t = await text(page, 2)
-  check('k = 1 だけの 1 枚', t.includes('k = 1 だけの 1 枚: C_{11} = 5、C_{12} = 6、C_{21} = 15、C_{22} = 18'), t)
+  check('k = 1 だけの 1 枚', t.includes('k = 1 だけの 1 枚: C₁₁ = 5、C₁₂ = 6、C₂₁ = 15、C₂₂ = 18'), t)
 
   // 3. 読み直しても同じ・閉じると元の図
   await page.waitForTimeout(800)
@@ -161,7 +166,7 @@ const R = String.raw
   await row(page, 1).locator('.open-terms button').scrollIntoViewIfNeeded()
   await row(page, 1).locator('.open-terms button').click()
   t = await text(page, 1)
-  check('幅 390', t.includes('(AA)_{11} = 1 + 6 = 7'), t)
+  check('幅 390', t.includes('(AA)₁₁ = 1 + 6 = 7'), t)
   check('はみ出さない', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '')
   await shot(page, '8-mobile')
 

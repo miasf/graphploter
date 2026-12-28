@@ -143,6 +143,15 @@ fn maximum_of_sums_and_sum_of_maxima() {
     judged(true, &[A, "@choicemax(i) @choicemax(k) A_(ik)=4"]);
 }
 
+/// 開いた図でも、中の最大・和は分数のまま（1 + 1 = 2 に「約」を付けない）
+#[test]
+fn nested_folds_open_exactly() {
+    let m = "M=⟦1,a;a,1⟧";
+    let open = |row: &str| Sheet::new(&[m, row]).param("a", 0.5).set("opensum", true).scene(1).notes[0].clone();
+    assert_eq!(open("@sumset(j; ⊤) @choicemax(i) M_(ij)"), "答え = 1 + 1 = 2");
+    assert_eq!(open("@choicemax(i) @sumset(j; ⊤) M_(ij)"), "答え = max(3/2, 3/2) = 3/2。決めた番号は i = 1 と i = 2（同点）");
+}
+
 /// 0 と 1 の表の「または・かつ」
 #[test]
 fn truth_tables() {
@@ -203,6 +212,19 @@ fn conditioning_on_nothing() {
     judged(false, &[P, "E=(1/2,1/4)", "P_1E_1/(@sum(k,1,2) P_(k)E_(k))=1/3"]);
 }
 
+/// 教科書の式を画面が送る文のまま並べた表（T 真・F 偽・E 値なしか、合わない大きさで断る）。前の行は ` ; ` で区切る
+#[test]
+fn textbook_lines() {
+    let table = include_str!("data/opened_truth.txt");
+    for line in table.lines() {
+        let (want, rows) = line.split_once('|').unwrap();
+        let k = kind(&rows.split(" ; ").collect::<Vec<_>>());
+        let got = if k.starts_with("成り立つ") { "T" } else if k.starts_with("成り立たない") { "F" } else { "E" };
+        assert_eq!(got, want, "{rows}: {k}");
+        assert!(want != "E" || k.starts_with("誤り"), "{rows}: {k}");
+    }
+}
+
 /// 今までの読みを変えない: 関係の合成・範囲を書いた族・大きさの分からない番号
 #[test]
 fn earlier_readings_stay() {
@@ -219,22 +241,22 @@ fn earlier_readings_stay() {
 /// 短い書き方・定義の式・名前を変えた式が、同じ項に開く
 #[test]
 fn a_product_opens_the_same_way_however_it_is_written() {
-    let want = "C_{12} = 6 + 16 = 22";
+    let want = "C₁₂ = 6 + 16 = 22";
     let c12 = [("opcell", "1")];
     assert_eq!(told(&[A, B, "C=AB"], &c12), want);
     assert_eq!(told(&[A, B, "C_(ij)=@sumset(k; ⊤) A_(ik)B_(kj)"], &c12), want);
     assert_eq!(told(&[A, B, "C_(ij)=@sum(k,1,2) A_(ik)B_(kj)"], &c12), want);
     assert_eq!(told(&[A, B, "C_(ij)=@sumset(k; ⊤) A_(ik)B_(kj),1<=i<=2,1<=j<=2"], &c12), want);
     assert_eq!(told(&[A, B, "C=AB", "C"], &c12), want);
-    assert_eq!(told(&[A, B, "@falling(AB,12)"], &[]), "(AB)_{12} = 6 + 16 = 22");
+    assert_eq!(told(&[A, B, "@falling(AB,12)"], &[]), "(AB)₁₂ = 6 + 16 = 22");
     assert_eq!(told(&[A, B, "@sumset(k; ⊤) A_(1k)B_(k2)"], &[]), "答え = 6 + 16 = 22");
     // 名前・大きさを変えて
     let (g, h) = ("G=⟦1,0,2;0,3,1⟧", "H=⟦1,1;2,0;0,5⟧");
-    assert_eq!(told(&[g, h, "D=GH"], &[("opcell", "1")]), "D_{12} = 1 + 0 + 10 = 11");
-    assert_eq!(told(&[g, h, "D_(pq)=@sumset(m; ⊤) G_(pm)H_(mq)"], &[("opcell", "1")]), "D_{12} = 1 + 0 + 10 = 11");
+    assert_eq!(told(&[g, h, "D=GH"], &[("opcell", "1")]), "D₁₂ = 1 + 0 + 10 = 11");
+    assert_eq!(told(&[g, h, "D_(pq)=@sumset(m; ⊤) G_(pm)H_(mq)"], &[("opcell", "1")]), "D₁₂ = 1 + 0 + 10 = 11");
     // 累乗・行列とベクトル
-    assert_eq!(told(&[A, "A^(2)"], &[("opcell", "2")]), "(AA)_{21} = 3 + 12 = 15");
-    assert_eq!(told(&[A, "u=(1,2)", "b_(i)=@sumset(k; ⊤) A_(ik)u_(k)"], &[("opcell", "1")]), "b_2 = 3 + 8 = 11");
+    assert_eq!(told(&[A, "A^(2)"], &[("opcell", "2")]), "(AA)₂₁ = 3 + 12 = 15");
+    assert_eq!(told(&[A, "u=(1,2)", "b_(i)=@sumset(k; ⊤) A_(ik)u_(k)"], &[("opcell", "1")]), "b₂ = 3 + 8 = 11");
 }
 
 /// 番号を 1 つ止めれば列 × 行の 1 枚、全部足せば C
@@ -255,7 +277,7 @@ fn one_layer_and_the_sum_of_layers() {
     // 5 つの升目: 左の表・右の表の数
     let s = open(&rows, &[]);
     assert_eq!(s.cells.as_ref().map(|c| (c.raster.w, c.raster.h)), Some((5, 5)));
-    assert!(s.notes[1].contains("C_{21} = 43"), "{:?}", s.notes);
+    assert!(s.notes[1].contains("C₂₁ = 43"), "{:?}", s.notes);
 }
 
 /// 同じ表で、足し方と掛け方だけを替える
@@ -263,17 +285,17 @@ fn one_layer_and_the_sum_of_layers() {
 fn five_ways_through_the_middle() {
     let rows = [P, Q, "R_(j)=@sumset(k; ⊤) P_(k)Q_(kj)"];
     let way = |w: &str, j: &str| told(&rows, &[("opway", w), ("opcell", j)]);
-    assert_eq!(way("chance", "0"), "R_1 = 1/6 + 1/6 = 1/3");
-    assert_eq!(way("chance", "1"), "R_2 = 1/6 + 1/2 = 2/3");
-    assert_eq!(way("best", "0"), "R_1 = max(1/6, 1/6) = 1/6。決めた番号は k = 1 と k = 2（同点）");
-    assert_eq!(way("best", "1"), "R_2 = max(1/6, 1/2) = 1/2。決めた番号は k = 2");
-    assert_eq!(way("count", "0"), "R_1 = 1 + 1 = 2");
-    assert_eq!(way("reach", "0"), "R_1 = 真 ∨ 真 = 真。真になる番号は k = 1 と k = 2");
+    assert_eq!(way("chance", "0"), "R₁ = 1/6 + 1/6 = 1/3");
+    assert_eq!(way("chance", "1"), "R₂ = 1/6 + 1/2 = 2/3");
+    assert_eq!(way("best", "0"), "R₁ = max(1/6, 1/6) = 1/6。決めた番号は k = 1 と k = 2（同点）");
+    assert_eq!(way("best", "1"), "R₂ = max(1/6, 1/2) = 1/2。決めた番号は k = 2");
+    assert_eq!(way("count", "0"), "R₁ = 1 + 1 = 2");
+    assert_eq!(way("reach", "0"), "R₁ = 真 ∨ 真 = 真。真になる番号は k = 1 と k = 2");
     // 1/3 + 1/2 = 5/6、2/3 + 1/4 = 11/12
-    assert_eq!(way("cheap", "0"), "R_1 = min(5/6, 11/12) = 5/6。決めた番号は k = 1");
+    assert_eq!(way("cheap", "0"), "R₁ = min(5/6, 11/12) = 5/6。決めた番号は k = 1");
     // 書いたままの式と同じ答え
-    assert_eq!(told(&[P, Q, "M_(j)=@choicemax(k) P_(k)Q_(kj)"], &[]), way("best", "0").replace("R_", "M_"));
-    assert_eq!(told(&[P, Q, "M_(j)=@choicemin(k) (P_(k)+Q_(kj))"], &[]), way("cheap", "0").replace("R_", "M_"));
+    assert_eq!(told(&[P, Q, "M_(j)=@choicemax(k) P_(k)Q_(kj)"], &[]), way("best", "0").replace('R', "M"));
+    assert_eq!(told(&[P, Q, "M_(j)=@choicemin(k) (P_(k)+Q_(kj))"], &[]), way("cheap", "0").replace('R', "M"));
     // 始点が 1 つなら、初めから道の図
     let s = open(&rows, &[]);
     assert!(s.cells.is_none() && s.kind.contains("中間の点 2 個"), "{}", s.kind);
@@ -287,15 +309,15 @@ fn a_missing_edge() {
     let rows = ["P=(1/2,1/2)", "Q=⟦1,0;0,0⟧", "R_(j)=@sumset(k; ⊤) P_(k)Q_(kj)"];
     let way = |w: &str, j: &str| told(&rows, &[("opway", w), ("opcell", j)]);
     // 終点 1 へは k = 1 だけ、終点 2 へは道が無い
-    assert_eq!(way("cheap", "0"), "R_1 = min(3/2, ∞) = 3/2。決めた番号は k = 1");
-    assert_eq!(way("cheap", "1"), "R_2 = +∞（通れる道がありません）");
-    assert_eq!(way("reach", "1"), "R_2 = 偽（通れる道がありません）");
-    assert_eq!(way("chance", "1"), "R_2 = 0（通れる道がありません）");
-    assert_eq!(way("count", "1"), "R_2 = 0 + 0 = 0");
-    assert_eq!(way("best", "1"), "R_2 = 0（通れる道がありません）");
+    assert_eq!(way("cheap", "0"), "R₁ = min(3/2, ∞) = 3/2。決めた番号は k = 1");
+    assert_eq!(way("cheap", "1"), "R₂ = +∞（通れる道がありません）");
+    assert_eq!(way("reach", "1"), "R₂ = 偽（通れる道がありません）");
+    assert_eq!(way("chance", "1"), "R₂ = 0（通れる道がありません）");
+    assert_eq!(way("count", "1"), "R₂ = 0 + 0 = 0");
+    assert_eq!(way("best", "1"), "R₂ = 0（通れる道がありません）");
     // 打ち消し合って 0 になるのは、道が無いのとは違う
     let zero = ["P=(1,1)", "Q=⟦1,1;-1,1⟧", "R_(j)=@sumset(k; ⊤) P_(k)Q_(kj)"];
-    assert_eq!(told(&zero, &[]), "R_1 = 1 + (−1) = 0");
+    assert_eq!(told(&zero, &[]), "R₁ = 1 + (−1) = 0");
     // 費用の表に書いた ∞ は、確率にすると 0
     let cost = ["c=(1,4)", "d=⟦5,∞;1,3⟧", "@choicemin(k) (c_(k)+d_(k2))"];
     assert_eq!(told(&cost, &[]), "答え = min(∞, 7) = 7。決めた番号は k = 2");
@@ -377,8 +399,8 @@ fn a_big_table_computes_only_what_is_seen() {
     assert!(s.notes[1].contains("項 512 個だけを計算しました"), "{:?}", s.notes);
     // C_{3,7} = Σ (k − 7)/(3 + k)
     let want: f64 = (1..=512).map(|k| f64::from(k - 7) / f64::from(3 + k)).sum();
-    let shown = s.labels.iter().find(|l| l.text.starts_with("C_{37} = ")).unwrap();
-    let got: f64 = shown.text["C_{37} = ".len()..].parse().unwrap();
+    let shown = s.labels.iter().find(|l| l.text.starts_with("C₃₇ = ")).unwrap();
+    let got: f64 = shown.text["C₃₇ = ".len()..].parse().unwrap();
     assert!((got - want).abs() < 1e-3 * want.abs(), "{got} {want}");
     assert_eq!(s.fills[0].pieces.len(), 512);
 }
@@ -392,7 +414,7 @@ fn picks_line_up_with_the_index() {
     }
     let s = open(&[A, B, "C=AB"], &[]);
     let cells = s.fills.iter().find(|l| l.pick == "opcell").unwrap();
-    assert_eq!(cells.tags, ["C_{11} = 19", "C_{12} = 22", "C_{21} = 43", "C_{22} = 50"]);
+    assert_eq!(cells.tags, ["C₁₁ = 19", "C₁₂ = 22", "C₂₁ = 43", "C₂₂ = 50"]);
     // 図は、今の表示範囲（−10〜10。余白の 1.6 倍を除く）に収まり、置き場所を覚える
     assert!(s.keep.iter().any(|k| k.0 == "opframe"));
     assert!(s.fills.iter().flat_map(view::points).all(|p| p[0].abs() < 6.3 && p[1].abs() < 6.3));

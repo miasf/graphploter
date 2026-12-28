@@ -57,6 +57,8 @@ export interface Sizes {
   way: string | null
   /** 終わりの無い和か */
   cut: boolean
+  /** 棒の右の端の値 */
+  scale: number
   /** 式に残った変数: 鍵・名前・値 */
   free: { key: string; name: string; value: number }[]
 }
@@ -79,6 +81,7 @@ export function sizesOf(item: Row): Sizes | null {
     paths: get('optables')?.name === 'paths',
     way: num('opway') === 1 ? (get('opway')?.name ?? null) : null,
     cut: num('opcut') === 1,
+    scale: num('opscale'),
     free: knobs.filter((k) => /^opat\d$/.test(k.key)).map((k) => ({ key: k.key, name: k.name, value: k.value })),
   }
 }

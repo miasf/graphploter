@@ -9,6 +9,7 @@
 //! | `opview` | `table`（表 2 枚を掛け算の形に並べる）・`paths`（始点 → 中間の点 → 終点の道）。無ければ、左が 1 行の表なら道、ほかは表 |
 //! | `opway` | 足し方と掛け方（[`Way`]）。無ければ、式に書いたまま |
 //! | `opn` | 終わりの無い和の、見せる項の数 |
+//! | `opscale` | 棒の右の端の値。無ければ、項と途中までの和が全部入る値（2 つの行の棒を同じ目盛りで比べるときや、スライダーで動かすときに決める） |
 //! | `opat0`・… | 式に残った変数 $x$ などの値（既定 1） |
 //! | `opframe` | 図の置き場所（初めに開いたときの表示範囲から決めて、覚えておく） |
 //!
@@ -24,6 +25,7 @@ pub(crate) mod ways;
 use super::{Row, Shaped};
 use crate::expand::{Def, Expander, Val};
 use crate::functions::Func;
+use crate::groebner::Rat;
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
 use crate::scene::{Knob, Scene};
 use ways::{fold, Fold, Num, Way};
@@ -217,6 +219,26 @@ pub(super) struct Term {
     pub pair: Option<(Num, Num)>,
 }
 
+/// 分数で書ける式の値。最大・最小の中の分数どうしも比べる
+fn rational(e: &Expr, params: &crate::eval::Params) -> Option<Rat> {
+    match e {
+        Expr::Call(f @ (Func::Max | Func::Min), v) => {
+            let all: Vec<Rat> = v.iter().map(|e| rational(e, params)).collect::<Option<_>>()?;
+            all.into_iter().reduce(|a, b| if (b.0 > a.0) == (*f == Func::Max) { b } else { a })
+        }
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), a, b) => {
+            let (a, b) = (rational(a, params)?, rational(b, params)?);
+            match op {
+                BinOp::Add => a.add(&b),
+                BinOp::Sub => a.add(&b.neg()),
+                BinOp::Mul => a.mul(&b),
+                _ => a.div(&b),
+            }
+        }
+        e => crate::linalg::rational_value(e, params),
+    }
+}
+
 /// 式の値（分数で書けるなら分数）
 fn number(x: &mut Expander, e: &Expr) -> Result<Num, String> {
     let v = x.scalar(e)?;
@@ -234,7 +256,7 @@ fn number(x: &mut Expander, e: &Expr) -> Result<Num, String> {
     v.collect_vars(&mut used);
     used.retain(|n| x.params.contains_key(n));
     crate::expand::note_params(&used);
-    if let Some(q) = crate::linalg::rational_value(&v, x.params) {
+    if let Some(q) = rational(&v, x.params) {
         return Ok(Num::rat(q));
     }
     let p = crate::eval::Program::compile_with(&v, &[], x.params)?;
@@ -861,16 +883,18 @@ fn kind(s: &Shown) -> String {
 }
 
 impl Shown {
-    /// 見ている成分の名前 $C_{12}$（1 つだけの答えなら空）
+    /// 答えの成分の名前 `C₁₂`（1 つだけの答えなら、番号なし）
     pub(super) fn cell_name(&self, i: usize, j: usize) -> String {
         let name = if self.name.is_empty() { "答え" } else { &self.name };
         let (i, j) = (self.base[0] + i as i64, self.base[1] + j as i64);
-        let two = if (0..10).contains(&i) && (0..10).contains(&j) { format!("{i}{j}") } else { format!("{i},{j}") };
+        let low = |k: i64| -> String { k.to_string().chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x2080 + d)).unwrap_or('₋')).collect() };
         match (self.rows, self.cols) {
             (1, 1) => name.to_string(),
-            (1, _) => format!("{name}_{j}"),
-            (_, 1) => format!("{name}_{i}"),
-            _ => format!("{name}_{{{two}}}"),
+            (1, _) => format!("{name}{}", low(j)),
+            (_, 1) => format!("{name}{}", low(i)),
+            // 2 桁の番号は、つなげて書くと読み分けられない
+            _ if (0..10).contains(&i) && (0..10).contains(&j) => format!("{name}{}{}", low(i), low(j)),
+            _ => format!("{name}({i}, {j})"),
         }
     }
 

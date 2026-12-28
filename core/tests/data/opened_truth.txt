@@ -1,0 +1,119 @@
+T|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; AB= ⟦6,2;1,7⟧
+T|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; @sumset(k; ⊤) A_(ik)B_(kj)= ⟦6,2;1,7⟧
+F|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; @sumset(k; ⊤) A_(ik)B_(kj)= ⟦6,2;1,6⟧
+T|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; @falling(AB,22) = @sum(k,1,3) A_(2k)B_(k2)
+F|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; @falling(AB,22) = @sum(k,1,2) A_(1k)B_(k2)
+T|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; AB= @sumset(k; ⊤) @submat(A,0,k) @submat(B,k,0)
+F|A= ⟦2,0,1;1,3,0⟧ ; B= ⟦1,1;0,2;4,0⟧ ; AB= @submat(A,0,1) @submat(B,1,0) + @submat(A,0,2) @submat(B,2,0)
+T|G= ⟦1,2;2,5⟧ ; @forall(i∈ℤ) @forall(j∈ℤ) G_(ij)=G_(ji)
+F|G= ⟦1,2;3,5⟧ ; @forall(i∈ℤ) @forall(j∈ℤ) G_(ij)=G_(ji)
+T|G= ⟦1,2;2,5⟧ ; G_(ij)=G_(ji)
+T|G= ⟦1,2;2,5⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) G_(ij)<=5
+F|G= ⟦1,2;2,5⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) G_(ij)<5
+T|G= ⟦1,2;2,5⟧ ; @exists(k∈ℤ) G_(kk)=5
+F|G= ⟦1,2;2,5⟧ ; @exists(k∈ℤ) G_(kk)=2
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @sumset(k; ⊤) P_(k)Q_(k2)=((11)/(24))
+F|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @sumset(k; ⊤) P_(k)Q_(k2)=((13)/(24))
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @sumset(j; ⊤) @sumset(k; ⊤) P_(k)Q_(kj)=1
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @choicemax(k) P_(k)Q_(kj)=(((3)/(8)),((3)/(8)))
+F|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @choicemax(k) P_(k)Q_(kj)=(((1)/(6)),((3)/(8)))
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @choicemax(k∈⦃1,2⦄) P_(k)Q_(k1)=((3)/(8))
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; @max(k∈ℤ∩[1,2]) P_(k)Q_(k1)=((3)/(8))
+T|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; {argmax}_(k)P_(k)Q_(k1)= @fracpart(2)
+F|P=(((1)/(4)),((3)/(4))) ; Q= ⟦((2)/(3)),((1)/(3));((1)/(2)),((1)/(2))⟧ ; {argmax}_(k)P_(k)Q_(k1)= @fracpart(1)
+T|c=(3,1,6) ; d= ⟦2,9;8,1;0,0⟧ ; @choicemin(k) (c_(k)+d_(kj))=(5,2)
+F|c=(3,1,6) ; d= ⟦2,9;8,1;0,0⟧ ; @choicemin(k) (c_(k)+d_(kj))=(6,2)
+T|c=(3,1,6) ; d= ⟦2,9;8,1;0,0⟧ ; @choicemin(k∈⦃1,2,3⦄) (c_(k)+d_(k1))=5
+T|c=(3,1,6) ; d= ⟦2,∞;∞,∞;0,0⟧ ; @choicemin(k) (c_(k)+d_(k2))=6
+F|c=(3,1,6) ; d= ⟦2,∞;∞,∞;0,0⟧ ; @choicemin(k) (c_(k)+d_(k2))=1
+T|c=(3,1,6) ; d= ⟦2,∞;∞,∞;0,∞⟧ ; @choicemin(k) (c_(k)+d_(k2))=∞
+F|c=(3,1,6) ; d= ⟦2,∞;∞,∞;0,∞⟧ ; @choicemin(k) (c_(k)+d_(k2))=0
+T|R= ⟦0,1;1,0⟧ ; S= ⟦0,0;1,0⟧ ; @bigcup(k; ⊤) (R_(ik)∧S_(kj))=⟦1,0;0,0⟧
+F|R= ⟦0,1;1,0⟧ ; S= ⟦0,0;1,0⟧ ; @bigcup(k; ⊤) (R_(ik)∧S_(kj))=⟦0,1;0,0⟧
+T|R= ⟦0,1;1,0⟧ ; S= ⟦0,0;1,0⟧ ; @bigcup(k; 1<=k<=2) (R_(1k)∧S_(k1))=1
+T|R= ⟦0,1;1,0⟧ ; S= ⟦0,0;1,0⟧ ; @exists(k∈ℤ) R_(1k)∧S_(k1)
+F|R= ⟦0,1;1,0⟧ ; S= ⟦0,0;1,0⟧ ; @exists(k∈ℤ) R_(2k)∧S_(k1)
+T|R= ⟦0,1;1,0⟧ ; @exists(k∈⦃1,2⦄) R_(1k)=1∧R_(k1)=1
+T|@sumset(k; k∈∅) k^(2)=0
+F|@sumset(k; k∈∅) k^(2)=1
+T|@prodset(k; k∈∅) k^(2)=1
+T|@prod(k,1,0) k=1
+T|@forall(k∈∅) k=k+1
+F|@exists(k∈∅) k=k
+E|@choicemax(k∈∅) k^(2)=0
+E|min ∅
+E|@choicemax(k∈∅) k^(2)= @choicemax(k∈∅) k
+T|M= ⟦3,0;0,4⟧ ; @choicemax(i) @sumset(j; ⊤) M_(ij)=4
+T|M= ⟦3,0;0,4⟧ ; @sumset(j; ⊤) @choicemax(i) M_(ij)=7
+F|M= ⟦3,0;0,4⟧ ; @choicemax(i) @sumset(j; ⊤) M_(ij)= @sumset(j; ⊤) @choicemax(i) M_(ij)
+T|M= ⟦3,0;0,4⟧ ; @choicemax(i) @sumset(j; ⊤) M_(ij)<= @sumset(j; ⊤) @choicemax(i) M_(ij)
+T|M= ⟦3,0;0,4⟧ ; @choicemin(i) @choicemax(j) M_(ij)=3
+T|M= ⟦3,0;0,4⟧ ; @max(i∈ℤ∩[1,2]) @sum(j,1,2) M_(ij)=4
+T|v=(2,-1) ; M= ⟦3,1;0,4⟧ ; @sumset(k; ⊤) M_(ik)v_(k)=(5,-4)
+F|v=(2,-1) ; M= ⟦3,1;0,4⟧ ; @sumset(k; ⊤) M_(ik)v_(k)=(5,4)
+T|v=(2,-1) ; M= ⟦3,1;0,4⟧ ; Mv= @sumset(k; ⊤) M_(ik)v_(k)
+T|M= ⟦3,1;0,4⟧ ; @sumset(k; ⊤) M_(kk)=7
+T|M= ⟦3,1;0,4⟧ ; @sumset((i,j); ⊤) M_(ij)=8
+T|M= ⟦3,1;0,4⟧ ; @sumset(k; k∈ℤ,k≠1) M_(1k)=1
+F|M= ⟦3,1;0,4⟧ ; @sumset(k; k∈ℤ,k≠1) M_(1k)=4
+F|M= ⟦1,2;3,4⟧ ; @forall(i∈ℤ) @forall(k∈ℤ) M_(ik)>2
+T|@forall(m∈ℤ) @forall(n∈ℤ) m+n=n+m
+E|A= ⟦1,2,3;4,5,6⟧ ; B= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(1k)B_(k1)=7
+E|A= ⟦2,1;1,2⟧ ; @bigcup(k; ⊤) (A_(1k)∧A_(k1))=1
+T|p=(((1)/(2)),((1)/(2))) ; q=(((1)/(4)),((3)/(4))) ; ((p_1q_1)/(@sumset(k; ⊤) p_(k)q_(k)))=((1)/(4))
+F|p=(((1)/(2)),((1)/(2))) ; q=(((1)/(4)),((3)/(4))) ; ((p_1q_1)/(@sumset(k; ⊤) p_(k)q_(k)))=((1)/(3))
+E|p=(((1)/(2)),((1)/(2))) ; q=(0,0) ; ((p_1q_1)/(@sumset(k; ⊤) p_(k)q_(k)))=0
+T|R_(j)= @sumset(k; ⊤) P_(k)Q_(kj) ; P=(((1)/(3)),((2)/(3))) ; Q= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @sumset(j; ⊤) R_(j)=1
+T|D_(j)= @choicemin(k) (c_(k)+d_(kj)) ; c=(1,4) ; d= ⟦5,2;1,3⟧ ; @choicemin(j) D_(j)=3
+T|A= ⟦1,2;3,4⟧ ; @sum(k,1,2) A_(ik)=(3,7)
+T|A= ⟦1,2;3,4⟧ ; @sumset(i; ⊤) A_(ij)=(4,6)
+F|A= ⟦1,2;3,4⟧ ; @sumset(i; ⊤) A_(ij)=(3,7)
+T|A= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(ik)A_(kj)=A^( 2)
+F|A= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(ik)A_(jk)=A^( 2)
+T|A= ⟦1,2;3,4⟧ ; @sumset(k; ⊤) A_(ik)A_(jk)=AA^(T)
+T|A= ⟦1,2;3,4⟧ ; @falling(A^(T),ij) =A_(ji)
+F|A= ⟦1,2;3,4⟧ ; @falling(A^(T),ij) =A_(ij)
+T|A= ⟦1,2;3,4⟧ ; @max(i∈ℝ) @max(j∈ℝ) A_(ij)=4
+T|A= ⟦1,2;3,4⟧ ; @min(i∈ℝ) @min(j∈ℝ) A_(ij)=1
+T|A= ⟦1,2;3,4⟧ ; @choicemax(j) A_(ij)=(2,4)
+F|A= ⟦1,2;3,4⟧ ; @choicemax(j) A_(ij)=(3,4)
+T|A= ⟦1,2;3,4⟧ ; @choicemax(j) abs(A_(ij))=(2,4)
+T|A= ⟦1,-2;-3,4⟧ ; @choicemax(i) @sumset(j; ⊤) abs(A_(ij))=7
+F|A= ⟦1,-2;-3,4⟧ ; @choicemax(i) @sumset(j; ⊤) abs(A_(ij))=1
+T|A= ⟦1,-2;-3,4⟧ ; @lpnorm(A,∞) = @choicemax(i) @sumset(j; ⊤) abs(A_(ij))
+T|A= ⟦1,-2;-3,4⟧ ; @sumset((i,j); ⊤) A_(ij)^(2)=30
+T|A= ⟦1,-2;-3,4⟧ ; @sumset(i; ⊤) @sumset(j; ⊤) A_(ij)^(2)=30
+T|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @sumset(j; ⊤) P_(ij)=1
+F|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @sumset(i; ⊤) P_(ij)=1
+T|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @forall(i∈ℤ) @sumset(j; ⊤) P_(ij)=1
+F|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @forall(j∈ℤ) @sumset(i; ⊤) P_(ij)=1
+T|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @forall(i∈ℤ) @sumset(j; ⊤) P_(ij)=1
+T|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; v=(((1)/(3)),((2)/(3))) ; @sumset(k; ⊤) v_(k)P_(kj)=v
+F|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; v=(((1)/(2)),((1)/(2))) ; @sumset(k; ⊤) v_(k)P_(kj)=v
+T|P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; @sumset(k; ⊤) P_(ik)P_(kj)=P^( 2)
+T|A= ⟦3,1;0,2⟧ ; @sumset(k; ⊤) A_(1k)=4
+F|A= ⟦3,1;0,2⟧ ; @choicemax(k) A_(1k)=1
+T|R= ⟦1,0;0,1⟧ ; @bigcap(k; ⊤) R_(kk)=1
+F|R= ⟦1,0;0,0⟧ ; @bigcap(k; ⊤) R_(kk)=1
+T|R= ⟦1,0;0,0⟧ ; @bigcup(k; ⊤) ¬R_(kk)=1
+T|R= ⟦0,1;0,0⟧ ; T_(ij)=R_(ij)∨ @bigcup(k; ⊤) (R_(ik)∧R_(kj)) ; T_12=1
+F|R= ⟦0,1;0,0⟧ ; T_(ij)=R_(ij)∨ @bigcup(k; ⊤) (R_(ik)∧R_(kj)) ; T_21=1
+T|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; D= ⟦1,0;1,1⟧ ; @sumset((k,l); ⊤) A_(ik)B_(kl)D_(lj)=ABD
+F|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; D= ⟦1,0;1,1⟧ ; @sumset((k,l); ⊤) A_(ik)B_(kl)D_(lj)=ADB
+T|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; D= ⟦1,0;1,1⟧ ; @sumset(k; ⊤) @sumset(l; ⊤) A_(ik)B_(kl)D_(lj)=ABD
+T|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; D= ⟦1,0;1,1⟧ ; @choicemax(k) @choicemax(l) (A_(1k)B_(kl)D_(l1))=16
+T|c=(1,4) ; d= ⟦5,2;1,3⟧ ; {argmin}_(k)(c_(k)+d_(k1))= @fracpart(2)
+T|c=(1,4) ; d= ⟦4,2;1,3⟧ ; {argmin}_(k)(c_(k)+d_(k1))=⦃1,2⦄
+F|c=(1,4) ; d= ⟦4,2;1,3⟧ ; {argmin}_(k)(c_(k)+d_(k1))= @fracpart(1)
+T|@choicemax(k∈⦃1,2,3⦄) k(4-k)=4
+E|max ∅=0
+E|min ()
+T|@sumset(k; k∈⦃⦄) k=0
+T|A= ⟦1,2;3,4⟧ ; f(i)= @sumset(k; ⊤) A_(ik) ; f(2)=7
+F|A= ⟦1,2;3,4⟧ ; f(i)= @sumset(k; ⊤) A_(ik) ; f(2)=3
+T|A= ⟦1,2;3,4⟧ ; @cdiff(ij) = @cases(1, i=j; 0, i≠j) ; @sumset(j; ⊤) A_(1j) @cdiff(j*2) =2
+T|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; @falling(A+B,ij) =A_(ij)+B_(ij)
+F|A= ⟦1,2;3,4⟧ ; B= ⟦5,6;7,8⟧ ; @falling(A+B,ij) =A_(ij)B_(ij)
+T|A= ⟦1,2,0;3,4,1⟧ ; @falling(A^(T)A,ij) = @sumset(k; ⊤) A_(ki)A_(kj)
+F|A= ⟦1,2,0;3,4,1⟧ ; @falling(AA^(T),ij) = @sumset(k; ⊤) A_(ik)A_(jk)+1
+T|A= ⟦1,2,0;3,4,1⟧ ; @falling(AA^(T),ij) = @sumset(k; ⊤) A_(ik)A_(jk)

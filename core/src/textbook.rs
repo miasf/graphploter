@@ -34,6 +34,7 @@
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
+//! | [`contracted`] | 範囲を省いた縮約 $\max_kP_kQ_{kj}$・$\bigvee_k(R_{ik}\land S_{kj})$ と、番号 $j$ の残った行 |
 //! | [`components`] | 範囲を省いた成分の番号 $\max_ix_i$・$\sum x_i$・$\exists i$（$x\in\{0,1\}^n$ なら $1\le i\le n$）と、直積の上の最大 |
 //! | [`family_claims`] | 番号つきの関数を決めた後の値の主張 $F_n(1)=1$・族の 1 つの等式 $H_3=\{1,2,3\}$ |
 //! | [`derived`] | 導集合 $E'$ と、その定義の式・数直線の集合の $\overline E=E$ |

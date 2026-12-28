@@ -55,6 +55,11 @@
     />
     <span class="value held">{held === null ? '全部' : `${held + 1} 番目`}</span>
   </div>
+  <div class="opened-row">
+    <span class="label">棒の右の端の値</span>
+    <span class="value"><EditableValue chars={7} value={Number(s.scale.toPrecision(5))} label="棒の右の端の値（ほかの行の棒と同じ目盛りで比べるとき）" onChange={(v) => onView({ opscale: v })} {...field('view.opscale')} /></span>
+    <button type="button" disabled={item.view?.opscale === undefined} onclick={() => onView({ opscale: undefined })}>自動</button>
+  </div>
   {#if s.cut}
     <div class="opened-row">
       <span class="label">見せる項の数</span>

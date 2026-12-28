@@ -20,7 +20,7 @@ check('C=AB', isOpenable(row('C=AB', { kind: 'C の定義（行列。矢印は�
 check('AB', isOpenable(row('AB', { kind: '行列の列ベクトル' })), true)
 check('(AB)_{12}', isOpenable(row(R`\left(AB\right)_{12}`, { kind: 'z = f(x, y)' })), true)
 check('数の積', isOpenable(row('AB', { kind: 'z = f(x, y)' })), false)
-check('スライダー', isOpenable(row('n=3', { param: 'n' } as Partial<PlotItem>)), false)
+check('スライダー', isOpenable(row('n=3', { param: 'n' } as unknown as Partial<PlotItem>)), false)
 
 // 3. 数だけの表は開けない（⚙ に理由を出す）。開いた行は、誤りでも閉じられる
 const plain = row(R`C=\begin{pmatrix}19&22\\43&50\end{pmatrix}`, { kind: '行列の列ベクトル' })
@@ -37,9 +37,9 @@ check('文', viewRequest(open, []), 'opcell=1\nopway=best\nopensum=true')
 
 // 5. 計算エンジンの知らせた大きさと、成分の番号
 const knob = (key: string, value: number, name = '') => ({ key, name, value, slider: null })
-const scene = { feature: 'opened', knobs: [knob('oprows', 2), knob('opcols', 3), knob('oprow0', 1), knob('opcol0', 1), knob('opcell', 5), knob('opcount', 4, 'm'), knob('optables', 1, 'paths'), knob('opway', 1, 'cheap'), knob('opcut', 0)] }
+const scene = { feature: 'opened', knobs: [knob('oprows', 2), knob('opcols', 3), knob('oprow0', 1), knob('opcol0', 1), knob('opcell', 5), knob('opcount', 4, 'm'), knob('optables', 1, 'paths'), knob('opway', 1, 'cheap'), knob('opcut', 0), knob('opscale', 7)] }
 const s = sizesOf(row('C=AB', { scene } as unknown as Partial<PlotItem>))!
-check('大きさ', [s.rows, s.cols, s.at, s.count, s.letter, s.tables, s.paths, s.way, s.cut], [2, 3, [2, 3], 4, 'm', true, true, 'cheap', false])
+check('大きさ', [s.rows, s.cols, s.at, s.count, s.letter, s.tables, s.paths, s.way, s.cut, s.scale], [2, 3, [2, 3], 4, 'm', true, true, 'cheap', false, 7])
 check('成分', [seeCell(s, 1, 2), seeCell(s, 9, -4)], [{ opcell: 1 }, { opcell: 3 }])
 
 // 6. 教科書の式が届く文
