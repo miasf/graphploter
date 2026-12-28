@@ -24,6 +24,7 @@ import { isManyLimit } from './approachPaths.ts'
 import { expansionKind } from './expansionRows.ts'
 import { isFibreRow } from './fibreRow.ts'
 import { isTaylorRow } from './taylorTerms.ts'
+import { isOpenable, isPlainTable } from './openedRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -81,6 +82,8 @@ export const VIEW_FEATURES = [
   'fibres',
   // テイラー展開の見せ方（core/src/expansion/view.rs）
   'taylor_terms',
+  // 足した番号を開いて見る（core/src/views/opened.rs）
+  'opened',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -253,6 +256,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // テイラー展開: 見せるものを選ぶ前から、誤りのときも
     case 'taylor_terms':
       return isTaylorRow(item)
+    // 番号ごとの項: 開く前から出す。数だけの表には、開けない理由を
+    case 'opened':
+      return isOpenable(item) || isPlainTable(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

@@ -26,7 +26,7 @@ use crate::views::set_of_sets::split;
 pub(crate) const NAME: &str = "matrixof";
 
 /// 番号の範囲（両端の文）
-pub(super) type Range = (String, String);
+pub(crate) type Range = (String, String);
 
 /// 2 つの番号で決めた式 `H_(ij)=式`
 #[derive(Debug, Clone)]
@@ -224,6 +224,11 @@ pub(crate) fn condition(text: &str) -> Option<(String, Range)> {
     Some((v, (lo, hi)))
 }
 
+/// 条件 `1<=i<=n` が文字 `v` の範囲なら、両端の文
+pub(crate) fn ends_of(text: &str, v: &str) -> Option<Range> {
+    condition(text).filter(|c| c.0 == v).map(|c| c.1)
+}
+
 /// 終わりに付いた範囲 `式 (i,j=1,…,3)` の、式・文字・範囲
 fn listed_range(text: &str) -> Option<(String, Vec<String>, Range)> {
     let s = Scan::new(text)?;
@@ -332,7 +337,7 @@ impl Tables {
                 continue;
             }
             if let Some((name, letters, from)) = indexed_head(s) {
-                if let ([v], true) = (letters.as_slice(), matches!(name.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v")) {
+                if let ([v], true) = (letters.as_slice(), matches!(name.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v") && !s.from(from).starts_with(super::index_rows::NAME)) {
                     out.lists.entry(name).or_insert((v.clone(), s.from(from)));
                 }
                 continue;
@@ -430,6 +435,25 @@ impl Tables {
             let (r, c) = self.matrix(&name, list.len() == 2).and_then(|m| self.sizes.get(&m)).copied().or_else(|| (name == "M" && !self.heads.contains("M")).then(|| self.only(s)).flatten().map(|m| self.sizes[&m]))?;
             (list.len() == 2).then_some(if at == 0 { r } else { c })
         })
+    }
+
+    /// 行列か、組で決めた点があるか
+    pub(super) fn known(&self) -> bool {
+        !self.sizes.is_empty() || !self.points.is_empty()
+    }
+
+    /// 行列の大きさ
+    pub(super) fn size_of(&self, name: &str) -> Option<(usize, usize)> {
+        self.sizes.get(name).copied()
+    }
+
+    /// 番号 `indices` 個で使った表の、番号ごとの個数
+    pub(super) fn shape(&self, name: &str, indices: usize) -> Option<Vec<usize>> {
+        match indices {
+            1 => self.points.get(name).map(|n| vec![*n]),
+            2 => self.matrix(name, true).and_then(|m| self.size_of(&m)).map(|(r, c)| vec![r, c]),
+            _ => None,
+        }
     }
 
     /// 成分の名前の行列: 行列の名前そのものか、大文字の行列の小文字

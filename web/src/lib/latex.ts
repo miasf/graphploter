@@ -7594,6 +7594,8 @@ function bareHead(toks: Token[], from: number): number | null {
       continue
     }
     const group = t === '(' || (t === '\\left' && toks[next + 1] === '(')
+    // ∀i,k\ A_{ik}>0: 広い空白で切れた名前が本文にも出てくるなら、積 k·A_{ik} でなく変数
+    if (head !== null && toks.slice(end, next).some((x) => /^(?:\\[ ;]|\\q?quad|~)$/.test(x)) && toks.slice(next).join('\n').split('\n').includes(name)) return end
     // ∀x,y (x<y ⇒ …): 文を包む括弧の前の y は、積でなく変数（文書 33 の TS2）
     if (group && head !== null && bracketSpan(toks, next)?.inner.some((x) => COMPARISONS[x] || STATEMENT_SIGNS.has(x) || QUANTIFIERS.has(x))) return end
     if (t === ':' || t === '\\colon' || QUANTIFIERS.has(t) || group) {

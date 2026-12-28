@@ -117,6 +117,7 @@ import { SAMPLES as MAPPINGS } from './mappings.ts'
 import { SAMPLES as FIBRES } from './fibres.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './unbounded.ts'
+import { SAMPLES as OPENED } from './opened.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -180,7 +181,9 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   // 線型代数の続き（文書 37 の LN9）
   LINEAR_REST,
   // 特異点のほどき・絡み目
-  SINGULAR, SIGHT]
+  SINGULAR, SIGHT,
+  // 足した番号を開いて見る
+  OPENED]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
