@@ -2129,6 +2129,9 @@ fn find_jumps_with(
         tb: f64,
         fa: C,
         fb: C,
+        /// fa・fb の高さ（回ごとに求め直さない）
+        ha: f64,
+        hb: f64,
         first: f64,
         /// 1 回目の二分の中点が、両端の平均に近かった
         smooth: bool,
@@ -2148,6 +2151,8 @@ fn find_jumps_with(
                 tb: 1.0,
                 fa: vals[k],
                 fb: vals[k1],
+                ha: height(vals[k]),
+                hb: height(vals[k1]),
                 first: d,
                 smooth: false,
             });
@@ -2162,7 +2167,7 @@ fn find_jumps_with(
         // 段差のある辺は、二分しても差が縮まないので残る。差が有限でない（片側が定義されない）辺も、
         // 最後の判定で外れるので、ここで外してよい
         if early_exit && round == EARLY_ROUND {
-            cands.retain(|c| (height(c.fb) - height(c.fa)).abs() >= EARLY_KEEP * c.first);
+            cands.retain(|c| (c.hb - c.ha).abs() >= EARLY_KEEP * c.first);
             mu.truncate(cands.len());
             mv.truncate(cands.len());
             out.truncate(cands.len());
@@ -2173,10 +2178,11 @@ fn find_jumps_with(
             *b = vs[c.k0] + (vs[c.k1] - vs[c.k0]) * t;
         }
         prog.eval_batch(&[&mu, &mv], &mut out);
-        let mut keep = vec![true; cands.len()];
-        for ((c, &z), keep) in cands.iter_mut().zip(&out).zip(keep.iter_mut()) {
+        let mut values = out.iter();
+        cands.retain_mut(|c| {
+            let z = *values.next().unwrap();
             let t = 0.5 * (c.ta + c.tb);
-            let (ha, hb, hm) = (height(c.fa), height(c.fb), height(z));
+            let (ha, hb, hm) = (c.ha, c.hb, height(z));
             // 1 回目と 2 回目の二分の直後: どちらでも中点が両端の平均に近い辺は、なめらかな斜面なので外す。
             // 辺の中で値が飛んでいれば、飛ぶ所を含む区間の中点はどちらかの端の値に近く、平均とのずれは差の約半分になる
             // （なめらかな斜面なら、ずっと小さい）。1 回目だけで決めないのは、段差が 2 つ入った辺（段差の線の交わる所を
@@ -2188,37 +2194,30 @@ fn find_jumps_with(
                     // 点ごとの極限（文書 2 の X7）を含む重い式は、1 回目でなめらかなら外す（段差が 2 つ入った辺を見落とすことがあるが、
                     // なめらかな斜面の辺ごとの 2 回目の計算（1 点ごとに極限を求める）を省く）
                     if quick && smooth {
-                        *keep = false;
-                        continue;
+                        return false;
                     }
                 } else if smooth && c.smooth {
-                    *keep = false;
-                    continue;
+                    return false;
                 }
             }
             // 差の大きいほうの半分に狭める（真ん中が定義されなければ、始点の側に寄せる）
             if !hm.is_finite() || (hm - ha).abs() >= (hb - hm).abs() {
-                c.tb = t;
-                c.fb = z;
+                (c.tb, c.fb, c.hb) = (t, z, hm);
             } else {
-                c.ta = t;
-                c.fa = z;
+                (c.ta, c.fa, c.ha) = (t, z, hm);
             }
-        }
-        if keep.contains(&false) {
-            let mut it = keep.iter();
-            cands.retain(|_| *it.next().unwrap());
-            mu.truncate(cands.len());
-            mv.truncate(cands.len());
-            out.truncate(cands.len());
-        }
+            true
+        });
+        mu.truncate(cands.len());
+        mv.truncate(cands.len());
+        out.truncate(cands.len());
     }
     // 差の大きい段差（極かもしれない）は、さらに二分して、極のすぐそばまで狭める。細い極（nPr(x, y) の x = −8 など）は、
     // 12 回の二分（辺の 1/4096）では極の手前で止まり、そこで切ると壁が上下の端まで届かない
     {
         let big: Vec<usize> = (0..cands.len())
             .filter(|&k| {
-                let d = (height(cands[k].fb) - height(cands[k].fa)).abs();
+                let d = (cands[k].hb - cands[k].ha).abs();
                 d.is_finite() && d > POLE_JUMP * threshold
             })
             .collect();
@@ -2251,13 +2250,11 @@ fn find_jumps_with(
                 for (q, &k) in big.iter().enumerate() {
                     let c = &mut cands[k];
                     let t = 0.5 * (c.ta + c.tb);
-                    let (ha, hb, hm) = (height(c.fa), height(c.fb), height(out[q]));
+                    let (ha, hb, hm) = (c.ha, c.hb, height(out[q]));
                     if !hm.is_finite() || (hm - ha).abs() >= (hb - hm).abs() {
-                        c.tb = t;
-                        c.fb = out[q];
+                        (c.tb, c.fb, c.hb) = (t, out[q], hm);
                     } else {
-                        c.ta = t;
-                        c.fa = out[q];
+                        (c.ta, c.fa, c.ha) = (t, out[q], hm);
                     }
                 }
             }
@@ -2269,13 +2266,13 @@ fn find_jumps_with(
     // （段差の線の交わる所を辺が斜めに通ると、1 本の辺に段差が 2 つ入る。見つかるのはそのうちの 1 つだけ）
     let mut rest: Vec<(usize, f64, f64, f64, f64)> = Vec::new(); // (jumps の鍵, t0, t1, h0, h1)。t0 = 0 なら始点の側
     for c in cands {
-        let d = (height(c.fb) - height(c.fa)).abs();
+        let d = (c.hb - c.ha).abs();
         // 区間を 1/4096 にしても差が 0.3 倍より多く残っていれば、値が飛んでいる（なめらかなら 1/4096 ほどになる）。
         // 半分より小さくてもよいのは、1 本の辺に段差が 2 つ入ると、残るのはそのうちの 1 つ（差の約半分）だから。
         // どちらかの側が定義されない所は段差とはみなさない
         if d.is_finite() && d > EARLY_KEEP * c.first {
             let (h0, h1) = (hs[c.k0], hs[c.k1]);
-            let (ha, hb) = (height(c.fa), height(c.fb));
+            let (ha, hb) = (c.ha, c.hb);
             let side = if (ha - h0).abs() >= (h1 - hb).abs() { (0.0, c.ta, h0, ha) } else { (c.tb, 1.0, hb, h1) };
             if (side.3 - side.2).abs() > threshold {
                 rest.push((c.id, side.0, side.1, side.2, side.3));
