@@ -627,7 +627,7 @@ fn picture(row: &Row, out: &mut Scene, points: &[Vec<f64>], broken: bool, (i, j)
     if points[0].len() == 2 || !row.flat {
         let middle: Vec<f64> = (0..start.len()).map(|k| points.iter().map(|p| p[k]).sum::<f64>() / points.len() as f64).collect();
         if show == Show::Term && n >= 2 {
-            out.labels.push(Label { at: place(&middle), text: format!("面積 {}", even(area).trim()), role: Role::Result });
+            out.labels.push(Label { at: place(&middle), text: format!("面積 {}", even(area).trim()), role: Role::Main });
         }
     }
 

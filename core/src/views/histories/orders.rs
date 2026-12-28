@@ -54,7 +54,7 @@ fn power(row: &Row) -> Option<Kind> {
             (m, identity(m).iter().zip(&v).map(|(i, v)| i - v).collect())
         }
         // 項が M^n: 0・1 番目から決めて、2〜4 番目で確かめる
-        Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && matches!(args[0], Expr::Num(v) if v == 0.0) && args[1].infinity_sign() == Some(1) => {
+        Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && crate::views::matrix_language::may_be_matrix(body) && matches!(args[0], Expr::Num(v) if v == 0.0) && args[1].infinity_sign() == Some(1) => {
             let at = |k: f64| matrix(&body.substitute(&|n| (n == var).then_some(Expr::Num(k))), row);
             let ((m, first), (_, a)) = (at(0.0)?, at(1.0)?);
             let size = |a: &[f64]| a.iter().fold(1.0f64, |s, v| s.max(v.abs()));
@@ -250,7 +250,7 @@ fn series(row: &Row, out: &mut Scene, m: usize, a: &[f64], told: &Told, n: usize
     let chosen: Vec<Vec<f64>> = (0..=n).filter_map(pick).collect();
     if let Some(w) = &whole {
         for p in moved(m, w, None) {
-            out.arrows.push(Arrow { role: Role::Aux, tone: 0, from: [0.0; 3], to: p, tag: "逆行列".into() });
+            out.arrows.push(Arrow { role: Role::Aux, tone: 0, from: [0.0; 3], to: p, tag: String::new() });
         }
         out.point(Layer::new(Role::Result, &moved(m, w, None)).named("(I − M)⁻¹ の行き先"));
     }

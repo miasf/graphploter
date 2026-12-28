@@ -266,11 +266,11 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
         Some(k) => format!("遠くでいちばん大きい項は {}", title(k)),
         None => "8 次までの項は、丸めの範囲で全部 0".into(),
     });
-    out.note(format!("足すほど元の値に近づくのは、中心から r > {} だけ（電荷のある半径の外）。円の中は範囲の外で、項を足しても元の値に近づくとは言えません", even(radius).trim()));
+    out.note(format!("足すほど元の値に近づくのは、中心から r > {}（電荷のある半径の外）だけ。円の中は範囲の外", even(radius).trim()));
     let bound = c.rest(far, n).map_or("0".into(), even);
     out.note(match edge {
-        Some(v) => format!("外の r ≥ {}: 図の格子の点の中の最大の差 {}（格子で見た数）。この外の全部の点での上限は {bound}（式で証明できる値）", even(far).trim(), even(v)),
-        None => format!("外の r ≥ {} は図の中にありません。この外の全部の点での上限は {bound}（式で証明できる値）", even(far).trim()),
+        Some(v) => format!("r ≥ {} での差: 図の格子で見た最大 {}（格子で見た数）、全部の点での上限 {bound}（証明できる値）", even(far).trim(), even(v)),
+        None => format!("r ≥ {} での差: 図の中に点がありません、全部の点での上限 {bound}（証明できる値）", even(far).trim()),
     });
     if radius > 0.0 {
         // 向きを 1 つに決めた 2 点で、次数ごとの差
@@ -279,7 +279,7 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
             let x = [r * turn.cos(), r * turn.sin(), 0.0];
             (c.terms(x, n).iter().sum::<f64>() - c.value(x)).abs()
         };
-        out.note(format!("{}までの和と元の値の差: 外の 1 点（r = {}）で {}、中の 1 点（r = {}）で {}", title(n), even(far).trim(), even(gap(far, n)), even(near).trim(), even(gap(near, n))));
+        out.note(format!("{}までの差: 外の 1 点（r = {}）で {}、中の 1 点（r = {}）で {}", title(n), even(far).trim(), even(gap(far, n)), even(near).trim(), even(gap(near, n))));
         let top = n.max(12);
         let ys = |r: f64| (0..=top).map(|k| gap(r, k)).map(|v| if v > 0.0 { v } else { f64::NAN }).collect::<Vec<_>>();
         out.graphs.push(MiniSeries {
@@ -295,7 +295,7 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
     Ok(Some(out))
 }
 
-/// 色・高さの範囲（4 つの見方で同じ。元の値の、大きすぎる所を除いた範囲）
+/// 色の範囲（4 つの見方で同じ。元の値の、大きすぎる所を除いた大きさ。項と差は負にもなるので、0 をいつも真ん中に）
 fn range(mut v: Vec<f64>) -> (f64, f64) {
     v.retain(|v| v.is_finite());
     if v.is_empty() {
@@ -304,11 +304,8 @@ fn range(mut v: Vec<f64>) -> (f64, f64) {
     v.sort_by(f64::total_cmp);
     let at = |p: f64| v[((v.len() - 1) as f64 * p).round() as usize];
     let (lo, hi) = (at(0.02), at(0.98));
-    if lo < 0.0 && hi > 0.0 {
-        let m = hi.max(-lo);
-        return (-m, m);
-    }
-    if hi > lo { (lo, hi) } else { (lo - 1.0, hi + 1.0) }
+    let m = hi.abs().max(lo.abs());
+    if m > 0.0 { (-m, m) } else { (-1.0, 1.0) }
 }
 
 /// 平面の図。図の中の、外の側の格子の点の最大の差
