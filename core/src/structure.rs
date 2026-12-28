@@ -18,10 +18,12 @@ use crate::expand::{mark_def_line, pretty_name};
 use crate::scene::{Act, Action, Scene};
 use crate::views::{split_args, written, Row};
 
+pub(crate) mod axiom_rows;
 pub(crate) mod clauses;
 pub(crate) mod draw;
 pub(crate) mod laws;
 pub(crate) mod maps;
+pub(crate) mod matrices;
 pub(crate) mod models;
 pub(crate) mod named;
 pub(crate) mod portrait;
@@ -123,6 +125,12 @@ fn is_ring(s: &Source, o: &Opened) -> bool {
 pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
     let source = crate::algebra::world().source(k)?;
     let s = &*source;
+    // 行列を条件で書いた集合は、数の集合と取り違えない
+    if let Some(c) = s.carrier.as_ref().filter(|c| !matches!(c.form, Form::Listed(_)) && matrices::size(&c.text).is_none()) {
+        if c.text.contains('⟦') || crate::algebra::world().value(&c.text).is_some_and(|v| v.contains('⟦')) {
+            return Err("行列を条件で書いた集合の台は、まだ調べられません（行列を書き並べるか、M_2(ℝ)・GL_2(ℝ) と書いてください）".into());
+        }
+    }
     // ⚙「図」の「描かない」: 法則の答えだけ
     let quiet = Row { draw: row.draw && row.settings.text("draw") != Some("none"), ..*row };
     let row = if s.shape == Shape::Algebra { row } else { &quiet };
@@ -176,13 +184,17 @@ fn holds(found: &[Found], names: &[&str]) -> bool {
 }
 
 /// 名前の無い行の、見せる名前 (ℝ, ⋆)
-fn nameless_text(s: &Source) -> String {
+pub(crate) fn nameless_text(s: &Source) -> String {
     let set = s.carrier.as_ref().map_or(String::new(), |c| solved::set_shown(&c.text));
     let named = |r: Role| match s.ops.get(&r) {
         Some(crate::algebra::OpDef::Name(n)) => Some(crate::expand::screen_name(n)),
         _ => None,
     };
-    let sign = |r: Role| named(r).or_else(|| s.ops.get(&r).map(|_| crate::operations::shown(&if r == Role::And { crate::algebra::eval::single_sign(s) } else { '·' }.to_string())));
+    let second = || match s.ops.get(&Role::Or) {
+        Some(OpDef::Sign(c)) if *c != '*' => *c,
+        _ => '·',
+    };
+    let sign = |r: Role| named(r).or_else(|| s.ops.get(&r).map(|_| crate::operations::shown(&if r == Role::And { crate::algebra::eval::single_sign(s) } else { second() }.to_string())));
     format!("({})", [Some(set), sign(Role::And), sign(Role::Or)].into_iter().flatten().collect::<Vec<_>>().join(", "))
 }
 
@@ -215,6 +227,9 @@ fn single(row: &Row, k: &str, s: &Source, name: &str, o: Opened) -> Result<Scene
     // 書いたままの ℤ/nℤ には、言うことが無い
     if what != "構造" && s.modulus.is_none() {
         named::note(&o).into_iter().for_each(|n| out.note(n));
+    }
+    if s.unclear {
+        out.note(format!("台は 2 つの数の集合 {{{}}} と読みました。開区間なら、{} の代わりに区間をそのまま書いてください", (0..o.n as u32).map(|a| o.a.text(a)).collect::<Vec<_>>().join(", "), s.carrier.as_ref().map_or("名前", |c| c.text.as_str())));
     }
     if row.draw {
         draw::operations(row, &mut out, &o, &[sign], &found);

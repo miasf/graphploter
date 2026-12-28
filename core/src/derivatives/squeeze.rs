@@ -222,7 +222,7 @@ impl Near<'_, '_> {
     /// 場合分けを、点を除いた近くの枝に
     fn opened(&self, body: &Expr, put: &dyn Fn(&Expr) -> Option<Term>) -> Option<Expr> {
         let failed = std::cell::Cell::new(false);
-        let out = body.rewrite(&|e| {
+        let out = super::point::conditions(body).rewrite(&|e| {
             let Expr::Op { op, args } = e else { return None };
             if op != "cases" {
                 return None;
