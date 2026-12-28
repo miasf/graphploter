@@ -167,6 +167,37 @@ struct Number {
 const HUGE: &str = "途中の数が大きすぎて、計算できません";
 pub(crate) const CLOSE: &str = "左右の差は 10⁻⁹ より小さい。等しいかは確かめていません";
 
+/// 数・文字の四則と整数乗の大小だけでできた、実数を動く ∃・∀ か
+fn plain_reals(f: &Formula) -> bool {
+    fn plain(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) => true,
+            Expr::Neg(a) => plain(a),
+            Expr::Bin(BinOp::Pow, a, k) => plain(a) && matches!(**k, Expr::Num(k) if k.fract() == 0.0 && (0.0..=4.0).contains(&k)),
+            Expr::Bin(BinOp::Div, a, b) => plain(a) && matches!(**b, Expr::Num(b) if b != 0.0),
+            Expr::Bin(_, a, b) => plain(a) && plain(b),
+            _ => false,
+        }
+    }
+    match f {
+        Formula::True | Formula::False => true,
+        Formula::Chain(c) => c.exprs.iter().all(plain),
+        Formula::Ne(a, b) => plain(a) && plain(b),
+        Formula::Not(a) => plain_reals(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().all(plain_reals),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => plain_reals(a) && plain_reals(b),
+        Formula::Quant { range, body, .. } => {
+            let real = match range.as_deref() {
+                None | Some(SetE::Numbers('ℝ')) => true,
+                Some(SetE::Interval { lo, hi, .. }) => [lo, hi].into_iter().all(|e| e.infinity_sign().is_some() || plain(e)),
+                _ => false,
+            };
+            real && plain_reals(body)
+        }
+        _ => false,
+    }
+}
+
 /// 途中の値が倍精度の範囲を超える（大きすぎて ∞・小さすぎて 0 になる）式か。0 で割るなど、値の無い式は [`Judge::has_value`] が見る
 fn passes_limits(e: &Expr, params: &Params) -> bool {
     let found = Cell::new(false);
@@ -796,6 +827,12 @@ impl Judge<'_> {
         // 複素数を動く ∃・∀ は、実部と虚部に直してから来る（views/complex_sets/region.rs）。直せずに残ったものを、実数だけで調べない
         if matches!(f, Formula::Quant { range: Some(r), .. } if crate::views::complex_sets::is_complex(r)) {
             return Ok(Answer::Unsure("複素数を動く ∃・∀ の条件を、実部と虚部の式に直せません".into()));
+        }
+        // 四則だけの実数の条件は、先に分数のまま消す（前は ∃s (s < 1−2y ∧ s > y) の y = 1/3 で、端を小数で比べて「ある」と答えた。検算 qa6）
+        if plain_reals(f) {
+            if let Some(b) = crate::judge::truth(f, self.params) {
+                return Ok(Answer::of(b));
+            }
         }
         // 終わりの無い番号で、条件が 1 つの向きに変わる（近づく）もの・漸化式の段（文書 26 の SN17）
         if let Some(a) = self.along(f, depth) {

@@ -18,6 +18,10 @@ const MOST_LISTED: usize = 512;
 pub(crate) fn listed(op: &str, args: &[Expr], params: &crate::eval::Params) -> Option<Expr> {
     let [Expr::Cond(f)] = args else { return None };
     let Formula::Set(SetE::Builder { point, cond }) = &**f else { return None };
+    let pick = if matches!(op, "supof" | "maxof") { Func::Max } else { Func::Min };
+    if let Some(terms) = super::index_extremes::terms(point, cond, params, MOST_LISTED) {
+        return chosen(pick, terms);
+    }
     let Formula::In(Expr::Var(k), base) = &**cond else { return None };
     // 外の番号の付いた項だけ（$\max\{x\mid x\in S\}$ は、集合の最大の道）
     if !k.ends_with('′') || *point == Expr::Var(k.clone()) {
@@ -27,8 +31,11 @@ pub(crate) fn listed(op: &str, args: &[Expr], params: &crate::eval::Params) -> O
     if items.is_empty() || items.len() > MOST_LISTED || items.iter().any(|p| p.len() != 1) {
         return None;
     }
-    let pick = if matches!(op, "supof" | "maxof") { Func::Max } else { Func::Min };
-    let mut terms: Vec<Expr> = items.iter().map(|p| point.substitute(&|n: &str| (n == k).then(|| Expr::Num(p[0])))).collect();
+    chosen(pick, items.iter().map(|p| point.substitute(&|n: &str| (n == k).then(|| Expr::Num(p[0])))).collect())
+}
+
+/// 並べた項の最大・最小の式
+fn chosen(pick: Func, mut terms: Vec<Expr>) -> Option<Expr> {
     // 2 つずつ組にして、入れ子を浅く
     while terms.len() > 1 {
         let mut next = Vec::with_capacity(terms.len().div_ceil(2));
@@ -153,7 +160,7 @@ impl Expander<'_> {
         let mut free = Vec::new();
         args.iter().for_each(|a| a.collect_vars(&mut free));
         let given = |v: &String| ["t", "u", "v"].contains(&v.trim_end_matches(|c: char| c.is_ascii_digit())) && !self.params.contains_key(v);
-        if free.iter().any(given) {
+        if free.iter().any(given) || super::index_extremes::listing(args) {
             if let Some(e) = spread(self) {
                 return Ok(Val::S(e));
             }

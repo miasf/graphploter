@@ -1449,6 +1449,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | 場所 | コマンド | 内容 |
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
+| `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
 | `web/` | `npm run check` | 画面側の型チェック |
@@ -4561,6 +4562,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     $f(x)=x^2$、$A=\{x\mid -1\le x\le 2\}$ なら `f[A]` は数直線の $[0, 4]$（写像の像は像集合 $\{f(t)\mid t\in A\}$ と同じ道で描く）、`y\in f[A]` は $0 \le y \le 4$
     （$\exists x\in A\,(f(x)=y)$。$A$ が閉区間なら中間値の定理で正確）。$B=\{y\mid 1\le y\le 4\}$ なら `f^{-1}[B]` は $[-2,-1]\cup[1,2]$、
     `x\in f^{-1}[B]` は $f(x)\in B$。角括弧の中の `\{1\}` は要素が 1 つでも集合（`f^{-1}[\{1\}]` は $x = \pm1$）。定義の行 `D=f[A]` は集合の定義
+    像についての等式（検算 qa6。`core/src/textbook/set_statements.rs`）: $f$ と $A$ を決めた後の `f(A)=\left[4,7\right)`・`f^{-1}(B)=\left(0,1\right]`・`f(A)=\{5\}` は、新しい定義でなく真偽を答える。`\sup f(A)`・`\left|f^{-1}(B)\cap A\right|` も書ける。
+    $f(x)=\lvert x\rvert$ の $f(A)$ は像（$\lvert A\rvert$ ではない）。関係の `R=R^{-1}`・`R\circ R=R` は両向きの包含で調べ、`\left|R\circ R\right|` は組を数える
   - 値が組の関数の呼び出しの所属: $F(x,y)=(x^2-y^2,2xy)$、$B$ が単位円板なら `F(x,y)\in B` は単位円板（関数の定義でも矢印の形でも）。平面の写像の像 `F[B]` も描ける
   - 今のまま: 関数の合成 `h=f\circ g`・`(f\circ g)(x)`、逆関数 `y=f^{-1}(x)`、累乗 `x^{-1}`（中身が集合でなければ集合の行と読まない）
   **写像の宣言**（文書 42 の ST3。`core/src/views/mappings.rs`。サンプルは「写像の行き先と数え上げ」。キーは「集合」の頁の f:A→B の長押し）:
@@ -4837,6 +4840,10 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - 条件を下に書いた上限・最大（文書 33 の TI4）: `\sup_{\|v\|=1}\|Av\|`・`\max_{x^2+y^2=1}xy`・`\sup_{v\ne0}\frac{\|Av\|}{\|v\|}` は、定義どおり $\sup\{E\mid\text{条件}\}$ と読む。
     動かす文字は条件から決まり（定義のある名前は動かさない）、ベクトルの成分の数は掛ける行列か `v\in\mathbb{R}^2` から決まる。文の判定で決まらないときは、向きを細かく分けて探して詰めた近似の値で、そう注が付く（成分 3 個まで）
   - 範囲を書かない `\forall x,`・`\exists y,`（文書 33 の TI14）は実数、$i,\dots,n$ は整数を動かすと読む
+  - **番号の条件を下に書いた最大・最小**（検算 qa6。`core/src/value_logic/index_extremes.rs`）: `\max_{1\le i<j\le n}\left|a_i-a_j\right|`・`\min_{\substack{1\le a,b\le4\\a\mid b}}\frac ab` $=\frac14$ は、Σ と同じく整数の番号を並べて選ぶ。
+    整数と読むのは、動く文字が全部 $i$〜$n$・$N$ のときと、条件に割り切る・合同・最大公約数・最小公倍数・素数があるとき。ほかの文字（$\max_{x+y=1}xy=\frac14$・$\max_{a+b=7}ab=\frac{49}4$）は実数のまま。下の 2 行の条件 `\substack` は $\max$・$\min$・$\sup$・$\inf$ でも書ける
+  - **整数 1 つの条件は、余りの周期で残らず調べる**（検算 qa6。`core/src/judge/residues.rs`）: $\forall n\in\mathbb N\ (13\mid27^n-1)$・$\forall n\in\mathbb Z\ (13\mid n\land5\mid n\Leftrightarrow65\mid n)$・$\min\{x\in\mathbb N\mid40\mid x\land29\mid x\}=1160$。
+    余り・割り切る・$a^n\bmod m$・$(-1)^n$・$\lfloor n/c\rfloor\bmod m$ と多項式・分数式の大小を、∧・∨・¬・⇒・⇔ でつないだ条件。偽なら反例の $n$ も言う。合同でない `a\not\equiv b\pmod n` も書ける
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`

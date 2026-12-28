@@ -167,8 +167,11 @@ impl Expander<'_> {
                 let mut defs = (*base).clone();
                 defs.lists.insert(j.clone(), SetE::Finite(items));
                 let previous = CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)));
+                // 前の部分集合の max J を、名前だけ見て使い回さない（検算 qa6: Σ_{J ≠ ∅} max J が 2ⁿ − 1 になった）
+                crate::relation::order::clear();
                 let t = self.scalar(&card(k));
                 CURRENT.with(|c| *c.borrow_mut() = previous);
+                crate::relation::order::clear();
                 terms.push(t?);
             }
         }

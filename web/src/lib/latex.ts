@@ -7314,7 +7314,9 @@ const COMPARISONS: Record<string, '>' | '≥' | '<' | '≤' | '≠'> = {
 function subjectNames(clause: Token[], relation: (t: Token) => boolean): string[] {
   const at = clause.indexOf('\\in')
   const sides = splitTop(at < 0 ? clause : clause.slice(0, at), relation)
-  const side = sides.length > 2 ? sides.slice(1, -1).flat() : sides[0]
+  // 数から書いた 1\le j・0<t は、右が主語
+  const plain = (s: Token[]) => !s.some((t) => /^[A-Za-z]$/.test(t) || (t.startsWith('\\') && isNameCommand(t.slice(1))))
+  const side = sides.length > 2 ? sides.slice(1, -1).flat() : sides.length === 2 && at < 0 && plain(sides[0]) ? sides[1] : sides[0]
   const out: string[] = []
   const groupEnd = (k: number) => {
     if (side[k] !== '{') return k + 1
@@ -7327,6 +7329,15 @@ function subjectNames(clause: Token[], relation: (t: Token) => boolean): string[
   }
   for (let k = 0; k < side.length; ) {
     const t = side[k]
+    // 関数の名前 mod(…)（合同式から）・\operatorname{lcm} の字は、動く名前ではない
+    if (side.slice(k, k + 4).join('') === 'mod(') {
+      k += 3
+      continue
+    }
+    if (t === '\\operatorname' && side[k + 1] === '{') {
+      k = groupEnd(k + 1)
+      continue
+    }
     const letter = /^[A-Za-z]$/.test(t) || (t.startsWith('\\') && t !== '\\pi' && isNameCommand(t.slice(1)))
     if (!letter) {
       const script = t === '_' || (t === '^' && ['T', '\\top', '\\mathsf', '\\mathrm'].includes(side[k + 1] === '{' ? side[k + 2] : side[k + 1]))
@@ -7997,25 +8008,29 @@ function isWholeRange(sub: Token[], integral: boolean): boolean {
   return /^[[(]$/.test(inner[0] ?? '') && /^[\])]$/.test(inner.at(-1) ?? '') && inner.includes(',')
 }
 
+/** 下に 2 行の条件を書ける、最大・最小の記号 */
+const EXTREMES = new Set(['\\max', '\\min', '\\sup', '\\inf'])
+
 /**
  * 積分・和の記号の下付き・上付きを、1 つの書き方にそろえる（2026-12-24 の利用者の頼み。範囲は下付きだけでも決められる）
  * - 範囲を下に書いて、上の枠が空のまま（`\int_{D}^{}`・`\int_{0\le x\le1}^{\placeholder{}}`・`\sum_{k\in A}^{}`）→ 上付きを除く。
  *   数や `n=1` だけの下付きは、上の端の書き忘れなので、そのまま（誤りになる）
  * - 変数の名前つきの端 `\int_{x=0}^{1}`・`\int_{x=0}^{x=1}` → `\int_{0}^{1}`（積分する変数と同じ名前のときだけ）
- * - 積分の下の 2 行の条件 `\iint_{\substack{A\\B}}` → `A, B`（Σ の下と同じ読み）
+ * - 積分の下の 2 行の条件 `\iint_{\substack{A\\B}}` → `A, B`（Σ の下と同じ読み。`\max`・`\min`・`\sup`・`\inf` の下も）
  */
 function rangeScripts(toks: Token[]): Token[] {
-  if (!toks.some((t) => INTEGRALS.has(t) || UNDER_RANGE_OPERATORS.has(t))) return toks
+  if (!toks.some((t) => INTEGRALS.has(t) || UNDER_RANGE_OPERATORS.has(t) || EXTREMES.has(t))) return toks
   // 右から直すと、入れ子の内側の積分が先に決まる
   let out = toks
   for (let i = toks.length - 1; i >= 0; i--) {
     const integral = INTEGRALS.has(out[i])
-    if (!integral && !UNDER_RANGE_OPERATORS.has(out[i])) continue
+    const extreme = EXTREMES.has(out[i])
+    if (!integral && !extreme && !UNDER_RANGE_OPERATORS.has(out[i])) continue
     const { sub, sup, k } = limitsAt(out, i)
     if (sub === null) continue
     let lower = sub
     let upper = sup
-    if (integral && lower[0] === '\\substack' && lower[1] === '{' && lower.at(-1) === '}') lower = lower.slice(2, -1).map((t) => (t === '\\\\' ? ',' : t))
+    if ((integral || extreme) && lower[0] === '\\substack' && lower[1] === '{' && lower.at(-1) === '}') lower = lower.slice(2, -1).map((t) => (t === '\\\\' ? ',' : t))
     if (upper !== null && isBlankScript(upper) && !isBlankScript(lower) && isWholeRange(lower, integral)) upper = null
     if (integral && upper !== null && /^[A-Za-z]$|^\\[a-z]+$/.test(lower[0] ?? '') && lower[1] === '=' && lower.length > 2) {
       let vars: string[] = []
@@ -13787,9 +13802,13 @@ function pmodItems(toks: Token[]): Token[] {
     }
     if (eq < 0 || n.length === 0) return toks
     // 桁をそろえる & は ≡ の前に書く
-    const a = toks.slice(start, eq).filter((t) => t !== '&')
+    let a = toks.slice(start, eq).filter((t) => t !== '&')
+    // 否定の付いた合同式（合同でない）は、割った余りが 0 でない
+    while (SPACES.has(a.at(-1) ?? '')) a = a.slice(0, -1)
+    const denied = a.at(-1) === '\\not'
+    if (denied) a = a.slice(0, -1)
     const b = toks.slice(eq + 1, p)
-    toks = [...toks.slice(0, start), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', '=', '0', ...toks.slice(end)]
+    toks = [...toks.slice(0, start), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', denied ? '\\ne' : '=', '0', ...toks.slice(end)]
     p = toks.indexOf('\\pmod')
   }
   return toks

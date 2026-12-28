@@ -3618,6 +3618,23 @@ pub(crate) enum IndexSet {
     Below { to: Option<i64> },
 }
 
+/// 名前を付けた有限集合の上の番号 `j∈S` で、S の条件が込み入って場合に分けられないものは、要素を並べた集合に（検算 qa6）
+fn listed_index(cond: crate::parser::Formula, names: &[String], params: &Params) -> crate::parser::Formula {
+    use crate::parser::{Formula, SetE};
+    let Formula::In(Expr::Var(v), s @ SetE::Named(n)) = &cond else { return cond };
+    // ∪・∩・∖ で作った集合は、条件に直すと「または」が増えるので、いつも要素を並べてみる
+    let worked = matches!(set_def(n), Some(SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..)));
+    if !worked && crate::logic::clauses(&cond, names, &|n: &str| set_def(n)).is_ok() {
+        return cond;
+    }
+    let whole = |p: &Vec<f64>| matches!(p.as_slice(), [x] if x.fract() == 0.0);
+    match crate::claim::finite_points(s, params).filter(|p| p.iter().all(whole)) {
+        Some(p) if p.is_empty() => Formula::In(Expr::Var(v.clone()), SetE::Empty),
+        Some(p) => Formula::In(Expr::Var(v.clone()), SetE::Finite(p.into_iter().map(|x| Expr::Num(x[0])).collect())),
+        None => cond,
+    }
+}
+
 /// 集合の上の Σ・Π（`@sumset(n; 条件)`）の添字の名前と集合（厳密値の道から使う。p の慣習の読み方の文も残す）
 pub(crate) fn index_set(sum: bool, vars: &Expr, cond: &crate::parser::Formula, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
     index_set_for(sum, vars, cond, None, params)
@@ -3628,7 +3645,7 @@ pub(crate) fn index_set_for(sum: bool, vars: &Expr, cond: &crate::parser::Formul
     let defs = current();
     let mut x = Expander::new(&defs, params);
     let names = Expander::index_vars(vars)?;
-    let cond = index_condition(if sum { "Σ" } else { "Π" }, &names, cond)?;
+    let cond = listed_index(index_condition(if sum { "Σ" } else { "Π" }, &names, cond)?, &names, params);
     let set = match x.unbounded_set(&names, &cond)? {
         IndexSet::Values(_) => IndexSet::Values(match body {
             Some(body) => x.enumerate_open(&names, &cond, body, sum)?,
@@ -5920,7 +5937,7 @@ impl<'a> Expander<'a> {
                 return Ok(e);
             }
         }
-        let cond = index_condition(sym, &names, cond)?;
+        let cond = listed_index(index_condition(sym, &names, cond)?, &names, self.params);
         let shared = if let [v] = names.as_slice() { same_range(v, &cond, body) } else { None };
         let body = shared.as_ref().unwrap_or(body);
         // 上の端の無い集合（文書 19 の EL14・D23）: k ≥ a（と mod(k, q) = r）は Σ・Π の ∞、素数全体は篩と残りの見積もり

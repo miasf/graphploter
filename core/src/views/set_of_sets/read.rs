@@ -111,6 +111,44 @@ pub(super) enum Slot {
     Image(super::perms::Perm, Box<Number>),
     /// 置換の符号
     Sign(super::perms::Perm),
+    /// 有限集合の元を動く和・積・最大・最小 $\sum_{a\in A}a$・$\max A$
+    Over(Fold, String, Node, Box<Number>),
+}
+
+/// [`Slot::Over`] のまとめ方
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Fold {
+    Sum,
+    Product,
+    Max,
+    Min,
+}
+
+/// [`Slot::Over`] に読む書き方の頭
+const FOLDS: [(&str, Fold); 6] = [("@sumset(", Fold::Sum), ("@prodset(", Fold::Product), ("@maxof(", Fold::Max), ("@supof(", Fold::Max), ("@minof(", Fold::Min), ("@infof(", Fold::Min)];
+
+/// 動く集合 `A` の元をまとめる式 `@sumset(a; a∈A) a^(2)`・`@maxof(A)` の、初めの 1 つ: （始まり・終わり・まとめ方・文字・集合の文・中身の文）。
+/// 集合が、動く文字を使わない式なら読まない（ふつうの数の式のまま）
+fn folded(s: &str, scope: &[String]) -> Option<(usize, usize, Fold, String, String, String)> {
+    let (at, (head, fold)) = FOLDS.iter().filter_map(|h| Some((s.find(h.0)?, *h))).min_by_key(|h| h.0)?;
+    let open = at + head.len() - 1;
+    let end = open + matching(&s[open..])?;
+    let inner = &s[open + 1..end];
+    if matches!(fold, Fold::Max | Fold::Min) {
+        return mentions(inner, scope).then(|| (at, end + 1, fold, "a".into(), inner.trim().into(), "a".into()));
+    }
+    let (v, cond) = inner.split_once(';')?;
+    let (w, set) = cond.split_once('∈')?;
+    let v = name_of(v).filter(|v| name_of(w).as_ref() == Some(v))?;
+    if !mentions(set, scope) || !outside(set, |c| ",∧∨".contains(c)).is_empty() {
+        return None;
+    }
+    // 中身は、次の + − の手前まで（Σ の項の読み方と同じ）
+    let rest = &s[end + 1..];
+    let first = rest.len() - rest.trim_start().len();
+    let stop = outside(rest, |c| matches!(c, '+' | '-')).into_iter().map(|p| p.0).find(|k| *k > first).unwrap_or(rest.len());
+    let body = rest[..stop].trim();
+    (!body.is_empty()).then(|| (at, end + 1 + stop, fold, v, set.trim().into(), body.into()))
 }
 
 /// 今の文字の値
@@ -831,7 +869,7 @@ pub(super) fn condition(text: &str, scope: &[String], depth: usize) -> Result<Co
     let mut out = Vec::new();
     for (k, (_, c)) in at.iter().enumerate() {
         let (a, b) = (sides[k], sides[k + 1]);
-        let number = |s: &str| s.contains("abs(") || s.contains("{count}") || s.contains("@rank");
+        let number = |s: &str| s.contains("abs(") || s.contains("{count}") || s.contains("@rank") || folded(s, scope).is_some();
         let word = |s: &str| name_of(bare(s)).is_some_and(|n| scope.contains(&n));
         let named = |s: &str| name_of(bare(s)).is_some_and(|n| !scope.contains(&n) && !crate::expand::sliders().contains_key(&n) && crate::expand::is_set_name(&n));
         // = は、集合が見えるか、文字どうしなら要素の比べ
@@ -863,6 +901,15 @@ fn opened(s: &str, vars: &mut Vec<Slot>, names: &mut Vec<String>, scope: &[Strin
         let chars: Vec<char> = s.chars().collect();
         let text = |a: usize, b: usize| chars[a.min(chars.len())..b.min(chars.len())].iter().collect::<String>();
         return opened(&format!("{} {{{name}}} {}", text(0, from), text(to, chars.len())), vars, names, scope, depth);
+    }
+    if let Some((from, to, fold, v, set, body)) = folded(s, scope) {
+        let mut inner = scope.to_vec();
+        inner.push(v.clone());
+        let slot = Slot::Over(fold, v, node(&set, scope, depth)?, Box::new(number(&body, &inner, depth)?));
+        let name = fresh(vars.len());
+        vars.push(slot);
+        names.push(name.clone());
+        return opened(&format!("{} {{{name}}} {}", &s[..from], &s[to..]), vars, names, scope, depth);
     }
     let mut out = String::new();
     let mut rest = s;
@@ -1106,6 +1153,24 @@ fn filled_slots(vars: &[Slot], env: &mut Env) -> Result<(Vec<f64>, bool), String
                 super::perms::apply(&p.value(env)?, k)?
             }
             Slot::Sign(p) => super::perms::sign(&p.value(env)?),
+            Slot::Over(fold, v, set, body) => {
+                let set = set.value(env)?.listed()?;
+                let items = set.items().map(<[Item]>::to_vec).ok_or_else(|| format!("{} の元を並べられないので、和・最大を条件に使えません", set.text()))?;
+                let mut each = Vec::with_capacity(items.len());
+                for i in items {
+                    env.push((v.clone(), i));
+                    let got = body.value(env);
+                    env.pop();
+                    each.push(got?);
+                }
+                match fold {
+                    Fold::Sum => crate::accurate::sum(&each),
+                    Fold::Product => crate::accurate::product(&each),
+                    // 空集合の最大・最小は無いので、どの大小の条件も成り立たない
+                    Fold::Max => each.into_iter().reduce(f64::max).unwrap_or(f64::NAN),
+                    Fold::Min => each.into_iter().reduce(f64::min).unwrap_or(f64::NAN),
+                }
+            }
             Slot::Count(n) => {
                 let set = n.value(env)?;
                 let endless = || if let Set::Region(r) = &set { super::tails::infinite(&r.set) } else { None };

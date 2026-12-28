@@ -1116,7 +1116,7 @@ impl<'a> Converter<'a> {
                 Some(form) => self.term(&form.map_err(Stop::NotFound)?)?,
                 None => {
                     // 番号ごとの項を並べれば決まるもの（$\max_{i}v_i$）は、並べた式で
-                    let e = crate::relation::order::exact_value(op, args, self.params).or_else(|| crate::value_logic::extent::listed(op, args, self.params)).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
+                    let e = if crate::value_logic::index_extremes::listing(args) { crate::value_logic::extent::listed(op, args, self.params) } else { None }.or_else(|| crate::relation::order::exact_value(op, args, self.params)).or_else(|| crate::value_logic::extent::listed(op, args, self.params)).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
                     // 照らし合わせの相手は、探して詰めた値
                     self.analytic = true;
                     self.term(&e)?

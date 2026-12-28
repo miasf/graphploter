@@ -15,6 +15,7 @@
 //! 主張の行でないもの（定義の行 `a = 2`・`f(x) = …`・数列・常微分方程式・ベクトル・行列・座標を使う不等式・座標を使う関係が 1 つだけの行・
 //! 論理・集合の記号のある行）は None で、今までの道に任せる。
 
+mod finite_points;
 mod images;
 mod limits;
 pub(crate) mod line;
@@ -1779,4 +1780,9 @@ fn subscripts(text: &str) -> String {
         }
     }
     out
+}
+
+/// 有限個の点の集合の、点の全部（並べられなければ None）
+pub(crate) fn finite_points(s: &crate::parser::SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
+    finite_points::points(s, params, 0)
 }
