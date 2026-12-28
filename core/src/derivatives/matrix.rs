@@ -970,6 +970,17 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             }
             Map::Arrow(v, b) => (v.clone(), parse(b)?),
         };
+        // 行列式の 2 階からは、数の行列なら ε₁, ε₂, … の式として微分する
+        if let (false, Some(t)) = (f.more.is_empty(), in_steps(&f, line, sheet)) {
+            out.push_str(&s.chars(from, s.start(f.from)));
+            out.push_str(&t);
+            from = s.end(f.to);
+            k = f.to + 1;
+            if let Map::Named(n) = &f.body {
+                super::remember(vec![n.clone()]);
+            }
+            continue;
+        }
         // 2 階からは、点を文字のまま 1 つずつ微分して、終わりに点を入れる
         let (letters, body, h) = if f.more.is_empty() { (letters, body, h) } else {
             let (mut letters, mut body, mut h) = (letters, body, h);
@@ -1029,6 +1040,29 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         notes.push("大文字の名前は行列と読みました（積の順を保って計算します）".into());
     }
     judged(&sides).map(Some)
+}
+
+/// $D^kf(A)[H_1,\dots,H_k]=\left.\partial_{\varepsilon_1}\cdots\partial_{\varepsilon_k}f(A+\sum\varepsilon_iH_i)\right|_0$ の文。
+/// 値が数（行列式を使う）で、行列が全部決めてあるときだけ（余因子行列の微分は、文字のままでは書けないため）
+fn in_steps(f: &Found, line: &str, sheet: &Sheet) -> Option<String> {
+    let set = |t: &str| Scan::new(t).is_some_and(|s| s.names().iter().all(|n| defined(sheet, n)));
+    let dirs: Vec<&String> = std::iter::once(&f.along).chain(&f.more).collect();
+    (set(&f.at) && dirs.iter().all(|h| set(h))).then_some(())?;
+    let call = match &f.body {
+        Map::Op(o) if o == "det" => "@det".to_string(),
+        Map::Named(n) => {
+            let (_, body) = function(sheet, n)?;
+            body.contains("@det").then_some(())?;
+            crate::views::written(n)
+        }
+        _ => return None,
+    };
+    let steps: Vec<String> = (0..dirs.len()).map(|i| format!("{{step{}}}", (b'a' + i as u8) as char)).collect();
+    steps.iter().all(|e| !line.contains(e)).then_some(())?;
+    let inside: String = steps.iter().zip(&dirs).map(|(e, h)| format!("+{e}*({h})")).collect();
+    let diffs: String = steps.iter().map(|e| format!("@diff({e}) ")).collect();
+    let zero: String = steps.iter().map(|e| format!(",{e},0")).collect();
+    Some(format!("(0+@at({diffs}{call}(({}){inside}){zero}))", f.at))
 }
 
 /// 決めていない行列の文字の残る式・等式の答え

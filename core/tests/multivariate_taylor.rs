@@ -277,6 +277,67 @@ fn every_line_is_not_enough() {
     has(&["f(x,y)=(y-x^(3))(y-2x^(3))", "f は (0,0) で極小"], &["成り立たない（偽）", "x³"]);
 }
 
+/// 別の方法での確かめ: でたらめな 2 変数の多項式で「極小」と答えたとき、原点のすぐ近くの、いろいろな曲線 y = c x^θ の上に負の点が無い。
+/// 「極小でない」と答えたときは、負の点がある（曲線の上を、原点へ近づきながら探す）
+#[test]
+fn random_polynomials_against_sampling() {
+    // 決まった並びの乱数（xorshift）
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = |n: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % n
+    };
+    let (mut yes, mut no, mut open) = (0, 0, 0);
+    for _ in 0..300 {
+        // 2〜6 次の項を 2〜5 個。半分は 2 乗の和に、高い次数の項を足したもの
+        let mut terms: Vec<(i64, i32, i32)> = Vec::new();
+        if next(2) == 0 {
+            let (a, k) = (next(5) as i64 - 2, 1 + next(3) as i32);
+            // (y − a x^k)²
+            terms.extend([(1, 0, 2), (-2 * a, k, 1), (a * a, 2 * k, 0)]);
+        }
+        for _ in 0..1 + next(3) {
+            let d = 2 + next(5) as i32;
+            let i = next(d as u64 + 1) as i32;
+            terms.push((next(7) as i64 - 3, i, d - i));
+        }
+        terms.retain(|t| t.0 != 0);
+        if terms.is_empty() {
+            continue;
+        }
+        let f = format!("f(x,y)={}", terms.iter().map(|(c, i, j)| format!("({c})x^({i})y^({j})")).collect::<Vec<_>>().join("+"));
+        let said = kind(&[&f, "f は (0,0) で極小"]);
+        let value = |x: f64, y: f64| {
+            let parts: Vec<f64> = terms.iter().map(|(c, i, j)| *c as f64 * x.powi(*i) * y.powi(*j)).collect();
+            (parts.iter().sum::<f64>(), parts.iter().map(|p| p.abs()).sum::<f64>())
+        };
+        let below = |s: f64| {
+            [0.4, 0.5, 2.0 / 3.0, 1.0, 1.5, 2.0, 3.0, 4.0].iter().any(|t| {
+                (-80..=80).any(|k| {
+                    let y = f64::from(k) / 16.0 * s.powf(*t);
+                    [(s, y), (-s, y), (y, s), (y, -s)].iter().any(|p| {
+                        let (v, size) = value(p.0, p.1);
+                        v < -1e-9 * size
+                    })
+                })
+            })
+        };
+        if said.starts_with("成り立つ（真）") {
+            yes += 1;
+            assert!(!below(1.0 / 4096.0), "{f}: 負の点があるのに {said}");
+        } else if said.starts_with("成り立たない（偽）") {
+            no += 1;
+            assert!([0.25, 0.0625, 1.0 / 256.0, 1.0 / 4096.0].iter().any(|s| below(*s)), "{f}: 負の点が見つからないのに {said}");
+        } else {
+            open += 1;
+            assert!(said.starts_with("真か偽か決められません"), "{f}: {said}");
+        }
+    }
+    assert!(yes > 60 && no > 60 && open < 15, "真 {yes}・偽 {no}・決められない {open}");
+}
+
 /// 決められないものを、真とも偽とも言わない
 #[test]
 fn undecided() {
@@ -403,6 +464,11 @@ fn matrix_maps() {
     judged(true, &["D^(2)(X^(2))[H,K]=HK+KH"]);
     judged(true, &[f, "f(X+H)=f(X)+Df(X) @gauss(H) +((1)/(2!))D^(2)f(X)[H,H]+((1)/(3!))D^(3)f(X)[H,H,H]"]);
     judged(false, &[f, "f(X+H)=f(X)+Df(X) @gauss(H) +D^(2)f(X)[H,H]+D^(3)f(X)[H,H,H]"]);
+    // 行列式: det(A + εB) = −2 − 5ε − ε²
+    let det = ["f(X)= @det (X)", "A= ⟦1,2;3,4⟧", "B= ⟦0,1;1,0⟧"];
+    judged(true, &[det[0], det[1], det[2], "D^(2)f(A)[B,B]=-2"]);
+    judged(true, &[det[0], det[1], det[2], "f(A+B)=f(A)+Df(A) @gauss(B) +((1)/(2!))D^(2)f(A)[B,B]"]);
+    judged(false, &[det[0], det[1], det[2], "f(A+B)=f(A)+Df(A) @gauss(B) +D^(2)f(A)[B,B]"]);
     // 数の行列: 2(XH² + HXH + H²X)、X = (1 2; 3 4)、H = (0 1; 1 0) なら H² = I で 4X + 2HXH
     judged(true, &[f, "A= ⟦1,2;3,4⟧", "B= ⟦0,1;1,0⟧", "D^(2)f(A)[B,B]= ⟦12,14;16,18⟧"]);
     judged(false, &[f, "A= ⟦1,2;3,4⟧", "B= ⟦0,1;1,0⟧", "D^(2)f(A)[B,B]= ⟦6,12;18,24⟧"]);
