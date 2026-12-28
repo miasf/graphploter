@@ -188,6 +188,11 @@ fn cuts_do_not_see_it() {
     assert!(kind("", &["{cuts} (e_1⊗e_1+e_2⊗e_2-e_2⊗e_2)"]).contains("どの切り方でも階数 1"));
     assert!(kind("", &["{cuts} ( @sum(j,1,3) ((1)/(2)) (e_(j)⊗e_(j)-e_1⊗e_1))"]).contains("どの切り方でも階数 3"));
     assert!(error("", &["{cuts} (x^(2))"]).contains("e_j で書いた和"));
+    // 成分で決めたテンソル: i + j + k は、どの切り方でも階数 2。直積は 1
+    assert!(kind("", &["T_(ijk)=i+j+k,1<=i<=3,1<=j<=3,1<=k<=3", "{cuts} (T)"]).contains("どの切り方でも階数 2"));
+    assert!(kind("a=(1,2) ; b=(3,4) ; c=(5,6)", &["{cuts} (a⊗b⊗c)"]).contains("どの切り方でも階数 1"));
+    // 行列は、軸 2 本のテンソル
+    assert!(kind("A=⟦1,2;2,4⟧ ; B=⟦1,2;3,4⟧", &["{cuts} (A⊗(1,0)+B⊗(0,1))"]).contains("どの切り方でも階数 2"));
 }
 
 /// w は独立な共有の積だけ。d は 1 以上の整数

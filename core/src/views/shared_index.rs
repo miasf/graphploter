@@ -41,8 +41,6 @@ const MARK: &str = "@sharedindex(";
 enum Reading {
     /// 共有の積（名前と、この行がその名前を決めるか）
     Shares { name: Option<String>, defines: bool, shares: Vec<Share> },
-    /// $e_j$ で書いたテンソルの定義
-    Listed { name: String, defines: bool, axes: usize, count: usize },
     /// 3 点目に配る
     Detour(Vec<Pt>),
     /// 切り方の表
@@ -56,6 +54,9 @@ enum Reading {
 enum Tensor {
     Shares(Vec<Share>),
     Explicit(Explicit, Sparse),
+    /// ほかの書き方で決めたテンソル（添字つきの行 $T_{ijk}=\dots$・$u\otimes v\otimes w$・行列）。成分は、描くときに [`crate::tensors::read`] から。
+    /// 2 つ目は式の一覧の行（テンソルの行が無い一覧では、土台がまだ何も読んでいないため）
+    Named(String, Vec<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -69,8 +70,30 @@ struct Found {
 #[derive(Default)]
 struct Memory {
     found: Vec<Found>,
-    /// 番号と、書き直した後の文・注・使った名前（[`close`] まで）
-    pending: Vec<(usize, String, Vec<String>, Vec<String>)>,
+    /// 読んでいる途中の行（[`Held`]）。行を読む中から、もう一度 [`crate::generic::install`] が呼ばれることがあるので、入れ子の数だけ
+    pending: Vec<Vec<Pending>>,
+}
+
+/// 番号と、書き直した後の文・注・使った名前（[`close`] まで）
+type Pending = (usize, String, Vec<String>, Vec<String>);
+
+/// 1 回の [`open`] が書き直した行（捨てると忘れる）
+pub(crate) struct Held(usize);
+
+impl Held {
+    fn new() -> Held {
+        MEMORY.with(|m| {
+            let p = &mut m.borrow_mut().pending;
+            p.push(Vec::new());
+            Held(p.len() - 1)
+        })
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        MEMORY.with(|m| m.borrow_mut().pending.truncate(self.0));
+    }
 }
 
 thread_local! {
@@ -102,18 +125,23 @@ fn defines(l: &str) -> Option<bool> {
     if name_of(h).is_none() {
         return Some(false);
     }
-    if r.contains("{share}") || r.contains('⊗') && r.contains("e_(") && r.contains("@sum(") {
+    if r.contains("{share}") {
         return Some(true);
     }
     if r.contains("@ddir((") || r.contains("D_(") || r.contains("@bigotimes(") { None } else { Some(false) }
 }
 
-/// 行を見つけて書き直す。返すのは、テンソルを決める行を除いた一覧（変わらなければ None）
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
-    MEMORY.with(|m| m.borrow_mut().pending.clear());
+/// 行を見つけて書き直す。返すのは、テンソルを決める行を除いた一覧（変わらなければ None）と、[`close`] に渡すもの
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<(Option<String>, Held), String> {
+    let held = Held::new();
+    let src = opened(src, rows, params, &held)?;
+    Ok((src, held))
+}
+
+fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Result<Option<String>, String> {
     let sized = |l: &str| ["{share}", "@ddir((", "D_("].iter().any(|w| l.contains(w)) || l.split_once('=').is_some_and(|(h, r)| r.trim_start().starts_with('⦃') && name_of(h).is_some());
     let kinds: Vec<Option<bool>> = src.lines().map(|l| defines(l.trim())).collect();
-    let named = kinds.iter().any(|k| *k != Some(false));
+    let named = kinds.iter().any(|k| *k != Some(false)) || src.lines().any(|l| l.contains('⊗') && l.contains("e_("));
     let sized = named || src.lines().chain(rows.iter().map(String::as_str)).any(sized);
     let own: Vec<usize> = (0..rows.len()).filter(|k| stirred(&rows[*k], sized, named)).collect();
     if own.is_empty() && kinds.iter().all(|k| *k == Some(false)) {
@@ -166,7 +194,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         };
         // 図の行は、ほかの段が触らないよう、終わりまで 0 にしておく
         rows[k] = if text.starts_with(MARK) { "0".into() } else { text.clone() };
-        MEMORY.with(|m| m.borrow_mut().pending.push((k, text, notes, used)));
+        MEMORY.with(|m| m.borrow_mut().pending[held.0].push((k, text, notes, used)));
     }
     Ok(fewer.then_some(kept))
 }
@@ -176,8 +204,8 @@ fn stamp(text: &str) -> u32 {
 }
 
 /// 書き直しが全部済んだ後に、図の行の印を入れ、注と使った名前を渡す
-pub(crate) fn close(rows: &mut [String]) {
-    for (k, text, notes, used) in MEMORY.with(|m| std::mem::take(&mut m.borrow_mut().pending)) {
+pub(crate) fn close(rows: &mut [String], held: Held) {
+    for (k, text, notes, used) in MEMORY.with(|m| std::mem::take(&mut m.borrow_mut().pending[held.0])) {
         let Some(row) = rows.get_mut(k) else { continue };
         if text.starts_with(MARK) {
             *row = text;
@@ -235,13 +263,6 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
     if body.contains("{share}") || body.contains("@ddir(") || body.contains("D_(") || body.contains('⊗') {
         if let Some(shares) = sheet.product(body)? {
             return own(Reading::Shares { name, defines, shares });
-        }
-        if let Some(n) = name.filter(|_| body.contains("@sum(") && body.contains("e_(")) {
-            if let Some(e) = sheet.explicit(body)? {
-                let job = crate::timing::job();
-                let t = sheet.components(&e, &|| job.out_of_time())?.ok_or(LONG)?;
-                return own(Reading::Listed { name: n, defines, axes: e.axes, count: t.entries.len() });
-            }
         }
     }
     if let Some((t, note)) = conjugates::whole_numbers(line, sheet)? {
@@ -320,10 +341,11 @@ fn read_cuts(inner: &str, sheet: &Sheet) -> Result<Reading, String> {
         } else if let Some(e) = sheet.explicit(a)? {
             let t = sheet.components(&e, &|| job.out_of_time())?.ok_or(LONG)?;
             tensors.push((label(a), Tensor::Explicit(e, t)));
-        } else if let Some(p) = sheet.points(a)? {
+        } else if let Some(p) = if a.contains('⊗') { None } else { sheet.points(a).ok().flatten() } {
             at = p;
         } else {
-            return Err(format!("{} は、添字の共有の積 D_I(d)⊗… か、e_j で書いた和 Σ e_j⊗e_j⊗e_j にしてください", named(a)));
+            sheet.note_text(a);
+            tensors.push((label(a), Tensor::Named(a.into(), sheet.lines.iter().filter(|l| !l.contains("{cuts}")).cloned().collect())));
         }
     }
     if tensors.is_empty() {
@@ -342,6 +364,7 @@ fn read_cuts(inner: &str, sheet: &Sheet) -> Result<Reading, String> {
     }
     for (n, t) in &tensors {
         match t {
+            Tensor::Named(..) => {}
             Tensor::Explicit(e, _) if !at.is_empty() && e.axes != at.len() => return Err(format!("{n} の因子は {} 個ですが、点は {} 個です", e.axes, at.len())),
             Tensor::Shares(v) => {
                 if let Some(p) = v.iter().flat_map(|s| &s.points).find(|p| !at.iter().any(|q| q.text == p.text)) {
@@ -407,15 +430,6 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     }
     let scene = match &found.reading {
         Reading::Shares { name, defines, shares } => draw_shares(row, name.as_deref(), *defines, shares),
-        Reading::Listed { name, defines, axes, count } => {
-            let n = crate::expand::pretty_name(name);
-            let mut s = Scene::new(format!("e_j の和で書いたテンソル: 因子 {axes} 個・0 でない成分 {count} 個"));
-            s.note(format!("成分の並びで見る図はありません。cuts({n}) で、2 つに分ける切り方ごとの階数を調べられます"));
-            if *defines {
-                crate::expand::mark_def_line(name, Some(s.kind.clone()));
-            }
-            s
-        }
         Reading::Detour(p) => draw_detour(row, p),
         Reading::Cuts { tensors, at } => draw_cuts(row, tensors, at)?,
         Reading::Errors(r) => errors::draw(row, r)?,
@@ -630,10 +644,22 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
     let mut all: Vec<Vec<u128>> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     for (n, t) in tensors {
+        let read;
+        let t = match t {
+            Tensor::Named(text, lines) => {
+                read = outside(row, text, lines, &stop)?;
+                &read
+            }
+            t => t,
+        };
         let axes = match t {
             Tensor::Shares(_) => at.len(),
             Tensor::Explicit(e, _) => e.axes,
+            Tensor::Named(..) => 0,
         };
+        if !at.is_empty() && axes != at.len() {
+            return Err(format!("{n} の因子は {axes} 個ですが、点は {} 個です", at.len()));
+        }
         let who = |k: usize| at.get(k).map_or_else(|| format!("{}", k + 1), Pt::shown);
         if axes < 2 {
             return Err(format!("{n} の因子は {axes} 個なので、2 つに分ける切り方がありません"));
@@ -649,6 +675,7 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
                     .try_fold(1u128, |r, s| r.checked_mul(u128::from(s.d).checked_pow(u32::try_from(s.times).ok()?)?))
                     .ok_or("階数が大きすぎて書けません（値の個数を小さくしてください）")?,
                 Tensor::Explicit(_, t) => t.rank_across(&cut, &stop).ok_or(LONG)? as u128,
+                Tensor::Named(..) => 0,
             };
             if table.len() < 7 {
                 let side = |keep: bool| (0..axes).filter(|k| cut[*k] == keep).map(who).collect::<Vec<_>>().join(",");
@@ -681,6 +708,7 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
         let mut list: Vec<(Vec<Pt>, String)> = Vec::new();
         for (n, t) in tensors {
             match t {
+                Tensor::Named(..) => {}
                 Tensor::Shares(v) => list.extend(v.iter().map(|x| (x.points.clone(), format!("{n}: ")))),
                 Tensor::Explicit(e, _) => {
                     for m in &e.monos {
@@ -695,9 +723,38 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
     Ok(s)
 }
 
+/// ほかの書き方で決めたテンソルの、0 でない成分
+fn outside(row: &Row, text: &str, lines: &[String], stop: &dyn Fn() -> bool) -> Result<Tensor, String> {
+    let bad = || format!("{} は、添字の共有の積 D_I(d)⊗… か、e_j で書いた和 Σ e_j⊗e_j⊗e_j か、成分で決めたテンソルにしてください", named(text));
+    let again = || {
+        let mut own = [format!("{{cutstensor}}={text}")];
+        let _open = crate::tensors::open(&lines.join("\n"), &mut own, row.params).ok()?;
+        crate::tensors::read(text)
+    };
+    let t = match crate::tensors::read(text).or_else(again) {
+        None => return Err(bad()),
+        Some(Err(why)) => return Err(format!("{}: {}", named(text), why.text())),
+        Some(Ok(t)) => t,
+    };
+    let mut out = Sparse { shape: t.shape().to_vec(), entries: Default::default() };
+    for at in crate::tensors::places(t.shape()) {
+        if stop() {
+            return Err(LONG.into());
+        }
+        let v = t.at(&at).map_err(|why| why.text())?;
+        let q = v.as_rat().ok_or_else(|| format!("{} の成分 {} が有理数でないので、階数を丸めずには計算できません", named(text), crate::tensors::place(&at)))?;
+        if !q.is_zero() {
+            out.put(at.iter().map(|k| k - 1).collect(), q);
+        }
+    }
+    Ok(Tensor::Explicit(Explicit { axes: t.shape().len(), monos: Vec::new() }, out))
+}
+
 /// 共有の形で書いたときの長さの文
 fn lengths(row: &Row, n: &str, t: &Tensor, at: &[Pt]) -> String {
     match t {
+        Tensor::Named(..) => String::new(),
+        Tensor::Explicit(e, _) if e.monos.is_empty() => format!("{n} は成分で決めたテンソルなので、使っている線の長さは決まりません"),
         Tensor::Shares(v) => format!("{n} は独立な共有の積: w({n}) {}", exactly(row, &weight(v)).0),
         Tensor::Explicit(e, _) => {
             let parts: Option<Vec<(usize, f64)>> = e
