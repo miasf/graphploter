@@ -7863,19 +7863,39 @@ fn covers(t: &[[f64; 2]; 3], h: &[f64; 2]) -> bool {
     [(0, 1), (1, 2), (2, 0)].iter().any(|&(a, b)| d[a][0] * d[b][0] + d[a][1] * d[b][1] <= 0.0)
 }
 
+/// 曲面を細かくする間の、1 つの点。4 次元までは大きさの決まった配列（余った成分は 0。長さ・有限かの判定は変わらない）、
+/// それより上は `Vec`。点ごとに `Vec` を作ると、確保と解放だけで時間の 2 割を使う
+trait NdPoint: Clone + AsRef<[f64]> + AsMut<[f64]> {
+    fn of(p: &[f64]) -> Self;
+}
+
+impl NdPoint for [f64; 4] {
+    fn of(p: &[f64]) -> Self {
+        let mut out = [0.0; 4];
+        out[..p.len()].copy_from_slice(p);
+        out
+    }
+}
+
+impl NdPoint for Vec<f64> {
+    fn of(p: &[f64]) -> Self {
+        p.to_vec()
+    }
+}
+
 /// 媒介変数の曲面の、値が飛ぶ所（[`param_jumps`]）
-struct ParamJump {
+struct ParamJump<P> {
     /// 辺の上の位置（0: 番号の小さい端, 1: 大きい端）
     t: f64,
     /// 飛ぶ直前（番号の小さい端の側）と直後の点
-    before: Vec<f64>,
-    after: Vec<f64>,
+    before: P,
+    after: P,
 }
 
 /// [`param_jumps`] の結果
-struct ParamCut {
+struct ParamCut<P> {
     /// 値が飛ぶ辺（番号の小さい頂点, 大きい頂点）
-    jumps: crate::adaptive::HashMap<(u32, u32), ParamJump>,
+    jumps: crate::adaptive::HashMap<(u32, u32), ParamJump<P>>,
     /// 極の先の点を、遠くにそろえた（射影で捨てないよう、[`NdShape::keep_far`] を立てる）
     far: bool,
 }
@@ -7888,46 +7908,48 @@ struct ParamCut {
 /// 2 倍だけ離れた点にそろえる。
 /// その後、陽関数（S20）と同じく、段差の線が三角形の中で終わる・交わる所（1 辺だけ・3 辺とも飛ぶ三角形）だけを、
 /// 5 回まで二分する（足す三角形は 20,000 個まで）
-fn param_jumps(
-    r: &mut crate::adaptive::Triangulation<Vec<f64>>,
-    eval: &mut crate::adaptive::Eval<'_, Vec<f64>>,
+fn param_jumps<P: NdPoint>(
+    r: &mut crate::adaptive::Triangulation<P>,
+    eval: &mut crate::adaptive::Eval<'_, P>,
     diag: f64,
-) -> ParamCut {
+) -> ParamCut<P> {
     const ROUNDS: usize = 12;
     let threshold = 0.02 * diag;
-    let dist = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+    let dist = |a: &P, b: &P| a.as_ref().iter().zip(b.as_ref()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+    let finite = |p: &P| finite(p.as_ref());
     let ek = |a: u32, b: u32| if a < b { (a, b) } else { (b, a) };
     let mut far = false;
     // 辺の一覧（`from` 以上の番号の頂点を持つ辺だけ）で段差を探す
-    let mut search = |r: &crate::adaptive::Triangulation<Vec<f64>>,
+    let mut search = |r: &crate::adaptive::Triangulation<P>,
                       tris: &[[u32; 3]],
                       from: usize,
-                      eval: &mut crate::adaptive::Eval<'_, Vec<f64>>,
-                      out: &mut crate::adaptive::HashMap<(u32, u32), ParamJump>| {
+                      eval: &mut crate::adaptive::Eval<'_, P>,
+                      out: &mut crate::adaptive::HashMap<(u32, u32), ParamJump<P>>| {
         let (uv, vals) = (r.uv(), r.vals());
         let mut seen: crate::adaptive::HashSet<(u32, u32)> = Default::default();
-        struct Cand {
+        struct Cand<P> {
             e: (u32, u32),
             ta: f64,
             tb: f64,
-            pa: Vec<f64>,
-            pb: Vec<f64>,
+            pa: P,
+            pb: P,
             first: f64,
             smooth: bool,
         }
-        let mut cands: Vec<Cand> = Vec::new();
+        let mut cands: Vec<Cand<P>> = Vec::new();
         for t in tris {
             for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                 let e = ek(a, b);
-                if (e.1 as usize) < from || !seen.insert(e) {
+                if (e.1 as usize) < from {
                     continue;
                 }
                 let (pa, pb) = (&vals[e.0 as usize], &vals[e.1 as usize]);
                 if !finite(pa) || !finite(pb) {
                     continue;
                 }
+                // 隣の三角形と共有する辺は 1 回だけ（ほとんどの辺は短いので、表に入れるのは長い辺だけ）
                 let d = dist(pa, pb);
-                if d > threshold {
+                if d > threshold && seen.insert(e) {
                     cands.push(Cand { e, ta: 0.0, tb: 1.0, pa: pa.clone(), pb: pb.clone(), first: d, smooth: false });
                 }
             }
@@ -7952,7 +7974,10 @@ fn param_jumps(
                 let t = 0.5 * (c.ta + c.tb);
                 let ok = finite(&pm);
                 if round < 2 {
-                    let avg: Vec<f64> = c.pa.iter().zip(&c.pb).map(|(x, y)| 0.5 * (x + y)).collect();
+                    let mut avg = c.pa.clone();
+                    for (x, y) in avg.as_mut().iter_mut().zip(c.pb.as_ref()) {
+                        *x = 0.5 * (*x + y);
+                    }
                     let smooth = ok && dist(&pm, &avg) < 0.2 * dist(&c.pa, &c.pb);
                     if round == 0 {
                         c.smooth = smooth;
@@ -7981,7 +8006,7 @@ fn param_jumps(
             for (p, base) in [(&mut c.pa, &vals[c.e.0 as usize]), (&mut c.pb, &vals[c.e.1 as usize])] {
                 let l = dist(p, base);
                 if l > 100.0 * diag {
-                    for (x, b) in p.iter_mut().zip(base) {
+                    for (x, b) in p.as_mut().iter_mut().zip(base.as_ref()) {
                         *x = b + (*x - b) / l * 2.0 * diag;
                     }
                     far = true;
@@ -7990,7 +8015,7 @@ fn param_jumps(
             out.insert(c.e, ParamJump { t: 0.5 * (c.ta + c.tb), before: c.pa, after: c.pb });
         }
     };
-    let mut jumps: crate::adaptive::HashMap<(u32, u32), ParamJump> = Default::default();
+    let mut jumps: crate::adaptive::HashMap<(u32, u32), ParamJump<P>> = Default::default();
     let mut tris = r.tris();
     search(r, &tris, 0, eval, &mut jumps);
     if !jumps.is_empty() {
@@ -8078,6 +8103,25 @@ pub fn parametric_surface_nd_opt(
         }
         return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     };
+    if dims <= 4 {
+        refined_surfaces::<[f64; 4]>(sets, (u, v), n, tol, holes, points, grid)
+    } else {
+        refined_surfaces::<Vec<f64>>(sets, (u, v), n, tol, holes, points, grid)
+    }
+}
+
+/// [`parametric_surface_nd_opt`] の、曲面ごとに細かくする所（`points`・`grid` は一様な格子の点と、その媒介変数の値）
+fn refined_surfaces<P: NdPoint>(
+    sets: &[Vec<Program>],
+    (u, v): ((f64, f64), (f64, f64)),
+    n: usize,
+    tol: f64,
+    holes: &[[f64; 2]],
+    mut points: Vec<f64>,
+    mut grid: Vec<f32>,
+) -> NdShape {
+    let m = n + 1;
+    let dims = sets.first().map_or(0, |p| p.len());
     // 曲面ごとに細かくする。足した点は、全部の曲面の一様な格子の点の後ろに並べる
     let base = sets.len() * m * m;
     let (mut extra_points, mut extra_grid, mut tris) = (Vec::new(), Vec::new(), Vec::new());
@@ -8087,14 +8131,15 @@ pub fn parametric_surface_nd_opt(
     let diag = tol * 1e3;
     for (s, progs) in sets.iter().enumerate() {
         let set = ProgramSet::new(progs);
-        let first: Vec<Vec<f64>> = points[s * m * m * dims..(s + 1) * m * m * dims].chunks_exact(dims).map(|p| p.to_vec()).collect();
+        let first: Vec<P> = points[s * m * m * dims..(s + 1) * m * m * dims].chunks_exact(dims).map(P::of).collect();
+        let mut out = Vec::new();
         let mut eval = |a: &[f64], b: &[f64]| {
-            let mut out = Vec::with_capacity(a.len() * dims);
+            out.clear();
             set.eval_points(&[a, b], a.len(), &mut out);
-            out.chunks_exact(dims).map(|p| p.to_vec()).collect::<Vec<_>>()
+            out.chunks_exact(dims).map(P::of).collect::<Vec<_>>()
         };
-        let mut decide = |c: &crate::adaptive::Candidate<Vec<f64>>| -> Option<f64> {
-            let pts = [c.vals[0], c.vals[1], c.vals[2], c.mid];
+        let mut decide = |c: &crate::adaptive::Candidate<P>| -> Option<f64> {
+            let pts = [c.vals[0], c.vals[1], c.vals[2], c.mid].map(|p| p.as_ref());
             let defined = pts.iter().filter(|p| finite(p)).count();
             if defined == 0 {
                 return None;
@@ -8105,7 +8150,7 @@ pub fn parametric_surface_nd_opt(
             if holes.iter().any(|h| covers(&c.pos, h)) {
                 return Some(f64::INFINITY);
             }
-            let e = c.mid.iter().zip(c.vals[0].iter().zip(c.vals[1])).map(|(&q, (&a, &b))| (q - 0.5 * (a + b)).powi(2)).sum::<f64>().sqrt();
+            let e = pts[3].iter().zip(pts[0].iter().zip(pts[1])).map(|(&q, (&a, &b))| (q - 0.5 * (a + b)).powi(2)).sum::<f64>().sqrt();
             if e <= tol {
                 return None;
             }
@@ -8130,7 +8175,7 @@ pub fn parametric_surface_nd_opt(
         keep_far |= cut.far;
         let offset = base + extra_points.len() / dims;
         for (p, w) in r.uv[m * m..].iter().zip(&r.vals[m * m..]) {
-            extra_points.extend_from_slice(w);
+            extra_points.extend_from_slice(&w.as_ref()[..dims]);
             extra_grid.extend_from_slice(&[(p[0] - u.0) as f32, (p[1] - v.0) as f32]);
         }
         let map = |k: u32| if (k as usize) < m * m { (s * m * m) as u32 + k } else { (offset + k as usize - m * m) as u32 };
@@ -8145,7 +8190,7 @@ pub fn parametric_surface_nd_opt(
             let mut ids = [0u32; 2];
             for (q, pt) in [jp.before, jp.after].into_iter().enumerate() {
                 ids[q] = (base + (extra_points.len() / dims)) as u32;
-                extra_points.extend_from_slice(&pt);
+                extra_points.extend_from_slice(&pt.as_ref()[..dims]);
                 extra_grid.extend_from_slice(&[(uv[0] - u.0) as f32, (uv[1] - v.0) as f32]);
             }
             jump_vertex.insert(e, (ids[0], ids[1]));
