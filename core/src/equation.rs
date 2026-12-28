@@ -512,6 +512,8 @@ pub enum Plot {
         names: Vec<String>,
         bounds: Option<Box<SweepBounds>>,
         exact: Option<Box<crate::eliminate::envelope::Sweep>>,
+        /// `prog` が、実の等式 2 本 $u=v=0$ をまとめた $u+iv$
+        pair: bool,
     },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
     /// 変数は `vars`（1つ）。リスト [a, b] を使うと、組み合わせの数だけ曲線ができる。
@@ -5406,7 +5408,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
             let plot = compile_chains(cs, ps, &sp)?;
             // 中身が x, y の多項式の族の等式 1 本なら、2D の通過領域を正確な判定で描けるようにする（文書 6 の L6）
             let plot = match plot {
-                Plot::Solid { prog, ranges, names, bounds, exact: None } if rels.len() == 1 && names.len() == 1 && space.rotation_matrix().is_none() => {
+                Plot::Solid { prog, ranges, names, bounds, exact: None, pair } if rels.len() == 1 && names.len() == 1 && space.rotation_matrix().is_none() => {
                     let (l, _, r) = eqs[0];
                     let g = crate::diff::sub(l.clone(), r.clone());
                     let shown = space.shown();
@@ -5414,7 +5416,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
                         .then(|| crate::eliminate::envelope::Sweep::new(&g, var, [&shown[0], &shown[1]], &space.with_hidden(ps), (lo, hi)).ok())
                         .flatten()
                         .map(Box::new);
-                    Plot::Solid { prog, ranges, names, bounds, exact }
+                    Plot::Solid { prog, ranges, names, bounds, exact, pair }
                 }
                 p => p,
             };
@@ -7030,9 +7032,50 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     system_of(rels, params, space)
 }
 
+/// 実の等式ちょうど 2 本 $u=v=0$ の連立を、座標 1 つで動かした跡。4 次元の中の 2 次元の図形なので、立体でなく面（[`crate::complex_sheet`]）
+fn pair_sheet(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    let [(a, Rel::Eq, b), (c, Rel::Eq, d)] = rels else { return Ok(None) };
+    let rot = space.rotation_matrix();
+    let turned = |l: &Expr, r: &Expr| {
+        let e = crate::diff::sub(l.clone(), r.clone());
+        rot.as_ref().map_or_else(|| e.clone(), |m| rotate_coords(&e, m, space))
+    };
+    let (u, v) = (turned(a, b), turned(c, d));
+    let ranged: Vec<(String, f64, f64)> = space.ranged().into_iter().filter(|(n, _, _)| u.uses_var(n) || v.uses_var(n)).collect();
+    let [(name, lo, hi)] = &ranged[..] else { return Ok(None) };
+    // 片方だけが使う文字は、消した式の方が正確（面・立体に分かれる）。整数の条件も
+    let whole = [(a, b), (c, d)].iter().any(|(l, r)| crate::shadow::whole(l, r).is_some());
+    if !(u.uses_var(name) && v.uses_var(name)) || whole {
+        return Ok(None);
+    }
+    let shown = space.shown();
+    if !shown.iter().any(|s| u.uses_var(s) || v.uses_var(s)) {
+        return Ok(None);
+    }
+    let mut consts = space.with_hidden(params);
+    consts.remove(name);
+    let mut vars: Vec<&str> = shown.iter().map(|s| s.as_ref()).collect();
+    vars.push(name);
+    let both = Expr::Bin(BinOp::Add, Box::new(u.clone()), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::I)), Box::new(v.clone()))));
+    let prog = Program::compile_with(&both, &vars, &consts)?;
+    let mut used = Vec::new();
+    [&u, &v].iter().for_each(|e| e.collect_vars(&mut used));
+    used.retain(|n| n != name);
+    note_hidden(&used, params);
+    Ok(Some(Plot::Solid { bounds: None, prog, ranges: vec![(*lo, *hi)], names: vec![name.clone()], exact: None, pair: true }))
+}
+
 /// 重ねる文字を消した影（[`crate::shadow`]）。重ねる文字を使わない関係だけなら None
 fn stacked(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
-    let Some(s) = crate::shadow::of(rels, params, space)? else { return Ok(None) };
+    if let Some(sheet) = pair_sheet(rels, params, space)? {
+        return Ok(Some(sheet));
+    }
+    let s = match crate::shadow::of(rels, params, space) {
+        Ok(None) => return Ok(None),
+        Ok(Some(s)) => s,
+        // 係数が厳密な多項式の連立は、条件の式に（範囲が無限でもよい）
+        Err(why) => crate::shadow::exact(rels, params, space).ok_or(why)?,
+    };
     // 重ねない座標・スライダーは、数だけの関係に決まって図の式に残らないことがある
     let mut used = Vec::new();
     rels.iter().for_each(|(l, _, r)| [l, r].iter().for_each(|e| e.collect_vars(&mut used)));
@@ -7737,6 +7780,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             ranges: ranged.iter().map(|&(_, a, b)| (a, b)).collect(),
             names: ranged.into_iter().map(|(n, _, _)| n).collect(),
             exact: None,
+            pair: false,
         });
     }
 

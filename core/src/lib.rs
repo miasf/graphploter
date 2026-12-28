@@ -10054,11 +10054,11 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.fields.push(mesh::Field::region(&bounds.progs));
         }
         // 複素数の等式を 1 つの座標の範囲で重ねた図: 等式 2 本（Re F = Im F = 0）なので、跡は立体でなく面（[`complex_sheet`]）
-        P::Solid { prog, ranges, names, .. } if ranges.len() == 1 && complex_sheet::is_complex(prog, dom, ranges[0]) => {
+        P::Solid { prog, ranges, names, pair, .. } if ranges.len() == 1 && (*pair || complex_sheet::is_complex(prog, dom, ranges[0])) => {
             let name = equation::coord_index(&names[0]).map_or_else(|| names[0].clone(), numbered::shown);
             match complex_sheet::sheet(prog, dom, ranges[0], ctx.implicit_resolution) {
                 Some(s) => {
-                    b.kind = format!("複素数の陰関数（{name} を動かした跡の面。色は {name}）");
+                    b.kind = format!("{}（{name} を動かした跡の面。色は {name}）", if *pair { "連立方程式" } else { "複素数の陰関数" });
                     b.inner = s.mesh;
                     b.value_range = Some(s.range);
                 }

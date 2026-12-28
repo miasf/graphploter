@@ -297,11 +297,36 @@ pub(crate) fn of(rels: &[Relation], params: &Params, space: &Space) -> Result<Op
             *p = vec![NEVER];
         }
     }
+    Ok(Some(Shadow { parts, space: unturned(space) }))
+}
+
+/// 回転も重ねる範囲も無い空間（影の式に、もう入れてある）
+fn unturned(space: &Space) -> Space {
     let mut plain = space.clone();
     plain.rotation.iter_mut().for_each(|a| *a = 0.0);
     plain.ranges.iter_mut().for_each(|r| *r = None);
     plain.param_ranges.clear();
-    Ok(Some(Shadow { parts, space: plain }))
+    plain
+}
+
+/// [`of`] で消せない連立の影を、多項式の消去（[`crate::complex_shadow::swept`]）で。消せなければ None
+pub(crate) fn exact(rels: &[Relation], params: &Params, space: &Space) -> Option<Shadow> {
+    let rot = space.rotation_matrix();
+    let turned = |e: &Expr| rot.as_ref().map_or_else(|| e.clone(), |m| rotate_coords(e, m, space));
+    let own: Vec<Relation> = rels.iter().map(|(l, rel, r)| (turned(l), *rel, turned(r))).collect();
+    let ranged = space.ranged();
+    let mut consts = space.with_hidden(params);
+    ranged.iter().for_each(|(n, _, _)| {
+        consts.remove(n);
+    });
+    let s = crate::complex_shadow::swept::of(&own, &ranged, &consts)?;
+    if s.loose {
+        crate::expand::add_note("境目の点・線だけの違いは、描き分けていません");
+    }
+    if s.rounded {
+        crate::expand::add_note("係数を小数に丸めた式の影");
+    }
+    Some(Shadow { parts: s.parts, space: unturned(space) })
 }
 
 /// 影の図は、回転を式に入れてある。回す前の形・元の座標の式で描く道（画面が回転をもう一度かける）を外す

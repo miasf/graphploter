@@ -72,7 +72,8 @@
     <span class="label">範囲</span>
     {#if q.span && !whole(q)}
       <EditableValue chars={5} value={q.span[0]} label="{q.name} の範囲の最小" onChange={(v) => q.span && v < q.span[1] && onSpan(q.k, [v, q.span[1]])} />
-      <span>≤ <i>{q.name}</i> ≤</span>
+      <!-- 長い名前（Im y）はすぐ上の段にあるので、くり返さない（ボタンが右へはみ出す） -->
+      <span>{#if q.name.length > 2}〜{:else}≤ <i>{q.name}</i> ≤{/if}</span>
       <EditableValue chars={5} value={q.span[1]} label="{q.name} の範囲の最大" onChange={(v) => q.span && v > q.span[0] && onSpan(q.k, [q.span[0], v])} />
     {:else}
       <span class="say">{q.auto ? '値の全体（自動）' : q.span ? '制限なし' : q.span === null ? '式で決めています（⚙）' : '断面の値で止めています'}</span>

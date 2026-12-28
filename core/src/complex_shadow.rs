@@ -30,6 +30,7 @@ mod project;
 mod quadric;
 mod read;
 mod solve;
+pub(crate) mod swept;
 
 use crate::exact::latex::{to_engine, to_latex, Style};
 use crate::views::{written, Answer, Row};
@@ -113,7 +114,7 @@ pub(crate) fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     let source = if own.is_empty() { row.source } else { own };
     let vars: Vec<String> = vars.split(',').map(crate::views::unwritten).filter(|v| !v.is_empty()).collect();
     let (f, vars) = read::relation(source, &vars, row.params)?;
-    let reader = Reader { params: row.params, vars, rounded: false.into(), work: Work::new(EFFORT) };
+    let reader = Reader { params: row.params, vars, real: false, rounded: false.into(), work: Work::new(EFFORT) };
     let parts = reader.formula(&f, false, 0)?.iter().filter_map(simplified).collect();
     let rel = Relation { parts, rounded: reader.rounded.get(), vars: reader.vars.clone() };
     let n = rel.n();
@@ -176,7 +177,7 @@ fn numbers(text: &str, reader: &Reader, row: &Row) -> Result<Vec<K>, String> {
     }
     let e = crate::parser::parse_with(&format!("({text})"), &crate::expand::names()).map_err(|e| e.to_string())?;
     let items = if let crate::parser::Expr::Tuple(v) = e { v } else { vec![e] };
-    let own = Reader { params: row.params, vars: Vec::new(), rounded: false.into(), work: Work::new(EFFORT) };
+    let own = Reader { params: row.params, vars: Vec::new(), real: false, rounded: false.into(), work: Work::new(EFFORT) };
     let out = items.iter().map(|e| own.number(e)).collect();
     if own.rounded.get() {
         reader.rounded.set(true);

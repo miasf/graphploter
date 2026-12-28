@@ -4,6 +4,8 @@
 //!
 //! 1. 積の形の等式 $v\,h=0$ は $v=0$ と $h=0$ に分ける
 //! 2. 係数が数の 1 次の等式は、解いて代入する
+//!    消す 2 文字が 1 つの複素数 $Z=a+ib$ で、等式 2 本が $Z$ の多項式 $\sum_kc_kZ^k=0$ の実部と虚部だけなら、代数学の基本定理で
+//!    「$c_k\ne0$（$k\ge1$）がある」か「全部の $c_k=0$」に
 //! 3. 消す文字を共有しない組は、別々に消す
 //! 4. 係数が数の 1 次の不等式だけなら、下の端と上の端の組（フーリエ・モツキンの消去）
 //! 5. 消す文字が長さの 2 乗 $\rho=\sum v^2$（か、正定値の 2 次形式）でしか出てこなければ、$\rho\ge0$ の 1 文字に
@@ -219,6 +221,28 @@ pub(super) fn project(sys: &Sys, elim: &[usize], w: &Work) -> Result<Vec<Sys>, W
     step(sys, elim, w, 0)
 }
 
+/// $u+i\lambda v$ が $Z=a+ib$（か $a-ib$）の多項式 $\sum_kc_kZ^k$ なら、根のある条件。$\lambda$ は等式の書き方の倍率
+fn rooted(u: &Pol, v: &Pol, a: usize, b: usize) -> Option<Vec<Sys>> {
+    let ratio = |p: &Pol, q: &Pol| q.t.iter().next().and_then(|(e, k)| Some(div(p.t.get(e)?, k)));
+    let (ua, ub, va, vb) = (u.diff(a), u.diff(b), v.diff(a), v.diff(b));
+    let by = ratio(&ua, &vb).or_else(|| ratio(&ub.neg(), &va))?;
+    if ua != vb.scale(&by) || ub != va.scale(&by).neg() {
+        return None;
+    }
+    // b = 0 の上の値が Σ c_k a^k。c_k = re + iλ im
+    let flat = |p: &Pol| p.at(b, &zero()).coefs(a);
+    let (re, im) = (flat(u), flat(v));
+    let at = |c: &[Pol], k: usize| c.get(k).cloned().unwrap_or_else(|| Pol::zero(u.n));
+    let most = re.len().max(im.len());
+    let known = |p: &Pol| p.as_constant().is_some_and(|k| !k.is_zero());
+    if (1..most).any(|k| known(&at(&re, k)) || known(&at(&im, k))) {
+        return Some(vec![Vec::new()]);
+    }
+    let mut out: Vec<Sys> = (1..most).flat_map(|k| [at(&re, k), at(&im, k)]).filter(|p| !p.is_zero()).map(|p| vec![(p, R::Ne)]).collect();
+    out.push((0..most).flat_map(|k| [at(&re, k), at(&im, k)]).filter(|p| !p.is_zero()).map(|p| (p, R::Eq)).collect());
+    Some(out)
+}
+
 /// [`project`] の段の深さの上限。割り算と代入が互いに次数を上げ合う形は、ここで諦める
 const DEEPEST: usize = 40;
 
@@ -271,6 +295,15 @@ fn step(sys: &Sys, elim: &[usize], w: &Work, depth: usize) -> Result<Vec<Sys>, W
         }
     }
     let used: Vec<usize> = elim.iter().copied().filter(|v| moving.iter().any(|r| r.0.uses(*v))).collect();
+    // 複素数の 1 文字
+    for (i, a) in used.iter().enumerate() {
+        for b in &used[i + 1..] {
+            let (own, other): (Sys, Sys) = moving.iter().cloned().partition(|r| r.0.uses(*a) || r.0.uses(*b));
+            let [(u, R::Eq), (v, R::Eq)] = &own[..] else { continue };
+            let Some(parts) = rooted(u, v, *a, *b) else { continue };
+            return each(parts.into_iter().map(|p| other.iter().cloned().chain(p).collect()).collect());
+        }
+    }
     // 3
     let mut group = vec![used[0]];
     while let Some(v) = used.iter().find(|v| !group.contains(v) && moving.iter().any(|r| r.0.uses(**v) && group.iter().any(|g| r.0.uses(*g)))) {

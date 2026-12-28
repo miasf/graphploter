@@ -17,6 +17,8 @@ pub(super) struct Reader<'a> {
     pub params: &'a Params,
     /// 複素数の文字
     pub vars: Vec<String>,
+    /// 文字が実数（$q$ を置かない。[`super::swept`]）
+    pub real: bool,
     /// 平方根で書けない数を丸めた
     pub rounded: std::cell::Cell<bool>,
     pub work: Work,
@@ -141,7 +143,7 @@ pub(super) fn relation(src: &str, vars: &[String], params: &Params) -> Read<(For
 
 impl Reader<'_> {
     fn n(&self) -> usize {
-        2 * self.vars.len()
+        if self.real { self.vars.len() } else { 2 * self.vars.len() }
     }
 
     fn real(&self, k: K) -> Val {
@@ -186,7 +188,8 @@ impl Reader<'_> {
         }
         if let Expr::Var(v) = e {
             if let Some(k) = self.vars.iter().position(|x| x == v) {
-                return Ok(Val::Frac([Pol::var(n, k), Pol::var(n, self.vars.len() + k)], None));
+                let im = if self.real { Pol::zero(n) } else { Pol::var(n, self.vars.len() + k) };
+                return Ok(Val::Frac([Pol::var(n, k), im], None));
             }
         }
         let fixed = !self.uses(e);
