@@ -5,19 +5,21 @@
 //!    $a\theta+b\in\mathbb Z$（$a$・$b$ は分数）は $a=0$ かつ $b\in\mathbb Z$ と同じ
 //! 2. 条件が余りだけの文は、どの文字も法の最小公倍数を周期に持つので、1 周の全部を調べる（[`round`]）
 //! 3. ∀ だけの文の反例・∃ だけの文の例を、小さい整数の組から探す（[`small`]）。無かったときは何も言わない
-//! 4. 実数の文字の 1 次式どうしの $L_1,\dots,L_k\in\mathbb Z\Rightarrow L\in\mathbb Z$ は、$L$ が $L_j$（と整数の文字と 1）の整数倍の和なら真（[`spanned`]）
+//! 4. 実数の文字の 1 次式どうしの $L_1,\dots,L_k\in\mathbb Z\Rightarrow L\in\mathbb Z$ は、$L$ が $L_j$（と整数の文字と 1）の整数倍の和なら真（[`spanned`]）。
+//!    定数の無い式なら、和でないときは偽（分数の係数の $L_j$ の整数倍の和の全体は格子で、格子の双対の双対は元の格子なので、外れる点がある）
 //! 5. $\forall x\in\mathbb R$ の反例に $\sqrt2$ を入れる。$\forall x\in\mathbb Q\ \exists n$ は $x=p/q$ と書いて $n=q$ を入れる（[`rational`]）
 //! 6. 複素数の文字 1 つの 1 次の等式（[`scalar`]）と、整数の番号の累乗 $c=b^kd$（[`power`]）。係数の実部・虚部が分数のときだけ
 
 use super::residues::{number, Reader, Q};
 use super::Answer;
 use crate::eval::Params;
-use crate::exact::num::{as_int, Int, Rat};
+use crate::exact::num::Rat;
 use crate::exact::term::{re_im, Term};
 use crate::functions::Func;
 use crate::logic::substitute;
 use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
 use num_complex::Complex64;
+use std::collections::BTreeMap;
 
 /// 1 周・小さい組を調べる数の目安（時間の守り）
 const ROUND: i128 = 300_000;
@@ -40,7 +42,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
             return Some(Answer::Known(t, shown));
         }
     }
-    let told = round(&g, params).or_else(|| small(&g, params)).or_else(|| spanned(f, params).then(|| (true, Vec::new()))).or_else(|| rational(f, params))?;
+    let told = round(&g, params).or_else(|| small(&g, params)).or_else(|| spanned(f, params)).or_else(|| rational(f, params))?;
     Some(Answer::Known(told.0, told.1))
 }
 
@@ -406,17 +408,17 @@ fn members<'a>(f: &'a Formula, out: &mut Vec<&'a Expr>) -> Option<()> {
     }
 }
 
-/// $\forall x,\dots\ (L_1,\dots,L_k\in\mathbb Z\Rightarrow L\in\mathbb Z)$ が、整数倍の和で示せるか
-fn spanned(f: &Formula, params: &Params) -> bool {
+/// $\forall x,\dots\ (L_1,\dots,L_k\in\mathbb Z\Rightarrow L\in\mathbb Z)$ を、整数倍の和で書けるかから
+fn spanned(f: &Formula, params: &Params) -> Option<Told> {
     let (mut names, mut whole, mut at) = (Vec::new(), Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         match range.as_deref() {
             Some(SetE::Numbers('ℤ' | 'ℕ')) => whole.push(names.len()),
             None | Some(SetE::Numbers('ℝ' | 'ℚ')) => {}
-            _ => return false,
+            _ => return None,
         }
         if names.contains(var) {
-            return false;
+            return None;
         }
         names.push(var.clone());
         at = body;
@@ -427,14 +429,38 @@ fn spanned(f: &Formula, params: &Params) -> bool {
     };
     let (mut from, mut to) = (Vec::new(), Vec::new());
     if names.is_empty() || given.is_some_and(|g| members(g, &mut from).is_none()) || members(wanted, &mut to).is_none() {
-        return false;
+        return None;
     }
     let read = |v: &[&Expr]| v.iter().map(|e| linear(e, &names, params)).collect::<Option<Vec<_>>>();
-    let (Some(mut from), Some(to)) = (read(&from), read(&to)) else { return false };
-    let unit = |k: usize| (0..=names.len()).map(|j| Q(i128::from(j == k), 1)).collect::<Vec<_>>();
+    let (mut from, to) = (read(&from)?, read(&to)?);
+    let n = names.len();
+    let even = from.iter().chain(&to).all(|v| v[n].0 == 0);
+    let unit = |k: usize| (0..=n).map(|j| Q(i128::from(j == k), 1)).collect::<Vec<_>>();
     from.extend(whole.iter().map(|k| unit(*k)));
-    from.push(unit(names.len()));
-    combination(from, to).unwrap_or(false)
+    let given = from.clone();
+    from.push(unit(n));
+    if combination(from, to.clone())? {
+        return Some((true, Vec::new()));
+    }
+    even.then(|| (false, missing(&names, &given, &to)))
+}
+
+/// 前提の 1 次式が全部整数で、結論のどれかが整数でない、分母の小さい点（見つからなければ空）
+fn missing(names: &[String], from: &[Vec<Q>], to: &[Vec<Q>]) -> Vec<(String, String)> {
+    let value = |v: &[Q], at: &[i128], d: i128| v.iter().zip(at).try_fold(Q(0, 1), |s, (c, x)| s.add(c.mul(Q::new(*x, d)?)?));
+    let whole = |v: &[Q], at: &[i128], d: i128| value(v, at, d).map(|q| q.1 == 1);
+    for d in 2i128..=60 {
+        let Some(all) = usize::try_from(d).ok().and_then(|d| d.checked_pow(names.len() as u32)).filter(|n| *n <= SMALL) else { break };
+        for n in 0..all as i128 {
+            // 0 は自然数でないので、1 から d まで
+            let at: Vec<i128> = (0..names.len() as u32).map(|k| (n / d.pow(k)) % d + 1).collect();
+            if from.iter().all(|v| whole(v, &at, d) == Some(true)) && to.iter().any(|v| whole(v, &at, d) == Some(false)) {
+                let shown = |x: i128| Q::new(x, d).map_or(String::new(), |q| if q.1 == 1 { q.0.to_string() } else { format!("{}/{}", q.0, q.1) });
+                return names.iter().zip(at).map(|(n, x)| (n.clone(), format!("= {}", shown(x)))).collect();
+            }
+        }
+    }
+    Vec::new()
 }
 
 /// どの `to` も、`from` の整数倍の和か
@@ -495,14 +521,44 @@ fn asks(f: &Formula) -> bool {
     }
 }
 
-/// 整数の文字の、整数の係数の多項式か（約した後の式）
-fn integral(t: &Term, names: &[String]) -> bool {
-    match t {
-        Term::Num(_) => t.as_rat().is_some_and(|q| as_int(q).is_some()),
-        Term::Sym(s) => names.contains(s),
-        Term::Add(v) | Term::Mul(v) => v.iter().all(|x| integral(x, names)),
-        Term::Pow(b, e) => integral(b, names) && e.as_rat().and_then(as_int).is_some_and(|k| k >= Int::ZERO),
-        _ => false,
+/// n と x の多項式の、（n の次数, x の次数）ごとの係数
+fn monomials(e: &Expr, n: &str, x: &str, params: &Params) -> Option<BTreeMap<(u32, u32), Q>> {
+    let go = |e: &Expr| monomials(e, n, x, params);
+    let one = |k: (u32, u32), c: Q| Some(BTreeMap::from([(k, c)]));
+    let times = |a: &BTreeMap<(u32, u32), Q>, b: &BTreeMap<(u32, u32), Q>| {
+        let mut out: BTreeMap<(u32, u32), Q> = BTreeMap::new();
+        for (i, c) in a {
+            for (j, d) in b {
+                let at = out.entry((i.0 + j.0, i.1 + j.1)).or_insert(Q(0, 1));
+                *at = at.add(c.mul(*d)?)?;
+            }
+        }
+        Some(out)
+    };
+    match e {
+        Expr::Var(v) if v == n => one((1, 0), Q(1, 1)),
+        Expr::Var(v) if v == x => one((0, 1), Q(1, 1)),
+        Expr::Num(_) | Expr::Var(_) => one((0, 0), Reader::constant(e, params)?),
+        Expr::Neg(a) => times(&go(a)?, &one((0, 0), Q(-1, 1))?),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let mut out = go(a)?;
+            for (k, c) in go(b)? {
+                let at = out.entry(k).or_insert(Q(0, 1));
+                *at = at.add(c.mul(Q(if *op == BinOp::Add { 1 } else { -1 }, 1))?)?;
+            }
+            Some(out)
+        }
+        Expr::Bin(BinOp::Mul, a, b) => times(&go(a)?, &go(b)?),
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(n) && !b.uses_var(x) => {
+            let q = Reader::constant(b, params)?;
+            times(&go(a)?, &one((0, 0), Q::new(q.1, q.0)?)?)
+        }
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let k = Reader::constant(k, params)?.whole().filter(|k| (0..=12).contains(k))?;
+            let a = go(a)?;
+            (0..k).try_fold(one((0, 0), Q(1, 1))?, |p, _| times(&p, &a))
+        }
+        _ => None,
     }
 }
 
@@ -521,16 +577,16 @@ fn rational(f: &Formula, params: &Params) -> Option<Told> {
     }
     let (Some(SetE::Numbers('ℚ')), Formula::Quant { exists: true, var: n, range: inner, body }) = (range.as_deref(), &**body) else { return None };
     whole_kind(inner.as_deref())?;
-    // x = p/q（q ≥ 1）に、n = q
-    let (p, q) = ("p′".to_string(), "q′".to_string());
-    let x = bin(BinOp::Div, Expr::Var(p.clone()), Expr::Var(q.clone()));
-    let g = substitute(body, &|v: &str| if v == n { Some(Expr::Var(q.clone())) } else { (v == var).then(|| x.clone()) });
-    let names = [p, q.clone()];
+    // x = p/q（q ≥ 1）に、n = Lq（L は係数の分母の公倍数）を入れると、n の次数が 1 以上で x の次数以上の項は整数
+    let settled = |m: BTreeMap<(u32, u32), Q>| {
+        let l = m.values().try_fold(1i128, |l, c| l.checked_mul(c.1 / common(l, c.1)));
+        l.is_some() && m.iter().all(|((i, j), c)| c.0 == 0 || i >= j && (c.1 == 1 || *i >= 1))
+    };
     let sure = |g: &Formula| match g {
-        Formula::In(e, SetE::Numbers('ℤ')) => crate::exact::term_of(e, params).is_some_and(|t| integral(&t, &names)),
+        Formula::In(e, SetE::Numbers('ℤ')) => monomials(e, n, var, params).is_some_and(settled),
         // q ≥ 1 から出る大小
         Formula::Chain(c) => {
-            let at = |e: &Expr| matches!(e, Expr::Var(v) if *v == q);
+            let at = |e: &Expr| matches!(e, Expr::Var(v) if v == n);
             let small = |e: &Expr, most: f64| matches!(e, Expr::Num(v) if *v <= most);
             match (c.exprs.as_slice(), c.rels.as_slice()) {
                 ([a, b], [Rel::Ge]) => at(a) && small(b, 1.0),
@@ -540,11 +596,11 @@ fn rational(f: &Formula, params: &Params) -> Option<Told> {
                 _ => false,
             }
         }
-        Formula::Ne(a, b) => matches!((a, b), (Expr::Var(v), Expr::Num(z)) | (Expr::Num(z), Expr::Var(v)) if *v == q && *z <= 0.0),
+        Formula::Ne(a, b) => matches!((a, b), (Expr::Var(v), Expr::Num(z)) | (Expr::Num(z), Expr::Var(v)) if v == n && *z <= 0.0),
         _ => false,
     };
     let mut parts = Vec::new();
-    crate::relation::conjuncts(&g, &mut parts);
+    crate::relation::conjuncts(body, &mut parts);
     (!parts.is_empty() && parts.iter().all(sure)).then(|| (true, Vec::new()))
 }
 
@@ -769,11 +825,18 @@ mod tests {
             // 2(x+y) − (x−y) は、x+y と x−y の整数倍の和。x は、そうでない
             ("@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒x+3y∈ℤ", Some(true)),
             ("@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒2x∈ℤ", Some(true)),
+            ("@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒x∈ℤ", Some(false)),
+            ("@forall(u) @forall(v) 3u-3v∈ℤ⇒u-v∈ℤ", Some(false)),
+            ("@forall(x) x+((1)/(2))∈ℤ⇒2x∈ℤ", Some(true)),
+            // 定数のある式は、整数倍の和で書けないだけでは決めない
+            ("@forall(x) x+((1)/(2))∈ℤ⇒((x)/(2))-((1)/(4))∈ℤ", None),
+            ("@forall(x∈ℚ) @exists(n∈ℕ) n>=1∧nx∈ℤ", Some(true)),
+            ("@forall(x∈ℚ) @exists(n∈ℕ) ((nx)/(2))∈ℤ", Some(true)),
+            // n·x² は、分母が n でなく n² で割れることが要る
+            ("@forall(x∈ℚ) @exists(n∈ℕ) nx^(2)∈ℤ", None),
         ] {
             let got = decide(&read(text), &Params::new()).map(|a| matches!(a, Answer::Known(true, _)));
             assert_eq!(got, want, "{text}");
         }
-        // 整数倍の和で示せないだけなら、何も言わない
-        assert!(!spanned(&read("@forall(x) @forall(y) (x+y∈ℤ∧x-y∈ℤ)⇒x∈ℤ"), &Params::new()));
     }
 }

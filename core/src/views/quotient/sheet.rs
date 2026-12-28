@@ -23,6 +23,7 @@ use crate::views::{Row, Settings, Shaped};
 
 mod change;
 mod map;
+mod named;
 mod pairs;
 mod picture;
 mod plane;
@@ -375,7 +376,7 @@ fn maps(page: &Page) -> Vec<map::MapText> {
 
 /// 商の行がありそうか（字の並びだけ。全部の行で呼ばれる）
 fn maybe(line: &str) -> bool {
-    line.contains(['[', 'ℂ', '≅']) || line.contains('×') && line.contains('/') && line.contains('∼') || line.contains("{gen}_(ℤ)(") || line.contains("abs(") && line.contains('⦃') && (line.contains("floor(") || line.contains(",1)")) || ["@gauss(", "@class(", "@quotmap(", "@dot(", "@gen(", "@zspan(", "^(×)", "/(±1)", "/⦃±1⦄", "(ℝ^(2))/", "ℝ^(2)/"].iter().any(|w| line.contains(w))
+    named::maybe(line) || line.contains(['[', 'ℂ', '≅']) || line.contains('×') && line.contains('/') && line.contains('∼') || line.contains("{gen}_(ℤ)(") || line.contains("abs(") && line.contains('⦃') && (line.contains("floor(") || line.contains(",1)")) || ["@gauss(", "@class(", "@quotmap(", "@dot(", "@gen(", "@zspan(", "^(×)", "/(±1)", "/⦃±1⦄", "(ℝ^(2))/", "ℝ^(2)/"].iter().any(|w| line.contains(w))
 }
 
 fn row_of<'a>(source: &'a str, params: &'a Params, space: &'a crate::equation::Space, settings: &'a Settings) -> Row<'a> {
@@ -500,6 +501,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     for r in rows.iter_mut() {
         let t = r.trim().to_string();
         page.used.borrow_mut().clear();
+        if let Some(new) = named::renamed(&t) {
+            *r = new;
+            continue;
+        }
         match read(&t, &page, &all)? {
             None => {}
             Some(Answer::Text(new, notes)) => {
@@ -526,8 +531,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     // ほかの機能に渡す一覧: 商の写像の行は外し、商でない所からの写像は関数の定義に
     let mut changed = !extra.is_empty();
     let mut out: Vec<String> = Vec::new();
+    // φ: ℝ → (−1, 1) などの宣言の行は、値 φ(1/3) を使う行には、関数の定義として渡す
+    let values = named::values(&page, rows);
     for l in src.lines() {
         let t = l.trim();
+        if let Some((_, def)) = values.iter().find(|v| v.0 == t) {
+            changed = true;
+            out.push(def.clone());
+            continue;
+        }
         if t.starts_with("@quotmap(") {
             changed = true;
             if let Some(m) = declared(t, &page).and_then(|d| all.iter().find(|m| m.name == d.name)).filter(|m| !m.from.divided() && !m.class) {

@@ -346,6 +346,27 @@ fn values_go_inside_bare_arguments() {
     truths(&s, &[("f( @gauss(((1)/(2))) )=-1", true), ("f( @gauss(((1)/(2))) )=1", false)]);
 }
 
+/// 宣言した写像の値 φ(1/3)。前は、名前をスライダーのように読んで f(0) = 1 を「偽」と答えていた
+#[test]
+fn values_of_declared_maps() {
+    for (decl, rows) in [
+        ("@spacemap(f;ℝ;ℂ;t;e^(2 pi it))", &[("f(0)=1", true), ("f(0)=2", false), ("f(((1)/(2)))=-1", true), ("f(((1)/(2)))=1", false)][..]),
+        ("@spacemap(g;ℂ;ℂ;z;z^(2))", &[("g(i)=-1", true), ("g(i)=1", false), ("g(1+i)=2i", true)]),
+        ("@arrow {phi}=⦃(x,y)∣((x,y)∈ℝ×(-1,1))∧(y= tanh x)⦄", &[("phi (0)=0", true), ("phi (0)=1", false), ("phi (((1)/(3)))= tanh ((1)/(3))", true)]),
+        ("@arrow {psi}=⦃(n,y)∣((n,y)∈ℕ×ℕ)∧(y=2n)⦄", &[("psi (3)=6", true), ("psi (3)=7", false)]),
+        ("@arrow {rho}=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2)-1)⦄", &[("rho (2)=3", true), ("rho (2)=4", false)]),
+        ("@quotmap(phi;ℝ;S^(1);t;e^(2 pi it))", &[("phi (((1)/(4)))=i", true), ("phi (((1)/(4)))=-i", false)]),
+        // 組を取る写像と、英字 1 字のグラフは、今までどおり
+        ("@spacemap(h;ℝ^(2);ℝ;x,y;xy)", &[("h(2,3)=6", true), ("h(2,3)=5", false)]),
+        ("@arrow f=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2))⦄", &[("f(2)=4", true), ("f(2)=5", false)]),
+    ] {
+        truths(&list(&[decl]), rows);
+    }
+    for (row, name) in [("@arrow {phi}=⦃(x,y)∣((x,y)∈ℝ×(-1,1))∧(y= tanh x)⦄", "φ"), ("@arrow {rho}=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2)-1)⦄", "ρ")] {
+        says(&Sets::new(), row, &[name, "定義"]);
+    }
+}
+
 /// 倍率のスライダーを動かしても、説明の行の数は変わらない
 #[test]
 fn notes_do_not_jump() {
