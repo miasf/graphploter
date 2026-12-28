@@ -70,6 +70,8 @@ export const VIEW_FEATURES = [
   'expansion',
   // 有限和の展開を 1 項ずつ見る（core/src/views/partial_sums.rs）
   'partial_sums',
+  // 順序と履歴の展開: 道の反復積分・遅れの積・順番のある指数・遠くから見た電荷（core/src/views/histories.rs）
+  'histories',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

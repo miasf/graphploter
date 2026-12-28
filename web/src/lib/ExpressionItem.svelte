@@ -38,6 +38,7 @@
   import OpenDefinition from './views/OpenDefinition.svelte'
   import ViewNotes from './views/ViewNotes.svelte'
   import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
+  import HistoriesToggle from './views/HistoriesToggle.svelte'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
   import ViewAbove from './views/ViewAbove.svelte'
@@ -2112,6 +2113,7 @@
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
+    {#if !draft}<HistoriesToggle {item} {onView} />{/if}
     <!-- 積分方程式の行は、解の図と核の図で行の種類が変わる。ここが出入りすると、下の「積分核の図」のボタンが動くので出さない（⚙ にはある） -->
     {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
       <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />

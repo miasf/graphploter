@@ -48,6 +48,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { isLagInput, lagRows, readsLag } from './lib/views/lagRows'
   import { numberedOdeNames } from './lib/views/numberedOde'
   import { emptyReason, REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
   import { hiddenColorOf, shownAs, withoutSectionNote } from './lib/hiddenView'
@@ -4358,6 +4359,9 @@
     }
   }
 
+  /** 遅れの積の行と、その入力の並び x=[…]（views/lagRows.ts。並びは座標と同じ字なので、定義としては渡らない） */
+  const lags = $derived(lagRows(items.map((it) => (isAux(it) || it.param ? null : engineTextOf(it.latex, it.view)))))
+
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
   function currentDefinitions(except: PlotItem, own = true): string {
     // 複素数の図で描く定義の行 f(z) = … は z = f(x + iy) を頼むので、自分の定義も要る
@@ -4369,7 +4373,7 @@
     const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
     const companion = (it: PlotItem) => {
       const text = engineTextOf(it.latex, it.view)
-      return isCompanionRow(text) || (ranged && isRangeRow(text))
+      return isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
     }
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
@@ -4559,14 +4563,15 @@
     const range = isRangeRow(source)
     const curve = isCurveRow(source) || equationOfMotion(source)
     const complex = isComplexRow(source)
-    const now = range || curve || complex || isCompanionRow(source) ? source : null
+    const now = range || curve || complex || isCompanionRow(source) || isLagInput(source, lags) ? source : null
     const before = lastCompanion.get(item.id) ?? null
     if (now === (lastCompanion.get(item.id) ?? null)) return
     if (now === null) lastCompanion.delete(item.id)
     else lastCompanion.set(item.id, now)
     const curves = curve || isCurveRow(before) || equationOfMotion(before)
     const reads = (it: PlotItem) => (curves && (readsCurve(engineTextOf(it.latex, it.view)) || equationOfMotion(engineTextOf(it.latex, it.view)))) || (range || isRangeRow(before) ? readsRanges(it.latex) : (isCompanionRow(source) || isCompanionRow(before)) && readsCompanions(it.latex))
-    for (const it of items) if (it !== item && !isAux(it) && reads(it)) schedule(it, 0)
+    const input = isLagInput(source, lags) || isLagInput(before, lags)
+    for (const it of items) if (it !== item && !isAux(it) && (reads(it) || (input && readsLag(engineTextOf(it.latex, it.view), lags)))) schedule(it, 0)
     // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
     if (complex || isComplexRow(before)) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
