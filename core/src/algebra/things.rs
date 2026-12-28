@@ -129,7 +129,9 @@ fn shown(t: &Term) -> String {
 /// 台が、行列・複素数・関数を並べたものなら、演算の表。ほかの台は None
 pub(super) fn open(s: &Source, a: impl Fn(Vec<Elem>) -> Algebra, params: &Params) -> Result<Option<Opened>, String> {
     let Some(Form::Listed(items)) = s.carrier.as_ref().map(|c| &c.form) else { return Ok(None) };
-    let Some(kind) = kind(items, params) else { return Ok(None) };
+    let Some(kind) = kind(items, params) else {
+        return if s.ops.values().any(|o| *o == OpDef::Sign('∘')) { Err("演算 ∘ が決まっていません（x ∘ y = … の行を書いてください。関数の名前を並べた集合なら、合成として読みます）".into()) } else { Ok(None) };
+    };
     let face = |t: &String, v: &Term| if t.contains('⟦') { shown(v) } else { t.replace('-', "−") };
     let value = |t: &str| term(&if kind == Kind::Function { format!("{t}({NAME})") } else { t.to_string() }, kind, params);
     let mut values: Vec<Term> = Vec::new();

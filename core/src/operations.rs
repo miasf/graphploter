@@ -176,7 +176,10 @@ pub(crate) fn closure(page: &str, params: &Params) -> Option<String> {
     let t = paged(page)?;
     let [a, b, c] = t.on.as_ref()?;
     let ps = &t.rule.as_ref()?.0;
-    let shown = |s: &str| crate::structure::solved::set_shown(s).trim().to_string();
+    let shown = |s: &str| {
+        let t = crate::structure::solved::set_shown(s).trim().replace("^(2)", "²").replace("^(3)", "³");
+        if t.contains('×') { format!("({t})") } else { t }
+    };
     let head = format!("{}: {} × {} → {}", t.shown, shown(a), shown(b), shown(c));
     // 台の名前が、一覧に無い（G×G→G と書いただけ）
     let known = |s: &str| !name(s) || crate::expand::names().iter().any(|n| n == s) || crate::expand::current_defs().get(s).is_some();

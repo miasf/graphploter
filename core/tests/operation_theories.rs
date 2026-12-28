@@ -228,7 +228,7 @@ fn declarations_say_whether_they_are_closed() {
     note("@op(⋆;ℕ×ℕ;ℕ)a⋆b=a-b", "演算になっていません（反例 a = 1, b = 1、1 ⋆ 1 = 0");
     note("@op(⋆;ℤ×ℤ;ℤ)a⋆b=a-b", "演算になっています");
     note("@op(⋆;ℤ×ℤ;ℤ)a⋆b=((a+b)/(2))", "演算になっていません");
-    note("@op(⋆;ℝ^(2)×[-∞,∞]×[-∞,∞];ℝ^(2))(a,b)⋆(c,d)=(ac,ad+b)", "演算になっています");
+    note("@op(⋆;ℝ^(2)×[-∞,∞]×[-∞,∞];ℝ^(2))(a,b)⋆(c,d)=(ac,ad+b)", "(ℝ×ℝ) × (ℝ×ℝ) → ℝ² は演算になっています");
     note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=((a+b)/(1+ab))", "演算になっています");
     note("V=(-1,1) ; @op(⋆;V×V;V)a⋆b=a+b", "演算になっていません");
     note("G=(⦃0,1,2⦄) ; @op(⊞;G×G;G)a⊞b=(a+b)%%3", "演算になっています");
@@ -278,6 +278,7 @@ fn axioms_with_two_operations() {
     yes(&format!("{both} ; (-a)⊙b=-(a⊙b)"));
     yes(&format!("{both} ; (-a)⊙(-b)=a⊙b"));
     no(&format!("{both} ; a⊙b=b⊙a"));
+    note(&format!("{both} ; (a⊕b)⊕c=a⊕(b⊕c)"), "公理 7 つを");
     // もとの意味のある ⊕ は、式の無い宣言があるときだけ
     let typed = "@op(⊕;R×R;R) ; (a⊕b)⊕c=a⊕(b⊕c) ; a⊕0=a ; a⊕(-a)=0";
     yes(&format!("{typed} ; 0⊕a=a"));
@@ -339,6 +340,7 @@ fn powers_with_moving_counts() {
 /// 名前の無い組の行の誤りに、内部の名前を出さない
 #[test]
 fn internal_names_stay_inside() {
+    error("G=(⦃1,2⦄) ; (G,∘)", "∘ が決まっていません");
     error("S= ⦃⟦a,0;0,a⟧∣a∈ℝ⦄ ; A⋆B=AB ; (S,⋆)", "行列を条件で書いた集合");
     for t in ["a⋆b=a+b ; S= ⦃(x,y)∣x>0⦄ ; (S,⋆)", "A⋆B=AB ; (⦃1,2⦄,⋆)"] {
         let (c, row) = rows(t);

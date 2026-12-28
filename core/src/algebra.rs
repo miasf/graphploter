@@ -556,6 +556,10 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
             out.push(unknown(*role));
             continue;
         }
+        // 関数の合成。値は `things` が決める
+        if matches!((op, s.carrier.as_ref().map(|c| &c.form)), (OpDef::Sign('∘'), Some(Form::Listed(_)))) {
+            continue;
+        }
         let (params, body) = match op {
             OpDef::Rule(params, body) => (params.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(","), body.clone()),
             op => {
