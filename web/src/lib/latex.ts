@@ -16,6 +16,7 @@ import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
+import { alikeRow, projective, quotientMapRow, quotientNotation } from './numberQuotients.ts'
 import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
@@ -1233,6 +1234,10 @@ function convertRow(latex: string): string {
   if (inside !== null) return inside
   const own = unboundedRow(latex, convertRow)
   if (own !== null) return own
+  // 数の集合の商の間の写像（numberQuotients.ts）
+  latex = projective(latex)
+  const divided = quotientMapRow(latex, convertRow) ?? (/\\cong(?![A-Za-z])/.test(latex) ? alikeRow(latex, convertRow) : null)
+  if (divided !== null) return divided
   const before = setsOfSets
   setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
@@ -1241,7 +1246,7 @@ function convertRow(latex: string): string {
     // 空間の間の写像と、空間を動く文（文書 37 の LN5）は、ほかの読み方ができなかったときだけ
     let own: string | null = null
     try {
-      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex)) : null
+      own = e instanceof LatexError ? (spaceRow(latex, convertLatex) ?? setDeclaration(latex) ?? quotientNotation(latex, convertRow)) : null
     } catch {
       // 初めの誤りの文の方が、何が読めないかを言っている
     }

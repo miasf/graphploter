@@ -9,6 +9,7 @@ import { operatorDefinition } from '../operatorText.ts'
 import { spaceDefinition } from '../spaceText.ts'
 import { operationDefinition } from '../operationText.ts'
 import { groupDefinition } from '../groupText.ts'
+import { quotientDefinition } from '../numberQuotients.ts'
 
 export interface ViewName {
   name: string
@@ -622,6 +623,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'ℚ/ℤ', insert: '\\mathbb{Q}/\\mathbb{Z}', ja: '1 で割った余りが同じ有理数を 1 点に' },
       { label: 'ℝ/ℚ', insert: '\\mathbb{R}/\\mathbb{Q}', ja: '割る側が数直線に詰まっている商' },
+      { label: 'ℤ[1/p]/ℤ', insert: '\\mathbb{Z}\\left[\\frac{1}{#?}\\right]/\\mathbb{Z}', ja: '分母が p のべきの数を、1 で割った余りで分けた商（どの元の位数も p のべき）' },
     ],
   },
   {
@@ -631,7 +633,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '円柱', insert: '\\mathbb{R}^2/\\left(\\mathbb{Z}\\times\\left\\{0\\right\\}\\right)', ja: '横の向きだけで割った円柱' },
     ],
   },
-  { group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数）' },
+  {
+    group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数。長押しで、掛け算で割った商・射影直線）',
+    variants: [
+      { label: 'ℂ^×/(z∼az)', insert: '\\mathbb{C}^{\\times}/\\left(z\\sim #?z\\right)', ja: 'z と az を同じ点にした商（|a| が 1 でなければトーラス。代表は円環）' },
+      { label: 'ℂ/(z∼−z)', insert: '\\mathbb{C}/\\left(z\\sim-z\\right)', ja: 'z と −z を同じ点にした円すいの形（z∼iz なら 1/4 の扇形。z² で平面と同じ形）' },
+      { label: 'ℂP¹', insert: '\\mathbb{C}P^1', ja: '射影直線: [z : w] を、0 でない数を掛けても同じ点とみた球面' },
+      { label: '[z:w]=[u:v]', insert: '\\left[#?:#?\\right]=\\left[#?:#?\\right]', ja: '斉次座標の 2 点が同じ点か' },
+    ],
+  },
   {
     group: '商', feature: 'quotient', label: 'ℤ/nℤ', insert: '\\mathbb{Z}/#?\\mathbb{Z}', ja: 'n で割った余りの円（長押しで 2 つの積・整数の格子で割った商・有限集合の商 A/∼）',
     variants: [
@@ -653,7 +663,16 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'f̄([x])=f(x)', insert: '\\bar{f}\\left(\\left[x\\right]\\right)=#?', ja: '商の上の写像。代表元の選び方で値が変わらないかを、反例つきで答える' },
     ],
   },
-  { group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商）' },
+  {
+    group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商。長押しで、商の間の写像・元の位数・番号で並べた類・組から作る整数）',
+    variants: [
+      { label: 'f([a])', insert: 'f:\\mathbb{Z}/#?\\mathbb{Z}\\to\\mathbb{Z}/#?\\mathbb{Z},\\ f\\left(\\left[a\\right]\\right)=\\left[#?a\\right]', ja: '商の間の写像: 代表の取り方によらないか・単射・全射・位数と、矢印の図（ℝ/ℤ・ℝ²/ℤ²・ℂ/(z∼−z) からも）' },
+      { label: 'ord([a])', insert: '\\operatorname{ord}\\left(\\left[#?\\right]_{\\mathbb{Q}/\\mathbb{Z}}\\right)', ja: '元の位数: 何倍すると 0 の類になるか' },
+      { label: '{[an]}', insert: '\\left\\{\\left[#?n\\right]\\mid n\\in\\mathbb{N}\\right\\}\\subset\\mathbb{R}/\\mathbb{Z}', ja: '番号で並べた類の集合: 係数が分数なら有限個、無理数なら円に詰まる' },
+      { label: '(a,b)∼(c,d)', insert: '\\left(a,b\\right)\\sim\\left(c,d\\right)\\iff a+d=b+c', ja: '組から整数を作る関係（ad = bc なら有理数）。[(1,3)]+[(5,2)]=[(4,3)] や、演算の決まり [(a,b)]·[(c,d)]=… の行と一緒に' },
+      { label: 'F([x,y])', insert: 'F:\\mathbb{R}^2/\\mathbb{Z}^2\\to\\mathbb{R},\\ F\\left(\\left[x,y\\right]\\right)=\\sin2\\pi x+\\cos2\\pi y', ja: 'トーラスの上の関数: 周期があれば、代表の取り方によらない（F([x,y]) = x は反例つきで違う）' },
+    ],
+  },
   { group: '商', feature: 'quotient', label: '[(t,kt)]', insert: '\\left[\\left(t,#?t\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}', ja: 'トーラスに巻き付く直線（空欄は傾き。分数なら閉じる）' },
   {
     group: '商', feature: 'quotient', label: '帯を貼る', insert: '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)', ja: '帯の左右の辺を逆向きに貼ったメビウスの帯（長押しで同じ向きの円柱・線分の両端）',
@@ -696,6 +715,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'aℤ', insert: '#?\\mathbb{Z}', ja: 'a の倍数' },
       { label: 'aℕ', insert: '#?\\mathbb{N}', ja: 'a の正の倍数' },
       { label: 'aℤ+bℤ', insert: '#?\\mathbb{Z}+#?\\mathbb{Z}', ja: '2 つの間隔の和（比が有理数なら等間隔、無理数なら詰まる）' },
+      { label: '⟨a,b⟩ℤ', insert: '\\left\\langle #?,#?\\right\\rangle_{\\mathbb{Z}}', ja: '数で生成する群: 整数倍の和の全部（最大公約数の倍数）' },
     ],
   },
   {
@@ -1341,6 +1361,9 @@ export function viewDefinitionName(source: string): string | null {
   // 有限の群（文書 42 の ST5。core/src/groups.rs）
   const grouped = groupDefinition(text)
   if (grouped) return grouped
+  // 商の間の写像（core/src/views/quotient/sheet.rs）
+  const between = quotientDefinition(text)
+  if (between) return between
   // 自分で決めた演算（文書 43。core/src/operations.rs）
   const declared = operationDefinition(text)
   if (declared) return declared

@@ -1430,6 +1430,7 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
         crate::space::explain(params);
         crate::rings::explain(source, params);
         crate::groups::explain(params);
+        crate::views::quotient::sheet::explain(params);
         crate::views::operators::explain(params);
         crate::exterior::explain(source);
         crate::views::exterior::lay(source, params, space);

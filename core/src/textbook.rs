@@ -70,7 +70,7 @@ mod again;
 mod arc_products;
 pub(crate) mod braces;
 mod captures;
-mod class_sums;
+pub(crate) mod class_sums;
 mod classes;
 pub(crate) mod column_letters;
 mod components;
