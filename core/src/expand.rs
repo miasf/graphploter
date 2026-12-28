@@ -5660,6 +5660,12 @@ impl<'a> Expander<'a> {
                     SetE::Finite(items) => Some(items.clone()),
                     SetE::Named(n) => match set_def(n) {
                         Some(SetE::Finite(items)) => Some(items),
+                        // 並べた整数から条件で選んだ集合の名前は、選んだ後の要素（込み入った条件を場合に分けない）
+                        Some(s @ SetE::Builder { .. }) => {
+                            let points = crate::value_logic::finite::listed(&s, &sliders())?;
+                            points.iter().flatten().all(|v| v.fract() == 0.0 && v.abs() < 9e15).then_some(())?;
+                            Some(points.into_iter().map(|p| if let [v] = p.as_slice() { Expr::Num(*v) } else { Expr::Tuple(p.into_iter().map(Expr::Num).collect()) }).collect())
+                        }
                         _ => None,
                     },
                     _ => None,

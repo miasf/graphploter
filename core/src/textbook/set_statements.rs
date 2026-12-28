@@ -48,16 +48,18 @@ fn singles(line: &str) -> Option<String> {
     while let Some(k) = out[from..].find('(').map(|k| k + from) {
         from = k + 1;
         let Some(end) = matching(&out[k..]).map(|e| e + k) else { continue };
-        let own = out[k + 1..end].trim().to_string();
-        if !plain_number(&own) {
-            continue;
-        }
+        let own = out[k + 1..end].trim();
+        // 数だけの括弧と、小数部分と同じ字で届いた 1 点の括弧 ( @fracpart(4) )
+        let one = match braces::as_set(own) {
+            Some(one) => one,
+            None if plain_number(own) => format!("⦃{own}⦄"),
+            None => continue,
+        };
         let (before, after) = (out[..k].trim_end().chars().next_back(), out[end + 1..].trim_start().chars().next());
         let beside = |c: Option<char>| c.is_some_and(|c| SETS.contains(c));
         let edge = |c: Option<char>, more: &str| c.is_none_or(|c| SETS.contains(c) || more.contains(c));
         // 前の `(` は、関数の引数の括弧 f((2)∪…) でもよい
         if (beside(before) || beside(after)) && edge(before, "(=≠∈∉,∧∨¬∣") && edge(after, ")=≠,∧∨⦄⇒⇔") {
-            let one = format!("⦃{own}⦄");
             out.replace_range(k..=end, &one);
             from = k + one.len();
             changed = true;

@@ -89,3 +89,12 @@ groups! {
     finite_pairs "有限個の組"
     indexed_intervals "番号の区間"
 }
+
+/// 残り: 値の無い所（$k=3$ の $\frac{k+2}{k-3}$）のある条件で選んだ集合の上の Σ。その点は集合に入らないので 5（教科書の約束）。
+/// 番号を選ぶ所が、値の無い条件を「入らない」と読まずに断る（違う数は出さない）
+#[test]
+#[ignore = "値の無い点のある条件の Σ は、まだ断る（Σ・Π の条件が実数の値になりません）"]
+fn sums_over_conditions_with_a_hole() {
+    let line = "S= ⦃k∣(k∈ℤ)∧(0<=k<=6∧(((k+2)/(k-3))>=0)∧mod((k^(2))-(1),4)=0)⦄ ; @sumset(j; j∈S) j";
+    assert_eq!(wrong("=5", line), None);
+}

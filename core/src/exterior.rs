@@ -189,7 +189,7 @@ fn maybe(line: &str) -> bool {
         || line.contains("{vec_F}_")
         || line.contains("(ℤ/")
         || line.split_once('=').is_some_and(|(l, r)| l.trim().chars().count() == 1 && r.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) && r.contains(['^', '×']))
-        || line.contains("@bigcap(")
+        || wedges(line)
         || subsets::hint(line)
         || grades::pairing(line).starts_with("e^(") && (line.contains("({vec_e}_") || line.contains("@dot("))
         || line.contains(['≅'])
@@ -520,7 +520,7 @@ fn setting(sheet: &Sheet, line: &str) -> (Field, Option<usize>) {
 
 /// 数のベクトルの `u∧v` だけでできていて、今までの道で値になる行か
 fn numeric(sheet: &Sheet, line: &str, field: Field) -> bool {
-    if field.p().is_some() || line.contains(['⊗', '…']) || ["{Lambda}", "@wedgepow", "@gauss", "conj(", "_f}", "@bigcap", "@forall", "∧∧"].iter().any(|w| line.contains(w)) {
+    if field.p().is_some() || line.contains(['⊗', '…']) || ["{Lambda}", "@wedgepow", "@gauss", "conj(", "_f}", "@forall", "∧∧"].iter().any(|w| line.contains(w)) || wedges(line) {
         return false;
     }
     let names = Scan::new(line).map(|s| s.names()).unwrap_or_default();
@@ -1103,6 +1103,17 @@ fn pretty(text: &str) -> String {
         v[base.len()..].parse().map_or_else(|_| screen_name(v), |k| format!("{}{}", screen_name(base), say::below(k)))
     };
     (0..s.len_tokens()).map(|k| if let Some(Tok::Var(v)) = s.tok(k) { name(v) } else { s.chars(s.start(k), s.end(k)) }).collect()
+}
+
+/// 番号で重ねた ⋀（画面は ⋂ と同じ `@bigcap` で送る）があるか。中身が区間の形 `(a,b)` だけなら、区間の共通部分（検算 qa6）
+fn wedges(line: &str) -> bool {
+    use crate::views::set_of_sets::{matching, outside};
+    line.match_indices("@bigcap(").any(|(k, m)| {
+        let head = &line[k + m.len() - 1..];
+        let Some(body) = matching(head).map(|e| head[e + 1..].trim_start()) else { return true };
+        let interval = body.starts_with('(') && matching(body).is_some_and(|e| outside(&body[1..e], |c| c == ',').len() == 1 && !body[1..e].contains('_'));
+        !interval
+    })
 }
 
 #[cfg(test)]
