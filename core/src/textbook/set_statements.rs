@@ -52,7 +52,8 @@ fn singles(line: &str) -> Option<String> {
         // 数だけの括弧と、小数部分と同じ字で届いた 1 点の括弧 ( @fracpart(4) )
         let one = match braces::as_set(own) {
             Some(one) => one,
-            None if plain_number(own) => format!("⦃{own}⦄"),
+            // (4)∩(6) は、数の作るイデアル
+            None if plain_number(own) && !own.chars().all(|c| c.is_ascii_digit()) => format!("⦃{own}⦄"),
             None => continue,
         };
         let (before, after) = (out[..k].trim_end().chars().next_back(), out[end + 1..].trim_start().chars().next());

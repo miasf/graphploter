@@ -13,7 +13,7 @@ type Points = Vec<Vec<f64>>;
 const MOST: usize = 3000;
 
 /// 集合の点の全部
-fn points(s: &SetE, params: &Params, depth: usize) -> Option<Points> {
+pub(super) fn points(s: &SetE, params: &Params, depth: usize) -> Option<Points> {
     let go = |s: &SetE| points(s, params, depth + 1);
     let mut out: Points = match s {
         SetE::Empty => Vec::new(),

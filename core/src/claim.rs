@@ -1781,3 +1781,8 @@ fn subscripts(text: &str) -> String {
     }
     out
 }
+
+/// 有限個の点の集合の、点の全部（並べられなければ None）
+pub(crate) fn finite_points(s: &crate::parser::SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
+    finite_points::points(s, params, 0)
+}
