@@ -29,3 +29,29 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/ta1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:35 JST。本体の知らせで、ここで止めた）
+
+**できたこと**（中身は `core/src/views/tensor_uses.rs` の頭の表。行のテストは `core/tests/tensor_uses.rs`）
+- 成分の土台（`textbook/entries.rs`）: 計算で作った行列の成分（`B=A^2` の $B_{12}$・$S=QK^{\mathsf T}$ の $S_{ij}$・$R_{12}$）、番号 1 つのベクトル $t_i=\sum_j\sigma_{ij}n_j$（前は「6 組の値では成り立つ」と、意味の無い真偽）、
+  和の省略 $C_{ij}=A_{ik}B_{kj}$（括弧の中は項ごと）、番号のプライム $\rho_{ii'}$、$\sigma_n$（n はベクトル）・$\tau_{xy}$・$\tau_{\max}$
+- $\partial u_i/\partial x_j$・式の中の $\nabla u$（(i,j) 成分は $\partial_iu_j$）、`softmax`、溢れない指数の割り算、`entropy(ρ)`・固有値 0 のある $\operatorname{tr}(\rho\log\rho)$、$\sum_k\lambda_k(\rho)$・$\sigma_k$
+- 図の命令 `schmidt`・`mohr`・`attention`、ケット $|01\rangle$、キー（「置換と成分」の頁の softmax と長押し）、サンプル 5 個、README の節
+- tn1 の f9a12c01 を取り込んだ（その後の tn1 の変更はまだ）
+
+**テスト**: `tensor_uses.rs` は 17 個のうち 14 個が通る。web は触った所（views・keyboardCoverage・latex・samples・tensorUses）が通る。**core の全体・`npm run check`・wasm・Chrome での確かめは、まだ流していない**。
+tn1 を取り込む前の版では、サンプルとテストの 15,941 行の種類の文は、自分の新しい行と時間で変わる 1 行のほか変わらなかった（取り込んだ後の結果は下に書いた）
+
+**残り（落ちている 3 個のテストと、流して分かった所）**
+1. `split_state_pictures`: tn1 の段が `{schmidt}(psi)` の行を先に取り、「軸が 3 本あるので、行列としては書けません」。`tensor_uses::open` で名前を文字列 `"psi"` にして隠し、`components::read` が `tensors::read` で読む形に
+2. `large_scores_do_not_overflow`: 名前の無い式・スライダーだけの式 $\frac{e^{c}}{e^{c}+e^{c+1}}$ は展開の `bin` を通らず、$c=\pm1000$ で値が出ない（厳密値は合っている）。`expand()` の入口でも `weights::steady` を掛ける。`p=softmax(…)` の後の $p_2$ も読めない（3 と同じ）
+3. `strain_rows`: $\sum_i\partial u_i/\partial x_i$ が、書いた行列の無い一覧だと厳密値が出ない（$\sum_kq_k\log_2q_k$・$p_2$ も）。`Tables::read` の早帰り `maybe`・`idle` に `; ⊤)` と番号つきの名前を足す
+4. tn1 とのつなぎ: 番号 3 つの $\psi_{ijk}$ は名前 ψ の字句で、$\rho_{ii'}=\sum_{jk}\dots$・$t_i=\sum_{jk}T_{ijk}n_jn_k$ は ρ・t が `definable` でないので、tn1 の段で誤り（T・R の名前なら正しい）。まず新しい tn1 を取り込んで確かめる
+5. $e_{112}$ だけの行（`schmidt` の中では読める）: ほかに e の行が無ければ $e_1\otimes e_1\otimes e_2$ に書き直す
+6. $\sigma_{ij}=C_{ijkl}\varepsilon_{kl}$（番号 4 つ）の和の省略: `Contract` を、範囲を付けずに `@sumset(k; ⊤)` を入れる形にして、tn1 の段より前へ
+7. $x_i=\dots$・$w_i=\dots$（座標の文字）は族になるので、$w_1+w_2$ が読めない。$\operatorname{div}u=\frac{\partial u_1}{\partial x}+\frac{\partial u_2}{\partial y}$ は「J_F の F には…」の誤り。$-\operatorname{tr}(\rho\log\rho)$ の 0 が −0 になる
+8. そのあと: core の全体のテスト・`npm run check`・`npm test`・wasm・Chrome で 5 個のサンプルとキー（σ の行と σ_n の行を並べて、名前の重なりの誤りが出ないかも）
+
+**組み立ての注意**: ライブラリ 1 つで 10〜14 GB 使い、例（panic=abort）と試験（unwind）を一緒に組み立てるとメモリ不足で落ちる。`export CARGO_INCREMENTAL=0 CARGO_PROFILE_FASTTEST_PANIC=unwind` にすると、どちらも同じライブラリを使い回せる（1 回 10〜13 分）
+
+**台本**: `docs/ta1-tools/`（終わりに消す）。`run.sh rows.tex` で、LaTeX の行（` ;; ` で前の行の定義、`$a=2` はスライダー）を画面と同じ入口で流す。`cmp.py` は `row_digest` の前後を比べる

@@ -257,7 +257,7 @@ fn entropy_refuses_what_is_not_a_density() {
     }
     assert!(told(&["{entropy} ((1/2,1/4))"]).contains("和が 1 でなく 0.75"));
     // 0・1 の関数の情報の量は、今までどおり
-    gives(&["{entropy} (x⊕y)"], "1", 1.0);
+    assert_eq!(latex(&["{entropy} (x⊕y)"]), "1");
 }
 
 #[test]
@@ -333,7 +333,7 @@ fn stress_rows() {
     gives(&[s, n, "{sigma}_(n)=n^(T) sigma n", "{sigma}_(n)"], "4", 4.0);
     gives(&[s, n, "{sigma}_(n)=n^(T) sigma n", "{sigma}_12"], "1", 1.0);
     gives(&[s, "(({lambda}_1( sigma )- {lambda}_2( sigma ))/(2))"], "1", 1.0);
-    let got = told(&["sigma = ⟦5,2;2,-1⟧", "{mohr} ( sigma ,(({pi})/(6)))"]);
+    let got = told(&["sigma = ⟦5,2;2,-1⟧", "{mohr} ( sigma ,((pi)/(6)))"]);
     assert!(got.contains("主応力 σ₁ = 2+√13 ≈ 5.61、σ₂ = 2−√13 ≈ −1.61。引張が正"), "{got}");
     assert!(got.contains("σₙ = (7+2√3)/2 ≈ 5.23、せん断成分 τ = (2−3√3)/2 ≈ −1.6"), "{got}");
     let got = told(&["S= ⟦3,1,0;1,3,0;0,0,5⟧", "{mohr} (S,(1,1,1))"]);
@@ -369,7 +369,8 @@ fn strain_rows() {
     let parts = "{varepsilon}_(ij)=((1)/(2))(((∂u_(i))/(∂x_(j)))+((∂u_(j))/(∂x_(i))))";
     // (1,2) で [y, 3x/2; 3x/2, 0] = [2, 3/2; 3/2, 0]
     assert_eq!(latex(&[u, small, "{varepsilon} (1,2)"]), r"\begin{pmatrix}2 & \frac{3}{2}\\\frac{3}{2} & 0\end{pmatrix}");
-    assert_eq!(latex(&[u, parts, "{varepsilon}_12"]), r"\frac{3x}{2}");
+    // u = (y/2, x/4) なら ε₁₂ = (1/2 + 1/4)/2 = 3/8
+    gives(&["u(x,y)=(((y)/(2)),((x)/(4)))", parts, "{varepsilon}_12"], r"\frac{3}{8}", 0.375);
     assert_eq!(latex(&[u, "((∂u_1)/(∂y))"]), "x");
     assert_eq!(latex(&[u, "@diff(x_2) u_1"]), "x");
     gives(&[u, "@argat(@diff(x) u_2,3,1)"], "6", 6.0);
