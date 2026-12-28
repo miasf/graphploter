@@ -36,12 +36,12 @@ struct Swept<'a> {
     samples: usize,
 }
 
-fn uses(r: &Relation, name: &str) -> bool {
+pub(crate) fn uses(r: &Relation, name: &str) -> bool {
     r.0.uses_var(name) || r.2.uses_var(name)
 }
 
 /// 差 $G$（不等式は $G\le0$ の向き）
-fn side((l, rel, r): &Relation) -> Expr {
+pub(crate) fn side((l, rel, r): &Relation) -> Expr {
     if matches!(rel, Rel::Gt | Rel::Ge) { sub(r.clone(), l.clone()) } else { sub(l.clone(), r.clone()) }
 }
 
@@ -298,6 +298,47 @@ pub(crate) fn of(rels: &[Relation], params: &Params, space: &Space) -> Result<Op
         }
     }
     Ok(Some(Shadow { parts, space: unturned(space) }))
+}
+
+/// 重ねる文字のうち、1 次の等式（係数は定数）で決まるものだけを消した連立と、残りの文字だけを重ねる空間。有限の範囲は、決まった値の不等式として残す。
+/// 範囲が無限でもよい。1 つも消せなければ None
+pub(crate) fn straight(rels: &[Relation], params: &Params, space: &Space) -> Option<(Vec<Relation>, Space)> {
+    let rot = space.rotation_matrix();
+    let turned = |e: &Expr| rot.as_ref().map_or_else(|| e.clone(), |m| rotate_coords(e, m, space));
+    let mut left: Vec<Relation> = rels.iter().map(|(l, rel, r)| (turned(l), *rel, turned(r))).collect();
+    let mut ranged = space.ranged();
+    let mut consts = space.with_hidden(params);
+    ranged.iter().for_each(|(n, _, _)| {
+        consts.remove(n);
+    });
+    let before = ranged.len();
+    while let Some((j, k, (a, b))) = ranged.iter().enumerate().find_map(|(j, (n, _, _))| {
+        left.iter().enumerate().filter(|(_, r)| r.1 == Rel::Eq && whole(&r.0, &r.2).is_none()).find_map(|(k, r)| Some((j, k, affine(&side(r), n, &consts)?)))
+    }) {
+        let (name, lo, hi) = ranged.remove(j);
+        left.remove(k);
+        let h = if a == -1.0 { b } else { Expr::Bin(BinOp::Div, Box::new(crate::diff::neg(b)), Box::new(Expr::Num(a))) };
+        for r in left.iter_mut().filter(|r| uses(r, &name)) {
+            *r = (put(&r.0, &name, &h), r.1, put(&r.2, &name, &h));
+        }
+        if lo.is_finite() {
+            left.push((Expr::Num(lo), Rel::Le, h.clone()));
+        }
+        if hi.is_finite() {
+            left.push((h, Rel::Le, Expr::Num(hi)));
+        }
+    }
+    if ranged.len() == before || left.is_empty() {
+        return None;
+    }
+    let mut less = unturned(space);
+    for (n, lo, hi) in ranged {
+        match crate::equation::coord_index(&n).filter(|&k| k < less.ranges.len()) {
+            Some(k) => less.ranges[k] = Some((lo, hi)),
+            None => less.param_ranges.push((n, lo, hi)),
+        }
+    }
+    Some((left, less))
 }
 
 /// 回転も重ねる範囲も無い空間（影の式に、もう入れてある）

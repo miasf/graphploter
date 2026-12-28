@@ -310,7 +310,7 @@ fn written_systems_and_vector_equations() {
 #[test]
 fn ordinary_rows_are_left_alone() {
     // ⚙ を入れなければ、行列・連立の行は今までどおり
-    assert_eq!(Sheet::new(&["A=⟦2,1;4,5⟧"]).kind(0), "A の定義（列ベクトル）");
+    assert_eq!(Sheet::new(&["A=⟦2,1;4,5⟧"]).kind(0), "A の定義（行列。矢印は列ベクトル）");
     assert_eq!(Sheet::new(&["x+2y=3,2x-y=1"]).kind(0), "連立方程式の曲線");
     // L・U・C・R がスライダーなら、A = LU は数の積
     let s = Sheet::new(&["A=LU"]).param("L", 2.0).param("U", 3.0);

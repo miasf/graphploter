@@ -512,8 +512,8 @@ pub enum Plot {
         names: Vec<String>,
         bounds: Option<Box<SweepBounds>>,
         exact: Option<Box<crate::eliminate::envelope::Sweep>>,
-        /// `prog` が、実の等式 2 本 $u=v=0$ をまとめた $u+iv$
-        pair: bool,
+        /// `prog` が、実の等式 2 本 $u=v=0$ をまとめた $u+iv$ のとき、面を切り取る条件 $g\le0$（無ければ空の並び。変数は `prog` と同じ）
+        pair: Option<Vec<Program>>,
     },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
     /// 変数は `vars`（1つ）。リスト [a, b] を使うと、組み合わせの数だけ曲線ができる。
@@ -770,10 +770,12 @@ impl Plot {
                 return out;
             }
             Plot::Tilted { prog, color, .. } => std::iter::once(prog).chain(color.as_ref()).collect(),
-            Plot::Solid { prog, names, .. } => {
+            Plot::Solid { prog, names, pair, .. } => {
                 // 範囲で重ねている名前も「使ったもの」に含める（範囲が変わったら計算し直すため）
                 let mut out = names.clone();
-                out.extend(prog.used_params().iter().filter(|n| !names.contains(n)).cloned());
+                for p in std::iter::once(prog).chain(pair.iter().flatten()) {
+                    out.extend(p.used_params().iter().filter(|n| !names.contains(n)).cloned());
+                }
                 return out;
             }
             Plot::Curve { sets, .. }
@@ -2465,7 +2467,7 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
             }
             let what = if m.cols == 1 { "ベクトル" } else { "列ベクトル" };
             match def {
-                Some(name) => crate::expand::mark_def_line(&name, Some(what.into())),
+                Some(name) => crate::expand::mark_def_line(&name, Some(if m.cols == 1 { what.into() } else { "行列。矢印は列ベクトル".into() })),
                 None => crate::expand::set_kind(format!("行列の{what}")),
             }
             // ふつうの 3 次元・回転なしなら矢印。それ以外（4 次元以上・回転あり）は、射影できる線分のまま
@@ -6885,8 +6887,8 @@ pub fn hidden_field(source: &str, params: &Params, space: &Space) -> Result<(Pro
     Ok((Program::compile_with(&f, &shown_refs, &space.with_hidden(params))?, k))
 }
 
-/// 等式の上限（表示中の座標は 3 つなので、4 本以上は一般に空）
-const MAX_EQUATIONS: usize = 3;
+/// 等式の上限。表示中の座標は 3 つなので 4 本以上は一般に空だが、全部を満たす点が決まる連立（4 つの球面の交点・高次元の断面）はある
+const MAX_EQUATIONS: usize = 12;
 /// 不等式の上限
 const MAX_INEQUALITIES: usize = 8;
 
@@ -6945,7 +6947,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     if shape.is_some() && m > 0 {
         return Err("媒介変数表示と等式は、一緒に使えません（不等式で切り取ることはできます）".into());
     }
-    if m > MAX_EQUATIONS {
+    if m > 3 {
         // 決めていない名前があれば、先にその名前の誤り（画面が「n, r のスライダーを追加」を出す。スライダーにすれば、
         // 定数の等式の並び {}_nP_r = A_n^r = (n)_r, … は主張の行として確かめられる。文書 21 の RD4）
         let all = Expr::list(rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect());
@@ -6953,7 +6955,9 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         if let Some(e) = crate::eval::param_error_in(&all, &vars, params) {
             return Err(e);
         }
-        return Err(format!("等式が多すぎます（{MAX_EQUATIONS} 本まで）"));
+        if m > MAX_EQUATIONS {
+            return Err(format!("等式が多すぎます（{MAX_EQUATIONS} 本まで）"));
+        }
     }
     // 多すぎる不等式は、端を含むもの・含まないものごとに、差の最大 ≤ 0（< 0）の 1 本にまとめる（文書 33 の TI10）
     if rels.len() - m > MAX_INEQUALITIES {
@@ -7032,9 +7036,11 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     system_of(rels, params, space)
 }
 
-/// 実の等式ちょうど 2 本 $u=v=0$ の連立を、座標 1 つで動かした跡。4 次元の中の 2 次元の図形なので、立体でなく面（[`crate::complex_sheet`]）
+/// 実の等式ちょうど 2 本 $u=v=0$ の連立を、座標 1 つで動かした跡。4 次元の中の 2 次元の図形なので、立体でなく面（[`crate::complex_sheet`]）。
+/// 不等式（$\lvert z\rvert\le1$・消した座標の範囲）は、面を切り取る
 fn pair_sheet(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
-    let [(a, Rel::Eq, b), (c, Rel::Eq, d)] = rels else { return Ok(None) };
+    let (equal, cuts): (Vec<_>, Vec<_>) = rels.iter().partition(|r| r.1 == Rel::Eq);
+    let [(a, _, b), (c, _, d)] = equal[..] else { return Ok(None) };
     let rot = space.rotation_matrix();
     let turned = |l: &Expr, r: &Expr| {
         let e = crate::diff::sub(l.clone(), r.clone());
@@ -7058,11 +7064,13 @@ fn pair_sheet(rels: &[crate::shadow::Relation], params: &Params, space: &Space) 
     vars.push(name);
     let both = Expr::Bin(BinOp::Add, Box::new(u.clone()), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::I)), Box::new(v.clone()))));
     let prog = Program::compile_with(&both, &vars, &consts)?;
+    let cuts: Vec<Expr> = cuts.iter().map(|r| crate::shadow::side(r)).map(|e| rot.as_ref().map_or_else(|| e.clone(), |m| rotate_coords(&e, m, space))).collect();
     let mut used = Vec::new();
-    [&u, &v].iter().for_each(|e| e.collect_vars(&mut used));
+    [&u, &v].into_iter().chain(&cuts).for_each(|e| e.collect_vars(&mut used));
     used.retain(|n| n != name);
     note_hidden(&used, params);
-    Ok(Some(Plot::Solid { bounds: None, prog, ranges: vec![(*lo, *hi)], names: vec![name.clone()], exact: None, pair: true }))
+    let cuts = cuts.iter().map(|e| Program::compile_with(e, &vars, &consts)).collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(Plot::Solid { bounds: None, prog, ranges: vec![(*lo, *hi)], names: vec![name.clone()], exact: None, pair: Some(cuts) }))
 }
 
 /// 重ねる文字を消した影（[`crate::shadow`]）。重ねる文字を使わない関係だけなら None
@@ -7071,10 +7079,20 @@ fn stacked(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> 
         Ok(None) => return Ok(None),
         Ok(Some(s)) => s,
         // 正確に消せないときだけ、動かした跡の面・多項式の条件の式に（範囲が無限でもよい）
-        Err(why) => match pair_sheet(rels, params, space)? {
-            Some(sheet) => return Ok(Some(sheet)),
-            None => crate::shadow::exact(rels, params, space).ok_or(why)?,
-        },
+        Err(why) => {
+            if let Some(sheet) = pair_sheet(rels, params, space)? {
+                return Ok(Some(sheet));
+            }
+            // 1 次の等式で消せる文字を先に消す（$x+y+z=0$ の $z=-x-y$）。残りが 1 つ以下なら、式か面になる
+            match crate::shadow::straight(rels, params, space) {
+                Some((less, left)) if left.ranged().iter().all(|(n, _, _)| less.iter().all(|r| !crate::shadow::uses(r, n))) => crate::shadow::Shadow { parts: vec![less], space: left },
+                Some((less, left)) => match pair_sheet(&less, params, &left)? {
+                    Some(sheet) => return Ok(Some(sheet)),
+                    None => crate::shadow::exact(rels, params, space).ok_or(why)?,
+                },
+                None => crate::shadow::exact(rels, params, space).ok_or(why)?,
+            }
+        }
     };
     // 重ねない座標・スライダーは、数だけの関係に決まって図の式に残らないことがある
     let mut used = Vec::new();
@@ -7780,7 +7798,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             ranges: ranged.iter().map(|&(_, a, b)| (a, b)).collect(),
             names: ranged.into_iter().map(|(n, _, _)| n).collect(),
             exact: None,
-            pair: false,
+            pair: None,
         });
     }
 
@@ -9246,7 +9264,9 @@ mod tests {
         // 1 行に並べた定義（many_definitions.rs）
         assert!(!kind("a = 1, b = 2").starts_with("error"));
         let four = Space::basic(4, [0, 1, 2], vec![0.0; 4]);
-        let e = compile_with("x^2 = y = z = w = 1", &Params::new(), &four).err().unwrap();
+        // 4 本の等式も点を調べる。上限は 12 本
+        assert!(compile_with("x^2 = y = z = w = 1", &Params::new(), &four).is_ok());
+        let e = compile_with(&vec!["x + y = z"; 13].iter().enumerate().map(|(k, s)| format!("{s}^{}", k + 2)).collect::<Vec<_>>().join(", "), &Params::new(), &four).err().unwrap();
         assert!(e.contains("等式が多すぎます"), "{e}");
         // 全部が 1 次式なら、先に掃き出す（計画 M7）。断面 w = 0 では w = 1 が成り立たないので、解が無い
         let e = compile_with("x = y = z = w = 1", &Params::new(), &four).err().unwrap();

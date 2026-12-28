@@ -123,3 +123,73 @@ fn empty_sections_say_whether_others_have_points() {
     let k = kind(&["x^(2)+y^(2)+z^(2)+w^(2)=-1"], [0, 1, 2]);
     assert!(!k.contains("ほかの断面には"), "{k}");
 }
+
+/// 1 次の等式で決まる座標を先に消し、残り 1 つを動かした跡の面にする。消した座標の範囲と、書いた不等式は、面を切り取る
+#[test]
+fn linear_equations_go_first_and_ranges_cut() {
+    // x² + y² + z² = 1, z = −x−y ⇒ y = (−x ± √(2−3x²))/2。座標は Re x, Im x, Re y。動かすのは Im y, Re z, Im z
+    let quadric = "x^(2)+y^(2)+z^(2)=1,x+y+z=0";
+    let roots = |x: C| [1.0, -1.0].map(|s| (-x + s * (C::new(2.0, 0.0) - 3.0 * x * x).sqrt()) / 2.0);
+    for (range, limit) in [(ALL, f64::INFINITY), ([-6.0, 6.0], 6.0), ([-0.5, 1.0], 1.0)] {
+        let s = Page { rows: &[C3, quadric], dims: 6, axes: [0, 1, 2], over: &[(3, ALL), (4, range), (5, ALL)] }.draw().unwrap_or_else(|e| panic!("{range:?}: {e}"));
+        assert!(s.kind.contains("を動かした跡の面"), "{}", s.kind);
+        assert!(s.points.len() > 1000, "{range:?}: {}", s.points.len());
+        let mut reach = [f64::INFINITY, f64::NEG_INFINITY];
+        for p in &s.points {
+            let x = C::new(p[0], p[1]);
+            let near = roots(x).into_iter().min_by(|a, b| (a.re - p[2]).abs().total_cmp(&(b.re - p[2]).abs())).unwrap();
+            // 重根の近く（√ の傾きが大きい所）だけ、丸めのずれが広がる
+            assert!((near.re - p[2]).abs() < 2e-3, "{range:?}: {p:?} {near}");
+            let z = -x.re - p[2];
+            reach = [reach[0].min(z), reach[1].max(z)];
+        }
+        assert!(reach[1] <= limit + 1e-5 && reach[0] >= range[0] - 1e-5, "{range:?}: {reach:?}");
+        if range == [-0.5, 1.0] {
+            assert!((reach[0] + 0.5).abs() < 1e-5 && (reach[1] - 1.0).abs() < 1e-5, "{reach:?}");
+        }
+    }
+    // 多項式でない等式でも: e^x + e^y = 1, z = x + y ⇒ Re y = ln|1 − e^x|
+    let s = Page { rows: &[C3, "e^(x)+e^(y)=1,z=x+y"], dims: 6, axes: [0, 1, 2], over: &[(3, [-3.0, 3.0]), (4, [-6.0, 6.0]), (5, [-6.0, 6.0])] }.draw().unwrap();
+    assert!(s.points.len() > 1000, "{}", s.kind);
+    for p in &s.points {
+        let want = (C::new(1.0, 0.0) - C::new(p[0], p[1]).exp()).norm().ln();
+        assert!((want - p[2]).abs() < 1e-3 * (1.0 + (-want).exp()), "{p:?} {want}");
+    }
+    // 書いた不等式 |x| ≤ 3/2 の縁は、円の上
+    let s = Page { rows: &[C2, "x^(2)+y^(2)=1,abs(x)<=3/2"], dims: 4, axes: [0, 1, 2], over: &[(3, ALL)] }.draw().unwrap();
+    let far = s.points.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+    let rim = s.points.iter().filter(|p| (p[0].hypot(p[1]) - 1.5).abs() < 1e-5).count();
+    assert!((far - 1.5).abs() < 1e-5 && rim > 100, "{far} {rim}（{}）", s.kind);
+}
+
+/// 等式が 4 本以上の連立の点（座標 3 つより多い）: 全部を満たす点だけ
+#[test]
+fn more_equations_than_coordinates() {
+    let points = |rows: &[&str], dims: usize| {
+        let row = rows[rows.len() - 1];
+        definitions(&rows.join("\n"));
+        view_settings("");
+        mesh::set_fixed_timing(true);
+        let m = rot_dims(dims);
+        let r = plot(
+            row, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 100, 60, "t,u,v", &[0.0, 1.0, 0.0, 1.0, 0.0, 1.0], "", &[], "", dims as u32, &[0, 1, 2], &vec![0.0; dims], &vec![f64::NAN; 2 * dims], "", &[], 16,
+            &vec![0.0; m * (m - 1) / 2], &vec![0.0; m], 0.0, 0, false, false, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{row} が描けない"));
+        let mut at: Vec<[f64; 3]> = r.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| std::array::from_fn(|k| f64::from(p[k]))).collect();
+        at.dedup();
+        (at, r.kind())
+    };
+    // 点 (1, −1, 1/2) を通る 4 つの球面
+    let spheres = "x^(2)+y^(2)+z^(2)=9/4,(x-1)^(2)+y^(2)+z^(2)=5/4,x^(2)+(y+2)^(2)+z^(2)=9/4,x^(2)+y^(2)+(z-1)^(2)=9/4";
+    let (at, kind) = points(&[spheres], 3);
+    assert!(!at.is_empty() && at.iter().all(|p| [1.0, -1.0, 0.5].iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-5)), "{kind}: {at:?}");
+    // 1 つの半径だけ違えば、点は無い
+    let (at, kind) = points(&[&spheres.replace("=5/4", "=6/4")], 3);
+    assert!(at.is_empty() && !kind.contains("だけ"), "{kind}: {at:?}");
+    // ℂ³ の曲線の、実の断面でない所: Im y = Re z = Im z = 0 で x²+y² = 1, x+y = 0 ⇒ x = ±1/√2
+    let (at, kind) = points(&[C3, "x^(2)+y^(2)+z^(2)=1,x+y+z=0"], 6);
+    let r = 0.5f64.sqrt();
+    assert!(at.iter().all(|p| (p[0].abs() - r).abs() < 1e-5 && p[1].abs() < 1e-5 && (p[0] + p[2]).abs() < 1e-5), "{kind}: {at:?}");
+    assert!([r, -r].iter().all(|x| at.iter().any(|p| (p[0] - x).abs() < 1e-5)), "{kind}: {at:?}");
+}

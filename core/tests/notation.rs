@@ -1128,7 +1128,7 @@ fn determinant_line_and_columns() {
     assert!(max_diff("@det(⟦x, y; y, x⟧)", "z = x^2 - y^2", "") < 1e-6);
     // 行列の定義の行は、列ベクトルを原点からの線分で描く
     let mut m = run("A = ⟦1, 0; 1, 2⟧", "A = ⟦1, 0; 1, 2⟧", &[]).unwrap();
-    assert!(m.kind().contains("A の定義（列ベクトル）"), "{}", m.kind());
+    assert!(m.kind().contains("A の定義（行列。矢印は列ベクトル）"), "{}", m.kind());
     assert!(m.vector_arrows());
     let p: Vec<_> = m.positions().chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     // 矢じりだけがメッシュ、軸は原点から矢じりの底面までの線分

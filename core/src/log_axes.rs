@@ -212,7 +212,7 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space, dom: Domain) -> Drawn
             gpu: gpu.as_ref().map(|g| Box::new(GpuImplicit { prog: l.gpu(&g.prog, space), params: g.params.clone(), dims: g.dims })),
         },
         // 変数を消した内壁・外壁・正確な判定は、座標をじかに読むので使わない（所属の式だけで塗る）
-        P::Solid { prog, ranges, names, pair, .. } => P::Solid { pair: *pair, prog: level(prog), ranges: ranges.clone(), names: names.clone(), bounds: None, exact: None },
+        P::Solid { prog, ranges, names, pair, .. } => P::Solid { pair: pair.as_ref().map(|c| c.iter().map(level).collect()), prog: level(prog), ranges: ranges.clone(), names: names.clone(), bounds: None, exact: None },
         P::Curve { sets, vars } => P::Curve { sets: l.components(sets, space), vars: vars.clone() },
         P::Surface { sets, vars } => P::Surface { sets: l.components(sets, space), vars: vars.clone() },
         P::Volume { sets, vars } => P::Volume { sets: l.components(sets, space), vars: vars.clone() },

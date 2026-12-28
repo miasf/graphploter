@@ -10060,11 +10060,11 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.fields.push(mesh::Field::region(&bounds.progs));
         }
         // 複素数の等式を 1 つの座標の範囲で重ねた図: 等式 2 本（Re F = Im F = 0）なので、跡は立体でなく面（[`complex_sheet`]）
-        P::Solid { prog, ranges, names, pair, .. } if ranges.len() == 1 && (*pair || complex_sheet::is_complex(prog, dom, ranges[0])) => {
+        P::Solid { prog, ranges, names, pair, .. } if ranges.len() == 1 && (pair.is_some() || complex_sheet::is_complex(prog, dom, ranges[0])) => {
             let name = equation::coord_index(&names[0]).map_or_else(|| names[0].clone(), numbered::shown);
-            match complex_sheet::sheet(prog, dom, ranges[0], ctx.implicit_resolution) {
+            match complex_sheet::sheet(prog, pair.as_deref().unwrap_or(&[]), dom, ranges[0], ctx.implicit_resolution) {
                 Some(s) => {
-                    b.kind = format!("{}（{name} を動かした跡の面。色は {name}）", if *pair { "連立方程式" } else { "複素数の陰関数" });
+                    b.kind = format!("{}（{name} を動かした跡の面。色は {name}）", if pair.is_some() { "連立方程式" } else { "複素数の陰関数" });
                     b.inner = s.mesh;
                     b.value_range = Some(s.range);
                 }
@@ -10251,8 +10251,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 system::clip_segments(&mut b.inner.positions, &mut system::values_of(g), 12);
             }
         }
-        // 等式 3 本の点: 2 本の交わる線の上で 3 本目の符号が変わる所から寄せる。不等式を満たす点だけ残す
-        P::System { eqs, cuts, strict, exact, .. } if eqs.len() == 3 => {
+        // 等式 3 本以上の点: 2 本の交わる線の上で 3 本目の符号が変わる所から、全部の等式へ寄せる。不等式を満たす点だけ残す
+        P::System { eqs, cuts, strict, exact, .. } if eqs.len() >= 3 => {
             let pts = system::points_on_curve(eqs, dom, ctx.implicit_resolution, ctx.implicit_refine);
             // 多項式なら、グレブナー基底で求めた解（接するだけの交点も）を合わせる
             let pts = system::with_exact(pts, exact[0].as_deref(), dom, 3);

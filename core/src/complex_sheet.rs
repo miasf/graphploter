@@ -231,7 +231,8 @@ struct Corner {
 
 /// 面を作る。`n` は 3 次元の陰関数の格子の 1 辺のマスの数（こちらは 4 の倍数にそろえる）。
 /// $\operatorname{Re}F$ と $\operatorname{Im}F$ が同じ所で 0 になる式（$iG=0$ など。跡は面でなく立体）なら None
-pub fn sheet(prog: &Program, dom: Domain, range: (f64, f64), n: usize) -> Option<Sheet> {
+/// `cuts` は、面を切り取る条件 $g\le0$（変数は `prog` と同じ）
+pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n: usize) -> Option<Sheet> {
     let f = field(prog, dom, range);
     let base = (n.min(MOST) / 4).max(5);
     // 1. 粗い所から絞る
@@ -313,7 +314,11 @@ pub fn sheet(prog: &Program, dom: Domain, range: (f64, f64), n: usize) -> Option
     }
     // 3. 面の上へ寄せる
     let step: [f64; 4] = std::array::from_fn(|a| (f.hi[a] - f.lo[a]) / g.0 as f64);
-    let (good, normals) = settle(&f, &mut corners, step);
+    let (mut good, mut normals) = settle(&f, &mut corners, step);
+    faces.retain(|t| t.iter().all(|k| good[*k as usize]));
+    for g in cuts {
+        faces = cut(&f, g, &mut corners, &mut good, &mut normals, faces, step);
+    }
     let mut mesh = Mesh::default();
     let shown: Vec<f64> = corners.iter().map(|c| f.last(c.p[3])).collect();
     for ((c, n), s) in corners.iter().zip(&normals).zip(&shown) {
@@ -336,6 +341,76 @@ pub fn sheet(prog: &Program, dom: Domain, range: (f64, f64), n: usize) -> Option
     let l = f.wide.unwrap_or(0.0);
     let end = |v: f64, inf: f64| if v.is_finite() { v } else { inf };
     Some(Sheet { mesh, range: (end(range.0, -l), end(range.1, l)) })
+}
+
+/// 三角形の並びから $g\le0$ の所だけを残す。境目を通る三角形は、辺の上で $g=0$ になる点（面の上へ寄せたもの）で切る。
+/// 境目の点は辺ごとに 1 つ（隣の三角形と同じ点になるので、切り口に隙間ができない）
+fn cut(f: &Field4, g: &Program, corners: &mut Vec<Corner>, good: &mut Vec<bool>, normals: &mut Vec<[f64; 3]>, faces: Vec<[u32; 3]>, step: [f64; 4]) -> Vec<[u32; 3]> {
+    let level = |corners: &[Corner]| -> Vec<f64> {
+        let held = Field4 { prog: g, lo: f.lo, hi: f.hi, wide: f.wide };
+        held.eval(&corners.iter().map(|c| c.p).collect::<Vec<_>>()).iter().map(|v| if v.is_finite() { v.re } else { f64::INFINITY }).collect()
+    };
+    let at = level(corners);
+    let inside = |k: u32| at[k as usize] <= 0.0;
+    let mut edges: HashMap<[u32; 2], u32> = HashMap::new();
+    let mut list: Vec<[u32; 2]> = Vec::new();
+    let first = corners.len() as u32;
+    let mut out = Vec::with_capacity(faces.len());
+    for t in faces {
+        // 中 → 外 → 中 と回って、中の頂点と境目の点を順に並べる
+        let mut ring: Vec<u32> = Vec::with_capacity(4);
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            if inside(a) {
+                ring.push(a);
+            }
+            if inside(a) != inside(b) {
+                let key = if inside(a) { [a, b] } else { [b, a] };
+                ring.push(*edges.entry(key).or_insert_with(|| {
+                    list.push(key);
+                    first + list.len() as u32 - 1
+                }));
+            }
+        }
+        out.extend((1..ring.len().saturating_sub(1)).map(|k| [ring[0], ring[k], ring[k + 1]]));
+    }
+    if list.is_empty() {
+        return out;
+    }
+    // 辺の上の割合 t を、中 lo と外 hi ではさんで詰める（面の上へ寄せた点での g の符号で）
+    let place = |t: &[f64]| -> Vec<Corner> {
+        let of = |([a, b], t): (&[u32; 2], &f64)| {
+            let (a, b) = (&corners[*a as usize], &corners[*b as usize]);
+            Corner { p: std::array::from_fn(|c| a.p[c] + t * (b.p[c] - a.p[c])), held: std::array::from_fn(|c| a.held[c] && b.held[c]), size: a.size.max(b.size) }
+        };
+        list.iter().zip(t).map(of).collect()
+    };
+    // はさみうち（同じ端が続けて残ったら、その値を半分に見る）。値が有限でない端では真ん中
+    let mut ends: Vec<[(f64, f64); 2]> = list.iter().map(|[a, b]| [(0.0, at[*a as usize]), (1.0, at[*b as usize])]).collect();
+    let guess = |[(s, u), (t, v)]: [(f64, f64); 2]| if v.is_finite() && v > u { s + (t - s) * (-u / (v - u)).clamp(0.0, 1.0) } else { 0.5 * (s + t) };
+    // いちばん g = 0 に近かった所（最後にこの点を使う。次の見込みは、わざと行き過ぎることがある）
+    let mut best: Vec<(f64, f64)> = ends.iter().map(|e| (f64::INFINITY, guess(*e))).collect();
+    const TURNS: usize = 8;
+    for turn in 0..=TURNS {
+        let t: Vec<f64> = if turn == TURNS { best.iter().map(|b| b.1).collect() } else { ends.iter().map(|e| guess(*e)).collect() };
+        let mut fresh = place(&t);
+        let (fine, up) = settle(f, &mut fresh, step);
+        if turn == TURNS {
+            corners.extend(fresh);
+            good.extend(fine);
+            normals.extend(up);
+            break;
+        }
+        for (((e, t), v), b) in ends.iter_mut().zip(t).zip(level(&fresh)).zip(&mut best) {
+            if v.abs() < b.0 {
+                *b = (v.abs(), t);
+            }
+            let k = usize::from(v > 0.0);
+            e[k] = (t, v);
+            e[1 - k].1 *= 0.5;
+        }
+    }
+    out
 }
 
 /// 頂点での値と勾配（マスの幅を 1 とした勾配。座標ごとに幅が違っても、一歩がマスの中に収まる）。`which` の頂点だけ
@@ -435,7 +510,7 @@ mod tests {
         let prog = Program::compile_with(&e, &["x", "y", "z", "w"], &Params::new()).unwrap();
         let dom = Domain { lo: [-half; 3], hi: [half; 3] };
         assert!(is_complex(&prog, dom, range), "{src}");
-        let s = sheet(&prog, dom, range, n).unwrap();
+        let s = sheet(&prog, &[], dom, range, n).unwrap();
         (prog, s)
     }
 
@@ -521,6 +596,6 @@ mod tests {
         let prog = Program::compile_with(&e, &["x", "y", "z", "w"], &Params::new()).unwrap();
         let dom = Domain { lo: [-2.0; 3], hi: [2.0; 3] };
         assert!(is_complex(&prog, dom, (-2.0, 2.0)));
-        assert!(sheet(&prog, dom, (-2.0, 2.0), 24).is_none());
+        assert!(sheet(&prog, &[], dom, (-2.0, 2.0), 24).is_none());
     }
 }
