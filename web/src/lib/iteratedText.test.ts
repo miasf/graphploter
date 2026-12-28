@@ -1,10 +1,16 @@
 // 道の反復積分の書き方（iteratedText.ts）。node --experimental-strip-types で流す
-import assert from 'node:assert/strict'
 import { latexToText } from './latex.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown = true) {
+  if (JSON.stringify(got) === JSON.stringify(want)) return
+  failures++
+  console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+}
 
 const R = String.raw
 const text = (s: string) => latexToText(s).replace(/\s+/g, '')
-const reads = (latex: string, want: string) => assert.equal(text(latex), want, latex)
+const reads = (latex: string, want: string) => check(latex, text(latex), want)
 
 // 条件で書いた順
 reads(R`\int_{s<t}dX^1_s\,dX^2_t`, '(@iterint(X,1,X,2))')
@@ -30,8 +36,8 @@ reads(R`S^2=\int dX^1`, 'S^(2)=(@iterint(X,1))')
 // 触らないもの: ふつうの積分・確率積分・微分形式・時刻の合わないもの
 reads(R`\int_0^1\int_0^t2s\,ds\,dt`, '@int(t,0,1)(@int(s,0,t)(2s))')
 reads(R`\int_0^1x\,dx`, '@int(x,0,1)(x)')
-assert.ok(!text(R`\int_0^1W_t\,dW_t`).includes('iterint'))
-assert.ok(!text(R`\int_0^1dW_t`).includes('iterint'))
+check('∫W dW', text(R`\int_0^1W_t\,dW_t`).includes('iterint'), false)
+check('∫dW', text(R`\int_0^1dW_t`).includes('iterint'), false)
 for (const s of [R`\int_{s<t}dX^1_s\,dX^2_u`, R`\int_{s<t<u}dX^1_s\,dX^2_t`, R`\int_0^1\int_0^sdX^1_s\,dX^2_t`]) {
   let out = ''
   try {
@@ -39,6 +45,7 @@ for (const s of [R`\int_{s<t}dX^1_s\,dX^2_u`, R`\int_{s<t<u}dX^1_s\,dX^2_t`, R`\
   } catch {
     // 今までの誤りのまま
   }
-  assert.ok(!out.includes('iterint'), s)
+  check(s, out.includes('iterint'), false)
 }
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('iteratedText: ok')
