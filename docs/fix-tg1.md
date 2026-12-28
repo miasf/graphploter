@@ -35,3 +35,25 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/tg1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+# 途中の様子（2026-12-28 21:15 JST。docs/PAUSE.md の知らせで止めた）
+
+**できたこと**（全部この枝に push 済み。組み立ては通り、`core/tests/shared_index.rs` の 18 個は dev の設定で全部通過）
+- 計算の芯 `core/src/tensors/shared.rs`、行の読みと図 `core/src/views/shared_index.rs`・`shared_index/{read,errors,places,conjugates}.rs`。入口は `generic::install` の頭の `shared_index::open` と終わりの `close`
+- 共有の積（`share`・`D_{\{P,Q,R\}}(d)`・`D_I(d)`・⊗・⨂・冪・積和の形）、`w(Y)`・`\Delta(I)`（式と等式の中でも）、`detour`、`cuts`、`Y^{\otimes n}=Z_n+G_n+L_n`・`twoerrors`、`places`・積の公式、`embeddings`、2 次でない根号の体の Tr・N、`\forall n\ \alpha^n+\beta^n\in\mathbb Z`
+- 直した間違い: 式で書いたスライダー `a=\sqrt2`・`a=\frac13`・`a=\pi` の `v_3(a)`・`|a|_3` を、丸めた小数から決めていた（`textbook/padic.rs` の `slider`）
+- プレプリントの 1.1〜1.3 節を読んで、定義が指示と合っていることを確かめた
+- tn1 の土台（f9a12c01。「途中」の版）を取り込み、`cuts(T)` は成分で決めたテンソル・`u\otimes v\otimes w`・行列も読む
+- Web: 命令の名前・キー（頁「添字の共有と素数の大きさ」）・名前の見分け・サンプル 5 個（`samples/views/sharedIndex.ts`）。README も直した。
+  `views`・`samplePlacement`・`sampleTopics`・`samples` のテストは通過（WASM の要る所は飛ばした）
+- `row_digest` でサンプルとテストの式 15,928 行を前後で比べ、違いなし（元の版どうしでも変わる 197 行と、時間で区切る 1 行を除く）。**ただし tn1 を取り込む前の版で、読みを足した 4c90e8cf と、その後の変更は比べていない**
+
+**残り（次にすること。この順で）**
+1. （tn1 を取り込んだ後の `core/tests/tensors.rs` は、まだ流していない）tn1 の続きを `git merge origin/claude/tn1` で取り込み、`shared_index` と `tensors` のテストを流す（dev の設定なら組み立て 1 分半: `CARGO_PROFILE_DEV_DEBUG=0 cargo test --test shared_index`）
+2. `npm run wasm -- --fast` → `npm run check`・`npm test`（どちらも、まだ 1 回も全体を流していない）
+3. **画面はまだ 1 度も見ていない**。サンプル 5 個を `xvfb-run -a node scripts/check.cjs` で開き、絵・札の重なり・スライダーで行の数が変わらないこと・幅 390 を見る。
+   とくに `w(Y)=\frac32` の行を画面が「関数 w の定義」と扱わないか（`functionDefinitionName` は w を返す）、`Y=\dots`・`Z_n=\dots` を直したときに使う行が計算し直されるか
+4. `row_digest` を最後の版でもう一度比べ、core の全体のテスト（`--lib` と `--test '*'` に分ける）を 1 回流す
+5. docs/fix-tg1.md を消し、最後のコミットの本文に結果を書いて、` [skip ci]` を付けずに push
+
+**分かっている限り**: `cuts(A\otimes e_1+\dots)`（行列と e_j の混ざった式）は土台がまだ読まない。剰余類の入れ子の図は、今ある `v_2(12)` の行の木のまま（新しい図は足していない）。作業の台本はクラウドの一時置き場だけで、残らない
