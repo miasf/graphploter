@@ -132,6 +132,18 @@ fn index_equations() {
     holds(&plus, "e_(i)(e_(j)e_(k))=(e_(i)e_(j))e_(k)");
     fails(&minus, "e_(i)(e_(j)e_(k))=(e_(i)e_(j))e_(k)");
     fails(&minus, "e_(i)e_(j)=e_(j)e_(i)");
+    // 係数の条件にスライダーが入るときは、今の値で
+    let turned = "C_(ij)^(k)=@iverson( @cases(1, mod((k)-(i+cj),6)=0; 0) ) ,0<=i<=5,0<=j<=5,0<=k<=5";
+    says(&format!("$c=1 ;; {turned}"), SUMMED, &["単位元 e_0・交換する・結合する", "今の値"]);
+    says(&format!("$c=1 ;; {turned} ;; {SUMMED}"), ASSOCIATIVE, &["成り立つ（真）。スライダーの今の値で"]);
+    fails(&format!("$c=2 ;; {turned} ;; {SUMMED}"), ASSOCIATIVE);
+    // 番号の式の中のスライダー n
+    let cyclic = "$n=4 ;; e_(i)e_(j)=e_((i+j)%%n),0<=i<=n-1,0<=j<=n-1";
+    says(cyclic, "(e_0+e_1)^(3)", &["値 e_0 + 3e_1 + 3e_2 + e_3"]);
+    holds(cyclic, "e_1^(4)=e_0");
+    fails(cyclic, "e_1^(3)=e_0");
+    // スライダー i があっても、番号の i は番号
+    holds(&cyclic.replace("$n=4", "$n=4 ;; $i=2"), "e_(i)e_(j)=e_(j)e_(i)");
     // 定義の行
     says(&format!("{SUMMED} ;; {PLUS}"), PLUS, &["C の定義", "27 個", "0 でないのは 9 個"]);
     // 決めた後の行は、確かめる等式
@@ -195,7 +207,12 @@ fn one_letter_with_a_square() {
     says("$s=-1 ;; e^(2)=s", "(a+be)(a-be)=a^(2)-sb^(2)", &["真", "どの実数 a, b でも"]);
     says("e^(2)=-1", "(1+2e)(3-e)", &["値 5 + 5e"]);
     says("e^(2)=1", "(1+e)(1-e)", &["値 0"]);
-    says("e^(2)=-1", "e^(3)", &["値"]);
+    says("e^(2)=-1", "e^(3)", &["値 −e"]);
+    // 逆元: (1 + 2e)/5 の共役。零因子には無い
+    says("e^(2)=-1", "((1)/(1+2e))", &["値 1/5 − (2/5)e"]);
+    says("e^(2)=0", "(2+3e)^(-1)", &["値 1/2 − (3/4)e"]);
+    refuses("e^(2)=1", "((1)/(1+e))", &["逆元がありません"]);
+    refuses("$s=4 ;; e^(2)=s", "(2+e)^(-1)", &["逆元がありません", "今の値"]);
     // 黄金比の式
     says("", "e^(2)=e+1", &["分かれる"]);
     says("e^(2)=e+1", "(1+e)(1+e)", &["値 2 + 3e"]);
@@ -267,7 +284,13 @@ fn sums_of_powers() {
     says("", "{powersum} (x^(3)-3xy^(2))", &["実数では 3 個が最小、複素数なら 2 個"]);
     says("", "{powersum} (x^(3)+3xy^(2))", &["2 個", "2 個が最小"]);
     says("", "{powersum} ((x+2y)^(3))", &["1 個が最小"]);
-    says("", "{powersum} (xy)", &["2 個", "最小かは調べていません"]);
+    says("", "{powersum} (xy)", &["2 個が最小", "階数"]);
+    says("", "{powersum} (3x^(2)+5xy+7y^(2))", &["2 個が最小"]);
+    says("", "{powersum} (x^(2)+2xy+y^(2))", &["1 個が最小", "(x + y)²"]);
+    // xy + yz + zx の行列は固有値 1, −1/2, −1/2
+    says("", "{powersum} (xy+yz+zx)", &["3 個が最小"]);
+    says("$s=0", "{powersum} (sx^(2)y)", &["この式は 0 なので、0 個"]);
+    says("", "{powersum} (16x^(4))", &["1 個が最小"]);
     says("", "{powersum} (xyz)", &["4 個", "最小かは調べていません"]);
     says("$s=1", "{powersum} (x^(3)-3sxy^(2))", &["今の値では", "複素数なら 2 個"]);
     refuses("", "{powersum} (x^(2)+y)", &["斉次"]);

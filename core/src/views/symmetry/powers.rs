@@ -2,8 +2,10 @@
 //!
 //! - 2 変数: $(x+ky)^d$ と $y^d$ から $d+1$ 個を選べば、どの式も書ける（ファンデルモンドの行列が正則）。選び方を変えて、項の少ないものを出す
 //! - 3 変数から: 積の分極 $d!\,x_1\cdots x_d=2^{1-d}\sum_{\varepsilon}\varepsilon_2\cdots\varepsilon_d(x_1+\varepsilon_2x_2+\dots+\varepsilon_dx_d)^d$ を、単項式ごとに
-//! - 2 変数の 3 次だけは、要る個数の最小が分かる: $f=\alpha\ell_1^3+\beta\ell_2^3$（$\ell_1,\ell_2$ は 1 次独立）なら、ヘッセの式 $H=f_{xx}f_{yy}-f_{xy}^2$ は
+//! - 2 変数の 3 次は、要る個数の最小が分かる: $f=\alpha\ell_1^3+\beta\ell_2^3$（$\ell_1,\ell_2$ は 1 次独立）なら、ヘッセの式 $H=f_{xx}f_{yy}-f_{xy}^2$ は
 //!   $\ell_1\ell_2$ の定数倍。だから $\ell_1,\ell_2$ は $H$ の因数で、$H$ が実数の違う 2 つの 1 次式に分かれるときだけ、実数の 2 個で書ける。
+//! - 2 次は、係数の対称行列の階数が最小（階数 1 の行列 $r$ 個の和の階数は $r$ 以下）。[`squares`] が、ちょうどその個数の和を作る
+//!
 //!   ほかでは、個数が最小だとは言わない
 
 use std::collections::BTreeMap;
@@ -153,6 +155,45 @@ fn gcd(a: i64, b: i64) -> i64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
+/// 2 次形式の係数の対称行列
+fn quadratic(f: &BTreeMap<Vec<u32>, Term>, n: usize) -> EMat {
+    let mut m = EMat { rows: n, cols: n, a: vec![Term::zero(); n * n] };
+    for (at, c) in f {
+        let v: Vec<usize> = at.iter().enumerate().flat_map(|(v, e)| std::iter::repeat_n(v, *e as usize)).collect();
+        let (i, j) = (v[0], v[1]);
+        if i == j {
+            m.a[i * n + i] = c.clone();
+        } else {
+            let half = mul(vec![Term::rat(1, 2), c.clone()]);
+            m.a[i * n + j] = half.clone();
+            m.a[j * n + i] = half;
+        }
+    }
+    m
+}
+
+/// 2 次形式（係数は数）を、係数の行列の階数だけの 2 乗の和に: $c=v^\top Qv\ne0$ となる $v$（$e_i$ か $e_i+e_j$）で、
+/// $Q-\frac1c(Qv)(Qv)^\top$ の階数は 1 つ下がる
+fn squares(m: &EMat) -> Sum {
+    let n = m.rows;
+    let mut q: Vec<Term> = m.a.iter().cloned().map(tidy).collect();
+    let mut out = Sum::new();
+    while out.len() < n {
+        let one = (0..n).find(|&i| !q[i * n + i].is_zero()).map(|i| vec![i]);
+        let Some(v) = one.or_else(|| (0..n * n).find(|&p| !q[p].is_zero()).map(|p| vec![p / n, p % n])) else { break };
+        let row: Form = (0..n).map(|k| tidy(add(v.iter().map(|i| q[i * n + k].clone()).collect()))).collect();
+        let c = tidy(add(v.iter().map(|i| row[*i].clone()).collect()));
+        for p in 0..n * n {
+            q[p] = tidy(sub(q[p].clone(), crate::exact::term::div(mul(vec![row[p / n].clone(), row[p % n].clone()]), c.clone())));
+        }
+        // 1 次式の初めの係数を 1 に
+        let lead = row.iter().find(|t| !t.is_zero()).cloned().unwrap_or_else(Term::one);
+        let form = row.iter().map(|t| tidy(crate::exact::term::div(t.clone(), lead.clone()))).collect();
+        out.push((tidy(crate::exact::term::div(pow(lead, Term::int(2)), c)), form));
+    }
+    out
+}
+
 /// 数の符号（決まらなければ None）
 fn sign(t: &Term) -> Option<i32> {
     if vanish::vanishes(t) {
@@ -181,6 +222,9 @@ fn cubic(f: &[Term]) -> Option<Least> {
     let two = |p: &Term, q: &Term, r: &Term, s: &Term| tidy(sub(mul(vec![p.clone(), q.clone()]), mul(vec![r.clone(), s.clone()])));
     // ヘッセの式 H = h0 x² + h1 xy + h2 y²（定数倍を除く）
     let (h0, h1, h2) = (two(&a, &c, &b, &b), two(&a, &e, &b, &c), two(&b, &e, &c, &c));
+    if f.iter().all(vanish::vanishes) {
+        return Some(Least { real: 0, complex: 0, over_real: None, over_complex: None });
+    }
     if [&h0, &h1, &h2].iter().all(|t| t.is_zero()) {
         // f = k(px + qy)³
         let l = if a.is_zero() { vec![Term::zero(), Term::one()] } else { vec![Term::one(), tidy(crate::exact::term::div(b, a.clone()))] };
@@ -258,6 +302,20 @@ pub(super) fn answer(text: &str, params: &Params) -> Result<Answer, String> {
         2 => nodes(&list, d).ok_or("内部エラー: 累乗の和が作れません")?,
         _ => polarized(&table, d)?,
     };
+    // 2 次形式は、係数の行列の階数が最小の個数
+    let rank = if d == 2 {
+        let now: Option<BTreeMap<Vec<u32>, Term>> = table.iter().map(|(k, c)| vanish::at_sliders(c, params).filter(Term::is_number).map(|c| (k.clone(), c))).collect();
+        now.map(|t| {
+            let best = squares(&quadratic(&t, vars.len()));
+            let rank = best.len();
+            if !moving && rank < sum.len() {
+                sum = best;
+            }
+            rank
+        })
+    } else {
+        None
+    };
     if let Some(s) = least.as_ref().and_then(|l| l.over_real.clone()).filter(|_| !moving) {
         sum = s;
     }
@@ -275,6 +333,7 @@ pub(super) fn answer(text: &str, params: &Params) -> Result<Answer, String> {
         Some(l) => {
             let place = if moving { "スライダーの今の値では、" } else { "" };
             out.notes.push(match (l.real, l.complex) {
+                (0, _) => format!("{place}この式は 0 なので、0 個"),
                 (1, _) => format!("{place}1 つの 1 次式の 3 乗だけで書けるので、1 個が最小"),
                 (2, _) => format!("{place}実数でも複素数でも 2 個が最小（ヘッセの式が、実数の違う 2 つの 1 次式に分かれる）"),
                 (_, 2) => format!("{place}実数では 3 個が最小、複素数なら 2 個で書ける{}", l.over_complex.as_ref().map_or(String::new(), |s| format!(": {}", told(s, &vars, d, false)))),
@@ -285,6 +344,11 @@ pub(super) fn answer(text: &str, params: &Params) -> Result<Answer, String> {
                 out.notes.push("上の和は、スライダーのどの値でも使える形なので、個数は最小とは限りません".into());
             }
         }
+        None if rank.is_some() => {
+            let k = rank.unwrap_or(0);
+            out.notes.push(if moving { format!("スライダーの今の値では、最小の個数は {k}（係数の対称行列の階数）") } else { format!("{k} 個が最小（係数の対称行列の階数。2 乗の和は、階数 1 の行列の和）") });
+        }
+        None if count == 1 => out.notes.push("0 でないので、1 個が最小".into()),
         None => out.notes.push("個数がいちばん少ないとは限りません（最小かは調べていません）".into()),
     }
     Ok(out)

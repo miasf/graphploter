@@ -68,7 +68,7 @@ fn fate(line: &str, lines: &[String], params: &Params) -> Result<Option<Fate>, S
     let form = |t: &str| -> Result<Expr, String> {
         let t = components(t, &names)?;
         let mut all: Vec<String> = letters.clone();
-        all.extend(text::index_letters(&t).into_iter().filter(|v| !letters.contains(v)));
+        all.extend(text::index_letters(&t, &|v| params.contains_key(v)).into_iter().filter(|v| !letters.contains(v)));
         let t = text::sealed(&t, &all).ok_or("この行の字を読めません")?;
         sheet.parse(&t).map_err(|h| h.text())
     };

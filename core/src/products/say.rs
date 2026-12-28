@@ -59,7 +59,12 @@ fn at_now(page: &Page, v: &Value) -> Option<String> {
         Value::Number(t) => (vec![t], Value::Number(vanish::at_sliders(t, p)?)),
         Value::Element(v) => (v.iter().collect(), Value::Element(v.iter().map(|t| vanish::at_sliders(t, p)).collect::<Option<_>>()?)),
     };
-    list.iter().any(|t| !t.is_number()).then(|| format!("今の値では {}", value(page, &now, false)))
+    let moving = list.iter().any(|t| {
+        let mut names = Vec::new();
+        crate::exact::solve::collect_syms(t, &mut names);
+        names.iter().any(|n| p.contains_key(n))
+    });
+    moving.then(|| format!("今の値では {}", value(page, &now, false)))
 }
 
 /// 使ったスライダー（積の表・式の中）
@@ -125,13 +130,14 @@ fn laws(page: &Page) -> ([String; 3], Vec<String>, Vec<(usize, usize)>) {
     // 文字のまま決まらなければ、スライダーの今の値で
     let now = whole.map(|c| vanish::at_sliders(c, &page.sheet.params)).unwrap_or_else(|| (**whole).clone());
     let moving = whole.coefficients().any(|c| !c.is_number());
+    let fixed = if page.sheet.fixed.get() { "（スライダーの今の値で）" } else { "" };
     let place = if moving { "（スライダーの今の値で）" } else { "" };
     let mut marks = Vec::new();
     let (unit, unit_line) = units(page, &now);
     let name = |i: usize| now.names[i][0].clone();
     let both = |i: usize, j: usize, t: &Table| t.product(i, j).map_or("未定".into(), |v| element(t, &v, false));
     let (swap, swap_line) = match (whole.commutative(), now.commutative()) {
-        (Law::Holds, _) => ("交換する".to_string(), "交換法則: 成り立つ（基底のどの 2 つでも）".to_string()),
+        (Law::Holds, _) => ("交換する".to_string(), format!("交換法則: 成り立つ（基底のどの 2 つでも）{fixed}")),
         (_, Law::Holds) => ("交換する".into(), format!("交換法則: 成り立つ{place}")),
         (_, Law::Fails((i, j))) => {
             marks.extend([(i, j), (j, i)]);
@@ -140,7 +146,7 @@ fn laws(page: &Page) -> ([String; 3], Vec<String>, Vec<(usize, usize)>) {
         (_, Law::Open(w)) => ("交換は未定".into(), format!("交換法則: {}", why(page, &w))),
     };
     let (group, group_line) = match (whole.associative(), now.associative()) {
-        (Law::Holds, _) => ("結合する".to_string(), "結合法則: 成り立つ（基底のどの 3 つでも）".to_string()),
+        (Law::Holds, _) => ("結合する".to_string(), format!("結合法則: 成り立つ（基底のどの 3 つでも）{fixed}")),
         (_, Law::Holds) => ("結合する".into(), format!("結合法則: 成り立つ{place}")),
         (_, Law::Fails([i, j, k])) => {
             let unit = |k| now.unit_vector(k);
@@ -367,7 +373,7 @@ pub(super) fn compared(sheet: &Sheet, a: &Expr, b: &Expr, letters: &[String], ra
     }
     let kind = match open {
         Some(w) => format!("真か偽か、まだ言えません（{w}）"),
-        None if now => "成り立つ（真）。スライダーの今の値で".into(),
+        None if now || sheet.fixed.get() => "成り立つ（真）。スライダーの今の値で".into(),
         None => "成り立つ（真）".into(),
     };
     let names: Vec<String> = letters.iter().map(|v| crate::expand::screen_name(&restored(v))).collect();

@@ -434,7 +434,7 @@ impl Page {
             match r {
                 Rule::Lettered(i, j, right, _) => {
                     let mut letters: Vec<String> = i.iter().chain(j).cloned().collect();
-                    letters.extend(text::index_letters(&text::normal(right, &basis, &tables)?).into_iter().filter(|v| !letters.contains(v)).collect::<Vec<_>>());
+                    letters.extend(text::index_letters(&text::normal(right, &basis, &tables)?, &|v| params.contains_key(v)).into_iter().filter(|v| !letters.contains(v)).collect::<Vec<_>>());
                     join(range(tail, &letters, &sheet)?)?;
                     join(sum_range(right, &basis, &tables, &sheet))?;
                 }
@@ -700,7 +700,7 @@ fn given(lines: &[String], basis: &str, params: &Params) -> bool {
 /// 右辺の Σ に書いた範囲（`@sum(k,1,3)`）
 fn sum_range(right: &str, basis: &str, tables: &[String], sheet: &Sheet) -> Option<(i64, i64)> {
     let t = text::normal(right, basis, tables).ok()?;
-    let e = sheet.parse(&text::sealed(&t, &text::index_letters(&t))?).ok()?;
+    let e = sheet.parse(&text::sealed(&t, &text::index_letters(&t, &|v| sheet.params.contains_key(v)))?).ok()?;
     let found = std::cell::Cell::new(None);
     e.rewrite(&|n| {
         if let Expr::Binder { op, args, .. } = n {
@@ -717,7 +717,7 @@ fn sum_range(right: &str, basis: &str, tables: &[String], sheet: &Sheet) -> Opti
 fn compile(t: &str, basis: &str, tables: &[String], letters: &[String], sheet: &Sheet) -> Result<(Expr, Vec<String>), String> {
     let t = text::normal(t, basis, tables)?;
     let mut all = letters.to_vec();
-    all.extend(text::index_letters(&t).into_iter().filter(|v| !letters.contains(v)));
+    all.extend(text::index_letters(&t, &|v| sheet.params.contains_key(v)).into_iter().filter(|v| !letters.contains(v)));
     let t = text::sealed(&t, &all).ok_or("この行の字を読めません")?;
     sheet.parse(&t).map(|e| (e, all)).map_err(|h| h.text())
 }
@@ -818,7 +818,8 @@ fn tabled(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         Ok(Some(p)) => p,
         Err(why) => {
             // 誤りは、積・係数を使う行だけに出す
-            let owned = |l: &str| rule(l).is_some() || coefficients(l).is_some();
+            let basis = lines.iter().find_map(|l| rule(l)).map(|r| r.0).unwrap_or_default();
+            let owned = |l: &str| rule(l).is_some() || coefficients(l).is_some() || text::refs(l).iter().any(|r| r.name == basis);
             if rows.iter().any(|r| owned(r.trim())) {
                 return Err(why);
             }

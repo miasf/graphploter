@@ -72,6 +72,14 @@ pub(super) struct Sheet {
     /// 名前を付けた元 $x=2e_1+e_2$
     pub elements: BTreeMap<String, Expr>,
     pub busy: RefCell<Vec<String>>,
+    /// 場合分けの条件などで、スライダーの今の値を使ったか（答えは、今の値でだけ正しい）
+    pub fixed: std::cell::Cell<bool>,
+}
+
+fn e_uses(e: &Expr, params: &Params) -> bool {
+    let mut v = Vec::new();
+    e.collect_vars(&mut v);
+    v.iter().any(|v| params.contains_key(v))
 }
 
 fn listed(e: &Expr) -> Vec<Expr> {
@@ -99,6 +107,7 @@ impl Sheet {
             arrays: BTreeMap::new(),
             elements: BTreeMap::new(),
             busy: RefCell::default(),
+            fixed: std::cell::Cell::new(false),
         }
     }
 
@@ -155,11 +164,24 @@ impl Sheet {
         let mut vars = Vec::new();
         e.collect_vars(&mut vars);
         let free: Vec<(String, Term)> = vars.into_iter().filter(|v| !self.params.contains_key(v) && self.defs.get(v).is_none()).map(|v| (v.clone(), Term::Sym(v))).collect();
-        let (r, _) = exact::with_work_limit(exact::DEFAULT_WORK, || {
-            let mut c = Converter::new(&self.defs, &self.params);
-            c.keep_params = true;
-            c.term_with(free, &e).map(|t| exact::assume::refine(&t, &c.assume))
-        });
+        let moving = e_uses(&e, &self.params);
+        let read = |keep: bool| {
+            exact::with_work_limit(exact::DEFAULT_WORK, || {
+                let mut c = Converter::new(&self.defs, &self.params);
+                c.keep_params = keep;
+                c.term_with(free.clone(), &e).map(|t| exact::assume::refine(&t, &c.assume))
+            })
+            .0
+        };
+        let r = match read(true) {
+            // 条件 k ≡ i + cj (mod 6) は、c の値が決まらないと決まらない
+            Err(exact::Stop::NotFound(_) | exact::Stop::NotExist(_)) if moving => {
+                let r = read(false);
+                self.fixed.set(self.fixed.get() || r.is_ok());
+                r
+            }
+            r => r,
+        };
         r.map_err(|s| match s {
             exact::Stop::NotFound(s) | exact::Stop::NotExist(s) => Halt::Say(s),
             exact::Stop::TimeUp => Halt::Late,
@@ -239,6 +261,19 @@ impl Sheet {
             (Value::Number(a), Value::Number(b)) => Value::Number(add(vec![a, b])),
             _ => return say("内部エラー: 値の種類"),
         })
+    }
+
+    /// 基底 $1,e$（$e^2=pe+q$）の逆元 $\frac{a+pb-be}{a^2+pab-qb^2}$。分母が 0 なら無い
+    fn inverse(&self, v: &[Term]) -> Got<Element> {
+        let rule = self.letter.as_ref().and(self.table.as_ref()).and_then(|t| t.product(1, 1));
+        let (Some(rule), [a, b]) = (rule, v) else { return say("逆元は、基底 1, e の積（e² = … の行）でだけ計算します") };
+        let [q, p] = [rule[0].clone(), rule[1].clone()];
+        let whole = tidy(add(vec![pow(a.clone(), Term::int(2)), mul(vec![p.clone(), a.clone(), b.clone()]), neg(mul(vec![q, pow(b.clone(), Term::int(2))]))]));
+        let now = exact::vanish::at_sliders(&whole, &self.params);
+        if exact::vanish::vanishes(&whole) || now.as_ref().is_some_and(exact::vanish::vanishes) {
+            return say(format!("この元には逆元がありません（a + be の a² + pab − qb² が 0。e² = pe + q）{}", if whole.is_number() { "" } else { "。スライダーの今の値で" }));
+        }
+        Ok(vec![div(add(vec![a.clone(), mul(vec![p, b.clone()])]), whole.clone()), div(neg(b.clone()), whole)])
     }
 
     pub fn product(&self, a: Value, b: Value) -> Got<Value> {
@@ -323,7 +358,10 @@ impl Sheet {
                         self.product(x, self.value(b, env)?)
                     }
                     BinOp::Div => {
-                        let Value::Number(d) = self.value(b, env)? else { return say("基底の元では割れません。逆元が要るときは、積の式で書いてください") };
+                        let d = match self.value(b, env)? {
+                            Value::Number(d) => d,
+                            Value::Element(v) => return self.product(x, Value::Element(self.inverse(&v)?)),
+                        };
                         if exact::vanish::vanishes(&d) {
                             return say("0 で割っています");
                         }
@@ -341,9 +379,7 @@ impl Sheet {
                         if n == 0 {
                             return self.lifted(Term::one()).map(Value::Element);
                         }
-                        if n < 0 {
-                            return say("負の累乗（逆元）は、まだ計算しません");
-                        }
+                        let (v, n) = if n < 0 { (self.inverse(&v)?, -n) } else { (v, n) };
                         if n > 2 && !self.table.as_ref().is_some_and(|t| t.associative() == super::table::Law::Holds) {
                             return say("結合法則が確かめられていない積なので、3 乗からの累乗は括弧の付け方で変わりえます。(xx)x か x(xx) と書いてください");
                         }

@@ -219,8 +219,8 @@ pub(super) fn normal(text: &str, basis: &str, tables: &[String]) -> Result<Strin
     Ok(out)
 }
 
-/// 文の中の番号の文字: そろえた名前の番号と、Σ の動かす文字
-pub(super) fn index_letters(normal: &str) -> Vec<String> {
+/// 文の中の番号の文字: そろえた名前の番号と、Σ の動かす文字。番号の式 $e_{(i+j)\bmod n}$ の中では、スライダー（`slider`）の n は番号でない
+pub(super) fn index_letters(normal: &str, slider: &dyn Fn(&str) -> bool) -> Vec<String> {
     let Some(s) = Scan::new(normal) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
     let mut add = |v: Option<String>| {
@@ -241,7 +241,9 @@ pub(super) fn index_letters(normal: &str) -> Vec<String> {
             if sum && s.around(j).len() == s.around(open).len() + 1 && matches!(s.tok(j), Some(Tok::Comma | Tok::Semi)) {
                 break;
             }
-            add(letter(s.tok(j)));
+            let edge = |t: Option<&Tok>| matches!(t, Some(Tok::LParen | Tok::RParen | Tok::Comma));
+            let alone = edge(s.tok(j - 1)) && edge(s.tok(j + 1)) && s.around(j).len() == s.around(open).len() + 1;
+            add(letter(s.tok(j)).filter(|v| sum || alone || !slider(v)));
         }
     }
     out
@@ -285,7 +287,10 @@ mod tests {
     #[test]
     fn letters_stay_inside_the_row() {
         let t = normal("@sumset(l; ⊤) C_(ij)^(l)C_(lk)^(m)", "e", &["C".into()]).unwrap();
-        assert_eq!(index_letters(&t), ["l", "i", "j", "k", "m"]);
+        assert_eq!(index_letters(&t, &|_| false), ["l", "i", "j", "k", "m"]);
+        let t = normal("e_(mod(i+j,n))e_(n)", "e", &[]).unwrap();
+        assert_eq!(index_letters(&t, &|v| v == "n"), ["i", "j", "n"]);
+        assert_eq!(index_letters("{pzbasis}_(mod(i+j,n))", &|v| v == "n"), ["i", "j"]);
         assert_eq!(sealed("{pzbasis}_(i)+i", &["i".into()]).unwrap(), "{pzbasis}_({pzii})+{pzii}");
     }
 }
