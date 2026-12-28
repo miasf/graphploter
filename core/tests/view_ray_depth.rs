@@ -301,3 +301,49 @@ fn the_mask_is_the_distance_to_the_edge() {
     assert!((at(16, 10, 10) - 0.2).abs() < 0.03 && (at(14, 10, 10) + 0.2).abs() < 0.03, "{} {}", at(16, 10, 10), at(14, 10, 10));
     assert!(at(10, 10, 10) < -0.29 && at(0, 0, 0) > 0.29);
 }
+
+/// 正しい主張と、よくある間違いの対。(式, 視線, 正しい合計, 間違った合計)
+#[test]
+fn right_and_wrong_claims() {
+    let e = std::f64::consts::E;
+    let slant = |k: f64| Ray { o: [0.0; 3], d: [k, k, k], span: [-2.0, 2.0] };
+    let cases: Vec<(&str, Ray, f64, f64)> = vec![
+        // 軸の目盛りでなく、実の長さで足す: 対角線の上の x² は s²/3
+        ("x^(2)+0y+0z", slant(1.0), 16.0 / 9.0, 16.0 / 3.0),
+        // 向きの長さを変えても同じ
+        ("x^(2)+0y+0z", slant(7.0), 16.0 / 9.0, 16.0 / 3.0),
+        // 点の間に落ちる細い山（幅 10⁻³）
+        ("exp(-10^(6)(x^(2)+y^(2)+(z-0.123)^(2)))", up(0.0, 0.0, [-5.0, 5.0]), 1e-3 * ROOT_PI, 0.0),
+        // 積分できる特異点: ∫ln|z| = −2
+        ("ln(sqrt(x^(2)+y^(2)+z^(2)))", up(0.0, 0.0, [-1.0, 1.0]), -2.0, 0.0),
+        // 速い振動: ∫₀^π sin²(40z) = π/2
+        ("0x+0y+sin(40z)^(2)", up(0.0, 0.0, [0.0, PI]), PI / 2.0, PI),
+        ("0x+0y+abs(z)", up(0.0, 0.0, [-1.0, 3.0]), 5.0, 4.0),
+        ("0x+0y+exp(z)", up(0.0, 0.0, [0.0, 1.0]), e - 1.0, e),
+        ("0x+0y+z exp(-z)", up(0.0, 0.0, [0.0, 1.0]), 1.0 - 2.0 / e, 1.0 - 1.0 / e),
+        // 視線の横の位置で決まる値
+        ("x y+0z", up(2.0, 3.0, [0.0, 4.0]), 24.0, 6.0),
+        // 円柱・円錐・ドーナツの中を通る長さ
+        ("x^(2)+0y+z^(2)≤1", up(0.6, 0.0, [-5.0, 5.0]), 1.6, 2.0),
+        ("x^(2)+y^(2)≤z^(2)", up(1.0, 0.0, [-3.0, 3.0]), 4.0, 6.0),
+        ("(sqrt(x^(2)+y^(2))-2)^(2)+z^(2)≤1", Ray { o: [0.0; 3], d: [1.0, 0.0, 0.0], span: [-5.0, 5.0] }, 4.0, 6.0),
+    ];
+    for (row, ray, right, wrong) in cases {
+        let got = ask(row, &ray);
+        let (total, error) = (got.number("total").unwrap_or_else(|| panic!("{row}: {}", got.head)), got.number("error").unwrap());
+        assert!((total - right).abs() <= error + 1e-14 && error < 1e-6, "{row}: {total} ± {error}（{right} のはず）");
+        assert!((total - wrong).abs() > error + 1e-14, "{row}: {wrong} も通ってしまう");
+    }
+}
+
+/// 限りなく大きくなる点: 片側だけの極・正負の極・2 次の極
+#[test]
+fn unbounded_values_are_not_given_a_number() {
+    for (row, span) in [("0x+0y+1/z", [0.0, 1.0]), ("0x+0y+tan(z)", [0.0, 3.0]), ("0x+0y+1/(z-0.3)^(2)", [-1.0, 1.0])] {
+        let got = ask(row, &up(0.0, 0.0, span));
+        assert!(got.number("total").is_none() && got.after("max").starts_with("null") && got.after("unbounded").starts_with("true"), "{row}: {}", got.head);
+    }
+    // 下へだけ限りなく: 一番大きい値はある（端の 0）
+    let got = ask("ln(sqrt(x^(2)+y^(2)+z^(2)))", &up(0.0, 0.0, [-1.0, 1.0]));
+    got.max(0.0, &[[-1.0, -1.0], [1.0, 1.0]]);
+}
