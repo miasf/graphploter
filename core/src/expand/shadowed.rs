@@ -8,6 +8,33 @@
 use crate::eval::Params;
 use crate::parser::{binds, Expr};
 
+/// 端が微分の文字の積の積分 $\frac d{dt}\prod_0^t(I+A(s)\,ds)=A(t)\prod_0^t(I+A(s)\,ds)$。積の積分は端が数のときだけ計算できるので、
+/// 文字のまま微分できない。t の今の値での導関数を、この式で（前は、値を先に数にして 0 と微分していた）
+pub(super) fn moving_end(e: &Expr, params: &Params) -> Option<Expr> {
+    use crate::views::product_integral as product;
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    if op != "diff" || !args.is_empty() || !params.contains_key(var) {
+        return None;
+    }
+    let (kind, s, lo, hi, inside) = match &**body {
+        Expr::Op { op, args } if product::is_name(op) => match args.as_slice() {
+            [Expr::Var(s), lo, hi, inside] => (op, s, lo, hi, inside),
+            _ => return None,
+        },
+        Expr::Binder { op, var: s, args, body } if product::is_name(op) => match args.as_slice() {
+            [lo, hi] => (op, s, lo, hi, &**body),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if *hi != Expr::Var(var.clone()) || lo.uses_var(var) || inside.uses_var(var) && s != var {
+        return None;
+    }
+    let a = product::generator(kind, inside, params).ok()?;
+    let now = a.substitute(&|n| (n == s).then(|| Expr::Var(var.clone())));
+    Some(Expr::Bin(crate::parser::BinOp::Mul, Box::new(now), body.clone()))
+}
+
 /// 式 `e` の変数のうち、スライダーと同じ名前でまだ覚えていないものと、範囲・点の側の同じ文字をスライダーの値にした式
 pub(super) fn of(e: &Expr, params: &Params, known: &[String]) -> Option<(Vec<String>, Expr)> {
     if params.is_empty() {

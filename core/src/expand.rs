@@ -4206,6 +4206,9 @@ impl<'a> Expander<'a> {
 
     pub(crate) fn val(&mut self, e: &Expr) -> Result<Val, String> {
         if let Expr::Binder { .. } | Expr::Op { .. } = e {
+            if let Some(own) = shadowed::moving_end(e, self.params) {
+                return self.val_of(&own);
+            }
             if let Some((names, own)) = shadowed::of(e, self.params, &self.shadows) {
                 let depth = self.shadows.len();
                 self.shadows.extend(names);
@@ -4991,13 +4994,6 @@ impl<'a> Expander<'a> {
                 None if self.undefined_name(name) => {
                     return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）{}", crate::complex_rows::guidance(name, self.defs)))
                 }
-                // 媒介変数の面 S(u,v) の S_u・S_{uv}: 引数の名前の添字（座標の f_x は上の腕）
-                Some(_) if self.argument_letters(name, index).is_some() => {
-                    let (args, vars) = self.argument_letters(name, index).unwrap_or_default();
-                    let whole = Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(Expr::Var).collect() };
-                    let d = vars.into_iter().fold(whole, |e, v| Expr::Binder { op: "diff".into(), var: v, args: Vec::new(), body: Box::new(e) });
-                    return self.val(&d);
-                }
                 _ => return Err(format!("{name}_(…) の添字はまだ使えません")),
             },
             // 決めていない名前のプライム f'(x)・f^{(3)}(x)（文書 21 の RD4）: 名前の誤りにして、画面が「f(x) の定義を追加」を出す
@@ -5006,31 +5002,6 @@ impl<'a> Expander<'a> {
             }
             Expr::Prime { name, order } => return Err(format!("{name}{} はまだ使えません", "'".repeat(*order as usize))),
         })
-    }
-
-    /// 添字が、関数 `name` を決めた行の引数の名前（1 文字ずつ）だけなら、引数の全部と、微分する順の名前
-    fn argument_letters(&self, name: &str, index: &Expr) -> Option<(Vec<String>, Vec<String>)> {
-        fn walk(e: &Expr, args: &[String], out: &mut Vec<String>) -> bool {
-            match e {
-                Expr::Var(v) if args.contains(v) => {
-                    out.push(v.clone());
-                    true
-                }
-                Expr::Var(v) => !v.is_empty() && v.chars().all(|c| {
-                    let one = c.to_string();
-                    let known = args.contains(&one);
-                    if known {
-                        out.push(one);
-                    }
-                    known
-                }),
-                Expr::Bin(BinOp::Mul, a, b) => walk(a, args, out) && walk(b, args, out),
-                _ => false,
-            }
-        }
-        let Some(Def::Function { args, .. }) = self.defs.get(name) else { return None };
-        let mut vars = Vec::new();
-        (walk(index, args, &mut vars) && vars.len() <= 8).then(|| (args.clone(), vars))
     }
 
     /// 番号 `index` の付いた名前 `M2` を、行 `M_2=…` で決めてあれば、その名前。番号が決まらない・決めていない番号なら None
@@ -12803,13 +12774,24 @@ impl<'a> Expander<'a> {
             if same {
                 exact = Expr::Op { op: op.into(), args: vec![whole] };
             }
-            if let Some(crate::exact::fractions::Value::Number(r)) = crate::exact::fractions::of_expr(&exact, self.params) {
+            // 成分が分数とちょうど分かるときだけ（√ の入った行列の階数は、今までの判定基準）
+            let rank = match crate::exact::fractions::of_expr(&exact, self.params) {
+                Some(crate::exact::fractions::Value::Number(r)) => Some(r.to_f64().value()),
+                _ => crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
+                    let Expr::Op { args, .. } = &exact else { return None };
+                    let t = crate::exact::convert::Converter::new(self.defs, self.params).term(args.first()?).ok()?;
+                    let m = crate::exact::matrix::EMat::of_term(&t).filter(|_| !crate::exact::exhausted())?;
+                    m.a.iter().all(|v| matches!(v, crate::exact::term::Term::Num(_))).then(|| crate::exact::matrix::rank(&m) as f64)
+                })
+                .0,
+            };
+            return Ok(rank.map(|r| {
                 note_params(&reached_in(call, self.params));
-                return Ok(Some(Expr::Num(r.to_f64().value())));
-            }
+                Expr::Num(r)
+            }));
         }
         let t = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
-            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(&exact).ok()?;
+            let t = crate::exact::convert::Converter::new(self.defs, self.params).term(call).ok()?;
             (!crate::exact::exhausted() && t.is_number()).then_some(t)
         });
         match t.0.and_then(|t| crate::exact::ball::value(&t, 96).ok()).map(|b| b.to_f64()) {

@@ -1455,6 +1455,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `web/` | `npm run build` | 公開用のファイルを `web/dist/` に作る |
 | `core/` | `cargo test --release --test bench -- --ignored --nocapture` | ベンチマーク。式ごとの時間の内訳（式の計算 / メッシュ / 粗い版）・頂点と三角形の数・形の傷（縁や重なりの辺の数など）を表で出す |
 | `core/` | `cargo test --release --test systems curve_report -- --ignored --nocapture` | 連立方程式の曲線の物差し（欠け・ずれ・偽の線・途切れ・時間。式の順番を 2 通り）を表で出す |
+| `core/` | `python3 scripts/qa7/generate.py > 表.tsv`・`python3 scripts/qa7/run.py 表.tsv 結果.tsv` | 検算: 行列・ベクトル・多変数の微積分・幾何の行を大量に作り（`more.py`・`extra.py` も。引数は乱数の種とくり返しの数）、sympy の答えと計算エンジンの答えを突き合わせて、合・違・不明・読めない・止まるに分けて数える（先に `cargo build --profile fasttest --example qa_rows`。`pip install sympy mpmath`）。合った文は `keep.py` で `core/tests/data/checked_linear.tsv` にし、`core/tests/checked_linear.rs` がふだんのテストで流す |
 | `core/` | `cargo test --release --test textbook_regions -- --nocapture` | 大学の微積分の問題集にある 40 の領域の重積分を、厳密な値と比べた表を出す（相対誤差 1e-6 を超えたら落ちる） |
 | `core/` | `cargo test --release --test systems -- --ignored --nocapture` | 線・点だけの解の陰関数の、点の数と時間を表で出す |
 | `core/` | `cargo test --release --test shape -- --ignored --nocapture` | 形の正しさの報告（数分かかる）。変な形の陽関数・陰関数を 6 通りの回転で描き、正解の面と比べた「欠け」「余計」「破片」を表で出す。`SHAPE_ONLY=floor` のように付けると、その文字を含む式だけ |
@@ -2332,6 +2333,13 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 有限の組の番号は 1 から。和の範囲が 0 から始まり、個数を超えない行 $\sum_{i=0}^{2}w_i(w_{i+1}-w_i)$（$w=(0,1,0,2)$）だけは 0 から数え、式の下でそう断る（`core/src/textbook/zero_based.rs`）
   - **教科書で決まっている名前**（自分で決めていなければ）: 球 $B_d(p,r)$（$d$ は決めた距離）、正射影 $\operatorname{proj}_uv$、複素数の関数の引数か $z\in$ の右の $\mathbb H$（上半平面）・$\mathbb D$（開円板）。四元数の行の $\mathbb H$ は四元数（`core/src/textbook/known_names.rs`）
   - 自分から作った集合で書いた $Y=U\cup V$（$U=Y\cap(-2,0)$・$V=Y\cap(0,2)$）は、2 つ目の定義でなく主張（`core/src/textbook/again.rs`）
+  - **言葉で書いた文**（`core/src/textbook/matrix_said.rs`）: `A\text{ は対角化可能である}`・「は対角化できない」・`A\text{ は }\mathbb C\text{ 上で対角化可能}`・「は対称行列」「は直交行列」「は正定値」・`2\text{ は }A\text{ の固有値}`・`v\text{ は }A\text{ の固有ベクトル}`・
+    `a,b,c\text{ は一次独立}`・`T\text{ は単射}`（引数が 2 つ以上の写像も）。$\iff$・$\Rightarrow$ でつないでもよい。対角化できるかは有理数の計算で決め（`core/src/views/diagonalizable.rs`）、数の範囲で答えが変わる回転などは、$\mathbb R$ 上か $\mathbb C$ 上かを書くように言う。
+    $\exists P\in GL_n(\mathbb R),\ P^{-1}AP=B$ は相似かどうか
+  - **幾何の記号**: $a\parallel b$（何成分でも）、曲線の行が 1 つのときの曲率 $\kappa(t)$・捩率 $\tau(t)$、2 点の距離 $d(A,B)$、点と平面・直線・半空間の距離 $d(p,H)$（$H=\{(x,y,z)\mid x+2y+2z=2\}$・$\{q+td\mid t\in\mathbb R\}$。`core/src/views/setmath/flats.rs`）、
+    面 $S(u,v)$ の $S_u\times S_v$、$\frac{\partial(x,y)}{\partial(u,v)}=\dots$（$x(u,v)=\dots$ の行）、1 次の写像の逆 $f^{-1}(3,1)$、基底の間の表現行列 $[T]_B^C$（列が $B$ の元の像。$[T]_{C\leftarrow B}$ と同じ）
+  - **べきの極限** $\lim_{n\to\infty}A^n$（有理数の行列。`core/src/views/matrix_limits.rs`）: 固有値 1 の空間への射影か $O$。収束しなければ、そう言う
+  - **分数の形の微分の、後ろの因子**: $\frac{\partial S}{\partial u}\times\frac{\partial S}{\partial v}$・$\frac{df}{dx}\cdot x$ は、分子に書いた関数だけの微分に掛ける。$\frac d{dx}f\cdot x$ は、今までどおり後ろの項の全部の微分
   - **もう決めた関数の 2 つ目の式** $k(n)=\frac{n(n+1)}2$（$k(n)=\sum_{j=1}^nj$ の下の行）・$p(t)=t^2-4t+3$（$p(t)=\det(tI_2-A)$ の下）は、どの値でも等しいかを答える（番号の文字は整数だけ。偽なら反例）。座標の文字の $f(x)=(x+1)^2$ は、今までどおり図の描ける方程式。計算して決めた行列の $N=0$・$N=O$ は、零行列かを答える
   - **文字で動かす関数の族** $g_\lambda(x)=e^{-\lambda x}$・$H_a(x)=\mathbf 1_{[a,\infty)}(x)$: $g_2(0)$・$g_{1/2}(2)$ と、数を入れて使える。名前が特殊関数（$H_n$・$P_n$）と同じでも、書いた定義が優先（番号の文字 $n$・$m$・$\nu$ などの $P_n(x)$ は特殊関数のまま。`core/src/views/steps.rs`）
   - **番号で動く区間の上の積分** $\lim_{n\to\infty}\int_0^1n\,\mathbf 1_{(0,1/n)}(x)\,dx=1$・$\int_0^1\lim_{n\to\infty}f_n(x)\,dx=0$ は、場合分けの変わる点（$1/n$ など、外の文字の式でよい）で区間を分けて、厳密に答える（`core/src/exact/convert.rs` の `split_integral`。条件が変数の 1 次式のとき）

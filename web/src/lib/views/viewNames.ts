@@ -54,6 +54,8 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'rinv', feature: 'elimination', args: ['A'], ja: '右逆行列の 1 つ（AB = I。行が 1 次独立なとき）' },
   { name: 'plu', feature: 'elimination', args: ['A'], ja: '分解 PA = LU（1 行にそれだけ。部品は (P,L,U)=plu(A) か PA=LU の行で名前を付ける）' },
   { name: 'invertible', feature: 'conditions', args: ['A'], ja: '行列 A は可逆か（真偽と、可逆と同値な 8 つの条件の表。「A は可逆」と書いてもよい）' },
+  { name: 'diagonalizable', feature: 'canonical', args: ['A'], ja: '行列 A は対角化できるか（有理数の行列は分数のまま調べる。「A は対角化可能である」と書いてもよい）' },
+  { name: 'similar', feature: 'canonical', args: ['A', 'B'], ja: '2 つの行列は相似か（∃P, P⁻¹AP = B。固有値と、細胞の大きさが同じか）' },
   { name: 'ldl', feature: 'elimination', args: ['A'], ja: '対称行列の分解 A = LDLᵀ（1 行にそれだけ。部品は A=LDLᵀ の行で名前を付ける）' },
   // 内積・直交化・分解と誤差（文書 37 の LN6）
   { name: 'gramschmidt', feature: 'decompose', args: ['A'], ja: '直交化して長さを 1 にそろえた行列（列どうしが直角。ベクトルを並べてもよい。内積は添字に: gramschmidt_H(u, v)。H は行列か、2 つのベクトル・関数の内積）' },
@@ -376,8 +378,12 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
   command('行列', 'pinv'), {
-    ...command('行列', 'cond'), ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く。長押しで、A は可逆か（同値な条件の表））',
-    variants: [{ label: 'invertible', insert: '\\operatorname{invertible}\\left(#?\\right)', ja: '行列 A は可逆か（det・核・階数・固有値などの 8 つの条件を並べて見せる）' }],
+    ...command('行列', 'cond'), ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く。長押しで、A は可逆か（同値な条件の表）・対角化できるか・A と B は相似か）',
+    variants: [
+      { label: 'invertible', insert: '\\operatorname{invertible}\\left(#?\\right)', ja: '行列 A は可逆か（det・核・階数・固有値などの 8 つの条件を並べて見せる）' },
+      { label: 'diagonalizable', insert: '\\operatorname{diagonalizable}\\left(#?\\right)', ja: '行列 A は対角化できるか' },
+      { label: 'similar', insert: '\\operatorname{similar}\\left(#?,#?\\right)', ja: '行列 A と B は相似か（∃P, P⁻¹AP = B）' },
+    ],
   }, command('行列', 'adj'), command('行列', 'diag'), command('行列', 'vec'),
   {
     ...command('行列', 'rref'), ja: '簡約した階段形（掃き出しの終わりの形。⚙ の「掃き出し」で 1 手ずつ。長押しで、階段形・左逆・右逆）',

@@ -222,8 +222,8 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("ldl", "elimination", elimination::command),
     // A は可逆・同値な条件の表（文書 37 の LN8）
     ("invertible", "conditions", conditions::row),
-    ("diagonalizable", "diagonalizable", diagonalizable::row),
-    ("similar", "diagonalizable", diagonalizable::similar),
+    ("diagonalizable", "canonical", diagonalizable::row),
+    ("similar", "canonical", diagonalizable::similar),
     ("voronoi", "data", data::voronoi),
     ("delaunay", "data", data::delaunay),
     // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）

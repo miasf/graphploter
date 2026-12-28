@@ -11,6 +11,7 @@
 //! | $T$ は単射・全射・全単射（引数が 2 つ以上の写像） | $\forall p,q\ (T(p)=T(q)\Rightarrow p=q)$・$\forall q\,\exists p\ T(p)=q$ |
 //! | $a\parallel b$（成分が数のベクトル） | $\operatorname{rank}(a\ b)\le1$ |
 //! | $\frac{\partial(x,y)}{\partial(u,v)}$（$x(u,v)=\dots$ の行） | 分子の $x$・$y$ を、その式に |
+//! | $S_u\times S_v$（$S(u,v)=\dots$ の行） | $\frac{\partial S}{\partial u}\times\frac{\partial S}{\partial v}$ |
 //! | $d(A,B)$（$d$ を決めていない、成分が数の 2 点） | $\lVert A-B\rVert$ |
 //! | $\exists P\in GL_n(\mathbb R),\ P^{-1}AP=B$ | `{similar}(A,B)`（同じファイル） |
 //! | $\kappa(t)$・$\tau(t)$（曲線の行が 1 つ） | $\frac{\lVert r'\times r''\rVert}{\lVert r'\rVert^3}$・$\frac{(r'\times r'')\cdot r'''}{\lVert r'\times r''\rVert^2}$ |
@@ -46,7 +47,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(new) = line.contains("@evaldiff(").then(|| between(line, sheet)).flatten() {
         return Ok(Some(new));
     }
-    if let Some(new) = line.contains("@jacobianof((").then(|| coordinates(line, sheet)).flatten() {
+    if let Some(new) = (line.contains("@jacobianof((") && line.contains('=')).then(|| coordinates(line, sheet)).flatten() {
+        return Ok(Some(new));
+    }
+    // 分割の幅 Δu_i と並べた S_u は、代表点での値（リーマン和の行の読み）
+    if let Some(new) = (line.contains("_(") && !line.contains("@lap")).then(|| subscripts(line, sheet)).flatten() {
         return Ok(Some(new));
     }
     if let Some(new) = line.contains("d(").then(|| apart(line, sheet)).flatten() {
@@ -360,16 +365,44 @@ fn coordinates(line: &str, sheet: &Sheet) -> Option<String> {
     Some(format!("{}({}){after}", &line[..at], parts.join(",")))
 }
 
+/// 媒介変数の面 $S(u,v)$ の、引数を略した $S_u$・$S_{uv}$ を $\frac{\partial S}{\partial u}$ に（座標の $f_x$ と、点での値 $S_u(1,0)$ は、今までの道）
+fn subscripts(line: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Var(n)), Some(Tok::Sub)) = (s.tok(k), s.tok(k + 1)) else { continue };
+        let Some((args, _)) = sheet.functions().get(n).filter(|f| f.0.len() >= 2) else { continue };
+        let Some(end) = s.close(k + 2) else { continue };
+        let by: String = s.chars(s.end(k + 2), s.start(end)).chars().filter(|c| !c.is_whitespace()).collect();
+        let own = !by.is_empty() && by.chars().all(|c| !matches!(c, 'x' | 'y' | 'z') && args.iter().any(|a| *a == c.to_string()));
+        if !own || matches!(s.tok(end + 1), Some(Tok::LParen | Tok::Prime)) {
+            continue;
+        }
+        out += &s.chars(from, s.start(k));
+        out += &format!("({}{})", by.chars().map(|c| format!("@diff({c}) ")).collect::<String>(), written(n));
+        from = s.end(end);
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
 /// 決めていない $d(A,B)$ で、$A$・$B$ が成分が数の点なら、2 点の距離
 fn apart(line: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(line)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
-        if !matches!(s.tok(k), Some(Tok::Var(n)) if n == "d") || s.tok(k + 1) != Some(&Tok::LParen) || sheet.functions().contains_key("d") || value(sheet, "d").is_some() {
+        if !matches!(s.tok(k), Some(Tok::Var(n)) if n == "d") || s.tok(k + 1) != Some(&Tok::LParen) || value(sheet, "d").is_some() {
             continue;
         }
         let end = s.close(k + 1)?;
         let parts = s.arguments(k + 1, end);
+        // 引数が決めた点でない行 d(p,q)=…・d((a,b),(c,e))=… は、d の定義（d(A,B)=5 は違う）
+        let defines = |l: &String| Scan::new(l).is_some_and(|t| {
+            let call = matches!(t.tok(0), Some(Tok::Var(n)) if n == "d") && t.tok(1) == Some(&Tok::LParen);
+            call && t.close(1).is_some_and(|e| t.tok(e + 1).is_some() && t.arguments(1, e).iter().any(|a| numbers(sheet, a).is_none()))
+        });
+        if sheet.lines.iter().any(defines) {
+            continue;
+        }
         let [a, b] = parts.as_slice() else { continue };
         if numbers(sheet, a).zip(numbers(sheet, b)).is_none_or(|(p, q)| p.len() != q.len()) {
             continue;
