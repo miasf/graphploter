@@ -1867,7 +1867,7 @@ fn cos2(a: [f64; 3], b: [f64; 3]) -> f64 {
     if size > 0.0 && size.is_finite() { dot(a, b).powi(2) / size } else { 0.0 }
 }
 
-/// F₂ が F₁ = 0 の面（`surface`）の上でどこでもほぼ 0（|F₂| ≤ 10⁻⁷ × 表示範囲での |F₂| の最大）か。
+/// F₂ が F₁ = 0 の面（`surface`）の上でどこでもほぼ 0（|F₂| ≤ 10⁻⁷ × まわりでの |F₂| の最大）か。
 /// 1 本目と同じ面になる 2 本目の式（2x² + 2y² + 2z² = 2）・恒等式（z = z）（#206）
 pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> bool {
     // 頂点（多くても 2,000 個）を、F₁ = 0 の上へ寄せてから調べる（メッシュの頂点は面から少しずれている）
@@ -1900,15 +1900,16 @@ pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> b
             }
         }
     }
-    let k = 9;
-    let mut grid: Vec<[f64; 3]> = Vec::with_capacity(k * k * k);
-    for i in 0..k * k * k {
-        let idx = [i % k, i / k % k, i / (k * k)];
-        grid.push([0, 1, 2].map(|c| dom.lo[c] + (dom.hi[c] - dom.lo[c]) * (idx[c] as f64 + 0.5) / k as f64));
-    }
-    let scale = values_of(f2)(&grid).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    // 物差しは、点ごとに、まわり（表示範囲の 1/10 だけ離れた 6 点）での |F₂| の最大。表示範囲の全体の最大にすると、F₂ の極
+    // （$\frac{x^2-y}{x+y}=1$ の $x+y=0$）が格子に乗ったときに物差しが 10¹⁶ になり、別の曲線も「同じ」になる
+    let away = [0, 1, 2].map(|a| 0.1 * (dom.hi[a] - dom.lo[a]));
+    let around: Vec<[f64; 3]> = pos.iter().flat_map(|p| (0..6).map(|k| [0, 1, 2].map(|a| if a == k / 2 { p[a] + if k % 2 == 0 { away[a] } else { -away[a] } } else { p[a] }))).collect();
+    let scales = values_of(f2)(&around);
     let on = values_of(f2)(&pos);
-    on.iter().all(|v| v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE))
+    on.iter().zip(scales.chunks_exact(6)).all(|(v, near)| {
+        let scale = near.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+        v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE)
+    })
 }
 
 /// 不等式の領域の境目の面どうしの間の、ふつうの厚さ（面ごとの重心から、ほかの面 G_j = 0 までの距離の見積もり |G_j| / |∇G_j| の
