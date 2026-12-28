@@ -609,7 +609,7 @@ fn picture(row: &Row, out: &mut Scene, points: &[Vec<f64>], broken: bool, (i, j)
                 }
             }
             if !fills.is_empty() {
-                out.fill(Layer { range: Some((-1.0, 1.0)), ..Layer::new(Role::Main, &fills).colored(signs, Palette::Diverging) }.named("囲む面積（左回りが正）"));
+                out.fill(Layer { range: Some((-1.0, 1.0)), ..Layer::new(Role::Main, &fills).colored(signs, Palette::Diverging) }.named("囲む面積（左回りが正の赤。青と重なる所は打ち消す）"));
             }
             out.line(Layer::new(Role::Faint, &[path[path.len() - 1], path[0]]).named("終点から始点へ閉じる線"));
         }
