@@ -296,9 +296,9 @@ pub(super) fn argument(source: &str, params: &Params) -> Option<String> {
     if bound.iter().any(|b| b.1 != v.n || b.0 == *p) {
         return None;
     }
-    // 番号の付いた p_(i)・p_1 か、動く組との内積 p·x
+    // 番号の付いた p_(i)・p_1 か、動く組との内積 p·x か、成分ごとの順序 b≤p
     let moving = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if bound.iter().any(|b| b.0 == *v));
-    let star = |k: usize| s.tok(k) == Some(&Tok::Star);
+    let star = |k: usize| matches!(s.tok(k), Some(Tok::Star | Tok::Rel(Rel::Le | Rel::Ge)));
     let vector = (5..s.toks.len()).any(|k| match s.tok(k) {
         Some(Tok::Var(n)) if n == p => s.tok(k + 1) == Some(&Tok::Sub) || first_w(&s, k) || star(k + 1) && moving(k + 2) || star(k - 1) && moving(k - 2),
         Some(Tok::Var(n)) => numbered(n, &v).is_some(),

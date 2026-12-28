@@ -577,7 +577,7 @@ impl Row<'_> {
                 names += 1;
                 self.local.iter().rposition(|l| l.0 == *v).is_some_and(|k| self.bits.contains(&k))
             }
-            Tok::Sub | Tok::LParen | Tok::RParen | Tok::Star => true,
+            Tok::Sub | Tok::LParen | Tok::RParen | Tok::Star | Tok::Func(Func::Conj) => true,
             Tok::Num(_) => k > a + 1 && self.toks[k - 2].tok == Tok::Sub,
             _ => false,
         }) && names > 0
