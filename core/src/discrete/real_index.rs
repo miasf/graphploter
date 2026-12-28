@@ -45,13 +45,18 @@ fn integral_function(e: &Expr) -> bool {
     found.get()
 }
 
+/// 番号そのものでなく、番号の式の値の条件 $f(t)\in\{1,4\}$ か（$\mathbb Z[i]$ の $(x-y)/2\in\mathbb Z$ のような整数の条件は違う）
+fn of_value(p: &Expr, s: &SetE) -> bool {
+    crate::bound::distinct_names(p).is_none() && !matches!(s, SetE::Numbers(_))
+}
+
 impl Look {
     fn formula(&mut self, f: &Formula, depth: usize) {
         match f {
             Formula::And(v) | Formula::Or(v) => v.iter().for_each(|g| self.formula(g, depth)),
             Formula::Not(a) => self.formula(a, depth),
             // f(t) ∈ {1, 4}・f(t) ∈ [1, 4]: 等式を並べたものと同じ（右の集合は、番号の動く所ではない）
-            Formula::In(p, _) if crate::bound::distinct_names(p).is_none() => {
+            Formula::In(p, s) if of_value(p, s) => {
                 self.pinned = true;
                 self.whole |= integral_function(p);
             }
@@ -78,7 +83,7 @@ impl Look {
                 point.collect_vars(&mut names);
                 let mut parts = Vec::new();
                 crate::relation::conjuncts(cond, &mut parts);
-                self.line |= names.iter().any(|n| !crate::expand::is_slider(n) && !parts.iter().any(|f| matches!(f, Formula::In(p, _) if p.uses_var(n) && crate::bound::distinct_names(p).is_some())));
+                self.line |= names.iter().any(|n| !crate::expand::is_slider(n) && !parts.iter().any(|f| matches!(f, Formula::In(p, s) if p.uses_var(n) && !of_value(p, s))));
             }
             SetE::Named(n) => {
                 if let Some(s) = set_def(n) {
