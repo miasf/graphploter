@@ -106,7 +106,7 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<S
     loop {
         let all: Vec<&str> = lines.iter().chain(rows.iter()).map(String::as_str).collect();
         // 名前の後に括弧の無い左辺だけ
-        let found: Vec<(String, String)> = all.iter().filter(|l| !l.trim_start().starts_with('@') && !crate::declare::relation(l)).filter_map(|l| sides(l)).filter(|(n, _)| nameable(n, params) && !done.contains(n)).collect();
+        let found: Vec<(String, String)> = all.iter().filter(|l| !l.trim_start().starts_with('@') && !l.contains("@gramfunctions(") && !crate::declare::relation(l)).filter_map(|l| sides(l)).filter(|(n, _)| nameable(n, params) && !done.contains(n)).collect();
         if found.is_empty() {
             break;
         }

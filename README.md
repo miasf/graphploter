@@ -5910,6 +5910,9 @@ $J_1(x)$ のように番号を書いたものは、今までどおりベッセ�
   限りなく広がる集合は $\infty$ も出す。個数は $\#A$ と、有限集合の $\lvert A\rvert$
 - **測度を決める**: $\mu=2\lambda+3\delta_1$（長さの 2 倍と、$1$ に置いた重さ $3$）の行を書くと、$\mu([0,1])=5$・$\mu([0,1))=2$。$P_X$（乱数 $X$ の分布）・制限 $\lambda|_{[0,1]}$・
   写した測度 $f_*\mu$・積 $\mu\times\nu$ も。$\mu$ を決めていなければ長さで測り、そう知らせる
+- **写した測度の密度**: $\mu=\lambda|_{[0,1]}$・$f(x)=x^2$・$f_*\mu$ の行の下に、密度 $\frac1{2\sqrt y}$（$0<y<1$）を式で書く。$f$ の折れ目と $f'=0$ の点で分け、同じ値になる枝は足す。
+  $f$ が一定の所（$\lfloor3x\rfloor$・$\max(x,\frac12)$）は点の重み。逆を短い式で書けない $f$（$x+x^5$）は、図だけ正確に描く。折れ目が限りなくある $f$（数直線の全体の $\sin x$）は、今までどおり標本からの見積もりで、そう書く。
+  $f_*\mu(A)=\mu(f^{-1}(A))$ は、$A$ を決めなくても定義の式として真。$f_*\mu(A)=\mu(f(A))$ のような式は、区間を入れて違う例を探す（見つからなければ「決められません」）
   制限 $\mu|_A$ の $A$ は、$A=[0,2]$・$A=[0,1]\cup[2,3]$ のように名前を付けた集合でもよい。`A=[0,2]` はほかの所では数 2 つの並びだが、$\mu(A)$・$\lambda(A)$ の中では閉区間として読む
 - **逆像と集合の列**: $S=f^{-1}([1,4])$ の行、$A_n=[0,\frac1n)$ のような番号つきの集合、$\bigcup_n$・$\bigcap_n$・$\limsup_{n\to\infty}A_n$・$\liminf_{n\to\infty}A_n$ の大きさ
 - **外測度・内測度・容積** $\mu^*(A)$・$\mu_*(A)$・$\overline J(A)$・$\underline J(A)$: 有限個の区間で覆う $\overline J(\mathbb Q\cap[0,1])$ は $1$、限りなく多くの区間で覆える $\lambda^*(\mathbb Q\cap[0,1])$ は $0$。▶ で覆いを細かくしていける
@@ -6142,6 +6145,16 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
   （確かめられなければ「数値では決められません」）。スライダーが入れば小数。座標の入った成分（`\operatorname{proj}_{(1,1)}(\cos t,\sin t)` は影の曲線）は、直交化・QR・影・最小二乗だけ
 - **関数の並び**: `P=\operatorname{orthogonalize}_{H}(1,x,x^2)` は 3 本の曲線。`P_3` は 3 つ目の関数、`P_3(2)` はその値で、$\int P_2P_3\,dx$ のように使える。直交化した式が注に出る
   （$-1$ から 1 の積分なら $1,\ x,\ x^2-\frac13$。区間や重みを変えると、名前のある多項式の族になる）
+- **内積の行** $\langle f,g\rangle=\int_a^bf(x)g(x)w(x)\,dx$（$\int fg\,dx$・$\int f'g'$ の入った和・$\sum_kf(k)g(k)$ も）を書くと、関数の名前だけの式がそのまま読める（`core/src/views/function_spaces/`）:
+  - 定義の式 $e_2=f_2-\sum_{j=0}^1\frac{\langle f_2,e_j\rangle}{\langle e_j,e_j\rangle}e_j$（$e_n(x)=f_n(x)-\sum_{j=0}^{n-1}\cdots$ の 1 行でも）と `\operatorname{gramschmidt}(1,x,x^2)` は、どちらも $1,\ x,\ x^2-\frac13$。
+    関数の並びでは長さをそろえず、長さは注に出す
+  - 射影 $\operatorname{proj}_Vf$（$V=\operatorname{span}(1,x)$）・残差 $\lVert f-\operatorname{proj}_Vf\rVert$・$\min_{a,b}\lVert f-(a+bx)\rVert$・$\min_{a,b}\int_0^1(f(x)-a-bx)^2dx$・$\min_{v\in V}\lVert f-v\rVert$・$\operatorname{dist}(f,V)$
+  - 文 $f\perp g$・$f\perp V$・$f\in V$・$\operatorname{proj}_Vf=x-\frac16$・$\lVert f+g\rVert^2=\lVert f\rVert^2+\lVert g\rVert^2$。$\lVert f\rVert_p$・$\lVert f\rVert_\infty$・$f\in L^p$ は、範囲を書かなければ内積の行の範囲と重みで
+  - 閉じた形の無い積分（$e^{-x^2}$ の射影など）は小数で計算し、近似と書く。等しいかどうかは、近似だけでは「真」と言わない
+- **関数の作用素のノルム** $\lVert T\rVert$・$\sup_{\lVert f\rVert\le1}\lVert Tf\rVert$・$\sup_{f\ne0}\frac{\lVert Tf\rVert}{\lVert f\rVert}$: 内積の行か $T:L^2[0,1]\to L^2[0,1]$ の行と、$(Tf)(x)=\dots$ の行から。
+  掛け算 $xf(x)$ は $1$（届かない上限と書く）、積分 $\int_0^xf$ は $\frac2\pi$、$f(\varphi(x))$ は $\varphi$ が単調なとき、核が $u(x)v(t)$ の和の積分は有限次元の行列の特異値。$f'$・$f(\frac12)$ は有界でない。
+  ほかは多項式を入れた倍率で「少なくとも」、核の 2 乗の積分で「多くとも」だけを書き、それで決まる不等式だけに答える
+- 場合分けで決めた関数・複素数の値の関数の内積と射影は、まだ計算できない（そう言って断る）
 - **内積でないもの**は断って、理由を言う: 引数について 1 次でない・対称でない・負になる向きがある・0 でないのに長さ 0 の向きがある
 - **図**: `(U,Σ,V)=\operatorname{svd}(A)`・`(Q,S)=\operatorname{polar}(A)` は、単位円（3 次なら 3D 表示で 3 つの大円）が 1 段ずつ動く ▶。`(Q,R)=\operatorname{qr}(A)` は直交化の段
 - **くり返しの図**は、写像を決めて今までの `\operatorname{orbit}` で: べき乗法 `G(x,y)=\frac{A(x,y)}{\lVert A(x,y)\rVert}`・ヤコビ法 `J(x,y)=\left(\frac{6-y}4,\frac{7-x}3\right)`

@@ -402,6 +402,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::matrix_values::report(source, params) {
         return rep;
     }
+    // 関数の空間の行
+    if let Some(rep) = crate::views::function_spaces::report(source) {
+        return rep;
+    }
     // 数列・多項式の作用素の行（文書 37 の LN7）
     if let Some(rep) = crate::views::operators::report(source) {
         return rep;
