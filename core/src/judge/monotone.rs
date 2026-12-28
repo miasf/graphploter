@@ -15,23 +15,24 @@ fn line(s: Option<&SetE>) -> bool {
     matches!(s, None | Some(SetE::Numbers('ℝ') | SetE::Interval { .. }))
 }
 
-fn quant(v: &str, range: Option<&SetE>, body: Formula) -> Formula {
+pub(super) fn quant(v: &str, range: Option<&SetE>, body: Formula) -> Formula {
     Formula::Quant { exists: false, var: v.into(), range: range.map(|s| Box::new(s.clone())), body: Box::new(body) }
 }
 
-fn chain(l: Expr, r: Rel, m: Expr) -> Formula {
+pub(super) fn chain(l: Expr, r: Rel, m: Expr) -> Formula {
     Formula::Chain(Chain { exprs: vec![l, m], rels: vec![r], pos: vec![0; 2] })
 }
 
-fn told(f: &Formula, params: &Params) -> Option<bool> {
+pub(super) fn told(f: &Formula, params: &Params) -> Option<bool> {
     match remembered(f, params)?.answer {
         Answer::Known(t, _) => Some(t),
-        Answer::Open { .. } => None,
+        // 限られた区間の不等式は、区間を分けて
+        Answer::Open { .. } => super::compact::holds(f, params).then_some(true),
     }
 }
 
 /// 全体のどこでも微分できると、形から分かるか。割る式・対数の中は、符号の文で確かめる
-fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> bool {
+pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> bool {
     let go = |e: &Expr| smooth(e, v, range, params);
     let always = |l: &Expr, r: Rel| told(&quant(v, range, chain(l.clone(), r, Expr::Num(0.0))), params) == Some(true);
     if !e.uses_var(v) {
@@ -44,9 +45,10 @@ fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> bool {
         Expr::Bin(BinOp::Div, a, b) => go(a) && go(b) && (always(b, Rel::Gt) || always(b, Rel::Lt)),
         Expr::Bin(BinOp::Pow, a, k) => match **k {
             Expr::Num(k) if k >= 0.0 && k.fract() == 0.0 => go(a),
-            _ => false,
+            _ => matches!(**a, Expr::Num(a) if a > 0.0) && go(k),
         },
         Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh, a) => a.iter().all(go),
+        Expr::Call(Func::Tan, a) => a.iter().all(go) && always(&Expr::Call(Func::Cos, a.clone()), Rel::Gt),
         Expr::Call(Func::Ln | Func::Sqrt, a) => a.iter().all(go) && always(&a[0], Rel::Gt),
         // 値がいつもちょうど 1 つの根で、縦の傾き F_y が 0 にならない（陰関数の定理）
         Expr::Binder { op, var, body, .. } if op == implicit::OP && var == implicit::SURE => {
@@ -59,7 +61,7 @@ fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> bool {
 }
 
 /// $e^u$ を指数関数の形に（微分に $\ln e$ の因子を残さない）
-fn exponentials(e: &Expr) -> Expr {
+pub(super) fn exponentials(e: &Expr) -> Expr {
     e.rewrite(&|x| match x {
         Expr::Bin(BinOp::Pow, a, k) if matches!(&**a, Expr::Const(crate::parser::Constant::E)) || matches!(&**a, Expr::Call(Func::Exp, v) if v.as_slice() == [Expr::Num(1.0)]) => {
             Some(Expr::Call(Func::Exp, vec![exponentials(k)]))
@@ -84,11 +86,11 @@ fn smooth_body(e: &Expr, v: &str, y: &str) -> bool {
     }
 }
 
-/// 単調の文なら、導関数の符号から分かった真偽
-pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
+/// 単調の文 $\forall a,b\in X\ (a<b\Rightarrow g(a)\ rel\ g(b))$ の、範囲・小さいほうの文字・開いた式 $g$・関係
+pub(super) fn shape<'a>(f: &'a Formula, params: &Params) -> Option<(Option<&'a SetE>, String, Expr, Rel)> {
     let Formula::Quant { exists: false, var: a, range: ra, body } = f else { return None };
     let Formula::Quant { exists: false, var: b, range: rb, body } = &**body else { return None };
-    if ra != rb || !line(ra.as_deref()) {
+    if ra != rb {
         return None;
     }
     let Formula::Implies(given, then) = &**body else { return None };
@@ -120,11 +122,24 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
     if l.substitute(&|v: &str| (v == small).then(|| Expr::Var(large.clone()))) != m {
         return None;
     }
-    // 式だけの写像は、今までの判定に任せる
-    if !format!("{l:?}").contains(implicit::OP) {
+    Some((ra.as_deref(), small.clone(), l, rel))
+}
+
+/// 単調の文なら、導関数の符号から分かった真偽
+pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
+    let (range, small, l, rel) = shape(f, params)?;
+    let small = small.as_str();
+    // 式だけの写像は、今までの判定に任せる（それで決まらなければ `calculus`）
+    if !line(range) || !format!("{l:?}").contains(implicit::OP) {
         return None;
     }
-    let range = ra.as_deref();
+    let flip = |r: Rel| match r {
+        Rel::Lt => Rel::Gt,
+        Rel::Gt => Rel::Lt,
+        Rel::Le => Rel::Ge,
+        Rel::Ge => Rel::Le,
+        Rel::Eq => Rel::Eq,
+    };
     if !smooth(&l, small, range, params) {
         return None;
     }

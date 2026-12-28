@@ -120,3 +120,15 @@ fn angles_in_degrees() {
         &["@angle(B,A,C) =60^(°)", "@angle(B,A,D) =((pi)/(3))"],
     );
 }
+
+/// 頂点だけの角 ∠A は、決めた点が 3 つのときの三角形の内角。4 つ以上なら、どの角か分からないと言う
+#[test]
+fn angles_named_by_a_corner() {
+    check(
+        &["A=(0,0)", "B=(4,0)", "C=(0,3)"],
+        &["@angle A=90^(°)", "@angle (A)=((pi)/(2))", "@angle A+ @angle B+ @angle C= pi", "cos @angle B=((4)/(5))"],
+        &["@angle A=60^(°)", "@angle B= @angle C", "cos @angle C=((4)/(5))"],
+    );
+    let four = ["A=(0,0)", "B=(4,0)", "C=(0,3)", "D=(1,1)"];
+    assert!(says(&four, "@angle A=90^(°)").contains("3 つの点で書いてください"));
+}

@@ -3096,6 +3096,28 @@ pub(crate) fn reached_in(e: &Expr, params: &Params) -> Vec<String> {
     follow(cycles::names_in_expr(e), params)
 }
 
+/// 文の中か、そこから行き着く定義の中に、`wanted` の書き方があるか（`wanted` は式の Debug の文を見る）
+pub(crate) fn reaches(f: &crate::parser::Formula, wanted: &dyn Fn(&str) -> bool) -> bool {
+    let defs = current();
+    let mut seen: std::collections::BTreeSet<String> = Default::default();
+    let mut next: Vec<String> = cycles::names_in_formula(f).into_iter().collect();
+    if wanted(&format!("{f:?}")) {
+        return true;
+    }
+    while let Some(n) = next.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        if let Some(d) = defs.map.get(&n) {
+            if wanted(&format!("{d:?}")) {
+                return true;
+            }
+            next.extend(cycles::names_in(d));
+        }
+    }
+    false
+}
+
 fn follow(names: std::collections::BTreeSet<String>, params: &Params) -> Vec<String> {
     let defs = current();
     let mut out = Vec::new();

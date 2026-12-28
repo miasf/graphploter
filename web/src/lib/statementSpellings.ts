@@ -3,6 +3,9 @@
 // | 書き方 | そろえた形 |
 // |---|---|
 // | 左肩の量化 {}^\forall x | \forall x |
+// | p\equiv\pm1\pmod6 | (p\equiv1\pmod6\lor p\equiv-1\pmod6) |
+// | \mathrm{B}(2,3)=…・\operatorname{LCM}・\operatorname{GCD} | \operatorname{beta}(2,3)・\operatorname{lcm}・\gcd |
+// | \exists_1x・\not\exists x | \exists!x・\nexists x |
 // | \exists x\in S\text{ s.t. }P | \exists x\in S,\ P |
 // | \operatorname{card}(A)・\operatorname{card}A | \#(A) |
 // | \{x\in S;P\} | \{x\in S\mid P\} |
@@ -64,6 +67,8 @@ const GAP = String.raw`(?:\s|~|\\[,;: ]|\\q?quad(?![A-Za-z]))`
 /** 合同式の法を、括弧と \mathrm{mod} か、括弧と数だけで書いた形 */
 function moduli(latex: string): string {
   return latex
+    // 空白だけで区切った \forall n\in\mathbb Z\ a\equiv b は、範囲の後ろに区切りを入れる（合同式の始まりが分かるように）
+    .replace(/(\\(?:forall|exists)(?![A-Za-z])(?:(?!\\(?:forall|exists|equiv))[^,()])*?\\in\s*\\mathbb\s*(?:\{\s*[A-Z]\s*\}|[A-Z])(?:\s*[_^]\s*(?:\{[^{}]*\}|[\d+*]))*)\s*(?:\\[;: ]|\\q?quad(?![A-Za-z]))\s*(?!\\(?:forall|exists|setminus|cap|cup)|\()/g, '$1,\\ ')
     .replace(new RegExp(String.raw`${GAP}*(?:\\left)?\((?:\s|~)*\\(?:(?:mathrm|operatorname|text|textrm)\s*\{\s*mod\s*\}|bmod(?![A-Za-z])|mod(?![A-Za-z]))${GAP}*([^()]+?)(?:\\right)?\)`, 'g'), '\\pmod{$1}')
     .replace(new RegExp(String.raw`(\\equiv(?![A-Za-z])(?:(?!\\equiv|=|\\pmod).)*?)(?:${GAP}+|(?<=\d))(?:\\left)?\((\d+|[mnpqN])(?:\\right)?\)\s*$`), '$1\\pmod{$2}')
 }
@@ -95,8 +100,16 @@ function pairsBelow(latex: string): string {
 export function statementSpellings(latex: string): string {
   let out = fonts(latex)
   if (out.includes('\\equiv')) out = moduli(out)
+  // p\equiv\pm1\pmod6 は、どちらかに合同
+  if (/\\equiv\s*\\pm/.test(out)) {
+    out = out.replace(/(?<![\\A-Za-z0-9^_+\-{}])([a-z0-9][A-Za-z0-9^_+\-{}]*)\s*\\equiv\s*\\pm\s*(\d+|[a-z](?![A-Za-z]))\s*(\\pmod\s*(?:\{[^{}]*\}|\d))/g, '($1\\equiv $2$3\\lor $1\\equiv-$2$3)')
+  }
+  // 大文字の最大公約数・最小公倍数。式の中の立体の B(p, q) はベータ関数（1 行に点だけなら、点 B の座標のまま）
+  out = out.replace(/\\(?:operatorname|mathrm|text)\s*\{\s*(?:(L)\.?C\.?M|G\.?C\.?[DM])\.?\s*\}/g, (_, l) => (l ? '\\operatorname{lcm}' : '\\gcd'))
+  if (out.includes('=')) out = out.replace(/\\(?:operatorname|mathrm)\s*(?:\{\s*B\s*\}|B)\s*(?=(?:\\left\s*)?\([^(),]+,[^(),]+\))/g, '\\operatorname{beta}')
   if (/\\(?:sum|prod)/.test(out)) out = pairsBelow(out)
   if (out.includes('cases}')) out = piecewise(out)
+  out = out.replace(/\\exists\s*_\s*(?:\{\s*1\s*\}|1)/g, '\\exists!').replace(/\\not\s*\\exists(?![A-Za-z])/g, '\\nexists ')
   if (/\\(?:forall|exists)/.test(out)) {
     out = out
       .replace(/(?:\{\s*\}\s*)?\^\s*(?:\{\s*(\\(?:forall|exists))\s*\}|(\\(?:forall|exists))(?![A-Za-z]))/g, (_, a, b) => `${a ?? b} `)

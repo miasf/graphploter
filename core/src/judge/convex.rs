@@ -19,7 +19,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
         at = body;
     }
     let (weight, [(p, a), (q, b)], Formula::In(value, c)) = (weight?, points.as_slice(), at) else { return None };
-    if a != b || *a != c || !between(value, p, q, weight, params) {
+    if a != b || *a != c || between(value, p, q, weight, params).is_none() {
         return None;
     }
     let lookup = crate::expand::set_def;
@@ -55,8 +55,8 @@ fn half(a: Expr, b: Expr) -> Expr {
     op(BinOp::Div, op(BinOp::Add, a, b), Expr::Num(2.0))
 }
 
-/// 値が $(1-t)p+tq$ か $tp+(1-t)q$ か（数を入れて比べる。p・q・t の 1 次どうしの積なので、点を 8 つ入れれば決まる）
-fn between(e: &Expr, p: &str, q: &str, t: &str, params: &Params) -> bool {
+/// 値が $(1-t)p+tq$（`true`）か $tp+(1-t)q$（`false`）か（数を入れて比べる。p・q・t の 1 次どうしの積なので、点を 8 つ入れれば決まる）
+pub(super) fn between(e: &Expr, p: &str, q: &str, t: &str, params: &Params) -> Option<bool> {
     let value = |a: f64, b: f64, w: f64| {
         let put = e.substitute(&|n: &str| match n {
             n if n == p => Some(Expr::Num(a)),
@@ -73,7 +73,7 @@ fn between(e: &Expr, p: &str, q: &str, t: &str, params: &Params) -> bool {
             value(a, b, w).is_some_and(|v| (v - want).abs() < 1e-12)
         })
     };
-    same(true) || same(false)
+    [true, false].into_iter().find(|first| same(*first))
 }
 
 /// 条件を「差 ≤ 0（か = 0）」の並びに。「かつ」と大小・等式だけのとき（印は等式か）

@@ -44,6 +44,12 @@ same(R`f(x)=\begin{cases}x,\ &x\ge0;\\[2pt]-x,&x<0\end{cases}`, pieces)
 const kinds = R`f(x)=\begin{cases}1&x\in\mathbb Q\\0&x\notin\mathbb Q\end{cases}`
 same(R`f(x)=\begin{cases}1&(x\text{ は有理数})\\0&(x\text{ は無理数})\end{cases}`, R`f(x)=\begin{cases}1&(x\in\mathbb Q)\\0&(x\notin\mathbb Q)\end{cases}`)
 same(R`f(x)=\begin{cases}1,&x\text{ is rational},\\0,&x\text{ is irrational}.\end{cases}`, kinds)
+same(R`\forall n\in\mathbb Z\ n^2\equiv0\pmod4\lor n^2\equiv1\pmod4`, R`\forall n\in\mathbb Z,\ n^2\equiv0\pmod4\lor n^2\equiv1\pmod4`)
+same(R`\exists_1x\in\mathbb R\ x^3=2`, R`\exists!x\in\mathbb R\ x^3=2`)
+same(R`\not\exists x\in\mathbb R\ x^2=-1`, R`\nexists x\in\mathbb R\ x^2=-1`)
+same(R`\forall p\in\mathbb P\ (p\ge5\Rightarrow p\equiv\pm1\pmod6)`, R`\forall p\in\mathbb P\ (p\ge5\Rightarrow (p\equiv1\pmod6\lor p\equiv-1\pmod6))`)
+same(R`\mathrm B(2,3)=\frac1{12}`, R`\operatorname{beta}(2,3)=\frac1{12}`)
+same(R`\operatorname{LCM}(4,6)=12`, R`\operatorname{lcm}(4,6)=12`)
 // 変えない式
 for (const latex of [R`x=\pm2`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
   if (statementSpellings(latex) === latex) continue

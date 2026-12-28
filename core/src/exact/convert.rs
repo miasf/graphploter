@@ -918,6 +918,13 @@ impl<'a> Converter<'a> {
                 if let (crate::functions::Func::Conj, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term)) {
                     return Ok(conjugated(&m).into_term());
                 }
+                // B(p, q) = Γ(p)Γ(q)/Γ(p + q)（正の有理数のとき）
+                if let (crate::functions::Func::Beta, [p, q]) = (*f, args.as_slice()) {
+                    if [p, q].iter().all(|t| t.as_rat().is_some_and(|r| super::num::sign(r) > 0)) {
+                        let gamma = |t: Term| call(crate::functions::Func::Gamma, vec![t]);
+                        return Ok(mul(vec![gamma(p.clone()), gamma(q.clone()), pow(gamma(add(vec![p.clone(), q.clone()])), Term::int(-1))]));
+                    }
+                }
                 // 床・天井・四捨五入 ⌊v⌋ は成分ごと
                 if let (crate::functions::Func::Floor | crate::functions::Func::Ceil | crate::functions::Func::Round, [v]) = (*f, args.as_slice()) {
                     if let Some(m) = super::matrix::EMat::of_term(v) {

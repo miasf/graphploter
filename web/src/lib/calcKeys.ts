@@ -476,6 +476,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
         { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax・台 supp f・像の等式 f([0, 2]) = [0, 4]・決まりを別の行に書く宣言 f: X → Y・制限 f|_A）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{supp}#?', 'f\\left(\\left[#?,#?\\right]\\right)=\\left[#?,#?\\right]', 'f\\colon #?\\to #?', 'f|_{#?}'] },
+        // 関数の性質の文（core/src/textbook/map_words.rs。定義の文に直して答える）
+        { ...key('f は 単射', '#@\\text{ は単射}', '関数の名前の後ろに付けて、性質の真偽（教科書の定義の文に直して答える。始域・終域は f: X → Y の行から。長押しで全射・全単射・偶関数・奇関数・周期関数・連続・狭義単調増加・下に凸）'), variants: ['#@\\text{ は全射}', '#@\\text{ は全単射}', '#@\\text{ は偶関数}', '#@\\text{ は奇関数}', '#@\\text{ は周期関数}', '#@\\text{ は連続}', '#@\\text{ は狭義単調増加}', '#@\\text{ は下に凸}'] },
         { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
       ],
     ],

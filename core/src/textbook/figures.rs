@@ -3,6 +3,7 @@
 //!
 //! 前は、文字の並び $AB$ が「A × B」（点どうしなら内積）と読まれ、$|AB|=5$ が偽だった。内積は $A\cdot B$ と書く。
 //! 点と読むのは、大文字 1 文字の名前で、右辺が組・点から作った式・作図の命令の行だけ（行列・集合・数の名前の積 $AB$ は、今までどおり）。
+//! 頂点だけの角 $\angle A$ は、決めた点がちょうど 3 つのときの、三角形の内角（$\angle BAC$）。
 //! 決めていない $O$ は、原点（$\overrightarrow{OA}$ のように、決めた点と並ぶとき）。
 
 use super::{Read, Sheet};
@@ -186,8 +187,43 @@ fn signs(mut out: String) -> String {
     out
 }
 
+/// 頂点だけの角 `@angle A`・`@angle (A)` の場所（始まり・終わり・頂点）
+fn corner_angle(line: &str) -> Option<(usize, usize, char)> {
+    line.match_indices("@angle").find_map(|(k, w)| {
+        let rest = &line[k + w.len()..];
+        let inner = rest.trim_start();
+        let (closed, inner) = inner.strip_prefix('(').map_or((false, inner), |i| (true, i.trim_start()));
+        let vertex = inner.chars().next().filter(char::is_ascii_uppercase)?;
+        let after = &inner[1..];
+        let after = if closed { after.trim_start().strip_prefix(')')? } else { after };
+        (!after.starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '(' | '′' | '\''))).then_some((k, line.len() - after.len(), vertex))
+    })
+}
+
+/// 頂点だけの角を、三角形の内角に
+fn corner_angles(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let mut out = line.to_string();
+    let mut changed = false;
+    while let Some((from, to, vertex)) = corner_angle(&out) {
+        let points = points(sheet);
+        if !points.contains(&vertex) {
+            break;
+        }
+        let others: Vec<char> = points.iter().copied().filter(|p| *p != vertex).collect();
+        let [a, b] = others[..] else {
+            return Err(format!("∠{vertex} は、決めた点がちょうど 3 つのときの三角形の角です（今は {} 個）。∠BAC のように、3 つの点で書いてください", points.len()));
+        };
+        notes.push(format!("∠{vertex} は、三角形の角 ∠{a}{vertex}{b}"));
+        out.replace_range(from..to, &format!("@angle({a},{vertex},{b}) "));
+        changed = true;
+    }
+    Ok(changed.then_some(out))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let ratio = ratios(line);
+    let angled = if line.contains("@angle") { corner_angles(line, sheet, notes)? } else { None };
+    let line = angled.as_deref().unwrap_or(line);
+    let ratio = ratios(line).or_else(|| angled.clone());
     let line = ratio.as_deref().unwrap_or(line);
     let pairs = line.as_bytes().windows(2).any(|w| w[0].is_ascii_uppercase() && w[1].is_ascii_uppercase());
     if !pairs {

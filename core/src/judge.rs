@@ -20,10 +20,14 @@ pub(crate) mod matrices;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 pub(crate) mod residues;
+mod calculus;
+mod compact;
 mod convex;
+mod crossing;
 mod divisors;
 mod formulas;
 mod monotone;
+mod primes;
 mod multiples;
 mod near;
 mod sandwich;
@@ -323,6 +327,19 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if let Some(Answer::Known(true, shown)) = ahead {
         return Some((Answer::Known(true, shown), reached()));
     }
+    // 指数・三角関数を含む、関数の性質の文は、代数の道（決められないと分かるまで長い）より先に、微積分の定理で。
+    // 偽は、反例を見せられる今までの道を先に
+    if calculus::transcendental(f) {
+        if let Some(r) = crossing::single(f, params) {
+            crate::expand::add_note(&r.why);
+            return Some((Answer::Known(r.truth, r.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()), reached()));
+        }
+        let shown = crate::expand::isolated(|| calculus::decide(f, params)).filter(|r| r.truth || !r.shown.is_empty());
+        if let Some(r) = shown {
+            crate::expand::add_note(r.why);
+            return Some((Answer::Known(r.truth, r.shown), reached()));
+        }
+    }
     let found = remembered(f, params)?;
     let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
@@ -334,6 +351,31 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                 // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
                 None => multiples::decide(f, params)
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    // 素数を動く文は、余りの類で
+                    .or_else(|| {
+                        let t = crate::expand::isolated(|| primes::decide(f, params))?;
+                        crate::expand::add_note("小さい素数は 1 つずつ、大きい素数は余りの類（法と互いに素な余り）ごとに確かめました");
+                        Some(Answer::Known(t, Vec::new()))
+                    })
+                    // 限られた区間の不等式は、区間を分けて
+                    .or_else(|| {
+                        crate::expand::isolated(|| compact::holds(f, params)).then(|| {
+                            crate::expand::add_note("区間を小さく分けて、丸めを入れた計算で、どこでも符号が決まることを確かめました");
+                            Answer::Known(true, Vec::new())
+                        })
+                    })
+                    // 単調・単射・凸・連続・全射・周期を定義のまま書いた文は、微積分の定理で
+                    .or_else(|| {
+                        let found = crate::expand::isolated(|| calculus::decide(f, params))?;
+                        crate::expand::add_note(found.why);
+                        Some(Answer::Known(found.truth, found.shown))
+                    })
+                    // 解を式で書けない方程式は、中間値の定理で
+                    .or_else(|| {
+                        let found = crossing::decide(f, params)?;
+                        crate::expand::add_note(&found.why);
+                        Some(Answer::Known(found.truth, found.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()))
+                    })
                     .or(ahead)
                     .unwrap_or(found.answer),
             },
