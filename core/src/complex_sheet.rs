@@ -303,7 +303,12 @@ pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n
         let steps = corner_steps(g);
         cells.retain(|c| {
             let first = g.id(*c);
-            may_vanish(&steps.map(|s| vals.get(first + s)))
+            // 配列の map は中まで展開されず、ここでは時間の 1 割を使うので、ふつうのくり返しで埋める
+            let mut v = [C::new(0.0, 0.0); 16];
+            for (v, s) in v.iter_mut().zip(&steps) {
+                *v = vals.get(first + s);
+            }
+            may_vanish(&v)
         });
         if g.0 >= 4 * base {
             break vals;
@@ -328,14 +333,20 @@ pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n
     let mut faces: Vec<[u32; 3]> = Vec::new();
     let steps = corner_steps(g);
     for c in &cells {
-        let ids = steps.map(|s| g.id(*c) + s);
-        let ranks = ids.map(|i| vals.rank(i));
-        let raw = ranks.map(|r| vals.vals[r as usize]);
-        // 零点の無い単体を先に捨てる（実部か虚部の符号がそろう）。ずらした後の値で見る（格子点の値が丸めで 0 の片側へ寄った単体を落とさない）
-        let v = raw.map(|z| z + shift);
-        let which = |test: &dyn Fn(usize) -> bool| (0..16).fold(0u16, |m, k| m | u16::from(test(k)) << k);
-        let finite = which(&|k| raw[k].is_finite());
-        let sides = [which(&|k| v[k].re > 0.0), which(&|k| v[k].re < 0.0), which(&|k| v[k].im > 0.0), which(&|k| v[k].im < 0.0)];
+        let first = g.id(*c);
+        // 零点の無い単体を先に捨てる（実部か虚部の符号がそろう）。ずらした後の値で見る（格子点の値が丸めで 0 の片側へ寄った単体を落とさない）。
+        // 有限か・4 通りの符号は、角ごとに 1 ビット
+        let (mut ranks, mut v) = ([0u32; 16], [C::new(0.0, 0.0); 16]);
+        let (mut finite, mut sides) = (0u16, [0u16; 4]);
+        for k in 0..16 {
+            ranks[k] = vals.rank(first + steps[k]);
+            let raw = vals.vals[ranks[k] as usize];
+            v[k] = raw + shift;
+            finite |= u16::from(raw.is_finite()) << k;
+            for (side, on) in sides.iter_mut().zip([v[k].re > 0.0, v[k].re < 0.0, v[k].im > 0.0, v[k].im < 0.0]) {
+                *side |= u16::from(on) << k;
+            }
+        }
         if sides.contains(&u16::MAX) {
             continue;
         }
@@ -345,30 +356,31 @@ pub fn sheet(prog: &Program, cuts: &[Program], dom: Domain, range: (f64, f64), n
             if finite & own != *own || sides.iter().any(|s| s & own == *own) {
                 continue;
             }
-            let hit = faces_of.map(|k| {
-                *seen[k as usize].get_or_insert_with(|| {
+            let mut hit = [NONE; 10];
+            for (hit, &k) in hit.iter_mut().zip(faces_of) {
+                *hit = *seen[k as usize].get_or_insert_with(|| {
                     let (t, shape) = simplices.kinds[k as usize];
                     let Some(w) = zero_on(t.map(|k| v[k])) else { return NONE };
-                    let first = &mut last_of[ranks[t[0]] as usize];
-                    let mut at = *first;
+                    let head = &mut last_of[ranks[t[0]] as usize];
+                    let mut at = *head;
                     while at != NONE && before[at as usize].0 != shape {
                         at = before[at as usize].1;
                     }
                     if at != NONE {
                         return at;
                     }
-                    let q = t.map(|k| g.point(&f, ids[k]));
-                    let grid = t.map(|k| g.at(ids[k]));
+                    let q = t.map(|k| g.point(&f, first + steps[k]));
+                    let grid = t.map(|k| g.at(first + steps[k]));
                     corners.push(Corner {
                         p: std::array::from_fn(|a| (0..3).map(|j| w[j] * q[j][a]).sum()),
                         held: std::array::from_fn(|a| [0, g.0].iter().any(|e| grid.iter().all(|i| i[a] == *e))),
                         size: t.map(|a| v[a].norm()).into_iter().fold(0.0, f64::max),
                     });
-                    before.push((shape, *first));
-                    *first = corners.len() as u32 - 1;
-                    *first
-                })
-            });
+                    before.push((shape, *head));
+                    *head = corners.len() as u32 - 1;
+                    *head
+                });
+            }
             // 四面体ごとの線分をつないで、多角形にする
             let mut links = [[0u32; 2]; 5];
             let mut count = 0;
