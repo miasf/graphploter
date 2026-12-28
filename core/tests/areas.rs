@@ -103,6 +103,9 @@ fn identities_for_every_pair() {
         (false, "abs(u∧v)^(2)=abs(u)^(2)abs(v)^(2)+(u*v)^(2)"),
         (false, "abs(u∧v)=abs(u)abs(v)"),
         (true, "abs(u∧v)=sqrt(@det ⟦u*u,u*v;u*v,v*v⟧)"),
+        (true, "abs(u∧v)=sqrt(abs(u)^(2)abs(v)^(2)-(u*v)^(2))"),
+        (true, "sqrt(abs(u)^(2)abs(v)^(2)-(u*v)^(2))=sqrt(@sumset(i; 1<=i<j<=4) (u_(i)v_(j)-u_(j)v_(i))^(2))"),
+        (false, "sqrt(abs(u)^(2)abs(v)^(2)-(u*v)^(2))=sqrt(@sumset(i; 1<=i<j<=3) (u_(i)v_(j)-u_(j)v_(i))^(2))"),
         (true, "abs(u∧v)^(2)=@sumset(i; 1<=i<j<=4) (u_(i)v_(j)-u_(j)v_(i))^(2)"),
         (false, "abs(u∧v)^(2)=@sumset(i; 1<=i<j<=3) (u_(i)v_(j)-u_(j)v_(i))^(2)"),
         (true, "abs(u)^(2)abs(v)^(2)-(u*v)^(2)=@sumset(i; 1<=i<j<=4) (u_(i)v_(j)-u_(j)v_(i))^(2)"),
@@ -160,7 +163,7 @@ fn scale_of_a_rectangular_matrix() {
     is(&[M, "sqrt(@sumset(S; S⊂⦃1,2,3,4⦄, abs(S)=2) ( @det {A_S} )^(2))"], r"\sqrt{17}", 17f64.sqrt());
     is(&[M, "sqrt(@sumset(i; 1<=i<j<=4) ( @det A_(ij))^(2))"], r"\sqrt{17}", 17f64.sqrt());
     judged(true, &[M, "sqrt(@det (A^(T)A))=sqrt(@sumset(S; ⊤) ( @det {A_S} )^(2))"]);
-    judged(false, &[M, "sqrt(@det (A^(T)A))=sqrt(@sumset(S; ⊤) @det {A_S})"]);
+    judged(false, &[M, "sqrt(@det (A^(T)A))=sqrt(@sumset(S; ⊤) ( @det {A_S} )^(4))"]);
     judged(true, &["@forall(A∈M_(4,2)(ℝ)) sqrt(@det (A^(T)A))=sqrt(@sumset(S; ⊤) ( @det {A_S} )^(2))"]);
     // 5×3 の行列（上の 3 本を列に）
     judged(true, &["B=⟦1,0,1;0,1,1;2,1,0;0,1,0;1,0,2⟧", "sqrt(@det (B^(T)B))=sqrt(@sumset(I; ⊤) ( @det {B_I} )^(2))"]);
@@ -194,6 +197,13 @@ fn area_of_a_surface_in_four_dimensions() {
     // 引数つきの定義でも
     let with = ["E(s,t)= @diff(s) {sigma}(s,t)* @diff(s) {sigma}(s,t)", "F(s,t)= @diff(s) {sigma}(s,t)* @diff(t) {sigma}(s,t)", "G(s,t)= @diff(t) {sigma}(s,t)* @diff(t) {sigma}(s,t)"];
     is(&[TORUS, with[0], with[1], with[2], &area], r"4\pi^{2}", TAU2);
+    // 同じ形の面を、別の回し方で書いたもの（E = G = 1・F = 0）。文字は θ・φ
+    let turned = "g({theta},{phi})=(cos({theta})cos({phi}),cos({theta})sin({phi}),sin({theta})cos({phi}),sin({theta})sin({phi}))";
+    is(&[turned, "@int({phi},0,2pi)(@int({theta},0,2pi)(abs({g_theta}∧{g_phi})))"], r"4\pi^{2}", TAU2);
+    judged(false, &[turned, "@int({phi},0,2pi)(@int({theta},0,2pi)(abs({g_theta}∧{g_phi})))=2pi^(2)"]);
+    // 半径 2 と 3 の円の積: (2·2π)(3·2π) = 24π²
+    let wide = "S(u,v)=(2cos(u),2sin(u),3cos(v),3sin(v))";
+    is(&[wide, "@int(v,0,2pi)(@int(u,0,2pi)(abs(S_(u)∧S_(v))))"], r"24\pi^{2}", 6.0 * TAU2);
     // 名前を変えた平らな面: p_s = (1,0,1,1)、p_t = (0,1,1,−1)、面積 3
     let flat = "p(s,t)=(s,t,s+t,s-t)";
     is(&[flat, "@int(t,0,1)(@int(s,0,1)(abs(p_(s)∧p_(t))))"], "3", 3.0);
@@ -220,6 +230,23 @@ fn tangent_planes() {
     assert!(k.contains("e₂∧e₄"), "{k}");
     let k = kind(&[TORUS, "{sigma}_(s)∧{sigma}_(t)"]);
     assert!(k.contains("外積の元") && k.contains("e₁∧e₃"), "{k}");
+    // 決めていない文字が s・t でなくても: r_a = (1,0,2a,b)、r_b = (0,1,0,a)
+    let k = kind(&["r(a,b)=(a,b,a^(2),a b)", "r_(a)∧r_(b)"]);
+    assert!(k.contains("e₁∧e₂") && k.contains("a e₁∧e₄") && k.contains("2a² e₃∧e₄"), "{k}");
+}
+
+/// 番号を動かす和の中の、動くベクトルの成分・範囲を省いた Σ_{i<j}
+#[test]
+fn sums_over_components() {
+    is(&[U, V, "@sumset(i; i<j) (u_(i)v_(j)-u_(j)v_(i))^(2)"], "17", 17.0);
+    // 4·|u|² ≥ (Σu_i)² なので、Σ_{i<j}u_iu_j ≤ (3/2)|u|²（4 次元）
+    judged(true, &["@forall(u∈ℝ^(4)) @sumset(i; 1<=i<j<=4) u_(i)u_(j)<=((3)/(2))abs(u)^(2)"]);
+    judged(false, &["@forall(u∈ℝ^(4)) @sumset(i; 1<=i<j<=4) u_(i)u_(j)<=abs(u)^(2)"]);
+    judged(true, &["@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) sqrt(@sumset(i; i<j) (u_(i)v_(j)-u_(j)v_(i))^(2))<=abs(u)abs(v)"]);
+    judged(true, &["@forall(A∈M_(4,2)(ℝ)) sqrt(@det (A^(T)A))=sqrt(@sumset(i; 1<=i<j<=4) (A_(i1)A_(j2)-A_(i2)A_(j1))^(2))"]);
+    // 反例には、動かしたベクトルが全部そろう
+    let k = kind(&["@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) abs(u∧v)=abs(u)abs(v)"]);
+    assert!(k.contains("u = (") && k.contains("v = ("), "{k}");
 }
 
 /// 分からないものを、真・偽・0 と言わない
@@ -229,6 +256,8 @@ fn refusals() {
     let k = kind(&[U, "w=(1,2)", "abs(u∧w)"]);
     assert!(!k.contains("真") && !k.contains("偽"), "{k}");
     // 三角形・曲がった像は、平行四辺形の面積にしない
+    // 根号の中が負の数（小行列式の和 −1）は、真とも偽とも言わない
+    assert!(kind(&["A=⟦1,0;2,1;0,1;1,-1⟧", "sqrt(@sumset(S; ⊤) @det {A_S})=1"]).starts_with("誤り"));
     for row in ["{area}(⦃su+tv∣0<=s<=1,0<=t<=s⦄)", "{area}(⦃s^(2)u+tv∣0<=s<=1,0<=t<=1⦄)"] {
         assert!(kind(&[U, V, row]).starts_with("誤り"), "{row}: {}", kind(&[U, V, row]));
     }

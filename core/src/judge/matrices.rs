@@ -697,6 +697,12 @@ impl<'a> Reader<'a> {
                     return self.function(Func::Exp, b);
                 }
                 let k = crate::exact::num::as_int(&self.fraction(b)?.num.as_constant()?).and_then(|k| i64::try_from(&k).ok()).filter(|k| k.abs() <= 64)?;
+                // |u|² は、根号の文字を作らずに 2 乗の和
+                if k > 0 && k % 2 == 0 && rooted(a) {
+                    if let Some(v) = self.square(a) {
+                        return v.pow(k / 2).ok()?;
+                    }
+                }
                 self.fraction(a)?.pow(k).ok()??
             }
             Expr::Bin(o, a, b) => {
@@ -1290,6 +1296,12 @@ fn over_points(f: &Formula) -> bool {
         Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => over_points(a) || over_points(b),
         _ => false,
     }
+}
+
+/// 動くベクトルの、根号か平行体の大きさ $\lvert u\wedge v\rvert$ のある文か
+pub(super) fn lengths(source: &str) -> bool {
+    let blade = format!("@{}(", crate::areas::blade::NAME);
+    (source.contains("sqrt(") || source.contains(&blade)) && crate::parser::parse_formula(source, &crate::expand::names()).is_ok_and(|f| moving_points(&f) > 0)
 }
 
 /// 頭から続く同じ向きの量化が、どれもベクトルを動かすなら、その数

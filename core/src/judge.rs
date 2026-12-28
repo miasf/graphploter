@@ -76,6 +76,13 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return apart(|| matrices::row(source, params, false));
     }
+    // 動くベクトルの、根号のある文 √det(…) = √Σ(…)² は、値を入れて探す前に、成分の式の計算で
+    let early = !stated && matrices::lengths(source);
+    if early {
+        if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
+            return Some(p);
+        }
+    }
     let out = apart(|| statement(source, params, stated));
     let kind = crate::expand::kind_label();
     if out.is_none() || kind.as_ref().is_some_and(|k| k.contains("決められません")) {
@@ -85,13 +92,13 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             return Some(Ok(Plot::Multi(Vec::new())));
         }
         // 行列の演算の入った文は、行列としても調べる
-        if let Some(p) = apart(|| matrices::row(source, params, false)) {
+        if let Some(p) = if early { None } else { apart(|| matrices::row(source, params, false)) } {
             return Some(p);
         }
         if let Some(k) = kind {
             crate::expand::set_kind(k);
         }
-    } else if matches!(out, Some(Err(_))) {
+    } else if !early && matches!(out, Some(Err(_))) {
         // 動くベクトルの番号つきの成分 u_i のように、成分に直さないと読めない文
         if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
             return Some(p);

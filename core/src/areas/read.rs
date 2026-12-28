@@ -287,6 +287,23 @@ impl<'a> Book<'a> {
         (!out.is_empty()).then_some(out)
     }
 
+    /// 1 つの名前になっている偏微分 `{g_theta}`（$g_\theta$。同じ名前の行が無いとき）を、`g_(theta)` に
+    fn separated(&self, line: &str) -> Option<String> {
+        let s = Scan::new(line)?;
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            let Some(Tok::Var(v)) = s.tok(k).filter(|t| matches!(t, Tok::Var(v) if !self.defs.contains_key(v) && !self.params.contains_key(v))) else { continue };
+            let Some((f, a)) = v.split_once('_').filter(|(f, a)| self.defs.get(*f).is_some_and(|d| d.args.iter().any(|x| x == a))) else { continue };
+            if self.size(&s, f, 0).is_none() {
+                continue;
+            }
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&format!("{}_({})", crate::views::written(f), crate::views::written(a)));
+            from = s.end(k);
+        }
+        (from > 0).then(|| out + &s.chars(from, s.len()))
+    }
+
     /// 組を返す関数の偏微分 `σ_(s)`・`@diff(s) σ`・`@diff(s) σ(s,t)`（引数がもとの文字のまま）を、括弧で囲んだ `(@diff(s) σ(s,t))` に。
     /// 使った引数の文字も返す
     fn spelled(&self, line: &str) -> Option<(String, Vec<String>)> {
@@ -393,6 +410,11 @@ impl<'a> Book<'a> {
                 let end = s.close(open)?;
                 Some((end + 1, self.region(&text(s, (open + 1, end)), measured(v)?)?))
             }
+            // 括弧を省いた area{su+tv ∣ …}
+            Tok::Var(v) if measured(v).is_some() && !self.defs.contains_key(v) && s.tok(open) == Some(&Tok::Sym('⦃')) => {
+                let end = s.close(open)?;
+                Some((end + 1, self.region(&text(s, (open, end + 1)), measured(v)?)?))
+            }
             // 動くベクトルの番号つきの成分 u_i・範囲を省いた Σ_{i<j}
             Tok::Op(o) if o == "sumset" && s.tok(open) == Some(&Tok::LParen) && self.listed(s, k).is_some() => self.listed(s, k),
             // 根号などの中の、番号の組を動かす和
@@ -407,7 +429,7 @@ impl<'a> Book<'a> {
             if matches!(s.tok(k), Some(Tok::Var(n)) if n == name) && s.tok(k + 1) == Some(&Tok::Sym('∈')) {
                 let end = (k + 2..s.len_tokens()).find(|j| s.tok(*j) == Some(&Tok::RParen) && s.around(*j).len() == s.around(k).len())?;
                 let range: String = text(s, (k + 2, end)).split_whitespace().collect();
-                let sizes = range.strip_prefix("M_(").and_then(|r| r.split_once(')')).map(|r| r.0.to_string()).or_else(|| Some(range.strip_prefix("ℝ^(")?.strip_suffix(')')?.replace('×', ",")))?;
+                let sizes = range.strip_prefix("M_(").and_then(|r| r.split_once(')')).map(|r| r.0.to_string()).or_else(|| Some(range.strip_prefix("ℝ^(")?.strip_suffix(')').filter(|r| r.contains('×'))?.replace('×', ",")))?;
                 let (r, c) = sizes.split_once(',').unwrap_or((&sizes, &sizes));
                 return Some((r.parse().ok()?, c.parse().ok()?));
             }
@@ -902,7 +924,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let every = |hit: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(hit);
     let wedge = every(&|l| l.contains('∧') || l.contains("{Lambda}"));
     // 組を返す関数と、その偏微分
-    let surface = every(&|l| l.contains(")=(") || l.contains(")= (")) && every(&|l| l.contains("@diff(") || l.contains("_("));
+    let surface = every(&|l| l.contains(")=(") || l.contains(")= (")) && every(&|l| l.contains("@diff(") || l.contains('_'));
     let regions = |l: &str| ["{area}", "{volume}", "{vol}", "{Vol"].iter().any(|w| l.contains(w)) || l.contains("@sumset(") && (l.contains("@det") || l.contains("_("));
     let sized = every(&regions);
     if !(wedge || surface || sized) {
@@ -912,8 +934,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let mut lines = before.clone();
     if surface {
         let book = Book::new(&before, params);
+        for l in lines.iter_mut() {
+            if let Some(t) = book.separated(l) {
+                *l = t;
+            }
+        }
+        let split = lines.clone();
+        let book = Book::new(&split, params);
         // E・F・G の行
-        let named: BTreeMap<String, Vec<String>> = before.iter().filter_map(|l| coefficient(l, &book)).collect();
+        let named: BTreeMap<String, Vec<String>> = split.iter().filter_map(|l| coefficient(l, &book)).collect();
         // 偏微分だけの行 σ_s は、今までの道が答える
         let alone = |l: &str| Scan::new(l).is_some_and(|s| !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Star | Tok::Plus | Tok::Minus | Tok::Caret | Tok::Sym('∧') | Tok::Rel(_) | Tok::Func(_)) | Some(Tok::Op(_)) if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff"))));
         for l in lines.iter_mut().filter(|l| !alone(l)) {
@@ -934,7 +963,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         for (k, l) in lines.iter_mut().enumerate() {
             if l.contains('∧') || regions(l) || l.contains("abs(") || l.contains("@norm(") || l.contains("@dot(") {
                 // 平面・空間の数のベクトルの u∧v は、今までの道が値にする
-                if l.contains('∧') && crate::forms::numeric_wedge(l, &all, params) {
+                if l.contains('∧') && book.wedged(l).is_none() && crate::forms::numeric_wedge(l, &all, params) {
                     continue;
                 }
                 book.gone.take();

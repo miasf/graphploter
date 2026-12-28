@@ -42,7 +42,7 @@ struct Place {
 }
 
 impl Place {
-    /// 2D では右側に、3D では奥の壁に立てる
+    /// 2D では右側に、3D では奥の壁の上半分に立てる（形は原点から張るので、下半分は形に隠れる）
     fn new(row: &Row) -> Place {
         let v = row.view;
         // 2D では、計算する範囲は見えている範囲の 1.5 倍で、真ん中は同じ（web の flatView.ts）
@@ -53,7 +53,7 @@ impl Place {
             return Place { corner: [mid[0] + 0.04 * w, mid[1] - 0.38 * h, 0.0], right: [0.42 * w, 0.0, 0.0], up: [0.0, 0.76 * h, 0.0] };
         }
         let tall = v[5] - v[4];
-        Place { corner: [v[0] + 0.04 * w, v[3] - 0.01 * h, v[4] + 0.12 * tall], right: [0.92 * w, 0.0, 0.0], up: [0.0, 0.0, 0.8 * tall] }
+        Place { corner: [v[0] + 0.04 * w, v[3] - 0.01 * h, v[4] + 0.6 * tall], right: [0.92 * w, 0.0, 0.0], up: [0.0, 0.0, 0.4 * tall] }
     }
 
     /// 表の中の点（横・縦とも 0〜1）
@@ -122,7 +122,9 @@ pub(crate) fn draw(row: &Row, chart: &Chart, out: &mut Scene) {
         out.line(Layer::new(Role::Aux, &points).named(chart.names[2]));
     }
     out.line(Layer::new(Role::Result, &place.frame(slot(chart.picked.min(count.saturating_sub(1))), [0.02, 0.98])).named("選んだ影"));
-    let middle = |k: usize| place.at(0.5 * (slot(k)[0] + slot(k)[1]), -0.05);
+    // 斜めから見ても隣の字と重ならないように、棒が多ければ 3 段にずらす
+    let low = |k: usize| if count > 4 && k < count { -0.06 - 0.13 * (k % 3) as f64 } else { -0.06 };
+    let middle = |k: usize| place.at(0.5 * (slot(k)[0] + slot(k)[1]), low(k));
     for (k, c) in chart.columns.iter().enumerate().filter(|(k, _)| count <= WRITTEN || *k == chart.picked) {
         out.labels.push(Label { at: middle(k), text: format!("{} {}", c.text, c.name), role: Role::Main });
     }

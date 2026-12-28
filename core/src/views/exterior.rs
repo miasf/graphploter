@@ -34,10 +34,15 @@ struct Simple {
     latex: String,
 }
 
+/// 係数の文の、決めていない文字（接平面 $r_a\wedge r_b$ の a・b。動く文字のまま計算する）
+fn letters(text: &str, params: &Params) -> Vec<String> {
+    crate::generic::Scan::new(text).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| !params.contains_key(n)).collect()
+}
+
 fn simplified(s: &Shown, params: &Params) -> Result<Simple, String> {
     let (mut plain, mut latex) = (Vec::new(), Vec::new());
     for p in &s.parts {
-        let (t, a) = vanish::term(&p.coef, params).map_err(|e| format!("係数 {} を式のまま計算できません（{e}）", p.coef))?;
+        let (t, a) = vanish::term_with(&p.coef, params, &letters(&p.coef, params)).map_err(|e| format!("係数 {} を式のまま計算できません（{e}）", p.coef))?;
         let t = vanish::simple(&t, &a);
         if t.is_zero() {
             continue;
@@ -54,7 +59,7 @@ fn simplified(s: &Shown, params: &Params) -> Result<Simple, String> {
 fn judged(s: &Shown, params: &Params) -> String {
     let (mut unknown, mut now) = (false, false);
     for (at, text) in &s.judge {
-        let Ok((t, a)) = vanish::term(text, params) else {
+        let Ok((t, a)) = vanish::term_with(text, params, &letters(text, params)) else {
             unknown = true;
             continue;
         };
@@ -171,11 +176,19 @@ fn grab(board: &Board, b: &Block, k: usize) -> Option<InputPoint> {
 /// もとの面積の字（$\sqrt{46}$。正確でなければ数値）
 fn area_text(board: &Board, b: &Block) -> String {
     let now = b.coefs.iter().map(|c| c.1.value.powi(2)).sum::<f64>().sqrt();
-    let exact = || {
-        let (t, a) = vanish::term(&format!("sqrt({})", b.square), board.row.params).ok()?;
-        crate::exact::plain::text(&vanish::simple(&t, &a)).filter(|t| t.chars().count() <= 14)
+    let exact = |square: &str| {
+        let (t, a) = vanish::term(&format!("sqrt({square})"), board.row.params).ok()?;
+        let t = vanish::simple(&t, &a);
+        // 文字の残る式・今の値と合わない式は使わない
+        let near = b.square.is_empty().then(|| crate::exact::ball::value(&t, 64).ok().map(|v| v.to_f64().0));
+        near.is_none_or(|v| v.is_some_and(|v| (v - now).abs() <= 1e-9 * now.max(1.0))).then(|| crate::exact::plain::text(&t)).flatten().filter(|t| t.chars().count() <= 14)
     };
-    if b.square.is_empty() { None } else { exact() }.unwrap_or_else(|| format!("約 {}", board::number(now)))
+    if b.square.is_empty() {
+        // 式のままの塊（cos b）のある係数。回した矢印のように、2 乗の和が文字によらなければ正確に書ける
+        exact(&b.coefs.iter().map(|c| format!("({})^(2)", c.1.engine)).collect::<Vec<_>>().join("+"))
+    } else {
+        exact(&b.square)
+    }.unwrap_or_else(|| format!("約 {}", board::number(now)))
 }
 
 /// 式のままの塊（$\cos t$）のある数を、今の値の数値にする。計算できない数があれば None

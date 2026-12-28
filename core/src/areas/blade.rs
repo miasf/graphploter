@@ -5,8 +5,9 @@
 
 use crate::diff::{add, mul};
 use crate::exact::matrix::EMat;
+use crate::exact::simplify::{score, Prefer};
 use crate::exact::term::{self, Term};
-use crate::exact::Stop;
+use crate::exact::{vanish, Stop};
 use crate::expand::linalg::Mat;
 use crate::expand::{Expander, Val};
 use crate::parser::{BinOp, Expr};
@@ -116,7 +117,16 @@ pub(crate) fn exact(v: &[Term]) -> Result<Term, Stop> {
         }
         out.push(if same { term::pow(p, Term::int(2)) } else { term::mul(vec![p, minor(b, &at)?]) });
     }
-    Ok(term::add(out))
+    let whole = term::add(out);
+    if !same || whole.is_number() {
+        return Ok(whole);
+    }
+    // 文字のある式は、内積を 1 つずつ簡約した行列式 EG − F² のほうが短くまとまることがある
+    // （$(\cos\theta\cos\phi,\cos\theta\sin\phi,\sin\theta\cos\phi,\sin\theta\sin\phi)$ は E = G = 1・F = 0）。値は同じ
+    let easy = |t: &Term| vanish::simple(t, &Default::default());
+    let items: Vec<Term> = a.iter().flat_map(|p| a.iter().map(move |q| term::add(p.iter().zip(q).map(|(p, q)| term::mul(vec![p.clone(), q.clone()])).collect()))).map(|t| easy(&t)).collect();
+    let gram = easy(&crate::exact::matrix::det(&EMat { rows: k, cols: k, a: items })?);
+    Ok(if score(&gram, Prefer::Any) < score(&whole, Prefer::Any) { gram } else { whole })
 }
 
 #[cfg(test)]
