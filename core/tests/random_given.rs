@@ -394,6 +394,23 @@ fn a_bell_in_the_plane() {
     value(&["f_(X,Y)(x,y)=2e^(-x-2y),x>0,y>0"], "@prob(@cases(1,XY<=0;0))", 0.0);
 }
 
+/// 画面では、読む行はほかの行と別に届く（ほかの行だけが定義の一覧に入る）。どの行から見ても、X を決めるのは同じ行
+#[test]
+fn the_same_law_from_every_row() {
+    let rows = [LINE, "F_(X)(x)= @int(t,-∞,x)(f_(X)(t))", "E[X]= @int(x,-∞,∞)(xf_(X)(x))"];
+    let others = |k: usize| rows.iter().enumerate().filter(|r| r.0 != k).map(|r| *r.1).collect::<Vec<_>>();
+    told(&others(0), rows[0], "全体の積分は 1");
+    told(&others(1), rows[1], "同じ値です");
+    sides(&others(2), &[(rows[2], true)]);
+    // 分布関数の行が上にあっても、密度の行で決める
+    let both = ["F_(X)(x)= @cases(x^(2),0<=x<=1)", LINE];
+    told(&both[..1], both[1], "X の密度。全体の積分は 1");
+    told(&both[1..], both[0], "同じ");
+    // 互いに使い合う行は、断る
+    let loops = ["f_(X)(x)= @cases(2x E[Y],0<=x<=1)", "f_(Y)(y)= @cases(2y E[X],0<=y<=1)"];
+    refused(&loops, "E[X]", "自分自身を使っています");
+}
+
 /// 等高線は、範囲の中の線だけ
 #[test]
 fn level_lines() {

@@ -18,7 +18,7 @@
 //! - 全体の積分（とびとびの値なら和）が 1 でなければ、乱数として使う所で断る。何倍すれば密度になるかを言う（黙って割らない）
 //! - 1 つの名前は、今までの「自分の密度」の表（[`Table::Density`]）、とびとびの値は確率つきの値の表（[`Table::Weighted`]）になる
 //! - いくつかの名前の同時密度は、成分の節 [`JOINT`]（どの成分も同じ標本から引く）。とびとびなら、組の番号 1 つの乱数から成分を引く（[`PICK`]）
-//! - 平均・確率・周辺の密度・条件つきの密度は、分数のままの積分（[`region`]）→ 数値の 2 重積分（[`super::pairs`]。[`numeric`]）→ 標本 の順
+//! - 平均・確率・周辺の密度・条件つきの密度は、分数のままの積分（[`region`]）→ 数値の 2 重積分（[`super::pairs`]。[`values`]）→ 標本 の順
 
 use super::expect::{atoms_of, nodes, Failure, How, Terms};
 use super::words::is_condition;
@@ -658,6 +658,20 @@ fn place(g: &Given, at: &[f64]) -> String {
 
 /// 決めた名前 `of.name` の、式の中での値
 pub(super) fn value(x: &mut Expander, line: &str, g: &Given, of: &Use) -> Result<Val, String> {
+    thread_local! {
+        /// 作っている途中の分布（f_X が Y を、f_Y が X を使う図で、回り続けないように）
+        static MAKING: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+    }
+    if MAKING.with(|m| m.borrow().contains(&g.names)) {
+        return Err(format!("{} の式が、めぐりめぐって自分自身を使っています", g.title()));
+    }
+    MAKING.with(|m| m.borrow_mut().push(g.names.clone()));
+    let out = made_value(x, line, g, of);
+    MAKING.with(|m| m.borrow_mut().pop());
+    out
+}
+
+fn made_value(x: &mut Expander, line: &str, g: &Given, of: &Use) -> Result<Val, String> {
     if of.index.is_some() {
         return Err(format!("乱数 {} には番号がありません", of.name));
     }

@@ -403,8 +403,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let fresh = |g: &Given| g.names.iter().all(|n| !params.contains_key(&unwritten(n)) && !drawn(n) && made(n).is_none());
     // 同じ名前なら、多くの名前をまとめて決めた行・上の行
     let mut laws: Vec<Given> = Vec::new();
-    let mut order: Vec<&Given> = found.iter().flatten().filter(|g| fresh(g)).collect();
-    order.sort_by_key(|g| std::cmp::Reverse(g.names.len()));
+    // 右辺が自分の名前を使う F_X(x)=∫f_X(t)dt は、決める行にならない。分布関数より密度の行を先に
+    let mut order: Vec<&Given> = found.iter().flatten().filter(|g| fresh(g) && !g.names.iter().any(|n| uses(&g.body, n))).collect();
+    order.sort_by_key(|g| (std::cmp::Reverse(g.names.len()), g.kind == Kind::Below));
     for g in order {
         if !laws.iter().any(|l| l.shares(g)) {
             laws.push(g.clone());

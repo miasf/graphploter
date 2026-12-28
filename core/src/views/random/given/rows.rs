@@ -185,8 +185,7 @@ fn law_row(row: &Row, g: &Given) -> Result<Shaped, String> {
             Shaped::Recast(format!("y= {}", whole.unwrap_or(body)), s)
         }
         1 => Shaped::Recast(format!("y= {body}"), s),
-        2 => Shaped::Recast(format!("z= {inside}"), s),
-        3 => Shaped::Recast(inside, s),
+        2 | 3 => Shaped::Recast(inside, s),
         n => {
             let mut own = Scene::new(format!("{n} 個の乱数の同時密度"));
             own.notes = s.notes;
@@ -376,7 +375,7 @@ fn check_row(row: &Row, g: &Given) -> Result<Shaped, String> {
     }
     Ok(match g.names.len() {
         1 => Shaped::Recast(format!("y= {body}"), s),
-        2 => Shaped::Recast(format!("z= {body}"), s),
+        2 => Shaped::Recast(body, s),
         _ => {
             let mut own = Scene::new(format!("{} の同時密度", names));
             own.notes = s.notes;
@@ -443,7 +442,7 @@ fn lettered_row(row: &Row) -> Result<Option<Shaped>, String> {
     let mut s = Scene::default();
     if let Some(w) = second {
         s.note(format!("x 軸は {shown}、y 軸は {}", crate::expand::pretty_name(w)));
-        return Ok(Some(Shaped::Recast(format!("z= {}", renamed(&text, &[(v.clone(), "x".into()), (w.clone(), "y".into())])), s)));
+        return Ok(Some(Shaped::Recast(renamed(&text, &[(v.clone(), "x".into()), (w.clone(), "y".into())]), s)));
     }
     if v != "x" {
         s.note(format!("横軸は {shown}"));
