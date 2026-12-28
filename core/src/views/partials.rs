@@ -217,10 +217,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let plane = letters.iter().all(|l| matches!(l.as_str(), "x" | "y" | "z"));
-    let guard = out.functions.iter().map(|(n, a)| vanish::term(&format!("{}({})", super::written(n), a.join(",")), &params).map(|t| t.0)).collect::<Result<Vec<_>, _>>();
+    let guard = out.functions.iter().map(|(n, a)| vanish::term_with(&format!("{}({})", super::written(n), a.join(",")), &params, &letters).map(|t| t.0)).collect::<Result<Vec<_>, _>>();
     let mut verdicts = Vec::new();
     for s in &sides {
-        verdicts.push(match (vanish::term(s, &params), &guard) {
+        verdicts.push(match (vanish::term_with(s, &params, &letters), &guard) {
             (Ok((t, a)), Ok(g)) => vanish::decide(&t, &a, g, &params),
             _ => Zero::Unknown,
         });

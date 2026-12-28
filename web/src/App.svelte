@@ -12233,7 +12233,7 @@
     if (flat || !ndView) return null
     if (isMany(ndView)) return wideLens(space, ndView, seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
     const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
-    const seen = observedAxes(space, ndView.n)
+    const seen = observedAxes(space, ndView.n, ndView.depth)
     return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
   })
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
@@ -12665,11 +12665,11 @@
     if (!ndView || !ndLens) return
     if (isMany(ndView)) return setWorldTurn(equalTurn(space, ndView))
     const size = ndLens.world.length
-    const angles = givensAngles(equalAxes(observedAxes(space, ndView.n), size))
+    const angles = givensAngles(equalAxes(observedAxes(space, ndView.n, ndView.depth), size))
     setWorldTurn(Object.fromEntries(pairs(size).map(([i, j], k) => [`${i}.${j}`, (angles[k] * 180) / Math.PI])))
   }
   /** 向きを探すための、描いてある図の点（見ている座標の並び） */
-  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n), requestSlicePane)
+  const ndSamples = () => worldPoints(items.filter((it) => it.visible && !it.error && viewerFor(it.id)?.hasPlot(it.id)).map((it) => ({ base: poiBase.get(it.id), section: ndSections.get(it.id) })), observedAxes(space, ndView!.n, ndView!.depth), requestSlicePane)
   /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
   function complexBodyOf(item: PlotItem) {
     if (!ndLens || !ndView) return undefined
@@ -16039,7 +16039,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth })} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}
