@@ -5163,6 +5163,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 縁は画素の格子でなく、縦の列ごとに解いた区間の端をつなぐ。$\lvert e^u - e^v\rvert \le 1 \le e^u + e^v$ と比べて、500 × 500 の画素で間違いは 0.02 % 以下
 - **最大の項**: $\operatorname{dominant}(f)$ は、$\lvert a_jz^{m_j}w^{n_j}\rvert$ が最大の項ごとに塗り分け、最大が 2 つ以上並ぶ折れ線を引く（像そのものではない）。
   $\operatorname{dominant}(\max(0, x, y, \ln 3 + x + y))$ と 1 次式で書いても同じ折れ線。⚙ で塗りを消せる
+  2D では、$\max(0, x, y)$・$z = \max(\dots)$ と 1 次式の max だけを書いた行にも、値の図の上に同じ折れ線が重なる
+- **像を集合として使う**: $A = \{(\ln\lvert z\rvert, \ln\lvert w\rvert) \mid \dots\}$ や $A = \operatorname{amoeba}(f)$ に、$(0, 0) \in A$・$(2, 0) \notin A$ の真偽を答える。縁の上の点は「数値では決められません」
 - **項の多角形**: $\operatorname{termpolygon}(f, (z_0, w_0))$・$\operatorname{termpolygon}(f(z_0, w_0))$ は、各項の値を頭と尾でつないだ矢印。閉じない隙間の矢印が $f(z_0, w_0)$
 - $e^z + w = 1$・共役・絶対値のある等式は、列の中の解の全部を求められないので、理由を言って断る
 

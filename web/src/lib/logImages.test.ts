@@ -31,6 +31,6 @@ check('自分のまとまりに無ければ、宣言のまとまり', given([dec
 
 if (failed > 0) {
   console.error(`${failed} 件の失敗`)
-  process.exit(1)
+  throw new Error(`${failed} 件の失敗`)
 }
 console.log('logImages: OK')

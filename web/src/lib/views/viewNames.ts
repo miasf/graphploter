@@ -1280,7 +1280,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
  */
 export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]; tab?: 'matrix' | 'calc' }[] = [
   { title: '乱数', groups: ['乱数'] },
-  { title: 'データ', groups: ['データ'] },
+  { title: 'データ・複素曲線', groups: ['データ', '複素曲線'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
@@ -1288,7 +1288,6 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },
-  { title: '複素数の等式の像', groups: ['複素曲線'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   { title: '環・体・加群', groups: ['環と体'], tab: 'calc' },
   // ブール代数とその拡張（文書 32）
