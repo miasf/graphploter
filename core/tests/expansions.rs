@@ -395,3 +395,14 @@ fn control_points_reach_all_or_only_near() {
     // N_{5,3} は t > 5 だけ: 3 分の 1
     assert!(bezier > 470 && reach(&near_only) < 170, "{bezier} と {}", reach(&near_only));
 }
+
+/// 番号を数で書いた行 B_1^3(t)=… は、決める行でなく主張。t だけの和の等式も、真か偽
+#[test]
+fn numbered_members_and_sums_in_t_are_claims() {
+    right(&format!("{BERNSTEIN};;B_1^(3)(t)=(1-t)B_1^(2)(t)+tB_0^(2)(t)"));
+    wrong(&format!("{BERNSTEIN};;B_1^(3)(t)=(1-t)B_1^(2)(t)-tB_0^(2)(t)"));
+    right(&format!("{BERNSTEIN};; @sum(i,0,3) B_(i)^(3)(t)=1"));
+    wrong(&format!("{BERNSTEIN};; @sum(i,0,2) B_(i)^(3)(t)=1"));
+    right(" @sum(k,0,3) t^(k)(1-t)=1-t^(4)");
+    wrong(" @sum(k,0,3) t^(k)(1-t)=1-t^(3)");
+}

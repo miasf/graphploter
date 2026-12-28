@@ -250,6 +250,10 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         }
         alone = true;
     }
+    // 記号のある行の t だけの等式 $\sum_{i=0}^3\binom3it^i(1-t)^{3-i}=1$ も（t が図の座標でないとき）
+    if letters.is_empty() && !alone && signed && !row.params.contains_key("t") && matches!(free.as_slice(), [t] if t == "t") && crate::equation::coord_index("t").is_none_or(|k| k >= row.space.dims) {
+        alone = true;
+    }
     let letters = if alone { free.clone() } else { letters };
     if let Some(kind) = super::kronecker::answer(&chain.exprs, &free, row.params) {
         return Ok(Shaped::Scene(Scene::new(kind)));

@@ -161,6 +161,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
     }
     if let Some(text) = flow::names_row(row) {
+        if let Some(kind) = flow::everywhere(&text, row.params) {
+            super::note_sliders(s, row.params);
+            let mut told = Scene::new(kind);
+            told.note("関数の名前だけの等式なので、どの点でも等しいかを答えます");
+            return Ok(Shaped::Scene(told));
+        }
         return Ok(Shaped::Rewrite(text));
     }
     match ordered::unopened(row)? {

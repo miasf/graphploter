@@ -23,7 +23,7 @@ import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
-import { bracedModulus, congruenceModulus, plainLatex } from './latexDecor.ts'
+import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { residueSums } from './residueRange.ts'
 
@@ -341,7 +341,7 @@ function greekCommands(toks: Token[]): Token[] {
 }
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(plainLatex(src))))))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(turningGroup(plainLatex(src)))))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(dividedDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(iteratedTokens(toks)))))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -7779,6 +7779,10 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       const name = group(at + 1)
       const argument = bracketSpan(toks, skip(name), ['('])
       at = argument && skip(argument.next) < toks.length && !isStatement(argument.inner) ? argument.next : name
+    } else if (t === '\\operatorname' && toks.slice(at + 1, group(at + 1)).join('') === '{SO}') {
+      // 回転の全体 SO(2)。後ろの (2) は、O(2) と同じく中身の頭に残る（core/src/views/expansion/isotropy.rs が読む）
+      special = true
+      at = group(at + 1)
     } else if (/^\d+$/.test(t)) {
       // 0=∅ と決めたグラフの、集合としての数 ∀x∈3（文書 31 の LF7）
       special = true

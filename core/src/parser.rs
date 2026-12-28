@@ -5561,7 +5561,14 @@ pub fn definition_head(src: &str) -> Option<(String, Vec<String>)> {
             _ => return None,
         }
     }
-    (toks.get(k + 2)?.tok == Tok::Rel(Rel::Eq)).then(|| (name.clone(), args))
+    if toks.get(k + 2)?.tok != Tok::Rel(Rel::Eq) {
+        return None;
+    }
+    // 命令の値の等式 `{perm}(A)=10`: 右辺に引数の文字が無ければ、命令と同じ名前の関数を決める行でなく、値を確かめる主張
+    if crate::views::named(name) && !toks[k + 3..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if args.contains(v))) {
+        return None;
+    }
+    Some((name.clone(), args))
 }
 
 #[cfg(test)]

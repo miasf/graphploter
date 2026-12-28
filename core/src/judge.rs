@@ -305,32 +305,26 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
+    let reached = || crate::expand::reached_by(f, params);
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
     }
     // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
     if let Some(t) = crate::expand::isolated(|| waves::decide(f, params)) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
     }
     if multiples::shown(f, params) {
-        return Some((Answer::Known(true, Vec::new()), Vec::new()));
+        return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 範囲つきの恒等式も、反例を探す前に
     let ahead = formulas::decide(f, params);
     if let Some(Answer::Known(true, shown)) = ahead {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(true, shown), used));
+        return Some((Answer::Known(true, shown), reached()));
     }
     let found = remembered(f, params)?;
+    let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
@@ -346,7 +340,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         },
         known => known,
     };
-    Some((answer, found.used))
+    let used = if settled || !matches!(answer, Answer::Known(..)) { found.used } else { reached() };
+    Some((answer, used))
 }
 
 /// 値の範囲だけで空と決まる集合（$\{(x,y)\mid(x^2+y^2-1)^2=-0.1\}$）の上の量化: ∃ は偽、∀ は真

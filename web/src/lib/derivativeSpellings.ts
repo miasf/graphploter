@@ -29,7 +29,7 @@ export function derivativeSpellings(latex: string): string {
         const by = (a ?? b).replace(/\s+/g, '')
         return primes.length === 1 || primes.length === by.length ? `${f}_{${by}}` : whole
       })
-      .replace(/(?:D\s*_\s*(?:\{\s*[1-9]\s*\}|[1-9])\s*){2,}(?=[A-Za-z](?![A-Za-z]))/g, (list) => list.replace(/D\s*_/g, '\\partial_'))
+      .replace(/(?:D\s*_\s*(?:\{\s*[1-9]\s*\}|[1-9])\s*){2,}(?!D\s*_)(?=[A-Za-z](?![A-Za-z]))/g, (list) => list.replace(/D\s*_/g, '\\partial_'))
       .replace(
         new RegExp(String.raw`${OPEN}\s*\\frac\s*\{\s*(\\partial|d)\s*([A-Za-z])\s*\}\s*\{\s*(\\partial|d)\s*([A-Za-z])\s*\}\s*${CLOSE}\s*${SIGN}(?=\s*${OPEN})`, 'g'),
         (_, top, f, low, x, a, b) => `\\frac{${top}^{${a ?? b}}${f}}{${low} ${x}}`,

@@ -175,6 +175,24 @@ fn turning_first_or_last_wrong() {
     fails(&["Q∈O(2)", "S= {diag} (1,2)", "QSQ^(T)=S"]);
     fails(&["Q^(T)Q=I", "S= {diag} (1,2,4)", "F(X)=X^( 2)", "F(QSQ^(T))=QF(S)Q"]);
     fails(&["Q∈O(3)", " @det Q=1"]);
+    // 関数の名前だけの等式は、方程式の図でなく真偽
+    holds(&["p(x,y)=x^(2)y", "R(x,y)=(-y,x)", "F(x,y)=(2xy-y,x^(2)+x)", "F= @grad p+R"]);
+    fails(&["p(x,y)=x^(2)y", "R(x,y)=(-y,x)", "F(x,y)=(2xy-y,x^(2)-x)", "F= @grad p+R"]);
+    // 命令の値の等式（引数の名前を決めてあるとき）は、同じ名前の関数の定義でない
+    holds(&["A= ⟦1,2;3,4⟧", " {perm} (A)=10"]);
+    fails(&["A= ⟦1,2;3,4⟧", " {perm} (A)=11"]);
+    holds(&["A= ⟦1,2;3,4⟧", " {perm} (A)=11", " {perm} (A)+1=11"]);
+    holds(&["K=[(1,2,3),(1,2,4),(1,3,4),(2,3,4)]", " {hodge} (K)=0"]);
+    fails(&["K=[(1,2,3),(1,2,4),(1,3,4),(2,3,4)]", " {hodge} (K)=1"]);
+    // 次数 2 にも折り返し。行の頭の ∀（区切りのコンマつきも）
+    fails(&["Q∈O(2)", " @det Q=1"]);
+    fails(&[" @forall(R∈O) (2), @det R=1"]);
+    holds(&[" @forall(R∈SO) (2), @det R=1"]);
+    // 決めていない大文字は、どの行列でも
+    holds(&["Q∈O(3)", " @tr (QAQ^(T))= @tr (A)"]);
+    fails(&["Q∈O(3)", " @tr (QA)= @tr (A)"]);
+    holds(&["Q^(T)Q=I", "(QAQ^(T))^(2)=QA^(2)Q^(T)"]);
+    fails(&["Q^(T)Q=I", "QAQ^(T)=A"]);
     fails(&["P^(T)P=I", "Q^(T)Q=I", "PQ=QP"]);
     fails(&["P^(T)P=I", "Q^(T)Q=I", "(PQ)^(-1)=P^(T)Q^(T)"]);
     fails(&["Q^(T)Q=I", "S= {diag} (1,2)", "e^(QSQ^(T))=e^(S)"]);

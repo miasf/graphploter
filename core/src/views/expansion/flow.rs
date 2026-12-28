@@ -404,6 +404,29 @@ pub(super) fn names_row(row: &Row) -> Option<String> {
     (some || more).then(|| format!("{l}={r}"))
 }
 
+/// 関数の名前だけの等式 $F=\nabla p+R$ は、どの点でも等しいかの文（成り立つ点の集まりを描く方程式でなく）。`text` は引数を補った文
+pub(super) fn everywhere(text: &str, params: &crate::eval::Params) -> Option<String> {
+    // 引数を書いていない勾配 ∇p は ∇p(x,y)
+    let scan = crate::generic::Scan::new(text)?;
+    let mut chars: Vec<String> = text.chars().map(String::from).collect();
+    let defs = crate::expand::current_defs();
+    for k in 1..scan.len_tokens() {
+        let (Some(Tok::Op(op)), Some(Tok::Var(n))) = (scan.tok(k - 1), scan.tok(k)) else { continue };
+        if let (Some(Def::Function { args, .. }), true) = (defs.get(n), op == "grad" && scan.tok(k + 1) != Some(&Tok::LParen)) {
+            chars[scan.end(k) - 1].push_str(&format!("({})", args.join(",")));
+        }
+    }
+    let text = chars.concat();
+    let names = scan.names();
+    let used = |v: &str| names.iter().any(|n| n == v);
+    let head: String = AXES.iter().filter(|v| used(v)).map(|v| format!("@forall({v}∈ℝ) ")).collect();
+    let kind = crate::expand::isolated(|| {
+        crate::equation::judged(&(head + &text), params)?.ok()?;
+        crate::expand::kind_label()
+    })?;
+    (kind.contains("（真）") || kind.contains("（偽）")).then_some(kind)
+}
+
 /// 引数を書いていない関数の名前に、引数を補った文と、補ったか。引数の違う名前・和と差でない形が混ざれば None
 fn with_arguments(text: &str, args: &dyn Fn(&str) -> Option<Vec<String>>, number: &dyn Fn(&str) -> bool, list: &mut Option<Vec<String>>) -> Option<(String, bool)> {
     let toks = crate::parser::tokenize(text).ok()?;

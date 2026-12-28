@@ -440,6 +440,15 @@ pub(super) fn open(lines: &[String], rows: &mut [String], params: &Params) -> Re
         f.clauses.push(c);
         heads.push((l.to_string(), (name, raised)));
     }
+    // 番号が文字の式 B_i^n(t)=… で全部の番号を決めたら（自分を使う漸化式でなければ）、番号を数で書いた B_1^3(t)=… は、値の主張
+    let letters = |c: &Clause| c.slots.iter().all(|s| matches!(s, Slot::Letter(_)));
+    for ((name, raised), f) in families.iter_mut() {
+        let own = |s: &Scan| (0..s.len_tokens()).any(|k| call(s, k, Some(&|n: &str, up| n == name && up == *raised)).is_some());
+        if f.arity > 0 && f.clauses.iter().any(|c| letters(c) && Scan::new(&c.body).is_some_and(|s| !own(&s))) {
+            f.clauses.retain(letters);
+        }
+    }
+    heads.retain(|(l, key)| clause(l).is_some_and(|(_, _, c)| families.get(key).is_some_and(|f| f.clauses.iter().any(|o| o.slots == c.slots))));
     // 行列・並びとして決めた名前の A_{1,2}=3 は、成分の値の主張（名前を決める行ではない）
     let valued: Vec<String> = all()
         .filter_map(Scan::new)

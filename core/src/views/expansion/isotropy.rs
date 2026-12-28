@@ -33,6 +33,8 @@ struct Open<'a> {
     q: Vec<(String, bool)>,
     /// 対称と分かっている名前
     symmetric: Vec<String>,
+    /// 決めていない大文字（どの正方行列でも）
+    any: Vec<String>,
 }
 
 fn put(out: &mut Sum, k: (Word, Scalars), v: Rat) {
@@ -140,7 +142,7 @@ impl Open<'_> {
                 }
                 // 行列・ベクトルの名前だけ（スライダー・数の名前は、値で比べる）
                 let wide = || crate::expand::isolated(|| crate::expand::matrix_value(e, self.row.params)).ok().flatten().is_some_and(|(r, c, _)| r * c > 1);
-                (self.turns(n) || self.symmetric.contains(n) || wide()).then_some(())?;
+                (self.turns(n) || self.symmetric.contains(n) || self.any.contains(n) || wide()).then_some(())?;
                 Sum::from([((vec![(n.clone(), false)], Scalars::new()), Rat::ONE)])
             }
             Expr::Bin(BinOp::Add, a, b) => Self::plus(&go(a)?, &go(b)?, 1),
@@ -306,11 +308,11 @@ pub(super) fn decide(row: &Row) -> Option<String> {
     let mut found = None;
     // ∀Q∈O(3) は、文の変換で @forall(Q∈O) (3) … になる
     if let Some(rest) = text.strip_prefix("@forall(") {
-        let ((head, rest), proper) = rest.split_once("∈O)").map(|r| (r, false)).or_else(|| rest.split_once("∈SO)").map(|r| (r, true)))?;
+        let ((head, rest), proper) = rest.split_once("∈O)").map(|r| (r, false)).or_else(|| rest.split_once("∈SO)").or_else(|| rest.split_once("∈{SO})")).or_else(|| rest.split_once("∈ {SO})")).map(|r| (r, true)))?;
         let (n, body) = rest.trim_start().strip_prefix('(')?.split_once(')')?;
         let size = n.trim().parse::<usize>().ok()?;
         found = Some((head.trim().to_string(), proper, Some(size)));
-        let body = body.trim();
+        let body = body.trim().trim_start_matches([',', ':']).trim();
         let c: Vec<char> = body.chars().collect();
         let wrapped = c.first() == Some(&'(') && crate::views::matching(&c, 0) == Some(c.len() - 1);
         text = if wrapped { c[1..c.len() - 1].iter().collect() } else { body.to_string() };
@@ -359,14 +361,27 @@ pub(super) fn decide(row: &Row) -> Option<String> {
             }
         }
     }
-    let of = Open { row, q: q.clone(), symmetric };
+    // 決めていない大文字 A は、どの正方行列でも。左辺が、右辺に出てこない名前だけの D = QᵀAQ は、D を決める行
+    let mut any: Vec<String> = tokens
+        .iter()
+        .filter_map(|t| if let crate::parser::Tok::Var(n) = &t.tok { Some(n.clone()) } else { None })
+        .filter(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !matches!(n.as_str(), "I" | "T" | "E" | "O") && !taken(n) && !q.iter().any(|q| q.0 == *n))
+        .collect();
+    any.sort();
+    any.dedup();
+    if any.iter().any(|n| matches!(l, Expr::Var(v) if v == n) && !r.uses_var(n)) {
+        any.clear();
+    }
+    let of = Open { row, q: q.clone(), symmetric: symmetric.clone(), any: any.clone() };
     let shown = q.iter().map(|q| crate::expand::screen_name(&q.0).to_string()).collect::<Vec<_>>().join("・");
     let same = (|| Some(Open::plus(&of.open(l, &[], 0)?, &of.open(r, &[], 0)?, -1)))();
     if same.is_some_and(|d| d.is_empty()) {
         let which = if q.iter().all(|q| q.1) { "行列式が 1 の、直交する" } else { "直交する" };
-        return Some(format!("成り立つ（真）。{which}どの {shown} でも（両辺を開き、{0}ᵀ{0} = {0}{0}ᵀ = I で縮めると同じ式）", crate::expand::screen_name(&q[0].0)));
+        let every = if any.is_empty() { String::new() } else { format!("、どの行列 {} でも", any.iter().map(|n| crate::expand::screen_name(n).to_string()).collect::<Vec<_>>().join(", ")) };
+        return Some(format!("成り立つ（真）。{which}どの {shown} でも{every}（両辺を開き、{0}ᵀ{0} = {0}{0}ᵀ = I で縮めると同じ式）", crate::expand::screen_name(&q[0].0)));
     }
-    match counter(row, l, r, &q, size) {
+    let any: Vec<(String, bool)> = any.into_iter().map(|n| (n.clone(), symmetric.contains(&n))).collect();
+    match counter(row, l, r, &q, &any, size) {
         (_, Some(why)) => Some(format!("成り立たない（偽）。反例: {why}")),
         (0, None) => None,
         (tried, None) => Some(format!("直交するどの {shown} でも成り立つかは、決められません（回転・折り返しを {tried} 通り入れた所では等しい）")),
@@ -374,17 +389,18 @@ pub(super) fn decide(row: &Row) -> Option<String> {
 }
 
 /// Q に数の行列を入れて、違う成分を探す（比べられた Q の数と、反例の文）
-fn counter(row: &Row, l: &Expr, r: &Expr, q: &[(String, bool)], size_of: Option<usize>) -> (usize, Option<String>) {
+fn counter(row: &Row, l: &Expr, r: &Expr, q: &[(String, bool)], any: &[(String, bool)], size_of: Option<usize>) -> (usize, Option<String>) {
     let mut tried = 0;
     let proper = q.iter().any(|q| q.1);
     let half = std::f64::consts::FRAC_1_SQRT_2;
-    let tries: [(usize, Vec<f64>, String); 6] = [
+    let tries: [(usize, Vec<f64>, String); 7] = [
         (3, vec![0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], "z 軸のまわりの 90° の回転".into()),
         (3, vec![1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0], "x 軸のまわりの 90° の回転".into()),
         (3, vec![half, -half, 0.0, half, half, 0.0, 0.0, 0.0, 1.0], "z 軸のまわりの 45° の回転".into()),
         (3, vec![-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "x の向きの折り返し".into()),
         (2, vec![0.0, -1.0, 1.0, 0.0], "90° の回転".into()),
         (2, vec![half, -half, half, half], "45° の回転".into()),
+        (2, vec![-1.0, 0.0, 0.0, 1.0], "x の向きの折り返し".into()),
     ];
     let tries: Vec<_> = tries.into_iter().filter(|t| !(proper && t.2.ends_with("折り返し")) && size_of.is_none_or(|n| n == t.0)).collect();
     for (at, (n, _, _)) in tries.iter().enumerate() {
@@ -394,8 +410,19 @@ fn counter(row: &Row, l: &Expr, r: &Expr, q: &[(String, bool)], size_of: Option<
         let shown = q.iter().enumerate().map(|(k, q)| format!("{} が {}", crate::expand::screen_name(&q.0), own[k % own.len()].2)).collect::<Vec<_>>().join("、");
         let number = |v: &f64| if *v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(*v) };
         let matrix = |k: usize| Expr::Matrix { rows: n, cols: n, items: own[k % own.len()].1.iter().map(number).collect() };
+        // 決めていない行列 A には、成分の違う小さい整数の行列
+        let entry = |at: usize, k: usize| -> f64 {
+            let (i, j) = (k / n, k % n);
+            let k = if any[at].1 { i.min(j) * n + i.max(j) } else { k };
+            ((k * 3 + at * 5) % 7) as f64 + 1.0
+        };
+        let filled = |at: usize| Expr::Matrix { rows: n, cols: n, items: (0..n * n).map(|k| Expr::Num(entry(at, k))).collect() };
+        let shown = any.iter().enumerate().fold(shown, |s, (at, a)| {
+            let rows: Vec<String> = (0..n).map(|i| format!("({})", (0..n).map(|j| plain(entry(at, i * n + j))).collect::<Vec<_>>().join(", "))).collect();
+            format!("{s}、{} が ({})", crate::expand::screen_name(&a.0), rows.join(", "))
+        });
         let value = |e: &Expr| -> Option<Vec<f64>> {
-            let e = e.substitute(&|v| q.iter().position(|q| q.0 == v).map(&matrix));
+            let e = e.substitute(&|v| q.iter().position(|q| q.0 == v).map(&matrix).or_else(|| any.iter().position(|a| a.0 == v).map(filled)));
             let e = crate::views::matrix_rows::opened(&e, row.params).unwrap_or(e);
             let items = match square(&e, row) {
                 Some((_, items)) => items,
