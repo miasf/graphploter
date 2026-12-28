@@ -6,6 +6,8 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
+//! | [`empty_index`] | 空の添字の $\prod_{i\in\varnothing}A_i$・有限の添字を動く $\{x\mid\forall i\in I,\ x\in A_i\}$・外の集合を後ろに書いた $\bigcap_{i\in I}A_i$（$X$ の中で） |
+//! | [`kernels`] | 写像の値で決めた関係 $x\sim y\iff q(x)=q(y)$ の商（$q$ の像と同じ集まり） |
 //! | [`least`] | 始めの元と閉じている演算で作る集合 `@capof ⦃K⊆ℝ∣0∈K, ∀x∈K x+1∈K⦄` |
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
@@ -80,6 +82,8 @@ mod counts;
 pub(crate) mod cosets;
 pub(crate) mod descents;
 mod domains;
+mod empty_index;
+pub(crate) use empty_index::EMPTY_PRODUCT;
 mod endless;
 mod family_claims;
 pub(crate) mod entries;
@@ -95,6 +99,8 @@ mod least;
 mod lengths;
 mod listed;
 mod inclusions;
+mod kernels;
+pub(crate) use kernels::KERNEL;
 mod known_names;
 mod projections;
 mod abbreviations;
@@ -107,6 +113,7 @@ pub(crate) mod named_subscripts;
 mod pair_classes;
 mod partitions;
 mod paths;
+pub(crate) mod named_intervals;
 mod nearest;
 mod nested_bounds;
 pub(crate) mod padic;
@@ -169,7 +176,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[set_statements::read, abbreviations::read, projections::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, whole_numbers::read, resultants::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read];
+const STEPS: &[Step] = &[empty_index::read, kernels::read, set_statements::read, abbreviations::read, projections::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, whole_numbers::read, resultants::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, lattices::read, hypercomplex::read, complex_heads::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 

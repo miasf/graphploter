@@ -394,10 +394,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('|x|ₚ', '\\left|#?\\right|_{#?}', 'p 進の絶対値 |x|_p（p で割れる回数が多いほど小さい。|12|_2 = 1/4。p は素数か、素数のスライダー。長押しで、p で割れる回数 v_p(x)）'), variants: ['v_{#?}\\left(#?\\right)'] },
         key('in ℚₚ', '#@\\ \\text{in}\\ \\mathbb{Q}_{#?}', '行の後ろに付けて、等式と級数の和を p 進の距離で読む（Σ 2ⁿ = −1 in ℚ_2）'),
-        key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数）'),
+        { ...key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数。長押しで、縮んでいく区間の族の逆極限）'), variants: ['\\varprojlim_{n}\\left[0,\\frac{1}{n}\\right]'] },
       ],
       [
         { ...key('∏₁^∞ X', '\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '可算個の直積（数列の全部の集まり。長押しで、番号の列 (aₙ)ₙ・箱の位相 𝒯_box と積の位相 𝒯_prod で開いているか）'), variants: ['\\left(#?\\right)_{n\\in\\mathbb{N}}\\in\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{box}}', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{prod}}'] },
+        { ...key('{x∣x₁=1}', '\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid x_1=1\\right\\}', '可算個の直積の部分集合（直積の位相・箱の位相で開か閉か。長押しで、どの座標も 0 の集合・ある座標が 0 でない集合）'), variants: ['\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid\\forall n\\in\\mathbb{N},\\ x_n=0\\right\\}', '\\left\\{x\\in\\mathbb{R}^{\\mathbb{N}}\\mid\\exists n\\in\\mathbb{N},\\ x_n\\ne0\\right\\}'] },
+        { ...key('x⁽ⁿ⁾', 'x^{(n)}=\\left(\\frac{1}{n},\\frac{1}{n},\\dots\\right)', '数列の列 x⁽ⁿ⁾ = (1/n, 1/n, …)。直積の位相（座標ごと）と箱の位相で収束するか（長押しで、決めた列の収束の主張）'), variants: ['x^{(n)}\\to\\left(0,0,\\dots\\right)', 'x^{(n)}\\text{ は箱の位相で収束する}'] },
+        { ...key('コンパクト', '#@\\text{ はコンパクト}', '集合の後ろに付けて、コンパクトか（ℝ なら閉で有界か。長押しで、開・閉・有界・連結・箱の位相で開）'), variants: ['#@\\text{ は開集合}', '#@\\text{ は閉集合}', '#@\\text{ は有界}', '#@\\text{ は連結}', '#@\\text{ は箱の位相で開}'] },
         { ...key('⋂₁^∞', '\\bigcap_{n=1}^{\\infty}#?', '終わりの無い共通部分（長押しで合併 ⋃）'), variants: ['\\bigcup_{n=1}^{\\infty}#?'] },
       ],
       [
