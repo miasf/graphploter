@@ -110,7 +110,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         let head = if shared || fixed { "成り立たない（偽）" } else { "いつでも成り立つ式ではありません（偽）" };
         return Some(Shaped::Scene(Scene::new(format!("{head}。反例: {when} のとき、左辺 {}・右辺 {}", complex_text(a), complex_text(b)))));
     }
-    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &whole(&free), params) || same(&p[0], &p[1], &free, params));
+    // その文字で微分しているなら、整数の番号でない
+    let ints: Vec<String> = whole(&free).into_iter().filter(|n| !sides.iter().any(|e| super::letters::differentiates(e, n))).collect();
+    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params) || same(&p[0], &p[1], &free, params));
     if !proved && !(complex || angles || moving || worked) {
         return None;
     }
@@ -119,7 +121,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         let mut about: Vec<String> = Vec::new();
         for n in &free {
             about.push(match n.as_str() {
-                v if NUMBERS.contains(&v) => format!("整数 {}", title(n)),
+                v if NUMBERS.contains(&v) && !sides.iter().any(|e| super::letters::differentiates(e, v)) => format!("整数 {}", title(n)),
                 v if SIZES.contains(&v) => format!("{} > 0", title(n)),
                 _ => title(n),
             });

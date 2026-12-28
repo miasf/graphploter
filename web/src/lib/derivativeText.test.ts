@@ -27,6 +27,18 @@ const READS: [string, string][] = [
   [raw`\operatorname{grad}_gf`, '@bdiff(g)f'],
   [raw`DJ(u)[h]`, 'DJ(u)@gauss(h)'],
   [raw`D^2f(p)[u,v]`, 'D^(2)f(p)[u,v]'],
+  // 字の順・位置だけが違う書き方（derivativeSpellings.ts）
+  [raw`\partial_+f(0)`, "f_(+)'(0)"],
+  [raw`\partial_{-}f\left(0\right)`, "f_(-)'(0)"],
+  [raw`(f')'_+(0)`, "D_(+)f'(0)"],
+  [raw`\left(f'\right)_-'(0)`, "D_(-)f'(0)"],
+  [raw`f'_x(1,2)`, 'f_(x)(1,2)'],
+  [raw`g''_{st}(1,2)`, 'g_(st)(1,2)'],
+  [raw`D_1D_2f(0,0)`, '@diff(1)@diff(2)f(0,0)'],
+  [raw`\left(\frac{\partial f}{\partial x}\right)_+(0,3)`, text(raw`\frac{\partial^+f}{\partial x}(0,3)`)],
+  [raw`\nabla_{\mathbf v}f(1,2)`, '@at(@dirv({vec_v})f,x,1,y,2)'],
+  [raw`\nabla_{(1,2)}f`, '@dirv((1,2))f'],
+  [raw`\nabla_xf`, '@bdiff(x)f'],
   // 今までの読みのまま
   [raw`\operatorname{grad}f`, '@gradf'],
   [raw`\partial_xf`, '@diff(x)f'],

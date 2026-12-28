@@ -261,7 +261,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
-        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")).cloned().collect();
+        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
         let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
         if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
             numbers.clear();
@@ -275,6 +275,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     let mut ends = Vec::new();
     let mut whole = integers(&chain.exprs, &letters, &mut ends);
+    // その文字で微分しているなら、整数だけを動く番号でなく実数（d/dk sin πk = π(−1)^k は、実数の k では偽）
+    whole.retain(|n| !chain.exprs.iter().any(|e| differentiates(e, n)));
     numbers.retain(|n| !whole.contains(n));
     whole.append(&mut numbers);
     if scale && free.iter().any(|n| n == "t") {
@@ -376,7 +378,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
 }
 
 /// 文字 `v` での微分が入っているか
-fn differentiates(e: &Expr, v: &str) -> bool {
+pub(super) fn differentiates(e: &Expr, v: &str) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
         found.set(found.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && var == v) || matches!(x, Expr::Apply { primes: 1.., args, .. } if args.iter().any(|a| a.uses_var(v))));

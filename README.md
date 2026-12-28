@@ -1749,6 +1749,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   場合分けの境目・折れ目・$\frac00$ になる点では、枝の式を微分せず、定義の極限 $\lim_{h\to0}\frac{f(a+h)-f(a)}h$ で決める（$f(x,y)=\frac{xy}{x^2+y^2}$・$f(0,0)=0$ の $f_x(0,0)=0$。値が無ければその理由。`core/src/derivatives/point.rs`）。
   $f'(p)[v]$・$\nabla_vf(p)$・$\frac{\partial f}{\partial v}(p)$（$v$ は決めたベクトル）は、長さで割らない方向微分。行列の関数の $f'(X)[H]$ と $\lim_{t\to0}\frac{f(X+tH)-f(X)}t$ は、$X$ での $H$ の向きの微分（決めていない大文字が 2 つ以上なら行列と読む）。
   ベクトル場 $X(x,y)=(-y,x)$ を決めてあれば $L_Xf$・$L_X\omega$ はリー微分、2 変数以上の関数の、点を書かない $\delta f$ は余微分（0 形式なので 0）（`core/src/textbook/lie_letters.rs`）。
+  **引数を略した同じ微分**（`core/src/derivatives/alike.rs`）: $y(t)=t^3-t$ の行があれば、$\dot y$・$y'$・$\frac{dy}{dt}$・$D_ty$・$\partial_ty$・$y_t$ はどれも $y'(t)$（$\ddot y$・$y_{tt}$・$\frac{d^2y}{dt^2}$ は $y''(t)$、$\left.\frac{dy}{dt}\right|_{t=2}$ は $y'(2)$）。
+  名前・引数の文字は何でもよい（$\frac{\partial\ell}{\partial m}$・$\frac{dq}{ds}$）。$y'=-2y$・$y'=2x$ は微分方程式のままで、$y$ の行の引数で書いた $\dot y=3t^2-1$ と、両辺に導関数のある $\dot y=\frac{dy}{dt}$ を、関数 $y$ の主張として答える。
+  **形式微分**（`core/src/derivatives/formal.rs`）: $f\in\mathbb F_3[X]$ と宣言した $f(X)=X^3+2X$ は環の元で、$f'(X)=Df=2$、$(f^3)'=0$（$\mathbb Z/6\mathbb Z[X]$・$\mathbb Q[X]$・体に付けた名前 $K[X]$ も）。式を決めていない $f,g$ の $D(fg)=D(f)g+fD(g)$ も、
+  どの多項式でも成り立つかを答え、偽なら小さい多項式の反例を出す。$f'=0$ でも $f$ が定数とは言わない。
+  **2 つの点を動かす差の商**（`core/src/derivatives/strict.rs`）: $\lim_{(u,v)\to(a,a),\,u\ne v}\frac{f(u)-f(v)}{u-v}=f'(a)$ を、$a$ が決めていない文字でも厳密に（割る式は $(u-v)^k$ の定数倍でよい）。
+  場合分けの $f$ では近くの導関数の極限で決めるので、$x^2\sin\frac1x$ の $0$ では「存在しません」（$f'(0)=0$ はある）。
   余微分は $d^*\omega$・$d^\dagger\omega$、リー微分は $\mathscr L_X$・`\pounds_X` とも書ける。$(d\delta+\delta d)f$・$f'=g$ a.e. も読む（`core/src/derivatives/notations.rs`）。
   場合分けの条件に組を書ける: $(x,y)\ne(0,0)$ は「$x\ne0$ か $y\ne0$」、$(x,y)=(a,b)$ は「$x=a$ かつ $y=b$」（`core/src/textbook/tuple_conditions.rs`）。
   引数の名前が $e$ の関数 $f(e)=e^2$ の $e$ は引数、関数の式の中の決めていない $H(x)$ は段の関数（$f(x)=xH(x)$ の $f(2)=2$）、$\varepsilon^2=0$ と書いた行がある $f(a+\varepsilon)$ は二重数の値 $f(a)+f'(a)\varepsilon$。
@@ -2361,7 +2367,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **文字で動かす関数の族** $g_\lambda(x)=e^{-\lambda x}$・$H_a(x)=\mathbf 1_{[a,\infty)}(x)$: $g_2(0)$・$g_{1/2}(2)$ と、数を入れて使える。名前が特殊関数（$H_n$・$P_n$）と同じでも、書いた定義が優先（番号の文字 $n$・$m$・$\nu$ などの $P_n(x)$ は特殊関数のまま。`core/src/views/steps.rs`）
   - **番号で動く区間の上の積分** $\lim_{n\to\infty}\int_0^1n\,\mathbf 1_{(0,1/n)}(x)\,dx=1$・$\int_0^1\lim_{n\to\infty}f_n(x)\,dx=0$ は、場合分けの変わる点（$1/n$ など、外の文字の式でよい）で区間を分けて、厳密に答える（`core/src/exact/convert.rs` の `split_integral`。条件が変数の 1 次式のとき）
   - **$\limsup$・$\liminf$ のもとの定義** $\inf_{N\ge1}\sup_{n\ge N}a_n$・$\inf\{\sup\{a_n\mid n\ge N\}\mid N\ge1\}$・$\lim_{N\to\infty}\sup_{n\ge N}a_n$ は、$\limsup_{n\to\infty}a_n$ と同じ答え（`core/src/textbook/nested_bounds.rs`）
-  - **番号で書いた偏微分** $\partial_1f(1,2)$・$\partial_1\partial_2f$・$\partial_{12}f$・$\partial_1^2f$: 番号は、$f$ を決めた行の引数の順（`core/src/derivatives/numbered.rs`）
+  - **番号で書いた偏微分** $\partial_1f(1,2)$・$\partial_1\partial_2f$・$\partial_{12}f$・$\partial_1^2f$: 番号は、$f$ を決めた行の引数の順（`core/src/derivatives/numbered.rs`）。
+    $\partial_1\partial_2f=\partial_1(\partial_2f)$ は 2 番目で先に微分する（$f_{yx}$。$D_1D_2f$ も同じ）
   - **成分で決めた行列の大きさ**: $T_{ij}=u_iv_j$（点 $u$・$v$ の成分の数）・$H_{ij}=\partial_i\partial_jf(0,0)$（$f$ の引数の数）は、番号の範囲を書かなくてよい
   - **条件付き確率** $P(A\mid B)$（$A$・$B$ が集合の行）: $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{|A\cap B|}{|B|}$（注に書く）。回転数は $\operatorname{ind}(c,0)$ とも書ける
   - **番号の付いた作用素** $(T_af)(x)=f(x-a)$・$(D_rf)(x)=f(rx)$: $(T_1f)(3)$・$T_2\sin$（グラフ）・$(T_1(T_2f))(x)=(T_3f)(x)$（どの $x$ でも成り立つか）。番号の無い $(Tf)(x)=\dots$ と同じ使い方
