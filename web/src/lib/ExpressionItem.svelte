@@ -964,7 +964,7 @@
 
   /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6。
    *  代数 (ℝ, ⋆)・位相の空間 (X, T) も、座標ではないので分けない） */
-  const parts = $derived(item.boolean || isBooleanNotation(item.latex) || item.scene?.feature === 'finite_topology' ? null : pointComponents(item.latex))
+  const parts = $derived(item.boolean || isBooleanNotation(item.latex) || item.scene?.feature === 'finite_topology' || item.scene?.feature === 'algebra' ? null : pointComponents(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   // シートの行で定義した名前（C: x^2+y^2=1）で、欄が空のものは欄を出さない（計算エンジンがシートの定義を引く。2026-12-09 の AB4）。
   // 欄に書いてあれば、欄が優先なので出す。別の行の C(t) = … も同じ（空の欄の雛形 0 ≤ t ≤ 2π は、決めた範囲と食い違って見える）
@@ -994,8 +994,8 @@
       return null
     }
   }
-  /** 位相空間の行 (X, T)（文書 42 の ST6）。2 つの座標の点ではないので、成分ごとの欄・「点｜区間」を出さない */
-  const spaceRow = $derived(item.scene?.feature === 'finite_topology')
+  /** 位相空間・位相群・群の行 (X, T)・(G, m)（文書 42 の ST6）。2 つの座標の点ではないので、成分ごとの欄・「点｜区間」を出さない */
+  const spaceRow = $derived(item.scene?.feature === 'finite_topology' || item.scene?.feature === 'algebra')
   const showVertical = $derived(item.vertical && parts !== null && !editingLine && !spaceRow)
   /**
    * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
@@ -3122,8 +3122,8 @@
     {#if !draft}
       <!-- 「定義を開く」（文書 33 の TS7）: 出るかは式の形だけで決まる。計算の結果で伸び縮みする図・注より上なので、値が変わっても動かない -->
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
-      <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない -->
-      <PairChoice {item} {onView} />
+      <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
+      {#if !spaceRow}<PairChoice {item} {onView} />{/if}
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
       <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
       {@render fieldLineRows(fieldLines('frames'), true)}

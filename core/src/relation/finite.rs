@@ -719,7 +719,16 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members>
             (Some((a, b)), rest) => (SetE::Product(vec![a, b]), rest),
             _ => return None,
         },
-        None => return None,
+        // 3 つ組の成分ごとの台 `p ∈ A ∧ q ∈ B ∧ r ∈ C`
+        None => {
+            let mut carriers = Vec::new();
+            for v in &vars {
+                let k = parts.iter().position(|f| matches!(f, Formula::In(Expr::Var(n), _) if n == v))?;
+                let Formula::In(_, set) = parts.remove(k) else { return None };
+                carriers.push(set);
+            }
+            (SetE::Product(carriers), if parts.is_empty() { Formula::True } else { Formula::And(parts) })
+        }
     };
     // 要素に無い入力が条件で宣言されていれば（`c ∈ C`）、その値も動かす像集合の道（`set_image/discrete.rs`）へ
     let mut inputs = Vec::new();

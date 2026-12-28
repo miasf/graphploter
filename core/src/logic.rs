@@ -259,6 +259,10 @@ pub(crate) fn undefined_set(n: &str) -> String {
     if let Some(reason) = crate::views::hulls::not_a_set(n) {
         return reason;
     }
+    // 体の名前に使う文字
+    if n == "K" {
+        return "集合 K は定義されていません（体なら K = ℝ や K = ℂ、ほかの集合なら K = {(x, y) | …} の行を足してください）".into();
+    }
     format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")
 }
 
