@@ -1743,7 +1743,7 @@ export class Viewer {
       // 当たったかは曲線・点・注目する点だけ（平面を覆う脱出時間の図・2D の面はどこを押しても当たるので、何も無い所と同じ。#279）
       const area = !!r && r.poi === undefined && this.plots.get(r.id)?.kind === 'surface'
       if (q) this.onFlatPress?.([q[0], q[1], 0], this.pixelSizeAt([q[0], q[1], 0]), this.viewSpan(), e.pointerType === 'touch', pressHit(r, area))
-      // 値の図を押した: その視線も知らせる（霧・合計などの、当たる面の無い図では、視線だけ）
+      // 値の図を押した: その視線も知らせる（霧・合計などの図や、殻・粒の間では、視線だけ）
       const sight = r && r.value === undefined ? null : this.sightAt(e.clientX, e.clientY, r?.id)
       const hit: PickResult | null = r ?? (sight && { id: sight.id, point: sight.eye })
       this.onPick?.(hit && { ...hit, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}), ...(sight ? { sight: { eye: sight.eye, dir: sight.dir } } : {}) })
@@ -8330,14 +8330,14 @@ export class Viewer {
     p.group.remove(v.sheets)
     v.sheets = undefined
   }
-  /** 画面の点の視線が通る値の図と、視点・向き。id があればその行、無ければ、押して当たる面の無い図（霧・奥行きをまとめた図）。値が複素数の図は除く */
+  /** 画面の点の視線が通る値の図と、視点・向き。id があればその行、無ければ（霧・奥行きをまとめた図や、殻・粒の間を押したとき）、箱を通る一番手前の図。値が複素数の図は除く */
   private sightAt(clientX: number, clientY: number, id?: number): { id: number; eye: [number, number, number]; dir: [number, number, number] } | null {
     if (this.flat) return null
     const { ray } = this.rayAt(clientX, clientY)
     let best: { id: number; t: number } | null = null
     for (const [k, p] of this.plots) {
       if (p.kind !== 'surface' || !p.volume || p.volume.u.uComplex.value > 0.5 || !mainPlotVisible(p, this.styles.get(k)) || this.lifted(k)) continue
-      if (id === undefined ? p.volume.look !== 'fog' && p.volume.look !== 'sight' : k !== id) continue
+      if (id !== undefined && k !== id) continue
       const { u } = p.volume
       const at = ray.intersectBox(new THREE.Box3(u.uRayMin.value, u.uRayMax.value), new THREE.Vector3())
       const t = at ? at.distanceTo(ray.origin) : Infinity

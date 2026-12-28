@@ -13,7 +13,7 @@
 //! - `pieces`: 値のある間 $[a,b]$ の並び（範囲の外・定義されない所は入れない。0 で埋めない）
 //! - `sure`: 区間演算で「見落とした細い山が無い」と確かめられたか
 //!
-//! 数の列は、グラフの点 $(s-s_0,\ f)$ の並び（切れ目は NaN）。
+//! 数の列は、グラフの点 $(s-s_0,\ f/u)$ の並び（切れ目は NaN）。$u$ は見出しの `unit`（ふつう 1。値が単精度に入らない大きさのときだけ別の数）。
 //!
 //! 求め方は `core/fieldnum/src/ray.rs`（式を知らない、計算の芯）。
 
@@ -22,7 +22,7 @@ use crate::clip_region::Region;
 use crate::equation::{self, Plot, Space};
 use crate::eval::Program;
 use crate::interval::{Dec, Interval};
-use fieldnum::ray::{profile, thinned, Hull, Line, Part, Profile};
+use fieldnum::ray::{profile, thinned, unit, Hull, Line, Part, Profile};
 
 /// 頼みの引数
 struct Asked {
@@ -188,13 +188,14 @@ fn head(what: &str, p: &Profile, here: Option<f64>) -> String {
     let (plus, minus) = if p.total.is_some() { (part(&p.plus), part(&p.minus)) } else { ("null".into(), "null".into()) };
     let max = p.max.as_ref().map_or("null".into(), |(v, at)| format!("{{\"value\":{},\"at\":{}}}", num(*v), spans(at)));
     format!(
-        "{{\"what\":\"{what}\",\"total\":{},\"error\":{},\"trouble\":\"{}\",\"max\":{max},\"unbounded\":{},\"plus\":{plus},\"minus\":{minus},\"pieces\":{},\"sure\":{},\"here\":{}}}",
+        "{{\"what\":\"{what}\",\"total\":{},\"error\":{},\"trouble\":\"{}\",\"max\":{max},\"unbounded\":{},\"plus\":{plus},\"minus\":{minus},\"pieces\":{},\"sure\":{},\"unit\":{},\"here\":{}}}",
         p.total.map_or("null".into(), num),
         num(p.error),
         p.trouble,
         p.unbounded,
         spans(&p.pieces),
         p.sure,
+        num(unit(p)),
         here.map_or("null".into(), num)
     )
 }

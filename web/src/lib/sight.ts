@@ -144,6 +144,8 @@ export interface Profile {
   minus: Weighed | null
   pieces: [number, number][]
   sure: boolean
+  /** グラフの点の値を割ってある数（ふつう 1） */
+  unit: number
 }
 
 const dash = (s: string) => s.replace(/-/g, '−')
@@ -211,7 +213,7 @@ export interface Chart {
   /** 0 までの塗り（正・負） */
   areas: { up: string; down: string }
 }
-/** 値のグラフ。data は (始めからの長さ, 値) の並び（切れ目は NaN）、start は始めの深さ、room は横の全体の長さ */
+/** 値のグラフ。data は (始めからの長さ, 値 ÷ Profile.unit) の並び（切れ目は NaN）、start は始めの深さ、room は横の全体の長さ */
 export function chartOf(data: ArrayLike<number>, start: number, room: number, w: number, h: number): Chart {
   const parts: [number, number][][] = [[]]
   for (let i = 0; i + 1 < data.length; i += 2) {

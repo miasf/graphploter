@@ -408,9 +408,18 @@ fn highest(line: &Line, samples: &mut Vec<(f64, f64)>, pieces: &[(f64, f64)], lo
     (best, at)
 }
 
-/// グラフの点: 横を等分した枡ごとに、始め・最小・最大・終わりだけを残す（細い山も落とさない）。切れ目は NaN
+/// グラフの点の値を割る数: ふつうは 1。値が f32 に収まりにくい大きさ（10³⁰ より大きい・10⁻³⁰ より小さい）なら、極の近くの少しの点を除いた大きさ
+pub fn unit(p: &Profile) -> f64 {
+    let mut sizes: Vec<f64> = p.samples.iter().map(|q| q.1.abs()).filter(|v| *v > 0.0).collect();
+    sizes.sort_by(f64::total_cmp);
+    let usual = if sizes.is_empty() { 1.0 } else { sizes[(sizes.len() - 1) * 19 / 20] };
+    if (1e-30..=1e30).contains(&usual) { 1.0 } else { usual }
+}
+
+/// グラフの点（値は [`unit`] で割ったもの）: 横を等分した枡ごとに、始め・最小・最大・終わりだけを残す（細い山も落とさない）。切れ目は NaN
 pub fn thinned(p: &Profile, s0: f64, long: f64) -> Vec<f32> {
     const BINS: f64 = 600.0;
+    let unit = unit(p);
     let mut out = Vec::new();
     for piece in &p.pieces {
         let inside: Vec<&(f64, f64)> = p.samples.iter().filter(|q| q.0 >= piece.0 - 1e-12 * long && q.0 <= piece.1 + 1e-12 * long).collect();
@@ -425,7 +434,7 @@ pub fn thinned(p: &Profile, s0: f64, long: f64) -> Vec<f32> {
             let mut keep = vec![i, pick(|a, b| a < b), pick(|a, b| a > b), j];
             keep.sort();
             keep.dedup();
-            out.extend(keep.into_iter().flat_map(|k| [(inside[k].0 - s0) as f32, inside[k].1 as f32]));
+            out.extend(keep.into_iter().flat_map(|k| [(inside[k].0 - s0) as f32, (inside[k].1 / unit).clamp(-1e38, 1e38) as f32]));
             i = j + 1;
         }
         out.extend([f32::NAN, f32::NAN]);
@@ -530,6 +539,20 @@ mod tests {
         // たくさんの同じ高さの山
         let at = run(|s| s.sin().powi(2), 0.0, 100.0).max.unwrap().1;
         assert_eq!(at.len(), 32, "{at:?}");
+    }
+
+    #[test]
+    fn huge_and_tiny_values_keep_their_shape() {
+        // f32 に入らない大きさでも、グラフの点は有限で、0 につぶれない
+        for k in [200.0, -200.0] {
+            let p = even(|s| (k + s * s).exp(), -1.0, 1.0);
+            let line = thinned(&p, -1.0, 2.0);
+            let v: Vec<f64> = line.chunks(2).map(|q| q[1] as f64 * unit(&p)).filter(|v| v.is_finite()).collect();
+            let (lo, hi) = v.iter().fold((f64::INFINITY, 0.0f64), |(l, h), v| (l.min(*v), h.max(*v)));
+            assert!((hi / lo / 1f64.exp() - 1.0).abs() < 1e-5 && (hi / (k + 1.0).exp() - 1.0).abs() < 1e-5, "{lo} {hi}");
+        }
+        // 極があっても、ほかの所の大きさはそのまま
+        assert_eq!(unit(&run(|s| 1.0 / s.abs(), -1.0, 1.0)), 1.0);
     }
 
     #[test]

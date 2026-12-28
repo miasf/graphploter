@@ -67,7 +67,7 @@ check('領域の帯の題', sightName(row(kinds[3][0], { [SIGHT]: 'sum' })), '�
 // 4. 数の文
 check('数', [1 / 3, -2, 0, 1e-7, 1234567].map((v) => short(v)), ['0.33333', '−2', '0', '1e−7', '1.2346e6'])
 check('誤差つき', [withError(1.772453850905516, 2e-12), withError(3.25, 0.004), withError(0, 1e-13), withError(1e-14, 1e-13), withError(2, 0)], ['1.7724539 ± 2e−12', '3.25 ± 4e−3', '0 ± 1e−13', '0 ± 1e−13', '2 ± 8e−16'])
-const base: Profile = { what: 'value', total: 3, error: 1e-12, trouble: '', max: { value: 1, at: [[2, 2]] }, unbounded: false, plus: { mass: 3, center: 2 }, minus: null, pieces: [[0, 5]], sure: true }
+const base: Profile = { what: 'value', total: 3, error: 1e-12, trouble: '', max: { value: 1, at: [[2, 2]] }, unbounded: false, plus: { mass: 3, center: 2 }, minus: null, pieces: [[0, 5]], sure: true, unit: 1 }
 const texts = (p: Partial<Profile>) => readings({ ...base, ...p }).map((r) => r.text)
 check('ふつう', texts({}), ['3 ± 1e−12', '1（深さ 2）', '2'])
 check('同点は全部', texts({ max: { value: 1, at: [[2, 2], [4, 4]] } })[1], '1（深さ 2・4。同点）')
@@ -156,6 +156,11 @@ else {
   check('同点は 2 つ', lined.max!.at.map(([a]) => Math.round(a * 100) / 100), [-1.3, 1.3])
   check('全部 0', [ask([s`0xyz`], {}, z, [-1, 1])].map((p) => [p.total, p.plus, p.minus]), [[0, null, null]])
   check('極', [ask([s`\frac1{x^2+y^2+z^2}`], {}, z, [-5, 5])].map((p) => [p.total, p.trouble, p.unbounded]), [[null, 'diverges', true]])
+  // 単精度に入らない大きさ: e^{100 + z²}・e^{−100 − z²}
+  for (const sign of ['', '-']) {
+    const p = ask([s`e^{${sign}\left(100+0x+0y+z^2\right)}`], {}, z, [-1, 1])
+    check(`大きすぎる・小さすぎる値 ${sign}`, [p.unit !== 1, Math.abs(Math.log(p.max!.value) - (sign ? -100 : 101)) < 1e-9], [true, true])
+  }
   check('途中の値', ask([s`0x+0y+z^2`], {}, z, [-3, 3, 1.5]).here, 2.25)
   const mask = maskArgs(9, cube, { space: space(), region: 'x^(2)+y^(2)+z^(2)<=4' })
   check('範囲の形の格子', api.view_ask('sightmask', mask, '1', '', new Float64Array(0)).take_data().length, 729)

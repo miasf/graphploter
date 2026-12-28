@@ -172,7 +172,7 @@
       <line class="zero" x1="0" x2={chartW} y1={y(0)} y2={y(0)} />
       <path class="line" d={chart.line} stroke={color} />
       {#each p.max?.at ?? [] as [a, b] (a)}
-        {#if b > a}<line class="top" x1={x(a)} x2={x(b)} y1={y(p.max!.value)} y2={y(p.max!.value)} />{:else}<circle class="top" cx={x(a)} cy={y(p.max!.value)} r="3" />{/if}
+        {#if b > a}<line class="top" x1={x(a)} x2={x(b)} y1={y(p.max!.value / p.unit)} y2={y(p.max!.value / p.unit)} />{:else}<circle class="top" cx={x(a)} cy={y(p.max!.value / p.unit)} r="3" />{/if}
       {/each}
       {#if mark !== undefined}<line class="cursor" class:held={at !== undefined} x1={x(mark)} x2={x(mark)} y1="0" y2={chartH} />{/if}
     {:else}
@@ -184,7 +184,7 @@
     <span class="here">値 {here}</span>
   </div>
   <dl>
-    {#each rows ?? readings({ what: 'value', total: null, error: 0, trouble: '', max: null, unbounded: false, plus: null, minus: null, pieces: [], sure: true }) as r (r.name)}
+    {#each rows ?? readings({ what: 'value', total: null, error: 0, trouble: '', max: null, unbounded: false, plus: null, minus: null, pieces: [], sure: true, unit: 1 }) as r (r.name)}
       <dt title={r.title}>{r.name}</dt>
       <dd title="{r.text}。{r.title}">{rows ? r.text : '—'}</dd>
     {/each}
