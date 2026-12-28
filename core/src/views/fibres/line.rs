@@ -2,7 +2,7 @@
 //! 像の線の上に、来る元の**個数** $N(y)$ の段と、**密度** $\sum\frac{p(x)}{\lvert g'(x)\rvert}$ の曲線を並べる（個数だけでは密度にならない）。
 //! $g(x)\le y$ となる元の側の区間を太く描き、その長さ（確率）で $P(Y\le y)$ を確かめる
 
-use super::board::{beside, kept, raised, ring, stack, under, Frame};
+use super::board::{beside, kept, named_under, raised, ring, stack, Frame};
 use super::folded::Folded;
 use crate::eval::Program;
 use crate::expand::sliders;
@@ -158,8 +158,9 @@ pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, eve
             for &x in &v {
                 let from = raised(row, x, down);
                 s.arrows.push(Arrow { role: Role::Result, tone: 0, from, to: at, tag: String::new() });
-                s.labels.push(Label { at: under(row, from, &short(x), 34.0 * px, px), text: short(x), role: Role::Main });
             }
+            let names: Vec<(P3, String)> = v.iter().map(|x| (raised(row, *x, down), short(*x))).collect();
+            named_under(row, s, &names, px);
             let dots: Vec<P3> = v.iter().map(|x| raised(row, *x, down)).collect();
             s.point(Layer::new(Role::Result, &dots));
             let list = v.iter().take(8).map(|x| short(*x)).collect::<Vec<_>>().join(", ");

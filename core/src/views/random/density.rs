@@ -550,6 +550,11 @@ pub(crate) fn pdf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
     let (q, v) = read(x, &args[1..=k], &args[k + 1..])?;
     sound(&q, x.params)?;
+    if let ([q], [v]) = (q.as_slice(), v.as_slice()) {
+        if let Some(c) = constant(v, x.params).filter(|c| super::folding::endless(x, q, *c)) {
+            return Err(format!("密度は、値が {} に近づくと限りなく大きくなるので、この 1 点の値は決まりません（1 点の確率は P(Y = {0}) の形で見られます）", short(c)));
+        }
+    }
     joint(x, &q, &v).map(Val::S)
 }
 

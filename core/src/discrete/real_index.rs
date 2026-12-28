@@ -50,6 +50,11 @@ impl Look {
         match f {
             Formula::And(v) | Formula::Or(v) => v.iter().for_each(|g| self.formula(g, depth)),
             Formula::Not(a) => self.formula(a, depth),
+            // f(t) ∈ {1, 4}・f(t) ∈ [1, 4]: 等式を並べたものと同じ（右の集合は、番号の動く所ではない）
+            Formula::In(p, _) if crate::bound::distinct_names(p).is_none() => {
+                self.pinned = true;
+                self.whole |= integral_function(p);
+            }
             Formula::In(_, s) => self.set(s, depth),
             Formula::Chain(c) => {
                 self.pinned |= c.rels.contains(&Rel::Eq);
@@ -73,7 +78,7 @@ impl Look {
                 point.collect_vars(&mut names);
                 let mut parts = Vec::new();
                 crate::relation::conjuncts(cond, &mut parts);
-                self.line |= names.iter().any(|n| !crate::expand::is_slider(n) && !parts.iter().any(|f| matches!(f, Formula::In(p, _) if p.uses_var(n))));
+                self.line |= names.iter().any(|n| !crate::expand::is_slider(n) && !parts.iter().any(|f| matches!(f, Formula::In(p, _) if p.uses_var(n) && crate::bound::distinct_names(p).is_some())));
             }
             SetE::Named(n) => {
                 if let Some(s) = set_def(n) {

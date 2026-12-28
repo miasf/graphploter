@@ -106,6 +106,20 @@ fn solved(node: &Expr, g: &Expr, v: &Expr, params: &Params) -> Option<Expr> {
     out.map(|e| e.substitute(&|n: &str| (n == value).then(|| v.clone())))
 }
 
+/// 量 `q` の密度が、値 `c` に近づくと限りなく大きくなるか（折り返しの値。$X^2$ の 0・$\sin X$ の ±1）。
+/// 距離を 1/100 にするたびに 3 倍より大きくなる（$1/\sqrt d$ なら 10 倍）ことを、3 つの距離で見る
+pub(super) fn endless(x: &mut Expander, q: &Expr, c: f64) -> bool {
+    [1.0, -1.0].iter().any(|side| {
+        let mut before: Option<f64> = None;
+        [1e-5, 1e-7, 1e-9].iter().all(|d| {
+            let v = num(c + side * d * (1.0 + c.abs()));
+            let f = super::density::joint(x, std::slice::from_ref(q), &[v]).ok().and_then(|e| constant(&e, x.params));
+            let Some(f) = f.filter(|f| *f > 0.0) else { return false };
+            before.replace(f).is_none_or(|b| f > 3.0 * b)
+        })
+    })
+}
+
 /// 座標の入った条件 1 つ $d(y)-g(X)\ge0$ の確率 $P(g(X)\le d(y))$・$P(g(X)\ge d(y))$。形が違えば None
 pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
     let margins = events_of(event)?;

@@ -24,6 +24,8 @@ fn finite_sources_right() {
         (X, "@sumset(x; x∈X,g(x)=-1) 1", "=1"),
         (X, "@sumset(x; x∈X,g(x)=4) 1", "=0"),
         (X, "@prodset(x; x∈X,g(x)=3) x", "=-4"),
+        (X, "@sumset(x; x∈X∩g^(-1)(⦃3⦄)) x^(2)", "=8"),
+        (X, "@sumset(x; x∈X, g(x)∈⦃0,3⦄) 1", "=4"),
         // 像の点ごとの個数を足すと、元の全部
         (X, "@sumset(y; y∈g(X)) abs( ⦃x∣(x∈X)∧(g(x)=y)⦄ )", "=7"),
         (X, "@sumset(y; y∈g(X)) y", "=10"),
@@ -53,6 +55,9 @@ fn real_sources_right() {
         (g, "@sumset(x; x∈g^(-1)(⦃4⦄)) ((1)/(abs(g'(x))))", "=\\frac{1}{2}"),
         (g, "@sumset(x; x∈g^(-1)(⦃4⦄)) x", "=0"),
         (g, "@sumset(x; x∈g^(-1)(⦃0⦄)) 1", "=1"),
+        (g, "@sumset(x; x∈g^(-1)(⦃1,4⦄)) 1", "=4"),
+        (g, "@sumset(x; x∈g^(-1)(⦃1,4⦄)) abs(x)", "=6"),
+        (g, "@sumset(x; x∈g^(-1)(⦃-1,4⦄)) 1", "=2"),
         ("h(y)= @sumset(x; x∈[-1,3],x^(2)=y) ((1)/(abs(2x)))", "h(((1)/(4)))", "=2"),
         ("h(y)= @sumset(x; x∈[-1,3],x^(2)=y) ((1)/(abs(2x)))", "h(4)", "=\\frac{1}{4}"),
         ("h(y)= @sumset(x; x∈[-1,3],x^(2)=y) ((1)/(abs(2x)))", "h(-1)", "=0"),
@@ -156,6 +161,11 @@ fn relations_and_draws_right() {
         (less, "R∘R=R", "偽"),
         (less, "R^(-1)=R", "偽"),
         (less, "(R∘R)=R", "偽"),
+        (less, "R∘R≠R", "真"),
+        (same, "R∘R≠R", "偽"),
+        (pairs, "(S∘R)^(-1)=R^(-1)∘S^(-1)", "真"),
+        (pairs, "(S∘R)^(-1)=S^(-1)∘R^(-1)", "偽"),
+        (pairs, "abs((S∘R)^(-1))", "=2"),
         (less, "abs(R∘R∘R)", "=1"),
         (pairs, "abs(S∘R)=2", "真"),
         (pairs, "abs(S∘R)=3", "偽"),
@@ -216,4 +226,19 @@ fn laws_of_defined_quantities_right() {
     // 決めていない名前なら、分布の表の一部のまま
     let text = rows::Sets::new().read(" @prob(@cases(1,Z=1;0)) =((1)/(6))").unwrap();
     assert!(text.contains("分布の一部"), "{text}");
+}
+
+/// 折り返しの値では、密度の 1 点の値を 0 とも大きな数とも言わない
+#[test]
+fn densities_at_folds_are_refused() {
+    for (law, y, at) in [("X∼U(-1,1)", "Y=X^(2)", "0"), ("X∼U(-1,3)", "Y=X^(2)-2X", "-1"), ("X∼U(0,2 pi )", "Y= sin X", "1"), ("X∼N(0,1)", "Y=X^(3)", "0"), ("X∼N(0,1)", "Y=X^(3)-3X", "2")] {
+        let k = rows::Sets::new().def(law).def(y);
+        let e = k.read(&format!("f_(Y)({at})")).expect_err(y);
+        assert!(e.contains("限りなく大きく"), "{y}: {e}");
+    }
+    // 端で跳ぶだけ・0 になるだけの所は、値がある
+    for (law, y, at) in [("X∼U(-1,1)", "Y=2X", "0"), ("X∼U(0,1)", "Y= sqrt(X)", "0"), ("X∼N(0,1)", "Y=e^(X)", "0")] {
+        let k = rows::Sets::new().def(law).def(y);
+        assert!(k.read(&format!("f_(Y)({at})")).is_ok(), "{y}");
+    }
 }

@@ -289,9 +289,8 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
     // 名前: 前の段は点の下、像の段は選んだものの説明だけ（数直線の目盛りがある）。段の名前は、段のいちばん左に
     for (k, nodes) in b.levels.iter().enumerate().filter(|(k, _)| *k < last) {
         if nodes.len() <= NAMED {
-            for (n, p) in nodes.iter().zip(&at[k]) {
-                s.labels.push(Label { at: under(row, *p, &n.text, 34.0 * f.px, f.px), text: n.text.clone(), role: Role::Main });
-            }
+            let names: Vec<(P3, String)> = nodes.iter().zip(&at[k]).map(|(n, p)| (*p, n.text.clone())).collect();
+            named_under(row, s, &names, f.px);
         }
         let first = at[k].iter().copied().min_by(|p, q| p[0].total_cmp(&q[0]));
         if let (Some(p), Some(name)) = (first, b.names.get(k).filter(|n| !n.is_empty())) {
@@ -310,8 +309,23 @@ pub(super) fn beside(row: &Row, p: P3, name: &str, px: f64) -> Label {
     Label { at, text: name.to_string(), role: Role::Aux }
 }
 
+/// 点の名前を、点の下に左から並べる。前に書いた字と重なるものは書かない（選んだ点の値は、説明の札にある）
+pub(super) fn named_under(row: &Row, s: &mut Scene, names: &[(P3, String)], px: f64) {
+    let mut order: Vec<&(P3, String)> = names.iter().collect();
+    order.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+    let mut right = f64::NEG_INFINITY;
+    for (p, text) in order {
+        let half = 0.5 * long(text) * px;
+        if row.flat && p[0] - half < right {
+            continue;
+        }
+        right = p[0] + half;
+        s.labels.push(Label { at: under(row, *p, text, 34.0 * px, px), text: text.clone(), role: Role::Main });
+    }
+}
+
 /// 点の真下に字を置く場所
-pub(super) fn under(row: &Row, p: P3, text: &str, down: f64, px: f64) -> P3 {
+fn under(row: &Row, p: P3, text: &str, down: f64, px: f64) -> P3 {
     // 画面の字は、置いた点の少し右上から始まる
     let side = -(0.5 * long(text) + 6.0) * px;
     if row.flat { [p[0] + side, p[1] - down, p[2]] } else { [p[0] + side, p[1], p[2] - down] }
@@ -319,7 +333,7 @@ pub(super) fn under(row: &Row, p: P3, text: &str, down: f64, px: f64) -> P3 {
 
 /// 文の長さ（画素）
 fn long(text: &str) -> f64 {
-    text.chars().map(|c| if c.is_ascii() { 7.5 } else { 13.0 }).sum()
+    text.chars().map(|c| if c.is_ascii() || matches!(c, '−' | '≈') { 7.5 } else { 13.0 }).sum()
 }
 
 /// 横 `x` から右へ書く長さ `long`（画素）の字が、2D の画面の右の端を越えるなら、入る所まで左へ

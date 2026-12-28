@@ -82,6 +82,9 @@ fn fibre(map: &Map, target: &str, sheet: &Sheet) -> Option<String> {
 /// 複素数の関数の、1 点の逆像の番号 $z\in h^{-1}(\{8\})$ の条件: 番号の字句の位置と、`z∈ℂ,h(z)=(8)`
 fn complex_roots(s: &Scan, k: usize, map: &Map, target: &str) -> Option<(usize, String)> {
     let index = k.checked_sub(2)?;
+    if s.tok(k - 1) != Some(&Tok::Sym('∈')) {
+        return None;
+    }
     let Some(Tok::Var(n)) = s.tok(index) else { return None };
     let one = braced(bare(target.trim())).filter(|i| !i.trim().is_empty() && outside(i, |c| c == '∣' || c == ',').is_empty())?;
     let value = renamed(&map.value, &[(map.args[0].clone(), n.clone())])?;
@@ -133,30 +136,49 @@ fn relation(n: &str, line: &str, sheet: &Sheet) -> bool {
     sheet.lines.iter().filter(|l| !own(l)).filter_map(|l| l.split_once('=')).any(|(l, r)| crate::views::set_of_sets::name_of(l).as_deref() == Some(n) && (braced(bare(r)).is_some() || r.contains('∘')))
 }
 
-/// 字句 `from..to` が、関係の名前と逆 `R^(-1)` を ∘ でつないだものか。つないだ数と、逆があるか
-fn chain(s: &Scan, from: usize, to: usize, relation: &dyn Fn(&str) -> bool) -> Option<(usize, bool)> {
-    let (mut j, mut parts, mut reversed) = (from, 0, false);
+/// 字句 `from..to` を、関係の名前と逆 `R^(-1)` を ∘ でつないだものとして読む: (名前, 逆か) を書いた順に。
+/// 括弧の逆 $(S\circ R)^{-1}$ は $R^{-1}\circ S^{-1}$ に開く
+fn chain(s: &Scan, from: usize, to: usize, relation: &dyn Fn(&str) -> bool) -> Option<Vec<(String, bool)>> {
+    let (mut j, mut out) = (from, Vec::new());
     loop {
-        if j >= to || !matches!(s.tok(j), Some(Tok::Var(n)) if relation(n)) {
-            return None;
-        }
+        let mut part = match s.tok(j).filter(|_| j < to)? {
+            Tok::Var(n) if relation(n) => vec![(n.clone(), false)],
+            Tok::LParen => {
+                let end = s.close(j).filter(|e| *e < to)?;
+                let inner = chain(s, j + 1, end, relation)?;
+                j = end;
+                inner
+            }
+            _ => return None,
+        };
         j += 1;
         if j < to && s.tok(j) == Some(&Tok::Caret) {
             if !minus_one(s, j) {
                 return None;
             }
-            reversed = true;
+            part.reverse();
+            part.iter_mut().for_each(|p| p.1 = !p.1);
             j += 5;
         }
-        parts += 1;
+        out.extend(part);
         if j == to {
-            return Some((parts, reversed));
+            return Some(out);
         }
         if s.tok(j) != Some(&Tok::Compose) {
             return None;
         }
         j += 1;
     }
+}
+
+/// [`chain`] の文
+fn linked(parts: &[(String, bool)]) -> String {
+    parts.iter().map(|(n, back)| format!("{}{}", written(n), if *back { "^(-1)" } else { "" })).collect::<Vec<_>>().join("∘")
+}
+
+/// 名前 1 つだけか
+fn plain(parts: &[(String, bool)]) -> bool {
+    matches!(parts, [(_, false)])
 }
 
 /// 関係の合成・逆の関係の組の個数 $\lvert S\circ R\rvert$・$\lvert R^{-1}\rvert$・$\#(S\circ R)$（S・R は集合の行）: 絶対値の中を、点の集合の形に
@@ -169,36 +191,32 @@ fn composed_count(line: &str, sheet: &Sheet) -> Option<String> {
             continue;
         }
         let end = s.close(k + 1)?;
-        if !chain(&s, k + 2, end, &|n| relation(n, line, sheet)).is_some_and(|(n, reversed)| n > 1 || reversed) {
-            continue;
-        }
+        let Some(parts) = chain(&s, k + 2, end, &|n| relation(n, line, sheet)).filter(|p| !plain(p)) else { continue };
         out.push_str(&s.chars(from, s.end(k + 1)));
-        out.push_str(&format!("⦃(x,y)∣(x,y)∈{}⦄", s.chars(s.start(k + 2), s.end(end - 1)).trim()));
+        out.push_str(&format!("⦃(x,y)∣(x,y)∈{}⦄", linked(&parts)));
         from = s.start(end);
     }
     (from > 0).then(|| out + &s.chars(from, s.len()))
 }
 
-/// 関係どうしの等しさ $R\circ R=R$（推移的で反射的）・$R=R^{-1}$（対称）: 片方を点の集合の形にして、集合の等式の道へ
+/// 関係どうしの等しさ $R\circ R=R$（推移的で反射的）・$R=R^{-1}$（対称）・$(S\circ R)^{-1}=R^{-1}\circ S^{-1}$ と、その反対 ≠:
+/// 片方を点の集合の形にして、集合の等式の道へ
 fn same_relation(line: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(line)?;
-    let at = (0..s.len_tokens()).find(|&k| s.tok(k) == Some(&Tok::Rel(crate::parser::Rel::Eq)) && s.around(k).is_empty())?;
-    let known = |n: &str| relation(n, line, sheet);
-    // 括弧でくくった (R∘R)
-    let side = |mut a: usize, mut b: usize| {
-        while a + 2 < b && s.tok(a) == Some(&Tok::LParen) && s.close(a) == Some(b - 1) {
-            (a, b) = (a + 1, b - 1);
-        }
-        chain(&s, a, b, &known).map(|c| (c, s.chars(s.start(a), s.end(b - 1)).trim().to_string()))
+    let sign = |k: usize| match s.tok(k) {
+        Some(Tok::Rel(crate::parser::Rel::Eq)) => Some('='),
+        Some(_) if s.chars(s.start(k), s.end(k)) == "≠" => Some('≠'),
+        _ => None,
     };
-    let (l, r) = (side(0, at)?, side(at + 1, s.len_tokens())?);
-    let plain = |c: &(usize, bool)| *c == (1, false);
-    if plain(&l.0) && plain(&r.0) {
+    let (at, sign) = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty()).find_map(|k| Some((k, sign(k)?)))?;
+    let known = |n: &str| relation(n, line, sheet);
+    let (l, r) = (chain(&s, 0, at, &known)?, chain(&s, at + 1, s.len_tokens(), &known)?);
+    if plain(&l) && plain(&r) {
         return None;
     }
     // 名前だけの側を右に（左に置くと、その名前の定義に見える）
-    let (first, second) = if plain(&l.0) { (r.1, l.1) } else { (l.1, r.1) };
-    Some(format!("{first}=⦃(x,y)∣(x,y)∈{second}⦄"))
+    let (first, second) = if plain(&l) { (r, l) } else { (l, r) };
+    Some(format!("{}{sign}⦃(x,y)∣(x,y)∈{}⦄", linked(&first), linked(&second)))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
@@ -208,7 +226,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
             return Ok(Some(new));
         }
     }
-    if line.contains('=') && (line.contains('∘') || line.contains("^(-1)")) {
+    if line.contains(['=', '≠']) && (line.contains('∘') || line.contains("^(-1)")) {
         if let Some(new) = same_relation(line, sheet) {
             super::carry(line, &new);
             return Ok(Some(new));
@@ -234,7 +252,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         let Some(map) = map_of(name, sheet).filter(|_| set_like(&inside)) else { continue };
         let around = s.around(k);
         let before = |j: usize| j.checked_sub(1).and_then(|j| s.tok(j));
-        let summed = before(k) == Some(&Tok::Sym('∈')) && around.first().is_some_and(|o| matches!(before(*o), Some(Tok::Op(o)) if o == "sumset" || o == "prodset"));
+        // x∈g^(-1)(…)・x∈X∩g^(-1)(…)
+        let summed = matches!(before(k), Some(Tok::Sym('∈' | '∩' | '∪' | '∖'))) && around.first().is_some_and(|o| matches!(before(*o), Some(Tok::Op(o)) if o == "sumset" || o == "prodset"));
         let counted = defines && around.first().is_some_and(|o| matches!(before(*o), Some(Tok::Func(Func::Abs))) || matches!(before(*o), Some(Tok::Var(n)) if n == "count"));
         if !(summed || counted || map.arrow && s.tok(open) == Some(&Tok::LParen)) {
             continue;
