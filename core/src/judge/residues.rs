@@ -19,7 +19,7 @@ const MOST: i128 = 500_000;
 
 /// 分数（分母は正。途中が i128 に入らなければ None）
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Q(i128, i128);
+pub(super) struct Q(pub i128, pub i128);
 
 fn gcd(a: i128, b: i128) -> i128 {
     let (mut a, mut b) = (a.abs(), b.abs());
@@ -30,7 +30,7 @@ fn gcd(a: i128, b: i128) -> i128 {
 }
 
 impl Q {
-    fn new(a: i128, b: i128) -> Option<Q> {
+    pub(super) fn new(a: i128, b: i128) -> Option<Q> {
         if b == 0 {
             return None;
         }
@@ -38,7 +38,7 @@ impl Q {
         Some(Q(a / g, b / g))
     }
 
-    fn add(self, o: Q) -> Option<Q> {
+    pub(super) fn add(self, o: Q) -> Option<Q> {
         Q::new(self.0.checked_mul(o.1)?.checked_add(o.0.checked_mul(self.1)?)?, self.1.checked_mul(o.1)?)
     }
 
@@ -46,7 +46,7 @@ impl Q {
         Q(-self.0, self.1)
     }
 
-    fn mul(self, o: Q) -> Option<Q> {
+    pub(super) fn mul(self, o: Q) -> Option<Q> {
         Q::new(self.0.checked_mul(o.0)?, self.1.checked_mul(o.1)?)
     }
 
@@ -55,7 +55,7 @@ impl Q {
         Some(Q(self.0.checked_pow(k)?, self.1.checked_pow(k)?))
     }
 
-    fn whole(self) -> Option<i128> {
+    pub(super) fn whole(self) -> Option<i128> {
         (self.1 == 1).then_some(self.0)
     }
 }
@@ -105,14 +105,24 @@ struct Tail {
     period: i128,
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     name: &'a str,
     params: &'a Params,
     /// 向き（−1 なら n = −k と置いて、k の大きい所を見る）
     way: i128,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    /// 動く文字の無い読み（文字の値は、全部 `params` に）
+    pub(super) fn fixed(params: &'a Params) -> Reader<'a> {
+        Reader { name: "", params, way: 1 }
+    }
+
+    /// 数とスライダーだけの式の値
+    pub(super) fn constant(e: &Expr, params: &Params) -> Option<Q> {
+        Reader { name: "", params, way: 1 }.value(e, 0)
+    }
+
     /// 数の式（文字は n とスライダー）の、番号 n での正確な値
     fn value(&self, e: &Expr, n: i128) -> Option<Q> {
         Some(match e {
@@ -353,7 +363,7 @@ impl Reader<'_> {
     }
 
     /// 番号 n での真偽（正確に）
-    fn holds(&self, f: &Formula, n: i128) -> Option<bool> {
+    pub(super) fn holds(&self, f: &Formula, n: i128) -> Option<bool> {
         let cmp = |a: &Expr, r: Rel, b: &Expr| {
             let d = self.value(a, n)?.add(self.value(b, n)?.neg())?.0;
             Some(match r {
@@ -425,7 +435,7 @@ impl Tail {
 }
 
 /// 数の字句の正確な値（整数と、短い小数だけ）
-fn number(v: f64) -> Option<Q> {
+pub(super) fn number(v: f64) -> Option<Q> {
     if !v.is_finite() || v.abs() >= 9e15 {
         return None;
     }

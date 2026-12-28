@@ -1,0 +1,64 @@
+## 法の違う類
+T \forall k\in\mathbb Z,\ [k]_{12}=[0]_{12}\Rightarrow[k]_3=[0]_3
+F \forall k\in\mathbb Z,\ [k]_3=[0]_3\Rightarrow[k]_{12}=[0]_{12}
+T \forall x,y\in\mathbb Z,\ ([x]_2=[y]_2\land[x]_3=[y]_3)\Rightarrow[x]_6=[y]_6
+F \forall x,y\in\mathbb Z,\ ([x]_2=[y]_2\land[x]_4=[y]_4)\Rightarrow[x]_8=[y]_8
+T \forall p,q\in\mathbb Z,\ [p]_9\ne[q]_9\Rightarrow[p]_{18}\ne[q]_{18}
+F \forall p,q\in\mathbb Z,\ [p]_{18}\ne[q]_{18}\Rightarrow[p]_9\ne[q]_9
+## 差が整数
+T \forall u,v\in\mathbb R,\ u-v\in\mathbb Z\Rightarrow3u-3v\in\mathbb Z
+F \forall u,v\in\mathbb R,\ 3u-3v\in\mathbb Z\Rightarrow u-v\in\mathbb Z
+T \forall x,y,u,v\in\mathbb R,\ (x-u\in\mathbb Z\land y-v\in\mathbb Z)\Rightarrow(2x+y)-(2u+v)\in\mathbb Z
+F \forall x,y,u,v\in\mathbb R,\ (x-u\in\mathbb Z\land y-v\in\mathbb Z)\Rightarrow\frac{x+y}2-\frac{u+v}2\in\mathbb Z
+T \forall x,y\in\mathbb R,\ (x+y\in\mathbb Z\land x-y\in\mathbb Z)\Rightarrow2x\in\mathbb Z
+F \forall x,y\in\mathbb R,\ (x+y\in\mathbb Z\land x-y\in\mathbb Z)\Rightarrow x\in\mathbb Z
+## 位数
+T \exists m\in\mathbb N,\ 10^m\cdot\frac7{40}\in\mathbb Z
+F \exists m\in\mathbb N,\ 10^m\cdot\frac7{30}\in\mathbb Z
+T \forall m\in\mathbb N,\ \frac{5m}{9}\in\mathbb Z\Leftrightarrow m\equiv0\pmod9
+F \forall m\in\mathbb N,\ \frac{6m}{9}\in\mathbb Z\Leftrightarrow m\equiv0\pmod9
+T \forall m\in\mathbb Z,\ (\frac m2\in\mathbb Z\land\frac m3\in\mathbb Z)\Leftrightarrow\frac m6\in\mathbb Z
+F \forall m\in\mathbb Z,\ (\frac m2\in\mathbb Z\land\frac m4\in\mathbb Z)\Leftrightarrow\frac m8\in\mathbb Z
+F \exists k\in\mathbb Z,\ k\ne0\land k\sqrt3\in\mathbb Z
+T \exists k\in\mathbb Z,\ k\ne0\land k\sqrt4\in\mathbb Z
+F \exists k\in\mathbb N,\ k\pi+\frac12\in\mathbb Z
+T \forall k\in\mathbb Z,\ k\pi\in\mathbb Z\Rightarrow k=0
+F \forall k\in\mathbb Z,\ \frac{k}{5}\in\mathbb Z\Rightarrow k=0
+T \forall q\in\mathbb Q\ \exists m\in\mathbb N,\ mq\in\mathbb Z
+T \forall x\in\mathbb Q\ \exists n\in\mathbb Z,\ n>0\land3nx\in\mathbb Z
+F \forall t\in\mathbb R\ \exists m\in\mathbb N,\ mt\in\mathbb Z
+## 2 つの番号
+T \forall m,n\in\mathbb Z,\ \frac{m-n}6\in\mathbb Z\Rightarrow\frac{m^2-n^2}{12}\in\mathbb Z\lor\frac{m^2-n^2}6\in\mathbb Z
+T \forall m,n\in\mathbb Z,\ \frac{m-n}6\in\mathbb Z\Rightarrow\frac{m^2-n^2}{12}\in\mathbb Z
+F \forall m,n\in\mathbb Z,\ \frac{m-n}6\in\mathbb Z\Rightarrow\frac{m^2-n^2}{24}\in\mathbb Z
+T \forall m,n\in\mathbb Z,\ \frac{m-n}4\in\mathbb Z\Rightarrow\frac{m^2-n^2}8\in\mathbb Z
+F \forall m,n\in\mathbb Z,\ \frac{m-n}4\in\mathbb Z\Rightarrow\frac{m^2-n^2}{16}\in\mathbb Z
+T \forall s,t\in\mathbb Z,\ s\sqrt2+t\in\mathbb Z\Rightarrow s=0
+F \forall s,t\in\mathbb Z,\ s\sqrt2+t\in\mathbb Z\Rightarrow t=0
+## 比・倍
+T \exists\lambda\in\mathbb C,\ (2i,4)=\lambda(i,2)
+F \exists\lambda\in\mathbb C,\ (2i,4)=\lambda(1,2)
+F \exists\lambda\in\mathbb C\setminus\{0\},\ (0,0)=\lambda(1,2)
+T \exists\lambda\in\mathbb C,\ (0,0)=\lambda(1,2)
+T \exists c\in\mathbb C\setminus\{0\},\ (1+i,2)=c(1,1-i)
+F \exists c\in\mathbb C\setminus\{0\},\ (1+i,2)=c(1,1+i)
+T \exists c\in\mathbb C^\times,\ c(1,i,-1)=(i,-1,-i)
+F \exists c\in\mathbb C^\times,\ c(1,i,-1)=(i,-1,i)
+T \exists k\in\mathbb Z,\ -4=(1+i)^k
+F \exists k\in\mathbb Z,\ 4=(1+i)^k
+T \exists n\in\mathbb Z,\ \frac i2=(2i)^n\cdot(-1)
+F \exists n\in\mathbb Z,\ \frac12=(2i)^n
+T \exists n\in\mathbb Z,\ -3=i^n\cdot3
+F \exists n\in\mathbb Z,\ 3i=(-1)^n\cdot3
+## 個数
+T |\{\frac{2n}5-\lfloor\frac{2n}5\rfloor\mid n\in\mathbb Z\}|=5
+F |\{\frac{2n}5-\lfloor\frac{2n}5\rfloor\mid n\in\mathbb Z\}|=2
+T |\{\frac{n^2}5-\lfloor\frac{n^2}5\rfloor\mid n\in\mathbb N\}|=3
+F |\{\frac{n^2}5-\lfloor\frac{n^2}5\rfloor\mid n\in\mathbb N\}|=5
+F |\{n\sqrt2-\lfloor n\sqrt2\rfloor\mid n\in\mathbb N\}|=5
+## 決めた関係の定義
+T (a,b)\sim(c,d)\iff a+d=b+c ;; \forall a,b\in\mathbb N,\ (a,b)\sim(a,b)
+T (p,q)\sim(r,s)\iff ps=qr ;; \forall p,r\in\mathbb Z\ \forall q,s\in\mathbb N,\ (p,q)\sim(r,s)\Rightarrow(r,s)\sim(p,q)
+F (p,q)\sim(r,s)\iff ps=qr ;; \forall p,r\in\mathbb Z\ \forall q,s\in\mathbb N,\ (p,q)\sim(r,s)\Rightarrow(p+1,q)\sim(r+1,s)
+F \forall p,q,r,s,a,b\in\mathbb N,\ ps=qr\Rightarrow(p+a)(s+b)=(q+b)(r+a)
+T \forall p,q,r,s,a,b\in\mathbb N,\ ps=qr\Rightarrow(pa)(sb)=(qb)(ra)

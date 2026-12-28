@@ -375,7 +375,7 @@ fn maps(page: &Page) -> Vec<map::MapText> {
 
 /// 商の行がありそうか（字の並びだけ。全部の行で呼ばれる）
 fn maybe(line: &str) -> bool {
-    line.contains(['[', 'ℂ', '≅']) || line.contains('×') && line.contains('/') && line.contains('∼') || line.contains("{gen}_(ℤ)(") || ["@gauss(", "@class(", "@quotmap(", "@dot(", "@gen(", "@zspan(", "^(×)", "/(±1)", "/⦃±1⦄", "(ℝ^(2))/", "ℝ^(2)/"].iter().any(|w| line.contains(w))
+    line.contains(['[', 'ℂ', '≅']) || line.contains('×') && line.contains('/') && line.contains('∼') || line.contains("{gen}_(ℤ)(") || line.contains("abs(") && line.contains('⦃') && (line.contains("floor(") || line.contains(",1)")) || ["@gauss(", "@class(", "@quotmap(", "@dot(", "@gen(", "@zspan(", "^(×)", "/(±1)", "/⦃±1⦄", "(ℝ^(2))/", "ℝ^(2)/"].iter().any(|w| line.contains(w))
 }
 
 fn row_of<'a>(source: &'a str, params: &'a Params, space: &'a crate::equation::Space, settings: &'a Settings) -> Row<'a> {

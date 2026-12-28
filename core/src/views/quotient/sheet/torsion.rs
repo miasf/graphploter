@@ -71,6 +71,8 @@ fn known(text: &str, page: &Page) -> bool {
 
 /// `judged`: 群で割った商の類どうしの等しさにも、真偽で答える（写像の値 `f([3])=[1]` を書き直した行）
 pub(super) fn read(line: &str, page: &Page, judged: bool) -> Result<Option<Answer>, String> {
+    let whole = fractions(line);
+    let line = whole.as_deref().unwrap_or(line);
     if line.contains("⦃") {
         if let Some(a) = sets(line, page)? {
             return Ok(Some(a));
@@ -109,11 +111,54 @@ fn residues(line: &str, page: &Page) -> Option<Answer> {
     let all = classes(line);
     let spaces = all.iter().map(|c| c.space.as_ref().and_then(|_| home(c, page))).collect::<Option<Vec<_>>>()?;
     let first = spaces.first().filter(|s| s.residues())?;
+    if spaces.iter().all(Space::residues) && spaces.iter().any(|s| s.label() != first.label()) {
+        return apart(line, &all, &spaces);
+    }
     if spaces.iter().any(|s| s.label() != first.label()) || !line.contains(['∀', '∃', '∧', '∨', '⇒', '¬', '@']) {
         return None;
     }
     let t = replaced(line, &all, |c| format!(" @gauss({}) ", c.inner));
     Some(Answer::Text(format!("{}\u{1}{}", t.trim(), first.text), vec![format!("[ ] は、{} の類です", first.label())]))
+}
+
+/// 法の違う類の入った文 $[a]_6=[b]_6\Rightarrow[a]_4=[b]_4$ は、類の等式を 1 つずつ余りの条件に
+fn apart(line: &str, all: &[Class], spaces: &[Space]) -> Option<Answer> {
+    let (mut out, mut from) = (String::new(), 0);
+    for (p, s) in all.chunks(2).zip(spaces.chunks(2)) {
+        let ([a, b], [s, t]) = (p, s) else { return None };
+        let sign = line[a.to..b.from].trim();
+        // 前後に足し算などが続く類は、ここでは読まない
+        let edge = |t: &str| t.trim().is_empty() || t.trim_end().ends_with(['⇒', '⇔', '∧', '∨', '¬', '(', ')']);
+        let after = line[b.to..].trim_start();
+        let ends = after.is_empty() || after.starts_with(['⇒', '⇔', '∧', '∨', ')']);
+        if s.label() != t.label() || !matches!(sign, "=" | "≠") || !edge(&line[from..a.from]) || !ends {
+            return None;
+        }
+        let n = s.text.trim_start_matches("ℤ/").trim_end_matches('ℤ');
+        out.push_str(&format!("{}mod(({})-({}),{n}){sign}0", &line[from..a.from], a.inner, b.inner));
+        from = b.to;
+    }
+    Some(Answer::Text(out + &line[from..], vec!["[a]ₙ = [b]ₙ は、a − b が n で割り切れることです".into()]))
+}
+
+/// 小数部分の集合 $|\{\frac{3n}7-\lfloor\frac{3n}7\rfloor\mid n\in\mathbb N\}|$ の個数は、$\mathbb R/\mathbb Z$ の類の個数
+fn fractions(line: &str) -> Option<String> {
+    let open = line.find('⦃')?;
+    let end = open + matching(&line[open..])?;
+    if !line[..open].trim_end().ends_with("abs(") {
+        return None;
+    }
+    let (head, cond) = line[open + '⦃'.len_utf8()..end].split_once('∣')?;
+    let tight: String = head.split_whitespace().collect();
+    let inner = match tight.strip_prefix("mod(").and_then(|t| t.strip_suffix(",1)")) {
+        Some(t) => t.to_string(),
+        None => {
+            let (a, b) = tight.split_once("-floor(")?;
+            let b = b.strip_suffix(')')?;
+            (super::space::peel(a) == super::space::peel(b)).then(|| b.to_string())?
+        }
+    };
+    Some(format!("{}⦃[{inner}]_(ℝ/ℤ)∣{cond}{}", &line[..open], &line[end..]))
 }
 
 /// 剰余の類の逆元 `[2]_(7)^(-1)`・`[2]^(-1)`（一覧の商が ℤ/7ℤ だけのとき）を、逆元の代表に

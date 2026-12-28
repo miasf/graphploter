@@ -29,6 +29,7 @@ mod near;
 mod sandwich;
 mod simplify;
 mod waves;
+pub(crate) mod whole;
 
 pub(crate) use build::{put_set, POWER_SET};
 
@@ -334,6 +335,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                 // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
                 None => multiples::decide(f, params)
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    // 商・位数の定義のままの文（E ∈ ℤ・1 次式の整数倍の和）
+                    .or_else(|| crate::expand::isolated(|| whole::decide(f, params)))
                     .or(ahead)
                     .unwrap_or(found.answer),
             },
