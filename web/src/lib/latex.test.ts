@@ -70,6 +70,11 @@ const cases: [string, string][] = [
   [String.raw`\partial_x f`, '@diff(x) f'],
   [String.raw`\partial_x^2u(x,t)`, '@diff(x,2) u(x,t)'],
   [String.raw`\partial_{x}^{2}f`, '@diff(x,2) f'],
+  // 点での極限の主張 f(x) → L (x → a)
+  [String.raw`f(x)\to1\ (x\to0)`, '@lim(x,0) (f(x))=1'],
+  [String.raw`f(x)\to\infty\text{ as }x\to0^+`, '@lim(x,0,1) (f(x))=∞'],
+  [String.raw`\frac{xy}{x^2+y^2}\to0\ ((x,y)\to(0,0))`, '@mlim((x,y),(0,0)) (((xy)/(x^(2)+y^(2))))=0'],
+  [String.raw`a_n\to0\ (n\to\infty)`, '@tends((a_(n)),(0))'],
   [String.raw`\overline{A\cup B}`, '@cl(A∪B)'],
   [String.raw`\overline{\partial A}`, '@cl(∂A)'],
   [String.raw`\overline{A^{\circ}}`, 'conj(A^(°))'],

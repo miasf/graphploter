@@ -2329,6 +2329,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **成分で決めた行列の大きさ**: $T_{ij}=u_iv_j$（点 $u$・$v$ の成分の数）・$H_{ij}=\partial_i\partial_jf(0,0)$（$f$ の引数の数）は、番号の範囲を書かなくてよい
   - **条件付き確率** $P(A\mid B)$（$A$・$B$ が集合の行）: $\frac{P(A\cap B)}{P(B)}$。$P$ を決めていなければ、どの元も同じ確からしさ $\frac{|A\cap B|}{|B|}$（注に書く）。回転数は $\operatorname{ind}(c,0)$ とも書ける
   - **番号の付いた作用素** $(T_af)(x)=f(x-a)$・$(D_rf)(x)=f(rx)$: $(T_1f)(3)$・$T_2\sin$（グラフ）・$(T_1(T_2f))(x)=(T_3f)(x)$（どの $x$ でも成り立つか）。番号の無い $(Tf)(x)=\dots$ と同じ使い方
+  - **関数の空間** $f\in C(\mathbb R)$・$f\in C^1([0,1])$・$f\in C^\infty(\mathbb R)$・$f\notin C^2(\mathbb R)$: なめらかでなくなりうる点（絶対値・分母・根号の中が 0 の点、場合分けの境など）を全部求めて、左右の極限を比べる。閉じた端は片側から。全部は求められないときは「決められません」と言う。$f\in L^2(\mathbb R)$・$f\in L^\infty((0,1))$ は、定義の $\int\lvert f\rvert^p<\infty$・$\sup\lvert f\rvert<\infty$ に直す
+  - **点での極限** $f(x)\to1\quad(x\to0)$・$\frac{xy}{x^2+y^2}\to0\quad((x,y)\to(0,0))$ は $\lim$ の等式と同じ。数列は $a_n\to0$
+  - **名前を付けた環・群** $R=\mathbb Z$・$I=4\mathbb Z$ の $R/I$・$R^\times$・$a\sim b\iff a-b\in I$、$G=\mathbb Z/6\mathbb Z$ の $\{H\subseteq G\mid\dots\}$・$\ker f$。$X=\{a,b,c\}$ と $T=\{\varnothing,\{a\},X\}$ を並べれば、$\overline A$ は $T$ の中の閉包
+  - **減衰する振動の符号** $\forall t\in\mathbb R,\ E^{\prime}(t)\le0$（$E=\frac{u^{\prime2}}2+u^2$、$u=e^{-t}\sin t$ など）: $e^{\alpha t}(a+b\cos\omega t+c\sin\omega t)$ の和に正確に開き、平均と振幅を比べて決める
   - **積分方程式** $u(t)=1+\int_0^tu(s)^2ds$・$u(t)=t-\int_0^t(t-s)u(s)\,ds$（上の端が $t$ のもの）: 微分した方程式と、始まりの点での値に直して解く。図と、ほかの行の $u(1/2)=2$ は、微分方程式の行と同じ。$\int_0^1$ のように両端が数の方程式はまだ解かない
   - **各点での極限** $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=0$（級数も）: $x$ の範囲ごとの値と $X$ を比べ、偽なら反例の点を出す。$x^n\to0$ は $[0,1)$ で真、$[0,1]$ では「反例: $x=1$」（`core/src/limits_state/pointwise.rs`）
   - **部分和の極限** $\lim_{N\to\infty}S(N,x)$（$S(N,x)=\sum_{n=1}^N\frac{x^n}n$）は、無限級数の和の定義どおりに読む（`endless_sums`）

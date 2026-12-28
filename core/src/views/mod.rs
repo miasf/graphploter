@@ -56,6 +56,7 @@ pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
 pub(crate) mod coordinate_functions;
+pub(crate) mod function_spaces;
 pub(crate) mod columns;
 pub(crate) mod condition_maps;
 pub(crate) mod convergence;
@@ -295,6 +296,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("principal", scatter::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
+    // 関数の空間に入るか f ∈ C^1([0,1])・f ∈ L^2(ℝ)。∈ と C・L の無い行はすぐ帰る
+    ("function_spaces", function_spaces::row),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）
     ("condition_maps", condition_maps::row),
     // 閉じた形式・完全な形式・H^k_dR（文書 39 の WF8）。言葉か ∃・ker・im の無い行はすぐ帰る

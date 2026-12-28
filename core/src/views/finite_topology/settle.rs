@@ -209,7 +209,7 @@ impl Page {
             }
         }
         let Some((first, space)) = near.first() else { return Ok(None) };
-        told.used.extend(spaces.iter().map(|p| p.key()));
+        told.used.extend(spaces.iter().map(|p| p.key()).chain(spaces.iter().flat_map(|p| [&p.first, &p.second]).filter_map(|n| name_of(n))));
         // 文字の元は、ℝ の中では読めない
         let letters = space.names.iter().any(|n| n.contains(char::is_alphabetic));
         let line = *self.line_sets.get_or_init(|| self.lines.iter().any(|l| crate::expand::is_set_name(&l.0) && value_of(&l.0).is_ok_and(|s| matches!(s, Set::Region(_)))));

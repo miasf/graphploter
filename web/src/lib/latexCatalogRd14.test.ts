@@ -91,7 +91,7 @@ for (const [bb, bf] of [
 // 誤りの文（読み取りの誤りではなく、意味の誤り）
 check('∀ の部分集合', message(String.raw`\forall C \subset P \, (\text{chain}), \; \exists u \in P \implies \exists m \in P`), '部分集合を動く ∀・∃ は確かめられません')
 // \lim の外の → で、左に n が無いもの（写像の矢印など）は今のまま読めない
-check('x → 1', message(String.raw`x\to1`), '\\to はまだ使えません')
+check('x → 1', message(String.raw`x\to1`), '→ の後ろに、何がどこへ近づくときかを書いてください（例: f(x) \\to 1 \\quad (x \\to 0)）')
 // \square は読まない（グラフの直積の記号でもある）
 check('□', message(String.raw`\square u`) !== null, true)
 

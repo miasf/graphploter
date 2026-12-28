@@ -175,6 +175,43 @@ impl<'a> World<'a> {
         }
     }
 
+    /// 部分集合の集合 $\{H\subseteq G\mid0\in H,\dots\}$ と、集合を並べた $\{\varnothing,\{0\},G\}$
+    fn family(&mut self, text: &str) -> Result<Option<String>, String> {
+        let Some(inner) = braced(bare(text)) else { return Ok(None) };
+        if let [head, cond] = split(inner, |c| c == '∣').as_slice() {
+            let at = outside(head, |c| RELATIONS.contains(&c));
+            let [(k, sign @ ('⊆' | '⊂' | '⊊'))] = at.as_slice() else { return Ok(None) };
+            let (h, over) = (head[..*k].trim(), &head[k + sign.len_utf8()..]);
+            let Some(c) = self.set(over, &Vec::new())?.filter(|_| h.chars().count() == 1) else { return Ok(None) };
+            // 条件の中の H は、類の集合
+            self.names.insert(0, (h.into(), Classes { n: c.n, text: h.into() }));
+            let cond = self.statement(cond, &Vec::new());
+            self.names.remove(0);
+            self.used.retain(|u| u != h);
+            return Ok(Some(format!("⦃{h}{sign}{}∣{}⦄", c.text, cond?)));
+        }
+        let items = split(inner, |c| c == ',');
+        if inner.contains('∣') || !items.iter().any(|i| self.names.iter().any(|n| n.0 == i.trim())) {
+            return Ok(None);
+        }
+        let texts = items.iter().map(|i| Ok(self.set(i, &Vec::new())?.map_or_else(|| i.trim().to_string(), |c| c.text)));
+        Ok(Some(format!("⦃{}⦄", texts.collect::<Result<Vec<_>, String>>()?.join(","))))
+    }
+
+    /// 剰余の群の写像 `f(x)=x%%3` の核 `@ker f`（群の行が 1 つだけのとき）
+    fn kernel(&mut self, text: &str) -> Option<String> {
+        let f = text.trim().strip_prefix("@ker")?.trim();
+        let map = self.sheet.lines.iter().find_map(|l| {
+            let (name, args) = crate::parser::definition_head(l)?;
+            let (_, right) = l.split_once('=')?;
+            (name == f && args.len() == 1 && (right.contains("%%") || right.contains("mod("))).then_some(())
+        });
+        let groups: Vec<&str> = self.sheet.lines.iter().filter_map(|l| definition(l)).filter(|d| quotient(d.1).is_some()).map(|d| d.0).collect();
+        let (Some(()), [g]) = (map, groups.as_slice()) else { return None };
+        let c = self.set(g, &Vec::new()).ok()??;
+        Some(format!("⦃x∣(x∈{})∧({f}(x)=0)⦄", c.text))
+    }
+
     /// 並べた集合 `⦃[0],2⦄` の元を、代表元に
     fn listed(&mut self, text: &str, n: &str) -> Result<String, String> {
         let Some(inner) = braced(bare(text)).filter(|i| !i.contains('∣')) else { return Ok(text.trim().into()) };
@@ -364,7 +401,17 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let Some(mut w) = World::read(sheet) else { return Ok(None) };
     let env = Vec::new();
-    let new = if outside(body, |c| RELATIONS.contains(&c) || LOGIC.contains(&c)).is_empty() && !body.starts_with("@forall") && !body.starts_with("@exists") && !body.starts_with("@unique") {
+    // 集合を返す関数 P(a,U)=⦃x∣x∈G,…⦄
+    let maker = line.split_once('=').filter(|(h, b)| b.trim_start().starts_with('⦃') && braced(b.trim()).is_some_and(|i| i.contains('∣')) && crate::parser::definition_head(&format!("{h}=0")).is_some_and(|d| !d.1.is_empty()));
+    let (name, body) = match (name, maker) {
+        (None, Some((h, b))) => (Some(h.trim()), b.trim()),
+        _ => (name, body),
+    };
+    let new = if let Some(t) = w.family(body)? {
+        t
+    } else if let Some(t) = w.kernel(body) {
+        t
+    } else if outside(body, |c| RELATIONS.contains(&c) || LOGIC.contains(&c)).is_empty() && !body.starts_with("@forall") && !body.starts_with("@exists") && !body.starts_with("@unique") {
         match w.set(body, &env)? {
             Some(c) => c.text,
             None => w.sized(body, &env)?,

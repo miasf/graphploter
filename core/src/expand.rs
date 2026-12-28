@@ -15513,7 +15513,7 @@ fn branch_derivative(f: &Expr, var: &str, k: usize, at: f64, a: &Expr, params: &
 /// （$\frac{e^x - 1}{x}$ の導関数のように、桁落ちで差が底に向かって縮まない）は、片側ごとに $h = 2^{-k}$ の値を
 /// 4 点ずつ $h \to 0$ へ外挿し（ネヴィル）、続く 3 つの外挿値が相対 10⁻⁶ でそろう所（h の大きい側から初めての区間）を片側の極限とする（#345）。
 /// `near` の極限の誤差の見積もりが大きいときも同じ（外挿で決まらなければ `near` の答えのまま）
-fn point_near(e: &Expr, var: &str, at: f64, params: &Params) -> Option<(num_complex::Complex64, crate::series::Near)> {
+pub(crate) fn point_near(e: &Expr, var: &str, at: f64, params: &Params) -> Option<(num_complex::Complex64, crate::series::Near)> {
     use crate::series::Near;
     use num_complex::Complex64 as C;
     let (value, near) = point_check(e, &[var], &[at], params)?;

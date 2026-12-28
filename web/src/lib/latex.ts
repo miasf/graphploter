@@ -4450,6 +4450,7 @@ class Converter {
         }
       }
     }
+    if (t === '\\to') throw new LatexError('→ の後ろに、何がどこへ近づくときかを書いてください（例: f(x) \\to 1 \\quad (x \\to 0)）')
     throw new LatexError(`${t} はまだ使えません`)
   }
 
@@ -8467,6 +8468,37 @@ function limitClaimRow(latex: string): string | null {
   return claims.join(' ⇔ ')
 }
 
+/**
+ * 点での極限の主張 `f(x)\to L\ (x\to a)`・`f(x)\to L\ \text{as}\ x\to a` → `\lim_{x\to a}\left(f(x)\right)=L`。
+ * 数列の `a_n\to L\ (n\to\infty)` は [`limitClaimOf`] のまま。当てはまらなければ null
+ */
+function pointLimitRow(latex: string): string | null {
+  if ((latex.match(/\\(?:to|rightarrow)(?![A-Za-z])/g) ?? []).length !== 2 || /\\(?:colon|mapsto|lim|iff|Leftrightarrow|sum|prod|int)(?![A-Za-z])|:/.test(latex)) return null
+  const gap = String.raw`(?:\\[,;:! ]|\\quad|\\qquad|~|\s|,)*`
+  const to = String.raw`\\(?:to|rightarrow)(?![A-Za-z])`
+  const one = String.raw`((?:\\left\s*)?\([a-z](?:_\w)?(?:,\s*[a-z](?:_\w)?)+(?:\\right\s*)?\)|[a-z](?:_\w)?|\\[a-z]+)`
+  const near = String.raw`\s*${one}\s*${to}\s*((?:(?!\\to|\\rightarrow).)+?)\s*`
+  const m =
+    new RegExp(`^(.+?)${to}(.+?)${gap}(?:\\\\left\\s*)?\\(${near}(?:\\\\right\\s*)?\\)\\s*$`, 's').exec(latex) ??
+    new RegExp(`^(.+?)${to}(.+?)${gap}\\\\text\\s*\\{\\s*as\\s*\\}${gap}${near}$`, 's').exec(latex)
+  if (!m) return null
+  const [left, right, variable, target] = [m[1], m[2], m[3], m[4]].map((t) => t.trim())
+  const letters = variable.replace(/\\left|\\right|[()\s]/g, '').split(',')
+  if (right === '' || /[=<>]|\\(?:leq?|geq?|in|sim)(?![A-Za-z])/.test(left + right) || !balanced(left) || !balanced(right) || !balanced(target)) return null
+  if (letters.includes('n') && target === '\\infty' || letters.some((v) => !tokenize(left).includes(v[0] === '\\' ? v : v[0]))) return null
+  return `\\lim_{${variable}\\to ${target}}\\left(${left}\\right)=${right}`
+}
+
+/** 丸括弧・波括弧の数が合っているか */
+function balanced(text: string): boolean {
+  let depth = 0
+  for (const c of text) {
+    if ('({'.includes(c)) depth++
+    else if (')}'.includes(c) && --depth < 0) return false
+  }
+  return depth === 0
+}
+
 /** 主張 1 つ（[`limitClaimRow`]）。当てはまらなければ null */
 function limitClaimOf(part: Token[]): string | null {
   let body = part.slice()
@@ -12052,6 +12084,7 @@ function convertLatex(latex: string): string {
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
+  latex = pointLimitRow(latex) ?? latex
   const limitClaim = convergenceRow(latex) ?? limitClaimRow(latex) ?? landauRow(latex)
   if (limitClaim !== null) return limitClaim
   // 商の行 \mathbb{R}^2/\mathbb{Z}^2・類の行 [a]_{\mathbb{R}/\mathbb{Z}}（文書 27 の NQ2）

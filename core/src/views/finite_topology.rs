@@ -370,6 +370,36 @@ pub(crate) fn answered() -> bool {
     WRITTEN.with(|w| !w.borrow().is_empty())
 }
 
+/// 式の一覧に、有限の位相の空間があるか
+pub(crate) fn spoken(lines: &[String]) -> bool {
+    lines.iter().any(|l| pair(l).is_some()) || !implied(lines).is_empty()
+}
+
+/// 空間の行 `(X,T)` が無くても、$T=\{\varnothing,\{0\},X\}$ のように ∅ と台の名前を並べた族は、$X$ の位相。
+/// 文字の元 $X=\{a,b,c\}$ だけ（数の台では、書いていない $\overline A$ は数直線の閉包とも読めるので、空間の行を待つ）
+fn implied(lines: &[String]) -> Vec<Pair> {
+    // 文字か、文字に付けた目印の数
+    let lettered = |t: &str| t.chars().count() == 1 && t.chars().all(|c| c.is_ascii_alphabetic()) || t.parse::<f64>().is_ok_and(crate::generic::atoms::is);
+    let list = |l: &String| -> Option<(String, Vec<String>)> {
+        let (h, r) = l.split_once('=')?;
+        let inner = super::set_of_sets::braced(bare(r))?;
+        (!inner.contains('∣')).then_some(())?;
+        Some((name_of(h)?, split(inner, |c| c == ',').iter().map(|i| i.trim().to_string()).collect()))
+    };
+    let named: Vec<(String, Vec<String>)> = lines.iter().filter_map(list).collect();
+    let mut out: Vec<Pair> = Vec::new();
+    for (t, items) in named.iter().filter(|n| n.1.iter().any(|i| i == "∅")) {
+        let ground = items.iter().find(|i| named.iter().any(|(n, own)| name_of(i).as_ref() == Some(n) && n != t && own.iter().all(|o| lettered(o))));
+        if let Some(x) = ground {
+            let pair = Pair { name: None, first: x.clone(), second: super::written(t) };
+            if !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+    }
+    out
+}
+
 /// 空間の行・写像の行を覚える（代数の段が、構造の行を定義の一覧から外す前に）
 pub(crate) fn remember(lines: &[String]) {
     WRITTEN.with(|w| w.borrow_mut().clear());
@@ -381,6 +411,9 @@ pub(crate) fn remember(lines: &[String]) {
         if let Some(a) = arrow(l).filter(|a| !s.arrows.contains(a)) {
             s.arrows.push(a);
         }
+    }
+    if s.pairs.is_empty() {
+        s.pairs = implied(lines);
     }
     SHEET.with(|x| *x.borrow_mut() = s);
 }

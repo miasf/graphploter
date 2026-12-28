@@ -409,3 +409,52 @@ fn the_energy_of_a_damped_oscillation_decreases() {
         fails(&with(t));
     }
 }
+
+/// 名前を付けた剰余の群を、部分集合の集合・位相・核の台に
+#[test]
+fn a_named_residue_group_is_a_set_of_sets() {
+    let got = read(&["G=ℤ/6ℤ", "⦃H⊆G∣0∈H∧ @forall(x∈H) @forall(y∈H) (x-y)%%6∈H⦄"]);
+    assert!(got.contains("4 個") && got.contains("{0, 2, 4}"), "{got}");
+    let got = read(&["G=ℤ/6ℤ", "⦃H⊆G∣0∈H∧ @forall(x∈H) @forall(y∈H) x-y∈H⦄"]);
+    assert!(got.contains("4 個"), "{got}");
+    let got = read(&["G=ℤ/6ℤ", "f(x)=x%%3", "@ker f"]);
+    assert!(got.contains("0, 3"), "{got}");
+    let topology = ["G=ℤ/2ℤ", "T=(⦃∅,⦃0⦄,G⦄)", "m(x,y)=(x+y)%%2", "P(a,U)=⦃x∣(x∈G)∧(m(a,x)∈U)⦄"];
+    let with = |last: &'static str| topology.iter().copied().chain([last]).collect::<Vec<_>>();
+    holds(&with("P(0,⦃0⦄)∈T"));
+    fails(&with("P(1,⦃0⦄)∈T"));
+}
+
+/// 台と族だけを書いた位相の中の閉包 $\overline A$（空間の行 $(X,T)$ が無くても）
+#[test]
+fn closures_in_a_listed_topology() {
+    let space = ["X=(⦃a,b,c⦄)", "T=(⦃∅,⦃a⦄,⦃a,b⦄,X⦄)", "A=(⦃b⦄)"];
+    let with = |last: &'static str| read(&[space[0], space[1], space[2], last]);
+    for t in ["conj(A)", "@cl(A)"] {
+        assert!(with(t).contains("b, c") && with(t).contains("(X, T)"), "{t}: {}", with(t));
+    }
+    assert!(with("@interior(A)").contains("空集合"), "{}", with("@interior(A)"));
+    assert!(read(&["X=(⦃a,b,c⦄)", "A=(⦃b⦄)", "@cl(A)"]).contains("誤り"));
+    // 族を書いていなければ、数直線の閉包のまま
+    assert!(!read(&["X=(⦃1,2,3⦄)", "A=(⦃2⦄)", "@cl(A)"]).contains("(X, T)"));
+}
+
+/// 名前を付けた数の環 R=ℤ とイデアル I=4ℤ、単元の全部 R^×
+#[test]
+fn named_number_rings() {
+    let ring = ["R=ℤ", "I=4ℤ"];
+    let with = |more: &[&'static str]| ring.iter().copied().chain(more.iter().copied()).collect::<Vec<_>>();
+    let shows = |more: &[&'static str], mark: &str| {
+        let got = read(&with(more));
+        assert!(got.contains(mark), "{more:?}: {got}");
+    };
+    shows(&["R/I"], "4 個の類");
+    shows(&["R^(×)"], "−1, 1");
+    shows(&["⦃a∣(a∈R)∧(@exists(b∈R) ab=1)⦄"], "−1, 1");
+    holds(&with(&["a∼b⇔a-b∈I", "@gauss(3)^(2)= @gauss(1)"]));
+    fails(&with(&["a∼b⇔a-b∈I", "@gauss(2)^(2)= @gauss(2)"]));
+    holds(&["2∈ℝ^(×)"]);
+    fails(&["0∈ℝ^(×)"]);
+    holds(&with(&["8∈I"]));
+    fails(&with(&["6∈I"]));
+}

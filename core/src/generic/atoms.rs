@@ -112,7 +112,7 @@ fn taker(scan: &Scan, k: usize) -> bool {
     match k.checked_sub(1).and_then(|j| scan.tok(j)) {
         // conj(A) は、空間の行 (X,T) があれば閉包（文書 42 の ST6）
         Some(Tok::Func(f)) => matches!(f, crate::functions::Func::Abs | crate::functions::Func::Conj),
-        Some(Tok::Op(o)) => matches!(o.as_str(), "forall" | "exists" | "unique" | "cupof" | "capof" | "bigcup" | "bigcap" | "arrow"),
+        Some(Tok::Op(o)) => matches!(o.as_str(), "forall" | "exists" | "unique" | "cupof" | "capof" | "bigcup" | "bigcap" | "arrow" | "cl" | "interior" | "ext" | "derived"),
         // A_({i,j}) の番号の集合
         Some(Tok::Sub) => false,
         Some(Tok::Var(n)) => n.chars().count() == 1 || n.ends_with("_P") || n == "wp" || n == "count" || n == "Top" || n.starts_with("top") || n.len() == 2 && n.ends_with(|c: char| c.is_ascii_digit()) || TABLES.with(|t| t.borrow().contains(n)),
@@ -433,7 +433,8 @@ fn misused(line: &str, s: &Scan, scans: &[(&str, Scan)]) -> Option<String> {
         // 集合: 数の並びとして受ける所・ずらし
         if let Some((_, a)) = sets.iter().find(|x| x.0 == *v) {
             let sum = |t: Option<&Tok>| matches!(t, Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_)));
-            let closure = k > 1 && s.tok(k - 2) == Some(&Tok::Func(crate::functions::Func::Conj)) && !scans.iter().any(|(l, _)| crate::views::finite_topology::pair(l).is_some());
+            let inside = |t: Option<&Tok>| t == Some(&Tok::Func(crate::functions::Func::Conj)) || matches!(t, Some(Tok::Op(o)) if matches!(o.as_str(), "cl" | "interior" | "ext" | "derived"));
+            let closure = k > 1 && inside(s.tok(k - 2)) && !crate::views::finite_topology::spoken(&scans.iter().map(|(l, _)| l.to_string()).collect::<Vec<_>>());
             let passed = left == Some(&Tok::LParen) && matches!(right, Some(Tok::RParen | Tok::Comma)) && (closure || !taker(s, k - 1));
             let told = matches!(left, Some(Tok::Op(o)) if matches!(o.as_str(), "maxof" | "minof" | "supof" | "infof" | "sum" | "mean"));
             if sum(left) || sum(right) || passed || told {
