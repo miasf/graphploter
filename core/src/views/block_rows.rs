@@ -13,8 +13,8 @@ use crate::eval::Params;
 use crate::expand::block_sizes::System;
 use crate::expand::units::{self, Growth, Shape, Sizes};
 use crate::expand::{isolated, kron_sizes};
-use super::matrix_rows::short;
 use crate::parser::{BinOp, Expr};
+use crate::views::matrix_rows::short;
 
 /// 等式の行をどう続けるか
 pub(crate) enum Step {
@@ -25,8 +25,8 @@ pub(crate) enum Step {
     Done(Result<(), String>),
 }
 
-/// 有限個に限られる分け方を、いくつまで全部調べるか（1 つずつ行列を計算するので）
-const WAYS: usize = 600;
+/// 有限個に限られる分け方の全部で計算する成分の数の目安（時間の守り。120 万で 1 秒ほど）
+const ENTRIES: usize = 1_200_000;
 /// いくらでも大きくできる大きさを組み合わせて調べる数
 const GRID: usize = 256;
 /// ⊗ の中の $I$ を補ったときの文
@@ -129,6 +129,12 @@ impl Found {
     }
 }
 
+/// 全部を調べる分け方の数: 小さい行列ほど多く
+fn ways(sys: &System) -> usize {
+    let n = sys.sums.iter().filter_map(|(t, _)| sys.size(*t)).max().unwrap_or(1);
+    (ENTRIES / (n * n)).max(100)
+}
+
 /// あり得る大きさの全部で比べる。選び方が多すぎれば None
 fn compare(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Option<Found> {
     let look = |systems: Vec<System>| {
@@ -141,7 +147,12 @@ fn compare(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Opti
     let growth = s.growth(l).zip(s.growth(r)).filter(|_| !s.tangled);
     let count = growth.map(|(a, b)| if (a, b) == (Growth::Fixed, Growth::Fixed) { 1 } else { a.terms() + b.terms() });
     let mut found = Found { tried: Tried::default(), proven: true, endless: false };
-    for sys in sys.solutions(WAYS)? {
+    for sys in sys.solutions(ways(sys))? {
+        // 成り立つ例と成り立たない例があれば、残りを調べても答えは同じ
+        if found.tried.yes.is_some() && found.tried.no.is_some() {
+            found.proven = false;
+            break;
+        }
         if sys.open().is_empty() {
             found.tried.join(look(vec![sys]));
             continue;
@@ -445,7 +456,7 @@ pub(crate) fn alone(source: &str, params: &Params) -> Option<Result<(), String>>
         if !drawn {
             // 違う値の出る大きさを、小さいものから
             let mut shown: Vec<(f64, String)> = Vec::new();
-            for q in s.sys.solutions(WAYS).unwrap_or_default().iter().flat_map(|q| grid(q, 3)).take(24) {
+            for q in s.sys.solutions(ways(&s.sys)).unwrap_or_default().iter().flat_map(|q| grid(q, 3)).take(24) {
                 if let Some(v) = value(&q).filter(|v| shown.len() < 4 && shown.iter().all(|(w, _)| w != v)) {
                     shown.push((v, format!("{} {}", say.sizes(&q), short(v))));
                 }

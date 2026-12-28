@@ -218,3 +218,15 @@
 215	I と O	\left(\frac{1}{\sqrt2}\begin{pmatrix}I&I\\I&-I\end{pmatrix}\right)^2=I	真	
 216	クロネッカー	H=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;H\otimes I_2=\begin{pmatrix}I&I\\I&-I\end{pmatrix}	真	
 217	クロネッカー	H=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;H\otimes I=\begin{pmatrix}I&I\\I&-I\end{pmatrix}	真	
+218	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=I_{10}	真	
+219	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=I_{30}	真	
+220	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_{60}	真	
+221	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I_{10}	真	
+222	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I_{20}	真	
+223	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I	真	
+224	I と O	\begin{pmatrix}I&O&O&O&O\\O&I&O&O&O\\O&O&I&O&O\\O&O&O&I&O\\O&O&O&O&I\end{pmatrix}^2=I	真	
+225	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^3=I	真	
+226	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^2=I	偽	
+227	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^{\mathsf T}=\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^2	真	
+228	文字の大きさ	\det\begin{pmatrix}O&I_n&O\\O&O&I_n\\I_n&O&O\end{pmatrix}=1	真	
+229	I と O	\begin{pmatrix}I&O&O\\O&O&O\\O&O&I\end{pmatrix}^2=\begin{pmatrix}I&O&O\\O&O&O\\O&O&I\end{pmatrix}	真	

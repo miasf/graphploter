@@ -215,3 +215,15 @@ A= ⟦1,2;3,4⟧ ; @lpnorm(⟦A,O;O,O⟧,F) = @lpnorm(A,F)
 (((1)/(sqrt(2))) ⟦I,I;I,-I⟧ )^(2)=I
 H= ⟦1,1;1,-1⟧ ; H⊗I_2= ⟦I,I;I,-I⟧
 H= ⟦1,1;1,-1⟧ ; H⊗I= ⟦I,I;I,-I⟧
+⟦I,O,O;O,I,O;O,O,I⟧ =I_10
+⟦I,O,O;O,I,O;O,O,I⟧ =I_30
+⟦I,O;O,I⟧ =I_60
+⟦I,O,O,O;O,I,O,O;O,O,I,O;O,O,O,I⟧ =I_10
+⟦I,O,O,O;O,I,O,O;O,O,I,O;O,O,O,I⟧ =I_20
+⟦I,O,O,O;O,I,O,O;O,O,I,O;O,O,O,I⟧ =I
+⟦I,O,O,O,O;O,I,O,O,O;O,O,I,O,O;O,O,O,I,O;O,O,O,O,I⟧ ^(2)=I
+⟦O,I,O;O,O,I;I,O,O⟧ ^(3)=I
+⟦O,I,O;O,O,I;I,O,O⟧ ^(2)=I
+⟦O,I,O;O,O,I;I,O,O⟧ ^(T)= ⟦O,I,O;O,O,I;I,O,O⟧ ^(2)
+@det ⟦O,I_(n),O;O,O,I_(n);I_(n),O,O⟧ =1
+⟦I,O,O;O,O,O;O,O,I⟧ ^(2)= ⟦I,O,O;O,O,O;O,O,I⟧
