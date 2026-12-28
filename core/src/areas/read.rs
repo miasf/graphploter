@@ -338,7 +338,9 @@ impl<'a> Book<'a> {
                     let given = s.tok(next) == Some(&Tok::LParen);
                     let bare = |t: &str| t.split_whitespace().collect::<String>();
                     let same = given && s.close(next).is_some_and(|c| bare(&text(&s, (next, c + 1))) == bare(&own));
-                    if !vars.is_empty() && (!given || same) {
+                    // 引き戻し ∂_t F^*ω・番号の付いた成分 ∂_i V^j・引数でない文字の微分は、別の読み方
+                    let own_letters = vars.iter().all(|x| d.args.contains(x) || letter(x).is_some_and(|x| d.args.contains(&x)));
+                    if !vars.is_empty() && own_letters && (!given && s.tok(next) != Some(&Tok::Caret) || same) {
                         let close = if given { s.close(next)? + 1 } else { next };
                         // もう括弧で囲んだ形なら、そのまま（何度読んでも同じ文）
                         let done = same && s.tok(j + 1) != Some(&Tok::Sub) && k > 0 && s.tok(k - 1) == Some(&Tok::LParen) && s.close(k - 1) == Some(close);
@@ -945,7 +947,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let named: BTreeMap<String, Vec<String>> = split.iter().filter_map(|l| coefficient(l, &book)).collect();
         // 偏微分だけの行 σ_s は、今までの道が答える
         let alone = |l: &str| Scan::new(l).is_some_and(|s| !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Star | Tok::Plus | Tok::Minus | Tok::Caret | Tok::Sym('∧') | Tok::Rel(_) | Tok::Func(_)) | Some(Tok::Op(_)) if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff"))));
-        for l in lines.iter_mut().filter(|l| !alone(l)) {
+        // 升ごとの和 Σ f(S)‖S_u×S_v‖ΔuΔv の S・S_u は、代表点での値（リーマン和の道が読む）
+        for l in lines.iter_mut().filter(|l| !alone(l) && !l.contains("@lap")) {
             if let Some(t) = called(l, &named) {
                 *l = t;
             }
@@ -1036,9 +1039,23 @@ mod tests {
 
     #[test]
     fn partial_derivatives_of_surfaces() {
-        assert_eq!(opened(&[SIGMA, "abs({sigma}_(s)∧{sigma}_(t))"]), "sqrt(@blade(((@diff(s) {sigma}(s,t))),((@diff(t) {sigma}(s,t))),((@diff(s) {sigma}(s,t))),((@diff(t) {sigma}(s,t)))))");
+        assert_eq!(opened(&[SIGMA, "abs({sigma}_(s)∧{sigma}_(t))"]), "sqrt(@blade(((@diff(s) sigma(s,t))),((@diff(t) sigma(s,t))),((@diff(s) sigma(s,t))),((@diff(t) sigma(s,t)))))");
         assert_eq!(opened(&[SIGMA, "E={sigma}_(s)*{sigma}_(s)", "sqrt(E)"]), "sqrt(E(s,t))");
         assert_eq!(opened(&[SIGMA, "{sigma}_(s)(1,2)∧{sigma}_(t)(1,2)"]), "(@at(@diff(s) (cos(s)),s,1,t,2),@at(@diff(s) (sin(s)),s,1,t,2),@at(@diff(s) (cos(t)),s,1,t,2),@at(@diff(s) (sin(t)),s,1,t,2))∧(@at(@diff(t) (cos(s)),s,1,t,2),@at(@diff(t) (sin(s)),s,1,t,2),@at(@diff(t) (cos(t)),s,1,t,2),@at(@diff(t) (sin(t)),s,1,t,2))");
+    }
+
+    #[test]
+    fn other_uses_of_partial_derivatives() {
+        // 微分形式の引き戻しの流れ・テンソルの成分・リーマン和は、そのまま
+        let flow = "F(x,y)=(x cos t-y sin t,x sin t+y cos t)";
+        for lines in [
+            [flow, "@at(@diff(t) F^(∗) {omega},t,0) =x dx-y dy"],
+            [flow, "@diff(x) F^(∗) {omega}=0"],
+            ["V(r,p)=(r,p)", "@bdiff(i) V^(j)= @diff(i) V^(j)+{Gamma}_(ik)^(j)V^(k)"],
+            ["S(u,v)=(sin u cos v,sin u sin v,cos u)", "@sum(i,1,2) @sum(j,1,3) f(S) @norm(S_(u)×S_(v)) @lap u_(i) @lap v_(j)"],
+        ] {
+            assert_eq!(opened(&lines), lines[1]);
+        }
     }
 
     #[test]

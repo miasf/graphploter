@@ -21,6 +21,8 @@ check('lVert', text(R`\iint_{[0,1]^2}\lVert\sigma_s\wedge\sigma_t\rVert\,ds\,dt`
 check('形式の積分', /\{form\}/.test(text(R`\iint_{D}x\,dy\wedge dz`)), true)
 check('絶対値を掛けた形式', /\{form\}/.test(text(R`\int_D|x|\,dx\wedge dy`)), true)
 check('3 次元のハウスドルフ測度', text(R`\mathcal H^3(K)`), '{volume}(K)')
+check('k 次元の体積', text(R`\operatorname{Vol}_2(P)+\mathrm{vol}_{3}(Q)+\mathrm{Vol}_4(W)`), '{area}(P) + {volume}(Q) + {Vol_4}(W)')
+check('多様体の体積の形式', text(R`\mathrm{vol}_g`), '{vol}_(g)')
 
 const scene = (feature: string, key: string, name: string) => ({ feature, knobs: [{ key, name, value: 0, slider: null }] }) as unknown as SceneData
 check('影の名前', exteriorShadows({ scene: scene('exterior', 'extkeys', 'e₁∧e₂,e₁∧e₃'), view: undefined }), ['e₁∧e₂', 'e₁∧e₃'])

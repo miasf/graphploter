@@ -3602,6 +3602,17 @@ class Converter {
           this.out += ` {vec_${s}} `
           return
         }
+        // k 次元の体積 \operatorname{Vol}_2(P) は、\mathcal H^2(P) と同じ
+        if ((s === 'vol' || s === 'Vol') && this.peek() === '_') {
+          const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+          const digit = sub?.filter((t) => !SPACES.has(t)).join('') ?? ''
+          const args = !sup && /^[2-9]$/.test(digit) ? bracketSpan(this.toks, this.skipSpaces(k), ['(']) : null
+          if (args) {
+            this.i = args.next
+            this.out += ` {${({ 2: 'area', 3: 'volume' } as Record<string, string>)[digit] ?? `Vol_${digit}`}}(${setText(args.inner)}) `
+            return
+          }
+        }
         // 体積の形式 \mathrm{vol}・\mathrm{vol}_g（文書 39 の WF4。集合の体積 \mathrm{vol}(V) は今までどおり）
         if (s === 'vol' && !['(', '\\left'].includes(this.peek() ?? '')) {
           this.out += ' {vol}'

@@ -2476,7 +2476,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       | `\left\|u\wedge v\right\|`・`\lVert u\wedge v\wedge w\rVert`・名前を付けた元の `\left\|W\right\|` | 面積・体積（平行なら 0）。因子を書いていない元は、係数の 2 乗の和の平方根 |
       | `\sqrt{\det\begin{pmatrix}u\cdot u&u\cdot v\\u\cdot v&v\cdot v\end{pmatrix}}`・`\sqrt{\sum_{1\le i<j\le4}(u_iv_j-u_jv_i)^2}` | 定義の式のままでも同じ値 |
       | `\langle u\wedge v,a\wedge b\rangle`・`(u\wedge v)\cdot(a\wedge b)` | 影どうしの積の和（$=\det$ の内積の表。次数が違えば 0） |
-      | `\operatorname{area}(\{su+tv\mid0\le s,t\le1\})`・`\mathcal H^2(P)`・`\operatorname{vol}(\{pa+qb+rc\mid\dots\})` | 3 次元から上の、1 次式で決まる平行体の大きさ。端が 0・1 でなくてよい。三角形・曲がった像は断る（平面の集合の面積は今までどおり） |
+      | `\operatorname{area}(\{su+tv\mid0\le s,t\le1\})`・`\mathcal H^2(P)`・`\operatorname{Vol}_2(P)`・`\operatorname{vol}(\{pa+qb+rc\mid\dots\})` | 3 次元から上の、1 次式で決まる平行体の大きさ。端が 0・1 でなくてよい。三角形・曲がった像は断る（平面の集合の面積は今までどおり） |
       | `\sqrt{\det(A^{\mathsf T}A)}=\sqrt{\sum_S(\det A_S)^2}`・`\sum_{S\subset\{1,2,3,4\},\ \lvert S\rvert=2}`・`\sum_{1\le i<j\le4}(\det A_{ij})^2` | 長方形の行列の倍率と、コーシー–ビネの式。根号の中でも、`\forall A\in M_{4,2}(\mathbb R)` でも |
       | `\forall u,v\in\mathbb R^4,\ \left\|u\wedge v\right\|^2=\left\|u\right\|^2\left\|v\right\|^2-(u\cdot v)^2` | どの 2 本でも成り立つか（成分の文字のまま）。偽なら 2 本の例。動くベクトルの $u_i$ を和の番号で取り出してもよい |
       | `\int_0^{2\pi}\int_0^{2\pi}\left\|\sigma_s\wedge\sigma_t\right\|ds\,dt`・`E=\sigma_s\cdot\sigma_s`（$F$・$G$ も）と `\sqrt{EG-F^2}` | 媒介変数の面の面積。$(\cos s,\sin s,\cos t,\sin t)$ は $4\pi^2$。$E$ は $\sigma$ の引数の関数 $E(s,t)$ と読む |
