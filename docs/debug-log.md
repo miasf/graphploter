@@ -3,6 +3,24 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-28 検算: 積分・極限・級数・微分方程式（担当 qa5）
+
+`core/scripts/check_calculus.py` で行を作り、mpmath・手計算の答えと突き合わせた。テストは `core/tests/calculus_cross_check.rs`。
+始めの版は、種 5 の約 5,500 行で値・真偽の間違いが 112 行、8 秒以内に答えない行が 12 行。直した後は、種 5・7・8 の 16,601 行で間違い 0・25 秒を超える行 0、
+「決められない」が 942 行（5.7%）、答えの LaTeX を台本が読めない（根の和の形など）が 6 行。
+
+- **間違っていた値・真偽**（全部直した）
+  - 遠くで $x^{-p}$（$p<\frac32$）のようにゆっくり小さくなる ∞ までの積分: $\int_1^\infty x^{-6/5}dx$ が 4.9973、発散する $\int_1^\infty x^{-1/3}dx$ が $1.2\times10^{11}$（`quad_tail.rs`）
+  - 1 点・縁で大きくなる中身の領域の積分: 円板の上の $\frac1{\sqrt{1-x^2-y^2}}$ が 6.07（正しくは $2\pi$）、球の上の $\frac1{r^2}$ が 10.6（$4\pi$）、発散する $\frac1{x^2+y^2}$ が 173。
+    誤差の分からない粗い求積の値を、黙って出していた（`region_polar.rs`・`region.rs` の `top`）
+  - 発散する片側極限: $\frac{\sin x-x}{x^4}$ の $0^+$ が、桁落ちで 0（`limit.rs` の `lost_growth`）
+  - 正しい $\forall x\ \sum\frac{(2x)^n}{n!}=e^{2x}$・$\forall a>0\ \lim(1+\frac ax)^x=e^a$ が偽: 近似の数を正確な数として比べていた（`judge/near.rs`）
+- **決まるようになったもの**: $\int\frac{dx}{x\ln^2x}$・$\sum\frac1{k\ln^2k}$・$\zeta(1.01)$・$\sum\frac{(2n)!}{4^n(n!)^2(2n+1)}$・$\lim\frac{n!e^n}{n^n\sqrt n}$・$\sum(1-\cos\frac1n)$・
+  $\int\lvert x\rvert dx$・$\int\frac{xe^x}{(x+1)^2}dx$・$y'=y-y^2,\ y(2)=3$ の特殊解。根が無理数のオイラー型は 3〜5 秒 → すぐ
+- **残したもの**: 直線に沿って大きくなる中身の領域の積分 $\iint\frac{dxdy}{\sqrt{\lvert x-y\rvert}}$（値を出さない）、中身に文字のある広義積分の $\forall$ の主張（決められない）、
+  $\binom{2n}n\sqrt n/4^n$ の厳密値（値は出る）。3 つとも `#[ignore]` のテストにある。$\forall n\ \int_0^\pi\lvert\sin nx\rvert dx=2$ は 15 秒ほどかかって「決められない」
+- **時計で変わるテスト**: `multilimit` の `sampled_ridge_along_a_cubic` は、CPU が混むと時間切れで落ちる（単独では 12 回中 12 回通り、8 つ同時に流すと 24 回とも落ちた）
+
 ## 2026-12-27 集合の組・条件・判定の残り（担当 se2）
 
 足した読み方は、どれも決まった行でなく同じ形の全部に効く。テストは `core/tests/set_pairs_rest.rs`（行と答えの表は `tests/data/set_pairs_rest.tsv`）。
