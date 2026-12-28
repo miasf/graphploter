@@ -235,6 +235,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(read) = crate::derivatives::ahead(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
     }
+    // 平面の写像 r(x,y)=… の ⟨r⟩（番号の群 ⟨2⟩・置換の群と読む前に）
+    if let Some(read) = crate::textbook::generated_maps::single(src, rows) {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     // 複素解析の、行どうしで決まる書き方（c_{-1}・調和共役・℘ など）
     if let Some(read) = crate::complex_rows::open(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));

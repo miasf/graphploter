@@ -2605,6 +2605,26 @@ fn split_integral(c: &mut Converter, var: &str, a: &super::limit::Point, b: &sup
 /// 場合分けの、当てはまる場合が決まらない
 const NO_CASE: &str = "記法 cases はまだ厳密に計算できません";
 
+/// $\frac{\lfloor u\rfloor}v$ の $\frac1v\to0$ のとき、$\lvert\lfloor u\rfloor-u\rvert\le1$ なので、極限は $\frac uv$ と同じ（⌈ ⌉・四捨五入も）。項の和の中だけ
+fn without_steps(t: Term, var: &str, point: &super::limit::Point, side: i32) -> Term {
+    use crate::functions::Func;
+    let step = |f: &Term| matches!(f, Term::Fn(Func::Floor | Func::Ceil | Func::Round, v) if v.len() == 1);
+    match t {
+        Term::Add(v) => add(v.into_iter().map(|t| without_steps(t, var, point, side)).collect()),
+        Term::Mul(v) if v.iter().filter(|f| step(f)).count() == 1 => {
+            let rest = mul(v.iter().filter(|f| !step(f)).cloned().collect());
+            if !matches!(super::limit::limit(&rest, var, point, side), Ok(super::limit::Lim::Value(z)) if z.is_zero()) {
+                return Term::Mul(v);
+            }
+            mul(v.into_iter().map(|f| match f {
+                Term::Fn(Func::Floor | Func::Ceil | Func::Round, mut u) => u.remove(0),
+                f => f,
+            }).collect())
+        }
+        t => t,
+    }
+}
+
 fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequence: bool) -> Result<Term, Stop> {
     use super::limit::{limit, Lim, Point};
     let main = crate::views::landau::theorems::main_part(var, args, body, c.params);
@@ -2644,6 +2664,7 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
     let near = super::multiple::near(var, &point, side);
     let t = c.under(var, props, |c| super::multiple::with_outer(&near, || c.symbol_body(var, body)))?;
     c.analytic = true;
+    let t = without_steps(t, var, &point, side);
     // 値が行列の極限（文書 41 の CG2）は、成分ごとに
     let parts = match &t {
         Term::Matrix(_, _, v) | Term::Tuple(v) => Some(v),

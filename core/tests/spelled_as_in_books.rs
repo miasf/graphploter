@@ -538,3 +538,43 @@ fn independent_events() {
     holds(&["u=(1,2)", "v=(2,-1)", "u⟂v"]);
     fails(&["u=(1,2)", "v=(2,1)", "u⟂v"]);
 }
+
+/// 小数を n 桁で切った列と、⌊nx⌋/n の極限
+#[test]
+fn truncated_decimals() {
+    let a = "a_(n)=((floor(10^(n) sqrt(2)))/(10^(n)))";
+    holds(&[a, "@tends((a_(n)),(sqrt(2)))"]);
+    fails(&[a, "@tends((a_(n)),(1.4142))"]);
+    holds(&["@lim(n,∞) (floor(n*π)/n)=π"]);
+    fails(&["@lim(n,∞) (floor(n*π)/n)=3"]);
+    // 分母が大きくならなければ、段は残る
+    fails(&["@lim(x,∞) (floor(x)/x-floor(1/2)/2)=1/2"]);
+}
+
+/// 平面の写像で生成した群の位数・軌道・固定部分群（正方形の対称は 8 個）
+#[test]
+fn a_group_generated_by_maps_of_the_plane() {
+    let base = ["r(x,y)=(-y,x)", "s(x,y)=(x,-y)", "G= @dot(r,s)", "p=(1,0)", "O(p)=⦃g(p)∣g∈G⦄", "H(p)=⦃g∣(g∈G)∧(g(p)=p)⦄"];
+    let with = |row: &'static str| base.iter().copied().chain([row]).collect::<Vec<_>>();
+    for row in ["abs(G)=8", "abs(O(p))=4", "abs(H(p))=2", "abs(G)= abs(O(p)) abs(H(p))", "abs(O((1,2)))=8", "abs(O((0,0)))=1", "O(p)=⦃(1,0),(0,1),(-1,0),(0,-1)⦄", "(0,-1)∈O(p)"] {
+        holds(&with(row));
+    }
+    for row in ["abs(G)=4", "abs(O(p))=8", "abs(H(p))=1", "abs(O((1,2)))=4", "O(p)=⦃(1,0),(0,1)⦄", "(1,1)∈O(p)"] {
+        fails(&with(row));
+    }
+    // 60° の回転 1 つは 6 個、1 ラジアンの回転は終わらない
+    let turn = "r(x,y)=(cos(π/3)x-sin(π/3)y,sin(π/3)x+cos(π/3)y)";
+    holds(&[turn, "G= @gen(r)", "abs(G)=6"]);
+    let endless = read(&["r(x,y)=(cos(1)x-sin(1)y,sin(1)x+cos(1)y)", "G= @gen(r)", "abs(G)=6"]);
+    assert!(endless.contains("並べられません"), "{endless}");
+}
+
+/// 決めた集合の、数える測度と長さの等式
+#[test]
+fn measures_of_a_named_set() {
+    let (a, m) = ("A=(ℤ∩[-2,2])", "mu = {count}");
+    holds(&[a, m, "mu (A)=5"]);
+    fails(&[a, m, "mu (A)=6"]);
+    holds(&[a, "{lambda} (A)=0"]);
+    fails(&[a, "{lambda} (A)=5"]);
+}

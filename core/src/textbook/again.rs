@@ -91,6 +91,16 @@ fn formula(line: &str, sheet: &Sheet) -> Option<String> {
     (letters && values(right) && sheet.others.iter().any(|l| before(&l) && l.split_once('=').is_some_and(|(_, r)| values(r)))).then(|| format!("0+{}", line.trim()))
 }
 
+/// 決めた測度 $\mu=\#$（か $\lambda$・#）を、決めた集合 $A=\mathbb Z\cap[-2,2]$ に当てた値の等式 $\mu(A)=5$ は、関数の定義でなく主張
+fn measured(line: &str, sheet: &Sheet) -> Option<String> {
+    let (left, _) = line.split_once('=')?;
+    let (head, arg) = left.trim().split_once('(')?;
+    let (head, arg) = (name_of(head.trim())?, name_of(arg.strip_suffix(')')?)?);
+    let row = |n: &str| sheet.lines.iter().filter_map(|l| l.split_once('=')).find(|(l, _)| name_of(l).as_deref() == Some(n)).map(|x| x.1.trim());
+    let measure = matches!(head.as_str(), "count" | "lambda") || row(&head).is_some_and(|r| ["{count}", "{lambda}"].iter().any(|m| r.contains(m)) && !r.contains(['⦃', '∩']));
+    (measure && row(&arg).is_some_and(|r| r.contains(['∩', '∪', '∖']))).then(|| format!("0+{}", line.trim()))
+}
+
 /// もう決めた行列・ベクトルの `N=0`・`N=O` は、零行列かを聞く文 `1N=0`
 fn vanishes(line: &str, sheet: &Sheet) -> Option<String> {
     let (name, _) = definition(line).filter(|d| matches!(d.1, "0" | "O" | "{O}"))?;
@@ -124,7 +134,7 @@ fn member(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    if let Some(new) = formula(line, sheet).or_else(|| vanishes(line, sheet)).or_else(|| member(line, sheet)) {
+    if let Some(new) = formula(line, sheet).or_else(|| measured(line, sheet)).or_else(|| vanishes(line, sheet)).or_else(|| member(line, sheet)) {
         return Ok(Some(new));
     }
     // 自分の名前を右辺に使う `E=conj(E)`・`A=A∪B` は、定義でなく主張

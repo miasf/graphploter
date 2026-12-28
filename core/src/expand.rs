@@ -1653,6 +1653,37 @@ pub(crate) fn cobweb_terms(start: &Expr, steps: &Expr, params: &Params) -> Resul
     (first..=last).map(|k| sequence_plot_value(&mut expander, name, k, "階段図")).collect()
 }
 
+/// 式の頭から和・差・符号・定数との積だけをたどって、$\lfloor u\rfloor/v$ を $u/v$ に（`under` に $v$）。ほかの所に段の関数が残れば None
+fn open_steps(e: &Expr, var: &str, under: &mut Vec<Expr>) -> Option<Expr> {
+    let go = |e: &Expr, under: &mut Vec<Expr>| open_steps(e, var, under).map(Box::new);
+    let still = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        let _ = e.rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round, _)));
+            None
+        });
+        !found.get()
+    };
+    if still(e) {
+        return Some(e.clone());
+    }
+    Some(match e {
+        Expr::Neg(a) => Expr::Neg(go(a, under)?),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Expr::Bin(*op, go(a, under)?, go(b, under)?),
+        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(var) && still(a) => Expr::Bin(BinOp::Mul, a.clone(), go(b, under)?),
+        Expr::Bin(BinOp::Mul, a, b) if !b.uses_var(var) && still(b) => Expr::Bin(BinOp::Mul, go(a, under)?, b.clone()),
+        Expr::Bin(BinOp::Div, a, b) if still(b) => match &**a {
+            Expr::Call(Func::Floor | Func::Ceil | Func::Round, u) if u.len() == 1 && still(&u[0]) => {
+                under.push((**b).clone());
+                Expr::Bin(BinOp::Div, Box::new(u[0].clone()), b.clone())
+            }
+            a if !b.uses_var(var) => Expr::Bin(BinOp::Div, go(a, under)?, b.clone()),
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
 /// 関数 f を始まりの値からくり返した値 $x_0,\ f(x_0),\ f(f(x_0)),\dots$（階段図 cobweb(f, x_0, N)）
 pub(crate) fn cobweb_of(f: &str, start: &Expr, steps: &Expr, params: &Params) -> Result<Vec<f64>, String> {
     let defs = current();
@@ -6246,6 +6277,8 @@ impl<'a> Expander<'a> {
         if let Some(v) = self.complex_limit(op, var, args, body) {
             return v;
         }
+        let stepless = self.without_steps(op, var, args, body);
+        let body = stepless.as_ref().unwrap_or(body);
         Ok(match self.limit_form(op, var, args, body, false)? {
             // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
             LimitForm::Report(_, report) => match report.value() {
@@ -6259,6 +6292,38 @@ impl<'a> Expander<'a> {
             LimitForm::Pointwise(node, _) => node,
             LimitForm::Vector(v) => vector_value(&v)?,
         })
+    }
+
+    /// $\frac{\lfloor u\rfloor}v$（$\frac1v\to0$）の極限を、同じ極限を持つ $\frac uv$ に（$\lvert\lfloor u\rfloor-u\rvert\le1$）。和・差と、定数との積の中だけ
+    fn without_steps(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Option<Expr> {
+        let worth = std::cell::Cell::new(false);
+        let steps = |e: &Expr| {
+            worth.set(false);
+            let _ = e.rewrite(&|x| {
+                worth.set(worth.get() || matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round, a) if a.iter().any(|a| a.uses_var(var))));
+                None
+            });
+            worth.get()
+        };
+        let opened = match body {
+            Expr::Index { name, index } => {
+                let (letter, term) = self.defs.seq(name)?.explicit()?;
+                term.substitute(&|n| (n == letter).then(|| (**index).clone()))
+            }
+            Expr::Apply { .. } => isolated(|| self.limit_body(body)).ok()?,
+            _ => body.clone(),
+        };
+        if !matches!(op, "lim" | "seqlim") || !steps(&opened) {
+            return None;
+        }
+        let mut under = Vec::new();
+        let out = open_steps(&opened, var, &mut under)?;
+        for v in under {
+            let inverse = Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(v));
+            let to = isolated(|| self.limit_value(op, var, args, &inverse)).ok()?;
+            self.constant_value(&to).filter(|z| z.norm() < 1e-9)?;
+        }
+        Some(out)
     }
 
     /// 2 次の行列の指数関数の成分の入った、$t\to0$ の差の商の極限（倍精度では、分子の丸めの残りが $1/t$ 倍になって決まらない）

@@ -2335,6 +2335,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **単位円周・単位球面** $S^1$・$S^2$: $(1,0,0)\in S^2$、$S=S^2$ の後の $\iint_SF\cdot n\,dS$、$\iint_{S^2}z^2\,dS$、$\oint_{S^1}\frac{dz}z$（$S$ を数に決めていないとき）
   - **留数の公式** $\left.\frac d{dz}\bigl(z^2f(z)\bigr)\right|_{z=0}$・$\lim_{z\to i}\frac d{dz}\frac{(z-i)^2}{(z^2+1)^2}$: 極の点では式が決まっていないので、続けた値（そこへ近づけた極限）で答え、そう注に書く（文字が $z$・$w$・$\zeta$ のとき）
   - **事象の独立** $A\perp B$（$A$・$B$ が集合の行の名前のとき）: $P(A\cap B)=P(A)P(B)$。$P$ を決めていなければ、全体の集合 $\Omega$ の行から
+  - **写像で生成した群** $r(x,y)=(-y,x)$・$s(x,y)=(x,-y)$・$G=\langle r,s\rangle$: $\lvert G\rvert=8$、軌道 $O(p)=\{g(p)\mid g\in G\}$ と固定部分群 $H(p)=\{g\in G\mid g(p)=p\}$ の点・個数。平面・空間の 1 次の写像（平行移動つきも）を合成で増えなくなるまで並べる（400 個を超えたら、有限かどうかを言わない）
+  - **切り捨ての極限** $a_n=\frac{\lfloor10^n\sqrt2\rfloor}{10^n}\to\sqrt2$・$\frac{\lfloor nx\rfloor}n\to x$: 分母が限りなく大きくなるとき、切り捨て（切り上げ・四捨五入）を外した極限と同じ
   - **減衰する振動の符号** $\forall t\in\mathbb R,\ E^{\prime}(t)\le0$（$E=\frac{u^{\prime2}}2+u^2$、$u=e^{-t}\sin t$ など）: $e^{\alpha t}(a+b\cos\omega t+c\sin\omega t)$ の和に正確に開き、平均と振幅を比べて決める
   - **積分方程式** $u(t)=1+\int_0^tu(s)^2ds$・$u(t)=t-\int_0^t(t-s)u(s)\,ds$（上の端が $t$ のもの）: 微分した方程式と、始まりの点での値に直して解く。図と、ほかの行の $u(1/2)=2$ は、微分方程式の行と同じ。$\int_0^1$ のように両端が数の方程式はまだ解かない
   - **各点での極限** $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=0$（級数も）: $x$ の範囲ごとの値と $X$ を比べ、偽なら反例の点を出す。$x^n\to0$ は $[0,1)$ で真、$[0,1]$ では「反例: $x=1$」（`core/src/limits_state/pointwise.rs`）
