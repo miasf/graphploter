@@ -395,4 +395,6 @@ fn other_rows_right() {
     let maps = ["L(f)(x)= @lim(k,0) ((f(x+k)-f(x))/(k))", "J(f)(x)= @int(t,0,x)(f(t))", "p(x)= sin x", "J(L(p))(x)=p(x)-p(0)"];
     assert!(Sheet::new(&maps).kind(3).starts_with("成り立つ（真）"));
     assert!(Sheet::new(&maps).kind(0).contains("L(f)(x) の定義"));
+    let calls = Sheet::new(&["g(x)=x^(2)", "T(f,x)=T(f∘f,x)+f(x)", "T(g,1)"]).error(2);
+    assert!(calls.contains("呼び続けています"), "{calls}");
 }
