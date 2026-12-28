@@ -319,7 +319,8 @@ impl<'a> Sheet<'a> {
             return if used.is_empty() { "0".into() } else { used.join(r"\lor ") };
         }
         let mut out = String::new();
-        let used: Vec<usize> = (0..column.c.len()).filter(|t| keep(*t) && column.c[*t] != Some(0.0)).collect();
+        // 式の中の並びは次数の順（x ⊕ y ⊕ xy）。どこまで足すかは、表の順の番号で決まる
+        let used: Vec<usize> = fieldnum::walsh::by_degree(column.c.len()).into_iter().filter(|t| keep(*t) && column.c[*t] != Some(0.0)).collect();
         for &t in used.iter().take(TERMS) {
             let factor = self.factor(column.form, t);
             let (minus, size) = match column.c[t] {

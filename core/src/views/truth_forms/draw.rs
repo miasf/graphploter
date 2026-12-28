@@ -16,6 +16,8 @@ use crate::scene::{Act, Action, Arrow, Label, Layer, Palette, Role, Scene, BREAK
 const WIDE: f64 = 0.44;
 const HIGH: f64 = 0.2;
 const GAP: f64 = 0.16;
+/// 表の下の端の高さ
+const FOOT: f64 = 0.08;
 /// 立方体と表の間
 const APART: f64 = 0.45;
 /// 数を書く変数の数
@@ -24,9 +26,11 @@ const WRITTEN: usize = 4;
 impl Sheet<'_> {
     /// 立方体の右の端・表の真ん中の高さ・マスの高さ
     fn layout(&self) -> (f64, f64, f64) {
+        // 表の下の端は、横軸の目盛りの数と重ならない高さ
+        let middle = FOOT + 0.5 * HIGH * self.values.len() as f64;
         match self.n {
-            1 | 2 => (1.0 + APART, 0.5, HIGH),
-            3 | 4 => (1.6 + APART, if self.row.flat { 0.625 } else { 0.5 }, HIGH),
+            1 | 2 => (1.0 + APART, middle, HIGH),
+            3 | 4 => (1.6 + APART, middle, HIGH),
             n => (0.5 * n as f64 + APART, 0.5 * n as f64, n as f64 / ((1 << n) + 2) as f64),
         }
     }
@@ -77,8 +81,8 @@ impl Sheet<'_> {
 
     pub(super) fn draw(&self, s: &mut Scene) {
         let most = self.columns.iter().flat_map(|c| c.c.iter()).chain(&(0..self.values.len()).map(|x| self.shown(x)).collect::<Vec<_>>()).flatten().fold(1.0f64, |a, v| a.max(v.abs()));
-        // 字は、マスより大きくならない間だけ
-        let written = self.n <= WRITTEN && self.row.view[1] - self.row.view[0] <= 12.0;
+        // 字は、マスより大きくならない間だけ（渡される範囲は、見えている幅より広いことがある）
+        let written = self.n <= WRITTEN && self.row.view[1] - self.row.view[0] <= 18.0;
         self.coefficients(s, most, written);
         self.truth(s, most, written);
         self.cube(s, most, written);

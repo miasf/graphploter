@@ -283,6 +283,23 @@ fn lit_corners() {
     assert_eq!(framed, [4, 4]);
 }
 
+/// 数字は「図に合わせて拡大」の後の範囲で出て、表は横軸より上にある
+#[test]
+fn numbers_after_the_zoom() {
+    use graph_core::scene::Act;
+    for row in [OR, MAJ, "g(x,y,z,w)=(x∧y)⊕(z∧w)"] {
+        let far = Sheet::new(&[row]).set("tf", "true").scene(0);
+        let Some(Act::Zoom([x, y, _, h])) = far.actions.iter().map(|a| a.what.clone()).find(|a| matches!(a, Act::Zoom(_))) else { panic!("{row}: 拡大のボタンが無い") };
+        let mut near = Sheet::new(&[row]).set("tf", "true");
+        // 画面は、見えている幅の 1.5 倍を渡すことがある
+        near.view = [x - 1.5 * h, x + 1.5 * h, y - 1.5 * h, y + 1.5 * h, -h, h];
+        let s = near.scene(0);
+        assert!(s.labels.iter().any(|l| l.text == "割る"), "{row}");
+        assert!(!s.actions.iter().any(|a| matches!(a.what, Act::Zoom(_))), "{row}");
+        assert!(table(&s).points.chunks(3).all(|p| p[1] > 0.05), "{row}");
+    }
+}
+
 /// 決めていない行は 0 と区別し、その値が要る係数は決まらない
 #[test]
 fn open_rows() {
@@ -325,7 +342,7 @@ fn one_variable() {
     assert_eq!(column(&s, 1), known(&[0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]));
     assert!(s.kind.contains("x = 1 に止めた後"), "{}", s.kind);
     // 前の式も残る
-    assert!(s.notes[8].contains("止める前") && s.notes[8].contains(r"yz\oplus xz\oplus xy"), "{}", s.notes[8]);
+    assert!(s.notes[8].contains("止める前") && s.notes[8].contains(r"xy\oplus xz\oplus yz"), "{}", s.notes[8]);
 }
 
 /// 選び方・項の番号・スライダーを替えても、下の文の行の数は同じ
