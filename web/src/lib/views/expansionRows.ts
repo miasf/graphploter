@@ -149,7 +149,7 @@ export function expansionRowsFor(rows: readonly (string | null)[], at: number): 
   if (own === null || own.includes('\n') || !own.includes('=')) return []
   const high = HIGH.exec(own)
   const name = high && (high[1] ?? high[2])
-  const matrices = /\^\(T\)|@det|@tr/.test(own) && special(own) === undefined
+  const matrices = special(own) === undefined
   return rows.flatMap((r, k) => {
     if (r === null || k === at || r.includes('\n')) return []
     if (name && first(r) === name) return [k]

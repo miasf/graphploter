@@ -391,11 +391,21 @@ pub(super) fn names_row(row: &Row) -> Option<String> {
             _ => None,
         }
     };
-    let own = args(&unwritten(left.trim()))?;
-    let list = format!("({})", own.join(","));
-    // 行そのものが、その名前を決めていない（別の行が決めている）
-    let toks = crate::parser::tokenize(right).ok()?;
-    let mut chars: Vec<String> = right.chars().map(String::from).collect();
+    let own = args(&unwritten(left.trim()));
+    // 初めに見つけた名前の引数にそろえる
+    let mut list = own.clone();
+    let (r, more) = with_arguments(right, &args, &mut list)?;
+    if let Some(own) = &own {
+        return more.then(|| format!("{r}={}({})", left.trim(), own.join(",")));
+    }
+    let (l, some) = with_arguments(left, &args, &mut list)?;
+    (some || more).then(|| format!("{l}={r}"))
+}
+
+/// 引数を書いていない関数の名前に、引数を補った文と、補ったか。引数の違う名前が混ざれば None
+fn with_arguments(text: &str, args: &dyn Fn(&str) -> Option<Vec<String>>, list: &mut Option<Vec<String>>) -> Option<(String, bool)> {
+    let toks = crate::parser::tokenize(text).ok()?;
+    let mut chars: Vec<String> = text.chars().map(String::from).collect();
     let mut added = false;
     for (k, t) in toks.iter().enumerate() {
         let Tok::Var(name) = &t.tok else { continue };
@@ -404,18 +414,18 @@ pub(super) fn names_row(row: &Row) -> Option<String> {
             continue;
         }
         // @grad p・@diff(y) q は、引数を書かなくても読める
-        let before: String = right.chars().take(t.pos).collect::<String>().trim_end().to_string();
+        let before: String = text.chars().take(t.pos).collect::<String>().trim_end().to_string();
         let head = if before.ends_with(')') { before.rfind("@diff(").filter(|at| !before[*at..before.len() - 1].contains(')')) } else { before.rfind('@').filter(|at| before[at + 1..].chars().all(char::is_alphanumeric)) };
         if head.is_some() {
             continue;
         }
-        if theirs != own {
+        if *list.get_or_insert_with(|| theirs.clone()) != theirs {
             return None;
         }
         let end = toks.get(k + 1).map_or(chars.len(), |n| n.pos);
         let last = (t.pos..end).rev().find(|j| !chars[*j].trim().is_empty())?;
-        chars[last].push_str(&list);
+        chars[last].push_str(&format!("({})", theirs.join(",")));
         added = true;
     }
-    added.then(|| format!("{}={}{list}", chars.concat(), left.trim()))
+    Some((chars.concat(), added))
 }

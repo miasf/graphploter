@@ -553,6 +553,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("entropy", edge_bits::entropy),
     // 三角形の網の接続行列（`expansion/mesh.rs`）
     ("incidence", expansion::incidence),
+    ("hodge", expansion::left_over),
+    // ルンゲ・クッタの表の次数（`expansion/trees.rs`）
+    ("rkorder", expansion::order_value),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
 ];

@@ -29,12 +29,10 @@ const TERMS: usize = 4000;
 
 struct Open<'a> {
     row: &'a Row<'a>,
-    /// 直交する行列の名前
-    q: &'a str,
+    /// 直交する行列の名前と、$\det Q=1$ のものだけか
+    q: Vec<(String, bool)>,
     /// 対称と分かっている名前
     symmetric: Vec<String>,
-    /// $\det Q=1$ のものだけか
-    proper: bool,
 }
 
 fn put(out: &mut Sum, k: (Word, Scalars), v: Rat) {
@@ -49,12 +47,16 @@ fn unit(c: Rat) -> Sum {
 }
 
 impl Open<'_> {
+    fn turns(&self, n: &str) -> bool {
+        self.q.iter().any(|q| q.0 == n)
+    }
+
     /// $QQ^{\mathsf T}$・$Q^{\mathsf T}Q$ を消す
     fn shorten(&self, w: Word) -> Word {
         let mut out = Word::new();
         for l in w {
             let l = if self.symmetric.contains(&l.0) { (l.0, false) } else { l };
-            if l.0 == self.q && out.last().is_some_and(|p| p.0 == l.0 && p.1 != l.1) {
+            if self.turns(&l.0) && out.last().is_some_and(|p| p.0 == l.0 && p.1 != l.1) {
                 out.pop();
             } else {
                 out.push(l);
@@ -79,9 +81,10 @@ impl Open<'_> {
                     *s.entry(k.clone()).or_insert(0) += e;
                 }
                 // (det Q)² = 1
-                let own = format!("d:{}", self.q);
-                if let Some(e) = s.get_mut(&own) {
-                    *e = if self.proper { 0 } else { e.rem_euclid(2) };
+                for (q, proper) in &self.q {
+                    if let Some(e) = s.get_mut(&format!("d:{q}")) {
+                        *e = if *proper { 0 } else { e.rem_euclid(2) };
+                    }
                 }
                 s.retain(|_, e| *e != 0);
                 put(&mut out, (self.shorten(p.iter().chain(q).cloned().collect()), s), c.clone() * d.clone());
@@ -103,7 +106,7 @@ impl Open<'_> {
         for ((w, k), c) in s {
             let mut w = w.clone();
             // 端どうしの Q も消える
-            while w.len() > 1 && w[0].0 == self.q && w[w.len() - 1].0 == self.q && w[0].1 != w[w.len() - 1].1 {
+            while w.len() > 1 && self.turns(&w[0].0) && w[w.len() - 1].0 == w[0].0 && w[0].1 != w[w.len() - 1].1 {
                 w = w[1..w.len() - 1].to_vec();
             }
             // 回した並びと、転置の回した並びの中で、いちばん小さいもの
@@ -135,8 +138,9 @@ impl Open<'_> {
                 if n == "I" && !crate::expand::is_defined(n) && !self.row.params.contains_key(n) {
                     return Some(unit(Rat::ONE));
                 }
-                // 行列の名前だけ（スライダー・数の名前は、値で比べる）
-                (n == self.q || self.symmetric.contains(n) || square(e, self.row).is_some()).then_some(())?;
+                // 行列・ベクトルの名前だけ（スライダー・数の名前は、値で比べる）
+                let wide = || crate::expand::isolated(|| crate::expand::matrix_value(e, self.row.params)).ok().flatten().is_some_and(|(r, c, _)| r * c > 1);
+                (self.turns(n) || self.symmetric.contains(n) || wide()).then_some(())?;
                 Sum::from([((vec![(n.clone(), false)], Scalars::new()), Rat::ONE)])
             }
             Expr::Bin(BinOp::Add, a, b) => Self::plus(&go(a)?, &go(b)?, 1),
@@ -151,6 +155,8 @@ impl Open<'_> {
             Expr::Call(Func::Exp, x) => self.exponential(&go(x.first()?)?),
             Expr::Bin(BinOp::Pow, a, k) => match &**k {
                 Expr::Var(t) if t == "T" => self.transposed(&go(a)?),
+                Expr::Neg(k) if matches!(**k, Expr::Num(1.0)) => self.inverse(&go(a)?)?,
+                Expr::Num(-1.0) => self.inverse(&go(a)?)?,
                 Expr::Num(k) if *k >= 0.0 && k.fract() == 0.0 && *k <= 16.0 => {
                     let base = go(a)?;
                     let mut out = unit(Rat::ONE);
@@ -163,6 +169,11 @@ impl Open<'_> {
             },
             Expr::Op { op, args } => match (op.as_str(), args.as_slice()) {
                 ("transpose", [a]) => self.transposed(&go(a)?),
+                ("inv", [a]) => self.inverse(&go(a)?)?,
+                ("norm", [a]) => {
+                    let name = format!("n:{:?}", self.unturned(go(a)?));
+                    Sum::from([((Word::new(), Scalars::from([(name, 1)])), Rat::ONE)])
+                }
                 ("tr", [a]) => {
                     let inner = go(a)?;
                     self.trace(&inner)
@@ -200,15 +211,37 @@ impl Open<'_> {
 
     /// $e^X$ を、X の形を名前にした 1 つの文字に。X の全部の語が $Q\cdots Q^{\mathsf T}$（か、その逆）なら、Q を外に出す
     fn exponential(&self, s: &Sum) -> Sum {
-        let own = |l: Option<&(String, bool)>, t: bool| l.is_some_and(|l| l.0 == self.q && l.1 == t);
-        for t in [false, true] {
+        for (q, t) in self.q.iter().flat_map(|q| [(&q.0, false), (&q.0, true)]) {
+            let own = |l: Option<&(String, bool)>, t: bool| l.is_some_and(|l| l.0 == *q && l.1 == t);
             if s.keys().any(|k| !k.0.is_empty()) && s.keys().all(|k| k.0.is_empty() || k.0.len() > 1 && own(k.0.first(), t) && own(k.0.last(), !t)) {
                 let inside: Sum = s.iter().map(|((w, k), c)| ((if w.is_empty() { w.clone() } else { w[1..w.len() - 1].to_vec() }, k.clone()), c.clone())).collect();
-                let word = vec![(self.q.to_string(), t), (format!("e{inside:?}"), false), (self.q.to_string(), !t)];
+                let word = vec![(q.clone(), t), (format!("e{inside:?}"), false), (q.clone(), !t)];
                 return Sum::from([((word, Scalars::new()), Rat::ONE)]);
             }
         }
         Sum::from([((vec![(format!("e{s:?}"), false)], Scalars::new()), Rat::ONE)])
+    }
+
+    /// 直交する行列だけの積の逆行列（転置）
+    fn inverse(&self, s: &Sum) -> Option<Sum> {
+        let mut all = s.iter();
+        let (Some(((w, k), c)), None) = (all.next(), all.next()) else { return None };
+        (*c == Rat::ONE && k.is_empty() && w.iter().all(|l| self.turns(&l.0))).then(|| self.transposed(s))
+    }
+
+    /// ノルム（作用素・フロベニウス・ベクトルの長さ）が同じまま、全部の語の左端にそろった Q・右端にそろった Q を外したもの
+    fn unturned(&self, mut s: Sum) -> Sum {
+        for left in [true, false] {
+            loop {
+                let end = |w: &Word| if left { w.first() } else { w.last() }.cloned();
+                let Some(first) = s.keys().next().and_then(|k| end(&k.0)).filter(|l| self.turns(&l.0)) else { break };
+                if s.keys().any(|k| end(&k.0).as_ref() != Some(&first)) {
+                    break;
+                }
+                s = s.into_iter().map(|((mut w, k), c)| { w.remove(if left { 0 } else { w.len() - 1 }); ((w, k), c) }).collect();
+            }
+        }
+        s
     }
 
     fn transposed(&self, s: &Sum) -> Sum {
@@ -290,10 +323,18 @@ pub(super) fn decide(row: &Row) -> Option<String> {
     let taken = |n: &str| crate::expand::is_defined(n) || row.params.contains_key(n);
     let tokens = crate::parser::tokenize(&text).ok()?;
     let used = |n: &str| tokens.iter().any(|t| matches!(&t.tok, crate::parser::Tok::Var(v) if v == n));
-    let (q, proper, size) = found.or_else(|| lines.iter().filter(|l| l.trim() != row.source.trim()).filter_map(|l| orthogonal(l)).find(|n| used(&n.0)))?;
-    if taken(&q) || !used(&q) {
+    let mut all: Vec<(String, bool, Option<usize>)> = found.into_iter().collect();
+    for o in lines.iter().filter(|l| l.trim() != row.source.trim()).filter_map(|l| orthogonal(l)) {
+        if !all.iter().any(|q| q.0 == o.0) {
+            all.push(o);
+        }
+    }
+    all.retain(|q| used(&q.0) && !taken(&q.0));
+    if all.is_empty() {
         return None;
     }
+    let size = all.iter().find_map(|q| q.2);
+    let q: Vec<(String, bool)> = all.into_iter().map(|q| (q.0, q.1)).collect();
     let chains = crate::parser::parse_system_with(&text, &crate::expand::names()).ok()?;
     let [chain] = chains.as_slice() else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
@@ -312,20 +353,20 @@ pub(super) fn decide(row: &Row) -> Option<String> {
     // 成分が対称に書いてある行列の名前
     for t in &tokens {
         let crate::parser::Tok::Var(n) = &t.tok else { continue };
-        if let Some((m, items)) = square(&Expr::Var(n.clone()), row).filter(|_| *n != q && crate::expand::is_defined(n)) {
+        if let Some((m, items)) = square(&Expr::Var(n.clone()), row).filter(|_| crate::expand::is_defined(n)) {
             if (0..m * m).all(|k| items[k] == items[k % m * m + k / m]) {
                 symmetric.push(n.clone());
             }
         }
     }
-    let of = Open { row, q: &q, symmetric, proper };
-    let shown = crate::expand::screen_name(&q).to_string();
+    let of = Open { row, q: q.clone(), symmetric };
+    let shown = q.iter().map(|q| crate::expand::screen_name(&q.0).to_string()).collect::<Vec<_>>().join("・");
     let same = (|| Some(Open::plus(&of.open(l, &[], 0)?, &of.open(r, &[], 0)?, -1)))();
     if same.is_some_and(|d| d.is_empty()) {
-        let which = if proper { "行列式が 1 の、直交する" } else { "直交する" };
-        return Some(format!("成り立つ（真）。{which}どの {shown} でも（両辺を開き、{shown}ᵀ{shown} = {shown}{shown}ᵀ = I で縮めると同じ式）"));
+        let which = if q.iter().all(|q| q.1) { "行列式が 1 の、直交する" } else { "直交する" };
+        return Some(format!("成り立つ（真）。{which}どの {shown} でも（両辺を開き、{0}ᵀ{0} = {0}{0}ᵀ = I で縮めると同じ式）", crate::expand::screen_name(&q[0].0)));
     }
-    match counter(row, l, r, &q, proper, size) {
+    match counter(row, l, r, &q, size) {
         (_, Some(why)) => Some(format!("成り立たない（偽）。反例: {why}")),
         (0, None) => None,
         (tried, None) => Some(format!("直交するどの {shown} でも成り立つかは、決められません（回転・折り返しを {tried} 通り入れた所では等しい）")),
@@ -333,9 +374,9 @@ pub(super) fn decide(row: &Row) -> Option<String> {
 }
 
 /// Q に数の行列を入れて、違う成分を探す（比べられた Q の数と、反例の文）
-fn counter(row: &Row, l: &Expr, r: &Expr, q: &str, proper: bool, size_of: Option<usize>) -> (usize, Option<String>) {
+fn counter(row: &Row, l: &Expr, r: &Expr, q: &[(String, bool)], size_of: Option<usize>) -> (usize, Option<String>) {
     let mut tried = 0;
-    let shown = crate::expand::screen_name(q).to_string();
+    let proper = q.iter().any(|q| q.1);
     let half = std::f64::consts::FRAC_1_SQRT_2;
     let tries: [(usize, Vec<f64>, String); 6] = [
         (3, vec![0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], "z 軸のまわりの 90° の回転".into()),
@@ -345,11 +386,16 @@ fn counter(row: &Row, l: &Expr, r: &Expr, q: &str, proper: bool, size_of: Option
         (2, vec![0.0, -1.0, 1.0, 0.0], "90° の回転".into()),
         (2, vec![half, -half, half, half], "45° の回転".into()),
     ];
-    for (n, m, name) in tries.into_iter().filter(|t| !(proper && t.2.ends_with("折り返し")) && size_of.is_none_or(|n| n == t.0)) {
+    let tries: Vec<_> = tries.into_iter().filter(|t| !(proper && t.2.ends_with("折り返し")) && size_of.is_none_or(|n| n == t.0)).collect();
+    for (at, (n, _, _)) in tries.iter().enumerate() {
+        let n = *n;
+        // 名前が 2 つ以上なら、同じ大きさの別の行列を 1 つずつ
+        let own: Vec<&(usize, Vec<f64>, String)> = tries[at..].iter().chain(&tries[..at]).filter(|t| t.0 == n).collect();
+        let shown = q.iter().enumerate().map(|(k, q)| format!("{} が {}", crate::expand::screen_name(&q.0), own[k % own.len()].2)).collect::<Vec<_>>().join("、");
         let number = |v: &f64| if *v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(*v) };
-        let matrix = Expr::Matrix { rows: n, cols: n, items: m.iter().map(number).collect() };
+        let matrix = |k: usize| Expr::Matrix { rows: n, cols: n, items: own[k % own.len()].1.iter().map(number).collect() };
         let value = |e: &Expr| -> Option<Vec<f64>> {
-            let e = e.substitute(&|v| (v == q).then(|| matrix.clone()));
+            let e = e.substitute(&|v| q.iter().position(|q| q.0 == v).map(&matrix));
             let e = crate::views::matrix_rows::opened(&e, row.params).unwrap_or(e);
             let items = match square(&e, row) {
                 Some((_, items)) => items,
@@ -365,7 +411,7 @@ fn counter(row: &Row, l: &Expr, r: &Expr, q: &str, proper: bool, size_of: Option
         let far = 1e-9 * size(&a).max(size(&b)).max(1.0);
         if let Some(k) = (0..a.len()).find(|k| (a[*k] - b[*k]).abs() > far) {
             let part = if a.len() == 1 { String::new() } else { format!("{}が、", crate::expand::parts::place(k, n)) };
-            return (tried, Some(format!("{shown} が {name}のとき、{part}左辺 {}・右辺 {}", plain(a[k]), plain(b[k]))));
+            return (tried, Some(format!("{shown}のとき、{part}左辺 {}・右辺 {}", plain(a[k]), plain(b[k]))));
         }
     }
     (tried, None)

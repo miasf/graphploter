@@ -23,11 +23,12 @@ mod ordered;
 mod symmetric;
 mod trees;
 
-pub(crate) use mesh::incidence;
+pub(crate) use mesh::{incidence, left_over};
 pub(crate) use isotropy::declared;
 pub(crate) use ordered::claim;
 pub use mesh::row as mesh_row;
 pub use trees::order_row;
+pub(crate) use trees::order_value;
 
 use super::{Row, Shaped};
 use crate::exact::term::Term;
@@ -152,7 +153,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(shaped) = trees::claim_row(row)? {
         return Ok(shaped);
     }
-    if s.contains("^(T)") || s.contains("@det") || s.contains("@tr") {
+    // 直交すると決めた文字の入った等式 PQ=QP は、数の積と読ませない
+    if s.contains('=') {
         if let Some(kind) = isotropy::declared(s, row.params).or_else(|| isotropy::decide(row)) {
             super::note_sliders(s, row.params);
             return Ok(Shaped::Scene(Scene::new(kind)));

@@ -189,7 +189,7 @@ fn read_equation(row: &Row) -> Result<Option<Read>, String> {
         },
         _ => return Ok(None),
     };
-    if crate::equation::coord_index(name).is_some() || crate::expand::is_defined(name) || row.params.contains_key(name) || row.params.contains_key(t) {
+    if crate::equation::coord_index(name).is_some() || crate::expand::is_defined(name) || row.params.contains_key(name) {
         return Ok(None);
     }
     let all = factors(right);
@@ -216,14 +216,23 @@ fn read_equation(row: &Row) -> Result<Option<Read>, String> {
         }
         from = row.number(at, "始めの時刻")?;
     }
-    let to = from + length(row);
+    // スライダー t があれば、その値の時刻まで
+    let to = match row.params.get(t).map(|v| v.re) {
+        Some(now) => {
+            crate::expand::note_params(&[t.to_string()]);
+            // 始めの時刻ちょうどでは、見えないほど短く進める（単位行列のまま。前後のスライダーの値と図がつながる）
+            if now == from { from + 1e-9 } else { now }
+        }
+        None => from + length(row),
+    };
     Ok(Some(Read { n, kind: Kind::Ordered { items, var: t.into(), from, to }, start: None, letter: Some((t.into(), to)), name: Some(name.clone()) }))
 }
 
 /// $U'=A(t)U$ の行の U（A が行列と、行の文から分かるときだけ）: ほかの行の式の中で $U(1)$ と使える
 pub(crate) fn claim(line: &str, known: &crate::views::Known) -> Option<Claim> {
     let (name, _, a) = named(line)?;
-    let matrix = |l: &&str| l.contains('⟦') && l.split_once('=').is_some_and(|(h, _)| a.starts_with(h.split('(').next().unwrap_or("").trim()) && !h.trim().is_empty());
+    let used: Vec<String> = crate::parser::tokenize(&a).ok()?.into_iter().filter_map(|t| if let Tok::Var(v) = t.tok { Some(v) } else { None }).collect();
+    let matrix = |l: &&str| l.contains('⟦') && l.split_once('=').is_some_and(|(h, _)| used.contains(&crate::views::unwritten(h.split('(').next().unwrap_or("").trim())));
     if !(a.contains('⟦') || known.lines.iter().any(matrix)) || known.params.contains_key(&name) {
         return None;
     }

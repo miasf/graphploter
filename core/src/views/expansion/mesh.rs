@@ -53,6 +53,13 @@ pub(crate) fn incidence(x: &mut Expander, args: &[Expr]) -> Result<Val, String> 
     Ok(Val::S(crate::expand::linalg::Mat { rows: r, cols: w, items: rows.iter().flatten().map(number).collect() }.into_expr()))
 }
 
+/// 式の中の $\operatorname{hodge}(K)$: 残りの次元
+pub(crate) fn left_over(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    let [k] = args else { return Err("hodge(K) の K は、三角形の並び 1 つです".into()) };
+    let left = read(x, k)?.0.left_over().ok_or("接続行列の階数を計算できません（数が大きくなりすぎます）")?;
+    Ok(Val::S(Expr::Num(left as f64)))
+}
+
 /// $\operatorname{hodge}(K)$ の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let args = row.args();

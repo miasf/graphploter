@@ -150,6 +150,11 @@ fn turning_first_or_last_right() {
     holds(&["Q^(T)Q=I", D, "e^(QSQ^(T))=Qe^(S)Q^(T)"]);
     holds(&["Q∈O(3)", D, "(QSQ^(T))^(T)=QSQ^(T)"]);
     holds(&["Q∈SO(3)", " @det Q=1"]);
+    // 直交する行列が 2 つ・逆行列・ノルム
+    holds(&["P^(T)P=I", "Q^(T)Q=I", "(PQ)^(T)(PQ)=I"]);
+    holds(&["P^(T)P=I", "Q^(T)Q=I", "(PQ)^(-1)=Q^(T)P^(T)"]);
+    holds(&["Q∈O(2)", "A= ⟦1,2;3,4⟧", " @norm(QAQ^(T)) = @norm(A) "]);
+    holds(&["Q∈O(2)", "v=(1,2)", " @norm(Qv) = @norm(v) "]);
 }
 
 /// 決めるだけの行は、誤りにしない。決まった行列なら、今までどおり真偽
@@ -170,6 +175,8 @@ fn turning_first_or_last_wrong() {
     fails(&["Q∈O(2)", "S= {diag} (1,2)", "QSQ^(T)=S"]);
     fails(&["Q^(T)Q=I", "S= {diag} (1,2,4)", "F(X)=X^( 2)", "F(QSQ^(T))=QF(S)Q"]);
     fails(&["Q∈O(3)", " @det Q=1"]);
+    fails(&["P^(T)P=I", "Q^(T)Q=I", "PQ=QP"]);
+    fails(&["P^(T)P=I", "Q^(T)Q=I", "(PQ)^(-1)=P^(T)Q^(T)"]);
     fails(&["Q^(T)Q=I", "S= {diag} (1,2)", "e^(QSQ^(T))=e^(S)"]);
     // 数の Q は、今までどおり
     fails(&[D, "F(X)=X^(3)-2X", "Q= ⟦1,1,0;0,1,0;0,0,1⟧", TURN]);
@@ -285,6 +292,12 @@ fn the_solution_is_a_function_of_time() {
     holds(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,3;0,1⟧"]);
     fails(&["M= ⟦0,1;0,0⟧", "V'=MV", "V(3)= ⟦1,2;0,1⟧"]);
     holds(&["M= ⟦0,1;0,0⟧", "V'=MV,V(1)=I", "V(3)= ⟦1,2;0,1⟧"]);
+    holds(&["M= ⟦0,1;0,0⟧", "V'=-2MV", "V(3)= ⟦1,-6;0,1⟧"]);
+    // スライダー t があれば、その時刻
+    let s = Sheet::new(&["M= ⟦0,1;0,0⟧", "V'=MV"]).param("t", 2.5).scene(1);
+    near(&numbers(&s, "値 ≈ "), &[1.0, 2.5, 0.0, 1.0], 1e-9);
+    let s = Sheet::new(&["M= ⟦0,1;0,0⟧", "V'=MV"]).param("t", 0.0).scene(1);
+    near(&numbers(&s, "値 ≈ "), &[1.0, 0.0, 0.0, 1.0], 1e-6);
     // 式で書けない解でも、方程式の規則で決まること
     let a = ["A(s)= ⟦0,1;s,0⟧", "U'=A(t)U"];
     holds(&[a[0], a[1], " @det U(2)=1"]);
@@ -398,7 +411,7 @@ fn derivatives_of_an_undecided_function_right() {
 #[test]
 fn derivatives_of_an_undecided_function_wrong() {
     let f = "y'=f(y)";
-    for row in ["y''=f'(y)", "y''=y'", "y''=f'f'f", "y''=2f'(y)f(y)", "y'''=f''(f,f)+2f'f'f", "y'''=f''(y)f(y)^(2)", "y'''=f''(f,f)-f'f'f", "y^((4))=f'''(f,f,f)+f''(f,f'f)+f'f''(f,f)+f'f'f'f"] {
+    for row in ["y''=0", "y''=f'(y)", "y''=y'", "y''=f'f'f", "y''=2f'(y)f(y)", "y'''=f''(f,f)+2f'f'f", "y'''=f''(y)f(y)^(2)", "y'''=f''(f,f)-f'f'f", "y^((4))=f'''(f,f,f)+f''(f,f'f)+f'f''(f,f)+f'f'f'f"] {
         fails(&[f, row]);
     }
     // 数なら同じ、ベクトルなら違う: 3f''(f,f'f) + f'f''(f,f) を 4f''(f,f'f) に
@@ -430,6 +443,10 @@ fn the_order_of_a_table() {
     assert!(order("A= ⟦0,0,0,0;((1)/(2)),0,0,0;0,((1)/(2)),0,0;0,0,1,0⟧", "b=(((1)/(6)),((1)/(3)),((1)/(3)),((1)/(6)))").ends_with("次数は 4"));
     assert!(order("A= ⟦((1)/(4)),((1)/(4))-((sqrt(3))/(6));((1)/(4))+((sqrt(3))/(6)),((1)/(4))⟧", "b=(((1)/(2)),((1)/(2)))").ends_with("次数は 4"));
     assert!(order("A= ⟦0,0;1,0⟧", "b=(((1)/(2)),((1)/(3)))").ends_with("次数は 0"));
+    // 値として
+    let two = ["A= ⟦0,0;((1)/(2)),0⟧", "b=(0,1)"];
+    holds(&[two[0], two[1], " {rkorder} (A,b)=2"]);
+    fails(&[two[0], two[1], " {rkorder} (A,b)=3"]);
     // 定義の和で書いても同じ: Σ b_i c_i = 1/2・Σ b_i c_i² = 1/4 ≠ 1/3
     let rows = ["A= ⟦0,0;((1)/(2)),0⟧", "b=(0,1)"];
     holds(&[rows[0], rows[1], " @sum(i,1,2) @sum(j,1,2) b_(i)A_(i,j)=((1)/(2))"]);
@@ -510,6 +527,7 @@ fn listed_meshes() {
         let rest = |v: i32| format!("{edges}- @rank ( {{incidence}} (K,1))- @rank ( {{incidence}} (K,2))={v}");
         holds(&[mesh, &rest(left)]);
         fails(&[mesh, &rest(left + 1)]);
+        holds(&[mesh, &format!(" {{hodge}} (K)={left}")]);
     }
     holds(&[BALL, "D= {incidence} (K,1)", "M= {incidence} (K,2)", "DM=0"]);
 }
@@ -522,4 +540,5 @@ fn flows_are_compared_by_name() {
     holds(&["p(x,y)= sin x", parts[1], F, "F= @grad p+R+(2,-1)"]);
     fails(&[parts[0], parts[1], "H(x,y)=(2,1)", parts[3], "F=G+R+H"]);
     fails(&[parts[0], parts[1], F, "F=G+R"]);
+    holds(&[parts[0], parts[1], parts[2], F, "F-H=G+R"]);
 }

@@ -538,11 +538,15 @@ impl Reader<'_> {
     }
 
     fn term(&mut self) -> Option<Jets> {
-        let mut out = Jets::from([(Vec::new(), self.number().unwrap_or(Rat::ONE))]);
+        let own = self.number();
+        // 数だけの項 0・1 もよい
+        let counted = own.is_some();
+        let mut out = Jets::new();
+        put(&mut out, Vec::new(), own.unwrap_or(Rat::ONE));
         let mut some = false;
         loop {
             self.take("*");
-            let Some(f) = self.factor()? else { return some.then_some(out) };
+            let Some(f) = self.factor()? else { return (some || counted).then_some(out) };
             some = true;
             out = product(&out, &f);
         }
@@ -769,30 +773,35 @@ fn followed(row: &Row, lines: &[String], y: &str, n: usize, right: &str) -> Opti
 // ルンゲ・クッタの表
 // ---------------------------------------------------------------------------
 
-/// $\operatorname{rkorder}(A,b)$: 表の次数（木の重み $\sum_ib_i\prod\cdots=\frac1\gamma$ が、何次の木まで全部合うか）
-pub fn order_row(row: &Row) -> Result<Shaped, String> {
-    let how = || "ルンゲ・クッタの次数は rkorder(A, b) と書きます（A は s×s の行列、b は成分が s 個のベクトル）".to_string();
-    let args = row.args();
-    let [a, b] = args.as_slice() else { return Err(how()) };
+/// 表を調べた結果: 次数と、初めて合わない木（木の並び・番号・表の重み）
+struct Order {
+    stages: usize,
+    order: usize,
+    all: Vec<Tree>,
+    k: usize,
+    weight: Term,
+}
+
+const HOW: &str = "ルンゲ・クッタの次数は rkorder(A, b) と書きます（A は s×s の行列、b は成分が s 個のベクトル）";
+
+/// 表の次数（木の重み $\sum_ib_i\prod\cdots=\frac1\gamma$ が、何次の木まで全部合うか）
+fn order(a: &Expr, b: &Expr, params: &crate::eval::Params) -> Result<Order, String> {
     let defs = crate::expand::current_defs();
-    let value = |text: &str| -> Result<EMat, String> {
-        let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
-        let t = crate::exact::convert::Converter::new(&defs, row.params).term(&e).map_err(|s| match s {
+    let value = |e: &Expr| -> Result<EMat, String> {
+        let t = crate::exact::convert::Converter::new(&defs, params).term(e).map_err(|s| match s {
             crate::exact::Stop::NotFound(s) | crate::exact::Stop::NotExist(s) => s,
             crate::exact::Stop::TimeUp => "計算が大きすぎます".into(),
         })?;
         Ok(EMat::of_term(&t).unwrap_or(EMat { rows: 1, cols: 1, a: vec![t] }))
     };
-    let (a, b) = (value(&a.text)?, value(&b.text)?);
+    let (a, b) = (value(a)?, value(b)?);
     let s = b.a.len();
     if a.rows != a.cols || a.rows != s || b.rows.min(b.cols) != 1 {
-        return Err(how());
+        return Err(HOW.into());
     }
     if a.a.iter().chain(&b.a).any(|t| !t.is_number()) {
         return Err("rkorder(A, b) の成分は、数にしてください".into());
     }
-    super::super::note_sliders(row.source, row.params);
-    let words = |t: &Term| crate::derivatives::show::term_text(t).unwrap_or_else(|| "（長い式）".into());
     // s 段の表の次数は 2s を超えないので、必ずどこかで合わなくなる
     for top in 1..=2 * s + 1 {
         let all = trees(top);
@@ -800,20 +809,37 @@ pub fn order_row(row: &Row) -> Result<Shaped, String> {
         for (k, t) in all.iter().enumerate().filter(|(_, t)| t.order == top) {
             let gap = crate::exact::term::sub(w[k].clone(), Term::rat(1, t.density));
             let same = gap.is_zero() || crate::exact::ball::is_zero(&crate::exact::commands::expand(&gap), &mut Vec::new()).ok_or("木の重みが合うかを決められません")?;
-            if same {
-                continue;
+            if !same {
+                return Ok(Order { stages: s, order: top - 1, weight: w[k].clone(), k, all });
             }
-            let count = |n: usize| all.iter().filter(|t| t.order == n).count();
-            let mut scene = Scene::new(format!("ルンゲ・クッタの表（{s} 段）の次数は {}", top - 1));
-            scene.note(if top == 1 {
-                "1 次の条件（b の成分の和が 1）が合いません".to_string()
-            } else {
-                format!("{} 次までの木（{} 本）では、表の重みが全部 1/γ と同じです", top - 1, (1..top).map(count).sum::<usize>())
-            });
-            scene.note(format!("{top} 次の木 {} では、表の重みが {}、要る値は 1/γ = {}", tree_text(&all, k), words(&w[k]), words(&Term::rat(1, t.density))));
-            scene.note(format!("差は {}", sized(crate::exact::ball::value(&gap, 64).map_or(f64::NAN, |v| v.to_f64().0))));
-            return Ok(Shaped::Scene(scene));
         }
     }
     Err("表の次数を決められません".into())
+}
+
+/// 式の中の $\operatorname{rkorder}(A,b)$
+pub(crate) fn order_value(x: &mut crate::expand::Expander, args: &[Expr]) -> Result<crate::expand::Val, String> {
+    let [a, b] = args else { return Err(HOW.into()) };
+    Ok(crate::expand::Val::S(Expr::Num(order(a, b, x.params)?.order as f64)))
+}
+
+/// $\operatorname{rkorder}(A,b)$ の行
+pub fn order_row(row: &Row) -> Result<Shaped, String> {
+    let args = row.args();
+    let [a, b] = args.as_slice() else { return Err(HOW.into()) };
+    let read = |text: &str| crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string());
+    let o = order(&read(&a.text)?, &read(&b.text)?, row.params)?;
+    super::super::note_sliders(row.source, row.params);
+    let words = |t: &Term| crate::derivatives::show::term_text(t).unwrap_or_else(|| "（長い式）".into());
+    let (p, wrong) = (o.order, &o.all[o.k]);
+    let mut scene = Scene::new(format!("ルンゲ・クッタの表（{} 段）の次数は {p}", o.stages));
+    scene.note(if p == 0 {
+        "1 次の条件（b の成分の和が 1）が合いません".to_string()
+    } else {
+        format!("{p} 次までの木（{} 本）では、表の重みが全部 1/γ と同じです", o.all.iter().filter(|t| t.order <= p).count())
+    });
+    scene.note(format!("{} 次の木 {} では、表の重みが {}、要る値は 1/γ = {}", p + 1, tree_text(&o.all, o.k), words(&o.weight), words(&Term::rat(1, wrong.density))));
+    let gap = crate::exact::term::sub(o.weight.clone(), Term::rat(1, wrong.density));
+    scene.note(format!("差は {}", sized(crate::exact::ball::value(&gap, 64).map_or(f64::NAN, |v| v.to_f64().0))));
+    Ok(Shaped::Scene(scene))
 }
