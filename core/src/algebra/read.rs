@@ -160,6 +160,8 @@ pub(crate) struct Source {
     pub other: Option<Carrier>,
     /// 関係の書き方（`∼`・`R`・`⦃(1,1),(1,2)⦄`）
     pub relation: Option<String>,
+    /// 台が、2 元の集合とも開区間とも読める行 B=(0,1) か（2 元の集合と読んだ）
+    pub unclear: bool,
     /// 作用する群の名前
     pub group: Option<String>,
     /// ほかの代数から作る（K/I・K×L・free(x,y)）
@@ -240,7 +242,7 @@ pub(super) fn powered(text: &str) -> Option<Vec<String>> {
 }
 
 /// 全体を囲む丸括弧の中身
-pub(super) fn parens(t: &str) -> Option<&str> {
+pub(crate) fn parens(t: &str) -> Option<&str> {
     let cs: Vec<char> = t.chars().collect();
     (cs.first() == Some(&'(') && cs.last() == Some(&')') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t[1..t.len() - 1].trim())
 }
@@ -413,7 +415,7 @@ impl<'a> Lines<'a> {
             let inner: String = cs[1..cs.len() - 1].iter().collect();
             return if split_args(&inner)?.len() == 2 { own(Form::Infinite) } else { None };
         }
-        if matches!(t.as_str(), "ℝ" | "ℤ" | "ℕ" | "ℚ") || plane(&t).is_some() {
+        if matches!(t.as_str(), "ℝ" | "ℤ" | "ℕ" | "ℚ") || plane(&t).is_some() || crate::structure::matrices::size(&t).is_some() {
             return own(Form::Infinite);
         }
         if let Some(n) = residues(&t) {
@@ -592,7 +594,7 @@ impl<'a> Lines<'a> {
             if let Some(op) = self.signs.get(&c) {
                 return Some(op.clone());
             }
-            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠".contains(c) || crate::operations::is_own(c) {
+            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗⊞⊠∘".contains(c) || crate::operations::is_own(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
         }
@@ -671,13 +673,24 @@ impl<'a> Lines<'a> {
             let mut name = unwritten(first);
             for _ in 0..8 {
                 let Some(right) = self.values.get(&name) else { break };
-                if !is_word(right) || matches!(right.as_str(), "ℝ" | "ℤ" | "ℚ" | "ℕ") {
-                    if crate::structure::solved::factors(right).is_some_and(|f| f.len() > 1) {
+                if !is_word(right) || crate::structure::matrices::size(right).is_some() || matches!(right.as_str(), "ℝ" | "ℤ" | "ℚ" | "ℕ") {
+                    if crate::structure::solved::factors(right).is_some_and(|f| f.len() > 1) || crate::structure::matrices::size(right).is_some() {
                         carrier = self.carrier_at(right, depth + 1)?;
                     }
                     break;
                 }
                 name = unwritten(right);
+            }
+        }
+        // 名前を付けた区間 V=(-1,1)（文書 43 の OP3）
+        let mut unclear = false;
+        if named && parts.len() == 2 {
+            if let (Form::Listed(ends), Some(OpDef::Sign(c))) = (&carrier.form, &second) {
+                match self.interval(&unwritten(first), ends, *c) {
+                    Some((text, true)) => carrier = Carrier { text, named: false, form: Form::Infinite },
+                    Some(_) => unclear = true,
+                    None => {}
+                }
             }
         }
         let shaped = parts.len() >= 5 && is_word(&parts[1]) && !self.numeric(&parts[1]);
@@ -688,15 +701,37 @@ impl<'a> Lines<'a> {
         let designated = halves.next().map(|a| set_text(&a.text));
         let mut read = self.parts(&name, carrier, &parts, designated);
         if let Ok(s) = &mut read {
+            s.unclear = unclear;
             let n = residues(first).or_else(|| residues(self.values.get(&unwritten(first)).filter(|_| named)?));
             s.modulus = n.and_then(|n| self.modulus(n).ok());
             s.divisor = n.and_then(|n| self.divisor(n));
             // (D,+,×)・(ℤ/nℤ,*,*) は、和と積
-            let sum = matches!(s.ops.get(&Role::And), Some(OpDef::Sign('+')));
+            let sum = matches!(s.ops.get(&Role::And), Some(OpDef::Sign(c)) if crate::operations::sums(*c));
             let only = s.designated.is_none() && s.ops.len() == 2 && s.ops.contains_key(&Role::Or);
             s.shape = if s.single { Shape::One } else if only && (sum || s.modulus.is_some()) { Shape::Two } else { Shape::Algebra };
         }
         Some((name, if halves.next().is_some() { Err("代数の行の「;」は 1 つだけです（; の後ろは指定値の集合）".into()) } else { read }))
+    }
+
+    /// 名前 `k` の行 `k=(a,b)` が、演算 `c` の台として開区間か。字の上では、保存した行の 2 元の集合 {a,b} と同じなので、
+    /// 演算が {a,b} で閉じていれば、今までどおり 2 元の集合。閉じていなければ（または $\star:V\times V\to V$ の宣言があれば）区間（真）。
+    /// 小さい順の 2 つの数でなければ None
+    fn interval(&self, k: &str, ends: &[String], c: char) -> Option<(String, bool)> {
+        let [a, b] = ends else { return None };
+        let text = self.values.get(k)?.trim();
+        parens(text).filter(|t| !t.starts_with('⦃'))?;
+        let value = |t: &str| crate::equation::eval_constant_complex(t, self.params).ok().filter(|v| v.im == 0.0).map(|v| v.re);
+        let (lo, hi) = (value(a)?, value(b)?);
+        let (ps, body) = crate::operations::formula(c)?;
+        if lo >= hi || ps.iter().any(|p| p.len() != 1) {
+            return None;
+        }
+        let names: Vec<&String> = ps.iter().flatten().collect();
+        let closed = [(a, a), (a, b), (b, a), (b, b)].iter().all(|(x, y)| {
+            let v = super::rewrite::substitute(&body, &names, &[(*x).clone(), (*y).clone()]).and_then(|t| value(&t));
+            v.is_some_and(|v| v == lo || v == hi)
+        });
+        Some((text.to_string(), !closed || crate::operations::typed_on(c, k)))
     }
 
     /// 書き並べた関係 `R=⦃(a,b),…⦄` の組
@@ -860,7 +895,12 @@ impl<'a> Lines<'a> {
             // 添字の無い記号は、x⋆y=1 のような等式と見分ける: 右辺が左辺の文字の式で、左辺の文字がスライダーでない
             (None, c) if own(c) => {
                 let uses = toks[eq + 1..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if names.contains(&v)));
-                let single = !toks[eq + 1..].iter().any(|t| matches!(t.tok, Tok::Rel(_)));
+                // 括弧の中の関係は、場合分けの条件
+                let mut depth = 0i32;
+                let single = !toks[eq + 1..].iter().any(|t| {
+                    depth += i32::from(matches!(t.tok, Tok::LParen | Tok::LBracket)) - i32::from(matches!(t.tok, Tok::RParen | Tok::RBracket));
+                    depth == 0 && matches!(t.tok, Tok::Rel(_))
+                });
                 if !uses || !single || names.iter().any(|n| self.params.contains_key(*n) || n.starts_with(char::is_uppercase)) {
                     return None;
                 }

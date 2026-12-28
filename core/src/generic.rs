@@ -281,6 +281,15 @@ fn open_groups(src: &str, rows: &mut [String], params: &Params) -> Result<Option
 
 /// [`open`] の、群の行を開いた後
 fn open_letters(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 値を 1 つずつ書いた演算 a⋆a=b（文書 43 の OP3）を、決まりの式 1 つに
+    if let Some(read) = crate::operations::entries::open(src, rows, params)? {
+        return Ok(Some(open_elements(&read, rows, params)?.unwrap_or(read)));
+    }
+    open_elements(src, rows, params)
+}
+
+/// [`open`] の、値で決めた演算を直した後
+fn open_elements(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 値を決めていない文字の元 {a,b,c}（文書 42 の ST1）を、互いに違う目印に
     let opened = match atoms::open(src, rows, params)? {
         Some(read) => open_tables(&read, rows, params).map(|o| Some(o.unwrap_or(read))),
