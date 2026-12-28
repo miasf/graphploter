@@ -24,6 +24,8 @@ import { isManyLimit } from './approachPaths.ts'
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
+  // 複素数の等式の、対数・偏角の平面での像（core/src/views/amoebas.rs）
+  'amoebas',
   // 掃き出し・分解（文書 37 の LN3）
   'elimination',
   // 点の集まりを広がりの向きから見る図（⚙ は subspaces の「見せ方」）
