@@ -48,6 +48,7 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 pub mod act;
 pub(crate) mod axioms;
 pub(crate) mod bands;
+pub(crate) mod braids;
 pub mod canonical;
 pub mod cells;
 pub mod chain;
@@ -270,6 +271,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("hulls", hulls::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
     ("sde", stochastic::row),
+    // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）
+    ("braids", braids::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
     // 大きさが文字の行列の行 `@family(番号)`（文書 37 の LN2。`family::open` が作る。無ければすぐ帰る）
