@@ -1467,7 +1467,9 @@ pub fn region_faces_typed(
             _ => {
                 let mut m = mesh::implicit_solid_opt(g, dom, n, &[], 0, refine);
                 // 格子の間に落ちた細い管・薄いすき間・小さな島の面を足す（[`crate::thin`]）
-                crate::thin::complete(&mut m, g, dom, n);
+                if types.is_some() {
+                    crate::thin::complete(&mut m, g, dom, n);
+                }
                 m
             }
         };
@@ -1494,8 +1496,8 @@ pub fn region_faces_typed(
                     vals
                 };
                 // 三角形の内側だけに入る細い穴・すき間・島の点を、先に頂点にする
-                crate::thin::faces::split(&mut m, other, &mut inward, crate::thin::WORK);
-                trim_mesh(&mut m, &mut inward, 8);
+                let added = types.is_some() && crate::thin::faces::split(&mut m, other, &mut inward, crate::thin::WORK);
+                trim_mesh(&mut m, &mut inward, if added { 30 } else { 8 });
             }
         }
         // 頂点が全部中でも、中身が外の三角形を消す。頂点で切り取るので、ほかの G_j が面の上の線で 0 になる所

@@ -61,7 +61,7 @@ fn sag(mesh: &Mesh, t: usize) -> (P3, f64) {
 /// 面 `mesh` を `g` ≤ 0 で切る前に、隠れた細い形の点を頂点に足す。`value` は切るときに使う値（面の中身の側へずらしたものなど）。
 /// `work` は区間の計算の命令の数の上限。足したら true
 pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, work: usize) -> bool {
-    let Some(slopes) = Slopes::new(g) else { return false };
+    let Some(slopes) = super::slopes(g) else { return false };
     if mesh.indices.is_empty() {
         return false;
     }
@@ -80,7 +80,7 @@ pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -
     // 頂点 1 つだけに当たった小さい穴・島は、縁が角ばるので、丸める所に入れる
     let lone = lone_triangles(mesh, &inside);
     for turn in 0..TURNS {
-        let found = hidden(mesh, g, &slopes, &inside, &ask, turn == 0, value, &mut left);
+        let found = hidden(mesh, if turn == 0 { &pts } else { &[] }, g, &slopes, &inside, &ask, turn == 0, value, &mut left);
         if left == 0 {
             super::mark_unsure();
         }
@@ -112,6 +112,9 @@ pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -
 
 /// 隣の頂点が全部反対の符号の頂点（面の縁にあるものは除く）を持つ三角形
 fn lone_triangles(mesh: &Mesh, inside: &[bool]) -> Vec<usize> {
+    if inside.iter().all(|&i| i == inside[0]) {
+        return Vec::new();
+    }
     let mut alone = vec![true; inside.len()];
     let mut mixed = false;
     for t in mesh.indices.chunks_exact(3) {
@@ -155,7 +158,7 @@ enum Added {
 
 /// 三角形 `ask` のうち、頂点の符号がそろっていて、反対の符号の点が隠れているもの。その点を返す
 #[allow(clippy::too_many_arguments)]
-fn hidden(mesh: &Mesh, g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usize], grouped: bool, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, left: &mut usize) -> Vec<Added> {
+fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usize], grouped: bool, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, left: &mut usize) -> Vec<Added> {
     let mut open: Vec<usize> = Vec::new();
     for want in [true, false] {
         let mut kept: Vec<usize> = ask.iter().copied().filter(|&t| tri(mesh, t).iter().all(|&v| inside[v as usize] == want)).collect();
@@ -169,15 +172,14 @@ fn hidden(mesh: &Mesh, g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usi
                 let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
                 for &t in group {
                     for v in tri(mesh, t) {
-                        let p = at(mesh, v);
+                        let p = pts[v as usize];
                         for a in 0..3 {
                             lo[a] = lo[a].min(p[a]);
                             hi[a] = hi[a].max(p[a]);
                         }
                     }
                 }
-                let clear = slopes.bound(lo, hi).is_some_and(|b| if want { b.value.hi <= 0.0 } else { b.value.lo > 0.0 });
-                if !clear {
+                if !slopes.one_side(lo, hi, want) {
                     next.extend_from_slice(group);
                 }
             }
@@ -186,7 +188,25 @@ fn hidden(mesh: &Mesh, g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usi
         open.extend(kept);
     }
     // 三角形ごとに、反対の符号の点が無いと示す（[`doubtful`]）。示せないものだけ残す
-    let open: Vec<usize> = open.into_iter().filter(|&t| doubtful(slopes, tri(mesh, t).map(|v| at(mesh, v)), inside[tri(mesh, t)[0] as usize], left)).collect();
+    let open: Vec<usize> = open.into_iter().filter(|&t| doubtful(slopes, tri(mesh, t).map(|v| at(mesh, v)), [false; 3], inside[tri(mesh, t)[0] as usize], left)).collect();
+    if open.is_empty() {
+        return Vec::new();
+    }
+    // 見えている境目が、辺を少し越えてふくらむだけの所（境目に沿った三角形の半分ほど）は、越える辺を除いて示す
+    let mut rim: HashSet<(u32, u32)> = Default::default();
+    for t in mesh.indices.chunks_exact(3) {
+        if t.iter().any(|&v| inside[v as usize] != inside[t[0] as usize]) {
+            rim.extend([key(t[0], t[1]), key(t[1], t[2]), key(t[2], t[0])]);
+        }
+    }
+    let open: Vec<usize> = open
+        .into_iter()
+        .filter(|&t| {
+            let v = tri(mesh, t);
+            let seen = [0, 1, 2].map(|k| rim.contains(&key(v[k], v[(k + 1) % 3])));
+            seen.iter().filter(|s| **s).count() != 1 || doubtful(slopes, v.map(|v| at(mesh, v)), seen, inside[v[0] as usize], left)
+        })
+        .collect();
     if open.is_empty() {
         return Vec::new();
     }
@@ -273,8 +293,62 @@ fn hidden(mesh: &Mesh, g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usi
 }
 
 /// 三角形の中に、頂点と反対の符号の点が無いとは言えないか。次のどちらかなら無い:
-/// 箱の上の値が 0 をまたがない・どれかの向きと 3 つの辺の向きの全部で、値が増えるだけか減るだけ（いちばん深い点は頂点）
-fn doubtful(slopes: &Slopes, p: [P3; 3], inside: bool, left: &mut usize) -> bool {
+/// 箱の上の値が 0 をまたがない・どれかの向きに値が増えるだけか減るだけ（いちばん深い点は辺の上）で、どの辺の上にも無い。
+/// `seen` は、越えてもよい辺（越えた先が見えている。そこから入ってくるだけのふくらみは数えない）
+fn doubtful(slopes: &Slopes, p: [P3; 3], seen: [bool; 3], inside: bool, left: &mut usize) -> bool {
+    {
+        let (lo, hi) = ([0, 1, 2].map(|k| p[0][k].min(p[1][k]).min(p[2][k])), [0, 1, 2].map(|k| p[0][k].max(p[1][k]).max(p[2][k])));
+        if slopes.one_side(lo, hi, inside) {
+            return false;
+        }
+    }
+    let clear = |lo: P3, hi: P3| slopes.bound(lo, hi).map(|v| (if inside { v.value.hi <= 0.0 } else { v.value.lo > 0.0 }, v));
+    let hull = |ps: &[P3]| {
+        let lo = [0, 1, 2].map(|k| ps.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+        let hi = [0, 1, 2].map(|k| ps.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+        (lo, hi)
+    };
+    // 辺 [a, b] の上に無いか（8 つまで分ける。両端は中と分かっている）
+    let edge = |a: P3, b: P3, left: &mut usize| {
+        let mut open = vec![(a, b)];
+        for depth in 0..4 {
+            let mut next = Vec::new();
+            for (x, y) in open {
+                *left = left.saturating_sub(1);
+                let (lo, hi) = hull(&[x, y]);
+                match clear(lo, hi) {
+                    None | Some((true, _)) => {}
+                    // 端から端まで増えるだけ・減るだけなら、深い点は端
+                    Some((_, v)) if depth == 0 && v.along(sub(y, x)).has_sign() => {}
+                    _ => next.extend([(x, lerp(x, y, 0.5)), (lerp(x, y, 0.5), y)]),
+                }
+            }
+            if next.is_empty() {
+                return true;
+            }
+            open = next;
+        }
+        false
+    };
+    {
+        let (lo, hi) = hull(&p);
+        let Some((none, v)) = clear(lo, hi) else { return false };
+        if none {
+            return false;
+        }
+        let [a, b, c] = p;
+        let mid = [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0);
+        let down = v.slope.map(|s| if s.lo.is_finite() && s.hi.is_finite() { 0.5 * (s.lo + s.hi) } else { 0.0 });
+        // 傾きの真ん中の値を、三角形の面へ落とした向き
+        let (e, f) = (sub(b, a), sub(c, a));
+        let (ee, ef, ff, de, df) = (dot(e, e), dot(e, f), dot(f, f), dot(down, e), dot(down, f));
+        let det = ee * ff - ef * ef;
+        let flat = [0, 1, 2].map(|k| ((ff * de - ef * df) * e[k] + (ee * df - ef * de) * f[k]) / det.max(f64::MIN_POSITIVE));
+        let steady = [sub(b, a), sub(c, b), sub(a, c), sub(mid, a), sub(mid, b), sub(mid, c), flat].iter().any(|u| v.along(*u).has_sign());
+        if steady && (0..3).all(|k| seen[k] || edge(p[k], p[(k + 1) % 3], left)) {
+            return false;
+        }
+    }
     let mut level = vec![p];
     for depth in 0..=DEPTH {
         let mut next = Vec::new();
@@ -289,10 +363,6 @@ fn doubtful(slopes: &Slopes, p: [P3; 3], inside: bool, left: &mut usize) -> bool
             let Some(v) = slopes.bound(lo, hi) else { continue };
             if if inside { v.value.hi <= 0.0 } else { v.value.lo > 0.0 } {
                 continue;
-            }
-            // 辺の向きの傾きが 3 つとも 0 をまたがなければ、分けた三角形の頂点の値で決まる。頂点は、次の段の角として確かめる
-            if depth == 0 && [sub(b, a), sub(c, b), sub(a, c)].iter().all(|e| v.along(*e).has_sign()) {
-                return false;
             }
             next.push([a, b, c]);
         }

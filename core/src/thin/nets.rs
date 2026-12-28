@@ -27,8 +27,8 @@ const TURN: f64 = 0.951;
 /// 割る回数の上限
 const ROUNDS: usize = 8;
 
-/// 面 $G=0$ の全体。`h` は元の格子の 1 マス、`lost` は面の上の点で、元の面の近くに無いもの。作れなければ None
-pub(crate) fn build(g: &Program, slopes: &Slopes, dom: Domain, h: f64, lost: &[P3]) -> Option<Mesh> {
+/// 面 $G=0$ の全体。`h` は元の格子の 1 マス、`lost` は面の上の点で、元の面の近くに無いものと、そこでの細さ。作れなければ None
+pub(crate) fn build(g: &Program, slopes: &Slopes, dom: Domain, h: f64, lost: &[(P3, f64)]) -> Option<Mesh> {
     // 格子の面が、きりのよい座標（管の軸など）に乗らないように、少しずらして広げる
     let (mut lo, mut hi) = (dom.lo, dom.hi);
     for (a, (l, r)) in [(0.913, 1.247), (1.171, 0.871), (1.039, 1.323)].into_iter().enumerate() {
@@ -40,8 +40,7 @@ pub(crate) fn build(g: &Program, slopes: &Slopes, dom: Domain, h: f64, lost: &[P
     let mut n = FIRST;
     while let Some(cubes) = live_cubes(slopes, lo, hi, n) {
         let Some((m, broken)) = tetra_net(g, slopes, lo, hi, n, &cubes) else { break };
-        let near = Near::new(&m, 0.5 * h);
-        let missed = lost.iter().filter(|p| !near.has(**p)).count() + broken;
+        let missed = Near::new(&m, lost, h).missed(&m, 0.75).len() + broken;
         if best.as_ref().is_none_or(|b| missed < b.0) {
             best = Some((missed, m));
         }

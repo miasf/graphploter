@@ -3,8 +3,7 @@
 //! 升の角の値だけで塗るので、升より細い形は見えない。平面の上で細い形が無いと示せない升（ふつうは 1 つも無い）だけを取り出し、
 //! 面と同じやり方（[`super::faces::split`]）で点を足してから切る。ほかの升は、今までの塗りのまま
 
-use super::find::Search;
-use super::slope::Slopes;
+use super::find::{off_grid, Search};
 use super::{faces, P3, WORK};
 use crate::adaptive::{HashMap, HashSet};
 use crate::eval::Program;
@@ -30,28 +29,19 @@ pub(crate) fn patch(
     let (wu, wv) = ((us[cu] - us[0]) / cu as f64, (vs[cv] - vs[0]) / cv as f64);
     let mut squares: HashSet<(usize, usize)> = Default::default();
     for g in cuts {
-        let Some(slopes) = Slopes::new(g) else { continue };
+        let Some(slopes) = super::slopes(g) else { continue };
         let mut search = Search::new(g, &slopes, WORK / 4);
         let size = wu.max(wv);
-        let mut open = search.leaves(vec![(place(us[0], vs[0]), place(us[cu], vs[cv]))], size);
-        for deeper in 1..=3 {
-            if open.is_empty() {
-                break;
-            }
-            let (ends, rest) = search.flips(&open);
-            for (p, q) in ends {
-                // 見つけた点のある升と、そのまわりの升
-                for p in [p, q] {
-                    let (i, j) = (((p[ua] - us[0]) / wu).floor() as i64, ((p[va] - vs[0]) / wv).floor() as i64);
-                    for d in 0..9 {
-                        let (i, j) = (i + d % 3 - 1, j + d / 3 - 1);
-                        if (0..cu as i64).contains(&i) && (0..cv as i64).contains(&j) {
-                            squares.insert((i as usize, j as usize));
-                        }
-                    }
+        let whole = off_grid(place(us[0], vs[0]), place(us[cu], vs[cv]), size);
+        for p in search.thin(vec![whole], size).into_iter().flat_map(|w| [w.deep, w.sides[0], w.sides[1]]) {
+            // 見つけた点のある升と、そのまわりの升
+            let (i, j) = (((p[ua] - us[0]) / wu).floor() as i64, ((p[va] - vs[0]) / wv).floor() as i64);
+            for d in 0..9 {
+                let (i, j) = (i + d % 3 - 1, j + d / 3 - 1);
+                if (0..cu as i64).contains(&i) && (0..cv as i64).contains(&j) {
+                    squares.insert((i as usize, j as usize));
                 }
             }
-            open = search.leaves(rest, size * 0.5f64.powi(deeper));
         }
     }
     if squares.is_empty() {
@@ -78,7 +68,7 @@ pub(crate) fn patch(
         return None;
     }
     for g in cuts {
-        trim_mesh(&mut mesh, &mut values_of(g), 12);
+        trim_mesh(&mut mesh, &mut values_of(g), 30);
     }
     if let Some((a, at, below)) = clip {
         trim_mesh(&mut mesh, &mut |pts: &[P3]| pts.iter().map(|p| if below { p[a] - at } else { at - p[a] }).collect(), 12);

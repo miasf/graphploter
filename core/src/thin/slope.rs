@@ -94,6 +94,7 @@ impl Bound {
 
 /// 3 変数の式の、値と傾きの計算
 pub struct Slopes {
+    prog: Program,
     ops: Vec<OpView>,
     out: usize,
 }
@@ -110,11 +111,17 @@ impl Slopes {
             OpView::Const(c) => c.im == 0.0 && !c.re.is_nan(),
             _ => true,
         };
-        ops.iter().all(known).then_some(Slopes { ops, out })
+        ops.iter().all(known).then(|| Slopes { prog: prog.clone(), ops, out })
     }
 
     pub fn cost(&self) -> usize {
         self.ops.len().max(1)
+    }
+
+    /// 箱 [lo, hi] の全部で値が `below` なら 0 以下、そうでなければ正か（値だけの区間の計算。傾きより速い）
+    pub fn one_side(&self, lo: P3, hi: P3, below: bool) -> bool {
+        let v = self.prog.eval_interval_dec(&[0, 1, 2].map(|a| Interval { lo: lo[a], hi: hi[a] }));
+        !v.is_empty() && v.dec >= iv::Dec::Def && if below { v.hi <= 0.0 } else { v.lo > 0.0 }
     }
 
     /// 箱 [lo, hi] の上の範囲。定義されない・飛ぶ所があるかもしれなければ None

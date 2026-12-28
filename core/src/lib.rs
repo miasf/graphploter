@@ -94,6 +94,7 @@ pub mod selfsimilar;
 pub mod series;
 mod cut_curve;
 mod hidden_cuts;
+#[doc(hidden)]
 pub mod thin;
 mod holes;
 mod limit;

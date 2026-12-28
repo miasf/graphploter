@@ -331,6 +331,7 @@ impl FaceTyping {
             }
             let g = &self.scene.atoms[k].g;
             let mut z = mesh::implicit_solid_opt(g, dom, n, &[], 0, refine);
+            crate::thin::complete(&mut z, g, dom, n);
             trim_mesh_by(
                 &mut z,
                 &mut |pts: &[P], ns: &[P]| {

@@ -31,10 +31,25 @@ pub(crate) const WORK: usize = 6_000_000;
 
 thread_local! {
     static UNSURE: Cell<bool> = const { Cell::new(false) };
+    static ON: Cell<bool> = const { Cell::new(true) };
+}
+
+/// テスト用: 細い所を探すか（このスレッドだけ。既定は探す）。切ると、足す前と同じ図（前後を比べるため）
+#[doc(hidden)]
+pub fn set_on(on: bool) {
+    ON.with(|c| c.set(on));
+}
+
+/// 細い所を探せる式なら、その傾きの計算
+pub(crate) fn slopes(g: &Program) -> Option<Slopes> {
+    ON.with(|c| c.get()).then(|| Slopes::new(g)).flatten()
 }
 
 /// 手間の上限で、細い所が無いことも有ることも決められなかった
 pub(crate) fn mark_unsure() {
+    if std::env::var_os("THIN_DEBUG").is_some() {
+        eprintln!("unsure {}", std::backtrace::Backtrace::force_capture());
+    }
     UNSURE.with(|u| u.set(true));
 }
 
@@ -62,55 +77,90 @@ pub(crate) fn lerp(a: P3, b: P3, t: f64) -> P3 {
     [0, 1, 2].map(|c| a[c] + t * (b[c] - a[c]))
 }
 
-/// 点の近くに面があるかを調べる表（面の三角形の上に、`size` の半分より細かく点を散らしたもの）
-struct Near {
-    size: f64,
-    cells: crate::adaptive::HashMap<[i64; 3], Vec<P3>>,
+/// 点 p と三角形 abc の距離
+fn to_triangle(p: P3, [a, b, c]: [P3; 3]) -> f64 {
+    let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
+    let (aa, bb, cc, d1, d2) = (dot(ab, ab), dot(ab, ac), dot(ac, ac), dot(ap, ab), dot(ap, ac));
+    let det = aa * cc - bb * bb;
+    if det > 0.0 {
+        let (u, v) = ((cc * d1 - bb * d2) / det, (aa * d2 - bb * d1) / det);
+        if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
+            return norm([0, 1, 2].map(|k| ap[k] - u * ab[k] - v * ac[k]));
+        }
+    }
+    let side = |a: P3, b: P3| {
+        let d = sub(b, a);
+        let l = dot(d, d);
+        let t = if l > 0.0 { (dot(sub(p, a), d) / l).clamp(0.0, 1.0) } else { 0.0 };
+        norm(sub(p, lerp(a, b, t)))
+    };
+    side(a, b).min(side(b, c)).min(side(c, a))
 }
 
-impl Near {
-    fn new(mesh: &Mesh, size: f64) -> Near {
-        let mut near = Near { size, cells: Default::default() };
-        let at = |k: u32| crate::origin::abs3(&mesh.positions[3 * k as usize..3 * k as usize + 3]);
-        for t in mesh.indices.chunks_exact(3) {
-            let [a, b, c] = [at(t[0]), at(t[1]), at(t[2])];
-            let long = norm(sub(b, a)).max(norm(sub(c, a))).max(norm(sub(c, b)));
-            let n = ((2.0 * long / size).ceil() as usize).clamp(1, 400);
-            for i in 0..=n {
-                for j in 0..=n - i {
-                    let (u, v) = (i as f64 / n as f64, j as f64 / n as f64);
-                    near.add([0, 1, 2].map(|x| a[x] + u * (b[x] - a[x]) + v * (c[x] - a[x])));
+/// 見つけた点（と、そこでの細さ）ごとの、近くの三角形
+struct Near<'a> {
+    points: &'a [(P3, f64)],
+    size: f64,
+    /// 点のあるマスごとの、点の番号と、近くの三角形の番号
+    cells: crate::adaptive::HashMap<[i64; 3], (Vec<usize>, Vec<usize>)>,
+}
+
+impl<'a> Near<'a> {
+    fn new(mesh: &Mesh, points: &'a [(P3, f64)], size: f64) -> Near<'a> {
+        let key = |p: P3| p.map(|v| (v / size).floor() as i64);
+        let mut near = Near { points, size, cells: Default::default() };
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for (k, (p, _)) in points.iter().enumerate() {
+            near.cells.entry(key(*p)).or_default().0.push(k);
+            for a in 0..3 {
+                lo[a] = lo[a].min(p[a] - size);
+                hi[a] = hi[a].max(p[a] + size);
+            }
+        }
+        for t in 0..mesh.indices.len() / 3 {
+            let c = corners(mesh, t);
+            let l = [0, 1, 2].map(|a| c[0][a].min(c[1][a]).min(c[2][a]));
+            let r = [0, 1, 2].map(|a| c[0][a].max(c[1][a]).max(c[2][a]));
+            if (0..3).any(|a| r[a] < lo[a] || l[a] > hi[a]) {
+                continue;
+            }
+            let (l, r) = (key([0, 1, 2].map(|a| l[a].max(lo[a]) - 0.5 * size)), key([0, 1, 2].map(|a| r[a].min(hi[a]) + 0.5 * size)));
+            for z in l[2]..=r[2] {
+                for y in l[1]..=r[1] {
+                    for x in l[0]..=r[0] {
+                        if let Some(e) = near.cells.get_mut(&[x, y, z]) {
+                            e.1.push(t);
+                        }
+                    }
                 }
             }
         }
         near
     }
 
-    fn from_points(pts: &[P3], size: f64) -> Near {
-        let mut near = Near { size, cells: Default::default() };
-        pts.iter().for_each(|p| near.add(*p));
-        near
-    }
-
-    fn key(&self, p: P3) -> [i64; 3] {
-        p.map(|v| (v / self.size).floor() as i64)
-    }
-
-    fn add(&mut self, p: P3) {
-        let list = self.cells.entry(self.key(p)).or_default();
-        // 近すぎる点は入れない（細かい三角形で増えすぎないように）
-        let tiny = 0.1 * self.size;
-        if !list.iter().any(|q| norm(sub(*q, p)) < tiny) {
-            list.push(p);
+    /// 三角形の番号ごとに、近くの点までの距離が「細さ × `share`」（半マスまで）以下のもの
+    fn touched(&self, mesh: &Mesh, share: f64) -> Vec<usize> {
+        let mut out: Vec<usize> = Vec::new();
+        for (ps, ts) in self.cells.values() {
+            out.extend(ts.iter().copied().filter(|&t| ps.iter().any(|&k| to_triangle(self.points[k].0, corners(mesh, t)) <= self.reach(k, share))));
         }
+        out.sort_unstable();
+        out.dedup();
+        out
     }
 
-    fn has(&self, p: P3) -> bool {
-        let k = self.key(p);
-        (0..27).any(|d| {
-            let q = [k[0] + d % 3 - 1, k[1] + d / 3 % 3 - 1, k[2] + d / 9 - 1];
-            self.cells.get(&q).is_some_and(|l| l.iter().any(|s| norm(sub(*s, p)) <= self.size))
-        })
+    fn reach(&self, k: usize, share: f64) -> f64 {
+        (share * self.points[k].1).min(0.5 * self.size) + 1e-6 * self.size
+    }
+
+    /// 近くに面の無い点の番号
+    fn missed(&self, mesh: &Mesh, share: f64) -> Vec<usize> {
+        let mut out: Vec<usize> = Vec::new();
+        for (ps, ts) in self.cells.values() {
+            out.extend(ps.iter().copied().filter(|&k| !ts.iter().any(|&t| to_triangle(self.points[k].0, corners(mesh, t)) <= self.reach(k, share))));
+        }
+        out.sort_unstable();
+        out
     }
 }
 
@@ -165,24 +215,10 @@ fn corners(m: &Mesh, t: usize) -> [P3; 3] {
     [0, 1, 2].map(|k| crate::origin::abs3(&m.positions[3 * m.indices[3 * t + k] as usize..][..3]))
 }
 
-/// 三角形の辺の 4 つに 1 つより多くで、両端の面の向きが 35° より違う（マスが形に比べて粗い）
-fn rough(mesh: &Mesh, part: &[usize]) -> bool {
-    if mesh.normals.len() != mesh.positions.len() {
-        return false;
-    }
-    let n = |v: u32| [0, 1, 2].map(|c| mesh.normals[3 * v as usize + c] as f64);
-    let bent = part
-        .iter()
-        .flat_map(|&t| [(0, 1), (1, 2), (2, 0)].map(|(i, j)| (mesh.indices[3 * t + i], mesh.indices[3 * t + j])))
-        .filter(|&(a, b)| dot(n(a), n(b)) < 0.82)
-        .count();
-    4 * bent > 3 * part.len()
-}
-
 /// 面 $G=0$（`mesh`。格子 `n` で作ったもの）に、格子の間に落ちた部分を足す。元の面に近い所が無い部分だけを足し、
 /// 足した部分のすぐそばにあった切れ端は取り替える。足したら true
 pub fn complete(mesh: &mut Mesh, g: &Program, dom: Domain, n: usize) -> bool {
-    let Some(slopes) = Slopes::new(g) else { return false };
+    let Some(slopes) = slopes(g) else { return false };
     let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(0.0, f64::max);
     let mut search = Search::new(g, &slopes, WORK);
     let thin = search.hidden(dom, h);
@@ -192,19 +228,8 @@ pub fn complete(mesh: &mut Mesh, g: &Program, dom: Domain, n: usize) -> bool {
     if thin.is_empty() {
         return false;
     }
-    let near;
-    // 細い所を角ばった面（4 角形の管など）で張ってある部分は、無いものとみなして張り直す
-    let around = Near::from_points(&thin, 0.75 * h);
-    let split = parts(mesh);
-    let bad: Vec<bool> = split.iter().map(|p| rough(mesh, p) && p.iter().any(|&t| around.has(corners(mesh, t)[0]))).collect();
-    if bad.contains(&true) {
-        let mut good: Vec<usize> = split.iter().zip(&bad).filter(|(_, b)| !**b).flat_map(|(p, _)| p.iter().copied()).collect();
-        good.sort_unstable();
-        near = Near::new(&only(mesh, good.into_iter()), 0.75 * h);
-    } else {
-        near = Near::new(mesh, 0.75 * h);
-    }
-    let lost: Vec<P3> = thin.into_iter().filter(|q| !near.has(*q)).collect();
+    // 面の上の点なのに、元の面が細さの 1/4 より離れている所（面が無いか、4 角形の管のように粗い）
+    let lost: Vec<(P3, f64)> = Near::new(mesh, &thin, h).missed(mesh, 0.25).into_iter().map(|k| thin[k]).collect();
     if lost.is_empty() {
         return false;
     }
@@ -212,24 +237,36 @@ pub fn complete(mesh: &mut Mesh, g: &Program, dom: Domain, n: usize) -> bool {
         mark_unsure();
         return false;
     };
-    let center = |m: &Mesh, t: usize| {
-        let [a, b, c] = corners(m, t);
-        [0, 1, 2].map(|x| (a[x] + b[x] + c[x]) / 3.0)
-    };
-    let far = |m: &Mesh, part: &[usize], near: &Near, share: f64| {
-        let step = (part.len() / 2000).max(1);
-        let all = part.iter().step_by(step).count();
-        let away = part.iter().step_by(step).filter(|&&t| !near.has(center(m, t)) || !near.has(corners(m, t)[0])).count();
-        away as f64 > share * all as f64
-    };
-    let fresh: Vec<usize> = parts(&whole).into_iter().filter(|p| far(&whole, p, &near, 0.02)).flatten().collect();
+    // 張り直した面のうち、見つけた点を通る部分
+    let mut hit = vec![false; whole.indices.len() / 3];
+    Near::new(&whole, &lost, h).touched(&whole, 0.75).into_iter().for_each(|t| hit[t] = true);
+    let fresh: Vec<usize> = parts(&whole).into_iter().filter(|p| p.iter().any(|&t| hit[t])).flatten().collect();
     if fresh.is_empty() {
         mark_unsure();
         return false;
     }
     let add = only(&whole, fresh.into_iter());
-    let around = Near::new(&add, 0.75 * h);
-    let mut keep: Vec<usize> = split.iter().zip(&bad).filter(|(p, b)| !**b && far(mesh, p, &around, 0.05)).flat_map(|(p, _)| p.iter().copied()).collect();
+    // 足した面のすぐそばだけにある元の部分（粗い管・切れ端）は取り替える
+    let split = parts(mesh);
+    let centers: Vec<(P3, f64)> = split
+        .iter()
+        .flat_map(|p| p.iter().step_by((p.len() / 300).max(1)))
+        .map(|&t| {
+            let [a, b, c] = corners(mesh, t);
+            ([0, 1, 2].map(|x| (a[x] + b[x] + c[x]) / 3.0), h)
+        })
+        .collect();
+    let mut away = vec![false; centers.len()];
+    Near::new(&add, &centers, h).missed(&add, 0.5).into_iter().for_each(|k| away[k] = true);
+    let mut keep: Vec<usize> = Vec::new();
+    let mut at = 0;
+    for p in &split {
+        let count = p.iter().step_by((p.len() / 300).max(1)).count();
+        if away[at..at + count].iter().filter(|a| **a).count() * 20 > count {
+            keep.extend(p);
+        }
+        at += count;
+    }
     keep.sort_unstable();
     let edge_lines = std::mem::take(&mut mesh.edge_lines);
     let (stats, note, keep_full) = (mesh.stats, std::mem::take(&mut mesh.note), mesh.keep_full);
@@ -239,22 +276,4 @@ pub fn complete(mesh: &mut Mesh, g: &Program, dom: Domain, n: usize) -> bool {
     *mesh = if old.indices.is_empty() { add } else { crate::mesh::merge(vec![old, add], false) };
     (mesh.edge_lines, mesh.stats, mesh.note, mesh.keep_full) = (edge_lines, stats, note, keep_full);
     true
-}
-
-pub mod dbg {
-    use super::*;
-
-    pub fn dbg() {
-        for src in ["10^(-4)-x^2-y^2", "0.0001-x^2-y^2", "0.0004-(sqrt(x^2+y^2)-1)^2-z^2"] {
-            let p = Program::compile(&crate::parser::parse(src).unwrap(), &["x", "y", "z"]).unwrap();
-            println!("{src} interval {} slopes {}", p.supports_interval(), Slopes::new(&p).is_some());
-            let Some(s) = Slopes::new(&p) else { continue };
-            let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-            let mut f = Search::new(&p, &s, WORK);
-            let q = f.hidden(dom, 0.075);
-            println!("  {} 点 unsure {} left {} {:?}", q.len(), f.unsure, 0, &q[..q.len().min(3)]);
-            let m = nets::build(&p, &s, dom, 0.075, &q);
-            println!("  {:?}", m.map(|m| (m.indices.len() / 3, parts(&m).len())));
-        }
-    }
 }
