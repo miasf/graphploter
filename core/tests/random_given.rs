@@ -486,7 +486,7 @@ fn samples_follow_the_law() {
     value(&half, "E[X]", 8.0 / 15.0);
 }
 
-/// 一様分布・指数分布の、2 次までの条件と絶対値の確率は、厳密値で比べる。真偽の対
+/// 一様・指数・正規・コーシー分布の、2 次までの条件と絶対値の確率は、厳密値で比べる。真偽の対
 #[test]
 fn interval_chances_are_compared_exactly() {
     for (law, event, value, truth) in [
@@ -502,6 +502,15 @@ fn interval_chances_are_compared_exactly() {
         ("Exp(2)", "X>1", "e^(-2)", true),
         ("Exp(2)", "X^(2)<=1", "1-e^(-2)", true),
         ("Exp(2)", "X^(2)<=1", "e^(-2)", false),
+        ("N(0,1)", "X>=0", "((1)/(2))", true),
+        ("N(0,1)", "X>=0", "((1)/(3))", false),
+        ("N(1,4)", "X<=1", "((1)/(2))", true),
+        ("N(0,1)", "abs(X)<=1", " erf (((1)/(sqrt(2))))", true),
+        ("N(0,1)", "abs(X)<=1", " erf (1)", false),
+        ("N(1,4)", "abs(X-1)<=2", " erf (((1)/(sqrt(2))))", true),
+        ("Cauchy(0,1)", "abs(X)<=1", "((1)/(2))", true),
+        ("Cauchy(0,1)", "X<=1", "((3)/(4))", true),
+        ("Cauchy(0,1)", "X<=1", "((2)/(3))", false),
     ] {
         let (law, row) = (format!("X∼{law}"), format!("@prob(@cases(1,{event};0)) ={value}"));
         let text = read(&[law.as_str()], &row);

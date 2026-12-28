@@ -35,8 +35,17 @@ same(R`\int_1^2\frac{\mathrm d x}{x}=\ln2`, R`\int_1^2\frac{dx}{x}=\ln2`)
 same(R`\lim a_n=1`, R`\lim_{n\to\infty}a_n=1`)
 same(R`\lim\sup_{n\to\infty}a_n=1`, R`\limsup_{n\to\infty}a_n=1`)
 same(R`\nabla\times F=\vec0`, R`\nabla\times F=0`)
+same(R`\sum_{i<j}^{3}ij=11`, R`\sum_{\substack{i,j=1\\i<j}}^{3}ij=11`)
+same(R`\prod_{i\ne j}^nx_ix_j`, R`\prod_{\substack{i,j=1\\i\ne j}}^nx_ix_j`)
+same(R`\sum_{i,j}^3ij=36`, R`\sum_{i,j=1}^3ij=36`)
+const pieces = R`f(x)=\begin{cases}x&x\ge0\\-x&x<0\end{cases}`
+same(R`f(x)=\begin{cases}x,&x\ge0,\\-x,&x<0.\end{cases}`, pieces)
+same(R`f(x)=\begin{cases}x,\ &x\ge0;\\[2pt]-x,&x<0\end{cases}`, pieces)
+const kinds = R`f(x)=\begin{cases}1&x\in\mathbb Q\\0&x\notin\mathbb Q\end{cases}`
+same(R`f(x)=\begin{cases}1&(x\text{ は有理数})\\0&(x\text{ は無理数})\end{cases}`, R`f(x)=\begin{cases}1&(x\in\mathbb Q)\\0&(x\notin\mathbb Q)\end{cases}`)
+same(R`f(x)=\begin{cases}1,&x\text{ is rational},\\0,&x\text{ is irrational}.\end{cases}`, kinds)
 // 変えない式
-for (const latex of [R`x=\pm2`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`]) {
+for (const latex of [R`x=\pm2`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
   if (statementSpellings(latex) === latex) continue
   failures++
   console.log(`NG  変わった ${latex} → ${statementSpellings(latex)}`)

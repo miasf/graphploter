@@ -13,6 +13,8 @@ use num_complex::Complex64;
 const NEAR: std::ops::RangeInclusive<i32> = 1..=16;
 /// 向きを見る点の数
 const SEEN: usize = 4;
+/// 丸めで 1 点の値になってしまう近さ $2^{-k}$（ここの値が違うときだけ、値の決め方を書く）
+const CLOSE: i32 = 40;
 /// 中身と整数の差が、これより小さければ丸めと区別しない
 const NOISE: f64 = 1e-12;
 
@@ -33,6 +35,7 @@ pub(crate) fn settled(var: &str, args: &[Expr], body: &Expr, params: &Params) ->
     };
     let at = |k: i32, way: f64| point.map_or(way * 2f64.powi(k), |p| p + way * 2f64.powi(-k));
     let done = std::cell::Cell::new(false);
+    let rounded = std::cell::Cell::new(false);
     let out = opened.rewrite(&|e| {
         let Expr::Call(f, v) = e else { return None };
         if !steps(e) {
@@ -41,6 +44,14 @@ pub(crate) fn settled(var: &str, args: &[Expr], body: &Expr, params: &Params) ->
         let values: Option<Vec<f64>> = ways.iter().map(|w| step(*f, &v[0], var, &|k| at(k, *w), &near)).collect();
         let values = values?;
         done.set(true);
+        let close = |way: f64| {
+            let mut p = near.clone();
+            p.insert(var.to_string(), Complex64::new(at(CLOSE, way), 0.0));
+            crate::discrete::letters::number(e, &p).map(|v| v.0)
+        };
+        if ways.iter().zip(&values).any(|(w, v)| close(*w) != Some(*v)) {
+            rounded.set(true);
+        }
         let bin = |op, a, b| Expr::Bin(op, Box::new(a), Box::new(b));
         let number = |v: f64| if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) };
         Some(match values.as_slice() {
@@ -53,7 +64,9 @@ pub(crate) fn settled(var: &str, args: &[Expr], body: &Expr, params: &Params) ->
         })
     });
     done.get().then(|| {
-        crate::expand::add_note("切り捨て・切り上げの中身は整数に近づくので、上と下のどちらから近づくかで値を決めました");
+        if rounded.get() {
+            crate::expand::add_note("切り捨て・切り上げの中身は整数に近づくので、上と下のどちらから近づくかで値を決めました");
+        }
         out
     })
 }

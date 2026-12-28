@@ -12,6 +12,9 @@
 // | {\rm d}x・\mathrm dx・{\bf a} | \mathrm{d}x・\mathbf{a} |
 // | \vec{0} | 0（零ベクトル） |
 // | \lim a_n・\lim\sup_{n\to\infty} | \lim_{n\to\infty}a_n・\limsup_{n\to\infty} |
+// | \sum_{i<j}^{n}・\prod_{i\ne j}^n・\sum_{i,j}^n | \sum_{\substack{i,j=1\\i<j}}^{n}・\sum_{i,j=1}^n（1 から始まる） |
+// | \begin{cases}x,&x\ge0,\\-x,&x<0.\end{cases} | 値と条件の後ろの , . ; を外す |
+// | 場合分けの条件 x\text{ は有理数}・x\text{ is irrational} | x\in\mathbb Q・x\notin\mathbb Q |
 
 const LOGIC = /\\(?:iff|(?:Long)?[Ll]eftrightarrow|(?:Long)?[Rr]ightarrow|implies|forall|exists)(?![A-Za-z])/
 
@@ -65,9 +68,35 @@ function moduli(latex: string): string {
     .replace(new RegExp(String.raw`(\\equiv(?![A-Za-z])(?:(?!\\equiv|=|\\pmod).)*?)(?:${GAP}+|(?<=\d))(?:\\left)?\((\d+|[mnpqN])(?:\\right)?\)\s*$`), '$1\\pmod{$2}')
 }
 
+const SPACE = String.raw`(?:\s|~|\\[,;: ]|\\q?quad(?![A-Za-z]))*`
+const KINDS: [RegExp, string][] = [
+  [/^(?:が|は|:)?\s*無理数(?:のとき|である|の時)?$|^(?:is\s+)?(?:an\s+)?irrational(?:\s+number)?$/, '\\notin\\mathbb Q '],
+  [/^(?:が|は|:)?\s*有理数(?:のとき|である|の時)?$|^(?:is\s+)?(?:a\s+)?rational(?:\s+number)?$/, '\\in\\mathbb Q '],
+  [/^(?:が|は|:)?\s*整数(?:のとき|である|の時)?$|^(?:is\s+)?(?:an\s+)?integer$/, '\\in\\mathbb Z '],
+]
+
+/** 場合分けの、値と条件の後ろの句読点と、数の種類を言葉で書いた条件 */
+function piecewise(latex: string): string {
+  return latex.replace(/\\begin\s*\{([dr]?cases)\}((?:(?!\\(?:begin|end)\s*\{[dr]?cases\})[\s\S])*)\\end\s*\{\1\}/g, (_, env: string, body: string) => {
+    const words = body.replace(/\\(?:text|textrm|mathrm|mbox)\s*\{([^{}]*)\}/g, (whole, inner: string) => KINDS.find(([words]) => words.test(inner.trim()))?.[1] ?? whole)
+    const plain = words.replace(new RegExp(`(?<!\\\\)[,.;]${SPACE}(?=&|\\\\\\\\|$)`, 'g'), ' ')
+    return `\\begin{${env}}${plain}\\end{${env}}`
+  })
+}
+
+/** 下に添字の大小だけを書いた 2 つの添字の Σ・Π */
+function pairsBelow(latex: string): string {
+  return latex.replace(
+    /\\(sum|prod)((?:\s*\\(?:no)?limits)?)\s*_\s*\{\s*([a-z])\s*(<|>|,|\\(?:lt|gt|le|leq|leqq|leqslant|ge|geq|geqq|geqslant|ne|neq)(?![A-Za-z]))\s*([a-z])\s*\}(?=\s*\^)/g,
+    (whole, op, limits, i, sign, j) => (i === j ? whole : `\\${op}${limits}_{${sign === ',' ? `${i},${j}=1` : `\\substack{${i},${j}=1\\\\${i}${sign} ${j}}`}}`),
+  )
+}
+
 export function statementSpellings(latex: string): string {
   let out = fonts(latex)
   if (out.includes('\\equiv')) out = moduli(out)
+  if (/\\(?:sum|prod)/.test(out)) out = pairsBelow(out)
+  if (out.includes('cases}')) out = piecewise(out)
   if (/\\(?:forall|exists)/.test(out)) {
     out = out
       .replace(/(?:\{\s*\}\s*)?\^\s*(?:\{\s*(\\(?:forall|exists))\s*\}|(\\(?:forall|exists))(?![A-Za-z]))/g, (_, a, b) => `${a ?? b} `)

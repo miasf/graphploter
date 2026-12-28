@@ -1,4 +1,4 @@
-//! 一様分布・指数分布の乱数 1 つの、2 次までの条件の確率の厳密な式。
+//! 一様分布・指数分布・正規分布・コーシー分布の乱数 1 つの、2 次までの条件の確率の厳密な式。
 //!
 //! $P(X^2-2X\le0)$（$X\sim U(-1,3)$）は、条件の成り立つ区間 $[0,2]$ の長さを 4 で割った $\frac12$。
 //! 区間の端は係数の式のまま（$\frac13$・$\sqrt2$ も厳密）。順番と、値の範囲に入るかは数で比べ、近すぎて決められなければ作らない
@@ -98,6 +98,14 @@ pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
     let whole: Span = match law {
         Dist::Uniform { a, b } if a < b => ((a, Some(fraction(a)?)), (b, Some(fraction(b)?))),
         Dist::Exp { .. } => ((0.0, Some(num(0.0))), LINE.1),
+        Dist::Normal { mean, var } if var > 0.0 => {
+            fraction(mean).and(fraction(var))?;
+            LINE
+        }
+        Dist::Cauchy { at, width } if width > 0.0 => {
+            fraction(at).and(fraction(width))?;
+            LINE
+        }
         _ => return None,
     };
     let mut kept = vec![whole];
@@ -110,7 +118,20 @@ pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
     }
     let parts: Vec<Expr> = kept
         .into_iter()
-        .map(|((_, low), (_, high))| match law {
+        .map(|((l, low), (h, high))| match law {
+            // Φ の差 (erf(h') − erf(l'))/2、x' = (x − μ)/√(2σ²)
+            Dist::Normal { mean, var } => {
+                let edge = |v: f64, e: Option<Expr>| Some(odd(Func::Erf, v - mean, sub(e?, fraction(mean)?), call(Func::Sqrt, vec![fraction(2.0 * var)?])));
+                let (top, bottom) = (if h.is_infinite() { num(1.0) } else { edge(h, high)? }, if l.is_infinite() { num(-1.0) } else { edge(l, low)? });
+                Some(div(sub(top, bottom), num(2.0)))
+            }
+            // (arctan h' − arctan l')/π
+            Dist::Cauchy { at, width } => {
+                let half = div(num(1.0), num(2.0));
+                let edge = |v: f64, e: Option<Expr>| Some(div(odd(Func::Atan, v - at, sub(e?, fraction(at)?), fraction(width)?), Expr::Const(Constant::Pi)));
+                let (top, bottom) = (if h.is_infinite() { half.clone() } else { edge(h, high)? }, if l.is_infinite() { Expr::Neg(Box::new(half)) } else { edge(l, low)? });
+                Some(sub(top, bottom))
+            }
             Dist::Uniform { a, b } => Some(div(sub(high?, low?), fraction(b - a)?)),
             Dist::Exp { rate } => {
                 let tail = |e: Option<Expr>| -> Option<Expr> { Some(e.map_or(num(0.0), |e| bin(BinOp::Pow, Expr::Const(Constant::E), Expr::Neg(Box::new(mul(fraction(rate).unwrap_or(num(rate)), e)))))) };
@@ -124,6 +145,17 @@ pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
     // 端の選び方の間違いを、式の値の範囲でも守る
     constant(&sum, params).filter(|p| (-1e-9..=1.0 + 1e-9).contains(p))?;
     Some(sum)
+}
+
+/// 奇関数の値 $f(e/s)$。中身が負なら $-f(-e/s)$（左右の端が打ち消し合うように）、0 なら 0
+fn odd(f: Func, v: f64, e: Expr, scale: Expr) -> Expr {
+    if v == 0.0 {
+        num(0.0)
+    } else if v > 0.0 {
+        call(f, vec![div(e, scale)])
+    } else {
+        Expr::Neg(Box::new(call(f, vec![div(sub(num(0.0), e), scale)])))
+    }
 }
 
 /// 乱数の節 `node` を変数 [`V`] に替えた式

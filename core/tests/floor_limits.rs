@@ -49,3 +49,10 @@ fn the_panel_keeps_the_written_function() {
         assert_eq!((v[6], v[7]), (at, limit), "{row}: {v:?}");
     }
 }
+
+/// 値の決め方の説明は、丸めた 1 点の値では間違う式だけに書く
+#[test]
+fn the_reason_is_written_only_where_rounding_matters() {
+    assert!(kind("@lim(x,0) @gauss(cos x)=0").contains("どちらから近づくか"));
+    assert!(!kind("@lim(x,2,-1) @gauss(x)=1").contains("どちらから近づくか"));
+}
