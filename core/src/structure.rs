@@ -178,7 +178,11 @@ fn holds(found: &[Found], names: &[&str]) -> bool {
 /// 名前の無い行の、見せる名前 (ℝ, ⋆)
 fn nameless_text(s: &Source) -> String {
     let set = s.carrier.as_ref().map_or(String::new(), |c| solved::set_shown(&c.text));
-    let sign = |r: Role| s.ops.get(&r).map(|_| crate::operations::shown(&if r == Role::And { crate::algebra::eval::single_sign(s) } else { '·' }.to_string()));
+    let named = |r: Role| match s.ops.get(&r) {
+        Some(crate::algebra::OpDef::Name(n)) => Some(crate::expand::screen_name(n)),
+        _ => None,
+    };
+    let sign = |r: Role| named(r).or_else(|| s.ops.get(&r).map(|_| crate::operations::shown(&if r == Role::And { crate::algebra::eval::single_sign(s) } else { '·' }.to_string())));
     format!("({})", [Some(set), sign(Role::And), sign(Role::Or)].into_iter().flatten().collect::<Vec<_>>().join(", "))
 }
 

@@ -578,3 +578,24 @@ fn measures_of_a_named_set() {
     holds(&[a, "{lambda} (A)=0"]);
     fails(&[a, "{lambda} (A)=5"]);
 }
+
+/// 名前を付けない構造 (G,m)・(ℝ,d)
+#[test]
+fn a_structure_given_by_a_function() {
+    let z6 = read(&["G=(⦃0,1,2,3,4,5⦄)", "m(a,b)=(a+b)%%6", "(G,m)"]);
+    assert!(z6.contains("可換群 (G, m)") && z6.contains("元 6 個"), "{z6}");
+    let less = read(&["G=(⦃0,1,2,3,4,5⦄)", "m(a,b)=(a b)%%6", "(G,m)"]);
+    assert!(!less.contains("群 (G, m)"), "{less}");
+    let d = read(&["d(x,y)=abs(x-y)", "(ℝ,d)"]);
+    assert!(d.contains("距離"), "{d}");
+}
+
+/// 商の行 X/∼ を書く前の、はり合わせの問い
+#[test]
+fn a_gluing_before_its_quotient() {
+    let (x, g) = ("X=⦃(x,y)∣(x,y)∈[0,1]×[-1,1]⦄", "(0,t)∼(1,-t)");
+    holds(&[x, g, "(0,1)∼(1,-1)"]);
+    fails(&[x, g, "(0,1)∼(1,1)"]);
+    let row = read(&[x, g]);
+    assert!(row.contains("はり合わせ"), "{row}");
+}

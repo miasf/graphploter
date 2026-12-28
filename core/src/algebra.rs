@@ -248,6 +248,14 @@ fn maybe(line: &str) -> bool {
 /// 名前の無い構造の行 `(ℝ,⋆)` の、隠れた名前
 pub(crate) const NAMELESS: &str = "nameless";
 
+/// `(G,m)`・`(X,d)` の形で、2 つ目が 2 変数の関数の行 `m(a,b)=…` の名前か（1 つ目が集合かは、読んでから見る）
+fn by_function(line: &str, src: &str) -> bool {
+    let Some(parts) = read::parens(line.trim()).and_then(crate::views::split_args) else { return false };
+    let [set, f] = parts.as_slice() else { return false };
+    let Some(f) = crate::views::set_of_sets::name_of(&f.text) else { return false };
+    set.text.trim().starts_with(|c: char| c.is_uppercase() || "ℝℤℕℚ".contains(c)) && src.lines().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == f && h.1.len() == 2))
+}
+
 /// `(集合,演算の記号)`・`(集合,記号,記号)` の形か
 fn nameless(line: &str) -> bool {
     let parts = read::parens(line.trim()).and_then(crate::views::split_args);
@@ -611,15 +619,16 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     let src = modal.as_deref().unwrap_or(src);
     let opened = crate::views::fuzzy::open(src, rows, params).or_else(|| modal.clone());
     let src = opened.as_deref().unwrap_or(src);
-    if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) && !rows.iter().any(|r| by_function(r, src)) {
         return opened;
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let listed = lines.len();
     // 名前の無い行 (ℝ,⋆)。2 つ目が演算の記号だけなので、点ではない（文書 43 の OP4）
-    if rows.iter().any(|r| nameless(r)) {
+    let unnamed = |r: &str| nameless(r) || by_function(r, src);
+    if rows.iter().any(|r| unnamed(r)) {
         let table = Lines::read(&lines, params);
-        for r in rows.iter_mut().filter(|r| nameless(r)) {
+        for r in rows.iter_mut().filter(|r| unnamed(r)) {
             let named = format!("{NAMELESS}={}", r.trim());
             if table.algebra(&named).is_some() {
                 *r = named;

@@ -226,11 +226,23 @@ fn spaces(sheet: &Sheet, given: &[String]) -> Vec<(String, String, Vec<String>)>
             }
         }
     }
+    // 商の行がまだ無くても、割れる集合の行が 1 つだけなら、その集合のはり合わせ
+    if out.is_empty() && !given.is_empty() {
+        let sets: Vec<String> = sheet.lines.iter().filter_map(|l| l.split_once('=')).filter_map(|(h, _)| name_of(h)).filter(|n| n.starts_with(char::is_uppercase)).collect();
+        for n in sets {
+            if let Some((s, used)) = space(&n, sheet, 0).filter(|x| x.0 != n) {
+                if !out.iter().any(|x| x.0 == s) {
+                    out.push((s, format!("({})", given.join(",")), used));
+                }
+            }
+        }
+        out.truncate(if out.len() == 1 { 1 } else { 0 });
+    }
     out
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !sheet.lines.iter().any(|l| l.contains('∼') && l.contains('/')) || crate::parser::relation_head(line).is_some() {
+    if !sheet.lines.iter().any(|l| l.contains('∼') && (l.contains('/') || pairs(l).is_some())) || crate::parser::relation_head(line).is_some() {
         return Ok(None);
     }
     let by_formula = relation(sheet);
