@@ -89,6 +89,9 @@ const names: [string, string | null][] = [
   [String.raw`(Ta)_n=a_{n+1}`, 'T'],
   [String.raw`\Delta(a)_n=a_{n+1}-a_n`, 'Delta'],
   [String.raw`(Tf)(x)=\int_0^xf(t)\,dt`, 'T'],
+  [String.raw`(T_af)(x)=f(x-a)`, 'T'],
+  [String.raw`(\tau_af)(x)=f(x-a)`, 'tau'],
+  [String.raw`(T_1f)(x)=(T_2f)(x)`, null],
   [String.raw`S(a)_1=0,\ S(a)_n=a_{n-1}`, 'S'],
   [String.raw`(x)_3=6`, null],
   [String.raw`\langle f,g\rangle=\int_0^1f(x)g(x)\,dx`, 'inner'],
@@ -128,6 +131,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
   try {
     // 番号の付いた族 x_i=…,\quad 1\le i\le n と、関数の列 f_{n+1}(x)=…・g_n(x)=…、点の所属 p\in D（samples/countable.ts）は、名前が正しい
     if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$/.test(it.latex)) return false
+    // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい
+    if (/^(?:Z\\in\\mathbb C\^3|s\\in\\mathbb C|K=\\mathbb Q\\left\(\\sqrt2\\right\)|G=\\mathbb Z\/4\\mathbb Z|\\left\([A-Z]_[a-z]f\\right\)\\left\(x\\right\)=f.*)$/.test(it.latex)) return false
     // 群の言葉で決めた名前 H=⟨4⟩・G=D_4 と宣言 H ⊴ G（文書 42 の ST5）は、名前が正しい（groupText.test.ts が見る）
     if (groupDefinition(latexToText(it.latex)) !== null) return false
     return viewDefinitionName(latexToText(it.latex)) !== null

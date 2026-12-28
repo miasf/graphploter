@@ -49,8 +49,40 @@ fn parted(line: &str, own: Option<&[(String, String, bool)]>) -> String {
     out + rest
 }
 
+/// 頭の番号のギリシャ文字は、その行だけの文字なので、使っていない 1 文字に替える（`{lambda}` は測度・`{mu}` は測度の名前とも読まれるため）。無ければ None
+fn plain_index(line: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let at = usize::from(s.tok(0) == Some(&Tok::LParen));
+    if s.tok(at + 1) != Some(&Tok::Sub) || s.tok(at + 2) != Some(&Tok::LParen) {
+        return None;
+    }
+    let index = at + 3..s.close(at + 2)?;
+    let mut spare = ["c", "k", "p", "q", "m", "n", "h", "s"].into_iter().filter(|l| s.uses(l).next().is_none());
+    let mut pairs: Vec<(String, &str)> = Vec::new();
+    for k in index.clone() {
+        if let Some(Tok::Var(v)) = s.tok(k) {
+            if GREEK.contains(&v.as_str()) && !pairs.iter().any(|p| p.0 == *v) {
+                pairs.push((v.clone(), spare.next()?));
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return None;
+    }
+    let (mut out, mut from) = (String::new(), 0);
+    for k in index.start..s.len_tokens() {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        let Some((_, l)) = pairs.iter().find(|p| p.0 == *v) else { continue };
+        out += &s.chars(from, s.start(k));
+        out += &format!(" {l} ");
+        from = s.end(k);
+    }
+    Some(out + &s.chars(from, s.len()))
+}
+
 fn head(line: &str) -> Option<Head> {
     let line = &parted(line, None);
+    let line = &plain_index(line).unwrap_or_else(|| line.clone());
     let s = Scan::new(line)?;
     let wrapped = s.tok(0) == Some(&Tok::LParen);
     let at = usize::from(wrapped);
@@ -103,7 +135,7 @@ impl Families {
     /// 字句 `k` から始まる当てはめの文と、次の字句
     fn applied(&self, s: &Scan, k: usize) -> Option<(String, usize)> {
         let Some(Tok::Var(t)) = s.tok(k) else { return None };
-        // 番号が数字だけの `T_2` は、1 つの名前の字句
+        // 番号が数字だけの `T_2`・`{tau}_2` は、1 つの名前の字句（`T2`・`tau2`）
         let short = self.names.iter().find_map(|n| t.strip_prefix(n.0.as_str()).filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())).map(|d| (n, d)));
         let ((t, dummy, _), index, j) = if let Some((family, digits)) = short {
             (family, digits.to_string(), k + 1)
@@ -197,7 +229,9 @@ impl Families {
         let simple = self.names.iter().any(|n| n.2 && matches!(s.tok(start), Some(Tok::Var(t)) if t.trim_end_matches(|c: char| c.is_ascii_digit()) == n.0));
         let equation = (s.tok(next), s.tok(next + 1), s.tok(next + 2), s.tok(next + 3));
         if let (true, None, (Some(Tok::LParen), Some(Tok::Var(x)), Some(Tok::RParen), Some(Tok::Rel(Rel::Eq)))) = (simple, head(line), equation) {
-            if x.chars().count() == 1 && !s.from(next + 4).contains(['=', '<', '>', '∈', ',', '{']) {
+            // 決めた作用素の名前 `{tau}` の波括弧は、ほかの命令の括弧に数えない
+            let right = self.names.iter().fold(s.from(next + 4), |r, n| r.replace(&format!("{{{}}}", n.0), &n.0));
+            if x.chars().count() == 1 && !right.contains(['=', '<', '>', '∈', ',', '{']) {
                 return Some(format!("@forall({x}∈ℝ) {new}"));
             }
         }

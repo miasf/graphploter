@@ -356,10 +356,10 @@ fn operators_with_an_index() {
     fails(&[f, t, "(T_(1)(T_(2)f))(x)=(T_(2)f)(x)"]);
     holds(&[t, "(T_( pi )sin)(x)=-sin(x)"]);
     // ギリシャ文字の名前（頭を括弧で包んだもの）: f(3−1) = 6
-    let shift = "(tau_(c)f)(x)=f(x-c)";
-    holds(&[f, shift, "(tau_(1)f)(3)=6"]);
-    fails(&[f, shift, "(tau_(1)f)(3)=12"]);
-    holds(&[f, shift, "(tau_1(tau_2f))(x)=(tau_3f)(x)"]);
+    let shift = "( {tau}_(c)f)(x)=f(x-c)";
+    holds(&[f, shift, "( {tau}_(1)f)(3)=6"]);
+    fails(&[f, shift, "( {tau}_1f)(3)=12"]);
+    holds(&[f, shift, "( {tau}_1( {tau}_2f))(x)=( {tau}_3f)(x)"]);
     // D を決めれば、画面が番号の偏微分にして渡す D_2 f も、決めた作用素: f(2·3) = 42、偏微分なら 0
     let scale = "(D_(c)f)(x)=f(cx)";
     holds(&[f, scale, "( @pdiff(2) f )(3)=42"]);
@@ -582,14 +582,16 @@ fn a_group_generated_by_maps_of_the_plane() {
     }
     // 生成元 3 つ: 群の行も読む（前は「@dot の引数は 2 個です」）。座標の入れかえと符号は 3!·2³ = 48 個
     let cube = ["r(x,y,z)=(y,z,x)", "s(x,y,z)=(y,x,z)", "q(x,y,z)=(-x,y,z)", "K= @dot(r,s,q)"];
-    assert!(read(&cube).contains("48 個の元の群"), "{}", read(&cube));
+    // 画面は、群の行も定義として渡す
+    let row = |rows: &[&str]| read(&[rows, &rows[rows.len() - 1..]].concat());
+    assert!(row(&cube).starts_with("K の定義") && row(&cube).contains("48 個の元の群"), "{}", row(&cube));
     holds(&[cube[0], cube[1], cube[2], cube[3], "abs(K)=48"]);
     fails(&[cube[0], cube[1], cube[2], cube[3], "abs(K)=24"]);
     // 平面の 3 つの折り返し（四元群 V₄ は 2 つで足りるので、3 つ目を足しても 4 個）
     let four = ["a(x,y)=(x,-y)", "b(x,y)=(-x,y)", "c(x,y)=(-x,-y)", "V= @dot(a,b,c)"];
-    assert!(read(&four).contains(" 4 個の元の群"), "{}", read(&four));
+    assert!(row(&four).contains(" 4 個の元の群"), "{}", row(&four));
     // 終わらない 3 つは、元の数を言わない
-    let endless = read(&["a(x,y)=(x+1,y)", "b(x,y)=(-x,y)", "c(x,y)=(x,-y)", "V= @dot(a,b,c)"]);
+    let endless = row(&["a(x,y)=(x+1,y)", "b(x,y)=(-x,y)", "c(x,y)=(x,-y)", "V= @dot(a,b,c)"]);
     assert!(endless.contains("並べられません"), "{endless}");
     // 60° の回転 1 つは 6 個、1 ラジアンの回転は終わらない
     let turn = "r(x,y)=(cos(π/3)x-sin(π/3)y,sin(π/3)x+cos(π/3)y)";

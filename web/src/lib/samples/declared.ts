@@ -97,7 +97,7 @@ export const DECLARED: SampleGroup = {
       openFolder: true,
       items: [
         knob('p', 0.5, -0.8, 0.8, 0.05),
-        knob('d', 0, -1, 1, 0.05),
+        knob('d', 0, -0.4, 1, 0.05),
         row('x^2+y^2+z^2=p^2+1', { color: ORANGE, opacity: 0.25 }),
         row(R`x^2+y^2+z^2=p^2+1,\ \left(x-2\right)^2+y^2+z^2=\left(p-2\right)^2+1`, { color: BLUE, lineWidth: 2.5 }),
         row(R`x^2+y^2+z^2=p^2+1,\ x^2+\left(y-2\right)^2+z^2=p^2+5`, { color: GREEN, lineWidth: 2.5 }),

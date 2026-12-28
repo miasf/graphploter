@@ -77,12 +77,12 @@ fn matrices_related_by_their_determinants() {
 /// 宣言した文字の等式と、x + iy で書いた等式は同じ点・同じ曲線
 #[test]
 fn declared_letters_draw_the_same_picture() {
-    let points = |rows: &[&str]| {
+    let points = |rows: &[&str], flat: bool| {
         graph_core::mesh::set_fixed_timing(true);
         graph_core::definitions(&rows.join("\n"));
         graph_core::view_settings("");
         let r = graph_core::plot(
-            rows[rows.len() - 1], &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 100, 60, "t,u,v", &[0.0, 1.0, 0.0, 1.0, 0.0, 1.0], "", &[], "", 4, &[0, 1, 2], &[0.0; 4], &[f64::NAN; 8], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0,
+            rows[rows.len() - 1], &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 100, 60, "t,u,v", &[0.0, 1.0, 0.0, 1.0, 0.0, 1.0], "", &[], "", 4, &[0, 1, 2], &[0.0; 4], &[f64::NAN; 8], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
         )
         .unwrap_or_else(|_| panic!("{rows:?} が描けない"));
         let mut at: Vec<[i64; 3]> = r.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| std::array::from_fn(|k| (f64::from(p[k]) * 1e4).round() as i64)).collect();
@@ -95,9 +95,11 @@ fn declared_letters_draw_the_same_picture() {
         ("p∈ℂ", "p^(3)+4p^(2)+5p+2=0", "(x+i y)^(3)+4(x+i y)^(2)+5(x+i y)+2=0", "(x+i y)^(3)+4(x+i y)^(2)+5(x+i y)+3=0"),
         ("(p,q)∈ℂ^(2)", "p^(3)+q^(3)=2", "(x+i y)^(3)+(z+i w)^(3)=2", "(x+i y)^(3)+(z+i w)^(3)=3"),
     ] {
-        let own = points(&[declared, letter]);
+        // 複素数 1 つなら平面の点、2 つなら 4 次元の曲線の断面
+        let flat = declared == "p∈ℂ";
+        let own = points(&[declared, letter], flat);
         assert!(!own.is_empty(), "{letter}: 何も描いていない");
-        assert_eq!(own, points(&[written]), "{letter} と {written}");
-        assert_ne!(own, points(&[other]), "{letter} と {other}");
+        assert_eq!(own, points(&[written], flat), "{letter} と {written}");
+        assert_ne!(own, points(&[other], flat), "{letter} と {other}");
     }
 }
