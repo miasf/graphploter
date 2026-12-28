@@ -701,6 +701,13 @@ fn letters_of_d(page: &Page, line: &str) -> Option<String> {
     changed.then_some(now)
 }
 
+/// 自分の文字の点での行列式 $\det DF(u,v)$ を、式のまま計算した文
+fn jacobian_text(page: &Page, f: &str, args: &[String]) -> Option<String> {
+    let letters: Vec<(&str, Term, Props)> = args.iter().map(|a| (a.as_str(), sym(a), Props::REAL)).collect();
+    let t = page.term(&format!("@det J_({f})({})", args.join(",")), &letters).ok()?;
+    Some(text(&neat(&commands::expand(&t))))
+}
+
 /// 点の無い `@det DF`・`@det J_(F)` に、F の引数の文字を付ける（積分の中）
 fn pointed(page: &Page, t: &str) -> Option<String> {
     let s = Scan::new(t)?;
@@ -708,17 +715,22 @@ fn pointed(page: &Page, t: &str) -> Option<String> {
         if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "det") || !(0..k).any(|j| matches!(s.tok(j), Some(Tok::Op(o)) if o == "intset")) {
             return None;
         }
-        let (Some(Tok::Var(d)), Some(Tok::Var(f))) = (s.tok(k + 1), s.tok(k + 2)) else { return None };
+        let (Some(Tok::Var(d)), Some(next)) = (s.tok(k + 1), s.tok(k + 2)) else { return None };
+        // 行列 J_(F)(u,v)
+        if let ("J", Tok::Sub, Some(Tok::Var(f)), Some(Tok::RParen), Some(Tok::LParen)) = (d.as_str(), next, s.tok(k + 4), s.tok(k + 5), s.tok(k + 6)) {
+            let (args, _) = page.function(f).filter(|f| f.0.len() >= 2)?;
+            let end = s.close(k + 6)?;
+            let t = (s.arguments(k + 6, end) == args).then(|| jacobian_text(page, f, &args)).flatten()?;
+            return Some(format!("{}{t}{}", s.until(k), s.from(end + 1)));
+        }
+        let Tok::Var(f) = next else { return None };
         if d != "D" || page.function("D").is_some() || page.params.contains_key("D") {
             return None;
         }
         let (args, _) = page.function(f)?;
         let called = s.tok(k + 3) == Some(&Tok::LParen);
         // 領域の名前も D なら、行列 J_F と書く（D を集合と読まない）
-        let named = page.value("D").is_some();
-        if called && !named {
-            return None;
-        }
+        let named = page.value("D").is_some_and(|v| v.contains(['⦃', '×', '∪', '∩', '∖']));
         if let ([z], true) = (&args[..], named) {
             // f(z): |f_z|² − |f_z̄|² を x, y の式で
             if !matches!(z.as_str(), "z" | "w" | "zeta") {
@@ -728,8 +740,15 @@ fn pointed(page: &Page, t: &str) -> Option<String> {
             let t = super::jacobian::determinant(page, f).ok()?;
             return Some(format!("{}{}{}", s.until(k), text(&neat(&real_form(&t))), s.from(end)));
         }
-        if args.len() < 2 {
+        if args.len() < 2 || called && !named {
             return None;
+        }
+        // 自分の文字の点なら、式のまま計算した行列式に（積分の等式を、正確に比べられる）
+        let end = if called { s.close(k + 3)? } else { k + 2 };
+        if !called || s.arguments(k + 3, end) == args {
+            if let Some(t) = jacobian_text(page, f, &args) {
+                return Some(format!("{}{t}{}", s.until(k), s.from(end + 1)));
+            }
         }
         let point = if called { String::new() } else { format!("({})", args.join(",")) };
         let head = if named { format!("{} @det J_({f})", s.until(k)) } else { s.until(k + 3) };
