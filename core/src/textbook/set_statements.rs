@@ -104,11 +104,11 @@ fn interval(t: &str) -> Option<bool> {
     })
 }
 
-/// 数を数に写す、決めた関数の名前か
+/// 数を数に写す、決めた関数の名前か。個数や測度の値の行 `{count}(A)=1`・`mu(A)=5` は、関数の定義と同じ形だが違う（引数は小文字の数の文字）
 fn numeric(name: &str, sheet: &Sheet) -> bool {
     sheet.functions().get(name).is_some_and(|(args, body)| {
         let b = body.trim();
-        args.len() == 1 && !b.starts_with(['⦃', '[', '⟦', '∅']) && interval(b).is_none() && outside(b, |c| "∪∩∖△∈⇔∧∨".contains(c)).is_empty()
+        args.len() == 1 && args[0].starts_with(|c: char| c.is_ascii_lowercase()) && !b.starts_with(['⦃', '[', '⟦', '∅']) && interval(b).is_none() && outside(b, |c| "∪∩∖△∈⇔∧∨".contains(c)).is_empty()
     })
 }
 
@@ -127,7 +127,8 @@ fn as_set(text: &str) -> Option<String> {
     if let Some(one) = braces::as_set(t) {
         return Some(one);
     }
-    if plain_number(t) {
+    // 1 点の集合は括弧で届く。括弧の無い数は、値についての主張
+    if t.starts_with('(') && plain_number(t) {
         return Some(format!("⦃{}⦄", bare(t)));
     }
     interval(t).map(|_| format!("⦃q∣q∈({t})⦄"))

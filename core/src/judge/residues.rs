@@ -593,7 +593,7 @@ mod tests {
     use super::*;
 
     fn truth(text: &str) -> Option<bool> {
-        let f = crate::parser::parse_formula(text, &Default::default()).unwrap_or_else(|e| panic!("{text}: {}", e.message));
+        let f = crate::parser::parse_formula(text, &[]).unwrap_or_else(|e| panic!("{text}: {}", e.message));
         decide(&f, &Params::new()).map(|d| d.0)
     }
 
