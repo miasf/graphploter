@@ -62,6 +62,17 @@ pub(crate) fn number(t: &Term) -> Option<f64> {
     (im.abs() <= 1e-15 * (1.0 + re.abs()) && re.is_finite()).then_some(re)
 }
 
+/// 数 `mu` が固有値か（厳密に。決まらなければ None）
+pub(crate) fn is_eigenvalue(p: &Parts, mu: &Expr, params: &Params) -> Option<bool> {
+    let m = p.gram.as_ref()?;
+    crate::exact::with_work_limit(WORK, || {
+        let mu = term(mu, params).filter(Term::is_number)?;
+        let a = (0..m.rows * m.cols).map(|k| if k / m.cols == k % m.cols { add(vec![m.a[k].clone(), neg(mu.clone())]) } else { m.a[k].clone() }).collect();
+        ball::is_zero(&crate::exact::matrix::det(&EMat { rows: m.rows, cols: m.cols, a }).ok()?, &mut Vec::new())
+    })
+    .0
+}
+
 fn letters() -> Assumptions {
     Assumptions::new().with(X, Props::REAL).with(Y, Props::REAL)
 }

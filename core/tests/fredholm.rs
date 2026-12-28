@@ -275,3 +275,49 @@ fn the_number_of_notes_does_not_change() {
         assert_eq!(count(v), first, "{v}");
     }
 }
+
+/// 別の方程式で決めた u を右辺に使う・逆向きの端・4 項以上の核
+#[test]
+fn chained_and_reversed_equations() {
+    // u = 1 + 3x/4、v = u + ½∫v は ∫v = 2∫u = 11/4 で v = u + 11/8
+    all(&["u(x)=1+@int(y,0,1)(x y u(y))", "v(x)=u(x)+@int(y,0,1)((v(y))/2)"], &[("v(0)=19/8", true), ("v(1)=25/8", true), ("v(0)=1", false)]);
+    // 近似の解を使う方程式は、近似
+    let near = ["u(x)=1+@int(y,0,1)(min (x,y)u(y))", "v(x)=u(x)+@int(y,0,1)((v(y))/2)"];
+    // ∫u = sin 1 + tan 1(1 − cos 1) = tan 1
+    all(&near, &[("abs(v(0)-1-tan (1))<10^(-8)", true), ("v(0)=2", false)]);
+    // ∫_1^0 yu = −∫_0^1 yu: c = 1/2 − c/2 = 1/3、u = 2/3
+    all(&["u(x)=1+@int(y,1,0)(y u(y))"], &[("u(0)=2/3", true), ("u(0)=2", false)]);
+    // (x + y)⁸ は 9 項
+    says(&["u(x)=x+@int(y,0,1)((x+y)^(8)u(y))"], &["9 個の a(x)b(y)", "厳密"]);
+}
+
+/// 値の決まっていない文字・自分の導関数・互いに相手を使う式は、わけを書いて断る（計算を止めない）
+#[test]
+fn what_is_missing_is_written() {
+    says(&["u(x)=1+q@int(y,0,1)(y u(y))"], &["誤り", "変数 'q' はここでは使えません"]);
+    says(&["u(x)=1+q@int(y,0,1)(y u(y))", "u(0)"], &["誤り", "変数 'q' はここでは使えません"]);
+    says(&["u(x)=1+@int(y,0,1)(y u'(y))", "u(0)"], &["誤り", "導関数"]);
+    says(&["u(x)=1+@int(y,0,1)(y u(y))+@int(t,0,2)(x u(t))", "u(0)"], &["誤り", "範囲の違う"]);
+    says(&["u(x)=1+@int(y,0,1)(v(y)u(y))", "v(x)=1+@int(y,0,1)(u(y)v(y))", "u(0)"], &["誤り"]);
+    says(&["u(x)=1+@int(y,0,1)(y u(y)^(2))", "u(0)"], &["誤り", "1 次でない"]);
+    says(&["@int(y,0,1)(x y u(y))=1/3u(x)", "u(0)"], &["誤り", "1 つに決まりません"]);
+}
+
+/// 同次の式で、λ がちょうど固有値の逆数か（分かれる核は厳密に）
+#[test]
+fn homogeneous_equations() {
+    let t = |v: f64| notes(&Sheet::new(&["u(x)= {lambda} @int(y,0,1)(x y u(y))"]).param("lambda", v), 0);
+    assert!(t(3.0).contains("何倍でもよい") && !t(3.0).contains("9 桁"), "{}", t(3.0));
+    assert!(t(2.0).contains("u = 0 だけが解"), "{}", t(2.0));
+    // sin(x − y) の固有値は ±πi/2（実数でない）
+    let t = notes(&Sheet::new(&["@int(y,0, pi )(sin (x-y)u(y))= mu u(x)"]), 0);
+    assert!(t.contains("1.571i"), "{t}");
+}
+
+/// 積分方程式でない行の読みは変えない
+#[test]
+fn ordinary_integrals_are_left_alone() {
+    all(&["f(x)=x^(2)"], &[("@int(t,0,1)(f(t))=1/3", true), ("@int(t,0,1)(f(t))=1/2", false)]);
+    all(&["F(x)=@int(t,0,1)(x t)"], &[("F(2)=1", true), ("F(2)=2", false)]);
+    all(&["u(x)=x^(2)"], &[("u(1/2)-@int(y,0,1)(u(y))=-1/12", true), ("u(1/2)-@int(y,0,1)(u(y))=1/12", false)]);
+}

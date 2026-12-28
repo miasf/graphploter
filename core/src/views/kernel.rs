@@ -568,7 +568,8 @@ fn eigen(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
     let exact = f.parts.as_ref().and_then(|p| p.exact_eigenvalues());
     let say = |z: &(f64, f64)| -> String {
         if z.1.abs() > 1e-12 * top {
-            return format!("{}{}{}i", numeric::number(z.0), if z.1 < 0.0 { "−" } else { "+" }, numeric::number(z.1.abs()));
+            let re = if z.0.abs() <= 1e-12 * top { String::new() } else { numeric::number(z.0) };
+            return format!("約 {re}{}{}i", if z.1 < 0.0 { "−" } else if re.is_empty() { "" } else { "+" }, numeric::number(z.1.abs()));
         }
         let known = exact.iter().flatten().find(|t| crate::textbook::fredholm::separable::number(t).is_some_and(|v| (v - z.0).abs() <= 1e-10 * top));
         known.and_then(crate::exact::plain::text).unwrap_or_else(|| format!("約 {}", numeric::number(z.0)))
@@ -592,15 +593,22 @@ fn eigen(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
                 s.line(graph(row, &xs, &ys, Role::Main, &format!("{r} 番目の固有関数")));
             }
         }
-        s.note(format!("図は {r} 番目の固有値 {} の固有関数（2 乗の積分が 1 になる大きさ。何倍しても固有関数です）", say(z)));
+        s.note(if z.1.abs() <= 1e-12 * top {
+            format!("図は {r} 番目の固有値 {} の固有関数（2 乗の積分が 1 になる大きさ。何倍しても固有関数です）", say(z))
+        } else {
+            format!("{r} 番目の固有値 {} は実数でないので、固有関数（値が複素数）は描きません", say(z))
+        });
     }
     // μ がスライダーか数なら、その値の答え
     if let Some(mu) = f.eq.eigen.as_ref().and_then(|e| solver::value(e, row.params)) {
         let near = list.iter().find(|z| z.1.abs() <= 1e-12 * top && (z.0 - mu).abs() <= 1e-9 * top);
+        let sure = f.parts.as_ref().and_then(|p| solver::separable::is_eigenvalue(p, f.eq.eigen.as_ref()?, row.params));
         s.kind = match near {
+            _ if sure == Some(true) => format!("{name}({x}) は固有関数の何倍でもよい（μ = {} は固有値）", numeric::number(mu)),
+            _ if sure == Some(false) && mu != 0.0 => format!("{name} = 0 だけが解（μ = {} は固有値でない）", numeric::number(mu)),
             Some(_) => format!("{name}({x}) は固有関数の何倍でもよい（μ = {} は固有値と、数値の 9 桁で重なる）", numeric::number(mu)),
             None if mu == 0.0 => "μ = 0 の固有関数があるかは、この図では決めていません".into(),
-            None => format!("{name} = 0 だけが解（μ = {} は固有値でない）", numeric::number(mu)),
+            None => format!("{name} = 0 だけが解（μ = {} は、数値で見て固有値でない）", numeric::number(mu)),
         };
     }
     if list.len() >= 2 {

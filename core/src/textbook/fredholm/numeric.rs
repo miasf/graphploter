@@ -281,7 +281,10 @@ pub(super) fn fits(f: &Found, text: &str, free: bool, params: &Params) -> bool {
         }
         let none = |_: &[f64], out: &mut [f64]| out.fill(0.0);
         let g: &dyn Fn(&[f64], &mut [f64]) = if free { g } else { &none };
-        fredholm::residual(k, g, f.lambda, &basis, &c, &probe) <= 1e-6 * size
+        // 核が大きければ、打ち消し合いの丸めもその分大きい
+        let (xs, ys): (Vec<f64>, Vec<f64>) = probe.iter().flat_map(|x| probe.iter().map(move |y| (*x, *y))).unzip();
+        let top = batch(&f.kernel, &xs, &ys).into_iter().filter(|v| v.is_finite()).fold(0.0, |m: f64, v| m.max(v.abs()));
+        fredholm::residual(k, g, f.lambda, &basis, &c, &probe) <= 1e-6 * size + 1e-9 * size * f.lambda.abs() * top * (f.ends.1 - f.ends.0)
     })
 }
 

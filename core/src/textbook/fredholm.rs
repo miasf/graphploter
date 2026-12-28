@@ -98,7 +98,9 @@ thread_local! {
     static DONE: RefCell<Vec<(String, Result<Rc<Found>, String>)>> = const { RefCell::new(Vec::new()) };
     /// 直した行の文と、解いた中身
     static ROWS: RefCell<Vec<(String, Rc<Found>)>> = const { RefCell::new(Vec::new()) };
-    /// 近似の解（[`name`] の番号）
+    /// 今読んでいる、ほかの行の未知の関数
+    static BUSY: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 近似の解（[`name_of_found`] の番号）
     static SOLVED: RefCell<Vec<(u64, Rc<Found>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -117,8 +119,12 @@ fn keep(text: &str, f: &Rc<Found>) {
         }
         r.push((text.into(), f.clone()));
     });
+}
+
+/// 近似の解を、番号で引けるように覚える
+fn remember(f: &Rc<Found>) {
     if matches!(f.answer, Answer::Near(_)) {
-        let id = name(f);
+        let id = name_of_found(f);
         SOLVED.with(|s| {
             let mut s = s.borrow_mut();
             s.retain(|x| x.0 != id);
@@ -246,11 +252,58 @@ fn calls(e: &Expr) -> bool {
     hit.get()
 }
 
-/// 決めた関数 $K(x,y)$・$g(x)$ を、その式に開く。未知の関数の呼び出しは名前 [`INNER`] に
-fn open(e: &Expr, unknown: &str, sheet: &Sheet, names: &[String], depth: usize) -> Expr {
+/// ほかの行の積分方程式が決める関数 `name` の、解いた文と変数。積分方程式の行でなければ None
+fn solved_elsewhere(name: &str, sheet: &Sheet) -> Option<Result<(String, String), String>> {
+    let l = sheet.lines.iter().find(|l| l.contains("@int(") && defines(l, name) && calls_itself(l, name))?;
+    if BUSY.with(|b| b.borrow().iter().any(|n| n == name)) {
+        return Some(Err(format!("{name} を決める積分方程式と、互いに相手を使っているので、解けません")));
+    }
+    BUSY.with(|b| b.borrow_mut().push(name.into()));
+    let got = equation(l, sheet).and_then(|eq| solve(eq, sheet.params));
+    BUSY.with(|b| b.borrow_mut().pop());
+    Some(match got {
+        Ok(f) => {
+            remember(&f);
+            match &f.answer {
+                Answer::Exact { text, .. } => Ok((text.clone(), X.into())),
+                Answer::Near(_) => Ok((format!("{NEAR}{},{X})", name_of_found(&f)), X.into())),
+                _ => Err(unsettled(&f)),
+            }
+        }
+        Err(Miss::Refused(why)) => Err(why),
+        // 上の端が動くものなど
+        Err(Miss::Other) => Err(format!("右辺の {name} は、自分自身で決まる関数なので、その式を使えません")),
+    })
+}
+
+/// 行の右辺が、左辺で決める関数 `name` を使っているか
+fn calls_itself(line: &str, name: &str) -> bool {
+    line.split_once('=').is_some_and(|(_, r)| heads(r).iter().any(|h| h.0 == name) || r.contains(&format!("{}(", crate::views::written(name))) || r.contains(&format!("{}'", crate::views::written(name))))
+}
+
+/// 解の行にできない方程式の $u$ を、ほかの行で使えないわけ
+fn unsettled(f: &Found) -> String {
+    let u = &f.eq.unknown;
+    match &f.answer {
+        Answer::Nothing { .. } => format!("{u} を決める積分方程式に解が無いので、{u} の値はありません"),
+        Answer::Many { .. } => format!("{u} を決める積分方程式の解が 1 つに決まらないので、{u} の値は決まりません"),
+        Answer::Unsure { why } => format!("{u} の値は決められません（{why}）"),
+        _ => format!("{u} の式には右辺の g が無いので（固有値の式）、{u} の値は 1 つに決まりません"),
+    }
+}
+
+/// 決めた関数 $K(x,y)$・$g(x)$ を、その式に開く。未知の関数の呼び出しは名前 [`INNER`] に。使えない関数があれば、そのわけを `why` に
+fn open(e: &Expr, unknown: &str, sheet: &Sheet, names: &[String], depth: usize, why: &RefCell<Option<String>>) -> Expr {
+    let refuse = |t: String| {
+        why.borrow_mut().get_or_insert(t);
+        None
+    };
     e.rewrite(&|e| {
+        if matches!(e, Expr::Apply { name, primes, .. } if name == unknown && *primes > 0) {
+            return refuse(format!("{unknown} の導関数の入った積分方程式は、まだ解けません"));
+        }
         let Expr::Apply { name, primes: 0, args } = e else { return None };
-        let args: Vec<Expr> = args.iter().map(|a| open(a, unknown, sheet, names, depth)).collect();
+        let args: Vec<Expr> = args.iter().map(|a| open(a, unknown, sheet, names, depth, why)).collect();
         if name == unknown {
             return Some(Expr::Apply { name: INNER.into(), primes: 0, args });
         }
@@ -258,8 +311,11 @@ fn open(e: &Expr, unknown: &str, sheet: &Sheet, names: &[String], depth: usize) 
         if depth >= 16 || own.len() != args.len() {
             return None;
         }
-        let body = crate::parser::parse_with(body, names).ok()?;
-        let body = open(&body, unknown, sheet, names, depth + 1);
+        let (own, body) = match solved_elsewhere(name, sheet) {
+            Some(Ok((text, x))) => (vec![x], crate::parser::parse(&text).ok()?),
+            Some(Err(t)) => return refuse(t),
+            None => (own.clone(), open(&crate::parser::parse_with(body, names).ok()?, unknown, sheet, names, depth + 1, why)),
+        };
         Some(body.substitute(&|v: &str| own.iter().position(|o| o == v).map(|k| args[k].clone())))
     })
 }
@@ -334,8 +390,12 @@ fn equation(line: &str, sheet: &Sheet) -> Result<Equation, Miss> {
     names.push(unknown.clone());
     names.sort();
     names.dedup();
-    let read = |t: &str| crate::parser::parse_with(t, &names).map_err(|_| Miss::Other).map(|e| open(&e, &unknown, sheet, &names, 0));
+    let why = RefCell::new(None);
+    let read = |t: &str| crate::parser::parse_with(t, &names).map_err(|_| Miss::Other).map(|e| open(&e, &unknown, sheet, &names, 0, &why));
     let whole = Expr::Bin(BinOp::Sub, Box::new(read(right)?), Box::new(read(left)?));
+    if let Some(t) = why.take().filter(|_| has_integral(&whole)) {
+        return Err(Miss::Refused(t));
+    }
     if !has_integral(&whole) || !has_unknown_integral(&whole, INNER) {
         return Err(Miss::Other);
     }
@@ -466,8 +526,8 @@ fn solve(mut eq: Equation, params: &Params) -> Result<Rc<Found>, Miss> {
             eq.factor = one();
         }
     }
-    if !open.is_empty() {
-        return Err(Miss::Other);
+    if let Some(v) = open.first() {
+        return Err(Miss::Refused(format!("変数 '{v}' はここでは使えません（積分方程式を解くのに、値が決まっていません）")));
     }
     let mut sliders = Vec::new();
     for e in [&eq.kernel, &eq.free, &eq.factor, &eq.from, &eq.to].into_iter().chain(&eq.eigen) {
@@ -491,13 +551,22 @@ fn solve(mut eq: Equation, params: &Params) -> Result<Rc<Found>, Miss> {
     made.map_err(Miss::Refused)
 }
 
-fn work(eq: Equation, params: &Params, sliders: Vec<String>) -> Result<Found, String> {
+fn work(mut eq: Equation, params: &Params, sliders: Vec<String>) -> Result<Found, String> {
     let bad = |what: &str| format!("積分方程式の{what}の値が決まりません");
     let lambda = value(&eq.factor, params).ok_or_else(|| bad("、積分に掛かる数"))?;
     let end = |e: &Expr| e.infinity_sign().map(|s| f64::from(s) * f64::INFINITY).or_else(|| value(e, params)).ok_or_else(|| bad("積分の端"));
-    let ends = (end(&eq.from)?, end(&eq.to)?);
-    if ends.0 >= ends.1 {
-        return Err("積分方程式の積分の端は、下 < 上 の順に書いてください".into());
+    let mut ends = (end(&eq.from)?, end(&eq.to)?);
+    let mut lambda = lambda;
+    if ends.0 > ends.1 {
+        // ∫_b^a = −∫_a^b
+        ends = (ends.1, ends.0);
+        std::mem::swap(&mut eq.from, &mut eq.to);
+        eq.factor = neg(eq.factor);
+        eq.eigen = eq.eigen.map(neg);
+        lambda = -lambda;
+    }
+    if ends.0 == ends.1 {
+        return Err("積分方程式の積分の端が同じなので、積分は 0 です".into());
     }
     let (k, kernel) = program(&eq.kernel, &[X, Y], params)?;
     let (g, free) = program(&eq.free, &[X], params)?;
@@ -539,19 +608,17 @@ fn borrowed(line: &str, sheet: &Sheet) -> Read {
         Err(_) => return Ok(None),
     };
     for l in sheet.lines.iter().filter(|l| l.trim() != line.trim() && l.contains("@int(") && l.contains('=')) {
-        if !heads(l).iter().any(|(u, _)| used.contains(u)) {
+        let hit: Vec<String> = heads(l).into_iter().map(|h| h.0).filter(|u| used.contains(u)).collect();
+        if hit.is_empty() {
             continue;
         }
-        let Ok(eq) = equation(l, sheet) else { continue };
-        let u = eq.unknown.clone();
-        if !used.contains(&u) || eq.eigen.is_some() {
-            continue;
-        }
-        let Ok(f) = solve(eq, sheet.params) else { continue };
-        match &f.answer {
-            Answer::Nothing { .. } => return Err(format!("{u} を決める積分方程式に解が無いので、{u} の値はありません")),
-            Answer::Many { .. } => return Err(format!("{u} を決める積分方程式の解が 1 つに決まらないので、{u} の値は決まりません")),
-            Answer::Unsure { why } => return Err(format!("{u} の値は決められません（{why}）")),
+        match equation(l, sheet).map(|eq| (eq.unknown.clone(), solve(eq, sheet.params))) {
+            Ok((u, got)) if used.contains(&u) => match got {
+                Ok(f) if !matches!(f.answer, Answer::Exact { .. } | Answer::Near(_)) => return Err(unsettled(&f)),
+                Err(Miss::Refused(why)) => return Err(why),
+                _ => {}
+            },
+            Err(Miss::Refused(why)) if hit.iter().any(|u| defines(l, u)) => return Err(why),
             _ => {}
         }
     }
@@ -562,7 +629,7 @@ fn written(f: &Rc<Found>, sheet: &Sheet, notes: &mut Vec<String>) -> String {
     let (u, x) = (crate::views::written(&f.eq.unknown), crate::views::written(&f.eq.var));
     let (body, own) = match &f.answer {
         Answer::Exact { text, terms, .. } => (Some(text.clone()), format!("核は {terms} 個の a(x)b(y) の和なので、積分 {terms} 個を未知数にした {terms} 元の連立 1 次方程式で厳密に解きました")),
-        Answer::Near(n) => (Some(format!("{NEAR}{},{X})", name(f))), n.note(&f.eq.unknown)),
+        Answer::Near(n) => (Some(format!("{NEAR}{},{X})", name_of_found(f))), n.note(&f.eq.unknown)),
         _ => (None, String::new()),
     };
     let text = match body {
@@ -576,9 +643,10 @@ fn written(f: &Rc<Found>, sheet: &Sheet, notes: &mut Vec<String>) -> String {
             notes.push(numeric::iteration_note(f));
             format!("{u}({x})={body}")
         }
-        None => format!("{MARK}{})", name(f)),
+        None => format!("{MARK}{})", name_of_found(f)),
     };
     keep(&text, f);
+    remember(f);
     let mut names = f.sliders.clone();
     names.extend(sheet.functions().keys().filter(|n| **n != f.eq.unknown).cloned());
     super::depends(&text, names);
@@ -591,7 +659,7 @@ fn guard(body: &str, domain: &str) -> String {
 }
 
 /// 解いた方程式の番号（同じ式・同じスライダーの値なら、いつも同じ。f64 で正確に書ける大きさ）
-fn name(f: &Found) -> u64 {
+fn name_of_found(f: &Found) -> u64 {
     number(&format!("{:?}{:?}{:?}{:?}", f.eq, f.lambda, f.ends, f.values)) >> 20
 }
 
