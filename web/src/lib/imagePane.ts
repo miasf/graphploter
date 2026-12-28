@@ -18,11 +18,19 @@ export const IMAGE_CURVE = 'panel.imageCurve'
 /** 数える点（写した先の平面） */
 export const IMAGE_ABOUT = ['panel.imageAboutX', 'panel.imageAboutY'] as const
 
+/** 像の検査（core/src/views/map_checks.rs）の色: 無し（検査しない）・'sheets'（重なりの枚数）・'bends'（等角の破れ） */
+export const IMAGE_CHECK = 'panel.imageCheck'
+/** 検査する領域: 'auto'（既定。いちばん上の領域の行。無ければ見えている範囲）・'view'（見えている範囲）・行の LaTeX */
+export const IMAGE_REGION = 'panel.imageRegion'
+/** 検査の説明の行の数（計算エンジンの NOTES と同じ。届く前も、この数だけ場所を取る） */
+export const CHECK_NOTES = 5
+
 /** 小窓・本体に足す絵の id（行の id と重ならないように） */
 export const IMAGE_ID = 2 ** 29
 export const GRID_ID = IMAGE_ID - 1
 export const CURSOR_ID = IMAGE_ID - 2
 export const TURNS_ID = IMAGE_ID - 3
+export const CHECK_ID = IMAGE_ID - 4
 
 /** 写像の行の、写した先の答え（PlotItem.image。保存しない） */
 export interface ImageInfo {
@@ -34,6 +42,14 @@ export interface ImageInfo {
   turns?: string
   /** 偏角の移り変わりのグラフのある絵 */
   scene?: SceneData
+  /** 像の検査の絵（説明の行と凡例） */
+  checks?: SceneData
+  /** 検査できないわけ */
+  checksProblem?: string
+  /** カーソルの点の F_z・F_z̄・比 */
+  bend?: string
+  /** 検査できる領域の行（⚙ の選択肢） */
+  regions?: { latex: string; label: string }[]
   /** 数えられる曲線の行（⚙ の選択肢） */
   curves?: { latex: string; label: string }[]
   /** 描けないわけ */
@@ -94,6 +110,9 @@ export const askFigure = (from: Rect4, pane: Rect4, ranges: Readonly<Record<stri
   `figure;${from.join(',')};${pane.join(',')}${shape(ranges, source)}`
 export const askTurns = (from: Rect4, pane: Rect4, about: readonly [number, number], ranges: Readonly<Record<string, readonly [string, string]>>, source: string): string =>
   `turns;${from.join(',')};${pane.join(',')};${about.join(',')}${shape(ranges, source)}`
+/** 像の検査: 小窓の絵（checks）か本体の絵（checksfrom）。領域の行が無ければ、本体の見えている範囲 */
+export const askChecks = (what: 'checks' | 'checksfrom', from: Rect4, pane: Rect4, about: readonly [number, number], bends: boolean, region: { ranges: Readonly<Record<string, readonly [string, string]>>; source: string } | null): string =>
+  `${what};${from.join(',')};${pane.join(',')};${about.join(',')};${bends ? 1 : 0}${region ? shape(region.ranges, region.source) : ''}`
 
 /** 点 1 つの写した先: u, v・面積の倍率・小さな円の行き先の長い軸と短い軸（値が無ければ null） */
 export type ImagePoint = [number, number, number | null, number | null, number | null] | null
@@ -134,6 +153,18 @@ export function turnsRow<T extends { latex: string }>(curves: readonly T[], view
 /** 曲線として数えられる行の種類か（閉じているかは計算エンジンが見る） */
 export function isCurveKind(kind: string | undefined): boolean {
   return /(媒介変数表示の曲線|陰関数の曲線|不等式の領域|極座標|r = )/.test(kind ?? '')
+}
+
+/** 像の検査の領域にできる行の種類か（塗られる形かは計算エンジンが見る） */
+export function isRegionKind(kind: string | undefined): boolean {
+  return /(領域|集合|直積|多角形|三角形)/.test(kind ?? '') && !/(有限集合|空集合|主張|成り立)/.test(kind ?? '')
+}
+
+/** 検査する領域の行（見えている範囲なら undefined） */
+export function regionRow<T extends { latex: string }>(regions: readonly T[], view: ViewSettings | undefined): T | undefined {
+  const own = view?.[IMAGE_REGION] ?? 'auto'
+  if (own === 'view') return undefined
+  return regions.find((r) => r.latex === own) ?? regions[0]
 }
 
 /** 点 1 つの行か（本体の点と同じコマで写すため、画面のスレッドで計算する） */

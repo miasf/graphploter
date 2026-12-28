@@ -6,11 +6,11 @@
   import { onDestroy, untrack } from 'svelte'
   import type { Viewer } from '../Viewer'
   import type { Domain, ParamValue, PlotItem, PlotRequest } from '../types'
-  import { imagePoints } from '../evalExpr'
+  import { imageBend, imagePoints } from '../evalExpr'
   import { askView } from '../plotClient'
   import {
-    areaText, askFigure, askGrid, askTurns, CURSOR_ID, cursorText, dotScene, GRID_ID, IMAGE_ABOUT, IMAGE_AREA, IMAGE_CIRCLES, IMAGE_ID, isCurveKind, isPointKind,
-    paneMoved, sourceRect, TURNS_ID, turnsRow, type ImageInfo, type Rect4,
+    areaText, askChecks, askFigure, askGrid, askTurns, CHECK_ID, CURSOR_ID, cursorText, dotScene, GRID_ID, IMAGE_ABOUT, IMAGE_AREA, IMAGE_CHECK, IMAGE_CIRCLES, IMAGE_ID, isCurveKind, isPointKind, isRegionKind,
+    paneMoved, regionRow, sourceRect, TURNS_ID, turnsRow, type ImageInfo, type Rect4,
   } from '../imagePane'
   import type { SceneData } from './scene'
 
@@ -75,6 +75,10 @@
   const rows = $derived(items.filter((it) => it.id !== map.id && it.visible && !it.error && !it.param && !it.condition && it.kind !== undefined && inMain(it)))
   const curves = $derived(rows.filter((it) => isCurveKind(it.kind)))
   const counted = $derived(turnsRow(curves, map.view))
+  /** 像の検査の色（しなければ undefined）と、領域の行 */
+  const check = $derived(own[IMAGE_CHECK] === 'sheets' || own[IMAGE_CHECK] === 'bends' ? own[IMAGE_CHECK] : undefined)
+  const regions = $derived(rows.filter((it) => isRegionKind(it.kind)))
+  const region = $derived(regionRow(regions, map.view))
   /** 写像が使うスライダーだけの値（ほかのスライダーを動かしても、格子は写し直さない） */
   const used = $derived(JSON.stringify([source, definitions, Object.entries(params).filter(([n]) => map.usedParams.includes(n) || map.params.includes(n))]))
 
@@ -122,7 +126,11 @@
 
   const mapped = (id: number) => rows.find((it) => it.id === id)
 
+  /** 検査の絵が、像そのものを描いている行（行の塗りを重ねると、枚数・等角の色が隠れる） */
+  const covered = (id: number) => check !== undefined && region?.id === id
+
   function figure(id: number) {
+    if (covered(id)) return pane.setOverlay(IMAGE_ID + id, null)
     const it = mapped(id)
     if (!it || dots.has(id) || !shown.has(id)) return
     run(`row${id}`, id, () => {
@@ -130,7 +138,7 @@
       return req ? askFigure(from(), paneRect(), req.ranges, req.source) : null
     }, (scene) => {
       const now = plain ? mapped(id) : undefined
-      pane.setOverlay(IMAGE_ID + id, now && !dots.has(id) ? scene : null, now)
+      pane.setOverlay(IMAGE_ID + id, now && !dots.has(id) && !covered(id) ? scene : null, now)
     })
   }
 
@@ -146,6 +154,30 @@
     }, (scene, error) => {
       pane.setOverlay(TURNS_ID, scene && counted ? scene : null, { color: GREY, lineWidth: 3, opacity: 1 })
       tell(counted ? { turns: error || scene?.notes[0], scene: scene ?? undefined } : { turns: undefined, scene: undefined })
+    })
+  }
+
+  // ---- 像の検査 ----
+  function checks() {
+    if (!check || !plain) {
+      pane.setOverlay(CHECK_ID, null)
+      main.setOverlay(CHECK_ID, null)
+      return tell({ checks: undefined, checksProblem: undefined })
+    }
+    const args = (what: 'checks' | 'checksfrom') => () => {
+      const req = region && request(region.id)
+      // 領域の行をまだ描いていなければ、描いた後（rowDrawn）に頼む
+      if (!check || !plain || (region && !req)) return null
+      return askChecks(what, from(), paneRect(), about, check === 'bends', req ? { ranges: req.ranges, source: req.source } : null)
+    }
+    // 本体の絵は、小窓の絵の計算を使い回せるように後から頼む
+    run('checks', map.id, args('checks'), (scene, error) => {
+      const on = check && plain
+      pane.setOverlay(CHECK_ID, on ? scene : null, { color: GREY, lineWidth: 3, opacity: 1 })
+      tell({ checks: on ? (scene ?? undefined) : undefined, checksProblem: (on && error) || undefined })
+      run('checksfrom', map.id, args('checksfrom'), (back) => {
+        main.setOverlay(CHECK_ID, check && plain ? back : null, { color: GREY, lineWidth: 3, opacity: 1 })
+      })
     })
   }
 
@@ -167,7 +199,7 @@
     const style = { color: '#c74440', lineWidth: 3, opacity: 1 }
     main.setOverlay(CURSOR_ID, dotScene([cursor]), style)
     pane.setOverlay(CURSOR_ID, to[0] ? dotScene([[to[0][0], to[0][1]]]) : null, style)
-    tell({ cursor: cursorText(cursor, to[0]) })
+    tell({ cursor: cursorText(cursor, to[0]), bend: check && source !== null ? (imageBend({ source, defs: definitions, params }, cursor) ?? undefined) : undefined })
   }
 
   function all() {
@@ -176,6 +208,7 @@
     grid()
     for (const it of rows) figure(it.id)
     turns()
+    checks()
     drawDots()
     drawCursor()
   }
@@ -200,6 +233,7 @@
     dots.delete(item.id)
     figure(item.id)
     if (counted?.id === item.id) turns()
+    if (region?.id === item.id) checks()
   }
 
   /** 本体・小窓の画面が止まった */
@@ -227,6 +261,19 @@
     void [counted?.id, ...about]
     untrack(turns)
   })
+  $effect(() => {
+    void [check, region?.id, ...about]
+    untrack(checks)
+  })
+  // 検査の入り切り・領域の選び直しで、行の塗りを出し入れする
+  let before: string | undefined
+  $effect(() => {
+    const now = check && region ? String(region.id) : undefined
+    if (now === before) return
+    const ids = [before, now].filter((v) => v !== undefined).map(Number)
+    before = now
+    untrack(() => ids.forEach(figure))
+  })
   // 見えなくなった行・小窓へ移した行を消す。見えるようになった行を写す。色・太さを合わせる
   let last = new Set<number>()
   $effect(() => {
@@ -244,11 +291,14 @@
     tell({ curves: list })
   })
   $effect(() => {
+    tell({ regions: regions.map((it) => ({ latex: it.latex, label: `式 ${items.indexOf(it) + 1}` })) })
+  })
+  $effect(() => {
     tell({ problem: plain ? undefined : 'x, y をそのまま表示しているとき（xy 平面・回転なし）だけ写せます' })
     if (plain) return
-    for (const id of [GRID_ID, TURNS_ID, CURSOR_ID, ...untrack(() => rows.map((it) => IMAGE_ID + it.id))]) pane.setOverlay(id, null)
-    for (const id of [GRID_ID, CURSOR_ID]) main.setOverlay(id, null)
-    onInfo({ cursor: undefined, area: undefined })
+    for (const id of [GRID_ID, TURNS_ID, CURSOR_ID, CHECK_ID, ...untrack(() => rows.map((it) => IMAGE_ID + it.id))]) pane.setOverlay(id, null)
+    for (const id of [GRID_ID, CURSOR_ID, CHECK_ID]) main.setOverlay(id, null)
+    onInfo({ cursor: undefined, area: undefined, bend: undefined, checks: undefined })
   })
   // 明暗を切り替えたら、薄い色を作り直す（色は背景で決まる）
   $effect(() => {
@@ -268,7 +318,8 @@
     alive = false
     main.setOverlay(GRID_ID, null)
     main.setOverlay(CURSOR_ID, null)
-    for (const id of [GRID_ID, TURNS_ID, CURSOR_ID, ...[...last].map((id) => IMAGE_ID + id)]) pane.setOverlay(id, null)
+    main.setOverlay(CHECK_ID, null)
+    for (const id of [GRID_ID, TURNS_ID, CURSOR_ID, CHECK_ID, ...[...last].map((id) => IMAGE_ID + id)]) pane.setOverlay(id, null)
     onInfo(null)
   })
 </script>

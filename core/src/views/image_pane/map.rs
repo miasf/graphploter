@@ -32,7 +32,7 @@ impl Parts {
 }
 
 /// $DF = \begin{pmatrix} u_x & u_y \\ v_x & v_y \end{pmatrix}$
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bend(pub [[f64; 2]; 2]);
 
 impl Bend {

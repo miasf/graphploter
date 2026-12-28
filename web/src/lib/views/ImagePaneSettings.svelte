@@ -2,7 +2,7 @@
   // 写した先の小窓の ⚙（文書 25 の FV14b）。値は画面だけの鍵（../imagePane.ts）なので、行の本体の図は計算し直さない。
   // 入れる前も項目を薄く出しておく（入れても、項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
-  import { IMAGE_ABOUT, IMAGE_AREA, IMAGE_CIRCLES, IMAGE_CURVE, IMAGE_ON } from '../imagePane'
+  import { IMAGE_ABOUT, IMAGE_AREA, IMAGE_CHECK, IMAGE_CIRCLES, IMAGE_CURVE, IMAGE_ON, IMAGE_REGION } from '../imagePane'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
@@ -10,6 +10,9 @@
   const on = $derived(item.view?.[IMAGE_ON] === true)
   const curves = $derived(item.image?.curves ?? [])
   const curve = $derived(String(item.view?.[IMAGE_CURVE] ?? 'auto'))
+  const check_ = $derived(String(item.view?.[IMAGE_CHECK] ?? 'off'))
+  const regions = $derived(item.image?.regions ?? [])
+  const region = $derived(String(item.view?.[IMAGE_REGION] ?? 'auto'))
 </script>
 
 {#snippet check(key: string, text: string, enabled: boolean)}
@@ -31,6 +34,25 @@
     {/each}
     {#if curve !== 'auto' && curve !== 'off' && !curves.some((c) => c.latex === curve)}<option value={curve}>（選んだ式がありません）</option>{/if}
     <option value="off">数えない</option>
+  </select>
+</div>
+<div class="sliders">
+  <span class="label">像の検査</span>
+  <select value={check_} disabled={!on} aria-label="像の検査" onchange={(e) => onView({ [IMAGE_CHECK]: e.currentTarget.value === 'off' ? undefined : e.currentTarget.value })}>
+    <option value="off">しない</option>
+    <option value="sheets">重なりの枚数の色</option>
+    <option value="bends">等角の破れの色</option>
+  </select>
+</div>
+<div class="sliders">
+  <span class="label">調べる領域</span>
+  <select value={region} disabled={!on || check_ === 'off'} aria-label="像の検査で調べる領域" onchange={(e) => onView({ [IMAGE_REGION]: e.currentTarget.value === 'auto' ? undefined : e.currentTarget.value })}>
+    <option value="auto">いちばん上の領域</option>
+    {#each regions as r (r.label)}
+      <option value={r.latex}>{r.label}</option>
+    {/each}
+    {#if region !== 'auto' && region !== 'view' && !regions.some((r) => r.latex === region)}<option value={region}>（選んだ式がありません）</option>{/if}
+    <option value="view">見えている範囲</option>
   </select>
 </div>
 {#each IMAGE_ABOUT as key, k (key)}

@@ -25,6 +25,21 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\left(0,1.5\right)`, options: { color: '#fa7e19', lineWidth: 4 } },
       ],
     },
+    {
+      label: '丸い板の写像を、少しずつゆがませる — z² に「裏返す写像」を k 倍で混ぜると、角の保たれ方が崩れ、オレンジの線（本体の円）で裏返って、小窓に角が 3 つの折り目ができる。色は、紫が角を保つ所・緑が折り目・黄が裏返しだけの所。k を ▶ で動かす',
+      flat: true,
+      view: { dims: 3, half: 1.6 },
+      play: 'k',
+      items: [
+        { latex: 'k=0.8', param: 'k', options: slider(0, 1.8) },
+        {
+          latex: R`\left(x,y\right)\mapsto h\left(x+iy\right)`,
+          options: { color: '#888888', view: { 'panel.image': true, 'panel.imageCheck': 'bends', 'panel.imageCurve': 'off' }, pane: { range: ['-3', '3', '-3', '3'], size: 'm' } },
+        },
+        { latex: R`h(z)=z^2+k\overline{z}`, options: { visible: false } },
+        { latex: R`x^2+y^2\le1`, options: { color: '#2d70b3' } },
+      ],
+    },
   ],
   座標系: [
     {
@@ -61,6 +76,24 @@ export const SAMPLES: ViewSamples = {
         },
         { latex: 'x=3y^2', options: { color: '#fa7e19', lineWidth: 4 } },
         { latex: R`\left(x-c\right)^2+\left(y-0.2\right)^2\le0.25`, options: { color: '#2d70b3' } },
+      ],
+    },
+    {
+      label: '丸い布は、どこから重なり始めるか — 円板が小さいうちは 1 枚のまま。半径 a を ▶ で大きくして、本体のオレンジの線を越えると折れ返り、小窓に 2 枚・3 枚の所ができる。青は布のふちの行き先、オレンジは折り目の行き先で、太い所だけが本当の輪郭',
+      flat: true,
+      view: { dims: 3, half: 2.2 },
+      play: 'a',
+      items: [
+        { latex: 'a=1.3', param: 'a', options: slider(0.3, 1.8) },
+        {
+          latex: R`\left(x,y\right)\mapsto\left(x^2-y,y^2-x\right)`,
+          options: {
+            color: '#888888',
+            view: { 'panel.image': true, 'panel.imageCheck': 'sheets', 'panel.imageCurve': 'off', 'panel.imageAboutX': 0.2, 'panel.imageAboutY': 0.2 },
+            pane: { range: ['-2.4', '4.4', '-2.4', '4.4'], size: 'm' },
+          },
+        },
+        { latex: R`x^2+y^2\le a^2`, options: { color: '#2d70b3' } },
       ],
     },
   ],

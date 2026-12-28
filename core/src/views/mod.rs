@@ -103,6 +103,7 @@ mod scatter;
 pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
+pub(crate) mod map_checks;
 pub(crate) mod mappings;
 pub mod measure;
 pub(crate) mod hulls;
