@@ -70,6 +70,8 @@ pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
 mod partial_sums;
+// 論理式の 4 つの展開を並べて見る図（⚙ で入れた行だけ）
+mod truth_forms;
 mod ranged_points;
 pub(crate) mod exterior;
 pub mod evolve;
@@ -1505,6 +1507,10 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     // 行列と流れの展開（views/expansion.rs）: ⚙ で入れた行だけ、その行の絵に替える
     if expansion::wanted(&row) {
         (feature, shaped) = expansion::attach(&row, feature, shaped)?;
+    }
+    // 論理式の 4 つの展開を並べる（views/truth_forms.rs）: ⚙ で入れた行だけ、その行の絵に替える
+    if truth_forms::wanted(&row) {
+        (feature, shaped) = truth_forms::attach(&row, feature, shaped);
     }
     // 有限和の展開を 1 項ずつ見る（views/partial_sums.rs）: ⚙ で入れた行だけ
     if partial_sums::wanted(&row) {

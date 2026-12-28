@@ -52,5 +52,6 @@ pub mod subspace;
 pub mod timefreq;
 pub mod tnorm;
 pub mod transition;
+pub mod truth_forms;
 pub mod walsh;
 pub mod waveform;

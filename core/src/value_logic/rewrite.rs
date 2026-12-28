@@ -46,6 +46,8 @@ struct Row<'a> {
     params: &'a Params,
     /// 束縛している名前（内側が後ろ）
     local: Vec<(String, Kind)>,
+    /// 束縛している名前のうち、{0,1} か {0,1}^n を動くもの（`local` の番号）
+    bits: Vec<usize>,
     rels: std::rc::Rc<Vec<String>>,
     changed: Cell<bool>,
 }
@@ -87,7 +89,7 @@ pub(super) fn line(source: &str, names: &Names, params: &Params) -> Result<Optio
     let Ok(toks) = tokenize(source) else { return Ok(opened) };
     let Some(close) = brackets(&toks) else { return Ok(opened) };
     let local = head_params(&toks, &close).into_iter().map(|p| { let k = used_as(&toks, &p); (p, k) }).collect();
-    let mut row = Row { chars: source.chars().collect(), toks, close, names, params, local, rels: crate::expand::relation_names(), changed: Cell::new(false) };
+    let mut row = Row { chars: source.chars().collect(), toks, close, names, params, local, bits: Vec::new(), rels: crate::expand::relation_names(), changed: Cell::new(false) };
     let end = row.toks.len() - 1;
     let (text, _) = row.parts(0, end, true)?;
     Ok(if row.changed.get() { Some(text.trim().to_string()) } else { opened })
@@ -164,7 +166,7 @@ pub(super) fn head_kind(source: &str, names: &Names, params: &Params) -> Option<
     let local = args.iter().map(|p| (p.clone(), used_as(&toks, p))).collect();
     let name = name.clone();
     let end = toks.len() - 1;
-    let mut row = Row { chars: source.chars().collect(), toks, close, names, params, local, rels: Default::default(), changed: Cell::new(false) };
+    let mut row = Row { chars: source.chars().collect(), toks, close, names, params, local, bits: Vec::new(), rels: Default::default(), changed: Cell::new(false) };
     // 同じ行に書いた初項 `a_(n+1)=…, a_0=0`
     let stop = (at + 1..end).find(|&k| row.top(at + 1, k) && row.toks[k].tok == Tok::Comma).unwrap_or(end);
     // 漸化式 p_(n+1)=p_(n)⊕q_(n) の p は、集合・関係の記号が無ければ数列（決めていない名前どうしの ⊕ でも、命題ではなく値）
@@ -551,12 +553,34 @@ impl Row<'_> {
     }
 
     fn bind(&mut self, a: usize, b: usize) {
+        // Σ_{x; x∈⦃0,1⦄} は、範囲を ; の後ろに書く
+        let range = if self.toks[b].tok == Tok::Semi { (b + 1..self.toks.len()).find(|&k| self.toks[k].tok == Tok::Sym('∈')).unwrap_or(b) } else { b };
+        let bits = [Tok::Sym('∈'), Tok::Sym('⦃'), Tok::Num(0.0), Tok::Comma, Tok::Num(1.0), Tok::Sym('⦄')].iter().enumerate().all(|(i, t)| self.toks.get(range + i).map(|t| &t.tok) == Some(t));
+        // 外の名前を束縛し直したときのため、使い終わった番号は捨てる
+        self.bits.retain(|k| *k < self.local.len());
         for k in a..b {
             if let Tok::Var(v) = &self.toks[k].tok {
                 let kind = used_as(&self.toks, v);
+                if bits {
+                    self.bits.push(self.local.len());
+                }
                 self.local.push((v.clone(), kind));
             }
         }
+    }
+
+    /// 字句 a から b の前までが、{0,1} を動く名前（とその成分・積）だけでできているか。その上線は、共役でなく否定（共役なら書く意味が無い）
+    fn over_bits(&self, a: usize, b: usize) -> bool {
+        let mut names = 0;
+        (a..b).all(|k| match &self.toks[k].tok {
+            Tok::Var(v) => {
+                names += 1;
+                self.local.iter().rposition(|l| l.0 == *v).is_some_and(|k| self.bits.contains(&k))
+            }
+            Tok::Sub | Tok::LParen | Tok::RParen | Tok::Star => true,
+            Tok::Num(_) => k > a + 1 && self.toks[k - 2].tok == Tok::Sub,
+            _ => false,
+        }) && names > 0
     }
 
     /// 演算の無い切れ端: 頭の ¬ と、関係の連鎖か値
@@ -659,9 +683,9 @@ impl Row<'_> {
         if self.toks[a].tok == Tok::Func(Func::Conj) && self.toks[a + 1].tok == Tok::LParen && self.close[a + 1] + 1 == b {
             if let Item::Val(v) = self.formula(a + 2, b - 1, false)? {
                 let value = call("bnot", &[v.value.trim()]);
-                if v.logical && v.kind == Kind::Value {
+                if v.logical && v.kind == Kind::Value || self.over_bits(a + 2, b - 1) {
                     self.changed.set(true);
-                    return Ok(Item::Val(Val { out: value.clone(), value, bar: true, ..v }));
+                    return Ok(Item::Val(Val { kind: Kind::Value, out: value.clone(), value, bar: true, ..v }));
                 }
                 let out = self.text(a, a + 2) + &v.out + &self.text(b - 1, b);
                 return Ok(Item::Val(Val { kind: v.kind, out, value, logical: false, bar: true }));
@@ -676,6 +700,8 @@ impl Row<'_> {
     /// 字句を順にたどって、文と種類を作る
     fn term(&mut self, a: usize, b: usize) -> Result<Val, String> {
         let mut out = String::new();
+        // 積の中の上線 x̄ y（`out` の範囲と、値の演算の中での否定の文）
+        let mut bars: Vec<(std::ops::Range<usize>, String)> = Vec::new();
         let mut kind = Kind::Unknown;
         // ⊤・⊥ 1 つだけなら、値の演算の中では 1・0
         if a + 1 == b {
@@ -731,6 +757,34 @@ impl Row<'_> {
                     }
                     kind = kind.max(own);
                     k = end;
+                }
+                Tok::Func(Func::Conj) if next == Tok::LParen => {
+                    let end = self.close[k + 1];
+                    let before = self.changed.get();
+                    let inner = self.formula(k + 2, end, false)?;
+                    let from = out.len();
+                    kind = kind.max(Kind::Value);
+                    match inner {
+                        Item::Val(v) if !matches!(v.kind, Kind::Set | Kind::Other) => {
+                            let not = format!(" {} ", call("bnot", &[v.value.trim()]));
+                            if v.logical && v.kind == Kind::Value || self.over_bits(k + 2, end) {
+                                self.changed.set(true);
+                                out += &not;
+                            } else {
+                                out += &(self.text(k, k + 2) + &v.out + &self.text(end, end + 1));
+                                bars.push((from..out.len(), not));
+                            }
+                        }
+                        // 集合の閉包など
+                        _ => {
+                            self.changed.set(before);
+                            out += &self.text(k, k + 1);
+                            let (text, inner) = self.group_kind(k + 1)?;
+                            out += &text;
+                            kind = kind.max(inner);
+                        }
+                    }
+                    k = end + 1;
                 }
                 // 関数の値 |S|・gcd(a,b) は、引数が集合でも数
                 Tok::Func(f) if f != Func::Conj && next == Tok::LParen => {
@@ -794,7 +848,11 @@ impl Row<'_> {
                 }
             }
         }
-        Ok(Val { kind, value: out.clone(), out, logical: false, bar: false })
+        let mut value = out.clone();
+        for (at, not) in bars.iter().rev() {
+            value.replace_range(at.clone(), not);
+        }
+        Ok(Val { kind, value, out, logical: false, bar: !bars.is_empty() })
     }
 
     /// 括弧の全体の文

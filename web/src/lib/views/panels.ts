@@ -81,6 +81,8 @@ import SupportSettings from './SupportSettings.svelte'
 import ApproachSettings from './ApproachSettings.svelte'
 import HistoriesSettings from './HistoriesSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
+import TruthFormsPanel from './TruthFormsPanel.svelte'
+import TruthFormsSettings from './TruthFormsSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -119,6 +121,7 @@ export const PANELS: readonly ViewPanels[] = [
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },
+  { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },

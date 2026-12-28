@@ -22,6 +22,7 @@ import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
 import { isManyLimit } from './approachPaths.ts'
 import { expansionKind } from './expansionRows.ts'
+import { hasTruthForms } from './truthForms.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -75,6 +76,8 @@ export const VIEW_FEATURES = [
   'histories',
   // 体積の図の奥行きの読み方
   'sight',
+  // 0・1 の関数の 4 つの展開を並べる（core/src/views/truth_forms.rs）
+  'truth_forms',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -172,6 +175,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 有限和の展開を 1 項ずつ: ⚙ を入れる前から出す
     case 'partial_sums':
       return isPartialSum(item)
+    // 0・1 の関数の 4 つの展開: ボタンを入れる前から出す
+    case 'truth_forms':
+      return hasTruthForms(item)
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)
