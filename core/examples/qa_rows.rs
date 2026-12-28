@@ -16,6 +16,8 @@ fn clean(s: &str) -> String {
 fn main() {
     graph_core::mesh::set_fixed_timing(true);
     std::panic::set_hook(Box::new(|_| {}));
+    // QA_OWN=1 なら、画面と同じく、調べる行そのものも一覧に入れて渡す（主張の行が定義と読まれないかを見る）
+    let own_too = std::env::var("QA_OWN").is_ok_and(|v| v == "1");
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let Some((id, text)) = line.split_once('\t') else { continue };
@@ -27,7 +29,8 @@ fn main() {
         let kind = catch_unwind(AssertUnwindSafe(|| {
             graph_core::equation::set_flat_view(true);
             let mut own = [src.to_string()];
-            let _d = graph_core::generic::install(&defs.join("\n"), &mut own, &params)?;
+            let listed = if own_too { rows.join("\n") } else { defs.join("\n") };
+            let _d = graph_core::generic::install(&listed, &mut own, &params)?;
             graph_core::views::look(&own[0], &params, &Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "line=true\n").map(|l| l.kind)
         }));
         let kind = match kind {

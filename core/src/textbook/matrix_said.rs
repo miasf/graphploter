@@ -379,7 +379,7 @@ fn subscripts(line: &str, sheet: &Sheet) -> Option<String> {
             continue;
         }
         out += &s.chars(from, s.start(k));
-        out += &format!("({}{})", by.chars().map(|c| format!("@diff({c}) ")).collect::<String>(), written(n));
+        out += &format!("({}{}({}))", by.chars().map(|c| format!("@diff({c}) ")).collect::<String>(), written(n), args.join(","));
         from = s.end(end);
     }
     (from > 0).then(|| out + &s.chars(from, s.len()))
@@ -396,14 +396,22 @@ fn apart(line: &str, sheet: &Sheet) -> Option<String> {
         let end = s.close(k + 1)?;
         let parts = s.arguments(k + 1, end);
         // 引数が決めた点でない行 d(p,q)=…・d((a,b),(c,e))=… は、d の定義（d(A,B)=5 は違う）
+        let set = |t: &str| value(sheet, t.trim()).is_some_and(|r| r.starts_with('⦃'));
         let defines = |l: &String| Scan::new(l).is_some_and(|t| {
             let call = matches!(t.tok(0), Some(Tok::Var(n)) if n == "d") && t.tok(1) == Some(&Tok::LParen);
-            call && t.close(1).is_some_and(|e| t.tok(e + 1).is_some() && t.arguments(1, e).iter().any(|a| numbers(sheet, a).is_none()))
+            call && t.close(1).is_some_and(|e| t.tok(e + 1).is_some() && t.arguments(1, e).iter().any(|a| numbers(sheet, a).is_none() && !set(a)))
         });
         if sheet.lines.iter().any(defines) {
             continue;
         }
         let [a, b] = parts.as_slice() else { continue };
+        // 集合までの距離 d(p,H)（この行 d(p,H)=3 も一覧にあるので、d の定義と読まれないように）
+        if set(b) && (set(a) || numbers(sheet, a).is_some()) {
+            out += &s.chars(from, s.start(k));
+            out += &format!("@dist({},{})", a.trim(), b.trim());
+            from = s.end(end);
+            continue;
+        }
         if numbers(sheet, a).zip(numbers(sheet, b)).is_none_or(|(p, q)| p.len() != q.len()) {
             continue;
         }

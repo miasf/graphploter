@@ -123,6 +123,18 @@ fn distances_to_flats() {
     }
 }
 
+/// 画面は、読む行そのものも一覧に入れて渡す。主張の行 $d(p,H)=3$ が、d の定義と読まれないように
+#[test]
+fn claims_are_not_definitions_of_the_distance() {
+    let (p, q, h) = ("p=(1,2,3)", "q=(1,-1,7)", "H=⦃(x,y,z)∣x+2y+2z=2⦄");
+    for (row, want) in [("d(p,H)=3", "成り立つ（真）"), ("d(p,H)=4", "成り立たない（偽）"), ("d(p,q)=5", "成り立つ（真）"), ("d(p,q)=6", "成り立たない（偽）")] {
+        let got = read(&[p, q, h, row], row);
+        assert!(got.starts_with(want), "{row}: {got}");
+    }
+    // 自分で決めた距離は、その定義
+    check(&[("d(a,b)=abs(a-b)^(2)", "d(1,3)", "~4"), ("d((a,b),(c,e))=abs(a-c)+abs(b-e)", "d((1,2),(2,4))", "~3")]);
+}
+
 /// べきの極限: 収束しないものに、値も「真」も答えない
 #[test]
 fn limits_of_powers() {
@@ -160,6 +172,7 @@ fn jacobians_of_named_coordinates() {
         (polar, "@det(@jacobianof((x,y),r,theta))=r", "真"),
         ("A=(1,2,3) ; B=(1,-1,7)", "d(A,B)=5", "真"),
         ("A=(1,2,3) ; B=(1,-1,7)", "d(A,B)=7", "偽"),
+        ("S(u,v)=(u cos v,u sin v,u^(2))", "@int(v,0,2pi)(@int(u,0,1)(@norm(S_(u)×S_(v))))", "~5.330413500268972"),
         ("S(u,v)=(u cos v,u sin v,2u)", "@int(v,0,2pi)(@int(u,0,3)(@norm(S_(u)×S_(v))))=9sqrt(5)pi", "真"),
         ("S(u,v)=(u cos v,u sin v,2u)", "@int(v,0,2pi)(@int(u,0,3)(@norm(S_(u)×S_(v))))=18sqrt(5)pi", "偽"),
     ]);
