@@ -428,6 +428,13 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::stochastic::report(source, params) {
         return rep;
     }
+    if let Some(text) = crate::views::symmetry::reworded(source, params) {
+        return evaluate_with(&text, params, work_limit);
+    }
+    // 構造定数で決めた積の行
+    if let Some(rep) = crate::views::products::report(source).or_else(|| crate::views::symmetry::report(source, params)) {
+        return rep;
+    }
     // 外積代数の行（文書 40 の EA1・EA2）
     if let Some(rep) = crate::views::exterior::report(source, params) {
         return rep;

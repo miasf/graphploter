@@ -139,6 +139,7 @@ pub mod pointwise;
 pub mod polytope;
 mod near;
 pub mod product;
+mod products;
 pub mod primes;
 pub mod directional;
 mod discrete;

@@ -136,6 +136,7 @@
   import { valueTableRows } from './lib/valueTables'
   import { setTableNames } from './lib/setTables'
   import { cliffordNames, cliffordRules, UNITS_RULE } from './lib/cliffordRows'
+  import { productNames, productRules } from './lib/productRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
   import { lawNames } from './lib/lawRows'
   import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
@@ -4042,12 +4043,13 @@
     const texts = rows.map((it) => engineTextOf(it.latex, it.view))
     const wedges = exteriorNames(texts, taken, covectors)
     const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
+    const products = productNames(texts, taken)
     const tables = setTableNames(texts, taken)
     const operations = operationAxiomNames(texts, taken)
     const laws = lawNames(texts)
     // 番号の付いた連立の微分方程式 \dot x_i = … と、その端・初めの条件の行
     const odes = numberedOdeNames(texts)
-    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? products[k] ?? cliffs[k] ?? wedges[k] ?? tables[k] ?? operations[k] ?? laws[k] ?? odes[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** 宣言した写像 f: X → Y の決まりの行（文書 42 の ST3）。宣言の後に書いた・書き換えた・消したとき、宣言の行と f を使う行を計算し直す */
@@ -4111,9 +4113,11 @@
 
   /** クリフォード代数の決まりの行（文書 40 の EA6）。変わったら、並べて書いた積 uv の読みが変わるので、行を全部計算し直す */
   const cliffordContext = $derived(cliffordRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view)), new Set(items.flatMap((it) => (it.param ? [it.param.name] : [])))))
+  /** 構造定数で決めた積の行（lib/productRows.ts）。クリフォードの決まりと同じで、変わったら行を全部計算し直す */
+  const productContext = $derived(productRules(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view))))
   let hadClifford: string | null = null
   $effect(() => {
-    const now = cliffordContext
+    const now = productContext === null ? cliffordContext : `${cliffordContext ?? ''}\n${productContext}`
     if (now === hadClifford) return
     hadClifford = now
     untrack(() => items.filter((it) => !isAux(it)).forEach((it) => schedule(it, 0)))

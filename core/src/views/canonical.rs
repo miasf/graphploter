@@ -135,6 +135,12 @@ pub(crate) fn flow(row: &Row) -> Result<Option<Scene>, String> {
     let programs = items.iter().map(|e| row.compile(e, &["t"])).collect::<Result<Vec<_>, _>>();
     let Ok(programs) = programs else { return Ok(None) };
     let mut out = Scene::new(format!("e^(tA)（{rows}×{cols} の行列。x' = Ax の流れで、t 秒後の点は e^(tA) x）"));
+    // A = λI + N なら、伸びとせん断の積
+    let velocity = crate::exact::vanish::term_with(row.source, row.params, &[]).ok().and_then(|(t, _)| crate::exact::matrix::EMat::of_term(&t)).and_then(|m| {
+        let a = m.a.iter().map(|x| crate::exact::diff::subst_checked(&crate::exact::diff::diff(x, "t").ok()?, "t", &crate::exact::term::Term::zero()).ok()).collect::<Option<_>>()?;
+        super::symmetry::shear::stretch_and_shear(&crate::exact::matrix::EMat { a, ..m })
+    });
+    velocity.into_iter().for_each(|n| out.note(n));
     if rows != 2 {
         out.note("図は 2 次の行列で描きます");
         return Ok(Some(out));
