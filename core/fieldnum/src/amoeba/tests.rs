@@ -192,5 +192,7 @@ fn the_middle_hole() {
     }
     for k in [-3.9, 0.5, 3.0] {
         assert!(c(k).holes(240).is_empty());
+        // |z| = |w| = 1 の上では 2cos θ + 2cos φ = c で、曲線になる（c が 4 に近いと短い弧）
+        assert_eq!(c(k).over(0.0, 0.0), Over::Endless, "{k}");
     }
 }

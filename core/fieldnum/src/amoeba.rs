@@ -458,6 +458,10 @@ impl Curve {
                 roots.push(((a.0 + b.0) / 2.0, false));
             }
             for (t, near) in roots {
+                // 片側の 2 点でも 0 のままなら、解は曲線になっている
+                if near && [-1.0, 1.0].iter().any(|s| [3e-3, 1e-2].iter().all(|h| value(t + s * h).abs() <= 1e-11)) {
+                    return Over::Endless;
+                }
                 // 標本の点がたまたま根の上なら、両側の符号が違う（重なっていない）
                 let double = near && value(t - 1e-3) * value(t + 1e-3) > 0.0;
                 take(t, double, &mut spare);

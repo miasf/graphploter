@@ -15,7 +15,7 @@ const ORANGE = '#fa7e19'
 export const SAMPLES: ViewSamples = {
   代数曲線と特異点: [
     {
-      label: '4 次元の直線を、大きさだけで見る — 複素数の等式 az + w = 1 の解の全部を、(ln|z|, ln|w|) の平面に写した領域。3 本の脚は、z・w・1 のうち 2 つが釣り合う向き。赤い点をつかんで動かすと、その大きさの解が 2 個・1 個・0 個のどれかを言う',
+      label: '4 次元の直線を、大きさだけで見る — 複素数の等式 az + w = 1 の解の全部を、(ln|z|, ln|w|) の平面に写した領域。3 本の脚は、z・w・1 のうち 2 つが釣り合う向き。丸い点をつかんで動かすと、その大きさの解が 2 個・1 個・0 個のどれかを言う',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4 },
@@ -51,15 +51,15 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '足し算が 0 になるとは、多角形が閉じること — 1 + z + w + 3zw の 4 つの項を、頭と尾でつないだ矢印。残った隙間の矢印が f の値で、s と p を動かして閉じた所が f = 0 の解',
+      label: '足し算が 0 になるとは、多角形が閉じること — 1 + z + w + 3zw の 4 つの項を、頭と尾でつないだ矢印。残った隙間の矢印が f の値で、s と q を動かして閉じた所が f = 0 の解',
       flat: true,
       play: 's',
       view: { dims: 3, half: 4 },
       items: [
         slider('s', 0.8, -2, 2),
-        slider('p', 0.6, -2, 2),
+        slider('q', 0.6, -2, 2),
         { latex: R`f\left(z,w\right)=1+z+w+3zw`, options: { visible: false } },
-        { latex: R`\operatorname{termpolygon}\left(f,\left(s+pi,-0.5+0.3i\right)\right)`, options: { color: BLUE } },
+        { latex: R`\operatorname{termpolygon}\left(f,\left(s+iq,-0.5+0.3i\right)\right)`, options: { color: BLUE } },
       ],
     },
   ],

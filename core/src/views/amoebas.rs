@@ -17,6 +17,7 @@
 mod read;
 
 use super::{Row, Shaped};
+use crate::equation::Space;
 use crate::eval::Params;
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
@@ -58,9 +59,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     src.lines().any(marked).then(|| src.lines().filter(|l| !marked(l)).collect::<Vec<_>>().join("\n"))
 }
 
+/// 右下の式（厳密値の道）: 答えは式の下の注に出る
+pub(crate) fn report(source: &str) -> Option<crate::exact::Report> {
+    source.trim_start().starts_with(HEAD).then(|| crate::exact::Report::new(crate::exact::Outcome::NotFound("答えは式の下に書きました".into())))
+}
+
 /// 行を描く（自分の行でなければ、すぐ帰る）
 pub fn row(row: &Row) -> Result<Shaped, String> {
-    let Some(k) = row.source.strip_prefix(HEAD).and_then(|r| r.strip_suffix(')')).and_then(|k| k.parse::<usize>().ok()) else { return Ok(Shaped::No) };
+    let Some(k) = row.source.strip_prefix(HEAD).and_then(|r| r.strip_suffix(')')).and_then(|k| k.parse::<usize>().ok()) else { return Ok(folded(row).map_or(Shaped::No, Shaped::Over)) };
     let Some(r) = READ.with(|r| r.borrow().get(k).cloned()) else { return Err("内部エラー: 像の行の読みがありません".into()) };
     if let Some(why) = r.wrong {
         return Err(why);
@@ -319,7 +325,11 @@ impl Paint<'_> {
         let (a, b) = ([a[0], a[1] + shift], [b[0], b[1] + shift]);
         let (mut s, mut t) = (0.0f64, 1.0f64);
         for h in &self.keep {
-            let v = |p: [f64; 2]| h[0] + h[1] * p[0] + h[2] * p[1];
+            // 切り口の上にちょうど乗る線を、丸めで途切れさせない
+            let v = |p: [f64; 2]| {
+                let v = h[0] + h[1] * p[0] + h[2] * p[1];
+                if v.abs() < 1e-7 { 0.0 } else { v }
+            };
             let (p, q) = (v(a), v(b));
             if p < 0.0 && q < 0.0 {
                 return;
@@ -357,7 +367,7 @@ fn lay(slabs: &[Slab], clip: Option<Span>, fine: f64, paint: &mut Paint) {
     let whole = |s: &Slab| clip.is_none() && s.left == [-PI, PI] && s.right == [-PI, PI];
     let near = |s: &Slab, h: f64| -> bool {
         // 見えない所へずらした写しは作らない
-        clip.is_some() || s.left[0].min(s.right[0]) + h <= PI && s.left[1].max(s.right[1]) + h >= -PI
+        clip.is_some() || s.left[0].min(s.right[0]) + h <= PI + 1e-6 && s.left[1].max(s.right[1]) + h >= -PI - 1e-6
     };
     for &h in shifts {
         for s in slabs.iter().filter(|s| near(s, h) && !flat(s)) {
@@ -385,16 +395,27 @@ fn lay(slabs: &[Slab], clip: Option<Span>, fine: f64, paint: &mut Paint) {
             }
         }
         // 区間が現れる・終わる・分かれる所の、縦の縁: 左の列と右の列の、片方だけにある部分
+        // 偏角では、左の端の列の手前は右の端の列（つながっている）
+        let last = slabs.iter().map(|s| s.x[1]).fold(f64::NEG_INFINITY, f64::max);
+        let round = |v: Vec<Span>| -> Vec<Span> { if clip.is_some() { v } else { v.iter().flat_map(|s| [0.0, 2.0 * PI, -2.0 * PI].map(|h| [s[0] + h, s[1] + h])).collect() } };
         let mut from = 0;
         while from < slabs.len() {
             let x = slabs[from].x[0];
             let to = from + slabs[from..].iter().take_while(|s| s.x[0] - x < 1e-12).count();
             let starts: Vec<Span> = slabs[from..to].iter().map(|s| s.left).collect();
             let ends: Vec<Span> = slabs[..from].iter().rev().take_while(|s| x - s.x[0] < paint_reach(&slabs)).filter(|s| (s.x[1] - x).abs() < 1e-12).map(|s| s.right).collect();
-            for (a, b) in [(&starts, &ends), (&ends, &starts)] {
-                for s in only(a, b) {
-                    if s[1] - s[0] > fine {
-                        paint.line([x, s[0]], [x, s[1]], h, false);
+            let seam = from == 0;
+            let ends = if seam && clip.is_none() { slabs.iter().filter(|s| (s.x[1] - last).abs() < 1e-12).map(|s| s.right).collect() } else { ends };
+            // 見えている範囲の左の端は、縁ではない
+            if !(seam && clip.is_some()) {
+                for (a, b) in [(&starts, &ends), (&ends, &starts)] {
+                    for s in only(a, &round(b.clone())) {
+                        if s[1] - s[0] > fine {
+                            paint.line([x, s[0]], [x, s[1]], h, false);
+                            if seam {
+                                paint.line([last, s[0]], [last, s[1]], h, false);
+                            }
+                        }
                     }
                 }
             }
@@ -680,6 +701,35 @@ fn area(p: &[[f64; 2]]) -> f64 {
     (0..p.len()).map(|k| p[k][0] * p[(k + 1) % p.len()][1] - p[k][1] * p[(k + 1) % p.len()][0]).sum::<f64>().abs() / 2.0
 }
 
+/// 1 次式の max だけの行 $\max(0,x,y)$・$z=\max(0,x,y)$ の、折れる線（2D だけ。値の図はそのままで、重ねる）
+fn folded(row: &Row) -> Option<Scene> {
+    let text = row.source.trim();
+    let text = text.strip_prefix('z').and_then(|t| t.trim_start().strip_prefix('=')).unwrap_or(text).trim();
+    if !row.flat || !text.starts_with("max") || !text.ends_with(')') || row.space.view_rows() != Space::standard().view_rows() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if !matches!(row.exprs(text).ok()?.as_slice(), [e] if largest(e, &mut parts)) {
+        return None;
+    }
+    let atom = |e: &Expr| match e {
+        Expr::Var(n) if n == "x" => Some([0.0, 1.0, 0.0]),
+        Expr::Var(n) if n == "y" => Some([0.0, 0.0, 1.0]),
+        _ => None,
+    };
+    let forms: Vec<Form> = parts.iter().map(|e| read::affine(e, row.params, &atom).map(|f| (f, String::new()))).collect::<Option<_>>()?;
+    // 数だけの max・1 文字だけの max は、折れ線の図でない
+    if !(1..3).all(|k| forms.iter().any(|f| f.0[k] != 0.0)) {
+        return None;
+    }
+    let mut out = Scene::default();
+    if row.draw {
+        lay_forms(row, &forms, false, &mut out);
+        out.note("折れ線は、最大の 1 次式が 2 つ以上並ぶ所（max が折れる所）");
+    }
+    Some(out)
+}
+
 fn lay_forms(row: &Row, forms: &[Form], filled: bool, out: &mut Scene) {
     let all: Vec<Affine> = forms.iter().map(|f| f.0).collect();
     let pad = |a: f64, b: f64| (a - 0.03 * (b - a), b + 0.03 * (b - a));
@@ -697,7 +747,8 @@ fn lay_forms(row: &Row, forms: &[Form], filled: bool, out: &mut Scene) {
     }
     let lines: Vec<P3> = found.creases.iter().flat_map(|c| [place(c.0), place(c.1), BREAK]).collect();
     if !lines.is_empty() {
-        out.line(Layer::new(Role::Result, &lines));
+        // 塗らないときは、行の色の線だけ
+        out.line(Layer::new(if filled || out.kind.is_empty() { Role::Result } else { Role::Main }, &lines));
     }
 }
 
@@ -775,7 +826,8 @@ fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
         now += v;
     }
     if !closed {
-        out.arrows.push(Arrow { role: Role::Result, from: place(C::new(0.0, 0.0)), to: place(total), tag: "和".into(), ..Default::default() });
+        out.arrows.push(Arrow { role: Role::Result, from: place(C::new(0.0, 0.0)), to: place(total), ..Default::default() });
+        out.labels.push(Label { at: place(total / 2.0), text: "和".into(), role: Role::Result });
     }
     out.point(Layer::new(Role::Aux, &[place(C::new(0.0, 0.0))]));
     out.point(Layer::new(Role::Result, &[place(total)]));

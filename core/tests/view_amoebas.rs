@@ -225,6 +225,25 @@ fn thin_images() {
     assert!(note(&s, "の上の解: ").contains("0 個"));
 }
 
+/// 偏角の正方形の端の線は、つながっている端どうしで同じ所に、途切れずに出る
+#[test]
+fn seam_lines_are_whole() {
+    // 1 + z + w + bzw（b < 1）の像は、4 つの辺の全部に触れる
+    let s = last(&["{coamoeba} (1+z+w+((2)/(5))zw)"]);
+    let on = |axis: usize, at: f64| {
+        let mut len = 0.0;
+        for l in s.lines.iter().filter(|l| l.role == Role::Main) {
+            let p = points(l);
+            len += p.windows(2).filter(|w| w.iter().all(|q| (q[axis] - at).abs() < 1e-6)).map(|w| (w[1][1 - axis] - w[0][1 - axis]).abs()).sum::<f64>();
+        }
+        len
+    };
+    // 辺の長さ 2π の全部が、像の縁
+    for (axis, at) in [(0, -PI), (0, PI), (1, -PI), (1, PI)] {
+        assert!((on(axis, at) - 2.0 * PI).abs() < 0.05, "{axis} {at}: {}", on(axis, at));
+    }
+}
+
 /// 成分の書き方: 10 を底にした対数・入れ替え・積の対数
 #[test]
 fn other_components() {
@@ -299,6 +318,15 @@ fn max_row_has_the_same_creases() {
     // 1+z+w+3zw: 辺は 5 本（3zw と 1 が並ぶ斜めの線分）
     assert_eq!(same(&["f(z,w)=1+z+w+3zw", "{dominant} (f)"], &["{dominant} ( max (0,x,y, ln 3+x+y))"]), 5);
     assert_eq!(same(&["{dominant} (z^(2)+w^(2)+4zw+1)"], &["{dominant} ( max (2x,2y, ln 4+x+y,0))"]), 5);
+    // max だけの行にも、値の図の上に同じ折れ線が重なる
+    for row in [" max (0,x,y, ln 3+x+y)", "z= max (0,x,y, ln 3+x+y)"] {
+        let over = seen(Sheet::new(&[row]), 5.0).over(0);
+        let (a, b) = (creases(&over), creases(&last(&["{dominant} (1+z+w+3zw)"])));
+        assert!(a.len() == 5 && a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-9), "{a:?} {b:?}");
+    }
+    for row in [" max (0,x)", " max (0,xy,y)", " max (1,2)", "y= max (0,x)"] {
+        assert!(seen(Sheet::new(&[row]), 5.0).read(0).unwrap().over.is_none(), "{row}");
+    }
     // 違う係数なら、違う線
     let (a, b) = (creases(&last(&["{dominant} (1+z+w+3zw)"])), creases(&last(&["{dominant} ( max (0,x,y, ln 5+x+y))"])));
     assert!(a.iter().flatten().zip(b.iter().flatten()).any(|(x, y)| (x - y).abs() > 1e-3));

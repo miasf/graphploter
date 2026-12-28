@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 複素数の等式の、対数・偏角の平面での像の ⚙（core/src/views/amoebas.rs）: 解の数を調べる点（図の赤い点。つかんで動かすと、ここも変わる）と、
+  // 複素数の等式の、対数・偏角の平面での像の ⚙（core/src/views/amoebas.rs）: 解の数を調べる点（図の丸い点。つかんで動かすと、ここも変わる）と、
   // 最大の項の塗り分けの塗り。項目は、行の種類だけで決まり、値では出し入れしない（docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'

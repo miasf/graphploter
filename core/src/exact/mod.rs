@@ -402,6 +402,9 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     // 数列・多項式の作用素の行（文書 37 の LN7）
+    if let Some(rep) = crate::views::amoebas::report(source) {
+        return rep;
+    }
     if let Some(rep) = crate::views::operators::report(source) {
         return rep;
     }
