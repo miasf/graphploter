@@ -6,11 +6,11 @@
 //! | [`staged`] | $K_{n+1}=\dots,\ K_0=\dots$（1 行に並べた集合の漸化式）・$K_1=\dots$・$\lambda(K_n)$ | 段の行と初めの段の行・主張・$n$ の式 |
 //! | [`case_sets`] | 場合分けの集合の列 $A_n$ と $\limsup$・$\liminf$・$\bigcup$・$\bigcap$ | 番号を周期で分けた、場合分けの無い式 |
 //! | [`pairs`] | $\{\{a,b\}\subseteq S\mid\dots\}$ | $\{\{a,b\}\mid a\in S,\ b\in S,\ \dots\}$ |
-//! | [`erosion`] | $\{t\mid t+B\subseteq A\}$・$A\ominus B$・$A\oplus B$ | $\{t\mid\forall b\in B,\ t+b\in A\}$ と、その条件を解いた式 |
+//! | [`erosion`] | $\{t\mid t+B\subseteq A\}$・$A\ominus B$・$A\oplus B$（一覧に $\ominus$ があるとき） | $\{t\mid\forall b\in B,\ t+b\in A\}$ と、その条件を解いた式 |
 //! | [`quadratic`] | $\{A\in\mathbb R^{n\times n}\mid x^\top Ax\ge0\ \forall x\}$ | 成分の条件。属するかは、行列から厳密に（反例の $x$ つき） |
 //! | [`polynomials`] | $\{p\in\mathbb R[x]\mid\deg p\le n,\ \dots\}$ | $\{p\in\mathbb R[x]_{\le n}\mid\dots\}$ |
 //! | [`arrows`] | $\operatorname{dom}(x\mapsto\dots)$・$\operatorname{im}(x\mapsto\dots)$ | その写像に名前を付けた行と、その定義域・値域 |
-//! | [`written_out`] | $\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$・$A_n^c$ | $A\ominus B$・$A\oplus B$・$\mathbb R\setminus A_n$ |
+//! | [`written_out`] | $\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$・$A_n^c$ | $A\ominus B$・$A+B$・$\mathbb R\setminus A_n$ |
 //! | [`composed`] | $\{(x,f(x))\}\circ\{(x,g(x))\}$ | $\{(x,f(g(x)))\}$（右を先に使う） |
 //!
 //! - どの段も、書いた定義のとおりの**同じ集合**に直すだけで、答えは今までの道（∈・⊆・=・図・測度）が出す。だから名前を付けて使っても同じ答え
@@ -69,7 +69,7 @@ pub(crate) struct Page<'a> {
 
 /// 上から順に掛ける段。`erosion` は、名前 C=A⊖B を使う行が、C の計算の後に読めるように 3 度
 type Step = fn(&str, &Page, &mut Told) -> Result<Option<String>, String>;
-const STEPS: &[Step] = &[complements::read, written_out::read, staged::listed, staged::read, case_sets::read, polynomials::read, quadratic::read, arrows::read, composed::read, pairs::read, erosion::read, erosion::read, erosion::read];
+const STEPS: &[Step] = &[complements::read, written_out::read, staged::listed, staged::read, case_sets::read, polynomials::read, quadratic::read, arrows::read, composed::read, pairs::read, erosion::read, erosion::read, erosion::read, erosion::plain];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは、直した `src` と、これから読む行の注（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<(String, Told)>, String> {
@@ -162,12 +162,15 @@ impl Page<'_> {
         if depth > 8 || t.is_empty() {
             return false;
         }
-        let parts = split(t, |c| "∪∩∖△×+-".contains(c));
+        let parts = split(t, |c| "∪∩∖△×+-⊖⨹".contains(c));
         if parts.len() > 1 {
             return parts.iter().any(|p| !p.is_empty() && self.set_within(p, depth + 1)) && !t.starts_with('-');
         }
         if braced(t).is_some() || matches!(t, "ℝ" | "ℤ" | "ℕ" | "ℚ" | "ℂ" | "∅") || t.starts_with("ℝ^(") || t.starts_with("ℤ^(") || t.starts_with('∁') || ["@cl(", "@interior(", "@limsup(", "@liminf(", "@bigcup(", "@bigcap("].iter().any(|h| t.starts_with(h)) {
             return true;
+        }
+        if let Some(own) = complemented(t).filter(|_| !self.params.contains_key("c")) {
+            return self.set_within(own, depth + 1) || interval(own).is_some();
         }
         if t.starts_with(['[', ']']) && split(t.get(1..t.len() - 1).unwrap_or(""), |c| c == ',').len() == 2 {
             return true;
@@ -181,13 +184,16 @@ impl Page<'_> {
         if depth > 8 {
             return None;
         }
-        let parts = split(t, |c| "∪∩∖△+".contains(c));
+        let parts = split(t, |c| "∪∩∖△+⊖⨹".contains(c));
         if parts.len() > 1 {
             return parts.iter().find_map(|p| self.size(p, depth + 1));
         }
         let factors = split(t, |c| c == '×');
         if factors.len() > 1 {
             return factors.iter().map(|p| self.size(p, depth + 1)).sum();
+        }
+        if let Some(own) = complemented(t) {
+            return self.size(own, depth + 1);
         }
         if t.starts_with('@') {
             // ⋃_n A_n・limsup A_n の中身
@@ -223,6 +229,11 @@ impl Page<'_> {
     fn letter(&self, busy: &str, from: &[&str]) -> Option<String> {
         from.iter().find(|l| !crate::generic::uses(busy, l) && self.free(l)).map(|l| l.to_string())
     }
+}
+
+/// 補集合 `A^(c)`・`Aᶜ`・`∁A` の、元の集合
+fn complemented(text: &str) -> Option<&str> {
+    text.strip_suffix("^(c)").or_else(|| text.strip_suffix('ᶜ')).or_else(|| text.strip_prefix('∁').filter(|r| !r.starts_with('_'))).map(bare)
 }
 
 /// 組 `(a,b)` の成分（1 つの式なら None）

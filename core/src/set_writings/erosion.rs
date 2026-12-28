@@ -569,6 +569,39 @@ fn within(text: &str, page: &Page, told: &mut Told) -> Option<String> {
     changed.then(|| format!("⦃{head}∣{}⦄", out.join("∧")))
 }
 
+/// 点の和と決まった ⊕ の、この段の中だけの字（打てない字。ただの $A\oplus B$ は、前からの対称差のまま）
+pub(super) const SUM: char = '⨹';
+
+/// 一覧に $\ominus$ があるとき、集合どうしの ⊕ を点の和に（書き直す前の一覧で見るので、エロージョンの段より先に呼ぶ）
+pub(super) fn summed(line: &str, page: &Page) -> Option<String> {
+    if !line.contains('⊕') || !page.lines.iter().any(|l| l.contains('⊖')) || declared('⊖', page) || declared('⊕', page) {
+        return None;
+    }
+    let mut out = line.to_string();
+    let (mut from, mut changed) = (0, false);
+    while let Some(k) = out[from..].find('⊕').map(|k| k + from) {
+        from = k + '⊕'.len_utf8();
+        let (Some(a), Some(len)) = (factor_before(&out[..k]), factor(&out[from..])) else { continue };
+        let set = |t: &str| {
+            let t = t.trim();
+            // (A⊖B)⊕B の、括弧の中の演算も
+            let parts = split(bare(t), |c| "⊖⊕⨹".contains(c));
+            parts.iter().all(|p| page.is_set(p)) && (parts.len() > 1 || wide(t, page) || page.size(t, 0) == Some(1))
+        };
+        if set(&out[a..k]) && set(&out[from..from + len]) {
+            out.replace_range(k..from, &SUM.to_string());
+            from = k + SUM.len_utf8();
+            changed = true;
+        }
+    }
+    changed.then_some(out)
+}
+
+/// 残った点の和の字を、集合の和 `+` に
+pub(super) fn plain(line: &str, _: &Page, _: &mut Told) -> Result<Option<String>, String> {
+    Ok(line.contains(SUM).then(|| line.replace(SUM, "+")))
+}
+
 /// 演算 ⊖・⊕ を、一覧で決めているか（`x⊖y=…`。左辺が集合の名前なら、等しさの主張）
 fn declared(sign: char, page: &Page) -> bool {
     page.lines.iter().any(|l| {
@@ -587,7 +620,7 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
     let mut out = line.to_string();
     let mut changed = false;
     // (A⊕B)⊖B のように重なるので、変わらなくなるまで
-    for sign in ['⊖', '⊕', '⊖', '⊕'] {
+    for sign in [SUM, '⊖', SUM, '⊖', SUM] {
         if !out.contains(sign) || declared(sign, page) {
             continue;
         }
@@ -597,26 +630,31 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
             let (Some(a), Some(len)) = (factor_before(&out[..k]), factor(&out[from..])) else { continue };
             let (left, right) = (out[a..k].trim().to_string(), out[from..from + len].trim().to_string());
             // まだ計算していない C=A⊖B を使う行は、次の回で
-            if [&left, &right].iter().any(|t| page.spelled(t, &mut Told::default()).contains(['⊖', '⊕']) && name_of(t).is_some()) {
+            if [&left, &right].iter().any(|t| page.spelled(t, &mut Told::default()).contains(['⊖', SUM]) && (name_of(t).is_some() || t.contains(['⊖', SUM]))) {
                 continue;
             }
+            // 片方だけ集合と分かるなら、もう片方の読み違い（対称差と読まない）
+            if sign == '⊖' && page.is_set(&left) != page.is_set(&right) {
+                let other = if page.is_set(&left) { &right } else { &left };
+                return Err(format!("A ⊖ B の {} が、集合と分かりません（名前を付けた行 C = … を足すと読めます）", crate::expand::pretty_name(other)));
+            }
             // (0,5) と決めた A は、集合の演算の中では開区間
-            if !page.is_set(&left) || !page.is_set(&right) || sign == '⊕' && !(wide(&left, page) && wide(&right, page)) {
+            if !page.is_set(&left) || !page.is_set(&right) {
                 continue;
             }
             let mut own = Told::default();
-            let line = on_line(&left, &right, false, sign == '⊕', page, &mut own);
+            let line = on_line(&left, &right, false, sign == SUM, page, &mut own);
             if sign == '⊖' {
                 told.note("A ⊖ B は、B を平行移動して A に入る点の集合 {t ∣ t + B ⊆ A} です（対称差は A △ B）");
             } else {
-                told.note("A ⊕ B は、点の和の集合 {a + b ∣ a ∈ A, b ∈ B} です");
+                told.note("A ⊕ B は、ここでは点の和の集合 {a + b ∣ a ∈ A, b ∈ B} です（対称差は A △ B）");
             }
             let new = if let Some(v) = line {
                 own.names.iter().for_each(|n| told.uses(n));
                 let text = line_text(&v);
                 // 行の全体の [0,3] は、並びでなく区間
                 if a == 0 && out[from + len..].trim().is_empty() { format!("⦃x∣x∈({text})⦄") } else { text }
-            } else if sign == '⊕' {
+            } else if sign == SUM {
                 format!("{left}+{right}")
             } else {
                 let Some(size) = page.size(&left, 0).or_else(|| page.size(&right, 0)).filter(|n| (1..=3).contains(n)) else { continue };

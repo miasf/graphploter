@@ -332,6 +332,9 @@ pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<St
         let open = || if sides.len() <= 2 { sides.iter().find_map(|t| stage_measure(t, page)) } else { None };
         if let (None, Some((n, l, _))) = (&read, open()) {
             if recursion(&n, page).is_some() {
+                if !line.contains("{lambda}") {
+                    return Err(format!("|{n}_{l}| を {l} の式にできません。{l} のスライダーを足すか、|{n}_3| のように番号を数にすると計算します"));
+                }
                 return Err(format!("λ({n}_{l}) を {l} の式にできません（写した先が重ならないと示せないときは、段ごとに同じ倍になりません）。{l} のスライダーを足すか、λ({n}_3) のように番号を数にすると計算します"));
             }
         }

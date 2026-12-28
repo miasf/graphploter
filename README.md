@@ -2426,8 +2426,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - **1 行に並べた集合の漸化式** $K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1]$: $K_1=[0,\frac14]\cup[\frac34,1]$ は等しさの主張。写した先が重ならなければ $\lambda(K_n)=\left(\frac12\right)^n$ を番号の式で答え、
       $\lambda(K_n)=2^{-n}$ の真偽も帰納法で決める。段を像の形 $\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\}$ で書いても同じ
     - **元の並びで書いた部分集合** $\{\{a,b\}\subseteq S\mid a\ne b\}$（順の無い組。$\binom{\lvert S\rvert}2$ 個）・$\{\{a,b,c\}\subseteq S\mid a<b<c\}$
-    - **平行移動して入る点（エロージョン）** $\{t\mid t+B\subseteq A\}$・$A\ominus B$ と、和 $A\oplus B$、当たる点 $\{t\mid(t+B)\cap A\ne\varnothing\}$。数直線は端の開閉まで厳密に、平面は $A$ が半平面と円板の共通部分・$B$ が点の並びか長方形か円板なら式で
-      （ほかの形は $\forall b\in B$ のまま）。定義の式 $\{p\mid\forall b\in B,\ p+b\in A\}$・$\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$ も同じ。集合の $A\ominus B$ は前は対称差だったが、今はエロージョン（対称差は $A\triangle B$）。$x\ominus y=\dots$ と決めた演算の行があれば、その演算
+    - **平行移動して入る点（エロージョン）** $\{t\mid t+B\subseteq A\}$・$A\ominus B$ と、一覧に $\ominus$ があるときの和 $A\oplus B$（ただの $A\oplus B$ は、前からの対称差のまま。和はいつでも $A+B$ と書ける）、当たる点 $\{t\mid(t+B)\cap A\ne\varnothing\}$。数直線は端の開閉まで厳密に、平面は $A$ が半平面と円板の共通部分・$B$ が点の並びか長方形か円板なら式で
+      （ほかの形は $\forall b\in B$ のまま）。定義の式 $\{p\mid\forall b\in B,\ p+b\in A\}$・$\bigcap_{b\in B}(A-b)$も同じで、$\bigcup_{b\in B}(A+b)$ は点の和。集合の $A\ominus B$ は前は対称差だったが、今はエロージョン（対称差は $A\triangle B$）。$x\ominus y=\dots$ と決めた演算の行があれば、その演算
     - **2 次形式の符号で決めた行列の族** $\{A\in\mathbb R^{n\times n}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\}$（$>0\ \forall x\ne0$・$\le$・$<$・$M_n(\mathbb R)$ も）: $\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P$ は偽で、$x^\top Ax<0$ になる $x$ を言う。成分の和 $\sum_i\sum_jA_{ij}x_ix_j\ge0$ と、$\det A=1$・$\operatorname{tr}A=1$ などの条件を足した族も。$2\times2$ は図も描く
     - **次数の条件で書いた多項式の族** $\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\}$・$\{p\in P_2\mid\dots\}$: 属するか・$\dim$・基底。次数の限りの無い族も、属するかは答える。係数を動かして書いた $\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\}$ も同じ空間で、$V=\operatorname{span}\{x-1,x^2-1\}$ の真偽も
     - **名前の無い写像** $\operatorname{dom}(x\mapsto\sqrt{4-x^2})=[-2,2]$・$\operatorname{im}(x\in[0,2]\mapsto x^2)$・$\operatorname{im}((x,y)\mapsto x^2+y^2)$

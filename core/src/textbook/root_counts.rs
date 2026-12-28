@@ -252,14 +252,18 @@ fn domain(text: &str, l: &Letters, depth: usize) -> Option<Vec<Span>> {
         }
         return apart(&out)?.then_some(out);
     }
-    if let Some((a, b)) = outside(t, |c| c == '∖').first().map(|(k, c)| (&t[..*k], &t[k + c.len_utf8()..])) {
-        let mut out = domain(a, l, depth + 1)?;
-        for p in domain(b, l, depth + 1)? {
-            // 点だけを除く
-            let (Some(false), Point::Finite(v)) = (p.kind()?, p.lo.0) else { return None };
-            out = without(&out, &v)?;
+    // 差は左から。∩ と混ざった並びは、順が決まらないので読まない
+    let marks = outside(t, |c| c == '∖' || c == '∩');
+    if let Some((k, mark)) = marks.last() {
+        if marks.iter().any(|m| m.1 != *mark) {
+            return None;
         }
-        return Some(out);
+        let (a, b) = (domain(&t[..*k], l, depth + 1)?, domain(&t[k + mark.len_utf8()..], l, depth + 1)?);
+        return meet(&a, &if *mark == '∩' { b } else { beyond(&b)? });
+    }
+    // ℝ の中の補集合
+    if let Some(own) = t.strip_suffix("^(c)").filter(|_| !l.sheet.params.contains_key("c")).or_else(|| t.strip_suffix('ᶜ')).or_else(|| t.strip_prefix('∁').filter(|r| !r.starts_with('_'))) {
+        return beyond(&domain(own, l, depth + 1)?);
     }
     if let Some(inner) = braced(t) {
         if let [(bar, _)] = outside(inner, |c| c == '∣')[..] {
@@ -298,6 +302,20 @@ fn domain(text: &str, l: &Letters, depth: usize) -> Option<Vec<Span>> {
     let name = name_of(t).filter(|n| !l.sheet.params.contains_key(n))?;
     let right = l.sheet.others.iter().filter_map(|r| r.split_once('=')).find(|(h, _)| name_of(h).as_deref() == Some(name.as_str()))?.1;
     domain(right, l, depth + 1)
+}
+
+/// 範囲の並びの、ℝ の中の補集合
+fn beyond(v: &[Span]) -> Option<Vec<Span>> {
+    v.iter().try_fold(whole(), |out, s| {
+        let mut sides = Vec::new();
+        if matches!(s.lo.0, Point::Finite(_)) {
+            sides.push(Span { lo: (Point::MinusInf, false), hi: (s.lo.0.clone(), !s.lo.1) });
+        }
+        if matches!(s.hi.0, Point::Finite(_)) {
+            sides.push(Span { lo: (s.hi.0.clone(), !s.hi.1), hi: (Point::PlusInf, false) });
+        }
+        meet(&out, &sides)
+    })
 }
 
 /// 範囲から 1 点を除く

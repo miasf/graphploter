@@ -189,3 +189,33 @@
 187	解の個数・変	\{c\mid\#\{t\in\mathbb Z\mid 2t^2+t=c\}=1\}=\{2t^2+t\mid t\in\mathbb Z\}	真	折り返しが整数にならない
 188	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,3)\in R\circ S	真	
 189	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,4)\in R\circ S	偽	
+190	組み合わせ・変	A=[0,1];;X=[0,3];;\lvert\{1,2,3\}\cap A^{c_X}\rvert=2	真	
+191	組み合わせ・変	A=[0,5];;B=[0,2];;(A\ominus B)^c=(-\infty,0)\cup(3,\infty)	真	
+192	組み合わせ・変	A=[0,5];;B=[0,2];;\sup(A\ominus B)=3	真	
+193	組み合わせ・変	A=[0,5];;B=[0,2];;\sup(A\ominus B)=5	偽	
+194	組み合わせ・変	A=[0,5];;B=[0,2];;A^c\ominus B=(-\infty,-2)\cup(5,\infty)	真	
+195	組み合わせ・変	A=[0,5];;B=[-1,1];;(A\ominus B)^c=A^c\oplus B	真	双対
+196	組み合わせ・変	A=[0,5];;B=[-1,1];;(A\ominus B)^c=A^c\oplus A	偽	
+197	組み合わせ・変	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;(\limsup A_n)\ominus[0,1]=[0,2]	真	
+198	組み合わせ・変	A_n=\begin{cases}[0,1]&3\mid n\\ \varnothing&3\nmid n\end{cases};;\liminf A_n=\varnothing	真	
+199	組み合わせ・変	A_n=\begin{cases}[0,1]&3\mid n\\ \varnothing&3\nmid n\end{cases};;\limsup A_n=\varnothing	偽	
+200	組み合わせ・変	A_n=\begin{cases}\mathbb R&n\text{ が偶数}\\ [0,1]&n\text{ が奇数}\end{cases};;\limsup A_n^c=[0,1]^c	真	
+201	組み合わせ・変	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\frac14\in K_1	真	
+202	組み合わせ・変	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\frac12\in K_1	偽	
+203	組み合わせ・変	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1^c\cap[0,1]=(\frac14,\frac34)	真	
+204	組み合わせ・変	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1^c\cap[0,1]=[\frac14,\frac34]	偽	
+205	組み合わせ・変	S=\{1,2,3\};;\{\{a,b\}\subseteq S\mid a\ne b\}\subseteq\mathcal P(S)	真	
+206	組み合わせ・変	S=\{1,2,3\};;\{1,2,3\}\in\{\{a,b\}\subseteq S\mid a\ne b\}	偽	
+207	組み合わせ・変	S=\{1,2,3\};;\lvert\mathcal P(S)\setminus\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=5	真	
+208	組み合わせ・変	\operatorname{im}(x\mapsto x^2)\cap\operatorname{dom}(x\mapsto\sqrt{1-x})=[0,1]	真	
+209	組み合わせ・変	\operatorname{im}(x\mapsto x^2)^c=(-\infty,0)	真	
+210	組み合わせ・変	\operatorname{im}(x\mapsto x^2)^c=(-\infty,0]	偽	
+211	組み合わせ・変	\operatorname{dom}(x\mapsto\ln x)^c=(-\infty,0]	真	
+212	組み合わせ・変	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}^c=(-\infty,0)\cup(4,\infty)	真	
+213	組み合わせ・変	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=0\}=[0,4]^c	真	
+214	組み合わせ・変	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=0\}=(0,4)^c	偽	
+215	組み合わせ・変	\{a\mid\exists!x\in\mathbb R\ x^2+ax+1=0\}=\{-2,2\}	真	
+216	組み合わせ・変	\{a\mid\exists!x\in\mathbb R\ x^2+ax+1=0\}=\{2\}	偽	
+217	組み合わせ・変	\{a\mid\exists!x\in\mathbb R\ \lvert x-1\rvert+\lvert x+1\rvert=a\}=\varnothing	真	a = 2 は区間全体
+218	組み合わせ・変	\{a\mid\exists!x\in[0,2\pi)\ \sin x=a\}=\{-1,1\}	真	
+219	組み合わせ・変	A=\{1,2,3,4\};;B=\{0,1\};;\bigcup_{b\in B}(A-b)=\{0,1,2,3,4\}	真	

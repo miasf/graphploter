@@ -2,7 +2,7 @@
 //!
 //! | 書き方 | 直した文 |
 //! |---|---|
-//! | $\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$ | $A\ominus B$・$A\oplus B$ |
+//! | $\bigcap_{b\in B}(A-b)$・$\bigcup_{b\in B}(A+b)$ | $A\ominus B$・点の和 $A+B$ |
 //! | $\bigcap_{b\in B}(A+b)$・$\bigcup_{b\in B}(A-b)$（数直線） | $\bigcap_{b\in B}\{x\mid x-b\in A\}$・$\bigcup_{b\in B}\{x\mid x+b\in A\}$ |
 //! | 整数のずらし $\bigcup_{n\in\mathbb Z}(A+n)$（$A$ は区間） | $\bigcup_{n\in\mathbb Z}[a+n,b+n]$ |
 //! | 集合の列の補集合 $A_n^c$ | $\mathbb R\setminus A_n$（平面の集合の列なら $\mathbb R^2\setminus A_n$） |
@@ -48,7 +48,7 @@ fn shifts(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
                 let sized = |t: &str| if split(t, |c| "∪∩∖△+-×".contains(c)).len() > 1 { format!("({t})") } else { t.to_string() };
                 let new = match (all, sign) {
                     (true, '-') => format!("({}⊖{})", sized(own), sized(set)),
-                    (false, '+') => format!("({}⊕{})", sized(own), sized(set)),
+                    (false, '+') => format!("({}{}{})", sized(own), super::erosion::SUM, sized(set)),
                     _ => {
                         (page.size(own, 0) == Some(1)).then_some(())?;
                         let x = page.letter(&format!("{own} {set} {b}"), &["x", "t", "s", "u"])?;
@@ -84,7 +84,7 @@ fn size(text: &str, page: &Page) -> Option<usize> {
     if let Some((name, _)) = t.split_once("_(").filter(|(n, i)| name_of(n).as_deref() == Some(*n) && matching(&format!("({i}")) == Some(i.len())) {
         return term_size(name, page);
     }
-    let parts = split(t, |c| "∪∩∖△".contains(c));
+    let parts = split(t, |c| "∪∩∖△⊖⊕⨹".contains(c));
     if parts.len() > 1 {
         return parts.iter().find_map(|p| size(p, page));
     }
@@ -104,7 +104,17 @@ fn complements(line: &str, page: &Page) -> Option<String> {
     let (mut from, mut changed) = (0, false);
     while let Some(k) = out[from..].find("^(c)").map(|k| k + from) {
         from = k + "^(c)".len();
-        let Some(a) = factor_before(&out[..k]) else { continue };
+        let Some(mut a) = factor_before(&out[..k]) else { continue };
+        // 名前の無い写像の dom(x↦…)・im(x↦…) の補集合
+        let map = out[a..k].contains('↦').then(|| ["{dom}", "Im"].iter().find_map(|h| out[..a].trim_end().strip_suffix(h).map(|b| (b.len(), *h)))).flatten();
+        let mut own = None;
+        if let Some((at, head)) = map {
+            let inner = bare(out[a..k].trim());
+            let (left, right) = inner.split_once('↦').unwrap_or_default();
+            let left = left.split('∈').next().unwrap_or_default();
+            own = Some(split(bare(if head == "Im" { right } else { left }), |c| c == ',').len());
+            a = at;
+        }
         let set = out[a..k].trim().to_string();
         // 名前 1 つ・波括弧の集合・行の全体の区間は、今までの道が読む
         let alone = out[..a].trim().is_empty() && out[from..].trim().is_empty() && super::interval(&set).is_some();
@@ -115,7 +125,7 @@ fn complements(line: &str, page: &Page) -> Option<String> {
         if set.contains("_(") && !line.contains("@lim") && !line.contains("@big") {
             continue;
         }
-        let whole = match size(&set, page) {
+        let whole = match own.or_else(|| size(&set, page)) {
             Some(1) => "ℝ".to_string(),
             Some(n) => format!("ℝ^({n})"),
             None => continue,
@@ -153,10 +163,10 @@ fn dual(line: &str) -> Option<String> {
 }
 
 pub(super) fn read(line: &str, page: &Page, told: &mut Told) -> Result<Option<String>, String> {
-    let mut out = None::<String>;
+    let mut out = super::erosion::summed(line, page);
     if line.contains("^(c)") {
-        out = complements(line, page);
-        if out.is_some() {
+        if let Some(t) = complements(out.as_deref().unwrap_or(line), page) {
+            out = Some(t);
             told.note("補集合は、ℝ（平面の集合なら ℝ²）の中で取りました");
         }
     }

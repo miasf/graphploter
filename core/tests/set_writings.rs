@@ -96,6 +96,8 @@ fn what_cannot_be_decided_is_refused() {
     // 係数の 1 次式でない族・係数が整数の族
     refuses(&["W= ⦃ax^(2)+a^(2)∣a∈ℝ⦄"], "@dim W=1", "1 次の等式");
     refuses(&["W= ⦃ax^(2)+bx∣a,b∈ℤ⦄"], "@dim W=2", "1 次の等式");
+    // 補集合の相手が集合と分からない ⊖ を、対称差と読まない
+    refuses(&["A=⦃x∣x∈([0,5])⦄"], "A⊖Q=[0,3]", "集合と分かりません");
     // 写した先が重なるので、段ごとに同じ倍にならない
     refuses(&["L_(n+1)=((2L_(n))/(3))∪((L_(n)+1)/(2)), L_0=[0,1]"], "{lambda} (L_(n))", "重ならない");
     refuses(&["L_(n+1)=((2L_(n))/(3))∪((L_(n)+1)/(2)), L_0=[0,1]"], "{lambda} (L_(n))=(((7)/(6)))^(n)", "重ならない");
@@ -113,6 +115,15 @@ fn one_value_is_still_counted() {
 fn declared_operations_keep_their_meaning() {
     assert_eq!(sheet(&["x⊖y=x+2y"]).mesh("3⊖4").values()[5], 11.0);
     assert_eq!(sheet(&["x⊕y=x*y"]).mesh("3⊕4").values()[5], 12.0);
+}
+
+/// ただの A⊕B は、前からの対称差。A⊖B のある一覧では点の和
+#[test]
+fn a_circled_plus_is_a_sum_only_next_to_an_erosion() {
+    let (a, b) = ("A=⦃x∣x∈([0,5])⦄", "B=⦃x∣x∈([0,2])⦄");
+    assert!(!sheet(&[a, b]).read("A⊕B").unwrap().contains("点の和"));
+    says(&[a, b, "C=A⊖B"], "A⊕B=[0,7]", &["成り立つ（真）", "点の和"]);
+    says(&[a, b], "(A⊖B)⊕B=A", &["成り立つ（真）"]);
 }
 
 /// ∀ の中の < と ≤ の混ざった条件: 前は、境目の点まで入れていた（どちらの等式も「真」）
