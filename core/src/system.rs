@@ -1449,6 +1449,7 @@ pub fn region_faces_typed(
         // 継ぎ目に沿って細い三角形と切り取りの縞が出るので、今までどおり陰関数で作る。
         // 不等式が 1 本だけのときも、等式の行と同じ面にする（陽関数にしない）
         let explicit = faces.get(i).filter(|fs| fs.len() == 1 && cuts.len() >= 2);
+        let mut grown = false;
         let mut m = match explicit {
             Some(fs) => {
                 let parts: Vec<Mesh> = fs
@@ -1467,9 +1468,7 @@ pub fn region_faces_typed(
             _ => {
                 let mut m = mesh::implicit_solid_opt(g, dom, n, &[], 0, refine);
                 // 格子の間に落ちた細い管・薄いすき間・小さな島の面を足す（[`crate::thin`]）
-                if types.is_some() {
-                    crate::thin::complete(&mut m, g, dom, n);
-                }
+                grown = types.is_some() && crate::thin::complete(&mut m, g, dom, n);
                 m
             }
         };
@@ -1496,9 +1495,13 @@ pub fn region_faces_typed(
                     vals
                 };
                 // 三角形の内側だけに入る細い穴・すき間・島の点を、先に頂点にする
-                let added = types.is_some() && crate::thin::faces::split(&mut m, other, &mut inward, crate::thin::WORK);
-                trim_mesh(&mut m, &mut inward, if added { 30 } else { 8 });
+                let added = types.is_some() && crate::thin::faces::split(&mut m, other, &mut inward, &|pts| onto_surface(g, pts, h), crate::thin::WORK, false);
+                trim_mesh(&mut m, &mut inward, if added || grown { 30 } else { 8 });
             }
+        }
+        if grown {
+            // 細い管を切った縁の頂点は、管のまわりの弦の上にあるので、管の面の上へ動かす
+            crate::thin::faces::settle(&mut m, 0, &|pts| onto_surface(g, pts, h));
         }
         // 頂点が全部中でも、中身が外の三角形を消す。頂点で切り取るので、ほかの G_j が面の上の線で 0 になる所
         // （z = 1 のふたの上の x = 0, y < 0 の線。xy が 0）では、線に沿った細い三角形が残る

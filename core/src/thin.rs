@@ -47,9 +47,6 @@ pub(crate) fn slopes(g: &Program) -> Option<Slopes> {
 
 /// 手間の上限で、細い所が無いことも有ることも決められなかった
 pub(crate) fn mark_unsure() {
-    if std::env::var_os("THIN_DEBUG").is_some() {
-        eprintln!("unsure {}", std::backtrace::Backtrace::force_capture());
-    }
     UNSURE.with(|u| u.set(true));
 }
 
@@ -228,8 +225,8 @@ pub fn complete(mesh: &mut Mesh, g: &Program, dom: Domain, n: usize) -> bool {
     if thin.is_empty() {
         return false;
     }
-    // 面の上の点なのに、元の面が細さの 1/4 より離れている所（面が無いか、4 角形の管のように粗い）
-    let lost: Vec<(P3, f64)> = Near::new(mesh, &thin, h).missed(mesh, 0.25).into_iter().map(|k| thin[k]).collect();
+    // 面の上の点なのに、元の面が細さの 1/12 より離れている所（面が無いか、4 角形の管のように粗い）
+    let lost: Vec<(P3, f64)> = Near::new(mesh, &thin, h).missed(mesh, 0.08).into_iter().map(|k| thin[k]).collect();
     if lost.is_empty() {
         return false;
     }

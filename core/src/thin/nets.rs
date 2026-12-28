@@ -241,11 +241,12 @@ fn tetra_net(g: &Program, slopes: &Slopes, lo: P3, hi: P3, n: usize, cubes: &[[u
     let mut asked = Vec::new();
     for (k, &(q, a)) in faces.iter().enumerate() {
         let (c, e) = ring(q, a);
-        if uniform(&verts, &c) {
+        let special: Vec<u32> = e.iter().flatten().copied().collect();
+        // 角がすき間の中にたまたま入ると、角の符号はそろわない。辺に隠れた点があれば、そこと同じ側の深い点を探す
+        if uniform(&verts, &c) || !special.is_empty() {
             let (l, r) = (verts.at[c[0] as usize], verts.at[c[2] as usize]);
-            let special: Vec<u32> = e.iter().flatten().copied().collect();
             let start = if special.is_empty() { [0.5; 3] } else { as_u(l, r, mean(&verts, &special)) };
-            boxes.push((l, r, verts.inside(c[0]), start));
+            boxes.push((l, r, special.first().map_or(verts.inside(c[0]), |&s| !verts.inside(s)), start));
             asked.push(k);
         }
     }
@@ -268,14 +269,17 @@ fn tetra_net(g: &Program, slopes: &Slopes, lo: P3, hi: P3, n: usize, cubes: &[[u
     let mut asked = Vec::new();
     for (k, &c) in cubes.iter().enumerate() {
         let e = eight(c);
-        if uniform(&verts, &e) {
+        {
             let (l, r) = (verts.at[e[0] as usize], verts.at[e[7] as usize]);
             let mut special: Vec<u32> = sides(c).iter().map(|&(q, a)| face_at[&(id(q), a)]).filter(|&f| face_special[f]).map(|f| on_face[f]).collect();
             if special.is_empty() {
                 special = sides(c).iter().flat_map(|&(q, a)| ring(q, a).1).flatten().collect();
             }
+            if !uniform(&verts, &e) && special.is_empty() {
+                continue;
+            }
             let start = if special.is_empty() { [0.5; 3] } else { as_u(l, r, mean(&verts, &special)) };
-            boxes.push((l, r, verts.inside(e[0]), start));
+            boxes.push((l, r, special.first().map_or(verts.inside(e[0]), |&s| !verts.inside(s)), start));
             asked.push(k);
         }
     }

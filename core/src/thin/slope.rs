@@ -78,6 +78,13 @@ impl Range {
     }
 }
 
+/// 命令 1 つの値と傾き
+type R = (Interval, [Range; 3]);
+
+thread_local! {
+    static REGS: std::cell::Cell<Vec<R>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
 /// 値と、3 つの座標の向きの傾き
 #[derive(Debug, Clone, Copy)]
 pub struct Bound {
@@ -88,7 +95,19 @@ pub struct Bound {
 impl Bound {
     /// 向き `u` の傾きの範囲
     pub fn along(&self, u: P3) -> Range {
-        (0..3).fold(ZERO, |s, a| s.add(self.slope[a].mul(Range { lo: u[a], hi: u[a] })))
+        let (mut lo, mut hi, mut size) = (0.0f64, 0.0f64, 0.0f64);
+        for (s, u) in self.slope.iter().zip(u) {
+            if u == 0.0 || *s == ZERO {
+                continue;
+            }
+            let (x, y) = if u > 0.0 { (s.lo * u, s.hi * u) } else { (s.hi * u, s.lo * u) };
+            lo += x;
+            hi += y;
+            size += x.abs().max(y.abs());
+        }
+        // 掛け算と足し算の丸めの分を外へ広げる
+        let pad = 8.0 * f64::EPSILON * size;
+        if lo.is_nan() || hi.is_nan() { ALL } else { Range { lo: lo - pad, hi: hi + pad } }
     }
 }
 
@@ -145,8 +164,15 @@ impl Slopes {
     }
 
     fn raw(&self, lo: P3, hi: P3) -> Option<Bound> {
-        type R = (Interval, [Range; 3]);
-        let mut regs: Vec<R> = Vec::with_capacity(self.ops.len());
+        // 命令ごとの置き場は使い回す（1 回の描画に何千回も呼ばれる）
+        let mut regs = REGS.with(|r| r.take());
+        regs.clear();
+        let b = self.fill(lo, hi, &mut regs);
+        REGS.with(|r| r.set(regs));
+        b
+    }
+
+    fn fill(&self, lo: P3, hi: P3, regs: &mut Vec<R>) -> Option<Bound> {
         let infinite = |k: usize| matches!(&self.ops[k], OpView::Const(c) if c.re.is_infinite());
         let none = [ZERO; 3];
         let each = |d: [Range; 3], by: Range| d.map(|x| x.mul(by));

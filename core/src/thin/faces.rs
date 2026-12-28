@@ -5,7 +5,7 @@
 //! すき間の中を通るので、幅が 0 に近くても、少ない三角形のまま途切れずに切れる。丸い穴は、その後で縁の弦のたわみが目立つ所だけを割る
 
 use super::find::{dive, Place};
-use super::slope::Slopes;
+use super::slope::{Bound, Slopes};
 use super::{dot, lerp, norm, sub, P3};
 use crate::adaptive::{HashMap, HashSet};
 use crate::eval::Program;
@@ -15,15 +15,18 @@ use crate::system::{gradients, values_of};
 /// 点を足す回数の上限（1 つの三角形にいくつもの細い形が入るとき）
 const TURNS: usize = 6;
 /// 縁を丸める回数の上限
-const ROUNDS: usize = 9;
+const ROUNDS: usize = 40;
 /// 縁の弦のたわみ（弦の長さに対する比）がこれより大きければ割る
 const BEND: f64 = 0.03;
 /// 足す三角形の数の上限
 const TRIANGLES: usize = 400_000;
+/// 1 度に範囲を求める三角形の数
+const GROUP: usize = 32;
 /// 三角形を分けて調べる深さ
 const DEPTH: usize = 5;
-/// まとめて試す三角形の数
-const GROUPS: [usize; 2] = [64, 8];
+
+/// 点を、切る前の面の上へ寄せる
+pub(crate) type Onto<'a> = &'a dyn Fn(&[P3]) -> Vec<P3>;
 
 fn at(mesh: &Mesh, v: u32) -> P3 {
     crate::origin::abs3(&mesh.positions[3 * v as usize..3 * v as usize + 3])
@@ -59,28 +62,29 @@ fn sag(mesh: &Mesh, t: usize) -> (P3, f64) {
 }
 
 /// 面 `mesh` を `g` ≤ 0 で切る前に、隠れた細い形の点を頂点に足す。`value` は切るときに使う値（面の中身の側へずらしたものなど）。
-/// `work` は区間の計算の命令の数の上限。足したら true
-pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, work: usize) -> bool {
+/// `onto` は点を面の上へ寄せる（足す頂点は、縁を決める前に寄せておく）。`work` は区間の計算の命令の数の上限。`thin` なら、細い形のまわりだけの面と分かっているので、縁の全部を丸める。足したら true
+pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, onto: Onto, work: usize, thin: bool) -> bool {
     let Some(slopes) = super::slopes(g) else { return false };
     if mesh.indices.is_empty() {
         return false;
     }
     if let Some(l) = mesh.lod_mesh.as_deref_mut() {
-        split(l, g, value, work / 4);
+        split(l, g, value, onto, work / 4, thin);
     }
     let mut left = work / slopes.cost();
     let pts: Vec<P3> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let mut raw = values_of(g);
-    let mut inside: Vec<bool> = raw(&pts).iter().map(|v| *v <= 0.0).collect();
+    let mut values = raw(&pts);
+    let mut inside: Vec<bool> = values.iter().map(|v| *v <= 0.0).collect();
     let count = mesh.indices.len() / 3;
-    let mut ask: Vec<usize> = (0..count).collect();
+    let mut ask = near_zero(mesh, &slopes, &pts, &values, &mut left);
     // 割ってできた三角形（縁を丸める候補）
     let mut touched: Vec<usize> = Vec::new();
     let mut done = false;
     // 頂点 1 つだけに当たった小さい穴・島は、縁が角ばるので、丸める所に入れる
-    let lone = lone_triangles(mesh, &inside);
-    for turn in 0..TURNS {
-        let found = hidden(mesh, if turn == 0 { &pts } else { &[] }, g, &slopes, &inside, &ask, turn == 0, value, &mut left);
+    let lone = if thin { (0..count).collect() } else { lone_triangles(mesh, &inside, &ask) };
+    for _ in 0..TURNS {
+        let found = hidden(mesh, g, &slopes, &inside, &values, &ask, value, &mut left);
         if left == 0 {
             super::mark_unsure();
         }
@@ -88,7 +92,9 @@ pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -
             break;
         }
         done = true;
-        ask = insert(mesh, found, &mut inside, g);
+        ask = insert(mesh, found, &mut inside, g, onto);
+        let new: Vec<P3> = (values.len()..mesh.positions.len() / 3).map(|k| at(mesh, k as u32)).collect();
+        values.extend(raw(&new));
         touched.extend(&ask);
         touched.sort_unstable();
         touched.dedup();
@@ -101,7 +107,7 @@ pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -
     touched.sort_unstable();
     touched.dedup();
     if !touched.is_empty() {
-        done |= round_rims(mesh, g, &mut inside, touched, count + TRIANGLES);
+        done |= round_rims(mesh, g, &mut inside, touched, onto, count + TRIANGLES);
     }
     if done {
         // 番号だけの粗い版は、もう頂点と合わない
@@ -110,28 +116,21 @@ pub(crate) fn split(mesh: &mut Mesh, g: &Program, value: &mut dyn FnMut(&[P3]) -
     done
 }
 
-/// 隣の頂点が全部反対の符号の頂点（面の縁にあるものは除く）を持つ三角形
-fn lone_triangles(mesh: &Mesh, inside: &[bool]) -> Vec<usize> {
-    if inside.iter().all(|&i| i == inside[0]) {
-        return Vec::new();
-    }
-    let mut alone = vec![true; inside.len()];
-    let mut mixed = false;
-    for t in mesh.indices.chunks_exact(3) {
-        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+/// 隣の頂点が全部反対の符号の頂点（面の縁にあるものは除く）を持つ三角形。`ask` は混ざった三角形を全部含む
+/// （そういう頂点のまわりは、全部が混ざった三角形。同じ符号の隣があれば、その辺は混ざった三角形にも入っている）
+fn lone_triangles(mesh: &Mesh, inside: &[bool], ask: &[usize]) -> Vec<usize> {
+    let mixed: Vec<usize> = ask.iter().copied().filter(|&t| tri(mesh, t).iter().any(|&v| inside[v as usize] != inside[mesh.indices[3 * t] as usize])).collect();
+    let mut paired: HashSet<u32> = Default::default();
+    for &t in &mixed {
+        let v = tri(mesh, t);
+        for (a, b) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
             if inside[a as usize] == inside[b as usize] {
-                alone[a as usize] = false;
-                alone[b as usize] = false;
-            } else {
-                mixed = true;
+                paired.extend([a, b]);
             }
         }
     }
-    if !mixed {
-        return Vec::new();
-    }
+    let around: Vec<usize> = mixed.into_iter().filter(|&t| tri(mesh, t).iter().any(|v| !paired.contains(v))).collect();
     // 縁の辺（三角形 1 つだけの辺）の頂点は、向こう側が見えないので除く
-    let around: Vec<usize> = (0..mesh.indices.len() / 3).filter(|&t| tri(mesh, t).iter().any(|&v| alone[v as usize])).collect();
     let mut count: HashMap<(u32, u32), usize> = Default::default();
     for &t in &around {
         let v = tri(mesh, t);
@@ -140,12 +139,89 @@ fn lone_triangles(mesh: &Mesh, inside: &[bool]) -> Vec<usize> {
         }
     }
     for (e, n) in count {
-        if n == 1 && (alone[e.0 as usize] || alone[e.1 as usize]) {
-            alone[e.0 as usize] = false;
-            alone[e.1 as usize] = false;
+        if n == 1 && !(paired.contains(&e.0) && paired.contains(&e.1)) {
+            paired.extend([e.0, e.1]);
         }
     }
-    around.into_iter().filter(|&t| tri(mesh, t).iter().any(|&v| alone[v as usize])).collect()
+    around.into_iter().filter(|&t| tri(mesh, t).iter().any(|v| !paired.contains(v))).collect()
+}
+
+/// 反対の符号の点があるかもしれない三角形（混ざった三角形も入る）。近い番号（近い場所）の三角形 [`GROUP`] 個ごとに値と傾きの範囲を 1 度求め、
+/// 頂点の値と合わせて、ほとんどの三角形をここで除く。頂点がどれも 0 の三角形は、面が `g` = 0 と重なる所（0 ≤ xy ≤ x の x = 0）で、細い形ではない
+fn near_zero(mesh: &Mesh, slopes: &Slopes, pts: &[P3], values: &[f64], left: &mut usize) -> Vec<usize> {
+    let tiny = 1e-6 * values.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    let mut out = Vec::new();
+    for (k, group) in mesh.indices.chunks(3 * GROUP).enumerate() {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for &v in group {
+            let p = pts[v as usize];
+            for a in 0..3 {
+                lo[a] = lo[a].min(p[a]);
+                hi[a] = hi[a].max(p[a]);
+            }
+        }
+        *left = left.saturating_sub(1);
+        let b = slopes.bound(lo, hi);
+        if b.is_some_and(|b| b.value.lo > 0.0 || b.value.hi < 0.0) {
+            continue;
+        }
+        let steep = b.map_or(f64::INFINITY, |b| norm(b.slope.map(|s| s.lo.abs().max(s.hi.abs()))));
+        for (i, t) in group.chunks_exact(3).enumerate() {
+            let v = [0, 1, 2].map(|c| values[t[c] as usize]);
+            if v.iter().all(|x| x.abs() <= tiny) {
+                continue;
+            }
+            let same = (v[0] <= 0.0) == (v[1] <= 0.0) && (v[1] <= 0.0) == (v[2] <= 0.0);
+            if let (true, Some(b)) = (same, &b) {
+                let p = [0, 1, 2].map(|c| pts[t[c] as usize]);
+                // 頂点の値が、三角形の大きさの割に 0 から遠い
+                let big = v[0].abs().max(v[1].abs()).max(v[2].abs());
+                let size2 = [sub(p[1], p[0]), sub(p[2], p[1]), sub(p[0], p[2])].iter().fold(0.0f64, |m, e| m.max(dot(*e, *e)));
+                if (big > 0.0 && steep.is_finite() && big * big > steep * steep * size2 * (1.0 + 1e-9)) || settled(b, p, v, [false; 3]) {
+                    continue;
+                }
+            }
+            out.push(k * GROUP + i);
+        }
+    }
+    out
+}
+
+/// 値と傾きの範囲 `b` と、符号のそろった頂点の値 `v` から、三角形 `p` の中に反対の符号の点が無いと言えるか: どれかの向きに値が増えるだけ・減るだけで
+/// （いちばん深い点は辺の上）、どの辺の上でも、両端の値と傾きの範囲から符号が変わらない（`seen` の辺は調べない）
+fn settled(b: &Bound, p: [P3; 3], v: [f64; 3], seen: [bool; 3]) -> bool {
+    let sign = if v[0] <= 0.0 { -1.0 } else { 1.0 };
+    let w = v.map(|x| sign * x);
+    if w.iter().any(|x| x.is_nan()) {
+        return false;
+    }
+    let mut steady = false;
+    for k in 0..3 {
+        let (i, j) = (k, (k + 1) % 3);
+        let along = b.along(sub(p[j], p[i]));
+        steady |= along.has_sign();
+        if seen[k] {
+            continue;
+        }
+        let (l, h) = if sign > 0.0 { (along.lo, along.hi) } else { (-along.hi, -along.lo) };
+        // 辺の上の値は w[i] + l t 以上で、w[j] − h (1 − t) 以上
+        let least = if l >= 0.0 {
+            w[i]
+        } else if h <= 0.0 {
+            w[j]
+        } else if l.is_finite() && h.is_finite() {
+            w[i] + l * ((w[i] - w[j] + h) / (h - l)).clamp(0.0, 1.0)
+        } else {
+            return false;
+        };
+        if !(least > 0.0) {
+            return false;
+        }
+    }
+    steady || {
+        let c = [0, 1, 2].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.0);
+        p.iter().any(|q| b.along(sub(c, *q)).has_sign())
+    }
 }
 
 /// 三角形に足す点
@@ -158,66 +234,68 @@ enum Added {
 
 /// 三角形 `ask` のうち、頂点の符号がそろっていて、反対の符号の点が隠れているもの。その点を返す
 #[allow(clippy::too_many_arguments)]
-fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool], ask: &[usize], grouped: bool, value: &mut dyn FnMut(&[P3]) -> Vec<f64>, left: &mut usize) -> Vec<Added> {
-    let mut open: Vec<usize> = Vec::new();
-    for want in [true, false] {
-        let mut kept: Vec<usize> = ask.iter().copied().filter(|&t| tri(mesh, t).iter().all(|&v| inside[v as usize] == want)).collect();
-        for size in GROUPS.into_iter().filter(|_| grouped) {
-            let mut next = Vec::new();
-            for group in kept.chunks(size) {
-                if *left == 0 {
-                    break;
-                }
-                *left -= 1;
-                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-                for &t in group {
-                    for v in tri(mesh, t) {
-                        let p = pts[v as usize];
-                        for a in 0..3 {
-                            lo[a] = lo[a].min(p[a]);
-                            hi[a] = hi[a].max(p[a]);
-                        }
-                    }
-                }
-                if !slopes.one_side(lo, hi, want) {
-                    next.extend_from_slice(group);
+fn hidden(mesh: &Mesh, g: &Program, slopes: &Slopes, inside: &[bool], values: &[f64], ask: &[usize], value: &mut dyn FnMut(&[P3]) -> Vec<f64>, left: &mut usize) -> Vec<Added> {
+    let open: Vec<usize> = ask.iter().copied().filter(|&t| tri(mesh, t).iter().all(|&v| inside[v as usize] == inside[tri(mesh, t)[0] as usize])).collect();
+    // 三角形ごとに、反対の符号の点が無いと示す（[`doubtful`]）。見えている境目が、辺を少し越えてふくらむだけの所（境目に沿った
+    // 三角形の半分ほど）は、越える辺を除いて示す
+    // （辺 → 中と外の混ざった三角形の数）
+    let mut rim: HashMap<(u32, u32), Vec<usize>> = Default::default();
+    for (t, v) in mesh.indices.chunks_exact(3).enumerate() {
+        if inside[v[0] as usize] != inside[v[1] as usize] || inside[v[1] as usize] != inside[v[2] as usize] {
+            for (a, b) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
+                if inside[a as usize] == inside[b as usize] {
+                    rim.entry(key(a, b)).or_default().push(t);
                 }
             }
-            kept = next;
-        }
-        open.extend(kept);
-    }
-    // 三角形ごとに、反対の符号の点が無いと示す（[`doubtful`]）。示せないものだけ残す
-    let open: Vec<usize> = open.into_iter().filter(|&t| doubtful(slopes, tri(mesh, t).map(|v| at(mesh, v)), [false; 3], inside[tri(mesh, t)[0] as usize], left)).collect();
-    if open.is_empty() {
-        return Vec::new();
-    }
-    // 見えている境目が、辺を少し越えてふくらむだけの所（境目に沿った三角形の半分ほど）は、越える辺を除いて示す
-    let mut rim: HashSet<(u32, u32)> = Default::default();
-    for t in mesh.indices.chunks_exact(3) {
-        if t.iter().any(|&v| inside[v as usize] != inside[t[0] as usize]) {
-            rim.extend([key(t[0], t[1]), key(t[1], t[2]), key(t[2], t[0])]);
         }
     }
+    // 混ざった三角形どうしが共有する、両端の符号のそろった辺: すき間がこの辺をまたいで、両側の頂点をつないでいるかもしれない
+    let bridges: Vec<((u32, u32), usize)> = {
+        let mut l: Vec<_> = rim
+            .iter()
+            .filter(|(_, ts)| ts.len() == 2)
+            .filter(|(&(a, b), _)| {
+                let (p, q) = (at(mesh, a), at(mesh, b));
+                let (lo, hi) = ([0, 1, 2].map(|k| p[k].min(q[k])), [0, 1, 2].map(|k| p[k].max(q[k])));
+                *left = left.saturating_sub(1);
+                slopes.bound(lo, hi).is_some_and(|v| !(if inside[a as usize] { v.value.hi <= 0.0 } else { v.value.lo > 0.0 } || v.along(sub(q, p)).has_sign()))
+            })
+            .map(|(e, ts)| (*e, ts[0]))
+            .collect();
+        l.sort_unstable();
+        l
+    };
     let open: Vec<usize> = open
         .into_iter()
         .filter(|&t| {
             let v = tri(mesh, t);
-            let seen = [0, 1, 2].map(|k| rim.contains(&key(v[k], v[(k + 1) % 3])));
-            seen.iter().filter(|s| **s).count() != 1 || doubtful(slopes, v.map(|v| at(mesh, v)), seen, inside[v[0] as usize], left)
+            let seen = [0, 1, 2].map(|k| rim.contains_key(&key(v[k], v[(k + 1) % 3])));
+            let seen = if seen.iter().filter(|s| **s).count() == 1 { seen } else { [false; 3] };
+            let p = v.map(|v| at(mesh, v));
+            let (lo, hi) = ([0, 1, 2].map(|k| p[0][k].min(p[1][k]).min(p[2][k])), [0, 1, 2].map(|k| p[0][k].max(p[1][k]).max(p[2][k])));
+            *left = left.saturating_sub(1);
+            // 値の範囲の分からない所（極・定義されない所）は、今までの切り方に任せる
+            let Some(b) = slopes.bound(lo, hi) else { return false };
+            !settled(&b, p, v.map(|v| values[v as usize]), seen) && doubtful(slopes, &b, p, seen, inside[v[0] as usize], left)
         })
         .collect();
     if open.is_empty() {
+        return Vec::new();
+    }
+    if open.is_empty() && bridges.is_empty() {
         return Vec::new();
     }
     // 辺の上と、三角形の中の、いちばん深い点
     let mut edges: Vec<(u32, u32)> = Vec::new();
     let mut index: HashMap<(u32, u32), usize> = Default::default();
     let mut places = Vec::new();
-    for &t in &open {
+    let sides = open.iter().flat_map(|&t| {
         let v = tri(mesh, t);
-        for k in 0..3 {
-            let e = key(v[k], v[(k + 1) % 3]);
+        [0, 1, 2].map(|k| key(v[k], v[(k + 1) % 3]))
+    });
+    let all: Vec<(u32, u32)> = sides.chain(bridges.iter().map(|b| b.0)).collect();
+    {
+        for e in all {
             index.entry(e).or_insert_with(|| {
                 edges.push(e);
                 let (a, b) = (at(mesh, e.0), at(mesh, e.1));
@@ -233,28 +311,14 @@ fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool]
         places.push(Place { base: a, axes: vec![sub(b, a), sub(c, a)], triangle: true, start: [1.0 / 3.0; 3], sign: if inside[v[0] as usize] { -1.0 } else { 1.0 } });
     }
     let dips: Vec<Option<P3>> = dive(g, &places, false).into_iter().zip(&places).map(|((u, v), p)| (v < 0.0).then(|| p.at(u))).collect();
-    // 辺を挟む三角形
-    let mut beside: HashMap<(u32, u32), Vec<usize>> = Default::default();
-    for t in 0..mesh.indices.len() / 3 {
-        let v = tri(mesh, t);
-        for k in 0..3 {
-            let e = key(v[k], v[(k + 1) % 3]);
-            if index.contains_key(&e) {
-                beside.entry(e).or_default().push(t);
-            }
-        }
-    }
     // 見えている境目が、辺を少しだけ越えてふくらんだ所か: 越えた先の三角形に反対の符号の頂点があり、この三角形ではほかの辺を越えない
-    let bulge = |t: usize, dipped: &[(u32, u32)]| {
-        let &[e] = dipped else { return false };
-        beside[&e].iter().any(|&o| o != t && tri(mesh, o).iter().any(|&v| inside[v as usize] != inside[e.0 as usize]))
-    };
+    let bulge = |dipped: &[(u32, u32)]| matches!(dipped, [e] if rim.contains_key(e));
     let mut wanted: Vec<(usize, Added)> = Vec::new();
     let mut taken: HashSet<(u32, u32)> = Default::default();
     for (j, &t) in open.iter().enumerate() {
         let v = tri(mesh, t);
         let dipped: Vec<(u32, u32)> = (0..3).map(|k| key(v[k], v[(k + 1) % 3])).filter(|e| dips[index[e]].is_some()).collect();
-        if bulge(t, &dipped) {
+        if bulge(&dipped) {
             continue;
         }
         if dipped.is_empty() {
@@ -266,6 +330,11 @@ fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool]
             if let Some(p) = dips[index[&e]].filter(|_| taken.insert(e)) {
                 wanted.push((t, Added::Edge(e, p)));
             }
+        }
+    }
+    for (e, t) in bridges {
+        if let Some(p) = dips[index[&e]].filter(|_| taken.insert(e)) {
+            wanted.push((t, Added::Edge(e, p)));
         }
     }
     if wanted.is_empty() {
@@ -281,11 +350,15 @@ fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool]
     let v = values_of(g)(&probes);
     let own: Vec<P3> = probes.iter().step_by(3).copied().collect();
     let w = value(&own);
+    let wanted_sign: Vec<Option<(u32, u32)>> = wanted.iter().map(|(_, a)| if let Added::Edge(e, _) = a { Some(*e) } else { None }).collect();
     wanted
         .into_iter()
         .enumerate()
         .filter(|(k, (t, _))| {
-            let was = inside[tri(mesh, *t)[0] as usize];
+            let was = match &wanted_sign[*k] {
+                Some(e) => inside[e.0 as usize],
+                None => inside[tri(mesh, *t)[0] as usize],
+            };
             v[3 * k..3 * k + 3].iter().chain([&w[*k]]).all(|v| (*v <= 0.0) != was)
         })
         .map(|(_, (_, a))| a)
@@ -294,14 +367,8 @@ fn hidden(mesh: &Mesh, pts: &[P3], g: &Program, slopes: &Slopes, inside: &[bool]
 
 /// 三角形の中に、頂点と反対の符号の点が無いとは言えないか。次のどちらかなら無い:
 /// 箱の上の値が 0 をまたがない・どれかの向きに値が増えるだけか減るだけ（いちばん深い点は辺の上）で、どの辺の上にも無い。
-/// `seen` は、越えてもよい辺（越えた先が見えている。そこから入ってくるだけのふくらみは数えない）
-fn doubtful(slopes: &Slopes, p: [P3; 3], seen: [bool; 3], inside: bool, left: &mut usize) -> bool {
-    {
-        let (lo, hi) = ([0, 1, 2].map(|k| p[0][k].min(p[1][k]).min(p[2][k])), [0, 1, 2].map(|k| p[0][k].max(p[1][k]).max(p[2][k])));
-        if slopes.one_side(lo, hi, inside) {
-            return false;
-        }
-    }
+/// `v` は三角形の箱の上の範囲。`seen` は、越えてもよい辺（越えた先が見えている。そこから入ってくるだけのふくらみは数えない）
+fn doubtful(slopes: &Slopes, v: &Bound, p: [P3; 3], seen: [bool; 3], inside: bool, left: &mut usize) -> bool {
     let clear = |lo: P3, hi: P3| slopes.bound(lo, hi).map(|v| (if inside { v.value.hi <= 0.0 } else { v.value.lo > 0.0 }, v));
     let hull = |ps: &[P3]| {
         let lo = [0, 1, 2].map(|k| ps.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
@@ -331,9 +398,7 @@ fn doubtful(slopes: &Slopes, p: [P3; 3], seen: [bool; 3], inside: bool, left: &m
         false
     };
     {
-        let (lo, hi) = hull(&p);
-        let Some((none, v)) = clear(lo, hi) else { return false };
-        if none {
+        if if inside { v.value.hi <= 0.0 } else { v.value.lo > 0.0 } {
             return false;
         }
         let [a, b, c] = p;
@@ -406,7 +471,7 @@ fn push(mesh: &mut Mesh, p: P3, from: &[(u32, f64)]) -> u32 {
 }
 
 /// 点を足して三角形を割る。新しくできた三角形の番号を返す（番号は、割った三角形の所と、並びの後ろ）
-fn insert(mesh: &mut Mesh, added: Vec<Added>, inside: &mut Vec<bool>, g: &Program) -> Vec<usize> {
+fn insert(mesh: &mut Mesh, added: Vec<Added>, inside: &mut Vec<bool>, g: &Program, onto: Onto) -> Vec<usize> {
     let mut on_edge: HashMap<(u32, u32), u32> = Default::default();
     let mut middle: HashMap<usize, u32> = Default::default();
     let first = mesh.positions.len() / 3;
@@ -426,6 +491,7 @@ fn insert(mesh: &mut Mesh, added: Vec<Added>, inside: &mut Vec<bool>, g: &Progra
             }
         }
     }
+    settle(mesh, first, onto);
     let new: Vec<P3> = (first..mesh.positions.len() / 3).map(|k| at(mesh, k as u32)).collect();
     inside.extend(values_of(g)(&new).iter().map(|v| *v <= 0.0));
     let mut fresh = Vec::new();
@@ -475,7 +541,7 @@ fn weights(p: P3, [a, b, c]: [P3; 3]) -> [f64; 3] {
 }
 
 /// 切った後の縁（中と外が混ざる三角形の、境目の弦）が粗い所を割る。`near` は、足した点のまわりの三角形
-fn round_rims(mesh: &mut Mesh, g: &Program, inside: &mut Vec<bool>, near: Vec<usize>, limit: usize) -> bool {
+fn round_rims(mesh: &mut Mesh, g: &Program, inside: &mut Vec<bool>, near: Vec<usize>, onto: Onto, limit: usize) -> bool {
     let mut raw = values_of(g);
     let mut near = near;
     let mut any = false;
@@ -504,7 +570,7 @@ fn round_rims(mesh: &mut Mesh, g: &Program, inside: &mut Vec<bool>, near: Vec<us
         let mids: Vec<P3> = cuts.chunks_exact(2).map(|c| lerp(c[0], c[1], 0.5)).collect();
         let long: Vec<f64> = cuts.chunks_exact(2).map(|c| norm(sub(c[0], c[1]))).collect();
         let v = raw(&mids);
-        let d = gradients(g, &mids, 1e-4 * long.iter().copied().filter(|l| *l > 0.0).fold(f64::INFINITY, f64::min).min(1.0));
+        let d = gradients(g, &mids, 1e-6 * all.chunks_exact(2).map(|e| norm(sub(e[0], e[1]))).fold(0.0, f64::max));
         let mut on_edge: HashMap<(u32, u32), u32> = Default::default();
         let mut add: Vec<(u32, u32)> = Vec::new();
         for (j, &t) in mixed.iter().enumerate() {
@@ -534,8 +600,15 @@ fn round_rims(mesh: &mut Mesh, g: &Program, inside: &mut Vec<bool>, near: Vec<us
             break;
         }
         let added = add.into_iter().map(|(a, b)| Added::Edge((a, b), lerp(at(mesh, a), at(mesh, b), 0.5))).collect();
-        near = insert(mesh, added, inside, g);
+        near = insert(mesh, added, inside, g, onto);
         any = true;
     }
     any
+}
+
+/// `first` 番目からの頂点を `to` の点へ動かす
+pub(crate) fn settle(mesh: &mut Mesh, first: usize, to: Onto) {
+    let pts: Vec<P3> = mesh.positions[3 * first..].chunks_exact(3).map(crate::origin::abs3).collect();
+    mesh.positions.truncate(3 * first);
+    mesh.positions.extend(to(&pts).into_iter().flat_map(crate::origin::p32));
 }

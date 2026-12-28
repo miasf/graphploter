@@ -60,12 +60,8 @@ pub(crate) fn patch(
         });
         mesh.indices.extend_from_slice(&[a, b, d, a, d, c]);
     }
-    let mut any = false;
     for g in cuts {
-        any |= faces::split(&mut mesh, g, &mut values_of(g), WORK / 4);
-    }
-    if !any {
-        return None;
+        faces::split(&mut mesh, g, &mut values_of(g), &|p| p.to_vec(), WORK / 4, true);
     }
     for g in cuts {
         trim_mesh(&mut mesh, &mut values_of(g), 30);

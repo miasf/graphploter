@@ -75,7 +75,7 @@ pub(crate) fn dive(g: &Program, places: &[Place], first: bool) -> Vec<([f64; 3],
     for turn in 0..TURNS {
         let before: Vec<f64> = live.iter().map(|&k| best[k].1).collect();
         for a in 0..3 {
-            let on: Vec<usize> = live.iter().copied().filter(|&k| a < places[k].axes.len() ).collect();
+            let on: Vec<usize> = live.iter().copied().filter(|&k| a < places[k].axes.len()).collect();
             if on.is_empty() {
                 continue;
             }
