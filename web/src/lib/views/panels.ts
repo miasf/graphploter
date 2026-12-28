@@ -104,7 +104,7 @@ export interface ViewPanels {
   top?: boolean
   /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
   panel?: Component<ViewPanelProps>
-  /** 式の下の欄を、▶ と小さなグラフより上に出すか（押すとグラフが出入りする欄。押したボタンが動かないように） */
+  /** 式の下の欄を、式のすぐ下（見せ方の帯・▶・小さなグラフより上。ViewAbove.svelte）に出すか（押すとそれらが出入りする欄） */
   above?: boolean
 }
 

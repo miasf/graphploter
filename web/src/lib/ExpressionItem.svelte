@@ -39,6 +39,7 @@
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
+  import ViewAbove from './views/ViewAbove.svelte'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
@@ -2092,6 +2093,7 @@
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}
+    {#if !draft}<ViewAbove {item} {onView} ask={onAskView} field={fieldProps} />{/if}
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}
       <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt} open={multiView.open} onOpen={multiView.onOpen}>

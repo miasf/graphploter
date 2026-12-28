@@ -491,6 +491,9 @@ fn a_mesh_leaves_one_dimension_for_each_hole() {
     let s = drawn(&[F], &[("exmesh", "true")]);
     told(&s, "頂点 36・辺 108・三角形 72");
     told(&s, "= 2 次元");
+    // 端をまたぐ辺も、正方形の中に描く
+    let tau = std::f64::consts::TAU;
+    assert!(s.lines.iter().flat_map(points).filter(|p| p[0].is_finite()).all(|p| p[..2].iter().all(|v| (-1e-9..=tau + 1e-9).contains(v))));
     told(&drawn(&["F(x,y)=(x,y)"], &[("exmesh", "true"), ("exedge", "tangent")]), "= 0 次元");
 }
 

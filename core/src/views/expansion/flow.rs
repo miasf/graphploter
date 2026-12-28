@@ -318,7 +318,21 @@ fn meshed(row: &Row, f: &Field, choice: Choice, s: &mut Scene) -> Result<(), Str
         let e = b as f64 - a as f64;
         if round && e.abs() > 1.5 { e - e.signum() * n as f64 } else { e }
     };
-    let ways: Vec<([f64; 2], [f64; 2])> = c.edges.iter().map(|[a, b]| ([(a % m) as f64 * step, (a / m) as f64 * step], [near(a % m, b % m) * step, near(a / m, b / m) * step])).collect();
+    let ways: Vec<([f64; 2], [f64; 2])> = c
+        .edges
+        .iter()
+        .map(|[a, b]| {
+            let v = [near(a % m, b % m) * step, near(a / m, b / m) * step];
+            let mut p = [(a % m) as f64 * step, (a / m) as f64 * step];
+            // 左と下の縁から外へ出る辺は、つながる右と上の縁から中へ引く
+            for (p, v) in p.iter_mut().zip(&v) {
+                if *p + v < -0.5 * step {
+                    *p += f.side;
+                }
+            }
+            (p, v)
+        })
+        .collect();
     let (nodes, weights) = ([-0.861_136_311_594_052_6, -0.339_981_043_584_856_3, 0.339_981_043_584_856_3, 0.861_136_311_594_052_6], [0.347_854_845_137_453_9, 0.652_145_154_862_546_1, 0.652_145_154_862_546_1, 0.347_854_845_137_453_9]);
     let w: Vec<f64> = ways
         .iter()

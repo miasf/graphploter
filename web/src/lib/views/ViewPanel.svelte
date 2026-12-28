@@ -29,7 +29,7 @@
 
   // item はスライダーのたびに書き換わるので、要る所だけを取り出す
   const scene = $derived<SceneData | null>(item.param ? null : (item.scene ?? null))
-  const extras = $derived(panelsOf(item).filter((p) => p.panel && (p.feature !== 'sound' || item.view?.[SOUND_SHOWN] === true)))
+  const extras = $derived(panelsOf(item).filter((p) => p.panel && !p.above && (p.feature !== 'sound' || item.view?.[SOUND_SHOWN] === true)))
   const open = $derived(item.view?.[PANEL_HIDDEN] !== true)
 
   const count = $derived(scene ? frameCount(scene) : 0)
@@ -142,24 +142,6 @@
   {/if}
 {/snippet}
 
-{#snippet own(above: boolean)}
-  {#each extras.filter((p) => (p.above ?? false) === above) as p (p.feature)}
-    {@const Panel = p.panel!}
-    <Panel
-      {item}
-      {onView}
-      {ask}
-      {field}
-      {onCursor}
-      onFrame={(n: number) => {
-        stop()
-        if (!bound) onFrame(n)
-      }}
-    />
-  {/each}
-{/snippet}
-
-{@render own(true)}
 {#if open && scene && !item.error}
   {#if scene.feature === 'set_algebra'}
     <!-- 商・イデアルの行は、⚙ の見せ方で ▶ の有無が変わる。一度取った高さを保ち、下の行を動かさない（文書 32 の BA6） -->
@@ -171,7 +153,20 @@
     <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
   {/each}
 {/if}
-{@render own(false)}
+{#each extras as p (p.feature)}
+  {@const Panel = p.panel!}
+  <Panel
+    {item}
+    {onView}
+    {ask}
+    {field}
+    {onCursor}
+    onFrame={(n: number) => {
+      stop()
+      if (!bound) onFrame(n)
+    }}
+  />
+{/each}
 
 <style>
   /* 中の余白も高さに数える */
