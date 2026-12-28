@@ -268,10 +268,10 @@ fn hidden_coordinates_and_rotations() {
     try_ask(&["w=x^(2)+y^(2)+z^(2)"], &[], &up(0.0, 0.0, [-1.0, 2.0]), &w).unwrap().total(3.0);
     // 4 変数の関数を w = 2 の断面で: 2 + z² を −1〜1
     let at = Place { dims: 4, slice: &[0.0, 0.0, 0.0, 2.0], ..PLAIN };
-    try_ask(&["f(x,y,z,w)", "f(x,y,z,w)=w+z^(2)+0x+0y"], &[], &up(0.0, 0.0, [-1.0, 1.0]), &at).unwrap().total(4.0 + 2.0 / 3.0);
-    // xy の向きに 90° 回した x² は、表示中の y の向きに変わる: ∫₀³ s² ds = 9
+    try_ask(&["f(x,y,z,w)", "f(x,y,z,w)=w+z^(2)+x+y"], &[], &up(0.0, 0.0, [-1.0, 1.0]), &at).unwrap().total(4.0 + 2.0 / 3.0);
+    // xy の向きに 90° 回した x²（+ yz。z = 0 の視線では 0）は、表示中の y の向きに変わる: ∫₀³ s² ds = 9
     let turned = Place { rotation: &[(0, PI / 2.0)], ..PLAIN };
-    let got = try_ask(&["x^(2)+0y+0z"], &[], &Ray { o: [0.0; 3], d: [0.0, 1.0, 0.0], span: [0.0, 3.0] }, &turned).unwrap();
+    let got = try_ask(&["x^(2)+y z"], &[], &Ray { o: [0.0; 3], d: [0.0, 1.0, 0.0], span: [0.0, 3.0] }, &turned).unwrap();
     got.total(9.0);
 }
 
