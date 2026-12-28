@@ -528,7 +528,12 @@ pub fn exponential(m: &EMat) -> Result<EMat, Stop> {
     }
     let later = || Stop::NotFound("この行列の e^A は、まだ厳密に計算できません".into());
     if !m.a.iter().all(|t| t.as_rat().is_some()) {
-        return Err(later());
+        // 数 s と分数の行列の積 sA（$e^{\pi A}$）
+        let Some((s, a)) = super::matfun::factor(m).filter(|_| m.a.iter().all(Term::is_number)) else { return Err(later()) };
+        let budget = super::Budget::new(super::DEFAULT_WORK);
+        let e = super::eigen::eigen(&a, super::eigen::MAX_EIG, &budget)?;
+        let a = super::matfun::exact(&super::matfun::MatFn::Exp, &s, &e, &budget)?.items;
+        return Ok(EMat { rows: n, cols: n, a });
     }
     if n != 2 {
         // 重なった固有値の細胞も、ちょうど

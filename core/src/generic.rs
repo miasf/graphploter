@@ -673,6 +673,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
+    let higher = crate::high_rows::open(src, rows, params);
+    let src = higher.as_deref().unwrap_or(src);
     // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
     let marked = crate::views::amoebas::open(src, rows, params);
     let src = marked.as_deref().unwrap_or(src);

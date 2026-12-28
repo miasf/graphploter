@@ -1423,7 +1423,8 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
     let again = crate::views::matrix_rows::restated(source, params);
     let read = again.as_deref().unwrap_or(source);
     let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
-    crate::numbered::declared(read, params, space, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space)).inspect(|_| {
+    let old = crate::numbered::declared(read, params, space, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space));
+    crate::high_rows::settle(source, params, old, &go).inspect(|_| {
         crate::textbook::explain(source);
         crate::relation::closure::explain(source);
         crate::axioms::explain();

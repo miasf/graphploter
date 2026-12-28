@@ -13,6 +13,7 @@
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
 //! | [`hypercomplex`] | 二重数 $\mathbb R[\varepsilon]/(\varepsilon^2)$・$\mathbb R[j]/(j^2-1)$・四元数 $\mathbb H$ の中の計算 |
+//! | [`quaternion_rows`] | ℍ と書いていない四元数の値の行 $q=\frac{1+j}{\sqrt2}$・$q=\cos\theta+\mathbf n\sin\theta$ に印を付ける（[`crate::high_rows`] が先に呼ぶ） |
 //! | [`coproducts`] | 非交和 $\coprod_{i=1}^3A_i$・$A\sqcup B$ |
 //! | [`complex_heads`] | 実部と虚部・極形式で決めた複素関数 $f(x+iy)=u+iv$・$f(re^{i\theta})$ |
 //! | [`plane_letters`] | 範囲を書かない集合の複素数の文字 $\{\bar z\mid|z|<2\}$ |
@@ -96,6 +97,7 @@ pub(crate) mod growth;
 pub(crate) mod fills;
 mod gluings;
 pub(crate) mod hypercomplex;
+pub(crate) mod quaternion_rows;
 pub(crate) mod hulls;
 pub(crate) mod index_rows;
 pub(crate) mod index_sets;
