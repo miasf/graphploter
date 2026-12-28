@@ -677,7 +677,26 @@ pub(crate) fn flat_segments(positions: &[f32]) -> Vec<[[f64; 3]; 2]> {
 
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
+///
+/// 積の等式は、因数の組ごとに求める: 積のままだと、ほかの因数の極・段差が近くにある所で寄せる計算が決まらない
+/// （$(|x-\frac32|^3+|y|^3-3)(\frac1x+\frac1y+1)=0$ の、$y=0$ のそばの点）
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
+    // 分数の式は、通分した分子で（零点と極が同じ線分に入ると、符号が 2 回変わって見えない）。分母が 0 の点は、もとの式で捨てる
+    let fraction = |f: &Program| f.rationalized().map(|(num, _)| num);
+    let parts = |f: &Program| fraction(f).as_ref().unwrap_or(f).zero_factors().0.into_iter().filter(|p| !p.is_constant()).collect::<Vec<_>>();
+    let (a, b) = (parts(f1), parts(f2));
+    let found = if a.len() * b.len() > 1 || fraction(f1).is_some() || fraction(f2).is_some() {
+        let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+        let all: Vec<[f64; 3]> = a.iter().flat_map(|p| b.iter().map(move |q| (p, q))).flat_map(|(p, q)| flat_crossings(p, q, dom, n)).collect();
+        distinct_inside(crate::attained::solving(f1, f2, all, h), dom, 2, DISTINCT * h)
+    } else {
+        flat_crossings(f1, f2, dom, n)
+    };
+    crate::attained::settle(f1, f2, found, dom, n)
+}
+
+/// [`flat_points`] の、因数 1 組の分
+fn flat_crossings(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
     let curve = mesh::implicit_curve_2d(f1, dom, n);
     let mut points = Vec::new();
     let mut segs = Vec::new();
@@ -687,13 +706,16 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let g = values_of(f2)(&points);
+    // 同じ因数どうし（線の全部で 0）。重なる線は [`crate::attained::overlaps`] が描く
+    if vanishes_on(f1, f2, &curve, dom) {
+        return Vec::new();
+    }
     let mut seeds = sign_changes(&points, &segs, &g);
     seeds.extend(gap_seeds(&points, &segs, &g, h));
     let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
-    let found = distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h);
-    crate::attained::settle(f1, f2, found, dom, n)
+    distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
 }
 
 /// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。

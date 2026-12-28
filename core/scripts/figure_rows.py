@@ -342,6 +342,12 @@ def project(fs, p, dims, steps=30):
     return np.concatenate([p, np.zeros((len(p), 3 - dims))], 1) if dims < 3 else p, np.abs(v).max(1)
 
 
+def attained(fs, p):
+    """段差・極のちょうど上の、極限だけの点を除く（桁をそろえた点でも 0 に近いもの）"""
+    q = np.round(p[:, :2], 6)
+    return p[np.max([np.abs(np.nan_to_num(f(*q.T), nan=9)) for f in fs], 0) < 1e-2]
+
+
 def spread(p, gap):
     """近い点を 1 つにまとめる"""
     if not len(p):
@@ -375,7 +381,7 @@ def points2(rng):
     f, g = fn(f"({l})-({r})", "xy"), fn(f"({m})-({s})", "xy")
     p, e = project([f, g], rng.uniform(-5, 5, (6000, 2)), 2, 40)
     p = p[(e < 1e-11) & (np.abs(p) < 4.95).all(1)]
-    p = spread(p, 1e-4)
+    p = spread(attained([f, g], p), 1e-4)
     p = spread(p, 1e-2)
     if len(p) > 60:
         return []
@@ -397,7 +403,7 @@ def factors2(rng):
     f = fn(f"(({l})-({r}))*(({m})-({s}))", "xy")
     g = fn(f"({u})-({v})", "xy")
     p, e = project([f, g], rng.uniform(-5, 5, (6000, 2)), 2, 40)
-    p = spread(spread(p[(e < 1e-11) & (np.abs(p) < 4.95).all(1)], 1e-4), 1e-2)
+    p = spread(spread(attained([f, g], p[(e < 1e-11) & (np.abs(p) < 4.95).all(1)]), 1e-4), 1e-2)
     if len(p) > 60:
         return []
     return [Fig("", f"%flat;;({tx(l)}-({tx(r)}))({tx(m)}-({tx(s)}))=0,{tx(u)}={tx(v)}", "points", p, system_dist([f, g], 2), empty=not len(p))]

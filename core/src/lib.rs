@@ -10784,7 +10784,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 None => "陰関数の曲線".into(),
             };
             (b.inner, b.extra) = mesh::implicit_curve_2d_parts(prog, dom, res2);
-            b.extra.extend(attained::edge_parts(prog, dom, res2));
+            b.extra.extend(attained::edge_parts(prog, dom, res2, &b.inner.positions));
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
             b.gpu2d = implicit_gpu(prog, gpu, space);
             let (line, extra) = (&mut b.inner.positions, &mut b.extra);
@@ -10960,7 +10960,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     if c.straight(axis, dom) { Vec::new() } else { mesh::implicit_curve_2d(&eqs[0], dom, res2).positions }
                 } else {
                     (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
-                    b.extra.extend(attained::edge_parts(&eqs[0], dom, res2));
+                    b.extra.extend(attained::edge_parts(&eqs[0], dom, res2, &b.inner.positions));
                     b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                     if let Some(note) = unresolved::mend_2d(&eqs[0], dom, res2, ctx.refine, &mut b.inner.positions, &mut b.extra) {
                         b.kind.push_str(note);

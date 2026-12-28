@@ -115,6 +115,9 @@ fn points_on_every_factor() {
     at("(x-1)(y-e^x)=0,y=e", &[(1.0, e)]);
     at("(x-1)(x+2)(y-e^x)=0,y=2", &[(1.0, 2.0), (-2.0, 2.0), (2f64.ln(), 2.0)]);
     at("(x-1)(y-e^x)=0,y=-1", &[(1.0, -1.0)]);
+    // ほかの因数の段差・極のそば
+    at("(x-4)(floor(x)+y-2.5)=0,x y=1", &[(4.0, 0.25), (0.4, 2.5), (2.0, 0.5)]);
+    at("(x-2)(1/y+3)=0,y=x^2-4+1/100", &[(2.0, 0.01), ((4.0f64 - 0.01 - 1.0 / 3.0).sqrt(), -1.0 / 3.0), (-(4.0f64 - 0.01 - 1.0 / 3.0).sqrt(), -1.0 / 3.0)]);
 }
 
 #[test]
@@ -141,6 +144,25 @@ fn points_at_jumps_and_holes() {
     at("y=sin(x)/x,y=1-x^2", &[]);
     at("y=abs(x)/x,x^2+y^2=1", &[]);
     at("y=abs(x)/x,x^2+y^2=2", &[(-1.0, -1.0), (1.0, 1.0)]);
+}
+
+/// 分数の式の零点が、極のすぐそばにあるとき（3y = x² − 2x の、x + y = −0.013 の点）
+#[test]
+fn points_next_to_a_pole() {
+    let got = points("(x^2-y)/(x+y)=2,y=0.945");
+    // 3y = x² − 2x、y = 0.945 → x = 1 ± √(1 + 2.835)
+    let r = 3.835f64.sqrt();
+    assert!(got.len() == 2 && got.iter().all(|p| [1.0 - r, 1.0 + r].iter().any(|x| (p.0 - x).abs() < 1e-4)), "{got:?}");
+    // y = 1 では、x = −1 は 0/0
+    at("(x^2-y)/(x+y)=2,y=1", &[(3.0, 1.0)]);
+    at("tan(x)=y,y=x/2+10", &points("sin(x)=y cos(x),y=x/2+10"));
+}
+
+/// 期待: (0, 0)。実際: 無い。見込み: 葉形線が自分と交わる点で、段差の線の閉じた端。どちらの式の勾配からも寄せられない
+#[test]
+#[ignore = "自分と交わる点が、段差の線の端に乗る連立"]
+fn a_double_point_on_the_end_of_a_step() {
+    at("x^3+y^3=x*y,2*floor(x)-y=floor(y)", &[(0.0, 0.0)]);
 }
 
 #[test]
@@ -196,6 +218,11 @@ fn curves_on_the_edge_of_the_domain() {
     // 接する: x = 1/4 だけ
     assert!(Sets::new().shape("sqrt(x)=x+1/4").ends.iter().all(|p| (p[0] - 0.25).abs() < 1e-3));
     assert!(Sets::new().shape("sqrt(x)=x+1").is_empty());
+    // 根号の中が 0 になるだけで端でない所（|x|^(1/3) の x = 0・√((x−1)²+y²) の (1, 0)）に、線や点を足さない
+    let g = Sets::new().shape("abs(x)^(1/3)+abs(y)^(1/3)=1");
+    close("星の形の長さ（12∫√(t⁴ + (1 − t)⁴) dt）", g.solid, 7.2080, 1e-3);
+    assert!(g.points.is_empty(), "{:?}", g.points);
+    assert!(Sets::new().shape("sqrt((x-1)^2+y^2)+2 sqrt((x+1)^2+y^2)=4").points.is_empty());
     // 空間の線も端まで: z = √x, y = x は原点から
     let g = Sets::new().solid().shape("z=sqrt(x),y=x");
     assert!(g.ends.iter().any(|p| p.iter().all(|c| c.abs() < 1e-3)), "原点まで届かない: {:?}", g.ends);

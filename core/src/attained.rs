@@ -100,7 +100,7 @@ fn cell(op: &OpView, done: &[Cell], p: P3, slack: f64, dims: usize) -> Cell {
                     let whole = y[0].im == 0.0 && y[0].re.fract() == 0.0;
                     if close(&x, 0.0) && !(whole && y[0].re > 0.0) {
                         // 0 の正の累乗は 0、0 乗は 1、負の累乗は無い
-                        return if y[0].re > 0.0 { edge(&x, |z| crate::eval::pow_c(z, y[0])) } else if y[0] == C::new(0.0, 0.0) { flat(1.0) } else { None };
+                        return if y[0].re > 0.0 { flat(0.0) } else if y[0] == C::new(0.0, 0.0) { flat(1.0) } else { None };
                     }
                     each(|j| crate::eval::pow_c(x[j], y[j]))
                 }
@@ -136,23 +136,14 @@ fn cell(op: &OpView, done: &[Cell], p: P3, slack: f64, dims: usize) -> Cell {
                 }
                 (Func::Guard, [v, m]) => (close(m, 0.0) || m[0].re >= 0.0).then_some(*v),
                 (Func::Ln | Func::Log10, [a]) if close(a, 0.0) => None,
-                (Func::Sqrt, [a]) if close(a, 0.0) => edge(a, |z| z.sqrt()),
-                (Func::Asin | Func::Acos, [a]) if close(a, 1.0) || close(a, -1.0) => {
-                    let top = C::new(a[0].re.signum(), 0.0);
-                    edge(&a.map(|z| z - top), |d| f.call(&[top + d]))
-                }
+                // 端にあるとみなしたら、値は端の値ちょうど（√ は端で急に立つので、ずれの分だけの幅を許すと 10⁻³ も離れた点まで 0 になる）
+                (Func::Sqrt, [a]) if close(a, 0.0) => flat(0.0),
+                (Func::Asin | Func::Acos, [a]) if close(a, 1.0) || close(a, -1.0) => flat(f.call(&[C::new(a[0].re.signum(), 0.0)]).re),
                 _ => each(|j| f.call(&x.iter().map(|v| v[j]).collect::<Vec<C>>())),
             }
         }
         OpView::Other => None,
     }
-}
-
-/// 定義域の端 0 にある引数の、関数 `f` の値: 中心は f(0)、ずらした点は中心から同じだけ離れた値（端の外にある点も、動く幅に数える）
-fn edge(x: &[C; PROBES], f: impl Fn(C) -> C) -> Cell {
-    let at = f(C::new(0.0, 0.0));
-    let most = x.iter().map(|z| (f(C::new(z.norm(), 0.0)) - at).norm().min((f(C::new(-z.norm(), 0.0)) - at).norm())).filter(|d| d.is_finite()).fold(0.0, f64::max);
-    Some(std::array::from_fn(|j| if j == 0 { at } else { at + most }))
 }
 
 /// 値の有る所の端になりうる式 A（端は A = 0）: 根号・累乗の中身、逆三角関数の引数 ∓ 1、場合分けの条件の余裕
@@ -301,6 +292,12 @@ pub(crate) fn holds(progs: &[&Program], p: P3, h: f64) -> bool {
     progs.iter().all(|f| Tape::new(f).filter(Tape::may_break).is_none_or(|t| t.vanishes(p, SLACK * h)))
 }
 
+/// 2D の点のうち、両方の式が本当に 0 になるもの（1 命令ずつ計算できない式なら全部）
+pub(crate) fn solving(f1: &Program, f2: &Program, points: Vec<P3>, h: f64) -> Vec<P3> {
+    let (Some(t1), Some(t2)) = (Tape::new(f1), Tape::new(f2)) else { return points };
+    points.into_iter().filter(|&p| t1.vanishes(p, SLACK * h) && t2.vanishes(p, SLACK * h)).collect()
+}
+
 /// 1 本の線分にしか出てこない端
 fn loose_ends(points: &[P3], segs: &[[usize; 2]]) -> Vec<usize> {
     let mut count = vec![0usize; points.len()];
@@ -356,17 +353,18 @@ pub(crate) fn tails(f1: &Program, f2: &Program, points: &mut Vec<P3>, segs: &mut
     }
 }
 
-/// 2D の曲線 F = 0 のうち、定義域の端に沿う所（$\sqrt x=x$ の $x=0$）の線分。端の向こうに値が無いので、符号の変わり目としては見つからない
-pub(crate) fn edge_parts(f: &Program, dom: Domain, n: usize) -> Vec<f32> {
+/// 2D の曲線 F = 0 のうち、定義域の端に沿う所（$\sqrt x=x$ の $x=0$）の線分。端の向こうに値が無いので、符号の変わり目としては見つからない。
+/// もう描いてある線 `drawn` の上のものは返さない
+pub(crate) fn edge_parts(f: &Program, dom: Domain, n: usize, drawn: &[f32]) -> Vec<f32> {
     let Some(t) = Tape::new(f) else { return Vec::new() };
+    let near = 1e-2 * cell_size(dom, n);
     let slack = SLACK * cell_size(dom, n);
     let mut out = Vec::new();
     for a in edges(f) {
         for e in edge_line(&a, dom, n) {
             let mid = [0, 1, 2].map(|c| 0.5 * (e[0][c] + e[1][c]));
-            // 端の両側に値のある所（場合分けの切れ目）は、ふつうの道で見つかる
             let ends = [e[0], mid, e[1]];
-            if ends.iter().all(|&p| t.vanishes(p, slack)) {
+            if e[0] != e[1] && ends.iter().all(|&p| t.vanishes(p, slack)) && !off_line(vec![mid], drawn, near).is_empty() {
                 for p in e {
                     out.extend(crate::origin::p32(p));
                 }
