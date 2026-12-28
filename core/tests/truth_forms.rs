@@ -97,6 +97,55 @@ fn derivatives_at_the_corners_and_inside() {
     assert_eq!(value(&[f, "g(x,y)=@diff(x)(f(x,y))", "{mle}(g)(1/2,1/2)"]), 1.0);
 }
 
+#[track_caller]
+fn value(lines: &[&str], want: f64) {
+    let v = *Sheet::new(lines).mesh(lines.len() - 1).values().get(5).unwrap_or(&f64::NAN);
+    assert!((v - want).abs() < 1e-12, "{lines:?} = {v}（答え {want}）");
+}
+
+/// 論理の演算と同じ式の上線・0・1 を動く文字の上線は否定（前は複素共役で、正しい等式が「偽」だった）
+#[test]
+fn overlines_are_negations() {
+    judged(true, &[OR, &every(2, "f(x,y)=f(1,y)⊕ conj(x) (f(0,y)⊕f(1,y))")]);
+    judged(false, &[OR, &every(2, "f(x,y)=f(0,y)⊕ conj(x) (f(0,y)⊕f(1,y))")]);
+    judged(true, &[OR, &every(2, "f(x,y)= conj(x) f(0,y)∨x f(1,y)")]);
+    judged(false, &[OR, &every(2, "f(x,y)= conj(x) f(1,y)∨x f(0,y)")]);
+    judged(true, &[OR, &every(2, "f(x,y)= conj(x) f(0,y)+x f(1,y)")]);
+    judged(false, &[OR, &every(2, "f(x,y)= conj(x) f(1,y)+x f(0,y)")]);
+    judged(true, &["h(p,q)=p⇒q", "@forall(p∈⦃0,1⦄) @forall(q∈⦃0,1⦄) h(p,q)= conj(p) ⊕p q"]);
+    judged(false, &["h(p,q)=p⇒q", "@forall(p∈⦃0,1⦄) @forall(q∈⦃0,1⦄) h(p,q)= conj(p) q"]);
+    judged(true, &["@forall(x∈⦃0,1⦄) conj(x) =1-x"]);
+    judged(true, &["@forall(x∈⦃0,1⦄) conj(conj(x)) =x"]);
+    judged(true, &[&every(2, "conj(x y) = conj(x) ∨ conj(y)")]);
+    judged(false, &[&every(2, "conj(x y) = conj(x) conj(y)")]);
+    value(&["g(x,y)= conj(x) y⊕x", "g(0,1)"], 1.0);
+    value(&["g(x,y)= conj(x) y⊕x", "g(0,0)"], 0.0);
+    value(&["g(x,y,z)= conj(x) conj(y) z∨x y", "g(0,0,1)"], 1.0);
+    value(&["g(x,y,z)= conj(x) conj(y) z∨x y", "g(1,0,1)"], 0.0);
+    value(&["@sumset(x; x∈⦃0,1⦄) conj(x) 2^(x)"], 1.0);
+    // 複素数の行は共役のまま
+    judged(true, &["@forall(z∈ℂ) z conj(z) = abs(z)^(2)"]);
+    judged(false, &["@forall(z∈ℂ) conj(z) =1-z"]);
+}
+
+/// 成分ごとの順序 b ≤ s を添字にした、係数の定義
+#[test]
+fn coefficients_over_smaller_sets() {
+    let a = "a(s)= @bigoplus(b; b∈⦃0,1⦄^(2), b<=s) f(b)";
+    for (at, want) in [("a(0,0)", 0.0), ("a(0,1)", 1.0), ("a(1,0)", 1.0), ("a(1,1)", 1.0)] {
+        value(&[OR, a, at], want);
+    }
+    let m = "a(s)= @bigoplus(b; b∈⦃0,1⦄^(3), b<=s) f(b)";
+    value(&[MAJ, m, "a(1,1,0)"], 1.0);
+    value(&[MAJ, m, "a(1,1,1)"], 0.0);
+    value(&[MAJ, "c(s)= @sumset(b; b∈⦃0,1⦄^(3), b<=s) (-1)^(s_1+s_2+s_3-b_1-b_2-b_3)f(b)", "c(1,1,1)"], -2.0);
+    value(&[MAJ, "@sumset(b; b∈⦃0,1⦄^(3), b<=(1,1,0)) f(b)"], 1.0);
+    value(&[MAJ, "@sumset(b; b∈⦃0,1⦄^(3), b>=(1,0,0)) f(b)"], 3.0);
+    // 2 回で元に戻る。範囲を付け忘れると戻らない
+    judged(true, &[OR, a, "@forall(v∈⦃0,1⦄^(2)) f(v)= @bigoplus(s; s∈⦃0,1⦄^(2), s<=v) a(s)"]);
+    judged(false, &[OR, a, "@forall(v∈⦃0,1⦄^(2)) f(v)= @bigoplus(s; s∈⦃0,1⦄^(2)) a(s)"]);
+}
+
 // ---------------------------------------------------------------------------
 // 図
 // ---------------------------------------------------------------------------
