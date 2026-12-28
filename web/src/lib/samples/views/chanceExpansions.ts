@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         slider('n', 3, 1, 8, 1),
         { latex: R`X\sim N\left(0,1\right)`, options: hidden },
-        { latex: R`e^X`, options: { color: '#c74440', view: { expand: 'poly', exn: 'n' } } },
+        { latex: R`e^X`, options: { color: '#c74440', view: { expand: 'poly', exn: 3 }, fieldExprs: { 'view.exn': 'n' } } },
       ],
     },
     {

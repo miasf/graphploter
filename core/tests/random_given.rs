@@ -364,7 +364,9 @@ fn claims_with_letters() {
     value(&with, "G_(X)(2)", 9.8);
     assert!(read(&with, with[1]).contains("等しい"));
     // 標本からの平均とは比べない（正しい式を「偽」と言わない）
-    refused(&["X∼N(0,1)"], "M_(X)(t)=e^(t^(2)/2)", "決められません");
+    refused(&["X∼ {Weibull} (2,1)"], "M_(X)(t)=e^(t)", "決められません");
+    // 式で書ける分布（random/generating.rs）は、比べて答える
+    judged("X∼N(0,1)", &[("M_(X)(t)=e^(t^(2)/2)", true), ("M_(X)(t)=e^(t^(2))", false)]);
     // 分布関数の定義の積分
     told(&[LINE], "F_(X)(x)= @int(t,-∞,x)(f_(X)(t))", "同じ値です");
     refused(&[LINE], "F_(X)(x)= @int(t,0,x)(t f_(X)(t))", "食い違っています");

@@ -205,7 +205,7 @@ fn three_way_dependence_of_the_exclusive_or() {
     // 2 つずつは独立、3 つでは独立でない
     told(&with, "X⟂Z", &["独立"]);
     let s = scene(&with, "X⟂Y⟂Z");
-    assert!(format!("{}{}", s.kind, s.notes.join("")).contains("独立でない"), "{} {:?}", s.kind, s.notes);
+    assert!(format!("{}{}", s.kind, s.notes.join("")).contains("独立ではありません"), "{} {:?}", s.kind, s.notes);
     // ±1 の値では Z = XY、E[XYZ] = 1、κ = 1
     let signs = [SIGNS, "Z=XY"];
     value(&signs, "E[XYZ]", 1.0);
@@ -297,6 +297,11 @@ fn main_effects_and_interactions() {
     // 関数・名前を付けた量・さいころでも
     told(&["%expand=effects", unit, "f(x,y)=xy"], "f(X,Y)", &["42.86 %"]);
     told(&["%expand=effects", unit, "Z=XY"], "Z", &["42.86 %"]);
+    // 折れ目のある |X − Y|（[−1,1]²。平均 2/3・分散 2/9）: 合わない桁は書かない。主効果は 1/10 ずつ
+    told(&["%expand=effects", "X,Y∼U(-1,1)"], " abs(X-Y)", &["平均 f₀ = 0.666667", "主効果 X 約 10 %", "ずれます"]);
+    // 2 つの入力の順を替えた軸・スライダーの中心
+    told(&["%expand=effects", "%exaxes=2,1", unit], "XY", &["横が Y、縦が X"]);
+    told(&["%expand=effects", "$a=1", "X,Y∼U(-1,1)"], "(X+a)(Y+a)", &["主効果 X 42.86 %"]);
     told(&["%expand=effects", "A,B∼(1,2,3)"], "AB", &["平均 f₀ = 4"]);
     // 教科書の定義の式のままの行と同じ数
     value(&[unit], "(({Var} (E[XY∣X]))/({Var} (XY)))", 3.0 / 7.0);
@@ -322,7 +327,7 @@ fn three_inputs_match_the_known_shares() {
 
 #[test]
 fn dependent_inputs_are_refused() {
-    refused(&["%expand=effects", "(X,Y)∼N((0,0), ⟦1,0.5;0.5,1⟧ )"], "XY", "独立でない（共分散 0.5）");
+    refused(&["%expand=effects", "(X,Y)∼N((0,0), ⟦1,0.5;0.5,1⟧ )"], "XY", "独立でないので（共分散 0.5）");
     refused(&["%expand=effects", "X∼U(0,1)", "Y=2X"], "X+Y", "独立でない");
     refused(&["%expand=effects", "f_(X,Y)(x,y)=x+y,0<=x<=1,0<=y<=1"], "XY", "独立だと確かめられません");
     refused(&["%expand=effects", "X∼U(0,1)"], "X^(2)", "2 つ以上の量");
@@ -343,6 +348,10 @@ fn the_four_stages_share_the_same_colors() {
     let width = |s: &Scene| s.cell_style.range.map(|r| r.1 - r.0).unwrap();
     assert!(data(&whole).iter().zip(data(&sum)).zip(data(&rest)).all(|((w, s), r)| (w - s - r).abs() < 1e-6));
     assert!((width(&whole) - width(&rest)).abs() < 1e-12 && whole.cell_style.range == sum.cell_style.range);
+    // 3D では面（高さが値）
+    let (s, k) = sheet(&["%expand=effects", laws[0]], "XY");
+    let top = s.solid().scene(k);
+    assert!(top.cells.is_none() && top.fills[0].grid == Some([48, 48]) && top.fills[0].points.len() == 3 * 48 * 48);
     // 全部の項を足せば元の式、差は 0（点で見た値と書く）
     told(&["%expand=effects", "%exn=4", laws[0]], "XY", &["差の最大は 0", "上限ではありません"]);
 }
@@ -482,7 +491,7 @@ fn tables_that_are_not_probabilities_are_refused_as_written() {
 fn transitions_that_change_with_time() {
     // P_t の 1 行目は (1 − 1/(t+2), 1/(t+2))、2 行目は (0, 1): 1 に残る確率は 1/2·2/3·3/4 = 1/4
     let defs = ["%chain=true", "%mcn=3", "P_(t)= ⟦1-((1)/(t+2)),((1)/(t+2));0,1⟧", "p_0=(1,0)"];
-    let s = told(&defs, "p_(t+1)=p_(t)P_(t)", &["p_3 = (1/4, 3/4)", "時刻ごとに違います"]);
+    let s = told(&defs, "p_(t+1)=p_(t)P_(t)", &["p_3 = (0.25, 0.75)", "時刻ごとに違います"]);
     let ys: Vec<f64> = s.graphs[0].series[0].ys.clone();
     assert!(ys.iter().zip([1.0, 0.5, 1.0 / 3.0, 0.25]).all(|(a, b)| (a - b).abs() < 1e-14), "{ys:?}");
     // いつも同じ行列・名前と番号の文字を変えて

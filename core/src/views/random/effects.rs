@@ -291,15 +291,13 @@ pub(super) fn row(row: &Row, e: &Expr, written: &Expr) -> Result<Scene, String> 
             _ => format!("{about}{}", short(v)),
         };
         let mean = own(Statistic::Mean, if parts.mean.abs() <= 1e-13 * whole.sqrt() { 0.0 } else { parts.mean });
-        s.note(format!("平均 f₀ = {mean}、分散 {}。分散の割合: {}", own(Statistic::Var, whole), shown.join("、")));
+        let rough = if about.is_empty() { String::new() } else { format!("（折れ目のある式などで、格子の点を {coarse} 個ずつから {fine} 個ずつに増やすと、割合が {} ずれます）", percent(gap / whole, 0.0)) };
+        s.note(format!("平均 f₀ = {mean}、分散 {}。分散の割合: {}{rough}", own(Statistic::Var, whole), shown.join("、")));
         if d > 2 {
             let zero: Vec<String> = parts.masks.iter().zip(&parts.shares).skip(1).filter(|p| *p.1 <= 1e-9 * whole).map(|p| label(*p.0)).collect();
-            if !zero.is_empty() && zero.len() <= 12 {
-                s.note(format!("割合が 0（丸めの範囲で）の項: {}", zero.join("、")));
-            }
-        }
-        if !about.is_empty() {
-            s.note(format!("格子の点を {coarse} 個ずつから {fine} 個ずつに増やしたときのずれは、分散の {}（折れ目のある式など）", percent(gap / whole, 0.0)));
+            // スライダーで 0 になったり戻ったりしても、行の数は変えない
+            let more = if zero.len() > 12 { format!(" など {} 個", zero.len()) } else { String::new() };
+            s.note(format!("割合が 0（丸めの範囲で）の項: {}{more}", if zero.is_empty() { "なし".into() } else { zero[..zero.len().min(12)].join("、") }));
         }
         if let Ok(Reached::Value(v, _)) = reached(e, None, Statistic::Var, row.params) {
             if (v - whole).abs() > 1e-6 * v.max(whole) && about.is_empty() {
@@ -373,7 +371,7 @@ pub(super) fn row(row: &Row, e: &Expr, written: &Expr) -> Result<Scene, String> 
         }
     }
     let full = g[&((1 << d) - 1)].clone();
-    let term = |m: usize| -> Vec<f64> {
+    let term = |g: &BTreeMap<usize, Vec<f64>>, m: usize| -> Vec<f64> {
         let mut out = vec![0.0; full.len()];
         let mut sub = m;
         loop {
@@ -387,19 +385,35 @@ pub(super) fn row(row: &Row, e: &Expr, written: &Expr) -> Result<Scene, String> 
         out
     };
     let sum = || need.iter().fold(vec![0.0; full.len()], |mut s, m| {
-        s.iter_mut().zip(term(*m)).for_each(|(s, v)| *s += v);
+        s.iter_mut().zip(term(&g, *m)).for_each(|(s, v)| *s += v);
         s
     });
     let shown = match asked.stage {
         Stage::Whole => full.clone(),
-        Stage::Term => term(chosen),
+        Stage::Term => term(&g, chosen),
         Stage::Sum => sum(),
         Stage::Rest => full.iter().zip(sum()).map(|(f, s)| f - s).collect(),
     };
-    let (lo, hi) = full.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
+    let wide = |(l, h): (f64, f64), v: &[f64]| v.iter().fold((l, h), |(l, h), v| (l.min(*v), h.max(*v)));
+    let (lo, hi) = wide((f64::INFINITY, f64::NEG_INFINITY), &full);
+    // 途中までの和は元の式の値の外へ出ることがある。入力が少なければ、どの段の和も入る幅にする
+    let mut ends = (lo, hi);
+    if d <= 3 {
+        let coarse = rules(coarse)?;
+        for m in 0..1usize << d {
+            if !g.contains_key(&m) {
+                g.insert(m, conditional(&prog, &coarse, m, (a, &xs), (b, &ys), &still)?);
+            }
+        }
+        let mut so_far = vec![0.0; full.len()];
+        for &m in &parts.masks {
+            so_far.iter_mut().zip(term(&g, m)).for_each(|(s, v)| *s += v);
+            ends = wide(ends, &so_far);
+        }
+    }
     // 項・差は 0 の近くなので、色の幅はそのままで平均の分だけずらす
     let shift = if asked.stage == Stage::Rest || asked.stage == Stage::Term && chosen != 0 { parts.mean } else { 0.0 };
-    let colors = (lo - shift, if hi > lo { hi } else { lo + 1.0 } - shift);
+    let colors = (ends.0 - shift, if ends.1 > ends.0 { ends.1 } else { ends.0 + 1.0 } - shift);
     if row.flat {
         let mut r = Raster::new(RasterKind::Value, [x0, x1, y0, y1], side, side, 1);
         r.data = shown.iter().map(|v| *v as f32).collect();
@@ -418,7 +432,7 @@ pub(super) fn row(row: &Row, e: &Expr, written: &Expr) -> Result<Scene, String> 
         s.note(format!("図の {side} × {side} の点で見た、元の式と {} 項の和の差の最大は {}（点で見た値で、範囲の全部での上限ではありません）", asked.n, short(gap)));
     }
     let others: Vec<String> = (0..d).filter(|i| *i != a && *i != b).map(|i| format!("{} = {}", inputs[i].name, short(inputs[i].rest + inputs[i].slope * still[i]))).collect();
-    s.note(format!("図は横が {}、{}が {}{}。色の幅は、どの段でも元の式と同じ", inputs[a].name, if row.flat { "縦" } else { "奥" }, inputs[b].name, if others.is_empty() { String::new() } else { format!("、ほかの入力は {} に止めた断面", others.join("・")) }));
+    s.note(format!("図は横が {}、{}が {}{}。色は {} から {} まで（幅は、どの段でも同じ）", inputs[a].name, if row.flat { "縦" } else { "奥" }, inputs[b].name, if others.is_empty() { String::new() } else { format!("、ほかの入力は {} に止めた断面", others.join("・")) }, short(colors.0), short(colors.1)));
     if whole > 0.0 {
         s.graphs.push(MiniSeries {
             title: "項の番号ごとの、分散の割合".into(),

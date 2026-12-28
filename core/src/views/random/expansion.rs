@@ -80,12 +80,17 @@ pub(super) fn row(row: &Row) -> Result<Option<Scene>, String> {
     let Some(e) = subject(row)? else {
         return Err("⚙「展開」のこの選び方は、乱数 1 つの宣言 X ∼ … か、量だけの行（X + Y・Z = f(X, Y)）で使えます（⚙ で「しない」に戻せます）".into());
     };
-    match kind {
+    let mut s = match kind {
         "kappa" => generating(row, &e),
         "poly" => orthogonal(row, &e),
         _ => super::effects::row(row, &e.0, &e.1),
+    }?;
+    // 続いた値の量の分布の図には塗りがある。展開の図にも空の塗りを置いて、⚙ の「面の濃さ」の欄を同じ所に残す（選んでも下の欄が動かない）
+    let smooth = super::expect::nodes(&e.0).is_some_and(|n| n.iter().any(|n| super::expect::atoms_of(n).is_none()));
+    if s.fills.is_empty() && smooth && row.draw {
+        s.fill(Layer::new(Role::Faint, &[]));
     }
-    .map(Some)
+    Ok(Some(s))
 }
 
 /// 行の量: 宣言の行なら 1 つ目の名前、量だけの行・`Z = 式` ならその式（展開した式と、展開する前の式）。値の行・曲線の行なら `None`
@@ -230,8 +235,10 @@ fn generating(row: &Row, (e, _): &(Expr, Expr)) -> Result<Scene, String> {
     let (m, _) = mgf(&mut x, e, &xs);
     let whole: Vec<f64> = m.iter().map(|v| if *v > 0.0 && v.is_finite() { v.ln() } else { f64::NAN }).collect();
     let missing = whole.iter().filter(|v| v.is_nan()).count();
-    if missing > 0 {
-        s.note(if missing == whole.len() {
+    {
+        s.note(if missing == 0 {
+            "元の曲線は、見えているどの t にもあります"
+        } else if missing == whole.len() {
             "E[e^(tZ)] は、見えているどの t でも有限にならない（か、求められない）ので、元の曲線はありません"
         } else {
             "曲線の切れている t では、E[e^(tZ)] が有限にならないか、求められません"

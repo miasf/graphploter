@@ -52,6 +52,8 @@
     align-items: center;
     gap: 8px;
     min-height: 32px;
+    /* 長い選び方の字で、⚙ が横にはみ出さないように */
+    min-width: 0;
   }
   .label {
     min-width: 9em;

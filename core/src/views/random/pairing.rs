@@ -173,9 +173,7 @@ pub(super) fn row(row: &Row) -> Result<Option<Scene>, String> {
         });
     }
     let names: Vec<String> = list.iter().enumerate().map(|(j, e)| letter(e, j)).collect();
-    if hidden > 0 {
-        s.note(format!("値が 0 の分け方 {hidden} 通りは省きました"));
-    }
+    s.note(format!("省いた分け方（値が 0）は {hidden} 通り"));
     s.note("線は 2 つの組（κ は共分散）、塗りは 3 つ以上の組、小さい輪は 1 つだけの組（κ は平均）。下の数は、組ごとの κ の積");
     if !row.draw {
         return Ok(Some(s));
@@ -228,9 +226,14 @@ pub(super) fn row(row: &Row) -> Result<Option<Scene>, String> {
         let text = if k == 1.0 { text } else { format!("{}·{text}", word(k)) };
         let text = if v.len() == 1 && k == 1.0 { text } else { format!("{text} = {}", short(*product)) };
         let quiet = if used { Role::Main } else { Role::Faint };
-        s.labels.push(crate::scene::Label { at: row.place(&[c[0], c[1] - 1.75]), text, role: quiet });
+        // 向きのある字（長さの無い矢印の札）: 点の外側と、図の下
+        let mut mark = |p: [f64; 2], d: [f64; 2], text: String| {
+            s.arrows.push(crate::scene::Arrow { role: quiet, tone: 0, from: row.place(&p), to: row.place(&[p[0] + 1e-3 * d[0], p[1] + 1e-3 * d[1]]), tag: text });
+        };
+        mark([c[0], c[1] - 1.45], [0.0, -1.0], text);
         for (i, name) in names.iter().enumerate() {
-            s.labels.push(crate::scene::Label { at: row.place(&at(i, 1.38)), text: name.clone(), role: quiet });
+            let (p, q) = (at(i, 1.05), at(i, 2.05));
+            mark(p, [q[0] - p[0], q[1] - p[1]], name.clone());
         }
     }
     let mut so_far = 0.0;
