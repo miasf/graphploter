@@ -56,6 +56,8 @@ pub(super) fn found(s: &Scan, k: usize, known: &dyn Fn(&str) -> bool) -> Option<
             let (first, next) = group(s, k + 2)?;
             let (u, v, to) = match first.as_slice() {
                 [u, v] if d == "delta" => (u.clone(), v.clone(), next - 1),
+                // DJ[u]h（括弧の無い向き。関数の名前 1 つ）
+                [u] if d == "D" && matches!(s.tok(next), Some(Tok::Var(_))) && !matches!(s.tok(next + 1), Some(Tok::LParen | Tok::Prime | Tok::Caret | Tok::Sub)) => (u.clone(), s.chars(s.start(next), s.end(next)), next),
                 [u] => {
                     let (second, end) = group(s, next)?;
                     let [v] = second.as_slice() else { return None };
@@ -63,7 +65,7 @@ pub(super) fn found(s: &Scan, k: usize, known: &dyn Fn(&str) -> bool) -> Option<
                 }
                 _ => return None,
             };
-            Some(Found { name: name.clone(), at: u, along: Some(v), point: None, from: k, to, form: Form::Direct })
+            Some(Found { name: name.clone(), at: u, along: Some(v), more: Vec::new(), point: None, from: k, to, form: Form::Direct })
         }
         Tok::Op(o) if o == "lim" && s.tok(k + 1) == Some(&Tok::LParen) => {
             let end = s.close(k + 1)?;
@@ -79,7 +81,7 @@ pub(super) fn found(s: &Scan, k: usize, known: &dyn Fn(&str) -> bool) -> Option<
             matches!(s.tok(to + 1), None | Some(Tok::Rel(_) | Tok::Plus | Tok::Minus | Tok::RParen | Tok::Sym('≠'))).then_some(())?;
             let name = moved(s, end + 1, to, &var, known)?;
             let body = s.chars(s.end(end + 1), s.start(to)).trim().to_string();
-            Some(Found { name, at: String::new(), along: Some(String::new()), point: None, from: k, to, form: Form::Limit { var, side, body } })
+            Some(Found { name, at: String::new(), along: Some(String::new()), more: Vec::new(), point: None, from: k, to, form: Form::Limit { var, side, body } })
         }
         Tok::Op(o) if o == "at" && s.tok(k + 1) == Some(&Tok::LParen) => {
             let to = s.close(k + 1)?;
@@ -96,7 +98,7 @@ pub(super) fn found(s: &Scan, k: usize, known: &dyn Fn(&str) -> bool) -> Option<
             (inner.close(open)? + 1 == inner.len_tokens()).then_some(())?;
             let name = moved(&inner, close, inner.len_tokens(), &var, known)?;
             let body = inner.from(close + 1);
-            Some(Found { name, at: String::new(), along: Some(String::new()), point: None, from: k, to, form: Form::Slope { var, body, point: point.clone() } })
+            Some(Found { name, at: String::new(), along: Some(String::new()), more: Vec::new(), point: None, from: k, to, form: Form::Slope { var, body, point: point.clone() } })
         }
         _ => None,
     }
@@ -302,6 +304,21 @@ pub(super) fn both(calc: &Calc, t: &Term) -> Result<Term, String> {
     }
     let one = |s: i32| calc.settle(&slope(&calc.sided(t, STEP, s)?)?);
     agree(calc, one(-1)?, one(1)?)
+}
+
+/// 残りの向きも、1 つずつ微分して 0 を入れる（$D^kJ(u)[h_1,\dots,h_k]$。順を替えても同じ値）
+pub(super) fn slopes<'a>(calc: &Calc, t: &Term, steps: impl Iterator<Item = &'a str>) -> Result<Term, String> {
+    let mut t = t.clone();
+    for e in steps {
+        if calc.bent(&t, e) {
+            return Err("絶対値などの折れ目のある汎関数の、2 階からの微分は計算できません".into());
+        }
+        calc.hold(true);
+        let d = calc.diff(&t, e).and_then(|d| calc.put(&d, e, &Term::zero()));
+        calc.hold(false);
+        t = d?;
+    }
+    Ok(t)
 }
 
 /// 新しい名前に替えた一覧と行

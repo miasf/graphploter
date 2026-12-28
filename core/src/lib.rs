@@ -35,6 +35,8 @@ pub mod convergence;
 mod complex_shadow;
 pub mod accurate;
 pub mod critical;
+pub(crate) mod extrema;
+pub(crate) mod expansion;
 pub mod curvature;
 pub mod geodesic;
 pub mod hyperbolic;

@@ -82,6 +82,7 @@ import ApproachSettings from './ApproachSettings.svelte'
 import HistoriesSettings from './HistoriesSettings.svelte'
 import FibresSettings from './FibresSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
+import TaylorTermsSettings from './TaylorTermsSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -120,6 +121,8 @@ export const PANELS: readonly ViewPanels[] = [
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },
+  // 見せるものを替えると行の種類が変わりうるので、上に
+  { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },

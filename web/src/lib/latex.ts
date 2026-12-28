@@ -1499,6 +1499,9 @@ class Converter {
     if (t === '{') {
       this.seq('}')
       this.i++ // '}'
+    } else if (t === '\\delta') {
+      // B_\delta(0,0) の \delta は、後ろに括弧が続いても文字（デルタ関数 \delta(0,0) ではない）
+      this.out += ' {delta} '
     } else {
       this.token(t)
     }
@@ -3961,6 +3964,13 @@ class Converter {
           return
         }
         // 添字は 1 つか、カンマで並べた複数（\sum_{x,y,z=0}^{n} は x・y・z それぞれ 0〜n の 3 重の和）
+        // 多重指数の和 \sum_{|\alpha|\le N}・\sum_{|\alpha|=k}・\sum_{|\alpha|=0}^{N}（ギリシャ文字だけ。core/src/derivatives/repeated.rs）
+        const multi = name === 'sum' ? lo?.match(/^\s*abs\s*\(\s*(\{(?:alpha|beta|gamma|kappa)\}|mu|nu)\s*\)\s*(<=|<|=)\s*(.+?)\s*$/) : null
+        if (multi && !/[<>=]/.test(multi[3]) && (hi === null || multi[2] === '=')) {
+          const top = multi[2] === '<' ? `(${multi[3]})-1` : multi[3]
+          this.out += ` @multisum(${multi[1]},${multi[2] === '=' ? multi[3] : 0},${hi ?? top}) `
+          return
+        }
         const m = lo?.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*=(.+)$/)
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
@@ -4165,6 +4175,11 @@ class Converter {
           // 下付きの無い \delta は、名前（計画 M13）
           if (name === 'delta' && sup === null) {
             this.out += ' {delta} '
+            return
+          }
+          // 文字 δ のべき \delta^2（近さの条件 x^2+y^2<\delta^2）
+          if (name === 'delta' && sup !== null) {
+            this.out += ` {delta} ^(${sup.trim()}) `
             return
           }
           throw new LatexError(`${t} はまだ使えません（差分なら ${t}_{x} のように変数を下に書いてください）`)
@@ -7829,6 +7844,7 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       special = true
       at++
     } else return null
+    const named = at
     while (toks[at] === '_' || toks[at] === '^' || toks[at] === "'") {
       special = true
       at = toks[at] === "'" ? at + 1 : group(at + 1)
@@ -7839,6 +7855,11 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       const inner = (image?.inner ?? []).filter((x) => !SPACES.has(x)).join('')
       const setLike = /^([A-Z](_(\w|\{\w+\}))?|\\mathbb(\{[RQZN]\}|[RQZN]))$/.test(inner) || /^(\\left)?\\(\{|lbrace).*\\(\}|rbrace)$/.test(inner) || /^(\\left)?(\[|\\lbrack)[^=<>]*,[^=<>]*(\)|\]|\\rbrack)$/.test(inner)
       if (image && setLike && skip(image.next) < toks.length && !['O', 'M', '\\Omega'].includes(t)) at = image.next
+    }
+    // 中心を書いた球 B_\delta(a)・B_{\varepsilon}(0,0) は、括弧まで（関係のある文の括弧は、量化の中身）
+    if (/^[BU]$/.test(t) && /^_\{?\\(?:delta|varepsilon|epsilon|rho|eta)\}?$/.test(toks.slice(named, at).join(''))) {
+      const center = bracketSpan(toks, skip(at), ['('])
+      if (center && !isStatement(center.inner) && skip(center.next) < toks.length) at = center.next
     }
     // 行列の全体 M_2(\mathbb R)・M_{2,3}(\mathbb R)（文書 35 の DT2）
     const reals = t === 'M' && toks[at - 1] !== 'M' ? bracketSpan(toks, skip(at), ['(']) : null

@@ -254,6 +254,16 @@ pub(crate) fn term_of(e: &crate::parser::Expr, params: &Params) -> Option<Term> 
     .0
 }
 
+/// [`term_of`] で、`letters` は決めていない実数の文字のまま
+pub(crate) fn term_in(e: &crate::parser::Expr, params: &Params, letters: &[String]) -> Option<Term> {
+    let defs = crate::expand::current_defs();
+    with_work_limit(DEFAULT_WORK / 5, || {
+        let t = convert::Converter::new(&defs, params).with_letters(letters, &[], e).ok()?;
+        (!exhausted()).then_some(t)
+    })
+    .0
+}
+
 /// [`convert_source`] の式と、入力に小数があったか
 pub fn evaluate_term(source: &str, params: &Params) -> Result<(Term, bool), Stop> {
     convert_source(source, params).0.map(|c| (c.term, c.decimal))

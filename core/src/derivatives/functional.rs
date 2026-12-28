@@ -121,6 +121,8 @@ struct Found {
     at: String,
     /// 向き（無ければ汎関数微分 $\delta J/\delta u$）
     along: Option<String>,
+    /// 2 階からの、残りの向き
+    more: Vec<String>,
     /// $\frac{\delta J}{\delta u}(x)$ の点
     point: Option<String>,
     from: usize,
@@ -141,9 +143,10 @@ enum Form {
 
 fn found(s: &Scan, k: usize) -> Option<Found> {
     // DJ(u)[h]
-    if let Some((1, name, args, dirs, to)) = super::direction::applied(s, k) {
-        let ([u], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
-        return Some(Found { name, at: u.clone(), along: Some(h.clone()), point: None, from: k, to, form: Form::Direct });
+    if let Some((order, name, args, dirs, to)) = super::direction::applied(s, k) {
+        let ([u], [h, more @ ..]) = (args.as_slice(), dirs.as_slice()) else { return None };
+        (dirs.len() == order).then_some(())?;
+        return Some(Found { name, at: u.clone(), along: Some(h.clone()), more: more.to_vec(), point: None, from: k, to, form: Form::Direct });
     }
     let delta = |k: usize| matches!(s.tok(k), Some(Tok::Var(d)) if d == "delta");
     // δJ(u)[h]
@@ -152,7 +155,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
         let end = s.close(k + 2)?;
         let (dirs, to) = slots(s, end + 1)?;
         let [h] = dirs.as_slice() else { return None };
-        return Some(Found { name: name.clone(), at: s.arguments(k + 2, end).join(","), along: Some(h.clone()), point: None, from: k, to, form: Form::Direct });
+        return Some(Found { name: name.clone(), at: s.arguments(k + 2, end).join(","), along: Some(h.clone()), more: Vec::new(), point: None, from: k, to, form: Form::Direct });
     }
     // ((δJ)/(δu))・((δJ(u))/(δu))・((δJ)/(δu(x)))
     if s.tok(k) != Some(&Tok::LParen) || s.tok(k + 1) != Some(&Tok::LParen) || !delta(k + 2) {
@@ -171,7 +174,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
         point = Some(s.arguments(end + 1, e).join(","));
         to = e;
     }
-    Some(Found { name: name.clone(), at: u.clone(), along: None, point, from: k, to, form: Form::Direct })
+    Some(Found { name: name.clone(), at: u.clone(), along: None, more: Vec::new(), point, from: k, to, form: Form::Direct })
 }
 
 /// 印 1 つ: 文の中の場所と、計算した値を入れる名前
@@ -209,6 +212,7 @@ fn with(line: &str, sheet: &Sheet, notes: &mut Vec<String>, early: bool) -> Read
     }
     match spots.iter().filter(|f| plane::functional(sheet, &f.name).is_some()).count() {
         0 => {}
+        n if n == spots.len() && spots.iter().any(|f| !f.more.is_empty()) => return Err("2 変数の汎関数の、2 階からの微分は計算できません".into()),
         n if n == spots.len() => return plane::read(line, &s, &spots, sheet, notes),
         _ => return Err("1 変数の汎関数と 2 変数の汎関数を、1 つの行には混ぜられません".into()),
     }
@@ -219,7 +223,7 @@ fn with(line: &str, sheet: &Sheet, notes: &mut Vec<String>, early: bool) -> Read
         if f.form != Form::Direct {
             continue;
         }
-        for n in std::iter::once(&f.at).chain(&f.along) {
+        for n in std::iter::once(&f.at).chain(&f.along).chain(&f.more) {
             let one = Scan::new(n).filter(|s| s.len_tokens() == 1).and_then(|s| if let Some(Tok::Var(v)) = s.tok(0) { Some(v.clone()) } else { None });
             let Some(v) = one else { return Err(format!("{n} の所には、関数の名前を 1 つ書いてください（h(x) = … と決めて、[h] の形で）")) };
             match function(sheet, &v) {
@@ -448,16 +452,18 @@ fn variation(f: &Found, h: &str, sheet: &Sheet, calc: &Calc) -> Result<Term, Str
     names.push(u.clone());
     let body = crate::parser::parse_with(&right, &names).map_err(|e| e.to_string())?;
     // u の所に u + εh
+    let steps: Vec<(String, &str)> = std::iter::once((STEP.to_string(), h)).chain(f.more.iter().enumerate().map(|(j, h)| (format!("{STEP}{j}"), h.as_str()))).collect();
     let moved = |k: u8, x: Expr| {
         let one = |n: &str| Expr::Apply { name: n.into(), primes: k, args: vec![x.clone()] };
-        Expr::Bin(BinOp::Add, Box::new(one(&f.at)), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(STEP.into())), Box::new(one(h)))))
+        // u + εh（2 階からは u + ε₁h₁ + ε₂h₂ + …）
+        steps.iter().fold(one(&f.at), |sum, (e, h)| Expr::Bin(BinOp::Add, Box::new(sum), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(e.clone())), Box::new(one(h))))))
     };
     let body = dressed(&body, &u, None, &moved);
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
         calc.hold(true);
         let r = calc.term(&body, &[]);
         calc.hold(false);
-        limits::both(calc, &r?)
+        if f.more.is_empty() { limits::both(calc, &r?) } else { limits::slopes(calc, &r?, steps.iter().map(|s| s.0.as_str())) }
     }).0
 }
 
