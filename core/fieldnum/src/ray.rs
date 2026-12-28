@@ -273,13 +273,20 @@ pub fn profile(line: &Line, s0: f64, s1: f64) -> Profile {
     }
 
     let (mut plus, mut minus, mut error) = (Part::default(), Part::default(), stray);
+    let mut lost = [0.0f64; 2]; // 足すときに落ちた分（区間が何百あっても、丸めが積もらない）
     for p in &done {
         let (k, e, abs, m) = p.sums();
-        error += e + 4.0 * f64::EPSILON * abs;
-        let part = if k >= 0.0 { &mut plus } else { &mut minus };
-        part.mass += k.abs();
+        // 丸め: 重み・値・15 個の和（16 ε∫|f|）と、点の位置の丸め（ε|s| だけずれた所の値を読む分 = ε|s|・値の動いた量）
+        let moved: f64 = p.v.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+        error += e + 16.0 * f64::EPSILON * abs + f64::EPSILON * p.a.abs().max(p.b.abs()) * moved;
+        let (part, lost) = if k >= 0.0 { (&mut plus, &mut lost[0]) } else { (&mut minus, &mut lost[1]) };
+        let sum = part.mass + k.abs();
+        *lost += if part.mass >= k.abs() { (part.mass - sum) + k.abs() } else { (k.abs() - sum) + part.mass };
+        part.mass = sum;
         part.moment += if k >= 0.0 { m } else { -m };
     }
+    plus.mass += lost[0];
+    minus.mass += lost[1];
 
     // 分けきれなかった点の両側で、値がどう大きくなるか
     let (mut trouble, mut unbounded) = ("", false);
