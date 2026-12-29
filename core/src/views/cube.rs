@@ -66,8 +66,14 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
 
 /// 名前か式の、0・1 の関数の表。x, y, z, … の式 $x\land y$ なら、座標の関数（いちばん後ろの座標までの全部の変数）
 fn function(x: &mut Expander, e: &Expr) -> Result<Table, String> {
+    let (name, vars, body) = function_body(x, e)?;
+    table::tabulate(&name, vars, &body, x.params)
+}
+
+/// [`function`] の、画面に出す名前・変数・引数を `#0, #1, …` にした本体（4 つの展開の図も使う）
+pub(super) fn function_body(x: &mut Expander, e: &Expr) -> Result<(String, Vec<String>, Expr), String> {
     if matches!(e, Expr::Var(_)) {
-        return table::of(x, e);
+        return table::body_of(x, e);
     }
     match x.val(e)? {
         Val::S(body) if !matches!(body, Expr::Tuple(_)) => {
@@ -80,16 +86,23 @@ fn function(x: &mut Expander, e: &Expr) -> Result<Table, String> {
             };
             // D_y f のように、書いた変数が消えても、f の変数の数のまま
             let n = change::arity(x, e).unwrap_or(0).max(last + 1);
-            over("この式", (0..n).map(crate::equation::coord_name).collect(), &body, x.params)
+            let vars: Vec<String> = (0..n).map(crate::equation::coord_name).collect();
+            let body = in_arguments(&vars, &body);
+            Ok(("この式".into(), vars, body))
         }
-        _ => table::of(x, e),
+        _ => table::body_of(x, e),
     }
 }
 
 /// 変数 `vars` の式の表
 fn over(name: &str, vars: Vec<String>, body: &Expr, params: &crate::eval::Params) -> Result<Table, String> {
-    let body = body.substitute(&|v| vars.iter().position(|c| c == v).map(|k| Expr::Var(arg_name(k))));
+    let body = in_arguments(&vars, body);
     table::tabulate(name, vars, &body, params)
+}
+
+/// 変数 `vars` を、引数 `#0, #1, …` に
+fn in_arguments(vars: &[String], body: &Expr) -> Expr {
+    body.substitute(&|v| vars.iter().position(|c| c == v).map(|k| Expr::Var(arg_name(k))))
 }
 
 /// 代数標準形の文 `x ⊕ z ⊕ xy`（決定図の札も使う）

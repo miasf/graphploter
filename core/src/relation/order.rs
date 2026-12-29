@@ -365,6 +365,12 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
             }
             None => {}
         }
+        // ∃ と素数の条件の自然数の集合の最小は、1 から順に調べて（検算 qa9）
+        if up == *flip {
+            if let Some(v) = crate::judge::whole_points::least(s, params) {
+                return finite_extent(&[vec![v]], order, params, up);
+            }
+        }
     }
     // 条件で絞った有限集合 {z ∈ D ∣ …} も、要素を並べて全部調べる（文書 32 の BA1。前は端の探索が要素を見落とした）
     let listed = super::enumerate(&open_points(s, 0), params).or_else(|| crate::value_logic::finite::listed(s, params));

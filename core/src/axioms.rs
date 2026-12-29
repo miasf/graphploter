@@ -128,7 +128,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if let Some((name, takes, gives)) = &declared[k] {
             // 式の行がある f:ℝ→ℝ は、値の入る所・単射・全射を調べる行（views/mappings.rs。文書 42 の ST3）
             if matches!((takes.as_slice(), gives), ([Shape::Num], Shape::Num)) && sheet.is_defined(name) && !answers.iter().any(|a| a.name == *name) {
-                return Ok(None);
+                // 一覧には、集合の間の宣言 f:X→Y と同じ形で残す（「f は全射」の始域と終域）
+                return Ok((!row).then(|| format!("{name}:ℝ→ℝ")));
             }
             return Ok(row.then(|| remember(line, declaration(&sheet, &answers, name, takes, *gives))));
         }

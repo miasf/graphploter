@@ -30,9 +30,11 @@ pub(crate) enum What {
     Power = 5,
     /// $S_b$ の置換 σ を、残りの番号を動かさない $S_n$ の置換と見る
     Extend = 6,
+    /// 巡回の書き方の置換の値 σ(b): 書いていない番号（$n$ を超える番号も）は動かない
+    Free = 7,
 }
 
-const ALL: [What; 7] = [What::At, What::Sign, What::Compose, What::Inverse, What::Inversions, What::Power, What::Extend];
+const ALL: [What; 8] = [What::At, What::Sign, What::Compose, What::Inverse, What::Inversions, What::Power, What::Extend, What::Free];
 
 /// 計算エンジンの文での名前（`@` を付けて書く）
 pub(crate) const NAME: &str = "permute";
@@ -144,6 +146,10 @@ pub(crate) fn value(args: &[f64]) -> Option<f64> {
     let p = unrank(if *what == What::Extend { small(b)? } else { n }, a)?;
     Some(match what {
         What::At => p[small(b)?.checked_sub(1)?] as f64,
+        What::Free => match usize::try_from(b).ok().filter(|b| *b >= 1)? {
+            b if b <= n => p[b - 1] as f64,
+            b => b as f64,
+        },
         What::Sign => if inversions(&p) % 2 == 0 { 1.0 } else { -1.0 },
         What::Inversions => inversions(&p) as f64,
         What::Compose => rank(&compose(&p, &unrank(n, u64::try_from(b).ok()?)?))? as f64,

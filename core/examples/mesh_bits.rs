@@ -1,7 +1,7 @@
 //! メッシュを作る所を直しても、出る数が 1 ビットも変わらないことの確かめ（`docs/perf/mesh-build.md`）。
 //!
 //! ```text
-//! cargo run --profile fasttest --example mesh_bits -- 出力.tsv [並べる数]     … 自分の行（mesh_bits.txt）を全部描く。変更の前と後で diff する
+//! cargo run --profile fasttest --example mesh_bits -- 出力.tsv [並べる数]     … 自分の行（mesh_bits.txt と、式の計算向けの eval_bits.txt）を全部描く。変更の前と後で diff する
 //! cargo run --profile fasttest --example mesh_bits -- --time '行' [回数]       … 1 行を何回か描いて、かかった時間の最小（ミリ秒）
 //! ```
 //!
@@ -20,7 +20,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-const ROWS: &str = include_str!("mesh_bits.txt");
+const ROWS: &str = concat!(include_str!("mesh_bits.txt"), include_str!("eval_bits.txt"));
 
 fn numbers(s: &str) -> Vec<f64> {
     s.split(',').map(|v| v.trim().parse().unwrap_or_else(|_| panic!("数: {s}"))).collect()

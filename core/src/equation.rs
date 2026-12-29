@@ -185,6 +185,16 @@ impl Space {
         self.axes.map(|a| self.view_row(a, &m))
     }
 
+    /// 点 p（足りない成分は 0）を、画面の横・奥・縦の座標に移す（[`Space::view_rows`] の 1 次式の値。係数 0 の成分は、∞ でも掛けない）。
+    /// 回転していなければ、行を作らずに成分を取る（1 点ごとに呼ぶ所が多く、行の配列を作るほうが重かった）
+    pub(crate) fn place(&self, p: &[f64]) -> [f64; 3] {
+        if self.is_unturned() {
+            // 0 + (0 + … + p_a + … + 0) と同じビット（−0 は +0 になる）
+            return self.axes.map(|a| if a < self.dims { 0.0 + p.get(a).copied().unwrap_or(0.0) } else { 0.0 });
+        }
+        self.view_rows().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>())
+    }
+
     /// 断面（文書 16 の AC4）の隠れた座標: 次元 4 なら、表示していない 1 つの座標の番号と、回した後のその座標 q_w の 1 次式
     /// （[`Space::view_rows`] と同じ式）。ほかの次元では None
     pub(crate) fn hidden_row(&self) -> Option<(usize, crate::mesh::ViewRow)> {
@@ -232,6 +242,18 @@ impl Space {
             region: crate::clip_region::placed(|k| self.view_row(k, &m), rn, self.dims),
             ..Default::default()
         }
+    }
+
+    /// 見る向き（行の回転と、世界の回転）の行列。平行移動・透視は入れない。軸が多くて全部の行の無い世界（[`crate::many_axes`]）では None
+    pub(crate) fn turn(&self) -> Option<Vec<Vec<f64>>> {
+        if self.dims > crate::many_axes::DENSE {
+            return None;
+        }
+        let m = self.rotation_matrix();
+        let own: Vec<Vec<f64>> = (0..self.dims).map(|k| self.view_row(k, &m).1).collect();
+        let world = WORLD.with(|w| w.borrow().as_ref().map(|w| w.turn.clone()));
+        let Some(w) = world else { return Some(own) };
+        Some((0..self.dims).map(|a| (0..self.dims).map(|j| (0..self.dims).map(|k| w.get(a).and_then(|r| r.get(k)).copied().unwrap_or(f64::from(u8::from(a == k))) * own[k][j]).sum()).collect()).collect())
     }
 
     /// [`World`] から見る射影: 行の回転 → 世界の回転 → 奥行き 1 つの透視（中心は原点）
@@ -340,9 +362,14 @@ impl Space {
         out
     }
 
+    /// 回転していないか（[`Space::rotation_matrix`] が None）
+    fn is_unturned(&self) -> bool {
+        self.shade.is_none() && self.rotation.iter().all(|&a| a == 0.0)
+    }
+
     /// 回転していれば、回転行列 R（n × n）。回転していなければ None
     pub fn rotation_matrix(&self) -> Option<Vec<Vec<f64>>> {
-        if self.shade.is_none() && self.rotation.iter().all(|&a| a == 0.0) {
+        if self.is_unturned() {
             return None;
         }
         let n = rot_dims(self.dims);
@@ -1108,6 +1135,10 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
         None => drawn,
     };
     crate::expand::mark_def_line(&name, drawn);
+    // 番号の式 P_n(x)=… があるときの P_2(x)=…: 番号の式と同じか
+    if let Some(note) = crate::textbook::family_claims::member_note(source, params) {
+        crate::expand::add_note(&note);
+    }
     let call = |args: Vec<&str>| Expr::Apply { name: name.clone(), primes: 0, args: args.into_iter().map(|a| Expr::Var(a.into())).collect() };
     let one = |e: Expr| crate::parser::Chain { exprs: vec![e], rels: vec![], pos: vec![0] };
     let eq = |l: Expr, r: Expr| crate::parser::Chain { exprs: vec![l, r], rels: vec![Rel::Eq], pos: vec![0, 0] };
@@ -1423,13 +1454,15 @@ fn compile_undeclared(source: &str, params: &Params, space: &Space) -> Result<Pl
     let again = crate::views::matrix_rows::restated(source, params);
     let read = again.as_deref().unwrap_or(source);
     let go = |text: &str| crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(text, params, space)));
-    crate::numbered::declared(read, params, space, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space)).inspect(|_| {
+    let old = crate::numbered::declared(read, params, space, &go).unwrap_or_else(|| go(read)).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).or_else(|e| crate::views::matrix_claims::settle(source, params, e)).or_else(|e| crate::numbered::settle(source, params, space, e, &go)).or_else(|e| crate::declare::sliced(source, e, space));
+    crate::high_rows::settle(source, params, old, &go).inspect(|_| {
         crate::textbook::explain(source);
         crate::relation::closure::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
         crate::rings::explain(source, params);
         crate::groups::explain(params);
+        crate::views::quotient::sheet::explain(params);
         crate::views::operators::explain(params);
         crate::views::function_spaces::explain(params);
         crate::exterior::explain(source);
@@ -1627,7 +1660,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
             Ok(plot)
         }
     };
-    crate::limits_state::row::settle(source, params, row())
+    // どの道も終わってから（途中で偽にすると、$z$ を実数と読む道が、続けて別の答えを出す）
+    missing_limit(source, crate::limits_state::row::settle(source, params, row()))
 }
 
 /// 負の番号の係数の行 `c_{-1} = 2`（ローラン級数の係数）: $c_1=2$ と同じスライダーの行
@@ -1689,6 +1723,15 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
         }
         Err(e) if e.starts_with("ここに値が必要") => Err(crate::numbered::unsettled(source, params).unwrap_or(e)),
+        // 逆像の上の和の定義 w(u, v) = Σ_{F(x,y)=(u,v)} … は、点 w(3, 4) の値には使える
+        Err(e) if e.contains(crate::discrete::real_index::OUTSIDE) => match crate::claim::waiting_definition(source) {
+            Some(name) => {
+                crate::expand::mark_def_line(&name, None);
+                crate::expand::set_kind(format!("{name} の定義（引数に数を入れると値が決まります）"));
+                Ok(Plot::Multi(Vec::new()))
+            }
+            None => Err(e),
+        },
         // 個数の定義の行 c(n) = |{k ∈ ℕ ∣ k² ≤ n}| は、曲線には描けなくても、c(20) の値には使える
         Err(e) if COUNT_NEEDS_VALUE.iter().any(|w| e.contains(w)) => match crate::claim::counting_definition(source) {
             Some(name) => {
@@ -1714,6 +1757,53 @@ fn note_statement(source: &str, params: &Params) {
     if let Ok(f) = crate::parser::parse_formula(source, &crate::expand::names()) {
         crate::expand::note_reached(&f, params);
     }
+}
+
+/// 勾配・偏微分・極限の値の主張を「かつ」でつないだ行 $f(0,0)=0\land\nabla f(0,0)=(0,0)$（特異点の定義）: 1 つずつの真偽から答える。
+/// 1 つでも真偽の決まらない所（座標の式など）があれば None（今までの道で）
+fn joined_claims(source: &str, params: &Params, space: &Space) -> Option<Plot> {
+    if !source.contains('∧') || !source.contains('@') || source.contains(['∨', '¬', '⇒', '⇔', '⊕']) || ["@forall", "@exists", "@unique"].iter().any(|q| source.contains(q)) {
+        return None;
+    }
+    let parts = crate::views::set_of_sets::split(source, |c| c == '∧');
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut wrong = None;
+    for (k, part) in parts.into_iter().enumerate() {
+        let part = part.trim();
+        let kind = crate::expand::isolated(|| {
+            let plot = compile_undeclared(part, params, space).ok()?;
+            Some(crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()))
+        })?;
+        if kind.starts_with("成り立たない（偽）") {
+            wrong = wrong.or(Some(k + 1));
+        } else if !kind.starts_with("成り立つ（真）") {
+            return None;
+        }
+    }
+    crate::expand::set_kind(match wrong {
+        Some(k) => format!("成り立たない（偽）。{k} つ目の式が成り立ちません"),
+        None => "成り立つ（真）".into(),
+    });
+    Some(Plot::Multi(Vec::new()))
+}
+
+/// 「極限 = 値」と書いた主張で、極限が存在しないと分かったときは、誤りでなく偽（1 変数の極限と同じ答え方）
+fn missing_limit(source: &str, out: Result<Plot, String>) -> Result<Plot, String> {
+    let why = match &out {
+        Err(e) if e.starts_with("極限は存在しません") => e.strip_prefix("極限は存在しません").unwrap_or("").to_string(),
+        _ => return out,
+    };
+    let sides = crate::views::set_of_sets::split(source, |c| c == '=');
+    let limit = |s: &str| ["@lim(", "@mlim("].iter().any(|h| s.trim_start().starts_with(h));
+    // z = lim … はグラフの行、L = lim … は名前を決める行で、主張ではない
+    let named = |s: &str| crate::generic::Scan::new(s).is_some_and(|s| s.len_tokens() == 1 && !s.names().is_empty());
+    if sides.len() != 2 || sides.iter().any(|s| named(s)) || !(limit(sides[0]) || limit(sides[1])) || source.contains(['≠', '∧', '∨', '⇒', '⇔', '¬']) {
+        return out;
+    }
+    crate::expand::set_kind(format!("成り立たない（偽）: 極限は存在しません{why}"));
+    Ok(Plot::Multi(Vec::new()))
 }
 
 fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
@@ -1806,7 +1896,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if let Some(p) = crate::judge::joined_row(source, params) {
+    if let Some(p) = crate::judge::joined_row(source, params).or_else(|| joined_claims(source, params, space).map(Ok)) {
         return p;
     }
     if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) && !set_value_row(source) && !crate::views::measure::value_row(source) {
@@ -2094,7 +2184,16 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     // 数論の関数は、証明された定理の主な項に（遠くの点での個数の数え上げを何度もしない。文書 36 の RG9）
     let main = crate::views::landau::theorems::main_part(var, args, body, params);
     match crate::expand::limit_line(op, var, args, main.as_ref().unwrap_or(body), params)? {
-        crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
+        crate::expand::LimitLine::Panel(graph, mut report) => {
+            // 切り捨てをそばの値に替えた中身は、左右の極限にだけ使う。図の曲線と f(a) は、書いた中身のまま
+            let written = main.as_ref().filter(|_| crate::limit::steps::has_steps(body, var, params)).map(|_| crate::expand::limit_line(op, var, args, body, params));
+            if let Some(Ok(crate::expand::LimitLine::Panel(graph, own))) = written {
+                report.defined = own.defined;
+                report.lesson = own.lesson;
+                return Ok(Some(Plot::Limit { graph, report }));
+            }
+            Ok(Some(Plot::Limit { graph, report }))
+        }
         crate::expand::LimitLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::LimitLine::Pointwise(names) => {
             // 表示中の座標のうち、横の座標だけを使うか（表示していない座標・外の極限の変数などは数えない）
@@ -2255,9 +2354,9 @@ fn critical_line(source: &str, params: &Params, space: &Space) -> Result<Option<
         let xs: Vec<String> = c.point.iter().map(|v| crate::critical::num_text(*v)).collect();
         if xs.len() == 1 { format!("{} = {}", vars[0], xs[0]) } else { format!("({})", xs.join(", ")) }
     };
-    // 判定できない点がたくさんあれば、停留点は孤立していない（(x − y)² の直線・sin x sin y sin z の座標軸など）
-    let degenerate = found.points.iter().filter(|c| c.class == crate::critical::Class::Degenerate).count();
-    let spread = if degenerate >= 5 && !found.more { "。判定できない点が多いので、線・面に沿って続いている可能性" } else { "" };
+    // 2 次の項で決まらない点がたくさんあれば（高い次数の項で種類が決まった点も）、停留点は孤立していない（(x − y)² の直線・sin x sin y sin z の座標軸など）
+    let degenerate = found.points.iter().filter(|c| c.class == crate::critical::Class::Degenerate || c.reason.starts_with("det H = 0")).count();
+    let spread = if degenerate >= 5 && !found.more { "。2 次の項で決まらない点が多いので、線・面に沿って続いている可能性" } else { "" };
     let mut parts = vec![format!(
         "停留点 ∇f = 0（{} の範囲で {} 個{}{spread}。種のマスより狭く固まった点は見落とすことがある）",
         boxes.iter().zip(&vars).map(|((lo, hi), v)| format!("{} ≤ {v} ≤ {}", crate::critical::num_text(*lo), crate::critical::num_text(*hi))).collect::<Vec<_>>().join(", "),

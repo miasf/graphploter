@@ -829,7 +829,8 @@ impl Judge<'_> {
             return Ok(Answer::Unsure("複素数を動く ∃・∀ の条件を、実部と虚部の式に直せません".into()));
         }
         // 四則だけの実数の条件は、先に分数のまま消す（前は ∃s (s < 1−2y ∧ s > y) の y = 1/3 で、端を小数で比べて「ある」と答えた。検算 qa6）
-        if plain_reals(f) {
+        // 整数が数を割り切る条件の文は、調べる整数が有限個（{k ∈ {1,…,n} ∣ ∀d∈ℕ (d∣k ∧ d∣n ⇒ d=1)}。検算 qa9）
+        if plain_reals(f) || crate::judge::whole_points::divides(f) {
             if let Some(b) = crate::judge::truth(f, self.params) {
                 return Ok(Answer::of(b));
             }

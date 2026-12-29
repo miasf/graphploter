@@ -243,6 +243,11 @@ fn named(line: &str, sheet: &Sheet) -> Option<String> {
             }
             let Some((p, rest)) = index(&out[from..]).map(|(p, r)| (p.to_string(), r.to_string())) else { continue };
             let rest = rest.trim_start();
+            // 素数でない数の添字の ord_{35}(8) は、法 35 の位数（`number_theory.rs`）
+            let fixed = p.trim().parse::<f64>().ok().or_else(|| sheet.params.get(p.trim()).map(|v| v.re));
+            if name == "{ord}_" && fixed.is_some_and(|n| n.fract() == 0.0 && (2.0..9e15).contains(&n) && !crate::functions::is_prime(n as i64)) {
+                continue;
+            }
             // ν_ac([0,2]) は測度の部分。素数の添字は、数か 1 文字
             let word = p.chars().count() > 1 && p.chars().all(char::is_alphabetic);
             if word || !rest.starts_with('(') {

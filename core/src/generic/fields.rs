@@ -7,7 +7,7 @@
 //!   ほかの所（$f=1$・$u^2+v^2$）には右辺の式を入れる
 //! - 同じ名前のスライダー（$c=4$ の行）があれば、今までどおり方程式 $c=x^2+y^2$
 //! - 宣言した座標の間の等式（$(z,u)\in\mathbb C\times\mathbb R$ の下の $u=\lvert z\rvert^2$）は、名前の定義でなく方程式
-//! - 右辺が組・行列・集合・微分形式の行は、今までの読みのまま
+//! - 右辺が組・行列・集合（$V=\operatorname{span}\{1,x,x^2\}$ も）・微分形式の行は、今までの読みのまま
 
 use std::collections::BTreeSet;
 
@@ -46,7 +46,7 @@ fn coordinates(right: &str, functions: &BTreeSet<String>) -> Option<Vec<&'static
             // 組の括弧の中のコンマ
             Tok::Comma => scan.around(k).last().is_some_and(|&o| scan.tok(o) == Some(&Tok::LParen) && o > 0 && matches!(scan.tok(o - 1), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Prime))),
             Tok::LMat | Tok::LBracket | Tok::Semi | Tok::Cross | Tok::Compose | Tok::PlusMinus | Tok::MinusPlus | Tok::Ellipsis | Tok::Sym(_) | Tok::Sub => false,
-            Tok::Op(op) => !matches!(op.as_str(), "diff" | "grad" | "lap" | "div" | "rot" | "curl" | "intset"),
+            Tok::Op(op) => !matches!(op.as_str(), "diff" | "grad" | "lap" | "div" | "rot" | "curl" | "intset" | "span"),
             // dx・{d_z}・{bar_z}′、y′
             Tok::Var(v) => !(v.len() == 2 && v.starts_with('d') || v.starts_with("d_") || v.starts_with("vec_") || v == "d") && !(COORDINATES.contains(&v.as_str()) && scan.tok(k + 1) == Some(&Tok::Prime)),
             _ => true,

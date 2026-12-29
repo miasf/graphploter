@@ -30,7 +30,7 @@ const own = (n: string) => !['viewprobe', 'mapping', 'permutation', 'orbit', 'pr
 check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
 for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
 const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))
-check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands', 'convergence', 'plane_transform', 'tripleslices', 'orbit', 'support', 'approach'])
+check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands', 'convergence', 'plane_transform', 'tripleslices', 'orbit', 'surface_area', 'support', 'approach', 'partial_sums', 'sight', 'fibres', 'truth_forms'])
 
 // 2. 4 文字以上の名前は、打った字が立体の名前になる。fit・act は文字の積のまま
 check('打った字', ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => FUNCTION_SHORTCUTS[n]), ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => `\\operatorname{${n}}`))
@@ -111,6 +111,12 @@ const names: [string, string | null][] = [
   [String.raw`a=[2]`, null],
   [String.raw`I=(4)`, null],
   [String.raw`2\cdot3=0\text{ in }R`, null],
+  // 番号 2 つの関数と、1 つずつ書いた点（core/src/textbook/two_indices.rs）
+  [String.raw`\psi_{j,k}(x)=2^{j/2}\psi(2^jx-k)`, 'psi'],
+  [String.raw`B_i^n(t)=t^i`, 'B'],
+  [String.raw`N_{i,0}(t)=1`, 'N'],
+  [String.raw`P_{0,1}=(0,1,0)`, 'P'],
+  [String.raw`B_2^3(t)>0`, null],
   // 番号の座標の宣言（core/src/numbered.rs）
   [String.raw`x\in\mathbb{R}^5`, 'x'],
   [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
@@ -129,8 +135,10 @@ for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(l
 // 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、g = dx² + … と V = (df)^♯ は計量とベクトル場（文書 39 の WF4）、K = (…) と T = (演算表) は代数（文書 32 の BA2）、G = (ℤ/12ℤ,+)・(a,s)⋆(b,t) = … は構造（文書 31 の LF6）、K = (Up(W,R), ⊆)・K = (𝒪(ℝ), …)・a = span{…} は文書 32 の BA10、φ(i,j) = … はギリシャ文字の関数、U = span{…}・V = ℝ[t]_{≤2}・x⊕y = …・a⊙x = … は空間（文書 37 の LN5）、ω = x dy − y dx・A = P dx + Q dy は微分形式（文書 36 の RG2）、K(P,Q)(x,y) = … は括弧が 2 つの定義（文書 29）、L(f)(x) = … は自分で決めた微分・積分（文書 41 の CG2。隠した行も定義と分かるように）、μ(A) = ∫_A … は平面の測度（文書 41 の CG9）、G = ℤ/nℤ は剰余の集合（文書 42 の ST4）、K = ⋂ C_n は終わりの無い共通部分に付けた名前（文書 42 の ST9）
 const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
   try {
-    // 番号の付いた族 x_i=…,\quad 1\le i\le n と、関数の列 f_{n+1}(x)=…・g_n(x)=…、点の所属 p\in D（samples/countable.ts）は、名前が正しい
-    if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$/.test(it.latex)) return false
+    // 番号の付いた族 x_i=…,\quad 1\le i\le n と、関数の列 f_{n+1}(x)=…・g_n(x)=…、点の所属 p\in D（samples/countable.ts）・縮約 C_{ij}=\sum_k…（samples/views/opened.ts）は、名前が正しい
+    if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$|^C_\{ij\}=\\sum_k/.test(it.latex)) return false
+    // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と点 P_{0,1}=…（core/src/textbook/two_indices.rs）も、名前が正しい
+    if (/^(?:[A-Zc]|\\psi)_(?:\{\w,\w\}|i\^n)(?:\\left\(\w\\right\))?=/.test(it.latex) && !/_\{1\\le/.test(it.latex)) return false
     // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい
     if (/^(?:Z\\in\\mathbb C\^3|s\\in\\mathbb C|K=\\mathbb Q\\left\(\\sqrt2\\right\)|G=\\mathbb Z\/4\\mathbb Z|\\left\([A-Z]_[a-z]f\\right\)\\left\(x\\right\)=f.*)$/.test(it.latex)) return false
     // 群の言葉で決めた名前 H=⟨4⟩・G=D_4 と宣言 H ⊴ G（文書 42 の ST5）は、名前が正しい（groupText.test.ts が見る）
@@ -143,7 +151,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
 // K=𝔽₃[t]/(f)・a=[t]・R=ℤ/nℤ は環の行（文書 42 の ST8）
 // σ ∈ ℂ は媒介変数の宣言（core/src/declare/source.rs）
 // x ∈ ℝ^5 は番号の座標の宣言（出入りすると、x を使う行を計算し直す。core/src/numbered.rs）
-check('サンプルの行', taken.filter((it) => !/^\\(?:sigma|tau)\\in\\mathbb\{C\}$|^x\\in\\mathbb\{R\}\^|^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_/.test(it.latex)).map((it) => it.latex), [])
+// U=[1,2,…] は、遅れの積の入力の並びに付けた名前（core/src/views/histories/lags.rs）
+check('サンプルの行', taken.filter((it) => !it.latex.startsWith('U=') && !/^\\(?:sigma|tau)\\in\\mathbb\{C\}$|^x\\in\\mathbb\{R\}\^|^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho|sigma)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

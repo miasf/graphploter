@@ -48,10 +48,19 @@ fn any_letters_and_either_side() {
     says(&format!("{}=(0,∞)", set("t", "x", "x^(2)=t", "=2")), YES);
 }
 
-/// 段が受けない形でも、文字の値によらない「2 個」（t = ±√x と形だけ解いた数）と答えない
+/// 範囲の条件のついた形（前は断っていた）: t² = x, t < 9 の解が 2 個なのは 0 < x < 81（81 では t = −9 だけ）
+#[test]
+fn a_condition_on_the_inner_letter_is_counted() {
+    let s = set("x", "t", "t^(2)=x,t<9", "=2");
+    says(&format!("{s}=(0,81)"), YES);
+    says(&format!("{s}=(0,∞)"), NO);
+}
+
+/// 個数の変わり方が決まらない形では、文字の値によらない「2 個」（t = ±√x と形だけ解いた数）と答えない
 #[test]
 fn a_count_that_depends_on_the_letter_is_not_a_fixed_number() {
-    for line in [format!("{}=(0,∞)", set("x", "t", "t^(2)=x,t<9", "=2")), format!("{}=ℝ", set("x", "t", "t^(2)=x,t<9", "=2"))] {
+    let s = set("x", "t", "t^(2)+cos(t^(3))=x", "=2");
+    for line in [format!("{s}=(0,∞)"), format!("{s}=ℝ")] {
         // 誤りの文（誤りが無ければここで落ちる）。内側の名前 #pt0 も出さない
         let error = Sets::new().set("line=true").error(&line);
         assert!(!error.contains('#'), "{line}: {error}");

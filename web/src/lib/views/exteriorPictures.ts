@@ -14,6 +14,7 @@ export const EXTERIOR_PICTURES: Record<string, string> = {
   terms: '残る 6 つの項',
   cards: '座標平面ごとの影のカード',
   solids: '座標 3 つずつの影の体積',
+  world: '空間の中の形と、成分の棒',
   minors: '小行列式が使う行と列',
   none: '図を出さない（値だけ）',
 }
@@ -33,8 +34,14 @@ export function exteriorShow(item: Row): string {
   return choices.includes(chosen) ? chosen : (choices[0] ?? '')
 }
 
+/** 影を落とす座標面の名前（見せ方が「空間の中の形」の行。ほかは空） */
+export function exteriorShadows(item: Row): string[] {
+  const names = item.scene?.feature === 'exterior' ? item.scene.knobs?.find((k) => k.key === 'extkeys')?.name : undefined
+  return names ? names.split(',') : []
+}
+
 /** 図の置き場所と大きさ（拡大や、つかんでいる間に動かないように、初めに描いたときの値を行が覚える）の鍵 */
-export const EXTERIOR_PLACE = ['extx', 'exty', 'extw', 'exth', 'exts', 'extp', 'extwall'] as const
+export const EXTERIOR_PLACE = ['extx', 'exty', 'extw', 'exth', 'exts', 'extp', 'extwall', 'extb'] as const
 
 /** 見せ方を替えるとき: 置き場所は、図ごとに決め直す */
 export function showPatch(show: string, first: string): Record<string, string | undefined> {

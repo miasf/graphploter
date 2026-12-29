@@ -1119,9 +1119,12 @@ fn any_rule(line: &str) -> Option<StepRule> {
     // 右辺が自分の段を使わない行は、P_n(x) = 0・P_n(x) = x + n のような特殊関数の方程式かもしれない: 特殊関数の名前の行は、引き受けない（今までの道）
     let own = format!("{}_", super::written(&name));
     let explicit = !right.text.contains(&own) && shift == 0;
+    // 右辺が番号の文字も使う $P_n(x)=x^n$・$T_n(x)=\cos(n\arccos x)$ は、名前が特殊関数と同じでも、書いたとおりの定義
+    // （$P_n(x)=0$ は方程式。定義と読まないと、$P_2(3)=9$ を特殊関数の値と比べて偽と言う）
+    let numbered = explicit && crate::generic::Scan::new(&right.text).is_some_and(|s| s.names().contains(&var));
     // 番号に使わない文字で動かす族 $H_a(x)=\mathbf 1_{[a,\infty)}(x)$ は、名前が特殊関数と同じでも、書いたとおりの定義
     let moving = explicit && !crate::generic::members::numbering(&var) && !matches!(var.as_str(), "nu" | "mu" | "alpha" | "beta") && crate::generic::Scan::new(&right.text).is_some_and(|s| s.names().contains(&var));
-    if !right.text.contains(&own) && special(&name) && !moving || explicit && !starts.is_empty() || right.text.is_empty() || right.text.starts_with('=') {
+    if !right.text.contains(&own) && special(&name) && !moving && !numbered || explicit && !starts.is_empty() || right.text.is_empty() || right.text.starts_with('=') {
         return None;
     }
     if explicit {

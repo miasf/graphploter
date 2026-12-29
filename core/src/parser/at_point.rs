@@ -52,6 +52,12 @@ fn variables(e: &Expr) -> Vec<&str> {
     }
 }
 
+/// 点での値 `@at(式, x, 1, y, 2)` が束縛する文字（形が違えば無し）
+pub(super) fn bound_letters(args: &[Expr]) -> impl Iterator<Item = &str> {
+    let args = if args.len() % 2 == 1 { args } else { &[] };
+    args.iter().skip(1).step_by(2).filter_map(|a| if let Expr::Var(v) = a { Some(v.as_str()) } else { None })
+}
+
 fn uses_any(e: &Expr, names: &[&str]) -> bool {
     names.iter().any(|n| e.uses_var(n))
 }
@@ -114,6 +120,28 @@ fn letters_for(name: &str, n: usize, node: &Expr) -> Option<Vec<String>> {
     [XYZ, ["u", "v", "w"]].iter().find(|l| l[..n].contains(&var.as_str())).map(|l| owned(l))
 }
 
+/// 場の名前の後ろの括弧が、場の演算の値 $F(\nabla\cdot G)$・$f(\Delta g)$ なら、引数でなく掛ける数: $F(x,y,z)\,(\nabla\cdot G)$。
+/// 引数が座標の 2・3 変数の関数で、括弧の中が 1 つだけのとき（引数の数が合わないので、今までは誤り）
+pub(super) fn field_times(name: &str, primes: u8, args: &[Expr]) -> Option<Expr> {
+    let ([one], 0) = (args, primes) else { return None };
+    let own = coordinates_of(name).filter(|a| a.len() > 1)?;
+    let found = std::cell::Cell::new(false);
+    let _ = one.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Op { op, .. } if matches!(op.as_str(), "div" | "lap")));
+        None
+    });
+    let call = Expr::Apply { name: name.into(), primes: 0, args: own.into_iter().map(Expr::Var).collect() };
+    found.get().then(|| Expr::Bin(BinOp::Mul, Box::new(call), Box::new(one.clone())))
+}
+
+/// 引数が座標 x, y, z をこの順に並べたものの関数なら、その引数
+pub(crate) fn coordinates_of(name: &str) -> Option<Vec<String>> {
+    match crate::expand::current_defs().get(name) {
+        Some(Def::Function { args, .. }) if args.len() <= 3 && args.iter().zip(XYZ).all(|(a, c)| a == c) => Some(args.clone()),
+        _ => None,
+    }
+}
+
 /// 点での値にした因子
 struct Found {
     /// その因子を入れた積の全体
@@ -166,12 +194,66 @@ pub(crate) fn point_by_components(node: &Expr, name: &str, point: &[Expr]) -> Op
 }
 
 impl Parser<'_> {
+    /// ∇・∇·・∇×・Δ を掛ける式: すぐ後ろの項。ただし、書いた積の記号（`*`・`×`・`/`）と、次の微分の演算子の手前まで
+    /// （$\nabla f\times\nabla g$ は $(\nabla f)\times(\nabla g)$、$\Delta f\cdot g$ は $(\Delta f)g$、$\Delta f\,\Delta g$ は値の積）。並べて書いた $\nabla fg$ は $\nabla(fg)$
+    pub(super) fn field_operand(&mut self) -> Result<Expr, ParseError> {
+        let kind = |t: &Tok| if let Tok::Op(o) = t { op_kind(o) } else { None };
+        let mut depth = 0i32;
+        let mut k = self.i;
+        let mut begun = false;
+        while let Some(t) = self.toks.get(k).map(|t| &t.tok) {
+            match t {
+                Tok::Star | Tok::Cross | Tok::Slash if depth == 0 && begun => break,
+                Tok::Op(o) if depth == 0 && (is_derivative(o) || matches!(kind(t), Some(OpKind::Prefix))) => {
+                    if begun {
+                        break;
+                    }
+                    // ∇(∇·F)・Δ ∂_x f: 演算子の重なり。後ろの括弧は、微分する文字か、相手
+                    if o == "diff" && self.toks.get(k + 1).map(|t| &t.tok) == Some(&Tok::LParen) {
+                        let mut inner = 0;
+                        loop {
+                            k += 1;
+                            match self.toks.get(k).map(|t| &t.tok) {
+                                Some(Tok::LParen) => inner += 1,
+                                Some(Tok::RParen) => inner -= 1,
+                                None => break,
+                                _ => {}
+                            }
+                            if inner == 0 {
+                                break;
+                            }
+                        }
+                    }
+                    k += 1;
+                    continue;
+                }
+                Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat => depth -= 1,
+                _ => {}
+            }
+            if depth < 0 {
+                break;
+            }
+            begun = true;
+            k += 1;
+        }
+        // 終わりの字句を、読む間だけ文の終わりに替える
+        let Some(at) = self.toks.get_mut(k).filter(|t| matches!(t.tok, Tok::Star | Tok::Cross | Tok::Slash | Tok::Op(_))) else { return self.term() };
+        let kept = std::mem::replace(&mut at.tok, Tok::Eof);
+        let body = self.term();
+        // 読む間に括弧を外して字句の数が変わっても、終わりの印の所へ戻す
+        if let Some(t) = self.toks[..].iter_mut().find(|t| t.tok == Tok::Eof) {
+            t.tok = kept;
+        }
+        body
+    }
+
     /// 関数の式の導関数の値 $(f\circ g)'(a)$・$(f+g)''(a)$・$(f\circ g)^{(3)}(a)$。中身が、決めた関数の名前の合成と四則だけのとき
     pub(super) fn group_derivative(&mut self, e: &Expr) -> Result<Option<Expr>, ParseError> {
         let primes = self.toks[self.i..].iter().take_while(|t| t.tok == Tok::Prime).count();
-        let composed = matches!(e, Expr::Op { op, .. } if op == "compose");
+        // $(fg)^{(4)}(a)$・$(f\circ g)^{(3)}(a)$: 中身に、決めた関数の名前があるとき（数の (a)^{(2)} は、下で外れる）
         let (order, len) = match (primes, self.paren_order()) {
-            (0, Some((n, len))) if composed && (1..=64).contains(&n) => (n as usize, len),
+            (0, Some((n, len))) if (1..=64).contains(&n) => (n as usize, len),
             (0, _) => return Ok(None),
             (n, _) => (n, n),
         };

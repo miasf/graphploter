@@ -243,6 +243,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(read) = crate::complex_rows::open(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
     }
+    // 2 つの番号の漸化式・作用素 D・離散フーリエ変換・min max などの、教科書の細かい記法
+    if let Some(read) = crate::textbook::short_rows::open(src, rows, params)? {
+        return Ok(Some(crate::textbook::short_rows::again(|| open(&read, rows, params))?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
@@ -438,6 +442,10 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// どちらも $V=\mathbb R^4$・$\dim V$・$V^*$・$\Lambda^2T$ を読む。外積だけの記号（∧・⊗・Λ）がどこかにあれば外積を先に、無ければ空間を先に見る。
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 平行体の大きさ |u∧v|・曲面の E=σ_s·σ_s
+    if let Some(read) = crate::areas::open(src, rows, params) {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     // 大きい順の固有値 λ_1(H)・λ_{\min}(H)（文書 37 の LN8）
     if let Some(read) = crate::views::matrix_open::open(src, rows, params) {
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
@@ -673,6 +681,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
+    let higher = crate::high_rows::open(src, rows, params);
+    let src = higher.as_deref().unwrap_or(src);
     // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
     let marked = crate::views::amoebas::open(src, rows, params);
     let src = marked.as_deref().unwrap_or(src);
@@ -689,11 +700,17 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
     let src = apart.as_deref().unwrap_or(src);
+    // 集合の書き方（添えた補集合・場合分けの列・平行移動・その場の合成など）を、もう読める文に
+    let sets = crate::set_writings::open(src, rows, params)?;
+    let src = sets.as_ref().map_or(src, |s| s.0.as_str());
     let own = crate::own_letters::open(src, rows, params);
     let src = own.as_ref().map_or(src, |o| o.src.as_str());
     // 途中の値の名前 w_5・v_5'（座標・微分方程式の行と読む前に）
     let named = crate::derivatives::names(src, rows, params);
     let src = named.as_deref().unwrap_or(src);
+    // 商の間の写像・位数・ℂ の商・組から作る数（views/quotient/sheet.rs）
+    let divided = crate::views::quotient::sheet::open(src, rows, params)?;
+    let src = divided.as_deref().unwrap_or(src);
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);
@@ -705,6 +722,12 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if let Some((_, told)) = &sets {
+        let (sliders, defs): (Vec<String>, Vec<String>) = told.names.iter().cloned().partition(|n| params.contains_key(n));
+        crate::expand::note_params(&sliders);
+        also(Vec::new(), defs);
+        told.notes.iter().for_each(|n| crate::expand::add_note(n));
+    }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
     Ok(out)
@@ -712,6 +735,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 構造定数で決めた積 e_ie_j=Σ C^k_{ij} e_k の行（e_i を単位ベクトルと、番号の i を虚数単位と読む前に）
+    let tabled = crate::products::open(src, rows, params)?;
+    let src = tabled.as_deref().unwrap_or(src);
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
     let components = crate::views::states::momenta::open(src, rows);

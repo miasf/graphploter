@@ -414,6 +414,10 @@ fn back_text(c: &Checked) -> String {
                     None => "・向きを付けた数は決められません".into(),
                 };
             }
+            // 元の側が一様なときの、像の側の濃さ（個数だけでは決まらない）
+            if critical == 0 {
+                out += &format!("・1/|det DF| の和 ≈ {}", figure(list.iter().map(|r| 1.0 / r.bend.det().abs()).sum(), 1e-12));
+            }
             out
         }
     }

@@ -81,7 +81,7 @@ fn condition(page: &Page, e: &str) -> Option<(Span, [bool; 2])> {
 }
 
 /// 被積分関数を、和の項ごとに (残り, 1 次式の因子とその指数) に
-fn poles(f: &Term, center: &Term, reach: &Term) -> Option<Vec<Term>> {
+pub(crate) fn poles(f: &Term, center: &Term, reach: &Term) -> Option<Vec<Term>> {
     let mut out: Vec<Term> = Vec::new();
     let mut push = |p: Term| {
         if !out.iter().any(|q| vanish::vanishes(&sub(p.clone(), q.clone()))) {
@@ -150,7 +150,7 @@ fn entire(t: &Term) -> bool {
 }
 
 /// 留数（文字の残る式は、1 次式の因子を外して微分する）
-fn residue_at(f: &Term, p: &Term) -> Option<Term> {
+pub(crate) fn residue_at(f: &Term, p: &Term) -> Option<Term> {
     if free_of(f, "z") && p.is_number() {
         return residue::residue(f, "z", p, &Budget::new(WORK)).ok()?;
     }

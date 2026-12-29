@@ -21,6 +21,7 @@ mod chains;
 pub(crate) mod closed;
 mod complex;
 pub(crate) mod contact;
+mod grams;
 mod holes;
 mod index;
 mod integral;
@@ -163,7 +164,8 @@ pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, S
 
 /// 文の ∧ の全部が、数のベクトルどうしの $u\wedge v$ で、値（平面で数・空間で 3 成分）になるか（文書 40 の D5）
 pub(crate) fn numeric_wedge(source: &str, lines: &[&str], params: &Params) -> bool {
-    Book::new(lines.to_vec(), params).vectors(source).is_some_and(|t| !t.contains('∧'))
+    // 4 次元からの |u∧v| を成分に直す道（[`grams`]）は数えない（大きさは [`crate::areas`] がグラムの行列式で読む）
+    Book::new(lines.to_vec(), params).crossed(source).is_some_and(|t| !t.contains('∧'))
 }
 
 /// 文に出る名前（名前の行の右辺の中も）を、使ったと数える
@@ -299,6 +301,15 @@ impl Book<'_> {
 
     /// 数のベクトルどうしの `u∧v` を、外積 `(u)×(v)` に（平面なら符号つきの面積、空間なら 3 成分。無ければ None）
     pub(crate) fn vectors(&self, source: &str) -> Option<String> {
+        // |a∧b|・⟨a∧b,c∧d⟩（4 次元から・3 本から。[`grams`]）
+        if let Some(text) = self.grams(source) {
+            return Some(self.vectors(&text).unwrap_or(text));
+        }
+        self.crossed(source)
+    }
+
+    /// 平面・空間の u∧v だけを直す（[`Book::vectors`] の後半）
+    fn crossed(&self, source: &str) -> Option<String> {
         if !source.contains('∧') {
             return None;
         }

@@ -12,6 +12,7 @@
   import { edgeNoteGhost, closedNoteGhost, exteriorNoteGhost } from '../kindReserve'
   import ChoiceBar from './ChoiceBar.svelte'
   import { definedElsewhere, isRuleAction } from './choiceRule'
+  import { isExpansionToggle } from './histories'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   /** held: 値の行の場所が、この下に取ってあるか（スライダーを使う行） */
@@ -19,7 +20,7 @@
   const scene = $derived(item.param ? null : (item.scene ?? null))
   /** 選んだ元の行の「取り方」のボタンは、今どれかが分かる並びにまとめて出す（ChoiceBar） */
   const rules = $derived(scene?.feature === 'choice' ? scene.actions.filter(isRuleAction) : [])
-  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a) && !rules.includes(a)))
+  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a) && !rules.includes(a) && !(isExpansionToggle(a) && !item.error)))
   /**
    * 「図に合わせて拡大」（計算エンジンは、図が表示範囲より小さすぎるときだけ付ける）。押すと図が小さくなくなって届かなくなるので、
    * 押した行では、同じ場所・同じ幅のボタンを「元の範囲に戻す」にして残す（下の部品が動かないように。docs/ui-layout.md）
@@ -55,8 +56,9 @@
   const wedgeRow = $derived(scene?.feature === 'exterior')
 
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
+   * 展開の行（core/src/views/expansion.rs・truth_forms.rs）は、見せるものと項の番号で文の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {

@@ -741,10 +741,15 @@ fn tops_rest(text: &str) -> Option<&str> {
     super::finite_topology::tops_of(&text[..text.len() - rest.len() + end + 1]).map(|_| &rest[end + 1..])
 }
 
+/// 個数の書き方（[`counted`]）が出てくる文か。出てこなければ、定義の表によらず、いつも替えない
+pub(crate) fn counts(text: &str) -> bool {
+    text.contains("abs(") || text.contains("{count}") || text.contains("@rank")
+}
+
 /// 式の文の中の、集合の集合の個数 `abs({cal_P}(A))`・`{count}(F)`・`{count} {cal_P}(A)` を、命令 `@setcount(…)` に替えた文（無ければ None）。
 /// 解析器の字句の頭で呼ぶので、値の計算・定義・主張のどこに書いても同じ値になる
 pub(crate) fn counted(text: &str) -> Option<String> {
-    if !(text.contains("abs(") || text.contains("{count}") || text.contains("@rank")) || !maybe(text) && !super::mappings::functions::maybe(text) {
+    if !counts(text) || !maybe(text) && !super::mappings::functions::maybe(text) {
         return None;
     }
     let mut out = String::new();
@@ -848,8 +853,20 @@ enum Whole {
 }
 
 /// [`whole_points`] が有限個と分かるときの点
-fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>> {
+pub(crate) fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>> {
     if let Whole::Points(p) = whole_points(cond, vars)? { Some(p) } else { None }
+}
+
+/// 整数の点の集合 $\{(a,b)\in\mathbb Z^2\mid a^2+b^2=48\}$ が有限個と分かるときの、点の全部
+pub(crate) fn integer_members(s: &SetE) -> Option<Vec<Vec<f64>>> {
+    let mut s = super::terms::open(s.clone());
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let vars: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+    integers(cond, &vars)
 }
 
 /// 整数の点の集合 {(x, y) ∈ ℤ² ∣ 条件} の個数（無限個なら ∞、決められなければ誤り、整数の点の集合でなければ None）
@@ -934,7 +951,12 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     const MOST: usize = 50_000;
     const TIME: f64 = 1500.0;
     let point = if let [v] = vars { Expr::Var(v.clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
-    let (natural, mut rest) = integer_conditions(cond, vars)?;
+    let (natural, rest) = integer_conditions(cond, vars)?;
+    // ∃・∀ のある条件は、ほかの条件で並べた点を入れて、1 つずつ決める
+    let (hard, mut rest): (Vec<Formula>, Vec<Formula>) = rest.into_iter().partition(crate::judge::quantified);
+    if !hard.is_empty() && rest.is_empty() {
+        return None;
+    }
     // ℕ は 1 から（式の条件に足し、調べる箱も 1 から始める）
     let at_least_one = |v: &String| Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(v.clone()), Expr::Num(1.0)], rels: vec![crate::parser::Rel::Ge], pos: vec![0, 0] });
     rest.extend(vars.iter().zip(&natural).filter(|p| *p.1).map(|p| at_least_one(p.0)));
@@ -948,6 +970,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     for c in &clauses {
         let mut lits = Vec::new();
         let mut linear = Vec::new();
+        let mut gaps = Vec::new();
         for l in c {
             let gap = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
             // 同じ式どうしの積は 2 乗に（区間演算で負にならないように。ノルムの √ の中）
@@ -959,20 +982,25 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             let gap = crate::expand::lattice::real_sizes(&gap, vars, &params);
             let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
             linear.extend(crate::integer_ranges::halves(&gap, l.op, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re)));
+            gaps.push((gap.clone(), l.op));
             // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
             let most = match (&l.l, l.op, &l.r) {
                 (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) => match a.as_slice() {
-                    [n, Expr::Var(v)] => vars.iter().position(|w| w == v).zip(super::setmath::number(n).map(|n| n.v.abs()).filter(|n| *n > 0.0)),
+                    // 割る側が 1 つの項 cxᵃyᵇ なら |x|ᵃ ≤ |N/c|（d² ∣ 87・ab ∣ 60）
+                    [n, m] => super::setmath::number(n).map(|n| n.v.abs()).filter(|n| *n > 0.0).map(|n| crate::integer_bounds::divisor_ends(m, n, vars, &|v| params.get(v).filter(|v| v.im == 0.0).map(|v| v.re))),
                     _ => None,
                 },
                 _ => None,
-            };
+            }
+            .unwrap_or_default();
             lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op, most));
         }
         // 文字が 2 つ以上のときだけ（1 つなら、区間演算でそのまま端が分かる）
         match crate::integer_ranges::bounds(if vars.len() > 1 { &linear } else { &[] }, vars.len()) {
             crate::integer_ranges::Bounds::Empty => continue,
-            crate::integer_ranges::Bounds::Box(b) => {
+            crate::integer_ranges::Bounds::Box(mut b) => {
+                b.iter_mut().zip(&natural).filter(|x| *x.1).for_each(|(b, _)| b.0 = b.0.max(1.0));
+                crate::integer_bounds::tighten(&gaps, vars, &|n| params.get(n).filter(|v| v.im == 0.0).map(|v| v.re), &mut b);
                 frame = Some(match frame.take() {
                     Some(f) => f.iter().zip(&b).map(|(p, q)| (p.0.min(q.0), p.1.max(q.1))).collect(),
                     None => b,
@@ -993,7 +1021,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     // 箱の中に入る点があるかもしれないか
     let may = |b: &[Interval]| {
         tests.iter().any(|c| {
-            c.iter().all(|(p, op, most)| !most.is_some_and(|(k, n)| b[k].lo > n || b[k].hi < -n) && match (range(p, b), op) {
+            c.iter().all(|(p, op, most)| !most.iter().any(|(k, n)| b[*k].lo > *n || b[*k].hi < -*n) && match (range(p, b), op) {
                 (Range::Unknown, _) | (_, Op::Ne) => true,
                 (Range::Known(i), Op::Lt | Op::Le) => i.lo <= 0.0,
                 (Range::Known(i), Op::Eq) => i.lo <= 0.0 && i.hi >= 0.0,
@@ -1029,7 +1057,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                     c[k] = far;
                     all(&c)
                 });
-                if endless {
+                if endless && hard.is_empty() {
                     return Some(Whole::Infinite);
                 }
                 unknown = true;
@@ -1086,7 +1114,12 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                 }
             }
         };
-        if inside {
+        let mut kept = inside;
+        for f in hard.iter().filter(|_| inside) {
+            let at = crate::logic::substitute(f, &|n: &str| vars.iter().position(|m| m == n).map(|k| Expr::Num(v[k])));
+            kept &= crate::expand::isolated(|| crate::judge::truth(&at, &params))?;
+        }
+        if kept {
             found.push(v);
         }
     }
@@ -1158,8 +1191,33 @@ fn merged(mut points: Vec<Vec<Num>>) -> Option<Vec<Vec<Num>>> {
     Some(out)
 }
 
+/// 関係の合成 $S\circ R$・逆関係 $R^{-1}$（名前の付いたもの・$\{(x,z)\mid(x,z)\in S\circ R\}$ も）の、組の全部。合成・逆関係でなければ None、
+/// 有限個と分からなければ Some(None)
+#[allow(clippy::option_option)]
+fn related(s: &SetE) -> Option<Option<Vec<Vec<Num>>>> {
+    let mut s = s.clone();
+    for _ in 0..32 {
+        s = match &s {
+            SetE::Named(n) => crate::expand::set_def(n)?,
+            SetE::Builder { point, cond } if crate::bound::distinct_names(point).is_some() => match &**cond {
+                Formula::In(p, inner) if p == point => inner.clone(),
+                _ => return None,
+            },
+            SetE::Compose(..) | SetE::Inverse(_) => {
+                let points = crate::claim::finite_points(&s, &crate::expand::sliders());
+                return Some(points.map(|v| v.iter().map(|p| p.iter().map(|x| Num::of(*x)).collect()).collect()));
+            }
+            _ => return None,
+        };
+    }
+    None
+}
+
 /// 数・点の有限集合の要素の全部（小さい順。文書 33 の TI13）。有限個に決まらなければ None
 pub(crate) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
+    if let Some(found) = related(s) {
+        return found;
+    }
     merged(plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect::<Option<_>>()?)
 }
 

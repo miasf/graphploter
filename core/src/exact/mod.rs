@@ -60,6 +60,7 @@ pub mod nest;
 pub mod num;
 pub mod ode;
 pub mod ode_linear;
+mod orthogonal;
 pub mod laplace;
 pub mod plain;
 pub mod poly;
@@ -67,6 +68,7 @@ pub mod pslq;
 pub mod rational_int;
 pub mod recurrence;
 pub(crate) mod path_integral;
+mod known_poles;
 pub mod residue;
 mod reversed_parts;
 pub mod riemann;
@@ -141,6 +143,11 @@ pub(crate) fn spend(n: u64) {
     });
 }
 
+/// 今までに数えた仕事の量
+fn spent() -> u64 {
+    WORK.with(|w| w.get().0)
+}
+
 /// 仕事の量が上限を超えたか（[`with_deadline`] の時刻を過ぎたときも）
 pub(crate) fn exhausted() -> bool {
     timed_out()
@@ -190,6 +197,8 @@ pub struct Converted {
     pub term: Term,
     pub decimal: bool,
     pub analytic: bool,
+    /// 解析の規則は、点の近くの高い精度の値と照らし合わせた多変数の極限だけ
+    pub matched: bool,
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）
     pub antiderivative: Option<(Term, String)>,
@@ -236,7 +245,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         }
         let notes = limit::take_notes();
         let nest_notes = nest::take_notes();
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes, matrix_notes: std::mem::take(&mut c.matrix_notes), matrix_function: c.matrix_function })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, matched: c.matched, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes, matrix_notes: std::mem::take(&mut c.matrix_notes), matrix_function: c.matrix_function })
     })
 }
 
@@ -246,6 +255,16 @@ pub(crate) fn term_of(e: &crate::parser::Expr, params: &Params) -> Option<Term> 
     with_work_limit(DEFAULT_WORK / 5, || {
         let opened = crate::views::matrix_rows::opened(e, params);
         let t = convert::Converter::new(&defs, params).term(opened.as_ref().unwrap_or(e)).ok()?;
+        (!exhausted()).then_some(t)
+    })
+    .0
+}
+
+/// [`term_of`] で、`letters` は決めていない実数の文字のまま
+pub(crate) fn term_in(e: &crate::parser::Expr, params: &Params, letters: &[String]) -> Option<Term> {
+    let defs = crate::expand::current_defs();
+    with_work_limit(DEFAULT_WORK / 5, || {
+        let t = convert::Converter::new(&defs, params).with_letters(letters, &[], e).ok()?;
         (!exhausted()).then_some(t)
     })
     .0
@@ -333,6 +352,13 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return Report { outcome: Outcome::NotFound("等式・不等式の真偽は、種類の文に出します".into()), ..rep };
     }
     let rep = evaluate_plain(source, params, work_limit);
+    // 1 のべき根の和 Σe^{2πik/n} が有理数になるなら、その数で（検算 qa9）
+    if let Some((n, d)) = in_unit_roots(&rep) {
+        let plain = evaluate_plain(&if d == 1 { n.to_string() } else { format!("({n})/({d})") }, params, work_limit);
+        if matches!(plain.outcome, Outcome::Found(_)) {
+            return Report { rules: rep.rules, notes: rep.notes, conditions: rep.conditions, uses_ln: rep.uses_ln, work: rep.work, ..plain };
+        }
+    }
     // 値の無い式は、どう無いのか（+∞・振動・∞ − ∞）を言う。書いた順の計算で値が出れば、今の道の値と照らし合わせて出す（文書 41 の CG3）
     if !matches!(rep.outcome, Outcome::NotFound(_) | Outcome::NotExist(_)) {
         return rep;
@@ -368,6 +394,15 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         _ => rep,
     }
+}
+
+/// 答えが 1 のべき根の有理数倍の和で、有理数になるなら、その分子と分母
+fn in_unit_roots(rep: &Report) -> Option<(i128, i128)> {
+    let written = rep.engine.contains('π') && ["(e)^", "e^", "exp", "cos", "sin"].iter().any(|w| rep.engine.contains(w));
+    if rep.decimal || rep.equation || !written || !matches!(rep.outcome, Outcome::Found(_)) {
+        return None;
+    }
+    crate::unit_roots::rational(&crate::parser::parse(&rep.engine).ok()?)
 }
 
 /// 小数の入った成分に計算の残るベクトル・行列 $(1+\cos 1.57,\ 2)$ の、成分ごとの近い値。計算が残っていなければ None
@@ -426,6 +461,13 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     }
     // 確率積分の行（文書 41 の CG5）
     if let Some(rep) = crate::views::stochastic::report(source, params) {
+        return rep;
+    }
+    if let Some(text) = crate::views::symmetry::reworded(source, params) {
+        return evaluate_with(&text, params, work_limit);
+    }
+    // 構造定数で決めた積の行
+    if let Some(rep) = crate::views::products::report(source).or_else(|| crate::views::symmetry::report(source, params)) {
         return rep;
     }
     // 外積代数の行（文書 40 の EA1・EA2）
@@ -629,7 +671,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         rep.outcome = Outcome::NotFound("実数の値になりません（実数の式で、途中の値が実数でない）".into());
         return rep;
     }
-    let tol = if c.analytic { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
+    let tol = if c.analytic || c.matched { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
     // 照らし合わせの相手（計画の 2.4 の 2）: 元の積分・∞ までの和・極限を、規則を使わずに高い精度の数値で計算した値（EX10）が
     // あればそれ（基準 10^{−30}）、無ければ今の f64 の道（基準 10^{−8}）。数値の道の無い記法（微分など）を含む式は f64 の道
     let hi = if c.analytic && !c.beyond_f64 && items.is_none() {
@@ -663,7 +705,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     };
     // 分数だけで直接計算できる式なら、f64 でなくその値と比べる（桁落ちする有限和・有理数の行列）
     let verdict = match verdict {
-        check::Check::Disagree { exact, other } if !c.analytic => match check::against_fractions(&t, source, params) {
+        check::Check::Disagree { exact, other } if !c.analytic && !c.matched => match check::against_fractions(&t, source, params) {
             Some(true) => {
                 rep.rules.push("分数の直接の計算と照らし合わせた");
                 check::Check::Agree
@@ -688,7 +730,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
                 // 高い精度の数値はもう試して出なかった（だから f64 の相手を使った）ので、推定はしない
                 return rep;
             }
-            rep.rules.push("四則と整数の関数だけなので、相手なしで採った");
+            rep.rules.push(if c.matched { "点の近くの高い精度の値と照らし合わせた" } else { "四則と整数の関数だけなので、相手なしで採った" });
         }
         check::Check::NoValue(e) => {
             rep.outcome = Outcome::NotFound(format!("値を確かめられません（{e}）"));

@@ -19,7 +19,7 @@ const MOST: i128 = 500_000;
 
 /// 分数（分母は正。途中が i128 に入らなければ None）
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Q(i128, i128);
+pub(super) struct Q(pub i128, pub i128);
 
 fn gcd(a: i128, b: i128) -> i128 {
     let (mut a, mut b) = (a.abs(), b.abs());
@@ -30,7 +30,7 @@ fn gcd(a: i128, b: i128) -> i128 {
 }
 
 impl Q {
-    fn new(a: i128, b: i128) -> Option<Q> {
+    pub(super) fn new(a: i128, b: i128) -> Option<Q> {
         if b == 0 {
             return None;
         }
@@ -38,7 +38,7 @@ impl Q {
         Some(Q(a / g, b / g))
     }
 
-    fn add(self, o: Q) -> Option<Q> {
+    pub(super) fn add(self, o: Q) -> Option<Q> {
         Q::new(self.0.checked_mul(o.1)?.checked_add(o.0.checked_mul(self.1)?)?, self.1.checked_mul(o.1)?)
     }
 
@@ -46,7 +46,7 @@ impl Q {
         Q(-self.0, self.1)
     }
 
-    fn mul(self, o: Q) -> Option<Q> {
+    pub(super) fn mul(self, o: Q) -> Option<Q> {
         Q::new(self.0.checked_mul(o.0)?, self.1.checked_mul(o.1)?)
     }
 
@@ -55,7 +55,7 @@ impl Q {
         Some(Q(self.0.checked_pow(k)?, self.1.checked_pow(k)?))
     }
 
-    fn whole(self) -> Option<i128> {
+    pub(super) fn whole(self) -> Option<i128> {
         (self.1 == 1).then_some(self.0)
     }
 }
@@ -105,14 +105,24 @@ struct Tail {
     period: i128,
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     name: &'a str,
     params: &'a Params,
     /// 向き（−1 なら n = −k と置いて、k の大きい所を見る）
     way: i128,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    /// 動く文字の無い読み（文字の値は、全部 `params` に）
+    pub(super) fn fixed(params: &'a Params) -> Reader<'a> {
+        Reader { name: "", params, way: 1 }
+    }
+
+    /// 数とスライダーだけの式の値
+    pub(super) fn constant(e: &Expr, params: &Params) -> Option<Q> {
+        Reader { name: "", params, way: 1 }.value(e, 0)
+    }
+
     /// 数の式（文字は n とスライダー）の、番号 n での正確な値
     fn value(&self, e: &Expr, n: i128) -> Option<Q> {
         Some(match e {
@@ -152,12 +162,19 @@ impl Reader<'_> {
                 Q(-(-v.0).div_euclid(v.1), 1)
             }
             Expr::Call(Func::Mod, a) if a.len() == 2 => {
-                let m = self.value(&a[1], n)?.whole().filter(|m| *m >= 2)?;
+                // 法が 1 なら、整数はどれも 0（整数でない値は None）
+                let m = self.value(&a[1], n)?.whole().filter(|m| *m >= 1)?;
                 Q(self.rest(&a[0], n, m)?, 1)
             }
             Expr::Call(Func::Gcd, a) if !a.is_empty() => {
                 let c = a.iter().filter(|x| !x.uses_var(self.name)).try_fold(0, |g, x| Some(gcd(g, self.value(x, n)?.whole()?)))?;
                 Q(a.iter().filter(|x| x.uses_var(self.name)).try_fold(c, |g, x| Some(gcd(g, if c == 0 { self.value(x, n)?.whole()? } else { self.rest(x, n, c)? })))?, 1)
+            }
+            // 整数の引数で整数になる関数（小数でちょうど表せる大きさだけ）
+            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol), a) => {
+                let x = a.iter().map(|x| Some(num_complex::Complex64::new(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as f64, 0.0))).collect::<Option<Vec<_>>>()?;
+                let v = f.call(&x);
+                (v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 9e15).then_some(Q(v.re as i128, 1))?
             }
             _ => return None,
         })
@@ -259,7 +276,7 @@ impl Reader<'_> {
             Expr::Bin(BinOp::Pow, a, k) if !k.uses_var(self.name) => self.repeats(a, t),
             Expr::Call(Func::Abs, a) => a.iter().try_for_each(|a| self.repeats(a, t)),
             Expr::Call(Func::Mod, a) if a.len() == 2 && !a[1].uses_var(self.name) => {
-                let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 2)?;
+                let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 1)?;
                 self.modulo(&a[0], m, t)
             }
             Expr::Call(Func::Gcd, a) => {
@@ -353,7 +370,7 @@ impl Reader<'_> {
     }
 
     /// 番号 n での真偽（正確に）
-    fn holds(&self, f: &Formula, n: i128) -> Option<bool> {
+    pub(super) fn holds(&self, f: &Formula, n: i128) -> Option<bool> {
         let cmp = |a: &Expr, r: Rel, b: &Expr| {
             let d = self.value(a, n)?.add(self.value(b, n)?.neg())?.0;
             Some(match r {
@@ -425,7 +442,7 @@ impl Tail {
 }
 
 /// 数の字句の正確な値（整数と、短い小数だけ）
-fn number(v: f64) -> Option<Q> {
+pub(super) fn number(v: f64) -> Option<Q> {
     if !v.is_finite() || v.abs() >= 9e15 {
         return None;
     }
@@ -529,10 +546,67 @@ fn whole_range(range: &SetE, var: &str, params: &Params, depth: usize) -> Option
     }
 }
 
+/// 文字の残らない式の、分数のままの値（分子と分母）
+pub(super) fn exact(e: &Expr, params: &Params) -> Option<(i128, i128)> {
+    let r = Reader { name: "", params, way: 1 };
+    r.value(e, 0).map(|q| (q.0, q.1))
+}
+
+/// 番号で周期を持つ整数の式の、番号 `from` から先（`both` なら負の番号も）の値の全部（小さい順）と、周期
+pub(crate) fn orbit(e: &Expr, name: &str, from: i128, both: bool, params: &Params) -> Option<(Vec<i128>, i128)> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut period = 1;
+    for way in if both { &[1, -1][..] } else { &[1] } {
+        let r = Reader { name, params, way: *way };
+        let mut t = Tail { start: from, period: 1 };
+        r.repeats(e, &mut t)?;
+        if t.start + t.period - from > MOST {
+            return None;
+        }
+        for n in from..t.start + t.period {
+            found.insert(r.value(e, way * n)?.whole()?);
+        }
+        period = t.period;
+    }
+    Some((found.into_iter().collect(), period))
+}
+
+/// 素数の全体 ℙ（自分で決めた名前でなければ）
+fn all_primes(s: &SetE) -> bool {
+    matches!(s, SetE::Named(n) if matches!(n.as_str(), "vec_P" | "bb_P") && crate::expand::set_def(n).is_none())
+}
+
+/// 素数を動かす文 $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$ の真偽と、例・反例の素数。
+/// 番号 $t$ から先の答えが周期 $m$ でくり返すなら、$t+m$ までの素数を 1 つずつ見て、その先は $m$ と互いに素な余りの類だけを見ればよい
+/// （$m$ と互いに素でない素数は $m$ 以下。互いに素な類には、素数が限りなくある — ディリクレの定理）
+fn over_primes(exists: bool, var: &str, body: &Formula, params: &Params) -> Option<(bool, Option<i128>)> {
+    let prime = |n: i128| i64::try_from(n).is_ok_and(crate::functions::is_prime);
+    let r = Reader { name: var, params, way: 1 };
+    let mut t = Tail { start: 1, period: 1 };
+    r.tail(body, &mut t)?;
+    let last = t.start.checked_add(t.period).filter(|n| *n <= MOST)?;
+    for n in (2..last).filter(|n| prime(*n)) {
+        if r.holds(body, n)? == exists {
+            return Some((exists, Some(n)));
+        }
+    }
+    for k in (t.start..last).filter(|k| gcd(*k, t.period) == 1) {
+        if r.holds(body, k)? == exists {
+            // 類の中のいちばん小さい素数（見つからなくても、あることは分かっている）
+            return Some((exists, (1..10_000).filter_map(|j| k.checked_add(j * t.period)).find(|n| prime(*n))));
+        }
+    }
+    Some((!exists, None))
+}
+
 /// 整数を 1 つ動かす文の真偽と、例・反例
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
     match f {
         Formula::Not(a) => decide(a, params).map(|(t, shown)| (!t, shown)),
+        Formula::Quant { exists, var, range: Some(range), body } if all_primes(range) => {
+            let (truth, at) = over_primes(*exists, var, body, params)?;
+            Some((truth, at.map(|n| vec![(var.clone(), format!("= {n}"))]).unwrap_or_default()))
+        }
         Formula::Quant { exists, var, range: Some(range), body } => {
             let (natural, own) = whole_range(range, var, params, 0)?;
             let all = if *exists { Formula::And(vec![own, (**body).clone()]) } else { Formula::Implies(Box::new(own), body.clone()) };
