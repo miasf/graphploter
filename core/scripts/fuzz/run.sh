@@ -8,7 +8,13 @@ count=${2:-50000}
 out=${FUZZ_OUT:-$(mktemp -d)}
 echo "結果: $out"
 ts="node --experimental-strip-types --no-warnings"
-(cd "$root/web" && $ts scripts/sample-rows.mjs "$out/table.tsv" --all --tests)
+# FUZZ_ONLY（テストの名前の正規表現）があれば、そのテストの行だけを材料にする（新しく足した段を多めに壊すとき）
+if [ -n "$FUZZ_ONLY" ]; then
+  $ts "$here/test-rows.mjs" "$out/table.tsv" --only "$FUZZ_ONLY"
+else
+  (cd "$root/web" && $ts scripts/sample-rows.mjs "$out/table.tsv" --all --tests)
+  $ts "$here/test-rows.mjs" "$out/table.tsv" --append
+fi
 $ts "$here/gen.mjs" "$out/table.tsv" "$out/rows.txt" --seed "$seed" --count "$count"
 $ts "$here/gen.mjs" "$out/table.tsv" "$out/back.txt" --seed "$seed" --count $((count / 20)) --kinds back
 node "$here/props.mjs" make "$out/table.tsv" "$out/props.txt" --seed "$seed" --count $((count / 10))

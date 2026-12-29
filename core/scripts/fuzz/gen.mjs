@@ -1,10 +1,11 @@
 // でたらめな行を作る（種を決めた乱数。同じ種・同じサンプルなら同じ行）。流すのは core/examples/fuzz_rows.rs。
 //
-//   node gen.mjs <行の表.tsv> <出力.txt> [--seed 1] [--count 50000] [--kinds mix,break,wild,slider,back]
+//   node gen.mjs <行の表.tsv> <出力.txt> [--seed 1] [--count 50000] [--kinds mix,break,bracket,wild,slider,back]
 //
 // 行の表は web/scripts/sample-rows.mjs --all --tests の出力（サンプルとテストの行の、計算エンジンの文）。README の $…$ の行も足す。
 //   mix     正しい行の部品を、別の行の部品と取り替える・つなぐ・命令の中に入れる
 //   break   正しい行の字と記号を消す・重ねる・入れ替える・途中で切る
+//   bracket 正しい行の、括弧の組の種類を変える・片側だけ変える・中身を記号 1 字にする（字の切り出しが記号の途中で切れないか）
 //   wild    とても大きい数・小さい数・0・負・∞、深い入れ子、長い名前・長い一覧、同じ名前の重なり、めぐり合う定義
 //   slider  スライダーを、範囲の端・0・負・とても大きい値にする
 //   back    スライダーを動かして戻す（「⟲」でつなぐ。始めと終わりの答えと図が同じか。fuzz_rows の --fixed で流す）
@@ -129,6 +130,24 @@ function broken(src) {
   const s = t.map((x) => x ?? '').join('')
   return s || '('
 }
+const PAIRS = ['()', '[]', '⦃⦄', '⟨⟩', '{}', '⟦⟧']
+const SIGNS = ['∀', '∅', 'ℝ', 'π', '∞', '⦃', '⦄', '', ' ', '−', '∁A', '⟦1⟧', '²', 'é', '∈', '∣', '⊥']
+function bracketed(src) {
+  const { t, found } = pieces(src)
+  if (!found.length) return broken(src)
+  for (let n = 1 + upto(2); n > 0; n--) {
+    const [a, b] = pick(found)
+    const [open, close] = pick(PAIRS)
+    switch (upto(6)) {
+      case 0: t[a] = open; break
+      case 1: t[b] = close; break
+      case 2: t.fill('', a + 1, b); t[a + 1] = pick(SIGNS); break
+      case 3: t[a + 1] = pick(SIGNS) + t[a + 1]; break
+      default: [t[a], t[b]] = [open, close]
+    }
+  }
+  return t.join('')
+}
 const nest = (n, a, b, x) => a.repeat(n) + x + b.repeat(n)
 function wild(src) {
   const deep = pick([30, 100, 300, 1000, 3000, 20000])
@@ -160,7 +179,7 @@ function wild(src) {
 }
 const EDGE = [0, -1, 1, 0.5, -0.5, 1e-9, -1e-9, 1e-300, 1e9, -1e9, 1e100, 1e308, -1e308, 100, 10, -10, 3.7, 1000, 2147483648, 1e16]
 
-const kinds = opt('--kinds', 'mix,mix,mix,break,break,wild,slider').split(',')
+const kinds = opt('--kinds', 'mix,mix,mix,break,break,bracket,wild,slider').split(',')
 const count = Number(opt('--count', '50000'))
 const withSliders = rows.filter((r) => r.sliders.length && r.defs.length <= 25 && r.defs.join('').length < 4000)
 const lines = []
@@ -174,6 +193,10 @@ while (lines.length < count) {
     // ときどき、見る行でなく定義の行を壊す
     if (defs.length && chance(0.3)) defs[upto(defs.length)] = broken(pick(defs))
     lines.push(line(r.sliders, defs, chance(0.8) ? broken(r.src) : r.src))
+  } else if (kind === 'bracket') {
+    const defs = context(r)
+    if (defs.length && chance(0.3)) defs[upto(defs.length)] = bracketed(pick(defs))
+    lines.push(line(r.sliders, defs, bracketed(r.src)))
   } else if (kind === 'wild') {
     const [defs, src] = wild(r.src)
     lines.push(line(r.sliders, [...(chance(0.5) ? context(r) : []), ...defs], src))

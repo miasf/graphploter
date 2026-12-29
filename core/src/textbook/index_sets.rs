@@ -76,7 +76,7 @@ fn factor(text: &str) -> Option<usize> {
 fn condition(body: &str) -> bool {
     let mut t = body.trim();
     while let Some(rest) = t.strip_prefix("@bigcup").or_else(|| t.strip_prefix("@bigcap")) {
-        let Some(end) = matching(rest) else { return false };
+        let Some(end) = crate::views::set_of_sets::round(rest) else { return false };
         t = rest[end + 1..].trim();
     }
     !outside(bare(t), |c| "<>≤≥=∈∧∨".contains(c)).is_empty()
