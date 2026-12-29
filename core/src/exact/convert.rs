@@ -859,7 +859,7 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Bin(op, a, b) => {
-                let (x, y) = (self.term(a)?, self.term(b)?);
+                let (x, y) = leveled(*op, self.term(a)?, self.term(b)?);
                 if let Some(t) = matrix_function(*op, b, &x, &y)? {
                     return Ok(self.with_matrix_notes(t));
                 }
@@ -3029,5 +3029,21 @@ fn exponential_series<'a>(var: &str, args: &[Expr], body: &'a Expr) -> Option<&'
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// 平面の関数の ∇f は、3 つ目の成分が 0 の組になる。2 成分の組との和・差・内積では、その 0 を外してそろえる
+fn leveled(op: BinOp, x: Term, y: Term) -> (Term, Term) {
+    let flat = |v: &[Term]| v.len() == 3 && v[2].is_zero();
+    match (x, y) {
+        (Term::Tuple(mut a), Term::Tuple(b)) if b.len() == 2 && flat(&a) && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) => {
+            a.truncate(2);
+            (Term::Tuple(a), Term::Tuple(b))
+        }
+        (Term::Tuple(a), Term::Tuple(mut b)) if a.len() == 2 && flat(&b) && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) => {
+            b.truncate(2);
+            (Term::Tuple(a), Term::Tuple(b))
+        }
+        (x, y) => (x, y),
     }
 }

@@ -81,6 +81,17 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     if used.iter().any(|v| crate::equation::coord_index(v).is_none()) {
         return None;
     }
+    // t がスライダーの ∂_t f=∂_x^2 f は、その値での図（書き方が ∂ か d の等式の、前からの読み）
+    let slid = std::cell::Cell::new(false);
+    [&l, &r].iter().for_each(|e| {
+        let _ = e.rewrite(&|x| {
+            slid.set(slid.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && params.contains_key(var)));
+            None
+        });
+    });
+    if slid.get() {
+        return None;
+    }
     // 数だけを書いた側があるか（計算して数になった div F は、数だけの側でない）
     let bare = [&l, &r].iter().any(|e| {
         let mut names = Vec::new();
@@ -131,6 +142,10 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         })
         .collect();
     if verdicts.iter().all(|v| matches!(v, Zero::Always(_))) {
+        // ∇・Δ だけの等式の真は、値の無い点まで言う道（`claim/vectors.rs`）へ
+        if !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) {
+            return None;
+        }
         let now = if verdicts.iter().any(|v| matches!(v, Zero::Always(true))) { "スライダーの今の値で、" } else { "" };
         let point = if let [v] = letters.as_slice() { v.clone() } else { format!("({})", letters.join(", ")) };
         return Some(Scene::new(format!("成り立つ（真）。{now}両辺が決まるどの {point} でも等しい（恒等式）")));

@@ -383,8 +383,9 @@ fn determinant_at(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> 
     let own = own?;
     let value = super::held::determinant(&rows)?;
     let Some((at, to)) = call(s, end + 1) else {
-        // 引数の数が同じなら、今までの道（x(u,v)=… と決めた ∂(x,y)/∂(u,v) の x は、座標の文字と混ざるので、ここで開く）
-        return (own.len() > vars.len() || tops.iter().any(|t| matches!(t.trim(), "x" | "y" | "z"))).then(|| (format!("({value})"), end));
+        // 引数の数が同じなら、今までの道（x(u,v)=… と決めた ∂(x,y)/∂(u,v) の x は、座標の文字と混ざるので、ここで開く。r・θ がスライダーなら、その値で比べる今までの道）
+        let coordinate = !vars.iter().any(|v| sheet.params.contains_key(v)) && tops.iter().any(|t| matches!(t.trim(), "x" | "y" | "z"));
+        return (own.len() > vars.len() || coordinate).then(|| (format!("({value})"), end));
     };
     let at = direction::components(&at, own.len(), sheet)?;
     let puts: String = own.iter().zip(&at).map(|(v, a)| format!(",{},{a}", crate::views::written(v))).collect();

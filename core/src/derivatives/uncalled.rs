@@ -10,7 +10,8 @@ use crate::parser::Tok;
 use crate::textbook::Sheet;
 
 pub(super) fn read(line: &str, sheet: &Sheet) -> Option<String> {
-    if !line.contains("_(") {
+    // 終結式の引数 f_x は、式の名前のまま
+    if !line.contains("_(") || line.contains("@resultant(") {
         return None;
     }
     let defined = definition(line, sheet);
@@ -34,8 +35,10 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Option<String> {
             Some(own) => args.iter().all(|a| own.contains(a)),
             None => args.iter().any(|a| crate::equation::coord_index(a).is_none()),
         };
+        // S_u と一緒に、引数の文字を番号つきの点 u_i（分割の点）に使う行は、リーマン和の読み
+        let numbered = (0..s.len_tokens()).any(|j| s.tok(j + 1) == Some(&Tok::Sub) && matches!(s.tok(j), Some(Tok::Var(v)) if args.contains(v)));
         // f_x(1,2)・f_x' は、引数がある
-        if !by || e == k + 3 || !fits || matches!(s.tok(e + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)) {
+        if !by || numbered || e == k + 3 || !fits || matches!(s.tok(e + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)) {
             continue;
         }
         let name = s.chars(s.start(k), s.end(e)).replace(' ', "");
