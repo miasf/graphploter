@@ -367,6 +367,89 @@ pub(crate) fn positive(t: &Term) -> bool {
         && p.iter().any(|((_, m), _)| m.is_empty())
 }
 
+/// 実数の文字 `u` の式 P が $Q(u)^2$ で、Q がいつも正なら、その Q（$\cosh^2u\to\cosh u$・$\frac{(1+u^2)^2}4\to\frac{1+u^2}2$）。
+/// $e^{ru}$ だけの和か、u の多項式のとき
+pub(crate) fn positive_root(t: &Term, u: &str) -> Option<Term> {
+    use super::term::{add as sum, mul as times, pow};
+    if size(t) > 20_000 {
+        return None;
+    }
+    let mut w = Work { real: true, inverse: BTreeMap::new(), root: BTreeMap::new() };
+    let p = w.all(t)?;
+    let own = Mono::from([(u.to_string(), 1)]);
+    // 指数（e^{ru} の r か、u の次数）→ 係数
+    let mut powers: BTreeMap<Rat, Rat> = BTreeMap::new();
+    let mut plain = None;
+    for ((e, m), q) in &p {
+        if !q.1.is_zero() {
+            return None;
+        }
+        let (k, kind) = match (&e[..], m.len()) {
+            ([], 0) => (Rat::ZERO, None),
+            ([], 1) => (Rat::from(super::num::Int::from(*m.get(u).filter(|k| **k > 0)?)), Some(true)),
+            ([(m, re, im)], 0) if *m == own && im == "0" => (read(re)?, Some(false)),
+            _ => return None,
+        };
+        if kind.is_some() && plain.is_some() && kind != plain {
+            return None;
+        }
+        plain = kind.or(plain);
+        powers.insert(k, q.0.clone());
+    }
+    let (low, high) = (powers.keys().next()?.clone(), powers.keys().next_back()?.clone());
+    // 指数の間隔でそろえた多項式
+    let step = powers.keys().zip(powers.keys().skip(1)).map(|(a, b)| b - a).min().unwrap_or(Rat::ONE);
+    let place = |k: &Rat| -> Option<usize> { Some((k - &low) / &step).filter(|q| q.is_int()).and_then(|q| q.to_string().parse().ok()).filter(|n| *n <= 64) };
+    let n = place(&high)?;
+    let mut c = vec![Rat::ZERO; n + 1];
+    for (k, q) in &powers {
+        c[place(k)?] = q.clone();
+    }
+    if n % 2 == 1 {
+        return None;
+    }
+    // 上の次数から順に、平方根の係数
+    let half = n / 2;
+    let square = |q: &Rat| -> Option<Rat> {
+        let f = q.to_string();
+        let (a, b) = f.split_once('/').unwrap_or((&f, "1"));
+        let root = |t: &str| -> Option<i64> {
+            let v: i64 = t.parse().ok().filter(|v: &i64| *v > 0)?;
+            let r = (v as f64).sqrt().round() as i64;
+            (r * r == v).then_some(r)
+        };
+        Some(Rat::from(super::num::Int::from(root(a)?)) / Rat::from(super::num::Int::from(root(b)?)))
+    };
+    let mut r = vec![Rat::ZERO; half + 1];
+    r[half] = square(&c[n])?;
+    for k in (0..half).rev() {
+        let mut rest = c[half + k].clone();
+        for j in k + 1..half {
+            rest = rest - &r[j] * &r[half + k - j];
+        }
+        r[k] = rest / (&r[half] + &r[half]);
+    }
+    for (m, want) in c.iter().enumerate() {
+        let got = (0..=half.min(m)).filter(|j| m - j <= half).fold(Rat::ZERO, |t, j| t + &r[j] * &r[m - j]);
+        if got != *want {
+            return None;
+        }
+    }
+    let two = Rat::from(super::num::Int::from(2));
+    let out = sum(
+        r.into_iter()
+            .enumerate()
+            .filter(|(_, c)| !c.is_zero())
+            .map(|(k, c)| {
+                let e = Term::Num(&low / &two + &step * Rat::from(super::num::Int::from(k as i64)));
+                let x = Term::Sym(u.into());
+                times(vec![Term::Num(c), if plain == Some(true) { pow(x, e) } else { pow(Term::Atom(Atom::E), times(vec![e, x])) }])
+            })
+            .collect(),
+    );
+    positive(&out).then_some(out)
+}
+
 /// 指数関数・三角関数・双曲線関数の式が、恒等的に 0 と示せるか
 pub(crate) fn zero(t: &Term) -> bool {
     if size(t) > 20_000 || !exponentials(t) {
@@ -399,6 +482,17 @@ mod tests {
 
     fn is(text: &str) -> bool {
         zero(&crate::exact::vanish::term(text, &Default::default()).unwrap().0)
+    }
+
+    #[test]
+    fn roots_of_squares() {
+        let root = |t: &str| positive_root(&crate::exact::vanish::term(t, &Default::default()).unwrap().0, "u");
+        for (t, q) in [("cosh(u)^2", "cosh(u)"), ("(1+u^2)^2/4", "(1+u^2)/2"), ("(cos(1/2)cosh(u))^2+(sin(1/2)cosh(u))^2", "cosh(u)"), ("4", "2")] {
+            let gap = super::super::term::sub(root(t).unwrap(), crate::exact::vanish::term(q, &Default::default()).unwrap().0);
+            assert!(gap.is_zero() || zero(&gap) || crate::exact::vanish::vanishes(&crate::exact::commands::expand(&gap)), "{t}: {gap:?}");
+        }
+        // 符号の変わるもの・平方でないもの
+        assert!(["sinh(u)^2", "u^2", "1+u^2", "cosh(u)", "2"].iter().all(|t| root(t).is_none()));
     }
 
     #[test]

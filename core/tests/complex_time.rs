@@ -202,8 +202,18 @@ fn associate_surfaces() {
             }
         }
     }
+    // 線の長さの定義の式: ∫_{−1}^{1} cosh u du = 2 sinh 1、∫_0^π |cosh 0| dv = π
+    for s in ["S(u,v)=Re(e^(-i theta)(cosh(u+iv),-i sinh(u+iv),u+iv))", REAL] {
+        for t in ["$theta=0.5", "$theta=0", "$theta=1.5"] {
+            judged(true, &[s, t, "@int(u,-1,1)(@norm(S_(u)(u,0)))=2sinh(1)"]);
+            judged(false, &[s, t, "@int(u,-1,1)(@norm(S_(u)(u,0)))=2"]);
+            judged(true, &[s, t, "@int(v,0,pi)(@norm(S_(v)(0,v)))=pi"]);
+        }
+    }
     // エネパー曲面: E = G = (1+u²+v²)²/4、F = 0
     let enneper = "S(u,v)=Re(e^(-i theta)((u+iv)/2-(u+iv)^3/6,i((u+iv)/2+(u+iv)^3/6),(u+iv)^2/2))";
+    judged(true, &[enneper, "$theta=0.5", "@int(u,-1,1)(@norm(S_(u)(u,0)))=4/3"]);
+    judged(false, &[enneper, "$theta=0.5", "@int(u,-1,1)(@norm(S_(u)(u,0)))=1"]);
     for t in ["$theta=0.5", "$theta=0"] {
         judged(true, &[enneper, t, "S_(u)*S_(u)=(1+u^2+v^2)^2/4"]);
         judged(false, &[enneper, t, "S_(u)*S_(u)=(1+u^2+v^2)^2/3"]);

@@ -176,6 +176,7 @@ pub(super) fn draw(row: &Row) -> Result<Scene, String> {
             s.labels.push(Label { at: place(c64(p.at)), text: format!("{t} = {}", shown(c64(p.at))), role: Role::Warn });
         }
     }
+    s.labels = super::spaced(std::mem::take(&mut s.labels), row);
     let texts = (0..frames)
         .map(|j| ways.iter().map(|w| w.track.get(j * EVERY).map_or(format!("{}: 値なし", w.label), |p| format!("{}: {t} = {}、{who} = {}", w.label, shown(p.0), shown(p.1)))).collect::<Vec<_>>().join("　"))
         .collect();

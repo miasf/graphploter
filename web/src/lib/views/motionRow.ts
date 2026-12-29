@@ -17,12 +17,15 @@ const tidy = (latex: string) =>
 
 const PLANE = /\\in\\mathbb\{?C\}?/
 
-/** 時間を複素数にする微分方程式の行か: 未知関数が w の初期値の問題（w' = …, w(0) = …）か、t ∈ ℂ と断った行 */
+/** 時間を複素数にする微分方程式の行か: 未知関数 1 つが w か z の初期値の問題（w' = …, w(0) = …）か、t ∈ ℂ と断った行 */
 export function isComplexTime(latex: string): boolean {
   const text = tidy(latex)
   if (!text.includes('=') || /\\(?:partial|nabla|int|sum|lim|forall|exists)(?![a-zA-Z])/.test(text)) return false
-  if (!/[a-zA-Z}]'|\\frac\{d(?:\^\{?\d\}?)?[a-zA-Z]\}\{d[a-zA-Z]/.test(text)) return false
-  return PLANE.test(text) || /[wW]'|\\frac\{d(?:\^\{?\d\}?)?[wW]\}\{d[a-zA-Z]/.test(text)
+  const unknowns = new Set([...text.matchAll(/([a-zA-Z])'|\\frac\{d(?:\^\{?\d\}?)?([a-zA-Z])\}\{d[a-zA-Z]/g)].map((m) => m[1] ?? m[2]))
+  if (unknowns.size === 0) return false
+  if (PLANE.test(text)) return true
+  // x' = …, y' = …, z' = … の連立は、実の時間の流れ。C'(s)W(s)² の C は道の名前
+  return ['w', 'W', 'z'].some((n) => unknowns.has(n)) && ![...unknowns].some((n) => /[xyu-v]/.test(n))
 }
 
 /** 名前の経路（γ_s・C・(1-s)γ_0+sγ_1）の上の、複素積分 1 つの行か。等式・閉じた円 |z| = 1 の行には出さない */

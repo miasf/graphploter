@@ -13,7 +13,7 @@
 use super::carried::{self, Path};
 use super::time::path_of;
 use super::*;
-use crate::exact::integrate;
+use crate::exact::{diff, integrate};
 use crate::exact::term::{mul, pow, sub};
 use crate::functions::Func;
 use crate::views::set_of_sets::split;
@@ -406,8 +406,8 @@ fn halves(t: &Term) -> Option<(Term, Term)> {
     })
 }
 
-/// 複素数の式の実部で書いた面・曲線の定義 $S(u,v)=\operatorname{Re}(\dots)$ を、実の成分の組に（微分・内積の行が使う）
-fn real_parts(line: &str, page: &Page) -> Option<String> {
+/// 複素数の式の実部で書いた面・曲線の定義 $S(u,v)=\operatorname{Re}(\dots)$（実の成分の組でもよい）の、引数と実の成分
+fn components(line: &str, page: &Page) -> Option<(Vec<String>, Vec<Term>)> {
     let (left, right) = sides(line)?;
     let (_, args) = crate::parser::definition_head(&format!("{left}=0"))?;
     if args.is_empty() || args.len() > 2 || right.contains("@cases") {
@@ -421,14 +421,75 @@ fn real_parts(line: &str, page: &Page) -> Option<String> {
             items.iter().map(|e| term_of(e, &letters, page.params)).collect::<Result<Vec<_>, _>>()
         })
         .ok()?;
-    let real = |t: &Term| -> Option<String> {
+    let real = |t: &Term| -> Option<Term> {
         let (re, im) = halves(t)?;
         // 実部が (z + z̄)/2 の形で来ることもあるので、展開してから見る。実部も展開しておくと、微分・内積をした後の式が小さい
         let wide = |t: &Term| neat(&crate::exact::commands::expand(t));
-        (im.is_zero() || crate::exact::vanish::vanishes(&wide(&im))).then(|| text(&wide(&re)))
+        (im.is_zero() || crate::exact::vanish::vanishes(&wide(&im))).then(|| wide(&re))
     };
-    let out: Vec<String> = items.iter().map(real).collect::<Option<_>>()?;
-    Some(format!("{}=({})", left.trim(), out.join(",")))
+    let out = items.iter().map(real).collect::<Option<Vec<_>>>()?;
+    Some((args, out))
+}
+
+/// 面の定義を、実の成分の組で書いた文（微分・内積の行が使う）
+fn real_parts(line: &str, page: &Page) -> Option<String> {
+    let (left, _) = sides(line)?;
+    let (_, out) = components(line, page)?;
+    Some(format!("{}=({})", left.trim(), out.iter().map(text).collect::<Vec<_>>().join(",")))
+}
+
+/// 面の上の線の長さの定義の式 $\int_a^b\lVert S_u(u,v_0)\rVert\,du$ の、中身の長さを根号の無い式に（$\cosh u$ など。いつも正の平方のときだけ）
+fn unrooted(line: &str, page: &Page, surface: &dyn Fn(&str) -> bool) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "int") || s.start(k) < from {
+            continue;
+        }
+        let e = s.close(k + 1)?;
+        let var = crate::views::set_of_sets::name_of(s.arguments(k + 1, e).first()?)?;
+        // (‖S_(u)(u,0)‖) だけの中身
+        if s.tok(e + 1) != Some(&Tok::LParen) || !matches!(s.tok(e + 2), Some(Tok::Op(o)) if o == "norm") {
+            continue;
+        }
+        let (whole, inner) = (s.close(e + 1)?, s.close(e + 3)?);
+        let Some(Tok::Var(f)) = s.tok(e + 4) else { continue };
+        if inner + 1 != whole || !surface(f) || s.tok(e + 5) != Some(&Tok::Sub) || s.close(e + 6) != Some(e + 8) || s.close(e + 9) != Some(inner - 1) {
+            continue;
+        }
+        let by = crate::views::set_of_sets::name_of(&s.chars(s.start(e + 7), s.end(e + 7)))?;
+        let given = s.arguments(e + 9, inner - 1);
+        let def = page.lines.iter().find(|l| sides(l).and_then(|(left, _)| crate::parser::definition_head(&format!("{left}=0"))).is_some_and(|h| h.0 == *f))?;
+        let (args, items) = components(def, page)?;
+        if args.len() != given.len() || !args.contains(&by) {
+            return None;
+        }
+        // 動く文字は 1 つで、ほかは数
+        let values = given.iter().map(|g| page.term(g, &[(&var, sym("u"), Props::REAL)])).collect::<Result<Vec<_>, _>>().ok()?;
+        let squares = items
+            .iter()
+            .map(|t| {
+                let mut d = diff::diff(t, &by).ok()?;
+                // 引数どうしが入れ替わらないように、仮の名前を通す
+                for (n, a) in args.iter().enumerate() {
+                    d = diff::subst(&d, a, &sym(&format!("zz{n}")));
+                }
+                for (n, v) in values.iter().enumerate() {
+                    d = diff::subst(&d, &format!("zz{n}"), v);
+                }
+                Some(pow(d, Term::int(2)))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let root = crate::exact::exp_poly::positive_root(&crate::exact::term::add(squares), "u")?;
+        out.push_str(&s.chars(from, s.end(e + 1)));
+        out.push_str(&text(&diff::subst(&root, "u", &sym(&var))));
+        from = s.start(whole);
+    }
+    if from == 0 {
+        return None;
+    }
+    out.push_str(&s.chars(from, s.len()));
+    Some(out)
 }
 
 /// 一覧の行と、これから読む行に、同じ直し方を当てる
@@ -505,6 +566,13 @@ pub(super) fn read_parts(page: &Page, rows: &[String]) -> Result<Edit, String> {
     // 成分に i のある面は、共役なしの内積が長さの 2 乗でないので除く
     let real = |n: &str| vector(n) && page.function(n).is_some_and(|(_, b)| b.contains("Re") || !super::flow::tokens_i(&b));
     for (k, r) in rows.iter().enumerate().filter(|(_, r)| r.contains("@norm(") && r.contains('=')) {
+        if let Some(t) = r.contains("@int(").then(|| unrooted(r.trim(), page, &real)).flatten() {
+            let mut told = Told::default();
+            told.uses(names(r).into_iter().filter(|n| page.taken(n)));
+            edit.rows.retain(|e| e.0 != k);
+            edit.rows.push((k, t, told));
+            continue;
+        }
         if let Some(t) = squared(r.trim(), page, &real) {
             let t = subscripted(&t, &vector).unwrap_or(t);
             edit.rows.retain(|e| e.0 != k);
@@ -621,7 +689,7 @@ fn vectors(a: &str, b: &str, letter: &str, page: &Page) -> Option<String> {
         return Some(format!("成り立つ（真）。どの {shown} でも等しい（恒等式）"));
     }
     [Term::int(1), Term::rat(1, 2), Term::int(2)].iter().find_map(|v| {
-        let far = gaps.iter().any(|g| crate::exact::diff::subst_checked(g, letter, v).ok().and_then(|g| number(&g)).is_some_and(|g| g.norm() > 1e-9));
+        let far = gaps.iter().any(|g| diff::subst_checked(g, letter, v).ok().and_then(|g| number(&g)).is_some_and(|g| g.norm() > 1e-9));
         far.then(|| format!("成り立たない（偽）。反例: {shown} = {}", words(v)))
     })
 }
@@ -656,7 +724,7 @@ fn measured(t: &str, letter: &str, page: &Page) -> Option<Term> {
     let mut letters = vec![own];
     letters.extend(names.iter().map(|n| (n.as_str(), sym(n), Props::REAL)));
     let whole = page.term(&out, &letters).ok()?;
-    Some(names.iter().zip(&sizes).fold(whole, |t, (n, v)| crate::exact::diff::subst(&t, n, v)))
+    Some(names.iter().zip(&sizes).fold(whole, |t, (n, v)| diff::subst(&t, n, v)))
 }
 
 /// 負の累乗の中に文字があるか

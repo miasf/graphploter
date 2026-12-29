@@ -11,12 +11,26 @@
 //! ボタンをどの行に出すかは `web/src/lib/views/motionRow.ts`（式の形だけで決める）
 
 use super::{Row, Settings, Shaped, DEPTH};
-use crate::scene::Scene;
+use crate::scene::{Label, Scene};
 
 mod family;
 mod path;
 mod time;
 mod turn;
+
+/// 重なって読めない札を、1 つにまとめる（画面の幅の 1/25 より近いもの）
+fn spaced(labels: Vec<Label>, row: &Row) -> Vec<Label> {
+    let near = (row.view[1] - row.view[0]).abs() / 25.0;
+    let mut out: Vec<Label> = Vec::new();
+    for l in labels {
+        match out.iter_mut().find(|o| (0..3).map(|k| (o.at[k] - l.at[k]).powi(2)).sum::<f64>().sqrt() < near) {
+            Some(o) if o.text.split('、').any(|t| t == l.text) => {}
+            Some(o) => o.text += &format!("、{}", l.text),
+            None => out.push(l),
+        }
+    }
+    out
+}
 
 /// ⚙ で切った $t\in\mathbb C$ の行・図の中からもう一度読んだ行の、断りを外した文（ふつうの図では読み飛ばす）
 pub(super) fn plain(source: &str, settings: &Settings) -> Option<String> {

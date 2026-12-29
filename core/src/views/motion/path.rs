@@ -230,7 +230,11 @@ pub(super) fn draw(row: &Row) -> Result<Scene, String> {
     // 説明（いつも 3 行）
     let here = r.at(now, row.params);
     let written = here.map_or("値なし（経路が特異点を通るか、値が決まりません）".to_string(), pretty);
-    s.labels.push(Label { at: place(line[POINTS / 2]), text: here.map_or("値なし".into(), pretty), role: Role::Result });
+    // 値の札は、特異点からいちばん離れた所に
+    let clear = |z: C| poles.iter().map(|p| (p.z - z).norm()).fold(f64::INFINITY, f64::min);
+    let spot = [2, 1, 3].map(|k| line[k * POINTS / 4]).into_iter().fold(line[POINTS / 2], |a, b| if clear(b) > 1.2 * clear(a) { b } else { a });
+    s.labels.push(Label { at: place(spot), text: here.map_or("値なし".into(), pretty), role: Role::Result });
+    s.labels = super::spaced(std::mem::take(&mut s.labels), row);
     s.note(format!(
         "{name} = {}: 積分は {written}、長さは 約 {}{}",
         number(now),

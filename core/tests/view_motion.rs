@@ -67,6 +67,9 @@ fn own_paths() {
     assert!(s.kind.starts_with("複素の時間"), "{}", s.kind);
     let off = Sheet::new(&["w'=w^(2), w(0)=1, t∈ℂ"]).set("motion", false);
     assert!(off.kind(0).contains("微分方程式"), "{}", off.kind(0));
+    // 未知関数が z（座標と同じ字）でも
+    let s = Sheet::new(&["z'=iz(t), z(0)=1", "C(s)=@cases(s pi,0<=s<=1)"]).set("motion", true).scene(0);
+    assert!(near(&points(layer(&s, "z の終わりの値"))[0], &[-1.0, 0.0, 0.0]), "{:?} {:?}", s.problem, s.notes);
     // 切ってあれば、今までの図
     assert!(!Sheet::new(&[SQUARE]).kind(0).contains("複素の時間"));
     // 正則でない右辺は、理由を言う
