@@ -191,7 +191,7 @@ fn places(line: &str) -> Option<String> {
     let (left, right) = (s.chars(0, s.start(at)), s.chars(s.end(at), s.len()));
     let (left, right) = (left.trim(), right.trim());
     let head = ["{argmin}_(", "{argmax}_("].into_iter().find(|h| left.starts_with(h))?;
-    if right.is_empty() || !outside(right, |c| "=<>≤≥≠∈∉∪∩∖∧∨⇒⇔,".contains(c)).is_empty() || right.starts_with(['⦃', '∅', '[', '{']) || right.contains(['ℝ', 'ℤ']) {
+    if right.is_empty() || !outside(right, |c| "=<>≤≥≠∈∉∪∩∖∧∨⇒⇔,".contains(c)).is_empty() || right.starts_with(['∅', '[', '{']) || right.contains('⦃') || right.contains(['ℝ', 'ℤ']) {
         return None;
     }
     let value = super::braces::as_set(right).unwrap_or_else(|| format!("⦃{right}⦄"));
