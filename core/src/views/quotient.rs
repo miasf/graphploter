@@ -34,6 +34,18 @@ use crate::exact::term::{add, div, mul, neg, re_im, split_coeff, sub, Atom, Term
 use crate::exact::{ball, convert_source_with};
 use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
 
+/// 同一視の商の、曲面の分類（区間の両端をつないだ円なら Some(None)）。形が決まらなければ None
+pub(crate) fn surface_of(text: &str, params: &crate::eval::Params) -> Option<Option<crate::topology::Glued>> {
+    let sewn = identify::read(text)?.ok()?;
+    let (space, settings) = (crate::equation::Space::standard(), super::Settings::default());
+    let row = Row { source: text, params, space: &space, view: [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], flat: true, coarse: false, draw: false, settings: &settings };
+    let identify::Found::Glue(g) = identify::Glue::new(&row, &sewn).ok()? else { return None };
+    if matches!(g.kind, identify::Kind::Ring) {
+        return Some(None);
+    }
+    g.surface().map(Some)
+}
+
 mod classes;
 pub(super) mod dense;
 mod far;

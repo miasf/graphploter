@@ -35,8 +35,11 @@ export function unboundedRow(latex: string, convert: (latex: string) => string):
     const m = LIMIT.exec(latex)
     if (!m) return familyLimit(latex, convert)
     const [before, after] = [latex.slice(0, m.index), latex.slice(m.index + m[0].length)]
-    if (after.trim() !== '') return null
     const text = `@invlim(${m[4] ?? m[5]}) ℤ/${m[3].replace(/[{}\s]/g, '')}^(${m[4] ?? m[5]})ℤ`
+    // 逆極限と、p 進の整数の環との比べ
+    const same = /^\s*(?:=|\\cong(?![A-Za-z]))(.*)$/s.exec(after)
+    if (same && before.trim() === '') return ` ${text}=${convert(same[1]).trim()}`
+    if (after.trim() !== '') return null
     if (before.trim() === '') return ` ${text}`
     const row = /^(.*?)\\(in|notin)(?![A-Za-z])\s*$/s.exec(before)
     if (!row) return null

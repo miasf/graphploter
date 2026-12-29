@@ -335,6 +335,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("taylor_terms", crate::expansion::view::row),
     // スライダー 2 つの平面で、数の等式・不等式が成り立つ所（⚙ で入れた行だけ）
     ("tensor_picture", tensor_picture::row),
+    // 基本群・ホモロジー群・同相の行 `@homotopy(番号)`（`homotopy::open` が作る。無ければすぐ帰る）
+    ("homotopy", crate::homotopy::row),
     // 無限の直積・逆極限・「コンパクト」の言葉の行。言葉か直積・列の記号が無ければすぐ帰る
     ("infinite_topology", infinite_topology::row),
     // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
