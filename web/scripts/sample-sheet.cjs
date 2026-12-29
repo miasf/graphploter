@@ -13,6 +13,7 @@ const list = JSON.parse(fs.readFileSync(arg('--list'), 'utf8')).slice(Number(arg
 const cols = Number(arg('--cols', 6))
 const from = Number(arg('--from', 0))
 const per = cols * 5
+const CLIP = { type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, height: 550 } }
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding'] })
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 })
@@ -50,6 +51,8 @@ const per = cols * 5
         }, s.label)
         open = s.n
         await page.waitForTimeout(1500)
+        // 折りたたんだフォルダを開き、自動の再生を止める
+        await page.evaluate(() => document.querySelectorAll('button.fold[aria-expanded="false"], button.play.on').forEach((b) => b.click()))
       }
       for (const [k, value] of s.set) {
         await page.evaluate(([k, value]) => {
@@ -62,9 +65,17 @@ const per = cols * 5
       if (s.set.length) await page.waitForTimeout(700)
       // 行の「計算中」が消えるまで（最長 20 秒）
       await page.waitForFunction(() => ![...document.querySelectorAll('aside li')].some((li) => li.textContent.includes('計算中')), null, { timeout: 20000, polling: 200 }).catch(() => errors.push('20 秒たっても計算中'))
-      await page.waitForTimeout(500)
       const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error')].map((e) => e.textContent.trim().slice(0, 120)))
-      const img = await page.screenshot({ type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, height: 550 } })
+      let img = await page.screenshot(CLIP)
+      // 続けて撮った 2 枚が同じになるまで待つ（最長 15 秒）
+      for (let k = 0; ; k++) {
+        await page.waitForTimeout(400)
+        const next = await page.screenshot(CLIP)
+        const same = next.equals(img)
+        img = next
+        if (same) break
+        if (k >= 20) { errors.push('絵が動き続ける'); break }
+      }
       shots.push({ name: `[${s.n}] ${s.tag || ''} ${s.label}`.replace(/</g, '&lt;'), img: img.toString('base64') })
       for (const e of [...bad, ...errors]) console.log(`[${s.n}] ${s.tag || ''}\t${e}`)
     } catch (e) {
