@@ -26,6 +26,7 @@ pub(super) fn row(row: &Row) -> Option<Result<Shaped, String>> {
             Some(Ok(Shaped::Scene(Scene::new(kind))))
         }
         Answer::Picture(s) => Some(picture(row, &s)),
+        Answer::Flow(..) => None,
     }
 }
 
@@ -74,7 +75,7 @@ fn picture(row: &Row, solved: &Solved) -> Result<Shaped, String> {
     }
     // 2 つの時刻の条件は、初めの時刻での値に直っている
     let start: Option<(Term, Vec<(usize, Term)>)> = match &solved.known {
-        Known::Exact { states, at } => {
+        Known::Exact { states, at, .. } => {
             let first = |t: &Term| crate::exact::diff::subst(t, &format!("{{{TIME}}}"), at);
             Some((at.clone(), states.iter().map(first).enumerate().collect()))
         }

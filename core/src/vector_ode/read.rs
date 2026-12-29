@@ -134,8 +134,8 @@ pub(crate) struct Group {
     /// 計算に使う定義の行（方程式・条件・解を使う行を除く）
     pub lines: Vec<String>,
     pub quantities: Vec<Quantity>,
-    /// 今までの道が読める行なら、条件を足した文
-    pub plain: Option<String>,
+    /// 今までの道（座標の連立の流れの図）が読める行なら、条件を足して座標で書いた文と、読み方の注
+    pub plain: Option<(String, Option<String>)>,
     /// 成分の数を、式の形だけから仮に決めたか
     pub guessed: bool,
 }
@@ -268,7 +268,7 @@ fn derived(part: &str, params: &Params) -> Vec<Derived> {
             return (None, false);
         }
         match s.close(k) {
-            Some(end) if end == k + 2 => match letter(&s, k + 1).filter(|v| !params.contains_key(*v)) {
+            Some(end) if end == k + 2 => match letter(&s, k + 1).filter(|v| *v == "t" || !params.contains_key(*v)) {
                 Some(v) => (Some(v.to_string()), false),
                 None => (None, true),
             },
@@ -459,34 +459,34 @@ pub(super) fn find(lines: &[String], params: &Params) -> Found {
         let mut failed = None;
         let mut names = vec![name.clone()];
         for first in tries {
-        // 使い合う方程式を集める
-        names = vec![name.clone()];
-        let mut own: Vec<(String, usize)> = Vec::new();
-        let mut k = 0;
-        while k < names.len() {
-            let n = names[k].clone();
-            let next = wanted.iter().filter(|w| w.0 == n && !own.iter().any(|o| o.1 == w.1)).map(|w| w.1).min_by_key(|p| (!alone(&parts[*p], &n), *p));
-            if let Some(p) = if k == 0 { Some(first) } else { next } {
-                own.push((n, p));
-                if let Some(s) = Scan::new(&parts[p].text) {
-                    for m in s.names() {
-                        if wanted.iter().any(|w| w.0 == m) && !names.contains(&m) && !used.contains(&m) {
-                            names.push(m);
+            // 使い合う方程式を集める
+            names = vec![name.clone()];
+            let mut own: Vec<(String, usize)> = Vec::new();
+            let mut k = 0;
+            while k < names.len() {
+                let n = names[k].clone();
+                let next = wanted.iter().filter(|w| w.0 == n && !own.iter().any(|o| o.1 == w.1)).map(|w| w.1).min_by_key(|p| (!alone(&parts[*p], &n), *p));
+                if let Some(p) = if k == 0 { Some(first) } else { next } {
+                    own.push((n, p));
+                    if let Some(s) = Scan::new(&parts[p].text) {
+                        for m in s.names() {
+                            if wanted.iter().any(|w| w.0 == m) && !names.contains(&m) && !used.contains(&m) {
+                                names.push(m);
+                            }
                         }
                     }
                 }
+                k += 1;
             }
-            k += 1;
-        }
-        match group(&own, &parts, &conditions, &page, lines) {
-            Ok(Some(g)) => {
-                out.groups.push(g);
-                failed = None;
-                break;
+            match group(&own, &parts, &conditions, &page, lines) {
+                Ok(Some(g)) => {
+                    out.groups.push(g);
+                    failed = None;
+                    break;
+                }
+                Ok(None) => {}
+                Err(e) => failed = failed.or(Some((e, own.iter().map(|o| parts[o.1].line).collect::<Vec<_>>()))),
             }
-            Ok(None) => {}
-            Err(e) => failed = failed.or(Some((e, own.iter().map(|o| parts[o.1].line).collect::<Vec<_>>()))),
-        }
         }
         used.extend(names.iter().cloned());
         if let Some(((line, why, missing), own)) = failed {
@@ -554,9 +554,9 @@ fn group(own: &[(String, usize)], parts: &[Part], conditions: &[(usize, String, 
     }
     let about: Vec<String> = names.iter().cloned().chain(quantities.iter().map(|q| q.name.clone())).collect();
     let free = |l: &str| Scan::new(l).is_none_or(|s| !s.names().iter().any(|n| about.contains(n)));
-    // 方程式より下の r_1(t)=… は、成分についての主張
+    // 方程式より下の r_1(t)=…・r_2(1)=… は、成分についての主張
     let part = |k: usize, l: &str| {
-        let called = definition(l, page.params).filter(|d| d.1.is_some()).map(|d| d.0);
+        let called = Scan::new(l).filter(|s| s.tok(s.after_primes(0)) == Some(&Tok::LParen)).and_then(|s| letter(&s, 0).map(String::from));
         k > owner && called.is_some_and(|c| names.iter().any(|n| (0..9).any(|i| Opener::components(n, i).contains(&c))))
     };
     let env: Vec<String> = page.lines.iter().zip(written).enumerate().filter(|(k, (l, _))| free(l) && !part(*k, l)).map(|(_, p)| p.1.clone()).collect();
@@ -568,13 +568,17 @@ fn group(own: &[(String, usize)], parts: &[Part], conditions: &[(usize, String, 
     // 方程式の行に書いた条件が先
     let ordered = mine.iter().filter(|c| lines.contains(&parts[c.0].line)).chain(mine.iter().filter(|c| !lines.contains(&parts[c.0].line)));
     let mut chosen: Vec<(usize, usize, usize, Term, Result<Value<Term>, String>)> = Vec::new();
+    // 条件の中の、まだ決まっていない名前（スライダーができるのを、画面が待つ）
+    let mut missing: Vec<String> = Vec::new();
     for c in ordered {
         let u = names.iter().position(|n| *n == c.1).unwrap_or(0);
         if c.2 >= unknowns[u].order || chosen.len() == unknowns.iter().map(|u| u.order).sum::<usize>() {
             continue;
         }
         let opener = Opener::new(&names, page.params);
-        let Ok(at) = within(&env, page.params, || opener.finish(&opener.parse(&c.3)?)) else { continue };
+        let at = within(&env, page.params, || opener.finish(&opener.parse(&c.3)?));
+        missing.extend(opener.free.take());
+        let Ok(at) = at else { continue };
         let Value::One(at) = at else { continue };
         let at = neat(&at);
         let twice = chosen.iter().any(|x| x.0 == u && x.1 == c.2);
@@ -584,7 +588,12 @@ fn group(own: &[(String, usize)], parts: &[Part], conditions: &[(usize, String, 
             continue;
         }
         let value = within(&env, page.params, || opener.finish(&opener.parse(&c.4)?));
+        missing.extend(opener.free.take());
         chosen.push((u, c.2, c.0, at, value));
+    }
+    if let Some(v) = missing.first().filter(|_| names.iter().any(|n| n.starts_with("vec_")) || mine.iter().any(|c| vectorial(&c.4, &[]))) {
+        let first = super::shown(v);
+        return Err((owner, format!("変数 '{v}' はここでは使えません（{} の条件で使えるのは、数・スライダーと、ほかの行で決めた名前です。{first} をスライダーにするか、{first} = … の行を足してください）", names.iter().map(|n| super::shown(n)).collect::<Vec<_>>().join(", ")), missing.clone()));
     }
     for c in &chosen {
         if let (Err(e), true) = (&c.4, names[c.0].starts_with("vec_")) {
@@ -664,6 +673,7 @@ fn group(own: &[(String, usize)], parts: &[Part], conditions: &[(usize, String, 
         Some(Trouble::Size { left, right }) => Err(fail(format!(
             "左辺と右辺の成分の数が合いません（左辺は {left}、右辺は {right}）。ベクトルの微分方程式は、r′(t) = (−sin t, cos t) のように両辺の成分の数をそろえてください"
         ))),
+        Some(Trouble::Gone) => Err(fail(format!("{}{} の係数が 0 なので、微分方程式として解けません（係数の値を 0 でない数にしてください）", super::shown(&names[0]), super::primes(unknowns[0].order)))),
         Some(Trouble::Unread(e)) if sized.len() + usize::from(vectorial(&parts[own[0].1].text, &[])) > 0 => Err(fail(format!("右辺が読めません（{}）", opened(&e, &names, &var)))),
         _ => Ok(None),
     }
@@ -733,17 +743,15 @@ fn depends<'a>(texts: impl Iterator<Item = &'a str>, env: &[String], params: &Pa
 }
 
 /// 今までの道（[`crate::views::matrix_values::flow`]）が読めて、流れの図になる行: 1 階で、右辺に時間が無く、2・3 成分で、太字か x
-fn plain_row(s: &System, owner: usize, written: &[String], given: &[usize], env: &[String], params: &Params, conds: &[Condition]) -> Option<String> {
+fn plain_row(s: &System, owner: usize, written: &[String], given: &[usize], env: &[String], params: &Params, conds: &[Condition]) -> Option<(String, Option<String>)> {
     let [u] = s.unknowns.as_slice() else { return None };
     let time = format!("{{{TIME}}}");
     let linear = s.tops.iter().all(|t| !solve::contains(t, &time) && (0..s.len()).all(|k| diff::diff(t, &format!("{{{}}}", slot(k))).is_ok_and(|d| !s.still(&neat(&d)))));
     if u.order > 1 && !conds.is_empty() || s.size > 3 || !linear || s.tops.iter().all(|t| !s.still(t)) || conds.len() > 1 {
         return None;
     }
-    let line = written[owner].clone();
-    within(env, params, || Ok(crate::views::matrix_values::flow(&line, params))).ok()??;
-    let more: Vec<String> = given.iter().map(|k| written[*k].clone()).collect();
-    Some(std::iter::once(line).chain(more).collect::<Vec<_>>().join(", "))
+    let line = std::iter::once(written[owner].clone()).chain(given.iter().map(|k| written[*k].clone())).collect::<Vec<_>>().join(", ");
+    within(env, params, || Ok(crate::views::matrix_values::flow(&line, params))).ok()?
 }
 
 /// 読めない理由
@@ -751,6 +759,8 @@ enum Trouble {
     /// 決めていない名前
     Free(Vec<String>),
     Size { left: String, right: String },
+    /// 最高階の導関数の係数が全部 0
+    Gone,
     /// 最高階の導関数について解けない
     Other,
     Unread(String),
@@ -762,7 +772,7 @@ impl Trouble {
         match self {
             Trouble::Free(_) => 3,
             Trouble::Size { .. } => 2,
-            Trouble::Unread(_) => 1,
+            Trouble::Unread(_) | Trouble::Gone => 1,
             Trouble::Other => 0,
         }
     }
@@ -821,6 +831,9 @@ fn tops(s: &System, own: &[(String, usize)], parts: &[Part], params: &Params) ->
             }
         }
         let m = EMat { rows: n, cols: n, a: m };
+        if m.a.iter().all(Term::is_zero) {
+            return Err(Trouble::Gone);
+        }
         let back = inverse(&m).map_err(|_| Trouble::Other)?;
         if back.a.iter().any(Term::has_division_by_zero) {
             return Err(Trouble::Other);
@@ -849,6 +862,8 @@ pub(super) struct Opener<'a> {
     pub quantities: &'a [Quantity],
     /// 時刻ごとの状態の値
     pub values: Option<&'a dyn Fn(&Term) -> Result<Vec<Term>, String>>,
+    /// 数値解の、初めの時刻
+    pub from: Option<Term>,
     /// 計算に使う定義の行が決めている名前
     taken: Vec<String>,
     held: RefCell<Vec<Term>>,
@@ -858,7 +873,7 @@ pub(super) struct Opener<'a> {
 
 impl<'a> Opener<'a> {
     pub(super) fn new(names: &[String], params: &'a Params) -> Opener<'a> {
-        Opener { names: names.to_vec(), params, system: None, letters: Vec::new(), quantities: &[], values: None, taken: Vec::new(), held: RefCell::default(), free: RefCell::default() }
+        Opener { names: names.to_vec(), params, system: None, letters: Vec::new(), quantities: &[], values: None, from: None, taken: Vec::new(), held: RefCell::default(), free: RefCell::default() }
     }
 
     /// 解を使う行を読むとき
@@ -966,10 +981,18 @@ impl<'a> Opener<'a> {
         }
         let Value::One(at) = self.settle(at, letters)? else { return Err("時刻には、数を書いてください".into()) };
         let s = self.system.ok_or("時刻の値が決まりません")?;
-        let states = (self.values.ok_or("時刻の値が決まりません")?)(&at)?;
+        let values = self.values.ok_or("時刻の値が決まりません")?;
+        // 数値解でも、時間によらない量（角運動量 L(5)）の値は、初めの値から厳密に
+        let still = |t: &Term| s.total(t).is_ok_and(|d| super::solve::vanishes(&d, s.len()));
+        let at = match &self.from {
+            Some(from) if at != *from && match &v { Value::One(t) => still(t), Value::Many(v) => v.iter().all(still) } => from.clone(),
+            _ => at,
+        };
+        let states = values(&at)?;
+        // 時間の文字が先（状態の値に時間の文字の残る r(t+π) で、2 回替えない）
         let one = |t: &Term| {
-            let t = (0..states.len()).fold(t.clone(), |t, k| diff::subst(&t, &format!("{{{}}}", slot(k)), &states[k]));
-            diff::subst(&t, &format!("{{{TIME}}}"), &at)
+            let t = diff::subst(t, &format!("{{{TIME}}}"), &at);
+            (0..states.len()).fold(t, |t, k| diff::subst(&t, &format!("{{{}}}", slot(k)), &states[k]))
         };
         debug_assert_eq!(states.len(), s.len());
         Ok(self.put(match v {

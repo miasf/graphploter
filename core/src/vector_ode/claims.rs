@@ -46,6 +46,9 @@ pub(super) fn read(line: &str, s: &Solved, params: &Params) -> Result<Read, Stri
     let mut opener = Opener::of(g, params);
     opener.letters = time.clone();
     opener.values = Some(&values);
+    if let Known::Numeric { at, .. } = &s.known {
+        opener.from = Some(at.clone());
+    }
     // 解の量を決める行 E(t)=…・L=r×r'
     let body = text.split_once('=').map_or("", |x| x.1).trim();
     if let Some(name) = definition_of(&text, params).filter(|n| g.quantities.iter().any(|q| q.name == *n && q.body.trim() == body)) {
@@ -105,7 +108,7 @@ pub(super) fn read(line: &str, s: &Solved, params: &Params) -> Result<Read, Stri
         Truth::Yes(t) => format!("成り立つ（真）{t}{}", sliders(&text, s, params)),
         Truth::No(t) => format!("成り立たない（偽）{t}"),
         // 不等式は、今までの道が範囲を調べられることがある
-        Truth::Maybe(_) if exact => return Ok(instead()),
+        Truth::Maybe(_) if exact && rels == [Rel::Eq] => return Ok(instead()),
         Truth::Maybe(t) => format!("真か偽か、この方法では決められません{t}"),
     };
     Ok(Read::Told { kind, latex: String::new(), defines: None })
@@ -279,17 +282,28 @@ fn number_term(v: f64) -> Term {
     crate::exact::num::rat_of_literal(v).map_or(Term::zero(), Term::Num)
 }
 
-/// 初めの値が 0 で、時間の微分が方程式から 0 になる式か
+/// 初めの値と、何回か（[`DEPTH`] まで）の時間の微分の初めの値が 0 で、その次の微分が方程式から 0 になる式か（0 になる多項式しか無いので、ずっと 0）
 fn steady(t: &Term, s: &Solved) -> bool {
     let Known::Numeric { at, start, .. } = &s.known else { return false };
     let sys = &s.group.system;
-    let first = (0..start.len()).fold(t.clone(), |t, k| diff::subst(&t, &format!("{{{}}}", slot(k)), &start[k]));
-    let first = neat(&diff::subst(&first, &format!("{{{TIME}}}"), at));
-    if !(first.is_zero() || first.is_number() && crate::exact::ball::is_zero(&first, &mut Vec::new()) == Some(true)) {
-        return false;
+    let mut now = t.clone();
+    for _ in 0..DEPTH {
+        let first = (0..start.len()).fold(now.clone(), |t, k| diff::subst(&t, &format!("{{{}}}", slot(k)), &start[k]));
+        let first = neat(&diff::subst(&first, &format!("{{{TIME}}}"), at));
+        if !(first.is_zero() || first.is_number() && crate::exact::ball::is_zero(&first, &mut Vec::new()) == Some(true)) {
+            return false;
+        }
+        let Ok(next) = sys.total(&now) else { return false };
+        if vanishes(&next, sys.len()) {
+            return true;
+        }
+        now = next;
     }
-    sys.total(t).is_ok_and(|d| vanishes(&d, sys.len()))
+    false
 }
+
+/// [`steady`] で微分する回数の上限（位置の和・重心は 2 回で決まる）
+const DEPTH: usize = 3;
 
 /// 式だけの行の値
 fn value(v: &Value<Term>, s: &Solved, rough: bool) -> Result<Read, String> {
@@ -362,6 +376,23 @@ pub(super) fn definitions(s: &Solved, lines: &[String], own: &str) -> Vec<String
     let g = &s.group;
     let var = &g.system.var;
     let mut out = g.lines.clone();
+    if s.states().is_none() {
+        return out;
+    }
+    out.extend(solutions(s, lines));
+    for q in g.quantities.iter().filter(|q| q.body.trim() != own) {
+        let head = q.letter.as_ref().map_or(written(&q.name), |l| format!("{}({})", written(&q.name), written(l)));
+        let letter = q.letter.as_ref().unwrap_or(var);
+        out.push(format!("{head}={}", super::called(&q.body, &names(s), &written(letter))));
+    }
+    out
+}
+
+/// 解（と、使う行のある成分）を決める行 `{vec_r}(t)=(…)`
+pub(super) fn solutions(s: &Solved, lines: &[String]) -> Vec<String> {
+    let g = &s.group;
+    let var = &g.system.var;
+    let mut out = Vec::new();
     let Some(states) = s.states() else { return out };
     let text = |t: &Term| crate::exact::latex::to_engine(&tidy(t)).replace(&format!("{{{TIME}}}"), &written(var));
     for (k, u) in g.unknowns().iter().enumerate() {
@@ -375,11 +406,6 @@ pub(super) fn definitions(s: &Solved, lines: &[String], own: &str) -> Vec<String
                 }
             }
         }
-    }
-    for q in g.quantities.iter().filter(|q| q.body.trim() != own) {
-        let head = q.letter.as_ref().map_or(written(&q.name), |l| format!("{}({})", written(&q.name), written(l)));
-        let letter = q.letter.as_ref().unwrap_or(var);
-        out.push(format!("{head}={}", super::called(&q.body, &names(s), &written(letter))));
     }
     out
 }

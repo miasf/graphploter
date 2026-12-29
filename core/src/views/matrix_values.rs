@@ -410,6 +410,10 @@ fn put(text: &str, v: &str, by: &str) -> String {
 
 /// ベクトルで書いた微分方程式の行を、座標の導関数を並べた式に（と、読み方の注）
 pub(crate) fn flow(source: &str, params: &Params) -> Option<(String, Option<String>)> {
+    // 別の行の条件を足して読み終えたもの
+    if let Some(done) = crate::vector_ode::flowing(source) {
+        return Some(done);
+    }
     if !(source.contains('\'') || source.contains("@diff(") || source.contains("((d")) || source.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥".contains(c)) {
         return None;
     }

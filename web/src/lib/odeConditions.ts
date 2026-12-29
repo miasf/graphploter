@@ -2,7 +2,7 @@
 // 計算エンジンは行の条件を初期値・初期時刻の欄より優先して解く（core/src/equation.rs の ode_line）。ここでは欄と行を同じ値にそろえる
 
 import { latexToText } from './latex.ts'
-import { bare, baseOf, COORDINATES, loneStates, odeSystems, type OdeSystem } from './odeSystems.ts'
+import { bare, baseOf, COORDINATES, loneStates, numbered, odeSystems, type OdeSystem } from './odeSystems.ts'
 import { boldNames, componentsIn, componentSpans, isVectorValue } from './vectorOde.ts'
 
 /** 状態の名前になるギリシャ文字 */
@@ -132,12 +132,12 @@ export function odeConditions(latex: string): OdeCondition[] {
     if (open < 0 || close < open || closeEnd !== last || open === p.from) return
     let name = ''
     try {
-      name = latexToText(latex.slice(toks[p.from].at, toks[open].at)).replace(/\s+/g, '')
+      name = numbered(latexToText(latex.slice(toks[p.from].at, toks[open].at)).replace(/\s+/g, ''))
     } catch {
       return
     }
     name = bare(name)
-    if (!/^(?:vec_[A-Za-z]+|[A-Za-z])'*$/.test(name) && !COMPONENT.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
+    if (!/^(?:vec_[A-Za-z]+\d*|[A-Za-z])'*$/.test(name) && !COMPONENT.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
     let v = eq + 1
     while (v < p.to && SPACE.has(toks[v].t)) v++
     if (v >= p.to) return
@@ -305,7 +305,7 @@ function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
 /** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
 export function initialRow(latex: string): OdeCondition[] | null {
   // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
-  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(_\\]|[A-Za-z]\s*['’^(\\]|$)/.test(latex) || !latex.includes('=')) return null
+  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(_\\]|[A-Za-z]\s*['’^(_\\]|$)/.test(latex) || !latex.includes('=')) return null
   const toks = tokenize(latex)
   const conds = odeConditions(latex)
   const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
@@ -386,6 +386,9 @@ export function givenConditions(given: OdeRow[], taken?: ReadonlySet<string>): M
   return out
 }
 
+/** 使う方程式が 2 行以上のときの区切り（[`solutionUses`]） */
+export const NEXT_ROW = '\u0001'
+
 /** 解の量の名前を決める行 `E(t)=…`・`\mathbf L=…` の名前（点での値 r(1)=…・導関数の行は決めない） */
 function quantityName(latex: string): string | null {
   try {
@@ -412,7 +415,7 @@ export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>
     if (own && own.length < r.states.length && own.every((s) => odeConditions(whole(r)).some((c) => c.label === s && isVectorValue(c.value)))) return true
     return r.states.every((s) => labels.has(s)) || odeConditions(whole(r)).filter((c) => r.states!.includes(c.label)).length >= r.states.length
   })
-  if (!settled.includes(true)) return out
+  if (!settled.includes(true) && !rows.some((r) => r.vector && r.states?.length)) return out
   const conditions = new Set([...given.values()].flatMap((g) => g.rows))
   rows.forEach((row, k) => {
     if (row.states?.length || conditions.has(row.id)) return
@@ -439,9 +442,20 @@ export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>
     // 成分 r_1(t)
     if (rows.some((r) => r.vector)) for (const n of componentsIn(row.latex)) for (const v of [n, `vec_${n}`]) called.add(v)
     const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(baseOf(s)) || (rows[n].vector && letters.has(baseOf(s))))
-    const near = rows.slice(0, k).findLastIndex(fits)
-    const at = near >= 0 ? near : rows.findIndex((r, n) => n > k && fits(r, n))
+    // 条件の足りないベクトルの方程式でも、保存則は答えられる（core/src/vector_ode/claims.rs）
+    const loose = (r: (typeof rows)[number]) => r.vector === true && r.states!.some((s) => called.has(baseOf(s)) || letters.has(baseOf(s)))
+    const nearest = (f: (r: (typeof rows)[number], n: number) => boolean | undefined) => {
+      const near = rows.slice(0, k).findLastIndex(f)
+      return near >= 0 ? near : rows.findIndex((r, n) => n > k && f(r, n))
+    }
+    const exact = nearest(fits)
+    const at = exact >= 0 ? exact : nearest((r) => !!r.states?.length && loose(r))
     if (at >= 0) out.set(row.id, whole(rows[at]))
+    // 2 つのベクトルの方程式の解を使う行 \mathbf r(1)=\mathbf p(1) には、両方
+    if (at >= 0 && rows[at]!.vector) {
+      const others = rows.filter((r, n) => n !== at && r.vector && settled[n] && !r.states!.some((s) => rows[at]!.states!.includes(s)) && r.states!.some((s) => called.has(baseOf(s))))
+      if (others.length > 0) out.set(row.id, [rows[at]!, ...others].map(whole).join(NEXT_ROW))
+    }
   })
   // 解の量 E(t)=½|r'(t)|² の行を使う行 E'(t)=0 にも、同じ方程式を
   if (out.size > 0) {

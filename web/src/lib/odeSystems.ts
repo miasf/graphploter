@@ -22,11 +22,14 @@ export const bare = (name: string) => name.replace(/[{}()]/g, '')
 export const baseOf = (label: string) => label.replace(/'+$/, '')
 
 /** 太字・矢印のベクトルの名前（LaTeX） */
-const BOLD = /\\(?:mathbf|boldsymbol|bm|vec|overrightarrow)\s*(?:\{\s*\\?([A-Za-z]+)\s*\}|\\([A-Za-z]+)|([A-Za-z]))/g
+const BOLD = /\\(?:mathbf|boldsymbol|bm|vec|overrightarrow)\s*(?:\{\s*\\?([A-Za-z]+)\s*\}|\\([A-Za-z]+)|([A-Za-z]))(?:\s*_\s*(?:(\d)|\{\s*(\d+)\s*\}))?/g
+
+/** 番号の付いた太字の名前 {vec_r}_1・{vec_r}_(1) を、1 つの名前 {vec_r1} に（空白を除いた文） */
+export const numbered = (text: string) => text.replace(/\{vec_([A-Za-z]+)\}_(?:(\d+)|\((\d+)\))/g, (_, name: string, a: string | undefined, b: string | undefined) => `{vec_${name}${a ?? b}}`)
 
 /** 太字の名前の微分の分数 ((d^(2){vec_r}(t))/(dt^(2))) を、1 文字の名前と同じ @diff(t,2){vec_r}(t) に（空白を除いた文） */
 export const leibniz = (text: string) =>
-  text.replace(/\(\(d(?:\^\((\d)\))?(\{vec_[A-Za-z0-9]+\}(?:\([A-Za-z]\))?)\)\/\(d([A-Za-z]|\{[a-z]+\})(?:\^\((\d)\))?\)\)/g, (all, n: string | undefined, name: string, v: string, m: string | undefined) => (n === m ? `@diff(${v}${n ? `,${n}` : ''})${name}` : all))
+  numbered(text).replace(/\(\(d(?:\^\((\d)\))?(\{vec_[A-Za-z0-9]+\}(?:\([A-Za-z]\))?)\)\/\(d([A-Za-z]|\{[a-z]+\})(?:\^\((\d)\))?\)\)/g, (all, n: string | undefined, name: string, v: string, m: string | undefined) => (n === m ? `@diff(${v}${n ? `,${n}` : ''})${name}` : all))
 
 /** 微分方程式だけの行 */
 export interface OdeLine {
@@ -58,7 +61,7 @@ function lettersOf(latex: string): Set<string> {
   const plain = latex.replace(/\\(?:operatorname|mathrm|text|begin|end)\s*\*?\s*\{[^{}]*\}/g, ' ').replace(/\\?[A-Za-z]+_(?:\{[^{}]*\}|.)/g, ' ')
   const out = new Set<string>()
   for (const m of plain.replace(BOLD, ' ').matchAll(/\\([A-Za-z]+)|([A-Za-z])/g)) out.add(m[1] ?? m[2]!)
-  for (const m of latex.matchAll(BOLD)) out.add(`vec_${m[1] ?? m[2] ?? m[3]}`)
+  for (const m of latex.matchAll(BOLD)) out.add(`vec_${m[1] ?? m[2] ?? m[3]}${m[4] ?? m[5] ?? ''}`)
   for (const m of latex.matchAll(COMPONENT)) out.add(`${m[1] ?? m[2]}_${m[3] ?? m[4]}`)
   return out
 }

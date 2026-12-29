@@ -50,7 +50,7 @@ fn the_same_equation_in_different_spellings() {
         pairs(&[(&[equation, start], &[], claims), (&[&format!("{equation}, {start}")], &[], claims), (&[start, equation], &[], claims)]);
     }
     // 細字の名前
-    let plain: &[(&str, &str)] = &[("r( pi )=(-1,0)", "r( pi )=(1,0)"), ("abs(r(t))=1", "abs(r(t))=2"), ("r(t)=( cos t, sin t)", "r(t)=( cos t, cos t)")];
+    let plain: &[(&str, &str)] = &[("r( pi )=(-1,0)", "r( pi )=(1,0)"), ("abs(r(t))=1", "abs(r(t))=2"), ("r(t)=( cos t, sin t)", "r(t)=( cos t, cos t)"), ("r_1( pi )=-1", "r_2( pi )=-1")];
     pairs(&[(&["r'(t)=(- sin t, cos t)", "r(0)=(1,0)"], &[], plain)]);
 }
 
@@ -112,7 +112,7 @@ fn central_forces() {
         (
             &["{vec_r} ''=- {vec_r} abs( {vec_r} )^(2)", "{vec_r} (0)=(2,0)", "{vec_r} '(0)=(0,1)", "E(t)=((1)/(2)) abs( {vec_r} '(t))^(2)+((1)/(4)) abs( {vec_r} (t))^(4)", "{vec_L} = {vec_r} × {vec_r} '"],
             &[],
-            &[("E'(t)=0", "E'(t)=1"), ("E(t)=((9)/(2))", "E(t)=4"), ("((d {vec_L})/(dt))=0", "{vec_r} (t)* {vec_r} '(t)=0")],
+            &[("E'(t)=0", "E'(t)=1"), ("E(t)=((9)/(2))", "E(t)=4"), ("((d {vec_L})/(dt))=0", "{vec_r} (t)* {vec_r} '(t)=0"), ("E(5)=((9)/(2))", "E(5)=4")],
         ),
     ]);
     let rows = [kepler, "{vec_r} (0)=(1,0)", "{vec_r} '(0)=(0,1.2)"];
@@ -165,6 +165,9 @@ fn errors_say_what_to_write() {
     assert!(e.contains("ベクトル F の値が決まっていません"), "{e}");
     let e = sheet(&["{vec_r} '=(1,q)"], &[]).error(0);
     assert!(e.starts_with("変数 'q' はここでは使えません"), "{e}");
+    // 条件の中の決めていない文字（画面は、この文でスライダーを待つか、足すボタンを出す）
+    let e = sheet(&["{vec_r} ''=- {vec_r}", "{vec_r} (0)=(1,0)", "{vec_r} '(0)=(0,s)"], &[]).error(0);
+    assert!(e.starts_with("変数 's' はここでは使えません"), "{e}");
     let e = sheet(&["{vec_r} '(t)=(((1)/(t)),1)", "{vec_r} (1)=(0,1)", "{vec_r} (-1)=(0,-1)"], &[]).error(2);
     assert!(e.contains("続きません"), "{e}");
 }
@@ -215,4 +218,80 @@ fn exact_solutions() {
 fn notes_keep_their_number() {
     let count = |g: f64| sheet(&["{vec_r} ''=(0,-g)-k {vec_r} '", "{vec_r} (0)=(0,0)", "{vec_r} '(0)=(2,2)"], &[("g", g), ("k", 0.3)]).scene(0).notes.len();
     assert_eq!(count(0.7), count(1.9));
+    // 円になる s = 1 だけ式で解けても、同じ数
+    let kepler = |s: f64| sheet(&["{vec_r} ''=-(({vec_r})/(abs( {vec_r} )^(3)))", "{vec_r} (0)=(1,0)", "{vec_r} '(0)=(0,s)"], &[("s", s)]).scene(0).notes.len();
+    assert_eq!(kepler(1.0), kepler(1.2));
+}
+
+/// 時刻の書き方: 文字の入った時刻・スライダーの t・別の文字
+#[test]
+fn times_in_the_argument() {
+    let swing: &[&str] = &["{vec_r} ''=- {vec_r}", "{vec_r} (0)= 0", "{vec_r} '(0)=(1,0)"];
+    pairs(&[
+        (swing, &[], &[("{vec_r} (t)= {vec_r} (t+2 pi )", "{vec_r} (t)= {vec_r} (t+ pi )"), ("{vec_r} (-t)=- {vec_r} (t)", "{vec_r} (-t)= {vec_r} (t)"), ("{vec_r} (2t)=( sin 2t,0)", "{vec_r} (2t)=(2 sin t,0)")]),
+        // t がスライダーなら、その時刻の値
+        (&["{vec_r} '(t)=(1,2t)", "{vec_r} (0)=(0,0)"], &[("t", 2.0)], &[("{vec_r} (t)=(2,4)", "{vec_r} (t)=(2,5)"), ("{vec_r} (3)=(3,9)", "{vec_r} (3)=(3,8)")]),
+    ]);
+}
+
+/// 番号の付いたベクトル・2 つの方程式・単位ベクトル・山括弧・太字のギリシャ文字
+#[test]
+fn textbook_notations() {
+    let two: &[&str] = &[
+        "{vec_r}_1''=(({vec_r}_2- {vec_r}_1)/(abs( {vec_r}_2- {vec_r}_1)^(3)))",
+        "{vec_r}_2''=(({vec_r}_1- {vec_r}_2)/(abs( {vec_r}_1- {vec_r}_2)^(3)))",
+        "{vec_r}_1(0)=(1,0)",
+        "{vec_r}_2(0)=(-1,0)",
+        "{vec_r}_1'(0)=(0,((1)/(2)))",
+        "{vec_r}_2'(0)=(0,-((1)/(2)))",
+    ];
+    pairs(&[
+        (two, &[], &[("{vec_r}_1'(t)+ {vec_r}_2'(t)=0", "{vec_r}_1'(t)+ {vec_r}_2'(t)=(1,0)"), ("{vec_r}_1+ {vec_r}_2=0", "{vec_r}_1- {vec_r}_2=0"), ("abs( {vec_r}_1- {vec_r}_2)=2", "abs( {vec_r}_1- {vec_r}_2)=1")]),
+        (&["{vec_r} '(t)=(1,1)", "{vec_r} (0)=(0,0)", "{vec_p} '(t)=(2,-1)", "{vec_p} (0)=(-1,2)"], &[], &[("{vec_r} (1)= {vec_p} (1)", "{vec_r} (2)= {vec_p} (2)"), ("{vec_r} '(t)* {vec_p} '(t)=1", "{vec_r} '(t)* {vec_p} '(t)=2")]),
+        (&["{vec_r} '(t)=- sin t {vec_i} + cos t {vec_j}", "{vec_r} (0)= {vec_i}"], &[], &[("{vec_r} ( pi )=- {vec_i}", "{vec_r} ( pi )= {vec_j}")]),
+        (&["{vec_r} '(t)= @dot(1,2t)", "{vec_r} (0)= @dot(0,1)"], &[], &[("{vec_r} (2)= @dot(2,5)", "{vec_r} (2)= @dot(2,4)")]),
+        (&["{vec_r} '= {vec_omega} × {vec_r}", "{vec_omega} =(0,0,2)", "{vec_r} (0)=(1,0,3)"], &[], &[("{vec_r} (t)=( cos 2t, sin 2t,3)", "{vec_r} (t)=( cos t, sin t,3)"), ("@diff(t) abs( {vec_r} )^(2)=0", "@diff(t) abs( {vec_r} )^(2)=1")]),
+        (&["{vec_r} ''=(({vec_F})/(m))", "{vec_F} =(0,-mg)", "{vec_r} (0)=(0,0)", "{vec_r} '(0)=(1,0)"], &[("m", 2.0), ("g", 10.0)], &[("{vec_r} (1)=(1,-5)", "{vec_r} (1)=(1,-10)")]),
+        // t を書かない量
+        (&["{vec_r} ''=- {vec_r}", "{vec_r} (0)=(1,0)", "{vec_r} '(0)=(0,1)", "E=((1)/(2)) abs( {vec_r} ')^(2)+((1)/(2)) abs( {vec_r} )^(2)"], &[], &[("E=1", "E=2")]),
+        // 太字のベクトルに番号を付けた名前だけの行
+        (&["{vec_v}_1=(1,2)", "{vec_v}_2=(3,4)"], &[], &[("{vec_v}_1* {vec_v}_2=11", "{vec_v}_1* {vec_v}_2=10")]),
+    ]);
+}
+
+/// 条件が無くても、どの解でも成り立つ保存則は真。成り立つと示せないものは決めない
+#[test]
+fn laws_without_conditions() {
+    let rows = ["{vec_r} ''=-k {vec_r}"];
+    for law in ["@diff(t) ( {vec_r} × {vec_r} ')= 0", "@diff(t) (abs( {vec_r} ')^(2)+k abs( {vec_r} )^(2))=0", "@diff(t) abs( {vec_r} )^(2)=2 {vec_r} * {vec_r} '"] {
+        let k = ask(&rows, &[("k", 2.0)], law);
+        assert!(k.starts_with("成り立つ（真）"), "{law}: {k}");
+    }
+    let k = ask(&rows, &[("k", 2.0)], "@diff(t) abs( {vec_r} )^(2)=0");
+    assert!(k.starts_with("真か偽か、この方法では決められません"), "{k}");
+}
+
+/// 途中で発散する解: 手前の値は近似、先の値は言わない
+#[test]
+fn solutions_that_blow_up() {
+    let rows = ["{vec_r} '= abs( {vec_r} ) {vec_r}", "{vec_r} (0)=(1,0)"];
+    let k = ask(&rows, &[], "{vec_r} (((1)/(2)))");
+    assert!(k.contains("約 (2, 0)"), "{k}");
+    let k = ask(&rows, &[], "{vec_r} (((1)/(2)))=(2,0)");
+    assert!(k.starts_with("真か偽か、この方法では決められません"), "{k}");
+    let e = sheet(&[rows[0], rows[1], "{vec_r} (2)"], &[]).error(2);
+    assert!(e.contains("値は決められません"), "{e}");
+    let e = sheet(&["m {vec_r} ''=(0,-1)", "{vec_r} (0)=(0,0)"], &[("m", 0.0)]).error(0);
+    assert!(e.contains("係数が 0"), "{e}");
+}
+
+/// $\mathbf x'=A\mathbf x$ は、条件を別の行に書いても、同じ行に書いたときと同じ流れの図
+#[test]
+fn linear_flows_keep_their_picture() {
+    let a = "A= ⟦0,1;-1,0⟧";
+    let same = sheet(&["{vec_x} '=A {vec_x} , {vec_x} (0)=(1,0)", a], &[]).kind(0);
+    let apart = sheet(&["{vec_x} '=A {vec_x}", a, "{vec_x} (0)=(1,0)", "abs( {vec_x} (t))=1"], &[]);
+    assert_eq!(apart.kind(0), same);
+    assert!(same.starts_with("常微分方程式の解曲線"), "{same}");
+    assert!(apart.kind(3).starts_with("成り立つ（真）"));
 }

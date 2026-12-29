@@ -53,6 +53,8 @@ pub(crate) fn sym(name: &str) -> Term {
 pub(crate) enum Answer {
     /// 方程式の行: 解の図
     Picture(Rc<Solved>),
+    /// 今までの道の、座標で書いた文と注（[`flowing`]）
+    Flow(String, Option<String>),
     /// 文だけの行。`defines` は、行が決める名前
     Told { kind: String, latex: String, defines: Option<String> },
 }
@@ -205,13 +207,31 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             *r = told("微分方程式の条件（方程式の行が読めないので、まだ使っていません）".into(), String::new());
             continue;
         }
+        // 2 つの方程式の解を使う行: 式で書ける解を定義の行にして、残りの 1 つの方程式で読む
+        let several: Vec<&Group> = found.groups.iter().filter(|g| g.owner != k && !g.members.contains(&k) && !g.given.contains(&k) && g.uses(&lines[k])).collect();
+        if several.len() > 1 {
+            let solved: Vec<_> = several.iter().map(|g| solved(g, params)).collect();
+            let at = solved.iter().position(|s| s.states().is_some()).ok_or("2 つの微分方程式の、式で書けない解を同じ行で使うことは、まだできません（1 つの連立として、同じ行に並べて書いてください）")?;
+            let (g, s) = (several[at], &solved[at]);
+            let rest: Vec<String> = lines.iter().enumerate().filter(|(j, _)| *j != k && *j != g.owner && !g.members.contains(j) && !g.given.contains(j)).map(|(_, l)| l.clone()).collect();
+            let t = &g.system.var;
+            let known: Vec<String> = claims::solutions(s, &lines).into_iter().chain(rest.iter().map(|l| called(l, &g.written(), t))).collect();
+            let mut own = [called(&lines[k], &g.written(), t)];
+            let inner = open(&known.join("\n"), &mut own, params)?;
+            let [text] = own;
+            *r = text;
+            out.src = Some(inner.src.unwrap_or_else(|| known.join("\n")));
+            out.note(g, Some(format!("{} は、微分方程式の行の、条件で 1 つに決まる解です", g.written().iter().map(|n| shown(n)).collect::<Vec<_>>().join(", "))));
+            out.notes.extend(inner.notes);
+            out.names.extend(inner.names);
+            continue;
+        }
         for g in &found.groups {
             if g.owner == k {
-                if let Some(t) = g.plain.clone() {
-                    // 今までの道（座標の連立の流れの図）が読める形。別の行の条件だけを足す
-                    if !g.given.is_empty() {
-                        out.src = Some(g.lines.join("\n"));
-                        *r = t;
+                if let Some((text, note)) = g.plain.clone() {
+                    // 条件の無い行は、今までの読みのまま
+                    if !g.conditions.is_empty() {
+                        *r = mark(format!("flow|{}", g.key), Answer::Flow(text, note));
                         out.note(g, None);
                     }
                     break;
@@ -253,7 +273,29 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     Ok(out)
 }
 
-/// ベクトルを決める行 `{vec_v}_0=(1,0)` のある番号つきの太字の名前を、1 つの名前 `{vec_v0}` に。`{vec_v}=(…)` と決めた名前の番号は成分
+/// 番号つきの太字の名前 `{vec_X}_k` の、書いてある所: 名前・番号・始まり・終わり（バイト）
+fn subscripts(l: &str) -> Vec<(String, String, usize, usize)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(a) = l[from..].find("{vec_").map(|k| k + from) {
+        from = a + 5;
+        let Some(b) = l[from..].find('}').map(|k| k + from) else { break };
+        let name = &l[from..b];
+        let digits: String = l[b + 1..].strip_prefix('_').map(|r| r.trim_start_matches('(').chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
+        if !digits.is_empty() && name.chars().all(char::is_alphabetic) {
+            let open = usize::from(l[b + 2..].starts_with('('));
+            let end = b + 2 + open + digits.len();
+            if open == 0 || l[end..].starts_with(')') {
+                out.push((name.to_string(), digits, a, end + open));
+            }
+        }
+        from = b;
+    }
+    out
+}
+
+/// ベクトルを決める行 `{vec_v}_0=(1,0)` か、微分方程式の導関数 `{vec_r}_1''` のある番号つきの太字の名前を、1 つの名前 `{vec_v0}` に。
+/// `{vec_v}=(…)` と決めた名前・`{vec_r}'` の方程式のある名前の番号は、成分
 fn numbered(src: &str, rows: &mut [String]) -> Option<String> {
     if !src.contains("}_") && !rows.iter().any(|r| r.contains("}_")) {
         return None;
@@ -267,9 +309,25 @@ fn numbered(src: &str, rows: &mut [String]) -> Option<String> {
         let vector = right.trim_start().starts_with(['(', '⟦', '{']) && !right.contains('=');
         let whole = format!("{{vec_{name}}}=");
         let own = |l: &&str| l.replace(' ', "").starts_with(&whole);
+        let k = k.trim_end_matches(' ');
         if name != "e" && name.chars().all(char::is_alphabetic) && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && vector && !all.iter().any(own) {
             names.push((format!("{{vec_{name}}}_{k}"), format!("{{vec_{name}{k}}}")));
             names.push((format!("{{vec_{name}}}_({k})"), format!("{{vec_{name}{k}}}")));
+        }
+    }
+    // 導関数のある番号つきの名前
+    for l in &all {
+        for (name, k, a, b) in subscripts(l) {
+            let before = l[..a].trim_end();
+            let moving = l[b..].trim_start().starts_with(['\'', '′']) || before.ends_with("((d") || before.ends_with("((d^(2)") || before.ends_with(')') && before.contains("@diff(") && before.rsplit("@diff(").next().is_some_and(|r| r.len() <= 4);
+            // {vec_r}' の方程式があれば、r_1' は成分
+            let whole = format!("{{vec_{name}}}");
+            let bare = |l: &&str| l.match_indices(&whole).any(|(p, _)| !l[p + whole.len()..].starts_with('_'));
+            let to = format!("{{vec_{name}{k}}}");
+            if moving && !names.iter().any(|n| n.1 == to) && !all.iter().any(bare) {
+                names.push((format!("{{vec_{name}}}_{k}"), to.clone()));
+                names.push((format!("{{vec_{name}}}_({k})"), to));
+            }
         }
     }
     if names.is_empty() {
@@ -310,6 +368,14 @@ impl Opened {
     }
 }
 
+/// 印の行が、今までの道の座標の連立なら、その文と注（[`crate::views::matrix_values::flow`]）
+pub(crate) fn flowing(source: &str) -> Option<(String, Option<String>)> {
+    match answered(source)? {
+        Answer::Flow(text, note) => Some((text, note)),
+        _ => None,
+    }
+}
+
 fn solved(g: &Group, params: &Params) -> Rc<Solved> {
     kept(&SOLVED, g.key.clone(), || crate::expand::isolated(|| solve::solved(g, params)))
 }
@@ -319,6 +385,7 @@ pub(crate) fn report(source: &str) -> Option<Report> {
     let latex = match answered(source)? {
         Answer::Picture(s) => s.latex.clone(),
         Answer::Told { latex, .. } => latex,
+        Answer::Flow(..) => return None,
     };
     if latex.is_empty() {
         return Some(Report::new(Outcome::NotFound("答えは式の下に書きました".into())));

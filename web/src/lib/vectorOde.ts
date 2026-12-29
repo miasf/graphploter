@@ -6,7 +6,7 @@ import { latexToText } from './latex.ts'
 import { bare, leibniz, loneStates } from './odeSystems.ts'
 
 /** 太字・矢印のベクトルの名前（LaTeX） */
-const BOLD = String.raw`\\(?:mathbf|boldsymbol|bm|vec|overrightarrow)\s*(?:\{\s*\\?([A-Za-z]+)\s*\}|\\([A-Za-z]+)|([A-Za-z]))`
+const BOLD = String.raw`\\(?:mathbf|boldsymbol|bm|vec|overrightarrow)\s*(?:\{\s*\\?([A-Za-z]+)\s*\}|\\([A-Za-z]+)|([A-Za-z]))(?:\s*_\s*(?:(\d)|\{\s*(\d+)\s*\}))?`
 const NAME = String.raw`(\{vec_[A-Za-z0-9]+\})`
 /** 導関数: {vec_r}'(t)・@diff(t)({vec_r}(t)) */
 const DERIVED = new RegExp(`${NAME}('+)(\\([A-Za-z]\\)|(?!\\())|@diff\\((?:[A-Za-z]|\\{[a-z]+\\})(?:,(\\d))?\\)\\(*${NAME}('*)`, 'g')
@@ -119,10 +119,10 @@ export function vectorTaken(rows: Row[], taken: ReadonlySet<string>): ReadonlySe
 /** エンジンの文の、値がベクトルか */
 const isTuple = (text: string) => text.includes('⟦') || text.includes('{vec_') || /(?:^|[^A-Za-z}])\([^()]*(?:\([^()]*\)[^()]*)*,/.test(text)
 
-/** 行に出てくる太字のベクトルの名前（vec_r。番号の付いた \mathbf r_0 は別の名前） */
+/** 行に出てくる太字のベクトルの名前（vec_r。番号の付いた \mathbf r_0 は vec_r0） */
 export function boldNames(latex: string): Set<string> {
   const out = new Set<string>()
-  for (const m of latex.matchAll(new RegExp(`${BOLD}(?!\\s*_)`, 'g'))) out.add(`vec_${m[1] ?? m[2] ?? m[3]}`)
+  for (const m of latex.matchAll(new RegExp(BOLD, 'g'))) out.add(`vec_${m[1] ?? m[2] ?? m[3]}${m[4] ?? m[5] ?? ''}`)
   return out
 }
 

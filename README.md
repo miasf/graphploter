@@ -6077,7 +6077,9 @@ $\mathbf r''=-\frac{\mathbf r}{|\mathbf r|^3}$ のような未知のベクトル
 - 式で解けない方程式でも、$\frac d{dt}(\mathbf r\times\mathbf r')=\mathbf 0$・$E(t)=\frac12|\mathbf r'(t)|^2-\frac1{|\mathbf r(t)|}$ の $E'(t)=0$・$|\mathbf v(t)|=\sqrt5$ は、時間の微分に方程式を入れて 0 になることから厳密に決める。値は「約」と書き、示せない等式は真とも偽とも言わない
 - 方程式より上の行で $\mathbf r(t)=(\cos t,\sin t)$ と決めてあれば、$\mathbf r'(t)=(-\sin t,\cos t)$ は確かめる等式。方程式と条件より下に書いた $\mathbf r(t)=\dots$ は、解についての主張
 - 図は、軌道と ▶ で動く点、時間のグラフ、速度の矢印。⚙「速度の矢印」「加速度の矢印」で出し入れする（長すぎる矢印は縮め、倍率を書く）。ほかの ⚙ は名前の自由な系と同じ
-- $\mathbf x'=A\mathbf x$（2・3 成分の 1 階で、右辺に時間が無い線形の方程式）の図は、今までどおり、座標 $x,y,z$ の流れの図
+- 番号の付いた $\mathbf r_1''=\frac{\mathbf r_2-\mathbf r_1}{|\mathbf r_2-\mathbf r_1|^3}$・$\mathbf v_0=(1,0)$ は、番号まで 1 つの名前（$\mathbf r=(1,2,3)$ か $\mathbf r'$ の方程式があれば、$r_1$ は成分）。$\mathbf i,\mathbf j,\mathbf k$ は、決めていなければ単位ベクトル。
+  $\mathbf r'(t)=\langle1,2t\rangle$ は成分の並び。2 つの方程式の解を使う $\mathbf r(1)=\mathbf p(1)$ も読む（どちらかの解が式で書けるとき）
+- $\mathbf x'=A\mathbf x+\mathbf b$（2・3 成分の 1 階で、右辺に時間が無い線形の方程式）の図は、今までどおり、座標 $x,y,z$ の流れの図（条件を別の行に書いても同じ。初期値の欄も使える）。条件の無い $\mathbf x''=-A\mathbf x$ も
 
 #### 番号の付いた連立の微分方程式
 

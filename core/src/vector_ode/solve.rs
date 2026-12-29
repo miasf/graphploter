@@ -30,7 +30,8 @@ const ROUGH: (f64, f64) = (1e-10, 1e-8);
 /// 決まった解
 pub(crate) enum Known {
     /// 式で書ける解: 状態の成分ごとの式（文字は [`TIME`]）
-    Exact { states: Vec<Term>, at: Term },
+    /// （`circular` は、初期条件が合ったときだけの等速円運動の形）
+    Exact { states: Vec<Term>, at: Term, circular: bool },
     /// 数値解: 初めの時刻と値
     Numeric { flow: Flow, at: Term, start: Vec<Term> },
     /// 条件が足りない
@@ -132,7 +133,11 @@ pub(super) fn solved(g: &Group, params: &Params) -> Solved {
         notes.push(format!("成分の数が式だけでは決まらないので、{names} を {} 成分のベクトルと読みました（条件 {}(0) = (…) を書くと、その成分の数になります）", g.system.size, shown(&g.unknowns()[0].name)));
     }
     let latex = match &known {
-        Known::Exact { states, .. } => {
+        Known::Exact { states, circular, .. } => {
+            // スライダーで初期条件を動かしても注の数が変わらないように、数値で解いたときの注の代わり
+            if *circular {
+                notes.push(format!("この初期条件では {names} が等速円運動（か楕円の振動）になり、解を式で書けます"));
+            }
             let one = |k: usize| {
                 let u = &g.unknowns()[k];
                 let items = (0..g.system.size).map(|i| tidy(&states[g.system.slot(k, i, 0)])).collect::<Vec<_>>();
@@ -183,10 +188,12 @@ fn known(g: &Group, params: &Params) -> Known {
             let t0 = g.conditions.first().map_or("0".to_string(), |c| crate::complex_rows::words(&c.at));
             (0..u.order).filter(|j| !g.conditions.iter().any(|c| c.unknown == k && c.order == *j)).map(|j| format!("{}{}({t0})", shown(&u.name), primes(j))).collect::<Vec<_>>()
         };
-        return Known::Open { missing: g.unknowns().iter().enumerate().flat_map(missing).collect::<Vec<_>>().join(", ") };
+        let list = g.unknowns().iter().enumerate().flat_map(missing).collect::<Vec<_>>().join(", ");
+        let apart = g.conditions.iter().any(|c| c.at != g.conditions[0].at);
+        return Known::Open { missing: if apart { format!("{list}（今の 2 つの時刻の値からは、解を 1 つに決められません）") } else { list } };
     };
-    if let Some(states) = exact(s, &at, &start, params) {
-        return Known::Exact { states, at };
+    if let Some((states, circular)) = exact(s, &at, &start, params) {
+        return Known::Exact { states, at, circular };
     }
     let flow = (|| Flow::new(s, number(&at)?.re, start.iter().map(|v| number(v).map(|v| v.re)).collect::<Option<Vec<_>>>()?))();
     match flow {
@@ -210,7 +217,7 @@ fn between(g: &Group) -> Option<Known> {
             y[s.slot(0, i, 0)] = a.value[i].clone();
             y[s.slot(0, i, 1)] = speed(i);
         }
-        exact(s, &a.at, &y, &Params::new()).map(|x| (0..n).map(|i| neat(&rename(&x[s.slot(0, i, 0)], TIME, b.at.clone()))).collect::<Vec<_>>())
+        exact(s, &a.at, &y, &Params::new()).map(|x| x.0).map(|x| (0..n).map(|i| neat(&rename(&x[s.slot(0, i, 0)], TIME, b.at.clone()))).collect::<Vec<_>>())
     };
     let rest = run(&|_| Term::zero())?;
     let mut m = vec![Term::zero(); n * n];
@@ -229,11 +236,11 @@ fn between(g: &Group) -> Option<Known> {
         y[s.slot(0, i, 0)] = a.value[i].clone();
         y[s.slot(0, i, 1)] = neat(&speed.a[i]);
     }
-    exact(s, &a.at, &y, &Params::new()).map(|states| Known::Exact { states, at: a.at.clone() })
+    exact(s, &a.at, &y, &Params::new()).map(|(states, circular)| Known::Exact { states, at: a.at.clone(), circular })
 }
 
-/// 状態の成分ごとの、式の解（文字は [`TIME`]）
-fn exact(s: &System, at: &Term, start: &[Term], params: &Params) -> Option<Vec<Term>> {
+/// 状態の成分ごとの、式の解（文字は [`TIME`]）と、等速円運動の形か
+fn exact(s: &System, at: &Term, start: &[Term], params: &Params) -> Option<(Vec<Term>, bool)> {
     let tops: Vec<Term> = s.tops.iter().map(|t| rename(t, TIME, Term::Sym(T.into()))).collect();
     let moving = s.tops.iter().any(|t| s.still(t));
     let (places, proven) = if !moving {
@@ -274,7 +281,7 @@ fn exact(s: &System, at: &Term, start: &[Term], params: &Params) -> Option<Vec<T
             return None;
         }
     }
-    Some(states.iter().map(|t| diff::subst(t, T, &sym(TIME))).collect())
+    Some((states.iter().map(|t| diff::subst(t, T, &sym(TIME))).collect(), proven))
 }
 
 /// 初めの時刻の近くの値が、どれも 0 に近いか
@@ -402,13 +409,13 @@ fn linear(s: &System, tops: &[Term], at: &Term, start: &[Term]) -> Option<Vec<Te
 
 /// 等速円運動（楕円の振動）の形 $\mathbf r_0\cos\omega(t-t_0)+\frac{\mathbf v_0}\omega\sin\omega(t-t_0)$。初めの点で合う ω を決めて、呼んだ側が確かめる
 fn turning(s: &System, tops: &[Term], at: &Term, start: &[Term]) -> Option<Vec<Term>> {
-    let [u] = s.unknowns.as_slice() else { return None };
-    if u.order != 2 {
+    if s.unknowns.iter().any(|u| u.order != 2) {
         return None;
     }
     let put = |t: &Term| diff::subst(&(0..start.len()).fold(t.clone(), |t, k| rename(&t, &slot(k), start[k].clone())), T, at);
-    let r: Vec<Term> = (0..s.size).map(|i| start[s.slot(0, i, 0)].clone()).collect();
-    let v: Vec<Term> = (0..s.size).map(|i| start[s.slot(0, i, 1)].clone()).collect();
+    // 2 つの星のように使い合う方程式は、全部の成分を並べた 1 つのベクトルと見る
+    let all = |j: usize| -> Vec<Term> { (0..s.unknowns.len()).flat_map(|u| (0..s.size).map(move |i| (u, i))).map(|(u, i)| start[s.slot(u, i, j)].clone()).collect() };
+    let (r, v) = (all(0), all(1));
     let a: Vec<Term> = tops.iter().map(|t| neat(&put(t))).collect();
     let dot = |a: &[Term], b: &[Term]| add(a.iter().zip(b).map(|(a, b)| mul(vec![a.clone(), b.clone()])).collect());
     let size = neat(&dot(&r, &r));
@@ -514,7 +521,7 @@ impl Solved {
         let names = self.group.unknowns().iter().map(|u| shown(&u.name)).collect::<Vec<_>>().join(", ");
         let words = |t: &Term| crate::complex_rows::words(t);
         match &self.known {
-            Known::Exact { states, at: from } => {
+            Known::Exact { states, at: from, .. } => {
                 if at == from || states.iter().all(whole) || self.continues(from, at) {
                     let put = |t: &Term| diff::subst_checked(t, &format!("{{{TIME}}}"), at).map(|t| neat(&t));
                     if let Ok(v) = states.iter().map(put).collect::<Result<Vec<_>, _>>() {

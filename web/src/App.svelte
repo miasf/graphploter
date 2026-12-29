@@ -207,7 +207,7 @@
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
-  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
+  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, NEXT_ROW, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
   import { baseOf, loneStates, plainStates, odeTakenNames, odeLine, writtenStates } from './lib/odeSystems'
   import { isVectorKind, laterEquations, vectorRowStates, vectorStates, vectorTaken } from './lib/vectorOde'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
@@ -4558,8 +4558,10 @@
     // 解の値 y(2) の行には、その解を決める方程式の行も
     const equation = odeUses.get(except.id)
     if (equation !== undefined) {
-      const text = engineTextOf(equation, undefined)
-      if (text !== null && !out.includes(text)) out.push(text)
+      for (const row of equation.split(NEXT_ROW)) {
+        const text = engineTextOf(row, undefined)
+        if (text !== null && !out.includes(text)) out.push(text)
+      }
     }
     return out.join('\n')
   }
