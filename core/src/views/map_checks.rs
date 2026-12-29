@@ -307,6 +307,8 @@ impl Checked {
                 let w = map.at(&[z])[0];
                 (z, w, if job.out_of_time() { Back::Unknown } else { roots::back(map, &self.sheet, &self.lines, w) })
             })
+            // 領域の外へ外れた点（自分の像へ戻る点が、領域の中に無い）は、臨界点に数えない
+            .filter(|(_, _, back)| !matches!(back, Back::Points(p) if p.is_empty()))
             .collect()
     }
 }

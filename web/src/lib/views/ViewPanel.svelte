@@ -151,7 +151,12 @@
     {@render frames(scene)}
   {/if}
   {#each scene.graphs as g, n (n)}
-    <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
+    {#if scene.feature === 'complex_map'}
+      <!-- 速さが 0 になる向きのある写像では「縦 log」のボタンが出入りする（views/complex_map.rs） -->
+      <div class="kept" use:keepTallest={item.latex}><ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} /></div>
+    {:else}
+      <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
+    {/if}
   {/each}
 {/if}
 {#each extras as p (p.feature)}

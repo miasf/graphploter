@@ -27,6 +27,10 @@ $f(z)=\dots$ の行と、像の行 $f(D)$ の下の「写し方を見る」。�
 | $\operatorname{Area}(f(D))$（原点から離れた円板） | 誤り（図形がありません） | 近似の値 |
 | $\lvert\{z\in D\mid f(z)=0\}\rvert=1$・$\lvert f^{-1}(\{p\})\cap D\rvert$ | 誤り | 真偽・値 |
 | 有界な範囲の $\lvert\{z\in S\mid e^z=2\}\rvert$ | 誤り | 数値で探した個数（近似と書く） |
+| $g(w)=\dots$ の $g_{\bar w}(p)$・$\frac{\partial g}{\partial\bar w}$ | 誤り・別の読み | $z$ と同じ |
+| $f_z(p)=c$・$f_z=2\lvert z\rvert^2$（$f_{\bar z}$ の無い行） | 「陰関数」 | 真偽 |
+| $\forall z\in\mathbb C,\ \det Df(z)<0$・$\{z\mid\det Df(z)=0\}$ | 誤り | 真偽・集合 |
+| $N(w)=\lvert\{z\in D\mid f(z)=w\}\rvert$ の $N(0)$ | 誤り | 1 |
 | 枚数: $\log z$ の円環 | 2 枚の所がある（切れ目をまたぐ三角形がすき間を埋めた） | 1 枚 |
 
 ## 作ったもの
@@ -51,6 +55,7 @@ $f(z)=\dots$ の行と、像の行 $f(D)$ の下の「写し方を見る」。�
 
 - $f(D)=\{w\mid\lvert w\rvert\le1\}$ の「真」（円板が円板へちょうど重なることの証明）は、「決められません」のまま。違うときの「偽」は言える
 - $\forall w\in\mathbb C\setminus\{0\},\ \lvert\{z\mid f(z)=w\}\rvert=2$ は「決められません」のまま（値が文字の点の個数）
+- $\lvert\{z\in\mathbb C\mid z^2+\bar z=0\}\rvert$ のように、範囲を書かない $\bar z$ の方程式の解の個数（範囲を書けば、数値で探した個数を言う）
 - 縁の上の解（$0\le\operatorname{Im}z$ の帯の $e^z=2$ の $\ln2$）は、数値では縁の中か外かを決めないので、個数を言わない
 - $\log z$ の 0 のまわり（像が果てしなく左へ伸びる）は「調べきれない」
 

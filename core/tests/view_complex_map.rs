@@ -207,6 +207,15 @@ fn cuts_are_not_filled() {
     close(number(&s, "像そのものの面積 ≈"), 2.0 * PI * 2f64.ln(), 3e-3);
 }
 
+/// 値の無い点のまわりで |det Df| が桁違いに大きくても、無い臨界点を言わない（1/z は 0 にならない）
+#[test]
+fn no_critical_points_are_invented() {
+    for f in ["f(z)=ln(z)", "f(z)=1/z", "f(z)=1/z^2"] {
+        let s = sheets(&[f, DISC, "f(D)"], [-0.8, 0.6]);
+        has(&s, &["det Df = 0 になる点）: 見つかりません"]);
+    }
+}
+
 /// 像の書き方のどれでも、同じ答え
 #[test]
 fn every_way_to_write_the_image() {

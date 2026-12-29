@@ -90,7 +90,7 @@ impl Sheet {
             return None;
         }
         let mut to = map.at(&from);
-        let (rounds, enough, least) = if window.is_some() { (26, 3 * ENOUGH, 1e-7) } else { (ROUNDS, ENOUGH, 1.0 / 2000.0) };
+        let (rounds, enough, least) = if window.is_some() { (26, 200_000, 1e-7) } else { (ROUNDS, ENOUGH, 1.0 / 2000.0) };
         let frame = window.map(|w| ([0.5 * (w[0] + w[1]), 0.5 * (w[2] + w[3])], (w[1] - w[0]).hypot(w[3] - w[2])));
         let away = |p: &P| frame.is_some_and(|(c, d)| finite(p) && distance(*p, c) > FAR * d);
         let mut settled = false;
@@ -325,7 +325,13 @@ impl Sheet {
     /// $\lvert\det DF\rvert$ がまわりの頂点より小さい頂点から、だんだん狭く探す
     pub fn touches(&self, map: &PlaneMap) -> Vec<(P, Bend)> {
         let det: Vec<f64> = self.bend.iter().map(|b| b.det()).collect();
-        let top = det.iter().map(|v| v.abs()).filter(|v| v.is_finite()).fold(0.0, f64::max);
+        // ふつうの大きさ（小さい順の 9 割の所）。値の無い点のまわりだけ桁違いに大きい（log z の 0）と、いちばん大きい値では 0 と見る基準が緩くなる
+        let mut sizes: Vec<f64> = det.iter().map(|v| v.abs()).filter(|v| v.is_finite()).collect();
+        if sizes.is_empty() {
+            return Vec::new();
+        }
+        let at = sizes.len() * 9 / 10;
+        let top = *sizes.select_nth_unstable_by(at, f64::total_cmp).1;
         let mut least: Vec<bool> = det.iter().map(|v| v.is_finite()).collect();
         for c in &self.cells {
             let v = c.map(|k| det[k as usize]);
