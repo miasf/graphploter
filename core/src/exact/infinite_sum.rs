@@ -52,7 +52,7 @@ pub(super) fn has(t: &Term, x: &str) -> bool {
 }
 
 /// $e = a k + b$ なら (a, b)（a, b は k を含まない数）
-pub(super) fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
+pub(crate) fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
     let a = super::diff::diff(e, k).ok()?;
     if has(&a, k) {
         return None;

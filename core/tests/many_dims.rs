@@ -271,7 +271,9 @@ fn five_and_six_dimensions_use_the_later_coordinates() {
 fn other_meanings_of_x_are_kept() {
     // x が数列・ベクトル・スライダーの名前なら、番号の座標とは読まない
     assert!(page(&["x_(n)=n", "x_1+x_2"]).kind().is_ok_and(|k| !k.contains("座標を番号")));
-    for rows in [&["x=(1,2,3)", "x_1+x_2=1"][..], &["x_1=3", "x_1+x_2=1"], &["x_1+y=1"], &["x_0+x_1=1"]] {
+    // 並び x=(1,2,3) の x_1+x_2 は、その項の和 3
+    assert!(page(&["x=(1,2,3)", "x_1+x_2=1"]).kind().is_ok_and(|k| k.starts_with("成り立たない（偽）")));
+    for rows in [&["x_1=3", "x_1+x_2=1"][..], &["x_1+y=1"], &["x_0+x_1=1"]] {
         assert!(page(rows).kind().is_err(), "{rows:?}");
     }
     let e = page(&["x_1+x_2=1"]).param("x1", 2.0).kind().unwrap_err();

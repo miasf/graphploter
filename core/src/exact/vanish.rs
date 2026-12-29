@@ -63,6 +63,36 @@ pub fn simple(t: &Term, a: &Assumptions) -> Term {
     simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term
 }
 
+thread_local! {
+    /// 整理した式と、そのときに数えた仕事の量（[`simple_kept`]）
+    static KEPT: std::cell::RefCell<std::collections::HashMap<Term, (Term, u64)>> = std::cell::RefCell::default();
+}
+
+/// 覚えておく式の数。超えたら全部忘れて、また覚え直す（答えは変わらない）
+const KEEP: usize = 4096;
+
+/// 性質を決めない [`simple`] と同じ答えを、覚えておいて返す。定義の一覧の鎖・微分形式は、スライダーを 1 コマ動かすたびに、
+/// どの行を読むときも同じ式（文字のまま。スライダーの値は入っていない）を整理し直す。
+/// 数える仕事の量も同じにする。途中で上限・締め切りにかかった答えは覚えない
+pub fn simple_kept(t: &Term) -> Term {
+    if let Some((out, work)) = KEPT.with(|k| k.borrow().get(t).cloned()) {
+        super::spend(work);
+        return out;
+    }
+    let before = super::spent();
+    let out = simple(t, &Assumptions::default());
+    if !super::exhausted() {
+        KEPT.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.len() >= KEEP {
+                k.clear();
+            }
+            k.insert(t.clone(), (out.clone(), super::spent().saturating_sub(before)));
+        });
+    }
+    out
+}
+
 /// 記号で 0 と示せるか
 pub(crate) fn vanishes(t: &Term) -> bool {
     if t.is_zero() {

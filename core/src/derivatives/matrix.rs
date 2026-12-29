@@ -407,6 +407,11 @@ impl Reader<'_> {
                 let (a, b) = (i64::try_from(r.numerator().clone()).map_err(|_| BIG)?, i64::try_from(crate::exact::num::Int::from(r.denominator().clone())).map_err(|_| BIG)?);
                 still(Val::number(a, b))
             }
+            // 階乗 k!（Γ(k + 1)）
+            Expr::Call(Func::Gamma, a) if matches!(a.as_slice(), [Expr::Bin(BinOp::Add, k, _)] if integer(k).is_some_and(|k| (0..=20).contains(&k))) => {
+                let [Expr::Bin(_, k, _)] = a.as_slice() else { return Err(BIG.into()) };
+                still(Val::number((1..=integer(k).unwrap_or(0)).product(), 1))
+            }
             Expr::Var(n) => {
                 if let Some((_, p)) = env.iter().find(|p| p.0 == *n) {
                     return Ok(Pair { v: p.v.clone(), d: p.d.clone() });
@@ -680,6 +685,8 @@ struct Found {
     body: Map,
     at: String,
     along: String,
+    /// 2 階からの、残りの向き（$D^2f(X)[H,K]$ の K）
+    more: Vec<String>,
     from: usize,
     to: usize,
 }
@@ -740,16 +747,33 @@ fn mapped(s: &Scan, k: usize) -> Option<Found> {
             None => String::new(),
         },
     };
-    Some(Found { body, at: point, along, from: k, to })
+    Some(Found { body, at: point, along, more: Vec::new(), from: k, to })
 }
 
 fn found(s: &Scan, k: usize) -> Option<Found> {
     if let Some(f) = mapped(s, k) {
         return Some(f);
     }
-    if let Some((1, f, args, dirs, to)) = super::direction::applied(s, k) {
-        let ([a], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
-        return Some(Found { body: Map::Named(f), at: a.clone(), along: h.clone(), from: k, to });
+    if let Some((order, f, args, dirs, to)) = super::direction::applied(s, k) {
+        let ([a], [h, more @ ..]) = (args.as_slice(), dirs.as_slice()) else { return None };
+        (dirs.len() == order).then_some(())?;
+        return Some(Found { body: Map::Named(f), at: a.clone(), along: h.clone(), more: more.to_vec(), from: k, to });
+    }
+    // D^2(X^3)[H,K]・D^2\det(X)[H,K]
+    if let (Some(Tok::Var(d)), Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) {
+        if d == "D" && n.fract() == 0.0 && (2.0..=6.0).contains(n) {
+            let (body, open) = match s.tok(k + 5)? {
+                Tok::LParen => (Map::Body, k + 5),
+                Tok::Op(o) if matches!(o.as_str(), "det" | "tr") && s.tok(k + 6) == Some(&Tok::LParen) => (Map::Op(o.clone()), k + 6),
+                _ => return None,
+            };
+            let end = s.close(open)?;
+            let (dirs, to) = slots(s, end + 1)?;
+            let at = s.arguments(open, end);
+            let ([a], [h, more @ ..]) = (at.as_slice(), dirs.as_slice()) else { return None };
+            (dirs.len() == *n as usize).then_some(())?;
+            return Some(Found { body, at: a.clone(), along: h.clone(), more: more.to_vec(), from: k, to });
+        }
     }
     // D(X^{-1})[H]
     if let (Some(Tok::Var(d)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) {
@@ -758,7 +782,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
             let (dirs, to) = slots(s, end + 1)?;
             let at = s.arguments(k + 1, end);
             let ([a], [h]) = (at.as_slice(), dirs.as_slice()) else { return None };
-            return Some(Found { body: Map::Body, at: a.clone(), along: h.clone(), from: k, to });
+            return Some(Found { body: Map::Body, at: a.clone(), along: h.clone(), more: Vec::new(), from: k, to });
         }
     }
     // D det(A)[H]・D tr(A)[H]
@@ -769,7 +793,7 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
     let end = s.close(k + 2)?;
     let (dirs, to) = slots(s, end + 1)?;
     let [h] = dirs.as_slice() else { return None };
-    Some(Found { body: Map::Op(o.clone()), at: s.arguments(k + 2, end).join(","), along: h.clone(), from: k, to })
+    Some(Found { body: Map::Op(o.clone()), at: s.arguments(k + 2, end).join(","), along: h.clone(), more: Vec::new(), from: k, to })
 }
 
 /// 名前が、行列と決めてあるか。書き方の文字でなく、右辺の式の形で見る（$X=E_{12}$・$X=2I_2+H$・$X=A^{-1}$ も行列、$c=\det A$ は数）
@@ -862,6 +886,9 @@ fn lifted(line: &str) -> Option<(String, Vec<(String, String)>)> {
     (!held.is_empty()).then(|| (out + &s.chars(from, s.len()), held))
 }
 
+/// 2 階からの微分の間、動かす行列に付ける名前
+const MOVED: &str = "Movingmatrix";
+
 /// 仮の名前の頭
 const HELD: &str = "Heldmatrix";
 
@@ -899,13 +926,13 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             let matrix = |t: &str, v: &[String]| t.contains('⟦') || v.iter().any(|n| matrices(n));
             // D_Hf(A) の f は、決めた 1 変数の関数だけ
             let known = !matches!(&f.body, Map::Named(n) if f.from + 1 < s.len_tokens() && !matches!(function(sheet, n), Some((v, _)) if v.len() == 1) && s.tok(f.from) != Some(&Tok::Var("D".into())));
-            known && matrix(&f.at, &a) && (f.along.is_empty() || matrix(&f.along, &h))
+            known && matrix(&f.at, &a) && (f.along.is_empty() || matrix(&f.along, &h)) && f.more.iter().all(|m| matrix(m, &letters(m)))
         });
         let Some(f) = hit else {
             k += 1;
             continue;
         };
-        if f.at.contains('⟦') || f.along.contains('⟦') {
+        if f.at.contains('⟦') || f.along.contains('⟦') || f.more.iter().any(|m| m.contains('⟦')) {
             return Err("行列には名前を付けてください（X = … の行を足して、Df(X)[H] の形で）".into());
         }
         let parse = |t: &str| crate::parser::parse_with(t, &names).map_err(|e| e.to_string());
@@ -913,7 +940,7 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let moved = match f.body {
             Map::Body => {
                 let mut inside = Scan::new(&f.at).map(|s| s.names()).unwrap_or_default();
-                let along = Scan::new(&f.along).map(|s| s.names()).unwrap_or_default();
+                let along: Vec<String> = std::iter::once(&f.along).chain(&f.more).flat_map(|t| Scan::new(t).map(|s| s.names()).unwrap_or_default()).collect();
                 inside.retain(|n| matrices(n) && !along.contains(n) && !matches!(n.as_str(), "I" | "T" | "O"));
                 inside.sort();
                 inside.dedup();
@@ -942,6 +969,31 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 (v.clone(), parse(&b)?)
             }
             Map::Arrow(v, b) => (v.clone(), parse(b)?),
+        };
+        // 行列式の 2 階からは、数の行列なら ε₁, ε₂, … の式として微分する
+        if let (false, Some(t)) = (f.more.is_empty(), in_steps(&f, line, sheet)) {
+            out.push_str(&s.chars(from, s.start(f.from)));
+            out.push_str(&t);
+            from = s.end(f.to);
+            k = f.to + 1;
+            if let Map::Named(n) = &f.body {
+                super::remember(vec![n.clone()]);
+            }
+            continue;
+        }
+        // 2 階からは、点を文字のまま 1 つずつ微分して、終わりに点を入れる
+        let (letters, body, h) = if f.more.is_empty() { (letters, body, h) } else {
+            let (mut letters, mut body, mut h) = (letters, body, h);
+            let still = |n: &str| Val::letter(n, true);
+            let inner = |n: &str| n == MOVED || matrices(n);
+            let reader = Reader { sheet, matrices: &inner };
+            for next in &f.more {
+                let d = reader.both(&body, &[(letters, Pair { v: still(MOVED), d: h })], 0)?.d;
+                body = parse(&shown(&d, Style::Engine))?;
+                letters = MOVED.to_string();
+                h = reader.both(&parse(next)?, &[], 0)?.v;
+            }
+            (letters, body, h)
         };
         let d = reader.both(&body, &[(letters, Pair { v: x, d: h })], 0)?.d;
         if open_map {
@@ -988,6 +1040,29 @@ fn read_named(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         notes.push("大文字の名前は行列と読みました（積の順を保って計算します）".into());
     }
     judged(&sides).map(Some)
+}
+
+/// $D^kf(A)[H_1,\dots,H_k]=\left.\partial_{\varepsilon_1}\cdots\partial_{\varepsilon_k}f(A+\sum\varepsilon_iH_i)\right|_0$ の文。
+/// 値が数（行列式を使う）で、行列が全部決めてあるときだけ（余因子行列の微分は、文字のままでは書けないため）
+fn in_steps(f: &Found, line: &str, sheet: &Sheet) -> Option<String> {
+    let set = |t: &str| Scan::new(t).is_some_and(|s| s.names().iter().all(|n| defined(sheet, n)));
+    let dirs: Vec<&String> = std::iter::once(&f.along).chain(&f.more).collect();
+    (set(&f.at) && dirs.iter().all(|h| set(h))).then_some(())?;
+    let call = match &f.body {
+        Map::Op(o) if o == "det" => "@det".to_string(),
+        Map::Named(n) => {
+            let (_, body) = function(sheet, n)?;
+            body.contains("@det").then_some(())?;
+            crate::views::written(n)
+        }
+        _ => return None,
+    };
+    let steps: Vec<String> = (0..dirs.len()).map(|i| format!("{{step{}}}", (b'a' + i as u8) as char)).collect();
+    steps.iter().all(|e| !line.contains(e)).then_some(())?;
+    let inside: String = steps.iter().zip(&dirs).map(|(e, h)| format!("+{e}*({h})")).collect();
+    let diffs: String = steps.iter().map(|e| format!("@diff({e}) ")).collect();
+    let zero: String = steps.iter().map(|e| format!(",{e},0")).collect();
+    Some(format!("(0+@at({diffs}{call}(({}){inside}){zero}))", f.at))
 }
 
 /// 決めていない行列の文字の残る式・等式の答え

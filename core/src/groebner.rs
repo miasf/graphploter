@@ -464,6 +464,29 @@ pub(crate) fn reduced_basis<const N: usize>(fs: Vec<Terms<N>>, budget: &Budget, 
     Some(g.into_iter().map(|p| p.0).collect())
 }
 
+/// 等式 $P_1=0,\dots$ から $Q=0$ が、どの可換環でも出るか: $Q$ が $P_i$ の作るイデアルに入る（基底に $Q$ を足しても、被約な基底が変わらない）。
+/// 入らない・多項式でない・計算が大きすぎるときは偽（「出ない」とは言っていない）
+pub(crate) fn follows(ps: &[Expr], q: &Expr, names: &[&str], params: &Params) -> bool {
+    const LETTERS: usize = 6;
+    if names.len() > LETTERS {
+        return false;
+    }
+    let read = |e: &Expr| from_expr::<LETTERS>(e, names, params);
+    let Some(q) = read(q) else { return false };
+    if q.0.is_empty() {
+        return true;
+    }
+    let Some(ps) = ps.iter().map(read).collect::<Option<Vec<_>>>() else { return false };
+    let ps: Vec<Poly<LETTERS>> = ps.into_iter().filter(|p| !p.0.is_empty()).collect();
+    if ps.is_empty() {
+        return false;
+    }
+    let budget = Budget::new(SOLVE_WORK);
+    let basis = |v: Vec<&Poly<LETTERS>>| groebner(v.into_iter().map(IPoly::from_rational).collect::<Option<Vec<_>>>()?, &budget, Limits { len: 200, deadline: f64::INFINITY });
+    let (a, b) = (basis(ps.iter().collect()), basis(ps.iter().chain([&q]).collect()));
+    a.is_some() && a == b
+}
+
 /// 式を多項式にする（変数は names の順に 0, 1, 2）。多項式でない・係数が分数にならないときは None
 fn from_expr<const N: usize>(e: &Expr, names: &[&str], params: &Params) -> Option<Poly<N>> {
     match e {

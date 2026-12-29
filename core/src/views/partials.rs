@@ -19,6 +19,8 @@ struct Opened {
     functions: Vec<(String, Vec<String>)>,
     /// 微分した関数の数え上げ（同じ微分は 1 回）
     derivatives: Vec<String>,
+    /// 微分の外に、引数を書かない名前 $xf_x=2f$ があるか
+    bare: bool,
 }
 
 /// 等式の片側の文を開く。読めない書き方なら None
@@ -58,6 +60,7 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
                     k += 1;
                 }
                 _ => {
+                    out.bare |= !matches!(k.checked_sub(1).map(|j| &toks[j]), Some(Tok::RParen));
                     s.push_str(&call);
                     s.push(' ');
                     k += 1;
@@ -165,6 +168,16 @@ fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> 
 }
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    let notes = crate::expand::notes().len();
+    let shaped = defined(row)?;
+    if !matches!(shaped, Shaped::No) || crate::expand::notes().len() > notes {
+        return Ok(shaped);
+    }
+    Ok(super::identities::judged(row).map_or(Shaped::No, Shaped::Scene))
+}
+
+/// 決めた 2 変数以上の関数の等式
+fn defined(row: &Row) -> Result<Shaped, String> {
     if let Some(scene) = vector_identity(row.source, row.params) {
         return Ok(Shaped::Scene(scene));
     }
@@ -181,6 +194,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(parts) = split_args(source) else { return Ok(Shaped::No) };
     let mut out = Opened::default();
     let mut sides = Vec::new();
+    // 引数を書かない f を f(x,y) にした等式（図の道は、名前だけの f を数と読めない）
+    let mut named = None;
     for p in &parts {
         let halves: Vec<&str> = p.text.split('=').collect();
         let [l, r] = halves[..] else { return Ok(Shaped::No) };
@@ -203,6 +218,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             };
         }
         sides.push(format!("({a})-({b})"));
+        if parts.len() == 1 && out.bare {
+            named = Some(format!("{a}={b}"));
+        }
         out.text.push_str(&p.text);
     }
     if out.functions.is_empty() {
@@ -244,7 +262,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         if let Some(d) = out_of.filter(|_| !one) {
             crate::expand::add_note(&format!("恒等式としては偽: {d}。図は、成り立つ点"));
         }
-        return Ok(Shaped::No);
+        return Ok(named.map_or(Shaped::No, Shaped::Rewrite));
     }
     forms::note_names(source, &defs.views.lines(), row.params);
     let now = verdicts.iter().any(|v| matches!(v, Zero::Always(true)));

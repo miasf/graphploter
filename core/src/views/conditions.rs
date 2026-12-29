@@ -724,13 +724,20 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         return None;
     }
     let lines: Vec<String> = src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())).map(String::from).collect();
+    // 同じ文は 1 回だけ読む（定義の表を作り直すので重い。[`super::matrix_open`] と同じ）
+    let known = std::cell::RefCell::new(std::collections::HashMap::<String, bool>::new());
     let matrix = |t: &str| {
-        crate::expand::isolated(|| {
+        if let Some(v) = known.borrow().get(t) {
+            return *v;
+        }
+        let found = crate::expand::isolated(|| {
             let _defs = crate::expand::install(crate::expand::Defs::parse(&lines.join("\n"), params));
             let e = crate::parser::parse_with(t, &crate::expand::names()).ok()?;
             crate::expand::matrix_value(&e, params).ok()?.filter(|(r, c, _)| r * c > 1)
         })
-        .is_some()
+        .is_some();
+        known.borrow_mut().insert(t.to_string(), found);
+        found
     };
     // λ_1(t)=… と決めた名前（引数が行列でない）は、関数のまま
     let taken = |name: &str| params.contains_key(&name.replace(['{', '}', '_', '(', ')'], "")) || lines.iter().any(|l| {

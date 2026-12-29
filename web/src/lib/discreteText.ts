@@ -156,6 +156,13 @@ function indexOperand(toks: Token[], k: number): boolean {
   return index
 }
 
+/** 作用素だけの等式の行か（\Delta\nabla=\Delta-\nabla・\nabla^2=(1-E^{-1})^2）。E か、1 階の \nabla があるときだけ */
+function shiftsOnly(toks: Token[]): boolean {
+  const own = plain(toks)
+  return own.every((t) => /^(?:E|\\Delta|\\nabla|[0-9{}()^+=-]|\\left|\\right|\\ne)$/.test(t))
+    && own.some((t, k) => t === 'E' || (t === '\\nabla' && own[k + 1] !== '^'))
+}
+
 /** 階数を書いた差分 `\Delta^k`・`\nabla^2`（下付きが無いもの） */
 function differenceOrder(toks: Token[], k: number): { out: Token[]; next: number } | null {
   const s = scripts(toks, k + 1)
@@ -163,7 +170,7 @@ function differenceOrder(toks: Token[], k: number): { out: Token[]; next: number
   const order = text(s.sup)
   if (!/^(?:\d+|[a-z]|[a-z][+-]\d+)$/.test(order)) return null
   // \nabla^2 u は今までどおりラプラシアン
-  if (toks[k] === '\\nabla' && order === '2' && !indexOperand(toks, s.next)) return null
+  if (toks[k] === '\\nabla' && order === '2' && !indexOperand(toks, s.next) && !shiftsOnly(toks)) return null
   return { out: [raw(toks[k] === '\\Delta' ? ' @findiff(' : ' @backdiff('), ...s.sup, raw(') ')], next: s.next }
 }
 

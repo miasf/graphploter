@@ -159,6 +159,8 @@ impl Reader<'_> {
                 let m = self.m;
                 let rest = if n >= m { 0 } else { (2..=n).fold(1 % m, |s, k| s * (k % m) % m) };
                 let whole = (n <= 33).then(|| (2..=n).product());
+                // Γ の小数の値は、小さい n! でもちょうどの整数にならない（10! mod 11 = 10.0000000005 だった）
+                self.needed |= n > 1;
                 Ok(self.done(rest, whole))
             }
             Expr::Call(Func::NCr, args) if args.len() == 2 => {
@@ -250,7 +252,8 @@ pub(crate) fn has_power(e: &Expr, var: &str) -> bool {
     };
     let found = std::cell::Cell::new(false);
     e.rewrite(&|n| {
-        if matches!(n, Expr::Call(Func::Mod, args) if args.first().is_some_and(power)) {
+        // 3^{100} mod n のように、法だけが番号を使うものも
+        if matches!(n, Expr::Call(Func::Mod, args) if args.first().is_some_and(power) || args.first().is_some_and(grows) && args.get(1).is_some_and(|m| m.uses_var(var))) {
             found.set(true);
         }
         None
@@ -261,6 +264,47 @@ pub(crate) fn has_power(e: &Expr, var: &str) -> bool {
 /// 展開の段: 葉（スライダー・定義・番号の式）の値を `leaf` で引く
 pub(crate) fn value(a: &Expr, m: &Expr, leaf: &mut dyn FnMut(&Expr) -> Option<f64>) -> Option<Result<f64, String>> {
     residue(a, m, &Vec::new(), leaf)
+}
+
+/// 小数で計算すると桁が消えることのある式（べき・階乗・二項係数のある整数の式）か
+pub(crate) fn grows(e: &Expr) -> bool {
+    match e {
+        Expr::Bin(BinOp::Pow, ..) | Expr::Call(Func::Gamma | Func::NCr, _) => true,
+        Expr::Bin(_, a, b) => grows(a) || grows(b),
+        Expr::Neg(a) => grows(a),
+        _ => false,
+    }
+}
+
+/// 展開し終わった式の中の、値の決まる $a\bmod m$（$a$ にべき・階乗・二項係数がある）を、余りを取りながら計算した数にする。
+/// 小数で正しければそのまま（全部そうなら None）。スライダーの値は `slider` で引く。
+///
+/// 前は、展開の要らない式（スライダー $n=5$ の $23^{17}\bmod n$）と、関数の引数に数を入れた式（$f(n)=3^{100}\bmod n$ の $f(7)$）が
+/// 小数の計算のまま残り、桁の消えた余り（3 でなく 1）を答えた（検算 qa9）
+pub(crate) fn settled(e: &Expr, slider: &dyn Fn(&str) -> Option<f64>) -> Result<Option<Expr>, String> {
+    let (hit, wrong) = (std::cell::Cell::new(false), std::cell::RefCell::new(None));
+    let out = e.rewrite(&|n| {
+        let Expr::Call(Func::Mod, args) = n else { return None };
+        let [a, m] = args.as_slice() else { return None };
+        if !grows(a) {
+            return None;
+        }
+        let mut leaf = |e: &Expr| if let Expr::Var(v) = e { slider(v) } else { None };
+        match residue(a, m, &Vec::new(), &mut leaf)? {
+            Ok(v) => {
+                hit.set(true);
+                Some(Expr::Num(v))
+            }
+            Err(t) => {
+                *wrong.borrow_mut() = Some(t);
+                None
+            }
+        }
+    });
+    match wrong.into_inner() {
+        Some(t) => Err(t),
+        None => Ok(hit.get().then_some(out)),
+    }
 }
 
 /// 文字の入った逆元 $a^{-1}\bmod m$ は、逆元の関数に（厳密値の道も同じ答えになる）

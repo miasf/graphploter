@@ -37,6 +37,7 @@ use super::{latex, Budget, Stop};
 use crate::parser::Expr;
 
 mod taylor;
+pub(crate) use taylor::polynomial_near;
 
 /// 点からのずれの文字（`#` で始まるので入力の名前とぶつからない）
 const SHIFT: [&str; 3] = ["#u0", "#u1", "#u2"];
@@ -127,6 +128,8 @@ pub enum How {
     Constant,
     /// 有理関数で、分母が点で 0 でない（連続）
     Continuous,
+    /// 割る式が $(u-v)^k$ で、分子が対角線の上で 0（[`crate::derivatives::strict`]）
+    Diagonal,
     /// 有理関数で、分母のいちばん低い次数の部分が定値（次数で抑える）
     Degree,
 }
@@ -206,6 +209,10 @@ pub fn multi_limit(t: &Term, vars: &[&str], at: &[Term], budget: &Budget) -> Res
     let n = vars.len();
     if !(2..=3).contains(&n) || at.len() != n {
         return Ok(MultiVerdict::Unknown("多変数の極限は、変数 2 つか 3 つだけ厳密に判定します".into()));
+    }
+    // 割る式が (u − v)^k で、点が対角線の上（点は、決めていない文字でもよい）
+    if let Some(value) = crate::derivatives::strict::diagonal(t, vars, at) {
+        return Ok(MultiVerdict::Exists { value, how: How::Diagonal });
     }
     if !at.iter().all(is_real_number) {
         return Ok(MultiVerdict::Unknown("近づく先が実数の点でないので、厳密には判定しません".into()));
@@ -983,8 +990,12 @@ pub fn mlim_handler(c: &mut super::convert::Converter, var: &str, args: &[Expr],
     if matches!(t, Term::List(_) | Term::Matrix(..)) {
         return Err(Stop::NotFound("中身が行列・リストの多変数の極限は、まだ厳密に判定しません".into()));
     }
-    c.analytic = true;
     let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    if let Some(v) = crate::derivatives::strict::diagonal(&t, &names, &at).filter(|v| crate::derivatives::strict::confirmed(&t, &names, &at, v)) {
+        c.matched = true;
+        return Ok(v);
+    }
+    c.analytic = true;
     let budget = Budget::new(super::DEFAULT_WORK);
     let one = |t: &Term| match multi_limit(t, &names, &at, &budget)? {
         MultiVerdict::Exists { value, .. } => Ok(value),

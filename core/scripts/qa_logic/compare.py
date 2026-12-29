@@ -23,6 +23,9 @@ def judge(want, kind, exact, value):
             return "合う" if want == "真" else "違う"
         if kind.startswith("成り立たない（偽）"):
             return "合う" if want == "偽" else "違う"
+        # 図の行（成り立つ点）に、恒等式としての真偽を添える行
+        if "恒等式としては偽" in kind:
+            return "合う" if want == "偽" else "違う"
         return "決められない" if "決められ" in kind else "真偽でない"
     try:
         v = float(value)

@@ -375,6 +375,13 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             // 写像の像 f[A] は、要素を式で書いた像にして（文書 36 の RG4）
             let open = |s: SetE| {
                 let s = super::images::spelled(&s, params);
+                // 条件の中の ∀y ∈ ℝ の y は、座標でなく束縛した文字
+                let s = match crate::bound::freshen(&crate::parser::Formula::Set(s.clone()), params, &[]) {
+                    crate::parser::Formula::Set(s) => s,
+                    _ => s,
+                };
+                // 点を 1 文字で書いた集合 {x ∈ ℝ² ∣ Ax = 0}・{a+b ∣ a ∈ A, b ∈ B} は、成分の組の集合に
+                let s = crate::views::point_letters::in_components(s);
                 // 番号で成分を引く集合 {k ∈ I ∣ u_k = 1} は、要素を並べた集合に
                 let s = crate::views::picked::listed(&s, params).unwrap_or(s);
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
@@ -427,6 +434,17 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         let v = match super::finite_points::both(a, b, false, params) {
             Some((p, q)) => relation(rel, &p, &q, None, params),
             None => relation(rel, a, b, complex.as_ref(), params),
+        };
+        let v = match v {
+            Ok(v) if v.unsure.is_none() => Ok(v),
+            // 2 つ以上の文字を動かす像は、∃ の条件にしても調べる
+            v => match (super::images::projected(a), super::images::projected(b)) {
+                (None, None) => v,
+                (p, q) => match relation(rel, p.as_ref().unwrap_or(a), q.as_ref().unwrap_or(b), None, params) {
+                    Ok(w) if w.unsure.is_none() => Ok(w),
+                    _ => v,
+                },
+            },
         };
         let v = match v {
             Ok(v) if v.unsure.is_none() => v,
@@ -508,12 +526,33 @@ fn squared(s: &SetE) -> Option<SetE> {
     })
 }
 
+/// 左が整数の点の有限集合 $\{d\in\mathbb N\mid d\mid45\}$ と分かるときの、包含（点を 1 つずつ、右に入るか）
+fn by_integer_points(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
+    for p in crate::expand::isolated(|| crate::views::set_of_sets::integer_members(x))? {
+        let at = if let [v] = p.as_slice() { Expr::Num(*v) } else { Expr::Tuple(p.iter().map(|v| Expr::Num(*v)).collect()) };
+        match super::line::belongs(&at, y, params)? {
+            (crate::belongs::Answer::Yes, false) => {}
+            (crate::belongs::Answer::No, false) => return Some(Check::exact(false, Some(point_text(&p)))),
+            _ => return None,
+        }
+    }
+    Some(Check::exact(true, None))
+}
+
 /// 関係 1 つの真偽と、偽のときの説明。`complex` は、両辺の書いたままの形
 fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, params: &Params) -> Result<Verdict, String> {
     // 複素数の集合は、平面の集合どうしで比べる（文書 26 の SN19）
-    let plane = crate::views::complex_sets::pair(a, b, params);
+    // 指数・三角関数の方程式の解の全体と、等差に並ぶ点は、1 周期を比べる
+    use crate::views::complex_sets::zeros::waves;
+    let waves = complex.and_then(|(p, q)| Some((waves::subset(p, q, params)?, waves::subset(q, p, params)?)));
+    let plane = if waves.is_some() { None } else { crate::views::complex_sets::pair(a, b, params) };
+    let in_view = plane.is_some() && crate::views::complex_sets::only_in_view(a, b, params);
     let (a, b) = plane.as_ref().map_or((a, b), |(p, q)| (p, q));
     let sub = |x: &SetE, y: &SetE| -> Result<Check, String> {
+        if let Some((there, back)) = &waves {
+            let (holds, at) = if std::ptr::eq(x, a) { there } else { back };
+            return Ok(Check::exact(*holds, at.clone()));
+        }
         // 複素数の座標のある点の集合 {(z, w) ∈ ℂ² ∣ …}: 実数の点だけを調べて「含まれる」と言わない
         let (p, q) = complex.map_or((x, y), |(p, q)| if std::ptr::eq(x, a) { (p, q) } else { (q, p) });
         match crate::views::complex_sets::statement::subset_of_tuples(p, q, params) {
@@ -529,7 +568,32 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 return Ok(Check::exact(holds, at));
             }
         }
-        let c = subset(x, y, params)?;
+        let mut c = subset(x, y, params)?;
+        if in_view && !c.holds {
+            // 解は見えている範囲だけを並べたので、範囲の外の点は反例でない
+            let [x0, x1, y0, y1, ..] = crate::expand::view_box();
+            if c.point.len() == 2 && !(x0 <= c.point[0] && c.point[0] <= x1 && y0 <= c.point[1] && c.point[1] <= y1) {
+                let side = |lo: f64, hi: f64| SetE::Interval { lo: Expr::Num(lo), hi: Expr::Num(hi), lo_open: false, hi_open: false };
+                let seen = SetE::Inter(Box::new(x.clone()), Box::new(SetE::Product(vec![side(x0, x1), side(y0, y1)])));
+                c = subset(&seen, y, params)?;
+                c.how = c.how.weaker(How::Seen);
+            }
+        }
+        // 条件の中に個数（`Expr::Cond` を持つ節）のある数直線の集合は、反例を点 1 つの所属でも確かめる（値を入れないと個数が決まらず、食い違うことがある）
+        let counted = || format!("{x:?}{y:?}").contains("Cond(");
+        if let (false, [v], true) = (c.holds, &c.point[..], counted()) {
+            let at = Expr::Num(*v);
+            let says = |s: &SetE| line::belongs(&at, s, params).map(|a| a.0);
+            if says(x) == Some(crate::belongs::Answer::No) || says(y) == Some(crate::belongs::Answer::Yes) {
+                return Ok(Check::unsure("集合の条件を、点を入れない形では決められません".into()));
+            }
+        }
+        // 見えている範囲だけで確かめた「含まれる」は、整数の点が有限個と分かれば、その全部で決め直す（検算 qa9。{d ∈ ℕ ∣ d∣45} の 45 は範囲の外）
+        if c.empty || c.holds && matches!(c.how, How::Seen | How::Grid | How::Edge) {
+            if let Some(exact) = by_integer_points(x, y, params) {
+                return Ok(exact);
+            }
+        }
         if c.empty {
             return Err("左の集合に表示範囲の格子の点が無く、包含を確かめられません".into());
         }
