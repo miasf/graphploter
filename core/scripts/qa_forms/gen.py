@@ -15,6 +15,7 @@ from fractions import Fraction as F
 import sympy as sp
 
 import more
+import written
 from algebra import Clifford, Form, wedge
 
 R = random.Random()
@@ -1055,6 +1056,7 @@ def multipliers():
 
 
 GROUPS.update(more.groups(globals()))
+GROUPS.update(written.groups(globals()))
 
 
 def main():
