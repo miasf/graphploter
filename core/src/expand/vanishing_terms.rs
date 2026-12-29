@@ -53,7 +53,8 @@ fn on_the_circle(t: &crate::exact::term::Term, k: &str, a: i64) -> Option<C> {
             _ => return None,
         }
     }
-    let s = power.filter(|s| *s > 0.0)?;
+    // とても小さい指数（k^{0.01}）は、項が 0 に近づくのを数で確かめられない。今までどおり、部分和のパネルと目安を出す（tests/convergence.rs）
+    let s = power.filter(|s| *s > 0.05)?;
     let part = |r: C| -> Option<C> {
         if (r.norm() - 1.0).abs() > 1e-12 || (r - 1.0).norm() < 1e-6 {
             return None;
@@ -61,15 +62,17 @@ fn on_the_circle(t: &crate::exact::term::Term, k: &str, a: i64) -> Option<C> {
         let head: C = (1..a).map(|m| r.powi(m as i32) / (m as f64).powf(s)).sum();
         Some(Func::Polylog.call(&[C::new(s, 0.0), r]) - head).filter(|v| v.re.is_finite() && v.im.is_finite())
     };
-    Some(c * match wave {
+    let flat = c.im == 0.0 && r.im == 0.0;
+    let v = c * match wave {
         None => part(r)?,
         // cos u = (e^{iu} + e^{−iu})/2、sin u = (e^{iu} − e^{−iu})/2i
         Some((sine, p, q)) => {
             let (up, down) = (part(r * C::from_polar(1.0, p))? * C::from_polar(1.0, q), part(r * C::from_polar(1.0, -p))? * C::from_polar(1.0, -q));
-            let v = if sine { (up - down) / C::new(0.0, 2.0) } else { (up + down) / 2.0 };
-            if r.im == 0.0 { C::new(v.re, 0.0) } else { v }
+            if sine { (up - down) / C::new(0.0, 2.0) } else { (up + down) / 2.0 }
         }
-    })
+    };
+    // 項が実数なら、虚部は計算の誤差
+    Some(if flat { C::new(v.re, 0.0) } else { v })
 }
 
 /// 展開した項の式 `g`（番号 `var`、始まり `a`）の級数の、閉じた形の値

@@ -266,17 +266,21 @@ fn value(a: &Alg, p: usize) -> Option<Ball> {
         Alg::Conj(x) => value(x, p).map(|z| Ball::new(z.re.clone(), -z.im.clone(), z.rad, p)),
         Alg::Nth(x, k) => {
             let z = value(x, p)?;
-            // 根 1 つに ln と exp が 1 回ずつ。2 万ビットで 0.2 秒ほど
-            super::spend((p as u64 / 64).pow(2));
-            if super::exhausted() {
-                return None;
-            }
+            let work = (p as u64 / 64).pow(2);
+            super::spend(work);
             if z.contains_zero() {
                 return is_zero(x)?.then(|| Ball::rat(&Rat::ZERO, p));
             }
             // 切れ目（負の実数）に掛かるか、実数かもしれない値は、虚部がちょうど 0 かを決める
             let flat = z.is_real() || !z.rad.lt(&ball::mag_of(&z.im).scale(0.5)) && is_zero(&Alg::Add(vec![(**x).clone(), minus(Alg::Conj(x.clone()))]))?;
             let e = Ball::rat(&Rat::from_parts(Int::ONE, Nat::from(*k)), p);
+            if !flat {
+                // 複素数の ln・exp は sin・cos・atan2 も要り、実数の 10 倍ほど重い（2 万ビットで 1〜2 秒）。始める前に数える
+                super::spend(9 * work);
+            }
+            if super::exhausted() {
+                return None;
+            }
             if !flat {
                 return ball::exp(&ball::mul(&e, &ball::ln(&z).ok()?)).ok();
             }
@@ -314,7 +318,7 @@ fn settled(a: &Alg) -> Option<Ball> {
         if super::exhausted() {
             return None;
         }
-        p = (2 * p).min(most);
+        p = (4 * p).min(most);
     }
 }
 

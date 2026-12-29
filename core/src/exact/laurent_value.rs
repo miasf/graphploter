@@ -129,6 +129,12 @@ const WORK: u64 = 2_000_000;
 
 /// 除去できる点での値 $\lim_{z\to a}f(z)$（有限のときだけ）
 pub(crate) fn limit(f: &Expr, z: &str, a: &Expr, params: &Params) -> Option<C> {
+    use crate::functions::Func;
+    // 中身の極限があれば、実部・虚部の極限はその実部・虚部
+    if let Expr::Call(part @ (Func::Re | Func::Im), v) = f {
+        let [g] = v.as_slice() else { return None };
+        return limit(g, z, a, params).map(|w| C::new(if *part == Func::Re { w.re } else { w.im }, 0.0));
+    }
     let (found, _) = super::with_work_limit(WORK, || {
         let (f, a) = terms(f, z, a, params)?;
         // (z−a)³·g/(z−a)³ の 2 階の導関数がちょうど 0 など、z の消えた式は、その値
