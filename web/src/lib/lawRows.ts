@@ -8,6 +8,10 @@ const PAIR = /^@prob\(@cases\(1,(?:\([A-Z]\w*=[-+*/^().\d]+\)∧)+\([A-Z]\w*=[-+
 const LISTED = /^@prob\(@cases\(1,([A-Z]\w*)=[-+*/^().\d]+;0\)\)=[-+*/^().\d]+(?:,@prob\(@cases\(1,\1=[-+*/^().\d]+;0\)\)=[-+*/^().\d]+)+$/
 /** 定常分布の行 π=(…)（行列か、2 つ以上の成分の組） */
 const PI_VECTOR = /^pi=(?:⟦.+⟧|\((?:[^()]|\([^()]*\))+,.+\))$/
+/** 平均・分散だけを与えた行 E[X]=3・V[X]=4・Cov(X,Y)=1 の、初めの乱数の名前 */
+const MOMENT = /^(?:E|V|\{Var\}|\{Cov\}|\{Corr\}|rho|\{rho\}|sigma|\{vec_E\}|\{vec_V\})[[(][^=\])A-Z]*([A-Z](?:_\(?\d+\)?)?)[^=]*[\])]=[-+*/^().\d]+$/
+/** 標本平均の定義 X̄=… */
+const BAR = /^conj\(([A-Z])\)=/
 /** 事象 1 つの名前 A・H_1 */
 const EVENT = String.raw`[A-Z](?:_\(?\w+\)?)?`
 /** 事象の確率 = 値（値に、事象の名前・関係は無い）。P(A)=P(B)=0.5 のように続けてもよい */
@@ -50,8 +54,14 @@ function eventNames(texts: readonly (string | null)[]): (string | null)[] {
 export function lawNames(sources: readonly (string | null)[]): (string | null)[] {
   const declared = new Set(sources.flatMap((s) => (s?.includes('∼') ? s.split('∼')[0].split(',').map((n) => n.trim()) : [])))
   const events = eventNames(sources.map((s) => (s && !s.includes('@prob') ? s.replace(/\s+/g, '') : s === null ? null : s)))
+  const settled = (n: string) => declared.has(n) || sources.some((s) => s !== null && new RegExp(`^(?:[fpF]_\\(?${n}\\)?\\(|${n}(?:\\([^()]*\\))?=)`).test(s.replace(/\s+/g, '')))
   return sources.map((s, k) => {
     if (events[k]) return events[k]!
+    const flat = s?.replace(/\s+/g, '') ?? ''
+    const bar = BAR.exec(flat)?.[1]
+    if (bar) return bar
+    const moment = MOMENT.exec(flat)?.[1]
+    if (moment && !settled(moment)) return moment
     if (s && PI_VECTOR.test(s.replace(/\s+/g, ''))) return 'pi'
     if (!s?.includes('@prob(')) return null
     const text = s.replace(/\s+/g, '')

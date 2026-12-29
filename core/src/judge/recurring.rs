@@ -29,6 +29,7 @@ const STEP: i64 = 12;
 
 /// 答えの注
 pub(super) const LINEAR: &str = "定数係数の線形の漸化式を満たす数列の等式なので、続いた何項かが（分数の計算で）等しければ、その先のどの番号でも等しい";
+const CYCLE: &str = "割った余りの並びは有限個なので、同じ並びに戻るまでの番号を全部調べた";
 pub(super) const PERIODIC: &str = "前の項だけで次の項が決まる漸化式なので、続いた項が同じ値に戻れば（分数の計算）、その先のどの番号でもくり返す";
 
 /// `e` = c·n + d（c, d は整数）
@@ -299,7 +300,7 @@ fn addends(e: &Expr, out: &mut Vec<Expr>) {
 }
 
 /// 番号の動く範囲の初め（ℕ は 1 から）
-fn first(range: Option<&SetE>) -> Option<i64> {
+pub(super) fn first(range: Option<&SetE>) -> Option<i64> {
     match range? {
         SetE::Numbers('ℕ') => Some(1),
         SetE::Inter(a, b) => match (&**a, &**b) {
@@ -327,15 +328,134 @@ pub(super) fn term(name: &str, k: i64, params: &Params) -> Option<Rat> {
     s.term(name, k)
 }
 
+/// 番号に 2 以上の数が掛かった項 $F_{2n}$ のある文か
+pub(super) fn skips(f: &Formula) -> bool {
+    let Formula::Quant { exists: false, var, body, .. } = f else { return false };
+    let found = std::cell::Cell::new(false);
+    let names = std::cell::RefCell::new(vec![var.clone()]);
+    let _ = body.rewrite_exprs(&|e| {
+        if let Expr::Binder { var, .. } = e {
+            names.borrow_mut().push(var.clone());
+        }
+        None
+    });
+    let names = names.into_inner();
+    let _ = body.rewrite_exprs(&|e| {
+        if let Expr::Index { name, index: i } = e {
+            found.set(found.get() || crate::expand::seq_def(name).is_some() && names.iter().any(|v| index(i, v).is_some_and(|(c, _)| c > 1)));
+        }
+        None
+    });
+    found.get()
+}
+
+/// 整数の数列の割り切る文 $5\mid x_{4n}$・$F_{3n}\equiv0\pmod2$: 法 m での状態（前の項の並び）は有限個なので、同じ状態に戻るまで調べる
+fn divides(s: &System, e: &Expr, m: i64, rest: i64, n: &str, from: i64) -> Option<Option<i64>> {
+    // 係数が整数の、番号を使わない線形の漸化式だけ
+    let order = {
+        s.states()?;
+        let mut back = 0;
+        for r in s.rules.values() {
+            let mut parts = Vec::new();
+            addends(&r.body, &mut parts);
+            for p in parts {
+                if p.uses_var(&r.var) && !matches!(&p, x if holds_term(x)) {
+                    return None;
+                }
+                let one = p.rewrite(&|x| matches!(x, Expr::Index { .. }).then(|| Expr::Num(1.0)));
+                if one.uses_var(&r.var) || crate::exact::num::as_int(&s.value(&one, "", 0)?).is_none() {
+                    return None;
+                }
+            }
+            back = back.max(r.left);
+        }
+        back.max(s.states()?.1)
+    };
+    let own = |k: i64, name: &str| -> Option<i64> {
+        let v = crate::exact::num::as_int(&s.term(name, k)?)?;
+        i64::try_from(v % crate::exact::num::Int::from(m)).ok().map(|v| v.rem_euclid(m))
+    };
+    let names: Vec<String> = s.rules.keys().cloned().collect();
+    let start = s.pinned() + 1;
+    let state = |k: i64| -> Option<Vec<i64>> { names.iter().flat_map(|n| (0..order).map(move |j| (n, j))).map(|(n, j)| own(k + j, n)).collect() };
+    let mut seen: HashMap<Vec<i64>, i64> = HashMap::new();
+    let (mut at, mut period) = (start, 0);
+    while period == 0 {
+        if at - start > MOST as i64 {
+            return None;
+        }
+        match seen.insert(state(at)?, at) {
+            Some(old) => (period, at) = (at - old, old),
+            None => at += 1,
+        }
+    }
+    // 番号の文字 n そのものも、法 m の周期で
+    let whole = i64::try_from(crate::exact::num::lcm(&crate::exact::num::Int::from(period), &crate::exact::num::Int::from(m))).ok()?;
+    let end = at.max(from) + STEP + whole;
+    if end - from > 20_000 || !polynomial(e, n) {
+        return None;
+    }
+    for k in from..=end {
+        let v = crate::exact::num::as_int(&s.value(e, n, k)?)?;
+        let v = i64::try_from(v % crate::exact::num::Int::from(m)).ok()?;
+        if v.rem_euclid(m) != rest.rem_euclid(m) {
+            return Some(Some(k));
+        }
+    }
+    Some(None)
+}
+
+fn holds_term(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Index { .. }));
+        None
+    });
+    found.get()
+}
+
+/// 整数の係数で、番号の文字と項の足し算・掛け算だけの式か
+fn polynomial(e: &Expr, n: &str) -> bool {
+    match e {
+        Expr::Num(v) => v.fract() == 0.0,
+        Expr::Var(v) => v == n,
+        Expr::Neg(a) => polynomial(a, n),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => polynomial(a, n) && polynomial(b, n),
+        Expr::Bin(BinOp::Pow, a, k) => polynomial(a, n) && matches!(**k, Expr::Num(k) if k.fract() == 0.0 && (1.0..=12.0).contains(&k)),
+        Expr::Index { index: i, .. } => index(i, n).is_some_and(|(c, d)| (0..=STEP).contains(&c) && d.abs() <= STEP),
+        _ => false,
+    }
+}
+
 /// $\forall n\ L(n)=R(n)$ の真偽と、偽なら違う番号・使った考え方の注
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Option<(String, i64)>, &'static str)> {
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
     let from = first(range.as_deref())?;
-    let Formula::Chain(c) = &**body else { return None };
+    // 割り切る m ∣ E は、E mod m = 0 ∧ 1 ≤ m で届く
+    let plain = |f: &&Formula| !matches!(f, Formula::Chain(c) if c.exprs.windows(2).zip(&c.rels).all(|(w, r)| matches!((w, r), ([Expr::Num(a), Expr::Num(b)], Rel::Le) if a <= b)));
+    let body = match &**body {
+        Formula::And(v) => match v.iter().filter(plain).collect::<Vec<_>>().as_slice() {
+            [one] => *one,
+            _ => return None,
+        },
+        f => f,
+    };
+    let Formula::Chain(c) = body else { return None };
     if c.exprs.len() < 2 || c.rels.iter().any(|r| *r != Rel::Eq) || params.contains_key(var) {
         return None;
     }
     let sides: Vec<Expr> = c.exprs.iter().map(super::induction::opened).collect();
+    if let [Expr::Call(crate::functions::Func::Mod, v), Expr::Num(r)] = sides.as_slice() {
+        let [e, Expr::Num(m)] = v.as_slice() else { return None };
+        if m.fract() != 0.0 || !(2.0..=1000.0).contains(m) || r.fract() != 0.0 {
+            return None;
+        }
+        let s = System::new(&[e], params)?;
+        return Some(match divides(&s, e, *m as i64, *r as i64, var, from)? {
+            Some(k) => (false, Some((var.clone(), k)), CYCLE),
+            None => (true, None, CYCLE),
+        });
+    }
     let mut why = LINEAR;
     for w in sides.windows(2) {
         let s = System::new(&[&w[0], &w[1]], params)?;

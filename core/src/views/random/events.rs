@@ -471,7 +471,7 @@ fn gathered(lines: &[(usize, Vec<Fact>)], names: &[String]) -> (Vec<Fact>, Vec<u
         let world = World::new(names.to_vec(), &out);
         let known = |f: &Fact| match f {
             Fact::Value(q, _) => matches!(world.range(q), Range::Between(a, b) if a == b),
-            Fact::Apart(..) => false,
+            Fact::Apart(a, b) => [Event::And(Box::new(a.clone()), Box::new(b.clone())), a.clone(), b.clone()].into_iter().all(|e| matches!(world.range(&(e, None)), Range::Between(a, b) if a == b)),
         };
         if !out.is_empty() && facts.iter().all(known) {
             claims.push(*k);
@@ -542,6 +542,17 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
             }
             // 上の行だけで決まる確率は、確かめる等式
             given.retain(|g| g.0 < here);
+            // 独立 A⟂B は、P(A∩B)=P(A)P(B) の値で
+            if let [Fact::Apart(a, b)] = mine.as_slice() {
+                let world = World::new(own.clone(), &gathered(&given, &own).0);
+                let both = Event::And(Box::new(a.clone()), Box::new(b.clone()));
+                if let (Ok(p), Ok(q), Ok(r)) = (world.answer("", &(both, None)), world.answer("", &(a.clone(), None)), world.answer("", &(b.clone(), None))) {
+                    *row = format!("{}={}*{}", written(&p), written(&q), written(&r));
+                    told.push("独立（P(A∩B) = P(A)P(B)）を、与えた確率から決まる値で確かめました".to_string());
+                    any = true;
+                    continue;
+                }
+            }
         }
         // 問いの行: P(…) を値に
         let c: Vec<char> = row.chars().collect();
@@ -600,7 +611,7 @@ fn simple(q: &Asked) -> bool {
     q.1.is_none() && matches!(q.0, Event::Name(_))
 }
 
-fn push(out: Result<(String, Vec<String>), String>) -> String {
+pub(super) fn push(out: Result<(String, Vec<String>), String>) -> String {
     ROWS.with(|r| {
         let mut r = r.borrow_mut();
         r.push(out);
@@ -644,7 +655,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let (kind, notes) = found?;
     // 条件の行は、ほかの行が使う（画面は、この名前でほかの行に渡す）
     if !kind.starts_with("成り立") {
-        crate::expand::mark_def_line("P", Some(kind.clone()));
+        // 平均・分散の条件の行は、その乱数の名前で
+        let name = kind.split_once(" の平均・分散の条件").map_or("P", |(n, _)| n.split(',').next().unwrap_or("P"));
+        crate::expand::mark_def_line(name, Some(kind.clone()));
     }
     let mut s = Scene::new(kind);
     notes.iter().for_each(|n| s.note(n.as_str()));

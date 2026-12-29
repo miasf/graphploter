@@ -380,7 +380,7 @@ fn short(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
             let number = |t: &str| t.parse::<f64>().ok();
             let count = number(n).is_none_or(|v| v >= 1.0 && v.fract() == 0.0);
             let chance = number(p).is_none_or(|v| (0.0..=1.0).contains(&v));
-            (count && chance && (number(n).is_some() || number(p).is_some())).then(|| (k + 1, "{Bin}".into(), format!("B({n}, {p}) は二項分布")))
+            (count && chance && (number(n).is_some() || number(p).is_some() || (n.trim(), p.trim()) == ("n", "p"))).then(|| (k + 1, "{Bin}".into(), format!("B({n}, {p}) は二項分布")))
         }
         n => {
             let matrix = sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(n) && r.trim_start().starts_with('⟦')));

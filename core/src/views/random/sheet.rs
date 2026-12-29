@@ -40,6 +40,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
     }
     changed |= letter_pi(&mut now, rows, &mut notes);
     changed |= densities(&mut now, rows);
+    changed |= shorthand(&mut now, rows, &mut notes);
+    changed |= given_moments::open(&mut now, rows, params, &mut notes);
     changed |= lists(&mut now, rows);
     changed |= parts(&mut now, rows);
     for r in rows.iter_mut() {
@@ -84,7 +86,61 @@ fn replaced(text: &str, f: &dyn Fn(&[char], usize) -> Option<(String, usize)>) -
     changed.then_some(out)
 }
 
-fn starts(c: &[char], k: usize, t: &str) -> bool {
+/// 文の中の、大文字で始まる名前
+pub(super) fn names_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|t| t.starts_with(char::is_uppercase)).map(String::from).collect()
+}
+
+/// 確率の行の書き方: $\Phi(z)$（標準正規分布の分布関数）・$X\sim\Gamma(3,2)$・$\bar X=\frac1n\sum X_k$ と決めた $\bar X$
+fn shorthand(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -> bool {
+    let any = |t: &str| now.iter().chain(rows.iter()).any(|l| l.contains(t));
+    let defined = |n: &str| now.iter().any(|l| crate::parser::assigns(l, n) || crate::parser::definition_head(l).is_some_and(|h| h.0 == n));
+    let phi = any("{Phi} (") && !defined("Phi") && any("∼");
+    let gamma = any("∼ gamma (");
+    // X̄ を決めた行と、代わりの名前
+    let bars: Vec<String> = now.iter().chain(rows.iter()).filter_map(|l| l.trim().strip_prefix("conj(")?.split_once(") =").map(|(n, _)| n.trim().to_string())).filter(|n| n.chars().count() == 1 && n.starts_with(char::is_uppercase)).collect();
+    let mut free = ["M", "S", "Q", "R", "U", "H"].into_iter().filter(|n| !now.iter().chain(rows.iter()).any(|l| crate::textbook::index_rows::has_letter(l, n)));
+    let mut named: BTreeMap<String, &str> = BTreeMap::new();
+    for b in bars {
+        if !named.contains_key(&b) {
+            if let Some(f) = free.next() {
+                named.insert(b, f);
+            }
+        }
+    }
+    if !phi && !gamma && named.is_empty() {
+        return false;
+    }
+    let shown: Vec<String> = named.iter().map(|(b, m)| format!("{b} の標本平均 {b}̄ は、計算の中では {m} と書きます")).collect();
+    if rows.iter().any(|r| r.contains("conj(")) {
+        notes.extend(shown);
+    }
+    if phi && rows.iter().any(|r| r.contains("{Phi} (")) {
+        notes.push("Φ は、標準正規分布の分布関数".into());
+    }
+    let fix = |c: &[char], k: usize| -> Option<(String, usize)> {
+        if phi && starts(c, k, "{Phi} (") {
+            let end = matching(c, k + 6)?;
+            let inner: String = c[k + 7..end].iter().collect();
+            return Some((format!("((1+ erf(({inner})/( sqrt(2))))/(2))"), end + 1));
+        }
+        if gamma && starts(c, k, "∼ gamma (") {
+            return Some(("∼ {Gamma} (".into(), k + 9));
+        }
+        if starts(c, k, "conj(") && !(k > 0 && c[k - 1].is_alphanumeric()) {
+            let end = matching(c, k + 4)?;
+            let inner: String = c[k + 5..end].iter().collect();
+            let to = named.get(inner.trim())?;
+            // 定義の頭 `conj(X) =` は、名前のすぐ後に =
+            let next = if c.get(end + 1) == Some(&' ') && c.get(end + 2) == Some(&'=') { end + 2 } else { end + 1 };
+            return Some((to.to_string(), next));
+        }
+        None
+    };
+    apply(now, rows, &fix)
+}
+
+pub(super) fn starts(c: &[char], k: usize, t: &str) -> bool {
     t.chars().enumerate().all(|(j, x)| c.get(k + j) == Some(&x))
 }
 
@@ -193,6 +249,7 @@ fn lists(now: &mut [String], rows: &mut [String]) -> bool {
     }
     let defined = |n: &str| now.iter().any(|l| crate::parser::assigns(l, n) || crate::parser::definition_head(l).is_some_and(|h| h.0 == n));
     let corr = !["rho", "Cov", "Corr"].iter().any(|n| defined(n));
+    let (sigma, r) = (!defined("sigma"), !defined("r"));
     let fix = |c: &[char], k: usize| -> Option<(String, usize)> {
         let inner = |head: &str| -> Option<(String, usize)> {
             let mut open = k + head.chars().count();
@@ -208,6 +265,21 @@ fn lists(now: &mut [String], rows: &mut [String]) -> bool {
         let own = |t: &str| lists.get(t.trim().trim_start_matches('(').trim_end_matches(')'));
         if k > 0 && (c[k - 1].is_alphabetic() || matches!(c[k - 1], '@' | '{' | '_')) {
             return None;
+        }
+        // 標準偏差 σ(L)・σ_L
+        if sigma {
+            if let Some((t, end)) = inner("sigma").or_else(|| inner("{sigma}")) {
+                return own(&t).map(|_| (format!(" {{std}} ({t})"), end));
+            }
+            if let Some((l, _)) = lists.iter().find(|(l, _)| starts(c, k, &format!("{{sigma_{l}}}"))) {
+                return Some((format!(" {{std}} ({l})"), k + 8 + l.chars().count()));
+            }
+        }
+        // 相関係数 r_{AB}
+        if r && starts(c, k, "r_(") {
+            let end = matching(c, k + 2)?;
+            let t: Vec<String> = c[k + 3..end].iter().filter(|c| **c != ' ' && **c != ',').map(char::to_string).collect();
+            return (t.len() == 2 && t.iter().all(|n| lists.contains_key(n)) && c.get(end + 1) != Some(&'(')).then(|| (format!(" @corr({},{})", t[0], t[1]), end + 1));
         }
         if let Some((t, end)) = inner("conj") {
             return own(&t).map(|_| (format!("@mean({t})"), end));

@@ -17,6 +17,7 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
 use crate::views::{matching, split_outside, unwritten};
 
 const RATIO: &str = "漸化式の特性方程式の、絶対値がいちばん大きい根から求めた極限です";
+const SERIES: &str = "漸化式から、和の満たす 1 次方程式（母関数）を解いた値です";
 const FIXED: &str = "右辺は漸化式の不動点（L = f(L)）で、そのまわりで f の傾きの大きさが 1 より小さく、項がそこへ入るので、極限はこの値です";
 
 /// 漸化式 $a_{v+left}=$ 右辺（一覧に 1 行だけ）と、同じ行の初項
@@ -187,6 +188,94 @@ fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, 
     Some((if plain || b.is_zero() { text(&a) } else { format!("({}+{}* sqrt({}))", text(&a), text(&b), text(&gap)) }, name.clone()))
 }
 
+/// 積・商の因子を、項の 1 次式・等比の底（番号が 1 増えるごとに掛かる数）・数に分ける
+fn split(e: &Expr, under: bool, name: &str, n: &str, params: &Params, out: &mut (Option<Line>, Rat, Rat)) -> Option<()> {
+    let turned = |v: Rat, under: bool| if under { (!v.is_zero()).then(|| Rat::ONE / v) } else { Some(v) };
+    let power = |v: &Rat, k: i64| -> Option<Rat> {
+        let base = turned(v.clone(), k < 0)?;
+        Some((0..k.abs()).fold(Rat::ONE, |a, _| &a * &base))
+    };
+    match e {
+        Expr::Bin(BinOp::Mul, a, b) => split(a, under, name, n, params, out).and_then(|_| split(b, under, name, n, params, out)),
+        Expr::Bin(BinOp::Div, a, b) => split(a, under, name, n, params, out).and_then(|_| split(b, !under, name, n, params, out)),
+        Expr::Neg(a) => {
+            out.2 = -out.2.clone();
+            split(a, under, name, n, params, out)
+        }
+        Expr::Bin(BinOp::Pow, base, p) if p.uses_var(n) => {
+            let base = line(base, name, n, params).filter(|l| l.0.is_empty())?.1;
+            let (c, d) = crate::judge::index_form(p, n).filter(|(c, d)| c.abs() <= 12 && d.abs() <= 100)?;
+            let s = if under { -1 } else { 1 };
+            out.1 = &out.1 * &power(&base, s * c)?;
+            out.2 = &out.2 * &power(&base, s * d)?;
+            Some(())
+        }
+        e => {
+            let l = line(e, name, n, params)?;
+            if l.0.is_empty() {
+                out.2 = &out.2 * &turned(l.1, under)?;
+            } else if under || out.0.replace(l).is_some() {
+                return None;
+            }
+            Some(())
+        }
+    }
+}
+
+/// 項の 1 次式と等比の積の、∞ までの和 $\sum_{n=0}^\infty\frac{F_n}{2^n}=2$: $u_{n+2}=pu_{n+1}+qu_n$ なら
+/// $(1-px-qx^2)\sum_{n\ge K}u_nx^n=u_Kx^K+(u_{K+1}-pu_K)x^{K+1}$（根の大きさ × |x| が 1 より小さいとき）
+fn series(body: &Expr, n: &str, from: i64, line_of: &str, sheet: &Sheet) -> Option<(String, String)> {
+    let found = std::cell::RefCell::new(Vec::new());
+    body.rewrite(&|x| {
+        if let Expr::Index { name, .. } = x {
+            found.borrow_mut().push(name.clone());
+        }
+        None
+    });
+    let mut names = found.into_inner();
+    names.dedup();
+    let [name] = names.as_slice() else { return None };
+    let s = step(name, line_of, sheet)?;
+    let rule = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero())?;
+    let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
+    if back.keys().any(|k| !(1..=2).contains(k)) {
+        return None;
+    }
+    let of = |k: i64| back.get(&k).cloned().unwrap_or(Rat::ZERO);
+    let (p, q) = (of(1), of(2));
+    let mut terms = given(name, &s, sheet.params)?;
+    let first = *terms.keys().next()?;
+    // 初めの項だけが決めてあるとき（途中の項を決め直していれば、漸化式が切れる）
+    if terms.keys().copied().ne(first..first + s.left) {
+        return None;
+    }
+    let mut out = (None, Rat::ONE, Rat::ONE);
+    split(body, false, name, n, sheet.params, &mut out)?;
+    let (Some(own), x, scale) = out else { return None };
+    if !own.1.is_zero() || from + own.0.keys().next()? < first || from + own.0.keys().next_back()? - first > 500 {
+        return None;
+    }
+    let far = |v: &Rat| v.to_f64().value();
+    let (pf, qf) = (far(&p), far(&q));
+    let gap = pf * pf + 4.0 * qf;
+    let size = if gap < 0.0 { (-qf).sqrt() } else { 0.5 * (pf.abs() + gap.sqrt()) };
+    if size * far(&x).abs() > 1.0 - 1e-9 || x.is_zero() {
+        return None;
+    }
+    let most = from + 1 + own.0.keys().next_back()?;
+    for k in first + s.left..=most {
+        let get = |k: i64| terms.get(&k).cloned().unwrap_or(Rat::ZERO);
+        let v = &p * &get(k - 1) + &q * &get(k - 2);
+        terms.insert(k, v);
+    }
+    let u = |k: i64| own.0.iter().try_fold(Rat::ZERO, |a, (d, c)| Some(a + c * terms.get(&(k + d))?));
+    let (a, b) = (u(from)?, u(from + 1)?);
+    let start = (0..from).fold(Rat::ONE, |a, _| &a * &x);
+    let top = (&a + &(&(&b - &(&p * &a)) * &x)) * &start;
+    let bottom = Rat::ONE - &p * &x - &(&q * &x) * &x;
+    Some((text(&(top / bottom * &scale)), name.clone()))
+}
+
 /// 不動点の極限の等式か
 fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Option<String> {
     let Expr::Index { name, index } = body else { return None };
@@ -229,11 +318,20 @@ fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Opt
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let Some(rest) = line.trim().strip_prefix("@lim(").filter(|r| r.contains("∞)") && r.contains("_(")) else { return Ok(None) };
+    let sum = line.trim().strip_prefix("@sum(");
+    let Some(rest) = sum.or_else(|| line.trim().strip_prefix("@lim(")).filter(|r| r.contains("∞)") && r.contains("_(")) else { return Ok(None) };
     let c: Vec<char> = rest.chars().collect();
     let Some(close) = c.iter().position(|c| *c == ')') else { return Ok(None) };
     let ends: String = c[..close].iter().collect();
-    let Some((n, "∞" | "+∞")) = ends.split_once(',').map(|(a, b)| (a.trim(), b.trim())) else { return Ok(None) };
+    let ends: Vec<&str> = ends.split(',').map(str::trim).collect();
+    let (n, from_index) = match (ends.as_slice(), sum) {
+        ([n, "∞" | "+∞"], None) => (*n, 0),
+        ([n, k, "∞" | "+∞"], Some(_)) => match k.parse::<i64>().ok().filter(|k| (0..=100).contains(k)) {
+            Some(k) => (*n, k),
+            None => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
     // 極限を取る式: 括弧 1 組か、項 1 つ
     let mut from = close + 1;
     while c.get(from) == Some(&' ') {
@@ -243,14 +341,27 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if open != from && (c.get(from + 1) != Some(&'_') || c.get(open) != Some(&'(')) {
         return Ok(None);
     }
-    let Some(end) = matching(&c, open) else { return Ok(None) };
+    let Some(mut end) = matching(&c, open) else { return Ok(None) };
+    // 積 F_n (1/10)^n の続き（足し算は、どこまでが中身か分からないので読まない）
+    let mut depth = 0;
+    let mut stop = end + 1;
+    while stop < c.len() && (depth > 0 || !matches!(c[stop], '=' | '<' | '>' | '≤' | '≥' | '≠' | '+' | '-' | ',')) {
+        depth += i32::from(matches!(c[stop], '(' | '[')) - i32::from(matches!(c[stop], ')' | ']'));
+        stop += 1;
+    }
+    if !matches!(c.get(stop), Some('+' | '-' | ',')) {
+        end = stop - 1;
+    }
     let after: String = c[end + 1..].iter().collect();
     let after = after.trim();
     if !(after.is_empty() || after.starts_with(['=', '<', '>', '≤', '≥', '≠'])) {
         return Ok(None);
     }
     let Ok(body) = crate::parser::parse(&c[from..=end].iter().collect::<String>()) else { return Ok(None) };
-    let (name, new, why) = if let Some((value, name)) = ratio(&body, n, line, sheet) {
+    let (name, new, why) = if sum.is_some() {
+        let Some((value, name)) = series(&body, n, from_index, line, sheet) else { return Ok(None) };
+        (name, format!("{value}{after}"), SERIES)
+    } else if let Some((value, name)) = ratio(&body, n, line, sheet) {
         (name, format!("{value}{after}"), RATIO)
     } else if let Some(right) = after.strip_prefix('=').map(str::trim).filter(|r| !r.contains(['=', '<', '>', '≤', '≥', '≠', '@'])) {
         let Some(name) = fixed(&body, n, right, line, sheet) else { return Ok(None) };

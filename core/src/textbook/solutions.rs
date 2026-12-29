@@ -352,14 +352,22 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let mut now = line.to_string();
     let mut used = Vec::new();
+    let mut identity = None;
     for l in sheet.lines.iter().filter(|l| l.as_str() != line && l.contains('=') && (l.contains(['\'', '′']) || l.contains("@diff("))) {
         // 名前が行に無ければ、解かない
         let Some(s) = shape(l, sheet) else { continue };
         if shape(line, sheet).is_some() {
             return Ok(None);
         }
-        let defined = |n: &str| sheet.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n && h.1.iter().all(|a| a.parse::<f64>().is_err())));
+        let defined = |n: &str| sheet.lines.iter().filter(|l| l.as_str() != line).any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n && h.1.iter().all(|a| a.parse::<f64>().is_err())));
         let names: Vec<&(String, String)> = s.names.iter().filter(|n| !defined(&n.0)).collect();
+        // u(t)=e^{2t}−e^t・x(t)²+y(t)²=1 は、どの t でも等しいかの文
+        if identity.is_none() && !names.is_empty() {
+            identity = identical(line, &names, sheet);
+            if let Some(whole) = &identity {
+                now = whole.clone();
+            }
+        }
         while let Some(next) = one(&now, &names, &s, sheet)? {
             now = next;
             used.extend(s.params.iter().cloned());
@@ -370,7 +378,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             }
         }
     }
-    if now == line {
+    if now == line || identity.as_ref() == Some(&now) {
         return Ok(None);
     }
     super::depends(&now, used);
@@ -381,9 +389,49 @@ fn broken(name: &str, at: &str, s: &Shape) -> String {
     format!("{name}({at}) の値は決められません（{name} の解が、初期条件の点から {} = {at} まで、1 つに決まったまま続くことを示せません。途中で発散する解などです）", s.var)
 }
 
+/// 行の全体が、決まった解と文字 1 つの式の等式なら、`@forall(t∈ℝ) (…)` の文。座標の名前だけの左辺（$x(t)=\cos t$・$y(x)=\dots$）は、
+/// 媒介変数の曲線・グラフとして今までどおり
+fn identical(line: &str, names: &[&(String, String)], sheet: &Sheet) -> Option<String> {
+    if line.contains(['@', '∀', '∃', '<', '>', '≤', '≥', '⇒', '⇔', ',', '\'']) {
+        return None;
+    }
+    let sides = crate::views::split_outside(line, '=')?;
+    let [left, right] = sides.as_slice() else { return None };
+    let toks = tokenize(line).ok()?;
+    let mut moving: Option<&str> = None;
+    let mut called = false;
+    for (k, t) in toks.iter().enumerate() {
+        let Some(v) = letter(t) else { continue };
+        if names.iter().any(|n| n.0 == v) && matches!(toks.get(k + 1).map(|t| &t.tok), Some(Tok::LParen)) {
+            called = true;
+            let end = closing(&toks, k + 1)?;
+            if end != k + 3 {
+                return None;
+            }
+            continue;
+        }
+        if sheet.params.contains_key(v) || matches!(v, "e" | "pi") {
+            continue;
+        }
+        if v.chars().count() != 1 || moving.is_some_and(|m| m != v) {
+            return None;
+        }
+        moving = Some(v);
+    }
+    let v = moving.filter(|_| called)?;
+    let bare = |t: &str| names.iter().any(|n| coord_index(&n.0).is_some() && t.replace(' ', "") == format!("{}({v})", n.0));
+    (!bare(&left.text) && !bare(&right.text)).then(|| format!("@forall({v}∈ℝ) {line}"))
+}
+
 /// 位置 `at` を囲む `@lim(v,c)`・`@int(v,a,b)` のうち、文字 `v` を動かすものの、動く先・範囲の端の値
 fn span(all: &[char], at: usize, v: &str, sheet: &Sheet) -> Option<Vec<f64>> {
     let text: String = all.iter().collect();
+    // 実数の全体・正の数を動く文
+    for (head, ends) in [(format!("@forall({v}∈ℝ)"), [f64::NEG_INFINITY, f64::INFINITY]), (format!("@forall({v}>0)"), [0.0, f64::INFINITY]), (format!("@forall({v}>=0)"), [0.0, f64::INFINITY])] {
+        if text.find(&head).is_some_and(|b| text[..b].chars().count() < at) {
+            return Some(ends.to_vec());
+        }
+    }
     ["@lim(", "@int("].iter().find_map(|head| {
         let start = format!("{head}{v},");
         let from = text.find(&start).map(|b| text[..b].chars().count()).filter(|k| *k < at)?;

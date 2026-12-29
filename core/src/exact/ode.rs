@@ -1451,13 +1451,38 @@ pub(crate) struct Solution {
     f: Term,
 }
 
+/// 陰の形 $\alpha y^2+g(x)=C$（$y'=\frac xy$ の $y^2-x^2=4$）の、初期値 $y(x_0)=y_0\ne0$ を通る解 $\pm\sqrt{(C-g)/\alpha}$
+fn squared(p: &Problem, first: &Term, x0: &Term, y0: &Term) -> Result<Option<Term>, Stop> {
+    let Some(powers) = y_powers(first, &p.y) else { return Ok(None) };
+    let two = Rat::from(2);
+    let alpha = powers.iter().find(|q| q.0 == two).map(|q| q.1.clone()).filter(|a| a.is_number());
+    let (Some(alpha), Some(start)) = (alpha, real_value(y0).filter(|v| *v != 0.0)) else { return Ok(None) };
+    if powers.iter().any(|q| !q.0.is_zero() && q.0 != two) {
+        return Ok(None);
+    }
+    let Some(level) = at2(first, &p.x, x0, &p.y, y0) else { return Ok(None) };
+    let rest = powers.iter().find(|q| q.0.is_zero()).map_or(Term::zero(), |q| q.1.clone());
+    let inside = super::commands::expand(&div(sub(level, rest), alpha));
+    let phi = call(Func::Sqrt, vec![inside]);
+    let phi = if start < 0.0 { neg(phi) } else { phi };
+    Ok((verify(p, &Sol::Explicit(phi.clone()))? != Checked::Failed).then_some(phi))
+}
+
 /// 行の初期値で決まる、陽の形の解
 pub(crate) fn solution(source: &str, params: &crate::eval::Params, work: u64) -> Option<Solution> {
     let parsed = parse(source)?;
     let (r, _) = super::with_work_limit(work, || -> Result<Option<Solution>, Stop> {
         let p = parsed.problem(params)?;
         let Some((a, _)) = solve_problem(&p, source, params, &Budget::new(work))? else { return Ok(None) };
-        let (Some((Sol::Explicit(phi), _)), Some((x0, _))) = (a.particular, p.init) else { return Ok(None) };
+        let (Some((found, _)), Some((x0, y0))) = (a.particular, p.init.clone()) else { return Ok(None) };
+        let phi = match found {
+            Sol::Explicit(phi) => phi,
+            // y² の 1 次式 αy² + g(x) = C は、初期値の符号の側の平方根
+            Sol::Implicit { first, .. } => match squared(&p, &first, &x0, &y0)? {
+                Some(phi) => phi,
+                None => return Ok(None),
+            },
+        };
         Ok(Some(Solution { x: p.x, y: p.y, phi, x0, f: p.f }))
     });
     r.ok()?

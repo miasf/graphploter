@@ -1219,10 +1219,23 @@ impl Builder {
 
     fn expand(&mut self, e: &Expr) -> R<Expr> {
         // 番号の式で決まる数列 a_n = 1/n の、文字の番号の項
-        let open = e.rewrite(&|x| match x {
-            Expr::Index { name, index } => crate::expand::explicit_term(name, index),
-            _ => None,
-        });
+        let mut open = e.clone();
+        // 数列が数列を使う b_n = c_n − 1 は、くり返し開く
+        for _ in 0..8 {
+            let found = std::cell::Cell::new(false);
+            let next = open.rewrite(&|x| match x {
+                Expr::Index { name, index } => {
+                    let term = crate::expand::explicit_term(name, index);
+                    found.set(found.get() || term.is_some());
+                    term
+                }
+                _ => None,
+            });
+            if !found.get() {
+                break;
+            }
+            open = next;
+        }
         // 原始関数の分かる定積分は、正確に開く（文書 33 の TI15）
         let ints: Vec<String> = self.whole_names();
         let whole = |v: &str| ints.iter().any(|n| n == v);
