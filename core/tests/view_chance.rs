@@ -288,9 +288,9 @@ fn conditions_that_never_happen() {
         assert!(e.contains("確率が 0"), "{line}: {e}");
     }
     // 続いた値の量がちょうど 1 つの値になる条件は、条件つきの密度で（2026-12-29 から）。Z + W = 1 なら、対称なので 1/2
-    for (line, want) in [("E[Z∣Z=1]", "値 1（"), ("E[X∣Z=1]", "値 3.5（"), ("E[Z∣Z+W=1]", "値 0.5（")] {
+    for (line, want) in [("E[Z∣Z=1]", "値 1"), ("E[X∣Z=1]", "値 3.5"), ("E[Z∣Z+W=1]", "値 0.5")] {
         let s = with(&rows, line).scene(3);
-        assert!(s.kind.starts_with(want), "{line}: {}", s.kind);
+        assert_eq!(s.kind, want, "{line}");
     }
     // 裾の重い分布でも、範囲を切れば平均がある。切らなければ無い
     near(exact(&rows, "E[C∣ abs(C)<1]") + 1.0, 1.0, "E[C∣|C|<1]");
