@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { LimitResult } from './types'
+  import { keptLook } from './rowLooks.svelte'
   import PositiveStepper from './PositiveStepper.svelte'
 
   /** body: lim の後に書いた式の数式の表示（#125。無ければ aₙ・f(x) と出す） */
   let { result, variable, body = null }: { result: LimitResult; variable: string; body?: string | null } = $props()
-  let open = $state(false)
-  let epsilon = $state(0.1)
-  let delta = $state(0.5)
-  let threshold = $state(10)
-  let candidate = $state<number | undefined>()
+  const open = keptLook('lesson.open', false)
+  const epsilon = keptLook('lesson.eps', 0.1)
+  const delta = keptLook('lesson.delta', 0.5)
+  const threshold = keptLook('lesson.index', 10)
+  const candidate = keptLook<number | undefined>('lesson.value', undefined)
   let canvas = $state<HTMLCanvasElement>()
   let width = $state(0)
 
@@ -20,11 +21,11 @@
     return points
   })
   const last = $derived(points.at(-1)?.[0] ?? 1)
-  const limit = $derived(candidate ?? (result.value !== undefined && Number.isFinite(result.value) ? result.value : (result.defined ?? 0)))
+  const limit = $derived(candidate.value ?? (result.value !== undefined && Number.isFinite(result.value) ? result.value : (result.defined ?? 0)))
   const selects = (x: number) => {
-    if (result.sequence) return x >= threshold
+    if (result.sequence) return x >= threshold.value
     const d = x - result.target
-    return Math.abs(d) < delta && d !== 0 && (result.side === 0 || Math.sign(d) === result.side)
+    return Math.abs(d) < delta.value && d !== 0 && (result.side === 0 || Math.sign(d) === result.side)
   }
   const stats = $derived.by(() => {
     let checked = 0
@@ -35,7 +36,7 @@
       if (!selects(p[0])) continue
       if (!Number.isFinite(p[1])) { skipped++; continue }
       checked++
-      if (Math.abs(p[1] - limit) >= epsilon) {
+      if (Math.abs(p[1] - limit) >= epsilon.value) {
         outside++
         example ??= p
       }
@@ -46,7 +47,7 @@
   const fmt = (v: number) => Number(v.toPrecision(6)).toString().replaceAll('-', '−')
 
   $effect(() => {
-    if (!canvas || !open) return
+    if (!canvas || !open.value) return
     const el = canvas
     const observer = new ResizeObserver(() => { width = el.clientWidth })
     observer.observe(el)
@@ -54,8 +55,8 @@
   })
 
   $effect(() => {
-    if (open && canvas && width > 0) {
-      draw(canvas, width, epsilon, result.sequence ? threshold : delta)
+    if (open.value && canvas && width > 0) {
+      draw(canvas, width, epsilon.value, result.sequence ? threshold.value : delta.value)
     }
   })
 
@@ -120,9 +121,9 @@
   }
 </script>
 
-<details class="lesson" bind:open>
+<details class="lesson" bind:open={open.value}>
   <summary>{result.sequence ? 'ε–N 論法を試す' : 'ε–δ 論法を試す'}</summary>
-  {#if open}
+  {#if open.value}
     <p>
       {#if result.sequence}
         任意の ε &gt; 0 に対し、すべての {variable} ≥ N で |{#if body}<span class="body">{@html body}</span>{:else}a<sub>{variable}</sub>{/if} − L| &lt; ε となる N を選びます。
@@ -132,15 +133,15 @@
       {/if}
     </p>
     <div class="controls">
-      <PositiveStepper label="ε" bind:value={epsilon} />
+      <PositiveStepper label="ε" bind:value={epsilon.value} />
       {#if result.sequence}
-        <PositiveStepper label="N" bind:value={threshold} integer />
+        <PositiveStepper label="N" bind:value={threshold.value} integer />
       {:else}
-        <PositiveStepper label="δ" bind:value={delta} />
+        <PositiveStepper label="δ" bind:value={delta.value} />
       {/if}
       <label>L <input type="number" inputmode="decimal" step="any" value={limit} oninput={(event) => {
         const v = event.currentTarget.valueAsNumber
-        candidate = Number.isFinite(v) ? v : undefined
+        candidate.value = Number.isFinite(v) ? v : undefined
       }} /></label>
     </div>
     <canvas bind:this={canvas} aria-label={result.sequence ? '数列の項と ε の帯' : '関数の標本と ε、δ の範囲'}></canvas>

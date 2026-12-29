@@ -120,6 +120,10 @@ export interface SavedItem {
   epicyclesByK?: boolean
   /** 分野ごとの見方の ⚙ の値（文書 25。古い保存データには無い。views/settings.ts の savedViewSettings で読む） */
   view?: Record<string, number | string | boolean>
+  /** 式の下のボタン・欄で出した見た目（rowLook.ts の表。古い保存データには無い。無ければ既定） */
+  looks?: import('./rowLook').RowLooks
+  /** 「定義を開く」を押した行の、戻す前の式と足した行（rowLook.ts。古い保存データには無い） */
+  definition?: import('./rowLook').SavedDefinition
   /** 分野ごとの見方の定義の行の名前（文書 25。隠したまま開いても、使う行に渡せるように） */
   viewDef?: string
   /** 脱出時間の図の脱出半径・色の周期・ずれ・内側の色（文書 3 の F2。古い保存データには無い。無い項目は既定） */

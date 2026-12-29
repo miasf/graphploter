@@ -3,6 +3,7 @@
   // 2〜4 変数は 1 枚、5・6 変数は先頭の変数の値ごとに 4 変数の図を並べる。
   // 最小積和形の項を色の違う角の丸い四角で囲む（端・四隅をまたぐ囲みは分けて同じ色）。「0 を囲む」で最小和積形の節（¬F の項）を囲む。
   // マスを押すと、最小項の番号と変数の値を出す
+  import { keptLook } from './rowLooks.svelte'
   import { bitsLabel, cellMinterm, groupRects, kmapLayout } from './kmap'
 
   let {
@@ -19,7 +20,7 @@
     zeros: [number, number][]
   } = $props()
 
-  let showZeros = $state(false)
+  const showZeros = keptLook('logic.zeros', false)
   let picked = $state<number | null>(null)
 
   /** 図の見出しの名前（LaTeX を短い文字に: p_{1} → p1、\alpha → α） */
@@ -34,7 +35,7 @@
   const COLORS = ['#e4572e', '#2e86de', '#17a589', '#c0392b', '#8e44ad', '#d68910', '#16a085', '#7f8c8d']
 
   const rects = $derived(
-    layout ? (showZeros ? zeros : groups).map(([bits, mask], gi) => ({ gi, rects: groupRects(layout, bits, mask) })) : [],
+    layout ? (showZeros.value ? zeros : groups).map(([bits, mask], gi) => ({ gi, rects: groupRects(layout, bits, mask) })) : [],
   )
 </script>
 
@@ -46,7 +47,7 @@
   {@const rowNames = names.slice(l.mapVars + l.colVars).join('')}
   <div class="kmap">
     <label class="zeros">
-      <input type="checkbox" bind:checked={showZeros} />
+      <input type="checkbox" bind:checked={showZeros.value} />
       0 を囲む（最小和積形）
     </label>
     <div class="maps">

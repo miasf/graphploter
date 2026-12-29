@@ -3,17 +3,18 @@
   // タブ: 状態遷移表（元・最小化した後）／状態図／設計（状態割り当てとフリップフロップの入力方程式・出力方程式）
   import { convertLatexToMarkup } from 'mathlive'
   import type { FsmReport, FsmTable } from './types'
+  import { keptLook } from './rowLooks.svelte'
   import StateDiagram from './StateDiagram.svelte'
 
   let { report }: { report: FsmReport } = $props()
 
-  let tab = $state<'table' | 'diagram' | 'design'>('table')
+  const tab = keptLook<'table' | 'diagram' | 'design'>('fsm.tab', 'table')
   /** 最小化した後の機械を見せるか */
-  let minimized = $state(true)
-  let ff = $state('D')
-  let gray = $state(false)
-  const fsm = $derived<FsmTable>(minimized ? report.minimized : report.original)
-  const design = $derived(report.designs.find((d) => d.ff === ff && d.gray === gray))
+  const minimized = keptLook('fsm.minimized', true)
+  const ff = keptLook('fsm.flipflop', 'D')
+  const gray = keptLook('fsm.gray', false)
+  const fsm = $derived<FsmTable>(minimized.value ? report.minimized : report.original)
+  const design = $derived(report.designs.find((d) => d.ff === ff.value && d.gray === gray.value))
   const markup = (l: string) => (l ? convertLatexToMarkup(l) : '')
   const noInput = $derived(fsm.inputs.length === 1 && fsm.inputs[0] === '')
   const bitsText = (code: number, bits: number) => code.toString(2).padStart(bits, '0')
@@ -22,15 +23,15 @@
 <div class="fsm-panel">
   <div class="bar">
     <div class="tabs" role="tablist" aria-label="順序回路の詳しい情報">
-      <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>状態遷移表</button>
-      <button role="tab" class="tab" class:selected={tab === 'diagram'} aria-selected={tab === 'diagram'} onclick={() => (tab = 'diagram')}>状態図</button>
-      <button role="tab" class="tab" class:selected={tab === 'design'} aria-selected={tab === 'design'} onclick={() => (tab = 'design')}>設計</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'table'} aria-selected={tab.value === 'table'} onclick={() => (tab.value = 'table')}>状態遷移表</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'diagram'} aria-selected={tab.value === 'diagram'} onclick={() => (tab.value = 'diagram')}>状態図</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'design'} aria-selected={tab.value === 'design'} onclick={() => (tab.value = 'design')}>設計</button>
     </div>
-    {#if tab !== 'design'}
-      <label class="check"><input type="checkbox" bind:checked={minimized} />最小化した後</label>
+    {#if tab.value !== 'design'}
+      <label class="check"><input type="checkbox" bind:checked={minimized.value} />最小化した後</label>
     {/if}
   </div>
-  {#if tab === 'table'}
+  {#if tab.value === 'table'}
     <table class="grid">
       <thead>
         <tr>
@@ -51,25 +52,25 @@
         {/each}
       </tbody>
     </table>
-    {#if minimized}
+    {#if minimized.value}
       <p class="muted">
         同値な組: {report.classes.map((g) => `{${g.map((s) => report.original.states[s]).join(', ')}}`).join('、')}（最初の状態は太い円）
       </p>
     {/if}
-  {:else if tab === 'diagram'}
+  {:else if tab.value === 'diagram'}
     <StateDiagram {fsm} />
   {:else}
     <div class="bar">
-      <select bind:value={ff} aria-label="フリップフロップ">
+      <select bind:value={ff.value} aria-label="フリップフロップ">
         <option value="D">D フリップフロップ</option>
         <option value="T">T フリップフロップ</option>
         <option value="JK">JK フリップフロップ</option>
         <option value="SR">SR フリップフロップ</option>
       </select>
       <select
-        value={gray ? 'gray' : 'binary'}
+        value={gray.value ? 'gray' : 'binary'}
         aria-label="状態割り当て"
-        onchange={(e) => (gray = e.currentTarget.value === 'gray')}
+        onchange={(e) => (gray.value = e.currentTarget.value === 'gray')}
       >
         <option value="binary">2 進の順に割り当て</option>
         <option value="gray">グレイ符号の順に割り当て</option>

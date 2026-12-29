@@ -1,6 +1,7 @@
 <script lang="ts">
   // 掃き出しの手順の表（文書 37 の LN3）: 今の手の後の行列・基本行列・ここまでの積・det の倍率と、次の 1 手を自分で選ぶ欄、文字の値による場合の木。
   // 手の番号は、式の下の ▶ の棒（item.viewFrame）と同じ。表の幅は全部の手でいちばん長い成分に合わせるので、手を進めても何も動かない
+  import { keptLook } from '../rowLooks.svelte'
   import { untrack } from 'svelte'
   import type { ViewPanelProps } from './panels'
   import { part } from './scene'
@@ -101,7 +102,7 @@
   const lines = $derived(table?.cases ? treeLines(table.cases) : [])
   /** 場合が多いときは、初めは少しだけ（今の場合は、いつも出す） */
   const FEW = 24
-  let all = $state(false)
+  const all = keptLook('elimination.all', false)
 </script>
 
 {#snippet matrix(cells: string[], cols: number, w: number[], bar: number | null, name: string, main: boolean)}
@@ -198,7 +199,7 @@
         <ul>
           {#each lines as l, n (n)}
             {@const one = l.leaf === null ? null : table.cases[l.leaf]}
-            {#if all || n < FEW || one?.now}
+            {#if all.value || n < FEW || one?.now}
               <li style:padding-left="{12 * l.depth}px" class:now={one?.now} class:leaf={one !== null}>
                 {#if one}
                   <span class="mark" aria-hidden="true">{one.now ? '▶' : ''}</span>
@@ -211,7 +212,7 @@
           {/each}
         </ul>
         {#if lines.length > FEW}
-          <button type="button" onclick={() => (all = !all)}>{all ? '少しだけ出す' : `全部の場合を出す（${table.cases.length} 個）`}</button>
+          <button type="button" onclick={() => (all.value = !all.value)}>{all.value ? '少しだけ出す' : `全部の場合を出す（${table.cases.length} 個）`}</button>
         {/if}
       </div>
     {/if}

@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { keptLook } from './rowLooks.svelte'
+
   let { values }: { values?: Float64Array } = $props()
 
   const COLUMNS = 4
   const PAGE_SIZE = 12
-  let page = $state(0)
+  const page = keptLook('table.page', 0)
   const count = $derived((values?.length ?? 0) / COLUMNS)
   const lastPage = $derived(Math.max(0, Math.ceil(count / PAGE_SIZE) - 1))
-  const currentPage = $derived(Math.min(page, lastPage))
+  const currentPage = $derived(Math.min(page.value, lastPage))
   const first = $derived(currentPage * PAGE_SIZE)
   const last = $derived(Math.min(first + PAGE_SIZE, count))
   const rows = $derived.by(() => {
@@ -53,9 +55,9 @@
   </table>
   {#if lastPage > 0}
     <div class="pages">
-      <button type="button" aria-label="前の項" disabled={currentPage === 0} onclick={() => (page = currentPage - 1)}>‹</button>
+      <button type="button" aria-label="前の項" disabled={currentPage === 0} onclick={() => (page.value = currentPage - 1)}>‹</button>
       <span>{first + 1}–{last} / {count} 項</span>
-      <button type="button" aria-label="次の項" disabled={currentPage === lastPage} onclick={() => (page = currentPage + 1)}>›</button>
+      <button type="button" aria-label="次の項" disabled={currentPage === lastPage} onclick={() => (page.value = currentPage + 1)}>›</button>
     </div>
   {/if}
 {/if}

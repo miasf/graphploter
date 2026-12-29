@@ -26,6 +26,9 @@
   import LimitLesson from './LimitLesson.svelte'
   import MultiLimitPanel from './MultiLimitPanel.svelte'
   import { holdHeight } from './holdHeight'
+  import PathCompare from './views/PathCompare.svelte'
+  import { patchView } from './views/settings'
+  import { keptLook, provideLooks } from './rowLooks.svelte'
   import { ownPathsDiffer, ownPathsDrawn } from './views/approachPaths'
   import VectorLimitPanel from './VectorLimitPanel.svelte'
   import PreimageLimitPanel from './PreimageLimitPanel.svelte'
@@ -459,6 +462,8 @@
     paramPlaying: boolean
     onPlayParam: () => void
     /** 「a のスライダーを追加」を押したとき（条件の行の範囲つきなら range。Q2） */
+    /** 多変数の極限の行: 傾きのスライダーと、その直線の経路を足す（views/PathCompare.svelte） */
+    onSlope: () => void
     onAddSlider: (name: string, range?: RangeSlider, as?: 'slider') => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
@@ -744,6 +749,7 @@
     onSlider,
     paramPlaying,
     onPlayParam,
+    onSlope,
     onAddSlider,
     onSplitRow,
     onRewriteEllipsis,
@@ -797,6 +803,9 @@
     onAddPoints,
   }: Props = $props()
 
+  // 式の下の欄（学習表示・一覧の開閉・値の桁など）の見た目は、行と一緒に保存する（rowLook.ts）
+  provideLooks({ get: () => item.looks, put: (key, v) => (item.looks = patchView(item.looks, { [key]: v })) })
+
   // ---- 数の欄に書いた式（文書 20 の PF2） ----
   /** 欄 key が式で決めているか（その欄の range・▶ を止める。D4） */
   const bound = (key: string) => item.fieldExprs?.[key] !== undefined
@@ -830,7 +839,8 @@
   let choosingFolder = $state(false)
   /** 値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁（値を押すと切り替わる。文書 2 の V1、50 桁は文書 7 の D9。
    *  厳密値が見つからず、元の問題の高い精度の数値があるときだけ 50 桁まで） */
-  let valueLevel = $state(0)
+  const valueLook = keptLook('digits', 0)
+  const valueLevel = $derived(valueLook.value)
   const valueDigits = $derived(item.exact?.kind === 'notFound' && (!item.value || item.value.shape === 'scalar') ? (item.exact.digits ?? '') : '')
   /** 今の道（f64）の値が無い行（極限の収束を f64 で確かめられないなど）で、元の問題の高い精度の数値があれば、その値を値の行に出す */
   const hiValue = $derived.by((): ShownValue | undefined => {
@@ -870,7 +880,7 @@
       valueHeld = false
       return
     }
-    valueLevel = valueLevel >= (valueDigits ? 2 : 1) ? 0 : valueLevel + 1
+    valueLook.value = valueLevel >= (valueDigits ? 2 : 1) ? 0 : valueLevel + 1
   }
 
 
@@ -2896,7 +2906,8 @@
       {/if}
     {/if}
     {#if !item.error && item.multiLimit}
-      <!-- 多変数の極限（文書 2 の X0） -->
+      <!-- 多変数の極限（文書 2 の X0）。経路ごとの値の表と、ε と δ の円板のボタンは、式のすぐ下（結果の長さで動かない所） -->
+      <PathCompare {item} result={item.multiLimit} {onView} {onSlope} />
       <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} ownDiffer={ownPathsDiffer(item)} ownPaths={ownPathsDrawn(item)} />
     {/if}
     {#if !item.error && item.vectorLimit}

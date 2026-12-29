@@ -299,14 +299,10 @@ export function domainKeyOf(key: string): 'xmin' | 'xmax' | 'ymin' | 'ymax' | 'z
 
 // ---- 式ごとの欄（文書 20 の PF2。式の ⚙ と、行の中の累積関数の x₀・リーマン和の n・この式の断面の値） ----
 
-/** 式ごとの欄のうち、式を保存しない欄（累積関数の x₀。値の item.accumAt を保存しないので、式も保存しない。B1） */
-export const UNSAVED_ITEM_FIELDS: readonly string[] = ['accumAt']
-
-/** 行の fieldExprs のうち保存する分（式を保存しない欄を除く。残らなければ undefined） */
+/** 行の fieldExprs のうち保存する分（何も無ければ undefined） */
 export function savedItemFieldExprs(x: FieldExprs | undefined): FieldExprs | undefined {
   if (!x) return undefined
-  const kept = Object.entries(x).filter(([k]) => !UNSAVED_ITEM_FIELDS.includes(k))
-  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+  return Object.keys(x).length > 0 ? { ...x } : undefined
 }
 
 /**
