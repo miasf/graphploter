@@ -108,7 +108,7 @@ pub(crate) fn anywhere(source: &str, params: &Params) -> Option<bool> {
 }
 
 /// 残す座標と消す座標が $p_j+iq_j$ の組になっている 2 次の式（[`quadric`]）。組の作り方は、書いた順番によらず探す
-fn paired(s: &Sys, m: usize, n: usize, w: &Work) -> Option<Vec<Sys>> {
+pub(super) fn paired(s: &Sys, m: usize, n: usize, w: &Work) -> Option<Vec<Sys>> {
     if n != 2 * m || m > 3 {
         return None;
     }
@@ -124,7 +124,7 @@ fn paired(s: &Sys, m: usize, n: usize, w: &Work) -> Option<Vec<Sys>> {
 }
 
 /// 多項式の式
-fn written(p: &Pol, vars: &[String]) -> Expr {
+pub(super) fn written(p: &Pol, vars: &[String]) -> Expr {
     let two = |op: BinOp, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
     let term = |(e, k): (&Vec<u16>, &K)| {
         let letters = e.iter().zip(vars).filter(|(d, _)| **d > 0).map(|(d, v)| {

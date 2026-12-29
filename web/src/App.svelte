@@ -49,6 +49,7 @@
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
+  import { ZEROS, ZEROS_AXES, axesText, savedAxes, zeroAxes, zeroView, zerosOf } from './lib/views/zerosRow'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { tensorHead } from './lib/tensorRows'
@@ -1538,6 +1539,7 @@
   function setView(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {
     const before = viewRequest(item.view, [])
     item.view = patchView(item.view, patch)
+    if (ZEROS in patch) showZeroAxes(item)
     // 合成の表のマスを選んだら、▶ の途中のコマより、そのマス（文書 32 の BA7）
     // 輪をつかんで動かしたら、▶ の途中のコマより、つかんだ所（文書 39 の WF8）
     if (('rcX' in patch || 'extpick' in patch || 'loopx' in patch || 'loopy' in patch || 'loopr' in patch) && item.viewFrame !== undefined) {
@@ -1549,6 +1551,17 @@
     schedule(item, 0)
     const name = defNameOf(item)
     if (name) defsChanged([name], item)
+  }
+  /**
+   * 複素数の零点の集合の見せ方（lib/views/zerosRow.ts）を替えたら、要る座標（影なら Re z, Re w か Im z, Im w）を画面の軸に出す。
+   * 前の軸は行に覚えておき、今までの見せ方に戻したら、軸も戻す
+   */
+  function showZeroAxes(item: PlotItem) {
+    const kept = savedAxes(item.view?.[ZEROS_AXES], space.dims)
+    const [mode, row] = [zeroView(item.view), zerosOf(item)]
+    const next = mode && row ? zeroAxes(mode, row.count, kept ?? space.axes, flat) : kept
+    item.view = patchView(item.view, { [ZEROS_AXES]: mode ? axesText(kept ?? space.axes) : undefined })
+    if (next && next.some((a, k) => a !== space.axes[k])) setLayout({ ...space, axes: next })
   }
   /** 図の上・ボタンから ⚙ の値を書き換えた: 欄に式が書いてあれば外す（式の値ですぐ戻らないように） */
   function setViewByHand(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {

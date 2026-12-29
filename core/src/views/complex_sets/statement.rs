@@ -553,7 +553,14 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<Found> {
     if let Some(used) = identity(f, params) {
         return Some(Found { used, ..Found::known(true, Vec::new()) });
     }
-    let mut found = decided(&region::hidden(f), params)?;
+    let found = decided(&region::hidden(f), params);
+    // 実部・虚部の多項式の条件（∀(z,w)∈ℂ², z²+w²=1 ⇒ (Re z)²+(Re w)²≥1）は、文字を消して
+    if found.as_ref().is_none_or(|f| f.truth.is_none()) {
+        if let Some(t) = crate::complex_shadow::quantified::decide(f, params) {
+            return Some(Found { used: crate::expand::reached_by(f, params), ..Found::known(t, Vec::new()) });
+        }
+    }
+    let mut found = found?;
     found.at.iter_mut().for_each(|(n, _)| *n = region::plain_name(n));
     Some(found)
 }

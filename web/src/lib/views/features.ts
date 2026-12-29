@@ -31,6 +31,7 @@ import { hasTruthForms } from './truthForms.ts'
 import { lessonOf } from './lessonRow.ts'
 import { polynomialOf } from './polynomialRow.ts'
 import { motionOf } from './motionRow.ts'
+import { zerosOf } from './zerosRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -112,6 +113,8 @@ export const VIEW_FEATURES = [
   'term_arrows', 'root_shadow',
   // 複素の時間と経路を動かして見る図（core/src/views/motion.rs）
   'motion',
+  // 複素数の零点の集合を実部と虚部に分けて見る（core/src/views/complex_zeros.rs）
+  'complex_zeros',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -223,6 +226,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 複素の時間・経路の変形・随伴族の曲面・複素ベクトルの回転: ボタンを入れる前から出す
     case 'motion':
       return motionOf(item) !== null
+    // 複素数の零点の集合: 計算エンジンが印を付けた行（見せ方を選ぶ前から）
+    case 'complex_zeros':
+      return zerosOf(item) !== null
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

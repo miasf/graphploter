@@ -97,6 +97,7 @@ pub mod grid;
 pub(crate) mod groups;
 pub(crate) mod grips;
 pub mod complex_row;
+mod complex_zeros;
 pub mod image_pane;
 pub(crate) mod limits;
 pub(crate) mod limit_steps;
@@ -1617,6 +1618,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     (feature, shaped) = fibres::attach(&row, feature, shaped);
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
     (feature, shaped) = singular::attach(&row, feature, shaped);
+    // 複素の零点の集合を、実部と虚部に分けて見る（views/complex_zeros.rs）
+    (feature, shaped) = complex_zeros::attach(&row, feature, shaped);
     // 順序と履歴の展開（項ごとに開く図）のボタンと図（views/histories.rs）
     (feature, shaped) = histories::decorate(&row, feature, shaped)?;
     // 複素の時間・随伴族の曲面・経路の変形・複素ベクトルの回転の図（views/motion.rs）: ⚙ で入れた行だけ

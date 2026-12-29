@@ -882,6 +882,10 @@ impl World<'_> {
             let inner: String = cs[1..end].iter().collect();
             rest = cs[end + 1..].iter().collect::<String>().trim_start_matches([' ', ',']).to_string();
             let (names, range) = inner.split_once('∈')?;
+            // 組 (z, w) ∈ ℂ² の成分を動く文は、1 つの元を動く文ではない
+            if names.trim_start().starts_with('(') {
+                return None;
+            }
             let mut range = tidy(range);
             // 画面は M_2(ℂ) の (ℂ) を、範囲の外に出すことがある
             if range.starts_with("M_") && !range.ends_with(')') {

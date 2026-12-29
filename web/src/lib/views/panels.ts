@@ -93,6 +93,7 @@ import SingularToggle from './SingularToggle.svelte'
 import TruthFormsPanel from './TruthFormsPanel.svelte'
 import TruthFormsSettings from './TruthFormsSettings.svelte'
 import TensorPictureSettings from './TensorPictureSettings.svelte'
+import ZerosSettings from './ZerosSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -134,6 +135,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'term_arrows', settings: PolynomialSettings, top: true },
   { feature: 'root_shadow', settings: PolynomialSettings, top: true },
   { feature: 'motion', settings: MotionSettings, top: true },
+  { feature: 'complex_zeros', settings: ZerosSettings, top: true },
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },

@@ -198,7 +198,7 @@ fn base_label(fields: &[Field]) -> String {
 }
 
 /// 画面に出す文字（z₁・ζ）
-fn face(name: &str) -> String {
+pub(crate) fn face(name: &str) -> String {
     let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     if digits > 0 && digits < name.len() && !name.contains('_') {
         let (head, n) = name.split_at(name.len() - digits);
@@ -651,6 +651,16 @@ impl Ambient {
             .collect::<Vec<_>>()
             .join(", ")
     }
+}
+
+/// 行 `row` の、宣言した複素数の文字を、座標に割り当てた順に（実数の文字が混ざる宣言・複素数の無い行は None）
+pub(crate) fn complex_letters(row: &str, lines: &[String], params: &Params) -> Option<Vec<String>> {
+    let lines: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.trim_start().starts_with(WITHIN) && !l.trim_start().starts_with(LOST)).collect();
+    let known = collect(&lines, params);
+    let used = letters(&Scan::new(row)?, &known, params);
+    let ambient = Ambient::of(&used.iter().map(String::as_str).collect::<Vec<_>>(), &known).ok()?;
+    let all = !ambient.items.is_empty() && ambient.items.iter().enumerate().all(|(k, i)| i.1 == Field::Complex && i.2 == 2 * k);
+    all.then(|| ambient.items.into_iter().map(|i| i.0).collect())
 }
 
 /// 行の使う文字: 束縛されていない名前と、値の定義の中の座標

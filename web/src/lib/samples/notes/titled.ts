@@ -8048,7 +8048,7 @@ $s=\frac12$ で原点の極を通過し、積分は $\pi i$ から $-\pi i$ へ�
   ],
   [
     '複素ベクトルの位相回転（Re(e^{iθ}v) と楕円）',
-    String.raw`$\operatorname{Re}(e^{i\theta}\mathbf v)=\cos\theta\operatorname{Re}\mathbf v-\sin\theta\operatorname{Im}\mathbf v$ の図。
+    String.raw`$\theta$ を変えたときの $\operatorname{Re}(e^{i\theta}\mathbf v)$。
 先端は、実部と虚部が張る平面の楕円を描く。
 楕円偏光の電場と同じ形。`,
   ],
@@ -8057,5 +8057,35 @@ $s=\frac12$ で原点の極を通過し、積分は $\pi i$ から $-\pi i$ へ�
     String.raw`$\theta=0$ が懸垂面、$\theta=\frac\pi2$ が螺旋面。
 変形の途中でも、第一基本形は変わらない。
 面の上の 2 本の曲線の長さは、右に並べた変形前の長さと等しい。`,
+  ],
+  [
+    'z² + w² = c の複素数解の実部（射影した領域）',
+    String.raw`解の実部の組 $(\operatorname{Re}z,\operatorname{Re}w)$ の集合。
+$c>0$ では、実の円 $x^2+y^2=c$ とその外側になる。
+$c<0$ では実数解がなく、射影は平面全体になる。`,
+  ],
+  [
+    'z² + w² = 1 の複素数解の虚部の大きさ',
+    String.raw`実部が $(x,y)$ の解の虚部の大きさは $\sqrt{x^2+y^2-1}$。
+実の円から離れるほど大きくなる。
+色を塗るのは、虚部の大きさが $L$ 以下の範囲。`,
+  ],
+  [
+    'ℂ² の 3 次元球面の接ベクトルと i 倍（複素接空間）',
+    String.raw`球面 $z\overline z+w\overline w=4$ の接ベクトル $t$ と $it$ の比較。
+スライダー $q$ で、接空間の中で $t$ の向きを変える。
+$it$ も球面に接するのは、$t$ が複素接空間に入るときだけ。`,
+  ],
+  [
+    'w² = z³ − z + c の局所座標（陰関数定理）',
+    String.raw`$\frac{\partial F}{\partial w}\ne0$ の点の近くでは、$w$ を $z$ の関数で表せる。
+$\frac{\partial F}{\partial z}\ne0$ の点の近くでは、$z$ を $w$ の関数で表せる。
+偏導関数の絶対値が大きいほうで、曲面を塗り分ける。`,
+  ],
+  [
+    'z² − w² = c の無限遠点（漸近線と複素射影平面）',
+    String.raw`射影平面で加わる無限遠点は $[1:1:0]$ と $[1:-1:0]$ の 2 点。
+漸近線 $w=\pm z$ も、それぞれ同じ点を通る。
+$c=0$ では、曲線が 2 本の漸近線に一致する。`,
   ],
 ]

@@ -188,7 +188,7 @@ fn residues(e: &Expr, c: &Circle, outer: &[&Circle], params: &Params) -> Result<
         } else if least <= c.radius + 1e-9 {
             let shown = crate::expand::screen_name(w);
             return Err(if (most - c.radius).abs() < 1e-9 && (least - c.radius).abs() < 1e-9 {
-                format!("{shown} の積分の経路の上に極があるので、値が決まりません")
+                format!("{shown} の積分の経路の上に特異点があるので、値が決まりません")
             } else {
                 format!("{shown} の極が、ほかの文字の動きにつれて経路を横切るので、順に積分した値を式にできません")
             });
