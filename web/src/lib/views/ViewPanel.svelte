@@ -12,6 +12,7 @@
   import { frameCount, part, type SceneData } from './scene'
   import { playInterval, shortNumber } from './sceneGeometry'
   import { nearestFrame } from './graphShapes'
+  import { holdHeight } from '../holdHeight'
   import { GRAPH_LOG, PANEL_HIDDEN, SOUND_SHOWN } from './settings'
   import ViewGraph from './ViewGraph.svelte'
 
@@ -98,7 +99,7 @@
 
 {#snippet frames(scene: SceneData)}
   {#if longest}
-    <p class="frame-text"><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
+    <p class="frame-text" use:holdHeight={scene.feature === 'complex_map' ? item.latex : ''}><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
   {/if}
   {#if count > 1}
     <div class="frames">
