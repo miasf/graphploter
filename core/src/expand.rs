@@ -4139,14 +4139,7 @@ impl<'a> Expander<'a> {
             if self.defs.views.mentions(call.name) || crate::equation::coord_index(call.name).is_some() {
                 return Ok(written);
             }
-            let head = crate::ellipsis::tex_of(&Expr::Var(call.name.into()));
-            let head = match call.sub {
-                Some(sub) => format!("{head}_{{{}}}", crate::ellipsis::tex_of(sub)),
-                None => head,
-            };
-            crate::ellipsis::record_note(format!(r"{head}\ \text{{を{}（{}）と読みました}}", found.what, found.func.names()[0]));
-            let first = call.sub.cloned().or(found.before.map(Expr::Num));
-            return Ok(Expr::Call(found.func, first.into_iter().chain(call.args.iter().cloned()).collect()));
+            return Ok(read_letter(&call, found));
         }
         let Some((f, what)) = crate::parser::special_sub(call.name, call.sub.is_some(), call.sup.is_some(), call.args.len()) else {
             return Ok(written);
@@ -16124,4 +16117,30 @@ fn whole_gap(l: &Expr, r: &Expr) -> Option<Expr> {
     };
     let near = Expr::Call(Func::Round, vec![u.clone()]);
     Some(Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(u.clone()), Box::new(near))]))
+}
+
+/// 数論の関数 1 文字の呼び出しを、その関数に。読み方も残す
+fn read_letter(call: &crate::parser::SubCall, found: crate::arith::Letter) -> Expr {
+    let head = crate::ellipsis::tex_of(&Expr::Var(call.name.into()));
+    let head = match call.sub {
+        Some(sub) => format!("{head}_{{{}}}", crate::ellipsis::tex_of(sub)),
+        None => head,
+    };
+    crate::ellipsis::record_note(format!(r"{head}\ \text{{を{}（{}）と読みました}}", found.what, found.func.names()[0]));
+    let first = call.sub.cloned().or(found.before.map(Expr::Num));
+    Expr::Call(found.func, first.into_iter().chain(call.args.iter().cloned()).collect())
+}
+
+/// 式の中の $\varphi(n)$・$\sigma_2(n)$ などを、数論の関数に。その名前を決めた行があれば、そのまま
+pub(crate) fn with_arithmetic(e: &Expr, params: &Params) -> Expr {
+    let defs = current_defs();
+    e.rewrite(&|x| {
+        let Expr::Op { op, args } = x else { return None };
+        let call = (op == crate::parser::SUBCALL).then(|| crate::parser::SubCall::of(args))??;
+        let own = |n: &str| params.contains_key(n) || defs.get(n).is_some() || defs.lists.contains_key(n) || defs.seq(n).is_some() || defs.views.mentions(n);
+        if call.sup.is_some() || own(call.name) || crate::equation::coord_index(call.name).is_some() {
+            return None;
+        }
+        Some(read_letter(&call, crate::arith::letter(call.name, call.sub.is_some())?))
+    })
 }

@@ -3,6 +3,8 @@
 // | 書き方 | そろえた形 |
 // |---|---|
 // | 左肩の量化 {}^\forall x | \forall x |
+// | \forall n\in\mathbb N\ (n\ge5),\ P・\forall n\ge5,n\in\mathbb N,\ P | \forall n\in\mathbb N,\ n\ge5\Rightarrow P |
+// | a\equiv0,1\pmod4・a\equiv0\text{ または }1\pmod4・a\not\equiv2,3\pmod4 | (a\equiv0\pmod4\lor a\equiv1\pmod4)・(\neg(…)\land\neg(…)) |
 // | p\equiv\pm1\pmod6 | (p\equiv1\pmod6\lor p\equiv-1\pmod6) |
 // | \mathrm{B}(2,3)=…・\operatorname{LCM}・\operatorname{GCD} | \operatorname{beta}(2,3)・\operatorname{lcm}・\gcd |
 // | \exists_1x・\not\exists x | \exists!x・\nexists x |
@@ -97,9 +99,55 @@ function pairsBelow(latex: string): string {
   )
 }
 
+/** 変数の範囲と条件を分けて書いた ∀ の頭。教科書では「条件を満たすどの n でも」（「かつ」と読むと、n = 1 で偽になってしまう） */
+const MEMBER = String.raw`\\in(?![A-Za-z])\s*\\mathbb\s*(?:\{\s*[NZQRP]\s*\}|[NZQRP])(?:\s*(?:\^|_)\s*(?:\{[^{}]*\}|\\ast|[+*\d]))?`
+const BOUND = String.raw`(?:<|>|\\(?:lt|gt|le|leq|leqq|leqslant|ge|geq|geqq|geqslant|ne|neq)(?![A-Za-z]))\s*-?(?:\d+(?:\.\d+)?|[a-z](?![A-Za-z]))`
+const OPEN = String.raw`(?:\\left\s*)?\(\s*`
+const CLOSE = String.raw`\s*(?:\\right\s*)?\)`
+const HEADS: RegExp[] = [
+  // \forall n\in\mathbb N\ (n\ge5),\ P
+  new RegExp(String.raw`^(\s*\\forall\s*([a-z])\s*(?<set>${MEMBER}))${SPACE},?${SPACE}${OPEN}(?<cond>\2\s*${BOUND})${CLOSE}${SPACE}[,:]${SPACE}(?<rest>.+)$`, 's'),
+  // \forall n\ge5\ (n\in\mathbb N),\ P・\forall n\ge5,n\in\mathbb N,\ P
+  new RegExp(String.raw`^(\s*\\forall\s*([a-z])\s*(?<bound>${BOUND}))${SPACE},?${SPACE}(?:${OPEN}\2\s*(?<set>${MEMBER})${CLOSE}|\2\s*(?<set2>${MEMBER}))${SPACE}[,:]${SPACE}(?<rest>.+)$`, 's'),
+]
+
+function conditionHeads(latex: string): string {
+  for (const head of HEADS) {
+    const m = head.exec(latex)
+    if (!m?.groups) continue
+    const { set, set2, cond, bound, rest } = m.groups
+    // 中に矢印のある文は、括弧でくくって、条件の後ろにまとめる
+    const body = LOGIC.test(rest) ? `(${rest})` : rest
+    return `\\forall ${m[2]}${set ?? set2},\\ ${cond ?? `${m[2]}${bound}`}\\Rightarrow ${body}`
+  }
+  return latex
+}
+
+/** 余りを並べた合同式 a\equiv0,1\pmod4。右辺は数か 1 文字だけ */
+function residueLists(latex: string): string {
+  const OR = String.raw`\s*(?:,|\\lor(?![A-Za-z])|(?:\\[,;: ]|~|\s)*\\(?:text|textrm|mathrm|mbox)\s*\{\s*(?:or|または|か)\s*\})(?:\\[,;: ]|~|\s)*`
+  const ONE = String.raw`-?(?:\d+|[a-z](?![A-Za-z]))`
+  const STOP = String.raw`\\(?:equiv|not|pmod|land|lor|iff|implies|forall|exists|in|text|quad|qquad|Rightarrow|Leftrightarrow|rightarrow|neg)(?![A-Za-z])|\\[,;: ]|,|;`
+  return latex.replace(
+    new RegExp(String.raw`(?<![\\A-Za-z])((?!\s|${STOP})(?:(?!${STOP}).)+?)\s*(\\not\s*)?\\equiv\s*(${ONE}(?:${OR}${ONE})+)\s*(\\pmod\s*(?:\{[^{}]*\}|\d|[a-z]))`, 'g'),
+    (_, side: string, not: string | undefined, list: string, mod: string) => {
+      // 左辺より外で開いた括弧は、そのまま外に
+      let depth = 0
+      let from = 0
+      for (let i = side.length - 1; i >= 0 && from === 0; i--) {
+        if (side[i] === ')') depth++
+        if (side[i] === '(' && --depth < 0) from = i + 1
+      }
+      const each = list.split(new RegExp(OR)).map((b) => `${side.slice(from).trim()}\\equiv ${b}${mod}`)
+      return `${side.slice(0, from)}(${not ? each.map((e) => `\\neg(${e})`).join('\\land ') : each.join('\\lor ')})`
+    },
+  )
+}
+
 export function statementSpellings(latex: string): string {
   let out = fonts(latex)
-  if (out.includes('\\equiv')) out = moduli(out)
+  if (out.includes('\\equiv')) out = residueLists(moduli(out))
+  if (out.includes('\\forall')) out = conditionHeads(out)
   // p\equiv\pm1\pmod6 は、どちらかに合同
   if (/\\equiv\s*\\pm/.test(out)) {
     out = out.replace(/(?<![\\A-Za-z0-9^_+\-{}])([a-z0-9][A-Za-z0-9^_+\-{}]*)\s*\\equiv\s*\\pm\s*(\d+|[a-z](?![A-Za-z]))\s*(\\pmod\s*(?:\{[^{}]*\}|\d))/g, '($1\\equiv $2$3\\lor $1\\equiv-$2$3)')

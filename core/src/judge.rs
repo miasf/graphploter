@@ -11,6 +11,7 @@ pub(crate) mod bounds;
 mod build;
 pub(crate) mod closed;
 mod each;
+pub(crate) mod arithmetic;
 mod eval;
 mod induction;
 mod integral;
@@ -148,6 +149,21 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     let f = components(&literal::restored(source, &f), params);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
+    // 条件で書いた和 $\sum_{d\mid n}$ の動く文字も
+    let bound = std::cell::RefCell::new(Vec::new());
+    f.rewrite_exprs(&|e| {
+        e.rewrite(&|x| {
+            if let Expr::Op { op, args } = x {
+                if op == "sumset" || op == "prodset" {
+                    args[0].collect_vars(&mut bound.borrow_mut());
+                }
+            }
+            None
+        });
+        Some(e.clone())
+    });
+    let bound = bound.into_inner();
+    free.retain(|v| !bound.contains(v));
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
@@ -341,6 +357,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         return Some((Answer::Known(t, Vec::new()), reached()));
     }
     if multiples::shown(f, params) {
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 約数の和と乗法的関数の等式は、素数べきでの値で（番号を 1 つずつ入れる道は長い）
+    if arithmetic::holds(f, &|need| holds(&with_core(f, &need), params) == Some(true), params) {
+        crate::expand::add_note(PRIME_POWERS);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 範囲つきの恒等式も、反例を探す前に
@@ -576,6 +597,9 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
 }
 
 const FOLDED: &str = "和を部分分数に分け、隣どうしで消した形で確かめた";
+
+/// [`arithmetic::same`] で示したときの注
+pub(crate) const PRIME_POWERS: &str = "両辺とも乗法的関数（互いに素な m, n で f(mn) = f(m)f(n)）の和なので、素数べき pᵃ での値を比べて確かめた";
 
 /// [`creative::proved`] で示したときの注
 pub(crate) const CLIMBED: &str = "番号を 1 増やしたときの、和の漸化式を見つけて確かめた（初めの番号で等しく、次の番号でも等しい）";

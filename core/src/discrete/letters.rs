@@ -389,6 +389,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         climbed = by_recurrence(&chain.exprs, &free, &whole, row.params);
         undecided = climbed.is_none();
     }
+    // 約数の和・乗法的関数は、素数べきでの値で
+    if undecided && kind.is_empty() && tried > 0 && whole.len() == free.len() && chain.exprs.windows(2).all(|p| crate::judge::arithmetic::same(&p[0], &p[1], &free, false, row.params)) {
+        let names = free.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
+        kind = format!("成り立つ（真）。どの正の整数 {names} でも（{}）", crate::judge::PRIME_POWERS);
+    }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();
     if kind.is_empty() {

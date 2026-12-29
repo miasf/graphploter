@@ -64,3 +64,38 @@ fn powers_by_induction() {
         ("@forall(n∈ℕ) (1/2)^n<1/(n+1)", false),
     ]);
 }
+
+#[test]
+fn divisor_sums_by_prime_powers() {
+    check(&[
+        ("@sumset(d; d∣n) phi(d) = n", true),
+        ("@sumset(d; d∣n) phi(d) = n+1", false),
+        ("@sumset(d; d∣n) mu(d) sigma(n/d) = n", true),
+        ("@sumset(d; d∣n) mu(d) sigma(n/d) = n^2", false),
+        ("@sumset(d; d∣n) mu(d) tau(n/d) = 1", true),
+        ("@sumset(d; d∣n) d mu(n/d) = phi(n)", true),
+        ("@sumset(d; d∣n) d phi(n/d) = sigma(n)", false),
+        ("@sumset(d; d∣n) abs(mu(d)) = 2^({omega}(n))", true),
+        ("@sumset(d; d∣n) mu(d)^2/phi(d) = n/phi(n)", true),
+        ("@sumset(d; d∣n) mu(d)/d = phi(n)/n", true),
+        ("@sumset(d; d∣n) tau(d)^3 = (@sumset(d; d∣n) tau(d))^2", true),
+        ("@sumset(d; d∣n) tau(d)^2 = (@sumset(d; d∣n) tau(d))^2", false),
+        ("@sumset(d; d∣n) mu(d) phi(d) = phi(n)", false),
+        ("@sumset(d; d∣n) phi(d) tau(n/d) = sigma(n)", true),
+    ]);
+}
+
+#[test]
+fn divisor_sums_for_all_numbers() {
+    check(&[
+        ("@forall(n∈ℕ) @sumset(d; d∣n) phi(d) = n", true),
+        ("@forall(n∈ℕ) @sumset(d; d∣n) phi(d) = n+1", false),
+        ("@forall(n∈ℕ) @sumset(d; d∣n) mu(d) sigma(n/d) = n", true),
+        ("@forall(n∈ℕ) @sumset(d; d∣n) d ≥ n+1", false),
+        // 完全数
+        ("@exists(n∈ℕ) @sumset(d; d∣n) d = 2n", true),
+        ("@forall(m∈ℕ) @forall(n∈ℕ) gcd(m,n)=1 ⇒ phi(m n)=phi(m) phi(n)", true),
+        ("@forall(m∈ℕ) @forall(n∈ℕ) gcd(m,n)=1 ⇒ sigma(m n)=sigma(m) sigma(n)", true),
+        ("@forall(m∈ℕ) @forall(n∈ℕ) gcd(m,n)=1 ⇒ phi(m n)=phi(m) phi(n)+1", false),
+    ]);
+}

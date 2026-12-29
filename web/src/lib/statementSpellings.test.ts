@@ -48,10 +48,16 @@ same(R`\forall n\in\mathbb Z\ n^2\equiv0\pmod4\lor n^2\equiv1\pmod4`, R`\forall 
 same(R`\exists_1x\in\mathbb R\ x^3=2`, R`\exists!x\in\mathbb R\ x^3=2`)
 same(R`\not\exists x\in\mathbb R\ x^2=-1`, R`\nexists x\in\mathbb R\ x^2=-1`)
 same(R`\forall p\in\mathbb P\ (p\ge5\Rightarrow p\equiv\pm1\pmod6)`, R`\forall p\in\mathbb P\ (p\ge5\Rightarrow (p\equiv1\pmod6\lor p\equiv-1\pmod6))`)
+same(R`\forall n\in\mathbb N\ (n\ge5),\ n^2<2^n`, R`\forall n\in\mathbb N,\ n\ge5\Rightarrow n^2<2^n`)
+same(R`\forall n\ge5,n\in\mathbb N,\ n^2<2^n`, R`\forall n\in\mathbb N,\ n\ge5\Rightarrow n^2<2^n`)
+same(R`\forall x\in\mathbb R\ (x>1),\ x>2\Rightarrow x^2>4`, R`\forall x\in\mathbb R,\ x>1\Rightarrow (x>2\Rightarrow x^2>4)`)
+same(R`\forall n\in\mathbb Z,\ n^2\equiv0,1\pmod4`, R`\forall n\in\mathbb Z,\ (n^2\equiv0\pmod4\lor n^2\equiv1\pmod4)`)
+same(R`\forall n\in\mathbb Z,\ n^2\not\equiv2\text{ または }3\pmod4`, R`\forall n\in\mathbb Z,\ (\neg(n^2\equiv2\pmod4)\land\neg(n^2\equiv3\pmod4))`)
+same(R`\forall n\in\mathbb Z\ (n\equiv1\pmod2\Rightarrow (n+1)^2\equiv0,4\pmod8)`, R`\forall n\in\mathbb Z\ (n\equiv1\pmod2\Rightarrow ((n+1)^2\equiv0\pmod8\lor (n+1)^2\equiv4\pmod8))`)
 same(R`\mathrm B(2,3)=\frac1{12}`, R`\operatorname{beta}(2,3)=\frac1{12}`)
 same(R`\operatorname{LCM}(4,6)=12`, R`\operatorname{lcm}(4,6)=12`)
 // 変えない式
-for (const latex of [R`x=\pm2`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
+for (const latex of [R`x=\pm2`, R`\forall x\in\mathbb R\ (x^2\ge0)`, R`\forall x\in\mathbb R,\ (x^2\ge0),\ x<x+1`, R`a\equiv1\pmod5`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
   if (statementSpellings(latex) === latex) continue
   failures++
   console.log(`NG  変わった ${latex} → ${statementSpellings(latex)}`)

@@ -1554,6 +1554,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   符号と連続は、丸めを入れた区間の計算で示せたときだけ。離れた 2 か所に解があれば $\exists!$ は偽。$\frac1{x-1.5}=0$ のように極をまたぐ式では答えない）
 - **限られた区間の不等式** $\forall x\in(0,\frac\pi2)\ \sin x<x<\tan x$・$\forall x\in(-\frac\pi2,\frac\pi2)\ \cos x>0$ は、区間を分けて符号を囲い、端で両辺が等しくなるときは端での導関数で決める（`core/src/judge/compact.rs`）
 - **素数を動く文** $\forall p\in\mathbb P\ (p>3\Rightarrow24\mid p^2-1)$ は、小さい素数を 1 つずつ、大きい素数を法と互いに素な余りの類ごとに確かめる（`core/src/judge/primes.rs`）。`p\equiv\pm1\pmod6` も読む
+- **番号の漸化式で示す等式** $\sum_{k=0}^n\binom nk^2=\binom{2n}n$・$\sum_{k=0}^n\binom nk a^kb^{n-k}=(a+b)^n$・$\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}$ は、和が満たす番号の漸化式を求めて、右辺も同じ漸化式を満たすことと
+  初めの値で真と示す（`core/src/judge/creative.rs`）。$n^2<2^n$（$n\ge5$）・$2^n<n!$（$n\ge4$）は、条件の下端から始める帰納法（`core/src/judge/induction.rs`）
+- **約数の和の等式** $\sum_{d\mid n}\varphi(d)=n$・$\sum_{d\mid n}\mu(d)\frac nd=\varphi(n)$ は、両辺が乗法的なことと、素数べきでの値が等しいことで真と示す（`core/src/judge/arithmetic.rs`）。違う等式は小さい $n$ を反例に挙げる
+- **条件と余りの書き方**: $\forall n\in\mathbb N\ (n\ge5),\ P$・$\forall n\ge5,n\in\mathbb N,\ P$ は「条件を満たすどの $n$ でも $P$」。$n^2\equiv0,1\pmod4$・$n^2\equiv0\text{ または }1\pmod4$ は並べた余りのどれか、
+  $n^2\not\equiv2,3\pmod4$ はどれでもない、$p\equiv\pm1\pmod6$ はどちらか（`web/src/lib/statementSpellings.ts`）。`\operatorname{LCM}`・`\operatorname{GCD}` は lcm・gcd、等式の中の立体の $\mathrm B(2,3)$ はベータ関数
+- **座標でない文字 1 つの方程式** $t^2=4$・$s^2-5s+6=0$・$2^k=8$ は、図の代わりに実数の解を答える（`core/src/discrete/unknown.rs`）。その文字のスライダーがあれば、今の値での真偽。文字が 2 つ以上の行は今までどおり
 - 三角形の頂点だけの角 $\angle A=90^\circ$ は、決めた点がちょうど 3 つのとき、内角 $\angle BAC$ と読む
 - `/` で分数、`^` でべき乗（右矢印キーで抜ける）、`(` で括弧（閉じ括弧は自動）
 - `pi` → π、`sqrt` → √、`sin` などの関数名は自動で変わる

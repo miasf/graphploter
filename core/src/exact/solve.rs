@@ -1365,8 +1365,14 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
     let (r, used) = super::with_work_limit(work, || -> Result<Option<Report>, Stop> {
         let mut c = super::convert::Converter::new(&defs, params);
         let mut sides = Vec::new();
+        // 座標でもスライダーでもない文字 1 つの方程式 s² − 5s + 6 = 0（[`crate::discrete::unknown`]）
+        let letter = crate::discrete::unknown::letter(source, &chains, params);
         for ch in &chains {
-            sides.push((c.term(&ch.exprs[0])?, c.term(&ch.exprs[1])?));
+            let mut side = |e: &crate::parser::Expr| match &letter {
+                Some(n) => c.with_letters(std::slice::from_ref(n), &[], e),
+                None => c.term(e),
+            };
+            sides.push((side(&ch.exprs[0])?, side(&ch.exprs[1])?));
         }
         let mut vars = Vec::new();
         for (l, r) in &sides {
@@ -1395,7 +1401,7 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
             }
             // 書いた式の定義域（√x·√x・sin(arcsin x) は正規化で消える）。読めない所があれば、範囲を言う答えは出さない
             let mut domain = Vec::new();
-            let read = chains[0].exprs.iter().try_for_each(|e| super::spans::needs_of_expr(e, x, &mut |e| c.term(e), &mut domain));
+            let read = chains[0].exprs.iter().try_for_each(|e| super::spans::needs_of_expr(e, x, &mut |e| if let Some(n) = &letter { c.with_letters(std::slice::from_ref(n), &[], e) } else { c.term(e) }, &mut domain));
             let mut s = solve_on(l, r, x, &domain, &budget)?;
             if s.all || !s.spans.is_empty() {
                 read?;
