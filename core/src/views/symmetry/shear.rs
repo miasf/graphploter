@@ -210,6 +210,38 @@ struct Answer {
     base: EMat,
 }
 
+/// 右辺 $F(v)$ の回数
+pub(crate) enum At {
+    Value(i64),
+    Here,
+    /// $v+1$
+    Next,
+}
+
+/// 等式 $A^v=F(v)$ の答えの文と、注（$F(1)=A$ と $AF(v)=F(v+1)$ なら真。外れる $v$ が見つかれば偽）。`f` は、その回数の右辺
+pub(crate) fn proved(m: &EMat, f: &dyn Fn(At) -> Option<EMat>, v: &str, params: &Params) -> (String, Vec<String>) {
+    let size = m.rows;
+    let mut notes = Vec::new();
+    let same = |x: &EMat, y: &EMat| x.a.iter().zip(&y.a).all(|(p, q)| zero(&sub(p.clone(), q.clone())));
+    let (first, next) = (f(At::Value(1)), f(At::Next));
+    let step = f(At::Here).and_then(|x| mul_m(m, &x).ok());
+    if first.as_ref().is_some_and(|x| same(x, m)) && next.zip(step).is_some_and(|(x, y)| same(&x, &y)) {
+        notes.push(format!("{v} = 1 のとき右辺は A、右辺に A を掛けると {v} を 1 増やしたものになるので、数学的帰納法で全部の {v} について言えます"));
+        return (format!("成り立つ（真）。どの整数 {v} ≥ 1 でも"), notes);
+    }
+    for k in 1..=8i64 {
+        let (Some(x), Ok(y)) = (f(At::Value(k)), power(m, k)) else { continue };
+        for (p, (a, b)) in x.a.iter().zip(&y.a).enumerate() {
+            if let Zero::Never(place, _) = vanish::decide(&sub(a.clone(), b.clone()), &Default::default(), &[], params) {
+                notes.push(format!("{v} = 1, 2, 3, … の順に、A を掛けたものと右辺を比べて、初めに外れた所です"));
+                let place = if place.is_empty() { String::new() } else { format!("、{}", vanish::point_text(&place)) };
+                return (format!("成り立たない（偽）。{v} = {k}{place} で、({}, {}) 成分が違う（左 {}、右 {}）", p / size + 1, p % size + 1, text(&tidy(b.clone())), text(a)), notes);
+            }
+        }
+    }
+    ("真か偽か、この方法では決められません".into(), notes)
+}
+
 fn answer(r: &Read, params: &Params) -> Option<Answer> {
     let m = matrix(&r.base, params, None)?;
     let (n, size) = (sym(&r.letter), m.rows);
@@ -234,25 +266,13 @@ fn answer(r: &Read, params: &Params) -> Option<Answer> {
         let f = matrix(right, params, Some(size))?;
         let at = |t: &Term, w: &Term| crate::exact::diff::subst_checked(t, v, w).ok().map(tidy);
         let put = |w: &Term| -> Option<EMat> { Some(EMat { a: f.a.iter().map(|t| at(t, w)).collect::<Option<_>>()?, ..f.clone() }) };
-        let same = |x: &EMat, y: &EMat| x.a.iter().zip(&y.a).all(|(p, q)| zero(&sub(p.clone(), q.clone())));
-        let first = put(&Term::one());
-        let next = put(&crate::exact::term::add(vec![n.clone(), Term::one()]));
-        let step = mul_m(&m, &f).ok();
-        if first.as_ref().is_some_and(|x| same(x, &m)) && next.zip(step).is_some_and(|(x, y)| same(&x, &y)) {
-            notes.push(format!("{v} = 1 のとき右辺は A、右辺に A を掛けると {v} を 1 増やしたものになるので、数学的帰納法で全部の {v} について言えます"));
-            return Some(Answer { kind: format!("成り立つ（真）。どの整数 {v} ≥ 1 でも"), notes, latex: None, base: m });
-        }
-        for k in 1..=8i64 {
-            let (Some(x), Ok(y)) = (put(&Term::int(k)), power(&m, k)) else { continue };
-            for (p, (a, b)) in x.a.iter().zip(&y.a).enumerate() {
-                if let Zero::Never(place, _) = vanish::decide(&sub(a.clone(), b.clone()), &Default::default(), &[], params) {
-                    notes.push(format!("{v} = 1, 2, 3, … の順に、A を掛けたものと右辺を比べて、初めに外れた所です"));
-                    let place = if place.is_empty() { String::new() } else { format!("、{}", vanish::point_text(&place)) };
-                    return Some(Answer { kind: format!("成り立たない（偽）。{v} = {k}{place} で、({}, {}) 成分が違う（左 {}、右 {}）", p / size + 1, p % size + 1, text(&tidy(b.clone())), text(a)), notes, latex: None, base: m });
-                }
-            }
-        }
-        return Some(Answer { kind: "真か偽か、この方法では決められません".into(), notes, latex: None, base: m });
+        let (kind, more) = proved(&m, &|k| match k {
+            At::Value(k) => put(&Term::int(k)),
+            At::Here => Some(f.clone()),
+            At::Next => put(&crate::exact::term::add(vec![n.clone(), Term::one()])),
+        }, v, params);
+        notes.extend(more);
+        return Some(Answer { kind, notes, latex: None, base: m });
     }
     let (l, rest, k) = parts?;
     // Σ_j C(n,j) λ^{n−j} N^j

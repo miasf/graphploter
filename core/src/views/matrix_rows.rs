@@ -112,6 +112,9 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     if let Some(done) = super::matrix_order::chain(source, &one) {
         return Some(done);
     }
+    if let Some(done) = super::block_powers::row(source, params) {
+        return Some(done);
+    }
     let Some((left, claim, right)) = sides(source) else { return super::block_rows::alone(source, params) };
     let ordered = matches!(claim, Claim::Above { .. });
     if ordered && crate::expand::relation_names().iter().any(|n| matches!(n.as_str(), "≻" | "≽" | "≺" | "≼")) {

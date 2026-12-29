@@ -16,7 +16,7 @@
 | LN7 無限次元（数列・多項式・関数の作用素） | 済み（2026-12-25。残り: $\sum_{k=1}^na_k$・$a_{2n}$ の入った作用素・関数の作用素の $T^*$ を自分で求めること・重みの付いた数列の内積。「3. 記録」の LN7 の終わり） | LN5 |
 | LN8 定理のつながりと、展示 | 済み（2026-12-25。残り: 整数の行列を動く $\forall$・どの対称行列でも成り立つはさみ込み） | LN1〜LN6 |
 | LN9 「残したもの」の続き（ブロック行列・複素の空間・部分空間や商からの写像・行列族） | 済み（2026-12-25。残り: 複素の空間の零化空間と双対基底・番号の入った帯・$\forall$ の中の不等式。「3. 記録」の LN9 の終わり） | LN1・LN2・LN5・LN6 |
-| LN10 ブロック行列の区切り・大きさの決まらない $I$・$O$・クロネッカー和 | 済み（2026-12-28。残り: 行列族 $T_n$ を文字のまま並べたブロック・座標の入った $I$・$O$ のブロック。「3. 記録」の LN10） | LN9 |
+| LN10 ブロック行列の区切り・大きさの決まらない $I$・$O$・クロネッカー和 | 済み（2026-12-29。残り: 行列族 $T_n$ を文字のまま並べたブロック・座標の入った $I$・$O$ のブロック・大きさが文字の $A\in M_n$。「3. 記録」の LN10） | LN9 |
 
 LN3・LN4・LN6 は、計算の芯が別々のファイルなので並べて進める。LN1 が入った後に、書き方の口をつなぐ。
 
@@ -542,4 +542,22 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 - 行列族 $T_n=(\min(i,j))_{1\le i,j\le n}$ を n が文字のまま並べたブロック行列（n のスライダーがあれば読む）
 - 座標の入ったブロックで $I$・$O$ の大きさが決まらない $\det\begin{pmatrix}x&O\\O&I\end{pmatrix}$（大きさが決まらないと言うだけで、描かない）
 
-**手元で見る式**: $\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4$・$J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ と $J^2=-I$・$\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}$・$\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$・$\operatorname{eig}(A\otimes I+I\otimes B)$
+**定義の式のまま書いた行**（2026-12-29。`core/tests/data/block_definitions.tsv` の 320 行と `core/tests/block_definitions.rs`）
+
+同じ主張を、短い書き方・∀ / ∃ / Σ / 場合分け / 成分の番号のまま・名前と大きさを変えた形の 3 通りで流した。始めの 183 行のうち 22 行が読めず、3 行が間違った答えだった。直した所:
+
+| 行 | 前の答え |
+|---|---|
+| $A,B\in M_2(\mathbb R)$ と決めた下の $AB=BA$・$\det(A+B)=\det A+\det B$・転置の片方だけ | 「真」（A・B を数の文字と読んだ）。ほかの等式は誤り |
+| $\forall A\in M_2(\mathbb R)\ \operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$ | 「真」（$I$ を黙って 1×1 にした） |
+| $\forall i\in\{1,2\}\ M_{ij}=M_{ji}$・$\forall i\in\mathbb N\ a_i\ge i$ | 誤り（番号の i と添字を一緒に書くと、括弧の対応を数え違えて、i が虚数単位のまま残った。`bound.rs`） |
+| $\forall n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\cdots$ | 誤り |
+| 場合分けの成分 $A_{ij}$（$i\le2,j\le2$） | 誤り（当てはまらない場合の $A_{13}$ を読んだ） |
+| $P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix}$ の $PP^{\mathsf T}=I$ | 偽（反例 $I_1=0$） |
+| $\det(\lambda I-M)=(\det(\lambda I-A))^2$ | 誤り |
+
+- 作ったもの: `core/src/matrix_letters.rs`（宣言した行列。頭に ∀ を付けて行列の文の判定へ）・`core/src/views/block_quantified.rs`（∀・∃ の中の大きさ）・`core/src/views/block_powers.rs`（文字の累乗）・`core/src/textbook/settled_cases.rs`
+- 決めたこと: 「どの n でも」の文なのに両辺の大きさが合う n が限られるとき（$\forall n\ \begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=I_4$）は、偽でなく「大きさが合うのは n = 2 のときだけ」の誤りにする。宣言だけで決めていない行列の値の行 $\det A$ は、今までどおり誤り
+- まだ答えられない: 大きさが文字のままの $A\in M_n(\mathbb R)$（n を決めるよう言う）・$\exists A\ \det\begin{pmatrix}A&O\\O&O\end{pmatrix}=1$（どの大きさでも成り立たないことを、∃ の文では示せない）・複素行列の $A^\dagger$ の文
+
+**手元で見る式**: $A,B\in M_2(\mathbb R)$ と $AB=BA$・$\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$・$\forall k\in\mathbb N\ \begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4$・$J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ と $J^2=-I$・$\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}$・$\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$・$\operatorname{eig}(A\otimes I+I\otimes B)$

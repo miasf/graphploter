@@ -158,6 +158,7 @@ mod laws;
 pub(crate) mod shorthand;
 mod solutions;
 pub(crate) mod spheres;
+mod settled_cases;
 mod vector_names;
 mod unbounded;
 pub(crate) mod waves;

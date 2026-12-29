@@ -28,13 +28,13 @@ pub(crate) enum Step {
 /// 有限個に限られる分け方の全部で計算する成分の数の目安（時間の守り。120 万で 1 秒ほど）
 const ENTRIES: usize = 1_200_000;
 /// いくらでも大きくできる大きさを組み合わせて調べる数
-const GRID: usize = 256;
+pub(super) const GRID: usize = 256;
 /// ⊗ の中の $I$ を補ったときの文
-const KRON_NOTE: &str = "⊗ の中の I は、同じ位置に並ぶ行列と同じ大きさ";
-const HOW: &str = "I_2 のように大きさを書くと決まります";
+pub(super) const KRON_NOTE: &str = "⊗ の中の I は、同じ位置に並ぶ行列と同じ大きさ";
+pub(super) const HOW: &str = "I_2 のように大きさを書くと決まります";
 
 /// 式の中に、大きさを周りから決めるものがあるか（$I_n$ の文字 n も）
-fn relevant(e: &Expr) -> bool {
+pub(super) fn relevant(e: &Expr) -> bool {
     units::open_blocks(e) || !units::size_letters(e).is_empty()
 }
 
@@ -61,10 +61,10 @@ fn holds(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Option
 
 /// 調べた大きさの、成り立った例・成り立たなかった例と、計算できなかった所があったか
 #[derive(Default)]
-struct Tried {
-    yes: Option<System>,
-    no: Option<System>,
-    failed: bool,
+pub(super) struct Tried {
+    pub(super) yes: Option<System>,
+    pub(super) no: Option<System>,
+    pub(super) failed: bool,
 }
 
 impl Tried {
@@ -84,7 +84,7 @@ impl Tried {
 }
 
 /// `free` のそれぞれを、一番小さい大きさから `count` 通りにした連立（条件に合うものだけ）
-fn grid(sys: &System, count: usize) -> Vec<System> {
+pub(super) fn grid(sys: &System, count: usize) -> Vec<System> {
     let mut out = vec![sys.clone()];
     for k in sys.free() {
         let from = sys.least(k);
@@ -110,17 +110,17 @@ fn grid(sys: &System, count: usize) -> Vec<System> {
 }
 
 /// 決まらない大きさの全部について言えること
-struct Found {
-    tried: Tried,
+pub(super) struct Found {
+    pub(super) tried: Tried,
     /// 調べた大きさで、全部の大きさについて言える
-    proven: bool,
+    pub(super) proven: bool,
     /// いくらでも大きくできる大きさがあったか
-    endless: bool,
+    pub(super) endless: bool,
 }
 
 impl Found {
     /// 全部の大きさで、成り立つか・成り立たないか
-    fn always(&self) -> Option<bool> {
+    pub(super) fn always(&self) -> Option<bool> {
         match (&self.tried.yes, &self.tried.no) {
             (Some(_), None) if self.proven => Some(true),
             (None, Some(_)) if self.proven => Some(false),
@@ -130,13 +130,13 @@ impl Found {
 }
 
 /// 全部を調べる分け方の数: 小さい行列ほど多く
-fn ways(sys: &System) -> usize {
+pub(super) fn ways(sys: &System) -> usize {
     let n = sys.sums.iter().filter_map(|(t, _)| sys.size(*t)).max().unwrap_or(1);
     (ENTRIES / (n * n)).max(100)
 }
 
 /// あり得る大きさの全部で比べる。選び方が多すぎれば None
-fn compare(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Option<Found> {
+pub(super) fn compare(s: &Sizes, sys: &System, l: &Expr, r: &Expr, params: &Params) -> Option<Found> {
     let look = |systems: Vec<System>| {
         let mut t = Tried::default();
         for q in systems {
@@ -314,7 +314,7 @@ pub(crate) fn statement(source: &str, l: &Expr, r: &Expr, different: bool, param
 }
 
 /// 両辺を読み、同じ大きさとする。必ず成り立つ条件で決まるものは決める
-fn read_both(s: &mut Sizes, l: &Expr, r: &Expr) -> Option<(Expr, Expr)> {
+pub(super) fn read_both(s: &mut Sizes, l: &Expr, r: &Expr) -> Option<(Expr, Expr)> {
     let is_zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     let o = Expr::Var("O".into());
     let ((a, l1), (b, r1)) = if is_zero(l) {
@@ -533,14 +533,14 @@ pub(crate) fn defined(name: &str, right: &Expr, params: &Params) -> Option<Resul
 // 言い方
 // ---------------------------------------------------------------------------
 
-struct Say<'a, 'b> {
-    s: &'a Sizes<'b>,
-    letters: &'a [String],
+pub(super) struct Say<'a, 'b> {
+    pub(super) s: &'a Sizes<'b>,
+    pub(super) letters: &'a [String],
 }
 
 impl Say<'_, '_> {
     /// 未知数 k が、文字 n の大きさか
-    fn letter(&self, k: usize) -> Option<&String> {
+    pub(super) fn letter(&self, k: usize) -> Option<&String> {
         self.letters.iter().find(|n| self.s.letters.get(*n).is_some_and(|v| self.s.sys.root(*v) == self.s.sys.root(k)))
     }
 
@@ -550,7 +550,7 @@ impl Say<'_, '_> {
     }
 
     /// 決まらない大きさを `sys` のとおりにしたときの言い方（「I が 2×2 なら」「n = 3 なら」「行を 1＋2、列を 2＋1 に分けると」）
-    fn sizes(&self, sys: &System) -> String {
+    pub(super) fn sizes(&self, sys: &System) -> String {
         let open = |k: usize| self.s.sys.size(k).is_none();
         let lettered = self.values(sys);
         let free = self.s.sys.free();
@@ -571,7 +571,7 @@ impl Say<'_, '_> {
     }
 
     /// 決まっていること（「行の高さ 2＋?、列の幅 2＋?」）
-    fn facts(&self) -> String {
+    pub(super) fn facts(&self) -> String {
         let sys = &self.s.sys;
         let part = |slots: &Vec<usize>| {
             let v: Vec<String> = slots.iter().map(|k| sys.size(*k).map(|n| n.to_string()).or_else(|| self.letter(*k).cloned()).unwrap_or("?".into())).collect();

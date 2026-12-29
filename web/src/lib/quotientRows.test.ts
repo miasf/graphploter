@@ -102,5 +102,19 @@ check('範囲でない行', pathOfRange('x=1', ['C(t)=t', '@intset(C; {d_z})(1)'
 // 包含写像の宣言は、引き戻し ι^*ω の行へ渡す
 check('包含写像', isCompanionRow(latexToText(R`\iota:\partial M\hookrightarrow M`)), true)
 
+// 決めていない行列の宣言と、その仮定（ほかの等式を、どの行列でもの文と読む。core/src/matrix_letters.rs）
+for (const [latex, want] of [
+  [R`A,B\in M_2(\mathbb{R})`, true],
+  [R`P\in\mathbb{R}^{2\times3}`, true],
+  [R`P\in M_{2,3}(\mathbb{R}),Q\in M_2(\mathbb{C})`, true],
+  [R`A^{\mathsf{T}}=A`, true],
+  [R`Q^{\mathsf{T}}Q=I`, true],
+  [R`A^2=O`, true],
+  [R`A^{\mathsf{T}}=B`, false],
+  [R`x\in\mathbb{R}`, false],
+  [R`x^2=x`, false],
+] as const)
+  check(`行列の宣言 ${latex}`, isCompanionRow(latexToText(latex)), want)
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('quotientRows: すべて成功')

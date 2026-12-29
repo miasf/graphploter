@@ -65,6 +65,15 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     }
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
+    if source.starts_with("@forall(") {
+        if let Some(p) = apart(|| crate::views::block_powers::row(source, params).map(|r| r.map(|()| Plot::Multi(Vec::new())))) {
+            return Some(p);
+        }
+    }
+    // ∀・∃ の中の、大きさを書かない I・O を並べたブロック行列
+    if let Some(p) = apart(|| crate::views::block_quantified::row(source, params)) {
+        return Some(p);
+    }
     // 行列を動く ∀A ∈ ℝ^(n×n) は、成分の文に直してから（文書 35 の DT2）
     if let Some(p) = apart(|| matrices::row(source, params, true)) {
         return Some(p);

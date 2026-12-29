@@ -330,6 +330,13 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
         super::note_sliders(source, params);
         return Ok(Plot::Multi(Vec::new()));
     }
+    // det(λI − M) = (det(λI − A))^2 の λ
+    if let Some(kind) = Some(&why).filter(|w| w.contains("ここでは使えません")).and_then(|_| super::block_quantified::lettered(source, params)) {
+        crate::expand::clear_notes();
+        crate::expand::set_kind(kind);
+        super::note_sliders(source, params);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     // Q∈O(3)・S∈Sym(3): 行列の名前の性質を決めるだけの行（views/expansion/isotropy.rs）
     if let Some(kind) = super::expansion::declared(source, params) {
         crate::expand::clear_notes();

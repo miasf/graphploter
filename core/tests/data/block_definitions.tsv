@@ -1,0 +1,322 @@
+# ブロック行列・宣言した行列・大きさを動かす文の、答えの表（教科書の定義の式のまま・名前と大きさを変えた行）。真の行と偽の行を対にする。
+# 1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算
+1	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1\\4\end{pmatrix};;C=\begin{pmatrix}7&8\end{pmatrix};;M=\begin{pmatrix}A&B\\C&9\end{pmatrix};;M^{\mathsf T}=\begin{pmatrix}1&3&7\\2&5&8\\1&4&9\end{pmatrix}	真	
+2	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1\\4\end{pmatrix};;C=\begin{pmatrix}7&8\end{pmatrix};;M=\begin{pmatrix}A&B\\C&9\end{pmatrix};;M^{\mathsf T}=\begin{pmatrix}1&3&7\\2&5&8\\1&4&8\end{pmatrix}	偽	
+3	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1\\4\end{pmatrix};;C=\begin{pmatrix}7&8\end{pmatrix};;M=\begin{pmatrix}A&B\\C&9\end{pmatrix};;\forall  i\in\{1,2,3\}\ \forall  j\in\{1,2,3\}\ (M^{\mathsf T})_{ij}=M_{ji}	真	
+4	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1\\4\end{pmatrix};;C=\begin{pmatrix}7&8\end{pmatrix};;M=\begin{pmatrix}A&B\\C&9\end{pmatrix};;\forall  i\in\{1,2,3\}\ \forall  j\in\{1,2,3\}\ (M^{\mathsf T})_{ij}=M_{ij}	偽	
+5	定義の式	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;M=\begin{pmatrix}P&Q\end{pmatrix};;N=\begin{pmatrix}R\\S\end{pmatrix};;\forall  i\in\{1,2,3\}\ \forall  j\in\{1,2\}\ (MN)_{ij}=\sum_{k=1}^{3}M_{ik}N_{kj}	真	
+6	定義の式	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;M=\begin{pmatrix}P&Q\end{pmatrix};;N=\begin{pmatrix}R\\S\end{pmatrix};;\forall  i\in\{1,2,3\}\ \forall  j\in\{1,2\}\ (MN)_{ij}=\sum_{k=1}^{2}M_{ik}N_{kj}	偽	
+7	定義の式	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;M=\begin{pmatrix}P&Q\end{pmatrix};;N=\begin{pmatrix}R\\S\end{pmatrix};;MN=\left(\sum_{k=1}^{3}M_{ik}N_{kj}\right)_{1\le i\le 3,1\le j\le 2}	真	
+8	定義の式	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;M=\begin{pmatrix}P&Q\end{pmatrix};;N=\begin{pmatrix}R\\S\end{pmatrix};;MN=\left(\sum_{k=1}^{2}M_{ik}N_{kj}\right)_{1\le i\le 3,1\le j\le 2}	偽	
+9	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\sum_{\sigma\in S_4}\operatorname{sgn}(\sigma)\prod_{i=1}^{4}M_{i,\sigma(i)}	真	
+10	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;M=\begin{pmatrix}A&B\\C&D\end{pmatrix};;\det M=\sum_{\sigma\in S_4}\prod_{i=1}^{4}M_{i,\sigma(i)}	偽	
+11	定義の式	\forall  A\in M_2(\mathbb R)\ \forall  B\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\O&I\end{pmatrix}=\det A	真	
+12	定義の式	\forall  A\in M_2(\mathbb R)\ \forall  B\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\O&I\end{pmatrix}=\det B	偽	
+13	定義の式	\forall  A,B\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det(A+B)\det(A-B)	真	
+14	定義の式	\forall  A,B\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det(A^2-B^2)	偽	
+15	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det(AD-BC)	偽	
+16	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ (CD=DC\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det(AD-BC))	真	
+17	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ (AB=BA\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det(AD-BC))	偽	
+18	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ (\det A\ne0\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B))	真	
+19	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ (\det A\ne0\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-BA^{-1}C))	偽	
+20	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ \begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&C^{\mathsf T}\\B^{\mathsf T}&D^{\mathsf T}\end{pmatrix}	真	
+21	定義の式	\forall  A,B,C,D\in M_2(\mathbb R)\ \begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&C\\B&D\end{pmatrix}	偽	
+22	定義の式	A,B,C,D\in M_2(\mathbb R);;\begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&C^{\mathsf T}\\B^{\mathsf T}&D^{\mathsf T}\end{pmatrix}	真	
+23	定義の式	A,B,C,D\in M_2(\mathbb R);;\begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&C\\B&D\end{pmatrix}	偽	
+24	定義の式	A,B\in M_2(\mathbb R);;\operatorname{tr}\begin{pmatrix}A&O\\O&B\end{pmatrix}=\operatorname{tr} A+\operatorname{tr} B	真	
+25	定義の式	A,B\in M_2(\mathbb R);;\operatorname{tr}\begin{pmatrix}A&O\\O&B\end{pmatrix}=\operatorname{tr} A\operatorname{tr} B	偽	
+26	定義の式	A\in M_2(\mathbb R);;\begin{pmatrix}I&O\\-A&I\end{pmatrix}\begin{pmatrix}I&O\\A&I\end{pmatrix}=I	真	
+27	定義の式	A\in M_2(\mathbb R);;\begin{pmatrix}I&O\\A&I\end{pmatrix}\begin{pmatrix}I&O\\A&I\end{pmatrix}=I	偽	
+28	定義の式	A\in M_{2,3}(\mathbb R);;\begin{pmatrix}I&A\\O&I\end{pmatrix}^2=\begin{pmatrix}I&2A\\O&I\end{pmatrix}	真	
+29	定義の式	A\in M_{2,3}(\mathbb R);;\begin{pmatrix}I&A\\O&I\end{pmatrix}^2=\begin{pmatrix}I&3A\\O&I\end{pmatrix}	偽	
+30	定義の式	\forall  n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n	真	
+31	定義の式	\forall  n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=-1	偽	
+32	定義の式	\forall  n\ge1\ \det\begin{pmatrix}I_n&I_n\\I_n&-I_n\end{pmatrix}=(-2)^n	真	
+33	定義の式	\exists n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=1	真	
+34	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;\forall  i,j,k,l\in\{1,2\}\ (A\otimes B)_{2(i-1)+k,2(j-1)+l}=A_{ij}B_{kl}	真	
+35	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;\forall  i,j,k,l\in\{1,2\}\ (A\otimes B)_{2(i-1)+k,2(j-1)+l}=A_{kl}B_{ij}	偽	
+36	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes B=\begin{pmatrix}1B&2B\\0B&4B\end{pmatrix}	真	
+37	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes B=\begin{pmatrix}5A&1A\\0A&7A\end{pmatrix}	偽	
+38	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes B=\begin{pmatrix}A_{11}B&A_{12}B\\A_{21}B&A_{22}B\end{pmatrix}	真	
+39	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes B=\begin{pmatrix}A_{11}B&A_{21}B\\A_{12}B&A_{22}B\end{pmatrix}	偽	
+40	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes I+I\otimes B=\begin{pmatrix}A_{11}I+B&A_{12}I\\A_{21}I&A_{22}I+B\end{pmatrix}	真	
+41	定義の式	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;A\otimes I+I\otimes B=\begin{pmatrix}A_{11}I+B&O\\O&A_{22}I+B\end{pmatrix}	偽	
+42	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;x=\begin{pmatrix}1\\1\end{pmatrix};;y=\begin{pmatrix}0\\1\end{pmatrix};;(A\otimes I+I\otimes B)(x\otimes y)=10(x\otimes y)	真	
+43	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;x=\begin{pmatrix}1\\1\end{pmatrix};;y=\begin{pmatrix}0\\1\end{pmatrix};;(A\otimes I+I\otimes B)(x\otimes y)=21(x\otimes y)	偽	
+44	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;\det(A\otimes I+I\otimes B-10I)=0	真	
+45	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;\det(A\otimes I+I\otimes B-11I)=0	偽	
+46	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;\forall \lambda\in\{6,8,10\}\ \det(A\otimes I+I\otimes B-\lambda I)=0	真	
+47	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;\forall \lambda\in\{6,8,9\}\ \det(A\otimes I+I\otimes B-\lambda I)=0	偽	
+48	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;M=\left(\begin{cases}A_{ij}&i\le2,j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}	真	
+49	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;M=\left(\begin{cases}A_{ij}&i\le2,j\le2\\2&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}	偽	
+50	定義の式	\begin{pmatrix}O&I\\I&O\end{pmatrix}=(\delta_{i,j+2}+\delta_{i+2,j})_{1\le i,j\le4}	真	
+51	定義の式	\begin{pmatrix}O&I\\I&O\end{pmatrix}=(\delta_{i,j+1}+\delta_{i+1,j})_{1\le i,j\le4}	偽	
+52	定義の式	\begin{pmatrix}I&O\\O&I\end{pmatrix}=(\delta_{ij})_{1\le i,j\le4}	真	
+53	定義の式	\begin{pmatrix}I&O\\O&I\end{pmatrix}=(1-\delta_{ij})_{1\le i,j\le4}	偽	
+54	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;\exists X\in M_4(\mathbb R)\ MX=I	真	
+55	定義の式	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\exists X\in M_4(\mathbb R)\ MX=I	偽	
+56	定義の式	J=\begin{pmatrix}O&I_2\\-I_2&O\end{pmatrix};;\forall  x\in\mathbb R^4\ x^{\mathsf T}Jx=0	真	
+57	定義の式	J=\begin{pmatrix}O&I_2\\I_2&O\end{pmatrix};;\forall  x\in\mathbb R^4\ x^{\mathsf T}Jx=0	偽	
+58	定義の式	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;\forall  x\in\mathbb R^4\ x^{\mathsf T}Jx=0	真	
+59	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall  x\in\mathbb R^2\ \forall  y\in\mathbb R^2\ \begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}Ax\\y\end{pmatrix}	真	
+60	定義の式	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall  x\in\mathbb R^2\ \forall  y\in\mathbb R^2\ \begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}x\\Ay\end{pmatrix}	偽	
+61	定義の式	X=\begin{pmatrix}1&2&0\\0&1&1\end{pmatrix};;Y=\begin{pmatrix}1&1\\0&3\end{pmatrix};;U=\begin{pmatrix}1&0\\2&1\\0&1\end{pmatrix};;V=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}X&Y\end{pmatrix}\begin{pmatrix}U\\V\end{pmatrix}=XU+YV	真	
+62	定義の式	X=\begin{pmatrix}1&2&0\\0&1&1\end{pmatrix};;Y=\begin{pmatrix}1&1\\0&3\end{pmatrix};;U=\begin{pmatrix}1&0\\2&1\\0&1\end{pmatrix};;V=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}X&Y\end{pmatrix}\begin{pmatrix}U\\V\end{pmatrix}=XU-YV	偽	
+63	定義の式	G=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\det\begin{pmatrix}G&H\\O&G\end{pmatrix}=(\det G)^2	真	
+64	定義の式	G=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\det\begin{pmatrix}G&H\\O&G\end{pmatrix}=\det G	偽	
+65	定義の式	G=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}G&H\\O&G\end{pmatrix}^{-1}=\begin{pmatrix}G^{-1}&-G^{-1}HG^{-1}\\O&G^{-1}\end{pmatrix}	真	
+66	定義の式	G=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}G&H\\O&G\end{pmatrix}^{-1}=\begin{pmatrix}G^{-1}&G^{-1}HG^{-1}\\O&G^{-1}\end{pmatrix}	偽	
+67	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{vmatrix}A&O\\O&A\end{vmatrix}=1	真	
+68	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{vmatrix}A&O\\O&A\end{vmatrix}=-1	偽	
+69	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{bmatrix}A&O\\O&I\end{bmatrix}^2=\begin{bmatrix}A^2&O\\O&I\end{bmatrix}	真	
+70	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\left(\begin{array}{c|c}A&O\\\hline O&I\end{array}\right)^2=\left(\begin{array}{c|c}A^2&O\\\hline O&I\end{array}\right)	真	
+71	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\left(\begin{array}{c|c}A&O\\\hline O&I\end{array}\right)^2=\left(\begin{array}{c|c}A&O\\\hline O&I\end{array}\right)	偽	
+72	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&\mathbf 0\\\mathbf 0&1\end{pmatrix}=\begin{pmatrix}1&2&0\\3&5&0\\0&0&1\end{pmatrix}	真	
+73	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&\mathbf 0\\\mathbf 0&1\end{pmatrix}=\begin{pmatrix}1&2&0\\3&5&0\\0&0&2\end{pmatrix}	偽	
+74	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}1\\1\end{pmatrix};;c=\begin{pmatrix}2\\0\end{pmatrix};;\begin{pmatrix}A&b\\O&1\end{pmatrix}\begin{pmatrix}c\\1\end{pmatrix}=\begin{pmatrix}Ac+b\\1\end{pmatrix}	真	
+75	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}1\\1\end{pmatrix};;c=\begin{pmatrix}2\\0\end{pmatrix};;\begin{pmatrix}A&b\\O&1\end{pmatrix}\begin{pmatrix}c\\1\end{pmatrix}=\begin{pmatrix}Ac-b\\1\end{pmatrix}	偽	
+76	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}1\\1\end{pmatrix};;c=\begin{pmatrix}2\\0\end{pmatrix};;\det\begin{pmatrix}A&b\\c^{\mathsf T}&7\end{pmatrix}=\det A(7-c^{\mathsf T}A^{-1}b)	真	
+77	定義の式	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;b=\begin{pmatrix}1\\1\end{pmatrix};;c=\begin{pmatrix}2\\0\end{pmatrix};;\det\begin{pmatrix}A&b\\c^{\mathsf T}&7\end{pmatrix}=\det A(7+c^{\mathsf T}A^{-1}b)	偽	
+78	定義の式	T=\begin{pmatrix}2&1\\0&3\end{pmatrix};;\operatorname{rank}\begin{pmatrix}T&O\\O&T\end{pmatrix}=2\operatorname{rank} T	真	
+79	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\operatorname{rank}\begin{pmatrix}T&O\\O&T\end{pmatrix}=2	真	
+80	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\operatorname{rank}\begin{pmatrix}T&O\\O&T\end{pmatrix}=4	偽	
+81	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;U=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\operatorname{rank}\begin{pmatrix}T&O\\U&T\end{pmatrix}\ge\operatorname{rank} T+\operatorname{rank} T	真	
+82	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\det(\lambda I-\begin{pmatrix}T&O\\O&T\end{pmatrix})=(\det(\lambda I-T))^2	真	
+83	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exp\begin{pmatrix}O&T\\O&O\end{pmatrix}=\begin{pmatrix}I&T\\O&I\end{pmatrix}	真	
+84	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exp\begin{pmatrix}O&T\\O&O\end{pmatrix}=\begin{pmatrix}I&O\\T&I\end{pmatrix}	偽	
+85	定義の式	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;e^{\begin{pmatrix}O&T\\O&O\end{pmatrix}}=\sum_{k=0}^{3}\frac{1}{k!}\begin{pmatrix}O&T\\O&O\end{pmatrix}^k	真	
+86	定義の式	A=\begin{pmatrix}0&0\\0&1\end{pmatrix};;B=\begin{pmatrix}1&0\\0&0\end{pmatrix};;C=\begin{pmatrix}1&0\\0&0\end{pmatrix};;D=\begin{pmatrix}0&0\\0&1\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}\ne\det A\det D-\det B\det C	真	
+87	定義の式	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;\det A=0\land\det\begin{pmatrix}A&I\\I&O\end{pmatrix}\ne0	真	
+88	定義の式	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;\det A=0\land\det\begin{pmatrix}A&I\\I&O\end{pmatrix}=0	偽	
+89	定義の式	\forall  A\in M_2(\mathbb R)\ \begin{pmatrix}I&A\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}I&-A\\O&I\end{pmatrix}	真	
+90	定義の式	\forall  A\in M_2(\mathbb R)\ \begin{pmatrix}I&A\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}I&A\\O&I\end{pmatrix}	偽	
+91	定義の式	\forall  k\in\mathbb N\ \begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}	真	
+92	定義の式	\forall  k\in\mathbb N\ \begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&I\\O&I\end{pmatrix}	偽	
+93	定義の式	\forall  A,B\in M_2(\mathbb R)\ \operatorname{tr}(A\otimes I+I\otimes B)=2\operatorname{tr} A+2\operatorname{tr} B	真	
+94	定義の式	\forall  A,B\in M_2(\mathbb R)\ \operatorname{tr}(A\otimes I+I\otimes B)=\operatorname{tr} A+\operatorname{tr} B	偽	
+95	定義の式	\forall  A,B\in M_2(\mathbb R)\ \det(A\otimes B)=(\det A)^2(\det B)^2	真	
+96	定義の式	\forall  A,B\in M_2(\mathbb R)\ \det(A\otimes B)=\det A\det B	偽	
+97	定義の式	\forall  A,B\in M_2(\mathbb R)\ (A\otimes I)(I\otimes B)=A\otimes B	真	
+98	名前・大きさを変えた	F=\begin{pmatrix}1&0\\0&0\end{pmatrix};;G=\begin{pmatrix}0&0\\0&1\end{pmatrix};;\det\begin{pmatrix}F&G\\G&F\end{pmatrix}=1	偽	
+99	名前・大きさを変えた	F=\begin{pmatrix}1&0\\0&0\end{pmatrix};;G=\begin{pmatrix}0&0\\0&1\end{pmatrix};;\det\begin{pmatrix}F&G\\G&F\end{pmatrix}=\det(F^2)-\det(G^2)	偽	
+100	名前・大きさを変えた	F=\begin{pmatrix}1&0\\0&0\end{pmatrix};;G=\begin{pmatrix}0&0\\0&1\end{pmatrix};;\det\begin{pmatrix}F&G\\G&F\end{pmatrix}=\det(F^2-G^2)	真	
+101	名前・大きさを変えた	\begin{pmatrix}I_2&O\\O&I_3\end{pmatrix}=I_5	真	
+102	名前・大きさを変えた	\begin{pmatrix}I_2&O\\O&I_3\end{pmatrix}=I	真	
+103	名前・大きさを変えた	\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=I_{2n}	真	
+104	名前・大きさを変えた	\begin{pmatrix}E_n&O\\O&E_n\end{pmatrix}=E_{2n}	真	
+105	名前・大きさを変えた	\begin{pmatrix}1&O\\O&I\end{pmatrix}=I	真	
+106	名前・大きさを変えた	\begin{pmatrix}2&O\\O&I\end{pmatrix}=I	偽	
+107	名前・大きさを変えた	\begin{pmatrix}I_p&O\\O&O\end{pmatrix}^2=\begin{pmatrix}I_p&O\\O&O\end{pmatrix}	真	
+108	名前・大きさを変えた	\begin{pmatrix}I_r&O\\O&O\end{pmatrix}^2=\begin{pmatrix}I_r&O\\O&O\end{pmatrix}	真	
+109	名前・大きさを変えた	\operatorname{rank}\begin{pmatrix}I_r&O\\O&O\end{pmatrix}=r	真	
+110	名前・大きさを変えた	\operatorname{rank}\begin{pmatrix}I_r&O\\O&O\end{pmatrix}=r+1	偽	
+111	名前・大きさを変えた	\operatorname{tr}\begin{pmatrix}I_p&O\\O&-I_q\end{pmatrix}=p-q	真	
+112	名前・大きさを変えた	\operatorname{tr}\begin{pmatrix}I_p&O\\O&-I_q\end{pmatrix}=p+q	偽	
+113	名前・大きさを変えた	\det\begin{pmatrix}I_p&O\\O&-I_q\end{pmatrix}=(-1)^q	真	
+114	名前・大きさを変えた	\det\begin{pmatrix}I_p&O\\O&-I_q\end{pmatrix}=(-1)^p	偽	
+115	名前・大きさを変えた	\begin{pmatrix}I_p&O\\O&-I_q\end{pmatrix}^2=I_{p+q}	真	
+116	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;\begin{pmatrix}K&I\\I&O\end{pmatrix}^{-1}=\begin{pmatrix}O&I\\I&-K\end{pmatrix}	真	
+117	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;\begin{pmatrix}K&I\\I&O\end{pmatrix}^{-1}=\begin{pmatrix}O&I\\I&K\end{pmatrix}	偽	
+118	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;\det\begin{pmatrix}K&I\\I&O\end{pmatrix}=-1	真	
+119	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;\det\begin{pmatrix}K&I\\I&O\end{pmatrix}=1	偽	
+120	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det(K\otimes L)=(\det K)^2(\det L)^3	真	
+121	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det(K\otimes L)=(\det K)^3(\det L)^2	偽	
+122	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\operatorname{tr}(K\otimes L)=\operatorname{tr} K\operatorname{tr} L	真	
+123	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;(K\otimes L)^{\mathsf T}=K^{\mathsf T}\otimes L^{\mathsf T}	真	
+124	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;(K\otimes L)^{-1}=K^{-1}\otimes L^{-1}	真	
+125	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det(K\otimes I+I\otimes L)=0	真	
+126	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det(K\otimes I_2+I_3\otimes L)=0	真	
+127	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det(K\otimes I_2+I_3\otimes L)=4	偽	
+128	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;L=\begin{pmatrix}0&1\\1&0\end{pmatrix};;K\otimes I_2-I_3\otimes L=K\otimes I-I\otimes L	真	
+129	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;M=\begin{pmatrix}K&O\\O&I\end{pmatrix};;M^{\mathsf T}=M	真	
+130	名前・大きさを変えた	K=\begin{pmatrix}2&0&1\\0&1&0\\1&0&2\end{pmatrix};;q=\begin{pmatrix}1\\2\\3\end{pmatrix};;\det\begin{pmatrix}K&q\\q^{\mathsf T}&9\end{pmatrix}=\det K(9-q^{\mathsf T}K^{-1}q)	真	
+131	名前・大きさを変えた	\alpha=\begin{pmatrix}1&2\\0&1\end{pmatrix};;\begin{pmatrix}\alpha&O\\O&\alpha\end{pmatrix}^2=\begin{pmatrix}\alpha^2&O\\O&\alpha^2\end{pmatrix}	真	
+132	名前・大きさを変えた	A_1=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A_2=\begin{pmatrix}3\end{pmatrix};;\det\begin{pmatrix}A_1&O\\O&A_2\end{pmatrix}=\det A_1\det A_2	真	
+133	名前・大きさを変えた	A_1=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A_2=\begin{pmatrix}3&1\\1&1\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A_1&O\\O&A_2\end{pmatrix}=\operatorname{tr} A_1+\operatorname{tr} A_2	真	
+134	名前・大きさを変えた	A_1=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A_2=\begin{pmatrix}3&1\\1&1\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A_1&O\\O&A_2\end{pmatrix}=\operatorname{tr} A_1-\operatorname{tr} A_2	偽	
+135	名前・大きさを変えた	A_{11}=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A_{12}=\begin{pmatrix}1\\1\end{pmatrix};;A_{21}=\begin{pmatrix}0&2\end{pmatrix};;A_{22}=\begin{pmatrix}3\end{pmatrix};;\det\begin{pmatrix}A_{11}&A_{12}\\A_{21}&A_{22}\end{pmatrix}=\det(A_{11})\det(A_{22}-A_{21}A_{11}^{-1}A_{12})	真	
+136	名前・大きさを変えた	A_{11}=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A_{12}=\begin{pmatrix}1\\1\end{pmatrix};;A_{21}=\begin{pmatrix}0&2\end{pmatrix};;A_{22}=\begin{pmatrix}3\end{pmatrix};;\det\begin{pmatrix}A_{11}&A_{12}\\A_{21}&A_{22}\end{pmatrix}=\det(A_{11})\det(A_{22}+A_{21}A_{11}^{-1}A_{12})	偽	
+137	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;N=\begin{pmatrix}A&O&O\\O&A&O\\O&O&A\end{pmatrix};;\det N=-1	真	
+138	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;N=\begin{pmatrix}A&O&O\\O&A&O\\O&O&A\end{pmatrix};;N=I_3\otimes A	真	
+139	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;N=\begin{pmatrix}A&O&O\\O&A&O\\O&O&A\end{pmatrix};;N=A\otimes I_3	偽	
+140	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;N=\begin{pmatrix}O&A\\A^{\mathsf T}&O\end{pmatrix};;N^{\mathsf T}=N	真	
+141	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;N=\begin{pmatrix}O&A\\A&O\end{pmatrix};;N^{\mathsf T}=N	偽	
+142	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\left(\begin{pmatrix}Q&I\\O&Q\end{pmatrix}\right)^2=\begin{pmatrix}Q^2&2Q\\O&Q^2\end{pmatrix}	真	
+143	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\left(\begin{pmatrix}Q&I\\O&Q\end{pmatrix}\right)^2=\begin{pmatrix}Q^2&I\\O&Q^2\end{pmatrix}	偽	
+144	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;W=\begin{pmatrix}Q&I\\O&Q\end{pmatrix};;W\cdot W^{-1}=I	真	
+145	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;W=\begin{pmatrix}Q&I\\O&Q\end{pmatrix};;WW^{-1}=W^{-1}W	真	
+146	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;W=\begin{pmatrix}Q&I\\O&Q\end{pmatrix};;(W-I)^4=O	真	
+147	名前・大きさを変えた	Q=\begin{pmatrix}1&1\\0&1\end{pmatrix};;W=\begin{pmatrix}Q&I\\O&Q\end{pmatrix};;(W-I)^2=O	偽	
+148	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;\begin{pmatrix}a&a\end{pmatrix}=\begin{pmatrix}1&1\\2&2\\3&3\end{pmatrix}	真	
+149	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;\begin{pmatrix}a^{\mathsf T}\\a^{\mathsf T}\end{pmatrix}=\begin{pmatrix}1&2&3\\1&2&3\end{pmatrix}	真	
+150	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;\begin{pmatrix}a^{\mathsf T}\\a^{\mathsf T}\end{pmatrix}=\begin{pmatrix}1&2&3\\1&2&4\end{pmatrix}	偽	
+151	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;b=\begin{pmatrix}0\\1\\0\end{pmatrix};;\begin{pmatrix}a^{\mathsf T}\\b^{\mathsf T}\end{pmatrix}\begin{pmatrix}a&b\end{pmatrix}=\begin{pmatrix}a^{\mathsf T}a&a^{\mathsf T}b\\b^{\mathsf T}a&b^{\mathsf T}b\end{pmatrix}	真	
+152	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;b=\begin{pmatrix}0\\1\\0\end{pmatrix};;\begin{pmatrix}a^{\mathsf T}\\b^{\mathsf T}\end{pmatrix}\begin{pmatrix}a&b\end{pmatrix}=\begin{pmatrix}a^{\mathsf T}a&a^{\mathsf T}b\\b^{\mathsf T}a&2b^{\mathsf T}b\end{pmatrix}	偽	
+153	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;b=\begin{pmatrix}0\\1\\0\end{pmatrix};;\begin{pmatrix}a&b\end{pmatrix}\begin{pmatrix}a^{\mathsf T}\\b^{\mathsf T}\end{pmatrix}=aa^{\mathsf T}+bb^{\mathsf T}	真	
+154	名前・大きさを変えた	a=\begin{pmatrix}1\\2\\3\end{pmatrix};;b=\begin{pmatrix}0\\1\\0\end{pmatrix};;\begin{pmatrix}a&b\end{pmatrix}\begin{pmatrix}a^{\mathsf T}\\b^{\mathsf T}\end{pmatrix}=aa^{\mathsf T}-bb^{\mathsf T}	偽	
+155	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;C=\begin{pmatrix}7&1\\1&1\end{pmatrix};;\begin{pmatrix}A\\C\end{pmatrix}^{\mathsf T}\begin{pmatrix}A\\C\end{pmatrix}=A^{\mathsf T}A+C^{\mathsf T}C	真	
+156	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;C=\begin{pmatrix}7&1\\1&1\end{pmatrix};;\begin{pmatrix}A\\C\end{pmatrix}^{\mathsf T}\begin{pmatrix}A\\C\end{pmatrix}=AA^{\mathsf T}+CC^{\mathsf T}	偽	
+157	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}=\begin{pmatrix}I&O\\O&A\end{pmatrix}	偽	
+158	名前・大きさを変えた	D_1=\begin{pmatrix}2&0\\0&3\end{pmatrix};;D_2=\begin{pmatrix}4\end{pmatrix};;\begin{pmatrix}D_1&O\\O&D_2\end{pmatrix}=\operatorname{diag}(2,3,4)	真	
+159	名前・大きさを変えた	D_1=\begin{pmatrix}2&0\\0&3\end{pmatrix};;D_2=\begin{pmatrix}4\end{pmatrix};;\begin{pmatrix}D_1&O\\O&D_2\end{pmatrix}=\operatorname{diag}(2,3,5)	偽	
+160	名前・大きさを変えた	R=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\begin{pmatrix}R&O\\O&1\end{pmatrix}^4=I	真	
+161	名前・大きさを変えた	R=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\begin{pmatrix}R&O\\O&1\end{pmatrix}^2=I	偽	
+162	名前・大きさを変えた	R=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;t=\begin{pmatrix}3\\1\end{pmatrix};;\begin{pmatrix}R&t\\O&1\end{pmatrix}^{-1}=\begin{pmatrix}R^{\mathsf T}&-R^{\mathsf T}t\\O&1\end{pmatrix}	真	
+163	名前・大きさを変えた	R=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;t=\begin{pmatrix}3\\1\end{pmatrix};;\begin{pmatrix}R&t\\O&1\end{pmatrix}^{-1}=\begin{pmatrix}R^{\mathsf T}&-t\\O&1\end{pmatrix}	偽	
+164	名前・大きさを変えた	R=\begin{pmatrix}\cos1&-\sin1\\\sin1&\cos1\end{pmatrix};;\det\begin{pmatrix}R&O\\O&R\end{pmatrix}=1	真	
+165	名前・大きさを変えた	R=\begin{pmatrix}\cos1&-\sin1\\\sin1&\cos1\end{pmatrix};;\det\begin{pmatrix}R&O\\O&R\end{pmatrix}=2	偽	
+166	名前・大きさを変えた	\begin{pmatrix}I&O\\O&I\end{pmatrix}\cdot\begin{pmatrix}I&O\\O&I\end{pmatrix}=I	真	
+167	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;2\begin{pmatrix}A&O\\O&I\end{pmatrix}=\begin{pmatrix}2A&O\\O&2I\end{pmatrix}	真	
+168	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;2\begin{pmatrix}A&O\\O&I\end{pmatrix}=\begin{pmatrix}2A&O\\O&I\end{pmatrix}	偽	
+169	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}-\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}A-I&O\\O&O\end{pmatrix}	真	
+170	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}-\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}A-I&O\\O&I\end{pmatrix}	偽	
+171	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&I\\I&A\end{pmatrix}=I_2\otimes A+\begin{pmatrix}0&1\\1&0\end{pmatrix}\otimes I	真	
+172	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&I\\I&A\end{pmatrix}=I_2\otimes A-\begin{pmatrix}0&1\\1&0\end{pmatrix}\otimes I	偽	
+173	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A\oplus B=\begin{pmatrix}A&O\\O&B\end{pmatrix}	真	
+174	名前・大きさを変えた	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&2\\0&1\end{pmatrix};;A\oplus B=\begin{pmatrix}B&O\\O&A\end{pmatrix}	偽	
+175	名前・大きさを変えた	P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix};;PP^{\mathsf T}=I	真	
+176	名前・大きさを変えた	P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix};;P^3=I	真	
+177	名前・大きさを変えた	P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix};;P^2=I	偽	
+178	宣言・∀	A\in M_2(\mathbb R);;\operatorname{tr}(A^{\mathsf T})=\operatorname{tr} A	真	
+179	宣言・∀	A,B\in M_2(\mathbb R);;(AB)^{\mathsf T}=B^{\mathsf T}A^{\mathsf T}	真	
+180	宣言・∀	A,B\in M_2(\mathbb R);;(AB)^{\mathsf T}=A^{\mathsf T}B^{\mathsf T}	偽	
+181	宣言・∀	A,B\in M_2(\mathbb R);;AB=BA	偽	
+182	宣言・∀	A,B\in M_2(\mathbb R);;\operatorname{tr}(AB)=\operatorname{tr}(BA)	真	
+183	宣言・∀	A,B\in M_2(\mathbb R);;\det(AB)=\det A\det B	真	
+184	宣言・∀	A,B\in M_2(\mathbb R);;\det(A+B)=\det A+\det B	偽	
+185	宣言・∀	A\in M_2(\mathbb R);;B\in M_2(\mathbb R);;\det(A+B)=\det A+\det B	偽	
+186	宣言・∀	A,B\in M_3(\mathbb R);;(A+B)^2=A^2+2AB+B^2	偽	
+187	宣言・∀	A,B\in M_3(\mathbb R);;(A+B)^2=A^2+AB+BA+B^2	真	
+188	宣言・∀	A,B\in M_2(\mathbb C);;AB=BA	偽	
+189	宣言・∀	A,B\in M_2(\mathbb C);;\operatorname{tr}(AB)=\operatorname{tr}(BA)	真	
+190	宣言・∀	A\in M_2(\mathbb R);;A^{\mathsf T}=A;;A_{12}=A_{21}	真	
+191	宣言・∀	A\in M_2(\mathbb R);;A^{\mathsf T}=-A;;\operatorname{tr} A=0	真	
+192	宣言・∀	A\in M_2(\mathbb R);;A^{\mathsf T}=-A;;\det A=0	偽	
+193	宣言・∀	Q\in M_2(\mathbb R);;Q^{\mathsf T}Q=I;;(\det Q)^2=1	真	
+194	宣言・∀	Q\in M_2(\mathbb R);;Q^{\mathsf T}Q=I;;\det Q=1	偽	
+195	宣言・∀	A,B\in M_2(\mathbb R);;S=A+B;;S^{\mathsf T}=A^{\mathsf T}+B^{\mathsf T}	真	
+196	宣言・∀	A,B\in M_2(\mathbb R);;S=A+B;;S^2=A^2+B^2	偽	
+197	宣言・∀	A,B\in M_2(\mathbb R);;M=\begin{pmatrix}A&B\\O&I\end{pmatrix};;\det M=\det A	真	
+198	宣言・∀	A,B\in M_2(\mathbb R);;M=\begin{pmatrix}A&B\\O&I\end{pmatrix};;\det M=\det B	偽	
+199	宣言・∀	P\in\mathbb R^{2\times3};;\det(PP^{\mathsf T})\ge0	真	
+200	宣言・∀	P\in\mathbb R^{2\times3};;\det(P^{\mathsf T}P)=0	真	
+201	宣言・∀	P\in\mathbb R^{2\times3};;\det(PP^{\mathsf T})=0	偽	
+202	宣言・∀	X\in M_{2,3}(\mathbb R),Y\in M_{3,2}(\mathbb R);;\det\begin{pmatrix}I&X\\Y&I\end{pmatrix}=\det(I-YX)	真	
+203	宣言・∀	X\in M_{2,3}(\mathbb R),Y\in M_{3,2}(\mathbb R);;\det(I-XY)=\det(I-YX)	真	
+204	宣言・∀	X\in M_{2,3}(\mathbb R),Y\in M_{3,2}(\mathbb R);;\det\begin{pmatrix}I&X\\Y&I\end{pmatrix}=\det(I+YX)	偽	
+205	宣言・∀	A,B,C,D\in M_2(\mathbb R);;\det A\ne0\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)	真	
+206	宣言・∀	A,B,C,D\in M_2(\mathbb R);;\begin{pmatrix}A&B\\O&D\end{pmatrix}^2=\begin{pmatrix}A^2&AB+BD\\O&D^2\end{pmatrix}	真	
+207	宣言・∀	A,B,C,D\in M_2(\mathbb R);;\begin{pmatrix}A&B\\O&D\end{pmatrix}^2=\begin{pmatrix}A^2&BD+B\\O&D^2\end{pmatrix}	偽	
+208	宣言・∀	A\in M_2(\mathbb R);;A\otimes I=\begin{pmatrix}A_{11}I&A_{12}I\\A_{21}I&A_{22}I\end{pmatrix}	真	
+209	宣言・∀	\forall  A\in M_2(\mathbb R)\ \operatorname{rank}\begin{pmatrix}A&O\\O&O\end{pmatrix}=\operatorname{rank} A	真	
+210	宣言・∀	\forall  A\in M_2(\mathbb R)\ \operatorname{tr}\begin{pmatrix}A&O\\O&I_3\end{pmatrix}=\operatorname{tr} A+3	真	
+211	宣言・∀	\forall  A\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&I\end{pmatrix}	真	
+212	宣言・∀	\forall  A\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A&O\\O&I\end{pmatrix}	偽	
+213	宣言・∀	\forall  A\in M_2(\mathbb R)\ \det\begin{pmatrix}A&O\\O&I\end{pmatrix}=\det A	真	
+214	宣言・∀	\forall  A\in M_2(\mathbb R)\ \det\begin{pmatrix}A&O\\O&I\end{pmatrix}=\det A+1	偽	
+215	宣言・∀	\forall  A\in M_2(\mathbb R)\ \operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr} A	偽	
+216	宣言・∀	\forall  n\in\mathbb N\ \det\begin{pmatrix}2I_n&I_n\\I_n&2I_n\end{pmatrix}=3^n	真	
+217	宣言・∀	\forall  n\in\mathbb N\ \det\begin{pmatrix}2I_n&I_n\\I_n&2I_n\end{pmatrix}=3	偽	
+218	宣言・∀	\exists n\in\mathbb N\ \det\begin{pmatrix}2I_n&I_n\\I_n&2I_n\end{pmatrix}=3	真	
+219	宣言・∀	\exists n\in\mathbb N\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=0	偽	
+220	宣言・∀	\exists n\in\mathbb N\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=3	偽	
+221	宣言・∀	\exists n\in\mathbb N\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=4	真	
+222	宣言・∀	\forall  n\in\{1,2,3\}\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=2n	真	
+223	宣言・∀	\forall  n\in\{1,2,3\}\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=2	偽	
+224	宣言・∀	\forall  n\ge2\ \operatorname{rank}\begin{pmatrix}I_n&I_n\\I_n&I_n\end{pmatrix}=n	真	
+225	宣言・∀	\forall  n\in\mathbb N\ \forall  m\in\mathbb N\ \operatorname{tr}\begin{pmatrix}I_n&O\\O&I_m\end{pmatrix}=n+m	真	
+226	宣言・∀	\forall  n\in\mathbb N\ \forall  m\in\mathbb N\ \det\begin{pmatrix}I_n&O\\O&-I_m\end{pmatrix}=1	偽	
+227	宣言・∀	\forall  n\in\mathbb N\ \forall  m\in\mathbb N\ \det\begin{pmatrix}I_n&O\\O&-I_m\end{pmatrix}=(-1)^m	真	
+228	宣言・∀	\forall  n\in\mathbb N\ I_n^2=I_n	真	
+229	宣言・∀	\forall  n\in\mathbb N\ \operatorname{tr} I_n=n	真	
+230	宣言・∀	\forall  n\in\mathbb N\ \operatorname{tr} I_n=2	偽	
+231	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall  i,j\in\{1,2\}\ (A^{\mathsf T})_{ij}=A_{ji}	真	
+232	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall  i,j\in\{1,2\}\ A_{ij}=A_{ji}	偽	
+233	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists i\in\{1,2\}\ \exists j\in\{1,2\}\ A_{ij}=3	真	
+234	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists i\in\{1,2\}\ \exists j\in\{1,2\}\ A_{ij}=7	偽	
+235	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i\in\{3,4\}\ M_{ii}=1	真	
+236	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i\in\{2,3,4\}\ M_{ii}=1	偽	
+237	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\left(\begin{cases}A_{ij}&i\le2,j\le2\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le3};;\det M=0	真	
+238	宣言・∀	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\left(\begin{cases}A_{ij}&i\le2,j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le5};;\det M=-2	真	
+239	文字・累乗・含意	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\forall \lambda\in\mathbb R\ \det(\lambda I-\begin{pmatrix}T&O\\O&T\end{pmatrix})=(\det(\lambda I-T))^2	真	
+240	文字・累乗・含意	T=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\forall \lambda\in\mathbb R\ \det(\lambda I-\begin{pmatrix}T&O\\O&T\end{pmatrix})=\det(\lambda I-T)	偽	
+241	文字・累乗・含意	T=\begin{pmatrix}2&1\\4&3\end{pmatrix};;\det(\lambda I-T)=\lambda^2-5\lambda+2	真	
+242	文字・累乗・含意	T=\begin{pmatrix}2&1\\4&3\end{pmatrix};;p(\lambda)=\det(\lambda I-T);;p(0)=2	真	
+243	文字・累乗・含意	\forall  c\in\mathbb R\ \begin{pmatrix}cI&O\\O&cI\end{pmatrix}=c\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+244	文字・累乗・含意	\forall  c\in\mathbb R\ \begin{pmatrix}cI&O\\O&cI\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	偽	
+245	文字・累乗・含意	\forall  c\in\mathbb R\ \det\begin{pmatrix}cI_2&O\\O&I\end{pmatrix}=c^2	真	
+246	文字・累乗・含意	A\in M_2(\mathbb R);;\forall  c\in\mathbb R\ c\begin{pmatrix}A&O\\O&A\end{pmatrix}=\begin{pmatrix}cA&O\\O&cA\end{pmatrix}	真	
+247	文字・累乗・含意	A\in M_2(\mathbb R);;\forall  x\in\mathbb R^2\ \begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}x\\x\end{pmatrix}=\begin{pmatrix}Ax\\x\end{pmatrix}	真	
+248	文字・累乗・含意	A\in M_2(\mathbb R);;\forall  x\in\mathbb R^2\ \begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}x\\x\end{pmatrix}=\begin{pmatrix}x\\Ax\end{pmatrix}	偽	
+249	文字・累乗・含意	A\in M_2(\mathbb R);;x\in\mathbb R^2;;\begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}x\\x\end{pmatrix}=\begin{pmatrix}Ax\\x\end{pmatrix}	真	
+250	文字・累乗・含意	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall  x\in\mathbb R^2\ \begin{pmatrix}A&A\end{pmatrix}\begin{pmatrix}x\\x\end{pmatrix}=2Ax	真	
+251	文字・累乗・含意	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall  x\in\mathbb R^2\ \begin{pmatrix}A&A\end{pmatrix}\begin{pmatrix}x\\x\end{pmatrix}=Ax	偽	
+252	文字・累乗・含意	\begin{pmatrix}I&I\\O&I\end{pmatrix}^n=\begin{pmatrix}I&nI\\O&I\end{pmatrix}	真	
+253	文字・累乗・含意	\begin{pmatrix}I&I\\O&I\end{pmatrix}^n=\begin{pmatrix}I&2nI\\O&I\end{pmatrix}	偽	
+254	文字・累乗・含意	J=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\forall  k\in\mathbb N\ J^k=\begin{pmatrix}1&k\\0&1\end{pmatrix}	真	
+255	文字・累乗・含意	J=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\forall  k\in\mathbb N\ J^k=\begin{pmatrix}1&2k\\0&1\end{pmatrix}	偽	
+256	文字・累乗・含意	\begin{pmatrix}1&1\\0&1\end{pmatrix}^n=\begin{pmatrix}1&n\\0&1\end{pmatrix}	真	
+257	文字・累乗・含意	\begin{pmatrix}1&1\\0&1\end{pmatrix}^n=\begin{pmatrix}1&n+1\\0&1\end{pmatrix}	偽	
+258	文字・累乗・含意	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;\forall  n\in\mathbb N\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^n=\begin{pmatrix}A^n&O\\O&I\end{pmatrix}	真	
+259	文字・累乗・含意	\forall  m\ge1\ \begin{pmatrix}2I&O\\O&I\end{pmatrix}^m=\begin{pmatrix}2^mI&O\\O&I\end{pmatrix}	真	
+260	文字・累乗・含意	\forall  m\ge1\ \begin{pmatrix}2I&O\\O&I\end{pmatrix}^m=\begin{pmatrix}2mI&O\\O&I\end{pmatrix}	偽	
+261	文字・累乗・含意	\forall  k\in\mathbb N\ \begin{pmatrix}O&I\\I&O\end{pmatrix}^{2k}=I	真	
+262	文字・累乗・含意	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall  k\in\mathbb N\ \begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}	真	
+263	文字・累乗・含意	A,B\in M_3(\mathbb R);;\operatorname{tr}\begin{pmatrix}A&O\\O&B\end{pmatrix}=\operatorname{tr} A+\operatorname{tr} B	真	
+264	文字・累乗・含意	A,B\in M_3(\mathbb R);;\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&O\\O&B^{\mathsf T}\end{pmatrix}	真	
+265	文字・累乗・含意	A,B\in M_3(\mathbb R);;\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&O\\O&B\end{pmatrix}	偽	
+266	文字・累乗・含意	A\in M_3(\mathbb R);;\det\begin{pmatrix}A&O\\O&I_2\end{pmatrix}=\det A	真	
+267	文字・累乗・含意	A\in M_3(\mathbb R),B\in M_2(\mathbb R);;\det\begin{pmatrix}A&O\\O&B\end{pmatrix}=\det A\det B	真	
+268	文字・累乗・含意	A\in M_3(\mathbb R),B\in M_2(\mathbb R);;\det\begin{pmatrix}A&O\\O&B\end{pmatrix}=\det A+\det B	偽	
+269	文字・累乗・含意	A\in M_3(\mathbb R),B\in M_2(\mathbb R);;\det(A\otimes B)=(\det A)^2(\det B)^3	真	
+270	文字・累乗・含意	A\in M_3(\mathbb R),B\in M_2(\mathbb R);;\operatorname{tr}(A\otimes I+I\otimes B)=2\operatorname{tr} A+3\operatorname{tr} B	真	
+271	文字・累乗・含意	A\in M_3(\mathbb R),B\in M_2(\mathbb R);;\operatorname{tr}(A\otimes I+I\otimes B)=3\operatorname{tr} A+2\operatorname{tr} B	偽	
+272	文字・累乗・含意	A,B\in M_2(\mathbb R);;\det\begin{pmatrix}A&I\\I&B\end{pmatrix}=\det(AB-I)	真	
+273	文字・累乗・含意	A,B\in M_2(\mathbb R);;\det\begin{pmatrix}A&I\\I&B\end{pmatrix}=\det(AB+I)	偽	
+274	文字・累乗・含意	A,B\in M_2(\mathbb R);;A_{12}=0\land B_{12}=0\Rightarrow(AB)_{12}=0	真	
+275	文字・累乗・含意	A,B\in M_2(\mathbb R);;A_{12}=0\land B_{12}=0\Rightarrow(AB)_{21}=0	偽	
+276	文字・累乗・含意	A\in M_2(\mathbb R);;\det A=A_{11}A_{22}-A_{12}A_{21}	真	
+277	文字・累乗・含意	A\in M_2(\mathbb R);;\det A=A_{11}A_{22}+A_{12}A_{21}	偽	
+278	文字・累乗・含意	A\in M_2(\mathbb R);;A^2-(\operatorname{tr} A)A+(\det A)I=O	真	
+279	文字・累乗・含意	A\in M_2(\mathbb R);;A^2+(\operatorname{tr} A)A+(\det A)I=O	偽	
+280	文字・累乗・含意	\forall  A\in M_2(\mathbb R)\ (A^2=O\Rightarrow\begin{pmatrix}I&A\\A&I\end{pmatrix}^{-1}=\begin{pmatrix}I&-A\\-A&I\end{pmatrix})	真	
+281	文字・累乗・含意	\forall  A\in M_2(\mathbb R)\ \exists B\in M_2(\mathbb R)\ \begin{pmatrix}I&A\\O&I\end{pmatrix}\begin{pmatrix}I&B\\O&I\end{pmatrix}=I	真	
+282	文字・累乗・含意	\forall  A\in M_2(\mathbb R)\ \exists B\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}B&O\\O&I\end{pmatrix}=I	偽	
+283	文字・累乗・含意	\exists A\in M_2(\mathbb R)\ \begin{pmatrix}A&I\\O&A\end{pmatrix}^2=O	真	
+284	文字・累乗・含意	\exists A\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^2=I	真	
+285	文字・累乗・含意	\exists A\in M_2(\mathbb R)\ \det A=0\land\det\begin{pmatrix}A&I\\I&O\end{pmatrix}=1	真	
+286	文字・累乗・含意	\exists A,B,C,D\in M_2(\mathbb R)\ \det\begin{pmatrix}A&B\\C&D\end{pmatrix}\ne\det A\det D-\det B\det C	真	
+287	文字・累乗・含意	S=\begin{pmatrix}1&2\\2&1\end{pmatrix};;x=\begin{pmatrix}1\\1\end{pmatrix};;y=\begin{pmatrix}1\\-1\end{pmatrix};;(S\otimes I+I\otimes S)(x\otimes y)=2(x\otimes y)	真	
+288	文字・累乗・含意	\forall \lambda,\mu\in\mathbb R\ \forall  A,B\in M_2(\mathbb R)\ \operatorname{tr}(\lambda A\otimes I+\mu I\otimes B)=2\lambda\operatorname{tr} A+2\mu\operatorname{tr} B	真	
+289	文字・累乗・含意	A\in M_2(\mathbb R);;\operatorname{rank}\begin{pmatrix}A&O\\O&A\end{pmatrix}=2\operatorname{rank}A	真	
+290	文字・累乗・含意	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&O\\O&A\end{pmatrix}=2\operatorname{rank} A	真	
+291	区切り・消去・成分	\begin{pmatrix}I_1&O\\O&I_2\end{pmatrix}=I_3	真	
+292	区切り・消去・成分	\begin{pmatrix}I_1&O\\O&I_2\end{pmatrix}=2I_3	偽	
+293	区切り・消去・成分	P=\begin{pmatrix}1\\2\end{pmatrix};;Q=\begin{pmatrix}3&0&1\\1&1&1\end{pmatrix};;R=\begin{pmatrix}1&0\\2&1\end{pmatrix};;S=\begin{pmatrix}1&1\\0&4\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}=\begin{pmatrix}1&2&3&0&1\\0&0&0&0&0\end{pmatrix}\begin{pmatrix}0&0\\0&0\\0&0\\0&0\\0&0\end{pmatrix}+\begin{pmatrix}7&7\\5&6\end{pmatrix}	真	
+294	区切り・消去・成分	A,B\in M_{2,3}(\mathbb R),C\in M_{3,2}(\mathbb R);;\begin{pmatrix}A&B\end{pmatrix}\begin{pmatrix}C\\C\end{pmatrix}=AC+BC	真	
+295	区切り・消去・成分	A,B\in M_{2,3}(\mathbb R),C\in M_{3,2}(\mathbb R);;\begin{pmatrix}A&B\end{pmatrix}\begin{pmatrix}C\\C\end{pmatrix}=AC-BC	偽	
+296	区切り・消去・成分	A,B,C,D\in M_2(\mathbb R);;\det A\ne0\Rightarrow\begin{pmatrix}I&O\\-CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}A&B\\O&D-CA^{-1}B\end{pmatrix}	真	
+297	区切り・消去・成分	A,B,C,D\in M_2(\mathbb R);;\det A\ne0\Rightarrow\begin{pmatrix}I&O\\-CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}A&B\\O&D-BA^{-1}C\end{pmatrix}	偽	
+298	区切り・消去・成分	A,B,C,D\in M_2(\mathbb R);;\det D\ne0\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det D\det(A-BD^{-1}C)	真	
+299	区切り・消去・成分	A,B,C,D\in M_2(\mathbb R);;\det D\ne0\Rightarrow\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det D\det(A-CD^{-1}B)	偽	
+300	区切り・消去・成分	A,D\in M_2(\mathbb R);;\det A\ne0\land\det D\ne0\Rightarrow\begin{pmatrix}A&O\\O&D\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&O\\O&D^{-1}\end{pmatrix}	真	
+301	区切り・消去・成分	A,B,C,D\in M_2(\mathbb R);;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det D-\det B\det C	偽	
+302	区切り・消去・成分	A,B,D\in M_2(\mathbb R);;\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=\det A\det D	真	
+303	区切り・消去・成分	A,B,C\in M_2(\mathbb R);;\det\begin{pmatrix}A&B\\C&O\end{pmatrix}=\det B\det C	真	
+304	区切り・消去・成分	A,B,C\in M_2(\mathbb R);;\det\begin{pmatrix}A&B\\C&O\end{pmatrix}=-\det B\det C	偽	
+305	区切り・消去・成分	\forall  A,D\in M_2(\mathbb R)\ (\det\begin{pmatrix}A&I\\I&D\end{pmatrix}\ne0\Rightarrow\det A\ne0)	偽	
+306	区切り・消去・成分	\exists A,D\in M_2(\mathbb R)\ (\det A=0\land\det\begin{pmatrix}A&I\\I&D\end{pmatrix}\ne0)	真	
+307	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=A\otimes I_2+I_2\otimes A;;\operatorname{tr} K=\sum_{i=1}^{2}\sum_{j=1}^{2}(A_{ii}+A_{jj})	真	
+308	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=A\otimes I_2+I_2\otimes A;;\operatorname{tr} K=\sum_{i=1}^{2}(A_{ii}+A_{ii})	偽	
+309	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_3\end{pmatrix};;\operatorname{tr} M=\sum_{i=1}^{5}M_{ii}	真	
+310	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_3\end{pmatrix};;\operatorname{tr} M=\sum_{i=1}^{4}M_{ii}	偽	
+311	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i,j\in\{1,2\}\ M_{i+2,j}=0	真	
+312	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i,j\in\{1,2\}\ M_{i+2,j+2}=0	偽	
+313	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i,j\in\{1,2\}\ M_{i+2,j+2}=\delta_{ij}	真	
+314	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix};;\forall  i,j\in\{1,2,3,4\}\ M_{ij}=\begin{cases}A_{ij}&i\le2\land j\le2\\1&i=j\\0&\text{otherwise}\end{cases}	真	
+315	区切り・消去・成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;\forall  x\in\mathbb R^2\ \forall  y\in\mathbb R\ M\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}Ax\\y\end{pmatrix}	真	
+316	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le3};;\det T=4	真	
+317	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4};;B=\begin{pmatrix}2&-1\\-1&2\end{pmatrix};;C=\begin{pmatrix}0&0\\-1&0\end{pmatrix};;T=\begin{pmatrix}B&C\\C^{\mathsf T}&B\end{pmatrix}	真	
+318	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4};;B=\begin{pmatrix}2&-1\\-1&2\end{pmatrix};;T=\begin{pmatrix}B&O\\O&B\end{pmatrix}	偽	
+319	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&5\end{pmatrix}	真	
+320	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&6\end{pmatrix}	偽	

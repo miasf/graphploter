@@ -2392,6 +2392,13 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
         $J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ の $J^2=-I$ のように「同じ番号の区切りは同じ大きさ」と補って答えたときは、そう書く。図・値で一番小さい大きさに補ったときも書く
       - $I_n$ の n が値の無い文字なら、どの n でも言えるか: $\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\operatorname{tr}\begin{pmatrix}I_n&O\\O&2I_n\end{pmatrix}$（$3n$）
       - $A\otimes I+I\otimes B$（クロネッカー和）・$(A\otimes I)(I\otimes B)$ の $I$ は、同じ位置に並ぶ行列と同じ大きさ（`core/src/expand/kron_sizes.rs`）。固有値は和
+      - ∀・∃ の中のブロック行列（`core/src/views/block_quantified.rs`）: $\forall A\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&I\end{pmatrix}$（どの大きさの $I$ でも）・
+        $\forall n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\exists n\in\mathbb N\ (\dots)$。大きさで答えが変わる $\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$ は、変わる例を言う
+      - 回数が文字の累乗 $\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}$（帰納法で。頭の $\forall k\in\mathbb N$ は、あってもなくてもよい。`core/src/views/block_powers.rs`）
+      - 成分の式で書いたブロック行列 $\left(\begin{cases}A_{ij}&i\le2,\ j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}$: 当てはまらない場合の $A_{13}$ は読まない（`core/src/textbook/settled_cases.rs`）
+    - 決めていない行列の宣言 $A,B\in M_2(\mathbb R)$・$P\in\mathbb R^{2\times3}$（`core/src/matrix_letters.rs`）: A・B の入ったほかの等式・含意は「どの A・B でも」の文として、真か、反例の行列を言う
+      （$AB=BA$ は偽、$\operatorname{tr}(AB)=\operatorname{tr}(BA)$ は真）。$S=A+B$ のように宣言した行列で決めた名前も使える。
+      $A^{\mathsf T}=A$・$Q^{\mathsf T}Q=I$・$A^2=I$ の行があれば、その条件の下で。成分が複素数・有理数・整数の宣言は、行列の式の等式 1 つだけ
     - もう決めた行列の名前が左の行 $A=LU$・$A=PDP^{-1}$・$A=Q\Lambda Q^{\mathsf T}$・$A_{12}=2$ は、定義のやり直しでなく等式として真偽を言う。新しく打った行だけで、前に保存した行は 2 つ目の定義のまま。
       まだ決めていない名前のある $A=LU$ は、今までどおり分解
     - 図に描けない大きさの行列だけの行（$A\otimes B$・$\operatorname{vec}(A)$）は、大きさと、厳密値の欄に成分の表

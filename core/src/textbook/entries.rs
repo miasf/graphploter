@@ -712,6 +712,7 @@ impl Line<'_> {
             let mut row = Vec::with_capacity(n);
             for c in 0..n as i64 {
                 let at = placed(&body, &[(i, (a + r).to_string()), (j, (b + c).to_string())]).ok_or("成分の式を読めません")?;
+                let at = super::settled_cases::settled(&at);
                 let text = self.emit(&at, depth + 1)?.trim().to_string();
                 row.push(integer(&text).map_or(text, |v| v.to_string()));
             }

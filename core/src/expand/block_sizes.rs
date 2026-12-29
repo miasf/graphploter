@@ -53,6 +53,12 @@ impl System {
         self.least[self.root(k)]
     }
 
+    /// 未知数 k を、n 以上に
+    pub(crate) fn raise(&mut self, k: usize, n: usize) {
+        let k = self.root(k);
+        self.least[k] = self.least[k].max(n);
+    }
+
     fn refuse<T>(&mut self, why: String) -> Option<T> {
         self.clash.get_or_insert(why);
         None
@@ -158,7 +164,8 @@ impl System {
                     }
                     if q.is_empty() {
                         moved |= self.share(&p, y, x)?;
-                    } else if x == y && p.len() == 1 && q.len() == 1 {
+                    } else if x == y && p.len() == q.len() && p.iter().all(|r| *r == p[0]) && q.iter().all(|r| *r == q[0]) {
+                        // a ＋ a ＝ b ＋ b なら a ＝ b
                         self.same(p[0], q[0])?;
                         moved = true;
                     } else if p.len() == 1 && q.len() == 1 {
@@ -321,6 +328,11 @@ mod tests {
         let (n, two, a) = (s.fresh(Some(5), 1), s.fresh(Some(2), 1), s.fresh(None, 1));
         s.sums.push((n, vec![two, a]));
         assert_eq!(s.strong().and_then(|()| s.size(a)), Some(3));
+        // a + a = b + b から a = b
+        let mut s = System::default();
+        let (n, a, b) = (s.fresh(None, 1), s.fresh(None, 1), s.fresh(None, 1));
+        s.sums.extend([(n, vec![a, a]), (n, vec![b, b])]);
+        assert!(s.strong().is_some() && s.root(a) == s.root(b) && s.size(a).is_none());
         // a + 2 = 2 + b から a = b。大きさは決まらない
         let mut s = System::default();
         let v: Vec<usize> = (0..3).map(|_| s.fresh(None, 1)).collect();
