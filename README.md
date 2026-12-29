@@ -2327,6 +2327,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\int(x\,dx)+y\,dy$ と中身を括弧でくくっても $\int(x\,dx+y\,dy)$ と同じ。$\left(\int x\,dx\right)+y\,dy$ と積分ごとくくれば、関数と 1 次形式の和なので断る
   - 初等関数で書けないものは、$\int e^{-x^2}dx=\frac{\sqrt\pi}2\operatorname{erf}x+C$、$\int\sin(x^2)\,dx$ はフレネル積分で、ほかは数値で積み上げた曲線の族（近似と書く）。
     見つけた式が定義域の途中で切れるとき（$\int\frac{dx}{2+\cos x}$ の $\arctan\left(\frac{1}{\sqrt3}\tan\frac x2\right)$）は、値と図には定積分を使う（$F(2\pi)-F(0)=\frac{2\pi}{\sqrt3}$）
+  - 中身が跳ぶ関数（$\int\lfloor x\rfloor dx$・$\int\operatorname{sign}x\,dx$）は、跳ぶ点をまたぐ原始関数が無いことを書き、積み上げた曲線を描く。
+    定義域の外の値（$F(x)=\int\ln x\,dx$ の $F(-1)$）は「値がありません」。スライダーの文字 $a$ のある $\int x^a\,dx$ は、$a=-1$ なら $\ln\lvert x\rvert+C$ と、今の値で原始関数を選ぶ
   - `y=\int x\,dx` は、$C=0$ の 1 つのグラフ
 - **$d$ の無い積分** $\int_Mf$（`core/src/forms/volume.rs`）: $f$ は 0 次形式なので、範囲の次元に合わせて標準のもの $\mathrm{vol}_M$ を補う（$\int_Mf:=\int_Mf\,\mathrm{vol}_M$）。何を補ったかを行の下に書く
   - 点の集まり（0 次元）は 1 = 値の和: $\int_{\{3\}}x^2=9$・$\int_{\{1,2,3\}}x=6$・$\int_{\mathbb N}\frac1{2^n}=1$・$\int_{\{(1,2),(3,4)\}}xy=14$。`dx` を**書いた** $\int_{\{1,2,3\}}x\,dx$ は、点の長さが 0 なので 0。
