@@ -13,6 +13,7 @@
   import ChoiceBar from './ChoiceBar.svelte'
   import Scripts from '../Scripts.svelte'
   import { definedElsewhere, isRuleAction } from './choiceRule'
+  import { inPathTable } from './approachPaths'
   import { isExpansionToggle } from './histories'
   import { isGermAction } from './germRow.ts'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
@@ -93,7 +94,7 @@
 {/if}
 {#if scene || (zoom && !item.param && !item.error)}
   {#if scene && !item.error}
-    {#each scene.notes as note, n (n)}
+    {#each scene.notes.filter((n) => !(item.multiLimit && inPathTable(n))) as note, n (n)}
       {@const parts = pieces(note)}
       {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : mixRow ? mixNoteGhost(note) : undefined}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->

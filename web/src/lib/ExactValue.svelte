@@ -13,6 +13,7 @@
   import type { ExactState } from './types'
   import { shortened } from './longLatex'
   import { formatApprox, sameDigits } from './valueText'
+  import { keptLook } from './rowLooks.svelte'
   import LogicPanel from './LogicPanel.svelte'
   import MultiOutputPanel from './MultiOutputPanel.svelte'
   import FsmPanel from './FsmPanel.svelte'
@@ -22,7 +23,7 @@
   const drawnMarkup = $derived(drawn.length > 0 ? convertLatexToMarkup(drawn.join(',\\ ')) : '')
 
   /** 近似値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁 */
-  let level = $state(0)
+  const level = keptLook('exact.digits', 0)
   /** 厳密値の LaTeX を、MathLive の静的な表示（入力欄ではない）にする */
   const long = $derived(exact.kind === 'found' || exact.kind === 'guess' ? shortened(exact.latex) : null)
   const markup = $derived(exact.kind === 'found' || exact.kind === 'guess' ? convertLatexToMarkup(long?.latex ?? exact.latex) : '')
@@ -33,8 +34,8 @@
     if (!Number.isFinite(re)) return ''
     // 厳密値が整数・小数そのもので、近似値と同じ文字なら 1 回だけ出す（「= 3 ≈ 3」にしない）
     if (exact.kind === 'found' && sameDigits(exact.latex, formatApprox(re, im, 10))) return ''
-    if (level === 2 && exact.digits) return exact.digits
-    return formatApprox(re, im, level === 1 ? 17 : 10)
+    if (level.value === 2 && exact.digits) return exact.digits
+    return formatApprox(re, im, level.value === 1 ? 17 : 10)
   })
   /** 極形式の表示（無ければ空） */
   const polarMarkup = $derived(exact.kind === 'found' && exact.polar ? convertLatexToMarkup(exact.polar) : '')
@@ -62,7 +63,7 @@
       .filter((p) => p.s !== '')
   }
   /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
-  let logicOpen = $state(false)
+  const logicOpen = keptLook('exact.more', false)
   const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
   const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
   const fsm = $derived(exact.kind === 'found' ? exact.fsm : undefined)
@@ -90,7 +91,7 @@
   }
   function cycle() {
     const max = (exact.kind === 'found' || exact.kind === 'guess') && exact.digits ? 2 : 1
-    level = level >= max ? 0 : level + 1
+    level.value = level.value >= max ? 0 : level.value + 1
   }
 </script>
 
@@ -115,8 +116,8 @@
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
     {#if logic || multi || fsm}
-      <button type="button" class="add-row" aria-expanded={logicOpen} onclick={() => (logicOpen = !logicOpen)}>
-        {logicOpen ? '閉じる' : fsm ? '詳しく（状態遷移表・状態図・設計）' : '詳しく（標準形・真理値表）'}
+      <button type="button" class="add-row" aria-expanded={logicOpen.value} onclick={() => (logicOpen.value = !logicOpen.value)}>
+        {logicOpen.value ? '閉じる' : fsm ? '詳しく（状態遷移表・状態図・設計）' : '詳しく（標準形・真理値表）'}
       </button>
     {/if}
   </div>
@@ -127,11 +128,11 @@
   {#if drawnMarkup}
     <p class="exact drawn" aria-live="polite">厳密解 <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密解 ${drawn.join(', ')}`}>{@html drawnMarkup}</span> で描いています</p>
   {/if}
-  {#if logic && logicOpen}
+  {#if logic && logicOpen.value}
     <LogicPanel report={logic} {onAddRow} />
-  {:else if multi && logicOpen}
+  {:else if multi && logicOpen.value}
     <MultiOutputPanel report={multi} />
-  {:else if fsm && logicOpen}
+  {:else if fsm && logicOpen.value}
     <FsmPanel report={fsm} />
   {/if}
 {:else if exact.kind === 'notExist'}

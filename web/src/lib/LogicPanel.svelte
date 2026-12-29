@@ -4,18 +4,19 @@
   // 記法（論理記号 ∧∨¬ と、回路の記法 + ・上線）を切り替えられる（D2。最初は行の記法）
   import { convertLatexToMarkup } from 'mathlive'
   import type { LogicReport } from './types'
+  import { keptLook } from './rowLooks.svelte'
   import KarnaughMap from './KarnaughMap.svelte'
   import CircuitDiagram from './CircuitDiagram.svelte'
   import { toDiagram, twoLevel, verilogAssign, type TwoLevel } from './circuit'
 
   let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
 
-  let tab = $state<'forms' | 'props' | 'kmap' | 'circuit' | 'table'>('forms')
+  const tab = keptLook<'forms' | 'props' | 'kmap' | 'circuit' | 'table'>('logic.tab', 'forms')
   /** 回路図の種類（BL5） */
-  let kind = $state<TwoLevel>('and-or')
+  const kind = keptLook<TwoLevel>('logic.kind', 'and-or')
   let copied = $state(false)
   const plainNames = $derived(report.table.vars.map((v) => v.replace(/\\([A-Za-z]+)/g, '$1').replace(/[_{}]/g, '')))
-  const net = $derived(twoLevel(report.table.vars.length, kind, report.groups, report.zeros))
+  const net = $derived(twoLevel(report.table.vars.length, kind.value, report.groups, report.zeros))
   const verilog = $derived(verilogAssign(report.name ?? 'F', report.table.vars, report.groups))
   /** 組の対の説明（どの変数が変わるとき） */
   function pairText([a, b]: [number, number]): string {
@@ -33,11 +34,8 @@
     }
   }
   /** 回路の記法で見せるか（最初は行の記法） */
-  let circuit = $state(false)
-  let notationTouched = $state(false)
-  $effect(() => {
-    if (!notationTouched) circuit = report.circuit
-  })
+  const notation = keptLook<boolean | undefined>('logic.circuit', undefined)
+  const circuit = $derived(notation.value ?? report.circuit)
 
   const markup = (latex: string) => (latex ? convertLatexToMarkup(latex) : '')
   const headers = $derived(report.table.vars.map((v) => markup(v)))
@@ -54,27 +52,24 @@
 <div class="logic-panel">
   <div class="bar">
     <div class="tabs" role="tablist" aria-label="論理式の詳しい情報">
-      <button role="tab" class="tab" class:selected={tab === 'forms'} aria-selected={tab === 'forms'} onclick={() => (tab = 'forms')}>標準形</button>
-      <button role="tab" class="tab" class:selected={tab === 'props'} aria-selected={tab === 'props'} onclick={() => (tab = 'props')}>性質・微分</button>
-      <button role="tab" class="tab" class:selected={tab === 'kmap'} aria-selected={tab === 'kmap'} onclick={() => (tab = 'kmap')}>カルノー図</button>
-      <button role="tab" class="tab" class:selected={tab === 'circuit'} aria-selected={tab === 'circuit'} onclick={() => (tab = 'circuit')}>回路</button>
-      <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>真理値表</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'forms'} aria-selected={tab.value === 'forms'} onclick={() => (tab.value = 'forms')}>標準形</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'props'} aria-selected={tab.value === 'props'} onclick={() => (tab.value = 'props')}>性質・微分</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'kmap'} aria-selected={tab.value === 'kmap'} onclick={() => (tab.value = 'kmap')}>カルノー図</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'circuit'} aria-selected={tab.value === 'circuit'} onclick={() => (tab.value = 'circuit')}>回路</button>
+      <button role="tab" class="tab" class:selected={tab.value === 'table'} aria-selected={tab.value === 'table'} onclick={() => (tab.value = 'table')}>真理値表</button>
     </div>
-    {#if tab === 'forms' || tab === 'props' || tab === 'circuit'}
+    {#if tab.value === 'forms' || tab.value === 'props' || tab.value === 'circuit'}
       <label class="notation">
         <input
           type="checkbox"
           checked={circuit}
-          onchange={(e) => {
-            notationTouched = true
-            circuit = e.currentTarget.checked
-          }}
+          onchange={(e) => (notation.value = e.currentTarget.checked)}
         />
         回路の記法（+・上線）
       </label>
     {/if}
   </div>
-  {#if tab === 'forms'}
+  {#if tab.value === 'forms'}
     {#if report.forms.length === 0}
       <p class="muted">形の一覧を作れませんでした（時間切れ）</p>
     {:else}
@@ -96,7 +91,7 @@
         {/each}
       </dl>
     {/if}
-  {:else if tab === 'props'}
+  {:else if tab.value === 'props'}
     <ul class="props">
       {#each report.props as [name, ok, detail] (name)}
         <li>
@@ -120,9 +115,9 @@
         <dd><span class="math">{@html markup(circuit ? circ : logic)}</span></dd>
       {/each}
     </dl>
-  {:else if tab === 'circuit'}
+  {:else if tab.value === 'circuit'}
     <div class="circuit-bar">
-      <select bind:value={kind} aria-label="回路の種類">
+      <select bind:value={kind.value} aria-label="回路の種類">
         <option value="and-or">AND–OR（最小積和形）</option>
         <option value="or-and">OR–AND（最小和積形）</option>
         <option value="nand">NAND だけ（2 段）</option>
@@ -150,7 +145,7 @@
         </p>
       {/if}
     {/if}
-  {:else if tab === 'kmap'}
+  {:else if tab.value === 'kmap'}
     <KarnaughMap vars={report.table.vars} value={valueOf} groups={report.groups} zeros={report.zeros} />
   {:else}
     <div class="truth-wrap">

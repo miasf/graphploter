@@ -1,0 +1,195 @@
+//! 平面の集合の縁の印（入る縁は実線・入らない縁は破線、除いた点は ○、足した点は ●）が、点の所属の行の答えと食い違わないこと（教材の図 ef2）。
+//!
+//! 縁の上の点（有理数で書けるもの）ごとに、手で決めた「入る・入らない」を、(1) 図の印、(2) 所属の行 `点∈集合` の答え、の両方と比べる。
+//! 式は計算エンジンの文（latexToText・latexToSetText の出力）
+
+#[path = "common/sets.rs"]
+mod sets;
+use graph_core::MeshResult;
+use sets::Sets;
+
+/// 縁の上の点と、入るか
+type At = (&'static str, bool);
+
+struct Case {
+    set: &'static str,
+    defs: &'static [&'static str],
+    on: &'static [At],
+    /// ○・● の数（縁の外の点・塗りの中の点も入れて）
+    holes: usize,
+    marks: usize,
+}
+
+const fn case(set: &'static str, on: &'static [At]) -> Case {
+    Case { set, defs: &[], on, holes: 0, marks: 0 }
+}
+
+fn number(t: &str) -> f64 {
+    match t.split_once('/') {
+        Some((a, b)) => a.parse::<f64>().unwrap() / b.parse::<f64>().unwrap(),
+        None => t.parse().unwrap(),
+    }
+}
+
+fn place(t: &str) -> [f64; 2] {
+    let (a, b) = t.trim_matches(['(', ')']).split_once(',').unwrap();
+    [number(a), number(b)]
+}
+
+/// 点から折れ線（NaN の組で区切る）までの距離
+fn distance(line: &[f32], p: [f64; 2]) -> f64 {
+    let pts: Vec<[f64; 2]> = line.chunks_exact(3).map(|c| [c[0] as f64, c[1] as f64]).collect();
+    pts.windows(2)
+        .filter(|w| w.iter().flatten().all(|v| v.is_finite()))
+        .map(|w| {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
+            let q = [p[0] - w[0][0], p[1] - w[0][1]];
+            let n = d[0] * d[0] + d[1] * d[1];
+            let t = if n > 0.0 { ((q[0] * d[0] + q[1] * d[1]) / n).clamp(0.0, 1.0) } else { 0.0 };
+            (q[0] - t * d[0]).hypot(q[1] - t * d[1])
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// 図の印が言っている所属。印が無ければ None
+fn drawn(m: &(Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>), p: [f64; 2]) -> Option<bool> {
+    let dot = |list: &[f32]| list.chunks_exact(3).any(|c| (c[0] as f64 - p[0]).hypot(c[1] as f64 - p[1]) < 2e-3);
+    if dot(&m.2) {
+        return Some(false);
+    }
+    if dot(&m.3) {
+        return Some(true);
+    }
+    // 弧の折れ線は、円から少し内側を通る
+    let (s, d) = (distance(&m.0, p), distance(&m.1, p));
+    if s.min(d) > 4e-3 {
+        return None;
+    }
+    Some(s < d)
+}
+
+fn picture(mut m: MeshResult) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    (m.take_outline(), m.take_outline_dashed(), m.take_holes(), m.take_marks())
+}
+
+fn check(cases: &[Case]) {
+    let mut wrong = Vec::new();
+    for c in cases {
+        let s = c.defs.iter().fold(Sets::new(), |s, d| s.def(d));
+        if let Err(e) = s.read(c.set) {
+            wrong.push(format!("{}: 誤り {e}", c.set));
+            continue;
+        }
+        let pic = picture(s.mesh(c.set));
+        let points: Vec<&str> = c.on.iter().map(|a| a.0).collect();
+        let answers = s.inside(c.set, &points);
+        for ((at, want), answer) in c.on.iter().zip(answers) {
+            if answer != *want {
+                wrong.push(format!("{}: {at} の所属の行が {answer}", c.set));
+            }
+            let got = drawn(&pic, place(at));
+            if got != Some(*want) {
+                wrong.push(format!("{}: {at} の印が {got:?}（答えは {want}）", c.set));
+            }
+        }
+        let (h, k) = (pic.2.len() / 3, pic.3.len() / 3);
+        if (h, k) != (c.holes, c.marks) {
+            wrong.push(format!("{}: ○ {h} 個・● {k} 個（答えは {}・{}）{:?} {:?}", c.set, c.holes, c.marks, pic.2, pic.3));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn discs_and_rings() {
+    check(&[
+        case("⦃(x,y)∣x^(2)+y^(2)<1⦄", &[("(1,0)", false), ("(3/5,4/5)", false), ("(-5/13,12/13)", false)]),
+        case("⦃(x,y)∣x^(2)+y^(2)<=1⦄", &[("(1,0)", true), ("(3/5,4/5)", true), ("(-5/13,12/13)", true)]),
+        case("⦃(x,y)∣1<x^(2)+y^(2)<=4⦄", &[("(1,0)", false), ("(3/5,-4/5)", false), ("(2,0)", true), ("(6/5,8/5)", true)]),
+        case("⦃(p,q)∣1<=(p-1)^(2)+q^(2)<4⦄", &[("(2,0)", true), ("(8/5,4/5)", true), ("(3,0)", false), ("(11/5,8/5)", false)]),
+        // 楕円・双曲線の間
+        case("⦃(x,y)∣x^(2)/4+y^(2)<1⦄", &[("(2,0)", false), ("(6/5,4/5)", false)]),
+        case("⦃(x,y)∣1<=x^(2)-y^(2)<4⦄", &[("(1,0)", true), ("(5/3,-4/3)", true), ("(2,0)", false), ("(5/2,3/2)", false)]),
+    ]);
+}
+
+#[test]
+fn differences_and_unions() {
+    const AB: &[&str] = &["A=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "B=⦃(x,y)∣(x-1)^(2)+y^(2)<1⦄"];
+    // B は開いているので、A∖B の内側の縁は入る。(2,0) は A の縁の上で B の外
+    check(&[
+        Case { defs: AB, ..case("A∖B", &[("(0,0)", true), ("(1,1)", true), ("(8/5,4/5)", true), ("(2,0)", true), ("(-2,0)", true)]) },
+        // B∖A は空でないのは無い（B ⊂ A）。A∪B は A と同じ
+        Case { defs: AB, ..case("A∪B", &[("(2,0)", true), ("(0,2)", true), ("(6/5,-8/5)", true)]) },
+        // 閉じた円板を引くと、内側の縁は入らず、接する点 (2,0) も入らない
+        Case { defs: &["C=⦃(x,y)∣x^(2)+y^(2)<=4⦄", "D=⦃(x,y)∣(x-1)^(2)+y^(2)<=1⦄"], holes: 1, ..case("C∖D", &[("(0,0)", false), ("(1,1)", false), ("(2,0)", false), ("(0,2)", true)]) },
+        // 開いた円板と閉じた円板の和: 交わる 2 点は、閉じた側の縁の上なので入る
+        Case { defs: &["P=⦃(x,y)∣x^(2)+y^(2)<25/16⦄", "Q=⦃(x,y)∣(x-3/2)^(2)+y^(2)<=25/16⦄"], marks: 2, ..case("P∪Q", &[("(-5/4,0)", false), ("(11/4,0)", true), ("(3/4,1)", true), ("(3/4,-1)", true), ("(0,5/4)", false)]) },
+        // 共通部分では、同じ 2 点は開いた側の縁の上なので入らない
+        Case { defs: &["P=⦃(x,y)∣x^(2)+y^(2)<25/16⦄", "Q=⦃(x,y)∣(x-3/2)^(2)+y^(2)<=25/16⦄"], holes: 2, ..case("P∩Q", &[("(1/4,0)", true), ("(5/4,0)", false), ("(3/4,1)", false), ("(3/4,-1)", false)]) },
+        // 縁を共有する和: 重なる辺は、片方が閉じていれば中に消え、両方開いていれば切れ目（破線）
+        case("⦃(x,y)∣0<=x<1,0<=y<=1⦄∪⦃(x,y)∣1<=x<=2,0<=y<=1⦄", &[("(0,1/2)", true), ("(2,1/2)", true), ("(1,0)", true), ("(3/2,1)", true)]),
+        case("⦃(x,y)∣0<=x<1,0<=y<=1⦄∪⦃(x,y)∣1<x<=2,0<=y<=1⦄", &[("(0,1/2)", true), ("(1,1/2)", false), ("(1,1/3)", false), ("(2,1/2)", true)]).holes(2),
+    ]);
+}
+
+impl Case {
+    fn holes(mut self, n: usize) -> Case {
+        self.holes = n;
+        self
+    }
+
+    fn marks(mut self, n: usize) -> Case {
+        self.marks = n;
+        self
+    }
+}
+
+#[test]
+fn half_open_rectangles_and_corners() {
+    check(&[
+        // 右の辺は入らず、右の 2 つの角も入らない
+        case("[0,1)×[0,1]", &[("(0,1/2)", true), ("(1/2,0)", true), ("(1/2,1)", true), ("(1,1/2)", false), ("(1,0)", false), ("(1,1)", false), ("(0,0)", true)]).holes(2),
+        case("⦃(x,y)∣0<=x<1,0<=y<=1⦄", &[("(0,1/2)", true), ("(1,1/2)", false), ("(1,0)", false), ("(1,1)", false), ("(0,1)", true)]).holes(2),
+        // 向かい合う辺が開いている・となり合う辺が開いている
+        case("(-1,1)×[0,2]", &[("(-1,1)", false), ("(1,1)", false), ("(0,0)", true), ("(0,2)", true), ("(1,2)", false)]).holes(4),
+        case("[0,2)×(0,1]", &[("(0,1/2)", true), ("(1,0)", false), ("(2,1/2)", false), ("(1,1)", true), ("(0,0)", false), ("(2,1)", false), ("(0,1)", true)]).holes(2),
+        case("(0,1)×(0,1)", &[("(0,1/2)", false), ("(1,1/2)", false), ("(0,0)", false), ("(1/2,1)", false)]),
+        // 角だけ除いた三角形
+        case("⦃(x,y)∣x>=0,y>=0,x+y<=1⦄∖⦃(0,0),(1,0),(0,1)⦄", &[("(0,0)", false), ("(1,0)", false), ("(0,1)", false), ("(1/2,1/2)", true), ("(1/3,0)", true)]).holes(3),
+        case("⦃(x,y)∣x>=0,y>=0,x+y<2⦄", &[("(0,0)", true), ("(1,1)", false), ("(2,0)", false), ("(0,2)", false), ("(0,1)", true)]).holes(2),
+        // 辺の途中・中の 1 点を除く
+        case("⦃(x,y)∣0<=x<=2,0<=y<=1⦄∖⦃(1,0),(1,1/2)⦄", &[("(1,0)", false), ("(1,1/2)", false), ("(1/2,0)", true)]).holes(2),
+        // 名前の違う変数・傾いた正方形
+        case("⦃(s,t)∣abs(s)+abs(t)<1⦄", &[("(1/2,1/2)", false), ("(1,0)", false), ("(-1/3,2/3)", false)]),
+    ]);
+}
+
+#[test]
+fn points_added_and_removed() {
+    check(&[
+        case("⦃(x,y)∣x^(2)+y^(2)<1⦄∪⦃(1,0)⦄", &[("(1,0)", true), ("(3/5,4/5)", false), ("(-1,0)", false)]).marks(1),
+        case("⦃(x,y)∣x^(2)+y^(2)<=1⦄∖⦃(3/5,4/5)⦄", &[("(3/5,4/5)", false), ("(1,0)", true)]).holes(1),
+        case("⦃(x,y)∣x^(2)+y^(2)<=4⦄∖⦃(1,1)⦄", &[("(1,1)", false), ("(2,0)", true)]).holes(1),
+        case("⦃(x,y)∣x^(2)+y^(2)<=4,(x,y)≠(0,0)⦄", &[("(0,0)", false), ("(0,2)", true)]).holes(1),
+        case("⦃(x,y)∣0<x^(2)+y^(2)<1⦄", &[("(0,0)", false), ("(4/5,3/5)", false)]).holes(1),
+    ]);
+}
+
+#[test]
+fn projections_and_images() {
+    check(&[
+        // 空間の球の射影: 開いた球は開いた円板、閉じた球は閉じた円板
+        case("⦃(x,y)∣@exists(z) x^(2)+y^(2)+z^(2)<1⦄", &[("(1,0)", false), ("(3/5,4/5)", false)]),
+        case("⦃(x,y)∣@exists(z) x^(2)+y^(2)+z^(2)<=1⦄", &[("(1,0)", true), ("(3/5,4/5)", true)]),
+        // 高さが 1 に届かない錐: 縁は入らない。届けば入る
+        case("⦃(x,y)∣@exists(z∈[0,1)) x^(2)+y^(2)<=z⦄", &[("(1,0)", false), ("(3/5,4/5)", false)]),
+        case("⦃(x,y)∣@exists(z∈[0,1]) x^(2)+y^(2)<=z⦄", &[("(1,0)", true), ("(3/5,4/5)", true)]),
+        // 平行四辺形: (u+v, u−v)、0 ≤ u < 1・0 ≤ v ≤ 1。u = 1 の辺 (1+v, 1−v) が入らない
+        case("⦃(u+v,u-v)∣0<=u<1,0<=v<=1⦄", &[("(1/2,-1/2)", true), ("(1/2,1/2)", true), ("(3/2,1/2)", false), ("(3/2,-1/2)", true), ("(0,0)", true)]).holes(2),
+        // 引き伸ばした円環
+        case("⦃(r cos t,2r sin t)∣1<r<=2,0<=t<=2 pi⦄", &[("(1,0)", false), ("(3/5,8/5)", false), ("(2,0)", true), ("(6/5,16/5)", true)]),
+        // 1 つの成分だけ写す・ずらす
+        case("⦃(2u,v+1)∣0<u<=1,0<=v<1⦄", &[("(0,3/2)", false), ("(2,3/2)", true), ("(1,1)", true), ("(1,2)", false)]).holes(2),
+    ]);
+}

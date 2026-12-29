@@ -76,9 +76,8 @@ check(
   ['色の範囲の最小', '色の範囲の最大', '面の分割数', 's 方向の分割数', 'X 方向の格子線の間隔', 'この式の w₂ の値', '面の濃さ（%）', '分割数 n', '明るさが半分になる回数', 'xyz'],
 )
 
-// ---- 保存（D6・B1: x₀ の式は保存しない） ----
-check('x₀ だけ落とす', savedItemFieldExprs({ accumAt: 'a', opacity: '10a' }), { opacity: '10a' })
-check('x₀ だけなら無し', savedItemFieldExprs({ accumAt: 'a' }), undefined)
+// ---- 保存（D6・累積関数の x₀ の式も、値と一緒に保存する） ----
+check('x₀ の式も残す', savedItemFieldExprs({ accumAt: 'a', opacity: '10a' }), { accumAt: 'a', opacity: '10a' })
 check('無ければ無し', [savedItemFieldExprs(undefined), savedItemFieldExprs({})], [undefined, undefined])
 check(
   '保存の検査: B の鍵は全部残る',

@@ -615,19 +615,19 @@ export interface PlotItem extends PlotStyle {
   integralColor?: boolean
   /** 積分の式（元の式）: 値の色で塗った積分の図を、色の段（帯。IV2）で塗る（およその段の数。無ければなめらか）。保存する */
   integralBands?: number
-  /** 積分の式（元の式）: 積分の図の持ち上げ λ（0〜1。IV3。無ければ 1）。保存しない（D16） */
+  /** 積分の式（元の式）: 積分の図の持ち上げ λ（0〜1。IV3。無ければ 1）。保存する（rowLook.ts） */
   integralLift?: number
-  /** 積分の式（元の式）: 線積分の幕を広げる割合 μ（0〜1。0 が元の幕、1 がまっすぐ。無ければ 0。IV5）。保存しない（D16） */
+  /** 積分の式（元の式）: 線積分の幕を広げる割合 μ（0〜1。0 が元の幕、1 がまっすぐ。無ければ 0。IV5）。保存する（rowLook.ts） */
   integralUnroll?: number
   /**
-   * 積分の式（元の式）: 被積分関数の曲面の濃さ（0〜1。IV6。無ければ曲面の行を作らない = 今までの図。0 は行を非表示）。保存しない（D16）
+   * 積分の式（元の式）: 被積分関数の曲面の濃さ（0〜1。IV6。無ければ曲面の行を作らない = 今までの図。0 は行を非表示）。保存する（rowLook.ts）
    */
   integralSurface?: number
-  /** 積分の式（元の式）: 通して再生の速さ（½・1・2。無ければ 1。IV6）。保存しない */
+  /** 積分の式（元の式）: 通して再生の速さ（½・1・2。無ければ 1。IV6）。保存する（rowLook.ts） */
   integralStorySpeed?: number
   /**
    * 積分の式（元の式）: 面積分の曲面を (u, v) の長方形へ平らに広げる割合（0〜1。IV8。無ければ入力側の位置を頼まない = 今までの図）。
-   * 保存しない（D16）
+   * 保存する（rowLook.ts）
    */
   integralFlatten?: number
   /**
@@ -657,7 +657,7 @@ export interface PlotItem extends PlotStyle {
   integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
   integralProgress?: number
-  /** 積分の式（元の式）: 端に x のある積分（累積関数）の図の x₀（無ければ横の表示範囲の 3/4 の所）。保存しない（D16。#167） */
+  /** 積分の式（元の式）: 端に x のある積分（累積関数）の図の x₀（無ければ横の表示範囲の 3/4 の所）。保存する（rowLook.ts。#167） */
   accumAt?: number
   /** 積分の式（元の式）の、定積分の近似の図（リーマン和・台形則・シンプソン則と分割数 n）。無ければ描かない。保存しない */
   riemann?: { method: import('./latex').RiemannMethod; n: number }
@@ -752,11 +752,13 @@ export interface PlotItem extends PlotStyle {
   epicyclesByK?: boolean
   /** 分野ごとの見方の ⚙ の値（文書 25。鍵は機能が決める。views/settings.ts）。保存する */
   view?: Record<string, number | string | boolean>
+  /** 式の下の欄の見た目（学習表示・一覧の開閉・表の頁・値の桁。鍵は rowLook.ts の表）。保存する */
+  looks?: import('./rowLook').RowLooks
   /** 最後の結果の、分野ごとの見方の絵（文書 25。views/scene.ts。保存しない） */
   scene?: SceneData
   /** 写した先の小窓の文とグラフ（文書 25 の FV14b。imagePane.ts。保存しない） */
   image?: import('./imagePane').ImageInfo
-  /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存しない。計算し直しても、コマの数が同じ間は残す） */
+  /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存する（rowLook.ts）。計算し直しても、コマの数が同じ間は残す） */
   viewFrame?: number
   /** 「図に合わせて拡大」のボタンを押した行（保存しない）。back は、戻す前の表示範囲（戻した後は無し）。押した後もボタンの場所を取っておく */
   /** info・note は、押したときの種類の文と、小さい・遠い図形の文（押した後も同じ高さを取っておく） */
@@ -764,7 +766,7 @@ export interface PlotItem extends PlotStyle {
   /** 最後の結果の図が、表示範囲に比べて小さすぎるか、外の遠くにある（core/src/near.rs。保存しない）: 文と、寄る先 [x, y, z, 半分の幅] */
   near?: NearFigure
   /**
-   * 「定義を開く」を押した行（文書 33 の TS7。保存しない）: 押す前の式・開いた式・足した行（id とその式）と注。
+   * 「定義を開く」を押した行（文書 33 の TS7。足した行は式で保存する: rowLook.ts）: 押す前の式・開いた式・足した行（id とその式）と注。
    * 開けなかったときは、理由の note だけ。式を書き換えたら忘れる
    */
   definition?: { before: string; after: string; rows: { id: number; latex: string }[]; note: string } | { note: string }
@@ -886,7 +888,7 @@ export interface PlotItem extends PlotStyle {
   branchAvailable?: boolean
   /** ⚙「凸か調べる」（文書 13 の PO1・D16。1 変数の関数の定義の行と 2D の集合の定義の行。弦の判定）。保存する */
   convex?: boolean
-  /** 情報の行の「凸でない ✗」を押して、反例の弦の印を出しているか（保存しない） */
+  /** 情報の行の「凸でない ✗」を押して、反例の弦の印を出しているか（保存する。rowLook.ts） */
   convexWitness?: boolean
   /** 最後の凸性の判定（MeshData.convex。[[`convexText`]] で文にする。保存しない） */
   convexResult?: number[]
@@ -921,7 +923,7 @@ export interface PlotItem extends PlotStyle {
   place?: 'pane' | 'main'
   /**
    * この式の数の欄に書いた式（文書 20 の PF2。鍵 → LaTeX。'opacity' → '10a' など。fieldExprs.ts の FIELD_RULES の item の鍵）。
-   * 値は今の所（opacity など）に入れるので、計算エンジンには今までどおり数を送る。保存する（累積関数の x₀ の 'accumAt' だけは保存しない）
+   * 値は今の所（opacity など）に入れるので、計算エンジンには今までどおり数を送る。保存する
    */
   fieldExprs?: Record<string, string>
   /** fieldExprs を今のパラメータと定義で計算した結果（値と使った名前・誤り。保存しない） */

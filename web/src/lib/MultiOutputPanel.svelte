@@ -3,12 +3,13 @@
   // 出力ごとの最小積和形と、1 段目の AND ゲートを共有した AND–OR の回路図、Verilog の assign 文
   import { convertLatexToMarkup } from 'mathlive'
   import type { MultiReport } from './types'
+  import { keptLook } from './rowLooks.svelte'
   import CircuitDiagram from './CircuitDiagram.svelte'
   import { multiDiagram, verilogAssign } from './circuit'
 
   let { report }: { report: MultiReport } = $props()
 
-  let circuit = $state(true)
+  const circuit = keptLook('outputs.circuit', true)
   let copied = $state(false)
   const markup = (latex: string) => (latex ? convertLatexToMarkup(latex) : '')
   const plain = (l: string) => l.replace(/\\([A-Za-z]+)/g, '$1').replace(/[_{}]/g, '')
@@ -28,13 +29,13 @@
 
 <div class="multi-panel">
   <label class="notation">
-    <input type="checkbox" bind:checked={circuit} />
+    <input type="checkbox" bind:checked={circuit.value} />
     回路の記法（+・上線）
   </label>
   <dl>
     {#each report.outputs as o (o.raw)}
       <dt>{@html markup(o.name)}</dt>
-      <dd>{@html markup(circuit ? o.circuit : o.logic)}</dd>
+      <dd>{@html markup(circuit.value ? o.circuit : o.logic)}</dd>
     {/each}
   </dl>
   <CircuitDiagram {diagram} {names} />

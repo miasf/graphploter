@@ -7,6 +7,7 @@
   import type { ExactState, MultiLimitResult } from './types'
   import { approachText, multiLimitProof, multiLimitSummary, pathValueText, withOwnPaths } from './multiLimitText'
   import { colormapColor } from './valueColor'
+  import { keptLook } from './rowLooks.svelte'
   import MultiLimitRadial from './MultiLimitRadial.svelte'
 
   let {
@@ -58,7 +59,8 @@
   })
   const counted = $derived(result.paths.filter((p) => p.state.kind !== 'undefined').length)
   /** 極座標の図を開いているか（閉じている間は描かない。▶ の間の手間を増やさない） */
-  let radialOpen = $state(false)
+  const radialOpen = keptLook('multi.radial', false)
+  const pathsOpen = keptLook('multi.paths', false)
 </script>
 
 <div class="multi-limit" aria-label="多変数の極限の数値判定" aria-live="polite">
@@ -74,13 +76,13 @@
     <p class="hint">{note}</p>
   {/each}
   {#if result.radial}
-    <details class="radial" bind:open={radialOpen}>
+    <details class="radial" bind:open={radialOpen.value}>
       <summary>極座標の図（円の上の差）</summary>
-      {#if radialOpen}<MultiLimitRadial radial={result.radial} />{/if}
+      {#if radialOpen.value}<MultiLimitRadial radial={result.radial} />{/if}
     </details>
   {/if}
   {#if result.paths.length > 0}
-    <details class="paths">
+    <details class="paths" bind:open={pathsOpen.value}>
       <summary>調べた経路（{counted} 本）</summary>
       <ul>
         {#each listed.paths as path, i (i)}

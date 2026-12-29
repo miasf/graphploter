@@ -58,6 +58,8 @@
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
   import { forgetHeights, holdHeights } from './lib/steadyHeight'
+  import { pathsOf, putPaths, slopePath } from './lib/views/approachPaths'
+  import { PLAYED_LOOKS, restoredDefinition, restoredLooks, savedDefinition, savedLooks } from './lib/rowLook'
   import { validDomain, DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
   import { stepName, stepText } from './lib/historyText'
@@ -2056,6 +2058,8 @@
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       view: savedViewSettings(it.view),
+      looks: savedLooks(it),
+      definition: savedDefinition(it),
       viewDef: it.scene ? it.def : undefined,
       fractal: savedFractal(it.fractal),
       ifsPoints: it.ifsPoints,
@@ -2109,7 +2113,7 @@
       // 小窓を選んだ行（文書 25 の FV14a）は範囲・大きさだけでも残す。点の ⚙ を切ったことは、選んだ行がある図だけ（無ければ「切 = 無い」のまま）
       pane: savedPane(it.pane, paneRangeReadable, it.place === 'pane' || it.view?.[IMAGE_ON] === true || (it.pane?.on === false && items.some((x) => x.place === 'pane'))),
       place: savedPlace(it.place),
-      // この式の数の欄に書いた式（文書 20 の PF2・D6）。数は上の opacity などに今の値で残す（古い版はそれで開く）。x₀ の式は保存しない
+      // この式の数の欄に書いた式（文書 20 の PF2・D6）。数は上の opacity などに今の値で残す（古い版はそれで開く）
       fieldExprs: savedItemFieldExprs(it.fieldExprs),
     }
   }
@@ -2198,6 +2202,8 @@
         odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
       }),
     )
+    // 「定義を開く」で足した行を、振り直した id で覚え直す
+    s.items.forEach((si, k) => (items[k].definition = restoredDefinition(si.definition, items[k], items)))
     // 写像の行を選んだ式（文書 4 の C2）: 保存した並びの位置を、振り直した id に戻す
     s.items.forEach((si, k) => {
       const m = restoredMapCoord(items, si.mapCoordRow)
@@ -2333,6 +2339,8 @@
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
       view: savedViewSettings(si.view),
+      ...restoredLooks(si.looks),
+      definition: undefined,
       def: typeof si.viewDef === 'string' ? si.viewDef : undefined,
       hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
       showSequenceTable: restoredSequenceTable(si.showSequenceTable),
@@ -2550,8 +2558,11 @@
     const own = new Set<string>()
     const row = (ids: number[], ...keys: string[]) => ids.forEach((id) => keys.forEach((k) => own.add(`row/${id}/${k}`)))
     row(playingParams, 'latex')
-    row(playingIntegral, 'integralProgress')
-    row(playingLift.map((k) => Number(k.split(':')[1])), 'lift')
+    row(playingIntegral, 'integralProgress', 'looks/upperEnd')
+    for (const key of playingLift) {
+      const [kind, id] = key.split(':')
+      row([Number(id)], kind === 'row' ? 'lift' : `looks/${PLAYED_LOOKS[kind]}`)
+    }
     row(playingNestStage, 'nestStage')
     row(playingConformal, 'conformal')
     row(playingLinear, 'linear')
@@ -2671,7 +2682,8 @@
     const changed = [...new Set([...Object.keys(now), ...Object.keys(want)])].filter(
       (k) => !['latex', 'viewDef', 'mapCoordRow', 'integralAutoHidden', 'inlineRegionsShown', 'integralProgress'].includes(k) && JSON.stringify(now[k]) !== JSON.stringify(want[k]),
     )
-    for (const k of changed) row[k] = fresh[k]
+    for (const k of changed) if (k !== 'looks') row[k] = fresh[k]
+    if (changed.includes('looks')) putLooks(it, si)
     if (integralItem(it)) it.integralProgress = si.integralProgress ?? 1
     if (it.note !== undefined) return
     if (changed.includes('ranges')) it.rangeRowSynced = undefined
@@ -2693,6 +2705,19 @@
     const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'valueColors', 'volumeLook', 'cutDepth', 'bands', 'visible', 'folder', 'rotRates', 'shadow']
     if (changed.some((k) => !look.includes(k)) || (it.visible && it.stale)) schedule(it, 0)
     if (integralItem(it)) updateIntegral(it, 0)
+  }
+
+  /** 式の下のボタン・欄の見た目（rowLook.ts）を入れて、図へ渡す。積分の図は、putRow の終わりの updateIntegral が作り直す */
+  function putLooks(it: PlotItem, si: SavedItem) {
+    const frame = it.viewFrame
+    Object.assign(it, restoredLooks(si.looks))
+    if (it.viewFrame !== frame && it.scene?.frames) viewerFor(it.id)?.setSceneFrame(it.id, it.viewFrame ?? null)
+    for (const x of items) {
+      if (x.integralOf !== it.id) continue
+      viewerFor(x.id)?.setLift(x.id, liftOf(x))
+      if (x.curtain) viewerFor(x.id)?.setCurtain(x.id, it.integralUnroll ?? 0)
+      if (x.auxFlatten) viewerFor(x.id)?.setMorph(x.id, it.integralFlatten ?? 0)
+    }
   }
 
   /** 状態 target を画面に入れる。step はその段（変わった所） */
@@ -2761,6 +2786,12 @@
       if (folder) folder.collapsed = false
       if (it.note === undefined) schedule(it, 0)
       for (const x of items) if (x.mapCoord === it.id) schedule(x, 0)
+    }
+
+    // 「定義を開く」の「元に戻す」（足した行がそろってから）
+    for (const it of listed()) {
+      const want = s.items[ids.indexOf(it.id)]?.definition
+      if (JSON.stringify(savedDefinition(it)) !== JSON.stringify(want)) it.definition = restoredDefinition(want, it, listed())
     }
 
     // 積分の範囲・図
@@ -6239,7 +6270,10 @@
     // ▶ のコマは、コマの数が同じ間は残す（スライダーで計算し直しても進み具合が戻らない）。欄の式で決めていれば、その値に近いコマ
     const next = res.mesh.scene
     const frames = next ? frameCount(next) : 0
-    if (next?.feature !== item.scene?.feature || frames !== (item.scene ? frameCount(item.scene) : 0)) item.viewFrame = undefined
+    // 開いた直後（まだ絵が無い）は、保存した番号のコマから
+    if (!item.scene && item.viewFrame !== undefined && item.viewFrame < frames) {
+      // そのまま
+    } else if (next?.feature !== item.scene?.feature || frames !== (item.scene ? frameCount(item.scene) : 0)) item.viewFrame = undefined
     const bound = item.fieldExprs?.viewFrame !== undefined ? item.fieldState?.viewFrame : undefined
     if (next?.frames && bound && 'value' in bound) item.viewFrame = (next.lead ?? 0) + nearestFrame(part(next, next.frames.times).subarray(next.lead ?? 0), bound.value)
     item.scene = next
@@ -7132,6 +7166,16 @@
     const slider = { ...(range ? { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) } : { min: -10, max: 10, complex: false, stack: false }), added: true }
     items.splice(k, 0, newItem(line, { folder: item.folder, slider }))
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
+  }
+
+  /** 多変数の極限の行の［＋ 傾きが動く直線］: 傾きのスライダーを上に足し、その直線を経路に加える */
+  function addSlopePath(item: PlotItem) {
+    if (!item.multiLimit) return
+    const taken = new Set(items.flatMap((it) => defNameOf(it) ?? it.param?.name ?? []))
+    const { name, latex } = slopePath(item.multiLimit, taken)
+    noteLayoutShift()
+    addSlider(item, name, { name, value: 0.5, min: -3, max: 3 }, 'slider')
+    setView(item, putPaths([...pathsOf(item.view), latex], latexToText).patch)
   }
 
   /** 決めていない文字を座標にする宣言（asCoordinates.ts）。同じメモのまとまりの、見えている行だけで考える */
@@ -15378,6 +15422,7 @@
             onPlayParam={() => togglePlayParam(item)}
             onAsRange={!flat && !item.param && regionRow(item.latex) ? () => regionFromRow(item) : undefined}
             onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
+            onSlope={() => addSlopePath(item)}
             onAddSlider={(name, range, as) => addSlider(item, name, range, as)}
             onSplitRow={() => splitRow(item)}
             onRewriteEllipsis={(latex) => rewriteEllipsis(item, latex)}
