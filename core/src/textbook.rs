@@ -49,6 +49,7 @@
 //! | [`solutions`] | 微分方程式の解の値 $u(1)$・$y'(2)$ を、初期条件で決まる解の式に |
 //! | [`value_tables`] | 写像の値の行 $f(a)=1$・$f(b)=2$ を 1 つの表に（文書 42 の ST1。[`crate::generic::open`] が文字の元のすぐ後に呼ぶ） |
 //! | [`braces`] | 1 つだけの波括弧 $\{x\}$ が集合か小数部分か（文書 42 の D2。読み分けはここだけ） |
+//! | [`short_rows`] | 2 つの番号の漸化式・作用素 $D=\frac d{dx}$・離散フーリエ変換・$\min\max$ など、細かい記法の残り（[`crate::generic::open`] が先に呼ぶ） |
 //! | [`shorthand`]・[`laws`] | 作用素 $T\sin$・$\{v\mid Bv=0\}$・$w(u,v)=-w(v,u)$・$f\circ g=g\circ f$（文書 42 の ST10。[`crate::generic::open`] が先に呼ぶ） |
 //! | [`partial_bounds`] | $\forall N$ の中の $\bigcap_{n=1}^{N}U_n$ を、端の番号の区間に（文書 42 の ST9） |
 //! | [`padic`] | $p$ 進の $\lvert x\rvert_p$・$v_p(x)$ を、分数の値と割り切れる条件に（文書 42 の ST9） |
@@ -161,6 +162,7 @@ pub(crate) mod value_tables;
 mod lattices;
 mod laws;
 pub(crate) mod shorthand;
+pub(crate) mod short_rows;
 mod solutions;
 pub(crate) mod spheres;
 mod vector_names;

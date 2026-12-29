@@ -402,7 +402,7 @@ pub(super) fn free_vars(e: &Expr, params: &Params) -> Vec<String> {
 }
 
 /// 数とスライダーだけの式の値（使ったスライダーを数える）
-pub(super) fn constant(e: &Expr, params: &Params) -> Option<f64> {
+pub(crate) fn constant(e: &Expr, params: &Params) -> Option<f64> {
     if let Expr::Num(v) = e {
         return Some(*v);
     }

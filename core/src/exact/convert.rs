@@ -45,7 +45,8 @@ pub fn set_written(rows: &str) {
     let out: BTreeMap<String, Written> = rows
         .lines()
         .filter_map(|row| row.split_once('='))
-        .map(|(name, body)| (name.trim().to_string(), Written { text: body.to_string(), read: None }))
+        // 画面の文では、ギリシャ文字の名前に波括弧が付く（{omega}=…）
+        .map(|(name, body)| (name.trim().trim_matches(['{', '}']).to_string(), Written { text: body.to_string(), read: None }))
         .collect();
     WRITTEN.with(|w| {
         let mut w = w.borrow_mut();

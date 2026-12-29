@@ -243,6 +243,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(read) = crate::complex_rows::open(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
     }
+    // 2 つの番号の漸化式・作用素 D・離散フーリエ変換・min max などの、教科書の細かい記法
+    if let Some(read) = crate::textbook::short_rows::open(src, rows, params)? {
+        return Ok(Some(crate::textbook::short_rows::again(|| open(&read, rows, params))?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));

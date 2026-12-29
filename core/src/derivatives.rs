@@ -406,7 +406,7 @@ pub(crate) fn answer(a: Answer) -> String {
     })
 }
 
-fn answered(source: &str) -> Option<Answer> {
+pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())
 }
@@ -416,6 +416,15 @@ pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, Strin
     use crate::views::Shaped;
     if let Some(a) = answered(row.source) {
         crate::textbook::explain(row.source);
+        if let Some((name, scene)) = crate::textbook::short_rows::marked(row.source) {
+            if let Some(n) = name {
+                crate::expand::mark_def_line(&n, Some(a.kind.clone()));
+            }
+            crate::expand::set_kind(a.kind.clone());
+            let mut out = scene.filter(|_| row.draw).unwrap_or_default();
+            out.kind = a.kind;
+            return Ok(Shaped::Scene(out));
+        }
         if let Some(n) = crate::textbook::hypercomplex::defines(row.source) {
             crate::expand::mark_def_line(&n, None);
         }
