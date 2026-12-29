@@ -1289,7 +1289,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: '\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}', options: { color: '#c74440' } },
           { latex: '\\zeta\\left(s\\right)', options: { color: '#2d70b3' } },
           { latex: 'y=\\zeta\\left(x\\right)\\left\\{x>1\\right\\}', options: { color: '#2d70b3', lineWidth: 3 } },
-          { latex: '\\left(s,\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}\\right)', options: { color: '#c74440', pointSize: 8 } },
+          { latex: '\\left(s,\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}\\right)', options: { color: '#c74440', lineWidth: 8 } },
         ],
       },
       {
