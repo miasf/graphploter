@@ -179,7 +179,7 @@ pub(super) fn spread(text: &str, axes: &dyn Fn(&str) -> Option<usize>) -> Result
         if let Some((name, digits)) = crate::expand::split_subscript(v).filter(|_| !set) {
             if let Some(n) = axes(name).filter(|n| *n > 1 && axes(v).is_none()) {
                 if digits.len() != n {
-                    return Err(format!("{} の番号は {n} 個です。2 桁の番号は {}_{{10,2,3}} のようにカンマで区切ってください", crate::expand::pretty_name(name), crate::expand::pretty_name(name)));
+                    return Err(format!("{} の番号は {n} 個です。2 桁の番号は {}_{{10,2,3}} のようにカンマで区切ってください", crate::expand::screen_name(name), crate::expand::screen_name(name)));
                 }
                 out += &s.chars(at, s.start(k));
                 out += &format!("{}_({})", crate::views::written(name), digits.chars().map(String::from).collect::<Vec<_>>().join(","));
@@ -193,9 +193,9 @@ pub(super) fn spread(text: &str, axes: &dyn Fn(&str) -> Option<usize>) -> Result
             continue;
         };
         if let Some(end) = (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then(|| s.close(k + 2)).flatten() {
-            let (names, groups) = grouped(&s, k + 3, end).ok_or_else(|| format!("{} の番号の書き方を読めません", crate::expand::pretty_name(v)))?;
+            let (names, groups) = grouped(&s, k + 3, end).ok_or_else(|| format!("{} の番号の書き方を読めません", crate::expand::screen_name(v)))?;
             if names.len() != n {
-                return Err(format!("{} の番号は {n} 個ですが、{} 個あります", crate::expand::pretty_name(v), names.len()));
+                return Err(format!("{} の番号は {n} 個ですが、{} 個あります", crate::expand::screen_name(v), names.len()));
             }
             out += &s.chars(at, s.start(k));
             out += &averaged(&crate::views::written(v), &names, &groups);

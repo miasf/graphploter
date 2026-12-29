@@ -274,7 +274,7 @@ impl Reader<'_, '_> {
         // 別の行で決めた名前は、ここの文字と違うものを指す
         let real = head.set.as_deref().is_none_or(|s| s == "ℝ" || whole_space(s).is_some_and(|n| sheet.generic.borrow().get(v) == Some(&n)));
         if real && head.all && sheet.known(v) && !self.page.params.contains_key(v) {
-            return Err(format!("{0} は別の行で決めてあります。∀ で動かす文字には、別の名前を付けてください", crate::expand::pretty_name(v)));
+            return Err(format!("{0} は別の行で決めてあります。∀ で動かす文字には、別の名前を付けてください", crate::expand::screen_name(v)));
         }
         Ok((real && !self.page.params.contains_key(v) && (!sheet.known(v) || sheet.generic.borrow().contains_key(v))).then_some(Moves::Free))
     }

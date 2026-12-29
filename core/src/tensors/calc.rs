@@ -144,7 +144,7 @@ impl Sheet {
             return t.clone();
         }
         if self.busy.borrow().iter().any(|b| b == name) {
-            return Some(say(format!("{} の決め方が、自分自身を使っています", crate::expand::pretty_name(name))));
+            return Some(say(format!("{} の決め方が、自分自身を使っています", crate::expand::screen_name(name))));
         }
         self.busy.borrow_mut().push(name.into());
         let t = if self.rule(name).is_some() {
@@ -185,7 +185,7 @@ impl Sheet {
     /// 決めた行から
     fn ruled(self: &Rc<Self>, name: &str) -> Got<Tensor> {
         let Some(rules) = self.rule(name) else { return say("内部エラー: 決めた行がありません") };
-        let shown = crate::expand::pretty_name(name);
+        let shown = crate::expand::screen_name(name);
         let declared = self.shapes.get(name);
         // 式で決まる形と、形の行 T∈ℝ^{…} が違えば、偽なのは形の行のほう（値は式のとおり）
         if rules[0].places.is_none() {
@@ -381,7 +381,7 @@ impl Sheet {
         }
         let found = found.into_inner();
         if let Some(((a, x), (b, y))) = found.iter().zip(found.iter().skip(1)).find(|(p, q)| p.0 != q.0) {
-            let name = |n: &str| crate::expand::pretty_name(n);
+            let name = |n: &str| crate::expand::screen_name(n);
             return say(format!("番号 {} の動く範囲が合いません（{} では 1 から {a}、{} では 1 から {b}）", plain(v).unwrap_or(v), name(x), name(y)));
         }
         Ok(found.first().map(|f| f.0).or(weak.into_inner().first().copied()))
@@ -426,7 +426,7 @@ impl Sheet {
     fn ours(self: &Rc<Self>, e: &Expr) -> bool {
         match e {
             e if self.counted(e) => true,
-            Expr::Var(v) => self.tensor(v) || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
+            Expr::Var(v) => self.tensor(v) || self.unit(v).is_some() || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
             Expr::Index { name, .. } => matches!(name.as_str(), text::DELTA | text::SIGN) || self.named(name).is_some(),
             Expr::Apply { name, .. } => name == text::ENTRY || self.tensor(name) || is_word(name, WORDS) && !self.known(name),
             Expr::Op { op, .. } if op == PICK => true,
@@ -691,7 +691,7 @@ impl Sheet {
         }
         self.converted(&e, bound.into_inner()).map_err(|why| match self.missing(&e) {
             Some(n) if matches!(why, Halt::Say(_)) => {
-                let n = crate::expand::pretty_name(&n);
+                let n = crate::expand::screen_name(&n);
                 Halt::Say(format!("{n} が決まっていません。{n} の成分を決めた行を足してください"))
             }
             _ => why,
@@ -737,7 +737,7 @@ impl Sheet {
         let Some(t) = self.named(name) else { return Ok(None) };
         let t = t?;
         let fixed = list.iter().map(|i| if matches!(i, Expr::Var(v) if v == text::ALL) { Ok(None) } else { self.whole(i, env).map(Some) }).collect::<Got<Vec<_>>>()?;
-        let shown = crate::expand::pretty_name(name);
+        let shown = crate::expand::screen_name(name);
         if fixed.len() != t.axes() {
             return say(format!("{shown} の番号は {} 個ですが、{} 個あります", t.axes(), fixed.len()));
         }
@@ -932,7 +932,7 @@ impl Sheet {
         if self.tensor(name) {
             let Some(t) = self.named(name) else { return Ok(None) };
             let t = t?;
-            let shown = crate::expand::pretty_name(name);
+            let shown = crate::expand::screen_name(name);
             if args.len() != t.axes() {
                 return say(format!("{shown} の軸は {} 本なので、{shown}(…) に入れるベクトルも {} 個です（{} 個あります）", t.axes(), t.axes(), args.len()));
             }

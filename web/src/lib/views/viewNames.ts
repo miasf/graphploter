@@ -80,6 +80,10 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  { name: 'softmax', feature: 'tensor_uses', args: ['S'], ja: '指数の和で割った重み e^{s_j}/Σ e^{s_k}（行列は行ごと。どの行も足すと 1。成分が 1000 でも溢れない）' },
+  { name: 'attention', feature: 'tensor_uses', args: ['Q', 'K', 'V'], ja: '注意の重み softmax(QKᵀ/√d)V の 1 つの出力への、行ごとの寄与の棒（4 つ目に出力の番号）' },
+  { name: 'mohr', feature: 'tensor_uses', args: ['\\sigma', '\\theta'], ja: '対称な応力 σ のモールの円と、向き θ（かベクトル n）の面の法線成分・せん断成分（引張が正）' },
+  { name: 'schmidt', feature: 'tensor_uses', args: ['\\psi'], ja: '状態 ψ_{ij}（か e_1⊗e_1 などの和）を 2 つに分けた係数・ρ の固有値・エントロピー。schmidt(ψ, {1,2}) で分け方を選ぶ' },
   // 見えない状態の列（core/src/views/chain/hidden.rs）
   { name: 'viterbi', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '見えない状態の、一番起きやすい道（初めの確率 π・推移 A・状態ごとの観測の確率 B・観測の番号の並び o）' },
   { name: 'forward', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '前向きの和: 行が時刻、列が状態の表 P(初めからその時刻までの観測, その時刻の状態)' },
@@ -129,7 +133,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'luk', feature: 'fuzzy', args: ['x', 'y'], ja: 'max(0, x+y−1)（ファジィの「かつ」の 1 つ）' },
   { name: 'transitions', feature: 'transitions', args: ['G'], ja: '0・1 の状態の動き G の図（固定点・周期）' },
   { name: 'bdd', feature: 'waveform', args: ['f', 'x', 'y', 'z'], ja: '決定図: 変数を順に 0・1 で分け、同じ部分をまとめた図' },
-  { name: 'entropy', feature: 'edge_bits', args: ['f'], ja: '出力の情報の量（ビット）' },
+  { name: 'entropy', feature: 'edge_bits', args: ['f'], ja: '出力の情報の量（ビット）。密度行列 ρ なら固有値の −Σ λ log₂ λ、確率の並び p なら −Σ p log₂ p' },
 ]
 
 export interface ViewKey {
@@ -529,6 +533,18 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
       { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸い込まれるまでの平均の歩数' },
       { label: '(1,0)Pⁿ', insert: '\\left(1,0\\right)P^{#?}', ja: 'n 歩後の分布（左の組は横の並び。P は 2×2 の確率の行列）' },
+    ],
+  },
+  {
+    ...command('テンソル', 'softmax'), ja: '指数の和で割った重み（行ごと。長押しで、定義の和・注意の重み・応力・状態の分割）',
+    variants: [
+      { label: 'eˢ/Σeˢ', insert: 'W_{ij}=\\frac{e^{S_{ij}}}{\\sum_{k}e^{S_{ik}}}', ja: '重みの定義の式（S の行が要る。softmax(S) と同じ）' },
+      { label: 'attention', insert: '\\operatorname{attention}\\left(#?,#?,#?\\right)', ja: 'softmax(QKᵀ/√d)V の 1 つの出力への寄与の棒' },
+      { label: 'mohr', insert: '\\operatorname{mohr}\\left(#?,#?\\right)', ja: 'モールの円（応力の行列と、面の向きの角か法線）' },
+      { label: 'σᵢⱼnⱼ', insert: 'f_{i}=\\sum_{j}\\sigma_{ij}n_{j}', ja: '法線 n の面に働く力（σ と n の行が要る）' },
+      { label: 'schmidt', insert: '\\operatorname{schmidt}\\left(#?\\right)', ja: '状態を 2 つに分けた係数・固有値・エントロピー' },
+      { label: 'ρᵢᵢ′', insert: "\\rho_{ii'}=\\sum_{j}\\psi_{ij}\\overline{\\psi_{i'j}}", ja: '部分トレース（ψ の行が要る。後ろの ψ は共役）' },
+      { label: 'e₁₁+e₂₂', insert: '\\psi=\\frac{1}{\\sqrt{2}}\\left(e_1\\otimes e_1+e_2\\otimes e_2\\right)', ja: '単位ベクトルの積の和で書いた状態' },
     ],
   },
   {
@@ -1395,6 +1411,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'order',
   'modal',
   'finite_topology',
+  'tensor_uses',
 ]
 
 /**
@@ -1407,7 +1424,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分・縮約', groups: ['置換', '展開', '縮約'], tab: 'matrix' },
+  { title: '置換と成分・縮約', groups: ['置換', 'テンソル', '展開', '縮約'], tab: 'matrix' },
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },

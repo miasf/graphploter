@@ -3288,7 +3288,7 @@ fn has_index(e: &Expr) -> bool {
     has(e, &|e| matches!(e, Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED))
 }
 
-fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
+pub(crate) fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|x| {
         found.set(found.get() || wanted(x));
@@ -3517,7 +3517,7 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
     let e = &folded;
     if !e.has_notation() && !mentions_defs(e) && !nested_tuple(e, true) && !e.uses_var("∗") {
-        return Ok(e.clone());
+        return Ok(crate::views::tensor_uses::weights::steadied(e, params).unwrap_or_else(|| e.clone()));
     }
     let defs = current();
     let mut x = Expander::new(&defs, params);
@@ -5089,7 +5089,11 @@ impl<'a> Expander<'a> {
             },
             "tr" => {
                 // 1 × 1（スカラー）のトレースは、その数（行 × 列の積 BA など）
-                let v = self.scalar(&args[0])?;
+                let v = match self.scalar(&args[0]) {
+                    // 固有値 0 があって log M が無い tr(M log M) は、0 log 0 = 0 と約束した値
+                    Err(e) => return crate::views::tensor_uses::entropy::trace_log(self, &args[0]).ok_or(e),
+                    v => v?,
+                };
                 let Some(m) = Mat::of(&v) else {
                     if matches!(v, Expr::List(..)) {
                         return Err(format!("{what} には行列・ベクトルを書いてください"));
@@ -14378,6 +14382,9 @@ impl<'a> Expander<'a> {
         Ok(match (a, b) {
             (Val::S(a), Val::S(b)) => match linalg::binary(op, &a, &b)? {
                 Some(v) => Val::S(v),
+                // e^{1000}/(e^{1000}+e^{1001}) は、∞/∞ にならない形に
+                None if op == BinOp::Div => Val::S(crate::views::tensor_uses::weights::steady(self, &a, &b).unwrap_or_else(|| mk(a, b))),
+                None if op == BinOp::Mul => Val::S(crate::views::tensor_uses::weights::steady_product(self, &a, &b).unwrap_or_else(|| mk(a, b))),
                 None => Val::S(mk(a, b)),
             },
             // 名前だけで書いた場 f に、場の式を掛ける（$f\,\Delta g$・$f\,\nabla g$。引数 1 個の関数なら、今までどおり f x の当てはめ）

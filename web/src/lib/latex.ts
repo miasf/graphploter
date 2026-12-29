@@ -516,6 +516,11 @@ function coordinateLetters(raw: Token[]): string | null {
   const ts = raw.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}').map((t) => (/^[xyzrt]$/.test(t) ? t : greekEngineName(t)))
   return ts.length > 0 && ts.every((t) => t !== null) ? ts.join('') : null
 }
+/** 1 つの名前にする、文字の並びの添字: 最大・最小 \tau_{\max}・\tau_{\text{max}} と、応力・ひずみの成分 \tau_{xy}（座標の文字 1〜2 個）。ほかは null */
+function wordSubscript(raw: Token[]): string | null {
+  const word = raw.filter((t) => !SPACES.has(t) && !['{', '}', '\\mathrm', '\\text'].includes(t)).join('').replace('\\', '')
+  return /^(?:max|min|[xyz]{1,2})$/.test(word) ? word : null
+}
 
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
 function closingBrace(toks: Token[], open: number): number {
@@ -2414,11 +2419,23 @@ class Converter {
     const raw = this.rawTokens()
     const letters = NAMED_SUBSCRIPTS.size > 0 ? coordinateLetters(raw) : null
     const own = letters !== null && NAMED_SUBSCRIPTS.has(`${(greek ?? latin)![1]} ${letters}`)
-    const sub = own ? { kind: 'name' as const, text: letters } : nameSubscript(raw)
+    const word = own ? null : wordSubscript(raw)
+    const sub = own ? { kind: 'name' as const, text: letters } : word !== null ? { kind: 'name' as const, text: word } : nameSubscript(raw)
     let k = this.i
     while (SPACES.has(this.toks[k] ?? '')) k++
     const call = this.toks[k] === '(' || this.toks[k] === '\\left'
     // 挿入 i_X(dx\wedge dy)（文書 39 の WF4）だけは、括弧が続いても名前 {i_X}
+    if (word !== null) {
+      // \tau_{\max} は、後ろに何も掛かっていないときだけ（\lambda_{\max}(A) は固有値）。\sigma_x・\tau_{xy} は応力・ひずみの文字だけ
+      // （関数 σ(x,y) の行があれば、計算エンジンが偏微分に戻す）。ほかの文字の座標の添字は、偏微分か番号
+      const next = this.toks[k]
+      const alone = next === undefined || /^(?:[=+\-*/<>,;)\]}^&]|\\(?:le|ge|leq|geq|ne|approx|cdot|times|right|\\|[,;! ])|\\q?quad)$/.test(next)
+      const axis = greek !== null && !call && ['sigma', 'tau', 'varepsilon', 'epsilon', 'gamma'].includes(greek[1])
+      if (!(/^m/.test(word) ? alone : axis)) {
+        this.i = save
+        return false
+      }
+    }
     if (!sub || (latin && (sub.kind === 'digits' || (call && latin[1] !== 'i' && !own)))) {
       this.i = save
       return false
@@ -4045,7 +4062,7 @@ class Converter {
           return
         }
         // ギリシャ文字の番号 \sum_{\alpha=1}^{2} は {alpha}
-        const m = lo?.match(/^\s*((?:[A-Za-z]\w*|\{\w+\}(?:_\d+)?)(?:\s*,\s*(?:[A-Za-z]\w*|\{\w+\}(?:_\d+)?))*)\s*=(.+)$/)
+        const m = lo?.match(/^\s*((?:[A-Za-z]\w*'*|\{\w+\}(?:_\d+)?)(?:\s*,\s*(?:[A-Za-z]\w*'*|\{\w+\}(?:_\d+)?))*)\s*=(.+)$/)
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
@@ -4059,12 +4076,12 @@ class Converter {
           const listed = cond.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[∈∉]/)?.[1].split(',').map((n) => n.trim())
           const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
           // 添字の文字だけ（\prod_p・\sum_p）は、条件の無い ⊤（文書 19 の EL14。p を素数と読む慣習（D22）は計算エンジンが決める）
-          if (hi === null && /^[A-Za-z]$/.test(cond)) {
+          if (hi === null && /^[A-Za-z]'*$/.test(cond)) {
             this.out += ` @${op}(${cond}; ⊤) `
             return
           }
           // 範囲の無い \sum_{i,j,k}\varepsilon_{ijk}…（文書 35 の DT1。番号の範囲は、計算エンジンが行列の大きさから決める）
-          if (hi === null && !big && /^[A-Za-z](?:\s*,\s*[A-Za-z])+$/.test(cond)) {
+          if (hi === null && !big && /^[A-Za-z]'*(?:\s*,\s*[A-Za-z]'*)+$/.test(cond)) {
             this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
@@ -12597,8 +12614,23 @@ function trailingQuantifier(latex: string): string {
   )
 }
 
+/**
+ * 0 から数える番号だけのケット |01\rangle を、単位ベクトルの積 e_1\otimes e_2 に（番号に 1 を足す）。文字のケット |\psi\rangle は、その名前のベクトル。
+ * 並べたケット |0\rangle|1\rangle・|\phi\rangle|\chi\rangle は積。内積・ブラの \langle がある式は変えない
+ */
+function digitKets(latex: string): string {
+  if (!latex.includes('\\rangle') || latex.includes('\\langle')) return latex
+  const name = String.raw`(?:\\[A-Za-z]+|[A-Za-z])(?:_(?:\{\w+\}|\w))?`
+  const ket = String.raw`(?:\\left\s*)?(?:\||\\vert(?![A-Za-z])|\\lvert(?![A-Za-z]))\s*([0-8]+|${name})\s*(?:\\right\s*)?\\rangle(?![A-Za-z])`
+  return latex.replace(new RegExp(`${ket}(?:\\s*${ket})*`, 'g'), (whole) => {
+    const parts = [...whole.matchAll(new RegExp(ket, 'g'))].map((m) => m[1])
+    const factors = parts.flatMap((t) => (/^\d/.test(t) ? [...t].map((d) => `e_{${Number(d) + 1}}`) : [t]))
+    return ` ${factors.join('\\otimes ')} `
+  })
+}
+
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(tensorNotation(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))
+  latex = derivativeSpellings(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex))))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

@@ -398,7 +398,7 @@ fn matrix(row: &Row, line: &str, sheet: &Sheet, others: &[Row]) -> bool {
         return false;
     }
     // 範囲の無い行 D_{ij}=‖p_i−p_j‖ の番号は、右辺の族の番号
-    let from_family = row.conditions.is_empty() && others.iter().any(|o| o.name != row.name && !o.conditions.is_empty() && has_letter(&row.body, &o.name));
+    let from_family = row.conditions.is_empty() && others.iter().any(|o| o.name != row.name && !o.conditions.is_empty() && has_letter(&row.body, &o.name) && !(o.letters.len() == 2 && sheet.entries().small(&o.name)));
     !from_family && !others.iter().any(|o| o.name == row.name && !same(o, row))
 }
 
@@ -459,7 +459,10 @@ impl Table {
             return None;
         }
         // 座標・スライダー・別の値の名前と同じ文字は、その意味のまま
-        let other = |l: &String| Scan::new(l).is_some_and(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && matches!(s.tok(1), Some(Tok::Rel(Rel::Eq) | Tok::LParen)));
+        // 族の行より後の行 `R=2MM^(T)` は、R を決め直す行でなく、確かめる等式
+        let at = sheet.lines.iter().position(|l| self.lines.get(l).is_some_and(|r| r.name == name));
+        let later = |l: &String| at.is_some_and(|k| sheet.lines.iter().position(|o| o == l).is_some_and(|j| j > k)) && Scan::new(l).is_some_and(|s| s.tok(1) == Some(&Tok::Rel(Rel::Eq)));
+        let other = |l: &String| !later(l) && Scan::new(l).is_some_and(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && matches!(s.tok(1), Some(Tok::Rel(Rel::Eq) | Tok::LParen)));
         if crate::equation::coord_index(name).is_some() || !crate::expand::definable(name) || sheet.params.contains_key(name) || sheet.lines.iter().any(other) {
             return None;
         }

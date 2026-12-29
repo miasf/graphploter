@@ -161,10 +161,13 @@ impl<'a> Sheet<'a> {
         Sheet { lines, params, functions, basis: Cell::new(basis), used: RefCell::default(), units: Cell::new(false), busy: RefCell::default(), known: RefCell::default(), opened: Cell::new(false) }
     }
 
-    /// 名前を決める行（`T=…` か `T_(…)=…` の、いちばん先のもの）
+    /// 名前を決める行（`T=…` か `T_(…)=…` の、いちばん先のもの）。右辺が T 自身を使う成分の行 `T_(ijk)=T_(jik)` は、確かめる等式なので、
+    /// ほかに決める行があれば選ばない
     pub(super) fn owner(&self, name: &str) -> Option<&'a str> {
         let parts = format!("{}_(", crate::generic::written(name));
-        self.lines.iter().copied().find(|l| l.contains('=') && (l.starts_with(&parts) && !l.starts_with(&format!("{parts}(")) || definition(l).is_some_and(|d| d.0 == name)))
+        let heads = |l: &&str| l.contains('=') && (l.starts_with(&parts) && !l.starts_with(&format!("{parts}(")) || definition(l).is_some_and(|d| d.0 == name));
+        let itself = |l: &&str| l.split_once('=').and_then(|(_, r)| Scan::new(r)).is_some_and(|s| s.names().iter().any(|v| v == name));
+        self.lines.iter().copied().filter(heads).find(|l| !itself(l)).or_else(|| self.lines.iter().copied().find(heads))
     }
 
     pub(super) fn value_of(&self, text: &str) -> Result<Value, Halt> {
@@ -195,8 +198,15 @@ impl<'a> Sheet<'a> {
     /// 成分・断面・縮約で決めたテンソルの値（[`crate::tensors::read`]）。軸 3 本からの、全部の成分が決まったものだけ
     fn founded(&self, text: &str) -> Result<Option<Value>, Halt> {
         if !self.opened.replace(true) {
-            // 一覧を読ませる（ほかの行は書き換えない）。読めない行の誤りは、その行を読むときに出る
-            let _ = crate::tensors::open(&self.lines.join("\n"), &mut [text.to_string()], self.params);
+            // 一覧を読ませる（ほかの行は書き換えない）。読めない行の誤りは、その行を読むときに出る。
+            // 成分で決めた T の後の `T=…`（逆も）は確かめる等式なので、決める行と混ぜない
+            let first = |l: &&&str| {
+                let whole = definition(l).map(|d| d.0);
+                let Some(name) = whole.clone().or_else(|| l.split_once("_(").map(|(n, _)| n.trim().trim_matches(['{', '}']).to_string())) else { return true };
+                self.owner(&name).is_none_or(|o| o == **l || definition(o).is_none() && whole.is_none())
+            };
+            let lines: Vec<&str> = self.lines.iter().filter(first).copied().collect();
+            let _ = crate::tensors::open(&lines.join("\n"), &mut [text.to_string()], self.params);
         }
         let t = match crate::tensors::read(text) {
             Some(Ok(t)) if t.axes() >= 3 => t,

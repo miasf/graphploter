@@ -543,9 +543,9 @@ fn order(letters: &[(String, usize)]) -> String {
     }
 }
 
-/// 名前 `name` を、`line` のほかの行が決めているか
+/// 名前 `name` を、`line` より先の行が決めているか（後の行 `C=AB` は、成分で決めた C を確かめる等式）
 fn elsewhere(name: &str, line: &str, sheet: &Sheet) -> bool {
-    sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(|l| Scan::new(l)).any(|s| {
+    sheet.lines.iter().take_while(|l| l.trim() != line.trim()).filter_map(|l| Scan::new(l)).any(|s| {
         // 番号が数の `T_(12)=1` は、値の主張
         let end = match s.tok(1) {
             Some(Tok::Sub) => s.close(2).filter(|e| (3..*e).all(|k| !matches!(s.tok(k), Some(Tok::Num(_))))).map(|e| e + 1),
@@ -615,7 +615,8 @@ fn opened(line: &str, own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
             let chosen = !entries::numeric(&body) || body.contains(TRUTH);
             return Ok(match (own.as_slice(), letters.as_slice()) {
                 ([j], [(v, n)]) if j == v => {
-                    if crate::expand::definable(&name) && *n > 1 {
+                    // 座標・媒介変数と同じ字の t・u・v も、番号が付いていればベクトル（[`entries`] と同じ）
+                    if (crate::expand::definable(&name) || matches!(name.as_str(), "t" | "u" | "v")) && *n > 1 {
                         let items = spread(&body, &letters);
                         items.map(|i| format!("{}={}", crate::generic::body::written(&name), table(&i, &letters)))
                     } else {

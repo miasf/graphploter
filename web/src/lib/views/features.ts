@@ -73,6 +73,8 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 状態の分割・モールの円・注意の重み
+  'tensor_uses',
   // 積分核と、両端の決まった積分方程式（core/src/views/kernel.rs）
   'kernel',
   // 行列と流れの展開（core/src/views/expansion.rs）

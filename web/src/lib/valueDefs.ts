@@ -14,6 +14,9 @@ const PLAIN_GREEK = new Set(['theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu', 
 /** 定義にできない名前（座標・定数・媒介変数・座標系の名前。計算エンジンの definable と同じ） */
 const NOT_DEFINABLE = /^(?:[xyzweituv]|w\d+|t\d+|theta|phi|rho)$/
 
+/** 単位ベクトルの積の和で書いた状態 `e_1⊗e_1+…`・`e_112+e_121`（core/src/views/tensor_uses.rs） */
+const STATE = /⊗|(?<![A-Za-z{])e_[1-9]{2,}/
+
 /** 行が `名前 = 右辺`（関係は = 1 つだけ）なら、名前（A_1 → A1、{vec_b} → vec_b、{sigma}_1 → sigma1。計算エンジンの名前）と右辺 */
 function plainEquation(source: string): { name: string; rhs: string } | null {
   const m = /^\s*(?:([A-Za-z])_?(\d*)|\{?((?<=\{)\w+(?=\})|(?<!\{)(?:theta|phi|rho|sigma|tau|mu|nu|psi)(?![\w}]))\}?_?(\d*))\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(source)
@@ -32,7 +35,7 @@ export function mayDefineName(source: string): boolean {
 
 /** 媒介変数・座標の角と同じ字のベクトルと行列 `u=(1,1,1)^(T)`・`v=⟦1;2⟧`・`rho=⟦1,0;0,1⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
 function letterVector(name: string, rhs: string): boolean {
-  return /^(?:[uvw]|theta|phi|rho)$/.test(name) && (hasVectorOrMatrix(rhs) || rhs.search(BASIS_WORD) >= 0) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
+  return /^(?:[uvw]|theta|phi|rho)$/.test(name) && (hasVectorOrMatrix(rhs) || rhs.search(BASIS_WORD) >= 0 || STATE.test(rhs)) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
 }
 
 /** 環を書いて決めた元 `q=1+2i∈ {vec_H}`・`q=e^(…) in {vec_H}`・`p=1+3ε in ℝ[ε]/(ε^2)`（計算エンジンの textbook/hypercomplex.rs と同じ形）の名前 */
@@ -175,7 +178,7 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
   const quaternion = (k: number) => units && ['i', 'j', 'k'].some((n) => uses[k].has(n))
-  const out = rows.map((r, k) => elements[k] ?? (r && (quaternion(k) || hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
+  const out = rows.map((r, k) => elements[k] ?? (r && (quaternion(k) || hasVectorOrMatrix(r.rhs) || STATE.test(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false

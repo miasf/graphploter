@@ -10861,6 +10861,9 @@
     const defined = new Set<string>(Object.keys(currentParams()))
     // この行そのもののパラメータ（前に決めた r）は除く（ほかの行の同じ名前のパラメータ・定義は下で足し直す）
     if (item.param) defined.delete(item.param.name)
+    // 成分・行列で決める ρ_{ii'}=Σ…・φ=e_1⊗e_1 の ρ・φ は、この行が決める名前
+    const head = /^\s*(rho|phi)\s*=|^\s*\{?(rho|phi|theta)\}?_\([^()]*\)\s*=/.exec(text)
+    if (head && (head[2] || valueDefs.get(item.id) === head[1])) defined.add(head[1] ?? head[2])
     const nonCoord = new Set<string>()
     for (const it of items) {
       if (it === item) continue
@@ -13385,10 +13388,26 @@
 
   // ---- 多変数関数の定義の行の見方（文書 44 の CN11。lib/multiRow.ts・MultiStrip.svelte） ----
 
+  /** テンソルを決める行 T=u⊗v⊗w・T_{ijk}=… の名前 → 行（いちばん上） */
+  const tensorOwners = $derived.by(() => {
+    const out = new Map<string, number>()
+    for (const it of items) {
+      const head = isAux(it) || it.param ? null : tensorHead(engineTextOf(it.latex, it.view) ?? '')
+      if (head && !out.has(head.name)) out.set(head.name, it.id)
+    }
+    return out
+  })
+  /** 見方の帯を出せる定義の行の読み方。ほかの行で決めたテンソルに矢印を渡した等式 T(u,v,w)=… は、関数の定義ではないので null */
+  function multiOf(item: PlotItem): MultiSource | null {
+    const s = multiSourceOf(item.latex)
+    const owner = s ? tensorOwners.get(s.name) : undefined
+    return owner === undefined || owner === item.id ? s : null
+  }
+
   /** 見方を付けて描く定義の行なら、その読み方。同じ名前の定義が上にある行（方程式として読む）は null */
   function multiShown(item: PlotItem): MultiSource | null {
     if (!item.multiRow || item.param || item.boolean || isAux(item) || declared.images.has(item.id) || shadowedDefs[item.id] || (item.multiRow.view !== 'path' && spanned.uses.has(item.id))) return null
-    const s = multiSourceOf(item.latex)
+    const s = multiOf(item)
     return s && multiPlot(s, item.multiRow, () => 1) !== null ? s : null
   }
   const multiLevelCache = new Map<number, { key: string; levels: { c: number; lo: number; hi: number }[] }>()
@@ -13446,7 +13465,7 @@
     return range
   }
   function setMulti(item: PlotItem, choice: MultiChoice | null) {
-    const s = multiSourceOf(item.latex)
+    const s = multiOf(item)
     if (!s) return
     const row = (item.multiRow ??= newMultiRow(s))
     row.view = choice?.view ?? 'off'
@@ -13458,7 +13477,7 @@
     schedule(item, 0)
   }
   function multiViewOf(item: PlotItem) {
-    const s = item.param || item.boolean ? null : multiSourceOf(item.latex)
+    const s = item.param || item.boolean ? null : multiOf(item)
     if (!s || declared.images.has(item.id) || (s.args.length > 1 && spanned.uses.has(item.id))) return undefined
     const change = (list: 'c' | 'at', k: number, v: number) => {
       const row = (item.multiRow ??= newMultiRow(s))
@@ -13487,7 +13506,7 @@
   let multiCardId = $state<number | null>(null)
   const multiCard = $derived.by(() => {
     const item = multiCardId === null ? undefined : items.find((it) => it.id === multiCardId)
-    const source = item && item.visible && !item.param && !item.boolean ? multiSourceOf(item.latex) : null
+    const source = item && item.visible && !item.param && !item.boolean ? multiOf(item) : null
     return item?.multiRow && source ? { item, source, row: item.multiRow } : null
   })
   function closeMultiCard() {

@@ -201,6 +201,7 @@ pub(crate) mod supremum;
 pub(crate) mod symmetry;
 pub mod surface_geometry;
 pub mod table;
+pub mod tensor_uses;
 pub(crate) mod point_letters;
 pub(crate) mod terms;
 pub(crate) mod time_frequency;
@@ -289,6 +290,10 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     // 縮約の順とテンソルネットワークの図（行は `tensors::networks::open` が先に `@tensornet(番号)` に替える）
     ("network", "networks", networks::row),
     ("contractionorder", "networks", networks::row),
+    // テンソルを使う図: モールの円・状態の分割・注意の重み
+    ("mohr", "tensor_uses", tensor_uses::stress::row),
+    ("schmidt", "tensor_uses", tensor_uses::states::row),
+    ("attention", "tensor_uses", tensor_uses::attention::row),
     // ルンゲ・クッタの表の次数・三角形の網の上の流れの残りの次元（`expansion.rs`）
     ("rkorder", "expansion", expansion::order_row),
     ("hodge", "expansion", expansion::mesh_row),
@@ -620,6 +625,8 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("rkorder", expansion::order_value),
     // パーマネント（文書 35 の DT1）
     ("perm", permutation::permanent),
+    // 指数の和で割った重み（行ごと）
+    ("softmax", tensor_uses::weights::softmax),
     // 道の反復積分・道のつなぎ・逆向き（`histories/paths.rs`）
     ("sig", histories::paths::sig),
     ("concat", histories::paths::concat),
@@ -763,6 +770,10 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("strat", stochastic::strat),
     ("dtint", stochastic::dtint),
     ("qvar", stochastic::qvar),
+    // 値がベクトルの関数 u の ∂u_i/∂x_j（`tensor_uses::open` が作る）
+    (tensor_uses::strain::SLOPE, tensor_uses::strain::slope),
+    // Σ の中の p log p（0 log 0 = 0）
+    (tensor_uses::entropy::PLOGP, tensor_uses::entropy::plogp),
     // ∫_{s<t} dX¹ dX²（`iteratedText.ts` が作る）
     (histories::paths::WHOLE, histories::paths::whole),
     (histories::paths::BETWEEN, histories::paths::between),

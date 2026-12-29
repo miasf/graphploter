@@ -21,6 +21,7 @@ import { SAMPLES as QUOTIENT } from './quotient.ts'
 import { SAMPLES as CURVE_ENDS } from './curveEnds.ts'
 import { SAMPLES as PARTITION } from './partition.ts'
 import { SAMPLES as CHAIN } from './chain.ts'
+import { SAMPLES as TENSOR_USES } from './tensorUses.ts'
 import { SAMPLES as PERMUTATION } from './permutation.ts'
 import { SAMPLES as NETWORKS } from './networks.ts'
 import { SAMPLES as CHOICE } from './choice.ts'
@@ -193,7 +194,9 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   // 特異点のほどき・絡み目
   SINGULAR, SIGHT,
   // 足した番号を開いて見る
-  OPENED]
+  OPENED,
+  // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み
+  TENSOR_USES]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

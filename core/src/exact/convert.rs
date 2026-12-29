@@ -714,8 +714,30 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof" | "hessian") {
             return self.jacobian(op, args);
         }
+        if op == crate::views::tensor_uses::weights::NAME {
+            let v = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+            return crate::views::tensor_uses::weights::exact(v);
+        }
+        if let (crate::views::tensor_uses::entropy::PLOGP, [p, b]) = (op, args) {
+            return Ok(crate::views::tensor_uses::entropy::exact_plogp(self.term(p)?, self.term(b)?));
+        }
+        if let (crate::views::tensor_uses::strain::SLOPE, [f, i, j, ..]) = (op, args) {
+            let (i, j) = (self.integer(i, "偏微分の番号")?, self.integer(j, "偏微分の番号")?);
+            let m = super::matrix::EMat::of_term(&self.jacobian("jacobian", &crate::views::tensor_uses::strain::whole(f, args))?);
+            let at = |k: &num::Int| usize::try_from(k).ok().and_then(|k| k.checked_sub(1));
+            return match (m, at(&i), at(&j)) {
+                (Some(m), Some(i), Some(j)) if i < m.rows && j < m.cols => Ok(m.at(i, j).clone()),
+                _ => Err(Stop::NotFound("偏微分の番号が、成分か変数の数を超えています".into())),
+            };
+        }
         // 出力の情報の量（文書 32 の BA11）は、対数の式の値
         if op == "entropy" {
+            // 密度行列・確率の並び
+            if let Some(v) = crate::views::tensor_uses::entropy::value(&mut crate::expand::Expander::new(self.defs, self.params), args) {
+                v.map_err(Stop::NotFound)?;
+                let t = self.term(&args[0])?;
+                return crate::views::tensor_uses::entropy::exact(&t);
+            }
             let e = crate::views::edge_bits::entropy(&mut crate::expand::Expander::new(self.defs, self.params), args).map_err(Stop::NotFound)?;
             return match e {
                 crate::expand::Val::S(e) => self.term(&e),
@@ -1091,6 +1113,16 @@ impl<'a> Converter<'a> {
                 }
             }
             // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
+            // Σ_kλ_k(M)・Π_kσ_k(M) は、番号に数を入れてから
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && crate::views::tensor_uses::spectral(body, var) => {
+                let (lo, hi) = self.whole_range(args).ok_or_else(|| Stop::NotFound("固有値の番号の範囲が整数に決まりません".into()))?;
+                let mut parts = Vec::new();
+                for k in lo..=hi {
+                    let put = Expr::Num(k as f64);
+                    parts.push(self.term(&body.substitute(&|v: &str| (v == var).then(|| put.clone())))?);
+                }
+                if op == "sum" { add(parts) } else { mul(parts) }
+            }
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && (crate::views::matrix_language::may_be_matrix(body) || self.vector_items(body)) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
             }
@@ -1779,7 +1811,11 @@ impl<'a> Converter<'a> {
                 return crate::views::product_integral::closed::det(self, of, var, ends, body);
             }
         }
-        let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+        let vals = match args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>() {
+            // 固有値 0 があって log M が無い tr(M log M)（0 log 0 = 0 と約束した値）
+            Err(e) if op == "tr" => return crate::views::tensor_uses::entropy::exact_trace_log(&args[0], &mut |e| self.term(e)).unwrap_or(Err(e)),
+            v => v?,
+        };
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
             // 1 × 1（数）の行列式は、その数（今の道と同じ）

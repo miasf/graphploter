@@ -551,3 +551,16 @@ fn a_tensor_named_t_leaves_the_transpose_alone() {
     // T が行列なら、T の転置も今までどおり
     holds("T=⟦1,2;3,4⟧;;T^(T)=⟦1,3;2,4⟧");
 }
+
+/// 右辺が T 自身を使う行 `T_(ijk)=T_(jik)` は、T を決める行ではない（どちらが先に渡っても、`T=…` が定義で、箱の図が出る）
+#[test]
+fn a_row_about_the_symmetry_does_not_define_the_tensor() {
+    let rows = "$a=2 ;; u=(1,a) ;; v=(1,-1) ;; w=(2,1)";
+    for more in ["", ";; T_(ijk)=T_(jik)"] {
+        let s = scene(&format!("{rows} {more} ;; T=u⊗v⊗w"));
+        assert!(s.kind.starts_with("T の定義") && s.points.iter().map(|p| p.values.len()).sum::<usize>() == 8, "{more}: {}", s.kind);
+    }
+    // 先に成分で決めてあれば、T=… は確かめる等式のまま（真と偽）
+    assert!(kind(&format!("{rows} ;; T_(ijk)=u_(i)v_(j)w_(k) ;; T=u⊗v⊗w")).starts_with("成り立つ（真）"));
+    assert!(kind(&format!("{rows} ;; T_(ijk)=u_(i)v_(j)w_(k) ;; T=v⊗u⊗w")).starts_with("成り立たない（偽）"));
+}
