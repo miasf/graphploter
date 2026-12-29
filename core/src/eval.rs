@@ -2645,8 +2645,8 @@ fn pow(a: C, b: C) -> C {
     }
     // 底の虚部の −0 は +0 にそろえる（(−8)^(1/3) が切れ目の下側の 1 − 1.73i にならないように。[`Func::call`] と同じ）
     let a = C::new(a.re, a.im + 0.0);
-    // z^{2^n} の n → ∞: 指数が ∞ にあふれても、|z| < 1 なら 0（検算 q11）
-    if b.im == 0.0 && b.re.is_infinite() && a.norm() != 1.0 && (a.norm() < 1.0) == (b.re > 0.0) {
+    // z^{2^n} の n → ∞: 指数か、指数×偏角が ∞ にあふれても、|z| < 1 なら 0（検算 q11）
+    if b.im == 0.0 && b.re.abs() > 1e307 && !(b.re * a.arg()).is_finite() && a.norm() != 1.0 && (a.norm() < 1.0) == (b.re > 0.0) {
         return C::new(0.0, 0.0);
     }
     let r = a.powc(b);

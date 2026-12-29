@@ -3,6 +3,30 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-30 検算: 複素解析・級数・特殊関数・厳密値（担当 q11）
+
+行を決まりから作り（54 組。`core/scripts/qa_complex/`。乱数の種は引数）、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えとエンジンの答えを突き合わせた。
+流し方: `core/` で `cargo build --profile fasttest --example row_answers`、`scripts/qa_complex/run.sh 種 1組の数`。テストは `core/tests/qa_complex.rs`（手で書いた表と、台本が作った表 `core/tests/data/qa_complex*.tsv`）。
+
+- **間違っていた値・真偽**（根ごと。全部直した）
+  - $2\sqrt{-2i}=2-2i$ が偽、$=-2+2i$ が真: $\sqrt{-a}=i\sqrt a$ を、$a$ が正の数でないときにも使っていた（`views/numbers/extensions.rs`）
+  - 発散する $\sum(-i)^n$ が $5.86\times10^{-11}$、$\sum\cos\frac{n\pi}2$・$\sum\sin\frac{n\pi}3$・$\sum(n\bmod3-1)$ が 0: 振動する積分の「自然な値」と、0 の項を除いて足す道が、
+    項が 0 に近づくかを見ていなかった（`expand/vanishing_terms.rs`）
+  - $f(z)=\frac{-3z-3}{3z-2}$ の $f^{-1}(-6)$ が「1 つに決まりません」: 極を根に数えていた（`implicit_maps/real.rs`・`implicit_maps/moebius.rs`）
+  - $\lim_{z\to a}\frac{d^2}{dz^2}\left((z-a)^3\frac{g(z)}{(z-a)^3}\right)$ が「存在しません」: 標本が $0/0$ の桁落ちで乱れていた。展開の先頭で決める（`exact/laurent_value.rs`）
+- **決まるようになったもの**
+  - 根号・三角関数・複素数の根の等式: 0 でない代数的数の大きさの下界で、ちょうど 0 か決める（`exact/separation.rs`）。12 桁似た偽物は「偽」のまま
+  - $\Gamma$・$\zeta$・$\operatorname{erf}$・ベッセル・楕円積分・多重対数の等式: 恒等式だけで示す（`exact/special_zero.rs`・`special_integrals.rs`）。数値が合うだけでは真と言わない
+  - 収束・絶対収束・条件収束: $n\to\infty$ の展開の先頭と偶奇から（`exact/growth_parts.rs`）。公比の大きさが 1 の級数の厳密値（`exact/unit_series.rs`）
+  - $\prod(1+r^{2^n})$・$\sum r^{2^n}$ の $r$ の偏角が大きいとき: 番号 1023 で指数と偏角の積があふれ、「実数の値になりません」になっていた（`eval.rs`）
+  - 「$z=a$ は $f$ の $k$ 位の極」・「が絶対収束」・$B(p,q)$・$\sum\frac{f^{(n)}(a)}{n!}(z-a)^n$ の収束半径・$f^{-1}(2i)$・`C: z=e^{it}\ (0\le t\le\pi)`
+- **数**: 直しに使っていない種 61 の 3,306 行で、合う行 2,786 → 3,277、決められない・真偽にならない・値が出ない行 520 → 29（うち 6 行は、発散する積分・級数を断る正しい答え）、違う答え 0。種 47・53（9,681 行）でも違う答え 0。始めの版は、手で書いた 190 行のうち、逆の真偽が 6 行・違う値が 6 行（発散する級数に値）
+- **まだできないもの**（どれも違う答えでなく、「決められません」か断る）
+  - 値は出るが、等式を証明できない: $\int_0^1\frac{\ln x}{1+x}dx=-\frac{\pi^2}{12}$・$\int_0^\infty\cos x^2dx=\sqrt{\frac\pi8}$・$\int_0^\infty\frac{\sin^2x}{x^2}dx=\frac\pi2$・$\int_0^{2\pi}e^{\cos\theta}\cos(n\theta-\sin\theta)d\theta=\frac{2\pi}{n!}$・
+    $\sum\arctan\frac1{n^2+n+1}=\frac\pi4$・$\sum\frac1{n^2\binom{2n}n}=\frac{\pi^2}{18}$・$\sum\ln\left(1-\frac1{n^2}\right)=-\ln2$・$\sum\left(\frac1{5n+1}-\frac1{5n+4}\right)$・$\sum(\zeta(n)-1)=1$
+  - $\frac1{\limsup\sqrt[n]{\lvert a_n\rvert}}$ の等式（半径の行 `\text{ の収束半径}` なら答える）
+  - $(2+2i)^{5/3}(3+2i)^{5/3}=((2+2i)(3+2i))^{5/3}$ のような行は、決めるまでに数秒かかって「決められません」になることがある（前から）
+
 ## 2026-12-29 多変数のテイラー展開と、2 次で決まらない停留点（担当 ix6）
 
 短い書き方・定義の式のまま・名前や数を変えた例の 3 通りで 147 行を流した。始めの版は 94 行が答えられず、7 行が違う真偽。直した後は、違う真偽 0・答えられない行 9。

@@ -131,6 +131,10 @@ const WORK: u64 = 2_000_000;
 pub(crate) fn limit(f: &Expr, z: &str, a: &Expr, params: &Params) -> Option<C> {
     let (found, _) = super::with_work_limit(WORK, || {
         let (f, a) = terms(f, z, a, params)?;
+        // (z−a)³·g/(z−a)³ の 2 階の導関数がちょうど 0 など、z の消えた式は、その値
+        if f.is_number() {
+            return number(&f);
+        }
         match at(&f, z, &a)? {
             At::Regular(v, _) => number(&v),
             At::Pole(_) => None,

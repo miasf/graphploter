@@ -67,6 +67,19 @@ fn power(b: Alg, q: &Rat) -> Option<Alg> {
     Some(if m.unsigned_abs() == 1 { b } else { Alg::Mul(vec![b; m.unsigned_abs() as usize]) })
 }
 
+/// $\lvert z\rvert=\sqrt{z\bar z}$。積・逆数・主値の根は $\lvert z^{1/k}\rvert=\lvert z\rvert^{1/k}$ と中へ入れる（根号の数、つまり次数の上限が減る）
+fn modulus(z: Alg) -> Alg {
+    match z {
+        Alg::Rat(q) => Alg::Rat(if num::sign(&q) < 0 { -q } else { q }),
+        Alg::Root(_) => Alg::Rat(Rat::ONE),
+        Alg::Mul(v) => Alg::Mul(v.into_iter().map(modulus).collect()),
+        Alg::Inv(x) => Alg::Inv(Box::new(modulus(*x))),
+        Alg::Nth(x, k) => Alg::Nth(Box::new(modulus(*x)), k),
+        Alg::Conj(x) => modulus(*x),
+        z @ Alg::Add(_) => Alg::Nth(Box::new(Alg::Mul(vec![z.clone(), Alg::Conj(Box::new(z))])), 2),
+    }
+}
+
 /// $i\pi r$（$r$ は有理数）の $r$
 fn half_turns(e: &Term) -> Option<Rat> {
     let Term::Mul(v) = e else { return None };
@@ -96,7 +109,7 @@ fn read(t: &Term) -> Option<Alg> {
                 (Func::Conj, []) => Some(Alg::Conj(Box::new(read(u)?))),
                 (Func::Re, []) => read(u).map(|z| Alg::Mul(vec![real(half()), Alg::Add(vec![z.clone(), Alg::Conj(Box::new(z))])])),
                 (Func::Im, []) => read(u).map(|z| Alg::Mul(vec![real(-half()), Alg::Root(half()), Alg::Add(vec![z.clone(), minus(Alg::Conj(Box::new(z)))])])),
-                (Func::Abs, []) => read(u).map(|z| Alg::Nth(Box::new(Alg::Mul(vec![z.clone(), Alg::Conj(Box::new(z))])), 2)),
+                (Func::Abs, []) => read(u).map(modulus),
                 // 奇数乗根は、中身が実数なら実数の根
                 (Func::Surd | Func::Cbrt, _) => {
                     let k = if *f == Func::Cbrt { 3 } else { super::term::odd_index(rest.first()?)? };
@@ -232,11 +245,32 @@ fn value(a: &Alg, p: usize) -> Option<Ball> {
             Some(Ball::new(c.re, s.re, rad, p))
         }
         Alg::Add(v) => v.iter().map(|x| value(x, p)).try_fold(None::<Ball>, |s, x| Some(Some(match s { Some(s) => ball::add(&s, &x?), None => x? })))?,
-        Alg::Mul(v) => v.iter().map(|x| value(x, p)).try_fold(None::<Ball>, |s, x| Some(Some(match s { Some(s) => ball::mul(&s, &x?), None => x? })))?,
+        Alg::Mul(v) => {
+            // 累乗は同じ因子の並び（[`power`]）なので、続けて同じ因子は 1 度だけ計算する
+            let mut out: Option<Ball> = None;
+            let mut last: Option<(&Alg, Ball)> = None;
+            for x in v {
+                let now = match last.take() {
+                    Some((y, b)) if y == x => b,
+                    _ => value(x, p)?,
+                };
+                out = Some(match out {
+                    Some(s) => ball::mul(&s, &now),
+                    None => now.clone(),
+                });
+                last = Some((x, now));
+            }
+            out
+        }
         Alg::Inv(x) => ball::inv(&value(x, p)?).ok(),
         Alg::Conj(x) => value(x, p).map(|z| Ball::new(z.re.clone(), -z.im.clone(), z.rad, p)),
         Alg::Nth(x, k) => {
             let z = value(x, p)?;
+            // 根 1 つに ln と exp が 1 回ずつ。2 万ビットで 0.2 秒ほど
+            super::spend((p as u64 / 64).pow(2));
+            if super::exhausted() {
+                return None;
+            }
             if z.contains_zero() {
                 return is_zero(x)?.then(|| Ball::rat(&Rat::ZERO, p));
             }
@@ -276,7 +310,7 @@ fn settled(a: &Alg) -> Option<Ball> {
         if p >= most {
             return None;
         }
-        super::spend((p as u64 / 64).pow(2) / 8 + 1);
+        super::spend(1);
         if super::exhausted() {
             return None;
         }
@@ -357,6 +391,17 @@ mod tests {
         let one = root(Term::Mul(vec![z, w]), 2);
         assert_eq!(zero(&sub(two.clone(), one.clone())), Some(true));
         assert_eq!(zero(&add(vec![two, one])), Some(false));
+    }
+
+    /// $\lvert(2+i)^{3/4}\rvert=\lvert2+i\rvert^{3/4}$。絶対値を根の中へ入れるので、小さな下界で決まる
+    #[test]
+    fn modulus_of_roots() {
+        let z = add(vec![n(2), Term::Atom(Atom::I)]);
+        let size = |t: Term| Term::Fn(Func::Abs, vec![t]);
+        let q = |t: Term, k: i64| Term::Pow(Box::new(t), Box::new(Term::rat(k, 4)));
+        let gap_of = sub(size(q(z.clone(), 3)), q(size(z.clone()), 3));
+        assert!(super::super::with_work_limit(20_000, || zero(&gap_of)).0 == Some(true));
+        assert_eq!(zero(&sub(size(q(z.clone(), 3)), q(size(z), 1))), Some(false));
     }
 
     /// 40 桁まで合う分数との差は、0 でない
