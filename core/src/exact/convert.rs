@@ -100,6 +100,12 @@ pub(crate) fn written_term(name: &str, params: &Params) -> Option<Term> {
     .0
 }
 
+/// 式で書いたスライダーなら `Some`（中身は、有理数に決まるときのその値）。小数だけの行・動かしたスライダーなら None
+pub(crate) fn written_rational(name: &str, params: &Params) -> Option<Option<crate::exact::num::Rat>> {
+    written_expr(name, params)?;
+    Some(written_term(name, params).and_then(|t| t.as_rat().cloned()))
+}
+
 /// [`written_term`] の仕事の量の上限
 const WRITTEN_WORK: u64 = 300_000;
 

@@ -397,6 +397,9 @@ const cases: [string, string][] = [
   ['\\Gamma\\left(x+\\imaginaryI y\\right)', 'gamma (x+iy)'],
   ['floor\\left(x\\right)', 'floor(x)'],
   ['\\lfloor x\\rfloor', 'floor(x)'],
+  // いちばん近い整数（前は床と読んでいた）
+  ['\\lfloor x\\rceil', 'floor(x+((1)/(2)))'],
+  ['\\left\\lfloor \\lfloor x\\rfloor+\\frac{y}{3}\\right\\rceil', 'floor( floor(x)+((y)/(3))+((1)/(2)))'],
   ['z=\\exponentialE^{x}', 'z=e^(x)'],
   ['x^2+y^2+z^2=4', 'x^(2)+y^(2)+z^(2)=4'],
   // 添字（文字の後ろの数字。入力欄では w2 と打つと w_2 になる）: 多変数の媒介変数表示

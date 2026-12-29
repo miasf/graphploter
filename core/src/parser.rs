@@ -5280,7 +5280,7 @@ impl Parser<'_> {
         })
     }
 
-    /// 今の字句からの `M_2(ℝ)`・`M_(2,3)(ℝ)`・`M_(n)(ℝ)` と、その字句の数
+    /// 今の字句からの `M_2(ℝ)`・`M_(2,3)(ℝ)`・`M_(2×3)(ℝ)`・`M_(n)(ℝ)` と、その字句の数
     fn square_space(&self) -> Option<(SetE, usize)> {
         let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
         let Some(Tok::Var(name)) = at(0) else { return None };
@@ -5293,7 +5293,7 @@ impl Parser<'_> {
             let r = self.size_at(self.i + 3)?;
             match at(4)? {
                 Tok::RParen => (r.clone(), r, 5),
-                Tok::Comma if at(6) == Some(&Tok::RParen) => (r, self.size_at(self.i + 5)?, 7),
+                Tok::Comma | Tok::Cross if at(6) == Some(&Tok::RParen) => (r, self.size_at(self.i + 5)?, 7),
                 _ => return None,
             }
         };

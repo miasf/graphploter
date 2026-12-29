@@ -111,6 +111,14 @@ const names: [string, string | null][] = [
   [String.raw`a=[2]`, null],
   [String.raw`I=(4)`, null],
   [String.raw`2\cdot3=0\text{ in }R`, null],
+  // 添字を共有するテンソル（core/src/views/shared_index.rs）
+  [String.raw`Y=D_{\{P,Q\}}(2)\otimes D_{\{Q,R\}}(2)`, 'Y'],
+  [String.raw`Y=\operatorname{share}(\{P,Q,R\},2)`, 'Y'],
+  [String.raw`Y=D_I(4)`, 'Y'],
+  [String.raw`U=\sum_{j=2}^d(e_1\otimes e_j\otimes e_j)`, 'U'],
+  [String.raw`Z_n=Y^{\otimes n}-2^nY^{\otimes n}`, 'Z'],
+  [String.raw`Y^{\otimes n}=Z_n+G_n+L_n`, null],
+  [String.raw`\operatorname{share}(\{P,Q,R\},2)`, null],
   // 番号 2 つの関数と、1 つずつ書いた点（core/src/textbook/two_indices.rs）
   [String.raw`\psi_{j,k}(x)=2^{j/2}\psi(2^jx-k)`, 'psi'],
   [String.raw`B_i^n(t)=t^i`, 'B'],
@@ -152,10 +160,11 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
 })
 // K=𝔽₃[t]/(f)・a=[t]・R=ℤ/nℤ は環の行（文書 42 の ST8）
 // σ ∈ ℂ は媒介変数の宣言（core/src/declare/source.rs）
+// Y = D_{P,Q,R}(2)・U = Σ e_1⊗e_j⊗e_j は、添字を共有するテンソルに付けた名前（core/src/views/shared_index.rs）
 // x ∈ ℝ^5 は番号の座標の宣言（出入りすると、x を使う行を計算し直す。core/src/numbered.rs）
 // A ∈ ℝ^{50×3} は形だけの宣言（出入りすると、A を使う行を計算し直す。core/src/tensors/networks.rs）
 // U=[1,2,…] は、遅れの積の入力の並びに付けた名前（core/src/views/histories/lags.rs）
-check('サンプルの行', taken.filter((it) => !it.latex.startsWith('U=') && !/^\\(?:sigma|tau)\\in\\mathbb\{C\}$|^x\\in\\mathbb\{R\}\^|^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho|sigma)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_|^[A-Z]\\in\\mathbb\{R\}\^\{.*\\times/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !it.latex.startsWith('U=') && !/^\\(?:sigma|tau)\\in\\mathbb\{C\}$|^x\\in\\mathbb\{R\}\^|^K=\\mathbb\{F\}_.*\\left\[t\\right\]\/|^K=\\mathbb\{Q\}\\left\(\\sqrt|^a=\\left\[t\\right\]$|^R=\\mathbb\{Z\}\/|^f:\\mathbb\{R\}\^\{2\}\/W|^G=\\mathbb\{Z\}\/|^(?:J=E_|K=\\gamma|S=D\+F)|^\\star_\{[GH]\}:|^f\\star g=|^h=u\\star v$|^a\\o(?:plus|times) b=|\\right\)\\star\\left\(c|^M=\\left\(H,|^\\[mn]u\\left\(A\\right\)=|^A=\\begin\{pmatrix\}0&dx|^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho|sigma)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|\\alpha|A)=.*\\,d[xyz]|^g=dx\^2\+|^V=\\left\(df\\right\)\^\{\\sharp\}$|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\(?:oplus|odot|star) [xy]=|^[A-Z]=\\Lambda\^|^K=\\bigcap_|^[A-Z]\\in\\mathbb\{R\}\^\{.*\\times|^Y=D_\{/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

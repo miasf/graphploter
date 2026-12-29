@@ -121,9 +121,13 @@ pub(crate) fn exact(norm: bool, p: &crate::exact::term::Term, x: &crate::exact::
     padic::valuation(x, &p).map(|v| Term::Num(Rat::from(v))).ok_or_else(|| "0 は何回でも割れるので、付値は ∞ です".into())
 }
 
-/// スライダーの値（実数）
+/// スライダーの値（実数）。式で書いた行 `a=1/3`・`a=sqrt(2)` は、丸めた小数でなくその式の値（有理数でなければ None）。計算の途中で丸めた小数からは、割り切れを決めない
 pub(crate) fn slider(params: &crate::eval::Params, name: &str) -> Option<Rat> {
-    params.get(name).filter(|v| v.im == 0.0).and_then(|v| rat_of_literal(v.re))
+    let v = params.get(name).filter(|v| v.im == 0.0)?.re;
+    if let Some(q) = crate::exact::convert::written_rational(name, params) {
+        return q;
+    }
+    rat_of_literal(v).filter(|_| !crate::belongs::is_rounded(v))
 }
 
 /// 頭の名前 `@forall(x∈…`・`@lim(n,…`・`⦃x∣…` で束縛している文字

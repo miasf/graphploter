@@ -39,6 +39,7 @@ mod calc;
 mod claims;
 pub(crate) mod networks;
 mod sets;
+pub(crate) mod shared;
 mod text;
 pub mod value;
 
@@ -788,9 +789,19 @@ impl Page<'_> {
             if short && letters.iter().all(|v| ranges.contains_key(v)) && !g.head.tail.iter().any(|t| t.contains("=[") && !t.contains('…')) && self.theirs(&g.head.body, &letters) {
                 way = Way::Table;
             }
+            // 範囲を省いた行 R_j=Σ_kP_kQ_{kj} も、行列とベクトルだけなら同じ（数に直すと、番号ごとの項を開いて見る図が描けない）
+            let flat = names(&g.head.body).iter().all(|n| !matches!(self.ways.get(n), Some(Way::Own | Way::Beside | Way::Family | Way::Filled)));
+            if short && flat && self.opens(&g.line) {
+                way = Way::Table;
+            }
             out.push(Rule { places, body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect() });
         }
         Some((out, way))
+    }
+
+    /// 行列・ベクトルだけの、範囲を省いた和・最大・残った番号の行として、今までの道が開くか
+    fn opens(&self, line: &str) -> bool {
+        crate::textbook::contracted::reads(line, &self.lines, self.params)
     }
 
     /// テンソルを決めた行のうち、定義の一覧から外す行
@@ -1068,6 +1079,10 @@ impl Page<'_> {
             return self.answered(&m, row).or_else(|e| if !row && self.theirs(&m, &self.free(&m)) { Ok(Fate::Keep) } else { Err(e) });
         }
         if !row || !self.lettered(&m) {
+            return Ok(Fate::Keep);
+        }
+        // 等号の無い Σ_kP_kQ_{kj}・Σ_j max_iM_{ij} は、項を開いて見られる今までの道へ
+        if !Scan::new(&m).is_some_and(|s| s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('≠')))) && self.opens(line) {
             return Ok(Fate::Keep);
         }
         // テンソルの無い行（行列・ベクトルだけ）は、ここで答えられなければ今までの道へ

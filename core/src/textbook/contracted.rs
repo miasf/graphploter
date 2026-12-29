@@ -699,6 +699,12 @@ fn one_value(line: &str, sheet: &Sheet) -> Option<String> {
     (made.starts_with(&format!("{name}=(")) && !Scan::new(right)?.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma))).then(|| format!("({})={left}", right.trim()))
 }
 
+/// 行列・ベクトルだけの和・最大・最小・残った番号の行を、ここで読めるか（`lines` は、この行も入った式の一覧）
+pub(crate) fn reads(line: &str, lines: &[String], params: &crate::eval::Params) -> bool {
+    let sheet = Sheet { params, lines: lines.to_vec(), others: Vec::new(), permutations: Default::default(), entries: Default::default(), families: Default::default(), functions: Default::default() };
+    matches!(read(line, &sheet, &mut Vec::new()), Ok(Some(_)))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     empty(line)?;
     // 要素の無い波括弧の番号 k∈{}

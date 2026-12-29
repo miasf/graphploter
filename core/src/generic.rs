@@ -696,6 +696,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える
     // （形の宣言 A∈ℝ^(50×3) も読むので、宣言の行を外す前の一覧で）
     let offer = crate::tensors::networks::open(declared, rows, params)?;
+    // 添字の共有 D_I(d)・w(Y)・∏_p|x|_p（views/shared_index.rs）。テンソルを決める行は、ほかの段に見せない
+    let (shared, held) = crate::views::shared_index::open(src, rows, params)?;
+    let src = shared.as_deref().unwrap_or(src);
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
@@ -745,6 +748,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         crate::views::tensor_uses::told(told);
     }
     crate::tensors::settle(rows);
+    crate::views::shared_index::close(rows, held);
     Ok(out)
 }
 

@@ -85,7 +85,7 @@ fn sizes_written_in_other_ways() {
     says(&["{network}(@sumset((j,k); 1<=j<=3,1<=k<=80) A_(ij)B_(jk)C_(kl))"], &["j = 3、k = 80。番号 i, l の大きさが決まっていません"]);
     for a in ["M_(50×3)(ℝ)", "{Mat}_(50,3)(ℝ)", " {Mat} (50,3;ℝ)"] {
         let own = format!("A∈{a}");
-        says(&[&own], &["A は 50×3 の行列"]);
+        declares(&own, "50×3 の行列");
         says(&[&own, "B∈M_(3×80)(ℝ)", "C∈M_(80×2)(ℝ)", "{contractionorder}(A,B,C)"], &["A(BC): 掛け算 780 回", "(AB)C: 掛け算 20,000 回"]);
     }
     let sheet = Sheet::new(&["A∈ℝ^(n×n)", "B∈ℝ^(n×2)", "C∈ℝ^(2×7)", "{contractionorder}(ABC)"]);
@@ -292,9 +292,16 @@ fn rows_with_an_answer_only_get_a_button() {
     }
 }
 
+/// 行列の宣言だけの行（図は無い。`matrix_letters.rs`）
+#[track_caller]
+fn declares(row: &str, part: &str) {
+    let kind = Sheet::new(&[row]).read(0).unwrap().kind;
+    assert!(kind.contains(part), "{row}: {kind}");
+}
+
 #[test]
 fn shapes_alone() {
-    says(&["A∈ℝ^(50×3)"], &["A は 50×3 の行列（形だけ）"]);
+    declares("A∈ℝ^(50×3)", "50×3 の行列（決めていない）");
     says(&["T∈ℝ^(2×3×4),u∈ℝ^(4)"], &["T は 2×3×4 のテンソル"]);
     // 決めた行列なら、今までどおり所属の行
     let look = Sheet::new(&["A=⟦1,2;3,4⟧", "A∈ℝ^(2×2)"]).read(1);

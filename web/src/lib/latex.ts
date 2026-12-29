@@ -4202,6 +4202,12 @@ class Converter {
           this.out += ` @bigoplus(${over[1]}; ${lo.trim()}) `
           return
         }
+        // 点の集合を番号にした \bigotimes_{x\in I}e_j（core/src/views/shared_index/read.rs）→ @bigotimes(x; x∈I)
+        const each = name === 'bigotimes' && hi === null ? lo?.match(/^\s*([A-Za-z])\s*∈/) : null
+        if (each && lo !== null) {
+          this.out += ` @bigotimes(${each[1]}; ${lo.trim()}) `
+          return
+        }
         if (!m || hi === null || hi.trim() === '') throw new LatexError(`${sym} の下と上に、i=1 と 3 のように添字の範囲を書いてください`)
         this.out += ` @${name}(${m[1]},${m[2].trim()},${hi.trim()}) `
         return
@@ -12629,8 +12635,24 @@ function digitKets(latex: string): string {
   })
 }
 
+/** いちばん近い整数 \lfloor x\rceil（左が床・右が天井の括弧）→ \lfloor x+\frac12\rfloor。前は床 ⌊x⌋ と読んでいた */
+function nearestInteger(latex: string): string {
+  if (!latex.includes('\\rceil') || !latex.includes('\\lfloor')) return latex
+  const open: { at: number; end: number; floor: boolean }[] = []
+  const edits: { at: number; end: number; text: string }[] = []
+  for (const m of latex.matchAll(/(?:\\(?:left|right|bigl?|bigr?|Bigl?|Bigr?)\s*)?\\(lfloor|lceil|rfloor|rceil)(?![A-Za-z])/g)) {
+    const end = m.index + m[0].length
+    if (m[1][0] === 'l') open.push({ at: m.index, end, floor: m[1] === 'lfloor' })
+    else {
+      const from = open.pop()
+      if (from?.floor && m[1] === 'rceil') edits.push({ at: m.index, end, text: `+\\frac{1}{2}${m[0].replace('rceil', 'rfloor')}` })
+    }
+  }
+  return edits.reduceRight((t, e) => t.slice(0, e.at) + e.text + t.slice(e.end), latex)
+}
+
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex))))))))
+  latex = derivativeSpellings(nearestInteger(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

@@ -220,8 +220,9 @@ fn answered(row: &str, lines: &[&str], params: &Params) -> Option<String> {
     undecided(&name).then(|| said(f.told(&name)))
 }
 
-/// 大きさだけの行 $U\in\mathbb R^{4\times2}$（値の決まっていない U）は、ほかの行を読む一覧から外す（集合の名前と読まれて、誤りになる）。
-/// 正方でなければ、$U^\top$・$\det U$ を使う行では $U^\top U=I$ の行も外す（正方の直交行列と読むと、$UU^\top x=x$ まで真になる）
+/// 大きさだけの行 $U\in\mathbb R^{4\times2}$（値の決まっていない U）を、ほかの行を読む一覧から外す（集合の名前と読まれて、誤りになる）。
+/// 実数の行列の宣言は、$U^\top U=I$ だけから出る形の行のほかでは残す（どの行列でもの文にする。`matrix_letters.rs`。$U^\top U=I$ の行は、その仮定）。
+/// 複素数の正方でない行列は、$U^\top$・$\det U$ を使う行では $U^\top U=I$ の行も外す（正方の直交行列と読むと、$UU^\top x=x$ まで真になる）
 pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     if !src.contains(['×', '∈']) && !rows.iter().any(|r| r.contains(['×', '@'])) {
         return None;
@@ -246,7 +247,11 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let t = squeezed(&row).replace(&format!("{n}^(T){n}"), "");
         !t.contains(&format!("{n}^")) && !t.contains(&format!("{n}{n}")) && !["@det", "@tr", "@rank", "@inv"].iter().any(|w| t.contains(w))
     };
-    let uneven = |l: &str| orthonormal(l).is_some_and(|o| sizes.iter().any(|(n, s)| *n == o.0 && s.rows != s.cols) && !isometric(&o.0));
-    let kept: Vec<&str> = src.lines().filter(|l| l.trim() == row || !(declared(l).is_some_and(|d| !fixed(&d.0)) || uneven(l))).collect();
+    // 正規直交を仮定した文字
+    let assumed = |n: &str| lines.iter().any(|l| orthonormal(l).is_some_and(|o| o.0 == n));
+    // 「どの行列でも」の文にする宣言
+    let general = |n: &str, s: &Shape| !s.complex && (!assumed(n) || s.rows != s.cols && !isometric(n));
+    let uneven = |l: &str| orthonormal(l).is_some_and(|o| sizes.iter().any(|(n, s)| *n == o.0 && s.rows != s.cols && !general(n, s)) && !isometric(&o.0));
+    let kept: Vec<&str> = src.lines().filter(|l| l.trim() == row || !(declared(l).is_some_and(|d| !fixed(&d.0) && !general(&d.0, &d.1)) || uneven(l))).collect();
     Some(kept.join("\n"))
 }
