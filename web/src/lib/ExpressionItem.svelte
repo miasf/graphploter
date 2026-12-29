@@ -1357,10 +1357,12 @@
       style: hidden,
       region: isRegion || (hiddenCoords.length > 0 && /\\(le|ge|leq|geq|lt|gt)(?![a-z])|[<>≤≥]/.test(item.latex)),
       // 隠れた座標を使う等式は、見せ方を替えると種類の文が変わるので、式の形で決める（帯のボタンが出たり消えたりしない）
-      implicit: hiddenCoords.length > 0 ? /=/.test(item.latex) && item.params.length === 0 : canField,
+      // 複素数の等式は実の等式 2 つなので、色にする 1 つの F の値が無い
+      implicit: hiddenCoords.length > 0 ? /=/.test(item.latex) && item.params.length === 0 && !/実の等式 [2-9] つ/.test(item.kind ?? '') : canField,
       scalar: scalarField,
       look: volumeLookOf(item),
-      solved: solvedFor(item.latex, hiddenCoords),
+      // 宣言した複素数の文字 w（座標は Re w・Im w）は、値の軸ではない
+      solved: solvedFor(item.latex, hiddenCoords) && !Object.values(givenNames ?? {}).some((n) => /^(Re|Im) /.test(n)),
       relation: (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice' || !!item.complexCoords || zerosOf(item) !== null),
       field: isField && onField ? (item.field?.draw ?? 'arrows') : undefined,
       drawMode,

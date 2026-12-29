@@ -123,6 +123,11 @@ function declaredAs(text: string): Map<string, { base: string; tuple: string }> 
   return out
 }
 
+/** 計算エンジンへ渡す宣言の行のうち、複素数と決めた文字（z, w ∈ ℂ・(z, w) ∈ ℂ²。範囲を狭めた z ∈ ℂ∖{0} も） */
+export function complexNamesIn(lines: readonly string[]): string[] {
+  return [...new Set(lines.flatMap((l) => [...declaredAs(l)].filter(([, d]) => d.base.startsWith('ℂ')).map(([n]) => n)))]
+}
+
 /** 前の宣言 a の後に b と書いたら、宣言し直したことになるか: 台が違うか、違う組の座標。z∈ℂ と (z,w)∈ℂ² は両立する */
 const redeclares = (a: { base: string; tuple: string }, b: { base: string; tuple: string }) =>
   a.base !== b.base || (a.tuple !== '' && b.tuple !== '' && a.tuple !== b.tuple)

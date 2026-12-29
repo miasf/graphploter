@@ -294,7 +294,17 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
             .collect();
     };
     // 粗い表から始めて、時間の中で倍ずつ細かくする。次の頼みは、覚えた表から続ける
-    let sizes: &[usize] = match (b.row.coarse, n) { (false, 2) => &[33, 65, 129], (true, 2) => &[33, 65], (false, _) => &[9, 17, 33, 65], _ => &[9, 17] };
+    // 実の等式 1 つ（|z|² + |w|² = 4 など）は、点の上の解が曲線に並び、その中を滑って一番小さいものを探すので 1 点が重い。
+    // 着く先はほとんど同じなので、粗い表と少ない出発の点から始める
+    let sliding = n == 2 && f.real();
+    let sizes: &[usize] = match (b.row.coarse, n) {
+        (false, 2) if sliding => &[17, 33, 65, 129],
+        (true, 2) if sliding => &[17, 33, 65],
+        (false, 2) => &[33, 65, 129],
+        (true, 2) => &[33, 65],
+        (false, _) => &[9, 17, 33, 65],
+        _ => &[9, 17],
+    };
     let key = b.row.key(&format!("complex_zeros {what} {reach} {}", sizes.len()));
     let mut made = TABLES.with(|t| t.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())).unwrap_or((0, Vec::new()));
     let job = crate::timing::job();
@@ -310,7 +320,7 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
             .enumerate()
             .map(|(k, to)| {
                 let at = |i: usize, j: usize| to(g.at(i, j));
-                if level == 0 { above::table(*f, &at, g.across, g.up, reach, if n == 2 { 4 } else { 2 }) } else { above::finer(*f, &at, &made.1[k], reach) }
+                if level == 0 { above::table(*f, &at, g.across, g.up, reach, if n == 2 && !sliding { 4 } else { 2 }) } else { above::finer(*f, &at, &made.1[k], reach) }
             })
             .collect();
         made = (level + 1, next);
@@ -357,7 +367,7 @@ fn shadow(b: &Board, t: &Target, side: usize) -> Scene {
     let what = ["実部", "虚部"][side];
     let other = ["虚部", "実部"][side];
     let own = &t.names[side];
-    let mut out = Scene::new(format!("複素の零点の集合を、{what}への射影"));
+    let mut out = Scene::new(format!("複素の零点の集合の、{what}への射影"));
     let parts = t.parts(b.row);
     let known = parts.as_ref().map(|p| p.shadow(side == 0, own)).filter(|s| s.state != State::Unknown);
     let reach = limit(b.row);

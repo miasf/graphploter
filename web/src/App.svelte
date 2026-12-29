@@ -77,7 +77,7 @@
   import { drawFigures, shadeStarts, onScreen, readShadow, shadeText, shadeAxes, type ComplexShadow, type Figures, type ShadowSummary } from './lib/complexShadow'
   import { complexCoordsOff, complexCoordsOn, placedNames, dimsFor, mentionsZ, partName, savedComplexFrom, sharedNames, sweptName } from './lib/complexCoords'
   import { resolveSpans, restoredSpanBound, sameSpanBound, savedSpanBound } from './lib/spanRows'
-  import { declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
+  import { complexNamesIn, declarationKeys, declaredLetters, declaredWith, resolveDeclarations, restoredBound, sameBound, savedBound } from './lib/declarations'
   import { resolveJoints } from './lib/jointRows'
   import { asComplexCoordinates, asCoordinates } from './lib/asCoordinates'
   import { rowSystem } from './lib/rowSystem'
@@ -6773,6 +6773,17 @@
     }
     setLatex(item, latex)
   }
+  // w が複素数の文字（z, w ∈ ℂ の下の w = z²）なら、w は値の軸ではない。値の色で塗る見せ方は断面に戻す（宣言を後から足したときも）
+  $effect(() => {
+    for (const it of items) {
+      if (!it.hidden || !paintsValues(it.hidden.mode) || !solvedFor(it.latex, complexNamesIn(declarations.get(it.id) ?? []))) continue
+      untrack(() => {
+        it.hidden = undefined
+        it.volumeLook = undefined
+        schedule(it, 0)
+      })
+    }
+  })
   /** 画面に出していない座標の名前（まだ次元が足りない w・w₂ も） */
   const hiddenNames = () => Array.from({ length: 10 }, (_, k) => k).filter((k) => k >= 3 && !space.axes.includes(k)).map(coordName)
 

@@ -1,5 +1,5 @@
 // declarations.ts のテスト（docs/plan-complex-nd.md の CN6）。実行: npm test
-import { declarationKeys, declarationsFor, declaredLetters, resolveDeclarations, restoredBound, savedBound, type Bound, type DeclarationRow } from './declarations.ts'
+import { complexNamesIn, declarationKeys, declarationsFor, declaredLetters, resolveDeclarations, restoredBound, savedBound, type Bound, type DeclarationRow } from './declarations.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -13,6 +13,7 @@ const r = String.raw
 
 // ---- 宣言の形の行 ----
 const letters = (latex: string) => declaredLetters(latexToText(latex))
+check('複素数と決めた文字', [['z,w∈ℂ'], ['(z,w)∈ℂ^(2)'], ['(z,w)∈ℂ×ℂ'], ['(z,t)∈ℂ×ℝ'], ['(x,y,z,w)∈ℝ^(4)'], ['w∈ℝ', 'z∈ℂ'], []].map(complexNamesIn), [['z', 'w'], ['z', 'w'], ['z', 'w'], ['z'], [], ['z'], []])
 check('ℂ²', letters(r`(z,w)\in\mathbb{C}^2`), ['z', 'w'])
 check('ℂ×ℂ', letters(r`\left(z,w\right)\in\mathbb{C}\times\mathbb{C}`), ['z', 'w'])
 check('ℝ⁴', letters(r`(x,y,z,w)\in\mathbb{R}^4`), ['x', 'y', 'z', 'w'])
