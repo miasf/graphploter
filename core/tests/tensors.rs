@@ -455,6 +455,20 @@ fn multilinear_identities() {
     pairs(&format!("{t} ; p=(1,2) ; q=(3,-1)"), &[("@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)+bT(q,q,q)", "@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)-bT(q,q,q)")]);
 }
 
+/// 形の行だけのテンソルは、成分が全部未定
+#[test]
+fn only_a_shape() {
+    says(&texts(&with("T∈ℝ^(2×2×2)", &[("T", "2×2×2 のテンソル"), ("T", "未定"), ("T_(1,1,1)", "未定"), ("T_(1,1,3)", "範囲の外"), ("T_(ijk)=T_(jik)", "決められません"), ("T(p,q,s)", "未定")])));
+    values(&[("T∈ℝ^(2×3×4) ; {size} (T)", "24"), ("T∈ℝ^(2×3×4) ; {shape} (T)", "(2,3,4)")]);
+}
+
+/// 内積 ⟨T, u⊗v⊗w⟩ は、T(u,v,w) と同じ
+#[test]
+fn inner_products() {
+    let t = "u=(1,-1) ; v=(2,3) ; w=(1,4) ; T_(ijk)=i jk, i,j,k∈⦃1,2⦄";
+    pairs(t, &[("T(u,v,w)=@dot(T,u⊗v⊗w)", "T(u,v,w)=@dot(T,u⊗w⊗w)"), ("abs(T(u,v,w))<=@lpnorm(T,F)@norm(u)@norm(v)@norm(w)", "abs(T(u,v,w))>@lpnorm(T,F)@norm(u)@norm(v)@norm(w)")]);
+}
+
 /// 同じ左辺の 2 つ目の行は、確かめる等式（行列の大きさの行でも）
 #[test]
 fn second_rows_are_checked() {
