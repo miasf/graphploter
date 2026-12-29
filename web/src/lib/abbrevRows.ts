@@ -107,6 +107,14 @@ export interface SplitRows {
 export function splitDefinitions(latex: string): SplitRows | null {
   const s = latex.trim()
   let pairs: [string, string][] | null = null
+  // 漸化式と初項: 連立の括弧 \begin{cases}a_1=2\\a_{n+1}=3a_n\end{cases} と、初項をまとめた a_1=a_2=1
+  const braced = /^\\begin\s*\{cases\}(.*)\\end\s*\{cases\}$/s.exec(s)
+  const parts = braced ? braced[1].split(/\\\\(?:\s*\[[^\]]*\])?|,/).map((p) => p.replace(/&/g, '').trim()).filter((p) => p !== '') : splitTopLatex(s, ',')
+  const chains = parts.map((p) => splitTopLatex(p, '='))
+  if ((braced || chains.some((c) => c.length > 2)) && parts.length >= 2 && chains.every((c) => c.length >= 2 && c.slice(0, -1).every(sequenceHead))) {
+    pairs = chains.flatMap((c) => c.slice(0, -1).map((h): [string, string] => [h, c[c.length - 1]]))
+    return splitInto(pairs, '漸化式と初項（数列の定義）')
+  }
   const eqs = splitTopLatex(s, '=')
   const commas = splitTopLatex(s, ',')
   // 点の名前を並べた行 \mathrm{A}(1,2),\ \mathrm{B}(3,4)（2026-12-09 の AB2c の Q7）
@@ -139,11 +147,14 @@ export function splitDefinitions(latex: string): SplitRows | null {
   if (kinds.some((k) => k === null)) return null
   // 右辺に = が残る（a = 1 = 2）のは分けない
   if (pairs.some(([, r]) => splitTopLatex(r, '=').length > 1)) return null
-  const lines = pairs.map(([l, r]) => `${l}=${r}`)
-  const list = lines.map((l) => plain(l)).join('」と「')
-  const n = lines.length
   const what = kinds.includes('sequence') ? '漸化式と初項（数列の定義）' : kinds.every((k) => k === 'function') ? '関数の定義' : kinds.every((k) => k === 'param') ? 'パラメータの定義' : '定義'
-  return { lines, message: `${what}は、1 行に 1 つだけ書いてください（「${list}」の ${n} 行に分けられます）` }
+  return splitInto(pairs, what)
+}
+
+/** 左辺と右辺の組を 1 行ずつにした行と、誤りの文 */
+function splitInto(pairs: [string, string][], what: string): SplitRows {
+  const lines = pairs.map(([l, r]) => `${l}=${r}`)
+  return { lines, message: `${what}は、1 行に 1 つだけ書いてください（「${lines.map((l) => plain(l)).join('」と「')}」の ${lines.length} 行に分けられます）` }
 }
 
 /** 範囲の条件の行の名前ごとの範囲（Q2。`a \in [0, 2]`・`0 \le a \le 2`・`n \in \mathbb{N}`） */

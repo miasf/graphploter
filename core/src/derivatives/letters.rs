@@ -65,9 +65,18 @@ fn differentiated(s: &Scan, sheet: &Sheet) -> bool {
 }
 
 /// ほかの行が、引数でない文字として使っているか（二重数の行 ε²=0・群の元 a∈G など。意味は、その行を読む段が知っている）
-fn told(name: &str, sheet: &Sheet) -> bool {
+///
+/// 画面は、読む行そのものも一覧に入れて渡す。自分の行（ほかの段が書き直す前の文かもしれない）は、ほかの行に数えない
+fn told(name: &str, line: &str, sheet: &Sheet) -> bool {
     let coordinate = crate::equation::coord_index(name).is_some();
+    let itself = |l: &String| {
+        let asks = l.contains('\'') || ["@diff(", "@lim(", "@mlim", "@dirv(", "@ddir(", "@grad", "@at(", "D_(", "_("].iter().any(|w| l.contains(w));
+        l.trim() == line.trim() || sheet.lines[sheet.others.len()..].contains(l) || asks && super::definition(l, sheet).is_none()
+    };
     !coordinate && sheet.others.iter().any(|l| {
+        if itself(l) {
+            return false;
+        }
         let own = l.split_once('=').and_then(|(h, _)| crate::parser::definition_head(&format!("{h}=0"))).is_some_and(|(_, args)| args.iter().any(|a| a == name));
         !own && crate::generic::uses(l, name)
     })
@@ -224,7 +233,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !known || !(nested || undecided(&s, sheet)) || s.outside(|t| *t == Tok::Comma) {
         return Ok(None);
     }
-    if differentiated(&s, sheet) || s.names().iter().any(|n| !taken(sheet, n) && told(n, sheet)) {
+    if differentiated(&s, sheet) || s.names().iter().any(|n| !taken(sheet, n) && told(n, line, sheet)) {
         return Ok(None);
     }
     let answer = with_definitions(sheet, || {

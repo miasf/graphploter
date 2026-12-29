@@ -92,6 +92,7 @@ pub mod pixel;
 pub mod poi;
 pub mod groebner;
 pub mod quad;
+mod quad_tail;
 pub mod breakpoints;
 pub mod jets;
 pub mod selfsimilar;
@@ -103,6 +104,7 @@ mod limit;
 mod limits_state;
 pub mod solve;
 mod region;
+mod region_polar;
 pub mod implicit;
 pub mod level_curve;
 mod implicit_maps;
@@ -141,10 +143,12 @@ pub mod pointwise;
 pub mod polytope;
 mod near;
 pub mod product;
+mod products;
 pub mod primes;
 pub mod directional;
 mod discrete;
 pub mod locus;
+mod log_eval;
 pub mod contour;
 pub mod clip_region;
 pub mod residue;
@@ -173,6 +177,7 @@ mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 mod oscillation;
+mod separable;
 mod crease_regions;
 mod injective;
 mod saturated;
@@ -3251,6 +3256,7 @@ fn plot_body(
     diagram::set_pixels(diagram_spec.and_then(|s| s.1));
     expand::take_series_stage();
     // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
+    views::set_param_box(&range_of);
     let views_entered = views::enter(real, flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
     let reading = log_axes::reading(logs);
     // 要素の全部が分かる集合は、「像集合（近似）」でなく有限集合と言う（文書 33 の TI13）
@@ -8136,15 +8142,74 @@ fn range_store(key: String, r: (f64, f64)) {
 }
 
 fn scalar_stats_uncached(f: &eval::Program, home: mesh::Domain) -> ((f64, f64), i8) {
-    let mut v: Vec<f64> = grid_complex(f, home, VALUE_RANGE_N).into_iter().map(eval::as_real).filter(|v| v.is_finite()).collect();
+    let grid: Vec<f64> = grid_complex(f, home, VALUE_RANGE_N).into_iter().map(eval::as_real).collect();
+    let mut v: Vec<f64> = grid.iter().copied().filter(|v| v.is_finite()).collect();
     if v.is_empty() {
         return ((0.0, 1.0), 0);
     }
     v.sort_by(f64::total_cmp);
     let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
     let (lo, hi) = (at(0.01), at(0.99));
+    let (lo, hi) = lone_peaks(f, home, &grid, at(0.5), (lo, hi));
     let range = if lo < hi { (lo, hi) } else { (lo - 1.0, hi + 1.0) };
     (range, one_sign(&v))
+}
+
+/// ほとんどの所で値が変わらず、狭い所にだけ山・谷がある式（$e^{-(x^2+y^2+z^2)}$ など）は、1 %〜99 % の範囲に山の頂上が入らない
+/// （上の端が 0.004 になり、山の中が 1 色に見える）。そのときは、範囲を頂上・底まで広げる。
+/// 近づくほど大きくなる所（極）・箱の縁で一番大きい式は、1 色の帯に値が詰まって読めなくなるので、広げない
+fn lone_peaks(f: &eval::Program, home: mesh::Domain, grid: &[f64], base: f64, (lo, hi): (f64, f64)) -> (f64, f64) {
+    let n = VALUE_RANGE_N;
+    let step: [f64; 3] = std::array::from_fn(|a| (home.hi[a] - home.lo[a]) / (n - 1) as f64);
+    // 格子の一番の点から、歩幅を半分ずつにして登る。頂上に着かずに伸び続けるなら None
+    let climb = |sign: f64| -> Option<f64> {
+        let (k, mut best) = grid.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(k, v)| (k, sign * v)).max_by(|a, b| a.1.total_cmp(&b.1))?;
+        let at = [k % n, k / n % n, k / n / n];
+        if at.iter().any(|&i| i == 0 || i == n - 1) {
+            return None;
+        }
+        let mut p: [f64; 3] = std::array::from_fn(|a| home.lo[a] + step[a] * at[a] as f64);
+        for round in 1..=16 {
+            let h = 0.5f64.powi(round);
+            for _ in 0..4 {
+                let mut cols: [Vec<f64>; 3] = Default::default();
+                for k in 0..27 {
+                    for (a, c) in cols.iter_mut().enumerate() {
+                        c.push(p[a] + h * step[a] * (k / [1, 3, 9][a] % 3) as f64 - h * step[a]);
+                    }
+                }
+                let mut out = vec![num_complex::Complex64::new(0.0, 0.0); 27];
+                f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+                let Some((k, v)) = out.into_iter().map(|v| sign * eval::as_real(v)).enumerate().filter(|(_, v)| !v.is_nan()).max_by(|a, b| a.1.total_cmp(&b.1)) else { return None };
+                if !(v > best) {
+                    break;
+                }
+                best = v;
+                p = std::array::from_fn(|a| cols[a][k]);
+            }
+        }
+        // 頂上のごく近く（歩幅の 256 分の 1）でも、ほとんど同じ値か（極なら、桁違いに小さい）
+        let mut near: [Vec<f64>; 3] = Default::default();
+        for k in 0..6 {
+            for (a, c) in near.iter_mut().enumerate() {
+                let d = if k / 2 == a { step[a] / 256.0 } else { 0.0 };
+                c.push(p[a] + if k % 2 == 0 { d } else { -d });
+            }
+        }
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); 6];
+        f.eval_batch(&[&near[0], &near[1], &near[2]], &mut out);
+        let round = out.into_iter().map(|v| sign * eval::as_real(v)).filter(|v| v.is_finite()).all(|v| best - v <= 0.02 * (best - sign * base).abs());
+        (best.is_finite() && round).then_some(sign * best)
+    };
+    let (top, bottom) = (climb(1.0), climb(-1.0));
+    let whole = top.unwrap_or(hi).max(hi) - bottom.unwrap_or(lo).min(lo);
+    let flat = grid.iter().filter(|v| (**v - base).abs() <= 1e-3 * whole).count();
+    if whole <= 2.0 * (hi - lo) || 2 * flat < grid.len() {
+        return (lo, hi);
+    }
+    // 山だけの式の低いほうの端は、まわりの値（ほとんどの所の値）のまま
+    let seen = |v: Option<f64>, end: f64| v.filter(|v| (v - base).abs() > 1e-3 * whole).unwrap_or(end);
+    (seen(bottom, lo).min(lo), seen(top, hi).max(hi))
 }
 
 /// 値の 99 % 以上が正なら 1、負なら −1、ほかは 0（文書 22 の RC9）

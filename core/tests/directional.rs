@@ -486,6 +486,7 @@ fn no_lesson_without_a_picture() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn lesson_is_quick() {
     // 72 の向きの定義の極限（1 次でない点）でも、1 回の計算は 100 ms 以内（release。debug では測らない）
     if cfg!(debug_assertions) {

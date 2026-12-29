@@ -172,6 +172,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !source.contains('=') || !["_(", "@diff(", "@lap"].iter().any(|k| source.contains(k)) || source.contains(['∣', '⦃', '⇔', '<', '>', '≠', '∈']) {
         return Ok(Shaped::No);
     }
+    // 正準方程式 q'=∂H/∂p, p'=-∂H/∂q は、状態 q, p の微分方程式
+    if super::states::is_system(source) {
+        return Ok(Shaped::No);
+    }
     let defs = crate::expand::current_defs();
     let book = Book::new(defs.views.lines(), row.params);
     let Some(parts) = split_args(source) else { return Ok(Shaped::No) };
@@ -213,10 +217,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let plane = letters.iter().all(|l| matches!(l.as_str(), "x" | "y" | "z"));
-    let guard = out.functions.iter().map(|(n, a)| vanish::term(&format!("{}({})", super::written(n), a.join(",")), &params).map(|t| t.0)).collect::<Result<Vec<_>, _>>();
+    let guard = out.functions.iter().map(|(n, a)| vanish::term_with(&format!("{}({})", super::written(n), a.join(",")), &params, &letters).map(|t| t.0)).collect::<Result<Vec<_>, _>>();
     let mut verdicts = Vec::new();
     for s in &sides {
-        verdicts.push(match (vanish::term(s, &params), &guard) {
+        verdicts.push(match (vanish::term_with(s, &params, &letters), &guard) {
             (Ok((t, a)), Ok(g)) => vanish::decide(&t, &a, g, &params),
             _ => Zero::Unknown,
         });
