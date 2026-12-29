@@ -1,6 +1,9 @@
 // 複素の時間と経路の図のボタンを出す行（views/motionRow.ts）のテスト。実行: npm test -- motionRow
 import { hasFeature } from './views/features.ts'
-import { MOTION_NAMES, motionOf, motionOn, motionToggled } from './views/motionRow.ts'
+import { complexRowsFor } from './views/complexRows.ts'
+import { nonCoordUses } from './coords.ts'
+import { definedPaths } from './views/quotientRows.ts'
+import { MOTION_NAMES, motionNoteGhost, motionOf, motionOn, motionToggled } from './views/motionRow.ts'
 import { patchView } from './views/settings.ts'
 import { latexToSetText, latexToText } from './latex.ts'
 import type { PlotItem } from './types.ts'
@@ -56,3 +59,37 @@ check('道（τ と θ）', one(R`C\colon\tau=e^{i\theta},\ 0\le\theta\le\pi`), 
   check('z の道', one(R`C\colon z=(1+i)t,\ 0\le t\le1`), 'C=⦃(x,y,z)∣z=(1+i)t,0<=t<=1⦄')
   check('円', one(R`C\colon x^2+y^2=1`), 'C=⦃(x,y)∣x^(2)+y^(2)=1⦄')
 }
+
+// 7. 複素の時間の値を聞く行には、方程式の行と条件の行を渡す（実数の時間の値は、今までどおり odeConditions.ts）
+const w0 = "w'=w^(2), w(0)=1"
+const given = (rows: string[], at = rows.length - 1) => complexRowsFor(rows, at)
+check('w(i)', given([w0, 'w(i)']), [0])
+check('道の途中', given([w0, 'C(s)=@cases(e^(is),0<=s<=1)', 'w(C(1))=-1']), [0])
+check('沿って', given([w0, 'w の C に沿った解析接続']), [0])
+check('条件が別の行', given(["w'=w^(2)", 'w(0)=1', "w'(1+i)"]), [0, 1])
+check('実数の時間', given([w0, 'w(2)']), [])
+check('関数の値', given([w0, 'w(sin(2))']), [])
+check('別の名前', given([w0, 'u(i)']), [])
+
+// 8. 注の高さ: 動かしても、写しの長さは変わらない
+const a = 's = 0.3: 積分は πi、長さは 約 2.3、いちばん近い特異点 z = 0 まで 約 0.4'
+const b = 's = 0.5: 積分は 値なし（経路が特異点を通るか、値が決まりません）、長さは 約 2、いちばん近い特異点 z = 0 まで 約 0'
+check('経路の注', motionNoteGhost(a), motionNoteGhost(b))
+check('写しは、元より短くない', motionNoteGhost(b).length >= b.length, true)
+check('道の注', motionNoteGhost('C1: t = 2 で w = −1、C2: t = 2 で w = −1。終わりの値は同じ'), motionNoteGhost('C1: t = 2 で w = −1、C2: 途中で特異点 t = 1 に当たるので、その先の値はありません'))
+
+// 9. 経路の行で決めた名前は、積分の下に範囲の欄を出さない
+const paths = (l: string) => [...definedPaths([latexToSetText(l)])]
+check('γ_s', paths(R`\gamma_s(t)=(1-s)e^{it}+se^{-it},\ 0\le t\le\pi`).includes(R`\gamma_s`), true)
+check('γ_0', paths(R`\gamma_0(t)=e^{it},\ 0\le t\le\pi`).includes(R`\gamma_0`), true)
+check('C_s', paths(R`C_s(t)=(1-s)e^{it}+se^{-it},\ 0\le t\le\pi`), ['C_s'])
+check('時間の道', paths(R`C_1\colon t=2s,\ 0\le s\le1`), ['C_1'])
+
+// 10. 定義の右辺で回す角に使った θ は、座標でなくスライダー（θ = 0.5 の行を円柱座標の面にしない）
+const other = (l: string) => [...nonCoordUses(latexToSetText(l))]
+check('面の定義', other(R`S(u,v)=\operatorname{Re}(e^{-i\theta}\Phi(u+iv))`), ['theta'])
+check('ζ の面', other(R`S(\zeta)=\operatorname{Re}(e^{-i\theta}\Phi(\zeta))`), ['theta'])
+check('成分の組', other(R`S(u,v)=(u\cos\theta,v,0)`), ['theta'])
+check('引数の θ', other(R`f(\theta)=e^{i\theta}`), [])
+check('極座標の曲線', other(R`r=1+\cos\theta`), [])
+check('実数の関数', other(R`g(a)=\cos\theta`), [])

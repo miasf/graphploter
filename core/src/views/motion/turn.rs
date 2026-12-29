@@ -14,7 +14,7 @@ use crate::eval::Program;
 use crate::expand::expand;
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
-use crate::scene::{Arrow, Frames, Label, Layer, Part, Role, Scene, Target, Track, P3};
+use crate::scene::{Arrow, Frames, Layer, Part, Role, Scene, Target, Track, P3};
 use num_complex::Complex64 as C;
 use std::f64::consts::TAU;
 
@@ -75,7 +75,10 @@ pub(super) fn body(source: &str) -> Option<Expr> {
     };
     // 範囲の付いた値は、範囲を外した中身（組なら成分ごとに付いていることもある）
     let bare = |e: &Expr| match e {
-        Expr::Op { op, args } if op == "cases" && !args.is_empty() => args[0].clone(),
+        Expr::Op { op, args } if op == "cases" => match args.as_slice() {
+            [Expr::Op { args: case, .. }] if !case.is_empty() => case[0].clone(),
+            _ => e.clone(),
+        },
         e => e.clone(),
     };
     e = bare(&e);
@@ -214,8 +217,6 @@ pub(super) fn draw(row: &Row, rotor: &Rotor, v: &[C]) -> Result<Scene, String> {
     let head = place(&at(now));
     s.arrows.push(arrow(head, Role::Main, 0, ""));
     let dot = s.point(Layer::new(Role::Result, &[head]).named(&format!("Re(e^{{i{name}}} v)")));
-    s.labels.push(Label { at: place(&re), text: "Re v".into(), role: Role::Aux });
-    s.labels.push(Label { at: place(&im), text: "Im v".into(), role: Role::Aux });
     let size: f64 = v.iter().map(|c| c.norm_sqr()).sum();
     let dot_product: C = v.iter().map(|c| c * c).sum();
     let state = |phi: f64| {

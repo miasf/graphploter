@@ -78,3 +78,19 @@ export function motionToggled(item: Row): Record<string, ViewValue | undefined> 
   const plain = motionOn({ ...item, view: undefined })
   return { motion: !on === plain ? undefined : !on }
 }
+
+/**
+ * 図の注の写し（注の高さを、いちばん長くなりうる文で取る）: つまみ・スライダーを動かすと、値の桁・「値なし」・「特異点に当たる」で文の長さが変わるため
+ * （views/ViewNotes.svelte。ほかの機能は kindReserve.ts）
+ */
+export function motionNoteGhost(note: string): string {
+  const n = '−12.345678'
+  const path = /^(\S+ = )\S+: 積分は (.*)$/s.exec(note)
+  if (path) return `${path[1]}${n}: 積分は 値なし（経路が特異点を通るか、値が決まりません）、長さは 約 ${n}${path[2].includes('いちばん近い特異点') ? `、いちばん近い特異点 z = ${n} まで 約 ${n}` : ''}`
+  // 道ごとの終わりの値: 止まった道の文のほうが長い
+  if (/(?:で \S+ = |に当たる)/.test(note) && /^\S+?: /.test(note)) {
+    const names = [...note.matchAll(/(?:^|、)([^、:。]+): /g)].map((m) => m[1])
+    return `${names.map((k) => `${k}: 途中で特異点 t = ${n}+${n}i に当たるので、その先の値はありません`).join('、')}。同じ点に着いても、道によって終わりの値が違う`
+  }
+  return note.replace(/−?\d+(?:\.\d+)?/g, (d) => (d.length >= n.length ? d : n))
+}

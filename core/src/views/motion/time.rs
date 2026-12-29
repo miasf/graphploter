@@ -61,6 +61,8 @@ fn routes(page: &Page, eq: &Equation) -> Vec<Route> {
         let Some(way) = path_of(&name, page) else { continue };
         let Ok(route) = Route::new(Some(name), way, page) else { continue };
         if (route.at(0.0) - eq.t0).norm() <= 1e-9 * (1.0 + eq.t0.norm()) {
+            // 道の行を直したら、この図も計算し直す
+            crate::expand::note_used(route.name.as_deref().unwrap_or_default());
             out.push(route);
         }
     }

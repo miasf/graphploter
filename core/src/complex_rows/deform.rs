@@ -2,7 +2,7 @@
 //!
 //! | 書き方 | 読み |
 //! |---|---|
-//! | $\gamma_s(t)=(1-s)e^{it}+se^{-it}$（$s$ はスライダー）の $\gamma_s$ | 番号でなく、名前の一部（$s=0.3$ でもよい）。$\gamma_0$・$\gamma_{1/2}$ の行が無ければ、$s$ にその数を入れた経路 |
+//! | $\gamma_s(t)=(1-s)e^{it}+se^{-it}$（$s$ はスライダー）の $\gamma_s$ | 番号でなく、名前の一部（$s=0.3$ でもよい）。$\gamma_0$・$\gamma_1$ の行が無ければ、$s$ にその数を入れた経路 |
 //! | $\gamma_s=(1-s)\gamma_0+s\gamma_1$・$\int_{(1-s)\gamma_0+s\gamma_1}$ | 経路を点ごとに混ぜたもの（範囲が同じで、係数の和がいつも 1 のときだけ。$\gamma_1-2\gamma_2$ は鎖のまま） |
 //! | $P(t)=\operatorname{Re}(e^{it}\mathbf v),\ 0\le t\le2\pi$ | 成分ごとに同じ範囲の付いた曲線 |
 //! | $\operatorname{Re}(a,b,c)$ | 組の成分ごとの実部 |
@@ -423,7 +423,9 @@ fn real_parts(line: &str, page: &Page) -> Option<String> {
         .ok()?;
     let real = |t: &Term| -> Option<String> {
         let (re, im) = halves(t)?;
-        im.is_zero().then(|| text(&neat(&re)))
+        // 実部が (z + z̄)/2 の形で来ることもあるので、展開してから見る。実部も展開しておくと、微分・内積をした後の式が小さい
+        let wide = |t: &Term| neat(&crate::exact::commands::expand(t));
+        (im.is_zero() || crate::exact::vanish::vanishes(&wide(&im))).then(|| text(&wide(&re)))
     };
     let out: Vec<String> = items.iter().map(real).collect::<Option<_>>()?;
     Some(format!("{}=({})", left.trim(), out.join(",")))
@@ -500,6 +502,15 @@ pub(super) fn read_parts(page: &Page, rows: &[String]) -> Result<Edit, String> {
             edit.rows.push((k, t, Told::default()));
         }
     }
+    // 成分に i のある面は、共役なしの内積が長さの 2 乗でないので除く
+    let real = |n: &str| vector(n) && page.function(n).is_some_and(|(_, b)| b.contains("Re") || !super::flow::tokens_i(&b));
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| r.contains("@norm(") && r.contains('=')) {
+        if let Some(t) = squared(r.trim(), page, &real) {
+            let t = subscripted(&t, &vector).unwrap_or(t);
+            edit.rows.retain(|e| e.0 != k);
+            edit.rows.push((k, t, Told::default()));
+        }
+    }
     for (k, l) in page.lines.iter().enumerate().filter(|(_, l)| l.contains("Re") && l.contains('=')) {
         let Some((name, _)) = sides(l).and_then(|(left, _)| crate::parser::definition_head(&format!("{left}=0"))) else { continue };
         if asked.contains(&name) && !rows.iter().any(|r| r.trim() == l) {
@@ -552,7 +563,7 @@ pub(super) fn read_paths(page: &Page, rows: &[String]) -> Result<Edit, String> {
 /// 示せなければ、今までの道へ）
 pub(super) fn read_always(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
-    for (k, r) in rows.iter().enumerate().filter(|(_, r)| r.contains("@norm(") && r.contains('=')) {
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| (r.contains("@norm(") || r.trim_start().starts_with("@forall(") && (r.contains("Re") || r.contains("Im"))) && r.contains('=')) {
         let r = r.trim();
         let (letter, body) = match r.strip_prefix("@forall") {
             Some(t) => {
@@ -561,11 +572,19 @@ pub(super) fn read_always(page: &Page, rows: &[String]) -> Result<Edit, String> 
                 let v = head.split_once('∈').map_or(head, |(v, set)| if tight(set).trim_matches(['(', ')']) == "ℝ" { v } else { "" });
                 (crate::views::set_of_sets::name_of(v), &t[e + 1..])
             }
-            // 決めていない角の文字
-            None => (names(r).into_iter().find(|n| matches!(n.as_str(), "theta" | "phi") && page.free(n)), r),
+            // 決めていない角の文字か、スライダーの角（どの値でも成り立てば、今の値でも）
+            None => (names(r).into_iter().find(|n| matches!(n.as_str(), "theta" | "phi") && (page.free(n) || page.params.contains_key(n))), r),
         };
         let (Some(letter), Some((a, b))) = (letter, sides(body)) else { continue };
         if body.contains(['∀', '∃', '∈']) || body.contains("@forall") || page.function(&letter).is_some() {
+            continue;
+        }
+        if !body.contains("@norm(") {
+            if let Some(kind) = vectors(a, b, &letter, page) {
+                let mut told = Told::default();
+                told.uses(names(body).into_iter().filter(|n| page.taken(n)));
+                edit.rows.push((k, said(kind, ""), told));
+            }
             continue;
         }
         let side = |t: &str| measured(t, &letter, page);
@@ -579,6 +598,32 @@ pub(super) fn read_always(page: &Page, rows: &[String]) -> Result<Edit, String> 
         edit.rows.push((k, said(format!("成り立つ（真）。どの {} でも等しい（恒等式）", crate::expand::screen_name(&letter)), ""), told));
     }
     Ok(edit)
+}
+
+/// $\forall\theta$ の、組どうしの等式 $\operatorname{Re}(e^{i\theta}\mathbf v)=\cos\theta\operatorname{Re}\mathbf v-\sin\theta\operatorname{Im}\mathbf v$ の真偽の文。組でない・決まらないなら None
+fn vectors(a: &str, b: &str, letter: &str, page: &Page) -> Option<String> {
+    let own = (letter, sym(letter), Props::REAL);
+    let parts = |t: &str| -> Option<Vec<Term>> {
+        page.with(t, |t| {
+            let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
+            let crate::parser::Expr::Tuple(items) = crate::expand::expand(&e, page.params)? else { return Err("組でない".into()) };
+            items.iter().map(|e| term_of(e, std::slice::from_ref(&own), page.params)).collect::<Result<Vec<_>, _>>()
+        })
+        .ok()
+    };
+    let (p, q) = (parts(a)?, parts(b)?);
+    if p.len() != q.len() || p.iter().chain(&q).any(|t| divided(t, letter)) {
+        return None;
+    }
+    let gaps: Vec<Term> = p.into_iter().zip(q).map(|(p, q)| sub(p, q)).collect();
+    let shown = crate::expand::screen_name(letter);
+    if gaps.iter().all(crate::exact::vanish::vanishes) {
+        return Some(format!("成り立つ（真）。どの {shown} でも等しい（恒等式）"));
+    }
+    [Term::int(1), Term::rat(1, 2), Term::int(2)].iter().find_map(|v| {
+        let far = gaps.iter().any(|g| crate::exact::diff::subst_checked(g, letter, v).ok().and_then(|g| number(&g)).is_some_and(|g| g.norm() > 1e-9));
+        far.then(|| format!("成り立たない（偽）。反例: {shown} = {}", words(v)))
+    })
 }
 
 /// 式の文の値の式。長さ $\lVert\mathbf a\rVert$ は、成分の大きさの 2 乗の和の根のまま（先に小数にしない）
@@ -623,12 +668,82 @@ fn divided(t: &Term, v: &str) -> bool {
     }
 }
 
+/// 定義の式 $\int_a^bf(\gamma(t))\,\gamma'(t)\,dt$ を、経路の上の積分 $\int_\gamma f\,dz$ の文に（$\gamma$ がスライダーで動く経路で、範囲の全部を積分するとき）
+fn gathered(line: &str, page: &Page) -> Option<String> {
+    let s = Scan::new(line)?;
+    let k = (0..s.len_tokens()).find(|k| matches!(s.tok(*k), Some(Tok::Op(o)) if o == "int"))?;
+    let e = s.close(k + 1)?;
+    let args = s.arguments(k + 1, e);
+    let [t, a, b] = &args[..] else { return None };
+    let t = crate::views::set_of_sets::name_of(t)?;
+    if s.tok(e + 1) != Some(&Tok::LParen) {
+        return None;
+    }
+    let end = s.close(e + 1)?;
+    let body = s.chars(s.end(e + 1), s.start(end));
+    let inner = Scan::new(&body)?;
+    // 経路の名前は 1 つだけ
+    let paths: Vec<String> = inner.names().into_iter().filter(|n| path_of(n, page).is_some()).collect();
+    let [path] = &paths[..] else { return None };
+    let (point, _, lo, hi) = path_of(path, page)?;
+    let same = |x: &str, y: &str| page.term(x, &[]).ok().zip(page.term(y, &[]).ok()).is_some_and(|(x, y)| neat(&sub(x, y)).is_zero());
+    if !same(a, &lo) || !same(b, &hi) || !names(&point).iter().any(|n| page.params.contains_key(n)) {
+        return None;
+    }
+    // γ(t) を z に、γ′(t) を別の文字に
+    let (mut out, mut from) = (String::new(), 0);
+    for j in inner.uses(path) {
+        let open = inner.after_primes(j);
+        let close = inner.close(open).filter(|_| inner.tok(open) == Some(&Tok::LParen))?;
+        if crate::views::set_of_sets::name_of(&inner.chars(inner.end(open), inner.start(close)))? != t {
+            return None;
+        }
+        out.push_str(&inner.chars(from, inner.start(j)));
+        out.push_str(match open - j - 1 {
+            0 => "z",
+            1 => "{zzp}",
+            _ => return None,
+        });
+        from = inner.end(close);
+    }
+    out.push_str(&inner.chars(from, inner.len()));
+    let whole = page.term(&out, &[("z", sym("z"), Props::NONE), ("zzp", sym("zzp"), Props::NONE), (&t, sym(&t), Props::REAL)]).ok()?;
+    // γ′ について 1 次で、残りに t が無い
+    let c = crate::exact::solve::poly_in(&whole, "zzp").filter(|c| c.len() == 2 && c[0].is_zero())?;
+    if crate::exact::solve::contains(&c[1], &t) {
+        return None;
+    }
+    Some(format!("{}@intset({}; {{d_z}}){}{}", s.chars(0, s.start(k)), crate::generic::body::written(path), text(&c[1]), s.chars(s.end(end), s.len())))
+}
+
+/// $\lVert\mathbf a\rVert=b$（$\mathbf a$ は面の偏微分、$b$ はいつも正）を、同じ意味の $\mathbf a\cdot\mathbf a=b^2$ に
+fn squared(line: &str, page: &Page, surface: &dyn Fn(&str) -> bool) -> Option<String> {
+    let (a, b) = sides(line)?;
+    let whole = |t: &str| -> Option<String> {
+        let s = Scan::new(t)?;
+        let e = matches!(s.tok(0), Some(Tok::Op(o)) if o == "norm").then(|| s.close(1)).flatten()?;
+        (e + 1 == s.len_tokens()).then(|| s.chars(s.end(1), s.start(e)))
+    };
+    let (inner, other) = whole(a).map(|t| (t, b)).or_else(|| whole(b).map(|t| (t, a)))?;
+    let s = Scan::new(&inner)?;
+    // 偏微分のある面の名前だけ
+    let used = s.names();
+    if !used.iter().any(|n| surface(n)) || !(inner.contains("@diff(") || inner.contains("_(")) {
+        return None;
+    }
+    let free: Vec<String> = names(other).into_iter().filter(|n| page.free(n)).collect();
+    let letters: Vec<(&str, Term, Props)> = free.iter().map(|n| (n.as_str(), sym(n), Props::REAL)).collect();
+    let value = page.term(other, &letters).ok()?;
+    crate::exact::exp_poly::positive(&value).then(|| format!("({inner})*({inner})=({other})^2"))
+}
+
 /// 積分の等式の、厳密な値
 pub(super) fn read_values(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
-    for (k, r) in rows.iter().enumerate().filter(|(_, r)| r.contains("{d_z}") && r.contains('=')) {
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| (r.contains("{d_z}") || r.contains("@int(") && r.contains('\'')) && r.contains('=')) {
         let mut told = Told::default();
-        if let Some(t) = exact(r.trim(), page, &mut told) {
+        let opened = gathered(r.trim(), page);
+        if let Some(t) = exact(opened.as_deref().unwrap_or(r.trim()), page, &mut told) {
             edit.rows.push((k, t, told));
         }
     }

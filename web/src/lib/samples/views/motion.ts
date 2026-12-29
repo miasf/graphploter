@@ -56,12 +56,12 @@ export const SAMPLES: ViewSamples = {
       flat: false,
       openFolder: true,
       play: 'theta',
-      view: { dims: 3, half: 4.5 },
+      view: { dims: 3, half: 5.5 },
       items: [
         { latex: R`\theta=0.8`, param: 'theta', options: slider(0, 1.57, 0.01) },
         {
           latex: R`S\left(u,v\right)=\operatorname{Re}\left(e^{-i\theta}\left(\cosh\left(u+iv\right),-i\sinh\left(u+iv\right),u+iv\right)\right)`,
-          options: { color: BLUE, ranges: { u: ['-1.5', '1.5'], v: [R`-\pi`, R`\pi`] }, view: { motion: true } },
+          options: { color: BLUE, ranges: { u: ['-1.25', '1.25'], v: [R`-\pi`, R`\pi`] }, view: { motion: true } },
         },
       ],
     },

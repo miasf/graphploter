@@ -32,9 +32,9 @@ async function open(browser, mobile, url = '/') {
 /** 計算が終わって、行の文が 0.6 秒変わらなくなるまで */
 async function calm(page) {
   let last = ''
-  for (let same = 0, k = 0; same < 3 && k < 60; k++) {
+  for (let same = 0, k = 0; same < 3 && k < 200; k++) {
     const now = await page.evaluate(() => [...document.querySelectorAll('aside li.item')].map((e) => e.textContent.replace(/[\d.]+ ms/g, '')).join('|'))
-    same = now === last ? same + 1 : 0
+    same = now === last && !now.includes('計算中') ? same + 1 : 0
     last = now
     await page.waitForTimeout(200)
   }
@@ -69,6 +69,7 @@ async function slide(page, name, v) {
     ([name, v]) => {
       const li = [...document.querySelectorAll('aside li.item')].find((e) => e.querySelector('math-field')?.value.startsWith(`${name}=`))
       const r = li.querySelector('input[type=range]')
+      if (!r) throw Error(`スライダー ${name} が無い: ${li.textContent.slice(0, 300)}`)
       r.value = String(v)
       r.dispatchEvent(new Event('input', { bubbles: true }))
       r.dispatchEvent(new Event('change', { bubbles: true }))
@@ -104,6 +105,12 @@ const CASES = [
   { find: '複素数の矢印を回すと', row: 'mathbf{v})', name: '元のベクトルを残す', slider: '\\theta', values: [0, 1.5, 4], says: '楕円' },
   { find: '曲げても、面に描いた線', row: 'S(u,v)', name: '長さを並べる', slider: '\\theta', values: [0, 0.6, 1.57], says: '平均曲率はどの' },
 ]
+
+/** 開いた後、図の文が出て落ち着くまで（20 秒まで） */
+async function said(page, c) {
+  for (let k = 0; k < 100 && !(await rowText(page, c.row)).includes(c.says); k++) await page.waitForTimeout(200)
+  await calm(page)
+}
 
 async function run(browser, mobile) {
   const at = mobile ? '幅 390' : '幅 1280'
@@ -146,13 +153,12 @@ async function run(browser, mobile) {
     })
     await page.reload()
     await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
-    await page.waitForTimeout(1200)
-    await calm(page)
+    await said(page, c)
     check(`${at} ${c.name}: 開き直した後`, [await saved(page), (await rowText(page, c.row)).includes(c.says)], [kept, true])
     check(`${at} ${c.name}: 誤り`, page.errors, [])
     await page.context().close()
     const other = await open(browser, mobile, url.slice(new URL(url).origin.length))
-    await calm(other)
+    await said(other, c)
     check(`${at} ${c.name}: 共有リンク`, [await saved(other), (await rowText(other, c.row)).includes(c.says)], [kept, true])
     await other.context().close()
   }

@@ -145,7 +145,21 @@ fn moving_paths() {
         judged(true, &[&w[..], &["$s=0.7", "@intset({gamma}_(s); {d_z})(z^2)=-2/3"]].concat());
         judged(false, &[&w[..], &["$s=0.7", "@intset({gamma}_(s); {d_z})(z^2)=2/3"]].concat());
     }
-    // 式の和の上の積分をじかに・定義の式 ∫ f(γ)γ′ dt
+    // 定義の式 ∫ f(γ(t)) γ′(t) dt
+    for (s, v, no) in [("$s=0.3", "pi i", "-pi i"), ("$s=0.7", "-pi i", "pi i")] {
+        let sum = "@int(t,0,pi)((({gamma}_(s)'(t))/({gamma}_(s)(t))))";
+        judged(true, &[ways[2][0], s, &format!("{sum}={v}")]);
+        judged(false, &[ways[2][0], s, &format!("{sum}={no}")]);
+    }
+    // 別の名前・動かし方・中身
+    let bump = "{eta}_(s)({tau})=@cases((1-s)(1+2{tau})+s(1+2{tau}+i sin(pi {tau})),0<={tau}<=1)";
+    judged(true, &[bump, "$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=ln(3)"]);
+    judged(false, &[bump, "$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=ln(2)"]);
+    let ring = "C(t)=@cases(2e^(it)+q,0<=t<=2pi)";
+    judged(true, &[ring, "$q=0.5", "@intset(C; {d_z})(1/(z-1))=2pi i"]);
+    judged(true, &[ring, "$q=5", "@intset(C; {d_z})(1/(z-1))=0"]);
+    judged(false, &[ring, "$q=5", "@intset(C; {d_z})(1/(z-1))=2pi i"]);
+    // 式の和の上の積分をじかに
     judged(true, &[G0, G1, "$s=0.25", "@intset((x,y),(x,y)∈(1-s) {gamma}_0+s {gamma}_1; {d_z})(1/z)=pi i"]);
     judged(false, &[G0, G1, "$s=0.75", "@intset((x,y),(x,y)∈(1-s) {gamma}_0+s {gamma}_1; {d_z})(1/z)=pi i"]);
     // γ_0・γ_{1/4} の行が無くても、s に数を入れた経路
@@ -181,10 +195,21 @@ fn associate_surfaces() {
                 (true, "S_(uu)+S_(vv)=0"),
                 (false, "S_(uu)-S_(vv)=0"),
                 (true, "@diff(u,2) S+@diff(v,2) S=(0,0,0)"),
+                (true, "@norm(@diff(u) S)=cosh(u)"),
+                (false, "@norm(@diff(u) S)=cosh(u)+1"),
             ] {
                 judged(truth, &[&s[..], &[t, line]].concat());
             }
         }
+    }
+    // エネパー曲面: E = G = (1+u²+v²)²/4、F = 0
+    let enneper = "S(u,v)=Re(e^(-i theta)((u+iv)/2-(u+iv)^3/6,i((u+iv)/2+(u+iv)^3/6),(u+iv)^2/2))";
+    for t in ["$theta=0.5", "$theta=0"] {
+        judged(true, &[enneper, t, "S_(u)*S_(u)=(1+u^2+v^2)^2/4"]);
+        judged(false, &[enneper, t, "S_(u)*S_(u)=(1+u^2+v^2)^2/3"]);
+        judged(true, &[enneper, t, "S_(u)*S_(v)=0"]);
+        judged(false, &[enneper, t, "S_(u)*S_(v)=u v"]);
+        judged(true, &[enneper, t, "@norm(S_(v))=(1+u^2+v^2)/2"]);
     }
     judged(true, &["{Phi}({zeta})=(cosh({zeta}),-i sinh({zeta}),{zeta})", "{Phi}'({zeta})*{Phi}'({zeta})=0"]);
     judged(false, &["{Phi}({zeta})=(cosh({zeta}),-i sinh({zeta}),2{zeta})", "@forall({zeta}∈ℂ) {Phi}'({zeta})*{Phi}'({zeta})=0"]);
@@ -204,6 +229,11 @@ fn turned_vectors() {
         judged(true, &[v, "$theta=0.5", "@norm(e^(i theta) {vec_v})=@norm({vec_v})"]);
         judged(false, &[v, "$theta=0.5", "@norm(e^(i theta) {vec_v})=@norm({vec_v})+1"]);
     }
+    let v = "{vec_v}=(1,2i,1+i)";
+    judged(true, &[v, "@forall(theta) Re(e^(i theta) {vec_v})=cos(theta)Re {vec_v}-sin(theta)Im {vec_v}"]);
+    judged(false, &[v, "@forall(theta) Re(e^(i theta) {vec_v})=cos(theta)Re {vec_v}+sin(theta)Im {vec_v}"]);
+    judged(true, &[v, "@forall(theta) @norm(Re(e^(i theta) {vec_v}))^2+@norm(Im(e^(i theta) {vec_v}))^2=7"]);
+    judged(false, &[v, "@forall(theta) @norm(Re(e^(i theta) {vec_v}))^2+@norm(Im(e^(i theta) {vec_v}))^2=6"]);
     judged(true, &["{vec_v}=(1,i,0)", "@forall(theta) @norm(Re(e^(i theta) {vec_v}))=1"]);
     judged(false, &["{vec_v}=(1,2i,0)", "@forall(theta) @norm(Re(e^(i theta) {vec_v}))=1"]);
     judged(true, &["{vec_v}=(1,2i,1)", "@norm(e^(i theta) {vec_v})=sqrt(6)"]);

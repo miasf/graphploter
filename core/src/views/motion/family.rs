@@ -22,10 +22,10 @@ use crate::scene::{Follow, InputPoint, Label, Layer, MiniSeries, Role, Scene, Se
 use num_complex::Complex64 as C;
 
 /// 線を引く範囲の半分・線の点の数
-const HALF: f64 = 1.0;
+const HALF: f64 = 0.75;
 const POINTS: usize = 96;
 /// 並べる面の範囲の半分と、格子の線の数・間隔
-const WIDE: f64 = 2.0;
+const WIDE: f64 = 1.25;
 const LINES: usize = 9;
 
 /// 正則な $\Phi$ の成分（文字は `#u`・`#v`）と、その導関数・2 階の導関数
@@ -208,7 +208,7 @@ pub(super) fn draw(row: &Row, rotor: &Rotor) -> Result<Scene, String> {
     let reach = |m: &[Vec<[f64; 3]>], sign: f64| m.iter().flatten().map(|p| sign * p[0]).filter(|x| x.is_finite()).fold(0.0, f64::max).min(1e3);
     // 今の面の右の端は、どの角でも入る幅にして、回しても並べた面が動かないように
     let right = (0..8).map(|k| reach(&mesh(turned(std::f64::consts::TAU * k as f64 / 8.0)), 1.0)).fold(0.0, f64::max);
-    let shift = right + reach(&old, -1.0) + 1.0;
+    let shift = right + reach(&old, -1.0) + 0.6;
     let aside = |p: [f64; 3]| place([p[0] + shift, p[1], p[2]]);
     let mut grid: Vec<P3> = Vec::new();
     for l in &old {
@@ -223,8 +223,10 @@ pub(super) fn draw(row: &Row, rotor: &Rotor) -> Result<Scene, String> {
         let (la, lb) = (sheet.length(now, center, k), sheet.length(first, center, k));
         s.line(Layer::new(Role::Result, &a.iter().map(|p| place(*p)).collect::<Vec<_>>()).tone(tone).named(&format!("{letter} の線")));
         s.line(Layer::new(Role::Result, &b.iter().map(|p| aside(*p)).collect::<Vec<_>>()).tone(tone));
-        s.labels.push(Label { at: place(a[POINTS]), text: format!("長さ {}", number(la)), role: Role::Result });
-        s.labels.push(Label { at: aside(b[POINTS]), text: format!("長さ {}", number(lb)), role: Role::Result });
+        // 2 本の札が重ならないように、逆の端に
+        let tip = if k == 0 { POINTS } else { 0 };
+        s.labels.push(Label { at: place(a[tip]), text: format!("長さ {}", number(la)), role: Role::Result });
+        s.labels.push(Label { at: aside(b[tip]), text: format!("長さ {}", number(lb)), role: Role::Result });
         words.push(format!("{letter} の線は {}（回す前 {}）", number(la), number(lb)));
     }
     // つまむ点

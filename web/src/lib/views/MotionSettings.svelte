@@ -17,7 +17,7 @@
   /** つまむ点の座標の鍵と名前 */
   const POINTS: Partial<Record<Motion, { keys: [string, string]; name: string; hint: string }>> = {
     time: { keys: ['timex', 'timey'], name: '行き先（実部, 虚部）', hint: '道の行 C: t = …, 0 ≤ s ≤ 1 があるときは、その道を使います（この欄は使いません）' },
-    family: { keys: ['facex', 'facey'], name: '線の交わる点（u, v）', hint: '図の上の点をつまんでも動きます（どちらも −1〜1）' },
+    family: { keys: ['facex', 'facey'], name: '線の交わる点（u, v）', hint: '図の上の点をつまんでも動きます（どちらも −0.5〜0.5）' },
   }
   const point = $derived(POINTS[motion])
   const value = (key: string) => {

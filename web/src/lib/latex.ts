@@ -6719,7 +6719,7 @@ const textCache = new Map<string, string | LatexError>()
 
 const GREEK: Record<string, string> = {
   '\\Gamma': 'Γ', '\\Delta': 'Δ', '\\Theta': 'Θ', '\\Lambda': 'Λ', '\\Xi': 'Ξ', '\\Pi': 'Π', '\\Sigma': 'Σ', '\\Phi': 'Φ', '\\Psi': 'Ψ', '\\Omega': 'Ω',
-  '\\alpha': 'α', '\\beta': 'β', '\\gamma': 'γ', '\\delta': 'δ', '\\sigma': 'σ', '\\omega': 'ω', '\\partial': '∂',
+  '\\alpha': 'α', '\\beta': 'β', '\\gamma': 'γ', '\\delta': 'δ', '\\eta': 'η', '\\sigma': 'σ', '\\omega': 'ω', '\\partial': '∂',
 }
 
 /**

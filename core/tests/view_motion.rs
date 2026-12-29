@@ -131,7 +131,8 @@ fn lengths_on_the_sister_surfaces() {
     let lengths = |s: &Scene| -> Vec<Vec<f64>> { s.graphs[0].series.iter().map(|x| x.ys.clone()).collect() };
     let catenoid = "S(u,v)=Re(e^(-i theta)(cosh(u+iv),-i sinh(u+iv),u+iv))";
     let enneper = "Re(e^(-i theta)(z/2-z^3/6,i(z/2+z^3/6),z^2/2))".replace('z', "(u+iv)");
-    for (row, u) in [(catenoid.to_string(), 2.0 * 1f64.sinh()), (enneper, 0.5 * (2.0 + 2.0 / 3.0))] {
+    // 線は −3/4 ≤ u ≤ 3/4: カテノイドは ∫cosh u du、エネパーは ∫(1 + u²)/2 du
+    for (row, u) in [(catenoid.to_string(), 2.0 * 0.75f64.sinh()), (enneper, 0.75 + 0.75f64.powi(3) / 3.0)] {
         for theta in [0.0, 0.7, 1.5] {
             let s = Sheet::new(&[&row]).solid().param("theta", theta).set("motion", true).over(0);
             assert_eq!(s.notes.len(), 3);
@@ -145,12 +146,12 @@ fn lengths_on_the_sister_surfaces() {
     let other = "Re(e^(-i theta)(cosh(u+iv),-i sinh(u+iv),2(u+iv)))";
     let s = Sheet::new(&[other]).solid().param("theta", 0.7).set("motion", true).over(0);
     let l = lengths(&s);
-    assert!((l[0][0] - l[0][24]).abs() > 0.1);
+    assert!((l[0][0] - l[0][24]).abs() > 0.05);
     assert!(s.notes[1].contains("変わります"), "{:?}", s.notes);
     // ζ ∈ ℂ と宣言して、Φ を別の行に書いた面でも同じ
     let rows = ["{zeta}∈ℂ", "{Phi}({zeta})=(cosh({zeta}),-i sinh({zeta}),{zeta})", "S({zeta})=Re(e^(-i theta){Phi}({zeta}))"];
     let s = Sheet::new(&rows).solid().param("theta", 0.7).set("motion", true).over(2);
-    assert!(lengths(&s)[0].iter().all(|v| (v - 2.0 * 1f64.sinh()).abs() < 1e-6), "{:?}", lengths(&s)[0]);
+    assert!(lengths(&s)[0].iter().all(|v| (v - 2.0 * 0.75f64.sinh()).abs() < 1e-6), "{:?}", lengths(&s)[0]);
     assert!(s.notes[0].contains("Re ζ の線") && s.notes[1].contains("式のまま確かめた"), "{:?}", s.notes);
     // 並べた面は、回しても動かない
     let side = |t: f64| points(layer(&Sheet::new(&[catenoid]).solid().param("theta", t).set("motion", true).over(0), "横に並べた"))[5];

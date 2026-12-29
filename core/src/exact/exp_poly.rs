@@ -185,6 +185,16 @@ impl Work {
             .collect()
     }
 
+    /// $(\sqrt P)^2$ を P にした式（外側の √ の名前が、同じ式なら同じになるように、その場で払う）
+    fn settled(&self, mut p: Poly) -> Option<Poly> {
+        for (n, inner) in &self.root {
+            if p.keys().any(|k| k.1.get(n).is_some_and(|k| *k > 1)) && p.keys().all(|k| k.1.get(n).is_none_or(|k| *k >= 0)) {
+                p = self.cleared(&p, n, inner, false)?;
+            }
+        }
+        Some(p)
+    }
+
     /// √P（P が 0・1 なら、その数）
     fn root_of(&mut self, p: &Poly) -> Option<Poly> {
         if p.is_empty() {
@@ -234,7 +244,7 @@ impl Work {
                 for t in v {
                     out = mul(&out, &self.all(t)?)?;
                 }
-                out
+                self.settled(out)?
             }
             Term::Pow(a, b) => {
                 if matches!(**a, Term::Atom(Atom::E)) {
@@ -245,7 +255,7 @@ impl Work {
                 let base = self.all(a)?;
                 let whole = |q: &Rat| q.is_int().then(|| q.to_string().parse::<i64>().ok()).flatten().filter(|n| n.abs() <= 24);
                 if let Some(n) = whole(q) {
-                    let p = power(&base, n.unsigned_abs() as u32)?;
+                    let p = self.settled(power(&base, n.unsigned_abs() as u32)?)?;
                     return if n < 0 { self.inverse_of(&p) } else { Some(p) };
                 }
                 // 半分の冪だけ: P^{n/2} = P^{(n−1)/2} √P
@@ -345,9 +355,21 @@ fn exponentials(t: &Term) -> bool {
     }
 }
 
+/// 文字が実数なら、いつも正と示せるか（$\cosh u$・$e^{u}+2$ のように、正の係数の $e^{(実数)}$ の和）
+pub(crate) fn positive(t: &Term) -> bool {
+    if size(t) > 20_000 {
+        return false;
+    }
+    let mut w = Work { real: true, inverse: BTreeMap::new(), root: BTreeMap::new() };
+    let Some(p) = w.all(t) else { return false };
+    let zero = |t: &str| t == "0";
+    !p.is_empty() && p.iter().all(|((e, m), q)| q.1.is_zero() && q.0 > Rat::ZERO && m.values().all(|k| k % 2 == 0) && m.keys().all(|n| !n.contains('/') && !n.contains('√')) && e.iter().all(|x| zero(&x.2)))
+        && p.iter().any(|((_, m), _)| m.is_empty())
+}
+
 /// 指数関数・三角関数・双曲線関数の式が、恒等的に 0 と示せるか
 pub(crate) fn zero(t: &Term) -> bool {
-    if size(t) > 600 || !exponentials(t) {
+    if size(t) > 20_000 || !exponentials(t) {
         return false;
     }
     let mut names = Vec::new();
@@ -380,6 +402,13 @@ mod tests {
     }
 
     #[test]
+    fn signs() {
+        let is = |t: &str| positive(&crate::exact::vanish::term(t, &Default::default()).unwrap().0);
+        assert!(["cosh(u)", "3", "e^u+2", "1+u^2+v^2", "(1+u^2)/2"].iter().all(|t| is(t)));
+        assert!(!["sinh(u)", "cos(u)", "u", "u^2", "1-u^2", "-3", "0"].iter().any(|t| is(t)));
+    }
+
+    #[test]
     fn identities_in_several_letters() {
         for t in [
             "cosh(u)^2-sinh(u)^2-1",
@@ -391,6 +420,7 @@ mod tests {
             "sin(u+pi/2)-cos(u)",
             "e^(u+v)-e^u e^v",
             "sqrt(abs(e^(i theta))^2+abs(2i e^(i theta))^2+1)-sqrt(6)",
+            "sqrt((sqrt(3)cos(theta))^2+3sin(theta)^2)-sqrt(3)",
             "Re(e^(i theta))^2+Re(i e^(i theta))^2-1",
         ] {
             assert!(is(t), "{t}");

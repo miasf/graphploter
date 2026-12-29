@@ -433,9 +433,9 @@ impl Route {
         let program = page.with(&point, |p| {
             let e = crate::parser::parse_with(p, &crate::expand::names()).map_err(|e| e.to_string())?;
             let e = crate::expand::expand(&e, page.params)?;
-            let p = crate::eval::Program::compile_with(&e, &[&letter], page.params).map_err(|e| e.to_string())?;
-            Ok(p)
+            crate::eval::Program::compile_with(&e, &[&letter], page.params).map_err(|e| e.to_string())
         })?;
+        crate::expand::note_params(program.used_params());
         Ok(Route { name, point, letter, ends: [a, b], program, range })
     }
 
@@ -749,7 +749,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             }
             if let Some(r) = settled_row(row, &found, &eq, &others)? {
                 let (text, mut told) = r;
-                told.uses(names(l).into_iter().chain(found.iter().flat_map(|a| a.route.name.clone())).filter(|n| page.taken(n)));
+                told.uses(names(l).into_iter().chain(found.iter().flat_map(|a| a.route.name.clone().into_iter().chain(names(&a.route.point)))).filter(|n| page.taken(n)));
                 edit.rows.push((k, text, told));
             }
         }

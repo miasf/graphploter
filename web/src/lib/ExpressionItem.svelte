@@ -2119,6 +2119,8 @@
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}
+    <!-- 複素の時間・経路の図のボタン: 押すと下の欄（初期値・展開の帯・▶）が出入りするので、式のすぐ下に（押した所が動かない） -->
+    {#if !draft && motion}<MotionButton {item} {motion} {onView} />{/if}
     {#if !draft}<ViewAbove {item} {onView} ask={onAskView} field={fieldProps} />{/if}
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}
@@ -3171,7 +3173,6 @@
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
       {#if isOpenable(item)}<OpenTerms {item} {onView} />{/if}
       {#if lesson}<LessonButton {item} {lesson} {onView} />{/if}
-      {#if motion}<MotionButton {item} {motion} {onView} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
       {#if !spaceRow}<PairChoice {item} {onView} />{/if}
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->

@@ -377,7 +377,8 @@ export function nonCoordUses(text: string): Set<string> {
   const def = /^[A-Za-z]\w*(_\{?\w+\}?)?\s*\(([^()]*)\)\s*=/.exec(t)
   if (def) for (const w of words(def[2])) bound.add(ALIAS[w] ?? w)
   const tuple = t.startsWith('(')
-  const point = pointNames(t)
+  // 関数の定義 S(u,v)=Re(e^{-iθ}Φ(u+iv)) は、右辺を同じように見る
+  const point = pointNames(def ? t.slice(def[0].length) : t)
   for (const n of COORD_WORDS) {
     if (point.has(n) && !bound.has(n)) out.add(n)
     if (!used.has(n) || bound.has(n)) continue

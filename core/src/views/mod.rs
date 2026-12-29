@@ -1505,6 +1505,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         Some(c) => (c.view, c.flat, c.coarse, c.draw, c.settings.clone()),
         None => (crate::expand::view_box(), space.flat_slice, false, false, Settings::default()),
     });
+    let undeclared = motion::plain(text, &settings);
+    let (source, text) = undeclared.as_deref().map_or((source, text), |t| (t, t));
     let row = Row { source: text, params, space, view, flat, coarse, draw, settings: &settings };
     let named = head(text).filter(|h| h.args.is_some()).and_then(|h| {
         // 利用者が同じ名前の関数・スライダーを持っていれば、いつもそちらが勝つ

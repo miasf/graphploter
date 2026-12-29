@@ -10,13 +10,18 @@
 //! どれも本体の図に描き、軸の変換は [`Row::place`]。説明の行の数は、動かしても変えない。
 //! ボタンをどの行に出すかは `web/src/lib/views/motionRow.ts`（式の形だけで決める）
 
-use super::{Row, Shaped, DEPTH};
+use super::{Row, Settings, Shaped, DEPTH};
 use crate::scene::Scene;
 
 mod family;
 mod path;
 mod time;
 mod turn;
+
+/// ⚙ で切った $t\in\mathbb C$ の行・図の中からもう一度読んだ行の、断りを外した文（ふつうの図では読み飛ばす）
+pub(super) fn plain(source: &str, settings: &Settings) -> Option<String> {
+    (time::declared(source) && (DEPTH.with(|d| d.get()) > 0 || !settings.on("motion", true))).then(|| time::plain(source))
+}
 
 /// $t\in\mathbb C$ と断った微分方程式の行は、ほかの機能より先に見る（断りを読めない機能が、誤りにしないように）
 pub(super) fn first(row: &Row) -> (&'static str, Shaped) {
@@ -25,12 +30,8 @@ pub(super) fn first(row: &Row) -> (&'static str, Shaped) {
 
 pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'static str, Shaped) {
     let plane = time::declared(row.source);
-    if plane && feature == "motion" {
+    if plane && feature == "motion" || DEPTH.with(|d| d.get()) > 0 || !row.settings.on("motion", plane) {
         return (feature, shaped);
-    }
-    if DEPTH.with(|d| d.get()) > 0 || !row.settings.on("motion", plane) {
-        // t ∈ ℂ の断りは、ふつうの図では読み飛ばす
-        return if plane { ("motion", Shaped::Rewrite(time::plain(row.source))) } else { (feature, shaped) };
     }
     if !row.draw {
         return if plane { ("motion", Shaped::Scene(Scene::new("複素の時間でたどった解"))) } else { (feature, shaped) };
