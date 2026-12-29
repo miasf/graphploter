@@ -42,6 +42,8 @@
   import { lessonOf } from './views/lessonRow'
   import PolynomialButton from './views/PolynomialButton.svelte'
   import { polynomialOf } from './views/polynomialRow'
+  import MotionButton from './views/MotionButton.svelte'
+  import { motionOf } from './views/motionRow'
   import { isOpenable } from './views/openedRow'
   import ViewNotes from './views/ViewNotes.svelte'
   import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
@@ -1030,6 +1032,8 @@
   const lesson = $derived(lessonOf(item))
   /** 多項式の項と根のボタン（views/polynomialRow.ts） */
   const polynomial = $derived(lesson ? null : polynomialOf(item))
+  /** 複素の時間と経路の図のボタン（views/motionRow.ts） */
+  const motion = $derived(motionOf(item))
   const showVertical = $derived(item.vertical && parts !== null && !editingLine && !spaceRow)
   /**
    * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
@@ -2119,6 +2123,8 @@
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}
+    <!-- 複素の時間・経路の図のボタン: 押すと下の欄（初期値・展開の帯・▶）が出入りするので、式のすぐ下に（押した所が動かない） -->
+    {#if !draft && motion}<MotionButton {item} {motion} {onView} />{/if}
     {#if !draft}<ViewAbove {item} {onView} ask={onAskView} field={fieldProps} />{/if}
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}

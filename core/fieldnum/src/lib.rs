@@ -13,6 +13,7 @@ pub mod bins;
 pub mod bdd;
 pub mod canonical;
 pub mod cheb;
+pub mod complex_time;
 pub mod closure;
 pub mod congruence;
 pub mod cube;

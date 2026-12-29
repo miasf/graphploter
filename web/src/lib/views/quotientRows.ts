@@ -54,8 +54,12 @@ function ranged(range: string | null, others: (string | null)[]): { name: string
  * ギリシャ文字の名前 {gamma} は、積分の下の字 `\gamma`（latex.ts の regionNameOf）でも引けるように両方） */
 export function definedPaths(rows: (string | null)[]): Set<string> {
   return new Set(rows.flatMap((row) => {
-    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_\w+)?)\s*(?:\(\s*[^()=,]+?\s*\)\s*=|\(\s*[^()=,]+?\s*,\s*[^()=,]+?\s*\)\s*=\s*\(.*,|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
-    return !head ? [] : head[1] !== undefined ? [head[1]] : [head[2], `\\${head[2]}`]
+    const head = /^\s*(?:([A-Za-z](?:_\w+)?)|\{(\w+)\}(?:_(\w+))?)(?:_\((\w+)\))?\s*(?:\(\s*[^()=,]+?\s*\)\s*=|\(\s*[^()=,]+?\s*,\s*[^()=,]+?\s*\)\s*=\s*\(.*,|=\s*\[[^\][]*,[^\][]*,[^\][]*\]\s*$)/.exec(row ?? '')
+    if (!head) return []
+    // 下付きの名前 γ_0・γ_s・C_s は、積分の下の字 \gamma_0・\gamma_s・C_s でも
+    if (head[1] !== undefined) return head[4] === undefined ? [head[1]] : [`${head[1]}_${head[4]}`]
+    const sub = head[3] ?? head[4]
+    return sub === undefined ? [head[2], `\\${head[2]}`] : [head[2], `\\${head[2]}`, `\\${head[2]}_${sub}`]
   }))
 }
 

@@ -45,6 +45,7 @@
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
+  import { motionOf, motionOn } from './lib/views/motionRow'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
@@ -4528,7 +4529,9 @@
       // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）。x ∈ ℝ^n の行が出入りすると、|x| = 1 の x の読みが変わる（core/src/numbered.rs）。
       // z = 2 + 3i の行ができる前に計算した zw = 1 は、z を座標と読んでいて、使った定義に z が無い（文字で見分ける。lib/staleReply.ts）
       const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex)) || fresh.some((n) => writesName(it.latex, n))
-      if (uses || it.error || running.has(it.id)) schedule(it, 0)
+      // 複素の時間でたどる図は、新しく書いた経路 C: t = … も描く（式に名前が出ない。views/motionRow.ts）
+      const paths = fresh.length > 0 && motionOf(it) === 'time' && motionOn(it)
+      if (uses || paths || it.error || running.has(it.id)) schedule(it, 0)
       // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
       if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
     }

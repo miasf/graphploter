@@ -8,7 +8,8 @@
 // - y''=f'f の行と y'=f(y) の行、Q の入った行列の等式と QᵀQ=I の行（expansionRows.ts）
 // - 座標だけの多項式の等式 x^2+y^2=0（同じ文字の、ほかの文字も入った等式 x^2+y^2=ε の行へ。ほどき。core/src/views/singular/smoothing.rs）
 // - 2 つの番号の漸化式・たたみ込みの決まり・積分の中の文字の条件（shortRows.ts）
-// - 複素数の係数の微分方程式 u'=iu と、その条件 u(0)=1（値 u(π) を使う行へ。実数の方程式は odeConditions.ts が渡す）
+// - 複素数の係数の微分方程式 u'=iu と、その条件 u(0)=1（値 u(π) を使う行へ）。実数の方程式も、複素の時間の値 w(i)・w(C(2π))・「w の C に沿った解析接続」を
+//   使う行へは、ここから渡す（core/src/complex_rows/time.rs。実数の時間の値は odeConditions.ts が渡す）
 
 import { braidRowsFor, isBraidRow } from './braidRows.ts'
 import { isShortRow, shortRowsFor } from './shortRows.ts'
@@ -47,6 +48,24 @@ function unknown(source: string): string | null {
 
 /** 虚数単位を書いているか（名前・命令の中の i を除く） */
 const imaginary = (source: string) => /(?<![A-Za-z])i(?![A-Za-z]{2})|(?<![A-Za-z])i(?=[a-z](?![A-Za-z]))/.test(source.replace(/@\w+|\{\w+\}|(?:sin|cos|pi|lim)\b/g, ' '))
+
+/** 「w の C に沿った解析接続」「w(t) を C に沿って続けた値」の、続ける名前 */
+const CARRIED = /(?<![A-Za-z_{@])([A-Za-z])\s*'*\s*(?:\(\s*[a-z]\s*\))?\s*[のを][^のを]*に沿/
+
+/** 複素の時間での値 v(i)・v'(1+i) か、経路の途中の値 v(C(2π)) か、経路に沿って続けた値を聞いているか */
+export function complexTime(own: string, v: string): boolean {
+  if (CARRIED.exec(own)?.[1] === v) return true
+  const call = new RegExp(String.raw`(?<![A-Za-z_{@])${v}\s*'*\s*\(`, 'g')
+  for (const m of own.matchAll(call)) {
+    let depth = 1
+    let k = m.index + m[0].length
+    const from = k
+    for (; k < own.length && depth > 0; k++) depth += own[k] === '(' ? 1 : own[k] === ')' ? -1 : 0
+    const inner = own.slice(from, k - 1)
+    if (imaginary(inner) || /^\s*(?:[A-Za-z](?:_\w+)?|\{\w+\}(?:_\w+)?)\s*\(/.test(inner) && !/^\s*(?:sin|cos|tan|exp|ln|sqrt|log)/.test(inner)) return true
+  }
+  return false
+}
 
 /** 文の中に、文字 `v`（`c`・`{varepsilon}`）が独りであるか。c_2・c_(-1) も */
 function uses(source: string, v: string): boolean {
@@ -87,7 +106,7 @@ function smooths(own: string, other: string): boolean {
 
 /** ほかの行の読み方を決める行か */
 export function isComplexRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null && imaginary(source) || START.test(source) || isBraidRow(source) || isExpansionRow(source) || isShortRow(source))
+  return source !== null && !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null || INITIAL.test(source) || START.test(source) || isBraidRow(source) || isExpansionRow(source) || isShortRow(source))
 }
 
 /** 行 `at` に渡す行の番号（rows は計算エンジンの式の文。使わない行は null） */
@@ -116,13 +135,15 @@ export function complexRowsFor(rows: (string | null)[], at: number): number[] {
   })
   // 複素数の微分方程式の値 u(π)
   const called = new Set([...own.matchAll(/(?<![A-Za-z_{@])([A-Za-z])\s*'*\s*\(/g)].map((m) => m[1]))
+  const carried = CARRIED.exec(own)?.[1]
+  if (carried !== undefined) called.add(carried)
   if (unknown(own) === null && called.size > 0) {
     rows.forEach((r, k) => {
       if (r === null || k === at || r.includes('\n')) return
       const v = unknown(r)
       if (v === null || !called.has(v)) return
       const given = rows.flatMap((c, j) => (c !== null && j !== at && j !== k && INITIAL.exec(c)?.[1] === v && unknown(c) === null ? [j] : []))
-      if (imaginary(r) || given.some((j) => imaginary(rows[j]!))) [k, ...given].forEach((j) => out.add(j))
+      if (complexTime(own, v) || imaginary(r) || given.some((j) => imaginary(rows[j]!))) [k, ...given].forEach((j) => out.add(j))
     })
   }
   // 円環の行は、展開の行と一緒に。自分が展開の行のときも

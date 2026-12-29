@@ -30,6 +30,7 @@ import { isOpenable, isPlainTable } from './openedRow.ts'
 import { hasTruthForms } from './truthForms.ts'
 import { lessonOf } from './lessonRow.ts'
 import { polynomialOf } from './polynomialRow.ts'
+import { motionOf } from './motionRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -109,6 +110,8 @@ export const VIEW_FEATURES = [
   'antiderivatives',
   // 多項式の項の矢印・重根をもつ所（core/src/views/term_arrows.rs・root_shadow.rs）
   'term_arrows', 'root_shadow',
+  // 複素の時間と経路を動かして見る図（core/src/views/motion.rs）
+  'motion',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -217,6 +220,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     case 'term_arrows':
     case 'root_shadow':
       return polynomialOf(item) === feature
+    // 複素の時間・経路の変形・随伴族の曲面・複素ベクトルの回転: ボタンを入れる前から出す
+    case 'motion':
+      return motionOf(item) !== null
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

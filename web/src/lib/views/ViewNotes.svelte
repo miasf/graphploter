@@ -15,6 +15,7 @@
   import { definedElsewhere, isRuleAction } from './choiceRule'
   import { isExpansionToggle } from './histories'
   import { isGermAction } from './germRow.ts'
+  import { motionNoteGhost } from './motionRow'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   /** held: 値の行の場所が、この下に取ってあるか（スライダーを使う行） */
@@ -63,7 +64,7 @@
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
    * 展開の行（core/src/views/expansion.rs・truth_forms.rs）は、見せるものと項の番号で文の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' || scene?.feature === 'motion' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
@@ -95,7 +96,7 @@
   {#if scene && !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
-      {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : mixRow ? mixNoteGhost(note) : undefined}
+      {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : mixRow ? mixNoteGhost(note) : scene.feature === 'motion' ? motionNoteGhost(note) : undefined}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
       {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
       <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer class:over={answer && held && scene.feature === 'condition_maps'} class:edge={ghost !== undefined}>

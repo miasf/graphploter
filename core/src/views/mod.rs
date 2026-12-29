@@ -129,6 +129,8 @@ pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
 pub(crate) mod kernel;
+// 複素の時間と経路を動かして見る図（⚙ で入れた行だけ）
+mod motion;
 // 教材の図（上端を動かす積分・両辺を並べる積分定理）
 mod both_sides;
 mod upper_end;
@@ -1508,6 +1510,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         Some(c) => (c.view, c.flat, c.coarse, c.draw, c.settings.clone()),
         None => (crate::expand::view_box(), space.flat_slice, false, false, Settings::default()),
     });
+    let undeclared = motion::plain(text, &settings);
+    let (source, text) = undeclared.as_deref().map_or((source, text), |t| (t, t));
     let row = Row { source: text, params, space, view, flat, coarse, draw, settings: &settings };
     let named = head(text).filter(|h| h.args.is_some()).and_then(|h| {
         // 利用者が同じ名前の関数・スライダーを持っていれば、いつもそちらが勝つ
@@ -1516,7 +1520,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     });
     let (mut feature, mut shaped) = match named {
         Some((_, feature, f)) => (*feature, f(&row)?),
-        None => ("", Shaped::No),
+        None => motion::first(&row),
     };
     if matches!(shaped, Shaped::No) {
         // 集合どうしの等しさ ⦃0⦄=[0,0] は主張の行（`claim/sets.rs`。文書 26 の SN12）
@@ -1615,6 +1619,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     (feature, shaped) = singular::attach(&row, feature, shaped);
     // 順序と履歴の展開（項ごとに開く図）のボタンと図（views/histories.rs）
     (feature, shaped) = histories::decorate(&row, feature, shaped)?;
+    // 複素の時間・随伴族の曲面・経路の変形・複素ベクトルの回転の図（views/motion.rs）: ⚙ で入れた行だけ
+    (feature, shaped) = motion::attach(&row, feature, shaped);
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {

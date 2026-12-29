@@ -132,6 +132,7 @@ import { SAMPLES as SHARED_INDEX } from './sharedIndex.ts'
 import { SAMPLES as LESSONS } from './lessons.ts'
 import { SAMPLES as ANTIDERIVATIVES } from './antiderivatives.ts'
 import { SAMPLES as POLYNOMIALS } from './polynomials.ts'
+import { SAMPLES as MOTION } from './motion.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -213,7 +214,10 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み
   TENSOR_USES,
   // 教材の図（上端を動かす・両辺を並べる・収束する範囲）
-  LESSONS, POLYNOMIALS]
+  LESSONS, POLYNOMIALS,
+  // 複素の時間・経路の変形・随伴族の曲面・複素ベクトルの回転
+  MOTION,
+]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

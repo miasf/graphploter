@@ -103,7 +103,7 @@ pub(crate) fn vanishes(t: &Term) -> bool {
     }
     let mut vars = Vec::new();
     super::solve::collect_syms(t, &mut vars);
-    vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero))
+    vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero)) || super::exp_poly::zero(t)
 }
 
 fn zero(t: &Term, a: &Assumptions) -> bool {
