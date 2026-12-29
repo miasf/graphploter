@@ -387,7 +387,9 @@ fn apart(s: &System, tops: &[Term], at: &Term, start: &[Term], params: &Params) 
             let conds: Vec<String> = own.clone().enumerate().map(|(j, k)| format!("y{}({a})={}", "'".repeat(j), latex::to_engine(&start[k]))).collect();
             let line = format!("y{}={text}, {}", "'".repeat(unknown.order), conds.join(", "));
             let phi = match crate::exact::ode_linear::solutions(&line, params, EFFORT) {
-                Some((var, list)) => diff::subst(&list.first()?.1, &var, &Term::Sym(T.into())),
+                Some((var, list, None)) => diff::subst(&list.first()?.1, &var, &Term::Sym(T.into())),
+                // 片側でしか続かない解（オイラー型）は、数値解に任せる
+                Some(_) => return None,
                 None if unknown.order == 1 => {
                     let one = crate::exact::ode::solution(&line, params, EFFORT)?;
                     // 途中で発散する解は、数値解に任せる

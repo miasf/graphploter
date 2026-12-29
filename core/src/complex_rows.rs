@@ -44,6 +44,7 @@ mod elliptic;
 mod flow;
 mod jacobian;
 mod laurent;
+mod limit_words;
 pub(crate) mod plane_maps;
 pub(crate) mod written_maps;
 pub(crate) mod letters;
@@ -135,7 +136,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[analysis_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[analysis_words::read, limit_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {

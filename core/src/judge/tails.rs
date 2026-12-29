@@ -77,7 +77,7 @@ fn by_parity(f: &Formula) -> Option<(Formula, bool)> {
 }
 
 /// $n\ge N$・$n>N$ の整数の範囲か
-fn from(r: &SetE, start: &str) -> bool {
+pub(super) fn from(r: &SetE, start: &str) -> bool {
     let SetE::Inter(a, b) = r else { return false };
     let whole = |s: &SetE| matches!(s, SetE::Numbers('ℤ' | 'ℕ'));
     let tail = |s: &SetE| matches!(s, SetE::Interval { lo: Expr::Var(v), hi, .. } if v == start && hi.infinity_sign() == Some(1));

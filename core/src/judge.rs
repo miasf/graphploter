@@ -43,6 +43,7 @@ mod subgroups;
 mod tails;
 mod waves;
 pub(crate) mod whole;
+mod limit_forms;
 mod linear_systems;
 pub(crate) mod whole_points;
 
@@ -463,7 +464,14 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     }
     // 指数・三角関数を含む、関数の性質の文は、代数の道（決められないと分かるまで長い）より先に、微積分の定理で。
     // 偽は、反例を見せられる今までの道を先に
-    if calculus::transcendental(f) {
+    let transcendental = calculus::transcendental(f);
+    if transcendental || limit_forms::powers(f) {
+        // 極限の定義の文は、極限の正確な値で
+        if let Some(known) = limit_forms::decide(f, params) {
+            return Some((known, reached()));
+        }
+    }
+    if transcendental {
         if let Some(r) = crossing::single(f, params) {
             crate::expand::add_note(&r.why);
             return Some((Answer::Known(r.truth, r.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()), reached()));
@@ -528,6 +536,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
                     // 十分先の番号での文の (−1)ⁿ は、偶数と奇数に分けて
                     .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
+                    // 極限の定義の文は、極限の正確な値で
+                    .or_else(|| limit_forms::decide(f, params))
                     .or(ahead)
                     .unwrap_or(found.answer),
             },
@@ -1444,6 +1454,9 @@ pub(crate) fn text(e: &Expr) -> String {
     match e {
         Expr::Num(v) => format!("{v}"),
         Expr::Neg(a) => format!("−{}", text(a)),
+        Expr::Const(crate::parser::Constant::Pi) => "π".into(),
+        Expr::Const(crate::parser::Constant::E) => "e".into(),
+        Expr::Bin(BinOp::Mul, a, b) if matches!((&**a, &**b), (Expr::Num(_), Expr::Const(_))) => if matches!(&**a, Expr::Num(v) if *v == 1.0) { text(b) } else { format!("{}{}", text(a), text(b)) },
         Expr::Bin(BinOp::Div, a, b) => format!("{}/{}", text(a), text(b)),
         Expr::Tuple(v) => format!("({})", v.iter().map(text).collect::<Vec<_>>().join(", ")),
         Expr::Var(v) => crate::expand::screen_name(v),

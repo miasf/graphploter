@@ -32,7 +32,7 @@ import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
-import { quantifierWords } from './quantifierWords.ts'
+import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
 
 /** 変換できない書き方があったときのエラー */
@@ -12382,7 +12382,7 @@ export function latexToSetText(latex: string): string {
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(latex)))
     const row = riemannSphere(planar)
-    const text = ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark
+    const text = sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

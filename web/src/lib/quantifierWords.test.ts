@@ -1,6 +1,6 @@
 // 言葉で書いた ∀・∃ の文（quantifierWords.ts）: 記号で書いた行と同じ式になること、ほかの文をそのまま残すこと
 import { latexToSetText } from './latex.ts'
-import { quantifierWords } from './quantifierWords.ts'
+import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 
 const R = String.raw
 let failed = 0
@@ -32,6 +32,37 @@ same(R`x^2=1\text{ と }x=1\text{ は同値}`, R`x^2=1\iff x=1`)
 same(R`\text{任意の }x\in\mathbb R\text{ に対して、ある }y\in\mathbb R\text{ が存在して }y>x`, R`\forall x\in\mathbb R,\ \exists y\in\mathbb R,\ y>x`)
 same(R`\text{ある }y\in\mathbb R\text{ が存在して、任意の }x\in\mathbb R\text{ に対して }y>x`, R`\exists y\in\mathbb R,\ \forall x\in\mathbb R,\ y>x`)
 same(R`\text{任意の }\varepsilon>0\text{ に対して、ある }N\in\mathbb N\text{ が存在して、任意の }n\ge N\text{ に対して }\frac1n<\varepsilon`, R`\forall\varepsilon>0,\ \exists N\in\mathbb N,\ \forall n\ge N,\ \frac1n<\varepsilon`)
+
+same(R`x\to0\text{ のとき }\frac{\sin x}x\to1`, R`\frac{\sin x}x\to1\ (x\to0)`)
+same(R`x>1\text{ のとき }x^2>1`, R`x>1\Rightarrow x^2>1`)
+
+// 数の性質の言葉
+for (const [text, want] of [
+  ['sqrt(2) は無理数', 'sqrt(2)∉ℚ'],
+  ['((1)/(2)) は無理数である', '((1)/(2))∉ℚ'],
+  ['sqrt(2) は有理数ではない', 'sqrt(2)∉ℚ'],
+  ['12 は 4 の倍数', '4∣12'],
+  ['3 は 10 の約数でない', '3∤10'],
+  ['@forall(n∈ℤ) n(n+1) は 2 の倍数', '@forall(n∈ℤ) 2∣n(n+1)'],
+  ['@forall(n∈ℤ) (n は 4 の倍数⇒n は 2 の倍数)', '@forall(n∈ℤ) (4∣n⇒2∣n)'],
+  ['8 と 15 は互いに素', 'gcd(8,15)=1'],
+  ['f は連続', 'f は連続'],
+  ['数列 @fracpart(a_(n)) は有界', 'a_(n) は有界'],
+  ['集合 A は開集合', 'A は開集合'],
+  ['f は [0,1] で 単調増加', 'f は [0,1] で 単調増加'],
+]) check(`数の言葉: ${text}`, numberWords(text!), want!)
+
+// 条件の中で、範囲をまとめて書いた文字
+for (const [text, want] of [
+  ['@forall(x) @forall(y) x,y>0⇒xy>0', '@forall(x) @forall(y) x>0∧y>0⇒xy>0'],
+  ['(m,n>=N⇒ abs(m-n)<1)', '(m>=N∧n>=N⇒ abs(m-n)<1)'],
+  ['(x,y>0)⇒xy>0', '(x>0∧y>0)⇒xy>0'],
+  ['@forall(x) @forall(y) 0<x,y<1⇒xy<1', '@forall(x) @forall(y) 0<x<1∧0<y<1⇒xy<1'],
+  ['x,y>0', 'x,y>0'],
+  ['f(x,y)>0⇒g(x,y)>0', 'f(x,y)>0⇒g(x,y)>0'],
+  ['@forall(x,0,1) x>0⇒x^(2)>0', '@forall(x,0,1) x>0⇒x^(2)>0'],
+  ['(x,y)∈A⇒x>0', '(x,y)∈A⇒x>0'],
+]) check(`条件: ${text}`, sharedConditions(text!), want!)
 
 for (const row of [
   R`f(x)=\begin{cases}1&x\text{ が有理数}\\0&\text{それ以外}\end{cases}`,

@@ -135,7 +135,18 @@ function withNouns(list: Piece[]): Piece[] | null {
   return out
 }
 
+/** 「x→a のとき f→L」の、矢印の両側 */
+const WHEN = /\\(?:text|textrm|mbox)\s*\{\s*(?:の(?:とき|時)|(?:なら|ならば))[\s、,]*\}|の(?:とき|時)[、,]?/
+
 export function quantifierWords(latex: string): string {
+  if (/\\begin(?![A-Za-z])/.test(latex)) return latex
+  const when = WHEN.exec(latex)
+  if (when) {
+    const [near, end] = [latex.slice(0, when.index), latex.slice(when.index + when[0].length)].map(trimmed)
+    const arrow = /\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])/
+    if (arrow.test(near!) && arrow.test(end!) && whole(near!) && whole(end!)) return `${end}\\ (${near})`
+    if (!arrow.test(near!) && !arrow.test(end!) && near && end && whole(near) && whole(end) && /の/.test(when[0])) return quantifierWords(`${near}\\Rightarrow ${end}`)
+  }
   if (!/[\u3040-\u30ff\u4e00-\u9fff]|\\(?:text|textrm|textnormal|mbox|mathrm)/.test(latex)) return latex
   const list = withNouns(pieces(latex))
   if (list === null) return latex
@@ -205,4 +216,47 @@ export function quantifierWords(latex: string): string {
     }
   }
   return out
+}
+
+const LETTER = '(?:[A-Za-z](?![A-Za-z(])(?:_\\(\\w+\\)|_\\w)?|\\{[a-z]+\\})'
+const LETTERS = `${LETTER}(?:\\s*,\\s*${LETTER})+`
+const BOUND = '(?:[^⇒∧∨,<>=()@∈]|\\([^()]*\\))+?'
+const AFTER = '(?=[\\s)]*(?:⇒|∧|∨))'
+const SHARED = new RegExp(`(^|[(⇒∧∨)]\\s*)(${LETTERS})\\s*(<=|>=|<|>)(${BOUND})${AFTER}`, 'g')
+const BETWEEN = new RegExp(`(^|[(⇒∧∨)]\\s*)(${BOUND})(<=|<)\\s*(${LETTERS})\\s*(<=|<)(${BOUND})${AFTER}`, 'g')
+
+/** 文の条件で、範囲をまとめて書いた文字 `x,y>0⇒…`・`0<x,y<1⇒…` を、1 つずつの条件に（変換した後の式で） */
+export function sharedConditions(text: string): string {
+  if (!text.includes('⇒')) return text
+  const each = (letters: string, one: (v: string) => string) => letters.split(',').map((v) => one(v.trim())).join('∧')
+  return text
+    .replace(BETWEEN, (_, head: string, lo: string, r: string, v: string, q: string, hi: string) => head + each(v, (n) => `${lo.trim()}${r}${n}${q}${hi.trim()}`))
+    .replace(SHARED, (_, head: string, v: string, r: string, bound: string) => head + each(v, (n) => `${n}${r}${bound.trim()}`))
+}
+
+const SUBJECT = '((?:[^⇒⇔∧∨¬,<>=()@∈は]|\\((?:[^()]|\\([^()]*\\))*\\))+?)'
+const NUMBER_SETS: [string, string][] = [['無理数', '∉ℚ'], ['有理数', '∈ℚ'], ['整数', '∈ℤ'], ['自然数', '∈ℕ'], ['実数', '∈ℝ'], ['虚数', '∉ℝ']]
+const END = '(ではない|でない|である|です)?(?=\\s*(?:$|[⇒⇔∧∨),]))'
+const HEAD = '(^|[(⇒⇔∧∨¬]\\s*|@\\w+\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)\\s*)'
+const MEMBER = new RegExp(`${HEAD}${SUBJECT}\\s*は\\s*(${NUMBER_SETS.map(([w]) => w).join('|')})${END}`, 'g')
+const MULTIPLE = new RegExp(`${HEAD}${SUBJECT}\\s*は\\s*${SUBJECT}\\s*の\\s*(倍数|約数)${END}`, 'g')
+const COPRIME = new RegExp(`${HEAD}${SUBJECT}\\s*と\\s*${SUBJECT}\\s*は\\s*互いに素${END}`, 'g')
+const grouped = (s: string) => (/[+\-∣]/.test(s.trim().replace(/\((?:[^()]|\([^()]*\))*\)/g, '').replace(/^-/, '')) ? `(${s.trim()})` : s.trim())
+
+/** 数の性質を言葉で書いた所（変換した後の式で）: `sqrt(2) は無理数` → `sqrt(2)∉ℚ`、`12 は 4 の倍数` → `4∣12`、`a と b は互いに素` → `gcd(a,b)=1` */
+export function numberWords(text: string): string {
+  if (!text.includes('は')) return text
+  // 「数列 {a_n} は…」「集合 A は…」の、種類を言う前置き
+  text = text.replace(/^\s*(?:数列|点列|関数|写像|集合)\s*(?=[A-Za-z{@(])/, '').replace(/^\s*@fracpart\((\{?\w+\}?_\(\w+\))\)\s*(?=は)/, '$1 ')
+  const no = (end: string | undefined) => end?.endsWith('ない') === true
+  return text
+    .replace(COPRIME, (_, h: string, a: string, b: string, end?: string) => `${h}gcd(${a.trim()},${b.trim()})${no(end) ? '≠' : '='}1`)
+    .replace(MULTIPLE, (_, h: string, a: string, b: string, word: string, end?: string) => {
+      const [d, n] = word === '倍数' ? [b, a] : [a, b]
+      return `${h}${grouped(d)}${no(end) ? '∤' : '∣'}${grouped(n)}`
+    })
+    .replace(MEMBER, (_, h: string, a: string, word: string, end?: string) => {
+      const set = NUMBER_SETS.find(([w]) => w === word)![1]
+      return `${h}${a.trim()}${no(end) ? (set[0] === '∈' ? '∉' : '∈') + set.slice(1) : set}`
+    })
 }

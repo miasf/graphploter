@@ -8,6 +8,10 @@
 //! | $f$ は狭義単調増加 | $\forall a,b\in X\ (a<b\Rightarrow f(a)<f(b))$（「狭義」が無ければ $\le$） |
 //! | $f$ は下に凸 | $\forall a,b\in X\ \forall t\in[0,1]\ f(ta+(1-t)b)\le tf(a)+(1-t)f(b)$ |
 //!
+//! | $f$ は周期 $T$ の周期関数 | $\forall a\in X\ f(a+T)=f(a)$（$T$ が最小かは問わない） |
+//! | $a_n$ は単調増加・有界（数列） | $\forall n\in\mathbb N\ a_n\le a_{n+1}$・$\exists M\,\forall n\ \lvert a_n\rvert\le M$ |
+//! | $A$ は有界（$\mathbb R$ の部分集合） | $\exists M\,\forall a\in A\ \lvert a\rvert\le M$ |
+//!
 //! 始域 $X$ と終域 $Y$ は、宣言 $f\colon X\to Y$ の行から（無ければ $\mathbb R$。全射は宣言が要る）。「$f$ は $[0,1]$ で単調増加」なら $X=[0,1]$。
 //! 定義の文に直すだけなので、答えは定義をそのまま書いたときと同じ。
 
@@ -24,6 +28,8 @@ enum Word {
     Periodic,
     Bounded,
     Continuous,
+    /// 一様連続
+    Uniform,
     /// 増えるか・狭い意味か
     Monotone(bool, bool),
     /// 下に凸か・狭い意味か
@@ -39,6 +45,7 @@ const WORDS: &[(&[&str], Word)] = &[
     (&["周期関数", "周期的", "periodic"], Word::Periodic),
     (&["有界", "有界関数", "bounded"], Word::Bounded),
     (&["連続", "連続関数", "continuous"], Word::Continuous),
+    (&["一様連続", "一様連続関数", "uniformlycontinuous"], Word::Uniform),
     (&["狭義単調増加", "狭義の単調増加", "増加関数", "strictlyincreasing"], Word::Monotone(true, true)),
     (&["狭義単調減少", "狭義の単調減少", "減少関数", "strictlydecreasing"], Word::Monotone(false, true)),
     (&["単調増加", "広義単調増加", "単調非減少", "単調増加関数", "increasing", "nondecreasing"], Word::Monotone(true, false)),
@@ -89,9 +96,57 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String)> {
     })
 }
 
+/// 数列 `a_`（行 `a_(n)=…` で決めたもの）の文。番号は 1 から（$a_0$ の行があれば 0 から）
+fn sequence(a: &str, word: Word, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let n = ["n", "m", "k", "j"].into_iter().find(|v| !sheet.params.contains_key(*v))?;
+    let zero = sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(h, _)| {
+        let h: String = h.chars().filter(|c| !c.is_whitespace()).collect();
+        h == format!("{a}(0)") || h == format!("{a}0")
+    });
+    let all = if zero { format!("@forall({n}∈ℤ∩[0,∞)) ") } else { format!("@forall({n}∈ℕ) ") };
+    let name = a.trim_end_matches('_');
+    let (text, by) = match word {
+        Word::Monotone(up, strict) => {
+            let (sign, shown) = match (up, strict) {
+                (true, true) => ("<", "＜"),
+                (true, false) => ("<=", "≦"),
+                (false, true) => (">", "＞"),
+                (false, false) => (">=", "≧"),
+            };
+            (format!("{all}{a}({n}){sign}{a}({n}+1)"), format!("∀{n} {name}_{n} {shown} {name}_({n}+1)"))
+        }
+        Word::Bounded => {
+            let t = ["t", "s", "u", "c"].into_iter().find(|v| !sheet.params.contains_key(*v))?;
+            (format!("@exists({t}) {all}abs({a}({n}))<={t}"), format!("∃{t} ∀{n} |{name}_{n}| ≦ {t}"))
+        }
+        _ => return None,
+    };
+    notes.push(format!("定義 {by} で答えます（番号は {} から）", if zero { 0 } else { 1 }));
+    Some(text)
+}
+
+/// 「f は周期 T の周期関数」の、f と T
+fn period(line: &str) -> Option<(String, String, bool)> {
+    let (head, said) = line.trim().split_once('は')?;
+    let f = name_of(head.trim()).or_else(|| name_of(head.trim().strip_suffix(')')?.split_once('(')?.0))?;
+    let said = said.trim();
+    let (said, negated) = ["ではない", "でない"].iter().find_map(|w| said.strip_suffix(w)).map_or((said, false), |s| (s, true));
+    let said = said.trim_end_matches("である").trim_end_matches("です").trim();
+    let t = said.strip_prefix("周期")?.trim().strip_suffix("周期関数")?.trim().strip_suffix('の')?.trim();
+    (!t.is_empty()).then(|| (f, t.to_string(), negated))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains('は') && !line.contains(" is") {
         return Ok(None);
+    }
+    if let Some((f, t, negated)) = period(line) {
+        let known = sheet.lines.iter().any(|l| l.split_once('=').and_then(|(h, _)| name_of(h.trim().strip_suffix(')')?.split_once('(')?.0)).as_deref() == Some(&f));
+        let Some(a) = ["a", "b", "s", "u", "v", "c"].into_iter().find(|v| *v != f && !sheet.params.contains_key(*v)).filter(|_| known) else { return Ok(None) };
+        let text = format!("@forall({a}) {f}({a}+({t}))={f}({a})");
+        super::depends(&text, vec![f.clone()]);
+        notes.push(format!("定義 ∀{a} {f}({a} + T) = {f}({a}) で答えます（T が最小の周期かは調べていません）"));
+        return Ok(Some(if negated { format!("¬({text})") } else { text }));
     }
     let Some((f, range, word, negated)) = sentence(line) else { return Ok(None) };
     let args = sheet.lines.iter().find_map(|l| {
@@ -99,6 +154,22 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let (g, x) = h.trim().strip_suffix(')')?.split_once('(')?;
         (name_of(g)? == f).then(|| x.split(',').count())
     });
+    // 番号の付いた名前は数列（実数の全部で決まった関数と読むと、負の番号の反例が出る）
+    if f.ends_with('_') {
+        let Some(text) = args.and_then(|_| sequence(&f, word, sheet, notes)) else { return Ok(None) };
+        super::depends(&text, vec![f.clone()]);
+        return Ok(Some(if negated { format!("¬({text})") } else { text }));
+    }
+    // 集合 A の有界
+    if word == Word::Bounded && args.is_none() && range.is_none() {
+        let set = sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| name_of(h.trim()).as_deref() == Some(&f) && r.trim_start().starts_with(['⦃', '[', '(', 'ℝ', 'ℕ', 'ℤ', 'ℚ'])));
+        if set {
+            let text = format!("@exists(t) @forall(a∈{f}) abs(a)<=t");
+            super::depends(&text, vec![f.clone()]);
+            notes.push(format!("定義 ∃t ∀a ∈ {f} |a| ≦ t で答えます"));
+            return Ok(Some(if negated { format!("¬({text})") } else { text }));
+        }
+    }
     match args {
         None => return Err(format!("{f} が決まっていません（{f}(x) = … の行を足してください）")),
         Some(1) => {}
@@ -141,6 +212,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             let from = if x == "ℝ" || x.starts_with('(') && x.ends_with(')') { format!("@lim({t},{a})") } else { return Ok(None) };
             format!("{}{from} {f}({t})={f}({a})", all(a))
         }
+        Word::Uniform => format!("@forall({{varepsilon}}∈(0,∞)) @exists({{delta}}∈(0,∞)) {}{}(abs({a}-{b})<{{delta}}⇒abs({f}({a})-{f}({b}))<{{varepsilon}})", all(a), all(b)),
         Word::Monotone(up, strict) => {
             let sign = match (up, strict) {
                 (true, true) => "<",
@@ -175,6 +247,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         Word::Periodic => format!("∃{t} > 0 ∀{a} {f}({a} + {t}) = {f}({a})"),
         Word::Bounded => format!("∃{t} ∀{a} |{f}({a})| ≦ {t}"),
         Word::Continuous => format!("∀{a} lim({t} → {a}) {f}({t}) = {f}({a})"),
+        Word::Uniform => format!("∀ε > 0 ∃δ > 0 ∀{a}, {b} (|{a} − {b}| < δ ⇒ |{f}({a}) − {f}({b})| < ε)"),
         Word::Monotone(up, strict) => format!("∀{a}, {b} ({a} < {b} ⇒ {f}({a}) {} {f}({b}))", ["＞", "≧", "＜", "≦"][usize::from(up) * 2 + usize::from(!strict)]),
         Word::Convex(down, strict) => format!("∀{a}, {b} ∀{t} {f}({t}{a} + (1 − {t}){b}) {} {t}{f}({a}) + (1 − {t}){f}({b})", ["＞", "≧", "＜", "≦"][usize::from(down) * 2 + usize::from(!strict)]),
     };
