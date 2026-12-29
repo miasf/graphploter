@@ -253,9 +253,9 @@ fn moved(line: &str, sheet: &Sheet) -> Option<String> {
     if terms.len() == 1 && *sign == '+' && by.is_empty() {
         return None;
     }
-    // 書き並べた点の集合は、今までの道が点を言う
+    // 書き並べた点の集合・リスト（区間の印の無い [1,2]）は、今までの道が点を言う
     let row = crate::views::set_of_sets::bare(row_of(name, sheet)?);
-    let ranged = row.starts_with('[') || row.starts_with('⦃') && row.contains('∣') && flat(&terms, sheet);
+    let ranged = row.starts_with('⦃') && row.contains('∣') && flat(&terms, sheet);
     let number = |t: &str| t.parse::<f64>().is_ok() || sheet.params.contains_key(t);
     if !ranged || row.contains(['ℚ', 'ℤ', 'ℕ', 'ℂ', '×']) || terms.iter().any(|t| matches!(&t.1, Term::Value(v) if !number(v))) {
         return None;

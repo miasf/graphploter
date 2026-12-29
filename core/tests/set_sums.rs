@@ -89,6 +89,11 @@ fn moved_intervals_say_what_they_are() {
     check(&format!("{a};;C=-2A+1"), &[("-1∈C", true), ("1.5∈C", false), ("0.5∈C", true), ("[-1,1]=C", true), ("[-1,2]=C", false)]);
     // 点の集合・整数の全体は今までどおり
     assert!(kind("A=(⦃1,2⦄);;C=2A").contains("2, 4"));
+    // 「リスト」の読みを選んだ [1,2] は、区間ではなく 2 つの数
+    for rows in [["L=[1,2]", "M=2L", "(L,M)"], ["L=[1,2]", "M=L^2", "(L,M+1)"]] {
+        let k = Sheet::new(&rows).kind(2);
+        assert!(k.contains("点"), "{rows:?}: {k}");
+    }
     // スライダーの倍
     let k = Sheet::new(&[a, "C=kA"]).set("line", true).param("k", 3.0).kind(1);
     assert!(k.contains("長さ 3"), "{k}");
