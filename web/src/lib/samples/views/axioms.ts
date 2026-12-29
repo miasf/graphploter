@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '線形写像と基底の像（e₁ と e₂ の行き先）',
+      label: '線形写像と基底の像（T(e₁) と T(e₂)）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 5, xy: [-4, 6, -3, 5] },

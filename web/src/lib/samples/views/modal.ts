@@ -8,7 +8,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '様相論理の □ と ◇（矢印の行き先の条件）',
+      label: '様相論理の □ と ◇（矢印の先の点の条件）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2, 2, -1.8, 1.8] },
