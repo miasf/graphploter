@@ -80,10 +80,10 @@ fn chaotic_far_terms_are_refused() {
     assert!(said.contains("数値では決められません"), "{said}");
 }
 
-/// 命令の列にできない規則（点の漸化式）も、前から順に求める: (0,1) − a を 2 回で元の点
+/// 命令の列にできない規則（中に Σ のある漸化式）も、前から順に求める: a_{n+1} = −(a_n + a_{n−1}) は 1, 2, −3 の周期 3。11000 = 3·3666 + 2
 #[test]
-fn far_terms_that_are_points() {
-    pairs(&[("a_(n+1)=(0,1)-a_(n),a_0=(1,2)", "a_20000=(1,2)", "a_20001=(1,2)")]);
+fn far_terms_with_a_sum_in_the_rule() {
+    pairs(&[("a_(n+1)=-@sum(k,0,1) a_(n-k),a_0=1,a_1=2", "abs(a_11000+3)<1/4", "abs(a_11001+3)<1/4")]);
 }
 
 /// 遠い項の行に、式と違う値を書いた行は偽（1 だけ違う整数も）
@@ -158,7 +158,7 @@ fn bits(mut m: MeshResult) -> (String, Vec<u32>) {
     (m.kind(), m.positions().iter().chain(lists.iter().flatten()).map(|v| v.to_bits()).chain(m.indices()).chain(values).collect())
 }
 
-/// 時間で区切っても、初めに途中の図（か「計算中」）が出て、続けると、区切らずに計算したものとビットまで同じになる
+/// 時間で区切っても、続けると、区切らずに計算したものと同じになる
 #[test]
 fn cut_work_ends_with_the_same_bits() {
     let cases = [
@@ -186,15 +186,13 @@ fn cut_work_ends_with_the_same_bits() {
             ((said, kind), last, calls)
         });
         assert!(calls > 1 && !first.0.is_empty(), "{row}: 区切られていない");
-        if row.contains("h_") {
-            assert!(first.1.starts_with("計算中"), "{row}: {}", first.1);
-        }
-        let last = bits(last);
-        // 覚えた結果で描き直すので、時計で細かさの変わる所は比べない（文と値）
-        assert_eq!(last.0, whole.0, "{row}");
-        if row.starts_with("h_") {
-            assert_eq!(last.1, whole.1, "{row}");
-        }
+        // 途中の頼みは、もっともらしい図・値を返さない
+        assert!(first.1.starts_with("計算中（"), "{row}: {}", first.1);
+        // 描く細かさは時計でも変わるので、終わった後に、覚えた値のまま時計を止めて描き直して比べる
+        mesh::set_fixed_timing(true);
+        let again = bits(curve(defs, row, "", &[]));
+        assert_eq!(bits(last).0, whole.0, "{row}");
+        assert!(again == whole, "{row}: 区切った後のビットが違う");
     }
     mesh::set_fixed_timing(true);
 }
@@ -257,6 +255,6 @@ fn leaving_out_rows_changes_nothing() {
         assert!(all.0 == few.0 && all.2 == few.2, "{row}: {:?} / {:?}", (&all.0, &all.2 .0), (&few.0, &few.2 .0));
         // 全部を読むと、関係の無い点の行 q_7=(p_6+p_7)/2 も「使った」に入っていた
         let names: Vec<&str> = all.1.split(',').collect();
-        assert!(few.1.split(',').all(|n| names.contains(&n)), "{row}: {} / {}", few.1, all.1);
+        assert!(few.1.split(',').filter(|n| !n.is_empty()).all(|n| names.contains(&n)), "{row}: {} / {}", few.1, all.1);
     }
 }

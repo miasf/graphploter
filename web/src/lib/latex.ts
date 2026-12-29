@@ -33,6 +33,7 @@ import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { residueSums } from './residueRange.ts'
+import { perText } from './perText.ts'
 
 /** 変換できない書き方があったときのエラー */
 export class LatexError extends Error {}
@@ -6783,6 +6784,8 @@ export function regionOrientation(sub: string[], reversed: Set<string> = REVERSE
  * 変換した結果（変換できなかったときは、その LatexError）。同じ LaTeX を何度も変換するので覚えておく
  * （再生中・計算し直しのたびに、全部の行の式を変換していた）。結果は LaTeX と範囲の中身だけで決まる
  */
+/** 覚えておく文の数（行の多い一覧の、全部の行が入る大きさ） */
+const KEEP_TEXTS = 20_000
 const textCache = new Map<string, string | LatexError>()
 
 const GREEK: Record<string, string> = {
@@ -12060,7 +12063,7 @@ export function latexToText(latex: string): string {
     if (hit instanceof LatexError) throw hit
     return hit
   }
-  if (textCache.size >= 2000) textCache.clear()
+  if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
@@ -12291,6 +12294,7 @@ const setTextCache = new Map<string, string | LatexError>()
 function forgetTexts() {
   textCache.clear()
   setTextCache.clear()
+  letterTokens.forget()
 }
 
 /**
@@ -12305,7 +12309,7 @@ export function latexToSetText(latex: string): string {
   const known = setTextCache.get(latex)
   if (known instanceof LatexError) throw known
   if (known !== undefined) return known
-  if (setTextCache.size > 2000) setTextCache.clear()
+  if (setTextCache.size > KEEP_TEXTS) setTextCache.clear()
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
@@ -14274,7 +14278,7 @@ function integerFamily(toks: Token[]): Token[] | null {
 const VALUE_COMMANDS = new Set(['\\pi', '\\frac', '\\dfrac', '\\tfrac', '\\sqrt', '\\left', '\\right', '\\cdot', '\\times', '\\pm', '\\mp', '\\exponentialE'])
 const ELLIPSIS = new Set(['\\ldots', '\\cdots', '\\dots', '\\dotsc', '\\dotsb', '…'])
 
-/** 波括弧の並びの要素の数の上限（文書 13 の FN0） */
+/** 波括弧の並びを、ここで書き並べる要素の数（文書 13 の FN0）。これより多い並びは `…` のまま渡し、計算エンジンが並べる */
 const MAX_LISTED = 4096
 
 /**
@@ -14292,7 +14296,7 @@ function numberedItems(items: Token[][], isDots: (item: Token[]) => boolean): st
 
 /**
  * 波括弧の並びの `…` を等差に広げた要素（計算エンジンの文字。文書 13 の FN0）。`…` は 1 つだけ、前に数が 1 つ以上・後ろに数が 1 つ。
- * 差は `…` の前の 2 つの差（前が 1 つなら ±1）。終わりに届かない・要素が 4096 個を超えるなら誤り
+ * 差は `…` の前の 2 つの差（前が 1 つなら ±1）。終わりに届かないなら誤り
  */
 function expandEllipsis(items: Token[][], isDots: (item: Token[]) => boolean): string[] {
   const at = items.findIndex(isDots)
@@ -14315,7 +14319,7 @@ function expandEllipsis(items: Token[][], isDots: (item: Token[]) => boolean): s
   if (step === 0 || !(count >= -1e-9) || Math.abs(count - n) > 1e-9 * Math.max(1, Math.abs(count))) {
     throw new LatexError(`… の並びが終わりの ${last} に届きません（差 ${+step.toPrecision(12)} で並べています）`)
   }
-  if (head.length + n > MAX_LISTED) throw new LatexError(`有限集合の要素は ${MAX_LISTED} 個までです`)
+  if (head.length + n > MAX_LISTED) return [...head.map(String), '…', String(last)]
   const out = head.map((v) => String(v))
   for (let j = 1; j <= n; j++) out.push(String(+(a + j * step).toPrecision(15)))
   return out
@@ -15152,7 +15156,7 @@ export function spanConditions(latex: string): ParamCondition[] | null {
 }
 
 /** 式の字句（LaTeX の文字・命令 1 つずつ。命令の名前 `\operatorname{…}` の中の字は除く）。読めない式は空 */
-export function letterTokens(latex: string): string[] {
+export const letterTokens = perText((latex: string): string[] => {
   try {
     const toks = tokenize(latex)
     const named = commandLetters(toks)
@@ -15160,7 +15164,7 @@ export function letterTokens(latex: string): string[] {
   } catch {
     return []
   }
-}
+})
 
 /** 式の中の文字（1 字か `\theta` のような命令 1 つ）を、表 `names` のとおりに一度に付け替えた式 */
 export function renameLetters(latex: string, names: Record<string, string>): string {
@@ -15196,9 +15200,7 @@ export function booleanLatex(latex: string): string {
  * 行に ⚙ を入れなくても、ブール代数として読む行（文書 21 の RD12・D12）: `\sum m(…)`・`\prod M(…)`・`\operatorname{minterms}(…)`・
  * `\operatorname{maxterms}(…)`。この書き方は論理回路の意味しかない（和・積の添字が無い Σ m）ので自動で読む（添字のある普通の Σ は変えない）
  */
-export function isBooleanNotation(latex: string): boolean {
-  return /\\operatorname\{(?:minterms|maxterms)\}/.test(booleanLatex(latex))
-}
+export const isBooleanNotation = perText((latex: string): boolean => /\\operatorname\{(?:minterms|maxterms)\}/.test(booleanLatex(latex)))
 
 /** 「ブール代数として読む」の案内を出す行か: 論理式らしい行。集合の和 A+B（文書 26 の SN18）と読めた行（種類の文で分かる）には出さない */
 export function offersLogic(latex: string, kind: string | undefined, error?: string): boolean {

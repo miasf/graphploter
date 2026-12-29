@@ -2142,8 +2142,7 @@ fn take_definitions_for(params: &eval::Params, rows: &mut [String]) -> Result<ex
     let src = DEFINITIONS.with(|d| std::mem::take(&mut *d.borrow_mut()));
     // ⚙「ブール代数として読む」の定義の行（`@boolean(F(A,B) = …)`。文書 9 の BL6）
     exact::bool_notation::set_defs(&src);
-    let needed = needed_rows::kept(&src, rows);
-    generic::install(needed.as_deref().unwrap_or(&src), rows, params)
+    generic::install(&src, rows, params)
 }
 
 /// 行の文 1 つの [`take_definitions_for`]
@@ -2259,8 +2258,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
     }
     let mut rows = [source.to_string()];
     needed_rows::mention(written);
-    let needed = needed_rows::kept(defs, &rows);
-    let installed = generic::install(needed.as_deref().unwrap_or(defs), &mut rows, &params);
+    let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
     exact::convert::set_written(written);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };

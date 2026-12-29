@@ -499,11 +499,11 @@ else {
   safe('ロジスティック写像', two.y)
   ok('2 つの高さを行き来', two.y.length === 88200 && two.plan.lo > 0.19 && two.plan.hi < 0.85, [two.plan.lo, two.plan.hi])
   safe('乱れた列を波として', (await run(logistic, notes({ mode: 'wave', speed: 44100, seconds: 0.2 }), { r: 3.99, x1: 0.2 })).y)
-  // 漸化式を、計算エンジンが進める所（10,000 項）より先まで頼むと、そこまでを鳴らして知らせる
+  // 漸化式を、値が初項の丸めに左右されて決められない所（10,000 項の先）まで頼むと、そこまでを鳴らして知らせる
   const cut = await run(logistic, notes({ mode: 'wave', speed: 8000 }), { r: 3.99, x1: 0.2 })
   safe('途中までの漸化式', cut.y)
   ok('途中までの長さ', cut.y.length > 44100 && cut.y.length < 1.4 * 44100, cut.y.length)
-  ok('途中までの知らせ', /^初めの (9|10),\d{3} 項までです（数列の計算に必要な項が多すぎます/.test(cut.plan.notes[0]), cut.plan.notes)
+  ok('途中までの知らせ', /^初めの (9|10),\d{3} 項までです（x_\d+ は、初項の丸め/.test(cut.plan.notes[0]), cut.plan.notes)
   const square = await run([String.raw`a_n=n^2`], notes({ from: 1, seconds: 1 }))
   check('一般項', [square.plan.lo, square.plan.hi, square.y.length], [1, 64, 44100])
   // 2,000 項より長い数列も、途中で切れない

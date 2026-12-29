@@ -5490,7 +5490,8 @@ impl<'a> Expander<'a> {
                 if work == MAX_SEQUENCE_TERMS {
                     return Err(format!("数列の計算に必要な項が多すぎます（{MAX_SEQUENCE_TERMS} 項まで）"));
                 }
-                if key.1 > marching::ALONG {
+                // 遠い項を順に求めている間（根も遠い）は、手前の項はもう覚えてあるので、そのまま積む
+                if key.1 > marching::ALONG && root.1 <= marching::ALONG {
                     if let Some(far) = self.far_term(&key) {
                         far?;
                         active.remove(&key);

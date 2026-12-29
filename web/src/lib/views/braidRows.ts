@@ -57,6 +57,9 @@ const moving = perText((source: string): string | null => {
   return source
 })
 
+/** 係数の動く方程式の行かもしれないか */
+export const isMovingEquation = (source: string | null): boolean => equation(source) !== null
+
 /** 方程式の行 `at` が使う行の番号。根を追う行でなければ空 */
 function helpers(rows: readonly (string | null)[], at: number): number[] {
   const own = equation(rows[at] ?? null)
@@ -100,6 +103,5 @@ export function braidRowsFor(rows: readonly (string | null)[], at: number): numb
 }
 
 /** 根を追う計算に関わりうる行か（変わったら、使う行を計算し直す） */
-export function isBraidRow(source: string | null): boolean {
-  return source !== null && !OTHER.test(source) && (equation(source) !== null || decides(source) !== null || RANGE.test(source))
-}
+export const isBraidRow = (source: string | null): boolean => source !== null && braid(source)
+const braid = perText((source) => !OTHER.test(source) && (equation(source) !== null || decides(source) !== null || RANGE.test(source)))

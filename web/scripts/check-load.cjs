@@ -4,7 +4,7 @@
 //
 // ?bench=1&set=catalog の口（window.__catalog）で行を貼る。1 行目はスライダー a、2 行目は a を使う行、残りは a に関係の無い行。
 // 出すもの（JSON 1 行）: 初めの図まで・全部落ち着くまで・スライダーを 20 歩動かす間の 1 歩の時間・50 ms より長く止まった回数と最長・
-// 1 歩で頼んだ計算の数・JS のメモリ。クラウドの Chrome は画面なし・SwiftShader なので、描く時間は手元と比べない
+// 1 歩で頼んだ計算の数・JS のメモリ。画面は小さく（--size 700x420。描く時間でなく、行の数で増える仕事を見るため）。クラウドの Chrome は画面なし・SwiftShader なので、描く時間は手元と比べない
 const { chromium } = require('playwright-core')
 const fs = require('fs')
 
@@ -15,6 +15,7 @@ const n = Number(opt('rows', '200'))
 const kind = opt('case', 'curves')
 const budget = Number(opt('budget', '60000'))
 const profile = opt('profile', null)
+const [width, height] = opt('size', '700x420').split('x').map(Number)
 const exe = opt('chrome', fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined)
 
 const many = {
@@ -26,7 +27,7 @@ const lines = ['a=0.7', 'y=ax+1', ...Array.from({ length: n - 2 }, (_, k) => man
 
 ;(async () => {
   const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-  const page = await browser.newPage({ viewport: { width: 1300, height: 800 } })
+  const page = await browser.newPage({ viewport: { width, height } })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
   await page.addInitScript(() => {

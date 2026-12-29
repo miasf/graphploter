@@ -4,7 +4,8 @@
 //!
 //! - いくつもの点の項を、1 回の命令の列の実行にまとめる
 //! - 端のほかが同じ点（同じ $x$ の $i=1,2,\dots$）は、1 度の足し算の途中の値を順に取る（足す順は点ごとに足すときと同じなので、値も同じ）
-//! - 上限を付けずに、頼みの持ち時間で区切る。求めた点は次の頼みまで覚え、残りの点から続ける
+//! - 上限を付けずに、頼みの持ち時間で区切る。求めた点は次の頼みまで覚え、残りの点から続ける。途中の頼みの図は使わない（[`timing::pause`]）:
+//!   値の無い点が混ざった曲線を描かせると、標本を取る側が「定義域の縁」を探して、いつまでも細かく調べる
 
 use super::*;
 use crate::timing::{self, Job};
@@ -13,8 +14,8 @@ use std::collections::HashMap;
 
 /// ここから重い（求めた点を、次の頼みのために覚える）と見る項の数
 const HEAVY: u64 = 1 << 20;
-/// 覚えておく点の数
-const KEEP: usize = 1 << 20;
+/// 覚えておく点の数（1 つ 50 バイトほど）。入りきらない式は、区切らずに最後まで計算する（忘れながら区切ると、いつまでも終わらない）
+const KEEP: usize = 1 << 22;
 type Key = [u64; super::super::MEMO_ARGS];
 
 /// 頼みをまたいで覚えた点
@@ -93,11 +94,12 @@ impl RangedSum {
                 }
             });
         }
-        let late = || {
+        // `more` は、この呼び出しで足した項の数。1 回の頼みで、少なくとも 1 度は進める
+        let late = |more: u64| {
             slice.is_some()
                 && KEPT.with(|k| {
                     let mut k = k.borrow_mut();
-                    k.late = k.late || k.slice.as_ref().is_some_and(|s| s.1.out_of_time());
+                    k.late = k.late || k.spent + more > 0 && k.count < KEEP && k.slice.as_ref().is_some_and(|s| s.1.out_of_time());
                     k.late
                 })
         };
@@ -148,7 +150,7 @@ impl RangedSum {
         let mut spent = 0u64;
         let mut current: Option<Run> = None;
         while at < chains.len() {
-            if spent > 0 && late() {
+            if late(spent) {
                 break;
             }
             // 次の 1 回で足す（組, 番号の範囲）
@@ -201,8 +203,9 @@ impl RangedSum {
             }
         }
         if at < chains.len() {
-            timing::note_unfinished("曲線の点の途中まで");
-            crate::expand::add_note("途中の図（まだ計算していない点があります）");
+            timing::pause("曲線の点の途中まで");
+            // 残りの点は 0 にして、早く頼みを終える
+            chains[at..].iter().flat_map(|c| &c.ends).for_each(|e| out[e.1] = Point::Value(0.0));
         }
         let heavy = slice.is_some()
             && KEPT.with(|k| {
@@ -214,6 +217,10 @@ impl RangedSum {
             let left: crate::adaptive::HashSet<usize> = chains[at.min(chains.len())..].iter().flat_map(|c| c.ends.iter().map(|e| e.1)).collect();
             KEPT.with(|k| {
                 let mut k = k.borrow_mut();
+                // 前の式・前のスライダーの値の分は、別の頼みが続きを足している間は残し、溜まったら忘れる
+                if k.count >= KEEP && k.late {
+                    return;
+                }
                 if k.count + open.len() > KEEP {
                     k.points.clear();
                     k.count = 0;

@@ -11,7 +11,7 @@
 // - 複素数の係数の微分方程式 u'=iu と、その条件 u(0)=1（値 u(π) を使う行へ）。実数の方程式も、複素の時間の値 w(i)・w(C(2π))・「w の C に沿った解析接続」を
 //   使う行へは、ここから渡す（core/src/complex_rows/time.rs。実数の時間の値は odeConditions.ts が渡す）
 
-import { braidRowsFor, isBraidRow } from './braidRows.ts'
+import { braidRowsFor, isBraidRow, isMovingEquation } from './braidRows.ts'
 import { isShortRow, shortRowsFor } from './shortRows.ts'
 import { expansionRowsFor, isExpansionRow } from './expansionRows.ts'
 import { perText } from '../perText.ts'
@@ -114,9 +114,15 @@ function smooths(own: string, other: string): boolean {
 }
 
 /** ほかの行の読み方を決める行か */
-export function isComplexRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null || INITIAL.test(source) || START.test(source) || isBraidRow(source) || isExpansionRow(source) || isShortRow(source))
-}
+export const isComplexRow = (source: string | null): boolean => source !== null && (settles(source) || isBraidRow(source))
+/** 根を追う行（braidRows.ts）のほかの理由で、読み方を決める行か */
+const settles = perText((source) => !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null || INITIAL.test(source) || START.test(source) || isExpansionRow(source) || isShortRow(source)))
+
+/**
+ * 行 `text` が、一覧 `rows` のどれかの行に渡るかもしれないか。係数や点の定義 `c=2`・`p_1=(1,2)` は、係数の動く方程式の行が 1 つも無ければ、
+ * どの行にも渡らない（番号の付いた定義が並ぶ一覧で、全部の行の組を調べない）
+ */
+export const mayReach = (rows: readonly (string | null)[], text: string | null): boolean => text !== null && (settles(text) || isMovingEquation(text) || (isBraidRow(text) && rows.some(isMovingEquation)))
 
 /** 決めていない関数についての行か（正則・コーシー・リーマンの方程式） */
 const unnamed = perText((r) => HOLOMORPHIC.test(r) || RIEMANN.test(r))
@@ -125,6 +131,9 @@ const unnamed = perText((r) => HOLOMORPHIC.test(r) || RIEMANN.test(r))
 export function complexRowsFor(rows: (string | null)[], at: number): number[] {
   const own = rows[at] ?? null
   if (own === null) return []
+  // 読み方を決める行が 1 つも無ければ（ふつうの一覧）、組を調べない
+  const moving = isBraidRow(own) && rows.some(isMovingEquation)
+  if (!moving && !settles(own) && !rows.some((r, k) => r !== null && k !== at && settles(r))) return []
   const out = new Set<number>([...braidRowsFor(rows, at), ...expansionRowsFor(rows, at), ...shortRowsFor(rows, at)])
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return

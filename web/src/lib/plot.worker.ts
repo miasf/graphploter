@@ -1085,6 +1085,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const preimageLimit = preimageLimitInfo(r.preimage_limit(), r.preimage_limit_vars(), r.preimage_limit_texts())
     // 時間で区切って途中で返した仕事（docs/plan-bugfix.md の 2.3）。値は途中のもの
     const unfinished = r.unfinished
+    // 値の決まらないまま止めた頼み（core/src/timing.rs の pause）: 図も値も無い。画面は前の図を残して、同じ頼みを続ける
+    const paused = !!unfinished && r.kind.startsWith('計算中（')
     const shown = shownValue(r.values())
     const value = shown && unfinished ? { ...shown, partial: true } : shown
     // 点での方向微分の確かめ（文書 2 の W1）
@@ -1485,7 +1487,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed].map(columnLetter))]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name === null ? null : columnLetter(defs.name), odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, ...(placed ? { ndPlaced: true } : {}), ...regionNotes, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(paused ? { paused: true as const } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name === null ? null : columnLetter(defs.name), odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, ...(placed ? { ndPlaced: true } : {}), ...regionNotes, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

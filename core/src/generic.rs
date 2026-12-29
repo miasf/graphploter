@@ -681,6 +681,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
+    let needed = crate::needed_rows::kept(src, rows);
+    let src = needed.as_deref().unwrap_or(src);
     // 太字・矢印のベクトル a の、細字で書いた成分 a_1（vector_parts.rs）
     let parted = crate::vector_parts::open(src, rows, params);
     let src = parted.as_deref().unwrap_or(src);

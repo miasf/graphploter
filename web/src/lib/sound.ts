@@ -53,7 +53,7 @@ export function speedKey(kind: SoundKind, mode: SoundMode): string {
   return kind === 'function' ? 'soundSpeed' : mode === 'pitch' ? 'soundTerms' : 'soundTermsWave'
 }
 
-/** 進む速さの既定: x は 1 秒に 1、数列は 1 秒に 8 項（高さ）・8,000 項（波。漸化式は 10,000 項までしか進めないので、1 秒は聞こえる速さ） */
+/** 進む速さの既定: x は 1 秒に 1、数列は 1 秒に 8 項（高さ）・8,000 項（波。漸化式は 10,000 項より先が決まらないことがあるので、1 秒は聞こえる速さ） */
 export function defaultSpeed(kind: SoundKind, mode: SoundMode): number {
   return kind === 'function' ? 1 : mode === 'pitch' ? 8 : 8000
 }

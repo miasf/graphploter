@@ -9,7 +9,7 @@
 //! `$n=5+1` は 1 歩が 1）、`%flat` は 2D。`%list=1000` は、行の中の `#` を番号 1〜1000 に替えて並べた一覧（どの行も描く。1 歩では、
 //! スライダーを使う行だけを描き直す。画面と同じく、ほかの行は定義として渡す）。`%only=200` は、その一覧の初めの 200 行だけを描く
 //!
-//! 欄（ミリ秒。回数を増やしたら最小と中央値）: 初めの図・終わりまで・1 歩の後の初めの図・1 歩の終わりまで・1 回の頼みの最長・厳密値の道・最大のメモリ（MB）・
+//! 欄（ミリ秒。回数を増やしたら最小と中央値）: 初めの図・終わりまで・1 歩の後の初めの図・1 歩の終わりまで・1 回の頼みの最長・最大のメモリ（MB）・
 //! 頼んだ回数・図と文のハッシュ・途中の知らせ・種類の文
 
 use graph_core::{definitions, plot, MeshResult};
@@ -69,7 +69,8 @@ fn draw(c: &Case, at: usize, step: f64) -> MeshResult {
     let values: Vec<f64> = c.sliders.iter().flat_map(|s| [s.value + step * s.step, 0.0]).collect();
     let tau = std::f64::consts::TAU;
     // 画面と同じく、描く行そのものも最後の定義として渡す（plot.worker.ts）
-    let defs: Vec<&str> = c.rows.iter().enumerate().filter(|(k, _)| *k != at).map(|(_, r)| r.as_str()).chain([c.rows[at].as_str()]).collect();
+    // ほかの行の y=… は、名前を決めないので渡さない
+    let defs: Vec<&str> = c.rows.iter().enumerate().filter(|(k, r)| *k != at && !r.starts_with("y=")).map(|(_, r)| r.as_str()).chain([c.rows[at].as_str()]).collect();
     definitions(&defs.join("\n"));
     plot(
         &c.rows[at], &[-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], 100, 60, "t,u,v", &[0.0, tau, 0.0, tau, 0.0, tau], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3],
@@ -106,6 +107,10 @@ fn finish(c: &Case, at: usize, step: f64) -> Drawn {
     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1e3;
     let mut mesh = draw(c, at, step);
     let first = ms(start);
+    // 終わらない例でも、初めの返事までの時間と中身は分かるように
+    if !mesh.unfinished().is_empty() {
+        eprintln!("初めの図 {first:.1} ms: {} {}", mesh.unfinished(), mesh.kind());
+    }
     let (mut longest, mut calls) = (first, 1);
     while !mesh.unfinished().is_empty() {
         let t = Instant::now();
@@ -181,7 +186,10 @@ fn child(me: &str, line: &str, limit: f64) -> Result<Vec<String>, String> {
             let peak = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap_or("").trim().to_string();
             run.kill().ok();
             run.wait().ok();
-            return Err(format!("{limit} 秒で終わらない（メモリ {peak}）"));
+            let mut err = String::new();
+            run.stderr.take().unwrap().read_to_string(&mut err).ok();
+            let first = err.lines().find(|l| l.starts_with("初めの図")).unwrap_or("初めの図も出ない").to_string();
+            return Err(format!("{limit} 秒で終わらない（{first}・メモリ {peak}）"));
         }
         std::thread::sleep(Duration::from_millis(5));
     }

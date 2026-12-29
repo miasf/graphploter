@@ -143,9 +143,13 @@ fn big_tables_are_read() {
     assert_eq!(exact(&[k], "@det(K⊗K)"), "729");
     judged(&[k], &[("(K⊗K)^(-1)(K⊗K)=I_9", "(K⊗K)(K⊗K)=I_9"), ("(K⊗K)(K⊗K)=(K^(2))⊗(K^(2))", "K⊗K=K⊕K⊕K")]);
     assert_eq!(read(&[k], "K⊗K⊗K"), "27×27 の行列");
-    assert!(read(&[k], "K⊗K⊗K⊗K").contains("64×64 まで"), "{}", read(&[k], "K⊗K⊗K⊗K"));
-    // 成分に文字があると、6×6 まで
+    // 数の行列は、大きさに上限が無い（64×64 までだった）
+    assert_eq!(read(&[k], "K⊗K⊗K⊗K"), "81×81 の行列");
+    // スライダーの入った 9×9 は、今の値で: det(L⊗K) = (det L det K)^3 = ((−3)(−3))^3 = 729
     let s = Sets::new().def(k).def("L=⟦a,2,3;4,5,6;7,8,10⟧").slider("a", 1.0);
+    assert!(s.read("@det(L⊗K)").unwrap().contains("det = 729"), "{:?}", s.read("@det(L⊗K)"));
+    // 座標の入った成分は、6×6 まで
+    let s = Sets::new().def(k).def("L=⟦x,2,3;4,5,6;7,8,10⟧");
     assert!(s.error("@det(L⊗K)").contains("6×6"), "{}", s.error("@det(L⊗K)"));
 }
 

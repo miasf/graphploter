@@ -2818,7 +2818,7 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
         // 大きい行列は、値と重複度だけ（固有空間の式が長すぎる）
         if n > crate::linalg::ROOTS {
             // 丸めの誤差に埋もれた固有値を 0 と言ってよいのは、階数が正確に分かるときだけ（1/(i+j) の 100×100 は、どの固有値も正）
-            if ev.re == 0.0 && !zeros_are_sure(m, ev.mult) {
+            if number(ev.re) == "0" && !(ev.re == 0.0 && zeros_are_sure(m, ev.mult)) {
                 parts.push(format!("λ ≈ 0（{} 個。丸めの誤差より小さいので、0 かどうかは数値では決められません）", ev.mult));
                 continue;
             }
