@@ -68,6 +68,8 @@ export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: s
   if (scene.feature === 'matrix_family') return true
   // 行列の行: 決めていない文字の固有多項式 χ_A(λ) と、級数・極限で書いた e^{tA}（core/src/views/matrix_values.rs）。e^{tA} だけの行の行列も
   if (scene.feature === 'matrix_values') return true
+  // 不定積分 x²/2 + C と、積分定数の残る値 2 + C。等式・∈ の行は真偽だけ（右辺を x の方程式として解いた、食い違う 2 つ目の答えを出さない）
+  if (scene.feature === 'antiderivatives') return !/[=∈<>≤≥]/.test(source.replace(/⦃[^⦄]*⦄/g, ''))
   // 番号ごとの項に開いた行も、値は元の行と同じ（core/src/views/opened.rs）
   if (scene.feature === 'opened') return true
   if (scene.feature === 'canonical') return /^\s*(?:e\^\(|exp\b)/.test(source)

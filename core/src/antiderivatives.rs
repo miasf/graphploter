@@ -163,7 +163,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if solved.is_empty() {
         return None;
     }
-    Some(named::sheet(&all, &solved, &|_| "0".into()))
+    Some(named::sheet(&all, &solved, params, &|_| "0".into()))
 }
 
 /// 不定積分の定義で始まる並び `F(x)=∫x dx, F(0)=1` を分ける（ほかの行は、そのまま 1 つ）
@@ -176,7 +176,7 @@ fn split_line(line: &str, params: &Params) -> Vec<String> {
         _ => None,
     });
     let names: Vec<String> = named.collect();
-    let kept = |p: &String| matches!(read::shape(p, &ctx), Some(Shape::Named { .. })) || named::is_condition(p) && named::reaches(p, &[], &names);
+    let kept = |p: &String| matches!(read::shape(p, &ctx), Some(Shape::Named { .. })) || named::is_condition(p, params) && named::reaches(p, &[], &names);
     if !names.is_empty() && parts.iter().all(kept) { parts } else { whole() }
 }
 
@@ -200,12 +200,12 @@ fn open_listed(pieces: &[String], others: &[&str], rows: &mut [String], params: 
         *r = t;
     }
     MEMORY.with(|m| *m.borrow_mut() = Some(Kept { row: rows.first().cloned().unwrap_or_default(), ..kept }));
-    Some(named::sheet(&all, &solved, &|_| "0".into()))
+    Some(named::sheet(&all, &solved, params, &|_| "0".into()))
 }
 
 /// 決まった定数では成り立たない条件（成り立つか、決まらなければ None）
 fn contradicts(line: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Option<String> {
-    let _defs = named::install(&named::symbolic(plain, solved), params)?;
+    let _defs = named::install(&named::symbolic(plain, solved, params), params)?;
     let (t, _) = named::gap(line, params, &[])?;
     let t = crate::exact::vanish::at_sliders(&t, params)?;
     let off = crate::exact::values::real_sign(&t).is_some_and(|s| s != 0);
@@ -233,7 +233,7 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
         Some(Shape::Alone(side)) => match side {
             Side::Refused(why) => Some((kept(Action::Refused(why), Vec::new(), Vec::new(), Vec::new()), None)),
             Side::Form { text, said } => {
-                let _defs = named::install(&all_lines(plain, solved), params)?;
+                let _defs = named::install(&all_lines(plain, solved, params), params)?;
                 let used = names_in(&text);
                 match crate::forms::potential(&text, &crate::expand::current_defs().views.lines(), params) {
                     Err(e) => Some((kept(Action::Refused(e), said, used, vec![text]), None)),
@@ -257,7 +257,7 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
                     let axes = |n: &String| crate::equation::coord_index(n).is_some_and(|k| k < 3);
                     if !axes(&var) || !others.iter().all(axes) {
                         // 図の座標でない文字（r, θ, t など）の入った不定積分は、式だけ
-                        let _defs = named::install(&all_lines(plain, solved), params)?;
+                        let _defs = named::install(&all_lines(plain, solved, params), params)?;
                         let t = named::base(&var, &body, params).term;
                         let kind = t.as_ref().map_or_else(|| "不定積分（原始関数の式が見つかりません）".into(), |t| format!("不定積分 {} + {c}", crate::forms::shown(t)));
                         let latex = t.map(|t| format!("{}+{}", named::tex(&t), constant_tex(&others)));
@@ -265,13 +265,13 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
                         return Some((kept(Action::Told { kind, latex }, notes, used, texts), Some(text)));
                     }
                     let latex = {
-                        let _defs = named::install(&all_lines(plain, solved), params)?;
+                        let _defs = named::install(&all_lines(plain, solved, params), params)?;
                         named::base(&var, &body, params).term.map(|t| if t.is_zero() { constant_tex(&others) } else { format!("{}+{}", named::tex(&t), constant_tex(&others)) })
                     };
                     let note = format!("{x} だけで微分する読み。{c} は {x} によらない、どの関数でもよい。図は {c} = 0 の 1 つ");
                     return Some((kept(Action::Surface { latex, name: None, note }, said, used, texts), Some(text)));
                 }
-                let _defs = named::install(&all_lines(plain, solved), params)?;
+                let _defs = named::install(&all_lines(plain, solved, params), params)?;
                 let base = named::base(&var, &body, params);
                 let curves = Curves { name: None, raw: Vec::new(), var, body, base, shift };
                 Some((kept(Action::Curves(Box::new(curves)), said, used, texts), Some(text)))
@@ -288,7 +288,7 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
             let Some(s) = solved.iter().find(|s| s.family.name == name) else {
                 // 1 次形式の F が無い
                 let Side::Form { text, .. } = side else { return None };
-                let _defs = named::install(&all_lines(plain, solved), params)?;
+                let _defs = named::install(&all_lines(plain, solved, params), params)?;
                 let p = crate::forms::potential(&text, plain, params);
                 let (why, notes) = p.map_or_else(|e| (e, Vec::new()), |p| (p.why, p.notes));
                 return Some((kept(Action::Told { kind: why, latex: None }, notes, names_in(&text), vec![text]), None));
@@ -382,9 +382,9 @@ fn alone<'a>(own: &str, solved: &'a [Solved]) -> Option<&'a Solved> {
     })
 }
 
-fn all_lines(plain: &[&str], solved: &[Solved]) -> String {
+fn all_lines(plain: &[&str], solved: &[Solved], params: &Params) -> String {
     let own: Vec<String> = solved.iter().map(|s| s.definition(&|_| "0".into())).collect();
-    own.iter().map(String::as_str).chain(named::quiet(plain, &named::names_of(solved))).collect::<Vec<_>>().join("\n")
+    own.iter().map(String::as_str).chain(named::quiet(plain, &named::names_of(solved), params)).collect::<Vec<_>>().join("\n")
 }
 
 fn names_in(text: &str) -> Vec<String> {
@@ -437,10 +437,10 @@ fn undetermined(own: &str, plain: &[&str], solved: &[Solved], params: &Params) -
 /// 決まった定数を入れた値の等式が、式のまま 0 になるか（誤差関数の値の等式などは、数値の道では「等しい」と言えない）
 fn proved(own: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Option<(Action, Vec<String>)> {
     let names = named::names_of(solved);
-    if names.is_empty() || own.matches('=').count() != 1 || !named::is_condition(own) || !named::reaches(own, plain, &names) {
+    if names.is_empty() || own.matches('=').count() != 1 || !named::is_condition(own, params) || !named::reaches(own, plain, &names) {
         return None;
     }
-    let _defs = named::install(&named::symbolic(plain, solved), params)?;
+    let _defs = named::install(&named::symbolic(plain, solved, params), params)?;
     let (t, rel) = named::gap(own, params, &[])?;
     let mut free = Vec::new();
     crate::exact::solve::collect_syms(&t, &mut free);
@@ -449,10 +449,23 @@ fn proved(own: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Opti
 }
 
 fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Params, names: &[String], symbols: &[String]) -> Option<(Action, Vec<String>)> {
-    let _defs = named::install(&named::symbolic(plain, solved), &named::with_symbols(params, symbols))?;
+    let _defs = named::install(&named::symbolic(plain, solved, params), &named::with_symbols(params, symbols))?;
+    // a = F(2): 数の名前にはできない
+    if let Some((head, right)) = own.split_once('=').filter(|(h, r)| !r.contains(['=', '<', '>', '≤', '≥']) && Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && !s.names().is_empty())) {
+        let head = crate::expand::screen_name(&crate::views::unwritten(head.trim()));
+        if crate::equation::coord_index(&head).is_none() {
+            let t = named::parsed(right).and_then(|e| named::value(&e, params, symbols));
+            let t = t.and_then(|t| crate::exact::vanish::at_sliders(&t, params));
+            if let Some(t) = t.filter(|t| !named::symbols_in(t).is_empty()) {
+                let (words, _) = named::spoken(&t, symbols);
+                return Some((Action::Refused(format!("{head} は 1 つの数に決まりません（積分定数による値 {words}）。{}(0) = 1 のような行で、積分定数を決めてください", names[0])), Vec::new()));
+            }
+            return Some((Action::Note, vec![drawn_note(names)]));
+        }
+    }
     let related = own.contains(['=', '<', '>', '≤', '≥', '≠']);
     let read = if related { named::gap(own, params, symbols).map(|(t, r)| (t, Some(r))) } else { named::parsed(own).and_then(|e| named::value(&e, params, symbols)).map(|t| (t, None)) };
-    let Some((t, rel)) = read else { return numerically(own, related, names, symbols, params) };
+    let Some((t, rel)) = read else { return numerically(own, related, names, symbols, params).or_else(|| Some((Action::Note, vec![drawn_note(names)]))) };
     let t = crate::exact::vanish::at_sliders(&t, params).map(|t| crate::exact::vanish::simple(&t, &Default::default())).unwrap_or(t);
     let left = named::symbols_in(&t);
     if left.is_empty() {
@@ -506,7 +519,7 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
             #[allow(unreachable_patterns)]
             _ => "≠",
         };
-        if rel == Rel::Eq && named::is_condition(own) {
+        if rel == Rel::Eq && named::is_condition(own, params) {
             notes.push(format!("この行を {} の条件として使い、ほかの行では {c} = {} にします", names.join("・"), say(&root)));
         } else {
             notes.push(hint);
@@ -545,7 +558,8 @@ fn numerically(own: &str, related: bool, names: &[String], symbols: &[String], p
     let zero = at(&|_| 0.0)?;
     let near = |a: f64, b: f64| (a - b).abs() < 1e-7 * (1.0 + a.abs() + b.abs());
     if near(zero, at(&|k| 1.0 + 0.7 * k as f64)?) && near(zero, at(&|k| -2.3 + 1.9 * k as f64)?) {
-        return None;
+        // どの C でも同じ値: ふつうの道の答えのまま
+        return Some((Action::Note, Vec::new()));
     }
     let hint = vec![format!("{} を決める行を足すと、値が決まります", names.join("・"))];
     let shown = |v: f64| crate::discrete::shown(v);
@@ -572,7 +586,7 @@ fn numerically(own: &str, related: bool, names: &[String], symbols: &[String], p
 fn together(own: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Option<(Action, Vec<String>)> {
     let names: Vec<String> = solved.iter().filter(|s| !s.settled()).map(|s| s.family.name.clone()).collect();
     let parts = read::listed(own)?;
-    if names.is_empty() || !parts.iter().all(|p| named::is_condition(p)) || !parts.iter().any(|p| named::reaches(p, plain, &names)) {
+    if names.is_empty() || !parts.iter().all(|p| named::is_condition(p, params)) || !parts.iter().any(|p| named::reaches(p, plain, &names)) {
         return None;
     }
     let mut now = solved.to_vec();

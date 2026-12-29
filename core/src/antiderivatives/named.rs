@@ -293,9 +293,12 @@ impl Solved {
 }
 
 /// 名前の付いた不定積分の行を `replace` で書き直し、条件の行を外した一覧
-pub(super) fn sheet(lines: &[&str], solved: &[Solved], open: &dyn Fn(&Constant) -> String) -> String {
+pub(super) fn sheet(lines: &[&str], solved: &[Solved], params: &Params, open: &dyn Fn(&Constant) -> String) -> String {
+    let names = names_of(solved);
     let mut out = Vec::new();
-    for l in lines {
+    let own = |l: &str| solved.iter().any(|s| s.family.line == l.trim());
+    let kept = quiet(lines, &names, params);
+    for l in lines.iter().filter(|l| own(l) || kept.contains(l)) {
         match solved.iter().find(|s| s.family.line == l.trim()) {
             Some(s) => out.push(s.definition(open)),
             None => out.push(l.to_string()),
@@ -390,9 +393,10 @@ pub(super) fn fixed(t: &Term, params: &Params) -> bool {
 }
 
 /// 条件の行か（関数・名前を決める行、導関数を決める行は、条件でない）
-pub(super) fn is_condition(line: &str) -> bool {
+pub(super) fn is_condition(line: &str, params: &Params) -> bool {
     line.matches('=').count() == 1 && !line.contains(['<', '>', '≤', '≥', '≠', '∈', '⇒', '⇔', '∧', '∨', '¬', '@', '∀', '∃', '⦃'])
-        && crate::parser::definition_head(line).is_none()
+        // F(a)=b の a がスライダーなら、F を決める行でなく、値の等式
+        && crate::parser::definition_head(line).is_none_or(|h| h.1.iter().any(|a| params.contains_key(a)))
         && Scan::new(line).is_some_and(|s| !matches!(s.tok(1), Some(crate::parser::Tok::Rel(_))))
         || line.contains('@') && line.starts_with("@int(") && !super::read::has_indefinite(line) && line.matches('=').count() == 1
 }
@@ -406,7 +410,7 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
     let plain: Vec<&str> = lines.iter().filter(|l| !list.iter().any(|f| f.line == l.trim())).copied().collect();
     let mut solved: Vec<Solved> = Vec::new();
     {
-        let Some(_defs) = install(&quiet(&plain, &list.iter().map(|f| f.name.clone()).collect::<Vec<_>>()).join("\n"), params) else { return (Vec::new(), Vec::new()) };
+        let Some(_defs) = install(&quiet(&plain, &list.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), params).join("\n"), params) else { return (Vec::new(), Vec::new()) };
         for (k, f) in list.into_iter().enumerate() {
             let base = match &f.side {
                 Side::Functions { var, body, shift, .. } => {
@@ -436,7 +440,7 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
     }
     let names = names_of(&solved);
     let mut used = Vec::new();
-    let conditions: Vec<&str> = plain.iter().copied().filter(|l| is_condition(l.trim()) && reaches(l, &plain, &names)).collect();
+    let conditions: Vec<&str> = plain.iter().copied().filter(|l| is_condition(l.trim(), params) && reaches(l, &plain, &names)).collect();
     for line in conditions {
         if solved.iter().all(Solved::settled) {
             break;
@@ -452,7 +456,7 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
 /// 等式の行 `line` で決まる積分定数と、その値
 pub(super) fn settles(line: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Option<(String, Term)> {
     let symbols: Vec<String> = solved.iter().flat_map(|s| &s.constants).map(|c| c.symbol.clone()).collect();
-    let _defs = install(&symbolic(plain, solved), &with_symbols(params, &symbols))?;
+    let _defs = install(&symbolic(plain, solved, params), &with_symbols(params, &symbols))?;
     let Some((t, rel)) = gap(line, params, &symbols) else { return roughly(line, solved, params) };
     let left = symbols_in(&t);
     let (s, (_, root)) = left.iter().filter(|_| rel == Rel::Eq).find_map(|s| Some((s.clone(), linear(&t, s)?)))?;
@@ -494,8 +498,8 @@ pub(super) fn put(solved: &mut [Solved], s: &str, v: &Term) {
 }
 
 /// 一覧のうち、不定積分 `names` の値の条件・主張の行でないもの
-pub(super) fn quiet<'a>(plain: &[&'a str], names: &[String]) -> Vec<&'a str> {
-    plain.iter().copied().filter(|l| !(is_condition(l.trim()) && reaches(l, plain, names))).collect()
+pub(super) fn quiet<'a>(plain: &[&'a str], names: &[String], params: &Params) -> Vec<&'a str> {
+    plain.iter().copied().filter(|l| !(is_condition(l.trim(), params) && reaches(l, plain, names))).collect()
 }
 
 pub(super) fn names_of(solved: &[Solved]) -> Vec<String> {
@@ -503,8 +507,8 @@ pub(super) fn names_of(solved: &[Solved]) -> Vec<String> {
 }
 
 /// 積分定数を文字のままにした、定義の一覧
-pub(super) fn symbolic(plain: &[&str], solved: &[Solved]) -> String {
-    solved.iter().map(|s| s.definition(&letter_of)).chain(quiet(plain, &names_of(solved)).into_iter().map(|l| l.to_string())).collect::<Vec<_>>().join("\n")
+pub(super) fn symbolic(plain: &[&str], solved: &[Solved], params: &Params) -> String {
+    solved.iter().map(|s| s.definition(&letter_of)).chain(quiet(plain, &names_of(solved), params).into_iter().map(|l| l.to_string())).collect::<Vec<_>>().join("\n")
 }
 
 pub(super) fn install(src: &str, params: &Params) -> Option<crate::expand::Installed> {

@@ -10224,6 +10224,24 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
   return lo && hi && lo.c === hi.c && lo.up !== hi.up ? { c: lo.c, up: hi.up } : null
 }
 
+/** 範囲の無い積分（不定積分）の、図のボタンの代わりの文（行の図が曲線の族か、C = 0 の 1 つの面） */
+export const UNDRAWN_RANGELESS = '範囲が無いので、面積の図はありません'
+
+/** 式の中の積分が、どれも範囲の無い不定積分か（`\\int x`・`\\int\\omega` のように d の無いものも） */
+export function isRangeless(latex: string): boolean {
+  let toks: Token[]
+  try {
+    toks = tokenize(latex)
+  } catch {
+    return false
+  }
+  const at = toks.flatMap((t, i) => (/^\\(?:i{1,4}nt|oi{0,2}nt|intop|smallint)$/.test(t) ? [i] : []))
+  return at.length > 0 && at.every((i) => {
+    const head = limitsAt(toks, i)
+    return head.sub === null && head.sup === null
+  })
+}
+
 /** 図にできない次元の積分の、図のボタンの代わりに出す理由 */
 const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
@@ -10273,9 +10291,9 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   if (head.sub === null && head.sup === null) {
     return {
       kind: '不定積分',
-      region: '範囲なし（値は 1 つの数でなく、関数の集まり）',
-      formula: `∫ f ${dText} = {F ∣ F′ = f}（微分すると f になる関数の全部。1 つ見つかれば、ほかは定数 C を足したもの。定義域が分かれていれば、区間ごとに別の C でよい）`,
-      undrawn: '積分定数 C を変えた曲線の全部を、この行の図に描きます',
+      region: '範囲なし',
+      formula: `∫ f ${dText} = {F ∣ F′ = f}（微分すると f になる関数の全部）`,
+      undrawn: UNDRAWN_RANGELESS,
     }
   }
   if (head.sup !== null) {

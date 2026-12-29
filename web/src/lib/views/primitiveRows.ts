@@ -18,6 +18,7 @@ const SLOPES = [
 /** 座標・未知関数の文字は、今までの微分方程式の行 */
 const UNKNOWN = new Set(['x', 'y', 'z', 't', 'u', 'v', 'd'])
 
+const NONE: ReadonlySet<string> = new Set()
 const tight = (s: string) => s.replace(/\s+/g, '')
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}]/g, '\\$&')}(?![\w}'])`).test(s)
 
@@ -35,16 +36,18 @@ export function primitiveName(source: string | null): { name: string; slope: boo
 }
 
 /** 積分定数を決められる形の行か: 名前の値の等式 1 つ（関数を決める行 F(x)=… は違う） */
-export function isConditionRow(source: string | null, name: string): boolean {
+export function isConditionRow(source: string | null, name: string, params: ReadonlySet<string> = NONE): boolean {
   if (source === null || source.includes('\n')) return false
   const s = tight(source)
   if (!/^[^=<>≤≥≠∈⇒⇔∧∨¬∣]+=[^=<>≤≥≠∈⇒⇔∧∨¬∣]+$/.test(s) || primitiveName(source) !== null) return false
-  if (new RegExp(String.raw`^${NAME}(?:\([A-Za-z](?:,[A-Za-z])*\))?=`).test(s)) return false
+  // F(x)=… は F を決める行。a がスライダーの F(a)=b は、値の等式
+  const head = new RegExp(String.raw`^${NAME}(?:\(((?:[A-Za-z]|\{\w+\})(?:,(?:[A-Za-z]|\{\w+\}))*)\))?=`).exec(s)
+  if (head !== null && !head[1]?.split(',').some((a) => params.has(a.replace(/[{}]/g, '')))) return false
   return mentions(s, name)
 }
 
 /** 行 `at` に渡す、不定積分の条件の行・導関数で決める行の番号 */
-export function primitiveRowsFor(rows: (string | null)[], at: number): number[] {
+export function primitiveRowsFor(rows: (string | null)[], at: number, params: ReadonlySet<string> = NONE): number[] {
   const own = rows[at] ?? null
   if (own === null) return []
   const names = rows.map(primitiveName)
@@ -68,14 +71,20 @@ export function primitiveRowsFor(rows: (string | null)[], at: number): number[] 
   if (mine !== null && !mine.slope) reached.add(mine.name)
   // F'(x)=f の行は、微分方程式の図のまま
   if (reached.size === 0 || mine?.slope) return []
-  const claim = [...reached].some((n) => isConditionRow(own, n))
+  const claim = [...reached].some((n) => isConditionRow(own, n, params))
   const out: number[] = []
   rows.forEach((r, k) => {
     if (k === at) return
     const n = names[k]
     // ∫ で決めた行は、ふつうの定義として渡っている
     if (n !== null && n.slope && reached.has(n.name)) out.push(k)
-    else if ((!claim || k < at) && [...reached].some((name) => isConditionRow(r, name))) out.push(k)
+    else if ((!claim || k < at) && [...reached].some((name) => isConditionRow(r, name, params))) out.push(k)
   })
   return out
+}
+
+/** スライダーの点での条件 F(a)=b の行の番号（名前と文字だけを見ると F(a)=… は F の定義の形なので、定義として扱わない） */
+export function sliderConditions(rows: (string | null)[], params: ReadonlySet<string>): number[] {
+  const names = rows.map(primitiveName).filter((n) => n !== null).map((n) => n.name)
+  return names.length === 0 ? [] : rows.flatMap((r, k) => (names.some((n) => isConditionRow(r, n, params) && !isConditionRow(r, n)) ? [k] : []))
 }

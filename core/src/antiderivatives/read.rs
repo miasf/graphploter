@@ -24,7 +24,7 @@ impl Ctx<'_> {
     pub(super) fn defined(&self, name: &str) -> bool {
         self.lines.iter().any(|l| {
             let bare = Scan::new(l).is_some_and(|s| matches!((s.tok(0), s.tok(1)), (Some(Tok::Var(v)), Some(Tok::Rel(crate::parser::Rel::Eq))) if v == name));
-            bare || crate::parser::definition_head(l).is_some_and(|h| h.0 == name)
+            bare || crate::parser::definition_head(l).is_some_and(|h| h.0 == name && !h.1.iter().any(|a| self.params.contains_key(a)))
         })
     }
 

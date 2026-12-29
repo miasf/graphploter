@@ -41,7 +41,7 @@
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
-  import { primitiveName, primitiveRowsFor } from './lib/views/primitiveRows'
+  import { primitiveName, primitiveRowsFor, sliderConditions } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
@@ -4326,12 +4326,17 @@
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
    * 数列の行（a_1 = 1 と a_{n+1} = 2a_n）は同じ名前で何行も書くので入れない。パラメータは別に誤りにしている
    */
+  /** 不定積分 F の条件の行 F(a)=b（a はスライダー。F の 2 つ目の定義ではない） */
+  const pointConditions = $derived.by(() => {
+    const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+    return new Set(sliderConditions(rows, sliderNames).map((k) => items[k].id))
+  })
   const shadowedDefs = $derived.by(() => {
     const out: Record<number, { name: string; row: number }> = {}
     const tables = valueTables
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
-      if (isAux(it) || it.param || axiomRows.has(it.id)) return
+      if (isAux(it) || it.param || axiomRows.has(it.id) || pointConditions.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
       if (src === null || /=\s*$/.test(src)) {
         // 書き直している途中の行も、名前の場所は取っておく（直前まで同じ名前を決めていた行だけ。前から読めない行は数えない）
@@ -4390,6 +4395,7 @@
 
   /** 行が定義の行か（計算エンジンが定義の行と答えた行と、関数の定義の左辺の形の行）。定義の名前か null */
   function defNameOf(it: PlotItem): string | null {
+    if (pointConditions.has(it.id)) return null
     if (it.def) return it.def
     try {
       return axiomRows.get(it.id) ?? valueTables.get(it.id) ?? sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? letterValueName(rowText(it.latex, it.view), space.dims, valuedW)
@@ -4450,7 +4456,7 @@
     // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）
     if (!isAux(except) && !except.param) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-      for (const k of primitiveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+      for (const k of primitiveRowsFor(rows, items.indexOf(except), sliderNames)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
     if (!isAux(except) && !except.param) {
@@ -4604,11 +4610,11 @@
   }
   /** 不定積分を使う行ごとの、渡している条件の行の文（views/primitiveRows.ts）。変わったら計算し直す */
   const lastPrimitive = new Map<number, string>()
-  function notePrimitives(item: PlotItem) {
+  function notePrimitives(item?: PlotItem) {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
     if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null)) return
     items.forEach((it, k) => {
-      const now = rows[k] === null ? '' : primitiveRowsFor(rows, k).map((j) => rows[j]).join('\n')
+      const now = rows[k] === null ? '' : primitiveRowsFor(rows, k, sliderNames).map((j) => rows[j]).join('\n')
       const before = lastPrimitive.get(it.id) ?? ''
       if (now === '') lastPrimitive.delete(it.id)
       else lastPrimitive.set(it.id, now)
@@ -4698,12 +4704,14 @@
     const given = new Set(Object.keys(currentParams()))
     const fresh = cameOrWent(names, knownParams, given)
     knownParams = given
+    if (fresh.length > 0) notePrimitives()
     for (const it of items) {
       if (it === except || skip.includes(it)) continue
       // はり合わせの行 (0,a) ∼ (1,a) は、a がスライダーかどうかで、宣言か問いかが変わる（宣言と読んだときは、a を使った印が付かない）
       const glued = it.latex.includes('\\sim') && isCompanionRow(engineTextOf(it.latex)) && names.some((n) => new RegExp(`(?<![A-Za-z\\\\])${n}(?![A-Za-z])`).test(engineTextOf(it.latex) ?? ''))
       // 決めていない文字をどの値でもよいと読んだ行には、使った印が付かない（同じ値のスライダーを足したときに、偽のまま残る）
-      const free = fresh.some((n) => writesName(it.latex, n))
+      // 不定積分の行は、渡している条件の行 F(a)=b の文字も見る
+      const free = fresh.some((n) => writesName(it.latex, n) || writesName(lastPrimitive.get(it.id) ?? '', n))
       const uses = glued || free || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
       // 定理の相手側（BD7）は、行の値が出直すまで薄くする
       // 積分の図を出して隠した行は計算し直さない（値も出直さない）ので、相手側の計算をここで予定する

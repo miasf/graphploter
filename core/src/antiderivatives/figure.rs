@@ -148,7 +148,7 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
     }
     let real = traces.iter().flat_map(|t| &t.1).copied().filter(|y| y.is_finite());
     let (least, most) = real.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(y), b.max(y)));
-    let step = nice(height / 9.0);
+    let step = nice(height / if row.flat { 18.0 } else { 9.0 });
     let mut faint: Vec<P3> = Vec::new();
     if least.is_finite() {
         let from = (((low - most) / step).ceil() as i64).max(-AROUND);
@@ -159,7 +159,7 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
             }
         }
     }
-    scene.line(Layer::new(Role::Aux, &faint).named(&format!("C を {} ずつ変えた曲線", number(step))));
+    scene.line(Layer::new(Role::Faint, &faint).named(&format!("C を {} ずつ変えた曲線", number(step))));
     let mut thick: Vec<P3> = Vec::new();
     for (xs, ys, value) in &traces {
         traced(xs, ys, *value, low, high, &at, &mut thick);

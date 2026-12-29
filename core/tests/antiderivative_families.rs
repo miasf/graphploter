@@ -300,6 +300,10 @@ fn other_names_and_sliders() {
     fails("$a=3 ; F(x)= @int(x)(ax) ; F(0)=a ; F(2)=8");
     holds("g(x)=x^(3) ; F= @int({auto})(g) ; F(0)=1 ; F(2)=5");
     fails("g(x)=x^(3) ; F= @int({auto})(g) ; F(0)=1 ; F(2)=4");
+    // 条件の点もスライダー（F(a) は、F を決め直す行ではない）
+    holds("$a=1 ; $b=2 ; F(x)= @int(x)(x) ; F(a)=b ; F(3)=6");
+    fails("$a=1 ; $b=2 ; F(x)= @int(x)(x) ; F(a)=b ; F(3)=5");
+    depends("$a=1 ; $b=2 ; F(x)= @int(x)(x) ; F(a)=b", "C = 3/2 のときだけ");
     // C がスライダーなら、定数はその値
     exact("$C=1 ; F(x)= @int(x)(x) +C ; F(2)", "3");
     fails("$C=1 ; F(x)= @int(x)(x) +C ; F(2)=2");
@@ -320,6 +324,8 @@ fn other_names_and_sliders() {
     // 2 つの不定積分の定数は、別のもの
     depends("F(x)= @int(x)(x) ; G(x)= @int(x)(2x) ; F(1)+G(1)", "C_1");
     exact("F(x)= @int(x)(x) ; G(x)= @int(x)(2x) ; F(1)=G(1) ; F(0)-G(0)", r"\frac{1}{2}");
+    // 数の名前にはできない
+    assert!(see("F(x)= @int(x)(x) ; a=F(2)").kind.contains("a は 1 つの数に決まりません"));
     // 並べた条件
     depends("F(x)= @int(x)(x) ; F(0)=1, F(2)=3", "C = 1 のときだけ、全部成り立ちます");
     fails("F(x)= @int(x)(x) ; F(0)=1, F(2)=4");

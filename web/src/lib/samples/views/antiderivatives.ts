@@ -11,7 +11,7 @@ const R = String.raw
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, step, complex: false, stack: false } })
 
 export const SAMPLES: ViewSamples = {
-  積分の見せ方: [
+  'リーマン和とリーマン積分': [
     {
       label: '【不定積分】1 点を決めると、曲線が 1 本に決まる — 薄い線は、微分すると x になる関数の全部。黒い点 (a, b) をつかんで動かすと、そこを通る 1 本が太くなる',
       flat: true,

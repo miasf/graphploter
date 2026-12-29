@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, pointComponents, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, pointComponents, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, isRangeless, UNDRAWN_RANGELESS, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
@@ -1007,7 +1007,7 @@
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(pictured ? integralTargets(item.latex, regions) : [])
   /** 積分がどれも図にできない（4 次元以上の範囲）なら、ボタンの代わりに出す理由 */
-  const undrawn = $derived(kinds.length > 0 && kinds.every((k) => k.undrawn) ? kinds[0].undrawn : undefined)
+  const undrawn = $derived(kinds.length > 0 && kinds.every((k) => k.undrawn) ? kinds[0].undrawn : pictured && isRangeless(item.latex) ? UNDRAWN_RANGELESS : undefined)
   const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
   /** 積分の番号の名前（0 → ∫₁） */
   const integralName = (k: number) => `∫${[...String(k + 1)].map((d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]).join('')}`
