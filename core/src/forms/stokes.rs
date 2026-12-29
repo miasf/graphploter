@@ -736,7 +736,14 @@ impl Book<'_> {
         if parts.len() == n {
             return Some(parts);
         }
-        self.map(&crate::views::unwritten(bare(body)), 0).map(|m| m.comps).filter(|c| c.len() == n)
+        // 名前だけの場 F と、点を書いた場 F(x,y)
+        let text = bare(body);
+        if let Some((name, at)) = text.split_once('(').and_then(|(f, rest)| Some((f, crate::views::split_args(rest.strip_suffix(')')?)?))) {
+            let m = self.map(&crate::views::unwritten(name.trim()), 0).filter(|m| m.args.len() == at.len() && m.comps.len() == n)?;
+            let put = m.args.iter().cloned().zip(at.into_iter().map(|a| a.text)).collect();
+            return m.comps.iter().map(|c| self.substitute(c, &put).ok()).collect();
+        }
+        self.map(&crate::views::unwritten(text), 0).map(|m| m.comps).filter(|c| c.len() == n)
     }
 
     /// 形式に出る文字に合わせた、区間の直積の座標の名前
@@ -847,7 +854,9 @@ impl Book<'_> {
     fn finer(&self, set: &str, marks: &[&str], body: &str) -> Result<Option<String>, String> {
         let exact = super::exactly();
         let several = marks.iter().filter(|m| m.starts_with("{d_")).count() > 1;
-        if several || marks.contains(&"{vec}") || !marks.contains(&"{form}") && !bare(set).starts_with('∂') && self.joined_sets(set).is_none() {
+        let vector = marks.contains(&"{vec}");
+        // ベクトル場の縁の積分 ∮_{∂D} F·dr・∯_{∂V} F·dS は、図と近似の値は今までの道のまま、式で書ける値だけをここで
+        if several || vector && !(exact && bare(set).starts_with('∂')) || !marks.contains(&"{form}") && !bare(set).starts_with('∂') && self.joined_sets(set).is_none() {
             return Ok(None);
         }
         let names = self.box_names(set, body);
@@ -947,7 +956,7 @@ impl Book<'_> {
             return false;
         }
         let Some((t, _)) = self.equation_halves(source) else { return false };
-        self.regions(&t).iter().any(|(s, marks)| (bare(s).starts_with('∂') && !["{vec}", "{d_s}", "{d_S}"].iter().any(|m| marks.contains(m))) || self.needs_chain(s, 0))
+        self.regions(&t).iter().any(|(s, marks)| (bare(s).starts_with('∂') && (marks.contains("{vec}") || !["{d_s}", "{d_S}"].iter().any(|m| marks.contains(m)))) || self.needs_chain(s, 0))
     }
 
     /// 文の中の積分の、範囲の集合と印

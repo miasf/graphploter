@@ -27,6 +27,7 @@ import { isFibreRow } from './fibreRow.ts'
 import { isTaylorRow } from './taylorTerms.ts'
 import { isOpenable, isPlainTable } from './openedRow.ts'
 import { hasTruthForms } from './truthForms.ts'
+import { lessonOf } from './lessonRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -98,6 +99,8 @@ export const VIEW_FEATURES = [
   'opened',
   // 0・1 の関数の 4 つの展開を並べる（core/src/views/truth_forms.rs）
   'truth_forms',
+  // 教材の図: 上端を動かす積分・両辺を並べる積分定理（core/src/views/upper_end.rs・both_sides.rs）
+  'upper_end', 'both_sides',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -198,6 +201,10 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 0・1 の関数の 4 つの展開: ボタンを入れる前から出す
     case 'truth_forms':
       return hasTruthForms(item)
+    // 教材の図: ボタンを入れる前から出す
+    case 'upper_end':
+    case 'both_sides':
+      return lessonOf(item) === feature
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

@@ -129,6 +129,9 @@ pub(crate) mod hulls;
 pub(crate) mod index_rows;
 mod integer_rows;
 pub(crate) mod kernel;
+// 教材の図（上端を動かす積分・両辺を並べる積分定理）
+mod both_sides;
+mod upper_end;
 pub(crate) mod landau;
 pub(crate) mod approach;
 pub(crate) mod neighborhood;
@@ -1566,6 +1569,15 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = plane_transform::attach(&row, shaped);
     }
+    // 教材の図: 上端を動かす積分・両辺を並べる積分定理（⚙ で入れた行だけ）
+    for (name, on, draw) in [("upper_end", upper_end::wanted(&row), upper_end::attach as fn(&Row, Shaped) -> Shaped), ("both_sides", both_sides::wanted(&row), both_sides::attach)] {
+        if on {
+            if !matches!(shaped, Shaped::Scene(_) | Shaped::Over(_)) || name == "both_sides" {
+                feature = name;
+            }
+            shaped = draw(&row, shaped);
+        }
+    }
     // 解いた積分方程式の行（核・くり返しの図は ⚙）
     (feature, shaped) = kernel::decorate(&row, feature, shaped)?;
     // 行列と流れの展開（views/expansion.rs）: ⚙ で入れた行だけ、その行の絵に替える
@@ -1835,6 +1847,15 @@ pub fn figure_in(name: &str, row: &Row, area: &[f64; 6]) -> Result<Figure, Strin
             .filter(|(a, b)| a < b)
     };
     let ranges = ["t", "u", "v"].map(|v| range(v).unwrap_or((0.0, std::f64::consts::TAU)));
+    figure_source(&source, row, area, &own, &ranges)
+}
+
+/// 式の文で書いた集合（`D`・`∂(D)`・`⦃(x,y)∣…⦄`）の図形を、範囲 `area` で作る
+pub(crate) fn figure_text(source: &str, row: &Row, area: &[f64; 6]) -> Result<Figure, String> {
+    figure_source(source, row, area, &Settings::default(), &[(0.0, std::f64::consts::TAU); 3])
+}
+
+fn figure_source(source: &str, row: &Row, area: &[f64; 6], own: &Settings, ranges: &[(f64, f64); 3]) -> Result<Figure, String> {
     // 名前の行の中では、機能をもう一度見る（写したものをさらに写せる）。⚙ の値はその行のもの
     let saved = CONTEXT.with(|c| {
         let mut c = c.borrow_mut();
@@ -1842,7 +1863,7 @@ pub fn figure_in(name: &str, row: &Row, area: &[f64; 6]) -> Result<Figure, Strin
     });
     let passed = PASSED.with(|p| p.replace(false));
     DEPTH.with(|d| d.set(d.get() + 1));
-    let out = crate::expand::isolated(|| crate::figure_of(&source, row, area, &ranges));
+    let out = crate::expand::isolated(|| crate::figure_of(source, row, area, ranges));
     DEPTH.with(|d| d.set(d.get() - 1));
     PASSED.with(|p| p.set(passed));
     CONTEXT.with(|c| {

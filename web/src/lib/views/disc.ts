@@ -45,6 +45,12 @@ export function isPowerSeries(item: Row): boolean {
   const text = item.latex.replace(/\\(?:left|right|displaystyle|limits)(?![a-zA-Z])|\\[,;! ]|\s+/g, '')
   // 1 + x + x² + ⋯ は、計算エンジンが級数と読んだとき
   if (/\\(?:cdots|ldots|dots)(?![a-z])/.test(text)) return /Σ の収束する範囲は/.test(item.kind ?? '')
+  // Σ の下に番号だけ（計算エンジンは 0 か 1 から ∞ までと読む。core/src/textbook/unranged.rs）。添字 a_n のある式・縮約は数えない
+  const bare = /\\sum_(?:\{([A-Za-z])\}|([A-Za-z]))(?!\^)/.exec(text)
+  if (bare) {
+    const rest = text.slice(bare.index + bare[0].length)
+    return !rest.includes('_') && hasPower(rest, bare[1] ?? bare[2])
+  }
   const sum = /\\sum_(?:\{([A-Za-z])=[^{}]*\}|([A-Za-z])=\w)\^(?:\{\\infty\}|\\infty|\{?[A-Z]\}?)/.exec(text)
   if (!sum) return false
   // 上の端が N なら、N → ∞ の極限
