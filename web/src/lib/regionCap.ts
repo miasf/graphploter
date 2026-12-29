@@ -10,9 +10,9 @@ export interface RegionPlace {
   slice: readonly number[]
 }
 
-/** 今の範囲（clip_region_set で決めたもの）で切ったふた。何も無ければ null */
-export function regionCap(source: CapSource, cut: CutRequest, at: RegionPlace): CapData | null {
-  const c = source.region_caps(cut?.axis ?? -1, cut?.pos ?? 0, cut?.keepBelow ?? false, new Uint32Array(at.axes), new Float64Array(at.slice))
+/** 今の範囲（clip_region_set で決めたもの）で切ったふた。何も無ければ null。fine でなければ、動かしている間の粗い版 */
+export function regionCap(source: CapSource, cut: CutRequest, at: RegionPlace, fine: boolean): CapData | null {
+  const c = source.region_caps(cut?.axis ?? -1, cut?.pos ?? 0, cut?.keepBelow ?? false, new Uint32Array(at.axes), new Float64Array(at.slice), fine)
   const cap: CapData = { positions: c.take_positions(), normals: c.take_normals(), indices: c.take_indices(), edges: c.take_edges() }
   c.free()
   return cap.indices.length > 0 ? cap : null

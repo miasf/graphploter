@@ -7738,7 +7738,8 @@ export class Viewer {
     const pos = new THREE.BufferAttribute(cap.positions, 3)
     geo.setAttribute('position', pos)
     geo.setAttribute('normal', new THREE.BufferAttribute(cap.normals, 3))
-    geo.setAttribute('gridCoord', pos)
+    // 媒介変数の図形の格子の間隔は u・v のものなので、位置（x, y, z）で決まるふたには引かない
+    geo.setAttribute('gridCoord', p.uvSpan ? new THREE.BufferAttribute(new Float32Array(cap.positions.length).fill(-1e30), 3) : pos)
     geo.setAttribute('complexValue', pos)
     geo.setIndex(new THREE.BufferAttribute(cap.indices, 1))
     if (p.cap) {

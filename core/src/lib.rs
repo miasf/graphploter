@@ -12357,11 +12357,11 @@ impl CapSource {
     }
 
     /// 今の範囲（[`clip_region::clip_region_set`]）の形・箱・切り口（`axis` が負なら無し）で切ったふた。`axes`・`slice` は
-    /// [`clip_region::clip_region_cut`] と同じ
-    pub fn region_caps(&self, axis: i32, pos: f64, keep_below: bool, axes: &[u32], slice: &[f64]) -> clip_cap::RegionCap {
+    /// [`clip_region::clip_region_cut`] と同じ。`fine` でなければ、動かしている間の粗い版
+    pub fn region_caps(&self, axis: i32, pos: f64, keep_below: bool, axes: &[u32], slice: &[f64], fine: bool) -> clip_cap::RegionCap {
         let _origin = origin::Scope::enter(self.origin);
         let place = clip_cap::Place { axes: std::array::from_fn(|k| axes.get(k).map_or(k, |a| *a as usize)), slice: slice.to_vec() };
-        clip_cap::region_cap(&self.inner, &self.solids, &place, self.dom, (0..3).contains(&axis).then_some((axis as usize, pos, keep_below)))
+        clip_cap::region_cap(&self.inner, &self.solids, &place, self.dom, (0..3).contains(&axis).then_some((axis as usize, pos, keep_below)), if fine { clip_cap::FINE } else { clip_cap::QUICK })
     }
 
     /// 平面「画面の `axis` 番目（0: 横, 1: 奥, 2: 縦）の座標 = `pos`」での切り口のふた。

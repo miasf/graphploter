@@ -380,11 +380,11 @@ function originOf(m: { origin(): Float64Array }): { origin?: [number, number, nu
   return o[0] !== 0 || o[1] !== 0 || o[2] !== 0 ? { origin: [o[0], o[1], o[2]] } : {}
 }
 
-function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tally, region?: RegionPlace): CapData | null {
+function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tally, region?: RegionPlace, fine = true): CapData | null {
   const w0 = performance.now()
   // 式で決めた表示範囲があれば、範囲の形・箱・切り口のふたをまとめて作る（regionCap.ts）
   if (region) {
-    const cap = regionCap(source, cut, region)
+    const cap = regionCap(source, cut, region, fine)
     if (t) t.mesh += performance.now() - w0
     return cap
   }
@@ -594,7 +594,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     await ready
     const f = fields.get(itemId)
     const region = regionOf.get(itemId)?.()
-    const cap = f ? makeCap(f.source, cut, resolution, undefined, region) : null
+    const cap = f ? makeCap(f.source, cut, resolution, undefined, region, resolution >= f.resolution) : null
     if (region) clearRegion()
     const res: CapResponse = { requestId, cap }
     reply(res, capTransfer(cap))
@@ -1030,7 +1030,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ? reach({ coords: Array.from(clip_region_coords()), marks: clip_region_marks(), placed, axes: region.place.axes, stacked: coord.ranges.flatMap((v, k) => (k % 2 === 0 && !Number.isNaN(v) ? [k >> 1] : [])), perspective: !nd && space.perspective > 0 })
       : null
     const f = fields.get(itemId)
-    const cap = f ? makeCap(f.source, req.cut, f.resolution, tally, region && (reached?.again || f.source.of_region) ? region.place : undefined) : null
+    const cap = f ? makeCap(f.source, req.cut, f.resolution, tally, region && (reached?.again || f.source.of_region) ? region.place : undefined, refine) : null
     const vars = r.params.split(',').filter((s) => s !== '')
     // 曲面の格子線を引くための、媒介変数の範囲の長さ
     const span = (k: number) => {

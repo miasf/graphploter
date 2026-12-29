@@ -7,17 +7,27 @@
 //! - 「または」のほかのかたまりの内側に入った所は、範囲の境目ではないので除く。同じ式の面が 2 つのかたまりにあれば、片方だけに描く
 //! - 立体の境目の面が切る面とちょうど重なる所には、ふたを作らない（立体の面がもうある。2 枚重ねるとちらつく）
 
+use crate::adaptive::HashMap;
 use crate::clip_region::{cut_triangles, level_surface, split_marked, Atom, Cols, Inside, Region};
 use crate::interval::Interval;
 use crate::mesh::{Domain, Field, NdShape, View, ViewRow};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
-/// 曲面を見つける格子の、1 辺のマスの数
-const CELLS: usize = 48;
-/// 曲面の弦のずれの許し（箱の大きさに対する割合）
-const FLAT: f64 = 2.5e-4;
+/// 曲がった面の細かさ
+#[derive(Debug, Clone, Copy)]
+pub struct Quality {
+    /// 面を見つける格子の、1 辺のマスの数
+    cells: usize,
+    /// 弦のずれの許し（範囲の大きさに対する割合）
+    flat: f64,
+}
+
+/// 止まったとき
+pub const FINE: Quality = Quality { cells: 40, flat: 3e-4 };
+/// スライダー・切り口を動かしている間と、透けた入れ物の面
+pub const QUICK: Quality = Quality { cells: 18, flat: 2e-3 };
+
 /// 同じ面の 2 枚目を除く幅（両辺の大きさに対する割合）
 const SAME: f64 = 1e-8;
 
@@ -195,7 +205,7 @@ fn closed(points: &[[f64; 3]], tris: &[u32], size: f64) -> Option<Vec<f64>> {
         return None;
     }
     let grid = 1e-6 * size;
-    let mut seen: HashMap<[i64; 3], u32> = HashMap::with_capacity(points.len());
+    let mut seen: HashMap<[i64; 3], u32> = HashMap::with_capacity_and_hasher(points.len(), Default::default());
     let ids: Vec<u32> = points
         .iter()
         .map(|p| {
@@ -212,7 +222,7 @@ fn closed(points: &[[f64; 3]], tris: &[u32], size: f64) -> Option<Vec<f64>> {
             id
         })
         .collect();
-    let mut edges: HashMap<(u32, u32), (u32, u32)> = HashMap::with_capacity(tris.len());
+    let mut edges: HashMap<(u32, u32), (u32, u32)> = HashMap::with_capacity_and_hasher(tris.len(), Default::default());
     let mut out = vec![0.0f64; tris.len() / 3];
     let mut normals = vec![[0.0f64; 3]; tris.len() / 3];
     let at = |v: u32| points[v as usize];
@@ -270,6 +280,7 @@ struct Face<'a> {
     size: f64,
     /// 範囲の大きさ（弦のずれの許しの基準）
     own: f64,
+    quality: Quality,
 }
 
 impl Face<'_> {
@@ -320,28 +331,43 @@ impl Face<'_> {
         if self.flat {
             return p;
         }
-        let far = 2.0 * self.size / CELLS as f64;
+        let far = 2.0 * self.size / self.quality.cells as f64;
         let mut f = self.level(&p);
-        for _ in 0..4 {
+        // 向きは初めの点で 1 度だけ求め、同じ向きのまま寄せる（弦の上の点は面のすぐ近くなので、2〜3 回で丸めまで近づく）。
+        // 近づき方が鈍い点（折れ目・曲がりの強い所）があるときだけ、向きを求め直す
+        let start = f.iter().map(|v| v.abs()).filter(|v| v.is_finite()).fold(0.0, f64::max);
+        for _ in 0..3 {
             let g = self.gradient(&p);
-            let mut next = p.clone();
-            for k in 0..f.len() {
-                let g2 = (0..3).map(|a| g[a][k] * g[a][k]).sum::<f64>();
-                let t = f[k] / g2;
-                if t.is_finite() && t.abs() * g2.sqrt() <= far {
-                    (0..3).for_each(|a| next[a][k] -= t * g[a][k]);
+            let scale: Vec<f64> = (0..f.len()).map(|k| (0..3).map(|a| g[a][k] * g[a][k]).sum::<f64>()).collect();
+            // 丸めの大きさ: 点の座標を 1 ulp 動かしたときの値の動き
+            let done = |v: f64, k: usize| !(v.abs() > 1e-13 * self.size * scale[k].sqrt());
+            let mut slow = false;
+            for step in 0..4 {
+                let mut next = p.clone();
+                let mut any = false;
+                for k in 0..f.len() {
+                    let t = f[k] / scale[k];
+                    if !done(f[k], k) && t.is_finite() && t.abs() * scale[k].sqrt() <= far {
+                        (0..3).for_each(|a| next[a][k] -= t * g[a][k]);
+                        any = true;
+                    }
+                }
+                if !any {
+                    break;
+                }
+                let h = self.level(&next);
+                slow = false;
+                for k in 0..f.len() {
+                    if h[k].abs() < f[k].abs() {
+                        slow |= step > 0 && h[k].abs() > 0.1 * f[k].abs() && !done(h[k], k);
+                        (0..3).for_each(|a| p[a][k] = next[a][k]);
+                        f[k] = h[k];
+                    } else {
+                        slow |= !done(f[k], k);
+                    }
                 }
             }
-            let h = self.level(&next);
-            let mut moved = false;
-            for k in 0..f.len() {
-                if h[k].abs() < f[k].abs() {
-                    (0..3).for_each(|a| p[a][k] = next[a][k]);
-                    f[k] = h[k];
-                    moved = true;
-                }
-            }
-            if !moved {
+            if !slow || f.iter().all(|v| !(v.abs() > 1e-9 * start)) {
                 break;
             }
         }
@@ -470,7 +496,7 @@ pub struct Caps {
 /// 立体の切り口のふた。`lo`・`hi` は画面の箱（ふたは、描画側の切り落としの誤差で欠けないように、対角線の 10⁻⁴ 倍だけ内側に作る）、
 /// `cut` は切り口の平面
 /// （`only_cut` なら、その平面のふただけ: どちらが中身か決まっていない陰関数）
-pub(crate) fn caps(region: Option<&Region>, place: &Place, solid: &dyn Solid, lo: [f64; 3], hi: [f64; 3], cut: Option<Plane>, only_cut: bool) -> Caps {
+pub(crate) fn caps(region: Option<&Region>, place: &Place, solid: &dyn Solid, lo: [f64; 3], hi: [f64; 3], cut: Option<Plane>, only_cut: bool, quality: Quality) -> Caps {
     let diagonal = (0..3).map(|a| (hi[a] - lo[a]).powi(2)).sum::<f64>().sqrt();
     let size = (0..3).map(|a| hi[a] - lo[a]).fold(0.0, f64::max);
     if !(size > 0.0 && size.is_finite()) {
@@ -502,7 +528,7 @@ pub(crate) fn caps(region: Option<&Region>, place: &Place, solid: &dyn Solid, lo
         faces.retain(|f| matches!(f, What::Plane(6)));
     }
     for what in faces {
-        let mut face = Face { region, place, planes: &planes, solid, what, flat: matches!(what, What::Plane(_)), size, own };
+        let mut face = Face { region, place, planes: &planes, solid, what, flat: matches!(what, What::Plane(_)), size, own, quality };
         // 平面が範囲に届いていなければ、面は無い
         if let What::Plane(k) = what {
             let (a, at, _) = planes[k];
@@ -585,7 +611,7 @@ fn curved(face: &Face, lo: [f64; 3], hi: [f64; 3]) -> (Cols, Vec<u32>) {
         let q: Cols = (0..3).map(|a| p.iter().map(|p| p[a]).collect()).collect();
         face.level(&q).into_iter().map(|v| if v.is_nan() { f64::INFINITY } else { v }).collect()
     };
-    let (points, tris) = level_surface(&value, lo, hi, CELLS);
+    let (points, tris) = level_surface(&value, lo, hi, face.quality.cells);
     let mut cols: Cols = (0..3).map(|a| points.iter().skip(a).step_by(3).copied().collect()).collect();
     if tris.is_empty() {
         return (cols, tris);
@@ -604,7 +630,7 @@ fn curved(face: &Face, lo: [f64; 3], hi: [f64; 3]) -> (Cols, Vec<u32>) {
         let mids: Cols = cols.iter().map(|c| edges.iter().map(|&(a, b)| 0.5 * (c[a as usize] + c[b as usize])).collect()).collect();
         let on = face.project(&mids);
         let off = |k: usize| (0..3).map(|a| (on[a][k] - mids[a][k]).powi(2)).sum::<f64>().sqrt();
-        let split: Vec<usize> = (0..edges.len()).filter(|&k| off(k) > FLAT * face.own).collect();
+        let split: Vec<usize> = (0..edges.len()).filter(|&k| off(k) > face.quality.flat * face.own).collect();
         if split.is_empty() {
             break;
         }
@@ -641,7 +667,7 @@ fn add(out: &mut Caps, face: &Face, cols: &Cols, tris: &[u32]) {
     let n = face.normals(&q);
     let base = (out.positions.len() / 3) as u32;
     let at = |k: u32| [0, 1, 2].map(|a| q[a][k as usize]);
-    let mut count: HashMap<(u32, u32), u32> = HashMap::with_capacity(3 * now.len());
+    let mut count: HashMap<(u32, u32), u32> = HashMap::with_capacity_and_hasher(3 * now.len(), Default::default());
     for t in &mut now {
         let [a, b, c] = t.map(at);
         let (u, v) = ([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
@@ -768,24 +794,24 @@ impl Solid for Everything {
 
 /// 範囲そのものを包む面（直方体に届いている所は直方体の面）。角・稜線がそのまま立つ
 pub(crate) fn shell(region: &Region, place: &Place, lo: [f64; 3], hi: [f64; 3]) -> Caps {
-    caps(Some(region), place, &Everything, lo, hi, None, false)
+    caps(Some(region), place, &Everything, lo, hi, None, false, QUICK)
 }
 
 /// 今の範囲で切った、不等式の領域のふた（テストの口）
 pub fn region_cap_of(fields: &[Field], axes: [usize; 3], slice: &[f64], dom: Domain, cut: Option<Plane>) -> RegionCap {
-    region_cap(fields, &[], &Place { axes, slice: slice.to_vec() }, dom, cut)
+    region_cap(fields, &[], &Place { axes, slice: slice.to_vec() }, dom, cut, FINE)
 }
 
 /// 今の範囲で切った立体のふた（[`caps`]）。`fields` は不等式の領域・陰関数、`solids` は媒介変数の立体
-pub(crate) fn region_cap(fields: &[Field], solids: &[MeshSolid], place: &Place, dom: Domain, cut: Option<Plane>) -> RegionCap {
+pub(crate) fn region_cap(fields: &[Field], solids: &[MeshSolid], place: &Place, dom: Domain, cut: Option<Plane>, quality: Quality) -> RegionCap {
     let region = crate::clip_region::current();
     let region = region.as_deref();
     let mut out = RegionCap::default();
     for f in fields {
-        out.push(&caps(region, place, &FieldSolid::new(f, dom.lo, dom.hi), dom.lo, dom.hi, cut, !f.is_stacked()));
+        out.push(&caps(region, place, &FieldSolid::new(f, dom.lo, dom.hi), dom.lo, dom.hi, cut, !f.is_stacked(), quality));
     }
     for s in solids {
-        out.push(&caps(region, place, s, dom.lo, dom.hi, cut, false));
+        out.push(&caps(region, place, s, dom.lo, dom.hi, cut, false, quality));
     }
     out
 }

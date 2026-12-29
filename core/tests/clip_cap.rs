@@ -195,7 +195,7 @@ fn solid_cap(f: [&str; 3], ranges: [(f64, f64); 3], region: &str, cut: Option<(i
     graph_core::mesh::project(&made, &space.view(0.0), BOX);
     let source = graph_core::take_region_solids(&[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], &[0.0; 3]);
     let (axis, pos, below) = cut.unwrap_or((-1, 0.0, false));
-    let out = source.map(|s| s.region_caps(axis, pos, below, &[0, 1, 2], &[0.0; 3]));
+    let out = source.map(|s| s.region_caps(axis, pos, below, &[0, 1, 2], &[0.0; 3], true));
     set_region(None);
     shape(out.unwrap_or_default())
 }
@@ -243,4 +243,81 @@ fn a_hidden_coordinate_takes_the_slice_value() {
     set_region(None);
     near(s.area(), 6.0 * PI, 1e-3);
     near(t.area(), 2.0 * PI * 3.75, 1e-3);
+}
+
+/// 同じ範囲の書き方いくつか（短い式・定義のまま・ほかの行の名前）と、数を変えた違う範囲。
+/// 欄: 立体・範囲（同じ答えになるもの全部。@ の後ろは定義の行）・ふたの面積・違う範囲
+#[test]
+fn three_ways_to_write_a_region() {
+    let q = |r: f64, d: f64| PI * (r * r - d * d);
+    #[allow(clippy::type_complexity)]
+    let rows: &[(&str, &[&str], f64, &str)] = &[
+        (BALL, &["z<=1", "z-1<=0", "1>=z", "¬(z>1)", "f(z)<=2@f(u)=2*u", "(x,y,z) ∈ H@H=⦃(x,y,z)∣z<=1⦄"], q(2.0, 1.0), "z<=1.1"),
+        (BALL, &["x+y<=1", "y<=1-x", "(x,y) ∈ H@H=⦃(x,y)∣x+y<=1⦄"], q(2.0, 0.5f64.sqrt()), "x+y<=1.5"),
+        ("x^2+y^2+(z-1)^2-1", &["z<=1", "z<1", "g(z)<=0@g(s)=s-1"], PI, "z<=1.5"),
+        ("x^2/4+y^2+z^2-1", &["x<=0", "2*x<=0", "x<=0 ∧ x<=3"], PI, "x<=1"),
+        ("x^2/4+y^2+z^2-1", &["z<=0", "-z>=0"], 2.0 * PI, "z<=0.5"),
+        ("(sqrt(y^2+z^2)-2)^2+x^2-1/4", &["z<=0", "(x,y,z) ∈ H@H=⦃(x,y,z)∣z<=0⦄"], 0.5 * PI, "z<=1"),
+        ("z", &["x^2+y^2+z^2<=4", "sqrt(x^2+y^2+z^2)<=2", "x^2+y^2<=4-z^2", "(x,y,z) ∈ B@B=⦃(x,y,z)∣x^2+y^2+z^2<=4⦄"], 8.0 * PI, "x^2+y^2+z^2<=5"),
+        ("z-2", &["x^2+y^2<=1 ∧ z>=0", "0<=z ∧ sqrt(x^2+y^2)<=1", "(x,y) ∈ D ∧ z>=0@D=⦃(x,y)∣x^2+y^2<=1⦄"], 5.0 * PI, "x^2+y^2<=1 ∧ z>=1"),
+        ("x^2+y^2-1", &["abs(z)<=1", "-1<=z<=1", "-1<=z ∧ z<=1", "z^2<=1", "max(z,-z)<=1"], 2.0 * PI, "abs(z)<=1 ∧ x<=0"),
+        ("x^2+y^2-1", &["z<=x+1", "z-x<=1"], PI * (1.0 + 2f64.sqrt()), "z<=2*x+1"),
+        ("x-10", &["max(abs(x),abs(y),abs(z))<=1", "abs(x)<=1 ∧ abs(y)<=1 ∧ abs(z)<=1", "(x,y,z) ∈ C@C=⦃(x,y,z)∣-1<=x<=1,-1<=y<=1,-1<=z<=1⦄"], 24.0, "max(abs(x),abs(y),abs(z))<=1.2"),
+    ];
+    let measure = |solid: &str, text: &str| -> f64 {
+        let (text, defs) = text.split_once('@').unwrap_or((text, ""));
+        let g = Program::compile(&parse(solid).unwrap(), &["x", "y", "z"]).unwrap();
+        read_region(text, defs, "", &[]).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let out = region_cap_of(&[Field::region(&[g])], [0, 1, 2], &[0.0; 3], BOX, None);
+        set_region(None);
+        shape(out).area()
+    };
+    let mut bad = Vec::new();
+    for &(solid, ways, want, other) in rows {
+        for text in ways {
+            let got = measure(solid, text);
+            if (got - want).abs() > 4e-3 * want {
+                bad.push(format!("{solid} | {text}: {got} ≠ {want}"));
+            }
+        }
+        let got = measure(solid, other);
+        if (got - want).abs() < 2e-2 * want {
+            bad.push(format!("{solid} | {other}: {got} は {want} と違うはず"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// 霧と体積の図・2D・像集合を、画面と同じ入口で切る
+fn drawn(src: &str, region: &str, dims: u32, slice: &[f64], flags: u32) -> graph_core::MeshResult {
+    read_region(region, "", "", &[]).unwrap_or_else(|e| panic!("{region}: {e}"));
+    let n = dims as usize;
+    let tau = 2.0 * PI;
+    let r = graph_core::plot(
+        src, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 60, 48, "t,u,v", &[0.0, tau, 0.0, tau, 0.0, tau], "", &[], "", dims, &[0, 1, 2], slice, &vec![f64::NAN; 2 * n], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags,
+    );
+    set_region(None);
+    r.unwrap_or_else(|_| panic!("{src}"))
+}
+
+#[test]
+fn a_volume_is_cut_by_the_region() {
+    // w = x + 2y の値の格子: 値のある点の数 × マスの体積 = 半径 2 の球の体積。範囲が無ければ全部の点
+    let share = |region: &str| {
+        let mut r = drawn("x+2y+0z", region, 3, &[0.0; 3], 0);
+        let n = r.volume_n() as usize;
+        assert!(n > 0, "{}", r.kind());
+        let v = r.take_volume();
+        let b = r.volume_box();
+        let size: f64 = if b.len() == 6 { (0..3).map(|a| b[2 * a + 1] - b[2 * a]).product() } else { 1000.0 };
+        (v.iter().filter(|x| x.is_finite()).count() as f64 * size / ((n - 1) as f64).powi(3), r.take_volume_edge().len())
+    };
+    let (all, edge) = share("");
+    assert!((all - 1000.0).abs() < 70.0 && edge == 0);
+    let (ball, edge) = share("x^2+y^2+z^2<=9");
+    near(ball, 36.0 * PI, 1e-2);
+    assert!(edge > 0);
+    let (half, _) = share("z<=0 ∧ x<=0");
+    near(half, 250.0, 8e-2);
 }

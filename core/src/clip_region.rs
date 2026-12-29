@@ -14,7 +14,8 @@ use crate::interval::{Dec, Interval};
 use crate::logic::Op;
 use crate::mesh::{Domain, NdShape, View, ViewRow};
 use std::cell::{Cell, RefCell};
-use std::collections::{BinaryHeap, HashMap};
+use crate::adaptive::HashMap;
+use std::collections::BinaryHeap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -554,7 +555,7 @@ pub(crate) fn cut_triangles<R: Inside + ?Sized>(region: &R, cols: &mut Cols, tri
     };
     let ((qi, hi), (qo, ho)) = (side(true), side(false));
     let base = h.len();
-    let mut cross: HashMap<(u32, u32), u32> = HashMap::with_capacity(edges.len());
+    let mut cross: HashMap<(u32, u32), u32> = HashMap::with_capacity_and_hasher(edges.len(), Default::default());
     for (n, (&(a, b), s)) in edges.iter().zip(roots(region, &qi, &qo, &hi, &ho)).enumerate() {
         made.push(if inside(a) { (a, b, s) } else { (b, a, s) });
         cross.insert((a, b), (base + n) as u32);
@@ -591,7 +592,7 @@ pub(crate) fn split_marked<T>(cols: &mut Cols, now: Vec<T>, wanted: &[(u32, u32)
     let length = |cols: &Cols, a: u32, b: u32| cols.iter().map(|c| (c[a as usize] - c[b as usize]).powi(2)).sum::<f64>().sqrt();
     let count = cols[0].len();
     let mut touched = vec![false; count];
-    let mut middle: HashMap<(u32, u32), u32> = HashMap::with_capacity(wanted.len());
+    let mut middle: HashMap<(u32, u32), u32> = HashMap::with_capacity_and_hasher(wanted.len(), Default::default());
     for &(a, b) in wanted {
         (touched[a as usize], touched[b as usize]) = (true, true);
         middle.insert((a, b), (count + middle.len()) as u32);
@@ -1284,7 +1285,7 @@ pub(crate) fn level_surface(value: &dyn Fn(&[[f64; 3]]) -> Vec<f64>, lo: [f64; 3
     let h = value(&points);
     // 立方体を、向かい合う頂点を結ぶ 6 つの四面体に分ける（隣の立方体と面の分け方がそろう）
     const PATHS: [[usize; 2]; 6] = [[1, 3], [3, 2], [2, 6], [6, 4], [4, 5], [5, 1]];
-    let mut index: HashMap<(usize, usize), u32> = HashMap::new();
+    let mut index: HashMap<(usize, usize), u32> = HashMap::default();
     let mut edges: Vec<(usize, usize)> = Vec::new();
     let mut tris: Vec<u32> = Vec::new();
     for k in 0..count[2] - 1 {

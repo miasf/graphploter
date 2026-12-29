@@ -6492,6 +6492,7 @@
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
     } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(sweptName(res.kind, !!item.complexCoords), source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    if (!res.mesh.transformOnly && res.regionError) item.info += ' · 表示範囲の式が読めないので、形で切っていません（⚙ 設定の「表示範囲」にわけ）'
     if (!res.mesh.transformOnly && res.regionMissed) item.info += ` · ${res.regionMissed}`
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
