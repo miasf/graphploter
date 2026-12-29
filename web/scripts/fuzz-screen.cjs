@@ -90,7 +90,16 @@ async function main() {
         continue
       }
       quiet = busy.length ? 0 : quiet + 1
-      if (busy.length && Date.now() - t > 30000) return problem('30 秒たっても「計算中」', busy.join(' ｜ '))
+      if (busy.length && Date.now() - t > 30000) {
+        // 遅いだけか、終わらないのかを見分ける（もう 60 秒待つ）。そのときの行の全部も書く
+        const all = await page.evaluate(() => [...document.querySelectorAll('aside li.item')].map((li) => `${li.querySelector('math-field')?.value ?? ''} 〔${[...li.querySelectorAll('.info, .error')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 120)).join(' | ')}〕`))
+        let left = busy
+        for (let k = 0; k < 60 && left.length; k++) {
+          await page.waitForTimeout(1000)
+          left = (await within(5000, page.evaluate(() => [...document.querySelectorAll('aside li.item')].filter((li) => li.innerText.includes('計算中')).map((li) => li.querySelector('math-field')?.value ?? '')))) ?? ['画面が返事をしない']
+        }
+        return problem(left.length ? '90 秒たっても「計算中」（終わらない）' : `「計算中」が ${Math.round((Date.now() - t) / 1000)} 秒`, `${busy.join(' ｜ ')}\n    行: ${all.join('\n        ')}`)
+      }
       await page.waitForTimeout(150)
     }
   }
