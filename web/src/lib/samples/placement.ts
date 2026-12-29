@@ -24,6 +24,7 @@ import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
+import { SAMPLES as TENSORS } from './views/tensors.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
@@ -31,7 +32,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -51,9 +52,10 @@ export const NEW_FIELDS = [
   '微分方程式と力学系', '幾何と位相', '確率・統計・離散', '応用（物理・信号・数値計算）',
 ]
 
-/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など）。今は 1 つも無い */
+/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など） */
 export const SMALL_GROUPS: Record<string, string> = {
   '確率を項に分ける': '「確率の分布」が 25 個で一杯。題材（量を項の和に分ける・見えない状態の列）がほかの欄と違う',
+  'テンソル': '階数と分解・縮約の順・テンソル場・応用のサンプルが、これから入る',
 }
 
 /** 規則が指す題（rest は、ほかの規則が取らなかったものなので、ここでは空） */
@@ -1337,6 +1339,11 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: 'ベクトル・行列', file: 'clifford' },
     ],
+  },
+  {
+    field: '線型代数', title: 'テンソル',
+    // 番号の付いた数の箱: 切り口・3 本の矢印の積・縮約・未定の断面
+    from: [{ old: 'ベクトル・行列', file: 'tensors' }],
   },
   {
     field: '線型代数', title: '線形性と作用素',

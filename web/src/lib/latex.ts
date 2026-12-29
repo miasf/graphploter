@@ -20,6 +20,7 @@ import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
+import { tensorNotation } from './tensorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -3989,6 +3990,14 @@ class Converter {
             this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
+          // 番号がギリシャ文字の \sum_{\mu}・\sum_{\mu,\nu} と、カンマの無い \sum_{ij}（テンソルの縮約。範囲はテンソルの大きさから）
+          if (hi === null && !big) {
+            const letters = /^\s*(?:\{[a-z]+\}|[A-Za-z])(?:\s*,\s*(?:\{[a-z]+\}|[A-Za-z]))*\s*$/.test(cond) ? cond.split(',').map((n) => n.trim()) : GREEK_INDICES.test(cond) ? cond.split(',').map((n) => `{${n.replace(/[{}\s]/g, '')}}`) : /^\s*[a-z]{2,6}\s*$/.test(cond) ? [...cond.trim()] : []
+            if (letters.length > 0 && new Set(letters).size === letters.length) {
+              this.out += letters.length === 1 ? ` @${op}(${letters[0]}; ⊤) ` : ` @${op}((${letters.join(',')}); ⊤) `
+              return
+            }
+          }
           // \bigcup_{r>0}\bigcap_{r<t} の内側で動くのは、外の r でないほう
           const pair = big ? /^\s*([A-Za-z]\w*|\{\w+\})\s*(?:<=|<|>=|>)\s*([A-Za-z]\w*|\{\w+\})\s*$/.exec(cond) : null
           const v =
@@ -7602,6 +7611,8 @@ function bareHead(toks: Token[], from: number): number | null {
     }
     // 空白だけで区切った ∀x\ x^2≥0
     if (head === null) return next > end && next < toks.length ? end : null
+    // ∀a,b\ a+b=b+a・(∀i,j,k): 広い空白か文の終わりの前の、並びの最後の名前も変数（積の b·a ではない）
+    if (next >= toks.length || ['\\ ', '\\;', '\\quad', '\\qquad', '~'].includes(toks[end] ?? '')) return end
     return head
   }
 }
@@ -8452,6 +8463,9 @@ function listedLimitApproach(groups: Token[][], sup: Token[] | null): { variable
   if (targets.some((t) => t === '')) throw new LatexError('多変数の極限の近づく先を書いてください')
   return { variables, targets }
 }
+
+/** 番号に使うギリシャ文字の並び（変換した後の字 `mu`・`{alpha} , beta`） */
+const GREEK_INDICES = /^(?:\s*\{?(?:alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|chi|psi|omega|theta|phi)\}?\s*(?:,|$))+$/
 
 function limitApproach(sub: Token[] | null, sup: Token[] | null, conditioned = false) {
   let conditions = sub ?? []
@@ -12436,6 +12450,9 @@ function bareQuantifiers(latex: string): string {
 /** 条件の後ろに書いた量化 {s | f(x) ≥ f(a)+s(x−a) (∀x)} を、条件の前に（範囲が無ければ実数。文書 41 の CG2） */
 function trailingQuantifier(latex: string): string {
   if (!/\\(?:forall|exists)/.test(latex)) return latex
+  // 行の終わりの T_{ijk}=T_{jik}\ (\forall i,j,k) も、前に書いた \forall i,j,k,\ T_{ijk}=T_{jik} と同じ
+  const last = /^((?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*[=<>](?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?|(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*\\(?:[lg]eq?|neq?)(?![A-Za-z])(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(?:\\left)?\(\s*(\\forall(?![A-Za-z])\s*(?:(?!\\forall|\\exists)[^()])+?)\s*(?:\\right)?\)\s*$/.exec(latex)
+  if (last !== null && !last[1].includes('\\{')) return `${last[2]},\\ ${last[1]}`
   return latex.replace(
     /(\\mid(?![A-Za-z]))((?:(?!\\mid|\\forall|\\exists|\\\{|\\\}).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|\s)*(?:\\left)?\(\s*(\\(?:forall|exists)(?![A-Za-z])\s*)((?:[^(),[\]]|\[[^\]]*\])*?)\s*(?:\\right)?\)\s*(?=(?:\\right)?\\(?:\}|rbrace))/g,
     (_, bar, body, q, range) => `${bar} ${q}${/\\in(?![A-Za-z])|[<>]|\\[lg]eq?(?![A-Za-z])/.test(range) ? range : `${range}\\in\\mathbb{R}`},${body}`,
@@ -12443,7 +12460,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(bareQuantifiers(trailingQuantifier(statementSpellings(normalizeExternalLatex(latex)))))
+  latex = derivativeSpellings(tensorNotation(bareQuantifiers(trailingQuantifier(statementSpellings(normalizeExternalLatex(latex))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

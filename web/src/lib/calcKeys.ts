@@ -681,6 +681,25 @@ export const EXTERIOR_KEYS: CalcKey[][] = [
   ],
 ]
 
+// 添字つきのテンソル（計算エンジンの core/src/tensors.rs）
+export const TENSOR_KEYS: CalcKey[][] = [
+  [
+    { ...key('Tᵢⱼₖ=', 'T_{ijk}=#?,\\ 1\\le i\\le2,\\ 1\\le j\\le2,\\ 1\\le k\\le2', '成分の式でテンソルを決める（番号は 1 から）。長押しで、番号の範囲だけの行・番号と値の組の集合'), variants: ['1\\le i,j,k\\le2', 'T=\\left\\{\\left(\\left(i,j,k\\right),#?\\right)\\mid i,j,k\\in\\left\\{1,2\\right\\}\\right\\}'] },
+    { ...key('Tᵢⱼ₁=', 'T_{ij1}=A_{ij}', '断面（行列）を 1 枚ずつ決める。決めていない断面は「未定」。長押しで T_{::1} の書き方・形だけの行'), variants: ['T_{::1}=A', 'T\\in\\mathbb{R}^{2\\times2\\times2}'] },
+    { ...key('u⊗v⊗w', 'T=u\\otimes v\\otimes w', 'ベクトルのテンソル積で決める。長押しで、同じベクトルの累乗 v^{⊗3}・足し合わせた形'), variants: ['T=v^{\\otimes3}', 'T=\\sum_{r=1}^{2}a_r\\otimes b_r\\otimes c_r'] },
+  ],
+  [
+    { ...key('T₁₂₁', 'T_{121}', '成分（2 桁の番号は T_{10,2,3} のようにカンマで）。長押しで、番号を 1 つ留めた断面 T_{ij2}'), variants: ['T_{10,2,3}', 'T_{ij2}'] },
+    { ...key('Σₖ Tᵢⱼₖwₖ', '\\sum_{k}T_{ijk}w_k', '番号 k をそろえて足す（縮約）。範囲はテンソルの大きさから。長押しで、行列の積・短い書き方 einsum'), variants: ['\\sum_{j}A_{ij}B_{jk}', '\\operatorname{einsum}\\left("ij,jk->ik",A,B\\right)'] },
+    { ...key('T(u,v,w)', 'T\\left(u,v,w\\right)', '全部の軸にベクトルを入れた値。長押しで、1 つだけ空けた T(·, v, w)（ベクトルになる）'), variants: ['T\\left(\\cdot,v,w\\right)'] },
+  ],
+  [
+    { ...key('Sₖᵢⱼ=Tᵢⱼₖ', 'S_{kij}=T_{ijk}', '軸の入れ替え。S がもう決まっていれば、等式の真偽（違う成分を 1 つ挙げる）'), variants: ['T_{ijk}=T_{jik}'] },
+    { ...key('‖T‖_F', '\\lVert T\\rVert_F', '成分の 2 乗の和の平方根。長押しで内積 ⟨T, S⟩'), variants: ['\\left\\langle T,S\\right\\rangle'] },
+    { ...key('Sym', '\\operatorname{Sym}\\left(#?\\right)', '全部の軸の入れ替えの平均（対称化）。長押しで、交代化 Alt・番号で書く T_{(ij)k}・T_{[ij]k}'), variants: ['\\operatorname{Alt}\\left(#?\\right)', 'T_{(ij)k}', 'T_{[ij]k}'] },
+  ],
+]
+
 // 名前で呼ぶ関数には引数の数だけ欄を用意し、選んだ式を第 1 引数にする。
 function call(name: string, args: string, ja: string, label = name): CalcKey {
   const slots = args.split(',').map((_, i) => i ? '#?' : '#0')
