@@ -318,5 +318,17 @@
 316	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le3};;\det T=4	真	
 317	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4};;B=\begin{pmatrix}2&-1\\-1&2\end{pmatrix};;C=\begin{pmatrix}0&0\\-1&0\end{pmatrix};;T=\begin{pmatrix}B&C\\C^{\mathsf T}&B\end{pmatrix}	真	
 318	区切り・消去・成分	T=\left(\begin{cases}2&i=j\\-1&|i-j|=1\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4};;B=\begin{pmatrix}2&-1\\-1&2\end{pmatrix};;T=\begin{pmatrix}B&O\\O&B\end{pmatrix}	偽	
-319	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&5\end{pmatrix}	真	
-320	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&6\end{pmatrix}	偽	
+319	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \operatorname{tr} A=\sum_{i=1}^{2}A_{ii}	真	
+320	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \operatorname{tr} A=\sum_{i=1}^{2}A_{i1}	偽	
+321	行列を動く文と番号	\forall  A,B\in M_2(\mathbb R)\ \operatorname{tr}(A\otimes I+I\otimes B)=\sum_{i=1}^{2}\sum_{j=1}^{2}(A_{ii}+B_{jj})	真	
+322	行列を動く文と番号	\forall  A,B\in M_2(\mathbb R)\ \operatorname{tr}(A\otimes I+I\otimes B)=\sum_{i=1}^{2}(A_{ii}+B_{ii})	偽	
+323	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \forall  i,j\in\{1,2\}\ (A^{\mathsf T})_{ij}=A_{ji}	真	
+324	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \forall  i,j\in\{1,2\}\ (A^{\mathsf T})_{ij}=A_{ij}	偽	
+325	行列を動く文と番号	A,B\in M_2(\mathbb R);;\forall  i,j\in\{1,2\}\ (AB)_{ij}=\sum_{k=1}^{2}A_{ik}B_{kj}	真	
+326	行列を動く文と番号	A,B\in M_2(\mathbb R);;\forall  i,j\in\{1,2\}\ (AB)_{ij}=\sum_{k=1}^{2}A_{ki}B_{kj}	偽	
+327	行列を動く文と番号	A\in M_3(\mathbb R);;\operatorname{tr}(A^{\mathsf T}A)=\sum_{i=1}^{3}\sum_{j=1}^{3}A_{ij}^2	真	
+328	行列を動く文と番号	A\in M_3(\mathbb R);;\operatorname{tr}(A^{\mathsf T}A)=\sum_{i=1}^{3}A_{ii}^2	偽	
+329	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \operatorname{rank}\begin{pmatrix}A&O\\O&I_2\end{pmatrix}=\operatorname{rank} A+2	真	
+330	行列を動く文と番号	\forall  A\in M_2(\mathbb R)\ \operatorname{rank}\begin{pmatrix}A&O\\O&I_2\end{pmatrix}=\operatorname{rank} A+1	偽	
+331	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&5\end{pmatrix}	真	
+332	区切り・消去・成分	U=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;V=\begin{pmatrix}1\\1\end{pmatrix};;W=\begin{pmatrix}1&0&0&1\end{pmatrix};;Z=\begin{pmatrix}0&1&0&0\\0&0&1&0\\1&1&1&1\end{pmatrix};;\begin{pmatrix}U&V\end{pmatrix}\begin{pmatrix}W\\Z\end{pmatrix}=\begin{pmatrix}2&3&4&2\\5&6&7&6\end{pmatrix}	偽	

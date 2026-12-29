@@ -191,18 +191,20 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     if letters.is_empty() {
         return Ok(None);
     }
+    // 文字か、その成分 A_12（字句では 1 つの名前 A12）
+    let part = |v: &str, n: &str| v.strip_prefix(n).is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()));
     // 宣言した文字を使って決めた名前と、その右辺（中の名前も開いたもの）
-    let defined: Vec<String> = lines.iter().filter_map(|l| left_name(l)).collect();
+    // 自分の行 A_12=A_21 は、A_12 を決める行ではない
+    let defined: Vec<String> = lines.iter().filter(|l| !own.iter().any(|o| o == l.trim())).filter_map(|l| left_name(l)).collect();
     let uses = |text: &str, n: &str| {
-        // 成分 A_12 は、字句では 1 つの名前 A12
-        let entry = |v: &str| v.strip_prefix(n).is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit())) && (v == n || !params.contains_key(v) && !defined.iter().any(|d| d == v));
+        let entry = |v: &str| part(v, n) && (v == n || !params.contains_key(v) && !defined.iter().any(|d| d == v));
         Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if entry(v))))
     };
     let mut made: BTreeMap<String, String> = BTreeMap::new();
     for _ in 0..lines.len() {
         let before = made.len();
         for l in &lines {
-            let Some(name) = left_name(l).filter(|n| !made.contains_key(n) && !letters.iter().any(|x| x.name == *n)) else { continue };
+            let Some(name) = left_name(l).filter(|n| !made.contains_key(n) && !letters.iter().any(|x| part(n, &x.name))) else { continue };
             let Some(right) = Scan::new(l).filter(|s| s.tok(1) == Some(&Tok::Rel(Rel::Eq))).map(|s| s.from(2)) else { continue };
             let opened = made.iter().try_fold(right, |t, (n, v)| replaced(&t, n, &format!("({v})")));
             if let Some(t) = opened.filter(|t| letters.iter().any(|x| uses(t, &x.name))) {

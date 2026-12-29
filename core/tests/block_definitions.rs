@@ -125,7 +125,7 @@ fn sizes_inside_quantifiers_are_not_guessed() {
 fn an_index_i_with_subscripts() {
     let m = "M=⟦1,2;3,4⟧";
     says(&[m, "@forall(i∈⦃1,2⦄) M_(i,1)>0"], &["（真）"]);
-    says(&[m, "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) M_(ij)=M_(ji)"], &["（偽）", "反例: i = 1、j = 2"]);
+    says(&[m, "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) M_(ij)=M_(ji)"], &["（偽）", "(1, 2)"]);
     says(&["a_(n)=n^2", "@forall(i∈ℕ) a_(i)>=i"], &["（真）"]);
     says(&["a_(n)=n^2", "@forall(i∈ℕ) a_(i)>=2i"], &["（偽）"]);
 }

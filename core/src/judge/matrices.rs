@@ -1299,6 +1299,7 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
         return None;
     }
     let f = digits::restored(source, &f);
+    let f = if over { super::matrix_entries::unrolled(&f) } else { f };
     if let Some(done) = asked(&f, over, params) {
         return done;
     }
@@ -1323,6 +1324,7 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, 
 /// 名前の決まった文 f の行
 pub(crate) fn formula_row(f: &Formula, params: &Params) -> Option<Result<Plot, String>> {
     let over = over_matrices(f);
+    let f = &if over { super::matrix_entries::unrolled(f) } else { f.clone() };
     if let Some(done) = asked(f, over, params) {
         return done;
     }

@@ -556,6 +556,8 @@ impl<'a> Sizes<'a> {
                 ("inv", [a]) if self.growth(a)? == Fixed => Fixed,
                 // det(K ⊕ C⊗I_s) = det K · (det C)^s、tr・階数は s の 1 次式
                 ("det", [a]) if self.growth(a)? == Fixed => Powers(1),
+                // 大きさの決まらないのが O だけなら、増えるのは 0 の行と列なので、変わらない
+                ("tr" | "rank", [a]) if self.growth(a)? == Fixed && !self.grows_identity(a) => Fixed,
                 ("tr" | "rank", [a]) if self.growth(a)? == Fixed => Linear,
                 (crate::parser::KRONECKER, [a, b]) if self.growth(a)? == Fixed && self.growth(b)? == Fixed => Fixed,
                 (o, v) if o.starts_with("#block") || o == crate::parser::DIRECT_SUM || o == "diag" => widest(v)?,
@@ -563,6 +565,16 @@ impl<'a> Sizes<'a> {
             },
             Expr::Matrix { items, .. } => widest(items)?,
             _ => return None,
+        })
+    }
+
+    /// 大きさの決まらない単位行列（か、大きさの文字）があるか
+    fn grows_identity(&self, e: &Expr) -> bool {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.iter().any(|n| match n.strip_prefix("#unit").and_then(|k| k.parse::<usize>().ok()) {
+            Some(k) => self.atoms[k].0 != Atom::Zero && self.size(self.atoms[k].1).is_none(),
+            None => self.letters.contains_key(n),
         })
     }
 

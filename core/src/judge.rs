@@ -17,6 +17,7 @@ mod integral;
 pub(crate) mod literal;
 pub(crate) mod many;
 pub(crate) mod matrices;
+pub(crate) mod matrix_entries;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 pub(crate) mod residues;

@@ -325,7 +325,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
-    let f = crate::judge::literal::restored(source, &f);
+    let f = crate::judge::matrix_entries::unrolled(&crate::judge::literal::restored(source, &f));
     let all = letters(&f);
     if !exprs(&f).iter().any(relevant) {
         return None;
@@ -345,6 +345,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
             let items = (0..r * c).map(|k| Expr::Var(format!("{n}″{k}"))).collect();
             matrices::placed(&e, n, (*r, *c), &matrices::built(*r, *c, items))
         });
+        // 階数・ノルムは、文字のままでは展開できないが、数
+        let e = e.rewrite(&|x| matches!(x, Expr::Op { op, .. } if matches!(op.as_str(), "rank" | "norm" | "lpnorm")).then_some(Expr::Num(1.0)));
         units::shape_of(&e, params)
     };
     let kron = std::cell::Cell::new(false);
@@ -373,7 +375,15 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         made = read(false, &mut s);
     }
     let Some(made) = made else {
-        return s.sys.clash.take().map(|why| Err(format!("ブロック行列の大きさが合いません（{why}）")));
+        if let Some(why) = s.sys.clash.take() {
+            return Some(Err(format!("ブロック行列の大きさが合いません（{why}）")));
+        }
+        // 大きさを読めない式では、I を一番小さくした今までの判定の真偽を言わない
+        if all.is_empty() && !exprs(&f).iter().any(units::open_blocks) {
+            return None;
+        }
+        crate::expand::set_kind(format!("真か偽か決められません（ブロックの I・O の大きさを、この文からは読めません）。{HOW}"));
+        return Some(Ok(Plot::Multi(Vec::new())));
     };
     if made.is_empty() {
         return None;

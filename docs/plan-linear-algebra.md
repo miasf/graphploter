@@ -542,7 +542,7 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 - 行列族 $T_n=(\min(i,j))_{1\le i,j\le n}$ を n が文字のまま並べたブロック行列（n のスライダーがあれば読む）
 - 座標の入ったブロックで $I$・$O$ の大きさが決まらない $\det\begin{pmatrix}x&O\\O&I\end{pmatrix}$（大きさが決まらないと言うだけで、描かない）
 
-**定義の式のまま書いた行**（2026-12-29。`core/tests/data/block_definitions.tsv` の 320 行と `core/tests/block_definitions.rs`）
+**定義の式のまま書いた行**（2026-12-29。`core/tests/data/block_definitions.tsv` の 332 行と `core/tests/block_definitions.rs`）
 
 同じ主張を、短い書き方・∀ / ∃ / Σ / 場合分け / 成分の番号のまま・名前と大きさを変えた形の 3 通りで流した。始めの 183 行のうち 22 行が読めず、3 行が間違った答えだった。直した所:
 

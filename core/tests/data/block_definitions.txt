@@ -316,5 +316,17 @@ A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) @foral
 T= @matrixof(i,1,3;j,1,3)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; @det T=4
 T= @matrixof(i,1,4;j,1,4)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; B= ⟦2,-1;-1,2⟧ ; C= ⟦0,0;-1,0⟧ ; T= ⟦B,C;C^(T),B⟧
 T= @matrixof(i,1,4;j,1,4)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; B= ⟦2,-1;-1,2⟧ ; T= ⟦B,O;O,B⟧
+@forall(A∈M_2(ℝ)) @tr A= @sum(i,1,2) A_(ii)
+@forall(A∈M_2(ℝ)) @tr A= @sum(i,1,2) A_(i1)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)= @sum(i,1,2) @sum(j,1,2) (A_(ii)+B_(jj))
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)= @sum(i,1,2) (A_(ii)+B_(ii))
+@forall(A∈M_2(ℝ)) @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(A^(T),ij) =A_(ji)
+@forall(A∈M_2(ℝ)) @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(A^(T),ij) =A_(ij)
+A,B∈M_2(ℝ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(AB,ij) = @sum(k,1,2) A_(ik)B_(kj)
+A,B∈M_2(ℝ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(AB,ij) = @sum(k,1,2) A_(ki)B_(kj)
+A∈M_3(ℝ) ; @tr (A^(T)A)= @sum(i,1,3) @sum(j,1,3) A_(ij)^(2)
+A∈M_3(ℝ) ; @tr (A^(T)A)= @sum(i,1,3) A_(ii)^(2)
+@forall(A∈M_2(ℝ)) @rank ⟦A,O;O,I_2⟧ = @rank A+2
+@forall(A∈M_2(ℝ)) @rank ⟦A,O;O,I_2⟧ = @rank A+1
 U= ⟦1,2,3;4,5,6⟧ ; V= ⟦1;1⟧ ; W= ⟦1,0,0,1⟧ ; Z= ⟦0,1,0,0;0,0,1,0;1,1,1,1⟧ ; ⟦U,V⟧ ⟦W;Z⟧ = ⟦2,3,4,2;5,6,7,5⟧
 U= ⟦1,2,3;4,5,6⟧ ; V= ⟦1;1⟧ ; W= ⟦1,0,0,1⟧ ; Z= ⟦0,1,0,0;0,0,1,0;1,1,1,1⟧ ; ⟦U,V⟧ ⟦W;Z⟧ = ⟦2,3,4,2;5,6,7,6⟧

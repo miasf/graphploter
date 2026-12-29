@@ -285,6 +285,7 @@ fn compile(sheet: &Rc<Sheet>, body: &str, letters: &[String]) -> Result<Expr, St
     let mut names: Vec<String> = sheet.rules.borrow().keys().cloned().collect();
     names.extend(calc::WORDS.iter().filter(|w| !sheet.known(w)).map(|w| w.to_string()));
     names.push(text::ENTRY.into());
+    names.extend(sheet.shapes.keys().filter(|n| sheet.shaped_only(n)).cloned());
     if !sheet.sets.borrow().is_empty() {
         names.push("count".into());
     }
@@ -524,7 +525,9 @@ fn names(line: &str) -> Vec<String> {
 
 /// 右辺が、ここで読む書き方か
 fn special(body: &str) -> bool {
-    body.contains('⊗') || body.contains("einsum") || body.contains(text::ALL) || ["{Sym}", "{sym}", "{Alt}", "{alt}"].iter().any(|w| body.contains(w))
+    // {Sym} は、括弧の前の命令だけ（対称微分 D_({sym})f の印ではない）
+    let called = |w: &str| body.match_indices(w).any(|(k, _)| body[k + w.len()..].trim_start().starts_with('(') && !body[..k].trim_end().ends_with("_("));
+    body.contains('⊗') || body.contains("einsum") || body.contains(text::ALL) || ["{Sym}", "{sym}", "{Alt}", "{alt}"].into_iter().any(called)
 }
 
 /// 一覧から、テンソルを決めた行を集める。1 つも無く、これから読む行にも書き方が無ければ None
@@ -548,7 +551,7 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     }
     // 軸 3 本からの番号の行・ここで読む右辺の行と、それを使う行
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((");
+    let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((") && h.places.is_none() && sets::head(&format!("{}={}", crate::views::written(&h.name), h.body)).is_some();
     // これから読む行が、範囲を書かずに、もう決めてある番号の行と同じ左辺なら、確かめる等式
     let lettered = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 1 && p.iter().all(|p| matches!(p, Place::Letter(_))));
     let again: BTreeSet<String> = heads
@@ -603,7 +606,9 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
         let m = marked(r);
         declared(&m).is_some_and(|d| d.1.len() > 2) || m.starts_with("⦃((") || ["@falling(", "@dot(", "@cdiff(", "epsilon}_("].iter().any(|w| m.contains(w)) || special(&m) && !mine || m.contains("⊤)") || Scan::new(&m).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(_))) && text::subscript(&s, k).is_some_and(|(l, _)| l.iter().any(|t| single(t).is_some_and(|v| is_index(&v))))))
     });
-    if groups.is_empty() && !loose {
+    // 形だけを書いたテンソルを、これから読む行が使う
+    let sized = |l: &String| declared(l).is_some_and(|d| d.1.len() > 2 && rows.iter().any(|r| names(&marked(r)).contains(&d.0)));
+    if groups.is_empty() && !loose && !lines.iter().any(sized) {
         return None;
     }
     // ほかの行の定義の表。テンソルを使う行は、ここで読むので入れない
@@ -634,6 +639,8 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     }
     let mut page = Page { sheet, lines, ways: BTreeMap::new(), owners: BTreeMap::new(), spans, params };
     page.settle(groups);
+    let open: Vec<String> = page.sheet.shapes.keys().filter(|n| page.sheet.shaped_only(n)).cloned().collect();
+    page.ways.extend(open.into_iter().map(|n| (n, Way::Own)));
     drop(guard);
     // 決まったものが無く、ばらの行も無ければ、今までの道へ
     (!page.ways.is_empty() || loose).then_some(page)
@@ -642,6 +649,7 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
 impl Page<'_> {
     /// 使う名前が全部そろった順に、行を読んで登録する。読めない名前は、今までの道に任せる
     fn settle(&mut self, mut groups: BTreeMap<String, Vec<Given>>) {
+        let mut failed: BTreeSet<String> = BTreeSet::new();
         loop {
             let ready: Vec<String> = groups.iter().filter(|(n, g)| !g.iter().any(|g| names(&g.head.body).iter().any(|m| m != *n && groups.contains_key(m)))).map(|x| x.0.clone()).collect();
             if ready.is_empty() {
@@ -649,7 +657,11 @@ impl Page<'_> {
             }
             for name in ready {
                 let Some(list) = groups.remove(&name) else { continue };
-                let Some((rules, way)) = self.rules(&name, &list) else { continue };
+                let borrowed = list.iter().any(|g| names(&g.head.body).iter().any(|n| failed.contains(n)));
+                let Some((rules, way)) = self.rules(&name, &list).filter(|_| !borrowed) else {
+                    failed.insert(name);
+                    continue;
+                };
                 self.sheet.rules.borrow_mut().insert(name.clone(), Rc::new(rules));
                 self.sheet.made.borrow_mut().remove(&name);
                 let beside = way == Way::Own && list.len() == 1 && list[0].head.places.is_none() && list[0].head.body.contains('⊗');
@@ -736,7 +748,7 @@ impl Page<'_> {
 
     /// テンソルを決めた行のうち、定義の一覧から外す行
     fn drops(&self, line: &str) -> bool {
-        self.owners.get(&marked(line)).is_some_and(|n| matches!(self.ways.get(n), Some(Way::Own | Way::Plain))) || self.spans.iter().any(|s| s.0 == line)
+        self.owners.get(&marked(line)).is_some_and(|n| matches!(self.ways.get(n), Some(Way::Own | Way::Plain))) || self.spans.iter().any(|s| s.0 == line) || declared(line).is_some_and(|d| d.1.len() > 2)
     }
 
     /// これから読む行が（ほかの行を通して）使う行
@@ -837,7 +849,12 @@ impl Page<'_> {
         let ours = (0..s.len_tokens()).any(|k| {
             let Some(Tok::Var(v)) = s.tok(k) else { return false };
             match self.ways.get(v) {
-                Some(Way::Family | Way::Filled) => !matches!(s.tok(k + 1), Some(Tok::Sub)),
+                // ほかの機能の命令 {parts}(T) に入れた族は、その機能が読む
+                Some(Way::Family | Way::Filled) => {
+                    let call = s.around(k).last().filter(|&&a| a > 0).map(|&a| s.tok(a - 1));
+                    let foreign = matches!(call, Some(Some(Tok::Var(w))) if w.chars().count() > 1 && !calc::WORDS.contains(&w.as_str()) && !self.ways.contains_key(w));
+                    !matches!(s.tok(k + 1), Some(Tok::Sub)) && !foreign
+                }
                 Some(Way::Plain | Way::Table) => false,
                 Some(_) => true,
                 None => matches!(self.ways.get(named_by(v)), Some(Way::Own | Way::Beside)),
@@ -861,7 +878,8 @@ impl Page<'_> {
         if largest {
             return true;
         }
-        if self.free(m).is_empty() {
+        // {k ∣ u_k=1} の k は、集合の中だけの文字
+        if self.free(m).is_empty() || m.contains('∣') {
             return false;
         }
         if claims::looks(m) {
@@ -911,7 +929,7 @@ impl Page<'_> {
         let Some(s) = Scan::new(m) else { return };
         for k in 0..s.len_tokens() {
             let (Some(Tok::Var(t)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) else { continue };
-            if self.sheet.rule(t).is_none() {
+            if !self.sheet.tensor(t) {
                 continue;
             }
             let (Some(Ok(t)), Some(end)) = (self.sheet.named(t), s.close(k + 1)) else { continue };
@@ -978,9 +996,9 @@ impl Page<'_> {
             return Ok(f);
         }
         if let Some((name, _)) = declared(line) {
-            return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else { Fate::Keep });
+            return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else if declared(line).is_some_and(|d| d.1.len() > 2) { Fate::Drop } else { Fate::Keep });
         }
-        if !self.mentions(&m) && !(row && self.lettered(&m)) {
+        if self.defines(&m) {
             return Ok(Fate::Keep);
         }
         // 名前を決めた、ただ 1 つの行は主張でない（その行から決まる値どうしを比べると、いつも真になる）
@@ -991,21 +1009,53 @@ impl Page<'_> {
         if row && head(&m).is_some_and(|h| defines(&h)) {
             return Ok(Fate::Keep);
         }
+        if self.mentions(&m) {
+            return self.answered(&m, row).or_else(|e| if !row && self.theirs(&m, &self.free(&m)) { Ok(Fate::Keep) } else { Err(e) });
+        }
+        if !row || !self.lettered(&m) {
+            return Ok(Fate::Keep);
+        }
+        // テンソルの無い行（行列・ベクトルだけ）は、ここで答えられなければ今までの道へ
+        Ok(match self.answered(&m, row) {
+            Err(_) if !m.contains("norm(") => Fate::Keep,
+            Ok(Fate::Show(s)) if s.kind.starts_with("真か偽か") => Fate::Keep,
+            done => done?,
+        })
+    }
+
+    /// 今までの道で読める式で、まだ決めていない名前を決める行か（`Q_(ij)=…`・`M_(ij)(a)=…`・`f(x)=…`）
+    fn defines(&self, m: &str) -> bool {
+        let Some(s) = Scan::new(m) else { return false };
+        let Some(Tok::Var(v)) = s.tok(0) else { return false };
+        let equals = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_)))).collect::<Vec<_>>();
+        let [at] = equals.as_slice() else { return false };
+        let end = match s.tok(1) {
+            Some(Tok::Sub) => s.close(2),
+            Some(Tok::LParen) => s.close(1),
+            _ => return false,
+        };
+        let end = end.map(|e| if s.tok(e + 1) == Some(&Tok::LParen) { s.close(e + 1).unwrap_or(e) } else { e });
+        let new = !self.sheet.known(v) && !self.ways.contains_key(v) && !self.sheet.shapes.contains_key(v) && !matches!(v.as_str(), "varepsilon" | "epsilon");
+        new && s.tok(*at) == Some(&Tok::Rel(Rel::Eq)) && end.is_some_and(|e| e + 1 == *at) && self.theirs(m, &self.free(m))
+    }
+
+    /// テンソル・番号の付いた行列のある行の答え
+    fn answered(&self, m: &str, row: bool) -> Result<Fate, String> {
         // 番号を ∀・∃ で動かした主張と、成分ごとの不等式
-        if row && claims::looks(&m) {
-            match self.claimed(&m) {
+        if row && claims::looks(m) {
+            match self.claimed(m) {
                 Ok(Some(s)) => return Ok(Fate::Show(Box::new(s))),
                 Ok(None) => {}
-                Err(_) if self.theirs(&m, &[]) => return Ok(Fate::Keep),
+                Err(_) if self.theirs(m, &[]) => return Ok(Fate::Keep),
                 Err(e) => return Err(e),
             }
         }
-        let s = Scan::new(&m).ok_or("この行の字を読めません")?;
+        let s = Scan::new(m).ok_or("この行の字を読めません")?;
         // ほかの行の関数の中の成分・座標の入った式は、値に置き換える
         let sides: Vec<usize> = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_) | Tok::Sym('≠' | '∈' | '⇔' | '⇒' | '∧' | '∨' | '≈')))).collect();
         let equal = |k: &usize| matches!(s.tok(*k), Some(Tok::Rel(Rel::Eq) | Tok::Sym('≠')));
         let of_tensor = |n: &str| crate::expand::split_subscript(n).is_some_and(|(n, d)| self.sheet.axes(n) == Some(d.len()) && d.len() > 1 && self.sheet.rule(n).is_some());
-        let head = head(&m).filter(|h| h.places.is_none() && !of_tensor(&h.name) && !self.sheet.known(&h.name) && crate::expand::definable(&h.name));
+        let head = head(m).filter(|h| h.places.is_none() && !of_tensor(&h.name) && !self.sheet.known(&h.name) && crate::expand::definable(&h.name));
         if head.is_none() && !sides.is_empty() && sides.iter().all(equal) {
             let mut parts = Vec::new();
             let mut from = 0;
@@ -1018,17 +1068,17 @@ impl Page<'_> {
                 return Ok(Fate::Show(Box::new(shown)));
             }
         } else if sides.is_empty() && !s.outside(|t| *t == Tok::Comma) {
-            match self.bare(&m) {
+            match self.bare(m) {
                 Ok(Some(f)) => return Ok(f),
                 Ok(None) => {}
-                Err(_) if self.theirs(&m, &[]) => return Ok(Fate::Keep),
+                Err(_) if self.theirs(m, &[]) => return Ok(Fate::Keep),
                 Err(e) => return Err(e),
             }
         }
-        if self.theirs(&m, &[]) {
+        if self.theirs(m, &[]) {
             return Ok(Fate::Keep);
         }
-        self.replaced(&m)
+        self.replaced(m)
     }
 
     /// 決めた行そのもの
@@ -1087,7 +1137,7 @@ impl Page<'_> {
     fn shaped(&self, name: &str) -> Option<Shown> {
         let shape = self.sheet.shapes.get(name)?;
         let text = shape_text(shape);
-        let Some(t) = self.sheet.named(name) else {
+        let Some(t) = self.sheet.named(name).filter(|_| !self.sheet.shaped_only(name)) else {
             if shape.len() < 3 || self.sheet.known(name) {
                 return None;
             }
