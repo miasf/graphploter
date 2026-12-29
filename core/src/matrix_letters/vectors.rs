@@ -5,6 +5,7 @@
 //! | `u,v∈ℝ^(3)` と `u×v=-v×u` | `@forall(u∈ℝ^(3)) @forall(v∈ℝ^(3)) (u×v=-v×u)` |
 //! | `c=u×v` もあるときの `c*u=0` | `… ((u×v)*u=0)` |
 //! | 仮定の行 `abs(u)=1`・`u*v=0`・`u≠0` | `… ((abs(u)=1)⇒(文))` |
+//! | `d(u,v)`（d の定義が無いとき） | `abs((u)-(v))`（ユークリッド距離） |
 //! | `u∈ℝ^(n)`（n のスライダーが無い） | n = 2, 3, 4 の文を ∧ でつなぐ。どれも真でも「真」とは言わない（[`limited`]） |
 //!
 //! - 数の宣言 $k\in\mathbb R$ があれば、その k も ∀ に付ける。宣言も値も無い文字は、スライダーを勧める誤りにする
@@ -131,6 +132,28 @@ pub(super) fn scalars(line: &str) -> Vec<(String, String)> {
     left.split(',').map(one).collect::<Option<_>>().unwrap_or_default()
 }
 
+/// 宣言したベクトルの距離 `d(u,v)`（d の定義が無いとき）を、$\lvert u-v\rvert$ に
+fn distances(line: &str, all: &[Letter]) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut at) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Var(v)) if v == "d") || s.tok(k + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        let e = s.close(k + 1)?;
+        let args = s.arguments(k + 1, e);
+        let [a, b] = args.as_slice() else { return None };
+        let vector = |t: &str| Scan::new(t).is_some_and(|s| all.iter().any(|l| s.uses(&l.name).next().is_some()));
+        if !vector(a) || !vector(b) {
+            return None;
+        }
+        out.push_str(&s.chars(at, s.start(k)));
+        out.push_str(&format!("abs(({a})-({b}))"));
+        at = s.end(e);
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
+}
+
 /// 宣言も値も無い文字 1 つ（番号や積分の変数を持つ行は調べない）
 fn unknown(t: &Scan, known: &dyn Fn(&str) -> bool) -> Option<String> {
     let binds = (0..t.len_tokens()).any(|k| matches!(t.tok(k), Some(Tok::Op(o)) if !matches!(o.as_str(), "norm" | "dot" | "tr" | "det" | "rank" | "angle" | "dist")));
@@ -229,7 +252,8 @@ pub(super) fn open(lines: &[&str], rows: &mut [String], params: &Params, matrice
         if crate::parser::definition_head(own).is_some() && !lines.iter().any(|l| l.trim() != own && crate::parser::definition_head(l).map(|h| h.0) == crate::parser::definition_head(own).map(|h| h.0)) {
             continue;
         }
-        let Some(text) = made.iter().try_fold(own.clone(), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
+        let own_distance = if settled("d") { None } else { distances(own, &letters) };
+        let Some(text) = made.iter().try_fold(own_distance.unwrap_or_else(|| own.clone()), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
         let Some(t) = Scan::new(&text) else { continue };
         let used: Vec<&Letter> = letters.iter().filter(|l| uses(&t, &l.name, params)).collect();
         if used.is_empty() || used.len() == 1 && (coordinate(&used[0].name) || complex.contains(&used[0].name)) || matrices.iter().any(|m| uses(&t, m, params)) {

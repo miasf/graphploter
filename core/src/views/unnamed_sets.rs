@@ -1019,7 +1019,7 @@ fn venn(row: &Row, f: &F, sets: &[String], bound: usize, room: bool, out: &mut S
     let k = sets.len();
     let v = row.view;
     let (cx, cy) = (0.5 * (v[0] + v[1]), 0.5 * (v[2] + v[3]));
-    let unit = (v[1] - v[0]).min(v[3] - v[2]).abs() / 8.0;
+    let unit = (v[1] - v[0]).min(v[3] - v[2]).abs() / 13.0;
     let radius = 1.7 * unit;
     let at: Vec<[f64; 2]> = match k {
         1 => vec![[0.0, 0.0]],

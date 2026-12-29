@@ -9,7 +9,7 @@
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
   import { namedSubscripts } from './lib/namedSubscripts'
-  import { definesStar, setNamedSubscripts, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { ownCapitals, setOwnCapitals, definesStar, setNamedSubscripts, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -4095,6 +4095,16 @@
   const engineText = new Map<string, string | null>()
   /** a*b=a-b の行があれば、シートの * はその演算（文書 43） */
   const starOperation = $derived(definesStar(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)))
+  /** 一覧で決めてある大文字の名前（点の書き方 A(1,2) と、関数の値 A(1,2) を分ける） */
+  const capitals = $derived(ownCapitals(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)))
+  let capitalsRead = ''
+  $effect.pre(() => {
+    setOwnCapitals(capitals)
+    if (capitalsRead === capitals) return
+    const changed = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((c) => capitals.includes(c) !== capitalsRead.includes(c))
+    capitalsRead = capitals
+    untrack(() => { for (const it of items) if (changed.some((c) => it.latex.trimStart().startsWith(c)) && !it.latex.includes('=')) schedule(it, 0) })
+  })
   let starRead = false
   $effect.pre(() => {
     setStarOperation(starOperation)
@@ -4115,9 +4125,10 @@
   })
   function engineTextOf(latex: string, view?: ViewSettings): string | null {
     setStarOperation(starOperation)
+    setOwnCapitals(capitals)
     setNamedSubscripts(ownSubscripts ? ownSubscripts.split(',') : [])
     // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
-    const key = `${ownSubscripts}${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    const key = `${ownSubscripts} ${capitals}${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
     let t = engineText.get(key)
     if (t === undefined) {
       try {

@@ -498,6 +498,12 @@ fn moving_letter(names: &Names, sheet: &Sheet) -> &'static str {
     LETTERS.into_iter().find(|l| !names.heads.contains(*l) && !sheet.params.contains_key(*l)).unwrap_or("sigma")
 }
 
+/// 値の決まっていない文字 1 つの番号 `S_(n)` なら、その文字の文（`k` は S、`next` は後ろの字句）
+fn free_size(s: &Scan, k: usize, next: usize, sheet: &Sheet) -> Option<String> {
+    let one = s.tok(k + 1) == Some(&Tok::Sub) && next == k + 5;
+    one.then(|| letter(s.tok(k + 3))).flatten().filter(|v| !sheet.params.contains_key(v))
+}
+
 fn extended(p: &[usize], n: usize) -> Vec<usize> {
     p.iter().copied().chain(p.len() + 1..=n.max(p.len())).collect()
 }
@@ -513,6 +519,10 @@ impl Line<'_> {
                 (k..next).filter_map(|j| letter(s.tok(j))).filter(|v| self.sheet.params.contains_key(v)).for_each(|v| self.note(&v));
                 let role = self.role(k);
                 if role == Role::Other {
+                    continue;
+                }
+                if role == Role::Count && free_size(s, k, next, self.sheet).is_some() {
+                    found = true;
                     continue;
                 }
                 let n = n?;
@@ -789,7 +799,11 @@ impl Line<'_> {
             if counts && s.tok(k + 1) == Some(&Tok::LParen) {
                 if let Some((n, next)) = self.names.group(s, k + 2, self.sheet) {
                     if s.tok(next) == Some(&Tok::RParen) {
-                        out += &format!("({})", group::factorial(n?));
+                        // n が文字のままなら、個数は n!（どの n でも）
+                        out += &match free_size(s, k + 2, next, self.sheet) {
+                            Some(m) => format!("(({m})!)"),
+                            None => format!("({})", group::factorial(n?)),
+                        };
                         k = next + 1;
                         continue;
                     }

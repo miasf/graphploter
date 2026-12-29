@@ -3,6 +3,7 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`called_names`] | 定義の行が無い $C(5,2)$・$P(5,2)$・$B(2,3)$・$(12,18)=6$・内積の $(a,b)$・成分の式を続けて書いた行列 |
 //! | [`covectors`] | 微分形式に $\partial_x$ を入れた値 $dx(\partial_x)=1$・$\omega(X)$ と、$(dx)^{-1}$ |
 //! | [`double_index`] | 2 つの番号の漸化式 $c_{i+1,j+1}=c_{i,j}+c_{i,j+1}$・$S(n,k)=kS(n-1,k)+S(n-1,k-1)$ と、初めの値の行 |
 //! | [`differential`] | 作用素の行 $D=\frac d{dx}$ と、$(D^2-3D+2)y=0$・$(xD)^2f$・$[D,x]=1$ |
@@ -30,6 +31,7 @@ use crate::generic::Scan;
 use crate::parser::{Constant, Tok};
 use crate::scene::Scene;
 
+mod called_names;
 mod contours;
 mod covectors;
 mod data_lists;
@@ -62,7 +64,7 @@ impl Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[covectors::read, double_index::read, differential::spelled, fields::read, differential::read, data_lists::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
+const STEPS: &[Step] = &[called_names::read, covectors::read, double_index::read, differential::spelled, fields::read, differential::read, data_lists::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
 
 /// 直した一覧を読み直す回数の限り（直し方が毎回変わっても、ここで止まる）
 const AGAIN: usize = 24;

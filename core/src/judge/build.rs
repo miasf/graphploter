@@ -1862,7 +1862,11 @@ impl Builder {
             pairs.push((vec![k], guarded(&[&args, &o.args], c)));
             if fun == Fun::Norm {
                 for (j, p) in self.live.iter().enumerate().skip(k + 1).filter(|(_, a)| a.fun == fun) {
-                    pairs.push((vec![k, j], triangle((var, &args), (o.var, &o.args), (p.var, &p.args))?));
+                    pairs.push((vec![k, j], polygon(&[(var, &args), (o.var, &o.args), (p.var, &p.args)])?));
+                    // |u+v+w| ≤ |u|+|v|+|w|
+                    for (l, q) in self.live.iter().enumerate().skip(j + 1).filter(|(_, a)| a.fun == fun) {
+                        pairs.push((vec![k, j, l], polygon(&[(var, &args), (o.var, &o.args), (p.var, &p.args), (q.var, &q.args)])?));
+                    }
                 }
             }
         }
@@ -1895,25 +1899,40 @@ fn squares(e: &Expr) -> Option<Vec<&Expr>> {
     }
 }
 
-/// $u=\pm v\pm w$ なら、3 つの長さは三角不等式を満たす
-fn triangle(u: (usize, &[Fr]), v: (usize, &[Fr]), w: (usize, &[Fr])) -> R<Cond> {
-    if u.1.len() != v.1.len() || u.1.len() != w.1.len() {
+/// 1 つ目が残りの $\pm$ の和なら、どの長さも、ほかの長さの和以下（三角不等式）
+fn polygon(all: &[(usize, &[Fr])]) -> R<Cond> {
+    let (first, rest) = (&all[0], &all[1..]);
+    if rest.iter().any(|v| v.1.len() != first.1.len()) {
         return Ok(Cond::True);
     }
-    let made = |s: i64, r: i64| -> R<bool> {
-        for ((a, b), c) in u.1.iter().zip(v.1).zip(w.1) {
-            if !a.sub(&b.mul(&Fr::int(s))?.add(&c.mul(&Fr::int(r))?)?)?.num.is_zero() {
+    let made = |signs: usize| -> R<bool> {
+        for (i, a) in first.1.iter().enumerate() {
+            let mut left = a.clone();
+            for (k, v) in rest.iter().enumerate() {
+                left = if signs >> k & 1 == 1 { left.add(&v.1[i])? } else { left.sub(&v.1[i])? };
+            }
+            if !left.num.is_zero() {
                 return Ok(false);
             }
         }
         Ok(true)
     };
-    if !(made(1, 1)? || made(1, -1)? || made(-1, 1)? || made(-1, -1)?) {
+    let mut found = false;
+    for signs in 0..1usize << rest.len() {
+        found = found || made(signs)?;
+    }
+    if !found {
         return Ok(Cond::True);
     }
-    let [a, b, c] = [u.0, v.0, w.0].map(Fr::var);
-    let le = |a: &Fr, b: &Fr, c: &Fr| -> R<Cond> { cmp(a, &b.add(c)?, Sign::Le) };
-    Ok(and(vec![le(&a, &b, &c)?, le(&b, &a, &c)?, le(&c, &a, &b)?]))
+    let mut out = Vec::new();
+    for (k, one) in all.iter().enumerate() {
+        let mut sum = Fr::int(0);
+        for (_, o) in all.iter().enumerate().filter(|(j, _)| *j != k) {
+            sum = sum.add(&Fr::var(o.0))?;
+        }
+        out.push(cmp(&Fr::var(one.0), &sum, Sign::Le)?);
+    }
+    Ok(and(out))
 }
 
 /// 整数を式に

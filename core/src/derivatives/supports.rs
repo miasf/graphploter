@@ -77,6 +77,14 @@ fn condition(s: &Scan, k: usize) -> Option<(Result<Condition, String>, usize)> {
         _ => return None,
     };
     let (mut over, mut j, mut whole) = (Vec::new(), bar + 1, true);
+    // {s ∈ ℝ | …} は (s∈ℝ)∧(…) で届く
+    let mut stop = end;
+    if let (Some(Tok::LParen), Some(e)) = (s.tok(j), s.close(j)) {
+        let real = s.chars(s.end(j), s.start(e)).split_whitespace().collect::<String>();
+        if slopes.len() == 1 && real == format!("{}∈ℝ", slopes[0]) && s.chars(s.end(e), s.start(e + 2)).trim() == "∧" && s.tok(e + 2) == Some(&Tok::LParen) && s.close(e + 2) == Some(end - 1) {
+            (j, stop) = (e + 3, end - 1);
+        }
+    }
     while matches!(s.tok(j), Some(Tok::Op(o)) if o == "forall") {
         let e = s.close(j + 1)?;
         let Tok::Var(v) = s.tok(j + 2)? else { return None };
@@ -88,10 +96,10 @@ fn condition(s: &Scan, k: usize) -> Option<(Result<Condition, String>, usize)> {
     if over.is_empty() {
         return None;
     }
-    let body = products(s, j, end, &slopes);
+    let body = products(s, j, stop, &slopes);
     if !whole {
-        let own = s.chars(s.start(j), s.end(end - 1));
-        return (body != own).then(|| (Err(format!("{}{body}⦄", s.chars(s.start(k), s.start(j)))), end));
+        let own = s.chars(s.start(j), s.end(stop - 1));
+        return (body != own).then(|| (Err(format!("{}{body}{}", s.chars(s.start(k), s.start(j)), s.chars(s.start(stop), s.end(end)))), end));
     }
     // 外側の括弧を外して、不等式 1 つに
     let mut b = Scan::new(&body)?;
@@ -172,7 +180,7 @@ fn solved(c: &Condition, sheet: &Sheet, line: &str) -> Option<(String, String)> 
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains("∣@forall(") {
+    if !line.contains("∣@forall(") && !line.contains("∈ℝ)∧(@forall(") {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };

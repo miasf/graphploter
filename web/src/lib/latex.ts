@@ -6718,6 +6718,37 @@ export function setStarOperation(on: boolean) {
   forgetTexts()
 }
 
+/** 一覧の行で決めてある大文字の名前（A(x,y)=…・A=…・A:V→W・A∈M）。この名前の A(1,2) は値で、点の書き方でない。知らされていなければ null で、点の行は読まない */
+let OWN_CAPITALS: string | null = null
+/** 行の並びで決めている大文字の名前を、決まった順に並べたもの（[`setOwnCapitals`] に渡す） */
+export function ownCapitals(rows: readonly string[]): string {
+  const names = new Set<string>()
+  for (const r of rows) {
+    const m = /^\s*(?:\\(?:mathrm|mathbf|operatorname)\s*\{\s*)?([A-Z])(?![A-Za-z])/.exec(r)
+    if (m && /[=:]|\\(?:colon|in|sim|coloneqq)(?![A-Za-z])/.test(r)) names.add(m[1])
+  }
+  return [...names].sort().join('')
+}
+export function setOwnCapitals(names: string | null) {
+  if (OWN_CAPITALS === names) return
+  OWN_CAPITALS = names
+  forgetTexts()
+}
+/** 点だけの行 A(1,2)・P(a,0)（学校の書き方）を A=(1,2) に。数か、スライダーによく使う文字の座標が 2 つか 3 つで、A の定義が無いとき */
+function pointRow(text: string): string {
+  const m = /^\s*([A-Z])((?:_(?:\d+|\(\d+\)))?)\s*(\([^=<>≤≥≠∈;]*\))\s*$/.exec(text)
+  if (!m || OWN_CAPITALS === null || OWN_CAPITALS.includes(m[1]) || !/\d/.test(m[3])) return text
+  if (/[a-zA-Z]/.test(m[3].replace(/sqrt|(?<![a-zA-Z])(?:pi|[abcdhkmpqrs])(?![a-zA-Z(])/g, ''))) return text
+  let [depth, commas] = [0, 0]
+  for (const c of m[3].slice(1, -1)) {
+    if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (c === ',') commas += depth === 0 ? 1 : 9
+    if (depth < 0) return text
+  }
+  return depth === 0 && (commas === 1 || commas === 2) ? `${m[1]}${m[2]}=${m[3]}` : text
+}
+
 /** シートの行で定義した集合（範囲の名前 → 集合の LaTeX。[`sheetSetDefinition`]）。欄を隠した名前の図（∂D の「∫ 積分を描く」）に使う（AB4） */
 let SHEET_SETS: Record<string, string> = {}
 
@@ -12325,7 +12356,7 @@ export function latexToSetText(latex: string): string {
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
     const row = riemannSphere(planar)
-    const text = ring !== null ? residueText(ring) : markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row))))))))))) + mark
+    const text = ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark
     setTextCache.set(latex, text)
     return text
   } catch (e) {

@@ -7225,6 +7225,13 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
     集合は 6 個まで、量化・直積・要素の数を使うなら 4 個まで、べき集合は 3 個まで。集合が 3 個までの等式・包含はベン図も描く
   - 1 つでも定義のある集合があれば、その中身で判定する。$A\subseteq B$・$C=A\cup B$・$x\in A$ だけの行は、今までどおり定義を待つ
   - 全体集合は $A,B\subseteq X$ の行か $\forall A\subseteq X$ で決める。上線 $\overline A$ は補集合と読み、そう知らせる
+- **定義の行が無い名前の、教科書の使い方**（`core/src/textbook/short_rows/called_names.rs`・`web/src/lib/latex.ts` の `pointRow`）: $C(5,2)=10$ は組合せの数、$P(5,2)=20$ は順列の数、
+  $B(2,3)=\frac1{12}$ はベータ関数、整数 2 つの $(12,18)=6$ は最大公約数、点の名前 2 つの $(a,b)=11$ は内積と読み、どう読んだかを式の下に書く。$A(1,2)$・$P(a,0)$ だけの行は、点 $A=(1,2)$ の定義。
+  $A=(a_{ij})_{2\times2},\ a_{ij}=i+j$ と続けて書いた成分の式も使える。その名前に定義・宣言の行があれば、必ずその定義で読む
+  $|S_n|=n!$ は $n$ を決めなくても判定する。宣言した $u,v\in\mathbb R^3$ の $d(u,v)$ は、$d$ の定義が無ければ $|u-v|$
+- **差が $\mathbb Z$・$c\mathbb Z$・$\mathbb Q$ に入る関係**（`core/src/judge/subgroups.rs`）: $a\sim b\iff a-b\in\mathbb Z$ の対称律・推移律など、1 次式の所属どうしの「ならば」を、実数を動く文字のまま決める。
+  結論の 1 次式が前提の整数（有理数）の 1 次結合になるかを調べる
+- **長さの不等式**: $|u+v+w|\le|u|+|v|+|w|$ のような 4 つの長さまでの三角不等式を、どのベクトルでも真と示す。偽なら、全部のベクトルの値を書いた反例を出す
 - **$\mathbb C$・$\mathbb C^n$ の上の積分**（`core/src/textbook/complex_volumes.rs`・`web/src/lib/complexVolume.ts`）: $\int_{\mathbb C}e^{-|z|^2}\,dA=\pi$・$\int_{\mathbb C^2}e^{-|z|^2-|w|^2}\,dV=\pi^2$・$\int_{|z|<1}|z|^2\,dA=\frac\pi2$・
   $\int_{\{(z,w)\in\mathbb C^2\mid|z|^2+|w|^2<1\}}dV=\frac{\pi^2}2$。
   - 測度の書き方 $dA$・$dV$・$dA(z)$・$d^2z$・$dx\,dy$ は、どれも $z=x+iy$ の面積 $dx\,dy$（$d^2z=2\,dx\,dy$ の流儀は採らない）。$dz\wedge d\bar z=-2i\,dx\,dy$ も、範囲が $\mathbb C$ か $|z|<1$ のような円板・円環なら使える（$\int_{|z|<1}dz\wedge d\bar z=-2\pi i$）

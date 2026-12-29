@@ -35,6 +35,7 @@ mod multiples;
 mod near;
 mod sandwich;
 mod simplify;
+mod subgroups;
 mod waves;
 pub(crate) mod whole;
 mod linear_systems;
@@ -440,7 +441,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
             Some((t, shown)) => Answer::Known(t, shown),
-            None => match periodic::decide(f, params).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
+            None => match periodic::decide(f, params).or_else(|| subgroups::decide(f, params)).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
                 Some(t) => Answer::Known(t, Vec::new()),
                 // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
                 None => multiples::decide(f, params)
@@ -898,6 +899,9 @@ impl Search<'_> {
             depth += 1;
             g = body;
         }
+        if let Some(t) = self.points_at_once(f, depth) {
+            return Some(t);
+        }
         for at in 0..depth {
             for pair in [false, true] {
                 if pair && at + 1 >= depth {
@@ -927,6 +931,49 @@ impl Search<'_> {
                         return Some((exists, shown));
                     }
                 }
+            }
+        }
+        None
+    }
+
+    /// 2 つ以上のベクトルを動く ∀ の文に、全部の文字へ一度に小さい点（0・±e₁・e₂）を入れる（反例に全部の文字が出る）。
+    /// 1 つか 2 つに入れて残りを式で調べる道は、長さが 3 つ以上あると決まらない
+    fn points_at_once(&mut self, f: &Formula, depth: usize) -> Option<(bool, Vec<(String, Given)>)> {
+        let mut sizes = Vec::new();
+        let mut g = f;
+        while let Formula::Quant { exists: false, range, body, .. } = g {
+            sizes.push(dims(range.as_deref()));
+            g = body;
+        }
+        if sizes.len() != depth || !(2..=4).contains(&depth) || sizes.iter().all(|d| *d < 2) {
+            return None;
+        }
+        let small = |n: usize| -> Vec<Expr> {
+            let along = |k: usize, v: f64| if n == 1 { Expr::Num(v) } else { Expr::Tuple((0..n).map(|i| Expr::Num(if i == k { v } else { 0.0 })).collect()) };
+            let mut out = vec![along(0, 0.0), along(0, 1.0), along(0, -1.0)];
+            if n > 1 {
+                out.push(along(1, 1.0));
+            }
+            out
+        };
+        let pools: Vec<Vec<Expr>> = sizes.iter().map(|n| small(*n)).collect();
+        for mut code in 0..pools.iter().map(Vec::len).product::<usize>() {
+            let values: Vec<Expr> = pools
+                .iter()
+                .map(|p| {
+                    let v = p[code % p.len()].clone();
+                    code /= p.len();
+                    v
+                })
+                .collect();
+            let (h, _, names) = put(f, 0, &values)?;
+            near::reset();
+            // 数だけになるので、すぐ決まる（決まらない形なら、ほかの道へ）
+            let truth = crate::expand::isolated(|| numbers(&h, self.params)).or_else(|| attempt(&h, self.params, TRY_WORK, &[true])?.truth)?;
+            self.tried += 1;
+            if !truth {
+                near::told();
+                return Some((false, names.into_iter().zip(values.into_iter().map(Given::Exact)).collect()));
             }
         }
         None
