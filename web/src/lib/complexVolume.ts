@@ -2,7 +2,7 @@
 //
 //   \int_{\mathbb C} f\,dA・\int_{\mathbb C^2} f\,dV・\int_{|z|<1} f\,dA(z)・\int_{\mathbb C} f\,d^2z・… dx\,dy
 //       → @cvol(範囲;文字)(f)（面積・体積の積分。core/src/textbook/complex_volumes.rs が実の積分に直す）
-//       dz\wedge d\bar z は −2i\,dx\,dy（ℂ の範囲のときだけ）
+//       dz\wedge d\bar z は −2i\,dx\,dy（ℂ の範囲と |z|<1 のとき。\bar z があれば z は複素数）
 //   \int_{\mathbb T^2} f\,dz\,dw・\int_{|z|=1,|w|=1} …・\oint_{|z|=1}\oint_{|w|=1} f\,dz\,dw（d の順は自由）
 //       → 円ごとの周回積分の入れ子
 
@@ -22,6 +22,22 @@ export interface ComplexVolume {
   letters: Token[][]
   body: Token[]
   /** 読み終わった位置 */
+  end: number
+  /** 形式の係数（−2i など。面積・体積の測度なら空）を掛ける前の中身 */
+  own: Token[]
+  factor: Token[]
+}
+
+/** 複素平面 1 枚の領域の上の積分を、図にするための実の二重積分に直したもの */
+export interface PlaneIntegral {
+  /** ℂ の個数 */
+  power: number
+  /** ℂ の全体か */
+  whole: boolean
+  /** `\iint_{\{(x,y)\mid …\}} f(x+iy)\,dx\,dy`（ℂ が 1 つのときだけ） */
+  real: Token[] | null
+  /** 図の体積に掛ける係数（dz\wedge d\bar z の −2i）。無ければ空 */
+  factor: Token[]
   end: number
 }
 
@@ -189,8 +205,8 @@ export function complexVolumeAt(toks: Token[], start: number, sub: Token[]): Com
       k = m.next - 1
       continue
     }
-    // dz\wedge d\bar z は、ℂ の範囲だけ（ほかの範囲は、微分形式の積分の道）
-    if (m.factor && !inC) return null
+    // dz\wedge d\bar z は、ℂ の範囲と、その文字の |z|<1 だけ（ほかの範囲は、微分形式の積分の道）
+    if (m.factor && !inC && !(discs(sub) && m.letters.every((l) => sub.some((_, j) => l.every((t, i) => sub[j + i] === t))))) return null
     found = { from: k, letters: m.letters, next: m.next, factor: m.factor ?? [] }
     for (;;) {
       let p = skip(toks, found.next)
@@ -213,7 +229,68 @@ export function complexVolumeAt(toks: Token[], start: number, sub: Token[]): Com
     ;[region, body] = [renamed(region, [g], free), renamed(body, [g], free)]
     letters = letters.map((l) => renamed(l, [g], free))
   }
-  return { region, letters, body, end: found.next }
+  return { region, letters, body, end: found.next, own: found.factor.length > 0 ? body.slice(1, body.length - 1 - found.factor.length) : body, factor: found.factor }
+}
+
+/** 括弧にあたる | を、\left| … \right| に（入れ子の無い絶対値だけ） */
+function paired(toks: Token[]): Token[] {
+  const out: Token[] = []
+  let open = false
+  toks.forEach((t, k) => {
+    const bar = t === '|' || t === '\\vert' || t === '\\lvert' || t === '\\rvert'
+    if (!bar || ['\\left', '\\right', '\\middle'].includes(toks[k - 1])) out.push(t)
+    else {
+      out.push(open ? '\\right' : '\\left', '|')
+      open = !open
+    }
+  })
+  return out
+}
+
+/** 集合 {z∈ℂ | 条件} の条件。集合でなければ null */
+function conditionOf(sub: Token[]): { letter: Token[]; cond: Token[] } | null {
+  const from = sub[0] === '\\left' && sub[1] === '\\{' ? 2 : sub[0] === '\\{' ? 1 : 0
+  const at = sub.indexOf('\\in')
+  if (from === 0 || at < 0) return null
+  const bar = sub.findIndex((t, k) => k > at && ['\\mid', '|', ':', '\\vert', '\\colon'].includes(t))
+  const letter = tight(sub.slice(from, at))
+  return bar < 0 || !complexLetter(letter[0]) ? null : { letter, cond: sub.slice(bar + 1, sub.length - from) }
+}
+
+/** \int の後ろ（位置 start。下は sub）が、複素数の領域の面積・体積の積分なら、その領域と、実の二重積分に直した式 */
+export function planeIntegral(toks: Token[], start: number, sub: Token[]): PlaneIntegral | null {
+  const volume = complexVolumeAt(toks, start, sub)
+  if (volume === null) return null
+  const key = (l: Token[]) => tight(l).filter((t) => t !== '{' && t !== '}').join('')
+  const head = tight(volume.region)
+  const whole = head[0] === '\\mathbb' || head[0] === '\\Complex' || head[0] === '\\C'
+  const common = { whole, factor: volume.factor, end: volume.end }
+  const set = conditionOf(volume.region)
+  // ℂⁿ・{(z, w) ∈ ℂ² | …} は、ここでは見ない
+  const field = head.findIndex((t) => t === '\\mathbb' || t === '\\Complex' || t === '\\C')
+  if (whole ? head.includes('^') : field >= 0 && (set === null || head.slice(field, field + 5).includes('^'))) return null
+  if (!whole && set === null) {
+    const own = new Set(head.flatMap((_, k) => (letterAt(head, k) && head[k - 1] !== '_' ? [key(letterAt(head, k)!.letter)] : [])))
+    if (own.size !== 1) return own.size === 0 ? null : { ...common, power: own.size, real: null }
+  }
+  const inside = volume.own.find((t, k) => complexLetter(t) && volume.own[k - 1] !== '_')
+  const letter = set?.letter ?? (whole ? (volume.letters[0] ?? [inside ?? 'z']) : letterAt(head, head.findIndex((t) => complexLetter(t)))!.letter)
+  const point = ['{', '\\left', '(', 'x', '+', 'i', 'y', '\\right', ')', '}']
+  const put = (part: Token[]) => {
+    const out: Token[] = []
+    for (let k = 0; k < part.length; ) {
+      const same = letter.every((t, j) => part[k + j] === t) && (letter.length > 1 || part[k + 1] !== '_')
+      out.push(...(same ? point : [part[k]]))
+      k += same ? letter.length : 1
+    }
+    return out
+  }
+  const cond = whole ? null : put(paired(set?.cond ?? volume.region))
+  // 中身に i が無ければ −2i は掛けずに描く（高さが虚数になってしまう）。i/2 などが付いていれば、掛けて実数にする
+  const imaginary = volume.factor.length > 0 && !volume.own.includes('i')
+  const body = put(paired(imaginary ? volume.own : volume.body))
+  const region = cond === null ? ['\\mathbb', 'R', '^', '2'] : ['\\left', '\\{', '\\left', '(', 'x', ',', 'y', '\\right', ')', '\\mid', ...cond, '\\right', '\\}']
+  return { ...common, factor: imaginary ? volume.factor : [], power: 1, real: ['\\iint', '_', '{', ...region, '}', ...body, '\\,', 'd', 'x', '\\,', 'd', 'y'] }
 }
 
 /** 円の条件 |z|=1 を、文字ごとに（|z|=|w|=1 も）。円の条件でなければ null */

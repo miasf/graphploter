@@ -17,7 +17,7 @@ import { keepsBraces, unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
 import { iteratedTokens } from './iteratedText.ts'
-import { complexVolumeAt, torusAt } from './complexVolume.ts'
+import { complexVolumeAt, planeIntegral, torusAt } from './complexVolume.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
@@ -10384,6 +10384,20 @@ function complexDomain(sub: Token[]): { power: string; whole: boolean } | null {
   return set ? { power: set[1] ?? set[2] ?? '1', whole: false } : null
 }
 
+/** 複素平面・ℂⁿ の領域の上の面積・体積の積分の種類 */
+function complexRegionKind(plane: { power: string; whole: boolean }, ring: string): IntegralKind {
+  const one = plane.power === '1'
+  // 実の次元（ℂⁿ なら 2n）
+  const real = /^\d+$/.test(plane.power) ? String(2 * Number(plane.power)) : `2${plane.power}`
+  const space = one ? '複素平面' : `ℂ^${plane.power}（実 ${real} 次元）`
+  return {
+    kind: one ? '2 重積分（複素平面の領域の上の積分）' : `${real} 重積分（ℂ^${plane.power} の領域の上の積分）`,
+    region: plane.whole ? `${space}の全体` : `不等式で書いた、${space}の領域`,
+    formula: one ? `z = x + iy と置いた ∬ f dx dy（f = 1 なら領域の面積）${ring}` : `変数をそれぞれ z = x + iy と置いた、${real} 個の実変数についての重積分（f = 1 なら領域の ${real} 次元の体積）${ring}`,
+    ...(one ? {} : { undrawn: `図はありません（実 ${real} 次元の範囲は、画面の 3 次元に描けません）` }),
+  }
+}
+
 /** 2 つの複素数の経路の上の ∬ f |dz||dw|・∬ f dz dw（範囲は \\{(z,w)\\mid |z|=1,|w|=2\\} か、括弧の無い条件）の分類。ほかの形なら null */
 function twoPaths(sub: Token[], toks: Token[], from: number, span: { vars: string[] }): IntegralKind | null {
   const arcs = doubleArcs(toks, from)
@@ -10424,6 +10438,9 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
       formula: `${s} = ${c} + iu と置いて ${vertical.up ? '' : '−'}i ∫_{−∞}^{∞} f(${c} + iu) du（実数の区間の上の積分ではない。直線を左右に動かしても、間に f の特異点が無く遠くで f が 0 に近づくなら同じ値）`,
     }
   }
+  // |z|<1 の上の dA(z)・dz∧dz̄ など、複素平面の領域の上の面積分（値の側と同じ読み。complexVolume.ts）
+  const planar = head.sub === null || head.sup !== null ? null : planeIntegral(toks, head.k, regionOrientation(head.sub).sub)
+  if (planar !== null) return complexRegionKind({ power: String(planar.power), whole: planar.whole }, ring)
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
@@ -10478,18 +10495,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   }
   // ℂ・ℂⁿ の領域の上の、面積・体積での積分（dz・dz̄ の線積分は classifyComplex）
   const plane = span.vector || !ds.every((v) => /^(?:A|V|m|x|y|\\mu|\\lambda)$/.test(v)) ? null : complexDomain(sub)
-  if (plane !== null) {
-    const one = plane.power === '1'
-    // 実の次元（ℂⁿ なら 2n）
-    const real = /^\d+$/.test(plane.power) ? String(2 * Number(plane.power)) : `2${plane.power}`
-    const space = one ? '複素平面' : `ℂ^${plane.power}（実 ${real} 次元）`
-    return {
-      kind: one ? '2 重積分（複素平面の領域の上の積分）' : `${real} 重積分（ℂ^${plane.power} の領域の上の積分）`,
-      region: plane.whole ? `${space}の全体` : `集合の書き方で書いた、${space}の領域`,
-      formula: one ? `z = x + iy と置いた ∬ f dx dy（f = 1 なら領域の面積）${ring}` : `変数をそれぞれ z = x + iy と置いた、${real} 個の実変数についての重積分（f = 1 なら領域の ${real} 次元の体積）${ring}`,
-      ...(one ? {} : { undrawn: `図はありません（実 ${real} 次元の範囲は、画面の 3 次元に描けません）` }),
-    }
-  }
+  if (plane !== null) return complexRegionKind(plane, ring)
   const pair = multi === 2 && !span.vector ? twoPaths(sub, toks, head.k, span) : null
   if (pair !== null) return pair
   // 曲線を横切る F · n ds の曲線は、F · dr と同じ平面の曲線
@@ -10672,6 +10678,14 @@ export function integralDisplay(
     const head = limitsAt(toks, i)
     const span = integrandSpan(toks, head.k, multi)
     if (head.sub !== null && head.sup === null && span.vars.length === 1 && !span.vector && letterBox(head.sub, span.vars[0], toks, span.next) !== null) return { error: UNDRAWN_BOX }
+    // 複素平面の領域の上の面積分は、z = x + iy と置いた実の二重積分の図
+    const planar = head.sub === null || head.sup !== null ? null : planeIntegral(toks, head.k, head.sub)
+    if (planar !== null && planar.power > 1) return { error: `図はありません（実 ${2 * planar.power} 次元の範囲は、画面の 3 次元に描けません）` }
+    if (planar?.real) {
+      const view = integralView(tokenize(joinToks([...toks.slice(0, i), ...planar.real, ...toks.slice(planar.end)])), i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate, { at, xRange, drawn: false }, valueKind)
+      const times = planar.factor.length > 0 ? `。値は、この体積の ${plainText(planar.factor).replace(/[()\s]/g, '')} 倍（形式を dx dy に直した係数）` : ''
+      return { ...view, note: `z = x + iy と置いた図（高さを描くのは、f の値が実数の所だけ）。${view.note}${times}`, target: { index, count, label } }
+    }
     if (classifyComplex(head, span, REGIONS, multi)) {
       // 複素積分（文書 6 の Z4）: 経路・特異点・途中までの値は、行の計算の結果（MeshResult::contour）から画面が描く。
       // 図の行そのものは、被積分関数の下敷き z = f(x + iy)（偏角の色。2D 表示）

@@ -185,6 +185,10 @@ for (const [latex, want] of [
   [R`\int_0^2|dx|`, '@int(x,0,2)(1)'],
   [R`\int_2^0x|dx|`, '@int(x,0,2)(x)'],
   [R`\oint_{|z|=1}|dz|`, '@intset((z),abs(z)=1;{absd_z})(1)'],
+  [R`\int_{|z|<1}dz\wedge d\bar z`, '@cvol(abs(z)<1;z)((1)(-2i))'],
+  [R`\int_{|w|\le2}\frac{i}{2}dw\wedge d\overline{w}`, '@cvol(abs(w)<=2;w)((((i)/(2)))(-2i))'],
+  // 範囲の文字と違う文字の形式は、今までの読み
+  [R`\int_{|z|<1}dw\wedge d\bar w`, '@intset((x,y),abs(z)<1;{form})(dw∧dconj(w))'],
   // 平面の積分は、そのまま
   [R`\int_{\{(x,y)\mid x^2+y^2<1\}}dA`, '@intset((x,y),x^(2)+y^(2)<1;{d_A})(1)'],
 ]) {

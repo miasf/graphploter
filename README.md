@@ -521,7 +521,7 @@
       （$x^2+n^2\le5$ は線分 5 本。x・y・z は自分の軸、ほかの文字は空いた軸）。有理数 $\mathbb Q$ の文字を使う行は、絵では実数と見分けられないので、理由を書いて描かない。
       座標だけの組 $(x,y)\in\mathbb Z^2$ は、今までどおり格子点の図で、ほかの行の読みを変えない
   - **複素数の関係式の射影と、射影の 1 点の上の解**（`core/src/complex_shadow.rs`。画面は等式のすぐ下の［射影］。口は `view_ask('complexshadow', …)`）:
-    $Z=p+iq\in\mathbb C^n$ と置き、実の切り口 $R(p)$・実部の影 $\{p\mid\exists q\ R(p+iq)\}$・虚部の影 $\{q\mid\exists p\ R(p+iq)\}$・決めた $p$ の上の $\{q\mid R(p+iq)\}$ を、別のものとして答える
+    $Z=p+iq\in\mathbb C^n$ と置き、実の切り口 $R(p)$・実部への射影 $\{p\mid\exists q\ R(p+iq)\}$・虚部への射影 $\{q\mid\exists p\ R(p+iq)\}$・決めた $p$ の上の $\{q\mid R(p+iq)\}$ を、別のものとして答える
     - $x^2+y^2=4$ の切り口は半径 2 の円、実部の影は $x^2+y^2\ge4$（外側の全体）。$(3,0)$ の上は $(0,\pm\sqrt5)$ の 2 点、円の上は 1 点、中は空。
       $2x^2+2y^2+2z^2=1$ の外の点の上は、$p$ に垂直な半径 $\sqrt{\lVert p\rVert^2-\frac12}$ の円。$x^2=3$（$\mathbb C^1$）の影は 2 点だけ
     - $\lvert x\rvert^2+\lvert y\rvert^2=4$ は切り口が同じ円でも影は円板、$x^2+y^2=-1$ は切り口が空でも影は全体。$xy=1$ の影は $0<p_1p_2\le1$ と原点
@@ -7221,7 +7221,8 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   8 の字 $(x^2+y^2)^2=x^2-y^2$・極座標の $r=1+\cos\theta$（$\theta$ を 1 周進めて同じになる式だけ）も正しい。折れ線 $\int_{(0,0)\to(1,0)\to(1,1)}y\,dx+x\,dy$ も書ける。$\lvert z\rvert=1$ の上の $dz$ は、今までどおり複素積分
 - **$\mathbb C$・$\mathbb C^n$ の上の積分**（`core/src/textbook/complex_volumes.rs`・`web/src/lib/complexVolume.ts`）: $\int_{\mathbb C}e^{-|z|^2}\,dA=\pi$・$\int_{\mathbb C^2}e^{-|z|^2-|w|^2}\,dV=\pi^2$・$\int_{|z|<1}|z|^2\,dA=\frac\pi2$・
   $\int_{\{(z,w)\in\mathbb C^2\mid|z|^2+|w|^2<1\}}dV=\frac{\pi^2}2$。
-  - 測度の書き方 $dA$・$dV$・$dA(z)$・$d^2z$・$dx\,dy$ は、どれも $z=x+iy$ の面積 $dx\,dy$（$d^2z=2\,dx\,dy$ の流儀は採らない）。$dz\wedge d\bar z=-2i\,dx\,dy$ も、範囲を $\mathbb C$ と書けば使える
+  - 測度の書き方 $dA$・$dV$・$dA(z)$・$d^2z$・$dx\,dy$ は、どれも $z=x+iy$ の面積 $dx\,dy$（$d^2z=2\,dx\,dy$ の流儀は採らない）。$dz\wedge d\bar z=-2i\,dx\,dy$ も、範囲が $\mathbb C$ か $|z|<1$ のような円板・円環なら使える（$\int_{|z|<1}dz\wedge d\bar z=-2\pi i$）
+  - 複素平面 1 枚の領域なら、［積分を描く］で、$z=x+iy$ と置いた実の二重積分の立体を描く。高さがあるのは $f$ の値が実数の所だけ
   - $z=re^{i\theta}$ と置いて実の積分に直す。偏角の回転で打ち消し合う項（$z\,e^{-|z|^2}$ など）は、絶対収束を確かめてから 0 にする。絶対収束しなければ「値が決まりません」と断る（主値は取らない）
   - 範囲は $\mathbb C^n$・$|z-c|<R$・$a<|z|<b$・$|z|<1,|w|<1$（積）・$\mathbb C^n$ の球・集合の行の名前・半平面と長方形。中身は $z,\bar z,|z|$ の多項式・有理式・$|z|^2$ の関数と、$f(z)$・$f'(z)$
   - $n$ を決めていない $\mathbb C^n$ の等式は $n=1,2,3$ で調べ、ほかの $n$ は確かめていないと書く。$e^{zw}$ のように 2 つの文字が指数の中で掛け合わさる 4 次元の積分は、まだ断る
