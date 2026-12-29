@@ -78,6 +78,14 @@ fn answers_follow_the_sliders() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// 輪郭の線分は、起動ごとに種の変わるハッシュの表の順に出てくる（`examples/mesh_bits.rs` の `any_order`）。NaN で区切った線分を並べ直す
+fn any_order(line: &[f32]) -> Vec<f32> {
+    let bits: Vec<[u32; 3]> = line.chunks_exact(3).map(|p| [p[0], p[1], p[2]].map(f32::to_bits)).collect();
+    let mut pieces: Vec<&[[u32; 3]]> = bits.split(|p| f32::from_bits(p[0]).is_nan()).collect();
+    pieces.sort_unstable();
+    pieces.iter().flat_map(|p| p.iter().flatten().map(|b| f32::from_bits(*b)).chain([f32::NAN])).collect()
+}
+
 /// 図の頂点と線のビット
 fn picture(defs: &str, row: &str, dims: usize, turned: f64, a: f64) -> Vec<u32> {
     mesh::set_fixed_timing(true);
@@ -95,7 +103,7 @@ fn picture(defs: &str, row: &str, dims: usize, turned: f64, a: f64) -> Vec<u32> 
     )
     .ok()
     .expect("描けない");
-    let lines = [out.take_outline(), out.take_extra(), out.take_scene_data()];
+    let lines = [any_order(&out.take_outline()), out.take_extra(), out.take_scene_data()];
     out.positions().iter().chain(lines.iter().flatten()).map(|v| v.to_bits()).chain(out.indices()).collect()
 }
 

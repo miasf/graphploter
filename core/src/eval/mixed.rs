@@ -346,14 +346,16 @@ mod tests {
     #[test]
     fn split_points_have_the_same_bits() {
         let n = 24 * CHUNK + 40;
-        let (xs, ys) = (column(1, n), column(77, n));
+        let (mut xs, ys) = (column(1, n), column(77, n));
+        // どの CHUNK にも、数でない点が必ず 1 つはある
+        xs.iter_mut().step_by(CHUNK).for_each(|x| *x = f64::NAN);
         let mut used = 0;
         for src in ROWS {
             for strict in [true, false] {
                 let p = super::super::with_real_strict(strict, || Program::compile(&parse(src).unwrap(), &["x", "y"]).unwrap());
                 assert!(p.code.same_bits, "{src}");
                 assert_eq!(p.code.strict, strict, "{src}");
-                // どの CHUNK も、分けたか、全部を複素数で計算したかのどちらか（全部が実数で済む CHUNK は、ほかのテストで見る）
+                // どの CHUNK も、分けたか、全部を複素数で計算したかのどちらか
                 let mut regs = vec![0.0; p.code.ops.len() * CHUNK];
                 for (i, op) in p.code.ops.iter().enumerate() {
                     if let Op::Const(c) = op {

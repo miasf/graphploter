@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn finite_check_with_the_values() {
         let calm: Vec<f64> = (0..300).map(|k| k as f64 * 0.7 - 90.0).collect();
-        for n in [0, 1, 7, 8, 9, 64, 255, 256, 300] {
+        for n in [0usize, 1, 7, 8, 9, 64, 255, 256, 300] {
             for bad in [None, Some(0), Some(n / 2), Some(n.saturating_sub(1))] {
                 for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
                     let mut a = calm[..n].to_vec();
