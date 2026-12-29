@@ -388,14 +388,14 @@ fn paths_of_a_composition() {
     assert!(s.kind.contains("関係の合成 R ∘ S（2 行 2 列、真ん中 2 個）"), "{}", s.kind);
     let f = s.frames.as_ref().expect("コマが無い");
     assert_eq!((f.times.len(), f.at), (4, 0));
-    assert!(f.texts[0].contains("k = 1 は 0.4 と 0.6 で 0.4") && f.texts[0].contains("いちばん大きいのは 0.5（k = 2）"), "{}", f.texts[0]);
-    assert!(f.texts[2].contains("いちばん大きいのは 0.6（k = 1）"), "{}", f.texts[2]);
+    assert!(f.texts[0].contains("k = 1 は 0.4 と 0.6 で 0.4") && f.texts[0].contains("最も大きいのは 0.5（k = 2）"), "{}", f.texts[0]);
+    assert!(f.texts[2].contains("最も大きいのは 0.6（k = 1）"), "{}", f.texts[2]);
     // 右下のマスをたたく（表の左上は (3, −3)）
     let s = scene(&format!("{R} ; {S} ; !rcX=4.5 ; !rcY=-4.5 ; Q=R∘_(max , min)S"));
     assert_eq!(s.frames.unwrap().at, 3);
     // 同じ値の道は全部
     let s = scene(" ⟦0.5,0.5⟧∘_(max , min) ⟦0.9;0.7⟧");
-    assert!(s.notes.iter().any(|n| n.contains("いちばん大きいのは 0.5（k = 1, 2）")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("最も大きいのは 0.5（k = 1, 2）")), "{:?}", s.notes);
 }
 
 // ---------------------------------------------------------------------------

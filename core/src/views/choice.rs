@@ -121,7 +121,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let spec = read(line)?;
-    if known.params.contains_key(&spec.name) {
+    if known.params.contains_key(&spec.name) || spec.index.is_none() && crate::matrix_letters::scalars::loose(&spec.name) {
         return None;
     }
     let mut c = Claim::new(LABEL, line, &[&spec.name]);
@@ -170,6 +170,14 @@ pub(crate) fn mentioned(e: &Expr) -> bool {
         None
     });
     found.get()
+}
+
+/// 描いた行が使った、番号の無い選んだ元の注（真偽が、選んだ値での答えであること）
+pub(crate) fn told() -> Option<String> {
+    let used = crate::expand::used();
+    let defs = crate::expand::current_defs();
+    let names: Vec<String> = defs.views.iter().filter(|c| is_choice(c) && spec_of(c).is_some_and(|s| s.index.is_none()) && used.iter().any(|u| u == c.name())).map(|c| shown_name(c.name())).collect();
+    (!names.is_empty()).then(|| format!("{} は、選んだ元の今の値で調べました", names.join("・")))
 }
 
 /// 選んだ元の行か

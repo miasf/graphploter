@@ -243,7 +243,7 @@ fn each_assumption_can_fail() {
     let good = ("Z_(n)=2^(-n)T^(⊗n)", "G_(n)=2^(n)Y^(⊗n)", "L_(n)=Y^(⊗n)-2^(n)Y^(⊗n)-2^(-n)T^(⊗n)");
     // 等式・割り切れ・分母・線は真。残り L は大きい
     let (k, n) = split(3, good.0, good.1, good.2);
-    assert!(n[0].starts_with("真: 等式") && n[1].contains("q_n = 3") && n[2].contains("b_n = 3") && n[3].starts_with("偽") && n[4].starts_with("真"), "{n:?}");
+    assert!(n[0].starts_with("真: 等式") && n[1].contains("最大値 = 3") && n[2].contains("b_n = 3") && n[3].starts_with("偽") && n[4].starts_with("真"), "{n:?}");
     assert!(k.contains("L_n が小さくない"), "{k}");
     // 等式を壊す
     let (k, n) = split(3, good.0, good.1, "L_(n)=2^(-n)Y^(⊗n)");
@@ -265,13 +265,13 @@ fn each_assumption_can_fail() {
 #[test]
 fn large_powers() {
     let (k, n) = split(40, "Z_(n)=Y^(⊗n)-2^(n)Y^(⊗n)-2^(-n)Y^(⊗n)", "G_(n)=2^(n)Y^(⊗n)", "L_(n)=((Y^(⊗n))/(2^(n)))");
-    assert!(n[0].starts_with("真") && n[1].contains("q_n = 40") && n[2].contains("b_n = 40") && n[3].starts_with("真"), "{n:?}");
+    assert!(n[0].starts_with("真") && n[1].contains("最大値 = 40") && n[2].contains("b_n = 40") && n[3].starts_with("真"), "{n:?}");
     assert!(k.contains("線だけで書けていない"), "{k}");
     // (Y + 2T)^{⊗n} − Y^{⊗n} の成分は偶数で、4 では割り切れない
     let more = "H=e_1⊗e_1⊗e_1+3e_2⊗e_2⊗e_2";
     let (s, i) = sheet(&format!("{TRIANGLE} ; $n=40"), &[Y, more, "{twoerrors} (Y^(⊗n),Y^(⊗n)-H^(⊗n),H^(⊗n)-Y^(⊗n),0)"]);
     let n = s.scene(i).notes;
-    assert!(n[0].starts_with("偽") && n[1].contains("q_n = 1）"), "{n:?}");
+    assert!(n[0].starts_with("偽") && n[1].contains("q_n の最大値 = 1）"), "{n:?}");
     let (s, i) = sheet(&format!("{TRIANGLE} ; $n=40"), &[Y, more, "{twoerrors} (Y^(⊗n),2Y^(⊗n)-H^(⊗n),H^(⊗n)-Y^(⊗n),0)"]);
     assert!(s.scene(i).notes[0].starts_with("真"));
 }

@@ -348,7 +348,7 @@ fn open_set_laws_are_only_refuted() {
     }
     for f in ["x⇒¬¬x", "x∧(y∨z)=(x∧y)∨(x∧z)", "¬¬¬x=¬x", "¬(x∨y)=¬x∧¬y"] {
         let k = kind(&format!("{OPEN} ; K⊨{f}"));
-        assert!(k.contains("決められません") && k.contains("全部ではない") && !k.contains("（真）"), "{f}: {k}");
+        assert!(k.contains("決められません") && k.contains("すべてを調べたのではない") && !k.contains("（真）"), "{f}: {k}");
     }
     let s = scene(OPEN, &[]);
     noted(&s, "× 補元");

@@ -709,7 +709,8 @@ function normalizeStyles(toks: Token[]): Token[] {
 /**
  * 集合の書き方の `\bm{x} \in \mathbb{R}^3`（文書 21 の RD3）: 行に「太字の文字 ∈ ℝ^n」（n = 2, 3。太字は \boldsymbol・\bm・\mathbf・\vec）があれば、
  * その太字の文字を全部、座標の組 (x, y, z)（n = 2 なら (x, y)）に、太字の 0 を同じ大きさの 0 の組にする（`\|\bm{x}\|` はそのノルム）。
- * 無ければ何も変えない（太字の文字はベクトルの名前 {vec_x}）
+ * 無ければ何も変えない（太字の文字はベクトルの名前 {vec_x}）。行の全体がベクトルの宣言 `\vec{u}, \vec{v} \in \mathbb{R}^3` なら、名前のまま渡す
+ * （ほかの行の \vec{u} と同じベクトル。計算エンジンの matrix_letters/vectors.rs）
  */
 function boldCoordinates(toks: Token[]): Token[] {
   const BOLD = new Set(['\\boldsymbol', '\\mathbf', '\\vec'])
@@ -719,6 +720,17 @@ function boldCoordinates(toks: Token[]): Token[] {
     if (toks[k + 1] === '{' && toks[k + 3] === '}' && /^[A-Za-z0-9]$/.test(toks[k + 2] ?? '')) return { c: toks[k + 2], next: k + 4 }
     if (/^[A-Za-z0-9]$/.test(toks[k + 1] ?? '')) return { c: toks[k + 1], next: k + 2 }
     return null
+  }
+  // 宣言だけの行
+  for (let k = 0; ; ) {
+    const b = bold(k)
+    if (!b || !/^[A-Za-z]$/.test(b.c)) break
+    k = b.next
+    if (toks[k] === '\\in') {
+      while (k < toks.length && toks[k] !== ',') k += 1
+      if (k >= toks.length) return toks
+    } else if (toks[k] !== ',') break
+    k += 1
   }
   let letter = ''
   let n = 0

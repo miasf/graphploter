@@ -223,6 +223,7 @@ check('RD3 \\bm{x}^*（#472）', text(raw`\bm{x}^* = (A^\top A)^{-1} A^\top \bm{
 check('RD3 閉球（#69）', text(raw`\overline{B}_2(\bm{0}) = \left\{ \bm{x} \in \mathbb{R}^3 \;\middle|\; \|\bm{x}\| \le 2 \right\}`), '{bar_B2}=⦃(x,y,z)∣((x,y,z)∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(@norm((x,y,z))<=2)⦄')
 check('RD3 \\mathbb{R}^2 の座標の組', text(raw`\{ \bm{x} \in \mathbb{R}^2 \mid \|\bm{x}\| \le 2 \}`), '⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@norm((x,y))<=2)⦄')
 check('RD3 \\mathbf{x} \\in \\mathbb R^{3}', text(raw`\{\mathbf{x} \in \mathbb R^{3} \mid \|\mathbf{x}-\mathbf{0}\| < 1\}`), '⦃(x,y,z)∣((x,y,z)∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(@norm((x,y,z)-(0,0,0))<1)⦄')
+check('ベクトルの宣言だけの行は、名前のまま', text(raw`\vec{u}, \vec{v} \in \mathbb{R}^2`), '{vec_u},{vec_v}∈[-∞,∞]×[-∞,∞]')
 check('RD3 \\in \\mathbb{R}^n が無ければベクトルの名前', text(raw`\|\bm{x}\| = 1`), '@norm({vec_x})=1')
 // ギリシャ文字 + 数字は {omega}_0（計算エンジンの字句が名前 omega0 にする。#474）。\zeta は括弧が続かなければ変数
 check('RD3 \\omega_0（#474）', text(raw`y'' + 2\zeta \omega_0 y' + \omega_0^2 y = 0`), "y''+2{zeta}{omega}_0y'+{omega}_0^(2)y=0")

@@ -17,7 +17,7 @@ export const GROUP: SampleGroup = {
       items: [{ latex: String.raw`\sum m(0,1,2,5,8,9,10)` }],
     },
     {
-      label: '合意の定理（AB + ĀC と冗長な項 BC）',
+      label: 'コンセンサスの定理（AB + ĀC と冗長な項 BC）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [

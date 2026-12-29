@@ -1401,9 +1401,21 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 判定の中で一覧を読み直すと忘れるので、先に取っておく
+    let sizes = crate::matrix_letters::sizes(source);
     // 1 行に並べた定義 a=(1,2), b=(3,4)。画面が自分の行も定義に入れたときのほかは、今までの読みで読めない行だけ
     let read = if crate::many_definitions::itself(source, params) { Err(String::new()) } else { compile_named(source, params, space) };
     let read = read.or_else(|e| crate::many_definitions::plot(source, params, space, &compile_named).unwrap_or(Err(e)));
+    // 数の宣言 a,b∈ℝ の下の文: 値の決まっていない文字のままで決まらなければ、∀ の文で（matrix_letters/scalars.rs）
+    let open = || crate::expand::kind_label().is_some_and(|k| k.contains("決められません") || k.contains("組の値では成り立つ"));
+    let read = match crate::matrix_letters::scalars::asked(source).filter(|_| read.is_err() || open()) {
+        Some(all) if crate::expand::isolated(|| compile_named(&all, params, space).is_ok() && crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立"))) => {
+            crate::expand::clear_kind();
+            crate::expand::clear_notes();
+            compile_named(&all, params, space)
+        }
+        _ => read,
+    };
     let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
     crate::generic::atoms::checked()?;
@@ -1413,6 +1425,21 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     }
     if let Plot::ComplexPlane { label, .. } = &mut plot {
         *label = crate::generic::atoms::text(std::mem::take(label));
+    }
+    // 数だけの d(1): 外微分か、約数の個数か
+    let label = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
+    if let Some(n) = crate::forms::read::constant_note(source, label.contains("微分形式") || label.contains("係数の差"), params) {
+        crate::expand::add_note(n);
+    }
+    // 区間などから選んだ元を使った真偽は、選んだ値での答え
+    if crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立") && !k.contains("どの ")) {
+        if let Some(n) = crate::views::choice::told() {
+            crate::expand::add_note(&n);
+        }
+    }
+    // ℝ^n のベクトルの文を、小さい n で調べた行（matrix_letters/vectors.rs）
+    if let Some(k) = sizes.and_then(|z| crate::matrix_letters::limited(&z, &crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()))) {
+        crate::expand::set_kind(k);
     }
     Ok(plot)
 }
@@ -1558,7 +1585,7 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         None => {}
     }
     // y 以外の名前の未知関数 −u''=1, u(0)=0, u(1)=0 と、(pu')' の形（文書 36 の RG2）は、y の行に直してから読む
-    if let Some(o) = crate::ode::prepared(source, params) {
+    if let Some(o) = crate::ode::prepared(source, params).filter(|o| o.name == "y" || !crate::forms::read::differential_of(source, &o.name)) {
         let named = |s: String| if o.name == "y" { s } else { s.replace('y', &crate::expand::screen_name(&o.name)) };
         let mut plot = compile_row(&o.text, params, space).map_err(named)?;
         crate::forms::note_names(source, &crate::expand::current_defs().views.lines(), params);

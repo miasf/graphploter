@@ -481,3 +481,31 @@ fn sliders_do_not_rebuild_the_shader() {
         }
     }
 }
+
+/// 決めていない $f$ の $df=f'(x)\,dx$。前は $f'$ があるだけで微分方程式と読み、「偽」と答えていた
+#[test]
+fn the_differential_of_an_unknown_function() {
+    decided(&[
+        (&["d(f(x))=f'(x)dx"], true),
+        (&["df=f'(x) dx"], true),
+        (&["df=f(x) dx+f'(x) dx-f(x) dx"], true),
+        (&["d(g(t))=g'(t)dt"], true),
+        (&["d(f'(x))=f''(x)dx"], true),
+        (&["d(f(x)^(2))=2f(x)f'(x)dx"], true),
+        (&["f(x)= sin x", "d(f(x))=f'(x)dx"], true),
+    ]);
+    for wrong in ["d(f(x))=f(x)dx", "d(g(t))=2g'(t)dt", "d(f(x)^(2))=f(x)f'(x)dx"] {
+        assert!(kind(&[wrong]).starts_with("一般には成り立たない。反例"), "{wrong}: {}", kind(&[wrong]));
+    }
+    // 微分方程式は、そのまま
+    assert!(!kind(&["f'(x)=f(x)"]).contains("微分形式"));
+}
+
+/// 数だけの d(1): dx のある一覧では外微分、無ければ約数の個数。どちらで読んだかを書く
+#[test]
+fn d_of_a_number_says_which_reading() {
+    decided(&[(&["w=x dx", "d(1)=1"], false), (&["w=x dx", "d(1)=0"], true)]);
+    let k = kind(&["d(6)=4"]);
+    assert!(k.starts_with(TRUE) && k.contains("約数の個数と読みました"), "{k}");
+    assert!(kind(&["d(6)=0"]).contains("外微分と読みました"));
+}

@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '弱い排中律 ¬p ∨ ¬¬p（クリプキモデル）',
+      label: '弱排中律 ¬p ∨ ¬¬p（クリプキモデル）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2.4, 2.4, -1.4, 1.6] },

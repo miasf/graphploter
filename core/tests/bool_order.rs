@@ -110,7 +110,7 @@ fn hasse_diagrams_of_divisors() {
         // 線 1 本 = 2 つの端と切れ目
         assert_eq!(s.lines[0].len(), 3 * lines);
         assert_eq!((s.labels.len(), dots(&s, Role::Closed), dots(&s, Role::Open)), (elements, elements, 0));
-        noted(&s, "分配法則は成り立ちます");
+        noted(&s, "分配の法則は成り立ちます");
         noted(&s, "モジュラーの法則は成り立ちます");
     }
     noted(&scene(&format!("{D12} ; {{hasse}} (K)"), &[]), "補元の無い元: 2, 6");

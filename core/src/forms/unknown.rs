@@ -70,9 +70,11 @@ impl Book<'_> {
                 }
                 let one = v.chars().count() == 1;
                 let usual = one && (v.starts_with(|c: char| c.is_uppercase()) || matches!(v, "f" | "g" | "h")) || matches!(v, "phi" | "psi");
-                if t.tok(k + 1) == Some(&Tok::LParen) {
-                    let Some(end) = t.close(k + 1) else { continue };
-                    let args: Option<Vec<Coord>> = t.split(k + 2, end, &Tok::Comma).into_iter().map(|(a, b)| self.coord(t.var(a).filter(|_| b == a + 1)?)).collect();
+                // f(x)・f'(x)
+                let open = (k + 1..t.toks.len()).find(|j| t.tok(*j) != Some(&Tok::Prime)).unwrap_or(k + 1);
+                if t.tok(open) == Some(&Tok::LParen) {
+                    let Some(end) = t.close(open) else { continue };
+                    let args: Option<Vec<Coord>> = t.split(open + 1, end, &Tok::Comma).into_iter().map(|(a, b)| self.coord(t.var(a).filter(|_| b == a + 1)?)).collect();
                     if let Some(args) = args.filter(|a| one && (usual || a.len() > 1)) {
                         self.unknown.borrow_mut().entry(v.to_string()).or_insert(args);
                     }
@@ -129,6 +131,11 @@ impl Book<'_> {
                     end = close + 1;
                 }
                 let args = self.unknown.borrow()[name].clone();
+                // 1 変数の導関数 f'(x)・f''(x)
+                while let (Some(Tok::Prime), [x]) = (t.tok(end), args.as_slice()) {
+                    by.push(x.clone());
+                    end += 1;
+                }
                 if t.tok(end) == Some(&Tok::LParen) && end < n {
                     let close = t.close(end).ok_or("括弧が閉じていません")?;
                     let given: Vec<Option<Coord>> = t.split(end + 1, close, &Tok::Comma).into_iter().map(|(a, b)| self.coord(t.var(a).filter(|_| b == a + 1)?)).collect();

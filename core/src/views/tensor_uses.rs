@@ -244,7 +244,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
     }
     // 行列として使う u⊗v
     let heads = |f: &dyn Fn(&str, &str) -> bool| -> Vec<String> { lines.iter().chain(&own).filter_map(|l| crate::generic::left_name(l).filter(|n| f(l, n))).collect() };
-    let of = dyads::Names { vectors: heads(&names::tuple), matrices: heads(&|l, n| l.trim_start_matches(n).starts_with("=⟦")) };
+    let mut of = dyads::Names { vectors: heads(&names::tuple), matrices: heads(&|l, n| l.trim_start_matches(n).starts_with("=⟦")) };
+    of.vectors.extend(own.iter().flat_map(|l| dyads::bound(l)));
     if let Some((all, rest)) = dyads::open(&lines, &own, &of) {
         (lines, own) = (all, rest);
         hit = true;

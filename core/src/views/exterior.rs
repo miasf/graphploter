@@ -300,7 +300,7 @@ fn words(u: [f64; 2], v: [f64; 2], value: f64) -> Vec<String> {
         format!("e₂∧e₁ = −e₁∧e₂（裏返る）: {}", sum(&[("e₁∧e₂", up), ("e₁∧e₂", -down)])),
         format!("まとめる: ({} − {}) e₁∧e₂", number(up), if down < 0.0 { format!("({})", number(down)) } else { number(down) }),
         match (value * 1e4).round() {
-            x if x == 0.0 => "0（1 次従属なので 0）".into(),
+            x if x == 0.0 => "0（1 次従属）".into(),
             x if x > 0.0 => format!("{}（もとの正方形の {} 倍、向きは同じ）", sum(&[("e₁∧e₂", value)]), number(value)),
             _ => format!("{}（もとの正方形の {} 倍、向きは逆）", sum(&[("e₁∧e₂", value)]), number(-value)),
         },

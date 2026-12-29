@@ -145,7 +145,7 @@
       {#if report.hazardFree}
         {@const hf = report.hazardFree}
         <p>
-          ハザードの無い積和形（合意項を足したもの）: <span class="math">{@html markup(circuit ? hf[1] : hf[0])}</span>
+          ハザードの無い積和形（コンセンサス項を足したもの）: <span class="math">{@html markup(circuit ? hf[1] : hf[0])}</span>
           {#if onAddRow}<button type="button" class="small" onclick={() => onAddRow?.(circuit ? hf[1] : hf[0], { boolean: circuit })}>行に追加</button>{/if}
         </p>
       {/if}

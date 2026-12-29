@@ -98,7 +98,7 @@ fn undecided_terms_only_tell_what_was_checked() {
     says(&s, "@supof(⦃((m)/(n))∣m,n∈ℕ⦄)", &["上に有界でない"], &["決められません"]);
     says(&s, "@supof(⦃n sin (((n pi)/(2)))∣n∈ℕ⦄)", &["上に有界でない"], &["決められません"]);
     for row in ["@supof(⦃ sin (n^(2))∣n∈ℕ⦄)", "@supof(⦃ sin n+ sin ( sqrt(2)n)∣n∈ℕ⦄)"] {
-        says(&s, row, &["決められません", "n = 1〜4096 の 4096 個を調べた中では、いちばん大きいのは"], &["sup S =", "sup S ≈", "max S ="]);
+        says(&s, row, &["決められません", "n = 1〜4096 の 4096 個を調べた中では、最も大きいのは"], &["sup S =", "sup S ≈", "max S ="]);
     }
 }
 

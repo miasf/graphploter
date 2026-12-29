@@ -364,7 +364,7 @@ fn definitions_by_components() {
     holds(&format!("{GHZ}{abc}{all}T_(ijk)=@sum(r,1,2) A_(ir)B_(jr)C_(kr)"));
     fails(&format!("{W}{abc}{all}T_(ijk)=@sum(r,1,2) A_(ir)B_(jr)C_(kr)"));
     // 範囲が軸の一部だけなら、階数では決めない
-    refuses(&format!("{W}{}@forall(i∈⦃1⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) T_(ijk)=a_(i)b_(j)c_(k)", some(&["a", "b", "c"], PLANE)), "全部ではない");
+    refuses(&format!("{W}{}@forall(i∈⦃1⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) T_(ijk)=a_(i)b_(j)c_(k)", some(&["a", "b", "c"], PLANE)), "すべてではない");
     // 対称の定義
     holds(&format!("{}{all}T_(ijk)=T_(jik)", t("i+j+k")));
     fails(&format!("{}{all}T_(ijk)=T_(jik)", t("i+2j+k")));

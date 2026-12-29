@@ -477,7 +477,7 @@ fn basin_in_plot() {
     let src = "x'=y, y'=-sin(x)-0.5y";
     let (kind, info, labels, marks) = plot_basin(src, true, "", 0);
     eprintln!("{kind}\n{info:?}\n{labels}\n{marks:?}");
-    assert!(kind.starts_with("吸引域（7 つの収束先:  (0, 0)・"), "{kind}");
+    assert!(kind.starts_with("吸引域（7 つの収束先: (0, 0)・"), "{kind}");
     assert!(kind.contains("T = 30）と常微分方程式"), "{kind}");
     // 画面 800 × 600 の半分の中に、表示範囲の比 20 : 12 で: 400 × 240
     assert_eq!(info, vec![0.0, 400.0, 240.0, -10.0, 10.0, -6.0, 6.0, 2.0]);
@@ -491,7 +491,7 @@ fn basin_in_plot() {
     assert!(info.is_empty() && kind.contains("吸引域は 2D 表示で描きます"), "{kind} {info:?}");
     // 行き先のリスト
     let (kind, _, labels, _) = plot_basin(src, true, "(0, 0), (2pi, 0)", 0);
-    assert!(kind.starts_with("吸引域（2 つの収束先:  (0, 0)・(2π, 0) の近く・どこにも着かない"), "{kind}");
+    assert!(kind.starts_with("吸引域（2 つの収束先: (0, 0)・(2π, 0) の近く・どこにも着かない"), "{kind}");
     assert!(labels.starts_with("(0, 0) の近く"), "{labels}");
     let (kind, info, _, _) = plot_basin(src, true, "(0, 0", 0);
     assert!(info.is_empty() && kind.contains("点を並べて書いてください"), "{kind}");
@@ -1398,6 +1398,8 @@ fn picture_print(m: &mut graph_core::MeshResult) -> u64 {
     // 線形の系の種類の文（文書 18 の PP6。説明の後ろに足すだけ）は、指紋に入れない（絵と前からの説明がビットまで同じかを見る）
     let kind = m.kind();
     let kind = kind.split(" · 原点: ").next().unwrap_or("").split(" · 平衡点: ").next().unwrap_or("");
+    // 指紋は、用語を直す前の文で取ってある
+    let kind = kind.replace("収束先", "行き先").replace("円板状の点の集まり", "点のかたまり").replace("値が最大の点と最小の点", "いちばん大きい所と小さい所");
     fnv(&mut h, kind.as_bytes());
     fnv(&mut h, &[m.uses_vertical() as u8]);
     h
@@ -1854,7 +1856,7 @@ fn basin_zoom_keeps_destinations_and_colors() {
 #[test]
 fn basin_far_from_the_home_box_is_not_painted() {
     // ファン・デル・ポール・二重井戸を 10 倍に縮小した画面: 設定の箱の 4 倍より外の画素は流さずに塗らない（NaN）。中は最初の画面と同じ行き先だけ
-    // （前は「8 つの収束先:  (0, 0)・(±7.48, 0)・…・ほか 27 つは薄い灰・打ち切り 6,556 画素」で、1 段 12.7 秒）
+    // （前は「8 つの収束先: (0, 0)・(±7.48, 0)・…・ほか 27 つは薄い灰・打ち切り 6,556 画素」で、1 段 12.7 秒）
     type Case = (&'static [&'static str], [f64; 4], f64);
     for (srcs, home, time) in [(&["y", "(1 - x^2) y - x"][..], [-4.0, 4.0, -4.0, 4.0], 40.0), (&["y", "x - x^3 - 0.3 y"][..], [-3.0, 3.0, -3.0, 3.0], 30.0)] as [Case; 2] {
         let rhs = system(srcs, &["x", "y"]);
@@ -1881,7 +1883,7 @@ fn basin_far_from_the_home_box_is_not_painted() {
 
 #[test]
 fn basin_home_plan_in_plot() {
-    // 画面と同じ入口（設定の箱を添えた plot）: ファン・デル・ポールを 10 倍に拡大しても「1 つの収束先:  周期的な動き」、10 倍に縮小すると
+    // 画面と同じ入口（設定の箱を添えた plot）: ファン・デル・ポールを 10 倍に拡大しても「1 つの収束先: 周期的な動き」、10 倍に縮小すると
     // 説明に「設定の表示範囲の 4 倍より外は塗りません」。帯に分ける段階（計画 → 帯 → 仕上げ）でも同じ
     let src = "x'=y, y'=(1-x^2)y-x";
     let home = [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0];
@@ -1902,9 +1904,9 @@ fn basin_home_plan_in_plot() {
     let (wide, img) = run([-60.0, 60.0, -60.0, 60.0, -4.0, 4.0]);
     let ms = t.elapsed().as_secs_f64() * 1e3;
     eprintln!("{first}\n{zoom}\n{wide}（{ms:.0} ms）");
-    assert!(first.starts_with("吸引域（1 つの収束先:  周期的な動き。T = 40）"), "{first}");
-    assert!(zoom.starts_with("吸引域（1 つの収束先:  周期的な動き。T = 40）"), "{zoom}");
-    assert!(wide.starts_with("吸引域（1 つの収束先:  周期的な動き・") && wide.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{wide}");
+    assert!(first.starts_with("吸引域（1 つの収束先: 周期的な動き。T = 40）"), "{first}");
+    assert!(zoom.starts_with("吸引域（1 つの収束先: 周期的な動き。T = 40）"), "{zoom}");
+    assert!(wide.starts_with("吸引域（1 つの収束先: 周期的な動き・") && wide.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{wide}");
     assert!(img.chunks(2).any(|c| c[0].is_nan()) && img.chunks(2).any(|c| c[0] == 0.0));
 }
 
@@ -2033,7 +2035,7 @@ fn basin_wide_text_in_plot() {
     let pend = run("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -10.0, 10.0], [-71.0, 71.0, -60.0, 60.0, -10.0, 10.0], 30.0);
     let vdp = run("x'=y, y'=(1-x^2)y-x", [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], [-60.0, 60.0, -60.0, 60.0, -4.0, 4.0], 40.0);
     eprintln!("{pend}\n{vdp}");
-    assert!(pend.starts_with("吸引域（8 つの収束先:  ") && pend.contains("つ（色は 8 色のくり返し）") && !pend.contains("より外は塗りません"), "{pend}");
+    assert!(pend.starts_with("吸引域（8 つの収束先: ") && pend.contains("つ（色は 8 色のくり返し）") && !pend.contains("より外は塗りません"), "{pend}");
     assert!(vdp.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{vdp}");
 }
 

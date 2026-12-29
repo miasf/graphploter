@@ -193,7 +193,9 @@ impl<'a> Book<'a> {
             let letter = v.trim_end_matches(|c: char| c.is_ascii_digit());
             // ギリシャ文字は、測度 dμ・dν や形式の名前のことが多いので、座標にしない（θ・φ だけは、いつも座標）
             let small = letter.chars().count() == 1 && letter.chars().all(|c| c.is_ascii_lowercase());
-            if small && !matches!(v, "d" | "e" | "i") && Coord::standard(v).is_none() && !self.params.contains_key(v) && self.sides(v).is_none() {
+            // df = f'(x)dx の f は、座標でなく関数
+            let function = self.is_unknown(v) || (0..n).any(|k| t.var(k) == Some(v) && (t.tok(k + 1) == Some(&Tok::Prime) || matches!(v, "f" | "g" | "h") && t.tok(k + 1) == Some(&Tok::LParen)));
+            if small && !function && !matches!(v, "d" | "e" | "i") && Coord::standard(v).is_none() && !self.params.contains_key(v) && self.sides(v).is_none() {
                 self.declare(v);
             }
         }
@@ -242,8 +244,9 @@ impl<'a> Book<'a> {
     }
 
     /// 数（とスライダー）のほかの文字があるか。無ければ d(12)・d(n) は約数の個数（文書 36 の RG3）で、外微分でない
+    /// ほかの行か同じ行に dx などがある一覧では、外微分（定数の微分は 0）
     fn varies(&self, text: &str) -> bool {
-        Text::read(text).is_none_or(|t| (0..t.toks.len()).any(|k| t.var(k).is_some_and(|v| v != "d" && !self.params.contains_key(v))))
+        Text::read(text).is_none_or(|t| (0..t.toks.len()).any(|k| t.var(k).is_some_and(|v| v != "d" && !self.params.contains_key(v)))) || self.lines.iter().any(|l| moves_in(l))
     }
 
     fn formal(&self, text: &str, depth: usize) -> bool {
@@ -787,6 +790,12 @@ impl<'a> Book<'a> {
             return Some((l, r));
         }
         let (a, b) = (self.is_form(&l), self.is_form(&r));
+        // dx のある一覧の d(1)=1 は、数との等式でも、外微分どうしの比べ方で（文字のある d(ax)=1 は、今までの読み）
+        let number = |s: &str| Text::read(s).is_some_and(|t| t.toks.iter().all(|t| matches!(t.tok, Tok::Num(_) | Tok::Minus | Tok::Eof)));
+        let constant = |s: &str| Text::read(s).is_some_and(|t| t.var(0) == Some("d") && (1..t.toks.len()).all(|k| t.var(k).is_none()));
+        if self.free() && (a && constant(&l) && number(&r) || b && constant(&r) && number(&l)) && self.lines.iter().any(|x| moves_in(x)) {
+            return Some((l, r));
+        }
         if a && self.element(&r) || b && self.element(&l) {
             return Some((l, r));
         }
@@ -849,6 +858,24 @@ pub(crate) fn definition<'b>(line: &'b str, book: &Book) -> Option<(String, &'b 
     let name = crate::views::unwritten(left);
     let simple = crate::views::written(&name) == left && name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(|c| c.is_alphanumeric() || c == '_') && name != "d";
     (simple && !right.contains('=') && (!reserved(&name) || matches!(name.as_str(), "theta" | "phi")) && !book.params.contains_key(&name) && !super::matrix::entry(&name, book) && book.is_form(right) && book.varies(right)).then_some((name, right.trim()))
+}
+
+/// 行に、座標の微分 dx・dy・dt があるか
+fn moves_in(line: &str) -> bool {
+    line.contains('d') && Text::read(line).is_some_and(|t| (1..t.toks.len()).any(|k| t.var(k - 1) == Some("d") && t.var(k).is_some_and(|v| Coord::standard(v).is_some())))
+}
+
+/// 決めていない関数 `name` の微分 $df$・$d(f(x))$ を書いた行か（$f'$ があっても、微分方程式でない）
+pub(crate) fn differential_of(source: &str, name: &str) -> bool {
+    Text::read(source).is_some_and(|t| (1..t.toks.len()).any(|k| t.var(k - 1) == Some("d") && (t.var(k) == Some(name) || t.tok(k) == Some(&Tok::LParen) && t.close(k).is_some_and(|e| (k..e).any(|j| t.var(j) == Some(name))))))
+}
+
+/// 数だけの $d(1)$ の 2 つの読み（外微分・約数の個数）の、どちらで読んだかの注
+pub(crate) fn constant_note(source: &str, as_form: bool, params: &Params) -> Option<&'static str> {
+    let t = Text::read(source).filter(|_| source.contains("d(") && !params.contains_key("d") && !crate::expand::is_defined("d"))?;
+    let numbers = |k: usize| t.close(k).is_some_and(|e| e > k + 1 && (k + 1..e).all(|j| matches!(t.tok(j), Some(Tok::Num(_) | Tok::Plus | Tok::Minus | Tok::Star))));
+    (1..t.toks.len()).any(|k| t.var(k - 1) == Some("d") && t.tok(k) == Some(&Tok::LParen) && numbers(k)).then_some(())?;
+    Some(if as_form { "d は外微分と読みました（定数の微分は 0）" } else { "d(n) は n の約数の個数と読みました。外微分なら、dx などのある行と並べてください（d(定数) = 0）" })
 }
 
 /// 微分形式の行（定義・式・等式）か。`∧` を値の論理として書き直さないため（[`crate::value_logic`]）

@@ -309,7 +309,7 @@ fn a_density_of_ones_own() {
     let rows = ["f(x)=x^(2)e^(-x) @indicator( @cases(1, 0<=x; 0) )", "X∼f", "Y= ln X", "@mean(X)", "@prob(@cases(1,X<=2;0))"];
     let sheet = Sheet::new(&rows);
     let s = sheet.scene(1);
-    assert!(s.notes.iter().any(|n| n.contains("合計は 2（")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("積分の値は 2（")), "{:?}", s.notes);
     // 山は x = 2、高さ 2e⁻² = 0.270671
     let top = curve(&s, "密度").into_iter().fold([0.0; 3], |a, b| if b[1] > a[1] { b } else { a });
     assert!((top[0] - 2.0).abs() < 0.1 && (top[1] - 2.0 * (-2f64).exp()).abs() < 1e-3, "{top:?}");

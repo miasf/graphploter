@@ -700,6 +700,8 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 決めていない行列の宣言 A,B∈M_2(ℝ) を使う行は、どの行列でもの文（matrix_letters.rs）
     let lettered = crate::matrix_letters::open(src, rows, params)?;
     let src = lettered.as_deref().unwrap_or(src);
+    // 数の宣言 a,b∈ℝ の文字は、文の中では選んだ元の値にしない
+    crate::matrix_letters::scalars::open(src, rows, params);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
     // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える

@@ -119,7 +119,7 @@ fn critical_points_one_variable_higher_derivatives() {
 #[test]
 fn critical_points_three_variables_and_degenerate() {
     let k = kind("@crit(x^(2) + 2y^(2) + 3z^(2) - x y)", "");
-    assert!(k.contains("(0, 0, 0): 極小 f = 0（主小行列式"), "{k}");
+    assert!(k.contains("(0, 0, 0): 極小 f = 0（首座小行列式"), "{k}");
     let k = kind("@crit(x^(2) - y^(2) + z^(2))", "");
     assert!(k.contains("(0, 0, 0): 鞍点"), "{k}");
     let k = kind("@crit(x^(4) + y^(4))", "");

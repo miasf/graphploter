@@ -184,7 +184,7 @@ pub fn static_hazards(n: usize, on: &[u16], terms: &[super::boolean::Implicant])
     out
 }
 
-/// ハザードの無い積和形: 最小積和形に、ハザードの対を両方覆う主項（合意項。文字のいちばん少ないもの）を足す
+/// ハザードの無い積和形: 最小積和形に、ハザードの対を両方覆う主項（コンセンサス項。文字のいちばん少ないもの）を足す
 pub fn hazard_free(n: usize, on: &[u16], dc: &[u16], min: &super::boolean::Dnf) -> super::boolean::Dnf {
     let mut all: Vec<u16> = on.iter().chain(dc).copied().collect();
     all.sort_unstable();

@@ -356,7 +356,7 @@ fn the_hole_of_an_annulus() {
     assert!(notes.contains("r = 2 → 4π") && notes.contains("r = 1 → −π"), "{notes}");
     let (k, notes) = told_with(&[m, W, &row], &[("a", 0.0)]);
     assert!(k.starts_with(TRUE) && k.contains("左 = 4π"), "{k}");
-    assert!(notes.contains("つぶれ"), "{notes}");
+    assert!(notes.contains("1 点に縮んだ縁"), "{notes}");
     let (k, _) = told_with(&[m, W, &row], &[("a", 1.3)]);
     assert!(k.starts_with(TRUE) && k.contains("2.31π"), "{k}");
     // a = 3 では M が空: 両辺とも 0 で成り立つ（空と書く）。0 でない値との等式は偽

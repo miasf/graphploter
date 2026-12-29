@@ -8,7 +8,7 @@
 //! - 2・3 変数は、見つけた後に減衰なしのニュートン法で詰め直す（[`polish`]）
 //! - 分け方: 1 変数は $f''$ の符号。$f'' = 0$ なら、0 でない最初の高階導関数 $f^{(m)}$ の $m$ の偶奇と符号（8 階まで）。
 //!   平坦な停留点では見つけた点がずれているので、ずれの中に $f^{(j)}$ の零点があればそこへ詰め直してから見る（[`classify_one`]）。
-//!   2・3 変数は主小行列式（シルベスターの判定法）。$\det \mathrm H = 0$ なら「判定できない」
+//!   2・3 変数は首座小行列式（シルベスターの判定法）。$\det \mathrm H = 0$ なら「判定できない」
 
 use crate::eval::{as_real, Params, Program};
 use crate::parser::Expr;
@@ -82,7 +82,7 @@ fn solve(mut a: Vec<f64>, mut b: Vec<f64>) -> Option<Vec<f64>> {
     Some(x)
 }
 
-/// 主小行列式 D₁, …, D_k（k ≤ 3。対称行列 h は行優先）
+/// 首座小行列式 D₁, …, D_k（k ≤ 3。対称行列 h は行優先）
 fn minors(h: &[f64], k: usize) -> Vec<f64> {
     let at = |i: usize, j: usize| h[i * k + j];
     let mut d = vec![at(0, 0)];
@@ -424,11 +424,11 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
             } else {
                 let list = d.iter().map(|v| num_text(*v)).collect::<Vec<_>>().join(", ");
                 if d.iter().all(|v| *v > 0.0) {
-                    (Class::Min, format!("主小行列式 {list} がすべて正"))
+                    (Class::Min, format!("首座小行列式 {list} がすべて正"))
                 } else if d[0] < 0.0 && d[1] > 0.0 && d[2] < 0.0 {
-                    (Class::Max, format!("主小行列式 {list} の符号が −, +, −"))
+                    (Class::Max, format!("首座小行列式 {list} の符号が −, +, −"))
                 } else {
-                    (Class::Saddle, format!("主小行列式 {list}。det H ≠ 0 で、正定値でも負定値でもない"))
+                    (Class::Saddle, format!("首座小行列式 {list}。det H ≠ 0 で、正定値でも負定値でもない"))
                 }
             }
         };

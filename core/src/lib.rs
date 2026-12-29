@@ -6411,7 +6411,7 @@ fn ftle_raster(rect: [f64; 4], w: usize, h: usize, parts: &[f64], fwd: bool, bwd
     (r, maxes)
 }
 
-/// 吸引域の説明の文（「吸引域（2 つの収束先:  (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
+/// 吸引域の説明の文（「吸引域（2 つの収束先: (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
 /// `count` は行き先の数（8 色を超えた分は、`cycled` 個は位置で決めた色（文書 10 の (7)）、残りは薄い灰）、`outside` は（設定の箱の
 /// 倍率（[`basin::BasinPlan::reach`]）より外で塗らなかった画素の数, 倍率）、`late` は T までに着かない画素の数
 /// （[`basin::BasinResult::late`]）、`head` は括弧の初めに足す文（3 次元の断面）
@@ -6425,7 +6425,7 @@ fn basin_text(eq: &[String], cycles: usize, count: usize, cycled: usize, other: 
         parts.push(if cycles == 1 { "周期的な動き".to_string() } else { format!("周期的な動き {cycles} つ") });
     }
     let shown = count.min(basin::MAX_CLASSES);
-    let mut text = if shown == 0 { format!("吸引域（{head}収束先なし") } else { format!("吸引域（{head}{shown} つの収束先:  {}", parts.join("・")) };
+    let mut text = if shown == 0 { format!("吸引域（{head}収束先なし") } else { format!("吸引域（{head}{shown} つの収束先: {}", parts.join("・")) };
     if count > basin::MAX_CLASSES {
         let gray = count - basin::MAX_CLASSES - cycled;
         text.push_str(&match (cycled, gray) {

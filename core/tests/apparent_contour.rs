@@ -805,7 +805,7 @@ fn three_parameter_sections_of_every_kind() {
         check_sheet("面で触れる", &cut("(u,v,t,t)", &unit, 0.0, c), 1.0, 1e-4, |p| (p[2] - c).abs());
     }
     // 全部が入る値では立体そのもの、一部が入る値では入る所。どちらも外向きの閉じた面
-    for (src, c, volume, area, say) in [("(u,v,t,1)", 1.0, 1.0, 6.0, "全部入る"), ("(v,u,t,1)", 1.0, 1.0, 6.0, "全部入る"), ("(u,v,t,max(t-0.33,0))", 0.0, 0.33, 2.0 + 4.0 * 0.33, "厚みのある所")] {
+    for (src, c, volume, area, say) in [("(u,v,t,1)", 1.0, 1.0, 6.0, "図形がすべて入る"), ("(v,u,t,1)", 1.0, 1.0, 6.0, "図形がすべて入る"), ("(u,v,t,max(t-0.33,0))", 0.0, 0.33, 2.0 + 4.0 * 0.33, "厚みのある所")] {
         let m = cut(src, &unit, 0.0, c);
         let s = stats(&m);
         assert!(m.kind().contains(say) && m.solid(), "{src}: {}", m.kind());

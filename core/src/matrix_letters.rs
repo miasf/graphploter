@@ -9,6 +9,9 @@
 //! | `S=A+B` もあるときの `S^(T)=A^(T)+B^(T)` | 決めた行の右辺 `(A+B)` を入れてから、同じに |
 //! | 仮定の行 `A^(T)=A`・`Q^(T)Q=I`（宣言した文字だけの、対称・直交） | `… ((A^(T)=A)⇒(文))` |
 //!
+//! ベクトルの宣言 $u,v\in\mathbb R^3$ も同じ（[`vectors`]。前は数の文字と読み、$u\times v=-v\times u$ を「偽」と答えていた）。仮定の行は
+//! $\lvert u\rvert=1$・$u\cdot v=0$・$u\ne0$。$\mathbb R^n$ の n がスライダーで決まっていなければ、小さい n で調べる。
+//!
 //! - 決めた名前・スライダーの文字は、宣言があっても今までどおり（$A\in M_2(\mathbb R)$ は、所属の文）
 //! - 成分が複素数・有理数・整数の宣言は、行列の式の等式 1 つだけ: 成分の分数式の等式は、実数全体で成り立つことと、複素数・有理数・整数の全部で成り立つことが同じ
 
@@ -17,6 +20,9 @@ use std::collections::BTreeMap;
 use crate::eval::Params;
 use crate::generic::{left_name, Scan};
 use crate::parser::{Rel, Tok};
+
+pub(crate) mod scalars;
+mod vectors;
 
 /// 宣言した行列 1 つ
 #[derive(Debug, Clone, PartialEq)]
@@ -97,7 +103,7 @@ fn read(line: &str) -> Option<Vec<Letter>> {
 }
 
 /// ベクトルの宣言 `x∈[-∞,∞]×[-∞,∞]`・`x,y∈ℝ^(5)` の名前と、範囲の文（行列の文の中で使うときだけ、一緒に動かす）
-fn vectors(line: &str) -> Vec<(String, String)> {
+fn sized_vectors(line: &str) -> Vec<(String, String)> {
     let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     let Some((left, right)) = t.split_once('∈') else { return Vec::new() };
     let power = right.strip_prefix("ℝ^").map(|p| p.trim_start_matches('(').trim_end_matches(')')).is_some_and(|p| p.parse::<usize>().is_ok_and(|n| n > 1));
@@ -173,6 +179,10 @@ thread_local! {
 /// 宣言の行を除いた式の一覧。描く行が宣言した文字の文なら、∀ を付けた文に直す。宣言が無ければ None
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     ASSUMED.with(|a| a.take());
+    // 行を読む中から、定義だけでもう一度呼ばれたときは、覚えたまま
+    if !rows.is_empty() {
+        vectors::forget();
+    }
     if !src.contains('∈') && !rows.iter().any(|r| r.contains('∈')) {
         return Ok(None);
     }
@@ -188,6 +198,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     // 自分の行の宣言は、自分には使わない
     let letters = declared(&lines, params);
+    // 行列の入らない行の、ベクトルの宣言
+    vectors::open(&lines, rows, params, &letters.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())?;
     if letters.is_empty() {
         return Ok(None);
     }
@@ -218,6 +230,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         }
     }
     for (row, own) in rows.iter_mut().zip(&own) {
+        // ベクトルの段が読んだ行
+        if row.trim() != own {
+            continue;
+        }
         let Some(s) = Scan::new(own) else { continue };
         // S=A+B は、宣言した行列で決める行（ほかの行が決めた名前の 2 行目は、等式）
         if let Some(n) = left_name(own).filter(|n| made.contains_key(n) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && lines.iter().filter(|l| l.trim() != own).all(|l| left_name(l).as_deref() != Some(n))) {
@@ -245,7 +261,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 return Err(format!("成分が {} の行列 {} を動く文は、行列の式の等式 1 つだけ調べられます（ほかの文は、M_n(ℝ) と宣言してください）", l.field, crate::expand::screen_name(&l.name)));
             }
         }
-        let moving = lines.iter().flat_map(|l| vectors(l)).filter(|(n, _)| !params.contains_key(n) && !defined.contains(n) && uses(&text, n));
+        let moving = lines.iter().flat_map(|l| sized_vectors(l)).filter(|(n, _)| !params.contains_key(n) && !defined.contains(n) && uses(&text, n));
         let moving: String = moving.map(|(n, set)| format!("@forall({}∈{set}) ", crate::generic::body::written(&n))).collect();
         let heads: String = used.iter().map(|l| format!("@forall({}∈{}) ", crate::generic::body::written(&l.name), l.space)).collect::<String>() + &moving;
         *row = match assumed.as_slice() {
@@ -254,6 +270,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         };
     }
     Ok(Some(lines.into_iter().filter(|l| read(l).is_none_or(|v| !v.iter().all(|x| letters.contains(x)))).collect::<Vec<_>>().join("\n")))
+}
+
+/// 描いた行の種類の文を、調べた範囲に合わせる（$\mathbb R^n$ の文を、小さい n で調べたとき）
+pub(crate) fn limited(sizes: &str, kind: &str) -> Option<String> {
+    vectors::limited(sizes, kind)
+}
+
+/// 描く行の $\mathbb R^n$ の文を調べる、n の値の文
+pub(crate) fn sizes(source: &str) -> Option<String> {
+    vectors::sizes(source)
 }
 
 /// 1 つの等式で、使う演算が行列式・跡・ブロック・クロネッカー積だけか
@@ -271,6 +297,9 @@ fn plain_operators(s: &Scan) -> bool {
 
 /// 宣言の行（まだ決めていない文字）の種類の文
 pub(crate) fn told(source: &str, params: &Params) -> Option<String> {
+    if let Some(t) = vectors::told(source) {
+        return Some(t);
+    }
     if let Some((_, n)) = ASSUMED.with(|a| a.borrow().clone()).filter(|a| a.0 == source.trim()) {
         return crate::views::expansion::declared(source, params).or(Some(format!("{n} についての仮定。{n} の入ったほかの等式は、この条件の下で成り立つかを確かめます")));
     }

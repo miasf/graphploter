@@ -31,7 +31,7 @@ mod metric;
 pub(crate) mod normal;
 mod operate;
 pub(crate) mod picture;
-mod read;
+pub(crate) mod read;
 mod shapes;
 mod stokes;
 mod sweep;

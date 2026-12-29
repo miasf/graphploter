@@ -127,6 +127,15 @@ impl Names {
     }
 }
 
+/// 行の中で束縛したベクトル `@forall(u∈ℝ^(3))` の名前
+pub(super) fn bound(line: &str) -> Vec<String> {
+    let Some(s) = Scan::new(line).filter(|_| line.contains("∈ℝ^(")) else { return Vec::new() };
+    (1..s.len_tokens())
+        .filter(|&k| matches!((s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4), s.tok(k + 5)), (Some(Tok::Sym('∈')), Some(Tok::Sym('ℝ')), Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(_)), Some(Tok::RParen))))
+        .filter_map(|k| letter(s.tok(k - 1)))
+        .collect()
+}
+
 /// 一覧の行と、これから読む行を直す（変わらなければ None）
 pub(super) fn open(lines: &[String], own: &[String], names: &Names) -> Option<(Vec<String>, Vec<String>)> {
     let all: Vec<&String> = lines.iter().chain(own).collect();

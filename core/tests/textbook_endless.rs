@@ -111,7 +111,7 @@ fn no_guessing() {
     ] {
         for row in [list.to_string(), format!("A=({list})"), format!("7∈{list}")] {
             let e = Sets::new().error(&row);
-            assert!(e.contains(word) && (word.contains("±") || word.contains("始め") || word.contains("0 の") || e.contains("規則を条件で")), "{row}: {e}");
+            assert!(e.contains(word) && (word.contains("±") || word.contains("始め") || word.contains("0 以外") || e.contains("規則を条件で")), "{row}: {e}");
         }
     }
 }

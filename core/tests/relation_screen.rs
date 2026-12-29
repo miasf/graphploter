@@ -93,7 +93,7 @@ fn symmetric_and_reflexive_marks() {
     let params = Params::new();
     let _d = install(Defs::parse("R= ⦃(x,y)∣x<y⦄", &params));
     let r = relation::of("R").unwrap();
-    let rep = judge::judge(&r, &params, VIEW);
+    let rep = judge::judge_within(&r, &params, VIEW, 1e6);
     assert_eq!(rep.verdicts[REFLEXIVE].grade, Grade::Refuted);
     let a = rep.verdicts[REFLEXIVE].witness[0];
     // 反射律は (a, a) の白丸だけ
@@ -116,7 +116,7 @@ fn composed_relations_are_judged() {
     // |x − y| ≤ 1 の R ∘ R は |x − y| ≤ 2（1 次の不等式だけなので正確）: 反射・対称は ✓ か反例なし、推移は ✗
     let _d = install(Defs::parse("R= ⦃(x,y)∣abs(x-y)<=1⦄\nT=R∘R", &params));
     let t = relation::of("T").expect("T が関係にならない");
-    let rep = judge::judge(&t, &params, VIEW);
+    let rep = judge::judge_within(&t, &params, VIEW, 1e6);
     assert_eq!(rep.verdicts[TRANSITIVE].grade, Grade::Refuted, "{:?}", rep.verdicts[TRANSITIVE]);
     let w = rep.verdicts[TRANSITIVE].witness;
     assert!((w[0] - w[2]).abs() > 2.0, "|a − c| ≤ 2 の点を反例にした: {w:?}");
@@ -124,7 +124,7 @@ fn composed_relations_are_judged() {
     // 円板の R ∘ R（中間の点について 2 次。等分点の近似になりうる）: 誤りにならず、✗ を出すなら確かな点だけ
     let _d = install(Defs::parse("R= ⦃(x,y)∣x^(2)+y^(2)<=1⦄\nT=R∘R", &params));
     let t = relation::of("T").expect("T が関係にならない");
-    let rep = judge::judge(&t, &params, VIEW);
+    let rep = judge::judge_within(&t, &params, VIEW, 1e6);
     for v in rep.verdicts {
         assert_ne!(v.grade, Grade::Proved, "近似の ∃ から ✓ を出した");
     }

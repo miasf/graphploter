@@ -822,7 +822,7 @@ fn the_unfolding_of_a_wedge() {
     let p = page("A=⟦a,b;c,d⟧;;T(x)=A x").with("a", 3.0).with("b", 1.0).with("c", 1.0).with("d", 2.0);
     let s = p.scene("T(e_1)∧T(e_2)");
     let f = s.frames.as_ref().unwrap();
-    for (part, n) in [("(3 e₁ + e₂)∧(e₁ + 2 e₂)", 0), ("3 e₁∧e₁ + 6 e₁∧e₂ + e₂∧e₁ + 2 e₂∧e₂", 0), ("1 次従属なので 0", 0), ("裏返る", 0), ("(6 − 1) e₁∧e₂", 0), ("5 倍、向きは同じ", 0)] {
+    for (part, n) in [("(3 e₁ + e₂)∧(e₁ + 2 e₂)", 0), ("3 e₁∧e₁ + 6 e₁∧e₂ + e₂∧e₁ + 2 e₂∧e₂", 0), ("e₁∧e₁ = e₂∧e₂ = 0", 0), ("裏返る", 0), ("(6 − 1) e₁∧e₂", 0), ("5 倍、向きは同じ", 0)] {
         assert!(f.texts.iter().any(|t| t.contains(part)), "{part}（{n}）");
         // 図の中にも、同じ式
         assert!(s.arrows.iter().any(|a| a.tag.contains(part)), "{part}");
