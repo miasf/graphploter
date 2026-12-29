@@ -31,6 +31,9 @@ mod divisors;
 mod formulas;
 mod monotone;
 mod primes;
+mod pulled;
+mod orbits;
+mod recurring;
 mod multiples;
 mod near;
 mod sandwich;
@@ -413,6 +416,18 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         crate::expand::add_note(PRIME_POWERS);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
+    // 飛び飛びの番号の数列の文（帰納法が読めない F_{2n}）は、番号を 1 つずつ入れる長い道より先に
+    if recurring::skips(f) {
+        if let Some((t, at, why)) = crate::expand::isolated(|| recurring::decide(f, params)) {
+            crate::expand::add_note(why);
+            return Some((Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()), reached()));
+        }
+    }
+    // 前の項だけで決まる数列の限り・単調（√(2 + a_n) < 2。値を追うと、丸めで 2 になる）
+    if crate::expand::isolated(|| orbits::holds(f, params)) {
+        crate::expand::add_note(orbits::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     // 範囲つきの恒等式も、反例を探す前に
     let ahead = formulas::decide(f, params);
     if let Some(Answer::Known(true, shown)) = ahead {
@@ -451,6 +466,12 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;
                         crate::expand::add_note("小さい素数は 1 つずつ、大きい素数は余りの類（法と互いに素な余り）ごとに確かめました");
                         Some(Answer::Known(t, Vec::new()))
+                    })
+                    // 漸化式で決まる数列の等式は、はじめの何項かで（検算 q10）
+                    .or_else(|| {
+                        let (t, at, why) = crate::expand::isolated(|| recurring::decide(f, params))?;
+                        crate::expand::add_note(why);
+                        Some(Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()))
                     })
                     // 限られた区間の不等式は、区間を分けて
                     .or_else(|| {
@@ -820,6 +841,34 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,
     }
+}
+
+/// 文の真偽と、例・反例（名前と「= 値」）。決められなければ None
+pub(crate) fn known(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    match decide(f, params)?.0 {
+        Answer::Known(t, at) => Some((t, at)),
+        Answer::Open { .. } => None,
+    }
+}
+
+/// 数の式の、分数の値（決まるとき）
+pub(crate) fn fraction_of(e: &Expr, params: &Params) -> Option<crate::exact::num::Rat> {
+    Builder::new(params).rational(e)
+}
+
+/// 漸化式で決まる数列の、どの番号でもの等式の真偽（[`recurring`]）
+pub(crate) fn sequence_claim(f: &Formula, params: &Params) -> Option<bool> {
+    recurring::decide(f, params).map(|d| d.0)
+}
+
+/// 番号の式 cn + d の (c, d)
+pub(crate) fn index_form(e: &Expr, n: &str) -> Option<(i64, i64)> {
+    induction::linear(e, n)
+}
+
+/// 漸化式だけで決まる項の、分数の値
+pub(crate) fn term(name: &str, k: i64, params: &Params) -> Option<crate::exact::num::Rat> {
+    recurring::term(name, k, params)
 }
 
 /// 中身に ∃ の無い ∀ だけの文か

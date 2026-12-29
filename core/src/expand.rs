@@ -1070,6 +1070,11 @@ impl Defs {
         self.starts.get(&(name.to_string(), k))
     }
 
+    /// 行に書いた初項（同じ行の `a_0 = 2`・座標を使う初項）の番号
+    pub(crate) fn written_starts(&self, name: &str) -> Vec<i64> {
+        self.starts.keys().filter(|(n, _)| n == name).map(|(_, k)| *k).collect()
+    }
+
     /// 数列の初項の添字（スライダーの初項と、座標を使う初項のうち、いちばん小さい番号）
     pub(crate) fn first_known_term(&self, name: &str, params: &Params) -> Option<i64> {
         let coordinate = self.starts.keys().filter(|(n, _)| n == name).map(|(_, k)| *k).min();
@@ -1499,6 +1504,13 @@ pub(crate) fn note_fixed_term(param: &str, written: &Expr, value: num_complex::C
     let text = |c: num_complex::Complex64| crate::claim::value_text(c, 6);
     if (v - value).norm() > 1e-9 * (1.0 + v.norm().max(value.norm())) {
         add_note(&format!("式で決まる {shown} は {} なので、成り立たない（偽）。この一覧では {shown} だけを {} に決め直して使います", text(v), text(value)));
+        return;
+    }
+    // 漸化式の項は、分数の計算で比べる（f64 では、近い整数 4106118243 と 4106118244 も同じに見える）
+    if let Some((own, right)) = crate::judge::term(&name, k, &others).zip(crate::judge::fraction_of(written, &others)) {
+        let whole = own.denominator().to_string() == "1";
+        let exact = if whole { own.numerator().to_string().replace('-', "−") } else { format!("{}/{}", own.numerator(), own.denominator()).replace('-', "−") };
+        add_note(&if own == right { format!("式で決まる {shown} と同じ: 成り立つ（真）") } else { format!("式で決まる {shown} は {exact} なので、成り立たない（偽）。この一覧では {shown} だけを {} に決め直して使います", text(value)) });
         return;
     }
     let term = explicit_term(&name, &Expr::Num(k as f64)).unwrap_or(fixed);

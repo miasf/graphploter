@@ -262,7 +262,7 @@ impl Sum {
     }
 
     /// 数だけの式で、e の累乗も無ければ、その分数
-    pub(super) fn rational(&self) -> Option<Rat> {
+    pub(in crate::views::random) fn rational(&self) -> Option<Rat> {
         let l = self.as_line()?;
         l.at.is_empty().then_some(l.c)
     }
@@ -371,7 +371,7 @@ pub(super) fn line_text(l: &Line, name: &dyn Fn(&str) -> String) -> String {
 // ---------------------------------------------------------------------------
 
 /// 場合分けの無い式を [`Sum`] に（スライダーは今の値。形が違えば `None`）
-pub(super) fn sum(e: &Expr, params: &Params) -> Option<Sum> {
+pub(in crate::views::random) fn sum(e: &Expr, params: &Params) -> Option<Sum> {
     Some(match e {
         Expr::Num(v) => Sum::number(rat_of_literal(*v)?),
         Expr::Const(Constant::E) => {

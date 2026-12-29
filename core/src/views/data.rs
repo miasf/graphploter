@@ -25,6 +25,7 @@ use crate::parser::{BinOp, Expr, SetE};
 use crate::scene::{Act, Action, InputPoint, Layer, MiniSeries, Role, Scene, Series, Write, BREAK, P3};
 use crate::timing;
 
+mod fit_claims;
 pub(crate) mod plane;
 
 const NAMES: [&str; 4] = ["fit", "interp", "spline", "bezier"];
@@ -1081,6 +1082,9 @@ pub(crate) fn fit(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 
 /// 命令のある行（残差の線・値・注）と、点の並び・数の並びの定義の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(s) = fit_claims::row(row) {
+        return Ok(s);
+    }
     if mentions(row.source) {
         return command_row(row);
     }

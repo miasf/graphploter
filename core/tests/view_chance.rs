@@ -283,9 +283,14 @@ fn means_under_a_condition() {
 #[test]
 fn conditions_that_never_happen() {
     let rows = ["X∼(1,2,3,4,5,6)", "Z,W∼N(0,1)", "C∼ {Cauchy} (0,1)"];
-    for line in ["E[X∣X>6]", "E[X∣X=2.5]", "E[Z∣Z=1]", "E[X∣Z=1]", "E[Z∣Z>1,Z<0]", "{Var} (X∣X>6)", "E[Z∣Z+W=1]"] {
+    for line in ["E[X∣X>6]", "E[X∣X=2.5]", "E[Z∣Z>1,Z<0]", "{Var} (X∣X>6)"] {
         let e = with(&rows, line).error(3);
         assert!(e.contains("確率が 0"), "{line}: {e}");
+    }
+    // 続いた値の量がちょうど 1 つの値になる条件は、条件つきの密度で（2026-12-29 から）。Z + W = 1 なら、対称なので 1/2
+    for (line, want) in [("E[Z∣Z=1]", "値 1"), ("E[X∣Z=1]", "値 3.5"), ("E[Z∣Z+W=1]", "値 0.5")] {
+        let s = with(&rows, line).scene(3);
+        assert_eq!(s.kind, want, "{line}");
     }
     // 裾の重い分布でも、範囲を切れば平均がある。切らなければ無い
     near(exact(&rows, "E[C∣ abs(C)<1]") + 1.0, 1.0, "E[C∣|C|<1]");
@@ -449,8 +454,10 @@ fn equalities_of_values() {
     // 最大と最小の平均は違い、和は E[X] + E[Y] = 1（2 重積分から）
     assert!(note("E[ max (X,Y)]=E[ min (X,Y)]").1.contains("違う値"));
     assert!(note("E[ max (X,Y)]+E[ min (X,Y)]=1").1.contains("同じ値"));
-    // 3 つの乱数の量は標本から。決めない
+    // 3 つの独立な乱数の最大は、密度の積分から（2026-12-29 から）。積の入った量は標本からなので、決めない
     let s = with(&["X,Y,Z∼N(0,1)"], "E[ max ( max (X,Y),Z)]=E[ max ( max (Z,Y),X)]").scene(1);
+    assert!(s.notes.join(" ").contains("同じ値"), "{:?}", s.notes);
+    let s = with(&["X,Y,Z∼N(0,1)"], "E[ max (X Y,Z)]=E[ max (Z Y,X)]").scene(1);
     assert!(s.notes.join(" ").contains("決められません"), "{:?}", s.notes);
 }
 

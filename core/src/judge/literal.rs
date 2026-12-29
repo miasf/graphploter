@@ -21,7 +21,7 @@ const CHUNK: usize = 12;
 const WHOLE: f64 = 9_007_199_254_740_992.0;
 
 /// 書いた数がそのまま入っていると見てよい f64 の、正確な値
-pub(super) fn exact(v: f64) -> Option<Rat> {
+pub(crate) fn exact(v: f64) -> Option<Rat> {
     if v.abs() >= WHOLE {
         return None;
     }

@@ -94,7 +94,9 @@ fn parts(rest: &str) -> Option<(Vec<String>, bool, String, String)> {
     let chars: Vec<char> = rest.trim().strip_prefix('_')?.chars().collect();
     let end = super::super::matching(&chars, 0)?;
     let head: String = chars[1..end].iter().collect();
-    let (var, set) = head.split_once('∈')?;
+    // 不等式で書いた範囲 t>0・0≤p≤1 は、区間
+    let opened = head.contains(['<', '>']).then(|| crate::ode::as_interval(&head)).flatten();
+    let (var, set) = opened.as_deref().unwrap_or(&head).split_once('∈')?;
     let inner = var.trim().strip_prefix('(').and_then(|v| v.strip_suffix(')'));
     let names: Vec<String> = inner.unwrap_or(var).split(',').map(|v| super::super::unwritten(v.trim())).collect();
     let each = inner.is_none() && names.len() > 1;
@@ -230,7 +232,13 @@ pub fn set(max: bool, rest: &str, names: &Names) -> Result<SetE, String> {
     }
     let undecided = || format!("{small}を取る点は、数値では決められません");
     let f = f.substitute(&|v: &str| (*v == var).then(|| Expr::Var(own.clone())));
-    let f = crate::expand::expand(&f, &sliders)?;
+    // 数だけの二項係数（尤度 $\\binom{10}2p^2(1-p)^8$）は、値に
+    let f = crate::expand::expand(&f, &sliders)?.rewrite(&|e| {
+        let Expr::Call(crate::functions::Func::NCr, a) = e else { return None };
+        let own = a.iter().all(|a| matches!(a, Expr::Num(_)));
+        let v = own.then(|| crate::judge::fraction_of(e, &sliders)).flatten().map(|v| v.to_f64().value())?;
+        (v.abs() < 9e15).then_some(Expr::Num(v))
+    });
     super::note_sliders(&f);
     let program = Program::compile_with(&f, &[&own], &sliders)?;
     let exact = shape::segments(&set);
@@ -318,7 +326,7 @@ pub fn set(max: bool, rest: &str, names: &Names) -> Result<SetE, String> {
             if !s.is_point() {
                 return Seg::of_span(s);
             }
-            let hit = known.iter().find(|k| (k.v - s.lo).abs() <= 1e-6 * s.lo.abs().max(1.0) && near(k.v)).cloned().or_else(|| fraction(s.lo));
+            let hit = fraction(s.lo).or_else(|| known.iter().find(|k| (k.v - s.lo).abs() <= 1e-6 * s.lo.abs().max(1.0) && near(k.v)).cloned());
             rough |= hit.is_none();
             Seg::point(hit.unwrap_or_else(|| Num::of(s.lo)))
         })

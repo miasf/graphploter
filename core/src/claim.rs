@@ -523,6 +523,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 });
                 return Ok(Plot::Multi(Vec::new()));
             }
+            // 標本の平均から作った値（その微分なども）は、違って見えても、標本のぶれかもしれない
+            None if link.rel != Rel::Approx && crate::expand::noted(&|n| n.starts_with("点ごとに標本")) => {
+                crate::expand::set_kind(format!("真か偽か、標本からの値が入っているので決められません{when}"));
+                return Ok(Plot::Multi(Vec::new()));
+            }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
             None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));

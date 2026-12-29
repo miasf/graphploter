@@ -1451,13 +1451,38 @@ pub(crate) struct Solution {
     f: Term,
 }
 
+/// 陰の形 $\alpha y^2+g(x)=C$（$y'=\frac xy$ の $y^2-x^2=4$）の、初期値 $y(x_0)=y_0\ne0$ を通る解 $\pm\sqrt{(C-g)/\alpha}$
+fn squared(p: &Problem, first: &Term, x0: &Term, y0: &Term) -> Result<Option<Term>, Stop> {
+    let Some(powers) = y_powers(first, &p.y) else { return Ok(None) };
+    let two = Rat::from(2);
+    let alpha = powers.iter().find(|q| q.0 == two).map(|q| q.1.clone()).filter(|a| a.is_number());
+    let (Some(alpha), Some(start)) = (alpha, real_value(y0).filter(|v| *v != 0.0)) else { return Ok(None) };
+    if powers.iter().any(|q| !q.0.is_zero() && q.0 != two) {
+        return Ok(None);
+    }
+    let Some(level) = at2(first, &p.x, x0, &p.y, y0) else { return Ok(None) };
+    let rest = powers.iter().find(|q| q.0.is_zero()).map_or(Term::zero(), |q| q.1.clone());
+    let inside = super::commands::expand(&div(sub(level, rest), alpha));
+    let phi = call(Func::Sqrt, vec![inside]);
+    let phi = if start < 0.0 { neg(phi) } else { phi };
+    Ok((verify(p, &Sol::Explicit(phi.clone()))? != Checked::Failed).then_some(phi))
+}
+
 /// 行の初期値で決まる、陽の形の解
 pub(crate) fn solution(source: &str, params: &crate::eval::Params, work: u64) -> Option<Solution> {
     let parsed = parse(source)?;
     let (r, _) = super::with_work_limit(work, || -> Result<Option<Solution>, Stop> {
         let p = parsed.problem(params)?;
         let Some((a, _)) = solve_problem(&p, source, params, &Budget::new(work))? else { return Ok(None) };
-        let (Some((Sol::Explicit(phi), _)), Some((x0, _))) = (a.particular, p.init) else { return Ok(None) };
+        let (Some((found, _)), Some((x0, y0))) = (a.particular, p.init.clone()) else { return Ok(None) };
+        let phi = match found {
+            Sol::Explicit(phi) => phi,
+            // y² の 1 次式 αy² + g(x) = C は、初期値の符号の側の平方根
+            Sol::Implicit { first, .. } => match squared(&p, &first, &x0, &y0)? {
+                Some(phi) => phi,
+                None => return Ok(None),
+            },
+        };
         Ok(Some(Solution { x: p.x, y: p.y, phi, x0, f: p.f }))
     });
     r.ok()?
@@ -1476,6 +1501,69 @@ pub(crate) fn relation(source: &str, params: &crate::eval::Params, work: u64) ->
 }
 
 impl Solution {
+    /// 初期値の点から限りなく先（`right` なら $+\infty$ の側）まで、この式がただ 1 つの解のまま続くと示せるか。
+    /// 解の値が有界な所だけを調べる（区間 $[c,\infty)$ の上で、解・$f$・$\partial f/\partial y$ が連続で、値の範囲が有限）
+    pub fn endless(&self, right: bool) -> bool {
+        if entire(&self.phi) && entire(&self.f) {
+            return true;
+        }
+        let Some(from) = real_value(&self.x0) else { return false };
+        let Ok(slope) = super::diff::diff(&self.f, &self.y) else { return false };
+        let program = |t: &Term, vars: &[&str]| crate::parser::parse(&latex::to_engine(t)).ok().and_then(|e| crate::eval::Program::compile(&e, vars).ok());
+        let (Some(phi), Some(f), Some(slope)) = (program(&self.phi, &[&self.x]), program(&self.f, &[&self.x, &self.y]), program(&slope, &[&self.x, &self.y])) else { return false };
+        // y' = f(y) は、進む向きに f の 0 点（平衡点）があれば、そこを越えられないので、どこまでも続く
+        if super::diff::subst(&self.f, &self.x, &Term::int(7)) == self.f {
+            if let Some(start) = real_value(&super::diff::subst(&self.phi, &self.x, &self.x0)) {
+                let value = |lo: f64, hi: f64| f.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
+                let steep = |lo: f64, hi: f64| slope.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
+                let here = value(start, start);
+                let way = if here.lo > 0.0 { 1.0 } else if here.hi < 0.0 { -1.0 } else { 0.0 } * if right { 1.0 } else { -1.0 };
+                // 符号の変わらない 0 点（y' = −y² の 0）は、整数と半分の数で、値がちょうど 0 かを見る
+                let half = (2.0 * start).round();
+                let touch = (0..=200).map(|k| 0.5 * (half + way * f64::from(k))).filter(|e| (e - start) * way > 0.0).find(|e| {
+                    let at = Term::Num(Rat::from((2.0 * *e) as i64) / Rat::from(2));
+                    value(*e, *e).lo.abs() < 1e-9 && super::commands::expand(&super::diff::subst(&self.f, &self.y, &at)).is_zero()
+                });
+                if let Some(end) = touch.filter(|_| way != 0.0) {
+                    let (lo, hi) = (start.min(end), start.max(end));
+                    if value(lo, hi).dec >= Dec::Dac && steep(lo, hi).dec >= Dec::Dac {
+                        return true;
+                    }
+                }
+                let (mut step, mut last) = (1e-3 * (1.0 + start.abs()), 0.0);
+                for _ in 0..60 {
+                    // 1 歩の間に 0 点が 2 つあっても（y(1 − y) の 0 と 1）見落とさないように、間も見る
+                    for part in 1..=32 {
+                        let end = start + way * (last + (step - last) * f64::from(part) / 32.0);
+                        let there = value(end, end);
+                        if way != 0.0 && (here.lo > 0.0 && there.hi <= 0.0 || here.hi < 0.0 && there.lo >= 0.0) {
+                            let (lo, hi) = (start.min(end), start.max(end));
+                            return value(lo, hi).dec >= Dec::Dac && steep(lo, hi).dec >= Dec::Dac;
+                        }
+                    }
+                    last = step;
+                    step *= 1.7;
+                }
+            }
+        }
+        let sign = if right { 1.0 } else { -1.0 };
+        let mut far = 1.0;
+        for _ in 0..12 {
+            let edge = from + sign * far;
+            let x = if right { crate::interval::Interval::new(edge, f64::INFINITY) } else { crate::interval::Interval::new(f64::NEG_INFINITY, edge) };
+            let y = phi.eval_interval_dec(&[x]);
+            let whole = y.dec >= Dec::Dac && y.lo.is_finite() && y.hi.is_finite() && [&f, &slope].iter().all(|g| {
+                let v = g.eval_interval_dec(&[x, crate::interval::Interval::new(y.lo, y.hi)]);
+                v.dec >= Dec::Dac && v.lo.is_finite() && v.hi.is_finite()
+            });
+            if whole {
+                return self.reaches(Some(edge));
+            }
+            far *= 2.0;
+        }
+        false
+    }
+
     /// 初期値の点から `to`（None ならどの点でも）まで、この式がただ 1 つの解のまま続くと示せるか。
     /// $f(x,y)$ と $\partial f/\partial y$ が、解の通る箱の全部で連続なら、解は 1 つしかない（ピカールの定理）
     pub fn reaches(&self, to: Option<f64>) -> bool {

@@ -1582,6 +1582,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
+| `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
 | `web/` | `npm run check` | 画面側の型チェック |
@@ -1641,6 +1642,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **素数を動く文** $\forall p\in\mathbb P\ (p>3\Rightarrow24\mid p^2-1)$ は、小さい素数を 1 つずつ、大きい素数を法と互いに素な余りの類ごとに確かめる（`core/src/judge/primes.rs`）。`p\equiv\pm1\pmod6` も読む
 - **番号の漸化式で示す等式** $\sum_{k=0}^n\binom nk^2=\binom{2n}n$・$\sum_{k=0}^n\binom nk a^kb^{n-k}=(a+b)^n$・$\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}$ は、和が満たす番号の漸化式を求めて、右辺も同じ漸化式を満たすことと
   初めの値で真と示す（`core/src/judge/creative.rs`）。$n^2<2^n$（$n\ge5$）・$2^n<n!$（$n\ge4$）は、条件の下端から始める帰納法（`core/src/judge/induction.rs`）
+- **漸化式で決まる数列の文**（$F_{n+2}=F_{n+1}+F_n,\ F_0=0,\ F_1=1$ の行の下で。項は分数で計算し、丸めた値で真偽を言わない）
+  - 等式 $\forall n\in\mathbb N\ \sum_{k=1}^nF_{2k}=F_{2n+1}-1$・連立の $u_{n+2}=3u_{n+1}-2u_n$: 定数係数の線形の漸化式なら、階数の上限だけ続いた項が等しいことで示す（`core/src/judge/recurring.rs`）。
+    周期 $a_{n+3}=a_n$ は項が同じ並びに戻ること、割り切る文 $5\mid F_{5n}$ は余りの並びが同じ並びに戻ることで
+  - 限りと単調 $\forall n\ a_n<2$・$a_n<a_{n+1}$（$a_{n+1}=\sqrt{2+a_n}$）: 右辺の関数が項の動く範囲で増加し、範囲の外へ出ないことで（`core/src/judge/orbits.rs`）
+  - 極限 $\lim_{n\to\infty}\frac{F_{n+1}}{F_n}=\frac{1+\sqrt5}2$（特性方程式の根）・$b_{n+1}=\sqrt{7+b_n}$ の $\lim b_n=\frac{1+\sqrt{29}}2$（不動点と傾き）、和 $\sum_{n=0}^\infty\frac{F_n}{2^n}=2$（母関数。`core/src/textbook/steady_limits.rs`）
+  - 帰納法は、項の中に番号のある和 $\sum_{j=1}^n\frac{2^{n-j}}j$ と、$\binom{2n}n$・$(2n)!$ も使える。ほかの行で決まる項を書いた行 $a_{74}=\frac32$ は、合っているかを分数で比べて言う
 - **データの並び** $x=[1,2,3,4]$ は、$x_i$ や $\bar x$ を使う行の中では番号の付いた数（$\frac14\sum_{i=1}^4(x_i-\bar x)^2=\frac54$ が真）。$\bar x$ は角括弧の並びの平均（`core/src/textbook/short_rows/data_lists.rs`）。
   使う行が無ければ、今までどおり直線 $x=1$・$x=2$・…
 - **約数の和の等式** $\sum_{d\mid n}\varphi(d)=n$・$\sum_{d\mid n}\mu(d)\frac nd=\varphi(n)$ は、両辺が乗法的なことと、素数べきでの値が等しいことで真と示す（`core/src/judge/arithmetic.rs`）。違う等式は小さい $n$ を反例に挙げる
@@ -4009,6 +4016,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     右辺が状態の 1 次式 $\mathbf x' = A\mathbf x$（原点で 0、ヤコビ行列がどこでも同じ。原点と離れた 3 点の中心差分で確かめる）なら、
     説明の後ろに原点の種類・$\tau = \operatorname{tr} A$・$\Delta = \det A$・固有値を足す（「原点: 安定な渦状点（τ = −2、Δ = 5、固有値 −1 ± 2i）」）。
     スライダーを動かすと、その値の種類に変わる。種類と境目:
+  - **解の値を使う行** $y(1)=\sqrt5$・$\lim_{t\to\infty}p(t)$・$\int_0^{\pi/4}4y(x)\,dx$・$x(t)^2+y(t)^2=1$: 条件がそろって 1 つに決まる解を入れる。式で書ける解は正確に、書けない解は数値の近似と添えて。
+    解がそこまで続くと示せない点（$y'=y^2,\ y(0)=1$ の $y(2)$・$x^2y''-2xy'+2y=0$ の $x=0$ の向こう側）は「決められません」（`core/src/textbook/solutions.rs`）
 
     | 条件 | 種類 |
     |---|---|
@@ -5772,6 +5781,16 @@ $z$ の方程式 $xz^2 + yz + 1 = 0$ のように、係数が $x, y$ の式の�
   - 文字を残した主張 $f_{Y\mid X}(y\mid x)=\frac{x+y}{x+1/2}$・$G_X(s)=\frac{s+2s^2+3s^3+4s^4}{10}$ は、文字に値を入れて両辺を比べる（違えば、違う点を挙げて偽。証明ではない）
   - 右辺が引数を使わない $f_{X,Y}(x,y)=1$ は、等高線（範囲の中だけ）
   - 同じ名前の分布を 2 つの行で決めたとき（$X\sim U(0,1)$ と $f_X(x)=2x$）は、比べて、合っていれば「同じ」、違えば違う点を挙げて、その名前を使う行も断る（書いた順では選ばない）
+- **与えた確率からの計算** $P(D)=0.02$・$P(T\mid D)=0.9$・$P(T\mid D^c)=0.05$ の行の下で $P(D\mid T)$（`core/src/views/random/events.rs`）: 事象の全部の組の確率を分数の連立 1 次方程式で決める。
+  余事象（$A^c$・$\overline A$）・$\cap$・$\cup$・$\setminus$・独立 $A\perp B$・排反 $A\cap B=\varnothing$・確率の和が 1 の $H_1,\dots,H_k$（全体の分割）が使える。1 つに決まらなければ取りうる範囲を、両立しなければそのことを言う。
+  上の行だけで決まる値を書いた行は、確かめる等式
+- **平均・分散だけを与えた乱数** $E[X]=3$・$V[X]=4$・$\operatorname{Cov}(X,Y)=1$ の行の下で $E[X^2]$・$V[2X-Y]$・$\rho(X,Y)$（`core/src/views/random/given_moments.rs`。分布の行が無いときだけ）。足りなければ、どの値が要るかを言う
+- **順序統計量** $X_1,\dots,X_5\sim U(0,1)$ の $X_{(2)}$（小さいほうから 2 番目。`core/src/views/random/ranks.rs`）: 平均・分散・確率・密度は、もとの乱数 1 つの重みつきの平均から正確に
+- **分布の主張** $X+Y\sim\operatorname{Poisson}(5)$・$\min(X,Y)\sim\operatorname{Exp}(5)$・$2X+3\sim N(5,16)$（`core/src/views/random/same_law.rs`）: 分布の族の性質で真、平均・分散・分布関数の違いで偽。どちらも言えなければ「決められません」
+- **たくさんの和の確率**（`core/src/views/random/sums.rs`）: 独立な正規分布の 1 次式は 1 つの正規分布に直し（標本平均 $M$ の $P(\lvert M-2\rvert\le\frac14)$）、二項・超幾何の 3 つ以上の和は値ごとの確率を畳み込む。どちらも標本でない
+- **1 つの値の条件** $E[Y\mid X=\frac12]$・$P(Y\le\frac12\mid X=\frac12)$: 続いた値の量なら条件つきの密度で。密度の無い値なら断る
+- **確率を書き並べた表** $P(X=0,Y=1)=\frac18$ を 1 行ずつ、または $P(X=1)=\frac15,\ P(X=2)=\frac45$ を 1 行に: 確率の和が 1 になるまでを分布と読み、その後の行は確かめる等式
+- $\Phi(z)$ は標準正規分布の分布関数、$\bar X=\frac1n\sum_{k=1}^nX_k$ の行を書けば $\bar X$ をほかの行で使える、$X\sim\Gamma(3,2)$ はガンマ分布（どれも、自分で決めた名前があればそちら）
 - **母関数** $G_X(s)=E[s^X]$・$M_X(t)=E[e^{tX}]$: 値が有限個の乱数なら、値ごとの和の式。決めていない文字が 1 つ残った行 $F_X(t)$・$G_X(s)$ は、その文字を横軸にした曲線（$p_X(k)$ は点）
 - **範囲を書かない Σ** $\sum_x x\,P(X = x \mid X \ge 5)$・$\sum_{x,y} xy\,P(X = x, Y = y)$・$-\sum_x P(X = x)\ln P(X = x)$: $x$ は $X$ の取る値の全部を動くと読む（そう書く）。確率の掛かっていない項があれば、範囲が決まらないので断る
 - **添字の平均と標準偏差** $\mu_X$・$\sigma_X$・$\sigma_X^2$・$\rho_{X,Y}$・$\sigma_{XY}$（共分散）。$P(\dots)$ のある行で $\mu$・$\sigma$ を決めていなければ、行に出る乱数がただ 1 つのとき、その平均と標準偏差と読む（そう書く）:
@@ -5936,6 +5955,8 @@ $P$ はその場に直に書いてもよく、点の成分にはスライダー�
   - スライダーがある文字はその値に止めて、残りだけを決める
   - 文字について 1 次でない式は、散らばった初めの値から探した中で一番良かったもの（ほかにもっと良い値があるかもしれない）
   - 3 成分の点なら、最後の成分をほかの成分から決める: $f(x, y) = \operatorname{fit}(P, ax + by + c)$ で平面
+- $\operatorname{fit}(P,ax+b)=\frac18x+\frac{83}{20}$: 決める文字が 1 次の式なら、正規方程式を分数で解いて真偽を言う（`core/src/views/data/fit_claims.rs`）
+- 数の並びの $\operatorname{mean}(D)$・$\operatorname{var}(D)$・$\sigma(D)$・$\operatorname{median}(D)$・$\operatorname{Cov}(A,B)$・$r_{AB}$ は、分数と平方根の値も出す（分散は個数 $n$ で割る）
 - $p(x) = \operatorname{interp}(P)$: 全部の点を通る多項式。等間隔の点が多いと端で大きく振れ、丸めの誤差も増えるので、見積もりを式の下に出す
 - $s(x) = \operatorname{spline}(P)$: 全部の点を通る、区間ごとの 3 次式（自然な 3 次スプライン。つなぎ目で傾きと曲がりがそろう）。両端の点の外は、端の傾きのまま直線で延ばす
 - $B(t) = \operatorname{bezier}(P)$: ベジエ曲線（$0 \le t \le 1$。平面でも空間でも）。点は制御点で、結ぶ線をうすく出す（⚙ で消せる）
@@ -6993,6 +7014,8 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **▶ 分布を進める**: 初めの分布（1 つの状態か、`\left(\frac12,\frac12\right)`・ほかの行の名前などの式）から 1 歩ずつ。丸の濃さと棒が $n$ 歩後の割合、棒の上の線が落ち着く先。式の下に、割合の変化と、落ち着く先との差（縦は対数）のグラフ
 - **▶ 1 本の道すじ**: 種を決めた乱数で、点が丸から丸へ動く。棒はいた回数の割合で、定常分布の線に近づく。「引き直す」で別の道すじ
 - **落ち着く先**: 定常分布の全部（1 つに決まらなければ、かたまりごとに）・周期があって落ち着かないときは、くり返す分布の並び・吸い込まれる確率と平均の歩数。成分が有理数なら分数で計算し、答えは言い切れる。$\sqrt2$ などが入れば「数値で求めた値です」と書く（31 状態以上も）
+- **極限の成分** $\lim_{n\to\infty}(P^n)_{1,2}$・$\lim_{n\to\infty}P^n=\dots$ は分数で（固有値 1 の射影。`core/src/views/random/power_limits.rs`）。$\pi=\begin{pmatrix}\frac25&\frac35\end{pmatrix}$ の行を書けば、
+  行列のある行の $\pi P=\pi$ の $\pi$ は円周率でなくその行列
 - **値になる名前**: `\operatorname{stationary}(P)`（$\pi P=\pi$ となる割合。列の和が 1 の行列なら $P\pi=\pi$）・`\operatorname{absorb}(P)`（行が初めの状態、列が、入ると出られないかたまり）・`\operatorname{absorbtime}(P)`（平均の歩数）。
   成分に $x$ やスライダーが入ってよく、`Q=\operatorname{stationary}(…)` と `y=Q_1` で、確率を変えたときの割合の曲線になる（成分が負になる $x$ では、式をそのまま延ばした値で、確率の意味は無い）
 - **時刻ごとに違う推移** $p_{t+1} = p_tP_t$（$p_0 = (1, 0)$・$P_t = \dots$ の行と一緒に。`core/src/views/chain/hidden.rs`）: 行の ⚙「推移の図」で、横が時刻・縦が状態の図。丸の濃さと数がその時刻の割合、帯の太さが移る割合。成分が有理数なら分数で計算する。

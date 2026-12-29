@@ -515,6 +515,20 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         }
         good += 1;
     }
+    // 線形の漸化式の一般項などは、どの番号でも同じと示す
+    let all = || {
+        use crate::parser::{Chain, Formula, Rel, SetE};
+        let from = crate::expand::real_terms(&head.name, first, 1, params).first().map(|t| t.0)? - shift;
+        let end = |k: f64| if k < 0.0 { Expr::Neg(Box::new(Expr::Num(-k))) } else { Expr::Num(k) };
+        let range = SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(SetE::Interval { lo: end(from as f64), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true }));
+        let index = crate::parser::parse(&format!("{var}+({shift})")).ok()?;
+        let same = Formula::Chain(Chain { exprs: vec![Expr::Index { name: head.name.clone(), index: Box::new(index) }, rhs.clone()], rels: vec![Rel::Eq], pos: vec![0; 2] });
+        let all = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(range)), body: Box::new(same) };
+        crate::expand::isolated(|| crate::judge::sequence_claim(&all, params)).filter(|t| *t)
+    };
+    if good > 0 && all().is_some() {
+        return Some(format!("ほかの行の {shown_name} と、どの番号でも同じ（真）"));
+    }
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（すべてで同じかは決められません）"))
 }
 

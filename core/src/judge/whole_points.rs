@@ -193,9 +193,71 @@ pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
     }
 }
 
+/// 漸化式で決まる項があるか
+fn steps(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Index { name, .. } if crate::expand::current_defs().seq(name).is_some_and(|s| s.explicit().is_none())));
+        None
+    });
+    found.get()
+}
+
+/// 値が分数にならない関数（√・ln・sin など）を使う漸化式の項があるか
+fn rounds(e: &Expr) -> bool {
+    use crate::functions::Func as F;
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        let Expr::Index { name, .. } = x else { return None };
+        let defs = crate::expand::current_defs();
+        if let Some((_, _, body)) = defs.seq(name).and_then(|s| s.single_step()) {
+            body.rewrite(&|y| {
+                let plain = match y {
+                    Expr::Call(f, _) => matches!(f, F::Gamma | F::NCr | F::Mod | F::Gcd | F::Lcm | F::Floor | F::Ceil | F::Abs | F::Max | F::Min | F::Piece),
+                    Expr::Const(_) => false,
+                    _ => true,
+                };
+                found.set(found.get() || !plain);
+                None
+            });
+        }
+        None
+    });
+    found.get()
+}
+
+/// 展開で、書いていない小数・大きい整数が出てきたか（f64 で足した和・漸化式の項。丸めが入っているかもしれない）
+fn folded(written: &Expr, open: &Expr) -> bool {
+    let numbers = |e: &Expr| {
+        let all = std::cell::RefCell::new(Vec::new());
+        e.rewrite(&|x| {
+            if let Expr::Num(v) = x {
+                all.borrow_mut().push(v.abs());
+            }
+            None
+        });
+        all.into_inner()
+    };
+    let own = numbers(written);
+    numbers(open).iter().any(|v| (v.fract() != 0.0 || *v >= 9_007_199_254_740_992.0) && !own.contains(v))
+}
+
 /// 文字の無い条件の真偽を、展開して分数のまま
 fn holds(f: &Formula, params: &Params) -> Option<bool> {
-    let value = |e: &Expr| super::residues::exact(&crate::expand::expand(e, params).ok()?, params);
+    let value = |e: &Expr| {
+        // √ や ln のある漸化式の項は、f64 の値（1.999…96 が 2 になる）しか分からない
+        if rounds(e) {
+            return None;
+        }
+        let open = crate::expand::expand(e, params).ok()?;
+        // 漸化式の項は、整数に見えても（2 − 2⁻⁵³ が 2 になる）f64 の値なので、分数で
+        if !folded(e, &open) && !steps(e) {
+            return super::residues::exact(&open, params);
+        }
+        // 和や項が、丸めた小数にたたまれた（Σ 9!/j! = 986410.000000004）。その桁を値と読まずに、分数で計算し直す
+        let v = super::build::Builder::new(params).rational(e)?;
+        Some((v.numerator().to_string().parse().ok()?, v.denominator().to_string().parse().ok()?))
+    };
     let gap = |a: &Expr, b: &Expr| {
         let (p, q) = (value(a)?, value(b)?);
         Some(p.0.checked_mul(q.1)?.cmp(&q.0.checked_mul(p.1)?))

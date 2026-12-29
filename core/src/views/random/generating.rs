@@ -104,6 +104,14 @@ fn written(e: &Expr, guarded: bool) -> Option<Expr> {
             }
             Dist::Poisson { rate } => exp(mul(num(rate), sub(raised(c), one()))),
             Dist::Binomial { n, p } => bin(BinOp::Pow, add(num(1.0 - p), mul(num(p), raised(c))), num(n)),
+            // $\left(\frac{pz}{1-(1-p)z}\right)^r$（$z=b^c$。$(1-p)z<1$ のとき有限）
+            Dist::NegBinomial { r, p } if p > 0.0 => {
+                let z = raised(c);
+                let gap = sub(one(), mul(num(1.0 - p), z.clone()));
+                let one = div(mul(num(p), z), gap.clone());
+                let whole = if r == 1.0 { one } else { bin(BinOp::Pow, one, num(r)) };
+                if complex || !guarded { whole } else { when(Expr::Neg(Box::new(gap)), num(f64::NAN), whole) }
+            }
             Dist::Uniform { a, b } => {
                 // 真ん中 m と半分の幅 h: e^{θm} sinh(θh)/(θh)
                 let (m, h) = (0.5 * (a + b), 0.5 * (b - a));

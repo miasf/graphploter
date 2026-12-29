@@ -60,6 +60,35 @@ pub(crate) fn opened_ranges(source: &str) -> Option<String> {
     changed.then(|| parts.join(","))
 }
 
+/// 文字 1 つの不等式 `t>0`・`0<=p<=1` を、所属の文 `t∈(0,∞)`・`p∈[0,1]` に
+pub(crate) fn as_interval(text: &str) -> Option<String> {
+    let t: String = text.chars().filter(|c| *c != ' ').collect::<String>().replace('≤', "<=").replace('≥', ">=");
+    let down = t.contains('>');
+    if down && t.contains('<') || t.contains('∈') {
+        return None;
+    }
+    let sign = if down { '>' } else { '<' };
+    // 区切りごとの、等号の有無
+    let mut parts: Vec<(String, bool)> = Vec::new();
+    for (k, p) in t.split(sign).enumerate() {
+        let (closed, p) = p.strip_prefix('=').map_or((false, p), |p| (true, p));
+        parts.push((p.to_string(), k > 0 && closed));
+    }
+    if down {
+        // 大きいほうから書いたものを、小さいほうから
+        let marks: Vec<bool> = parts.iter().skip(1).map(|p| p.1).rev().collect();
+        parts = parts.iter().rev().enumerate().map(|(k, p)| (p.0.clone(), k > 0 && marks[k - 1])).collect();
+    }
+    let letter = |s: &str| !s.is_empty() && s.chars().all(char::is_alphabetic);
+    let (lo, hi) = (|closed: bool| if closed { '[' } else { '(' }, |closed: bool| if closed { ']' } else { ')' });
+    match parts.as_slice() {
+        [(v, _), (b, c)] if letter(v) => Some(format!("{v}∈((-∞,{b}{})", hi(*c))),
+        [(a, _), (v, c)] if letter(v) => Some(format!("{v}∈({}{a},∞))", lo(*c))),
+        [(a, _), (v, c), (b, d)] if letter(v) => Some(format!("{v}∈({}{a},{b}{})", lo(*c), hi(*d))),
+        _ => None,
+    }
+}
+
 /// 未知関数の名前と、`(pu')'` の形を、y の行に直した文（文書 36 の RG2）
 pub(crate) struct Prepared {
     pub text: String,

@@ -93,8 +93,14 @@ fn put_abs(e: &Expr, inner: &Expr, to: &Expr) -> Expr {
 /// 確率の式
 pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
     let names = nodes(event)?;
+    // 独立な正規分布の和は、正規分布の乱数 1 つに
+    let own = if names.len() > 1 { Some(sums::merged(&events_of(event)?, params)?) } else { None };
+    let names = match &own {
+        Some(m) => vec![nodes(&m.first()?.0)?.into_iter().next()?],
+        None => names,
+    };
     let [node] = names.as_slice() else { return None };
-    let law = named_law(node)?;
+    let law = if own.is_some() { law_of_node(node)?.0 } else { named_law(node)? };
     let whole: Span = match law {
         Dist::Uniform { a, b } if a < b => ((a, Some(fraction(a)?)), (b, Some(fraction(b)?))),
         Dist::Exp { .. } => ((0.0, Some(num(0.0))), LINE.1),
@@ -109,7 +115,11 @@ pub(super) fn chance(event: &Expr, params: &Params) -> Option<Expr> {
         _ => return None,
     };
     let mut kept = vec![whole];
-    for (margin, _) in events_of(event)? {
+    let margins = match own {
+        Some(m) => m,
+        None => events_of(event)?,
+    };
+    for (margin, _) in margins {
         let own = in_letter(&margin, node);
         if random(&own) || !crate::judge::literal::faithful(&own) {
             return None;
