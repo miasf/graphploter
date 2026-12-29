@@ -528,6 +528,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 crate::expand::set_kind(format!("真か偽か、標本からの値が入っているので決められません{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
+            // 等分した点での最大・最小は、間の細い山を落とす。極限の中では、いくらでもずれる
+            None if link.rel != Rel::Approx && crate::expand::noted(&|n| n == crate::expand::SAMPLED_EXTREMUM) => {
+                crate::expand::set_kind(format!("真か偽か、最大・最小が近似の値なので決められません{when}"));
+                return Ok(Plot::Multi(Vec::new()));
+            }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
             None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));

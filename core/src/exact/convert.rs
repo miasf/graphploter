@@ -2747,6 +2747,11 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
             c.analytic = true;
             return r;
         }
+        // 一様なノルム（上限）の極限
+        if let Some(r) = super::uniform::limit_of(c, var, body) {
+            c.analytic = true;
+            return r;
+        }
     }
     // n → ∞ は数列の極限（今の道と同じく、`@seqlim` か変数の名前が n）。添字は自然数、ほかは近づく先のそばの実数（EX8）
     let sequence = sequence || ((var == "n" || crate::expand::ends::counts(var, body)) && matches!(point, Point::PlusInf));

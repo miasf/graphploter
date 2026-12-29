@@ -7254,6 +7254,10 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   $|S_n|=n!$ は $n$ を決めなくても判定する。宣言した $u,v\in\mathbb R^3$ の $d(u,v)$ は、$d$ の定義が無ければ $|u-v|$
 - **差が $\mathbb Z$・$c\mathbb Z$・$\mathbb Q$ に入る関係**（`core/src/judge/subgroups.rs`）: $a\sim b\iff a-b\in\mathbb Z$ の対称律・推移律など、1 次式の所属どうしの「ならば」を、実数を動く文字のまま決める。
   結論の 1 次式が前提の整数（有理数）の 1 次結合になるかを調べる
+- **一様収束の定義**（`core/src/exact/uniform.rs`・`core/src/judge/tails.rs`）: $\lim_{n\to\infty}\sup_{x\in I}|f_n(x)-f(x)|$ を、端の極限と停留点の値の極限から式で求める
+  （$f_n(x)=\frac{nx}{1+n^2x^2}$ の $[0,1]$ での値は $\frac12$）。$M_n=\sup_{x\in I}|f_n(x)|$ と名前を付けた形、$\forall\varepsilon>0\ \exists N\ \forall n\ge N\ \forall x\in I$ と書いた文も同じ答えになり、
+  $\forall x$ を外に出した各点収束とは区別する。$(-1)^n$ のある数列の収束・コーシー列の文は、番号を偶数と奇数に分けて決める。
+  式で求まらない最大・最小の、等分した点での近似の値からは、真とも偽とも言わない
 - **長さの不等式**: $|u+v+w|\le|u|+|v|+|w|$ のような 4 つの長さまでの三角不等式を、どのベクトルでも真と示す。偽なら、全部のベクトルの値を書いた反例を出す
 - **$\mathbb C$・$\mathbb C^n$ の上の積分**（`core/src/textbook/complex_volumes.rs`・`web/src/lib/complexVolume.ts`）: $\int_{\mathbb C}e^{-|z|^2}\,dA=\pi$・$\int_{\mathbb C^2}e^{-|z|^2-|w|^2}\,dV=\pi^2$・$\int_{|z|<1}|z|^2\,dA=\frac\pi2$・
   $\int_{\{(z,w)\in\mathbb C^2\mid|z|^2+|w|^2<1\}}dV=\frac{\pi^2}2$。

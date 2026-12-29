@@ -83,6 +83,7 @@ pub mod spans;
 pub mod taylor;
 pub mod term;
 pub(crate) mod two_sided;
+pub(crate) mod uniform;
 pub mod values;
 pub mod vanish;
 pub(crate) mod zassenhaus;

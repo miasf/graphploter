@@ -120,6 +120,16 @@ pub fn limit_inf(t: &Term, x: &str) -> Result<Lim, Stop> {
     }
 }
 
+/// $x\to+\infty$ での `t` の符号（最後には一定）。式が恒等的に 0 でないことは、呼ぶ側で確かめておく
+pub(super) fn sign_at_infinity(t: &Term, x: &str) -> Result<i32, Stop> {
+    let mut g = G { x, depth: 0, cache: HashMap::new() };
+    let e = g.prepare(t)?;
+    if nonreal_const(&e, x) {
+        return Err(nf("実数の値になりません（定義域の外の側）"));
+    }
+    g.sign(&e)
+}
+
 /// `x` を含まない部分に、実数でないと分かる数（虚部が 0 でない・負の数の対数・負の数の整数でないべき）があるか
 fn nonreal_const(t: &Term, x: &str) -> bool {
     if !has(t, x) {

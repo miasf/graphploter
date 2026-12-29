@@ -39,6 +39,7 @@ mod near;
 mod sandwich;
 mod simplify;
 mod subgroups;
+mod tails;
 mod waves;
 pub(crate) mod whole;
 mod linear_systems;
@@ -169,7 +170,7 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     if !stated && !quantified(&f) {
         return None;
     }
-    let f = components(&literal::restored(source, &f), params);
+    let f = components(&literal::restored(source, &f), params).rewrite_exprs(&|e| numbered_function(e, params));
     if wedged(&f, &mut Vec::new()) {
         return None;
     }
@@ -184,6 +185,18 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     Some(f)
+}
+
+/// 番号つきの関数の値 $f_n(x)$（$f_n(x)=x^n$）を、番号の文字を残したまま、式に開く
+fn numbered_function(e: &Expr, params: &Params) -> Option<Expr> {
+    if !matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    match crate::views::claimed_value(&mut crate::expand::Expander::new(&defs, params), e) {
+        Ok(Some(crate::expand::Val::S(v))) if v != *e => Some(v),
+        _ => None,
+    }
 }
 
 /// 集合の上の Σ・Π `@sumset(d; d∣n)` が束縛する文字の全部
@@ -504,6 +517,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| crate::expand::isolated(|| whole_points::decide(f)).map(|(t, shown)| Answer::Known(t, shown)))
                     .or_else(|| crate::expand::isolated(|| whole_points::near_zero(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
+                    // 十分先の番号での文の (−1)ⁿ は、偶数と奇数に分けて
+                    .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
                     .or(ahead)
                     .unwrap_or(found.answer),
             },

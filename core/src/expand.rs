@@ -2951,6 +2951,9 @@ pub(crate) fn noted(ok: &dyn Fn(&str) -> bool) -> bool {
     NOTES.with(|n| n.borrow().iter().any(|n| ok(n)))
 }
 
+/// 等分した点で求めた最大・最小の注
+pub(crate) const SAMPLED_EXTREMUM: &str = "max・min は 64 等分の点での近似";
+
 /// 頭が `head` の注意だけを消す（ほかの道で試し読みしたときの、別の読み方の注意）
 pub(crate) fn forget_note(head: &str) {
     NOTES.with(|n| n.borrow_mut().retain(|n| !n.starts_with(head)));
@@ -3631,6 +3634,10 @@ pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params
     }
     // 値が行列の極限（行列の写像の微分の定義。文書 41 の CG2）も
     if Expander::new(&current(), params).matrix_limit(op, var, args, body)?.is_some() {
+        return Ok(LimitLine::Pointwise(Vec::new()));
+    }
+    // 上限の極限の値が式で求まれば、値の行
+    if let Some(Ok(_)) = Expander::new(&current(), params).uniform_limit(var, args, body) {
         return Ok(LimitLine::Pointwise(Vec::new()));
     }
     // 複素数の変数の極限は、値の行（文書 44）
@@ -4737,6 +4744,10 @@ impl<'a> Expander<'a> {
                     }
                     let e = Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(main) };
                     return Ok(Val::S(self.scalar(&e)?));
+                }
+                // 上限の極限（一様収束の定義）は、番号ごとの近似の値を並べずに
+                if let Some(v) = self.uniform_limit(var, args, body) {
+                    return v.map(Val::S);
                 }
                 // 跳びの前後の値 F(x−)・F(x+) は、標本で近づけずに式のまま（文書 41 の CG1）
                 if let Some(e) = self.one_sided(var, args, body) {
@@ -6502,6 +6513,9 @@ impl<'a> Expander<'a> {
         if let Some(v) = self.complex_limit(op, var, args, body) {
             return v;
         }
+        if let Some(v) = self.uniform_limit(var, args, body) {
+            return v;
+        }
         let stepless = self.without_steps(op, var, args, body);
         let body = stepless.as_ref().unwrap_or(body);
         Ok(match self.limit_form(op, var, args, body, false)? {
@@ -6517,6 +6531,43 @@ impl<'a> Expander<'a> {
             LimitForm::Pointwise(node, _) => node,
             LimitForm::Vector(v) => vector_value(&v)?,
         })
+    }
+
+    /// 一様なノルムの極限 $\lim_{n\to\infty}\sup_{x\in I}|g(x,n)|$（一様収束の定義）を、式の計算で（[`crate::exact::uniform`]）。
+    /// 番号を大きくすると山が動いて細くなる $\frac{nx}{1+n^2x^2}$ は、区間を等分した点の値では追えない
+    fn uniform_limit(&mut self, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+        use crate::exact::uniform::{sup_limit, End};
+        let [target] = args else { return None };
+        // 名前を付けたノルム $M_n:=\sup_x|f_n(x)|$ は開いて
+        let named = match body {
+            Expr::Index { name, index } => {
+                let (letter, term) = self.defs.seq(name)?.explicit()?;
+                Some(term.substitute(&|v| (v == letter).then(|| (**index).clone())))
+            }
+            _ => None,
+        };
+        let Expr::Binder { op, var: x, args: range, body: inside } = named.as_ref().unwrap_or(body) else { return None };
+        let [lo, hi, ..] = range.as_slice() else { return None };
+        if !matches!(op.as_str(), "sup" | "max") || target.infinity_sign() != Some(1) || x == var {
+            return None;
+        }
+        let letters = ["#limit", "#sup"];
+        let put = |e: &Expr| e.substitute(&|v| if v == var { Some(Expr::Var(letters[0].into())) } else if v == x { Some(Expr::Var(letters[1].into())) } else { None });
+        let mut term = |e: &Expr| -> Option<crate::exact::term::Term> {
+            let e = isolated(|| self.limit_body(&put(e))).ok()?;
+            let letters = letters.map(|v| (v, crate::exact::term::Term::Sym(v.into()), crate::exact::assume::Props::REAL));
+            crate::complex_rows::term_of(&e, &letters, self.params).ok()
+        };
+        let mut end = |e: &Expr| match e.infinity_sign() {
+            Some(s) => Some(End::Far(s)),
+            None => term(e).map(End::At),
+        };
+        let span = [end(lo)?, end(hi)?];
+        let g = term(inside)?;
+        match sup_limit(&g, letters[1], letters[0], span)? {
+            Ok(t) => crate::judge::closed::expr(&t).map(Ok),
+            Err(_) => Some(Ok(Expr::Num(f64::INFINITY))),
+        }
     }
 
     /// $\frac{\lfloor u\rfloor}v$（$\frac1v\to0$）の極限を、同じ極限を持つ $\frac uv$ に（$\lvert\lfloor u\rfloor-u\rvert\le1$）。和・差と、定数との積の中だけ
@@ -9469,7 +9520,7 @@ impl<'a> Expander<'a> {
             }
             terms = next;
         }
-        add_note("max・min は 64 等分の点での近似");
+        add_note(SAMPLED_EXTREMUM);
         terms.pop().unwrap_or(Expr::Num(0.0))
     }
 
