@@ -574,6 +574,8 @@ fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field,
     }
     match read {
         Ok(f) => f,
+        // ∀ で動くベクトルの等式は、成分の恒等式の段（`views/vector_claims.rs`）へ
+        Err(_) if !mine && line.starts_with("@forall(") && crate::views::vector_claims::wedges(original, &sheet.originals.iter().map(String::as_str).collect::<Vec<_>>(), sheet.params) => Fate::Keep,
         Err(e @ (Halt::Say(_) | Halt::Big)) if clear || r.sure.get() || r.basis.get() && sheet.lines.iter().any(|l| l.contains('∧')) => Fate::Fail(e.text()),
         // 外積に付けた名前の大きさ |B|・内積 ⟨B,C⟩ は、数
         Err(Halt::Not) if mine && scalar(sheet, original).is_some() => scalar(sheet, original).map_or(Fate::Keep, |t| Fate::Pass(t, Vec::new(), used(&r, line, &[]))),

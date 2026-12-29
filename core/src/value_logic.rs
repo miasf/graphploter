@@ -305,6 +305,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
     if source.contains('∧') && (crate::forms::owns(source, &lines, params) || crate::forms::about_chains(source, &lines, params)) || crate::views::closed_forms::owns(source, &lines, params) {
         return Ok(None);
     }
+    // ∀ で数の空間を動くベクトルの u∧v は、外積
+    if source.contains('∧') && crate::views::vector_claims::wedges(source, &lines, params) {
+        return Ok(None);
+    }
     lines.push(source);
     let mut names = Names::read(&lines, params);
     names.find_booleans(&lines.iter().map(|l| l.to_string()).collect::<Vec<_>>());

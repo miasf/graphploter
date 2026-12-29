@@ -322,8 +322,30 @@ pub(super) fn numbered(line: &str, sheet: &Sheet) -> Read {
     Ok((from > 0).then(|| out + &s.chars(from, s.len())))
 }
 
-/// 点での関数行列式 $\frac{\partial(F_1,F_2)}{\partial(x,y)}(1,2)$。成分は、ベクトル値の関数の $F_1$ か、関数の名前
+/// 点での関数行列式 $\frac{\partial(F_1,F_2)}{\partial(x,y)}(1,2)$。成分は、ベクトル値の関数の $F_1$ か、関数の名前。
+/// $F$ の引数のほうが多ければ、残りの引数を止めた偏微分の小行列式（点は $F$ の点。点を書かなければ、引数の文字のまま）。
+/// 点は、括弧でくくった後ろ $\left(\frac{\partial(F_1,F_2)}{\partial(x,y)}\right)(1,2)$・縦棒の下にも書ける
 fn jacobian(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
+    match s.tok(k)? {
+        Tok::Op(o) if o == "restrict" && s.tok(k + 2) == Some(&Tok::Op("det".into())) => {
+            let end = s.close(k + 1)?;
+            let [what, p] = &s.arguments(k + 1, end)[..] else { return None };
+            let inner = Scan::new(&format!("{what}{p}"))?;
+            let (text, to) = determinant_at(&inner, 0, sheet)?;
+            (to + 1 == inner.len_tokens()).then_some((text, end))
+        }
+        Tok::LParen if s.tok(k + 1) == Some(&Tok::Op("det".into())) && s.tok(s.close(k)? + 1) == Some(&Tok::LParen) => {
+            let end = s.close(k)?;
+            (s.close(k + 2)? + 1 == end).then_some(())?;
+            let to = s.close(end + 1)?;
+            let inner = Scan::new(&format!("{}{}", s.chars(s.start(k + 1), s.end(end - 1)), s.chars(s.start(end + 1), s.end(to))))?;
+            Some((determinant_at(&inner, 0, sheet)?.0, to))
+        }
+        _ => determinant_at(s, k, sheet),
+    }
+}
+
+fn determinant_at(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
     (s.tok(k) == Some(&Tok::Op("det".into())) && s.tok(k + 2) == Some(&Tok::Op("jacobianof".into()))).then_some(())?;
     let end = s.close(k + 1)?;
     let inner = s.close(k + 3).filter(|e| e + 1 == end)?;
@@ -331,8 +353,7 @@ fn jacobian(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
     let (tops, vars) = args.split_first()?;
     let vars: Vec<String> = vars.iter().map(|v| crate::views::unwritten(v.trim())).collect();
     let tops = direction::listed(tops, vars.len())?;
-    let (at, to) = call(s, end + 1)?;
-    let at = direction::components(&at, vars.len(), sheet)?;
+    let mut own: Option<Vec<String>> = None;
     let rows = tops.iter().map(|t| {
         // F_1 は、字句 1 つか F_(1)
         let name = Scan::new(t)?;
@@ -353,11 +374,21 @@ fn jacobian(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
                 (l, parts.get(n[i..].parse::<usize>().ok()?.checked_sub(1)?)?.clone())
             }
         };
-        let body = Some(body.1).filter(|_| body.0.len() == vars.len() && body.0.iter().all(|l| vars.contains(l)))?;
+        // どの成分も、同じ引数の関数
+        (vars.iter().all(|v| body.0.contains(v)) && own.as_ref().is_none_or(|o| *o == body.0)).then_some(())?;
+        own = Some(body.0);
+        let body = body.1;
         Some(vars.iter().map(|v| Some(format!("(@diff({}) ({body}))", crate::views::written(v)))).collect::<Vec<_>>())
     }).collect::<Option<Vec<_>>>()?;
-    let puts: String = vars.iter().zip(&at).map(|(v, a)| format!(",{},{a}", crate::views::written(v))).collect();
-    Some((format!(" @at({}{puts}) ", super::held::determinant(&rows)?), to))
+    let own = own?;
+    let value = super::held::determinant(&rows)?;
+    let Some((at, to)) = call(s, end + 1) else {
+        // 引数の数が同じなら、今までの道（x(u,v)=… と決めた ∂(x,y)/∂(u,v) の x は、座標の文字と混ざるので、ここで開く）
+        return (own.len() > vars.len() || tops.iter().any(|t| matches!(t.trim(), "x" | "y" | "z"))).then(|| (format!("({value})"), end));
+    };
+    let at = direction::components(&at, own.len(), sheet)?;
+    let puts: String = own.iter().zip(&at).map(|(v, a)| format!(",{},{a}", crate::views::written(v))).collect();
+    Some((format!(" @at({value}{puts}) "), to))
 }
 
 /// 等式の中の、場合分けのある関数の点での方向微分 $D_vf(0,0)$ を、定義の極限に（厳密に比べられるように）

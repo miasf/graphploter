@@ -80,7 +80,9 @@ pub(crate) mod form_pictures;
 pub(crate) mod forms;
 pub(crate) mod lagrange;
 pub(crate) mod identities;
-mod leibniz;
+pub(crate) mod leibniz;
+mod nth_derivatives;
+pub(crate) mod vector_claims;
 mod partials;
 pub(crate) mod integral_sets;
 pub(crate) mod picked;
@@ -326,6 +328,10 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("operators", operators::row),
     // ベクトルで書いた連立の微分方程式・決めていない文字の固有多項式 χ_A(λ)
     ("matrix_values", matrix_values::row),
+    // 数の空間を動くベクトルの恒等式 ∀u,v∈ℝ^4 …=…。∀ で始まらなければすぐ帰る
+    ("vector_claims", vector_claims::row),
+    // 階数が文字の導関数の公式 f^{(n)}(x)=…
+    ("nth_derivatives", nth_derivatives::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
     // 回数が文字の行列の累乗 A^n と、その等式。大文字か括弧で始まる「…^(n)」でなければすぐ帰る

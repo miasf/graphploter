@@ -104,7 +104,7 @@ fn repeated(e: Expr, x: &str, times: u32, params: &Params) -> Option<Expr> {
 }
 
 /// 積分の微分を全部開いた式。開くものが無いか、開けないものがあれば None
-pub(super) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
+pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
     let (changed, failed) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
     let out = e.rewrite(&|n| {
         let new = match n {

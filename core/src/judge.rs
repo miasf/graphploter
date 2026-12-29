@@ -121,6 +121,9 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     let f = components(&literal::restored(source, &f), params);
+    if wedged(&f, &mut Vec::new()) {
+        return None;
+    }
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
@@ -156,6 +159,34 @@ pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, S
         crate::expand::reached_by(&f, params).into_iter().for_each(|n| if !used.contains(&n) { used.push(n) });
         report(Answer::Known(t, Vec::new()), &used, params)
     })
+}
+
+/// 数の空間 $\mathbb R^n$ を動くベクトルの $u\wedge v$（外積）があるか。値の ∧ は 0・1 の成分ごとの「かつ」なので、数を入れて計算すると違う答えになる
+fn wedged(f: &Formula, vectors: &mut Vec<String>) -> bool {
+    match f {
+        Formula::Quant { var, range, body, .. } => {
+            let own = dims(range.as_deref()) > 1;
+            if own {
+                vectors.push(var.clone());
+            }
+            let found = wedged(body, vectors);
+            if own {
+                vectors.pop();
+            }
+            found
+        }
+        Formula::Not(a) => wedged(a, vectors),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(|f| wedged(f, vectors)),
+        Formula::Implies(a, b) | Formula::Iff(a, b) => wedged(a, vectors) || wedged(b, vectors),
+        f => {
+            let found = std::cell::Cell::new(false);
+            let _ = f.rewrite_exprs(&|e| {
+                found.set(found.get() || matches!(e, Expr::Call(crate::functions::Func::BAnd, v) if v.iter().any(|a| matches!(a, Expr::Var(n) if vectors.contains(n)))));
+                None
+            });
+            found.get()
+        }
+    }
 }
 
 /// 点を動く変数 $v\in\mathbb R^2$ の成分 $v_1$（字句では名前 `v1`）を、番号の添字 $v_{(1)}$ に。同じ名前のスライダー・定義があれば、そちら

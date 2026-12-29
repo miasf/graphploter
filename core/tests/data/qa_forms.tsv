@@ -1,0 +1,539 @@
+# 検算 q12 の行。組 <TAB> 答え <TAB> 行。読み方は core/tests/qa_forms.rs。答えは手計算か sympy
+# ∀ で動くベクトルの等式を、成分を文字のまま比べる（前は ℝ^4 の |u∧v| を、成分ごとの「かつ」と計算して偽と言っていた）
+動くベクトルの恒等式	真	{omega} =dx∧dy ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) {omega} (u,v)=- {omega} (v,u)
+動くベクトルの恒等式	偽	{omega} =dx∧dy ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) {omega} (u,v)= {omega} (v,u)
+動くベクトルの恒等式	真	{omega} =dx∧dy ; @forall(u∈[-∞,∞]×[-∞,∞]) {omega} (u,u)=0
+動くベクトルの恒等式	真	@forall(a) @forall(b) @forall(c) @forall(d) ad-bc=-(bc-ad)
+動くベクトルの恒等式	偽	@forall(a) @forall(b) @forall(c) @forall(d) ad-bc=(bc-ad)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u×v=-v×u
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(u×v)^(2)= abs(u)^(2) abs(v)^(2)-(u*v)^(2)
+動くベクトルの恒等式	偽	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(u×v)^(2)= abs(u)^(2) abs(v)^(2)
+動くベクトルの恒等式	真	@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) abs(u∧v)^(2)= abs(u)^(2) abs(v)^(2)-(u*v)^(2)
+動くベクトルの恒等式	偽	@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) abs(u∧v)^(2)= abs(u)^(2) abs(v)^(2)+(u*v)^(2)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) u∧v=-v∧u
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u∧u=0
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u×(v×w)=(u*w)v-(u*v)w
+動くベクトルの恒等式	偽	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u×(v×w)=(u×v)×w
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u×(v×w)+v×(w×u)+w×(u×v)=0
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) u*(v×w)= @det (u,v,w)
+動くベクトルの恒等式	真	@forall(a∈ℝ^(4)) @forall(b∈ℝ^(4)) @forall(c∈ℝ^(4)) @forall(d∈ℝ^(4)) @dot(a∧b,c∧d) =(a*c)(b*d)-(a*d)(b*c)
+動くベクトルの恒等式	偽	@forall(a∈ℝ^(4)) @forall(b∈ℝ^(4)) @forall(c∈ℝ^(4)) @forall(d∈ℝ^(4)) @dot(a∧b,c∧d) =(a*c)(b*d)+(a*d)(b*c)
+動くベクトルの恒等式	真	@forall(p∈[-∞,∞]×[-∞,∞]) @forall(q∈[-∞,∞]×[-∞,∞]) p∧q=-q∧p
+動くベクトルの恒等式	偽	@forall(p∈[-∞,∞]×[-∞,∞]) @forall(q∈[-∞,∞]×[-∞,∞]) p∧q=q∧p
+動くベクトルの恒等式	真	{omega} =x dy∧dz+dz∧dx ; @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) {omega}_((1,2,3))(u,v)=- {omega}_((1,2,3))(v,u)
+動くベクトルの恒等式	偽	{omega} =x dy∧dz+dz∧dx ; @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) {omega}_((1,2,3))(u,v)= {omega}_((1,2,3))(v,u)
+動くベクトルの恒等式	真	{alpha} =dx+2dy ; {beta} =dy ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) ( {alpha} ∧ {beta} )(u,v)= {alpha} (u) {beta} (v)- {alpha} (v) {beta} (u)
+動くベクトルの恒等式	偽	{alpha} =dx+2dy ; {beta} =dy ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) ( {alpha} ∧ {beta} )(u,v)= {alpha} (u) {beta} (v)+ {alpha} (v) {beta} (u)
+動くベクトルの恒等式	真	A= ⟦1,2;3,4⟧ ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (Au)∧(Av)= @det (A)(u∧v)
+動くベクトルの恒等式	偽	A= ⟦1,2;3,4⟧ ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (Au)∧(Av)=u∧v
+動くベクトルの恒等式	真	@forall(p∈⦃0,1⦄) @forall(q∈⦃0,1⦄) p∧q=q∧p
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) (2u)∧v=2(u∧v)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) (u+v)∧w=u∧w+v∧w
+動くベクトルの恒等式	偽	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) (u+v)∧w=u∧w-v∧w
+動くベクトルの恒等式	真	@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) @forall(w∈ℝ^(4)) abs(u∧v∧w)= abs(v∧w∧u)
+動くベクトルの恒等式	真	@forall(u∈ℝ^(4)) abs(u∧u)=0
+動くベクトルの恒等式	偽	@forall(u∈ℝ^(4)) @forall(v∈ℝ^(4)) abs(u∧v)= abs(u) abs(v)
+動くベクトルの恒等式	真	@forall(t) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(tu)^(2)=t^(2) abs(u)^(2)
+動くベクトルの恒等式	偽	@forall(t) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(tu)=t abs(u)
+動くベクトルの恒等式	真	@forall(t) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(tu)= abs(t) abs(u)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(u+v)^(2)+ abs(u-v)^(2)=2 abs(u)^(2)+2 abs(v)^(2)
+動くベクトルの恒等式	偽	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(u+v)^(2)+ abs(u-v)^(2)= abs(u)^(2)+ abs(v)^(2)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) abs(u+v)<= abs(u)+ abs(v)
+動くベクトルの恒等式	真	@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) u*v=v*u
+動くベクトルの恒等式	真	A= ⟦1,2;3,4⟧ ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (Au)*v=u*(A^(T)v)
+動くベクトルの恒等式	偽	A= ⟦1,2;3,4⟧ ; @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) (Au)*v=u*(Av)
+動くベクトルの恒等式	真	f(x,y)=x^(2)+y^(2) ; @forall(p∈[-∞,∞]×[-∞,∞]) @forall(h∈[-∞,∞]×[-∞,∞]) f(p+h)=f(p)+2p*h+ abs(h)^(2)
+動くベクトルの恒等式	偽	f(x,y)=x^(2)+y^(2) ; @forall(p∈[-∞,∞]×[-∞,∞]) @forall(h∈[-∞,∞]×[-∞,∞]) f(p+h)=f(p)+2p*h
+動くベクトルの恒等式	真	f(x,y)=x^(2)+y^(2) ; @forall(p∈[-∞,∞]×[-∞,∞]) @forall(h∈[-∞,∞]×[-∞,∞]) f(p+h)=f(p)+ @grad f(p)*h+ abs(h)^(2)
+# n 階導関数の公式を、数学的帰納法で
+階数が文字の導関数	真	f(x)=xe^(x) ; f^((n))(x)=(x+n)e^(x)
+階数が文字の導関数	偽	f(x)=xe^(x) ; f^((n))(x)=(x-n)e^(x)
+階数が文字の導関数	真	@diff(x,n) e^(2x)=2^(n)e^(2x)
+階数が文字の導関数	偽	@diff(x,n) e^(2x)=2e^(2x)
+階数が文字の導関数	真	g(t)=e^(-3t) ; g^((m))(t)=(-3)^(m)e^(-3t)
+階数が文字の導関数	偽	g(t)=e^(-3t) ; g^((m))(t)=3^(m)e^(-3t)
+階数が文字の導関数	真	@diff(x,n) ln x=(((-1)^(n-1)(n-1)!)/(x^(n)))
+階数が文字の導関数	偽	@diff(x,n) ln x=(((-1)^(n)(n-1)!)/(x^(n)))
+階数が文字の導関数	真	f(x)=((1)/(x+2)) ; f^((n))(x)=(((-1)^(n)n!)/((x+2)^(n+1)))
+階数が文字の導関数	偽	f(x)=((1)/(x+2)) ; f^((n))(x)=((n!)/((x+2)^(n+1)))
+階数が文字の導関数	真	f(x)= sin x ; f^((n))(x)= sin (x+((n pi)/(2)))
+階数が文字の導関数	偽	f(x)= sin x ; f^((n))(x)= cos (x+((n pi)/(2)))
+階数が文字の導関数	真	f(x)=x^(2)e^(x) ; f^((n))(x)=(x^(2)+2nx+n(n-1))e^(x)
+階数が文字の導関数	偽	f(x)=x^(2)e^(x) ; f^((n))(x)=(x^(2)+2nx+n^(2))e^(x)
+階数が文字の導関数	真	f(x)=xe^(x) ; @forall(n∈ℕ) f^((n))(x)=(x+n)e^(x)
+# 引数の数が分母より多い関数行列式と、点の書き方
+関数行列式	=4	F(x,y,z)=(x^(2),xy,z) ; @det(@jacobianof((F_1,F_2),x,y)) (1,2,0)+2
+関数行列式	=2	F(x,y,z)=(x^(2),xy,z) ; @det(@jacobianof((F_1,F_2),x,y)) (1,2,0)
+関数行列式	=2	F(x,y,z)=(x^(2),xy,z) ; @restrict(@det(@jacobianof((F_1,F_2),x,y)),(1,2,0))
+関数行列式	=8	F(x,y,z)=(x^(2),yz,z) ; @det(@jacobianof((F_1,F_2),x,y)) (1,2,4)
+関数行列式	真	F(x,y,z)=(x^(2),yz,z) ; @det(@jacobianof((F_1,F_2),x,y)) =2xz
+関数行列式	文恒等式としては偽	F(x,y,z)=(x^(2),yz,z) ; @det(@jacobianof((F_1,F_2),x,y)) =2xy
+関数行列式	真	F(x,y,z)=(x^(2),yz,z) ; @det(@jacobianof((F_1,F_2),y,x)) =-2xz
+関数行列式	=3	x(u,v)=u+v ; y(u,v)=u-2v ; - @det(@jacobianof((x,y),u,v))
+関数行列式	=4	r(u,v)=(u,v,u^(2)+v^(2)) ; ( @det(@jacobianof((r_2,r_3),u,v)) )(1,1)+6
+# 端に x のある積分の微分を、式のまま開いて比べる
+積分の微分	真	f(x)=((1)/(x+2)) ; @diff(x) @int(t,0,x^(2))(f(t)) =2xf(x^(2))
+積分の微分	文恒等式としては偽	f(x)=((1)/(x^(2)+2)) ; @diff(x) @int(t,0,x^(2))(f(t)) =f(x^(2))
+積分の微分	真	@diff(x) @int(t,0,x)(sin (t^(2))) = sin (x^(2))
+積分の微分	文恒等式としては偽	@diff(x) @int(t,0,x)(sin (t^(2))) = cos (x^(2))
+積分の微分	真	@diff(x) @int(t,x,x^(3))(e^(t^(2))) =3x^(2)e^(x^(6))-e^(x^(2))
+積分の微分	文恒等式としては偽	@diff(x) @int(t,x,x^(3))(e^(t^(2))) =3x^(2)e^(x^(6))+e^(x^(2))
+積分の微分	真	@diff(x) @int(t,0,1)(sin (xt)) = @int(t,0,1)(t cos (xt))
+積分の微分	真	F(x)= @int(t,0,x)(e^(t^(2))) ; F'(x)=e^(x^(2))
+積分の微分	文恒等式としては偽	F(x)= @int(t,0,x)(e^(t^(2))) ; F'(x)=e^(x)
+積分の微分	=7.38905609893065	F(x)= @int(t,0,x)(e^(t^(2))) ; F'( sqrt(2))
+積分の微分	=5	F(x)= @int(t,x,x^(2))(t) ; F''(1)
+積分の微分	=55	F(x)= @int(t,x,x^(2))(t^(2)) ; F''(1)+47
+積分の微分	真	F(x)= @int(t,0,x^(2))(e^(t^(2))) ; F'(x)=2xe^(x^(4))
+積分の微分	文恒等式としては偽	F(x)= @int(t,0,x^(2))(e^(t^(2))) ; F'(x)=2xe^(x^(2))
+積分の微分	真	F(x)= @int(t,1,x)(((1)/(1+t^(4)))) ; F''(x)=-((4x^(3))/((1+x^(4))^(2)))
+積分の微分	文恒等式としては偽	F(x)= @int(t,1,x)(((1)/(1+t^(4)))) ; F''(x)=((4x^(3))/((1+x^(4))^(2)))
+積分の微分	真	@diff(x) @int(t,0,x)((x-t) cos (t^(2))) = @int(t,0,x)(cos (t^(2)))
+積分の微分	真	@diff(x,2) @int(t,0,x)((x-t) cos (t^(2))) = cos (x^(2))
+積分の微分	文恒等式としては偽	@diff(x,2) @int(t,0,x)((x-t) cos (t^(2))) = sin (x^(2))
+積分の微分	真	@diff(x) @int(t,x,0)(e^(-t^(2))) =-e^(-x^(2))
+積分の微分	文恒等式としては偽	@diff(x) @int(t,x,0)(e^(-t^(2))) =e^(-x^(2))
+積分の微分	真	@diff(x) @int(t,sin x,cos x)(t^(2)) =- cos ^(2)x sin x- sin ^(2)x cos x
+積分の微分	真	f(x)= @int(t,0,x)(e^(-t^(2))) ; f'(1)=((1)/(e))
+積分の微分	偽	f(x)= @int(t,0,x)(e^(-t^(2))) ; f'(1)=e
+積分の微分	偽	f(x)= @int(t,0,x)(e^(-t^(2))) ; f'(1)=((2)/(e))
+積分の微分	真	f(x)= @int(t,0,x^(2))(cos (t^(2))) ; f'(1)=2 cos 1
+# Xf・X(f)・[X,Y]f と、リー微分の積の規則
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} +f {cal_L}_(X) {alpha}
+ベクトル場の作用	偽	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} -f {cal_L}_(X) {alpha}
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=X(f) {alpha} +f {cal_L}_(X) {alpha}
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=( {cal_L}_(X)f) {alpha} +f {cal_L}_(X) {alpha}
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=df(X) {alpha} +f {cal_L}_(X) {alpha}
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2) ; [X,fY]=(Xf)Y+f[X,Y]
+ベクトル場の作用	偽	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2) ; [X,fY]=(Yf)X+f[X,Y]
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2) ; [X,fY]=X(f)Y+f[X,Y]
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; X(f)=2xy
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; Xf=2xy
+ベクトル場の作用	偽	X(x,y)=(y,x) ; f(x,y)=x^(2) ; Xf=2x
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; g(x,y)=y ; X(fg)=X(f)g+fX(g)
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; g(x,y)=y ; X(fg)=(Xf)g+f(Xg)
+ベクトル場の作用	偽	X(x,y)=(y,x) ; f(x,y)=x^(2) ; g(x,y)=y ; X(fg)=(Xf)g-f(Xg)
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {cal_L}_(X)f=X(f)
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; df(X)=X(f)
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; df(X)=Xf
+ベクトル場の作用	真	X(x,y)=(y,x) ; {alpha} =y dx ; {omega} =x dy ; {cal_L}_(X)( {alpha} ∧ {omega} )=( {cal_L}_(X) {alpha} )∧ {omega} + {alpha} ∧ {cal_L}_(X) {omega}
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; {alpha} =y dx ; d {alpha} (X,Y)=X( {alpha} (Y))-Y( {alpha} (X))- {alpha} ([X,Y])
+ベクトル場の作用	偽	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; {alpha} =y dx ; d {alpha} (X,Y)=X( {alpha} (Y))-Y( {alpha} (X))+ {alpha} ([X,Y])
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; {alpha} =y dx ; ( {cal_L}_(X) {alpha} )(Y)=X( {alpha} (Y))- {alpha} ([X,Y])
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2)y ; [X,Y]f=X(Yf)-Y(Xf)
+ベクトル場の作用	偽	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2)y ; [X,Y]f=X(Yf)+Y(Xf)
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; f(x,y)=x^(2)y ; [X,Y](f)=X(Y(f))-Y(X(f))
+ベクトル場の作用	真	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; Z(x,y)=(x^(2),y) ; [X,[Y,Z]]+[Y,[Z,X]]+[Z,[X,Y]]=0
+ベクトル場の作用	偽	X(x,y)=(y,x) ; Y(x,y)=(1,x) ; Z(x,y)=(x^(2),y) ; [X,[Y,Z]]+[Y,[Z,X]]-[Z,[X,Y]]=0
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {iota}_(X)(f {alpha} )=f {iota}_(X) {alpha}
+ベクトル場の作用	真	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(fX) {alpha} =f {cal_L}_(X) {alpha} +( {iota}_(X) {alpha} ) df
+ベクトル場の作用	偽	X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(fX) {alpha} =f {cal_L}_(X) {alpha}
+ベクトル場の作用	真	V(u,v)=(v,u^(2)) ; h(u,v)=uv ; {beta} =u dv ; {cal_L}_(V)(h {beta} )=(Vh) {beta} +h {cal_L}_(V) {beta}
+ベクトル場の作用	偽	V(u,v)=(v,u^(2)) ; h(u,v)=uv ; {beta} =u dv ; {cal_L}_(V)(h {beta} )=(Vh) {beta} + {cal_L}_(V) {beta}
+# 名前の写像の引き戻しの、点での値と積分
+引き戻し	=2	F(s,t)=(s+t,2t) ; {omega} =dx∧dy ; @intset([0,1]×[0,1]; {form})(F^(∗) {omega})
+引き戻し	=2	F(s,t)=(s+t,2t) ; {omega} =dx∧dy ; (F^(∗) {omega})_((1,2))((1,0),(0,1))
+引き戻し	真	F(s,t)=(s+t,2t) ; {omega} =dx∧dy ; (F^(∗) {omega})_((1,2))((1,0),(0,1))=2
+引き戻し	偽	F(s,t)=(s+t,2t) ; {omega} =dx∧dy ; (F^(∗) {omega})_((1,2))((1,0),(0,1))=3
+引き戻し	=2	F(u,v)=(u+v,2v) ; {omega} =dx∧dy ; @intset([0,1]×[0,1]; {form})(F^(∗) {omega})
+引き戻し	=2	F(u,v)=(u+v,2v) ; {omega} =dx∧dy ; {eta} =F^(∗) {omega} ; @intset([0,1]×[0,1]; {form})({eta})
+引き戻し	=2	F(u,v)=(u+v,2v) ; @intset([0,1]×[0,1]; {form})(F^(∗)(dx∧dy))
+引き戻し	=1/2	{gamma} (t)=(t,t^(2)) ; {omega} =x dx ; @intset([0,1]; {form})({gamma} ^(∗) {omega})
+引き戻し	=1/2	{gamma} (t)=(t,t^(2)) ; {omega} =x dx ; @int({auto},0,1)({gamma} ^(∗) {omega})
+引き戻し	=2	F(u,v)=(u+v,2v) ; {omega} =dx∧dy ; D= ⦃(u,v)∣0<=u<=1,0<=v<=1⦄ ; @intset((x,y),(x,y)∈D; {form})(F^(∗) {omega})
+引き戻し	真	F(u,v)=(u+v,2v) ; {omega} =dx∧dy ; F^(∗) {omega} =2 du∧dv
+引き戻し	真	G(s,t)=(s^(2),t) ; {beta} =x dy ; (G^(∗) {beta})_((2,1))((0,1))=4
+引き戻し	偽	G(s,t)=(s^(2),t) ; {beta} =x dy ; (G^(∗) {beta})_((2,1))((0,1))=2
+引き戻し	真	G(s,t)=(s^(2),t) ; {beta} =x dy ; G^(∗) {beta} =s^(2) dt
+引き戻し	=1/3	G(s,t)=(s^(2),t) ; {beta} =dx∧x dy ; @intset([0,1]×[0,1]; {form})(G^(∗) {beta}) -1/6
+# 端の点だけの線積分・グリーンの定理の両辺
+線積分とグリーン	=8	{omega} =2x dx+dy ; @intset(((0)+t*((2)-(0)),(1)+t*((5)-(1))),0<=t<=1; {form})({omega})
+線積分とグリーン	=8	(@intset(((0)+t*((2)-(0)),(1)+t*((5)-(1))),0<=t<=1; {d_x})(2x) + (@intset(((0)+t*((2)-(0)),(1)+t*((5)-(1))),0<=t<=1; {d_y})(1)))
+線積分とグリーン	=8	@intset(((0)+t*((2)-(0)),(1)+t*((5)-(1))),0<=t<=1; {vec},{d_r},{free})((2x,1))
+線積分とグリーン	=3	(@intset(((0)+t*((1)-(0)),(0)+t*((0)-(0))),0<=t<=1; {d_x})(y) + @intset(((1)+t*((1)-(1)),(0)+t*((1)-(0))),0<=t<=1; {d_x})(y) + (@intset(((0)+t*((1)-(0)),(0)+t*((0)-(0))),0<=t<=1; {d_y})(3x) + @intset(((1)+t*((1)-(1)),(0)+t*((1)-(0))),0<=t<=1; {d_y})(3x)))
+線積分とグリーン	=4	{omega} =y dx+3x dy ; ( @intset(((0)+t*((0)-(0)),(0)+t*((1)-(0))),0<=t<=1; {form})({omega}) + @intset(((0)+t*((1)-(0)),(1)+t*((1)-(1))),0<=t<=1; {form})({omega}) ) +3
+線積分とグリーン	=12.566370614359172	@intset((x,y),x^(2)+y^(2)=4; {vec},{d_r})((-y,1))
+線積分とグリーン	=4	C= ⦃(t,t^(2))∣0<=t<=2⦄ ; ( @intset((x,y),(x,y)∈C; {d_x})(1) + @intset((x,y),(x,y)∈C; {d_y})(((1)/(2))) )
+線積分とグリーン	真	P(x,y)=-y ; Q(x,y)=x ; @intset((x,y),x^(2)+y^(2)=1; {vec},{d_r})((P,Q)) = @intset((x,y),x^(2)+y^(2)<=1; {d_x},{d_y})(2)
+線積分とグリーン	偽	P(x,y)=-y ; Q(x,y)=x ; @intset((x,y),x^(2)+y^(2)=1; {vec},{d_r})((P,Q)) = @intset((x,y),x^(2)+y^(2)<=1; {d_x},{d_y})(1)
+線積分とグリーン	真	P(x,y)=3xy^(2)+2xy ; Q(x,y)=4x^(2)y-3y^(2) ; D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; ( @intset((x,y),(x,y)∈∂(D); {d_x})(P) + @intset((x,y),(x,y)∈∂(D); {d_y})(Q) ) = @intset((x,y),(x,y)∈D; {d_x},{d_y})(( @diff(x) Q - @diff(y) P ))
+線積分とグリーン	偽	P(x,y)=3xy^(2)+2xy-y ; Q(x,y)=4x^(2)y-3y^(2) ; D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; ( @intset((x,y),(x,y)∈∂(D); {d_x})(P) + @intset((x,y),(x,y)∈∂(D); {d_y})(Q) ) = @intset((x,y),(x,y)∈D; {d_x},{d_y})(( @diff(x) Q + @diff(y) P ))
+線積分とグリーン	真	P(x,y)=-3x^(2)y-3y^(2) ; Q(x,y)=xy^(2)+y^(2) ; D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; ( @intset((x,y),(x,y)∈∂(D); {d_x})(P) + @intset((x,y),(x,y)∈∂(D); {d_y})(Q) ) = pi
+# 4 次元からと 3 本からの |a∧b|・⟨a∧b,c∧d⟩
+外積の大きさ	=11.180339887498949	a=(1,2,0,0) ; b=(0,0,3,-1/2) ; abs(a∧b)^(2)/ abs(b)^(2)* sqrt(5)
+外積の大きさ	=5	a=(3,4,0,0) ; b=(0,0,1,0) ; abs(a∧b)
+外積の大きさ	=5	a=(3,4,0,0) ; b=(0,0,1,0) ; @norm(a∧b)
+外積の大きさ	=6	a=(1,0,0,0) ; b=(0,2,0,0) ; c=(0,1,3,0) ; abs(a∧b∧c)
+外積の大きさ	=6	a=(1,0,0) ; b=(0,2,0) ; c=(0,1,3) ; abs(a∧b∧c)
+外積の大きさ	=2	a=(1,0,0) ; b=(0,2,0) ; abs(a∧b)
+外積の大きさ	真	a=(3,4,0,0) ; b=(0,0,1,0) ; abs(a∧b)=5
+外積の大きさ	偽	a=(3,4,0,0) ; b=(0,0,1,0) ; abs(a∧b)=6
+外積の大きさ	真	a=(3,4,0,0) ; b=(1,0,1,0) ; abs(a∧b)^(2)= abs(a)^(2) abs(b)^(2)-(a*b)^(2)
+外積の大きさ	偽	a=(3,4,0,0) ; b=(1,0,1,0) ; abs(a∧b)^(2)= abs(a)^(2) abs(b)^(2)
+外積の大きさ	=2	a=(1,0,0,0) ; b=(0,1,0,0) ; c=(1,0,0,0) ; d=(0,2,0,0) ; @dot(a∧b,c∧d)
+外積の大きさ	=2	a=(1,0,0) ; b=(0,1,0) ; c=(1,0,0) ; d=(0,2,0) ; @dot(a∧b,c∧d)
+外積の大きさ	真	a=(1,0,0,0) ; b=(0,1,0,0) ; c=(1,0,0,0) ; d=(0,2,0,0) ; @dot(a∧b,c∧d) =(a*c)(b*d)-(a*d)(b*c)
+外積の大きさ	偽	a=(1,0,0,0) ; b=(0,1,0,0) ; c=(1,0,0,0) ; d=(0,2,0,0) ; @dot(a∧b,c∧d) =(a*c)(b*d)+1
+外積の大きさ	=14	a=(1,2,3,0) ; B=a∧(0,0,0,1) ; abs(B)^(2)
+外積の大きさ	真	a=(1,2,3,0) ; b=(0,1,0,2) ; t=2 ; abs(a∧(b+ta))= abs(a∧b)
+外積の大きさ	=6	a=(1,0,0,0,0) ; b=(0,2,0,0,0) ; c=(0,0,3,0,0) ; @norm(a∧b∧c)
+外積の大きさ	=3	a=(1,0,0,0) ; b=(0,1,0,0) ; c=(0,0,1,0) ; abs(2a∧b+( sqrt(5))b∧c)
+外積の大きさ	真	a=(1,2,0,1) ; b=(0,1,3,1) ; abs(a∧b)= sqrt(@det ⟦a*a,a*b;b*a,b*b⟧)
+外積の大きさ	偽	a=(1,2,0,1) ; b=(0,1,3,1) ; abs(a∧b)= @det ⟦a*a,a*b;b*a,b*b⟧
+外積の大きさ	真	a=(1,2,0,1) ; b=(0,1,3,1) ; abs(a∧b)^(2)= @sum(i,1,4) @sum(j,i+1,4) (a_(i)b_(j)-a_(j)b_(i))^(2)
+外積の大きさ	偽	a=(1,2,0,1) ; b=(0,1,3,1) ; abs(a∧b)^(2)= @sum(i,1,4) @sum(j,1,4) (a_(i)b_(j)-a_(j)b_(i))^(2)
+外積の大きさ	真	a=(1,2,0,1) ; b=(0,1,3,1) ; abs(a∧b)^(2)= @sumset(i; 1<=i<j<=4) (a_(i)b_(j)-a_(j)b_(i))^(2)
+外積の大きさ	真	u=(1,2,0,1,2) ; v=(0,1,3,1,-1) ; abs(u∧v)^(2)= @sumset(i; 1<=i<j<=5) (u_(i)v_(j)-u_(j)v_(i))^(2)
+外積の大きさ	=-50	a=(3,1) ; b=(1,-3) ; c=(-1,-2) ; d=(3,1) ; @dot(a∧b,c∧d)
+# 偽の等式に、外れる点の注
+場の恒等式	真	f(x,y)=x^(2)+3y^(2) ; @grad f(0,0)=0∧f_(xx)(0,0)>0
+場の恒等式	文恒等式としては偽	F(x,y,z)=(xy,yz,zx) ; f(x,y,z)=xz ; @rot (fF)=f @rot F- @grad f×F
+場の恒等式	真	F(x,y,z)=(xy,yz,zx) ; f(x,y,z)=xz ; @rot (fF)=f @rot F+ @grad f×F
+場の恒等式	文恒等式としては偽	F(x,y,z)=(xy,yz,zx) ; f(x,y,z)=xz ; @div (fF)=f @div F- @grad f*F
+場の恒等式	文恒等式としては偽	F(x,y,z)=(xy,yz,zx) ; G(x,y,z)=(z,x,y^(2)) ; @div (F×G)=F*( @rot G)-G*( @rot F)
+場の恒等式	真	F(x,y,z)=(xy,yz,zx) ; G(x,y,z)=(z,x,y^(2)) ; @div (F×G)=G*( @rot F)-F*( @rot G)
+場の恒等式	文恒等式としては偽	f(x,y)=x^(2)y ; @div @grad f=2x
+場の恒等式	真	f(x,y)=x^(2)y ; @div @grad f=2y
+場の恒等式	真	F(x,y,z)=(xy,yz,zx) ; f(x,y,z)=xz ; @rot @grad f=0
+場の恒等式	真	F(x,y,z)=(xy,yz,zx) ; @div ( @rot F)=0
+場の恒等式	真	F(x,y,z)=(xy,yz,zx) ; @div F= @diff(x) (xy)+ @diff(y) (yz)+ @diff(z) (zx)
+場の恒等式	文恒等式としては偽	F(x,y,z)=(xy,yz,zx) ; @div F= @diff(x) (xy)+ @diff(y) (yz)- @diff(z) (zx)
+場の恒等式	=6	F(x,y,z)=(xy,yz,zx) ; @div F(1,2,3)
+場の恒等式	真	f(x,y,z)=x^(2)yz ; @lap f= @diff(x,2) f + @diff(y,2) f + @diff(z,2) f
+場の恒等式	文恒等式としては偽	f(x,y,z)=x^(2)yz ; @lap f= @diff(x,2) f + @diff(y,2) f + @diff(z,2) f +1
+場の恒等式	真	f(x,y)=xy ; g(x,y)=x+y ; @exists({lambda}) @grad f(1,1)= {lambda} @grad g(1,1)
+場の恒等式	偽	f(x,y)=xy ; g(x,y)=x+y ; @exists({lambda}) @grad f(1,2)= {lambda} @grad g(1,2)
+場の恒等式	=16/3	f(x,y,z)=xyz ; @grad f(1,2,1)*(((1,2,2))/(3))*2
+場の恒等式	真	F(x,y)=(x+y,xy) ; @forall(x) @forall(y) @div F(x,y)=1+x
+場の恒等式	真	f(x,y)=x^(3)-3x+y^(2) ; @grad f(1,0)=(0,0)∧f_(xx)(1,0)f_(yy)(1,0)-f_(xy)(1,0)^(2)>0
+場の恒等式	偽	f(x,y)=x^(3)-3x+y^(2) ; @grad f(-1,0)=(0,0)∧f_(xx)(-1,0)f_(yy)(-1,0)-f_(xy)(-1,0)^(2)>0
+場の恒等式	真	f(x,y)=x^(3)-3x+y^(2) ; ⦃(x,y)∣@grad f(x,y)=(0,0)⦄=⦃(1,0),(-1,0)⦄
+場の恒等式	偽	f(x,y)=x^(3)-3x+y^(2) ; ⦃(x,y)∣@grad f(x,y)=(0,0)⦄=⦃(1,0),(-1,1)⦄
+# 点での偏微分の値を ∧・∨・¬ でつなぐ
+点での微分の論理	真	f(x,y)=x^(2)+3y^(2) ; f_(xx)(1,2)>0∧f_(yy)(1,2)>0
+点での微分の論理	偽	f(x,y)=x^(2)-3y^(2) ; f_(xx)(1,2)>0∧f_(yy)(1,2)>0
+点での微分の論理	真	f(x,y)=x^(2)-3y^(2) ; f_(xx)(1,2)>0∨f_(yy)(1,2)>0
+点での微分の論理	真	f(x,y)=x^(2)-3y^(2) ; ¬(f_(yy)(1,2)>0)
+点での微分の論理	偽	f(x,y)=x^(2)-3y^(2) ; ¬(f_(xx)(1,2)>0)
+点での微分の論理	真	h(u,v)=u^(2)v ; h_(u)(1,2)=4∧h_(v)(1,2)=1
+点での微分の論理	偽	h(u,v)=u^(2)v ; h_(u)(1,2)=4∧h_(v)(1,2)=2
+点での微分の論理	真	f(x)=x^(3) ; f'(1)=3∧f''(1)=6
+点での微分の論理	偽	f(x)=x^(3) ; f'(1)=3∧f''(1)=5
+点での微分の論理	真	f(x,y)=x^(2)+3y^(2) ; f_(xx)(0,0)f_(yy)(0,0)-f_(xy)(0,0)^(2)>0∧f_(xx)(0,0)>0
+点での微分の論理	偽	f(x,y)=x^(2)-3y^(2) ; f_(xx)(0,0)f_(yy)(0,0)-f_(xy)(0,0)^(2)>0∧f_(xx)(0,0)>0
+点での微分の論理	真	f(x,y)=x^(2)+3y^(2) ; f_(x)(0,0)=0∧f_(y)(0,0)=0
+点での微分の論理	真	f(x,y)=x^(2)+3y^(2) ; @argat(@diff(x) f,0,0) =0∧ @argat(@diff(y) f,0,0) =0
+点での微分の論理	真	f(x,y)=x^(2)+3y^(2) ; f_(x)(0,0)=0⇒f_(y)(0,0)=0
+# 教科書の定義の式のまま（極限・和・行列式）
+微分の定義の式	=1	F(s,t)=(s,st,t) ; {omega} =2x dx ; @intset([0,1]×[0,1]; {form})(ds∧dt)
+微分の定義の式	真	f(x)=x^(3) ; f'(2)= @lim(h,0) ((f(2+h)-f(2))/(h))
+微分の定義の式	偽	f(x)=x^(3) ; f'(2)= @lim(h,0) ((f(2+h)-f(2))/(h))+1
+微分の定義の式	=12	f(x)=x^(3) ; @lim(h,0) ((f(2+h)-f(2))/(h))
+微分の定義の式	=12	f(x)=x^(3) ; @lim(x,2) ((f(x)-f(2))/(x-2))
+微分の定義の式	=12	f(x)=x^(3) ; f''(2)
+微分の定義の式	=12	f(x)=x^(3) ; @lim(h,0) ((f(2+h)-2f(2)+f(2-h))/(h^(2)))
+微分の定義の式	=4	f(x,y)=x^(2)y ; @argat(@diff(x) f,1,2)
+微分の定義の式	=4	f(x,y)=x^(2)y ; @lim(h,0) ((f(1+h,2)-f(1,2))/(h))
+微分の定義の式	=4	g(s,t)=s^(2)t ; @lim(k,0) ((g(1+k,2)-g(1,2))/(k))
+微分の定義の式	真	f(x,y)=x^(2)y ; @forall(x) @forall(y) @argat(@diff(x) f,x,y) =2xy
+微分の定義の式	偽	f(x,y)=x^(2)y ; @forall(x) @forall(y) @argat(@diff(x) f,x,y) =2x
+微分の定義の式	真	f(x,y)=x^(2)y ; @forall(x) @forall(y) @argat(@diff(x) @diff(y) f,x,y) = @argat(@diff(y) @diff(x) f,x,y)
+微分の定義の式	偽	f(x)=x^(2) ; @forall(x) f'(x)=x
+微分の定義の式	真	f(x)=x^(2) ; @forall(x) f'(x)=2x
+微分の定義の式	真	f(x)=x^(2) ; @exists(x) f'(x)=x
+微分の定義の式	=-2	A= ⟦1,2;3,4⟧ ; {omega} =dx∧dy ; {omega} ((1,3),(2,4))
+微分の定義の式	真	{alpha} =y dx ; {beta} =x dy ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} - {alpha} ∧d {beta}
+微分の定義の式	偽	{alpha} =y dx+z dy ; {beta} =x dy+y dz ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} + {alpha} ∧d {beta}
+微分の定義の式	真	{alpha} =y dx+z dy ; {beta} =x dy+y dz ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} - {alpha} ∧d {beta}
+微分の定義の式	=6.283185307179586	@int(t,0,2 pi)((- sin t*(- sin t)+ cos t* cos t))
+微分の定義の式	真	f(x)=e^(x) ; @sum(k,0,∞) ((f^((k))(0))/(k!))=e
+微分の定義の式	=1/24	f(x)=e^(x) ; ((f^((4))(0))/(4!))
+微分の定義の式	真	f(x,y)=x^(2)+xy+2y^(2) ; @det ⟦f_(xx)(0,0),f_(xy)(0,0);f_(yx)(0,0),f_(yy)(0,0)⟧ =7
+微分の定義の式	真	f(x,y)=x^(2)+xy+2y^(2) ; @forall(x) @forall(y) f(x,y)>=f(0,0)
+微分の定義の式	偽	f(x,y)=x^(2)+3xy+2y^(2) ; @forall(x) @forall(y) f(x,y)>=f(0,0)
+微分の定義の式	真	@exists({lambda}) (2,2)= {lambda} (1,1)
+微分の定義の式	=2	F(x,y)=(x^(2),xy) ; @argat(@diff(x) F_1,1,2)
+微分の定義の式	=-1	f(x,y)=x^(2)+y^(2)-5 ; -((f_(x)(1,2))/(f_(y)(1,2)))-((1)/(2))
+微分の定義の式	=-3/4	x^(2)+y^(2)=25 ; @restrict(@diff(x) y,(3,4))
+微分の定義の式	=1/6	f(x)=x^(3)+3x ; (f^(-1))'(4)
+微分の定義の式	真	f(x)=x^(3)+3x ; (f^(-1))'(4)=((1)/(f'(1)))
+微分の定義の式	偽	f(x)=x^(3)+3x ; (f^(-1))'(4)=((1)/(f'(4)))
+微分の定義の式	=1/6	f(x)=x^(3)+3x ; (f^(-1))'(f(1))
+微分の定義の式	真	f(x)=x^(2) ; g(x)= sin x ; (f∘g)'(x)=f'(g(x))g'(x)
+微分の定義の式	文恒等式としては偽	f(x)=x^(2) ; g(x)= sin x ; (f∘g)'(x)=f'(x)g'(x)
+微分の定義の式	真	f(x)=x^(2) ; g(x)= sin x ; (((f)/(g)))'=((f'g-fg')/(g^(2)))
+微分の定義の式	文恒等式としては偽	f(x)=x^(2) ; g(x)= sin x ; (((f)/(g)))'=((f'g+fg')/(g^(2)))
+微分の定義の式	真	f(x)=x^(2) ; g(x)= sin x ; (fg)''=f''g+2f'g'+fg''
+微分の定義の式	文恒等式としては偽	f(x)=x^(2) ; g(x)= sin x ; (fg)''=f''g+f'g'+fg''
+微分の定義の式	真	f(x)=x^(2) ; g(x)= sin x ; (fg)^((3))(1)= @sum(k,0,3) nCr(3,k) f^((k))(1)g^((3-k))(1)
+微分の定義の式	真	f(x)=x^(2) ; @forall(x) @forall(h) f(x+h)=f(x)+f'(x)h+h^(2)
+微分の定義の式	偽	f(x)=x^(2) ; @forall(x) @forall(h) f(x+h)=f(x)+f'(x)h
+微分の定義の式	真	F(x,y,z)=(yz,xz,xy) ; @forall(x) @forall(y) @forall(z) @rot F(x,y,z)=(0,0,0)
+微分の定義の式	真	{omega} =x dy ; {eta} =y dx ; {omega} ∧ {eta} =- {eta} ∧ {omega}
+微分の定義の式	=2	f(x,y)=x^(2)+y^(2) ; f_(xx)(0,0)
+# core/scripts/qa_forms が作った行の、組ごとの見本
+大量の行	=1.2130613194252668	h(x)=e^(-((x^(2))/(2))) ; h^((3))(1)
+大量の行	=1.2130613194252668	h(x)=e^(-((x^(2))/(2))) ; @at(@diff(x,3) h(x),x,1)
+大量の行	=-1/2	F(x,y)=x^(2)+2xy+y^(3)-20 ; -((F_(x)(2,2))/(F_(y)(2,2)))
+大量の行	=-1/2	x^(2)+2xy+y^(3)=20 ; @restrict(@diff(x) y,(2,2))
+大量の行	=0	u(x,y)=x^(3)y-y^(2) ; u_(x)(-1,0)
+大量の行	=0	u(x,y)=x^(3)y-y^(2) ; @argat(@diff(x) u,-1,0)
+大量の行	=-12	F(x,y)=(-x^(2)+2y,-2xy^(2)-2xy-4y) ; @det DF(-1,-2)
+大量の行	=-12	F(x,y)=(-x^(2)+2y,-2xy^(2)-2xy-4y) ; @det J_(F)(-1,-2)
+大量の行	真	F(x,y)=(-x^(2)+2y,-2xy^(2)-2xy-4y) ; DF(-1,-2)= ⟦2,2;-4,-10⟧
+大量の行	偽	F(x,y)=(-x^(2)+2y,-2xy^(2)-2xy-4y) ; DF(-1,-2)= ⟦2,-4;2,-10⟧
+大量の行	真	F(x,y)=(2xy+2x,((x)/(y^(2)+3))) ; DF(-2,2)= ⟦6,-4;((1)/(7)),((8)/(49))⟧
+大量の行	偽	F(x,y)=(2xy+2x,((x)/(y^(2)+3))) ; DF(-2,2)= ⟦6,((1)/(7));-4,((8)/(49))⟧
+大量の行	真	F(x,y,z)=(7y,y^(2)e^(-3x),-3x^(2)y+x) ; G(x,y,z)=(((z)/(y^(2)+2)),3x^(2)z^(2)+2z,-7y^(2)z^(2)) ; f(x,y,z)=2x^(2)yz+2xy-x ; g(x,y,z)=-4xz+2z ; @div ( @rot F)=0
+大量の行	真	F(x,y,z)=(7y,y^(2)e^(-3x),-3x^(2)y+x) ; G(x,y,z)=(((z)/(y^(2)+2)),3x^(2)z^(2)+2z,-7y^(2)z^(2)) ; f(x,y,z)=2x^(2)yz+2xy-x ; g(x,y,z)=-4xz+2z ; @rot ( @grad f)=0
+大量の行	文恒等式としては偽	F(x,y,z)=(7y,y^(2)e^(-3x),-3x^(2)y+x) ; G(x,y,z)=(((z)/(y^(2)+2)),3x^(2)z^(2)+2z,-7y^(2)z^(2)) ; f(x,y,z)=2x^(2)yz+2xy-x ; g(x,y,z)=-4xz+2z ; @div (fF)=f @div F
+大量の行	真	{gamma} (t)= (@cases(2 cos ((t)),0<=t<=2 pi),@cases(3 sin ((t)),0<=t<=2 pi)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((-4y^(2)-2)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((-2xy^(2)-3y)) ) =-27 pi
+大量の行	偽	{gamma} (t)= (@cases(2 cos ((t)),0<=t<=2 pi),@cases(3 sin ((t)),0<=t<=2 pi)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((-4y^(2)-2)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((-2xy^(2)-3y)) ) =-27 pi +1
+大量の行	=-84.82300164692441	C= ⦃(2 cos ((t)),3 sin ((t)))∣0<=t<=2 pi⦄ ; ( @intset((x,y),(x,y)∈C; {d_x})((-4y^(2)-2)) + @intset((x,y),(x,y)∈C; {d_y})((-2xy^(2)-3y)) )
+大量の行	真	{gamma} (t)= (@cases(2 cos ((t)),0<=t<=2 pi),@cases(3 sin ((t)),0<=t<=2 pi)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((-x-4y)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((2xy-y^(2))) ) =24 pi
+大量の行	偽	{gamma} (t)= (@cases(2 cos ((t)),0<=t<=2 pi),@cases(3 sin ((t)),0<=t<=2 pi)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((-x-4y)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((2xy-y^(2))) ) =-1+24 pi
+大量の行	=47/10	{gamma} (t)= (@cases(t,0<=t<=1),@cases(t^(2),0<=t<=1)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((3y^(2)+1)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((3x^(2)+4xy)) )
+大量の行	=53.61651462126581	@intset((x,y,z),x^(2)+y^(2)+z^(2)=4; {d_S})((x^(2)y^(2)))
+大量の行	=53.61651462126581	S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=4⦄ ; @intset((x,y),(x,y)∈S; {d_S})((x^(2)y^(2)))
+大量の行	=0	f(x,y)=x^(3)y+2y^(2) ; ((f_(xx)(0,1))/(2!0!))
+大量の行	=0	f(x,y)=x^(3)y+2y^(2) ; @det H_(f)(0,1)
+大量の行	真	X(x,y,z)=(-4z^(2)-4z,-z-3,4x^(2)+2xy) ; Y(x,y,z)=(3xy,-3yz,-y^(2)) ; {alpha} =4z dy+4y dz ; {beta} =-3x^(2)y dy+4yz^(2) dz ; {iota}_(X) {alpha} =16x^(2)y+8xy^(2)-4z^(2)-12z
+大量の行	偽	X(x,y,z)=(-4z^(2)-4z,-z-3,4x^(2)+2xy) ; Y(x,y,z)=(3xy,-3yz,-y^(2)) ; {alpha} =4z dy+4y dz ; {beta} =-3x^(2)y dy+4yz^(2) dz ; {iota}_(X) {alpha} =16x^(2)y+8xy^(2)-4z^(2)-14z
+大量の行	真	X(x,y,z)=(-4z^(2)-4z,-z-3,4x^(2)+2xy) ; Y(x,y,z)=(3xy,-3yz,-y^(2)) ; {alpha} =4z dy+4y dz ; {beta} =-3x^(2)y dy+4yz^(2) dz ; {iota}_(X)( {alpha} ∧ {alpha} )=0
+大量の行	偽	X(x,y,z)=(-4z^(2)-4z,-z-3,4x^(2)+2xy) ; Y(x,y,z)=(3xy,-3yz,-y^(2)) ; {alpha} =4z dy+4y dz ; {beta} =-3x^(2)y dy+4yz^(2) dz ; {iota}_(X)( {alpha} ∧ {beta} )=( {iota}_(X) {alpha} )∧ {beta} + {alpha} ∧( {iota}_(X) {beta} )
+大量の行	真	v_1=(0,0) ; v_2=(-2,3) ; v_1∧v_2=0
+大量の行	偽	v_1=(0,0) ; v_2=(-2,3) ; v_1∧v_2=e_1∧e_2
+大量の行	真	v_1=(0,0) ; v_2=(-2,3) ; v_1∧v_2= @det (v_1,v_2) e_1∧e_2
+大量の行	=0	A= ⟦0,-2;0,3⟧ ; @tr {Lambda} ^(2)A
+大量の行	=0	A= ⟦0,-2;0,3⟧ ; @det ( {Lambda} ^(1)A)
+大量の行	偽	v_1=(3,0,2) ; v_2=(-3,-2,1) ; v_3=(1,-1,-3) ; v_1∧v_2∧v_3=32e_1∧e_2∧e_3
+大量の行	真	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; a×b=(0,-9,0)
+大量の行	偽	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; a×b=(0,9,0)
+大量の行	=27	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; a*(b×c)
+大量の行	=27	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; @det (a,b,c)
+大量の行	真	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; a×(b×c)=(a*c)b-(a*b)c
+大量の行	偽	a=(-1,0,-3) ; b=(3,0,0) ; c=(-3,-3,3) ; (a×b)×c=(a*c)b-(a*b)c
+大量の行	=-9/2	@min(x,y; x^(2)+y^(2)=9) xy
+大量の行	=18	@min(x,y; x+y=6) (x^(2)+y^(2))
+大量の行	=0.5403023058681398	x(t)=t^(2) ; f(x,y)=xy cos ((y)) ; y(t)=-t^(2)+1 ; @argat(@diff(x) f,2,1)
+大量の行	=-0.6023373578795136	x(t)=t^(2) ; f(x,y)=xy cos ((y)) ; y(t)=-t^(2)+1 ; f_(y)(2,1)
+大量の行	真	F(x,y)=(x^(2)+3x-y,x+2y) ; (DF(0,1))^(-1)= ⟦((2)/(7)),((1)/(7));-((1)/(7)),((3)/(7))⟧
+大量の行	偽	F(x,y)=(x^(2)+3x-y,x+2y) ; (DF(0,1))^(-1)= ⟦((2)/(7)),-((1)/(7));((1)/(7)),((3)/(7))⟧
+大量の行	=1/7	F(x,y)=(x^(2)+3x-y,x+2y) ; ((1)/(@det DF(0,1)))
+大量の行	真	F(x,y)=(x^(2)+3x-y,x+2y) ; @det (DF(0,1)) @det ((DF(0,1))^(-1))=1
+大量の行	=21	F(x,y)=(x^(2)+3x-y,x+2y) ; G(x,y)=(xy,x+y) ; @det D(G∘F)(0,1)
+大量の行	偽	F(x,y)=(3x-2y,x+3y) ; (DF(1,0))^(-1)= ⟦((3)/(11)),-((1)/(11));((2)/(11)),((3)/(11))⟧
+大量の行	真	X(x,y,z)=(4x-2y,3x^(2)y+3xy,4xyz-2xz^(2)) ; f(x,y,z)=-y^(2)z-4y ; X^(♭)=(4x-2y) dx+(3x^(2)y+3xy) dy+(4xyz-2xz^(2)) dz
+大量の行	真	X(x,y,z)=(4x-2y,3x^(2)y+3xy,4xyz-2xz^(2)) ; f(x,y,z)=-y^(2)z-4y ; dX^(♭)= {iota}_(@rot X)(dx∧dy∧dz)
+大量の行	偽	X(x,y,z)=(4x-2y,3x^(2)y+3xy,4xyz-2xz^(2)) ; f(x,y,z)=-y^(2)z-4y ; {iota}_(X)(dx∧dy∧dz)=-⋆X^(♭)
+大量の行	偽	X(x,y,z)=(4x-2y,3x^(2)y+3xy,4xyz-2xz^(2)) ; f(x,y,z)=-y^(2)z-4y ; d⋆X^(♭)=-( @div X) dx∧dy∧dz
+大量の行	真	A= ⟦1,3;-3,-3⟧ ; B= ⟦2,1;2,1⟧ ; {Lambda} ^(2)(AB)= {Lambda} ^(2)A {Lambda} ^(2)B
+大量の行	真	A= ⟦1,3;-3,-3⟧ ; B= ⟦2,1;2,1⟧ ; {Lambda} ^(2)(AB)= {Lambda} ^(2)B {Lambda} ^(2)A
+大量の行	偽	A= ⟦1,3;-3,-3⟧ ; B= ⟦2,1;2,1⟧ ; {Lambda} ^(2)(A+B)= {Lambda} ^(2)A+ {Lambda} ^(2)B
+大量の行	偽	A= ⟦1,3;-3,-3⟧ ; B= ⟦2,1;2,1⟧ ; @tr {Lambda} ^(2)A=((( @tr A)^(2)+ @tr A^(2))/(2))
+大量の行	=0	A= ⟦1,3;-3,-3⟧ ; B= ⟦2,1;2,1⟧ ; @tr {Lambda} ^(2)(AB)
+大量の行	=132	A= ⟦-3,-2,-3;-1,-3,-1;-2,2,-2⟧ ; B= ⟦2,2,-1;0,2,-2;0,2,1⟧ ; @tr {Lambda} ^(2)(AB)
+大量の行	真	f(x,y)=4x-3y ; g(x,y)=x^(2)+y^(2) ; @grad f(((4)/(5)),-((3)/(5)))=((5)/(2)) @grad g(((4)/(5)),-((3)/(5)))
+大量の行	偽	f(x,y)=4x-3y ; g(x,y)=x^(2)+y^(2) ; @grad f(((4)/(5)),-((3)/(5)))=((7)/(2)) @grad g(((4)/(5)),-((3)/(5)))
+大量の行	真	f(x,y)=4x-3y ; g(x,y)=x^(2)+y^(2) ; @grad f(((4)/(5)),-((3)/(5)))× @grad g(((4)/(5)),-((3)/(5)))=0
+大量の行	=18	f(x,y)=x^(2)+2y^(2) ; @max(x,y; x^(2)+y^(2)=9) f(x,y)
+大量の行	=9	@max(x,y; x+y=6,x>=0,y>=0) xy
+大量の行	真	@diff(x) (-2x^(3)-2x^(2)+3x)=-6x^(2)-4x+3
+大量の行	文恒等式としては偽	@diff(x) (-2x^(3)-2x^(2)+3x)=6x^(2)-4x+3
+大量の行	真	f(x)=-2x^(3)-2x^(2)+3x ; f'(x)=-6x^(2)-4x+3
+大量の行	文恒等式としては偽	f(x)=-2x^(3)-2x^(2)+3x ; f'(x)=-6x^(2)-3x+3
+大量の行	=3.4526541394707606	x(t)=2t+ cos ((t)) ; y(t)=2t^(2)-1 ; @at(@diff(x) y,t,1)
+大量の行	=3.4526541394707606	x(t)=2t+ cos ((t)) ; y(t)=2t^(2)-1 ; ((y'(1))/(x'(1)))
+大量の行	真	f(x,y)=x^(3)y-3y^(2) ; @diff(x) @diff(y) f = @diff(y) @diff(x) f
+大量の行	文恒等式としては偽	f(x,y)=x^(3)y-3y^(2) ; @diff(x,2) f = @diff(y,2) f
+大量の行	真	f(x,y)=x^(3)y-3y^(2) ; f_(xy)(x,y)=3x^(2)
+大量の行	文恒等式としては偽	f(x,y)=x^(3)y-3y^(2) ; f_(xy)(x,y)=3x^(2)+y
+大量の行	真	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; @grad f=(8xy^(2)+4x-y+4,8x^(2)y-x-8)
+大量の行	文恒等式としては偽	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; @grad f=(8xy^(2)+4x-y+4,8x^(2)y-x+8)
+大量の行	真	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; @grad f(x,y)=(8xy^(2)+4x-y+4,8x^(2)y-x-8)
+大量の行	=35.17101079013795	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; abs( @grad f(-1,2))
+大量の行	=52	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; @grad f(-1,2)*(-1,2)
+大量の行	偽	f(x,y)=4x^(2)y^(2)+2x^(2)-xy+4x-8y ; @grad f(-1,2)=(-35,9)
+大量の行	=-12.986301180557078	f(x,y,z)=-4xy^(2)z+xz cos ((z))+2xz-2yz^(2) ; @lap f(-1,-1,-2)
+大量の行	真	f(x,y,z)=-4xy^(2)z+xz cos ((z))+2xz-2yz^(2) ; @lap f=-xz cos ((z))-8xz-2x sin ((z))-4y
+大量の行	文恒等式としては偽	f(x,y,z)=-4xy^(2)z+xz cos ((z))+2xz-2yz^(2) ; @lap f=-xz cos ((z))-8xz-2x sin ((z))-x-4y
+大量の行	真	f(x,y,z)=-4xy^(2)z+xz cos ((z))+2xz-2yz^(2) ; @div @grad f=f_(xx)+f_(yy)+f_(zz)
+大量の行	文恒等式としては偽	f(x,y,z)=-x^(2)z^(2)+3y^(2)z+e^(xz) ; @lap f=2x^(2)e^(xz)-4x^(2)+2z^(2)e^(xz)-4z^(2)+12z
+大量の行	=208/3	{gamma} (t)= (@cases(3t,0<=t<=1),@cases(4t,0<=t<=1),@cases(12t,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_s})((y^(2)))
+大量の行	=13	{gamma} (t)= (@cases(3t,0<=t<=1),@cases(4t,0<=t<=1),@cases(12t,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_s})(1)
+大量の行	真	V= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄ ; {omega} =(2y^(2)z-4yz^(2)) dy∧dz+(4x^(2)z-2xz^(2)) dz∧dx+(4xy^(2)-3y) dx∧dy ; @intset((x,y),(x,y)∈∂(V); {form})({omega}) = @intset((x,y),(x,y)∈V; {form})(d {omega})
+大量の行	=0	F(x,y,z)=(2y^(2)z-4yz^(2),4x^(2)z-2xz^(2),4xy^(2)-3y) ; V= ⦃(x,y,z)∣0<=x<=1, 0<=y<=1, 0<=z<=1⦄ ; @intset((x,y,z),(x,y,z)∈V; {d_V})(@div F)
+大量の行	真	F(x,y,z)=(2y^(2)z-4yz^(2),4x^(2)z-2xz^(2),4xy^(2)-3y) ; V= ⦃(x,y,z)∣0<=x<=1, 0<=y<=1, 0<=z<=1⦄ ; @intset((x,y,z),(x,y,z)∈∂(V); {vec},{d_S})(F) = @intset((x,y,z),(x,y,z)∈V; {d_V})(@div F)
+大量の行	偽	F(x,y,z)=(2y^(2)z-4yz^(2),4x^(2)z-2xz^(2),4xy^(2)-3y) ; V= ⦃(x,y,z)∣0<=x<=1, 0<=y<=1, 0<=z<=1⦄ ; @intset((x,y,z),(x,y,z)∈∂(V); {vec},{d_S})(F) =1
+大量の行	真	f(x,y,z)= atan ((xz)) ; df=((z)/(x^(2)z^(2)+1)) dx+((x)/(x^(2)z^(2)+1)) dz
+大量の行	偽	f(x,y,z)= atan ((xz)) ; df=((2z)/(x^(2)z^(2)+1)) dx+((x)/(x^(2)z^(2)+1)) dz
+大量の行	真	f(x,y,z)= atan ((xz)) ; d(df)=0
+大量の行	偽	{omega} =-y^(2) dy+(-3y^(2)z-yz) dz ; d {omega} =(-6yz+z) dy∧dz
+大量の行	真	X(x,y)=(3x-3y^(2),-x-3y^(2)) ; Y(x,y)=(-3y^(2),2xy) ; {alpha} =-4y^(2) dx-4x^(2)y dy ; {beta} =(-2x^(2)y-3) dx-y^(2) dy ; f(x,y)=3x^(2)+3xy^(2) ; {cal_L}_(X) {alpha} =(4x^(2)y+8xy+24y^(3)-12y^(2)) dx+(4x^(3)+36x^(2)y^(2)-24x^(2)y+24xy^(3)+24y^(3)) dy
+大量の行	偽	X(x,y)=(3x-3y^(2),-x-3y^(2)) ; Y(x,y)=(-3y^(2),2xy) ; {alpha} =-4y^(2) dx-4x^(2)y dy ; {beta} =(-2x^(2)y-3) dx-y^(2) dy ; f(x,y)=3x^(2)+3xy^(2) ; {cal_L}_(X) {alpha} =(4x^(2)y+8xy+24y^(3)-12y^(2)+1) dx+(4x^(3)+36x^(2)y^(2)-24x^(2)y+24xy^(3)+24y^(3)) dy
+大量の行	真	X(x,y)=(3x-3y^(2),-x-3y^(2)) ; Y(x,y)=(-3y^(2),2xy) ; {alpha} =-4y^(2) dx-4x^(2)y dy ; {beta} =(-2x^(2)y-3) dx-y^(2) dy ; f(x,y)=3x^(2)+3xy^(2) ; {cal_L}_(X) {alpha} =d( {iota}_(X) {alpha} )+ {iota}_(X)(d {alpha} )
+大量の行	偽	X(x,y)=(3x-3y^(2),-x-3y^(2)) ; Y(x,y)=(-3y^(2),2xy) ; {alpha} =-4y^(2) dx-4x^(2)y dy ; {beta} =(-2x^(2)y-3) dx-y^(2) dy ; f(x,y)=3x^(2)+3xy^(2) ; {cal_L}_(X) {alpha} = {iota}_(X)(d {alpha} )
+大量の行	真	{xi} =6e_1∧e_2+4e_1∧e_3-2e_2∧e_3-6e_2∧e_4-3e_2∧e_5-4e_3∧e_4-2e_3∧e_5 ; @exists(u∈ℝ^(5)) @exists(v∈ℝ^(5)) {xi} =u∧v
+大量の行	真	{xi} =6e_1∧e_2+4e_1∧e_3-2e_2∧e_3-6e_2∧e_4-3e_2∧e_5-4e_3∧e_4-2e_3∧e_5 ; {xi} ∧ {xi} =0
+大量の行	偽	{xi} =6e_1∧e_2+4e_1∧e_3-2e_2∧e_3-6e_2∧e_4-3e_2∧e_5-4e_3∧e_4-2e_3∧e_5 ; @exists({eta}∈{Lambda} ^(1)ℝ^(5)) {xi} =(-e_1+e_2-e_3-2e_5)∧ {eta}
+大量の行	偽	{xi} =3e_1∧e_4+2e_2∧e_4-2e_2∧e_5 ; @exists(u∈ℝ^(5)) @exists(v∈ℝ^(5)) {xi} =u∧v
+大量の行	真	e_1^(2)=-1, e_2^(2)=1 ; e_1e_2=-e_2e_1 ; (3e_1+e_1e_2)(1-3e_1)=9+3e_1-3e_2+e_1e_2
+大量の行	偽	e_1^(2)=-1, e_2^(2)=1 ; e_1e_2=-e_2e_1 ; (3e_1+e_1e_2)(1-3e_1)=9+4e_1-3e_2+e_1e_2
+大量の行	真	e_1^(2)=-1, e_2^(2)=1 ; e_1e_2=-e_2e_1 ; (-e_1+2e_2)^(2)=3
+大量の行	偽	e_1^(2)=-1, e_2^(2)=1 ; e_1e_2=-e_2e_1 ; (-e_1+2e_2)^(2)=4
+大量の行	=2.2204850237074103	f(x)= sqrt(x^(2)+1) ; g(x)=e^(sin ((x))) ; h(x)= (@diff(x) f) g(x) ; h(2)
+大量の行	=2.2204850237074103	f(x)= sqrt(x^(2)+1) ; g(x)=e^(sin ((x))) ; h(x)= (@diff(x) f) *g(x) ; h(2)
+大量の行	=1	$n=6 ; @at(@diff(x,n) e^(1x),x,0)
+大量の行	=30	$n=6 ; f(x)=x^(2)e^(x) ; f^((n))(0)
+大量の行	真	$n=6 ; @at(@diff(x,n) ln (1+x),x,0) =(-1)^(n-1)(n-1)!
+大量の行	偽	$n=6 ; @at(@diff(x,n) ln (1+x),x,0) =(-1)^(n)(n-1)!
+大量の行	=0.16642353500306215	{gamma} (t)=(t,t^(2),t^(3)) ; ((abs( {gamma} '(1)× {gamma} ''(1)))/(abs( {gamma} '(1))^(3)))
+大量の行	=3/19	{gamma} (t)=(t,t^(2),t^(3)) ; ((( {gamma} '(1)× {gamma} ''(1))* {gamma} '''(1))/(abs( {gamma} '(1)× {gamma} ''(1))^(2)))
+大量の行	真	{gamma} (t)=(t,t^(2),t^(3)) ; @diff(t) abs( {gamma} (t))^(2)=2 {gamma} (t)* {gamma} '(t)
+大量の行	偽	{gamma} (t)=(t,t^(2),t^(3)) ; @diff(t) abs( {gamma} (t))^(2)= {gamma} (t)* {gamma} '(t)
+大量の行	真	{gamma} (t)=(t,t^(2),t^(3)) ; @diff(t) ( {gamma} (t)× {gamma} '(t))= {gamma} (t)× {gamma} ''(t)
+大量の行	偽	{gamma} (t)=(t,t^(2),t^(3)) ; @diff(t) ( {gamma} (t)× {gamma} '(t))= {gamma} '(t)× {gamma} ''(t)
+大量の行	真	{omega} =(-x_1-3x_3^(2)) dx_1∧dx_3-x_1x_2 dx_2∧dx_4 ; {eta} =3x_2x_4 dx_2-4x_2x_3^(2) dx_4 ; d {omega} =-x_2 dx_1∧dx_2∧dx_4
+大量の行	偽	{omega} =(-x_1-3x_3^(2)) dx_1∧dx_3-x_1x_2 dx_2∧dx_4 ; {eta} =3x_2x_4 dx_2-4x_2x_3^(2) dx_4 ; d {omega} =(-x_2-x_3) dx_1∧dx_2∧dx_4
+大量の行	真	{omega} =(-x_1-3x_3^(2)) dx_1∧dx_3-x_1x_2 dx_2∧dx_4 ; {eta} =3x_2x_4 dx_2-4x_2x_3^(2) dx_4 ; {omega} ∧ {eta} =(3x_1x_2x_4+9x_2x_3^(2)x_4) dx_1∧dx_2∧dx_3+(4x_1x_2x_3^(2)+12x_2x_3^(4)) dx_1∧dx_3∧dx_4
+大量の行	偽	{omega} =(-x_1-3x_3^(2)) dx_1∧dx_3-x_1x_2 dx_2∧dx_4 ; {eta} =3x_2x_4 dx_2-4x_2x_3^(2) dx_4 ; {omega} ∧ {eta} =(3x_1x_2x_4+9x_2x_3^(2)x_4) dx_1∧dx_2∧dx_3+(4x_1x_2x_3^(2)+12x_2x_3^(4)-2x_3) dx_1∧dx_3∧dx_4
+大量の行	=12	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; @dot(a∧b,c∧d)
+大量の行	=72	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; abs(a∧b)^(2)
+大量の行	真	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; abs(a∧b)^(2)= abs(a)^(2) abs(b)^(2)-(a*b)^(2)
+大量の行	偽	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; abs(a∧b)^(2)= abs(a)^(2) abs(b)^(2)+(a*b)^(2)
+大量の行	真	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; (a+b)∧(a-b)=-2a∧b
+大量の行	偽	a=(1,-3,3) ; b=(-1,-3,3) ; c=(1,-1,0) ; d=(2,-2,2) ; (a+b)∧(a-b)=2a∧b
+大量の行	真	P(r, theta ,z)=r ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z^(2) ; ((1)/(r)) @diff(r) (rP) +((1)/(r)) @diff(theta) Q + @diff(z) W =2z+2
+大量の行	偽	P(r, theta ,z)=r ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z^(2) ; ((1)/(r)) @diff(r) (rP) +((1)/(r)) @diff(theta) Q + @diff(z) W =-2r+2z+2
+大量の行	真	P(r, theta ,z)=r ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z^(2) ; ((1)/(r)) @diff(r) (rP(r, theta ,z))+((1)/(r)) @diff(theta) Q(r, theta ,z)+ @diff(z) W(r, theta ,z)=2z+2
+大量の行	偽	P(r, theta ,z)=r ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z^(2) ; ((1)/(r)) @diff(r) (rP(r, theta ,z))+((1)/(r)) @diff(theta) Q(r, theta ,z)+ @diff(z) W(r, theta ,z)=2z-2
+大量の行	=0	P(r, theta ,z)=r ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z^(2) ; @det(@jacobianof((P,Q,W),r,theta,z)) (2, pi ,1)
+大量の行	=0	P(r, theta ,z)=r^(3) ; Q(r, theta ,z)=2r ; W(r, theta ,z)=z+ cos (( theta )) ; @det(@jacobianof((P,Q,W),r,theta,z)) (2, pi ,1)
+大量の行	=0	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; (f∘g)'(-1)
+大量の行	=0	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; f'(g(-1))g'(-1)
+大量の行	真	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; (f∘g)'(x)=f'(g(x))g'(x)
+大量の行	文恒等式としては偽	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; (f∘g)'(x)=f'(x)g'(x)
+大量の行	真	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; (fg)'(x)=f'(x)g(x)+f(x)g'(x)
+大量の行	文恒等式としては偽	f(x)=-x sin ((x)) ; g(x)=(-3x-3)^(3) ; (fg)''(x)=f''(x)g(x)+f(x)g''(x)
+大量の行	=0	f(x)= ln ((x^(2)+1)) ; g(x)=x^(2)f(x) ; g^((3))(0)
+大量の行	真	f(x)= ln ((x^(2)+1)) ; @diff(x) ((f(x))/(x^(2)+1))=((f'(x)(x^(2)+1)-2xf(x))/((x^(2)+1)^(2)))
+大量の行	文恒等式としては偽	f(x)= ln ((x^(2)+1)) ; @diff(x) ((f(x))/(x^(2)+1))=((f'(x)(x^(2)+1)+2xf(x))/((x^(2)+1)^(2)))
+大量の行	真	f(x)= ln ((x^(2)+1)) ; @diff(x) @int(t,0,x^(2))(f(t)) =2xf(x^(2))
+大量の行	文恒等式としては偽	f(x)= ln ((x^(2)+1)) ; @diff(x) f(-2x)=f'(-2x)
+大量の行	=6	f(x)=e^(sin ((x))) ; g(x)=x^(2)f(x) ; g^((3))(0)
+大量の行	真	u(x,t)=e^(-8t) sin ((2x)) ; u_(t)=2u_(xx)
+大量の行	偽	u(x,t)=e^(-8t) sin ((2x)) ; @diff(t) u =3 @diff(x,2) u
+大量の行	真	u(x,t)=(2t+x)^(2)- sin ((4t-2x)) ; u_(tt)=4u_(xx)
+大量の行	偽	u(x,t)=(2t+x)^(2)- sin ((4t-2x)) ; u_(tt)=5u_(xx)
+大量の行	真	A(x,y,z)=(-3x^(2)z,y^(3)z+3z^(2),2y^(2)+4z^(2)) ; @div A=z(-6x+3y^(2)+8)
+大量の行	文恒等式としては偽	A(x,y,z)=(-3x^(2)z,y^(3)z+3z^(2),2y^(2)+4z^(2)) ; @div A=6xz+3y^(2)z+8z
+大量の行	=0	A(x,y,z)=(-3x^(2)z,y^(3)z+3z^(2),2y^(2)+4z^(2)) ; ( @div A)(1,2,0)
+大量の行	=0	A(x,y,z)=(-3x^(2)z,y^(3)z+3z^(2),2y^(2)+4z^(2)) ; @div A(1,2,0)
+大量の行	真	A(x,y,z)=(xy cos ((x)), ln ((y^(2)+z^(2)+3)),xz cos ((z))) ; @div A=((2y+(y^(2)+z^(2)+3)(-xy sin ((x))-xz sin ((z))+x cos ((z))+y cos ((x))))/(y^(2)+z^(2)+3))
+大量の行	文恒等式としては偽	A(x,y,z)=(xy cos ((x)), ln ((y^(2)+z^(2)+3)),xz cos ((z))) ; @div A=-y+((2y+(y^(2)+z^(2)+3)(-xy sin ((x))-xz sin ((z))+x cos ((z))+y cos ((x))))/(y^(2)+z^(2)+3))
+大量の行	真	f(r, theta )=r cos ((2 theta )) ; ((1)/(r)) @diff(r) (r @diff(r) f )+((1)/(r^(2))) @diff(theta,2) f =-((3 cos ((2 theta )))/(r))
+大量の行	偽	f(r, theta )=r cos ((2 theta )) ; ((1)/(r)) @diff(r) (r @diff(r) f )+((1)/(r^(2))) @diff(theta,2) f =-((6 cos ((2 theta )))/(r))
+大量の行	真	f(r, theta )=r cos ((2 theta )) ; ⋆d⋆df=-((3 cos ((2 theta )))/(r))
+大量の行	偽	f(r, theta )=r cos ((2 theta )) ; ⋆d⋆df=r-((3 cos ((2 theta )))/(r))
+大量の行	=7	f(x,y,z)=3xz^(2)+yz^(2)+3z^(2) ; {gamma} (t)= (@cases(2t-1,0<=t<=1),@cases(t,0<=t<=1),@cases(-t,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_f})(1)
+大量の行	真	f(x,y,z)=3xz^(2)+yz^(2)+3z^(2) ; {gamma} (t)= (@cases(2t-1,0<=t<=1),@cases(t,0<=t<=1),@cases(-t,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_f})(1) =f( {gamma} (1))-f( {gamma} (0))
+大量の行	偽	f(x,y,z)=3xz^(2)+yz^(2)+3z^(2) ; {gamma} (t)= (@cases(2t-1,0<=t<=1),@cases(t,0<=t<=1),@cases(-t,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_f})(1) =f( {gamma} (0))-f( {gamma} (1))
+大量の行	真	{omega} =(3z^(2)) dx+(z^(2)) dy+(6xz+2yz+6z) dz ; d {omega} =0
+大量の行	偽	{omega} =(3z^(2)) dx+(xy+z^(2)) dy+(6xz+2yz+6z) dz ; d {omega} =0
+大量の行	=36	f(x,y,z)=4x^(2)y-xz ; {gamma} (t)= (@cases(-2t,0<=t<=1),@cases(2,0<=t<=1),@cases(3t-1,0<=t<=1)) ; @intset((x,y),(x,y)∈ {gamma}; {d_f})(1)
+大量の行	=50.26548245743669	F(x,y,z)=(2x^(2)z+xyz,4x-4y^(2),-z^(2)+4z) ; {gamma} (t)= (@cases(2 cos t,0<=t<=2 pi),@cases(2 sin t,0<=t<=2 pi),@cases(0,0<=t<=2 pi)) ; @intset((x,y),(x,y)∈ {gamma}; {vec},{d_r})(F)
+大量の行	=50.26548245743669	{gamma} (t)= (@cases(2 cos t,0<=t<=2 pi),@cases(2 sin t,0<=t<=2 pi),@cases(0,0<=t<=2 pi)) ; ( @intset((x,y),(x,y)∈ {gamma}; {d_x})((2x^(2)z+xyz)) + @intset((x,y),(x,y)∈ {gamma}; {d_y})((4x-4y^(2))) + @intset((x,y),(x,y)∈ {gamma}; {d_z})((-z^(2)+4z)) )
+大量の行	真	S= ⦃(r cos v,r sin v,0)∣0<=r<=2, 0<=v<=2 pi⦄ ; {omega} =(2x^(2)z+xyz) dx+(4x-4y^(2)) dy+(-z^(2)+4z) dz ; @intset((x,y),(x,y)∈∂(S); {form})({omega}) = @intset((x,y),(x,y)∈S; {form})(d {omega})
+大量の行	偽	S= ⦃(r cos v,r sin v,0)∣0<=r<=2, 0<=v<=2 pi⦄ ; {omega} =(2x^(2)z+xyz) dx+(4x-4y^(2)) dy+(-z^(2)+4z) dz ; @intset((x,y),(x,y)∈S; {form})(d {omega}) =1+16 pi
+大量の行	真	S= ⦃(r cos v,r sin v,-r^(2)+1)∣0<=r<=1, 0<=v<=2 pi⦄ ; {omega} =(-3x^(2)y-2y^(2)z) dx+(y) dy+(-2xyz-1) dz ; @intset((x,y),(x,y)∈∂(S); {form})({omega}) = @intset((x,y),(x,y)∈S; {form})(d {omega})
+大量の行	偽	S= ⦃(r cos v,r sin v,-r^(2)+1)∣0<=r<=1, 0<=v<=2 pi⦄ ; {omega} =(-3x^(2)y-2y^(2)z) dx+(y) dy+(-2xyz-1) dz ; @intset((x,y),(x,y)∈S; {form})(d {omega}) =1+((3 pi)/(4))
+大量の行	真	F(s,t)=(t^(2),t cos ((s))) ; {omega} =x dx-x^(2)y dy ; F^(∗) {omega} =((t^(6) sin ((2s)))/(2)) ds+(-t^(5) cos ^(2)((s))+2t^(3)) dt
+大量の行	偽	F(s,t)=(t^(2),t cos ((s))) ; {omega} =x dx-x^(2)y dy ; F^(∗) {omega} =((t^(6) sin ((2s)))/(2)) ds+(-t^(5) cos ^(2)((s))+2t^(3)+2t) dt
+大量の行	真	F(s,t)=(t^(2),t cos ((s))) ; {omega} =x dx-x^(2)y dy ; F^(∗)(d {omega} )=d(F^(∗) {omega} )
+大量の行	偽	F(s,t)=(t^(2),t cos ((s))) ; {omega} =x dx-x^(2)y dy ; {eta} =(-2x^(2)+3y^(2)) dx+(-y-1) dy ; F^(∗)( {omega} ∧ {eta} )=-F^(∗) {omega} ∧F^(∗) {eta}
+大量の行	=6	{omega} =z dx+2y dy ; {omega}_((2,1,1))((2,2,2))
+大量の行	=6	{omega} =z dx+2y dy ; v_1=(2,2,2) ; {omega}_((2,1,1))(v_1)
+大量の行	=-4	A= ⟦0,2,2,3;-2,0,2,2;-2,-2,0,-3;-3,-2,3,0⟧ ; {Pf} (A)
+大量の行	真	A= ⟦0,2,2,3;-2,0,2,2;-2,-2,0,-3;-3,-2,3,0⟧ ; {Pf} (A)^(2)= @det A
+大量の行	偽	A= ⟦0,2,2,3;-2,0,2,2;-2,-2,0,-3;-3,-2,3,0⟧ ; {Pf} (A)= @det A
+大量の行	真	{omega} =2e_1∧e_2+2e_1∧e_3+3e_1∧e_4+2e_2∧e_3+2e_2∧e_4-3e_3∧e_4 ; {omega} ∧ {omega} =-8e_1∧e_2∧e_3∧e_4
+大量の行	偽	{omega} =2e_1∧e_2+2e_1∧e_3+3e_1∧e_4+2e_2∧e_3+2e_2∧e_4-3e_3∧e_4 ; {omega} ∧ {omega} =-7e_1∧e_2∧e_3∧e_4
+大量の行	=12	A= ⟦0,3,2,0;-3,0,0,-3;-2,0,0,2;0,3,-2,0⟧ ; {Pf} (A)
+大量の行	=2	f(x)=2x^(3)-15x^(2)+36x+3 ; abs( ⦃x∣(x∈ℝ)∧(f'(x)=0)⦄ )
+大量の行	真	f(x)=2x^(3)-15x^(2)+36x+3 ; ⦃x∣(x∈ℝ)∧(f'(x)=0)⦄=⦃2,3⦄
+大量の行	偽	f(x)=2x^(3)-15x^(2)+36x+3 ; ⦃x∣(x∈ℝ)∧(f'(x)=0)⦄=⦃2,4⦄
+大量の行	真	f(x)=2x^(3)-15x^(2)+36x+3 ; f'(2)=0∧f''(2)<0
+大量の行	偽	f(x)=2x^(3)-15x^(2)+36x+3 ; f'(3)=0∧f''(3)<0
+大量の行	=26	f(x)=2x^(3)-15x^(2)+36x+3 ; @min(x,1,4) f(x)
+大量の行	=-0.5403023058681398	f(x,y)= sin ((x-y)) ; g(x,y)=x^(3)y-2y^(2) ; h(x,y)= (@diff(x) f) @diff(y) g - (@diff(y) f) @diff(x) g ; h(1,2)
+大量の行	=-3.241813835208838	f(x,y)= sin ((x-y)) ; g(x,y)=x^(3)y-2y^(2) ; h(x,y)= (@diff(x) f) g(x,y) ; h(1,2)
+大量の行	=16	G(x)= @int(t,0,2)((2tx^(2)+2)) ; G'(2)
+大量の行	=-24	G(x)= @int(t,0,2)((-tx^(2)-2x^(2))) ; G'(2)
+大量の行	真	F(r, theta )=(r cos theta ,r sin theta ) ; F^(∗)(dx∧dy)=r dr∧d theta
+大量の行	偽	F(r, theta )=(r cos theta ,r sin theta ) ; F^(∗)(dx∧dy)=r^(2) dr∧d theta
+大量の行	真	F(r, theta )=(r cos theta ,r sin theta ) ; F^(∗)(x dy-y dx)=r^(2) d theta
+大量の行	偽	F(r, theta )=(r cos theta ,r sin theta ) ; F^(∗)(x dy-y dx)=r d theta
+大量の行	真	{omega} =(4y) dx+(4x) dy ; @exists({eta}) {omega} =d {eta}
+大量の行	真	{omega} =(4y) dx+(4x) dy ; {omega} は閉形式
+大量の行	偽	{omega} =(2y) dx+(4x) dy ; {omega} は閉形式
+大量の行	偽	{omega} =(2y) dx+(4x) dy ; @exists({eta}) {omega} =d {eta}
+大量の行	=-16	{omega} =(4y) dx+(4x) dy ; @intset(((-2)+t*((0)-(-2)),(-2)+t*((-1)-(-2))),0<=t<=1; {form})({omega})
+大量の行	=-6	{omega} =(2x) dx+(4y) dy ; @intset(((2)+t*((2)-(2)),(2)+t*((-1)-(2))),0<=t<=1; {form})({omega})
+大量の行	真	e_1^(2)=1, e_2^(2)=1, e_3^(2)=1 ; e_1e_2=-e_2e_1 ; e_1e_3=-e_3e_1 ; e_2e_3=-e_3e_2 ; a=3e_1+e_2+3e_3 ; b=-e_1+3e_2+3e_3 ; ab+ba=18
+大量の行	偽	e_1^(2)=1, e_2^(2)=1, e_3^(2)=1 ; e_1e_2=-e_2e_1 ; e_1e_3=-e_3e_1 ; e_2e_3=-e_3e_2 ; a=3e_1+e_2+3e_3 ; b=-e_1+3e_2+3e_3 ; ab+ba=19
+大量の行	真	e_1^(2)=1, e_2^(2)=1, e_3^(2)=1 ; e_1e_2=-e_2e_1 ; e_1e_3=-e_3e_1 ; e_2e_3=-e_3e_2 ; a=3e_1+e_2+3e_3 ; b=-e_1+3e_2+3e_3 ; ab=9+(10e_1∧e_2+12e_1∧e_3-6e_2∧e_3)
+大量の行	偽	e_1^(2)=1, e_2^(2)=1, e_3^(2)=1 ; e_1e_2=-e_2e_1 ; e_1e_3=-e_3e_1 ; e_2e_3=-e_3e_2 ; a=3e_1+e_2+3e_3 ; b=-e_1+3e_2+3e_3 ; ab-ba=10e_1∧e_2+12e_1∧e_3-6e_2∧e_3
+大量の行	=1/14	f(x)=x^(3)+2x ; (f^(-1))'(12)
+大量の行	=1/14	f(x)=x^(3)+2x ; ((1)/(f'(f^(-1)(12))))
+大量の行	=6.617426392780043	f(x)=( sin ((x))+2)^(x) ; f'(2)
+大量の行	=0.7818309768263708	f(x)=( sin ((x))+2)^(x) ; ((f'(2))/(f(2)))
+大量の行	=0	f(x,y)=x^(3)y+y^(2) ; g(t)=f(t^(2), sin ((t))) ; g'(0)
+大量の行	=0	f(x,y)=x^(3)y+y^(2) ; f_(x)(0,0)*(0)+f_(y)(0,0)*(1)
+大量の行	真	A(x,y,z)=(4x^(2)-xy,-3y-z,2y^(2)z^(2)+3z) ; @rot A=(4yz^(2)+1,0,x)
+大量の行	文恒等式としては偽	A(x,y,z)=(4x^(2)-xy,-3y-z,2y^(2)z^(2)+3z) ; @rot A=(4yz^(2)+1,0,x+2z)
+大量の行	=2.23606797749979	A(x,y,z)=(4x^(2)-xy,-3y-z,2y^(2)z^(2)+3z) ; abs(( @rot A)(-2,0,2))
+大量の行	=2.23606797749979	A(x,y,z)=(4x^(2)-xy,-3y-z,2y^(2)z^(2)+3z) ; abs( @rot A(-2,0,2))
+大量の行	偽	A(x,y,z)=(4x^(2)-xy,-3y-z,2y^(2)z^(2)+3z) ; @rot A(-2,0,2)=(0,0,-2)
+大量の行	=11/4	f(x,y)= ln ((x^(2)+y^(2)+3)) ; v=(-3,4) ; D_(v)f(-1,2)
+大量の行	=11/20	f(x,y)= ln ((x^(2)+y^(2)+3)) ; v=((1)/(5))(-3,4) ; @grad f(-1,2)*v
+大量の行	=13/3	D= ⦃(x,y)∣0<=x<=1, 0<=y<=1⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})((3x^(2)+y^(2)+6y))
+大量の行	=1/12	f(x)=((x)/(e^(x)-1)) ; @coef(x,2) f(x)
+大量の行	=1/12	@coef(x,2) (((x)/(e^(x)-1)))
+大量の行	真	f(x)=((x)/(e^(x)-1)) ; @toward(x,0)f(x)=((x^(2))/(12))-((x)/(2))+1+O(x^(3))
+大量の行	偽	f(x)=((x)/(e^(x)-1)) ; @toward(x,0)f(x)=((13x^(2))/(12))-((x)/(2))+1+O(x^(3))
+大量の行	真	f(x)=((1)/(cos ((x)))) ; @toward(x,0)f(x)=((5x^(4))/(24))+((x^(2))/(2))+1+O(x^(6))
+大量の行	偽	f(x)=((1)/(cos ((x)))) ; @toward(x,0)f(x)=((5x^(4))/(24))+((x^(2))/(2))-x+1+O(x^(6))
+大量の行	真	g=dx^(2)+dy^(2) ; {alpha} =-2xy dx-7xy^(2) dy ; ⋆ {alpha} =7xy^(2) dx-2xy dy
+大量の行	偽	g=dx^(2)+dy^(2) ; {alpha} =-2xy dx-7xy^(2) dy ; ⋆ {alpha} =14xy^(2) dx-2xy dy
+大量の行	真	g=dx^(2)+dy^(2) ; {alpha} =-2xy dx-7xy^(2) dy ; ⋆⋆ {alpha} =- {alpha}
+大量の行	偽	g=dx^(2)+dy^(2) ; {alpha} =-2xy dx-7xy^(2) dy ; ⋆⋆ {alpha} = {alpha}
+大量の行	真	u=(3,3,-2,-2,3) ; v=(-2,3,2,-1,3) ; b=(3,-1,0,-2,3) ; u∧v∧b=38e_1∧e_2∧e_3-28e_1∧e_2∧e_4+60e_1∧e_2∧e_5+14e_1∧e_3∧e_4-30e_1∧e_3∧e_5-30e_2∧e_3∧e_4+48e_2∧e_3∧e_5+12e_2∧e_4∧e_5-6e_3∧e_4∧e_5
+大量の行	偽	u=(3,3,-2,-2,3) ; v=(-2,3,2,-1,3) ; b=(3,-1,0,-2,3) ; u∧v∧b=38e_1∧e_2∧e_3-27e_1∧e_2∧e_4+60e_1∧e_2∧e_5+14e_1∧e_3∧e_4-30e_1∧e_3∧e_5-30e_2∧e_3∧e_4+48e_2∧e_3∧e_5+12e_2∧e_4∧e_5-6e_3∧e_4∧e_5
+大量の行	真	u=(3,3,-2,-2,3) ; v=(-2,3,2,-1,3) ; b=(3,-1,0,-2,3) ; u∧v∧b=-v∧u∧b
+大量の行	偽	u=(3,3,-2,-2,3) ; v=(-2,3,2,-1,3) ; b=(3,-1,0,-2,3) ; u∧v∧b=v∧u∧b
+大量の行	=101.52832117197644	u=(3,3,-2,-2,3) ; v=(-2,3,2,-1,3) ; b=(3,-1,0,-2,3) ; abs(u∧v∧b)
+大量の行	=54.99090833947008	w=(3,-3,-3,-2) ; a=(3,1,1,-2) ; v=(-3,0,-3,0) ; abs(w∧a∧v)
+大量の行	=-5	e^(i)(e_(j))= @cdiff(ij) ; u=(-2,0,-2,-1) ; v=(3,-1,-3,-1) ; (e^(4)∧e^(1))(u,v)
+大量の行	=48	e^(i)(e_(j))= @cdiff(ij) ; u=(-2,0,-2,-1) ; v=(3,-1,-3,-1) ; w=(-3,-3,3,-3) ; (e^(4)∧e^(3)∧e^(1))(u,v,w)
+大量の行	真	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; @grad f(-2,2)=(0,0)
+大量の行	偽	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; @grad f(-2,3)=(0,0)
+大量の行	真	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; f_(xx)(-2,2)f_(yy)(-2,2)-f_(xy)(-2,2)^(2)>0
+大量の行	=11	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; @det H_(f)(-2,2)
+大量の行	=-3	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; @min(x,y; (x,y)∈[-∞,∞]×[-∞,∞]) f(x,y)
+大量の行	偽	f(x,y)=3x^(2)-xy+14x+y^(2)-6y+17 ; @forall(x) @forall(y) f(x,y)<=-3
+大量の行	=1.4142135623730951	r(u,v)=(u cos ((v)),u sin ((v)),u) ; h(u,v)= abs( (@diff(u) r) × @diff(v) r ) ; h(1,2)
+大量の行	=0	r(u,v)=(u cos ((v)),u sin ((v)),u) ; h(u,v)= (@diff(u) r) * @diff(v) r ; h(1,2)
+大量の行	=-8/7	F(x,y,z)=-x^(2)+2xyz-y^(2)+z^(3)-z^(2)+16 ; -((F_(x)(2,-2,1))/(F_(z)(2,-2,1)))
+大量の行	=-8/7	-x^(2)+2xyz-y^(2)+z^(3)-z^(2)=-16 ; @restrict(@diff(x) z,(2,-2,1))
+大量の行	真	ds^(2)=-dt^(2)+dx^(2)+dy^(2)+dz^(2) ; {alpha} =dt∧dx+2 dx∧dz ; ⋆ {alpha} =-2 dt∧dy-dy∧dz
+大量の行	偽	ds^(2)=-dt^(2)+dx^(2)+dy^(2)+dz^(2) ; {alpha} =dt∧dx+2 dx∧dz ; ⋆ {alpha} =-2 dt∧dy-2 dy∧dz
+大量の行	真	ds^(2)=-dt^(2)+dx^(2)+dy^(2)+dz^(2) ; {alpha} =dt∧dx+2 dx∧dz ; ⋆⋆ {alpha} =- {alpha}
+大量の行	偽	ds^(2)=-dt^(2)+dx^(2)+dy^(2)+dz^(2) ; {alpha} =dt∧dx+2 dx∧dz ; ⋆⋆ {alpha} = {alpha}
+大量の行	=18.84955592153876	{gamma} (t)= (@cases(3 cos t,0<=t<=2 pi),@cases(2 sin t,0<=t<=2 pi)) ; ((1)/(2)) ( @intset((x,y),(x,y)∈ {gamma}; {d_y})(x) - @intset((x,y),(x,y)∈ {gamma}; {d_x})(y) )
+大量の行	=18.84955592153876	{gamma} (t)= (@cases(3 cos t,0<=t<=2 pi),@cases(2 sin t,0<=t<=2 pi)) ; @intset((x,y),(x,y)∈ {gamma}; {d_y})(x)
+大量の行	真	f(x,y)=x^(3)-27x+y^(3)-27y ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@grad f(x,y)=(0,0))⦄=⦃(3,3),(3,-3),(-3,3),(-3,-3)⦄
+大量の行	偽	f(x,y)=x^(3)-27x+y^(3)-27y ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@grad f(x,y)=(0,0))⦄=⦃(3,3),(3,-3),(-3,3)⦄
+大量の行	=-324	f(x,y)=x^(3)-27x+y^(3)-27y ; @det H_(f)(-3,3)
+大量の行	偽	f(x,y)=x^(3)-27x+y^(3)-27y ; @det H_(f)(-3,3)>0∧f_(xx)(-3,3)>0
+大量の行	=-1024	g(x,y,z)=-4x^(2)y+x-2y^(2)z ; @det H_(g)(1,-2,-2)
+大量の行	真	g(x,y,z)=-4x^(2)y+x-2y^(2)z ; @tr H_(g)(1,-2,-2)= @lap g(1,-2,-2)

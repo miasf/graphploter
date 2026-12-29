@@ -53,8 +53,8 @@ impl Book<'_> {
         match (&parts[..], single) {
             // 平面・空間の 2 本は、今までの外積の道（図もそのまま）
             ([(f, n)], true) if *n > 3 || f.degree > 2 => Some((format!("sqrt({})", paired(f, f)), end)),
-            // 本数の違う外積は直交すると約束する本と、内積を決めない本がある
-            ([(f, n), (g, m)], false) if n == m && f.degree == g.degree && (*n > 3 || f.degree > 2) => Some((paired(f, g), end)),
+            // 空間の 2 本どうしは、a×b の内積。平面の a∧b は数なので、ここで
+            ([(f, n), (g, m)], false) if n == m && f.degree == g.degree && (*n != 3 || f.degree > 2) => Some((paired(f, g), end)),
             _ => None,
         }
     }

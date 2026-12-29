@@ -58,7 +58,7 @@ fn called(e: &Expr, params: &crate::eval::Params) -> Expr {
     })
 }
 
-fn components(e: &Expr, params: &crate::eval::Params) -> Option<Vec<Expr>> {
+pub(super) fn components(e: &Expr, params: &crate::eval::Params) -> Option<Vec<Expr>> {
     Some(match crate::expand::expand(e, params).or_else(|_| crate::expand::expand(&called(e, params), params)).ok()? {
         Expr::Tuple(v) => v,
         Expr::Matrix { .. } | Expr::List(..) => return None,
