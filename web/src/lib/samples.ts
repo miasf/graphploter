@@ -1283,11 +1283,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         label: 'オイラー積（素数にわたる積とゼータ関数）',
         play: 's',
         flat: true,
-        view: { dims: 3, half: 6 },
+        view: { dims: 3, half: 6, xy: [-0.5, 10.5, -0.5, 4] },
         items: [
           { latex: 's=2', param: 's', options: { slider: { min: 2, max: 10, complex: false, stack: false, stepExpr: '0.5', step: 0.5 } } },
           { latex: '\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}', options: { color: '#c74440' } },
           { latex: '\\zeta\\left(s\\right)', options: { color: '#2d70b3' } },
+          { latex: 'y=\\zeta\\left(x\\right)\\left\\{x>1\\right\\}', options: { color: '#2d70b3', lineWidth: 3 } },
+          { latex: '\\left(s,\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}\\right)', options: { color: '#c74440', pointSize: 8 } },
         ],
       },
       {

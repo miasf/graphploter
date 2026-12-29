@@ -2,7 +2,7 @@
 //
 //   xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 [--base URL] [--from N] [--to M] [--cols 6]
 //
-// 一覧.json は [{ n, label, set: [[何番目のスライダー（0 から）, 値], …], tag }]。同じ n の続きは、開き直さずにスライダーだけを変えて撮る。
+// 一覧.json は [{ n, label, set: [[何番目のスライダー（0 から）, 値], …], slider（スライダーがあるか）, tag }]。同じ n の続きは、開き直さずにスライダーだけを変えて撮る。
 // 出すもの: 置き場/sheet-<番号>.png（1 枚に cols × 5 個）と、行の誤り・console の誤りを 1 行ずつ
 const { chromium } = require('playwright-core')
 const fs = require('fs')
@@ -51,8 +51,15 @@ const CLIP = { type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, hei
         }, s.label)
         open = s.n
         await page.waitForTimeout(1500)
-        // 折りたたんだフォルダを開き、自動の再生を止める
-        await page.evaluate(() => document.querySelectorAll('button.fold[aria-expanded="false"], button.play.on').forEach((b) => b.click()))
+        // 折りたたんだフォルダを開き、スライダーが出るのを待つ
+        await page.evaluate(() => document.querySelectorAll('button.fold[aria-expanded="false"]').forEach((b) => b.click()))
+        if (s.slider) await page.waitForFunction(() => !!document.querySelector('aside .param input.slider'), null, { timeout: 20000 })
+        // 自動の再生は、始まってから止める（止めた後に始まることがあるので、続けて 3 回見て無くなるまで）
+        for (let none = 0, k = 0; none < 3 && k < 20; k++) {
+          const n = await page.evaluate(() => { const l = document.querySelectorAll('button.play.on'); l.forEach((b) => b.click()); return l.length })
+          none = n ? 0 : none + 1
+          await page.waitForTimeout(300)
+        }
       }
       for (const [k, value] of s.set) {
         await page.evaluate(([k, value]) => {
@@ -67,13 +74,13 @@ const CLIP = { type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, hei
       await page.waitForFunction(() => ![...document.querySelectorAll('aside li')].some((li) => li.textContent.includes('計算中')), null, { timeout: 20000, polling: 200 }).catch(() => errors.push('20 秒たっても計算中'))
       const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error')].map((e) => e.textContent.trim().slice(0, 120)))
       let img = await page.screenshot(CLIP)
-      // 続けて撮った 2 枚が同じになるまで待つ（最長 15 秒）
-      for (let k = 0; ; k++) {
+      // 続けて撮った 3 枚が同じになるまで待つ（最長 15 秒）
+      for (let k = 0, still = 0; ; k++) {
         await page.waitForTimeout(400)
         const next = await page.screenshot(CLIP)
-        const same = next.equals(img)
+        still = next.equals(img) ? still + 1 : 0
         img = next
-        if (same) break
+        if (still >= 2) break
         if (k >= 20) { errors.push('絵が動き続ける'); break }
       }
       shots.push({ name: `[${s.n}] ${s.tag || ''} ${s.label}`.replace(/</g, '&lt;'), img: img.toString('base64') })
