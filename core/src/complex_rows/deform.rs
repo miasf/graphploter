@@ -275,7 +275,14 @@ fn spread(line: &str, page: &Page) -> Option<String> {
             Some(Tok::LParen) => {
                 let e = s.close(k)?;
                 let items = s.arguments(k, e);
-                let called = k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(_)) | Some(Tok::Sub));
+                // max(a,b)・r(b,x)・f'(a,b)・f_(n)(a,b) は呼び出し。a(1,2) の a が数（スライダー・値の行）なら積
+                let called = k > 0
+                    && match s.tok(k - 1) {
+                        Some(Tok::Op(_) | Tok::Sub | Tok::Func(_) | Tok::Recip(..) | Tok::Prime) => true,
+                        Some(Tok::Var(v)) => !page.params.contains_key(v) && page.value(v).is_none(),
+                        Some(Tok::RParen) => (1..k - 1).any(|j| s.tok(j) == Some(&Tok::LParen) && s.tok(j - 1) == Some(&Tok::Sub) && s.close(j) == Some(k - 1)),
+                        _ => false,
+                    };
                 if items.len() > 1 && !called {
                     found.push((s.start(k), s.end(e), items));
                 }

@@ -177,6 +177,21 @@ fn counting_subscripts_stay() {
     assert!(k.starts_with("成り立つ（真）"), "{k}");
 }
 
+/// 範囲の付いた関数の中の、2 変数の関数の呼び出しは、組ではない（グラフのまま）
+#[test]
+fn calls_are_not_tuples() {
+    for rows in [
+        vec!["r(j,t)=(-1)^(floor(2^(j)t))", "$b=2", "u(x)=@cases((r(b,x)+3.4),0<=x<1)"],
+        vec!["r(j,t)=j t", "$b=2", "u(x)=@cases(r(b,x),0<=x<1)"],
+        vec!["u(x)=@cases(max(x,1/2),0<=x<1)"],
+    ] {
+        let k = kind(&rows);
+        assert!(k.starts_with("u の定義（y = u(x)）"), "{rows:?}: {k}");
+    }
+    let k = kind(&["$a=2", "P(t)=@cases(a(cos(t),sin(t)),0<=t<=1)"]);
+    assert!(k.contains("曲線"), "{k}");
+}
+
 const PHI: &str = "{Phi}(z)=(cosh(z),-i sinh(z),z)";
 /// $\operatorname{Re}(e^{-i\theta}\Phi(u+iv))$ を実部で書いたもの
 const REAL: &str = "S(u,v)=(cos(theta)cosh(u)cos(v)+sin(theta)sinh(u)sin(v),cos(theta)cosh(u)sin(v)-sin(theta)sinh(u)cos(v),u cos(theta)+v sin(theta))";
