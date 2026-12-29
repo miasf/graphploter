@@ -120,6 +120,7 @@
     ParamValue,
     PlotItem,
     PlotRequest,
+    PlotResponse,
     PoiPartner,
     RotationGroup,
     SliderStyle,
@@ -210,6 +211,8 @@
   import { sampleNotes } from './lib/samples/notes'
   import { MAX_COMBOS, usedSamples } from './lib/hiddenSets'
   import NdMode from './lib/NdMode.svelte'
+  import CompareBar from './lib/CompareBar.svelte'
+  import { images, PoseMemory, rightFrom, rightPerspective, rightView, savedCompare, shownWith, swapPair, swapped, type CompareView } from './lib/compareView'
   import NdTour from './lib/NdTour.svelte'
   import { bodyView } from './lib/complexBody'
   import { worldPoints } from './lib/ndSamples'
@@ -308,6 +311,8 @@
     if (ndView) redrawWorld()
     else if (space.dims > 3 && space.perspective > 0) replotAll(0)
   }
+  /** 2 つの見方を並べて比べる（lib/compareView.ts）。無ければ 1 枚の図 */
+  let compare = $state.raw<CompareView | undefined>()
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
   /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
@@ -1161,14 +1166,15 @@
     // 動かせない点（パラメータを 2 つ以上使う曲がった式）は、札に理由（文書 6 の D5）
     const fixed = viewer?.handlesOf(item.id).map(fixedNote).find((t) => t !== null)
     if (fixed) overlapNotes = [...overlapNotes, fixed]
-    show()
+    // 右の窓の写しを押したときは、元の点が分かってから左にも置く
+    if (!r.right) show()
     pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
     if (r.poi !== undefined) return
     // 陰関数・媒介変数の曲線と曲面・軌跡なら、式の上の正確な点に戻す（文書 6 の N4。画面のスレッドの WASM で 1 点だけ）。
     // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
     // 斜めの断面（SL10）では、押した点を式の上へ戻さず、縦の座標も計算し直さない
     if (flat && tiltActive()) return
-    if (ndWorld) return pickOrigins(item, seq, pt, show, (note) => (overlapNotes = [...overlapNotes, note]))
+    if (ndWorld) return pickOrigins(item, seq, pt, show, (note) => (overlapNotes = [...overlapNotes, note]), r.right)
     const base = overlapNotes
     const onto = () => {
       if (seq !== pickSeq || !viewer) return
@@ -2127,6 +2133,7 @@
       flat,
       ndView,
       measuring: measuring || undefined,
+      compare,
       ndKept: !ndView && lastNd?.turns ? lastNd : undefined,
       region: regionSpec.shape === 'box' ? undefined : { ...regionSpec, home: regionHome },
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
@@ -2242,6 +2249,7 @@
     flat = s.flat ?? false
     ndView = parseView(s.ndView)
     measuring = s.measuring === true
+    compare = savedCompare(s.compare)
     lastNd = parseView(s.ndKept)
     openRegion(s.region)
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
@@ -2719,6 +2727,7 @@
     findSmall = s.findSmall ?? false
     perspective = s.perspective
     measuring = s.measuring === true
+    compare = savedCompare(s.compare)
     dark = s.dark
     if (hit(/^g\/fieldExprs$/)) {
       fieldExprs = { ...(s.fieldExprs ?? {}) }
@@ -6424,6 +6433,7 @@
     if (!ctx) syncCut(item)
     if (!ctx) askShade(item)
     if (!inWorld && !res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    if (!ctx) twinItem(item)
     // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
     if (!res.mesh.transformOnly) noteKnotRow(item, req, res.mesh, target)
     // 3D のフラクタル（文書 3 の I3 の 4・I2）: 表示範囲が既定のままなら、図形の箱に合わせる（ほかに描く式があれば変えない）
@@ -12128,6 +12138,11 @@
       keep = !free ? 'no' : keepRange ? 'all' : fitsNow(want, screen ?? domain) ? 'screen' : 'no'
       sampleRange = free ? { want, before, screen, flat } : null
       applyView(view, keep)
+      if (sample.beside) {
+        setViewDims(sample.beside.n)
+        measuring = false
+        compare = sample.beside.compare
+      }
     }
     if (view || sample.slice) finishSampleSlice(sample.slice, keep === 'no')
     // 影と断面の札を開いて見る例（options.shadow）
@@ -12399,13 +12414,14 @@
   /** 4D 以上で見るときの、隠れた座標の範囲の半幅（画面の 3 座標の一番広い半幅。透視の強さの基準にも使う） */
   const ndHalf = $derived(Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin, domain.zmax - domain.zmin) / 2)
   /** 世界の座標 → 画面の 3 座標の変換（グラフの点と、軸・格子・外枠で同じもの） */
-  const ndLens = $derived.by((): NdLens | null => {
-    if (flat || !ndView) return null
-    if (isMany(ndView)) return wideLens(space, ndView, seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0)
-    const size = rotDims(Math.max(space.dims, ndView.n, 1 + Math.max(...space.axes)))
-    const seen = observedAxes(space, ndView.n, ndView.depth)
-    return { world: worldMatrix(space, ndView, size), axes: space.axes, depth: seen[3], distance: seenNd?.look === 'lens' ? lensDistance(strengthOf(ndView), ndHalf) : 0, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (ndView!.eye?.[k] ?? 0) : 0)) }
-  })
+  const ndLens = $derived(flat || !ndView ? null : lensFor(ndView, seenNd!.look))
+  function lensFor(v: NdView, look: NdView['look']): NdLens {
+    const distance = look === 'lens' ? lensDistance(strengthOf(v), ndHalf) : 0
+    if (isMany(v)) return wideLens(space, v, distance)
+    const size = rotDims(Math.max(space.dims, v.n, 1 + Math.max(...space.axes)))
+    const seen = observedAxes(space, v.n, v.depth)
+    return { world: worldMatrix(space, v, size), axes: space.axes, depth: seen[3], distance, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (v.eye?.[k] ?? 0) : 0)) }
+  }
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
     if (!ndView) return {}
@@ -12418,24 +12434,130 @@
   })
   const shownBox = (): Box3 => [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
   /** 計算エンジンに渡す、同じ変換と箱 */
-  const ndWorld = $derived.by((): PlotRequest['space']['nd'] => {
-    if (!ndLens || !ndView) return undefined
-    if (isMany(ndView)) return wideWorld(ndLens, ndView.range === 'screen' ? null : ndRanges)
-    const end = (side: 0 | 1, none: number) => (ndView!.range === 'screen' ? new Float64Array(0) : Float64Array.from(ndLens!.world, (_, k) => ndRanges[k]?.[side] ?? none))
-    return { turn: Float64Array.from(ndLens.world.flat()), depth: ndLens.depth, distance: ndLens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(ndLens.at ?? []) }
+  const ndWorld = $derived(ndLens && ndView ? worldFor(ndLens, ndView) : undefined)
+  function worldFor(lens: NdLens, v: NdView): PlotRequest['space']['nd'] {
+    if (isMany(v)) return wideWorld(lens, v.range === 'screen' ? null : ndRanges)
+    const end = (side: 0 | 1, none: number) => (v.range === 'screen' ? new Float64Array(0) : Float64Array.from(lens.world, (_, k) => ndRanges[k]?.[side] ?? none))
+    return { turn: Float64Array.from(lens.world.flat()), depth: lens.depth, distance: lens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(lens.at ?? []) }
+  }
+  const ndShown = $derived(ndLens && ndView ? frameFor(ndLens, ndView) : null)
+  $effect(() => viewer?.setNdFrame(ndShown))
+  const ndName = (k: number) => (isMany(ndView) ? axisName(k) : axisText(coordName(k)))
+  /** 軸・目盛り・格子・外枠。trade は入れ替えた 2 本の軸（格子は、入れ替えた後の床に敷く） */
+  function frameFor(lens: NdLens, v: NdView, trade: readonly number[] = []) {
+    const wide = isMany(v)
+    const seen = wide ? activeAxes(space, v) : observedAxes(space, v.n)
+    const f = ndFrame(lens, { observed: seen, ranges: ndRanges, names: ndName, grids: (wide ? [[seen[0], seen[1]] as [number, number]] : ndGrids(seen)).map((p) => p.map((k) => (k === trade[0] ? trade[1] : k === trade[1] ? trade[0] : k)) as [number, number]), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
+    if (wide) f.box = cubeLines(lens, space, v, ndRanges)
+    const fixed = v.range === 'screen'
+    if (fixed) f.box = boxLines(shownBox())
+    if (shapeNow && !wide) f.box = fixed ? Array.from(shapeNow.frame) : regionLines(lens, shapeNow.frame, lens.world.length)
+    return fixed ? { ...f, fixed: true } : f
+  }
+
+  // ---- 見方を比べる（lib/compareView.ts・comparePane.ts・CompareBar.svelte） ----
+  /** 「前の回転」を覚える。操作の区切りは、押したとき・キーを打ったとき */
+  const poses = new PoseMemory()
+  const nextPose = (e: Event) => { if (!(e as KeyboardEvent).repeat) poses.next() }
+  /** 右の窓の見方を決める分だけの文字（仕切りを動かしても、右の図は作り直さない） */
+  const compareWhat = $derived(compare && !flat ? JSON.stringify({ v: 1, with: compare.with, swap: compare.swap, turn: compare.turn, eye: compare.eye }) : '')
+  const right = $derived.by(() => {
+    const c = compareWhat ? (JSON.parse(compareWhat) as CompareView) : null
+    if (!c) return null
+    const own = { from: rightFrom(c), perspective: rightPerspective(c, ndView, measured, perspective / 100) }
+    if (!ndView || !ndLens) return { ...own, lens: null, view: undefined, frame: null, twins: false }
+    const r = rightView(c, ndView, measured)
+    const plain = lensFor(r.view, r.look)
+    const trade = shownWith(c, ndView) === 'swap' ? swapPair(c, space, ndView) : null
+    const lens = trade ? swapped(plain, ...trade) : plain
+    const twins = JSON.stringify(lens) !== JSON.stringify(ndLens)
+    return { ...own, lens, view: r.view, frame: twins ? frameFor(lens, r.view, trade ?? []) : ndShown, twins }
   })
   $effect(() => {
     if (!viewer) return
-    if (!ndLens || !ndView) return viewer.setNdFrame(null)
-    const wide = isMany(ndView)
-    const seen = wide ? activeAxes(space, ndView) : observedAxes(space, ndView.n)
-    const f = ndFrame(ndLens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : axisText(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
-    if (wide) f.box = cubeLines(ndLens, space, ndView, ndRanges)
-    const fixed = ndView.range === 'screen'
-    if (fixed) f.box = boxLines(shownBox())
-    if (shapeNow && !wide) f.box = fixed ? Array.from(shapeNow.frame) : regionLines(ndLens, shapeNow.frame, ndLens.world.length)
-    viewer.setNdFrame(fixed ? { ...f, fixed: true } : f)
+    viewer.setCompare(right && compare ? { wipe: !!compare.wipe, at: compare.at ?? 0.5, perspective: right.perspective, from: right.from, frame: right.frame, twins: right.twins, spare: compareSpare } : null)
   })
+  /** 上下に並べるときに空ける高さ: 右上の欄（世界の回転の行まで。NdMode.svelte の位置）と、下の帯 */
+  const compareSpare = $derived<[number, number]>([ndView ? 140 : measuring ? 98 : 52, 52])
+  /** 右の窓の変換が変わったときだけ、写しを置き直す */
+  const rightKey = $derived(right?.twins ? JSON.stringify([right.lens, right.view?.range]) : '')
+  $effect(() => {
+    if (!rightKey || !viewer) return
+    untrack(() => {
+      if (ndOrigin) clearPick()
+      for (const it of items) if (viewerFor(it.id)?.hasPlot(it.id)) twinItem(it)
+      for (const it of items) {
+        if (cuts.has(it.id)) twinCut(it)
+        if (shells.has(it.id)) twinShell(it)
+      }
+    })
+  })
+  /** 断面として計算した図を、右の窓の世界に置いたもの */
+  const inRightWorld = (mesh: MeshData, slice: readonly number[]) => placeInWorld(placement(right!.lens!, slice), right!.view!.range === 'screen' ? null : shownBox(), mesh)
+  /** 頼んでいる写し: 鍵 → 頼んでいる間に変わったか */
+  const twinRuns = new Map<string, boolean>()
+  /** 描いた依頼と同じ図形を、右の窓の世界の見方で写してもらう（点は計算担当が覚えているので、式は計算し直さない） */
+  function askTwin(key: string, item: PlotItem, ask: (nd: PlotRequest['space']['nd']) => Promise<PlotResponse> | null, put: (mesh: MeshData | null) => void) {
+    if (twinRuns.has(key)) return void twinRuns.set(key, true)
+    const run = right?.twins ? ask(worldFor(right.lens!, right.view!)) : null
+    if (!run) return
+    twinRuns.set(key, false)
+    const done = (res: PlotResponse | null) => {
+      const again = twinRuns.get(key)
+      twinRuns.delete(key)
+      if (!right?.twins || !items.includes(item)) return
+      put(res?.ok && !res.param ? res.mesh : null)
+      if (again) askTwin(key, item, ask, put)
+    }
+    run.then(done, () => done(null))
+  }
+  function twinItem(item: PlotItem) {
+    if (!right?.twins || !viewer || viewerFor(item.id) !== viewer) return
+    const s = ndSections.get(item.id)
+    if (s) return viewer.setTwin(item.id, inRightWorld({ ...s.mesh, transform: s.transform }, s.slice), item)
+    askTwin(`${item.id}`, item, (nd) => {
+      const base = poiBase.get(item.id)
+      if (!base?.space.nd || !viewer?.hasPlot(item.id) || ndSections.has(item.id)) return null
+      const { field: _f, strip: _s, ...rest } = base
+      return requestInsetShape({ ...rest, space: { ...base.space, nd } }, item.id)
+    }, (mesh) => { if (!ndSections.has(item.id) && viewer?.hasPlot(item.id)) viewer.setTwin(item.id, mesh, item) })
+  }
+  function twinCut(item: PlotItem) {
+    const c = cuts.get(item.id)
+    if (right?.twins) viewer?.setTwin(item.id, c?.mesh ? inRightWorld(c.mesh, c.slice!) : null, item, 'cut')
+  }
+  function twinShell(item: PlotItem) {
+    const c = shells.get(item.id)
+    if (!right?.twins || !viewer) return
+    const show = (mesh: MeshData | null) => { if (shells.has(item.id)) viewer?.setTwin(item.id, mesh, item, 'shell') }
+    if (!c?.mesh || !c.req) return show(null)
+    if (c.placed) return show(inRightWorld(c.mesh, c.placed))
+    // 隠れた座標を消去した影は、写す向きごとに形が違うので、右の窓の向きで求める
+    askTwin(`shell ${item.id}`, item, (nd) => {
+      const req = shells.get(item.id)?.req
+      return req ? requestSlicePane({ ...req, space: { ...req.space, nd } }) : null
+    }, (mesh) => show(mesh && !mesh.curve ? closedShell(mesh, null) : null))
+  }
+  /** 選んだ点を、両方の窓に置く: 右で押したときは左の場所も求める */
+  function markBoth(points: readonly (readonly number[])[], pt: [number, number, number] | null) {
+    if (!right?.twins || !right.lens || !ndLens) return
+    const at = pt && images(ndLens, points.slice(0, 1))[0]
+    if (pt && at) pt.splice(0, 3, ...at)
+    return () => viewer?.setRightPicks(images(right!.lens!, points))
+  }
+  /** 右の窓を「前の回転」にする（前の操作を始める前の、世界の回転と視点） */
+  function compareBefore() {
+    const { turn: _t, eye: _e, name: _n, ...rest } = compare!
+    compare = { ...rest, with: 'before', ...poses.before }
+  }
+  function savePicture() {
+    const url = viewer?.picture()
+    if (!url) return
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${graphTitle || UNTITLED}.png`
+    a.click()
+  }
   /** 帯で選んだ面（回している面）。床と違う面なら、その格子も出す */
   let ndPlane = $state<string | null>(null)
   const ndGrids = (seen: number[]): [number, number][] => {
@@ -12527,7 +12649,7 @@
   const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
   // ---- 通過範囲（影）を断面の図に重ねる（rangeShell.ts） ----
   /** 行の id → 今の層の形の鍵・計算中か・計算中に変わったか */
-  const shells = new Map<number, { key: string; busy: boolean; again: boolean; seen?: boolean; mesh?: MeshData | null }>()
+  const shells = new Map<number, { key: string; busy: boolean; again: boolean; seen?: boolean; mesh?: MeshData | null; req?: PlotRequest; placed?: number[] }>()
   /** 行の範囲の欄（LaTeX）の数。式で書いた範囲・無い範囲なら null */
   function spanNumbers(item: PlotItem, name: string): readonly [number, number] | null {
     const r = item.ranges[name]
@@ -12566,7 +12688,10 @@
     const swept = Object.entries(currentStacks(true)).filter(([n]) => item.usedParams.includes(n) || item.params.includes(n))
     const sweeping = swept.length > 0 && !item.error && placed.get(item.id) !== 'pane'
     if ((spans.length === 0 && !sweeping) || !base) {
-      if (shells.delete(item.id)) viewer?.setRangeShell(item.id, null)
+      if (shells.delete(item.id)) {
+        viewer?.setRangeShell(item.id, null)
+        viewer?.setTwin(item.id, null, undefined, 'shell')
+      }
       return
     }
     const state = shells.get(item.id) ?? { key: '', busy: false, again: false }
@@ -12584,6 +12709,9 @@
       const m = state.mesh ?? null
       const at = m && spans.length === 0 && ndLens ? placeInWorld(placement(ndLens, [...base.space.slice]), ndView?.range === 'screen' ? null : shownBox(), m) : m
       viewer?.setRangeShell(item.id, at, item)
+      state.req = req
+      state.placed = spans.length === 0 ? [...base.space.slice] : undefined
+      twinShell(item)
     }
     if (key === state.key && viewer?.hasRangeShell(item.id)) return spans.length === 0 && ndLens ? put() : undefined
     state.busy = true
@@ -12601,11 +12729,14 @@
     }, () => shells.delete(item.id))
   }
   /** 今の値の切り口を重ねる層: 行の id → 描いた切り口の鍵・計算中か・計算中に変わったか */
-  const cuts = new Map<number, { key: string; busy: boolean; again: boolean }>()
+  const cuts = new Map<number, { key: string; busy: boolean; again: boolean; mesh?: MeshData | null; slice?: number[] }>()
   function syncCut(item: PlotItem) {
     const base = poiBase.get(item.id)
     if (!item.hidden?.now || !usesHiddenRanges(item.hidden.mode) || flat || item.error || !item.visible || !base || placed.get(item.id) === 'pane') {
-      if (cuts.delete(item.id)) viewer?.setNowCut(item.id, null)
+      if (cuts.delete(item.id)) {
+        viewer?.setNowCut(item.id, null)
+        viewer?.setTwin(item.id, null, undefined, 'cut')
+      }
       return
     }
     const state = cuts.get(item.id) ?? { key: '', busy: false, again: false }
@@ -12624,6 +12755,9 @@
       const lens = ndLens && !isMany(ndView!) ? ndLens : null
       const mesh = res.ok && !res.param ? (lens ? placeInWorld(placement(lens, [...req.space.slice]), ndView?.range === 'screen' ? null : shownBox(), res.mesh) : res.mesh) : null
       viewer?.setNowCut(item.id, mesh, item)
+      state.mesh = res.ok && !res.param ? res.mesh : null
+      state.slice = [...req.space.slice]
+      twinCut(item)
       if (state.again || (moving && !isCoarse())) {
         state.again = false
         syncCut(item)
@@ -12753,25 +12887,38 @@
     viewer?.setPickExtra(null)
   }
   const placeOrigins = (el: HTMLElement) => viewer?.setPickExtra(el)
-  function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void) {
+  function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void, fromRight = false) {
     dropOrigins()
-    const again = () => { if (seq === pickSeq) pickOrigins(item, seq, pt, show, say) }
+    const again = () => { if (seq === pickSeq) pickOrigins(item, seq, pt, show, say, fromRight) }
     const view = pickView(item, again)
-    if (view === 'wait' || !viewer || !ndWorld) return
+    const world = fromRight && right?.twins ? worldFor(right.lens!, right.view!) : ndWorld
+    if (view === 'wait' || !viewer || !world) return
     const tol = 3 * viewer.pixelSizeAt(pt)
-    let o = view ? ndOrigins(ownSpace(view, space.dims), ndWorld, pt, tol, again) : 'none'
+    let o = view ? ndOrigins(ownSpace(view, space.dims), world, pt, tol, again) : 'none'
     // 式の空間より多い座標を使う行（3 次元のまま打った 4 つの成分の点など）は、見る次元の空間で読む
     if (o === 'none' && view && view.dims > space.dims) {
-      o = ndOrigins(view, ndWorld, pt, tol, again)
+      o = ndOrigins(view, world, pt, tol, again)
       if (o && o !== 'none' && o.how === 'whole') o = 'none'
     }
     if (o === null) return
     if (o === 'none') say('重なっている元の点は、この図形では調べられません')
     else pt.splice(0, 3, ...o.y)
-    show()
-    if (o === 'none') return
+    if (o === 'none') {
+      // 元の点が分からなければ、もう一方の窓のどこかも分からない: 押した窓だけに置く
+      if (!fromRight) show()
+      else viewer.setRightPicks([pt])
+      return
+    }
+    const found = o
+    const mark = (told: Told | null) => {
+      const at = told?.items.map((i) => i.p) ?? []
+      const put = markBoth(at.length > 0 ? at : [found.base], fromRight ? pt : null)
+      show()
+      put?.()
+    }
     ndOrigin = { item, o, told: tellOrigins(o, space.axes) }
-    if (ndOrigin.told) return
+    if (ndOrigin.told) return mark(ndOrigin.told)
+    if (!fromRight) show()
     // 値を聞いて探す: 画面を止めず、少しずつ続ける
     const run = searchOrigins(o, space.axes, (k) => ndRanges[k] ?? [-ndHalf, ndHalf], ndFiberValues, view ? view.slice : [])
     const work = () => {
@@ -12779,7 +12926,10 @@
       const end = performance.now() + 12
       let r = run.next()
       while (!r.done && performance.now() < end) r = run.next()
-      if (r.done) ndOrigin = { item, o, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
+      if (r.done) {
+        ndOrigin = { item, o, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
+        mark(ndOrigin.told)
+      }
       else setTimeout(work)
     }
     work()
@@ -12835,6 +12985,7 @@
   }
   function changeNdView(change: Partial<NdView>) {
     if (!ndView) return
+    if (('turn' in change || 'eye' in change) && poses.note(ndView) && compare?.with === 'before') compareBefore()
     const next = { ...ndView, ...change }
     if (!next.turn || Object.keys(next.turn).length === 0) delete next.turn
     if (!next.eye || Object.keys(next.eye).length === 0) delete next.eye
@@ -14717,6 +14868,8 @@
 </script>
 
 <svelte:window
+  onpointerdowncapture={nextPose}
+  onkeydowncapture={nextPose}
   bind:innerHeight={windowHeight}
   onkeydown={(e) => {
     if (e.key !== 'Escape') return
@@ -15354,6 +15507,9 @@
       {/if}
     {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
+    {#if compare && right && !viewerError}
+      <CompareBar {compare} view={ndView} {space} nameOf={ndName} parallel={measured || (perspective === 0 && ndView?.look !== 'lens')} width={viewerW} height={viewerH} spare={compareSpare} turns={ndView?.turns ?? []} onChange={(c) => (compare = c)} onBefore={compareBefore} onPicture={savePicture} onClose={() => (compare = undefined)} />
+    {/if}
     {#if ndSix && ndLens && ndView && !isMany(ndView) && !viewerError}
       <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
     {/if}
@@ -16298,7 +16454,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth })} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth })} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}

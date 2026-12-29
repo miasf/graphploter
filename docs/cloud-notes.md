@@ -36,6 +36,12 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
 - `--example` と `--test` を 1 つの命令に並べると、パニックの扱いが違うのでライブラリが 2 つ同時に組み立てられ、メモリ不足で落ちる。別々に流す（1 つ 9 分）。
   `cargo test --lib` は `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1` なら通る（33 分）。sympy は `pip install sympy` で入る
 
+- 2026-12-29: `npm run wasm -- --fast` が 15 GB では足りずに止まることがある。CI と同じように予備のメモリを足すと通る:
+  `fallocate -l 12G /swap-build && chmod 600 /swap-build && mkswap /swap-build && swapon /swap-build`。並べる数を 2・最適化を 1 に下げて 16 分 30 秒だった
+  （`CARGO_BUILD_JOBS=2 CARGO_PROFILE_WASM_FAST_OPT_LEVEL=1 npm run wasm -- --fast`）
+- 今の cargo は、テストの実行ファイルを `target/fasttest/deps/` でなく `target/fasttest/build/graph-core/<番号>/out/名前-<番号>` に置く。
+  60 個ずつ `cargo nextest run --cargo-profile fasttest --test 名前 …` で流すと 1 組 2 分ほど（初めの 1 組だけ本体の組み立てに 15 分）で、流したら out/ の実行ファイルを消す（1 組 5.5 GB）
+
 ## 共通の決まり（実装の担当はここを読む。2026-12-23）
 
 一人で最後まで進め、途中で質問せずに、決められない所は指示書のおすすめの側に決めて記録する。
