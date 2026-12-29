@@ -17,6 +17,7 @@
 //!   だから結果は複素数で計算したときと（丸め誤差を除いて）同じになる。
 
 use crate::interval::{Interval, Range};
+use mixed::Mixed;
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 use crate::proxy::{Lookup, Proxy};
@@ -28,6 +29,7 @@ mod f32sim;
 mod glsl;
 mod glsl_complex;
 mod lanes;
+mod mixed;
 mod pieces;
 pub use glsl::{glsl_bundle, glsl_prelude_all, GlslCode, GlslOptions, MAX_GLSL_OPS};
 pub use glsl_complex::{glsl_complex_bundle, GlslComplex};
@@ -577,6 +579,8 @@ fn odd_root_index(ops: &[Op], b: usize) -> Option<f64> {
 
 /// 計算の結果の受け取り先。CHUNK ごとに、結果ごとの値の列を受け取る
 trait Sink {
+    /// 虚部も受け取るか（実数の式でなければ、値の虚部の零の符号まで渡す）
+    const KEEPS_IM: bool = false;
     /// `out` 番目の結果の、`start` 番目の点からの値（実数だけで計算できたとき）
     fn real(&mut self, out: usize, start: usize, vals: &[f64]);
     /// 同じく、複素数で計算したとき
@@ -598,6 +602,10 @@ struct Code {
     proxies: Vec<Option<ProxyAt>>,
     /// 実数の式の印（文書 22 の D11。[`real_expression`]）: 複素数の計算で、実数の引数から実数でない値を作った初等関数の命令の値を NaN にする
     strict: bool,
+    /// 実数の計算と複素数の計算のビットが同じ命令だけの式か（値の無い点の混ざった CHUNK を点ごとに分けてよい。[`mixed`]）
+    same_bits: bool,
+    /// `same_bits` の式で、命令ごとに、値が無ければ式の値も無いか（[`mixed::fatal`]）
+    fatal: Vec<bool>,
 }
 
 impl Code {
@@ -645,7 +653,7 @@ impl Code {
         }
         let real = kept.iter().all(op_real);
         let try_real = kept.iter().all(op_try_real);
-        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new(), strict };
+        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new(), strict, same_bits: false, fatal: Vec::new() };
         code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
         code
     }
@@ -666,6 +674,8 @@ impl Code {
             || self.ops.iter().enumerate().all(|(i, op)| {
                 op_try_real(op) || self.proxies.get(i).and_then(Option::as_ref).is_some_and(|p| p.proxy.has_real())
             });
+        self.same_bits = self.real && self.proxies.is_empty() && self.ops.iter().all(|op| mixed::same_bits(&self.ops, op));
+        self.fatal = if self.same_bits { mixed::fatal(&self.ops, &self.outs) } else { Vec::new() };
     }
 
     /// 命令 i の代理
@@ -692,6 +702,7 @@ impl Code {
         let mut re: Vec<f64> = SCRATCH_RE.with(|c| c.take());
         let mut cx: Vec<C> = SCRATCH_CX.with(|c| c.take());
         let mut cx_ready = false;
+        let mut mixed = Mixed::new(self.same_bits && (self.strict || !S::KEEPS_IM), n);
         if self.try_real {
             // 定数のほかの命令は、読む前に必ず書くので、前の呼び出しの値が残っていてよい（0 で埋め直さない）
             if re.len() < m * w {
@@ -706,7 +717,8 @@ impl Code {
         let mut start = 0;
         while start < n {
             let len = w.min(n - start);
-            if self.try_real && self.chunk_real(inputs, start, len, w, &mut re) {
+            let real = self.try_real && self.chunk_real(inputs, start, len, w, &mut re, &mut mixed);
+            if real && !mixed.found {
                 for (j, &o) in self.outs.iter().enumerate() {
                     sink.real(j, start, &re[o * w..o * w + len]);
                 }
@@ -722,9 +734,13 @@ impl Code {
                         }
                     }
                 }
-                self.chunk_complex(inputs, start, len, w, &mut cx);
-                for (j, &o) in self.outs.iter().enumerate() {
-                    sink.complex(j, start, &cx[o * w..o * w + len]);
+                if real {
+                    self.send_mixed(inputs, start, w, &mut re, &mut cx, &mixed, sink);
+                } else {
+                    self.chunk_complex(inputs, start, len, w, &mut cx);
+                    for (j, &o) in self.outs.iter().enumerate() {
+                        sink.complex(j, start, &cx[o * w..o * w + len]);
+                    }
                 }
             }
             start += len;
@@ -1160,14 +1176,21 @@ impl Code {
         regs[self.outs[0]]
     }
 
-    fn chunk_real(&self, inputs: &[&[f64]], start: usize, len: usize, w: usize, regs: &mut [f64]) -> bool {
-        // 値のある範囲の外（[`Func::Guard`] が NaN にした点）が混ざっている命令。無ければ空のまま（[`guarded`]）
+    /// `mixed` が使える式では、そういう点を分けて続ける（真を返し、`mixed.found` が立つ）
+    fn chunk_real(&self, inputs: &[&[f64]], start: usize, len: usize, w: usize, regs: &mut [f64], mixed: &mut Mixed) -> bool {
+        mixed.found = false;
+        // 値の無い点（[`Func::Guard`] が NaN にした点など）が混ざっている命令。無ければ空のまま（[`guarded`]・[`Mixed::settle`]）
         let mut cut: Vec<usize> = Vec::new();
         for (i, op) in self.ops.iter().enumerate() {
-            // 四則のほかの命令（最小など）が範囲の外の点を読むときは、今までどおり複素数で計算し直す
+            // 四則のほかの命令（最小など）が範囲の外の点を読むときは、複素数で計算し直す
             if !cut.is_empty() && !passes_nan(op) && reads(op, &cut) {
-                return false;
+                let ok = mixed.on() && (mixed::takes_nan(&self.ops, op) || mixed.drop_nan(&mut cut, &mut regs[..i * w], w, len));
+                if !ok {
+                    return false;
+                }
             }
+            // 使える範囲の外の点があったか（点ごとに分けるときだけ、列の最後まで計算する）
+            let mut outside = false;
             let (done, rest) = regs.split_at_mut(i * w);
             let dst = &mut rest[..len];
             let arg = |a: usize| &done[a * w..a * w + len];
@@ -1220,7 +1243,10 @@ impl Code {
                         *d = $f(x);
                     }
                     if !ok {
-                        return false;
+                        if !mixed.on() {
+                            return false;
+                        }
+                        outside = true;
                     }
                 }};
             }
@@ -1302,7 +1328,7 @@ impl Code {
                         }
                     }
                     Op::Const(e) => {
-                        if !lanes::pow_real(arg(*a), dst, e.re) {
+                        if !lanes::pow_real(arg(*a), dst, e.re, mixed.on()) {
                             return false;
                         }
                     }
@@ -1318,7 +1344,7 @@ impl Code {
                                 x.powf(y)
                             };
                         }
-                        if !ok {
+                        if !ok && !mixed.on() {
                             return false;
                         }
                     }
@@ -1381,20 +1407,23 @@ impl Code {
                 Op::Root(m, args) => root_real(m, args, done, w, len, dst),
             }
             // 引数が有限なら必ず有限な関数は、確かめない（定数だけの引数は畳み込んであるので、引数は前に確かめた列）
-            if cut.is_empty() && matches!(op, Op::Call1(f, _) if keeps_finite(*f)) {
+            if cut.is_empty() && !outside && matches!(op, Op::Call1(f, _) if keeps_finite(*f)) {
                 continue;
             }
             // 有限でない値（0 での割り算・桁あふれなど）が1つでもあれば、v·0 の和が NaN になる。
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
             // 計算そのものより遅くなる。NaN が出るかどうかは足す順番によらない）
             if !all_finite(dst) {
-                if !guarded(op, done, dst, w, &cut) {
-                    return false;
+                let left = if mixed.on() { mixed.settle(&self.ops, i, self.fatal[i], self.strict, done, dst, w) } else { guarded(op, done, dst, w, &cut).then_some(true) };
+                match left {
+                    None => return false,
+                    Some(true) => cut.push(i),
+                    Some(false) if mixed.all_dead() => return true,
+                    Some(false) => {}
                 }
-                cut.push(i);
             }
         }
-        true
+        !mixed.found || mixed.finish(&self.ops, regs, w)
     }
 }
 
@@ -1711,6 +1740,7 @@ impl Program {
         }
         struct Out<'a>(&'a mut [C]);
         impl Sink for Out<'_> {
+            const KEEPS_IM: bool = true;
             fn real(&mut self, _: usize, start: usize, vals: &[f64]) {
                 for (d, v) in self.0[start..start + vals.len()].iter_mut().zip(vals) {
                     *d = C::new(*v, 0.0);
@@ -2497,7 +2527,7 @@ impl ProgramSet {
                 regs.clear();
                 regs.extend(self.code.ops.iter().map(|op| if let Op::Const(c) = op { c.re } else { 0.0 }));
             }
-            if self.code.chunk_real(inputs, 0, 1, 1, regs) {
+            if self.code.chunk_real(inputs, 0, 1, 1, regs, &mut Mixed::default()) {
                 for (d, &o) in out.iter_mut().zip(&self.code.outs) {
                     *d = regs[o];
                 }

@@ -52,8 +52,9 @@ pub(super) fn powi_real(a: &[f64], dst: &mut [f64], e: i32) {
     }
 }
 
-/// 実数の列の、定数のべき（指数は [`whole_exponent`] でないもの）。底が負で実数にならない点があれば偽
-pub(super) fn pow_real(a: &[f64], dst: &mut [f64], e: f64) -> bool {
+/// 実数の列の、定数のべき（指数は [`whole_exponent`] でないもの）。底が負で実数にならない点があれば偽。
+/// `partial` なら、そういう点だけ NaN にして続ける（[`super::mixed`]）
+pub(super) fn pow_real(a: &[f64], dst: &mut [f64], e: f64, partial: bool) -> bool {
     if e.fract() == 0.0 {
         for (d, &x) in dst.iter_mut().zip(a) {
             *d = real_integer_pow(x, e);
@@ -61,13 +62,13 @@ pub(super) fn pow_real(a: &[f64], dst: &mut [f64], e: f64) -> bool {
         return true;
     }
     // 底が 1 つでも負なら、ほかの点の powf（1 点 40 ns ほど）を計算する前にやめる
-    if a.iter().any(|&x| !(x >= 0.0)) {
+    if !partial && a.iter().any(|&x| !(x >= 0.0)) {
         return false;
     }
     let mut last = (u64::MAX, f64::NAN);
     for (d, &x) in dst.iter_mut().zip(a) {
         if x.to_bits() != last.0 {
-            last = (x.to_bits(), x.powf(e));
+            last = (x.to_bits(), if x >= 0.0 { x.powf(e) } else { f64::NAN });
         }
         *d = last.1;
     }
@@ -276,9 +277,9 @@ mod tests {
         for e in [0.5, -1.3, 1025.0, 1500.0, -2001.0, 1e17, f64::INFINITY] {
             let mut got = vec![7.0; a.len()];
             // 底に負の数・NaN があれば、整数でない指数では複素数の計算へ回す
-            assert_eq!(pow_real(&a, &mut got, e), e.fract() == 0.0, "{e}");
+            assert_eq!(pow_real(&a, &mut got, e, false), e.fract() == 0.0, "{e}");
             let plus: Vec<f64> = a.iter().copied().filter(|x| *x >= 0.0).collect();
-            assert!(pow_real(&plus, &mut got[..plus.len()], e));
+            assert!(pow_real(&plus, &mut got[..plus.len()], e, false));
             for (x, g) in plus.iter().zip(&got) {
                 assert!(same(*g, if e.fract() == 0.0 { real_integer_pow(*x, e) } else { x.powf(e) }), "{x} ^ {e}");
             }
