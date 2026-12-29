@@ -49,8 +49,11 @@ pub(super) fn own(sheet: &Sheet, name: &str) -> bool {
         if metric_line(l) {
             return true;
         }
+        // 座標の関数の行 K(x,y)=… に直してあっても、書いた形 K=… で見る
+        let bare = super::as_written(l, sheet);
+        let l = bare.as_ref().unwrap_or(l);
         let Some(s) = Scan::new(l) else { return true };
-        let called = super::as_written(l, sheet).is_none() && decides(l, name) && s.tok(1) == Some(&Tok::LParen) && !on_fields(&s, 0, sheet);
+        let called = bare.is_none() && decides(l, name) && s.tok(1) == Some(&Tok::LParen) && !on_fields(&s, 0, sheet);
         // K=⟦…⟧・R=⦃…⦄・K=[0,1] は、行列・集合・区間を決める行（曲率は数）
         let thing = decides(l, name) && matches!(name, "R" | "K") && l.contains(['⟦', '⦃', '[', '∪', '∩', '×', '→', '∣', '∈'])
             || decides(l, name) && s.tok(2) == Some(&Tok::LParen) && s.close(2) == Some(s.len_tokens() - 1) && s.arguments(2, s.len_tokens() - 1).len() > 1;

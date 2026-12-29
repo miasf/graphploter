@@ -84,7 +84,7 @@ pub(super) fn kronecker(s: &Scan, k: usize) -> Option<([String; 2], usize)> {
 /// `∇_i f`・`∇_i ∇_j f` の f（計量の座標の関数）か
 pub(super) fn slope_of(s: &Scan, mut k: usize, sheet: &Sheet) -> bool {
     let mut some = false;
-    while is_op(s, k, "bdiff") && s.close(k + 1) == Some(k + 3) && label(s, k + 2).is_some_and(|l| number_letter(&l) && !matches!(l.as_str(), "g" | "h") && !taken(sheet, &l)) {
+    while super::slanted_nabla(s, k).is_some() && label(s, k + 2).is_some_and(|l| number_letter(&l) && !matches!(l.as_str(), "g" | "h") && !taken(sheet, &l)) {
         some = true;
         k += 4;
     }

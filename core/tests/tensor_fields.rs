@@ -338,6 +338,79 @@ fn metrics_from_physics() {
     ]);
 }
 
+/// アインシュタイン・キリング・縮約の公式・曲面どうしの比べ
+#[test]
+fn einstein_and_killing() {
+    check(&[
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(ij)-((1)/(2))Rg_(ij)=0"),
+        (No, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(ij)-Rg_(ij)=0"),
+        (Yes, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2)+ sin ^(2)r sin ^(2) theta d phi ^(2) ; R_(ij)-((1)/(2))Rg_(ij)=-g_(ij)"),
+        (No, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2)+ sin ^(2)r sin ^(2) theta d phi ^(2) ; R_(ij)-((1)/(2))Rg_(ij)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(4)d theta ^(2) ; @bdiff(m) R_(ijkl)+ @bdiff(k) R_(ijlm)+ @bdiff(l) R_(ijmk)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2)dz^(2) ; @bdiff(m) R_(ijkl)+ @bdiff(k) R_(ijlm)+ @bdiff(l) R_(ijmk)=0"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2)dz^(2) ; @bdiff(m) R_(ijkl)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2)dz^(2) ; g^(ik) @bdiff(k) R_(ij)=((1)/(2)) @diff(j) R"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2)dz^(2) ; g^(ik) @bdiff(k) R_(ij)= @diff(j) R"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(0,1) ; @bdiff(i) V_(j)+ @bdiff(j) V_(i)=0"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(1,0) ; @bdiff(i) V_(j)+ @bdiff(j) V_(i)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V(r, theta )=(r, theta ) ; @bdiff(i) V^(i)=((1)/(sqrt(abs(g)))) @diff(i) ( sqrt(abs(g))V^(i))"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V(r, theta )=(r, theta ) ; @bdiff(i) V^(i)= @diff(i) V^(i)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(ij)^(i)= @diff(j) ln sqrt(abs(g))"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(ij)^(i)= @diff(j) ln abs(g)"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(ijkl)R^(ijkl)=4"),
+        (No, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(ijkl)R^(ijkl)=2"),
+        (Yes, "S(u,v)=( cosh v cos u, cosh v sin u,v) ; g_(ij)= @diff(i) S* @diff(j) S ; K=-((1)/(cosh ^(4)v))"),
+        (No, "S(u,v)=( cosh v cos u, cosh v sin u,v) ; g_(ij)= @diff(i) S* @diff(j) S ; K=-((1)/(cosh ^(2)v))"),
+        (Yes, "S(u,v)=( sinh v cos u, sinh v sin u,u) ; g_(ij)= @diff(i) S* @diff(j) S ; K=-((1)/(cosh ^(4)v))"),
+        (Yes, "$M=1 ; $Q=0.5 ; ds^(2)=-(1-((2M)/(r))+((Q^(2))/(r^(2))))dt^(2)+((dr^(2))/(1-((2M)/(r))+((Q^(2))/(r^(2)))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R=0"),
+        (No, "$M=1 ; $Q=0.5 ; ds^(2)=-(1-((2M)/(r))+((Q^(2))/(r^(2))))dt^(2)+((dr^(2))/(1-((2M)/(r))+((Q^(2))/(r^(2)))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=0"),
+        (Yes, "$L=2 ; ds^(2)=-(1-((r^(2))/(L^(2))))dt^(2)+((dr^(2))/(1-((r^(2))/(L^(2)))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=((3)/(L^(2)))g_(mu nu)"),
+        (No, "$L=2 ; ds^(2)=-(1-((r^(2))/(L^(2))))dt^(2)+((dr^(2))/(1-((r^(2))/(L^(2)))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=((1)/(L^(2)))g_(mu nu)"),
+        (Yes, "f(x,y)=x^(2)-y^(3) ; g=e^(2f(x,y))(dx^(2)+dy^(2)) ; K=-e^(-2f(x,y))(f_(xx)(x,y)+f_(yy)(x,y))"),
+        (No, "f(x,y)=x^(2)-y^(3) ; g=e^(2f(x,y))(dx^(2)+dy^(2)) ; K=e^(-2f(x,y))(f_(xx)(x,y)+f_(yy)(x,y))"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; c(t)=(((pi)/(2)),t) ; c''^(k)+ {Gamma}_(ij)^(k)c'^(i)c'^(j)=0"),
+        (No, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; c(t)=(((pi)/(4)),t) ; c''^(k)+ {Gamma}_(ij)^(k)c'^(i)c'^(j)=0"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; c(t)=(2t,t) ; g_(ij)c'^(i)c'^(j)=-3"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; V=(1,1) ; g_(ij)V^(i)V^(j)=0"),
+        (No, "ds^(2)=-dt^(2)+dx^(2) ; V=(1,2) ; g_(ij)V^(i)V^(j)=0"),
+    ]);
+}
+
+/// 書き方のゆれ・定義のまま・名前と次元を変えた例
+#[test]
+fn other_spellings() {
+    check(&[
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; G_(ij)=R_(ij)-((1)/(2))Rg_(ij) ; G_(ij)=0"),
+        (Yes, "h(x,y)=xy ; ds^(2)=(1+h_(x)^(2))dx^(2)+2h_(x)h_(y)dxdy+(1+h_(y)^(2))dy^(2) ; K=((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2)))"),
+        (No, "h(x,y)=xy ; ds^(2)=(1+h_(x)^(2))dx^(2)+2h_(x)h_(y)dxdy+(1+h_(y)^(2))dy^(2) ; K=((h_(xx)h_(yy)-h_(xy)^(2))/(1+h_(x)^(2)+h_(y)^(2)))"),
+        (Yes, "f(r)= sinh r ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=-((f''(r))/(f(r)))"),
+        (No, "f(r)= sinh r ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=((f''(r))/(f(r)))"),
+        (Yes, "f(r)= sinh r ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; {Gamma}_22^(1)=-f(r)f'(r)"),
+        (Yes, "ds^(2)=E(u,v)du^(2)+G(u,v)dv^(2) ; E(u,v)=1 ; G(u,v)=u^(2) ; K=0"),
+        (Yes, "g= ⟦1,0;0,x^(2)⟧ ; K=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma} ^(r)_(theta theta)=-r"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(theta theta)^(r)=-r"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; ⟦1;22⟧ =-r"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; g_(ij;k)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(0,1) ; V^(i)_(;j)= @diff(j) V^(i)+ {Gamma}_(jk)^(i)V^(k)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(ij)^(k)=((1)/(2))g^(kl)(g_(jl,i)+g_(il,j)-g_(ij,l))"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R^(theta)_(phi theta phi)= sin ^(2) theta"),
+        (No, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R^(theta)_(phi theta phi)=- sin ^(2) theta"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R^(i)_(jkl)= @diff(k) {Gamma}_(lj)^(i)- @diff(l) {Gamma}_(kj)^(i)+ {Gamma}_(km)^(i) {Gamma}_(lj)^(m)- {Gamma}_(lm)^(i) {Gamma}_(kj)^(m)"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; @bdiff(theta) @diff(phi) = cot theta @diff(phi)"),
+        (Yes, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; @bdiff(phi) @diff(phi) =- sin theta cos theta @diff(theta)"),
+        (No, "ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; @bdiff(phi) @diff(phi) =0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(2) ; @lap f=4"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(2) ; @backdiff(i) @bdiff(i) f=4"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(2) ; @backdiff(i) @bdiff(i) f=2"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(2) ; ((1)/(sqrt(@det g))) @diff(i) ( sqrt(@det g) g^(ij) @diff(j) f)=4"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(2) ; g^(ij) @diff(i) f @diff(j) f=4r^(2)"),
+        (Yes, "$a=3 ; $b=2 ; S(u,v)=(a cos u,b sin u,v) ; g_(ij)= @diff(i) S* @diff(j) S ; K=0"),
+        (Yes, "ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; @sum(i,1,2) @sum(j,1,2) g^(ij)R_(ij)=-2"),
+        (Yes, "ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @sum(k,1,2) g^(ik)g_(kj)= @cdiff(ij)"),
+    ]);
+}
+
 const POLAR: &str = "ds^(2)=dr^(2)+r^(2)d theta ^(2)";
 const HALF: &str = "g=((dx^(2)+dy^(2))/(y^(2)))";
 const HOLE: &str = "$M=1 ; ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2)";
@@ -508,4 +581,12 @@ fn turns_around_a_double_eigenvalue() {
     for t in ["S(x,y)=⟦x,y;-y,x⟧", "S=⟦2,1;1,3⟧"] {
         assert!(!kind(t).contains("対称行列の場"), "{}", kind(t));
     }
+}
+
+/// 引数を付けて決めた K(x,y)=… は自分の関数、K=… は曲率の主張
+#[test]
+fn own_functions_named_like_curvatures() {
+    let said = |rows: &str| kind(rows);
+    assert!(said("g=dx^(2)+dy^(2) ; K(x,y)=x+y").starts_with("K の定義"));
+    assert!(said("g=dx^(2)+dy^(2) ; K=x+y").starts_with("成り立たない（偽）"));
 }

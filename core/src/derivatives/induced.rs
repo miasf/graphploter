@@ -105,8 +105,17 @@ pub(crate) fn used() -> Vec<String> {
     USED.with(|u| u.borrow().clone())
 }
 
-/// 式の一覧の、写像から決まる計量の行を書き直す（無ければ None）
+/// 式の一覧の、写像から決まる計量の行を書き直し、計量のある一覧の書き方のゆれをそろえる（直す所が無ければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Option<String> {
+    let out = pulled(src, rows, params);
+    let mut lines: Vec<String> = out.as_deref().unwrap_or(src).lines().map(|l| l.trim().to_string()).collect();
+    let Some(names) = super::covariant::spelling::open(&mut lines, rows, params) else { return out };
+    let names = super::reached(names, &Sheet::new(params, &lines, rows));
+    USED.with(|u| u.borrow_mut().extend(names));
+    Some(lines.join("\n"))
+}
+
+fn pulled(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Option<String> {
     USED.with(|u| u.borrow_mut().clear());
     let maybe = |l: &str| l.trim_start().starts_with(['g', 'h', '{']) && l.split_once('=').is_some_and(|(h, b)| {
         let name = h.trim().split(['(', '_']).next().unwrap_or_default();
