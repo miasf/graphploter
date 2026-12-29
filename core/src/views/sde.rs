@@ -706,7 +706,7 @@ fn has_cut(e: &Expr) -> bool {
 
 /// 1 つのかたまりで覚えておく数の個数と、表 1 つの合計（超えた段は、頼まれたら計算し直す）
 const KEPT_ROWS: usize = 1 << 21;
-const KEPT_NUMBERS: usize = 1 << 24;
+const KEPT_NUMBERS: usize = 1 << 23;
 
 /// 道の表（標本の番号と時刻から引く）
 pub(super) struct Paths {
@@ -743,8 +743,8 @@ struct Refined {
 struct Block {
     base: usize,
     size: usize,
-    /// 初めの段から順の値（量ごとに標本の数ずつ）
-    rows: Vec<f32>,
+    /// 初めの段から順の値（量ごとに標本の数ずつ）。計算した直後の値と同じ f64 で持つ（丸めて持つと、前に何を計算したかで値が 10⁻⁸ 変わる）
+    rows: Vec<f64>,
     /// 今の段の番号と値
     step: i64,
     now: Vec<f64>,
@@ -953,7 +953,7 @@ impl Paths {
         b.last = std::mem::replace(&mut b.now, next);
         b.step += 1;
         if b.rows.len() == b.step as usize * b.now.len() && b.rows.len() + b.now.len() <= KEPT_ROWS.max(2 * b.now.len()) {
-            b.rows.extend(b.now.iter().map(|v| *v as f32));
+            b.rows.extend(&b.now);
         }
     }
 
@@ -962,7 +962,7 @@ impl Paths {
         let mut now = vec![0.0; size * self.states];
         self.starts.iter().zip(now.chunks_exact_mut(size)).for_each(|(p, o)| p.eval_batch_real(&[&samples], o));
         let motions = self.noises.iter().map(|(seed, name)| Motion::new(*seed, *name, size, self.fine)).collect();
-        Block { base, size, rows: now.iter().map(|v| *v as f32).collect(), step: 0, last: now.clone(), now, motions }
+        Block { base, size, rows: now.clone(), step: 0, last: now.clone(), now, motions }
     }
 
     /// 時刻 `t`（段の間は直線でつなぐ）の、量 `state` の値
@@ -991,7 +991,7 @@ impl Paths {
         let b = &mut blocks[at];
         let width = b.now.len();
         let column = state * size + sample - base;
-        let kept = |b: &Block, k: i64| b.rows.get(k as usize * width + column).map(|v| f64::from(*v));
+        let kept = |b: &Block, k: i64| b.rows.get(k as usize * width + column).copied();
         let there = |b: &Block, k: i64| k == b.step || k + 1 == b.step || kept(b, k).is_some();
         if b.step >= last && !(there(b, k) && there(b, last)) {
             // 覚えていない、通り過ぎた段: 初めからやり直す

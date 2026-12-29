@@ -192,3 +192,18 @@ fn long_conjunctions_drop_the_same_atoms_as_short_ones() {
     assert_ne!(none, some);
     assert!(some.is_ok());
 }
+
+/// 乱数の道の値は、前にどの時刻を計算したかによらない（前は、覚えた値だけ 32 ビットに丸めていて、スライダーを戻すと 10⁻⁸ ずれた）
+#[test]
+fn a_brownian_path_does_not_depend_on_what_was_asked_before() {
+    graph_core::mesh::set_fixed_timing(true);
+    let value = |a: f64| {
+        let params: Params = [("a".to_string(), Complex64::new(a, 0.0))].into();
+        let mut own = ["I".to_string()];
+        let _defs = graph_core::generic::install("W_(t)∼ {Brown}\nI= @ito(t,W,0,a)(t)", &mut own, &params).unwrap();
+        graph_core::equation::eval_constant_with(&own[0], &params).unwrap().0
+    };
+    let first = value(1.0);
+    assert_ne!(first, value(1.01));
+    assert_eq!(first.to_bits(), value(1.0).to_bits());
+}
