@@ -267,6 +267,8 @@ pub enum Why {
     HyperdeterminantComplex(bool),
     /// 2 枚の行列の束（切り詰めた形の m・n、ふつうの階数 r、重い不変因子の数 δ）
     Pencil { m: usize, n: usize, normal: usize, heavy: usize },
+    /// 上の界が、書いてある分解（呼ぶ側が全部の成分で確かめたもの）の項の数
+    Written,
     /// 上の界と下の界が一致した
     Squeezed,
     /// 一致しない

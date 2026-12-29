@@ -162,8 +162,8 @@ fn border_rank_is_said_only_with_both_sides() {
     fails(&format!("{W}{{borderrank}}(T)=3"));
     holds(&format!("{W}{{borderrank}}(T)<@rank (T)"));
     holds(&format!("{TURN}{{borderrankcomplex}}(T)=2"));
-    // 実数の上では、下界 2 と上界 3 が離れている
-    open(&format!("{TURN}{{borderrankreal}}(T)=3"));
+    // 実数の上では、判別式が負という条件が近くでも変わらないので 3
+    holds(&format!("{TURN}{{borderrankreal}}(T)=3"));
     holds(&format!("{TURN}{{borderrankreal}}(T)≥2"));
     fails(&format!("{TURN}{{borderrankreal}}(T)=5"));
 }
@@ -172,11 +172,12 @@ fn border_rank_is_said_only_with_both_sides() {
 fn larger_shapes_give_bounds() {
     // 3×3×3 の、4 項の和: 展開の階数 3 以上
     let t = "T=(1,0,0)⊗(1,0,0)⊗(1,0,0)+(0,1,0)⊗(0,1,0)⊗(0,1,0)+(0,0,1)⊗(0,0,1)⊗(0,0,1)+(1,1,1)⊗(1,2,3)⊗(1,-1,2);;";
-    open(&format!("{t}@rank (T)=4"));
+    // 書いた 4 項の和が上界、軸 1 との ∧ の行列が下界
+    holds(&format!("{t}@rank (T)=4"));
     fails(&format!("{t}@rank (T)=2"));
     holds(&format!("{t}@rank (T)≥3"));
     fails(&format!("{t}@rank (T)>9"));
-    refuses(&format!("{t}2@rank (T)"), "決まらない");
+    refuses("T_(ijk)={varepsilon}_(ijk),1<=i<=3,1<=j<=3,1<=k<=3;;2@rank (T)", "決まらない");
     // 2 枚の断面なら、大きくても決まる: 恒等と回転 ⊕ 1
     let t = "T=(1,0)⊗((1,0,0)⊗(1,0,0)+(0,1,0)⊗(0,1,0)+(0,0,1)⊗(0,0,1))+(0,1)⊗((0,1,0)⊗(1,0,0)-(1,0,0)⊗(0,1,0)+(0,0,1)⊗(0,0,1));;";
     holds(&format!("{t}{{rankreal}}(T)=4"));
@@ -302,4 +303,194 @@ fn other_rows_are_read_as_before() {
     holds("@lim(h,0) (( sin h)/(h))=1");
     // 自分で決めた Det は、自分の関数
     holds("{Det}(x)=2x;;{Det}(3)=6");
+}
+
+/// $\exists$ の付いたベクトルの動く所
+fn some(names: &[&str], place: &str) -> String {
+    names.iter().map(|n| format!("@exists({n}∈{place}) ")).collect()
+}
+const PLANE: &str = "[-∞,∞]×[-∞,∞]";
+const TWO: [&str; 6] = ["a_1", "a_2", "b_1", "b_2", "c_1", "c_2"];
+
+/// 短い書き方・定義の式のまま・名前や次元を変えた例が、同じ答えになる。真と偽の行を対にする
+#[test]
+fn definitions_written_out_agree_with_the_commands() {
+    let two = "a_1⊗b_1⊗c_1+a_2⊗b_2⊗c_2";
+    let real = some(&TWO, PLANE);
+    let complex = some(&TWO, "ℂ^(2)");
+    // rank ≤ 2 の定義。W は 3、GHZ は 2、TURN は実数で 3・複素数で 2
+    for (t, r, c) in [(GHZ, true, true), (W, false, false), (TURN, false, true)] {
+        for (truth, line) in [
+            (r, format!("{t}{{rankreal}}(T)<=2")),
+            (r, format!("{t}{real}T={two}")),
+            (r, format!("{t}{real}{two}=T")),
+            (r, format!("{t}{real}T=@sum(r,1,2) a_(r)⊗b_(r)⊗c_(r)")),
+            (r, format!("{t}{real}T=a_1⊗b_1⊗c_1-3a_2⊗b_2⊗c_2")),
+            (!r, format!("{t}¬({real}T={two})")),
+            (!r, format!("{t}{}T≠{two}", real.replace("@exists", "@forall"))),
+            (c, format!("{t}{{rankcomplex}}(T)<=2")),
+            (c, format!("{t}{complex}T={two}")),
+            (!c, format!("{t}{}T≠{two}", complex.replace("@exists", "@forall"))),
+        ] {
+            if truth { holds(&line) } else { fails(&line) }
+        }
+    }
+    // 名前と形を変える: 3×2×4 の 2 項の和
+    let t = "K=(1,0,2)⊗(1,1)⊗(0,1,0,3)+(0,1,1)⊗(1,-1)⊗(2,0,0,1);;";
+    let pair = format!("{}{}{}", some(&["p_1", "p_2"], "ℝ^(3)"), some(&["q_1", "q_2"], PLANE), some(&["r_1", "r_2"], "ℝ^(4)"));
+    let single = "@exists(p∈ℝ^(3)) @exists(q∈[-∞,∞]×[-∞,∞]) @exists(r∈ℝ^(4)) ";
+    holds(&format!("{t}{pair}K=p_1⊗q_1⊗r_1+p_2⊗q_2⊗r_2"));
+    fails(&format!("{t}{single}K=p⊗q⊗r"));
+    holds(&format!("{t}{single}(1,2,3)⊗(1,1)⊗(1,0,0,2)=p⊗q⊗r"));
+    refuses(&format!("{t}{}K=p⊗q⊗r", some(&["p", "q", "r"], PLANE)), "比べられません");
+    refuses(&format!("{t}{}K=p⊗q", some(&["p", "q"], PLANE)), "軸");
+    // 虚数の成分は、実数のベクトルだけでは書けない
+    let t = "T=(1,i)⊗(1,0)⊗(1,0);;";
+    fails(&format!("{t}{}T=a⊗b⊗c", some(&["a", "b", "c"], PLANE)));
+    holds(&format!("{t}{}T=a⊗b⊗c", some(&["a", "b", "c"], "ℂ^(2)")));
+}
+
+#[test]
+fn definitions_by_components() {
+    let abc = some(&["a", "b", "c"], PLANE);
+    let all = "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) ";
+    let t = |f: &str| format!("T_(ijk)={f},1<=i<=2,1<=j<=2,1<=k<=2;;");
+    holds(&format!("{}{abc}{all}T_(ijk)=a_(i)b_(j)c_(k)", t("ijk")));
+    fails(&format!("{}{abc}{all}T_(ijk)=a_(i)b_(j)c_(k)", t("i+j+k")));
+    // 番号の付く順が違ってもよい
+    holds(&format!("{}{abc}T_(ijk)=c_(k)a_(i)b_(j)", t("ijk")));
+    // 因子の行列 A_ir B_jr C_kr（2 項）
+    let abc = some(&["A", "B", "C"], "ℝ^(2×2)");
+    holds(&format!("{GHZ}{abc}{all}T_(ijk)=@sum(r,1,2) A_(ir)B_(jr)C_(kr)"));
+    fails(&format!("{W}{abc}{all}T_(ijk)=@sum(r,1,2) A_(ir)B_(jr)C_(kr)"));
+    // 範囲が軸の一部だけなら、階数では決めない
+    refuses(&format!("{W}{}@forall(i∈⦃1⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) T_(ijk)=a_(i)b_(j)c_(k)", some(&["a", "b", "c"], PLANE)), "全部ではない");
+    // 対称の定義
+    holds(&format!("{}{all}T_(ijk)=T_(jik)", t("i+j+k")));
+    fails(&format!("{}{all}T_(ijk)=T_(jik)", t("i+2j+k")));
+}
+
+#[test]
+fn repeated_vectors_are_not_ordinary_decompositions() {
+    let a = some(&["a"], PLANE);
+    holds(&format!("T=8(1,2)⊗(1,2)⊗(1,2);;{a}T=a⊗a⊗a"));
+    holds(&format!("T=-8(1,2)⊗(1,2)⊗(1,2);;{a}T=a^(⊗3)"));
+    fails(&format!("T=(1,2)⊗(1,2)⊗(1,3);;{a}T=a⊗a⊗a"));
+    fails(&format!("{GHZ}{a}T=a⊗a⊗a"));
+    // 偶数本の軸では、符号が合わないと書けない
+    let four = |s: &str| format!("T={s}(1,2)⊗(1,2)⊗(1,2)⊗(1,2);;{a}T=a⊗a⊗a⊗a");
+    holds(&four("3"));
+    fails(&four("-3"));
+    holds(&format!("T=-3(1,2)⊗(1,2)⊗(1,2)⊗(1,2);;{a}T=-a⊗a⊗a⊗a"));
+    // a が 2 項に出てくる和は、階数だけでは決まらない
+    refuses(&format!("{W}{}T=a⊗b⊗c+a⊗d⊗e", some(&["a", "b", "c", "d", "e"], PLANE)), "決められません");
+    // 交代: 1 つの u∧v
+    let uv = some(&["u", "v"], "ℝ^(4)");
+    holds(&format!("P=⟦0,1,2,0;-1,0,0,0;-2,0,0,0;0,0,0,0⟧;;{uv}P=u⊗v-v⊗u"));
+    fails(&format!("P=⟦0,1,0,0;-1,0,0,0;0,0,0,1;0,0,-1,0⟧;;{uv}P=u⊗v-v⊗u"));
+    fails(&format!("P=⟦1,1,2,0;-1,0,0,0;-2,0,0,0;0,0,0,0⟧;;{uv}P=u⊗v-v⊗u"));
+}
+
+#[test]
+fn least_number_of_terms() {
+    // 画面が min{r∈ℕ | ∃a_i,b_i,c_i∈ℝ², T=Σ_{i=1}^{r}a_i⊗b_i⊗c_i} を直した文
+    for (t, r, c) in [(GHZ, 2, 2), (W, 3, 3), (TURN, 3, 2)] {
+        holds(&format!("{t}{{leasttermsreal}}(T,(2,2,2),a,b,c)={r}"));
+        fails(&format!("{t}{{leasttermsreal}}(T,(2,2,2),a,b,c)={}", r - 1));
+        holds(&format!("{t}{{leasttermscomplex}}(T,(2,2,2),a,b,c)={c}"));
+        holds(&format!("{t}{{leastterms}}(T,0,a,b,c)=@rank(T)"));
+    }
+    refuses(&format!("{W}{{leasttermsreal}}(T,(2,2,3),a,b,c)"), "合いません");
+    refuses(&format!("{W}{{leasttermsreal}}(T,(2,2),a,b)"), "比べられません");
+    refuses(&format!("a_1=(1,0);;{W}{{leastterms}}(T,0,a,b,c)"), "ほかの行で決めて");
+}
+
+#[test]
+fn border_rank_by_its_definition() {
+    let near = |r: &str| format!("@forall({{varepsilon}}∈(0,∞)) @exists(S∈ℝ^(2×2×2)) @rank (S){r}∧@norm(T-S)<{{varepsilon}}");
+    holds(&format!("{W}{}", near("<=2")));
+    fails(&format!("{W}{}", near("<=1")));
+    fails(&format!("{W}{}", near("<2")));
+    holds(&format!("{W}¬({})", near("<=1")));
+    // 実数の上で判別式が負: 近くでも負のままなので、2 項では近づけない。複素数なら近づける
+    fails(&format!("{TURN}{}", near("<=2")));
+    holds(&format!("{TURN}{}", near("<=3")));
+    holds(&format!("{TURN}{}", near("<=2").replace('ℝ', "ℂ")));
+}
+
+#[test]
+fn sums_over_basis_vectors() {
+    let t = "T=@sum(i,1,3) e_(i)⊗e_(i)⊗e_(i);;";
+    holds(&format!("{t}@rank (T)=3"));
+    fails(&format!("{t}@rank (T)=2"));
+    holds(&format!("{t}{{mlrank}}(T)=(3,3,3)"));
+    holds(&format!("{t}T_222=1"));
+    fails(&format!("{t}T_223=1"));
+    assert_eq!(kind("T=@sum(i,1,3) e_(i)⊗e_(i)⊗e_(i)"), kind("T=e_1⊗e_1⊗e_1+e_2⊗e_2⊗e_2+e_3⊗e_3⊗e_3"));
+    holds("G=@sum(k,1,4) e_(k)^(⊗3);;@rank (G)=4");
+    // 2 重の和: Σ_ij e_i⊗e_j⊗e_i は、軸 1・3 の恒等行列と (1,1) の ⊗
+    let t = "T=@sum(i,1,2) @sum(j,1,2) e_(i)⊗e_(j)⊗e_(i);;";
+    holds(&format!("{t}{{mlrank}}(T)=(2,1,2)"));
+    fails(&format!("{t}{{mlrank}}(T)=(2,2,2)"));
+}
+
+#[test]
+fn limits_at_infinity_are_limits_at_zero() {
+    let ab = "a=(1,0);;b=(0,1);;";
+    let far = "@lim(n,∞) n((a+((1)/(n))b)^(⊗3)-a^(⊗3))";
+    holds(&format!("{ab}{far}=a⊗a⊗b+a⊗b⊗a+b⊗a⊗a"));
+    fails(&format!("{ab}{far}=a⊗a⊗b"));
+    let s = scene(&format!("{ab}{far}"));
+    assert!(s.notes[0].contains("CP 階数は 3") && s.notes[1].ends_with("境界階数は 2"), "{:?}", s.notes);
+    // n² を掛けると、発散
+    assert_eq!(kind(&format!("{ab}@lim(n,∞) n^(2)((a+((1)/(n))b)^(⊗3)-a^(⊗3))")).split("成分").next(), Some("収束しない（"));
+    // 同じ名前のスライダーには、よらない
+    assert_eq!(kind(&format!("$n=2;;{ab}{far}")), s.kind);
+}
+
+#[test]
+fn symmetric_forms_are_compared_as_polynomials() {
+    let t = "T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;";
+    // 係数: 111 → 3、112 の組 3 つ → 4·3、122 の組 → 5·3、222 → 6
+    holds(&format!("{t}{{symform}}(T)=3x^(3)+12x^(2)y+15xy^(2)+6y^(3)"));
+    fails(&format!("{t}{{symform}}(T)=3x^(3)+12x^(2)y+14xy^(2)+6y^(3)"));
+    let sum = "@sumset((i,j,k); ⊤) T_(ijk)x_(i)x_(j)x_(k)";
+    holds(&format!("{t}{{symform}}(T)={sum}"));
+    holds(&format!("{t}{sum}=3x^(3)+12x^(2)y+15xy^(2)+6y^(3)"));
+    fails(&format!("{t}{sum}=3x^(3)"));
+    holds("S=⟦1,2;2,5⟧;;@sum(i,1,2) @sum(j,1,2) S_(ij)x_(i)x_(j)=x^(2)+4xy+5y^(2)");
+    fails("S=⟦1,2;2,5⟧;;@sum(i,1,2) @sum(j,1,2) S_(ij)x_(i)x_(j)=x^(2)+2xy+5y^(2)");
+}
+
+#[test]
+fn matrices_given_by_formulas_have_entries() {
+    let p = "u=(1,2,0,1);;v=(0,1,1,3);;P=uv^(T)-vu^(T);;";
+    holds(&format!("{p}P_12P_34-P_13P_24+P_14P_23=0"));
+    fails(&format!("{p}P_12P_34+P_13P_24+P_14P_23=0"));
+    // A² = (7, 10; 15, 22)
+    holds("A=⟦1,2;3,4⟧;;Q=A^(2);;Q_12+Q_21=25");
+    fails("A=⟦1,2;3,4⟧;;Q=A^(2);;Q_12=15");
+    holds("A=⟦1,2;3,4⟧;;Q=A^(2);;Q_12=10");
+    // スライダーの P_12 は、その名前のまま
+    holds("$P12=3;;A=⟦1,2;3,4⟧;;P=A^(2);;P_12+1=4");
+    // 断面の束の行列式の判別式 = 超行列式
+    let ab = "A=⟦1,2;3,4⟧;;B=⟦0,1;1,5⟧;;T_(1jk)=A_(jk);;T_(2jk)=B_(jk);;";
+    holds(&format!("{ab}{{Det}}(T)={{disc}}(@det (xA+B))"));
+    fails(&format!("{ab}{{Det}}(T)={{disc}}(@det (xA+2B))"));
+}
+
+/// 2×2 の行列の積 $\sum a_{ij}b_{jk}c_{ki}$（番号 11, 12, 21, 22 → 1〜4）
+#[test]
+fn a_better_decomposition_lowers_the_upper_bound() {
+    let t = "T=e_1⊗e_1⊗e_1+e_1⊗e_2⊗e_3+e_2⊗e_3⊗e_1+e_2⊗e_4⊗e_3+e_3⊗e_1⊗e_2+e_3⊗e_2⊗e_4+e_4⊗e_3⊗e_2+e_4⊗e_4⊗e_4;;";
+    let seven = "T=(1,0,0,1)⊗(1,0,0,1)⊗(1,0,0,1)+(0,0,1,1)⊗(1,0,0,0)⊗(0,1,0,-1)+(1,0,0,0)⊗(0,1,0,-1)⊗(0,0,1,1)+(0,0,0,1)⊗(-1,0,1,0)⊗(1,1,0,0)+(1,1,0,0)⊗(0,0,0,1)⊗(-1,0,1,0)+(-1,0,1,0)⊗(1,1,0,0)⊗(0,0,0,1)+(0,1,0,-1)⊗(0,0,1,1)⊗(1,0,0,0)";
+    holds(&format!("{t}{seven}"));
+    fails(&format!("{t}{}", seven.replacen("(1,0,0,1)", "(1,0,0,2)", 1)));
+    holds(&format!("{t}@rank (T)<=8"));
+    open(&format!("{t}@rank (T)<=7"));
+    holds(&format!("{t}{seven};;@rank (T)<=7"));
+    fails(&format!("{t}{seven};;@rank (T)=8"));
+    open(&format!("{t}{seven};;@rank (T)=7"));
+    // 正しくない分解の行は、上界に使わない
+    open(&format!("{t}{};;@rank (T)<=7", seven.replacen("(1,0,0,1)", "(1,0,0,2)", 1)));
 }

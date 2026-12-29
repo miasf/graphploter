@@ -6,6 +6,8 @@
 //! | [`surds`] | 成分の数の体 |
 //! | [`answers`] | 階数・展開・超行列式・分解の答えの文 |
 //! | [`expr`] | $a\otimes b\otimes c+\cdots$ の式の、ちょうどの成分（文字 h を残したまま） |
+//! | [`stated`] | 定義の式のまま書いた行（$\exists a,b,c,\ T=a\otimes b\otimes c$・$\forall\varepsilon\,\exists S$） |
+//! | [`forms`] | 斉次多項式の等式・成分で書いた和・断面の束の行列式 |
 //! | [`rows`] | 式の一覧の行の読み（`rank(T)`・`Det(T)`・$T_{(1)}$・$\lim_{h\to0}$） |
 //! | [`pictures`] | 特異値・近づく列・HOSVD・TT・探した分解の図 |
 //!
@@ -15,8 +17,10 @@
 
 pub(crate) mod answers;
 pub(crate) mod expr;
+pub(crate) mod forms;
 pub(crate) mod pictures;
 pub(crate) mod rows;
+pub(crate) mod stated;
 pub(crate) mod surds;
 #[cfg(test)]
 mod tests;

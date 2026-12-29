@@ -43,7 +43,7 @@ impl Letters {
         Letters([(BTreeMap::new(), c)].into_iter().filter(|x| !x.1.is_zero()).collect())
     }
 
-    fn letter(name: &str) -> Letters {
+    pub fn letter(name: &str) -> Letters {
         Letters([([(name.to_string(), 1)].into_iter().collect(), Rad::rational(Rat::ONE))].into_iter().collect())
     }
 
@@ -82,7 +82,7 @@ impl Letters {
         }
     }
 
-    fn add(&self, o: &Letters) -> Letters {
+    pub fn add(&self, o: &Letters) -> Letters {
         let mut out = self.0.clone();
         for (k, c) in &o.0 {
             let sum = out.remove(k).map_or(c.clone(), |x| x.add(c));
@@ -93,7 +93,7 @@ impl Letters {
         Letters(out)
     }
 
-    fn mul(&self, o: &Letters) -> Letters {
+    pub fn mul(&self, o: &Letters) -> Letters {
         let mut out = Letters::default();
         for (a, x) in &self.0 {
             for (b, y) in &o.0 {
@@ -174,6 +174,11 @@ pub(crate) struct Value {
 impl Value {
     fn number(c: Letters) -> Value {
         Value { shape: Vec::new(), items: vec![c], terms: None }
+    }
+
+    /// 文字 `name` の逆数
+    pub fn reciprocal(name: &str) -> Value {
+        Value::number(Letters([([(name.to_string(), -1)].into_iter().collect(), Rad::rational(Rat::ONE))].into_iter().collect()))
     }
 
     fn vector(items: Vec<Letters>) -> Value {

@@ -21,7 +21,7 @@ use fieldnum::decompose::C;
 use fieldnum::tensor_ranks::{numeric, two, Over};
 
 use super::expr::{self, eval, Halt, Names, Value, Words};
-use super::{answers, pictures, surds, Given};
+use super::{answers, forms, pictures, stated, surds, Given};
 use crate::eval::Params;
 use crate::exact::num::{as_int, Rat};
 use crate::exact::radical_field::Rad;
@@ -63,6 +63,8 @@ enum What {
     Search,
     Form,
     Tensor,
+    /// 定義の式 $\min\{r\mid T=\sum_{i=1}^{r}a_i\otimes b_i\otimes c_i\}$（画面が見分けて、この名前にする。`web/src/lib/tensorRanksLatex.ts`）
+    Least(Option<Over>),
 }
 
 /// 命令の名前（計算エンジンの文での書き方）
@@ -82,20 +84,27 @@ const NAMES: &[(&str, What)] = &[
     ("{cp}", What::Search),
     ("{symform}", What::Form),
     ("{symtensor}", What::Tensor),
+    ("{leasttermsreal}", What::Least(Some(Over::Real))),
+    ("{leasttermscomplex}", What::Least(Some(Over::Complex))),
+    ("{leastterms}", What::Least(None)),
 ];
 
 /// この行に、ここの書き方があるかもしれないか（字の並びだけの、早い見分け）
 fn hint(line: &str) -> bool {
-    NAMES.iter().any(|n| line.contains(n.0)) || line.contains("_((") || line.contains("@lim(") || line.contains('⊗') && line.contains('=')
+    NAMES.iter().any(|n| line.contains(n.0)) || line.contains("_((") || line.contains("@lim(") || line.contains('⊗') && line.contains(['=', '≠'])
+        || (line.contains("@exists(") || line.contains("@forall(")) && line.contains("_(")
+        || line.contains("x_(") && line.contains("@sum")
+        || line.contains("{disc}") && line.contains("@det")
+        || line.as_bytes().windows(3).any(|w| w[0] == b'_' && w[1].is_ascii_digit() && w[2].is_ascii_digit())
 }
 
 /// 式の一覧
-struct Sheet<'a> {
+pub(super) struct Sheet<'a> {
     lines: Vec<&'a str>,
     params: &'a Params,
     functions: Vec<String>,
     /// $e_i$ の次元（一覧の ⊗ の式に出る、いちばん大きい番号。2 以上）
-    basis: usize,
+    basis: Cell<usize>,
     used: RefCell<BTreeSet<String>>,
     /// 標準基底 $e_i$ と読んだか
     units: Cell<bool>,
@@ -138,18 +147,34 @@ impl<'a> Sheet<'a> {
     fn new(lines: Vec<&'a str>, params: &'a Params) -> Sheet<'a> {
         let functions = lines.iter().filter_map(|l| function(l)).map(|f| f.0).collect();
         let basis = lines.iter().filter(|l| l.contains('⊗')).filter_map(|l| Scan::new(l)).flat_map(|s| s.names()).filter_map(|n| unit(&n)).max().unwrap_or(2).max(2);
-        Sheet { lines, params, functions, basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) }
+        Sheet { lines, params, functions, basis: Cell::new(basis), used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) }
     }
 
     /// 名前を決める行（`T=…` か `T_(…)=…` の、いちばん先のもの）
-    fn owner(&self, name: &str) -> Option<&'a str> {
+    pub(super) fn owner(&self, name: &str) -> Option<&'a str> {
         let parts = format!("{}_(", crate::generic::written(name));
         self.lines.iter().copied().find(|l| l.contains('=') && (l.starts_with(&parts) && !l.starts_with(&format!("{parts}(")) || definition(l).is_some_and(|d| d.0 == name)))
     }
 
-    fn value_of(&self, text: &str) -> Result<Value, Halt> {
+    pub(super) fn value_of(&self, text: &str) -> Result<Value, Halt> {
+        self.value_with(text, &[])
+    }
+
+    /// 束縛した文字に値を入れた式の値
+    fn value_with(&self, text: &str, bound: &[(String, Value)]) -> Result<Value, Halt> {
         let e = crate::parser::parse_with(text, &self.functions).map_err(|_| Halt::Not)?;
-        eval(&e, self, &mut Vec::new())
+        eval(&e, self, &mut bound.to_vec())
+    }
+
+    /// `name` の分解として一覧に書いてあるもの（決める行 `T=…` の右辺も、確かめる等式の行も）のうち、全部の成分で正しい、項のいちばん少ないもの
+    pub(super) fn shortest(&self, name: &str, value: &Value, t: &Given) -> answers::Known {
+        let own = |v: &Value| Some((v.count()?, v.terms.as_ref()?.iter().flatten().flatten().all(|x| x.constant().is_some_and(|c| c.real()))));
+        let others = self.lines.iter().filter(|l| l.contains('⊗')).filter_map(|l| definition(l)).filter(|d| crate::generic::written(&d.0) == name.trim());
+        let others = others.filter_map(|d| {
+            let v = self.value_of(&d.1).ok().filter(|v| v.shape == t.shape)?;
+            if v.constants().ok()? == t.items { own(&v) } else { None }
+        });
+        own(value).into_iter().chain(others).filter(|_| t.shape.len() > 2).min_by_key(|k| (k.0, !k.1))
     }
 
     fn uses(&self) -> Vec<String> {
@@ -221,7 +246,7 @@ impl<'a> Sheet<'a> {
     }
 
     /// 成分で書いた行列 `⟦…⟧`・その名前を、軸 2 本のテンソルに
-    fn matrix(&self, text: &str) -> Result<Value, Halt> {
+    pub(super) fn matrix(&self, text: &str) -> Result<Value, Halt> {
         let mut e = crate::parser::parse_with(text, &self.functions).map_err(|_| Halt::Not)?;
         for _ in 0..24 {
             let Expr::Var(n) = &e else { break };
@@ -237,8 +262,32 @@ impl<'a> Sheet<'a> {
         Ok(Value { shape: vec![rows, cols], items: parts.into_iter().map(|mut p| p.items.remove(0)).collect(), terms: None })
     }
 
+    /// スライダーの名前か
+    pub(super) fn valued(&self, name: &str) -> bool {
+        self.params.contains_key(name)
+    }
+
+    /// `line` のほかの行が、この名前を決めているか
+    pub(super) fn defined_elsewhere(&self, name: &str, line: &str) -> bool {
+        self.lines.iter().filter(|l| l.trim() != line.trim()).any(|l| definition(l).is_some_and(|d| d.0 == name))
+    }
+
+    /// 名前を決める行の右辺（無ければ空）
+    pub(super) fn body_of(&self, name: &str) -> String {
+        self.lines.iter().filter_map(|l| definition(l)).find(|d| d.0 == name).map_or(String::new(), |d| d.1)
+    }
+
+    /// 行列の式（成分を並べた ⟦…⟧ そのものでなく）で決めた名前か
+    pub(super) fn composed(&self, name: &str, deep: usize) -> bool {
+        let body = self.lines.iter().filter_map(|l| definition(l)).find(|d| d.0 == name).map(|d| d.1.trim().to_string());
+        body.is_some_and(|b| {
+            let known = |n: &String| self.lines.iter().filter_map(|l| definition(l)).any(|d| d.0 == *n && d.1.trim_start().starts_with('⟦')) || deep < 8 && self.composed(n, deep + 1);
+            !b.starts_with(['⟦', '@', '(']) && !b.contains('⊗') && (b.contains("^(T)") || b.contains('⟦') || Scan::new(&b).is_some_and(|s| s.names().iter().any(known)))
+        })
+    }
+
     /// 引数のテンソル。`least` は軸の数の下限（2 なら、行列も）
-    fn tensor(&self, text: &str, least: usize) -> Result<(Value, Option<Given>), Halt> {
+    pub(super) fn tensor(&self, text: &str, least: usize) -> Result<(Value, Option<Given>), Halt> {
         let v = match self.value_of(text) {
             Err(Halt::Not) => match self.founded(text)? {
                 Some(v) => v,
@@ -296,8 +345,9 @@ impl Names for Sheet<'_> {
         }
         if let Some(k) = unit(name) {
             self.units.set(true);
+            let n = self.basis.get();
             let one = |j: usize| if j + 1 == k { Rad::rational(Rat::ONE) } else { Rad::default() };
-            return Ok(Some(Value::fixed(vec![self.basis], (0..self.basis).map(one).collect())));
+            return Ok(Some(Value::fixed(vec![n], (0..n).map(one).collect())));
         }
         Ok(None)
     }
@@ -352,7 +402,7 @@ fn calls(line: &str) -> Vec<Call> {
 }
 
 /// 括弧 `open` の終わりの次と、コンマで分けた中身
-fn grouped(c: &[char], open: usize) -> Option<(usize, Vec<String>)> {
+pub(super) fn grouped(c: &[char], open: usize) -> Option<(usize, Vec<String>)> {
     let mut depth = 0i32;
     let mut args = vec![String::new()];
     for (k, x) in c.iter().enumerate().skip(open) {
@@ -469,18 +519,21 @@ fn reply(c: &Call, sheet: &Sheet) -> Result<Reply, Halt> {
         let whole = v.constants().ok().filter(|_| v.shape.is_empty()).and_then(|c| usize::try_from(as_int(&c[0].as_rational()?)?).ok());
         whole.ok_or_else(|| Halt::Fail("項の数は、0 以上の整数にしてください".into()))
     };
-    if !matches!(c.what, What::Near | What::Search | What::Hosvd) {
+    if !matches!(c.what, What::Near | What::Search | What::Hosvd | What::Least(_)) {
         one(1)?;
     }
     match c.what {
         What::Rank(o) => number((|| {
-            let b = answers::bounds(&t, over(o))?;
-            Ok(Reply { amount: Some(Amount::range(b.low, b.high)), scene: scene(answers::rank(&t, over(o))?) })
+            let known = sheet.shortest(first, &value, &t);
+            let b = answers::bounds(&t, over(o), known)?;
+            Ok(Reply { amount: Some(Amount::range(b.low, b.high)), scene: scene(answers::rank(&t, over(o), known)?) })
         })()),
         What::Border(o) => number((|| {
-            let b = answers::border(&t, over(o))?;
-            Ok(Reply { amount: Some(Amount::range(b.low, b.high)), scene: pictures::approach(&t, over(o))? })
+            let known = sheet.shortest(first, &value, &t);
+            let b = answers::border(&t, over(o), known)?;
+            Ok(Reply { amount: Some(Amount::range(b.low, b.high)), scene: pictures::approach(&t, over(o), known)? })
         })()),
+        What::Least(o) => number(least_terms(&c.args[1..], &value, &t, over(o), sheet)),
         What::Multilinear => number((|| {
             let r = answers::multilinear(&t)?;
             let mut s = Scene::new(format!("展開の階数 {}（多重線形階数。軸ごとに広げた行列の階数）", answers::list(&r)));
@@ -522,6 +575,28 @@ fn reply(c: &Call, sheet: &Sheet) -> Result<Reply, Halt> {
     }
 }
 
+/// `leastterms(T,(2,2,2),a,b,c)`: 項の数の最小値。`rest` は、ベクトルの動く空間の次元（書いてなければ `()`）と、ベクトルの名前
+fn least_terms(rest: &[String], value: &Value, t: &Given, over: Over, sheet: &Sheet) -> Result<Reply, String> {
+    let [sizes, names @ ..] = rest else { return Err("leastterms の引数が足りません".into()) };
+    let sizes: Vec<usize> = sizes.trim_matches(['(', ')']).split(',').filter_map(|n| n.trim().parse().ok()).filter(|n| *n > 0).collect();
+    if names.len() != t.shape.len() {
+        return Err(format!("{} の軸は {} 本、右辺の項のベクトルは {} 本なので、比べられません", if t.name.is_empty() { "テンソル" } else { &t.name }, t.shape.len(), names.len()));
+    }
+    if !sizes.is_empty() && sizes != t.shape {
+        return Err(format!("ベクトルの成分の数 {} が、テンソルの形 {} と合いません", answers::list(&sizes), answers::size(&t.shape)));
+    }
+    // ∃ が無ければ、a_i は一覧で決めたベクトルかもしれない
+    let plain = |n: &String| n.trim_matches(['{', '}']).to_string();
+    if let Some(n) = names.iter().filter(|_| sizes.is_empty()).find(|n| sheet.owner(&plain(n)).is_some() || sheet.owner(&format!("{}1", plain(n))).is_some()) {
+        return Err(format!("{} はほかの行で決めてあります。どんなベクトルでもよいなら、∃ と動く所（∈ ℝⁿ）を書いてください", screen_name(&plain(n))));
+    }
+    let known = sheet.shortest(&t.name, value, t);
+    let b = answers::bounds(t, over, known)?;
+    let mut s = scene(answers::rank(t, over, known)?);
+    s.kind = format!("和で書ける項の数の最小値は {}", s.kind);
+    Ok(Reply { amount: Some(Amount::range(b.low, b.high)), scene: s })
+}
+
 /// 斉次多項式の変数
 fn letter(i: usize, n: usize) -> String {
     if n <= 3 { ["x", "y", "z"][i].into() } else { format!("x_{}", i + 1) }
@@ -549,7 +624,7 @@ fn symmetric_tensor(text: &str, sheet: &Sheet) -> Result<Reply, Halt> {
     let mut s = Scene::new(format!("形 {} の対称テンソル", answers::size(&t.shape)));
     s.note(format!("0 でない成分: {}（番号を入れ替えても同じ値。xᵃyᵇ の係数を、同じ番号の組の数で割る）", if parts.is_empty() { "無し".into() } else { parts.join(", ") }));
     if t.shape.len() > 2 {
-        s.note(answers::rank(&t, Over::Real).map_err(Halt::Fail)?.kind);
+        s.note(answers::rank(&t, Over::Real, None).map_err(Halt::Fail)?.kind);
     }
     Ok(Reply { amount: None, scene: s })
 }
@@ -651,6 +726,19 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
     if let Some(s) = limit(line, sheet)? {
         return Ok(Fate::Mine(Box::new(s), None));
     }
+    if let Some(s) = stated::read(line, sheet)? {
+        return Ok(Fate::Mine(Box::new(s), None));
+    }
+    if let Some(text) = stated::everywhere(line, sheet) {
+        return Ok(Fate::Pass(text, Vec::new()));
+    }
+    // disc(det(xA+B)) の行列式・P=uvᵀ−vuᵀ の成分 P_12
+    if let Some(text) = forms::bundles(line, sheet).or_else(|| forms::entries(line, sheet)) {
+        return Ok(match read(&text, sheet)? {
+            Fate::Keep => Fate::Pass(text, Vec::new()),
+            fate => fate,
+        });
+    }
     // 展開 T_((1)) は、先に行列の文に（rank(T_((1))) などの中でも）
     if let Some((text, notes)) = unfoldings(line, sheet)? {
         return Ok(match read(&text, sheet)? {
@@ -678,6 +766,9 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
                 _ => Fate::Mine(Box::new(r.scene), value),
             });
         }
+    }
+    if let Some(s) = forms::equal(line, sheet)? {
+        return Ok(Fate::Mine(Box::new(s), None));
     }
     // 命令のある等式・不等式
     if let Some((l, rel, r)) = sides(line).filter(|_| !found.is_empty()) {
@@ -864,12 +955,22 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let [h, to] = &args[..] else { return Ok(None) };
     // スライダーと同じ名前でも、束縛した h は文字のまま（値を入れない）
     let hidden: Params = sheet.params.iter().filter(|p| p.0 != h).map(|(k, v)| (k.clone(), *v)).collect();
-    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis, used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) };
-    if to.trim() != "0" || !Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_)))) {
+    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis.clone(), used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) };
+    let far_end = to.trim() == "∞";
+    if to.trim() != "0" && !far_end || !Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_)))) {
         return Ok(None);
     }
     let Some(Tok::Var(h)) = Scan::new(h).and_then(|s| s.tok(0).cloned()) else { return Ok(None) };
-    let v = match inner.tensor(&c[end..].iter().collect::<String>(), 2) {
+    // n → ∞ は、1/n → 0 と同じ: n に、文字 1/n の逆数を入れる
+    let body: String = c[end..].iter().collect();
+    let (h, read) = if far_end {
+        let small = format!("1/{h}");
+        let v = inner.value_with(&body, &[(h.clone(), Value::reciprocal(&small))]);
+        (small, v.and_then(|v| if v.shape.len() < 2 { Err(Halt::Not) } else { Ok((v, None)) }).map_err(|e| if inner.ours(&body) { e } else { Halt::Not }))
+    } else {
+        (h, inner.tensor(&body, 2))
+    };
+    let v = match read {
         // 行列の極限は、今までの道
         Ok((v, _)) if v.terms.is_some() => v,
         Ok(_) | Err(Halt::Not) => return Ok(None),
@@ -885,7 +986,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
         Ok(l) => l,
         Err((n, low)) => {
             let head = if right.is_some() { "成り立たない（偽）。" } else { "" };
-            return Ok(Some(Scene::new(format!("{head}収束しない（成分 {} が {} の速さで発散）", place(n), if low == -1 { format!("1/{}", screen_name(&h)) } else { format!("1/{}^{}", screen_name(&h), -low) }))));
+            return Ok(Some(Scene::new(format!("{head}収束しない（成分 {} が {} の速さで発散）", place(n), match (h.strip_prefix("1/"), -low) { (Some(n), 1) => screen_name(n), (Some(n), k) => format!("{}^{k}", screen_name(n)), (None, 1) => format!("1/{}", screen_name(&h)), (None, k) => format!("1/{}^{k}", screen_name(&h)) }))));
         }
     };
     let to = Given { name: String::new(), shape: far.shape.clone(), items: far.constants().unwrap_or_default() };
@@ -902,22 +1003,23 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
         let differ = to.items.iter().zip(&r.items).position(|(a, b)| a != b);
         out.kind = match differ {
             Some(n) => format!("成り立たない（偽）。極限の成分 {} は {}、右は {}", place(n), to.items[n].shown(), r.items[n].shown()),
-            None => "成り立つ（真）。全部の成分で、h の負の冪が消えて、残りの定数項が右辺と等しい".replace(" h ", &format!(" {} ", screen_name(&h))),
+                None => format!("成り立つ（真）。全部の成分で、{} の負の冪が消えて、残りの定数項が右辺と等しい", screen_name(&h)),
         };
     } else {
         out.kind = format!("極限は形 {} のテンソル。0 でない成分は {}", answers::size(&to.shape), nonzero(&to));
     }
     if to.shape.len() >= 3 {
         let over = answers::natural(&to);
-        let b = answers::bounds(&to, over)?;
-        let low = answers::border(&to, over)?.low;
+        let b = answers::bounds(&to, over, None)?;
+        let edge = answers::border(&to, over, None)?;
+        let (low, from) = (edge.low, edge.from);
         let rank = b.exact().map_or(format!("{} 以上 {} 以下", b.low, b.high), |r| r.to_string());
         let near = v.count().unwrap_or(0);
         out.note(format!("極限の CP 階数は {rank}（{}）。{} ≠ 0 では {near} 項の和", answers::field(over), screen_name(&h)));
         out.note(match (near, low) {
-            (n, l) if n == l => format!("{n} 項の和で近づけ、行列の階数から {l} 項より少なくはできないので、境界階数は {n}"),
-            (n, l) if n > 0 => format!("境界階数は {n} 以下（この列）、行列の階数から {l} 以上"),
-            (_, l) => format!("行列の階数から、境界階数は {l} 以上"),
+            (n, l) if n == l => format!("{n} 項の和で近づけ、{from}から {l} 項より少なくはできないので、境界階数は {n}"),
+            (n, l) if n > 0 => format!("境界階数は {n} 以下（この列）、{from}から {l} 以上"),
+            (_, l) => format!("{from}から、境界階数は {l} 以上"),
         });
     }
     if let Some(g) = curves(&v, &far, &h) {
@@ -968,6 +1070,19 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     if !src.lines().chain(rows.iter().map(String::as_str)).any(hint) {
         return Ok(None);
     }
+    // Σ_{i=1}^{n} e_i⊗e_i⊗e_i は、項を並べた行に
+    let mut changed = false;
+    let spread = |l: &str| forms::spread(l).unwrap_or_else(|| l.to_string());
+    let wide = src.lines().map(spread).collect::<Vec<_>>().join("\n");
+    let src = if wide == src.lines().collect::<Vec<_>>().join("\n") { src } else {
+        changed = true;
+        &wide
+    };
+    for r in rows.iter_mut() {
+        let w = spread(r);
+        changed |= w != *r;
+        *r = w;
+    }
     let before = rows.to_vec();
     let mut lines: Vec<&str> = Vec::new();
     for l in src.lines().chain(before.iter().map(String::as_str)).map(str::trim).filter(|l| !l.is_empty()) {
@@ -981,7 +1096,6 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         return Ok(None);
     }
     let sheet = Sheet::new(lines, params);
-    let mut changed = false;
     let (mut uses, mut said) = (Vec::new(), Vec::new());
     for (k, r) in rows.iter_mut().enumerate().filter(|(_, r)| hint(r)) {
         sheet.used.borrow_mut().clear();
@@ -1002,7 +1116,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                     _ => continue,
                 };
                 if sheet.units.get() {
-                    scene.note(format!("e₁, e₂, … は ℝ^{} の標準基底（⊗ の式に出る、いちばん大きい番号まで。2 以上）", sheet.basis));
+                    scene.note(format!("e₁, e₂, … は ℝ^{} の標準基底（⊗ の式に出る、いちばん大きい番号まで。2 以上）", sheet.basis.get()));
                 }
                 let shown = Shown { scene: *scene, name, uses: sheet.uses(), value };
                 let n = format!("{line}{shown:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));

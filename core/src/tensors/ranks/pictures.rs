@@ -80,11 +80,11 @@ pub(crate) fn nearer(t: &Given, ranks: &[usize]) -> Result<Scene, String> {
 }
 
 /// 階数 2 のテンソルで近づく列の、誤差と係数
-pub(crate) fn approach(t: &Given, over: Over) -> Result<Scene, String> {
-    let a = answers::border_rank(t, over)?;
+pub(crate) fn approach(t: &Given, over: Over, known: answers::Known) -> Result<Scene, String> {
+    let a = answers::border_rank(t, over, known)?;
     let mut out = Scene::new(a.kind);
     a.notes.into_iter().for_each(|n| out.note(n));
-    if let Some(m) = answers::border(t, over)?.made {
+    if let Some(m) = answers::border(t, over, known)?.made {
         out.graphs.push(curves(&t.shape, &m));
     }
     Ok(out)
@@ -161,7 +161,7 @@ pub(crate) fn search(t: &Given, r: usize) -> Result<Scene, String> {
         return Err("項の数は 1 以上にしてください".into());
     }
     let over = natural(t);
-    let b = answers::bounds(t, over)?;
+    let b = answers::bounds(t, over, None)?;
     let x = t.floats();
     if numeric::norm(&x) == 0.0 {
         return Ok(Scene::new("0 のテンソル（項は要りません。CP 階数 0）"));

@@ -684,7 +684,7 @@ export const EXTERIOR_KEYS: CalcKey[][] = [
 /** 「行列」のタブの「テンソルの階数」の頁（core の tensors/ranks/）: 1 段目は階数の種類、2 段目は分解、3 段目は対称テンソルと近づく列 */
 export const TENSOR_RANK_KEYS: CalcKey[][] = [
   [
-    { ...key('rank T', '\\operatorname{rank}\\left(#?\\right)', 'テンソルの CP 階数: 単純テンソル a ⊗ b ⊗ c をいくつ足せば書けるか（証明できた値か、上下の界）。長押しで、実数の上・複素数の上（値が違うことがある）'), variants: ['\\operatorname{rank}_{\\mathbb{R}}\\left(#?\\right)', '\\operatorname{rank}_{\\mathbb{C}}\\left(#?\\right)'] },
+    { ...key('rank T', '\\operatorname{rank}\\left(#?\\right)', 'テンソルの CP 階数: 単純テンソル a ⊗ b ⊗ c をいくつ足せば書けるか（証明できた値か、上下の界）。長押しで、実数の上・複素数の上（値が違うことがある）・2 項で書けるかの定義の式'), variants: ['\\operatorname{rank}_{\\mathbb{R}}\\left(#?\\right)', '\\operatorname{rank}_{\\mathbb{C}}\\left(#?\\right)', '\\exists a_1,a_2,b_1,b_2,c_1,c_2\\in\\mathbb{R}^2,\\ #?=a_1\\otimes b_1\\otimes c_1+a_2\\otimes b_2\\otimes c_2'] },
     key('r̲ank T', '\\underline{\\operatorname{rank}}\\left(#?\\right)', '境界階数: いくらでも近くまで行ける項の数。階数より小さければ、誤差が 0 に、係数が無限大に向かう 2 本の曲線が出る'),
     { ...key('T₍₁₎', '#?_{\\left(1\\right)}', '1 番目の軸で広げた行列（行が 1 番目の番号。列は残りの番号の組）。長押しで、軸ごとの階数の並び'), variants: ['\\operatorname{mlrank}\\left(#?\\right)'] },
     key('Det T', '\\operatorname{Det}\\left(#?\\right)', '2×2×2 のテンソルの超行列式: det(uA + vB) の判別式。符号が階数を分ける'),

@@ -58,12 +58,19 @@ pub(crate) fn multilinear(t: &Given) -> Result<Vec<usize>, String> {
     if f.stopped() { Err(LARGE.into()) } else { Ok(r) }
 }
 
-/// CP 階数の界。実数の上で聞いたのに実数でない成分があれば、断る
-pub(crate) fn bounds(t: &Given, over: Over) -> Result<Bounds, String> {
+/// 一覧に書いてあって、全部の成分で確かめた分解: 項の数と、ベクトルが全部実数か
+pub(crate) type Known = Option<(usize, bool)>;
+
+/// CP 階数の界。書いてある分解の項の数も上界に使う。実数の上で聞いたのに実数でない成分があれば、断る
+pub(crate) fn bounds(t: &Given, over: Over, known: Known) -> Result<Bounds, String> {
     if over == Over::Real && t.complex() {
         return Err(format!("{} の成分に実数でない数があるので、実数の上の CP 階数はありません（複素数の上なら rank_ℂ）", t.called()));
     }
-    core::cp_bounds(&Surds::default(), over, &t.shape, &t.items).ok_or_else(|| LARGE.into())
+    let mut b = core::cp_bounds(&Surds::default(), over, &t.shape, &t.items).ok_or(LARGE)?;
+    if let Some((n, _)) = known.filter(|k| k.0 < b.high && (k.1 || over == Over::Complex)) {
+        (b.high, b.why) = (n.max(b.low), Why::Written);
+    }
+    Ok(b)
 }
 
 /// `pu² + quv + rv²` の文
@@ -131,6 +138,8 @@ fn reason(t: &Given, over: Over, b: &Bounds, multi: &[usize]) -> String {
         Why::HyperdeterminantComplex(zero) => format!("展開の階数が {m} で、det(uA + vB) = {}{cut} の判別式が 0 {}", form(), if *zero { "で、根が重なる" } else { "でなく、違う根が 2 つ" }),
         Why::Pencil { m: a, n, normal, heavy } => format!("展開の階数が {m}。断面 2 枚の束 sA + B の不変因子のうち、{f}で違う 1 次式の積にならないものが {heavy} 個なので {a} + {n} − {normal} + {heavy}（ヤ・ヤの定理）"),
         Why::Squeezed => format!("展開の階数が {m}。{}から {} 以上で、断面ごとに分けた和がその項の数で書ける", below(t, b), b.low),
+        Why::Written if b.low == b.high => format!("展開の階数が {m}。{}から {} 以上で、書いてある分解がその項の数", below(t, b), b.low),
+        Why::Written => format!("展開の階数が {m}。{}から {} 以上、書いてある分解の項の数から {} 以下", below(t, b), b.low, b.high),
         Why::Open => format!("展開の階数が {m}。{}から {} 以上、断面ごとに分けた和で {} 以下", below(t, b), b.low, b.high),
     }
 }
@@ -139,7 +148,7 @@ fn reason(t: &Given, over: Over, b: &Bounds, multi: &[usize]) -> String {
 fn below(t: &Given, b: &Bounds) -> String {
     match b.wedge {
         Some((k, r, by)) => format!("軸 {} のベクトルとの ∧ を取った行列の階数 {r}（単純テンソル 1 つからは {by}）", k + 1),
-        None => format!("{}の階数 {}", split(t, &b.rows), b.low),
+        None => format!("{}の階数 {} ", split(t, &b.rows), b.low),
     }
 }
 
@@ -149,8 +158,8 @@ fn split(t: &Given, rows: &[usize]) -> String {
 }
 
 /// CP 階数の答え。注は 2 行（決まった理由・手で確かめられる分解か、もう片方の体）
-pub(crate) fn rank(t: &Given, over: Over) -> Result<Answer, String> {
-    let b = bounds(t, over)?;
+pub(crate) fn rank(t: &Given, over: Over, known: Known) -> Result<Answer, String> {
+    let b = bounds(t, over, known)?;
     let f = field(over);
     let head = match b.exact() {
         Some(r) => format!("{f}の CP 階数 {r}"),
@@ -159,6 +168,7 @@ pub(crate) fn rank(t: &Given, over: Over) -> Result<Answer, String> {
     let written = two::decomposition(&Surds::default(), over, &t.shape, &t.items);
     let shown = match (&written, b.exact()) {
         (Some(w), Some(r)) if w.len() == r => format!("{r} 項の分解（全部の成分で確かめた）: {} = {}", t.called(), terms_text(w)),
+        (_, Some(r)) if b.why == Why::Written => format!("{r} 項の分解は、式の一覧に書いてあるもの（全部の成分で確かめた）"),
         (_, Some(r)) => format!("{r} 項の分解は、根号で書けないか、ここでは作れません（階数は上の理由から決まる）"),
         _ => "分解を {T}=a⊗b⊗c+⋯ と書いた行が正しければ、その項の数が上界になります".replace("{T}", if t.name.is_empty() { "T" } else { &t.name }),
     };
@@ -167,7 +177,7 @@ pub(crate) fn rank(t: &Given, over: Over) -> Result<Answer, String> {
         (Over::Complex, false) => Some(Over::Real),
         _ => None,
     };
-    let beside = other.and_then(|o| Some((o, bounds(t, o).ok()?))).map(|(o, b)| match b.exact() {
+    let beside = other.and_then(|o| Some((o, bounds(t, o, known).ok()?))).map(|(o, b)| match b.exact() {
         Some(r) => format!("。{}では {r}", field(o)),
         None => format!("。{}では {} 以上 {} 以下", field(o), b.low, b.high),
     });
@@ -178,29 +188,39 @@ pub(crate) fn rank(t: &Given, over: Over) -> Result<Answer, String> {
 pub(crate) struct Border {
     pub low: usize,
     pub high: usize,
+    /// 下界の出どころ（「…から」に続く言葉）
+    pub from: &'static str,
     /// 2 項で近づく列を作れたか
     pub made: Option<two::Tangent<Rad>>,
 }
 
-pub(crate) fn border(t: &Given, over: Over) -> Result<Border, String> {
-    let b = bounds(t, over)?;
+/// 実数の上で超行列式が負なら 3: 実数の 2 項の和の判別式は 0 以上で、負という条件は近くでも変わらないので、2 項の和では近づけない
+/// （大きい形でも、切り詰める行列を掛けると 2×2×2 の話になる）
+pub(crate) fn border(t: &Given, over: Over, known: Known) -> Result<Border, String> {
+    let b = bounds(t, over, known)?;
     let f = Surds::default();
     let low = core::low_bound(&f, &core::compress(&f, &t.shape, &t.items)).0;
     if f.stopped() {
         return Err(LARGE.into());
     }
+    let negative = over == Over::Real && matches!(b.why, Why::Hyperdeterminant(s) if s < 0);
+    let (low, from) = if negative { (low.max(3), "判別式の符号") } else { (low, "行列の階数") };
     let made = if t.shape.len() == 3 { two::approach(&Surds::default(), &t.shape, &t.items) } else { None };
-    Ok(Border { low, high: if made.is_some() { b.high.min(2) } else { b.high }, made })
+    Ok(Border { low, from, high: if made.is_some() { b.high.min(2) } else { b.high }, made })
 }
 
 /// 境界階数の答え。注は 2 行
-pub(crate) fn border_rank(t: &Given, over: Over) -> Result<Answer, String> {
-    let (b, r) = (border(t, over)?, bounds(t, over)?);
+pub(crate) fn border_rank(t: &Given, over: Over, known: Known) -> Result<Answer, String> {
+    let (b, r) = (border(t, over, known)?, bounds(t, over, known)?);
     let f = field(over);
     let cp = r.exact().map_or(format!("{} 以上 {} 以下", r.low, r.high), |r| r.to_string());
     let kind = if b.low == b.high { format!("{f}の境界階数 {}（CP 階数は {cp}）", b.low) } else { format!("{f}の境界階数は {} 以上 {} 以下（CP 階数は {cp}）", b.low, b.high) };
     let from = if r.wedge.is_some() { below(t, &r) } else { "展開の階数".into() };
-    let below = format!("下界: {from}から {} 以上（行列の階数なので、{} へ近づく途中で、これより小さくはならない）", b.low, t.called());
+    let below = if b.from == "行列の階数" {
+        format!("下界: {from}から {} 以上（行列の階数なので、{} へ近づく途中で、これより小さくはならない）", b.low, t.called())
+    } else {
+        format!("下界: 判別式が負なので {} 以上（{} の近くでも負のまま。実数の 2 項の和の判別式は 0 以上なので、近づけない）", b.low, t.called())
+    };
     let above = match &b.made {
         Some(m) => format!("上界: h → 0 で {} → {}", near_text(m), t.called()),
         None => format!("上界: CP 階数の上界 {}（それより少ない項で近づく列は、ここでは作っていません）", b.high),
@@ -248,7 +268,7 @@ pub(crate) fn written(t: &Given, right: &Given, count: usize) -> Result<Answer, 
         return Ok(Answer { kind: format!("成り立たない（偽）。成分 {} が、左 {}・右 {}", place(&at), a.shown(), b.shown()), notes: vec![format!("右は {count} 項の和。違う分解からは、階数のことは何も言えません")] });
     }
     let over = natural(t);
-    let b = bounds(t, over)?;
+    let b = bounds(t, over, None)?;
     let high = b.high.min(count);
     let what = match (b.low, high) {
         (l, h) if l == h && h == count => format!("{}の CP 階数はちょうど {h}（これより少ない項では書けない）", field(over)),
