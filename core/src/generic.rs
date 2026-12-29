@@ -693,6 +693,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
     let src = apart.as_deref().unwrap_or(src);
+    // 集合の書き方（添えた補集合・場合分けの列・平行移動・その場の合成など）を、もう読める文に
+    let sets = crate::set_writings::open(src, rows, params)?;
+    let src = sets.as_ref().map_or(src, |s| s.0.as_str());
     let own = crate::own_letters::open(src, rows, params);
     let src = own.as_ref().map_or(src, |o| o.src.as_str());
     // 途中の値の名前 w_5・v_5'（座標・微分方程式の行と読む前に）
@@ -709,6 +712,12 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if let Some((_, told)) = &sets {
+        let (sliders, defs): (Vec<String>, Vec<String>) = told.names.iter().cloned().partition(|n| params.contains_key(n));
+        crate::expand::note_params(&sliders);
+        also(Vec::new(), defs);
+        told.notes.iter().for_each(|n| crate::expand::add_note(n));
+    }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
     Ok(out)

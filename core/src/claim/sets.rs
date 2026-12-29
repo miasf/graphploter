@@ -566,6 +566,15 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 c.how = c.how.weaker(How::Seen);
             }
         }
+        // 条件の中に個数（`Expr::Cond` を持つ節）のある数直線の集合は、反例を点 1 つの所属でも確かめる（値を入れないと個数が決まらず、食い違うことがある）
+        let counted = || format!("{x:?}{y:?}").contains("Cond(");
+        if let (false, [v], true) = (c.holds, &c.point[..], counted()) {
+            let at = Expr::Num(*v);
+            let says = |s: &SetE| line::belongs(&at, s, params).map(|a| a.0);
+            if says(x) == Some(crate::belongs::Answer::No) || says(y) == Some(crate::belongs::Answer::Yes) {
+                return Ok(Check::unsure("集合の条件を、点を入れない形では決められません".into()));
+            }
+        }
         if c.empty {
             return Err("左の集合に表示範囲の格子の点が無く、包含を確かめられません".into());
         }

@@ -2435,8 +2435,23 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\pi_x[A\cap B]=\pi_x[A]\cap\pi_x[B]$ の真偽も調べる
   - **引数や定義を略した書き方**（`textbook/abbreviations.rs`）: $\int_0^1f\,dx$・$\iint_Df\,dA$・$\int_0^1fg\,dx$、$D_xf(x)$・$D_x^2f(x)$、行列の $A^t$・$A^H$、
     $\mathfrak R(z)$・$\operatorname{Ln}z$・$\operatorname{frac}(x)$・$\operatorname{Vol}(\{\dots\})$、$X\sim B(10,0.3)$ と $E[X]$。同じ名前を自分で決めてあれば、そちらを使う
-  - **解の個数で決めた集合** $\{x\in\mathbb R\mid\#\{t\in\mathbb R\mid t^3-3t=x\}=3\}$（`textbook/root_counts.rs`）: 方程式が $t$ の多項式（有理数の係数）で、外の文字について 1 次なら、
-    臨界値で区切って数え、$(-2,2)$ のような範囲に直す。文字は何でもよく、$t^2+a=0$ の形も読む。ほかの形は、文字の値によらない個数を答えずに「決められません」
+  - **解の個数で決めた集合** $\{x\mid\#\{t\in D\mid q(t)=x\}=k\}$（`textbook/root_counts.rs`。$\{x\mid\exists!t\in D\ q(t)=x\}$ は $k=1$）: $D$ は $\mathbb R$・端の開閉のある区間・区間の和・その名前・条件 $0\le t\le2$・$t\ne1$。
+    $q'$ の零点と端で $D$ を単調な区間に切り、臨界値と端の値で区切って数える（標本では決めない）。$\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]$、$t\in[0,2\pi]$ の $\sin t=x$ の解が 2 個なのは $(-1,0)\cup(0,1)$。
+    $\mathbb R$ の上の周期のある $q$ は、1 周期で取る値を無限回と数える。整数の全体を動く $t$ は、2 次以下の多項式（$\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z,\ t\ne0\}$）。
+    零点を式で全部は求められなければ、個数を答えずに断る
+  - **集合の書き方の残り**（`core/src/set_writings.rs`。どれも、書いた定義のとおりの同じ集合に直してから、∈・⊆・=・図・長さの道に渡す）:
+    - **全体を添えた補集合** $A^{c_{\mathbb R}}$・$A^{c_X}$・$\complement_XA$・$\complement_X(A\cup B)$ は $X\setminus A$。式に書いた集合と集合の列の補集合 $[0,1]^c$・$(A_n)^c$・$\limsup A_n^c=(\liminf A_n)^c$ も
+    - **場合分けの集合の列** $A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases}$ の $\limsup A_n$・$\liminf A_n$・$\bigcup_{n=1}^\infty A_n$・$\bigcap$・$A_4$。条件は偶数・奇数・$n\equiv r\pmod m$・$n=2m$・$(-1)^n=1$・$n\le5$。
+      番号を周期で分けて場合ごとに計算する。くり返しと読めない条件（$n$ が素数）は断る
+    - **1 行に並べた集合の漸化式** $K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1]$: $K_1=[0,\frac14]\cup[\frac34,1]$ は等しさの主張。写した先が重ならなければ $\lambda(K_n)=\left(\frac12\right)^n$ を番号の式で答え、
+      $\lambda(K_n)=2^{-n}$ の真偽も帰納法で決める。段を像の形 $\{\frac x4\mid x\in K_n\}\cup\{\frac{x+3}4\mid x\in K_n\}$ で書いても同じ
+    - **元の並びで書いた部分集合** $\{\{a,b\}\subseteq S\mid a\ne b\}$（順の無い組。$\binom{\lvert S\rvert}2$ 個）・$\{\{a,b,c\}\subseteq S\mid a<b<c\}$
+    - **平行移動して入る点（エロージョン）** $\{t\mid t+B\subseteq A\}$・$A\ominus B$ と、一覧に $\ominus$ があるときの和 $A\oplus B$（ただの $A\oplus B$ は、前からの対称差のまま。和はいつでも $A+B$ と書ける）、当たる点 $\{t\mid(t+B)\cap A\ne\varnothing\}$。数直線は端の開閉まで厳密に、平面は $A$ が半平面と円板の共通部分・$B$ が点の並びか長方形か円板なら式で
+      （ほかの形は $\forall b\in B$ のまま）。定義の式 $\{p\mid\forall b\in B,\ p+b\in A\}$・$\bigcap_{b\in B}(A-b)$も同じで、$\bigcup_{b\in B}(A+b)$ は点の和。集合の $A\ominus B$ は前は対称差だったが、今はエロージョン（対称差は $A\triangle B$）。$x\ominus y=\dots$ と決めた演算の行があれば、その演算
+    - **2 次形式の符号で決めた行列の族** $\{A\in\mathbb R^{n\times n}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\}$（$>0\ \forall x\ne0$・$\le$・$<$・$M_n(\mathbb R)$ も）: $\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P$ は偽で、$x^\top Ax<0$ になる $x$ を言う。成分の和 $\sum_i\sum_jA_{ij}x_ix_j\ge0$ と、$\det A=1$・$\operatorname{tr}A=1$ などの条件を足した族も。$2\times2$ は図も描く
+    - **次数の条件で書いた多項式の族** $\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\}$・$\{p\in P_2\mid\dots\}$: 属するか・$\dim$・基底。次数の限りの無い族も、属するかは答える。係数を動かして書いた $\{ax^2+bx+c\mid a,b,c\in\mathbb R,\ a+b+c=0\}$ も同じ空間で、$V=\operatorname{span}\{x-1,x^2-1\}$ の真偽も
+    - **名前の無い写像** $\operatorname{dom}(x\mapsto\sqrt{4-x^2})=[-2,2]$・$\operatorname{im}(x\in[0,2]\mapsto x^2)$・$\operatorname{im}((x,y)\mapsto x^2+y^2)$
+    - **その場で書いた関係の合成** $\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+1)\mid x\in\mathbb Z\}$: 写像の合成と同じく、右を先に使う（行の説明にも書く）
   - **整数を関係で割った商** $\mathbb Z/{\sim}$・$\mathbb N_0/{\sim}$・$\mathbb Z/(a\equiv b\pmod4)$・$\mathbb Z/(n\sim n+4)$・$\mathbb Z/(n\sim-n)$（`views/quotient/integers.rs`）: 同値関係だと示せて、くり返しの周期も示せたときだけ、
     類の数を言う（$\lvert\mathbb Z/{\sim}\rvert=4$ の真偽も）。周期が無ければ（$a^2=b^2$）、0 の近くの元だけを分けて見せる
   - **集合まわりの略した書き方**（同じ所）: 導集合 $\{\frac1n\mid n\in\mathbb N\}'$、部分空間の中の閉包 $\overline A^{X}$、点から集合までの距離 $d(x,A)$、像の上限 $\sup g[S]$、
@@ -4675,7 +4690,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   通常の座標・媒介変数以外の文字も、`s \in \mathbb{R}`・`0 \le s \le 1` のように条件で指定すれば入力変数になる。
   `\{(ax,y)\mid x^2+y^2\leq b\}` の $a$・$b$ はスライダーにできる。
   論理 `\land`・`\lor`・`\neg`・`\Rightarrow`・`\Leftarrow`・`\Leftrightarrow`、排他的論理和（XOR）`\oplus`・`\veebar`・`\nleftrightarrow`、
-  否定論理積（NAND）`\barwedge`・`\uparrow`、否定論理和（NOR）`\downarrow`・`\nor`、集合 `\cap`・`\cup`・`\setminus`・対称差 `\triangle`・`\ominus`・
+  否定論理積（NAND）`\barwedge`・`\uparrow`、否定論理和（NOR）`\downarrow`・`\nor`、集合 `\cap`・`\cup`・`\setminus`・対称差 `\triangle`・平行移動して入る点 `A\ominus B`・
   補集合 `A^{c}`・`A^{\complement}`・`\complement A`、`\in`・`\notin`・`\ni`、区間 `[0,1)`・`(0,1]`・`[0,\infty)` とその直積 `[0,1]\times[0,2]`、
   `\mathbb{R}`・`\mathbb{Z}`（$\sin(\pi p) = 0$）・`\mathbb{N}`（1 以上の整数）・`\top`・`\bot`・`\emptyset`・`\ne`。
   数の集合の略記 `\mathbb{R}_{>0}`・`\mathbb{R}_{\ge0}`・`\mathbb{R}^{+}`（$(0, \infty)$）・`\mathbb{R}^{-}`・`\mathbb{Z}_{\ge0}`・`\mathbb{Z}^{+}`・`\mathbb{N}_0`（0 以上の整数）、

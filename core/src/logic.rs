@@ -2917,6 +2917,14 @@ impl Eliminator<'_> {
         if with.iter().flatten().any(|l| l.op == Op::Eq && lit_uses(l, var)) {
             return Err(format!("∀{var} の作用域の中の等式は、まだ描けません（∀ の中身は、不等式だけにしてください）"));
         }
+        // ∀a (P ∧ Q) は (∀a P) ∧ (∀a Q): < と ≤ の混ざった「かつ」は、別々に（まとめて最大を取ると、< の境目の点まで入れてしまう）
+        let mixed = with.iter().flatten().any(|l| l.op == Op::Lt) && with.iter().flatten().any(|l| l.op == Op::Le);
+        if let (true, [clause]) = (mixed, &with[..]) {
+            let (open, closed): (Vec<Lit>, Vec<Lit>) = clause.iter().cloned().partition(|l| l.op == Op::Lt);
+            let parts = vec![self.forall(var, span.clone(), vec![open], ps)?, self.forall(var, span, vec![closed], ps)?];
+            out.push(and_of(parts));
+            return Ok(or_of(out));
+        }
         // 開いた端で < があるときは、端の値だけが境目に乗ってもよい（∀a ∈ (0, 1), x > a は x ≥ 1）ので、下の ¬∃a ¬P で
         let unsure = has_open_end(&span) && with.iter().flatten().any(|l| l.op == Op::Lt);
         if !unsure && with.iter().flatten().all(|l| matches!(l.op, Op::Lt | Op::Le)) {
