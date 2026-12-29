@@ -495,7 +495,11 @@ fn a_long_sum_stops_and_goes_on() {
     let s = sheet(&rows);
     let mut left = 4000;
     for (k, settings, want) in [(2, "", "畳み込み"), (3, "rate=50000", "個まで")] {
-        let first = ask(&s, &rows, k, settings);
+        // 機械がよそに取られた間の分だけ締め切りが延びて、1 回で終わることがある（timing::job）ので、止まるまで式を少しずつ変えて頼む
+        let first = (1..=8)
+            .map(|c| if c == 1 { ask(&s, &rows, k, settings) } else { ask(&s, &[&format!("f(x)=1/({c}+x^2)"), rows[1], rows[2], rows[3]], k, settings) })
+            .find(|t| !t.is_empty())
+            .unwrap_or_default();
         assert!(first.contains(want), "{first}");
         while !ask(&s, &rows, k, settings).is_empty() {
             left -= 1;

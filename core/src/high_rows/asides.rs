@@ -4,9 +4,8 @@
 //! |---|---|---|
 //! | `x>2⇒x^(2)>4`（∀ を書かない ⇒・⇔） | 文が成り立つ点の領域 | どの x でも成り立つ（真） |
 //! | `x^(2)>4⇒x>2` | 同じ | いつでも成り立つ文ではない（偽）。反例: x = -17 |
-//! | `y'=2y`（ほかの行に `y(x)=e^(2x)`） | 解曲線 | y(x) = e^(2x) は、この方程式の解（真） |
 //!
-//! 答えは、∀ を付けた文 [`crate::judge::statement_row`] を今までの道で読んだもの。決められないときは、何も足さない
+//! 答えは、∀ を付けた文 [`crate::judge::statement_row`] を今までの道で読んだもの。決められないときは、何も足さない。微分方程式の行の「ほかの行の y は、この方程式の解です」は `generic/dependent.rs`
 
 use crate::eval::Params;
 use crate::generic::Scan;
@@ -58,54 +57,9 @@ fn implication(source: &str, params: &Params) -> Option<String> {
     kind.strip_prefix("成り立たない（偽）").map(|rest| format!("いつでも成り立つ文ではない（偽）{rest}"))
 }
 
-/// 微分方程式の行の y を、ほかの行で決めた y(x) に
-fn solution(source: &str, params: &Params) -> Option<String> {
-    if !source.contains("y'") || source.contains([',', '@', ';']) || !source.contains('=') {
-        return None;
-    }
-    let lines = super::others(source);
-    let given: Vec<&str> = lines.iter().filter_map(|l| l.strip_prefix("y(x)")).filter_map(|r| r.trim_start().strip_prefix('=')).collect();
-    let [body] = given.as_slice() else { return None };
-    let body = body.trim();
-    if body.contains(['=', ',', '\'']) || Scan::new(body)?.names().iter().any(|n| n == "y") {
-        return None;
-    }
-    let chars: Vec<char> = source.chars().collect();
-    let (mut text, mut k) = (String::new(), 0);
-    while k < chars.len() {
-        let near = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_alphabetic() && *c != 'x' || matches!(c, '_' | '{' | '}'));
-        if chars[k] != 'y' || k > 0 && near(chars.get(k - 1)) || chars.get(k + 1) == Some(&'_') {
-            text.push(chars[k]);
-            k += 1;
-            continue;
-        }
-        let order = chars[k + 1..].iter().take_while(|c| **c == '\'').count();
-        k += 1 + order;
-        // y(x) と書いた引数
-        if chars[k..].starts_with(&['(', 'x', ')']) {
-            k += 3;
-        }
-        text += &match order {
-            0 => format!("({body})"),
-            1 => format!("(@diff(x) ({body}))"),
-            n => format!("(@diff(x,{n}) ({body}))"),
-        };
-    }
-    let s = Scan::new(&text)?;
-    if coordinates(&s, params)? != ["x"] {
-        return None;
-    }
-    let kind = asked(&format!("@forall(x∈ℝ) {text}"), params)?;
-    let shown = super::shown(body);
-    if kind.starts_with("成り立つ（真）") {
-        return Some(format!("y(x) = {shown} は、この方程式の解（真）"));
-    }
-    kind.strip_prefix("成り立たない（偽）").map(|rest| format!("y(x) = {shown} は、この方程式の解ではない（偽）{rest}"))
-}
-
 /// 図のある行の答えに、注を足す
 pub(super) fn note(source: &str, params: &Params) {
-    if let Some(n) = implication(source, params).or_else(|| solution(source, params)) {
+    if let Some(n) = implication(source, params) {
         crate::expand::add_note(&n);
     }
 }

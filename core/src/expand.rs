@@ -9642,9 +9642,9 @@ impl<'a> Expander<'a> {
         };
         let square = self.real_values(&comps).map(|v| v.iter().map(|c| c * c).sum::<f64>());
         if norm != Expr::Num(1.0) {
-            add_note(&along(true, square, None));
+            self.told_length(&along(true, square, None), ALONG_UNIT);
         } else if !unit && self.real_values(&comps).is_none_or(|v| (crate::accurate::norm(&v) - 1.0).abs() > 1e-12) {
-            add_note(&along(false, square, None));
+            self.told_length(&along(false, square, None), ALONG);
         }
         let mut s = Expr::Num(0.0);
         // 定義の中では、引数の x, y, z は内部の名前になっている（勾配・∇· と同じ決まり）。引数が x, y, z のどれでもない定義の中の
@@ -9671,6 +9671,13 @@ impl<'a> Expander<'a> {
             s = add(s, mul(d, c.clone()));
         }
         Ok(div(s, norm))
+    }
+
+    /// 向きの長さの注 `note`。点での値まで書いた注（頭が同じ）があれば、足さない（同じ行を何度か展開しても 1 回だけ）
+    fn told_length(&self, note: &str, head: &str) {
+        if !noted(&|n| n.starts_with(head)) {
+            add_note(note);
+        }
     }
 
     /// ブール関数の向きつき差分 $D_{\mathbf v} f(x) = f(x) \oplus f(x \oplus \mathbf v)$（文書 32。v の 1 の成分を同時に反転する）。
