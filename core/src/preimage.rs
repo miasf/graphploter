@@ -222,11 +222,11 @@ pub fn preimages_1d(g: &Program, dg: Option<&Program>, a: f64, side: i8, var: &s
         if dests.len() > MAX_DESTS {
             if before > 0 {
                 dests.truncate(before);
-                truncated = Some(format!("行き先が多すぎます（|{var}| ≤ {} の {before} 個で調べました）", num(inner)));
+                truncated = Some(format!("近づく点が多すぎます（|{var}| ≤ {} の {before} 個で調べました）", num(inner)));
             } else {
                 dests.sort_by(|p, q| p.0.abs().total_cmp(&q.0.abs()));
                 dests.truncate(MAX_DESTS);
-                truncated = Some(format!("行き先が多すぎます（|{var}| ≤ {} の行き先のうち、0 に近い {MAX_DESTS} 個で調べました）", num(r)));
+                truncated = Some(format!("近づく点が多すぎます（|{var}| ≤ {} の点のうち、0 に近い {MAX_DESTS} 個で調べました）", num(r)));
             }
             break;
         }
@@ -564,7 +564,7 @@ pub fn preimages_nd(g: &[Program], jac: Option<&[Program]>, a: &[f64]) -> Result
             return Err("近づく先が線の上に並ぶので、点に決まりません（→ の左の式が近づく先の値になる点が、孤立した点のときだけ求められます）".into());
         }
     }
-    let truncated = (roots.len() > MAX_DESTS_ND).then(|| format!("行き先が多すぎます（0 に近い {MAX_DESTS_ND} 個で調べました）"));
+    let truncated = (roots.len() > MAX_DESTS_ND).then(|| format!("近づく点が多すぎます（0 に近い {MAX_DESTS_ND} 個で調べました）"));
     roots.truncate(MAX_DESTS_ND);
     Ok((roots.into_iter().map(|p| p[..n].to_vec()).collect(), truncated))
 }
@@ -691,7 +691,7 @@ impl PreimageLimit {
         match verdict {
             Verdict::LooksLike(v) => Ok(v),
             Verdict::Infinite(v) if self.vars.len() == 1 => Ok(v),
-            Verdict::Infinite(v) => Err(format!("極限は有限の値になりません（どの行き先でも、どの経路でも {} に発散して見えます）", infinity(v))),
+            Verdict::Infinite(v) => Err(format!("極限は有限の値になりません（どの点へ近づけても、どの経路でも {} に発散して見えます）", infinity(v))),
             Verdict::Differ { a, b } => Err(format!("極限は存在しません（{} で {}、{} で {}）", text(a), state(a), text(b), state(b))),
             Verdict::Oscillates { path } => match &self.branches[aps[path].branch].part {
                 Part::Multi(m) => {

@@ -7,7 +7,7 @@
 //! | 行列・`‖A‖`・`σ_max(A)`・`cond(A)`・`sup_{‖v‖=1}‖Av‖` など | `norm` | 単位円と像の楕円、いちばん伸びる・縮む向き（[`stretch::row`]。文書 33 の TS3） |
 //! | 行列（`M=uA+vB`） | `mix` | 単位円の像・つぶれる向き・面積の倍率（[`super::tensor_picture::mixing`]） |
 //! | 行列 | `cells` | 成分の格子・足す軸の内訳（[`super::tensor_picture::grid`]） |
-//! | `Ax=b`・`A{vec_x}={vec_b}` | （いつも） | 像への射影・残差・最小の長さの解と、解の全部（[`figure::fit`]） |
+//! | `Ax=b`・`A{vec_x}={vec_b}` | （いつも） | 像への射影・残差・最小の長さの解と、解の全体（[`figure::fit`]） |
 //! | `A⟦x;y⟧=⟦1;2⟧`（座標で書いた方程式） | `fit` | 同じ（入れなければ、今までどおり方程式の図） |
 //!
 //! 値になる名前 $A^+$・$\sigma_{\min}$・$\operatorname{cond}$・$\rho$ は [`values`]。数の計算の芯は `crate::linalg`（階数・部分空間）と

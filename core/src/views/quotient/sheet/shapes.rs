@@ -92,7 +92,7 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
 
 fn projective(row: &Row, n: usize) -> Scene {
     let mut s = Scene::new(match n {
-        1 => "ℂP¹ = (ℂ²∖{0})/ℂ^×（球面と同じ形。[z : w] ↦ z/w で、平面に無限の遠くの 1 点 [1 : 0] を足したもの）".into(),
+        1 => "ℂP¹ = (ℂ²∖{0})/ℂ^×（球面と同じ形。[z : w] ↦ z/w で、平面に無限遠点 [1 : 0] を加えたもの）".into(),
         n => format!("ℂP{} = (ℂ{}∖{{0}})/ℂ^×（実 {} 次元。オイラー標数 {}・縁なし・向き付け可能）", raised(n), raised(n + 1), 2 * n, n + 1),
     });
     if n == 1 {
@@ -139,7 +139,7 @@ fn homogeneous(line: &str, page: &Page) -> Option<Result<Answer, String>> {
         let none = p.iter().all(super::change::vanishes);
         if let Some(n) = dim {
             let inside = !none && p.len() == n + 1;
-            let why = if none { "全部の成分が 0 の点はありません".to_string() } else if inside { "0 でない成分があります".into() } else { format!("ℂP{} の点の斉次座標は {} 個です", raised(n), n + 1) };
+            let why = if none { "すべての成分が 0 の点はありません".to_string() } else if inside { "0 でない成分があります".into() } else { format!("ℂP{} の点の斉次座標は {} 個です", raised(n), n + 1) };
             let mut s = Scene::new(format!("{}: {shown} は、ℂP{} の点{}（{why}）", if inside != not { "成り立つ（真）" } else { "成り立たない（偽）" }, raised(n), if inside { "です" } else { "ではありません" }));
             if inside && n == 1 && row.draw {
                 on_sphere(row, &mut s, &p, &shown);
@@ -150,7 +150,7 @@ fn homogeneous(line: &str, page: &Page) -> Option<Result<Answer, String>> {
             return Err("斉次座標の成分は、少なくとも 1 つを 0 でない数にしてください".into());
         }
         if p.len() != 2 {
-            return Ok(Scene::new(format!("射影空間の点 {shown}（{} の点。0 でない数を全部の成分に掛けても同じ点）", format_args!("ℂP{}", raised(p.len() - 1)))));
+            return Ok(Scene::new(format!("射影空間の点 {shown}（{} の点。0 でない数をすべての成分に掛けても同じ点）", format_args!("ℂP{}", raised(p.len() - 1)))));
         }
         let mut s = Scene::new(format!("射影直線 ℂP¹ の点 {shown}（球面の点 {}）", spot(&p)));
         if row.draw {

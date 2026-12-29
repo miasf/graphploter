@@ -77,9 +77,9 @@ fn shape(m: &Matrix, rank: usize) -> String {
 /// 核の文
 fn kernel(basis: &[Vec<f64>], n: usize) -> String {
     match basis.len() {
-        0 => "つぶれる向きはありません（核は 0 だけ）".into(),
-        k if k == n => "どの向きも 0 につぶれます".into(),
-        k => format!("つぶれる向き（核）は {}{}", basis.iter().map(|v| vector_text(&nice_vector(v))).collect::<Vec<_>>().join(" と "), if k == 1 { " の向き".into() } else { format!(" の張る {k} 次元") }),
+        0 => "0 に写る向きはありません（核は 0 だけ）".into(),
+        k if k == n => "どの向きも 0 に写ります".into(),
+        k => format!("0 に写る向き（核）は {}{}", basis.iter().map(|v| vector_text(&nice_vector(v))).collect::<Vec<_>>().join(" と "), if k == 1 { " の向き".into() } else { format!(" の張る {k} 次元") }),
     }
 }
 
@@ -117,16 +117,16 @@ pub(crate) fn image(row: &Row, label: &str, m: &Matrix, items: &[Expr]) -> Scene
     let names = sliders(row.source, items, row.params, [row.settings.text(super::plane::KEYS[0]), row.settings.text(super::plane::KEYS[1])]);
     let first: Vec<String> = names.iter().take(2).cloned().collect();
     out.note(match (square, first.as_slice()) {
-        (false, _) => format!("階数は {rank}（縦横の少ない方の {} より小さいとき、像がつぶれます）", rows.min(n)),
+        (false, _) => format!("階数は {rank}（縦横の少ない方の {} より小さいとき、像の次元が下がります）", rows.min(n)),
         (true, [_, _]) => match zeros::determinant(n, items, &first, row.params) {
             Some(p) => {
                 let z = zeros::zeros(&p, &first);
                 let formula = format!("det {label} {}", zeros::equated(&p, &first));
                 z.map_or_else(|| formula.clone(), |z| format!("{formula}。{}", zeros::told(&z, &format!("det {label}"), &first)))
             }
-            None => format!("det {label} は {} の多項式として展開できないので、つぶれる所は式では言えません", first.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ")),
+            None => format!("det {label} は {} の多項式として展開できないので、退化する条件を式では表せません", first.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ")),
         },
-        _ => "混ぜる割合をスライダー 2 つ（uA + vB の u, v）にすると、つぶれる (u, v) の全部を言えます".into(),
+        _ => "混ぜる割合をスライダー 2 つ（uA + vB の u, v）にすると、退化する (u, v) をすべて求められます".into(),
     });
     if !row.draw {
         return out;
@@ -168,7 +168,7 @@ pub(crate) fn image(row: &Row, label: &str, m: &Matrix, items: &[Expr]) -> Scene
             ends.extend([at(&end(-1.0)), at(&end(1.0))]);
             out.labels.push(Label { at: at(&end(1.0)), text: "0 へ".into(), role: Role::Result });
         }
-        out.line(Layer::new(Role::Result, &ends).tone(KERNEL).named("0 につぶれる直径（核）"));
+        out.line(Layer::new(Role::Result, &ends).tone(KERNEL).named("0 になる直径（核）"));
     }
     out
 }

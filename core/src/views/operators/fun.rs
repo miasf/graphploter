@@ -288,7 +288,7 @@ impl Fun {
         if self.parts.is_empty() { to_poly(&commands::expand(&self.rest), "x") } else { None }
     }
 
-    /// 全部の点・全部の多項式で 0 か
+    /// すべての点・全部の多項式で 0 か
     pub fn vanishes(&self) -> Option<bool> {
         if !self.parts.is_empty() {
             // 1 通りの形なので、残っていれば 0 でない

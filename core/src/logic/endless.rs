@@ -168,7 +168,7 @@ fn number(p: &Poly) -> Option<Rat> {
     (p.deg() <= 0).then(|| p.lc())
 }
 
-/// 有理数の係数の等式 l = m の、v についての有理数の解の全部（v のどの値でも成り立つか、読めなければ None）
+/// 有理数の係数の等式 l = m の、v についての有理数の解の全体（v のどの値でも成り立つか、読めなければ None）
 pub(crate) fn rational_solutions(l: &Expr, m: &Expr, v: &str, params: &Params) -> Option<Vec<Expr>> {
     let (p, q) = ratio(&crate::expand::expand(&sub(l.clone(), m.clone()), params).ok()?, v, params)?;
     if p.is_zero() {

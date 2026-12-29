@@ -565,7 +565,7 @@ fn lattice(row: &Row, l: &Lattice) -> Result<Scene, String> {
             let mut other = other;
             other.labels.iter_mut().for_each(|l| zero(&mut l.text));
             other.points.iter_mut().flat_map(|l| l.tags.iter_mut()).for_each(zero);
-            let notes = s.notes.into_iter().chain(other.notes.into_iter().filter(|n| !n.starts_with("分配の法則は成り立ちます"))).collect();
+            let notes = s.notes.into_iter().chain(other.notes.into_iter().filter(|n| !n.starts_with("分配法則は成り立ちます"))).collect();
             return Ok(Scene { kind, notes, ..other });
         }
     }
@@ -582,7 +582,7 @@ fn models(row: &Row, l: &Lattice, goal: &str) -> Result<Scene, String> {
         v => v,
     };
     Ok(match verdict {
-        Verdict::Checked(n) => Scene::new(format!("成り立つ（真）。{name} の元の {} 組の全部で確かめた", crate::timing::count_text(n as f64))),
+        Verdict::Checked(n) => Scene::new(format!("成り立つ（真）。{name} の元の {} 組すべてで確かめた", crate::timing::count_text(n as f64))),
         Verdict::Tried(n) => {
             let n = crate::timing::count_text(n as f64);
             crate::timing::note_unfinished(&format!("{n} 組まで"));

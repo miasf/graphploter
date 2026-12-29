@@ -1845,7 +1845,7 @@ pub fn eval_constant(source: &str) -> Result<f64, JsError> {
 }
 
 /// 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]。`names` は表示中の 3 つの座標の名前
-/// （カンマ区切り。設定の軸の順で、巡回させる前）。1 次式でない・係数が全部 0・パラメータを使う式は Err（文は欄の下に出す）
+/// （カンマ区切り。設定の軸の順で、巡回させる前）。1 次式でない・係数がすべて 0・パラメータを使う式は Err（文は欄の下に出す）
 #[wasm_bindgen]
 pub fn plane_of(source: &str, names: &str) -> Result<Vec<f64>, JsError> {
     let ns: Vec<String> = names.split(',').map(|s| s.trim().to_string()).collect();
@@ -3179,7 +3179,7 @@ fn plot_body(
     expand::set_ode_section(ODE_SECTION_SRC.with(|s| s.borrow_mut().take()));
     ODE_EXACT.with(|x| *x.borrow_mut() = ode_exact_parse(&ODE_EXACT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()))));
     let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
-    // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱のいちばん遠い角までの距離
+    // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱の最も遠い角までの距離
     expand::set_view_x(real[0], real[1]);
     expand::set_view_box(real);
     expand::set_reach((0..3).map(|a| real[2 * a].abs().max(real[2 * a + 1].abs()).powi(2)).sum::<f64>().sqrt());
@@ -3960,7 +3960,7 @@ fn plot_body(
                 inner = mesh::Mesh::default();
                 holes.clear();
                 fully_excluded = true;
-                expand::add_note("≠ で全部除かれる");
+                expand::add_note("≠ ですべて除かれる");
             }
         }
     }
@@ -4957,7 +4957,7 @@ thread_local! {
 
 /// 次の [`plot`] だけに効く、流れの絵の画像（文書 4 の B0・2.4）。`kind` は 0 なし、1 LIC、2 FTLE、3 吸引域。
 /// `time` は FTLE・吸引域の時間 $T$（LIC では矢印も描くか: 1 なら LIC と矢印、0 なら LIC だけ）、`length` は LIC のたどる歩数（片側。5〜60、既定 20）、
-/// `targets` は吸引域の行き先の点のリスト（式。空なら自動）、`px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。
+/// `targets` は吸引域の収束先の点のリスト（式。空なら自動）、`px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。
 /// LIC（B3）・FTLE（B4。向きと点のかたまりは [`ftle_style`]）・吸引域（B5）を作る
 #[wasm_bindgen]
 pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str, px_w: u32, px_h: u32) {
@@ -5573,7 +5573,7 @@ fn ode_exact_points(progs: &[eval::Program], seq: &[(f64, Vec<f64>)], t0: f64, d
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式のポアンカレ断面（文書 4 の B6・D7）。`kind` は 0 = 断面なし、1 = 平面「`coord` = `value`」
-/// （`both` なら両方の向き、でなければ増える向きに横切った所）、2 = 周期 `period` ごと（空なら 2π）。`skip` は初めの捨てる時間（空なら 0）、
+/// （`both` なら両方の向き、でなければ増える向きに横切った所）、2 = 周期 `period` ごと（空なら 2π）。`skip` は描かない過渡時間（空なら 0）、
 /// `curves` なら解曲線も一緒に描く。式の欄はスライダーの文字を使ってよい
 #[wasm_bindgen]
 pub fn section_style(kind: u32, coord: &str, value: &str, both: bool, period: &str, skip: &str, curves: bool) {
@@ -6191,7 +6191,7 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
             FlowPlan::Ftle3 { rect, w, h, t0, time: ftle_time, limit, order, fwd: ftle_opt.dir & 1 != 0, bwd: ftle_opt.dir & 2 != 0, pos }
         }
         FlowTarget::Basin3(o, order, t0) => {
-            let targets = if style.targets.trim().is_empty() { None } else { Some(point_list_n::<3>(&style.targets, consts, "吸引域の行き先")?) };
+            let targets = if style.targets.trim().is_empty() { None } else { Some(point_list_n::<3>(&style.targets, consts, "吸引域の収束先")?) };
             let opt = basin::BasinOptions { t0, time: basin_time, limit: basin_limit, swap: false, targets };
             let sys = flowmap::FlowSystem { rhs: &o.rhs, dims: 3 };
             let home = ctx.home;
@@ -6284,7 +6284,7 @@ fn grouped(n: usize) -> String {
     out
 }
 
-/// 全部の行の答え `parts`（帯の答えを、行の順につないだもの）から、画像・説明の文（「LIC（筋の長さ 20）」など）・吸引域の行き先の印を作る
+/// 全部の行の答え `parts`（帯の答えを、行の順につないだもの）から、画像・説明の文（「LIC（筋の長さ 20）」など）・吸引域の収束先の印を作る
 fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &FtleStyle, consts: &eval::Params, coarse: bool) -> Result<(raster::Raster, String, Vec<f32>), String> {
     let (w, h) = plan.size();
     if parts.len() != w * h * plan.width() {
@@ -6332,7 +6332,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
                     let v: Vec<f32> = (0..w * h).map(|k| r.data[2 * k + c]).collect();
                     (ftle::auto_centers(&v, rect, w, h), true)
                 } else {
-                    (point_list(&ftle_opt.centers, consts, "かたまりの中心")?, false)
+                    (point_list(&ftle_opt.centers, consts, "円板の中心")?, false)
                 };
                 if !centers.is_empty() {
                     let radius = 0.025 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
@@ -6340,9 +6340,9 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
                     let sys = flowmap::FlowSystem { rhs, dims: 2 };
                     r.blobs = ftle::flow_blobs(&sys, &points, *t0, if fwd { time } else { -time }, *limit, *swap);
                     text.push_str(&format!(
-                        "。点のかたまり {} つ{}を{}へ流す",
+                        "。円板状の点の集まり {} つ{}を{}へ流す",
                         centers.len(),
-                        if auto { "（自動: いちばん大きい所と小さい所）" } else { "" },
+                        if auto { "（自動: 値が最大の点と最小の点）" } else { "" },
                         if fwd { "前" } else { "過去" }
                     ));
                 }
@@ -6411,7 +6411,7 @@ fn ftle_raster(rect: [f64; 4], w: usize, h: usize, parts: &[f64], fwd: bool, bwd
     (r, maxes)
 }
 
-/// 吸引域の説明の文（「吸引域（2 つの行き先: (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
+/// 吸引域の説明の文（「吸引域（2 つの収束先:  (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
 /// `count` は行き先の数（8 色を超えた分は、`cycled` 個は位置で決めた色（文書 10 の (7)）、残りは薄い灰）、`outside` は（設定の箱の
 /// 倍率（[`basin::BasinPlan::reach`]）より外で塗らなかった画素の数, 倍率）、`late` は T までに着かない画素の数
 /// （[`basin::BasinResult::late`]）、`head` は括弧の初めに足す文（3 次元の断面）
@@ -6425,7 +6425,7 @@ fn basin_text(eq: &[String], cycles: usize, count: usize, cycled: usize, other: 
         parts.push(if cycles == 1 { "周期的な動き".to_string() } else { format!("周期的な動き {cycles} つ") });
     }
     let shown = count.min(basin::MAX_CLASSES);
-    let mut text = if shown == 0 { format!("吸引域（{head}行き先なし") } else { format!("吸引域（{head}{shown} つの行き先: {}", parts.join("・")) };
+    let mut text = if shown == 0 { format!("吸引域（{head}収束先なし") } else { format!("吸引域（{head}{shown} つの収束先:  {}", parts.join("・")) };
     if count > basin::MAX_CLASSES {
         let gray = count - basin::MAX_CLASSES - cycled;
         text.push_str(&match (cycled, gray) {
@@ -6529,12 +6529,12 @@ fn system_print(sys: &flowmap::FlowSystem, home: &[f64; 6], t0: f64, time: f64) 
     (hash >> 12) as f64
 }
 
-/// 吸引域の行き先の点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする
+/// 吸引域の収束先の点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする
 fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, String> {
-    point_list(text, consts, "吸引域の行き先")
+    point_list(text, consts, "吸引域の収束先")
 }
 
-/// 3 つの成分の点のリスト「(1, 0, 0), (−1, 0, 0)」（式の文字列）を、点にする（3 つの状態の吸引域の行き先。SL9）
+/// 3 つの成分の点のリスト「(1, 0, 0), (−1, 0, 0)」（式の文字列）を、点にする（3 つの状態の吸引域の収束先。SL9）
 fn point_list_n<const D: usize>(text: &str, consts: &eval::Params, what: &str) -> Result<Vec<[f64; D]>, String> {
     let zeros = vec!["0"; D - 1].join(", ");
     let form = format!("{what}は (1, {zeros}), (−1, {zeros}) のように、成分が {D} つの点を並べて書いてください");
@@ -6602,7 +6602,7 @@ fn point_list_n<const D: usize>(text: &str, consts: &eval::Params, what: &str) -
         .collect()
 }
 
-/// 点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする。`what` は誤りの文の主語（「吸引域の行き先」・「かたまりの中心」）
+/// 点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする。`what` は誤りの文の主語（「吸引域の収束先」・「かたまりの中心」）
 fn point_list(text: &str, consts: &eval::Params, what: &str) -> Result<Vec<[f64; 2]>, String> {
     let form = format!("{what}は (1, 0), (−1, 0) のように点を並べて書いてください");
     let form = form.as_str();
@@ -7755,7 +7755,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
         // 影: 世界の見方で、奥行きの座標を消去する。世界の見方が無ければ、範囲で重ねる
         7 => {
             let Some(shaded) = own.shaded(&range_of) else {
-                return Err("この見方では影を描けません".into());
+                return Err("この見方では射影を描けません".into());
             };
             let p = equation::compile_with(source, params, &shaded)?;
             build(&p, &Ctx { space: &shaded, ..ctx.clone() })
@@ -8098,7 +8098,7 @@ fn edge_distance(f: &eval::Program, dom: mesh::Domain, n: usize, vals: &[f32], m
             if eval::as_real(*v).is_finite() { r.0 = t } else { r.1 = t }
         }
     }
-    // 点ごと・軸ごとの、いちばん近い入れ替わりまでの長さ
+    // 点ごと・軸ごとの、最も近い入れ替わりまでの長さ
     let mut near = vec![[f64::INFINITY; 3]; vals.len()];
     for (&(i, a, up), r) in edges.iter().zip(&range) {
         let t = (r.0 + r.1) / 2.0;
@@ -8404,7 +8404,7 @@ fn plane_by_value(m: &mut mesh::Mesh, f: &eval::Program, dom: mesh::Domain, axis
 enum RasterMode {
     /// ふつう: 画像を全部作る
     Normal,
-    /// 計画だけを作る。`prev` は同じ式の前の計画（動かしている間は、吸引域の行き先を使い回す。空なら無し）
+    /// 計画だけを作る。`prev` は同じ式の前の計画（動かしている間は、吸引域の収束先を使い回す。空なら無し）
     Plan { prev: Vec<f64> },
     /// 計画 `plan` の、画像の行 from..to の答えだけを計算する
     Rows { from: usize, to: usize, plan: Vec<f64> },
@@ -11351,7 +11351,7 @@ fn identically_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
 }
 
 /// 折れ目・符号のある 2D の式の、面積をもって F = 0 になる所（塗る領域）と、残りの曲線。無ければ None。
-/// 41 × 41 の点のうち、まわりの 8 点（間隔の 1/4 離れた所）も全部 0 のものがあれば、面積があるとみなす
+/// 41 × 41 の点のうち、まわりの 8 点（間隔の 1/4 離れた所）もすべて 0 のものがあれば、面積があるとみなす
 fn flat_part_2d(prog: &eval::Program, sides: Option<&[parser::Expr; 2]>, ctx: &Ctx, n: usize) -> Option<(mesh::Mesh, Vec<f32>)> {
     use crate::functions::Func;
     /// 0 とみなす値（1 の大きさの項の丸めの誤差より少し大きく）

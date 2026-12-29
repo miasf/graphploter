@@ -29,7 +29,7 @@ fn relations_take_points() {
     pair(sign, "(2,3)∼(-2,-3)", "(2,3)∼(-2,3)");
     pair(sign, "3∼-3", "3∼2");
     pair(&format!("{sign} ; u=(1,0) ; v=(0,1)"), "u∼-u∧v∼v", "¬(u∼-u)");
-    // 全部の点
+    // すべての点
     let all = "@forall(p∈[-∞,∞]×[-∞,∞])";
     pair(sign, &format!("{all} p∼-p"), &format!("{all} p∼2p"));
 }

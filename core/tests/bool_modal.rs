@@ -111,7 +111,7 @@ fn noted(s: &Scene, want: &str) {
     assert!(s.notes.iter().any(|n| n.contains(want)), "「{want}」が無い: {:?}", s.notes);
 }
 
-/// 役目ごとの点の番号（どの層も全部の点を持ち、ほかの層の点は値なし）
+/// 役目ごとの点の番号（どの層もすべての点を持ち、ほかの層の点は値なし）
 fn on(s: &Scene, role: Role) -> Vec<usize> {
     s.points.iter().filter(|l| l.role == role).flat_map(|l| l.points.chunks(3).enumerate().filter(|p| p.1[0].is_finite()).map(|p| p.0).collect::<Vec<_>>()).collect()
 }
@@ -232,9 +232,9 @@ fn arrow_pictures() {
         a.chunks(3).zip(b.chunks(3)).map(|(p, q)| if p[0].is_finite() { p.to_vec() } else { q.to_vec() }).collect()
     };
     for (set, note) in [
-        ("modalat=3", "3 は行き先が無いので、□P に入る"),
-        ("modalat=2", "2 の行き先 0 が P に入らないので、□P に入らない"),
-        ("modalat=1", "1 の行き先 2 は全部 P に入るので、□P に入る"),
+        ("modalat=3", "3 からは矢印が出ていないので、□P に入る"),
+        ("modalat=2", "2 からの矢印の先 0 が P に入らないので、□P に入らない"),
+        ("modalat=1", "1 からの矢印の先 2 はすべて P に入るので、□P に入る"),
         ("modalshow=refl", "0 から自分への矢印が無い"),
         ("modalshow=trans", "0 → 1 → 2 なのに 0 → 2 が無い"),
         ("modalshow=sym", "0 → 1 なのに 1 → 0 が無い"),
@@ -243,15 +243,15 @@ fn arrow_pictures() {
         noted(&s, note);
         assert_eq!(at(&s), at(&first), "{set}");
     }
-    noted(&scene(&row, &["modal=arrows", "modalshow=refl"]), "16 個の P の全部を調べて");
+    noted(&scene(&row, &["modal=arrows", "modalshow=refl"]), "16 個の P をすべて調べて");
     let d = scene(&format!("{F} ; ◇_(R)P"), &["modal=arrows", "modalat=3"]);
     assert_eq!(on(&d, Role::Closed), [1, 2]);
-    noted(&d, "3 は行き先が無いので、◇P に入らない");
+    noted(&d, "3 からは矢印が出ていないので、◇P に入らない");
     // 定義の文でも同じ図。順序は、反射的で推移的
     let long = scene(&format!("{F} ; ⦃x∣(x∈W)∧(@forall(y∈W) (x,y)∈R⇒y∈P)⦄"), &["modal=arrows"]);
     assert_eq!((names(&long), on(&long, Role::Closed)), (names(&first), vec![1, 3]));
     let le = scene(&format!("{LE} ; P=(⦃2,3⦄) ; □_(R)P"), &["modal=arrows", "modalshow=trans"]);
-    noted(&le, "□P ⊆ □□P は、どの P でも成り立つ（16 個の P の全部で確かめた）");
+    noted(&le, "□P ⊆ □□P は、どの P でも成り立つ（16 個の P のすべてで確かめた）");
 }
 
 /// 0 ≤ 1、0 ≤ 2 の上に閉じた集合（指示の表）

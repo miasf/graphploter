@@ -60,7 +60,7 @@ pub(in crate::views::measure) fn definition(row: &Row, name: &str, held: &Held) 
                 match l.additive() {
                     Ok(()) if l.points.len() < 2 => out.note("足し算が成り立つので、測度です"),
                     Ok(()) => {
-                        out.note(sum(1, 2, "足し算が成り立ちます"));
+                        out.note(sum(1, 2, "加法性を満たします"));
                         out.note(format!("測度: どの A・B でも {n}(A∪B) + {n}(A∩B) = {n}(A) + {n}(B)"));
                     }
                     Err((a, b)) => {

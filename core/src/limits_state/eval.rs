@@ -260,7 +260,7 @@ impl<'a> Reader<'a> {
             match s {
                 Ok(State::Value(s)) if super::same_value(&s, &want) == Some(true) => {}
                 Err(Stop::TimeUp) => return Err(Stop::TimeUp),
-                _ => return Err(nf("内側の積分・級数の値を、外側の変数の全部の値では確かめられません")),
+                _ => return Err(nf("内側の積分・級数の値を、外側の変数のすべての値では確かめられません")),
             }
         }
         Ok(())

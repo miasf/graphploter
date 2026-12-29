@@ -237,7 +237,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         };
         let at = point.iter().map(|(v, k)| format!("{} = {k}", shown(v))).collect::<Vec<_>>().join("、");
         let kind = match (holds, at.is_empty()) {
-            (true, true) => "成り立つ（真）。範囲の番号を全部調べました".to_string(),
+            (true, true) => "成り立つ（真）。範囲の番号をすべて調べました".to_string(),
             (true, false) => format!("成り立つ（真）。例: {at}"),
             (false, true) => "成り立たない（偽）。範囲のどの番号でも成り立ちません".to_string(),
             (false, false) => format!("成り立たない（偽）。反例: {at}"),

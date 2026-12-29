@@ -234,13 +234,13 @@ fn reordering() {
     let after = scene(&format!("{F} ; ⚙bddorder=0 1 2 ; {{bdd}} (f;x,z,y)"));
     says(&before, "書いた順 (x, z, y) で 4 個 → 今の順 (x, z, y) で 4 個");
     says(&after, "書いた順 (x, z, y) で 4 個 → 今の順 (x, y, z) で 3 個");
-    says(&after, "いちばん少ないのは (x, y, z) などの 3 個、多いのは (x, z, y) などの 4 個");
+    says(&after, "最も少ないのは (x, y, z) などの 3 個、多いのは (x, z, y) などの 4 個");
     assert_eq!((before.notes.len(), before.actions.len()), (after.notes.len(), after.actions.len()));
     // ボタンの先が、本当にその数
     let set = |s: &Scene, label: &str| s.actions.iter().find_map(|a| match &a.what { Act::Set(k, v) if a.label == label => Some(format!("{k}={v}")), _ => None }).unwrap();
     let s = scene(&format!("{PAIRS} ; {{bdd}} (f;x_1,x_3,x_5,x_2,x_4,x_6)"));
-    nodes(&format!("{PAIRS} ; ⚙{} ; {{bdd}} (f)", set(&s, "いちばん少ない順にする")), 6);
-    nodes(&format!("{PAIRS} ; ⚙{} ; {{bdd}} (f)", set(&s, "いちばん多い順にする")), 14);
+    nodes(&format!("{PAIRS} ; ⚙{} ; {{bdd}} (f)", set(&s, "節の数を最小にする順")), 6);
+    nodes(&format!("{PAIRS} ; ⚙{} ; {{bdd}} (f)", set(&s, "節の数を最大にする順")), 14);
     // 並べ替えでない設定は使わない
     nodes(&format!("{F} ; ⚙bddorder=0 0 2 ; {{bdd}} (f;x,z,y)"), 4);
     // どの順でも同じ関数は、そう言う

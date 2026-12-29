@@ -23,7 +23,7 @@
 //! - `measure/mass.rs`: 測度の値 [`Measure`] と、集合の大きさ [`Mass`]（[`Meter`]）
 //! - `measure/increment.rs`: 関数の増分で測る測度 $\mu_F$（文書 41 の CG1）
 //! - `measure/selfsimilar.rs`: 自己相似な測度（カントール関数の増分・$\mu=\sum p_i(f_i)_*\mu$）
-//! - `measure/capacity.rs`: 足し算の成り立たない集合関数 $\nu(A)=\lambda(A)^2$ と、ショケ積分・上限と最小の積分（文書 41 の CG8）
+//! - `measure/capacity.rs`: 加法性を満たさない集合関数 $\nu(A)=\lambda(A)^2$ と、ショケ積分・上限と最小の積分（文書 41 の CG8）
 //! - `measure/compare.rs`: $\nu\ll\mu$・$\nu\perp\mu$・密度 $\frac{d\nu}{d\mu}$・ルベーグ分解
 //! - `measure/spikes.rs`: 1 次式でない $\delta(g(x))$ の積分
 //! - `measure/read.rs`: 測度の書き方を読む（行 [`claim`] と、式の中の測度）
@@ -889,7 +889,7 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     (read && !toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if *v == name))).then_some((name, right))
 }
 
-/// 足し算の成り立たない集合関数の行 $\nu(A)=\lambda(A)^2$ か（文書 41 の CG8。`lines` は式の一覧の行の全部）
+/// 加法性を満たさない集合関数の行 $\nu(A)=\lambda(A)^2$ か（文書 41 の CG8。`lines` は式の一覧の行の全部）
 pub(crate) fn set_function_line<S: AsRef<str>>(line: &str, lines: &[S], params: &Params) -> bool {
     if !line.contains(')') {
         return false;

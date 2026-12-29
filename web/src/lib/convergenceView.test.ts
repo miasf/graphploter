@@ -24,8 +24,8 @@ for (const [latex, kind, want] of [
   [R`\int_0^1x^2dx`, '積分の値', true],
   [R`\lim_{h\to0}\frac{e^h-1}{h}`, '極限 ≈ 1', true],
   [R`R\left(f,\Delta,\zeta\right)`, 'リーマン和', true],
-  [R`\operatorname{orbit}\left(G,1,8\right)`, 'ニュートン法の歩み（8 歩）', true],
-  [R`\operatorname{descent}\left(f,\left(4,1\right),0.1,20\right)`, '勾配降下の歩み（20 歩）', true],
+  [R`\operatorname{orbit}\left(G,1,8\right)`, 'ニュートン法の反復（8 歩）', true],
+  [R`\operatorname{descent}\left(f,\left(4,1\right),0.1,20\right)`, '勾配降下の反復（20 歩）', true],
   // 出さない行
   ['y=x^2', 'y = f(x)', false],
   ['f(x)=x^2', 'f の定義（y = f(x)）', false],
@@ -76,7 +76,7 @@ check('基準の傾き', [near(steep[1], 2 * steep[0]), steep[0] < 0], [true, tr
 check('番号では右下がり', (([, y0, , y1]) => y1 > y0)(guideSegment({ ...e, step: false }, 1, s)!), true)
 check('縦だけ対数には出さない', guideSegment({ ...e, semi: true }, 1, s), null)
 check('描ける点が無い', errorScale({ ...e, curves: [{ ...e.curves[0], logs: [null, null, null, null, null] }] }, frameOfWidth(300)), null)
-// つまみ: いちばん近い点。もう片方を越えない
+// つまみ: 最も近い点。もう片方を越えない
 check('つまみ', [snapped(e.curves[0], s, dots[1].x + 3, 0, 1), snapped(e.curves[0], s, dots[0].x, 0, 0.1), snapped(e.curves[0], s, 0, 1, 0.1)], [0.1, 0.1, 0.1])
 check('矢印キー', [nextPoint(e.curves[0], 0.1, 1), nextPoint(e.curves[0], 0.1, -1), nextPoint(e.curves[0], 1, 1)], [1, 0.01, 1])
 check('べき', [0, 1, -12, 3].map(powerTick), [{ text: '1' }, { text: '10' }, { text: '10', power: '−12' }, { text: '10', power: '3' }])

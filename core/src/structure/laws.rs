@@ -57,7 +57,7 @@ impl Found {
         let n = |n: &u64| crate::timing::count_text(*n as f64);
         let value = self.value.as_ref().map_or(String::new(), |v| format!(" {v}"));
         match &self.out {
-            Outcome::Holds(k) => format!("○ {}{value}（{} 組の全部で確かめた）", self.name, n(k)),
+            Outcome::Holds(k) => format!("○ {}{value}（{} 組すべてで確かめた）", self.name, n(k)),
             Outcome::Proved => format!("○ {}{value}（式の計算で確かめた）", self.name),
             // 反例でなく、理由の文
             Outcome::Fails(at) if at.starts_with(['ど', '左', '右', '解']) || at.contains("には無い") => format!("× {}（{at}）", self.name),

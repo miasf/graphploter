@@ -137,7 +137,7 @@ pub struct Seq {
 }
 
 impl Seq {
-    /// 規則が 1 つで、左辺が 1 段ずつの `a_(n + s) = 右辺` なら（番号の文字, s, 右辺）。乱数の道すじ（文書 25 の FV11）が使う
+    /// 規則が 1 つで、左辺が 1 段ずつの `a_(n + s) = 右辺` なら（番号の文字, s, 右辺）。乱数の標本経路（文書 25 の FV11）が使う
     pub(crate) fn single_step(&self) -> Option<(&str, i64, &Expr)> {
         match self.rules.as_slice() {
             [r] if r.index.step == 1 => Some((&r.index.var, r.index.shift, &r.body)),
@@ -2321,7 +2321,7 @@ thread_local! {
     static USED_PARAMS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 直前にコンパイルした行が定義の行なら、その名前と、描いたものの説明（`y = f(x)` など。描かないなら None）
     static DEF_LINE: RefCell<Option<(String, Option<String>)>> = const { RefCell::new(None) };
-    /// 原点から表示範囲の箱のいちばん遠い角までの距離（ker・Im の直線・平面の長さ。`lib.rs` が入れる）
+    /// 原点から表示範囲の箱の最も遠い角までの距離（ker・Im の直線・平面の長さ。`lib.rs` が入れる）
     static REACH: RefCell<f64> = const { RefCell::new(20.0) };
     /// 作った図形を、表示範囲の箱で切るか（ker・Im）
     static TRIM: RefCell<bool> = const { RefCell::new(false) };
@@ -2432,7 +2432,7 @@ pub fn ode_states() -> Vec<String> {
     ODE_STATES.with(|x| x.borrow().clone())
 }
 
-/// 原点から表示範囲の箱のいちばん遠い角までの距離を入れる（[`install`] の後、コンパイルの前）
+/// 原点から表示範囲の箱の最も遠い角までの距離を入れる（[`install`] の後、コンパイルの前）
 pub fn set_reach(r: f64) {
     if r.is_finite() && r > 0.0 {
         REACH.with(|x| *x.borrow_mut() = r);
@@ -6829,7 +6829,7 @@ impl<'a> Expander<'a> {
                     _ => "",
                 };
                 return Err(format!(
-                    "→ の左の式が {}{mark} に近づくような {} の近づき方が見つかりません（行き先がありません）",
+                    "→ の左の式が {}{mark} に近づくような {} の近づき方が見つかりません（近づく点がありません）",
                     crate::multilimit::num(point[0]),
                     vars[0]
                 ));
@@ -6858,7 +6858,7 @@ impl<'a> Expander<'a> {
             if points.is_empty() {
                 let shown: Vec<String> = point.iter().map(|v| crate::multilimit::num(*v)).collect();
                 return Err(format!(
-                    "→ の左の式が ({}) に近づくような ({}) の近づき方が見つかりません（行き先がありません）",
+                    "→ の左の式が ({}) に近づくような ({}) の近づき方が見つかりません（近づく点がありません）",
                     shown.join(", "),
                     vars.join(", ")
                 ));
@@ -7114,7 +7114,7 @@ impl<'a> Expander<'a> {
                 limit::accelerate(&mut sample, &mut report);
                 done((graph, report))
             });
-            // 番号ごとの値で決まらない（|a_n/a_{n+1}| の a_n = 1/2ⁿ が 0 につぶれる）とき、約分した式で決まれば、その式で（文書 33 の TS4）
+            // 番号ごとの値で決まらない（|a_n/a_{n+1}| の a_n = 1/2ⁿ が 0 になる）とき、約分した式で決まれば、その式で（文書 33 の TS4）
             let lost = found.as_ref().map_or(true, |f| matches!(f, LimitForm::Report(_, r) if r.value().is_err()));
             // 約分した式を数で調べ直すだけだと、(1 + 2⁻ⁿ)^{2ⁿ} が丸めで 1 に見える。式から正確に決まる値と合うときだけ使う
             let exact = if lost { crate::views::disc::read::tail_value(self, &local, args, &body) } else { None };
@@ -7879,7 +7879,7 @@ impl<'a> Expander<'a> {
         let symbolic = self.scalar(body).ok();
         self.int_depth -= 1;
         // 端が式の動く山の曲面 z = ∫_0^x e^{−(t−y)²} dt（#376）: 山は区間のどこにでも来るので、端に点を集めると真ん中の山で点が足りず、
-        // ±10 の範囲の角で値なしになった（値そのものは 10⁻⁸ まで合っていた）。等分なら ±12 まで全部の点で値が出る。点の数は同じ。
+        // ±10 の範囲の角で値なしになった（値そのものは 10⁻⁸ まで合っていた）。等分なら ±12 まですべての点で値が出る。点の数は同じ。
         // 端を窓に寄せた曲面（[`crate::breakpoints::vanishing_window`]）の小区間（幅の 8〜16 倍まで）も、同じ理由で等分にする
         let even = even
             || coords >= 2
@@ -8731,7 +8731,7 @@ impl<'a> Expander<'a> {
         if let Some(k) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
             return k;
         }
-        // 仮引数は実数の全部を動くとして、答えを 3 つの数で確かめさせる
+        // 仮引数は実数全体を動くとして、答えを 3 つの数で確かめさせる
         let every: Vec<crate::exact::multiple::Step> = letters.iter().map(|l| crate::exact::multiple::Step::Range(l.clone(), crate::exact::limit::Point::MinusInf, crate::exact::limit::Point::PlusInf)).collect();
         let (t, _) = crate::exact::with_work_limit(60_000, || crate::exact::multiple::with_outer(&every, || crate::exact::convert::Converter::new(&self.defs, self.params).with_letters(&letters, &[], &body)).ok());
         let text = t.filter(|t| !t.has_division_by_zero()).map(|t| crate::exact::latex::to_engine(&t)).filter(|t| !t.contains('@'));
@@ -9035,7 +9035,7 @@ impl<'a> Expander<'a> {
                     return Some(Err("計算の回数の上限に届いたので、積分の値を確かめられません（中身が激しく振動する・発散しうる所が多いなど）".into()));
                 }
                 Ok(v) if v.is_finite() && a != b && largest.get() < 1e-60 && crate::breakpoints::hidden_peaks(&g, var, self.params) => {
-                    return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い山を見落としているかもしれないので、値を出しません。山のある所だけに区間を狭めてください）".into()));
+                    return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
                 }
                 Ok(v) => v,
                 Err(t) => return Some(Err(trouble_message(var, t))),
@@ -10672,7 +10672,7 @@ impl<'a> Expander<'a> {
             }
         }
         if seams {
-            add_note("継ぎ目（行きと帰り）と 1 点につぶれた辺は、打ち消し合います");
+            add_note("継ぎ目（行きと帰り）と 1 点に縮んだ辺は、打ち消し合います");
         }
         if let Some(d) = crate::boundary::integral::self_check(&edge.parts) {
             add_note(&format!("精度に注意: 媒介変数の範囲の境界の検査が合いません。差 {}", crate::sci2(d)));
@@ -11709,7 +11709,7 @@ impl<'a> Expander<'a> {
         let traced = contour::Traced::new(c, self.params)?;
         let path: Vec<C> = traced.pieces.iter().flat_map(|p| p.points.iter().map(|(_, z)| *z)).collect();
         let &start = path.first()?;
-        // 閉じているか（回転数 `contour::winding` と同じ決め方: 始点からいちばん遠い点までの距離の 10⁻⁹ 倍）
+        // 閉じているか（回転数 `contour::winding` と同じ決め方: 始点から最も遠い点までの距離の 10⁻⁹ 倍）
         let size = path.iter().fold(0.0f64, |m, z| m.max((z - start).norm())).max(1e-300);
         let ends: Vec<(C, C)> = traced.pieces.iter().map(|p| (p.points[0].1, p.points[p.points.len() - 1].1)).collect();
         let closed = contour::all_closed(&ends, 1e-9 * size);
@@ -11970,7 +11970,7 @@ impl<'a> Expander<'a> {
         if let Ok(p) = crate::eval::Program::compile_with(&f, &[var], self.params) {
             p.used_params().iter().for_each(|p| note_param(p));
         }
-        // a のまわりのほかの特異点を Z2 の探し方で探して渡す（留数の円の半径を、いちばん近いほかの特異点までの距離より小さくする）。
+        // a のまわりのほかの特異点を Z2 の探し方で探して渡す（留数の円の半径を、最も近いほかの特異点までの距離より小さくする）。
         // 種は a を中心とする半径 1, 10⁻¹, …, 10⁻⁹ の円の 4 点ずつ（ごく近い極も拾う）。見つからない・探せない式（座標を使う）なら、
         // 半径を 1 から半分にしていく決め方だけ
         let seeds: Vec<num_complex::Complex64> = (0..10)
@@ -13209,11 +13209,11 @@ impl<'a> Expander<'a> {
     fn taylor(&mut self, args: &[Expr]) -> Result<Expr, String> {
         // 5 つ目は、いちばん低い次数（書かなければ 0）: Taylor(f, x, a, 3, 3) は 3 次の項だけ
         let ([f, vars, centers, order], least) = match args {
-            [f, vars, centers, order, least] => ([f, vars, centers, order], self.integer(least, "テイラー展開の、いちばん低い次数")?),
+            [f, vars, centers, order, least] => ([f, vars, centers, order], self.integer(least, "テイラー展開の最低次数")?),
             [f, vars, centers, order] => ([f, vars, centers, order], 0),
             _ => return Err("テイラー展開は Taylor(f, x, a, n)（多変数なら Taylor(f, (x, y), (a, b), n)。5 つ目に m を書くと m 次から n 次まで）の形で書いてください".into()),
         };
-        let least = usize::try_from(least).map_err(|_| "テイラー展開の、いちばん低い次数は 0 以上にしてください")?;
+        let least = usize::try_from(least).map_err(|_| "テイラー展開の最低次数は 0 以上にしてください")?;
         if let Some(e) = crate::expansion::powers::expand(self, f, vars, centers, order, least)? {
             return Ok(e);
         }
@@ -16277,7 +16277,7 @@ fn point_parts(var: &str, lo: &Expr, hi: &Expr, g: &Expr, kind: f64) -> Expr {
     crate::diff::add(part(Func::Re), crate::diff::mul(part(Func::Im), Expr::Const(crate::parser::Constant::I)))
 }
 
-/// 整数の条件 $\sin\pi u=0$（`logic.rs` の ℤ の書き直し）の、いちばん近い整数との差 $|u-\operatorname{round}u|$。
+/// 整数の条件 $\sin\pi u=0$（`logic.rs` の ℤ の書き直し）の、最も近い整数との差 $|u-\operatorname{round}u|$。
 /// 倍精度の $\sin2\pi$ は 0 にならず、場合分けで「2 は整数でない」と選んでいた
 fn whole_gap(l: &Expr, r: &Expr) -> Option<Expr> {
     use crate::functions::Func;

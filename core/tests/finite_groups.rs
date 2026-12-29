@@ -97,7 +97,7 @@ fn a_set_declared_in_a_group() {
     let closed = "@forall(a∈H) @forall(b∈H) a-b∈H";
     let s = sheet(&["G=ℤ/12ℤ", "H=(⦃0,4,8⦄)"]);
     truths(&s, &[(closed, false), ("H<=G", true)]);
-    says(&s, "H<=G", &["空でない", "9 組の全部", "12 = 4 · 3"]);
+    says(&s, "H<=G", &["空でない", "9 組すべて", "12 = 4 · 3"]);
     let s = s.def("H<=G");
     truths(&s, &[(closed, true), ("@forall(a∈H) @forall(b∈H) a+b∈H", true), ("@forall(a∈H) a+1∈H", false)]);
     says(&s, closed, &["ℤ/12ℤ の中で"]);

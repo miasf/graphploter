@@ -44,7 +44,7 @@ pub(super) struct Shortest {
     pub length: Term,
 }
 
-/// いちばん近い整数
+/// 最も近い整数
 fn round(t: &Term) -> Term {
     floor(&add(vec![t.clone(), Term::rat(1, 2)]))
 }
@@ -152,9 +152,9 @@ pub(super) fn far_row(row: &Row, list: &[(String, Quotient)]) -> Result<Scene, S
     let views = followed(row, &g);
     if !same {
         let ways: Vec<String> = short.ways.iter().map(|v| g.text(v, dec)).collect();
-        s.note(format!("{} から {} へ {} だけ進む{}", name(&p), name(&q), ways.join("・"), if n > 1 { format!("、同じ長さの道が {n} 本") } else { "のがいちばん短い道".into() }));
+        s.note(format!("{} から {} へ {} だけ進む{}", name(&p), name(&q), ways.join("・"), if n > 1 { format!("、同じ長さの道が {n} 本") } else { "のが最短の経路".into() }));
         if g.axes.len() == 2 && views.contains(&View::Glued) && g.torus() {
-            s.note("長さは、平らな平行四辺形で測ります（トーラスの絵の上の長さとは違います）");
+            s.note("長さは、平らな平行四辺形で測ります（トーラスの図の上の長さとは違います）");
         }
     }
     let mut d = Drawing::new(row, &g);

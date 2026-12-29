@@ -106,7 +106,7 @@ pub(crate) fn chains(chains: &[Chain], params: &Params, space: &Space) -> Result
     // 式だけの行は z = 式、`y = 式(x)` の形は残りの座標を式の値で決める
     let mut solved: Vec<(usize, Program)> = Vec::new();
     let mut checks: Vec<(Vec<Program>, Vec<Rel>)> = Vec::new();
-    // z = 式 の行（式だけの行も）は、床の正方形の全部の点で: 式に出てこない横・奥の座標も 0・1 を調べる
+    // z = 式 の行（式だけの行も）は、床の正方形のすべての点で: 式に出てこない横・奥の座標も 0・1 を調べる
     let vertical = crate::equation::coord_name(space.axes[2]);
     let mut free = free;
     if !free.contains(&space.axes[2]) && chains.iter().any(|c| c.rels.is_empty() || c.rels == [Rel::Eq] && c.exprs.iter().any(|e| matches!(e, Expr::Var(v) if *v == vertical))) {
@@ -189,7 +189,7 @@ pub(crate) fn chains(chains: &[Chain], params: &Params, space: &Space) -> Result
     Ok(Some(scene(points, height, space)))
 }
 
-/// 論理式の行（`x⊕y=1 ∨ x=0`）。座標に値の演算を使い、出てくる座標が全部 0・1 の値のときだけ
+/// 論理式の行（`x⊕y=1 ∨ x=0`）。座標に値の演算を使い、出てくる座標がすべて 0・1 の値のときだけ
 pub(crate) fn formula(f: &Formula, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     // 名前だけの行は、その定義
     if let Formula::Set(crate::parser::SetE::Named(n)) = f {

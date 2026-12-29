@@ -234,7 +234,7 @@ fn every(row: &Row, text: &str) -> Result<Option<Scene>, String> {
         Some((x, _)) => format!("標本からは、{name} = {} で成り立ちません（標本の値なので、偽とは言えません）", short(*x)),
         None if blank * 2 > xs.len() => "決められません（値の無い所が多すぎます）".into(),
         None if sampled => format!("標本からは、調べた {} 個の {name} で成り立ちます（真とは言えません）", xs.len()),
-        None => format!("調べた {} 個の {name} では成り立つ（全部で成り立つかは決められません）", xs.len()),
+        None => format!("調べた {} 個の {name} では成り立つ（すべてで成り立つかは決められません）", xs.len()),
     });
     if row.draw && row.flat {
         let [x0, x1, ..] = row.view;

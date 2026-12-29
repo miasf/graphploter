@@ -530,7 +530,7 @@ pub fn spots(n: usize, edges: &[(usize, usize)]) -> Vec<[f64; 2]> {
     let far: Vec<Vec<Option<usize>>> = (0..n).map(|a| steps_from(a, &near)).collect();
     let longest = far.iter().flatten().flatten().max().copied().unwrap_or(1);
     let gap = |a: usize, b: usize| far[a][b].map_or(longest as f64 + 1.0, |d| d as f64);
-    // 近い点から順に並べた円・番号順の円・渦巻きから始めて、ずれのいちばん小さいもの
+    // 近い点から順に並べた円・番号順の円・渦巻きから始めて、ずれの最小値
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|v| (far[0][*v].unwrap_or(n), *v));
     let turn = std::f64::consts::TAU / n as f64;
@@ -614,7 +614,7 @@ fn steps_from(a: usize, near: &[Vec<usize>]) -> Vec<Option<usize>> {
     far
 }
 
-/// 全部の点を 1 本につなぐ道なら、その順（番号の若い端から）
+/// すべての点を 1 本につなぐ道なら、その順（番号の若い端から）
 fn path(near: &[Vec<usize>]) -> Option<Vec<usize>> {
     let neighbours = |v: usize| {
         let mut l = near[v].clone();

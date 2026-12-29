@@ -207,7 +207,7 @@ fn the_picture_is_opened_by_the_setting() {
     assert_eq!(Sheet::new(&[&row]).solid().kind(0), "D の定義");
     let s = seen(&row);
     assert_eq!((s.points[0].len(), s.lines.len(), s.labels.len(), s.kind.as_str()), (6, 3, 3, "広がりの向きから見た図（6 個の点・4 成分）"));
-    assert!(s.notes[0].contains("向き 1・2・3 の広がり") && s.notes[0].contains("つぶした割合") && s.notes[0].contains("残りの 1 個"), "{:?}", s.notes);
+    assert!(s.notes[0].contains("向き 1・2・3 の広がり") && s.notes[0].contains("失われる分散の割合") && s.notes[0].contains("残りの 1 個"), "{:?}", s.notes);
     assert!(s.notes[1].contains("元の成分ではなく") && s.notes[1].contains("平均 (1.5, 1.58333, 1.25, 2.58333)"), "{:?}", s.notes);
     // 名前・波括弧・行列・直に書いた並び。点の番号と、元の成分の全部が札に出る
     assert_eq!(s.points[0].tags[3], "4 番の点 (0, 1, 2, 5)");
@@ -263,12 +263,12 @@ fn undecided_directions_are_told() {
     // 4 次元の立方体の角: つぶす向きまで決まらない
     let cube: Vec<Vec<f64>> = (0..16).map(|k| (0..4).map(|j| f64::from(k >> j & 1)).collect()).collect();
     let cube = notes(&list("P", &cube));
-    assert!(cube.contains("25%・25%・25%") && cube.contains("つぶした割合 25%") && cube.contains("形が変わります"), "{cube}");
+    assert!(cube.contains("25%・25%・25%") && cube.contains("失われる分散の割合 25%") && cube.contains("形が変わります"), "{cube}");
     // 1 本の線・同じ点・点 1 つ
     let line = notes("P=[(0,1,2,3),(1,1,0,4),(2,1,-2,5),(5,1,-8,8)]");
-    assert!(line.contains("100%") && line.contains("1 本の直線") && line.contains("向き 2 から先は") && line.contains("つぶした割合 0%"), "{line}");
+    assert!(line.contains("100%") && line.contains("1 本の直線") && line.contains("向き 2 から先は") && line.contains("失われる分散の割合 0%"), "{line}");
     let dots = seen("P=[(1,2,3,4),(1,2,3,4),(1,2,3,4)]");
-    assert!(dots.notes[0].contains("3 個の点が全部同じ所") && dots.notes.len() == 1 && dots.lines.is_empty(), "{:?}", dots.notes);
+    assert!(dots.notes[0].contains("3 個の点がすべて同じ位置") && dots.notes.len() == 1 && dots.lines.is_empty(), "{:?}", dots.notes);
     assert_eq!((points(&dots.points[0]), dots.points[0].tags[0].matches("(1, 2, 3, 4)").count()), (vec![[0.0; 3]], 3));
     let one = seen("P=[(1,2,3,4)]");
     assert!(one.notes[0].contains("点が 1 つ") && one.points[0].len() == 1 && one.lines.is_empty(), "{:?}", one.notes);
@@ -283,7 +283,7 @@ fn overlapping_points_keep_every_tag() {
     let s = seen("P=[(9,0,0,0.1),(9,0,0,-0.1),(-9,0,0,0.1),(-9,0,0,-0.1),(0,5,0,0.1),(0,5,0,-0.1),(0,-5,0,0.1),(0,-5,0,-0.1),(0,0,3,0.1),(0,0,3,-0.1),(0,0,-3,0.1),(0,0,-3,-0.1)]");
     assert_eq!(s.points[0].len(), 6);
     assert_eq!(s.points[0].tags[0], "1 番の点 (9, 0, 0, 0.1)、2 番の点 (9, 0, 0, −0.1)");
-    assert!(s.notes[0].contains("つぶした割合 0.1% 未満"), "{:?}", s.notes);
+    assert!(s.notes[0].contains("失われる分散の割合 0.1% 未満"), "{:?}", s.notes);
     // はみ出すときと小さすぎるときだけ「図に合わせて拡大」
     let zoom = |row: &str| seen(row).actions.iter().any(|a| matches!(a.what, Act::Zoom(_)));
     assert!(!zoom("P=[(9,0,0,0),(-9,0,0,0),(0,1,0,0)]") && zoom("P=[(90,0,0,0),(-90,0,0,0),(0,1,0,0)]") && zoom("P=[(0.1,0,0,0),(-0.1,0,0,0),(0,0.01,0,0)]"));

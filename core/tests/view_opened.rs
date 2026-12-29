@@ -103,7 +103,7 @@ fn definitions_with_one_index() {
     judged(false, &[P, Q, y, "y_2=1/3"]);
 }
 
-/// 番号の残った等式は、番号の組の全部で
+/// 番号の残った等式は、番号の組すべてで
 #[test]
 fn claims_for_every_index() {
     judged(true, &[A, B, "@falling(AB,ij)=@sumset(k; ⊤) A_(ik)B_(kj)"]);

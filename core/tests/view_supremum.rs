@@ -118,12 +118,12 @@ fn numbered_elements() {
     assert!(notes(&s).contains("s = −10/11（n = 11）"), "{}", notes(&s));
 }
 
-/// 有限集合は全部を比べる。b − ε を超えるもののうち、いちばん近いもの
+/// 有限集合は全部を比べる。b − ε を超えるもののうち、最も近いもの
 #[test]
 fn finite_sets() {
     let s = drawn(&["A=⦃1,3,2⦄", "@supof(A)"], 1.5);
     let n = notes(&s);
-    assert!(has(&s, Role::Closed, 3.0) && n.contains("（全部の要素を比べた）") && n.contains("例: s = 2"), "{n}");
+    assert!(has(&s, Role::Closed, 3.0) && n.contains("（すべての要素を比べた）") && n.contains("例: s = 2"), "{n}");
     // max{1, 3, 2} も同じ絵
     let (a, b) = (drawn(&["max (1,3,2)"], 1.5), drawn(&["@supof(⦃1,3,2⦄)"], 1.5));
     assert!(same(&a, &b), "{}", notes(&a));
@@ -145,7 +145,7 @@ fn irrational_end() {
     }
     // 有理数だけの集合は、詰まっている所を薄い線で
     let s = drawn(&["@supof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄)"], 0.1);
-    assert!(s.lines.iter().any(|l| l.role == Role::Faint) && notes(&s).contains("全部 S に入るわけではない"), "{}", notes(&s));
+    assert!(s.lines.iter().any(|l| l.role == Role::Faint) && notes(&s).contains("すべて S に入るわけではない"), "{}", notes(&s));
 }
 
 /// 上に有界でなければ、試す b を超える要素。どこへ動かしても見つかる

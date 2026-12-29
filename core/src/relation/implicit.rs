@@ -314,7 +314,7 @@ impl ImplicitRoot {
         }
     }
 
-    /// 符号の変わる 2 点の間を詰める（Illinois 法。3 回に 1 回は二分法）。全部の点をまとめて 1 回ずつ計算する
+    /// 符号の変わる 2 点の間を詰める（Illinois 法。3 回に 1 回は二分法）。すべての点をまとめて 1 回ずつ計算する
     fn refine(&self, pts: &[Vec<f64>], brackets: &mut [Bracket]) {
         for step in 0..MAX_STEPS {
             let live: Vec<usize> = (0..brackets.len()).filter(|&i| !brackets[i].done).collect();

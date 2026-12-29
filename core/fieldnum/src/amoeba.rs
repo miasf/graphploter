@@ -427,7 +427,7 @@ impl Curve {
             .collect()
     }
 
-    /// 対数の像の点 $(u,v)$ の上の解の全部
+    /// 対数の像の点 $(u,v)$ の上の解の全体
     pub fn over(&self, u: f64, v: f64) -> Over {
         const NEAR: f64 = 1e-9;
         if self.upright().iter().any(|z| (abs(*z).ln() - u).abs() <= NEAR) {
@@ -610,7 +610,7 @@ impl Curve {
         rounded(spans)
     }
 
-    /// 偏角の像の点 $(\theta,\varphi)$ の上の解の全部
+    /// 偏角の像の点 $(\theta,\varphi)$ の上の解の全体
     pub fn along(&self, t: f64, phi: f64) -> Over {
         const NEAR: f64 = 1e-9;
         if self.upright().iter().any(|z| turn(polar(1.0, t), *z).abs() <= NEAR) {

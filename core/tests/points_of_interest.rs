@@ -183,7 +183,7 @@ fn partners_text(r: &Row, dom: &[f64; 6]) -> String {
         .join("\u{1e}")
 }
 
-/// `only_view` が偽なら、V を渡さずに計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る。
+/// `only_view` が偽なら、V を渡さずに計算する範囲 R のすべての点（`none_of` は R の中のどこにも出ないことを見る。
 /// 相手の行は only の頼みでだけ読むので、相手のある行は V に R そのものを渡す）
 fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
     let [x0, x1, y0, y1] = r.view;

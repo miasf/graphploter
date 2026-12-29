@@ -993,7 +993,7 @@ fn universal(page: &Page, tables: &[Table], exprs: &[Expr], rels: &[Rel], free: 
         match (seen, why) {
             (0, Some(e)) => Err(e),
             (0, None) => Err("調べられる番号がありません".into()),
-            _ => Ok((answered(format!("調べた {seen} 組の番号では成り立つ（全部で成り立つかは決められません）"), "", None), work.told())),
+            _ => Ok((answered(format!("調べた {seen} 組の番号では成り立つ（すべてで成り立つかは決められません）"), "", None), work.told())),
         }
     })
 }

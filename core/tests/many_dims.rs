@@ -567,9 +567,9 @@ fn hidden_integers_in_sections_and_shadows() {
     let p = page(&["x=w,w∈ℤ"]).over(3, -0.5, 2.5).draw();
     assert!(p.triangles > 0 && p.positions.chunks_exact(3).all(|p| (p[0] - p[0].round()).abs() < 0.02 && (-0.1..2.1).contains(&p[0])));
     near("一番右の平面", p.hi[0], 2.0, 0.01);
-    // 整数の条件だけ: 全部の点の上に整数の w がある（範囲に整数が無ければ空）
+    // 整数の条件だけ: すべての点の上に整数の w がある（範囲に整数が無ければ空）
     let all = page(&["w∈ℤ"]).over(3, -5.0, 5.0).draw();
-    assert!(all.kind.contains("全部の点が入ります"), "{}", all.kind);
+    assert!(all.kind.contains("すべての点が入ります"), "{}", all.kind);
     let none = page(&["w∈ℤ"]).over(3, 0.2, 0.8).draw();
     assert!(none.kind.contains("空です"), "{}", none.kind);
 }
@@ -586,7 +586,7 @@ fn decimal_sections_of_five_dimensions() {
     for w2 in [0.8, -0.8] {
         assert!(at(closed, w2).contains("1 点 (0, 0, 0) だけ"), "{}", at(closed, w2));
         assert!(at(open, w2).contains("空です"), "{}", at(open, w2));
-        assert!(at(out, w2).contains("全部の点が入ります"), "{}", at(out, w2));
+        assert!(at(out, w2).contains("すべての点が入ります"), "{}", at(out, w2));
     }
     for w2 in [0.81, -0.8000001, 1.0] {
         assert!(at(closed, w2).contains("空"), "{w2}: {}", at(closed, w2));

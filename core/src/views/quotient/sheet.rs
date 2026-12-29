@@ -462,7 +462,7 @@ fn read(line: &str, page: &Page, all: &[map::MapText]) -> Result<Option<Answer>,
         }
     }
     if line.starts_with("@quotmap(") {
-        return Err("写像の行を読めません。f: ℤ/7ℤ → ℤ/7ℤ, f([a]) = [5a] のように、始まりと行き先を数の集合の商で書いてください".into());
+        return Err("写像の行を読めません。f: ℤ/7ℤ → ℤ/7ℤ, f([a]) = [5a] のように、定義域と終域を数の集合の商で書いてください".into());
     }
     let mut notes = Vec::new();
     let given = used(line, page, all)?;

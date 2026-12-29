@@ -13,7 +13,7 @@
 //! - 端の $T$ が文字で、初めの点での値が違う、または初めの点で $dW$ の係数が 0 でない（小さい $T$ で外れる）
 //! - 端の時刻での $dW$ の係数が、互いに独立なブラウン運動だけの式か、初めの点で揺れる過程 1 つだけの式で、なめらか（0 になる確率は 0）。終わりの直前の時刻まで
 //!   決めても、残りの揺れの分散が 0 にならない
-//! - $dW$ の係数が全部 0 で、$dt$ の係数が同じ条件の式で、過程によって変わる
+//! - $dW$ の係数がすべて 0 で、$dt$ の係数が同じ条件の式で、過程によって変わる
 //!
 //! $X_T=e^{W_T-T/2}$ のように、過程の値がブラウン運動だけの式と等しいという行は、右辺が $X$ と同じ方程式・同じ初めの値を満たすかで決める
 //! （なめらかな係数の方程式の解は 1 つ。[`solution`]）。
@@ -310,7 +310,7 @@ fn opened(left: &Expr, right: &Expr, params: &Params) -> Verdict {
     if !waves.is_empty() {
         return Verdict::Unknown;
     }
-    // dW の係数が全部 0: 残りは c + ∫a dt
+    // dW の係数がすべて 0: 残りは c + ∫a dt
     let a = at_end(&o.drift);
     let random = o.law.states.iter().any(|s| slope(&a, &state_letter(s)).is_some_and(|d| matches!(o.zero(&d, params), Zero::Never(..))));
     if random {

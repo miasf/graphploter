@@ -736,7 +736,7 @@ impl Book<'_> {
         Some(pairs.into_iter().flat_map(|(x, y)| [x, y]).collect())
     }
 
-    /// 形式に出る座標の、実部・虚部の組の全部
+    /// 形式に出る座標の、実部・虚部の組すべて
     fn planes(&self, f: &Form) -> Result<Vec<(Coord, Coord)>, String> {
         let mut out: Vec<(Coord, Coord)> = Vec::new();
         for c in self.used(f) {

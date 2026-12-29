@@ -367,7 +367,7 @@ fn key(i: Item) -> (u8, usize) {
 
 /// 置きたい所 `want` に近く（二乗の和が最小）、左からの間隔が `gaps` の差より狭くならない並び
 fn spaced(want: &[f64], gaps: &[f64]) -> Vec<f64> {
-    // 間隔の分を引けば「小さい順のまま、いちばん近い列」。逆になった隣を、平均にまとめていく
+    // 間隔の分を引けば「小さい順のまま、最も近い列」。逆になった隣を、平均にまとめていく
     let mut blocks: Vec<(f64, usize)> = Vec::new();
     for (w, g) in want.iter().zip(gaps) {
         let mut now = (w - g, 1);

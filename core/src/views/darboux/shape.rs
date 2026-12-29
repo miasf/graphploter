@@ -79,7 +79,7 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
-    /// 全部の点で分けられ、値の無い区間も無いか
+    /// すべての点で分けられ、値の無い区間も無いか
     pub fn complete(&self) -> bool {
         self.unknown.is_empty() && self.holes.is_empty()
     }

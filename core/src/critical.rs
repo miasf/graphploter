@@ -481,7 +481,7 @@ fn polish(found: &mut Vec<(Vec<f64>, f64, f64)>, gp: &[Program], hp: &[Program],
     let mut active: Vec<usize> = (0..n).collect();
     // 1 歩前の位置と、そこでの |∇f|。ニュートン法の 1 歩で |∇f| が減らなければ、丸め誤差の中にいる（停留点が線に沿って
     // 続く所では、線の上を滑り続ける）ので、1 歩前に戻して止める。平坦な停留点（x⁶）でも 1 歩ごとに |∇f| は減る（0.8⁵ 倍）。
-    // 前は 100 回まで全部の点を計算し、(2J₁(r)/r) の同心円の停留点で 0.4 秒かかっていた（#372）
+    // 前は 100 回まですべての点を計算し、(2J₁(r)/r) の同心円の停留点で 0.4 秒かかっていた（#372）
     let mut before: Vec<(Vec<f64>, f64)> = start.iter().map(|p| (p.clone(), f64::INFINITY)).collect();
     for _ in 0..100 {
         if active.is_empty() {

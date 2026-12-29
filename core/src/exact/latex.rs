@@ -769,7 +769,7 @@ fn factors(t: &Term, style: &Style) -> String {
     }
     let is_poly_sum = |f: &Term| matches!(f, Term::Add(_)) && !has_call(f);
     let is_const = |f: &Term| f.is_number() && !matches!(f, Term::Add(_));
-    // 数の関数（\sin 2・\ln 3）は括弧の無い引数で書くので、後ろに因子が続くと引数に読める（\sin 2x^{2}）。いちばん後ろに: x^{2}\sin 2（文書 8 の OD1）
+    // 数の関数（\sin 2・\ln 3）は括弧の無い引数で書くので、後ろに因子が続くと引数に読める（\sin 2x^{2}）。最後に: x^{2}\sin 2（文書 8 の OD1）
     let is_const_call = |f: &Term| is_const(f) && has_call(f);
     let is_step = |f: &Term| matches!(f, Term::Fn(Func::Heaviside, _)) && !is_const(f);
     // 座標でない 1 文字（のべき）は多項式の和の前に: n(n+1)(2n+1)（有限和の閉じた形。文書 8 の DM1）

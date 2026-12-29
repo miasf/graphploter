@@ -116,7 +116,7 @@ pub(crate) fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Resu
         let value = value(&reader, &z, field, (&left, &right), &crate::views::unwritten(&v), rest[..stop].trim(), sum, &without);
         match value {
             Ok(q) => {
-                notes.push("複素数の根の全部を動かして、根と係数の関係から正確に計算しました（同じ根は 1 度だけ）".into());
+                notes.push("複素数の根すべてについて、根と係数の関係から正確に計算しました（同じ根は 1 度だけ）".into());
                 let new = format!("({})", q.written());
                 let next = end + 1 + stop;
                 out.replace_range(k..next, &new);

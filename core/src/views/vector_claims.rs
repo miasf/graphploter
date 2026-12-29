@@ -186,7 +186,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     super::note_sliders(&body, &params);
     let named = vars.iter().map(|v| crate::expand::screen_name(&v.0)).collect::<Vec<_>>().join(", ");
     Ok(Shaped::Scene(Scene::new(match found {
-        Verdict::True(now) => format!("成り立つ（真）。{}どの {named} でも、両辺の成分が全部等しい（恒等式）", if now { "スライダーの今の値で、" } else { "" }),
+        Verdict::True(now) => format!("成り立つ（真）。{}どの {named} でも、両辺の成分がすべて等しい（恒等式）", if now { "スライダーの今の値で、" } else { "" }),
         Verdict::False(at, gap) => format!("成り立たない（偽）。反例: {}（左 − 右 = {}）", at.iter().map(|(v, p)| format!("{} = {p}", crate::expand::screen_name(v))).collect::<Vec<_>>().join("、"), crate::critical::num_text(gap)),
     })))
 }

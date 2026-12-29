@@ -192,7 +192,7 @@ fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> 
     let same = a.len() == n && b.len() == n && a.iter().zip(&b).all(|(p, q)| {
         vanish::expr_with(&crate::diff::sub(p.clone(), q.clone()), params, &[]).is_ok_and(|(t, asm)| matches!(vanish::decide(&t, &asm, &[], params), Zero::Always(_)))
     });
-    same.then(|| Scene::new(if n == 2 { "成り立つ（真）。どの (x, y) でも、両辺の成分が全部等しい" } else { "成り立つ（真）。どの (x, y, z) でも、両辺の成分が全部等しい" }))
+    same.then(|| Scene::new(if n == 2 { "成り立つ（真）。どの (x, y) でも、両辺の成分がすべて等しい" } else { "成り立つ（真）。どの (x, y, z) でも、両辺の成分がすべて等しい" }))
 }
 
 pub fn row(row: &Row) -> Result<Shaped, String> {

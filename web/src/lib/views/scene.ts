@@ -24,7 +24,7 @@ export interface SceneLayer {
   /** 値の色の範囲（無ければ最小〜最大） */
   range: [number, number] | null
   palette: ScenePalette
-  /** かたまりの始まりの頂点の番号（写し 1 枚ごと）と、かたまりごとの札（たたくと出る） */
+  /** かたまりの始まりの頂点の番号（写し 1 枚ごと）と、かたまりごとの札（押すと出る） */
   pieces: number[]
   tags: string[]
   /** たたいたかたまりの番号を書き込む設定（item.view）の鍵（空なら書き込まない） */

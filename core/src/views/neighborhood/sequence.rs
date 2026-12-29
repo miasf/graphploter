@@ -14,7 +14,7 @@ use crate::views::Row;
 /// 1 つずつ見る番号の数: 番号の式で決まる列と、前の項から決める列（項を 1 つずつ計算する）
 const DENSE: usize = 1 << 14;
 const SLOW: usize = 1500;
-/// 番号の式で決まる列で、飛び飛びに見るいちばん遠い番号
+/// 番号の式で決まる列で、飛び飛びに見る最も遠い番号
 const FAR: f64 = 7e13;
 
 /// 番号の列
@@ -77,9 +77,9 @@ impl<'a> Terms<'a> {
 /// 使える N の答え
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Least {
-    /// `n` から先は全部、帯の中
+    /// `n` から先はすべて帯の中
     From { n: f64, proven: bool },
-    /// どこまで行っても外れる項がある（調べたいちばん遠い、外れる番号）
+    /// どこまで行っても外れる項がある（調べた最も遠い、外れる番号）
     Never { last: f64 },
 }
 
@@ -171,7 +171,7 @@ pub(in crate::views) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64
         super::draw_reach(row, s, n, f64::INFINITY, &format!("{name} から先"));
         let good: Vec<P3> = seen.iter().filter(|p| p.0 >= n && band.has(p.1)).map(at).collect();
         if !good.is_empty() {
-            s.point(Layer::new(Role::Result, &good).named(&if asked.from.is_some() { format!("{name} から先の、帯の中の項") } else { format!("{name} から先の項（全部、帯の中）") }));
+            s.point(Layer::new(Role::Result, &good).named(&if asked.from.is_some() { format!("{name} から先の、帯の中の項") } else { format!("{name} から先の項（すべて帯の中）") }));
         }
         let mark = n - back;
         if v[0] <= mark && mark <= v[1] {
@@ -188,7 +188,7 @@ pub(in crate::views) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64
         match ns.iter().zip(&values).find(|(_, v)| !v.is_nan() && !band.has(**v)) {
             Some((n, y)) => s.note(format!("{head}、外れる項があります: n = {} で値は {}、{} から {} 離れます", whole(*n), number_text(*y), number_text(l), number_text((y - l).abs()))),
             None if first < ends => s.note(format!("{head}、外れる項があります")),
-            None => s.note(format!("{head}、その先の項は全部、帯の中")),
+            None => s.note(format!("{head}、その先の項はすべて帯の中")),
         }
     }
     match answer {

@@ -100,7 +100,7 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
             };
             page.reads(&inner);
             let shown = format!("⟨{}⟩", items.iter().map(|t| super::space::shown(t)).collect::<Vec<_>>().join(", "));
-            notes.push(if points { format!("{shown} は、点の整数倍の和の全部です") } else { format!("{shown} は、整数倍の和の全部です。{shown} = {value}") });
+            notes.push(if points { format!("{shown} は、点の整数倍の和の全体です") } else { format!("{shown} は、整数倍の和の全体です。{shown} = {value}") });
             let new = if points { format!("({new})") } else { new };
             text.replace_range(k..=end, &new);
             from = k + new.len();

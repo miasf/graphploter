@@ -106,7 +106,7 @@ fn grid_dots_stay_by_default() {
     let defs = format!("{}\n{line}", upto("A", 12));
     let (plot, kind, d) = drawn(line, &defs, 0);
     assert!(matches!(&plot, Plot::Points { points, line: false, .. } if points.len() == 35));
-    assert_eq!(kind.as_deref(), Some("有限集合の点 35 個（全部の点 144 個を調べた）"));
+    assert_eq!(kind.as_deref(), Some("有限集合の点 35 個（すべての点 144 個を調べた）"));
     let d = d.expect("有向グラフにできる行");
     assert!(d.available && d.diagram.is_none());
     // 台が違う A × B・実数の台・関係でない行は、有向グラフにできない

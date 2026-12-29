@@ -389,7 +389,7 @@ mod tests {
         }
     }
 
-    /// 球の大円: 全部の点が、始点の位置と向きで決まる平面の上（原点を通る）にあり、半径 2 の上
+    /// 球の大円: すべての点が、始点の位置と向きで決まる平面の上（原点を通る）にあり、半径 2 の上
     #[test]
     fn sphere_great_circle_parametric() {
         let set = ProgramSet::new(&[prog("2sin(u)cos(v)", &["u", "v"]), prog("2sin(u)sin(v)", &["u", "v"]), prog("2cos(u)", &["u", "v"])]);

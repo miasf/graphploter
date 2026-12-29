@@ -100,7 +100,7 @@ fn step(f: Func, u: &Expr, var: &str, at: &dyn Fn(i32) -> f64, params: &Params) 
         })
         .collect();
     let whole = values.last()?.round();
-    // 丸めと区別できる差のうち、近づく先にいちばん近い 4 つ
+    // 丸めと区別できる差のうち、近づく先に最も近い 4 つ
     let gaps: Vec<f64> = values.iter().map(|v| v - whole).filter(|d| d.abs() > NOISE * whole.abs().max(1.0)).collect();
     let last = gaps.get(gaps.len().checked_sub(SEEN)?..)?;
     let shrinks = last.windows(2).all(|w| w[1].abs() < 0.95 * w[0].abs() && w[0].signum() == w[1].signum()) && last[SEEN - 1].abs() < 1e-3;

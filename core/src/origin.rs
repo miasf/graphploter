@@ -50,7 +50,7 @@ pub fn axis(lo: f64, hi: f64) -> f64 {
     if !(c.is_finite() && w.is_finite() && w > 0.0 && c.abs() > FAR * w) {
         return 0.0;
     }
-    // 10 の累乗は、整数の指数ならちょうどの数（10⁻ⁿ は割り算で使う）
+    // 10 の累乗は、整数の指数なら厳密な数（10⁻ⁿ は割り算で使う）
     let e = (w.log10().ceil() + 1.0).clamp(-300.0, 300.0) as i32;
     if e >= 0 {
         let q = 10f64.powi(e);

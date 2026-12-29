@@ -124,7 +124,7 @@ int under(float v) {
   for (int i = 0; i < 16; i++) { if (i >= uShellCount || !(uShells[i] <= v)) break; k++; }
   return k;
 }
-// 箱の面で切れた殻の切り口の線（いちばん近い殻まで、何画素か）
+// 箱の面で切れた殻の切り口の線（最も近い殻まで、何画素か）
 float line(float v, float fw) {
   float d = 1e30;
   float gap = 1e30;

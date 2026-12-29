@@ -332,7 +332,7 @@ pub fn curve_end(map: TermMap, dims: usize, a: f64, toward: f64, continuous: &dy
             }
             s.min_norm = s.min_norm.min((0..dims).map(|c| p[c] * p[c]).sum::<f64>().sqrt());
         }
-        // 端にいちばん近い（有限の）標本: 端が区間の下にあれば先頭から、上にあれば後ろから
+        // 端に最も近い（有限の）標本: 端が区間の下にあれば先頭から、上にあれば後ろから
         let ok = |p: &&[f64; 3]| (0..dims).all(|c| p[c].is_finite());
         let below = if a.is_finite() { a <= lo } else { a < 0.0 };
         let nearest = if below { pts.iter().find(ok) } else { pts.iter().rev().find(ok) };
@@ -346,7 +346,7 @@ pub fn curve_end(map: TermMap, dims: usize, a: f64, toward: f64, continuous: &dy
         }
         stats.push(s);
     }
-    // 遠くへ行く: いちばん近い点の大きさが増え続け、とても大きい
+    // 遠くへ行く: 最も近い点の大きさが増え続け、とても大きい
     // （表示範囲の対角線の 10⁶ 倍より遠い。対角線は許しの 10⁴ 倍）
     if stats.windows(2).all(|w| w[1].min_norm > w[0].min_norm) && stats[KEEP - 1].min_norm > 1e6 * tol * 1e4 {
         return EndLimit::Escapes;

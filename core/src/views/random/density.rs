@@ -407,7 +407,7 @@ pub(super) fn joint(x: &mut Expander, qs: &[Expr], vs: &[Expr]) -> Result<Expr, 
         return own;
     }
     let params = x.params;
-    let own: Vec<Vec<Expr>> = qs.iter().map(nodes).collect::<Option<_>>().ok_or("道すじ・過程の値の密度は、まだ求められません（1 次式の確率微分方程式なら、決まった時刻の P(X_1 ≤ x) は使えます）")?;
+    let own: Vec<Vec<Expr>> = qs.iter().map(nodes).collect::<Option<_>>().ok_or("標本経路や確率過程の値の密度は、まだ求められません（1 次式の確率微分方程式なら、決まった時刻の P(X_1 ≤ x) は使えます）")?;
     if own.iter().any(Vec::is_empty) {
         return Err("密度 f_X の添字に、乱数の無い量があります".into());
     }
@@ -736,7 +736,7 @@ pub(crate) fn over_support(x: &mut Expander, names: &[String], body: &Expr) -> R
         return Err("続いた値の乱数では、P(X = x) がどこでも 0 なので、Σ でなく密度の積分 ∫ x f_X(x) dx にしてください".into());
     }
     let shown = crate::expand::pretty_name(v);
-    crate::expand::add_note(&format!("Σ の {shown} は、乱数の取る値の全部を動くと読みました"));
+    crate::expand::add_note(&format!("Σ の {shown} は、乱数の取るすべての値を動くと読みました"));
     // 整数の分布 1 つの 1 次式は、番号の Σ（限りなく続くものは、収束も見る）
     if let Some((c, terms)) = parts_of(&e, x.params) {
         if let [(n, d)] = terms.as_slice() {

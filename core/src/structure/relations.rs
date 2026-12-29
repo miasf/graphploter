@@ -38,7 +38,7 @@ fn compared(sign: &str) -> Option<Rel> {
 fn table(k: &str, s: &Source, row: &Row) -> Result<Table, String> {
     let c = s.carrier.as_ref().ok_or("台がありません")?;
     if c.form == Form::Infinite {
-        return Err(format!("{k} の台は、元が有限個の集合にしてください（関係の法則は、全部の組で調べます）"));
+        return Err(format!("{k} の台は、元が有限個の集合にしてください（関係の法則は、すべての組で調べます）"));
     }
     let (elems, atoms) = elements(k, c, row.params)?;
     let shown = crate::algebra::from_tables(k, elems.clone(), Default::default()).with_atoms(atoms);

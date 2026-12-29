@@ -100,7 +100,7 @@ fn bands(c: &Cuts) -> usize {
 struct Sizes<'q> {
     q: &'q Ask,
     known: HashMap<(usize, u64), f64>,
-    /// ほとんど全部の点で 0 以上か
+    /// ほとんどすべての点で 0 以上か
     plus: bool,
 }
 
@@ -339,7 +339,7 @@ pub(in crate::views::measure) fn scene(row: &Row, x: &mut Expander, q: &Ask) -> 
         }
     };
     if bands(&cuts) == 0 {
-        out.note("関数の値は、ほとんど全部の点で 0 です");
+        out.note("関数の値は、ほとんどすべての点で 0 です");
         return Ok(out);
     }
     let integral = Some(sides.plus.value - sides.minus.value).filter(|v| !v.is_nan());

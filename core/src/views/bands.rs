@@ -293,7 +293,7 @@ fn draw(row: &Row, text: &str, s: &mut Scene) -> Result<bool, String> {
     let shares = [from / 100.0, 0.5, to / 100.0];
     let band = band(row, &e, &var, &shares)?;
     layers(row, s, &band, &format!("{}〜{} %", random::short(from), random::short(to)));
-    // 何本かの道すじ（⚙「重ねる本数」を使っていれば、そちらが描いている）
+    // 何本かの標本経路（⚙「重ねる本数」を使っていれば、そちらが描いている）
     let paths = row.settings.number("bandsPaths", PATHS).max(0.0).floor() as u64;
     if paths > 0 && row.settings.number("copies", 1.0) < 2.0 {
         let first = row.settings.number("sample", 1.0).max(1.0).floor() as u64;

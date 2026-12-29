@@ -4,7 +4,7 @@
 //!
 //! - 和 `+`（∨ も）、積（並べる・`*`・∧）、否定 `conj(…)`（LaTeX の `\overline`）・後置の `'`・¬、XOR `⊕`、XNOR `⊙`、⇒・⇔、定数 `0`・`1`（⊥・⊤ も）
 //! - 強さは弱い順に ⇔ < ⇒ < 和 < ⊕・⊙ < 積 < 否定（教科書の約束: 積は和より強い）
-//! - 最小項・最大項の記法 `@minterms(1, 3, 5)`（$\sum m$）・`@maxterms(0, 2)`（$\prod M$）・`@dontcare(2, 7)`（$d$。いちばん外の和か積の項だけ）
+//! - 最小項・最大項の記法 `@minterms(1, 3, 5)`（$\sum m$）・`@maxterms(0, 2)`（$\prod M$）・`@dontcare(2, 7)`（$d$。最も外側の和か積の項だけ）
 //! - 左辺 `F(A, B, C) =` があれば、その順を変数の順にする（先頭がいちばん上の桁。D5）。`F =` だけなら名前の順
 //!
 //! 答えは回路の記法の最小積和形（$A\overline{B} + C$）と、0・1 の真理値表（000 の行から。ドントケアは X）
@@ -28,7 +28,7 @@ pub enum BExpr {
     Implies(Box<BExpr>, Box<BExpr>),
     /// 最小項の番号の並び（$\sum m$）。`max` が true なら最大項の並び（$\prod M$）
     Terms { max: bool, list: Vec<u16> },
-    /// ドントケア（いちばん外の和・積の項だけ。読んだ後で取り出す）
+    /// ドントケア（最も外側の和・積の項だけ。読んだ後で取り出す）
     DontCare(Vec<u16>),
     /// ブール微分 $\frac{\partial f}{\partial x} = f|_{x=1} \oplus f|_{x=0}$（BL3）
     Diff(String, Box<BExpr>),
@@ -486,7 +486,7 @@ fn eval(f: &BExpr, vars: &[String], m: u16) -> Result<bool, String> {
             let k = vars.iter().position(|w| w == x).ok_or_else(|| format!("変数 {x} が左辺の変数の並びにありません"))?;
             eval(a, vars, m | bit(n, k))? != eval(a, vars, m & !bit(n, k))?
         }
-        BExpr::DontCare(_) => return e("ドントケア d(…) は、いちばん外の和（積和の形）か積（和積の形）の項にだけ書けます"),
+        BExpr::DontCare(_) => return e("ドントケア d(…) は、最も外側の和（積和の形）か積（和積の形）の項にだけ書けます"),
     })
 }
 
@@ -672,7 +672,7 @@ fn parse_line_toks(toks: Vec<Token>) -> Result<CircuitLine, String> {
         f = if all.len() == 1 { all.pop().unwrap_or(BExpr::Const(true)) } else { BExpr::And(all) };
     }
     let header = header_vars;
-    // ドントケアを、いちばん外の和・積から取り出す
+    // ドントケアを、最も外側の和・積から取り出す
     let mut dc = Vec::new();
     let mut take = |v: &mut Vec<BExpr>| {
         v.retain(|g| match g {

@@ -166,9 +166,9 @@ fn about(row: &Row, all: &Expr, i: &std::rc::Rc<Integral>, at: &Expr, sample: u6
     match (told(false), told(true)) {
         // スライダーで数の桁が変わっても行の数が変わらないように、どれも 1 行に収まる長さ
         (Ok(m), Ok(v)) if time_only => s.note(format!("正規分布: 平均 {m}、分散 {v}")),
-        (Ok(m), Ok(v)) => s.note(format!("標本の全部では、平均 {m}、分散 {v}")),
+        (Ok(m), Ok(v)) => s.note(format!("標本全体では、平均 {m}、分散 {v}")),
         (Err(true), _) | (_, Err(true)) => s.note(super::ENDLESS),
-        (Ok(m), Err(_)) => s.note(format!("標本の全部では、平均 {m}")),
+        (Ok(m), Err(_)) => s.note(format!("標本全体では、平均 {m}")),
         _ => s.note("標本ごとに変わる値です（平均と分散は E[…]・V[…] の行で、標本から見積もれます）"),
     }
     // もう片方の積分

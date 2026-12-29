@@ -245,7 +245,7 @@ fn steps_of_iterations() {
     close(number(&s, ONE), 0.5, 1e-6, "重根");
     // 歩みが落ち着かない
     let s = last(&["G(x)=-x", "@orbit (G,1,20)"], PLAIN);
-    assert!(s.errors.is_none() && told(&s).contains("1 点に落ち着かない"), "{}", told(&s));
+    assert!(s.errors.is_none() && told(&s).contains("1 点に収束しない"), "{}", told(&s));
 }
 
 #[test]
@@ -256,9 +256,9 @@ fn zeros_and_wrong_values() {
     assert!(told(&s).contains("誤差がちょうど 0 の点が"), "{}", told(&s));
     assert!(c.xs.iter().zip(&c.levels).all(|(x, l)| (x % 2.0 == 1.0) == (*l == 4)), "{:?}", c.levels);
     power(&s, c, 1.0, 2.0);
-    // 全部 0
+    // すべて 0
     let s = last(&["a_(n)=3+0n"], PLAIN);
-    assert!(told(&s).contains("調べた全部の点で、誤差がちょうど 0"), "{}", told(&s));
+    assert!(told(&s).contains("調べたすべての点で、誤差がちょうど 0"), "{}", told(&s));
     // 自分で書いた値が違う: 1/n → 0 に 0.01 と書くと、0.01 で止まる
     let s = last(&["a_(n)=((1)/(n^(2)))"], |s| s.set("errOwn", true).set("errTrue", 0.01).set("errFrom", 200).set("errTo", 20000));
     assert!(told(&s).contains("ほどのまま変わりません"), "{}", told(&s));

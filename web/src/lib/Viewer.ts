@@ -3379,7 +3379,7 @@ export class Viewer {
     for (const p of this.plots.values()) {
       if (p.kind === 'surface' && (p.group.children[0] as THREE.Mesh).geometry !== p.geo) lod = true
     }
-    // 動かしている間の質（Q10）: 段階 0 のコマの割合・下げた質ごとのコマの割合・いちばん下がった段階
+    // 動かしている間の質（Q10）: 段階 0 のコマの割合・下げた質ごとのコマの割合・最も下がった段階
     const n = log.length || 1
     const share = (bit: number) => log.filter((f) => (f.cut & bit) !== 0).length / n
     const motion = {
@@ -9559,7 +9559,7 @@ export class Viewer {
 
   /**
    * 多変数の極限の経路の線を作り直す（無ければ消す）。pts は経路ごとに NaN で切った点の列、values は点ごとの経路の値（数でなければ灰色）。
-   * 値で色分けする（いちばん小さい値が紫、大きい値が黄）。曲面の上にちょうど乗るので、面の手前に描く
+   * 値で色分けする（最小値が紫、大きい値が黄）。曲面の上にちょうど乗るので、面の手前に描く
    */
   private setMultiPaths(id: number, pts?: Float32Array, values?: Float32Array) {
     const old = this.multiPaths.get(id)

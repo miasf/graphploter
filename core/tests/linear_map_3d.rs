@@ -47,7 +47,7 @@ fn lines(m: &graph_core::MeshResult) -> Vec<String> {
     m.linear_texts().split('\n').map(str::to_string).collect()
 }
 
-/// 動かす部品の全部の点（NaN の切れ目は除く）
+/// 動かす部品のすべての点（NaN の切れ目は除く）
 fn moving_points(parts: &[(u32, u32, bool, Vec<[f64; 3]>)]) -> Vec<[f64; 3]> {
     parts.iter().filter(|p| !p.2).flat_map(|p| p.3.iter().copied()).filter(|p| p.iter().all(|v| v.is_finite())).collect()
 }
@@ -134,7 +134,7 @@ fn rank_two_collapses_onto_a_plane() {
     let parts = drawn_parts(&mut m);
     let total: usize = parts.iter().map(|p| p.3.len()).sum();
     assert!(total <= 6000, "点の合計 {total}");
-    // s = 1 で、動かす部品の全部の点が平面 x + y − z = 0 から 10⁻⁶ 以内
+    // s = 1 で、動かす部品のすべての点が平面 x + y − z = 0 から 10⁻⁶ 以内
     let r3 = 3f64.sqrt();
     let pts = moving_points(&parts);
     let worst = pts.iter().map(|q| {
@@ -225,7 +225,7 @@ fn three_by_two_puts_the_plane_into_space() {
     assert!(!parts.iter().any(|p| p.0 == CUBE || p.0 == SPHERE || p.0 == BASIS3));
     assert!(parts.iter().any(|p| p.0 == MARK), "平面の図なので F の字もある");
     assert!(!parts.iter().any(|p| p.0 == KERNEL || p.0 == IMAGE), "単射なので核と像は無い");
-    // s = 1 で全部の点が平面 x + y − z = 0 の上
+    // s = 1 ですべての点が平面 x + y − z = 0 の上
     let pts = moving_points(&parts);
     let worst = pts.iter().map(|q| {
         let p = apply(&k, q);
@@ -243,13 +243,13 @@ fn two_by_three_flattens_space() {
     let k = last_key(&m);
     assert_eq!(k, vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], "3 行目が 0");
     let t = lines(&m);
-    assert_eq!(t[0], "空間を平面へ写す（床へ影を落とすように）");
+    assert_eq!(t[0], "空間を平面へ写す（床への射影のように）");
     assert!(t[1].contains("全射。単射でない") && t[1].contains("ker A = span{(0, 0, 1)}"), "{}", t[1]);
     let parts = drawn_parts(&mut m);
     for role in [CUBE, SPHERE, BASIS3] {
         assert!(parts.iter().any(|p| p.0 == role), "役 {role}");
     }
-    // s = 1 で全部の点の z が 0
+    // s = 1 ですべての点の z が 0
     assert!(moving_points(&parts).iter().all(|q| apply(&k, q)[2] == 0.0));
     // 核は z 軸
     let kernel = parts.iter().find(|p| p.0 == KERNEL).expect("核");

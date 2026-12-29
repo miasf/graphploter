@@ -306,7 +306,7 @@
     untrack(all)
   })
 
-  // 楕円をたたくと、軸の比と倍率
+  // 楕円を押すと、軸の比と倍率
   $effect(() => {
     pane.onPick = (r) => {
       if (r?.scene) tell({ cursor: r.scene.text })

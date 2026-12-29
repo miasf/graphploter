@@ -119,7 +119,7 @@ const covers = (page) => page.evaluate(() => { const c = document.querySelector(
     await press(page, '.shadow-open', '', 1500)
     await done(page)
     check('5 次元: 開いても一覧の位置は同じ', await places(page), at)
-    check('つぶす座標の一覧と文', [await chips(page), await titles(page)], [['w つぶす', 'w₂ つぶす'], ['射影: w・w₂ をつぶす\n標本 1 座標 25 段', '断面: w = 0\nw₂ = 0']])
+    check('つぶす座標の一覧と文', [await chips(page), await titles(page)], [['w つぶす', 'w₂ つぶす'], ['射影: w・w₂ の方向に沿って\n標本 1 座標 25 段', '断面: w = 0\nw₂ = 0']])
     const card = await inCard(page)
     await pick(page, 0.5, 0.5)
     check('影の点の上は、組の全体', /^\(w, w₂\) は曲線。例 \([−\d.]+, [−\d.]+\) w₂ = 0 なら w = 1 （1 点・縁で重なる） およそ w: 0 〜 2、w₂: 0 〜 2$/.test(await over(page)) || (await over(page)), true)
@@ -130,7 +130,7 @@ const covers = (page) => page.evaluate(() => { const c = document.querySelector(
     if (shots) await page.screenshot({ path: `${shots}/high-cut.png` })
     await press(page, '.shadow-card button.coord', 'w₂ つぶす')
     await done(page)
-    check('w₂ を止めると、別の図（空に近い）', [await chips(page), (await titles(page))[0], await inCard(page)], [['w つぶす', 'w₂ = 0'], '射影: w をつぶす\nw₂ = 0', card])
+    check('w₂ を止めると、別の図（空に近い）', [await chips(page), (await titles(page))[0], await inCard(page)], [['w つぶす', 'w₂ = 0'], '射影: w の方向に沿って\nw₂ = 0', card])
     await press(page, '.shadow-card button.coord', 'w₂ = 0')
     await done(page)
 

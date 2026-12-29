@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | `{invertible}(A)`（$A$ は可逆） | いつも | 真偽と、可逆と同値な 8 つの条件の表 |
 //! | 行列（`A=⟦…⟧`・`A`・`AB`） | ⚙ `linalg=equiv` | 同じ表と図 |
-//! | $A^{-1}\in\mathbb Z^{n\times n}$・$M_n(\mathbb Q)$ | いつも | 成分が全部整数・分数か |
+//! | $A^{-1}\in\mathbb Z^{n\times n}$・$M_n(\mathbb Q)$ | いつも | 成分がすべて整数・分数か |
 //! | $\lambda_1(H)$・$\lambda_{\min}(H)$ の入った式 | いつも | 固有値を大きい順に並べた番号の値（[`eigenvalue`]） |
 //! | 成分が決めていない文字の行列の文 | 今までは誤り | どの値でも成り立つか（[`lettered`]） |
 //!
@@ -194,7 +194,7 @@ fn low(n: usize) -> String {
     n.to_string().chars().filter_map(|c| "₀₁₂₃₄₅₆₇₈₉".chars().nth(c.to_digit(10)? as usize)).collect()
 }
 
-/// $2v_1-v_3$（全部 0 なら 0）
+/// $2v_1-v_3$（すべて 0 なら 0）
 fn combination(x: &[Term], letter: &str) -> String {
     let mut out = String::new();
     for (j, c) in x.iter().enumerate() {
@@ -277,7 +277,7 @@ pub(crate) fn table(a: &Rows) -> Vec<Line> {
                         Some(true) => {}
                         Some(false) if open => return unsure(),
                         Some(false) => {
-                            let what = if k < m.min(n) { format!("{} 次の小行列式は全部 0", k + 1) } else { format!("{k} 次の小行列式 {} が 0 でない", number(&d)) };
+                            let what = if k < m.min(n) { format!("{} 次の小行列式はすべて 0", k + 1) } else { format!("{k} 次の小行列式 {} が 0 でない", number(&d)) };
                             return (Truth::of(k == n), format!("階数 {k}（{what}）"));
                         }
                         None => open = true,
@@ -288,7 +288,7 @@ pub(crate) fn table(a: &Rows) -> Vec<Line> {
                 return unsure();
             }
         }
-        if open { unsure() } else { (Truth::No, "階数 0（成分が全部 0）".into()) }
+        if open { unsure() } else { (Truth::No, "階数 0（成分がすべて 0）".into()) }
     };
     // どの b にも解がある ⇔ 座標軸の向き e₁, …, e_m のどれにも解がある
     let onto = || {
@@ -327,7 +327,7 @@ pub(crate) fn table(a: &Rows) -> Vec<Line> {
     ]
 }
 
-/// 整数の行列の条件（正方行列だけ）: 成分が全部整数・det = ±1・逆行列の成分が全部整数
+/// 整数の行列の条件（正方行列だけ）: 成分がすべて整数・det = ±1・逆行列の成分がすべて整数
 pub(crate) fn whole(a: &Rows) -> Vec<Line> {
     let n = a.len();
     let square = n == a[0].len();
@@ -338,7 +338,7 @@ pub(crate) fn whole(a: &Rows) -> Vec<Line> {
     let own = entries(a);
     if !square {
         let absent = || (Truth::Absent, SQUARE.to_string());
-        return vec![line("integer", "A の成分が全部整数", own), line("unit", "det A = 1 か −1", absent()), line("back", "A⁻¹ の成分も全部整数", absent())];
+        return vec![line("integer", "A の成分がすべて整数", own), line("unit", "det A = 1 か −1", absent()), line("back", "A⁻¹ の成分もすべて整数", absent())];
     }
     let d = determinant(a);
     let one = |v: i64| zero(&d.sub(&Term::int(v)));
@@ -352,7 +352,7 @@ pub(crate) fn whole(a: &Rows) -> Vec<Line> {
         Some((_, p)) if p.len() < n => (Truth::No, "逆行列が無い".into()),
         Some((red, _)) => entries(&red.iter().map(|r| r[n..].to_vec()).collect()),
     };
-    vec![line("integer", "A の成分が全部整数", own), line("unit", "det A = 1 か −1", unit), line("back", "A⁻¹ の成分も全部整数", back)]
+    vec![line("integer", "A の成分がすべて整数", own), line("unit", "det A = 1 か −1", unit), line("back", "A⁻¹ の成分もすべて整数", back)]
 }
 
 /// 長方形で条件が分かれるわけ
@@ -367,7 +367,7 @@ fn apart(a: &Rows, lines: &[Line]) -> String {
         };
     }
     let wide = n > m;
-    let head = if wide { format!("横長: {n} 本の列が ℝ{} に入るので、列は必ず余り、核は 0 だけにならない", up(m)) } else { format!("縦長: 列は {n} 本しか無いので、ℝ{} の全部には届かない", up(m)) };
+    let head = if wide { format!("横長: {n} 本の列が ℝ{} に入るので、列は必ず余り、核は 0 だけにならない", up(m)) } else { format!("縦長: 列は {n} 本しか無いので、ℝ{} のすべてには届かない", up(m)) };
     let tail = match is(if wide { "rows" } else { "columns" }) {
         Some(Truth::Yes) if wide => "。行は独立なので、どの b にも解はある（1 つに決まらない）",
         Some(Truth::Yes) => "。列は独立なので、解があれば 1 つだけ",
@@ -520,7 +520,7 @@ fn value_kind(row: &Row) {
     let Some([k, _]) = h.args.as_deref() else { return };
     let Ok(e) = crate::parser::parse_with(row.source, &crate::expand::names()) else { return };
     if let Ok(Expr::Num(v)) = crate::expand::expand(&e, row.params) {
-        let name = if k.text.trim() == "0" { "いちばん小さい固有値".to_string() } else { format!("固有値 λ{}", k.text.trim().parse().map_or(String::new(), low)) };
+        let name = if k.text.trim() == "0" { "最小の固有値".to_string() } else { format!("固有値 λ{}", k.text.trim().parse().map_or(String::new(), low)) };
         crate::expand::set_kind(format!("{name} = {}（高さがこの値の平面）", crate::equation::format_number(v)));
     }
 }
@@ -597,7 +597,7 @@ fn draw(row: &Row, f: &Found, out: &mut Scene) {
             let (k, r) = (f64::from(k), f64::from(REACH));
             points.extend([at(&[k, -r]), at(&[k, r]), BREAK, at(&[-r, k]), at(&[r, k]), BREAK]);
         }
-        out.line(Layer::new(Role::Faint, &points).named("方眼の行き先"));
+        out.line(Layer::new(Role::Faint, &points).named("方眼の像"));
     }
     // 列が張る平行四辺形・平行六面体
     let quad = |o: [f64; 3], u: usize, v: usize| -> [P3; 4] {
@@ -686,14 +686,14 @@ fn integral(row: &Row) -> Result<Option<String>, String> {
             },
         }
     }
-    Ok(told(true, if field == 'ℤ' { "成分が全部整数".into() } else { "成分が全部分数".into() }))
+    Ok(told(true, if field == 'ℤ' { "成分がすべて整数".into() } else { "成分がすべて有理数".into() }))
 }
 
 // ---------------------------------------------------------------------------
 // 固有値を大きい順に並べた番号
 // ---------------------------------------------------------------------------
 
-/// 計算エンジンの中の名前: `@eigat(k,M)`。k = 0 はいちばん小さい固有値、k = 1, 2, … は大きい方から k 番目
+/// 計算エンジンの中の名前: `@eigat(k,M)`。k = 0 は最小の固有値、k = 1, 2, … は大きい方から k 番目
 pub(crate) const EIGEN: &str = "eigat";
 
 /// 番号の付いた固有値 $\lambda_1(H)$・$\lambda_{\min}(H)$・$\lambda_{\max}(H)$ を、[`EIGEN`] の式に書き直す。

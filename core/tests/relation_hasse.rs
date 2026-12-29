@@ -221,7 +221,7 @@ fn many_elements_grid_dots() {
         let (plot, kind, _, _) = drawn(line, &defs, 0);
         let Plot::Points { points, line: false, .. } = &plot else { panic!("{n}: {}", plot.kind_label()) };
         assert_eq!(points.len(), n * (n + 1) / 2, "{n}");
-        assert_eq!(kind, Some(format!("有限集合の点 {} 個（全部の点 {} 個を調べた）", n * (n + 1) / 2, n * n)));
+        assert_eq!(kind, Some(format!("有限集合の点 {} 個（すべての点 {} 個を調べた）", n * (n + 1) / 2, n * n)));
     }
     // 台が違う A × B（名前の直積）・3 つ組も
     let defs = format!("{}\n{}", upto("A", 100), upto("B", 50));

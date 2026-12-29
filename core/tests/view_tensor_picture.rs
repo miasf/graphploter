@@ -39,7 +39,7 @@ fn the_image_and_the_flip() {
     let p = layer(&s, "像")[0];
     assert!((p[0] - 1.5).abs() < 1e-12 && (p[1] - 0.5).abs() < 1e-12);
     let s = mixed("⟦1,2;0,1⟧", "⟦1,0;1,-1⟧", 1.0, 0.0);
-    has(&s, 0, &["つぶれる向きはありません"]);
+    has(&s, 0, &["0 に写る向きはありません"]);
     has(&s, 1, &["det M = 1:", "そのまま"]);
 }
 
@@ -52,11 +52,11 @@ fn on_the_curve_the_image_is_a_segment() {
     has(&s, 2, &["u² − v²", "v = −u、v = u"]);
     // 像の点は、全部 y = x の上
     assert!(layer(&s, "像").iter().all(|p| (p[0] - p[1]).abs() < 1e-12));
-    let k = layer(&s, "0 につぶれる直径（核）");
+    let k = layer(&s, "0 になる直径（核）");
     assert!((k[1][0] + k[1][1]).abs() < 1e-12 && (k[1][0].hypot(k[1][1]) - 1.0).abs() < 1e-12);
     // 少し外れれば、核の線は無い
     let s = mixed(ONE, FLIP, 1.0, 1.01);
-    assert!(layer(&s, "0 につぶれる直径（核）").is_empty());
+    assert!(layer(&s, "0 になる直径（核）").is_empty());
     has(&s, 1, &["裏返し"]);
     // 短い小数の値でも、0 は 0（0.3² − 0.3²）
     has(&mixed(ONE, FLIP, 0.3, 0.3), 1, &["det M = 0"]);

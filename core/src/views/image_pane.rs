@@ -226,7 +226,7 @@ fn shades(out: &mut Scene, map: &PlaneMap, area: &[f64; 4], pane: &Window, step:
         (true, true) => "向きを保つ所と、裏返る所があります",
         (true, false) => "調べた所では、裏返します",
         (false, true) => "調べた所では、向きを保ちます",
-        (false, false) => "調べた所では、面積が 0 につぶれます",
+        (false, false) => "調べた所では、面積が 0 になります",
     };
     out.note(format!("面積の倍率は {}〜{}（小窓に写る所。負は裏返り）。{side}", short(lo, tiny), short(hi, tiny)));
 }
@@ -266,7 +266,7 @@ fn circles(area: &[f64; 4], step: f64) -> Scene {
     out
 }
 
-/// 小さな円の写した先: 格子の点 p ごとに、1 次の近似 $F(p) + DF(p)\,\rho$ の楕円。裏返る所は注意の色。たたくと軸の比と倍率
+/// 小さな円の写した先: 格子の点 p ごとに、1 次の近似 $F(p) + DF(p)\,\rho$ の楕円。裏返る所は注意の色。押すと軸の比と倍率
 fn ellipses(out: &mut Scene, map: &PlaneMap, xs: &[f64], ys: &[f64], step: f64) {
     let at: Vec<[f64; 2]> = ys.iter().flat_map(|y| xs.iter().map(|x| [*x, *y])).collect();
     let (to, bend) = (map.at(&at), map.bend(&at));
@@ -281,7 +281,7 @@ fn ellipses(out: &mut Scene, map: &PlaneMap, xs: &[f64], ys: &[f64], step: f64) 
             }
             layer.pieces.push(layer.len() as u32);
             let [long, thin] = j.axes();
-            let ratio = if thin > 1e-9 * long { format!("長い軸 : 短い軸 = {} : 1", short(long / thin, 0.0)) } else { "線につぶれる".into() };
+            let ratio = if thin > 1e-9 * long { format!("長い軸 : 短い軸 = {} : 1", short(long / thin, 0.0)) } else { "像が線になる".into() };
             layer.tags.push(format!("{ratio}・面積の倍率 {}", short(j.det(), 1e-12)));
             for d in directions(32) {
                 let e = j.apply([d[0] * CIRCLE * step, d[1] * CIRCLE * step]);

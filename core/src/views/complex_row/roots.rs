@@ -388,7 +388,7 @@ impl Hunt<'_> {
         Err(Fail::Zero)
     }
 
-    /// 四角 `r` の中の n 個が、1 点に重なっているなら、その点。$f^{(n-1)}$ の零点で、$n-1$ 階までの微分が全部 0 の所
+    /// 四角 `r` の中の n 個が、1 点に重なっているなら、その点。$f^{(n-1)}$ の零点で、$n-1$ 階までの微分がすべて 0 の所
     fn single(&mut self, from: C, n: usize, side: f64, r: Rect) -> Option<C> {
         if n > 40 {
             return None;

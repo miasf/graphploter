@@ -75,7 +75,7 @@ fn inverse_goes_back() {
     let params = Params::new();
     let _defs = graph_core::expand::install(graph_core::expand::Defs::parse("A=⟦1,2;2,4⟧", &params));
     let err = from_expr(&parse("A^(-1) A").unwrap(), &params, true).unwrap_err();
-    assert!(err.contains("逆行列はありません") && err.contains("潰れた向きは戻せません"), "{err}");
+    assert!(err.contains("逆行列はありません") && err.contains("核の向きの情報は復元できません"), "{err}");
     let r = std::panic::catch_unwind(|| draw("@linear(A^(-1) A)", "A=⟦1,2;2,4⟧", true));
     assert!(r.is_err(), "誤りの行になる");
 }
@@ -190,7 +190,7 @@ fn turns_are_per_stage() {
     assert_eq!(&t[..2], &[1.0, 1.0], "B: 回転として（自動）");
     assert!((t[2] - std::f64::consts::FRAC_PI_2).abs() <= 1e-12, "{t:?}");
     assert_eq!(&t[15..17], &[1.0, 0.0], "A: 極分解はあるが、自動ではまっすぐ");
-    // 鏡映の段は全部 0（回転として選べない）。もう一方の段は残る
+    // 鏡映の段はすべて 0（回転として選べない）。もう一方の段は残る
     let t = draw("@linear(A B)", "A=⟦0,-1;1,0⟧\nB=⟦0,1;1,0⟧", true).linear_turns();
     assert_eq!(t.len(), 30);
     assert_eq!(&t[..15], &[0.0; 15], "B（鏡映）: {t:?}");

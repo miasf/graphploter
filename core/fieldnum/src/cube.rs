@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(antiderivative(2, &bits("0001"), 0), Err(1));
     }
 
-    /// 積の微分 D(fg) = f·Dg ⊕ g·Df ⊕ Df·Dg（2 変数の 16 × 16 組の全部）。最後の項を落とすと成り立たない
+    /// 積の微分 D(fg) = f·Dg ⊕ g·Df ⊕ Df·Dg（2 変数の 16 × 16 組すべて）。最後の項を落とすと成り立たない
     #[test]
     fn product_rule() {
         let table = |c: usize| -> Vec<bool> { (0..4).map(|k| c >> k & 1 == 1).collect() };

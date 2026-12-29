@@ -292,7 +292,7 @@ fn implicit_local(v: &[f64], at: State, d: f64) -> Option<Local> {
     let (grad, hess) = derivatives3(v, d);
     let steep = length(grad);
     let n = scaled(unit(grad)?, -1.0);
-    // 接平面の軸: 法線からいちばん遠い座標の軸を射影したもの
+    // 接平面の軸: 法線から最も遠い座標の軸を射影したもの
     let axis = (0..3).min_by(|a, b| n[*a].abs().total_cmp(&n[*b].abs()))?;
     let mut x = [0.0; 3];
     x[axis] = 1.0;

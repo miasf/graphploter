@@ -109,7 +109,7 @@ fn used_sliders_and_definitions_are_counted() {
 fn a_gaussian_and_its_width() {
     // e^{-π(x²+y²)/a²} の変換は a² e^{-πa²(u²+v²)}。a = 2 なら真ん中が 4
     let s = waves(&["f(x,y)=e^(-pi (x^(2)+y^(2))/a^(2))"], 8.0).param("a", 2.0).over(0);
-    note(&s, "いちばん強い (0, 0) の 4");
+    note(&s, "最も強い (0, 0) の 4");
     for (u, v) in [(0.25f64, 0.0f64), (0.0, 0.5), (0.25, -0.375)] {
         near(size(&s, u, v, 4.0), 4.0 * (-4.0 * PI * (u * u + v * v)).exp(), 1e-6);
         near(read(image(&s, "phase"), u, v), 0.0, 1e-5);
@@ -123,7 +123,7 @@ fn a_box_is_a_product_of_two_sincs() {
     let sinc = |t: f64| if t == 0.0 { 1.0 } else { (PI * t).sin() / (PI * t) };
     for row in ["abs(x)<=1,abs(y)<=1/2", "A=⦃(x,y)∣((x,y)∈([-1,1]×[-1/2,1/2]))⦄", "⦃(x,y)∣-1<=x∧x<=1∧abs(y)<0.5⦄"] {
         let s = waves(&[row], 4.0).over(0);
-        note(&s, "いちばん強い (0, 0) の 2。");
+        note(&s, "最も強い (0, 0) の 2。");
         for (u, v) in [(0.25, 0.0), (0.0, 0.5), (0.75, 1.5), (-1.25, 0.25)] {
             near(size(&s, u, v, 2.0), (2.0 * sinc(2.0 * u) * sinc(v)).abs(), 2e-3);
         }
@@ -162,7 +162,7 @@ fn a_turn_turns_the_picture() {
 fn a_plane_wave_is_a_pair_of_points() {
     // cos 2π(3x + 4y)/5·... : 周波数 (3/4, 1) に、面積 64 の半分。波長は 1/(5/4) = 0.8
     let s = waves(&["z= cos (2 pi (3x/4+y))"], 4.0).over(0);
-    note(&s, "いちばん強い (0.75, 1) の 32（波長 0.8）");
+    note(&s, "最も強い (0.75, 1) の 32（波長 0.8）");
     near(read(image(&s, "size"), -0.75, -1.0), 0.0, 1e-9);
     assert!(read(image(&s, "size"), 0.75, 0.875) < -200.0);
     assert!(s.notes.iter().all(|n| !n.contains('⚠')), "周期が合う波に、端の跡は無い: {:?}", s.notes);
@@ -417,7 +417,7 @@ fn the_picture_replaces_the_fill_of_a_drawn_figure() {
     // 機能が描く行（凸包）: 戻した図を出す間は塗りの中身を空に、線は残す
     let s = waves(&["{hull}([(-1,-1),(1,-1),(1,1),(-1,1)])"], 4.0).scene(0);
     assert!(s.cells.is_some() && s.fills.iter().all(|l| l.is_empty()) && s.lines.len() > 1);
-    note(&s, "いちばん強い (0, 0) の 4。");
+    note(&s, "最も強い (0, 0) の 4。");
 }
 
 #[test]

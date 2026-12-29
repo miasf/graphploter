@@ -468,7 +468,7 @@ fn dots(rel: &Finite) -> Plot {
     }
     let m = rel.right.len();
     let points: Vec<[f64; 3]> = (0..total).filter(|&k| rel.cells[k] == Tri::In).map(|k| [rel.left[k / m][0], rel.right[k % m][0], 0.0]).collect();
-    let mut kind = format!("有限集合の点 {} 個（全部の点 {total} 個を調べた）", points.len());
+    let mut kind = format!("有限集合の点 {} 個（すべての点 {total} 個を調べた）", points.len());
     if unsure > 0 {
         kind.push_str(&format!("。境目で決められない点 {unsure} 個は描いていない"));
     }

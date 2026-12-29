@@ -2,7 +2,7 @@
 //!
 //! - 並べ方は `diagram.rs` の `covers`・`hasse_places`、置く枠は集合の集合の図（`set_of_sets/draw.rs` の `Place`）と同じ
 //! - 塗る元は番号の集まりで渡す（[`Panel::marks`]）。色だけで分けない: 塗る元は ●、ほかは ○
-//! - 札は、段ごとに、隣の点との間に入るときだけ書く（入らなければ、点をたたくと出る）
+//! - 札は、段ごとに、隣の点との間に入るときだけ書く（入らなければ、点を押すと出る）
 
 use fieldnum::finite_algebra::Finite;
 
@@ -145,4 +145,4 @@ pub(super) fn halves(frame: [f64; 4]) -> [[f64; 4]; 2] {
     [[a, m, c, d], [m, b, c, d]]
 }
 
-pub(super) const HIDDEN: &str = "札の重なる所は、名前を省いています（点をたたくか、拡大すると出ます）";
+pub(super) const HIDDEN: &str = "ラベルが重なる所は、名前を省いています（点を押すか、拡大すると表示します）";

@@ -5,7 +5,7 @@
 //! （`eval.rs` の `Op::Limit`）にして、座標の関数として描く。
 //!
 //! 1 回の計算で $n$ 点を頼まれたら、点ごとに近づく先 $a_i$ を計算し、1 変数の極限（`limit.rs` の `analyze`・数列の極限）が使う
-//! 標本の位置 $a_i \pm h_k$（数列なら添字の表）を **全部の点ぶんまとめて 1 回の `eval_batch`** で計算してから、点ごとに判定だけをする。
+//! 標本の位置 $a_i \pm h_k$（数列なら添字の表）を **すべての点ぶんまとめて 1 回の `eval_batch`** で計算してから、点ごとに判定だけをする。
 //! 判定が表に無い位置を頼んだら、その点だけ直接計算する。
 //!
 //! 極限が有限ならその値、それ以外（$\pm\infty$・振動・左右が違う・判定できない）は NaN（描かない点）。
@@ -436,7 +436,7 @@ impl PointwiseLimit {
             self.target.eval_batch(&picked_refs, &mut targets);
             (targets.iter().map(|a| a.re).collect(), targets.iter().map(|a| self.side_plan(*a)).collect())
         };
-        // 全部の点の標本を 1 回でまとめて計算する（入力は点ごとに座標をくり返し、最後の列が極限の変数）
+        // すべての点の標本を 1 回でまとめて計算する（入力は点ごとに座標をくり返し、最後の列が極限の変数）
         let total: usize = plans.iter().flatten().flatten().map(Vec::len).sum();
         let mut inputs: Vec<Vec<f64>> = vec![Vec::with_capacity(total); coords.len() + 1];
         for (j, plan) in plans.iter().enumerate() {
@@ -465,7 +465,7 @@ impl PointwiseLimit {
             .collect()
     }
 
-    /// 多変数の極限の点（文書 2 の X0）: 点ごとに経路（[`multilimit::paths`] の少ない組）の標本を、全部の点ぶんまとめて 1 回で計算し、
+    /// 多変数の極限の点（文書 2 の X0）: 点ごとに経路（[`multilimit::paths`] の少ない組）の標本を、すべての点ぶんまとめて 1 回で計算し、
     /// 点ごとに経路の判定をする。近づいて見える点はその値、存在しない（違う値・振動・発散）点は極限が無い点
     fn compute_multi(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
         use crate::multilimit::{self, Verdict};
@@ -701,7 +701,7 @@ fn cycle_point(cycle: &[f64]) -> Point {
 /// 入れ子の … の点（文書 19 の EL4）: 座標 `ats[i]` を入れた入れ子の段の値を、数列の極限の判定に渡す。
 /// `stage` があれば（D13）、極限でなくその段で打ち切った値。
 ///
-/// 自分に似た入れ子（B）は、全部の点の段をそろえて前から計算する（[`crate::nest::Nest::advance`]）。まず添字 4,096 まで計算して判定し、
+/// 自分に似た入れ子（B）は、すべての点の段をそろえて前から計算する（[`crate::nest::Nest::advance`]）。まず添字 4,096 まで計算して判定し、
 /// 有限の値が出なかった点だけ、添字 $2^{20}$ まで（判定が見る段だけを覚えて）計算し直す。
 /// 判定が値を出せなくても、段の値がビットまで同じ値のくり返しに入っていれば（f64 の計算は、そこから先も同じくり返し）、
 /// その値で決める（$x = e^{-e}$ の近くは収束が遅く、判定の外挿が丸めの揺れで値を出さないことがある）。

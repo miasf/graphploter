@@ -215,7 +215,7 @@ impl Terms {
         self.exact.iter().filter(|n| **n < last).count()
     }
 
-    /// 倍々の番号の区切りごとの、いちばん遠い項の近さ（番号の対数, 近さ）
+    /// 倍々の番号の区切りごとの、最も遠い項の近さ（番号の対数, 近さ）
     pub fn tails(&self) -> Vec<(f64, f64)> {
         let mut out: Vec<(f64, f64)> = Vec::new();
         for t in &self.list {

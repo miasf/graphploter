@@ -569,7 +569,7 @@ fn complex_asinh_is_accurate_on_the_negative_side() {
 }
 
 /// #376 の 3: 端が式の動く山の曲面 $z = \int_0^x e^{-(t-y)^2}dt = \frac{\sqrt\pi}{2}(\operatorname{erf}(x-y) + \operatorname{erf}y)$ は、
-/// 既定の範囲 ±10 の全部の点で値がある（前は角で値なし）。山の中心が決まった曲面は、もっと遠くても値がある
+/// 既定の範囲 ±10 のすべての点で値がある（前は角で値なし）。山の中心が決まった曲面は、もっと遠くても値がある
 #[test]
 fn gaussian_surfaces_have_values_everywhere() {
     let half = 0.5 * std::f64::consts::PI.sqrt();

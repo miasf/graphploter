@@ -1,4 +1,4 @@
-//! 平面の点の図形（文書 25 の FV12）: 凸包 `hull(P)`・三角形分割 `delaunay(P)`・いちばん近い点の領分 `voronoi(P)`。
+//! 平面の点の図形（文書 25 の FV12）: 凸包 `hull(P)`・三角形分割 `delaunay(P)`・最も近い点の領分 `voronoi(P)`。
 //!
 //! - P は、点の並びの名前・その場に書いた並び・有限集合・乱数の組 (X, Y)。計算の芯は `core/fieldnum/src/plane.rs`
 //! - `hull(P)` は集合としても使える（`area(hull(P))`・`(1,1)∈hull(P)`・`A=hull(P)`）。集合の位置では、解析器が
@@ -202,7 +202,7 @@ fn hull_scene(row: &Row, arg: &Arg) -> Result<Scene, String> {
         [a, b] => {
             scene.kind = "凸包（線分）".into();
             scene.line(Layer::new(Role::Main, &[row.place(a), row.place(b)]).named("凸包"));
-            scene.note(format!("{n}。全部が一直線に並ぶので、凸包は線分（長さ {}、面積 0）です", shown(distance(*a, *b), 6)));
+            scene.note(format!("{n}。すべての点が一直線に並ぶので、凸包は線分（長さ {}、面積 0）です", shown(distance(*a, *b), 6)));
         }
         _ => {
             scene.kind = format!("凸包（頂点 {} 個）", count(p.len()));
@@ -277,7 +277,7 @@ pub(super) fn delaunay(row: &Row) -> Result<Shaped, String> {
             0 => "点が 1 つも無いので、何も描きません".into(),
             1 => format!("{n}。三角形を作るには、一直線に並ばない 3 点が要ります"),
             2 => format!("{n}。2 点を結ぶ辺だけです"),
-            _ => format!("{n}。全部が一直線に並ぶので三角形は無く、隣どうしを結びます"),
+            _ => format!("{n}。すべての点が一直線に並ぶので三角形は無く、隣どうしを結びます"),
         });
     } else {
         // 点をつかんで動かしても、たたいた三角形の番号がなるべく変わらない並び
@@ -313,11 +313,11 @@ pub(super) fn delaunay(row: &Row) -> Result<Shaped, String> {
         if let Some(v) = picked {
             let mut arc = Vec::new();
             circle(row, round(v), &mut arc);
-            scene.line(Layer::new(Role::Result, &arc).named("たたいた三角形の外接円"));
+            scene.line(Layer::new(Role::Result, &arc).named("選んだ三角形の外接円"));
             scene.fill(Layer::new(Role::Result, &corners(v).map(|q| row.place(&q))));
-            scene.note(format!("たたいた三角形の外接円: 中心 {}、半径 {}（中にほかの点はありません）", at_text(round(v).0), shown(round(v).1, 4)));
+            scene.note(format!("選んだ三角形の外接円: 中心 {}、半径 {}（中にほかの点はありません）", at_text(round(v).0), shown(round(v).1, 4)));
         } else {
-            scene.note("三角形をたたくと、その外接円を描きます");
+            scene.note("三角形を押すと、その外接円を描きます");
         }
     }
     // 最小全域木を重ねるときは、三角形の辺を細くうすく
@@ -327,13 +327,13 @@ pub(super) fn delaunay(row: &Row) -> Result<Shaped, String> {
         let tree = spanning_tree(p, &edges);
         let long: f64 = tree.iter().map(|[a, b]| distance(p[*a as usize], p[*b as usize])).sum();
         scene.line(Layer::new(Role::Result, &segments(row, p, &tree)).named("最小全域木"));
-        scene.note(format!("最小全域木（全部の点をつなぐ、合計がいちばん短い辺の組）の長さ {}", shown(long, 6)));
+        scene.note(format!("最小全域木（すべての点をつなぐ、長さの合計が最小の木）の長さ {}", shown(long, 6)));
     }
     Ok(Shaped::Scene(scene))
 }
 
 // ---------------------------------------------------------------------------
-// いちばん近い点の領分
+// 最も近い点の領分
 // ---------------------------------------------------------------------------
 
 /// 囲まれた領分の面積（枠に触れていれば、枠を広げて切り直す）。いつまでも触れれば `None`
@@ -363,11 +363,11 @@ fn colors(order: &[u32], near: &[Vec<u32>]) -> Vec<u32> {
     out
 }
 
-/// `voronoi(P)`: 平面を、いちばん近い点ごとに分ける
+/// `voronoi(P)`: 平面を、最も近い点ごとに分ける
 pub(super) fn voronoi(row: &Row) -> Result<Shaped, String> {
     let arg = argument(row, "voronoi")?;
     if !row.draw {
-        return Ok(Shaped::Scene(Scene::new("いちばん近い点の領分（ボロノイ図）")));
+        return Ok(Shaped::Scene(Scene::new("最も近い点による平面の分割（ボロノイ図）")));
     }
     let (s, mut scene) = start(row, &arg, "voronoi")?;
     let p = &s.points;
@@ -414,11 +414,11 @@ pub(super) fn voronoi(row: &Row) -> Result<Shaped, String> {
         scene.fill(layer);
     }
     scene.line(Layer::new(Role::Main, &borders).named("境目"));
-    scene.kind = format!("いちばん近い点の領分（ボロノイ図。{} 個）", count(order.len()));
+    scene.kind = format!("最も近い点による平面の分割（ボロノイ図。{} 個）", count(order.len()));
     let open = outer.iter().filter(|o| **o).count();
     scene.note(match d.distinct() {
         0 => "点が 1 つも無いので、何も描きません".into(),
-        1 => format!("{n}。平面の全部が、この点の領分です"),
+        1 => format!("{n}。平面の全体が、この点に最も近い範囲です"),
         _ if d.is_flat() => format!("{n}。一直線に並ぶので、境目は平行な直線です（領分はどれも限りなく広がる）"),
         _ => format!("{n}。囲まれた領分 {} 個、限りなく広がる領分 {} 個", count(order.len() - open), count(open)),
     });
@@ -586,7 +586,7 @@ pub(crate) fn hull_set(name: &str) -> Option<SetE> {
     Some(SetE::Builder { point: Expr::Tuple(vec![var("x"), var("y")]), cond: Box::new(cond) })
 }
 
-/// いちばん小さい値（半分ずつに分けて、式を深くしない）
+/// 最小値（半分ずつに分けて、式を深くしない）
 fn least(v: &[Expr]) -> Expr {
     match v {
         [] => num(0.0),

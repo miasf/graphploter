@@ -485,6 +485,6 @@ fn weights(row: &Row, x: &mut Expander, args: &[Expr]) -> Result<Scene, String> 
         s.line(Layer::new(Role::Result, &bars).named(if along { "f × g の跳び" } else { "" }));
     }
 
-    s.note(if along { "横は x。塗りは f g′、棒は f × g の跳びの大きさ" } else { "横に g(x)、縦に f(x) を取った絵（塗った面積が値。g が減る所と f < 0 の所は引く）" });
+    s.note(if along { "横は x。塗りは f g′、棒は f × g の跳びの大きさ" } else { "横に g(x)、縦に f(x) を取った図（塗った面積が値。g が減る所と f < 0 の所は引く）" });
     Ok(s)
 }

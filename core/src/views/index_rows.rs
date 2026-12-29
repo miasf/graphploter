@@ -922,7 +922,7 @@ pub(super) fn tensor(r: &Row) -> Option<Result<Numbered, String>> {
             let mut k: Vec<i64> = shape.iter().rev().map(|n| { let i = rest % n; rest /= n; i as i64 + 1 }).collect();
             k.reverse();
             if !fits(&mut x, &w, &p, &k)? {
-                return Err(format!("{} に値がありません（番号の範囲が、全部の組ではありません）", numbered(&w, &k)));
+                return Err(format!("{} に値がありません（番号の範囲が、すべての組ではありません）", numbered(&w, &k)));
             }
             match at(&mut x, &g, k.clone())? {
                 Val::S(e) if !matches!(e, Expr::Tuple(_) | Expr::Matrix { .. }) => cells.push(e),
@@ -1165,7 +1165,7 @@ pub fn row(r: &Row) -> Result<Shaped, String> {
             }
             s.note(format!("表の行は {}（上から下）、列は {}（左から右）", crate::expand::pretty_name(&w.letters[i]), crate::expand::pretty_name(&w.letters[j])));
             if cut || more {
-                s.note(format!("表は {} 行 {} 列までです（範囲の全部ではありません）", rows, cols));
+                s.note(format!("表は {} 行 {} 列までです（範囲のすべてではありません）", rows, cols));
             }
         }
         _ => say_first(&mut s, &texts, first.len(), false),

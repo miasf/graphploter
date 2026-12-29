@@ -120,7 +120,7 @@ pub(super) fn row(row: &Row, text: &str) -> Result<Option<Scene>, String> {
     let moved = (0..n).find_map(|g| space.sets.iter().map(|u| (g, *u, space.members(*u).fold(0u64, |c, k| c | 1 << t[g][k]))).find(|x| !space.has(x.2)));
     match moved {
         Some((g, u, v)) => scene.note(format!("平行移動 x ↦ {} で、開集合 {} が {} に移り、開集合でなくなる", m.text(&names[g], "x", None).replace('*', "·"), space.tell(u), space.tell(v))),
-        None => scene.note("平行移動は、どれも開集合を開集合に移す（群の全部の点で、近くの様子が同じ）"),
+        None => scene.note("平行移動は、どれも開集合を開集合に移す（群のすべての点で、近くの様子が同じ）"),
     }
     Ok(Some(scene))
 }

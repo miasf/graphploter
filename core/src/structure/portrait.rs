@@ -195,7 +195,7 @@ fn graph(row: &Row, s: &mut Scene, members: &Members, f: &str, unit: Option<&str
             s.line(Layer { range: Some((lo, hi)), ..Layer::new(Role::Main, &line).colored(colors, Palette::Value) });
         }
         s.labels.extend(labels.into_iter().map(|(p, text)| Label { at: row.place(&[p[0], p[1], 0.0]), text, role: Role::Aux }));
-        s.note(format!("絵は z = x {sign} y の等高線（字は z の値。x が左の元、y が右の元）"));
+        s.note(format!("図は z = x {sign} y の等高線（字は z の値。x が左の元、y が右の元）"));
     } else {
         let mut fill: Vec<P3> = Vec::new();
         let mut colors = Vec::new();
@@ -217,7 +217,7 @@ fn graph(row: &Row, s: &mut Scene, members: &Members, f: &str, unit: Option<&str
         let (a, b) = (x0.max(y0), x1.min(y1));
         let q = [[a, a, z0], [b, b, z0], [b, b, z1], [a, a, z1]].map(|p| row.place(&p));
         s.fill(Layer::new(Role::Faint, &[q[0], q[1], q[2], q[0], q[2], q[3]]));
-        s.note(format!("絵は z = x {sign} y の曲面（x が左の元、y が右の元）と、対称面 y = x"));
+        s.note(format!("図は z = x {sign} y の曲面（x が左の元、y が右の元）と、対称面 y = x"));
     }
     // 曲線 (x(t), y(t)) を、3D では曲面の上に
     let curve = |points: &[[f64; 2]]| -> Vec<P3> {

@@ -228,12 +228,12 @@ impl<'a> Calc<'a> {
             return Err(format!("割る多項式は、{} の 1 次以上の式にしてください", ring.letter));
         }
         if crate::belongs::is_exact_zero(&lead, row.params) {
-            return Err("割る多項式の、いちばん高い次数の係数が 0 です".into());
+            return Err("割る多項式の最高次の係数が 0 です".into());
         }
         // 割り算ができる: 体の係数か、先頭の係数が ±1
         let unit = [1.0, -1.0].iter().any(|u| crate::belongs::is_exact_zero(&diff::sub(lead.clone(), Expr::Num(*u)), row.params));
         if ring.base == 'ℤ' && !unit {
-            return Err("ℤ[X] の剰余は、割る多項式のいちばん高い次数の係数が 1 か −1 のときだけ計算できます".into());
+            return Err("ℤ[X] の剰余は、割る多項式の最高次の係数が 1 か −1 のときだけ計算できます".into());
         }
         c.modulus = m;
         Ok(c)

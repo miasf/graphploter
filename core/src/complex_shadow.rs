@@ -1,4 +1,4 @@
-//! 複素数の関係式 $R(Z)$（$Z=p+iq\in\mathbb C^n$）の、実の切り口・実部の影・虚部の影・決めた点の上の解。4 つを別のものとして返す。
+//! 複素数の関係式 $R(Z)$（$Z=p+iq\in\mathbb C^n$）の、実の切り口・実部への射影・虚部への射影・決めた点の上の解。4 つを別のものとして返す。
 //!
 //! 画面が `view_ask('complexshadow', …)` で頼む口（[`answer`]）だけがあり、行の絵は変えない。引数は「仕事;文字;値;関係式」（後ろは省ける）:
 //!
@@ -165,7 +165,7 @@ pub(crate) fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             }
             Ok(Answer { head: head(format!("\"formula\":{},\"exact\":{}", shadow.is_ok(), !rel.rounded)), data })
         }
-        _ => Err("内部エラー: 複素数の影の頼みの形が合っていません".into()),
+        _ => Err("内部エラー: 複素数の解の射影の指定が合っていません".into()),
     }
 }
 
@@ -489,7 +489,7 @@ fn band(s: &Sys, n: usize) -> Option<(Vec<K>, (K, bool), (K, bool))> {
 
 fn shadow_json(rel: &Relation, real: bool) -> String {
     let n = rel.n();
-    let what = if real { "実部の影" } else { "虚部の影" };
+    let what = if real { "実部への射影" } else { "虚部への射影" };
     let exact = !rel.rounded;
     let parts = match rel.shadow(real) {
         Ok(p) => p,
@@ -574,7 +574,7 @@ fn finite(rel: &Relation, real: bool) -> Option<String> {
             all.extend(p.at.iter().zip(&p.exact).map(|(a, e)| (a[own.clone()].to_vec(), e.as_ref().map(|e| e[own.clone()].to_vec()))));
         }
     }
-    let what = if real { "実部の影" } else { "虚部の影" };
+    let what = if real { "実部への射影" } else { "虚部への射影" };
     let exact = !c.rounded.get();
     if all.is_empty() {
         return Some(format!("{{\"state\":\"empty\",\"exact\":{exact},\"words\":\"{what}は空です{}\"}}", rough(exact)));

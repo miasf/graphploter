@@ -428,7 +428,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
     ("permutation", permutation::shape),
-    // 有限の位相 (X,T)・連続な写像・位相の全部（文書 42 の ST6）。(X,T) は開区間とも読めるので、写像の宣言より先に見る（空間の行の無い f:(0,1)→(0,1) は、すぐ帰る）
+    // 有限の位相 (X,T)・連続な写像・すべての位相（文書 42 の ST6）。(X,T) は開区間とも読めるので、写像の宣言より先に見る（空間の行の無い f:(0,1)→(0,1) は、すぐ帰る）
     ("finite_topology", finite_topology::shape),
     // 写像の宣言 f:X→Y と合成 g∘f（文書 42 の ST3）。代数の準同型の行は、もう `algebra::rewrite` が番号に替えている
     ("mappings", mappings::row),
@@ -623,11 +623,11 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("pivotsolve", decompose::values::pivotsolve),
     // 列を積んだベクトル（文書 37 の LN1）
     ("vec", matrix_language::vec),
-    // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
+    // 確率の行列の定常分布・吸収確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
     ("absorbtime", chain::values::absorb_time),
-    // 見えない状態の列: 前向きの和・観測の全部で分かる確率・一番起きやすい道
+    // 見えない状態の列: 前向きの和・すべての観測を使った確率・一番起きやすい道
     ("forward", chain::hidden::forward),
     ("posterior", chain::hidden::posterior),
     ("viterbi", chain::hidden::viterbi),
@@ -936,7 +936,7 @@ impl Row<'_> {
         Ok(p)
     }
 
-    /// 数とスライダーだけの式の文の値（組なら成分ごと）。`what` は誤りの文の頭（「歩みの初めの点」）
+    /// 数とスライダーだけの式の文の値（組なら成分ごと）。`what` は誤りの文の頭（「反復の初期点」）
     pub fn numbers(&self, text: &str, what: &str) -> Result<Vec<f64>, String> {
         self.exprs(text)?
             .iter()

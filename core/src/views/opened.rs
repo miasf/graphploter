@@ -4,8 +4,8 @@
 //! | ⚙ の鍵 | 中身 |
 //! |---|---|
 //! | `opensum` | 入り切り（切ってあれば何も見ない） |
-//! | `opcell` | 見る成分。行 $i$・列 $j$ を 0 から数えた $i\cdot n+j$（図の成分・終点をたたくと入る） |
-//! | `opk` | 止める $k$（0 から数えた番号。図の棒・中間の点をたたくと入る）。無ければ全部を足す |
+//! | `opcell` | 見る成分。行 $i$・列 $j$ を 0 から数えた $i\cdot n+j$（図の成分・終点を押すと入る） |
+//! | `opk` | 止める $k$（0 から数えた番号。図の棒・中間の点を押すと入る）。無ければ全部を足す |
 //! | `opview` | `table`（表 2 枚を掛け算の形に並べる）・`paths`（始点 → 中間の点 → 終点の道）。無ければ、左が 1 行の表なら道、ほかは表 |
 //! | `opway` | 足し方と掛け方（[`Way`]）。無ければ、式に書いたまま |
 //! | `opn` | 終わりの無い和の、見せる項の数 |
@@ -986,7 +986,7 @@ fn notes(scene: &mut Scene, s: &Shown, o: &Opened, at: &[(String, f64)]) {
     };
     scene.note(match (&s.answers, s.held) {
         (Some(v), Some(k)) if count > 1 => format!("{} = {} だけの 1 枚: {}", s.letter, s.terms[k].k, each(v)),
-        (Some(v), None) if count > 1 => format!("答えの全部: {}", each(v)),
+        (Some(v), None) if count > 1 => format!("すべての答え: {}", each(v)),
         (None, _) if count > 1 => format!("見ている成分の項 {} 個だけを計算しました（答えの成分は {} × {} 個）", s.terms.len(), s.rows, s.cols),
         (_, Some(k)) => format!("{} = {} の項は {}", s.letter, s.terms[k].k, s.term_text(&s.terms[k])),
         _ if !o.entire => "この行の値は、この和を使った式の値です（図は和の項だけ）".into(),
@@ -1006,8 +1006,8 @@ fn notes(scene: &mut Scene, s: &Shown, o: &Opened, at: &[(String, f64)]) {
     let held = if at.is_empty() { String::new() } else { format!("{} での項です（⚙ で変えられます）。", at.iter().map(|(n, v)| format!("{} = {}", crate::expand::pretty_name(n), crate::equation::format_number(*v))).collect::<Vec<_>>().join("、")) };
     scene.note(match (warn, edge) {
         (Some(w), _) => w.to_string(),
-        (None, "") => format!("{held}棒をたたくと、その {} で止めます", s.letter),
-        (None, e) => format!("{held}{e}。棒をたたくと、その {} で止めます", s.letter),
+        (None, "") => format!("{held}棒を押すと、その {} で止めます", s.letter),
+        (None, e) => format!("{held}{e}。棒を押すと、その {} で止めます", s.letter),
     });
 }
 

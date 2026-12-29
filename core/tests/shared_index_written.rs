@@ -207,7 +207,7 @@ fn components_of_a_shared_tensor() {
     }
 }
 
-/// 有理数の全部を動く a, b の a + b√m と、行列（√m を掛ける写像）のトレース・行列式
+/// 有理数全体を動く a, b の a + b√m と、行列（√m を掛ける写像）のトレース・行列式
 #[test]
 fn traces_with_letters() {
     let k = "K=ℚ( sqrt(5))";

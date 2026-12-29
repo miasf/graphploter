@@ -267,7 +267,7 @@ pub(crate) fn of(rels: &[Relation], params: &Params, space: &Space) -> Result<Op
             Some((k, next.concat(), near))
         });
         let Some((k, next, near)) = done else {
-            return Err("この等式の連立の影は、まだ描けません（重ねる文字を消せませんでした。断面にしてください）".into());
+            return Err("この等式の連立の射影は、まだ描けません（重ねる文字を消せませんでした。断面にしてください）".into());
         };
         if near {
             rough.push(crate::expand::screen_name(&left[k].0).to_string());
@@ -365,7 +365,7 @@ pub(crate) fn exact(rels: &[Relation], params: &Params, space: &Space) -> Option
         crate::expand::add_note("境目の点・線だけの違いは、描き分けていません");
     }
     if s.rounded {
-        crate::expand::add_note("係数を小数に丸めた式の影");
+        crate::expand::add_note("係数を小数に丸めた式の射影");
     }
     Some(Shadow { parts: s.parts, space: unturned(space) })
 }

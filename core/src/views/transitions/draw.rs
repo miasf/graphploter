@@ -112,10 +112,10 @@ pub fn scene(row: &Row, m: &Model) -> Scene {
     let head = format!("状態は {} の順に書く", tuple(&m.states));
     if n > 1 {
         out.note(match order {
-            Order::Together => format!("{head}。全部を同時に替える"),
+            Order::Together => format!("{head}。すべてを同時に替える"),
             Order::First => format!("{head}。{} の順に 1 つずつ替える（後の文字は、替えた後の値で計算する）", m.states.join("→")),
             Order::Last => format!("{head}。{} の順に 1 つずつ替える（後の文字は、替えた後の値で計算する）", m.states.iter().rev().cloned().collect::<Vec<_>>().join("→")),
-            Order::Single => format!("{head}。どれか 1 つの文字だけを替える（どれを替えるかで、行き先が分かれる）"),
+            Order::Single => format!("{head}。どれか 1 つの文字だけを替える（どれを替えるかで、次の状態が分かれる）"),
         });
     }
     if branches {
@@ -148,17 +148,17 @@ fn single_way(row: &Row, m: &Model, to: &[u32], out: &mut Scene) {
         out.note(format!("周期: {}", listed(&laps, "本")));
     }
     out.note(match f.clash {
-        Some((a, b)) => format!("可逆でない: {} と {} が、どちらも {} へ行く（行き先になる状態は {} 個）", bits(n, a as usize), bits(n, b as usize), bits(n, to[a as usize] as usize), f.image),
+        Some((a, b)) => format!("可逆でない: {} と {} が、どちらも {} へ行く（像に入る状態は {} 個）", bits(n, a as usize), bits(n, b as usize), bits(n, to[a as usize] as usize), f.image),
         None => match f.returns() {
             Some(1) => "可逆（1 対 1）。どの状態も動かない".into(),
-            Some(r) => format!("可逆（1 対 1）。{r} 回で全部の状態が元に戻る"),
+            Some(r) => format!("可逆（1 対 1）。{r} 回ですべての状態が元に戻る"),
             None => "可逆（1 対 1）".into(),
         },
     });
     let far = f.longest();
     if far > 0 {
         let s = f.steps.iter().position(|d| *d == far).unwrap_or(0);
-        out.note(format!("○ の状態は、出たら二度と戻らない。いちばん遠い {} からは {far} 歩で周期に入る", bits(n, s)));
+        out.note(format!("○ の状態は、出たら二度と戻らない。最も遠い {} からは {far} 歩で周期に入る", bits(n, s)));
     }
     // ▶ を始める状態: ⚙（点を押した所）・行の初めの値・いちばん長く見られる所
     let own = row.settings.text("from").and_then(|v| v.trim().parse::<usize>().ok()).filter(|s| *s < to.len());
@@ -176,7 +176,7 @@ fn single_way(row: &Row, m: &Model, to: &[u32], out: &mut Scene) {
     }
     let shown: Vec<bool> = (0..to.len()).map(|s| to.len() <= WHOLE || f.steps[s] == 0 && f.cycles.iter().map(Vec::len).sum::<usize>() <= WHOLE || path.contains(&s)).collect();
     if to.len() > WHOLE {
-        out.note(format!("状態が {} 個あるので、周期の上の状態と、▶ の道だけを描いています（数と周期は全部を調べた）", to.len()));
+        out.note(format!("状態が {} 個あるので、周期の上の状態と、▶ の道だけを描いています（個数と周期はすべての状態で調べた）", to.len()));
     }
     let round = match row.settings.text("layout") {
         Some("rings") => true,
@@ -443,7 +443,7 @@ fn free_side(flat: bool, at: P3, middle: P3, taken: &[P3]) -> P3 {
     sides.min_by(|a, b| score(a).total_cmp(&score(b))).unwrap_or([-1.0, 0.0, 0.0])
 }
 
-/// 状態の点と名前。`look` は（周期の上か, 色の番号）。どの層も状態の全部の点を持ち（ほかの層の点は値なし）、押した点の番号が状態の番号になる
+/// 状態の点と名前。`look` は（周期の上か, 色の番号）。どの層も状態のすべての点を持ち（ほかの層の点は値なし）、押した点の番号が状態の番号になる
 fn dots(out: &mut Scene, n: usize, at: &[P3], shown: &[bool], look: &dyn Fn(usize) -> (bool, u8), tags: Vec<String>, pick: bool) {
     let mut kinds: Vec<(bool, u8)> = (0..at.len()).filter(|&s| shown[s]).map(look).collect();
     kinds.sort_unstable();

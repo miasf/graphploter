@@ -61,7 +61,7 @@ check('前に出た式', kindGhosts('ベクトル場 · 36 本の矢印 · 144 �
 check('前に出た式（ms なし）', kindGhosts('ベクトル場 · 36 本の矢印', true)![1], `ベクトル場 · 36 本の矢印 · ${LONGEST_KIND_TEXTS[1]}`)
 
 // 真偽の行（文書 31 の LF8）: 本当の説明のどれよりも短くない。スライダーを使わない行・ほかの行には置かない
-for (const t of ['成り立つ（真）（a = 1 のとき） · 8 ms', '成り立たない（偽）（a = 0 のとき）。反例: ε = 1 · 8 ms', '真か偽か、この方法では決められません（a = 0.5 のとき） · 8 ms', '調べた 16 個の値では成り立つ（全部で成り立つかは決められません） · 8 ms']) {
+for (const t of ['成り立つ（真）（a = 1 のとき） · 8 ms', '成り立たない（偽）（a = 0 のとき）。反例: ε = 1 · 8 ms', '真か偽か、この方法では決められません（a = 0.5 のとき） · 8 ms', '調べた 16 個の値では成り立つ（すべてで成り立つかは決められません） · 8 ms']) {
   const ghost = truthGhosts(t, ['a'])
   check(`真偽の行の写し: ${t}`, [ghost?.length, ghost?.[0].endsWith(' · 8 ms'), width(ghost?.[0] ?? '') >= width(t) || t.startsWith('調べた')], [1, true, true])
   check(`スライダーを使わない: ${t}`, truthGhosts(t, []), undefined)
@@ -100,7 +100,7 @@ check('初めの説明', conditionGhosts(1, MANY, []), undefined)
 check('短くなった説明', conditionGhosts(1, ONE, []), [MANY])
 check('ほかの行', conditionGhosts(2, ONE, []), undefined)
 check('スライダーを使う行', conditionGhosts(3, ONE, ['a'])?.length, 1)
-check('グラフの行', conditionGhosts(5, '1 つに決まりません（候補の枝を全部） · 2 ms', ['a']), undefined)
+check('グラフの行', conditionGhosts(5, '1 つに決まりません（候補の枝をすべて表示） · 2 ms', ['a']), undefined)
 check('使うだけの行', conditionGhosts(4, '1 つに決まりません（k(4) の候補 2 個） · 8 ms', ['a']), undefined)
 
 // 鎖の行（文書 39）: ひねる回数 k で「付いています ⇄ 付きません」が替わっても、同じ写し
@@ -130,7 +130,7 @@ check('使うだけの行', conditionGhosts(4, '1 つに決まりません（k(4
   check('ふつうの値の行', edgeValueGhosts(902, 'A', '数の値 · 1 ms', ['c']), undefined)
   // 輪の内の縁がつぶれたとき（a = 0）と、同じ長さ
   const note = (a: string, v: string, gone = '') => `縁の片ごとの寄与: r = 2 → 2πi、r = ${a} → ${v}${gone}（合計 ${gone ? '2πi' : '0'}）。逆向きに 2 度通る辺 1 組は、打ち消し合います`
-  check('つぶれた縁の断り書き', edgeNoteGhost(note('7/5', '−2πi')), edgeNoteGhost(note('0', '0', '（1 点につぶれた縁）')))
+  check('つぶれた縁の断り書き', edgeNoteGhost(note('7/5', '−2πi')), edgeNoteGhost(note('0', '0', '（1 点に縮んだ縁）')))
   check('半径の √ の有る無し', edgeNoteGhost('縁の片ごとの寄与: r = 1 → π（合計 π）'), edgeNoteGhost('縁の片ごとの寄与: r = 20√39/117 → 20√39π/117（合計 20√39π/117）'))
 }
 

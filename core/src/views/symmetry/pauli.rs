@@ -111,10 +111,10 @@ pub(super) fn answer(text: &str, factor: Option<&str>, params: &Params) -> Resul
     };
     out.notes.push("X = (0 1; 1 0)、Y = (0 −i; i 0)、Z = (1 0; 0 −1)、I は単位行列".into());
     out.notes.push(format!("{} 個のうち、係数が 0 でないのは {} 個。係数は 1/{rows} · tr(P*A) の 1 通りに決まる", c.len(), found.len()));
-    // 係数が全部実数 ⇔ エルミート（P* = P で、P は 1 次独立）
+    // 係数がすべて実数 ⇔ エルミート（P* = P で、P は 1 次独立）
     let imaginary = c.iter().any(|c| has_i(c) && !re_im(c).is_some_and(|(_, b)| vanish::vanishes(&b)));
     let unsure = c.iter().any(|c| has_i(c) && re_im(c).is_none());
-    out.notes.push(if unsure { "係数が全部実数かは、文字の値で変わります".into() } else if imaginary { "実数でない係数があるので、A はエルミートでない（A* ≠ A）".into() } else { "係数が全部実数なので、A はエルミート（A* = A）".to_string() });
+    out.notes.push(if unsure { "係数がすべて実数かは、文字の値で変わります".into() } else if imaginary { "実数でない係数があるので、A はエルミートでない（A* ≠ A）".into() } else { "係数がすべて実数なので、A はエルミート（A* = A）".to_string() });
     match n {
         1 if !imaginary => {
             let v: Option<Vec<f64>> = c[1..].iter().map(|c| now(c, params)).collect();

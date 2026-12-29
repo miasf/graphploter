@@ -420,7 +420,7 @@ const HOLE: &str = "$M=1 ; ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r)))
 fn lists_of_components() {
     has(&format!("{POLAR} ; {{Gamma}}_(ij)^(k)"), &["8 個の成分", "Γ^r_{θθ} = −r", "Γ^θ_{rθ} = 1/r", "Γ^θ_{θr} = 1/r", "ほかの成分は 0"]);
     has(&format!("{POLAR} ; g^(ij)"), &["4 個の成分", "g^{θθ} = 1/r²"]);
-    has(&format!("{POLAR} ; R^(i)_(jkl)"), &["16 個の成分が、全部 0"]);
+    has(&format!("{POLAR} ; R^(i)_(jkl)"), &["16 個の成分が、すべて 0"]);
     has(&format!("{POLAR} ; V(r, theta )=(r, theta ) ; @bdiff(i) V^(j)"), &["∇_rV^r = 1", "∇_rV^θ = θ/r"]);
     has(&format!("{HALF} ; R_(ij)"), &["R_{xx} = −1/y²", "R_{yy} = −1/y²"]);
     // 右下の式は、番号 2 つなら行列

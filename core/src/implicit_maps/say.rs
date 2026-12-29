@@ -279,7 +279,7 @@ pub(super) fn branches(a: &Answer) -> Shown {
     Shown {
         name: a.map.name.clone(),
         // 1 行に（グラフの行と替わっても、高さが変わらないように）
-        kind: "1 つに決まりません（候補の枝を全部）".into(),
+        kind: "1 つに決まりません（候補の枝をすべて表示）".into(),
         notes: Vec::new(),
         uses: a.shown.uses.clone(),
         extra: Vec::new(),

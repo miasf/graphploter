@@ -409,7 +409,7 @@ fn dimension(j: &Judge, zero: Option<&Vec<String>>) -> Option<(usize, String)> {
         // a⊙2 の指数が a の 1 次式なら、正の数の全部を 1 回ずつ
         let p = j.power(&ops.scaled("a", &["2".into()])?[0])?;
         let one = p.len() == 1 && p.iter().all(|(b, k)| b.0 && k.0.len() <= 2 && k.0.keys().all(|m| m.is_empty() || *m == vec![(j.index("a"), 1)]) && k.0.keys().any(|m| !m.is_empty()));
-        return one.then(|| (1, "基底は 2（1 でない元なら何でもよい）。a⊙2 は正の数の全部を 1 回ずつ動く".into()));
+        return one.then(|| (1, "基底は 2（1 でない元なら何でもよい）。a⊙2 はすべての正の数を 1 回ずつとる".into()));
     }
     let zero: Vec<f64> = zero?.iter().map(|t| t.parse().ok()).collect::<Option<_>>()?;
     let names: Vec<String> = ["a", "b"].iter().map(|s| s.to_string()).chain(["z"].iter().flat_map(|_| letters('z', ops.size))).take(ops.size.max(1)).collect();

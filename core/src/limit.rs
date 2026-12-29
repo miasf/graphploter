@@ -546,7 +546,7 @@ fn sequence_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
 }
 
 /// 片側の極限（[`side_judged`]）が調べる 2 つの標本の位置の列（近づく先 `point`、向き `dir`）。
-/// 点ごとの極限（[`crate::pointwise`]。文書 2 の X7）が、全部の点の標本を先にまとめて計算するのにも使う
+/// 点ごとの極限（[`crate::pointwise`]。文書 2 の X7）が、すべての点の標本を先にまとめて計算するのにも使う
 ///
 /// 行き先が ∞ なら、2 列目の倍率は √2（の f64）: 181/128 では $k \ge 7$ で両方の列が整数になり、$\sin\pi x$ が 0・$x - \lfloor x\rfloor$ が 0 に見えた
 pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
@@ -968,7 +968,7 @@ pub(crate) fn accumulated(
 pub(crate) const POINTWISE_LAST: usize = 1 << 20;
 
 /// 数列の極限（[`sequence_through`]）が調べる添字の 4 つの列: 倍々の添字、その 3/4 倍の添字、最後の続く 24 個、その 1/4 の所の続く 24 個。
-/// 点ごとの極限（[`crate::pointwise`]）が、全部の点の標本を先にまとめて計算するのにも使う
+/// 点ごとの極限（[`crate::pointwise`]）が、すべての点の標本を先にまとめて計算するのにも使う
 pub(crate) fn sequence_inputs(start: f64, last: usize) -> [Vec<f64>; 4] {
     const BLOCK: usize = 24;
     let offset = start - 1.0;

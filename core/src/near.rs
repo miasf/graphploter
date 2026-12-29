@@ -96,7 +96,7 @@ impl Inside<'_> {
         Some(c)
     }
 
-    /// 中心からの大きさ（26 の向きのうち、いちばん遠い端まで）。限りが無ければ None
+    /// 中心からの大きさ（26 の向きのうち、最も遠い端まで）。限りが無ければ None
     fn half(&self, c: P, limit: f64) -> Option<f64> {
         let mut most = 0.0f64;
         for k in 0..27usize {

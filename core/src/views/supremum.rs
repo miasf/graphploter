@@ -198,7 +198,7 @@ fn scene(row: &Row, ask: &Ask) -> Result<Scene, String> {
     }
     match &shape {
         None => s.note("S の形は、線や点では描けません（要素の例だけを見せています）"),
-        Some((_, true)) => s.note("薄い線は、S の要素が詰まっている所（線の上の数が全部 S に入るわけではない）"),
+        Some((_, true)) => s.note("薄い線は、S の要素が詰まっている所（線の上の数がすべて S に入るわけではない）"),
         _ => {}
     }
     Ok(s)
@@ -245,7 +245,7 @@ fn bounded(board: &Board, s: &mut Scene, found: &Reader, w: &Words, e: &Extent, 
     let edge = outside(b, side);
     let over = if claimed && !near(b, sup) { found.example(b, sup, e.attained == Tri::In) } else { None };
     let all = if over.is_some() { Some(false) } else { found.none_beyond(edge) };
-    let how = if found.finite() { "全部の要素を比べた" } else { "証明できた" };
+    let how = if found.finite() { "すべての要素を比べた" } else { "証明できた" };
     let limit = if side > 0.0 { "以下" } else { "以上" };
     match (&over, all) {
         (Some(x), _) => {

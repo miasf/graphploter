@@ -2,7 +2,7 @@
 //!
 //! - 乗数はスライダーでも決めた数でもない文字（$\lambda$・$\mu$）。スライダーなら、行は今までどおり $\nabla f=\lambda\nabla g$ の連立方程式
 //! - $\nabla f-\lambda\nabla g=0$ の形・条件 2 つの $\nabla f=\lambda\nabla g+\mu\nabla h$ も読む。条件は `g=0`（関数の名前だけ）・`g(x,y)=1`・`x^2+y^2=1`
-//! - 乗数を消した式（∇f と ∇g の 2 次の小行列式 = 0。条件 2 つなら 3 次）と条件の連立方程式を解く。多項式ならグレブナー基底で実数の解の全部
+//! - 乗数を消した式（∇f と ∇g の 2 次の小行列式 = 0。条件 2 つなら 3 次）と条件の連立方程式を解く。多項式ならグレブナー基底で実数の解の全体
 //!   （[`crate::groebner::solve_exact`]・[`crate::groebner::solve`]）、ほかは表示範囲の中から始めるニュートン法で、全部とは言わない
 //! - ∇g = 0 の点では $\lambda$ が決まらない。そういう点は数えず、あることを注に書く
 //! - 図: 条件の曲線は今までの道、上に点・点を通る f の等高線・点での ∇f と ∇g の矢印
@@ -198,7 +198,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let shown = if p.conditions.len() == 1 { format!("{}=0", p.conditions[0]) } else { p.conditions.iter().map(|c| format!("{c}=0")).collect::<Vec<_>>().join(",") };
     // どの点でも平行（f が条件の式だけで決まる）
     if eqs.iter().all(crate::exact_zero::is_zero) {
-        crate::expand::add_note(&format!("未定乗数: どの点でも ∇{f_name} と ∇{g_names} が平行なので、条件の上の点の全部が候補です（1 点には決まりません）"));
+        crate::expand::add_note(&format!("未定乗数: どの点でも ∇{f_name} と ∇{g_names} が平行なので、条件の上のすべての点が候補です（1 点には決まりません）"));
         return Ok(Shaped::Rewrite(shown));
     }
     eqs.extend(conditions.iter().cloned());

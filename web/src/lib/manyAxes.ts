@@ -138,7 +138,7 @@ export function wideSpace(space: Space, view: NdView): Space {
 export const rotationRadians = (dims: number, rotation: readonly number[]): number[] =>
   rotation.map((v, k) => (dims > DENSE_AXES && k % 3 < 2 ? v : (v * Math.PI) / 180))
 
-/** 行の見方（計算エンジンの ⚙ の文）に足す行: 色にする座標（範囲は ±half に決める）・2 次式の影 */
+/** 行の見方（計算エンジンの ⚙ の文）に足す行: 色にする座標（範囲は ±half に決める）・2 次式の図形の射影 */
 export function manySettings(view: NdView | undefined, half: number): string[] {
   if (!view || !isMany(view)) return []
   const m = view.many

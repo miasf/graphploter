@@ -1528,7 +1528,7 @@ impl Page<'_> {
             Some(why) => (None, why),
             None => {
                 let by = if now { "スライダーの今の値で、" } else { "" };
-                (Some(true), if a.axes() == 0 { format!("{by}どちらも {}", a.at(&[]).map_or(String::new(), |t| number(&t))) } else { format!("{by}{} 個の成分が全部同じ", a.count()) })
+                (Some(true), if a.axes() == 0 { format!("{by}どちらも {}", a.at(&[]).map_or(String::new(), |t| number(&t))) } else { format!("{by}{} 個の成分がすべて同じ", a.count()) })
             }
         }
     }
@@ -1663,7 +1663,7 @@ const TABLE: usize = 64;
 fn slices(t: &Tensor, name: &str) -> Vec<String> {
     let shape = t.shape();
     if t.count() > crate::exact::num::Int::from(TABLE) {
-        return vec!["成分が多いので、全部は並べません。T_{2,1,…} のように番号を入れると、その成分を計算します".into()];
+        return vec!["成分が多いので、一部だけを表示します。T_{2,1,…} のように番号を入れると、その成分を計算します".into()];
     }
     let (r, c) = (shape[0], shape[1]);
     let mut out = Vec::new();

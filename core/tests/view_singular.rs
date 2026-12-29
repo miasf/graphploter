@@ -77,7 +77,7 @@ fn plane_curves() {
 fn not_isolated_points_are_not_counted() {
     for (row, place) in [("xy^(2)=0", "y = 0"), ("(x^(2)+y^(2)-1)^(2)=0", "x² + y² − 1 = 0"), ("y^(2)-2xy+x^(2)=0", "x − y = 0")] {
         has(&[row], &["孤立していません", place, "個数は言えません"]);
-        lacks(&[row], &["1 個", "全部）", "2 個"]);
+        lacks(&[row], &["1 個", "すべて）", "2 個"]);
     }
     // 複素数まで広げると孤立しないが、実の点は 1 つだけ
     has(&["(x^(2)+y^(2))^(2)=0"], &["1 個: (0, 0)", "4 重点"]);
@@ -327,7 +327,7 @@ fn smoothings() {
     let ring = over.lines.iter().find(|l| l.name == "消える輪").expect("首の輪の線");
     assert!(points(ring).iter().all(|p| (p[0].hypot(p[1]) - 0.5).abs() < 1e-9 && p[2].abs() < 1e-9));
     let (t, over) = say(cone.0, cone.1, -0.25, true);
-    assert!(t.contains("今は 2 枚で、いちばん近い所の間は ≈1") && over.lines.is_empty(), "{t}");
+    assert!(t.contains("今は 2 枚で、その間の最小の距離は ≈1") && over.lines.is_empty(), "{t}");
     // 楕円の首: x² + 4y² = z² + 1 は 4E(3/4)
     let (t, _) = say("x^(2)+4y^(2)-z^(2)=0", "x^(2)+4y^(2)-z^(2)={varepsilon}", 1.0, true);
     assert!(t.contains("≈4.84422"), "{t}");

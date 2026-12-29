@@ -143,7 +143,7 @@ impl Grid {
         Grid { cells, pts }
     }
 
-    /// いちばん近い点までの距離（2h より遠ければ 2h）
+    /// 最も近い点までの距離（2h より遠ければ 2h）
     fn nearest(&self, p: [f64; 3]) -> f64 {
         let c = p.map(|v| (v / H).floor() as i64);
         let mut best = 2.0 * H;

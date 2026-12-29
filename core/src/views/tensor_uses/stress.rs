@@ -183,9 +183,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     out.note(format!("最大せん断 τ_max = (σ₁ − σ{})/2 = {max_shear}", if s.d == 2 { "₂" } else { "₃" }));
     out.note(format!("{}: 法線成分 σₙ = {}、せん断成分 τ = {}", n.text, parts.0, parts.1));
     out.note(match (point, s.d) {
-        (true, _) => format!("静水圧だけなので、円は 1 点 ({}, 0) につぶれます（どの面でも、せん断は 0）", text(0)),
+        (true, _) => format!("静水圧だけなので、円は 1 点 ({}, 0) になります（どの面でも、せん断は 0）", text(0)),
         (false, 2) => "n を θ 回すと、円の上の点は逆の向きに 2θ 回ります。τ は n を 90° 回した向きの成分".into(),
-        (false, _) => "どの面の点も、いちばん大きい円の中で、小さい 2 つの円の外にあります。τ は大きさ".into(),
+        (false, _) => "どの面の点も、最大の円の内側で、小さい 2 つの円の外側にあります。τ は大きさ".into(),
     });
     if !row.draw {
         return Ok(Shaped::Scene(out));

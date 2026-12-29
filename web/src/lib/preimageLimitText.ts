@@ -84,10 +84,10 @@ export function branchText(r: PreimageLimitResult, b: PreimageLimitBranch): stri
   return b.state === 'diverges' ? '発散' : '判定できません'
 }
 
-/** 結論の文。値があれば「1 に収束」（行き先が 2 つ以上なら「どの行き先でも」）、多変数は「近づいて見えます」。無ければエンジンの文 */
+/** 結論の文。値があれば「1 に収束」（行き先が 2 つ以上なら「どの近づけ方でも」）、多変数は「近づいて見えます」。無ければエンジンの文 */
 export function preimageLimitHeadline(r: PreimageLimitResult): string {
   if (r.reason) return r.reason
-  const all = r.branches.length > 1 ? 'どの行き先でも' : ''
+  const all = r.branches.length > 1 ? 'どの近づけ方でも' : ''
   if (r.vars.length > 1) {
     return `${all ? all + '、' : ''}どの経路でも ${formatNumber(r.value)} に近づいて見えます（数値では、存在するとは言い切れません）`
   }

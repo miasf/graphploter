@@ -43,7 +43,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     match marks[..] {
         [] => {
             let m = settled(row, base(text).ok_or("逆極限は、\\varprojlim_n ℤ/pⁿℤ の形だけ読めます")?)?;
-            let mut s = Scene::new(format!("逆極限 lim ℤ/{m}ⁿℤ（つじつまの合う列 (a₁, a₂, …) の全部）"));
+            let mut s = Scene::new(format!("逆極限 lim ℤ/{m}ⁿℤ（整合する列 (a₁, a₂, …) の全体）"));
             s.note(format!("aₙ は mod {m}ⁿ の類で、aₙ₊₁ を {m}ⁿ で割った余りが aₙ。木を上から下へ、枝を 1 本ずつ選ぶ道と同じです"));
             identity(&mut s, &m);
             let tree = Tree::of(row, &m, 0);
@@ -97,7 +97,7 @@ fn member(row: &Row, left: &str, want: bool, m: &Int) -> Result<Scene, String> {
             s.note(format!("「…」の先は {shown} と読みました"));
             return Ok(s);
         }
-        let mut s = open(&format!("書いた {} 個まではつじつまが合っていますが、… の先の規則が決まっていません", v.len()));
+        let mut s = open(&format!("書いた {} 個までは整合していますが、… の先の規則が決まっていません", v.len()));
         s.note("番号の式 (2ⁿ − 1)_n か、整数・分数 1 つで書くと決まります");
         path(row, &mut s, m, v.last().cloned().unwrap_or(Int::ZERO), v.len() as u32);
         return Ok(s);
@@ -126,7 +126,7 @@ fn member(row: &Row, left: &str, want: bool, m: &Int) -> Result<Scene, String> {
             let fits = gcd(&Int::from(x.denominator().clone()), m) == Int::ONE;
             let mut s = if fits {
                 let list: Vec<String> = (1..=5).filter_map(|k| padic::residue(&x, m, k)).map(|r| r.to_string()).collect();
-                truth(want, &format!("{} の余りの列 ({}, …) は、つじつまが合います", shown(&x), list.join(", ")))
+                truth(want, &format!("{} の余りの列 ({}, …) は、整合します", shown(&x), list.join(", ")))
             } else {
                 truth(!want, &format!("{} の分母が {m} と素でないので、mod {m}ⁿ の余りがありません", shown(&x)))
             };

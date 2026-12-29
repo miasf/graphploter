@@ -767,7 +767,7 @@ fn of_whole(x: &Space, s: &Said) -> Shaped {
             } else if v {
                 "コンパクトな集合の直積は、直積の位相でコンパクトです（チコノフの定理）"
             } else {
-                "箱の位相では、因数ごとに 2 点を選んだ列の全部が、離れた点の限りない集まりになります"
+                "箱の位相では、因数ごとに 2 点を選んだ列の全体が、無限個の孤立した点の集まりになります"
             };
             let mut out = truth(v != s.not, why);
             out.note(format!("{}で読みました", s.place.word()));

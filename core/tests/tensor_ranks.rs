@@ -192,7 +192,7 @@ fn larger_shapes_give_bounds() {
 
 #[test]
 fn nothing_is_guessed() {
-    refuses("T=(1,0)⊗( sin 1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "ちょうどの数");
+    refuses("T=(1,0)⊗( sin 1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "厳密な数");
     refuses("T=(c,0)⊗(1,0)⊗(1,0)+(0,1)⊗(0,1)⊗(0,1);;@rank (T)", "値が決まっていない");
     refuses("T=(1,i)⊗(1,0)⊗(1,0);;{rankreal}(T)", "実数でない");
     refuses("T=(1,0)⊗(1,0)⊗(1,0)+(1,0)⊗(1,0);;@rank (T)", "足せません");
@@ -297,7 +297,7 @@ fn other_rows_are_read_as_before() {
     let ab = "A=⟦1,2;2,5⟧;;B=⟦1,2;2,4⟧;;";
     assert!(kind(&format!("{ab}@rank (A)")).starts_with("rank = 2"));
     holds(&format!("{ab}@rank (A⊗B)=@rank A@rank B"));
-    assert!(kind(&format!("{ab}{{lowrank}}(A,1)")).contains("いちばん近い近似"));
+    assert!(kind(&format!("{ab}{{lowrank}}(A,1)")).contains("最良の近似"));
     assert!(kind("u=(1,2);;v=(3,4);;@rank (u⊗v)").starts_with("rank = 1"));
     assert_eq!(kind("@lim(h,0) ((1)/(1+h))"), "極限");
     holds("@lim(h,0) (( sin h)/(h))=1");

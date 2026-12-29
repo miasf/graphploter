@@ -97,7 +97,7 @@ fn floor_map_arrows() {
 fn rectangular_carrier_stays_dots() {
     let o = drawn(FLOOR_LINE, FLOOR, Some(DOTS));
     assert!(matches!(&o.plot, Plot::Points { points, line: false, .. } if points.len() == 4));
-    assert_eq!(o.kind.as_deref(), Some("有限集合の点 4 個（全部の点 12 個を調べた）"));
+    assert_eq!(o.kind.as_deref(), Some("有限集合の点 4 個（すべての点 12 個を調べた）"));
     let d = o.drawn.expect("矢印図にできる行");
     assert!(!d.available && d.arrows == 1 && d.diagram.is_none());
     // 有向グラフを頼まれても、A × B は格子の点のまま（注記）
@@ -217,7 +217,7 @@ fn composition_has_three_columns() {
     let o = drawn("S∘f", &defs, None);
     let Plot::Points { points, .. } = o.plot else { panic!() };
     assert_eq!(points, vec![[1.0, 0.0, 0.0], [2.0, 1.0, 0.0], [3.0, 1.0, 0.0], [4.0, 0.0, 0.0]]);
-    assert_eq!(o.kind.as_deref(), Some("有限集合の点 4 個（全部の点 8 個を調べた）"));
+    assert_eq!(o.kind.as_deref(), Some("有限集合の点 4 個（すべての点 8 個を調べた）"));
     // 定義の行 T = S ∘ f と名前だけの行 T も
     let defs2 = format!("{defs}\nT=S∘f");
     for src in ["T=S∘f", "T"] {

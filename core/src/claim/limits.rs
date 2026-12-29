@@ -23,7 +23,7 @@ const HEADS: [&str; 3] = ["@asymp(", "@unif(", "@tends("];
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Seen {
     True,
-    /// 調べた点では成り立つ（全部の点では決められない）
+    /// 調べた点では成り立つ（すべての点では決められない）
     Sampled,
     False,
     /// 決められない
@@ -249,7 +249,7 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let mut sample = |ns: &[f64]| -> Result<Vec<f64>, String> { Ok(ns.iter().map(|&n| peaks.sup(n, &gap)).collect()) };
     // 格子の上の sup が n ごとに揺れる列（sin(nx)/n）は、`@lim` の $\sin n / n$ と同じく遠くの添字も見て決める（#361）
     match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
-        Ok(v) if v.abs() <= 1e-6 => Ok((Seen::Sampled, format!("sup|f_n − f| → 0（x の点の見本で。全部の点で成り立つかは決められません）{note}"))),
+        Ok(v) if v.abs() <= 1e-6 => Ok((Seen::Sampled, format!("sup|f_n − f| → 0（x の標本点で調べた。すべての点で成り立つかは決められません）{note}"))),
         Ok(v) => Ok((Seen::False, format!("sup|f_n − f| → {}{note}", value_text(v)))),
         Err(e) if no_limit(&e) => Ok((Seen::False, format!("sup|f_n − f| が 0 に近づきません（{e}）{note}"))),
         Err(e) => Err(e),
@@ -343,7 +343,7 @@ fn same(a: f64, b: f64) -> bool {
 /// 極限の値の文。行き先と違うのに同じ文になるときは、差も書く
 fn target_text(v: f64, target: f64, same: bool) -> String {
     let t = value_text(v);
-    if same || t != value_text(target) && !(target == 0.0 && t.trim_start_matches('−') == "0.000") { t } else { format!("{t}（行き先との差 {}）", super::tiny_text(v - target)) }
+    if same || t != value_text(target) && !(target == 0.0 && t.trim_start_matches('−') == "0.000") { t } else { format!("{t}（極限との差 {}）", super::tiny_text(v - target)) }
 }
 
 /// どの番号でも、丸めの差のほかは `target` のままか（$\sin n\pi$ の値は 0 と $10^{-16}$ を行き来するので、そのままだと「振動」に見える）

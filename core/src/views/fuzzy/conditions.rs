@@ -151,10 +151,10 @@ fn conditions(row: &Row, op: &Operation, name: &str, s: &mut Scene, exact: &mut 
         }
     }
     if !yes.is_empty() {
-        s.note(format!("○ {}（x, y, z が 0 から 1 までの全部で成り立つ）", yes.join("・")));
+        s.note(format!("○ {}（x, y, z が 0 から 1 までのすべてで成り立つ）", yes.join("・")));
     }
     if yes.len() == CONDITIONS.len() {
-        s.note(format!("4 つの条件が全部成り立つので、{name} は t ノルム（「かつ」を 0 と 1 の間へ広げた演算）"));
+        s.note(format!("4 つの条件がすべて成り立つので、{name} は t ノルム（「かつ」を 0 と 1 の間へ広げた演算）"));
     }
     // 1 が単位元でなければ、「または」の側（0 が単位元）かを見る
     if all && !yes.contains(&words(Condition::Unit)) && matches!(settle(row, op, Condition::Unit, 0, exact, rough), Told::Holds) {

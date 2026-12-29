@@ -9,7 +9,7 @@ use super::{add, by, norm, number, signed, sub, Board, V};
 use crate::forms::picture::{Drawn, Patch, Share};
 use crate::scene::{Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track};
 
-/// 小さい四角の 1 辺の数の上限（コマの全部の点を画面に渡すので、これより多いとメモリに収まらない）
+/// 小さい四角の 1 辺の数の上限（コマのすべての点を画面に渡すので、これより多いとメモリに収まらない）
 const MANY: f64 = 64.0;
 
 /// ▶ の最後の段（外の縁だけが残った絵）のコマの数
@@ -20,7 +20,7 @@ struct Side {
     path: Vec<V>,
     /// 四角の真ん中（離して描くときに、寄せる先）
     center: V,
-    /// 逆向きの相手がある（か、1 点につぶれている）
+    /// 逆向きの相手がある（か、1 点に縮んでいる）
     gone: bool,
 }
 

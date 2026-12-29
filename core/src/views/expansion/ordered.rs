@@ -613,7 +613,7 @@ fn opened_notes(row: &Row, r: &Read, p: &Path, choice: Choice, inside: bool, pic
     let bound = std::f64::consts::PI;
     s.note(match known.ends {
         Some(1) => "行列どうしが交換するので、1 次の項だけで、ちょうど等しくなります".into(),
-        Some(_) => "交換子が全部の行列と交換するので、3 次から先の項は全部 0 で、2 次までで、ちょうど等しくなります".into(),
+        Some(_) => "交換子がすべての行列と交換するので、3 次から先の項はすべて 0 で、2 次までで、ちょうど等しくなります".into(),
         None if p.long < bound => format!("有限個の項を足した所は、近似です。項を増やし続けたとき、中身の級数は収束します（∫‖A‖ ≈ {} < π。十分条件）", plain(p.long)),
         None => format!("有限個の項を足した所は、近似です。項を増やし続けたときに収束するかは、この条件（∫‖A‖ < π）では言えません（∫‖A‖ ≈ {}）", plain(p.long)),
     });
@@ -698,13 +698,13 @@ fn picture(row: &Row, r: &Read, p: &Path, pick: &dyn Fn(usize) -> M, open: bool,
         let order: Vec<&M> = at.iter().collect();
         let other: Vec<P3> = p.at.iter().map(|t| put(&stepped(n, &order, *t))).collect();
         line(s, Role::Aux, 2, "順番を逆にして動かした道", &other);
-        line(s, Role::Result, 1, "着く所の違い", &[own[last], other[last]]);
-        dot(s, Role::Aux, 2, "順番を逆にして着く所", other[last]);
+        line(s, Role::Result, 1, "終点の差", &[own[last], other[last]]);
+        dot(s, Role::Aux, 2, "順番を逆にしたときの終点", other[last]);
     }
     let from = row.place(&v);
     let zero = row.place(&vec![0.0; n]);
     dot(s, Role::Faint, 0, "始めの点 p", from);
-    let end = dot(s, Role::Result, 0, "元の式で着く所", own[last]);
+    let end = dot(s, Role::Result, 0, "元の式での終点", own[last]);
     s.arrows.push(Arrow { role: Role::Main, tone: 0, from: zero, to: mine[last], tag: String::new() });
     // ▶ で時刻を進める
     let shots: Vec<usize> = (0..=last).step_by(EACH).chain((last % EACH != 0).then_some(last)).collect();

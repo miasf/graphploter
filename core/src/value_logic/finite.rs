@@ -740,7 +740,7 @@ pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Resu
         format!("（{} のとき）", t.used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect::<Vec<_>>().join("、"))
     };
     let shown = t.evidence.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), crate::textbook::permutations::value_text(n, v).unwrap_or_else(|| v.to_string()))).collect::<Vec<_>>().join("、");
-    let all = format!("{} 組の全部", crate::timing::count_text(t.leaves as f64));
+    let all = format!("{} 組すべて", crate::timing::count_text(t.leaves as f64));
     crate::expand::set_kind(match (got, lead) {
         (Ok(true), Some(false)) => format!("成り立つ（真）{when}。{all}で確かめた"),
         (Ok(true), Some(true)) => format!("成り立つ（真）{when}。例: {shown}"),

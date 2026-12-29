@@ -165,7 +165,7 @@ fn signs_have_separate_centers() {
     got.max(5.0, &[[5.0, 5.0]]);
     let (p, m) = (got.part("plus").unwrap(), got.part("minus").unwrap());
     assert!(near(p.0, 12.5) && near(p.1, 10.0 / 3.0) && near(m.0, 4.5) && near(m.1, -2.0), "{p:?} {m:?}");
-    // 打ち消して合計 0 でも、両方の重心はある（合計 0 は「全部 0」ではない）
+    // 打ち消して合計 0 でも、両方の重心はある（合計 0 は「すべて 0」ではない）
     let got = ask("0x+0y+sin(z)", &up(0.0, 0.0, [0.0, 2.0 * PI]));
     got.total(0.0);
     assert!(near(got.part("plus").unwrap().1, PI / 2.0) && near(got.part("minus").unwrap().1, 1.5 * PI));

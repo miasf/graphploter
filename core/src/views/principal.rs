@@ -5,7 +5,7 @@
 //! | 点の並び `[(1,2,3,4),…]`・点の集合 `⦃…⦄`・行列（1 行が 1 つの点）と、その名前 | `spread` | 平均を引き、広がりの大きい 3 つ（2D 表示では 2 つ）の向きに写した点 |
 //!
 //! - 図の軸は元の成分でなく、向き 1・2・3 に沿った平均からの長さ。だから表示する座標・回転の設定（`Row::place`）は通さない
-//! - 割合は、広がり（分散）の合計に占める分。つぶした割合は、見せていない向きの分の合計
+//! - 割合は、広がり（分散）の合計に占める分。失われる分散の割合は、見せていない向きの分の合計
 //! - 同じ広がりの向き・広がりの無い向きは 1 つに決まらないので、そう書く。図に効くか（つぶす向きまで決まらないか）も分けて言う
 //! - 点の札は元の番号（行列なら行の番号）と、元の成分の全部。図で重なった点の札は、まとめて出す
 //! - 点の集合は、同じ点を 1 つに数える（並びと行列は、書いた数だけ数える）
@@ -285,30 +285,30 @@ fn directions(from: usize, to: usize) -> String {
     format!("向き {}", (from..to).map(|k| (k + 1).to_string()).collect::<Vec<_>>().join("・"))
 }
 
-/// 行の説明: 割合・つぶした割合・軸の意味・決まらない向き・向きの成分
+/// 行の説明: 割合・失われる分散の割合・軸の意味・決まらない向き・向きの成分
 fn describe(out: &mut Scene, p: &Points, s: &Spread, room: usize) {
     let (n, d, rank) = (p.rows.len(), s.mean.len(), s.axes.len());
     let seen = rank.min(room);
     if rank == 0 {
-        out.note(if n == 1 { "点が 1 つなので広がりが無く、向きは決まりません（図の点は、その点）".to_string() } else { format!("{n} 個の点が全部同じ所にあるので広がりが無く、向きは決まりません") });
+        out.note(if n == 1 { "点が 1 つなので広がりが無く、向きは決まりません（図の点は、その点）".to_string() } else { format!("{n} 個の点がすべて同じ位置にあるので広がりが無く、向きは決まりません") });
         return;
     }
     let shares: Vec<String> = s.shares[..seen].iter().map(|v| percent(*v)).collect();
     let hidden: f64 = s.shares[seen..].iter().sum();
-    let lost = if rank <= room { "つぶした割合 0%（点どうしの距離は、元のまま）".to_string() } else { format!("つぶした割合 {}（残りの {} 個の向き）", percent(hidden), rank - seen) };
+    let lost = if rank <= room { "失われる分散の割合 0%（点どうしの距離は、元のまま）".to_string() } else { format!("失われる分散の割合 {}（残りの {} 個の向き）", percent(hidden), rank - seen) };
     out.note(format!("{} の広がり（分散）は全体の {}、{lost}", directions(0, seen), shares.join("・")));
     out.note(format!("図の軸は元の成分ではなく、{} に沿った、平均 {} からの長さ", directions(0, seen), tuple(&s.mean, 6)));
     if rank < room.min(d) {
         let what = if rank == 1 { "1 本の直線" } else { "1 枚の平面" };
         let rest = if d - rank == 1 { format!("向き {d} には") } else { format!("向き {} から先は", rank + 1) };
-        out.note(format!("点が全部{what}の上にあります（丸めの範囲で）。{rest}広がりが無く、向きも決まりません"));
+        out.note(format!("点がすべて{what}の上にあります（丸めの範囲で）。{rest}広がりが無く、向きも決まりません"));
     }
     for &(a, b) in s.ties.iter().filter(|t| t.0 < room) {
         let which = directions(a, b);
         out.note(if b <= room {
             format!("{which} の広がりが同じ（丸めの範囲で）なので、この {} つの向きは 1 つに決まりません。図はその 1 つで、ほかの選び方では回るだけです", b - a)
         } else {
-            format!("{which} の広がりが同じ（丸めの範囲で）なので、どれを見せてどれをつぶすかが 1 つに決まりません。図は選び方の 1 つで、別の選び方では形が変わります")
+            format!("{which} の広がりが同じ（丸めの範囲で）なので、どの向きを残すかが 1 つに決まりません。図は選び方の 1 つで、別の選び方では形が変わります")
         });
     }
     for (k, a) in s.axes[..seen].iter().enumerate() {

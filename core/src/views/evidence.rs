@@ -79,7 +79,7 @@ struct Look<'a> {
 fn worth(row: &Row, e: &Expr) -> Result<f64, String> {
     let v = row.expanded(e)?;
     let [e] = v.as_slice() else { return Err("値が 1 つの数になりません".into()) };
-    let p = row.compile(e, &[]).map_err(|_| "近づく先・行き先が、数とスライダーだけで決まりません".to_string())?;
+    let p = row.compile(e, &[]).map_err(|_| "近づく先と極限の値が、数とスライダーだけで決まりません".to_string())?;
     let mut out = [num_complex::Complex64::new(0.0, 0.0)];
     p.eval_batch(&[], &mut out);
     let v = crate::eval::as_real(out[0]);
@@ -338,7 +338,7 @@ impl Look<'_> {
             f.eval_batch_real(&[&[x]], &mut out);
             out[0]
         };
-        // 窓を置く所: いちばん狭い所。図の外なら、図に見えるいちばん近い所
+        // 窓を置く所: いちばん狭い所。図の外なら、図に見える最も近い所
         let seen = |x: f64| (v[0]..=v[1]).contains(&x) && (v[2]..=v[3]).contains(&at(x)) && dom.has(x);
         let inside = seen(tight.at);
         let usual = if inside {

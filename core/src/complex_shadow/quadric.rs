@@ -7,7 +7,7 @@
 //! - $b$ が $A$ の像に無ければ（放物線の形）$g\ne0$ で、$g^\perp$ に核の向きを足して動けるので、$A$ の符号だけで決まる
 //! - 像にあれば（中心 $p_0$）$f=Q+c'$、$Q=(p-p_0)^\top A(p-p_0)$。正の固有値が 2 つ以上なら $g^\perp$ の上にも必ず正の値があり、
 //!   1 つだけなら $Q<0$ のとき。$g=0$（中心）は $g^\perp$ が全部なので別に見る
-//! - 虚部の影は、$p\leftrightarrow q$・$c'\to-c'$ の同じ形
+//! - 虚部への射影は、$p\leftrightarrow q$・$c'\to-c'$ の同じ形
 //!
 //! 虚部の大きさの条件 $\lVert q\rVert^2\le e$ は、$g^\perp$ の上の $\lVert q\rVert^2$ の最小値 $f/\lambda_{\max}$ との比べ合い。
 //! 固有値を式にせず、$eA-fI$ を $g^\perp$ に制限した形の符号（$n\le3$ なら多項式）で書く
@@ -79,7 +79,7 @@ pub(super) fn shadow(sys: &Sys, n: usize, of_real: bool, w: &Work) -> Result<Opt
     let (keep, gone): (Vec<usize>, Vec<usize>) = if of_real { ((0..n).collect(), (n..2 * n).collect()) } else { ((n..2 * n).collect(), (0..n).collect()) };
     let half = div(&int(1), &int(2));
     let center = solve(&a, &b.iter().map(|v| v.mul(&half).neg()).collect::<Vec<_>>());
-    // A = aI なら、解の上で |q|² = f(p)/a（虚部の影で中心が原点なら |p|² = |q|² − c′/a）。長さの条件は、残す文字だけの条件になる
+    // A = aI なら、解の上で |q|² = f(p)/a（虚部への射影で中心が原点なら |p|² = |q|² − c′/a）。長さの条件は、残す文字だけの条件になる
     let mut rest = rest;
     if let (Some(k), Some(p0)) = (scalar(&a), &center) {
         if of_real || p0.iter().all(|v| v.is_zero()) {

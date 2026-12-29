@@ -12,7 +12,7 @@ use super::expect::{self, atoms_of, nodes, opened, parts_of, Failure, How, Terms
 use super::*;
 
 /// 条件の確率が 0 のときの誤り
-pub(super) const NEVER: &str = "条件の確率が 0 なので、条件つきの値は決まりません（続いた値の量が、ちょうど 1 つの値になる条件など）。幅のある条件にするか、Y の値ごとの平均 E[X ∣ Y] の行にしてください";
+pub(super) const NEVER: &str = "条件の確率が 0 なので、条件つきの値は決まりません（連続な量が、特定の 1 つの値になる条件など）。幅のある条件にするか、Y の値ごとの平均 E[X ∣ Y] の行にしてください";
 
 /// $E[X\mid Y]$ の式の中の、$Y$ の値の変数（何番目の量か）
 const GIVEN: &str = "#given";
@@ -487,7 +487,7 @@ fn exchanged(g: &Expr, ys: &[Expr], params: &Params) -> Option<(Expr, How)> {
     Some((out.unwrap_or(num(0.0)), t.how()))
 }
 
-/// 値の組の全部と、その確率
+/// 値の組すべてと、その確率
 fn grid(lists: &[Vec<(f64, f64)>]) -> Vec<(Vec<f64>, f64)> {
     lists.iter().fold(vec![(Vec::new(), 1.0)], |out, l| {
         out.iter().flat_map(|(at, p)| l.iter().map(move |(v, q)| (at.iter().copied().chain([*v]).collect(), p * q))).collect()

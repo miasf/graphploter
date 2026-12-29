@@ -90,7 +90,7 @@ fn isqrt(n: &Int) -> Int {
     }
 }
 
-/// a / b のいちばん近い整数（b ≠ 0）
+/// a / b の最も近い整数（b ≠ 0）
 fn nint(a: &Int, b: &Int) -> Int {
     let (a, b) = if *b < Int::ZERO { (-a.clone(), -b.clone()) } else { (a.clone(), b.clone()) };
     // floor((2a + b) / 2b)
@@ -109,7 +109,7 @@ fn abs(x: &Int) -> Int {
 }
 
 /// 整数の関係の探索（PSLQ。Ferguson–Bailey–Arno の 1 段の版。mpmath の `pslq` と同じ手順）。
-/// `x` は `bits` ビットの精度の値（全部 0 でないこと）。$\sum c_i x_i \approx 0$（$\lvert\sum c_i x_i\rvert < 2^{-3\,\text{bits}/4}$）で、
+/// `x` は `bits` ビットの精度の値（すべて 0 でないこと）。$\sum c_i x_i \approx 0$（$\lvert\sum c_i x_i\rvert < 2^{-3\,\text{bits}/4}$）で、
 /// 係数の絶対値が `max_coeff` 以下の整数 $c$ を返す。見つからない・係数の大きさの下限が上限を超えた・予算切れなら None
 pub fn pslq(x: &[F], bits: usize, max_coeff: u64, budget: &Budget) -> Option<Vec<Int>> {
     let n = x.len();

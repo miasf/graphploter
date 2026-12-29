@@ -544,8 +544,8 @@ fn place_text(at: &[&Ray], flat: bool) -> String {
     match at.len() {
         1 if flat => format!("{list} の 1 点だけ"),
         1 => list,
-        2 if flat => format!("{list} を結ぶ辺の全部"),
-        _ if flat => format!("{list}{more} を頂点に持つ面の全部"),
+        2 if flat => format!("{list} を結ぶ辺全体"),
+        _ if flat => format!("{list}{more} を頂点に持つ面全体"),
         _ => format!("頂点 {list}{more}"),
     }
 }
@@ -594,7 +594,7 @@ pub(super) fn extreme(x: &mut Expander, set: &SetE, names: &[String], body: &Exp
         let found = if b.kind == Kind::Cross { corner_value(b, &e, &vars, max) } else { b.best(&e, &vars, max) };
         if let Some((v, place)) = found {
             if b.open {
-                // 係数が全部 0 かもしれない式（文字だけの係数）は、取るかが決まらない
+                // 係数がすべて 0 かもしれない式（文字だけの係数）は、取るかが決まらない
                 if !super::balls::Ball::slanted(&e, &vars) {
                     return Ok(None);
                 }

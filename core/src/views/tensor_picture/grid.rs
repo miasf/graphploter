@@ -214,7 +214,7 @@ impl<'a> Table<'a> {
         Ok(Table { shape, cells, parts, weights, rows: size(Part::Down), cols: size(Part::Across) })
     }
 
-    /// 足す軸の番号の組の全部（足す軸が無ければ、空の組 1 つ）
+    /// 足す軸の番号の組すべて（足す軸が無ければ、空の組 1 つ）
     pub(crate) fn sums(&self) -> Vec<Vec<usize>> {
         let sizes: Vec<usize> = self.parts.iter().zip(self.shape).filter(|(p, _)| **p == Part::Sum).map(|(_, n)| *n).collect();
         sizes.iter().fold(vec![Vec::new()], |all, n| all.iter().flat_map(|v| (0..*n).map(move |i| [v.as_slice(), &[i]].concat())).collect())

@@ -108,7 +108,7 @@ pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display, analytic: bo
     let size = mean(last).norm().max(1.0);
     let half = &rings[rings.len() / 2];
     if spread(last) <= 1e-5 * size && (spread(last) <= 0.1 * spread(half) || spread(last) <= 1e-9 * size) {
-        // 続く 2 つの円の平均がいちばん近い所の値
+        // 続く 2 つの円の平均が最も近い所の値
         let best = rings.windows(2).min_by(|p, q| (mean(&p[1]) - mean(&p[0])).norm().total_cmp(&(mean(&q[1]) - mean(&q[0])).norm())).map(|p| (mean(&p[1]), (mean(&p[1]) - mean(&p[0])).norm()));
         let (v, gap) = best.unwrap_or((mean(last), f64::INFINITY));
         if (mean(last) - v).norm() > 1e-4 * size {

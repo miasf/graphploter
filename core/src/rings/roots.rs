@@ -125,7 +125,7 @@ impl Roots {
     pub(super) fn new(f: &[Q], text: String, field: char, p: u64) -> Result<Roots, String> {
         let big = || "計算が大きすぎます（係数の桁が多すぎます）".to_string();
         if f.len() < 2 {
-            return Err(if f.is_empty() { "0 の根は、体の元の全部です".into() } else { "0 でない定数には、根がありません".into() });
+            return Err(if f.is_empty() { "0 の根は、体のすべての元です".into() } else { "0 でない定数には、根がありません".into() });
         }
         if f.len() > DEGREE + 1 {
             return Err(format!("V(f) の f は、{DEGREE} 次までにしてください"));

@@ -336,7 +336,7 @@ fn figure(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<()
             let d = drawn(x, p)?;
             let extremes = if p.kind == Kind::Tagged || d.merged { None } else { Some(p.extremes(x)?) };
             if d.merged {
-                out.note("図は、隣の小片をまとめて描いています（値は、全部の小片で計算したもの）");
+                out.note("図は、隣の小片をまとめて描いています（値は、すべての小片で計算したもの）");
             }
             let bars = row.settings.on("bars", true);
             match sort {

@@ -261,7 +261,7 @@ pub(crate) fn sharpen_creases(mesh: &mut Mesh, prog: &Program, cell: f64) {
             moves.push((v, target));
         }
     }
-    // 角ごとに、いちばん近い頂点だけを角へ（同じ角を指す頂点を全部寄せると、角の周りの辺がつぶれる）
+    // 角ごとに、最も近い頂点だけを角へ（同じ角を指す頂点を全部寄せると、角の周りの辺がつぶれる）
     corners.sort_by(|a, b| a.2.total_cmp(&b.2));
     let mut taken: Vec<[f64; 3]> = Vec::new();
     for (v, x, _) in corners {

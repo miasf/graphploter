@@ -149,7 +149,7 @@ fn symmetric_groups() {
         ("S_4⊆G", false),
     ]);
     let all = g.read("G⊆S_4").unwrap();
-    assert!(all.contains("12 組の全部で確かめた"), "{all}");
+    assert!(all.contains("12 組すべてで確かめた"), "{all}");
     assert!(Sheet::new(&["K=S_3", "K"]).kind(1).contains("置換 6 個"));
 }
 

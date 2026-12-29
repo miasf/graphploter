@@ -150,7 +150,7 @@ fn the_colours_say_where_it_turns_over() {
     assert!(told("f(z)=conj(z)").ends_with("裏返します"));
     let t = told("f(z)=z^(2)");
     assert!(t.contains("0〜72") && t.ends_with("向きを保ちます"), "{t}");
-    assert!(told("F(x,y)=(x,x)").ends_with("つぶれます"));
+    assert!(told("F(x,y)=(x,x)").ends_with("0 になります"));
 }
 
 fn figure(rows: &[&str], ranges: &str, source: &str) -> Result<graph_core::views::Answer, String> {

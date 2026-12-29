@@ -3,7 +3,7 @@ import type { PlotItem } from './types'
 
 type Row = Pick<PlotItem, 'kind' | 'scene'>
 
-/** 元の点の層（たたくと札が出る。札の頭が元の名前） */
+/** 元の点の層（押すと札が出る。札の頭が元の名前） */
 const nodes = (item: Row) => item.scene?.points.find((l) => l.tags.length > 0) ?? null
 
 /** 行の種類: gen(…) の行・ハッセ図のある行。ほかの行は null */

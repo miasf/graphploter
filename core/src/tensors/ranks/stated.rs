@@ -330,7 +330,7 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
             let axis = axes.iter().position(|c| b.name.chars().eq([*c])).filter(|k| *k < t.1.shape.len());
             let Some(axis) = axis else { return Ok(None) };
             if b.space != Space::Places((1..=t.1.shape[axis]).collect()) {
-                return Err(format!("{} の範囲が、{} の軸 {} の番号 1〜{} の全部ではないので、階数では決められません", b.name, screen_name(&name), axis + 1, t.1.shape[axis]));
+                return Err(format!("{} の範囲が、{} の軸 {} の番号 1〜{} のすべてではないので、階数では決められません", b.name, screen_name(&name), axis + 1, t.1.shape[axis]));
             }
         }
         let used = sheet.shortest(&name, &t.0, &t.1);
@@ -382,7 +382,7 @@ fn largest(not: bool, bounds: &[Bound], body: &str) -> Option<Scene> {
     let holds = |k: usize| match sign { "<=" => k <= r, ">=" => k >= r, "<" => k < r, ">" => k > r, "=" => k == r, _ => k != r };
     let truth = (if *all { (0..=3).all(holds) } else { (0..=3).any(holds) }) != not;
     let mut s = Scene::new(format!("{}。形 2×2×2 の、{}の CP 階数は 0・1・2・3 のどれか（どれも出てくる）", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }, answers::field(*over)));
-    s.note("展開の階数が全部 2 のときは、det(uA + vB) の判別式の符号で 2 か 3。そうでなければ行列の階数と同じで 2 以下");
+    s.note("展開の階数がすべて 2 のときは、det(uA + vB) の判別式の符号で 2 か 3。そうでなければ行列の階数と同じで 2 以下");
     Some(s)
 }
 

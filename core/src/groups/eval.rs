@@ -352,7 +352,7 @@ impl<'a> World<'a> {
     fn step(&self, k: usize) -> R<()> {
         self.work.set(self.work.get() + k);
         if self.work.get() > WORK {
-            return Err(format!("{BIG}（全部の組を調べられません。小さい群で試してください）"));
+            return Err(format!("{BIG}（すべての組を調べることはできません。小さい群で試してください）"));
         }
         Ok(())
     }
@@ -809,7 +809,7 @@ impl<'a> World<'a> {
             }
             V::Set(u, p) if k == -1 && !u.additive() => { let mut v: Part = p.iter().map(|x| u.inv(*x)).collect(); v.sort_unstable(); V::Set(u.clone(), v) }
             V::Set(..) | V::List(_) if k >= 1 => {
-                // 組の全部 X^n
+                // 組すべて X^n
                 let items = self.items(a)?;
                 let total = (items.len() as f64).powi(k as i32);
                 if total > POINTS as f64 {

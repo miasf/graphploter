@@ -145,7 +145,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let list = named.iter().map(|g| g.sign.as_str()).collect::<Vec<_>>().join(", ");
     let mut s = Scene::new(format!("{list} から作れる {vars} 変数の関数は {} 個（全部で {size} 個のうち）", all.len()));
     s.note(if all.len() == size {
-        "全部の関数が作れます。どんな真理値の表も、この演算だけで書けます".to_string()
+        "すべての関数が作れます。どんな真理値の表も、この演算だけで書けます".to_string()
     } else {
         format!("{stages} 段で増えなくなりました。● が作れる関数、○ が作れない {} 個", size - all.len())
     });
@@ -211,7 +211,7 @@ fn draw(row: &Row, vars: usize, gates: &[Named], all: &[Made], stages: usize, s:
         }
         if all.iter().enumerate().any(|(k, _)| formula(k).chars().count() > 9) {
             let how = if vars == 1 { "x = 0, 1".to_string() } else { "xy = 00, 01, 10, 11".to_string() };
-            s.note(format!("0・1 の並びの名前は、式の長い関数の {how} での値（たたくと式が出ます）"));
+            s.note(format!("0・1 の並びの名前は、式の長い関数の {how} での値（押すと式が出ます）"));
         }
     }
     if stages > 0 {

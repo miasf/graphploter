@@ -257,7 +257,7 @@ impl Powers {
         Some(zero)
     }
 
-    /// 成分の、2 で割れる回数のいちばん小さいもの（全部 0 なら `Some(None)`）と、分母の奇数の部分の積（1 なら、分母は 2 の冪だけ）
+    /// 成分の、2 で割れる回数の最小値（すべて 0 なら `Some(None)`）と、分母の奇数の部分の積（1 なら、分母は 2 の冪だけ）
     pub fn dyadic(&self, tensors: &[Sparse], n: u32, stop: &dyn Fn() -> bool) -> Option<(Option<i64>, bool)> {
         let two = Int::from(2);
         let (mut least, mut clean) = (None, true);

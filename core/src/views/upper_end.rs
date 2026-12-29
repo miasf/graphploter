@@ -410,5 +410,5 @@ fn slope(row: &Row, x: &mut Expander, r: &Reading, f: &Curve, u: f64, a: f64, b:
     if !k.is_finite() {
         return Err(unknown());
     }
-    Ok((k, if simple { "端の動きの分に、積分の外の式の分を合わせた、右辺の全部の微分".into() } else { format!("中身にも {} があるので、端の動きの分と、中身の変わる分の和", crate::expand::screen_name(&r.letter)) }))
+    Ok((k, if simple { "端の動きの分に、積分の外の式の分を合わせた、右辺全体の微分".into() } else { format!("中身にも {} があるので、端の動きの分と、中身の変わる分の和", crate::expand::screen_name(&r.letter)) }))
 }

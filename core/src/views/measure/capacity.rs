@@ -1,4 +1,4 @@
-//! 足し算の成り立たない集合関数 $\nu$（文書 41 の CG8）: $\nu(A)=\lambda(A)^2$・$\sqrt{\lambda(A)}$・$|A|^2$・$g(P(A))$ の行と、
+//! 加法性を満たさない集合関数 $\nu$（文書 41 の CG8）: $\nu(A)=\lambda(A)^2$・$\sqrt{\lambda(A)}$・$|A|^2$・$g(P(A))$ の行と、
 //! 有限集合の表 $\nu(\varnothing)=0,\ \nu(\{1\})=0.3,\dots$。
 //!
 //! 測度の行（$\mu(A)=2\lambda(A)+\#(A\cap B)$ のように、大きさの和で書けるもの）は今までどおり `read.rs` が読む。ここは和で書けないものだけ。
@@ -211,7 +211,7 @@ fn table(line: &str, name: &str, known: &Known) -> Option<Held> {
     if !known.lines.contains(&line) {
         all.extend(entries(line, name)?);
     }
-    // 1 つだけの μ({1}) = 0 や、全部 0 の行は、今までどおり長さで測った文
+    // 1 つだけの μ({1}) = 0 や、すべて 0 の行は、今までどおり長さで測った文
     (all.len() >= 2 && all.iter().any(|(s, v)| s != "∅" && v.trim().parse::<f64>() != Ok(0.0))).then_some(Held::Table(all))
 }
 
@@ -390,7 +390,7 @@ fn of_table(x: &mut Expander, name: &str, rows: &[(String, String)]) -> Result<C
     let lost: Vec<u64> = (0..=full).filter(|m| !values.contains_key(m)).take(4).collect();
     if !lost.is_empty() {
         let list = lost.iter().take(3).map(|m| format!("{label}({})", subset(&points, *m))).collect::<Vec<_>>().join("・");
-        return Err(format!("{list}{} の値がありません（集合関数の表には、全体の集合 {} の部分集合の全部の値が要ります）", if lost.len() > 3 { " など" } else { "" }, subset(&points, full)));
+        return Err(format!("{list}{} の値がありません（集合関数の表には、全体の集合 {} のすべての部分集合の値が必要です）", if lost.len() > 3 { " など" } else { "" }, subset(&points, full)));
     }
     let whole = SetE::Finite(points.iter().map(|p| p.1.clone()).collect());
     Ok(Capacity { name: label, rule: Rule::Table { points, values: values.into_values().collect() }, whole: Some(whole), measure: None })
@@ -834,7 +834,7 @@ pub(super) fn not_a_number(name: &str) -> String {
 
 /// 測度の式の中で使ったとき
 pub(super) fn not_a_measure(name: &str) -> String {
-    format!("{} は足し算の成り立たない集合関数なので、測度としては使えません（積分なら (C)∫ f d{0}・(S)∫ f d{0}）", shown(name))
+    format!("{} は加法性を満たさない集合関数なので、測度としては使えません（積分なら (C)∫ f d{0}・(S)∫ f d{0}）", shown(name))
 }
 
 /// $\nu(A)$。集合関数の名前でなければ None

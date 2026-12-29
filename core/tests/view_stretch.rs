@@ -331,14 +331,14 @@ fn a_lost_rank_is_told() {
     let s = picture(&[B, "{cond} (B)"]);
     along(arrow(&s, "v₂").1, [(0.8f64).sqrt(), -(0.2f64).sqrt(), 0.0]);
     assert!(!s.arrows.iter().any(|a| a.tag == "Bv₂"));
-    has(&s, "0 につぶれる");
+    has(&s, "0 になる");
     has(&s, "条件数 = ∞");
     has(&s, "線分");
     let t = picture(&[B, "((@max(v; @norm(v) =1) @norm(Bv))/(@min(v; @norm(v) =1) @norm(Bv)))"]);
     assert_eq!(s.notes, t.notes);
     // 0 の行列
     let z = picture(&["Z= ⟦0,0;0,0⟧", "@norm(Z)"]);
-    has(&z, "全部 0");
+    has(&z, "すべて 0");
 }
 
 #[test]

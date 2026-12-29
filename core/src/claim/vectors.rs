@@ -74,7 +74,7 @@ pub(crate) fn settle(chains: Vec<Chain>, params: &Params, space: &Space) -> Resu
     }
     if all().all(|p| matches!(p, Part::Same(_))) {
         let now = all().any(|p| matches!(p, Part::Same(true)));
-        return Err(format!("成り立つ（真）。{}{point}、{}", if now { "スライダーの今の値で、" } else { "" }, if chains.len() > 1 { "成分が全部等しい" } else { "両辺が等しい" }));
+        return Err(format!("成り立つ（真）。{}{point}、{}", if now { "スライダーの今の値で、" } else { "" }, if chains.len() > 1 { "成分がすべて等しい" } else { "両辺が等しい" }));
     }
     if all().all(|p| matches!(p, Part::Same(_) | Part::Close)) {
         return Err("真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）".into());

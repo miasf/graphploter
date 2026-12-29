@@ -74,7 +74,7 @@ fn value(f: &Local, at: &[f64]) -> (f64, Vec<f64>) {
 
 /// 曲線 f = δ の、点を囲む輪の長さ
 fn traced(f: &Local, delta: f64) -> Option<f64> {
-    // 横の向きの半直線で、いちばん近い点
+    // 横の向きの半直線で、最も近い点
     let top = f.keys().map(|e| e[0]).max()? as usize;
     let mut c = vec![0.0; top + 1];
     for (e, v) in f.iter().filter(|(e, _)| e[1] == 0) {
@@ -107,7 +107,7 @@ fn change(f: &Local, g: &Germ, at: &[Cx], delta: f64) -> (String, Option<Vec<Vec
     let odd = |k: u32| k % 2 == 1;
     if n == 2 {
         let Some(chain) = g.chain.as_ref().filter(|_| g.order == 2) else {
-            return (format!("いちばん低い次数が {} なので、つながり方の変化はここでは決めていません", g.order), None);
+            return (format!("最低次数が {} なので、つながり方の変化はここでは決めていません", g.order), None);
         };
         let k = chain.k;
         let loops = format!("複素数まで広げると、消える輪は {k} 本");
@@ -182,7 +182,7 @@ fn change(f: &Local, g: &Germ, at: &[Cx], delta: f64) -> (String, Option<Vec<Vec
         format!("今の首の輪の長さは ≈{}{about}", decimal(ellipse(a[0].0, a[1].0)))
     } else {
         let a = near(!neck);
-        format!("今は 2 枚で、いちばん近い所の間は ≈{}{about}", decimal(2.0 * a[0].0))
+        format!("今は 2 枚で、その間の最小の距離は ≈{}{about}", decimal(2.0 * a[0].0))
     };
     (format!("f = 0 では円錐の先でつながっている。{one} では首でつながった 1 枚で、首の輪が δ → 0 で点に消える。{two} では 2 枚に離れる。{now}"), ring)
 }

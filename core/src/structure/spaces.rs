@@ -88,13 +88,13 @@ impl Distances {
         }
     }
 
-    /// 4 つの条件。`whole`: 台の全部の点か（ちがえば、選んだ点で反例を探しただけ）
+    /// 4 つの条件。`whole`: 台のすべての点か（ちがえば、選んだ点で反例を探しただけ）
     fn laws(&self, whole: bool) -> Vec<Found> {
         let n = self.names.len();
         let name = |a: usize| &self.names[a];
         let made = |what: &str, count: usize, bad: Option<(String, Vec<[usize; 2]>)>| match bad {
             None if whole && self.exact => Found::new(what, Outcome::Holds(count as u64)),
-            None if whole => Found::new(what, Outcome::Open(format!("{} 組の全部を小数で計算して、反例なし", crate::timing::count_text(count as f64)))),
+            None if whole => Found::new(what, Outcome::Open(format!("{} 組すべてを小数で計算して、反例なし", crate::timing::count_text(count as f64)))),
             None => Found::new(what, Outcome::Sought(count as u64)),
             Some((why, v)) => Found { marks: v.iter().map(|p| p.map(|x| x as u32)).collect(), ..Found::new(what, Outcome::Fails(why)) },
         };

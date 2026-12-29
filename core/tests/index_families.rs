@@ -151,7 +151,7 @@ fn disjoint_families_covers_and_partitions() {
     says(&[
         (&format!("{I} ; {}", pair("A")), &["反例: i = 1、j = 2", "交わりは {2}"], &[]),
         ("A_(n)=([n,n+1]) ; @forall(m∈ℕ) @forall(n∈ℕ) m≠n⇒A_(m)∩A_(n)=∅", &["反例: m = 1、n = 2"], &[]),
-        (&format!("{b} ; i≠j⇒B_(i)∩B_(j)=∅"), &["I の元の全部を動く"], &[]),
+        (&format!("{b} ; i≠j⇒B_(i)∩B_(j)=∅"), &["I のすべての元を動く"], &[]),
         // 20 個より先で初めて重なる族を、真と言わない
         ("A_(n)=[n,n+1+floor(n/20)) ; @forall(m∈ℕ) @forall(n∈ℕ) m≠n⇒A_(m)∩A_(n)=∅", &["決められません"], &["成り立つ（真）"]),
     ]);

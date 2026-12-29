@@ -36,7 +36,7 @@ fn lines_of_slope_one_to_two() {
     close("面積", g.area, 12.5, 0.01);
     close("縁", g.solid, 2.0 * 50f64.sqrt() + 2.0 * 31.25f64.sqrt(), 0.01);
     assert_eq!(g.dashed, 0.0, "{g:?}");
-    assert!(g.kind.contains("a ∈ [1, 2] の全部の和"), "{}", g.kind);
+    assert!(g.kind.contains("a ∈ [1, 2] のすべての和"), "{}", g.kind);
 }
 
 /// |c| < 1 の平行な直線: 縁が破線の帯
@@ -257,7 +257,7 @@ fn equations_that_cannot_be_solved() {
     // 画面の文（括弧の無い引数・2 pi）と、名前の定義の行・名前だけの行
     let screen = "⦃x cos a+y sin a=1∣0<=a<=2 pi⦄";
     bits(&s, tangents, screen);
-    assert!(s.read(screen).unwrap().contains("0 ≤ a ≤ 2π の全部の和"));
+    assert!(s.read(screen).unwrap().contains("0 ≤ a ≤ 2π のすべての和"));
     let named = Sets::new().def(&format!("F={screen}"));
     bits(&named, "F", screen);
     bits(&named, &format!("F={screen}"), screen);
@@ -303,7 +303,7 @@ fn families_inside_other_sets() {
     s.same("F∩⦃(x,y)∣x>=0⦄", "⦃(x,y)∣x>=0∧x<=y<=2x⦄");
     s.same("⦃y=a x∣a∈[1,2]⦄∩⦃(x,y)∣x>=0⦄", "⦃(x,y)∣x>=0∧x<=y<=2x⦄");
     let kind = s.read("F=⦃y=a x∣a∈[1,2]⦄").unwrap();
-    assert!(kind.contains("a ∈ [1, 2] の全部の和"), "{kind}");
+    assert!(kind.contains("a ∈ [1, 2] のすべての和"), "{kind}");
 }
 
 /// 範囲を書いていない文字は、書き方を伝える誤り
@@ -332,6 +332,6 @@ fn other_sets_are_not_families() {
     let s = Sets::new();
     for row in ["⦃(x,y)∣x^2+y^2<1⦄", "⦃(t,t^2)∣0<=t<=1⦄", "⦃x∣0<x<1⦄", "⦃x∣x∈ℤ⦄", "⦃(x,y)∣@exists(a∈[1,2]) y=a x⦄"] {
         let kind = s.read(row).unwrap();
-        assert!(!kind.contains("全部の和"), "{row}: {kind}");
+        assert!(!kind.contains("すべての和"), "{row}: {kind}");
     }
 }

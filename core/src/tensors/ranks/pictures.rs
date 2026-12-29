@@ -38,9 +38,9 @@ pub(crate) fn hosvd(t: &Given) -> Result<Scene, String> {
     let whole = numeric::norm(&x);
     let k = numeric::hosvd(&t.shape, &x, &ranks).ok_or(FAILED)?;
     let (values, repeated) = answers::singular_text(t)?;
-    let mut out = Scene::new(format!("HOSVD（直交する因子と、形 {} の芯）。特異値 {values}", size(&ranks)));
+    let mut out = Scene::new(format!("HOSVD（直交する因子と、形 {} のコアテンソル）。特異値 {values}", size(&ranks)));
     out.note(repeated);
-    out.note(format!("芯の形は展開の階数 {}。因子を掛け戻すと、もとのテンソルとの差は{}", list(&ranks), left_text(k.residual, whole)));
+    out.note(format!("コアテンソルの形は展開の階数 {}。因子を掛け戻すと、もとのテンソルとの差は{}", list(&ranks), left_text(k.residual, whole)));
     drawn(t, &mut out)?;
     Ok(out)
 }
@@ -63,19 +63,19 @@ pub(crate) fn nearer(t: &Given, ranks: &[usize]) -> Result<Scene, String> {
     let low = numeric::distance_bound(&s, ranks);
     let inside = own.iter().zip(ranks).all(|(a, b)| a <= b);
     out.kind = if inside {
-        format!("もとのテンソルの展開の階数 {} が {} 以下なので、いちばん近いのはもとのテンソル（距離 0）", list(&own), list(ranks))
+        format!("もとのテンソルの展開の階数 {} が {} 以下なので、最も近いのはもとのテンソル（距離 0）", list(&own), list(ranks))
     } else {
         format!("展開の階数 {} 以下で近いテンソル（近似）。残差 約 {}（‖T‖ の約 {} 倍）", list(ranks), number_text(best.residual), number_text(best.residual / whole))
     };
-    // いちばん近い、と言えるのは、下界に届いたときだけ
+    // 最も近い、と言えるのは、下界に届いたときだけ
     out.note(if inside {
         format!("因子を掛け戻した差は{}", left_text(best.residual, whole))
     } else if best.residual - low <= 1e-9 * whole {
-        format!("捨てた特異値から、どの近似の残差も約 {} 以上。それに届いたので、小数の丸めの範囲で、いちばん近い", number_text(low))
+        format!("捨てた特異値から、どの近似の残差も約 {} 以上。それに届いたので、小数の丸めの範囲で、最も近い", number_text(low))
     } else {
-        format!("捨てた特異値から、どの近似の残差も約 {} 以上。ここで見つけたものが、いちばん近いとは言い切れません", number_text(low))
+        format!("捨てた特異値から、どの近似の残差も約 {} 以上。ここで見つけたものが、最も近いとは言い切れません", number_text(low))
     });
-    out.note(format!("HOSVD を切っただけなら残差 約 {}。そこと乱数の出発点 {STARTS} 個までから、1 軸ずつ取り直した中のいちばん近いもの", number_text(first.residual)));
+    out.note(format!("HOSVD を切っただけなら残差 約 {}。そこと乱数の出発点 {STARTS} 個までから、1 軸ずつ取り直した中の最も近いもの", number_text(first.residual)));
     Ok(out)
 }
 
@@ -115,14 +115,14 @@ pub(crate) fn train(t: &Given) -> Result<Scene, String> {
     let whole = numeric::norm(&x);
     let mut out = Scene::default();
     if whole == 0.0 {
-        out.kind = "TT 分解: 0 のテンソル（内部の次元は全部 0）".into();
+        out.kind = "TT 分解: 0 のテンソル（内部の次元はすべて 0）".into();
         return Ok(out);
     }
     let parts = numeric::train(&t.shape, &x, &ranks).ok_or(FAILED)?;
     let left = numeric::distance(&numeric::joined(&parts), &x);
     out.kind = format!("TT 分解。内部の次元 {}", list(&ranks));
     out.note(format!("部品の形は {}。成分は {} 個から {} 個に", parts.iter().map(|p| size(&p.shape)).collect::<Vec<_>>().join("・"), t.items.len(), parts.iter().map(|p| p.items.len()).sum::<usize>()));
-    out.note(format!("内部の次元は、左の軸と残りの軸に分けた行列の、ちょうどの階数。部品を掛け戻すと、もとのテンソルとの差は{}", left_text(left, whole)));
+    out.note(format!("内部の次元は、左の軸と残りの軸に分けた行列の、厳密に求めた階数。部品を掛け戻すと、もとのテンソルとの差は{}", left_text(left, whole)));
     let cuts = (1..t.shape.len())
         .map(|k| {
             let rows: Vec<usize> = (0..k).collect();
@@ -179,7 +179,7 @@ pub(crate) fn search(t: &Given, r: usize) -> Result<Scene, String> {
     });
     out.note(format!("{known}。残差が小さいことも、見つからないことも、階数の証明ではありません"));
     let escape = if !near && f.largest > 10.0 { "。項が大きくなり続けるのは、階数の低いテンソルで近づいているだけのしるし" } else { "" };
-    out.note(format!("{}の係数で、出発点 {} 個・更新 {} 回。いちばん長い項は ‖T‖ の約 {} 倍{escape}", if over == Over::Real { "実数" } else { "複素数" }, f.starts, f.rounds, number_text(f.largest)));
+    out.note(format!("{}の係数で、出発点 {} 個・更新 {} 回。最大の項のノルムは ‖T‖ の約 {} 倍{escape}", if over == Over::Real { "実数" } else { "複素数" }, f.starts, f.rounds, number_text(f.largest)));
     out.note(format!("候補（小数 4 桁）: {}", float_terms(&f.terms)));
     Ok(out)
 }

@@ -2349,7 +2349,7 @@ impl Lcg {
 #[test]
 fn i3_menger_volume() {
     // 100³ 点（[-1, 1]³ の小さな立方体の中心）のうち、距離の見積もりが 0 以下の割合 × 8 が、体積 8 (20/27)ⁿ と 2% 以内。
-    // 距離の符号は、3 進の桁で数えた中・外（menger_inside）とも全部の点で同じ
+    // 距離の符号は、3 進の桁で数えた中・外（menger_inside）ともすべての点で同じ
     const M: usize = 100;
     for n in 0..=3 {
         let mut count = 0usize;

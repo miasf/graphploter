@@ -54,7 +54,7 @@ fn the_example_of_three_matrices() {
     for line in ["{contractionorder}(A,B,C)", "{contractionorder}(ABC)", "{contractionorder} ( @sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))"] {
         says(&with(&SHAPES, line), &["① A(BC): 掛け算 780 回、途中の最大 6 個、同時に持つ数 556 個", "② (AB)C: 掛け算 20,000 回、途中の最大 4,000 個、同時に持つ数 4,550 個", "③ (AC)B: 掛け算 48,000 回"]);
     }
-    says(&with(&SHAPES, "{network}(ABC)"), &["掛け算が最小の順は A(BC)（780 回）。途中の最大 6 個も、いちばん小さい"]);
+    says(&with(&SHAPES, "{network}(ABC)"), &["掛け算が最小の順は A(BC)（780 回）。途中の最大 6 個も最小"]);
     // 括弧を書いた式は、書いたとおりに
     says(&with(&SHAPES, "{network}((AB)C)"), &["式の括弧のとおり (AB)C）: 掛け算 20,000 回", "最小の順は A(BC)（780 回）"]);
     says(&with(&SHAPES, "{network}(A(BC))"), &["式の括弧のとおり A(BC)）: 掛け算 780 回"]);
@@ -120,14 +120,14 @@ fn huge_sizes_are_counted_exactly() {
 fn many_matrices() {
     // 20 個の 2×2: どの括弧の付け方でも 19 手 × 8 回
     says(&["A=⟦1,1;1,0⟧", "{network}(A^(20))"], &["行列 20 個の積", "括弧の付け方の中で掛け算が最小の順: 152 回", "値: (10946, 6765; 6765, 4181)"]);
-    denies(&["A=⟦1,1;1,0⟧", "{network}(A^(20))"], &["全部の順を調べた"]);
+    denies(&["A=⟦1,1;1,0⟧", "{network}(A^(20))"], &["すべての順を調べた"]);
     // 番号で書いた 15 個の環は候補だけ
     let letters = "abcdefghjkmnopq";
     let ring: String = (0..15).map(|k| format!("T_({}{})", &letters[k..k + 1], &letters[(k + 1) % 15..(k + 1) % 15 + 1])).collect();
     let line = format!("{{network}}(@sumset(({}); ⊤) {ring})", letters.chars().map(String::from).collect::<Vec<_>>().join(","));
     says(&["T=⟦1,1;1,0⟧", &line], &["候補", "最小とは言えません"]);
     // 14 個なら厳密
-    says(&["A=⟦1,1;1,0⟧", "{network}(A^(14))"], &["掛け算が最小の順は", "全部の順を調べた"]);
+    says(&["A=⟦1,1;1,0⟧", "{network}(A^(14))"], &["掛け算が最小の順は", "すべての順を調べた"]);
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ fn many_matrices() {
 
 #[test]
 fn values_do_not_depend_on_the_order() {
-    says(&with(&TWO, "{network}(ABC)"), &["値: (7, 3; 15, 7)。まとめる順 3 通りの全部で計算して、同じ値でした"]);
+    says(&with(&TWO, "{network}(ABC)"), &["値: (7, 3; 15, 7)。まとめる順 3 通りのすべてで計算して、同じ値でした"]);
     says(&with(&TWO, "{network}(@sumset((i,j,k); ⊤) A_(ij)B_(jk)C_(ki))"), &["値は数 1 つ", "値: 14。"]);
     says(&with(&TWO, "{network}( @tr (ABC))"), &["値は数 1 つ", "値: 14。"]);
     // 並びを変えると違う値: BAC = (3 4; 4 6)(2 0; 1 1)

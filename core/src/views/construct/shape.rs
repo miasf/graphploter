@@ -89,7 +89,7 @@ struct Probe<'a> {
     at: &'a [P3],
     /// 点をずらす大きさ
     size: f64,
-    /// いちばん遠い点の、原点からの距離
+    /// 最も遠い点の、原点からの距離
     far: f64,
 }
 
@@ -316,7 +316,7 @@ fn turned(p: &Probe, l: &Linear, still: bool, out: P3, found: &mut Found) {
 // 1 次でない写像
 // ---------------------------------------------------------------------------
 
-/// 引数の点（終わりに原点）と、値の組の全部で成り立つか
+/// 引数の点（終わりに原点）と、値の組すべてで成り立つか
 type Always<'a> = &'a dyn Fn(&dyn Fn(&[P3], P3) -> bool) -> bool;
 
 fn curved(p: &Probe, out: P3, found: &mut Found) {

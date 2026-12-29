@@ -496,7 +496,7 @@ fn anything_missing(a: &SetE, b: &SetE, params: &Params) -> Option<(Answer, bool
     belongs(&Expr::Num(0.0), &SetE::Builder { point: zero, cond: Box::new(Formula::And(vec![same, some])) }, params)
 }
 
-const UNSOLVED: &str = "集合の全部の点は調べきれません";
+const UNSOLVED: &str = "集合のすべての点は調べきれません";
 
 /// 数直線の集合の包含 a ⊆ b。数直線の計算が使えなければ None（ほかの道へ）
 pub(super) fn subset(a: &SetE, b: &SetE, params: &Params) -> Option<Outcome> {

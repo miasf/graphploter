@@ -76,7 +76,7 @@ check('2D は打ち切りを見ない', decideAuto({ ...fast, abortRatio: 0.9 },
 near('perPixelCost: 差から', perPixelCost({ px: 9216, ms: [2.0, 1.8] }, { px: 36864, ms: [5.1, 5.3] }), (5.1 - 1.8) / 27648)
 near('perPixelCost: 差が負なら上から抑えた値', perPixelCost({ px: 9216, ms: [0.4, 0.5] }, { px: 36864, ms: [0.3, 0.35] }), 0.3 / 36864)
 near('perPixelCost: 差が 0 でも上から抑えた値', perPixelCost({ px: 9216, ms: [0.1] }, { px: 36864, ms: [0.1] }), 0.1 / 36864)
-check('perPixelCost: 全部 0 なら 0', perPixelCost({ px: 9216, ms: [0, 0] }, { px: 36864, ms: [0, 0] }), 0)
+check('perPixelCost: すべて 0 なら 0', perPixelCost({ px: 9216, ms: [0, 0] }, { px: 36864, ms: [0, 0] }), 0)
 check('perPixelCost: 測った時間が無ければ null', perPixelCost({ px: 9216, ms: [] }, { px: 36864, ms: [1] }), null)
 
 // 遅いと見積もった式は、実際の大きさまで描いて確かめる（小さい絵の引き伸ばしだけでメッシュに落とさない）

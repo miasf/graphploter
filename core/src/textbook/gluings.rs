@@ -138,7 +138,7 @@ fn pairs(line: &str) -> Option<Vec<&str>> {
         .then_some(items)
 }
 
-/// 宣言の組の全部
+/// 宣言の組すべて
 fn declared(sheet: &Sheet) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for l in &sheet.lines {

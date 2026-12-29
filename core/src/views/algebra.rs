@@ -186,7 +186,7 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     };
     outcomes(&mut s, &found);
     if let Some(sample) = &opens {
-        s.note(format!("？ の法則は、3 個の点で切った開集合 {} 個のどの組でも成り立ちます（全部の開集合で確かめたのではありません）", sample.elems.len()));
+        s.note(format!("？ の法則は、3 個の点で切った開集合 {} 個のどの組でも成り立ちます（すべての開集合で確かめたのではありません）", sample.elems.len()));
         return Ok(s);
     }
     if let Some(n) = super::order::order_note(row, k)? {
@@ -200,7 +200,7 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     }
     if let Some(other) = super::order::picture(row, &a)? {
         // 分配は、上の法則の欄にもう出ている
-        let notes = s.notes.into_iter().chain(other.notes.into_iter().filter(|n| !n.starts_with("分配の法則は成り立ちます"))).collect();
+        let notes = s.notes.into_iter().chain(other.notes.into_iter().filter(|n| !n.starts_with("分配法則は成り立ちます"))).collect();
         return Ok(Scene { kind: s.kind, notes, ..other });
     }
     operation(row, &mut s, &a);
@@ -245,7 +245,7 @@ pub(super) fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
     let rows = if unary { vec!["¬".to_string()] } else { names.clone() };
     paint(s, &rows, &names, cells, &names);
     s.labels.push(Label { at: [-0.5, 0.5, 0.0], text: sign.into(), role: Role::Main });
-    s.note(if unary { "絵は ¬ の表（上が元、下がその否定）".to_string() } else { format!("絵は a {sign} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元") });
+    s.note(if unary { "図は ¬ の表（上が元、下がその否定）".to_string() } else { format!("図は a {sign} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元") });
 }
 
 /// 元 × 元の表に、2 種類の印の色と字を付けた絵（含意の 2 つの定義の違い）
@@ -311,7 +311,7 @@ fn models(row: &Row, asked: &Asked) -> Result<Scene, String> {
     let k = pretty_name(&r.name);
     let mut s = Scene::new(match (&r.verdict, r.letters.is_empty()) {
         (Some(Verdict::Checked(_)), true) => "成り立つ（真）".to_string(),
-        (Some(Verdict::Checked(n)), false) => format!("成り立つ（真）。{} 組の全部で確かめた", crate::timing::count_text(*n as f64)),
+        (Some(Verdict::Checked(n)), false) => format!("成り立つ（真）。{} 組すべてで確かめた", crate::timing::count_text(*n as f64)),
         (Some(Verdict::Counter(v)), _) if v.is_empty() => "成り立たない（偽）".to_string(),
         (Some(Verdict::Counter(v)), _) => format!("成り立たない（偽）。反例: {}", v.iter().map(|(n, v)| format!("{n} = {v}")).collect::<Vec<_>>().join("、")),
         (Some(Verdict::Tried(n)), _) => {
@@ -330,14 +330,14 @@ fn models(row: &Row, asked: &Asked) -> Result<Scene, String> {
     if let Some(v) = &r.value {
         super::modal::shown_states(row, &r.name, v, r.verdict.as_ref(), &mut s);
     } else if let (Some(Verdict::Checked(_)), Some(_)) = (&r.verdict, &r.designated) {
-        // どの元でも成り立つ式: 全部の点を塗る（枝の数のスライダーを動かしても、図が消えない）
+        // どの元でも成り立つ式: すべての点を塗る（枝の数のスライダーを動かしても、図が消えない）
         super::modal::shown_states(row, &r.name, "", None, &mut s);
     }
     if r.vacuous {
         s.note("前提が指定値に入る組が 1 つも無いので、どんな結論も成り立ちます");
     }
     if !r.letters.is_empty() {
-        s.note(format!("{} は、{k} の元の全部を動きます", r.letters.iter().map(|n| pretty_name(n)).collect::<Vec<_>>().join("・")));
+        s.note(format!("{} は、{k} のすべての元を動きます", r.letters.iter().map(|n| pretty_name(n)).collect::<Vec<_>>().join("・")));
     }
     let same: Vec<String> = r.letters.iter().filter(|n| row.params.contains_key(*n)).map(|n| pretty_name(n)).collect();
     if !same.is_empty() {
@@ -364,7 +364,7 @@ fn statement(k: &str, asked: &Asked, row: &Row) -> Result<Scene, String> {
             Scene::new("調べている途中（まだ決まらない）")
         }
         Answer::Truth { holds, lead, evidence, count } => {
-            let all = format!("{} 組の全部で確かめた", crate::timing::count_text(count as f64));
+            let all = format!("{} 組すべてで確かめた", crate::timing::count_text(count as f64));
             Scene::new(match (holds, lead) {
                 (true, Some(true)) if !evidence.is_empty() => format!("成り立つ（真）。例: {}", list(&evidence)),
                 (true, Some(false)) => format!("成り立つ（真）。{all}"),

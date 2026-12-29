@@ -633,7 +633,7 @@ fn distances_agree_with_brute_force() {
     for (x, y, a, b) in [(4.0, 3.0, 1.0, 0.5), (-5.0, 1.0, 1.5, 1.0), (0.5, -6.0, 2.0, 1.0)] {
         let other = format!("B=⦃(x,y)∣((x-({x:?}))^(2))/({:?})+((y-({y:?}))^(2))/({:?})<=1⦄", a * a, b * b);
         let s = picture(&[OVAL, &other], 0, &[("with", "B")]);
-        let pair = points(line(&s, "いちばん近い 2 点"));
+        let pair = points(line(&s, "最も近い 2 点"));
         let got = (pair[0][0] - pair[1][0]).hypot(pair[0][1] - pair[1][1]);
         let (p, q) = (shape(3.0, 2.0, 0.0, 0.0), shape(a, b, x, y));
         let want = p.iter().flat_map(|p| q.iter().map(move |q| (p.0 - q.0).hypot(p.1 - q.1))).fold(f64::INFINITY, f64::min);

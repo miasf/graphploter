@@ -433,7 +433,7 @@ fn put(place: &Place, s: &mut Scene, g: &Graph, at: &[[f64; 2]], pick: Option<us
     for (role, tone, line) in lines {
         s.line(Layer::new(role, &line).tone(tone));
     }
-    // どの層も全部の点を持つ（ほかの層の点は値なし）ので、押した点の番号が集合の番号になる
+    // どの層もすべての点を持つ（ほかの層の点は値なし）ので、押した点の番号が集合の番号になる
     let tags: Vec<String> = g.nodes.iter().map(|n| name(&n.item, digits)).collect();
     let mut kinds = looks.clone();
     kinds.sort_unstable();
@@ -605,7 +605,7 @@ fn world(place: &Place, s: &mut Scene, set: &Set, steady: bool, digits: bool) {
     if rank(set).is_some() {
         s.note(format!("階数 0 から順に {each}"));
     } else {
-        s.note(format!("下の段から順に {each}（数・点は、いちばん下の段）"));
+        s.note(format!("下の段から順に {each}（数・点は、最も下の段）"));
     }
     told(s, &g, pick, digits);
     if g.nodes.iter().any(|n| !n.inside) {

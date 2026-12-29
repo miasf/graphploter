@@ -230,7 +230,7 @@ fn general_term(sh: &Shape, params: &Params, work: u64) -> Result<Report, Stop> 
         g = super::diff::subst(&g, &s, &Term::zero());
     }
     if coeffs[d - 1].is_zero() {
-        return Err(nf("いちばん古い項の係数が 0 の漸化式はまだ扱いません"));
+        return Err(nf("最も番号の小さい項の係数が 0 の漸化式はまだ扱いません"));
     }
     let kinds = forcing_kinds(&g).ok_or_else(|| nf("右辺の a 以外の部分が「多項式 × 等比」の和ではありません"))?;
     // 特性多項式 χ(r) = r^d − c_1 r^{d−1} − … − c_d と、g を消す因数

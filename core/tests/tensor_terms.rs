@@ -176,7 +176,7 @@ fn collapsing_in_three_ways() {
                 // 図の文
                 let picture = Sheet::new(&[&da, &db, &dm]).param(s, u).param(t, v).set("linalg", "mix").scene(2);
                 assert_eq!(picture.notes[1].starts_with(&format!("det {m} = 0:")), flat, "{:?}", picture.notes);
-                assert_eq!(!picture.notes[0].contains("つぶれる向きはありません"), flat, "{:?}", picture.notes);
+                assert_eq!(!picture.notes[0].contains("0 に写る向きはありません"), flat, "{:?}", picture.notes);
                 on(&format!("@det ({s}{p}+{t}{q})=0"), flat);
                 on(&format!("@det ({m})≠0"), !flat);
                 on(&format!("@rank {m}<2"), flat);

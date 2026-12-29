@@ -1,4 +1,4 @@
-//! 反復の歩み（文書 25 の FV4。`core/src/views/steps.rs`）と、写像の定義の中の ∇f（`expand.rs`）のテスト。
+//! 写像の反復（文書 25 の FV4。`core/src/views/steps.rs`）と、写像の定義の中の ∇f（`expand.rs`）のテスト。
 //! 正解は手計算（1 次の写像の閉じた形）か、ここに書き直した別の計算で出す
 #[path = "common/view.rs"]
 mod view;
@@ -38,7 +38,7 @@ fn descent_in_a_narrow_valley() {
     let s = Sheet::new(&[VALLEY, "{descent} (f,(4,1),0.1,20)"]).scene(1);
     let want: Vec<P3> = (0..=20).map(|k| [4.0 * 0.9f64.powi(k), if k == 0 { 1.0 } else { 0.0 }, 0.0]).collect();
     near(&dots(&s, 0), &want, 1e-12);
-    assert_eq!((s.kind.as_str(), s.feature), ("勾配降下の歩み（20 歩）", "steps"));
+    assert_eq!((s.kind.as_str(), s.feature), ("勾配降下の反復（20 歩）", "steps"));
     assert_eq!((dots(&s, 0)[1][0], s.labels[0].text.as_str()), (3.6, "0"));
     // h = 0.18: y の倍率は −0.8（符号が変わり続ける = ジグザグ）
     let s = Sheet::new(&[VALLEY, "{descent} (f,(4,1),h,20)"]).param("h", 0.18).scene(1);
@@ -67,7 +67,7 @@ fn a_step_that_is_too_long_diverges() {
     assert_eq!(dots(&s, 0).len(), k as usize);
     assert!(notes(&s).starts_with(&format!("{k} 歩目で発散")), "{}", notes(&s));
     assert!(s.points.iter().any(|l| l.role == Role::Warn));
-    assert_eq!(s.kind, format!("勾配降下の歩み（1000 歩のうち {} 歩目まで）", k - 1));
+    assert_eq!(s.kind, format!("勾配降下の反復（1000 歩のうち {} 歩目まで）", k - 1));
     // 境目 h = 0.2 の手前は収束、ちょうどなら y は ±1 を行き来する
     assert!(notes(&Sheet::new(&[VALLEY, "{descent} (f,(4,1),0.199,20)"]).scene(1)).contains("収束"));
     assert!(notes(&Sheet::new(&[VALLEY, "{descent} (f,(0,1),0.2,20)"]).scene(1)).contains("周期 2"));
@@ -80,12 +80,12 @@ fn newton_that_never_arrives() {
     let own = Sheet::new(&["f(x)=x^(3)-5x", "G(x)=x-((f(x))/(f'(x)))", "@orbit (G,1,20)", "@orbit (f,1,20)"]);
     let s = own.scene(2);
     assert_eq!(dots(&s, 0), want);
-    assert_eq!(s.kind, "反復の歩み（20 歩）");
+    assert_eq!(s.kind, "写像の反復（20 歩）");
     assert!(notes(&s).contains("周期 2"), "{}", notes(&s));
     // ⚙「方法」のニュートン法なら、f のまま書ける
     let s = own.clone().set("method", "newton").scene(3);
     assert_eq!(dots(&s, 0), want);
-    assert!(s.kind.starts_with("ニュートン法の歩み") && notes(&s).contains("周期 2"), "{} {}", s.kind, notes(&s));
+    assert!(s.kind.starts_with("ニュートン法の反復") && notes(&s).contains("周期 2"), "{} {}", s.kind, notes(&s));
     // 初めの点を少し変えると、根 √5 に着く
     let s = Sheet::new(&["f(x)=x^(3)-5x", "@orbit (f,2,20)"]).set("method", "newton").scene(1);
     assert!((dots(&s, 0)[20][0] - 5f64.sqrt()).abs() < 1e-14 && notes(&s).contains("収束"));
@@ -246,7 +246,7 @@ fn every_part_of_the_picture() {
     let shown = |t: Target| f.tracks.iter().find(|q| q.target == t && q.part == Part::Shown).unwrap().data.clone();
     assert_eq!(shown(Target::Lines(line)), (0..7).flat_map(|k| [0.0, k as f64 + 1.0]).collect::<Vec<_>>());
     assert_eq!(f.texts[1], "1 歩目 (2, −0.5)、f = 4.25");
-    // たたくと出る札は点ごと
+    // 押すと出る札は点ごと
     assert_eq!(s.points[0].tags.len(), 7);
     // 初めの点をつかむと、行の 4 と 1 が変わる
     assert_eq!(s.handles[0].at, [4.0, -1.0, 0.0]);
@@ -307,10 +307,10 @@ fn the_methods_are_drawn_together() {
     assert!(notes(&s).contains("ニュートン法: 1 歩目で (0, 0) に収束"), "{}", notes(&s));
     // どれも切ったら勾配降下、1 つだけなら種類の文もその方法
     assert!(Sheet::new(&[VALLEY, "{descent} (f,(4,1),0.05,8)"]).set("gradient", false).kind(1).starts_with("勾配降下"));
-    assert!(Sheet::new(&[VALLEY, "{descent} (f,(4,1),0.05,8)"]).set("gradient", false).set("newton", true).kind(1).starts_with("ニュートン法の歩み"));
+    assert!(Sheet::new(&[VALLEY, "{descent} (f,(4,1),0.05,8)"]).set("gradient", false).set("newton", true).kind(1).starts_with("ニュートン法の反復"));
     // 鞍点 x² − y² へ着いたら、そう言う
     let s = Sheet::new(&["f(x,y)=x^2-y^2", "{descent} (f,(1,1),0.1,5)"]).set("newton", true).scene(1);
-    assert!(notes(&s).contains("極小点ではありません"), "{}", notes(&s));
+    assert!(notes(&s).contains("極小点とは限りません"), "{}", notes(&s));
 }
 
 #[test]
@@ -468,7 +468,7 @@ fn long_walks_have_no_limit_and_are_done_in_slices() {
         .unwrap_or_else(|_| panic!("描けない"))
     };
     let first = ask();
-    assert!(first.unfinished().starts_with("歩み ") && first.unfinished().ends_with("歩まで"), "{}", first.unfinished());
+    assert!(first.unfinished().starts_with("反復 ") && first.unfinished().ends_with("歩まで"), "{}", first.unfinished());
     let last = (0..500).map(|_| ask()).find(|r| r.unfinished().is_empty()).expect("最後まで進む");
     assert!(last.kind().contains("（300000 歩）"), "{}", last.kind());
 }
@@ -485,7 +485,7 @@ fn changing_a_definition_starts_over() {
 fn rows_that_need_no_picture() {
     let _d = install(Defs::parse("G(x,y)=(y,x)\n@orbit (G,(1,0),2)", &Params::new()));
     let Plot::Scene(s) = compile_with("@orbit (G,(1,0),2)", &Params::new(), &Space::standard()).unwrap() else { panic!() };
-    assert!(s.lines.is_empty() && s.kind == "反復の歩み");
+    assert!(s.lines.is_empty() && s.kind == "写像の反復");
 }
 
 // ---------------------------------------------------------------------------

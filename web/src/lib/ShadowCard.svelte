@@ -1067,7 +1067,7 @@
     <div class="panes">
       <div>
         <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="射影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '射影を計算できません' : !placed && relation && !relation.ready ? '計算中' : '見つからない'} was={shadowOld ? '計算中。前の射影' : ''} stale={shadowOld} onTurn={turn} onPick={pick} />
-        <p class="title" class:two={high}>射影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
+        <p class="title" class:two={high}>射影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} の方向に沿って` : `${left} の方向に沿って`}{#if high && !mini}<br />{shadowNote}{/if}</p>
       </div>
       <div>
         <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={null} section={cutShown} mark={onCut ? (over?.point ?? null) : null} {names} {yaw} {pitch} label="断面" note={cutNote} was={cutOld && `${moving ? '' : '計算中。'}図は ${cutOld}`} stale={!moving && cutOld !== ''} filled={region} onTurn={turn} onPickSection={pickSection} />

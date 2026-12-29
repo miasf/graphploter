@@ -537,7 +537,7 @@ impl<'a> Cx<'a> {
     fn prime(&self, p: i128) -> Res<u64> {
         match u64::try_from(p) {
             Ok(p) if p < 1 << 31 && is_prime(p) => Ok(p),
-            _ => say(format!("𝔽ₚ の p = {p} は素数でないので、{p} で割った余りの全部は体になりません（環として計算するなら ℤ/{p}ℤ。元が pᵏ 個の体は 𝔽ₚ[t]/(f) と書いてください）")),
+            _ => say(format!("𝔽ₚ の p = {p} は素数でないので、{p} で割った余りの集合は体になりません（環として計算するなら ℤ/{p}ℤ。元が pᵏ 個の体は 𝔽ₚ[t]/(f) と書いてください）")),
         }
     }
 
@@ -793,7 +793,7 @@ impl<'a> Cx<'a> {
         match (gen(&s), gen(&t)) {
             // どちらも 1 つの元で生成されるので、積は (ab)
             (Some(x), Some(y)) => Ok(Val::Set(Subset { members: Rc::new(r.generated(&[r.mul(x, y)])), ring: r.clone(), arity: 1 })),
-            _ => say("集合の積 IJ は、イデアルどうしのときだけ計算します（元の積の全部なら {ab ∣ a∈I, b∈J} と書いてください）"),
+            _ => say("集合の積 IJ は、イデアルどうしのときだけ計算します（元の積すべての集合なら {ab ∣ a∈I, b∈J} と書いてください）"),
         }
     }
 
@@ -878,7 +878,7 @@ impl<'a> Cx<'a> {
 
     fn all_ideals(&self, r: &Rc<Ring>) -> Res<Vec<Ideal>> {
         if r.order > TABLED {
-            return say(format!("計算が大きすぎます（{} の元は {} 個。イデアルの全部を並べるのは {TABLED} 個まで）", r.name(), r.order));
+            return say(format!("計算が大きすぎます（{} の元は {} 個。イデアルをすべて並べるのは {TABLED} 個まで）", r.name(), r.order));
         }
         Ok(r.ideals())
     }
@@ -1244,7 +1244,7 @@ impl<'a> Cx<'a> {
             let Some(v) = factor(&f, p, MOST) else { return say(format!("計算が大きすぎます（{}[{x}] の {} 次式の因数を、全部は試せません）", ring::field_name(p), f.len() - 1)) };
             let whole = v.len() == 1 && v[0].1 == 1;
             let lead = f[f.len() - 1];
-            self.because(if whole { format!("{} 次以下の因数を全部試して、割り切るものがありません", (f.len() - 1) / 2) } else { format!("{} = {}{}", poly_text(&f, &x), if lead == 1 { String::new() } else { lead.to_string() }, factors_text(&v, &x)) });
+            self.because(if whole { format!("{} 次以下の因数をすべて試しても、割り切るものがありません", (f.len() - 1) / 2) } else { format!("{} = {}{}", poly_text(&f, &x), if lead == 1 { String::new() } else { lead.to_string() }, factors_text(&v, &x)) });
             return Ok(whole);
         }
         let mut v = self.eval(of, env)?;
@@ -1298,7 +1298,7 @@ impl<'a> Cx<'a> {
             }
             return Ok(match r.non_unit() {
                 Some(a) => { self.because(format!("{} には、掛けて 1 になる元がありません", name(a))); false }
-                None => { self.because(format!("0 でない {} 個の元の全部に、逆元があります", r.order - 1)); true }
+                None => { self.because(format!("0 でない {} 個の元のすべてに、逆元があります", r.order - 1)); true }
             });
         }
         let a = self.element(&ring, &v)?;

@@ -29,7 +29,7 @@ pub(super) struct Ratio {
     limits: Vec<Option<(String, f64)>>,
 }
 
-/// 差の因子が、あるスライダーを 0 にすると（ほかのスライダーは文字のまま）全部 0 になるか。なるものがあれば、割った値を出す
+/// 差の因子が、あるスライダーを 0 にすると（ほかのスライダーは文字のまま）すべて 0 になるか。なるものがあれば、割った値を出す
 pub(super) fn ratio(board: &Board, b: &Block) -> Option<Ratio> {
     let row = board.row;
     if b.k != 2 || b.n > 3 {
@@ -105,7 +105,7 @@ pub(super) fn quotient(board: &Board, b: &Block, x: &Ratio, out: &mut Scene) {
     let (right, low) = all.iter().fold((0.0, 0.0), |(r, l): (f64, f64), p| (r.max(p[0]), l.min(p[1])));
     let place = if b.n == 2 { [right + 0.02 * board.size()[0], low - 0.06 * board.size()[1], 0.0] } else { mix(ZERO, add(scaled, other), 0.55) };
     out.labels.push(board.label(Role::Result, place, format!("{h} で割ると {shown}")));
-    out.note(format!("細い平行四辺形は {name} をそのまま使ったもの。{h} を 0 へ近づけると面積は 0 になるが、{h} で割った平行四辺形は、つぶれずに薄い線の形へ近づく"));
+    out.note(format!("細い平行四辺形は {name} をそのまま使ったもの。{h} を 0 へ近づけると面積は 0 になるが、{h} で割った平行四辺形は、面積が 0 にならずに薄い線の形へ近づく"));
     graph(board, b, x, &h, out);
 }
 

@@ -52,7 +52,7 @@ export function isSoftwareRenderer(name: string | null): boolean {
 
 /**
  * 1 画素あたりの時間 c = (min t_large − min t_small) / (N_large − N_small)（大きさの違う 2 回の差で、描画の呼び出しなどの決まった時間を消す）。
- * 差が 0 以下（測りの粒度より速い）なら、上から抑えた値 min t_large / N_large。時間が全部 0 なら 0。測った時間が無ければ null
+ * 差が 0 以下（測りの粒度より速い）なら、上から抑えた値 min t_large / N_large。時間がすべて 0 なら 0。測った時間が無ければ null
  */
 export function perPixelCost(small: { px: number; ms: number[] }, large: { px: number; ms: number[] }): number | null {
   if (small.ms.length === 0 || large.ms.length === 0 || large.px <= 0) return null

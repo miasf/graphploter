@@ -1442,7 +1442,7 @@ pub(crate) fn asked_models(asked: &Asked, params: &Params) -> Result<Validity, S
         (out.value, out.vacuous) = (r.value, false);
         match r.verdict {
             Verdict::Checked(n) | Verdict::Tried(n) => {
-                out.text = format!("真か偽か、この方法では決められません（3 個の点で切った開集合の {} 組では成り立つ。全部ではない）", crate::timing::count_text(n as f64));
+                out.text = format!("真か偽か、この方法では決められません（3 個の点で切った開集合の {} 組では成り立つ。すべてを調べたのではない）", crate::timing::count_text(n as f64));
             }
             v => out.verdict = Some(v),
         }

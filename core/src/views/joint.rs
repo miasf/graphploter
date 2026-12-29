@@ -11,7 +11,7 @@
 //! - 周りの分布 [`sides`]: 棒と滑らかな密度は DF1 の部品（[`super::random::bars`]・[`super::spread::smooth`]）が横軸の上に描いた絵を、
 //!   点の図の上と右に写す（[`Side::put`]）。高さは、いちばん高い所をそろえて縮める。乱数の行の下と左の縁の棒は、重なるので消す
 //! - マス目 [`tiles`]: 点のあるマスだけを三角形で塗る（計算の芯は `core/fieldnum/src/bins.rs`）
-//! - 範囲 [`choose`]: 端を含む範囲。もう片方の量の、選んだ点だけの分布を、全部の点の分布に重ねる
+//! - 範囲 [`choose`]: 端を含む範囲。もう片方の量の、選んだ点だけの分布を、すべての点の分布に重ねる
 //! - ▶ で標本が増えるときは、どれも初めの N 個だけの絵になる
 //!
 //! ⚙ の鍵: `jointSides`（`bars`・`smooth`）・`jointTiles`（`square`・`hex`）・`jointTile`・`jointTileTall`（マスの横・縦の幅。0 は自動）・
@@ -126,7 +126,7 @@ pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
         Shaped::No if pair.lists => {
             let dots: Vec<String> = pair.cols[0].iter().zip(&pair.cols[1]).map(|(x, y)| format!("({x},{y})")).collect();
             let mut s = Scene::default();
-            s.note(format!("{} と {} の、同じ番号の数どうしを点にしました（⚙ を全部「なし」にすると、全部の組み合わせの点）", pair.names[0], pair.names[1]));
+            s.note(format!("{} と {} の、同じ番号の数どうしを点にしました（⚙ をすべて「なし」にすると、すべての組み合わせの点）", pair.names[0], pair.names[1]));
             Shaped::Recast(if dots.len() == 1 { dots[0].clone() } else { format!("[{}]", dots.join(",")) }, out(s))
         }
         Shaped::No => Shaped::Over(out(Scene::default())),
@@ -307,7 +307,7 @@ impl Side {
 fn shape_of(row: &Row, style: Style, values: &[f64], all: &[f64], counts: Option<&[usize]>) -> Scene {
     let mut sorted = all.to_vec();
     sorted.sort_by(f64::total_cmp);
-    // 選んだ点だけの棒も、全部の点の棒と同じ幅・同じ種類（棒か、重さのある点）にして比べる
+    // 選んだ点だけの棒も、すべての点の棒と同じ幅・同じ種類（棒か、重さのある点）にして比べる
     let settings = Settings::parse(&format!("width={}\nband={}", random::bin_width(row, &sorted), row.settings.number("band", 0.0)));
     let space = Space::standard();
     let flat = Row { space: &space, settings: &settings, flat: true, ..*row };
@@ -351,7 +351,7 @@ fn sides(row: &Row, s: &mut Scene, pair: &Pair, wanted: &Wanted, chosen: Option<
     }
     if wanted.sides.is_some() {
         let how = if style == Style::Bars { "棒の幅" } else { "滑らかにする幅" };
-        s.note(format!("上は {}、右は {} だけの分布（{}。{how} {}。高さは、いちばん高い所をそろえて縮めた）", pair.names[0], pair.names[1], counted(pair), widths.join(" と ")));
+        s.note(format!("上は {}、右は {} だけの分布（{}。{how} {}。高さは、最大値をそろえて縮めた）", pair.names[0], pair.names[1], counted(pair), widths.join(" と ")));
     }
 }
 
@@ -444,11 +444,11 @@ fn tiles(row: &Row, s: &mut Scene, pair: &Pair, shape: Shape, times: Option<&[us
     }
     let what = if shape == Shape::Hex { "六角" } else { "四角" };
     s.note(format!(
-        "{what}のマス（横 {}・縦 {}）の中の個数を色で（{}。点のあるマスは {} 個、いちばん多いマスは {} 個 = {}）",
+        "{what}のマス（横 {}・縦 {}）の中の個数を色で（{}。点のあるマスは {} 個、最も多いマスは {} 個 = {}）",
         short(w), short(tall), counted(pair), count_text(cells.len() as f64), count_text(most), percent(most / n)
     ));
     let over = if most > top { format!("。{} 個を超えるマス {} 個も同じ黄", short(top), cells.values().filter(|v| v.len() as f64 > top).count()) } else { String::new() };
-    s.note(format!("色の目盛りは、濃い紫が 0 個、黄が {} 個{}{over}。点の無いマスは塗りません", short(top), if own("jointTop").is_some() { "" } else { "（いちばん多いマス）" }));
+    s.note(format!("色の目盛りは、濃い紫が 0 個、黄が {} 個{}{over}。点の無いマスは塗りません", short(top), if own("jointTop").is_some() { "" } else { "（点が最も多いマス）" }));
 }
 
 fn percent(v: f64) -> String {
@@ -511,7 +511,7 @@ fn choose(row: &Row, s: &mut Scene, pair: &Pair, axis: usize, dots: bool, times:
         }
     }
 
-    // 選んだ点だけの平均と、全部の点の平均
+    // 選んだ点だけの平均と、すべての点の平均
     let (name, of) = (&pair.names[axis], &pair.names[1 - axis]);
     let range = format!("{name} が {} 以上 {} 以下の点", short(lo), short(hi));
     if at.is_empty() {
@@ -528,7 +528,7 @@ fn choose(row: &Row, s: &mut Scene, pair: &Pair, axis: usize, dots: bool, times:
     let error = if pair.drawn && at.len() > 1 { format!("（±{}）", width_text(2.0 * (var / m).sqrt())) } else { String::new() };
     s.note(format!("{range}だけ: {} 個（{}）。その中の {of} は、平均 {}{error}、標準偏差 {}", count_text(m), percent(m / pair.len() as f64), pair.say(mean), pair.say(var.sqrt())));
     s.note(format!(
-        "全部の点では、{of} の平均 {}、標準偏差 {}。{}の 2 つの分布は、全部の点の {of} と、{name} をこの範囲に限ったときの {of}（条件つきの分布。面積はどちらも 1）",
+        "すべての点では、{of} の平均 {}、標準偏差 {}。{}の 2 つの分布は、すべての点の {of} と、{name} をこの範囲に限ったときの {of}（条件つきの分布。面積はどちらも 1）",
         pair.say(whole), pair.say(all.sqrt()), if axis == 0 { "右" } else { "上" }
     ));
     Chosen { axis, at }

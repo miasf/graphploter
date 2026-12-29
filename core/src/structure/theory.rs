@@ -332,7 +332,7 @@ fn axiom(row: &Row, t: &Theory, at: usize) -> Scene {
         }
     }
     let told: Vec<String> = found.iter().map(|(n, m, done)| if *done == Search::Done { format!("元 {n} 個なら {} 通り", m.len()) } else { format!("元 {n} 個は多すぎて数え切れない（{} 通りより多い）", m.len()) }).collect();
-    s.note(format!("公理 {} つを全部満たす表の数（元の名前だけが違う表は、1 つに数える）: {}", t.laws.iter().filter(|l| l.axiom).count(), told.join("、")));
+    s.note(format!("公理 {} つをすべて満たす表の数（元の名前だけが違う表は、1 つに数える）: {}", t.laws.iter().filter(|l| l.axiom).count(), told.join("、")));
     if row.draw && row.settings.text("draw") != Some("none") {
         let shown_op = drawn(row, t);
         let shown: Vec<&(usize, Vec<Model>, Search)> = found.iter().filter(|f| one.map_or(f.0 > 1, |n| n == f.0)).collect();
@@ -387,7 +387,7 @@ fn gallery(s: &mut Scene, t: &Theory, op: usize, found: &[&(usize, Vec<Model>, S
     }
     s.cells = Some(b);
     let first = if t.words.consts.is_empty() { "p, q, r, s".to_string() } else { format!("{}, p, q, r", crate::expand::screen_name(&t.words.consts[0])) };
-    s.note(format!("絵の四角 1 つが、a {} b の表 1 つ（行と列は {first} の順）{}", t.words.signs[op].shown, if cut { format!("。多い所は初めの {most} 個だけ（⚙ で台の大きさを選ぶと、もっと並びます）") } else { String::new() }));
+    s.note(format!("図の四角 1 つが、a {} b の表 1 つ（行と列は {first} の順）{}", t.words.signs[op].shown, if cut { format!("。多い所は初めの {most} 個だけ（⚙ で台の大きさを選ぶと、もっと並びます）") } else { String::new() }));
     let (w, h) = (wide as f64, high as f64);
     s.actions.push(Action { label: "図に合わせて表示".into(), what: Act::Zoom([w / 2.0 - 0.8, -h / 2.0, 0.0, (w / 2.0 + 1.6).max(h / 2.0 + 0.8)]) });
 }
@@ -468,7 +468,7 @@ fn refuted(row: &Row, t: &Theory, g: &Asked, m: &Model, v: &[u8]) -> Scene {
     let used = |k: usize| goal.all.iter().any(|(l, r)| l.uses(k) || r.uses(k)) || goal.given.iter().any(|e| e.left.uses(k) || e.right.uses(k));
     // 式に出る文字だけ
     let put: Vec<String> = (0..goal.vars).filter(|k| used(*k)).map(|k| format!("{} = {}", crate::expand::screen_name(&g.names[k]), names[v[k] as usize])).collect();
-    let head = format!("公理を全部満たすのに、この文が成り立たない表（元 {} 個）。", m.n);
+    let head = format!("公理をすべて満たすのに、この文が成り立たない表（元 {} 個）。", m.n);
     // 前提の等式が、その表で成り立つこと
     let given: Vec<String> = goal.given.iter().filter(|e| e.vars <= goal.vars && e.given.is_empty()).map(|e| format!("{} はどちらも {}", t.equation((&e.left, &e.right), &g.names, &[]), names[m.value(&e.left, v) as usize])).collect();
     let given = if given.is_empty() { String::new() } else { format!("{}。", given.join("、")) };
@@ -511,7 +511,7 @@ fn refuted(row: &Row, t: &Theory, g: &Asked, m: &Model, v: &[u8]) -> Scene {
         let marks: Vec<[u32; 2]> = failing.iter().flat_map(|(l, r)| [cell(l), cell(r)]).flatten().collect();
         let sign = &t.words.signs[op].shown;
         draw::small_table(&mut s, &names, sign, m.table(op), &marks);
-        s.note(format!("絵は a {sign} b の表（a は左の見出し、b は上の見出し）{}", if marks.is_empty() { "" } else { "。囲んだ升が、左と右の値" }));
+        s.note(format!("図は a {sign} b の表（a は左の見出し、b は上の見出し）{}", if marks.is_empty() { "" } else { "。囲んだ升が、左と右の値" }));
         // もう 1 つの演算の表は、文で
         for (k, x) in t.words.signs.iter().enumerate().filter(|(k, _)| *k != op) {
             let rows: Vec<String> = m.table(k).chunks(m.n).zip(&names).map(|(r, a)| format!("{a} の行 {}", r.iter().map(|v| names[*v as usize].as_str()).collect::<Vec<_>>().join(" "))).collect();

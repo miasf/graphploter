@@ -125,7 +125,7 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
         return d
       }
     }
-    // 基本のベクトルの行き先
+    // 基本ベクトルの像
     const image = new RegExp(`^(${NAME})\\s*\\(\\s*${UNIT}\\s*\\)$`).exec(r[0])
     if (image && !taken.has(plain(image[1])) && !/^-?[\d.]+$/.test(r[1])) return plain(image[1])
     // 交代な写像から決まる写像

@@ -100,7 +100,7 @@ groups! {
     quadratic_integers "2次の整数"
     finitely_many_integer_points "有限個の整数の点"
     sizes_of_fields_and_groups "体と行列の群の個数"
-    sums_over_roots "根の全部の和"
+    sums_over_roots "根のすべての和"
     cyclotomic_polynomials "円分多項式"
     more_group_words "群の言葉"
     claims_over_listed_integers "並べた整数の文"

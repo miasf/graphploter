@@ -77,7 +77,7 @@ fn read(t: &str) -> Result<Claim, String> {
     Err(format!("{} を、等式の文として読めません", super::plain(t)))
 }
 
-/// 等式（全部 0）と、0 でない式
+/// 等式（すべて 0）と、0 でない式
 #[derive(Debug, Clone, Default)]
 struct Case {
     zero: Vec<Poly>,
@@ -155,7 +155,7 @@ fn definite(p: &Poly) -> Option<Vec<Poly>> {
     let rows: Vec<Poly> = (0..n)
         .map(|i| (0..n).try_fold(Poly::zero(), |s, j| s.add(&Poly::var(vars[j]).scale(q[i * n + j])?)))
         .collect::<Option<_>>()?;
-    // 対称な掃き出し: 軸の符号がそろい、0 の軸の行は全部 0
+    // 対称な掃き出し: 軸の符号がそろい、0 の軸の行はすべて 0
     let (mut a, mut sign) = (q, 0i128);
     let mut open: Vec<usize> = (0..n).collect();
     while let Some(k) = open.iter().copied().find(|k| !a[k * n + k].is_zero()) {

@@ -182,7 +182,7 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &Params) -> Option<Res
 }
 
 fn unlisted(sum: bool) -> String {
-    format!("{} の番号になる実数の全部を並べられないので、値を決められません（等式が解けないか、無限個あります）", if sum { "Σ" } else { "Π" })
+    format!("{} の番号になる実数全体を並べられないので、値を決められません（等式が解けないか、無限個あります）", if sum { "Σ" } else { "Π" })
 }
 
 fn joined(terms: Vec<Expr>, sum: bool) -> Expr {

@@ -33,7 +33,7 @@ fn shown(book: &Book, m: &Mat) -> Result<Shown, String> {
     let rows = |by: &dyn Fn(&[Item]) -> String, cell: &str, row: &str| cells.chunks(m.cols).map(|r| r.iter().map(|c| by(c)).collect::<Vec<_>>().join(cell)).collect::<Vec<_>>().join(row);
     let zero = cells.iter().all(Vec::is_empty);
     Ok(Shown {
-        plain: if zero { "O（全部の成分が 0）".into() } else { format!("({})", rows(&|c| plain(c, false), ", ", "; ")) },
+        plain: if zero { "O（すべての成分が 0）".into() } else { format!("({})", rows(&|c| plain(c, false), ", ", "; ")) },
         latex: format!(r"\begin{{pmatrix}}{}\end{{pmatrix}}", rows(&|c| latex(c, false), " & ", r"\\")),
     })
 }
@@ -196,5 +196,5 @@ fn compared(book: &Book, reader: &Reader, same: bool, gap: &Mat, sides: &[Form],
     let place = if holes.is_empty() { "どの点でも".to_string() } else { format!("{} の所で", holes.join("、")) };
     let verdict = if same { "成り立つ（真）" } else { "成り立たない（偽）。左右は等しい" };
     let when = if now { "スライダーの今の値で、" } else { "" };
-    Ok(format!("{verdict}。{when}{place}、係数の差が全部 0{given}"))
+    Ok(format!("{verdict}。{when}{place}、係数の差がすべて 0{given}"))
 }

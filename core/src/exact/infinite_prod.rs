@@ -348,7 +348,7 @@ pub fn infinite_prod(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     if n.is_zero() {
         return Ok(Term::zero());
     }
-    // 範囲の中に分母の 0 があれば値は無い。分子の 0 があれば、そこから先の部分積は全部 0
+    // 範囲の中に分母の 0 があれば値は無い。分子の 0 があれば、そこから先の部分積はすべて 0
     if integer_root_from(&d, lo, &budget)?.is_some() {
         return Err(nf("項の分母が 0 になる k があります"));
     }

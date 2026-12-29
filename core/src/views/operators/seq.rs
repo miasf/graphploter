@@ -428,7 +428,7 @@ impl Banded {
         (square == Coef::constant(&at * &at)).then_some(at)
     }
 
-    /// 帯が 1 本で、初めの行が全部 0 なら、そのずれと係数
+    /// 帯が 1 本で、初めの行がすべて 0 なら、そのずれと係数
     pub fn single(&self) -> Option<(i64, &Coef)> {
         let mut it = self.tail.iter();
         let (j, c) = it.next()?;

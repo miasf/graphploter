@@ -1,4 +1,4 @@
-//! 有限集合の直積の全部の点の上の和 $\sum_{x\in\{0,1\}^n}f(x)$（点が多くて並べられないとき）。
+//! 有限集合の直積のすべての点の上の和 $\sum_{x\in\{0,1\}^n}f(x)$（点が多くて並べられないとき）。
 //!
 //! 点を並べずに、成分の文字を 1 つずつ消す: $\sum_{x_1\in S_1}\cdots\sum_{x_n\in S_n}f=\sum_{x_2}\cdots\sum_{x_n}\bigl(\sum_{v\in S_1}f(v,x_2,\dots,x_n)\bigr)$。
 //! 消すたびに展開して同じ項をまとめるので、$\sum_ix_i$・$(\sum_ix_i)^2$・$\prod_i(1+x_i)$ のような式なら、
@@ -71,7 +71,7 @@ fn points(sides: &[Vec<Expr>]) -> f64 {
     sides.iter().map(|s| s.len() as f64).product()
 }
 
-/// 点が `most` 個までなら、全部の点（はじめの番号がいちばんゆっくり変わる）
+/// 点が `most` 個までなら、すべての点（はじめの番号がいちばんゆっくり変わる）
 pub(crate) fn listed(names: &[String], cond: &Formula, most: usize) -> Option<Vec<Vec<f64>>> {
     let sides = sides(names, cond).filter(|s| points(s) <= most as f64)?;
     let mut out: Vec<Vec<f64>> = vec![Vec::with_capacity(names.len())];

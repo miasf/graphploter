@@ -561,7 +561,7 @@ fn exponents(e: &Expr, var: &str, params: &Params, out: &mut Vec<Expr>) {
     }
 }
 
-/// 肩が 2 次以下の式でない指数（$e^{-(x-3000)^4}$）を含むか。山の場所が [`peaks`] で分からないので、標本が全部 0 でも積分が 0 とは言えない
+/// 肩が 2 次以下の式でない指数（$e^{-(x-3000)^4}$）を含むか。山の場所が [`peaks`] で分からないので、標本がすべて 0 でも積分が 0 とは言えない
 pub fn hidden_peaks(f: &Expr, var: &str, params: &Params) -> bool {
     let mut found = Vec::new();
     exponents(f, var, params, &mut found);

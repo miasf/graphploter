@@ -87,7 +87,7 @@ fn rotation_lists_are_checked() {
     }
 }
 
-// ---- 2 次式の影 ----
+// ---- 2 次式の図形の射影 ----
 
 fn sum_of_squares(n: usize, a: impl Fn(usize) -> f64) -> Quadratic {
     Quadratic { square: (0..n).map(|k| ((k, k), a(k))).collect(), constant: -1.0, ..Default::default() }
@@ -308,7 +308,7 @@ fn shadows_are_drawn_as_regions() {
     let ball = "@sum(i,1,100) x_(i)^(2)=1";
     let s = Page { slice: vec![(99, 0.6)], settings: "quadricShadow=true", world: Some((99, 2.0)), ..page(100, &[ball]) }.draw();
     near("断面の値によらない・透視の影", &s.half(), &[2.0 / 3f64.sqrt(); 3], 5e-3);
-    assert!(s.placed && s.kind.contains("2 次式の影"), "{}", s.kind);
+    assert!(s.placed && s.kind.contains("2 次式の図形の射影"), "{}", s.kind);
     // 2 次式でなければ、断面のままで、そう言う
     let four = Page { settings: "quadricShadow=true", world: Some((99, 0.0)), ..page(100, &["@sum(i,1,100) x_(i)^(4)=1"]) }.draw();
     assert!(!four.placed && four.kind.contains("断面を描いています"), "{}", four.kind);

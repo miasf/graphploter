@@ -467,7 +467,7 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
         match limit_is_one() {
             Some(false) => return ProdOutcome::NotToOne,
             Some(true) => {}
-            // 項の極限が求まらず、遠くの項が全部 0・±∞（あふれも含む）か 1 から離れていれば、項が 1 に近づかない
+            // 項の極限が求まらず、遠くの項がすべて 0・±∞（あふれも含む）か 1 から離れていれば、項が 1 に近づかない
             // （$\prod\frac{1}{1 - (-1.2)^k}$ は遠くの項の対数が ∞ で計算できず、項は 0 に近づく。#296）
             None if !computable && far_from_one(term, a) => return ProdOutcome::NotToOne,
             None => limit_unknown = true,

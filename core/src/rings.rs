@@ -242,7 +242,7 @@ impl<'a> Sheet<'a> {
     }
 
     fn answer(&self, line: &str, again: bool) -> Result<Option<Answer>, String> {
-        // 番号のいちばん小さい値 min{k∈ℕ ∣ aᵏ=1} は、先に数にする
+        // 番号の最小値 min{k∈ℕ ∣ aᵏ=1} は、先に数にする
         if let Some((found, notes)) = self.smallest(line)? {
             let uses = self.page.used.take();
             return Ok(Some(match self.answer(&found, again)? {
@@ -348,7 +348,7 @@ impl<'a> Sheet<'a> {
         }
     }
 
-    /// 有限の環の元の条件を満たす番号のいちばん小さい値 $\min\{k\in\mathbb N\mid a^k=1\}$ を数にした行。
+    /// 有限の環の元の条件を満たす番号の最小値 $\min\{k\in\mathbb N\mid a^k=1\}$ を数にした行。
     /// 番号がべきの指数だけに出る条件は、$\lvert K\rvert$ の 2 つ分までにくり返すので、そこまでに無ければ断る
     fn smallest(&self, line: &str) -> Result<Option<(String, Vec<String>)>, String> {
         let Some(k) = line.find("min ⦃") else { return Ok(None) };

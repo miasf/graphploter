@@ -338,7 +338,7 @@ fn given_values(name: &str, args: &[Expr]) -> bool {
     !same && args.iter().all(|a| matches!(a, Expr::Var(n) if crate::expand::is_defined(n) || crate::expand::is_slider(n)))
 }
 
-/// 両辺の差の成分が全部 0 か（None）、初めの 0 でない成分の番号を、厳密値の道で。決まらなければ外側の None。
+/// 両辺の差の成分がすべて 0 か（None）、初めの 0 でない成分の番号を、厳密値の道で。決まらなければ外側の None。
 /// 大きい整数（$F^{100}$）は、小数では丸められて、違う等式が真に見える
 fn exactly(source: &str, difference: &Expr, params: &Params) -> Option<Option<usize>> {
     use crate::exact::term::Term;
@@ -446,7 +446,7 @@ fn pivots(mut a: Vec<Rat>, n: usize, strict: bool) -> Option<bool> {
     for k in 0..n {
         let p = a[k * n + k].clone();
         if p.is_zero() {
-            // 対角が 0 の半正定値の行列は、その行が全部 0
+            // 対角が 0 の半正定値の行列は、その行がすべて 0
             if strict || (k + 1..n).any(|j| !a[k * n + j].is_zero()) {
                 return Some(false);
             }

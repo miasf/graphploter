@@ -61,12 +61,12 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
         faces.push((face, c.value));
         out.labels.push(board.label(Role::Main, at(-0.5, -0.5 - 0.72 * foot), format!("{} {}", signed(c), name_of(key))));
     }
-    board.sided(out, &faces, ["影（正の向き）", "影（負の向き）"], None);
+    board.sided(out, &faces, ["射影（正の向き）", "射影（負の向き）"], None);
     out.line(board.line(Role::Aux, &rims));
     out.line(board.line(Role::Faint, &axes));
     out.line(board.line(Role::Aux, &frames));
     if b.axes.len() < b.n {
-        out.note(format!("{} 次元のうち、出てくる座標だけのカード。ほかの座標平面への影は 0", b.n));
+        out.note(format!("{} 次元のうち、出てくる座標だけのカード。ほかの座標平面への射影は 0", b.n));
     }
     let area = area_text(board, b);
     let plane = [left + (columns as f64 * (1.0 + gap) + 0.15) * side, top - (0.5 * rows as f64 * (1.0 + foot)) * side, 0.0];
@@ -88,14 +88,14 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
         board.turn(out, Role::Result, plane, p, q);
         out.labels.push(board.label(Role::Result, add(plane, [0.0, -0.25 * side, 0.0]), format!("1 枚の面。面積 {area}")));
         told(b, out);
-        out.note(format!("カードは、{} 枚の座標平面への影。影の 2 乗の和 = 面積²（面積 {area}）", count));
+        out.note(format!("カードは、{} 枚の座標平面への射影。射影の面積の 2 乗の和 = 面積²（面積 {area}）", count));
         return;
     }
     let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
-    let short = if b.mixed.is_some() { "1 枚の面には戻せない" } else if zero { "0（面が無い）" } else { "影の表だけ" };
+    let short = if b.mixed.is_some() { "1 枚の面には戻せない" } else if zero { "0（面が無い）" } else { "射影の表だけ" };
     out.labels.push(board.label(Role::Result, [left, top + 0.06 * side, 0.0], short));
     told(b, out);
-    out.note("面 1 枚の図は描かず、影の表だけを出す。カードの正方形の面積が、係数の大きさ");
+    out.note("面 1 枚の図は描かず、射影の表だけを出す。カードの正方形の面積が、係数の大きさ");
 }
 
 /// ベクトル 2 本・3 本の外積に戻せるかと、その組。カードと空間の中の図で同じ文（見せ方を替えても、説明の行の数が変わらない）
@@ -110,7 +110,7 @@ pub(super) fn told(b: &Block, out: &mut Scene) {
             }
         }
         Some((relation, value)) => out.note(format!("{}: {relation} = {value}（戻せる元では 0）", if flat { "1 枚の面には戻せない" } else { "ベクトル 3 本の外積には戻せない" })),
-        None if zero => out.note(if flat { "0 には、張る面がありません" } else { "係数が全部 0。3 本が 1 次従属なら、張る平行六面体がつぶれる" }),
+        None if zero => out.note(if flat { "0 には、張る面がありません" } else { "係数がすべて 0。3 本が 1 次従属なら、張る平行六面体の体積は 0" }),
         None if b.arms.len() == 3 => out.note(format!("{}: {}、{}、{}", if b.written { "3 本の張る平行六面体" } else { "ベクトル 3 本の外積に戻せる" }, shown(0), shown(1), shown(2))),
         None => out.note(if flat { "1 枚の面に戻せるかは、今の値では決められません" } else { "ベクトル 3 本の外積に戻せるかは、今の値では決められません" }),
     }
@@ -155,21 +155,21 @@ pub(super) fn solids(board: &Board, b: &Block, out: &mut Scene) {
         board.turn(out, role_of(c.value), base, [0.9 * s, 0.0, 0.0], up);
         out.labels.push(board.label(Role::Main, at(-0.5, -0.5 - 0.6 * foot), format!("{} {}", signed(c), name_of(key))));
     }
-    board.sided(out, &faces, ["影の体積（正の向き）", "影の体積（負の向き）"], None);
+    board.sided(out, &faces, ["射影の体積（正の向き）", "射影の体積（負の向き）"], None);
     out.line(board.line(Role::Aux, &rims));
     out.line(board.line(Role::Faint, &frames));
     if b.axes.len() < b.n {
-        out.note(format!("{} 次元のうち、出てくる座標だけのカード。ほかの座標 3 つへの影は 0", b.n));
+        out.note(format!("{} 次元のうち、出てくる座標だけのカード。ほかの座標 3 つへの射影は 0", b.n));
     }
     let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
     let volume = area_text(board, b);
     let short = match b.mixed {
         Some(_) => "ベクトル 3 本の外積には戻せない".to_string(),
-        None if zero => "0（つぶれている）".into(),
+        None if zero => "0（1 次従属）".into(),
         None if b.arms.len() == 3 => format!("体積 {volume}"),
-        None => "影の表だけ".into(),
+        None => "射影の表だけ".into(),
     };
     out.labels.push(board.label(Role::Result, [left, top + 0.1 * side, 0.0], short));
     told(b, out);
-    out.note(format!("カードは、座標 3 つずつへの影。立方体の体積が係数の大きさで、係数の 2 乗の和 = 体積²（{volume} の 2 乗）"));
+    out.note(format!("カードは、座標 3 つずつへの射影。立方体の体積が係数の大きさで、係数の 2 乗の和 = 体積²（{volume} の 2 乗）"));
 }

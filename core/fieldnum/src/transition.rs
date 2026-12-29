@@ -40,7 +40,7 @@ impl Flow {
         self.steps.iter().copied().max().unwrap_or(0)
     }
 
-    /// 何回で全部の状態が元に戻るか（1 対 1 のときだけ。周期の長さの最小公倍数。大きすぎれば None）
+    /// 何回ですべての状態が元に戻るか（1 対 1 のときだけ。周期の長さの最小公倍数。大きすぎれば None）
     pub fn returns(&self) -> Option<u128> {
         if !self.reversible() {
             return None;

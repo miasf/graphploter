@@ -106,7 +106,7 @@ fn iteration_and_existence_are_different_questions() {
 fn every_solution_is_written() {
     let s = Sheet::new(&["u(x)=x-1/2+@int(y,0,1)(u(y))"]);
     let t = notes(&s, 0);
-    assert!(t.contains("解の全部") && t.contains("+C$"), "{t}");
+    assert!(t.contains("解の全体") && t.contains("+C$"), "{t}");
     // C = 0 と C = 2 の曲線
     let at = |s: &Sheet| s.scene(0).lines.iter().find(|l| !l.name.is_empty()).map(|l| [l.points[0], l.points[1]]).unwrap();
     let (p, q) = (at(&s), at(&s.clone().set("ikC", 2)));

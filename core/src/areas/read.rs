@@ -702,7 +702,7 @@ impl<'a> Book<'a> {
         if !affine(&s, point, &names) {
             return None;
         }
-        // 1 次式なので、文字を 1 つだけ 1 にした点と、全部 0 の点の差が、張るベクトル
+        // 1 次式なので、文字を 1 つだけ 1 にした点と、すべて 0 の点の差が、張るベクトル
         let at = |one: Option<usize>| -> String {
             let (mut out, mut from) = (String::new(), s.start(point.0));
             for j in point.0..point.1 {

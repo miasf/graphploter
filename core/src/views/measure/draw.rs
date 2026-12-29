@@ -397,7 +397,7 @@ pub(super) fn measure_scene(row: &Row, m: &Measure, name: &str) -> Result<Scene,
                 if let Kind::Similar { name, maps, .. } = &p.kind {
                     if let Ok((sys, _)) = super::selfsimilar::system(maps, row.params) {
                         s.note(super::selfsimilar::nature_note(name, &sys));
-                        s.note("帯の高さは、写しの行き先ごとの大きさ ÷ 幅です（細かくするほど高くなり、密度には落ち着きません）");
+                        s.note("帯の高さは、写した区間ごとの測度 ÷ 幅です（細かくするほど高くなり、密度には収束しません）");
                     }
                 }
             }
@@ -705,7 +705,7 @@ pub(super) fn cover_scene(row: &Row, s: &SetE, size: &Mass, inner: bool) -> Scen
     }
     steps.finish(&mut scene, "段", if inner { "中に入れた区間" } else { "覆う区間" });
     if size.value.is_infinite() {
-        scene.note("見えている所だけの絵です");
+        scene.note("表示範囲の中だけの図です");
     }
     scene
 }

@@ -337,10 +337,10 @@ fn a_sine_has_one_peak() {
     // 1 あたり 8 点では、8 − 5 = 3 に見える
     let p = s.clone().set("rate", 8).scene(1);
     assert!((top(&p)[0] - 3.0).abs() < 1e-9, "{:?}", top(&p));
-    assert!(notes(&p).contains("周波数 5 の波が 3 に化けて"), "{}", notes(&p));
+    assert!(notes(&p).contains("周波数 5 の波が 3 に折り返して"), "{}", notes(&p));
     // 1 あたり 20 点なら 5 のまま、化けたとは言わない
     let p = s.clone().set("rate", 20).scene(1);
-    assert!((top(&p)[0] - 5.0).abs() < 1e-9 && !notes(&p).contains("化けて"), "{}", notes(&p));
+    assert!((top(&p)[0] - 5.0).abs() < 1e-9 && !notes(&p).contains("折り返して"), "{}", notes(&p));
     // 関数の名前を付けない書き方・高い周波数（自動の間隔が足りるまで細かくなる）
     for (row, want) in [("{spectrum} (sin(2 pi*5x))", 5.0), ("{spectrum} (3cos(2 pi*1000t))", 1000.0)] {
         let p = sheet(&[row]).scene(0);

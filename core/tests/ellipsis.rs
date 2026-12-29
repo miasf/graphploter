@@ -955,8 +955,8 @@ fn el6_errors() {
     assert!(error_of("[1;2,…]").contains("3 つ以上"));
     assert!(error_of("[1;1,2,…]").contains("3 つ以上"));
     assert!(error_of("[1;1,2,4,7,12,…]").contains("規則を読み取れません"));
-    assert!(error_of("[1;2,…,3]").contains("いちばん後ろ"));
-    assert!(error_of("[1;2, conj(3) ,4]").contains("いちばん後ろ"));
+    assert!(error_of("[1;2,…,3]").contains("最後に"));
+    assert!(error_of("[1;2, conj(3) ,4]").contains("最後に"));
     assert!(error_of("[1;2,2…]").contains("「, …」の形"));
     // 連分数の … は読み分けの位置から除く（後ろの … の誤りの位置がずれない）
     let e = graph_core::parser::parse("[1;2,2,…]+ sqrt(2+…)").unwrap_err();

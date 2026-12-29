@@ -83,7 +83,7 @@ pub fn line(xs: &[f64], ys: &[f64]) -> Option<Line> {
     Some(Line { slope, base, bend })
 }
 
-/// 自動の範囲の点の番号（並びの順）と、直線になっているか。使うのは丸めから離れた点で、いちばん細かい側から、直線からのずれが
+/// 自動の範囲の点の番号（並びの順）と、直線になっているか。使うのは丸めから離れた点で、最も細かい側から、直線からのずれが
 /// 小さいかぎり粗い側へ広げる。どこも直線にならなければ、使える点の全部と偽
 pub fn window(xs: &[f64], errors: &[f64], noise: &[f64], levels: &[Level]) -> (Vec<usize>, bool) {
     let clean: Vec<usize> = (0..xs.len()).filter(|&k| levels[k] == Level::Clean).collect();

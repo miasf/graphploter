@@ -27,7 +27,7 @@ pub struct Tried<V> {
     pub counter: Option<(Vec<V>, V, V)>,
 }
 
-/// `points`（小さい順。1 を含めなくてよい）の組の全部で、条件を調べる。`differs(p, q)` は「p = q でない」、`above(p, q)` は「p > q」
+/// `points`（小さい順。1 を含めなくてよい）の組すべてで、条件を調べる。`differs(p, q)` は「p = q でない」、`above(p, q)` は「p > q」
 /// （丸めのある数では、呼ぶ側が余裕を入れる）
 pub fn check<V: Clone + PartialOrd>(what: Condition, points: &[V], one: &V, op: &mut dyn FnMut(&V, &V) -> Option<V>, differs: &dyn Fn(&V, &V) -> bool, above: &dyn Fn(&V, &V) -> bool) -> Tried<V> {
     let mut out = Tried { count: 0, counter: None };
@@ -92,7 +92,7 @@ pub fn check<V: Clone + PartialOrd>(what: Condition, points: &[V], one: &V, op: 
     out
 }
 
-/// 随伴 $T(a, b) \le c \iff b \le (a \Rightarrow c)$ を、`points` の 3 つ組の全部で調べる。返すのは、組の数と、食い違う組の全部
+/// 随伴 $T(a, b) \le c \iff b \le (a \Rightarrow c)$ を、`points` の 3 つ組すべてで調べる。返すのは、組の数と、食い違う組すべて
 pub fn adjoint<V: Clone + PartialOrd>(points: &[V], t: &dyn Fn(&V, &V) -> V, imp: &dyn Fn(&V, &V) -> V) -> (u64, Vec<[V; 3]>) {
     let mut count = 0;
     let mut bad = Vec::new();

@@ -7,7 +7,7 @@
 //! どちらでも決まらなければ断る。見本の点だけで決めない。2 変数の関数は [`super::planes`]（平面の集合）
 //!
 //! **クラークの劣微分**: $a$ のそばでリプシッツ連続な $f$ の、導関数の極限の全部を含むいちばん小さい区間。左右それぞれの
-//! $f'$ の極限（振動していれば上極限と下極限。[`crate::exact::limit::swing`]）の、いちばん小さい値からいちばん大きい値まで
+//! $f'$ の極限（振動していれば上極限と下極限。[`crate::exact::limit::swing`]）の、最小値から最大値まで
 
 use super::{function, letter, planes, limit_of, number, with_definitions, Edge};
 use crate::exact::latex::to_engine;
@@ -173,7 +173,7 @@ pub(super) fn slopes(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> 
     everywhere(f, a, sheet).or_else(|e| super::supports::inside(f, a, sheet).ok_or(e))
 }
 
-/// 全部の点で値のある関数の劣微分
+/// すべての点で値のある関数の劣微分
 fn everywhere(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
     let quotient = format!("(({f}(x)-{f}({a}))/(x-({a})))");
     if let (Edge::At(l), Edge::At(r)) = (limit_of(&quotient, a, -1, sheet), limit_of(&quotient, a, 1, sheet)) {
@@ -191,7 +191,7 @@ fn everywhere(f: &str, a: &str, sheet: &Sheet) -> Result<Slopes, String> {
     }
     let end = |right: bool| support(f, a, right, sheet).or_else(|| extreme(f, a, right, sheet));
     let (Some(low), Some(high)) = (end(false), end(true)) else {
-        return Err("全部の x で f(x) ≥ f(a) + s(x − a) となる s の範囲を、式の計算では決められませんでした（多項式・絶対値・max・指数関数で書いた f なら計算できます）".into());
+        return Err("すべての x で f(x) ≥ f(a) + s(x − a) となる s の範囲を、式の計算では決められませんでした（多項式・絶対値・max・指数関数で書いた f なら計算できます）".into());
     };
     Ok(match (low, high) {
         (Edge::Up, _) | (_, Edge::Down) => Slopes::Empty,

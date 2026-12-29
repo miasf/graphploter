@@ -194,7 +194,7 @@ fn unready(a: &Answer) -> String {
     let n = pretty_name(&a.name);
     match &a.state {
         State::Missing(why) => format!("{n} はまだ決まりません: {why}"),
-        State::Clash(_) => format!("性質を全部満たす写像 {n} はありません"),
+        State::Clash(_) => format!("性質をすべて満たす写像 {n} はありません"),
         State::Known { .. } => format!("{n} の式を作れません"),
     }
 }

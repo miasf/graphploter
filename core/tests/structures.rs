@@ -102,7 +102,7 @@ const Z6: &str = "G=(ℤ/6ℤ,+)";
 
 #[test]
 fn groups() {
-    laws(Z6, "可換群 G（元 6 個", &["閉じている（36 組の全部", "結合（216 組の全部", "単位元 0", "逆元", "交換"], &[]);
+    laws(Z6, "可換群 G（元 6 個", &["閉じている（36 組すべて", "結合（216 組すべて", "単位元 0", "逆元", "交換"], &[]);
     laws("a⋆b=mod(a+b,6) ; G=(⦃0,1,2,3,4,5⦄,⋆)", "可換群 G（元 6 個", GROUP, &[]);
     laws("G=(⦃1,2,3,4⦄,(a,b)↦mod(ab,5))", "可換群 G（元 4 個", &["単位元 1"], &[]);
     laws("G=(⦃1,3,5,7⦄,(a,b)↦mod(ab,8))", "可換群 G（元 4 個", GROUP, &[]);
@@ -300,12 +300,12 @@ fn cosets() {
 #[test]
 fn maps_between_structures() {
     let double = "@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=2x)⦄";
-    assert!(kind(double).contains("○ 演算を保つ: f(a + b) = f(a) + f(b)（36 組の全部"), "{}", kind(double));
+    assert!(kind(double).contains("○ 演算を保つ: f(a + b) = f(a) + f(b)（36 組すべて"), "{}", kind(double));
     let shift = "@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=x+1)⦄";
     // f(0+0) = 1、f(0)+f(0) = 2
     assert!(kind(shift).contains("× 演算を保たない（反例 a = 0, b = 0: f(a + b) = 1、f(a) + f(b) = 2"), "{}", kind(shift));
     let named = format!("{Z6} ; H=(⦃1,-1⦄,×) ; @arrow f=⦃(x,y)∣((x,y)∈G×H)∧(y=(-1)^(x))⦄");
-    assert!(kind(&named).contains("○ 演算を保つ: f(a + b) = f(a) × f(b)") && kind(&named).contains("全部の元に届く"), "{}", kind(&named));
+    assert!(kind(&named).contains("○ 演算を保つ: f(a + b) = f(a) × f(b)") && kind(&named).contains("全射"), "{}", kind(&named));
     let onto = "@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=5x)⦄";
     assert!(kind(onto).contains("同型"), "{}", kind(onto));
     // 5 個から 3 個へ余りを取ると、保たない: f(1+4) = 0、f(1)+f(4) = 2
@@ -360,7 +360,7 @@ fn distances() {
     laws("d(p,q)=(p_1-q_1)^(2)+(p_2-q_2)^(2) ; X=(ℝ^(2),d)", "構造 X", &[], &[("三角不等式", "> d(x, y) + d(y, z)")]);
     // 根号は小数なので、反例が無くても「確かめた」と言わない
     let s = scene("d(p,q)=sqrt((p_1-q_1)^(2)+(p_2-q_2)^(2)) ; X=(⦃(0,0),(1,0),(0,1)⦄,d)");
-    assert!(s.notes.iter().any(|n| n.starts_with("？ 三角不等式（27 組の全部を小数で計算して、反例なし")), "{:#?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.starts_with("？ 三角不等式（27 組すべてを小数で計算して、反例なし")), "{:#?}", s.notes);
     // 球と、定義の行の球
     pair(city, "B_(X)((1,0),2)", "⦃(x,y)∣abs(x-1)+abs(y)<2⦄");
     pair("d(a,b)=abs(a-b) ; X=(ℝ,d)", "{bar_B_X}(1,2)", "⦃x∣-1<=x<=3⦄");
@@ -441,7 +441,7 @@ fn pictures() {
     let s = scene(&format!(":draw=graph ; :gens=2,3 ; {Z6}"));
     assert_eq!((s.arrows.len(), s.lines.iter().filter(|l| l.role == Role::Main).count()), (6, 1));
     // 2 だけでは 3 個にしか行けない
-    note(&format!(":draw=graph ; :gens=2 ; {Z6}"), "行けるのは 3 個（全部は 6 個）");
+    note(&format!(":draw=graph ; :gens=2 ; {Z6}"), "行けるのは 3 個（全体は 6 個）");
     // 四角形: 回転の輪が 2 つ
     let s = scene(&format!(":draw=graph ; {SQUARE}"));
     assert_eq!((s.arrows.len(), s.labels.len()), (8, 8));

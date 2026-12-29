@@ -16,7 +16,7 @@ pub(crate) struct Answer {
     pub notes: Vec<String>,
 }
 
-pub(crate) const LARGE: &str = "テンソルが大きすぎて、ちょうどの計算が終わりません";
+pub(crate) const LARGE: &str = "テンソルが大きすぎて、厳密な計算が終わりません";
 
 pub(crate) fn field(over: Over) -> &'static str {
     match over {
@@ -58,7 +58,7 @@ pub(crate) fn multilinear(t: &Given) -> Result<Vec<usize>, String> {
     if f.stopped() { Err(LARGE.into()) } else { Ok(r) }
 }
 
-/// 一覧に書いてあって、全部の成分で確かめた分解: 項の数と、ベクトルが全部実数か
+/// 一覧に書いてあって、すべての成分で確かめた分解: 項の数と、ベクトルが全部実数か
 pub(crate) type Known = Option<(usize, bool)>;
 
 /// CP 階数の界。書いてある分解の項の数も上界に使う。実数の上で聞いたのに実数でない成分があれば、断る
@@ -123,8 +123,8 @@ fn reason(t: &Given, over: Over, b: &Bounds, multi: &[usize]) -> String {
     // 切り詰めた 2×2×2 か、もとのままか
     let cut = if t.shape == [2, 2, 2] { "" } else { "（1 次独立な断面だけを残した 2×2×2 で）" };
     match &b.why {
-        Why::Zero => "成分が全部 0（項の要らない和）".into(),
-        Why::Simple => format!("展開の階数が {m} で全部 1 なので、単純テンソル a⊗b⊗⋯ 1 つ"),
+        Why::Zero => "成分がすべて 0（項の要らない和）".into(),
+        Why::Simple => format!("展開の階数が {m} ですべて 1 なので、単純テンソル a⊗b⊗⋯ 1 つ"),
         Why::Matrix => format!("展開の階数が {m} で、2 以上の軸が 2 本だけなので、行列と同じ"),
         Why::Hyperdeterminant(s) => {
             let what = match (over, s) {
@@ -167,8 +167,8 @@ pub(crate) fn rank(t: &Given, over: Over, known: Known) -> Result<Answer, String
     };
     let written = two::decomposition(&Surds::default(), over, &t.shape, &t.items);
     let shown = match (&written, b.exact()) {
-        (Some(w), Some(r)) if w.len() == r => format!("{r} 項の分解（全部の成分で確かめた）: {} = {}", t.called(), terms_text(w)),
-        (_, Some(r)) if b.why == Why::Written => format!("{r} 項の分解は、式の一覧に書いてあるもの（全部の成分で確かめた）"),
+        (Some(w), Some(r)) if w.len() == r => format!("{r} 項の分解（すべての成分で確かめた）: {} = {}", t.called(), terms_text(w)),
+        (_, Some(r)) if b.why == Why::Written => format!("{r} 項の分解は、式の一覧に書いてあるもの（すべての成分で確かめた）"),
         (_, Some(r)) => format!("{r} 項の分解は、根号で書けないか、ここでは作れません（階数は上の理由から決まる）"),
         _ => "分解を {T}=a⊗b⊗c+⋯ と書いた行が正しければ、その項の数が上界になります".replace("{T}", if t.name.is_empty() { "T" } else { &t.name }),
     };
@@ -315,7 +315,7 @@ pub(crate) fn polynomial(t: &Given) -> Result<String, String> {
 /// 重なる特異値
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Singular {
-    /// 値の 2 乗のちょうどの数（1 次・2 次の因子から出たとき）
+    /// 値の 2 乗の厳密な数（1 次・2 次の因子から出たとき）
     pub square: Option<Rad>,
     pub value: f64,
     /// 重なり（特異値が 0 でないもの）
@@ -435,17 +435,17 @@ pub(crate) fn symmetry(t: &Given) -> Result<Answer, String> {
     }
 }
 
-/// 交代な $(p_{ij})$ が 1 つの外積 $u\wedge v$ か（プリュッカーの関係）
+/// 交代な $(p_{ij})$ が 1 つの外積 $u\wedge v$ か（プリュッカー関係式）
 fn simple_two_form(t: &Given) -> String {
     let f = Surds::default();
     let n = t.shape[0];
     match core::symmetric::pluecker(&f, n, &t.items) {
         Some(([i, j, k, l], v)) => {
             let p = |a: usize, b: usize| format!("p{}{}", a + 1, b + 1);
-            format!("プリュッカーの関係 {}{} − {}{} + {}{} が {} で 0 でないので、1 つの u∧v では書けない", p(i, j), p(k, l), p(i, k), p(j, l), p(i, l), p(j, k), v.shown())
+            format!("プリュッカー関係式 {}{} − {}{} + {}{} が {} で 0 でないので、1 つの u∧v では書けない", p(i, j), p(k, l), p(i, k), p(j, l), p(i, l), p(j, k), v.shown())
         }
         None => match core::symmetric::plane(&f, n, &t.items) {
-            Some((u, v)) => format!("プリュッカーの関係が全部 0 なので u∧v = u⊗v − v⊗u と書ける: u = {}、v = {}（平面を表す）", vector(&u), vector(&v)),
+            Some((u, v)) => format!("プリュッカー関係式がすべて 0 なので u∧v = u⊗v − v⊗u と書ける: u = {}、v = {}（平面を表す）", vector(&u), vector(&v)),
             None => "0（平面を表さない）".into(),
         },
     }

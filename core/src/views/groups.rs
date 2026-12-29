@@ -421,7 +421,7 @@ fn arrows(row: &Row, out: &mut Scene, f: &Rc<Map>) {
     }
     label(row, out, [0.3 + per as f64 * side / 2.0, 9.45], &g.name, Role::Aux);
     label(row, out, [right, 9.45], &k.name, Role::Aux);
-    out.note(if hom { "左は核の剰余類ごとの箱、右はその行き先です。箱 1 つが、像の元 1 つに移ります" } else { "左は、行き先が同じ元の箱です" });
+    out.note(if hom { "左は核の剰余類ごとの箱、右はその像です。箱 1 つが、像の元 1 つに写ります" } else { "左は、同じ元に写る元をまとめた箱です" });
 }
 
 /// 作用の図: 番号なら正多角形の頂点、番号の並びなら色を塗った小さな多角形、ほかは軌道ごとの箱

@@ -57,7 +57,7 @@ fn complex_lines_and_real_lines() {
     check(&s, &["B⊆A", "D⊆A", "D⊆B", "B⊆D", "B=D"], &[("A=B", "(i, i)"), ("A⊆B", "(i, i)"), ("A⊆D", "(i, i)")]);
 }
 
-/// 1 本の多項式の方程式は、解が式で書けなくても、複素数の点を必ずもつ（代数学の基本定理）。係数が全部 0 なら別
+/// 1 本の多項式の方程式は、解が式で書けなくても、複素数の点を必ずもつ（代数学の基本定理）。係数がすべて 0 なら別
 #[test]
 fn one_polynomial_equation_always_has_complex_points() {
     for a in [-1.0, -0.7, 0.2, 3.0] {

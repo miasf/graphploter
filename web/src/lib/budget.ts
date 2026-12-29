@@ -94,7 +94,7 @@ export class Budget {
     const p = power(e.cost)
     const full = e.c * sizeOf(sizes, e.cost) ** p
     if (p === 0 || full <= TWO_STAGE_MS) return null
-    // 時間が PREVIEW_MS にいちばん近い倍率（比で比べる）
+    // 時間が PREVIEW_MS に最も近い倍率（比で比べる）
     const off = (x: number) => Math.abs(Math.log((full * x ** p) / PREVIEW_MS))
     const s = SCALES.reduce((best, x) => (off(x) < off(best) ? x : best))
     return s < 1 ? s : null

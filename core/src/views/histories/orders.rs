@@ -252,7 +252,7 @@ fn series(row: &Row, out: &mut Scene, m: usize, a: &[f64], told: &Told, n: usize
         for p in moved(m, w, None) {
             out.arrows.push(Arrow { role: Role::Aux, tone: 0, from: [0.0; 3], to: p, tag: String::new() });
         }
-        out.point(Layer::new(Role::Result, &moved(m, w, None)).named("(I − M)⁻¹ の行き先"));
+        out.point(Layer::new(Role::Result, &moved(m, w, None)).named("(I − M)⁻¹ による値"));
     }
     if !chosen.is_empty() {
         let lines = trail(out, &Way { m, at: &chosen, role: Role::Main, name: "0 次から順に" }, None, true);

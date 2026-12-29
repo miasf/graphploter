@@ -878,7 +878,7 @@ fn multiplier(r: &Reader, line: &str, t: &Scan, name: &str, letter: &str) -> Got
     let c = answer::multiplier(r, name, letter, line, &map)?;
     let shown = answer::value(r, &Value::Num(c.clone()))?;
     let zero = fieldnum::canonical::Ring::is_zero(&r.s.ring, &c);
-    out.kind = format!("{d}({l}) の定義。{d}({l}) = {}{}", Style::Plain.coef(&r.s, &c), if zero { "（1 次従属なので、つぶれる）" } else { "" });
+    out.kind = format!("{d}({l}) の定義。{d}({l}) = {}{}", Style::Plain.coef(&r.s, &c), if zero { "（1 次従属なので 0）" } else { "" });
     out.latex = Some(format!("{}({})={}", crate::axioms::latex_name(name), crate::axioms::latex_name(letter), Style::Latex.coef(&r.s, &c)));
     out.add = shown.add;
     out.notes.push(format!("この式を満たす数がただ 1 つ決まります。ほかの行で {d}({l}) を数として使え、{d} にほかの写像・行列も渡せます"));
@@ -1009,14 +1009,14 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
             let Some(a) = m.matrix() else { return Err(Halt::Not) };
             let last = r.sheet.lines.iter().rfind(|l| matches!(read::definition(l), Some((n, Def::Images(_))) if n == name)).is_some_and(|l| l == line);
             let uses = used(r, line, &[]);
-            let kind = format!("{} の、基本のベクトルの行き先", screen_name(name));
+            let kind = format!("{} の、基本ベクトルの像", screen_name(name));
             if !last || a.rows.iter().flatten().any(|c| r.s.named(&[c]).iter().any(|n| !r.sheet.params.contains_key(n))) {
                 return Ok(Fate::Mine(Box::new(Shown { kind, uses, part_of: Some(name.into()), ..Shown::default() })));
             }
             // 最後の行で、写像の定義 T(v)=A v にする
             let letter = if name == "v" { "u" } else { "v" };
             let text = format!("{}({letter})={}{letter}", crate::views::written(name), Style::Engine.matrix(&r.s, a));
-            Ok(Fate::Pass(text, vec![format!("行き先を列に並べた行列 {} の線型写像", Style::Plain.matrix(&r.s, a))], uses))
+            Ok(Fate::Pass(text, vec![format!("像を列に並べた行列 {} の線型写像", Style::Plain.matrix(&r.s, a))], uses))
         }
         Def::Sequence(..) | Def::Multiplier(..) | Def::Other => Err(Halt::Not),
     }

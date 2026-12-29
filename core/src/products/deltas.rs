@@ -1,6 +1,6 @@
 //! 番号が 3 つ以上のクロネッカーの $\delta_{ijk}=[i=j=k]$。
 //!
-//! 番号が全部同じとき 1、ほかは 0（$\delta_{ijk}=\delta_{ij}\delta_{jk}$）。$\delta_{ijk}$ のある行だけをここで読む:
+//! 番号がすべて同じとき 1、ほかは 0（$\delta_{ijk}=\delta_{ij}\delta_{jk}$）。$\delta_{ijk}$ のある行だけをここで読む:
 //!
 //! - 定義の行 $\delta_{ijk}=[i=j=k]$ は、いつもの $\delta$ と同じかを確かめる
 //! - $w_i=\sum_{j,k}\delta_{ijk}u_jv_k$・$D_{ij}=\sum_k\delta_{ijk}d_k$ は、成分を計算して、ふつうのベクトル・行列の定義に直す（後は今までの道）
@@ -216,7 +216,7 @@ pub(super) fn defined(line: &str, params: &Params) -> Option<Shown> {
                 let values = at.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
                 return Some(Shown {
                     kind: format!("いつもの δ と違います。({}) = ({values}) で、δ は {}、右辺は別の値", names.join(", "), i32::from(same)),
-                    notes: vec![format!("δ_{{{}}} は、番号が全部同じとき 1、ほかは 0", names.join(""))],
+                    notes: vec![format!("δ_{{{}}} は、番号がすべて同じとき 1、ほかは 0", names.join(""))],
                     ..Default::default()
                 });
             }
@@ -225,7 +225,7 @@ pub(super) fn defined(line: &str, params: &Params) -> Option<Shown> {
             break;
         }
     }
-    let kind = format!("δ_{{{}}}: 番号が全部同じとき 1、ほかは 0", names.join(""));
+    let kind = format!("δ_{{{}}}: 番号がすべて同じとき 1、ほかは 0", names.join(""));
     let kind = if patterns { kind } else { format!("{kind}（番号 1〜{n} で右辺と一致）") };
     Some(Shown {
         kind,

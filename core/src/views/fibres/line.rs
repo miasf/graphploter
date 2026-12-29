@@ -90,7 +90,7 @@ pub(super) fn from_set(row: &Row, s: &mut Scene, m: &super::read::Map, set: &Set
 /// 絵。`even` は、元の側を一様と決めただけ（乱数の行でない）か
 pub(super) fn draw(row: &Row, s: &mut Scene, g: &Expr, var: &str, law: &Law, even: bool) -> Result<(), String> {
     let params = sliders();
-    let (a, b) = law.span().ok_or("元の側の分布の裾が長いので、元の全部は並べられません")?;
+    let (a, b) = law.span().ok_or("元の側の分布の裾が長いので、元をすべては並べられません")?;
     let f = Folded::of(g, var, &params, a, b)?;
     let levels = f.levels();
     let (Some(&low), Some(&high)) = (levels.first(), levels.last()) else { return Err("値が 1 つだけなので、図は描きません".into()) };

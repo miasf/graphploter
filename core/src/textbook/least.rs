@@ -57,16 +57,16 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut used = Vec::new();
     let Some(rules) = rules(&name, &conds, sheet, &mut used)? else { return Ok(None) };
     let shown = conds.iter().map(|c| condition_text(c)).collect::<Vec<_>>().join(", ");
-    let made = least(&rules).ok_or_else(|| format!("「{shown}」から作られる、いちばん小さい集合の形を決められません（等差か等比の並びになるものだけ計算できます）"))?;
+    let made = least(&rules).ok_or_else(|| format!("「{shown}」から作られる、最小の集合の形を決められません（等差か等比の並びになるものだけ計算できます）"))?;
     let k_letter = super::letter(sheet, line);
     let text = made.text(&k_letter);
     if !made.inside(&base) {
         return Err(format!("「{shown}」をみたす {base} の部分集合が無いので、共通部分がありません"));
     }
     notes.push(if rules.seeds.is_empty() {
-        "始めの元の条件が無いので、空集合が条件をみたし、いちばん小さい".into()
+        "始めの元の条件が無いので、空集合が条件をみたす最小の集合".into()
     } else {
-        format!("{}。{} から、閉じている演算で作られる、いちばん小さい集合", made.listed(), rules.seeds.iter().map(plain).collect::<Vec<_>>().join("・"))
+        format!("{}。{} から、閉じている演算で作られる、最小の集合", made.listed(), rules.seeds.iter().map(plain).collect::<Vec<_>>().join("・"))
     });
     // 後ろに残る文（=ℤ など）も、もう 1 度見る
     let out = format!("{}{text}{}", &line[..k], &line[end..]);
@@ -558,7 +558,7 @@ impl Runs {
         }
         // 片側: はじめのほうの元を並べ、その先は全部の並び
         let way = if self.ends.0 { unit.clone() } else { -unit.clone() };
-        // ここから先は、格子の全部が入る所: いちばん遠い代表から 1 つずつ戻る
+        // ここから先は、格子の全部が入る所: 最も遠い代表から 1 つずつ戻る
         let far = self.reps[self.reps.len() - 1].clone();
         let every = as_int(&(self.step.clone() / unit.clone())).is_some_and(|n| n == Int::from(self.reps.len() as i64));
         if every {

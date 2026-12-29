@@ -373,7 +373,7 @@ impl Curve {
         }
     }
 
-    /// 分母の上限・候補・像の点（候補の番号と場所。同じ点は、分母のいちばん小さいもの 1 つ）
+    /// 分母の上限・候補・像の点（候補の番号と場所。同じ点は、分母の最小値 1 つ）
     #[allow(clippy::type_complexity)]
     fn points(&self, items: &[Expr], rest: &[Formula], params: &Params) -> Result<(i64, Vec<(i64, i64, i64)>, Vec<(usize, Vec<f64>)>), String> {
         let asked = crate::views::settings().number("q", 0.0);

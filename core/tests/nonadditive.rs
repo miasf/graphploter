@@ -293,8 +293,8 @@ fn the_plain_sign_says_how_it_was_read() {
     // C・S が数なら、今までどおり積
     near_with(&["mu={lambda}", "(C) @lebint([0,1]; mu)(x)"], &[("C", 4.0)], 2.0);
     near_with(&["mu={lambda}", "(S) @lebint([0,1]; mu)(x)"], &[("S", 6.0)], 3.0);
-    // 足し算の成り立たない ν は、測度の計算に使えない
-    refused(&["nu (A)= {lambda} (A)^(2)", "@lpnorm(x,2,nu)"], "足し算の成り立たない");
+    // 加法性を満たさない ν は、測度の計算に使えない
+    refused(&["nu (A)= {lambda} (A)^(2)", "@lpnorm(x,2,nu)"], "加法性を満たさない");
 }
 
 // ---- 3. 上限と最小の積分 ----

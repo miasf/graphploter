@@ -32,7 +32,7 @@ pub(crate) fn is_name(op: &str) -> bool {
 const NEEDS_PATH: &str = "反復積分の道は、点の並び X = [(0, 0), (1, 0), (1, 1)] か、関数 X(t) = (t, t²) で決めてください";
 const NEEDS_WORD: &str = "反復積分には、成分の番号を書いてください（sig₁₂(X) は ∫_{s<t} dX¹ dX²）";
 const ASSUMED: &str = "範囲を書いていない関数の道は 0 ≤ t ≤ 1 としました（X(t) = …, 0 ≤ t ≤ 2 のように書けば、その範囲）";
-const CORNERS: &str = "折れ線の道は、時刻の決め方（どこをいつ通るか）を書いていないので、道の全部でだけ計算できます（範囲を ∫_{s<t} か 0 から 1 にしてください）";
+const CORNERS: &str = "折れ線の道は、時刻の決め方（どこをいつ通るか）を書いていないので、道の全体でだけ計算できます（範囲を ∫_{s<t} か 0 から 1 にしてください）";
 
 /// 道
 #[derive(Debug, Clone)]
@@ -618,7 +618,7 @@ fn picture(row: &Row, out: &mut Scene, points: &[Vec<f64>], broken: bool, (i, j)
             out.line(Layer::new(Role::Result, &same).named("足した次数まで同じ値の、簡単な道"));
         }
         (Show::Rest, k) => {
-            // 元の道を進んでから、簡単な道を逆に戻る（この輪の反復積分は、足した次数まで全部 0）
+            // 元の道を進んでから、簡単な道を逆に戻る（この輪の反復積分は、足した次数まですべて 0）
             let back: Vec<P3> = simple(k.min(2)).iter().rev().map(|p| place(p)).collect();
             out.line(Layer::new(Role::Result, &back).named("簡単な道を逆に戻る"));
             out.arrows.extend(back.windows(2).map(|s| Arrow { role: Role::Result, tone: 0, from: s[0], to: s[1], tag: String::new() }));

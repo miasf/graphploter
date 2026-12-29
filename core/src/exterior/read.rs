@@ -1486,7 +1486,7 @@ impl<'a> Reader<'a> {
         let one: Vec<_> = parts.iter().collect();
         match one.as_slice() {
             [(m, rest)] if low == 0 && id.len() == 1 && matches!(m.as_slice(), [(_, 1)]) && !rest.letters().iter().any(|v| k.letters().contains(v)) => Ok(Value::Num(self.s.ring.mul(rest, &general::two(&self.s, top)))),
-            _ if self.sure.get() => say("上の端が文字の和は、∑_{k=0}^{n} dim Λ^k V（二項係数の全部の和）だけ計算できます"),
+            _ if self.sure.get() => say("上の端が文字の和は、∑_{k=0}^{n} dim Λ^k V（二項係数のすべての和）だけ計算できます"),
             _ => Err(Halt::Not),
         }
     }
@@ -1839,7 +1839,7 @@ impl<'a> Reader<'a> {
             Some(Def::Images(cols)) => {
                 let n = cols.keys().max().copied().unwrap_or(0);
                 if (1..=n).any(|k| !cols.contains_key(&k)) || want.is_some_and(|w| w != n) {
-                    return say(format!("{} の、基本のベクトルの行き先が全部は決まっていません", crate::expand::pretty_name(name)));
+                    return say(format!("{} の、基本ベクトルの像がすべては決まっていません", crate::expand::pretty_name(name)));
                 }
                 let cols: Vec<Elem> = cols.values().map(|b| match self.deeper(|| self.text(b, &Env::new()))? {
                     Value::Elem(e) if e.is_degree(1) => Ok(e),

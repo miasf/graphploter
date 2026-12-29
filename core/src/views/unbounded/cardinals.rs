@@ -441,7 +441,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(why) = cards.windows(2).find_map(|w| if w[0].equals(w[1]) == Fact::No && w[0].infinite() && w[1].infinite() { strict(w[0], w[1]) } else { None }) {
         s.note(why);
     } else if cards.windows(2).all(|w| w[0] == Card::Beth(1) && w[1] == Card::Beth(1)) {
-        s.note("どちらも、{0,1}^ℕ（0 と 1 の列の全部）と 1 対 1 に対応させられます（開いた区間と ℝ は tan、列の列は桁を交互に並べる）");
+        s.note("どちらも、{0,1}^ℕ（0 と 1 の列の全体）と 1 対 1 に対応させられます（開いた区間と ℝ は tan、列の列は桁を交互に並べる）");
     }
     s.note(READ);
     finish(row, &mut s, &paths);
@@ -472,7 +472,7 @@ fn maps(row: &Row, rest: &str) -> Result<Shaped, String> {
         s.notes.extend(strict(x, y).map(String::from));
     }
     if what == "写像" {
-        s.note("写像があるだけなら、行き先が空でなければいつも成り立ちます。同じ大きさかを言うのは全単射です（行の後ろに「全単射」と書いてください）");
+        s.note("写像があるだけなら、終域が空でなければいつも成り立ちます。同じ大きさかを言うのは全単射です（行の後ろに「全単射」と書いてください）");
     }
     let paths: Vec<Path> = [a, b].iter().filter_map(|t| path_of(t)).collect();
     finish(row, &mut s, if fact == Fact::Yes { &paths } else { &[] });

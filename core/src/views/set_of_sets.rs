@@ -1191,7 +1191,7 @@ fn merged(mut points: Vec<Vec<Num>>) -> Option<Vec<Vec<Num>>> {
     Some(out)
 }
 
-/// 関係の合成 $S\circ R$・逆関係 $R^{-1}$（名前の付いたもの・$\{(x,z)\mid(x,z)\in S\circ R\}$ も）の、組の全部。合成・逆関係でなければ None、
+/// 関係の合成 $S\circ R$・逆関係 $R^{-1}$（名前の付いたもの・$\{(x,z)\mid(x,z)\in S\circ R\}$ も）の、組すべて。合成・逆関係でなければ None、
 /// 有限個と分からなければ Some(None)
 #[allow(clippy::option_option)]
 fn related(s: &SetE) -> Option<Option<Vec<Vec<Num>>>> {
@@ -1346,7 +1346,7 @@ fn plain(s: &SetE) -> Result<Set, String> {
     if let Some(p) = crate::relation::enumerate(s, &params).filter(|l| l.iter().flatten().all(|v| v.fract() == 0.0 && v.abs() < 9e15)) {
         return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
     }
-    // 条件で選んだ有限集合の点 {(a,b) ∈ F×F ∣ a+b = 4}（全部の点を調べ終わり、境目の点が無いときだけ）
+    // 条件で選んだ有限集合の点 {(a,b) ∈ F×F ∣ a+b = 4}（すべての点を調べ終わり、境目の点が無いときだけ）
     if let Some(p) = chosen(s, &params) {
         return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
     }

@@ -111,7 +111,7 @@ fn a_potential_is_shown_and_checked() {
         let def = format!("{{omega}}={w}");
         let (k, notes) = judged(&[&def], None, degree, true, true);
         assert!(k.contains(eta) && k.contains("dη = ω"), "{w}: {k}");
-        assert!(notes.contains("範囲: 係数の決まる所の全部（どの点でも決まる）") && notes.contains("もう一度微分して ω に戻る"), "{w}: {notes}");
+        assert!(notes.contains("範囲: 係数が定義される点すべて（どの点でも決まる）") && notes.contains("もう一度微分して ω に戻る"), "{w}: {notes}");
         assert!(notes.contains(if degree == 1 { "定数を足した分" } else { "dζ" }), "{w}: {notes}");
     }
 }
@@ -233,7 +233,7 @@ fn sliders_and_constants() {
 fn periods_around_points() {
     let (k, notes) = judged(&[TURN], None, 1, true, false);
     assert!(k.contains("原点のまわりの円 x² + y² = 1 を回る積分が 2π"), "{k}");
-    assert!(notes.contains("範囲: 係数の決まる所の全部（x²+y² ≠ 0）"), "{notes}");
+    assert!(notes.contains("範囲: 係数が定義される点すべて（x²+y² ≠ 0）"), "{notes}");
     let (k, _) = judged(&[RADIAL], None, 1, true, true);
     assert!(k.contains("ln(x²+y²)"), "{k}");
     // 中心と倍率を変えて
@@ -252,7 +252,7 @@ fn periods_around_points() {
     for w in ["((x dx+4y dy)/(x^(2)+4y^(2)))", "((y^(2)-x^(2))/((x^(2)+y^(2))^(2))) dx-((2x y)/((x^(2)+y^(2))^(2))) dy", "((x dx+y dy)/((x^(2)+y^(2))^(2)))", "((dx)/(x))+((dy)/(y))", "((x dx+y dy+z dz)/((x^(2)+y^(2)+z^(2))^(3/2)))"] {
         let def = format!("{{omega}}={w}");
         let (_, notes) = judged(&[&def], None, 1, true, true);
-        assert!(notes.contains("範囲: 係数の決まる所の全部（x"), "{w}: {notes}");
+        assert!(notes.contains("範囲: 係数が定義される点すべて（x"), "{w}: {notes}");
     }
 }
 

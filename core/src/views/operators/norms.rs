@@ -512,7 +512,7 @@ impl World<'_> {
                 (member(&s, p), text, why)
             }
             Room::Zero => (vanishing(&s), "c₀（0 に近づく数列の空間）".into(), ["項が 0 に近づく".to_string(), "項が 0 に近づかない".into()]),
-            Room::Few => (finite(&s), "c₀₀（有限個の項だけが 0 でない数列の空間）".into(), ["ある番号から先が全部 0".to_string(), "0 でない項が、終わりなくある".into()]),
+            Room::Few => (finite(&s), "c₀₀（有限個の項だけが 0 でない数列の空間）".into(), ["ある番号から先がすべて 0".to_string(), "0 でない項が、終わりなくある".into()]),
         };
         let kind = match answer {
             None => "真か偽か、この方法では決められません".to_string(),

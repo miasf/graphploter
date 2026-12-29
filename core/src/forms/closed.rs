@@ -313,7 +313,7 @@ struct Given {
 }
 
 impl Book<'_> {
-    /// 形式 f を、範囲 `set`（無ければ、係数の決まる所の全部）で調べる。`deep` が偽なら、閉じているかだけ
+    /// 形式 f を、範囲 `set`（無ければ、係数が定義される点すべて）で調べる。`deep` が偽なら、閉じているかだけ
     pub(crate) fn study(&self, f: &Form, set: Option<&str>, deep: bool) -> Result<Study, String> {
         if f.tensor || f.mixed {
             return Err("閉形式・完全形式は、1 つの次数の、∧ で書いた微分形式で調べます".into());

@@ -403,7 +403,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             let side = |j: usize| -> Result<SetE, String> {
                 row[j].clone().map_err(|e| {
                     let t = sets[j].trim();
-                    if t.contains('…') { "… を含む包含の鎖は確かめられません（集合を全部書いてください）".to_string() } else { format!("集合「{t}」を読めません: {e}") }
+                    if t.contains('…') { "… を含む包含の鎖は確かめられません（集合をすべて書いてください）".to_string() } else { format!("集合「{t}」を読めません: {e}") }
                 })
             };
             relations.push((c, side(k)?, side(k + 1)?, complex[k].clone().zip(complex[k + 1].clone())));
@@ -1101,7 +1101,7 @@ fn visible_integers(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
             Err(why) => return Some(Check::unsure(why)),
         }
     }
-    if cut { Some(Check::unsure("表示範囲の整数が多く、全部は調べきれません".into())) } else { Some(Check::sampled(None, How::Grid)) }
+    if cut { Some(Check::unsure("表示範囲の整数が多く、すべては調べきれません".into())) } else { Some(Check::sampled(None, How::Grid)) }
 }
 
 /// [lo, hi] の中の整数でない数
@@ -1155,7 +1155,7 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     }
     let in_x = left.contains(&cols);
     let in_y = right.contains(&cols);
-    // 反例は、原点にいちばん近いもの（表示範囲の端の点より分かりやすい）
+    // 反例は、原点に最も近いもの（表示範囲の端の点より分かりやすい）
     let norm = |i: usize| cols.iter().map(|c| c[i] * c[i]).sum::<f64>();
     let mut miss: Vec<usize> = (0..in_x.len()).filter(|&i| in_x[i] && !in_y[i]).collect();
     miss.sort_by(|&i, &j| norm(i).total_cmp(&norm(j)));

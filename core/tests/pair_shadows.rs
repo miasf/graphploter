@@ -103,8 +103,8 @@ fn several_moving_coordinates_become_conditions() {
     let least = real.points.iter().map(radius).fold(f64::INFINITY, f64::min);
     assert!((least - 1.0).abs() < 0.02, "内の半径 {least}（{}）", real.kind);
     let whole = |rows: &[&str], over: &[(usize, [f64; 2])]| Page { rows, dims: 6, axes: [0, 1, 2], over }.draw().unwrap_or_else(|e| panic!("{e}")).kind;
-    assert!(whole(&[C3, row], &[(3, ALL), (4, ALL), (5, ALL)]).contains("全部の点"));
-    assert!(whole(&[C3, row], &[(4, ALL), (5, ALL)]).contains("全部の点"));
+    assert!(whole(&[C3, row], &[(3, ALL), (4, ALL), (5, ALL)]).contains("すべての点"));
+    assert!(whole(&[C3, row], &[(4, ALL), (5, ALL)]).contains("すべての点"));
 }
 
 /// 断面だけが空なのか、どこにも点が無いのか。複素数の宣言の行は、実数の式としてでなく判定する

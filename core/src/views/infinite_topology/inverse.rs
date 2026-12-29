@@ -193,7 +193,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         let kind = match (&ends, &point) {
             (None, _) => "空集合".to_string(),
             (_, Some(p)) => format!("1 点（列 ({p}, {p}, {p}, …) だけ）"),
-            (Some(e), _) => format!("{} と同じ集まり（同じ値を並べた列の全部）", set(e)),
+            (Some(e), _) => format!("{} と同じ集まり（同じ値を並べた列の全体）", set(e)),
         };
         let mut s = Scene::new(format!("逆極限 lim {}: {kind}", tidy(body).replace(&format!("_({n})"), super::small(n).1)));
         s.note(CONDITION);

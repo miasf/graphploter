@@ -117,6 +117,6 @@ pub(super) fn identity(row: &Row, sides: &[Expr], free: &[String]) -> Option<Sha
     Some(Shaped::Scene(Scene::new(if sides.windows(2).all(|p| proved(&p[0], &p[1], free, row.params)) {
         format!("成り立つ（真）。どの整数 {names} でも（二項係数の下の数が 0 以上・上の数以下、階乗の中が 0 以上の範囲で。両辺を階乗に直した式が同じ）")
     } else {
-        format!("調べた {good} 組の値では成り立つ（全部で成り立つかは決められません）")
+        format!("調べた {good} 組の値では成り立つ（すべてで成り立つかは決められません）")
     })))
 }

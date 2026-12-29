@@ -210,7 +210,7 @@ pub(super) fn draw(look: &Look, sample: &Sample) -> Result<Scene, String> {
     }
     if found.is_none() {
         match (sample.truth, good) {
-            (Some(true), false) => s.note("全部で成り立つので、反例はありません"),
+            (Some(true), false) => s.note("すべてで成り立つので、反例はありません"),
             (Some(false), true) => s.note("どこでも成り立たないので、例はありません"),
             _ => {}
         }

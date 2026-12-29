@@ -221,7 +221,7 @@ impl Pass {
     }
 }
 
-/// 重みを掛けた後に残るエネルギーの割合（$\iint|\hat f|^2$ の比。図が全部 0 なら 1）
+/// 重みを掛けた後に残るエネルギーの割合（$\iint|\hat f|^2$ の比。図がすべて 0 なら 1）
 pub fn share(sq: &Square, spectrum: &[[f64; 2]], pass: &dyn Fn(f64, f64) -> f64) -> f64 {
     let df = sq.frequency_step();
     let (mut kept, mut all) = (0.0, 0.0);

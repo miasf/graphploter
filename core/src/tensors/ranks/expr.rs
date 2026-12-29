@@ -25,7 +25,7 @@ pub(crate) enum Halt {
     Fail(String),
 }
 
-/// ちょうどの数にならない値（$\sin1$・$\pi$）を運ぶ文字の頭
+/// 厳密な数にならない値（$\sin1$・$\pi$）を運ぶ文字の頭
 pub(crate) const OPAQUE: &str = "#";
 
 type Got<T> = Result<T, Halt>;
@@ -47,7 +47,7 @@ impl Letters {
         Letters([([(name.to_string(), 1)].into_iter().collect(), Rad::rational(Rat::ONE))].into_iter().collect())
     }
 
-    /// 土台（[`crate::tensors`]）の成分から。ちょうどの数にならない部分は、中身の分からない 1 つの文字（[`OPAQUE`]）
+    /// 土台（[`crate::tensors`]）の成分から。厳密な数にならない部分は、中身の分からない 1 つの文字（[`OPAQUE`]）
     fn of_term(t: &Term, slider: &dyn Fn(&str) -> Option<Rad>) -> Letters {
         let number = |c: Rad| Letters::number(c);
         match t {
@@ -300,7 +300,7 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names, bound: &mut Vec<(String, Value)>
             None => fail("有限の数だけで書いてください"),
         },
         Expr::Const(Constant::I) => number(Rad::i()),
-        // ちょうどの数にならない値は、中身の分からない 1 つの文字として運ぶ（形と、決まる成分は分かる）
+        // 厳密な数にならない値は、中身の分からない 1 つの文字として運ぶ（形と、決まる成分は分かる）
         Expr::Const(_) => Ok(Value::number(Letters::letter(&format!("{OPAQUE}{e:?}")))),
         Expr::Var(n) => {
             if let Some((_, v)) = bound.iter().rev().find(|b| b.0 == *n) {
@@ -434,6 +434,6 @@ fn root(x: &Value) -> Got<Value> {
     }
     match x.items[0].constant().and_then(|c| c.sqrt()) {
         Some(r) => Ok(Value::number(Letters::number(r))),
-        None => fail("根号の中が複雑すぎて、ちょうどの成分にできません"),
+        None => fail("根号の中が複雑すぎて、厳密な成分にできません"),
     }
 }

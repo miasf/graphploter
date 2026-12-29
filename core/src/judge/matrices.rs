@@ -82,7 +82,7 @@ enum Domain {
     Matrix(usize, usize),
     /// 点の集合（成分の数）
     Points(usize, SetE),
-    /// 数（範囲が無ければ実数の全部）
+    /// 数（範囲が無ければ実数全体）
     Number(Option<SetE>),
 }
 
@@ -1201,7 +1201,7 @@ fn decide(f: &Formula, params: &Params) -> Result<Found, String> {
     found.why = why;
     if let Some(s) = search.filter(|s| !s.heads.exists && !s.inner && s.tried > 0) {
         found.how = Some(if s.holes && s.whole && s.fixed.is_empty() {
-            "式の値が無い行列（逆行列の無い行列など）があるので、全部で成り立つとは言えません".into()
+            "式の値が無い行列（逆行列の無い行列など）があるので、すべてで成り立つとは言えません".into()
         } else {
             format!("行列を {} 組入れて反例を探しましたが、見つかりません", s.tried)
         });

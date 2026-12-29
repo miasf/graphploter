@@ -44,10 +44,10 @@ impl Eval<'_> {
         self.index.borrow_mut().clear();
         let total = size.pow(order.len() as u32);
         if found.is_empty() {
-            return Ok(answer(Answer { kind: format!("{total} 個の成分が、全部 0"), latex: "0".into() }));
+            return Ok(answer(Answer { kind: format!("{total} 個の成分が、すべて 0"), latex: "0".into() }));
         }
         let shown: Vec<String> = found.iter().take(SHOWN).map(|f| f.0.clone()).collect();
-        let more = if found.len() > SHOWN { format!("、…（0 でない成分は {} 個。右下の式に全部）", found.len()) } else { String::new() };
+        let more = if found.len() > SHOWN { format!("、…（0 でない成分は {} 個。右下の式にすべて表示）", found.len()) } else { String::new() };
         let rest = if found.len() < total { "。ほかの成分は 0" } else { "" };
         let kind = format!("{total} 個の成分: {}{more}{rest}", shown.join("、"));
         let latex = if order.len() == 2 {

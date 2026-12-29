@@ -7,7 +7,7 @@
 //! | $D_xD_yf$ と、4 つの角の XOR | 角の XOR が 1 の面を塗る（3 階は立体） |
 //! | $D_{(1,1,0)}f$・$f(x,y,z)\oplus f(x\oplus1,y\oplus1,z)$ | 向きの両端で値が違う線分 |
 //! | $\operatorname{Inf}_x(f)$ | 値と、光る辺（割合が影響度） |
-//! | $\frac{\partial f}{\partial x}=\lnot y\land\lnot z$（$f$ の行が無い） | 解 $f$ の 1 つと、解の全部の数 |
+//! | $\frac{\partial f}{\partial x}=\lnot y\land\lnot z$（$f$ の行が無い） | 解 $f$ の 1 つと、解の全体の数 |
 //!
 //! - **微分の絵は、書き方によらず同じ**: 記号でも、値を入れた 2 つの値の ⊕ でも、[`change`] が同じ「どの向きの差分か」に直す
 //! - 式の全体が 0・1 の演算の関数だけを受ける（[`crate::value_logic::is_boolean`]。$f(x,y)=xy$ は今までの曲面のまま。文書 32 の D3）
@@ -361,7 +361,7 @@ fn normal_form(row: &Row, f: &Expr) -> Result<Shaped, String> {
     Ok(Shaped::Scene(scene))
 }
 
-/// 逆: `∂f/∂x = g` の f（f の行が無いとき）。g が x によらなければ、解の全部は $x\land g\oplus h$（h は x によらない関数）
+/// 逆: `∂f/∂x = g` の f（f の行が無いとき）。g が x によらなければ、解の全体は $x\land g\oplus h$（h は x によらない関数）
 fn solutions(row: &Row, left: &Expr, right: &Expr) -> Result<Option<Shaped>, String> {
     // ∂f/∂x か、読み替えていない D_(x) f
     let (var, body) = match left {
@@ -422,7 +422,7 @@ fn solutions(row: &Row, left: &Expr, right: &Expr) -> Result<Option<Shaped>, Str
     let others = t.vars.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, v)| screen_name(v)).collect::<Vec<_>>().join(", ");
     let x_ = screen_name(&t.vars[k]);
     scene.kind = format!("解 {name} は {count} 個。その 1 つ {}", draw::polynomial(&one));
-    scene.notes = vec![format!("全部の解は {name} = ({x_} ∧ 右辺) ⊕ h({others})。h は {others} のどんな 0・1 の関数でもよい（⚙ で選ぶ）")];
+    scene.notes = vec![format!("解の全体は {name} = ({x_} ∧ 右辺) ⊕ h({others})。h は {others} のどんな 0・1 の関数でもよい（⚙ で選ぶ）")];
     scene.actions.insert(0, Action {
         label: format!("この {name} を行にする"),
         what: Act::AddRows(vec![format!("{}\\left({}\\right)={}", crate::ellipsis::tex_of(&Expr::Var(f.clone())), t.vars.join(","), draw::polynomial_latex(&one))]),

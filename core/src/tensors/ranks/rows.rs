@@ -536,11 +536,11 @@ fn reply(c: &Call, sheet: &Sheet) -> Result<Reply, Halt> {
     let least = if c.what == What::Rank(None) || c.what == What::Near { 3 } else { 2 };
     let (value, given) = match sheet.tensor(first, least) {
         // ベクトル 3 本以上の ⊗ を、クロネッカー積の 1 列の行列とみなして階数 1 と答えない
-        Err(Halt::Not) if least == 3 && sheet.chained(first) => return Err(f("このテンソルの成分を、ちょうどの数（整数・分数・根号・i）で計算できないので、階数を決められません".into())),
+        Err(Halt::Not) if least == 3 && sheet.chained(first) => return Err(f("このテンソルの成分を、厳密な数（整数・分数・根号・i）で計算できないので、階数を決められません".into())),
         r => r?,
     };
     if value.items.iter().flat_map(|x| x.names()).any(|n| n.starts_with(expr::OPAQUE)) {
-        return Err(f("成分に、ちょうどの数（整数・分数・根号・i）で書けない値（sin・π など）があるので、決められません".into()));
+        return Err(f("成分に、厳密な数（整数・分数・根号・i）で書けない値（sin・π など）があるので、決められません".into()));
     }
     if c.what == What::Determinant && given.is_none() {
         one(1)?;
@@ -579,13 +579,13 @@ fn reply(c: &Call, sheet: &Sheet) -> Result<Reply, Halt> {
         What::Multilinear => number((|| {
             let r = answers::multilinear(&t)?;
             let mut s = Scene::new(format!("展開の階数 {}（多重線形階数。軸ごとに広げた行列の階数）", answers::list(&r)));
-            s.note(format!("CP 階数はこの中のいちばん大きい数 {} 以上。形は {}", r.iter().max().copied().unwrap_or(0), answers::size(&t.shape)));
+            s.note(format!("CP 階数はこの中の最大値 {} 以上。形は {}", r.iter().max().copied().unwrap_or(0), answers::size(&t.shape)));
             Ok(Reply { amount: Some(Amount::list(&r)), scene: s })
         })()),
         What::TrainRanks => number((|| {
             let r = answers::train(&t)?;
             let mut s = Scene::new(format!("TT 分解の内部の次元 {}", answers::list(&r)));
-            s.note("左の k 本の軸と残りの軸に分けた行列の、ちょうどの階数（k = 1, 2, …）");
+            s.note("左の k 本の軸と残りの軸に分けた行列の、厳密に求めた階数（k = 1, 2, …）");
             Ok(Reply { amount: Some(Amount::list(&r)), scene: s })
         })()),
         What::Determinant => number((|| {
@@ -852,7 +852,7 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
                 continue;
             }
             let name = NAMES.iter().find(|n| n.1 == call.what).map_or("", |n| n.0).trim_matches(['{', '}']);
-            return Err(format!("{name} には、成分をちょうどの数（整数・分数・根号・i）で書いたテンソルか行列を渡してください（T=(1,0)⊗(1,0)⊗(0,1)+(0,1)⊗(1,1)⊗(1,0) の形）"));
+            return Err(format!("{name} には、成分を厳密な数（整数・分数・根号・i）で書いたテンソルか行列を渡してください（T=(1,0)⊗(1,0)⊗(0,1)+(0,1)⊗(1,1)⊗(1,0) の形）"));
         };
         let text = match r.amount {
             Some(a) => a.text().ok_or_else(|| format!("{}。値が 1 つに決まらないので、式の中では使えません", r.scene.kind))?,
@@ -1106,7 +1106,7 @@ fn nonzero(t: &Given) -> String {
     }
 }
 
-/// 近づく誤差と、いちばん長い項の長さ。誤差は、極限を引いた式に h を入れて測る（桁落ちしない）
+/// 近づく誤差と、項のノルムの最大値。誤差は、極限を引いた式に h を入れて測る（桁落ちしない）
 fn curves(v: &Value, far: &Value, h: &str) -> Option<MiniSeries> {
     let terms = v.terms.as_ref()?;
     let rest = v.minus(far);
@@ -1118,7 +1118,7 @@ fn curves(v: &Value, far: &Value, h: &str) -> Option<MiniSeries> {
     Some(MiniSeries {
         title: format!("{name} を 0 に近づけたときの、誤差と係数"),
         xs,
-        series: vec![Series { name: "極限との誤差".into(), ys: error }, Series { name: "いちばん長い項の長さ".into(), ys: longest }],
+        series: vec![Series { name: "極限との誤差".into(), ys: error }, Series { name: "項のノルムの最大値".into(), ys: longest }],
         log: [true, true],
         follow: Follow::None,
     })
@@ -1184,7 +1184,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                     _ => continue,
                 };
                 if sheet.units.get() {
-                    scene.note(format!("e₁, e₂, … は ℝ^{} の標準基底（⊗ の式に出る、いちばん大きい番号まで。2 以上）", sheet.basis.get()));
+                    scene.note(format!("e₁, e₂, … は ℝ^{} の標準基底（⊗ の式に出る最大の番号まで。2 以上）", sheet.basis.get()));
                 }
                 let shown = Shown { scene: *scene, name, uses: sheet.uses(), value };
                 let n = format!("{line}{shown:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));

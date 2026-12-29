@@ -349,7 +349,7 @@ pub(super) fn answer(text: &str, params: &Params) -> Result<Answer, String> {
             out.notes.push(if moving { format!("スライダーの今の値では、最小の個数は {k}（係数の対称行列の階数）") } else { format!("{k} 個が最小（係数の対称行列の階数。2 乗の和は、階数 1 の行列の和）") });
         }
         None if count == 1 => out.notes.push("0 でないので、1 個が最小".into()),
-        None => out.notes.push("個数がいちばん少ないとは限りません（最小かは調べていません）".into()),
+        None => out.notes.push("個数が最小とは限りません（最小かは調べていません）".into()),
     }
     Ok(out)
 }

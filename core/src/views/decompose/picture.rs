@@ -73,7 +73,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         format_number((if total > 0.0 { 100.0 * left / total } else { 0.0 } * 100.0).round() / 100.0)
     ));
     if rank < short {
-        out.note(format!("この表は、{rank} 個でほとんどちょうどに戻ります"));
+        out.note(format!("この表は、{rank} 個でほぼ正確に戻ります"));
     }
     // k がスライダーなら、▶ はそちらに任せる（同じ k の棒が 2 本並ばないように）
     if args[1].text.trim().parse::<f64>().is_ok() {

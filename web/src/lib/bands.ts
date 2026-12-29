@@ -7,7 +7,7 @@
 const NICE = [1, 2, 2.5, 5]
 
 /**
- * きりの良い段の幅: 範囲 [lo, hi] をおよそ n 段に分ける幅 (hi − lo) / n に、比の対数でいちばん近い 1, 2, 2.5, 5 × 10^k。
+ * きりの良い段の幅: 範囲 [lo, hi] をおよそ n 段に分ける幅 (hi − lo) / n に、比の対数で最も近い 1, 2, 2.5, 5 × 10^k。
  * 範囲が空・n が正でなければ 0（なめらか）
  */
 export function bandStep(lo: number, hi: number, n: number): number {

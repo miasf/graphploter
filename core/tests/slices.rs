@@ -1016,7 +1016,7 @@ fn sl10_cube_hexagon() {
     }
 }
 
-/// 傾き 0 は今の絵とビットまで同じ（回転角が全部 0 になる）
+/// 傾き 0 は今の絵とビットまで同じ（回転角がすべて 0 になる）
 #[test]
 fn sl10_zero_tilt_is_unchanged() {
     assert!(tilt_rotation(Plane::Xy, 0.0, 37.0).iter().all(|&a| a == 0.0));

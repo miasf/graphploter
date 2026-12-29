@@ -303,7 +303,7 @@ fn drawn(src: &str, region: &str, dims: u32, slice: &[f64], flags: u32) -> graph
 
 #[test]
 fn a_volume_is_cut_by_the_region() {
-    // w = x + 2y の値の格子: 値のある点の数 × マスの体積 = 半径 2 の球の体積。範囲が無ければ全部の点
+    // w = x + 2y の値の格子: 値のある点の数 × マスの体積 = 半径 2 の球の体積。範囲が無ければすべての点
     let share = |region: &str| {
         let mut r = drawn("x+2y+0z", region, 3, &[0.0; 3], 0);
         let n = r.volume_n() as usize;

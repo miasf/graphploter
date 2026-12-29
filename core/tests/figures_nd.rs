@@ -246,7 +246,7 @@ fn a_point_in_a_product_is_the_product() {
 /// 境の面が無い断面: 全部入るのか、空なのか。「見つからない」とは言わない
 #[test]
 fn sections_without_a_boundary_say_whether_everything_is_inside() {
-    let whole = "この断面は、全部の点が入ります";
+    let whole = "この断面は、すべての点が入ります";
     for (row, w, say) in [
         // w だけの不等式は、断面の値で決まる
         ("w^(2)<1", 0.0, whole),
@@ -267,7 +267,7 @@ fn sections_without_a_boundary_say_whether_everything_is_inside() {
         ("x^(2)+y^(2)+z^(2)+w^(2)>0", 1.0, whole),
         ("x^(2)+y^(2)+z^(2)+w^(2)<1000", 0.0, whole),
         // 原点だけが外
-        ("x^(2)+y^(2)+z^(2)+w^(2)>0", 0.0, "調べた点が全部入ります"),
+        ("x^(2)+y^(2)+z^(2)+w^(2)>0", 0.0, "調べた点はすべて入ります"),
     ] {
         let s = page(4, &[row]).at(3, w).draw();
         assert!(s.kind.contains(say), "{row}, w = {w}: {}", s.kind);
@@ -283,7 +283,7 @@ fn sections_without_a_boundary_say_whether_everything_is_inside() {
 /// 境の値の断面: 端を含むか含まないかで、空・全部・1 点に分かれる。示せないときは言い切らない
 #[test]
 fn a_section_at_the_edge_depends_on_the_end() {
-    let (empty, whole, point) = ("この断面は空です", "この断面は、全部の点が入ります", "この断面は 1 点 (0, 0, 0) だけ");
+    let (empty, whole, point) = ("この断面は空です", "この断面は、すべての点が入ります", "この断面は 1 点 (0, 0, 0) だけ");
     let ball = "x^(2)+y^(2)+z^(2)+w^(2)";
     let taxi = "abs(x)+abs(y)+abs(z)+abs(w)";
     for (row, w, say) in [
@@ -292,7 +292,7 @@ fn a_section_at_the_edge_depends_on_the_end() {
         (format!("{ball}=1"), 1.0, point),
         (format!("{ball}>=1"), 1.0, whole),
         // 原点だけが外。全部とは言わない
-        (format!("{ball}>1"), 1.0, "調べた点が全部入ります"),
+        (format!("{ball}>1"), 1.0, "調べた点はすべて入ります"),
         (format!("1>{ball}"), -1.0, empty),
         (format!("1<={ball}"), -1.0, whole),
         (format!("{ball}<0.36"), 0.6, empty),
@@ -319,11 +319,11 @@ fn a_section_at_the_edge_depends_on_the_end() {
     for (row, w) in [(format!("{ball}<1"), 0.999), (format!("{ball}>=1"), 0.999), (format!("{ball}<1.0001"), 1.0), (format!("{ball}>=1.0001"), 1.0)] {
         for turn in [0.0, 0.7] {
             let k = page(4, &[&row]).at(3, w).turn(0, 3, turn).draw().kind;
-            assert!(!k.contains("空です") && !k.contains("全部の点が入ります"), "{row}, w = {w}, {turn}: {k}");
+            assert!(!k.contains("空です") && !k.contains("すべての点が入ります"), "{row}, w = {w}, {turn}: {k}");
         }
     }
     // 3 次元の図形も
-    for (row, say) in [("x^(2)+y^(2)+z^(2)<0", "空です"), ("x^(2)+y^(2)+z^(2)>=0", "全部の点が入ります"), ("x^(2)+y^(2)+z^(2)<=0", "1 点 (0, 0, 0) だけ")] {
+    for (row, say) in [("x^(2)+y^(2)+z^(2)<0", "空です"), ("x^(2)+y^(2)+z^(2)>=0", "すべての点が入ります"), ("x^(2)+y^(2)+z^(2)<=0", "1 点 (0, 0, 0) だけ")] {
         let k = page(3, &[row]).draw().kind;
         assert!(k.contains(say), "{row}: {k}");
     }

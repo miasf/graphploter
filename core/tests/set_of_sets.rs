@@ -355,7 +355,7 @@ fn big_power_sets_are_bars_until_zoomed() {
     let n = whole.points[0].len();
     assert!(n > 100 && n < 4096, "{n}");
     assert!(whole.points[0].points.chunks_exact(3).all(|p| p[0].abs() <= 0.5));
-    // 点をたたくと名前が出る
+    // 点を押すと名前が出る
     assert_eq!((whole.points[0].pieces.len(), whole.points[0].tags.len()), (n, n));
 }
 

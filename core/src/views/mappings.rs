@@ -211,7 +211,7 @@ pub(super) struct Finite {
     /// 行き先の集合
     pub to: Set,
     pub values: Vec<Result<Item, String>>,
-    /// 値が行き先の集合に入るか
+    /// 値が終域に入るか
     pub inside: Vec<Option<bool>>,
 }
 
@@ -247,7 +247,7 @@ impl Finite {
             }),
             None => match self.inside.iter().position(Option::is_none) {
                 Some(k) => Answer::Open(format!("{} が {} に入るか、数値では決められません", at(k), self.to.text())),
-                None => Answer::Yes(format!("{} 個の元の全部で確かめた", self.xs.len())),
+                None => Answer::Yes(format!("{} 個の元のすべてで確かめた", self.xs.len())),
             },
         };
         let injective = match self.collision() {
@@ -265,7 +265,7 @@ impl Finite {
                 match (hits.iter().position(|h| *h == Some(false)), hits.contains(&None)) {
                     (Some(k), _) => Answer::No(format!("{} に届く元がありません", ys[k].text())),
                     (None, true) => Answer::Open("届くかどうかを、数値では決められない元があります".into()),
-                    (None, false) => Answer::Yes(format!("{} の {} 個の元の全部に届く", self.to.text(), ys.len())),
+                    (None, false) => Answer::Yes(format!("{} の {} 個の元のすべてを値にとる", self.to.text(), ys.len())),
                 }
             }
             // 行き先が無限個なら、有限個の値では足りない。届かない元を 1 つ見せる
@@ -314,7 +314,7 @@ impl Judged {
                 Answer::Open(t) => format!("？ {ask}は決められません{}", with(t)),
             });
         };
-        one(&self.into, "値はどれも行き先の集合に入る", "値が行き先の集合に入らない", "値が行き先の集合に入るか");
+        one(&self.into, "値はどれも終域に入る", "値が終域に入らない", "値が終域に入るか");
         // 値の入らないものは、写像でないので、その先は言わない
         if !matches!(self.into, Answer::No(_)) {
             one(&self.injective, "単射", "単射でない", "単射か");

@@ -38,7 +38,7 @@ pub(crate) fn points(f: &Formula, params: &Params) -> Option<Formula> {
     (out != *f).then_some(out)
 }
 
-/// 方程式の解の全部を求められた集合の、点の並び（冪集合などの、要素を並べる所から）。
+/// 方程式の解の全体を求められた集合の、点の並び（冪集合などの、要素を並べる所から）。
 /// 見えている範囲だけを探す方程式（e^z = 1）が混ざるなら None（有限個と言わない）
 pub(crate) fn roots(s: &SetE, params: &Params) -> Option<SetE> {
     fn whole(s: &SetE, params: &Params, depth: usize) -> bool {
@@ -709,7 +709,7 @@ fn merged(p: &[C], near: &[C]) -> Option<C> {
         }
         w -= step;
     }
-    // そこで、p から m − 1 階の微分までが、全部 0
+    // そこで、p から m − 1 階の微分までが、すべて 0
     let zero = levels.iter().all(|q| {
         let size: f64 = q.iter().enumerate().map(|(k, c)| c.norm() * w.norm().powi(k as i32)).sum();
         horner(q, w).0.norm() <= 1e-12 * size
@@ -901,7 +901,7 @@ fn nice(v: f64) -> Option<Nice> {
 /// $z^n=w$ の k 番目の解 $\lvert w\rvert^{1/n}e^{i(\arg w+2\pi k)/n}$ の文。w の大きさと偏角が分数で書けるときだけ
 fn polar(w: C, n: usize, k: usize) -> Option<String> {
     let (p, q) = rational(w.norm())?;
-    // 偏角 a π（a は分母 12 までの分数）は、係数がちょうどの数のときだけ正確なので、実数・純虚数の w だけ
+    // 偏角 a π（a は分母 12 までの分数）は、係数が厳密な数のときだけ正確なので、実数・純虚数の w だけ
     let quarter = if w.im == 0.0 { if w.re > 0.0 { 0 } else { 2 } } else if w.re == 0.0 { if w.im > 0.0 { 1 } else { 3 } } else { return None };
     // (quarter/2 + 2k)/n π = (quarter + 4k)/(2n) π を (−π, π] に
     let (mut a, b) = (quarter + 4 * k as i64, 2 * n as i64);

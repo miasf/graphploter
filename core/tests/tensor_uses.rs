@@ -142,7 +142,7 @@ fn three_part_states_and_unnormalized_ones() {
     same(&big.norm, &int(27));
     all_same(big.values.as_ref().unwrap(), &[Term::rat(2, 3), Term::rat(1, 3)]);
     // 0・分け方の誤り
-    assert!(split(&[2, 2], &at(&[], int(0))[..4], &[1]).unwrap_err().contains("成分が全部 0"));
+    assert!(split(&[2, 2], &at(&[], int(0))[..4], &[1]).unwrap_err().contains("成分がすべて 0"));
     for bad in [&[][..], &[1, 2, 3], &[4], &[1, 1]] {
         assert!(split(&[2, 2, 2], &w, bad).is_err(), "{bad:?}");
     }
@@ -338,7 +338,7 @@ fn stress_rows() {
     assert!(got.contains("σₙ = (7+2√3)/2 ≈ 5.23、せん断成分 τ = (2−3√3)/2 ≈ −1.6"), "{got}");
     let got = told(&["S= ⟦3,1,0;1,3,0;0,0,5⟧", "{mohr} (S,(1,1,1))"]);
     assert!(got.contains("σ₁ = 5、σ₂ = 4、σ₃ = 2") && got.contains("σₙ = 13/3、せん断成分 τ = √2/3"), "{got}");
-    assert!(told(&["P= ⟦-2,0;0,-2⟧", "{mohr} (P,1)"]).contains("1 点 (−2, 0) につぶれます"));
+    assert!(told(&["P= ⟦-2,0;0,-2⟧", "{mohr} (P,1)"]).contains("1 点 (−2, 0) になります"));
     for (bad, why) in [("⟦1,2;3,1⟧", "対称行列"), ("⟦1,i;i,1⟧", "実数"), ("⟦1,2,3;4,5,6⟧", "2×2 か 3×3")] {
         let got = told(&[&format!("S= {bad}"), "{mohr} (S)"]);
         assert!(got.starts_with("誤り") && got.contains(why), "{bad}: {got}");
@@ -448,4 +448,39 @@ fn neighbours_stay_right() {
     assert_eq!(latex(&["sigma (x,y)=x^(2)y", "{sigma_x}"]), latex(&["sigma (x,y)=x^(2)y", "{sigma}_(x)"]));
     // 数列の番号の n は、ベクトルでない
     gives(&["{sigma}_(n)=n^(2)", "{sigma}_3"], "9", 9.0);
+}
+
+/// 行列として使う $u\otimes v$ は $uv^{\mathsf T}$。成分を並べたベクトルとしての等式（クロネッカー積）も、そのまま
+#[test]
+fn dyads_act_as_matrices() {
+    let u = "u=(1,2,3)";
+    let v = "v=(4,5,6)";
+    let kind = |rows: &[&str]| {
+        let s = sheet(rows);
+        format!("{}", s.kind(rows.len() - 1))
+    };
+    for (rows, right) in [
+        (vec![u, v, "w=(1,0,1)", "(u⊗v)w=u(v*w)"], true),
+        (vec![u, v, "w=(1,0,1)", "(u⊗v)w=v(u*w)"], false),
+        (vec![u, v, "@tr (u⊗v)=u*v"], true),
+        (vec![u, v, "@tr (u⊗v)=33"], false),
+        (vec![u, v, "@det (u⊗v)=0"], true),
+        (vec![u, v, "@det (u⊗v)=1"], false),
+        (vec![u, v, "(u⊗v)^(T)=v⊗u"], true),
+        (vec![u, v, "(u⊗v)^(T)=u⊗v"], false),
+        (vec!["n=(1,0,0)", "H=I-2n⊗n", "H^(2)=I"], true),
+        (vec!["n=(1,1,0)", "H=I-2n⊗n", "H^(2)=I"], false),
+        (vec!["a=(1,2)", "b=(4,5)", "K=a⊗b", "@tr K=14"], true),
+        (vec!["a=(1,2)", "b=(4,5)", "K=a⊗b", "@tr K=13"], false),
+        (vec!["@tr ((1,2)⊗(4,5))=14"], true),
+        (vec!["@tr ((1,2)⊗(4,5))=10"], false),
+        // ベクトルのまま: 左からの行列・内積
+        (vec!["C=⟦1,0,0,0;0,1,0,0;0,0,0,1;0,0,1,0⟧", "a=(0,1)", "b=(1,0)", "C(a⊗b)=a⊗a"], true),
+        (vec!["C=⟦1,0,0,0;0,1,0,0;0,0,0,1;0,0,1,0⟧", "a=(0,1)", "b=(1,0)", "C(a⊗b)=a⊗b"], false),
+        (vec!["A=⟦1,2;3,4⟧", "B=⟦0,1;1,1⟧", "a=(1,2)", "b=(4,5)", "(A⊗B)(a⊗b)=(Aa)⊗(Bb)"], true),
+        (vec!["A=⟦1,2;3,4⟧", "B=⟦0,1;1,1⟧", "a=(1,2)", "b=(4,5)", "(A⊗B)(a⊗b)=(Ba)⊗(Ab)"], false),
+    ] {
+        let k = kind(&rows);
+        assert!(k.contains(if right { "成り立つ" } else { "成り立たない" }), "{rows:?}: {k}");
+    }
 }

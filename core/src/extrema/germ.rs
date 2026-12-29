@@ -147,7 +147,7 @@ fn decide(g: &Germ, budget: &Budget, depth: usize) -> Low {
     let Some((d, form)) = low_part(&g.p) else {
         return match g.known {
             None => Low::Above { strict: false },
-            Some(k) => Low::Unknown(format!("{k} 次までの項が全部 0 です")),
+            Some(k) => Low::Unknown(format!("{k} 次までの項がすべて 0 です")),
         };
     };
     if crate::exact::exhausted() || budget.charge(g.p.len() as u64).is_err() || depth > DEEP {
@@ -423,7 +423,7 @@ fn half(h: &Half, budget: &Budget, depth: usize) -> Low {
     points.iter_mut().for_each(|p| p.0 -= m);
     let open: Vec<(u64, u64)> = h.open.iter().map(|o| (o.0 - m, o.1)).collect();
     // s のべきで割った後、s = 0 で残るいちばん低い y のべき
-    let (k, c) = points.iter().filter(|p| p.0 == 0).map(|p| (p.1, p.2.clone())).min_by_key(|p| p.0).expect("s のいちばん低いべき");
+    let (k, c) = points.iter().filter(|p| p.0 == 0).map(|p| (p.1, p.2.clone())).min_by_key(|p| p.0).expect("s の最低次のべき");
     if open.iter().any(|o| o.0 == 0 && o.1 <= k) {
         return Low::Unknown(TOO_HIGH.into());
     }
@@ -643,7 +643,7 @@ fn space(g: &Germ, budget: &Budget) -> Low {
             }
         }
     }
-    Low::Unknown("負になる曲線は見つかりませんでしたが、近くの全部の点で 0 以上とも示せませんでした".into())
+    Low::Unknown("負になる曲線は見つかりませんでしたが、近くのすべての点で 0 以上とも示せませんでした".into())
 }
 
 #[cfg(test)]

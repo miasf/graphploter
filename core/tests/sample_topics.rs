@@ -155,7 +155,7 @@ fn st3_errors_kept() {
         let e = graph_core::equation::compile_with(src, &params, &space).err().unwrap_or_default();
         assert!(e.contains(want), "{src}: {e}");
     }
-    for (src, want) in [("w>=0,w<=1", "全部の点が入ります"), ("w>0,w<=1", "この断面は空です")] {
+    for (src, want) in [("w>=0,w<=1", "すべての点が入ります"), ("w>0,w<=1", "この断面は空です")] {
         let kind = graph_core::views::look(src, &params, &space, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], false, "").map(|l| l.kind).unwrap_or_default();
         assert!(kind.contains(want), "{src}: {kind}");
     }

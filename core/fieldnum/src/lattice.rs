@@ -52,7 +52,7 @@ pub fn reduction(mut a: V2, mut b: V2) -> ((V2, V2), [V2; 2]) {
     }
 }
 
-/// 縮めた基底 a, b で、差 d（座標はどちらも $\pm\frac12$ くらいまで）にいちばん近い格子点の候補の係数 $(i, j)$。
+/// 縮めた基底 a, b で、差 d（座標はどちらも $\pm\frac12$ くらいまで）に最も近い格子点の候補の係数 $(i, j)$。
 /// 丸めの誤差で落とさないよう少し広めに返すので、同じ長さかは呼ぶ側が元の値で決める
 pub fn candidates(a: V2, b: V2, d: V2) -> Vec<[i64; 2]> {
     let far = |[i, j]: [i64; 2]| (d[0] - i as f64 * a[0] - j as f64 * b[0]).hypot(d[1] - i as f64 * a[1] - j as f64 * b[1]);
@@ -62,7 +62,7 @@ pub fn candidates(a: V2, b: V2, d: V2) -> Vec<[i64; 2]> {
     all.into_iter().filter(|c| far(*c) <= near).collect()
 }
 
-/// d にいちばん近い格子点の全部（同じ近さなら 2 個以上。小さい順）。代表の差を丸めるだけでは斜めの格子で外れるので、
+/// d に最も近い格子点の全部（同じ近さなら 2 個以上。小さい順）。代表の差を丸めるだけでは斜めの格子で外れるので、
 /// 縮めた基底で丸めた所のまわりを全部比べる
 pub fn nearest(a: V2, b: V2, d: V2) -> Vec<V2> {
     let (a, b) = reduce(a, b);
@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn rounding_the_coordinates_misses_the_nearest_point_of_a_slanted_lattice() {
-        // Λ = ⟨1, 1/2 + i/4⟩、p − q = 0.49 + 0.49(1/2 + i/4): 座標を丸めると 0 だが、いちばん近いのは 1/2 + i/4
+        // Λ = ⟨1, 1/2 + i/4⟩、p − q = 0.49 + 0.49(1/2 + i/4): 座標を丸めると 0 だが、最も近いのは 1/2 + i/4
         let (a, b) = ([1.0, 0.0], [0.5, 0.25]);
         let d = [0.49 + 0.49 * 0.5, 0.49 * 0.25];
         assert_eq!(coords(a, b, d).map(f64::round), [0.0, 0.0]);

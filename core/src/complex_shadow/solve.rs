@@ -67,7 +67,7 @@ pub(super) struct Part {
     pub side: Side,
     /// 縁を含まない領域か
     pub open: bool,
-    /// 点の座標（平らな図形なら、それぞれの上の、原点にいちばん近い点）
+    /// 点の座標（平らな図形なら、それぞれの上の、原点に最も近い点）
     pub at: Vec<Vec<f64>>,
     /// 点の座標の、厳密な文
     pub exact: Vec<Option<Vec<K>>>,
@@ -343,7 +343,7 @@ fn there(sys: &Sys, c: &Ctx) -> Result<Exists, Why> {
 fn flat(coords: &[Pol], live: &[usize], sure: bool) -> Part {
     let (base, span) = straight(coords, live);
     let dirs = orthonormal(&span.iter().map(|d| d.iter().map(K::approx).collect()).collect::<Vec<Vec<f64>>>());
-    // 原点にいちばん近い点（向きのグラム行列を解いて、丸める前に）
+    // 原点に最も近い点（向きのグラム行列を解いて、丸める前に）
     let gram: Mat = span.iter().map(|a| span.iter().map(|b| dot(a, b)).collect()).collect();
     let by = if span.is_empty() { Some(Vec::new()) } else { solve(&gram, &span.iter().map(|d| dot(d, &base)).collect::<Vec<_>>()) };
     let at = match &by {
@@ -380,7 +380,7 @@ fn orthonormal(v: &[Vec<f64>]) -> Vec<Vec<f64>> {
     out
 }
 
-/// 平らな図形の、原点にいちばん近い点
+/// 平らな図形の、原点に最も近い点
 fn foot(p: &[f64], dirs: &[Vec<f64>]) -> Vec<f64> {
     let mut p = p.to_vec();
     for d in dirs {

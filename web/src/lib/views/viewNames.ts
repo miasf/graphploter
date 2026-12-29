@@ -395,7 +395,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで条件つきの平均・分散・共分散・相関）',
     variants: [
       { label: 'E[X | X>a]', insert: 'E\\left[X\\mid X>#?\\right]', ja: '条件つきの平均: 条件に合うときだけの平均' },
-      { label: 'E[X | Y]', insert: 'E\\left[X\\mid Y\\right]', ja: 'Y の値ごとの X の平均（Y が続いた値なら、散布図の上の曲線）' },
+      { label: 'E[X | Y]', insert: 'E\\left[X\\mid Y\\right]', ja: 'Y の値ごとの X の平均（Y が連続な量なら、散布図の上の曲線）' },
       { label: 'Var(X)', insert: '\\operatorname{Var}\\left(X\\right)', ja: '分散（V(X)・𝕍[X] とも書ける）' },
       { label: 'σ(X)', insert: '\\sigma\\left(X\\right)', ja: '標準偏差（分散の平方根）' },
       { label: 'Cov(X,Y)', insert: '\\operatorname{Cov}\\left(X,Y\\right)', ja: '共分散 E[(X − E[X])(Y − E[Y])]' },
@@ -715,10 +715,10 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '測度', feature: 'measure', label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層の大きさ ν を、高さの順に足す（長押しで、上限と最小の積分 (S)∫・足し算の成り立たない集合関数の行）',
+    group: '測度', feature: 'measure', label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層の大きさ ν を、高さの順に足す（長押しで、上限と最小の積分 (S)∫・加法性を満たさない集合関数の行）',
     variants: [
       { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、上限' },
-      { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
+      { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '加法性を満たさない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
       { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
     ],
   },
@@ -1257,7 +1257,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '辺と情報', feature: 'edge_bits', label: 'φ(p)⊕φ(q)', insert: 'e\\left(p,q\\right)=\\phi\\left(p\\right)\\oplus\\phi\\left(q\\right)', ja: '格子の辺の 0・1: 両端の頂点の値が違えば 1（φ(i, j) の行が要る。たたくと反転。長押しで、頂点の値・直接書く形）',
+    group: '辺と情報', feature: 'edge_bits', label: 'φ(p)⊕φ(q)', insert: 'e\\left(p,q\\right)=\\phi\\left(p\\right)\\oplus\\phi\\left(q\\right)', ja: '格子の辺の 0・1: 両端の頂点の値が違えば 1（φ(i, j) の行が要る。押すと反転。長押しで、頂点の値・直接書く形）',
     variants: [
       { label: 'φ(i,j)=', insert: '\\phi\\left(i,j\\right)=\\operatorname{mod}\\left(ij+i,2\\right)', ja: '格子の頂点 (i, j) の 0・1' },
       { label: 'e(p,q)=', insert: 'e\\left(p,q\\right)=\\operatorname{mod}\\left(p_1q_2,2\\right)', ja: '辺の値を、両端の点 p, q の成分で直接書く' },

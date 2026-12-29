@@ -296,8 +296,8 @@ fn describe(series: &Series, circle: &Circle) -> Vec<String> {
     let how = if circle.proven { "" } else { "数値で見ると、" };
     let rest = if circle.proven { "" } else { "（証明はしていません）" };
     out.push(match &circle.edge {
-        Edge::All => format!("周の上: {how}全部の点で収束します（項の大きさの和が収束する）{rest}"),
-        Edge::Nowhere => format!("周の上: {how}全部の点で発散します（項が 0 に近づかない）{rest}"),
+        Edge::All => format!("周の上: {how}すべての点で収束します（項の大きさの和が収束する）{rest}"),
+        Edge::Nowhere => format!("周の上: {how}すべての点で発散します（項が 0 に近づかない）{rest}"),
         Edge::Except(turns) => {
             let list = turns.iter().take(4).map(|t| point(on_circle(a, r, *t))).collect::<Vec<_>>().join("、");
             let more = if turns.len() > 4 { format!(" など {} 点", turns.len()) } else { String::new() };
@@ -615,7 +615,7 @@ fn plane(row: &Row, x: &mut Expander, r: &Reading, terms: usize) -> Scene {
     let trail: Vec<C> = sums.iter().map(|v| v[0]).collect();
     let bounded = |z: &C| z.norm().is_finite() && z.norm() < 1e6 * (1.0 + v.iter().fold(0.0f64, |m, v| m.max(v.abs())));
     let path: Vec<P3> = trail.iter().map(|z| if bounded(z) { place(*z) } else { BREAK }).collect();
-    let l = s.line(Layer::new(Role::Aux, &path).tone(1).named("部分和 S_1, S_2, … の歩み"));
+    let l = s.line(Layer::new(Role::Aux, &path).tone(1).named("部分和 S_1, S_2, … の点列"));
     let p = s.point(Layer::new(Role::Aux, &path).tone(1));
     let shown_to: Vec<f64> = (1..=stages.len()).flat_map(|n| [0.0, n as f64]).collect();
     tracks.push(Track { target: Target::Lines(l), part: Part::Shown, data: shown_to.clone() });

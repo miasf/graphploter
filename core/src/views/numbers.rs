@@ -612,7 +612,7 @@ fn draw(row: &Row, axes: &[Axis], s: &mut Scene) {
 pub(super) fn paint(row: &Row, s: &mut Scene, slots: &[Slot], px: f64, look: &Look) {
     let spans: Vec<(usize, f64, f64, &[(f64, bool)])> =
         slots.iter().enumerate().filter_map(|(k, s)| if let Slot::Span { lo, hi, ends } = s { Some((k, *lo, *hi, ends.as_slice())) } else { None }).collect();
-    // 線・面でない座標の、値の組の全部
+    // 線・面でない座標の、値の組すべて
     let mut bases: Vec<P3> = vec![[0.0; 3]];
     for (k, slot) in slots.iter().enumerate() {
         match slot {

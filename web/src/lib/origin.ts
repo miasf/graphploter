@@ -28,7 +28,7 @@ export function axisOrigin(lo: number, hi: number): number {
   const w = hi - lo
   if (!(Number.isFinite(c) && Number.isFinite(w) && w > 0 && Math.abs(c) > FAR * w)) return 0
   const e = Math.min(300, Math.max(-300, Math.ceil(Math.log10(w)) + 1))
-  // 10 の累乗は、整数の指数ならちょうどの数（10⁻ⁿ は割り算で使う）
+  // 10 の累乗は、整数の指数なら厳密な数（10⁻ⁿ は割り算で使う）
   return e >= 0 ? roundAway(c / 10 ** e) * 10 ** e : roundAway(c * 10 ** -e) / 10 ** -e
 }
 

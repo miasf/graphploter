@@ -64,7 +64,7 @@ pub fn split(shape: &[usize], a: &[Term], left: &[usize]) -> Result<Split, Strin
     let raw: Vec<Term> = (0..m.rows * m.rows).map(|k| inner(k / m.rows, k % m.rows)).collect();
     let norm = tidy(add((0..m.rows).map(|i| raw[i * m.rows + i].clone()).collect()));
     if is_zero(&norm) {
-        return Err("成分が全部 0 なので、状態ではありません".into());
+        return Err("成分がすべて 0 なので、状態ではありません".into());
     }
     let back = pow(norm.clone(), Term::int(-1));
     let rho: Vec<Term> = raw.into_iter().map(|t| tidy(mul(vec![back.clone(), t]))).collect();

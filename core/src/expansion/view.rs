@@ -245,7 +245,7 @@ fn weight_note(v: &[u32]) -> String {
     let below: u64 = v.iter().map(|a| fact(*a)).product();
     let count = fact(k) / below;
     let a = v.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-    format!("({a}) 次の混合項だけ。係数は ∂^α f(a)/α!（α! = {below}）。D^{k}f(a)[h, …, h] の中に同じ項が {k}!/α! = {count} 個あり、{k}! で割るので、ちょうどこの係数になる（個数をもう 1 回掛けない）")
+    format!("({a}) 次の混合項だけ。係数は ∂^α f(a)/α!（α! = {below}）。D^{k}f(a)[h, …, h] の中に同じ項が {k}!/α! = {count} 個あり、{k}! で割るので、ちょうどこの係数になる（個数を重ねて掛けない）")
 }
 
 fn grid(row: &Row, vars: &[String]) -> Option<Vec<Vec<f64>>> {
@@ -301,7 +301,7 @@ fn gap_note(row: &Row, e: &Expansion, text: &str) -> String {
         return format!("{head}。表示範囲の中に、差がいくらでも大きくなる所がある");
     }
     let missing = if v.iter().any(|v| !v.is_finite()) { "。値の無い点は除く" } else { "" };
-    format!("{head}。表示範囲の格子の {} 点で見た、いちばん大きい差は {}（格子の点だけの値で、範囲の全部での上限ではない{missing}）", v.len(), short(most))
+    format!("{head}。表示範囲の格子の {} 点で見た、差の最大値は {}（格子の点だけの値で、範囲全体での上限ではない{missing}）", v.len(), short(most))
 }
 
 /// 3 桁ほどの数
@@ -346,7 +346,7 @@ fn taylor_reach(row: &Row, e: &Expansion, out: &mut Scene) -> Result<(), String>
     let r = term(row, &whole, &e.vars).ok_or("場合分け・絶対値など、解析的な式で書けない所がある".to_string()).and_then(|t| Reach::new(&t, &e.vars, &at));
     let r = match r {
         Ok(r) => r,
-        // 係数が全部 0 なのに、f は 0 でない（e^{−1/x²}）
+        // 係数がすべて 0 なのに、f は 0 でない（e^{−1/x²}）
         Err(why) => match (n == 1).then(|| flat(row, e, &whole, at[0])).flatten() {
             Some(note) => {
                 out.note(note);
@@ -368,14 +368,14 @@ fn taylor_reach(row: &Row, e: &Expansion, out: &mut Scene) -> Result<(), String>
             a if a > 0.0 => format!("{x} − {}", neat(a)),
             a => format!("{x} + {}", neat(-a)),
         };
-        out.note(format!("{ENDLESS}は |{center}| < {} で収束（中心から、複素数まで広げていちばん近い特異点まで。端の点と、範囲の外では、足す項を増やしても近づくとは言えない）", neat(size)));
+        out.note(format!("{ENDLESS}は |{center}| < {} で収束（中心から、複素数の範囲で最も近い特異点まで。端の点と、範囲の外では、足す項を増やしても近づくとは言えない）", neat(size)));
         span(row, out, at[0] - size, at[0] + size, "収束する範囲");
         return Ok(());
     }
     match r.words() {
         Some((one, all)) if one == all => out.note(format!("{ENDLESS}は {one} で収束")),
         Some((one, all)) => out.note(format!("{ENDLESS}: 次数ごとにまとめて足すなら {one}、混合項を 1 つずつどの順で足してもよいのは {all}")),
-        None => out.note(format!("{ENDLESS}に収束する範囲は、中心から各向きの、複素数まで広げていちばん近い特異点まで（線は数で計算した近似）")),
+        None => out.note(format!("{ENDLESS}に収束する範囲は、中心から各向きに、複素数の範囲で最も近い特異点まで（線は数で計算した近似）")),
     }
     if n == 2 && coordinates {
         // 点に入れた式の行でも、図の座標は x, y
@@ -422,7 +422,7 @@ fn same_place(row: &Row, e: &Expansion, names: &[String]) -> Result<bool, String
     Ok(true)
 }
 
-/// 係数が全部 0 なのに 0 でない関数
+/// 係数がすべて 0 なのに 0 でない関数
 fn flat(row: &Row, e: &Expansion, whole: &str, a: f64) -> Option<String> {
     let x = &e.vars;
     let near: Vec<f64> = [0.5, 0.25, -0.25, -0.5].iter().map(|d| a + d).collect();
@@ -436,7 +436,7 @@ fn flat(row: &Row, e: &Expansion, whole: &str, a: f64) -> Option<String> {
         row.exprs(&first.sum()).ok().map(|t| matches!(t.as_slice(), [crate::parser::Expr::Num(z)] if *z == 0.0))
     };
     let k = [8, 6, 5, 4, 3].into_iter().find(|k| zero(*k).is_some())?;
-    (zero(k) == Some(true)).then(|| format!("{k} 次までの係数は全部 0 なのに、元の式は 0 ではない。係数が全部 0 なら、無限に足しても 0 のままで、元の式とは x = {} でしか合わない（何回でも微分できても、冪級数で書けるとは限らない）", num_text(a)))
+    (zero(k) == Some(true)).then(|| format!("{k} 次までの係数はすべて 0 なのに、元の式は 0 ではない。係数がすべて 0 なら、無限に足しても 0 のままで、元の式とは x = {} でしか合わない（何回でも微分できても、冪級数で書けるとは限らない）", num_text(a)))
 }
 
 /// 横の軸の上の区間（端は ○）

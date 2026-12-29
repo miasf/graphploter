@@ -2,7 +2,7 @@
 //!
 //! - 成分がスライダー 1 つずつの点（`[a]_X`・`[(a,b)]_X`・`[(0,b)]_X`・ℂ なら `[a+bi]_X`）だけ。どの見方の点も、写しの全部をつまめる
 //! - 平らな見方（基本の領域・元の点）では、つまみ始めからの動いた分を足す。辺を越えても、値は続いたまま
-//! - 貼った形では、視線と面の交わりを絵の座標 $(s, t)$ に戻し、今の値にいちばん近い回数だけ回したものにする（1 周すると値は $L$ 増え、跳ばない）
+//! - 貼った形では、視線と面の交わりを絵の座標 $(s, t)$ に戻し、今の値に最も近い回数だけ回したものにする（1 周すると値は $L$ 増え、跳ばない）
 
 use std::f64::consts::TAU;
 
@@ -127,7 +127,7 @@ struct Surface<'a> {
 const LOOKS: usize = 512;
 
 impl Surface<'_> {
-    /// 視線（p を通る単位ベクトル dir の直線）の、原点にいちばん近い所と、その前後の調べる位置
+    /// 視線（p を通る単位ベクトル dir の直線）の、原点に最も近い所と、その前後の調べる位置
     fn line(&self, p: P3, dir: P3) -> (P3, Vec<f64>) {
         (along(p, dir, -dot(p, dir)), (0..=LOOKS).map(|k| self.reach * (2.0 * k as f64 / LOOKS as f64 - 1.0)).collect())
     }
@@ -157,7 +157,7 @@ impl Surface<'_> {
     }
 
     /// 視線の先の面の点。見えている点をつまんだなら、いちばん手前の交わり。隠れている点（裏側）なら、同じ向き（表か裏か）の交わりのうち
-    /// 今の点 now にいちばん近いもの。交わらなければ、面にいちばん近づく所（輪郭で止まる）と偽
+    /// 今の点 now に最も近いもの。交わらなければ、面にいちばん近づく所（輪郭で止まる）と偽
     fn meet(&self, p: P3, dir: P3, now: P3, seen: bool) -> (P3, bool) {
         let hits = self.hits(p, dir);
         if let (true, Some(q)) = (seen, hits.first()) {
@@ -268,7 +268,7 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             let (to, hit) = unglued(&g, p, ray, place, seen);
             // 裏の点も、輪郭の外まで引けば表に回る
             out.push(format!("\"@seen\":{}", u8::from(seen || !hit)));
-            // 今の値にいちばん近い回数だけ回す
+            // 今の値に最も近い回数だけ回す
             let turn = |k: usize| if k == 0 || g.torus() { (to[k] - at[k]) - (to[k] - at[k]).round() } else { to[k] - at[k] };
             let step = g.plane([turn(0), turn(1)]);
             [now[0] + step[0], now[1] + step[1]]

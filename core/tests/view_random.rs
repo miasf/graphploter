@@ -569,7 +569,7 @@ fn derivatives_of_smooth_curves_and_of_exact_ones() {
 #[test]
 fn quantities_without_a_mean_are_warned_about() {
     let rows = ["X∼N(0,1)", "1/X", "@mean(1/X)", "X^2", "@mean(X^2)"];
-    let warns = |k: usize| Sheet::new(&rows).scene(k).notes.iter().any(|n| n.contains("飛び離れた"));
+    let warns = |k: usize| Sheet::new(&rows).scene(k).notes.iter().any(|n| n.contains("極端に離れた"));
     assert_eq!([warns(1), warns(2), warns(3), warns(4)], [true, true, false, false]);
 }
 
@@ -600,7 +600,7 @@ fn one_million_samples_are_cut_by_time() {
 }
 
 // ---------------------------------------------------------------------------
-// 漸化式の道すじ（FV11）
+// 漸化式の標本経路（FV11）
 // ---------------------------------------------------------------------------
 
 const NOISE: &str = "{varepsilon}_(n)∼N(0,1)";
@@ -616,7 +616,7 @@ fn spread_at(s: &Scene, n: f64) -> (f64, f64) {
 /// 道すじの行の、道すじ 1 本ずつの点（初めが「何本目か」の道すじ）
 fn paths(s: &Scene) -> Vec<Vec<[f64; 3]>> {
     let own = s.lines.iter().find(|l| l.role == Role::Main).expect("本体の道すじ");
-    let others = s.lines.iter().filter(|l| l.role == Role::Aux && l.name == "ほかの道すじ");
+    let others = s.lines.iter().filter(|l| l.role == Role::Aux && l.name == "ほかの標本経路");
     let split = |l| points(l).split(|p: &[f64; 3]| p[0].is_nan()).filter(|c| !c.is_empty()).map(<[_]>::to_vec).collect::<Vec<_>>();
     std::iter::once(own).chain(others).flat_map(split).collect()
 }
@@ -867,7 +867,7 @@ fn a_long_walk_is_cut_by_time() {
 }
 
 /// 平均の無い分布（コーシー分布の標本平均。いつも標準コーシー分布）の道すじ: 帯は標本の 16 % 〜 84 %（±tan(0.34π) = ±1.8190）で、
-/// 縦のヒストグラムも飛び離れた値につぶされない。裾の軽い道すじは今までどおり 平均 ± 標準偏差
+/// 縦のヒストグラムも極端に離れた値につぶされない。裾の軽い道すじは今までどおり 平均 ± 標準偏差
 #[test]
 fn heavy_tails_use_the_middle_of_the_sample() {
     let rows = ["{U}_(n)∼U(0,1)", "S_(n+1)=S_(n)+(tan(pi*({U}_(n)-1/2))-S_(n))/(n+1)"];

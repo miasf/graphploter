@@ -221,7 +221,7 @@ fn rule(line: &str) -> Option<(String, usize, Rule, Vec<String>, bool)> {
         }
         out.push((index_number(&x, arity)?, index_number(&y, arity)?, r.to_string()));
     }
-    // 右辺が全部 0 でない数だけの行 $e_1^2=1$ は、クリフォードの決まり
+    // 右辺がすべて 0 でない数だけの行 $e_1^2=1$ は、クリフォードの決まり
     let linear = out.iter().any(|x| text::refs(&x.2).iter().any(|r| r.name == a.name));
     let constant = out.iter().any(|x| x.2 != "0" && text::refs(&x.2).iter().all(|r| r.name != a.name));
     (linear && !constant).then(|| (a.name.clone(), arity, Rule::Listed(out, bracket), Vec::new(), zero))

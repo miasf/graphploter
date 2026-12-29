@@ -230,7 +230,7 @@ pub fn note(s: &Series, m: usize) -> String {
         parts.push("…".into());
     }
     let period = if (s.period - 2.0 * PI).abs() < 1e-12 { String::new() } else { format!("・周期 {}", short(s.period)) };
-    let body = if parts.is_empty() { "全部の係数が 0".to_string() } else { parts.join(", ") };
+    let body = if parts.is_empty() { "すべての係数が 0".to_string() } else { parts.join(", ") };
     format!("フーリエ級数の部分和 S{}（係数は {} 点の FFT{period}）: {body}", subscript(n), grouped(m))
 }
 

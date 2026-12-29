@@ -126,7 +126,7 @@ export function cursorText(p: readonly [number, number], to: ImagePoint): string
   const [u, v, det, long, short] = to
   const where = `${from} → (${num(u)}, ${num(v)})`
   if (det === null || long === null || short === null) return where
-  if (Math.abs(det) <= 1e-9 * long * long || long === 0) return `${where}・面積 ×0（つぶれる）`
+  if (Math.abs(det) <= 1e-9 * long * long || long === 0) return `${where}・面積 ×0（退化）`
   return `${where}・面積 ×${num(Math.abs(det))}${det < 0 ? '（裏返る）' : ''}・円の伸び ${num(long / short)} : 1`
 }
 

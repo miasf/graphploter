@@ -216,7 +216,7 @@ pub fn congruence<S: Scalar>(n: usize, a: &[S]) -> Result<(Vec<S>, Vec<S>), Faul
             }
         }
         if at.is_none() {
-            // 残りの対角が全部 0: 0 でない成分 c = m_ij を探し、i 列に c̄ 倍の j 列を足すと、対角が 2|c|² になる
+            // 残りの対角がすべて 0: 0 でない成分 c = m_ij を探し、i 列に c̄ 倍の j 列を足すと、対角が 2|c|² になる
             let mut found = None;
             'search: for i in k..n {
                 for j in i + 1..n {
@@ -589,7 +589,7 @@ pub fn polar(m: usize, n: usize, f: &Svd) -> (Vec<C>, Vec<C>) {
     (low_rank(m, n, &one, n), s)
 }
 
-/// 大きさの順の `k` 段までで作った行列 $\sum_{i<k}\sigma_iu_iv_i^*$（いちばん近い階数 k の行列）
+/// 大きさの順の `k` 段までで作った行列 $\sum_{i<k}\sigma_iu_iv_i^*$（最も近い階数 k の行列）
 pub fn low_rank(m: usize, n: usize, f: &Svd, k: usize) -> Vec<C> {
     let mut out = vec![C::zero(); m * n];
     for p in 0..k.min(f.s.len()) {
@@ -836,7 +836,7 @@ mod tests {
             let b = times(&times(&star(&s, 2, 2), &a, 2, 2, 2), &s, 2, 2, 2);
             assert_eq!(inertia(&congruence(2, &b).unwrap().1).unwrap(), want);
         }
-        // xy + yz + zx（対角が全部 0）: 正 1・負 2
+        // xy + yz + zx（対角がすべて 0）: 正 1・負 2
         let (p, d) = congruence(3, &whole(&[0, 1, 1, 1, 0, 1, 1, 1, 0])).unwrap();
         assert_eq!(inertia(&d).unwrap(), [1, 2, 0]);
         let back = times(&times(&star(&p, 3, 3), &whole(&[0, 1, 1, 1, 0, 1, 1, 1, 0]), 3, 3, 3), &p, 3, 3, 3);

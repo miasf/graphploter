@@ -84,7 +84,7 @@ fn pi(n: i64, d: u64) -> Term {
 #[derive(Clone)]
 struct Shape {
     centers: Vec<Term>,
-    /// 平方完成 $u_k=w_k+\sum_{j<k}M_{kj}w_j$ の $M_{kj}$（交差項が無ければ全部 0）
+    /// 平方完成 $u_k=w_k+\sum_{j<k}M_{kj}w_j$ の $M_{kj}$（交差項が無ければすべて 0）
     lean: Vec<Vec<Term>>,
     ratios: Vec<Term>,
     /// 2 次でない同次式 $P$（中心を原点に移した式）と、その次数

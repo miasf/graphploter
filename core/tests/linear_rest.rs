@@ -177,7 +177,7 @@ fn families_of_other_shapes() {
     assert!(got.starts_with("D_{k}=D_{k-1}+D_{k-2}"), "{got}");
     says(&[p, "@det P_(n)"], &["n+1 次"]);
     let b = "B_(m,n)=@matrixof(i,1,m;j,1,n)(i+j)";
-    says(&[b, "@rank B_(m,n)"], &["階数は m と n と 2 のいちばん小さいもの"]);
+    says(&[b, "@rank B_(m,n)"], &["階数は m と n と 2 の最小値"]);
     says(&[b, "B_(m,n)B_(m,n)"], &["誤り", "m×n の行列と m×n の行列は掛けられません"]);
     says(&[b, "B_(m,n)=B_(n,m)"], &["誤り", "比べられません"]);
     // 場合分けの成分は、小さい大きさで合っても「真」と言わない

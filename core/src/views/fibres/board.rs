@@ -259,7 +259,7 @@ pub(super) fn draw(b: &Board, row: &Row, s: &mut Scene) {
     for (k, points) in rest.into_iter().enumerate().filter(|r| !r.1.is_empty()) {
         s.line(Layer::new(Role::Aux, &points).tone(k as u8));
     }
-    // 点。終わりの段（組を選ぶ図では、組の点）をたたくと選べる
+    // 点。終わりの段（組を選ぶ図では、組の点）を押すと選べる
     let count = b.counts(None);
     for (k, points) in at.iter().enumerate() {
         let mut layer = Layer::new(if k == last { Role::Closed } else { Role::Main }, points).tone(if k == last { 0 } else { 1 });

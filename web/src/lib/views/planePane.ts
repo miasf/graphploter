@@ -46,7 +46,7 @@ export function rounded(v: number, step: number): number {
   return Number(v.toFixed(digits)) || 0
 }
 
-/** つまんだ所: どの ⚙ の値を動かすか（置いた所にいちばん近い縁。1 点のまわりの半径は pfR と書いて、書く先は pfP） */
+/** つまんだ所: どの ⚙ の値を動かすか（置いた所に最も近い縁。1 点のまわりの半径は pfR と書いて、書く先は pfP） */
 export type Grab = 'pfR' | 'pfQ' | 'pfA' | 'pfW' | 'at'
 
 export function grabOf(s: PassShape, u: number, v: number): Grab | null {

@@ -160,12 +160,12 @@ fn continuity_of_functions_at_a_point() {
     assert_eq!(s.handles[0].at, [2.0, 4.0, 0.0]);
 }
 
-/// 帯に入る x の全部: 離れた所も
+/// 帯に入る x のすべて: 離れた所も
 #[test]
 fn preimage_has_every_part() {
     // |x² − 4| < 1 ⇔ √3 < |x| < √5。a = 2 の側と、−2 の側
     let s = scene(&["@lim(x,2) x^(2)"], 1.0);
-    let line = s.lines.iter().find(|l| l.name == "帯に入る x の全部").expect("逆像の線");
+    let line = s.lines.iter().find(|l| l.name == "帯に入る x のすべて").expect("逆像の線");
     let ends: Vec<f64> = points(line).iter().map(|p| p[0]).filter(|x| x.is_finite()).collect();
     let (a, b) = (3f64.sqrt(), 5f64.sqrt());
     assert_eq!(ends.len(), 4, "{ends:?}");
@@ -245,7 +245,7 @@ const UNIFORM: &str = "x によらない δ";
 #[test]
 fn uniform_continuity() {
     let set = |lo: &'static str, hi: &'static str, ends: &'static str| [("nbuni", "true"), ("nblo", lo), ("nbhi", hi), ("nbends", ends)];
-    // [0, 3] の x²: いちばん狭いのは右の端の組 (3 − δ, 3)。δ = 3 − √(9 − ε)
+    // [0, 3] の x²: 最も狭いのは右の端の組 (3 − δ, 3)。δ = 3 − √(9 − ε)
     let s = with(&["y=x^(2)"], 0.5, &set("0", "3", "cc"));
     let d = number(&s, UNIFORM);
     assert!((d - (3.0 - 8.5f64.sqrt())).abs() < 3e-4 && s.notes[0].contains(PROVEN), "{}", told(&s));
@@ -256,7 +256,7 @@ fn uniform_continuity() {
     // sin x は全体で一様連続。値の差 0.5 は、0 をはさむ ±asin(1/4) の組
     let s = with(&["y=sin x"], 0.5, &set("0", "0", "ii"));
     assert!((number(&s, UNIFORM) - 2.0 * 0.25f64.asin()).abs() < 2e-3, "{}", told(&s));
-    // √x は [0, ∞) で一様連続: いちばん狭いのは 0 の所の ε²
+    // √x は [0, ∞) で一様連続: 最も狭いのは 0 の所の ε²
     let s = with(&["y=sqrt(x)"], 0.5, &set("0", "0", "ci"));
     assert!((number(&s, UNIFORM) - 0.25).abs() < 1e-3, "{}", told(&s));
     // 一様連続でない: x²（全体）・1/x（0 の近く）・sin(1/x)・跳び

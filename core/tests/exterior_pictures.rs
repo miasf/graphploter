@@ -279,7 +279,7 @@ fn four_cells_become_one_number() {
     for (tag, n) in [("重なって消える", 2), ("そのまま", 1), ("入れ替えて −", 1), ("3·2 e₁∧e₂", 3), ("1·1 e₂∧e₁", 2), ("− 1·1", 1), ("5 e₁∧e₂", 1)] {
         assert_eq!(tags.iter().filter(|t| **t == tag).count(), n, "{tag}: {tags:?}");
     }
-    // 初めに選んでいるのは、そのまま残る升。たたくと、元の項が光る
+    // 初めに選んでいるのは、そのまま残る升。押すと、元の項が光る
     has(&s.notes.join(" "), "3 e₁");
     has(&s.notes.join(" "), "そのまま 6");
     let t = p.clone().set("extpic=table\nextpick=2").scene(row);
@@ -631,7 +631,7 @@ fn an_element_of_space_without_factors_is_drawn() {
     let s = page("").solid().scene("e_1∧e_2+e_1∧e_3");
     assert_eq!(choices(&s), "shadows,none");
     near(area(&s, "もとの平行四辺形"), 2f64.sqrt());
-    near(area(&s, "壁への影（正の向き）"), 2.0);
+    near(area(&s, "壁への射影（正の向き）"), 2.0);
     let l = labels(&s);
     assert!(l.contains(&"+1 e₁∧e₂") && l.contains(&"+1 e₁∧e₃") && l.contains(&"面積 √2"), "{l:?}");
     // どの数で動くか決まらない組なので、つかむ点は無い
@@ -639,7 +639,7 @@ fn an_element_of_space_without_factors_is_drawn() {
     // 名前の行・符号を変えたもの
     let t = page("").solid().scene("{xi}=2e_1∧e_2-e_2∧e_3");
     near(area(&t, "もとの平行四辺形"), 5f64.sqrt());
-    near(area(&t, "壁への影（負の向き）"), 1.0);
+    near(area(&t, "壁への射影（負の向き）"), 1.0);
     // 打ち消して 0 になる元に、面は描かない
     let z = page("V=ℝ^(3)").solid().scene("e_1∧e_2+e_2∧e_1");
     assert!(z.fills.is_empty() && z.arrows.is_empty());

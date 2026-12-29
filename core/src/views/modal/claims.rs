@@ -235,7 +235,7 @@ pub(super) fn row(row: &Row) -> Option<Scene> {
     let mut found = Vec::new();
     match w.every(&h, body, &mut found) {
         Ok(value) => {
-            let all = format!("{} 個の組の全部で確かめた", crate::timing::count_text(w.seen as f64));
+            let all = format!("{} 個の組すべてで確かめた", crate::timing::count_text(w.seen as f64));
             // 決め手になるのは、外側と同じ向きの量化が続く所まで
             let list = found.iter().take(1).map(|f| format!("{} = {}", f.0, f.1)).collect::<String>();
             let mut s = Scene::new(match (value, list.is_empty()) {

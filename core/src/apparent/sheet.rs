@@ -4,7 +4,7 @@
 //! 点は割線で式の上へ寄せる。
 //!
 //! 値がちょうど 0 の格子点は、正・負のどちらにも入れずに扱う: 箱の面の上だけで $q_w=c$ になる図形（$(\cos a\cos b,\cos a\sin b,\sin a\cos c,\sin a\sin c)$、
-//! $0\le c\le\pi$ の $w=0$）は、符号の変わる辺が無いので、3 つの角が全部 0 の三角形をそのまま面にする
+//! $0\le c\le\pi$ の $w=0$）は、符号の変わる辺が無いので、3 つの角がすべて 0 の三角形をそのまま面にする
 //!
 //! 断面が面でない値もある:
 //! - 立体（$(u,v,t,1)$ の $w=1$、$w=\max(t-\frac12,0)$ の $w=0$）: 値が 0 の所の境（箱の壁と、0 でなくなる所を二分法で詰めたふた）
@@ -32,7 +32,7 @@ pub enum Touch {
 #[derive(Clone, Debug, Default)]
 pub struct Cut {
     pub mesh: Mesh,
-    /// 立体の所がある（4 つの角と真ん中が全部 0 の四面体がある）
+    /// 立体の所がある（4 つの角と真ん中がすべて 0 の四面体がある）
     pub solid: bool,
     /// 標本が全部、断面に入る
     pub whole: bool,
@@ -137,7 +137,7 @@ pub(super) fn section(src: &Source, progs: &[Program], pts: &[[f64; 4]], row: &V
         }
     }
     let probe = Probe { src, set: ProgramSet::new(progs), row, value };
-    // 角が全部 0 でも、中が 0 とは限らない（w = sin a · sin c の 0 の面が 2 枚交わる所）。真ん中の値で、立体の所かを決める
+    // 角がすべて 0 でも、中が 0 とは限らない（w = sin a · sin c の 0 の面が 2 枚交わる所）。真ん中の値で、立体の所かを決める
     let middle: Vec<P3> = resting.iter().filter(|r| r.0.iter().all(|k| level(*k) == 0.0)).map(|r| center(&r.0.map(&at))).collect();
     let mut hollow = probe.gaps(&middle).into_iter();
     let resting: Vec<Rest> = resting
@@ -248,7 +248,7 @@ struct Rest {
     walls: [bool; 4],
     /// 中まで 0
     solid: bool,
-    /// 角が全部 0 で中が 0 でないときの、真ん中の値
+    /// 角がすべて 0 で中が 0 でないときの、真ん中の値
     sign: f64,
 }
 

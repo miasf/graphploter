@@ -1059,7 +1059,7 @@ impl Builder {
         };
         let mut out = read(self);
         self.scope.pop();
-        // 格子を動く変数は、中身では「格子の数」と知っている。範囲の条件そのものは、ここでは決められない（有理数の全部より少ない）
+        // 格子を動く変数は、中身では「格子の数」と知っている。範囲の条件そのものは、ここでは決められない（有理数全体より少ない）
         if self.grids.len() > grids {
             self.grids.truncate(grids);
             out = out.map(|f| if ex { F::all(vec![F::Unknown, f]) } else { F::any(vec![F::Unknown, f]) });

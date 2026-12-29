@@ -265,7 +265,7 @@ fn after_group(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, Stri
                 return None;
             }
             let set = (0..primes).fold(s.chars(s.start(k), s.end(end)), |t, _| format!("@derived({t})"));
-            Some((last, format!(" {set} "), "′ は導集合（集積点の全部）".into()))
+            Some((last, format!(" {set} "), "′ は導集合（集積点全体の集合）".into()))
         }
         Tok::LBracket => {
             let end = s.close(k)?;

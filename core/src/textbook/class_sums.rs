@@ -297,7 +297,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let count = |n: &str| n.parse::<u64>().ok().or_else(|| sheet.params.get(n).filter(|v| v.im == 0.0 && v.re.fract() == 0.0 && (1.0..=1e6).contains(&v.re)).map(|v| v.re as u64));
     let n = form.as_deref().and_then(modulus).and_then(count);
     if let Some(short) = n.and_then(|n| residues(&out, n, line, sheet)) {
-        notes.push(format!("整数の文字は、{} で割った余りの全部を調べました", n.unwrap_or_default()));
+        notes.push(format!("整数の文字は、{} で割った余りをすべて調べました", n.unwrap_or_default()));
         out = short;
     }
     Ok(Some(out.trim_start().to_string()))

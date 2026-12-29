@@ -177,14 +177,14 @@ pub(crate) fn begin() {
     TEXTS.take();
 }
 
-/// 読み終わったら呼ぶ: 読んだ族の説明「a ∈ [1, 2] の全部の和」を作る。`src` は読んだ文
+/// 読み終わったら呼ぶ: 読んだ族の説明「a ∈ [1, 2] のすべての和」を作る。`src` は読んだ文
 pub(crate) fn finish(src: &str) {
     let chars: Vec<char> = src.chars().collect();
     for (from, to, names) in READ.take() {
         let cond = chars.get(from..to).map(|c| written(&c.iter().collect::<String>())).unwrap_or_default();
         // 長い並び {0, 1, …, 200} は、文字の名前だけ
         let what = if cond.is_empty() || cond.chars().count() > 60 { names.join(", ") } else { cond };
-        let text = format!("{what} の全部の和");
+        let text = format!("{what} のすべての和");
         TEXTS.with_borrow_mut(|t| {
             if !t.contains(&text) {
                 t.push(text);

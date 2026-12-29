@@ -1,7 +1,7 @@
 //! とびとびの成分を持つ、次元の高い直積の部分集合: $E=\{x\in\{0,1\}^n\mid\sum_ix_i\equiv0\pmod2\}$ と、
 //! とびとびと連続の混ざった $S=\{(x,y)\in\{0,1\}^4\times[0,1]\mid\sum_ix_i+y=2\}$。
 //!
-//! 全部の点を並べずに数える。条件が、成分ごとの値の和 $\sum_if(i,x_i)$・1 つの成分 $x_3$ だけを通して $x$ に頼るとき、成分を 1 つずつ足しながら
+//! すべての点を並べずに数える。条件が、成分ごとの値の和 $\sum_if(i,x_i)$・1 つの成分 $x_3$ だけを通して $x$ に頼るとき、成分を 1 つずつ足しながら
 //! 「和の値 → そうなる点の個数」の表を作る（$\{0,1\}^n$ の $\sum x_i$ なら、表は $n+1$ 行）。条件は、表の行ごとに 1 回だけ調べる。
 //!
 //! - 和の値は分数のまま、共通の分母を掛けた整数で持つ（丸めで 2 つの値が混ざらない）
@@ -646,7 +646,7 @@ fn told(s: &Space, found: &Found) -> (String, Vec<String>) {
     let mut notes = Vec::new();
     let kind = match found {
         Found::Points { count, .. } if *count == UBig::ZERO => {
-            notes.push(format!("{} 個の点の全部を調べて、条件をみたすものはありません", count_text(&s.total())));
+            notes.push(format!("{} 個の点をすべて調べて、条件をみたすものはありません", count_text(&s.total())));
             "空集合".to_string()
         }
         Found::Points { count, first, more } => {
@@ -909,7 +909,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         f.draw(&s, |p| row.place(p), &mut scene);
     }
     if !s.grouped() && s.axes.len() <= crate::numbered::MAX_DIMS {
-        scene.note(format!("次元を {} にすると、点の影を描けます", s.axes.len()));
+        scene.note(format!("次元を {} にすると、点の射影を描けます", s.axes.len()));
     }
     if let Some((h, _)) = definition {
         crate::expand::mark_def_line(&crate::expand::set_def_name(h), Some(scene.kind.clone()));

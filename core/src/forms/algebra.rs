@@ -128,7 +128,7 @@ pub(super) fn ordered(a: &[Coord], b: &[Coord]) -> Option<(Vec<Coord>, bool)> {
 }
 
 fn number(names: &[Coord], c: &Coord) -> usize {
-    names.binary_search(c).expect("座標の並びは、使う座標を全部含む")
+    names.binary_search(c).expect("座標の並びは、使う座標をすべて含む")
 }
 
 /// 0..n の並べ替えの全部

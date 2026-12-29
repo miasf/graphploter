@@ -130,7 +130,7 @@ impl Cover {
         out.into_iter().collect()
     }
 
-    /// 点の所の枚数（いちばん近い走査線で。像の外は 0）
+    /// 点の所の枚数（最も近い走査線で。像の外は 0）
     pub fn at(&self, p: P) -> u32 {
         let j = ((p[1] - self.rect[2]) / self.step()).floor();
         if !(j >= 0.0 && j < self.lines.len() as f64) {

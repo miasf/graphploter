@@ -717,7 +717,7 @@ fn draw(p: &Place, i: u64, d: i64) -> Vec<f64> {
 }
 
 impl Region {
-    /// 近くの点（曲線・曲面の上に戻すだけ。いちばん近い点とは限らない）
+    /// 近くの点（曲線・曲面の上に戻すだけ。最も近い点とは限らない）
     pub(super) fn settle(&self, p: &[f64]) -> Option<Vec<f64>> {
         if !self.thin() {
             return self.contains(p).then(|| p.to_vec());
@@ -1450,7 +1450,7 @@ fn scene(row: &Row, x: &mut Expander, items: &[(Option<String>, Expr)]) -> Resul
         s.note(format!("全部で {total} 個（説明は {} 個目まで）", super::SHOWN));
     }
     if s.notes.is_empty() {
-        s.note("取る値の全部と、今つかんでいる 1 つの選び方（●）");
+        s.note("取る値のすべてと、今つかんでいる 1 つの選び方（●）");
     }
     if !bands.is_empty() {
         s.line(Layer::new(Role::Result, &bands).named("取る値"));

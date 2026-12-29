@@ -1919,7 +1919,7 @@ fn boundary_of_shell_in_3d() {
 #[test]
 fn closure_interior_notes_in_3d() {
     let defs = "A = ⦃(x,y,z)∣1<x^2+y^2+z^2<=4⦄";
-    for (src, label, note) in [("@cl(A)", "閉包", "境界を全部含みます"), ("A^(°)", "内部", "境界を含みません"), ("@ext(A)", "外部", "境界を含みません")] {
+    for (src, label, note) in [("@cl(A)", "閉包", "境界をすべて含みます"), ("A^(°)", "内部", "境界を含みません"), ("@ext(A)", "外部", "境界を含みません")] {
         let m = solid_with(src, defs, 0);
         let a = area(&m);
         assert!((a - 20.0 * PI).abs() < 0.01 * 20.0 * PI, "{src}: 面積 {a}（20π）");

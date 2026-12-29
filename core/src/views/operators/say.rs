@@ -329,12 +329,12 @@ impl World<'_> {
             line.push(match (n, found.first()) {
                 (0, _) => "単射（0 に写るのは 0 だけ）".into(),
                 (_, Some(a)) => format!("単射でない（{} が 0 に写る）", finite(a, b.start)),
-                (n, None) => format!("数列の全部の上では単射でない（0 に写る数列が {n} 次元。どれも、有限個の項だけでは終わらない）"),
+                (n, None) => format!("数列全体の上では単射でない（0 に写る数列が {n} 次元。どれも、有限個の項だけでは終わらない）"),
             });
         }
         if let Some(m) = f.missing {
             line.push(match m {
-                0 => "数列の全部の上で全射".into(),
+                0 => "数列全体の上で全射".into(),
                 m => match outside(&b) {
                     Some(k) => format!("全射でない（{} になる a は無い）", finite(&BTreeMap::from([(k, Rat::ONE)]), b.start)),
                     None => format!("全射でない（像に入らない向きが {m} 次元）"),
@@ -513,7 +513,7 @@ fn outside(b: &Banded) -> Option<i64> {
 
 fn diagonal(c: &Coef, start: i64) -> String {
     let list: Vec<String> = (start..start + 4).filter_map(|k| c.at(k)).map(|v| fun::fraction(&v)).collect();
-    let mut out = format!("固有値は、対角の成分 {}, … の全部", list.join(", "));
+    let mut out = format!("固有値は、対角成分 {}, … のすべて", list.join(", "));
     if matches!(c.growth(), Some(Growth::Vanishes)) && c.zeros(start) == Zeros::Few(Vec::new()) {
         out.push_str("。0 は固有値でないが、固有値がいくらでも 0 に近づくので、逆の作用素は ℓ² で有界でない");
     }

@@ -96,7 +96,7 @@ impl Tests {
         Err(())
     }
 
-    /// 点 c から角 t へ出した光線の上の、いちばん遠い入る点までの長さ（無ければ None）
+    /// 点 c から角 t へ出した光線の上の、最も遠い入る点までの長さ（無ければ None）
     fn far(&self, c: P, t: f64, most: f64) -> Option<f64> {
         let (cos, sin) = (t.cos(), t.sin());
         let on = |c: f64, k: f64, a: f64, b: f64| Interval::new(c + (k * a).min(k * b), c + (k * a).max(k * b));

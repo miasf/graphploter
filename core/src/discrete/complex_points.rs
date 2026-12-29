@@ -61,7 +61,7 @@ impl Letters<'_> {
     fn at(&self, k: usize) -> Vec<(String, C)> {
         const RE: [f64; 7] = [0.7, -1.3, 2.1, -0.4, 3.6, -4.7, 0.3];
         const IM: [f64; 11] = [0.9, 1.7, -0.6, -2.2, 4.2, 1.1, -1.4, 0.5, -3.8, 2.4, -0.3];
-        // 全部 0・全部 1・全部 i（$\lvert z+w\rvert<\lvert z\rvert+\lvert w\rvert$ が偽になる、向きのそろった所）も試す
+        // すべて 0・全部 1・全部 i（$\lvert z+w\rvert<\lvert z\rvert+\lvert w\rvert$ が偽になる、向きのそろった所）も試す
         if let 21..=23 = k {
             let v = [C::new(0.0, 0.0), C::new(1.0, 0.0), C::new(0.0, 1.0)][k - 21];
             return self.free.iter().map(|n| (n.clone(), if complex_letter(n) { v } else { C::new(1.0, 0.0) })).collect();
@@ -289,7 +289,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
         match (sure, rel) {
             (true, Rel::Eq) => format!("成り立つ（真）。両辺が決まるどの {} でも（実部と虚部に分けて、文字のまま比べた）", about.join("・")),
             (true, _) => format!("成り立つ（真）。どの {} でも（三角不等式）", about.join("・")),
-            _ => format!("調べた {} 組の複素数では成り立つ（全部で成り立つかは決められません）", shown(good as f64)),
+            _ => format!("調べた {} 組の複素数では成り立つ（すべてで成り立つかは決められません）", shown(good as f64)),
         }
     };
     crate::views::note_sliders(s, row.params);

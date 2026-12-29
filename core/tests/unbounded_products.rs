@@ -202,7 +202,7 @@ fn ordinal_statements() {
         ("@supof(⦃{omega},{omega} ^(2),{omega} ^(3),…⦄) = {omega} ^({omega})", true),
         ("@choicesup(n∈ℕ) {omega} *n= {omega} ^(2)", true),
     ]);
-    says(&s, "{omega} ^(2)+ {omega} *3+1", &["順序数 ω² + ω·3 + 1", "後続順序数", "いちばん小さい無限の順序数"]);
+    says(&s, "{omega} ^(2)+ {omega} *3+1", &["順序数 ω² + ω·3 + 1", "後続順序数", "最小の無限順序数"]);
 }
 
 /// ω は、ふつうは数の文字: スライダー・座標・三角関数のある行は、今までのまま

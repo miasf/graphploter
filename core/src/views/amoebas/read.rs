@@ -825,7 +825,7 @@ pub(super) fn divided(top: &Terms, under: &Terms) -> Option<Terms> {
 pub(super) fn fraction(e: &Expr, letters: &[String; 2], params: &Params) -> Result<Fraction, String> {
     let bad = || {
         let [a, b] = [crate::expand::screen_name(&letters[0]), crate::expand::screen_name(&letters[1])];
-        format!("{a} と {b} の多項式（分数も可）の等式だけを描けます。共役・絶対値や e^{a}・√{a} のような関数のある式では、列ごとに解の全部を求められません")
+        format!("{a} と {b} の多項式（分数も可）の等式だけを描けます。共役・絶対値や e^{a}・√{a} のような関数のある式では、列ごとに解の全体を求められません")
     };
     if !letters.iter().any(|n| e.uses_var(n)) {
         return constant(e, params).map(whole).ok_or_else(|| {

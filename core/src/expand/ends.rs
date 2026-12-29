@@ -246,7 +246,7 @@ impl Expander<'_> {
         let out = self.ranged_node(&shape, var, body)?;
         // 外側の添字が端なら、端はいつも整数
         if !whole && free.iter().any(|n| !n.starts_with('#') && !self.moving.contains(n)) {
-            add_note(&format!("{} は、範囲に入る整数 {} の全部で計算。端が整数でない所も含むので、{STAIRS}", if sum { "Σ" } else { "Π" }, var.trim_end_matches('′')));
+            add_note(&format!("{} は、範囲に入る整数 {} のすべてで計算。端が整数でない所も含むので、{STAIRS}", if sum { "Σ" } else { "Π" }, var.trim_end_matches('′')));
         }
         Ok(Some(out))
     }

@@ -30,7 +30,7 @@ export function isApproximation(item: Row): boolean {
   // 文の行・乱数の行（曲線 y = Xx の分数・∫₀ᵗ W dW の ∫ を、近似の式と見ていた）
   if (NOT_APPROACHING.test(kind) || RANDOM_SCENES.has(item.scene?.feature ?? '')) return false
   const latex = item.latex.replace(/\\left|\\right(?![a-z])/g, '')
-  if (/（数列の点|^(?:リーマン和|上の和|下の和|極限)(?![^（]*集合)|^(?:反復|ニュートン法|勾配降下|慣性つき|座標ごと)の歩み/.test(kind)) return true
+  if (/（数列の点|^(?:リーマン和|上の和|下の和|極限)(?![^（]*集合)|^(?:写像|ニュートン法|勾配降下|慣性つき|座標ごと)の反復/.test(kind)) return true
   // 定義の行は右辺
   const body = latex.replace(/^\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?(?:\([^()]*\))?\s*=/, '')
   if (/^積分の値/.test(kind) || /^\s*\\int(?![a-z])_/.test(body)) return /^\s*\\int(?![a-z])/.test(body)
@@ -159,7 +159,7 @@ export function guideSegment(e: SceneErrors, p: number, s: ErrorScale): Segment 
   return [l, at(l), r, at(r)]
 }
 
-/** つまみを画素 px へ動かしたとき: いちばん近い点の横の値（もう片方のつまみを越えない） */
+/** つまみを画素 px へ動かしたとき: 最も近い点の横の値（もう片方のつまみを越えない） */
 export function snapped(c: SceneErrorCurve, s: ErrorScale, px: number, side: 0 | 1, other: number): number {
   let best = other
   let gap = Infinity

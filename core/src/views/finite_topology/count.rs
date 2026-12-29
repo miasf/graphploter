@@ -20,7 +20,7 @@ fn candidates(n: usize) -> u64 {
     1 << (1u64 << n).saturating_sub(2)
 }
 
-/// n 個の点の位相の全部（点の番号のビットの並び）
+/// n 個の点のすべての位相（点の番号のビットの並び）
 fn topologies(n: usize) -> Vec<Vec<u64>> {
     let whole = (1u64 << n) - 1;
     let middle: Vec<u64> = (1..whole).collect();
@@ -93,7 +93,7 @@ pub(super) fn row(row: &Row, text: &str) -> Result<Option<Scene>, String> {
     let (points, all) = listed(x)?;
     let n = points.len();
     let kinds = classes(n, &all);
-    let mut s = Scene::new(format!("位相の全部（{} 個）", all.len()));
+    let mut s = Scene::new(format!("すべての位相（{} 個）", all.len()));
     s.note(format!("∅ と全体を含む族の候補 {} 個を 1 つずつ調べて数えました", crate::timing::count_text(candidates(n) as f64)));
     s.note(format!("点の付け替えで重なるもの（同相）を 1 つと数えると {} 種類", kinds.len()));
     if row.draw && (1..=3).contains(&n) {

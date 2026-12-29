@@ -171,8 +171,8 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Result<Scene, String> {
     let mut s = Scene::new(format!("{x} の、{} の {k} 個の埋め込み: Tr = {}、N = {}", r.field, shown(&r.trace), shown(&r.norm)));
     let now: Vec<(f64, f64)> = r.values.iter().map(|z| raised(*z, r.n)).collect();
     s.note(format!("埋め込みごとの値 ≈ {}{}", now.iter().take(8).map(|z| complex(*z)).collect::<Vec<_>>().join("・"), if k > 8 { "・…" } else { "" }));
-    s.note("トレースは全部の埋め込みの和、ノルムは積。どちらも、根号の前の有理数の係数で計算した厳密な値（小数を丸めたものではありません）");
-    s.note("片方の値が整数に近くても、その 1 つの値が整数なのではありません。整数になるのは、全部の埋め込みを足した和です");
+    s.note("トレースはすべての埋め込みの和、ノルムは積。どちらも、根号の前の有理数の係数で計算した厳密な値（小数を丸めたものではありません）");
+    s.note("片方の値が整数に近くても、その 1 つの値が整数なのではありません。整数になるのは、すべての埋め込みの和です");
     s.note(if r.power { "図の横は冪 m、縦は log₂|σ|^m。上へ行く側は大きくなり、下へ行く側は 0 に近づきます" } else { "図は、埋め込みごとの値（複素数の平面）" });
     if !row.draw {
         return Ok(s);

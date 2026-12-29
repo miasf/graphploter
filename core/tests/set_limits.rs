@@ -494,6 +494,6 @@ fn lines_with_scaled_indices() {
     for set in ["⦃y=nx∣n∈2ℤ⦄"] {
         s.member(set, &[(1.0, 2.0), (1.0, -4.0), (0.0, 0.0), (0.5, 1.0)], &[(1.0, 1.0), (0.0, 1.0)]);
         let g = s.shape(set);
-        assert!(g.solid > 40.0 && g.kind.contains("n ∈ 2ℤ の全部の和"), "{set}: {g:?}");
+        assert!(g.solid > 40.0 && g.kind.contains("n ∈ 2ℤ のすべての和"), "{set}: {g:?}");
     }
 }

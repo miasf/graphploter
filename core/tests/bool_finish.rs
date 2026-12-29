@@ -92,7 +92,7 @@ fn formulas_of_a_group_use_its_operation() {
     no(&s("x⋆x=x"), "x = 0");
 }
 
-/// 結合しない演算（3 つの手の勝ち）: 前は「27 組の全部で確かめた（真）」と答えていた
+/// 結合しない演算（3 つの手の勝ち）: 前は「27 組すべてで確かめた（真）」と答えていた
 #[test]
 fn an_operation_that_is_not_associative() {
     let w = |name: &str, row: &str| format!("w(x,y)=@cases(x,mod(x-y,3)=1;y,mod(x-y,3)≠1) ; {name}=(⦃0,1,2⦄,w) ; {name}⊨{row}");

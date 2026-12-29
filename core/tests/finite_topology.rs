@@ -374,8 +374,8 @@ fn preimages_in_a_finite_set() {
     truths(&m, &[("g:(X,S)→(Y,U)", true), ("@forall(V∈U) g^(-1)(V)∈S", true), ("@forall(V∈U) g^(-1)(V)=∅", false)]);
     says(&m.def("(X,S)"), "f^(-1)( @fracpart(5) )", &["1 個: 1"]);
     // 行き先の無い・2 つある点
-    refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(2,2)⦄)"), "h^(-1)(A)", &["3 の行き先がありません"]);
-    refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(1,3),(2,2),(3,1)⦄)"), "h^(-1)(A)", &["行き先が 2 個"]);
+    refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(2,2)⦄)"), "h^(-1)(A)", &["3 の像がありません"]);
+    refuses(&chain().def("(X,T)").def("h=(⦃(1,2),(1,3),(2,2),(3,1)⦄)"), "h^(-1)(A)", &["像が 2 個"]);
 }
 
 /// 開区間 (0,1) と空間 (X,T) は同じ形: 空間の行がある一覧でも、区間の間の写像は区間のまま
@@ -394,7 +394,7 @@ fn an_interval_is_not_a_space() {
 fn all_topologies_are_counted() {
     for (x, n, kinds) in [("⦃7⦄", 1, 1), ("⦃1,2⦄", 4, 3), ("⦃p,q⦄", 4, 3), ("⦃1,2,3⦄", 29, 9), ("⦃0,1,2,5⦄", 355, 33)] {
         let s = new().def(&format!("X=({x})"));
-        says(&s, "{Top} (X)", &[&format!("位相の全部（{n} 個）")]);
+        says(&s, "{Top} (X)", &[&format!("すべての位相（{n} 個）")]);
         notes(&s, "{Top} (X)", &[&format!("{kinds} 種類")]);
         assert_eq!(s.mesh("{count} {Top} (X)").values()[5], f64::from(n));
         assert_eq!(s.mesh("abs( {Top} (X))").values()[5], f64::from(n));

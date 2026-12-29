@@ -284,7 +284,7 @@ fn single(r: &Reader, e: &Expr) -> Result<Shown, String> {
             let (k, exact) = r.rank(p, q, x).ok_or("階数は、成分が「i だけの式 × j だけの式」の和に分かれるときだけ、文字のまま分かります")?;
             let (p, q) = (size_shown(p), size_shown(q));
             if exact {
-                s.kind = format!("階数は {p} と {q} と {k} のいちばん小さいもの");
+                s.kind = format!("階数は {p} と {q} と {k} の最小値");
                 s.latex = if k == 1 { "1".into() } else { format!(r"\min({p},{q},{k})") };
             } else {
                 s.kind = format!("階数は {k} 以下（ちょうどいくつかは決められません）");

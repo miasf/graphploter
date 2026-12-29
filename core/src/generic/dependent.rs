@@ -6,7 +6,7 @@
 //! - $x^2+y^2+z^2=9$ のような、解いていない曲面の行なら $\dfrac{\partial z}{\partial x}=-\dfrac{F_x}{F_z}$（$z$ を $x,y$ の関数と見る。2 階・混ざった微分も）
 //!
 //! `y'=3x^2` のように導関数の式を書いた行は、今までどおり微分方程式。値を入れた $y'(2)=12$・$\left.\frac{dy}{dx}\right|_{x=2}=12$ は、微分方程式の行が
-//! ほかに無ければ、この行の y についての文。どの行を渡すかは画面が決める（いちばん近い上の行。web の `views/curveRows.ts`）
+//! ほかに無ければ、この行の y についての文。どの行を渡すかは画面が決める（最も近い上の行。web の `views/curveRows.ts`）
 
 use crate::eval::Params;
 use crate::parser::Tok;

@@ -248,7 +248,7 @@ pub(crate) fn row(row: &Row) -> Option<Scene> {
     });
     out.note(match problem(&t) {
         Some(why) => why,
-        None => format!("{n} 個の元 {} の、{known} 個の組の値が全部決まっています（使うときは、組の行 (集合, {s}) で法則も調べられます）", t.items.join(", ")),
+        None => format!("{n} 個の元 {} の、{known} 個の組の値がすべて決まっています（使うときは、組の行 (集合, {s}) で法則も調べられます）", t.items.join(", ")),
     });
     // 絵は、演算表の行だけ（値の行は何行もあるので、同じ表を重ねない。組の行 (G,⋆) が描く）
     let cells: Option<Vec<u8>> = t.cells.iter().map(|v| t.items.iter().position(|i| Some(i) == v.as_ref()).and_then(|k| u8::try_from(k).ok())).collect();

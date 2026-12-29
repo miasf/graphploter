@@ -727,7 +727,7 @@ export interface PlotItem extends PlotStyle {
   odeLegacy?: boolean
   /** 回転のグループの番号（無ければこの式だけの回転 rotation, center、0 なら全体の回転を使う） */
   rotGroup?: number
-  /** この式だけの回転角（rotGroup が無いとき使う。無ければ全部 0） */
+  /** この式だけの回転角（rotGroup が無いとき使う。無ければすべて 0） */
   rotation?: number[]
   /** この式だけの回転の中心（rotGroup が無いとき使う。無ければ原点） */
   center?: number[]
@@ -1693,7 +1693,7 @@ export interface PlotRequest {
   /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
   section?: OdeSectionRequest
   /**
-   * 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の行き先。無ければ作らない）。
+   * 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の収束先。無ければ作らない）。
    * ftle.sheet は点の置き方（B9）: 0 ならかたまり、そうでなければ「一面に」の点の数の目安（sheetCount）
    */
   flow?: { kind: number; time: number; length: number; targets: string; px: [number, number]; ftle?: { dir: number; blobs: boolean; centers: string; sheet: number } }
@@ -1821,7 +1821,7 @@ export interface PlotRequest {
   field?: { mode: 'plan' } | { mode: 'chunks'; from: number; to: number } | { mode: 'given'; values: Float32Array }
   /**
    * 流れの絵（吸引域・FTLE・LIC）の画像を横の帯に分けて、いくつかの Worker で計算するときの段階（文書 4 の B8。無ければふつうに計算する）。
-   * plan: 計画だけ返す（prev は同じ式の前の計画。動かしている間、吸引域の行き先を使い回す）/
+   * plan: 計画だけ返す（prev は同じ式の前の計画。動かしている間、吸引域の収束先を使い回す）/
    * rows: 計画 plan の画像の行 from..to の答えだけ返す / given: 全部の帯の答え parts（行の順につないだもの）で画像を仕上げる /
    * slice: 計画 plan（5 つ目の断面の縦の座標を書き換えたもの）の画像を作って、画素の値（1 画素 2 つ）だけを返す（断面の積み重ねの 1 枚。文書 10 の SL9）
    */

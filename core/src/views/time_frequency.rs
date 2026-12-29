@@ -453,7 +453,7 @@ impl Reader<'_> {
                 let dt = (0.25 / highest).min(if map == Map::Stft { width / 32.0 } else { f64::INFINITY }).min((hi - lo) / 64.0);
                 // 尺度の図では、いちばん細かい所だけを短い窓で比べる
                 let narrow = if map == Map::Stft { width } else { (1024.0 * dt).min((hi - lo) / 6.0) };
-                // 図の見えている範囲だけで比べる（細かくしても変わらなければ、高い波が低い周波数に化けていない）
+                // 図の見えている範囲だけで比べる（細かくしても変わらなければ、高い波が低い周波数に折り返していない）
                 let (f0, f1) = if map == Map::Stft { (y0 * unit, y1 * unit) } else { (0.0, highest) };
                 let same = move |s: &Signal, t: &Signal| agree(s, t, narrow, (x0, x1), (f0, f1));
                 let how = (!row.coarse).then(|| (timing::digest(&[&narrow, &x0, &x1, &f0, &f1]), &same as &dyn Fn(&Signal, &Signal) -> bool));
@@ -538,7 +538,7 @@ impl Reader<'_> {
         // 選んだ点と、窓 1 つ分の四角
         let middle = 0.5 * (x0 + x1);
         let t = row.settings.number("tfT", middle).clamp(x0, x1);
-        // 番号ごとの値では、いちばん近い番号に
+        // 番号ごとの値では、最も近い番号に
         let t = if terms { t.round().clamp((x0 + 0.5).ceil(), (x1 - 0.5).floor()) } else { t };
         let strongest = |values: &dyn Fn(usize) -> f64| (0..rows).max_by(|&p, &q| values(p).total_cmp(&values(q))).map_or(0.5 * (y0 + y1), |j| ys[j]);
         let column = ((t - x0) / (x1 - x0) * columns as f64).floor().clamp(0.0, columns as f64 - 1.0) as usize;
@@ -621,7 +621,7 @@ impl Reader<'_> {
         }
         scene.notes.extend(clipped);
         if unsettled {
-            scene.note("標本を細かくしても図が変わり続けます（もっと高い周波数が、低い周波数に化けて見えているかもしれません）");
+            scene.note("標本を細かくしても図が変わり続けます（もっと高い周波数が、低い周波数に折り返して見えているかもしれません）");
         }
         if map == Map::Stft && !terms && ready == total && !row.coarse {
             self.outside(&input, &signal, peak, highest, (x0, x1), scene)?;
@@ -704,7 +704,7 @@ impl Reader<'_> {
             let (Some(p), Some(q)) = (find(m)?, find(m * 11 / 8)?) else { return Ok(()) };
             if p > highest && (p - q).abs() <= 1.5 / long {
                 let unit = roomy(p, self.row.view[3]);
-                scene.note(format!("いちばん強い波は、図の外の周波数 {} あたりにあります", num_short(p)));
+                scene.note(format!("最も強い波は、図の外の周波数 {} あたりにあります", num_short(p)));
                 scene.actions.push(Action { label: format!("縦の 1 を周波数 {} にする", num_short(unit)), what: Act::Set("tfUnit".into(), unit.to_string()) });
                 return Ok(());
             }
@@ -879,7 +879,7 @@ impl Reader<'_> {
                         num_short(band),
                     ));
                 } else if let Some((at, v)) = second_peak(&r[most..]) {
-                    scene.note(format!("はじめの谷の後でいちばん高い山は、ずらし {}（相関 {}）。くり返しがあるときの周期の目安です", num_short(at as f64 * dt), num_short(v)));
+                    scene.note(format!("最初の谷の後で最も高い山は、ずらし {}（相関 {}）。くり返しがあるときの周期の目安です", num_short(at as f64 * dt), num_short(v)));
                 }
             }
             Some(_) => {
@@ -898,7 +898,7 @@ impl Reader<'_> {
                 scene.note(if weak {
                     format!("どのずらしでも ±2/√N = ±{} の中なので、関係があるとは言えません", num_short(band))
                 } else {
-                    format!("いちばん似ているのは、ずらし {}（相関 {}{turned}）: {late}", num_short(d), num_short(v))
+                    format!("相関の絶対値が最大になるのは、ずらし {}（相関 {}{turned}）: {late}", num_short(d), num_short(v))
                 });
             }
         }
@@ -1158,10 +1158,10 @@ impl Colors {
             return "この範囲の信号は 0 です".into();
         }
         match self.zero {
-            None => format!("色はそのままの大きさ: 暗い所が 0、いちばん明るい所が {}（A sin(2πνt) の所が A）", num_short(peak)),
+            None => format!("色はそのままの大きさ: 暗い所が 0、最も明るい所が {}（A sin(2πνt) の所が A）", num_short(peak)),
             Some(zero) => {
-                let what = if zero == peak { format!("図の中でいちばん強い所（大きさ {}）", num_short(peak)) } else { format!("大きさ 1（A sin(2πνt) の所が A。いちばん強い所は {} dB）", num_short(self.range.1)) };
-                format!("色は dB（10 倍で 20 dB）: 0 dB は{what}。いちばん暗い色は、そこから {} dB 下より弱い所", num_short(self.floor))
+                let what = if zero == peak { format!("図の中の最大値（大きさ {}）", num_short(peak)) } else { format!("大きさ 1（A sin(2πνt) の所が A。最大値は {} dB）", num_short(self.range.1)) };
+                format!("色は dB（10 倍で 20 dB）: 0 dB は{what}。最も暗い色は、そこから {} dB 下より弱い所", num_short(self.floor))
             }
         }
     }

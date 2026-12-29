@@ -12,8 +12,8 @@
 //! | `rest` | 元の式 − 足した所まで |
 //!
 //! - どれも、**行の文を書き直して今までの道で描く**（[`Shaped::Recast`]）。和の範囲を 1 点にすれば 1 項なので、同じ計算を作り直さない
-//! - 値が点の和（曲線・曲面）なら、制御点の網・選んだ点での重み・選んだ制御点の効く所を重ねる
-//! - 係数の大きさ・符号・足した範囲は、小窓の図（[`Image`]）で渡す。画面は `PartialSumsPanel.svelte`（マス・棒をたたくと項が選ばれる）
+//! - 値が点の和（曲線・曲面）なら、制御点の網・選んだ点での重み・選んだ制御点が影響する範囲を重ねる
+//! - 係数の大きさ・符号・足した範囲は、小窓の図（[`Image`]）で渡す。画面は `PartialSumsPanel.svelte`（マス・棒を押すと項が選ばれる）
 //!
 //! ⚙ の鍵: `exMode`・`exK`・`exL`（選んだ項の番号）・`exOf`（元の式。関数の名前か式。空なら係数の積分の中の関数）・`exShape`（2 つの番号の範囲:
 //! `disc` $k^2+l^2\le N^2$・`diamond` $|k|+|l|\le N$。無ければ行のまま）・`exPair`（`one` なら、対にしない）・`exT`・`exU`（重みを見る点の媒介変数）
@@ -759,7 +759,7 @@ fn held(coefficient: &Expr, sum: &Sum, k: &[i64], row: &Row) -> Option<[Write; 3
     out.iter().any(|w| *w != Write::None).then_some(out)
 }
 
-/// 値が点の和（ベジエ・B スプライン）: 制御点の網、選んだ点での重み、選んだ制御点の効く所
+/// 値が点の和（ベジエ・B スプライン）: 制御点の網、選んだ点での重み、選んだ制御点が影響する範囲
 fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<String>, String> {
     let [part] = parts else { return Err("制御点と重みの積の和を、1 つだけ書いてください".into()) };
     let bounds = sum.bounds().to_vec();
@@ -796,7 +796,7 @@ fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<St
     let here: Vec<f64> = ["exT", "exU"].iter().take(vars.len()).zip(&ranges).map(|(k, r)| row.settings.number(k, 0.5 * (r.0 + r.1))).collect();
     let now: Vec<f64> = weights.iter().map(|p| at(p, &here.iter().map(|v| vec![*v]).collect::<Vec<_>>())[0]).collect();
     let keys: [&'static str; 2] = ["exK", "exL"];
-    // 初めに選んでおくのは、真ん中の制御点。番号が範囲から出ていれば、いちばん近い制御点
+    // 初めに選んでおくのは、真ん中の制御点。番号が範囲から出ていれば、最も近い制御点
     let want: Vec<i64> = bounds.iter().enumerate().map(|(j, b)| chosen(row, keys[j], (b.0 + b.1) / 2)).collect();
     let far = |k: &[i64]| k.iter().zip(&want).map(|(a, b)| (a - b).abs()).sum::<i64>();
     let pick = (0..all.len()).min_by_key(|&j| far(&all[j].0)).ok_or("制御点がありません")?;
@@ -848,7 +848,7 @@ fn net(row: &Row, sum: &Sum, parts: &[Split], s: &mut Scene) -> Result<Option<St
             trace(vec![vec![u; REACH], steps(&ranges[1], REACH)]);
         }
     }
-    s.line(Layer::new(Role::Result, &reach).named("選んだ制御点の効く所"));
+    s.line(Layer::new(Role::Result, &reach).named("選んだ制御点が影響する範囲"));
     let share = live as f64 / total.max(1) as f64;
     // 全部の制御点を、書いてあるスライダーでつかめるように
     for (k, p) in &all {

@@ -291,7 +291,7 @@ fn bowl(x: &mut Expander, vars: &[String], g: &Expr) -> Option<Bowl> {
     }
     let inv = inverse(&a)?;
     let middle: Vec<f64> = (0..n).map(|i| -0.5 * (0..n).map(|j| inv[i][j] * b[j]).sum::<f64>()).collect();
-    // いちばん小さい値 g(m) = c + b·m/2
+    // 最小値 g(m) = c + b·m/2
     let least = c + 0.5 * (0..n).map(|i| b[i] * middle[i]).sum::<f64>();
     Some(Bowl { middle, least, spread: (0..n).map(|i| inv[i][i]).collect(), squared, whole })
 }

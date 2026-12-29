@@ -1,6 +1,6 @@
 //! 決めていない文字の入った行列の順序 $M\succ0$・$M\succeq N$。文字の条件（小行列式の符号）に直して、文字の平面の領域に描く。
 //!
-//! - 正定値: 左上からの小行列式が全部正（シルベスターの判定）。半正定値: 対角を選んだ小行列式が**全部** 0 以上（左上だけでは足りない）
+//! - 正定値: 首座小行列式がすべて正（シルベスターの判定）。半正定値: 主小行列式が**全部** 0 以上（左上だけでは足りない）
 //! - 定義の式のままの $\forall v\ne0,\ v^\top Mv>0$・$\forall v,\ v^\top Mv\ge0$ も、同じ条件になる
 //! - 文字が座標なら、その座標の領域。ほかの文字なら、行列に出てくる順に横・縦・奥。4 つからは条件の文だけ
 //! - 対称（複素数ならエルミート）でなければ、順序で比べられないので答えない。文字の値で決まるときは、いつ対称かを書く
@@ -161,7 +161,7 @@ pub(super) fn row(source: &str, params: &Params, failed: bool, again: &dyn Fn(&s
         return Some(said(never(&a, &letters, &format!("{words} を満たす値は無い"))));
     }
     let used: Vec<String> = all.iter().filter(|v| params.contains_key(*v)).cloned().collect();
-    let why = format!("{}{}", a.whose(), if a.strict { "左上からの小行列式が全部正" } else { "対角を選んだ小行列式が全部 0 以上" });
+    let why = format!("{}{}", a.whose(), if a.strict { "首座小行列式がすべて正" } else { "主小行列式がすべて 0 以上" });
     let kind = format!("{what}になるのは {words} のとき（{why}）");
     let text = if coordinates {
         texts.join(",")

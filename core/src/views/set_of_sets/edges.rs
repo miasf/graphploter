@@ -217,7 +217,7 @@ pub(super) fn scene(row: &Row, s: &mut Scene, set: &Set) -> bool {
         s.note(format!("1 つの組 {{a, b}} を、a と b を結ぶ辺にした図（点 {n} 個・辺 {} 本）。どの組にも出ない元は描いていません", edges.len()));
     }
     if hidden {
-        s.note("札の重なる所は、名前を省いています（点をたたくか、拡大すると出ます）");
+        s.note("ラベルが重なる所は、名前を省いています（点を押すか、拡大すると表示します）");
     }
     true
 }

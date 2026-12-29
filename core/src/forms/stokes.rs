@@ -1212,7 +1212,7 @@ impl Book<'_> {
             *proved = false;
         }
         if !m.collapsed.is_empty() {
-            said.push_str(&format!("。穴の大きさは 0 で、内の縁（{}）は 1 点につぶれ、寄与はありません", m.collapsed.join("、")));
+            said.push_str(&format!("。穴の大きさは 0 で、内の縁（{}）は 1 点に縮み、寄与はありません", m.collapsed.join("、")));
         }
         Ok(Some(said))
     }
@@ -1481,7 +1481,7 @@ fn described(set: &str, chain: &Chain, parts: &[Part]) -> String {
     };
     const MOST: usize = 12;
     let list: Vec<String> = shares.iter().take(parts.len().min(MOST)).map(|s| format!("{} → {}", s.label, s.text)).collect();
-    let gone_flat: String = shares[parts.len()..].iter().map(|s| format!("、{} → {}（1 点につぶれた縁）", s.label, s.text)).collect();
+    let gone_flat: String = shares[parts.len()..].iter().map(|s| format!("、{} → {}（1 点に縮んだ縁）", s.label, s.text)).collect();
     let more = if parts.len() > MOST { format!("、ほか {} 片", parts.len() - MOST) } else { String::new() };
     format!("{what}: {}{gone_flat}{more}（合計 {}）{gone}", list.join("、"), total.text)
 }

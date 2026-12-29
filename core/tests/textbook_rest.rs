@@ -163,7 +163,7 @@ fn solution_sets_say_all_of_the_solutions() {
         let k = kind(&[], row);
         assert!(k.starts_with(want), "{row}: {k}");
     }
-    // 解の全部が式で書けないもの・解でなく範囲になるものは、言い切らない
+    // 解の全体が式で書けないもの・解でなく範囲になるものは、言い切らない
     for row in ["⦃x∣sin(x)=cos(x)⦄", "⦃n∣(n∈ℕ)∧(gcd(n,12)=1)⦄", "⦃x∣sin(x)>=0⦄"] {
         let k = kind(&[], row);
         assert!(!k.contains("有限集合") && !k.contains("限りなく続く") && !k.contains("空集合"), "{row}: {k}");

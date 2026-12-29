@@ -709,7 +709,7 @@ fn gap_seeds(points: &[[f64; 3]], segs: &[[usize; 2]], g: &[f64], h: f64) -> Vec
 /// 「まわり」は、マスの縦横 `cell` で測って 1.6 マス以内。前は小さいほうの辺の 1.6 倍の円だったので、縦横の比が 1.6 を超える表示範囲では
 /// 隣の頂点が 1 つも入らず、同じ所に重なる頂点（隣り合う線分の端）だけがまわりになって、曲線の頂点がほとんど全部候補になった
 /// （フォード円 14 個の和集合の 91 組で、注目する点に図形の 20 倍の時間が掛かった。#380）。
-/// 接する点の両脇では F₂ は 2 次以上で増えるので、いちばん近い頂点の値は、まわりの最大の半分にもならない。離れた曲線のいちばん近い所
+/// 接する点の両脇では F₂ は 2 次以上で増えるので、最も近い頂点の値は、まわりの最大の半分にもならない。離れた曲線の最も近い所
 /// （まわりの最大とほとんど同じ値）は、ここで捨てる
 fn tangent_candidates(points: &[[f64; 3]], g: &[f64], cell: [f64; 2]) -> Vec<(usize, f64, f64)> {
     let r = [1.6 * cell[0], 1.6 * cell[1]];
@@ -1912,7 +1912,7 @@ pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> b
 }
 
 /// 不等式の領域の境目の面どうしの間の、ふつうの厚さ（面ごとの重心から、ほかの面 G_j = 0 までの距離の見積もり |G_j| / |∇G_j| の
-/// いちばん近いものの中央値）。格子のマスの 1/10 より薄ければその値（説明に出す。#143）
+/// 最も近いものの中央値）。格子のマスの 1/10 より薄ければその値（説明に出す。#143）
 pub fn thin_region(cuts: &[Program], mesh: &Mesh, h: f64) -> Option<f64> {
     if cuts.len() < 2 {
         return None;
@@ -1939,7 +1939,7 @@ pub fn thin_region(cuts: &[Program], mesh: &Mesh, h: f64) -> Option<f64> {
             .collect()
     };
     let first = estimate(&centers);
-    // いちばん近い面（自分の面）の上へ寄せてから、ほかの面までの距離を測る
+    // 最も近い面（自分の面）の上へ寄せてから、ほかの面までの距離を測る
     let own: Vec<usize> = (0..centers.len()).map(|k| (0..cuts.len()).min_by(|&a, &b| first[a][k].total_cmp(&first[b][k])).unwrap_or(0)).collect();
     let mut moved = centers.clone();
     for (j, g) in cuts.iter().enumerate() {

@@ -217,8 +217,8 @@ pub(crate) fn paint(sheet: &Sheet, uv: &[[f64; 2]], row: &Row) -> Option<(Vec<f6
     let chart = Chart { columns: &columns, total: ("面積", &sums.total_text, sums.total), picked, pick: PICK, keep: KEEP, signed: false, names: ["座標面ごとの寄与", "", ""] };
     chart::draw(row, &chart, &mut out);
     let list = if keys.len() <= WRITTEN { keys.iter().zip(&sums.part_texts).map(|(i, t)| format!("{} {t}", name(i))).collect::<Vec<_>>().join("・") } else { format!("{} {}", name(&keys[picked]), sums.part_texts[picked]) };
-    out.note(format!("面積 ∬√(EG − F²) = {}。座標面ごとの寄与 ∬ p²/√(EG − F²)（p は影の向きつきの大きさ）は {list} で、足すと面積", sums.total_text));
-    out.note(format!("色は {} の寄与の割合（紫 −1 〜 黄 1）。符号は影の向きで、{} と {} の順を入れ替えると符号だけ変わる。棒をたたくと選べる", name(&keys[picked]), sheet.vars[0], sheet.vars[1]));
+    out.note(format!("面積 ∬√(EG − F²) = {}。座標面ごとの寄与 ∬ p²/√(EG − F²)（p は射影の符号付き面積の倍率）は {list} で、足すと面積", sums.total_text));
+    out.note(format!("色は {} の寄与の割合（紫 −1 〜 黄 1）。符号は射影の向きで、{} と {} の順を入れ替えると符号だけ変わる。棒を押すと選べる", name(&keys[picked]), sheet.vars[0], sheet.vars[1]));
     Some((sheet.shares(uv, picked), out))
 }
 

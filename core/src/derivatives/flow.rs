@@ -90,7 +90,7 @@ fn material(f: &Field, own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
         many => many.iter().find(|k| k.0 == own).ok_or_else(|| "D/Dt の速度の場が 1 つに決まりません（u と v の両方があります）。∂T/∂t + (u·∇)T の形で書いてください".to_string())?,
     };
     let shown = crate::expand::screen_name(picked.0);
-    let note = format!("D/Dt は、速度 {shown} で運ばれる点から見た変わり方 ∂/∂t + ({shown}·∇) と読みました");
+    let note = format!("D/Dt は、速度 {shown} に沿う物質微分 ∂/∂t + ({shown}·∇) と読みました");
     if !notes.contains(&note) {
         notes.push(note);
     }

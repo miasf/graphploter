@@ -259,7 +259,7 @@ export class Stats {
   level(): { mean: number; size: number; lo: number; hi: number; clipped: boolean } {
     let { lo, hi } = this
     let mean = this.kept > 0 ? this.sum / this.kept : 0
-    // 残った点が動かないとき（0 の中に 1 点だけの刻み音など）と、とび抜け方が小さいとき（乱れた列など）は、全部の点を入れる
+    // 残った点が動かないとき（0 の中に 1 点だけの刻み音など）と、とび抜け方が小さいとき（乱れた列など）は、すべての点を入れる
     if (this.allHi - this.allLo <= 1.5 * (hi - lo) || (!(hi > lo) && this.allHi > this.allLo)) {
       lo = this.allLo
       hi = this.allHi

@@ -124,7 +124,7 @@ pub fn properties(vars: &[String], on: &[u16]) -> Vec<Prop> {
     let full = (size - 1) as u16;
     let f = |m: u16| on.binary_search(&m).is_ok();
     let mut out: Vec<Prop> = Vec::new();
-    out.push(("恒真（トートロジー）", on.len() as u32 == size, if on.len() as u32 == size { "全部の組で 1".into() } else { format!("{} で 0", assignment((0..size as u16).find(|&m| !f(m)).unwrap_or(0), vars)) }));
+    out.push(("恒真（トートロジー）", on.len() as u32 == size, if on.len() as u32 == size { "すべての組で 1".into() } else { format!("{} で 0", assignment((0..size as u16).find(|&m| !f(m)).unwrap_or(0), vars)) }));
     out.push(("充足可能", !on.is_empty(), on.first().map_or("どの組でも 0（恒偽）".into(), |&m| format!("{} で 1", assignment(m, vars)))));
     out.push(("真の組の数", true, format!("{} / {}", on.len(), size)));
     let zero = !f(0);
@@ -132,7 +132,7 @@ pub fn properties(vars: &[String], on: &[u16]) -> Vec<Prop> {
     let one = f(full);
     out.push(("1 を保つ", one, format!("F(1,…,1) = {}", u8::from(one))));
     let sd = (0..size as u16).find(|&m| f(m) == f(full ^ m));
-    out.push(("自己双対", sd.is_none(), sd.map_or("どの組でも、全部の変数を反転すると値も反転する".into(), |m| format!("{} と、その反転で値が同じ", assignment(m, vars)))));
+    out.push(("自己双対", sd.is_none(), sd.map_or("どの組でも、すべての変数を反転すると値も反転する".into(), |m| format!("{} と、その反転で値が同じ", assignment(m, vars)))));
     // 単調: m ⊂ m' で F(m) = 1・F(m') = 0 の組（1 ビットだけ違う組で調べれば十分）
     let mono = (0..size as u16).find_map(|m| (0..n).map(|k| bit(n, k)).find(|&b| m & b == 0 && f(m) && !f(m | b)).map(|b| (m, m | b)));
     out.push(("単調", mono.is_none(), mono.map_or("変数を 0 から 1 にして値が 1 から 0 になる所が無い".into(), |(a, b)| format!("{} で 1、{} で 0", assignment(a, vars), assignment(b, vars)))));
@@ -140,7 +140,7 @@ pub fn properties(vars: &[String], on: &[u16]) -> Vec<Prop> {
     let lin = monos.iter().all(|t| t.count_ones() <= 1);
     out.push(("線形", lin, if lin { "リード・マラー展開が 1 次以下".into() } else { "リード・マラー展開に 2 次以上の項がある".into() }));
     let sheffer = !zero && !one && sd.is_some() && mono.is_some() && !lin;
-    out.push(("シェファー関数（これだけで完全）", sheffer, if sheffer { "5 つの性質をどれも持たない（ポストの完全性定理）".into() } else { "5 つの性質のどれかを持つので、これだけでは全部の関数を作れない".into() }));
+    out.push(("シェファー関数（これだけで完全）", sheffer, if sheffer { "5 つの性質をどれも持たない（ポストの完全性定理）".into() } else { "5 つの性質のどれかを持つので、これだけではすべての関数は作れない".into() }));
     out
 }
 

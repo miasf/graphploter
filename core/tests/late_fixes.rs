@@ -43,7 +43,7 @@ fn value(src: &str, defs: &str, ps: &[(&str, f64)]) -> C {
     out[0]
 }
 
-/// 曲線の、横が x にいちばん近い頂点の高さ
+/// 曲線の、横が x に最も近い頂点の高さ
 fn height(m: &MeshResult, x: f64) -> f64 {
     let ps = m.positions();
     let p = ps.chunks_exact(3).filter(|p| p[0].is_finite()).min_by(|a, b| (f64::from(a[0]) - x).abs().total_cmp(&(f64::from(b[0]) - x).abs())).unwrap();

@@ -1,7 +1,7 @@
 // 複素数まで広げた関係式の「影」と、影の 1 点の上にある解。計算は計算エンジン（core/src/complex_shadow.rs。頼みの名前 complexshadow）で、
 // ここは答えの読み方・塗りの依頼の文・解の図形を線と点に直すところだけ。画面の部品は ComplexShadowCard.svelte。
 //
-// Z = p + iq と置く。実部の影 = {p | ある q で R(p + iq)}、虚部の影 = {q | ある p で R(p + iq)}、点の上の解 = {q | R(p + iq)}（虚部の影なら {p | …}）
+// Z = p + iq と置く。実部への射影 = {p | ある q で R(p + iq)}、虚部への射影 = {q | ある p で R(p + iq)}、点の上の解 = {q | R(p + iq)}（虚部への射影なら {p | …}）
 
 import type { Vec3 } from './dragPoints'
 
@@ -71,7 +71,7 @@ export function shadowWords(s: ShadowSet, side: ShadowSide): string {
   const what = side === 're' ? '実部' : '虚部'
   if (s.state === 'empty') return `空（解が 1 つも無い）`
   if (isWhole(s)) return `全体（どの${what}の上にも解がある）`
-  return readable((s.words ?? '').replace(/^[実虚]部の影: /, '')) || s.why || '点ごとに決める形です（図の点を動かすと、その上の解が出ます）'
+  return readable((s.words ?? '').replace(/^[実虚]部への射影: /, '')) || s.why || '点ごとに決める形です（図の点を動かすと、その上の解が出ます）'
 }
 
 /** 解の図形を描く線（折れ線の組）と点。`reach` は、端の無い線を描く長さ */

@@ -2,7 +2,7 @@
 //!
 //! - 値の行 $A^n$: 固有値が 1 つだけなら $A^n=\sum_j\binom nj\lambda^{n-j}N^j$。$N^2=0$ なら $\lambda^n$ 倍の伸びとせん断 $I+\frac n\lambda N$ の積。
 //!   固有値が 2 つ以上なら `matpow(A)` と同じ答え
-//! - 等式の行 $A^n=F(n)$: $F(1)=A$ と $AF(n)=F(n+1)$ を文字のまま確かめれば、数学的帰納法で全部の $n\ge1$ で真。外れる $n$ が見つかれば偽
+//! - 等式の行 $A^n=F(n)$: $F(1)=A$ と $AF(n)=F(n+1)$ を文字のまま確かめれば、数学的帰納法ですべての $n\ge1$ で真。外れる $n$ が見つかれば偽
 //! - $N$ を決めずに $N^2=0$ の行だけがあるとき: $N$ を、1 つ上へずらす $2\times2$ の行列で置き換える。$I,N,\dots,N^{m-1}$ はその行列でも 1 次独立なので、
 //!   そこで成り立つ $N$ の式は、$N^m=0$ のどの $N$ でも成り立ち、外れればそれが反例
 
@@ -226,7 +226,7 @@ pub(crate) fn proved(m: &EMat, f: &dyn Fn(At) -> Option<EMat>, v: &str, params: 
     let (first, next) = (f(At::Value(1)), f(At::Next));
     let step = f(At::Here).and_then(|x| mul_m(m, &x).ok());
     if first.as_ref().is_some_and(|x| same(x, m)) && next.zip(step).is_some_and(|(x, y)| same(&x, &y)) {
-        notes.push(format!("{v} = 1 のとき右辺は A、右辺に A を掛けると {v} を 1 増やしたものになるので、数学的帰納法で全部の {v} について言えます"));
+        notes.push(format!("{v} = 1 のとき右辺は A、右辺に A を掛けると {v} を 1 増やしたものになるので、数学的帰納法ですべての {v} について言えます"));
         return (format!("成り立つ（真）。どの整数 {v} ≥ 1 でも"), notes);
     }
     for k in 1..=8i64 {

@@ -113,7 +113,7 @@ fn power(s: &Scan, k: usize, sheet: &Sheet) -> Result<Option<(String, usize)>, S
     }
     let same = dirs.windows(2).all(|w| bare(&w[0]) == bare(&w[1]));
     if !same {
-        return Err("… で省いた向きが、どれか決まりません（[h, …, h] のように同じ向きにするか、全部書いてください）".into());
+        return Err("… で省いた向きが、どれか決まりません（[h, …, h] のように同じ向きにするか、すべて書いてください）".into());
     }
     let n = letters.len();
     let shown = crate::expand::screen_name(&f);

@@ -278,7 +278,7 @@ fn adjoint_pairs() {
     for (t, imp) in [(LUK, "min(1,1-a+c)"), (LUK, "(a⇒_(T)c)"), (MIN, "(a⇒_(T)c)"), (PRODUCT, "(a⇒_(T)c)")] {
         let k = truth(&format!("{}{imp}", all(t, "")), true);
         // 含意の記号を使えば、全部の組で確かめたと言う（式だけの文は、文書 31 の判定が先に答える。積の含意 c/a は a = 0 で割るので、それも判定が答える）
-        assert!(k.contains("125 組の全部") || !imp.contains('⇒') || t == PRODUCT, "{k}");
+        assert!(k.contains("125 組すべて") || !imp.contains('⇒') || t == PRODUCT, "{k}");
     }
     // min の含意を混ぜると、最初の反例は a = b = 1/4, c = 0
     let godel = "J(x,y)= @cases(1, x<=y; y, x>y) ; ";
@@ -301,7 +301,7 @@ fn conditions_of_t_norms() {
     // 平均: 結合しない・1 が単位元でない。交換と単調は成り立つ
     let n = notes("A(x,y)=(x+y)/2");
     assert!(n.contains("× 結合: A(A(") && n.contains("× 単位元 1") && n.contains("○ 交換・単調"), "{n}");
-    // x y²: 交換しない。反例はちょうどの数で
+    // x y²: 交換しない。反例は厳密な数で
     let n = notes("z=x*y^2");
     assert!(n.contains("× 交換: T(1/2, 1) = 1/2、T(1, 1/2) = 1/4"), "{n}");
     // |x − y| は単調でない

@@ -155,7 +155,7 @@ fn points_on_a_circle() {
     let s = Sheet::new(&rows);
     let scene = s.scene(0);
     assert_eq!(scene.handles[0].write[..2], [Write::Setting("px".into()), Write::Setting("py".into())]);
-    // 動かしていなければ (1, 0)。(3, 4) へつかんで動かすと、いちばん近い円の上の点 (0.6, 0.8)
+    // 動かしていなければ (1, 0)。(3, 4) へつかんで動かすと、最も近い円の上の点 (0.6, 0.8)
     let at = |s: &Sheet| points(s.scene(0).points.iter().find(|l| l.role == Role::Main).unwrap())[0];
     let p = at(&s);
     assert!((p[0] - 1.0).abs() < 1e-12 && p[1].abs() < 1e-12, "{p:?}");
@@ -465,7 +465,7 @@ fn a_rule_row_settles_the_choice() {
     assert!(scene.kind.contains("ζ は別の行で決まっています"), "{}", scene.kind);
     // 並びには「自分で決める」だけ（画面は、それを塗って、ほかを薄くする）
     assert_eq!(scene.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(), ["自分で決める"]);
-    assert!(text(&scene).contains("k = 1〜3 の全部が、この集合に入っています"), "{}", text(&scene));
+    assert!(text(&scene).contains("k = 1〜3 のすべてが、この集合に入っています"), "{}", text(&scene));
     let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=x_(k)^(2)"]);
     assert!(notes(&s, 1).contains("入っていない点があります: k = 1 の 0.09") || notes(&s, 1).contains("k = 2 の 0.25"), "{}", notes(&s, 1));
 }

@@ -649,7 +649,7 @@ fn decided(f: &Formula, params: &Params) -> Option<Found> {
 /// 決められない理由
 fn doubt(f: &Formula) -> &'static str {
     match f {
-        Formula::Quant { exists: false, .. } => "反例は見つかりませんが、全部で成り立つことも示せません",
+        Formula::Quant { exists: false, .. } => "反例は見つかりませんが、すべてで成り立つことも示せません",
         Formula::Quant { .. } => "例は見つかりませんが、無いことも示せません",
         _ => "実部と虚部の条件に直しても、決まりません",
     }

@@ -462,7 +462,7 @@ fn sums_of_principal_minors_by_sets() {
     p.holds("@tr{Lambda}^(2)A=@sumset(S;S⊂⦃1,2,3⦄,abs(S)=2)@det {A_S}");
     p.fails("@tr{Lambda}^(2)A=@sumset(S;S⊂⦃1,2,3⦄,abs(S)=1)@det {A_S}");
     assert_eq!(p.exact("@sumset(S;S⊂⦃1,2,3⦄,abs(S)=2)@det {A_S}"), "11");
-    // 組の全部（空も）の和は det(I+A) = 1 + 6 + 11 + 7 = 25
+    // 組すべて（空も）の和は det(I+A) = 1 + 6 + 11 + 7 = 25
     assert_eq!(p.exact("@sumset(S;S⊂⦃1,2,3⦄)@det {A_S}"), "25");
     p.refused("@sumset(S;⊤)@det {A_S}", "大きさが決まりません");
 }

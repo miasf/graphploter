@@ -89,7 +89,7 @@ impl Sheet<'_> {
         self.zoom(s);
     }
 
-    /// 係数の表（たたくと、その係数が選ばれる）
+    /// 係数の表（押すと、その係数が選ばれる）
     fn coefficients(&self, s: &mut Scene, most: f64, written: bool) {
         let rows = self.values.len();
         let (mut points, mut values, mut tags) = (Vec::new(), Vec::new(), Vec::new());

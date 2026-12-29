@@ -91,7 +91,7 @@ fn different_values_along_lines() {
 
 #[test]
 fn different_only_along_a_parabola() {
-    // x²y/(x⁴ + y²): 直線は全部 0 なのに、y = x² に沿うと 0.5。直線だけで「0 に近づいて見える」と言わない
+    // x²y/(x⁴ + y²): 直線はすべて 0 なのに、y = x² に沿うと 0.5。直線だけで「0 に近づいて見える」と言わない
     let m = run("@mlim((x,y),(0,0)) (x^2 y)/(x^4+y^2)");
     let r = read(&m);
     for (p, t) in r.paths.iter().zip(&r.texts).filter(|(p, _)| p.0[0] == 1.0) {
@@ -188,7 +188,7 @@ fn three_variables() {
 
 #[test]
 fn undefined_paths_are_not_counted() {
-    // √x · y: x < 0 の経路は定義されない（数えない）。数えた経路は全部 0
+    // √x · y: x < 0 の経路は定義されない（数えない）。数えた経路はすべて 0
     let r = read(&run("@mlim((x,y),(0,0)) sqrt(x) y"));
     assert_eq!(r.verdict, LOOKS);
     assert!(r.paths.iter().any(|p| p.1 == 5), "定義されない経路がある");
@@ -327,12 +327,12 @@ fn ridge_along_a_cubic() {
 
 #[test]
 fn ridge_narrower_than_any_path() {
-    // x⁵y/(x¹⁰ + y²): X0 の経路（直線・m = 2, 3 のべき）では全部 0。山の幅は r⁴ で細くなるが、見失わずに追い、
+    // x⁵y/(x¹⁰ + y²): X0 の経路（直線・m = 2, 3 のべき）ではすべて 0。山の幅は r⁴ で細くなるが、見失わずに追い、
     // y ≈ x⁵ に沿うと 0.5 なので「存在しない」
     let m = run("@mlim((x,y),(0,0)) (x^5 y)/(x^10+y^2)");
     let r = read(&m);
     let rad = radial(&m);
-    assert!(r.paths[..72].iter().all(|p| p.1 == 1 && p.2.abs() < 1e-9), "X0 の経路は全部 0");
+    assert!(r.paths[..72].iter().all(|p| p.1 == 1 && p.2.abs() < 1e-9), "X0 の経路はすべて 0");
     assert_eq!(rad.state, STAYS, "{:?}", rad.levels);
     assert!((rad.last_sup() - 0.5).abs() < 0.01, "M(r) = {}", rad.last_sup());
     assert_eq!(r.verdict, DIFFER);

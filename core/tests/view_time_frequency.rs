@@ -105,7 +105,7 @@ fn decibels_from_the_peak_or_from_one() {
     assert_eq!((max.cell_style.range, max.cell_style.unit), (Some((-60.0, 0.0)), " dB"));
     // 暗い所は −60 dB で切る
     assert!(column(&max, 4.0).iter().all(|v| v[1] >= -60.0));
-    says(&max, "0 dB は図の中でいちばん強い所（大きさ 10");
+    says(&max, "0 dB は図の中の最大値（大きさ 10");
     let one = s.set("tfZero", "one").set("tfFloor", 40).over(0);
     near(at(&one, 2.0), 20.0, 0.05);
     near(at(&one, 6.0), 0.0, 0.1);
@@ -400,7 +400,7 @@ fn a_random_walk_and_a_decaying_memory() {
         near(g.series[0].ys[k], 0.8f64.powi(k as i32), 0.08);
     }
     // 乱数の行の絵（道すじ）も残る
-    assert!(scene.cells.is_some() && scene.notes.iter().any(|n| n.starts_with("道すじ")));
+    assert!(scene.cells.is_some() && scene.notes.iter().any(|n| n.starts_with("標本経路")));
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn waves_repeat_after_a_period() {
         near(value(g, lag), (TAU * lag / 3.0).cos(), 0.05);
     }
     assert_eq!(g.series.len(), 1);
-    says(&s, "いちばん高い山は、ずらし 3（相関 1）");
+    says(&s, "最も高い山は、ずらし 3（相関 1）");
 }
 
 #[test]

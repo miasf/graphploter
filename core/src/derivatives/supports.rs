@@ -186,7 +186,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             Err(t) => t,
             Ok(c) => {
                 let Some((t, shown)) = solved(&c, sheet, line) else { continue };
-                notes.push(format!("∀ の条件で書いた傾きの集合は {shown}（支える傾きの全部）"));
+                notes.push(format!("∀ の条件で書いた傾きの集合は {shown}（支持する傾きすべて、つまり劣微分）"));
                 t
             }
         };
@@ -343,7 +343,7 @@ fn extended(f: &str, sheet: &Sheet) -> Option<(Term, Domain)> {
     found.filter(|_| args.len() > 1)
 }
 
-/// 範囲のある凸関数・値が ∞ の所のある関数の劣微分（[`super::subgradient`] の、全部の点で値のある関数の計算が決めなかったとき）
+/// 範囲のある凸関数・値が ∞ の所のある関数の劣微分（[`super::subgradient`] の、すべての点で値のある関数の計算が決めなかったとき）
 pub(super) fn inside(f: &str, a: &str, sheet: &Sheet) -> Option<Slopes> {
     let at = number(a, sheet)?;
     let (t, d, whole) = match extended(f, sheet) {

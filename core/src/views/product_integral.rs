@@ -35,7 +35,7 @@ pub(crate) const STEP: &str = "dstep";
 pub(crate) const END_NEEDS_NUMBER: &str = "A(s) どうしが交換しない積の積分は、端が文字のままでは式で書けません。端の文字をスライダーにすると、数値で計算できます";
 const NEEDS_ENDS: &str = "積の積分には、下と上の端を書いてください（∏_0^1 (I + A(s) ds)）";
 const NEEDS_SQUARE: &str = "積の積分の A(s) は、数か正方行列にしてください";
-const NEEDS_FORM: &str = "積の積分の中身は、I + A(s) ds の形（ds が 0 なら単位行列か 1 になる、ds の 1 次式か e の A(s) ds 乗）で書いてください";
+const NEEDS_FORM: &str = "積積分の中身は、I + A(s) ds の形（ds が 0 なら単位行列か 1 になる、ds の 1 次式か e の A(s) ds 乗）で書いてください";
 
 pub(crate) fn is_name(op: &str) -> bool {
     op == PRODUCT || op == ORDERED

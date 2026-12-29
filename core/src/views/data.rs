@@ -32,7 +32,7 @@ const NAMES: [&str; 4] = ["fit", "interp", "spline", "bezier"];
 const STARTS: usize = 8;
 /// 1 つの初めの値から進める歩数の上限（収束しなければ、そう知らせる）
 const STEPS: usize = 300;
-/// 初めの値を選ぶときに見る点の数の目安（最後は全部の点で当てはめる）
+/// 初めの値を選ぶときに見る点の数の目安（最後はすべての点で当てはめる）
 const GLANCE: usize = 200;
 /// つかめる点を出す点の数（これより多いと、点が重なってつかめない）
 const HANDLES: usize = 2000;
@@ -496,7 +496,7 @@ fn too_big(n: usize, each: usize, u: &Expr, name: &str) -> Result<(), String> {
 // 補間
 // ---------------------------------------------------------------------------
 
-/// `interp(P)`: 全部の点を通る多項式
+/// `interp(P)`: すべての点を通る多項式
 pub(crate) fn interp(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let (d, u) = given(x, args, "interp")?;
     let (xs, ys) = sorted(&d, "interp")?;
@@ -1009,7 +1009,7 @@ fn fitted(x: &mut Expander, d: Data, e: &Expr) -> Result<Fitted, String> {
         let s = search(&f, x.params);
         let Some((found, done)) = chosen(&s, &f.want) else {
             return Err(format!(
-                "当てはめを始められる値が見つかりません（{} の全部の点で、式の値がある {} がありません。式を見直すか、どれかの文字をスライダーにして、目安の値に固定してください）",
+                "当てはめを始められる値が見つかりません（{} のすべての点で、式の値がある {} がありません。式を見直すか、どれかの文字をスライダーにして、目安の値に固定してください）",
                 d.name,
                 joined(&f.unknowns)
             ));
@@ -1348,7 +1348,7 @@ fn size_text(f: &Fitted) -> String {
     let mean = ys.iter().sum::<f64>() / n;
     let spread: f64 = ys.iter().map(|y| (y - mean) * (y - mean)).sum();
     let r2 = if spread > 0.0 { format!("、決定係数 R² = {}", shown(1.0 - rms * rms * n / spread, 4)) } else { String::new() };
-    format!("ずれの大きさ（2 乗の平均の平方根）{}、いちばん大きいずれ {}（{}）{r2}", shown(rms, 4), shown(top, 4), point_text(&f.data.points[k]))
+    format!("ずれの大きさ（2 乗の平均の平方根）{}、ずれの最大値 {}（{}）{r2}", shown(rms, 4), shown(top, 4), point_text(&f.data.points[k]))
 }
 
 /// 補間・ベジエの注と、制御点を結ぶ線
@@ -1367,7 +1367,7 @@ fn point_notes(row: &Row, x: &mut Expander, s: &mut Scene, op: &str, args: &[Exp
             s.note(match xs.len() {
                 1 => "点が 1 つなので、定数です".into(),
                 2 => "2 つの点を通る直線".to_string(),
-                n => format!("{n} 個の点を全部通る、{} 次以下の多項式", n - 1),
+                n => format!("{n} 個の点をすべて通る、{} 次以下の多項式", n - 1),
             });
             let top = ys.iter().fold(0.0f64, |m, y| m.max(y.abs()));
             let w = weights(&xs);
@@ -1458,7 +1458,7 @@ pub fn hull(row: &Row) -> Result<Shaped, String> {
     plane::hull(row)
 }
 
-/// `voronoi(P)`: いちばん近い点ごとの領分（[`plane`]）
+/// `voronoi(P)`: 最も近い点ごとの領分（[`plane`]）
 pub fn voronoi(row: &Row) -> Result<Shaped, String> {
     plane::voronoi(row)
 }

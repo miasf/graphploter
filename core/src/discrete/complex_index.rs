@@ -194,7 +194,7 @@ pub(crate) fn rewritten(sum: bool, args: &[Expr], params: &crate::eval::Params) 
         Formula::And(parts) if parts.iter().any(whole) => {
             let rest: Vec<Formula> = parts.iter().filter(|f| !whole(f)).cloned().collect();
             let args = [args[0].clone(), Expr::Cond(Box::new(Formula::And(rest))), body.clone()];
-            Some(read(sum, &args, params).ok_or_else(|| format!("{} の番号になる複素数の全部を並べられないので、値を決められません（等式が解けないか、無限個あります）", if sum { "Σ" } else { "Π" })))
+            Some(read(sum, &args, params).ok_or_else(|| format!("{} の番号になる複素数をすべて並べられないので、値を決められません（等式が解けないか、無限個あります）", if sum { "Σ" } else { "Π" })))
         }
         _ => read(sum, args, params).map(Ok),
     }

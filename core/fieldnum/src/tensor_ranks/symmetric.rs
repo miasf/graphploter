@@ -1,9 +1,9 @@
-//! 対称テンソルと斉次多項式、交代テンソルとプリュッカーの関係。
+//! 対称テンソルと斉次多項式、交代テンソルとプリュッカー関係式。
 //!
 //! - 対称テンソル（番号を入れ替えても成分が同じ）$T$ と斉次多項式 $f(x)=\sum t_{i_1\dots i_d}x_{i_1}\cdots x_{i_d}$ は 1 対 1。
 //!   $x^\alpha$ の係数は、成分の多項係数倍（$2\times2\times2$ なら $t_{111}x^3+3t_{112}x^2y+3t_{122}xy^2+t_{222}y^3$）
 //! - 軸が 2 本の交代テンソル $P=(p_{ij})$ が $u\otimes v-v\otimes u$ と書けることは、全部の 4 つの番号で
-//!   $p_{ij}p_{kl}-p_{ik}p_{jl}+p_{il}p_{jk}=0$ と同じ（$\mathrm{Gr}(2,n)$ のプリュッカーの関係）
+//!   $p_{ij}p_{kl}-p_{ik}p_{jl}+p_{il}p_{jk}=0$ と同じ（$\mathrm{Gr}(2,n)$ のプリュッカー関係式）
 
 use std::collections::BTreeMap;
 
@@ -100,7 +100,7 @@ pub fn cubic_discriminant<F: Number>(f: &F, p: &Form<F::E>) -> F::E {
         .fold(f.zero(), |s, (k, at)| f.add(&s, &at.iter().fold(f.int(*k), |m, i| f.mul(&m, &v[*i]))))
 }
 
-/// 交代な行列 $P$（$n\times n$、行の順）のプリュッカーの関係で、0 でないもの: 4 つの番号（0 始まり）と左辺の値
+/// 交代な行列 $P$（$n\times n$、行の順）のプリュッカー関係式で、0 でないもの: 4 つの番号（0 始まり）と左辺の値
 pub fn pluecker<R: Ring>(f: &R, n: usize, p: &[R::E]) -> Option<([usize; 4], R::E)> {
     let at = |i: usize, j: usize| &p[i * n + j];
     for i in 0..n {
@@ -118,7 +118,7 @@ pub fn pluecker<R: Ring>(f: &R, n: usize, p: &[R::E]) -> Option<([usize; 4], R::
     None
 }
 
-/// プリュッカーの関係を満たす交代な行列を $u\otimes v-v\otimes u$ に（0 なら None）
+/// プリュッカー関係式を満たす交代な行列を $u\otimes v-v\otimes u$ に（0 なら None）
 pub fn plane<F: Number>(f: &F, n: usize, p: &[F::E]) -> Option<(Vec<F::E>, Vec<F::E>)> {
     let k = p.iter().position(|x| !f.is_zero(x))?;
     let (i, j) = (k / n, k % n);

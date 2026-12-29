@@ -172,7 +172,7 @@ pub struct Found {
     /// 使った出発点までの、更新の回数の合計
     pub rounds: usize,
     pub starts: usize,
-    /// いちばん長い項の長さを $\lVert T\rVert$ で割ったもの（大きければ、低い階数で近づいているだけの疑い）
+    /// 項のノルムの最大値を $\lVert T\rVert$ で割ったもの（大きければ、低い階数で近づいているだけの疑い）
     pub largest: f64,
 }
 
@@ -338,7 +338,7 @@ pub fn joined(train: &[Carriage]) -> Vec<C> {
     out
 }
 
-/// 軸が 2 本（行列）の、いちばん近い階数 `k` の行列（エッカルト・ヤングの定理。こちらは本当にいちばん近い）
+/// 軸が 2 本（行列）の、最も近い階数 `k` の行列（エッカルト・ヤングの定理。こちらは本当に最も近い）
 pub fn nearest_matrix(shape: [usize; 2], items: &[C], k: usize) -> Option<(Vec<C>, f64)> {
     let s = decompose::svd(shape[0], shape[1], items)?;
     let near = low_rank(shape[0], shape[1], &s, k);

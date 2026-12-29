@@ -173,7 +173,7 @@ pub(super) fn row(row: &Row, text: &str) -> Result<Scene, String> {
     if why.is_empty() {
         match size {
             Some(0) => s.note("範囲に元が 1 つも無いときの答えです（∀ の文はいつも真、∃ の文はいつも偽）"),
-            Some(n) => s.note(format!("範囲の元 {} 個の全部で調べました（言っているのは、この範囲のことだけです）", crate::timing::count_text(n as f64))),
+            Some(n) => s.note(format!("範囲の元 {} 個の全部で調べました（この範囲だけの結果です）", crate::timing::count_text(n as f64))),
             None => {}
         }
         return Ok(s);

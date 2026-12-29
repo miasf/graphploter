@@ -454,7 +454,7 @@ fn gathered(v: Vec<Piece>) -> Option<Vec<Piece>> {
     Some(out)
 }
 
-/// どの項にも共通の階乗: 分子はいちばん小さいずれ、分母はいちばん大きいずれ。項は、その多項式倍
+/// どの項にも共通の階乗: 分子はいちばん小さいずれ、分母は最大のずれ。項は、その多項式倍
 struct Kernel {
     up: Vec<Lin>,
     down: Vec<Lin>,

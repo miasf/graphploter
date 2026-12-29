@@ -668,7 +668,7 @@ fn draw(scene: &mut Scene, m: &Measure, w: &Work, tally: &Tally, row: &Row) {
 
 fn notes(scene: &mut Scene, m: &Measure, steps: &[Step], tally: &Tally, row: &Row) {
     scene.note(match &m.shape {
-        Shape::Set(j) if !j.guessed => "証明つき: 全部入る・全く入らないと区間演算で確かめたマスだけを、中・外に数えています",
+        Shape::Set(j) if !j.guessed => "証明つき: 全体が入るか、まったく入らないと区間演算で確かめたマスだけを、中・外に数えています",
         Shape::Set(_) => "見積もり: 区間演算で決められない式なので、マスの中の標本の点で決めています",
         Shape::Drawn(_) => "見積もり: 描いた線・三角形が掛かるマスを数えています",
     });

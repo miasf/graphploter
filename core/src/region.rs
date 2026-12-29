@@ -153,7 +153,7 @@ impl Region {
         ok
     }
 
-    /// 点 p（座標 d を t にしたもの）で、条件の値のいちばん小さいもの（領域に入れば 0 以上。計算できなければ NaN）
+    /// 点 p（座標 d を t にしたもの）で、条件の値の最小値（領域に入れば 0 以上。計算できなければ NaN）
     fn margin(&self, p: &[f64; 3], d: usize, t: f64) -> f64 {
         let cols: Vec<Vec<f64>> = (0..self.n).map(|k| vec![self.maps[k].x(if k == d { t } else { p[k] })]).collect();
         let consts = self.fixed_columns(1);

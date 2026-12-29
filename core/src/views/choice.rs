@@ -397,7 +397,7 @@ impl Choices {
         self.cells.as_ref().map(|c| &c.nodes)
     }
 
-    /// 小区間の全部の点から選べるか（有理数だけ・無理数だけに決めた集合なら偽）
+    /// 小区間のすべての点から選べるか（有理数だけ・無理数だけに決めた集合なら偽）
     pub fn unrestricted(&self) -> bool {
         self.cells.as_ref().is_some_and(|c| c.class == Class::All)
     }
@@ -1312,7 +1312,7 @@ fn checked(row: &Row, claim: &Claim) -> Result<Scene, String> {
             return Ok(s);
         }
     }
-    s.note(if c.last == Some(end) { format!("{letter} = {}〜{end} の全部が、この集合に入っています", c.first) } else { format!("調べた {letter} = {}〜{end} は、全部この集合に入っています", c.first) });
+    s.note(if c.last == Some(end) { format!("{letter} = {}〜{end} のすべてが、この集合に入っています", c.first) } else { format!("調べた {letter} = {}〜{end} は、すべてこの集合に入っています", c.first) });
     Ok(s)
 }
 

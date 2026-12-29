@@ -225,7 +225,7 @@ impl Sections {
         if !dots.is_empty() {
             out.point(Layer::new(Role::Main, &dots));
         }
-        out.note(format!("図は ({}) の座標で、とびとびの成分の選び方の全部を重ねたもの{}", names(s).join(", "), if skipped { "（限りなく伸びる部分と立体は描いていない）" } else { "" }));
+        out.note(format!("図は ({}) の座標で、とびとびの成分の選び方すべてを重ねたもの{}", names(s).join(", "), if skipped { "（限りなく伸びる部分と立体は描いていない）" } else { "" }));
     }
 }
 

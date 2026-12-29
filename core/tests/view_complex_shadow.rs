@@ -1,4 +1,4 @@
-//! 複素数の関係式の実の切り口・実部の影・虚部の影・点の上の解（`core/src/complex_shadow.rs`）。答えは手計算。
+//! 複素数の関係式の実の切り口・実部への射影・虚部への射影・点の上の解（`core/src/complex_shadow.rs`）。答えは手計算。
 //! $x=p+iq$ と置くと、実数の係数の 2 次式 $Q(Z)=c$ は $Q(p)-Q(q)=c$ と $B(p,q)=0$（B は対応する双線形形式）。
 
 use graph_core::{definitions, view_answer, view_settings};
@@ -37,7 +37,7 @@ fn section(head: &str, key: &str) -> String {
     panic!("{head}")
 }
 
-/// 行の切り口・実部の影・虚部の影が、それぞれの文を含むか
+/// 行の切り口・実部への射影・虚部への射影が、それぞれの文を含むか
 fn says(row: &str, vars: &str, slice: &[&str], re: &[&str], im: &[&str]) {
     let head = ask(row, &format!("summary;{vars}"));
     for (key, all) in [("slice", slice), ("re", re), ("im", im)] {
@@ -181,7 +181,7 @@ fn a_bound_on_the_imaginary_part() {
         let head = sheet(&[&bound(e)], &l, "summary;x,y").unwrap().head;
         let re = section(&head, "re");
         assert!(re.contains("\"kind\":\"annulus\"") && re.contains("内の半径 2（縁を含む）、外の半径 √5（縁を含む）"), "{e}: {re}");
-        // 虚部の影は円板 |q| ≤ 1
+        // 虚部への射影は円板 |q| ≤ 1
         assert!(section(&head, "im").contains("x^(2)+y^(2)<=1"), "{head}");
         assert!(section(&head, "slice").contains("\"radius\":2"), "{head}");
     }
@@ -429,7 +429,7 @@ fn shadows_agree_with_the_points() {
             let all: Vec<String> = points.iter().map(|p| p.join(",")).collect();
             let a = sheet(&[r], &[], &format!("inside {side};{names};{}", all.join(","))).unwrap();
             let formula = a.head.contains("\"formula\":true");
-            assert!(formula || side == "im", "{r}: 実部の影が式になりません");
+            assert!(formula || side == "im", "{r}: 実部への射影が式になりません");
             if !formula {
                 continue;
             }

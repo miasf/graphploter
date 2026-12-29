@@ -1,5 +1,5 @@
 //! 部分空間の図（文書 30 の DF4）: 入力側（核と行空間）と出力側（像と左の核）を、横に並べるか、片方だけ原点に描く。
-//! 方程式 $A\mathbf x=\mathbf b$ では、入力側に解の全部と最小の長さの解、出力側に像への射影と残差。
+//! 方程式 $A\mathbf x=\mathbf b$ では、入力側に解の全体と最小の長さの解、出力側に像への射影と残差。
 
 use super::values::pinv_of;
 use super::Equation;
@@ -343,7 +343,7 @@ fn follow(row: &Row, out: &mut Scene, stage: &Stage, m: &Matrix, f: &Four) {
     out.note(text);
 }
 
-/// 方程式 $A\mathbf x=\mathbf b$: 像への射影・残差・最小の長さの解と、解の全部
+/// 方程式 $A\mathbf x=\mathbf b$: 像への射影・残差・最小の長さの解と、解の全体
 pub(super) fn fit(row: &Row, e: &Equation) -> Result<Scene, String> {
     let (m, b, label) = (&e.m, &e.b.a, &e.label);
     let f = spaces(m);
@@ -368,7 +368,7 @@ pub(super) fn fit(row: &Row, e: &Equation) -> Result<Scene, String> {
     };
     let mut out = Scene::new(match (solved, k) {
         (true, 0) => format!("{label}x = b の解 x = {}", vector_text(&x)),
-        (true, _) => format!("{label}x = b の解の全部（{k} 次元。最小の長さの解は {}）", vector_text(&x)),
+        (true, _) => format!("{label}x = b の解の全体（{k} 次元。最小の長さの解は {}）", vector_text(&x)),
         (false, _) => format!("{label}x = b は解けない。最小二乗解 x⁺ = {}、残差の長さ {}", vector_text(&x), format_number(size(&rest))),
     });
     if solved {
@@ -378,7 +378,7 @@ pub(super) fn fit(row: &Row, e: &Equation) -> Result<Scene, String> {
         }
     } else {
         out.note(format!("像への射影 p = {label}x⁺ = {}、残差 b − p = {}（像に直角）", vector_text(&p), vector_text(&rest)));
-        out.note(format!("‖{label}x − b‖ をいちばん小さくする x の全部: x = {}{all}", vector_text(&x)));
+        out.note(format!("‖{label}x − b‖ を最小にする x のすべて: x = {}{all}", vector_text(&x)));
     }
     if let Some(t) = judged(&f.how) {
         out.note(t);
@@ -393,7 +393,7 @@ pub(super) fn fit(row: &Row, e: &Equation) -> Result<Scene, String> {
         if k > 0 && k < n {
             q.flat(row, &mut out, &f.kernel.unit, &origin, Role::Faint, KERNEL, "核");
         }
-        let name = if solved { "解の全部" } else { "最小二乗解の全部" };
+        let name = if solved { "解の全体" } else { "最小二乗解の全体" };
         q.flat(row, &mut out, &f.kernel.unit, &x, Role::Main, KERNEL, if k > 0 { name } else { "" });
         q.arrow(row, &mut out, &origin, &x, Role::Result, 0, "x⁺");
         if let (Some(v), true) = (f.kernel.unit.first(), size(&x) > 1e-9 * stage.reach) {

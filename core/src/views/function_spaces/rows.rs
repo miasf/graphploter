@@ -497,7 +497,7 @@ impl World<'_> {
                         }
                     }
                 }
-                let one = if fs.len() * gs.len() == 1 { format!("⟨{}, {}⟩ = 0", shown(&fs[0]), shown(&gs[0])) } else { "もとになる関数どうしの内積が、全部 0".into() };
+                let one = if fs.len() * gs.len() == 1 { format!("⟨{}, {}⟩ = 0", shown(&fs[0]), shown(&gs[0])) } else { "もとになる関数どうしの内積が、すべて 0".into() };
                 return Ok(Some(self.noted(match open_pair {
                     Some(p) => open(format!("{p} は、小数では 0 と見分けられません")),
                     None => verdict(true, one),
@@ -664,7 +664,7 @@ impl World<'_> {
         let size = if squared { self.square(&rest)? } else { self.length(&rest)? };
         let mut notes = vec![format!("最小になるのは、差が {} のとき（張る空間への射影）", shown(&rest))];
         if space.is_some() {
-            notes[0] = format!("いちばん近い関数は、射影 {}", shown(&near));
+            notes[0] = format!("最も近い関数は、射影 {}", shown(&near));
         }
         let text = format!("{}({}){}", s.chars(0, s.start(k)), engine(&size), s.chars(cut, s.len()));
         if World::related(&text) {
@@ -846,7 +846,7 @@ const NO_RANGE: &str = "内積の行が ∫ f(x) g(x) w(x) dx の形でないの
 fn between(a: f64, b: Option<f64>) -> String {
     match b {
         Some(b) => format!("少なくとも {a}、多くとも {b}（下は多項式を入れた倍率、上は核の 2 乗の積分から）"),
-        None => format!("少なくとも {a}（多項式を入れた倍率のうち、いちばん大きいもの）"),
+        None => format!("少なくとも {a}（多項式を入れた倍率の最大値）"),
     }
 }
 

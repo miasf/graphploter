@@ -3,7 +3,7 @@
 //! 両辺を、動く元の積（語）の和に直す。語は、元を決まった順に並べ替えると $(-1)^{\deg\alpha\deg\beta}$ が出るだけなので、係数は次数の偶奇だけで決まる。
 //! 奇数次の元は 2 度入ると 0。次数の文字の偶奇の組は有限個なので、全部を調べる:
 //!
-//! - どの組でも、並べ替えた語の係数の差が全部 0 → どの次元・どの次数でも真
+//! - どの組でも、並べ替えた語の係数の差がすべて 0 → どの次元・どの次数でも真
 //! - 0 でない語が残る組があり、その語が 0 でない元（$\alpha=e_1\wedge\cdots$ のように番号の重ならない基底の積）が空間に取れる → 偽（その次数を言う）
 //! - 残る語が、次元が足りずにいつも 0 → 真
 //!
@@ -317,7 +317,7 @@ impl Page<'_, '_> {
         let mut values: Vec<Vec<usize>> = (0..count).map(|c| (0..names.len()).map(|k| c / (top + 1).pow(k as u32) % (top + 1)).collect()).collect();
         // 読みやすい反例から（どれも 1 以上で小さいもの）
         values.sort_by_key(|w| w.iter().map(|k| if *k == 0 { 3 } else { *k }).sum::<usize>());
-        // 偶奇だけで決まるのは、次数が整数の係数の式のとき。偶奇の組の全部を、実際に試したか
+        // 偶奇だけで決まるのは、次数が整数の係数の式のとき。偶奇の組すべてを、実際に試したか
         let mut general = plain && self.items.iter().all(|x| integral(self.r, &x.1));
         let mut seen = std::collections::BTreeSet::new();
         for w in &values {
@@ -350,11 +350,11 @@ impl Page<'_, '_> {
             Shown { kind: text.clone(), notes, uses: sliders.clone(), ..Shown::default() }
         };
         if general && seen.len() == 1 << names.len() {
-            let note = "並べ替えの符号は、奇数次の元どうしを入れ替えるときだけ −。次数の偶奇の組を全部調べた".to_string();
+            let note = "並べ替えの符号は、奇数次の元どうしを入れ替えるときだけ −。次数の偶奇の組をすべて調べた".to_string();
             return Ok(now(vec![note]));
         }
         if every {
-            return Ok(now(vec![format!("{0} 次元なので、次数 0〜{0} を全部調べた（それより上の次数の元は 0 だけ）", size.unwrap_or(0))]));
+            return Ok(now(vec![format!("{0} 次元なので、次数 0〜{0} をすべて調べた（それより上の次数の元は 0 だけ）", size.unwrap_or(0))]));
         }
         say("真か偽か、この方法では決められません（小さい次数では合っていますが、どの次数でもとは示せません）")
     }

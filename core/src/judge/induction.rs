@@ -167,7 +167,7 @@ impl Reader<'_> {
                 let found = shift(index, self.n).and_then(|to| {
                     let defs = crate::expand::current_defs();
                     let (var, left, body) = defs.seq(name)?.single_step()?;
-                    // 右辺が使う前の項の、いちばん大きいずれ
+                    // 右辺が使う前の項の、最大のずれ
                     let (order, bad) = (Cell::new(0), Cell::new(false));
                     body.rewrite(&|x| {
                         if let Expr::Index { name: other, index } = x {

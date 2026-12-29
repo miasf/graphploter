@@ -407,7 +407,7 @@ fn where_the_endless_sum_converges() {
     let u = notes(&["y= @taylor (x,e^(x),0,5)"]);
     assert!(u.contains("|u| < 1") && u.contains("x < 0.693147"), "{u}");
     let flat = notes(&["f(x)= @cases(e^(-((1)/(x^(2)))),x≠0;0,x=0)", "y= @taylor (f,x,0,4)"]);
-    assert!(flat.contains("全部 0") && flat.contains("元の式は 0 ではない"), "{flat}");
+    assert!(flat.contains("すべて 0") && flat.contains("元の式は 0 ではない"), "{flat}");
     let open = notes(&["y= @taylor ( abs (x),x,1,3)"]);
     assert!(open.contains("決められません"), "{open}");
 }

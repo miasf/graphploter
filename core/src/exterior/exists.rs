@@ -573,7 +573,7 @@ fn lengths(r: &Reader, p: &[Vec<Rat>], x: &Ext<Rat>, k: usize, inners: &BTreeMap
             let v = (0..u.len()).map(|i| base.add(&base.add(&base.mul(&c, &p[0][i]), &base.mul(&d, &p[1][i])), &base.mul(&t, &u[i]))).collect();
             vec![u, v]
         });
-        return Ok(Meets::Yes(v, format!("{law}。これに合う長さと内積の組は、平面の中で全部取れる")));
+        return Ok(Meets::Yes(v, format!("{law}。これに合う長さと内積の組は、すべて平面のベクトルで実現できる")));
     }
     // 3 本から上: 内積は 0 だけ
     if inners.iter().any(|((i, j), c)| i != j && !c.is_zero()) || !same.is_empty() {

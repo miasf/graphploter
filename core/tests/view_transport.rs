@@ -45,7 +45,7 @@ fn times(s: &Scene) -> &[f64] {
     &s.frames.as_ref().expect("▶ が無い").times
 }
 
-/// 時刻 t に、いちばん近いコマの番号
+/// 時刻 t に、最も近いコマの番号
 fn frame(s: &Scene, t: f64) -> usize {
     let ts = times(s);
     (0..ts.len()).min_by(|a, b| (ts[*a] - t).abs().total_cmp(&(ts[*b] - t).abs())).unwrap()

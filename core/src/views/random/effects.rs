@@ -69,7 +69,7 @@ fn inputs(row: &Row, e: &Expr, written: &Expr) -> Result<Vec<Input>, String> {
         let name = name_of(n);
         let v = all(|| crate::expand::expand(n, row.params)).map_err(explain)?;
         let Some(nodes) = super::expect::nodes(&v) else {
-            return Err(format!("{name} は同時密度・道すじなどで決めた乱数なので、ほかの入力と独立だと確かめられません。主効果と交互作用に分けられるのは、独立な入力の量だけです"));
+            return Err(format!("{name} は同時密度や確率過程などで決めた乱数なので、ほかの入力と独立だと確かめられません。主効果と交互作用に分けられるのは、独立な入力の量だけです"));
         };
         if let Some((other, _)) = own.iter().find(|o| o.1.iter().any(|m| nodes.contains(m))) {
             let why = match (reached_cov(&own, other, &names, n, row)?, ()) {
@@ -85,7 +85,7 @@ fn inputs(row: &Row, e: &Expr, written: &Expr) -> Result<Vec<Input>, String> {
             _ => return Err(format!("{name} は、いくつかの乱数か 1 次式でない式から作った量です。入力には、宣言した乱数（かその 1 次式）を 1 つずつ使ってください")),
         }
     }
-    let all = super::expect::nodes(e).ok_or("この量には、道すじ・同時密度などの乱数が入っているので、入力ごとに分けられません")?;
+    let all = super::expect::nodes(e).ok_or("この量には、確率過程や同時密度などの乱数が入っているので、入力ごとに分けられません")?;
     if all.iter().any(|n| !out.iter().any(|i| i.node == *n)) {
         return Err("関数の定義の中で使っている乱数があります。入力は、f(X, Y) のように引数に書いてください".into());
     }
@@ -429,7 +429,7 @@ pub(super) fn row(row: &Row, e: &Expr, written: &Expr) -> Result<Scene, String> 
     let gap = full.iter().zip(&shown).map(|(f, v)| if asked.stage == Stage::Rest { v.abs() } else { (f - v).abs() }).fold(0.0f64, f64::max);
     if matches!(asked.stage, Stage::Sum | Stage::Rest) {
         let gap = if gap <= 1e-12 * (hi - lo).abs().max(hi.abs()) { 0.0 } else { gap };
-        s.note(format!("図の {side} × {side} の点で見た、元の式と {} 項の和の差の最大は {}（点で見た値で、範囲の全部での上限ではありません）", asked.n, short(gap)));
+        s.note(format!("図の {side} × {side} の点で見た、元の式と {} 項の和の差の最大は {}（点で見た値で、範囲全体での上限ではありません）", asked.n, short(gap)));
     }
     let others: Vec<String> = (0..d).filter(|i| *i != a && *i != b).map(|i| format!("{} = {}", inputs[i].name, short(inputs[i].rest + inputs[i].slope * still[i]))).collect();
     s.note(format!("図は横が {}、{}が {}{}。色は {} から {} まで（幅は、どの段でも同じ）", inputs[a].name, if row.flat { "縦" } else { "奥" }, inputs[b].name, if others.is_empty() { String::new() } else { format!("、ほかの入力は {} に止めた断面", others.join("・")) }, short(colors.0), short(colors.1)));

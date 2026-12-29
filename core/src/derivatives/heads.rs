@@ -17,7 +17,7 @@ use crate::parser::{Rel, Tok};
 use crate::textbook::{Read, Sheet};
 
 const SCHWARZ: &str = "シュワルツ微分 f‴/f′ − (3/2)(f″/f′)² と読みました";
-const NOTES: [&str; 6] = ["", SCHWARZ, "D* は、余微分（導関数の転置を掛ける）と読みました", "D_t は、t での偏微分と読みました", "D^n は、n 回の微分と読みました", "決めていない H・θ は、段の関数（x < 0 で 0、x > 0 で 1）と読みました"];
+const NOTES: [&str; 6] = ["", SCHWARZ, "D* は、余微分（導関数の転置を掛ける）と読みました", "D_t は、t での偏微分と読みました", "D^n は、n 回の微分と読みました", "定義の無い H・θ は、ヘヴィサイドの階段関数（x < 0 で 0、x > 0 で 1）と読みました"];
 
 /// 読む形があるかもしれない文か（字の並びだけ。D のある行は、呼ぶ側がもう見ている）
 pub(super) fn maybe(line: &str) -> bool {

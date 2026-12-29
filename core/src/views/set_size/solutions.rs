@@ -3,7 +3,7 @@
 //! - 有限個なら「有限集合（1 個: ln 2）」、無ければ「空集合」
 //! - 限りなく続く解は「限りなく続く集合（x = πn、n は整数）」。範囲が両側とも書いてあれば、その中の解を並べて有限集合に
 //!
-//! 解の全部は、式の形から求めて元の式に入れて確かめたもの。数値で見つけた点は使わない。
+//! 解の全体は、式の形から求めて元の式に入れて確かめたもの。数値で見つけた点は使わない。
 //! 方程式が 1 本で、ほかの条件が $x$ の範囲だけの集合だけを読む
 
 use super::{is_exact, number_text, Num};
@@ -149,7 +149,7 @@ pub(super) fn words(set: &SetE, params: &Params) -> Option<(String, Vec<Vec<Num>
             let closed = matches!(r, Rel::Le | Rel::Ge);
             if up { read.below(t, closed)? } else { read.above(t, closed)? }
         }
-        // 解の全部
+        // 解の全体
         let own = |e: &Expr, c: &mut Converter| c.term_with(vec![(x.clone(), Term::Sym(x.clone()))], e);
         let [l, r] = read.chain.exprs.as_slice() else { return None };
         let (lt, rt) = (own(l, &mut c).ok()?, own(r, &mut c).ok()?);

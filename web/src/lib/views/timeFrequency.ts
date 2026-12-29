@@ -11,5 +11,5 @@ export const WIDTH_STEPS = 8 * PER_TEN
 /** 棒の位置 → 窓の幅（有効数字 2 桁） */
 export const widthOfStep = (k: number): number => Number((10 ** (LEAST + k / PER_TEN)).toPrecision(2))
 
-/** 窓の幅 → 棒の位置（いちばん近い刻み） */
+/** 窓の幅 → 棒の位置（最も近い刻み） */
 export const stepOfWidth = (w: number): number => (w > 0 ? Math.min(WIDTH_STEPS, Math.max(0, Math.round((Math.log10(w) - LEAST) * PER_TEN))) : 0)

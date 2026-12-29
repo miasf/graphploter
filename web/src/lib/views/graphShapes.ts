@@ -141,7 +141,7 @@ export function valueAt(xs: ArrayLike<number>, ys: ArrayLike<number>, at: number
   return null
 }
 
-/** 時刻（段の番号）v にいちばん近いコマ */
+/** 時刻（段の番号）v に最も近いコマ */
 export function nearestFrame(times: ArrayLike<number>, v: number): number {
   let best = 0
   for (let k = 1; k < times.length; k++) if (Math.abs(times[k] - v) < Math.abs(times[best] - v)) best = k

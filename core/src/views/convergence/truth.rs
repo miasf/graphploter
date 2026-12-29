@@ -53,8 +53,8 @@ pub(super) fn of(row: &Row, x: &mut Expander, f: &Family, samples: &[Sample]) ->
     const ASK: &str = "本当の値を自動で求められません。⚙ の「本当の値」で「自分で書く」を選んで、値を書いてください";
     match &f.source {
         Source::Path(p) => match p.end {
-            Some(end) => Ok(settled(end[..p.d].to_vec(), samples, "歩みの行き着いた点。もう動かない所")),
-            None => Err(format!("歩みが 1 点に落ち着かないので、{ASK}")),
+            Some(end) => Ok(settled(end[..p.d].to_vec(), samples, "反復の収束先。これ以上動かない点")),
+            None => Err(format!("反復が 1 点に収束しないので、{ASK}")),
         },
         Source::Sum { sum, .. } => integral(x, sum).ok_or_else(|| ASK.to_string()),
         Source::Terms { name, from } => {

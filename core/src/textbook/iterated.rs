@@ -151,7 +151,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(Some(t));
     }
     if let Some(t) = crate::views::histories::orders::read(line) {
-        notes.push("… の先は、積分を 1 回ずつ増やした A(s₁)A(s₂)⋯（後の時刻が左）の級数です。A が範囲で有界なら必ず 1 つの値に近づき、その値は積の積分と同じです".into());
+        notes.push("… の先は、積分を 1 回ずつ増やした A(s₁)A(s₂)⋯（後の時刻が左）の級数です。A が範囲で有界なら必ず 1 つの値に近づき、その値は積積分と同じです".into());
         return Ok(Some(t));
     }
     Ok(None)

@@ -3299,7 +3299,7 @@ pub(crate) fn solve_for(l: &Lit, var: &str, ps: &crate::eval::Params) -> Option<
     if isolated.is_some() {
         return isolated;
     }
-    // 2 次以下: a v² + b v + c = 0（a が 0 でなければ根の公式、0 で b が 0 でなければ −c / b、全部 0 ならどの v でもよい。
+    // 2 次以下: a v² + b v + c = 0（a が 0 でなければ根の公式、0 で b が 0 でなければ −c / b、すべて 0 ならどの v でもよい。
     // 0 になりうるのは、座標による係数だけ）
     let g = sub(l.l.clone(), l.r.clone());
     let mut names = Vec::new();
@@ -3520,7 +3520,7 @@ fn polynomial_image(l: &Lit, var: &str, span: &Span, ps: &crate::eval::Params) -
 /// - 谷か山の底 a* が範囲の中にあり、底の値が 0 か反対の符号で、端のどちらかが谷・山の外側の符号
 /// - F が a によらず 0（どの a でもよい）
 ///
-/// 範囲が ℝ なら、p ≠ 0 で判別式 ≥ 0・p = 0 で q ≠ 0・全部 0。係数に値の無い所があるもの、係数が数で範囲に有限の開いた端の無いものは None
+/// 範囲が ℝ なら、p ≠ 0 で判別式 ≥ 0・p = 0 で q ≠ 0・すべて 0。係数に値の無い所があるもの、係数が数で範囲に有限の開いた端の無いものは None
 /// （今までどおり根で解く）
 fn quadratic_equation(f: &Expr, var: &str, span: &Span, ps: &crate::eval::Params) -> Option<Formula> {
     use crate::diff::{div, mul, neg, sub};

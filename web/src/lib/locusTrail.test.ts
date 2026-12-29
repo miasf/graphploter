@@ -26,7 +26,7 @@ let long: ParamTrail | undefined
 for (let k = 0; k < PARAM_TRAIL_MAX + 25; k++) long = addTrailPoint(long, [k, 0, 0, k], 'a').trail
 check(long!.values.length === PARAM_TRAIL_MAX && long!.values[0] === 25 && long!.points[0] === 25, '上限')
 
-// 段に分ける: 全部の点が古い順に入り、新しい段ほど濃い
+// 段に分ける: すべての点が古い順に入り、新しい段ほど濃い
 const bands = trailBands(long!)
 check(bands.length === 4, '段の数')
 check(bands.reduce((n, b) => n + b.positions.length / 3, 0) === PARAM_TRAIL_MAX, 'すべての点を含む')

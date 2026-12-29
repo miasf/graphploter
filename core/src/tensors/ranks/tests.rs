@@ -1,4 +1,4 @@
-//! 成分をちょうどの数のまま渡したときの答えの文（行からの読みは `core/tests/tensor_ranks.rs`）
+//! 成分を厳密な数のまま渡したときの答えの文（行からの読みは `core/tests/tensor_ranks.rs`）
 
 use fieldnum::tensor_ranks::{sum_of, Over};
 
@@ -131,8 +131,8 @@ fn symmetric_and_alternating() {
 fn pictures_say_approximate() {
     let t = given(&CUBE, &[3, 0, 0, 0, 0, 0, 0, 1]);
     let s = pictures::nearer(&t, &[1, 1, 1]).unwrap();
-    // 3e111 + e222 のいちばん近い階数 1 は 3e111、残差 1（下界に届く）
-    assert!(s.kind.contains("残差 約 1（") && s.notes[0].contains("いちばん近い") && !s.notes[0].contains("言い切れません"), "{s:?}");
+    // 3e111 + e222 の最も近い階数 1 は 3e111、残差 1（下界に届く）
+    assert!(s.kind.contains("残差 約 1（") && s.notes[0].contains("最も近い") && !s.notes[0].contains("言い切れません"), "{s:?}");
     // W の階数 1 の近似は、下界（1）に届かない: 残差 √(3 − 4/3) ≈ 1.291
     let s = pictures::nearer(&given(&CUBE, &W), &[1, 1, 1]).unwrap();
     assert!(s.kind.contains("残差 約 1.291（") && s.notes[0].contains("言い切れません"), "{} {:?}", s.kind, s.notes);

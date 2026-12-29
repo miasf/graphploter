@@ -144,7 +144,7 @@ pub(super) struct Sample {
 // 読む
 // ---------------------------------------------------------------------------
 
-const USABLE: &str = "番号 n か刻み h で変わる値の行（n・h のスライダーの入った式・数列・関数・極限・無限和・リーマン和・定積分・orbit の歩み）で使えます";
+const USABLE: &str = "番号 n か刻み h で変わる値の行（n・h のスライダーの入った式・数列・関数・極限・無限和・リーマン和・定積分・orbit の反復）で使えます";
 
 /// 番号とみる文字
 fn is_index(name: &str) -> bool {
@@ -434,7 +434,7 @@ impl Family {
         out
     }
 
-    /// 全部の点（時間で区切って、続きは次の頼みで）
+    /// すべての点（時間で区切って、続きは次の頼みで）
     pub fn samples(&self, row: &Row, x: &mut Expander) -> Result<Vec<Sample>, String> {
         if let Source::Path(p) = &self.source {
             let size = p.points.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));

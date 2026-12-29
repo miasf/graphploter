@@ -311,9 +311,9 @@ pub(super) fn notes(s: &Solved, t: &Told, line: &dyn Fn(usize) -> String) -> Vec
             let list: Vec<String> = with.iter().map(|k| format!("${}$", quoted(&line(*k)))).collect();
             let with = if list.is_empty() { "線型であること".into() } else { list.join("、") };
             if matches!(t.verdict, Verdict::Now(_)) {
-                return vec![format!("{with} と、この行を全部満たす {name} は今の値だけ")];
+                return vec![format!("{with} と、この行をすべて満たす {name} は今の値だけ")];
             }
-            vec![format!("{with} と、この行を全部満たす {name} はありません")]
+            vec![format!("{with} と、この行をすべて満たす {name} はありません")]
         }
         Verdict::Unused(why) if !why.is_empty() => vec![why.clone()],
         _ => Vec::new(),
@@ -325,7 +325,7 @@ pub(super) fn summary(s: &Solved) -> Vec<String> {
     let name = pretty_name(s.ctx.name);
     match &s.state {
         State::Missing(why) => vec![format!("{name} はまだ決まりません: {why}")],
-        State::Clash(None) => vec![format!("性質を全部満たす写像 {name} はありません")],
+        State::Clash(None) => vec![format!("性質をすべて満たす写像 {name} はありません")],
         State::Known { left } | State::Clash(Some(left)) => {
             // 長さをそろえる（スライダーを動かしてぶつかっても、説明の行の数が変わらない）
             let all = !matches!(s.state, State::Clash(_));

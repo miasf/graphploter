@@ -546,7 +546,7 @@ impl Rule {
                             *a = Int::from(c[k] as i64);
                         }
                         if let Some(r) = node.eval(&at) {
-                            // f64 に入らない大きさは、いちばん大きい値の色（字は正確）
+                            // f64 に入らない大きさは、最大値の色（字は正確）
                             *v = r.to_f64().value().clamp(f64::MIN, f64::MAX);
                             if v.abs() > WHOLE {
                                 if let Some(i) = as_int(&r) {
@@ -635,7 +635,7 @@ fn fill(row: &Row, rule: &Rule, vars: &[&str], count: usize, what: &str, at: imp
 // table(…) の行
 // ---------------------------------------------------------------------------
 
-/// 正の整数の引数（端数はいちばん近い整数にして知らせる。スライダーを動かしている間に誤りにならないように）
+/// 正の整数の引数（端数は最も近い整数にして知らせる。スライダーを動かしている間に誤りにならないように）
 fn count(row: &Row, text: &str, what: &str, scene: &mut Scene) -> Result<usize, String> {
     let v = row.number(text, what)?;
     let n = v.round();

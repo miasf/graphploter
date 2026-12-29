@@ -159,7 +159,7 @@ fn false_limits_start_from_the_counterexample() {
 fn a_delta_of_your_own() {
     let r = limit("0< abs(x-2)< {delta}", "abs(x^(2)-4)< {varepsilon}");
     let good = scene(&[&r], "eveps=0.5 evown=true evdel=0.1", "");
-    assert!(told(&good).contains("ε = 0.5、δ = 0.1 のとき、全部、帯の中（区間演算で確かめました）") && (number(&good, DELTA) - 0.12132).abs() < 1e-5, "{}", told(&good));
+    assert!(told(&good).contains("ε = 0.5、δ = 0.1 のとき、すべて帯の中（区間演算で確かめました）") && (number(&good, DELTA) - 0.12132).abs() < 1e-5, "{}", told(&good));
     assert!(of_role(&good, Role::Warn).is_empty());
     let bad = scene(&[&r], "eveps=0.5 evown=true evdel=0.2", "");
     let mark = points(of_role(&bad, Role::Warn)[0])[0];
@@ -179,7 +179,7 @@ fn sliders_are_the_widths() {
     assert!(told(&s).contains("x = 2.125") && told(&s).contains("0.51562"), "{}", told(&s));
     assert_eq!(points(of_role(&s, Role::Warn)[0]), [[2.125, 4.515625, 0.0]]);
     let s = scene(&[r], "", "varepsilon=0.5 delta=0.1");
-    assert!(of_role(&s, Role::Warn).is_empty() && told(&s).contains("全部、帯の中"), "{}", told(&s));
+    assert!(of_role(&s, Role::Warn).is_empty() && told(&s).contains("すべて帯の中"), "{}", told(&s));
     let knobs: Vec<(&str, f64, Option<&str>)> = s.knobs.iter().map(|k| (k.key, k.value, k.slider.as_deref())).collect();
     assert_eq!(knobs, [("eveps", 0.5, Some("varepsilon")), ("evdel", 0.1, Some("delta"))]);
     assert!(s.handles.iter().flat_map(|h| &h.write).any(|w| matches!(w, Write::Slide { key, .. } if key == "param:delta")));
@@ -207,7 +207,7 @@ fn ranges_of_the_variable() {
 #[test]
 fn far_away_and_infinite_values() {
     let s = scene(&["@forall({varepsilon}∈(0,∞)) @exists(M) @forall(x) x>M⇒ abs(((1)/(x)))< {varepsilon}"], "eveps=0.5", "");
-    assert!(told(&s).contains("x > 2 なら全部、帯の中"), "{}", told(&s));
+    assert!(told(&s).contains("x > 2 ならすべて帯の中"), "{}", told(&s));
     let s = scene(&["@forall({varepsilon}∈(0,∞)) @exists(M) @forall(x) x>M⇒ abs(((1)/(x)))< {varepsilon}"], "eveps=0.5 evown=true evdel=1", "");
     assert!(told(&s).contains("外れる点があります") && (number(&s, "使える最小の M") - 2.0).abs() < 1e-6, "{}", told(&s));
     // 1/x² > 4 は |x| < 1/2

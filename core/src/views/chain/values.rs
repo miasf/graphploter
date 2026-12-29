@@ -1,4 +1,4 @@
-//! 式の中の値（文書 30 の DF11）: $\operatorname{stationary}(P)$ 定常分布・$\operatorname{absorb}(P)$ 吸い込まれる確率・$\operatorname{absorbtime}(P)$ 平均の歩数。
+//! 式の中の値（文書 30 の DF11）: $\operatorname{stationary}(P)$ 定常分布・$\operatorname{absorb}(P)$ 吸収確率・$\operatorname{absorbtime}(P)$ 平均の歩数。
 //!
 //! - 行の和が全部 1 なら行の向き（$\pi P=\pi$。行列の左に書いた組は横の並びと読む）、そうでなく列の和が全部 1 なら列の向き（$P\pi=\pi$）
 //! - 成分に座標・媒介変数・スライダーが入ってよい。いつも 0 の所だけを「移れない」と読み、答えは成分の式にする（スライダーを動かしても、式が
@@ -161,7 +161,7 @@ impl Read {
         let closed = self.closed();
         let [one] = closed.as_slice() else {
             let list = closed.iter().map(|c| format!("{{{}}}", c.states.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("・");
-            return Err(format!("定常分布が 1 つに決まりません（出られないかたまりが {} つ: {list}）。行列の行の ⚙「推移の図」に、かたまりごとの定常分布が出ます", closed.len()));
+            return Err(format!("定常分布が 1 つに決まりません（再帰類が {} つ: {list}）。行列の行の ⚙「推移の図」に、再帰類ごとの定常分布が出ます", closed.len()));
         };
         let Some(q) = &self.exact else { return Ok(listed(self.formula(one))) };
         let mut items = vec![Expr::Num(0.0); self.n];
@@ -192,12 +192,12 @@ pub(crate) fn still(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 
 /// 行が状態、列が出られないかたまり（いちばん小さい番号の順）。かたまりが 1 つなら、縦の並び
 pub(crate) fn absorb(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    let m = read(x, args, "吸い込まれる確率 absorb")?;
+    let m = read(x, args, "吸収確率 absorb")?;
     Ok(Val::S(Mat { rows: m.n, cols: m.closed().len(), items: m.sink().0 }.into_expr()))
 }
 
 pub(crate) fn absorb_time(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    let m = read(x, args, "吸い込まれるまでの平均の歩数 absorbtime")?;
+    let m = read(x, args, "吸収までの平均の歩数 absorbtime")?;
     Ok(Val::S(Mat { rows: m.n, cols: 1, items: m.sink().1 }.into_expr()))
 }
 
@@ -209,8 +209,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Ok(e) = crate::parser::parse_with(row.source, &crate::expand::names()) else { return Ok(Shaped::No) };
     let what = match &e {
         Expr::Op { op, .. } if op == "stationary" => "定常分布 π",
-        Expr::Op { op, .. } if op == "absorb" => "吸い込まれる確率",
-        Expr::Op { op, .. } if op == "absorbtime" => "吸い込まれるまでの平均の歩数",
+        Expr::Op { op, .. } if op == "absorb" => "吸収確率",
+        Expr::Op { op, .. } if op == "absorbtime" => "吸収までの平均の歩数",
         _ => return Ok(Shaped::No),
     };
     let Some((rows, cols, items)) = crate::expand::matrix_value(&e, row.params)? else { return Ok(Shaped::No) };
@@ -228,7 +228,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
-    let mut out = Scene::new(format!("{what}（{rows} 状態、入ると出られないかたまり {cols} つ）"));
+    let mut out = Scene::new(format!("{what}（{rows} 状態、再帰類 {cols} つ）"));
     for (i, line) in all.chunks(cols).enumerate() {
         out.note(format!("{} から: {}", i + 1, super::tuple(line)));
     }

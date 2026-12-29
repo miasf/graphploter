@@ -22,8 +22,8 @@ pub(super) fn values(f: &str, points: &[Item], table: Option<&Set>) -> Result<Ve
         }
         match hits.len() {
             1 => Ok(hits.remove(0)),
-            0 => Err(format!("{} に、{} の行き先がありません", written(f), x.text())),
-            n => Err(format!("{} に、{} の行き先が {n} 個あります（写像ではありません）", written(f), x.text())),
+            0 => Err(format!("{} に、{} の像がありません", written(f), x.text())),
+            n => Err(format!("{} に、{} の像が {n} 個あります（写像ではありません）", written(f), x.text())),
         }
     };
     points.iter().map(one).collect()
@@ -51,27 +51,27 @@ pub(super) fn row(row: &Row, text: &str) -> Result<Option<Scene>, String> {
     super::super::note_sliders(&format!("{f}(0)"), row.params);
     let mut at = Vec::new();
     for (p, v) in x.names.iter().zip(values(&f, &x.points, table.as_ref())?) {
-        at.push(y.at(&v).ok_or_else(|| format!("{}({p}) = {} が、行き先の台 {} に入っていません", written(&f), v.text(), y.tell(y.whole())))?);
+        at.push(y.at(&v).ok_or_else(|| format!("{}({p}) = {} が、終域の台 {} に入っていません", written(&f), v.text(), y.tell(y.whole())))?);
     }
     let shown = written(&f);
     let back = |v: u64| (0..at.len()).filter(|k| v >> at[*k] & 1 == 1).fold(0u64, |c, k| c | 1 << k);
     let ahead = |u: u64| x.members(u).fold(0u64, |c, k| c | 1 << at[k]);
     let broken = y.sets.iter().copied().find(|v| !x.has(back(*v)));
     let mut s = Scene::new(match broken {
-        None => format!("成り立つ（真）: {shown} は連続（行き先の開集合 {} 個の逆像が、全部 開集合）", y.sets.len()),
+        None => format!("成り立つ（真）: {shown} は連続（終域の開集合 {} 個の逆像が、すべて開集合）", y.sets.len()),
         Some(v) => format!("成り立たない（偽）: {shown} は連続でない（開集合 {} の逆像 {} が、開集合でない）", y.tell(v), x.tell(back(v))),
     });
-    s.note(format!("行き先: {}", x.names.iter().zip(&at).map(|(p, k)| format!("{p} ↦ {}", y.names[*k])).collect::<Vec<_>>().join("、")));
+    s.note(format!("像: {}", x.names.iter().zip(&at).map(|(p, k)| format!("{p} ↦ {}", y.names[*k])).collect::<Vec<_>>().join("、")));
     let twice = (0..at.len()).find_map(|k| (0..k).find(|j| at[*j] == at[k]).map(|j| (j, k)));
     let lost = y.members(y.whole() & !ahead(x.whole())).next();
     match (twice, lost) {
         (Some((j, k)), _) => s.note(format!("1 対 1 でない（{shown}({}) = {shown}({}) = {}）ので、同相写像ではない", x.names[j], x.names[k], y.names[at[k]])),
         (None, Some(l)) => s.note(format!("1 対 1 だが、{} に届く点が無いので、同相写像ではない", y.names[l])),
         (None, None) => match (broken, x.sets.iter().copied().find(|u| !y.has(ahead(*u)))) {
-            (None, None) => s.note("1 対 1 で全部に届き、逆写像も連続なので、同相写像"),
-            (None, Some(u)) => s.note(format!("1 対 1 で全部に届くが、逆写像は連続でない（開集合 {} の像 {} が、開集合でない）ので、同相写像ではない", x.tell(u), y.tell(ahead(u)))),
-            (Some(_), None) => s.note("1 対 1 で全部に届き、逆写像は連続だが、もとの写像が連続でないので、同相写像ではない"),
-            (Some(_), Some(_)) => s.note("1 対 1 で全部に届くが、同相写像ではない"),
+            (None, None) => s.note("全単射で、逆写像も連続なので、同相写像"),
+            (None, Some(u)) => s.note(format!("全単射だが、逆写像は連続でない（開集合 {} の像 {} が、開集合でない）ので、同相写像ではない", x.tell(u), y.tell(ahead(u)))),
+            (Some(_), None) => s.note("全単射で、逆写像は連続だが、もとの写像が連続でないので、同相写像ではない"),
+            (Some(_), Some(_)) => s.note("全単射だが、同相写像ではない"),
         },
     }
     if row.draw && x.names.len() <= draw::MOST && y.names.len() <= draw::MOST {

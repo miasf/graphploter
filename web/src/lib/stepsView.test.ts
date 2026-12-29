@@ -1,4 +1,4 @@
-// 反復の歩み（文書 25 の FV4）を、画面と同じ手順（LaTeX → 計算エンジンの文 → WASM → 絵）で通すテスト。実行: npm test -- stepsView
+// 写像の反復（文書 25 の FV4）を、画面と同じ手順（LaTeX → 計算エンジンの文 → WASM → 絵）で通すテスト。実行: npm test -- stepsView
 // 数の正しさは core/tests/view_steps.rs。ここは、サンプルの行が全部描けて、種類の文・注が届くことと、書き間違いが誤りになることを見る
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'

@@ -31,12 +31,12 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
     if board.row.flat {
         // 2D の表示は、床への影をちょうど上から見たもの
         let (key, own) = &b.coefs[0];
-        board.sided(out, &[(c, own.value)], ["床への影（正の向き）", "床への影（負の向き）"], None);
+        board.sided(out, &[(c, own.value)], ["床への射影（正の向き）", "床への射影（負の向き）"], None);
         out.line(board.line(role_of(own.value), &[vec![c[0], c[1], c[2], c[3], c[0]]]));
         arms(board, b, out);
         board.turn(out, role_of(own.value), ZERO, [u[0], u[1], 0.0], [v[0], v[1], 0.0]);
         out.labels.push(board.label(Role::Result, by(c[2], 0.5), format!("{} {}", signed(own), name_of(key))));
-        out.note(format!("上から見た図（床への影）。3D の表示にすると、もとの平行四辺形（面積 {area}）と 3 枚の壁の影が見える"));
+        out.note(format!("上から見た図（床への射影）。3D の表示にすると、もとの平行四辺形（面積 {area}）と 3 枚の壁への射影が見える"));
         return;
     }
     let most = c.iter().flatten().fold(0.0, |a: f64, x| a.max(x.abs()));
@@ -47,7 +47,7 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
     out.fill(board.quads(Role::Result, &[c]).named("もとの平行四辺形"));
     out.line(board.line(Role::Result, &[vec![c[0], c[1], c[2], c[3], c[0]]]));
     let walls: Vec<([V; 4], f64)> = b.coefs.iter().map(|(key, x)| (c.map(|p| onto(p, key, far)), x.value)).collect();
-    board.sided(out, &walls, ["壁への影（正の向き）", "壁への影（負の向き）"], Some(PICK));
+    board.sided(out, &walls, ["壁への射影（正の向き）", "壁への射影（負の向き）"], Some(PICK));
     for ((key, x), (w, _)) in b.coefs.iter().zip(&walls) {
         let role = role_of(x.value);
         out.line(board.line(role, &[vec![w[0], w[1], w[2], w[3], w[0]]]));
@@ -56,9 +56,9 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
         let low = by(add(w[1], w[3]), 0.5);
         out.labels.push(board.label(Role::Main, low, format!("{} {}", signed(x), name_of(key))));
     }
-    // 選んだ影へ落とす線
+    // 選んだ射影へ下ろす垂線
     let drop: Vec<Vec<V>> = c.iter().zip(&walls[picked].0).map(|(p, q)| vec![*p, *q]).collect();
-    out.line(board.line(Role::Aux, &drop).named("選んだ影へ落とす線"));
+    out.line(board.line(Role::Aux, &drop).named("選んだ射影へ下ろす垂線"));
     // 壁の枠
     let frame = |key: &[usize]| {
         let (i, j) = (key[0], key[1]);
@@ -75,7 +75,7 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
     let mut steps = vec![place(c)];
     let mut texts = vec!["▶ で、平行四辺形を壁へ 1 枚ずつ落とす".to_string()];
     for ((key, x), (w, _)) in b.coefs.iter().zip(&walls) {
-        texts.push(format!("{} の壁へ: 影の向きつきの面積は {}", name_of(key), signed(x)));
+        texts.push(format!("{} の壁へ: 射影の符号付き面積は {}", name_of(key), signed(x)));
         steps.push(place(*w));
         texts.push("もとの場所へ戻す".into());
         steps.push(place(c));
@@ -84,9 +84,9 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
     let sum = format!("{} = 面積²（面積 {area}）", squares.join(" + "));
     *texts.last_mut().unwrap() = sum.clone();
     Stages { name: "落とす順", texts, layers: vec![(Target::Fills(copy), steps)], words: Vec::new() }.put(out);
-    out.note(format!("3 つの係数は、3 枚の壁に落ちた影の向きつきの面積。{sum}"));
+    out.note(format!("3 つの係数は、3 枚の壁への射影の符号付き面積。{sum}"));
     let (key, x) = &b.coefs[picked];
-    out.note(format!("選んだ影 {}（影をたたくと選べる）: 使うのは {} 番目と {} 番目の成分だけで、値は {}", name_of(key), key[0] + 1, key[1] + 1, signed(x)));
+    out.note(format!("選んだ射影 {}（射影を押すと選べる）: 使うのは {} 番目と {} 番目の成分だけで、値は {}", name_of(key), key[0] + 1, key[1] + 1, signed(x)));
 }
 
 /// 矢印と、矢先のつかめる点

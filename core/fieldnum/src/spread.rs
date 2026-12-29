@@ -41,7 +41,7 @@ pub fn moments(values: &[f64]) -> (f64, f64) {
 /// ひげの決まり
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Whisker {
-    /// 箱の端から、箱の幅のこの倍までに入る、いちばん遠い値まで
+    /// 箱の端から、箱の幅のこの倍までに入る、最も遠い値まで
     Fence(f64),
     /// 最小から最大まで
     Ends,

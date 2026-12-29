@@ -2,7 +2,7 @@
 //!
 //! - 四角: 横 `w`・縦 `h` のマス。マス (i, j) は、横が `at[0] + i·w` 以上 `at[0] + (i + 1)·w` 未満
 //! - 六角: 角が上と下にある六角形。横の幅 `w`、段の間隔 `h`（正六角形なら `h = w√3/2`。軸の縮尺に合わせて伸ばせる）。
-//!   奇数の段は横に半分ずれる。点は、中心のいちばん近いマスに入る
+//!   奇数の段は横に半分ずれる。点は、中心の最も近いマスに入る
 
 use std::collections::BTreeMap;
 
@@ -35,7 +35,7 @@ impl Tiling {
         if self.shape == Shape::Square {
             return (u.floor() as i64, v.floor() as i64);
         }
-        // 中心がいちばん近いマスは、上下 2 つの段のどちらか
+        // 中心が最も近いマスは、上下 2 つの段のどちらか
         let near = |j: i64| {
             let odd = 0.5 * j.rem_euclid(2) as f64;
             let i = (u - odd).round();

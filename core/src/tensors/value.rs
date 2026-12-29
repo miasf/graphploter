@@ -258,7 +258,7 @@ impl Tensor {
         let mut seen = vec![false; self.axes()];
         order.iter().filter(|k| **k < self.axes()).for_each(|&k| seen[k] = true);
         if order.len() != self.axes() || seen.contains(&false) {
-            return say("軸の入れ替えは、全部の軸を 1 回ずつ並べてください");
+            return say("軸の入れ替えは、すべての軸を 1 回ずつ並べてください");
         }
         let (t, order) = (self.clone(), order.to_vec());
         Ok(Tensor::new(order.iter().map(|&k| self.shape()[k]).collect(), move |at| {
@@ -288,7 +288,7 @@ impl Tensor {
     /// 全部の番号の置き換えの、符号つき（`alternate`）の和を軸の数の階乗で割ったもの（対称化・交代化）
     pub fn symmetrized(&self, alternate: bool) -> Got<Tensor> {
         if self.shape().windows(2).any(|w| w[0] != w[1]) {
-            return say(format!("対称化・交代化は、軸の大きさが全部同じときに決まります（この形は {}）", shape_text(self.shape())));
+            return say(format!("対称化・交代化は、軸の大きさがすべて同じときに決まります（この形は {}）", shape_text(self.shape())));
         }
         let t = self.clone();
         let n = self.axes();

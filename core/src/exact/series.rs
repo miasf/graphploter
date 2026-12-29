@@ -99,7 +99,7 @@ impl Ser {
         Ser { terms: vec![(e, c)], order: exact_order() }
     }
 
-    /// 0 でない最初の項（値で 0 の係数は捨てる）。全部 0 なら None
+    /// 0 でない最初の項（値で 0 の係数は捨てる）。すべて 0 なら None
     pub fn lead(&self) -> Option<(Rat, Term)> {
         self.terms.iter().find(|(_, c)| !coef_is_zero(c)).cloned()
     }

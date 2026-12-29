@@ -368,7 +368,7 @@ impl BigPoly {
     }
 }
 
-/// $\sum_k q_k c^k$（全部 0 なら None）
+/// $\sum_k q_k c^k$（すべて 0 なら None）
 fn sum_terms(q: &[Option<BigC>], cp: &[BigC]) -> Option<BigC> {
     let mut acc: Option<BigC> = None;
     for (k, q) in q.iter().enumerate() {
@@ -503,7 +503,7 @@ pub fn reference_orbit_upto(bp: &BigPoly, c: &BigC, max_iter: u32, radius: f64, 
 /// 差の式（文書 3 の K2 の 2）: $\delta_{n+1} = \sum b_{pq}(Z_n)\,\delta_n^{\,p} e^{q}$、$\delta_0 = \sum \sigma_q e^q$
 #[derive(Clone, Debug)]
 pub struct DeltaPoly {
-    /// $(p, q, \beta)$: $b_{pq}(Z) = \sum_i \beta_i Z^i$（$\beta$ が全部 0 の項は持たない）
+    /// $(p, q, \beta)$: $b_{pq}(Z) = \sum_i \beta_i Z^i$（$\beta$ がすべて 0 の項は持たない）
     pub terms: Vec<(u32, u32, Vec<C>)>,
     /// $(q, \sigma_q)$（$q \ge 1$）
     pub start: Vec<(u32, C)>,

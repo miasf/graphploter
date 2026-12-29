@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 複素数まで広げた等式の影の札（complexShadow.ts）。どちらの影かを選び、影の 1 点 p（虚部の影なら q）を決めて、その上の解の全体を小さな図と文で出す。
+  // 複素数まで広げた等式の影の札（complexShadow.ts）。どちらの影かを選び、影の 1 点 p（虚部への射影なら q）を決めて、その上の解の全体を小さな図と文で出す。
   // グラフの左下に重ねるので、式の一覧の位置は動かない。札の高さは、点を動かしても変わらない（文の場所を取っておく）
   import EditableValue from './EditableValue.svelte'
   import { drawFigures, readable, shadowWords, type ComplexShadow, type Figures, type ShadowSide, type ShadowSummary } from './complexShadow'

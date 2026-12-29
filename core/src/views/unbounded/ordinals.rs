@@ -14,7 +14,7 @@ use crate::views::set_of_sets::{bare, braced, matching, outside, split};
 use crate::views::{Row, Shaped};
 
 const OMEGA: &str = "{omega}";
-const READ: &str = "ω は、いちばん小さい無限の順序数（0, 1, 2, … の全部の次）と読みました";
+const READ: &str = "ω は、最小の無限順序数（0, 1, 2, … のすべてより大きい）と読みました";
 
 /// 順序数の行と読んでよいか
 pub(crate) fn ours(text: &str, params: &crate::eval::Params, lines: &[&str]) -> bool {
@@ -145,7 +145,7 @@ fn value(text: &str, letter: Option<(&str, u64)>) -> Result<Ordinal, String> {
 
 /// 集合 `⦃0,1,2,…⦄`・`⦃0,1,2,…,ω,ω+1,…⦄` が、順序数（自分より小さい順序数の全部）なら、その順序数
 fn listed(text: &str) -> Result<Ordinal, String> {
-    let why = || "順序数は、自分より小さい順序数の全部の集合です。{0, 1, 2, …} のように、0 から順に並べてください".to_string();
+    let why = || "順序数は、自分より小さい順序数全体の集合です。{0, 1, 2, …} のように、0 から順に並べてください".to_string();
     let inner = braced(text).ok_or_else(why)?;
     if let Some((v, cond)) = inner.split_once('∣') {
         let top = cond.strip_prefix(&format!("({v}∈ℤ)∧(0<={v}<=")).and_then(|c| c.strip_suffix(')')).ok_or_else(why)?;
@@ -230,7 +230,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         let list: Vec<String> = values.iter().enumerate().map(|(k, v)| if values.len() == 2 { format!("{}は {}", ["左", "右"][k], v.text()) } else { v.text() }).collect();
         let mut s = truth(holds, &format!("標準形: {}", list.join("、")));
         if values[0] == values[values.len() - 1] && sides[0].contains('+') && values[0].is_limit() {
-            s.note("左から有限個を足しても、番号を付け直せば同じ並び。右に足すと、いちばん後ろの点が増えます");
+            s.note("左から有限個を足しても、番号を付け直せば同じ並び。右に足すと、最後に点が増えます");
         }
         s
     };

@@ -121,7 +121,7 @@ export function pieceOf(pieces: readonly number[], v: number): number {
   return lo - 1
 }
 
-/** 画面の点 s から線分 ab までの距離と、いちばん近い所（0〜1） */
+/** 画面の点 s から線分 ab までの距離と、最も近い所（0〜1） */
 export function segmentDistance(sx: number, sy: number, ax: number, ay: number, bx: number, by: number): { d: number; t: number } {
   const dx = bx - ax
   const dy = by - ay

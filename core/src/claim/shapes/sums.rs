@@ -302,7 +302,7 @@ pub(super) fn described(v: &[Piece]) -> Option<String> {
     };
     let few = |p: &Piece| matches!(p, Piece::Span(_) | Piece::Steps { lo: Some(_), hi: Some(_), .. });
     let text = match v {
-        [Piece::Span(s)] if s.endless() => "実数の全部".into(),
+        [Piece::Span(s)] if s.endless() => "実数全体".into(),
         v if v.iter().all(few) => return None,
         [Piece::Steps { set, lo, hi }] => format!("等間隔の点（間 {}{}）", rational_text(&set.c), range(lo, hi)),
         [Piece::Steps { set, .. }, rest @ ..] if rest.iter().all(|p| matches!(p, Piece::Steps { set: s, .. } if s.c == set.c)) => {
@@ -318,7 +318,7 @@ fn grid_text(c: &Coset) -> String {
     use super::Primes;
     let list = |s: &std::collections::BTreeSet<Int>| s.iter().map(Int::to_string).collect::<Vec<_>>().join("・");
     match &c.d {
-        Primes::AllBut(s) if s.is_empty() => "有理数の全部".into(),
+        Primes::AllBut(s) if s.is_empty() => "有理数全体".into(),
         Primes::AllBut(s) => format!("分数の格子（分母は {} で割れない数）", list(s)),
         Primes::Only(s) => format!("分数の格子（分母の素因数は {} だけ）", list(s)),
     }

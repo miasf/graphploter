@@ -1715,7 +1715,7 @@ impl System {
         Ok(Quantity { slots, program: compile(&e, &vars, &self.params, what, &self.names)? })
     }
 
-    /// 解の全部の点での、量の値
+    /// 解の全体の点での、量の値
     fn along(&self, q: &Quantity, path: &Path) -> Vec<f64> {
         let mut outer: HashMap<usize, Vec<f64>> = q.slots.iter().filter(|s| **s >= self.states).map(|s| (*s, Vec::with_capacity(path.ts.len()))).collect();
         if !outer.is_empty() {
@@ -1985,7 +1985,7 @@ fn orbit(row: &Row, s: &mut Scene, sys: &System, paths: &[Path], text: &str) -> 
     Ok(())
 }
 
-/// 初めからのいちばん大きいずれと、値の大きさ
+/// 初めからの最大のずれと、値の大きさ
 fn spread(vs: &[f64], origin: usize) -> f64 {
     vs.iter().fold(0.0f64, |m, v| m.max((v - vs[origin]).abs()))
 }
@@ -2009,7 +2009,7 @@ fn findings(s: &mut Scene, sys: &System, paths: &[Path], check: Option<&Path>, h
             let gap = c.ts.iter().enumerate().step_by((c.ts.len() / 200).max(1)).filter(|(_, t)| **t >= main.ts[0] && **t <= main.ts[main.ts.len() - 1]).fold(0.0f64, |m, (j, t)| {
                 (0..sys.states).fold(m, |m, k| m.max((main.dense(k, *t) - c.ys[k][j]).abs()))
             });
-            s.note(format!("数値解です。誤差の目安は {}（許す誤差を 1000 倍にした計算との、いちばん大きい差）", if gap == 0.0 { "0（丸めの範囲）".into() } else { power(gap, 0) }));
+            s.note(format!("数値解です。誤差の目安は {}（許容誤差を 1000 倍にした計算との差の最大値）", if gap == 0.0 { "0（丸めの範囲）".into() } else { power(gap, 0) }));
         }
     }
     // 1 階で名前が 1 つなら、和と 2 乗の和が変わらないか
@@ -2056,7 +2056,7 @@ fn findings(s: &mut Scene, sys: &System, paths: &[Path], check: Option<&Path>, h
             }
         }
         let stop = if p.stops.is_empty() { String::new() } else { format!("。t = {} で発散しました", num(hi)) };
-        s.note(format!("{}（h = {}）は、ふだんの解き方から、いちばん大きくて {} ずれています（t = {}）{stop}", p.method.name(), num(h), rough(far, 1), num(when)));
+        s.note(format!("{}（h = {}）は、ふだんの解き方から、最大で {} ずれています（t = {}）{stop}", p.method.name(), num(h), rough(far, 1), num(when)));
     }
 }
 

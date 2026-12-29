@@ -433,7 +433,7 @@ impl One<'_> {
                 a if far && a < 0.0 => (f64::NEG_INFINITY, if shortest.is_finite() { -1.0 / shortest } else { 0.0 }),
                 a => (if self.side > 0 { a } else { a - shortest }, if self.side < 0 { a } else { a + shortest }),
             };
-            draw_reach(row, s, lo, hi, &if far { "使えるいちばん広い範囲".to_string() } else { format!("使える最大の {delta}") });
+            draw_reach(row, s, lo, hi, &if far { "使える最も広い範囲".to_string() } else { format!("使える最大の {delta}") });
             // 使える範囲の中の曲線
             let inner = trace(row, &plain, lo.max(v[0]), hi.min(v[1]));
             if !inner.is_empty() {
@@ -441,7 +441,7 @@ impl One<'_> {
             }
             if far {
                 let m = if self.a > 0.0 { format!("{} > {}", self.var, number_text(lo)) } else { format!("{} < {}", self.var, number_text(hi)) };
-                s.note(format!("{head} のとき、{m} なら全部、帯の中（{}）", how(proven)));
+                s.note(format!("{head} のとき、{m} ならすべて帯の中（{}）", how(proven)));
             } else if shortest.is_infinite() {
                 s.note(format!("{head} のとき、どんな {delta} でも使えます（{}）", how(proven)));
             } else {
@@ -588,13 +588,13 @@ impl One<'_> {
             None if shortest < top => s.note(format!("{head}、外れる点があります")),
             None => {
                 let proven = !far && forms.iter().all(|f| covered(f, band, d * (1.0 - 1e-9)));
-                s.note(format!("{head}、全部、帯の中（{}）", how(proven || sides.iter().all(|(_, d)| d.proven()))));
+                s.note(format!("{head}、すべて帯の中（{}）", how(proven || sides.iter().all(|(_, d)| d.proven()))));
             }
         }
         s.note(most);
     }
 
-    /// 帯に入る x の全部（逆像）: 図の中の範囲を、条件として解く。全部を見つけたと言えるかを返す
+    /// 帯に入る x のすべて（逆像）: 図の中の範囲を、条件として解く。全部を見つけたと言えるかを返す
     fn inside(&self, s: &mut Scene, band: &Band) -> bool {
         use crate::logic::{Lit, Op};
         let row = self.row;
@@ -625,7 +625,7 @@ impl One<'_> {
             s.fill(Layer::new(Role::Aux, &quads).tone(INSIDE));
         }
         if !axis.is_empty() {
-            s.line(Layer::new(Role::Main, &axis).tone(INSIDE).named("帯に入る x の全部"));
+            s.line(Layer::new(Role::Main, &axis).tone(INSIDE).named("帯に入る x のすべて"));
         }
         set.complete
     }

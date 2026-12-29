@@ -541,7 +541,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             return Err(format!("{} の動く範囲が決まっていません。∀{} ∈ I のように書くか、I = {{1, 2, 3}} の行を足してください", free.join("・"), free[0]));
         }
         crate::expand::note_used("I");
-        notes.push(format!("{} は I の元の全部を動くと読みました", free.join("・")));
+        notes.push(format!("{} は I のすべての元を動くと読みました", free.join("・")));
         for v in free.iter().rev() {
             s = Stmt::Each(true, v.clone(), "I".into(), Box::new(s));
         }
@@ -565,7 +565,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         None => "真か偽か、この方法では決められません".into(),
     });
     if v == Some(true) && !c.cut {
-        out.note(format!("添字の全部の組で確かめた（違う文 {} 個）", c.seen));
+        out.note(format!("添字のすべての組で確かめた（違う文 {} 個）", c.seen));
     }
     // 反例の組の、交わり
     if v == Some(false) && !at.is_empty() {

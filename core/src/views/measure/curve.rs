@@ -256,7 +256,7 @@ fn retraced(point: &[Expr], ranges: &[(f64, f64)], x: &Expander) -> bool {
                 if (ts[j] - tries[k]).abs() < 4.0 * step || !(d[j] <= d[j - 1] && d[j] <= d[j + 1]) || d[j + 1].is_nan() {
                     return false;
                 }
-                // いちばん近い所を詰める
+                // 最も近い所を詰める
                 let (mut lo, mut hi) = (ts[j - 1], ts[j + 1]);
                 for _ in 0..80 {
                     let (p, q) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);

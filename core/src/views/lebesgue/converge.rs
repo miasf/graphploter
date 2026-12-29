@@ -334,7 +334,7 @@ fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
         return match if done { decide(&NUMBERS, &sup) } else { Says::Unknown } {
             Says::Yes => Ok(Scene::new("成り立つ（真）: sup|f_n − f| → 0（数値判定）")),
             Says::No => Ok(Scene::new(format!("成り立たない（偽）: sup|f_n − f| が 0 に近づきません（n = {} で {}。数値判定）", short(NUMBERS[found.len() - 1]), short(sup[sup.len() - 1])))),
-            Says::Unknown => Err(format!("{UNKNOWN}（sup|f_n − f| の行き先）")),
+            Says::Unknown => Err(format!("{UNKNOWN}（sup|f_n − f| の極限）")),
         };
     }
     let prog = run.program(x)?;
@@ -418,7 +418,7 @@ fn compare(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
         out.note(if almost == Says::No {
             format!("近づかない点が、長さのある所に広がっています（たとえば x = {}）", short(v))
         } else {
-            format!("近づかない点は x = {} など、長さ 0 の所だけです", short(v))
+            format!("近づかない点は x = {} など、長さ 0 の集合だけです", short(v))
         });
     }
     table(&found, eps, &power, &mut out);
@@ -483,7 +483,7 @@ fn picture(row: &Row, x: &mut Expander, run: &Run, p: &Program, eps: f64, out: &
     }
     for (d, role) in [(0.0, Role::Aux), (eps, Role::Faint), (-eps, Role::Faint)] {
         let all: Vec<P3> = grids.iter().zip(&goals).flat_map(|(xs, g)| slices::trace(&line, xs, &g.iter().map(|v| v + d).collect::<Vec<_>>())).collect();
-        out.line(Layer::new(role, &all).tone(1).named(if d == 0.0 { "行き先 f" } else { "" }));
+        out.line(Layer::new(role, &all).tone(1).named(if d == 0.0 { "極限 f" } else { "" }));
     }
     let k = out.line(Layer::new(Role::Main, &points).named("f_n"));
     out.frames = Some(Frames {

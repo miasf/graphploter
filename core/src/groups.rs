@@ -505,7 +505,7 @@ fn value(w: &World, e: &E, v: &V) -> Result<Shown, String> {
                         }
                     }
                 }
-                E::Bracket(..) => s.notes.push("交換子 aba⁻¹b⁻¹ の全部で生成した部分群です".into()),
+                E::Bracket(..) => s.notes.push("すべての交換子 aba⁻¹b⁻¹ が生成する部分群です".into()),
                 _ => {}
             }
         }
@@ -682,7 +682,7 @@ fn homomorphism(w: &World, f: &Rc<Map>) -> Shown {
     let bad = broken_text(f);
     s.kind = format!("写像 {}: {} → {}（{}）", f.name, g.name, k.name, if bad.is_none() { "準同型" } else { "準同型ではない" });
     if matches!(g.kind, Kind::Residues(_) | Kind::Product(..)) {
-        s.notes.push("値は、代表元の選び方によりません（代表元を替えて全部で確かめた）".into());
+        s.notes.push("値は、代表元の選び方によりません（代表元を替えて、すべての場合で確かめた）".into());
     }
     match bad {
         Some(t) => s.notes.push(t),
@@ -728,7 +728,7 @@ fn statement(w: &World, e: &E) -> Result<Read, String> {
         (false, false) => format!("成り立たない（偽）。反例: {evidence}"),
     };
     if matches!(e, E::Quant('∀', ..)) && holds {
-        s.notes.push("全部の元の組で確かめました".into());
+        s.notes.push("すべての元の組で確かめました".into());
     }
     if let E::Rel(c, a, b) = e {
         relation(w, *c, a, b, &mut s)?;
@@ -780,7 +780,7 @@ fn relation(w: &World, c: char, a: &E, b: &E, s: &mut Shown) -> Result<(), Strin
             let on = u.marks(&h);
             let open = h.iter().find_map(|a| h.iter().find(|b| !on[u.op(*a, **b)]).map(|b| table::Defect::Product(*a, *b)));
             let (sum, inverse) = if u.additive() { ("和", "−a") } else { ("積", "逆元") };
-            s.notes.push(open.map_or(format!("○ {sum}で閉じている（{} 組の全部）", h.len() * h.len()), |d| format!("× {sum}で閉じていない: {}", defect_text(u, d))));
+            s.notes.push(open.map_or(format!("○ {sum}で閉じている（{} 組すべて）", h.len() * h.len()), |d| format!("× {sum}で閉じていない: {}", defect_text(u, d))));
             let lone = h.iter().find(|a| !on[u.inv(**a)]).map(|a| table::Defect::Inverse(*a));
             s.notes.push(lone.map_or(format!("○ {inverse}も入る"), |d| format!("× {}", defect_text(u, d))));
             let sub = u.is_subgroup(&h);
@@ -807,7 +807,7 @@ fn relation(w: &World, c: char, a: &E, b: &E, s: &mut Shown) -> Result<(), Strin
             if let Some(f) = g.isomorphism(&h)? {
                 let gens = g.generators(&g.whole());
                 if !gens.is_empty() {
-                    s.notes.push(format!("対応の例: {}（生成元の行き先。残りは演算で決まる）", gens.iter().map(|k| format!("{} ↦ {}", g.labels[*k], h.labels[f[*k]])).collect::<Vec<_>>().join("、")));
+                    s.notes.push(format!("対応の例: {}（生成元の像。残りは演算で決まる）", gens.iter().map(|k| format!("{} ↦ {}", g.labels[*k], h.labels[f[*k]])).collect::<Vec<_>>().join("、")));
                 }
             } else if g.len() == h.len() {
                 let orders = |g: &Group| { let mut v: Vec<usize> = (0..g.len()).map(|k| g.order(k)).collect(); v.sort_unstable(); v };
@@ -815,7 +815,7 @@ fn relation(w: &World, c: char, a: &E, b: &E, s: &mut Shown) -> Result<(), Strin
                 let differ = (1..=g.len()).find(|k| p.iter().filter(|v| *v == k).count() != q.iter().filter(|v| *v == k).count());
                 s.notes.push(match differ {
                     Some(k) => format!("位数 {k} の元の数が違います（左 {} 個、右 {} 個）", p.iter().filter(|v| **v == k).count(), q.iter().filter(|v| **v == k).count()),
-                    None => "生成元の行き先の全部を試しましたが、演算を保つ対応がありません".into(),
+                    None => "生成元の像の選び方をすべて試しましたが、演算を保つ対応がありません".into(),
                 });
             }
             // 第一同型定理 G/ker f ≅ im f

@@ -483,7 +483,7 @@ pub fn thin(run: &[V3], tol: f64) -> Vec<V3> {
     keep[0] = true;
     keep[run.len() - 1] = true;
     let mut stack = vec![(0, run.len() - 1)];
-    // 閉じた線は、始まりからいちばん遠い点でも分ける
+    // 閉じた線は、始まりから最も遠い点でも分ける
     if run[0] == run[run.len() - 1] {
         let far = (0..run.len()).max_by(|&i, &j| from_segment(run[i], run[0], run[0]).total_cmp(&from_segment(run[j], run[0], run[0]))).unwrap_or(0);
         keep[far] = true;
@@ -578,7 +578,7 @@ fn bridge(ring: &[V2], p: V2) -> Option<usize> {
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
     let hit = [x, p[1]];
     let best = if ring[k][0] > ring[(k + 1) % n][0] { k } else { (k + 1) % n };
-    // p・当たった点・辺の端の三角形の中に頂点があれば、そのうち右への線にいちばん近い向きのもの
+    // p・当たった点・辺の端の三角形の中に頂点があれば、そのうち右への線に最も近い向きのもの
     let q = ring[best];
     let side = cross(p, hit, q);
     let angle = |v: V2| ((v[1] - p[1]).abs() / (v[0] - p[0]).hypot(v[1] - p[1]), v[0]);

@@ -56,7 +56,7 @@ pub(crate) fn listed(s: &SetE, params: &Params) -> Option<SetE> {
 /// 行の集合・所属の右の集合を [`listed`] に。条件に積分のある集合の行は、見えている範囲の区間に（[`super::integral_sets`]）
 pub(crate) fn opened(f: Formula, params: &Params) -> Formula {
     match f {
-        // 点の組 {(j, k) ∈ I² ∣ w_j < w_k} の図は、全部の点を調べる道が描く
+        // 点の組 {(j, k) ∈ I² ∣ w_j < w_k} の図は、すべての点を調べる道が描く
         Formula::Set(SetE::Builder { point: point @ Expr::Tuple(_), cond }) => Formula::Set(SetE::Builder { point, cond }),
         Formula::Set(s) => Formula::Set(match listed(&s, params).or_else(|| super::integral_sets::seen(&s, params)) {
             Some(new) => SetE::Builder { point: Expr::Var("x".into()), cond: Box::new(Formula::In(Expr::Var("x".into()), new)) },

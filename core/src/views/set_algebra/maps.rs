@@ -259,7 +259,7 @@ impl Map {
         let (n, a, b) = (&self.name, &self.from, &self.to);
         for (c, k) in kept {
             match k {
-                Kept::Yes(count) if *c == '∧' => s.note(format!("○ 演算を保つ（{count} 組の全部で確かめた）")),
+                Kept::Yes(count) if *c == '∧' => s.note(format!("○ 演算を保つ（{count} 組すべてで確かめた）")),
                 Kept::Yes(_) => s.note("○ 単位元を保つ"),
                 Kept::No(at) if *c == '∧' => {
                     let (x, y) = (at[0], at[1]);
@@ -290,12 +290,12 @@ impl Map {
                 let each = if sizes.iter().all(|c| *c == sizes[0]) { format!("どれも {} 元", sizes[0]) } else { format!("{}〜{} 元", sizes.iter().min().unwrap_or(&0), sizes.iter().max().unwrap_or(&0)) };
                 s.note(format!("1 対 1 でない: {n}({}) = {n}({}) = {}。同じ先へ行く元の集まりは {} 個で、{each}", self.from.text(x), self.from.text(y), self.to.text(self.image[x as usize]), used.len()));
             }
-            None => s.note(if self.onto() { "1 対 1 で、行き先は全部" } else { "1 対 1（行き先にならない元がある）" }),
+            None => s.note(if self.onto() { "1 対 1 で、全射" } else { "1 対 1（像に入らない元がある）" }),
         }
         if let (true, Some(zero)) = (homomorphism, self.to.finite.as_ref().and_then(|g| g.zero)) {
             let kernel: Vec<String> = (0..self.image.len()).filter(|k| self.image[*k] == zero).map(|k| self.from.text(k as u32)).collect();
             if kernel.len() > 1 {
-                s.note(format!("0 へ行く元の全部 {{{}}} は、イデアル", kernel.join(", ")));
+                s.note(format!("0 に写るすべての元 {{{}}} は、イデアル", kernel.join(", ")));
             }
         }
     }
@@ -335,7 +335,7 @@ impl Map {
         let right: Vec<u32> = left.iter().map(|k| self.image[*k as usize]).chain([outer]).collect();
         let look = Look { left, right, pick: if row.settings.text("next") == Some("b") { "b" } else { "a" }, titles: [shown_name(&self.from.name), shown_name(&self.to.name)] };
         travel(row, s, &self.from, &self.to, &self.image, &look)?;
-        s.note(format!("● は、選んだ元と{}、右がその行き先。左の元をたたくと、{} つ目に選ぶ（⚙ で演算も選べる）", if op == '¬' { "その ¬" } else { "それを演算した元" }, if look.pick == "b" { 2 } else { 1 }));
+        s.note(format!("● は、選んだ元と{}、右がその像。左の元を押すと、{} つ目に選ぶ（⚙ で演算も選べる）", if op == '¬' { "その ¬" } else { "それを演算した元" }, if look.pick == "b" { 2 } else { 1 }));
         Ok(())
     }
 }

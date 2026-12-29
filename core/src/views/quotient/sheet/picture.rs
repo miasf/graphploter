@@ -139,7 +139,7 @@ pub(super) fn sphere(row: &Row, s: &mut Scene, points: &[(String, Option<[f64; 2
         points.iter().filter_map(|(t, p)| p.map(|p| (t, p))).for_each(|(t, p)| label(row, s, [p[0] + 0.15, p[1] + 0.25], t, Role::Result));
         let unit: Vec<P3> = (0..=120).map(|k| TAU * f64::from(k) / 120.0).map(|t| row.place(&[t.cos(), t.sin()])).collect();
         s.line(Layer::new(Role::Aux, &unit));
-        s.note("2D 表示なので、球面の代わりに z/w の平面を出しています（w = 0 の点は無限の遠く）。3D にすると、球面の点が出ます");
+        s.note("2D 表示なので、球面の代わりに z/w の平面を出しています（w = 0 の点は無限遠点）。3D にすると、球面の点が出ます");
         return;
     }
     let place = |lon: f64, lat: f64| row.place(&[lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]);

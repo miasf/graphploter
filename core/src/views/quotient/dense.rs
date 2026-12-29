@@ -292,7 +292,7 @@ fn roots(text: &str) -> String {
     out
 }
 
-/// 平面の生成元の並び（全部 0 でない）
+/// 平面の生成元の並び（すべて 0 でない）
 pub(in crate::views) enum Plane {
     /// 1 方向だけ（向き・その向きの群）
     Row([Term; 2], Line),

@@ -815,7 +815,7 @@ fn raised(row: &Row, set: &SetE, text: &str) -> Result<Shaped, String> {
     }
     if matches!(set, SetE::Finite(_)) || count.is_some() {
         let points = finite_points(set, 0).ok_or("要素の値が決まりません")?;
-        let mut s = Scene::new(format!("有限集合（{} 個。{k} 次元の点の影）", points.len()));
+        let mut s = Scene::new(format!("有限集合（{} 個。{k} 次元の点の射影）", points.len()));
         let at: Vec<_> = points.iter().map(|p| row.place(p)).collect();
         s.point(Layer::new(Role::Main, &at));
         return Ok(Shaped::Scene(s));
@@ -913,7 +913,7 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
         None => String::new(),
     };
     let most = crate::numbered::MAX_DIMS;
-    let how = if k > most { format!("図にできるのは {most} 次元までです") } else { format!("次元を {k} にしてください。切り口か影を描けます") };
+    let how = if k > most { format!("図にできるのは {most} 次元までです") } else { format!("次元を {k} にしてください。切り口か射影を描けます") };
     let mut s = Scene::new(format!("成分が {k} 個の点の集合（{count}{how}）"));
     s.note("点 ∈ 集合 の真偽は、このままでも調べられます");
     if let Some(n) = name {

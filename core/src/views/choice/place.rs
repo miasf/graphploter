@@ -1,4 +1,4 @@
-//! 選ぶ集合 A の形: 数直線の集合（端の式も持つ）・有限個の点・平面や空間の図形。ここは「A の中で、いちばん近い所」を答える
+//! 選ぶ集合 A の形: 数直線の集合（端の式も持つ）・有限個の点・平面や空間の図形。ここは「A の中で、最も近い所」を答える
 
 use crate::eval::Program;
 use crate::expand::{set_def, Expander};
@@ -201,7 +201,7 @@ impl Place {
         }
     }
 
-    /// 点 `p` にいちばん近い、集合の点（開いた端・無限の端は少し内側）。平面・空間では、見つけられなければ None
+    /// 点 `p` に最も近い、集合の点（開いた端・無限の端は少し内側）。平面・空間では、見つけられなければ None
     pub fn nearest(&self, p: &[f64]) -> Option<Vec<f64>> {
         match self {
             Place::Line { pieces, class, .. } => {
@@ -358,7 +358,7 @@ impl Region {
         out
     }
 
-    /// 近くの、図形の上の点（曲線・曲面の上に戻す。いちばん近い点とは限らない）
+    /// 近くの、図形の上の点（曲線・曲面の上に戻す。最も近い点とは限らない）
     pub fn restore(&self, p: &[f64]) -> Option<Vec<f64>> {
         self.clauses.iter().find_map(|c| {
             let eqs: Vec<(&Program, f64)> = c.iter().filter(|l| l.0 == Op::Eq).map(|l| (&l.1, 0.0)).collect();
@@ -401,7 +401,7 @@ impl Region {
             .collect()
     }
 
-    /// 目当ての点 `t` にいちばん近い点
+    /// 目当ての点 `t` に最も近い点
     pub fn nearest(&self, t: &[f64]) -> Option<Vec<f64>> {
         if self.contains(t) && !self.thin() {
             return Some(t.to_vec());
@@ -431,7 +431,7 @@ impl Region {
         })
     }
 
-    /// かたまり 1 つの中で、`t` にいちばん近い点（`p` から始める）。満たさない不等式は、境目の上の等式として足す
+    /// かたまり 1 つの中で、`t` に最も近い点（`p` から始める）。満たさない不等式は、境目の上の等式として足す
     fn closest(&self, c: &[(Op, Program)], t: &[f64], mut p: Vec<f64>) -> Option<Vec<f64>> {
         let mut active: Vec<usize> = (0..c.len()).filter(|&k| c[k].0 == Op::Eq).collect();
         for _ in 0..=c.len() {

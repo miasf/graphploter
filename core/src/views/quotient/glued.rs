@@ -199,7 +199,7 @@ fn describe(g: &Glue) -> String {
 /// 「と同じ類の点: …」
 fn others(g: &Glue, class: &identify::Class, decimal: bool) -> String {
     if class.ring {
-        return " は縁の点なので、縁の全部が同じ類".into();
+        return " は境界の点なので、境界全体が同じ類".into();
     }
     match &class.points[1..] {
         [] if matches!(g.kind, Kind::Fold(..)) => " の類は、この 1 点だけ（折り目）".into(),
@@ -217,7 +217,7 @@ fn explain(f: &Figure, view: View, s: &mut Scene) {
         (Kind::Fold(m, _), _) => s.note(format!("{} の類だけが 1 点で、ほかの類はどれも 2 点", term_text(m, false))),
         (Kind::Opposite(_), View::Domain) => s.note("どの類も、向かい合う 2 点。半分だけ取れば、どの類も 1 度ずつ出ます（端だけは 2 度）"),
         (Kind::Opposite(_), _) => s.note("どの類も、向かい合う 2 点 p と −p"),
-        (Kind::Collapse { .. }, _) => s.note("縁の点は全部で 1 つの類。中の点は、1 点だけで 1 つの類です"),
+        (Kind::Collapse { .. }, _) => s.note("境界の点は全体で 1 つの類。内部の点は、1 点だけで 1 つの類です"),
         _ => {}
     }
     if view == View::Glued && f.solid() {

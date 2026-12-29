@@ -309,14 +309,14 @@ fn least_squares_when_there_is_no_solution() {
 fn all_the_solutions_are_parallel_to_the_kernel() {
     // x + 2y = 5 の解: 最小の長さは (1, 2)、向きは (2, −1)
     let s = Sheet::new(&["A= ⟦1,2;2,4⟧", "b=(5,10)", "Ax=b"]).set("side", "input").scene(2);
-    assert!(s.kind.contains("解の全部（1 次元。最小の長さの解は (1, 2)）"), "{}", s.kind);
-    for p in line(&s, "解の全部") {
+    assert!(s.kind.contains("解の全体（1 次元。最小の長さの解は (1, 2)）"), "{}", s.kind);
+    for p in line(&s, "解の全体") {
         near(p[0] + 2.0 * p[1], 5.0);
     }
     near(arrow(&s, "x⁺").1[1], 2.0);
     // 解けないときも、最小にする x の全部は同じ向き: b = (5, 0) の射影は (1, 2)。x + 2y = 1
     let s = Sheet::new(&["A= ⟦1,2;2,4⟧", "b=(5,0)", "Ax=b"]).set("side", "input").scene(2);
-    for p in line(&s, "最小二乗解の全部") {
+    for p in line(&s, "最小二乗解の全体") {
         near(p[0] + 2.0 * p[1], 1.0);
     }
     assert!(s.kind.contains(&format!("残差の長さ {}", "4.472136")), "{}", s.kind);
@@ -324,7 +324,7 @@ fn all_the_solutions_are_parallel_to_the_kernel() {
     assert!(Sheet::new(&["A= ⟦2,1;1,1⟧", "b=(3,2)", "Ax=b"]).kind(2).contains("の解 x = (1, 1)"));
     // 3 次元で、解が平面（x + y + z = 3）
     let s = Sheet::new(&["A= ⟦1,1,1;2,2,2⟧", "Ax=(3,6)"]).solid().set("side", "input").scene(1);
-    for p in points(s.fills.iter().find(|l| l.name == "解の全部").unwrap()) {
+    for p in points(s.fills.iter().find(|l| l.name == "解の全体").unwrap()) {
         near(p[0] + p[1] + p[2], 3.0);
     }
 }

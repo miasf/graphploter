@@ -46,7 +46,7 @@
     }
   })
   $effect(() => () => window.clearTimeout(timer))
-  /** 経路の線の色（Viewer の setMultiPaths と同じ: 有限の値のいちばん小さい値が紫、大きい値が黄。値が無ければ灰色） */
+  /** 経路の線の色（Viewer の setMultiPaths と同じ: 有限の値の最小値が紫、大きい値が黄。値が無ければ灰色） */
   const colors = $derived.by(() => {
     const values = listed.paths.map((p) => (p.state.kind === 'finite' ? p.state.value : NaN))
     const finite = values.filter(Number.isFinite)

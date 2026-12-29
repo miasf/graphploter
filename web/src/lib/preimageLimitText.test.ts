@@ -48,9 +48,9 @@ function check(name: string, got: unknown, want: unknown) {
 }
 {
   // 行き先が 2 つで同じ値（lim_{x²→1} (x² + 1) = 2）。打ち切りの知らせ
-  const r = preimageLimitInfo([1, 1, 0, 1, 2, -1, -1, 2, 0, 1, 0, 1, 2, 1, 2, 1, 2, 0, -1, 0, 1, 2, 1, 2, 1, 2], 'x', '\n行き先が多すぎます\nx → 1\n\nx → −1\n')
-  check('どの行き先でも', r && preimageLimitHeadline(r), 'どの行き先でも 2 に収束')
-  check('打ち切りの知らせ', r?.truncated, '行き先が多すぎます')
+  const r = preimageLimitInfo([1, 1, 0, 1, 2, -1, -1, 2, 0, 1, 0, 1, 2, 1, 2, 1, 2, 0, -1, 0, 1, 2, 1, 2, 1, 2], 'x', '\n近づく点が多すぎます\nx → 1\n\nx → −1\n')
+  check('どの近づけ方でも', r && preimageLimitHeadline(r), 'どの近づけ方でも 2 に収束')
+  check('打ち切りの知らせ', r?.truncated, '近づく点が多すぎます')
 }
 check('行でない', preimageLimitInfo([], '', ''), undefined)
 

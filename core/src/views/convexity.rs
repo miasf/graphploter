@@ -135,7 +135,7 @@ pub(crate) fn width(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         if same {
             crate::expand::add_note("どの向きの幅も同じ");
         } else if w.is_finite() {
-            crate::expand::add_note(&format!("いちばん狭いのは {}° の向き", number_text((t.to_degrees() * 1e6).round() / 1e6)));
+            crate::expand::add_note(&format!("幅が最小なのは {}° の向き", number_text((t.to_degrees() * 1e6).round() / 1e6)));
         }
         return Ok(Val::S(Num::of(clean(w)).expr()));
     };
@@ -162,7 +162,7 @@ fn narrowest(s: &Shape) -> (f64, f64, bool) {
             _ => f64::INFINITY,
         }
     };
-    // 多角形なら、いちばん狭いのは辺の法線の向き。丸い形は細かく見る
+    // 多角形なら、最も狭いのは辺の法線の向き。丸い形は細かく見る
     const STEPS: usize = 720;
     let step = 0.5 * TURN / STEPS as f64;
     let mut best = (f64::INFINITY, 0.0);
@@ -654,7 +654,7 @@ fn line_text(u: P, c: f64) -> String {
     format!("{text} = {}", number_text(clean(c / k)))
 }
 
-/// もう 1 つの集合との、いちばん近い 2 点と分ける直線
+/// もう 1 つの集合との、最も近い 2 点と分ける直線
 fn divided(s: &Shape, name: &str, b: &Board, out: &mut Scene) -> Result<(), String> {
     let name = unwritten(name);
     let set = crate::expand::set_def(&name).ok_or_else(|| super::setmath::reason(&name).unwrap_or_else(|| format!("分ける相手の集合 {name} がありません")))?;
@@ -682,10 +682,10 @@ fn divided(s: &Shape, name: &str, b: &Board, out: &mut Scene) -> Result<(), Stri
             out.line(Layer::new(Role::Result, &b.across(mid, side)).named("分ける直線"));
             let edges: Vec<P3> = [p, q].iter().flat_map(|p| b.across(*p, side).into_iter().chain([BREAK])).collect();
             out.line(Layer::new(Role::Aux, &edges).named("両側の支持線"));
-            out.line(Layer::new(Role::Main, &[b.at(p), b.at(q)]).tone(1).named("いちばん近い 2 点"));
+            out.line(Layer::new(Role::Main, &[b.at(p), b.at(q)]).tone(1).named("最も近い 2 点"));
             out.point(Layer::new(Role::Main, &[b.at(p), b.at(q)]).tone(1));
-            out.note(format!("{name} とのいちばん近い 2 点は {} と {}、距離 {}{}", pair(p), pair(q), number_text(clean(d)), if single { "" } else { "（平行な縁どうしなので、同じ距離の組がほかにもあります）" }));
-            out.note(format!("真ん中で分ける直線は {}。両側のすき間がいちばん広くなる分け方です", line_text(u, dot(u, mid))));
+            out.note(format!("{name} との最も近い 2 点は {} と {}、距離 {}{}", pair(p), pair(q), number_text(clean(d)), if single { "" } else { "（平行な縁どうしなので、同じ距離の組がほかにもあります）" }));
+            out.note(format!("真ん中で分ける直線は {}。両側の余白（マージン）が最大になる分け方です", line_text(u, dot(u, mid))));
         }
     }
     Ok(())

@@ -37,7 +37,7 @@ const A: &str = "a=(2,b,1,…,1)∈ℝ^(n)";
 const M: &str = "m(b)= @choicemax(x∈D) a^(T)x";
 const SIZES: [f64; 4] = [4.0, 6.0, 12.0, 64.0];
 
-/// Σ|xᵢ| ≤ 1: max(2, |b|)。b = ±2 では 2 つの頂点を結ぶ辺の全部
+/// Σ|xᵢ| ≤ 1: max(2, |b|)。b = ±2 では 2 つの頂点を結ぶ辺全体
 #[test]
 fn the_sum_of_absolute_values() {
     for n in SIZES {
@@ -48,9 +48,9 @@ fn the_sum_of_absolute_values() {
         let zeros = |k: f64| if k <= 6.0 { vec!["0"; k as usize].join(", ") } else { format!("0, …, 0（{k} 個）") };
         let (first, second) = (format!("(1, 0, {})", zeros(n - 2.0)), format!("(0, 1, {})", zeros(n - 2.0)));
         if n < 9.0 {
-            said(&s, M, &[&format!("-2 < b < 2 では {first} の 1 点だけ"), &format!("b = 2 では {second}・{first} を結ぶ辺の全部"), &format!("b > 2 では {second} の 1 点だけ")]);
+            said(&s, M, &[&format!("-2 < b < 2 では {first} の 1 点だけ"), &format!("b = 2 では {second}・{first} を結ぶ辺全体"), &format!("b > 2 では {second} の 1 点だけ")]);
         } else {
-            said(&s, M, &["-2 < b < 2 では (1, 0, …, 0（", "b > 2 では (0, 1, 0, …, 0（", "を結ぶ辺の全部"]);
+            said(&s, M, &["-2 < b < 2 では (1, 0, …, 0（", "b > 2 では (0, 1, 0, …, 0（", "を結ぶ辺全体"]);
         }
     }
     // 中心と重み: Σ|x−1| ≤ 2 は a·1 + 2max(2,|b|)、|x|+2|y|+4|z| ≤ 4 は max(4|a₁|, 2|a₂|, |a₃|)
@@ -72,7 +72,7 @@ fn the_largest_absolute_value() {
                 is(&s, &format!("m({b})"), &format!("{}", n + f64::abs(b)));
             }
             if n > 4.0 {
-                said(&s, M, &["b < 0 では (1, -1, 1", "b = 0 では (1, -1, 1", "を結ぶ辺の全部", "b > 0 では (1, "]);
+                said(&s, M, &["b < 0 では (1, -1, 1", "b = 0 では (1, -1, 1", "を結ぶ辺全体", "b > 0 では (1, "]);
             }
         }
     }

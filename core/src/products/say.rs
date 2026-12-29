@@ -278,7 +278,7 @@ pub(super) fn defined(page: &Page, line: &str) -> Result<Shown, String> {
             _ => format!("まだ決まっていない積: {}{}。0 とは限りません。ほかが 0 なら、行の終わりに「ほかは 0」と書いてください", gone.join("・"), if missing.len() > 4 { " など" } else { "" }),
         });
     }
-    notes.push("この積は 2 つの引数のどちらについても線形なので、法則は基底で調べれば全部の元で言えます".into());
+    notes.push("この積は 2 つの引数のどちらについても線形なので、法則は基底で確かめればすべての元で成り立ちます".into());
     Ok(Shown { kind, notes, name: Some(page.basis.clone()), uses: uses(page, line, Some(&page.basis)), picture: Some(picture), latex: None })
 }
 

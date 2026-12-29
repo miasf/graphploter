@@ -557,9 +557,9 @@ impl World<'_> {
         match (&l, &r) {
             (Val::Seq(a), Val::Seq(b)) => {
                 let names: Vec<String> = a.names().union(&b.names()).map(|n| screen_name(n)).collect();
-                let all = if names.is_empty() { "全部の項が等しい".to_string() } else { format!("どの数列 {} でも、全部の項が等しい", names.join(", ")) };
+                let all = if names.is_empty() { "すべての項が等しい".to_string() } else { format!("どの数列 {} でも、すべての項が等しい", names.join(", ")) };
                 Ok(match a.same(b)? {
-                    Verdict::True => Judged::True(if whole { "どの数列に掛けても、全部の項が等しい".into() } else { all }),
+                    Verdict::True => Judged::True(if whole { "どの数列に掛けても、すべての項が等しい".into() } else { all }),
                     // 漸化式で決めた数列は、好きな数列に替えられないので、例を入れて偽とは言えない
                     Verdict::False { example, .. } if example.iter().any(|e| self.recursive(&e.0)) => Judged::Unknown,
                     Verdict::False { at, left, right, example } => Judged::False(say::differs(at, &left, &right, &example, a.start)),

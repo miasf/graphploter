@@ -247,7 +247,7 @@ fn command(row: &Row, cmd: &Command, args: &[Arg]) -> Result<Scene, String> {
     let field = if let Some(Ok(Over::P(p))) = &cmd.over { format!("𝔽{} の上の", below(*p as usize)) } else { String::new() };
     Ok(Scene::new(field + match cmd.op.as_str() {
         "charpoly" => "固有多項式 det(tI − A)",
-        "minpoly" => "最小多項式（A を入れると零行列になる、次数のいちばん低い多項式）",
+        "minpoly" => "最小多項式（A を代入すると零行列になる、最低次のモニック多項式）",
         "rcf" => "有理標準形（不変因子の同伴行列を並べた形）",
         "smith" => "スミス標準形 UMV = D",
         "hermite" => "行のエルミート標準形 UM = H",
@@ -410,7 +410,7 @@ fn blocks(row: &Row, arg: &Arg) -> Result<Scene, String> {
     let mut roots = values;
     roots.sort_by(|a, b| a.1 .0.total_cmp(&b.1 .0).then(a.1 .1.total_cmp(&b.1 .1)));
     let one = |g: usize, z: (f64, f64)| format!("λ = {}: {}", complex_text(z), sizes[g].iter().map(usize::to_string).collect::<Vec<_>>().join(" + "));
-    let mut out = Scene::new(format!("ジョルダン細胞（{}）", if sizes.iter().flatten().all(|s| *s == 1) { "全部の大きさが 1 なので、対角化できる" } else { "大きさ 2 以上の細胞があるので、対角化できない" }));
+    let mut out = Scene::new(format!("ジョルダン細胞（{}）", if sizes.iter().flatten().all(|s| *s == 1) { "すべてのジョルダン細胞の大きさが 1 なので、対角化できる" } else { "大きさ 2 以上の細胞があるので、対角化できない" }));
     out.note(format!("細胞の大きさ {}", roots.iter().map(|(g, z)| one(*g, *z)).collect::<Vec<_>>().join("、")));
     if !row.draw {
         return Ok(out);
@@ -649,7 +649,7 @@ fn neumann(row: &Row, arg: &Arg) -> Result<Scene, String> {
     }
     let peak = (0..norms.len()).filter(|&k| norms[k].is_finite()).max_by(|&a, &b| norms[a].total_cmp(&norms[b]).then(b.cmp(&a))).unwrap_or(0);
     if matches!(told, Circle::Inside) {
-        out.note(format!("‖Aᵏ‖ は、k = {peak} の {} がいちばん大きく、その後 0 に近づく", short(norms[peak])));
+        out.note(format!("‖Aᵏ‖ は、k = {peak} の {} が最大で、その後 0 に近づく", short(norms[peak])));
     }
     if matches!(told, Circle::Inside) && norms.iter().any(|v| *v < 1e-300) {
         out.note("A はべき零なので、和は有限で終わる");

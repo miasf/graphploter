@@ -261,7 +261,7 @@ pub fn from_derivatives(ru: [f64; 3], rv: [f64; 3], ruu: [f64; 3], ruv: [f64; 3]
 }
 
 /// 色の範囲 [−q, q] の q: |値| の 95 % の点が入る値（極・特異点の近くの大きな値に引っぱられないように）。
-/// 有限の値が無いか、全部 0 なら 1
+/// 有限の値が無いか、すべて 0 なら 1
 pub fn color_range(values: &[f64]) -> f64 {
     match quantile95(values) {
         Some(q) if q > 0.0 => q,

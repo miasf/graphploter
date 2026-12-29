@@ -1,6 +1,6 @@
 //! 行の答え（文書 40 の D9）: 値の文・等式と所属の真偽・∀ で決めた数の集合。
 //!
-//! 等式は、次数と番号ごとの係数の差に直して、全部 0 かを見る。文字（スライダー・決めていない定数）が残れば、0 になる条件を答える。
+//! 等式は、次数と番号ごとの係数の差に直して、すべて 0 かを見る。文字（スライダー・決めていない定数）が残れば、0 になる条件を答える。
 //! 式のままの塊（$\sin t$ など）が残る差は、ここでは決めずに [`Shown::judge`] に渡し、描く所が厳密値の道で決める
 
 use std::collections::BTreeMap;
@@ -355,7 +355,7 @@ fn tidy(r: &Reader, c: &C) -> C {
     r.s.ring.mul(&r.s.ring.number(by), c)
 }
 
-/// 全部 0 になる条件
+/// すべて 0 になる条件
 fn condition(r: &Reader, items: &[C]) -> Condition {
     if items.iter().any(|c| r.s.rational(c).is_some_and(|q| !q.is_zero())) {
         return Condition::Never(String::new());
@@ -410,7 +410,7 @@ fn condition(r: &Reader, items: &[C]) -> Condition {
     Condition::When(format!("{}{more} のとき", all.join("・")))
 }
 
-/// 動く文字の係数ごとに分ける（どの元でも 0 ⇔ 係数が全部 0）
+/// 動く文字の係数ごとに分ける（どの元でも 0 ⇔ 係数がすべて 0）
 pub(super) fn spread(r: &Reader, gaps: Vec<Gap>) -> Vec<Gap> {
     gaps.into_iter().flat_map(|(at, c)| c.split(|v| r.s.moves(v)).into_values().map(move |c| (at.clone(), c)).collect::<Vec<_>>()).filter(|(_, c)| !r.s.ring.is_zero(c)).collect()
 }
@@ -587,7 +587,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
         Value::Map(m) => {
             let name = match m.grade {
                 Grade::K(k) => format!("Λ{} の写像", super::say::raised(k)),
-                Grade::All => "Λ の全部の次数の写像".into(),
+                Grade::All => "Λ のすべての次数の写像".into(),
             };
             match (&m.how, m.grade) {
                 (How::Scalar(c), _) => {
@@ -721,7 +721,7 @@ pub(super) fn only(r: &Reader, t: &Scan, open: usize, close: usize) -> Got<(Stri
     Ok((a.clone(), solved(r, &gaps, id, &screen_name(&a))?))
 }
 
-/// 全部 0 になる `gaps` の、文字 `id`（1 次）の値
+/// すべて 0 になる `gaps` の、文字 `id`（1 次）の値
 fn solved(r: &Reader, gaps: &[C], id: u32, a: &str) -> Got<Only> {
     // ほかの動く文字の係数ごとに、a の式
     let equations: Vec<C> = gaps.iter().flat_map(|c| c.split(|v| v != id && r.s.moves(v)).into_values()).filter(|c| !r.s.ring.is_zero(c)).collect();

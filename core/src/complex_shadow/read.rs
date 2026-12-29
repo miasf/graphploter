@@ -258,7 +258,7 @@ impl Reader<'_> {
         }
         let open = crate::expand::expand(e, self.params)?;
         if open == *e {
-            return Err("影を調べられるのは、x・y などの多項式（共役・Re・Im・|x| を含む）の関係式だけです".into());
+            return Err("射影を調べられるのは、x・y などの多項式（共役・Re・Im・|x| を含む）の関係式だけです".into());
         }
         go(&open)
     }
@@ -442,7 +442,7 @@ impl Reader<'_> {
             }
             Formula::In(p, s) => self.member(p, s, not, depth)?,
             Formula::Set(_) => return Err("集合だけの条件は読めません（(x, y) ∈ A の形で書いてください）".into()),
-            Formula::Big { .. } | Formula::Quant { .. } => return Err("∃・∀・⋃・⋂ を含む関係式の影は、まだ調べられません".into()),
+            Formula::Big { .. } | Formula::Quant { .. } => return Err("∃・∀・⋃・⋂ を含む関係式の射影は、まだ調べられません".into()),
         })
     }
 
@@ -473,7 +473,7 @@ impl Reader<'_> {
     fn member(&self, p: &Expr, s: &SetE, not: bool, depth: usize) -> Read<Vec<Sys>> {
         let is = |s: &SetE| Formula::In(p.clone(), s.clone());
         let go = |f: Formula| self.formula(&f, not, depth + 1);
-        let cannot = || "この集合は、影の計算ではまだ読めません（ℂ・ℝ・区間・有限集合・{(x, y) ∣ …} を読めます）".to_string();
+        let cannot = || "この集合は、射影の計算ではまだ読めません（ℂ・ℝ・区間・有限集合・{(x, y) ∣ …} を読めます）".to_string();
         match s {
             SetE::Empty => go(Formula::False),
             SetE::Numbers('ℂ') => go(Formula::True),

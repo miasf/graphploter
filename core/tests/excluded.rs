@@ -278,7 +278,7 @@ fn tilted_slice_marks_the_intersection_with_an_excluded_line() {
 #[test]
 fn slice_fully_excluded() {
     let mut m = plot("y = x, z ≠ 0", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, true, 0).ok().unwrap();
-    assert!(m.positions().is_empty() && m.kind().contains("全部除かれる"), "{}", m.kind());
+    assert!(m.positions().is_empty() && m.kind().contains("すべて除かれる"), "{}", m.kind());
     assert!(m.take_holes().is_empty());
 }
 

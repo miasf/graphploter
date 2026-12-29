@@ -253,7 +253,7 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// 丸（たたくと、そこから始める）と、かたまりの色の縁。出られないかたまりは縁を 2 重に
+    /// 丸（押すと、そこから始める）と、かたまりの色の縁。出られないかたまりは縁を 2 重に
     fn discs(&self, out: &mut Scene) {
         let n = self.t.n;
         let mut layer = Layer { role: if self.study.is_some() { Role::Main } else { Role::Faint }, ..Default::default() };
@@ -330,7 +330,7 @@ impl<'a> Board<'a> {
             let k = study.classes[..c].iter().filter(|c| c.closed).count();
             study.classes[c].closed.then(|| (study.still[k].iter().map(|c| c.v).collect(), "定常分布"))
         } else {
-            study.average().map(|v| (v, if study.far.len() > 1 { "1 周期の平均" } else { "落ち着く先" }))
+            study.average().map(|v| (v, if study.far.len() > 1 { "1 周期の平均" } else { "極限分布" }))
         };
         let count = run.times.len();
         let mut tracks = Vec::new();
@@ -473,7 +473,7 @@ impl<'a> Board<'a> {
         let id = name_id("chain");
         let seed = self.seed();
         let first = pick(&start.v, unit(seed, id, 0, 0, 0));
-        let key = self.row.key("推移の道すじ");
+        let key = self.row.key("推移の経路");
         let state = match timing::resume::<Walk>(&key) {
             Resumed::Done(w) | Resumed::Paused(w) => w,
             Resumed::Continue(w) => {

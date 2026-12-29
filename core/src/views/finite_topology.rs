@@ -30,7 +30,7 @@ pub(crate) use settle::settle;
 
 /// 点の数の上限（番号のビット）
 const POINTS: usize = 60;
-/// 開集合の数の上限（公理は 2 つの組の全部で調べる）
+/// 開集合の数の上限（公理は 2 つの組すべてで調べる）
 const OPENS: usize = 4096;
 
 /// 有限集合と、部分集合の族

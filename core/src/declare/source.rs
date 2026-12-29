@@ -683,7 +683,7 @@ impl Maker<'_> {
             let (found, full) = poles(&of, chart, self.params);
             let name = face(&l.name);
             if !full {
-                notes.push(format!("値が無限大になる {name} を全部は確かめられていません。まだほかにもあるかもしれません"));
+                notes.push(format!("値が無限大になる {name} をすべては確かめられていません。まだほかにもあるかもしれません"));
             }
             if found.is_empty() {
                 continue;

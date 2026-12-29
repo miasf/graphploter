@@ -219,7 +219,7 @@ fn a_large_step_makes_euler_wild() {
         }
     }
     let n = notes(&s);
-    assert!(n.contains("オイラー（h = 0.6）は、ふだんの解き方から、いちばん大きくて 28.9"), "{n}");
+    assert!(n.contains("オイラー（h = 0.6）は、ふだんの解き方から、最大で 28.9"), "{n}");
     // 細かい刻みなら、ずれは小さい
     let s = Sheet::new(&rows).param("n", 4.0).set("euler", true).set("h", 0.001).scene(0);
     let far = curves(&s, 1)[3].iter().map(|[t, v]| (v - (-4.0 * t).exp()).abs()).fold(0.0, f64::max);

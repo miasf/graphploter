@@ -395,7 +395,7 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
         }
         let known = collect(&lines, params);
         if let Some(system) = fibre(row, &lines, &known) {
-            crate::expand::add_note("写像の値がこの値になる点の全部（成分ごとの等式を同時に満たす所）");
+            crate::expand::add_note("写像の値がこの値になるすべての点（成分ごとの等式を同時に満たす所）");
             *row = system;
         }
         match source::drawn(row, &given[k], &lines, &known, &spans, params) {

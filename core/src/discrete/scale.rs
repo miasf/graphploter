@@ -509,7 +509,7 @@ fn derivative(x: &mut Expander, s: &Scale, t: &str, at: &Expr, body: &Expr) -> R
             // 右の端: 左から点が続いていれば f′、離れていれば決まらない
             Jump::End => match s.next(v, false) {
                 Jump::Dense => ordinary(x),
-                _ => Err(format!("{} は 𝕋 のいちばん右の離れた点なので、f^Δ は決まりません（次の点がありません）", shown(v))),
+                _ => Err(format!("{} は 𝕋 の右端の離れた点なので、f^Δ は決まりません（次の点がありません）", shown(v))),
             },
         };
     }

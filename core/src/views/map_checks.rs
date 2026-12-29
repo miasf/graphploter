@@ -336,7 +336,7 @@ fn notes(c: &Checked, map: &PlaneMap, cut: bool) -> Vec<String> {
     let inside = if cut { "（本体に見えている範囲の中）" } else { "" };
     let pole = "値の無い所か、限りなく大きくなる所（極）が領域にあるので";
     let sheets = match &c.cover {
-        _ if c.flat => format!("重なりの枚数: どこでも det DF = 0 で、像は線か点につぶれています{inside}"),
+        _ if c.flat => format!("重なりの枚数: どこでも det DF = 0 で、像は線か点になっています{inside}"),
         None => format!("重なりの枚数: {pole}、像の全体では数えません（点ごとには、下の行で数えます）"),
         Some(cover) => {
             let whole = cover.area();
@@ -353,9 +353,9 @@ fn notes(c: &Checked, map: &PlaneMap, cut: bool) -> Vec<String> {
         match &c.cover {
             Some(_) if whole > 0.0 => {
                 let first = if fold <= 0.002 * whole {
-                    "像の本当の縁は、全部が領域の縁の像です".to_string()
+                    "像の本当の縁は、すべて領域の縁の像です".to_string()
                 } else if rim <= 0.002 * whole {
-                    "像の本当の縁は、全部が折り目（det DF = 0）の像です".to_string()
+                    "像の境界は、すべて折り目（det DF = 0）の像です".to_string()
                 } else {
                     format!("像の本当の縁 ≈ 領域の縁の像 {} + 折り目（det DF = 0）の像 {}", percent(rim / whole), percent(fold / whole))
                 };

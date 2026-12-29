@@ -193,7 +193,7 @@ fn listed(x: &mut Expander, p: &Part, side: Side) -> Result<Vec<Part>, String> {
     };
     let apart = at.iter().any(|e| steady(e).is_some() || matches!(e, Expr::Bin(crate::parser::BinOp::Div, a, b) if !a.uses_var(n) && exprs::value(a, x.params).is_some_and(|v| v != 0.0) && steady(b).is_some()));
     if !apart {
-        return Err(format!("{ONLY}。番号の列の点が全部違うかを決められません"));
+        return Err(format!("{ONLY}。番号の列の点がすべて異なるかを決められません"));
     }
     let size = exprs::call(Func::Abs, weight.clone());
     let own = if value { weight.clone() } else { Expr::Neg(Box::new(weight.clone())) };

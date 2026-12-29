@@ -356,7 +356,7 @@ pub(super) fn signature(a: &Mat) -> (usize, usize) {
         let k = match (0..n).find(|k| !m[*k][*k].is_zero()) {
             Some(k) => k,
             None => {
-                // 対角が全部 0: 0 でない成分 (i, j) の行と列 j を i に足すと、対角に 2m_ij が出る
+                // 対角がすべて 0: 0 でない成分 (i, j) の行と列 j を i に足すと、対角に 2m_ij が出る
                 let Some((i, j)) = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).find(|(i, j)| !m[*i][*j].is_zero()) else { break };
                 for c in 0..n {
                     m[i][c] = m[i][c].add(&m[j][c]);

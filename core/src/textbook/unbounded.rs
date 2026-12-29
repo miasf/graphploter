@@ -62,7 +62,7 @@ fn preimage(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
     let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
     let ((n, from), body) = crate::views::unbounded::products::head(&line[open + 1..end], &lines)?;
     crate::views::unbounded::products::diagonal(name, &lines)?;
-    notes.push(format!("{name}⁻¹(∏Xₙ) は、どの Xₙ にも入る x の全部 ⋂Xₙ"));
+    notes.push(format!("{name}⁻¹(∏Xₙ) は、どの Xₙ にも入る x のすべて ⋂Xₙ"));
     let out = format!("@bigcap({n}; {from}<={n}<=∞) {body}{}", line[end + 1..].trim());
     super::depends(&out, vec![name.to_string()]);
     Some(out)

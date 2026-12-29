@@ -215,7 +215,7 @@ float gBand(float v, float step, out float line) {
   if (step <= 0.0) return v;
   float c = v / step;
   float bw = max(fwidth(c), 1e-6);
-  float bd = abs(fract(c - 0.5) - 0.5) / bw;  // いちばん近い境までの距離（画素）
+  float bd = abs(fract(c - 0.5) - 0.5) / bw;  // 最も近い境までの距離（画素）
   line = (1.0 - smoothstep(0.35, 1.25, bd)) * (1.0 - smoothstep(0.15, 0.5, bw));
   return (floor(c) + 0.5) * step;
 }

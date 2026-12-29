@@ -55,7 +55,7 @@ check('印', [R`\{\{1,2\},\{3\}\}`, R`F=\{\emptyset,\{0\}\}`, R`\{0\}\in F`, R`y
 check('画素', ['{cal_P} (A)', 'F=⦃∅,⦃0⦄⦄', 'F=⦃X⊆A∣abs(X)=2⦄', 'F', 'y=x^(2)', '⦃(x,y)∣x<1⦄'].map((t) => wantsPixel(t)), [true, true, true, true, false, false])
 
 // 「次元を 4 にする」のボタンは、説明の文でも出る
-check('次元の案内', neededDims('成分が 4 個の点の集合（次元を 4 にしてください。切り口か影を描けます） · 3 ms'), 4)
+check('次元の案内', neededDims('成分が 4 個の点の集合（次元を 4 にしてください。切り口か射影を描けます） · 3 ms'), 4)
 
 if (failures > 0) throw new Error(`${failures} 件が違う`)
 console.log('ok')

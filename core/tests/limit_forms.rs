@@ -558,7 +558,7 @@ fn preimage_at_infinity_and_many() {
     let r = preimage(&m);
     assert_eq!(r.verdict, 2);
     assert!(r.conclusion.starts_with("極限は存在しません"), "{}", r.conclusion);
-    assert!(r.truncated.starts_with("行き先が多すぎます"), "{}", r.truncated);
+    assert!(r.truncated.starts_with("近づく点が多すぎます"), "{}", r.truncated);
     assert!(r.branches.len() <= 64 && r.branches.len() >= 3);
     for b in &r.branches {
         let k = (b.1[0] / std::f64::consts::PI).round();

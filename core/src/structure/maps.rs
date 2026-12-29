@@ -151,12 +151,12 @@ fn preserved(params: &Params, name: &str, sides: &Sides) -> Option<String> {
     seen.sort_unstable();
     seen.dedup();
     let more = match (seen.len() == g.n, seen.len() == h.n) {
-        (true, true) => "。1 対 1 で全部に届く（同型）",
+        (true, true) => "。全単射（同型）",
         (true, false) => "。1 対 1",
-        (false, true) => "。全部の元に届く",
+        (false, true) => "。全射",
         _ => "",
     };
-    Some(format!("○ 演算を保つ: {name}(a {s} b) = {name}(a) {t} {name}(b)（{} 組の全部で確かめた。準同型）{more}", g.n * g.n))
+    Some(format!("○ 演算を保つ: {name}(a {s} b) = {name}(a) {t} {name}(b)（{} 組すべてで確かめた。準同型）{more}", g.n * g.n))
 }
 
 /// 剰余類の全体 $G/H$ の行
@@ -203,7 +203,7 @@ pub(crate) fn cosets(row: &Row, k: &str, h: &Asked, written: &str) -> Result<Sce
     if row.draw {
         // 元を剰余類ごとに並べ直した演算の表。色は、値の入る剰余類
         super::draw::coset_table(&mut s, &o, &left, sign);
-        s.note(if normal { "絵は、剰余類ごとに並べた演算の表。色は、値の入る剰余類。四角のかたまりが 1 色なら、剰余類どうしの演算" } else { "絵は、剰余類ごとに並べた演算の表。色は、値の入る剰余類。四角のかたまりの中で色が混ざる所がある" });
+        s.note(if normal { "図は、剰余類ごとに並べた演算の表。色は、値の入る剰余類。四角のブロックが 1 色なら、剰余類どうしの演算" } else { "図は、剰余類ごとに並べた演算の表。色は、値の入る剰余類。四角のブロックの中で色が混ざる所がある" });
     }
     Ok(s)
 }

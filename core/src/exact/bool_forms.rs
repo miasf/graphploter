@@ -145,7 +145,7 @@ pub fn render(e: &Ex, vars: &[String], nt: Notation) -> (String, String) {
     render_in(e, vars, nt, long, false)
 }
 
-/// `top_or` は、いちばん外の和の項として書いているか（論理記号の積は、和の項なら括弧で囲む: DM3 の形）
+/// `top_or` は、最も外側の和の項として書いているか（論理記号の積は、和の項なら括弧で囲む: DM3 の形）
 fn render_in(e: &Ex, vars: &[String], nt: Notation, long: bool, top_or: bool) -> (String, String) {
     match (e, nt) {
         (Ex::Const(b), Notation::Logic) => (if *b { "\\top" } else { "\\bot" }.into(), if *b { "⊤" } else { "⊥" }.into()),

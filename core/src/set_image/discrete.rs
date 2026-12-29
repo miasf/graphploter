@@ -1011,7 +1011,7 @@ impl Search {
     fn note(&self) {
         if let Some(seen) = self.seen {
             let secs = MEMBERS_BUDGET_MS / 1000.0;
-            crate::expand::add_note(&format!("全部の組 {} 個のうち、{secs} 秒で調べた {} 個まで。残りは描いていない", count_text(self.total), count_text(seen)));
+            crate::expand::add_note(&format!("すべての組 {} 個のうち、{secs} 秒で調べた {} 個まで。残りは描いていない", count_text(self.total), count_text(seen)));
         }
         if self.near > 0 {
             crate::expand::add_note(&format!("等しいかどうかを決められない組 {} 個は、等しいとみなした", count_text(self.near as f64)));

@@ -887,7 +887,7 @@ class SceneView {
   }
 }
 
-/** 画面の点にいちばん近い、層の点（10 px 以内）・線分（8 px 以内）・三角形（中）。w は頂点の重み、z は奥行き */
+/** 画面の点に最も近い、層の点（10 px 以内）・線分（8 px 以内）・三角形（中）。w は頂点の重み、z は奥行き */
 function nearest(p: LayerPart, sx: number, sy: number, m: THREE.Matrix4, size: [number, number]): { vertex: number; d: number; z: number; w: number[] } | null {
   const v = new THREE.Vector4()
   const c = p.points

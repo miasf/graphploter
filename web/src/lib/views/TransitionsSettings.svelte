@@ -22,7 +22,7 @@
   </label>
 {/snippet}
 
-{@render select('order', '更新の順番', [['', '全部を同時に'], ['first', '先頭の文字（x）から順に'], ['last', '最後の文字から順に'], ['single', 'どれか 1 つだけ（枝分かれ）']])}
+{@render select('order', '更新の順番', [['', 'すべて同時に'], ['first', '先頭の文字（x）から順に'], ['last', '最後の文字から順に'], ['single', 'どれか 1 つだけ（枝分かれ）']])}
 {@render select('layout', '点の置き場所', [['', '自動'], ['cube', '座標（正方形・立方体の頂点）'], ['rings', '周期を輪に']])}
 <label class="row">
   <input type="checkbox" checked={letters} onchange={(e) => onView({ arrowtext: e.currentTarget.checked ? undefined : false })} />

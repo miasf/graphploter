@@ -223,7 +223,7 @@ impl Plane {
             Right::Roots(list) => {
                 let v = list.iter().map(|t| terms(row, t, &[], false, false).and_then(|v| <[Term; 1]>::try_from(v).map(|[t]| t).map_err(|_| "割る側の数は、1 つずつ書いてください".to_string()))).collect::<Result<Vec<_>, _>>()?;
                 let n = v.len();
-                let bad = || format!("{{{}}} は、掛け算で閉じた 1 のべき根の全部ではないので、群で割った商になりません", v.iter().map(number).collect::<Vec<_>>().join(", "));
+                let bad = || format!("{{{}}} は、掛け算で閉じた 1 のべき根の全体ではないので、群で割った商になりません", v.iter().map(number).collect::<Vec<_>>().join(", "));
                 let apart = (0..n).all(|i| (0..i).all(|j| !equal(&v[i], &v[j])));
                 if !apart || !v.iter().all(|t| equal(&pow(t.clone(), Term::int(n as i64)), &Term::one())) {
                     return Err(bad());
@@ -251,7 +251,7 @@ impl Plane {
             return Err("共役の同一視は、ℂ の上で書いてください".into());
         }
         if vanishes(&a) {
-            return Err("0 を掛けると全部の点が 1 点になるので、割り算の商になりません。0 でない数を掛けてください".into());
+            return Err("0 を掛けるとすべての点が 1 点になるので、割り算の商になりません。0 でない数を掛けてください".into());
         }
         let still = equal(&a, &Term::one());
         if t.star && !vanishes(&b) {
@@ -390,7 +390,7 @@ impl Plane {
                 if self.star {
                     format!("トーラス。代表は円環 1 ≤ |z| < {}", numeral(&length))
                 } else {
-                    format!("動かない点 {} の類は 1 点だけで、ほかの全部の類がその近くまで来るので、2 点を分けられない（ハウスドルフでない）商", number(&self.center))
+                    format!("動かない点 {} の類は 1 点だけで、ほかのすべての類がその近くまで来るので、2 点を分けられない（ハウスドルフでない）商", number(&self.center))
                 }
             }
             (_, Act::Swirl) => "角が 2π の有理数倍でない回転なので、どの類も円周の上に詰まっていて、2 点を分けられない（ハウスドルフでない）商".into(),
@@ -406,7 +406,7 @@ impl Plane {
         // 説明の行の数は、いつも 2 つ（倍率のスライダーを動かしても、下が動かないように）
         let notes: [String; 2] = match (self.base, self.act) {
             (Base::Real, Act::Scale) if self.star => ["代表の区間の両端は、同じ点です".into(), "log |x| にすると、一定の長さずつずらす商と同じ".into()],
-            (Base::Real, Act::Scale) => ["0 を除けば、円の形になります".into(), "0 のどの近くにも、ほかの全部の類の点があります".into()],
+            (Base::Real, Act::Scale) => ["0 を除けば、円の形になります".into(), "0 のどの近くにも、ほかのすべての類の点があります".into()],
             (Base::Real, _) => ["同じ類の点は、x と、動かした点だけです".into(), "動かない点の類は 1 点だけです".into()],
             (_, Act::Spin(k)) => [
                 if !self.star && vanishes(&self.center) {

@@ -640,7 +640,7 @@ fn similar(op: &str, m: &EMat, written: Option<Over>, out: &mut Out) -> Result<(
     let word = match op {
         "diagonalize" => "対角化",
         "triangularize" => "三角化",
-        "eig" => "全部の固有値を取ること",
+        "eig" => "すべての固有値を取ること",
         _ => "ジョルダン標準形に",
     };
     let missing = e.groups.iter().find(|g| match over {
@@ -694,7 +694,7 @@ fn similar_mod(op: &str, q: &Mat<Rat>, p: u64, out: &mut Out) -> Result<(), Stop
     let col = |v: &Vec<u64>| table(&Mat::new(v.len(), 1, v.clone()), text);
     if op == "eig" {
         let items: Vec<String> = roots.iter().map(|(x, m)| format!("\\lambda={x}{}:\\ {}", eigen::mult_text(*m), canon::kernel(&f, &canon::shifted(&f, &a, x)).iter().map(col).collect::<Vec<_>>().join(",\\ "))).collect();
-        out.found(format!("\\text{{固有多項式 }}{split}\\ \\left({k}\\right),\\quad {}", if items.is_empty() { "\\text{固有値は無い}".into() } else { items.join(",\\quad ") }), Term::List(roots.iter().map(|r| Term::int(r.0 as i64)).collect()), "𝔽_p の元を全部試した");
+        out.found(format!("\\text{{固有多項式 }}{split}\\ \\left({k}\\right),\\quad {}", if items.is_empty() { "\\text{固有値は無い}".into() } else { items.join(",\\quad ") }), Term::List(roots.iter().map(|r| Term::int(r.0 as i64)).collect()), "𝔽_p の元をすべて試した");
         return Ok(());
     }
     if roots.iter().map(|r| r.1).sum::<usize>() < n {
@@ -994,7 +994,7 @@ fn neumann(m: &EMat, name: Option<String>, out: &mut Out) -> Result<(), Stop> {
     let sizes = matfun::eigenvalues(&e).ok_or_else(|| nf("固有値の値を計算できません"))?;
     let rho = sizes.iter().map(|(_, z)| z.0.hypot(z.1)).fold(0.0, f64::max);
     if (rho - 1.0).abs() <= 1e-9 {
-        return Err(nf("スペクトル半径が 1 の際なので、和の式は出しません"));
+        return Err(nf("スペクトル半径が 1 で、収束の境目にあたるので、和の式は出しません"));
     }
     if rho > 1.0 {
         return Err(Stop::NotExist("スペクトル半径が 1 より大きいので、和は発散します".into()));

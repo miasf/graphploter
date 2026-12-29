@@ -145,7 +145,7 @@ fn described(a: &Rat, d: &Rat, (before, after): Ends) -> String {
 fn signed(terms: &[Term], a: &Rat, d: &Rat, ends: Ends, shown: &str, k: &str, notes: &mut Vec<String>) -> Result<String, String> {
     let zero = *a == Rat::ZERO;
     if ends != (false, true) || terms.iter().skip(usize::from(zero)).any(|t| !t.both) {
-        return Err(format!("{shown} の ± は、{{0, ±1, ±2, …}} のように、0 のほかの全部に付けてください"));
+        return Err(format!("{shown} の ± は、{{0, ±1, ±2, …}} のように、0 以外のすべての数に付けてください"));
     }
     notes.push("± の両方を入れた並び（等差）と読みました".into());
     // 折り返した所も同じ間隔（−a と a の間が d の 0 倍か 1 倍）なら、両側に続く 1 つの並び

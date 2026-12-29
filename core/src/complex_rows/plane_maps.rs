@@ -622,7 +622,7 @@ fn fibres(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
         out.push_str(&s.chars(from, s.start(k)));
         if solved_set(&set, page) {
             let items = page.with(&set, |t| {
-                crate::views::set_size::finite(t, page.params).ok_or_else(|| "戻る点の全部を並べられないので、個数を決められません（無限個あるか、解けない式です）".to_string())
+                crate::views::set_size::finite(t, page.params).ok_or_else(|| "この点に写る点をすべて並べられないので、個数を決められません（無限個あるか、解けない式です）".to_string())
             })?;
             let list: Vec<String> = items.iter().take(8).map(|p| crate::views::point_words(p)).collect();
             notes.push(match items.len() {
@@ -665,7 +665,7 @@ fn member(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     let q = m.args.join(",");
     let all = format!("⦃({q})∣(({q})∈{set})∧({}({q})=({}))⦄", crate::views::written(&m.name), p.join(","));
     let found = page.with(&all, |t| Ok(crate::views::set_size::finite(t, page.params)))?;
-    let Some(items) = found else { return Err("この点に戻る点の全部を並べられないので、入るかを決められません".into()) };
+    let Some(items) = found else { return Err("この点にこの点に写る点をすべて並べられないので、入るかを決められません".into()) };
     let list: Vec<String> = items.iter().take(4).map(|p| crate::views::point_words(p)).collect();
     let why = if items.is_empty() { "戻る点はありません".to_string() } else { format!("{} が戻る点", list.join(", ")) };
     let kind = if items.is_empty() == no { "成り立つ（真）" } else { "成り立たない（偽）" };

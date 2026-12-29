@@ -64,7 +64,7 @@ function topComma(latex: string): boolean {
   return false
 }
 
-/** 項の数を決めていないときの、エンジンの既定（主効果は「平均 + 入力の数」、組み分けは「2 つずつの組の全部」。小さなグラフの長さからは分からないので、図の文から読む） */
+/** 項の数を決めていないときの、エンジンの既定（主効果は「平均 + 入力の数」、組み分けは「2 つずつの組すべて」。小さなグラフの長さからは分からないので、図の文から読む） */
 export function startTerms(item: Row & { kind?: string | null }): number {
   const shown = /(\d+) (?:番目の項|項を足した|項の和)/.exec(item.kind ?? '')
   if (shown) return Number(shown[1])

@@ -4,7 +4,7 @@
 //!
 //! - 数直線の集合は、端で切った数直線（[`super::topology::elements`]。開閉・長さの文と同じもの）
 //! - 有限集合・整数の条件・解ける条件・約数の集合は、要素を並べる道（[`super::set_of_sets::elements`]。大きさ $|A|$ と同じもの）
-//! - 平面・空間の点の条件は、成分ごとの影 $\{x\mid\exists y\ \dots\}$ を量化の無い条件に直し、影が有限集合なら、組の全部を文の判定で調べる
+//! - 平面・空間の点の条件は、成分ごとの影 $\{x\mid\exists y\ \dots\}$ を量化の無い条件に直し、影が有限集合なら、組すべてを文の判定で調べる
 //!
 //! どれでも決まらなければ何も言わない（「像集合（近似）」のまま）
 
@@ -144,7 +144,7 @@ pub(crate) fn elements(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
             v.iter().map(|p| p.iter().map(|x| super::setmath::number(&Expr::Num(*x))).collect()).collect()
         })
         .or_else(|| match dims {
-            // 方程式 1 本の解の全部（文書 33）
+            // 方程式 1 本の解の全体（文書 33）
             1 => solutions::words(set, params).filter(|w| !w.1.is_empty() || w.0 == "空集合").map(|w| w.1),
             2 | 3 => shadows(set, params),
             _ => None,
@@ -172,7 +172,7 @@ pub(super) fn merged(set: &SetE, depth: usize) -> Option<SetE> {
     }
 }
 
-/// 点の条件 $\{(x,y)\mid x^2+y^2=1,\ y=x\}$ の要素: 成分ごとの影がどれも有限集合なら、組の全部を調べる
+/// 点の条件 $\{(x,y)\mid x^2+y^2=1,\ y=x\}$ の要素: 成分ごとの影がどれも有限集合なら、組すべてを調べる
 fn shadows(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
     let set = merged(set, 0)?;
     let SetE::Builder { point, cond } = &set else { return None };

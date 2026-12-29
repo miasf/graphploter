@@ -22,7 +22,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             what
         }
         Role::Space(set) => {
-            let what = format!("{} の数列の全部の集まり。図にはできません。(a_n) ∈ {0}^ℕ の真偽は調べられます", super::pretty(&set));
+            let what = format!("{} の数列の全体。図にはできません。(a_n) ∈ {0}^ℕ の真偽は調べられます", super::pretty(&set));
             if let Some(name) = row.source.split_once('=').and_then(|(l, _)| super::super::set_of_sets::name_of(l)) {
                 crate::expand::mark_def_line(&name, Some(what.clone()));
             }

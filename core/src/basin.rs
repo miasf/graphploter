@@ -1220,7 +1220,7 @@ pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &Bas
     }
     let finals: Vec<[f64; D]> = left.iter().map(|&i| if let PixelEnd::Left(s) = ends[i] { head(&s) } else { [f64::NAN; D] }).collect();
     if let Some(list) = &opt.targets {
-        // 最後の状態から eps2 以内の、いちばん近い行き先（無ければ、その他）
+        // 最後の状態から eps2 以内の、最も近い行き先（無ければ、その他）
         for (r, &i) in left.iter().enumerate() {
             let p = finals[r];
             dest_of[i] = list
@@ -1232,7 +1232,7 @@ pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &Bas
                 .map_or(-1, |(k, _)| k as i32);
         }
     } else if !left.is_empty() {
-        // まとめ直す: 最後の状態どうしで。新しいまとまりは行き先に足す。どこにもつながらない点は、中心のいちばん近い行き先
+        // まとめ直す: 最後の状態どうしで。新しいまとまりは行き先に足す。どこにもつながらない点は、中心の最も近い行き先
         let ids = cluster(&finals, eps2, (n / 2000).max(5));
         let before = dests.len();
         add_clusters(&finals, &finals, &ids, eps2, &mut dests, &mut Vec::new());
@@ -1375,7 +1375,7 @@ pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &Bas
 /// 行き先ごとの画像の番号（= 色。[`BasinResult::class_of`]）。ふつうは 8 つ目までが番号のまま、9 つ目からは「その他」（[`OTHER`]。薄い灰）。
 /// `cycle`（設定の箱で決めた 2 つの状態の計画を式で確かめたとき。文書 10 の (7)）なら、計画の行き先（8 つ目まで）は番号のまま、
 /// 計画に無い行き先と 9 つ目からの行き先のうち平衡点のものは、位置で決めた色（[`MAX_CLASSES`] + 色の番号）にする:
-/// 計画の平衡点どうしのいちばん近い距離 $s$ の格子で、中心 $c$ の $\operatorname{round}(c_1/s) + 3\operatorname{round}(c_2/s)$ を、計画が使っていない色の数
+/// 計画の平衡点どうしの最も近い距離 $s$ の格子で、中心 $c$ の $\operatorname{round}(c_1/s) + 3\operatorname{round}(c_2/s)$ を、計画が使っていない色の数
 /// （2 色より少なければ 8）で割った余り。画面によらず同じ行き先は同じ色で、振り子の谷 $x = 2\pi k$ は $k$ の順に色が並ぶ（隣の帯は違う色）。
 /// 前は画像ごとの大きい順の番号で、9 つ目からは薄い灰だった（振り子を縮小すると遠い谷の帯が薄い灰）
 fn class_numbers<const D: usize>(plan: &BasinPlan<D>, dests: &[Destination<D>], cycle: bool) -> Vec<f32> {

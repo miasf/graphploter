@@ -74,8 +74,8 @@ for (const n of SLICE_STAGES) {
   const { yRange } = sliceCurve(readSliceArea(packed([-1, 1], 0, cs, cs.map((c) => 4 * c)))!, [-5, 5])
   ok(near(yRange[0], -4, 1e-12) && near(yRange[1], 4, 1e-12), `負の値 ${yRange}`)
 }
-// 全部 0 なら [0, 1]
-ok(JSON.stringify(sliceCurve(empty, [-1, 1]).yRange) === '[0,1]', '全部 0')
+// すべて 0 なら [0, 1]
+ok(JSON.stringify(sliceCurve(empty, [-1, 1]).yRange) === '[0,1]', 'すべて 0')
 
 // グラフを押した位置 → c（範囲の中に収める）
 ok(cAtX(0, [-5, 5], 200) === -5 && cAtX(200, [-5, 5], 200) === 5 && cAtX(50, [-5, 5], 200) === -2.5, '押した位置')

@@ -71,7 +71,7 @@ for (const key of keys) {
 }
 
 const row = (kind: string, tags: string[] = []) => ({ kind, scene: { points: [{ tags: [] }, { tags }] } }) as unknown as PlotItem
-const figure = row('矢印の図の上の □P（点 2 個のうち 1 個: {3}）', ['0 の行き先 1 が P に入らないので、□P に入らない', '3 は行き先が無いので、□P に入る'])
+const figure = row('矢印の図の上の □P（点 2 個のうち 1 個: {3}）', ['0 からの矢印の先 1 が P に入らないので、□P に入らない', '3 からは矢印が出ていないので、□P に入る'])
 same('矢印の図の行', [modalRow(figure), modalPoints(figure)], ['set', ['0', '3']])
 same('点の絵の行', modalRow(row('像集合（数直線・入力 2 組 → 点 2 個）')), 'set')
 same('名前つきの束の行', modalRow(row('L の定義（平面の部分空間の束 L（元 5 個: {0}・a・b・c・ℝ²））')), 'lattice')

@@ -681,7 +681,7 @@ fn lattices(lines: &[(Vec<Term>, Term)], m: &MapText, f: &Flat, t: &Flat, out: &
         (None, Some(_)) => {
             // 平面・直線全体から: 行き先の格子に当たる点が 0 のほかにあるか
             if f.axes.len() == t.axes.len() {
-                out.injective = Truth::No(preimage(&columns, f, t).unwrap_or_else(|| "行き先の格子の点に移る、0 でない元がある".into()));
+                out.injective = Truth::No(preimage(&columns, f, t).unwrap_or_else(|| "終域の格子の点に移る、0 でない元がある".into()));
             }
         }
         (Some(a), Some(b)) if a.basis.len() == a.axes.len() && b.basis.len() == b.axes.len() => {
@@ -845,7 +845,7 @@ fn round(rule: &Rule, m: &MapText, f: &Flat, t: &Flat, out: &mut Checked, notes:
     }
 }
 
-/// 実数の全部でつながった値の式か（分母・floor・log が無い）
+/// 実数全体でつながった値の式か（分母・floor・log が無い）
 fn continuous(t: &Term) -> bool {
     use crate::functions::Func::{Abs, Atan, Conj, Cos, Cosh, Exp, Im, Re, Sin, Sinh, Tanh};
     match t {
@@ -888,7 +888,7 @@ pub(super) fn row(row: &Row, m: &MapText) -> Result<Scene, String> {
             };
             let order = match c.order {
                 Some(1) => "どの元も動かさない".to_string(),
-                Some(k) if k > 1 => format!("{k} 回続けると、全部の元が元に戻る（位数 {k}）"),
+                Some(k) if k > 1 => format!("{k} 回続けると、すべての元が最初の位置に戻る（位数 {k}）"),
                 _ => String::new(),
             };
             let words: Vec<String> = [shape, hom, order].into_iter().filter(|t| !t.is_empty()).collect();

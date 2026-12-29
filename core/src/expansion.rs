@@ -3,7 +3,7 @@
 //! 計算（係数）は、今ある `@taylor`（[`crate::expand`]）。ここは、その行の
 //!
 //! - [`view`]: 元の式・選んだ 1 項・足した所まで・元との差、の切り替え（⚙ の 1 つの欄）と、中心のつまみ
-//! - [`reach`]: 無限に足したときに収束する範囲（いちばん近い特異点まで）。有限個の項の多項式とは別のこと
+//! - [`reach`]: 無限に足したときに収束する範囲（最も近い特異点まで）。有限個の項の多項式とは別のこと
 //! - [`powers`]: 別の関数の差の冪 $\sum c_k(\varphi(x)-\varphi(a))^k$ での展開
 
 pub(crate) mod powers;
@@ -55,7 +55,7 @@ pub(crate) fn exact(c: &mut crate::exact::convert::Converter, args: &[crate::par
         None => small(c.integer(order, "展開の次数")?)?,
     };
     let least = match least {
-        Some(l) => small(c.integer(l, "展開の、いちばん低い次数")?)?,
+        Some(l) => small(c.integer(l, "展開の最低次数")?)?,
         None => 0,
     };
     // 展開する文字は、外の文字と別のものに

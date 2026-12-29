@@ -2,7 +2,7 @@
 //
 //   node scripts/check-opened.cjs [--base http://localhost:5191] [--shots 絵を置く所]
 //
-// ボタンを押す前後で欄とボタンの位置が動かないこと・升と棒をたたくと成分と番号が替わること・⚙ の見方・スライダーで行の高さが揺れないこと・
+// ボタンを押す前後で欄とボタンの位置が動かないこと・升と棒を押すと成分と番号が替わること・⚙ の見方・スライダーで行の高さが揺れないこと・
 // 元に戻す・読み直した後も同じであることを見る。画面の無い所では xvfb-run -a を前に付ける。
 const { chromium } = require('playwright-core')
 const args = process.argv.slice(2)

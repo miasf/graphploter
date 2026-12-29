@@ -368,9 +368,9 @@ pub enum Radius {
 /// 周の上
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edge {
-    /// 全部の点で収束（絶対収束）
+    /// すべての点で収束（絶対収束）
     All,
-    /// 全部の点で発散（項が 0 に近づかない）
+    /// すべての点で発散（項が 0 に近づかない）
     Nowhere,
     /// この向き（θ ÷ 2π）の点だけ発散して、ほかは収束
     Except(Vec<f64>),
@@ -637,7 +637,7 @@ impl Circle {
                 });
                 if near { (Verdict::Diverges, "項の向きがそろうので、調和級数と同じように増え続けます") } else { (Verdict::Converges, "項の向きが回って打ち消し合います（ディリクレの判定法）") }
             }
-            Edge::Partly => self.periodic(turn).map_or((Verdict::Unknown, "項は 0 に近づきますが、向きがくり返さないので、証明できませんでした"), |zero| {
+            Edge::Partly => self.periodic(turn).map_or((Verdict::Unknown, "項は 0 に近づきますが、偏角が周期的でないので、証明できませんでした"), |zero| {
                 if zero { (Verdict::Converges, "項の向きが周期でくり返し、1 周期の和が 0 です") } else { (Verdict::Diverges, "項の向きが周期でくり返し、1 周期の和が 0 になりません") }
             }),
             Edge::Unknown => (Verdict::Unknown, "項の並びからは決められませんでした"),

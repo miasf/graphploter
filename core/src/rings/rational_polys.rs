@@ -317,7 +317,7 @@ impl Place<'_> {
         }
         let Some(v) = factors(a)? else { return say("因数分解の計算が大きすぎて、既約かを決められません") };
         let one = v.len() == 1 && v[0].1 == 1;
-        Ok((one, if one { "整数の係数の因数に分けられません（法 p の因数を持ち上げて、全部の組を試しました）".into() } else { format!("{} = {}", self.show(a), factors_text(a, &v, &x)?) }))
+        Ok((one, if one { "整数の係数の因数に分けられません（法 p の因数を持ち上げて、すべての組を試しました）".into() } else { format!("{} = {}", self.show(a), factors_text(a, &v, &x)?) }))
     }
 }
 

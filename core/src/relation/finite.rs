@@ -824,7 +824,7 @@ pub struct Members {
     pub edges: usize,
     /// 調べた点の数（時間の上限で止めたら `total` より少ない）
     pub checked: usize,
-    /// 台の全部の点の数
+    /// 台のすべての点の数
     pub total: usize,
     /// 座標ごとの、台に出てくる値（出てくる順）
     pub lists: Vec<Vec<f64>>,

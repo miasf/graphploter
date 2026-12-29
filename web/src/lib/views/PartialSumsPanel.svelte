@@ -20,7 +20,7 @@
   const knob = (key: string) => scene?.knobs?.find((k) => k.key === key)
   const names = $derived(['exK', 'exL'].flatMap((k) => knob(k) ?? []))
   const two = $derived(names.length === 2)
-  /** 係数が全部実数なら、棒は符号つき */
+  /** 係数がすべて実数なら、棒は符号つき */
   const plain = $derived(!!phase && phase.data.every((v) => !(Math.abs(Math.sin(v)) > 1e-6)))
   const main = $derived(weight ?? (two || !plain ? size : real))
   const picture = $derived.by((): { cells: Cell[]; zero: number } | null => {

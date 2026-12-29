@@ -5,13 +5,13 @@
 //! | `chain` | 入り切り（切ってあれば何も見ない） |
 //! | `mcby` | `cols` なら列の和が 1 の向き（$j$ から $i$ への確率が $P_{ij}$）。無ければ行の和が 1 |
 //! | `mcnames` | 状態の名前（カンマ区切り）。無い分は番号 |
-//! | `mcinit` | 初めの分布の式。整数だけなら、その番号（0 から）の状態。図の丸をたたくと番号が入る |
+//! | `mcinit` | 初めの分布の式。整数だけなら、その番号（0 から）の状態。図の丸を押すと番号が入る |
 //! | `mcplay` | `path` なら 1 本の道すじの ▶。無ければ分布を進める ▶ |
 //! | `mcn`・`mcwalk`・`seed` | 分布を進める歩数・道すじの歩数・道すじの種 |
 //! | `mclayout` | `line` なら横 1 列。無ければ円の上。つまんで動かした丸は `mcx0`・`mcy0`, … |
 //! | `mcframe` | 図の置き場所（初めに見た表示範囲から決めて、覚えておく） |
 //!
-//! - 計算の芯は `fieldnum::markov`。成分（と初めの分布）が有理数と分かれば分数で計算するので、かたまり・周期・落ち着く先は言い切れる。
+//! - 計算の芯は `fieldnum::markov`。成分（と初めの分布）が有理数と分かれば分数で計算するので、かたまり・周期・収束する先は言い切れる。
 //!   そうでなければ浮動小数点数で、数値で求めた値と書く
 //! - 確率として読めない行列（負の成分・和が 1 でない）は、理由を書いて、重みつきの有向の図だけを描く
 //! - 時刻ごとに違う推移 $p_{t+1}=p_tP_t$ と、見えない状態の列 $\operatorname{viterbi}(\pi,A,B,o)$ は [`hidden`]
@@ -397,7 +397,7 @@ fn structure(out: &mut Scene, s: &Study, names: &[String]) {
     } else {
         // 1 つだけの状態は、まとめて書く
         let gone: Vec<String> = s.classes.iter().filter(|c| !c.closed).map(|c| class_name(c, names)).collect();
-        let mut text = format!("入ると出られないかたまり: {}", closed.iter().map(|c| class_name(c, names) + &period(c)).collect::<Vec<_>>().join("・"));
+        let mut text = format!("再帰類（入ると出られない状態の集まり）: {}", closed.iter().map(|c| class_name(c, names) + &period(c)).collect::<Vec<_>>().join("・"));
         if !gone.is_empty() {
             text += &format!("。いつか出ていく状態: {}", gone.join("・"));
         }
@@ -406,7 +406,7 @@ fn structure(out: &mut Scene, s: &Study, names: &[String]) {
     match s.still.as_slice() {
         [one] => out.note(format!("定常分布 π = {}（1 つだけ）", tuple(one))),
         many => out.note(format!(
-            "定常分布は 1 つに決まりません: {} と、その平均（割合は自由）の全部",
+            "定常分布は 1 つに決まりません: {} と、それらの凸結合（重みつきの平均）すべて",
             closed.iter().zip(many).map(|(c, v)| format!("{} の {}", class_name(c, names), tuple(v))).collect::<Vec<_>>().join("、")
         )),
     }
@@ -420,20 +420,20 @@ fn destination(out: &mut Scene, s: &Study) {
             // 定常分布が 1 つなら、もう書いてある
             if s.still.len() == 1 {
                 let cycles = s.closed().iter().any(|c| c.period > 1);
-                out.note(if cycles { "この初めの分布からは、周期があっても定常分布に落ち着きます" } else { "どの分布から始めても、分布は π に落ち着きます" });
+                out.note(if cycles { "この初めの分布からは、周期があっても定常分布に収束します" } else { "どの分布から始めても、分布は π に収束します" });
             } else {
-                out.note(format!("この初めの分布から落ち着く先は {}", tuple(one)));
+                out.note(format!("この初めの分布から収束する先は {}", tuple(one)));
             }
         }
         many => {
             let list: Vec<String> = many.iter().take(4).map(|v| tuple(v)).collect();
             let more = if many.len() > 4 { " → …" } else { "" };
-            out.note(format!("分布は落ち着かず、{} 歩ごとに {}{more} をくり返します。いた回数の割合は、その平均に近づきます", many.len(), list.join(" → ")));
+            out.note(format!("分布は収束せず、{} 歩ごとに {}{more} をくり返します。いた回数の割合は、その平均に近づきます", many.len(), list.join(" → ")));
         }
     }
 }
 
-/// 吸い込まれる確率と平均の歩数
+/// 吸収確率と平均の歩数
 fn absorbed(out: &mut Scene, s: &Study, names: &[String]) {
     let closed = s.closed();
     let from: Vec<usize> = (0..names.len()).filter(|&i| !s.classes[s.class_of(i)].closed).collect();
@@ -441,7 +441,7 @@ fn absorbed(out: &mut Scene, s: &Study, names: &[String]) {
         out.note(format!("{} から: {}", names[i], fate(s, i, &closed, names)));
     }
     if from.len() > 6 {
-        out.note("ほかの状態は、丸をたたくと札に出ます");
+        out.note("ほかの状態は、丸を押すとラベルに出ます");
     }
 }
 

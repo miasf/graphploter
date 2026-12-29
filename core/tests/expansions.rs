@@ -386,7 +386,7 @@ fn control_points_reach_all_or_only_near() {
     assert_eq!(scene.handles.len(), 1);
     assert_eq!(scene.handles[0].write, [Write::Param("a".into()), Write::None, Write::None]);
     let reach = |scene: &Scene| {
-        let l = scene.lines.iter().find(|l| l.name == "選んだ制御点の効く所").expect("効く所の線");
+        let l = scene.lines.iter().find(|l| l.name == "選んだ制御点が影響する範囲").expect("効く所の線");
         l.points.chunks_exact(3).filter(|p| p[0].is_finite()).count()
     };
     let bezier = reach(&scene);

@@ -314,7 +314,7 @@ fn smooth(f: &Expr, order: Order, (lo, hi): (End, End), row: &Row) -> Result<Ver
     Ok(match (all, spots.is_empty()) {
         (false, _) => Verdict::Unknown("なめらかでなくなりうる点を、全部は調べられません".into()),
         (true, true) => Verdict::True("折れ目や値の無い点は、範囲の中にありません".into()),
-        (true, false) if order == Order::Endless => Verdict::Unknown(format!("x = {} で {ORDERS} 階までの導関数は続いています。全部の階は調べられません", list())),
+        (true, false) if order == Order::Endless => Verdict::Unknown(format!("x = {} で {ORDERS} 階までの導関数は続いています。すべての階は調べられません", list())),
         (true, false) => Verdict::True(format!("折れ目になりうる x = {} でも、{}", list(), if top == 0 { "値が続いています".into() } else { format!("{}まで続いています", order_name(top)) })),
     })
 }

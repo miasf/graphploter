@@ -111,7 +111,7 @@ fn used_like_other_sets() {
 #[test]
 fn no_guessing() {
     for (row, word) in [
-        (format!("@capof ⦃K⊆ℝ∣0∈K, 1∈K, {TWO} ((x+y)/(2))∈K⦄"), "いちばん小さい集合の形を決められません"),
+        (format!("@capof ⦃K⊆ℝ∣0∈K, 1∈K, {TWO} ((x+y)/(2))∈K⦄"), "最小の集合の形を決められません"),
         ("@capof ⦃K⊆ℝ∣2∈K, @forall(x∈K) x^(2)∈K⦄".into(), "1 次式"),
         (format!("@capof ⦃K⊆ℕ∣0∈K, {PLUS}⦄"), "ℕ の部分集合が無い"),
         ("@capof ⦃K⊆ℤ∣0∈K, @forall(x∈K) x+1/2∈K⦄".into(), "ℤ の部分集合が無い"),

@@ -593,7 +593,7 @@ pub(super) fn put(cells: &[Zone], v: &str, with: &Line) -> Option<Vec<Zone>> {
     Some(out)
 }
 
-/// 変数 `v` について、実数の全部で積分する
+/// 変数 `v` について、実数全体で積分する
 pub(super) fn over(cells: &[Zone], v: &str) -> Result<Vec<Zone>, Stop> {
     let mut out: Vec<Zone> = Vec::new();
     for c in cells {

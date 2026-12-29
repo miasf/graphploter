@@ -757,7 +757,7 @@ fn over_condition(s: &SetE, order: &Order, params: &Params, up: bool, vectors: b
         range: None,
         upper: Vec::new(),
         unsure: best.open,
-        note: (!best.exact).then(|| "動く点の向きを細かく分けて探し、いちばん良い所を詰めた値".into()),
+        note: (!best.exact).then(|| "動く点の向きを細かく分けて探し、最良の点の近くをさらに詰めた値".into()),
     }))
 }
 
@@ -850,7 +850,7 @@ impl Claims<'_> {
         (0..self.dim).map(|k| Expr::Var(format!("s{mark}{k}"))).collect()
     }
 
-    /// 「集合の全部の点（ある点）で body」
+    /// 「集合のすべての点（ある点）で body」
     fn over(&self, exists: bool, mark: &str, body: Option<Formula>) -> Formula {
         let inside = Formula::In(tuple(self.names(mark)), self.set.clone());
         let body = match body {
@@ -918,7 +918,7 @@ impl Claims<'_> {
         Some(sign * if near >= lo && near <= hi { near } else { hi })
     }
 
-    /// 上限が集合に入るか: ある点が、全部の点の上にある
+    /// 上限が集合に入るか: ある点が、すべての点の上にある
     fn attained(&self, up: bool) -> Tri {
         let above = (0..self.dim).map(|k| le(self.names("″")[k].clone(), self.names("′")[k].clone(), up)).collect();
         match self.holds(&self.over(true, "′", Some(self.over(false, "″", Some(Formula::And(above)))))) {

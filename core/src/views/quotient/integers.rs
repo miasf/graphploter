@@ -127,7 +127,7 @@ fn scene(row: &Row, low: Option<i64>, rel: &str, f: Found) -> Result<Shaped, Str
     }
     s.note(list.join("・"));
     match f.period {
-        Some((m, _)) => s.note(format!("どの a でも a {sign} a + {m} なので、類は連続する {m} 個の元で全部出そろいます")),
+        Some((m, _)) => s.note(format!("どの a でも a {sign} a + {m} なので、類は連続する {m} 個の元ですべて出そろいます")),
         None if f.lawful == Some(true) => s.note("くり返しの周期が見つからないので、類の数は言えません"),
         None => s.note(format!("{sign} が全体で同値関係かは、確かめられていません（図の元の中では成り立ちます）")),
     }

@@ -79,7 +79,7 @@ fn name_place(row: &Row, p: P3, middle: f64, text: &str) -> P3 {
 /// 点を ●・○ で置く。`marks` は名前の後ろの字
 pub(super) fn dots(row: &Row, s: &mut Scene, at: &[P3], names: &[String], filled: &[bool], marks: &[String], tags: Vec<String>, pick: bool) {
     for (on, tone) in [(true, 1), (false, 0)] {
-        // どの層も全部の点を持つ（押した点の番号が、点の番号になる）
+        // どの層もすべての点を持つ（押した点の番号が、点の番号になる）
         let points: Vec<P3> = at.iter().zip(filled).map(|(p, f)| if *f == on { *p } else { BREAK }).collect();
         let mut layer = Layer::new(if on { Role::Closed } else { Role::Open }, &points).tone(tone);
         layer.pieces = (0..at.len() as u32).collect();
@@ -127,9 +127,9 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
         return s;
     }
     s.note(if f.all {
-        format!("● は、矢印の行き先が全部 {} に入る点（行き先の無い点も入る）", p.0)
+        format!("● は、矢印の先がすべて {} に入る点（矢印の出ていない点も入る）", p.0)
     } else {
-        format!("● は、矢印の行き先のどれかが {} に入る点（行き先の無い点は入らない）", p.0)
+        format!("● は、矢印の先のどれかが {} に入る点（矢印の出ていない点は入らない）", p.0)
     });
     let why = |x: usize| {
         let to = &f.frame.to[x];
@@ -137,12 +137,12 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
         let (yes, no): (Vec<usize>, Vec<usize>) = to.iter().partition(|y| p.1[**y]);
         let names = |v: &[usize]| v.iter().take(LISTED).map(|y| f.names[*y].as_str()).collect::<Vec<_>>().join(", ");
         match (to.is_empty(), f.all) {
-            (true, true) => format!("{name} は行き先が無いので、{} に入る", answer.0),
-            (true, false) => format!("{name} は行き先が無いので、{} に入らない", answer.0),
-            (_, true) if no.is_empty() => format!("{name} の行き先 {} は全部 {} に入るので、{} に{sign}", names(to), p.0, answer.0),
-            (_, true) => format!("{name} の行き先 {} が {} に入らないので、{} に{sign}", names(&no), p.0, answer.0),
-            (_, false) if yes.is_empty() => format!("{name} の行き先 {} はどれも {} に入らないので、{} に{sign}", names(to), p.0, answer.0),
-            (_, false) => format!("{name} の行き先 {} が {} に入るので、{} に{sign}", names(&yes), p.0, answer.0),
+            (true, true) => format!("{name} からは矢印が出ていないので、{} に入る", answer.0),
+            (true, false) => format!("{name} からは矢印が出ていないので、{} に入らない", answer.0),
+            (_, true) if no.is_empty() => format!("{name} からの矢印の先 {} はすべて {} に入るので、{} に{sign}", names(to), p.0, answer.0),
+            (_, true) => format!("{name} からの矢印の先 {} が {} に入らないので、{} に{sign}", names(&no), p.0, answer.0),
+            (_, false) if yes.is_empty() => format!("{name} からの矢印の先 {} はどれも {} に入らないので、{} に{sign}", names(to), p.0, answer.0),
+            (_, false) => format!("{name} からの矢印の先 {} が {} に入るので、{} に{sign}", names(&yes), p.0, answer.0),
         }
     };
     let chosen = row.settings.text("modalat").and_then(|v| v.trim().parse::<usize>().ok()).filter(|x| *x < n);
@@ -174,7 +174,7 @@ pub(super) fn states(row: &Row, s: &mut Scene, names: &[String], frame: &Frame, 
     let at = places(row, &shown);
     arrows(row, s, &at, &shown, &[]);
     let out: Vec<bool> = filled.iter().map(|b| !b).collect();
-    s.note(if out.contains(&true) { format!("● は値に入る点、○ は入らない点: {}（ここでは成り立たない）", list(names, &out)) } else { "● は値に入る点（全部の点で成り立つ）".into() });
+    s.note(if out.contains(&true) { format!("● は値に入る点、○ は入らない点: {}（ここでは成り立たない）", list(names, &out)) } else { "● は値に入る点（すべての点で成り立つ）".into() });
     s.note("矢印は、前の点の入る元には、いつも先の点も入ること（間の点を通るものは省く）");
     dots(row, s, &at, names, filled, marks, names.to_vec(), false);
     zoom(row, s, &at, &vec![true; names.len()]);
@@ -208,9 +208,9 @@ fn broken(row: &Row, f: &Figure, q: Property, s: &mut Scene, at: &[P3]) {
     let count = checked.as_ref().map(|c| crate::timing::count_text(c.sets as f64));
     match &why {
         None => {
-            s.note(format!("{r} は{word}（矢印の全部で確かめた）"));
+            s.note(format!("{r} は{word}（すべての矢印で確かめた）"));
             s.note(match &count {
-                Some(c) => format!("{law} は、どの P でも成り立つ（{c} 個の P の全部で確かめた）"),
+                Some(c) => format!("{law} は、どの P でも成り立つ（{c} 個の P のすべてで確かめた）"),
                 None => format!("{law} の P は 2 の {n} 乗個あるので、全部は調べていません（{word}なら、いつも成り立つ式です）"),
             });
             arrows(row, s, at, &f.frame, &[]);
@@ -228,7 +228,7 @@ fn broken(row: &Row, f: &Figure, q: Property, s: &mut Scene, at: &[P3]) {
             let (l, rs) = f.frame.sides(q, &p);
             s.note(format!("P = {} で {law} が壊れる: {} は {left} に入るが {right} に入らない", list(&f.names, &p), t(x)));
             if let (Some(c), Some(all)) = (&checked, &count) {
-                s.note(format!("{all} 個の P の全部を調べて、壊すのは {} 個（図は、点のいちばん少ないもの）", crate::timing::count_text(c.broken as f64)));
+                s.note(format!("{all} 個の P をすべて調べて、壊すのは {} 個（図は、点の数が最小のもの）", crate::timing::count_text(c.broken as f64)));
             }
             s.note(format!("● は P の点。名前の後ろの字は、その点が入る {left}・{right}（× は、式が壊れる点）"));
             arrows(row, s, at, &f.frame, &f.frame.to[x].iter().map(|y| (x, *y)).collect::<Vec<_>>());

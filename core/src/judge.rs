@@ -366,7 +366,7 @@ pub(crate) fn report(answer: Answer, used: &[String], params: &Params) -> Option
         Answer::Known(false, w) if w.is_empty() => format!("成り立たない（偽）{when}"),
         Answer::Known(false, w) => format!("成り立たない（偽）{when}。反例: {}", list(&w)),
         Answer::Open { tried: 0 } => format!("真か偽か、この方法では決められません{when}"),
-        Answer::Open { tried } => format!("調べた {tried} 個の値では成り立つ（全部で成り立つかは決められません）{when}"),
+        Answer::Open { tried } => format!("調べた {tried} 個の値では成り立つ（すべてで成り立つかは決められません）{when}"),
     });
     Some(Ok(Plot::Multi(Vec::new())))
 }

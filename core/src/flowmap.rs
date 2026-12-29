@@ -1,7 +1,7 @@
 //! 点をまとめて流す解法（文書 4 `docs/plan-visual-extras.md` の B1・2.3）。
 //!
 //! 吸引域・FTLE では、画素の数（6 万個ほど）だけ常微分方程式を解く。1 点ずつ [`crate::ode::solve`] で解くと、
-//! 式を読む手間が 1 回の右辺ごとにかかって遅い。ここでは全部の点を並べ、**点ごとに時刻・刻み幅を持ったまま**、
+//! 式を読む手間が 1 回の右辺ごとにかかって遅い。ここではすべての点を並べ、**点ごとに時刻・刻み幅を持ったまま**、
 //! まだ進めている点の全部に 1 歩を試す。右辺は、進めている点だけを詰めた列で [`Program::eval_batch`] を 1 回ずつ呼ぶ。
 //!
 //! 1 歩の中身（係数・誤差の見積もり・受け入れ・やり直し・刻み幅の直し方・止め方）は [`crate::ode::solve_with`] と 1 文字ずつ同じ。
@@ -221,7 +221,7 @@ pub fn flow_batch(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop:
     flow_batch_with(sys, starts, opt, stop, &mut || {})
 }
 
-/// [`flow_batch`] と同じ。1 歩ごと（全部の点の受け入れ・やり直しが済んだ後）に `between` を呼ぶ
+/// [`flow_batch`] と同じ。1 歩ごと（すべての点の受け入れ・やり直しが済んだ後）に `between` を呼ぶ
 /// （`stop` でためた点を、歩の間にまとめて調べるため。吸引域の「安定な平衡点の近くで止める」判定。B8 の 4）
 pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop: &mut StopFn, between: &mut dyn FnMut()) -> Vec<FlowEnd> {
     let n = sys.dims;
@@ -396,5 +396,5 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
         }
         between();
     }
-    ends.into_iter().map(|e| e.expect("全部の点が止まる")).collect()
+    ends.into_iter().map(|e| e.expect("すべての点が止まる")).collect()
 }

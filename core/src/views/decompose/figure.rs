@@ -69,12 +69,12 @@ pub(super) fn row(row: &Row, op: Op, names: &[String], task: &Task<Expr>, grids:
         vec![
             (parts[2].transpose(), format!("1. {}ᵀ で回す（向きだけが変わる）", name(2))),
             (parts[1].clone(), format!("2. {} で軸の向きに伸ばす（{} 倍）", name(1), (0..n).map(|k| format_number(parts[1].at(k, k))).collect::<Vec<_>>().join(" 倍と "))),
-            (parts[0].clone(), format!("3. {} で{} → A の行き先", name(0), word(&parts[0]))),
+            (parts[0].clone(), format!("3. {} で{} → A による像", name(0), word(&parts[0]))),
         ]
     } else {
         vec![
             (parts[1].clone(), format!("1. {} で、直角に交わる向きに伸ばす", name(1))),
-            (parts[0].clone(), format!("2. {} で{} → A の行き先", name(0), word(&parts[0]))),
+            (parts[0].clone(), format!("2. {} で{} → A による像", name(0), word(&parts[0]))),
         ]
     };
     // 目印: 特異値分解は V の列（最後に σU の列になる）、極分解は標準の向き

@@ -208,7 +208,7 @@ fn terms_that_are_exactly_the_target_are_left_out() {
     // 奇数番目が 0 ちょうど: その項は使わない（極限は q ≠ q₀ の所で考える）
     let s = has(&["a_(n)=((1+(-1)^(n))/(2n))", "@mlim((a_(n)),(0)) (1+a_(n))^(((1)/(a_(n))))"], E, 1e-7);
     assert!(s.notes.iter().any(|n| n.contains("ちょうど")), "{:?}", s.notes);
-    // sin(πn)/n は丸めの残りだけ、0n は全部 0: 近づき方が無い
+    // sin(πn)/n は丸めの残りだけ、0n はすべて 0: 近づき方が無い
     for a in ["a_(n)=0n", "a_(n)=((sin (pi n))/(n))"] {
         let e = Sheet::new(&[a, "@mlim((a_(n)),(0)) (1+a_(n))^(((1)/(a_(n))))"]).error(1);
         assert!(e.contains("ちょうど"), "{e}");

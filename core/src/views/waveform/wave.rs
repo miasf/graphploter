@@ -107,7 +107,7 @@ pub(super) fn shape(row: &Row) -> Result<Shaped, String> {
         lanes.push(("遅れが 0 なら".into(), ideal.clone()));
     }
     let brief: Vec<Run> = glitches(&out, &ideal, late, early).into_iter().filter(|r| r.to.is_some_and(|e| e.0 >= lo) && r.from.is_some_and(|e| e.0 <= hi)).collect();
-    let mut s = Scene::new(if lanes.is_empty() { "0・1 の波形".to_string() } else { format!("0・1 の波形（上に入力など {} 本、いちばん下が {title}）", lanes.len()) });
+    let mut s = Scene::new(if lanes.is_empty() { "0・1 の波形".to_string() } else { format!("0・1 の波形（上に入力など {} 本、最も下が {title}）", lanes.len()) });
     s.note(sheet.changes(&title, &out));
     s.note(sheet.brief(&brief));
     if !times.1 {

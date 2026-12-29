@@ -7,7 +7,7 @@
 //! | `B={Lambda}^(2)A` | 成分が数とスライダーなら、ほかの行には行列 `B=⟦…⟧` として渡す（[`engine`]。階数・固有値・積・転置は、今までの行列の道） |
 //! | `@tr`・`@rank`・`@det`・`tI-A` | 成分に決めていない文字があっても、ここで計算する |
 //! | `A^(@gauss(2))` | $A^{[2]}$: $u\wedge v\mapsto Au\wedge v+u\wedge Av$。外積の行がある一覧でだけ（無ければ、今までどおりガウス記号） |
-//! | `@exists(u∈V)@exists(v∈V){xi}=u∧v` | 関係式が全部 0 か（[`exists`]）。$\xi\wedge\xi=0$ では決めない |
+//! | `@exists(u∈V)@exists(v∈V){xi}=u∧v` | 関係式がすべて 0 か（[`exists`]）。$\xi\wedge\xi=0$ では決めない |
 //! | `@rank A>=2⇔{Lambda}^(2)A≠0` | 両側を別々に計算する。成分が文字のままなら、階数と小行列式の定理で比べる（[`equivalence`]） |
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -775,7 +775,7 @@ pub(super) struct Asked {
 
 type Rows = BTreeMap<Vec<usize>, BTreeMap<fieldnum::exterior::letters::Mono, C>>;
 
-/// $\xi=\lambda\,u_1\wedge\cdots\wedge u_k$ の形: 関係式が全部 0 か
+/// $\xi=\lambda\,u_1\wedge\cdots\wedge u_k$ の形: 関係式がすべて 0 か
 fn split(r: &Reader, found: &[(String, Value)], fixed: &Ext<C>, moving: &Ext<C>, name: Option<&str>) -> Got<(Asked, Ext<C>)> {
     let ring = &r.s.ring;
     let shape = || Halt::Say("∃ の文は、外積 1 つに分ける形 ξ=u∧v・2 本ずつの外積の和 ξ=u∧v+w∧z・動く文字について 1 次の等式で調べられます".into());
@@ -847,7 +847,7 @@ fn split(r: &Reader, found: &[(String, Value)], fixed: &Ext<C>, moving: &Ext<C>,
         let text: Vec<String> = core::around(ring, &xi, i, n).into_iter().enumerate().zip(found).map(|(w, (n, _))| format!("{} = ({})", screen_name(n), one(w))).collect();
         format!("成り立つときの例: {}", text.join("、"))
     }).filter(|t| t.chars().count() <= 160);
-    Ok((Asked { gaps, example, letters, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式が全部 0 のときだけ"), fine: format!("係数の関係式が全部 0 になるので、{k} 本の外積に分けられます"), notes: Vec::new() }, xi))
+    Ok((Asked { gaps, example, letters, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式がすべて 0 のときだけ"), fine: format!("係数の関係式がすべて 0 になるので、{k} 本の外積に分けられます"), notes: Vec::new() }, xi))
 }
 
 /// 係数を、スライダーの今の値の数に（決めていない文字があれば None）
@@ -869,7 +869,7 @@ pub(super) fn relation(r: &Reader, x: &Ext<C>, i: &[usize], j: &[usize], name: &
     Some((format!("{}{} − {}{} + {}{}", p(a, b), p(c, d), p(a, c), p(b, d), p(a, d), p(b, c)), Style::Plain.coef(&r.s, &value)))
 }
 
-/// 動く文字について 1 次の等式: 文字を消した後に残る式が、全部 0 か
+/// 動く文字について 1 次の等式: 文字を消した後に残る式が、すべて 0 か
 fn solved(r: &Reader, found: &[(String, Value)], ids: &BTreeSet<u32>, rows: Rows, dual: bool) -> Got<Asked> {
     let ring = &r.s.ring;
     let base = &ring.base;
@@ -1120,7 +1120,7 @@ fn truth(r: &Reader, s: &Side) -> Got<Option<(bool, String)>> {
             }
             let Some(t) = Map { grade: Grade::K(*k), how: How::Induced(m.clone()) }.table(&r.s)? else { return Ok(None) };
             let some = t.rows.iter().flatten().any(|c| !r.s.ring.is_zero(c));
-            let word = if t.rows.is_empty() || t.cols == 0 { "は無い（大きさ 0）" } else if some { "に 0 でないものがある" } else { "は全部 0" };
+            let word = if t.rows.is_empty() || t.cols == 0 { "は無い（大きさ 0）" } else if some { "に 0 でないものがある" } else { "はすべて 0" };
             Some((some != *turned, format!("{k} 次の小行列式{word}")))
         }
     })

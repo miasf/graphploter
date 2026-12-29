@@ -864,7 +864,7 @@ impl Path {
         Path { method: ahead.method, origin: back.ts.len() - 1, ts, ys, stops }
     }
 
-    /// 全部の点での式の値
+    /// すべての点での式の値
     fn values(&self, p: &Program) -> Vec<f64> {
         let mut out = vec![0.0; self.ts.len()];
         let cols: Vec<&[f64]> = self.ys.iter().chain([&self.ts]).map(Vec::as_slice).collect();
@@ -1585,7 +1585,7 @@ fn drifts(w: &Watch, paths: &[Path], solutions: usize, xs: &[f64], size: f64) ->
 // 分かったこと
 // ---------------------------------------------------------------------------
 
-/// 初めの値からのいちばん大きいずれと、終わりのずれ
+/// 初めの値からの最大のずれと、終わりのずれ
 fn drift(vs: &[f64], origin: usize) -> (f64, f64) {
     let far = vs.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max((v - vs[origin]).abs()));
     (far, (vs[vs.len() - 1] - vs[origin]).abs())

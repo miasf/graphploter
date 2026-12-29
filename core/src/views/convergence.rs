@@ -264,7 +264,7 @@ impl Curve {
         let clean = self.levels.iter().filter(|l| **l == Level::Clean).count();
         if self.used.len() < 2 {
             let why = if self.levels.iter().all(|l| *l == Level::Zero) {
-                "調べた全部の点で、誤差がちょうど 0 です"
+                "調べたすべての点で、誤差がちょうど 0 です"
             } else if clean == 0 {
                 "丸めより大きい誤差の点がないので、次数を決められません"
             } else {
@@ -433,7 +433,7 @@ fn picture(row: &Row) -> Result<Scene, String> {
         c.below().into_iter().for_each(|t| s.note(t));
     }
     if chosen(row).is_none() && curves.iter().any(|c| c.fit.is_some() && c.used.len() >= 3) {
-        s.note("当てはめる範囲は自動です（丸めから離れた点の、いちばん細かい側から、一直線に並ぶかぎり広げます）。図の端のつまみで選び直せます");
+        s.note("当てはめる範囲は自動です（丸めから離れた点の、最も細かい側から、一直線に並ぶかぎり広げます）。図の端のつまみで選び直せます");
     }
     s.errors = Some(plot(row, &curves, semi));
     Ok(s)

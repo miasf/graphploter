@@ -337,12 +337,12 @@ impl Whole {
         if self.low.is_none() && self.p.deg() % 2 == 0 {
             return Answer::Open(format!("−{b} から {b} までには同じ値がありませんが、その外は示せません"));
         }
-        Answer::Yes(format!("絶対値が {b} より大きい所では単調で、中は全部調べた"))
+        Answer::Yes(format!("絶対値が {b} より大きい所では単調で、その内側はすべて調べた"))
     }
 
     fn surjective(&self, target: Option<Option<i64>>, to: &Set) -> Answer {
         let Some(least) = target else {
-            return Answer::No(format!("値は離れた数だけで、{} の全部には届かない", to.text()));
+            return Answer::No(format!("値は離れた数だけで、{} のすべてには届かない", to.text()));
         };
         // 1 次式 ±n + c は、ℤ の全部に届く
         if self.p.deg() == 1 && self.low.is_none() && least.is_none() && near(&self.p.lc()).abs() == 1.0 {

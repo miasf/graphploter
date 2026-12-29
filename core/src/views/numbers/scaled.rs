@@ -239,7 +239,7 @@ fn solve(row: &Row, s: &Sum) -> Result<Solved, String> {
     let shifts = s.shifts.iter().map(|t| product(row, &t.iter().collect::<Vec<_>>(), &mut rough)).collect::<Result<Vec<_>, _>>()?;
     let size = gens[0].len();
     if gens.iter().chain(&shifts).any(|v| v.len() != size) {
-        return Err("足している集合・数の成分の数が違います。ベクトルの格子は (1, 0)ℤ+(0, 1)ℤ のように、全部を同じ成分の数のベクトルにしてください".into());
+        return Err("足している集合・数の成分の数が違います。ベクトルの格子は (1, 0)ℤ+(0, 1)ℤ のように、すべてを成分の数が同じベクトルにしてください".into());
     }
     if size > 2 {
         return Err(format!("{size} 成分のベクトルの格子は、まだ描けません（平面の格子は (1, 0)ℤ+(0, 1)ℤ のように書きます）"));

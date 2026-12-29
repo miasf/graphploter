@@ -374,7 +374,7 @@ fn picture(row: &Row, s: &mut Scene, paths: &[Path], f: &Program, point: &[f64])
         }
     }
     if !ends.is_empty() {
-        s.point(Layer::new(Role::Open, &ends).named(if lift { "経路の行き先の値" } else { "近づく先" }));
+        s.point(Layer::new(Role::Open, &ends).named(if lift { "経路に沿った極限値" } else { "近づく先" }));
     }
     if far == 0.0 {
         return;

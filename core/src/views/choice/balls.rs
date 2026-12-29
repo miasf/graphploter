@@ -536,7 +536,7 @@ impl Ball {
         .unwrap_or_else(|| match self.kind {
             // 0 でない数の係数があれば、どの文字の値でも 1 点
             Kind::Round if a.iter().any(|e| number(e).is_some_and(|n| !n.is_zero())) => "係数のベクトルの向きに進んだ縁の 1 点だけ".into(),
-            Kind::Round => "係数のベクトルの向きに進んだ縁の 1 点だけ（係数が全部 0 なら、集合の全部）".into(),
+            Kind::Round => "係数のベクトルの向きに進んだ縁の 1 点だけ（係数がすべて 0 なら、集合全体）".into(),
             _ => "軸ごとに、係数の符号の側の端（係数が 0 の軸は、どこでもよい）".into(),
         })
     }
@@ -562,7 +562,7 @@ impl Ball {
         let point = |up: bool| ends.iter().zip(a).map(|((lo, hi), a)| if if a.is_zero() { up } else { positive(a) } { hi.clone() } else { lo.clone() }).collect::<Vec<_>>();
         match free.len() {
             0 => format!("{} の 1 点だけ", point_text(&point(true))),
-            1 => format!("{}・{} を結ぶ辺の全部", point_text(&point(false)), point_text(&point(true))),
+            1 => format!("{}・{} を結ぶ辺全体", point_text(&point(false)), point_text(&point(true))),
             n if n == a.len() => "集合の全部".into(),
             _ => {
                 let one = super::super::set_of_sets::number_text;

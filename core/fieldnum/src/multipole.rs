@@ -91,7 +91,7 @@ impl Charges {
         out
     }
 
-    /// 中心から $r$ 以上離れた全部の点での、`most` 次までの和と元の値の差の上限。電荷の半径の外でなければ `None`
+    /// 中心から $r$ 以上離れたすべての点での、`most` 次までの和と元の値の差の上限。電荷の半径の外でなければ `None`
     pub fn rest(&self, r: f64, most: usize) -> Option<f64> {
         if r.partial_cmp(&self.radius()) != Some(std::cmp::Ordering::Greater) {
             return None;

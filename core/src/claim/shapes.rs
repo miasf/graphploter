@@ -342,7 +342,7 @@ impl<'a> Map<'a> {
             }
         }
         let mut map = Map { params, cuts, atoms: grids.into_iter().cloned().collect(), kinds: Vec::new(), work: Cell::new(0) };
-        // 有理数の全部も格子の 1 つに入れておく（どの格子にも入らない有理数の例を出すため）
+        // 有理数全体も格子の 1 つに入れておく（どの格子にも入らない有理数の例を出すため）
         let mut sets: Vec<Coset> = vec![Coset::rationals()];
         for a in &map.atoms {
             for k in 0..sets.len() {
@@ -569,7 +569,7 @@ impl<'a> Map<'a> {
         Some(Found::Nothing)
     }
 
-    /// 間の閉包の中で 0 にいちばん近い数の近く
+    /// 間の閉包の中で 0 に最も近い数の近く
     fn near_zero(&self, gap: usize) -> Option<Rat> {
         let (lo, hi) = self.gap_ends(gap);
         let near = |p: &Pt| p.q.clone().or_else(|| (p.v.abs() < 1e12).then(|| Rat::try_from(p.v).ok()).flatten());

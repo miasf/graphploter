@@ -1,4 +1,4 @@
-//! 向き 1 つでの支持線と触れる所（数値）、向きを 1 周したときの角と辺、離れた 2 つの形のいちばん近い点（文書 30 の DF10）。
+//! 向き 1 つでの支持線と触れる所（数値）、向きを 1 周したときの角と辺、離れた 2 つの形の最も近い点（文書 30 の DF10）。
 
 use super::body::{Round, Shape};
 use crate::views::setmath::convex::P2;
@@ -338,7 +338,7 @@ pub fn whole(s: &Shape, t: f64, on_edge: bool) -> Option<Touch> {
 /// 2 つの形の間
 #[derive(Debug, Clone, PartialEq)]
 pub enum Between {
-    /// いちばん近い 2 点・a から b への向き・距離・組が 1 つに決まるか
+    /// 最も近い 2 点・a から b への向き・距離・組が 1 つに決まるか
     Apart { a: P, b: P, u: P, d: f64, single: bool },
     /// 触れている（距離 0。分ける直線は支持線）
     Touching { at: P, u: P },

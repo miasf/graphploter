@@ -182,7 +182,7 @@ fn painted(row: &Row, a: &Algebra, what: What, all: &[Vec<u32>], texts: &[String
     let at = chosen.unwrap_or(all.len() / 2);
     let tags: Vec<String> = (0..f.n as u32)
         .map(|k| match ends.iter().position(|e| *e == Some(k)) {
-            Some(j) => format!("{}（たたくと、この元の{side}の全部: {}）", a.text(k), texts[j]),
+            Some(j) => format!("{}（押すと、この元の{side}の全部: {}）", a.text(k), texts[j]),
             None => a.text(k),
         })
         .collect();
@@ -193,7 +193,7 @@ fn painted(row: &Row, a: &Algebra, what: What, all: &[Vec<u32>], texts: &[String
         s.note(HIDDEN);
     }
     let text = |j: usize| format!("{} / {}: {}{}", j + 1, all.len(), texts[j], ends[j].map_or(String::new(), |e| format!("（{} の{side}の全部）", a.text(e))));
-    s.note(format!("● が集まりの元、○ がほかの元。▶ で次の{}へ。元をたたくと、その{side}の全部になる", what.name()));
+    s.note(format!("● が集まりの元、○ がほかの元。▶ で次の{}へ。元を押すと、その{side}の全部になる", what.name()));
     if all.len() > 1 {
         s.frames = Some(Frames {
             name: what.name().into(),

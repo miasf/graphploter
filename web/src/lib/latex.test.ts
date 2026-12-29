@@ -397,7 +397,7 @@ const cases: [string, string][] = [
   ['\\Gamma\\left(x+\\imaginaryI y\\right)', 'gamma (x+iy)'],
   ['floor\\left(x\\right)', 'floor(x)'],
   ['\\lfloor x\\rfloor', 'floor(x)'],
-  // いちばん近い整数（前は床と読んでいた）
+  // 最も近い整数（前は床と読んでいた）
   ['\\lfloor x\\rceil', 'floor(x+((1)/(2)))'],
   ['\\left\\lfloor \\lfloor x\\rfloor+\\frac{y}{3}\\right\\rceil', 'floor( floor(x)+((y)/(3))+((1)/(2)))'],
   ['z=\\exponentialE^{x}', 'z=e^(x)'],

@@ -8,7 +8,7 @@
 //! | $T(D)=\{\dots\}$ | $T$・$D$ を決めた行があれば、像の等式（$T(D)$ を決める行ではない） |
 //! | $\operatorname{area}(T(D))$・$\lvert T(D)\rvert$（$T$ は 1 次の写像） | $\lvert\det T\rvert\operatorname{area}(D)$ |
 //!
-//! 発散定理で開くのは、$V$ が全部の点でなめらかと式の形で分かり、$\Omega$ が不等式だけで書いた領域のとき。ほかは、境界の上の積分のまま渡す
+//! 発散定理で開くのは、$V$ がすべての点でなめらかと式の形で分かり、$\Omega$ が不等式だけで書いた領域のとき。ほかは、境界の上の積分のまま渡す
 
 use super::heads::parts;
 use super::ratio::{called, replaced};
@@ -106,7 +106,7 @@ fn divergence(c: &[String]) -> String {
     format!("({})", c.iter().zip(LETTERS).map(|(g, x)| format!("(@diff({x}) ({g}))")).collect::<Vec<_>>().join("+"))
 }
 
-/// 全部の点でなめらかと分かる成分か
+/// すべての点でなめらかと分かる成分か
 fn smooth(c: &[String], sheet: &Sheet) -> bool {
     let free: Vec<String> = LETTERS[..c.len()].iter().map(|l| l.to_string()).collect();
     with_definitions(sheet, || c.iter().all(|g| vanish::term_with(g, sheet.params, &free).is_ok_and(|(t, _)| super::planes::smooth(&t))))

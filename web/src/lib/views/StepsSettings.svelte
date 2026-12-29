@@ -1,6 +1,6 @@
 <script lang="ts">
   // 関数の列 F_{n+1}(x) = …（FV11）は、見せる段の数と、前の段をうすく残すか。
-  // 反復の歩みの ⚙ の項目（文書 25 の FV4）: 方法（descent は重ねる・orbit は選ぶ）・等高線・番号・小さなグラフの量
+  // 写像の反復の ⚙ の項目（文書 25 の FV4）: 方法（descent は重ねる・orbit は選ぶ）・等高線・番号・小さなグラフの量
   // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。出す行は features.ts が決める
   // 項目は、ほかの項目の値で出し入れしない（押した所の位置が動かないように。docs/ui-layout.md）
   import NumberInput from '../NumberInput.svelte'

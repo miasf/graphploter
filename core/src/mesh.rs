@@ -1669,7 +1669,7 @@ fn hidden_features(
                     vals.push(hs[j as usize * m + i as usize]);
                 }
             }
-            // 全部の点が見える範囲の外（同じ側）なら調べない
+            // すべての点が見える範囲の外（同じ側）なら調べない
             if vals.iter().all(|&v| v.is_finite() && v > hi) || vals.iter().all(|&v| v.is_finite() && v < lo) {
                 continue;
             }
@@ -6406,7 +6406,7 @@ struct FieldPlan {
     field: SparseField,
     /// 範囲を外に広げた格子のマス数
     n: usize,
-    /// まばらなら、要る格子点（値の置き場所, 格子点の番号 i + m (j + m k)）。密なら空（全部の点を順に使う）
+    /// まばらなら、要る格子点（値の置き場所, 格子点の番号 i + m (j + m k)）。密なら空（すべての点を順に使う）
     spots: Vec<(u32, u32)>,
 }
 
@@ -6479,7 +6479,7 @@ impl FieldPlan {
         }
     }
 
-    /// 全部の点の数
+    /// すべての点の数
     fn len(&self) -> usize {
         if self.field.dense { self.field.m.pow(3) } else { self.spots.len() }
     }
@@ -10418,7 +10418,7 @@ pub fn convex_faces(planes: &[([f64; 3], f64)], bx: Domain) -> Mesh {
     for (i, &(n, d)) in planes.iter().enumerate() {
         let len = dot(n, n).sqrt();
         let nn = n.map(|v| v / len);
-        // 平面の上の、箱の中心にいちばん近い点と、平面の 2 つの向き
+        // 平面の上の、箱の中心に最も近い点と、平面の 2 つの向き
         let t = (dot(n, center) + d) / (len * len);
         let p0 = [0, 1, 2].map(|c| center[c] - t * n[c]);
         let a = if nn[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
@@ -11535,7 +11535,7 @@ pub fn note_placed(view: &View) {
     }
 }
 
-/// 画面の座標で作った図（2 次式の影）: 世界の見方は、もう入れてある
+/// 画面の座標で作った図（2 次式の図形の射影）: 世界の見方は、もう入れてある
 pub(crate) fn set_placed() {
     PLACED.with(|p| p.set(true));
 }

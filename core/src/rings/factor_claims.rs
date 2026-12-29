@@ -47,7 +47,7 @@ pub(super) fn read(line: &str) -> Option<Claim> {
     Some(Claim { not, names, place, left, right })
 }
 
-/// 動かす多項式に入れてみる値の並び: 全部 0・1 つだけ 1・全部 1・全部 2・全部 x
+/// 動かす多項式に入れてみる値の並び: すべて 0・1 つだけ 1・全部 1・全部 2・全部 x
 pub(super) fn trials(count: usize, x: &str) -> Vec<Vec<String>> {
     let all = |v: &str| vec![v.to_string(); count];
     let mut out = vec![all("0")];

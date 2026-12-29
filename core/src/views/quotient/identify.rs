@@ -424,7 +424,7 @@ impl Reader<'_> {
         }
         let all: Vec<&str> = parts.iter().flatten().map(String::as_str).collect();
         let Some(var) = variable(self.row, &all)? else {
-            return Err(format!("{} ∼ {} は点どうしの同一視なので、まだ描けません。辺の全部を (0, t) ∼ (1, t) のように、文字を使って書いてください", shown[0], shown[1]));
+            return Err(format!("{} ∼ {} は点どうしの同一視なので、まだ描けません。辺全体を (0, t) ∼ (1, t) のように、文字を使って書いてください", shown[0], shown[1]));
         };
         // 座標ごとの 1 次式（動かないなら傾き 0）
         let mut lines: Vec<Vec<Option<(Term, Term)>>> = Vec::new();
@@ -434,7 +434,7 @@ impl Reader<'_> {
         let still = |l: &Option<(Term, Term)>| l.as_ref().is_some_and(|l| zero(&l.0));
         for k in 0..2 {
             match lines[k].iter().filter(|l| still(l)).count() {
-                2 => return Err(format!("貼り方が 1 対 1 ではありません: {} は {var} を動かしても 1 点のままなので、{} の全部が 1 点に行きます", shown[k], shown[1 - k])),
+                2 => return Err(format!("貼り方が 1 対 1 ではありません: {} は {var} を動かしても 1 点のままなので、{} の全体が 1 点に写ります", shown[k], shown[1 - k])),
                 0 => return Err(format!("{} は長方形の辺に沿っていません。(0, t) や (t, 1) のように、片方の座標を区間の端の数にしてください", shown[k])),
                 _ => {}
             }
@@ -472,10 +472,10 @@ impl Reader<'_> {
                 if !self.eq(&x, &e[0]) && !self.eq(&x, &e[1]) && (less(&x, &e[0]) || less(&e[1], &x)) {
                     let mut p = vec![x.clone(); 2];
                     p[sides[1].axis] = ends[sides[1].axis][usize::from(sides[1].high)].clone();
-                    return Err(format!("{var} = {} のとき、{} の点 {} は {set} の外です。辺の全部が、相手の辺の全部に行く式にしてください", term_text(t, false), shown[1], point_text(&p, false)));
+                    return Err(format!("{var} = {} のとき、{} の点 {} は {set} の外です。辺全体が、相手の辺全体に写る式にしてください", term_text(t, false), shown[1], point_text(&p, false)));
                 }
             }
-            return Err(format!("{} と {} は、辺の一部にしか対応していません。辺の全部が、相手の辺の全部に行く式にしてください", shown[0], shown[1]));
+            return Err(format!("{} と {} は、辺の一部にしか対応していません。辺全体が、相手の辺全体に写る式にしてください", shown[0], shown[1]));
         }
         if sides[0] == sides[1] {
             return Err(match forward {
@@ -558,7 +558,7 @@ impl Glue {
             (Left::Ball(n), right) => match (size(row, n, 'D')?, right) {
                 (1, Right::Boundary) => done(Kind::Ring, cube(1), false),
                 (2, Right::Boundary) => done(Kind::Collapse { disc: true }, cube(2), false),
-                _ => Err(format!("{set} の同一視は、縁の全部を 1 点にする {set}/∂{set} だけ描けます")),
+                _ => Err(format!("{set} の同一視は、境界全体を 1 点にする {set}/∂{set} だけ描けます")),
             },
             (Left::Box(list), right) => {
                 let ends = r.ends(list)?;
@@ -590,7 +590,7 @@ impl Glue {
                 }
                 match right {
                     Right::Boundary => done(Kind::Collapse { disc: false }, ends, r.rough),
-                    Right::Points(_) => Err(format!("{set} の点を 1 点にする商は、まだ描けません。縁の全部を 1 点にするなら {set}/∂({set})、辺どうしなら (0, t) ∼ (1, t) です")),
+                    Right::Points(_) => Err(format!("{set} の点を 1 点にする商は、まだ描けません。境界全体を 1 点にするなら {set}/∂({set})、辺どうしなら (0, t) ∼ (1, t) です")),
                     Right::Items(items) => {
                         let seams = r.seams(items, &ends)?;
                         done(Kind::Rect(seams), ends, r.rough)

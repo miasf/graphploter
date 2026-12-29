@@ -439,7 +439,7 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Result<Scene, String> {
             gap.join(right, &Rat::from(-1));
             let same = gap.vanishes(&tensors, *n, &stop).ok_or(LONG)?;
             let mut s = Scene::new(if same { "成り立つ（真）" } else { "成り立たない（偽）" });
-            s.note(if *n == 1 { "全部の成分を比べました（丸めなし。軸は、点が出てくる順）".into() } else { format!("冪が {n} のとき、全部の成分を種類ごとに比べました（丸めなし）") });
+            s.note(if *n == 1 { "すべての成分を比べました（丸めなし。軸は、点が出てくる順）".into() } else { format!("冪が {n} のとき、すべての成分を種類ごとに比べました（丸めなし）") });
             Ok(s)
         }
         Reading::Split { n, bases, at, whole, parts, names } => split_scene(row, *n, bases, at, whole, parts, names, &stop),
@@ -497,7 +497,7 @@ fn split_scene(row: &Row, n: u32, bases: &[Base], at: &[Pt], whole: &Powers, par
     let mut bad: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     // 1. 等式
-    notes.push(format!("{}: 等式 {}^{{⊗{n}}} = {zn} + {gn} + {ln}（全部の成分）", truth(same), y.shown));
+    notes.push(format!("{}: 等式 {}^{{⊗{n}}} = {zn} + {gn} + {ln}（すべての成分）", truth(same), y.shown));
     if !same {
         bad.push("等式が成り立たない".into());
     }
@@ -505,7 +505,7 @@ fn split_scene(row: &Row, n: u32, bases: &[Base], at: &[Pt], whole: &Powers, par
     let good = whole_g && q.is_none_or(|q| q >= 1);
     notes.push(match q {
         None => format!("真: {gn} は 0 なので、2 の何乗でも割り切れる"),
-        Some(q) if good => format!("真: {gn} の成分は全部 {} で割り切れる（いちばん大きく取れる q_n = {q}）", two(q)),
+        Some(q) if good => format!("真: {gn} の成分はすべて {} で割り切れる（q_n の最大値 = {q}）", two(q)),
         Some(_) if !whole_g => format!("偽: {gn} の成分に、奇数の分母がある（2 の冪の倍数の整数ではない）"),
         Some(q) if q < 0 => format!("偽: {gn} の成分が整数でない（分母に {}）", two(-q)),
         Some(_) => format!("偽: {gn} に奇数の成分がある（q_n ≥ 1 に取れない）"),
@@ -545,10 +545,10 @@ fn split_scene(row: &Row, n: u32, bases: &[Base], at: &[Pt], whole: &Powers, par
             let longest = list.iter().map(|u| u.longest).fold(0.0, f64::max) * f64::from(n);
             let count = list.iter().fold(crate::exact::num::Int::ZERO, |s, u| s + times(u.terms, n)).to_string();
             let count = if count.len() > 12 { format!("約 10^{}", count.len() - 1) } else { count };
-            notes.push(format!("真: {zn} は線だけの積の和（{count} 項。いちばん長い項の長さ ≈ {}）。{need_text}", short(longest)));
+            notes.push(format!("真: {zn} は線だけの積の和（{count} 項。項のノルムの最大値 ≈ {}）。{need_text}", short(longest)));
         }
     }
-    let mut s = Scene::new(if bad.is_empty() { format!("2 つの誤差の分解（n = {n}）: この n で確かめられる条件は全部成り立つ") } else { format!("2 つの誤差の分解（n = {n}）: 使えない条件がある — {}", bad.join("・")) });
+    let mut s = Scene::new(if bad.is_empty() { format!("2 つの誤差の分解（n = {n}）: この n で確かめられる条件はすべて成り立つ") } else { format!("2 つの誤差の分解（n = {n}）: 使えない条件がある — {}", bad.join("・")) });
     notes.into_iter().for_each(|t| s.note(t));
     let part = match q {
         Some(q) if q >= 1 => format!("今の n では b_n/q_n = {}", short(b as f64 / q as f64)),

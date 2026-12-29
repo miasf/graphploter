@@ -260,7 +260,7 @@ pub(crate) fn operations(row: &Row, s: &mut Scene, o: &Opened, signs: &[char], f
     let paint = Paint::new(values.iter().copied(), Color::Class);
     let legend = if let Paint::Class(seen) = &paint { seen.iter().map(|v| names.get(*v as usize).cloned().unwrap_or_else(|| "台の外".into())).collect() } else { Vec::new() };
     grid(s, &names, &signs[t].to_string(), &values, &texts, &paint, legend);
-    s.note(format!("絵は a {} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元", signs[t]));
+    s.note(format!("図は a {} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元", signs[t]));
     if let Some(f) = broken.filter(|f| f.table == t) {
         marked(s, &f.marks);
         s.note(format!("囲んだ升は「{}」の反例", f.name));
@@ -307,7 +307,7 @@ fn moved(row: &Row, s: &mut Scene, o: &Opened, t: usize, sign: char, names: &[St
 pub(crate) fn distance_table(s: &mut Scene, names: &[String], values: &[f64], texts: &[String], broken: Option<&Found>) {
     let paint = Paint::new(values.iter().copied(), Color::Value);
     grid(s, names, "d", values, texts, &paint, Vec::new());
-    s.note("絵は d(p, q) の表（p は左の見出し、q は上の見出し）");
+    s.note("図は d(p, q) の表（p は左の見出し、q は上の見出し）");
     if let Some(f) = broken.filter(|f| !f.marks.is_empty()) {
         marked(s, &f.marks);
         s.note(format!("囲んだ升は「{}」の反例", f.name));
@@ -320,7 +320,7 @@ pub(crate) fn truth_table(s: &mut Scene, names: &[String], cells: &[Option<bool>
     let texts: Vec<String> = cells.iter().map(|c| if *c == Some(true) { "○".into() } else { "·".into() }).collect();
     let paint = Paint::Class(vec![0.0, 1.0]);
     grid(s, names, sign, &values, &texts, &paint, vec!["でない".into(), "成り立つ".into()]);
-    s.note(format!("絵は a {sign} b の表（a は左の見出し、b は上の見出し）。○ が成り立つ組"));
+    s.note(format!("図は a {sign} b の表（a は左の見出し、b は上の見出し）。○ が成り立つ組"));
     if let Some(f) = broken.filter(|f| !f.marks.is_empty()) {
         marked(s, &f.marks);
         s.note(format!("囲んだ升は「{}」の反例", f.name));
@@ -471,7 +471,7 @@ fn cayley(row: &Row, s: &mut Scene, o: &Opened, sign: char) -> Result<(), String
     s.note(if gens.is_empty() { "生成元が無いので、点だけの図".into() } else { format!("矢印 a → a {sign} g（生成元 g = {}。生成元ごとに色を変えています。2 回で戻るものは線）", list.join("、")) });
     let made = reached(o, e, &gens).len();
     if made < o.n {
-        s.note(format!("この生成元で単位元から行けるのは {made} 個（全部は {} 個）", o.n));
+        s.note(format!("この生成元で単位元から行けるのは {made} 個（全体は {} 個）", o.n));
     }
     walk(s, o, e, &gens, &g, sign);
     Ok(())

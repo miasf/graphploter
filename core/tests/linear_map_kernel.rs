@@ -1,6 +1,6 @@
 //! 線形写像の行の核と像（文書 14 `docs/plan-linear-maps.md` の LX4）の物差し:
 //! 階数が落ちたときだけ核（原点を通る線と平行な線の族）と像（動かさない線）の部品を出し、
-//! 写した後（s = 1）は全部の点が像の直線に乗り、核に平行な線は 1 本ずつ 1 点に潰れる。文は `@ker`・`Im`・`@rank` の行とそろえる。
+//! 写した後（s = 1）はすべての点が像の直線に乗り、核に平行な線は 1 本ずつ 1 点に潰れる。文は `@ker`・`Im`・`@rank` の行とそろえる。
 //! （`core/tests/linear_map.rs` と別のファイルにしたのは、LX3・LX9 と並べて作業するとき、同じファイルの末尾がぶつからないように）
 
 use graph_core::eval::Params;
@@ -99,7 +99,7 @@ fn rank_one_collapses_onto_the_image() {
     let len = ((image[0].3[1][0] - image[0].3[0][0]).powi(2) + (image[0].3[1][1] - image[0].3[0][1]).powi(2)).sqrt();
     assert!(len >= 2.0 * 6.0 * 2f64.sqrt() - 1e-4, "像の線の長さ {len}");
 
-    // s = 1 で、動かす部品の全部の点が直線 2x − y = 0 から 10⁻⁶ 以内
+    // s = 1 で、動かす部品のすべての点が直線 2x − y = 0 から 10⁻⁶ 以内
     let mut worst: f64 = 0.0;
     for p in parts.iter().filter(|p| !p.2) {
         for q in &p.3 {
@@ -133,7 +133,7 @@ fn rank_one_collapses_onto_the_image() {
 fn zero_matrix_collapses_to_the_origin() {
     let (a, t) = analysis_texts("⟦0,0;0,0⟧");
     assert_eq!(a.rank, 0);
-    assert!(t.contains("階数 0: 全部が原点に潰れる"), "{t}");
+    assert!(t.contains("階数 0: すべての点が原点に写る"), "{t}");
     let mut m = draw("@linear(⟦0,0;0,0⟧)", 1.0);
     let parts = drawn_parts(&mut m);
     // 核は平面全体なので線は出さない（全部の部品が原点へ縮む）。像は原点の点

@@ -75,7 +75,7 @@ fn judged(s: &Shown, params: &Params) -> String {
     if unknown {
         "真か偽か、この方法では決められません".into()
     } else if now {
-        "成り立つ（真）。スライダーの今の値で、係数の差が全部 0".into()
+        "成り立つ（真）。スライダーの今の値で、係数の差がすべて 0".into()
     } else {
         "成り立つ（真）".into()
     }
@@ -246,7 +246,7 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
     let show = choose(choices, out);
     if choices.contains(&WORLD) {
         // 行の下の 1 つのボタンで、カードと行き来する
-        let (label, to) = if show == WORLD { ("影のカードに戻す", choices[0]) } else { ("形と影を、空間の中に描く", WORLD) };
+        let (label, to) = if show == WORLD { ("射影のカードに戻す", choices[0]) } else { ("図形と射影を、空間の中に描く", WORLD) };
         out.actions.push(Action { label: label.into(), what: Act::Set(SHOW.into(), to.into()) });
     }
     if !row.draw {
@@ -296,11 +296,11 @@ fn words(u: [f64; 2], v: [f64; 2], value: f64) -> Vec<String> {
         format!("({p})∧({q})"),
         format!("左を分ける: {}", sum(&[(&format!("e₁{right}"), u[0]), (&format!("e₂{right}"), u[1])])),
         format!("右も分ける: {}", sum(&[("e₁∧e₁", same1), ("e₁∧e₂", up), ("e₂∧e₁", down), ("e₂∧e₂", same2)])),
-        format!("e₁∧e₁ = e₂∧e₂ = 0（つぶれる）: {}", sum(&[("e₁∧e₂", up), ("e₂∧e₁", down)])),
+        format!("e₁∧e₁ = e₂∧e₂ = 0: {}", sum(&[("e₁∧e₂", up), ("e₂∧e₁", down)])),
         format!("e₂∧e₁ = −e₁∧e₂（裏返る）: {}", sum(&[("e₁∧e₂", up), ("e₁∧e₂", -down)])),
         format!("まとめる: ({} − {}) e₁∧e₂", number(up), if down < 0.0 { format!("({})", number(down)) } else { number(down) }),
         match (value * 1e4).round() {
-            x if x == 0.0 => "0（1 次従属なので、つぶれる）".into(),
+            x if x == 0.0 => "0（1 次従属なので 0）".into(),
             x if x > 0.0 => format!("{}（もとの正方形の {} 倍、向きは同じ）", sum(&[("e₁∧e₂", value)]), number(value)),
             _ => format!("{}（もとの正方形の {} 倍、向きは逆）", sum(&[("e₁∧e₂", value)]), number(-value)),
         },

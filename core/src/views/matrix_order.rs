@@ -56,7 +56,7 @@ pub(crate) fn exact(d: &Expr, strict: bool, params: &Params) -> Option<Order> {
         let p = a.at(k, k).clone();
         match sign(&p)? {
             0 => {
-                // 対角が 0 の半正定値の行列は、その行が全部 0
+                // 対角が 0 の半正定値の行列は、その行がすべて 0
                 if strict {
                     return Some(Order::No);
                 }
@@ -89,7 +89,7 @@ pub(crate) fn complex(d: &Expr, params: &Params) -> bool {
     matches!(crate::expand::isolated(|| crate::expand::matrix_value(d, params)), Ok(Some((r, c, items))) if r == c && r > 1 && items.iter().any(crate::parser::uses_i))
 }
 
-/// エルミート行列（実数の固有値）の、いちばん小さい固有値（小数）。答えの理由に書く
+/// エルミート行列（実数の固有値）の、最小の固有値（小数）。答えの理由に書く
 pub(crate) fn least(d: &Expr, params: &Params) -> Option<f64> {
     let (n, _, items) = crate::expand::isolated(|| crate::expand::matrix_value(d, params)).ok()??;
     let z: Vec<(f64, f64)> = items

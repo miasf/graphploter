@@ -370,7 +370,7 @@ impl Ring {
         out
     }
 
-    /// 1 つの元で生成できるイデアルなら、その生成元（番号のいちばん小さいもの。零イデアルは 0）
+    /// 1 つの元で生成できるイデアルなら、その生成元（番号の最小値。零イデアルは 0）
     pub fn generator(&self, members: &[u64]) -> Option<u64> {
         if members.len() == 1 {
             return Some(0);
@@ -446,7 +446,7 @@ impl Ring {
         k
     }
 
-    /// 単元の群の生成元（番号のいちばん小さいもの）と、単元の数。巡回群でなければ None
+    /// 単元の群の生成元（番号の最小値）と、単元の数。巡回群でなければ None
     pub fn primitive(&self) -> (Option<u64>, u64) {
         let units: Vec<u64> = (0..self.order).filter(|a| self.is_unit(*a)).collect();
         let n = units.len() as u64;

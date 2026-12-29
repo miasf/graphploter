@@ -124,8 +124,8 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
     cards::told(b, out);
     let shown = if row.space.dims < b.n { format!("図は {} 番目の座標まで（次元 {} で回せる）", row.space.dims, b.n) } else { seen };
     match simple {
-        true if shown.is_empty() => out.note(format!("{count} 本の棒は座標ごとの影。影の 2 乗の和 = {what}²（{what} {size}）")),
-        true => out.note(format!("{shown}。影の 2 乗の和 = {what}²（{what} {size}）")),
+        true if shown.is_empty() => out.note(format!("{count} 本の棒は座標ごとの射影。射影の大きさの 2 乗の和 = {what}²（{what} {size}）")),
+        true => out.note(format!("{shown}。射影の大きさの 2 乗の和 = {what}²（{what} {size}）")),
         false => out.note(format!("形は描かず、成分の棒だけを出す。2 乗の和の平方根は {size}")),
     }
 }
@@ -140,7 +140,7 @@ fn figure(lens: &Lens, b: &Block, arms: &[Vec<f64>], (key, value): (&[usize], f6
     out.line(lens.runs(Role::Result, &edges));
     // 正と負の層をいつも両方置く（つぶれても裏返っても、凡例の行が変わらない）
     let zero = [vec![0.0; b.n], vec![0.0; b.n], vec![0.0; b.n], vec![0.0; b.n]];
-    for (role, sign, name) in [(Role::Main, 1.0, "影（正の向き）"), (Role::Warn, -1.0, "影（負の向き）")] {
+    for (role, sign, name) in [(Role::Main, 1.0, "射影（正の向き）"), (Role::Warn, -1.0, "射影（負の向き）")] {
         let own: Vec<[Vec<f64>; 4]> = low.iter().map(|f| if value * sign > 0.0 { f.clone() } else { zero.clone() }).collect();
         out.fill(lens.faces(role, &own).named(name));
     }
@@ -192,7 +192,7 @@ fn bars(lens: &Lens, b: &Block, (arms, simple): (&[Vec<f64>], bool), picked: usi
         Some(m) => carried(&own, m, b.k),
         None => own.clone(),
     };
-    // 棒をたたくと出る字に、回した座標で読んだ値も
+    // 棒を押すと出る字に、回した座標で読んだ値も
     let written = |v: f64| crate::limit::number_text((v * 1e3).round() / 1e3);
     let columns: Vec<Column> = b.coefs.iter().zip(&seen).map(|((key, c), v)| Column { name: name_of(key), text: signed(c), value: c.value, outline: Some((*v, format!("見る向きに回した座標では {}", written(*v)))) }).collect();
     let total = own.iter().map(|x| x * x).sum::<f64>().sqrt();

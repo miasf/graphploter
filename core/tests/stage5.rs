@@ -31,7 +31,7 @@ fn ode_from(src: &str, init: &str, start: &str, legacy: bool, d: [f64; 6]) -> (S
     (m.kind().to_string(), points, m.ode_t0())
 }
 
-/// 解曲線の、x にいちばん近い点の y
+/// 解曲線の、x に最も近い点の y
 fn y_at(points: &[[f32; 2]], x: f32) -> f32 {
     points.iter().filter(|p| p[0].is_finite()).min_by(|a, b| (a[0] - x).abs().total_cmp(&(b[0] - x).abs())).map(|p| p[1]).unwrap()
 }

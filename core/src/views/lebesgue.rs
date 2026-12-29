@@ -22,7 +22,7 @@
 //!
 //! # 決まり
 //!
-//! - 関数は**展開する前の式**で持つ。有理数かどうかの答えが、長さで積分するとき（ほとんど全部の点は無理数）と、点の重みでの値（$\delta_{1/3}$）で違うため
+//! - 関数は**展開する前の式**で持つ。有理数かどうかの答えが、長さで積分するとき（ほとんどすべての点は無理数）と、点の重みでの値（$\delta_{1/3}$）で違うため
 //! - $dx$ と書いた積分は今までどおり広義の積分（正の部分と負の部分に分けない）。$\mathbf1_{\mathbb Q}$ があれば測度 0 の点を除いた値にして、
 //!   リーマン積分では値が無いことを添える（D3）
 //! - 有限か ∞ かが決まらなければ、「数値では決められません」
@@ -169,7 +169,7 @@ fn settled(e: &Expr, params: &Params) -> Expr {
     simple(e, &[], params)
 }
 
-/// 座標が無理数のとき（ほとんど全部の点）の、展開した式
+/// 座標が無理数のとき（ほとんどすべての点）の、展開した式
 fn generic(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
     classed(x, e, &COORDS[..dim.min(3)], false)
 }
@@ -642,7 +642,7 @@ pub(crate) fn exact_levels(v: &str, args: &[Expr], body: &Expr, params: &Params)
 /// 命令 `lebint` の値（絵・厳密値の欄も同じもの）。引数は [動く文字, 集合, 測度の式, 中身]
 fn lebint_mass(x: &mut Expander, args: &[Expr]) -> Result<Mass, String> {
     let [Expr::Var(v), set, m, f] = args else { return Err("内部エラー: 測度の積分の形".into()) };
-    // 足し算の成り立たない集合関数での積分・(C)∫・(S)∫（文書 41 の CG8）
+    // 加法性を満たさない集合関数での積分・(C)∫・(S)∫（文書 41 の CG8）
     if let Some(r) = super::capacity::mass(x, args) {
         return r;
     }

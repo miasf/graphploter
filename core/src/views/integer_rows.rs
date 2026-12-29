@@ -215,7 +215,7 @@ fn told(s: &Solved, n: &str) -> String {
         format!("{}{more}", v.iter().take(LISTED).map(|v| v.to_string().replace('-', "−")).collect::<Vec<_>>().join(", "))
     };
     match (s.residues.is_empty(), s.single.is_empty()) {
-        (true, true) => format!("成り立つ整数 {n} はありません（全部の余りを調べました）"),
+        (true, true) => format!("成り立つ整数 {n} はありません（すべての余りを調べました）"),
         (true, false) => format!("成り立つ整数 {n}: {}（{} 個で全部）", list(&s.single), s.single.len()),
         _ if s.period == 1 => format!("どの整数 {n} でも成り立ちます"),
         (false, one) => {

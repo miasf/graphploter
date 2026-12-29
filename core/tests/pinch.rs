@@ -12,7 +12,7 @@ fn nearest(p: &[[f64; 3]], q: [f64; 3]) -> f64 {
     p.iter().map(|v| ((v[0] - q[0]).powi(2) + (v[1] - q[1]).powi(2) + (v[2] - q[2]).powi(2)).sqrt()).fold(f64::INFINITY, f64::min)
 }
 
-/// 線 a → b の上の点から、いちばん近い頂点までの距離（マス）の最大と、最大の所
+/// 線 a → b の上の点から、最も近い頂点までの距離（マス）の最大と、最大の所
 fn along(p: &[[f64; 3]], a: [f64; 3], b: [f64; 3], h: f64) -> (f64, [f64; 3]) {
     let mut worst = (0.0, a);
     for k in 0..=100 {
@@ -68,7 +68,7 @@ impl Lookup {
         }
         Lookup { cell, map }
     }
-    /// いちばん近い点までの距離（`cell` の 3 倍まで。それより遠ければ 3 cell）
+    /// 最も近い点までの距離（`cell` の 3 倍まで。それより遠ければ 3 cell）
     fn dist(&self, q: [f64; 3]) -> f64 {
         let k = q.map(|v| (v / self.cell).floor() as i64);
         let mut best = 3.0 * self.cell;
@@ -141,7 +141,7 @@ fn roman_errors(ires: u32) -> (f64, usize, f64, usize) {
     let m = Lookup::new(&mesh, h);
     let _ = &m;
     let spikes: Vec<f64> = mesh.iter().map(|&q| s.dist(q) / h).collect();
-    // 面の点から、いちばん近い三角形までの距離（三角形は重心の格子で引く）
+    // 面の点から、最も近い三角形までの距離（三角形は重心の格子で引く）
     let tris: Vec<[[f64; 3]; 3]> = m0.indices().chunks_exact(3).map(|t| [pos[t[0] as usize], pos[t[1] as usize], pos[t[2] as usize]]).collect();
     let mut grid: std::collections::HashMap<[i64; 3], Vec<usize>> = Default::default();
     for (i, t) in tris.iter().enumerate() {

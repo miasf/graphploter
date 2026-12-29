@@ -99,7 +99,7 @@ fn chain_of(row: &Row, s: &mut Scene, stages: &[Finite], name: Option<&str>) {
             }
         }
         if right.len() > MOST {
-            s.note(format!("行き先の元が {} 個あるので、図は描きません", right.len()));
+            s.note(format!("終域の元が {} 個あるので、図は描きません", right.len()));
             return;
         }
         let texts: Vec<(String, bool)> = right.iter().enumerate().map(|(j, i)| (i.text(), listed && j >= known && k + 1 == stages.len())).collect();
@@ -154,7 +154,7 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
         let role = if b.nodes[*to].outside { Role::Warn } else if lit[k] { Role::Result } else if picked.is_some() { Role::Aux } else { Role::Main };
         s.arrows.push(Arrow { role, tone: 0, from: cut(p, q, 0.18), to: cut(q, p, 0.18), tag: String::new() });
     }
-    // 点の層。どの層も全部の点の場所を持ち、押した点の番号が点の番号になる
+    // 点の層。どの層もすべての点の場所を持ち、押した点の番号が点の番号になる
     let last = b.columns - 1;
     let kind = |k: usize| -> usize {
         let node = &b.nodes[k];
@@ -175,7 +175,7 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
             let own = &b.nodes[k].text;
             let from: Vec<&str> = b.arrows.iter().filter(|a| a.1 == k).map(|a| b.nodes[a.0].text.as_str()).collect();
             match (b.nodes[k].column, name) {
-                (0, _) => b.arrows.iter().find(|a| a.0 == k).map_or(format!("{own}: 行き先なし"), |a| format!("{own} → {}", b.nodes[a.1].text)),
+                (0, _) => b.arrows.iter().find(|a| a.0 == k).map_or(format!("{own}: 像なし"), |a| format!("{own} → {}", b.nodes[a.1].text)),
                 (_, Some(f)) => format!("{f}⁻¹({{{own}}}) = {}", if from.is_empty() { "∅".into() } else { format!("{{{}}}", from.join(", ")) }),
                 _ => format!("{own} ← {}", if from.is_empty() { "なし".into() } else { from.join(", ") }),
             }
@@ -190,7 +190,7 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
         l
     };
     let many = if b.columns == 2 { "2 本以上届く" } else { "2 本以上の矢印が届く" };
-    for (which, role, tone, title) in [(0, Role::Closed, 0, ""), (1, Role::Closed, 2, many), (2, Role::Open, 0, "届かない"), (3, Role::Warn, 0, "行き先が集合の外")] {
+    for (which, role, tone, title) in [(0, Role::Closed, 0, ""), (1, Role::Closed, 2, many), (2, Role::Open, 0, "届かない"), (3, Role::Warn, 0, "値が終域の外")] {
         if (0..n).any(|k| kind(k) == which) {
             s.point(layer(&|k| kind(k) == which, role, tone, title));
         }
@@ -209,7 +209,7 @@ fn paint(row: &Row, s: &mut Scene, b: &Board, name: Option<&str>) {
         s.line(Layer::new(Role::Result, &glow));
     }
     // 押す前も後も同じ行数（押したときに、下の行が動かないように）
-    s.note("点を押すと、左の元は行き先、右の元は逆像が光ります。▶ は元を 1 つずつ写します");
+    s.note("点を押すと、左の元ならその像、右の元なら逆像を強調します。▶ は元を 1 つずつ写します");
     s.note(format!("押した点: {}", picked.map_or("まだありません", |k| tags[k].as_str())));
     // 名前は、左の列は左、右の列は右、間の列は上
     let tallest = (0..b.columns).map(|c| b.nodes.iter().filter(|x| x.column == c).count()).max().unwrap_or(1);
@@ -347,7 +347,7 @@ pub(super) fn graph(row: &Row, s: &mut Scene, d: &Declared, from: &Set, to: &Set
     s.handles.push(InputPoint { at: [hx, c, 0.0], write: [Write::None, Write::Setting("mapc".into()), Write::None], within: None });
     let t = |v: f64| crate::sig3(v).replace('-', "−");
     let name = crate::expand::pretty_name(&d.name);
-    let place = if to.has(&crate::views::set_of_sets::real_item(c)) == Some(false) { format!("（{} は行き先 {} の外）", t(c), to.text()) } else { String::new() };
+    let place = if to.has(&crate::views::set_of_sets::real_item(c)) == Some(false) { format!("（{} は終域 {} の外）", t(c), to.text()) } else { String::new() };
     let found = match hits.len() {
         0 => "∅（見えている範囲）".into(),
         n if n <= 6 => {

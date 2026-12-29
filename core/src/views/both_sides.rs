@@ -412,7 +412,7 @@ fn traced(samples: &[Oriented], size: f64) -> Vec<f64> {
     while let Some(first) = left.pop() {
         let mut now = first;
         out.extend(rim[now].p);
-        // 前のほう（向きの側）で、いちばん近い点へ
+        // 前のほう（向きの側）で、最も近い点へ
         while let Some((at, next)) = left
             .iter()
             .enumerate()

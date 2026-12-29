@@ -527,7 +527,7 @@ impl Batch {
         self.y.truncate(m);
     }
 
-    /// 全部の点を規則で 1 回進める（どのレーンも前の状態から計算してから書き換える）
+    /// すべての点を規則で 1 回進める（どのレーンも前の状態から計算してから書き換える）
     fn advance(&mut self, rule: &EscapeRule) {
         let m = self.idx.len();
         if self.out.len() < m {

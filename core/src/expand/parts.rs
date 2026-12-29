@@ -164,7 +164,7 @@ impl Expander<'_> {
                     };
                     let endless = args.iter().any(|a| a.infinity_sign().is_some());
                     let because = match growth(self, var, body) {
-                        Some(g) if endless && g > -1e-12 => format!("。e^{{sA}} の ∞ までの積分に値があるのは、A の固有値の実部が全部負のときだけです（最大の実部は {}）", crate::limit::number_text(if g.abs() < 1e-12 { 0.0 } else { g })),
+                        Some(g) if endless && g > -1e-12 => format!("。e^{{sA}} の ∞ までの積分に値があるのは、A の固有値の実部がすべて負のときだけです（最大の実部は {}）", crate::limit::number_text(if g.abs() < 1e-12 { 0.0 } else { g })),
                         _ => String::new(),
                     };
                     return Some(Err(format!("{NO_VALUE}{}が決まりません: {why}{because}", place(k, m.cols))));

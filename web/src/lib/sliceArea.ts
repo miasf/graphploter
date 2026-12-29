@@ -76,7 +76,7 @@ export function sliceAreaAt(d: SliceAreaData, c: number): number {
   return d.a[k] + (d.a[k + 1] - d.a[k]) * t
 }
 
-/** グラフの縦の範囲（0 を含む。全部 0 なら [0, 1]）と、横の範囲 range の上に描く点の列（範囲の外は 0。端で縦に落ちる） */
+/** グラフの縦の範囲（0 を含む。すべて 0 なら [0, 1]）と、横の範囲 range の上に描く点の列（範囲の外は 0。端で縦に落ちる） */
 export function sliceCurve(d: SliceAreaData, range: [number, number], samples = 160): { points: [number, number][]; yRange: [number, number] } {
   const [lo, hi] = range
   const points: [number, number][] = []

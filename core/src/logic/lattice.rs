@@ -345,7 +345,7 @@ pub(crate) fn subset(x: &SetE, y: &SetE, params: &Params) -> Option<Outcome> {
                     Seen::Number(v, plain, text) => found.push((v.abs(), !plain, Some(text))),
                     Seen::Some => found.push((f64::INFINITY, true, None)),
                     Seen::None => {}
-                    Seen::Unknown => unsure = unsure.or(Some("等間隔の点が多すぎて、全部は調べきれません".into())),
+                    Seen::Unknown => unsure = unsure.or(Some("等間隔の点が多すぎて、すべては調べきれません".into())),
                 }
             }
             // 端の点: 幅のある区間なら両端、そうでなければ同じ点か（丸めの幅の中の細い区間は、式で見分ける）

@@ -267,7 +267,7 @@ fn sign_by_continuity(t: &Term, letters: &[String], at: &[Term]) -> Option<i32> 
     if smooth(t, &sign) { sign(t) } else { None }
 }
 
-/// 範囲の無い（実数の全部の）文字か
+/// 範囲の無い（実数全体の）文字か
 fn whole(range: &Option<Box<SetE>>) -> bool {
     let end = |e: &Expr, up: bool| match e {
         Expr::Num(v) => *v == if up { f64::INFINITY } else { f64::NEG_INFINITY },

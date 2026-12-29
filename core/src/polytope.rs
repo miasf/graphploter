@@ -264,7 +264,7 @@ fn clip(poly: &[P], h: &Plane) -> Vec<P> {
     out
 }
 
-/// 平面の上の大きな四角（1 辺は 2·`size`。中心は原点にいちばん近い点）。向きは法線の左回り
+/// 平面の上の大きな四角（1 辺は 2·`size`。中心は原点に最も近い点）。向きは法線の左回り
 fn square(h: &Plane, size: f64) -> Vec<P> {
     let least = (0..3).min_by(|&a, &b| h.n[a].abs().total_cmp(&h.n[b].abs())).unwrap_or(0);
     let mut e = [0.0; 3];
@@ -453,7 +453,7 @@ pub fn mesh_of(faces: &[Face]) -> Mesh {
     m
 }
 
-/// 三角形の上に散らした点（位置の並び）と、三角形ごとの、点 `p` にいちばん近い点。境目までの距離を測るのに使う
+/// 三角形の上に散らした点（位置の並び）と、三角形ごとの、点 `p` に最も近い点。境目までの距離を測るのに使う
 pub fn spread(m: &Mesh, p: P) -> Vec<f32> {
     const N: usize = 48;
     let mut out = Vec::new();
@@ -471,7 +471,7 @@ pub fn spread(m: &Mesh, p: P) -> Vec<f32> {
     out
 }
 
-/// 三角形の上の、点 `p` にいちばん近い点
+/// 三角形の上の、点 `p` に最も近い点
 fn nearest(p: P, [a, b, c]: [P; 3]) -> P {
     let n = cross(sub(b, a), sub(c, a));
     let inside = [(a, b), (b, c), (c, a)].iter().all(|&(u, v)| dot(cross(sub(v, u), sub(p, u)), n) >= 0.0);

@@ -1038,7 +1038,7 @@ enum Places {
 }
 
 impl Mat {
-    /// 全部 0 のときの次数を決める
+    /// すべて 0 のときの次数を決める
     fn of(self, degree: usize) -> Mat {
         if self.is_blank() && self.degree != degree {
             let cells = self.cells.iter().map(|_| zero(degree)).collect();

@@ -74,7 +74,7 @@ check('同点は全部', texts({ max: { value: 1, at: [[2, 2], [4, 4]] } })[1], 
 check('平らな頂上', texts({ max: { value: 1, at: [[2, 4]] } })[1], '1（深さ 2〜4）')
 check('正と負', texts({ minus: { mass: 1, center: 4 } })[2], '正 2・負 4')
 check('負だけ', texts({ plus: null, minus: { mass: 1, center: 4 } })[2], '負 4')
-check('全部 0', texts({ total: 0, plus: null })[2], '値がありません（どこも 0）')
+check('すべて 0', texts({ total: 0, plus: null })[2], '値がありません（どこも 0）')
 check('発散', texts({ total: null, trouble: 'diverges', max: null, unbounded: true, plus: null }), ['発散します（限りなく大きくなる点を通る）', '限りなく大きくなる（最大の値は無い）', '合計が決まらないので、ありません'])
 check('値の無い視線は 0 と言わない', texts({ pieces: [], total: 0, max: null, plus: null }), ['この視線の上に、値がありません', '—', '—'])
 check('いつも 3 行', [texts({}), texts({ pieces: [] }), texts({ what: 'region' })].map((t) => t.length), [3, 3, 3])
@@ -99,7 +99,7 @@ check('詰まった立方体', [full.sum[0], Math.abs(full.sum[1] - 2 * Math.sqr
 const sign = box((x) => x)
 check('正負は 0 が真ん中', [sign.sum[0] === -sign.sum[1], sign.max[0] === -sign.max[1], sign.sum[1] > 1.8], [true, true, true])
 check('負だけ', [box(() => -1).sum[1], box(() => -2).max], [0, [-2, 0]])
-check('値が無い・全部 0', [box(() => NaN), box(() => 0)], [{ sum: [0, 1], max: [0, 1] }, { sum: [0, 1], max: [0, 1] }])
+check('値が無い・すべて 0', [box(() => NaN), box(() => 0)], [{ sum: [0, 1], max: [0, 1] }, { sum: [0, 1], max: [0, 1] }])
 check('極だけに引っぱられない', box((x, y, z) => 1 / (x * x + y * y + z * z + 1e-9)).max[1] < 1e4, true)
 // 狭い山（極でないと分かっているとき）は、頂上まで
 const lump = (x: number, y: number, z: number) => Math.exp(-100 * (x * x + y * y + z * z))
@@ -157,7 +157,7 @@ else {
   check('1 つだけを通る視線と、最大は同じ', Math.abs(beside.max!.value - lined.max!.value) < 1e-11, true)
   check('合計は 2 倍', Math.abs(total(lined) / total(beside) - 2) < 1e-3, true)
   check('同点は 2 つ', lined.max!.at.map(([a]) => Math.round(a * 100) / 100), [-1.3, 1.3])
-  check('全部 0', [ask([s`0xyz`], {}, z, [-1, 1])].map((p) => [p.total, p.plus, p.minus]), [[0, null, null]])
+  check('すべて 0', [ask([s`0xyz`], {}, z, [-1, 1])].map((p) => [p.total, p.plus, p.minus]), [[0, null, null]])
   check('極', [ask([s`\frac1{x^2+y^2+z^2}`], {}, z, [-5, 5])].map((p) => [p.total, p.trouble, p.unbounded]), [[null, 'diverges', true]])
   // 単精度に入らない大きさ: e^{100 + z²}・e^{−100 − z²}
   for (const sign of ['', '-']) {

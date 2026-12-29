@@ -200,7 +200,7 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
     };
     match answer {
         _ if touching => s.note(format!("{head} のとき、帯の端にちょうど届くように見える点があり、使える δ は数値では決められません（ε を少し変えると決まります）")),
-        Radius::All => s.note(format!("{head} のとき、どんな δ でも使えます（調べた点では全部、帯の中。{}）", how(false))),
+        Radius::All => s.note(format!("{head} のとき、どんな δ でも使えます（調べた点ではすべて帯の中。{}）", how(false))),
         Radius::Upto { r, proven } => {
             let mut ring = Vec::new();
             let mut fan = Vec::new();
@@ -247,7 +247,7 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
             ring.push(BREAK);
         }
         s.line(Layer::new(Role::Main, &ring).named("選んだ δ の円板"));
-        // 円板の中（縁は含まない）で外れる、いちばん近い所
+        // 円板の中（縁は含まない）で外れる、最も近い所
         let out = bad.iter().copied().filter(|(q, _)| *q < r).min_by(|p, q| p.0.total_cmp(&q.0)).or_else(|| circles.bad(r * (1.0 - 1e-6)).map(|t| (r * (1.0 - 1e-6), t)));
         let text = number_text(r);
         let edge = matches!(answer, Radius::Upto { r: most, .. } if r <= most * (1.0 + 1e-9));
@@ -269,7 +269,7 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
     Ok(s)
 }
 
-/// 帯に入る (x, y) の全部を、升で塗る
+/// 帯に入る (x, y) のすべてを、升で塗る
 fn inside(row: &Row, s: &mut Scene, disc: &Disc, band: &Band) {
     let v = row.view;
     let (w, h) = if row.coarse { (80, 80) } else { (240, 240) };
@@ -308,6 +308,6 @@ fn inside(row: &Row, s: &mut Scene, disc: &Disc, band: &Band) {
         }
     }
     if !quads.is_empty() {
-        s.fill(Layer::new(Role::Aux, &quads).tone(super::INSIDE).named("帯に入る (x, y) の全部"));
+        s.fill(Layer::new(Role::Aux, &quads).tone(super::INSIDE).named("帯に入る (x, y) のすべて"));
     }
 }

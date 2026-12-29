@@ -375,7 +375,7 @@ pub(crate) fn quantile(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         let n = s.len();
         let k = ((p * n as f64 - 1e-9).ceil().max(1.0) as usize).min(n);
         if n > 0 && (s[k - 1] - got).abs() > 1e-12 * got.abs().max(1.0) {
-            crate::expand::add_note(&format!("並べたデータの間を 1 次式でつなぐ決め方の値。「それ以下の割合が p に届く、いちばん小さいデータ」の決め方なら {}", short(s[k - 1])));
+            crate::expand::add_note(&format!("並べたデータの間を 1 次式でつなぐ決め方の値。「それ以下の割合が p 以上になる最小のデータ」の決め方なら {}", short(s[k - 1])));
         }
     }
     Ok(Val::S(out))
@@ -803,7 +803,7 @@ fn lane(row: &Row, s: &mut Scene, show: Show, i: &Item, tone: u8, c: f64, tall: 
     let mut note = format!("{}。中央値 {}、箱は四分位 {} 〜 {}。{how}{outside}", head(i), say(b.median), say(b.q1), say(b.q3));
     if show != Show::Box {
         let h = band(row, &sorted);
-        note += &if h > 0.0 { format!("。滑らかにする幅 {}（ふくらみは、段ごとにいちばん太い所をそろえた）", rough(h)) } else { "。どれも同じ値なので、ふくらみは描けません".into() };
+        note += &if h > 0.0 { format!("。滑らかにする幅 {}（幅は、段ごとに最大値をそろえた）", rough(h)) } else { "。どれも同じ値なので、ふくらみは描けません".into() };
     }
     s.note(note);
 }

@@ -366,7 +366,7 @@ pub fn integral(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, a: &End, b: &End, bits:
         (End::Finite(a), End::Finite(b)) => {
             let ((ac, ra), (bc, rb)) = (real_center(a)?, real_center(b)?);
             end_rad = ra.add(rb);
-            // r = (b − a)/2 を作業の精度に丸める（端の高い精度が全部の点の計算に移らないように）
+            // r = (b − a)/2 を作業の精度に丸める（端の高い精度がすべての点の計算に移らないように）
             let rc = ((&bc - &ac) * dyadic(1, 1, 2)).with_precision(p).value();
             let r = Ball::real(rc.clone(), ball::mag_of(&rc).mul(Mag::pow2(2 - p as i64)), p);
             (Range::Finite { a: ac, b: bc, r }, false)
@@ -755,7 +755,7 @@ pub fn limit(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, to: &End, side: i32, seque
             if sequence {
                 return Err(Fail::Unsupported("数列の極限は +∞ への極限だけです".into()));
             }
-            let a = as_real(a).ok_or_else(|| Fail::Unsupported("極限の行き先が実数ではありません".into()))?;
+            let a = as_real(a).ok_or_else(|| Fail::Unsupported("極限の値が実数ではありません".into()))?;
             if side != 0 {
                 return attempt(Some(&a.re), side.signum());
             }

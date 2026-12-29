@@ -3,7 +3,7 @@
 //! | 書き方 | 直した文 |
 //! |---|---|
 //! | $\{3^k\bmod11\mid k\in\mathbb N\}$（番号で周期を持つ整数の式の像） | 値を並べた集合。周期 1 つ分で全部（[`crate::judge::residues::orbit`]） |
-//! | $\{k\in\mathbb N\mid2^k\mid30!\}$ | $k\le v$（$v$ は、素因数の重複度の比の切り捨てのいちばん小さいもの） |
+//! | $\{k\in\mathbb N\mid2^k\mid30!\}$ | $k\le v$（$v$ は、素因数の重複度の比の切り捨ての最小値） |
 //! | $\{p\in\mathbb P\mid\cdots\}$・$97\in\mathbb P$（$\mathbb P$ を決めた行が無いとき） | 素数か（`isprime`） |
 //! | $\operatorname{ord}_{35}(8)$（35 は素数でない） | $8^k\equiv1$ となるいちばん小さい $k\ge1$。素数の添字は、今までどおり $p$ で割り切れる回数 |
 //! | $\sum_{a=1}^{16}\left(\frac a{17}\right)$・$\left(\frac{6}{7}\right)=\left(\frac27\right)\left(\frac37\right)$ | ルジャンドルの記号（下の [`symbols`]） |
@@ -224,7 +224,7 @@ fn builders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
             hit = true;
         } else if let Some((g, all)) = multiples(head, cond, &mut values) {
             // 1 次式の整数の値の全部は、係数の最大公約数の倍数の全部
-            notes.push(format!("整数を動かした {} の値の全部は、係数の最大公約数 {g} の倍数の全部です", crate::expand::screen_name(head).replace('*', "")));
+            notes.push(format!("整数を動かした {} の値の全体は、係数の最大公約数 {g} の倍数の全体です", crate::expand::screen_name(head).replace('*', "")));
             let new = format!("⦃{g}n∣n∈{}⦄", if all { "ℤ" } else { "ℕ" });
             out.replace_range(k..end + '⦄'.len_utf8(), &new);
             from = k + new.len();
@@ -363,7 +363,7 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<S
             }
             continue;
         };
-        notes.push(format!("ord_{n}(a) は、{n} を法とする位数（aᵏ ≡ 1 となるいちばん小さい k）と読みました"));
+        notes.push(format!("ord_{n}(a) は、{n} を法とする位数（aᵏ ≡ 1 となる最小の正の整数 k）と読みました"));
         let new = order.to_string();
         out.replace_range(k..next + gap + close + 1, &new);
         from = k + new.len();

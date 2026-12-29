@@ -294,7 +294,7 @@ impl Map {
                 }
                 Some(done(core::compound(&s.ring, m, k, MANY))?)
             }
-            (How::Induced(_), Grade::All) => return say("Λ(T) の全部の次数の行列は、Λ²T のように次数を 1 つ書いてください"),
+            (How::Induced(_), Grade::All) => return say("Λ(T) のすべての次数の行列は、Λ²T のように次数を 1 つ書いてください"),
         })
     }
 
@@ -378,7 +378,7 @@ impl Map {
         let (a, b) = (self.table(s)?, o.table(s)?);
         let unit = |c: &C, like: &Matrix<C>| -> Got<Matrix<C>> {
             if like.rows.len() != like.cols {
-                return say("行き先の空間が違う写像は、id の定数倍と比べられません");
+                return say("終域の違う写像は、id の定数倍と比べられません");
             }
             Ok(Matrix::new((0..like.cols).map(|i| (0..like.cols).map(|j| if i == j { c.clone() } else { s.ring.zero() }).collect()).collect(), like.cols))
         };

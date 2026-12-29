@@ -175,9 +175,9 @@ fn scene(row: &Row, m: &Split) -> Scene {
         let how = if m.whole { "固有多項式で割った余り" } else { "違う固有値を通る、次数の低い多項式" };
         format!("固有値が重なるので、係数は 1 通りに決まりません（{} = 0 の左辺の倍を足しても同じ行列）。F(S) は 1 つに決まります。ここの係数は、{how}です", m.minimal())
     } else {
-        "固有値が全部違うので、係数は 1 通りに決まります".into()
+        "固有値がすべて異なるので、係数は 1 通りに決まります".into()
     });
-    s.note(format!("{n} つの項を全部足すと、F(S) とちょうど等しくなります（計算した差は {}）", sized(size(&super::minus(&m.f, &sum(n - 1))))));
+    s.note(format!("{n} つの項をすべて足すと、F(S) と等しくなります（計算した差は {}）", sized(size(&super::minus(&m.f, &sum(n - 1))))));
     s.graphs.push(MiniSeries {
         title: "主軸ごとの、k 番目の項まで足した値".into(),
         xs: (0..n).map(|k| k as f64).collect(),

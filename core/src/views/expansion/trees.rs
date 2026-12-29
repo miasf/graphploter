@@ -307,9 +307,9 @@ pub(super) fn made(row: &Row) -> Result<Option<Made>, String> {
     let count = |n: usize| all.iter().filter(|t| t.order == n).count();
     let (own_order, inside) = (t.order, all[..k].iter().filter(|u| u.order == t.order).count());
     s.note(if inside == count(own_order) {
-        format!("{own_order} 次の木 {} 本を全部足したので、{own_order} 次のテイラー多項式です", count(own_order))
+        format!("{own_order} 次の木 {} 本をすべて足したので、{own_order} 次のテイラー多項式です", count(own_order))
     } else {
-        format!("{own_order} 次の木は {} 本で、今はそのうち {inside} 本です（全部足すと、{own_order} 次のテイラー多項式）", count(own_order))
+        format!("{own_order} 次の木は {} 本で、今はそのうち {inside} 本です（すべて足すと、{own_order} 次のテイラー多項式）", count(own_order))
     });
     let symbols = letters(&sys, &all[..all.iter().filter(|t| t.order <= USUAL).count()], row);
     let derivative = |n: usize| -> String {
@@ -699,7 +699,7 @@ pub(super) fn claim_row(row: &Row) -> Result<Option<Shaped>, String> {
         let rest = format!("{shown}′ = {f}({shown}) の解で、何回でも微分できるどの {f} でも");
         let truth = derived(n);
         let kind = match (numbers == truth, vectors.map(|v| v == forest(n))) {
-            (true, Some(true)) => format!("成り立つ（真）。{rest}（{shown} がベクトルでも。木ごとの係数が全部同じ）"),
+            (true, Some(true)) => format!("成り立つ（真）。{rest}（{shown} がベクトルでも。木ごとの係数がすべて同じ）"),
             (true, None) => format!("成り立つ（真）。{rest}（{shown} は数 1 つ）"),
             (true, Some(false)) => format!("{shown} が数 1 つなら成り立つ（真）。ベクトルなら成り立たない（偽）。木ごとの係数が違い、枝の付き方の違う項は、数のときだけ同じ値になります"),
             (false, _) => {
@@ -836,7 +836,7 @@ pub fn order_row(row: &Row) -> Result<Shaped, String> {
     scene.note(if p == 0 {
         "1 次の条件（b の成分の和が 1）が合いません".to_string()
     } else {
-        format!("{p} 次までの木（{} 本）では、表の重みが全部 1/γ と同じです", o.all.iter().filter(|t| t.order <= p).count())
+        format!("{p} 次までの木（{} 本）では、表の重みがすべて 1/γ と同じです", o.all.iter().filter(|t| t.order <= p).count())
     });
     scene.note(format!("{} 次の木 {} では、表の重みが {}、要る値は 1/γ = {}", p + 1, tree_text(&o.all, o.k), words(&o.weight), words(&Term::rat(1, wrong.density))));
     let gap = crate::exact::term::sub(o.weight.clone(), Term::rat(1, wrong.density));

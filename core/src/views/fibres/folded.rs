@@ -73,7 +73,7 @@ impl Piece {
 impl Folded {
     /// 展開した式 `e`（変数は `var`。ほかはスライダー）の、$[a,b]$ の上の単調な区間
     pub fn of(e: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Result<Folded, String> {
-        const HARD: &str = "上がり下がりの区間に分けきれないので、値へ来る元の全部は並べられません";
+        const HARD: &str = "上がり下がりの区間に分けきれないので、値へ来る元をすべては並べられません";
         if !(a < b && a.is_finite() && b.is_finite()) {
             return Err("元の範囲は、端のある区間にしてください".into());
         }
@@ -122,7 +122,7 @@ impl Folded {
             .sum()
     }
 
-    /// いちばん大きい値（上限）
+    /// 最大値（上限）
     pub fn top(&self) -> f64 {
         self.pieces.iter().map(Piece::high).chain(self.flat.iter().map(|f| f.2)).fold(f64::NEG_INFINITY, f64::max)
     }

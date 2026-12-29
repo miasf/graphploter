@@ -127,7 +127,7 @@ fn other_meanings_of_the_sign_stay() {
         ("", "u∧v", "命題論理の式（変数 u, v）"),
         ("A_(n)=[0,1/n]", "@bigcap(i; 1<=i<=3) A_(i)", "像集合（数直線・近似）"),
         ("", "dx∧dy", "2 次の微分形式 dx∧dy"),
-        ("", "dy∧dx=-dx∧dy", "成り立つ（真）。どの点でも、係数の差が全部 0"),
+        ("", "dy∧dx=-dx∧dy", "成り立つ（真）。どの点でも、係数の差がすべて 0"),
         ("{omega} =x dy-y dx", "d {omega}", "2 次の微分形式 2 dx∧dy"),
         ("A=⟦1,2;3,4⟧", "A⊗A", "4×4 の行列"),
         ("", "E_12", "2×2 の行列"),
@@ -474,15 +474,15 @@ fn columns_and_maps_written_with_a_matrix() {
     assert!(!page("").kind(&old).contains("線型写像"), "{}", page("").kind(&old));
 }
 
-/// 基本のベクトルの行き先で決めた写像
+/// 基本ベクトルの像で決めた写像
 #[test]
 fn a_map_given_by_images() {
     let p = page("T(e_1)=3e_1+e_2;;T(e_2)=e_1+2e_2");
     assert_eq!(p.exact("T((1,1))"), "(4,3)");
     assert_eq!(p.exact("( {Lambda} ^(2)T)(e_1∧e_2)"), "5e1∧e2");
-    has(&p.kind("T(e_1)=3e_1+e_2"), "行き先");
+    has(&p.kind("T(e_1)=3e_1+e_2"), "像");
     has(&p.kind("T(e_2)=e_1+2e_2"), "[3, 1; 1, 2]");
-    page("T(e_1)=(1,0);;T(e_3)=(0,1)").refused("( {Lambda} ^(2)T)(e_1∧e_3)", "全部は決まっていません");
+    page("T(e_1)=(1,0);;T(e_3)=(0,1)").refused("( {Lambda} ^(2)T)(e_1∧e_3)", "すべては決まっていません");
 }
 
 // ---- 誘導写像と行列式 ----
@@ -822,7 +822,7 @@ fn the_unfolding_of_a_wedge() {
     let p = page("A=⟦a,b;c,d⟧;;T(x)=A x").with("a", 3.0).with("b", 1.0).with("c", 1.0).with("d", 2.0);
     let s = p.scene("T(e_1)∧T(e_2)");
     let f = s.frames.as_ref().unwrap();
-    for (part, n) in [("(3 e₁ + e₂)∧(e₁ + 2 e₂)", 0), ("3 e₁∧e₁ + 6 e₁∧e₂ + e₂∧e₁ + 2 e₂∧e₂", 0), ("つぶれる", 0), ("裏返る", 0), ("(6 − 1) e₁∧e₂", 0), ("5 倍、向きは同じ", 0)] {
+    for (part, n) in [("(3 e₁ + e₂)∧(e₁ + 2 e₂)", 0), ("3 e₁∧e₁ + 6 e₁∧e₂ + e₂∧e₁ + 2 e₂∧e₂", 0), ("1 次従属なので 0", 0), ("裏返る", 0), ("(6 − 1) e₁∧e₂", 0), ("5 倍、向きは同じ", 0)] {
         assert!(f.texts.iter().any(|t| t.contains(part)), "{part}（{n}）");
         // 図の中にも、同じ式
         assert!(s.arrows.iter().any(|a| a.tag.contains(part)), "{part}");

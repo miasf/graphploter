@@ -214,8 +214,8 @@ fn square_counts() {
     }
     assert_eq!(l.range, Some((0.0, 3.0)));
     assert_eq!(l.values.iter().copied().fold(0.0, f32::max), 3.0);
-    says(&s, "点のあるマスは 4 個、いちばん多いマスは 3 個 = 50 %");
-    says(&s, "濃い紫が 0 個、黄が 3 個（いちばん多いマス）");
+    says(&s, "点のあるマスは 4 個、最も多いマスは 3 個 = 50 %");
+    says(&s, "濃い紫が 0 個、黄が 3 個（点が最も多いマス）");
     // 目盛りの上の端を決める
     let s = Sheet::new(&[row]).set("jointTiles", "square").set("jointTile", 1).set("jointTop", 2).over(0);
     assert_eq!(named(&s, "マスの個数").range, Some((0.0, 2.0)));
@@ -285,7 +285,7 @@ fn chosen_mean_by_hand() {
     // 横が 1〜3 の点は 3・5・9: 平均 17/3、分散 (9 + 25 + 81)/3 − (17/3)² = 56/9
     let s = pick("x", 1.0, 3.0);
     says(&s, "横の値 が 1 以上 3 以下の点だけ: 3 個（60 %）。その中の 縦の値 は、平均 5.66667、標準偏差 2.49444");
-    says(&s, "全部の点では、縦の値 の平均 4、");
+    says(&s, "すべての点では、縦の値 の平均 4、");
     assert_eq!(points(named(&s, "選んだ点")), [[1.0, 3.0, 0.0], [2.0, 5.0, 0.0], [3.0, 9.0, 0.0]]);
     near(span(named(&s, "選んだ点の 縦の値 の平均"), 1).0, 17.0 / 3.0, 1e-12);
     assert!(span(named(&s, "選んだ点だけの 縦の値"), 0).0 > 4.0);
@@ -306,7 +306,7 @@ fn nothing_chosen() {
     says(&s, "平均も分布も決まりません");
     assert!(!notes(&s).contains("NaN"));
     assert!(s.fills.iter().chain(&s.lines).all(|l| !l.name.starts_with("選んだ点")));
-    // 全部の点の分布は残り、端はつまめる
+    // すべての点の分布は残り、端はつまめる
     named(&s, "縦の値 の分布");
     assert_eq!(ends(&s).len(), 2);
     let s = Sheet::new(&["X,W∼N(0,1)", "(X,W)"]).set("jointPick", "y").set("jointFrom", 50).set("jointTo", 60).scene(1);

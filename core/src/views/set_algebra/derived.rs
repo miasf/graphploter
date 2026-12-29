@@ -321,7 +321,7 @@ fn quotient_picture(row: &Row, q: &Algebra, base: &Algebra, of: &[u32]) -> Resul
     let picked = row.settings.text("picked").and_then(|t| t.trim().parse::<usize>().ok()).filter(|k| *k < of.len()).unwrap_or(0);
     let left = (0..of.len() as u32).filter(|k| of[*k as usize] == of[picked]).collect();
     let mut s = Scene::default();
-    s.note(format!("● は、{} と同じ類 {} = {}。元をたたくと、その類になる。▶ で、類が 1 点にまとまる", base.text(picked as u32), q.text(of[picked]), class(of[picked])));
+    s.note(format!("● は、{} と同じ類 {} = {}。元を押すと、その類になる。▶ で、類が 1 点にまとまる", base.text(picked as u32), q.text(of[picked]), class(of[picked])));
     travel(row, &mut s, base, q, of, &Look { left, right: vec![of[picked]], pick: "picked", titles: [shown_name(&base.name), shown_name(&q.name)] })?;
     Ok(s)
 }

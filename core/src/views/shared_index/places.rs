@@ -85,7 +85,7 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
             if upside && q.is_zero() {
                 return Err("v_p(0) は、どの素数でも +∞ なので、∏_p p^{v_p(0)} は決まりません".into());
             }
-            notes.push(if q.is_zero() { "|0|_p = 0 なので、素数の全部を動く積も 0（積の公式は 0 でない数のもの）".into() } else { format!("∏_p は素数の全部を動く積。{} の分子・分母を割り切らない素数では |x|_p = 1 なので、有限個の積になります", shown(&q)) });
+            notes.push(if q.is_zero() { "|0|_p = 0 なので、すべての素数を動く積も 0（積の公式は 0 でない数のもの）".into() } else { format!("∏_p はすべての素数を動く積。{} の分子・分母を割り切らない素数では |x|_p = 1 なので、有限個の積になります", shown(&q)) });
             let size = if q.is_zero() { q } else { let q = Rat::ONE / q; if q < Rat::ZERO { -q } else { q } };
             let size = if upside { Rat::ONE / size } else { size };
             format!("(({})/({}))", size.numerator(), size.denominator())
@@ -95,7 +95,7 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
             if !free.iter().all(domain) || free.len() != 1 || x.trim() != free[0] {
                 return Err(format!("∏_p |{}|_p の {} は、値の決まった有理数か、∀x∈ℚ∖{{0}} のように 0 でない有理数を動く文字にしてください（|0|_p = 0 なので、0 では積が 0 になります）", named(x), free.join(", ")));
             }
-            notes.push("0 でない有理数では、素数の全部を動く積 ∏_p |x|_p は 1/|x|（素因数分解から。標準の事実）".into());
+            notes.push("0 でない有理数では、すべての素数を動く積 ∏_p |x|_p は 1/|x|（素因数分解から。標準の事実）".into());
             if upside { format!("abs({x})") } else { format!("((1)/(abs({x})))") }
         };
         rest = after;
@@ -120,13 +120,13 @@ fn power(p: &Int, v: i64) -> String {
 
 pub(super) fn draw(row: &Row, r: &Reading) -> Scene {
     let x = shown(&r.x);
-    let mut s = Scene::new(format!("{x} の大きさ: |x|_∞ と、素数 {} 個の |x|_p を全部掛けると 1", r.primes.len()));
+    let mut s = Scene::new(format!("{x} の大きさ: |x|_∞ と、素数 {} 個の |x|_p をすべて掛けると 1", r.primes.len()));
     let size = if r.x < Rat::ZERO { -r.x.clone() } else { r.x.clone() };
     let mut all = vec![format!("|x|_∞ = {}", shown(&size))];
     all.extend(r.primes.iter().map(|(p, v)| format!("|x|_{p} = {}{}（v_{p} = {}）", shown(&padic::norm(&r.x, p)), if v.abs() > 1 { format!(" = {}", power(p, -v)) } else { String::new() }, v.to_string().replace('-', "−"))));
     s.note(all.join("・"));
     s.note("ほかの素数 p では、分子も分母も p で割れないので |x|_p = 1");
-    s.note("棒の高さは log₂|x|_v。上（1 より大きい）と下（1 より小さい）が、ちょうど打ち消し合います。ふつうの大きさと p 進の大きさは別のものさしで、2 で何回も割れる整数は、大きくても 2 進では 0 に近い");
+    s.note("棒の高さは log₂|x|_v。上（1 より大きい）と下（1 より小さい）が、ちょうど打ち消し合います。ふつうの大きさと p 進の大きさは別の基準の量で、2 で何回も割れる整数は、大きくても 2 進では 0 に近い");
     if !row.draw {
         return s;
     }

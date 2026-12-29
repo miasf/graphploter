@@ -97,10 +97,10 @@ fn excluded_middle_in_each_algebra() {
     no(&format!("{THREE} ; K⊨x∨¬x"), "x = 1/2");
     no("@forall(x∈⦃0,((1)/(2)),1⦄) max (x,1-x)∈⦃1⦄", "x = 1/2");
     let k = kind(&format!("{LOOSE} ; K⊨x∨¬x"));
-    assert!(k.contains("（真）") && k.contains("3 組の全部"), "{k}");
+    assert!(k.contains("（真）") && k.contains("3 組すべて"), "{k}");
     yes("@forall(x∈⦃0,((1)/(2)),1⦄) max (x,1-x)∈⦃((1)/(2)),1⦄");
     let k = kind(&format!("{D30} ; K⊨x∨¬x=1"));
-    assert!(k.contains("（真）") && k.contains("8 組の全部"), "{k}");
+    assert!(k.contains("（真）") && k.contains("8 組すべて"), "{k}");
     no(&format!("{D36} ; K⊨x∨¬x=1"), "x = 2");
     no("D=(⦃1,2,3,4,6,9,12,18,36⦄) ; @forall(x∈D) lcm (x,((36)/(x)))=36", "x = 2");
     no(&format!("{FUZZY} ; L⊨x∨¬x=1"), "x = 1/2");

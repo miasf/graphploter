@@ -5098,7 +5098,7 @@
       case 'accumAt':
         return { get: () => it.accumAt, set: (v) => setAccumAt(it, v) }
       case 'viewFrame': {
-        // ▶ の欄は目盛り（時刻・段）の値。いちばん近いコマにする（文書 25）
+        // ▶ の欄は目盛り（時刻・段）の値。最も近いコマにする（文書 25）
         const f = it.scene?.frames
         if (!f || f.times[1] === 0) return null
         const times = part(it.scene!, f.times)
@@ -5565,7 +5565,7 @@
       item.info = owner
         ? odeLine(item.latex)
           ? '連立の微分方程式の 1 つ（図は、連立のいちばん上の式の行）'
-          : '微分方程式の条件（いちばん近い方程式の行の解に使っています）'
+          : '微分方程式の条件（最も近い方程式の行の解に使っています）'
         : `微分方程式の条件（使う方程式の行がありません。${loose!.join(', ')} の方程式で、この条件をまだ書いていない行に付きます）`
       noteDefinition(item, null, '')
       return
@@ -7456,7 +7456,7 @@
     if (memo?.key === key) return memo.mask
     // 計算エンジンの準備中（null）の点があれば覚えない（準備ができたら計算し直す）
     let pending = false
-    // 整数だけの条件（Q2）なら、点の値をいちばん近い整数にして調べる（動かすと整数に止まる）
+    // 整数だけの条件（Q2）なら、点の値を最も近い整数にして調べる（動かすと整数に止まる）
     const integer = integerOnly(name, holding)
     const mask = Array.from({ length: n }, (_, k) => {
       const x = min + ((k + 0.5) / n) * (max - min)
@@ -10730,7 +10730,7 @@
     return g && groups.some((x) => x.id === g) ? g : GLOBAL_GROUP
   }
 
-  /** 回転角が全部 0、中心が原点 */
+  /** 回転角がすべて 0、中心が原点 */
   function zeroRotation(dims = space.dims) {
     return { rotation: pairs(rotDims(dims)).map(() => 0), center: Array(rotDims(dims)).fill(0) }
   }
@@ -12864,7 +12864,7 @@
       }
     })
   }
-  /** 実部の影を、図に薄く重ねる（虚部の影は別の空間なので、図には重ねない） */
+  /** 実部への射影を、図に薄く重ねる（虚部への射影は別の空間なので、図には重ねない） */
   async function paintShade(item: PlotItem, base: PlotRequest, summary: ShadowSummary) {
     const text = item.complexShadow?.side === 're' && shadeAxes(summary.vars) ? shadeText(summary.re) : null
     if (!text) {
@@ -12880,7 +12880,7 @@
     shadeRun.drawn = key
     viewer?.setRangeShell(item.id, res.ok && !res.param && !res.mesh.curve ? closedShell(res.mesh, res.cap, !flat) : null, item)
   }
-  /** 図の上の印: 影の点 p（つかめる）と、その上の解。虚部 q は p + q の所に、虚部の影なら解の実部をそのままの所に */
+  /** 図の上の印: 影の点 p（つかめる）と、その上の解。虚部 q は p + q の所に、虚部への射影なら解の実部をそのままの所に */
   const shadePicture = $derived.by((): (ComplexMarks & { id: number; handle: Vec3 | null }) | null => {
     const [it, s, now] = [shadeItem, shadeItem?.complexShadow, shadeRead]
     if (!it || !s || !now?.summary || now.id !== it.id || s.at.length !== now.summary.vars.length) return null

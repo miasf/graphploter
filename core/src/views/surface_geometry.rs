@@ -308,7 +308,7 @@ fn gauss_map(row: &Row, pen: &mut Pen, sheet: &Sheet, l: &Local, flip: bool, vie
     pen.arrow(Role::Main, 1, "n", l.p, scaled(l.n, reach));
     report.patch = Some((area, image));
     let turned = match image {
-        _ if l.gauss().abs() <= curvature_noise(l, sheet) => "・像はつぶれる",
+        _ if l.gauss().abs() <= curvature_noise(l, sheet) => "・像の面積は 0",
         v if v < 0.0 => "・裏返る",
         _ => "",
     };
@@ -374,7 +374,7 @@ fn whole_lines(row: &Row, pen: &mut Pen, sheet: &Sheet, report: &mut Report) {
     match marks_of(row, input, sheet) {
         Umbilics::Everywhere => {
             report.everywhere = true;
-            // 全部の点が臍点: 印を散らす
+            // すべての点が臍点: 印を散らす
             let step = if shape.is_param() { 1 } else { (sheet.verts.len() / 160).max(1) };
             let m = (sheet.verts.len() as f64).sqrt().round() as usize;
             let every = ((m - 1) / 8).max(1);
@@ -386,10 +386,10 @@ fn whole_lines(row: &Row, pen: &mut Pen, sheet: &Sheet, report: &mut Report) {
                 .filter_map(|(_, l)| l.filter(|l| shape.inside(l.at, l.p)))
                 .map(|l| pen.at(l.p, l.n))
                 .collect();
-            pen.scene.point(Layer::new(Role::Aux, &marks).tone(4).named("臍点（面の全部）"));
+            pen.scene.point(Layer::new(Role::Aux, &marks).tone(4).named("臍点（面のすべての点）"));
             let flat = sheet.verts.iter().flatten().all(|l| l.size() <= 1e-5 * sheet.floor() + 10.0 * l.noise);
             let why = if flat { "どこも平ら（主曲率は 2 つとも 0）" } else { "どの点でも、どの向きにも同じ曲がり方" };
-            pen.scene.note(format!("{why}なので、全部の点が臍点です。主方向は決まらないので、線は引きません"));
+            pen.scene.note(format!("{why}なので、すべての点が臍点です。主方向は決まらないので、線は引きません"));
         }
         Umbilics::Points(found) => {
             let share = row.settings.number("gap", 0.06).clamp(5e-3, 1.0) * if row.coarse { 2.0 } else { 1.0 };

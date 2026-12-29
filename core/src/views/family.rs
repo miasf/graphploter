@@ -813,7 +813,7 @@ fn curve(f: &Family, m: &Member, row: &Row, total: u64, work: &mut Work) -> Resu
     Ok(())
 }
 
-/// 表示範囲の、原点からいちばん遠い端
+/// 表示範囲の、原点から最も遠い端
 fn reach(row: &Row) -> f64 {
     row.view.iter().fold(0.0f64, |a, v| a.max(v.abs()))
 }

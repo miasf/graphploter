@@ -877,7 +877,7 @@ pub struct Leaf {
     pub pivots: Vec<usize>,
     /// 簡約した階段形（分子, 分母）。右に並べた列が矛盾する行は、払わずに残す
     pub entries: Vec<Vec<(Poly, Poly)>>,
-    /// 左の列が全部 0 なのに、右が 0 でない行があるか
+    /// 左の列がすべて 0 なのに、右が 0 でない行があるか
     pub contradiction: bool,
 }
 

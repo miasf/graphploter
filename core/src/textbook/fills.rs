@@ -381,7 +381,7 @@ fn matrices(line: &str, bound: &[String], sheet: &Sheet, used: &mut Vec<String>)
         }
         let text = rows.iter().map(|r| r.join(",")).collect::<Vec<_>>().join(";");
         if text.contains('…') {
-            return Err(format!("行列の中の … の規則が決まりません（{}）。成分を全部書いてください", inside.replace(',', ", ")));
+            return Err(format!("行列の中の … の規則が決まりません（{}）。成分をすべて書いてください", inside.replace(',', ", ")));
         }
         now.replace_range(from..end, &text);
     }

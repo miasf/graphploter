@@ -944,7 +944,7 @@ impl World<'_> {
             return Ok(match super::claims::decide(body, &r, &env, count as usize, field)? {
                 super::claims::Truth::Yes => {
                     let mut out = self.answer(line, "成り立つ（真）".into());
-                    out.notes.push("否定を満たす元（反例）が無いことを、座標の式で確かめました（全部の元について）".into());
+                    out.notes.push("否定を満たす元（反例）が無いことを、座標の式で確かめました（すべての元について）".into());
                     out
                 }
                 super::claims::Truth::No(at) => self.answer(line, format!("成り立たない（偽）: 反例 {}", example(&at))),
@@ -961,7 +961,7 @@ impl World<'_> {
         let parts: Vec<Poly> = big(d.items.iter().map(fold).collect::<Option<Vec<_>>>())?;
         if parts.iter().all(Poly::is_zero) {
             let mut out = self.answer(line, "成り立つ（真）: 一般の元を入れて展開すると、両辺が同じ式になる".into());
-            out.notes.push("式の計算で決まりました（全部の元について）".into());
+            out.notes.push("式の計算で決まりました（すべての元について）".into());
             return Ok(out);
         }
         // 0 でない多項式は、小さい整数のどこかで 0 でない

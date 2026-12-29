@@ -192,7 +192,7 @@ pub(super) fn plain(maps: &[Fold], weight: &Expr, params: &Params) -> Result<Opt
 pub(super) fn nature_note(name: &str, sys: &System) -> String {
     match sys.nature() {
         Nature::Null => format!("{name} は特異: 密度も点の重みも無く、長さ 0 の集合にのっている"),
-        Nature::Skew => format!("{name} は特異: 密度も点の重みも無い（長さで測るほとんど全部の点で、密度は 0）"),
+        Nature::Skew => format!("{name} は特異: 密度も点の重みも無い（ルベーグ測度でほとんどすべての点で、密度は 0）"),
         Nature::Overlap => format!("{name} の写しが重なるので、密度があるかは決めていません"),
         Nature::Point => format!("{name} は 1 点の重み"),
         Nature::Uniform => format!("{name} は一様な密度"),

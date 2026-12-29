@@ -47,7 +47,7 @@ export function setTableNames(sources: readonly (string | null)[], taken: Readon
   })
   const all = new Map<string, [string, string][]>()
   for (const r of rows) if (r) all.set(r.name, [...(all.get(r.name) ?? []), ...r.list])
-  // 1 つだけの μ({1}) = 0 や、全部 0 の行は、長さで測った文
+  // 1 つだけの μ({1}) = 0 や、すべて 0 の行は、長さで測った文
   const table = (name: string) => {
     const list = all.get(name) ?? []
     return !own.has(name) && !taken.has(name) && list.length >= 2 && list.some(([set, value]) => set !== '∅' && Number(value) !== 0)

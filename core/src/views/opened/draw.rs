@@ -93,7 +93,7 @@ fn disc(pen: &Pen, c: P) -> Vec<P3> {
     (0..ROUND).flat_map(|k| [pen.put(c), rim(k), rim(k + 1)]).collect()
 }
 
-/// たたくと番号を書き込む三角形の層。空のかたまりは、番号をそろえるため
+/// 押すと番号を書き込む三角形の層。空のかたまりは、番号をそろえるため
 fn pieces(role: Role, name: &str, key: &str, list: Vec<(Vec<P3>, String)>) -> Layer {
     let mut points: Vec<P3> = Vec::new();
     let (mut starts, mut tags) = (Vec::new(), Vec::new());
@@ -160,7 +160,7 @@ fn grid(row: &Row, out: &mut Scene, s: &Shown, t: Option<&Tables>) {
         out.cells = Some(cells);
         let ends = values.iter().copied().filter(|v| v.is_finite()).fold((0.0, 1.0), |(a, b), v| (f64::min(a, v), f64::max(b, v)));
         out.cell_style.range = Some(ends);
-        // たたくと選ぶ、答えの成分
+        // 押すと選ぶ、答えの成分
         let list = (0..m * n).map(|c| (slab(&pen, side + (c % n) as f64, side + (c % n) as f64 + 1.0, -(top + (c / n) as f64 + 0.5), 0.5).to_vec(), format!("{} = {}", s.cell_name(c / n, c % n), s.value_text(&v[c])))).collect();
         out.fill(pieces(Role::Faint, "", "opcell", list));
         let mut lane: Vec<P3> = Vec::new();
@@ -319,7 +319,7 @@ fn paths(row: &Row, out: &mut Scene, s: &Shown, t: &Tables) {
     out.line(Layer::new(Role::Faint, &faint).named("ほかの辺"));
     out.line(Layer::new(Role::Main, &main));
     out.line(Layer::new(Role::Result, &thick).named(if s.fold.chooses() { "答えを決めた道" } else { "答えに入る道" }));
-    // 丸。始点・終点をたたくと見る成分、中間の点をたたくと止める番号
+    // 丸。始点・終点を押すと見る成分、中間の点を押すと止める番号
     let pad = |skip: usize, list: Vec<(Vec<P3>, String)>| std::iter::repeat_with(|| (Vec::new(), String::new())).take(skip).chain(list).collect::<Vec<_>>();
     let starts = (0..m * n).map(|c| if c % n == j { (disc(&pen, spot(0, c / n, m)), format!("始点 {}", c / n + 1)) } else { (Vec::new(), String::new()) }).collect();
     out.fill(pieces(Role::Main, "", "opcell", starts));

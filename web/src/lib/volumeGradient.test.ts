@@ -32,5 +32,5 @@ for (const k of [1e-30, 1e-9, 1e6, 1e25]) {
   check(!!half && v.every((x, i) => Math.abs(DataUtils.fromHalfFloat(half[4 * i]) * unit - x) <= x / 1000), '単位 ' + k)
 }
 check(valueUnit(Float32Array.from([0.5, 3, NaN, 100])) === 1, 'ふつうの大きさはそのまま')
-check(valueUnit(new Float32Array(9)) === 1, '全部 0')
+check(valueUnit(new Float32Array(9)) === 1, 'すべて 0')
 console.log('volumeGradient: 成功')

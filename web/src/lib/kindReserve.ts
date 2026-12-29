@@ -113,7 +113,7 @@ function wideShares(text: string): string {
     .replace(/\br = [^→、（）]+ →/g, 'r = 20√399/399 →')
     .replace(/(\([a-z] [−+] )[\d./]+\)/g, '$112/25)')
   const rings = wide.match(/\br = /g)?.length ?? 0
-  return rings > 1 && !wide.includes('1 点につぶれた縁') ? wide.replace('（合計 ', '（1 点につぶれた縁）（合計 ') : wide
+  return rings > 1 && !wide.includes('1 点に縮んだ縁') ? wide.replace('（合計 ', '（1 点に縮んだ縁）（合計 ') : wide
 }
 
 /** 縁の上の積分の値の行（文書 39）の説明: 縁の片の寄与・曲線の本数・範囲に中身が無い断り書き */
@@ -140,7 +140,7 @@ export function edgeValueGhosts(id: number, latex: string, info: string | undefi
 /** 上の行の、式の下の注（縁の片ごとの寄与・定理が使えるか）の写し。スライダーで値の桁・理由の文が変わっても、折り返しの数を変えない */
 export function edgeNoteGhost(note: string): string | undefined {
   if (/^(?:縁の)?片ごとの寄与: /.test(note)) return wideShares(note)
-  if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点につぶれています`
+  if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点に縮んでいます`
   return undefined
 }
 
@@ -226,7 +226,7 @@ export function exteriorNoteGhost(note: string): string {
  */
 export function mixNoteGhost(note: string): string | undefined {
   const n = '−12.345678'
-  if (/単位(?:円|球)を.*に写します/.test(note)) return `${note.split('は、')[0]}は、単位円を半径 ${n}, ${n} の楕円に写します。つぶれる向き（核）は (${n}, 1) の向き。つぶれる`
+  if (/単位(?:円|球)を.*に写します/.test(note)) return `${note.split('は、')[0]}は、単位円を半径 ${n}, ${n} の楕円に写します。0 に写る向き（核）は (${n}, 1) の向き。つぶれる`
   if (/^det .*(?:倍です|裏返し（負）|そのまま（正）)/.test(note)) return `${note.split(/ [=≈] /)[0]} = ${n}: 面積は ${n} 倍、向きはそのまま（正）`
   if (/^今の点 \(/.test(note)) return `今の点 (${n}, ${n}) では、左辺 ${n}、右辺 ${n} で、成り立ちません`
   if (/ について足す: | [=≈] .* \+ /.test(note)) return note.replace(/[−\d./]+/g, (d) => (d.length >= 7 ? d : '−12.345'))
@@ -243,6 +243,6 @@ export function chainGhosts(info: string | undefined, sliders: string[]): string
   const flips = Array.from({ length: Math.min(3, Math.floor(Number(m[2]) / 2)) }, (_, k) => `${k + 2} 番目の片`).join('、')
   return [
     '貼った辺をたどると、片の向きをどう選んでも打ち消し合わない辺が残るので、貼って作った面には向きが付きません（メビウスの帯など）',
-    `今の向きのままでは、貼った辺に打ち消し合わないものがあります。${flips} の向きを逆（重みを −1 倍）にすれば全部打ち消し合うので、向きは付きます`,
+    `今の向きのままでは、貼った辺に打ち消し合わないものがあります。${flips} の向きを逆（重みを −1 倍）にすればすべて打ち消し合うので、向きは付きます`,
   ].map((t) => `${m[1]}。${t}${m[3]}`)
 }

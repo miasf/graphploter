@@ -86,7 +86,7 @@ impl Rect {
         Some(Rect { re: interval::mul(size, interval::cos(im)?)?, im: Some(interval::mul(size, interval::sin(im)?)?) })
     }
 
-    /// `from` からいちばん遠い所までの距離
+    /// `from` から最も遠い所までの距離
     fn reach(&self, from: C) -> f64 {
         let far = |i: Interval, x: f64| (i.lo - x).abs().max((i.hi - x).abs());
         far(self.re, from.re).hypot(self.im.map_or(from.im.abs(), |i| far(i, from.im)))
@@ -445,7 +445,7 @@ fn gaps(z: &[C]) -> Vec<f64> {
     (0..z.len()).map(|i| (0..z.len()).filter(|j| *j != i).map(|j| (z[i] - z[j]).norm()).fold(f64::INFINITY, f64::min)).collect()
 }
 
-/// いちばん近い 2 本（距離・番号）
+/// 最も近い 2 本（距離・番号）
 pub(super) fn closest(z: &[C]) -> (f64, usize, usize) {
     let mut out = (f64::INFINITY, 0, 0);
     for i in 0..z.len() {

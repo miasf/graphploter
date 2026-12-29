@@ -3,7 +3,7 @@
 //! | 行 | 値・図 |
 //! |---|---|
 //! | `forward(π,A,B,o)` | 行が時刻、列が状態の表 $\alpha_t(j)=P(o_1,\dots,o_t,\ s_t=j)$。丸の濃さは $P(s_t=j\mid o_1,\dots,o_t)$ |
-//! | `posterior(π,A,B,o)` | 観測の全部を知ったときの $P(s_t=j\mid o)$ |
+//! | `posterior(π,A,B,o)` | すべての観測を知ったときの $P(s_t=j\mid o)$ |
 //! | `viterbi(π,A,B,o)` | 一番起きやすい道（状態の番号 1, 2, … の並び） |
 //! | $p_{t+1}=p_tP_t$ に ⚙「推移の図」 | 分布の移り変わり（帯の太さは $p_t(i)P_t(i,j)$） |
 //!
@@ -205,7 +205,7 @@ struct Study {
     forward: Vec<Vec<Expr>>,
     /// 時刻ごとに、それまでの観測で分かる確率
     so_far: Vec<Vec<f64>>,
-    /// 観測の全部で分かる確率（分数の文つき）
+    /// すべての観測を使った確率（分数の文つき）
     after: Vec<Vec<Expr>>,
     after_text: Vec<Vec<String>>,
     after_value: Vec<Vec<f64>>,
@@ -290,7 +290,7 @@ fn solve<T: Answer>(r: &Read, start: &[T], moves: &[Vec<T>], emit: &[T]) -> Opti
 }
 
 /// 観測の並びの確率が 0 のときの誤り
-const NEVER: &str = "この観測の並びが起きる確率は 0 なので、観測を条件にした確率も、一番起きやすい道も決まりません（どの道も、どこかの確率が 0 です）";
+const NEVER: &str = "この観測の並びが起きる確率は 0 なので、観測を条件にした確率も、最も確率の高い状態の列も決まりません（どの道も、どこかの確率が 0 です）";
 
 fn study(r: &Read) -> Result<Study, String> {
     let values = |m: &Matrix| (0..m.rows * m.cols).map(|k| m.at(k / m.cols, k % m.cols)).collect::<Vec<f64>>();
@@ -325,7 +325,7 @@ pub(crate) fn forward(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
 }
 
-/// 観測の全部を知ったときの、時刻ごとの状態の確率
+/// すべての観測を知ったときの、時刻ごとの状態の確率
 pub(crate) fn posterior(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let r = read(x, "posterior", args)?;
     Ok(Val::S(grid(study(&r)?.after)))
@@ -487,7 +487,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let word = |p: &[usize]| p.iter().take(30).map(|i| names[*i].as_str()).collect::<Vec<_>>().join(" → ") + if p.len() > 30 { " → …" } else { "" };
     let title = match op.as_str() {
         "viterbi" => format!("一番起きやすい道: {}", word(&s.path)),
-        "posterior" => "観測の全部を知ったときの、時刻ごとの状態の確率".into(),
+        "posterior" => "すべての観測を知ったときの、時刻ごとの状態の確率".into(),
         _ => format!("前向きの和: P(o) = {}", s.chance),
     };
     let mut out = Scene::new(title);
@@ -522,7 +522,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         out.point(Layer::new(Role::Warn, &own).named("時刻ごとに一番起きやすい状態"));
         board.heads(&mut out, &|t| format!("観測 {}", r.seen[t] + 1));
         board.zoom(&mut out);
-        out.note(format!("丸の濃さと数は {}、帯の太さは推移の確率、線は一番起きやすい道、点は時刻ごとに一番起きやすい状態", if far { "その時刻までの観測で分かる確率" } else { "観測の全部で分かる確率" }));
+        out.note(format!("丸の濃さと数は {}、帯の太さは推移の確率、線は一番起きやすい道、点は時刻ごとに一番起きやすい状態", if far { "その時刻までの観測で分かる確率" } else { "すべての観測を使った確率" }));
     }
     if let Some(n) = name {
         crate::expand::mark_def_line(&n, Some(out.kind.clone()));
@@ -592,7 +592,7 @@ pub(super) fn course(row: &Row) -> Result<Option<Scene>, String> {
     };
     out.note(format!("{name}_{steps} = {text}{}", if exact.is_some() { "" } else { "（数値で求めた値）" }));
     let same = moves.windows(2).all(|w| w[0].p == w[1].p);
-    out.note(if same { "推移の行列は、見た時刻のどれでも同じです" } else { "推移の行列は、時刻ごとに違います（落ち着く先があるとは限りません）" });
+    out.note(if same { "推移の行列は、見た時刻のどれでも同じです" } else { "推移の行列は、時刻ごとに違います（極限分布があるとは限りません）" });
     let modes: Vec<&str> = shares.iter().take(16).map(|v| names[largest(v)].as_str()).collect();
     out.note(format!("時刻ごとに一番多い状態: {}{}", modes.join(" → "), if shares.len() > 16 { " → …" } else { "" }));
     if row.draw {

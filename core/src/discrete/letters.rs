@@ -4,7 +4,7 @@
 //!
 //! 1. 左辺と右辺を**別々に**式の値にする（片方をもう片方に書き直さない）。差が式の計算だけで 0 になれば「どの値でも成り立つ」
 //! 2. そうでなければ、文字に数を入れて両辺を比べる。違う値が 1 つでもあれば、それを反例にして「偽」
-//! 3. どちらでもなければ「調べた何個では成り立つ（全部で成り立つかは決められません）」。数の近さだけで真とは言わない
+//! 3. どちらでもなければ「調べた何個では成り立つ（すべてで成り立つかは決められません）」。数の近さだけで真とは言わない
 //!
 //! 番号の文字と、和・時間尺度の端の文字は整数として、小さい順に入れる（端は $a\le b$）。$q$ と階数は 0 と 1 の間の数、ほかは実数
 
@@ -131,7 +131,7 @@ fn antiderivative(row: &Row) -> Option<String> {
         }
         good += 1;
     }
-    (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が積分の中身と同じ（全部で同じかは決められません）"))
+    (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が積分の中身と同じ（すべてで同じかは決められません）"))
 }
 
 /// [`equation`] を試す。文字に数を入れて比べた後は、その文字を「使ったスライダー」に残さない（`Q(a) = e^{aB}` の a）
@@ -402,7 +402,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         kind = if undecided && tried == 0 {
             "真か偽か、この方法では決められません".into()
         } else if undecided {
-            format!("調べた {tried} 組の値では成り立つ（全部で成り立つかは決められません）")
+            format!("調べた {tried} 組の値では成り立つ（すべてで成り立つかは決められません）")
         } else {
             let mut about = Vec::new();
             if scale && whole.iter().any(|n| n == "t") {
@@ -499,7 +499,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
             }
             good += 1;
         }
-        return (good > 0).then(|| format!("前の行の {shown_name} で、調べた {good} 個の番号では成り立つ（全部で成り立つかは決められません）"));
+        return (good > 0).then(|| format!("前の行の {shown_name} で、調べた {good} 個の番号では成り立つ（すべてで成り立つかは決められません）"));
     }
     let mut good = 0;
     for (k, v) in crate::expand::real_terms(&head.name, first, 30, params) {
@@ -511,7 +511,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         }
         good += 1;
     }
-    (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（全部で同じかは決められません）"))
+    (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（すべてで同じかは決められません）"))
 }
 
 /// 媒介変数 t だけの等式 $|\vec r'(t)|=1$ が、どの t でも成り立つと示せるとき（示せない行は、今までの案内のまま）

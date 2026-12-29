@@ -263,14 +263,14 @@ pub(crate) fn scene(row: &Row) -> Result<Option<Scene>, String> {
     let kernel = if c.kernel == Kernel::Inverse { "1/r" } else { "−ln r" };
     out.note(format!("電荷 {} 個の {kernel} の和。単極 Q = {}、双極 ({}, {})", c.list.len(), even(c.total()), even(p[0]), even(p[1])));
     out.note(match c.leading(8) {
-        Some(k) => format!("遠くでいちばん大きい項は {}", title(k)),
-        None => "8 次までの項は、丸めの範囲で全部 0".into(),
+        Some(k) => format!("遠くで主要な項は {}", title(k)),
+        None => "8 次までの項は、丸めの範囲ですべて 0".into(),
     });
     out.note(format!("足すほど元の値に近づくのは、中心から r > {}（電荷のある半径の外）だけ。円の中は範囲の外", even(radius).trim()));
     let bound = c.rest(far, n).map_or("0".into(), even);
     out.note(match edge {
-        Some(v) => format!("r ≥ {} での差: 図の格子で見た最大 {}（格子で見た数）、全部の点での上限 {bound}（証明できる値）", even(far).trim(), even(v)),
-        None => format!("r ≥ {} での差: 図の中に点がありません、全部の点での上限 {bound}（証明できる値）", even(far).trim()),
+        Some(v) => format!("r ≥ {} での差: 図の格子で見た最大 {}（格子で見た数）、すべての点での上限 {bound}（証明できる値）", even(far).trim(), even(v)),
+        None => format!("r ≥ {} での差: 図の中に点がありません、すべての点での上限 {bound}（証明できる値）", even(far).trim()),
     });
     if radius > 0.0 {
         // 向きを 1 つに決めた 2 点で、次数ごとの差

@@ -4,7 +4,7 @@ use graph_core::{equation, hidden_style, plot, MeshResult};
 
 const R: f64 = 3.0;
 
-/// `dims` 次元で x, y, z を表示（断面の値は全部 0）。`style` を [`hidden_style`] で渡してから描く
+/// `dims` 次元で x, y, z を表示（断面の値はすべて 0）。`style` を [`hidden_style`] で渡してから描く
 fn run(src: &str, dims: u32, style: &[f64]) -> Result<MeshResult, ()> {
     run_stacked(src, dims, style, &vec![f64::NAN; 2 * dims as usize])
 }

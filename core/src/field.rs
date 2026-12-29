@@ -339,7 +339,7 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
             continue;
         }
         // 最大の大きさの矢印が、格子の間隔の 0.9 倍、最小でも 0.3 倍（小さい矢印も見えるように。大きさの違いは色でも分かる）。
-        // 長さをそろえるなら、全部 0.7 倍
+        // 長さをそろえるなら、すべて 0.7 倍
         let l = if style.unit { 0.7 * cell } else { cell * (0.3 + 0.6 * m / max) };
         let v = b.lift(vecs[k]);
         // 縦の倍率が 1 なら len(v) は m と同じ数

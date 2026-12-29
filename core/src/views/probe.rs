@@ -58,7 +58,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     s.point(Layer::new(Role::Open, &[at(4.0, 1.5, 0.0)]));
     s.point(Layer::new(Role::Warn, &[at(4.0, -2.0, 0.0)]));
 
-    // 三角形: かたまり 2 つ（たたくと札。番号は設定 piece に入る）
+    // 三角形: かたまり 2 つ（押すと札。番号は設定 piece に入る）
     let mut fill = Layer::new(Role::Result, &[at(-2.0, 0.0, 0.0), at(-1.0, 0.0, 0.0), at(-1.5, 1.0, 0.0), at(-2.0, -1.5, 0.0), at(-1.0, -1.5, 0.0), at(-1.5, -0.5, 0.0)])
         .colored(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], Palette::Class);
     fill.pieces = vec![0, 3];

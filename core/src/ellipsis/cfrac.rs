@@ -22,9 +22,9 @@ use crate::parser::{BinOp, Expr};
 /// `[1;]` の誤りの文
 pub const EMPTY: &str = "連分数の項を書いてください（[1; 2, 2, 2, …] のように、; の後に a₁, a₂, … を書きます）";
 /// 上線・… の後ろに項を書いたときの誤りの文
-pub const AFTER_TAIL: &str = "連分数の周期の上線と … は、いちばん後ろに書いてください（[1; 2, \\overline{3, 4}]・[1; 2, 2, …]）";
+pub const AFTER_TAIL: &str = "連分数の周期の上線と … は、最後に書いてください（[1; 2, \\overline{3, 4}]・[1; 2, 2, …]）";
 /// 項の中に … があるときの誤りの文
-pub const DOTS_FORM: &str = "連分数の … は「, …」の形で、いちばん後ろに書いてください（[1; 2, 2, 2, …]）";
+pub const DOTS_FORM: &str = "連分数の … は「, …」の形で、最後に書いてください（[1; 2, 2, 2, …]）";
 
 fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     Expr::Bin(op, Box::new(a), Box::new(b))

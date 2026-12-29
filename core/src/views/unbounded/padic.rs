@@ -53,7 +53,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if text == DEFINED {
         crate::expand::set_kind("付値の定義".into());
         let mut s = Scene::new("付値 v_p(x) の定義");
-        s.note("x を割り切る p のべき p^k の、いちばん大きい k。v_2(12) = 2 のように、ほかの行で使えます");
+        s.note("x を割り切る p のべき p^k の、最大の k。v_2(12) = 2 のように、ほかの行で使えます");
         s.note("v_p(0) = ∞、分数は v_p(a/b) = v_p(a) − v_p(b) と約束します");
         return Ok(Shaped::Scene(s));
     }
@@ -159,7 +159,7 @@ fn single(row: &Row, norm: bool, p: &str, x: &str, of: &dyn Fn(&str) -> Option<R
 fn told(s: &mut Scene, tree: &Tree, a: u64, b: u64) {
     let k = tree.shared(a, b);
     s.note(if a == b {
-        format!("2 点は、描いた {} 段の全部で同じ枝", tree.depth)
+        format!("2 点は、描いた {} 段すべてで同じ枝", tree.depth)
     } else {
         format!("2 点は {k} 段目まで同じ枝なので、差の {} 進の絶対値は {}", tree.p, powered(&Int::from(tree.p), Some(i64::from(k))))
     });

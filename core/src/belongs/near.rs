@@ -125,7 +125,7 @@ fn independent(edges: &[Edge]) -> bool {
     })
 }
 
-/// p の近く（と p 自身。全部 0）にある、符号の組み合わせの全部
+/// p の近く（と p 自身。すべて 0）にある、符号の組み合わせの全部
 pub(super) fn cells(edges: &[Edge], dims: usize) -> Result<Vec<Vec<i32>>, Unclear> {
     // 1 つの式だけなら、正の所・負の所・0 の所が近くにあると分かれば足りる
     if edges.len() > 1 && edges.iter().any(|e| e.grad.is_empty()) {
@@ -257,7 +257,7 @@ impl Judge<'_> {
             (t, None) => t?,
         };
         if thin(&tree) && matches!(tree, Topo::Op(TopoOp::Boundary | TopoOp::Interior | TopoOp::Exterior, _)) {
-            crate::expand::add_note(if at.len() == 2 { "平面の中で決めました（曲線は、平面の中では全部が境界）" } else { "空間の中で決めました（曲面は、空間の中では全部が境界）" });
+            crate::expand::add_note(if at.len() == 2 { "平面の中で決めました（曲線は、平面の中ではすべての点が境界）" } else { "空間の中で決めました（曲面は、空間の中ではすべての点が境界）" });
         }
         let cells = cells(&edges, at.len())?;
         Ok(Answer::of(inside(&tree, &vec![0; edges.len()], &cells)))

@@ -89,7 +89,7 @@ fn area(row: &Row, name: &str, k: Option<f64>, letter: &str, out: &mut Scene) {
     unfold::area(row, u, v, look, out);
 }
 
-/// 線型写像の絵: 格子と単位の正方形の行き先。▶ で、元の形から動く
+/// 線型写像の絵: 格子と単位正方形の像。▶ で、元の形から動く
 fn plane(row: &Row, name: &str, m: &[f64; 4], out: &mut Scene) {
     let name = crate::expand::screen_name(name);
     let at = |p: P| -> P3 { row.place(&[p[0], p[1], 0.0]) };
@@ -108,8 +108,8 @@ fn plane(row: &Row, name: &str, m: &[f64; 4], out: &mut Scene) {
     let ends = |t: f64| -> Vec<f64> { [[1.0, 0.0], [0.0, 1.0]].into_iter().flat_map(|p| [at([0.0, 0.0]), at(image(p, t))]).flatten().collect() };
     const FRAMES: usize = 40;
     let ts: Vec<f64> = (0..=FRAMES).map(|k| k as f64 / FRAMES as f64).collect();
-    let lines = out.line(Layer { role: Role::Aux, points: grid(1.0), ..Default::default() }.named("方眼の行き先"));
-    let fill = out.fill(Layer { role: Role::Main, points: square(1.0), ..Default::default() }.named("単位の正方形の行き先"));
+    let lines = out.line(Layer { role: Role::Aux, points: grid(1.0), ..Default::default() }.named("方眼の像"));
+    let fill = out.fill(Layer { role: Role::Main, points: square(1.0), ..Default::default() }.named("単位正方形の像"));
     let e = ends(1.0);
     for (k, tag) in ["e₁", "e₂"].iter().enumerate() {
         let p = |j: usize| [e[6 * k + 3 * j], e[6 * k + 3 * j + 1], e[6 * k + 3 * j + 2]];

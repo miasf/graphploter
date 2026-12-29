@@ -69,7 +69,7 @@ export function writtenOrder(item: Row): number | null {
   return /^\d+$/.test(t) ? Number(t) : null
 }
 
-/** k 次の混合項の、指数の組の全部（x の指数が大きい順） */
+/** k 次の混合項の、指数の組すべて（x の指数が大きい順） */
 export function monomials(k: number, count: number): string[] {
   if (count === 1) return [`${k}`]
   const out: string[] = []

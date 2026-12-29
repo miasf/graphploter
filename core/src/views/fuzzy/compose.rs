@@ -185,7 +185,7 @@ fn draw(row: &Row, s: &mut Scene, c: &Composition, titles: &[String; 2], shown: 
     let most = made.iter().map(|v| v.through.len()).max().unwrap_or(0);
     let (lane, path) = boxes(c, q, &made[q], most);
     s.line(Layer::new(Role::Aux, &lane).named("行 i と列 j"));
-    s.line(Layer::new(Role::Result, &path).named(if c.least { "いちばん小さい道" } else { "いちばん強い道" }));
+    s.line(Layer::new(Role::Result, &path).named(if c.least { "最小の経路" } else { "最大の経路" }));
     let all: Vec<usize> = if made.len() <= FRAMES { (0..made.len()).collect() } else { vec![q] };
     let texts: Vec<String> = all.iter().map(|&q| sentence(c, q, &made[q], &r, &t, &cells, shown)).collect();
     if all.len() > 1 {
@@ -201,7 +201,7 @@ fn draw(row: &Row, s: &mut Scene, c: &Composition, titles: &[String; 2], shown: 
         texts.into_iter().for_each(|t| s.note(t));
     }
     s.note(format!(
-        "{}のマス (i, j) は、{}の行 i と{}の列 j を k ごとに組み合わせた値の、いちばん{}もの。太い枠が、その値になる k。マスをたたくか ▶ で替えられます",
+        "{}のマス (i, j) は、{}の行 i と{}の列 j を k ごとに組み合わせた値の、最も{}もの。太い枠が、その値になる k。マスを押すか ▶ で替えられます",
         spaced(shown).trim_start(),
         spaced(&titles[0]),
         spaced(&titles[1]),
@@ -245,6 +245,6 @@ fn sentence(c: &Composition, q: usize, v: &Joined, r: &[f64], t: &[f64], cells: 
     let steps: Vec<String> = (0..k.min(8)).map(|a| format!("k = {} は {} と {} で {}", a + 1, number_text(r[i * k + a]), number_text(t[a * n + j]), number_text(cells[q * k + a]))).collect();
     let more = if k > 8 { "、…" } else { "" };
     let through: Vec<String> = v.through.iter().map(|a| (a + 1).to_string()).collect();
-    let end = if v.value.is_nan() { "値の無い k があるので、値なし".to_string() } else { format!("いちばん{}のは {}（k = {}）", if c.least { "小さい" } else { "大きい" }, number_text(v.value), through.join(", ")) };
+    let end = if v.value.is_nan() { "値の無い k があるので、値なし".to_string() } else { format!("最も{}のは {}（k = {}）", if c.least { "小さい" } else { "大きい" }, number_text(v.value), through.join(", ")) };
     format!("{}の ({}, {}): {}{more}。{end}", spaced(shown).trim_start(), i + 1, j + 1, steps.join("、"))
 }

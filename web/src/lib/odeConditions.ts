@@ -332,7 +332,7 @@ export interface GivenConditions {
 
 /**
  * 条件だけの行を、常微分方程式の行に割り当てる（文書 33 の TI7）。同じ行に並べて書いたのと同じ意味にする。
- * 条件の文字を全部未知関数に持つ、いちばん近い上の方程式に付ける（上に無ければ、いちばん近い下）。
+ * 条件の文字を全部未知関数に持つ、最も近い上の方程式に付ける（上に無ければ、最も近い下）。
  * 方程式の行が自分で同じ成分の条件を持っていれば、そちらを使い、別の行の条件は付けない。
  * 解が 1 つに決まる数（成分の数）だけそろったら、それより下の $y(2)=2$ は条件でなく、解の値の主張（[`solutionUses`]）。`states` は計算エンジンが返した状態の名前。
  * 別々の行に書いた連立（odeSystems.ts）は、残りの式の行も条件と同じように、いちばん上の式の行に付ける
@@ -368,7 +368,7 @@ export function givenConditions(given: OdeRow[], taken?: ReadonlySet<string>): M
 
 /**
  * 解の値 $y(2)$・$x'(0)$ を使う行に、その解を決める方程式の行（条件を付けた LaTeX）を割り当てる。行の id → LaTeX。
- * 条件がそろって解が 1 つに決まる方程式だけ。いちばん近い上、無ければいちばん近い下
+ * 条件がそろって解が 1 つに決まる方程式だけ。最も近い上、無ければ最も近い下
  */
 export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>, taken?: ReadonlySet<string>): Map<number, string> {
   const out = new Map<number, string>()

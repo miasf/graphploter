@@ -62,7 +62,7 @@ pub struct EigenDir {
 /// 行列の種類（説明に出す名前。[`kind_text`]）
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
-    /// 全部 0
+    /// すべて 0
     Zero,
     /// 単位行列
     Identity,
@@ -252,7 +252,7 @@ pub fn turns_of(factors: &[Matrix]) -> Vec<Option<Turn>> {
     factors.iter().map(|m| if m.rows == m.cols { turn_of(m, &analyze(m)) } else { None }).collect()
 }
 
-/// 画面へ渡す回転として動かす道の数: 段ごとに 15 個 [有無, 自動, 角, 軸 3 個, S の 9 個]（無い段は全部 0）
+/// 画面へ渡す回転として動かす道の数: 段ごとに 15 個 [有無, 自動, 角, 軸 3 個, S の 9 個]（無い段はすべて 0）
 pub fn flat_turns(map: &LinearMap) -> Vec<f64> {
     let mut out = Vec::with_capacity(15 * map.turns.len());
     for t in &map.turns {
@@ -320,7 +320,7 @@ pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, S
 /// （構文木では `(A B) C` と `A B C` が同じ形になるので、元の文字から数える。`equation.rs` の `linear_line`。0 なら無し）
 pub fn from_expr_grouped(e: &Expr, params: &Params, staged: bool, lead: usize) -> Result<LinearMap, String> {
     let label = matrix_label(e);
-    let whole = crate::expand::matrix_value(e, params).map_err(|err| if err.contains("逆行列はありません") { format!("{err}（潰れた向きは戻せません）") } else { err })?;
+    let whole = crate::expand::matrix_value(e, params).map_err(|err| if err.contains("逆行列はありません") { format!("{err}（核の向きの情報は復元できません）") } else { err })?;
     let Some((rows, cols, items)) = whole else {
         return Err(format!("線形写像の図には行列を書いてください（{label} は行列ではありません）"));
     };
@@ -761,7 +761,7 @@ pub fn kind_text(a: &Analysis) -> String {
     let n = a.matrix.rows;
     let m = &a.matrix;
     match &a.kind {
-        Kind::Zero => "零写像（全部が原点へ）".into(),
+        Kind::Zero => "零写像（すべての点が原点に写る）".into(),
         Kind::Identity => "恒等写像（動かない）".into(),
         Kind::Scale(k) => {
             let times = if (k.abs() - 1.0).abs() <= 1e-9 { String::new() } else { format!("と {} 倍", sig6(k.abs())) };
@@ -829,7 +829,7 @@ pub fn kind_text(a: &Analysis) -> String {
         }
         // 正方でない行列（LX6・2.5）: 3×2 は平面を空間の中へ、2×3 は空間を平面へ
         Kind::General if m.rows == 3 && m.cols == 2 => "平面を空間の中へ写す（床の図が空間の中の平面へ動く）".into(),
-        Kind::General if m.rows == 2 && m.cols == 3 => "空間を平面へ写す（床へ影を落とすように）".into(),
+        Kind::General if m.rows == 2 && m.cols == 3 => "空間を平面へ写す（床への射影のように）".into(),
         Kind::General => String::new(),
     }
 }
@@ -861,7 +861,7 @@ fn rank_text(label: &str, a: &Analysis) -> String {
     }
     let space = if m.cols == 2 { "平面" } else { "空間" };
     if a.rank == 0 {
-        return format!("{rank}: 全部が原点に潰れる{}", tail(""));
+        return format!("{rank}: すべての点が原点に写る{}", tail(""));
     }
     let red = m.reduce_judged().0;
     let span = |vs: Vec<Vec<f64>>| format!("span{{{}}}", vs.iter().map(|v| vector_text(&nice_vector(v))).collect::<Vec<_>>().join(", "));
@@ -1698,7 +1698,7 @@ pub fn singular_text(a: &Analysis) -> String {
     format!("特異値 {list}（{what}）")
 }
 
-/// 部品を画面へ渡す形にする: 部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数] と、全部の点（3 つずつ）
+/// 部品を画面へ渡す形にする: 部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数] と、すべての点（3 つずつ）
 pub fn pack_parts(parts: &[Part]) -> (Vec<u32>, Vec<f32>) {
     let mut index = Vec::with_capacity(parts.len() * 5);
     let mut points = Vec::new();

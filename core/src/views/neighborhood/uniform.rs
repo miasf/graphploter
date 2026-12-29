@@ -243,9 +243,9 @@ pub(in crate::views) fn continuity(row: &Row, s: &mut Scene, var: &str, body: &E
             series.push(Series { name: format!("x によらない {delta}"), ys: vec![least; xs.len()] });
             if exact {
                 let sure = if sure { format!("{} まで、区間演算で確かめました", number_text(least * 0.999)) } else { how(false).into() };
-                s.note(format!("{where_} では、{head} のとき、使える最大の {delta} = {}（{sure}）。いちばん狭いのは x = {} のまわり", number_text(least), number_text(worst)));
+                s.note(format!("{where_} では、{head} のとき、使える最大の {delta} = {}（{sure}）。最も狭いのは x = {} のまわり", number_text(least), number_text(worst)));
             } else {
-                s.note(format!("{where_} では、x によらない {delta} = {} が使えます（{}）。いちばん狭いのは x = {} のまわり", number_text(least * 0.999), how(sure), number_text(worst)));
+                s.note(format!("{where_} では、x によらない {delta} = {} が使えます（{}）。最も狭いのは x = {} のまわり", number_text(least * 0.999), how(sure), number_text(worst)));
             }
         }
     }
@@ -344,7 +344,7 @@ fn written(row: &Row) -> (f64, f64) {
 
 /// ▶ の番号
 const PLAYED: [u32; 16] = [1, 2, 3, 4, 5, 6, 8, 10, 14, 20, 30, 50, 100, 200, 500, 1000];
-/// 1 つずつ見る番号の数と、飛び飛びに見るいちばん遠い番号（これより先でも外れるなら、N は ∞ とみる）
+/// 1 つずつ見る番号の数と、飛び飛びに見る最も遠い番号（これより先でも外れるなら、N は ∞ とみる）
 const DENSE: u32 = 1 << 10;
 const FAR: f64 = 1e12;
 
@@ -503,7 +503,7 @@ fn picture(row: &Row, s: &mut Scene, dom: &Domain, line: &Range, limit: &Range, 
         }
     }
     s.fill(Layer::new(Role::Aux, &quads).tone(super::BAND).named("|y − f(x)| < ε"));
-    s.line(Layer::new(Role::Aux, &trace(row, limit, lo, hi)).tone(super::BAND).named("行き先 f"));
+    s.line(Layer::new(Role::Aux, &trace(row, limit, lo, hi)).tone(super::BAND).named("極限 f"));
     // ▶: 番号ごとの曲線（点の数は同じ）。帯から外れる所は、別の色の線
     let (mut all, mut wrong) = (Vec::new(), Vec::new());
     let mut texts = Vec::new();
@@ -517,7 +517,7 @@ fn picture(row: &Row, s: &mut Scene, dom: &Domain, line: &Range, limit: &Range, 
             wrong.extend(if bad(k) { p } else { BREAK });
         }
         let state = match common {
-            Some(c) if f64::from(m) >= c => "全部、帯の中（ここから先はずっと）",
+            Some(c) if f64::from(m) >= c => "すべて帯の中（ここから先はずっと）",
             _ if (0..xs.len()).any(bad) => "帯から外れる x がある",
             _ => "見える所では帯の中",
         };

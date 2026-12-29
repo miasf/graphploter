@@ -1,7 +1,7 @@
-//! テイラー級数（無限に足したもの）が収束する範囲: 中心から、複素数まで広げていちばん近い特異点まで。
+//! テイラー級数（無限に足したもの）が収束する範囲: 中心から、複素数まで広げて最も近い特異点まで。
 //!
 //! 式の形から「0 になると解析的でなくなる式」（壁）を集める（[`walls`]）: 割る式・$\ln$・根号・分数の冪の中、$\tan u$ の $u-\frac\pi2-k\pi$ など。
-//! 壁が無ければ、どこでも収束する。壁が多項式なら、向き $v$ ごとに $g(a+tv)=0$ の複素数の根のうち、いちばん近いものまで。
+//! 壁が無ければ、どこでも収束する。壁が多項式なら、向き $v$ ごとに $g(a+tv)=0$ の複素数の根のうち、最も近いものまで。
 //!
 //! 2 文字からは、足し方で範囲が違う:
 //!
@@ -230,7 +230,7 @@ impl Reach {
         let step = std::f64::consts::TAU / TURNS as f64;
         let at = |a: f64| self.along(&[C::new(v[0], 0.0), C::from_polar(v[1], a)]);
         let (best, a) = (0..TURNS).map(|k| (at(step * k as f64), step * k as f64)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::INFINITY, 0.0));
-        // いちばん近い角のそばを詰める
+        // 最も近い角のそばを詰める
         let (mut lo, mut hi) = (a - step, a + step);
         let mut least = best;
         for _ in 0..30 {
@@ -362,7 +362,7 @@ fn inverse(phi: &Term, x: &str, w: Term) -> Option<Term> {
     }
 }
 
-/// $u=\varphi(x)-\varphi(a)$ の冪の級数の収束半径（$g=f\circ\varphi^{-1}$ のいちばん近い特異点まで）
+/// $u=\varphi(x)-\varphi(a)$ の冪の級数の収束半径（$g=f\circ\varphi^{-1}$ の最も近い特異点まで）
 pub(crate) fn radius_in(f: &Term, phi: &Term, x: &str, a: &Term) -> Option<f64> {
     const W: &str = "#w";
     let start = exact_at(phi, x, a)?;

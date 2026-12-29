@@ -142,7 +142,7 @@ pub(crate) fn letters(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
     }
     // ∀A ν(A)=∫_A f dμ
     if let Some(t) = everywhere(&s, sheet) {
-        notes.push("どの集合でも等しいことを、密度の等式（測って 0 の所を除く）と読みました".into());
+        notes.push("どの集合でも等しいことを、密度の等式（測度 0 の集合を除く）と読みました".into());
         return Ok(Some(t));
     }
     let (mut out, mut from, mut k) = (String::new(), 0, 0);
@@ -407,7 +407,7 @@ pub(crate) fn ratios(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
         Some(out)
     });
     if done.is_some() {
-        notes.push("密度は、長さ（面積）に対する密度の式の比として計算しました（測って 0 の所を除いて決まります）".into());
+        notes.push("密度は、長さ（面積）に対する密度の式の比として計算しました（測度 0 の集合を除いて一意に定まります）".into());
         depend(line, done.as_deref().unwrap_or_default(), sheet);
     }
     Ok(done)

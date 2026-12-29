@@ -37,7 +37,7 @@ fn seg_dist(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (p[i] - a[i] - t * d[i]).powi(2)).sum::<f64>().sqrt()
 }
 
-/// 折れ線（NaN で切る）の点の列から、いちばん近い線分までの距離
+/// 折れ線（NaN で切る）の点の列から、最も近い線分までの距離
 fn polyline_dist(p: [f64; 3], line: &[[f64; 3]]) -> f64 {
     line.windows(2).filter(|w| w[0][0].is_finite() && w[1][0].is_finite()).map(|w| seg_dist(p, w[0], w[1])).fold(f64::INFINITY, f64::min)
 }

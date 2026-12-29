@@ -220,7 +220,7 @@ fn diagonal(mut h: Vec<Vec<Cx>>) -> Option<(Vec<Cx>, Vec<Vec<Cx>>)> {
                 h.iter_mut().chain(p.iter_mut()).for_each(|r| r.swap(i, s));
             }
         } else if let Some((i, j)) = (s..n).flat_map(|i| (i + 1..n).map(move |j| (i, j))).find(|&(i, j)| !h[i][j].is_zero()) {
-            // 対角が全部 0 なら、2 つの向きの和の上の値は 2h_ij
+            // 対角がすべて 0 なら、2 つの向きの和の上の値は 2h_ij
             mix(&mut h, &mut p, i, j, &Cx::one());
             continue;
         } else {

@@ -258,7 +258,7 @@ pub(crate) fn integrable(x: &mut Expander, f: &Expr, var: &str, a: &Expr, b: &Ex
     let parts = parts(x, &f, var, p, q)?;
     let shapes: Vec<&Shape> = parts.iter().map(|p| &p.shape).collect();
     if let Some(&(u, v)) = shapes.iter().flat_map(|s| &s.holes).next() {
-        return Err(format!("{} で値の無い関数です（上積分・下積分は、区間の全部で値のある関数で決めます）", span(u, v)));
+        return Err(format!("{} で値の無い関数です（上積分・下積分は、区間全体で値のある関数で定義します）", span(u, v)));
     }
     let bodies = bodies(x, &f, &parts, var, p, q);
     let int = |e: &Expr| int(var, a.clone(), b.clone(), e.clone());

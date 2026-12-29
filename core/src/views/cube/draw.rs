@@ -3,7 +3,7 @@
 //! - 置き場所は `fieldnum::cube::place`（n ≤ 3 は本当の座標、n = 4 は大小 2 つの立方体、n ≥ 5 は 1 の個数の段）。
 //!   3D 表示の 2 変数の関数だけは、値を高さにした 4 点と、床の正方形
 //! - 色だけで分けない: 値 1 は ●、0 は ○。光る辺は太さも違う
-//! - 頂点・辺・面は、たたくと値の札が出る（層の `pieces`・`tags`）。頂点の番号は、いちばん下の薄い点の層が受ける
+//! - 頂点・辺・面は、押すと値の札が出る（層の `pieces`・`tags`）。頂点の番号は、いちばん下の薄い点の層が受ける
 
 use fieldnum::cube::{anf, bit, changes, edges, expansion, members, monomials, place, sensitivity, subsets};
 

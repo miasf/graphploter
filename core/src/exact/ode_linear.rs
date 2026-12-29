@@ -1710,7 +1710,7 @@ fn system_residuals(sys: &System, comps: &[Term], t: &str) -> Result<Vec<Term>, 
 
 // ---------------------------------------------------------------- 解く
 
-/// 解の全部（成分ごと）
+/// 解の全体（成分ごと）
 struct Answer {
     /// 見せる成分（状態の番号, 名前）
     shown: Vec<(usize, String)>,
@@ -1851,7 +1851,7 @@ fn fit(x: &str, basis: &[Term], yp: &Term, conds: &[Cond]) -> Result<Result<(Vec
         match ball::is_zero(&sub(lhs, rhs[i].clone()), &mut Vec::new()) {
             Some(true) => {}
             Some(false) => {
-                return Ok(Err("条件の点で定義される解では、境界の条件を全部は満たせません".into()));
+                return Ok(Err("条件の点で定義される解では、境界の条件をすべては満たせません".into()));
             }
             None => {
                 return Ok(Err("境界の条件で定数が 1 つに決まりません".into()));

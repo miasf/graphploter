@@ -216,7 +216,7 @@ fn value(x: &mut Expander, q: &Asked) -> Result<Mass, String> {
         _ => {}
     }
     if q.bare {
-        notes.push(format!("{n} は足し算の成り立たない集合関数なので、∫ f d{n} をショケ積分として読みました"));
+        notes.push(format!("{n} は加法性を満たさない集合関数なので、∫ f d{n} をショケ積分として読みました"));
     }
     let layers = layers(x, q)?;
     let mut out = match q.way {

@@ -72,7 +72,7 @@ pub(super) fn spectrum(row: &Row, t: &Table, name: &str) -> Result<Scene, String
     let largest = spec::largest_first(&sheet.c);
     s.note(format!("棒は、変数の組 S ごとの係数 $2^{{-{n}}}\\sum_x(-1)^{{{name}(x)+S\\cdot x}}$。組に入れた変数の 1 の個数の偶奇と、{name} がどれだけ合うか（1 ならいつも合う、−1 ならいつも逆、0 なら半々）"));
     if let Some(first) = largest.first() {
-        s.note(format!("いちばん大きい係数: {}。{}", sheet.named(*first), degree_note(&spec::weights(&sheet.c), size)));
+        s.note(format!("絶対値が最大の係数: {}。{}", sheet.named(*first), degree_note(&spec::weights(&sheet.c), size)));
     }
     if n <= 8 {
         let inf: Vec<String> = sheet.vars.iter().zip(spec::influences(&sheet.c)).map(|(v, i)| format!("{v} {}", share(i, size))).collect();
@@ -82,7 +82,7 @@ pub(super) fn spectrum(row: &Row, t: &Table, name: &str) -> Result<Scene, String
     let sums = row.settings.on("wsum", true) && size <= BARS;
     let strip = sums.then(|| sheet.strip(&mut s));
     if sheet.order.len() > BARS {
-        s.note(format!("係数が多いので、隣どうしの棒をまとめて、いちばん大きい正と負だけを描いています（{} 個ずつ）", size / BARS));
+        s.note(format!("係数が多いので、隣どうしの棒をまとめて、最大の正の値と最小の負の値だけを描いています（{} 個ずつ）", size / BARS));
     }
     if shown {
         sheet.frames(&mut s, &largest, strip);
@@ -92,7 +92,7 @@ pub(super) fn spectrum(row: &Row, t: &Table, name: &str) -> Result<Scene, String
     match picked {
         Some(k) if n <= CUBE_VARS => right = sheet.pattern(&mut s, sheet.order[k]),
         Some(_) => s.note(format!("模様を重ねる立方体は、{CUBE_VARS} 変数までです")),
-        None if n <= CUBE_VARS => s.note("棒をたたくと、その組の模様を立方体に重ねます"),
+        None if n <= CUBE_VARS => s.note("棒を押すと、その組の模様を立方体に重ねます"),
         None => {}
     }
     zoom(row, &mut s, right, if sums { SUMS - 1.3 } else { -1.3 });
@@ -188,7 +188,7 @@ impl Sheet<'_> {
         (LEFT + step * (x as f64 + 0.5), 0.4 * step)
     }
 
-    /// 足した分の棒の頂点（全部の点）
+    /// 足した分の棒の頂点（すべての点）
     fn heights(&self, sums: &[f64]) -> Vec<P3> {
         sums.iter()
             .enumerate()
@@ -250,7 +250,7 @@ impl Sheet<'_> {
                 heights.extend(self.heights(&sums).into_iter().flatten());
             }
             let last = if k > before && jump == 1 { format!("{} まで足した分。", self.named(largest[k - 1])) } else { String::new() };
-            texts.push(format!("{last}{k} 個: 二乗和 {}、いちばん大きいずれ {}", share(energy, size * size), share(off, size)));
+            texts.push(format!("{last}{k} 個: 二乗和 {}、最大のずれ {}", share(energy, size * size), share(off, size)));
             kept.push(energy);
             far.push(off);
             before = k;
@@ -263,7 +263,7 @@ impl Sheet<'_> {
         s.graphs.push(MiniSeries {
             title: "大きい順に足した係数の数と、二乗和".into(),
             xs: times.clone(),
-            series: vec![Series { name: "二乗和".into(), ys: kept }, Series { name: "いちばん大きいずれ".into(), ys: far }],
+            series: vec![Series { name: "二乗和".into(), ys: kept }, Series { name: "最大のずれ".into(), ys: far }],
             log: [false, false],
             follow: Follow::Frames,
         });

@@ -951,10 +951,10 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
                 let place = if r.word { format!("{} の ", r.loops[r.order[k].0].label) } else { String::new() };
                 let steady = w.samples.iter().all(|x| (closest(&x.z).0 - dist).abs() <= 1e-9 * dist);
                 let at = if steady { "いつも同じ".to_string() } else { format!("{place}{} {} の {} 番と {} 番", r.name, told(t), i + 1, j + 1) };
-                s.note(format!("いちばん近づいた 2 本の距離は {}（{at}）", told((dist * 1e12).round() / 1e12)));
+                s.note(format!("2 本の間の最小の距離は {}（{at}）", told((dist * 1e12).round() / 1e12)));
             }
-            _ if w.stops.iter().any(|x| matches!(x.kind, Kind::Merge(_))) => s.note("いちばん近づいた 2 本の距離は 0（重なる）"),
-            _ => s.note("いちばん近づいた 2 本の距離は、この道では決まりません"),
+            _ if w.stops.iter().any(|x| matches!(x.kind, Kind::Merge(_))) => s.note("2 本の間の最小の距離は 0（重なる）"),
+            _ => s.note("2 本の間の最小の距離は、この道では決まりません"),
         }
         // 3 行目: 続けた値の式・逆向き・道ごとの置換
         if r.word {

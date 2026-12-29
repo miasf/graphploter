@@ -59,7 +59,7 @@ impl Asked {
         match self.stage {
             Stage::Whole => "元の式".into(),
             Stage::Term => format!("{} 番目の項 {term} だけ", self.n),
-            Stage::Sum => format!("{} 項を足した所まで{}", self.n, if last { "（項の全部）" } else { "" }),
+            Stage::Sum => format!("{} 項を足した所まで{}", self.n, if last { "（すべての項）" } else { "" }),
             Stage::Rest => format!("元の式 − {} 項の和", self.n),
         }
     }
@@ -155,7 +155,7 @@ fn curves(row: &Row, s: &mut Scene, asked: &Asked, xs: &[f64], whole: &[f64], te
     if rest.iter().any(|v| v.is_finite()) {
         let scale = whole.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
         let gap = if gap <= 1e-11 * scale { 0.0 } else { gap };
-        s.note(format!("図の {} 点で見た、元の式と {} 項の和の差の最大は {}（点で見た値で、範囲の全部での上限ではありません）", rest.iter().filter(|v| v.is_finite()).count(), asked.n, short(gap)));
+        s.note(format!("図の {} 点で見た、元の式と {} 項の和の差の最大は {}（点で見た値で、範囲全体での上限ではありません）", rest.iter().filter(|v| v.is_finite()).count(), asked.n, short(gap)));
     }
 }
 
@@ -313,7 +313,7 @@ impl Family {
                 Dist::Poisson { rate } => return family("シャリエの多項式（先頭の係数 1）", "p", 0.0, 1.0, ones(charlier(rate, n))),
                 _ if !mean.is_finite() => return Err("この分布には平均もないので、直交多項式がありません".into()),
                 Dist::StudentT { .. } | Dist::FRatio { .. } | Dist::Cauchy { .. } => return Err("この分布は裾が重く、高い次数のモーメントが有限でないので、直交多項式の並びが途中で終わります。この展開は使えません".into()),
-                Dist::LogNormal { .. } => return Err("対数正規分布は、モーメントが全部有限でも、多項式の和で近づけない量があるので、この展開は使えません（X = e^Z と書いて、正規分布の Z の量にしてください）".into()),
+                Dist::LogNormal { .. } => return Err("対数正規分布は、モーメントがすべて有限でも、多項式の和で近づけない量があるので、この展開は使えません（X = e^Z と書いて、正規分布の Z の量にしてください）".into()),
                 _ => {}
             }
         }
@@ -445,7 +445,7 @@ fn compared(name: &str, sum: f64, true_: &Reached) -> String {
 }
 
 fn orthogonal(row: &Row, (e, _): &(Expr, Expr)) -> Result<Scene, String> {
-    let nodes = super::expect::nodes(e).ok_or("直交多項式の展開は、宣言した乱数 1 つの量 g(X) で使えます（道すじ・同時密度の成分では使えません）")?;
+    let nodes = super::expect::nodes(e).ok_or("直交多項式の展開は、宣言した乱数 1 つの量 g(X) で使えます（確率過程や同時密度の成分では使えません）")?;
     let [node] = nodes.as_slice() else {
         return Err(format!("直交多項式の展開は、乱数 1 つの量 g(X) で使えます（この量は、もとの乱数 {} 個から決まります。独立な乱数の量なら「主効果と交互作用」が使えます）", nodes.len()));
     };

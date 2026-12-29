@@ -78,7 +78,7 @@ fn primality_is_decided() {
     };
     // a + b が素数の組: 和 2, 3, 5, 7, 11 の組は 1 + 2 + 4 + 6 + 2 = 15
     let k = label("⦃(a,b)∣((a,b)∈A×A)∧( isprime(a+b)=1)⦄");
-    assert!(k.contains("有限集合の点 15 個（全部の点 36 個を調べた）") && !k.contains("境目"), "{k}");
+    assert!(k.contains("有限集合の点 15 個（すべての点 36 個を調べた）") && !k.contains("境目"), "{k}");
     let k = label("⦃(a,b)∣((a,b)∈A×A)∧( isprime(a^(2)+b^(2))=1)⦄");
     assert!(!k.contains("境目"), "{k}");
     let k = label("⦃(a,b)∣((a,b)∈A×A)∧( gcd(a,b)=1)⦄");

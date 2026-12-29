@@ -457,7 +457,7 @@ fn expansion(row: &Row, f: &Rc<Found>, s: &mut Scene) -> Result<(), String> {
     s.note(format!("K = Σσᵣuᵣvᵣ（特異値の展開。数値で近似）: σ{} = {}、σ{}² の並びの残り √Σσ² = {}", sub(r), numeric::number(e.d.s.get(r - 1).copied().unwrap_or(0.0)), sub(r), numeric::number(left)));
     s.note(format!("41×41 の格子の点で見た、K と {r} 項までの和の差の最大 {}（格子の点だけの値。間の点の上限ではありません）", numeric::number(gap)));
     s.note(match f.parts {
-        Some(_) => format!("この核は a(x)b(y) の有限個の和なので、項は {} 個で終わり、全部足すと K と等しくなります（無限に足す収束の話ではありません）", e.count),
+        Some(_) => format!("この核は a(x)b(y) の有限個の和なので、項は {} 個で終わり、すべて足すと K と等しくなります（無限級数の収束とは別です）", e.count),
         None => "項は無限に続きます。ここで足すのは有限個で、K の近似です。項を増やすと差の 2 乗の積分は 0 に近づきますが、どの点でも近づくかは別のことです".into(),
     });
     let shown = e.count.min(16);
@@ -565,7 +565,7 @@ fn open_ended(row: &Row, f: &Found, answer: &Answer, s: &mut Scene) -> Result<()
                     if n.1 == "1" { format!("+{c}") } else { format!("+{c}\\left({}\\right)", n.1) }
                 })
                 .collect();
-            s.note(format!("解の全部: ${}\\left({}\\right)={latex}{plus}$（C は何でもよい）", super::recursion::latex(&f.eq.unknown), super::recursion::latex(&f.eq.var)));
+            s.note(format!("解の全体: ${}\\left({}\\right)={latex}{plus}$（C は何でもよい）", super::recursion::latex(&f.eq.unknown), super::recursion::latex(&f.eq.var)));
             s.note("λ が固有値の逆数で、右辺がたまたま合うので、解は無数にあります".to_string());
         }
         Answer::Nothing { why } => {

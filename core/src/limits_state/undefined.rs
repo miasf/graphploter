@@ -154,7 +154,7 @@ impl Called {
                 let v = self.exact(v, params).filter(Term::is_number).map_or_else(|| number_text(v), |t| super::number(&t));
                 if self.at.is_none() { format!("。拡張した複素平面 ℂ̂ では {f}(∞) = {v}（{z} → ∞ の極限）") } else { format!("。{z} → {a} の極限は {v}（この点だけ値を決め直せば、続いた関数になる）") }
             }
-            Extended::None => format!("。拡張した複素平面 ℂ̂ でも、{z} → {a} の近づき方で行き先が違うので、値は決まりません"),
+            Extended::None => format!("。拡張した複素平面 ℂ̂ でも、{z} → {a} の近づき方で極限が違うので、値は決まりません"),
         };
         let Some(at) = self.at else {
             return Some(format!("∞ は数ではないので、{f}(∞) は {z} に数を入れた値ではありません{}", if self.complex { extended() } else { String::new() }));

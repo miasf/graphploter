@@ -1,7 +1,7 @@
 //! 格子の辺のビット（文書 32 の BA11）: 頂点 $(i,j)$、右と上の隣への辺の値 $e(p,q)$、四角の値（4 辺の ⊕）。
 //!
 //! - 辺は値 1 が太い線、0 が細い線。四角は値 1 を塗る。頂点は、辺の値が頂点の値の ⊕ で書けるとき ● = 1・○ = 0
-//! - たたくと反転: 頂点は、集まる辺を全部（四角は変わらない）。辺は 1 本だけ（両側の四角が変わる）
+//! - 押すと反転: 頂点は、集まる辺を全部（四角は変わらない）。辺は 1 本だけ（両側の四角が変わる）
 //! - ▶ は、長方形の周りを 1 周して ⊕ を足していく（囲んだ四角の値の ⊕ と同じになる）。長方形の角はつかんで動かせる
 
 use fieldnum::edge_bits::{from_vertices, potential, Grid};
@@ -85,9 +85,9 @@ pub(super) fn row(row: &Row, d: &crate::generic::Info) -> Result<Shaped, String>
         format!("塗った四角（4 辺の ⊕ が 1）は {} 個のうち {} 個。奇数個を囲む道では ⊕ は 1", squares.len(), pad(ones))
     });
     s.note(match (&values, named) {
-        (Some(_), true) => format!("太い辺と ● が 1、細い辺と ○ が 0。たたくと反転（反転中 {} か所）", pad(turned_now)),
-        (Some(_), false) => format!("頂点の値 ●・○（左下は 0）の ⊕ で書ける。たたくと反転（反転中 {} か所）", pad(turned_now)),
-        (None, _) => format!("頂点の値（●・○）の ⊕ では書けない。たたくと反転（反転中 {} か所）", pad(turned_now)),
+        (Some(_), true) => format!("太い辺と ● が 1、細い辺と ○ が 0。押すと反転（反転中 {} か所）", pad(turned_now)),
+        (Some(_), false) => format!("頂点の値 ●・○（左下は 0）の ⊕ で書ける。押すと反転（反転中 {} か所）", pad(turned_now)),
+        (None, _) => format!("頂点の値（●・○）の ⊕ では書けない。押すと反転（反転中 {} か所）", pad(turned_now)),
     });
     if turned > 0 {
         s.note(format!("{name}(p, q) と {name}(q, p) が違う辺が {turned} 本あります。図は、左か下の頂点を p とした値"));
@@ -154,7 +154,7 @@ impl Picture<'_> {
         if tagged {
             base.pieces = (0..all.len() as u32).collect();
             // 札はたたいた後も残るので、反転する前の値は書かない
-            base.tags = (0..all.len()).map(|v| format!("頂点 {} を反転（集まる辺の全部）", self.pair(v))).collect();
+            base.tags = (0..all.len()).map(|v| format!("頂点 {} を反転（集まるすべての辺）", self.pair(v))).collect();
             base.pick = "ebflipv~".into();
         }
         s.point(base);

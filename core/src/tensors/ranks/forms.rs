@@ -101,7 +101,7 @@ pub(super) fn equal(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> 
     let differ = keys.into_iter().find(|k| p.get(*k) != q.get(*k));
     let head = if differ.is_none() == (*sign == '=') { "成り立つ（真）" } else { "成り立たない（偽）" };
     let mut s = Scene::new(match differ {
-        None => format!("{head}。x・y・z の多項式として、係数が全部同じ"),
+        None => format!("{head}。x・y・z の多項式として、係数がすべて同じ"),
         Some(k) => format!("{head}。x・y・z の多項式として、{} の係数が、左 {}・右 {}", word(k), shown(p.get(k)), shown(q.get(k))),
     });
     s.note("x₁ = x、x₂ = y、x₃ = z と書いた斉次多項式。テンソルの成分は、番号を入れ替えた組の分だけ足される");

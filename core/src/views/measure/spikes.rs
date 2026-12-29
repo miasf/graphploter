@@ -32,7 +32,7 @@ fn roots(x: &Expander, g: &Expr, a: f64, b: f64) -> Result<Vec<Root>, String> {
         return Err("δ の中身が、範囲の中の区間でずっと 0 なので、値が決まりません".into());
     }
     if cut.gaps.contains(&Sign::Unknown) || s.sampled.get() {
-        return Err("δ の中身が 0 になる点の全部を見つけられないので（終わりなく続くか、式の形から言えない）、計算できません".into());
+        return Err("δ の中身が 0 になる点のすべてを見つけられないので（終わりなく続くか、式の形から言えない）、計算できません".into());
     }
     let mut out = Vec::new();
     for (k, v) in cut.xs.iter().enumerate() {

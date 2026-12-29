@@ -105,14 +105,14 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
             }
         }
         Set::Chosen(c) => {
-            s.note(format!("要素は、{} の部分集合 {} のうち、次の全部をみたすもの: {}。無限個あるので図にはできません（L ∈ この集まり、の真偽は調べられます）", c.base.text(), c.var, c.conds.iter().map(|c| super::chosen::shown(&c.0)).collect::<Vec<_>>().join("、 ")));
+            s.note(format!("要素は、{} の部分集合 {} のうち、次の条件をすべてみたすもの: {}。無限個あるので図にはできません（L ∈ この集まり、の真偽は調べられます）", c.base.text(), c.var, c.conds.iter().map(|c| super::chosen::shown(&c.0)).collect::<Vec<_>>().join("、 ")));
         }
         // 演算の答えが、数の集合になった
         Set::Region(_) => {}
         Set::Numerals(without) => {
             let place = Place::new(row, &mut s);
             family(&place, &mut s, &super::numerals::first(6, without));
-            s.note("描いたのは、はじめの 6 つまで。上の段ほど大きい数で、下の段の全部を要素に持ちます");
+            s.note("描いたのは、はじめの 6 つまで。上の段ほど大きい数で、下の段をすべて要素に持ちます");
         }
     }
     Ok(s)
@@ -305,7 +305,7 @@ fn level_share(n: usize, k: usize) -> f64 {
     (-d * d / 2.0).exp()
 }
 
-/// 線と点の層（点をたたくと、要素の名前）
+/// 線と点の層（点を押すと、要素の名前）
 fn nodes(s: &mut Scene, edges: Vec<P3>, at: Vec<P3>, tags: Vec<String>, hidden: bool) {
     if !edges.is_empty() {
         s.line(Layer::new(Role::Aux, &edges));
@@ -314,7 +314,7 @@ fn nodes(s: &mut Scene, edges: Vec<P3>, at: Vec<P3>, tags: Vec<String>, hidden: 
         s.point(Layer { pieces: (0..at.len() as u32).collect(), tags, ..Layer::new(Role::Main, &at) });
     }
     if hidden {
-        s.note("札の重なる所は、名前を省いています（点をたたくか、拡大すると出ます）");
+        s.note("ラベルが重なる所は、名前を省いています（点を押すか、拡大すると表示します）");
     }
 }
 

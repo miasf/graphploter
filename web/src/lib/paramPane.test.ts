@@ -28,7 +28,7 @@ for (const k of [
   'LIC（筋の長さ 20）とベクトル場 · 原点: 鞍点（τ = 0、Δ = −1、固有値 1, −1）',
   'LIC（筋の長さ 20）とベクトル場 · 60 本の矢印',
   'FTLE（近似。格子の幅で差分。T = 10・前向き 最大 0.406）と常微分方程式の解曲線',
-  '吸引域（2 つの行き先: (−1, 0)・(1, 0) の近く。T = 50）と常微分方程式の解曲線',
+  '吸引域（2 つの収束先:  (−1, 0)・(1, 0) の近く。T = 50）と常微分方程式の解曲線',
   '脱出時間（u の漸化式・300 回まで・次数 2）',
   '脱出時間（u の漸化式・30 回まで・次数なし）（GPU に移せない関数を使うので、粗い画像で描きます）',
   'z の値で塗り分け',
@@ -36,7 +36,7 @@ for (const k of [
   check(`出せる種類（PP4）: ${k}`, paneKind(k), true)
 for (const k of [undefined, '', 'z = f(x, y)', 'z = f(x, y) の切り口（f = 0）', 'w の値で断面を塗り分け（30 枚）', 'F の定義（z = F(x, y)）', 'j の定義（数列の点）', '3 変数の関数', '3 変数の関数の断面の値', '複素平面の点', '等角写像 w = z²（格子 17 + 17 本）',
   // 3 次元の場・3 つの状態の断面の流れの絵（本体の切り口の位置に結び付いている）・確かめていないフラクタル
-  'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', 'FTLE（3 次元の断面。近似。格子の幅で差分。T = 10）と常微分方程式の解曲線', '吸引域（3 次元の断面。2 つの行き先: …）と常微分方程式の解曲線',
+  'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', 'FTLE（3 次元の断面。近似。格子の幅で差分。T = 10）と常微分方程式の解曲線', '吸引域（3 次元の断面。2 つの収束先:  …）と常微分方程式の解曲線',
   'ニュートン法（f の根・50 回まで）', '反復の写像（g・40 回まで）'])
   check(`出せない種類: ${k}`, paneKind(k), false)
 // PP8: 文書 14 の線形写像の行（2×2 だけ）と 2 次形式の行（LX10）。3 次元の行列・x, y を表示していないときは 2D 表示で描かないので本体
@@ -88,7 +88,7 @@ check('種類がまだ分からない行は本体', placeOf(row(9, { usedParams:
 check('ほかの点の行は小窓', placeOf(row(14, { kind: '点', usedParams: ['p', 'q'] }), point, bound), 'pane')
 check('媒介変数の名前で使う（params）', placeOf(row(10, { kind: '媒介変数表示の曲線', params: ['q'] }), point, bound), 'pane')
 check('流れの絵（LIC）は小窓（PP4）', placeOf(row(11, { kind: 'LIC（筋の長さ 20）とベクトル場', usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'pane')
-check('吸引域は小窓（PP4）', placeOf(row(12, { kind: '吸引域（2 つの行き先: …。T = 50）と常微分方程式の解曲線', usedParams: ['p'], basin: {} as PlotItem['basin'] }), point, bound), 'pane')
+check('吸引域は小窓（PP4）', placeOf(row(12, { kind: '吸引域（2 つの収束先:  …。T = 50）と常微分方程式の解曲線', usedParams: ['p'], basin: {} as PlotItem['basin'] }), point, bound), 'pane')
 check('3 次元の断面の LIC は本体', placeOf(row(13, { kind: 'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'main')
 check('脱出時間の図は小窓（PP4。定義の行を通して文字を使う）', placeOf(row(14, { kind: '脱出時間（u の漸化式・300 回まで・次数 2）', usedParams: ['p', 'q'] }), point, bound), 'pane')
 check('脱出時間の図でも文字を使わなければ本体', placeOf(row(15, { kind: '脱出時間（z の漸化式・300 回まで・次数 2）', usedParams: [] }), point, bound), 'main')

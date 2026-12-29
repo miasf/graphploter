@@ -281,7 +281,7 @@ fn many(n: usize) -> String {
 }
 
 fn elements(s: &SetE, params: &Params) -> Result<Vec<Vec<Num>>, String> {
-    crate::views::set_size::elements(s, params).ok_or_else(|| "元の全部を並べられないので、矢印の図は描けません".into())
+    crate::views::set_size::elements(s, params).ok_or_else(|| "元をすべて並べられないので、矢印の図は描けません".into())
 }
 
 /// 写像の図。`weight` は、⚙ に書いた重み

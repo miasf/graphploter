@@ -85,7 +85,7 @@ pub(crate) fn search(eqs: &[&Program], cuts: &[(&Program, bool)], cell: Cell) ->
     if holds { Found::Point(at) } else { Found::Unknown }
 }
 
-/// 集合が空と言うために調べる箱の半幅（表示範囲によらない、ほとんど全部の点）
+/// 集合が空と言うために調べる箱の半幅（表示範囲によらない、ほとんどすべての点）
 const FAR: f64 = 1e30;
 
 /// 表示範囲の外にある、式の成り立つ点のうち、調べた中で一番近いもの（向きを散らして、範囲の 100 倍まで）。見つからなければ None（無いとは言えない）
@@ -148,7 +148,7 @@ pub(crate) fn cuts(space: &Space) -> bool {
 }
 
 /// 境の面が無く、断面の全部が入るとき
-pub(crate) const WHOLE: &str = "この断面は、全部の点が入ります。塗っていません";
+pub(crate) const WHOLE: &str = "この断面は、すべての点が入ります。塗っていません";
 
 /// 不等式だけの行が、箱の全部で成り立つか: 区間の計算で示せれば Some(true)、散らした点の全部で成り立てば Some(false)（$x^2+y^2+z^2>0$ は原点だけ外）
 fn filled(eqs: &[&Program], cuts: &[(&Program, bool)], cell: &Cell) -> Option<bool> {
@@ -225,7 +225,7 @@ pub(crate) fn prove(
     let say = |text: &str| if section { format!("この断面は{text}") } else { text.to_string() };
     match written.exact(text).map_or(Proof::Unknown, |s| s.prove(guess.or(still))) {
         Proof::Empty => empty(),
-        Proof::Whole => Some(Some((if section { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None))),
+        Proof::Whole => Some(Some((if section { WHOLE } else { "表示範囲のすべての点が入ります。塗っていません" }.into(), None))),
         Proof::Point(p) if inside(p) => Some(Some((say(&format!(" 1 点 ({}) だけ", shown(p, 1e4))).trim_start().into(), Some(p)))),
         // 点が 2 つ以上ある、見えない大きさの図形
         Proof::Many => guess.filter(|_| near.is_none() && size.is_none()).map(|p| Some((format!("とても小さい図形です（({}) の近く）", shown(p, 1e4)), Some(p)))),
@@ -261,8 +261,8 @@ pub(crate) fn settle(plot: &Plot, space: &Space, dom: Domain, flat: bool) -> Opt
     let (eqs, cuts) = conditions(plot)?;
     let cell: Cell = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
     match filled(&eqs, &cuts, &cell) {
-        Some(true) => return Some((if cut { WHOLE } else { "表示範囲の全部の点が入ります。塗っていません" }.into(), None)),
-        Some(false) => return Some((format!("{}、調べた点が全部入ります。境の面が見つからないので、塗っていません", if cut { "この断面は" } else { "表示範囲では" }), None)),
+        Some(true) => return Some((if cut { WHOLE } else { "表示範囲のすべての点が入ります。塗っていません" }.into(), None)),
+        Some(false) => return Some((format!("{}、調べた点はすべて入ります。境界の面が見つからないので、塗っていません", if cut { "この断面は" } else { "表示範囲では" }), None)),
         None => {}
     }
     if !cut {

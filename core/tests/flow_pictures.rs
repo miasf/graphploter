@@ -219,7 +219,7 @@ fn damped_pendulum_matches_ode_solve() {
     let rhs = system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]);
     let starts = grid(64, 64, [-10.0, 10.0], [-6.0, 6.0]);
     let reached = same_as_one_by_one(&rhs, &starts, FlowOptions::new(0.0, 30.0, 80.0));
-    assert_eq!(reached, starts.len(), "減衰のある振り子は全部の点が t = 30 に着く");
+    assert_eq!(reached, starts.len(), "減衰のある振り子はすべての点が t = 30 に着く");
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn caller_stop_and_undefined_start() {
 
 #[test]
 fn step_limit() {
-    // 歩数の上限 10 で、長い時間を解く: 全部の点が打ち切り、1 点ずつの ode::solve も打ち切り
+    // 歩数の上限 10 で、長い時間を解く: すべての点が打ち切り、1 点ずつの ode::solve も打ち切り
     let rhs = system(&["y", "-x"], &["x", "y"]);
     let starts = grid(4, 4, [-1.0, 1.0], [-1.0, 1.0]);
     let opt = FlowOptions { max_steps: 10, ..FlowOptions::new(0.0, 1000.0, 100.0) };
@@ -477,7 +477,7 @@ fn basin_in_plot() {
     let src = "x'=y, y'=-sin(x)-0.5y";
     let (kind, info, labels, marks) = plot_basin(src, true, "", 0);
     eprintln!("{kind}\n{info:?}\n{labels}\n{marks:?}");
-    assert!(kind.starts_with("吸引域（7 つの行き先: (0, 0)・"), "{kind}");
+    assert!(kind.starts_with("吸引域（7 つの収束先:  (0, 0)・"), "{kind}");
     assert!(kind.contains("T = 30）と常微分方程式"), "{kind}");
     // 画面 800 × 600 の半分の中に、表示範囲の比 20 : 12 で: 400 × 240
     assert_eq!(info, vec![0.0, 400.0, 240.0, -10.0, 10.0, -6.0, 6.0, 2.0]);
@@ -491,7 +491,7 @@ fn basin_in_plot() {
     assert!(info.is_empty() && kind.contains("吸引域は 2D 表示で描きます"), "{kind} {info:?}");
     // 行き先のリスト
     let (kind, _, labels, _) = plot_basin(src, true, "(0, 0), (2pi, 0)", 0);
-    assert!(kind.starts_with("吸引域（2 つの行き先: (0, 0)・(2π, 0) の近く・どこにも着かない"), "{kind}");
+    assert!(kind.starts_with("吸引域（2 つの収束先:  (0, 0)・(2π, 0) の近く・どこにも着かない"), "{kind}");
     assert!(labels.starts_with("(0, 0) の近く"), "{labels}");
     let (kind, info, _, _) = plot_basin(src, true, "(0, 0", 0);
     assert!(info.is_empty() && kind.contains("点を並べて書いてください"), "{kind}");
@@ -721,7 +721,7 @@ fn ftle_in_plot() {
     let mut m = plot_ftle("(x, -y)", true, 3, "", 0);
     let info = m.raster_info();
     assert_eq!(info, vec![1.0, 256.0, 128.0, -2.0, 2.0, -1.0, 1.0, 2.0]);
-    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・前向き 最大 1・後ろ向き 最大 1。点のかたまり 2 つ（自動"), "{}", m.kind());
+    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・前向き 最大 1・後ろ向き 最大 1。円板状の点の集まり 2 つ（自動"), "{}", m.kind());
     let blobs = m.take_raster_blobs();
     assert!(!blobs.is_empty() && blobs.len() % (2 * ftle::BLOB_FRAMES) == 0);
     let data = m.take_raster();
@@ -730,17 +730,17 @@ fn ftle_in_plot() {
     assert_eq!(&plot_ftle("(x, -y)", true, 1, "", 1).raster_info()[..3], &[1.0, 128.0, 64.0]);
     // 前向きだけ: 後ろ向きのチャンネルは NaN。中心を書けば、その数のかたまり
     let mut m = plot_ftle("(x, -y)", true, 1, "(0.5, 0.5), (-1, 0), (0, 0)", 0);
-    assert!(m.kind().contains("点のかたまり 3 つを前へ流す"), "{}", m.kind());
+    assert!(m.kind().contains("円板状の点の集まり 3 つを前へ流す"), "{}", m.kind());
     let data = m.take_raster();
     assert!(data.chunks(2).all(|c| c[1].is_nan()));
     // 常微分方程式の行（状態が 2 つ）でも描ける。後ろ向きだけなら、かたまりは過去へ
     let m = plot_ftle("x'=x, y'=-y", true, 2, "", 0);
-    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・後ろ向き 最大 1。点のかたまり 2 つ（自動: いちばん大きい所と小さい所）を過去へ流す）と"), "{}", m.kind());
+    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・後ろ向き 最大 1。円板状の点の集まり 2 つ（自動: 値が最大の点と最小の点）を過去へ流す）と"), "{}", m.kind());
     // 3D・誤った中心は説明に出す
     let m = plot_ftle("(x, -y, 0)", false, 1, "", 0);
     assert!(m.raster_info().is_empty() && m.kind().contains("FTLE は 2D 表示で描きます"), "{}", m.kind());
     let m = plot_ftle("(x, -y)", true, 1, "(0, 0", 0);
-    assert!(m.raster_info().is_empty() && m.kind().contains("かたまりの中心は (1, 0), (−1, 0) のように"), "{}", m.kind());
+    assert!(m.raster_info().is_empty() && m.kind().contains("円板の中心は (1, 0), (−1, 0) のように"), "{}", m.kind());
 }
 
 // ---- B9: FTLE の点を一面に並べて流す（市松の色） ----
@@ -1005,7 +1005,7 @@ fn sheet_in_plot() {
         assert_eq!(b.len(), 77348, "{src}");
         assert_eq!(fingerprint(&b), want, "{src}（flags {flags}）");
         assert!(m.take_raster_blob_class().is_empty());
-        assert!(m.kind().contains("点のかたまり 2 つ"), "{}", m.kind());
+        assert!(m.kind().contains("円板状の点の集まり 2 つ"), "{}", m.kind());
     }
 }
 
@@ -1854,7 +1854,7 @@ fn basin_zoom_keeps_destinations_and_colors() {
 #[test]
 fn basin_far_from_the_home_box_is_not_painted() {
     // ファン・デル・ポール・二重井戸を 10 倍に縮小した画面: 設定の箱の 4 倍より外の画素は流さずに塗らない（NaN）。中は最初の画面と同じ行き先だけ
-    // （前は「8 つの行き先: (0, 0)・(±7.48, 0)・…・ほか 27 つは薄い灰・打ち切り 6,556 画素」で、1 段 12.7 秒）
+    // （前は「8 つの収束先:  (0, 0)・(±7.48, 0)・…・ほか 27 つは薄い灰・打ち切り 6,556 画素」で、1 段 12.7 秒）
     type Case = (&'static [&'static str], [f64; 4], f64);
     for (srcs, home, time) in [(&["y", "(1 - x^2) y - x"][..], [-4.0, 4.0, -4.0, 4.0], 40.0), (&["y", "x - x^3 - 0.3 y"][..], [-3.0, 3.0, -3.0, 3.0], 30.0)] as [Case; 2] {
         let rhs = system(srcs, &["x", "y"]);
@@ -1881,7 +1881,7 @@ fn basin_far_from_the_home_box_is_not_painted() {
 
 #[test]
 fn basin_home_plan_in_plot() {
-    // 画面と同じ入口（設定の箱を添えた plot）: ファン・デル・ポールを 10 倍に拡大しても「1 つの行き先: 周期的な動き」、10 倍に縮小すると
+    // 画面と同じ入口（設定の箱を添えた plot）: ファン・デル・ポールを 10 倍に拡大しても「1 つの収束先:  周期的な動き」、10 倍に縮小すると
     // 説明に「設定の表示範囲の 4 倍より外は塗りません」。帯に分ける段階（計画 → 帯 → 仕上げ）でも同じ
     let src = "x'=y, y'=(1-x^2)y-x";
     let home = [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0];
@@ -1902,9 +1902,9 @@ fn basin_home_plan_in_plot() {
     let (wide, img) = run([-60.0, 60.0, -60.0, 60.0, -4.0, 4.0]);
     let ms = t.elapsed().as_secs_f64() * 1e3;
     eprintln!("{first}\n{zoom}\n{wide}（{ms:.0} ms）");
-    assert!(first.starts_with("吸引域（1 つの行き先: 周期的な動き。T = 40）"), "{first}");
-    assert!(zoom.starts_with("吸引域（1 つの行き先: 周期的な動き。T = 40）"), "{zoom}");
-    assert!(wide.starts_with("吸引域（1 つの行き先: 周期的な動き・") && wide.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{wide}");
+    assert!(first.starts_with("吸引域（1 つの収束先:  周期的な動き。T = 40）"), "{first}");
+    assert!(zoom.starts_with("吸引域（1 つの収束先:  周期的な動き。T = 40）"), "{zoom}");
+    assert!(wide.starts_with("吸引域（1 つの収束先:  周期的な動き・") && wide.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{wide}");
     assert!(img.chunks(2).any(|c| c[0].is_nan()) && img.chunks(2).any(|c| c[0] == 0.0));
 }
 
@@ -2033,7 +2033,7 @@ fn basin_wide_text_in_plot() {
     let pend = run("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -10.0, 10.0], [-71.0, 71.0, -60.0, 60.0, -10.0, 10.0], 30.0);
     let vdp = run("x'=y, y'=(1-x^2)y-x", [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], [-60.0, 60.0, -60.0, 60.0, -4.0, 4.0], 40.0);
     eprintln!("{pend}\n{vdp}");
-    assert!(pend.starts_with("吸引域（8 つの行き先: ") && pend.contains("つ（色は 8 色のくり返し）") && !pend.contains("より外は塗りません"), "{pend}");
+    assert!(pend.starts_with("吸引域（8 つの収束先:  ") && pend.contains("つ（色は 8 色のくり返し）") && !pend.contains("より外は塗りません"), "{pend}");
     assert!(vdp.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{vdp}");
 }
 

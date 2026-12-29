@@ -251,9 +251,9 @@ impl<'a> Story<'a> {
         let (Some(p), Some(q)) = (self.f.plan(&a), self.f.plan(&b)) else { return String::new() };
         let (times, middle) = (|p: &Plan<Big>| grouped(&p.products.0), |p: &Plan<Big>| p.largest.as_ref().map_or("0".into(), |m| grouped(&m.0)));
         match proof {
-            Proof::Whole if p.largest == q.largest => format!("掛け算が最小の順は {}（{} 回）。途中の最大 {} 個も、いちばん小さい（全部の順を調べた）", self.order_text(&a), times(&p), middle(&p)),
+            Proof::Whole if p.largest == q.largest => format!("掛け算が最小の順は {}（{} 回）。途中の最大 {} 個も最小（すべての順を調べた）", self.order_text(&a), times(&p), middle(&p)),
             Proof::Whole => format!(
-                "掛け算が最小の順は {}（{} 回、途中 {} 個）、途中が最小の順は {}（{} 回、途中 {} 個）で、2 つは違います（全部の順を調べた）",
+                "掛け算が最小の順は {}（{} 回、途中 {} 個）、途中が最小の順は {}（{} 回、途中 {} 個）で、2 つは違います（すべての順を調べた）",
                 self.order_text(&a), times(&p), middle(&p), self.order_text(&b), times(&q), middle(&q)
             ),
             Proof::Brackets => format!("括弧の付け方の中で掛け算が最小の順: {} 回（途中の最大 {} 個）。並びを変える順は調べていません", times(&p), middle(&p)),
@@ -302,7 +302,7 @@ impl<'a> Story<'a> {
             s => format!("{} の成分 {} 個", s.iter().map(ToString::to_string).collect::<Vec<_>>().join("×"), v.items.len()),
         };
         match v.checked {
-            Some(n) => format!("値: {text}。まとめる順 {n} 通りの全部で計算して、同じ値でした"),
+            Some(n) => format!("値: {text}。まとめる順 {n} 通りのすべてで計算して、同じ値でした"),
             None => format!("値: {text}"),
         }
     }
@@ -375,7 +375,7 @@ impl<'a> Story<'a> {
         let how = if !step.closed.is_empty() {
             format!("番号 {} について足す", self.letters(&step.closed))
         } else if common.is_empty() {
-            "共通の番号が無いので、成分どうしを全部掛ける".into()
+            "共通の番号が無いので、すべての成分の組を掛ける".into()
         } else {
             format!("番号 {} はほかでも使うので、そろえて掛けるだけでまだ足さない", self.letters(&common))
         };
@@ -657,7 +657,7 @@ impl Figure {
                 st.r.letters[k].summed.then(|| steps.iter().position(|s| s.closed.contains(&k)).or_else(|| steps.iter().position(by)).map(|s| s + 1)).flatten()
             })
             .collect();
-        // 帯: まとめる 2 つの、いちばん近いテンソルどうし
+        // 帯: まとめる 2 つの、最も近いテンソルどうし
         let links: Vec<Vec<V>> = steps
             .iter()
             .map(|s| {

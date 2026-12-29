@@ -351,7 +351,7 @@ impl Group {
     /// 部分群の全部（元の数、番号の順）
     pub fn subgroups(&self, g: &[usize]) -> Result<Vec<Part>, String> {
         if g.len() > LATTICE {
-            return Err(format!("計算が大きすぎます: 元が {} 個あるので、部分群の全部は数えられません（{LATTICE} 個まで）。1 つずつなら ⟨a, b⟩ と書いてください", g.len()));
+            return Err(format!("計算が大きすぎます: 元が {} 個あるので、部分群をすべては数えられません（{LATTICE} 個まで）。1 つずつなら ⟨a, b⟩ と書いてください", g.len()));
         }
         let cyclic: BTreeSet<Part> = g.iter().map(|x| self.span(&[*x])).collect();
         let gens: Vec<(usize, Vec<bool>)> = cyclic.iter().map(|c| (c.iter().copied().find(|x| self.order(*x) == c.len()).unwrap_or(self.unit), self.marks(c))).collect();
@@ -430,7 +430,7 @@ impl Group {
             let images: Vec<usize> = pick.iter().zip(&choices).map(|(k, c)| c[*k]).collect();
             work += self.len() * gens.len().max(1);
             if work > 60_000_000 {
-                return Err("計算が大きすぎます: 同型かどうかを、全部の対応では調べられません".into());
+                return Err("計算が大きすぎます: 同型かどうかを、すべての対応で調べることはできません".into());
             }
             let mut to = vec![usize::MAX; self.len()];
             let mut hit = vec![false; other.len()];

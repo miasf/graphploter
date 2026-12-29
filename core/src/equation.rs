@@ -3823,7 +3823,7 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     if let Some(plot) = crate::diagram::finite_plot(&formula, params) {
         return Ok(plot);
     }
-    // 台が有限集合の集合 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（文書 13 の FN0）: 台の全部の点を調べ、入る点を描く
+    // 台が有限集合の集合 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（文書 13 の FN0）: 台のすべての点を調べ、入る点を描く
     if let Some(plot) = finite_members(&formula, params) {
         return Ok(plot);
     }
@@ -4043,9 +4043,9 @@ fn finite_members(formula: &crate::parser::Formula, params: &Params) -> Option<P
     let mut kind = if m.checked < n {
         // 時間の上限で止めた（止まらない守り。#287 の申し送り）: 調べた所までを描き、そう書く
         let secs = crate::relation::finite::MEMBERS_BUDGET_MS / 1000.0;
-        format!("有限集合の点 {} 個（全部の点 {n} 個のうち、{secs} 秒で調べた {} 個まで。残りは描いていない）", points.len(), m.checked)
+        format!("有限集合の点 {} 個（すべての点 {n} 個のうち、{secs} 秒で調べた {} 個まで。残りは描いていない）", points.len(), m.checked)
     } else {
-        format!("有限集合の点 {} 個（全部の点 {n} 個を調べた）", points.len())
+        format!("有限集合の点 {} 個（すべての点 {n} 個を調べた）", points.len())
     };
     if edges > 0 {
         kind.push_str(&format!("。境目で決められない点 {edges} 個は描いていない"));
@@ -5012,7 +5012,7 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
             return Ok(p);
         }
     }
-    // 2 次式の影（軸の多い空間の ⚙。隠れた座標の全部の値）: 式から求めた境目を、回転の無い空間で描く
+    // 2 次式の図形の射影（軸の多い空間の ⚙。隠れた座標の全部の値）: 式から求めた境目を、回転の無い空間で描く
     if let [crate::parser::Chain { exprs, rels, .. }] = chains.as_slice() {
         if let ([l, r], [rel]) = (exprs.as_slice(), rels.as_slice()) {
             match crate::many_axes::shadow_relation(l, *rel, r, params, space) {
@@ -5268,7 +5268,7 @@ pub fn rename_kind(kind: &str, space: &Space) -> String {
 
 /// `@exists(a, lo, hi) 中身`・`@forall(a, lo, hi) 中身` の行（計画 M12。範囲を集合で書いた `@exists(a∈[lo, hi])` も）。そうでなければ None
 /// - ∃ で、中身が等式 1 本（と a を含まない不等式）: a を範囲で重ねる（今の「範囲で重ねる」と同じ）
-/// - ∃ で、中身が「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
+/// - ∃ で、中身が「座標 = a の式」で表示中の座標がすべて決まる: a を媒介変数にした曲線
 /// - 中身が不等式だけ: ∃ は $\min_a G(\mathbf p, a) \le 0$、∀ は $\max_a G(\mathbf p, a) \le 0$（[`quantified_region`]。a について 2 次以下なら正確）
 /// - 範囲が 1 点 [c, c] なら a = c を入れた式。範囲が空（lo > hi）なら ∃ は空集合（図形なし）、∀ は全体
 ///
@@ -5472,7 +5472,7 @@ fn quantified_parts(formula: &crate::parser::Formula, q: &Quantifier, ps: &Param
 }
 
 /// 量化の中身のかたまり（式は展開済み）が、行の先頭の道（[`quantified_block`]）で描ける形か。
-/// 不等式だけ・∃ で「座標 = a の式」で表示中の座標が全部決まる連立・∃ で等式 1 本と a を含まない不等式。
+/// 不等式だけ・∃ で「座標 = a の式」で表示中の座標がすべて決まる連立・∃ で等式 1 本と a を含まない不等式。
 /// 描けない形は、論理式の道で代入などで消す（文書 13 の RL3。この道では誤りだったもの）
 fn rl0_shape(chains: &[crate::parser::Chain], exists: bool, var: &str, space: &Space) -> bool {
     let rels: Vec<(&Expr, Rel, &Expr)> = chains.iter().flat_map(|c| (0..c.rels.len()).map(move |k| (&c.exprs[k], c.rels[k], &c.exprs[k + 1]))).collect();
@@ -5514,7 +5514,7 @@ fn whole_chain(space: &Space) -> crate::parser::Chain {
 
 /// 量化の中身の「かつ」のかたまり 1 つ（関係の連鎖の並び。式は展開済み）
 /// - ∃ で、等式 1 本（と a を含まない不等式）: a を範囲で重ねる（今の「範囲で重ねる」と同じ）
-/// - ∃ で、「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
+/// - ∃ で、「座標 = a の式」で表示中の座標がすべて決まる: a を媒介変数にした曲線
 /// - 不等式だけ: $g = \max_j g_j$（[`quantified_region`] が等分点を入れる）
 fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Params, space: &Space) -> Result<QuantBlock, String> {
     let (exists, sym, var, lo, hi) = (q.exists, q.sym, q.var, q.lo, q.hi);
@@ -5525,7 +5525,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
     let eqs: Vec<&(Expr, Rel, Expr)> = rels.iter().filter(|r| r.1 == Rel::Eq).collect();
     let shown = space.shown();
     if exists && !eqs.is_empty() {
-        // 座標 = a の式 で、表示中の座標が全部決まる → 媒介変数の曲線
+        // 座標 = a の式 で、表示中の座標がすべて決まる → 媒介変数の曲線
         let mut items: Vec<Option<Expr>> = vec![None; space.dims];
         let all_coord = eqs.len() == rels.len()
             && eqs.iter().all(|(l, _, r)| match l {
@@ -5568,7 +5568,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
             return Ok(QuantBlock::Plot(plot));
         }
         return Err(format!(
-            "∃{var} の中身（「または」で分けた各かたまり）は、{var} を含む等式 1 本（と {var} を含まない不等式）・座標 = {var} の式で座標が全部決まる連立・不等式だけ、のどれかにしてください"
+            "∃{var} の中身（「または」で分けた各かたまり）は、{var} を含む等式 1 本（と {var} を含まない不等式）・座標 = {var} の式で座標がすべて決まる連立・不等式だけ、のどれかにしてください"
         ));
     }
     if !eqs.is_empty() {
@@ -6901,9 +6901,9 @@ fn section_spec(src: &crate::section::SectionSrc, labels: &[String], params: &Pa
         }
         Ok(Some(v))
     };
-    let skip = scalar(&src.skip, "初めの捨てる時間")?.unwrap_or(0.0);
+    let skip = scalar(&src.skip, "描かない過渡時間")?.unwrap_or(0.0);
     if skip < 0.0 {
-        return Err("初めの捨てる時間は 0 以上にしてください".into());
+        return Err("描かない過渡時間は 0 以上にしてください".into());
     }
     let (kind, label) = if src.kind == 2 {
         let period = scalar(&src.period, "断面の周期")?.unwrap_or(2.0 * std::f64::consts::PI);
@@ -7259,7 +7259,7 @@ fn stacked(rels: &[crate::shadow::Relation], params: &Params, space: &Space) -> 
     let whole = plots.iter().any(|p| matches!(p, Err(true)));
     plots.retain(Result::is_ok);
     if whole || plots.is_empty() {
-        crate::expand::set_kind(format!("範囲で重ねた図形（{}）", if whole { "表示範囲の全部の点が入ります。塗っていません" } else { "集合が空です。どの点でも成り立ちません" }));
+        crate::expand::set_kind(format!("範囲で重ねた図形（{}）", if whole { "表示範囲のすべての点が入ります。塗っていません" } else { "集合が空です。どの点でも成り立ちません" }));
         return Ok(Some(Plot::Multi(Vec::new())));
     }
     let mut plots: Vec<Plot> = plots.into_iter().flatten().collect();
@@ -9362,7 +9362,7 @@ mod tests {
             assert_eq!(*v <= 0.0, r <= 1.0 || p[1] > 2.0, "{p:?}: G = {v}");
         }
         assert!(checked > 900);
-        // ∀a ∈ [0, 1]: x ≤ a ∨ x > a は全部の点で真（表示範囲の全体）
+        // ∀a ∈ [0, 1]: x ≤ a ∨ x > a はすべての点で真（表示範囲の全体）
         let (g, _) = cut_values("@forall(a,0,1) x ≤ a ∨ x > a", &grid);
         assert!(g.iter().all(|v| *v <= 0.0), "{g:?}");
         // ∀ は「または」に分配しない: ∀a ∈ [0, 1]: x < a ∨ x > a + 2 は x < 0 か x > 3（∀a x < a ∨ ∀a x > a + 2）
@@ -9625,7 +9625,7 @@ mod tests {
         // = が無い式は「縦の軸の座標 = 式」
         assert_eq!(compile_with("x + z", &ps, &sp).unwrap().kind_label(), "w = f(x, y)");
         // 表示していない座標だけの式 w = 1 は、断面の値で全部か空か（描くものは無い）
-        for (w, say) in [(0.0, "この断面は空です"), (1.0, "全部の点が入ります")] {
+        for (w, say) in [(0.0, "この断面は空です"), (1.0, "すべての点が入ります")] {
             assert!(matches!(compile_with("w = 1", &ps, &space4([0, 1, 2], w)), Ok(Plot::Multi(v)) if v.is_empty()));
             assert!(crate::expand::kind_label().unwrap().contains(say), "w = {w}");
         }

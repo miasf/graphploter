@@ -269,7 +269,7 @@ export const SHADOW_ID_BASE = 2 ** 30 + 2 ** 29
 export function blankOf(kind: string): 'empty' | 'outside' | 'whole' | 'likely' | null {
   if (/表示範囲の外にあります/.test(kind)) return 'outside'
   if (/（(?:この断面は、表示範囲の中では空です|この断面は空です|集合が空です|表示範囲の中にはありません)/.test(kind)) return 'empty'
-  return /全部の点が入ります。塗っていません/.test(kind) ? 'whole' : /調べた点が全部入ります/.test(kind) ? 'likely' : null
+  return /すべての点が入ります。塗っていません/.test(kind) ? 'whole' : /調べた点はすべて入ります/.test(kind) ? 'likely' : null
 }
 export const BLANK_TEXT = { empty: '空', outside: '表示範囲の外', whole: 'すべての点を含む', likely: '調べた点はすべて含む' } as const
 

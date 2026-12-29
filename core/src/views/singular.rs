@@ -618,7 +618,7 @@ fn report(row: &Row, f: &MPoly, names: &[String], real: bool, always: bool) -> O
             s.note(format!("{what}は無い（f = 0 と偏微分 = 0 を同時に満たす{}点が無いことを、厳密に確かめました）", if real { "実数の" } else { "" }));
         }
         Zeros::Points(p) => {
-            s.note(format!("{what}は {} 個: {}（厳密に解いたので、これで全部）", p.len(), listed(&p)));
+            s.note(format!("{what}は {} 個: {}（厳密に解いたので、これがすべて）", p.len(), listed(&p)));
             // 実数の点だけが孤立していることもあるので、複素数でも有限個かを見る
             let isolated = !real || !matches!(singular_zeros(f, false), Zeros::Many(..));
             let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
@@ -635,7 +635,7 @@ fn report(row: &Row, f: &MPoly, names: &[String], real: bool, always: bool) -> O
                 let where_ = list.iter().take(LISTED).map(|x| x.0.clone()).collect::<Vec<_>>().join(", ");
                 let cones = list.iter().take(LISTED).map(|x| format!("{} = 0", x.1)).collect::<Vec<_>>().join("、");
                 let rest = if list.len() > LISTED { format!(" など {} 個", list.len()) } else { String::new() };
-                s.note(format!("{where_}{rest}: {kind}。接錐{}は {cones}", if list.len() > 1 { "（いちばん低い次数の部分 = 0。点の順）" } else { "（いちばん低い次数の部分 = 0）" }));
+                s.note(format!("{where_}{rest}: {kind}。接錐{}は {cones}", if list.len() > 1 { "（最低次の部分 = 0。点の順）" } else { "（最低次の部分 = 0）" }));
             }
             if real {
                 marks(row, &mut s, &p.iter().map(|q| q.iter().map(|c| c.approx().0).collect()).collect::<Vec<_>>(), names);

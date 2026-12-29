@@ -27,7 +27,7 @@
     <button type="button" disabled={!flipped} onclick={() => onView({ ebflipv: undefined, ebflipe: undefined })}>反転を全部戻す</button>
     <button type="button" disabled={!walked} onclick={() => onView({ ebx0: undefined, eby0: undefined, ebx1: undefined, eby1: undefined })}>1 周する道を外の周りに戻す</button>
   </div>
-  <p class="hint">図の頂点・辺をたたくと反転します。左下と右上のつまみで、1 周する長方形を変えられます。大きさを変えると、反転は消えます。</p>
+  <p class="hint">図の頂点・辺を押すと反転します。左下と右上のつまみで、1 周する長方形を変えられます。大きさを変えると、反転は消えます。</p>
 {/if}
 
 <style>

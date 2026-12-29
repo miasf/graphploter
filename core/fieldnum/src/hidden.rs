@@ -95,7 +95,7 @@ impl<T: Compared> Chain<'_, T> {
         out
     }
 
-    /// 観測の全部を知ったときの、時刻ごとの状態の確率 $P(s_t=j\mid o)$。観測の確率が 0 なら `None`
+    /// すべての観測を知ったときの、時刻ごとの状態の確率 $P(s_t=j\mid o)$。観測の確率が 0 なら `None`
     pub fn posterior(&self) -> Option<Vec<Vec<T>>> {
         let (f, b) = (self.forward(), self.backward());
         f.table
@@ -146,7 +146,7 @@ impl<T: Compared> Chain<'_, T> {
     }
 }
 
-/// いちばん大きい値の番号（同じなら小さい番号）
+/// 最大値の番号（同じなら小さい番号）
 pub fn largest<T: Compared>(v: &[T]) -> usize {
     (1..v.len()).fold(0, |k, j| if v[j].more(&v[k]) { j } else { k })
 }

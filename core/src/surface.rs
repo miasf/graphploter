@@ -16,7 +16,7 @@ use crate::eval::{Params, Program};
 pub struct SurfaceInfo {
     /// 横・奥の両端の縁が同じ点の列か（継ぎ目。球の φ = 0 と 2π）
     pub seam: [bool; 2],
-    /// 横の最小・最大・奥の最小・最大の縁が 1 点につぶれるか（極。球の θ = 0, π）
+    /// 横の最小・最大・奥の最小・最大の縁が 1 点に縮むか（極。球の θ = 0, π）
     pub pole: [bool; 4],
     /// 面全体がつぶれている（球の r = 0）
     pub collapsed: bool,

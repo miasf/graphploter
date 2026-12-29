@@ -164,14 +164,14 @@ export function setDotSize(points: THREE.Points, index: number, px: number): voi
   a.needsUpdate = true
 }
 
-/** 全部の点の直径を変える（線の太さの倍率が変わったとき） */
+/** すべての点の直径を変える（線の太さの倍率が変わったとき） */
 export function setAllDotSizes(points: THREE.Points, px: number): void {
   const a = points.geometry.getAttribute('aSize') as THREE.BufferAttribute
   ;(a.array as Float32Array).fill(px)
   a.needsUpdate = true
 }
 
-/** 全部の点の中と縁の色を変える（式の色が変わったとき）。色は CSS の色・THREE.Color（sRGB の 0xRRGGBB に直す） */
+/** すべての点の中と縁の色を変える（式の色が変わったとき）。色は CSS の色・THREE.Color（sRGB の 0xRRGGBB に直す） */
 export function setAllDotColors(points: THREE.Points, color: THREE.ColorRepresentation, ring: THREE.ColorRepresentation = color): void {
   const hex = new THREE.Color(color).getHex()
   const ringHex = new THREE.Color(ring).getHex()

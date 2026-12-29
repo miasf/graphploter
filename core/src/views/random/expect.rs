@@ -356,7 +356,7 @@ impl<'a> Terms<'a> {
         }
     }
 
-    /// 離散の値の組の全部の和
+    /// 離散の値の組のすべての和
     fn sum(&self, sources: &[Source], parts: &[Expr]) -> Found<f64> {
         let names: Vec<String> = (0..sources.len()).map(|k| format!("#draw{k}")).collect();
         let vars: Vec<&str> = names.iter().map(String::as_str).collect();

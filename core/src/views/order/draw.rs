@@ -127,7 +127,7 @@ impl Picture<'_> {
     fn summary(&mut self, f: &Finite) {
         let atoms: Vec<usize> = atoms(f).into_iter().map(|k| k as usize).collect();
         if !atoms.is_empty() {
-            self.s.note(format!("原子（いちばん下のすぐ上の元）: {}", self.list(&atoms)));
+            self.s.note(format!("原子（最小元のすぐ上の元）: {}", self.list(&atoms)));
         }
         let none: Vec<usize> = (0..f.n as u32).filter(|a| complements(f, *a).is_empty()).map(|a| a as usize).collect();
         self.s.note(if none.is_empty() { "どの元にも補元があります".to_string() } else { format!("補元の無い元: {}", self.list(&none)) });
@@ -191,7 +191,7 @@ impl Picture<'_> {
         self.top = vec![low, high];
         self.lit = Some(on);
         let (x, y) = (self.text(a), self.text(b));
-        self.s.note(format!("{x} ∧ {y} = {}（両方の下にある元の、いちばん上）、{x} ∨ {y} = {}（両方の上にある元の、いちばん下）", self.text(low), self.text(high)));
+        self.s.note(format!("{x} ∧ {y} = {}（両方以下の元のうち最大のもの）、{x} ∨ {y} = {}（両方以上の元のうち最小のもの）", self.text(low), self.text(high)));
     }
 
     /// 含意の候補 {z ∣ a∧z ≤ b} と、その最大の元
@@ -237,17 +237,17 @@ impl Picture<'_> {
         self.mark(a, "a");
         list.iter().for_each(|k| self.mark(*k, "補元"));
         self.s.note(match list.len() {
-            0 => format!("{x} に補元はありません（a ∧ b がいちばん下、a ∨ b がいちばん上になる b が無い）"),
-            1 => format!("{x} の補元は {}（a ∧ b がいちばん下、a ∨ b がいちばん上）", self.list(&list)),
+            0 => format!("{x} に補元はありません（a ∧ b が最小元、a ∨ b が最大元になる b が無い）"),
+            1 => format!("{x} の補元は {}（a ∧ b が最小元、a ∨ b が最大元）", self.list(&list)),
             m => format!("{x} の補元は {m} つ: {}", self.list(&list)),
         });
         if let Some(k) = f.zero.and_then(|z| f.residual(a as u32, z)) {
             let k = k as usize;
             self.mark(k, "a⇒0");
             self.top.push(k);
-            self.s.note(format!("擬補元 {x} ⇒ 0（a ∧ z がいちばん下になる最大の z）は {}", self.text(k)));
+            self.s.note(format!("擬補元 {x} ⇒ 0（a ∧ z が最小元になる最大の z）は {}", self.text(k)));
         } else {
-            self.s.note(format!("{x} ∧ z がいちばん下になる z に、最大の元はありません"));
+            self.s.note(format!("{x} ∧ z が最小元になる z に、最大の元はありません"));
         }
         let mut on = list;
         on.push(a);
@@ -261,7 +261,7 @@ impl Picture<'_> {
             Err(a) => {
                 let set = below(f, a, f.zero.unwrap_or(0));
                 let ends = self.order.extremal(&set, true);
-                self.s.note(format!("¬{0} が決まりません: {0} ∧ z がいちばん下になる z {{{1}}} に最大の元が無く、極大の元は {2}", self.text(a as usize), self.list(&set), self.list(&ends)));
+                self.s.note(format!("¬{0} が決まりません: {0} ∧ z が最小元になる z {{{1}}} に最大の元が無く、極大の元は {2}", self.text(a as usize), self.list(&set), self.list(&ends)));
                 self.mark(a as usize, "a");
                 self.lit = Some(set);
                 return;
@@ -277,9 +277,9 @@ impl Picture<'_> {
             self.s.arrows.push(Arrow { role: Role::Result, tone: 0, from: step(cut), to: step(1.0 - cut), tag: String::new() });
         }
         self.s.note(if same.len() == f.n {
-            "¬a を a ∧ z がいちばん下になる最大の z とすると、どの元も ¬¬a = a".to_string()
+            "¬a を a ∧ z が最小元になる最大の z とすると、どの元も ¬¬a = a".to_string()
         } else {
-            format!("矢印は a から ¬¬a へ（¬a は a ∧ z がいちばん下になる最大の z）。¬¬a = a の元（●）は {}", self.list(&same))
+            format!("矢印は a から ¬¬a へ（¬a は a ∧ z が最小元になる最大の z）。¬¬a = a の元（●）は {}", self.list(&same))
         });
         self.lit = Some(same);
     }
@@ -324,7 +324,7 @@ impl Picture<'_> {
         if picks {
             base.pick = format!("order{tap}");
             let (now, next) = if tap == "a" { ("a", "b") } else { ("b", "a") };
-            self.s.actions.push(Action { label: format!("たたいて選ぶ元: {now}（押すと {next}）"), what: Act::Set("ordertap".into(), next.into()) });
+            self.s.actions.push(Action { label: format!("押して選ぶ元: {now}（押すと {next}）"), what: Act::Set("ordertap".into(), next.into()) });
         }
         self.s.point(base);
         let on = |k: &usize| self.lit.as_ref().is_none_or(|l| l.contains(k));
@@ -379,7 +379,7 @@ impl Picture<'_> {
 fn count_text(name: &str, t: &Triples) -> String {
     let n = |v: u64| crate::timing::count_text(v as f64);
     match (t.whole, t.count) {
-        (true, 0) => format!("{name}は成り立ちます（{} 組の全部で確かめた）", n(t.tried)),
+        (true, 0) => format!("{name}は成り立ちます（{} 組すべてで確かめた）", n(t.tried)),
         (true, c) => format!("{name}は成り立ちません（{} 組のうち反例 {} 組）", n(t.tried), n(c)),
         (false, 0) => format!("{name}は、調べた {} 組では成り立ちます（途中まで。全部ではない）", n(t.tried)),
         (false, c) => format!("{name}は成り立ちません（調べた {} 組のうち反例 {} 組。途中まで）", n(t.tried), n(c)),
@@ -407,9 +407,9 @@ pub(super) fn differences(a: &Algebra) -> Option<Scene> {
     }
     crate::views::algebra::marked(&mut s, &names, &cells, texts, ["同じ", "違う"]);
     s.note(if count == 0 {
-        "絵は a ⇒ b の表。a ∧ z ≤ b となる最大の z と ¬a ∨ b は、全部の組で同じ値です".to_string()
+        "図は a ⇒ b の表。a ∧ z ≤ b となる最大の z と ¬a ∨ b は、全部の組で同じ値です".to_string()
     } else {
-        format!("絵は a ⇒ b の表（a は左の見出し）。{count} 組の「最大の z ／ ¬a ∨ b」は、2 つの定義で値が違う所")
+        format!("図は a ⇒ b の表（a は左の見出し）。{count} 組の「最大の z ／ ¬a ∨ b」は、2 つの定義で値が違う所")
     });
     Some(s)
 }

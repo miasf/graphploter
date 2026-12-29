@@ -25,7 +25,7 @@ pub(crate) enum What {
     Radius = 2,
 }
 
-/// [`Func::MatVal`] の値。引数は [求める値, 行の数, 列の数, 成分の実部…, 成分の虚部…]（虚部は、全部 0 なら無い）
+/// [`Func::MatVal`] の値。引数は [求める値, 行の数, 列の数, 成分の実部…, 成分の虚部…]（虚部は、すべて 0 なら無い）
 pub(crate) fn at_point(a: &[f64]) -> f64 {
     let (rows, cols) = (a[1] as usize, a[2] as usize);
     let n = rows * cols;
@@ -116,7 +116,7 @@ pub(crate) fn radius(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 
 /// 行列の $\lVert A\rVert$: 作用素ノルム（いちばん大きく伸ばす倍率。最大の特異値。文書 33 の TS3）
 pub(crate) fn operator_norm(x: &Expander, m: &Mat) -> Expr {
-    crate::expand::add_note("行列の ‖ ‖ は作用素ノルム（いちばん大きく伸ばす倍率 = 最大の特異値）と読みました");
+    crate::expand::add_note("行列の ‖ ‖ は作用素ノルム（長さの倍率の最大値 = 最大の特異値）と読みました");
     value(x, m, What::Greatest)
 }
 

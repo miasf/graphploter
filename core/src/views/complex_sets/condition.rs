@@ -448,7 +448,7 @@ struct Cone<'a> {
     exact: bool,
 }
 
-/// 向き θ の (cos θ, sin θ)。π/2 の倍数はちょうどの数で
+/// 向き θ の (cos θ, sin θ)。π/2 の倍数は厳密な数で
 fn direction(e: &Expr, v: f64) -> (Expr, Expr) {
     let quarter = v / (PI / 2.0);
     if constant(e).is_some() && (quarter - quarter.round()).abs() < 1e-14 {

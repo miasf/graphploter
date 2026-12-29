@@ -56,7 +56,7 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
                 crate::expand::add_note(&note);
                 Ok(p)
             }
-            Err(_) => Err(format!("{e}（次元を {dims} 以上にしてください。断面・影で見られます）")),
+            Err(_) => Err(format!("{e}（次元を {dims} 以上にしてください。断面か射影で見られます）")),
         };
     }
     // 座標の無い等式の誤りのうち、点の成分の主張 a_2=2

@@ -124,7 +124,7 @@ fn plane(row: &Row, net: &Net, p: &Points, ks: &[usize], s: &mut Scene, frames: 
         runs.push(run);
         values.push(value);
     }
-    // 色の範囲は、いちばん遠い段の広がり
+    // 色の範囲は、最も遠い段の広がり
     let range = net.shells.first().map(|f| (f.lo.e, f.hi.e)).filter(|(a, b)| a.is_finite() && b.is_finite() && a < b);
     moving(s, frames, Layer { range, name: net.form.line_text().into(), ..Layer::new(Role::Main, &[]) }, runs, range.map(|_| values));
 }

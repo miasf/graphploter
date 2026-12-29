@@ -321,7 +321,7 @@ fn nth_roots(w: &Term, n: usize) -> Option<Vec<Term>> {
     None
 }
 
-/// 文字 z の 1 変数の方程式 `lhs = rhs` の、複素数の解の全部（多項式・有理式。係数は複素数でもよい）。
+/// 文字 z の 1 変数の方程式 `lhs = rhs` の、複素数の解の全体（多項式・有理式。係数は複素数でもよい）。
 /// 解は元の式に入れて差が 0 になることを確かめてある。解けなければ None
 pub fn solve_z(lhs: &Term, rhs: &Term, z: &str, budget: &Budget) -> Result<Option<Vec<Term>>, Stop> {
     let h = add(vec![lhs.clone(), neg(rhs.clone())]);

@@ -38,7 +38,7 @@ check(isEvidenceRow(row(R`\left\{a\mid\forall x,\ x^2+a>0\right\}`, '像集合�
 check(isEvidenceRow(row(R`\forall x,\ x^2\ge0`, '成り立つ（真）', { error: '誤り' })), false, '誤り')
 check(isEvidenceRow(row(R`\forall x,\ x^2\ge0`, '成り立つ（真）', { param: { name: 'a' } })), false, 'スライダー')
 check(neighborhoodKind(row(R`\forall x,\ x^2\ge0`) as never), null, 'ε と δ とは重ならない')
-for (const k of ['成り立つ（真）。例: x = 1', '調べた 12 個の値では成り立つ（全部で成り立つかは決められません）']) check(STATEMENT_KIND.test(k), true, k)
+for (const k of ['成り立つ（真）。例: x = 1', '調べた 12 個の値では成り立つ（すべてで成り立つかは決められません）']) check(STATEMENT_KIND.test(k), true, k)
 
 // 計算エンジンが読み取った名前と値
 const scene = { feature: 'evidence', knobs: [{ key: 'eveps', name: 'h', value: 0.5, slider: null }] }

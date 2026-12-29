@@ -403,7 +403,7 @@ pub(crate) fn sharpen_singularities(mesh: &mut Mesh, prog: &Program, h: f64) -> 
             for dy in -1..=1 {
                 for dz in -1..=1 {
                     for &(q, r) in grid.get(&[k[0] + dx, k[1] + dy, k[2] + dz]).into_iter().flatten() {
-                        // 捨てた半径（＋2 マス。切れた縁の頂点は、捨てた三角形の辺 1 本分まで外にある）の中にある特異点のうち、いちばん近いもの
+                        // 捨てた半径（＋2 マス。切れた縁の頂点は、捨てた三角形の辺 1 本分まで外にある）の中にある特異点のうち、最も近いもの
                         let d = norm([0, 1, 2].map(|c| p[c] - q[c]));
                         if d <= r + 2.0 * h && best.is_none_or(|(bd, _, _)| d < bd) {
                             best = Some((d, q, r));

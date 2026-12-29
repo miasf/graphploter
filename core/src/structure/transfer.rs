@@ -27,7 +27,7 @@ pub(super) struct Carried {
 
 /// 外側の関数の逆 φ が、台で 1 対 1 になる条件
 enum Where {
-    /// 実数の全部
+    /// 実数全体
     Anywhere,
     /// 0 以上
     Nonnegative,

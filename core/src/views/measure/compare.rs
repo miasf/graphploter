@@ -210,7 +210,7 @@ fn term(x: &mut Expander, p: &Part, k: i64) -> Result<Option<(Expr, f64)>, Strin
     Ok((w != 0.0).then_some((at, w)))
 }
 
-/// 全部の点に重みのある、数える測度の部分があるか（0 でない集合は、どれも 0 でない）
+/// すべての点に重みのある、数える測度の部分があるか（0 でない集合は、どれも 0 でない）
 fn counts(s: &Split) -> bool {
     s.endless.iter().any(|p| matches!(p.kind, Kind::Count) && p.on.is_none())
 }
@@ -268,7 +268,7 @@ fn dominated(x: &mut Expander, nu: &Measure, mu: &Measure, names: [&str; 2]) -> 
         }
     }
     if counts(&a) {
-        // 全部の点に重みがある: μ の重みの無い点を探す
+        // すべての点に重みがある: μ の重みの無い点を探す
         for k in 0..LISTED {
             let at = add(num(k as f64), div(num(1.0), num(7.0)));
             if at_point(x, mu, &at)? == 0.0 {
@@ -308,7 +308,7 @@ fn dominated(x: &mut Expander, nu: &Measure, mu: &Measure, names: [&str; 2]) -> 
             return Err("写しの違う自己相似な測度どうしの関係は、決められません".into());
         }
         if !found {
-            return no(format!("{n} の自己相似な部分は長さ 0 の所にのっていて、そこは {m} で測ると 0"));
+            return no(format!("{n} の自己相似な部分は長さ 0 の集合に集中していて、そこは {m} で測ると 0"));
         }
     }
     Ok(Verdict { holds: true, why: format!("{m} で測って 0 の集合は、{n} で測っても 0（点の重みと密度を、部分ごとに比べた）") })
@@ -350,7 +350,7 @@ fn singular(x: &mut Expander, nu: &Measure, mu: &Measure, names: [&str; 2]) -> R
     // 数える測度は、空でない集合を 0 と測らない
     let nothing = |s: &Split, k: usize| s.atoms.is_empty() && s.endless.is_empty() && s.fractal.is_empty() && !pair.iter().any(|p| p.nonzero[k]);
     if counts(&a) && !nothing(&b, 1) || counts(&b) && !nothing(&a, 0) {
-        return no(format!("数える測度で 0 になるのは空集合だけなので、{n} と {m} を別々の所に分けられない"));
+        return no(format!("数え上げ測度で 0 になるのは空集合だけなので、{n} と {m} は互いに特異でない"));
     }
     if !a.endless.is_empty() && !b.endless.is_empty() {
         return Err("番号の終わらない点の列どうしに、同じ点が無いかを決められません".into());
@@ -364,7 +364,7 @@ fn singular(x: &mut Expander, nu: &Measure, mu: &Measure, names: [&str; 2]) -> R
             }
         }
     }
-    Ok(Verdict { holds: true, why: format!("{n} ののっている所と {m} ののっている所を、別々に取れる（重みのある点・密度が 0 でない区間に、共通の所が無い）") })
+    Ok(Verdict { holds: true, why: format!("{n} と {m} がそれぞれ集中する集合を、交わらないように取れる（重みのある点・密度が 0 でない区間に、共通の所が無い）") })
 }
 
 /// 密度 $\frac{d\nu}{d\mu}$ の式（変数 x）
@@ -555,7 +555,7 @@ pub(super) fn density_row(row: &Row) -> Option<Result<Shaped, String>> {
         let say = |holds: bool, why: String| {
             let answer = if holds { "成り立つ（真）" } else { "成り立たない（偽）" };
             let mut s = Scene::new(format!("{answer}。{why}"));
-            s.note(format!("{} で測って 0 の所を除いて、密度 d{}/d{} と比べました", names[1], names[0], names[1]));
+            s.note(format!("{} で測度 0 の集合を除いて、密度 d{}/d{} と比べました", names[1], names[0], names[1]));
             Ok(Shaped::Scene(s))
         };
         let v = dominated(&mut x, &n, &m, [&names[0], &names[1]])?;
@@ -660,7 +660,7 @@ pub(crate) fn rnd(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let names = [title(nu, NAMES[0]), title(mu, NAMES[1])];
     let (n, m) = (super::measure_value(x, nu)?, super::measure_value(x, mu)?);
     let e = density(x, &n, &m, [&names[0], &names[1]])?;
-    crate::expand::add_note(&format!("密度は、{0} で測って 0 の所を除いて決まる（重みのある点では重みの比、ほかは密度の比。{0} の無い所は 0 とした）", names[1]));
+    crate::expand::add_note(&format!("密度は、{0} で測度 0 の集合を除いて一意に定まる（重みのある点では重みの比、ほかは密度の比。{0} の無い所は 0 とした）", names[1]));
     match at {
         [p] => {
             let p = x.scalar(p)?;

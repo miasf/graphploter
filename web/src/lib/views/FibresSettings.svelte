@@ -23,7 +23,7 @@
 
 <label class="row">
   <input type="checkbox" checked={on} onchange={(e) => onView({ [FIBRE]: e.currentTarget.checked ? true : undefined })} />
-  元の点を見る（像の点をたたくと、来る元が光る）
+  元の点を見る（像の点を押すと、来る元が光る）
 </label>
 <div class="row" class:off={!on || !!handle} title={unread ? '式がまだ読めません' : '元の文字（x など）で書く。負の重みもよい'}>
   <span class="name">元の重み w(x)</span>

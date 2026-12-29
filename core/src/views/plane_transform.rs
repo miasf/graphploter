@@ -521,7 +521,7 @@ fn fourier(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Resul
     };
     out.note(format!("{}。{window}", range_text(&sq, source, &taken)));
     let at = |w: [i64; 2]| w.map(|k| num(k as f64 * sq.frequency_step())).join(", ");
-    let mut text = format!("大きさは |∬ f(x,y) e^(−2πi(ux+vy)) dx dy|。0 dB はいちばん強い ({}) の {}", at(spectrum.top.0), num(spectrum.top.1));
+    let mut text = format!("大きさは |∬ f(x,y) e^(−2πi(ux+vy)) dx dy|。0 dB は最も強い ({}) の {}", at(spectrum.top.0), num(spectrum.top.1));
     if let Some((w, size)) = spectrum.next {
         let long = 1.0 / (w[0] as f64).hypot(w[1] as f64) / sq.frequency_step();
         text += &if spectrum.top.0 == [0, 0] { format!("。原点のほかで強いのは ({}) の {}（波長 {}）", at(w), num(size), num(long)) } else { format!("（波長 {}）", num(long)) };
@@ -539,7 +539,7 @@ fn fourier(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Resul
     }
     let same = if taper == Taper::None { "元の図" } else { "窓を掛けた図" };
     out.note(match told {
-        None => format!("全部の周波数を通しているので、戻すと{same}と同じ"),
+        None => format!("すべての周波数を通しているので、戻すと{same}と同じ"),
         Some(t) => format!("{t}を通して戻した図。{same}のエネルギー（値の 2 乗の合計）の {}% が残る", num_short(100.0 * share(&sq, &spectrum.waves, &weight))),
     });
     if let Some(why) = refused {
@@ -653,7 +653,7 @@ fn radon(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Result<
     if let Some([a, b]) = piece.filter(|_| plain(row)) {
         out.line(Layer::new(Role::Result, &[at(offset, a), at(offset, b)]));
     }
-    // つかめる点 2 つ: 真ん中にいちばん近い所（距離だけ）と、その先（角度だけ）
+    // つかめる点 2 つ: 真ん中に最も近い所（距離だけ）と、その先（角度だけ）
     let slide = |key: &str, value: f64, slope: P3, range: (f64, f64), around: bool| Write::Slide { key: key.into(), value, slope, range, around };
     let arm = 0.6 * sq.half;
     // 点は直線の上を、真ん中を軸に回る: 角度が dθ 増えると、点は (−s sin θ − t cos θ, s cos θ − t sin θ) dθ だけ動く
@@ -690,7 +690,7 @@ fn wrap(v: f64) -> String {
     if v < 0.0 { format!("({})", num(v)) } else { num(v) }
 }
 
-/// 端のマスの値の大きさの平均（図のいちばん大きい値との割合）
+/// 端のマスの値の大きさの平均（図の最大値との割合）
 fn edge_values(sq: &Square, f: &[f64]) -> f64 {
     let n = sq.n;
     let top = f.iter().fold(0.0f64, |m, v| m.max(v.abs()));

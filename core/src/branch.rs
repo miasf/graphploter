@@ -819,7 +819,7 @@ mod tests {
         }
     }
 
-    /// 全部の点で、枝の数が `n`、値が全部違い、`inverse(z, w)` が 0（元に戻すと z）
+    /// すべての点で、枝の数が `n`、値が全部違い、`inverse(z, w)` が 0（元に戻すと z）
     fn check(src: &str, sheets: usize, n: usize, inverse: impl Fn(C, C) -> C) {
         let br = branches(src, sheets);
         assert_eq!(br.len(), n, "{src}（log の枚数 {sheets}）の枝の数");
@@ -834,7 +834,7 @@ mod tests {
         }
     }
 
-    /// 全部の点で、各枝の値が `expected(z)` のどれかと 1e-12 以内で一致し、使った候補が全部違う
+    /// すべての点で、各枝の値が `expected(z)` のどれかと 1e-12 以内で一致し、使った候補が全部違う
     fn matches_closed_form(src: &str, sheets: usize, expected: impl Fn(C) -> Vec<C>) {
         let br = branches(src, sheets);
         for &(x, y) in &POINTS {

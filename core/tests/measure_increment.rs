@@ -347,7 +347,7 @@ fn a_delta_of_a_function() {
     refused(&["@int(x,-1,1)(dirac (x^(2)))"], "重なった根");
     refused(&["@int(x,0,2)(dirac (x^(2)-4))"], "端");
     refused(&["@lebint([0,2]; {dx}; x)(dirac (x^(2)-4))"], "端");
-    refused(&["@int(x,-∞,∞)(e^(-x^(2)) dirac (sin(x)))"], "全部を見つけられない");
+    refused(&["@int(x,-∞,∞)(e^(-x^(2)) dirac (sin(x)))"], "すべてを見つけられない");
     refused(&["@int(x,0,3)(floor(x) dirac (x^(2)-4))"], "跳ぶ");
     // 名前で呼んだ δ（前は、重さを落として 0 と答えた）
     is(&["f(t)=dirac(t^(2)-4)", "@int(t,0,3)(f(t))"], 0.25, r"\frac{1}{4}");

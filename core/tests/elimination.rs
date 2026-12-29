@@ -213,7 +213,7 @@ fn planes_keep_their_common_line() {
     // x + y + z = 1、x − y = 0 …の 3 枚が 1 本の線を通る
     let s = Sheet::new(&["A=⟦1,1,1;1,-1,0;2,0,1⟧", "b=(1,0,1)", "[A∣b]"]).solid().scene(2);
     assert_eq!(s.fills.len(), 3);
-    let line = s.lines.iter().find(|l| l.name == "解の全部").unwrap();
+    let line = s.lines.iter().find(|l| l.name == "解の全体").unwrap();
     // (0, 0, 1) と向き (1, 1, −2)
     let p = &line.points;
     assert!((p[0] - p[1]).abs() < 1e-9 && (2.0 * p[0] + p[2] - 1.0).abs() < 1e-9 && (p[3] - p[4]).abs() < 1e-9);

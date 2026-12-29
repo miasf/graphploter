@@ -3,7 +3,7 @@
 //! 方程式が $w=e^{\alpha z}$ の分数式なら、解は $w$ の解 $w_k\ne0$ ごとの $\frac{\operatorname{Log}w_k}\alpha+Pm$（$P=\frac{2\pi i}\alpha$、$m\in\mathbb Z$）で全部。
 //! 見えている範囲の点を並べずに、1 周期の中の点を比べる。
 //!
-//! - 真: 並んだ点が 1 周期の分だけ厳密に解で、周期も厳密に合い、数えた解の全部がその点のどれかに重なるとき
+//! - 真: 並んだ点が 1 周期の分だけ厳密に解で、周期も厳密に合い、数えた解の全体がその点のどれかに重なるとき
 //! - 偽: 重ならない点が（丸めよりはっきり）あるとき。その点を書く
 //! - どちらとも言えなければ None（今までの道へ）
 
@@ -326,7 +326,7 @@ impl<'a> Wave<'a> {
         sure.then_some((true, None))
     }
 
-    /// 解の全部が、点の列のどれかにあるか
+    /// 解の全体が、点の列のどれかにあるか
     fn inside(&self, all: &[Steps]) -> Option<(bool, Option<String>)> {
         let rounds = (1..=ROUND).find(|k| all.iter().all(|s| near_whole(self.period * *k as f64 / s.step, 1e-9)))?;
         let mut sure = true;

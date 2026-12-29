@@ -154,7 +154,7 @@ fn rule_text(rule: rules::Rule) -> String {
         rules::Rule::Schur => "シューアのパフィアン（xᵢ と xⱼ の差と和の比）".into(),
         rules::Rule::Newton => "ニュートンの恒等式で、K, K², … のトレースから（tr ΛᵏK は、固有値を k 個ずつ掛けた和）".into(),
         rules::Rule::Lemma(s) => format!("単位行列の定数倍に、階数 {s} の行列を足した形"),
-        rules::Rule::Triangular => "三角行列で、対角の成分が全部同じ".into(),
+        rules::Rule::Triangular => "三角行列で、対角成分がすべて同じ".into(),
     }
 }
 
@@ -218,7 +218,7 @@ impl Reader<'_> {
         let k = self.degree_of(id).ok_or("Λ の次数が読めません")?;
         // 最高次 Λⁿ: 行列式
         if k == var(S) {
-            self.rule("いちばん上の次数 Λⁿ の成分は、行列式 1 つだけ".into());
+            self.rule("最高次数 Λⁿ の成分は、行列式 1 つだけ".into());
             return self.det(entry);
         }
         let whole = k.exact(&Env::new(&[])).filter(|r| r.d == 1).ok_or_else(|| format!("Λ の次数は、数か、{n} と別の文字 1 つ（に数を足したもの）で書いてください"))?.n;

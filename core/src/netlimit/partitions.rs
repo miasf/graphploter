@@ -168,7 +168,7 @@ impl Asked {
                 let Some(of) = args.get(2).and_then(|d| self.place(x, d)) else { return Ok(None) };
                 (Sum::of(x, op, args)?, of)
             }
-            // sup_ζ R・inf_ζ R は、上の和・下の和（小区間の全部の点から選ぶとき）
+            // sup_ζ R・inf_ζ R は、上の和・下の和（小区間のすべての点から選ぶとき）
             Expr::Op { op, args } if matches!(op.as_str(), "choicesup" | "choiceinf" | "choicemax" | "choicemin") => {
                 let [Expr::Var(z), Expr::Text(_), Expr::Op { op: inner, args: r }] = args.as_slice() else { return Ok(None) };
                 if inner != "rsum" || !matches!(r.get(3), Some(Expr::Var(t)) if t == z) || riemann::is_taken(x, r) || op.ends_with("max") || op.ends_with("min") {

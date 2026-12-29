@@ -446,7 +446,7 @@ pub(super) fn number(r: Rat) -> String {
 fn rule_text(r: &Rule) -> String {
     match r {
         Rule::Triangular => "三角行列なので、対角の成分の積".into(),
-        Rule::Separable(0) => "成分が全部 0".into(),
+        Rule::Separable(0) => "成分がすべて 0".into(),
         Rule::Separable(s) => format!("成分が「i だけの式 × j だけの式」{s} 個の和なので、階数は {s} 以下。{} 次からは行が 1 次従属で、行列式は 0", s + 1),
         Rule::Lemma(_) => "対角行列に階数の小さい行列を足した形（行列式の補題 det(D+UVᵀ) = det D·det(I+VᵀD⁻¹U)）".into(),
         Rule::Step => "終わりの行から 1 つ前の行の倍を引き、列も同じにすると、1 つ小さい大きさの行列式に戻る".into(),

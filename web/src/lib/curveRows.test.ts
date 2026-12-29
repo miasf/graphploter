@@ -32,7 +32,7 @@ for (const latex of [R`y'=3x^2`, R`\frac{dy}{dx}=3x^2`, R`y'+y=0`, R`y''\left(x\
 
 const pick = (rows: string[], at: number) => curveRowsFor(rows.map((l) => latexToText(l)), at)
 const D = R`\frac{dy}{dx}`
-check('いちばん近い上', pick([R`y=x^2`, R`y=x^3`, D, R`y=x^4`], 2), [1])
+check('最も近い上', pick([R`y=x^2`, R`y=x^3`, D, R`y=x^4`], 2), [1])
 check('上に無ければ下', pick([D, R`y=x^4`, R`y=x`], 0), [1])
 check('動く点', pick([R`x=\cos t`, R`y=\sin t`, D], 2), [1, 0])
 check('曲面', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 2), [0])

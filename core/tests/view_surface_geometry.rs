@@ -101,7 +101,7 @@ fn cylinder_collapses_to_a_curve() {
     let (area, image) = d.report().patch.unwrap();
     assert!(area > 0.1);
     near(image, 0.0, 1e-9);
-    d.says("K = 0・像はつぶれる");
+    d.says("K = 0・像の面積は 0");
     assert!(d.report().turning.is_empty(), "丸めの誤差を境目にしない");
 }
 
@@ -172,7 +172,7 @@ fn implicit_surfaces_work_too() {
 fn every_point_of_a_sphere_and_a_plane_is_umbilic() {
     let d = look(&[SPHERE], BALL, 2.0, &[], "principal=true\nspot0=1");
     assert!(d.report().everywhere && d.report().principal.is_none() && d.report().lines.is_empty());
-    d.says("全部の点が臍点");
+    d.says("すべての点が臍点");
     let d = look(&["z=2x-y+1"], BALL, 2.0, &[], "principal=true");
     assert!(d.report().everywhere && d.report().lines.is_empty());
     d.says("どこも平ら");

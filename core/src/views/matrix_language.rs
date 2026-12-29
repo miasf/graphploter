@@ -87,7 +87,7 @@ pub(crate) fn written(at: &Expr, rows: usize, cols: usize, whole: &mut dyn FnMut
             let digits: Vec<usize> = text.bytes().map(|b| usize::from(b - b'0')).collect();
             match digits[..] {
                 [i, j] if i > 0 && j > 0 => Ok(one(i, j)),
-                [_] => Err(format!("行列の成分は、行と列の 2 つの番号で書いてください（(A)_{{{text},1}} など。行の全部は (A)_{{{text},:}}）")),
+                [_] => Err(format!("行列の成分は、行と列の 2 つの番号で書いてください（(A)_{{{text},1}} など。行全体は (A)_{{{text},:}}）")),
                 _ => Err(format!("番号 {text} は、どこまでが行の番号か決まりません。{},{} のように、コンマで分けて書いてください", &text[..text.len() - 1], &text[text.len() - 1..])),
             }
         }

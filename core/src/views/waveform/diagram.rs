@@ -81,10 +81,10 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         s.note(if few.1 == many.1 {
             format!("変数をどの順にしても {} 個", few.1)
         } else {
-            format!("全部の順の中で、いちばん少ないのは ({}) などの {} 個、多いのは ({}) などの {} 個", names_of(&few.0), few.1, names_of(&many.0), many.1)
+            format!("すべての順の中で、最も少ないのは ({}) などの {} 個、多いのは ({}) などの {} 個", names_of(&few.0), few.1, names_of(&many.0), many.1)
         });
         if few.1 != many.1 {
-            for (label, o) in [("いちばん少ない順にする", &few.0), ("いちばん多い順にする", &many.0)] {
+            for (label, o) in [("節の数を最小にする順", &few.0), ("節の数を最大にする順", &many.0)] {
                 s.actions.push(Action { label: label.into(), what: Act::Set("bddorder".into(), o.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" ")) });
             }
         }

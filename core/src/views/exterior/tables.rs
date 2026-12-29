@@ -160,7 +160,7 @@ pub(super) fn table(board: &Board, b: &Block, look: &Look, out: &mut Scene) {
         Some((_, false)) => format!("番号が小さい順なので、そのまま {}", number(product((pi, pj)))),
         Some((key, true)) => format!("入れ替えて {} {}", number(-product((pi, pj))), name_of(&key)),
     };
-    out.note(format!("選んだ升（升をたたくと選べる）: {} の {} と {} の {} から。{how}", u.name, term(&u.parts[b.axes[pi]], b.axes[pi]), v.name, term(&v.parts[b.axes[pj]], b.axes[pj])));
+    out.note(format!("選んだ升（升を押すと選べる）: {} の {} と {} の {} から。{how}", u.name, term(&u.parts[b.axes[pi]], b.axes[pi]), v.name, term(&v.parts[b.axes[pj]], b.axes[pj])));
 }
 
 /// 左の行列と、右の升。右の升 1 つが、左のどの升から決まるか
@@ -244,7 +244,7 @@ fn pairing(board: &Board, x: &Pairing, columns: usize, out: &mut Scene) {
         tracks: vec![Track { target: Target::Fills(light), part: Part::All, data: data(&lit) }, Track { target: Target::Lines(edge), part: Part::All, data: data(&rim) }],
         texts: x.cells.iter().map(|c| c.told.clone()).collect(),
     });
-    out.note(format!("選んだ{}（升をたたくと選べる）: {}", x.what, x.cells[pick].told));
+    out.note(format!("選んだ{}（升を押すと選べる）: {}", x.what, x.cells[pick].told));
 }
 
 /// 3 本の外積の 27 項のうち、残る 6 項

@@ -332,7 +332,7 @@ fn columns(points: &[Vec<f64>], dim: usize) -> Cols {
     (0..dim).map(|k| points.iter().map(|p| p[k]).collect()).collect()
 }
 
-/// 点の並びのうち、左にあって（`left` が None なら、左の点と分かっているもの）右に無い、原点にいちばん近いもの
+/// 点の並びのうち、左にあって（`left` が None なら、左の点と分かっているもの）右に無い、原点に最も近いもの
 pub(super) fn first_missing(left: Option<&Members>, right: &Members, mut points: Vec<Vec<f64>>) -> Option<Vec<f64>> {
     points.retain(|p| p.iter().all(|v| v.is_finite()));
     let dim = points.first()?.len();
@@ -345,7 +345,7 @@ pub(super) fn first_missing(left: Option<&Members>, right: &Members, mut points:
     missing.into_iter().take(200).find(|&i| right.excludes(&points[i])).map(|i| points[i].clone())
 }
 
-/// 境目・角・孤立した点のうち、左にあって右に無いもの（原点にいちばん近いもの）と、左にある点が 1 つでもあったか
+/// 境目・角・孤立した点のうち、左にあって右に無いもの（原点に最も近いもの）と、左にある点が 1 つでもあったか
 pub(super) fn search(left: &Members, right: &Members, grid: &Cols, n: usize) -> (Option<Vec<f64>>, bool) {
     let dim = grid.len();
     let mut points = candidates(left, right, grid, n);

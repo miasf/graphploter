@@ -536,7 +536,7 @@ fn field(book: &Book, f: &forms::Field, told: &dyn Fn(String) -> String) -> Resu
     Ok(Shaped::Scene(Scene::new(format!("ベクトル場 {kind}（成分は ∂/∂{} の順）", names.join(", ∂/∂")))))
 }
 
-/// 描く係数: 複素の係数があれば、実部（全部 0 なら虚部）の項と、その名前
+/// 描く係数: 複素の係数があれば、実部（すべて 0 なら虚部）の項と、その名前
 fn drawn(book: &Book, f: &Form, terms: Vec<Item>) -> (Vec<Item>, &'static str) {
     if !terms.iter().any(|(_, t)| crate::exact::term::has_i(t)) {
         return (terms, "");
@@ -691,7 +691,7 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
         given.push_str(&format!("（{} は、どんななめらかな関数でも。偏微分の順は入れ替えてよいとしました）", shown(&general)));
     }
     let everywhere = if undefined.is_empty() { "どの点でも".to_string() } else { format!("{} の所で", undefined.iter().map(|d| format!("{d} ≠ 0")).collect::<Vec<_>>().join("、")) };
-    let same = if vector { "成分が全部等しい" } else if function { "両辺が等しい" } else { "係数の差が全部 0" };
+    let same = if vector { "成分がすべて等しい" } else if function { "両辺が等しい" } else { "係数の差がすべて 0" };
     Ok(if unknown {
         "真か偽か、この方法では決められません".into()
     } else if now {

@@ -475,7 +475,7 @@ impl Search {
         out
     }
 
-    /// 半直線 `u` が、条件の形の縁と交わるいちばん遠い t
+    /// 半直線 `u` が、条件の形の縁と交わる最も遠い t
     fn edge(&self, u: &[f64], ts: &[f64]) -> Option<f64> {
         let near = |p: &Program, t: f64| self.along(p, u, &[t])[0] >= -ON_EDGE * (1.0 + t);
         let ends: Vec<f64> = self.zero.iter().chain(self.least.iter().map(|l| &l.0)).flat_map(|p| self.crossings(p, &self.along(p, u, ts), u, ts)).collect();

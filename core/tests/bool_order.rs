@@ -110,12 +110,12 @@ fn hasse_diagrams_of_divisors() {
         // 線 1 本 = 2 つの端と切れ目
         assert_eq!(s.lines[0].len(), 3 * lines);
         assert_eq!((s.labels.len(), dots(&s, Role::Closed), dots(&s, Role::Open)), (elements, elements, 0));
-        noted(&s, "分配の法則は成り立ちます");
+        noted(&s, "分配法則は成り立ちます");
         noted(&s, "モジュラーの法則は成り立ちます");
     }
     noted(&scene(&format!("{D12} ; {{hasse}} (K)"), &[]), "補元の無い元: 2, 6");
     noted(&scene(&format!("{D30} ; {{hasse}} (K)"), &[]), "どの元にも補元があります");
-    noted(&scene(&format!("{D30} ; {{hasse}} (K)"), &[]), "原子（いちばん下のすぐ上の元）: 2, 3, 5");
+    noted(&scene(&format!("{D30} ; {{hasse}} (K)"), &[]), "原子（最小元のすぐ上の元）: 2, 3, 5");
     noted(&scene(&format!("{D36} ; {{hasse}} (K)"), &[]), "補元の無い元: 2, 3, 6, 12, 18");
 }
 
@@ -290,7 +290,7 @@ fn lattices_that_break_the_laws() {
     noted(&s, "分配の法則は成り立ちません（125 組のうち反例 6 組）");
     noted(&s, "左 x∧(y∨z) = {1}、右 (x∧y)∨(x∧z) = ∅");
     assert_eq!(marked(&s), ["∅（右）", "{1}（x・左）", "{2}（y）", "{3}（z）"]);
-    noted(&scene(&format!("{M3} ; {{hasse}} (F)"), &["ordershow=mod"]), "モジュラーの法則は成り立ちます（125 組の全部");
+    noted(&scene(&format!("{M3} ; {{hasse}} (F)"), &["ordershow=mod"]), "モジュラーの法則は成り立ちます（125 組すべて");
     let s = scene(&format!("{N5} ; {{hasse}} (F)"), &["ordershow=dist", "orderno=2"]);
     noted(&s, "反例 2 組");
     noted(&s, "反例 2: x = {1, 2}");

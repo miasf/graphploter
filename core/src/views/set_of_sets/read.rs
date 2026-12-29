@@ -26,7 +26,7 @@ pub(super) enum Node {
     Stage(Rc<super::numerals::Tower>, Expr),
     /// 自作の定義 s(A)=A∪⦃A⦄ に集合を渡したもの
     Call { params: Vec<String>, args: Vec<Elem>, body: Box<Node> },
-    /// 集合の集合の、要素の全部の和・共通部分
+    /// 集合の集合の、要素のすべての和・共通部分
     Big(char, Box<Node>),
     /// 対称群 S_n（元は n! 個あるので、1 つずつ作る）
     Symmetric(usize),
@@ -255,7 +255,7 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
         return Ok(Node::Const(s));
     }
     if t.strip_prefix("@bigcup").is_some_and(super::numerals::endless) {
-        return Err("終わりの無い段の和（全部の有限の段を集めたもの）は、有限の計算では調べ切れません。V_4 のように、段を 1 つ決めてください".into());
+        return Err("終わりの無い段の和（すべての有限の段の和集合）は、有限の計算では調べ切れません。V_4 のように、段を 1 つ決めてください".into());
     }
     if let Some(s) = super::super::set_algebra::family_value(t).filter(|_| super::from_algebra(t)) {
         return s.map(Node::Const);

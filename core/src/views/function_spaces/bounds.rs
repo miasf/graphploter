@@ -8,7 +8,7 @@
 //! - $c\int_a^xf$・$c\int_x^bf$（重み 1）: $\frac2\pi\lvert c\rvert(b-a)$（$T^*Tf=\lambda f$ は $f''=-\frac{c^2}\lambda f$ と、片方の端で $f'=0$・もう片方で $f=0$）
 //! - $K(x,t)=\sum u_i(x)v_i(t)$: 有限次元の行列 $(\langle u_i,u_j\rangle)(\int v_iv_j/w)$ の最大の固有値の平方根
 //!
-//! ほかは、多項式を入れた $\lVert Tf\rVert/\lVert f\rVert$ のいちばん大きい値で「少なくとも」、核の 2 乗の積分で「多くとも」だけを言う
+//! ほかは、多項式を入れた $\lVert Tf\rVert/\lVert f\rVert$ の最大値で「少なくとも」、核の 2 乗の積分で「多くとも」だけを言う
 
 use super::sheet::{engine, value, x, Domain, Env, Inner, World};
 use crate::exact::circle::uses;

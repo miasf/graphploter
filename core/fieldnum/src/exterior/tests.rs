@@ -316,7 +316,7 @@ fn the_additive_compound_is_a_derivative() {
     }
 }
 
-/// 𝔽_2 の上で、分けられる元を全部作って並べたものと、関係式が全部 0 の元が一致する
+/// 𝔽_2 の上で、分けられる元を全部作って並べたものと、関係式がすべて 0 の元が一致する
 #[test]
 fn relations_pick_out_the_products() {
     let f = Fp(2);

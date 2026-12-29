@@ -4,6 +4,7 @@
 //! | ファイル | 中身 |
 //! |---|---|
 //! | [`names`] | 番号でない添字: $i'$・$\sigma_n$（n はベクトル）・関数の $\sigma_x$ |
+//! | [`dyads`] | 行列として使う $u\otimes v$（$(u\otimes v)w$・$I-2n\otimes n$） |
 //! | [`shapes`] | 計算で作った行列の大きさ（$S=QK^{\mathsf T}$ の成分 $S_{ij}$。使うのは [`crate::textbook`] の成分の段） |
 //! | [`strain`] | $\partial u_i/\partial x_j$・$\nabla u$（u は値がベクトルの関数） |
 //! | [`weights`] | $\operatorname{softmax}$ と、溢れない指数の割り算 |
@@ -23,6 +24,7 @@ use crate::views::Row;
 
 pub mod attention;
 mod components;
+mod dyads;
 pub(crate) mod entropy;
 mod names;
 pub(crate) mod shapes;
@@ -127,7 +129,7 @@ pub(crate) fn metric(line: &str) -> bool {
 /// 式の一覧の行 `src` とこれから読む行 `rows` の、添字と偏微分の書き方をそろえる（`generic::install` の頭。変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(String, Told)> {
     let all = |f: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(f);
-    if !all(&|l| l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.contains("e_1") || l.contains("{softmax}") || l.contains("e_2") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
+    if !all(&|l| l.contains('⊗') || l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.contains("e_1") || l.contains("{softmax}") || l.contains("e_2") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
         return None;
     }
     let mut told = Told::default();
@@ -239,6 +241,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
             lines.push(row);
             hit = true;
         }
+    }
+    // 行列として使う u⊗v
+    let heads = |f: &dyn Fn(&str, &str) -> bool| -> Vec<String> { lines.iter().chain(&own).filter_map(|l| crate::generic::left_name(l).filter(|n| f(l, n))).collect() };
+    let of = dyads::Names { vectors: heads(&names::tuple), matrices: heads(&|l, n| l.trim_start_matches(n).starts_with("=⟦")) };
+    if let Some((all, rest)) = dyads::open(&lines, &own, &of) {
+        (lines, own) = (all, rest);
+        hit = true;
     }
     // 単位ベクトルの積の和で決めた A を行列として使う行 det A・AA^* があれば、A の行を行列に
     if let Some(changed) = components::as_matrices(&lines, &own) {

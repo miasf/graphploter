@@ -272,7 +272,7 @@ fn the_real_line_and_the_integers_are_the_usual_calculi() {
 fn derivatives_on_time_scales() {
     let f = "f(t)=t^(2)";
     is(&[f, "{vec_T}=⦃1,2,4,8⦄", "f^({Delta})(2)"], 6.0, "6");
-    refused(&[f, "{vec_T}=⦃1,2,4,8⦄", "f^({Delta})(8)"], "いちばん右");
+    refused(&[f, "{vec_T}=⦃1,2,4,8⦄", "f^({Delta})(8)"], "右端");
     refused(&[f, "{vec_T}=⦃1,2,4,8⦄", "f^({Delta})(3)"], "点ではありません");
     is(&[f, "{vec_T}=((1)/(2))ℤ", "f^({Delta})(1)"], 2.5, r"\frac{5}{2}");
     is(&[f, "{vec_T}=2^(ℕ)", "f^({Delta})(4)"], 12.0, "12");

@@ -1372,7 +1372,7 @@ impl Judge<'_> {
         } else if found.complete {
             Answer::No
         } else {
-            Answer::Unsure("数値で調べた範囲には見つかりませんが、全部は調べきれていません".into())
+            Answer::Unsure("数値で調べた範囲には見つかりませんが、すべては調べきれていません".into())
         }))
     }
 

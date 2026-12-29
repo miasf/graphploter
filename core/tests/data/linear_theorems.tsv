@@ -106,7 +106,7 @@
 104	整数	A=\begin{pmatrix}2&3\\3&4\end{pmatrix};;A^{-1}\in\mathbb Z^{2\times2}	真	det −1
 105	整数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M^{-1}\in M_2(\mathbb Z)	偽	det −2
 106	整数	A=\begin{pmatrix}2&3\\3&4\end{pmatrix};;A^{-1}\in M_2(\mathbb Z)	真	det −1
-107	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A\in\mathbb Z^{2\times2}	真	成分が全部整数
+107	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A\in\mathbb Z^{2\times2}	真	成分がすべて整数
 108	整数	A=\begin{pmatrix}\frac12&0\\0&2\end{pmatrix};;A\in\mathbb Z^{2\times2}	偽	成分 1/2
 109	整数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M^{-1}\in\mathbb Q^{2\times2}	真	成分は分数
 110	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A^{-1}\in\mathbb Z^{3\times3}	偽	大きさが違う

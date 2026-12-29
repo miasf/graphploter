@@ -338,11 +338,11 @@ fn by_singular_values(out: &mut Scene, f: &Found) -> Ends {
     };
     let told = if f.label.is_empty() { norm.clone() } else { format!("長さ {norm}") };
     if rank == 0 {
-        out.note(format!("どの向きも全部 0 になります。{norm} = 0、条件数 = ∞"));
+        out.note(format!("どの向きもすべて 0 になります。{norm} = 0、条件数 = ∞"));
         return Ends { long: None, short: None };
     }
     if round(top, low) {
-        out.note(format!("どの向きも {} 倍で、いちばん伸びる向きは 1 つに決まりません。{norm} = {}、条件数 = 1", show(top), show(top)));
+        out.note(format!("どの向きも {} 倍で、最も伸びる向きは 1 つに決まりません。{norm} = {}、条件数 = 1", show(top), show(top)));
         return Ends { long: None, short: None };
     }
     let long = (!round(top, s[1])).then(|| end(0));
@@ -350,20 +350,20 @@ fn by_singular_values(out: &mut Scene, f: &Found) -> Ends {
     let shorter = alone.then(|| end(n - 1));
     let ways = |k: usize| if k == 2 { "平面".to_string() } else { format!("{k} 次元の空間") };
     let up = match &long {
-        Some(e) => format!("いちばん伸びる向き v₁ = {} → {} = {}、{told} = {}", vector_text(&e.at), image_name(&f.label, "v₁"), vector_text(&e.to), show(top)),
-        None => format!("いちばん伸びる向きは 1 つに決まりません（{}の中のどの向きも {} 倍）。{norm} = {}", ways(s.iter().filter(|v| round(**v, top)).count()), show(top), show(top)),
+        Some(e) => format!("最も伸びる向き v₁ = {} → {} = {}、{told} = {}", vector_text(&e.at), image_name(&f.label, "v₁"), vector_text(&e.to), show(top)),
+        None => format!("最も伸びる向きは 1 つに決まりません（{}の中のどの向きも {} 倍）。{norm} = {}", ways(s.iter().filter(|v| round(**v, top)).count()), show(top), show(top)),
     };
     let zero = low == 0.0;
     let down = match &shorter {
-        Some(e) if zero => format!("いちばん縮む向き v₂ = {} は 0 につぶれる（核の向き）", vector_text(&e.at)),
-        Some(e) => format!("いちばん縮む向き v₂ = {} → {} = {}、長さ {}", vector_text(&e.at), image_name(&f.label, "v₂"), vector_text(&e.to), show(low)),
-        None if zero => format!("核（{}）の向きは、どれも 0 につぶれる", ways(n - rank)),
-        None => format!("いちばん縮む向きは 1 つに決まりません（{}の中のどの向きも {} 倍）", ways(s.iter().filter(|v| round(**v, low)).count()), show(low)),
+        Some(e) if zero => format!("最も縮む向き v₂ = {} は 0 になる（核の向き）", vector_text(&e.at)),
+        Some(e) => format!("最も縮む向き v₂ = {} → {} = {}、長さ {}", vector_text(&e.at), image_name(&f.label, "v₂"), vector_text(&e.to), show(low)),
+        None if zero => format!("核（{}）の向きは、どれも 0 になる", ways(n - rank)),
+        None => format!("最も縮む向きは 1 つに決まりません（{}の中のどの向きも {} 倍）", ways(s.iter().filter(|v| round(**v, low)).count()), show(low)),
     };
     out.note(format!("{up} ／ {down}"));
     let small = s[short - 1];
     out.note(if small == 0.0 {
-        "条件数 = ∞（つぶれる向きがあり、元に戻せない）".to_string()
+        "条件数 = ∞（0 に写る向きがあり、逆に戻せない）".to_string()
     } else if zero {
         format!(
             "条件数 = {}（核に直角な向きだけで比べた {} ÷ {}）。核の向きも入れた「最大 ÷ 最小」は ∞（最小が 0）",
@@ -385,8 +385,8 @@ fn by_search(row: &Row, out: &mut Scene, f: &Found, r: &Reading) -> Ends {
     out.note(format!("条件に合う v の形（ふつうの単位円とは違うことがあります）を、{name}で写します"));
     let tell = |what: &str, v: &str, e: &End| format!("{what} {}: {v} = {} → {} = {}", format_number(e.value), vector_text(&e.at), image_name(&f.label, v), vector_text(&e.to));
     let mut parts = Vec::new();
-    parts.extend(ends.long.as_ref().map(|e| tell("いちばん大きい値", "v₁", e)));
-    parts.extend(ends.short.as_ref().map(|e| tell("いちばん小さい値", "v₂", e)));
+    parts.extend(ends.long.as_ref().map(|e| tell("最大値", "v₁", e)));
+    parts.extend(ends.short.as_ref().map(|e| tell("最小値", "v₂", e)));
     if let (Some(a), Some(b)) = (&ends.long, &ends.short) {
         parts.push(format!("比 = {}", if b.value == 0.0 { "∞".into() } else { format_number(a.value / b.value) }));
     }

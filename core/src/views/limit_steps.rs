@@ -157,7 +157,7 @@ fn scene(row: &Row, q: &Ask) -> Option<Scene> {
             list.extend([from as f64, (to - from) as f64]);
         }
         let top = list.iter().map(|p| p.1).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
-        texts.push(format!("{} = {}: 面積 {}、いちばん高い所 {}", crate::expand::screen_name(&q.n), short(*n), if size.is_finite() { short(*size) } else { "—".into() }, short(top)));
+        texts.push(format!("{} = {}: 面積 {}、最大値 {}", crate::expand::screen_name(&q.n), short(*n), if size.is_finite() { short(*size) } else { "—".into() }, short(top)));
     }
     let mut s = Scene { value_only: true, ..Default::default() };
     let mut tracks = Vec::new();
@@ -177,7 +177,7 @@ fn scene(row: &Row, q: &Ask) -> Option<Scene> {
         let mut ys = vec![f64::NAN; xs.len()];
         g.eval_batch_real(&[&xs], &mut ys);
         if ys.iter().any(|y| y.is_finite()) {
-            s.line(Layer::new(Role::Main, &xs.iter().zip(&ys).map(|(x, y)| if y.is_finite() { at(*x, *y) } else { BREAK }).collect::<Vec<_>>()).tone(2).named("点ごとの行き先 lim f"));
+            s.line(Layer::new(Role::Main, &xs.iter().zip(&ys).map(|(x, y)| if y.is_finite() { at(*x, *y) } else { BREAK }).collect::<Vec<_>>()).tone(2).named("点ごとの極限 lim f"));
         }
     }
     // 2 つの値は、別々に求める

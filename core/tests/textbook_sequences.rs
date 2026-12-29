@@ -86,7 +86,7 @@ fn sets_of_sequences() {
     assert!(got.contains("n = 2 の項が ℤ に入りません"), "{got}");
     for row in ["ℚ^(ℕ)", "S=ℚ^(ℕ)"] {
         let got = Sets::new().read(row).unwrap();
-        assert!(got.contains("ℚ の数列の全部の集まり"), "{row}: {got}");
+        assert!(got.contains("ℚ の数列の全体"), "{row}: {got}");
     }
 }
 

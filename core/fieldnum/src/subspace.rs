@@ -65,7 +65,7 @@ impl<E: Clone + PartialEq + std::fmt::Debug> Span<E> {
         Some(Span { n, basis: (0..red.pivots.len()).map(|i| red.grid.row(i).to_vec()).collect() })
     }
 
-    /// 1 次式 `rows` が全部 0 になる所
+    /// 1 次式 `rows` がすべて 0 になる所
     pub fn vanishing<F: Arith<E = E>>(f: &F, rows: &[Vec<E>], n: usize) -> Option<Span<E>> {
         if rows.is_empty() {
             return Some(Span::whole(f, n));

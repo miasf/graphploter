@@ -87,7 +87,7 @@ pub(super) const PER_POINT: f64 = 2_000.0;
 pub(super) const FROM_TABLE: usize = 7;
 pub(super) const SHARE: usize = 8;
 const AVERAGE: usize = 9;
-/// 漸化式の道すじ（[`Walks`]）。11・12 は関数の列の段と積分（[`super::steps::STAGE`]・[`super::steps::INTEGRAL`]）
+/// 漸化式の標本経路（[`Walks`]）。11・12 は関数の列の段と積分（[`super::steps::STAGE`]・[`super::steps::INTEGRAL`]）
 const WALK: usize = 10;
 
 /// 命令で番号を付けて引く表（式に入らないもの）
@@ -942,7 +942,7 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
                     columns = vec![Vec::new(); parts.len()];
                 }
                 if parts.len() != columns.len() {
-                    return Err(format!("{name} ∼ {{…}} の要素は、全部を数にするか、成分の数が同じ点にしてください"));
+                    return Err(format!("{name} ∼ {{…}} の要素は、すべて数にするか、成分の数が同じ点にしてください"));
                 }
                 for (c, p) in columns.iter_mut().zip(&parts) {
                     c.push(constant(p, x.params).ok_or_else(|| unknown(p, x.params, "有限集合の要素"))?);
@@ -1059,7 +1059,7 @@ fn density(x: &mut Expander, f: &str) -> Result<(u64, Expr), String> {
         let made = Density::new(&|xs, ys| prog.eval_batch_real(&[xs], ys));
         made.map(|d| Table::Density(d, Own { body: body.clone(), prog, given: None })).map_err(|e| match e {
             DensityError::Negative(x) => format!("{f} は密度にできません: 値が負の所があります（x = {} の近く）。0 以上の関数にしてください", short(x)),
-            DensityError::Infinite => format!("{f} は密度にできません: 全部を足した大きさ（−∞ から ∞ までの積分）が有限になりません。区間の外を 0 にしてください（例: {f}(x) に 1_[0, 1](x) を掛ける）"),
+            DensityError::Infinite => format!("{f} は密度にできません: −∞ から ∞ までの積分が有限になりません。区間の外を 0 にしてください（例: {f}(x) に 1_[0, 1](x) を掛ける）"),
             DensityError::Zero => format!("{f} は密度にできません: どこでも 0 です（山の幅がとても狭いと見つけられません）"),
         })
     })?;
@@ -1298,7 +1298,7 @@ fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<
         return Err("平均を取る量に、値の無い標本があります（ln や √ の中が負になる・0 で割るなど）。場合分けで外してください".into());
     }
     if what.conditional() && columns[1].iter().all(|v| *v == 0.0) && fixed.is_none() {
-        let point = if what == Statistic::Ratio { "" } else { "（続いた値の量が、ちょうど 1 つの値になる確率は 0 です。Y の値ごとの平均は E[X ∣ Y] の行で見られます）" };
+        let point = if what == Statistic::Ratio { "" } else { "（連続な量が、特定の 1 つの値になる確率は 0 です。Y の値ごとの平均は E[X ∣ Y] の行で見られます）" };
         return Err(format!("条件に合う標本がありません（{} 個のうち 0 個）。⚙ の標本の数を増やすか、条件をゆるめてください{point}", timing::count_text(done as f64)));
     }
     if collecting {
@@ -1376,7 +1376,7 @@ fn heavy(influence: &[f64]) -> bool {
     influence.len() >= 500 && top > 0.25 * all && all > 0.0
 }
 
-const HEAVY: &str = "飛び離れた標本が 1 つで散らばりの大半を占めています。平均や分散が有限でない量かもしれません（種を替えると大きく変わります）";
+const HEAVY: &str = "極端に離れた標本が 1 つで散らばりの大半を占めています。平均や分散が有限でない量かもしれません（種を替えると大きく変わります）";
 
 /// 標本の数（⚙ の `n`。動かしている間は 1/8）
 pub(super) fn count(default: f64) -> usize {
@@ -1967,7 +1967,7 @@ fn declaration_scene(row: &Row, d: &Declared) -> Result<Scene, String> {
         Spec::Finite(items) => format!("{{{}}} のどれか（どれも確率 1/{}）", items.join(", "), items.len()),
         Spec::Density(f) => {
             if let Some(Table::Density(t, _)) = table(args[1] as u64).as_deref() {
-                notes.push(format!("{f} の全部の合計は {}（これで割って密度にしました）", short(t.total)));
+                notes.push(format!("{f} の積分の値は {}（これで割って密度にしました）", short(t.total)));
             }
             format!("密度 {f}")
         }
@@ -2069,7 +2069,7 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
     }
     let endless = found.iter().find_map(|f| if let Endless::Value(name) = f.endless { Some(name) } else { None });
     let mut s = Scene::new(if let Some(name) = endless {
-        format!("{name}は有限になりません（大きさ × 密度の積分が収束しません。標本からの数は、標本を増やしても落ち着きません）")
+        format!("{name}は有限になりません（大きさ × 密度の積分が収束しません。標本からの数は、標本を増やしても収束しません）")
     } else if let Some(all) = &exact {
         let how = if all.iter().any(|e| e.1 == How::Integral) { "密度の積分から" } else { "正確" };
         format!("値 {}（{how}）", short(value))
@@ -2285,7 +2285,7 @@ pub(super) fn jumps(at: &dyn Fn(f64) -> f64, mut a: (f64, f64), mut b: (f64, f64
 }
 
 // ---------------------------------------------------------------------------
-// 漸化式の道すじ（FV11）: S_(n+1) = 0.9 S_(n) + ε_(n)
+// 漸化式の標本経路（FV11）: S_(n+1) = 0.9 S_(n) + ε_(n)
 //
 // 番号と標本の番号から引く表 [`Walks`] を 1 つ作る（互いに使い合う数列は、まとめて 1 つの表）。式の中の `S_(k)` は、表から引く命令
 // `Func::RandAt`（種類 [`WALK`]）になるので、S_20・P(S_10 > 0)・E[S_5]・(X_n, Y_n)・y = S_(round(x)) が、どれも今までの道でそのまま計算できる。
@@ -2776,7 +2776,7 @@ fn walk_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, 
         };
     }
     let Some((id, t)) = walks(name, x.params)? else { return Ok(None) };
-    let Table::Walks(w) = &*t else { return Err("内部エラー: 道すじの表".into()) };
+    let Table::Walks(w) = &*t else { return Err("内部エラー: 標本経路の表".into()) };
     let at = x.scalar(index)?;
     let at = match constant(&at, x.params) {
         Some(v) => {
@@ -2894,7 +2894,7 @@ fn side_bins(values: &[f64], thin: f64) -> Vec<[f64; 3]> {
     } else {
         let (low, high) = (v[n / 4], v[3 * n / 4]);
         let iqr = high - low;
-        // 飛び離れた値（真ん中の半分から、その幅の 6 倍より遠い）は束に入れない（入れると、束が 2〜3 本の大きな長方形になる）
+        // 極端に離れた値（真ん中の半分から、その幅の 6 倍より遠い）は束に入れない（入れると、束が 2〜3 本の大きな長方形になる）
         if iqr > 0.0 {
             v.retain(|x| (low - 6.0 * iqr..=high + 6.0 * iqr).contains(x));
         }
@@ -2923,7 +2923,7 @@ fn walk_row(row: &Row) -> Result<Option<Shaped>, String> {
     let defs = current_defs();
     let Some(own) = defs.views.iter().find(|c| c.line == row.source && matches!(held(c), Some(Held::Passed))) else { return Ok(None) };
     let Some((id, t)) = walks(own.name(), row.params)? else { return Ok(None) };
-    let Table::Walks(w) = &*t else { return Err("内部エラー: 道すじの表".into()) };
+    let Table::Walks(w) = &*t else { return Err("内部エラー: 標本経路の表".into()) };
     let size = w.comps[0];
     if size > 3 {
         return Err(format!("点の漸化式の成分は 3 つまでです（{size} 個あります）"));
@@ -2945,7 +2945,7 @@ fn walk_scene(row: &Row, id: u64, w: &Walks, first: i64, last: i64) -> Result<Sc
     use timing::Resumed;
     let (size, name) = (w.comps[0], &w.names[0]);
     let range = |to: i64| format!("n = {first}〜{}", timing::count_text(to as f64));
-    let mut s = Scene::new(format!("{name} の道すじ（{}）", range(last)));
+    let mut s = Scene::new(format!("{name} の標本経路（{}）", range(last)));
     if !row.draw {
         return Ok(s);
     }
@@ -3020,7 +3020,7 @@ fn walk_scene(row: &Row, id: u64, w: &Walks, first: i64, last: i64) -> Result<Sc
         timing::note_unfinished(&format!("n = {} まで", timing::count_text(done as f64)));
     }
     draw_course(row, &mut s, w, &c, copies, spread);
-    s.note(format!("道すじ {copies} 本（{}{}）", range(done), if sample > 0 { format!("。{} 本目から", sample + 1) } else { String::new() }));
+    s.note(format!("標本経路 {copies} 本（{}{}）", range(done), if sample > 0 { format!("。{} 本目から", sample + 1) } else { String::new() }));
     timing::save(&key, c, done >= last);
     Ok(s)
 }
@@ -3042,12 +3042,12 @@ fn draw_course(row: &Row, s: &mut Scene, w: &Walks, c: &Course, copies: usize, s
             others.push(BREAK);
         }
         let first = single_sample().unwrap_or(0) as usize;
-        let tags = (1..copies).map(|i| format!("道すじ {} 本目", first + i + 1)).collect();
-        s.line(Layer { pieces, tags, ..Layer::new(Role::Aux, &others) }.named("ほかの道すじ"));
+        let tags = (1..copies).map(|i| format!("標本経路 {} 本目", first + i + 1)).collect();
+        s.line(Layer { pieces, tags, ..Layer::new(Role::Aux, &others) }.named("ほかの標本経路"));
     }
-    s.line(Layer::new(Role::Main, &path(0)).named("道すじ"));
+    s.line(Layer::new(Role::Main, &path(0)).named("標本経路"));
     let Some(end) = c.moments.last() else { return };
-    // 裾が重い（標準偏差が、少しの飛び離れた値だけで決まる）時刻が半分より多ければ、帯は標本の真ん中の 68 %（道すじの全部で同じ描き方）
+    // 裾が重い（標準偏差が、少しの極端に離れた値だけで決まる）時刻が半分より多ければ、帯は標本の真ん中の 68 %（道すじの全部で同じ描き方）
     let heavy = size == 1 && 2 * c.moments.iter().filter(|m| m.heavy()).count() > c.moments.len();
     let mut tracks = Vec::new();
     if size == 1 {
@@ -3104,7 +3104,7 @@ fn draw_course(row: &Row, s: &mut Scene, w: &Walks, c: &Course, copies: usize, s
     let var = if heavy { String::new() } else { format!("、分散 {}", short(end.sd * end.sd)) };
     s.note(format!("n = {} では {}{var}（標本 {} 個から）", timing::count_text(end.n as f64), of(end), timing::count_text(count(DRAWN) as f64)));
     if heavy {
-        s.note("裾が重く、平均と標準偏差は少しの飛び離れた値で決まってしまうので、線は中央値、帯は標本の 16 % から 84 % までの所です");
+        s.note("裾が重く、平均と標準偏差は少しの極端に離れた値で決まってしまうので、線は中央値、帯は標本の 16 % から 84 % までの所です");
     }
     if c.frames.len() > 1 {
         let texts = c.frames.iter().map(|(n, _)| c.moments.iter().find(|m| m.n == *n).map_or(String::new(), |m| format!("n = {}：{}", timing::count_text(*n as f64), of(m)))).collect();
@@ -3408,7 +3408,7 @@ pub(super) fn bars(row: &Row, s: &mut Scene, raw: &[f64], tone: u8) {
     s.fills[from.0..].iter_mut().chain(&mut s.lines[from.1..]).chain(&mut s.points[from.2..]).for_each(|l| l.tone = tone);
 }
 
-/// [`bars`] で、重さのある点とみる値を、ほかの並び `like`（小さい順）に合わせたもの（全部の点と、選んだ一部を比べるとき。文書 30 の DF2）。
+/// [`bars`] で、重さのある点とみる値を、ほかの並び `like`（小さい順）に合わせたもの（すべての点と、選んだ一部を比べるとき。文書 30 の DF2）。
 /// `times` は ▶ で増やす標本の数
 pub(super) fn bars_like(row: &Row, s: &mut Scene, raw: &[f64], like: &[f64], tone: u8, times: Option<&[usize]>) {
     let mut sorted = raw.to_vec();

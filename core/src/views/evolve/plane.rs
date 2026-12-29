@@ -113,7 +113,7 @@ impl Builder<'_> {
         }
         let n = pretty(&u.name);
         let top = "t".repeat(u.order);
-        Err(format!("{n}_{}{}{} は、この式ではまだ使えません（いちばん高い時間の微分は {n}_{top} だけにしてください）", "t".repeat(a), "x".repeat(b[0]), "y".repeat(b[1])))
+        Err(format!("{n}_{}{}{} は、この式ではまだ使えません（最高階の時間微分は {n}_{top} だけにしてください）", "t".repeat(a), "x".repeat(b[0]), "y".repeat(b[1])))
     }
 
     /// 添字の文字（`xx`・`xy`・`t`）を、時間と空間の微分の回数に
@@ -539,7 +539,7 @@ fn build(row: &Row, raw: &Raw) -> Result<Result<Problem, Scene>, String> {
         let e = fold(&diff::sub(l, r));
         let tops: Vec<usize> = (0..b.unknowns.len()).filter(|&k| e.uses_var(&tv(k))).collect();
         let [k] = tops.as_slice() else {
-            return Err("1 つの式には、時間の微分（いちばん高い階のもの）を 1 つの関数の分だけ書いてください".into());
+            return Err("1 つの式には、時間の微分（最高階のもの）を 1 つの関数の分だけ書いてください".into());
         };
         let (k, n) = (*k, pretty(&b.unknowns[*k].name));
         if std::mem::replace(&mut taken[k], true) {
@@ -1120,7 +1120,7 @@ pub fn evolve(row: &Row, raw: &Raw) -> Result<Scene, String> {
     let n = 2 * (row.settings.number("cells", 128.0).round().max(16.0) as usize).div_ceil(2);
     // 動かしている間は粗く、確かめの 2 回目もしない
     let (n, refine) = if row.coarse { (2 * n.div_ceil(8).max(8), false) } else { (n, true) };
-    // 解の全部の入力（見せ方・表示範囲は入れない: 画面を動かしても解き直さない）
+    // 解の全体の入力（見せ方・表示範囲は入れない: 画面を動かしても解き直さない）
     let ends = p.ends.iter().flatten().flatten().map(|e| (e.0, &e.1)).collect::<Vec<_>>();
     let key = crate::timing::digest(&[&"evolve2", &p.lin, &p.rest, &p.fluxes, &p.start, &ends, &p.range, &p.time, &p.periodic, &n, &refine, &row.params]);
     let task = Task { p: &p, f: &f, n, refine, key };

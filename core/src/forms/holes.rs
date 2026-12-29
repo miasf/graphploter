@@ -8,7 +8,7 @@
 //!   （点なら $m=0$、直線なら $m=1$）1 つにつき、$H^{n-1-m}$ が 1 増える。半直線のように片側だけ無限なら、増えない
 //! - 重なり・触れ合いは式のまま（正確な符号で）調べ、決められなければ [`Err`]。近い数だから離れているとは言わない
 //!
-//! 係数の決まる所の全部（[`Place::natural`]）も同じ形で持つ。「式 $g$ が範囲のどの点でも 0 でない」の確かめ（[`Place::sign`]）は、
+//! 係数が定義される点すべて（[`Place::natural`]）も同じ形で持つ。「式 $g$ が範囲のどの点でも 0 でない」の確かめ（[`Place::sign`]）は、
 //! 平方完成か、範囲の条件との 1 次の組み合わせで示せたときだけ言う
 
 use std::collections::BTreeMap;
@@ -670,7 +670,7 @@ impl Place {
         Place::new(names, String::new())
     }
 
-    /// 係数の決まる所の全部
+    /// 係数が定義される点すべて
     pub(super) fn natural(names: &[String], needed: Vec<(Term, Need)>) -> Place {
         let mut out = Place::new(names, String::new());
         let mut said: Vec<String> = Vec::new();
@@ -683,7 +683,7 @@ impl Place {
             said.push(format!("{} {} 0", plainly(&g).unwrap_or_else(|| "（割る式）".into()), if n == Need::Nonzero { "≠" } else { ">" }));
             out.require(g, n);
         }
-        out.text = if said.is_empty() { "係数の決まる所の全部（どの点でも決まる）".into() } else { format!("係数の決まる所の全部（{}）", said.join("、")) };
+        out.text = if said.is_empty() { "係数が定義される点すべて（どの点でも決まる）".into() } else { format!("係数が定義される点すべて（{}）", said.join("、")) };
         out
     }
 

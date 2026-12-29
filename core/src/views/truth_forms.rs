@@ -14,7 +14,7 @@
 //! | ⚙ の鍵 | 中身 |
 //! |---|---|
 //! | `tf` | 入り切り |
-//! | `tfpick` | 選んだ係数のマス: 4 × 行 + 列（列は 0 割る・1 ⊕・2 実数・3 波）。表のマスをたたくと入る |
+//! | `tfpick` | 選んだ係数のマス: 4 × 行 + 列（列は 0 割る・1 ⊕・2 実数・3 波）。表のマスを押すと入る |
 //! | `tfshow` | 図の値: `whole` 元の関数・`term` 選んだ項だけ・`without` 選んだ項を除く・`rest` 元との差（無ければ、選んだ項まで足した値） |
 //! | `tfvar` | 割る・微分する・止める変数の番号（0 から） |
 //! | `tfside` | `diff` 微分を重ねる・`0`・`1` 変数をその値に止めた表にする |
@@ -428,7 +428,7 @@ impl<'a> Sheet<'a> {
         let most = gaps.iter().flatten().fold(0.0f64, |a, v| a.max(v.abs()));
         let known = gaps.len() - open;
         let what = match self.show {
-            Show::Whole => "全部足した値",
+            Show::Whole => "すべて足した値",
             Show::Term => "選んだ項だけの値",
             Show::Without => "選んだ項を除いた値",
             _ => "選んだ項まで足した値",

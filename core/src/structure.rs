@@ -274,7 +274,7 @@ fn endless(row: &Row, k: &str, s: &Source, name: &str) -> Result<Scene, String> 
     tell(&mut out, &found);
     notes.iter().for_each(|n| out.note(n));
     if found.iter().all(|f| f.out.holds()) {
-        out.note("どの法則も、式の計算で全部の元について決まりました");
+        out.note("どの法則も、式の計算ですべての元について確かめられました");
     }
     if row.draw && s.shape == Shape::One {
         portrait::draw(row, &mut out, k, s, &found);

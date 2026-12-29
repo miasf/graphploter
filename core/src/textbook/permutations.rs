@@ -472,7 +472,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     if l.n > 0 && set.is_none() && l.scopes.iter().any(|s| s.to > s.from) {
-        notes.push(format!("S_{0} は、1 から {0} までの番号の置換の全部（{0}! = {1} 個）です", l.n, group::factorial(l.n)));
+        notes.push(format!("S_{0} は、1 から {0} までの番号の置換全体（{0}! = {1} 個）です", l.n, group::factorial(l.n)));
     }
     super::depends(&out, l.used.take());
     if !l.scopes.is_empty() {

@@ -1668,7 +1668,7 @@ fn quantifiers() {
         error_of("@exists(a,0,1) x^2+y^2+(z-a)^2 = 1 ∧ x ≥ 0", ""),
         error_of("@exists(a,0,1) x^2+y^2+(z-a)^2 = 1, x ≥ 0", "")
     );
-    // ∀a: x ≤ a ∨ x > a は不等式の領域 1 つ（G ≤ 0 が全部の点で成り立つことは equation.rs のテスト）
+    // ∀a: x ≤ a ∨ x > a は不等式の領域 1 つ（G ≤ 0 がすべての点で成り立つことは equation.rs のテスト）
     let m = run("@forall(a,0,1) x ≤ a ∨ x > a", "", &[]).unwrap();
     // 折れ目のある min(x − a, a − x) の最大は、折れ目の点で正確に求まるので、近似の注は付かない（2026-12-26）
     assert!(m.kind().contains("不等式の領域") && !m.kind().contains("近似"), "{}", m.kind());

@@ -89,7 +89,7 @@ impl Op {
             Op::Svd => "特異値分解 A = UΣV*",
             Op::Polar => "極分解 A = QS",
             Op::Cholesky => "コレスキー分解 A = LL*",
-            Op::Project => "影（直交射影）",
+            Op::Project => "正射影（直交射影）",
             Op::LeastSquares => "最小二乗解",
             Op::LowRank => "低い階数の近似",
             Op::Inertia => "慣性（正・負・0 の数）",
@@ -206,7 +206,7 @@ pub(crate) fn run<S: Root>(t: &Task<S>, tol: f64) -> Result<Option<Vec<Grid<S>>>
         Op::LeastSquares => {
             let f = core::least_squares(m, n, &t.a.a, t.form.as_ref().map(|g| g.a.as_slice()), t.b.as_deref().unwrap_or(&[]), tol).map_err(told)?;
             if !f.free.is_empty() {
-                crate::expand::add_note("列が 1 次従属なので、誤差がいちばん小さい答えは 1 つに決まりません。いちばん短いものを出しています");
+                crate::expand::add_note("列が 1 次従属なので、最小二乗解は 1 つに決まりません。長さが最小のものを表示しています");
             }
             vec![vector(f.x)]
         }
@@ -258,11 +258,11 @@ pub(crate) fn run_decimal(t: &Task<C>) -> Result<Vec<Grid<C>>, String> {
         _ => {
             let k = t.count;
             if k < f.s.len() && k > 0 && (f.s[k - 1] - f.s[k]).abs() <= TOL * f.s[0] && f.s[k] > 0.0 {
-                crate::expand::add_note(&format!("{k} 番目と {} 番目の特異値が同じなので、いちばん近い行列は 1 つに決まりません（そのうちの 1 つを出しています）", k + 1));
+                crate::expand::add_note(&format!("{k} 番目と {} 番目の特異値が同じなので、最も近い行列は 1 つに決まりません（そのうちの 1 つを出しています）", k + 1));
             }
             let gap = f.s.get(k).copied().unwrap_or(0.0);
             let rest = f.s.iter().skip(k).fold(0.0f64, |s, v| s.hypot(*v));
-            crate::expand::add_note(&format!("階数 {} の行列での、いちばん近い近似。誤差は ‖A − Aₖ‖ = {}（成分の 2 乗の和では {}）", k.min(f.s.len()), crate::equation::format_number(gap), crate::equation::format_number(rest)));
+            crate::expand::add_note(&format!("階数 {} の行列での、最良の近似。誤差は ‖A − Aₖ‖ = {}（成分の 2 乗の和では {}）", k.min(f.s.len()), crate::equation::format_number(gap), crate::equation::format_number(rest)));
             vec![grid(m, n, core::low_rank(m, n, &f, k))]
         }
     })
@@ -688,7 +688,7 @@ pub(crate) fn task<R: Reader>(
                 out.b = Some(heads);
                 n
             } else {
-                out.b = Some(vector(r, args.first().ok_or("proj_V(u) の u を書いてください")?, n, "影を落とす u ")?);
+                out.b = Some(vector(r, args.first().ok_or("proj_V(u) の u を書いてください")?, n, "射影する u ")?);
                 1
             };
             if args.len() > used + 1 {
@@ -1055,7 +1055,7 @@ fn rounded(x: &mut Expander, args: &[Expr], choose: bool) -> Result<Val, String>
     }
     let numbers = |g: &[Expr]| crate::expand::numbers(g, x.params).ok_or_else(|| crate::eval::only_numbers(g, x.params, || format!("{name} の成分は、数とスライダーだけで書いてください")));
     let (a, b) = (numbers(&a.a)?, numbers(&b.a)?);
-    crate::expand::add_note(&format!("1 回計算するたびに {d} 桁に丸めた消去の答え（{}）", if choose { "割る数に、列でいちばん大きい成分を選ぶ" } else { "割る数を選ばない" }));
+    crate::expand::add_note(&format!("1 回計算するたびに {d} 桁に丸めた消去の答え（{}）", if choose { "割る数に、列で絶対値が最大の成分を選ぶ" } else { "割る数を選ばない" }));
     match core::rounded_solve(n, &a, &b, d, choose) {
         Some(v) if v.iter().all(|v| v.is_finite()) => Ok(Val::S(Expr::Tuple(v.into_iter().map(Expr::Num).collect()))),
         _ => Err(format!("{d} 桁に丸めると、割る数が 0 になって解けません")),

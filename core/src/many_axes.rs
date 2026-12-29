@@ -80,7 +80,7 @@ pub fn numbered_name(k: usize) -> String {
     format!("x{}", crate::numbered::subscript(k + 1))
 }
 
-// ---- 2 次式の影 ----
+// ---- 2 次式の図形の射影 ----
 
 /// 座標の 2 次式 $\sum a_{ij}x_ix_j+\sum b_ix_i+c$（i ≤ j）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -292,16 +292,16 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
         let mu: [f64; 4] = std::array::from_fn(|i| rows[i].0 - dot(&half[i], &lb));
         let s = |i: usize, j: usize| rho * dot(&half[i], &half[j]);
         if deep.is_some() && mu[3] - s(3, 3).sqrt() < crate::mesh::NEAR {
-            return Err("図形が視点の手前にかかるので、透視の影は出せません（透視を弱くするか、［座標を保つ］にしてください）".into());
+            return Err("図形が視点の手前にかかるので、透視の射影は出せません（透視を弱くするか、［座標を保つ］にしてください）".into());
         }
         if rho == 0.0 {
-            return Err("図形が 1 点なので、影も 1 点です".into());
+            return Err("図形が 1 点なので、射影も 1 点です".into());
         }
         let dual = std::array::from_fn(|i| std::array::from_fn(|j| s(i, j) - mu[i] * mu[j]));
-        return inverse4(dual).map(Shadow::Ellipsoid).ok_or_else(|| "影の境目を決められませんでした".into());
+        return inverse4(dual).map(Shadow::Ellipsoid).ok_or_else(|| "射影の境界を決められませんでした".into());
     }
     if deep.is_some() {
-        return Err("閉じていない 2 次式の影は、透視では出せません（［座標を保つ］にしてください）".into());
+        return Err("有界でない 2 次式の図形の射影は、透視では出せません（［座標を保つ］にしてください）".into());
     }
     // 画面の 3 座標 v を止めた残りの方向 h（x = Pᵀ(v − c₀) + N h）で、q の最小を取る
     let p = view.rows.each_ref().map(row);
@@ -351,7 +351,7 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
     if rel == Rel::Eq {
         let turned: Dense = h.iter().map(|r| r.iter().map(|v| -v).collect()).collect();
         if h.is_empty() {
-            return Err("式が隠れた座標を使わないので、影は断面と同じです".into());
+            return Err("式が隠れた座標を使わないので、射影は断面と同じです".into());
         }
         if cholesky(&h).is_none() && cholesky(&turned).is_some() {
             h = turned;
@@ -373,7 +373,7 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
     if falls && (rises || rel != Rel::Eq) {
         return Ok(Shadow::Whole);
     }
-    Err("この形の 2 次式の影は、まだ式から決められません".into())
+    Err("この形の 2 次式の図形の射影は、まだ式から決められません".into())
 }
 
 /// 影の式 $(y,1)^TC(y,1)\le0$。変数は、画面に出している 3 つの座標の名前
@@ -419,7 +419,7 @@ pub(crate) fn shadow_relation(l: &Expr, rel: Rel, r: &Expr, params: &crate::eval
     let side = |e: &Expr| quadratic(e, &value);
     let found = side(l).zip(side(r)).map(|(a, b)| a.plus(b.scaled(-1.0)));
     let Some(mut q) = found.filter(|q| !q.square.is_empty()) else {
-        crate::expand::add_note("影を式から決められるのは 2 次式だけなので、断面を描いています");
+        crate::expand::add_note("射影を式から決められるのは 2 次式だけなので、断面を描いています");
         return None;
     };
     let rel = match rel {
@@ -434,16 +434,16 @@ pub(crate) fn shadow_relation(l: &Expr, rel: Rel, r: &Expr, params: &crate::eval
         // 閉じた影の、等式の行は、境目の面だけを描く（塗った立体より軽い）
         Ok(Shadow::Ellipsoid(c)) if rel == Rel::Eq => {
             crate::mesh::set_placed();
-            crate::expand::add_note("2 次式の影の境目。中の点も全部、影に入る。隠れた座標の全部の値について、式から求めた");
+            crate::expand::add_note("2 次式の図形の射影の境界。内部の点もすべて射影に入る。隠れた座標のすべての値について、式から求めた");
             Some(Drawn::Surface(region_expr(&c, space.axes)))
         }
         Ok(Shadow::Region(c) | Shadow::Ellipsoid(c)) => {
             crate::mesh::set_placed();
-            crate::expand::add_note("2 次式の影。隠れた座標の全部の値について、式から求めた");
+            crate::expand::add_note("2 次式の図形の射影。隠れた座標のすべての値について、式から求めた");
             Some(Drawn::Relation(region_expr(&c, space.axes)))
         }
-        Ok(Shadow::Whole) => Some(Drawn::Text("2 次式の影（どの点も入ります。塗っていません）".into())),
-        Ok(Shadow::Empty) => Some(Drawn::Text("2 次式の影（図形が空なので、影もありません）".into())),
+        Ok(Shadow::Whole) => Some(Drawn::Text("2 次式の図形の射影（どの点も入ります。塗っていません）".into())),
+        Ok(Shadow::Empty) => Some(Drawn::Text("2 次式の図形の射影（図形が空なので、射影もありません）".into())),
         Err(why) => {
             crate::expand::add_note(&format!("{why}。断面を描いています"));
             None

@@ -208,7 +208,7 @@ impl World<'_> {
             Kind::Seq => {
                 let (Side::Seq(a), Side::Seq(b)) = (self.side(l, kind, None).map_err(said)?, self.side(r, kind, None).map_err(said)?) else { return Ok(None) };
                 match a.same(&b)? {
-                    Verdict::True => Judged::True("左の作用素を右へ移すと、同じ数列になる（有限個の項だけが 0 でないどの数列でも。係数が有界なら ℓ² の全部でも）".into()),
+                    Verdict::True => Judged::True("左の作用素を右へ移すと、同じ数列になる（有限個の項だけが 0 でないどの数列でも。係数が有界なら ℓ² 全体でも）".into()),
                     Verdict::False { at, example, .. } => {
                         // 移した側の数列が at 番目で違う: もう片方は、at 番目だけ 1 の数列
                         let names: Vec<String> = self.letters.borrow().iter().cloned().collect();

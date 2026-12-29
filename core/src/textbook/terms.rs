@@ -385,6 +385,6 @@ pub(crate) fn checked(set: &SetE, params: &Params, up: bool) -> Option<(f64, Str
         };
         let value = digits(best.1).replace('-', "−");
         let near = if value.replace('−', "-").parse::<f64>().ok() == Some(best.1) { "" } else { "約 " };
-        Some((best.1, format!("{} の {count} 個を調べた中では、いちばん{word}のは {near}{value}（{}）。その先は調べていないので、決められません", ranges.join("、"), place.join("、"))))
+        Some((best.1, format!("{} の {count} 個を調べた中では、最も{word}のは {near}{value}（{}）。その先は調べていないので、決められません", ranges.join("、"), place.join("、"))))
     })
 }

@@ -198,7 +198,7 @@ fn rearranged() {
             ("T+T=3T", "成り立たない（偽）"),
         ],
     )));
-    says(&[(&format!("{T} ; {{Sym}} (T)"), "軸の大きさが全部同じ")]);
+    says(&[(&format!("{T} ; {{Sym}} (T)"), "軸の大きさがすべて同じ")]);
 }
 
 /// $\varepsilon_{ijk}$ の縮約は外積、$\varepsilon_{ijk}\varepsilon_{ilm}$ は $\delta$ の差
@@ -385,7 +385,7 @@ fn quantified_indices() {
     ]);
     says(&[
         (&format!("{t} ; {ALL3} T_(ijk)=T_(jik)"), "(i, j, k) = (1, 2, 2) のとき、左が 5、右が 4"),
-        (&format!("{t} ; {ALL3} T_(ijk)=T_(ikj)"), "8 個の番号の組の全部で"),
+        (&format!("{t} ; {ALL3} T_(ijk)=T_(ikj)"), "8 個の番号の組すべてで"),
         (&format!("{t} ; @forall(i∈⦃1,2,3⦄) T_(i11)>0"), "範囲の外"),
     ]);
     // 断面で決めたテンソル・式で決めたテンソル

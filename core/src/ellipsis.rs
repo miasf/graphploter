@@ -276,8 +276,8 @@ pub(crate) mod decimal;
 /// 連分数の記法 `[a₀; a₁, …]`（EL6）は、構文の段（`parser.rs`）で今の記法の式にする
 pub(crate) mod cfrac;
 
-const ARGUMENTS: &str = "引数の並びの … は使えません（項の数か規則が決まらない並びです。f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) のように、項を全部書いてください）";
-const MATRIX: &str = "行列の中の … は使えません（成分を全部書いてください）";
+const ARGUMENTS: &str = "引数の並びの … は使えません（項の数か規則が決まらない並びです。f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) のように、項をすべて書いてください）";
+const MATRIX: &str = "行列の中の … は使えません（成分をすべて書いてください）";
 const UNREADABLE: &str = "… の前に、くり返す形を 2 回以上書いてください";
 const CROWDED: &str = "1 つの並びの中の … は 1 つにしてください";
 

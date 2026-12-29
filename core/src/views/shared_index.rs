@@ -508,7 +508,7 @@ fn every_count(line: &str) -> Option<(String, String)> {
     }
     (affine(l, d) && affine(r, d)).then(|| {
         let at = |v: &str| substitute(body, d, v);
-        (format!("({})∧({})", at("(1)"), at("(2)")), format!("両辺とも log₂ {0} の 1 次式なので、{0} = 1（log₂ が 0）と {0} = 2（log₂ が 1）の両方で等しければ、全部の {0} で等しい", named(d)))
+        (format!("({})∧({})", at("(1)"), at("(2)")), format!("両辺とも log₂ {0} の 1 次式なので、{0} = 1（log₂ が 0）と {0} = 2（log₂ が 1）の両方で等しければ、すべての {0} で等しい", named(d)))
     })
 }
 

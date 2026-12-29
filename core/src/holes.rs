@@ -379,7 +379,7 @@ struct Step {
     integers: bool,
     /// 見つけた所 $x$ と、そこでの $g$ の値
     roots: Vec<(f64, f64)>,
-    /// 山・谷の頂上だけで届く所（`roots` にも入れる）と、頂上との差が丸めで消えない、いちばん近い距離
+    /// 山・谷の頂上だけで届く所（`roots` にも入れる）と、頂上との差が丸めで消えない、最も近い距離
     tops: Vec<(f64, f64)>,
 }
 
@@ -489,7 +489,7 @@ fn find_roots(step: &mut Step, variable: &str, params: &Params, [lo, hi]: [f64; 
     let g = |x: f64| samples(&program, &[&[x]])[0];
     let xs: Vec<f64> = (0..=JUMP_CELLS).map(|i| lo + (hi - lo) * (i as f64 / JUMP_CELLS as f64)).collect();
     let ys = samples(&program, &[&xs]);
-    // y にいちばん近い、跳びうる値
+    // y に最も近い、跳びうる値
     let level = |y: f64| if step.integers { y.round() } else { 0.0 };
     for (x, y) in xs.windows(2).zip(ys.windows(2)) {
         let (low, high) = (y[0].min(y[1]), y[0].max(y[1]));

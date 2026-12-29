@@ -168,7 +168,7 @@ pub fn region(t: &Term, k: &str, lo: i64, x: &str) -> Option<Region> {
     if !(rho.is_finite() && rho > 0.0) {
         return None;
     }
-    // 端での収束: q L の符号と、項のべき p。係数 c(x) が 0 になる端は、項が全部 0
+    // 端での収束: q L の符号と、項のべき p。係数 c(x) が 0 になる端は、項がすべて 0
     let kept = [&g.p + Rat::ONE, g.p.clone()].map(|p| num::sign(&p) < 0);
     let ends = |right: bool| -> bool {
         let at = if right { a + rho } else { a - rho };

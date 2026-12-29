@@ -1,7 +1,7 @@
 // 射影と断面を行き来する（ShadowCard.svelte）の、画面に依らない中身（文書 44 の CN13）:
 //   - 影の 1 点の上にある、隠れた座標の値の全部（解くのは fiber.ts。ここは、押した所の画素の粗さの面倒を見る）
-//   - 値の書き方（3/5・√3/2 など、ちょうどの数に合うときだけその字）
-//   - 断面の形が変わる値（1 点につぶれて消える・つながり方が変わる）を探す
+//   - 値の書き方（3/5・√3/2 など、厳密な数に合うときだけその字）
+//   - 断面の形が変わる値（1 点に縮んで消える・つながり方が変わる）を探す
 //   - 断面の値の再生の進め方
 // 点は [横, 奥, 縦, 切る座標] の 4 つ。式の値は計算エンジンの答えで、平面の上の値を 1 度にまとめて聞く（1 回の頼みに 1〜2 ms かかり、点の数はほとんど効かない）
 
@@ -21,7 +21,7 @@ export const along = (f: Field, p: readonly number[], ts: readonly number[]) => 
 
 const SQUAREFREE = [1, 2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23, 26, 29, 30]
 
-/** v が、誤差 eps の中でちょうどの数（整数・分母 12 までの分数・小数 4 桁まで・√ の入った分数）なら、その字と値。違えば null */
+/** v が、誤差 eps の中で厳密な数（整数・分母 12 までの分数・小数 4 桁まで・√ の入った分数）なら、その字と値。違えば null */
 export function exactName(v: number, eps = 1e-12): { text: string; value: number } | null {
   const size = Math.abs(v)
   if (!(size < 1000)) return null
@@ -63,7 +63,7 @@ const plain = (v: number, digits = 3) => {
   const s = String(+v.toPrecision(digits))
   return (s === '-0' ? '0' : s).replace('-', '−')
 }
-/** ちょうどの数ならその字、違えば「約 0.714」 */
+/** 厳密な数ならその字、違えば「約 0.714」 */
 export const valueText = (v: number, eps?: number) => exactName(v, eps)?.text ?? `約 ${plain(v)}`
 /** 図の下の「断面: w = …」: 3 桁で書き切れる小数はそのまま */
 export const cutText = (v: number) => (+v.toPrecision(3) === v ? plain(v) : valueText(v))
@@ -240,7 +240,7 @@ export function within(s: Fiber, t: number, range: number): boolean {
 /** 札の 1 行の部品: 文か、押すと断面が動く値 */
 export type Part = string | { v: number; text: string }
 
-/** 解の全部の文。値は unit 倍して出す（斜めに切るときの、切る面の左辺の値） */
+/** 解の全体の文。値は unit 倍して出す（斜めに切るときの、切る面の左辺の値） */
 export function fiberParts({ fiber: s, rim, beyond }: Spot, op: Op | 'ℤ', name: string, unit: number, lo: number, hi: number): Part[] {
   const spell = (t: number, err: number): Part => {
     const v = t * unit
@@ -594,7 +594,7 @@ export async function findChanges(v: {
 
 /** 変わり目の文（t を増やす向き）。open: 端を含まない不等式（ちょうどその値の断面は空） */
 export function changeText(c: Change, open = false): string {
-  if (c.whole) return `${c.sharp ? 'ここ' : 'この辺り'}で、${c.pieces[0] > 0 ? '全部の点から空' : '空から全部の点'}に変わる`
+  if (c.whole) return `${c.sharp ? 'ここ' : 'この辺り'}で、${c.pieces[0] > 0 ? 'すべての点から空' : '空からすべての点'}に変わる`
   if (c.kind === 'point') return 'ここで 1 点になる'
   if (c.kind === 'end') return !c.sharp ? 'この辺りで消える' : open ? 'つぶれて、ここでは空になる' : 'ここでつぶれて消える'
   return `つながり方が変わる${c.pieces[0] !== c.pieces[1] ? `（${c.pieces[0]} 個 → ${c.pieces[1]} 個）` : ''}`

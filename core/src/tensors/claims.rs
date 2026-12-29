@@ -488,7 +488,7 @@ pub(super) fn order(d: &Term, params: &crate::eval::Params) -> Option<i32> {
 }
 
 /// ∀ が全部の番号で成り立った印
-const EVERY: &str = "動かした番号の全部で";
+const EVERY: &str = "動かした番号すべてで";
 
 /// 頭に続く ∀ の、番号の組の数
 fn combinations(c: &Claim) -> usize {
@@ -561,7 +561,7 @@ impl Page<'_> {
         let kind = match v.value {
             Some(true) if v.why == EVERY => match combinations(&claim) {
                 0 => "成り立つ（真）。動かす番号が 1 つもないので".into(),
-                n => format!("成り立つ（真）。{by}{n} 個の番号の組の全部で"),
+                n => format!("成り立つ（真）。{by}{n} 個の番号の組すべてで"),
             },
             Some(true) => format!("成り立つ（真）。{by}{spot}{}", v.why),
             Some(false) => format!("成り立たない（偽）。{by}{spot}{}", v.why),

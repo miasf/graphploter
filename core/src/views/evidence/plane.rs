@@ -158,7 +158,7 @@ pub(super) fn draw(look: &Look, sample: &Sample, names: [String; 2]) -> Result<S
     }
     if found.is_none() {
         match (sample.truth, exists) {
-            (Some(true), false) => s.note("全部で成り立つので、反例はありません"),
+            (Some(true), false) => s.note("すべてで成り立つので、反例はありません"),
             (Some(false), true) => s.note("どこでも成り立たないので、例はありません"),
             (Some(_), _) => s.note("反例・例の値は、式の計算では出ていません（点をつかんで探せます）"),
             _ => {}

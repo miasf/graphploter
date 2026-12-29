@@ -1,4 +1,4 @@
-//! 反復の歩み（文書 25 の 2.5・FV4）と、関数の列（FV11 の後半。#379）。
+//! 写像の反復（文書 25 の 2.5・FV4）と、関数の列（FV11 の後半。#379）。
 //!
 //! - 届く文: `@orbit(G,(4,1),20)`・`{descent}(f,(4,1),h,20)`・`F_(n+1)(x)=1+@int(0,x)…`・`F_0(x)=1`
 //! - [`orbit`] は今ある命令と同じ名前。1 つ目の引数が自分の写像の名前のときだけ受け、ほかは [`Shaped::No`] で今までの道
@@ -32,7 +32,7 @@ const AHEAD: usize = 10_000;
 const CHUNK: usize = 256;
 /// ▶ のコマの数の目安（これより長い歩みは、1 コマで何歩か進める。歩みの点は全部描く）
 const FRAMES: usize = 2000;
-/// 点ごとの札（たたくと出る）を付ける歩数。これより長い歩みは付けない
+/// 点ごとの札（押すと出る）を付ける歩数。これより長い歩みは付けない
 const TAGS: usize = 5000;
 
 // ---------------------------------------------------------------------------
@@ -266,7 +266,7 @@ impl Walk {
                 self.state = next;
                 if self.k <= steps {
                     if self.path.len() == self.path.capacity() && self.path.try_reserve(self.path.len()).is_err() {
-                        return Err(format!("歩みが長くて、覚えておく場所が足りません（{} 歩まで計算しました。歩数を減らしてください）", timing::count_text(self.k as f64)));
+                        return Err(format!("反復の回数が多く、記憶領域が足りません（{} 歩まで計算しました。歩数を減らしてください）", timing::count_text(self.k as f64)));
                     }
                     self.path.push([next[0], next[1], next[2]]);
                 }
@@ -297,7 +297,7 @@ fn walk(rule: &Rule, start: &[f64], steps: usize, ahead: usize, key: &str) -> Re
         }
     };
     if !w.done {
-        timing::note_unfinished(&format!("歩み {} 歩まで", timing::count_text(w.k as f64)));
+        timing::note_unfinished(&format!("反復 {} 歩まで", timing::count_text(w.k as f64)));
         w.fate = w.fate.filter(|f| f.stops());
     }
     Ok(w)
@@ -390,7 +390,7 @@ fn start(row: &Row, arg: &Arg) -> Result<Start, String> {
     }
     if let [one] = parts.as_slice() {
         if crate::parser::uses_i(one) {
-            let p = row.compile(one, &[]).map_err(|err| crate::eval::param_error(err, || "歩みの初めの点は、数とスライダーだけで書いてください".to_string()))?;
+            let p = row.compile(one, &[]).map_err(|err| crate::eval::param_error(err, || "反復の初期点は、数とスライダーだけで書いてください".to_string()))?;
             let mut out = [num_complex::Complex64::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
             if out[0].re.is_finite() && out[0].im.is_finite() && !as_real(out[0]).is_finite() {
@@ -398,7 +398,7 @@ fn start(row: &Row, arg: &Arg) -> Result<Start, String> {
             }
         }
     }
-    Ok(Start { at: row.numbers(&arg.text, "歩みの初めの点")?, complex: false })
+    Ok(Start { at: row.numbers(&arg.text, "反復の初期点")?, complex: false })
 }
 
 /// 歩数（0 以上の整数。上限は無い）
@@ -429,7 +429,7 @@ fn applied(row: &Row, name: &str, arity: usize, d: usize) -> Result<Vec<Expr>, S
         row.expanded(&Expr::Apply { name: name.into(), primes: 0, args: vars(d) })?
     };
     if out.iter().any(|e| matches!(e, Expr::Matrix { .. } | Expr::Tuple(_) | Expr::List(..))) {
-        return Err(format!("{name} の値は、数か、点 (a, b) の形にしてください（行列やリストのままでは歩みになりません）"));
+        return Err(format!("{name} の値は、数か、点 (a, b) の形にしてください（行列やリストは反復できません）"));
     }
     Ok(out)
 }
@@ -533,7 +533,7 @@ fn orbit_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     };
     let [_, from, count] = args.as_slice() else {
-        return Err(format!("歩みは orbit({name}, 初めの点, 歩数) の形で書いてください（例: orbit({name}, {}, 20)）", ["1", "(4, 1)", "(4, 1, 2)"][(arity.max(1) - 1).min(2)]));
+        return Err(format!("反復は orbit({name}, 初めの点, 歩数) の形で書いてください（例: orbit({name}, {}, 20)）", ["1", "(4, 1)", "(4, 1, 2)"][(arity.max(1) - 1).min(2)]));
     };
     let first = start(row, from)?;
     let n = steps(row, count)?;
@@ -547,7 +547,7 @@ fn orbit_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
         return Err(mismatch(&name, arity, d));
     }
     if field.len() != d {
-        return Err(format!("{name} の値は {} 成分ですが、点は {d} 成分です（歩みには、点と同じ数の成分の値が要ります）", field.len()));
+        return Err(format!("{name} の値は {} 成分ですが、点は {d} 成分です（点と同じ数の成分が必要です）", field.len()));
     }
     let complex = first.complex || (d == 1 && crate::parser::uses_i(&field[0]));
     let mut at = first.at;
@@ -572,7 +572,7 @@ fn orbit_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     } else {
         Rule::Map(compiled(row, &field, d)?)
     };
-    let kind = if newton { "ニュートン法の歩み" } else { "反復の歩み" };
+    let kind = if newton { "ニュートン法の反復" } else { "写像の反復" };
     if !row.draw {
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
@@ -605,7 +605,7 @@ pub fn descent(row: &Row) -> Result<Shaped, String> {
 fn descent_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     let args = row.args();
     let [target, from, step, count] = args.as_slice() else {
-        return Err("勾配降下の歩みは descent(f, 初めの点, 歩幅, 歩数) の形で書いてください（例: descent(f, (4, 1), 0.1, 20)）".into());
+        return Err("勾配降下の反復は descent(f, 初めの点, 歩幅, 歩数) の形で書いてください（例: descent(f, (4, 1), 0.1, 20)）".into());
     };
     let first = start(row, from)?;
     if first.complex {
@@ -635,7 +635,7 @@ fn descent_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
         }
     };
     let [f] = value.as_slice() else {
-        return Err(format!("勾配降下に使う関数の値は、数 1 つにしてください（今は {} 成分。点を写す写像の歩みは orbit(G, 点, 歩数)）", value.len()));
+        return Err(format!("勾配降下に使う関数の値は、数 1 つにしてください（今は {} 成分。点を写す写像の反復は orbit(G, 点, 歩数)）", value.len()));
     };
     if let Some(c) = ["x", "y", "z"][d..].iter().find(|c| f.uses_var(c)) {
         return Err(format!("式に {c} がありますが、初めの点は {d} 成分です（初めの点の成分を、変数の数にそろえてください）"));
@@ -659,7 +659,7 @@ fn descent_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     if on("coordinate") {
         methods.push(("座標ごと", Rule::Coordinate { slope: compiled_slope()?, h }));
     }
-    let kind = format!("{}の歩み", methods[0].0);
+    let kind = format!("{}の反復", methods[0].0);
     if !row.draw {
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
@@ -680,7 +680,7 @@ fn descent_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     for ((what, rule), w) in methods.iter().zip(&walks) {
         if let (Rule::Newton { jacobian, .. }, Some(Fate::Fixed(_))) = (rule, w.fate) {
             if !positive(values(jacobian, &w.state[..d]), d) {
-                s.note(format!("{what}の行き先は極小点ではありません（傾きが 0 の点なら、鞍点や極大点にも向かいます）"));
+                s.note(format!("{what}の収束先は極小点とは限りません（ニュートン法は、傾きが 0 の点なら鞍点や極大点にも収束します）"));
             }
         }
     }
@@ -2378,7 +2378,7 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
         s.frames = Some(Frames { name: letter.into(), times: (0..whole).map(|k| (start + k as i64) as f64).collect(), at, tracks, texts });
         let spread = gaps.iter().all(|g| *g > 0.0 || g.is_nan()) && gaps.iter().copied().fold(0.0, f64::max) > 1e3 * gaps.iter().copied().fold(f64::INFINITY, f64::min);
         s.graphs.push(MiniSeries {
-            title: "前の段との差（画面の横の範囲でいちばん大きい所）".into(),
+            title: "前の段との差（画面の横の範囲での最大値）".into(),
             xs: (1..whole).map(|k| (start + k as i64) as f64).collect(),
             series: vec![Series { name: "差".into(), ys: gaps.clone() }],
             log: [false, spread],

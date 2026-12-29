@@ -73,7 +73,7 @@ fn main() {
     }
 }
 
-/// 1 点ずつ流した答え（止めずに T まで。B1 で ode::solve とビット単位で同じ）と、吸引域の行き先の一致率
+/// 1 点ずつ流した答え（止めずに T まで。B1 で ode::solve とビット単位で同じ）と、吸引域の収束先の一致率
 #[allow(dead_code)]
 pub fn agreement(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, time: f64, b: &basin::BasinResult, class: &dyn Fn([f64; 2]) -> i64) -> f64 {
     use graph_core::flowmap::{flow_batch, FlowOptions};

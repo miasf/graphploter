@@ -176,7 +176,7 @@ fn large(op: &OpDef, n: usize, params: &Params) -> Vec<Found> {
         }
     };
     let f = |x: &str, y: &str| applied(op, x, y);
-    // 0 でない差があれば Some(false)、全部 0 なら Some(true)
+    // 0 でない差があれば Some(false)、すべて 0 なら Some(true)
     let same = |l: Option<String>, r: Option<String>| -> Option<bool> {
         let (l, r) = (value(&l?)?, value(&r?)?);
         let d: Vec<Term> = l.iter().zip(&r).map(|(l, r)| crate::exact::commands::expand(&minus(l, r))).collect();

@@ -26,7 +26,7 @@ fn graph(s: &Scene, g: usize, k: usize) -> Vec<(f64, f64)> {
     s.graphs[g].xs.iter().copied().zip(s.graphs[g].series[k].ys.iter().copied()).collect()
 }
 
-/// グラフの全部の点が、式の値と合うか
+/// グラフのすべての点が、式の値と合うか
 #[track_caller]
 fn follows(got: &[(f64, f64)], want: impl Fn(f64) -> f64, tol: f64) {
     assert!(got.len() > 50, "{} 点", got.len());
@@ -35,7 +35,7 @@ fn follows(got: &[(f64, f64)], want: impl Fn(f64) -> f64, tol: f64) {
     }
 }
 
-/// 見張る量の、初めの値からのいちばん大きいずれ
+/// 見張る量の、初めの値からの最大のずれ
 fn drift(vs: &[(f64, f64)]) -> f64 {
     vs.iter().fold(0.0, |m, v| m.max((v.1 - vs[0].1).abs()))
 }

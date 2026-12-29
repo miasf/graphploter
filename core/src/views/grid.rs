@@ -29,7 +29,7 @@ const CHUNK: usize = 4096;
 const KEPT_NUMBERS: usize = 4_000_000;
 /// ⚙ で広さを決めていないとき、画面に合わせて取る広さの上限（⚙ で決めるなら上限は無い）
 const AUTO_WIDTH: i64 = 401;
-/// 番号ごとの色にする、いちばん大きい値
+/// 番号ごとの色にする、最大値
 const CLASS_MOST: f64 = 11.0;
 const MEMORY: &str = "升が多すぎて、記憶の場所が足りません（⚙ の広さか段の数を減らしてください）";
 /// 右辺の式の中の、番号と段の名前（利用者が書けない名前）
@@ -360,7 +360,7 @@ impl Gather<'_> {
                     Some([0.0, 0.0, 1.0, c]) if c.fract() == 0.0 => {
                         let lag = self.ahead - c as i64;
                         if lag < 1 {
-                            return self.fail(format!("{name} の右辺では、{} より前の段だけが使えます（全部の升を、前の段から同時に決めるため）", if self.ahead == 1 { "n + 1".into() } else { format!("n + {}", self.ahead) }));
+                            return self.fail(format!("{name} の右辺では、{} より前の段だけが使えます（すべての升を、前の段から同時に決めるため）", if self.ahead == 1 { "n + 1".into() } else { format!("n + {}", self.ahead) }));
                         }
                         self.slot(From::Back { who, lag: lag as usize }, rest, &text)
                     }

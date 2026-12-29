@@ -280,7 +280,7 @@ fn the_picture_in_the_space() {
     assert!(b.labels.iter().any(|l| l.text.contains("e₂∧e₄")), "{:?}", b.labels);
     let backs = a.fills.iter().find(|f| f.pick == "extpick").expect("棒の欄");
     assert_eq!(backs.pieces.len(), 6);
-    assert!(a.actions.iter().any(|x| x.label == "影のカードに戻す"));
+    assert!(a.actions.iter().any(|x| x.label == "射影のカードに戻す"));
     // 5 次元の 3 本は 10 本の棒と、6 枚の面
     let c = Sheet::new(&["a=(1,0,2,0,1)", "b=(0,1,1,1,0)", "c=(1,1,0,0,2)", "a∧b∧c"]).solid().set("extpic", "world").scene(3);
     assert_eq!(c.fills.iter().find(|f| f.pick == "extpick").unwrap().pieces.len(), 10);

@@ -210,7 +210,7 @@ fn spots_keep_the_shape() {
     let p = spots(6, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)]);
     let first = far(&p, 0, 1);
     assert!((0..6).all(|k| (far(&p, k, (k + 1) % 6) - first).abs() < 1e-3));
-    // 3×3 の格子: 辺は横か縦で、つながった点がいちばん近い
+    // 3×3 の格子: 辺は横か縦で、つながった点が最も近い
     let mut edges = Vec::new();
     for r in 0..3 {
         for c in 0..3 {

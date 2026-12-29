@@ -739,7 +739,7 @@ fn curve_scene(row: &Row, c: &Curve, a: f64) -> Result<Scene, String> {
         scene.note(format!("位置が、曲線の範囲の外です（{} から {} まで。範囲は曲線の行で変えられます）", num(c.range.0, 0.0), num(c.range.1, 0.0)));
     }
     if row.flat && !c.plane {
-        scene.note("空間の曲線を上から見た絵です（傾いた矢印は短く、円は楕円に見える）");
+        scene.note("空間の曲線を上から見た図です（傾いた矢印は短く、円は楕円に見える）");
     }
 
     let title = if c.plane { "曲率 κ（左に曲がるなら正）" } else { "曲率 κ" };
@@ -801,7 +801,7 @@ fn surface_scene(row: &Row, s: &Surface, at: [f64; 2]) -> Result<Scene, String> 
     // 曲がりの丸めの誤差の大きさ
     let rounding = 1e-14 * (length(suu) / lu / lu + length(svv) / d / d + length(suv) / lu / d.abs());
     if big <= rounding {
-        scene.note(format!("{place}: ここでは平らなので、いちばん曲がる向きは決まりません（ガウス曲率 K = 0・平均曲率 H = 0）"));
+        scene.note(format!("{place}: ここでは平らなので、主方向は決まりません（ガウス曲率 K = 0・平均曲率 H = 0）"));
         return Ok(scene);
     }
     let values = format!("ガウス曲率 K = {}・平均曲率 H = {}", num(k1 * k2, big * big), num(mean, big));

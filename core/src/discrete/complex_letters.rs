@@ -134,7 +134,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         }
         format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", about.join("、"))
     } else {
-        format!("調べた {good} 組の値では成り立つ（全部で成り立つかは決められません）")
+        format!("調べた {good} 組の値では成り立つ（すべてで成り立つかは決められません）")
     };
     Some(Shaped::Scene(Scene::new(kind)))
 }

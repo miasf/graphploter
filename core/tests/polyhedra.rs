@@ -58,7 +58,7 @@ fn the_largest_value_as_a_function() {
         let row = "m(b)= @choicemax(x∈D) (2,b)*x";
         let s = with(&[d, row]);
         let k = s.read(row).unwrap_or_else(|e| panic!("{d}: {e}"));
-        assert!(k.contains("−2 < b < 2 では (1, 0) の 1 点だけ、b = 2 では (0, 1)・(1, 0) を結ぶ辺の全部"), "{d}: {k}");
+        assert!(k.contains("−2 < b < 2 では (1, 0) の 1 点だけ、b = 2 では (0, 1)・(1, 0) を結ぶ辺全体"), "{d}: {k}");
         for (b, want) in [("0", 2), ("1", 2), ("2", 2), ("-3", 3), ("5", 5)] {
             for (v, sure) in [(want, true), (want + 1, false)] {
                 let row = format!("m({b})={v}");
@@ -86,10 +86,10 @@ fn where_the_largest_value_is() {
     let s = with(&[DIAMOND, "K=([0,2]×[-1,3])", "T= ⦃(x,y)∣x>=0,y>=0,x+y<=1⦄"]);
     for (row, want, place) in [
         ("@choicemax(x∈D) (2,1)*x", 2.0, "最大値になるのは (1, 0) の 1 点だけ"),
-        ("@choicemax(x∈D) (1,1)*x", 1.0, "最大値になるのは (0, 1)・(1, 0) を結ぶ辺の全部"),
+        ("@choicemax(x∈D) (1,1)*x", 1.0, "最大値になるのは (0, 1)・(1, 0) を結ぶ辺全体"),
         ("@choicemin(x∈D) (2,1)*x", -2.0, "最小値になるのは (-1, 0) の 1 点だけ"),
         ("@choicemax(p∈K) (1,1)*p", 5.0, "(2, 3) の 1 点だけ"),
-        ("@choicemax(p∈K) (0,1)*p", 3.0, "(0, 3)・(2, 3) を結ぶ辺の全部"),
+        ("@choicemax(p∈K) (0,1)*p", 3.0, "(0, 3)・(2, 3) を結ぶ辺全体"),
         ("@choicemin(q∈T) (1,2)*q", 0.0, "(0, 0) の 1 点だけ"),
         ("@choicemax(q∈T) (1,2)*q", 2.0, "(0, 1) の 1 点だけ"),
     ] {
@@ -105,9 +105,9 @@ fn three_and_more_dimensions() {
     let (v, k) = value(&s, "@choicemax(x∈D) (1,-3,2,0)*x");
     assert!((v - 3.0).abs() < 1e-6 && k.replace('−', "-").contains("(0, -1, 0, 0) の 1 点だけ"), "{v} {k}");
     let (v, k) = value(&s, "@choicemax(x∈K) (1,1,0)*x");
-    assert!((v - 2.0).abs() < 1e-6 && k.contains("を結ぶ辺の全部"), "{v} {k}");
+    assert!((v - 2.0).abs() < 1e-6 && k.contains("を結ぶ辺全体"), "{v} {k}");
     let (v, k) = value(&s, "@choicemax(x∈K) (0,0,5)*x");
-    assert!((v - 5.0).abs() < 1e-6 && k.contains("を頂点に持つ面の全部"), "{v} {k}");
+    assert!((v - 5.0).abs() < 1e-6 && k.contains("を頂点に持つ面全体"), "{v} {k}");
 }
 
 #[test]

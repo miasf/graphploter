@@ -134,7 +134,7 @@ fn step_value(v: &Term) -> Option<(Int, bool)> {
     if !b.is_real() || ball::Mag::pow2(128).lt(&b.mag()) {
         return None;
     }
-    // いちばん近い整数 k との差で決める
+    // 最も近い整数 k との差で決める
     let near = |b: &ball::Ball| -> Option<Int> {
         let half = Rat::from_parts(Int::ONE, Nat::from(2u8));
         let q = Rat::try_from(b.re.clone()).ok()?;

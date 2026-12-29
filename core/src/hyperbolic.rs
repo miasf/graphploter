@@ -48,7 +48,7 @@ pub fn model() -> Model {
 /// 弧の点の間隔（双曲的な長さ。$1^\circ$）。円板でも上半平面でも、測地線の弧の角度は双曲的な長さ以下しか進まないので、
 /// どこでも弧の $1^\circ$ 以下になり、縁の近くは自然に細かくなる
 pub const STEP: f64 = PI / 180.0;
-/// 測地線全体を描く長さ: 原点にいちばん近い点から両側へこの双曲的な距離まで（端の点の、縁までの隙間が弧の大きさの約 $10^{-6}$）
+/// 測地線全体を描く長さ: 原点に最も近い点から両側へこの双曲的な距離まで（端の点の、縁までの隙間が弧の大きさの約 $10^{-6}$）
 pub const LINE_REACH: f64 = 14.5;
 
 /// 測地線（円板の中）。直径か、単位円に直角に交わる円（$\lvert\text{中心}\rvert^2 = 1 + \text{半径}^2$）
@@ -118,7 +118,7 @@ pub fn geodesic(p: C, q: C) -> Geodesic {
     Geodesic::Arc { center, radius }
 }
 
-/// 測地線の、原点にいちばん近い点（直径なら原点、弧なら $\frac{c}{\lvert c\rvert}(\lvert c\rvert - r)$。$\lvert c\rvert - r = \frac{1}{\lvert c\rvert + r}$ で桁を落とさない）
+/// 測地線の、原点に最も近い点（直径なら原点、弧なら $\frac{c}{\lvert c\rvert}(\lvert c\rvert - r)$。$\lvert c\rvert - r = \frac{1}{\lvert c\rvert + r}$ で桁を落とさない）
 pub fn nearest_to_origin(g: Geodesic) -> C {
     match g {
         Geodesic::Diameter { .. } => C::new(0.0, 0.0),
@@ -151,7 +151,7 @@ pub fn segment_points(p: C, q: C, max_hyp_step: f64) -> Vec<C> {
     along(p, q, 0.0, dist(p, q), max_hyp_step)
 }
 
-/// $p$・$q$ を通る測地線全体の点の列（原点にいちばん近い点から両側へ [`LINE_REACH`] まで）
+/// $p$・$q$ を通る測地線全体の点の列（原点に最も近い点から両側へ [`LINE_REACH`] まで）
 pub fn line_points(p: C, q: C, max_hyp_step: f64) -> Vec<C> {
     let m = nearest_to_origin(geodesic(p, q));
     // m から進む向き: m から遠い方の点へ（m と同じ点を向きに使わない）
@@ -461,7 +461,7 @@ pub fn expand_value(op: &str, args: &[Expr], constant: impl Fn(&Expr) -> Option<
     }
     let conj = |e: &Expr| e1(Func::Conj, e.clone());
     let abs = |e: Expr| e1(Func::Abs, e);
-    // 点の余裕（円板: 1 − |p|²、上半平面: Im p）。全部の点の最小が負なら NaN
+    // 点の余裕（円板: 1 − |p|²、上半平面: Im p）。すべての点の最小が負なら NaN
     let room = |e: &Expr| match model {
         Model::Disc => sub(e_num(1.0), crate::diff::pow(abs(e.clone()), e_num(2.0))),
         Model::Upper => e1(Func::Im, e.clone()),

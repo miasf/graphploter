@@ -488,7 +488,7 @@ fn homomorphisms() {
         let s = scene(&text, &[]);
         assert_eq!(s.kind, "準同型 h: K → L");
         assert!(s.notes.iter().any(|n| n.contains("4 個で、どれも 2 元")), "{:?}", s.notes);
-        assert!(s.notes.iter().any(|n| n.contains("0 へ行く元の全部 {∅, {3}}")), "{:?}", s.notes);
+        assert!(s.notes.iter().any(|n| n.contains("0 に写るすべての元 {∅, {3}}")), "{:?}", s.notes);
     }
     // h(S) = S∪{3} は ∧・∨・1 を保つが、0 と ¬ を保たない
     let s = scene(&format!("{P3} ; h(S)=S∪⦃3⦄ ; h:K→K"), &[]);

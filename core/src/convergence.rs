@@ -234,7 +234,7 @@ pub fn partial_sums(term: &Program, start: i64, at: &[u64]) -> Vec<f64> {
 /// 厳密値の道の `exact::hiprec::C` と同じ数）
 const SPACING: f64 = 0.873_456_789_123_456_7;
 
-/// 広義積分の $F(R)$ を調べる添字の上限（$R = m + h n$ の $n$）の候補。いちばん遠い所まで積分できたものを使う（[`end_limit`]）
+/// 広義積分の $F(R)$ を調べる添字の上限（$R = m + h n$ の $n$）の候補。最も遠い所まで積分できたものを使う（[`end_limit`]）
 const INTEGRAL_TERMS: [usize; 3] = [1 << 20, 1 << 12, 1 << 9];
 
 /// 広義積分の $F(R)$ の 1 つの区間を分ける数の上限
@@ -776,7 +776,7 @@ impl<'a> Accumulated<'a> {
 
 /// 広義積分の 1 つの端の $F(R)$ の極限（[`crate::limit::accumulated`]）。グラフの点 $(R, F(R))$ も返す。
 /// `view`: 表示範囲の横（$R$ が表示範囲に入る所は、グラフのために細かく計算する）。
-/// いちばん遠い $R$ までの積分が求まらない（中身が定義されない所がある・振動が速すぎて計算の回数が足りない）なら None
+/// 最も遠い $R$ までの積分が求まらない（中身が定義されない所がある・振動が速すぎて計算の回数が足りない）なら None
 fn end_limit(f: &Program, end: End, variable: &str, view: (f64, f64)) -> Result<Option<(Vec<[f64; 2]>, Report)>, String> {
     let mut acc = Accumulated::new(f, end);
     // 調べる添字の上限: 2^20 まで積分できればそこまで（対数の速さの発散 ∫ dx/x は、倍にするごとの増分 ln 2 + O(1/R) を外挿するので遠くまで要る）。

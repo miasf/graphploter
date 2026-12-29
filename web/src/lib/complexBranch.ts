@@ -43,7 +43,7 @@ export function restartTrail(row: ComplexRow) {
   if (row.probe) row.trail = { points: [row.probe], near: row.trail?.near ?? 0 }
 }
 
-/** 道の全部の点（終わりは今の点） */
+/** 道のすべての点（終わりは今の点） */
 export function trailPoints(row: Pick<ComplexRow, 'trail' | 'probe'>): Point[] {
   const p = row.probe
   if (!p) return []

@@ -303,5 +303,5 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
         }
         good += 1;
     }
-    (good > 0).then(|| say(format!("調べた {good} 組の数列と番号では成り立つ（全部で成り立つかは決められません）"))).flatten()
+    (good > 0).then(|| say(format!("調べた {good} 組の数列と番号では成り立つ（すべてで成り立つかは決められません）"))).flatten()
 }

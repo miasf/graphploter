@@ -326,7 +326,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     } else if shown {
         format!("成り立つ（真）{when}。両辺の値があるどの複素数 {} でも", names.join(", "))
     } else {
-        "真偽は決められません（反例は見つかりませんが、全部で成り立つことも示せません）".into()
+        "真偽は決められません（反例は見つかりませんが、すべてで成り立つことも示せません）".into()
     };
     crate::expand::set_kind(kind);
     Some(Ok(Plot::Multi(Vec::new())))

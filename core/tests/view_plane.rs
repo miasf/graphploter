@@ -1,4 +1,4 @@
-//! 平面の点の図形（文書 25 の FV12。凸包・三角形分割・いちばん近い点の領分）のテスト。中身は `core/src/views/data/plane.rs`、
+//! 平面の点の図形（文書 25 の FV12。凸包・三角形分割・最も近い点の領分）のテスト。中身は `core/src/views/data/plane.rs`、
 //! 計算の芯のテストは `core/fieldnum/src/plane.rs`。流すのは
 //! `cd core && cargo nextest run --cargo-profile fasttest -E 'binary(view_plane)' < /dev/null`
 //!
@@ -219,17 +219,17 @@ fn circles_and_the_spanning_tree() {
     let rows = [P, "{delaunay} (P)"];
     let plain = Sheet::new(&rows).scene(1);
     has(&plain, "三角形 3 個");
-    has(&plain, "たたくと、その外接円");
+    has(&plain, "押すと、その外接円");
     assert_eq!((plain.fills[0].pick.as_str(), plain.fills[0].pieces.as_slice(), plain.fills[0].tags.len()), ("triangle", &[0u32, 3, 6][..], 3));
     let s = Sheet::new(&rows).set("circles", true).set("tree", true).scene(1);
     assert_eq!(points(line(&s, "外接円")).iter().filter(|p| p[0].is_nan()).count(), 3);
     // (1,1) から (0,0) へ √2、(0,3) へ √5、(4,0) へ √10
     assert_eq!(segments(line(&s, "最小全域木")).len(), 3);
     has(&s, "長さ 6.81256");
-    // たたいた三角形の外接円: 3 つの角を通る
+    // 選んだ三角形の外接円: 3 つの角を通る
     for k in 0..3 {
         let s = Sheet::new(&rows).set("triangle", k).scene(1);
-        let arc = points(line(&s, "たたいた三角形の外接円"));
+        let arc = points(line(&s, "選んだ三角形の外接円"));
         let own = points(s.fills.iter().find(|f| f.role == Role::Result).unwrap());
         for v in own {
             let near = arc.iter().filter(|p| !p[0].is_nan()).map(|p| far(*p, (v[0], v[1]))).fold(f64::INFINITY, f64::min);
@@ -237,11 +237,11 @@ fn circles_and_the_spanning_tree() {
         }
     }
     // もう無い番号は、何もしない
-    has(&Sheet::new(&rows).set("triangle", 99).scene(1), "たたくと");
+    has(&Sheet::new(&rows).set("triangle", 99).scene(1), "押すと");
 }
 
 // ---------------------------------------------------------------------------
-// いちばん近い点の領分
+// 最も近い点の領分
 // ---------------------------------------------------------------------------
 
 #[test]

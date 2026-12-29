@@ -255,7 +255,7 @@ fn other_rows_are_left_alone() {
 #[test]
 fn deltas_of_three_indices() {
     let d = "@cdiff(ijk)";
-    says("", &format!("{d} =@iverson( @cases(1, i=j=k; 0) )"), &["番号が全部同じとき 1"]);
+    says("", &format!("{d} =@iverson( @cases(1, i=j=k; 0) )"), &["番号がすべて同じとき 1"]);
     says("", &format!("{d} =@iverson( @cases(1, i=j; 0) )"), &["違います", "(1, 1, 2)"]);
     let uv = "u=(1,2,3) ;; v=(4,5,6)";
     holds(uv, &format!("@sum(j,1,3) @sum(k,1,3) {d} u_(j)v_(k)=u_(i)v_(i)"));

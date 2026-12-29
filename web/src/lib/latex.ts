@@ -4056,7 +4056,7 @@ class Converter {
         // 下付きの無い \sum x_i は、中身の番号の文字で（範囲は、計算エンジンが x の成分の数から決める）
         if (!big && lo === null && hi === null) lo = firstIndex(this.toks.slice(this.i))
         const sym = name === 'sum' ? 'Σ' : name === 'prod' ? 'Π' : name === 'bigcup' ? '⋃' : name === 'bigcap' ? '⋂' : name === 'bigvee' ? '⋁' : '⋀'
-        // 下付きの無い \bigcup F・\bigcap\{I\mid …\} は、集合の集まりの要素の全部の和・共通部分（文書 34 の NS5）
+        // 下付きの無い \bigcup F・\bigcap\{I\mid …\} は、集合の集まりの要素のすべての和・共通部分（文書 34 の NS5）
         if (big && lo === null && hi === null && (name === 'bigcup' || name === 'bigcap')) {
           this.out += name === 'bigcup' ? ' @cupof ' : ' @capof '
           return
@@ -12669,7 +12669,7 @@ function digitKets(latex: string): string {
   })
 }
 
-/** いちばん近い整数 \lfloor x\rceil（左が床・右が天井の括弧）→ \lfloor x+\frac12\rfloor。前は床 ⌊x⌋ と読んでいた */
+/** 最も近い整数 \lfloor x\rceil（左が床・右が天井の括弧）→ \lfloor x+\frac12\rfloor。前は床 ⌊x⌋ と読んでいた */
 function nearestInteger(latex: string): string {
   if (!latex.includes('\\rceil') || !latex.includes('\\lfloor')) return latex
   const open: { at: number; end: number; floor: boolean }[] = []

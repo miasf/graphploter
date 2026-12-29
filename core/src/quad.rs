@@ -504,7 +504,7 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
             None => Ok(f64::NAN),
         };
     }
-    // 端で |f| が大きくなっていないか（どの区間の最大も、端からいちばん遠い 2 区間の最大の 4 倍まで）
+    // 端で |f| が大きくなっていないか（どの区間の最大も、端から最も遠い 2 区間の最大の 4 倍まで）
     let bounded = shells.len() >= 2 && {
         let far = shells[0].2.max(shells[1].2);
         shells.iter().all(|s| s.2 <= 4.0 * far)

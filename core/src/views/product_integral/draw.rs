@@ -141,7 +141,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let mut out = Scene::new(match &start {
         // 桁をそろえて短く（幅 390 でも、値や計算の時間の桁で 1 行 ⇄ 2 行に変わらない）
         None => format!("積の積分（{n}×{n} の行列）≈ {}", even(n, last)),
-        Some(_) => format!("行き先 ≈ ({})", whole[0].iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")),
+        Some(_) => format!("終点 ≈ ({})", whole[0].iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")),
     });
     out.note(format!("後の時刻を左から掛けます。Y′ = A({name})Y、Y({from}) = I の解の Y({to}) です"));
     let same = crate::exact::with_work_limit(400_000, || {
@@ -155,11 +155,11 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
         None => format!("exp∫A ≈ {}", even(n, &plain)),
         Some(_) => format!("exp∫A では ({})", apply(n, &plain, start.as_deref())[0].iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")),
     };
-    out.note(format!("順を忘れた {other}"));
+    out.note(format!("順序を無視した {other}"));
     out.note(match same {
-        Some(true) => format!("A({name}) どうしが交換する（A({name})A(r) = A(r)A({name})）ので、積の積分と exp∫A は同じ値です"),
-        Some(false) if gap > 1e-9 * size => format!("A({name}) どうしが交換しない（A({name})A(r) ≠ A(r)A({name})）ので、積の積分と exp∫A は違う値です"),
-        None if gap > 1e-9 * size => format!("A({name}) どうしが交換するかは式で決められませんが、積の積分と exp∫A は違う値です"),
+        Some(true) => format!("A({name}) どうしが交換する（A({name})A(r) = A(r)A({name})）ので、積積分と exp∫A は同じ値です"),
+        Some(false) if gap > 1e-9 * size => format!("A({name}) どうしが交換しない（A({name})A(r) ≠ A(r)A({name})）ので、積積分と exp∫A は違う値です"),
+        None if gap > 1e-9 * size => format!("A({name}) どうしが交換するかは式で決められませんが、積積分と exp∫A は違う値です"),
         Some(false) => format!("A({name}) どうしは交換しませんが、この範囲では exp∫A との差が見えません（10⁻⁹ ほどより小さい）"),
         None => "A どうしが交換するかも、exp∫A と同じ値かも、式では決められません（数値では差が見えません）".into(),
     });
@@ -188,19 +188,19 @@ fn picture(out: &mut Scene, n: usize, times: &[f64], y: &[Vec<C>], sums: &[Vec<C
     let spot = |v: &[C]| -> P3 { [v[0].re, v[1].re, v.get(2).map_or(0.0, |z| z.re)] };
     let ways: Vec<Vec<P3>> = y.iter().map(|y| apply(n, y, start).iter().map(|v| spot(v)).collect()).collect();
     let count = ways[0].len();
-    // 交換するときは、動いた道すじの下に重なる（凡例の行の数を変えないように、いつも描く）
+    // 交換するときは、動いた軌跡の下に重なる（凡例の行の数を変えないように、いつも描く）
     let plain: Vec<Vec<P3>> = sums.iter().map(|s| apply(n, &exponential(n, s), start).iter().map(|v| spot(v)).collect()).collect();
     for j in 0..count {
         let path: Vec<P3> = plain.iter().map(|w| w[j]).collect();
-        out.line(Layer::new(Role::Aux, &path).named("順を忘れた exp∫A の道すじ"));
+        out.line(Layer::new(Role::Aux, &path).named("順序を無視した exp∫A の軌跡"));
     }
     let ends: Vec<P3> = plain.last().cloned().unwrap_or_default();
-    out.point(Layer::new(Role::Aux, &ends).named("順を忘れた exp∫A の着く所"));
+    out.point(Layer::new(Role::Aux, &ends).named("順序を無視した exp∫A の終点"));
     let mut tracks = Vec::new();
     let shots: Vec<usize> = (0..=FRAMES).map(|k| k * FINE).collect();
     for j in 0..count {
         let path: Vec<P3> = ways.iter().map(|w| w[j]).collect();
-        let line = out.line(Layer { tone: j as u8, ..Layer::new(Role::Main, &path) }.named(if start.is_some() { "動いた道すじ" } else { ["e₁ の道すじ", "e₂ の道すじ", "e₃ の道すじ"][j] }));
+        let line = out.line(Layer { tone: j as u8, ..Layer::new(Role::Main, &path) }.named(if start.is_some() { "動いた軌跡" } else { ["e₁ の軌跡", "e₂ の軌跡", "e₃ の軌跡"][j] }));
         tracks.push(Track { target: Target::Lines(line), part: Part::Shown, data: shots.iter().flat_map(|k| [0.0, (*k + 1) as f64]).collect() });
     }
     // 始めの向き

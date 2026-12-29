@@ -43,7 +43,7 @@ fn whole(k: i64) -> Rat {
     Rat::from(Int::from(k))
 }
 
-/// $x\ge0$ でいつも正か: 係数が全部 0 以上で、定数項が正
+/// $x\ge0$ でいつも正か: 係数がすべて 0 以上で、定数項が正
 fn positive(p: &Poly) -> bool {
     p.0.first().is_some_and(|c| num::sign(c) > 0) && p.0.iter().all(|c| num::sign(c) >= 0)
 }

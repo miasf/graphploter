@@ -371,7 +371,7 @@ fn pictures_with_few_numbers() {
     let s = scene(&["c(i,j)=ij+1", "{lowrank}(c,2,6,8)"], true);
     let data = &s.cells.as_ref().unwrap().raster.data;
     assert!((data[0] - 7.0).abs() < 1e-4 && (data[47] - 9.0).abs() < 1e-4, "{:?}", &data[..3]);
-    assert!(s.notes.iter().any(|n| n.contains("2 個でほとんどちょうど")) && s.notes[0].contains("28 個（もとの表は 48 個）"), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("2 個でほぼ正確")) && s.notes[0].contains("28 個（もとの表は 48 個）"), "{:?}", s.notes);
     assert!(s.check().is_ok());
     assert!(error(&["c(i,j)=1/(i-3)", "{lowrank}(c,1,6,8)"]).contains("c(3, 1)"));
     assert!(error(&["c(i)=i", "{lowrank}(c,1,6,8)"]).contains("行の番号と列の番号の関数"));

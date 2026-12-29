@@ -109,7 +109,7 @@ const circle = Array.from({ length: 201 }, (_, k) => (2 * Math.PI * k) / 200)
 const turn = (l: number[][]) => arrowsAlong(l, [0.125, 0.625]).map(({ at, dir }) => Math.sign(at[0] * dir[1] - at[1] * dir[0]))
 check('z は左回り', turn(circle.map((t) => [Math.cos(t), Math.sin(t)])), [1, 1])
 check('1/z は右回り', turn(circle.map((t) => [Math.cos(t), -Math.sin(t)])), [-1, -1])
-check('1 点につぶれた像には矢印が無い', arrowsAlong([[1, 1], [1, 1]], [0.5]), [])
+check('1 点に縮んだ像には矢印が無い', arrowsAlong([[1, 1], [1, 1]], [0.5]), [])
 
 // 8. 枠
 check('0 が真ん中', fitWindow([[-3, 0], [0, 4], [3, -1], null]), { center: [0, 0], half: [5, 5] })

@@ -310,7 +310,7 @@ fn bars_by_degree() {
     assert_eq!(s.fills[0].pick, "wpick");
     note(&s, "0 次 1/16・1 次 11/16・2 次 3/16・3 次 1/16（合計 1）");
     note(&s, "x 1/4・y 1/4・z 3/4");
-    note(&s, "いちばん大きい係数: z の 3/4");
+    note(&s, "絶対値が最大の係数: z の 3/4");
     // 左から右へ重ならずに並び、次数の間が少し広い
     let mids: Vec<f64> = points(&s.fills[0]).chunks(6).map(|b| 0.5 * (b[0][0] + b[1][0])).collect();
     let gaps: Vec<f64> = mids.windows(2).map(|w| w[1] - w[0]).collect();
@@ -365,7 +365,7 @@ fn patterns_on_the_cube() {
     // 範囲の外の番号・消した番号は何も重ねない
     for s in [at(8), spectrum(&format!("{F} ; {{walsh}}(f)"))] {
         assert!(s.points.is_empty());
-        note(&s, "棒をたたくと");
+        note(&s, "棒を押すと");
     }
 }
 

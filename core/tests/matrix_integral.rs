@@ -138,7 +138,7 @@ fn a_component_without_a_value_is_named() {
     says("@int(s,0,∞)(⟦e^(-s),0;0-s,e^(-s)⟧)", &["(2, 1) 成分", "−∞"]);
     says("@int(s,0,1)((1/s,1))", &["第 1 成分"]);
     // 固有値 1 と −2: 実部が全部負でない
-    says("A=⟦0,1;2,-1⟧;;@int(s,0,∞)(e^(sA))", &["固有値の実部が全部負のときだけ", "1"]);
+    says("A=⟦0,1;2,-1⟧;;@int(s,0,∞)(e^(sA))", &["固有値の実部がすべて負のときだけ", "1"]);
     assert!(matches!(exact_of("@int(s,0,∞)((e^(-s),1))").0, Outcome::NotExist(w) if w.contains("第 2 成分")));
 }
 
@@ -324,7 +324,7 @@ fn definitions_and_functions() {
 #[test]
 fn the_picture_follows_the_order() {
     let l = look(&format!("{AIRY}{} ⟦1;0⟧", prod("0", "1", "I+A(s) {dstep}"))).unwrap();
-    assert!(l.kind.contains("行き先 ≈ (\u{2007}1.1723, \u{2007}0.5340)"), "{}", l.kind);
+    assert!(l.kind.contains("終点 ≈ (\u{2007}1.1723, \u{2007}0.5340)"), "{}", l.kind);
     let graph_core::equation::Plot::Scene(scene) = l.plot else { panic!("図が無い") };
     let f = scene.frames.as_ref().expect("▶");
     assert_eq!((f.times[0], *f.times.last().unwrap()), (0.0, 1.0));

@@ -12,7 +12,7 @@
 //! - 行は、定義の表を作る前に [`open`] が `@amoeba(番号)` に替える。どの行の・どの文字の・どの等式かは [`read`] が決める。
 //!   組の成分は、独立な 1 次式ならよい（$\log_{10}$・順番の入れ替え・$\ln\lvert zw\rvert$）
 //! - 像は格子で塗らず、縦の列ごとの区間の両端を数で出してつなぐ（`fieldnum::amoeba`）。縁の誤差は画素より小さい
-//! - 等式は多項式（分数も可）だけ。ほかの関数は、列の中の解の全部を求められないので、理由を書いて断る
+//! - 等式は多項式（分数も可）だけ。ほかの関数は、列の中の解の全体を求められないので、理由を書いて断る
 
 mod read;
 
@@ -495,7 +495,7 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
     let axes = Axes::of(r, row.params)?;
     let keep = r.bounds.iter().map(|t| read::half_planes(t, &r.letters, row.params)).collect::<Result<Vec<_>, String>>().map(|v| v.concat());
     let mut keep = match (log, r.bounds.first()) {
-        (false, Some(t)) => return Err(format!("条件 {t} は、偏角の像には掛けられません（偏角の像は、大きさをどれも動かした影です）")),
+        (false, Some(t)) => return Err(format!("条件 {t} は、偏角の像には掛けられません（偏角の像は、絶対値をすべての値で動かして得た像です）")),
         _ => keep?,
     };
     let at: [f64; 2] = match &r.at {
@@ -509,7 +509,7 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
     if let Some(yes) = r.member {
         return Ok(member(row, &e, &c, log, &axes, &keep, at, yes, real_limit));
     }
-    let mut out = Scene::new(format!("{what} {plane}: {} = 0 の解の全部を写したもの", sum_text(&e.top, &e.names)));
+    let mut out = Scene::new(format!("{what} {plane}: {} = 0 の解の全体を写したもの", sum_text(&e.top, &e.names)));
     if !row.draw {
         return Ok(out);
     }

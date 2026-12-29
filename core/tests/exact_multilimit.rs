@@ -64,7 +64,7 @@ fn not_exist_with_paths() {
     // 点を移した形
     let r = reason("@mlim((x,y),(1,2)) (x-1)(y-2)/((x-1)^2+(y-2)^2)");
     assert!(r.contains(r"$y-2=m\left(x-1\right)$ に沿うと $\frac{m}{m^{2}+1}$"), "{r}");
-    // 直線では全部 0 で、べきで違う（細い山）
+    // 直線ではすべて 0 で、べきで違う（細い山）
     for (src, curve, value) in [
         ("@mlim((x,y),(0,0)) x^3 y/(x^6+y^2)", "y=x^{3}", r"\frac{1}{2}"),
         ("@mlim((x,y),(0,0)) x^5 y/(x^10+y^2)", "y=x^{5}", r"\frac{1}{2}"),

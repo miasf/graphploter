@@ -373,7 +373,7 @@ impl Reader<'_> {
         }
         if let (Some(e), Some(d)) = (e, d) {
             if d < e {
-                return Some(Shape::Unlike("δ（N）を ε より先に選ぶ文なので、ε ごとに選び直す絵は描けません（1 つの値が、全部の ε で使えなければなりません）"));
+                return Some(Shape::Unlike("δ（N）を ε より先に選ぶ文なので、ε ごとに選び直す図は描けません（1 つの値が、すべての ε で使えなければなりません）"));
             }
         }
         None

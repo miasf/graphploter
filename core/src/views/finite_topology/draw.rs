@@ -73,7 +73,7 @@ pub(crate) fn attach(row: &Row, s: &mut Scene, space: &Space, name: Option<&str>
                 s.actions.push(action(format!("{} を {place}に足す", space.tell(first)), put(&[first])));
             }
             if (2..=64).contains(&all.len()) {
-                s.actions.push(action(format!("足りない {} 個を全部足す", all.len()), put(&all)));
+                s.actions.push(action(format!("足りない {} 個をすべて足す", all.len()), put(&all)));
             }
         }
         return false;
@@ -129,7 +129,7 @@ fn properties(s: &mut Scene, space: &Space) {
     let pair = |bad: &dyn Fn(usize, usize) -> bool| (0..n).flat_map(|x| (0..n).map(move |y| (x, y))).find(|&(x, y)| x != y && bad(x, y));
     let law = |bad: Option<(usize, usize)>, why: &dyn Fn(usize, usize) -> String| bad.map_or(Outcome::Holds(pairs), |(x, y)| Outcome::Fails(why(x, y)));
     found.push(Found::new("T₀（違う 2 点を、開集合で見分けられる）", law(pair(&|x, y| near[x] == near[y]), &|x, y| format!("{} と {} は、同じ開集合にしか入らない", name(x), name(y)))));
-    found.push(Found::new("T₁（1 点の集合が、全部 閉集合）", law(pair(&|x, y| near[x] >> y & 1 == 1), &|x, y| format!("{} を含む開集合は、どれも {} を含む", name(x), name(y)))));
+    found.push(Found::new("T₁（1 点の集合が、すべて閉集合）", law(pair(&|x, y| near[x] >> y & 1 == 1), &|x, y| format!("{} を含む開集合は、どれも {} を含む", name(x), name(y)))));
     found.push(Found::new("ハウスドルフ（違う 2 点を、交わらない開集合で分けられる）", law(pair(&|x, y| near[x] & near[y] != 0), &|x, y| format!("{} と {} の最小の開近傍 {} と {} が交わる", name(x), name(y), space.tell(near[x]), space.tell(near[y])))));
     for f in &found {
         s.note(match &f.out {
@@ -235,7 +235,7 @@ fn steps_figure(s: &mut Scene, space: &Space, a: u64) {
         let word = if inside >> k & 1 == 1 { "内部" } else if edge >> k & 1 == 1 { "境界" } else { "外部" };
         Label { at: p3([at[k][0] + names[k][0], at[k][1] + names[k][1]]), text: format!("{}（{word}）", space.names[k]), role: Role::Main }
     }));
-    s.note("図: 下の点ほど、最小の開近傍が小さい（線をたどって下にある点を全部集めると、その点の最小の開近傍）。● は A の点、○ は A でない点、実線の輪は内部、破線の輪は境界");
+    s.note("図: 下の点ほど、最小の開近傍が小さい（線をたどって下にある点をすべて集めると、その点の最小の開近傍）。● は A の点、○ は A でない点、実線の輪は内部、破線の輪は境界");
     if same {
         s.note("細い囲みの中の点は、開集合では見分けられない");
     }
@@ -315,5 +315,5 @@ pub(super) fn gallery(s: &mut Scene, kinds: &[Vec<Space>]) {
         let far = if n == 1 { [0.0, 0.4] } else { [c[0] * (l + 0.42) / l, c[1] * (l + 0.42) / l - 0.12] };
         Label { at: p3([-(wide - 1.0) / 2.0 * step + far[0], (tall - 1.0) / 2.0 * step + far[1]]), text: kinds[0][0].names[k].clone(), role: Role::Main }
     }));
-    s.note("図: 囲みの 1 つが開集合 1 つ（∅ と全体は、どれにも入るので省略）。横に並んだものどうしは、点を付け替えると重なる（左の数は、その個数）。点を押すと、開集合を全部並べます");
+    s.note("図: 囲みの 1 つが開集合 1 つ（∅ と全体は、どれにも入るので省略）。横に並んだものどうしは、点を付け替えると重なる（左の数は、その個数）。点を押すと、開集合をすべて並べます");
 }

@@ -113,7 +113,7 @@ fn complex_coordinates() {
         .ok()
         .unwrap()
     };
-    // x, y, z を表示（虚部は全部 0）: 実数の部分 = 球面
+    // x, y, z を表示（虚部はすべて 0）: 実数の部分 = 球面
     let m = run6([0, 1, 2]);
     assert_eq!(m.kind(), "陰関数");
     assert!(!m.curve());

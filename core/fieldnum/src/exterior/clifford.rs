@@ -18,7 +18,7 @@ pub struct Form<E> {
 }
 
 impl<E: Clone + PartialEq> Form<E> {
-    /// 対角でないところが全部 0 か
+    /// 対角でないところがすべて 0 か
     pub fn diagonal<R: Ring<E = E>>(&self, r: &R) -> bool {
         self.rows.iter().enumerate().all(|(i, row)| row.iter().enumerate().all(|(j, c)| i == j || r.is_zero(c)))
     }

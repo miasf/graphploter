@@ -502,9 +502,9 @@ pub(super) fn row(row: &Row, asked: Asked) -> Result<Scene, String> {
         if m.from.count() == Some(0.0) {
             s.note("定義域が空集合なので、写像は空写像の 1 個だけ（矢印が 1 本も無い）");
         } else if m.to.count() == Some(0.0) {
-            s.note("行き先が空集合なので、元の写り先が無く、写像は 0 個");
+            s.note("終域が空集合なので、元を写す相手が無く、写像は 0 個");
         } else if let (Some(a), Some(b)) = (m.from.count(), m.to.count()) {
-            s.note(format!("{a} 個の元のそれぞれに、行き先が {b} 通り"));
+            s.note(format!("{a} 個の元のそれぞれに、値の選び方が {b} 通り"));
         }
     };
     if m.asked.cond.is_empty() {
@@ -519,7 +519,7 @@ pub(super) fn row(row: &Row, asked: Asked) -> Result<Scene, String> {
         return Ok(s);
     }
     let (n, found) = m.kept(Some(PICTURED))?;
-    let mut s = Scene::new(format!("{head}（{n} 個。写像の全部は {text}）"));
+    let mut s = Scene::new(format!("{head}（{n} 個。写像の総数は {text}）"));
     if row.draw {
         picture(row, &mut s, &m, &found)?;
         if n > found.len() {
@@ -572,7 +572,7 @@ fn picture(row: &Row, s: &mut Scene, m: &Maps, found: &[Vec<usize>]) -> Result<(
         }
     }
     // 押す前も後も同じ行数（押したときに、下の行が動かないように）
-    s.note(format!("押した写像: {}", picked.map_or("まだありません（矢印を押すと、行き先が出ます）", |j| if tags[j].is_empty() { "空写像" } else { tags[j].as_str() })));
+    s.note(format!("押した写像: {}", picked.map_or("まだありません（矢印を押すと、値を表示します）", |j| if tags[j].is_empty() { "空写像" } else { tags[j].as_str() })));
     s.line(Layer::new(Role::Faint, &frames));
     if !lines.is_empty() {
         let mut l = Layer::new(Role::Main, &lines);

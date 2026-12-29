@@ -76,7 +76,7 @@ fn segment(row: &Row, r: &[f64]) -> [P3; 2] {
         return [GONE; 2];
     }
     let b = view(row);
-    // 箱の真ん中にいちばん近い点から、両側へ（はみ出す分は少しだけ）
+    // 箱の真ん中に最も近い点から、両側へ（はみ出す分は少しだけ）
     let mid = [(b[0][0] + b[0][1]) / 2.0, (b[1][0] + b[1][1]) / 2.0];
     let s = (c - dot(n, &mid)) / size;
     let (p, d) = ([mid[0] + s * n[0], mid[1] + s * n[1]], [-n[1], n[0]]);
@@ -281,7 +281,7 @@ fn solution(row: &Row, p: &Problem, plan: &Plan, out: &mut Scene) {
             }
             if lo < hi {
                 let go = |t: f64| place(&[0, 1, 2].map(|k| x[k] + t * d[k]));
-                out.line(Layer::new(Role::Result, &[go(lo), go(hi)]).named("解の全部"));
+                out.line(Layer::new(Role::Result, &[go(lo), go(hi)]).named("解の全体"));
             }
         }
         _ => {}

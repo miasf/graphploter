@@ -60,7 +60,7 @@ fn against_number(l: &Expr, r: &Expr, free: &[String], params: &Params) -> Optio
     Some(if all && same && holds(&off(l), &off(r), free, &whole) {
         format!("成り立つ（真）。両辺が決まるどの 整数 {name} でも（{name} ≠ {0} と {name} = {0} に分けて計算した）", shown(*v))
     } else {
-        "調べた番号では成り立つ（全部で成り立つかは決められません）".into()
+        "調べた番号では成り立つ（すべてで成り立つかは決められません）".into()
     })
 }
 
@@ -143,6 +143,6 @@ pub(super) fn answer(exprs: &[Expr], free: &[String], params: &Params) -> Option
     Some(match (shown_formula, except) {
         (true, None) => format!("成り立つ（真）。両辺が決まるどの 整数 {a}、{b} でも（{a} ≠ {b} と {a} = {b} に分けて、文字のまま計算した）"),
         (true, Some(e)) => format!("正の整数 {a}、{b} のとき成り立つ（真）（{a} ≠ {b} と {a} = {b} に分けて、文字のまま計算した）。0 や負の番号では違うことがある: {e}"),
-        (false, e) => format!("調べた {good} 組の正の番号では成り立つ（全部で成り立つかは決められません）{}", e.map(|e| format!("。{e}")).unwrap_or_default()),
+        (false, e) => format!("調べた {good} 組の正の番号では成り立つ（すべてで成り立つかは決められません）{}", e.map(|e| format!("。{e}")).unwrap_or_default()),
     })
 }

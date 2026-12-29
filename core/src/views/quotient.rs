@@ -1035,7 +1035,7 @@ fn plane_basis(list: &[Vec<Term>], label: &str, complex: bool) -> Result<Vec<Vec
     }
     let Some(b) = list.iter().find(|v| !zero(&cross(a, v))) else {
         let how = if complex { "ℂ/(ℤ+τℤ) では Im τ を 0 でない数に" } else { "2 本目を違う向きに" };
-        return Err(format!("割る側の生成元が全部同じ向きなので、格子がつぶれています（平行四辺形の面積が 0）。{how}してください。1 方向だけで割るなら、生成元を 1 つだけ書きます"));
+        return Err(format!("割る側の生成元がすべて同じ向きなので、2 次元の格子になりません（平行四辺形の面積が 0）。{how}してください。1 方向だけで割るなら、生成元を 1 つだけ書きます"));
     };
     if list.len() == 2 {
         return Ok(vec![a.clone(), b.clone()]);
@@ -1699,7 +1699,7 @@ fn clock(d: &mut Drawing, s: &mut Scene, view: View, round: Vec<Option<V2>>) {
         }
     }
     s.note(match turns {
-        1 => format!("+{k} を繰り返すと、{n} 個の全部を 1 つの輪で回ります"),
+        1 => format!("+{k} を繰り返すと、{n} 個すべてを 1 つの輪で回ります"),
         g => format!("+{k} を繰り返すと、{g} 個の輪に分かれます（1 つの輪に {} 個。gcd({n}, {k}) = {g}）", n / g),
     });
 }

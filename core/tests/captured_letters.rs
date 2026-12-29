@@ -60,7 +60,7 @@ fn the_largest_product_over_a_polytope() {
         assert_eq!(row(a, &format!("m({b})")).0, want, "{b}");
     }
     let text = row(a, "m(3)").1;
-    assert!(text.contains("b = 2 では (0, 1, 0, 0)・(1, 0, 0, 0) を結ぶ辺の全部"), "{text}");
+    assert!(text.contains("b = 2 では (0, 1, 0, 0)・(1, 0, 0, 0) を結ぶ辺全体"), "{text}");
     // 係数を変える: max(3, |2b|)
     for (b, want) in [("1", 3.0), ("1.5", 3.0), ("4", 8.0)] {
         assert_eq!(row("a=(1,-3,2*b,0)", &format!("m({b})")).0, want, "{b}");

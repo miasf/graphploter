@@ -356,7 +356,7 @@ fn unbroken(f: &Formula, params: &Params) -> Option<Found> {
     if put(&e, v, &var(a)) != open(at, params)? || !continuous(&e, v, range.as_ref(), params) {
         return None;
     }
-    found(true, "範囲の全部で定義された、連続な関数の和・積・合成です")
+    found(true, "範囲全体で定義された、連続な関数の和・積・合成です")
 }
 
 /// 端での極限
@@ -431,7 +431,7 @@ fn onto(f: &Formula, params: &Params) -> Option<Found> {
         });
         past || told(&beyond, params) == Some(true)
     };
-    (reaches(false) && reaches(true)).then(|| found(true, "連続な関数で、値が両方の端まで届く（近づく）ので、間の値を全部とります（中間値の定理）")).flatten()
+    (reaches(false) && reaches(true)).then(|| found(true, "連続な関数で、値が両方の端まで届く（近づく）ので、間の値をすべてとります（中間値の定理）")).flatten()
 }
 
 /// 三角関数の中身の、`v` の係数

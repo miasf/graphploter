@@ -8,7 +8,7 @@
 //! | `@bigcup(k; ⊤) (R_(ik)∧S_(kj))`（0 と 1 の表） | `min(1,1,@sum(k,1,2) (min(R_(ik),S_(kj))))`（1 が真、0 が偽。∀ は `@prod`）。項が 1 つも無ければ 0（偽） |
 //! | `@sumset(k; ⊤) P_(k)Q_(kj)`（$j$ が残った行） | `(…,…)`（$j=1,2$ の順の組。番号が 2 つ残れば、行列） |
 //! | `R_(j)=@sumset(k; ⊤) P_(k)Q_(kj)` | `R=(…,…)`（座標の名前 $y_j=\dots$ なら、範囲を足して `y_(j)=…,1<=j<=2`） |
-//! | `@falling(AB,ij)=@sumset(k; ⊤) A_(ik)B_(kj)`・`@forall(i∈⦃1,2⦄) …` | 番号の組の全部で成り立つか（$=$ は行列どうしの等式、$\le$ などは「かつ」） |
+//! | `@falling(AB,ij)=@sumset(k; ⊤) A_(ik)B_(kj)`・`@forall(i∈⦃1,2⦄) …` | 番号の組すべてで成り立つか（$=$ は行列どうしの等式、$\le$ などは「かつ」） |
 //! | `@choicemax(k∈∅) k`・`max ∅` | 誤り（空集合に最大は無い。$\sum$ の 0 や $\prod$ の 1 に当たる値は無い） |
 //!
 //! - `min(1,1,…)` の 1 の重なりは、「または・かつ」を数で計算した印（[`TRUTH`]。`views/opened.rs` が読む）
@@ -476,7 +476,7 @@ fn arranged(s: &Scan, a: usize, b: usize, t: &Tables) -> bool {
     !entries && (tuple || (a..b).any(|k| s.tok(k) == Some(&Tok::LMat) || name(k)))
 }
 
-/// 番号の組の全部（`letters` の順。後ろの文字が先に動く）の、番号を入れた文
+/// 番号の組すべて（`letters` の順。後ろの文字が先に動く）の、番号を入れた文
 fn spread(text: &str, letters: &[(String, usize)]) -> Option<Vec<String>> {
     letters.iter().try_fold(vec![text.trim().to_string()], |all, (v, n)| {
         if all.len() * n > SPREAD {
@@ -658,7 +658,7 @@ fn opened(line: &str, own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
             let all = spread(&part(0, end), &letters);
             let (l, r) = (spread(&part(0, *e), &letters), spread(&part(e + 1, end), &letters));
             let (Some(all), Some(l), Some(r)) = (all, l, r) else { return Ok(None) };
-            notes.push(format!("番号 {} の組の全部で調べました", letters.iter().map(|(v, n)| format!("{v} = {}", upto(*n))).collect::<Vec<_>>().join("、")));
+            notes.push(format!("番号 {} の組すべてで調べました", letters.iter().map(|(v, n)| format!("{v} = {}", upto(*n))).collect::<Vec<_>>().join("、")));
             Ok(Some(if s.tok(*e) == Some(&Tok::Rel(Rel::Eq)) && all.len() > 1 {
                 // 番号の無い側が、書いた行列・組・行列の名前の積なら、そのまま比べる
                 let side = |a: usize, b: usize, list: &[String]| if arranged(&s, a, b, t) { part(a, b) } else { table(list, &letters) };

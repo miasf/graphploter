@@ -156,7 +156,7 @@ pub(super) fn essential(x: &mut Expander, q: &Ask, up: bool) -> Result<Mass, Str
         Mass { expr, value: -top.value, ..top }
     };
     let (word, own) = if up { ("sup", "ess sup") } else { ("inf", "ess inf") };
-    // 全部の点を見る、ふつうの上限
+    // すべての点を見る、ふつうの上限
     let usual = if q.dim == 1 { crate::expand::isolated(|| reach_over(x, &turned.f, "x", &turned.on)).ok().map(|r| back(r.hi)) } else { None };
     if let Some(v) = usual {
         let near = (v - out.value).abs() <= 1e-6 * (1.0 + v.abs()) || v == out.value;
@@ -216,7 +216,7 @@ fn highest(x: &mut Expander, m: &Measure, s: &SetE, f: &Expr, dim: usize) -> Res
     Ok(out)
 }
 
-/// 番号の列の点での、いちばん大きい値
+/// 番号の列の点での、最大値
 fn along(x: &mut Expander, f: &Expr, n: &str, at: &[Expr], ranges: &[(i64, Option<i64>)]) -> Result<Option<Mass>, String> {
     let mut out = None;
     for (a, b) in ranges {

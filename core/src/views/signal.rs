@@ -1132,7 +1132,7 @@ fn sample(row: &Row, s: &Signal, from: f64, step: f64, n: usize) -> Result<Rc<Sa
 }
 
 /// 標本の間隔を決めずに取った、十分細かい標本: 半端な割合（11/8 倍）で細かくしても、低いほうの大きさが変わらない所まで。`bool` は変わらなくなったか。
-/// ちょうど 2 倍と比べると、周波数 1000 の波が 1 あたり 409.6 個でも 819.2 個でも 180.8 に化けて、同じに見えてしまう
+/// ちょうど 2 倍と比べると、周波数 1000 の波が 1 あたり 409.6 個でも 819.2 個でも 180.8 に折り返して、同じに見えてしまう
 fn enough(row: &Row, s: &Signal, from: f64, long: f64, window: Window) -> Result<(Rc<Samples>, bool), String> {
     let mut n = AUTO_FIRST;
     let mut now = sample(row, s, from, long / n as f64, n)?;
@@ -1245,7 +1245,7 @@ pub fn spectrum(row: &Row) -> Result<Shaped, String> {
         scene.note(format!("値の無い標本 {} 個は 0 として計算しました", timing::count_text(got.missing as f64)));
     }
     if !settled {
-        scene.note("標本をこれ以上細かくしても値が定まりません（もっと高い周波数が、低い周波数に化けて見えているかもしれません。区間を短くしてください）");
+        scene.note("標本をこれ以上細かくしても値が定まりません（もっと高い周波数が、低い周波数に折り返して見えているかもしれません。区間を短くしてください）");
     }
     if rate.is_some() && n as f64 * step >= long * 0.999 - step {
         if let Some(text) = folded(row, &s, from, span, step, window, &found)? {
@@ -1269,7 +1269,7 @@ pub fn spectrum(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::Scene(scene))
 }
 
-/// 書いた間隔では見えない高い周波数があれば、どこに化けているかの文（4 倍細かい標本と比べる）
+/// 書いた間隔では見えない高い周波数があれば、どこに折り返しているかの文（4 倍細かい標本と比べる）
 fn folded(row: &Row, s: &Signal, from: f64, span: f64, step: f64, window: Window, found: &[[f64; 2]]) -> Result<Option<String>, String> {
     let n = ((span / step).round() as usize).saturating_mul(4);
     if n > AUTO_LAST {
@@ -1289,7 +1289,7 @@ fn folded(row: &Row, s: &Signal, from: f64, span: f64, step: f64, window: Window
     let seen = if real { seen.abs() } else { seen };
     // 化けた先に、本当に山があるときだけ
     Ok(found.iter().any(|q| (q[0] - seen).abs() <= 2.0 * unit).then(|| {
-        format!("標本が粗いので、周波数 {} の波が {} に化けて見えています（1 あたり {} 個より多く取ると正しく見える）", short(p[0], 0.02 * unit), short(seen, 0.02 * unit), num_short(2.0 * p[0].abs()))
+        format!("標本が粗いので、周波数 {} の波が {} に折り返して見えています（1 あたり {} 個より多く取ると正しく見える）", short(p[0], 0.02 * unit), short(seen, 0.02 * unit), num_short(2.0 * p[0].abs()))
     }))
 }
 
@@ -1316,7 +1316,7 @@ fn draw(row: &Row, scene: &mut Scene, bars: &[[f64; 2]], found: &[[f64; 2]]) {
     }
     if let (Some(first), true) = (found.first(), !shown.is_empty()) {
         if first[0] < lo || first[0] > hi {
-            scene.note(format!("いちばん高い山は、画面の外の x = {} にあります", num_short(first[0])));
+            scene.note(format!("最も高い山は、画面の外の x = {} にあります", num_short(first[0])));
         }
     }
     if shown.is_empty() {
