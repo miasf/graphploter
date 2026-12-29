@@ -276,6 +276,35 @@ fn spread(line: &str, page: &Page) -> Option<String> {
     Some(format!("{left}=({})", all.join(",")))
 }
 
+/// 範囲を書かない、混ぜた経路の定義 `γ_s(t)=(1-s)γ_0(t)+sγ_1(t)` に、右辺の経路の範囲を付ける
+/// （右辺の経路は範囲の外に値が無いので、同じ意味。範囲が違えば付けない）
+fn ranged(line: &str, page: &Page) -> Option<String> {
+    let (left, right) = sides(line)?;
+    let (_, args) = crate::parser::definition_head(&format!("{left}=0"))?;
+    let [t] = &args[..] else { return None };
+    let s = Scan::new(right)?;
+    // スライダーで動くものだけ
+    if !s.names().iter().any(|n| page.params.contains_key(n)) {
+        return None;
+    }
+    let mut ends: Option<(String, String)> = None;
+    let same = |x: &str, y: &str| x == y || page.term(x, &[]).ok().zip(page.term(y, &[]).ok()).is_some_and(|(x, y)| neat(&sub(x, y)).is_zero());
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        if v == t || page.params.contains_key(v) || s.tok(k + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        let e = s.close(k + 1)?;
+        let Some((_, _, a, b)) = path_of(v, page) else { continue };
+        if crate::views::set_of_sets::name_of(&s.chars(s.end(k + 1), s.start(e))).as_ref() != Some(t) || ends.as_ref().is_some_and(|(x, y)| !same(x, &a) || !same(y, &b)) {
+            return None;
+        }
+        ends = ends.or(Some((a, b)));
+    }
+    let (a, b) = ends?;
+    Some(format!("{}=@cases({},{a}<={}<={b})", left.trim(), right.trim(), crate::generic::body::written(t)))
+}
+
 /// 等式の中の、スライダーで動く経路の上の積分を、原始関数を続けた厳密な値に
 fn exact(line: &str, page: &Page, told: &mut Told) -> Option<String> {
     sides(line)?;
@@ -315,9 +344,10 @@ fn exact(line: &str, page: &Page, told: &mut Told) -> Option<String> {
         }
         let text_of = &now[start + 1..end - 1];
         let Ok(point) = super::time::opened(&point, "", page) else { continue };
-        let Some(v) = value(text_of, &Path { point: &point, t: &t, ends: [&a, &b] }, &now[k..end], page) else { continue };
+        let Some((v, opened)) = value(text_of, &Path { point: &point, t: &t, ends: [&a, &b] }, &now[k..end], page) else { continue };
         let screen = named.as_deref().map_or("経路".to_string(), crate::expand::screen_name);
-        told.note(format!("{screen} の上の積分は {}（原始関数を {screen} に沿って続けた、終わりと始めの差）", words(&v)));
+        let how = if opened { format!("{screen} の媒介変数 {} の積分に開いて計算", crate::expand::screen_name(&t)) } else { format!("原始関数を {screen} に沿って続けた、終わりと始めの差") };
+        told.note(format!("{screen} の上の積分は {}（{how}）", words(&v)));
         told.uses(names(&point).into_iter().filter(|n| page.params.contains_key(n)));
         told.uses(named);
         let put = text(&v);
@@ -328,18 +358,43 @@ fn exact(line: &str, page: &Page, told: &mut Told) -> Option<String> {
     any.then_some(now)
 }
 
-fn value(f: &str, path: &Path, whole: &str, page: &Page) -> Option<Term> {
-    if f.contains("conj") || f.contains("abs(") {
-        return None;
-    }
-    let f = page.term(f, &[("z", sym("z"), Props::NONE)]).ok()?;
-    let whole_f = integrate::antiderivative(&f, "z").ok()??;
-    let c = carried::follow(page, &text(&unsigned(&whole_f)), "z", path).ok()?;
-    let v = neat(&sub(c.last?, c.first));
+fn value(f: &str, path: &Path, whole: &str, page: &Page) -> Option<(Term, bool)> {
+    // z̄・|z|・Re z は原始関数が無いので、t の積分に開く
+    let opened = ["conj", "abs(", "Re", "Im"].iter().any(|w| f.contains(w));
+    let v = if opened {
+        along(f, path, page)?
+    } else {
+        let f = page.term(f, &[("z", sym("z"), Props::NONE)]).ok()?;
+        let whole_f = integrate::antiderivative(&f, "z").ok()??;
+        let c = carried::follow(page, &text(&unsigned(&whole_f)), "z", path).ok()?;
+        neat(&sub(c.last?, c.first))
+    };
     // 数値の積分と合うときだけ
     let near = page.with(whole, |t| crate::equation::eval_constant_complex(t, page.params)).ok()?;
     number(&v).filter(|n| (n - near).norm() <= 1e-7 * (1.0 + near.norm()))?;
-    Some(v)
+    Some((v, opened))
+}
+
+/// $\int_a^bf(\gamma(t),\overline{\gamma(t)})\,\gamma'(t)\,dt$ を、実部と虚部に分けた $t$ の原始関数で
+fn along(f: &str, path: &Path, page: &Page) -> Option<Term> {
+    use crate::exact::term::add;
+    let gamma = page.term(path.point, &[(path.t, sym(path.t), Props::REAL)]).ok()?;
+    let (x, y) = halves(&gamma)?;
+    let i = || Term::Atom(Atom::I);
+    let point = add(vec![x.clone(), mul(vec![i(), y.clone()])]);
+    // 実の文字 2 つで書いてから、経路の実部・虚部を入れる
+    let z = add(vec![sym("zzx"), mul(vec![i(), sym("zzy")])]);
+    let f = page.term(f, &[("z", z, Props::NONE), ("zzx", sym("zzx"), Props::REAL), ("zzy", sym("zzy"), Props::REAL)]).ok()?;
+    let f = diff::subst(&diff::subst(&f, "zzx", &x), "zzy", &y);
+    let (p, q) = halves(&mul(vec![f, diff::diff(&point, path.t).ok()?]))?;
+    let ends = [page.term(path.ends[0], &[]).ok()?, page.term(path.ends[1], &[]).ok()?];
+    let over = |g: Term| -> Option<Term> {
+        let g = neat(&crate::exact::commands::expand(&g));
+        let whole = integrate::antiderivative(&g, path.t).ok()??;
+        let at = |v: &Term| diff::subst_checked(&whole, path.t, v).ok();
+        Some(neat(&sub(at(&ends[1])?, at(&ends[0])?)))
+    };
+    Some(neat(&add(vec![over(p)?, mul(vec![i(), over(q)?])])))
 }
 
 /// 実数の原始関数 $\ln\lvert u\rvert$ を $\ln u$ に
@@ -448,13 +503,25 @@ fn unrooted(line: &str, page: &Page, surface: &dyn Fn(&str) -> bool) -> Option<S
         }
         let e = s.close(k + 1)?;
         let var = crate::views::set_of_sets::name_of(s.arguments(k + 1, e).first()?)?;
-        // (‖S_(u)(u,0)‖) だけの中身
-        if s.tok(e + 1) != Some(&Tok::LParen) || !matches!(s.tok(e + 2), Some(Tok::Op(o)) if o == "norm") {
+        // (‖S_(u)(u,0)‖) か (√(S_(u)(u,0)·S_(u)(u,0))) だけの中身
+        if s.tok(e + 1) != Some(&Tok::LParen) || s.tok(e + 3) != Some(&Tok::LParen) {
             continue;
         }
-        let (whole, inner) = (s.close(e + 1)?, s.close(e + 3)?);
+        let (whole, mut inner) = (s.close(e + 1)?, s.close(e + 3)?);
+        if inner + 1 != whole {
+            continue;
+        }
+        match s.tok(e + 2) {
+            Some(Tok::Op(o)) if o == "norm" => {}
+            Some(Tok::Func(Func::Sqrt)) => {
+                let part = |a: usize, b: usize| tight(&s.chars(s.start(a), s.end(b)));
+                let Some(star) = (e + 5..inner - 1).find(|j| s.tok(*j) == Some(&Tok::Star) && part(e + 4, j - 1) == part(j + 1, inner - 1)) else { continue };
+                inner = star;
+            }
+            _ => continue,
+        }
         let Some(Tok::Var(f)) = s.tok(e + 4) else { continue };
-        if inner + 1 != whole || !surface(f) || s.tok(e + 5) != Some(&Tok::Sub) || s.close(e + 6) != Some(e + 8) || s.close(e + 9) != Some(inner - 1) {
+        if !surface(f) || s.tok(e + 5) != Some(&Tok::Sub) || s.close(e + 6) != Some(e + 8) || s.tok(e + 9) != Some(&Tok::LParen) || s.close(e + 9) != Some(inner - 1) {
             continue;
         }
         let by = crate::views::set_of_sets::name_of(&s.chars(s.start(e + 7), s.end(e + 7)))?;
@@ -565,7 +632,7 @@ pub(super) fn read_parts(page: &Page, rows: &[String]) -> Result<Edit, String> {
     }
     // 成分に i のある面は、共役なしの内積が長さの 2 乗でないので除く
     let real = |n: &str| vector(n) && page.function(n).is_some_and(|(_, b)| b.contains("Re") || !super::flow::tokens_i(&b));
-    for (k, r) in rows.iter().enumerate().filter(|(_, r)| r.contains("@norm(") && r.contains('=')) {
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| (r.contains("@norm(") || r.contains("@int(") && r.contains("sqrt(")) && r.contains('=')) {
         if let Some(t) = r.contains("@int(").then(|| unrooted(r.trim(), page, &real)).flatten() {
             let mut told = Told::default();
             told.uses(names(r).into_iter().filter(|n| page.taken(n)));
@@ -604,6 +671,10 @@ pub(super) fn read_paths(page: &Page, rows: &[String]) -> Result<Edit, String> {
                 now = Some(t);
             }
         } else if let Some((left, right)) = sides(&l).filter(|(left, _)| !left.contains("@")) {
+            // 名前(t) = 経路の値の和
+            if let Some(t) = left.trim().ends_with(')').then(|| ranged(&l, page)).flatten() {
+                now = Some(t);
+            }
             // 名前 = 経路の和
             if crate::views::set_of_sets::name_of(left).is_some() {
                 if let Some((point, t, a, b)) = combined(right, page)? {
@@ -658,11 +729,19 @@ pub(super) fn read_always(page: &Page, rows: &[String]) -> Result<Edit, String> 
         let side = |t: &str| measured(t, &letter, page);
         let (Some(a), Some(b)) = (side(a), side(b)) else { continue };
         // 分母に文字があれば、値の無い所があるので言わない
-        if [&a, &b].iter().any(|t| divided(t, &letter)) || !crate::exact::vanish::vanishes(&sub(a, b)) {
+        if [&a, &b].iter().any(|t| divided(t, &letter)) {
             continue;
         }
+        let gap = sub(a, b);
         let mut told = Told::default();
         told.uses(names(body).into_iter().filter(|n| page.taken(n)));
+        if !crate::exact::vanish::vanishes(&gap) {
+            // ∀ と書いた行だけ、値の違う所を反例に
+            if let Some(v) = r.starts_with("@forall").then(|| differs(std::slice::from_ref(&gap), &letter)).flatten() {
+                edit.rows.push((k, said(format!("成り立たない（偽）。反例: {} = {}", crate::expand::screen_name(&letter), words(&v)), ""), told));
+            }
+            continue;
+        }
         edit.rows.push((k, said(format!("成り立つ（真）。どの {} でも等しい（恒等式）", crate::expand::screen_name(&letter)), ""), told));
     }
     Ok(edit)
@@ -688,10 +767,12 @@ fn vectors(a: &str, b: &str, letter: &str, page: &Page) -> Option<String> {
     if gaps.iter().all(crate::exact::vanish::vanishes) {
         return Some(format!("成り立つ（真）。どの {shown} でも等しい（恒等式）"));
     }
-    [Term::int(1), Term::rat(1, 2), Term::int(2)].iter().find_map(|v| {
-        let far = gaps.iter().any(|g| diff::subst_checked(g, letter, v).ok().and_then(|g| number(&g)).is_some_and(|g| g.norm() > 1e-9));
-        far.then(|| format!("成り立たない（偽）。反例: {shown} = {}", words(v)))
-    })
+    differs(&gaps, letter).map(|v| format!("成り立たない（偽）。反例: {shown} = {}", words(&v)))
+}
+
+/// 差のどれかが 0 でない、文字の値（1・1/2・2 から）
+fn differs(gaps: &[Term], letter: &str) -> Option<Term> {
+    [Term::int(1), Term::rat(1, 2), Term::int(2)].into_iter().find(|v| gaps.iter().any(|g| diff::subst_checked(g, letter, v).ok().and_then(|g| number(&g)).is_some_and(|g| g.norm() > 1e-9)))
 }
 
 /// 式の文の値の式。長さ $\lVert\mathbf a\rVert$ は、成分の大きさの 2 乗の和の根のまま（先に小数にしない）

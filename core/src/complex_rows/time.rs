@@ -562,6 +562,10 @@ impl Equation {
         }
         // y^n = q(x) を、初めの点での値 q(t₀) で割って、主値の根を 1 のまわりに置く
         let q = neat(&div(neg(c[0].clone()), c[n].clone()));
+        // 1 次なら、根は要らない（w(0) = 0 でもよい）
+        if n == 1 {
+            return Some(neat(&if under { pow(q, Term::int(-1)) } else { q }));
+        }
         let first = diff::subst_checked(&q, "x", &self.from).ok().map(|t| neat(&t))?;
         let start = self.reading.conds.iter().find(|k| k.0 == 0)?.2.clone();
         let value = mul(vec![if under { pow(start, Term::int(-1)) } else { start }, pow(neat(&div(q, first)), Term::rat(1, n as u64))]);

@@ -252,3 +252,30 @@ fn turned_vectors() {
     has(&["{vec_v}=(1,i,0)", "P(t)=@cases(Re(e^(it) {vec_v}),0<=t<=2pi)"], "曲線 P(t)");
     has(&["P(t)=@cases(Re(e^(it)(1,i,0)),0<=t<=2pi)"], "曲線 P(t)");
 }
+
+/// 混ぜた経路の行に範囲を書かなくても、混ぜる 2 つの経路の範囲
+#[test]
+fn ranges_from_the_two_paths() {
+    let own = ["{eta}_0(t)=@cases(2e^(it),0<=t<=pi)", "{eta}_1(t)=@cases(2e^(-it),0<=t<=pi)", "{eta}_(s)(t)=(1-s){eta}_0(t)+s{eta}_1(t)"];
+    let with = |s: &'static str, row: &'static str| -> Vec<&'static str> { own.into_iter().chain([s, row]).collect() };
+    judged(true, &with("$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=pi i"));
+    judged(false, &with("$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=-pi i"));
+    judged(true, &with("$s=0.7", "@intset({eta}_(s); {d_z})(1/z)=-pi i"));
+    judged(true, &with("$s=0.3", "@int(t,0,pi)(({eta}_(s)'(t))/({eta}_(s)(t)))=pi i"));
+    judged(false, &with("$s=0.3", "@int(t,0,pi)(({eta}_(s)'(t))/({eta}_(s)(t)))=0"));
+    judged(true, &with("$s=0.3", "@intset({eta}_(s); {d_z})(z^(2))=-16/3"));
+    // z̄ の積分は、s と一緒に少しずつ変わる: 4(1−2s)πi
+    judged(true, &with("$s=0.3", "@intset({eta}_(s); {d_z})(conj(z))=8pi i/5"));
+    judged(false, &with("$s=0.3", "@intset({eta}_(s); {d_z})(conj(z))=4pi i"));
+    judged(true, &with("$s=0.5", "@intset({eta}_(s); {d_z})(conj(z))=0"));
+    // 原始関数が log の方程式: 1 周で 2πi 増える
+    let log = ["w'(t)=1/(t-1), w(0)=0", "C(s)=@cases(1-e^(is),0<=s<=2pi)"];
+    judged(true, &[log[0], log[1], "w(C(2pi))=2pi i"]);
+    judged(false, &[log[0], log[1], "w(C(2pi))=0"]);
+    // 長さを √(X_p·X_p) と書いても、∀ の反例
+    let s = "X(p,q)=Re(e^(-i theta)(cosh(p+iq),-i sinh(p+iq),p+iq))";
+    judged(true, &[s, "$theta=0.5", "@int(p,-1,1)(sqrt(X_(p)(p,0)*X_(p)(p,0)))=2sinh(1)"]);
+    judged(false, &[s, "$theta=0.5", "@int(p,-1,1)(sqrt(X_(p)(p,0)*X_(p)(p,0)))=2"]);
+    judged(true, &["{vec_v}=(1,i,2)", "@forall(theta) @norm(e^(i theta){vec_v})=@norm({vec_v})"]);
+    judged(false, &["{vec_v}=(1,i,2)", "@forall(theta) @norm(e^(theta){vec_v})=@norm({vec_v})"]);
+}
