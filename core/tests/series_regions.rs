@@ -129,7 +129,10 @@ fn undecided_series_stay() {
     let row = "y=@sum(n,1,∞) sin(n*x)/n";
     let s = Sheet::new(&[row]);
     let l = s.clone().set("pscircle", true).set("psband", true).read(0).unwrap();
-    assert!(l.kind.contains("打ち切り") && l.kind == s.kind(0), "{}", l.kind);
+    // 打ち切りの番号は、点の取り方で変わるので比べない
+    for k in [&l.kind, &s.kind(0)] {
+        assert!(k.contains("打ち切り") && !k.contains("収束する範囲"), "{k}");
+    }
     assert!(l.over.is_none_or(|o| o.fills.is_empty() && o.lines.is_empty()));
 }
 
