@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '1 つの数の箱を、3 通りに切る — 数を縦・横・奥行きに並べた箱は、どの向きに切るかで、違う行列に見える。切る場所 s を動かすと、3 枚の行列が別々に変わるのに、もとの箱は 1 つ',
       openFolder: true,
-      view: { dims: 3, half: 4 },
+      view: { dims: 3, half: 4, xy: [0, 4, 0, 4] },
       items: [
         { latex: 's=1', param: 's', options: slider(1, 3, 1) },
         { latex: R`T_{ijk}=i-2j+3k,\ 1\le i\le3,\ 1\le j\le3,\ 1\le k\le3`, options: hidden },
@@ -28,7 +28,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '3 本の矢印をかけ合わせた箱 — 箱の数は、3 つの矢印の成分を 1 つずつ選んだ積。a を動かすと 1 つの面だけが大きくなる。箱に 3 本の矢印を戻すと、長さの 2 乗をかけ合わせた 1 つの数になる',
       openFolder: true,
-      view: { dims: 3, half: 3 },
+      view: { dims: 3, half: 3, xy: [0, 3, 0, 3] },
       items: [
         { latex: 'a=2', param: 'a', options: slider(-3, 3, 0.5) },
         { latex: R`u=\left(1,a\right)`, options: hidden },
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '決めていない断面は、0 ではなく「未定」 — 箱を、2 枚の行列を重ねて作る。間の 2 枚目は決めていないので ○ のまま。名前の順番を入れ替えて平均すると、裏返しても同じ箱になる',
       openFolder: true,
-      view: { dims: 3, half: 4 },
+      view: { dims: 3, half: 4, xy: [0, 3, 0, 3] },
       items: [
         { latex: 'd=3', param: 'd', options: slider(-4, 4, 0.5) },
         { latex: R`A=\begin{pmatrix}1 & 2\\ d & 4\end{pmatrix}`, options: hidden },

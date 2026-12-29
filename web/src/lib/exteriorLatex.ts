@@ -66,6 +66,9 @@ export function exteriorRow(latex: string, convert: (latex: string) => string): 
     if (!inner.includes('\\otimes')) continue
     const [gens, condition, ...more] = inner.split(/\\mid(?![A-Za-z])|\\vert(?![A-Za-z])|∣|\|/)
     if (more.length > 0) continue
+    // テンソルの内積 ⟨T, u⊗v⊗w⟩: 2 つだけで条件が無く、割る所 …/⟨…⟩ でも、名前を付けた I=⟨a⊗b, b⊗a⟩ でもない
+    const two = items(gens)
+    if (condition === undefined && two.length === 2 && !/\/\s*$/.test(row.slice(0, at)) && (two.some((t) => !t.includes('\\otimes')) || !/^\s*[A-Z]\s*=\s*$/.test(row.slice(0, at))) && !/(?<![A-Za-z])e_/.test(gens)) continue
     const where = condition === undefined ? '' : `∣${items(condition).map(convert).join(',')}`
     row = row.slice(0, at) + keep(`{ideal}(${items(gens).map(convert).join(',')}${where})`) + row.slice(end)
   }
