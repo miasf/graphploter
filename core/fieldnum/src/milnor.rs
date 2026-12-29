@@ -17,6 +17,7 @@ use crate::links::{abs, abs2, add, div, mul, polar, scale, sub, Point, Poly2, C}
 
 pub mod gauss;
 pub mod page;
+pub mod surface;
 
 const TAU: f64 = std::f64::consts::TAU;
 const ZERO: C = [0.0; 2];
@@ -140,6 +141,7 @@ pub struct Vanishing {
 }
 
 /// 葉の数え方の土台: 座標を取り替えた式と、$f_z(\cdot,w)$ の近くの根の数
+#[derive(Debug, Clone)]
 struct Leaves {
     g: Poly2,
     m: [[C; 2]; 2],
@@ -323,6 +325,7 @@ pub struct Seed {
     c: C,
     made: Vanishing,
     weights: Option<(f64, f64, f64)>,
+    leaves: Vec<Leaves>,
 }
 
 impl Seed {
@@ -331,10 +334,11 @@ impl Seed {
         let weights = weights(f);
         let mut size = if weights.is_some() { 1e-6 } else { 0.25 };
         let mut last = Why::Lost;
+        let mut leaves = Vec::new();
         while size > 1e-13 && !stop() {
             let c = scale(way, size);
-            match near(f, c, stop) {
-                Ok(made) if made.joined => return Ok(Seed { f: f.clone(), c, made, weights }),
+            match near(f, c, &mut leaves, stop) {
+                Ok(made) if made.joined => return Ok(Seed { f: f.clone(), c, made, weights, leaves }),
                 Ok(_) => {}
                 Err(why @ (Why::Off | Why::Loose)) => return Err(why),
                 Err(why) => last = why,
@@ -357,7 +361,7 @@ impl Seed {
         let way = scale(self.c, 1.0 / from);
         // ずっと小さい c は、そこで直に作る（縮む向きに長く流すと、誤差が育つ）
         if size < 1e-2 * from {
-            if let Ok(v) = near(&self.f, scale(way, size), stop) {
+            if let Ok(v) = near(&self.f, scale(way, size), &mut self.leaves.clone(), stop) {
                 if v.joined {
                     return Ok(v);
                 }
@@ -420,7 +424,7 @@ impl Seed {
                 return Some(q);
             }
         }
-        if depth > 14 {
+        if depth > 8 {
             return None;
         }
         let middle = scale(add(a, b), 0.5);
@@ -449,15 +453,17 @@ fn weights(f: &Poly2) -> Option<(f64, f64, f64)> {
     (d > 0.0 && keys.iter().all(|k| a * k.0 + b * k.1 == d)).then_some((a, b, d))
 }
 
-/// 小さい c の輪。葉のたどり方がうまくいかなければ、ほかの向きの座標で
-fn near(f: &Poly2, c: C, stop: &dyn Fn() -> bool) -> Result<Vanishing, Why> {
+/// 小さい c の輪。葉のたどり方がうまくいかなければ、ほかの向きの座標で（`known` は、もう調べた座標）
+fn near(f: &Poly2, c: C, known: &mut Vec<Leaves>, stop: &dyn Fn() -> bool) -> Result<Vanishing, Why> {
     let mut last = Why::Lost;
     for k in 0.. {
-        let l = match Leaves::some(f, k) {
-            Ok(l) => l,
-            Err(why) => return Err(if k == 0 { why } else { last }),
-        };
-        match lifted_loops(&l, c, stop) {
+        if known.len() <= k {
+            match Leaves::some(f, k) {
+                Ok(l) => known.push(l),
+                Err(why) => return Err(if k == 0 { why } else { last }),
+            }
+        }
+        match lifted_loops(&known[k], c, stop) {
             Ok(v) if v.joined => return Ok(v),
             Ok(_) => {}
             Err(why) => last = why,

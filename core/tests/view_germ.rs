@@ -283,3 +283,32 @@ fn the_number_of_lines_does_not_change() {
         assert_eq!(count(&[PAIR, "arg(z*w)=1, abs(z)^(2)+abs(w)^(2)=q"], &[("q", v)], ""), 4, "半径² = {v}");
     }
 }
+
+/// 名前を付けた関数 f(z,w) で書いた教科書の形: f = 0・f = c・f(z, uz) = 0・arg f = θ・V ∩ S
+#[test]
+fn named_functions_and_sets() {
+    let f = "f(z,w)=z^(2)-w^(3)";
+    let on = |rows: &[&str], p: &[(&str, f64)], set: &str| told(rows, 4, p, set).1;
+    same(&on(&[PAIR, f, "f(z,w)=0"], &[], "germ=true"), &["成分の数: 1 本", "三つ葉", "μ（ミルナー数）= 2。"], &["成分の数: 2 本"], "f = 0");
+    same(&on(&[PAIR, f, "f(z,w)=c"], &[("c", 0.5)], "germ=true\ngermv=loops"), &["縮む輪: 2 本", "今の c = 0.5 はこの行の値"], &["縮む輪: 1 本"], "f = c");
+    same(&on(&["(z,u)∈ℂ^(2)", f, "f(z,u*z)=0"], &[], ""), &["z² · (−zu³ + 1)"], &["z³ ·"], "f(z, uz)");
+    same(&on(&["(v,w)∈ℂ^(2)", f, "f(v*w,w)=0"], &[], ""), &["w² · (v² − w)"], &["w³ ·"], "f(vw, w)");
+    same(&on(&[PAIR, f, "arg(f(z,w))=q, abs(z)^(2)+abs(w)^(2)=1"], &[("q", 1.0)], ""), &["縁 1 本、取っ手 1 個", "μ（ミルナー数）= 2。"], &["縁 2 本"], "arg f");
+    same(&on(&[PAIR, f, "f(z,w)/abs(f(z,w))=e^(i*q), abs(z)^(2)+abs(w)^(2)=1"], &[("q", 5.0)], ""), &["縁 1 本、取っ手 1 個"], &["点がありません"], "f/|f|");
+    let sets = ["V=⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)=w^(3))⦄", "S=⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(z)^(2)+abs(w)^(2)=1)⦄", "V∩S"];
+    same(&on(&sets, &[], "germ=true"), &["成分の数: 1 本", "三つ葉", "μ（ミルナー数）= 2。"], &["成分の数: 2 本"], "V ∩ S");
+}
+
+/// 複素数の係数・小数の係数でも同じ
+#[test]
+fn other_coefficients() {
+    // z² + iw³ は z² = w³ と同じ形、z² + 2izw − w² = (z + iw)² は重なった直線
+    for (row, mu) in [("z^(2)+i*w^(3)", 2), ("(1+i)*z^(2)-0.3w^(4)", 3), ("i*z*w+w^(3)", 1)] {
+        let number = format!("μ（ミルナー数）= {mu}。");
+        for mode in ["link", "loops", "blow", "page\ngermt=1"] {
+            same(&germ(row, &format!("germv={mode}\ngermc=0.1")).1, &[&number], &["合わない"], row);
+        }
+    }
+    let t = germ("(z+i*w)^(2)", "germv=link").1;
+    same(&t, &[], &["μ（ミルナー数）="], "重なった直線（複素数の係数）");
+}

@@ -16,7 +16,7 @@
 use std::cell::RefCell;
 
 use fieldnum::links::{self, flat, leaned, Loop, Point, Poly2};
-use fieldnum::milnor::{self, gauss, page, Seed, Vanishing, Why};
+use fieldnum::milnor::{self, gauss, page, surface, Seed, Vanishing, Why};
 use num_complex::Complex64;
 
 use super::blowup::{self, Chart, Opened};
@@ -27,7 +27,7 @@ use super::zeros::{self, Zeros};
 use crate::exact::mpoly::MPoly;
 use crate::parser::{BinOp, Expr};
 use crate::functions::Func;
-use crate::scene::{Act, Action, Knob, Layer, Role, Scene, BREAK, P3};
+use crate::scene::{Act, Action, Knob, Layer, Role, Scene, P3};
 use crate::views::{Row, Shaped};
 
 const ON: &str = "germ";
@@ -60,7 +60,8 @@ thread_local! {
     static TARGET: RefCell<Option<Target>> = const { RefCell::new(None) };
     /// 縮む輪の元（式と向きの文, 元）。スライダーで c の大きさだけが変わる間、作り直さない
     static SEEDS: RefCell<Vec<(String, Result<Seed, Why>)>> = const { RefCell::new(Vec::new()) };
-    static OPENED: RefCell<Vec<(String, Option<Opened>)>> = const { RefCell::new(Vec::new()) };
+    /// 式ごとの、全部開いた結果と、交わりの重なりから数えた μ
+    static KNOWN: RefCell<Vec<(String, Numbers)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 今の行の曲線を覚える（[`super::study`] が、行を読んだ所で呼ぶ）
@@ -176,7 +177,7 @@ fn attach_scene(row: &Row, t: Target) -> Option<Scene> {
 /// 図（書き直した行の文があれば、その行の図に重ねる絵）
 fn drawn(row: &Row, t: &Target) -> (Option<String>, Scene) {
     match mode(row, t) {
-        "loops" => loops(row, t),
+        "loops" => (None, loops(row, t)),
         "blow" => blow(row, t),
         "page" => {
             let theta = row.settings.number(ANGLE, 0.0);
@@ -211,23 +212,6 @@ fn local(t: &Target) -> Option<Local> {
     t.terms.iter().map(|(k, c)| Some((vec![k.0 as u32, k.1 as u32], Cx { re: part(c.re)?, im: part(c.im)? }))).collect()
 }
 
-/// 全部開いた結果（同じ式は覚えておく）
-fn opened(t: &Target) -> Option<Opened> {
-    let key = format!("{:?}", t.terms);
-    if let Some(o) = OPENED.with(|o| o.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
-        return o;
-    }
-    let found = local(t).and_then(|p| blowup::opened(&p, DEEPEST));
-    OPENED.with(|o| {
-        let mut o = o.borrow_mut();
-        if o.len() >= super::REMEMBERED {
-            o.remove(0);
-        }
-        o.push((key, found.clone()));
-    });
-    found
-}
-
 /// 原点の特異点を見られないわけ
 fn refused(t: &Target) -> Option<String> {
     let names = t.vars.clone().map(|v| crate::expand::screen_name(&v));
@@ -255,7 +239,8 @@ fn refused(t: &Target) -> Option<String> {
     None
 }
 
-/// μ の文: 別々の計算の答えを並べる
+/// μ の文: 別々の計算の答えを並べる（同じ式の分は覚えておく）
+#[derive(Debug, Clone)]
 struct Numbers {
     opened: Option<Opened>,
     /// f = f_z = 0 の交わりの重なりから
@@ -264,7 +249,20 @@ struct Numbers {
 
 impl Numbers {
     fn of(t: &Target) -> Numbers {
-        Numbers { opened: opened(t), crossing: milnor::milnor_number(&numeric(&t.terms)).ok() }
+        let key = format!("{:?}", t.terms);
+        if let Some(n) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+            return n;
+        }
+        let opened = local(t).and_then(|p| blowup::opened(&p, DEEPEST));
+        let n = Numbers { opened, crossing: milnor::milnor_number(&numeric(&t.terms)).ok() };
+        KNOWN.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.len() >= super::REMEMBERED {
+                k.remove(0);
+            }
+            k.push((key, n.clone()));
+        });
+        n
     }
 
     fn milnor(&self) -> Option<u64> {
@@ -395,33 +393,18 @@ fn cut(row: &Row, t: &Target) -> Scene {
     s
 }
 
-/// 複素数の多項式の、実の 4 つの座標での連立の文
-fn four(t: &Terms) -> String {
-    let mut parts: [std::collections::BTreeMap<[u32; 4], f64>; 2] = Default::default();
-    let choose = |n: usize, k: usize| (0..k).fold(1.0, |s, j| s * (n - j) as f64 / (j + 1) as f64);
-    for ((i, j), c) in t {
-        for a in 0..=*i {
-            for b in 0..=*j {
-                // (x+iy)^i (z+iw)^j の、y^a w^b の項
-                let v = c * Complex64::i().powu((a + b) as u32) * choose(*i, a) * choose(*j, b);
-                let key = [(i - a) as u32, a as u32, (j - b) as u32, b as u32];
-                *parts[0].entry(key).or_default() += v.re;
-                *parts[1].entry(key).or_default() += v.im;
-            }
+/// 複素数の曲線 f = c を、4 次元の中の面のまま塗る（表示範囲の大きさの球の中）
+fn spread(s: &mut Scene, lens: &Lens, f: &Poly2, c: Complex64, role: Role, name: &str) {
+    let row = lens.row;
+    let reach = row.view.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    let job = crate::timing::job();
+    match surface::surface(f, [c.re, c.im], reach, &|| job.out_of_time()) {
+        Some(t) => {
+            let faces: Vec<P3> = t.iter().flatten().map(|p| lens.at(*p)).collect();
+            s.fill(Layer::new(role, &faces).named(name));
         }
+        None => crate::timing::note_unfinished("曲線の面を張る計算が、途中まで"),
     }
-    parts
-        .map(|p| {
-            let mut out = String::new();
-            for (e, c) in p.iter().rev().filter(|(_, c)| **c != 0.0) {
-                out.push_str(if *c < 0.0 { "-" } else if out.is_empty() { "" } else { "+" });
-                let mut now = vec![format!("{}", c.abs())];
-                now.extend(["x", "y", "z", "w"].iter().zip(e).filter(|(_, k)| **k > 0).map(|(n, k)| if *k == 1 { n.to_string() } else { format!("{n}^({k})") }));
-                out.push_str(&now.join("*"));
-            }
-            format!("{}=0", if out.is_empty() { "0" } else { &out })
-        })
-        .join(",")
 }
 
 /// 縮む輪（元は覚えておく）
@@ -450,7 +433,7 @@ fn shrinking(t: &Terms, c: Complex64, stop: &dyn Fn() -> bool) -> Result<Vanishi
 }
 
 /// 値をずらした曲線 f = c の縮む輪
-fn loops(row: &Row, t: &Target) -> (Option<String>, Scene) {
+fn loops(row: &Row, t: &Target) -> Scene {
     // 行が f(z,w) = c の形なら、その c
     let own = t.terms.get(&(0, 0)).copied();
     let mut base = t.clone();
@@ -460,17 +443,10 @@ fn loops(row: &Row, t: &Target) -> (Option<String>, Scene) {
         Some(c) => -c,
         None => Complex64::from_polar(row.settings.number(SIZE, 1.0).abs(), row.settings.number(TURN, 0.0)),
     };
-    let text = if own.is_some() {
-        row.source.to_string()
-    } else {
-        let mut moved = base.terms.clone();
-        if c.norm() > 0.0 {
-            moved.insert((0, 0), -c);
-        }
-        four(&moved)
-    };
-    let mut s = Scene::default();
+    let lens = Lens::new(row);
+    let mut s = Scene::new("値をずらした曲線 f = c と、c → 0 で縮む輪");
     let [head, other, how] = ["縮む輪", "μ", "数え方"];
+    spread(&mut s, &lens, &numeric(&base.terms), c, Role::Main, "f = c");
     let whole = |s: &mut Scene, why: String| {
         s.note(format!("{head}: {why}"));
         s.note(format!("{other}: 上のわけで、ありません"));
@@ -478,19 +454,18 @@ fn loops(row: &Row, t: &Target) -> (Option<String>, Scene) {
     };
     if let Some(why) = refused(&base) {
         whole(&mut s, why);
-        return (Some(text), s);
+        return s;
     }
     let all = Numbers::of(&base);
     let shown = complex_text(c);
     let from = if own.is_some() { "この行の値" } else { "⚙ の値" };
-    let lens = Lens::new(row);
     let origin = [[0.0; 2]; 2];
     if c.norm() == 0.0 {
         s.point(Layer::new(Role::Result, &[lens.at(origin)]).named("縮みきった点"));
         s.note(format!("{head}: 今は c = 0（{from}）なので、{}特異点の 1 点に縮みきっています", all.milnor().map_or(String::new(), |m| format!("{m} 本とも"))));
         s.note(all.told(None, ""));
         s.note(format!("{how}: c を 0 から離すと、輪が出ます"));
-        return (Some(text), s);
+        return s;
     }
     let job = crate::timing::job();
     match shrinking(&base.terms, c, &|| job.out_of_time()) {
@@ -515,7 +490,7 @@ fn loops(row: &Row, t: &Target) -> (Option<String>, Scene) {
             Why::Lost => "数値の計算がそろわなかったので、決められません".into(),
         }),
     }
-    (Some(text), s)
+    s
 }
 
 fn complex_text(c: Complex64) -> String {
@@ -534,7 +509,8 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
     if let Some(why) = refused(t) {
         return (None, refusal(kind, heads, &why));
     }
-    let Some(o) = opened(t) else {
+    let all = Numbers::of(t);
+    let Some(o) = all.opened.clone() else {
         return (None, refusal(kind, heads, "開く所の座標が平方根では書けないので、決められません"));
     };
     let [a, b] = t.vars.clone().map(|v| crate::expand::screen_name(&v));
@@ -578,7 +554,7 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
     });
     let orders = o.orders.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
     s.note(format!("開く回数: {} 回で、本来の曲線がなめらかになる（今は {stage} 回目）。開く点での重なりは {orders}、なめらかになった枝は {} 本", o.steps.len(), o.branches));
-    s.note(if t.complex { Numbers::of(t).told(None, "") } else { format!("複素数まで広げて数えた {}", Numbers::of(t).told(None, "")) });
+    s.note(if t.complex { all.told(None, "") } else { format!("複素数まで広げて数えた {}", all.told(None, "")) });
     // 前の回の余分な直線（同じ線に重なる図では、見えない）
     let before = (stage >= 2).then(|| o.steps[stage - 2].next.as_ref().map(|n| n.0)).flatten().filter(|c| *c != chart);
     let lens = Lens::new(row);
@@ -592,22 +568,8 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
             return;
         }
         // 複素数の直線は、4 次元の中の平面
-        let at = |x: f64, y: f64| lens.at(if first { [[0.0; 2], [x * reach, y * reach]] } else { [[x * reach, y * reach], [0.0; 2]] });
-        const N: usize = 8;
-        let v = |k: usize| 2.0 * k as f64 / N as f64 - 1.0;
-        let mut faces = Vec::new();
-        let mut grid = Vec::new();
-        for i in 0..=N {
-            grid.extend((0..=N).map(|j| at(v(i), v(j))).chain([BREAK]).chain((0..=N).map(|j| at(v(j), v(i)))).chain([BREAK]));
-            for j in 0..N {
-                if i < N {
-                    let c = [at(v(i), v(j)), at(v(i + 1), v(j)), at(v(i + 1), v(j + 1)), at(v(i), v(j + 1))];
-                    faces.extend([c[0], c[1], c[2], c[0], c[2], c[3]]);
-                }
-            }
-        }
-        s.fill(Layer::new(role, &faces).named(&name));
-        s.line(Layer::new(role, &grid));
+        let one = [1.0, 0.0];
+        spread(&mut s, &lens, &Poly2::new(&[if first { (1, 0, one) } else { (0, 1, one) }]), Complex64::new(0.0, 0.0), role, &name);
     };
     exceptional(chart == Chart::Along, Role::Result, format!("余分な直線 {line} = 0（重なり {}）", step.order));
     if before.is_some() {
@@ -619,9 +581,12 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
         s.kind = kind.into();
         return (None, s);
     }
-    let text = if t.complex {
-        four(&terms)
-    } else {
+    if t.complex {
+        spread(&mut s, &lens, &numeric(&terms), Complex64::new(0.0, 0.0), Role::Main, "本来の曲線");
+        s.kind = kind.into();
+        return (None, s);
+    }
+    let text = {
         match blowup::rational(&sheet.strict) {
             Some(p) => format!("{}=0", words::engine(&p, &["x".to_string(), "y".to_string()])),
             None => {

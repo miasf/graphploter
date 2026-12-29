@@ -153,9 +153,37 @@ pub fn page(f: &Poly2, r: f64, theta: f64, n: usize, stop: &dyn Fn() -> bool) ->
                 }));
             }
         }
+        if kept.len() < 3 {
+            continue;
+        }
+        // 向きをそろえる: 虚部の増える側を表に（裏表で光の当たり方が変わるので）
+        if facing(f, turn, kept.iter().map(|v| points[*v as usize].0)) < 0.0 {
+            kept.reverse();
+        }
         out.extend((2..kept.len()).map(|i| [kept[0], kept[i - 1], kept[i]]));
     }
     Some(counted(points, out))
+}
+
+/// 多角形の表の向きと、$\operatorname{Im}(fe^{-i\theta})$ の増える向きの、球面の上での符号
+fn facing(f: &Poly2, turn: C, poly: impl Iterator<Item = Point>) -> f64 {
+    let p: Vec<[f64; 4]> = poly.map(|q| [q[0][0], q[0][1], q[1][0], q[1][1]]).collect();
+    let n = p.len() as f64;
+    let mean: [f64; 4] = std::array::from_fn(|k| p.iter().map(|q| q[k]).sum::<f64>() / n);
+    let g = f.at([[mean[0], mean[1]], [mean[2], mean[3]]]).1.map(|v| mul(v, turn));
+    // Im(a v) = a_i v_r + a_r v_i
+    let up = [g[0][1], g[0][0], g[1][1], g[1][0]];
+    let minor = |a: &[f64; 4], b: &[f64; 4], c: &[f64; 4], skip: usize| {
+        let k: Vec<usize> = (0..4).filter(|j| *j != skip).collect();
+        a[k[0]] * (b[k[1]] * c[k[2]] - b[k[2]] * c[k[1]]) - a[k[1]] * (b[k[0]] * c[k[2]] - b[k[2]] * c[k[0]]) + a[k[2]] * (b[k[0]] * c[k[1]] - b[k[1]] * c[k[0]])
+    };
+    let less = |a: &[f64; 4], b: &[f64; 4]| -> [f64; 4] { std::array::from_fn(|k| a[k] - b[k]) };
+    (2..p.len())
+        .map(|i| {
+            let (u, v) = (less(&p[i - 1], &p[0]), less(&p[i], &p[0]));
+            (0..4).map(|k| if k % 2 == 0 { mean[k] } else { -mean[k] } * minor(&u, &v, &up, k)).sum::<f64>()
+        })
+        .sum()
 }
 
 fn apart(a: Point, b: Point) -> f64 {
@@ -245,6 +273,11 @@ mod tests {
                 assert_eq!((p.euler, p.rims.len(), p.parts), (1 - mu, rims, 1), "{f:?} θ={theta}");
                 for q in p.rims.iter().flatten() {
                     assert!(abs(f.at(p.points[*q as usize]).0) < 1e-6, "縁が曲線の上に無い");
+                }
+                // となり合う三角形の向きがそろっている（共有する辺を、逆向きに通る）
+                let mut ways = std::collections::HashSet::new();
+                for t in &p.triangles {
+                    assert!((0..3).all(|k| ways.insert((t[k], t[(k + 1) % 3]))), "{f:?} θ={theta}: 向きがそろわない");
                 }
                 // 面の上では偏角が θ
                 let rim: std::collections::HashSet<u32> = p.rims.iter().flatten().copied().collect();

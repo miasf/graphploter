@@ -126,7 +126,11 @@ fn centered(p: &Local, chart: Chart, a: &Cx) -> Local {
 }
 
 fn sheet(p: &Local, m: u32, chart: Chart) -> Sheet {
-    Sheet { strict: strict(p, m, chart), meets: zeros::all_roots(&cone(p, m, chart)) }
+    let mut meets = zeros::all_roots(&cone(p, m, chart));
+    if let Some(v) = &mut meets {
+        v.sort_by(|a, b| { let (a, b) = (a.approx(), b.approx()); a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)) });
+    }
+    Sheet { strict: strict(p, m, chart), meets }
 }
 
 /// 点（原点）で、なめらかになるまで開く。`left` は残りの回数。孤立していない・座標が平方根で書けないときは None
