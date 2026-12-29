@@ -184,6 +184,11 @@
   - 座標の等式でも書ける: $(x,y)=(\cos t,\sin t)$・$x=\cos t,\ y=\sin t$・（4 次元以上は全部の座標を書いた）$(x,y,z,w)=(\cos t,2t,1,\sin t)$・$\begin{cases}x=\cos t\\y=\sin t\end{cases}$。後ろの範囲（$0\le t\le2\pi$。括弧・カンマ・空きのどれの後でも）は、行の範囲の欄に入る
 - ベクトルの等式: $\nabla f=(2xy,x^2,0)$・$\nabla\times(\nabla f)=0$・$\nabla(fg)=f\nabla g+g\nabla f$・$\nabla\times(\nabla\times F)=\nabla(\nabla\cdot F)-\Delta F$ は、成分ごとに式のまま確かめて真・偽を言う。
   一部の点だけで成り立つ等式（$\nabla f=(1,1)$）は、成り立つ点を描く。∇・Δ・外積のある行では、名前だけの場 $f$・$F$ を $f(x,y,z)$ と読む
+  両側に文字のある等式がどこかで崩れるときは、図（成り立つ点）に「恒等式としては偽」と外れる点を添える（`core/src/views/identities.rs`）。
+  - 端や中身に $x$ のある積分の微分 $\frac d{dx}\int_{a(x)}^{b(x)}g(t,x)\,dt$（$F(x)=\int_0^xe^{t^2}\,dt$ と決めた $F'(x)$・$F''(x)$ も）は、原始関数が書けなくても、$g(b,x)b'-g(a,x)a'+\int_a^b\partial_xg\,dt$ に開いて確かめる（`core/src/views/leibniz.rs`）
+  - $n$ 階導関数の公式 $f^{(n)}(x)=(x+n)e^x$・$\frac{d^n}{dx^n}\ln x=\frac{(-1)^{n-1}(n-1)!}{x^n}$ は、$n$ の数学的帰納法で確かめ、違えば $n$ と $x$ の反例を出す（`core/src/views/nth_derivatives.rs`）
+  - $\forall u,v\in\mathbb R^4,\ |u\wedge v|^2=|u|^2|v|^2-(u\cdot v)^2$ のように、数の空間を動くベクトルの等式は、成分を文字のまま比べる。$\omega(u,v)=-\omega(v,u)$ のような微分形式の値も（`core/src/views/vector_claims.rs`）
+  - 関数行列式 $\frac{\partial(F_1,F_2)}{\partial(x,y)}$ は、$F$ の変数のほうが多ければ、残りの変数を止めた偏微分の小行列式。点は $(1,2,0)$ を後ろに書くか、縦棒の下に書く
 - 数式の見た目のまま入力できる欄と、スマホ用の数式キーボード（括弧の自動補完、pi → π などの自動変換つき）
   - 関数名は、打つと立体の関数名になる（sin・floor・abs・erfc・max・besselJ など、計算エンジンの関数のほとんど。`autoNames.ts`）。
     長い名前を優先するので、sinc・sinh・loggamma も 1 つの名前になる。2 文字の名前（Ci・Si・li など）とギリシャ文字と同じ名前（beta・zeta・psi）は、
@@ -6851,6 +6856,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
     0 次の関数なら $F^*f=f\circ F$
   - **挿入** $\iota_X\alpha$・$i_X\alpha$・$X\lrcorner\alpha$（$X$ はベクトル場の行か、数のベクトル。先頭の場所に入れる）
   - **リー微分**（`core/src/forms/lie.rs`）: $\mathcal L_X\alpha=d(\iota_X\alpha)+\iota_X(d\alpha)$・$\mathcal L_Xf$・$\mathcal L_XY=[X,Y]$。決めていない関数のまま、$\mathcal L_X(\alpha\wedge\beta)$ の積の規則・$\mathcal L_Xd=d\mathcal L_X$ が真になる。
+    ベクトル場を関数に掛ける $Xf$・$X(f)$・$[X,Y]f$ は、形式の係数にも書ける: $\mathcal L_X(f\alpha)=(Xf)\alpha+f\mathcal L_X\alpha$
     $dx\otimes dx$ で書いた計量にも使える（$\mathcal L_Xg=0$ なら、流れが長さを変えない）。$[X,Y]$ は、両方がベクトル場のときだけ交換子（数の $[a,b]$ は区間・点の並びのまま）。$\mathcal L\{f\}$ はラプラス変換のまま
   - **計量**（`core/src/forms/metric.rs`）: $g=dr\otimes dr+r^2\,d\theta\otimes d\theta$・$g=dx^2+2b\,dx\,dy+dy^2$・行列の $g$（座標を並べるなら $g(r,\theta)=\dots$）・$ds^2=-dt^2+dx^2+dy^2+dz^2$ の行。名前を添えれば $\star_h$・$\mathrm{vol}_h$ で行 $h$ を使う。
     行が無ければ標準の計量で、極座標 $(r,\theta)$・円柱座標 $(r,\theta,z)$・球座標 $(r,\theta,\varphi)$（$\theta$ は z 軸からの角）は座標の文字から決まる。文字が $x$ だけのように次元が決まらない・退化した・対称でない計量は、理由を言って断る。
@@ -6866,7 +6872,9 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
     $2xy\,dx+x^2\,dy=0$ のような、名前も $\wedge$ も無い 1 次の式の等式は、微分方程式の書き方なので読まない
   - $\wedge$ は「かつ」と同じ記号。$dx$・形式の名前のある式だけを形式と読み、文どうし（$x>0\wedge y>0$・$p\wedge q$）は「かつ」のまま。$d$ という名前のスライダーがあれば、$d\,x$ は積
   - 両側が数のベクトルなら $u\wedge v$ は外積: 平面は符号つきの面積 $u_1v_2-u_2v_1$、空間は 3 成分
+    4 次元からと 3 本からは、大きさ $|a\wedge b|$・$\lVert a\wedge b\wedge c\rVert$ と内積 $\langle a\wedge b,c\wedge d\rangle$ が数になる（$e_I$ が正規直交。グラムの行列式と同じ値。`core/src/forms/grams.rs`）
 - **形式の積分**（`core/src/forms/integral.rs`。「範囲」×「形式か密度」）: 中身は値が形式になる式なら何でもよい: $\oint_CA$・$\int_DdA$・$\int_C(\omega+2\,df)$・$\int_M\alpha\wedge d\beta$・$\int_{[0,1]}F^*\omega$。
+  端の点だけの $\int_{(0,1)\to(2,5)}\omega$（折れ線 $\int_{(0,0)\to(1,0)\to(1,1)}$ も）は、線分に沿って積む
   範囲は、平面・空間の集合とその境界・$-C$、媒介変数の集合（4 次元以上でも）、写像の行 $\gamma(t)=\dots$（$0\le t\le2\pi$ と読む）、区間の直積 $[0,1]^4$、$q,p$ などの文字の集合。
   - 座標が $x,y,z$ の範囲は、係数の線積分・重積分・面積分に直す。ほかは、範囲を写像で表して引き戻し、媒介変数の上の重積分にする。4 重以上は、式のまま計算し、できなければ数値で積む（「約」。右下の厳密値の欄には出さない）
   - 次数と範囲の次元が合わない・次数が混じる・$\otimes$ の式は、理由を言って断る（0 と答えない）

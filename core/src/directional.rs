@@ -287,7 +287,11 @@ pub fn check(f: &Expr, vars: &[&str], a: &[f64], u_hat: &[f64], symbolic: f64, p
         }
     }
     let along_dir = |c: &[f64]| limit_along(&q, c);
-    let (main, right) = along_dir(u_hat)?;
+    let (mut main, mut right) = along_dir(u_hat)?;
+    // 値 0 の近くでは、差分商が丸めの残り（10⁻¹⁷/h）で振動して見える。どこでも何回でも微分できる式なら、記号の値が定義の極限
+    if matches!(main, Along::Split { .. } | Along::Oscillates) && symbolic.is_finite() && smooth(f) {
+        (main, right) = (Along::Value(symbolic), Side::Value(symbolic));
+    }
     report.along = main;
     report.right = right;
     if !matches!(main, Along::Split { .. } | Along::Oscillates) {
@@ -320,6 +324,22 @@ pub fn check(f: &Expr, vars: &[&str], a: &[f64], u_hat: &[f64], symbolic: f64, p
         Along::Value(_) => Shown::Limit,
     };
     Ok((report, used))
+}
+
+/// 多項式・指数関数・$\sin$ などの和・積・合成だけで、実数のどこでも何回でも微分できると分かる式か
+fn smooth(e: &Expr) -> bool {
+    use crate::functions::Func;
+    let positive = |b: &Expr| matches!(b, Expr::Num(v) if *v > 0.0) || matches!(b, Expr::Const(crate::parser::Constant::E | crate::parser::Constant::Pi));
+    match e {
+        Expr::Num(v) => v.is_finite(),
+        Expr::Var(_) | Expr::Const(crate::parser::Constant::E | crate::parser::Constant::Pi) => true,
+        Expr::Neg(a) => smooth(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => smooth(a) && smooth(b),
+        Expr::Bin(BinOp::Div, a, b) => smooth(a) && matches!(**b, Expr::Num(v) if v != 0.0),
+        Expr::Bin(BinOp::Pow, a, b) => positive(a) && smooth(b) || smooth(a) && matches!(**b, Expr::Num(n) if n >= 0.0 && n.fract() == 0.0),
+        Expr::Call(Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan, v) => v.iter().all(smooth),
+        _ => false,
+    }
 }
 
 /// 差分商 $q(h) = (f(\mathbf a + h\mathbf c) - f(\mathbf a)) / h$ のプログラム（変数は h と向き c の成分。`fa` は f(a)）

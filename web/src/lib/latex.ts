@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { propositionArrows } from './propositionArrows.ts'
+import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { derivativeSpellings } from './derivativeSpellings.ts'
 import { statementSpellings } from './statementSpellings.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
@@ -2363,7 +2364,7 @@ class Converter {
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
     // 点での形式 (F^*(dx\wedge dy))_{(a,b)}・(x\,dx+y\,dy)_p（文書 39 の WF1）
-    const operated = inner.some((t) => t === '\\star' || t === '\\lrcorner' || t === '\\flat') || (inner.includes('\\mathcal') && inner.some((t) => FORM_LETTERS.has(t)))
+    const operated = inner.some((t) => t === '\\star' || t === '\\lrcorner' || t === '\\flat') || inner.some((t, k) => t === '^' && (inner[k + 1] === '*' || inner[k + 1] === '{' && inner[k + 2] === '*' && inner[k + 3] === '}')) || (inner.includes('\\mathcal') && inner.some((t) => FORM_LETTERS.has(t)))
     if (operated || inner.some((_, k) => differentialAt(inner, k) !== null)) {
       this.out += `(${new Converter(inner).run().trim()})_(${new Converter(sub).run().trim()})`
       this.i = next
@@ -3371,6 +3372,13 @@ class Converter {
         if (/^(?:[1-9]|[a-z](?:[+-]\d)?)$/.test(n)) order = `,${n}`
         else this.i = save
       }
+      const end = partialOperandEnd(this.toks, this.i)
+      if (end !== null) {
+        const body = new Converter(this.toks.slice(this.i, end)).run()
+        this.out += ` (@diff(${v.replace(/[{}]/g, '')}${order}) ${body}) `
+        this.i = end
+        return
+      }
       this.out += ` @diff(${v.replace(/[{}]/g, '')}${order}) `
       return
     }
@@ -3407,7 +3415,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b, this.argumentsFollow()) ?? closedDerivative(derivative(a, b), this.toks, this.i)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -4372,7 +4380,7 @@ class Converter {
           if (!vector) {
             const more = formTerms(this.toks, this.i, vars[0])
             for (const t of more.terms) {
-              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
               parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
             }
             this.i = more.next
@@ -4395,7 +4403,7 @@ class Converter {
           let sum = over(body, vars)
           if (COORD_LETTERS.has(vars[0])) {
             const more = formTerms(this.toks, this.i, vars[0])
-            for (const t of more.terms) sum += ` ${t.sign} (${over(new Converter(this.toks.slice(t.from, t.end)).run(), [t.v])})`
+            for (const t of more.terms) sum += ` ${t.sign} (${over(new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1', [t.v])})`
             this.i = more.next
           }
           this.out += ` (${sum}) `
@@ -4469,7 +4477,7 @@ class Converter {
           if (at !== null && more.terms.every((t) => at.includes(t.v))) {
             const parts = new Map([[vars[0], body.trim()]])
             for (const t of more.terms) {
-              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
               parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
             }
             this.i = more.next
@@ -4477,7 +4485,7 @@ class Converter {
             return
           }
           for (const t of more.terms) {
-            const term = new Converter(this.toks.slice(t.from, t.end)).run()
+            const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
             sum += `${t.sign} ${regions.length > 1 ? `(${over(term, [t.v])})` : over(term, [t.v])} `
             terms++
           }
@@ -6051,6 +6059,13 @@ function exteriorAt(toks: Token[], head: { sub: Token[] | null; sup: Token[] | n
 function formIntegral(sub: Token[], multi: number, rev: string, body: string): string {
   const box = boxText(sub)
   if (box !== null) return ` @intset(${box}; {form}${rev})(${body}) `
+  // 点を結んだ折れ線 ∫_{(0,0) → (1,1)} ω
+  const path = multi === 1 ? complexPathOf(sub) : null
+  const corners = path !== null && 'points' in path ? tuplePoints(path.points) : null
+  if (corners !== null) {
+    const legs = corners.slice(1).map((q, k) => ` @intset((${q.map((c, j) => `(${corners[k][j]})+t*((${c})-(${corners[k][j]}))`).join(',')}),0<=t<=1; {form}${rev})(${body}) `)
+    return legs.length === 1 ? legs[0] : ` (${legs.join('+')}) `
+  }
   const line = multi === 1 && regionNameOf(sub) === null && boundaryTokens(sub) === null ? lineSetText(sub, false) : null
   if (line !== null) return ` @lebint(${line}; {dx}; {auto})(${body}) `
   const pieces = regionsOf(sub, [], boundaryTokens(sub) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
@@ -6284,7 +6299,7 @@ function formTerms(toks: Token[], start: number, first: string): { terms: { sign
     } catch {
       break
     }
-    if (span.vector || span.vars.length !== 1 || !COORD_LETTERS.has(span.vars[0]) || used.has(span.vars[0]) || span.end <= k + 1) break
+    if (span.vector || span.vars.length !== 1 || !COORD_LETTERS.has(span.vars[0]) || used.has(span.vars[0])) break
     if (toks.slice(k + 1, span.end).some((t) => INTEGRALS.has(t))) break // 別の積分の項
     used.add(span.vars[0])
     terms.push({ sign, from: k + 1, end: span.end, next: span.next, v: span.vars[0] })

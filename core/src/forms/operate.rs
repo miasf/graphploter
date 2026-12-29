@@ -772,8 +772,38 @@ impl Book<'_> {
         }
     }
 
+    /// ベクトル場を関数に掛ける $Xf$・$X(f)$・$[X,Y]f$: ベクトル場、関数の式の範囲、その次の字句
+    pub(super) fn acting(&self, t: &Text, k: usize, b: usize) -> Option<(Vector, usize, usize, usize)> {
+        let (x, next) = match t.tok(k)? {
+            Tok::Var(v) if !self.params.contains_key(v) => {
+                let m = self.map(v, 0).filter(|m| m.comps.len() > 1 && m.args.len() == m.comps.len())?;
+                (Vector { comps: m.comps, args: Some(m.args), basis: false }, k + 1)
+            }
+            Tok::LBracket => self.made(t, k, b, 0).map(|(e, v)| (v, e)).filter(|(v, _)| v.args.is_some())?,
+            _ => return None,
+        };
+        if next >= b {
+            return None;
+        }
+        // 相手がベクトルなら、内積か点での値
+        if t.tok(next) == Some(&Tok::LParen) {
+            let end = t.close(next).filter(|e| *e < b && next + 1 < *e)?;
+            let one = t.outside(next + 1, end, |j| t.toks[j].tok == Tok::Comma).is_empty() && self.arrow(t, next + 1, end, 0).is_none();
+            return one.then_some((x, next + 1, end, end + 1));
+        }
+        let single = self.function(t, next) && t.tok(next + 1) != Some(&Tok::Prime) && t.var(next).and_then(|f| self.map(f, 0)).is_some_and(|m| m.comps.len() == 1);
+        single.then_some((x, next, next + 1, next + 1))
+    }
+
     /// 0 次の因子のうち、係数の文のままでは計算できないもの: 極座標の `@lap f` と、合成だけの `f∘F`。∇ の相手が x, y, z の式でなければ誤り
     pub(super) fn scalar_unit(&self, t: &Text, k: usize, b: usize) -> Result<Option<(usize, String)>, String> {
+        if let Some((x, a, c, end)) = self.acting(t, k, b) {
+            let f = self.sum(t, a, c, 0)?;
+            if f.degree == 0 && !f.mixed {
+                let v = self.lie(&x, &f)?;
+                return Ok(Some((end, format!("({})", v.terms.values().next().map_or("0", String::as_str)))));
+            }
+        }
         match t.tok(k) {
             Some(Tok::Op(o)) if matches!(o.as_str(), "lap" | "div" | "rot" | "curl" | "grad") => {
                 let Some(end) = self.operand(t, k + 1, b) else { return Ok(None) };

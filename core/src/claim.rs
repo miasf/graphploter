@@ -502,6 +502,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 途中の値が f64 に収まらない側（$\frac1{\cosh^2a}$ の a = 1000）: 厳密の道か、スライダーの字のままの恒等式で
         let beyond = exact.is_none() && !finite && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) && [&link.l, &link.r].iter().any(|e| crate::belongs::overflows(e, params));
         let exact = exact.or_else(|| if beyond && whole { beyond_range(link, &used, params) } else { None });
+        let exact = exact.or_else(|| if whole { by_values(link, params, *a, *b) } else { None });
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             None if beyond => {
@@ -828,6 +829,29 @@ fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::O
     let gap = value(&link.l_text)? - value(&link.r_text)?;
     let s = num::sign(&gap);
     Some((s.cmp(&0), (s != 0).then(|| gap.to_f64().value())))
+}
+
+/// 線積分・面積分の等式（グリーンの定理の両辺など）: 左右を別々に、範囲ごと式のまま計算した値が同じか。違うときは何も言わない
+/// （展開した式には積分の範囲が残らないので、書いた文から計算し直す）
+fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    if link.rel == Rel::Approx || !near(a, b) {
+        return None;
+    }
+    // 端に文字のある積分の導関数の値 F'(1) は、式のまま開いてから
+    if let Some([l, r]) = &link.exact {
+        let open = [l, r].map(|e| crate::views::leibniz::opened(e, params));
+        if open.iter().any(Option::is_some) {
+            let [p, q] = [(&open[0], l), (&open[1], r)].map(|(o, e)| o.clone().unwrap_or_else(|| e.clone()));
+            let gap = crate::exact::vanish::expr_with(&crate::diff::sub(p, q), params, &[]).ok()?.0;
+            return crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None));
+        }
+    }
+    if ![&link.l_text, &link.r_text].iter().any(|t| t.contains("@intset(")) {
+        return None;
+    }
+    let value = |text: &str| if let crate::exact::Outcome::Found(t) = crate::exact::evaluate(text, params).outcome { Some(t) } else { None };
+    let gap = crate::exact::term::sub(value(&link.l_text)?, value(&link.r_text)?);
+    crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None))
 }
 
 /// f64 の桁が足りない比べを、整数・分数のままか、誤差の範囲つきの計算で決める。小数の値があるときは、ごく小さい差は信じない

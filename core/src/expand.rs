@@ -3266,6 +3266,11 @@ fn field_value(whole: &Expr, arg: &Expr) -> bool {
     by_name(l) && (is_vector_operator(r) || !matches!(arg, Expr::Tuple(_)) && ["x", "y", "z"].iter().any(|v| arg.uses_var(v)))
 }
 
+/// 積 `whole` の左が、座標の場の名前 1 つか（$f\cdot3z$。引数の数が合わない当てはめの誤りだった所を、点ごとの積に）
+fn by_field_name(whole: &Expr) -> bool {
+    matches!(whole, Expr::Bin(BinOp::Mul, l, _) if matches!(&**l, Expr::Var(f) if crate::parser::coordinates_of(f).is_some()))
+}
+
 /// 式の中に、番号の付いた名前 `a_(k)`・`F_(k)(x)` があるか
 fn has_index(e: &Expr) -> bool {
     has(e, &|e| matches!(e, Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED))
@@ -4257,6 +4262,13 @@ impl<'a> Expander<'a> {
                 Val::S(crate::views::matrix_functions::named_value(self, name, &args[0])?)
             }
             Expr::Apply { name, primes, args } => {
+                // F(x)=∫_{-x}^{x}g(t)dt の値 F''(1): 原始関数に端を入れた式を 2 回微分すると、式がふくらみ続ける。端の規則で開いてから
+                if *primes >= 2 && args.len() == 1 && self.integral_inside(name) && self.numeric_value(&args[0]).is_some() {
+                    if let Some(open) = crate::views::leibniz::opened(e, self.params) {
+                        note_used(name);
+                        return self.val(&open);
+                    }
+                }
                 if self.limit_sample_depth > 0 && *primes == 0 {
                     if let Some(value) = self.apply_at_limit_sample(name, args)? {
                         return Ok(value);
@@ -14357,7 +14369,7 @@ impl<'a> Expander<'a> {
                 None => Val::S(mk(a, b)),
             },
             // 名前だけで書いた場 f に、場の式を掛ける（$f\,\Delta g$・$f\,\nabla g$。引数 1 個の関数なら、今までどおり f x の当てはめ）
-            (Val::Fn { arity: arity @ 2..=3, body }, Val::S(arg)) if op == BinOp::Mul && field_value(whole, &arg) => {
+            (Val::Fn { arity: arity @ 2..=3, body }, Val::S(arg)) if op == BinOp::Mul && (field_value(whole, &arg) || by_field_name(whole) && !matches!(&arg, Expr::Tuple(v) if v.len() == arity)) => {
                 let f = apply_body(&body, &["x", "y", "z"][..arity].iter().map(|v| Expr::Var((*v).into())).collect::<Vec<_>>());
                 return self.bin(op, Val::S(f), Val::S(arg), whole);
             }

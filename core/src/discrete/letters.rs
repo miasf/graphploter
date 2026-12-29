@@ -444,6 +444,24 @@ fn by_recurrence(sides: &[Expr], free: &[String], whole: &[String], params: &Par
     Some(clear)
 }
 
+/// 数を入れる文字 $t$ で微分している式 $\frac d{dt}\lvert\gamma(t)\rvert^2$ は、微分してから数を入れる形 `@at(式, t, 数)` に
+/// （数を先に入れると、定数の微分で 0 になり、正しい等式を偽と言う）。そういう文字が無ければ None
+fn after_differentiating(e: &Expr, params: &Params) -> Option<Expr> {
+    let found = std::cell::RefCell::new(Vec::<String>::new());
+    let _ = e.rewrite(&|x| {
+        if let Expr::Binder { op, var, .. } = x {
+            let mut found = found.borrow_mut();
+            if op == "diff" && params.contains_key(var) && !found.contains(var) {
+                found.push(var.clone());
+            }
+        }
+        None
+    });
+    let found = found.into_inner();
+    let point = found.iter().flat_map(|v| [Expr::Var(v.clone()), Expr::Num(params[v].re)]);
+    (!found.is_empty()).then(|| Expr::Op { op: "at".into(), args: std::iter::once(e.clone()).chain(point).collect() })
+}
+
 /// 文字 `v` での微分が入っているか
 pub(super) fn differentiates(e: &Expr, v: &str) -> bool {
     let found = std::cell::Cell::new(false);
@@ -803,6 +821,12 @@ pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
 
 /// 値（複素数のまま）と、数値の手続きを通ったか
 pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
+    let placed = after_differentiating(e, params);
+    let mut open = params.clone();
+    if let Some(Expr::Op { args, .. }) = &placed {
+        open.retain(|n, _| !args[1..].iter().step_by(2).any(|v| *v == Expr::Var(n.clone())));
+    }
+    let (e, params) = (placed.as_ref().unwrap_or(e), &open);
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;

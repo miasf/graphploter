@@ -25,7 +25,7 @@ mod lexed;
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
 mod discrete;
-pub(crate) use at_point::{differentiated_call, point_by_components};
+pub(crate) use at_point::{coordinates_of, differentiated_call, point_by_components};
 
 /// 回数が式の導関数 $f^{(k)}(a)$ の節（引数は、呼び出し f(a) と回数 k）
 pub(crate) const ORDERED_DERIVATIVE: &str = "nthdiff";
@@ -117,6 +117,18 @@ impl Expr {
                         out.push(v);
                     }
                 }
+            }
+            // 点での値 `@at(式, x, 1, y, 2)` の x・y は、この節が束縛する（f_x(1,2) は数）
+            Expr::Op { op, args } if op == "at" && at_point::bound_letters(args).next().is_some() => {
+                let mut inner = Vec::new();
+                args[0].collect_vars(&mut inner);
+                inner.retain(|v| !at_point::bound_letters(args).any(|l| l == v));
+                args[1..].iter().skip(1).step_by(2).for_each(|p| p.collect_vars(&mut inner));
+                inner.into_iter().for_each(|v| {
+                    if !out.contains(&v) {
+                        out.push(v);
+                    }
+                });
             }
             // 集合の上の Σ・Π の点ごとの節（BF17）の添字の内部の名前は、この節が束縛する
             Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
@@ -266,6 +278,9 @@ impl Expr {
             }
             Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
                 !crate::pointwise::series::set_locals(args).contains(&name) && args.iter().any(|a| a.uses_var(name))
+            }
+            Expr::Op { op, args } if op == "at" && at_point::bound_letters(args).next().is_some() => {
+                args[1..].iter().skip(1).step_by(2).any(|p| p.uses_var(name)) || !at_point::bound_letters(args).any(|l| l == name) && args[0].uses_var(name)
             }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().any(|a| a.uses_var(name)),
             Expr::Matrix { items, .. } => items.iter().any(|a| a.uses_var(name)),
@@ -2181,6 +2196,9 @@ impl Parser<'_> {
                 let group = self.postfixes(group, true)?;
                 return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name)), Box::new(group)));
             }
+            if let Some(product) = at_point::field_times(&name, primes, &args) {
+                return Ok(product);
+            }
             return Ok(Expr::Apply { name, primes, args });
         }
         // atan2(y, x)（textbook/principal.rs）
@@ -3119,7 +3137,7 @@ impl Parser<'_> {
             }
             Some(OpKind::Prefix) => {
                 self.open_function_name();
-                let body = self.term()?;
+                let body = self.field_operand()?;
                 // 番号の式・数列の Δ・∇ は、差分（座標の関数なら、今までどおりラプラシアン・勾配）
                 if let Some(e) = self.difference_or_field(&name, &body, pos)? {
                     return Ok(e);
