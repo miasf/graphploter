@@ -106,7 +106,7 @@ fn laws(lines: &[&str], params: &Params) -> Vec<Law> {
     // 分布の行 X∼… のほか、量の行 Z=(X−3)² で決めた名前の P(Z=1)=1/6 は、分布の表の一部でなく、確かめる等式
     let quantity = |l: &&&str| table(l).is_none() && l.contains('=');
     let known: BTreeSet<String> =
-        lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).chain(lines.iter().filter(quantity).filter_map(|l| super::left_name(l))).collect();
+        lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).chain(lines.iter().filter(quantity).filter_map(|l| super::left_name(l))).chain(lines.iter().flat_map(|l| crate::views::random::given::named(l))).collect();
     let mut tables: Vec<Law> = Vec::new();
     for (found, p) in lines.iter().filter_map(|l| table(l)) {
         for (name, v) in found.into_iter().filter(|(n, _)| !known.contains(n)) {
@@ -170,6 +170,11 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
         // 量だけの行 E[s^X] は、文字を横軸にした曲線（views/random/given/rows.rs）。複素数の入る E[e^{itX}] はここで開く
         let alone = what == 'E' && !law.only_here && k == 0 && close + 1 == scan.len_tokens() && !(0..inner.len_tokens()).any(|j| inner.tok(j) == Some(&Tok::Const(crate::parser::Constant::I)));
         if alone {
+            continue;
+        }
+        // 決めていない文字 s の残る等式 E[s^X]=(1/2+s/2)^2 は、文字に値を入れて両辺を比べる道（views/random/）が読む
+        let letter = |n: &&String| *n != name && !params.contains_key(*n) && !matches!(n.as_str(), "e" | "i" | "pi") && crate::equation::coord_index(n).is_none() && !crate::equation::is_param_var(n) && !taken(n);
+        if what == 'E' && !law.only_here && k == 0 && names.iter().any(|n| letter(&n)) && !(0..inner.len_tokens()).any(|j| inner.tok(j) == Some(&Tok::Const(crate::parser::Constant::I))) {
             continue;
         }
         let free = names.iter().any(|n| n != name && !params.contains_key(n) && !matches!(n.as_str(), "e" | "i" | "pi") && crate::equation::coord_index(n).is_none() && !taken(n));

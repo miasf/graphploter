@@ -718,6 +718,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let indexed = crate::views::tensor_uses::open(src, rows, params);
     let src = indexed.as_ref().map_or(src, |x| x.0.as_str());
     // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
+    // その前に、与えた確率で決まる事象・順序統計量・1 つずつ書いた確率の表・データの平均の記号（views/random/sheet.rs）
+    let chances = crate::views::random::sheet::open(src, rows, params);
+    let src = chances.as_ref().map_or(src, |c| c.src.as_str());
     let laws = crate::views::random::given::open(src, rows, params);
     let src = laws.as_deref().unwrap_or(src);
     let mapped = crate::textbook::spheres::open(src, rows);
@@ -749,6 +752,10 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if let Some(c) = &chances {
+        c.notes.iter().for_each(|n| crate::expand::add_note(n));
+        also(Vec::new(), c.uses.clone());
+    }
     if let Some((_, told)) = &sets {
         let (sliders, defs): (Vec<String>, Vec<String>) = told.names.iter().cloned().partition(|n| params.contains_key(n));
         crate::expand::note_params(&sliders);

@@ -39,6 +39,7 @@ mod closed;
 mod cumulant;
 pub(super) mod density;
 mod effects;
+pub(super) mod events;
 mod exclusive;
 mod expansion;
 mod expect;
@@ -53,6 +54,11 @@ pub(super) mod increments;
 mod moments;
 mod pairing;
 mod pairs;
+mod point;
+mod power_limits;
+pub(super) mod ranks;
+mod same_law;
+pub(crate) mod sheet;
 pub(crate) mod shorthand;
 mod truncated;
 mod vector;
@@ -63,6 +69,7 @@ pub(crate) use closed::{exact_form, exact_row};
 pub(crate) use cumulant::{joint as cumulant_of, single as cumulant};
 pub(crate) use exclusive::xor;
 pub(crate) use family::{extremum, over_numbers};
+pub(crate) use ranks::ranked;
 pub use moments::equality;
 pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
 pub(super) use folding::folded_row;
@@ -116,6 +123,8 @@ pub(super) enum Table {
     Weighted(given::Weighted),
     /// 自分で決めた同時密度（$f_{X,Y}(x,y)=\dots$）
     Joint(given::Joint),
+    /// 小さい順に並べる乱数（順序統計量）
+    Picked(ranks::Drawn),
 }
 
 /// 自分の密度の式（変数は [`SAMPLE`]。合計で割る前）
@@ -232,6 +241,10 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             Some(Table::Density(d, _)) => d.cdf(v[2]),
             Some(Table::Curve(c)) => c.cdf(v[2]),
             Some(Table::Weighted(w)) => w.below(v[2], v[3] != 0.0),
+            _ => f64::NAN,
+        },
+        ranks::RANK => match table(v[1] as u64).as_deref() {
+            Some(Table::Picked(list)) => ranks::at(list, v[2] as usize, v[6]),
             _ => f64::NAN,
         },
         given::JOINT | given::PICK => given::draw_at(kind, v),
@@ -1111,6 +1124,28 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if !parts.iter().any(random) {
         return Err("P(…) の中に乱数がありません（X ∼ N(0, 1) のような行を足して、その文字を使ってください）".into());
     }
+    // 順序統計量 1 つの範囲は、不完全ベータ関数から。ほかは最大・最小の式に開く
+    if parts.iter().any(ranks::has) {
+        let events: Option<Vec<Vec<(Expr, bool)>>> = parts.iter().map(events_of).collect();
+        let exact = events.and_then(|v| match v.as_slice() {
+            [a] => ranks::chance(a, x.params),
+            [a, b] => Some(div(ranks::chance(&[a.as_slice(), b].concat(), x.params)?, ranks::chance(b, x.params)?)),
+            _ => None,
+        });
+        if exact.is_some() {
+            if let [a, b] = parts.as_mut_slice() {
+                *a = mul(a.clone(), b.clone());
+            }
+            return summarize(x, parts, what, exact.map(|e| (e, How::Sum)));
+        }
+        parts = parts.iter().map(ranks::plain).collect();
+    }
+    // 続いた値の量がちょうど 1 つの値になる条件 P(Y ≤ 1/2 ∣ X = 1/4)
+    if let [a, b] = parts.as_slice() {
+        if let Some((v, _)) = point::value(a, b, false, x.params) {
+            return Ok(Val::S(num(v)));
+        }
+    }
     // 過程の決まった時刻の値は、独立な増えの和にしてから求める（文書 36 の RG9）
     let mut own = increments::split(&parts, x.params);
     let first = own.as_ref().unwrap_or(&parts)[0].clone();
@@ -1540,7 +1575,8 @@ pub(super) struct Linear {
 
 /// 乱数の節（番号・種が決まったもの）
 pub(super) fn is_draw(e: &Expr) -> bool {
-    matches!(e, Expr::Call(Func::RandAt, args) if matches!(args[6], Expr::Var(_)) && args[..6].iter().all(|a| matches!(a, Expr::Num(_))))
+    // 順序統計量は、もとの乱数と独立でないので、別の乱数 1 つと数えない
+    matches!(e, Expr::Call(Func::RandAt, args) if args[0] != num(ranks::RANK as f64) && matches!(args[6], Expr::Var(_)) && args[..6].iter().all(|a| matches!(a, Expr::Num(_))))
 }
 
 /// `atom` が真の節についての 1 次式に分ける（係数は数かスライダー。1 次でなければ `None`）
@@ -2002,6 +2038,7 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
     let expand = || reading(Which::All, || crate::expand::expand(e, row.params)).map_err(explain);
     // 見積もりを集めながら展開する
     ESTIMATES.with(|s| *s.borrow_mut() = Some(Vec::new()));
+    point::reset();
     let all = expand();
     let found = ESTIMATES.with(|s| s.borrow_mut().take()).unwrap_or_default();
     let all = all?;
@@ -2017,7 +2054,7 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
     }
     // 分位・中央値などの値（文書 30 の DF1。見積もりには集めない）・密度の値・確率を足した Σ の値
     let summed = row.source.contains("@sum") && ["@prob(", "p_("].iter().any(|p| row.source.contains(p));
-    if found.is_empty() && (super::spread::has_value(row.source) || shorthand::written(row.source, &current_defs().views) || summed) {
+    if found.is_empty() && (super::spread::has_value(row.source) || shorthand::written(row.source, &current_defs().views) || summed || point::used()) {
         if let Some(v) = constant(&all, row.params) {
             return Ok(Some(Scene::new(format!("値 {}", short(v)))));
         }

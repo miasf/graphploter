@@ -105,6 +105,17 @@ pub(super) fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<E
         return form(what, &own, params);
     }
     let square = |e: &Expr| bin(BinOp::Pow, e.clone(), num(2.0));
+    // 最大・最小・順序統計量 1 つの量は、もとの乱数 1 つの重みつきの平均に
+    if let [g] = parts {
+        if let Some(w) = ranks::weighted(g) {
+            let square = |e: &Expr| ranks::weighted(&bin(BinOp::Pow, e.clone(), num(2.0)));
+            return match what {
+                Statistic::Mean => mean(&w, None, params),
+                Statistic::Var => Some(sub(mean(&square(g)?, None, params)?, bin(BinOp::Pow, mean(&w, None, params)?, num(2.0)))),
+                _ => None,
+            };
+        }
+    }
     match (what, parts) {
         (Statistic::Mean, [g]) => mean(g, None, params),
         (Statistic::Mean, [g, c]) => mean(g, Some(c), params),

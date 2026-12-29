@@ -32,7 +32,7 @@ mod rows;
 mod values;
 
 use region::{Zone, Line, Stop, Sum};
-pub(crate) use reading::{declares, open};
+pub(crate) use reading::{declares, named, open};
 pub(super) use reading::claimed;
 pub(super) use reading::Given;
 pub(super) use rows::{clash, row};

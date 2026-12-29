@@ -1464,6 +1464,56 @@ pub(crate) fn solution(source: &str, params: &crate::eval::Params, work: u64) ->
 }
 
 impl Solution {
+    /// 初期値の点から限りなく先（`right` なら $+\infty$ の側）まで、この式がただ 1 つの解のまま続くと示せるか。
+    /// 解の値が有界な所だけを調べる（区間 $[c,\infty)$ の上で、解・$f$・$\partial f/\partial y$ が連続で、値の範囲が有限）
+    pub fn endless(&self, right: bool) -> bool {
+        if entire(&self.phi) && entire(&self.f) {
+            return true;
+        }
+        let Some(from) = real_value(&self.x0) else { return false };
+        let Ok(slope) = super::diff::diff(&self.f, &self.y) else { return false };
+        let program = |t: &Term, vars: &[&str]| crate::parser::parse(&latex::to_engine(t)).ok().and_then(|e| crate::eval::Program::compile(&e, vars).ok());
+        let (Some(phi), Some(f), Some(slope)) = (program(&self.phi, &[&self.x]), program(&self.f, &[&self.x, &self.y]), program(&slope, &[&self.x, &self.y])) else { return false };
+        // y' = f(y) は、進む向きに f の 0 点（平衡点）があれば、そこを越えられないので、どこまでも続く
+        if super::diff::subst(&self.f, &self.x, &Term::int(7)) == self.f {
+            if let Some(start) = real_value(&super::diff::subst(&self.phi, &self.x, &self.x0)) {
+                let value = |lo: f64, hi: f64| f.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
+                let steep = |lo: f64, hi: f64| slope.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
+                let here = value(start, start);
+                let way = if here.lo > 0.0 { 1.0 } else if here.hi < 0.0 { -1.0 } else { 0.0 } * if right { 1.0 } else { -1.0 };
+                let mut step = 1e-3 * (1.0 + start.abs());
+                for _ in 0..60 {
+                    let end = start + way * step;
+                    let (lo, hi) = (start.min(end), start.max(end));
+                    if way == 0.0 || value(lo, hi).dec < Dec::Dac || steep(lo, hi).dec < Dec::Dac {
+                        break;
+                    }
+                    let there = value(end, end);
+                    if here.lo > 0.0 && there.hi <= 0.0 || here.hi < 0.0 && there.lo >= 0.0 {
+                        return true;
+                    }
+                    step *= 1.7;
+                }
+            }
+        }
+        let sign = if right { 1.0 } else { -1.0 };
+        let mut far = 1.0;
+        for _ in 0..12 {
+            let edge = from + sign * far;
+            let x = if right { crate::interval::Interval::new(edge, f64::INFINITY) } else { crate::interval::Interval::new(f64::NEG_INFINITY, edge) };
+            let y = phi.eval_interval_dec(&[x]);
+            let whole = y.dec >= Dec::Dac && y.lo.is_finite() && y.hi.is_finite() && [&f, &slope].iter().all(|g| {
+                let v = g.eval_interval_dec(&[x, crate::interval::Interval::new(y.lo, y.hi)]);
+                v.dec >= Dec::Dac && v.lo.is_finite() && v.hi.is_finite()
+            });
+            if whole {
+                return self.reaches(Some(edge));
+            }
+            far *= 2.0;
+        }
+        false
+    }
+
     /// 初期値の点から `to`（None ならどの点でも）まで、この式がただ 1 つの解のまま続くと示せるか。
     /// $f(x,y)$ と $\partial f/\partial y$ が、解の通る箱の全部で連続なら、解は 1 つしかない（ピカールの定理）
     pub fn reaches(&self, to: Option<f64>) -> bool {

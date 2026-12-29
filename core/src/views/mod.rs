@@ -389,6 +389,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("exterior", exterior::row),
     // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）
     ("laws", crate::generic::laws::row),
+    // 与えた確率で決まる事象の条件の行 `@eventrow(番号)`（`random/events.rs` が作る。無ければすぐ帰る）
+    ("events", random::events::row),
     // 斉次座標で書いた射影空間の点（`generic::projective` が見つける。無ければすぐ帰る）
     ("projective", crate::generic::projective::row),
     // 点の並びの共分散行列の固有値 eig(Cov(D)) は、散らばりの向きと楕円を重ねる
@@ -671,6 +673,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("valuation", unbounded::padic::count),
     // 積分方程式の近似の解の値（`textbook/fredholm.rs` が作る）
     ("nearsol", crate::textbook::fredholm::near),
+    // 式で書けない微分方程式の解の値（`textbook/solutions.rs` が作る）
+    ("odeat", crate::textbook::solutions::numeric::at),
     // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
     ("cov", random::cov),
     ("corr", random::corr),
@@ -679,6 +683,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("cumulantof", random::cumulant_of),
     ("xorof", random::xor),
     ("meangiven", random::given_mean),
+    // 順序統計量 X_{(k)}（`random/sheet.rs` が書き直す）
+    ("ranked", random::ranked),
     ("vargiven", random::given_var),
     // 密度 f_X(x)・f_{X,Y}(x,y)・f_{Y∣X}(y∣x)・f_{X∣X>1}(x)（`random/shorthand.rs` が書き直す）
     ("pdf", random::pdf),

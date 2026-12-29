@@ -329,11 +329,13 @@ pub(crate) struct Builder {
     /// 分数で計算した漸化式の項（計算できなければ None）と、近くの数とだけ分かっている項（下の端・上の端・変数）。[`terms`]
     terms: std::collections::HashMap<(String, i64), Option<Rat>>,
     soft: std::collections::HashMap<String, (f64, f64, Option<usize>)>,
+    /// 展開で数にたたまれた、丸めの入っているかもしれない小数（ビット）
+    folded: std::collections::HashSet<u64>,
 }
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), grids: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default() }
+        Builder { scope: Vec::new(), grids: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default(), folded: Default::default() }
     }
 
     /// 三角関数・指数関数を、加法定理などで開いて読む。`units` は、1 回読んだときの角の分母（[`Builder::angles`]）
@@ -1238,6 +1240,7 @@ impl Builder {
             (Ok(_), true) => Err(No::Unknown),
             // 整数 k の sin kπ = 0・cos kπ = (−1)^k
             (Ok(e), false) => {
+                self.note_folded(&open, &e);
                 let calc = crate::exact_zero::Calc::new(&whole);
                 Ok(e.rewrite(&|x| match x {
                     Expr::Call(f @ (Func::Sin | Func::Cos), a) if a.len() == 1 && !ints.is_empty() => calc.turn(*f, &a[0]),
@@ -1245,6 +1248,32 @@ impl Builder {
                 }))
             }
         }
+    }
+
+    /// 展開で 1 つの数にたたまれた Σ・Π・割り算・関数の、桁の長い小数を覚える。f64 で足した $\sum_{j=0}^{9}\frac{9!}{j!}$ は 986410.000000004 になり、
+    /// 15 桁の小数を書いたのと見分けられない（正しい主張に反例を出していた）
+    fn note_folded(&mut self, written: &Expr, out: &Expr) {
+        let numbers = |e: &Expr| {
+            let all = std::cell::RefCell::new(Vec::new());
+            e.rewrite(&|x| {
+                if let Expr::Num(v) = x {
+                    all.borrow_mut().push(v.abs());
+                }
+                None
+            });
+            all.into_inner()
+        };
+        let folds = std::cell::Cell::new(false);
+        written.rewrite(&|x| {
+            folds.set(folds.get() || matches!(x, Expr::Binder { .. } | Expr::Call(..) | Expr::Bin(BinOp::Div | BinOp::Pow, ..)));
+            None
+        });
+        if !folds.get() {
+            return;
+        }
+        let own = numbers(written);
+        let long = |v: f64| v.is_finite() && v.fract() != 0.0 && format!("{v}").trim_start_matches(['0', '.']).bytes().filter(u8::is_ascii_digit).count() > 11;
+        self.folded.extend(numbers(out).into_iter().filter(|v| long(*v) && !own.contains(v)).map(f64::to_bits));
     }
 
     /// 整数を動く変数の名前（同じ名前が内側でほかの数を動くものは除く）
@@ -1296,7 +1325,7 @@ impl Builder {
                 if !v.is_finite() {
                     return Err(No::Unknown);
                 }
-                if let Some(r) = super::literal::exact(*v) {
+                if let Some(r) = super::literal::exact(*v).filter(|_| !self.folded.contains(&v.abs().to_bits())) {
                     return Ok(Self::one(Fr::rat(r)));
                 }
                 // 桁の長い小数・大きい整数は、丸めた値かもしれない。その近くの数とだけ

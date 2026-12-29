@@ -6462,6 +6462,14 @@ fn solve_top_derivative(c: &crate::parser::Chain, is_coord: &dyn Fn(&str) -> boo
 /// 常微分方程式の行（計画 M9）。そうでなければ None
 /// - 連立: 全部の行が「座標′ = 式」（独立変数は t）
 /// - 1 本: 行が 1 つで、プライムの付いた座標が 1 つ（横の座標でない）。独立変数は横の座標。最も高い階の導関数について 1 次式なら解く
+/// 微分方程式の行の、解く形（そうでない行・誤りなら `None`）
+pub(crate) fn ode_of(source: &str, params: &Params, space: &Space) -> Option<Ode> {
+    match ode_line(source, params, space) {
+        Ok(Some(Plot::Ode(o))) => Some(*o),
+        _ => None,
+    }
+}
+
 fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     if !crate::parser::may_have_derivative(source) {
         return Ok(None);

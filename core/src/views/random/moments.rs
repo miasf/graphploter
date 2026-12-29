@@ -82,6 +82,17 @@ pub(super) fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &P
             Err(Failure::Unknown) => Reached::No,
         });
     }
+    // 独立な乱数の最大・最小・順序統計量は、もとの乱数 1 つの重みつきの平均から
+    if let Some(found) = ranks::moment(e, cond, what == Statistic::Var, params) {
+        match found {
+            Ok((v, how)) => return Ok(Reached::Value(v, how)),
+            Err(Failure::Endless) => return Ok(Reached::Endless),
+            Err(Failure::Unknown) => {}
+        }
+    }
+    // 残りの順序統計量は、最大・最小の式に開いて
+    let flat: Vec<Expr> = std::iter::once(e).chain(cond).map(ranks::plain).collect();
+    let (e, cond) = (&flat[0], flat.get(1));
     // 1 次式の方程式で決まる過程の 1 次式は、平均と分散の式から
     if let Some(v) = cond.is_none().then(|| increments::value(e, what == Statistic::Var, params)).flatten() {
         return Ok(Reached::Value(v, How::Sum));
@@ -220,6 +231,10 @@ fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -
             Statistic::Mean if diverges(2) => Endless::Spread,
             _ => Endless::No,
         };
+        // 続いた値の量がちょうど 1 つの値になる条件 E[Y ∣ X = 1]
+        if let Some((v, _)) = cond.filter(|_| fixed).and_then(|c| point::value(&e, c, spread, x.params)) {
+            return Ok(num(v));
+        }
         if fixed && !matches!(endless, Endless::Value(_)) {
             match reached(&e, cond, what, x.params)? {
                 // 曲がった条件の端は、点を並べて探すので見落とすことがある。標本と大きく食い違えば使わない
@@ -578,7 +593,7 @@ fn given(x: &mut Expander, args: &[Expr], spread: bool) -> Result<Val, String> {
 }
 
 /// 値ごとの平均か分散の式
-fn both(g: &Expr, ys: &[Expr], spread: bool, params: &Params) -> Option<(Expr, How)> {
+pub(super) fn both(g: &Expr, ys: &[Expr], spread: bool, params: &Params) -> Option<(Expr, How)> {
     let (m, how) = formula(g, ys, params)?;
     if !spread {
         return Some((m, how));
@@ -764,8 +779,14 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
     if row.source.contains('⟂') && !defs.views.is_empty() {
         return apart::row(row);
     }
+    // 量の分布の主張 X + Y ∼ Poisson(5)
+    if row.source.contains('∼') && !defs.views.is_empty() {
+        if let Some(s) = same_law::row(row)? {
+            return Ok(Shaped::Scene(s));
+        }
+    }
     // 乱数の無い一覧では、データの平均の等式 E[P] = (2, 3) だけ
-    if defs.views.is_empty() && !row.source.contains("@mean(") || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
+    if defs.views.is_empty() && !["@mean(", "@cov(", "@corr("].iter().any(|m| row.source.contains(m)) || row.source.contains(['∼', '⇔']) || !mentions(row.source, &defs.views) {
         return Ok(Shaped::No);
     }
     // 和の極限（大数の法則・中心極限定理）と、値の不等式（文書 36 の RG9）
@@ -799,7 +820,9 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
     }
     // 左辺が名前 1 つ（Y = …）なら定義、確率・平均の無い等式はほかの行
     let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| t.contains(n));
-    if !valued(&parsed[0].0) || matches!(parsed[0].1, Expr::Var(_)) {
+    // M''(0) − M'(0)² = Var(X) のように、左が計算の式なら、右だけにあってもよい
+    let formula = matches!(parsed[0].1, Expr::Bin(BinOp::Add | BinOp::Sub, ..)) && valued(&parsed[1].0);
+    if !(valued(&parsed[0].0) || formula) || matches!(parsed[0].1, Expr::Var(_)) {
         return Ok(None);
     }
     let mut out = Vec::new();

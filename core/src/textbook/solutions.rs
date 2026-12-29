@@ -8,6 +8,8 @@
 use std::cell::RefCell;
 
 use super::{Read, Sheet};
+pub(crate) mod numeric;
+
 use crate::equation::coord_index;
 use crate::exact::term::Term;
 use crate::parser::{tokenize, Tok, Token};
@@ -224,9 +226,19 @@ fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
         return None;
     }
     let single = unknown.len() == 1;
-    // 何も書かなければ、y は x の関数、ほかは t の関数
-    let var = var.unwrap_or_else(|| if single && unknown[0] == "y" { "x" } else { "t" }.into());
-    if unknown.contains(&var) || bare && !matches!(var.as_str(), "t" | "x") {
+    // 何も書かなければ、y は x の関数、ほかは t の関数。右辺に、決めていない小文字がただ 1 つあれば（v'=s+v²）、それの関数
+    let mut loose: Vec<String> = Vec::new();
+    if var.is_none() && bare {
+        for t in &toks {
+            let Some(v) = letter(t).filter(|v| v.chars().count() == 1 && v.chars().all(|c| c.is_ascii_lowercase())) else { continue };
+            if !unknown.iter().any(|u| u == v) && !sheet.params.contains_key(v) && constant(v, sheet, 0).is_none() && !loose.iter().any(|l| l == v) {
+                loose.push(v.to_string());
+            }
+        }
+    }
+    let only = if let [one] = loose.as_slice() { Some(one.clone()) } else { None };
+    let var = var.or(only).unwrap_or_else(|| if single && unknown[0] == "y" { "x" } else { "t" }.into());
+    if unknown.contains(&var) {
         return None;
     }
     let mut names: Vec<(String, String)> = if single {
@@ -333,7 +345,7 @@ fn put(phi: &Term, var: &str, arg: &str) -> Option<String> {
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // 速い見分け: 導関数の書いてある、ほかの行があるときだけ
-    if !line.contains('(') || line.starts_with('@') && !line.starts_with("@exists") && !line.starts_with("@forall") {
+    if !line.contains('(') || line.starts_with('@') && !["@exists", "@forall", "@lim(", "@int("].iter().any(|h| line.starts_with(h)) {
         return Ok(None);
     }
     let mut now = line.to_string();
@@ -363,6 +375,29 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(Some(now))
 }
 
+fn broken(name: &str, at: &str, s: &Shape) -> String {
+    format!("{name}({at}) の値は決められません（{name} の解が、初期条件の点から {} = {at} まで、1 つに決まったまま続くことを示せません。途中で発散する解などです）", s.var)
+}
+
+/// 位置 `at` を囲む `@lim(v,c)`・`@int(v,a,b)` のうち、文字 `v` を動かすものの、動く先・範囲の端の値
+fn span(all: &[char], at: usize, v: &str, sheet: &Sheet) -> Option<Vec<f64>> {
+    let text: String = all.iter().collect();
+    ["@lim(", "@int("].iter().find_map(|head| {
+        let start = format!("{head}{v},");
+        let from = text.find(&start).map(|b| text[..b].chars().count()).filter(|k| *k < at)?;
+        let open = from + head.chars().count() - 1;
+        let end = crate::views::matching(all, open).filter(|e| *e < at)?;
+        let inner: String = all[open + 1..end].iter().collect();
+        let args: Vec<String> = crate::views::split_outside(&inner, ',')?.into_iter().skip(1).map(|a| a.text).collect();
+        let number = |t: &String| match t.replace(' ', "").as_str() {
+            "∞" | "+∞" => Some(f64::INFINITY),
+            "-∞" => Some(f64::NEG_INFINITY),
+            t => crate::expand::isolated(|| crate::equation::eval_constant_complex(t, sheet.params)).ok().filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re),
+        };
+        (args.len() == if *head == "@lim(" { 1 } else { 2 }).then(|| args.iter().map(number).collect::<Option<Vec<f64>>>())?
+    })
+}
+
 /// 文の中の、初めの `u(式)`・`u'(式)` を、値の式に
 fn one(text: &str, names: &[&(String, String)], s: &Shape, sheet: &Sheet) -> Read {
     let Ok(toks) = tokenize(text) else { return Ok(None) };
@@ -379,16 +414,35 @@ fn one(text: &str, names: &[&(String, String)], s: &Shape, sheet: &Sheet) -> Rea
         let inner = &toks[open + 1..end];
         let free = |v: &str| !sheet.params.contains_key(v);
         // 座標の文字は、括弧の中が数のときだけ
-        if inner.is_empty() || inner.iter().any(|t| t.tok == Tok::Comma) || coord_index(name).is_some() && inner.iter().filter_map(letter).any(free) || inner.iter().filter_map(letter).any(|v| v == name) {
+        // 外の lim・∫ が動かす文字 1 つ $\lim_{x\to\infty}y(x)$・$\int_0^1y(x)\,dx$ と、その範囲
+        let moving = match inner {
+            [t] => letter(t).filter(|v| free(v)).and_then(|v| span(&all, toks[k].pos, v, sheet)),
+            _ => None,
+        };
+        if inner.is_empty() || inner.iter().any(|t| t.tok == Tok::Comma) || moving.is_none() && coord_index(name).is_some() && inner.iter().filter_map(letter).any(free) || inner.iter().filter_map(letter).any(|v| v == name) {
             continue;
         }
-        let Some(found) = solve(s, sheet) else { return Ok(None) };
+        let Some(found) = solve(s, sheet) else {
+            // 式で書けない解は、数値で解いた値（点が数のとき）
+            let arg: String = all[toks[open].pos + 1..toks[end].pos].iter().collect();
+            let Some(at) = crate::expand::isolated(|| crate::equation::eval_constant_complex(&arg, sheet.params)).ok().filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re) else { return Ok(None) };
+            let value = match numeric::value(&s.text, new, order, at, sheet.params) {
+                None => return Ok(None),
+                Some(numeric::Value::Broken) => return Err(broken(name, arg.trim(), s)),
+                Some(numeric::Value::Found(v, error)) => numeric::written(v, error),
+            };
+            let after = toks.get(end).map_or(all.len(), |t| t.pos + 1);
+            return Ok(Some(all[..toks[k].pos].iter().collect::<String>() + &value + &all[after..].iter().collect::<String>()));
+        };
         let Some(phi) = found.list.iter().find(|p| p.0 == *new).map(|p| p.1.clone()) else { return Ok(None) };
         let arg: String = all[toks[open].pos + 1..toks[end].pos].iter().collect();
         let value = crate::expand::isolated(|| crate::equation::eval_constant_complex(&arg, sheet.params)).ok().filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re);
-        if found.only.as_ref().is_some_and(|o| !o.reaches(value)) {
-            let at = arg.trim();
-            return Err(format!("{name}({at}) の値は決められません（{name} の解が、初期条件の点から {} = {at} まで、1 つに決まったまま続くことを示せません。途中で発散する解などです）", s.var));
+        let reaches = |o: &std::rc::Rc<crate::exact::ode::Solution>| match &moving {
+            Some(ends) => ends.iter().all(|e| if e.is_finite() { o.reaches(Some(*e)) } else { o.endless(*e > 0.0) }),
+            None => o.reaches(value),
+        };
+        if found.only.as_ref().is_some_and(|o| !reaches(o)) {
+            return Err(broken(name, arg.trim(), s));
         }
         let mut phi = phi;
         for _ in 0..order {

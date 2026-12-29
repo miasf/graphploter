@@ -31,6 +31,7 @@ mod divisors;
 mod formulas;
 mod monotone;
 mod primes;
+mod recurring;
 mod multiples;
 mod near;
 mod sandwich;
@@ -450,6 +451,12 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;
                         crate::expand::add_note("小さい素数は 1 つずつ、大きい素数は余りの類（法と互いに素な余り）ごとに確かめました");
                         Some(Answer::Known(t, Vec::new()))
+                    })
+                    // 漸化式で決まる数列の等式は、はじめの何項かで（検算 q10）
+                    .or_else(|| {
+                        let (t, at, why) = crate::expand::isolated(|| recurring::decide(f, params))?;
+                        crate::expand::add_note(why);
+                        Some(Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()))
                     })
                     // 限られた区間の不等式は、区間を分けて
                     .or_else(|| {

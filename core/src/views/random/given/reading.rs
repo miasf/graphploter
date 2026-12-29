@@ -350,6 +350,11 @@ pub(super) fn renamed(text: &str, to: &[(String, String)]) -> String {
     out + &s.chars(from, s.len())
 }
 
+/// 命令に直した行 `line` が分布を決める名前
+pub(crate) fn named(line: &str) -> Vec<String> {
+    Given::parse(line, LAW).map_or_else(Vec::new, |g| g.names)
+}
+
 /// 行 `line` が、名前 `n` の分布を決めているか（命令に直した行）
 pub(crate) fn declares(line: &str, n: &str) -> bool {
     Given::parse(line, LAW).is_some_and(|g| g.names.iter().any(|m| m == n))

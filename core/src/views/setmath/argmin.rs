@@ -94,7 +94,9 @@ fn parts(rest: &str) -> Option<(Vec<String>, bool, String, String)> {
     let chars: Vec<char> = rest.trim().strip_prefix('_')?.chars().collect();
     let end = super::super::matching(&chars, 0)?;
     let head: String = chars[1..end].iter().collect();
-    let (var, set) = head.split_once('∈')?;
+    // 不等式で書いた範囲 t>0・0≤p≤1 は、区間
+    let opened = head.contains(['<', '>']).then(|| crate::ode::as_interval(&head)).flatten();
+    let (var, set) = opened.as_deref().unwrap_or(&head).split_once('∈')?;
     let inner = var.trim().strip_prefix('(').and_then(|v| v.strip_suffix(')'));
     let names: Vec<String> = inner.unwrap_or(var).split(',').map(|v| super::super::unwritten(v.trim())).collect();
     let each = inner.is_none() && names.len() > 1;
