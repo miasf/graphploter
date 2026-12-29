@@ -4241,6 +4241,13 @@ impl<'a> Expander<'a> {
                 Val::S(crate::views::matrix_functions::named_value(self, name, &args[0])?)
             }
             Expr::Apply { name, primes, args } => {
+                // F(x)=∫_{-x}^{x}g(t)dt の値 F''(1): 原始関数に端を入れた式を 2 回微分すると、式がふくらみ続ける。端の規則で開いてから
+                if *primes >= 2 && args.len() == 1 && self.integral_inside(name) && self.numeric_value(&args[0]).is_some() {
+                    if let Some(open) = crate::views::leibniz::opened(e, self.params) {
+                        note_used(name);
+                        return self.val(&open);
+                    }
+                }
                 if self.limit_sample_depth > 0 && *primes == 0 {
                     if let Some(value) = self.apply_at_limit_sample(name, args)? {
                         return Ok(value);
