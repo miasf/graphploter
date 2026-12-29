@@ -20,7 +20,7 @@ for (const l of [
   R`\frac{dw}{dt}=w^2,\ w(0)=1`, R`w'=1+w^2,\ w(0)=0`, R`w''\left(t\right)=-w\left(t\right),\ w\left(0\right)=1,\ w'\left(0\right)=0`, R`W'(s)=C'(s)W(s)^2,\ W(0)=1`,
   R`y'(t)=y(t),\ y(0)=1,\ t\in\mathbb{C}`, R`z'(t)=iz(t),\ z(0)=1`, R`\frac{d^2w}{dt^2}=-w`,
 ]) check(l, kind(l), 'time')
-for (const l of [R`y'=y^2,\ y(0)=1`, R`\frac{dy}{dt}=y`, R`\frac{\partial w}{\partial t}=w`, R`w=z^2`, R`f'(x)=2x`, R`\forall t\ w'(t)=w(t)`, R`x'=y,\ y'=-x,\ z'=1`, R`z=x^2`]) check(l, kind(l), null)
+for (const l of [R`y'=y^2,\ y(0)=1`, R`\frac{dy}{dt}=y`, R`\frac{\partial w}{\partial t}=w`, R`w=z^2`, R`f'(x)=2x`, R`\left\{z\in\mathbb{C}\mid f'\left(z\right)=0\right\}`, R`\forall t\ w'(t)=w(t)`, R`x'=y,\ y'=-x,\ z'=1`, R`z=x^2`]) check(l, kind(l), null)
 
 // 2. 経路の上の積分
 for (const l of [R`\int_{\gamma_s}\frac{dz}{z}`, R`\int_\gamma\bar{z}\,dz`, R`\int_{C}z^2\,dz`, R`\int_{\left(1-s\right)\gamma_0+s\gamma_1}\frac{dz}{z}`, R`\oint_{\Gamma}e^z\,dz`]) check(l, kind(l), 'path')

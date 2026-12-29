@@ -30,7 +30,7 @@ const hasUnit = (text: string) =>
 /** 時間を複素数にする微分方程式の行か: 未知関数 1 つが w か z の初期値の問題（w' = …, w(0) = …）か、t ∈ ℂ と断った行 */
 export function isComplexTime(latex: string): boolean {
   const text = tidy(latex)
-  if (!text.includes('=') || /\\(?:partial|nabla|int|sum|lim|forall|exists)(?![a-zA-Z])/.test(text)) return false
+  if (!text.includes('=') || /\\(?:partial|nabla|int|sum|lim|forall|exists|mid)(?![a-zA-Z])|\\\{/.test(text)) return false
   const unknowns = new Set([...text.matchAll(/([a-zA-Z])'|\\frac\{d(?:\^\{?\d\}?)?([a-zA-Z])\}\{d[a-zA-Z]/g)].map((m) => m[1] ?? m[2]))
   if (unknowns.size === 0) return false
   if (PLANE.test(text) || hasUnit(text)) return true
@@ -89,7 +89,7 @@ export const motionOn = (item: Row): boolean => {
 }
 
 /** 計算エンジンへ渡す ⚙ の値: 設定に書いていないが初めから入っている行に、`motion` を足す */
-export const motionSent = (item: Row): Row['view'] => (item.view?.motion === undefined && motionOf(item) === 'time' && motionOn(item) ? { ...item.view, motion: true } : item.view)
+export const motionSent = (item: Row): Row['view'] => (item.view?.motion === undefined && motionOf(item) === 'time' && hasUnit(tidy(item.latex)) ? { ...item.view, motion: true } : item.view)
 
 /** ボタンを押したときの書き換え。つまんで動かした点は、閉じても残す */
 export function motionToggled(item: Row): Record<string, ViewValue | undefined> {
