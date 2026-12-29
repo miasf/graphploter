@@ -171,6 +171,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if solved.is_empty() {
         return None;
     }
+    // G(x)=F(x)+x のように、読む行もふつうの定義なら、一覧に戻す
+    if listed.is_some() && !defines {
+        all.push(&own);
+    }
     Some(named::sheet(&all, &solved, params, &|_| "0".into()))
 }
 

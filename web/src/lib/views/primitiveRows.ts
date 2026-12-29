@@ -11,8 +11,11 @@ const NAME = String.raw`(?:[A-Za-z]\w*|\{\w+\})`
 const HEAD = new RegExp(String.raw`^(${NAME})(?:\([^()=]*\))?(?:=|∈)(.*)$`)
 /** F'(x)=f・@diff(x)F(x)=f・dF=f dx */
 const SLOPES = [
-  new RegExp(String.raw`^(${NAME})'(?:\([A-Za-z]\w*\)|\(\{\w+\}\))?=(?!.*[=<>≤≥≠∈'])`),
-  new RegExp(String.raw`^@diff\([A-Za-z]\w*\)(${NAME})(?:\([A-Za-z]\w*\))?=(?!.*[=<>≤≥≠∈'])`),
+  new RegExp(String.raw`^(${NAME})'(?:\([A-Za-z]\w*\)|\(\{\w+\}\))=(?!.*[=<>≤≥≠∈'])`),
+  // 引数を書かないのは、関数の名前だけ（q'=∂H/∂p は、力学系の行）
+  new RegExp(String.raw`^([A-Zfgh]|\{(?:phi|varphi|psi|Phi|Psi)\})'=(?!.*[=<>≤≥≠∈'])`),
+  new RegExp(String.raw`^@diff\([A-Za-z]\w*\)(${NAME})\([A-Za-z]\w*\)=(?!.*[=<>≤≥≠∈'])`),
+  new RegExp(String.raw`^@diff\([A-Za-z]\w*\)([A-Zfgh])=(?!.*[=<>≤≥≠∈'])`),
   /^d([A-Z])=(?!.*[=<>≤≥≠∈'])/,
 ]
 /** 座標・未知関数の文字は、今までの微分方程式の行 */

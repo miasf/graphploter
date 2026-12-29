@@ -88,6 +88,13 @@ pub(super) fn families(lines: &[&str], own: &str, params: &Params) -> Vec<Family
         if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && !lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && calls(l)) {
             continue;
         }
+        // 未知の関数の残る q'(t)=p(t) は、連立の微分方程式
+        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') {
+            let known = functions(&side).is_some_and(|(v, body)| Scan::new(body).is_some_and(|s| s.names().iter().all(|n| n == v || !ctx.open(n) || s.bound(&|_| false).contains(n))));
+            if !known {
+                continue;
+            }
+        }
         let var = functions(&side).map(|(v, _)| v.to_string());
         let args = match (&var, args.is_empty()) {
             (Some(v), true) => vec![v.clone()],

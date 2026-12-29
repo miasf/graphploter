@@ -371,7 +371,9 @@ pub(super) fn slope(cond: &str, ctx: &Ctx) -> Option<(String, String, String)> {
     };
     let (var, body) = match var {
         Some(v) => (v, right.trim().to_string()),
-        None => filled(right, ctx).map(|(v, b, _)| (v, b))?,
+        // F'=f: 引数を書かないのは、関数の名前だけ（q'=∂H/∂p は、力学系の行）
+        None if function_like(&name) => filled(right, ctx).map(|(v, b, _)| (v, b))?,
+        None => return None,
     };
     // F′ = F のような微分方程式は、中身の決まった積分でない
     (!letters(&body).contains(&name) && ctx.open(&var) && !body.contains('\'')).then_some((name, var, body))
@@ -379,6 +381,11 @@ pub(super) fn slope(cond: &str, ctx: &Ctx) -> Option<(String, String, String)> {
 
 fn tight(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// 関数に使う名前 $F$・$f,g,h$・$\varphi,\psi$ か
+fn function_like(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_uppercase) || matches!(name, "f" | "g" | "h" | "phi" | "varphi" | "psi" | "Phi" | "Psi")
 }
 
 fn letter_like(name: &str) -> bool {

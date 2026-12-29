@@ -311,6 +311,11 @@ fn definition_rows() {
     let a = see("F(0)=1 ; F(x)= @int(x)(x)");
     assert!(a.kind.contains("条件の行から C = 1"), "{}", a.kind);
     assert_eq!(a.exact, r"\frac{x^{2}}{2}+1");
+    // 不定積分を使うふつうの定義の行も、定義のまま
+    let a = see("F(x)= @int(x)(x) ; G(x)=F(x)+x");
+    assert!(a.kind.contains("G の定義") && a.kind.contains("C = 0 の 1 つで描いています"), "{}", a.kind);
+    // 力学系の行 q'=∂H/∂p の q は、名前を付けた不定積分ではない
+    assert!(see("H(q,p)=((p^(2))/(2))-cos q ; q'=@diff(p) H,p'=-@diff(q) H,q(0)=2,p(0)=0 ; H(q,p)=((p^(2))/(2))-cos q").kind.starts_with("H の定義"));
     // 導関数だけの行は、微分方程式の図のまま
     assert!(see("F'(x)=x").kind.contains("解曲線"));
 }

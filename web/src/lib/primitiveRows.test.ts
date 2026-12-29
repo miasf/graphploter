@@ -17,7 +17,9 @@ for (const [latex, want] of [
   [raw`F\in\left\{G\mid G'=x\right\}`, { name: 'F', slope: false }],
   [raw`F'\left(x\right)=x`, { name: 'F', slope: true }],
   [raw`\frac{d}{dx}F\left(x\right)=x`, { name: 'F', slope: true }],
+  [raw`F'=x`, { name: 'F', slope: true }],
   // 微分方程式・ふつうの定義・定積分
+  [raw`q'=p`, null],
   [raw`y'=x`, null],
   [raw`F\left(x\right)=x^2`, null],
   [raw`F\left(x\right)=\int_{0}^{1}t\,dt`, null],
