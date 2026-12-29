@@ -52,7 +52,23 @@ impl Family {
     }
 }
 
-fn families(page: &Page) -> Vec<Family> {
+/// 下付きの文字が、その名前を使う行の中で束縛されているか（$\lim_{t\to0}A_t$・$\bigcup_tA_t$・$\int f_s\,ds$・$\forall s$）。
+/// そのときの文字はスライダーの値ではない
+fn bound(line: &str, base: &str, index: &str) -> bool {
+    let Some(s) = Scan::new(line) else { return false };
+    if !subscripts(&s).iter().any(|x| x.0 == base && names(&x.1).iter().any(|n| n == index)) {
+        return false;
+    }
+    // 束縛する命令 @lim(t,…)・@bigcup(t; …)・@forall(t∈…) の、最初の文字
+    let first = line.match_indices('@').any(|(k, _)| {
+        line[k + 1..].split_once('(').is_some_and(|(op, rest)| {
+            !matches!(op, "norm" | "cases" | "intset") && op.chars().all(char::is_alphanumeric) && rest.trim_start().strip_prefix(index).is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        })
+    });
+    first || line.contains(['∀', '∃'])
+}
+
+fn families(page: &Page, rows: &[String]) -> Vec<Family> {
     let mut out: Vec<Family> = Vec::new();
     for l in &page.lines {
         let Some((left, right)) = sides(l) else { continue };
@@ -66,6 +82,13 @@ fn families(page: &Page) -> Vec<Family> {
         // 前の段で決める式（漸化式）は、番号のまま
         let recursive = Scan::new(right).is_none_or(|r| subscripts(&r).iter().any(|x| x.0 == base && x.1.parse::<f64>().is_err()));
         if !(whole || called) || recursive {
+            continue;
+        }
+        // 引数の無い定義は、経路の和だけ（集合・数の族は、今までの道）
+        if whole && !names(right).iter().any(|n| path_of(n, page).is_some()) {
+            continue;
+        }
+        if page.lines.iter().chain(rows).any(|l| bound(l, &base, &index)) {
             continue;
         }
         let args = if called { s.chars(s.end(next), s.start(s.len_tokens() - 1)).trim().to_string() } else { String::new() };
@@ -206,6 +229,10 @@ fn wrapped(line: &str) -> Option<String> {
     let mut put: Vec<(usize, &str)> = Vec::new();
     for k in 0..s.len_tokens() {
         if !matches!(s.tok(k), Some(Tok::Func(Func::Re | Func::Im | Func::Conj))) || s.tok(k + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        // 循環連分数 [1;\overline{2,3}] の上線は、組の共役でない
+        if s.tok(k) == Some(&Tok::Func(Func::Conj)) && s.chars(0, s.start(k)).trim_end().ends_with([';', ',']) || line.contains("@gauss(") {
             continue;
         }
         let e = s.close(k + 1)?;
@@ -581,7 +608,7 @@ pub(super) fn read_names(page: &Page, rows: &[String]) -> Result<Edit, String> {
     if !page.lines.iter().any(|l| l.contains("_(")) {
         return Ok(edit);
     }
-    let list = families(page);
+    let list = families(page, rows);
     if list.is_empty() {
         return Ok(edit);
     }
