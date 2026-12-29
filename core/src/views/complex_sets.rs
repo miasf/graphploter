@@ -333,6 +333,11 @@ pub(crate) fn vacant(cond: &Formula) -> bool {
     true
 }
 
+/// 書いたまま読む間か（集合を直さない）
+pub(crate) fn as_written() -> bool {
+    is_later() || WRITTEN.with(Cell::get)
+}
+
 /// 論理式の中の複素数の集合を、平面の集合に直す。無ければ None
 pub(crate) fn lift(f: &Formula) -> Option<Formula> {
     if is_later() || WRITTEN.with(Cell::get) || !mentions(f) {

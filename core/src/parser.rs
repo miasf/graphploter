@@ -5604,7 +5604,12 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
         return Ok(f);
     }
     // 複素数の集合 {z ∈ ℂ ∣ …} は、複素平面の点の集合に（文書 26 の SN19）
-    Ok(crate::views::complex_sets::lift(&f).unwrap_or(f))
+    if crate::views::complex_sets::as_written() {
+        return Ok(f);
+    }
+    let f = crate::views::complex_sets::lift(&f).unwrap_or(f);
+    // 影の定義 {(x, y) ∣ ∃u ∃v (x + iu)² + (y + iv)² = 1} の ∃ は、消した式に
+    Ok(crate::complex_shadow::quantified::lift(&f).unwrap_or(f))
 }
 
 /// 集合の式を 1 つ読む（∈ の右と同じ書き方。集合の包含の主張の両辺。文書 21 の RD14）
@@ -5624,7 +5629,11 @@ pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
     if crate::views::disc::condition::raw() {
         return Ok(s);
     }
-    Ok(crate::views::complex_sets::lift_set(&s).unwrap_or(s))
+    if crate::views::complex_sets::as_written() {
+        return Ok(s);
+    }
+    let s = crate::views::complex_sets::lift_set(&s).unwrap_or(s);
+    Ok(crate::complex_shadow::quantified::lift_set(&s).unwrap_or(s))
 }
 
 /// 定義の行の左辺の形 `名前(変数, 変数, …) =` なら、(名前, 変数の並び)。字句だけで決める

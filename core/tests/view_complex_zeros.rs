@@ -319,3 +319,62 @@ fn the_number_of_notes_is_fixed() {
         assert!(n.iter().all(|k| *k == n[0]), "{m}: {n:?}");
     }
 }
+
+fn judged(row: &str) -> Option<bool> {
+    let k = page(&[row]).look().kind;
+    if k.starts_with("成り立つ（真）") { Some(true) } else if k.starts_with("成り立たない（偽）") { Some(false) } else { panic!("{row}: {k}") }
+}
+
+/// 影の定義をそのまま書いた集合の等しさ。真と偽を対に、文字・係数・符号・虚部の制限を変えて
+#[test]
+fn shadows_written_out_are_equal_to_their_formulas() {
+    let set = |v: &str, cond: &str| format!("{{({v})∣(({v})∈ℝ^(2))∧({cond})}}");
+    let re = |c: &str| set("x,y", &format!("@exists(u) @exists(v) (x+i u)^(2)+(y+i v)^(2)={c}"));
+    let im = |c: &str| set("u,v", &format!("@exists(x) @exists(y) (x+i u)^(2)+(y+i v)^(2)={c}"));
+    let cases = [
+        (re("1"), "{(x,y)∣x^2+y^2>=1}", "{(x,y)∣x^2+y^2<=1}"),
+        (re("4"), "{(x,y)∣x^2+y^2>=4}", "{(x,y)∣x^2+y^2>=1}"),
+        (im("-1"), "{(u,v)∣u^2+v^2>=1}", "{(u,v)∣u^2+v^2=1}"),
+        (set("x,y", "@exists(v) @exists(u) (x-1+i u)^(2)+(y+i v)^(2)=1"), "{(x,y)∣(x-1)^2+y^2>=1}", "{(x,y)∣(x+1)^2+y^2>=1}"),
+        (set("a,b", "@exists(s) @exists(r) (a+i s)^(2)+(b+i r)^(2)=1∧s^(2)+r^(2)<=3"), "{(a,b)∣1<=a^2+b^2<=4}", "{(a,b)∣1<=a^2+b^2<=3}"),
+        (set("x,y", "@exists(u) @exists(v) y+i v=(x+i u)^(2)"), "{(x,y)∣y<=x^2}", "{(x,y)∣y>=x^2}"),
+    ];
+    for (own, yes, no) in &cases {
+        assert_eq!(judged(&format!("{own}={yes}")), Some(true), "{own} = {yes}");
+        assert_eq!(judged(&format!("{own}={no}")), Some(false), "{own} = {no}");
+    }
+    // 図も、見える範囲の中だけの近似とは言わない
+    let k = page(&[&re("1")]).look().kind;
+    assert!(!k.contains("近似"), "{k}");
+}
+
+/// 複素数の点の全部を動く主張。真と偽を対に
+#[test]
+fn claims_over_complex_points() {
+    let all = |cond: &str, then: &str| format!("@forall((z,w)∈ℂ^(2)) {cond}⇒{then}");
+    let size = "( Re z)^(2)+( Re w)^(2)";
+    let depth = "( Im z)^(2)+( Im w)^(2)";
+    let (one, minus) = ("z^(2)+w^(2)=1", "z^(2)+w^(2)=-1");
+    for (row, want) in [
+        (all(one, &format!("{size}>=1")), true),
+        (all(one, &format!("{size}>=2")), false),
+        (all(one, &format!("{size}>1")), false),
+        (all(one, &format!("{depth}={size}-1")), true),
+        (all(one, &format!("{depth}={size}+1")), false),
+        (all(minus, &format!("{depth}>=1")), true),
+        (all(minus, &format!("{size}>=1")), false),
+        (all(minus, &format!("{depth}={size}+1")), true),
+        (all("z w=1", "( Re z)( Re w)<=1"), true),
+        (all("z w=1", "( Re z)( Re w)<=1/2"), false),
+        (all("w=z^(2)", " Re w<=( Re z)^(2)"), true),
+        (all("w=z^(2)", " Re w>=( Re z)^(2)"), false),
+        ("@forall((a,b)∈ℂ^(2)) a^(2)+b^(2)=4⇒( Re a)^(2)+( Re b)^(2)>=4".into(), true),
+        ("@forall((a,b)∈ℂ^(2)) a^(2)+b^(2)=4⇒( Re a)^(2)+( Re b)^(2)>=5".into(), false),
+        ("@exists((z,w)∈ℂ^(2)) z^(2)+w^(2)=1∧( Re z)^(2)+( Re w)^(2)<1".into(), false),
+        ("@exists((z,w)∈ℂ^(2)) z^(2)+w^(2)=1∧( Re z)^(2)+( Re w)^(2)<=1".into(), true),
+        ("@exists((z,w)∈ℂ^(2)) z^(2)+w^(2)=-1∧ Im z=0∧ Im w=0".into(), false),
+        ("@exists((z,w)∈ℂ^(2)) z^(2)+w^(2)=-1".into(), true),
+    ] {
+        assert_eq!(judged(&row), Some(want), "{row}");
+    }
+}
