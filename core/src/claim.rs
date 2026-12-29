@@ -1507,10 +1507,22 @@ pub(crate) fn out_of_scale(l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -
 
 /// l − r の f64 の値が、高い精度（[`crate::exact::ball`]）の値と `most` の 10⁻⁶ まで合うか（格子の点から 5 つ）。計算できなければ偽
 fn same_when_precise(l: &Expr, r: &Expr, diff: &Expr, vars: &[&str], consts: &Params, most: f64) -> bool {
+    let Some(near) = on_cancel_grid(diff, vars, consts) else { return false };
+    precise_at(l, r, &near, vars, consts, &|re, im, k| (re - near[k].re).hypot(im - near[k].im) <= 1e-6 * most)
+}
+
+/// 式 `f`（表示中の座標の式。スライダーは今の値）が、高い精度（[`RECHECK_BITS`]。格子の点から 5 つ）でもどこでも 0 か。
+/// 0 のとき、f64 の値もちょうど 0 なら Some(true)、丸めの残り（$0.3-0.1-0.2$ の $-3\times10^{-17}$）があれば Some(false)。0 でない・計算できないなら None
+pub(crate) fn vanishes_now(f: &Expr, vars: &[&str], consts: &Params) -> Option<bool> {
+    let near = on_cancel_grid(f, vars, consts)?;
+    precise_at(f, &Expr::Num(0.0), &near, vars, consts, &|re, im, _| re.hypot(im) < 1e-50).then(|| near.iter().all(|v| !finite_c(v) || v.norm() == 0.0))
+}
+
+/// 格子での値 `near` がある点から 5 つを選び、l − r の高い精度の値（実部・虚部）と点の番号が、どこでも `fits` か。計算できなければ偽
+fn precise_at(l: &Expr, r: &Expr, near: &[C], vars: &[&str], consts: &Params, fits: &dyn Fn(f64, f64, usize) -> bool) -> bool {
     use crate::exact::ball::{self, Ball};
     use crate::exact::term::Term;
     let cols = cancel_grid(None, vars.len());
-    let Some(near) = on_grid(diff, vars, consts, &cols) else { return false };
     let good: Vec<usize> = (0..near.len()).filter(|&k| finite_c(&near[k])).collect();
     if good.is_empty() {
         return false;
@@ -1530,7 +1542,7 @@ fn same_when_precise(l: &Expr, r: &Expr, diff: &Expr, vars: &[&str], consts: &Pa
         let at = ball::with_values(values, || Some((ball::value(&tl, RECHECK_BITS).ok()?, ball::value(&tr, RECHECK_BITS).ok()?)));
         let Some((a, b)) = at else { return false };
         let (re, im) = ball::add(&a, &ball::neg(&b)).to_f64();
-        (re - near[k].re).hypot(im - near[k].im) <= 1e-6 * most
+        fits(re, im, k)
     })
 }
 

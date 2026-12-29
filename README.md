@@ -382,6 +382,8 @@
       陽関数（`y = 10^{20} + x^2 - 10^{20}`・`x = f(y)`・3D の `z = f(x, y)`）の右辺の打ち消しも同じ物差しで見つけ、右辺をまとめた式 $y = x^2$ で描く
       （読み方の行は「… y = x² として描きました」。文書 22 の RC16）。まとめられず丸めが画面で見える大きさ（描く尺度の $10^{-3}$ 倍）なら、黙って $y = 0$ の線を描かずに
       「値が桁落ちして形を描けません」の誤りにする
+      スライダーの今の値で差がどこでもちょうど 0 になるだけの式（$k=1$ の $f'(1)-1$・$\sin k-\sin1$・$z=kx-x$）は、200 ビットの値でも 0 なら桁落ちと言わず、0 として出す
+      （検算 sv2。`core/src/claim.rs` の `vanishes_now`）
   - 連立方程式・不等式の 2D の追加（#119・#206）: 接するだけの交点（`y = \cos x, y = 1` の (0, 1)）は、曲線に沿って |F₂| の極小を詰め、
     区間演算で 0 になりうるときだけ点にする（`y = 1 + 10^{-6}` は 0 個）。等号つきの不等式の境目に接するだけの点
     （`x^2 + y^2 = 1, x ≥ 1` の (1, 0)）も、切り取ると消えていたので点として足す。
@@ -1581,6 +1583,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | 場所 | コマンド | 内容 |
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
+| `web/` | `xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 --base http://localhost:ポート` | サンプルを順に開き、スライダーを決めた値にして撮り、30 個ずつ 1 枚の絵にまとめる（説明と図を見比べる検算。`docs/record-sample-facts-sets.md`）。行の誤りと console の誤りも出す |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
@@ -5359,6 +5362,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
   - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
     円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数
+  - **成分にスライダーのある行列族**（検算 sv2。`core/src/family/read.rs` の `settled`）: $(S_n)_{ij}=a^{\lvert i-j\rvert}$ の $\det S_n$・$\operatorname{rank}S_n$・$\operatorname{tr}S_n$ は、7 次からはスライダーの今の値を分数で入れて計算する
+    （文字のまま開くのは 6 次まで）。$\mathbf 1_{[a,b]}(x)=\dots$ のように行の頭で関数と決めた $\mathbf 1_{\dots}$ は、1 を並べたベクトル $\mathbf 1_n$ と読まない（`core/src/textbook/fills.rs`）
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`

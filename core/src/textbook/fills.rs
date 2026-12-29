@@ -388,6 +388,14 @@ fn matrices(line: &str, bound: &[String], sheet: &Sheet, used: &mut Vec<String>)
     Ok((now != line).then_some(now))
 }
 
+/// `name` が、一覧のどこかの行の頭で `name(引数)=…` と決めた関数の名前か
+fn defined_function(name: &str, sheet: &Sheet) -> bool {
+    sheet.lines.iter().chain(&sheet.others).any(|l| {
+        let rest = l.trim_start().strip_prefix(name).map(str::trim_start).filter(|r| r.starts_with('('));
+        rest.and_then(|r| r[matching(r)? + 1..].trim_start().strip_prefix('=')).is_some()
+    })
+}
+
 /// 行の中の、… の入った組と $\mathbf 1_n$ を全部
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let ones = line.contains("{one_");
@@ -429,6 +437,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     while let Some(k) = now[from..].find("{one_").map(|k| from + k).filter(|_| ones) {
         from = k + 1;
         let Some(end) = now[k..].find('}').map(|e| k + e) else { break };
+        // 𝟏_{ab}(x) = … と決めた名前は、1 を並べたベクトルではなく関数（a・b が整数のスライダーだと、ab を成分の数と読んでいた）
+        if defined_function(&now[k..=end], sheet) {
+            continue;
+        }
         let size = now[k + "{one_".len()..end].to_string();
         if let Some(n) = whole(&size, sheet, &mut used).filter(|n| (1..=MOST).contains(n)) {
             // 転置や行列と一緒なら縦ベクトル、ほかは点。`a𝟏` は掛け算で、`a(1,1)`（関数の呼び出し）ではない
