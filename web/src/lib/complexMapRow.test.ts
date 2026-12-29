@@ -46,7 +46,7 @@ for (const latex of [
   R`\{(x,x^2)\mid x\in\mathbb R\}`,
   R`\{w\mid\forall z\in D,\ |w-z|\le1\}`,
 ]) check(kind(latex), null, latex)
-check(mapRowKind(row(R`f(z)=z^2`, { param: 'f' })), null, 'スライダーの行')
+check(mapRowKind(row(R`f(z)=z^2`, { param: { name: 'f' } as unknown as PlotItem['param'] })), null, 'スライダーの行')
 
 // ボタン: 初めの見せ方・前に選んだもの・閉じたときに覚えること
 check(firstLook(row(R`f(z)=z^2`)), 'bend')
