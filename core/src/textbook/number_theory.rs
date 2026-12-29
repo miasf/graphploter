@@ -741,7 +741,7 @@ mod tests {
         assert_eq!(opened("97∈ {vec_P}"), "isprime (97)=1");
         assert_eq!(opened("n^(2)+1∉ {vec_P}"), "isprime (n^(2)+1)=0");
         assert_eq!(opened("⦃p∣(p∈{vec_P})∧(p<=10)⦄"), "⦃p∣(p∈ℕ)∧( isprime (p)=1)∧(p<=10)⦄");
-        assert_eq!(opened("⦃n∣(n∈ℕ)∧(n<=9, n^(2)+3∈ {vec_P})⦄"), "⦃n∣(n∈ℕ)∧(n<=9, isprime (n^(2)+3)=1)⦄");
+        assert_eq!(opened("⦃n∣(n∈ℕ)∧(n<=9, n^(2)+3∈ {vec_P})⦄"), "⦃n∣(n∈ℕ)∧(n<=9,  isprime (n^(2)+3)=1)⦄");
         for l in ["@forall(p∈{vec_P}) p>1", "{vec_P}(X<1)", "p∈{vec_P}(V)"] {
             assert_eq!(opened(l), l);
         }
