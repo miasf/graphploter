@@ -227,9 +227,9 @@ async function sums(browser, mobile, page) {
     window.dispatchEvent(new Event('pagehide'))
     const id = localStorage.getItem('graphploter:current')
     const doc = JSON.parse(Object.entries(localStorage).find(([key, v]) => id && key.includes(id) && v.includes('"items"'))[1])
-    const [slider, row] = [doc.items.find((i) => i.latex.startsWith('p=')), doc.items.find((i) => !i.latex.startsWith('p='))]
+    const [slider, row] = [doc.items.find((i) => i.latex.startsWith('p=')), doc.items.find((i) => i.latex.startsWith('S='))]
     const rows = ['T_{ijk}=100i+10j+k,\\ 1\\le i\\le2,\\ 1\\le j\\le3,\\ 1\\le k\\le2', 'w=\\left(p,-1\\right)', '\\sum_{k}T_{ijk}w_k', 'S_{ij}=\\sum_{k=1}^{2}T_{ijk}w_k']
-    doc.items = [{ ...slider, latex: 'p=3' }, ...rows.map((latex) => ({ ...row, latex, view: undefined }))]
+    doc.items = [{ ...slider, latex: 'p=3' }, ...rows.map((latex, k) => ({ ...row, latex, view: undefined, visible: k > 1 }))]
     return shareUrl(doc)
   })
   const own = await open(browser, mobile, url.slice(new URL(url).origin.length))
