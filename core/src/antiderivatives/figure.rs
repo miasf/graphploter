@@ -189,6 +189,9 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
     if primitive.is_none() {
         scene.note(if c.base.broken { "求めた原始関数の式は、定義域の途中で切れます（切れ目をまたぐと使えません）。図は、数値で積分した、つながった曲線です（近似）" } else { "原始関数の式が見つからないので、数値で積分した曲線です（近似）" });
     }
+    if let Some(x) = jump(row, body, &c.var, c.base.domain.as_ref().map_or(vec![(x0, x1)], |d| d.shown(x0, x1)))? {
+        scene.note(format!("中身が跳ぶ点（{name} = {} など）では微分できないので、F′ = f となる関数は、その点をまたいではありません。図は、積み上げた値（ほかの点では微分が中身と同じ）", number(x)));
+    }
     if !matches!(c.var.as_str(), "x") {
         scene.note(format!("横の軸に {name}、縦の軸に関数の値をとっています"));
     }
@@ -199,6 +202,38 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
     scene.knobs.push(Knob { key: "primC", name: "C".into(), value: if fixed { constants.first().copied().unwrap_or(0.0) } else { chosen - shift }, slider: fixed.then(|| "条件の行".to_string()) });
     scene.knobs.push(Knob { key: "primSpan", name: "C".into(), value: nice(height / 2.0) * 2.0, slider: None });
     Ok(Some(scene))
+}
+
+/// 中身が、定義域の 1 つの区間の中で跳ぶ点（⌊x⌋・sign x・場合分け。導関数は中間の値を飛ばせないので、跳ぶ関数は導関数でない）
+fn jump(row: &Row, body: &Expr, var: &str, spans: Vec<(f64, f64)>) -> Result<Option<f64>, String> {
+    const N: usize = 400;
+    for (lo, hi) in spans {
+        let xs: Vec<f64> = (0..N).map(|k| lo + (hi - lo) * (k as f64 + 0.5) / N as f64).collect();
+        let ys = along(row, body, var, &xs)?;
+        // 0 に近い点から
+        let mut order: Vec<usize> = (1..N).collect();
+        order.sort_by(|a, b| xs[*a].abs().total_cmp(&xs[*b].abs()));
+        for k in order {
+            let first = (ys[k] - ys[k - 1]).abs();
+            if !first.is_finite() || first < 1e-3 * (1.0 + ys[k].abs()) {
+                continue;
+            }
+            // 半分ずつ狭めても差が縮まらなければ、跳び
+            let (mut a, mut b, mut p, mut q) = (xs[k - 1], xs[k], ys[k - 1], ys[k]);
+            for _ in 0..40 {
+                let m = (a + b) / 2.0;
+                let v = along(row, body, var, &[m])?[0];
+                if !v.is_finite() {
+                    break;
+                }
+                if (v - p).abs() >= (q - v).abs() { (b, q) = (m, v) } else { (a, p) = (m, v) }
+            }
+            if (q - p).abs() > 0.3 * first {
+                return Ok(Some((a + b) / 2.0));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// 中身を、区間の左から右へ積み上げた値。0（区間に無ければ真ん中）で 0

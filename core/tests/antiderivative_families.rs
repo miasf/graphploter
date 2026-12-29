@@ -247,6 +247,27 @@ fn equalities() {
     fails("@int(x)(((1)/(x))) =⦃ln abs(x)+C∣C∈ℝ⦄");
 }
 
+/// 中身が跳ぶなら、その点をまたぐ原始関数は無い。中身が連続なら言わない
+#[test]
+fn jumping_integrands() {
+    for line in ["@int(x)(floor(x))", "@int(x)(sign(x))", "@int(x)(@cases(1, x>0; -1, x<=0))"] {
+        assert!(see(line).kind.contains("中身が跳ぶ点"), "{line}: {}", see(line).kind);
+    }
+    for line in ["@int(x)(abs(x))", "@int(x)(@cases(x, x>0; 0, x<=0))", "@int(x)(((1)/(x)))", "@int(x)(e^(x))"] {
+        assert!(!see(line).kind.contains("中身が跳ぶ点"), "{line}: {}", see(line).kind);
+    }
+}
+
+/// スライダーの文字のままの公式が使えない値（x^a の a = −1）でも、今の値で
+#[test]
+fn special_slider_values() {
+    assert!(see("$a=2 ; @int(x)(x^(a))").kind.starts_with("不定積分 "));
+    assert!(see("$a=-1 ; @int(x)(x^(a))").kind.starts_with("不定積分 ln|x| + C"), "{}", see("$a=-1 ; @int(x)(x^(a))").kind);
+    holds("$a=-1 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=ln 2");
+    fails("$a=-1 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=ln 3");
+    holds("$a=2 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=((7)/(3))");
+}
+
 /// 決めていない関数のままの公式
 #[test]
 fn formulas_for_any_functions() {
@@ -385,6 +406,17 @@ fn named_with_pieces() {
     fails(&format!("{p} ; F(2pi)-F(0)=0"));
 }
 
+/// 定義域の外の値は、積分定数より前に、無い
+#[test]
+fn outside_the_domain() {
+    for line in ["F(x)= @int(x)(ln x) ; F(-1)", "F(x)= @int(x)(((1)/(sqrt(1-x^(2))))) ; F(2)"] {
+        depends(line, "値がありません");
+        assert_eq!(see(line).exact, "", "{line}");
+    }
+    holds("F(x)= @int(x)(ln x) ; F(e)-F(1)=1");
+    fails("F(x)= @int(x)(ln x) ; F(e)-F(1)=2");
+}
+
 /// 初等関数で書けないもの
 #[test]
 fn beyond_elementary() {
@@ -448,6 +480,9 @@ fn one_form_claims() {
     holds(&format!("{f} ; f(0,0)=1 ; f(1,1)=2"));
     fails(&format!("{f} ; f(0,0)=1 ; f(1,1)=1"));
     depends(&format!("{f} ; f(1,1)"), "1+C");
+    // 引数を書かない f=∫ω も、座標の並びの順の関数
+    holds("f= @int(x)(2x) +2y dy ; f(0,0)=0 ; f(1,2)=5");
+    fails("f= @int(x)(2x) +2y dy ; f(0,0)=0 ; f(1,2)=4");
     // C(y): 同じ y の差だけが決まる
     let g = "F(x,y)= @int(x)(x^(2)y)";
     holds(&format!("{g} ; F(3,1)-F(0,1)=9"));

@@ -49,7 +49,7 @@ pub(crate) use lie::Field;
 pub(crate) use metric::{interval, LINE};
 pub(crate) use complex::bar_name;
 pub(crate) use operate::engine_text;
-pub(crate) use potential::{is_form, letter, potential, shown, single};
+pub(crate) use potential::{coordinates, is_form, letter, potential, shown, single};
 pub(crate) use read::{definition, owns, Book};
 use read::{step, Text, DEEP};
 

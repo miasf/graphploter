@@ -100,7 +100,10 @@ pub(super) fn families(lines: &[&str], own: &str, params: &Params) -> Vec<Family
             (Some(v), true) => vec![v.clone()],
             // F(t)=∫x dx のように文字が食い違う行・1 変数でない形式の、引数を書かない行は、ここでは読まない
             (Some(v), false) if !args.contains(v) => continue,
-            (None, true) => continue,
+            (None, true) => match &side {
+                Side::Form { text, .. } => crate::forms::coordinates(text, &ctx.lines, params),
+                _ => continue,
+            },
             _ => args,
         };
         out.push(Family { name, args, side, line: line.trim().to_string() });
@@ -137,9 +140,13 @@ pub(super) fn base(var: &str, body: &str, params: &Params) -> Base {
     }
     letters.retain(|n| !params.contains_key(n));
     let mut broken = false;
-    let found = e.and_then(|e| {
-        let (f, asm) = vanish::expr_with(&e, params, &letters).ok()?;
+    let read = e.and_then(|e| vanish::expr_with(&e, params, &letters).ok());
+    // スライダーの文字のままで見つからなければ（x^a の a = −1 など）、今の値を入れて
+    let tries = read.into_iter().flat_map(|(f, asm)| [Some((f.clone(), asm.clone())), vanish::at_sliders(&f, params).filter(|n| *n != f).map(|n| (n, asm))]).flatten();
+    let found = tries.into_iter().find_map(|(f, asm)| {
         let g = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || integrate::antiderivative_with(&f, var, &asm).ok().flatten()).0.or_else(|| error_function(&f, var, params))?;
+        // 今のスライダーの値で割り算が 0 になる式は使わない
+        vanish::at_sliders(&g, params).filter(|g| !g.has_division_by_zero())?;
         let text = engine_text(&g).filter(|_| !g.has_division_by_zero())?;
         // 途中で切れない式だけ
         let whole = match &domain {

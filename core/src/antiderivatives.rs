@@ -521,6 +521,11 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
     if left.is_empty() {
         return if denied { None } else { proved(own, plain, solved, params) };
     }
+    // F(x) = ∫ln x dx の F(−1): 積分定数より前に、値が無い
+    let zero = left.iter().fold(t.clone(), |t, s| crate::exact::diff::subst_checked(&t, s, &Term::zero()).unwrap_or(t));
+    if zero.is_number() && nowhere(own, related, symbols, params) {
+        return Some((Action::Told { kind: "値がありません（積分の中身の定義域の外です）".into(), latex: None }, Vec::new()));
+    }
     let mut free = Vec::new();
     crate::exact::solve::collect_syms(&t, &mut free);
     free.retain(|n| !left.contains(n) && !params.contains_key(n));
@@ -587,6 +592,14 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
         }
     };
     Some((Action::Told { kind, latex: None }, notes))
+}
+
+/// 積分定数に 0 を入れても、実数の値の無い行か
+fn nowhere(own: &str, related: bool, symbols: &[String], params: &Params) -> bool {
+    let Some(sides) = (if related { crate::parser::parse_system_with(own, &crate::expand::names()).ok().and_then(|c| c.into_iter().next()).map(|c| c.exprs) } else { named::parsed(own).map(|e| vec![e]) }) else { return false };
+    let mut p = params.clone();
+    p.extend(symbols.iter().map(|s| (s.clone(), num_complex::Complex64::new(0.0, 0.0))));
+    sides.iter().any(|e| crate::discrete::letters::number(e, &p).is_none())
 }
 
 /// 値の式を出せない行（$\int e^{\sin x}dx$ の $F(1)$）: 積分定数に数を入れて、値が変わるかを見る

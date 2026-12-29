@@ -39,6 +39,16 @@ pub(crate) fn single(text: &str, lines: &[&str], params: &Params) -> Result<Opti
     Ok((used.len() == 1 || written).then(|| (key[0].name(), c.clone())))
 }
 
+/// 1 次形式に出る座標の名前（並びの順）
+pub(crate) fn coordinates(text: &str, lines: &[&str], params: &Params) -> Vec<String> {
+    let book = Book::new(lines.to_vec(), params);
+    let Ok(f) = book.read(text) else { return Vec::new() };
+    let mut used: Vec<Coord> = f.terms.iter().flat_map(|(k, c)| k.iter().cloned().chain(book.letters(c, 0))).collect();
+    used.sort();
+    used.dedup();
+    used.iter().map(Coord::name).collect()
+}
+
 /// [`potential`] の答え
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Potential {
