@@ -55,7 +55,9 @@ pub(super) fn marked(line: &str) -> String {
                     inner[j] == ':' || inner[j] == '*' && near(a) && near(b) && (side(a) || side(b))
                 };
                 // 押し出し f_*μ の * だけの添字は、断面の印ではない
-                let pushed = inner.iter().filter(|x| **x != ' ').eq(&['*']);
+                let written: Vec<&char> = inner.iter().filter(|x| **x != ' ').collect();
+                // 点を書いた F_{*p} も
+                let pushed = matches!(written.as_slice(), ['*'] | ['*', 'A'..='Z' | 'a'..='z']);
                 let colons = !pushed && (inner.iter().any(|x| *x == ':') || (0..inner.len()).any(|j| inner[j] == '*' && free(j)));
                 out.push('(');
                 // `klij` の li を、対数積分の名前と読まないように、1 字ずつ離す（ギリシャ文字の名前・関数 max(…) は、そのまま）
