@@ -180,6 +180,7 @@ mod sweep;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod many_definitions;
 mod one_line_rules;
+mod vector_ode;
 mod vector_parts;
 pub mod many_axes;
 mod operations;

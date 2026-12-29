@@ -681,6 +681,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // ベクトルの微分方程式 r''=-r/|r|^3 と、その条件・解を使う行（vector_ode.rs）
+    let moving = crate::vector_ode::open(src, rows, params)?;
+    let src = moving.src.as_deref().unwrap_or(src);
     // 太字・矢印のベクトル a の、細字で書いた成分 a_1（vector_parts.rs）
     let parted = crate::vector_parts::open(src, rows, params);
     let src = parted.as_deref().unwrap_or(src);
@@ -775,6 +778,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     }
     crate::views::shared_index::close(rows, held);
     crate::antiderivatives::remember(rows);
+    moving.explain();
     Ok(out)
 }
 

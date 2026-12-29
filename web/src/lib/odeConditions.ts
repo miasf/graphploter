@@ -2,7 +2,8 @@
 // 計算エンジンは行の条件を初期値・初期時刻の欄より優先して解く（core/src/equation.rs の ode_line）。ここでは欄と行を同じ値にそろえる
 
 import { latexToText } from './latex.ts'
-import { bare, baseOf, COORDINATES, odeSystems, type OdeSystem } from './odeSystems.ts'
+import { bare, baseOf, COORDINATES, loneStates, odeSystems, type OdeSystem } from './odeSystems.ts'
+import { boldNames, componentsIn, componentSpans, isVectorValue } from './vectorOde.ts'
 
 /** 状態の名前になるギリシャ文字 */
 const GREEK = /^\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega)$/
@@ -23,6 +24,8 @@ export interface OdeCondition {
   /** 行の中の位置: 点・値 */
   atSpan: [number, number]
   valueSpan: [number, number]
+  /** ベクトルの条件 $\mathbf x(0)=(1,0)$ の成分 1 つか */
+  spread?: boolean
 }
 
 interface Token {
@@ -134,7 +137,7 @@ export function odeConditions(latex: string): OdeCondition[] {
       return
     }
     name = bare(name)
-    if (!/^[A-Za-z]'*$/.test(name) && !COMPONENT.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
+    if (!/^(?:vec_[A-Za-z]+|[A-Za-z])'*$/.test(name) && !COMPONENT.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
     let v = eq + 1
     while (v < p.to && SPACE.has(toks[v].t)) v++
     if (v >= p.to) return
@@ -156,6 +159,19 @@ export function odeConditions(latex: string): OdeCondition[] {
     out.push({ label: name, at, value: latex.slice(...valueSpan), cut, atSpan, valueSpan })
   })
   return out
+}
+
+/** `states` の成分の条件。計算エンジンが座標 x・y で返した 1 階のベクトルの方程式 $\mathbf x'=A\mathbf x$ では、$\mathbf x(0)=(1,0)$ を x・y の条件に分ける */
+function conditionsOf(latex: string, states: readonly string[]): OdeCondition[] {
+  const own = loneStates(latex)
+  const plane = own?.length === 1 && states.length > 1 && states.every((s, k) => s === 'xyz'[k])
+  return odeConditions(latex)
+    .flatMap((c) => {
+      const spans = plane && c.label === own[0] ? componentSpans(c.value) : null
+      if (spans?.length !== states.length) return [c]
+      return spans.map(([a, b], k) => ({ ...c, label: states[k]!, value: c.value.slice(a, b).trim(), valueSpan: [c.valueSpan[0] + a, c.valueSpan[0] + b] as [number, number], spread: true }))
+    })
+    .filter((c) => states.includes(c.label))
 }
 
 /** 点の LaTeX を比べるための形（数なら数、そうでなければ空白を除いた計算エンジン用の式） */
@@ -185,7 +201,7 @@ type OdeFields = { init: string[]; t0?: string }
  * `states` は計算エンジンが返した状態の成分の名前。行に条件が無い・点が 2 つ以上・欄が今と同じなら null
  */
 export function fieldsFromRow(latex: string, states: string[], ode: OdeFields | undefined): OdeFields | null {
-  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const conds = conditionsOf(latex, states)
   const point = commonPoint(conds)
   if (point === null) return null
   const init = [...(ode?.init ?? [])]
@@ -203,7 +219,7 @@ export function fieldsFromRow(latex: string, states: string[], ode: OdeFields | 
  * （無ければ同じ点の条件を足す。空にしたら条件を消す）。行に条件が無い・変わらないなら null（行は変えない）
  */
 export function rowWithInit(latex: string, states: string[], k: number, value: string): string | null {
-  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const conds = conditionsOf(latex, states)
   const point = commonPoint(conds)
   const label = states[k]
   if (point === null || label === undefined) return null
@@ -211,6 +227,8 @@ export function rowWithInit(latex: string, states: string[], k: number, value: s
   let out: string
   if (value.trim() === '') {
     if (!cond) return null
+    // ベクトルの成分は消せないので、空欄の既定の値に
+    if (cond.spread) return rowWithInit(latex, states, k, '1')
     out = latex.slice(0, cond.cut[0]) + latex.slice(cond.cut[1])
   } else if (cond) {
     out = latex.slice(0, cond.valueSpan[0]) + value + latex.slice(cond.valueSpan[1])
@@ -238,7 +256,7 @@ export function rowWithStart(latex: string, at: string): string | null {
  */
 export function exactOdeSource(source: string, latex: string, states: string[] | undefined, ode: OdeFields | undefined): string {
   if (!states || states.length === 0) return source
-  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const conds = conditionsOf(latex, states)
   const field = (k: number) => (ode?.init?.[k] ?? '').trim()
   const fallback = (label: string) => (label.endsWith("'") ? '0' : '1')
   let point: string
@@ -287,7 +305,7 @@ function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
 /** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
 export function initialRow(latex: string): OdeCondition[] | null {
   // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
-  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(_\\]|$)/.test(latex) || !latex.includes('=')) return null
+  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(_\\]|[A-Za-z]\s*['’^(\\]|$)/.test(latex) || !latex.includes('=')) return null
   const toks = tokenize(latex)
   const conds = odeConditions(latex)
   const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
@@ -309,6 +327,8 @@ export interface OdeRow {
   id: number
   latex: string
   states?: string[]
+  /** 未知関数がベクトルの行（引数の無い r も、解を使っている） */
+  vector?: boolean
 }
 
 /** 連立の行は、文から読んだ状態の名前と、残りの行もつないだ式に。残りの式の行は状態を持たない */
@@ -366,6 +386,16 @@ export function givenConditions(given: OdeRow[], taken?: ReadonlySet<string>): M
   return out
 }
 
+/** 解の量の名前を決める行 `E(t)=…`・`\mathbf L=…` の名前（点での値 r(1)=…・導関数の行は決めない） */
+function quantityName(latex: string): string | null {
+  try {
+    const m = /^(\{vec_[A-Za-z]+\}|\{?[A-Za-z]+\}?)(?:\(([A-Za-z])\))?=/.exec(latexToText(latex).replace(/\s+/g, ''))
+    return m ? bare(m[1]!) : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * 解の値 $y(2)$・$x'(0)$ を使う行に、その解を決める方程式の行（条件を付けた LaTeX）を割り当てる。行の id → LaTeX。
  * 条件がそろって解が 1 つに決まる方程式だけ。最も近い上、無ければ最も近い下
@@ -377,6 +407,9 @@ export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>
   const settled = rows.map((r) => {
     if (!r.states?.length) return false
     const labels = new Set(odeConditions(whole(r)).map((c) => c.label))
+    // 座標で返った x'=Ax の、ベクトルの条件 x(0)=(1,0)
+    const own = loneStates(r.latex)
+    if (own && own.length < r.states.length && own.every((s) => odeConditions(whole(r)).some((c) => c.label === s && isVectorValue(c.value)))) return true
     return r.states.every((s) => labels.has(s)) || odeConditions(whole(r)).filter((c) => r.states!.includes(c.label)).length >= r.states.length
   })
   if (!settled.includes(true)) return out
@@ -400,10 +433,30 @@ export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>
       if (toks[j]?.t === '\\left') j++
       if (toks[j]?.t === '(') called.add(name)
     })
-    const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(baseOf(s)))
+    // 太字のベクトルは、引数が無くても解のこと（|\mathbf r|・\frac d{dt}(\mathbf r\times\mathbf r')）
+    for (const n of boldNames(row.latex)) called.add(n)
+    const letters = rows.some((r) => r.vector) ? lettersIn(row.latex.replace(/\\(?:begin|end)\s*\{[^{}]*\}/g, ' ')) : new Set<string>()
+    // 成分 r_1(t)
+    if (rows.some((r) => r.vector)) for (const n of componentsIn(row.latex)) for (const v of [n, `vec_${n}`]) called.add(v)
+    const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(baseOf(s)) || (rows[n].vector && letters.has(baseOf(s))))
     const near = rows.slice(0, k).findLastIndex(fits)
     const at = near >= 0 ? near : rows.findIndex((r, n) => n > k && fits(r, n))
     if (at >= 0) out.set(row.id, whole(rows[at]))
   })
+  // 解の量 E(t)=½|r'(t)|² の行を使う行 E'(t)=0 にも、同じ方程式を
+  if (out.size > 0) {
+    const heads = rows.map((r) => (r.states?.length || !r.latex.includes('=') ? null : quantityName(r.latex)))
+    for (let changed = true; changed; ) {
+      changed = false
+      rows.forEach((row) => {
+        if (row.states?.length || conditions.has(row.id) || out.has(row.id)) return
+        const names = new Set([...lettersIn(row.latex), ...boldNames(row.latex)])
+        const from = rows.findIndex((r, j) => r.id !== row.id && heads[j] !== null && names.has(heads[j]!) && out.has(r.id))
+        if (from < 0) return
+        out.set(row.id, out.get(rows[from]!.id)!)
+        changed = true
+      })
+    }
+  }
   return out
 }

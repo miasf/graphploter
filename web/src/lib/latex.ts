@@ -1773,6 +1773,21 @@ class Converter {
     return s
   }
 
+  /** 太字・矢印の中身がギリシャ文字 1 つ（\boldsymbol\omega・\vec{\omega}）なら、その名前（読み終えた所まで進む）。ほかは null（動かない） */
+  private greekGroup(): string | null {
+    const braced = this.peek() === '{'
+    const at = this.i + (braced ? 1 : 0)
+    if (!VECTOR_GREEK.test(this.toks[at] ?? '') || (braced && this.toks[at + 1] !== '}')) return null
+    this.i = at + (braced ? 2 : 1)
+    return this.toks[at]!.slice(1).replace(/^var(?=theta|phi|rho|epsilon|sigma)/, '')
+  }
+
+  /** 太字の中に書いた時間の導関数 \mathbf{\dot r}・\vec{\ddot r} の点の数（\dot{\mathbf r} と同じ。点を落とすと、別の式になる） */
+  private insideDots(): number {
+    if (this.peek() !== '{') return 0
+    return ['\\dot', '\\ddot', '\\dddot'].indexOf(this.toks[this.i + 1] ?? '') + 1
+  }
+
   /**
    * 番号の付いた・ギリシャ文字の時間の導関数 \dot x_i・\dot{x}_i・\dot{x_i}・\ddot\theta_{i+1} の名前（`x_(i)`。印 ' は名前の後ろに付けるので、
    * 添字を先に読む）。`start` は \dot の引数の始まり。英字 1 つだけ・読めない中身なら null（読む所は動かさない）
@@ -3733,12 +3748,13 @@ class Converter {
       case 'mathbf': {
         // \operatorname*{ess\,sup} の * は、下付きの置き場所の指定
         if (name === 'operatorname' && this.peek() === '*') this.i++
+        const dots = this.insideDots()
         // 中身は名前の文字だけを取り出す。数式キーボードから入れると
         // \operatorname{\mathrm{Im}} のように命令が入れ子になることがあるため、命令名と {} を取り除く
         const s = this.rawGroup(true)
         // 太字の 1 文字 \mathbf{F} はベクトルの名前（\vec{F} と同じ名前。F とは別）
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
-          this.out += ` {vec_${s}} `
+          this.out += ` {vec_${s}} ${"'".repeat(dots)}`
           return
         }
         // k 次元の体積 \operatorname{Vol}_2(P) は、\mathcal H^2(P) と同じ
@@ -4708,6 +4724,12 @@ class Converter {
       case 'overrightarrow':
       case 'boldsymbol': {
         // \vec{v} は、v とは別の名前 {vec_v}（ベクトルの名前）。太字 \boldsymbol{v}（と \mathbf{v}）も同じ名前
+        const dots = this.insideDots()
+        const greek = this.greekGroup()
+        if (greek !== null) {
+          this.out += ` {vec_${greek}} `
+          return
+        }
         const v = this.rawGroup(true)
         // 指示関数 \bm{1}_A(x)（\mathbf{1}_A(x) と同じ。文書 21 の RD3）
         if (name === 'boldsymbol' && v === '1' && this.peek() === '_') {
@@ -4720,7 +4742,7 @@ class Converter {
           return
         }
         if (!/^[A-Za-z]\w*$/.test(v)) throw new LatexError(`\\${name}{ } の中には、名前を 1 つ書いてください`)
-        this.out += ` {vec_${v}} `
+        this.out += ` {vec_${v}} ${"'".repeat(dots)}`
         return
       }
       case 'lVert':
@@ -5551,6 +5573,9 @@ function derivedGroup(a: string): string[] | null {
 /** ラプラス変換の括弧（\mathcal{L}[f]・\mathcal{L}\{f\}） */
 const LAPLACE_OPEN = new Set(['[', '\\lbrack', '\\{', '\\lbrace'])
 const LAPLACE_CLOSE = new Set([']', '\\rbrack', '\\}', '\\rbrace'])
+
+/** 太字・矢印でベクトルの名前にするギリシャ文字（\Sigma・\sigma などの、行列・測度によく使う字は今までどおり） */
+const VECTOR_GREEK = /^\\(?:omega|Omega|theta|vartheta|tau|mu|alpha|beta|gamma|xi|eta|rho|varrho|phi|varphi|psi|lambda|nu|zeta|kappa|delta|epsilon|varepsilon)$/
 
 const SPACES = new Set(['\\,', '\\;', '\\:', '\\ ', '\\!', '\\quad', '\\qquad', '\\thinspace', '\\medspace', '\\thickspace', '\\enspace', '\\negthinspace'])
 

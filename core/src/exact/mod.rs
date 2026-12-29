@@ -427,6 +427,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::antiderivatives::report(source) {
         return rep;
     }
+    // ベクトルの微分方程式と、その解の値・主張（vector_ode.rs の印）
+    if let Some(rep) = crate::vector_ode::report(source) {
+        return rep;
+    }
     // ベクトルで書いた微分方程式 d/dt (x,y) = B(x,y)
     if let Some((text, _)) = crate::views::matrix_values::flow(source, params) {
         return evaluate_with(&text, params, work_limit);

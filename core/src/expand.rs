@@ -3075,7 +3075,7 @@ pub fn def_line_label() -> Option<String> {
             // ベクトルの名前 vec_F は「ベクトル F」と出す（矢印を重ねる文字や太字の数学用文字は、スマホの字体によって □ になる）
             // 時間尺度 𝕋 の行（文書 41 の CG4）
             let scale = name == "vec_T" && crate::discrete::scale::is_row_text();
-            let name = if scale { "𝕋".to_string() } else { name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {v}")) };
+            let name = if scale { "𝕋".to_string() } else { name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {}", if v.len() > 1 { screen_name(v) } else { v.to_string() })) };
             // 分割の名前 Delta・Delta1 は Δ・Δ1（文書 28）
             let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
             // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
