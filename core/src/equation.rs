@@ -113,7 +113,8 @@ pub struct SurfaceGpu {
 
 /// 4 次元以上の空間から見るときの、世界の座標から画面への変換（計画 ND の 2.3・2.4）。
 /// 行の回転をした後の点 r を W (r − o) と回し、奥行き a の 1 つだけで透視する: y = v / (1 − a/D)。直線の像は直線のまま。
-/// 視点は o から奥行きの向きに D の所。o を動かすと、視点と投影面が一緒に動く
+/// 視点は o から奥行きの向きに D の所。o を動かすと、視点と投影面が一緒に動く。
+/// 5 次元以上では、1 段目を写した後の値をもう一度透視できる（[`World::second`]。倍率は 1/(1 − u/D₁ − w/D₂) で、やはり 1 次式の分母）
 #[derive(Debug, Clone, Default)]
 pub struct World {
     /// 世界の回転 W（座標の番号の並びの正方行列）
@@ -126,6 +127,23 @@ pub struct World {
     pub range: Vec<(f64, f64)>,
     /// 投影の基準点 o（世界の座標。足りない分は 0）
     pub at: Vec<f64>,
+    /// 2 段目の透視: 奥行きにする座標の番号（回した後）と、視点までの距離。1 段だけなら None
+    pub second: Option<(usize, f64)>,
+}
+
+impl World {
+    /// 透視の段（奥行きの座標と距離）を、掛ける順に。透視なしなら空
+    pub fn stages(&self) -> Vec<(usize, f64)> {
+        let first = Some((self.depth, self.dist)).filter(|s| s.1 > 0.0);
+        first.into_iter().chain(self.second.filter(|s| s.1 > 0.0 && s.0 != self.depth)).collect()
+    }
+}
+
+/// 2 段の透視の、段ごとの「視点の手前」: 0 以上なら手前になる 1 次式 $1 - u/D_1 - \varepsilon$ と、
+/// $1 - w'/D_2 \ge \varepsilon$（$w' = w/(1-u/D_1)$）の分母を払った $(1-\varepsilon)(1 - u/D_1) - w/D_2$
+fn stage_fronts(u: &crate::mesh::ViewRow, w: &crate::mesh::ViewRow, d: (f64, f64), near: f64) -> [crate::mesh::ViewRow; 2] {
+    let mix = |c: f64, a: f64, b: f64| (c + a * u.0 + b * w.0, u.1.iter().zip(&w.1).map(|(x, y)| a * x + b * y).collect());
+    [mix(1.0 - near, -1.0 / d.0, 0.0), mix(1.0 - near, -(1.0 - near) / d.0, -1.0 / d.1)]
 }
 
 thread_local! {
@@ -136,6 +154,15 @@ thread_local! {
 pub fn set_world(w: Option<World>) {
     crate::mesh::take_placed();
     WORLD.with(|c| *c.borrow_mut() = w);
+}
+
+/// 決めた世界の見方に、2 段目の透視を足す（世界の見方が無ければ何もしない）
+pub fn set_second(depth: usize, dist: f64) {
+    WORLD.with(|c| {
+        if let Some(w) = c.borrow_mut().as_mut() {
+            w.second = Some((depth, dist));
+        }
+    });
 }
 
 impl Space {
@@ -256,7 +283,7 @@ impl Space {
         Some((0..self.dims).map(|a| (0..self.dims).map(|j| (0..self.dims).map(|k| w.get(a).and_then(|r| r.get(k)).copied().unwrap_or(f64::from(u8::from(a == k))) * own[k][j]).sum()).collect()).collect())
     }
 
-    /// [`World`] から見る射影: 行の回転 → 世界の回転 → 奥行き 1 つの透視（中心は原点）
+    /// [`World`] から見る射影: 行の回転 → 世界の回転 → 透視（中心は原点）。2 段の透視も、奥行き $u + (D_1/D_2)w$・距離 $D_1$ の 1 つの分母になる
     fn world_view(&self, w: &World) -> crate::mesh::View {
         if self.dims > crate::many_axes::DENSE {
             return crate::many_axes::world_view(self, w);
@@ -278,17 +305,29 @@ impl Space {
         let mut clip: Vec<_> = (0..own.len())
             .filter_map(|k| w.range.get(k).filter(|(a, b)| a.is_finite() || b.is_finite()).map(|&(a, b)| (own[k].clone(), a, b)))
             .collect();
-        let depth = turned(w.depth);
-        if w.dist > 0.0 {
+        let mut near = Vec::new();
+        let eye = match w.stages()[..] {
+            [] => None,
+            [(k, d)] => Some((turned(k), d)),
+            [(j, a), (k, b), ..] => {
+                let (u, v) = (turned(j), turned(k));
+                near.extend(stage_fronts(&u, &v, (a, b), crate::mesh::NEAR));
+                clip.extend(stage_fronts(&u, &v, (a, b), 1.0001 * crate::mesh::NEAR).map(|r| (r, 0.0, f64::INFINITY)));
+                Some(((u.0 + a / b * v.0, u.1.iter().zip(&v.1).map(|(x, y)| x + a / b * y).collect()), a))
+            }
+        };
+        if let Some((depth, dist)) = &eye {
             // 視点の手前（分母が NEAR より小さい所）も、線や面の途中で切る
-            clip.push((depth.clone(), f64::NEG_INFINITY, w.dist * (1.0 - 1.0001 * crate::mesh::NEAR)));
+            clip.push((depth.clone(), f64::NEG_INFINITY, dist * (1.0 - 1.0001 * crate::mesh::NEAR)));
         }
+        let dist = eye.as_ref().map_or(0.0, |e| e.1);
         crate::mesh::View {
             rows: self.axes.map(turned),
             center: [0.0; 3],
-            hidden: if w.dist > 0.0 { vec![(depth, 0.0)] } else { Vec::new() },
-            dist: w.dist,
+            hidden: eye.into_iter().map(|e| (e.0, 0.0)).collect(),
+            dist,
             clip,
+            near,
             own: Some(self.axes.map(|a| own[a].clone())),
             region: crate::clip_region::placed(|k| own[k].clone(), own.len(), self.dims),
         }
@@ -299,7 +338,8 @@ impl Space {
     ///
     /// 画面の点 y と奥行き a に写る世界の点は $r = o + W^{\mathsf T}(y(1 - a/D),\ a,\ \text{残りは断面の値})$ の 1 つだけなので、
     /// F にこれを代入して a を [lo, hi] で動かせば、影（$\exists a$）が透視・回転ごと正確に決まる
-    /// （F が 2 次式なら a についても 2 次のまま）。a は視点の手前（a < D）まで
+    /// （F が 2 次式なら a についても 2 次のまま）。a は視点の手前（a < D）まで。
+    /// 2 段の透視なら $1 - a/D$ が $1 - a/D_1 - c/D_2$ になる（c は 2 段目の奥行き。断面の値か、動かす範囲の中）
     pub fn shaded(&self, range_of: &dyn Fn(usize) -> (f64, f64)) -> Option<Space> {
         let w = WORLD.with(|w| w.borrow().clone())?;
         let n = rot_dims(self.dims);
@@ -309,31 +349,67 @@ impl Space {
             return None;
         }
         let (lo, hi) = range_of(w.depth);
-        let hi = if w.dist > 0.0 { hi.min(w.dist * 0.95) } else { hi };
+        /// 視点の手前の端（距離に対する割合）
+        const KEEP: f64 = 0.95;
+        let mut hi = if w.dist > 0.0 { hi.min(w.dist * KEEP) } else { hi };
+        let at = |k: usize| w.at.get(k).copied().unwrap_or(0.0);
+        let moves = |j: usize| j < self.dims && !self.axes.contains(&j) && j != w.depth && range_of(j).0 < range_of(j).1;
+        let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+        let deep = || Expr::Var(coord_name(w.depth));
+        // 画面に出していない座標（1 段目の奥行きのほか）の値
+        let rest = |j: usize| if moves(j) { Expr::Var(coord_name(j)) } else { Expr::Num(self.slice.get(j).copied().unwrap_or(0.0) - at(j)) };
+        // 1 − a/D
+        let mut shrink = (w.dist > 0.0).then(|| bin(BinOp::Sub, Expr::Num(1.0), bin(BinOp::Div, deep(), Expr::Num(w.dist))));
+        // 2 段目の奥行きの座標・その値・動かす範囲の上の端
+        let mut second: Option<(usize, Expr, f64)> = None;
+        if let Some((k, d)) = w.second.filter(|s| s.1 > 0.0 && s.0 != w.depth && !self.axes.contains(&s.0)) {
+            let fixed = self.slice.get(k).copied().unwrap_or(0.0) - at(k);
+            let (low, high) = if moves(k) { range_of(k) } else { (fixed, fixed) };
+            // 段ごとと全体の分母が正の所: c ≤ D₂(0.95 − a/D₁) と c ≤ 0.95 D₂(1 − a/D₁)。a が大きいほど狭い
+            let cap = |a: f64| {
+                let t = if w.dist > 0.0 { a / w.dist } else { 0.0 };
+                d * (KEEP - t).min(KEEP * (1.0 - t))
+            };
+            if low > cap(lo) {
+                return None;
+            }
+            if w.dist > 0.0 && low.is_finite() {
+                hi = hi.min(w.dist * (KEEP - low / d)).min(w.dist * (1.0 - low / (KEEP * d)));
+            }
+            let mut value = rest(k);
+            if moves(k) && w.dist > 0.0 && high > cap(hi) {
+                // 視点の後ろに回る組は、手前の端の値に寄せる（手前の組の値は変わらない）
+                for slope in [1.0, KEEP] {
+                    let t = bin(BinOp::Div, deep(), Expr::Num(w.dist / slope));
+                    value = Expr::Call(crate::functions::Func::Min, vec![value, bin(BinOp::Mul, Expr::Num(d), bin(BinOp::Sub, Expr::Num(KEEP), t))]);
+                }
+            }
+            shrink = Some(bin(BinOp::Sub, shrink.unwrap_or(Expr::Num(1.0)), bin(BinOp::Div, value.clone(), Expr::Num(d))));
+            second = Some((k, value, high.min(cap(lo))));
+        }
         if !(lo < hi) {
             return None;
         }
-        let at = |k: usize| w.at.get(k).copied().unwrap_or(0.0);
-        let deep = Expr::Var(coord_name(w.depth));
-        // 1 − a/D
-        let shrink = Expr::Bin(BinOp::Sub, Box::new(Expr::Num(1.0)), Box::new(Expr::Bin(BinOp::Div, Box::new(deep.clone()), Box::new(Expr::Num(w.dist)))));
-        let moves = |j: usize| j < self.dims && !self.axes.contains(&j) && j != w.depth && range_of(j).0 < range_of(j).1;
         let turned: Vec<Expr> = (0..n)
             .map(|j| {
                 let v = Expr::Var(coord_name(j));
                 match (j == w.depth, self.axes.contains(&j)) {
                     (true, _) => v,
-                    (_, true) if w.dist > 0.0 => Expr::Bin(BinOp::Mul, Box::new(v), Box::new(shrink.clone())),
-                    (_, true) => v,
-                    _ if moves(j) => v,
-                    _ => Expr::Num(self.slice.get(j).copied().unwrap_or(0.0) - at(j)),
+                    (_, true) => match &shrink {
+                        Some(s) => bin(BinOp::Mul, v, s.clone()),
+                        None => v,
+                    },
+                    _ => second.as_ref().filter(|s| s.0 == j).map_or_else(|| rest(j), |s| s.1.clone()),
                 }
             })
             .collect();
         let back = (0..n).map(|k| linear(at(k), (0..n).map(|j| (turn(j, k), turned[j].clone())).collect())).collect();
         let mut out = Space { shade: Some(std::rc::Rc::new(back)), ..self.clone() };
         out.ranges.iter_mut().for_each(|r| *r = None);
-        (0..self.dims).filter(|&j| moves(j)).for_each(|j| out.ranges[j] = Some(range_of(j)));
+        (0..self.dims).filter(|&j| moves(j)).for_each(|j| {
+            let (a, b) = range_of(j);
+            out.ranges[j] = Some((a, second.as_ref().filter(|s| s.0 == j).map_or(b, |s| s.2)));
+        });
         out.ranges[w.depth] = Some((lo, hi));
         Some(out)
     }

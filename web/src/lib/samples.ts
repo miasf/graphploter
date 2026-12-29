@@ -1,6 +1,7 @@
 // サンプル（タップすると式が一覧に追加される例）
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
+import type { NdView } from './ndView.ts'
 import type { CompareView } from './compareView.ts'
 // 文書 23 の新しい欄（1 欄 1 ファイル。D6）
 import { COMPLEX_SOURCES } from './samples/complexSources.ts'
@@ -84,6 +85,8 @@ export interface Sample {
   flat?: boolean
   /** 4D 以上の空間から見て、2 つの見方を並べて開く例（ndView.ts・compareView.ts）。n は見る次元 */
   beside?: { n: number; compare: CompareView }
+  /** 4D 以上の空間から見て開く例（ndView.ts）。n は見る次元、turn は世界の回転、second は 2 段目の透視の奥行き */
+  nd?: Pick<NdView, 'n' | 'turn' | 'depth' | 'second' | 'strength' | 'strength2'>
   /**
    * 座標系で描く例（計画 9 章）。追加する式を、この座標系（用意した座標系。同じものがあれば使い回す）で描く。
    * morph は移行のスライダーの値、play なら移行を再生する、flat なら 2D 表示にする

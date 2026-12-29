@@ -39,14 +39,14 @@
   const nameOf = (k: number) => prettyName(coordName(k))
   const planes = $derived(sixPlanes(four))
   /** 世界を回すだけでは変わらない所（枠の大きさなどを求め直さないため、文字で比べる） */
-  const key = $derived(JSON.stringify([lens.axes, lens.depth, lens.distance / half, lens.world.length]))
+  const key = $derived(JSON.stringify([lens.axes, lens.depth, lens.distance / half, lens.world.length, lens.second && { ...lens.second, distance: lens.second.distance / half }]))
   const own = $derived.by((): NdLens => {
-    const [axes, depth, distance, size] = JSON.parse(key)
-    return { world: Array.from({ length: size }, () => []), axes, depth, distance }
+    const [axes, depth, distance, size, second] = JSON.parse(key)
+    return { world: Array.from({ length: size }, () => []), axes, depth, distance, ...(second ? { second } : {}) }
   })
   const frame = $derived(frameHalf(own, 1, four))
   /** 画面にも奥行きにも使っていない軸（5 次元以上） */
-  const dropped = $derived(four.filter((k) => !own.axes.includes(k) && k !== own.depth))
+  const dropped = $derived(four.filter((k) => !own.axes.includes(k) && k !== own.depth && k !== own.second?.depth))
 
   // ---- 角・選び・視点（6 枚で共通） ----
   let angle = $state(0)
@@ -186,7 +186,7 @@
 <div class="nd-six" class:narrow style:width="{cardW}px" style:height="{cardH}px" role="group" aria-label="超立方体を 6 つの向きで比べる">
   <div class="head">
     <b>超立方体の 6 つの向き</b>
-    <span>{own.distance > 0 ? `透視 D = ${num(own.distance)}` : '透視なし'}</span>
+    <span>{own.distance > 0 ? `透視 D = ${num(own.distance)}${own.second ? `・2 段目 ${num(own.second.distance)}` : ''}` : own.second ? `透視 2 段目 ${num(own.second.distance)}` : '透視なし'}</span>
     <button class="close" aria-label="閉じる" title="閉じる" onclick={onClose}>×</button>
   </div>
   <div class="body">

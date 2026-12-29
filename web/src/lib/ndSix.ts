@@ -30,7 +30,7 @@ export const turnOf = (p: Plane, degrees: number): Record<string, number> => (de
 export function sixLens(l: NdLens, half: number, p: Plane, degrees: number): NdLens {
   const n = l.world.length
   const world = rotationMatrix(pairs(n).map(([i, j]) => (i === p[0] && j === p[1] ? (degrees * Math.PI) / 180 : 0)), n)
-  return { ...l, world, distance: l.distance / half }
+  return { ...l, world, distance: l.distance / half, ...(l.second ? { second: { ...l.second, distance: l.second.distance / half } } : {}) }
 }
 
 /** 頂点 c（b 番目の軸が + なら 2ᵇ の位が 1）の、元の座標。選ばなかった軸は 0 */

@@ -22,6 +22,7 @@ import init, {
   ode_init,
   geodesic_spec,
   view_settings,
+  nd_second,
   nd_world,
   nd_placed,
   clip_region_coords,
@@ -882,7 +883,10 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     // 世界の見方（どの依頼でも決め直す。前の依頼の値を残さない）
     const nd = req.space.nd
     if (nd?.rows) nd_world_rows(nd.turn.length / nd.rows.length, new Uint32Array(nd.rows), nd.turn, nd.depth, nd.distance, nd.lo, nd.hi)
-    else if (nd) nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi, nd.at)
+    else if (nd) {
+      nd_world(nd.turn, nd.depth, nd.distance, nd.lo, nd.hi, nd.at)
+      if (nd.second) nd_second(nd.second.depth, nd.second.distance)
+    }
     else nd_world(new Float64Array(0), 0, 0, new Float64Array(0), new Float64Array(0), new Float64Array(0))
     const regionUse = useRegion(req, coord.slice)
     const region = regionUse && 'cutter' in regionUse ? regionUse : null

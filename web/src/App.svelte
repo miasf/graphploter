@@ -227,8 +227,9 @@
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
   import { placeCap } from './lib/regionCap'
   import type { CapData } from './lib/types'
-  import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, type NdOrigins, type Told } from './lib/ndFiber'
+  import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, worldOf, type NdOrigins, type Told } from './lib/ndFiber'
   import OriginList from './lib/OriginList.svelte'
+  import { secondLens, stageLines, stagesOf } from './lib/ndStages'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -317,6 +318,8 @@
   let compare = $state.raw<CompareView | undefined>()
   /** 前に 4D 以上で見ていたときの選び（座標を保つか・透視か） */
   let lastNd: NdView | undefined
+  /** 例が決めた見方（now）と、その前の見方。手で変えていなければ、次の例を開くときに前へ戻す */
+  let sampleNd: { now: NdView; before: NdView | undefined; last: NdView | undefined } | undefined
   /** 世界の向きを巡る欄（NdTour.svelte）を開いている・動いている */
   let ndTourOpen = $state(false)
   let ndTouring = false
@@ -12155,6 +12158,23 @@
         measuring = false
         compare = sample.beside.compare
       }
+      const kept = sampleNd && sampleNd.now === ndView ? sampleNd : undefined
+      if (sample.nd) {
+        const { before, last } = kept ?? { before: ndView, last: lastNd }
+        setViewDims(sample.nd.n)
+        measuring = false
+        ndView = parseView({ v: 1, look: 'lens', ...sample.nd })
+        ndPlane = null
+        redrawWorld()
+        sampleNd = { now: ndView!, before, last }
+      } else {
+        if (kept && !sample.beside) {
+          if (!flat) setViewDims(kept.before?.n ?? 3)
+          ndView = kept.before
+          lastNd = kept.last
+        }
+        sampleNd = undefined
+      }
     }
     if (view || sample.slice) finishSampleSlice(sample.slice, keep === 'no')
     // 射影と断面の札を開いて見る例（options.shadow）
@@ -12434,7 +12454,8 @@
     if (isMany(v)) return wideLens(space, v, distance)
     const size = rotDims(Math.max(space.dims, v.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, v.n, v.depth)
-    return { world: worldMatrix(space, v, size), axes: space.axes, depth: seen[3], distance, at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (v.eye?.[k] ?? 0) : 0)) }
+    const second = secondLens(space, v, look, ndHalf)
+    return { world: worldMatrix(space, v, size), axes: space.axes, depth: seen[3], distance, ...(second ? { second } : {}), at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (v.eye?.[k] ?? 0) : 0)) }
   }
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
@@ -12452,7 +12473,7 @@
   function worldFor(lens: NdLens, v: NdView): PlotRequest['space']['nd'] {
     if (isMany(v)) return wideWorld(lens, v.range === 'screen' ? null : ndRanges)
     const end = (side: 0 | 1, none: number) => (v.range === 'screen' ? new Float64Array(0) : Float64Array.from(lens.world, (_, k) => ndRanges[k]?.[side] ?? none))
-    return { turn: Float64Array.from(lens.world.flat()), depth: lens.depth, distance: lens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(lens.at ?? []) }
+    return { turn: Float64Array.from(lens.world.flat()), depth: lens.depth, distance: lens.distance, lo: end(0, -Infinity), hi: end(1, Infinity), at: Float64Array.from(lens.at ?? []), ...(lens.second ? { second: lens.second } : {}) }
   }
   const ndShown = $derived(ndLens && ndView ? frameFor(ndLens, ndView) : null)
   $effect(() => viewer?.setNdFrame(ndShown))
@@ -12915,13 +12936,15 @@
     return true
   }
   /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、射影と断面の札の状態 */
-  let ndOrigin = $state.raw<{ item: PlotItem; o: NdOrigins; told: Told | null } | null>(null)
+  let ndOrigin = $state.raw<{ item: PlotItem; o: NdOrigins; told: Told | null; lens: NdLens; seen: number[] } | null>(null)
   let ndBefore = $state.raw<{ slices: { k: number; v: number }[]; shadow?: { state: ShadowState | undefined; open: number | null } } | null>(null)
   function dropOrigins() {
     ndOrigin = null
     ndBefore = null
     viewer?.setPickExtra(null)
   }
+  /** 札の、段ごとの像と倍率（押した窓の見方で） */
+  const originStages = (p: readonly number[]) => (ndOrigin ? stageLines(p, stagesOf(ndOrigin.lens, worldOf(ndOrigin.o, p), ndOrigin.seen), ndName) : [])
   const placeOrigins = (el: HTMLElement) => viewer?.setPickExtra(el)
   function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void, fromRight = false) {
     dropOrigins()
@@ -12952,7 +12975,9 @@
       show()
       put?.()
     }
-    ndOrigin = { item, o, told: tellOrigins(o, space.axes) }
+    const at = fromRight && right?.lens ? { lens: right.lens, view: right.view! } : { lens: ndLens!, view: ndView! }
+    const seen = observedAxes(space, at.view.n, at.view.depth)
+    ndOrigin = { item, o, told: tellOrigins(o, space.axes), lens: at.lens, seen }
     if (ndOrigin.told) return mark(ndOrigin.told)
     if (!fromRight) show()
     // 値を聞いて探す: 画面を止めず、少しずつ続ける
@@ -12963,7 +12988,7 @@
       let r = run.next()
       while (!r.done && performance.now() < end) r = run.next()
       if (r.done) {
-        ndOrigin = { item, o, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
+        ndOrigin = { item, o, lens: at.lens, seen, told: r.value ?? { head: '重なっている元の点は、この図形では調べられません', items: [], note: '' } }
         mark(ndOrigin.told)
       }
       else setTimeout(work)
@@ -13026,6 +13051,7 @@
     if (!next.turn || Object.keys(next.turn).length === 0) delete next.turn
     if (!next.eye || Object.keys(next.eye).length === 0) delete next.eye
     if (!next.range) delete next.range
+    if (next.second === undefined) delete next.second
     ndView = next
     redrawWorld()
   }
@@ -13060,7 +13086,7 @@
   /** 複素数の行の札を、本体と同じ向きで描くための、本体の見方（4 次元以上で見ていなければ無し） */
   function complexBodyOf(item: PlotItem) {
     if (!ndLens || !ndView) return undefined
-    return bodyView(space, ndView, { size: ndLens.world.length, distance: ndLens.distance, ranges: ndRanges, row: rotationIn(groupIdOf(item)), fixed: ndView.range === 'screen' })
+    return bodyView(space, ndView, { size: ndLens.world.length, distance: ndLens.distance, second: ndLens.second, ranges: ndRanges, row: rotationIn(groupIdOf(item)), fixed: ndView.range === 'screen' })
   }
   // ---- 2D 表示 ----
 
@@ -16493,11 +16519,11 @@
     {flat ? '2D' : `${ndView?.n ?? 3}D`}
   </button>
   {#if ndOrigin}
-    <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} place={placeOrigins} />
+    <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} stages={originStages} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth })} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth, ...(ndView?.second === depth ? { second: observedAxes(space, ndView.n, ndView.depth)[3] } : {}) })} onSecond={(second) => { if (second !== undefined) setMeasuring(false); changeNdView({ second, ...(second !== undefined ? { look: 'lens' as const } : {}) }) }} onStrength={(stage, v) => { setMeasuring(false); changeNdView(stage === 1 ? { strength: v } : { strength2: v }) }} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
-    <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
+    <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} second={ndLens?.second} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}
 </div>
 

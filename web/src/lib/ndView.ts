@@ -30,6 +30,9 @@ export interface NdView {
   range?: 'screen'
   /** 奥行きにする座標（10 次元まで。無ければ、画面に出していない座標の 1 つ目。11 次元からは many.depth） */
   depth?: number
+  /** 2 段目の透視の奥行きにする座標（5〜10 次元。無ければ 1 段だけ）と、その強さ（%。無ければ標準） */
+  second?: number
+  strength2?: number
   /** 11 次元からの項目（manyAxes.ts） */
   many?: ManyAxes
   /** 名前を付けた世界の向きと、巡りの続き（ndTour.ts） */
@@ -47,7 +50,8 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
   const many = fitMany(before?.many, dims)
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(before?.depth !== undefined && before.depth < dims ? { depth: before.depth } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
+  const second = { ...(before?.second !== undefined && dims > 4 && before.second < dims ? { second: before.second } : {}), ...(before?.strength2 !== undefined ? { strength2: before.strength2 } : {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(before?.depth !== undefined && before.depth < dims ? { depth: before.depth } : {}), ...second, ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本・奥行き（depth。無い・画面の座標なら番号の若い座標）・番号の若い順に残りの座標 */
@@ -57,6 +61,12 @@ export function observedAxes(space: Pick<Space, 'axes'>, n: number, depth?: numb
   const at = depth === undefined ? -1 : out.indexOf(depth)
   if (at > 3) out.splice(3, 0, ...out.splice(at, 1))
   return out
+}
+
+/** 2 段目の透視の奥行きにする座標。選んでいない・画面か 1 段目に使っている・4 次元か 11 次元以上なら undefined（1 段だけ） */
+export function secondDepth(space: Pick<Space, 'axes'>, view: NdView): number | undefined {
+  if (view.second === undefined || isMany(view)) return undefined
+  return observedAxes(space, view.n, view.depth).indexOf(view.second) > 3 ? view.second : undefined
 }
 
 /** 見ている空間の中の、回せる座標平面（4D は 6 組、5D は 10 組、n 次元は n(n−1)/2 組） */
@@ -101,5 +111,5 @@ export function parseView(raw: unknown): NdView | undefined {
   }
   const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
   const many = 'many' in raw ? parseMany(raw.many, n) : undefined
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...('depth' in raw && typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 0 && raw.depth < n ? { depth: raw.depth } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...('depth' in raw && typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 0 && raw.depth < n ? { depth: raw.depth } : {}), ...('second' in raw && typeof raw.second === 'number' && Number.isInteger(raw.second) && raw.second >= 0 && raw.second < n && n > 4 ? { second: raw.second } : {}), ...('strength2' in raw && typeof raw.strength2 === 'number' && raw.strength2 >= 0 && raw.strength2 <= 100 ? { strength2: raw.strength2 } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
 }

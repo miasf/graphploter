@@ -2,6 +2,8 @@
   // 4 次元以上の空間から見た図の、押した点に重なっている元の点の一覧（中身は ndFiber.ts）。押した点の札の中に入る。
   // 点を押すと、その点を通る断面へ移る。同じ画面の点に写る点どうしなので、札と印の場所は動かない
   import type { Told } from './ndFiber'
+  import NdStages from './NdStages.svelte'
+  import type { StageLine } from './ndStages'
 
   interface Props {
     /** null は計算中 */
@@ -14,10 +16,15 @@
     moved: boolean
     onGo: (k: number) => void
     onBack: () => void
+    /** 元の点 p が画面に写るまでの、段ごとの像と倍率（ndStages.ts） */
+    stages: (p: readonly number[]) => StageLine[]
     /** 札に入れる */
     place: (el: HTMLElement) => void
   }
-  let { told, now, movable, moved, onGo, onBack, place }: Props = $props()
+  let { told, now, movable, moved, onGo, onBack, stages, place }: Props = $props()
+  /** 段ごとの像を見せている点（一覧が替われば、1 つ目） */
+  let chosen = $state.raw<{ told: Told | null; k: number }>({ told: null, k: 0 })
+  const shown = $derived(chosen.told === told ? chosen.k : Math.max(0, now))
 </script>
 
 <div class="origins" role="group" aria-label="重なっている元の点" {@attach place}>
@@ -43,6 +50,7 @@
     {#if movable && told.items.length > 0}
       <button class="back" disabled={!moved} onclick={onBack}>元の断面へ戻る</button>
     {/if}
+    {#if told.items[shown]}<NdStages lines={stages(told.items[shown].p)} labels={told.items.map((i) => i.label)} now={shown} onChoose={(k) => (chosen = { told, k })} />{/if}
   {/if}
 </div>
 

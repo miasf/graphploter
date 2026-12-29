@@ -35,6 +35,7 @@ import { SAMPLES as NEIGHBORHOOD } from './neighborhood.ts'
 import { SAMPLES as DISC } from './disc.ts'
 import { SAMPLES as SINGULAR } from './singular.ts'
 import { SAMPLES as GERM } from './germ.ts'
+import { SAMPLES as ND_STAGES } from './ndStages.ts'
 import { SAMPLES as APPROACH } from './approach.ts'
 import { SAMPLES as EXPANSION } from './expansion.ts'
 import { SAMPLES as SET_FAMILY } from './setFamily.ts'
@@ -204,6 +205,8 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   TENSOR_PICTURE,
   // 特異点のほどき・絡み目
   SINGULAR, GERM, SIGHT,
+  // 5 次元から 2 段で透視する
+  ND_STAGES,
   // 足した番号を開いて見る
   OPENED,
   // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み

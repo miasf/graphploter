@@ -28,7 +28,8 @@ export function screenText(text: string, l: NdLens): string {
   return text.replace(/(?<![A-Za-z_])[xyzw](?:_?\d+)?(?![A-Za-z0-9_(])/g, (name) => {
     const k = names.get(name)
     if (k === undefined) return name
-    return l.distance > 0 && l.axes.includes(k) ? `(${line(k)}/(1-${line(l.depth)}/${num(l.distance)}))` : line(k)
+    const stages = [...(l.distance > 0 ? [l] : []), ...(l.second ? [l.second] : [])]
+    return stages.length > 0 && l.axes.includes(k) ? `(${line(k)}/(1${stages.map((s) => `-${line(s.depth)}/${num(s.distance)}`).join('')}))` : line(k)
   })
 }
 

@@ -11,9 +11,11 @@ type Plane = [number, number, number, number]
 export type Box3 = readonly [readonly [number, number], readonly [number, number], readonly [number, number]]
 
 export interface Placement {
-  /** y = (A p + b) / (1 − (c·p + d)) の 3 行と、奥行きの行 */
+  /** y = (A p + b) / (1 − (c·p + d)) の 3 行と、奥行きの行（2 段の透視なら、段ごとの奥行き ÷ 距離の和） */
   rows: Plane[]
   depth: Plane
+  /** 2 段の透視の、段ごとの視点の手前（0 以上なら描く）。1 段なら無し */
+  stages?: Plane[]
   /** 何も動かさない（世界を回していなくて、断面の奥行きが 0） */
   same: boolean
 }
@@ -25,18 +27,25 @@ export function placement(l: NdLens, slice: readonly number[]): Placement {
     return [...l.axes.map((a) => scale * (r[a] ?? 0)), scale * rest] as Plane
   }
   const rows = l.axes.map((a) => row(a))
-  const depth: Plane = l.distance > 0 ? row(l.depth, 1 / l.distance) : [0, 0, 0, 0]
+  const first: Plane = l.distance > 0 ? row(l.depth, 1 / l.distance) : [0, 0, 0, 0]
+  const then = l.second && row(l.second.depth, 1 / l.second.distance)
+  const depth: Plane = then ? (first.map((v, k) => v + then[k]) as Plane) : first
+  // 1 − u/D₁ ≥ NEAR と、(1 − NEAR)(1 − u/D₁) ≥ w/D₂
+  const stages = then && [first.map((v, k) => (k === 3 ? 1 - NEAR : 0) - v) as Plane, first.map((v, k) => (1 - NEAR) * ((k === 3 ? 1 : 0) - v) - then[k]) as Plane]
   const near = (v: number, w: number) => Math.abs(v - w) < 1e-12
   const same = depth.every((v) => near(v, 0)) && rows.every((r, i) => r.every((v, j) => near(v, i === j ? 1 : 0)))
-  return { rows, depth, same }
+  return { rows, depth, same, ...(stages ? { stages } : {}) }
 }
 
 const on = (r: Plane, x: number, y: number, z: number) => r[0] * x + r[1] * y + r[2] * z + r[3]
 
+/** 2 段の透視の、どちらかの段で視点の後ろ（切った所の丸めの分は許す） */
+const behindStage = (m: Placement, x: number, y: number, z: number) => !!m.stages && m.stages.some((r) => on(r, x, y, z) < -0.001 * NEAR)
+
 /** 点の像（視点の手前は NaN） */
 export function placePoint(m: Placement, x: number, y: number, z: number): [number, number, number] {
   const w = 1 - on(m.depth, x, y, z)
-  if (!(w >= NEAR * 0.999)) return [NaN, NaN, NaN]
+  if (!(w >= NEAR * 0.999) || behindStage(m, x, y, z)) return [NaN, NaN, NaN]
   return [on(m.rows[0], x, y, z) / w, on(m.rows[1], x, y, z) / w, on(m.rows[2], x, y, z) / w]
 }
 
@@ -50,6 +59,7 @@ function planesOf(m: Placement, box: Box3 | null): Plane[] {
     out.push([n[0], n[1], n[2], e - lo], [-n[0], -n[1], -n[2], hi + e])
   }
   if (m.depth.some((v) => v !== 0)) out.push([-m.depth[0], -m.depth[1], -m.depth[2], 1 - NEAR - m.depth[3]])
+  if (m.stages) out.push(...m.stages)
   return out
 }
 
@@ -184,7 +194,7 @@ function nearCut(m: Placement, c: Cut): Cut {
 /** 値の格子は作り直さず、格子の座標から画面への射影変換を付ける（光線は格子の座標で進める。volumeMaterial.ts の uPlace） */
 function placedVolume(m: Placement, v: NonNullable<MeshData['volume']>): NonNullable<MeshData['volume']> {
   const [a, b, c, d] = [...m.rows, m.depth]
-  const near = d.some((x) => x !== 0) ? [-d[0], -d[1], -d[2], 1 - NEAR - d[3]] : undefined
+  const near = m.stages || d.some((x) => x !== 0) ? [-d[0], -d[1], -d[2], 1 - NEAR - d[3], ...(m.stages ?? []).flat()] : undefined
   return { ...v, place: [...a, ...b, ...c, -d[0], -d[1], -d[2], 1 - d[3]], near }
 }
 
@@ -210,7 +220,7 @@ export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): Me
     const c = line(mesh.positions, mesh.complexValues.length > 0 ? mesh.complexValues : undefined)
     return { ...mesh, ...kept, origin: undefined, positions: c.points!, complexValues: c.values ?? mesh.complexValues }
   }
-  const cut = m.depth.some((v) => v !== 0) ? nearCut(m, boxed(box, mesh)) : boxed(box, mesh)
+  const cut = m.stages || m.depth.some((v) => v !== 0) ? nearCut(m, boxed(box, mesh)) : boxed(box, mesh)
   const flags = { ...mesh, ...kept, origin: undefined, transform: null, gridSide: undefined, lodIndices: new Uint32Array(0), lod: null }
   const [normals, gridCoords, complexValues] = cut.more
   if (m.same) return { ...flags, positions: cut.pos, normals, gridCoords, complexValues, indices: cut.indices }
@@ -224,7 +234,7 @@ export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): Me
   for (let k = 0; k < at.length; k += 3) {
     const x = at[k], y = at[k + 1], z = at[k + 2]
     const w = 1 - (d0 * x + d1 * y + d2 * z + d3)
-    if (!(w >= NEAR * 0.999)) {
+    if (!(w >= NEAR * 0.999) || (m.stages && behindStage(m, x, y, z))) {
       positions[k] = positions[k + 1] = positions[k + 2] = NaN
       if (some) turned[k + 2] = 1
       continue

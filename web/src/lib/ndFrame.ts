@@ -1,6 +1,7 @@
 // 4 次元以上の空間から見るときの、軸・目盛り・格子・外枠（計画 ND の 2.3・2.4）。グラフの点と同じ変換で写す。
 //   元の点 q（世界の座標）→ 基準点 o からの差に世界の回転 W → 画面の 3 座標 v と奥行き a → y = v / (1 − a/D)
-// 直線は、奥行きが 1 つだけの透視でも直線に写るので、視点の手前で切ってから両端だけを写す。
+//   5 次元以上では 2 段目（second）も選べる: 1 段目を写した後の w' = w/(1 − u/D₁) をもう一度透視するので、倍率は 1/(1 − u/D₁ − w/D₂)
+// 直線は、分母が 1 次式の透視でも直線に写るので、視点の手前で切ってから両端だけを写す。
 // 軸の数だけ線がある。奥行きの向きにちょうど重なった軸は 1 点に縮むので、架空の線を足さずに collapsed で知らせる
 
 import { axisTicks, axisTickText } from './axisTicks.ts'
@@ -14,6 +15,8 @@ export interface NdLens {
   depth: number
   /** 視点までの距離。0 なら透視なし（隠れた座標を落とすだけ） */
   distance: number
+  /** 2 段目の透視: 奥行きにする座標の番号（回した後）と、視点までの距離（1 段目を写した後の値で測る）。無ければ 1 段だけ */
+  second?: { depth: number; distance: number }
   /** 投影の基準点 o（世界の座標。視点は o から奥行きの向きに distance の所。無ければ原点） */
   at?: readonly number[]
 }
@@ -27,17 +30,41 @@ export const NEAR = 0.05
 export const lensDistance = (strength: number, half: number) => (strength > 0 && half > 0 ? half / (0.8 * (strength / 100)) : 0)
 
 export const row = (l: NdLens, k: number, q: readonly number[]) => q.reduce((s, v, j) => { const d = v - (l.at?.[j] ?? 0); return s + (d === 0 ? 0 : (l.world[k]?.[j] ?? 0) * d) }, 0)
-/** 倍率の分母 1 − a/D（視点の所で 0、後ろで負） */
-export const weight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
+/** 1 段目の倍率の分母 1 − a/D（視点の所で 0、後ろで負） */
+export const firstWeight = (l: NdLens, q: readonly number[]) => (l.distance > 0 ? 1 - row(l, l.depth, q) / l.distance : 1)
+/** 全体の倍率の分母（2 段なら 1 − u/D₁ − w/D₂） */
+export const weight = (l: NdLens, q: readonly number[]) => (l.second ? firstWeight(l, q) - row(l, l.second.depth, q) / l.second.distance : firstWeight(l, q))
+/** 2 段の透視の、段ごとの「視点の手前」（計算エンジンの stage_fronts と同じ 1 次式。どれも 0 以上なら描く）。1 段なら空 */
+const stageFronts = (l: NdLens, q: readonly number[]): number[] => {
+  if (!l.second) return []
+  const f = firstWeight(l, q)
+  return [f - NEAR, weight(l, q) - NEAR * f]
+}
 
 /** 点の像。視点の後ろ・手前すぎる点は null */
 export function projectNd(l: NdLens, q: readonly number[]): [number, number, number] | null {
   const m = weight(l, q)
-  return m >= NEAR ? [row(l, l.axes[0], q) / m, row(l, l.axes[1], q) / m, row(l, l.axes[2], q) / m] : null
+  return m >= NEAR && stageFronts(l, q).every((v) => v >= 0) ? [row(l, l.axes[0], q) / m, row(l, l.axes[1], q) / m, row(l, l.axes[2], q) / m] : null
 }
 
 /** 線分の像。視点の手前（分母が NEAR より小さい所）を切ってから写す。全部が手前なら null */
 export function projectSegment(l: NdLens, p: readonly number[], q: readonly number[]): [number, number, number, number, number, number] | null {
+  if (l.second) {
+    // 段ごとの境目でも切る（どれも 1 次式なので、線分の上の区間が残る）
+    let [from, to] = [0, 1]
+    const [s, t] = [stageFronts(l, p), stageFronts(l, q)]
+    s.forEach((u, k) => {
+      const v = t[k]
+      if (u < 0 && v < 0) to = -1
+      else if (u < 0) from = Math.max(from, u / (u - v))
+      else if (v < 0) to = Math.min(to, u / (u - v))
+    })
+    if (!(from < to)) return null
+    const [p0, q0] = [p, q]
+    const cut = (r: number) => p0.map((v, k) => v + r * (q0[k] - v))
+    if (from > 0) p = cut(from)
+    if (to < 1) q = cut(to)
+  }
   let [a, b] = [p, q]
   const [ma, mb] = [weight(l, p), weight(l, q)]
   if (ma < NEAR && mb < NEAR) return null
@@ -135,7 +162,7 @@ export function ndFrame(l: NdLens, v: { observed: readonly number[]; ranges: Rec
     const line = projectSegment(l, point({ ...home, [k]: lo }), point({ ...home, [k]: hi }))
     const long = line ? Math.hypot(line[3] - line[0], line[4] - line[1], line[5] - line[2]) : 0
     const collapsed = !!line && long < 1e-6 * (hi - lo)
-    const depth = collapsed && (l.world[l.depth]?.[k] ?? 0) ** 2 > 0.5
+    const depth = collapsed && (l.world[l.depth]?.[k] ?? 0) ** 2 + (l.second ? (l.world[l.second.depth]?.[k] ?? 0) ** 2 : 0) > 0.5
     const { step, labels } = axisTicks(lo, hi)
     // 形の範囲: 軸は中を通る所だけ。目盛りは、その上にあるものだけ。名前は、範囲を出る所のすぐ外
     const kept = clip && line && !collapsed ? images([...point({ ...home, [k]: lo }), ...point({ ...home, [k]: hi })]) : null
@@ -203,9 +230,13 @@ export function determinant(m: readonly (readonly number[])[]): number {
   return d
 }
 
-/** 軸 k が、どれだけ見えているか: 画面の中・奥行き・残り（正射影の、向きの内訳。3 つの和は 1） */
-export function axisShare(l: NdLens, k: number): { shown: number; depth: number; rest: number } {
+/** 軸 k が、どれだけ見えているか: 画面の中・奥行き・2 段目の奥行き・残り（正射影の、向きの内訳。割合の和は 1） */
+export function axisShare(l: NdLens, k: number): { shown: number; depth: number; second?: number; rest: number } {
   const shown = l.axes.reduce((s, a) => s + (l.world[a]?.[k] ?? 0) ** 2, 0)
   const depth = l.world[l.depth]?.[k] ?? 0
+  if (l.second) {
+    const second = l.world[l.second.depth]?.[k] ?? 0
+    return { shown, depth, second, rest: Math.max(0, 1 - shown - depth ** 2 - second ** 2) }
+  }
   return { shown, depth, rest: Math.max(0, 1 - shown - depth ** 2) }
 }

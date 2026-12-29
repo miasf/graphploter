@@ -27,14 +27,14 @@ export interface BodyPose {
 }
 
 /** 本体の見方から。row は、その行の回転（度。座標の組の順）と中心 */
-export function bodyView(space: Pick<Space, 'axes'>, view: NdView, v: { size: number; distance: number; ranges: Record<number, Range>; row: { rotation: readonly number[]; center: readonly number[] }; fixed?: boolean }): BodyPose {
+export function bodyView(space: Pick<Space, 'axes'>, view: NdView, v: { size: number; distance: number; second?: NdLens['second']; ranges: Record<number, Range>; row: { rotation: readonly number[]; center: readonly number[] }; fixed?: boolean }): BodyPose {
   const seen = observedAxes(space, view.n, view.depth)
   const n = Math.max(v.size, v.row.center.length)
   // 見ている座標の外の組の角は、本体と同じく使わない（ndView.ts の observed）
   const count = pairs(v.row.center.length)
   const angles = pairs(n).map(([i, j]) => (seen.includes(i) && seen.includes(j) ? ((v.row.rotation[count.findIndex(([a, b]) => a === i && b === j)] ?? 0) * Math.PI) / 180 : 0))
   return {
-    lens: { world: worldMatrix(space, view, v.size), axes: space.axes, depth: seen[3], distance: v.distance, at: Array.from({ length: v.size }, (_, k) => (seen.includes(k) ? (view.eye?.[k] ?? 0) : 0)) },
+    lens: { world: worldMatrix(space, view, v.size), axes: space.axes, depth: seen[3], distance: v.distance, ...(v.second ? { second: v.second } : {}), at: Array.from({ length: v.size }, (_, k) => (seen.includes(k) ? (view.eye?.[k] ?? 0) : 0)) },
     row: angles.some((a) => a !== 0) ? { matrix: rotationMatrix(angles, n), center: v.row.center } : null,
     ranges: v.ranges,
     ...(v.fixed ? { fixed: true } : {}),
