@@ -378,7 +378,7 @@ fn written_roots_of_unity() {
         let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
         graph_core::views::look(&own[0], &params, &graph_core::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").unwrap().kind
     };
-    assert!(read("omega=e^(-2 pi i/4)").starts_with("成り立つ（真）"));
+    assert!(read("{omega} =e^(-2 pi i/4)").starts_with("成り立つ（真）"));
     // 動かして小数になれば、真とも偽とも言わない
     let loose = read("");
     assert!(!loose.contains("（真）") && !loose.contains("（偽）"), "{loose}");
