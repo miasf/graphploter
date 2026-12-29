@@ -2591,6 +2591,15 @@ for (const [src, want] of [
   [String.raw`\sum_{d\mid12}d`, '@sumset(d;d∣12)d'],
   [String.raw`\sum_{1\le i,j\le3}ij`, '@sumset((i,j);1<=i<=3,1<=j<=3)ij'],
 ]) check(`式の値の条件 ${src}`, latexToText(src).replace(/ /g, ''), want)
+// 多項式の根の全部を動く和・積（右辺が 0 なら、x・α でも）と、定義の中の \substack・多項式を動く ∃
+for (const [src, want] of [
+  [String.raw`\sum_{x^3-x=0}x^2`, '@sumset(x;x^(3)-x=0)x^(2)'],
+  [String.raw`\prod_{\alpha^2-3\alpha+1=0}(2-\alpha)`, '@prodset({alpha};{alpha}^(2)-3{alpha}+1=0)(2-{alpha})'],
+  [String.raw`\prod_{f(\alpha)=0}(2-\alpha)`, '@prodset({alpha};f({alpha})=0)(2-{alpha})'],
+  [String.raw`f(n)=\begin{cases}1&n=1\\-\sum_{\substack{d\mid n\\d<n}}f(d)&n>1\end{cases}`, 'f(n)=@cases(1,n=1;-@sumset(d;d∣n,d<n)f(d),n>1)'],
+  [String.raw`\exists q(x)\in\mathbb Q[x],\ x^3-1=(x-1)q(x)`, '@exists(q∈ℚ@gauss(x))x^(3)-1=(x-1)q'],
+  [String.raw`\exists h\left(t\right)\in\mathbb{Z}\left[t\right],\ t^2=th(t)`, '@exists(h∈ℤ@gauss(t))t^(2)=th'],
+]) check(`根と多項式 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 for (const src of [String.raw`\sum_{x^2=4}x`, String.raw`\sum_{a_1+a_2=3}1`]) check(`決めつけない ${src}`, (() => { try { latexToText(src); return '読めた' } catch { return '誤り' } })(), '誤り')
 
 // ほかの行で決めた経路の名前は、「範囲がまだ空」と言わない

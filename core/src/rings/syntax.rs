@@ -62,6 +62,14 @@ const CALLS: [(&str, &str); 10] = [("gcd", "gcd"),("sqrt(", "sqrt"), ("abs(", "a
 const MARKS: [(&str, &str); 8] = [("@diff(", "along"),("@sumset(", "sumset"), ("@prodset(", "prodset"), ("@gauss(", "gauss"), ("@fracpart(", "one"), ("@forall(", "forall"), ("@exists(", "exists"), ("@unique(", "unique")];
 const RELATIONS: [char; 16] = ['=', '≠', '∈', '∉', '⊆', '⊂', '⊊', '⊈', '⊄', '⊇', '⊃', '<', '>', '≤', '≥', '⊴'];
 
+/// 元の名前に使うギリシャ文字のうち、計算エンジンの文で波括弧の付かないもの（π は円周率）
+const GREEK: [&str; 11] = ["theta", "sigma", "omega", "rho", "tau", "phi", "psi", "chi", "eta", "mu", "nu"];
+
+/// `text` の頭がギリシャ文字の名前なら、その名前
+pub(super) fn greek(text: &str) -> Option<&'static str> {
+    GREEK.into_iter().find(|g| text.strip_prefix(g).is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')))
+}
+
 /// 字句と、文の中の位置
 fn tokens(text: &str) -> Option<Vec<(Tok, usize)>> {
     let mut out = Vec::new();
@@ -101,6 +109,12 @@ fn tokens(text: &str) -> Option<Vec<(Tok, usize)>> {
         }
         if c == '@' {
             return None;
+        }
+        // 波括弧の付かないギリシャ文字 theta（画面の \theta は、文では theta）
+        if let Some(g) = greek(rest) {
+            out.push((Tok::Name(g.into()), from));
+            at += g.len();
+            continue;
         }
         if c == '{' || c.is_ascii_alphabetic() || ('α'..='ω').contains(&c) {
             let mut end = if c == '{' { rest.find('}')? + 1 } else { c.len_utf8() };

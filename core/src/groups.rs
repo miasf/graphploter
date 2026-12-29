@@ -124,7 +124,7 @@ fn maybe(line: &str) -> bool {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|t| *t.borrow_mut() = Shown::default());
-    rows.iter_mut().for_each(|r| if let Some(t) = worded_claim(r) { *r = t });
+    rows.iter_mut().for_each(|r| if let Some(t) = worded_claim(r).or_else(|| worded_map(r, src)) { *r = t });
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
         // 画面が群の行のために渡した宣言 H⊆G・g·x=… は、群が無ければ誰の定義でもない。写像の宣言 f:X→Y は、写像の行（views/mappings.rs）も使う
         let kept: Vec<&str> = src.lines().filter(|l| !declares(l) || !worded(l) && matches!(read::line(l), Some(Line::Map(_, _, _, None)))).collect();
@@ -221,6 +221,35 @@ fn worded_claim(line: &str) -> Option<String> {
         "可換群" | "アーベル群" | "可換" => Some(format!("@forall({a}∈{g}) @forall({b}∈{g}) {a}*{b}={b}*{a}")),
         _ => None,
     }
+}
+
+/// 群の写像 `@groupmap(f;A;B)` の、$f$ は単射・全射・全単射・準同型・同型の行を、定義の式に
+fn worded_map(line: &str, src: &str) -> Option<String> {
+    let t = line.trim().trim_end_matches("である").trim_end_matches("です").trim();
+    let (f, what) = t.rsplit_once('は')?;
+    let f = f.trim();
+    let (a, b) = src.lines().find_map(|l| {
+        let inner = l.trim().strip_prefix("@groupmap(")?.strip_suffix(')')?;
+        let [n, a, b] = inner.split(';').map(str::trim).collect::<Vec<_>>()[..] else { return None };
+        (n == f || format!("{{{n}}}") == f).then_some((a, b))
+    })?;
+    let taken = |c: &&str| *c != f && !a.contains(*c) && !b.contains(*c);
+    let mut letters = ["u", "v", "a", "b", "g", "h"].into_iter().filter(taken);
+    let (x, y) = (letters.next()?, letters.next()?);
+    let one = format!("(@forall({x}∈{a}) @forall({y}∈{a}) ({f}({x})={f}({y})⇒{x}={y}))");
+    let onto = format!("(@forall({y}∈{b}) @exists({x}∈{a}) {f}({x})={y})");
+    // 積の書き方は、ℤ/nℤ なら和
+    let sign = |g: &str| if g.starts_with("ℤ/") && !g.contains("^(×)") { '+' } else { '*' };
+    let additive = |g: &str| src.lines().find_map(|l| l.split_once('=').filter(|(n, _)| n.trim() == g)).map_or(sign(g), |(_, r)| sign(r.trim()));
+    let kept = format!("(@forall({x}∈{a}) @forall({y}∈{a}) {f}({x}{}{y})={f}({x}){}{f}({y}))", additive(a), additive(b));
+    Some(match what.trim().trim_end_matches("写像") {
+        "単射" => one,
+        "全射" => onto,
+        "全単射" => format!("{one}∧{onto}"),
+        "準同型" | "群準同型" => kept,
+        "同型" | "群同型" => format!("{kept}∧{one}∧{onto}"),
+        _ => return None,
+    })
 }
 
 /// 対称群の文か、対称群に付けた名前か（文の形だけで見る）

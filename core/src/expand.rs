@@ -5922,9 +5922,67 @@ impl<'a> Expander<'a> {
         Ok(false)
     }
 
+    /// 条件に ∃・∀ のある番号の集合 $\{x\in\{1,\dots,34\}\mid\exists y\in\mathbb N,\ xy=34\}$ を、残りの条件で並べてから、値を 1 つずつ入れて選ぶ（検算 qa9）
+    fn chosen_index(&mut self, names: &[String], cond: &crate::parser::Formula, body: &Expr, sum: bool) -> Result<Option<crate::parser::Formula>, String> {
+        use crate::parser::{Formula, SetE};
+        let mut parts = Vec::new();
+        let mut waiting = vec![cond.clone()];
+        while let Some(f) = waiting.pop() {
+            match f {
+                Formula::And(v) => waiting.extend(v),
+                // x ∈ {x ∈ A ∣ 条件}
+                Formula::In(Expr::Var(x), s) if matches!(&s, SetE::Builder { point: Expr::Var(_), cond } if crate::judge::quantified(cond)) => {
+                    let SetE::Builder { point: Expr::Var(v), cond } = &s else { continue };
+                    waiting.push(crate::logic::substitute(cond, &|n: &str| (n == v).then(|| Expr::Var(x.clone()))));
+                }
+                f => parts.push(f),
+            }
+        }
+        let (hard, plain): (Vec<Formula>, Vec<Formula>) = parts.into_iter().partition(crate::judge::quantified);
+        if hard.is_empty() || plain.is_empty() {
+            return Ok(None);
+        }
+        // 数を並べた集合の番号は、その数の全部（ほかの条件は、値を入れて）
+        let listed = plain.iter().position(|f| matches!((f, names), (Formula::In(Expr::Var(v), SetE::Finite(items)), [n]) if v == n && items.iter().all(|e| matches!(e, Expr::Num(_)))));
+        let (values, hard) = match listed {
+            Some(k) => {
+                let mut values: Vec<Vec<f64>> = Vec::new();
+                if let Formula::In(_, SetE::Finite(items)) = &plain[k] {
+                    items.iter().for_each(|e| if let Expr::Num(v) = e { if !values.contains(&vec![*v]) { values.push(vec![*v]) } });
+                }
+                (values, plain.iter().enumerate().filter(|p| p.0 != k).map(|p| p.1.clone()).chain(hard).collect::<Vec<_>>())
+            }
+            None => match self.enumerate_open(names, &Formula::And(plain), body, sum) {
+                Ok(v) => (v.into_iter().collect(), hard),
+                Err(_) => return Ok(None),
+            },
+        };
+        let hard = Formula::And(hard);
+        let mut kept = Vec::new();
+        for v in values {
+            let at = crate::logic::substitute(&hard, &|n: &str| names.iter().position(|m| m == n).map(|k| Expr::Num(v[k])));
+            match isolated(|| crate::judge::truth(&at, self.params)) {
+                Some(true) => kept.push(if let [x] = v.as_slice() { Expr::Num(*x) } else { Expr::Tuple(v.iter().map(|x| Expr::Num(*x)).collect()) }),
+                Some(false) => {}
+                None => {
+                    let shown: Vec<String> = names.iter().zip(&v).map(|(n, x)| format!("{} = {x}", screen_name(n))).collect();
+                    return Err(format!("添字の条件の ∃・∀ が、{} で成り立つか決められません", shown.join("、")));
+                }
+            }
+        }
+        let point = if let [n] = names { Expr::Var(n.clone()) } else { Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect()) };
+        Ok(Some(Formula::In(point, if kept.is_empty() { SetE::Empty } else { SetE::Finite(kept) })))
+    }
+
     /// 集合の上の総和・総積 `@sumset(n; 条件) 項`
     fn set_sum(&mut self, sum: bool, args: &[Expr]) -> Result<Expr, String> {
         let sym = if sum { "Σ" } else { "Π" };
+        // 条件に ∃・∀ のある番号の集合は、先に番号を並べる
+        let picked = match args {
+            [vars, Expr::Cond(cond), body] => Self::index_vars(vars).ok().map(|names| self.chosen_index(&names, cond, body, sum)).transpose()?.flatten().map(|c| [vars.clone(), Expr::Cond(Box::new(c)), body.clone()]),
+            _ => None,
+        };
+        let args = picked.as_ref().map_or(args, |p| &p[..]);
         // Σ_{x ∈ g⁻¹({3})}・Σ_{x ∈ [−1,3], x² = y}（実数の番号）
         if let Some(e) = crate::discrete::real_index::rewritten(sum, args, self.params) {
             return self.scalar(&e?);

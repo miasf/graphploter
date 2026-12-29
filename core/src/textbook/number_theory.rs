@@ -116,6 +116,11 @@ impl Values<'_> {
     }
 }
 
+/// 文字の残らない整数の式の値
+pub(super) fn whole(e: &crate::parser::Expr) -> Option<i128> {
+    Values { params: &Params::new(), used: Vec::new() }.whole(e)
+}
+
 /// $\mathbb P$ を決めた行・スライダーがあるか
 fn decided(sheet: &Sheet, names: &[&str]) -> bool {
     let head = |l: &str| -> String {
@@ -217,6 +222,13 @@ fn builders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
             values.used.extend(used);
             from = k + new.len();
             hit = true;
+        } else if let Some((g, all)) = multiples(head, cond, &mut values) {
+            // 1 次式の整数の値の全部は、係数の最大公約数の倍数の全部
+            notes.push(format!("整数を動かした {} の値の全部は、係数の最大公約数 {g} の倍数の全部です", crate::expand::screen_name(head).replace('*', "")));
+            let new = format!("⦃{g}n∣n∈{}⦄", if all { "ℤ" } else { "ℕ" });
+            out.replace_range(k..end + '⦄'.len_utf8(), &new);
+            from = k + new.len();
+            hit = true;
         } else if let Some(t) = powers(head, cond, &mut values) {
             out.replace_range(from..end, &format!("{head}∣{t}"));
             hit = true;
@@ -226,6 +238,39 @@ fn builders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
         super::depends(&out, values.used);
     }
     hit.then_some(out)
+}
+
+/// $\{18x+26y\mid x,y\in\mathbb Z,\ 18x+26y>0\}$ の係数の最大公約数と、負の値も入るか（正の条件が無いか）。
+/// 正の条件の無い集合は、今までの道が読むので None
+fn multiples(head: &str, cond: &str, values: &mut Values) -> Option<(i128, bool)> {
+    let packed = |t: &str| bare(t).chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let positive = [format!("{}>0", packed(head)), format!("0<{}", packed(head))];
+    let mut vars: Vec<String> = Vec::new();
+    let mut waiting: Vec<String> = Vec::new();
+    let mut hit = false;
+    for p in split(bare(cond), |c| matches!(c, ',' | '∧')) {
+        let p = packed(p);
+        if positive.contains(&p) {
+            hit = true;
+        } else if p.chars().count() == 1 && p.chars().all(char::is_alphabetic) {
+            waiting.push(p);
+        } else {
+            let (v, "ℤ") = p.split_once('∈')? else { return None };
+            waiting.push(v.to_string());
+            vars.append(&mut waiting);
+        }
+    }
+    if !hit || !waiting.is_empty() || vars.len() < 2 || vars.iter().any(|v| v.chars().count() != 1 || values.params.contains_key(v)) {
+        return None;
+    }
+    let e = crate::parser::parse(head).ok()?;
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    let given = values.params;
+    let (c, 0) = crate::integer_bounds::linear(&e, &vars, &|n| given.get(n).filter(|v| v.im == 0.0).map(|v| v.re))? else { return None };
+    used.into_iter().filter(|n| !vars.contains(n)).for_each(|n| values.used.push(n));
+    let g = c.into_iter().fold(0, crate::rings::numbers::gcd);
+    (g > 0).then_some((g, false))
 }
 
 /// 番号だけの式の像。値の並び・周期・使ったスライダー
@@ -540,7 +585,7 @@ fn size(text: &str, values: &mut Values) -> Option<i128> {
 }
 
 /// 円分多項式の係数（低い次数から）: $\Phi_n=\prod_{d\mid n}(x^d-1)^{\mu(n/d)}$
-fn cyclotomic(n: usize) -> Option<Vec<i128>> {
+pub(crate) fn cyclotomic(n: usize) -> Option<Vec<i128>> {
     let f = factors(n as i128)?;
     // 平方因子の無い部分だけ計算して、x^{n/r} を入れる
     let r: usize = f.iter().map(|p| p.0 as usize).product();

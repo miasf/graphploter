@@ -164,6 +164,7 @@ impl<'a> World<'a> {
                 Ok(Some(Classes { text: self.listed(t, &n)?, n }))
             }
             [head, cond] => {
+                let cond = &*spelled(cond);
                 // 条件の中の a∈G で、動く文字の法を決める
                 let mut inside = env.clone();
                 for p in pieces(cond) {
@@ -300,7 +301,9 @@ impl<'a> World<'a> {
             return Ok(format!("{q}{v}∈{over}){}", prefixed(&self.statement(after, &inside)?)));
         }
         if let Some(rest) = t.strip_prefix('¬') {
-            if outside(rest, |c| LOGIC.contains(&c)).is_empty() {
+            // ¬∃a∈R … の ∃ は、後ろの全部に届く
+            let quantified = ["@forall(", "@exists(", "@unique("].iter().any(|q| rest.trim_start().starts_with(q));
+            if quantified || outside(rest, |c| LOGIC.contains(&c)).is_empty() {
                 return Ok(format!("¬({})", self.statement(rest, env)?));
             }
         }
@@ -352,7 +355,7 @@ impl<'a> World<'a> {
                     return Err(format!("ℤ/{n}ℤ の類に大小はありません（代表元の選び方で変わります）"));
                 }
                 '<' | '>' | '≤' | '≥' => format!("{}{c}{}", self.sized(a, env)?, self.sized(b, env)?),
-                _ => match (self.set(a, env)?, self.set(b, env)?) {
+                _ => match (self.set(a, env)?.map(valued), self.set(b, env)?.map(valued)) {
                     (Some(p), Some(q)) if p.n != q.n => return Err(two(&p.n, &q.n)),
                     (Some(p), Some(q)) => format!("{}{c}{}", p.text, q.text),
                     (Some(p), None) => format!("{}{c}{}", p.text, self.listed(b, &p.n)?),
@@ -382,9 +385,65 @@ impl<'a> World<'a> {
     }
 }
 
+/// 並べた番号を動かした式の集合 `⦃mod(14x+4y,24)∣x∈⦃0,…,23⦄∧y∈…⦄` を、値を並べた集合に（ほかの条件があれば、そのまま）
+fn valued(c: Classes) -> Classes {
+    /// 入れてみる組の数の目安
+    const PAIRS: usize = 100_000;
+    let list = || -> Option<String> {
+        let n: i128 = c.n.parse().ok().filter(|n| *n >= 1)?;
+        let sides = split(braced(bare(&c.text))?, |c| c == '∣');
+        let [head, cond] = sides.as_slice() else { return None };
+        let mut runs: Vec<(String, Vec<i128>)> = Vec::new();
+        for p in pieces(cond) {
+            let (v, over) = p.split_once('∈')?;
+            let items = braced(bare(over))?.split(',').map(|t| t.trim().parse::<i128>().ok()).collect::<Option<Vec<_>>>()?;
+            runs.push((v.trim().to_string(), items));
+        }
+        runs.iter().try_fold(1usize, |s, r| s.checked_mul(r.1.len())).filter(|k| (1..=PAIRS).contains(k))?;
+        let e = crate::parser::parse(head.trim().strip_prefix("mod(")?.strip_suffix(&format!(",{n})"))?).ok()?;
+        let mut found = std::collections::BTreeSet::new();
+        let mut pick = vec![0; runs.len()];
+        loop {
+            let at = e.substitute(&|m: &str| runs.iter().zip(&pick).find(|(r, _)| r.0 == m).map(|(r, k)| crate::parser::Expr::Num(r.1[*k] as f64)));
+            found.insert(super::number_theory::whole(&at)?.rem_euclid(n));
+            let Some(k) = (0..pick.len()).rev().find(|k| pick[*k] + 1 < runs[*k].1.len()) else { break };
+            pick[k] += 1;
+            pick[k + 1..].iter_mut().for_each(|p| *p = 0);
+        }
+        Some(format!("⦃{}⦄", found.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")))
+    };
+    match list() {
+        Some(text) => Classes { n: c.n, text },
+        None => c,
+    }
+}
+
 /// 量化の後ろの文（続けて書いた文と 1 字あける）
 fn prefixed(t: &str) -> String {
     format!(" {}", t.trim_start())
+}
+
+/// カンマで並べた条件 `x,y∈S, x≠y` を、∧ で並べた文 `x∈S∧y∈S∧x≠y` に
+fn spelled(cond: &str) -> String {
+    let parts = split(bare(cond), |c| c == ',');
+    if parts.len() < 2 {
+        return cond.to_string();
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut waiting: Vec<&str> = Vec::new();
+    for p in parts {
+        let lone = p.chars().count() == 1 && p.chars().all(char::is_alphabetic);
+        if lone {
+            waiting.push(p);
+            continue;
+        }
+        if let Some((_, over)) = p.split_once('∈').filter(|_| !waiting.is_empty()) {
+            out.extend(waiting.drain(..).map(|v| format!("{v}∈{over}")));
+        }
+        out.push(p.to_string());
+    }
+    out.extend(waiting.into_iter().map(String::from));
+    out.join("∧")
 }
 
 /// 条件の「かつ」の 1 つ 1 つ（外側の括弧を外す）

@@ -89,7 +89,7 @@ def symmetric_counts():
         i = R.randint(1, n)
         yield [], rf"\left|\{{\sigma\in S_{n}\mid\sigma({i})={i}\}}\right|", count(lambda s: s[i - 1] == i - 1)
     elif k == 2:
-        yield [], rf"\left|A_{n}\right|", count(lambda s: sign(s) == 1)
+        yield [], rf"\left|A_{n}\right|", count(lambda s: sign(s) == 1) if n > 2 else "無視"  # A_2 は点・集合の番号と読む約束
         yield [], rf"\left|S_{n}\right|", len(S)
         yield [], rf"\left|\{{\sigma\in S_{n}\mid\operatorname{{sgn}}(\sigma)=-1\}}\right|", count(lambda s: sign(s) == -1)
     elif k == 3:

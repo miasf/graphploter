@@ -551,7 +551,10 @@ impl<'a> World<'a> {
 
     fn single(&self) -> Option<Rc<Group>> {
         let mut found: Vec<Rc<Group>> = Vec::new();
-        for e in &self.groups {
+        // 名前を決める行 H=⟨4⟩ の中では、名前の付いた群 G=ℤ/12ℤ（今読む行の ℤ/4ℤ は、相手の群）
+        let named: Vec<&E> = self.groups.iter().filter(|e| matches!(e, E::Name(n) if self.defs.contains_key(n))).collect();
+        let defining = !self.busy.borrow().is_empty() && !named.is_empty();
+        for e in if defining { named } else { self.groups.iter().collect() } {
             if let Ok(V::Set(u, _)) = self.eval(e, &Vec::new()) {
                 if !found.contains(&u) {
                     found.push(u);

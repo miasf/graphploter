@@ -410,6 +410,50 @@ impl Sheet<'_> {
         }
     }
 
+    /// 割り切ることの定義 $\exists q\in\mathbb Q[x],\ f=gq$。等式が q の 1 次式 $\alpha q+\beta=0$ になるときだけ（q があるのは $\alpha\mid\beta$ のとき）
+    fn some_factor(&self, line: &str) -> Res<Option<Answer>> {
+        const HEAD: &str = "@exists";
+        let t = line.trim();
+        let (not, t) = t.strip_prefix('¬').map_or((false, t), |r| (true, r.trim_start()));
+        let Some(rest) = t.strip_prefix(HEAD).filter(|r| r.starts_with('(')) else { return Ok(None) };
+        let Some(end) = matching(rest) else { return Ok(None) };
+        let Some((q, home)) = rest[1..end].split_once('∈') else { return Ok(None) };
+        let (q, Some((base, letter))) = (crate::views::unwritten(q.trim()), ring(home)) else { return Ok(None) };
+        let body = rest[end + 1..].trim();
+        let named = self.rational_names();
+        let Some(Node::Rel(sides, signs)) = parse(body) else { return Ok(None) };
+        let ([l, r], ['=']) = (sides.as_slice(), signs.as_slice()) else { return Ok(None) };
+        if q == letter || named.iter().any(|n| n.name == q) || self.page.params.contains_key(&q) {
+            return Ok(None);
+        }
+        // q に定数 0・1・2 と x を入れて、q の 1 次式か確かめる
+        let gap = |with: &str| -> Res<Poly> {
+            let mut all: Vec<Named> = named.iter().map(|n| Named { name: n.name.clone(), letter: n.letter.clone(), body: n.body.clone() }).collect();
+            all.push(Named { name: q.clone(), letter: letter.clone(), body: with.into() });
+            let k = Place { base, letter: letter.clone(), named: &all, sheet: self };
+            minus(&k.poly(l, all.len() + 1)?, &k.poly(r, all.len() + 1)?)
+        };
+        let x = if letter.chars().count() == 1 { letter.clone() } else { format!("{{{letter}}}") };
+        let rest = gap("0")?;
+        let slope = minus(&gap("1")?, &rest)?;
+        let twice = minus(&gap("2")?, &rest)? == times(&slope, &[Q(2, 1)])?;
+        let moved = minus(&gap(&x)?, &rest)? == times(&slope, &[Q::ZERO, Q::ONE])?;
+        if !twice || !moved {
+            return Ok(None);
+        }
+        let k = Place { base, letter, named: &named, sheet: self };
+        let holds = if slope.is_empty() { rest.is_empty() } else { k.divides(&slope, &rest)? };
+        let mut notes = Vec::new();
+        if !slope.is_empty() {
+            let (found, left) = over(divrem(&rest, &slope))?;
+            let found = over(found.iter().map(|c| c.mul(Q(-1, 1))).collect::<Option<Poly>>())?;
+            let name = crate::expand::screen_name(&q);
+            notes.push(if holds { format!("例: {name} = {}", k.show(&found)) } else if left.is_empty() { format!("{name} = {} は、{} の元ではありません", k.show(&found), k.name()) } else { format!("{} で割った余りが {} なので、ありません", k.show(&slope), k.show(&left)) });
+        }
+        let kind = if holds != not { "成り立つ（真）" } else { "成り立たない（偽）" };
+        Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes, defines: None, uses: Vec::new(), picture: None })))
+    }
+
     /// $\mathbb Q[x]$ などの中の等式・割り切る・既約・値の行。そうでない行は None
     pub(super) fn rational_polynomials(&self, line: &str) -> Res<Option<Answer>> {
         let answer = |kind: String, notes: Vec<String>, defines: Option<String>| Ok(Some(Answer::Shown(Shown { kind, notes, defines, uses: Vec::new(), picture: None })));
@@ -445,6 +489,9 @@ impl Sheet<'_> {
             }
             return answer(truth(one), notes, None);
         }
+        if let Some(a) = self.some_factor(line)? {
+            return Ok(Some(a));
+        }
         let head = headed(line);
         let text = head.as_ref().filter(|h| ringed(h.2).is_some()).map_or(line, |h| h.2);
         let placed_in = ringed(text);
@@ -459,12 +506,13 @@ impl Sheet<'_> {
             let (Some(x), Some(y)) = (parse(a), parse(b)) else { return Ok(None) };
             let (base, letter) = match &placed_in {
                 Some((_, b, x)) => (*b, x.clone()),
-                None => match self.unknown(&[&x, &y], &named) { Some(x) => ('ℚ', x), None => return Ok(None) },
+                // 3∣k・a∣15 の k・a は、値の決まっていない整数かもしれない
+                None => match self.unknown(&[&x, &y], &named).filter(|x| !matches!(x.as_str(), "a" | "b" | "c" | "d" | "h" | "j" | "k" | "l" | "m" | "n" | "p" | "q")) { Some(x) => ('ℚ', x), None => return Ok(None) },
             };
             let k = Place { base, letter, named: &named, sheet: self };
             let (a, b) = (k.poly(&x, depth)?, k.poly(&y, depth)?);
             // 数どうしの 3∣12 は、整数の文
-            if placed_in.is_none() && a.len() < 2 && b.len() < 2 {
+            if placed_in.is_none() && (a.len() < 2 || b.len() < 2) {
                 return Ok(None);
             }
             let holds = k.divides(&a, &b)?;

@@ -101,6 +101,7 @@ pub(super) fn definition(line: &str) -> Option<(String, &str)> {
     let (a, b) = line.split_once('=')?;
     let a = a.trim();
     let inner = a.strip_prefix('{').and_then(|t| t.split_once('}')).map_or_else(|| (a.get(..1).unwrap_or(""), a.get(1..).unwrap_or("")), |(n, s)| (n, s));
+    let inner = if super::syntax::greek(a) == Some(a) { (a, "") } else { inner };
     let head = !inner.0.is_empty() && !inner.0.contains("vec_F") && inner.0.chars().all(|c| c.is_alphanumeric() || c == '_') && inner.0.starts_with(char::is_alphabetic);
     let tail = inner.1.is_empty() || inner.1.strip_prefix('_').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
     let name = crate::views::unwritten(a);

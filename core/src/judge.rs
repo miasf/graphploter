@@ -29,6 +29,7 @@ mod near;
 mod sandwich;
 mod simplify;
 mod waves;
+mod linear_systems;
 pub(crate) mod whole_points;
 
 pub(crate) use build::{put_set, POWER_SET};
@@ -125,10 +126,27 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
+    // Σ_{d∣n} の d は、和が束縛する文字
+    let summed = summed(&f);
+    free.retain(|v| !summed.contains(v));
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
     }
     Some(f)
+}
+
+/// 集合の上の Σ・Π `@sumset(d; d∣n)` が束縛する文字の全部
+fn summed(f: &Formula) -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    let _ = f.rewrite_exprs(&|e| {
+        if let Expr::Op { op, args } = e {
+            if let ("sumset" | "prodset", Some(index)) = (op.as_str(), args.first()) {
+                index.collect_vars(&mut found.borrow_mut());
+            }
+        }
+        None
+    });
+    found.into_inner()
 }
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
@@ -341,6 +359,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     // 範囲が有限と言える整数の文は、点を全部調べて（検算 qa9）
                     .or_else(|| crate::expand::isolated(|| whole_points::decide(f)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
                     .or(ahead)
                     .unwrap_or(found.answer),
             },
@@ -613,6 +632,12 @@ pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
 
 /// 文の真偽（数を入れる調べ方も使う）。決められなければ None
 pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    // 0 でない数を割り切る整数だけを調べればよい文は、点を全部調べるのが速い
+    if whole_points::divides(f) {
+        if let Some((t, _)) = crate::expand::isolated(|| whole_points::decide(f)) {
+            return Some(t);
+        }
+    }
     match decide(f, params)?.0 {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,

@@ -28,7 +28,7 @@ use crate::permutation::{self as group, What, MAX};
 const TERMS: usize = 8;
 
 /// 置換の名前によく使う文字（2 行の書き方・巡回の書き方だけで、置換と決める）
-const LETTERS: [&str; 7] = ["sigma", "tau", "rho", "varsigma", "mu", "nu", "eta"];
+const LETTERS: [&str; 8] = ["sigma", "tau", "rho", "varsigma", "mu", "nu", "eta", "pi"];
 
 /// 名前を付けた置換
 #[derive(Debug, Clone)]
@@ -180,6 +180,8 @@ fn used_as_permutation(s: &Scan, name: &str, others: &[String]) -> bool {
             || small && s.tok(k + 1) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::RParen) && (int(s.tok(k + 2)).is_some() || letter(s.tok(k + 2)).is_some_and(|v| ["i", "j", "k", "l", "m", "n"].contains(&v.as_str())))
             // p(q(4))
             || small && s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Var(o)) if others.contains(o)) && s.tok(k + 3) == Some(&Tok::LParen)
+            // 動く置換 g∈S_n の隣
+            || wide && [k.checked_sub(1), Some(k + 1)].into_iter().flatten().any(|j| matches!(s.tok(j), Some(Tok::Var(g)) if s.uses(g).any(|u| s.tok(u + 1) == Some(&Tok::Sym('∈')) && matches!(s.tok(u + 2), Some(Tok::Var(m)) if ["S", "frak_S"].iter().any(|n| m.strip_prefix(n).is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit())))))))
             || wide && (s.tok(k + 1) == Some(&Tok::Caret) || matches!(s.tok(k + 1), Some(Tok::Var(o)) if others.contains(o)) || matches!(before(1), Some(Tok::Var(o)) if others.contains(o)))
     });
     result

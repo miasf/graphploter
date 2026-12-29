@@ -11,7 +11,7 @@ type Res<T> = Result<T, Stop>;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Q(pub i128, pub i128);
 
-pub(super) fn gcd(a: i128, b: i128) -> i128 {
+pub(crate) fn gcd(a: i128, b: i128) -> i128 {
     if b == 0 { a.abs() } else { gcd(b, a % b) }
 }
 

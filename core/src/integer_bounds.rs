@@ -80,6 +80,35 @@ fn terms(e: &Expr, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> Opti
     }
 }
 
+/// 0 でない整数 N を割り切る 1 つの項 $cx^ay^b$ の、文字と大きさの端 $\lvert x\rvert\le\lvert N/c\rvert^{1/a}$（`size` は $\lvert N\rvert$）
+pub(crate) fn divisor_ends(e: &Expr, size: f64, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> Vec<(usize, f64)> {
+    let Some(t) = terms(e, vars, value) else { return Vec::new() };
+    let mut parts = t.iter();
+    let (Some((m, c)), None) = (parts.next(), parts.next()) else { return Vec::new() };
+    if c.fract() != 0.0 {
+        return Vec::new();
+    }
+    let n = vars.len();
+    (0..n).map(|k| (k, m[k] + m[n + k])).filter(|p| p.1 > 0).map(|(k, d)| (k, wide((size / c.abs()).powf(1.0 / f64::from(d))))).collect()
+}
+
+/// 整数の係数の 1 次式の、文字ごとの係数と定数
+pub(crate) fn linear(e: &Expr, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> Option<(Vec<i128>, i128)> {
+    let n = vars.len();
+    let mut out = (vec![0i128; n], 0i128);
+    for (m, c) in terms(e, vars, value)? {
+        if c.fract() != 0.0 || m[n..].iter().any(|d| *d > 0) {
+            return None;
+        }
+        match m[..n].iter().sum::<u32>() {
+            0 => out.1 = c as i128,
+            1 => out.0[m.iter().position(|d| *d == 1)?] = c as i128,
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
 /// 分数式の、分子と分母。等式 $\frac pq=0$ の解は $p=0$ の解に入る
 fn fraction(e: &Expr, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> Option<(Terms, Terms)> {
     let n = vars.len();
@@ -266,6 +295,15 @@ mod tests {
         // x² + xy + y² = 7 は (−3, 1)・(−3, 2) まで
         let f = frame(&[("x^(2)+x*y+y^(2)-7", Op::Eq)], &[NO, NO]);
         assert!(f.iter().all(|p| p.1 >= 3.0 && p.1 < 4.0 && p.0 == -p.1), "{f:?}");
+    }
+
+    #[test]
+    fn divisors_are_bounded() {
+        let vars = ["d".to_string(), "k".to_string()];
+        let ends = |t: &str, n: f64| divisor_ends(&crate::parser::parse(t).unwrap(), n, &vars, &|_| None);
+        assert_eq!(ends("d^(2)", 87.0), [(0, 9.0)]);
+        assert_eq!(ends("3*d*k", 60.0), [(0, 20.0), (1, 20.0)]);
+        assert!(ends("d+1", 87.0).is_empty() && ends("5", 87.0).is_empty());
     }
 
     #[test]

@@ -526,6 +526,19 @@ fn squared(s: &SetE) -> Option<SetE> {
     })
 }
 
+/// 左が整数の点の有限集合 $\{d\in\mathbb N\mid d\mid45\}$ と分かるときの、包含（点を 1 つずつ、右に入るか）
+fn by_integer_points(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
+    for p in crate::expand::isolated(|| crate::views::set_of_sets::integer_members(x))? {
+        let at = if let [v] = p.as_slice() { Expr::Num(*v) } else { Expr::Tuple(p.iter().map(|v| Expr::Num(*v)).collect()) };
+        match super::line::belongs(&at, y, params)? {
+            (crate::belongs::Answer::Yes, false) => {}
+            (crate::belongs::Answer::No, false) => return Some(Check::exact(false, Some(point_text(&p)))),
+            _ => return None,
+        }
+    }
+    Some(Check::exact(true, None))
+}
+
 /// 関係 1 つの真偽と、偽のときの説明。`complex` は、両辺の書いたままの形
 fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, params: &Params) -> Result<Verdict, String> {
     // 複素数の集合は、平面の集合どうしで比べる（文書 26 の SN19）
@@ -564,6 +577,12 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 let seen = SetE::Inter(Box::new(x.clone()), Box::new(SetE::Product(vec![side(x0, x1), side(y0, y1)])));
                 c = subset(&seen, y, params)?;
                 c.how = c.how.weaker(How::Seen);
+            }
+        }
+        // 見えている範囲だけで確かめた「含まれる」は、整数の点が有限個と分かれば、その全部で決め直す（検算 qa9。{d ∈ ℕ ∣ d∣45} の 45 は範囲の外）
+        if c.empty || c.holds && matches!(c.how, How::Seen | How::Grid | How::Edge) {
+            if let Some(exact) = by_integer_points(x, y, params) {
+                return Ok(exact);
             }
         }
         if c.empty {

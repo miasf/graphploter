@@ -852,6 +852,18 @@ pub(crate) fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>>
     if let Whole::Points(p) = whole_points(cond, vars)? { Some(p) } else { None }
 }
 
+/// 整数の点の集合 $\{(a,b)\in\mathbb Z^2\mid a^2+b^2=48\}$ が有限個と分かるときの、点の全部
+pub(crate) fn integer_members(s: &SetE) -> Option<Vec<Vec<f64>>> {
+    let mut s = super::terms::open(s.clone());
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let vars: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+    integers(cond, &vars)
+}
+
 /// 整数の点の集合 {(x, y) ∈ ℤ² ∣ 条件} の個数（無限個なら ∞、決められなければ誤り、整数の点の集合でなければ None）
 pub(super) fn whole_count(s: &SetE) -> Option<Result<f64, String>> {
     let mut s = super::terms::open(s.clone());
@@ -964,11 +976,13 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
             // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
             let most = match (&l.l, l.op, &l.r) {
                 (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) => match a.as_slice() {
-                    [n, Expr::Var(v)] => vars.iter().position(|w| w == v).zip(super::setmath::number(n).map(|n| n.v.abs()).filter(|n| *n > 0.0)),
+                    // 割る側が 1 つの項 cxᵃyᵇ なら |x|ᵃ ≤ |N/c|（d² ∣ 87・ab ∣ 60）
+                    [n, m] => super::setmath::number(n).map(|n| n.v.abs()).filter(|n| *n > 0.0).map(|n| crate::integer_bounds::divisor_ends(m, n, vars, &|v| params.get(v).filter(|v| v.im == 0.0).map(|v| v.re))),
                     _ => None,
                 },
                 _ => None,
-            };
+            }
+            .unwrap_or_default();
             lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op, most));
         }
         // 文字が 2 つ以上のときだけ（1 つなら、区間演算でそのまま端が分かる）
@@ -997,7 +1011,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     // 箱の中に入る点があるかもしれないか
     let may = |b: &[Interval]| {
         tests.iter().any(|c| {
-            c.iter().all(|(p, op, most)| !most.is_some_and(|(k, n)| b[k].lo > n || b[k].hi < -n) && match (range(p, b), op) {
+            c.iter().all(|(p, op, most)| !most.iter().any(|(k, n)| b[*k].lo > *n || b[*k].hi < -*n) && match (range(p, b), op) {
                 (Range::Unknown, _) | (_, Op::Ne) => true,
                 (Range::Known(i), Op::Lt | Op::Le) => i.lo <= 0.0,
                 (Range::Known(i), Op::Eq) => i.lo <= 0.0 && i.hi >= 0.0,

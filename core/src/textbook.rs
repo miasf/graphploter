@@ -126,7 +126,7 @@ mod paths;
 pub(crate) mod named_intervals;
 mod nearest;
 mod nested_bounds;
-mod number_theory;
+pub(crate) mod number_theory;
 pub(crate) mod padic;
 mod partial_bounds;
 mod patterns;

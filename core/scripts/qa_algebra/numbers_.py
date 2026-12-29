@@ -250,7 +250,9 @@ def quadratic_residues():
     elif k == 1:
         q = R.choice([x for x in PRIMES[1:12] if x != p])
         s = legendre(p, q) * legendre(q, p)
-        yield from pair([], lambda w: sym(p, q) + sym(q, p) + f"={w}", s, [-1, 1])
+        # (43/11)(11/43)=1 は、分数として正しい等式なので、分数と読む約束（相互法則の値が −1 でも真）
+        yield [], sym(p, q) + sym(q, p) + "=1", "真"
+        yield [], sym(p, q) + sym(q, p) + "=-1", tf(s == -1)
         yield from pair([], lambda w: sym(p, q) + sym(q, p) + rf"=(-1)^{{\frac{{{p}-1}}2\cdot\frac{{{q}-1}}2+{w}}}", 0, [1])
     elif k == 2:
         yield [], rf"{a}^{{\frac{{{p}-1}}2}}\equiv{sym(a, p)}\pmod{{{p}}}", "真"

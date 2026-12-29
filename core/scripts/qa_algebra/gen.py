@@ -12,6 +12,7 @@ import base
 import groups  # noqa: F401
 import numbers_  # noqa: F401
 import rings  # noqa: F401
+import ways  # noqa: F401
 
 
 def main():

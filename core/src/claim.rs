@@ -486,6 +486,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 小数のスライダーは、短い小数なら書いた桁のとおり（丸めた数 1.4142135623730951 では、等しいとも違うとも言えない）
         let whole = used.iter().all(|n| params.get(n).is_some_and(|v| !crate::belongs::is_rounded(v.im) && !crate::belongs::is_rounded(v.re)) || by_formula(n, params));
         let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { steady(link, &used, params, *a, *b) };
+        // 1 のべき根の和 Σe^{2πik/n}・cos(2π/7)+… は、円分多項式で割った余りで（検算 qa9）
+        let exact = exact.or_else(|| if link.rel != Rel::Approx && !link.numeric && whole && near(*a, *b) { by_unit_roots(link, params) } else { None });
         // 丸めの幅が、等しいとみなす許しより広い側があるか（値そのものが丸めの残りかもしれない）
         let finite = [a.re, a.im, b.re, b.im].iter().all(|v| v.is_finite());
         let blurred = || [&link.l, &link.r].iter().any(|e| crate::value::rounding_width(e, params) > 1e-9 * (1.0 + a.norm().max(b.norm())));
@@ -804,6 +806,12 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
         !scale.is_finite() || steep(&link.l) || steep(&link.r) || !near(a, b) || found.1.is_none_or(|gap| gap.abs() <= 1e-5 * (1.0 + scale))
     };
     ordered(link, used, params, a, b).filter(agrees)
+}
+
+/// 1 のべき根の有理数倍の和どうしが、ちょうど等しいか（違うときの大小は、ここでは決めない）
+fn by_unit_roots(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    let given = |e: &Expr| e.substitute(&|n: &str| params.get(n).filter(|v| v.im == 0.0 && v.re.fract() == 0.0).map(|v| Expr::Num(v.re)));
+    crate::unit_roots::equal(&given(&link.l), &given(&link.r)).filter(|t| *t).map(|_| (std::cmp::Ordering::Equal, None))
 }
 
 /// 丸めの許しの中の差を、書いたとおりの式の分数の計算で決める（スライダー n = 40 のときの 2⁻ⁿ と 0）

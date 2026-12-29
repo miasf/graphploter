@@ -3132,6 +3132,7 @@ class Converter {
       return
     }
     if (name === 'exists' || name === 'forall' || name === 'nexists') {
+      this.toks = polynomialHead(this.toks, this.i)
       this.toks = matrixGroupHead(this.toks, this.i, name)
       if (!matrixStatement && MATRIX_SPACE.test(this.toks.join(''))) {
         // この頭から後ろを、行列を動く文として読む（中の括弧は、別の Converter が読む）
@@ -4581,6 +4582,7 @@ class Converter {
     const keepEmpty = /matrix\*?$/.test(env)
     const rows: Token[][][] = [[[]]]
     let depth = 0
+    let braces = 0
     // pmatrix* などの列のそろえ方 [r]・[l]・[c] は、値ではないので読み飛ばす
     if (env.endsWith('*')) this.skipBracket(/^[lcr]$/)
     while (this.i < this.toks.length) {
@@ -4612,9 +4614,12 @@ class Converter {
       }
       if (t === '\\begin') depth++
       if (t === '\\end') depth--
+      // 欄の中の \sum_{\substack{d\mid n\\d<n}} の \\ は、この表の行の終わりではない
+      if (t === '{') braces++
+      if (t === '}') braces--
       const row = rows[rows.length - 1]
-      if (depth === 0 && t === '&') row.push([])
-      else if (depth === 0 && t === '\\\\') {
+      if (depth === 0 && braces <= 0 && t === '&') row.push([])
+      else if (depth === 0 && braces <= 0 && t === '\\\\') {
         rows.push([[]])
         // 行の間の空き \\[2pt] は、値ではないので読み飛ばす
         this.skipBracket(/^-?[\d.]+\s*(pt|em|ex|mm|cm|in|mu|bp|pc|dd|cc|sp)$/)
@@ -8024,10 +8029,44 @@ function tiedIndices(pieces: string[]): string[] | null {
   return pieces.slice(1).some((p) => /^[^<>=≠]+=[^<>=≠]+$/.test(p) && p.split('=').some(sum)) ? letters : null
 }
 
+/** 多項式を動く頭 `\exists q(x)\in\mathbb Q[x]` の q(x) を、q に（後ろの q(x) も。環の文字が同じときだけ） */
+function polynomialHead(toks: Token[], from: number): Token[] {
+  let at = from
+  while (SPACES.has(toks[at] ?? '')) at++
+  const call = (k: number) => {
+    const own: number[] = []
+    for (let j = k + 1; own.length < 3 && j < toks.length; j++) if (!SPACES.has(toks[j]) && toks[j] !== '\\left' && toks[j] !== '\\right') own.push(j)
+    return own.length === 3 && toks[own[0]] === '(' && toks[own[2]] === ')' ? { letter: toks[own[1]], end: own[2] + 1 } : null
+  }
+  const q = toks[at]
+  const head = /^[A-Za-z]$/.test(q ?? '') ? call(at) : null
+  if (!head || !/^[A-Za-z]$/.test(head.letter)) return toks
+  let next = head.end
+  while (SPACES.has(toks[next] ?? '')) next++
+  const range = toks.slice(next).filter((t) => !SPACES.has(t)).slice(0, 12).join('')
+  if (!new RegExp(`^\\\\in\\\\mathbb\\{?[QZRC]\\}?(?:\\\\left)?\\[${head.letter}(?:\\\\right)?\\]`).test(range)) return toks
+  const out = toks.slice(0, at)
+  for (let k = at; k < toks.length; k++) {
+    out.push(toks[k])
+    const c = toks[k] === q ? call(k) : null
+    if (c && c.letter === head.letter) k = c.end - 1
+  }
+  return out
+}
+
 /** 複素数の文字の方程式 `z^(3)=8`・`z^(2)+z+1=0`・`{zeta}^(3)=1`（続けて z≠1）が決める添字の文字 */
 function rootIndex(cond: string): string | undefined {
   const [first, ...rest] = topCommas(cond).map((s) => s.trim())
   const letter = /^[^<>=≠∈∉∣⊆]*=[^<>=≠∈∉∣⊆]*$/.test(first ?? '') ? /(?<![A-Za-z_{])(?:[zw]|\{(?:zeta|omega|xi)\})(?![A-Za-z_])/.exec(first)?.[0] : undefined
+  // 右辺が 0 の多項式 \sum_{x^3-x=0}・\prod_{\alpha^2-3\alpha+1=0} は、x・t・α でも根の全部（\sum_{x^2=4} の x は決めつけない）
+  if (letter === undefined && rest.length === 0 && /=\s*0\s*$/.test(first ?? '') && !/[@<>≠∈∉∣⊆]/.test(first)) {
+    const own = new Set(first.match(/(?<![A-Za-z_{])(?:[xyt]|\{(?:alpha|beta|gamma|rho)\})(?![A-Za-z_])/g) ?? [])
+    const [x] = own
+    const side = first.slice(0, first.lastIndexOf('=')).trim()
+    // 決めた関数の根 f(α)=0 も（f(x)=0 は [`solvedIndices`]）
+    const called = own.size === 1 && /^[A-Za-z]\s*\(\s*#\s*\)$/.test(side.replaceAll(x, '#'))
+    return called || (own.size === 1 && side !== x && !/[A-Za-z]\s*\(/.test(side.replaceAll(x, '#'))) ? x : undefined
+  }
   // 上の端を書く前の \sum_{z=1} は、方程式でない
   if (letter === undefined || /@/.test(first) || first.split('=').some((side) => side.trim() === letter)) return undefined
   return rest.every((p) => p.startsWith(`${letter}≠`) || p.startsWith(`${letter} ≠`)) ? letter : undefined

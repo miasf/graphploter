@@ -20,6 +20,12 @@ fn ranged(var: &str, set: &SetE, depth: usize) -> Option<Vec<Formula>> {
     let own = |s: &SetE| Formula::In(Expr::Var(var.into()), s.clone());
     match set {
         SetE::Numbers('ℕ' | 'ℤ') => Some(vec![own(set)]),
+        // 素数の全体 ℙ（自分で決めた名前でなければ）
+        SetE::Named(n) if matches!(n.as_str(), "vec_P" | "bb_P") && crate::expand::set_def(n).is_none() => {
+            let prime = Expr::Call(crate::functions::Func::IsPrime, vec![Expr::Var(var.into())]);
+            let one = Formula::Chain(crate::parser::Chain { exprs: vec![prime, Expr::Num(1.0)], rels: vec![crate::parser::Rel::Eq], pos: vec![0, 0] });
+            Some(vec![own(&SetE::Numbers('ℕ')), one])
+        }
         SetE::Named(n) if depth < 8 => ranged(var, &crate::expand::set_def(n)?, depth + 1),
         SetE::Inter(a, b) => {
             let (first, other) = match (ranged(var, a, depth + 1), ranged(var, b, depth + 1)) {
@@ -49,6 +55,22 @@ fn peeled(f: &Formula, some: bool, vars: &mut Vec<String>, conds: &mut Vec<Formu
     }
 }
 
+/// 整数だけを動かし、動く文字の式で数を割り切る条件 $k\mid40$ のある文か
+pub(super) fn divides(f: &Formula) -> bool {
+    let (mut vars, mut conds) = (Vec::new(), Vec::new());
+    let Formula::Quant { exists, .. } = f else { return false };
+    let Some(body) = peeled(f, *exists, &mut vars, &mut conds) else { return false };
+    let found = std::cell::Cell::new(false);
+    let _ = body.rewrite_exprs(&|e| {
+        if let Expr::Call(crate::functions::Func::Mod, a) = e {
+            let moves = |e: &Expr| vars.iter().any(|v| e.uses_var(v));
+            found.set(found.get() || matches!(a.as_slice(), [n, d] if !moves(n) && moves(d)));
+        }
+        None
+    });
+    found.get()
+}
+
 /// 整数だけを動かす文の真偽と、例・反例
 pub(super) fn decide(f: &Formula) -> Option<(bool, Vec<(String, String)>)> {
     if let Formula::Not(a) = f {
@@ -58,9 +80,35 @@ pub(super) fn decide(f: &Formula) -> Option<(bool, Vec<(String, String)>)> {
     let (mut vars, mut conds) = (Vec::new(), Vec::new());
     let body = peeled(f, *exists, &mut vars, &mut conds)?;
     conds.push(if *exists { body } else { Formula::Not(Box::new(body)) });
-    let points = crate::views::set_of_sets::integers(&Formula::And(conds), &vars)?;
+    let conds = Formula::And(conds);
+    let Some(points) = crate::views::set_of_sets::integers(&conds, &vars) else {
+        // 1 次の等式と合同の連立は、点の数によらず解ける
+        let shown = |p: Vec<i128>| vars.iter().zip(p).map(|(v, x)| (v.clone(), format!("= {}", x.to_string().replace('-', "−")))).collect();
+        return super::linear_systems::decide(&conds, &vars).map(|p| (p.is_some() == *exists, p.map_or_else(Vec::new, shown)));
+    };
     let shown = points.first().map_or_else(Vec::new, |p| vars.iter().zip(p).map(|(v, x)| (v.clone(), format!("= {}", x.to_string().replace('-', "−")))).collect());
     Some((points.is_empty() != *exists, shown))
+}
+
+/// ∧・∨ でつないだ文 $14\mid140\land20\mid140\land\forall m\,(\cdots)$ の真偽を、1 つ 1 つの答えから
+pub(super) fn pieces(f: &Formula, params: &Params) -> Option<bool> {
+    let (parts, all) = match f {
+        Formula::And(v) => (v, true),
+        Formula::Or(v) => (v, false),
+        _ => return None,
+    };
+    if !parts.iter().any(super::quantified) {
+        return None;
+    }
+    let mut known = true;
+    for g in parts {
+        match super::truth(g, params) {
+            Some(t) if t != all => return Some(!all),
+            Some(_) => {}
+            None => known = false,
+        }
+    }
+    known.then_some(all)
 }
 
 /// 並べた整数だけを動く文 $\forall n\in\{1,\dots,15\},\ \sum_{d\mid n}\mu(d)=\lfloor\frac1n\rfloor$ の真偽と、例・反例。

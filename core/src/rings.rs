@@ -241,6 +241,22 @@ impl<'a> Sheet<'a> {
     }
 
     fn answer(&self, line: &str, again: bool) -> Result<Option<Answer>, String> {
+        // 番号のいちばん小さい値 min{k∈ℕ ∣ aᵏ=1} は、先に数にする
+        if let Some((found, notes)) = self.smallest(line)? {
+            let uses = self.page.used.take();
+            return Ok(Some(match self.answer(&found, again)? {
+                Some(Answer::Shown(mut s)) => {
+                    s.notes.extend(notes);
+                    s.uses.extend(uses);
+                    Answer::Shown(s)
+                }
+                Some(Answer::Text(t, more)) => Answer::Text(t, notes.into_iter().chain(more).collect()),
+                None => {
+                    uses.iter().for_each(|n| self.page.note(n));
+                    Answer::Text(found, notes)
+                }
+            }));
+        }
         let head = definition(line).filter(|_| !again);
         let text = head.as_ref().map_or(line, |d| d.1);
         self.page.used.borrow_mut().clear();
@@ -248,7 +264,7 @@ impl<'a> Sheet<'a> {
             return Ok(Some(a));
         }
         // もう決めた名前の 2 行目は、左の名前の側も
-        let known = again && definition(line).is_some_and(|(n, _)| matches!(self.page.value(&n), Ok(Some(Val::Set(_) | Val::Ring(_) | Val::Family(..)))));
+        let known = again && definition(line).is_some_and(|(n, _)| matches!(self.page.value(&n), Ok(Some(Val::Set(_) | Val::Ring(_) | Val::Family(..) | Val::El(..)))));
         if !(known || self.ours(line, &mut Vec::new())) || plain_space(text) {
             return Ok(None);
         }
@@ -329,6 +345,35 @@ impl<'a> Sheet<'a> {
             Val::Polys(..) => shown(format!("{}（多項式の環。元は無限個）", eval::shown(&v)), Vec::new(), None),
             _ => Ok(None),
         }
+    }
+
+    /// 有限の環の元の条件を満たす番号のいちばん小さい値 $\min\{k\in\mathbb N\mid a^k=1\}$ を数にした行。
+    /// 番号がべきの指数だけに出る条件は、$\lvert K\rvert$ の 2 つ分までにくり返すので、そこまでに無ければ断る
+    fn smallest(&self, line: &str) -> Result<Option<(String, Vec<String>)>, String> {
+        let Some(k) = line.find("min ⦃") else { return Ok(None) };
+        let open = k + "min ".len();
+        let Some(end) = matching(&line[open..]).map(|e| open + e) else { return Ok(None) };
+        let inner = line[open..end].trim_start_matches('⦃');
+        let Some((v, cond)) = inner.split_once('∣') else { return Ok(None) };
+        let v = v.trim();
+        let Some(cond) = cond.trim().strip_prefix(&format!("({v}∈ℕ)∧")).filter(|_| v.chars().count() == 1) else { return Ok(None) };
+        let cond = crate::views::set_of_sets::bare(cond);
+        if !self.page.defs.iter().any(|(n, t)| t.contains("@gauss(") && mentions(cond, n)) {
+            return Ok(None);
+        }
+        let most = self.page.rings().iter().map(|r| 2 * r.order).max().unwrap_or(0).min(4096);
+        for n in 1..=most {
+            match self.page.calculate(&format!("@exists({v}∈⦃{n}⦄) ({cond})")) {
+                Ok((Val::Bool(true), _)) => {
+                    let new = format!("{}{n}{}", &line[..k], &line[end + '⦄'.len_utf8()..]);
+                    return Ok(Some((new, vec![format!("{} = 1, 2, … を順に入れて、初めて条件を満たす番号です", crate::expand::screen_name(v))])));
+                }
+                Ok((Val::Bool(false), _)) => {}
+                Err(Stop::Say(e)) => return Err(e),
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
     }
 
     /// 剰余環の元の所属 $2x+1\in\mathbb F_3[x]/(x^2+1)$・$(x+1)^{-1}\in K$: 左を、右の環の中で計算する。逆元の無い元なら、そう断る
@@ -712,7 +757,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let whole = renamed.clone();
     let src = whole.as_deref().unwrap_or(src);
-    let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )");
+    let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
     }

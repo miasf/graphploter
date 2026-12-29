@@ -561,10 +561,42 @@ pub(crate) fn orbit(e: &Expr, name: &str, from: i128, both: bool, params: &Param
     Some((found.into_iter().collect(), period))
 }
 
+/// 素数の全体 ℙ（自分で決めた名前でなければ）
+fn all_primes(s: &SetE) -> bool {
+    matches!(s, SetE::Named(n) if matches!(n.as_str(), "vec_P" | "bb_P") && crate::expand::set_def(n).is_none())
+}
+
+/// 素数を動かす文 $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$ の真偽と、例・反例の素数。
+/// 番号 $t$ から先の答えが周期 $m$ でくり返すなら、$t+m$ までの素数を 1 つずつ見て、その先は $m$ と互いに素な余りの類だけを見ればよい
+/// （$m$ と互いに素でない素数は $m$ 以下。互いに素な類には、素数が限りなくある — ディリクレの定理）
+fn over_primes(exists: bool, var: &str, body: &Formula, params: &Params) -> Option<(bool, Option<i128>)> {
+    let prime = |n: i128| i64::try_from(n).is_ok_and(crate::functions::is_prime);
+    let r = Reader { name: var, params, way: 1 };
+    let mut t = Tail { start: 1, period: 1 };
+    r.tail(body, &mut t)?;
+    let last = t.start.checked_add(t.period).filter(|n| *n <= MOST)?;
+    for n in (2..last).filter(|n| prime(*n)) {
+        if r.holds(body, n)? == exists {
+            return Some((exists, Some(n)));
+        }
+    }
+    for k in (t.start..last).filter(|k| gcd(*k, t.period) == 1) {
+        if r.holds(body, k)? == exists {
+            // 類の中のいちばん小さい素数（見つからなくても、あることは分かっている）
+            return Some((exists, (1..10_000).filter_map(|j| k.checked_add(j * t.period)).find(|n| prime(*n))));
+        }
+    }
+    Some((!exists, None))
+}
+
 /// 整数を 1 つ動かす文の真偽と、例・反例
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
     match f {
         Formula::Not(a) => decide(a, params).map(|(t, shown)| (!t, shown)),
+        Formula::Quant { exists, var, range: Some(range), body } if all_primes(range) => {
+            let (truth, at) = over_primes(*exists, var, body, params)?;
+            Some((truth, at.map(|n| vec![(var.clone(), format!("= {n}"))]).unwrap_or_default()))
+        }
         Formula::Quant { exists, var, range: Some(range), body } => {
             let (natural, own) = whole_range(range, var, params, 0)?;
             let all = if *exists { Formula::And(vec![own, (**body).clone()]) } else { Formula::Implies(Box::new(own), body.clone()) };

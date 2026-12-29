@@ -21,6 +21,8 @@ use crate::functions::Func;
 use crate::generic::Scan;
 use crate::parser::{Constant, Rel, Tok};
 
+mod permuted;
+
 /// 読み分ける字
 struct Letter {
     tok: Tok,
@@ -81,6 +83,19 @@ pub(crate) struct Opened {
 
 /// 式の一覧 `src` と、これから読む行 `rows` を書き直す（読み分ける字の定義の行が無ければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Opened> {
+    // 置換の名前の π は、関数の π(x)=… より先に
+    if let Some(mut o) = permuted::open(src, rows) {
+        if let Some(more) = functions(&o.src, rows, params) {
+            o.src = more.src;
+            o.notes.extend(more.notes);
+        }
+        return Some(o);
+    }
+    functions(src, rows, params)
+}
+
+/// [`open`] の、自分の関数
+fn functions(src: &str, rows: &mut [String], params: &Params) -> Option<Opened> {
     // 全部の行で呼ばれるので、字の並びだけで早く返す
     let candidate = |l: &str| {
         let l = l.trim_start();
