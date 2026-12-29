@@ -1506,6 +1506,18 @@ impl Solution {
                 let steep = |lo: f64, hi: f64| slope.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
                 let here = value(start, start);
                 let way = if here.lo > 0.0 { 1.0 } else if here.hi < 0.0 { -1.0 } else { 0.0 } * if right { 1.0 } else { -1.0 };
+                // 符号の変わらない 0 点（y' = −y² の 0）は、整数と半分の数で、値がちょうど 0 かを見る
+                let half = (2.0 * start).round();
+                let touch = (0..=200).map(|k| 0.5 * (half + way * f64::from(k))).filter(|e| (e - start) * way > 0.0).find(|e| {
+                    let at = Term::Num(Rat::from((2.0 * *e) as i64) / Rat::from(2));
+                    value(*e, *e).lo.abs() < 1e-9 && super::commands::expand(&super::diff::subst(&self.f, &self.y, &at)).is_zero()
+                });
+                if let Some(end) = touch.filter(|_| way != 0.0) {
+                    let (lo, hi) = (start.min(end), start.max(end));
+                    if value(lo, hi).dec >= Dec::Dac && steep(lo, hi).dec >= Dec::Dac {
+                        return true;
+                    }
+                }
                 let (mut step, mut last) = (1e-3 * (1.0 + start.abs()), 0.0);
                 for _ in 0..60 {
                     // 1 歩の間に 0 点が 2 つあっても（y(1 − y) の 0 と 1）見落とさないように、間も見る
