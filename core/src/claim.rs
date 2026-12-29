@@ -162,11 +162,16 @@ pub(crate) fn uncounted(source: &str) -> Option<String> {
 /// 集合の個数・大きさを値に持つ関数の定義の行 $c(n)=\lvert\{k\in\mathbb N\mid k^2\le n\}\rvert$ なら、その名前。
 /// 引数の値が決まるまで数えられないので、図は描けないことがある
 pub(crate) fn counting_definition(source: &str) -> Option<String> {
-    let (name, args) = crate::parser::definition_head(source)?;
-    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
     let right = source.split_once('=')?.1;
     let sized = sized_groups(right).iter().any(|g| g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)));
-    (own && sized && crate::expand::is_defined(&name)).then_some(name)
+    waiting_definition(source).filter(|_| sized)
+}
+
+/// 引数のある定義の行 $w(u,v)=\sum_{F(x,y)=(u,v)}\cdots$ の名前（引数に数を入れてから値の決まるものの説明に）
+pub(crate) fn waiting_definition(source: &str) -> Option<String> {
+    let (name, args) = crate::parser::definition_head(source)?;
+    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
+    (own && crate::expand::is_defined(&name)).then_some(name)
 }
 
 /// 括弧の外の文字だけの文
@@ -981,7 +986,7 @@ fn near(a: C, b: C) -> bool {
 }
 
 /// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
-const ROUGH: &str = "積分の誤差の見積もりが目標";
+pub(crate) const ROUGH: &str = "積分の誤差の見積もりが目標";
 /// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
 /// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
 const TRACED: &str = "境界は ";

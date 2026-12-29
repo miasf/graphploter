@@ -40,7 +40,7 @@
   let text = $state('')
   let name = $state('')
   const tours = $derived(way === 'axes' || way === 'seed')
-  const seen = $derived(observedAxes(space, view.n))
+  const seen = $derived(observedAxes(space, view.n, view.depth))
   const free = $derived.by(() => {
     for (let k = 1; ; k++) if (!view.turns?.some((t) => t.name === `向き ${k}`)) return `向き ${k}`
   })
@@ -98,12 +98,12 @@
     const home = record()
     if (w.at === null) {
       const done = w.t >= 1
-      put(done && w.turn ? w.turn : turnOf(w.leg.at(ease(w.t)), space, view.n), home)
+      put(done && w.turn ? w.turn : turnOf(w.leg.at(ease(w.t)), space, view.n, view.depth), home)
       if (done) stop()
       return
     }
     const kind = way as TourKind
-    const turn = turnOf(w.leg.at(ease(w.t)), space, view.n)
+    const turn = turnOf(w.leg.at(ease(w.t)), space, view.n, view.depth)
     put(turn, { kind, seed, at: w.at, t: w.into === undefined ? w.t : 0, home: home.home })
     if (w.t >= 1) leave(w.into ?? w.at + 1)
   }
@@ -174,7 +174,7 @@
       const best = searchTurn(all.map((p) => p.map((v, k) => v - (view.eye?.[seen[k]] ?? 0))), kind, { start: matrixOf(space, view), distance, seed })
       const score = kind === 'spread' ? `散らばり ${+best.from.spread.toPrecision(3)} → ${+best.spread.toPrecision(3)}` : `重なり ${percent(best.from.overlap)} → ${percent(best.overlap)}`
       text = `${score}（点 ${best.points} 個の標本・${best.tried} 通りの向きの中で一番。全部は調べていない${rest}）`
-      go(best.turn, turnOf(best.turn, space, view.n))
+      go(best.turn, turnOf(best.turn, space, view.n, view.depth))
     } finally {
       searching = false
     }

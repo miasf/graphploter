@@ -181,9 +181,16 @@ function nearCut(m: Placement, c: Cut): Cut {
   return clip(planesOf(m, null), c.pos, c.indices, c.more.map((data) => ({ data, wide: n > 0 ? data.length / n : 0 })))
 }
 
+/** 値の格子は作り直さず、格子の座標から画面への射影変換を付ける（光線は格子の座標で進める。volumeMaterial.ts の uPlace） */
+function placedVolume(m: Placement, v: NonNullable<MeshData['volume']>): NonNullable<MeshData['volume']> {
+  const [a, b, c, d] = [...m.rows, m.depth]
+  const near = d.some((x) => x !== 0) ? [-d[0], -d[1], -d[2], 1 - NEAR - d[3]] : undefined
+  return { ...v, place: [...a, ...b, ...c, -d[0], -d[1], -d[2], 1 - d[3]], near }
+}
+
 /**
  * 断面の図のメッシュを、世界の中に置いたもの。box は世界と一緒に回る箱（画面の 3 座標の範囲。null なら切らない）。
- * 格子線は元の座標で引く。光線・霧・切り口のふたは、写した形では使えないので外す（世界を回していなければ、元のまま）
+ * 格子線は元の座標で引く。陰関数の光線・切り口のふたは、写した形では使えないので外す（世界を回していなければ、元のまま）
  */
 export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): MeshData {
   const o = mesh.origin ?? [0, 0, 0]
@@ -244,5 +251,5 @@ export function placeInWorld(m: Placement, box: Box3 | null, mesh: MeshData): Me
       turned[k + 2] = s / long
     } else turned[k + 2] = 1
   }
-  return { ...flags, positions, normals: turned, gridCoords, complexValues, indices: cut.indices, solid: false, gpu3d: undefined, volume: undefined }
+  return { ...flags, positions, normals: turned, gridCoords, complexValues, indices: cut.indices, solid: false, gpu3d: undefined, volume: mesh.volume && placedVolume(m, mesh.volume) }
 }

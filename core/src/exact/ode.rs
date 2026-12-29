@@ -924,7 +924,7 @@ fn verify(p: &Problem, s: &Sol) -> Result<Checked, Stop> {
                     if !t.is_number() {
                         return Ok(Checked::Failed);
                     }
-                    let Ok(b) = ball::value(&t, 128) else { continue };
+                    let Ok(b) = ball::residue(&t) else { continue };
                     if !b.contains_zero() {
                         return Ok(Checked::Failed);
                     }
@@ -956,7 +956,7 @@ fn verify(p: &Problem, s: &Sol) -> Result<Checked, Stop> {
                     if !t.is_number() {
                         return Ok(Checked::Failed);
                     }
-                    let Ok(b) = ball::value(&t, 128) else { continue };
+                    let Ok(b) = ball::residue(&t) else { continue };
                     if !b.is_real() {
                         continue;
                     }

@@ -71,8 +71,9 @@ pub(super) fn is_statement(line: &str, claims: &Claims) -> bool {
     let Some((left, right)) = line.split_once('=') else { return false };
     let left = left.trim();
     let head = |t: &str| HEADS.iter().any(|h| !h.name.is_empty() && t.strip_prefix(h.text).is_some_and(|r| r.trim_start().starts_with(['(', '['])));
-    let valued = (0..right.len()).filter(|k| right.is_char_boundary(*k)).any(|k| head(&right[k..]) || ["@mean(", "@var(", "@prob("].iter().any(|m| right[k..].starts_with(m)));
-    head(left) && mentions(left, claims) && (valued || !names_random(right, claims))
+    let valued = (0..right.len()).filter(|k| right.is_char_boundary(*k)).any(|k| head(&right[k..]) || ["@mean(", "@var(", "@cumulant", "@prob("].iter().any(|m| right[k..].starts_with(m)));
+    // E[X]=∫ x f_X(x) dx（右辺が X の密度の積分）も、定義でなく値の等式
+    (head(left) || super::cumulant::leads(left)) && mentions(left, claims) && (valued || !names_random(right, claims) || super::shorthand::written(right, claims))
 }
 
 /// 乱数が無くても読める、綴りの決まった頭か（データの分散 `{Var} (L)`）
@@ -113,6 +114,10 @@ pub(super) fn rewritten_row(line: &str, claims: &Claims, taken: &dyn Fn(&str) ->
 
 /// 平均・分散・共分散の書き方を命令に書き直した文。直す所が無ければ `None`
 pub(super) fn rewritten(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    // 0・1 の乱数の X⊕Y
+    if let Some(open) = super::exclusive::opened(text, claims) {
+        return Some(rewritten(&open, claims, taken).unwrap_or(open));
+    }
     // 添字の書き方 f_X(x)・F_X(x)・μ_X を、先に命令・平均の文に
     if let Some(open) = super::shorthand::opened(text, claims, taken) {
         return Some(spelled_out(&open, claims, taken).unwrap_or(open));
@@ -146,6 +151,9 @@ fn spelled_out(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Opt
 /// 位置 `k` から始まる書き方 1 つの、書き直した文と、次の位置
 fn at(chars: &[char], k: usize, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Option<(String, usize)> {
     let starts = |t: &str| t.chars().enumerate().all(|(j, c)| chars.get(k + j) == Some(&c));
+    if let Some(found) = super::cumulant::spelled(chars, k, claims, taken, &|t| rewritten(t, claims, taken).unwrap_or_else(|| t.trim().to_string())) {
+        return Some(found);
+    }
     let h = HEADS.iter().find(|h| starts(h.text))?;
     // 前が添字・波括弧の名前の続き（`vec_E` など）なら、別の名前。`2E[X]`・`aE[X]` は掛け算
     if h.text.starts_with(char::is_alphabetic) && k > 0 {
@@ -242,7 +250,7 @@ pub(super) fn rule(line: &str, params: &Params, claims: &Claims, lines: &[&str])
     c.data = Some(std::rc::Rc::new(super::Held::Made(String::new())));
     with.list.push(c);
     let body = rewritten(right, &with, &|n| taken(n, line, params, claims, lines)).unwrap_or_else(|| right.trim().to_string());
-    ["@mean(", "@var(", "@cov(", "@corr(", "@prob("].iter().any(|m| body.contains(m)).then_some((name, args, body))
+    ["@mean(", "@var(", "@cov(", "@corr(", "@cumulant", "@prob("].iter().any(|m| body.contains(m)).then_some((name, args, body))
 }
 
 /// 文に、決めた乱数の名前があるか

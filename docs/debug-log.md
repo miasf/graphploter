@@ -15,8 +15,32 @@
   - $\{s\mid\lnot(-\frac53\le s\le1)\}=(-\infty,-\frac53)\cup(1,\infty)$ が偽: ∞ の端と有限の端を「近い」とみなしていた（区間が 2 つ以上あり、端が分数のとき）
   - $\min\{k\in\mathbb N\mid22^k\equiv1\pmod8\}=12$: 大きい累乗を小数で計算して余りが消えていた。余りの周期で調べ、「空集合」と言う
   - $R=\{(x,y)\in X^2\mid x\equiv y\pmod2\}$ の $R\subseteq R^{-1}$ が偽: 条件の境目の数値で調べていた。有限個の組は点を並べて比べる
+  - $\frac13\in\{y\mid\exists s,\ s<1-2y\land s>y\}$ が真: 端を小数で比べていた。四則だけの条件は、先に分数のまま消去する
+  - $\bigcap_{n=1}^5(-n+2,n+3)=(1,4)$ が偽: 両側が丸括弧の区間の ⋂ を、外積の ⋀ と読んでいた
+- **数**: 直しに使っていない種 13 の 6616 行で、違う答え 29 → 0、誤り 186 → 5、決められない 11 → 0
+- **まだできないもの**（`core/tests/qa_logic.rs` の `#[ignore]` と、種 13 の誤り。どれも違う答えでなく、断る）
+  - 値の無い点のある条件（$\frac{k+2}{k-3}\ge0$ の $k=3$）で選んだ集合の上の Σ
+  - ∪・∩・∖ を重ねた有限集合の上の Σ で、条件が 64 個を超えるもの。個数・最大は答える。原因はまだ絞れていない
+  - 中身が空になる条件の集合に付けた名前 $P$ の $\forall x\in P\ (x\in Q)$ が「点を結ぶ折れ線・凸包の合併です」と断る行が 1 つ
 - **読めるようにした書き方**: `\not\equiv`・$\max$ の下の `\substack`・`x\text{ は素数}`・$f(A)=[4,7)$・$f(A)=\{5\}$・$\sup f(A)$・$\lvert f^{-1}(B)\cap A\rvert$・$R=R^{-1}$・$\lvert R\circ R\rvert$・
   $\{A\subseteq S\mid\sum_{a\in A}a=7\}$・$\lnot(c\nmid a)$・括弧の中の $\{-1\}\cup\dots$・$\bigcap_i(-1,i+3]=(-1,4]$
+## 2026-12-28 検算: 積分・極限・級数・微分方程式（担当 qa5）
+
+`core/scripts/check_calculus.py` で行を作り、mpmath・手計算の答えと突き合わせた。テストは `core/tests/calculus_cross_check.rs`。
+始めの版は、種 5 の約 5,500 行で値・真偽の間違いが 112 行、8 秒以内に答えない行が 12 行。直した後は、種 5・7・8 の 16,601 行で間違い 0・25 秒を超える行 0、
+「決められない」が 942 行（5.7%）、答えの LaTeX を台本が読めない（根の和の形など）が 6 行。
+
+- **間違っていた値・真偽**（全部直した）
+  - 遠くで $x^{-p}$（$p<\frac32$）のようにゆっくり小さくなる ∞ までの積分: $\int_1^\infty x^{-6/5}dx$ が 4.9973、発散する $\int_1^\infty x^{-1/3}dx$ が $1.2\times10^{11}$（`quad_tail.rs`）
+  - 1 点・縁で大きくなる中身の領域の積分: 円板の上の $\frac1{\sqrt{1-x^2-y^2}}$ が 6.07（正しくは $2\pi$）、球の上の $\frac1{r^2}$ が 10.6（$4\pi$）、発散する $\frac1{x^2+y^2}$ が 173。
+    誤差の分からない粗い求積の値を、黙って出していた（`region_polar.rs`・`region.rs` の `top`）
+  - 発散する片側極限: $\frac{\sin x-x}{x^4}$ の $0^+$ が、桁落ちで 0（`limit.rs` の `lost_growth`）
+  - 正しい $\forall x\ \sum\frac{(2x)^n}{n!}=e^{2x}$・$\forall a>0\ \lim(1+\frac ax)^x=e^a$ が偽: 近似の数を正確な数として比べていた（`judge/near.rs`）
+- **決まるようになったもの**: $\int\frac{dx}{x\ln^2x}$・$\sum\frac1{k\ln^2k}$・$\zeta(1.01)$・$\sum\frac{(2n)!}{4^n(n!)^2(2n+1)}$・$\lim\frac{n!e^n}{n^n\sqrt n}$・$\sum(1-\cos\frac1n)$・
+  $\int\lvert x\rvert dx$・$\int\frac{xe^x}{(x+1)^2}dx$・$y'=y-y^2,\ y(2)=3$ の特殊解。根が無理数のオイラー型は 3〜5 秒 → すぐ
+- **残したもの**: 直線に沿って大きくなる中身の領域の積分 $\iint\frac{dxdy}{\sqrt{\lvert x-y\rvert}}$（値を出さない）、中身に文字のある広義積分の $\forall$ の主張（決められない）、
+  $\binom{2n}n\sqrt n/4^n$ の厳密値（値は出る）。3 つとも `#[ignore]` のテストにある。$\forall n\ \int_0^\pi\lvert\sin nx\rvert dx=2$ は 15 秒ほどかかって「決められない」
+- **時計で変わるテスト**: `multilimit` の `sampled_ridge_along_a_cubic` は、CPU が混むと時間切れで落ちる（単独では 12 回中 12 回通り、8 つ同時に流すと 24 回とも落ちた）
 
 ## 2026-12-27 集合の組・条件・判定の残り（担当 se2）
 
