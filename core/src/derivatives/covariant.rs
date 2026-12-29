@@ -552,8 +552,29 @@ fn lenient(line: &str, sheet: &Sheet, r: Read) -> Read {
     if own || told { r } else { Ok(r.unwrap_or(None)) }
 }
 
+/// `g_(ij)V^(i)V^(j)` の、決めていない V。V の i 乗と読まないため、g・R・Γ の番号と同じ文字の付いたものだけを見る
+fn unknown(line: &str, sheet: &Sheet) -> Option<String> {
+    if !has_metric(sheet) || !line.contains("^(") && !line.contains("_(") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let n = s.len_tokens();
+    let geometric = |k: usize| indexed_tensor(&s, k, sheet) || indexed_gamma(&s, k, sheet);
+    let letters: BTreeSet<String> = (0..n).filter(|k| geometric(*k)).flat_map(|k| placed(&s, k).0).map(|x| x.0).filter(|l| number_letter(l)).collect();
+    (0..n).find_map(|k| {
+        let v = var(&s, k).filter(|v| !geometric(k) && split(v).1.is_empty() && !taken(sheet, v) && !names::formal(sheet, v) && !v.contains('_'))?;
+        // 座標・曲線の x^i と、微分の d
+        (!matches!(v, "x" | "y" | "z" | "d" | "Gamma" | "delta" | "partial") && !curvature::is_name(v) && !(k > 0 && var(&s, k - 1) == Some("d"))).then_some(())?;
+        let found = slots(&s, k + 1, "");
+        (!found.is_empty() && found.iter().all(|x| letters.contains(&x.0))).then(|| v.to_string())
+    })
+}
+
 /// `∇_i V^j` の、決めていない V
 fn undefined(line: &str, sheet: &Sheet) -> Option<String> {
+    if let Some(v) = unknown(line, sheet) {
+        return Some(v);
+    }
     if !line.contains("@bdiff(") {
         return None;
     }
