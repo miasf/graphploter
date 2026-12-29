@@ -419,13 +419,13 @@ fn right(r: &Reading, page: &Page) -> Result<Expr, String> {
         return Err("最高階の導関数について 1 次の式でないので、複素の時間では解けません".into());
     }
     let mut f = neat(&div(neg(diff::subst(&whole, &top, &Term::zero())), c));
-    // 計算エンジンの文に書ける名前を通して、式に戻す
-    let plain = |k: usize| format!("zz{}", ["a", "b", "c", "d", "f"][k]);
+    // 計算エンジンの文に書ける名前（番号つきの文字。`zza` は z·z·a と読まれる）を通して、式に戻す
+    let plain = |k: usize| format!("z_{}", 90 + k);
     for k in 1..r.order {
         f = diff::subst(&f, &mark(k), &sym(&plain(k)));
     }
     let e = crate::parser::parse(&text(&f)).map_err(|e| e.to_string())?;
-    Ok(e.substitute(&|v| (1..r.order).find(|k| plain(*k) == v).map(|k| Expr::Var(mark(k)))))
+    Ok(e.substitute(&|v| (1..r.order).find(|k| plain(*k).replace('_', "") == v).map(|k| Expr::Var(mark(k)))))
 }
 
 /// 経路
@@ -511,18 +511,28 @@ impl Equation {
         crate::expand::isolated(|| crate::exact::ode_linear::solutions(&self.reading.shape, page.params, WORK).is_some() || crate::exact::ode::solution(&self.reading.shape, page.params, WORK).is_some())
     }
 
+    /// 解の式が無くても、今までの道が、実数の時刻 `at` の値を数値で答えるか（解の式の候補があれば、こちらの道で確かめる）
+    fn stepped(&self, at: f64, page: &Page) -> bool {
+        let known = || (3..5).any(|step| self.candidate(step, page).is_some());
+        crate::expand::isolated(|| crate::textbook::solutions::stepped(&self.reading.shape, at, page.params)) && !known()
+    }
+
     /// 解の式（文字は x）の候補を、軽いものから順に作る。`fits` に合ったものを返す
     pub(crate) fn formula<T>(&self, page: &Page, fits: impl Fn(Term) -> Option<T>) -> Option<T> {
+        (0..5).find_map(|k| self.candidate(k, page).and_then(&fits))
+    }
+
+    /// 解の式の候補の `step` 番目
+    fn candidate(&self, step: usize, page: &Page) -> Option<Term> {
         let r = &self.reading;
-        let one = |step: usize| match step {
+        match step {
             0 => flow::formula(r, page),
             1 => crate::expand::isolated(|| crate::exact::ode::solution(&r.shape, page.params, WORK)).filter(|s| s.x == "x").map(|s| s.phi),
-            2 => crate::expand::isolated(|| crate::exact::ode_linear::solutions(&r.shape, page.params, WORK)).and_then(|(v, l)| (v == "x").then(|| l.first().map(|p| p.1.clone())).flatten()),
+            2 => crate::expand::isolated(|| crate::exact::ode_linear::solutions(&r.shape, page.params, WORK)).and_then(|(v, l, side)| (v == "x" && side.is_none()).then(|| l.first().map(|p| p.1.clone())).flatten()),
             3 if self.order == 1 => self.separated(page),
             4 => crate::expand::isolated(|| crate::exact::ode::relation(&r.shape, page.params, WORK)).and_then(|f| self.rooted(&f)),
             _ => None,
-        };
-        (0..5).find_map(|k| one(k).and_then(&fits))
+        }
     }
 
     /// 変数を分ける形 $w'=h(t)\,g(w)$（$i$ があってもよい）: $\int\frac{dw}{g(w)}=\int h\,dt$ を $w$ について解いた式
@@ -717,7 +727,7 @@ fn asks(line: &str, eq: &Equation, page: &Page, plain: bool) -> Result<Vec<Ask>,
             let at = page.with(&arg, |t| crate::equation::eval_constant_complex(t, page.params));
             let Ok(at) = at else { continue };
             // 実数の点は、今までの道が答えられないとき（条件が別の行・解の式が陽でない）だけ
-            if at.im == 0.0 && !complex(eq) && !eq.reading.apart && eq.explicit(page) {
+            if at.im == 0.0 && !complex(eq) && !eq.reading.apart && (eq.explicit(page) || eq.stepped(at.re, page)) {
                 continue;
             }
             eq.straight(&arg, page)?

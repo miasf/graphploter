@@ -509,3 +509,8 @@ fn one(text: &str, names: &[&(String, String)], s: &Shape, sheet: &Sheet) -> Rea
     }
     Ok(None)
 }
+
+/// 解の式の無い方程式 `text`（未知関数は y）の、実数の点 `at` での値を、数値で決められるか
+pub(crate) fn stepped(text: &str, at: f64, params: &crate::eval::Params) -> bool {
+    matches!(numeric::value(text, "y", 0, at, params), Some(numeric::Value::Found(..)))
+}

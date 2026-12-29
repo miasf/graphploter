@@ -109,6 +109,12 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     }
     let out = apart(|| statement(source, params, stated));
     let kind = crate::expand::kind_label();
+    // 初項の無い漸化式の項は値が決まらず、飛ばされている
+    if kind.as_ref().is_some_and(|k| k.contains("決められません")) {
+        if let Some(e) = crate::expand::missing_start(source, params) {
+            return Some(Err(e));
+        }
+    }
     if out.is_none() || kind.as_ref().is_some_and(|k| k.contains("決められません")) {
         // とびとびの成分の集合が空か（点を並べずに数えて決める）
         if let Some(v) = crate::views::product_sets::emptiness(source, params) {

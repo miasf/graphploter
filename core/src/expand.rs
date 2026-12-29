@@ -2069,6 +2069,16 @@ pub(crate) fn bifurcation_points(map: &str, start: &Expr, lo: &Expr, hi: &Expr, 
     }).collect())
 }
 
+/// 行の使う漸化式の数列に初項が足りなければ、その誤りの文。値の決まらない項は飛ばして調べるので、足りないまま「調べた値では成り立つ」と言わないために使う
+pub(crate) fn missing_start(source: &str, params: &Params) -> Option<String> {
+    /// 初項が足りるかを見る番号（規則がここまでに初項へ行き着く）
+    const PROBE: i64 = 12;
+    let defs = current();
+    let used = |name: &str| source.match_indices(&format!("{name}_(")).any(|(at, _)| !source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+    let mut names = defs.seqs.iter().filter(|(name, seq)| seq.rules.iter().any(|r| r.recursive) && used(name));
+    names.find_map(|(name, _)| (PROBE..PROBE + 4).find_map(|k| Expander::new(&defs, params).term_value(name, k).err().filter(|e| e.contains("（初項 "))))
+}
+
 /// この行の規則で決まる項を描く。別の添字を指定する行には点を残す。
 pub(crate) fn sequence_terms(head: &SequenceHead, from: i64, to: i64, params: &Params) -> Result<Option<Vec<(i64, num_complex::Complex64)>>, String> {
     let defs = current();
@@ -5361,7 +5371,9 @@ impl<'a> Expander<'a> {
                 }
             } else if let Some(first) = self.defs.first_known_term(name, self.params) {
                 if *k < 0 || (*k < first && (root.0 != *name || root.1 >= first)) {
-                    return Err(missing((*k).max(0)));
+                    // 0 番より前まで戻ったのなら、足りないのは、決まっている初項に続く番号
+                    let next = || (first..).find(|i| !self.params.contains_key(&term_name(name, *i)) && self.defs.coordinate_start(name, *i).is_none());
+                    return Err(missing(if *k < 0 && first >= 0 { next().unwrap_or(0) } else { (*k).max(0) }));
                 }
             } else if *k < 0 || (*k == 0 && root.0 == *name && root.1 > 0 && rule.index.step.unsigned_abs() == 1) {
                 return Err(missing(i64::from(root.0 == *name && root.1 > 0 && rule.index.step.unsigned_abs() == 1)));

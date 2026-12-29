@@ -324,3 +324,15 @@ fn ranges_from_the_two_paths() {
     judged(true, &["{vec_v}=(1,i,2)", "@forall(theta) @norm(e^(i theta){vec_v})=@norm({vec_v})"]);
     judged(false, &["{vec_v}=(1,i,2)", "@forall(theta) @norm(e^(theta){vec_v})=@norm({vec_v})"]);
 }
+
+/// 係数に $x$ のある 2 階以上の方程式も、最高階について解いてから虚数の時刻まで続ける（$y'$ の仮の名前を、文字の積と読み違えない）
+#[test]
+fn coefficients_with_the_time() {
+    has(&["y''+xy'+y=0, y(0)=1, y'(0)=0", "y(i)=e^(1/2)"], "数値では合います");
+    judged(false, &["y''+xy'+y=0, y(0)=1, y'(0)=0", "y(i)=e"]);
+    has(&["x^2y''-2xy'+2y=0, y(1)=1, y'(1)=3", "y(i)=-2-i"], "数値では合います");
+    judged(false, &["x^2y''-2xy'+2y=0, y(1)=1, y'(1)=3", "y(i)=-2+i"]);
+    // 実数の時刻は、解の式で
+    judged(true, &["x^2y''-2xy'+2y=0, y(1)=1, y'(1)=3", "y(2)=6"]);
+    judged(false, &["x^2y''-2xy'+2y=0, y(1)=1, y'(1)=3", "y(2)=5"]);
+}

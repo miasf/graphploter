@@ -86,3 +86,18 @@ fn sizes_of_the_symmetric_group_and_distances() {
         (&["u,v,w∈ℝ^(3)", "abs(u+v-w)<=abs(u)+abs(v)"], false),
     ]);
 }
+
+/// 初項の足りない漸化式の項は値が決まらない。飛ばして「調べた値では成り立つ」と言わず、足りない初項を伝える
+#[test]
+fn statements_need_the_first_terms() {
+    let rule = "F_(n+2)=F_(n+1)+F_(n)";
+    for claim in ["@forall(n∈ℕ) F_(n)=7", "@forall(n∈ℕ) @sum(k,1,n) F_(2k)=F_(2n+1)", "@exists(n∈ℕ) F_(n)=7"] {
+        let e = Sheet::new(&[rule, claim]).error(1);
+        assert!(e.contains("初項 F_"), "{claim}: {e}");
+        let e = Sheet::new(&[rule, claim]).param("F0", 0.0).error(1);
+        assert!(e.contains("初項 F_1"), "{claim}: {e}");
+    }
+    let given = |claim: &str| Sheet::new(&[rule, claim]).param("F0", 0.0).param("F1", 1.0).kind(1);
+    assert!(given("@forall(n∈ℕ) @sum(k,1,n) F_(2k)=F_(2n+1)-1").starts_with("成り立つ（真）"));
+    assert!(given("@forall(n∈ℕ) @sum(k,1,n) F_(2k)=F_(2n+1)").starts_with("成り立たない（偽）"));
+}
