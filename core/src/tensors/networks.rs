@@ -12,7 +12,7 @@
 //! - 入口は [`open`]（`generic::install` の頭）。`{network}`・`Σ`・行列の名前の並びのどれでもない行は、字の並びだけ見てすぐ帰る。自分で答える行は `@tensornet(番号)` に替える
 //! - 番号は、その行の Σ の下に書いたものだけを足す。`{network}` の中で Σ を 1 つも書かなければ、2 度出る番号を足す（縮約の約束）
 //! - $\delta_{abc}$ は、番号 a, b, c を 1 つの共有の点にまとめたもの（$\sum_jA_{ij}B_{jk}C_{jl}$ の j と同じ図）
-//! - 番号の i は虚数単位にしない。読めない形（$B_{j+1,k}$・成分のべき）は、図にせずに理由を言う
+//! - 番号の i は虚数単位にしない。読めない形（$B_{j+1,k}$・平方根などのべき）は、図にせずに理由を言う
 
 use std::cell::RefCell;
 
@@ -53,8 +53,12 @@ pub(crate) struct Tensor {
     pub name: String,
     /// 上に書いた番号 $A^{(1)}$
     pub label: String,
-    /// 行列の積の中の印（転置は `T`、逆行列は `-1`、無ければ空）
-    pub mark: &'static str,
+    /// 行列の積の中で、転置して使うか（番号を付けた式では、番号の順が表すので偽）
+    pub turned: bool,
+    /// 逆行列を使うか
+    pub inverse: bool,
+    /// 成分を共役にするか（$A^*$ は、転置と共役の両方）
+    pub conj: bool,
     pub axes: Vec<Axis>,
 }
 
@@ -149,6 +153,7 @@ fn maybe(line: &str) -> bool {
     line.contains("{network}")
         || line.contains("{contractionorder}")
         || line.contains("@sum") && line.contains("_(")
+        || line.contains("{einsum}")
         || line.contains("∈ℝ^(") || line.contains("∈ℂ^(")
         || bare_product(line)
 }
@@ -157,7 +162,7 @@ fn maybe(line: &str) -> bool {
 fn bare_product(line: &str) -> bool {
     let body = right_side(line);
     let body = body.strip_prefix("@tr").unwrap_or(body);
-    body.chars().filter(char::is_ascii_uppercase).count() >= 3 && body.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " ()^_*{}vec".contains(c))
+    body.chars().filter(char::is_ascii_uppercase).count() >= 3 && body.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " ()^_*{}vec∗†".contains(c))
 }
 
 /// 名前だけの左辺 `D=`・`D_(il)=` の右の式（左辺が無ければ全部）
@@ -332,9 +337,21 @@ impl Page<'_> {
         if args.iter().any(|a| a.text.is_empty()) || args.is_empty() {
             return Err(format!("{}(…) の中に、Σ の式 $\\sum_{{j,k}}A_{{ij}}B_{{jk}}C_{{kl}}$ か、行列の積 $ABC$ を書いてください", head.name));
         }
+        if let Some((rule, list)) = labelled(line) {
+            let reading = self.einsum(&rule, &list)?;
+            return Ok(Some(self.shown(if head.name == NETWORK { What::Picture } else { What::Orders }, reading)));
+        }
         // 並べた行列は、左からの積
         let text = if args.len() == 1 { args[0].text.clone() } else { args.iter().map(|a| format!("({})", a.text)).collect::<Vec<_>>().join("*") };
-        let mut reading = self.read(&text, true)?;
+        // 答えに名前を付けた式 D_{il}=Σ… は、右辺の図（答えの軸は、左辺の番号の順）
+        let body = right_side(&text);
+        let mut reading = self.read(body, true)?;
+        if body.len() < text.len() && !reading.matrix {
+            let left = &text[..text.len() - body.len()];
+            if let Some(names) = left.split_once("_(").and_then(|(_, t)| letters_of(t.split_once(')')?.0)) {
+                reading.arrange(&names)?;
+            }
+        }
         // A, B, C と並べただけなら、括弧の順は決まっていない
         if args.len() > 2 {
             reading.written = None;
@@ -356,7 +373,11 @@ impl Page<'_> {
     /// 式だけの行・名前を決める行の右辺
     fn formula(&self, line: &str) -> Option<Shown> {
         let body = right_side(line);
-        let reading = self.read(body, false).ok()?;
+        let reading = match body.contains("{einsum}").then(|| labelled(body)) {
+            // 答えの軸の順が式に出てくる順と違うものは、Σ の式に書き直せない
+            Some(e) => e.and_then(|(rule, list)| self.einsum(&rule, &list).ok()).filter(|r| r.open.is_sorted())?,
+            None => self.read(body, false).ok()?,
+        };
         // 順を選べるのは 3 つから
         if reading.tensors.len() < 3 {
             return None;
@@ -388,6 +409,100 @@ impl Page<'_> {
         let part = r.product(0, s.len_tokens())?;
         r.finish(part)
     }
+}
+
+impl Page<'_> {
+    /// `einsum("ij,jk->ik",A,B)` の書き方: 右に無い番号について足す。-> の無い形は、1 回だけ出る番号をアルファベットの順に残す
+    fn einsum(&self, rule: &str, list: &[String]) -> Result<Reading, String> {
+        let (left, right) = rule.split_once("->").map_or((rule, None), |(a, b)| (a, Some(b)));
+        let groups: Vec<Vec<char>> = left.split(',').map(|g| g.chars().collect()).collect();
+        if groups.len() != list.len() {
+            return Err(format!("番号の組は {} つ、テンソルは {} つです", groups.len(), list.len()));
+        }
+        if let Some(g) = groups.iter().find(|g| g.is_empty() || g.iter().any(|c| !c.is_ascii_alphabetic())) {
+            return Err(format!("番号の組「{}」は、英字だけで書いてください", g.iter().collect::<String>()));
+        }
+        let mut letters: Vec<char> = Vec::new();
+        groups.iter().flatten().for_each(|c| if !letters.contains(c) { letters.push(*c) });
+        let out: Vec<char> = match right {
+            Some(r) => r.chars().collect(),
+            None => {
+                let mut once: Vec<char> = letters.iter().copied().filter(|c| groups.iter().flatten().filter(|x| *x == c).count() == 1).collect();
+                once.sort_unstable();
+                once
+            }
+        };
+        if out.iter().enumerate().any(|(k, c)| !letters.contains(c) || out[..k].contains(c)) {
+            return Err("-> の右には、左にある番号だけを 1 回ずつ書いてください".into());
+        }
+        let commas = |g: &[char]| g.iter().map(ToString::to_string).collect::<Vec<_>>().join(",");
+        let summed: Vec<char> = letters.iter().copied().filter(|c| !out.contains(c)).collect();
+        let mut text = if summed.is_empty() { String::new() } else { format!("@sumset(({}); ⊤)", commas(&summed)) };
+        for (g, t) in groups.iter().zip(list) {
+            let name = matches!(Scan::new(t), Some(s) if s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_))));
+            text += &if name { format!(" {t}_({})", commas(g)) } else { format!(" @falling({t},{})", commas(g)) };
+        }
+        let mut r = self.read(&text, true)?;
+        r.implied = false;
+        r.letters.iter_mut().for_each(|l| l.summed &= !out.iter().any(|c| l.name == c.to_string()));
+        r.open = (0..r.letters.len()).filter(|k| !r.letters[*k].summed).collect();
+        r.arrange(&out.iter().map(ToString::to_string).collect::<Vec<_>>())?;
+        Ok(r)
+    }
+}
+
+impl Reading {
+    /// 答えの軸を、書いた番号の順に並べる
+    fn arrange(&mut self, names: &[String]) -> Result<(), String> {
+        let find = |n: &String| self.open.iter().copied().find(|k| self.letters[*k].name == *n);
+        let found: Option<Vec<usize>> = names.iter().map(find).collect();
+        match found {
+            Some(o) if o.len() == self.open.len() && (1..o.len()).all(|k| !o[..k].contains(&o[k])) => self.open = o,
+            _ => {
+                let list = |v: Vec<String>| if v.is_empty() { "なし".to_string() } else { v.join(", ") };
+                let (left, right) = (list(names.iter().map(|n| shown_name(n)).collect()), list(self.open.iter().map(|k| shown_name(&self.letters[*k].name)).collect()));
+                return Err(format!("答えに書いた番号（{left}）と、外に出る番号（{right}）が違います"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `命令("ij,jk->ik",A,B)`・`{network}({einsum}(…))` の、番号の付け方とテンソルの文。この書き方でなければ None
+fn labelled(line: &str) -> Option<(String, Vec<String>)> {
+    let line = line.trim();
+    let inner = line[line.find('(')? + 1..].strip_suffix(')')?.trim();
+    if inner.starts_with("{einsum}") {
+        return labelled(inner);
+    }
+    let (rule, rest) = match inner.strip_prefix('"') {
+        Some(t) => t.split_once('"')?,
+        // 引用符の無い ij,jk->ik
+        None => {
+            let arrow = inner.find("->")?;
+            inner.split_at(arrow + inner[arrow..].find(',')?)
+        }
+    };
+    let list = split_args(rest.trim_start().strip_prefix(',')?)?.into_iter().map(|a| a.text).collect();
+    Some((rule.chars().filter(|c| !c.is_whitespace()).collect(), list))
+}
+
+/// 文字だけの番号の並び（数や式が混ざれば None）
+fn letters_of(text: &str) -> Option<Vec<String>> {
+    let s = Scan::new(text)?;
+    let mut out = Vec::new();
+    for k in 0..s.len_tokens() {
+        match s.tok(k)? {
+            Tok::Comma => {}
+            Tok::Var(v) => out.push(v.clone()),
+            Tok::Const(Constant::I) => out.push("i".into()),
+            Tok::Const(Constant::E) => out.push("e".into()),
+            // 番号の並び li・ln などが関数の名前と同じ字になる
+            Tok::Func(_) => out.extend(s.chars(s.start(k), s.end(k)).trim().chars().map(String::from)),
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// 番号の `i_1` を、名前 `{i}_1` に（i は虚数単位の字句になる）
@@ -491,17 +606,29 @@ impl Reader<'_> {
                     k = end;
                 }
                 Some(Tok::LParen) => {
-                    let end = self.closing(k)?;
-                    let mut p = self.product(k + 1, end)?;
-                    k = end + 1;
-                    if let Some((power, next)) = self.power(k) {
-                        match (power.as_str(), p.kind) {
-                            ("T", Kind::Matrix(l, r)) => p.kind = Kind::Matrix(r, l),
-                            _ => return Err(format!("括弧の {} 乗は、テンソルの図にできません（転置だけ使えます）", power)),
-                        }
-                        k = next;
-                    }
+                    let (end, first) = (self.closing(k)?, self.out.tensors.len());
+                    let p = self.product(k + 1, end)?;
+                    let (p, next) = self.raised(p, first, end + 1)?;
                     parts.push(p);
+                    k = next;
+                }
+                // 共役 \overline{A}・\overline{A_{ij}B_{jk}}
+                Some(Tok::Func(crate::functions::Func::Conj)) if self.s.tok(k + 1) == Some(&Tok::LParen) => {
+                    let (end, first, numbers) = (self.closing(k + 1)?, self.out.tensors.len(), self.out.coefficients.len());
+                    let p = self.product(k + 2, end)?;
+                    if self.out.coefficients.len() > numbers {
+                        return Err("共役の線の中の数は、線の外に出して書いてください".into());
+                    }
+                    self.out.tensors[first..].iter_mut().for_each(|t| t.conj = !t.conj);
+                    let (p, next) = self.raised(p, first, end + 1)?;
+                    parts.push(p);
+                    k = next;
+                }
+                // 式に付けた番号 (R^{-1})_{bc}・(AB)_{ij}
+                Some(Tok::Op(o)) if o == "falling" => {
+                    let end = self.closing(k + 1)?;
+                    parts.push(self.entry(k + 1, end)?);
+                    k = end + 1;
                 }
                 Some(Tok::Var(v)) => {
                     let v = v.clone();
@@ -529,6 +656,63 @@ impl Reader<'_> {
 
     fn closing(&self, k: usize) -> Result<usize, String> {
         (self.s.tok(k) == Some(&Tok::LParen)).then(|| self.s.close(k)).flatten().ok_or_else(|| "括弧が閉じていません".into())
+    }
+
+    /// 括弧に付いた $(AB)^T$・$(AB)^*$・$(A^T)^{-1}$。転置した積は、並びも逆にする（$B^TA^T$）。`first` は括弧の中の初めのテンソル
+    fn raised(&mut self, mut p: Part, first: usize, mut k: usize) -> Result<(Part, usize), String> {
+        while let Some((power, next)) = self.power(k) {
+            let conj = self.adjoint(&power);
+            match p.kind {
+                Kind::Matrix(l, r) if power == "T" || conj => {
+                    p.kind = Kind::Matrix(r, l);
+                    let own = &mut self.out.tensors[first..];
+                    for t in own.iter_mut() {
+                        t.turned = !t.turned;
+                        t.conj ^= conj;
+                    }
+                    own.reverse();
+                    let last = first + self.out.tensors.len() - 1;
+                    p.tree = p.tree.map(|t| mirrored(t, last));
+                }
+                Kind::Matrix(Some(_), Some(_)) if power == "-1" && self.out.tensors.len() == first + 1 => self.out.tensors[first].inverse ^= true,
+                _ => return Err(format!("括弧の {power} 乗は、テンソルの図にできません（転置と、行列 1 つの逆行列だけ使えます）")),
+            }
+            k = next;
+        }
+        Ok((p, k))
+    }
+
+    /// 共役転置の印（H は、決めた名前でないときだけ）
+    fn adjoint(&self, power: &str) -> bool {
+        matches!(power, "∗" | "*" | "†") || power == "H" && !self.page.known("H") && !self.page.params.contains_key("H")
+    }
+
+    /// `@falling(R^(-1),bc)`: 行列の式の成分 $(R^{-1})_{bc}$
+    fn entry(&mut self, open: usize, close: usize) -> Result<Part, String> {
+        let mut depth = 0i32;
+        let comma = (open + 1..close).find(|k| {
+            depth += i32::from(self.s.tok(*k) == Some(&Tok::LParen)) - i32::from(self.s.tok(*k) == Some(&Tok::RParen));
+            depth == 0 && self.s.tok(*k) == Some(&Tok::Comma)
+        });
+        let comma = comma.ok_or("番号を読めません")?;
+        let first = self.out.tensors.len();
+        let mut p = self.product(open + 1, comma)?;
+        let Kind::Matrix(l, r) = p.kind else { return Err("括弧に番号を付けられるのは、行列の積だけです".into()) };
+        let ends: Vec<usize> = l.into_iter().chain(r).collect();
+        let given = self.indices(comma + 1, close)?;
+        if ends.len() != given.len() {
+            return Err(format!("軸が {} 本の式に、番号が {} 個付いています", ends.len(), given.len()));
+        }
+        for (end, axis) in ends.into_iter().zip(given) {
+            match axis {
+                Axis::Letter(k) => self.unify(k, end),
+                Axis::Fixed(_) => self.out.tensors.iter_mut().flat_map(|t| &mut t.axes).filter(|x| **x == Axis::Letter(end)).for_each(|x| *x = axis),
+            }
+        }
+        // 転置は、番号の順が表している
+        self.out.tensors[first..].iter_mut().for_each(|t| t.turned = false);
+        p.kind = Kind::Lettered;
+        Ok(p)
     }
 
     /// 決めた行が、数 1 つの名前か（`c=2`）
@@ -649,7 +833,7 @@ impl Reader<'_> {
 
     /// 番号を付けたテンソル `A_(ij)`・`A_(ij)^((1))`・`T_(k)^(ij)`。`k` は名前の次の字句
     fn lettered(&mut self, name: &str, mut k: usize) -> Result<(Part, usize), String> {
-        let (mut above, mut below, mut label, mut turned) = (Vec::new(), Vec::new(), String::new(), false);
+        let (mut above, mut below, mut label, mut turned, mut times) = (Vec::new(), Vec::new(), String::new(), false, 1);
         loop {
             let end = match (self.s.tok(k), self.s.tok(k + 1)) {
                 (Some(Tok::Sub), Some(Tok::LParen)) if below.is_empty() => {
@@ -664,7 +848,13 @@ impl Reader<'_> {
                         label = inner[1..inner.len() - 1].to_string();
                     } else if inner == "T" {
                         turned = true;
-                    } else if self.command && above.is_empty() && inner.parse::<f64>().is_err() {
+                    } else if matches!(inner.as_str(), "∗" | "*" | "†") {
+                        let n = shown_name(name);
+                        return Err(format!("{n}^{inner} に番号を付けた形は、成分の共役とも、共役転置の成分とも読めます。$\\overline{{{n}_{{ij}}}}$ か $({n}^*)_{{ij}}$ と書いてください"));
+                    } else if let Some(n) = inner.parse::<usize>().ok().filter(|n| self.sums && times == 1 && !below.is_empty() && (2..=64).contains(n)) {
+                        // 成分のべき A_{ij}² は、同じテンソルを同じ番号で並べたもの
+                        times = n;
+                    } else if self.command && above.is_empty() && inner.contains(char::is_alphabetic) {
                         above = self.indices(k + 2, end)?;
                     } else {
                         return Err(format!("成分のべき {}^{inner} は、テンソルの図にできません", shown_name(name)));
@@ -683,19 +873,22 @@ impl Reader<'_> {
             }
             axes.reverse();
         }
-        self.out.tensors.push(Tensor { name: name.into(), label, mark: "", axes });
-        Ok((Part { tree: Some(Tree::Leaf(self.out.tensors.len() - 1)), fixed: true, kind: Kind::Lettered }, k))
+        let first = self.out.tensors.len();
+        self.out.tensors.extend(vec![Tensor { name: name.into(), label, turned: false, inverse: false, conj: false, axes }; times]);
+        let tree = (first + 1..first + times).fold(Tree::Leaf(first), |t, k| Tree::join(t, Tree::Leaf(k)));
+        Ok((Part { tree: Some(tree), fixed: times <= 2, kind: Kind::Lettered }, k))
     }
 
     /// 番号の無い行列・ベクトル `A`・`A^(T)`・`A^(-1)`・`A^(3)`
     fn matrices(&mut self, name: &str, mut k: usize, parts: &mut Vec<Part>) -> Result<usize, String> {
         let axes = self.page.axes_of(name)?;
-        let (mut turned, mut mark, mut times) = (false, "", 1);
+        let (mut turned, mut inverse, mut conj, mut times) = (false, false, false, 1);
         while let Some((p, next)) = self.power(k) {
             match (p.as_str(), axes) {
-                ("T", _) => (turned, mark) = (!turned, if turned { "" } else { "T" }),
-                ("-1", 2) if mark.is_empty() => mark = "-1",
-                (n, 2) if mark.is_empty() && times == 1 && n.parse::<usize>().is_ok_and(|n| (1..=64).contains(&n)) => times = n.parse().unwrap_or(1),
+                ("T", _) => turned = !turned,
+                (m, _) if self.adjoint(m) => (turned, conj) = (!turned, !conj),
+                ("-1", 2) => inverse = !inverse,
+                (n, 2) if times == 1 && n.parse::<usize>().is_ok_and(|n| (1..=64).contains(&n)) => times = n.parse().unwrap_or(1),
                 _ => return Err(format!("{}^({p}) は、テンソルの図にできません", shown_name(name))),
             }
             k = next;
@@ -708,7 +901,7 @@ impl Reader<'_> {
                 (None, false) => (vec![l], Kind::Matrix(Some(l), None)),
                 (None, true) => (vec![l], Kind::Matrix(None, Some(l))),
             };
-            self.out.tensors.push(Tensor { name: name.into(), label: String::new(), mark, axes: own.into_iter().map(Axis::Letter).collect() });
+            self.out.tensors.push(Tensor { name: name.into(), label: String::new(), turned, inverse, conj, axes: own.into_iter().map(Axis::Letter).collect() });
             parts.push(Part { tree: Some(Tree::Leaf(self.out.tensors.len() - 1)), fixed: true, kind });
         }
         Ok(k)
@@ -809,6 +1002,12 @@ impl Reader<'_> {
             }
         });
         out.letters = order.iter().map(|k| out.letters[*k].clone()).collect();
+        if !out.matrix {
+            // (AB)_{ij} の中の、字の無い番号
+            let taken: Vec<String> = out.letters.iter().map(|l| l.name.clone()).collect();
+            let mut free = ('a'..='z').chain('A'..='Z').map(String::from).filter(|n| !taken.contains(n));
+            out.letters.iter_mut().filter(|l| l.name.is_empty()).for_each(|l| l.name = free.next().unwrap_or_else(|| "?".into()));
+        }
         if out.matrix {
             // 鎖に沿って i, j, k, …
             const NAMES: [&str; 12] = ["i", "j", "k", "l", "m", "n", "p", "q", "r", "s", "a", "b"];
@@ -818,6 +1017,14 @@ impl Reader<'_> {
         }
         out.written = part.tree.filter(|_| part.fixed && out.tensors.len() > 2);
         Ok(out)
+    }
+}
+
+/// 左右を逆にした順。テンソル k は、`last` − k に
+fn mirrored(t: Tree, last: usize) -> Tree {
+    match t {
+        Tree::Leaf(k) => Tree::Leaf(last - k),
+        Tree::Join(a, b) => Tree::join(mirrored(*b, last), mirrored(*a, last)),
     }
 }
 
@@ -929,7 +1136,7 @@ impl Shown {
                 Some(d) => (Some(d.iter().map(|s| size_of(s, params)).collect::<Result<Vec<_>, _>>()?), None),
                 None if !t.label.is_empty() => (None, None),
                 None => {
-                    let block = components(t, r.matrix, params)?;
+                    let block = components(t, params)?;
                     (block.as_ref().map(|b| b.0.iter().map(|n| Size::Known(Nat::from(*n))).collect()), block)
                 }
             };
@@ -1067,8 +1274,21 @@ pub(crate) fn grouped(n: &Nat) -> String {
 /// 形と、行優先の成分（式のまま計算できなければ、形だけ）
 type Block = (Vec<usize>, Option<Vec<Term>>);
 
-/// 決めた行列・ベクトルの、形と成分。決めた行が無ければ None
-fn components(t: &Tensor, matrix_way: bool, params: &Params) -> Result<Option<Block>, String> {
+/// 決めた行列・ベクトルの、形と成分（逆行列・共役にした後）。決めた行が無ければ None
+fn components(t: &Tensor, params: &Params) -> Result<Option<Block>, String> {
+    let mut block = plain_components(t, params)?;
+    if let Some((_, Some(items))) = block.as_mut().filter(|_| t.conj) {
+        for x in items {
+            *x = match term::re_im(x) {
+                Some((re, im)) => term::add(vec![re, term::mul(vec![Term::int(-1), Term::Atom(term::Atom::I), im])]),
+                None => term::call(crate::functions::Func::Conj, vec![x.clone()]),
+            };
+        }
+    }
+    Ok(block)
+}
+
+fn plain_components(t: &Tensor, params: &Params) -> Result<Option<Block>, String> {
     let name = shown_name(&t.name);
     let text = written(&t.name);
     // 添字つきのテンソルの行（軸 3 本から・断面で決めたもの）
@@ -1092,11 +1312,11 @@ fn components(t: &Tensor, matrix_way: bool, params: &Params) -> Result<Option<Bl
         return Ok(Some((shape, None)));
     };
     let Some(mut e) = EMat::of_term(&exact).filter(|e| e.rows == m.rows && e.cols == m.cols) else { return Ok(Some((shape, None))) };
-    if t.mark == "-1" {
+    if t.inverse {
         if e.rows != e.cols {
             return Err(format!("{name} は {}×{} なので、逆行列はありません", e.rows, e.cols));
         }
-        if matrix_way && matrix::det(&e).is_ok_and(|d| matrix::is_zero(&d)) {
+        if matrix::det(&e).is_ok_and(|d| matrix::is_zero(&d)) {
             return Err(format!("{name} は行列式が 0 なので、逆行列はありません"));
         }
         e = matrix::inverse(&e).map_err(|_| format!("{name} の逆行列を計算できません"))?;

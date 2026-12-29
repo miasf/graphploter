@@ -232,7 +232,16 @@ fn what_cannot_be_drawn_is_said() {
     assert!(error(&["A∈ℝ^(2×3)", "B∈ℝ^(4×2)", "{network}(@sumset(j; ⊤) A_(ij)B_(jk))"]).contains("番号 j の大きさが合いません（A では 3、B では 4）"));
     assert!(error(&["A∈ℝ^(2×3)", "{network}(@sum(j,1,4) A_(ij)B_(jk))"]).contains("番号 j は 4 まで動きますが、A のその軸の大きさは 3"));
     assert!(error(&["{network}(@sumset(j; ⊤) A_(i,j)B_(j+1,k))"]).contains("番号の式"));
-    assert!(error(&["{network}(@sumset(j; ⊤) A_(ij)^(2)B_(jk))"]).contains("べき"));
+    assert!(error(&["{network}(@sumset(j; ⊤) A_(ij)^(1/2)B_(jk))"]).contains("べき"));
+    // Σ の無い式では、2 度出る番号を足す約束と紛れる
+    assert!(error(&["{network}(A_(ij)^(2)B_(jk))"]).contains("べき"));
+    // 共役か共役転置か決められない書き方・答えの番号の食い違い
+    assert!(error(&with(&TWO, "{network}(@sumset(j; ⊤) A_(ij)^(∗)B_(jk))")).contains("共役転置の成分とも読めます"));
+    assert!(error(&with(&TWO, "{network}(D_(mi)=@sumset(j; ⊤) A_(ij)B_(jk))")).contains("答えに書いた番号（m, i）と、外に出る番号（i, k）が違います"));
+    assert!(error(&with(&TWO, "{network}({einsum}(\"ij,jk->iz\",A,B))")).contains("-> の右には、左にある番号だけ"));
+    assert!(error(&with(&TWO, "{contractionorder}(\"ij,jk->ik\",A,B,C)")).contains("番号の組は 2 つ、テンソルは 3 つ"));
+    assert!(error(&with(&TWO, "{network}((ABC)^(-1))")).contains("行列 1 つの逆行列だけ"));
+    assert!(error(&with(&TWO, "{network}(@sumset(k; ⊤) @falling(AB,ijk)C_(kl))")).contains("軸が 2 本の式に、番号が 3 個"));
     assert!(error(&["{network}()"]).contains("書いてください"));
     assert!(error(&["{network}(A+B)"]).contains("図にできません"));
     assert!(error(&["T∈ℝ^(2×3×4)", "{network}(@sumset(k; ⊤) T_(jk)u_(k))"]).contains("軸が 3 本なのに、番号が 2 個"));
@@ -356,4 +365,131 @@ fn labels_above_and_greek_letters() {
     says(&["A=⟦1,2;3,4⟧", "{network}( @sumset((i_1,i_2); ⊤) A_(i_1i_2)A_(i_2i_1))"], &["足す番号 i_1, i_2", "値: 29"]);
     // 上に書いた番号
     says(&["{network}(T_(k)^(ij)u_(i)v_(j))"], &["足す番号 i, j、外に出る番号 k"]);
+}
+
+// ---------------------------------------------------------------------------
+// 短い書き方・定義の式のまま・名前と次元を変えた式が、同じ答えになる
+// ---------------------------------------------------------------------------
+
+/// 値の文（まとめる順の数の前まで）
+fn value(rows: &[&str]) -> String {
+    let s = last(rows);
+    s.notes.iter().find_map(|n| n.strip_prefix("値: ")).unwrap_or_else(|| panic!("値が無い: {rows:?} {:?}", s.notes)).split('。').next().unwrap().to_string()
+}
+
+fn judged(truth: bool, rows: &[&str]) {
+    let k = Sheet::new(rows).read(rows.len() - 1).map_or_else(|e| format!("誤り: {e}"), |l| l.kind);
+    assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rows:?}: {k}");
+}
+
+#[test]
+fn one_product_in_every_notation() {
+    // ABC = (7 3; 15 7)
+    for line in [
+        "{network}(ABC)",
+        "{network}(D=ABC)",
+        "{network}(@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))",
+        "{network}(@sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(kl))",
+        "{network}(D_(il)=@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))",
+        "{network}(@sumset(k; ⊤) @falling(AB,ik) C_(kl))",
+        "{network}(@sumset(j; ⊤) A_(ij) @falling(BC,jl))",
+        "{network}({einsum}(\"ij,jk,kl->il\",A,B,C))",
+        "{network}(\"pq,qr,rs->ps\",A,B,C)",
+        "{contractionorder}( ij,jk,kl->il ,A,B,C)",
+        "{contractionorder}(\"ij,jk,kl\",A,B,C)",
+        "{network}((C^(T)B^(T)A^(T))^(T))",
+    ] {
+        assert_eq!(value(&with(&TWO, line)), "(7, 3; 15, 7)", "{line}");
+    }
+    // 答えの番号の順を逆に書けば、転置
+    for line in ["{network}(D_(li)=@sumset((j,k); ⊤) A_(ij)B_(jk)C_(kl))", "{network}({einsum}(\"ij,jk,kl->li\",A,B,C))", "{network}((ABC)^(T))", "{network}(C^(T)B^(T)A^(T))"] {
+        assert_eq!(value(&with(&TWO, line)), "(7, 15; 3, 7)", "{line}");
+    }
+    // 真と偽の対: 順を変えない括弧・並びを変えた積・Σ の番号の付け方
+    for (truth, line) in [
+        (true, "(AB)C=A(BC)"),
+        (false, "(AB)C=(AC)B"),
+        (true, "@tr(ABC)=@tr(CAB)"),
+        (false, "@tr(ABC)=@tr(BAC)"),
+        (true, "@tr(ABC)=@sumset((i,j,k); ⊤) A_(ij)B_(jk)C_(ki)"),
+        (false, "@tr(ABC)=@sumset((i,j,k); ⊤) A_(ij)B_(jk)C_(ik)"),
+        (true, "@forall(i∈⦃1,2⦄) @forall(l∈⦃1,2⦄) @falling(ABC,il)=@sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(kl)"),
+        (false, "@forall(i∈⦃1,2⦄) @forall(l∈⦃1,2⦄) @falling(ABC,il)=@sum(j,1,2) @sum(k,1,2) A_(ij)B_(jk)C_(lk)"),
+        (true, "@sumset(k; ⊤) (@sumset(j; ⊤) A_(ij)B_(jk))C_(kl)=@sumset(j; ⊤) A_(ij)(@sumset(k; ⊤) B_(jk)C_(kl))"),
+        (false, "@sumset(k; ⊤) (@sumset(j; ⊤) A_(ij)B_(jk))C_(kl)=@sumset(j; ⊤) A_(ij)(@sumset(k; ⊤) B_(jk)C_(lk))"),
+        (true, "@sumset(j; ⊤) A_(ij)B_(jk)C_(jl)=@sumset((a,b,c); ⊤) @cdiff(abc) A_(ia)B_(bk)C_(cl)"),
+        (false, "@sumset(j; ⊤) A_(ij)B_(jk)C_(jl)=@sumset((a,b,c); ⊤) @cdiff(abc) A_(ai)B_(bk)C_(cl)"),
+    ] {
+        judged(truth, &with(&TWO, line));
+    }
+}
+
+#[test]
+fn other_names_and_sizes() {
+    // u(1×2)·M(2×3)·v(3×1): (1 2)(1 0 2; 0 1 1) = (1 2 4)、(3,1,1) と掛けて 9
+    let rows = ["M=⟦1,0,2;0,1,1⟧", "p=(1,2)", "q=(3,1,1)"];
+    for line in ["{network}(p^(T)Mq)", "{network}(@sumset((s,t); ⊤) p_(s)M_(st)q_(t))", "{network}(\"s,st,t->\",p,M,q)", "{network}(p_(s)M_(st)q_(t))"] {
+        assert_eq!(value(&with(&rows, line)), "9", "{line}");
+        // どちらから: 2·3 + 3 = 9 回、または 2·3 + 2 = 8 回
+        says(&with(&rows, line), &["（8 回"]);
+    }
+    judged(true, &with(&rows, "@sumset((s,t); ⊤) p_(s)M_(st)q_(t)=9"));
+    judged(false, &with(&rows, "@sumset((s,t); ⊤) p_(s)M_(st)q_(t)=8"));
+    // 形だけでも、3 通りの書き方で同じ費用: 6·2·5 + 6·5·3 = 150、2·5·3 + 6·2·3 = 66
+    let shapes = ["U∈ℝ^(6×2)", "V∈ℝ^(2×5)", "W∈ℝ^(5×3)"];
+    for line in ["{contractionorder}(U,V,W)", "{contractionorder}(@sumset((b,c); ⊤) U_(ab)V_(bc)W_(cd))", "{contractionorder}(\"ab,bc,cd->ad\",U,V,W)", "UVW", "{contractionorder}(UVW)"] {
+        says(&with(&shapes, line), &["掛け算が最小の順は U(VW)（66 回）"]);
+    }
+    says(&with(&shapes, "{contractionorder}(U,V,W)"), &["(UV)W: 掛け算 150 回"]);
+    // 手計算の式の真偽
+    judged(true, &["min(6*2*5+6*5*3,2*5*3+6*2*3)=66"]);
+    judged(false, &["min(6*2*5+6*5*3,2*5*3+6*2*3)=150"]);
+}
+
+#[test]
+fn inverses_with_letters() {
+    // Σ A_ia R_ab (R⁻¹)_bc B_ck = AB = (2 3; 4 7)
+    let rows = ["A=⟦1,2;3,4⟧", "R=⟦2,1;1,1⟧", "B=⟦0,1;1,1⟧"];
+    for line in ["{network}(ARR^(-1)B)", "{network}(@sumset((a,b,c); ⊤) A_(ia)R_(ab) @falling(R^(-1),bc) B_(ck))"] {
+        assert_eq!(value(&with(&rows, line)), "(2, 3; 4, 7)", "{line}");
+    }
+    judged(true, &with(&rows, "(AR)(R^(-1)B)=AB"));
+    judged(false, &with(&rows, "(AR)(RB)=AB"));
+    // 特異な R
+    assert!(error(&["A=⟦1,2;3,4⟧", "R=⟦2,1;4,2⟧", "B=⟦0,1;1,1⟧", "{network}(@sumset((a,b,c); ⊤) A_(ia)R_(ab) @falling(R^(-1),bc) B_(ck))"]).contains("行列式が 0"));
+    // 転置と逆行列は、どちらを先に書いても同じ: (A⁻¹)ᵀ = (−2 3/2; 1 −1/2)
+    for line in ["{network}((A^(T))^(-1)R)", "{network}((A^(-1))^(T)R)", "{network}(A^(-1)^(T)R)"] {
+        assert_eq!(value(&with(&rows, line)), "(−5/2, −1/2; 3/2, 1/2)", "{line}");
+    }
+}
+
+#[test]
+fn conjugates() {
+    // A = (1 i; 2 1): A*AA = (9+2i, 2+6i; 6−i, 3+2i)、Σ|A_ij|² = 7
+    let a = ["A=⟦1,i;2,1⟧"];
+    for line in ["{network}(A^(∗)AA)", "{network}(A^(†)AA)", "{network}(conj(A) ^(T)AA)", "{network}(@sumset((j,k); ⊤) @falling(A^(∗),ij) A_(jk)A_(kl))", "{network}(@sumset((j,k); ⊤) conj(A_(ji))A_(jk)A_(kl))"] {
+        assert_eq!(value(&with(&a, line)), "(9+2i, 2+6i; 6−i, 3+2i)", "{line}");
+    }
+    assert_eq!(value(&with(&a, "{network}(@sumset((i,j); ⊤) A_(ij) conj(A_(ij)))")), "7");
+    assert_eq!(value(&with(&a, "{network}(@tr(A^(∗)A))")), "7");
+    // 共役にしない 2 乗の和は 1 − 1 + 4 + 1 = 5
+    assert_eq!(value(&with(&a, "{network}(@sumset((i,j); ⊤) A_(ij)^(2))")), "5");
+    assert_eq!(value(&with(&a, "{network}(@sumset((i,j); ⊤) A_(ij)A_(ij))")), "5");
+}
+
+#[test]
+fn the_new_buttons_write_the_same_formula() {
+    let button = |rows: &[&str]| {
+        let look = Sheet::new(rows).read(rows.len() - 1).unwrap();
+        look.over.and_then(|s| match &s.actions.first()?.what {
+            Act::AddRows(v) => Some(v[0].clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(button(&with(&TWO, "(AB)^(T)C")).unwrap(), r"\operatorname{network}\left(\left(B^{T}A^{T}\right)C\right)");
+    assert_eq!(button(&with(&TWO, "A^(∗)BC")).unwrap(), r"\operatorname{network}\left(A^{*}BC\right)");
+    assert_eq!(button(&with(&TWO, "@sumset((a,b,c); ⊤) A_(ia)B_(ab) @falling(B^(-1),bc) C_(ck)")).unwrap(), r"\operatorname{network}\left(\sum_{a,b,c}A_{i a}B_{a b}\left(B^{-1}\right)_{b c}C_{c k}\right)");
+    assert_eq!(button(&with(&TWO, "{einsum}(\"ij,jk,kl->il\",A,B,C)")).unwrap(), r"\operatorname{network}\left(\sum_{j,k}A_{i j}B_{j k}C_{k l}\right)");
+    // 答えの番号の順を変えた einsum は、Σ の式にすると別の値になるので付けない
+    assert_eq!(button(&with(&TWO, "{einsum}(\"ij,jk,kl->li\",A,B,C)")), None);
 }

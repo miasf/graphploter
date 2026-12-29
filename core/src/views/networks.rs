@@ -123,12 +123,18 @@ impl<'a> Story<'a> {
             .iter()
             .map(|t| {
                 let up = if t.label.is_empty() { String::new() } else { format!("⁽{}⁾", raised(&t.label)) };
-                let mark = match t.mark {
-                    "T" => "ᵀ",
-                    "-1" => "⁻¹",
-                    _ => "",
+                let name = format!("{}{up}", shown_name(&t.name));
+                let name = match (t.inverse, t.turned || t.conj) {
+                    (true, true) => format!("({name}⁻¹)"),
+                    (true, false) => format!("{name}⁻¹"),
+                    _ => name,
                 };
-                format!("{}{up}{mark}", shown_name(&t.name))
+                match (t.turned, t.conj) {
+                    (true, true) => format!("{name}*"),
+                    (true, false) => format!("{name}ᵀ"),
+                    (false, true) => format!("conj({name})"),
+                    _ => name,
+                }
             })
             .collect();
         let names = plain
@@ -412,23 +418,30 @@ fn latex(r: &Reading) -> String {
             Tree::Leaf(k) => {
                 let t = &r.tensors[*k];
                 let mut s = name_latex(&t.name);
-                match t.mark {
-                    "T" => s += "^{T}",
-                    "-1" => s += "^{-1}",
-                    _ => {}
+                if t.inverse {
+                    s += "^{-1}";
+                    if !r.matrix || t.turned {
+                        s = format!(r"\left({s}\right)");
+                    }
                 }
                 if !t.label.is_empty() {
                     s += &format!("^{{({})}}", t.label);
                 }
                 if r.matrix {
-                    return s;
+                    return match (t.turned, t.conj) {
+                        (true, true) => s + "^{*}",
+                        (true, false) => s + "^{T}",
+                        (false, true) => format!(r"\overline{{{s}}}"),
+                        _ => s,
+                    };
                 }
                 let wide = t.axes.iter().any(|a| matches!(a, Axis::Fixed(v) if *v > 9));
                 let list: Vec<String> = t.axes.iter().map(|a| match a {
                     Axis::Letter(k) => name_latex(&r.letters[*k].name),
                     Axis::Fixed(v) => v.to_string(),
                 }).collect();
-                format!("{s}_{{{}}}", list.join(if wide { "," } else { " " }))
+                let s = format!("{s}_{{{}}}", list.join(if wide { "," } else { " " }));
+                if t.conj { format!(r"\overline{{{s}}}") } else { s }
             }
             Tree::Join(a, b) => [a, b].map(|x| if matches!(**x, Tree::Leaf(_)) { body(r, x) } else { format!(r"\left({}\right)", body(r, x)) }).concat(),
         }
