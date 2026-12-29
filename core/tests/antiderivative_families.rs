@@ -268,6 +268,30 @@ fn special_slider_values() {
     holds("$a=2 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=((7)/(3))");
 }
 
+/// 行の答えか注記に `words` があるか
+fn noted(line: &str, words: &str) -> bool {
+    see(line).kind.contains(words)
+}
+
+/// 分母の 0 で区切られる 1/cos x・1/sin x は、跳ぶ関数ではない（tan x と同じく、区間ごとに別の C）
+#[test]
+fn reciprocal_trigonometric_functions() {
+    for body in ["sec x", "csc x", "cot x", "((1)/(cos x))", "(sec x)^(2)"] {
+        let row = format!("@int(x)({body})");
+        assert!(noted(&row, "区切られた区間ごとに、別の C でよい"), "{body}");
+        assert!(!noted(&row, "跳ぶ点"), "{body}");
+    }
+    // 1/cos x + tan x は、cos x ≠ 0 の所では 0 にならない
+    assert!(see("@int(x)(sec x)").kind.starts_with("不定積分 ln|"), "{}", see("@int(x)(sec x)").kind);
+    holds("F(x)= @int(x)(sec x) ; F(pi/4)-F(0)=ln abs(1+sqrt(2))");
+    fails("F(x)= @int(x)(sec x) ; F(pi/4)-F(0)=ln abs(2+sqrt(2))");
+    // 途中で切れる式は、数値で積分した値を使う
+    holds("F(x)= @int(x)(((1)/(2+cos x))) ; F(2pi)-F(0)=((2pi)/(sqrt(3)))");
+    fails("F(x)= @int(x)(((1)/(2+cos x))) ; F(2pi)-F(0)=0");
+    assert!(noted("@int(x)(floor(x))", "跳ぶ点"));
+    assert!(!noted("@int(x)(cos x)", "区間ごと"));
+}
+
 /// 決めていない関数のままの公式
 #[test]
 fn formulas_for_any_functions() {

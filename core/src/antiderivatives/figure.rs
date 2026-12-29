@@ -187,7 +187,7 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
         scene.note(d);
     }
     if primitive.is_none() {
-        scene.note(if c.base.broken { "求めた原始関数の式は、定義域の途中で切れます（切れ目をまたぐと使えません）。図は、数値で積分した、つながった曲線です（近似）" } else { "原始関数の式が見つからないので、数値で積分した曲線です（近似）" });
+        scene.note(c.base.broken.unwrap_or("原始関数の式が見つからないので、数値で積分した曲線です（近似）"));
     }
     if let Some(x) = jump(row, body, &c.var, c.base.domain.as_ref().map_or(vec![(x0, x1)], |d| d.shown(x0, x1)))? {
         scene.note(format!("中身が跳ぶ点（{name} = {} など）では微分できないので、F′ = f となる関数は、その点をまたいではありません。図は、積み上げた値（ほかの点では微分が中身と同じ）", number(x)));
@@ -228,7 +228,8 @@ fn jump(row: &Row, body: &Expr, var: &str, spans: Vec<(f64, f64)>) -> Result<Opt
                 }
                 if (v - p).abs() >= (q - v).abs() { (b, q) = (m, v) } else { (a, p) = (m, v) }
             }
-            if (q - p).abs() > 0.3 * first {
+            // 狭めるほど大きくなるのは、跳びでなく限りなく大きくなる点（極）
+            if (q - p).abs() > 0.3 * first && (q - p).abs() < 3.0 * first {
                 return Ok(Some((a + b) / 2.0));
             }
         }

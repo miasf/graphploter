@@ -40,8 +40,8 @@ pub(super) struct Base {
     /// 初等関数などの式で書けたか（書けなければ、定積分の形）
     pub term: Option<Term>,
     pub domain: Option<Domain>,
-    /// 式はあるが、定義域の区間の途中で切れるので使わなかった
-    pub broken: bool,
+    /// 式はあるが使わなかったわけ（定義域の区間の途中で切れるなど）
+    pub broken: Option<&'static str>,
 }
 
 /// 積分定数 1 つ
@@ -121,7 +121,13 @@ fn dummy(text: &str) -> &'static str {
 fn tame(e: &Expr) -> Expr {
     use crate::functions::Func;
     e.rewrite(&|e| match e {
-        Expr::Call(Func::Erf | Func::FresnelS | Func::FresnelC, v) => Some(Expr::Call(Func::Sin, v.iter().map(tame).collect())),
+        // どの実数でも値のある関数
+        Expr::Call(Func::Erf | Func::FresnelS | Func::FresnelC | Func::Sinc | Func::Cbrt, v) => Some(Expr::Call(Func::Sin, v.iter().map(tame).collect())),
+        // 1/cos・1/sin・cos/sin
+        Expr::Call(f @ (Func::Sec | Func::Csc | Func::Cot), v) => {
+            let below = if *f == Func::Sec { Func::Cos } else { Func::Sin };
+            Some(Expr::Bin(crate::parser::BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(Expr::Call(below, v.iter().map(tame).collect()))))
+        }
         _ => None,
     })
 }
@@ -139,7 +145,7 @@ pub(super) fn base(var: &str, body: &str, params: &Params) -> Base {
         e.collect_vars(&mut letters);
     }
     letters.retain(|n| !params.contains_key(n));
-    let mut broken = false;
+    let mut broken = None;
     let read = e.and_then(|e| vanish::expr_with(&e, params, &letters).ok());
     // スライダーの文字のままで見つからなければ（x^a の a = −1 など）、今の値を入れて
     let tries = read.into_iter().flat_map(|(f, asm)| [Some((f.clone(), asm.clone())), vanish::at_sliders(&f, params).filter(|n| *n != f).map(|n| (n, asm))]).flatten();
@@ -149,15 +155,17 @@ pub(super) fn base(var: &str, body: &str, params: &Params) -> Base {
         vanish::at_sliders(&g, params).filter(|g| !g.has_division_by_zero())?;
         let text = engine_text(&g).filter(|_| !g.has_division_by_zero())?;
         // 途中で切れない式だけ
-        let whole = match &domain {
-            None => true,
-            Some(d) => parsed(&text).and_then(|p| domain::of(&tame(&p), var, params)).is_some_and(|p| d.within(&p)),
+        broken = match domain.as_ref().map(|d| (d, parsed(&text).and_then(|p| domain::of(&tame(&p), var, params)))) {
+            None => None,
+            Some((d, Some(p))) if d.within(&p) => None,
+            Some((_, Some(_))) => Some("求めた原始関数の式は、定義域の途中で切れます（切れ目をまたぐと使えません）。図は、数値で積分した、つながった曲線です（近似）"),
+            Some((_, None)) if logarithmic(&g, var) => None,
+            Some((_, None)) => Some("求めた原始関数の式が、定義域の途中で切れないかを確かめられません。図は、数値で積分した、つながった曲線です（近似）"),
         };
-        broken = !whole;
-        whole.then_some((text, g))
+        broken.is_none().then_some((text, g))
     });
     if let Some((text, g)) = found {
-        return Base { text, term: Some(g), domain, broken: false };
+        return Base { text, term: Some(g), domain, broken: None };
     }
     let s = dummy(body);
     let inner = super::read::renamed(body, var, s);
@@ -170,6 +178,35 @@ pub(super) fn base(var: &str, body: &str, params: &Params) -> Base {
         _ => from("0"),
     };
     Base { text, term: None, domain, broken }
+}
+
+/// $R+\sum c_i\ln|u_i|$（$R$・$u_i$ は、極のほかでは滑らかな式、$c_i$ は定数）の形か。
+///
+/// この形の原始関数は、中身が有限な点の近くで微分が有限なので、極も対数の発散も持たず、そこで切れない（$\arctan$ のような跳びは、この形には出ない）
+fn logarithmic(t: &Term, x: &str) -> bool {
+    use crate::functions::Func;
+    let still = |t: &Term| !crate::exact::solve::contains(t, x);
+    let log = |t: &Term| matches!(t, Term::Fn(Func::Ln, v) if matches!(v.as_slice(), [Term::Fn(Func::Abs, u)] if u.iter().all(|u| meromorphic(u, x))));
+    match t {
+        Term::Add(v) => v.iter().all(|t| logarithmic(t, x)),
+        Term::Mul(v) if v.iter().any(log) => v.iter().filter(|t| !still(t)).count() == 1,
+        t => log(t) || meromorphic(t, x),
+    }
+}
+
+/// 極のほかでは滑らかな式（多項式・sin・cos・tan・$e^{\text{多項式}}$ の、和・積・整数べき）か
+fn meromorphic(t: &Term, x: &str) -> bool {
+    use crate::functions::Func;
+    let entire = |t: &Term| crate::exact::solve::poly_in(t, x).is_some();
+    match t {
+        t if !crate::exact::solve::contains(t, x) => true,
+        Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(|t| meromorphic(t, x)),
+        Term::Pow(b, e) if **b == Term::Atom(term::Atom::E) => entire(e),
+        Term::Pow(b, e) => meromorphic(b, x) && e.as_rat().is_some_and(|q| *q.denominator() == crate::exact::num::Nat::ONE),
+        Term::Fn(Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Exp, v) => v.iter().all(entire),
+        _ => false,
+    }
 }
 
 /// $k\,e^{ax^2+bx+c}$（$a<0$）の原始関数 $k\,e^{c-\frac{b^2}{4a}}\frac{\sqrt\pi}{2\sqrt{-a}}\operatorname{erf}\left(\sqrt{-a}\left(x+\frac b{2a}\right)\right)$
@@ -436,7 +473,7 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
                 }
                 Side::Form { text, .. } => match crate::forms::potential(text, &plain, params) {
                     Ok(p) => match p.found.as_ref().and_then(engine_text) {
-                        Some(text) => Base { text, term: p.found, domain: None, broken: false },
+                        Some(text) => Base { text, term: p.found, domain: None, broken: None },
                         None => continue,
                     },
                     Err(_) => continue,
