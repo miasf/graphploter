@@ -750,9 +750,6 @@ fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
     if let Some(s) = stated::read(line, sheet)? {
         return Ok(Fate::Mine(Box::new(s), None));
     }
-    if let Some(text) = stated::everywhere(line, sheet) {
-        return Ok(Fate::Pass(text, Vec::new()));
-    }
     // disc(det(xA+B)) の行列式・P=uvᵀ−vuᵀ の成分 P_12
     if let Some(text) = forms::bundles(line, sheet).or_else(|| forms::entries(line, sheet)) {
         return Ok(match read(&text, sheet)? {

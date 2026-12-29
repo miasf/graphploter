@@ -459,7 +459,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     // これから読む行の、一覧に入れる文（入れないなら None）
     let mut own: Vec<(String, Option<String>)> = Vec::new();
     for (r, line) in rows.iter_mut().zip(written) {
-        let listed = match page.fate(&line, true)? {
+        // 番号 3 つの族の parts(T) は、対称性の行（views/symmetry）が族のまま読む
+        let fate = if line.starts_with("{parts}") { Fate::Keep } else { page.fate(&line, true)? };
+        let listed = match fate {
             Fate::Keep | Fate::Drop => Some(line.clone()),
             Fate::Text(t, notes) => {
                 NOTES.with(|n| n.borrow_mut().push((t.clone(), notes, page.uses(&line))));

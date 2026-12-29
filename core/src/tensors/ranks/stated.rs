@@ -539,33 +539,3 @@ fn near(not: bool, bounds: &[Bound], body: &str, sheet: &Sheet) -> Result<Option
     answer.notes.into_iter().for_each(|n| out.note(n));
     Ok(Some(out))
 }
-
-/// 番号の ∀ を外した等式 $\forall i,j,k\in\{1,2\},\ T_{ijk}=T_{jik}$。範囲が、どのテンソルでも軸の全部のときだけ（外した文は、土台が読む）
-pub(super) fn everywhere(line: &str, sheet: &Sheet) -> Option<String> {
-    if !line.trim_start().starts_with("@forall(") {
-        return None;
-    }
-    let (false, bounds, body) = quantifiers(line)? else { return None };
-    let [(None, l), (Some(_), r)] = &split(&body, &['='])[..] else { return None };
-    let mut met = 0;
-    for side in [l, r] {
-        for (_, part) in split(side, &['+', '-', '−']) {
-            for (name, below) in factors(&part)?.1 {
-                let letters: Vec<char> = below.chars().collect();
-                if letters.len() < 2 {
-                    return None;
-                }
-                let (_, t) = sheet.tensor(&name, 3).ok()?;
-                let t = t.filter(|t| t.shape.len() == letters.len())?;
-                for (c, n) in letters.iter().zip(&t.shape) {
-                    let b = bounds.iter().find(|b| b.name.chars().eq([*c]))?;
-                    if !b.all || b.space != Space::Places((1..=*n).collect()) {
-                        return None;
-                    }
-                }
-                met += 1;
-            }
-        }
-    }
-    (met >= 2).then_some(body)
-}
