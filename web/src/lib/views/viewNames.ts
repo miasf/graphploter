@@ -88,6 +88,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'hodge', feature: 'expansion', args: ['K'], ja: '三角形の網 K = [(1,2,3),…] の辺の上の流れで、頂点の値の差でも三角形を回る流れでもない、残りの次元（穴の数）' },
   { name: 'incidence', feature: 'expansion', args: ['K', '1'], ja: '三角形の網 K の、向きの付いた接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
+  // 縮約の順とテンソルネットワークの図
+  { name: 'network', feature: 'networks', args: ['ABC'], ja: '行列の積・Σ の式を、頂点（テンソル）と線（番号）の図に（▶ で 1 手ずつまとめる。掛け算の数と、途中の大きさ）' },
+  { name: 'contractionorder', feature: 'networks', args: ['A', 'B', 'C'], ja: 'まとめる順ごとの、掛け算の数・途中の成分の数の最大・同時に持つ数（Σ の式も渡せる）' },
   // 行列の標準形（文書 37 の LN4）
   // 道の反復積分（core/src/views/histories/paths.rs）
   { name: 'sig', feature: 'histories', args: ['X'], ja: '道 X の反復積分（通る順で変わる数）: 1 次・2 次・3 次の値と、囲む符号つきの面積。sig₁₂(X) は ∫_{s<t} dX¹ dX² の値' },
@@ -1243,6 +1246,19 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '−Σp log₂p', insert: '-\\sum_{b\\in\\left\\{0,1\\right\\}}p\\left(b\\right)\\log_{2}p\\left(b\\right)', ja: '情報の量の定義（p(b) の行が要る。割合が 0 の出力があると値なし）' },
     ],
   },
+  // 縮約の順とテンソルネットワークの図
+  {
+    group: '縮約', feature: 'networks', label: 'network', insert: '\\operatorname{network}\\left(ABC\\right)',
+    ja: '積を、頂点（テンソル）と線（番号）の図に（▶ で 1 手ずつまとめる。長押しで、番号で書いた形・環・共有の番号・鎖）',
+    variants: [
+      { label: 'ΣAᵢⱼBⱼₖCₖₗ', insert: '\\operatorname{network}\\left(\\sum_{j,k}A_{ij}B_{jk}C_{kl}\\right)', ja: '番号で書いた積（i と l が外に出る線）' },
+      { label: '環', insert: '\\operatorname{network}\\left(\\sum_{i,j,k}A_{ij}B_{jk}C_{ki}\\right)', ja: '輪になった縮約（値は tr(ABC)）' },
+      { label: '共有', insert: '\\operatorname{network}\\left(\\sum_{j}A_{ij}B_{jk}C_{jl}\\right)', ja: '3 つが共有する番号 j（1 つの点に集まる線）' },
+      { label: '鎖', insert: '\\operatorname{network}\\left(\\sum_{a,b}G_{pa}H_{aqb}K_{br}\\right)', ja: '隣どうしだけがつながる鎖（番号が 3 つのテンソルの分解。p, q, r が外に出る）' },
+      { label: 'A∈ℝ^(50×3)', insert: 'A\\in\\mathbb{R}^{50\\times3}', ja: '形だけの宣言（成分を決めずに、回数を数える）' },
+    ],
+  },
+  { group: '縮約', feature: 'networks', label: 'contractionorder', insert: '\\operatorname{contractionorder}\\left(A,B,C\\right)', ja: 'まとめる順ごとの、掛け算の数・途中の成分の数の最大・同時に持つ数（▶ の図つき）' },
   // 行列式の定義式（文書 35 の DT1）
   {
     group: '置換', feature: 'permutation', label: 'Σsgn(σ)Π', insert: '\\sum_{\\sigma\\in S_3}\\operatorname{sgn}\\left(\\sigma\\right)\\prod_{i=1}^{3}A_{i,\\sigma\\left(i\\right)}',
@@ -1365,6 +1381,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'symmetry',
   'set_of_sets',
   'permutation',
+  'networks',
   'rings',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',
@@ -1390,7 +1407,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分', groups: ['置換', '展開'], tab: 'matrix' },
+  { title: '置換と成分・縮約', groups: ['置換', '展開', '縮約'], tab: 'matrix' },
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },

@@ -34,6 +34,7 @@ pub mod matrices;
 pub mod matrix_family;
 pub mod multilinear;
 pub mod multipole;
+pub mod networks;
 pub mod order;
 pub mod orthogonal;
 pub mod ordered;

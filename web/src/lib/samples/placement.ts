@@ -21,6 +21,7 @@ import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as FIBRES } from './views/fibres.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
+import { SAMPLES as NETWORKS } from './views/networks.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
@@ -34,7 +35,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, areas: AREAS, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, networks: NETWORKS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -1326,6 +1327,8 @@ export const PLACEMENT: readonly Placement[] = [
       { old: 'ベクトル・行列', labels: [
         '点の雲が、いちばん伸びている向きを当てる — 赤い矢印の向きに点を投げた影の、散らばりの大きさが q。b を回して q をいちばん大きくすると、緑の直線に重なる。この直線が、表 S のいちばん大きい固有値の向き',
       ] },
+      // 積をまとめる順と、部品の鎖（縮約の順の図）
+      { old: 'ベクトル・行列', file: 'networks' },
     ],
   },
   {

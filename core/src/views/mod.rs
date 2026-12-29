@@ -129,6 +129,7 @@ pub(crate) mod landau;
 pub(crate) mod approach;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
+pub(crate) mod networks;
 pub mod numbers;
 mod vector_values;
 pub(crate) mod operators;
@@ -285,6 +286,9 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("bdd", "waveform", waveform::bdd),
     // 置換だけの行（文書 35 の DT1。`textbook/permutations.rs` が作る）
     ("permutation", "permutation", permutation::single),
+    // 縮約の順とテンソルネットワークの図（行は `tensors::networks::open` が先に `@tensornet(番号)` に替える）
+    ("network", "networks", networks::row),
+    ("contractionorder", "networks", networks::row),
     // ルンゲ・クッタの表の次数・三角形の網の上の流れの残りの次元（`expansion.rs`）
     ("rkorder", "expansion", expansion::order_row),
     ("hodge", "expansion", expansion::mesh_row),
@@ -314,6 +318,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("index_rows", index_rows::row),
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
+    // 縮約の順とテンソルネットワークの図 `@tensornet(番号)`（`tensors/networks.rs` が作る。無ければすぐ帰る）
+    ("networks", networks::row),
     // 道の反復積分（`@iterint(…)`・`sig(X)`）と、入力が並びの遅れの積（`@pastof(…)`）。命令が無ければすぐ帰る
     ("histories", histories::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
@@ -489,6 +495,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("vector_values", vector_values::row),
     // Δ・∇・Σ だけの、文字の入った等式（文書 41 の CG4）。ほかの機能の後で
     ("discrete_late", crate::derivatives::moving::late),
+    // 3 つ以上の行列・テンソルの積の行に、図へ進むボタンだけを足す（ほかの機能の後で）
+    ("networks", networks::button),
 ];
 
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。

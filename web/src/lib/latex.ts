@@ -4043,7 +4043,8 @@ class Converter {
           this.out += ` @multisum(${multi[1]},${multi[2] === '=' ? multi[3] : 0},${hi ?? top}) `
           return
         }
-        const m = lo?.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*=(.+)$/)
+        // ギリシャ文字の番号 \sum_{\alpha=1}^{2} は {alpha}
+        const m = lo?.match(/^\s*((?:[A-Za-z]\w*|\{\w+\}(?:_\d+)?)(?:\s*,\s*(?:[A-Za-z]\w*|\{\w+\}(?:_\d+)?))*)\s*=(.+)$/)
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
         if (lo !== null && (hi === null || big) && !(m && hi !== null)) {
           // 集合の上: 添字は「n ∈ …」「(m,n) ∈ …」「d ∣ …」の左、または連鎖 a ≤ n ≤ b の真ん中
@@ -4066,13 +4067,11 @@ class Converter {
             this.out += ` @${op}((${cond.replace(/\s+/g, '')}); ⊤) `
             return
           }
-          // 番号がギリシャ文字の \sum_{\mu}・\sum_{\mu,\nu} と、カンマの無い \sum_{ij}（テンソルの縮約。範囲はテンソルの大きさから）
-          if (hi === null && !big) {
-            const letters = /^\s*(?:\{[a-z]+\}|[A-Za-z])(?:\s*,\s*(?:\{[a-z]+\}|[A-Za-z]))*\s*$/.test(cond) ? cond.split(',').map((n) => n.trim()) : GREEK_INDICES.test(cond) ? cond.split(',').map((n) => `{${n.replace(/[{}\s]/g, '')}}`) : /^\s*[a-z]{2,6}\s*$/.test(cond) ? [...cond.trim()] : []
-            if (letters.length > 0 && new Set(letters).size === letters.length) {
-              this.out += letters.length === 1 ? ` @${op}(${letters[0]}; ⊤) ` : ` @${op}((${letters.join(',')}); ⊤) `
-              return
-            }
+          // 続けて書いた番号 \sum_{ijk}・ギリシャ文字の \sum_{\alpha,\beta}・\sum_{i_1,i_2}（範囲は、計算エンジンが行列・テンソルの大きさから決める）
+          const letters = hi === null && !big ? indexLetters(cond) : null
+          if (letters !== null) {
+            this.out += ` @${op}(${letters.length > 1 ? `(${letters.join(',')})` : letters[0]}; ⊤) `
+            return
           }
           // \bigcup_{r>0}\bigcap_{r<t} の内側で動くのは、外の r でないほう
           const pair = big ? /^\s*([A-Za-z]\w*|\{\w+\})\s*(?:<=|<|>=|>)\s*([A-Za-z]\w*|\{\w+\})\s*$/.exec(cond) : null
@@ -8128,6 +8127,13 @@ function indexConditions(cond: string, sym: string, continuous: boolean): string
   return step === 1 ? range : `${range},mod(${v},${step})=${((Number(first[0]) % step) + step) % step}`
 }
 
+/** 番号の文字だけの並び `ijk`・`{alpha},{beta}`・`mu nu`・`i_1,i_2`（ギリシャ文字は波括弧を付けて返す。違うものが並ぶときだけ。ほかの形なら null） */
+function indexLetters(cond: string): string[] | null {
+  const words = cond.trim().split(/[\s,]+/)
+  const names = words.flatMap((w) => (/^(?:theta|phi|rho|sigma|tau|mu|nu|psi|pi)(?:_\d+)?$/.test(w) ? [w.replace(/^[a-z]+/, '{$&}')] : (w.match(/\{\w+\}(?:_\d+)?|[A-Za-z](?:_\d+)?|./g) ?? [])))
+  return names.length > 0 && names.every((n) => /^(?:\{\w+\}|[A-Za-z]+)(?:_\d+)?$/.test(n)) && new Set(names).size === names.length ? names : null
+}
+
 /** 条件の並び `1<=i<=3,1<=j<=3,i≠j` が範囲を決めている、2 つ以上の添字 */
 function rangedIndices(cond: string): string[] {
   const names = topCommas(cond).map((p) => /^[^<>=≠]+(?:<=|<)\s*([A-Za-z]\w*)\s*(?:<=|<)[^<>=≠]+$/.exec(p.trim())?.[1]).filter((n): n is string => n !== undefined)
@@ -8597,9 +8603,6 @@ function listedLimitApproach(groups: Token[][], sup: Token[] | null): { variable
   if (targets.some((t) => t === '')) throw new LatexError('多変数の極限の近づく先を書いてください')
   return { variables, targets }
 }
-
-/** 番号に使うギリシャ文字の並び（変換した後の字 `mu`・`{alpha} , beta`） */
-const GREEK_INDICES = /^(?:\s*\{?(?:alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|chi|psi|omega|theta|phi)\}?\s*(?:,|$))+$/
 
 function limitApproach(sub: Token[] | null, sup: Token[] | null, conditioned = false) {
   let conditions = sub ?? []

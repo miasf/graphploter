@@ -681,6 +681,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    let declared = src;
     // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
     let higher = crate::high_rows::open(src, rows, params);
     let src = higher.as_deref().unwrap_or(src);
@@ -689,6 +690,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = marked.as_deref().unwrap_or(src);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える
+    // （形の宣言 A∈ℝ^(50×3) も読むので、宣言の行を外す前の一覧で）
+    let offer = crate::tensors::networks::open(declared, rows, params)?;
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
@@ -730,6 +734,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
+    crate::tensors::networks::settle(offer, rows);
     Ok(out)
 }
 

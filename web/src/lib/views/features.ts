@@ -59,6 +59,8 @@ export const VIEW_FEATURES = [
   'surface_area',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
+  // 縮約の順とテンソルネットワークの図
+  'networks',
   // 環・体・加群の図（文書 42 の ST8）
   'rings',
   // 対称性での分け方: 行列の 3 つの部分・I, X, Y, Z の和・1 次式の累乗の和

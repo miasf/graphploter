@@ -99,6 +99,11 @@ check('引数の範囲', argumentOfRange('0<=t<=1', ['C(t)=(1+i)t']), 'C')
 check('ほかの文字の範囲', argumentOfRange('0<=t<=1', ['C(s)=(1+i)s', 'y=x']), null)
 check('範囲でない行', pathOfRange('x=1', ['C(t)=t', '@intset(C; {d_z})(1)']), null)
 
+// 行列・テンソルの形だけの宣言は、縮約の順を数える行・行列の積の行へ渡す
+for (const latex of [R`A\in\mathbb{R}^{50\times3}`, R`G\in\mathbb{R}^{2\times d},H\in\mathbb{R}^{d\times2\times d}`, R`A,B\in\mathbb{R}^{2\times2}`, R`A\in M_{2,3}\left(\mathbb{R}\right)`]) check(latex, isCompanionRow(latexToText(latex)), true)
+for (const latex of [R`\left(x,y\right)\in\mathbb{R}^2`, R`f:\mathbb{R}\to\mathbb{R}`, R`\left\{A\in\mathbb{R}^{2\times2}\mid\det A=1\right\}`, R`A=\begin{pmatrix}1&2\\3&4\end{pmatrix}`]) check(latex, isCompanionRow(latexToText(latex)), false)
+for (const [latex, want] of [[R`\operatorname{network}\left(ABC\right)`, true], [R`\sum_{j}A_{ij}B_{jk}`, true], [R`ABC`, true], [R`\left(AB\right)C`, true], [R`y=x^2`, false], [R`x^2+1`, false]] as const) check(latex, readsCompanions(latex), want)
+
 // 包含写像の宣言は、引き戻し ι^*ω の行へ渡す
 check('包含写像', isCompanionRow(latexToText(R`\iota:\partial M\hookrightarrow M`)), true)
 

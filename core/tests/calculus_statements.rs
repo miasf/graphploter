@@ -94,7 +94,7 @@ fn continuous_everywhere() {
             "f(x)=((1)/(x));;@forall(a∈(0,∞)) @lim(x,a) f(x)=f(a)",
         ],
         &[],
-        &["f(x)=@cases(1,x>0;0);;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=floor(x);;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=((1)/(x));;@forall(a) @lim(x,a) f(x)=f(a)"],
+        &["f(x)=@cases(1,x>0;0);;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=floor(x);;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=((1)/(x));;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=((x^(2))/(x));;@forall(a) @lim(x,a) f(x)=f(a)", "f(x)=abs(x);;@forall(x) @lim(h,0) ((f(x+h)-f(x))/(h))=f'(x)", "f(x)=ln(x);;@forall(a) @lim(x,a) f(x)=f(a)", "@forall(v∈ℝ^(2)) ((abs(v)^(2))/(abs(v)))=abs(v)"],
     );
 }
 

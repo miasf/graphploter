@@ -36,6 +36,7 @@ use crate::views::set_of_sets::split;
 
 mod calc;
 mod claims;
+pub(crate) mod networks;
 mod sets;
 mod text;
 pub mod value;
