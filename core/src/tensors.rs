@@ -983,6 +983,14 @@ impl Page<'_> {
         if !self.mentions(&m) && !(row && self.lettered(&m)) {
             return Ok(Fate::Keep);
         }
+        // 名前を決めた、ただ 1 つの行は主張でない（その行から決まる値どうしを比べると、いつも真になる）
+        let defines = |h: &Head| {
+            let own = |l: &String| head(&quoted(&marked(l))).is_some_and(|g| g.name == h.name);
+            h.places.iter().flatten().any(|p| matches!(p, Place::Letter(_))) && self.sheet.rule(&h.name).is_none() && self.lines.iter().filter(|l| own(l)).count() == 1
+        };
+        if row && head(&m).is_some_and(|h| defines(&h)) {
+            return Ok(Fate::Keep);
+        }
         // 番号を ∀・∃ で動かした主張と、成分ごとの不等式
         if row && claims::looks(&m) {
             match self.claimed(&m) {
