@@ -112,7 +112,7 @@ fn decides(line: &str, name: &str) -> bool {
 }
 
 /// 行が、名前 `name` を組 `n=(a,b)`・`n=1/√2 (1,1)` で決める行か
-fn tuple(line: &str, name: &str) -> bool {
+pub(super) fn tuple(line: &str, name: &str) -> bool {
     let Some(s) = Scan::new(line.trim()) else { return false };
     let Some(last) = s.len_tokens().checked_sub(1) else { return false };
     decides(line, name)
@@ -269,7 +269,9 @@ fn first_sum(text: &str) -> Option<(usize, usize, String)> {
 }
 
 /// 成分の共役 $\phi_{jk}^*$・$\phi^*_{jk}$ を `conj({phi}_(jk))` に
-pub(super) fn conjugates(line: &str) -> Option<String> {
+///
+/// 番号 1 つの $v_i^*$ は、v が組（`vector`）のときだけ。行列の列 $K_k^*$ は、行列の共役転置のまま
+pub(super) fn conjugates(line: &str, vector: &dyn Fn(&str) -> bool) -> Option<String> {
     const STAR: &str = "^(∗)";
     if !line.contains(STAR) || !line.contains("_(") {
         return None;
@@ -284,11 +286,12 @@ pub(super) fn conjugates(line: &str) -> Option<String> {
             continue;
         }
         let name = s.chars(s.start(k), s.end(k));
+        let entry = |from: usize, e: usize| crate::textbook::entries::plain_indices(&s, from + 2, e).is_some_and(|v| v.len() > 1 || strain::letter(s.tok(k)).is_some_and(|n| vector(&n)));
         let (sub, end) = match index(k + 1) {
-            Some(e) if star(e + 1) => (s.chars(s.start(k + 1), s.end(e)), e + 4),
+            Some(e) if star(e + 1) && entry(k + 1, e) => (s.chars(s.start(k + 1), s.end(e)), e + 4),
             None if star(k + 1) => match index(k + 5) {
-                Some(e) => (s.chars(s.start(k + 5), s.end(e)), e),
-                None => continue,
+                Some(e) if entry(k + 5, e) => (s.chars(s.start(k + 5), s.end(e)), e),
+                _ => continue,
             },
             _ => continue,
         };
@@ -321,7 +324,15 @@ pub(super) fn weights(line: &str, made: &mut Vec<(String, String)>) -> Option<St
         out += &if index.bytes().all(|b| b.is_ascii_digit()) { format!(" {name}_{index} ") } else { format!(" {name}_({index}) ") };
         at = s.end(e);
     }
-    (at > 0).then(|| out + &s.chars(at, s.len()))
+    if at == 0 {
+        return None;
+    }
+    let out = out + &s.chars(at, s.len());
+    // softmax(s)_1=3/4 は、名前の定義でなく、確かめる等式
+    match out.split_once('=') {
+        Some((l, r)) if l.trim().starts_with("{weights") && !r.contains('=') && !l.contains(['<', '>', '≠']) => Some(format!("{}={}", r.trim(), l.trim())),
+        _ => Some(out),
+    }
 }
 
 /// Σ の中の $p_i\log_2p_i$ を、$p_i=0$ なら 0 と約束した `@plogp(p_i,2)` に（∞ までの和・Σ の無い式は変えない）

@@ -466,6 +466,12 @@ impl Tables {
         self.rules.contains_key(name) && r.ranges.iter().all(from_one) && self.sizes.get(name).is_some_and(|(r, c)| (1..=MAX_SIZE).contains(r) && (1..=MAX_SIZE).contains(c))
     }
 
+    /// 名前の番号 2 つの式が、どれも 1 から始まる大きさ 6 までの行列と決まるか（[`Tables::sized`] の、行の分からないとき）
+    pub(super) fn small(&self, name: &str) -> bool {
+        let from_one = |r: &Option<Range>| r.as_ref().is_none_or(|r| r.0 == "1");
+        self.rules.get(name).is_some_and(|r| r.ranges.iter().all(from_one)) && self.sizes.get(name).is_some_and(|(r, c)| (1..=MAX_SIZE).contains(r) && (1..=MAX_SIZE).contains(c))
+    }
+
     /// 番号 2 つの式 `name` の、`k` 番目の番号の範囲
     fn side(&self, name: &str, r: &Rule, k: usize, sheet: &Sheet, scans: &[Scan]) -> Result<Range, String> {
         if let Some(range) = &r.ranges[k] {

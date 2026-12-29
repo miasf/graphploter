@@ -146,8 +146,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
             }
         }
     }
+    let vectors: Vec<String> = lines.iter().chain(&own).filter(|l| l.contains('=')).filter_map(|l| crate::generic::left_name(l).filter(|n| names::tuple(l, n))).collect();
+    let conjugates = |l: &str| names::conjugates(l, &|n| vectors.iter().any(|v| v == n));
     for l in lines.iter_mut().chain(own.iter_mut()) {
-        for change in [names::gathered, names::unrolled, names::conjugates, names::plogp] {
+        for change in [&names::gathered as &dyn Fn(&str) -> Option<String>, &names::unrolled, &conjugates, &names::plogp] {
             if let Some(t) = change(l) {
                 *l = t;
                 hit = true;
