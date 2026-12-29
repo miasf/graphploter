@@ -544,15 +544,21 @@ mod tests {
         all.iter().map(|t| to_latex(t, &Style { decimal: false, input: false })).min_by_key(String::len).expect("候補")
     }
 
+    /// 読んだだけで数になった式（sin² + cos² − 1）は、整理する所が無い
+    fn zero(t: &str) -> bool {
+        let t = read(t);
+        t.is_zero() || normal(&t).is_some_and(|n| n.is_zero())
+    }
+
     #[test]
     fn fractions_are_reduced() {
-        assert_eq!(normal(&read("(x^(2)-y^(2))/(x-y)-x-y")), Some(Term::zero()));
-        assert_eq!(normal(&read("sin(v)^(2)+cos(v)^(2)-1")), Some(Term::zero()));
-        assert_eq!(normal(&read("sin(2v)-2sin(v)cos(v)")), Some(Term::zero()));
-        assert_eq!(normal(&read("cosh(x)^(2)-sinh(x)^(2)-1")), Some(Term::zero()));
-        assert_eq!(normal(&read("e^(2x)/e^(x)-e^(x)")), Some(Term::zero()));
-        assert_eq!(normal(&read("1/(1-2m/r)+2m/(2m-r)-1")), Some(Term::zero()));
-        assert_ne!(normal(&read("1/(1-2m/r)+2m/(2m-r)")), Some(Term::zero()));
+        assert!(zero("(x^(2)-y^(2))/(x-y)-x-y"));
+        assert!(zero("sin(v)^(2)+cos(v)^(2)-1"));
+        assert!(zero("sin(2v)-2sin(v)cos(v)"));
+        assert!(zero("cosh(x)^(2)-sinh(x)^(2)-1"));
+        assert!(zero("e^(2x)/e^(x)-e^(x)"));
+        assert!(zero("1/(1-2m/r)+2m/(2m-r)-1"));
+        assert!(!zero("1/(1-2m/r)+2m/(2m-r)"));
     }
 
     #[test]
