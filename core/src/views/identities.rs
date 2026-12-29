@@ -12,7 +12,7 @@ use crate::exact::vanish::{self, Zero};
 use crate::parser::Expr;
 use crate::scene::Scene;
 
-const MARKS: [&str; 6] = ["@diff(", "@grad", "@div", "@rot", "@curl", "@lap"];
+const MARKS: [&str; 7] = ["@lim(", "@diff(", "@grad", "@div", "@rot", "@curl", "@lap"];
 
 /// 式のプライムを、決めた関数か関数の式だけが持つか（未知関数の $y'$ のある微分方程式ではない）
 fn slopes_of_functions(e: &Expr) -> bool {
@@ -81,6 +81,12 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     if used.iter().any(|v| crate::equation::coord_index(v).is_none()) {
         return None;
     }
+    // 数だけを書いた側があるか（計算して数になった div F は、数だけの側でない）
+    let bare = [&l, &r].iter().any(|e| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.is_empty()
+    });
     // 端に x のある積分の微分は、式のまま開いてから比べる。値の決まる点が無ければ、何も言わない
     let open = [&l, &r].map(|e| super::leibniz::opened(e, params));
     let integrals = open.iter().any(Option::is_some);
@@ -88,7 +94,9 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         return None;
     }
     let [l, r] = [(&open[0], l), (&open[1], r)].map(|(o, e)| o.clone().unwrap_or(e));
-    let whole = |e: &Expr| if integrals { Some(vec![e.clone()]) } else { components(e, params) };
+    // 差の商の極限（微分の定義）は、展開すると数値の極限になるので、式のまま
+    let limits = row.source.contains("@lim(");
+    let whole = |e: &Expr| if integrals || limits { Some(vec![e.clone()]) } else { components(e, params) };
     let (mut a, mut b) = (whole(&l)?, whole(&r)?);
     let n = a.len().max(b.len());
     for v in [&mut a, &mut b] {
@@ -127,7 +135,7 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         let point = if let [v] = letters.as_slice() { v.clone() } else { format!("({})", letters.join(", ")) };
         return Some(Scene::new(format!("成り立つ（真）。{now}両辺が決まるどの {point} でも等しい（恒等式）")));
     }
-    if left.is_empty() || right.is_empty() {
+    if bare {
         return None;
     }
     let (k, point, gap) = verdicts.into_iter().enumerate().find_map(|(k, v)| if let Zero::Never(p, d) = v { Some((k, p, d)) } else { None })?;

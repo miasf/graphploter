@@ -16,7 +16,7 @@ use crate::scene::Scene;
 /// 範囲の次元（ℝ は 1）。数の空間でなければ None
 fn dimension(set: &str) -> Option<usize> {
     let s: String = set.chars().filter(|c| !c.is_whitespace()).collect();
-    if s == "ℝ" {
+    if s == "ℝ" || s == "[-∞,∞]" {
         return Some(1);
     }
     if let Some(n) = s.strip_prefix("ℝ^(").and_then(|r| r.strip_suffix(')')) {
@@ -34,7 +34,8 @@ fn heads(source: &str) -> Option<(Vec<(String, usize)>, String)> {
         let e = s.close(k + 1)?;
         let (names, set) = {
             let inner = s.chars(s.end(k + 1), s.start(e));
-            let (a, b) = inner.split_once('∈')?;
+            // ∀x∈ℝ は、範囲を書かない @forall(x) で届く
+            let (a, b) = inner.split_once('∈').unwrap_or((&inner, "ℝ"));
             (a.to_string(), b.to_string())
         };
         let n = dimension(&set)?;
@@ -44,7 +45,8 @@ fn heads(source: &str) -> Option<(Vec<(String, usize)>, String)> {
         }
         k = e + 1;
     }
-    (out.iter().any(|v| v.1 > 1)).then(|| (out, s.from(k).trim().to_string()))
+    // 数だけが動く文は、微分の定義の極限 ∀x∈ℝ, lim_{h→0}… だけ
+    (out.iter().any(|v| v.1 > 1) || !out.is_empty() && source.contains("@lim(")).then(|| (out, s.from(k).trim().to_string()))
 }
 
 /// ∀ で動くベクトルどうしの ∧（外積）のある文か。値の論理の「かつ」に書き直さないため（[`crate::value_logic`]）
@@ -74,7 +76,8 @@ fn side(text: &str, params: &crate::eval::Params) -> Option<Vec<Expr>> {
     if text.contains('∧') {
         return None;
     }
-    super::identities::components(&crate::parser::parse_with(text, &crate::expand::names()).ok()?, params)
+    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    if text.contains("@lim(") { Some(vec![e]) } else { super::identities::components(&e, params) }
 }
 
 enum Verdict {
@@ -102,11 +105,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     params.retain(|p, _| !vars.iter().any(|v| v.0 == *p));
     let hidden = |l: &String| l.split_once('=').is_some_and(|(h, _)| vars.iter().any(|v| super::unwritten(h.split('(').next().unwrap_or_default().trim()) == v.0));
     let mut own: Vec<String> = lines.iter().filter(|l| !hidden(l)).cloned().collect();
-    for (k, (v, n)) in vars.iter().enumerate() {
+    // 数の文字は、そのまま動く文字（x=… の行は、値の定義にならない）
+    for (k, (v, n)) in vars.iter().enumerate().filter(|v| v.1.1 > 1) {
         let parts: Vec<String> = (0..*n).map(|i| super::written(&letter(k, i))).collect();
         own.push(format!("{}=({})", super::written(v), parts.join(",")));
     }
-    let free: Vec<String> = vars.iter().enumerate().flat_map(|(k, (_, n))| (0..*n).map(move |i| letter(k, i))).collect();
+    let free: Vec<String> = vars.iter().enumerate().flat_map(|(k, (v, n))| (0..*n).map(move |i| if *n == 1 { v.clone() } else { letter(k, i) })).collect();
     let found = apart(|| {
         let _defs = crate::expand::install(crate::expand::Defs::parse(&own.join("\n"), &params));
         verdict(&sides, &free, &vars, &params)
@@ -149,7 +153,7 @@ fn verdict(sides: &[String; 2], free: &[String], vars: &[(String, usize)], param
         // 決めていない文字の残る式は、ほかの道
         let mut names = Vec::new();
         [p, q].iter().for_each(|e| e.collect_vars(&mut names));
-        if names.iter().any(|v| !params.contains_key(v) && !free.contains(v)) {
+        if names.iter().any(|v| !params.contains_key(v) && !free.contains(v) && !crate::expand::is_defined(v)) {
             return None;
         }
         let (t, asm) = vanish::expr_with(&sub(p.clone(), q.clone()), params, free).ok()?;

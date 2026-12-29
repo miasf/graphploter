@@ -86,5 +86,7 @@ groups! {
     identities_of_fields "場の恒等式"
     logic_of_derivatives_at_points "点での微分の論理"
     written_out_definitions "微分の定義の式"
+    limits_of_difference_quotients "微分の定義の極限"
     many_rows "大量の行"
+    directional_derivatives_that_vanish "方向微分の零"
 }
