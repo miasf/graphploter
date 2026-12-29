@@ -1505,6 +1505,57 @@ fn join(mut c: Vec<Lit>, b: &[Lit]) -> Option<Vec<Lit>> {
     Some(c)
 }
 
+/// 長いかたまりに原子を足すときの、比べる相手の表。矛盾する原子・同じ原子は、同じ式の組か、同じ式を数と比べるものだけなので
+/// （[`contradicts`]）、その式の指紋ごとに番号を持てば、何万個あっても 1 つずつ比べずに済む
+#[derive(Default)]
+struct Nearby {
+    /// 指紋 → かたまりの中の番号
+    at: std::collections::HashMap<u64, Vec<usize>>,
+    /// 表に入れた原子の数
+    known: usize,
+}
+
+impl Nearby {
+    fn key(l: &Lit) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let of = |e: &Expr| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            format!("{e:?}").hash(&mut h);
+            h.finish()
+        };
+        match bound(l) {
+            Some((e, _)) => of(e),
+            None => of(&l.l).wrapping_add(of(&l.r)),
+        }
+    }
+
+    /// かたまり `c` に `b` の原子を足す（[`join`] と同じ答え）。矛盾すれば false
+    fn add(&mut self, c: &mut Vec<Lit>, b: &[Lit]) -> bool {
+        if c.len() + b.len() < 64 {
+            match join(std::mem::take(c), b) {
+                Some(d) => *c = d,
+                None => return false,
+            }
+            return true;
+        }
+        for (k, l) in c.iter().enumerate().skip(self.known) {
+            self.at.entry(Self::key(l)).or_default().push(k);
+        }
+        for l in b {
+            let near = self.at.entry(Self::key(l)).or_default();
+            if near.iter().any(|&k| contradicts(&c[k], l)) {
+                return false;
+            }
+            if !near.iter().any(|&k| c[k] == *l) {
+                near.push(c.len());
+                c.push(l.clone());
+            }
+        }
+        self.known = c.len();
+        true
+    }
+}
+
 /// かたまりの並びに足す（原子の並びだけ違う同じかたまりは 1 つにする。原子は [`join`] で重ならない）
 fn push_clause(out: &mut Vec<Vec<Lit>>, c: Vec<Lit>) {
     if !out.iter().any(|d| d.len() == c.len() && c.iter().all(|l| d.contains(l))) {
@@ -1533,17 +1584,21 @@ fn dnf(f: &Nnf, cap: usize) -> Option<Vec<Vec<Lit>>> {
         }
         Nnf::And(v) => {
             let mut acc: Vec<Vec<Lit>> = vec![Vec::new()];
+            let mut near = Nearby::default();
             for g in v {
                 let d = dnf(g, cap)?;
                 let mut next = Vec::new();
                 // かたまりが 1 つずつなら、写さずに足していく（∀n ∈ ℕ を開いた、何万個もの「かつ」）
-                if let ([_], [b]) = (acc.as_slice(), d.as_slice()) {
+                if let ([a], [b]) = (acc.as_mut_slice(), d.as_slice()) {
                     if crate::timing::overtime_now_and_then() {
                         return None;
                     }
-                    acc = acc.pop().and_then(|a| join(a, b)).into_iter().collect();
+                    if !near.add(a, b) {
+                        acc.clear();
+                    }
                     continue;
                 }
+                near = Nearby::default();
                 for a in &acc {
                     for b in &d {
                         if let Some(c) = join(a.clone(), b) {

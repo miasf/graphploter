@@ -9365,7 +9365,9 @@ pub fn box_edge_lines(mesh: &Mesh, dom: Domain) -> Vec<f32> {
         return Vec::new();
     }
     let key = |q: [f64; 3]| q.map(|x| (x / tol).round() as i64);
-    let mut count: HashMap<([i64; 3], [i64; 3]), (u32, [f64; 3], [f64; 3])> = HashMap::new();
+    // 見つけた順に並べる（表の順に書き出すと、同じ図でも線の並びが毎回変わり、スライダーを戻しても前と同じ図にならない）
+    let mut at_key: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
+    let mut edges: Vec<(u32, [f64; 3], [f64; 3])> = Vec::new();
     for t in mesh.indices.chunks_exact(3) {
         let f = [mask[t[0] as usize], mask[t[1] as usize], mask[t[2] as usize]];
         if (f[0] & f[1]) | (f[1] & f[2]) | (f[2] & f[0]) == 0 {
@@ -9381,11 +9383,15 @@ pub fn box_edge_lines(mesh: &Mesh, dom: Domain) -> Vec<f32> {
                 continue;
             }
             let k = if ka < kb { (ka, kb) } else { (kb, ka) };
-            count.entry(k).or_insert((0, a, b)).0 += 1;
+            let n = *at_key.entry(k).or_insert_with(|| {
+                edges.push((0, a, b));
+                edges.len() - 1
+            });
+            edges[n].0 += 1;
         }
     }
     let mut out = Vec::new();
-    for (c, a, b) in count.into_values() {
+    for (c, a, b) in edges {
         if c == 1 {
             out.extend(crate::origin::p32(a));
             out.extend(crate::origin::p32(b));

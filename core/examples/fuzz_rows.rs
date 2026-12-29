@@ -84,7 +84,7 @@ fn answer(line: &str) -> String {
             &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
         );
         let Ok(mut m) = drawn else { continue };
-        // 図の中身ごとのハッシュ（頂点・三角形・線・破線・○・そのほかの線・印・場面の順。空は -）
+        // 図の中身ごとのハッシュ（全部・頂点・三角形・線・破線・○・そのほかの線・印・場面の順。空は -）
         let hash = |bits: &mut dyn Iterator<Item = u32>| {
             let mut n = 0;
             let h = bits.fold(0xcbf2_9ce4_8422_2325u64, |h, x| {
@@ -96,6 +96,11 @@ fn answer(line: &str) -> String {
         let lists = [m.positions(), m.take_outline(), m.take_outline_dashed(), m.take_holes(), m.take_extra(), m.take_marks(), m.take_scene_data()];
         let mut all: Vec<String> = lists.iter().map(|l| hash(&mut l.iter().map(|v| v.to_bits()))).collect();
         all.insert(1, hash(&mut m.indices().into_iter()));
+        // 全部をつないだハッシュ（始めの 1 つ）
+        let whole = lists.iter().flatten().map(|v| v.to_bits()).chain(m.indices()).fold(0xcbf2_9ce4_8422_2325u64, |h, x| {
+            x.to_le_bytes().iter().fold(h, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3))
+        });
+        all.insert(0, format!("{whole:016x}"));
         hashes.push(all.join("/"));
     }
     format!("ok\t{} ‖ {} ‖ {} ‖ {value} ‖ {}", clean(&kind), clean(&notes), clean(&exact), hashes.join(","))
