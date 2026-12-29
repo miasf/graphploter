@@ -455,6 +455,14 @@ fn multilinear_identities() {
     pairs(&format!("{t} ; p=(1,2) ; q=(3,-1)"), &[("@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)+bT(q,q,q)", "@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)-bT(q,q,q)")]);
 }
 
+/// 同じ左辺の 2 つ目の行は、確かめる等式（行列の大きさの行でも）
+#[test]
+fn second_rows_are_checked() {
+    pairs("u=(1,2) ; M_(ij)=u_(i)u_(j)", &[("M_(ij)=ij", "M_(ij)=i+j")]);
+    pairs("M_(ij)=i j,1<=i<=2,1<=j<=3", &[("M_(ij)=((i j))", "M_(ij)=i+j")]);
+    pairs("T_(ijk)=i jk, i,j,k∈⦃1,2⦄", &[("T_(ijk)=ijk", "T_(ijk)=i+j+k"), ("T_122=4", "T_122=5")]);
+}
+
 /// 大きさの違う 2 つのテンソルの縮約を、3 通りの書き方で
 #[test]
 fn contractions_in_three_ways() {

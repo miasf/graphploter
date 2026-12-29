@@ -548,11 +548,19 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     // 軸 3 本からの番号の行・ここで読む右辺の行と、それを使う行
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((");
+    // これから読む行が、範囲を書かずに、もう決めてある番号の行と同じ左辺なら、確かめる等式
+    let lettered = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 1 && p.iter().all(|p| matches!(p, Place::Letter(_))));
+    let again: BTreeSet<String> = heads
+        .iter()
+        .filter(|g| lettered(&g.head) && g.head.tail.is_empty() && rows.iter().any(|r| r.trim() == g.line) && !names(&g.head.body).contains(&g.head.name))
+        .filter(|g| heads.iter().take_while(|f| f.line != g.line).any(|f| f.head.name == g.head.name && lettered(&f.head) && !names(&f.head.body).contains(&f.head.name)))
+        .map(|g| g.head.name.clone())
+        .collect();
     let plural = |h: &Head| h.body.contains("⊤)") && h.places.as_ref().is_some_and(|p| p.len() == 1);
     loop {
         let more: Vec<String> = heads
             .iter()
-            .filter(|g| !taken.contains(&g.head.name) && (many(&g.head) || plural(&g.head) || names(&g.head.body).iter().any(|n| n != &g.head.name && taken.contains(n))))
+            .filter(|g| !taken.contains(&g.head.name) && (many(&g.head) || plural(&g.head) || again.contains(&g.head.name) || names(&g.head.body).iter().any(|n| n != &g.head.name && taken.contains(n))))
             .map(|g| g.head.name.clone())
             .collect();
         if more.is_empty() {
