@@ -127,3 +127,32 @@ pub(crate) fn steady(x: &Expander, top: &Expr, bottom: &Expr) -> Option<Expr> {
     };
     Some(Expr::Bin(BinOp::Div, Box::new(lower(first)), Box::new(list.into_iter().map(lower).reduce(add)?)))
 }
+
+/// 積の形 $e^a\left(\sum_kc_ke^{b_k}\right)^{-1}$（厳密値から戻した式）の、[`steady`] と同じ式
+pub(crate) fn steady_product(x: &Expander, a: &Expr, b: &Expr) -> Option<Expr> {
+    let inverse = |e: &Expr| match e {
+        Expr::Bin(BinOp::Pow, s, p) if matches!(&**p, Expr::Num(v) if *v == -1.0) || matches!(&**p, Expr::Neg(v) if matches!(**v, Expr::Num(v) if v == 1.0)) => Some((**s).clone()),
+        _ => None,
+    };
+    inverse(b).and_then(|s| steady(x, a, &s)).or_else(|| inverse(a).and_then(|s| steady(x, b, &s)))
+}
+
+/// 名前も記号も使わない式・スライダーだけの式の中の割り算を、[`steady`] の形に（変わらなければ None）
+pub(crate) fn steadied(e: &Expr, params: &crate::eval::Params) -> Option<Expr> {
+    let split = |e: &Expr| matches!(e, Expr::Bin(BinOp::Div, a, b) if matches!(**b, Expr::Bin(BinOp::Add, ..)) && scaled(a).is_some());
+    if !crate::expand::has(e, &split) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let x = Expander::new(&defs, params);
+    let hit = std::cell::Cell::new(false);
+    let out = e.rewrite(&|n| match n {
+        Expr::Bin(BinOp::Div, a, b) if split(n) => {
+            let made = steady(&x, a, b);
+            hit.set(hit.get() || made.is_some());
+            made
+        }
+        _ => None,
+    });
+    hit.get().then_some(out)
+}

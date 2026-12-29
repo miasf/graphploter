@@ -128,13 +128,20 @@ pub(crate) fn spectral(e: &crate::parser::Expr, v: &str) -> bool {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     TOLD.with(|t| *t.borrow_mut() = Told::default());
     let all = |f: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(f);
-    if !all(&|l| l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
+    if !all(&|l| l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.contains("e_1") || l.contains("{softmax}") || l.contains("e_2") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
         return None;
     }
     let mut told = Told::default();
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     let mut own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     let mut hit = false;
+    // 番号をまとめて区切った ρ_{jk,j'k'}
+    for l in lines.iter_mut().chain(own.iter_mut()) {
+        if let Some(t) = names::joined(l) {
+            *l = t;
+            hit = true;
+        }
+    }
     // 番号のプライム
     {
         let heads: Vec<String> = lines.iter().chain(&own).filter_map(|l| crate::generic::left_name(l)).collect();
@@ -143,6 +150,35 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             if let Some(t) = names::primes(l, &taken) {
                 *l = t;
                 hit = true;
+            }
+        }
+    }
+    for l in lines.iter_mut().chain(own.iter_mut()) {
+        for change in [names::gathered, names::unrolled] {
+            if let Some(t) = change(l) {
+                *l = t;
+                hit = true;
+            }
+        }
+    }
+    // 番号を並べた単位ベクトルの積 e_{112}
+    if !lines.iter().chain(&own).any(|l| names::owns_units(l)) {
+        for l in lines.iter_mut().chain(own.iter_mut()) {
+            if let Some(t) = names::units(l) {
+                *l = t;
+                hit = true;
+            }
+        }
+    }
+    // 番号 3 つ以上の成分の縮約 σ_{ij}=C_{ijkl}ε_{kl}
+    let last = lines.len();
+    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
+        if let Some((t, v)) = crate::textbook::entries::open_sums(l, params) {
+            *l = t;
+            hit = true;
+            let note = format!("2 回出る番号 {} について足しました", v.join("・"));
+            if k >= last && !told.notes.contains(&note) {
+                told.notes.push(note);
             }
         }
     }
@@ -175,6 +211,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             *l = c.text;
             hit = true;
             told.notes.extend(c.note.filter(|n| k >= last && !told.notes.contains(n)));
+        }
+    }
+    // ε_{ij}=½(∂u_i/∂x_j+…) と決めた行列の、点での値 ε(1,2)
+    let whole: Vec<String> = lines.iter().chain(own.iter().filter(|r| !lines.contains(r))).cloned().collect();
+    for (row, name) in whole.iter().filter_map(|l| strain::at_points(l, &whole, params)) {
+        let count = row.split_once(")=").map_or(0, |(h, _)| h.matches(',').count() + 1);
+        let mut used = false;
+        for l in lines.iter_mut().chain(own.iter_mut()) {
+            if let Some(t) = strain::called_at(l, &name, count) {
+                *l = t;
+                used = true;
+            }
+        }
+        if used {
+            lines.push(row);
+            hit = true;
         }
     }
     // 状態の図に渡した、単位ベクトルの積の和

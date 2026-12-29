@@ -541,14 +541,16 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     let mut heads: Vec<Given> = Vec::new();
     for (l, m) in &read {
         let Some(h) = head(m).or_else(|| sets::head(m)) else { continue };
-        if !(crate::expand::definable(&h.name) || h.places.is_some() && matches!(h.name.as_str(), "u" | "v" | "w")) || params.contains_key(&h.name) || mine && h.body.contains('⊗') {
+        // u_{ij}・t_i・ρ_{ij} の字は、番号が付いていれば（ρ は、テンソル積の式でも）座標・媒介変数ではない
+        let lettered = h.places.is_some() && crate::expand::callable(&h.name) || h.body.contains('⊗') && matches!(h.name.as_str(), "rho" | "phi" | "theta");
+        if !(crate::expand::definable(&h.name) || lettered) || params.contains_key(&h.name) || mine && h.body.contains('⊗') {
             continue;
         }
         heads.push(Given { line: l.clone(), head: h });
     }
     // 軸 3 本からの番号の行・ここで読む右辺の行と、それを使う行
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((");
+    let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((") || h.places.is_some() && h.body.contains("@falling(") && h.body.contains("@sum");
     // これから読む行が、範囲を書かずに、もう決めてある番号の行と同じ左辺なら、確かめる等式
     let lettered = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 1 && p.iter().all(|p| matches!(p, Place::Letter(_))));
     let again: BTreeSet<String> = heads
@@ -853,6 +855,14 @@ impl Page<'_> {
     /// 行列・ベクトルの番号だけの行 `A_(ij)`・`@sumset(j; ⊤) A_(ij)B_(jk)`（等号の無い行だけ。等式は今までの道が読む）
     fn lettered(&self, m: &str) -> bool {
         let Some(s) = Scan::new(m) else { return false };
+        // 左辺の名前を決めるのがこの行だけなら、確かめる等式でなく定義（今までの道が、行列・ベクトルの定義として読む）
+        let given = |l: &str| head(&quoted(&marked(l))).map(|h| h.name);
+        if let Some(h) = head(m).filter(|h| h.places.as_ref().is_some_and(|p| p.iter().all(|p| matches!(p, Place::Letter(_))))) {
+            let symbol = h.name == "delta" || h.name.ends_with("epsilon") && h.places.as_ref().is_some_and(|p| p.len() > 2);
+            if !symbol && !self.lines.iter().any(|l| quoted(&marked(l)) != m && given(l).as_ref() == Some(&h.name)) || h.body.contains("@slope(") {
+                return false;
+            }
+        }
         // (u⊗v⊗w)_{121}・⟨A,B⟩（行列どうし）
         let axes = |n: &str| self.sheet.axes(n);
         let of_product = |k: usize| text::entry_of_expression(&s, k, &axes).is_some_and(|(base, ..)| base.contains('⊗'));

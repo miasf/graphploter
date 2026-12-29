@@ -304,7 +304,7 @@ fn literal(s: &Scan, at: usize) -> Option<(usize, usize)> {
 
 impl Tables {
     pub(super) fn read(sheet: &Sheet) -> Tables {
-        let maybe = |l: &String| l.contains('⟦') || l.contains("J_(") || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+        let maybe = |l: &String| l.contains('⟦') || l.contains("J_(") || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.contains("; ⊤)") || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
         if !sheet.lines.iter().any(maybe) {
             return Tables { idle: true, ..Tables::default() };
         }
@@ -377,7 +377,7 @@ impl Tables {
             }
         }
         let named = !out.sizes.is_empty() || !out.rules.is_empty() || !out.columns.is_empty();
-        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains("@slope(") || l.contains(NAME) || l.contains("hat_"));
+        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains("@slope(") || l.contains(NAME) || l.contains("hat_") || l.contains("; ⊤)"));
         out
     }
 
@@ -638,7 +638,7 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
 }
 
 /// 番号の文字に値を入れた文。中の Σ が同じ文字を使い直していれば、その中はそのまま
-pub(super) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
+pub(crate) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
     let s = Scan::new(text)?;
     let mut shadow: Vec<(String, usize, usize)> = Vec::new();
     for k in 0..s.len_tokens() {
@@ -806,16 +806,35 @@ fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> 
     }
     let b = Scan::new(&right)?;
     let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
-    let mut walk = Contract { b: &b, t, sheet, own: &own, all: Vec::new() };
+    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new() };
     let (text, _) = walk.sum(0, end)?;
     (!walk.all.is_empty()).then_some((text, walk.all))
+}
+
+/// 右辺に番号 3 つ以上の成分がある行 $\sigma_{ij}=C_{ijkl}\varepsilon_{kl}$ の、2 回出る番号に `@sumset(k; ⊤)` を付けた行と、その番号
+/// （個数は、テンソルの段 `crate::tensors` が決める）
+pub(crate) fn open_sums(line: &str, params: &crate::eval::Params) -> Option<(String, Vec<String>)> {
+    let s = Scan::new(line)?;
+    let (_, own, from) = indexed_head(&s)?;
+    let right = s.from(from);
+    let b = Scan::new(&right)?;
+    let many = |k: usize| b.tok(k) == Some(&Tok::Sub) && b.tok(k + 1) == Some(&Tok::LParen) && b.close(k + 1).and_then(|e| plain_indices(&b, k + 2, e)).is_some_and(|v| v.len() > 2);
+    if right.starts_with(super::index_rows::NAME) || !(0..b.len_tokens()).any(many) {
+        return None;
+    }
+    let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
+    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new() };
+    let (text, _) = walk.sum(0, end)?;
+    let tail = if end < b.len_tokens() { b.from(end) } else { String::new() };
+    (!walk.all.is_empty()).then(|| (format!("{}{text}{tail}", s.until(from)), walk.all))
 }
 
 /// 2 回出る番号について足す（[`summed`]）
 struct Contract<'a> {
     b: &'a Scan,
-    t: &'a Tables,
-    sheet: &'a Sheet<'a>,
+    /// 番号の個数を調べる行列（無ければ、範囲を付けない）
+    t: Option<&'a Tables>,
+    params: &'a crate::eval::Params,
     /// 左辺の番号
     own: &'a [String],
     /// 足した番号
@@ -875,6 +894,13 @@ impl Contract<'_> {
                     out += &b.chars(b.start(k), next(e + 1));
                     k = e + 1;
                 }
+                // 番号の組を動かす `@sumset((j,k); ⊤)`
+                Tok::Op(o) if open && o.ends_with("set") && b.tok(k + 2) == Some(&Tok::LParen) => {
+                    let (e, inner) = (b.close(k + 1)?, b.close(k + 2)?);
+                    bound.extend((k + 3..inner).filter_map(|j| letter(b.tok(j))));
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
                 Tok::LParen => {
                     let e = b.close(k)?;
                     // 引数の並びは、カンマごとに
@@ -902,13 +928,15 @@ impl Contract<'_> {
             }
         }
         let one = |v: &str| v.chars().count() == 1 && v.chars().all(char::is_alphabetic) && index_letter(v);
-        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.sheet.params.contains_key(*v)).map(|x| x.0.clone()).collect();
+        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.params.contains_key(*v)).map(|x| x.0.clone()).collect();
         for v in bound {
             counts.remove(&v);
         }
         for v in twice {
-            let n = self.t.extent(&v, b, a, z)?;
-            out = format!("@sum({v},1,{n}) ({})", out.trim());
+            out = match self.t {
+                Some(t) => format!("@sum({v},1,{}) ({})", t.extent(&v, b, a, z)?, out.trim()),
+                None => format!("@sumset({v}; ⊤) ({})", out.trim()),
+            };
             counts.remove(&v);
             if !self.all.contains(&v) {
                 self.all.push(v);

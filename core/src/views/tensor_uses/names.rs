@@ -125,3 +125,140 @@ pub(super) fn named(line: &str, all: &[Alias]) -> Option<String> {
     }
     (out != line).then(|| out.trim().to_string())
 }
+
+/// 字句 `e112`（$e_{112}$）の番号。2 つだけなら、同じ番号のもの（$e_{12}$ は、外積などの元の名前にも使う）
+fn unit_digits(t: Option<&Tok>) -> Option<&str> {
+    let Some(Tok::Var(v)) = t else { return None };
+    let d = v.strip_prefix('e').filter(|d| d.len() > 1 && d.bytes().all(|b| (b'1'..=b'9').contains(&b)))?;
+    Some(d)
+}
+
+/// 行が、`e_…` を自分で決めるか、外積・幾何積の元として使うか
+pub(super) fn owns_units(line: &str) -> bool {
+    if !line.contains('e') {
+        return false;
+    }
+    let Some(s) = Scan::new(line.trim()) else { return false };
+    let head = matches!(s.tok(0), Some(Tok::Var(v)) if v.strip_prefix('e').is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))) && (0..s.len_tokens()).any(|k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(Rel::Eq))));
+    head || line.contains('∧') || line.contains('∗')
+}
+
+/// 番号を並べた $e_{112}$ を、単位ベクトルの積 $e_1\otimes e_1\otimes e_2$ に。番号の数がそろわない行・番号 3 つ以上か同じ番号の並び
+/// $e_{11}$ が無い行は変えない
+pub(super) fn units(line: &str) -> Option<String> {
+    if !line.contains("e_1") && !line.contains("e_2") && !line.contains("e_3") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let found: Vec<(usize, &str)> = (0..s.len_tokens()).filter_map(|k| Some((k, unit_digits(s.tok(k))?))).collect();
+    let n = found.first()?.1.len();
+    let sure = n > 2 || found.iter().any(|f| f.1.as_bytes()[0] == f.1.as_bytes()[1]);
+    if !sure || found.iter().any(|f| f.1.len() != n) {
+        return None;
+    }
+    let mut out = String::new();
+    let mut at = 0;
+    for (k, d) in found {
+        out += &s.chars(at, s.start(k));
+        out += &format!("({})", d.chars().map(|c| format!("e_{c}")).collect::<Vec<_>>().join("⊗"));
+        at = s.end(k);
+    }
+    Some(out + &s.chars(at, s.len()))
+}
+
+/// 番号の組を区切った添字 `_(jk,j'k')` の区切りを外す（どの組も、同じ数の文字が 2 つ以上のときだけ。$u_{i,j}$・$g_{ij,k}$ は変えない）
+pub(super) fn joined(line: &str) -> Option<String> {
+    if !line.contains("_(") {
+        return None;
+    }
+    let mut out = String::new();
+    let mut rest = line;
+    let mut hit = false;
+    while let Some(at) = rest.find("_(") {
+        let end = at + rest[at..].find(')')?;
+        let inner = &rest[at + 2..end];
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        let size = |t: &str| t.chars().all(|c| c.is_ascii_alphabetic() || c == '\'').then(|| t.chars().filter(|c| *c != '\'').count());
+        let n = size(parts[0]).unwrap_or(0);
+        if parts.len() > 1 && n > 1 && parts.iter().all(|p| size(p) == Some(n)) {
+            out += &rest[..at + 2];
+            out += &parts.concat();
+            hit = true;
+        } else {
+            out += &rest[..end];
+        }
+        rest = &rest[end..];
+    }
+    hit.then(|| out + rest)
+}
+
+/// `{softmax} (1,2,3)` の数の並びを、1 つの組 `{softmax} ((1,2,3))` に（$p=\operatorname{softmax}(1,2,3)$ の $p_2$ が、組の成分になる）
+pub(super) fn gathered(line: &str) -> Option<String> {
+    let s = Scan::new(line).filter(|_| line.contains("{softmax}"))?;
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Var(v)) if v == "softmax") || s.tok(k + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        let e = s.close(k + 1)?;
+        if s.arguments(k + 1, e).len() > 1 {
+            out += &s.chars(at, s.start(k + 1));
+            out += &format!("({})", s.chars(s.start(k + 1), s.end(e)));
+            at = s.end(e);
+        }
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
+}
+
+/// 番号の付いた単位ベクトルの和 $\sum_{i=1}^3c_i\,e_i\otimes e_i$ を、項を並べた和に（端が数のときだけ）
+pub(super) fn unrolled(line: &str) -> Option<String> {
+    if !line.contains('⊗') || !line.contains("e_(") {
+        return None;
+    }
+    let mut text = line.to_string();
+    let mut hit = false;
+    while let Some((from, to, new)) = first_sum(&text) {
+        text = format!("{}{new}{}", &text[..from], &text[to..]);
+        hit = true;
+    }
+    hit.then_some(text)
+}
+
+/// いちばん左の Σ の、始まりと終わり・項を並べた文
+fn first_sum(text: &str) -> Option<(usize, usize, String)> {
+    let from = text.find("@sum(")?;
+    let open = from + "@sum(".len();
+    let close = open + text[open..].find(')')?;
+    let [v, lo, hi] = text[open..close].split(',').map(str::trim).collect::<Vec<_>>().try_into().ok()?;
+    let (lo, hi) = (lo.parse::<usize>().ok()?, hi.parse::<usize>().ok()?);
+    if v.chars().count() != 1 || lo == 0 || hi > 9 || lo > hi {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut started = false;
+    let mut end = text.len();
+    for (k, c) in text[close + 1..].char_indices() {
+        match c {
+            '(' | '[' | '⟦' | '⦃' => depth += 1,
+            ')' | ']' | '⟧' | '⦄' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 || depth == 0 && started && matches!(c, '+' | '-' | ',' | '=') {
+            end = close + 1 + k;
+            break;
+        }
+        started |= !c.is_whitespace();
+    }
+    let body = &text[close + 1..end];
+    if !body.contains(&format!("e_({v})")) {
+        return None;
+    }
+    let terms = (lo..=hi).map(|k| crate::textbook::entries::placed(&body.replace(&format!("e_({v})"), &format!("{{unit{k}}}")).replace("e_(", "{unitvec}_("), &[(v, k.to_string())])).collect::<Option<Vec<_>>>()?;
+    let mut all = terms.iter().map(|t| format!("({})", t.trim())).collect::<Vec<_>>().join("+");
+    for k in lo..=hi {
+        all = all.replace(&format!("{{unit{k}}}"), &format!("e_{k}"));
+    }
+    all = all.replace("{unitvec}_(", "e_(");
+    Some((from, end, format!("({all})")))
+}

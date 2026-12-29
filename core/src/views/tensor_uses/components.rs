@@ -33,20 +33,33 @@ pub(super) fn read(row: &Row, text: &str) -> Result<State, String> {
         }
         return Ok(State { shape, terms, slides });
     }
-    // 番号 3 つ以上のテンソル ψ_{ijk}=…（crate::tensors）
-    if let Some(found) = crate::tensors::read(text) {
-        let t = found.map_err(|h| h.text())?;
-        if t.shape().len() > 2 {
-            let terms = t.cells().map_err(|h| h.text())?;
-            let slides = crate::expand::used_params().iter().any(|n| row.params.contains_key(n));
-            return Ok(State { shape: t.shape().to_vec(), terms, slides });
-        }
+    // 番号の付いた式で決めた ψ_{ij}=…・ψ_{ijk}=…（crate::tensors）。[`open`] が、引用符の中に入れて渡す
+    let text = text.trim().trim_matches('"');
+    let made = crate::tensors::read(text).filter(|f| !f.as_ref().is_ok_and(|t| t.shape().len() < 2));
+    let ready = match &made {
+        Some(Ok(t)) => Some(tensor(t, row)?),
+        _ => None,
+    };
+    if let Some(s) = ready {
+        return Ok(s);
     }
-    let r = Read::of(row, text, "状態")?;
+    let r = Read::of(row, text, "状態").map_err(|e| if let Some(Err(h)) = made { h.text() } else { e })?;
     if r.cols < 2 || r.rows < 2 {
         return Err("状態の番号の分け方が決まりません。行列 ψ_{ij} か、e_1 ⊗ e_2 の和の形で書いてください".into());
     }
     Ok(State { shape: vec![r.rows, r.cols], terms: r.all.ok_or("状態の成分を、数として読めません")?, slides: r.slides })
+}
+
+/// テンソルの値を、スライダーの今の値での成分に
+fn tensor(t: &crate::tensors::Tensor, row: &Row) -> Result<State, String> {
+    let mut slides = false;
+    let mut terms = Vec::new();
+    for c in t.cells().map_err(|h| h.text())? {
+        let now = crate::exact::vanish::at_sliders(&c, row.params).ok_or("スライダーの今の値を、式に入れられません")?;
+        slides |= now != c;
+        terms.push(now);
+    }
+    Ok(State { shape: t.shape().to_vec(), terms, slides })
 }
 
 /// `[2,2],[c_1,…]`（[`open`] が作った 1 つの引数 `[[2,2],[c_1,…]]`）
@@ -131,7 +144,11 @@ pub(super) fn open(row: &str, lines: &[String]) -> Option<String> {
         let head = o.find_outside(|t| *t == Tok::Rel(Rel::Eq)).filter(|k| *k == 1)?;
         (o.until(head).trim() == first).then(|| o.from(head + 1))
     });
-    let (shape, parts) = components(named.as_deref().unwrap_or(&first))?;
+    let Some((shape, parts)) = components(named.as_deref().unwrap_or(&first)) else {
+        // ほかの段が値や別の名前に書き換えないように、文のまま渡す
+        let quiet = first.contains('"') || first.starts_with('[');
+        return (!quiet).then(|| format!("{{schmidt}}(\"{first}\"{})", args[1..].iter().map(|a| format!(",{}", a.trim())).collect::<String>()));
+    };
     let shape = shape.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
     let others: String = args[1..].iter().map(|a| format!(",{}", a.trim())).collect();
     Some(format!("{{schmidt}}([[{shape}],[{}]]{others})", parts.join(",")))

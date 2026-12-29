@@ -68,6 +68,8 @@ struct Field {
     args: Vec<String>,
     /// 成分の数
     parts: usize,
+    /// 組で書いた値の、成分の式
+    items: Vec<String>,
 }
 
 fn fields(lines: &[String], params: &Params) -> Vec<Field> {
@@ -81,10 +83,11 @@ fn fields(lines: &[String], params: &Params) -> Vec<Field> {
         let Some(s) = Scan::new(right) else { continue };
         // 組で書いた値は、そのまま数える。式で書いた値 (F-I)(x,y) は、大きさを求める
         let whole = s.tok(0) == Some(&Tok::LParen) && s.close(0) == s.len_tokens().checked_sub(1);
-        let listed = if whole { s.arguments(0, s.len_tokens() - 1).len() } else { 1 };
-        let parts = if listed > 1 { listed } else { size(lines, &name, &args, params).unwrap_or(1) };
+        let items = if whole { s.arguments(0, s.len_tokens() - 1) } else { Vec::new() };
+        let parts = if items.len() > 1 { items.len() } else { size(lines, &name, &args, params).unwrap_or(1) };
         if parts > 1 {
-            out.push(Field { name, args, parts });
+            let items = if items.len() > 1 { items } else { Vec::new() };
+            out.push(Field { name, args, parts, items });
         }
     }
     out
@@ -267,6 +270,10 @@ pub(super) fn change(line: &str, lines: &[String], params: &Params) -> Option<Ch
         return None;
     }
     let mut out = out.trim().to_string();
+    // div u・Δu と並べた等式は、座標の式どうしで比べる。Σ_i∂u_i/∂x_i は、項を並べる
+    if ["@div ", "@div(", "@lap ", "@lap(", "@sum"].iter().any(|w| out.contains(w)) {
+        out = spelled(&out, &all).unwrap_or(out);
+    }
     let Some(f) = field else { return Some(Changed { text: out, note: None }) };
     let note = format!("∇{0} の (i, j) 成分は ∂ᵢ{0}ⱼ（J_{0} の転置）と読みました", crate::expand::screen_name(&f.name));
     // 点で変わる行列の名前には、点を付ける
@@ -283,4 +290,89 @@ pub(super) fn change(line: &str, lines: &[String], params: &Params) -> Option<Ch
         }
     }
     Some(Changed { text: out, note: Some(note) })
+}
+
+/// `@slope(u,i,j,…)` の引数の文と、その終わりの次の字句
+fn slope_at(s: &Scan, k: usize) -> Option<(Vec<String>, usize)> {
+    if !matches!(s.tok(k), Some(Tok::Op(o)) if o == SLOPE) {
+        return None;
+    }
+    let e = s.close(k + 1)?;
+    Some((s.arguments(k + 1, e).iter().map(|t| t.trim().to_string()).collect(), e + 1))
+}
+
+/// 行の中の $\partial u_i/\partial x_j$ を、成分の式の微分 `@diff(x) (x^(2))` に。$\sum_i\partial u_i/\partial x_i$ は、項を並べる
+fn spelled(line: &str, all: &[Field]) -> Option<String> {
+    let s = Scan::new(line)?;
+    let one = |a: &[String], put: Option<(&str, usize)>| {
+        let f = all.iter().find(|f| crate::views::written(&f.name) == a[0])?;
+        let at = |t: &String| match put {
+            Some((v, k)) if v == t => Some(k),
+            _ => t.parse::<usize>().ok(),
+        };
+        let (i, j) = (at(a.get(1)?)?, at(a.get(2)?)?);
+        (a.len() == 5).then_some(())?;
+        Some(format!("@diff({}) ({})", f.args.get(j.checked_sub(1)?)?, f.items.get(i.checked_sub(1)?)?.trim()))
+    };
+    let mut out = String::new();
+    let mut k = 0;
+    while k < s.len_tokens() {
+        if let Some((a, to)) = slope_at(&s, k) {
+            out += &format!(" ({}) ", one(&a, None)?);
+            k = to;
+            continue;
+        }
+        // Σ_i の後ろが、偏微分 1 つだけ
+        let sum = matches!(s.tok(k), Some(Tok::Op(o)) if o == "sum" || o == "sumset") && s.tok(k + 1) == Some(&Tok::LParen);
+        if let Some((e, (a, to))) = s.close(k + 1).filter(|_| sum).and_then(|e| Some((e, slope_at(&s, e + 1)?))) {
+            let v = letter(s.tok(k + 2))?;
+            let n = slope_extent(&v, &s, e + 1, to)?;
+            let ends = s.chars(s.start(k + 3), s.start(e)).split_whitespace().collect::<String>();
+            if ends != ";⊤" && ends != format!(",1,{n}") {
+                return None;
+            }
+            out += &format!(" ({}) ", (1..=n).map(|k| one(&a, Some((&v, k)))).collect::<Option<Vec<_>>>()?.join("+"));
+            k = to;
+            continue;
+        }
+        out += &s.chars(s.start(k), if k + 1 < s.len_tokens() { s.start(k + 1) } else { s.len() });
+        k += 1;
+    }
+    Some(out.trim().to_string())
+}
+
+/// 番号の式 $\varepsilon_{ij}=\frac12(\partial u_i/\partial x_j+\dots)$ で決めた行列の、点での値 $\varepsilon(1,2)$ に使う関数の行と、その名前
+/// （`{E_at}(x,y)=⟦…⟧`）。行がその形でなければ None
+pub(super) fn at_points(line: &str, lines: &[String], params: &Params) -> Option<(String, String)> {
+    let (head, right) = line.split_once('=').filter(|x| x.1.contains("@slope("))?;
+    let h = Scan::new(head)?;
+    let name = letter(h.tok(0)).filter(|_| h.tok(1) == Some(&Tok::Sub))?;
+    let end = h.close(2).filter(|e| e + 1 == h.len_tokens())?;
+    let letters = crate::textbook::entries::plain_indices(&h, 3, end).filter(|v| v.len() == 2)?;
+    let s = Scan::new(right)?;
+    let sizes: Vec<usize> = letters.iter().map(|v| slope_extent(v, &s, 0, s.len_tokens())).collect::<Option<_>>()?;
+    let of = (0..s.len_tokens()).find_map(|k| slope_at(&s, k))?.0;
+    let f = fields(lines, params).into_iter().find(|f| crate::views::written(&f.name) == of[0])?;
+    let mut rows = Vec::new();
+    for i in 1..=sizes[0] {
+        let row = (1..=sizes[1]).map(|j| crate::textbook::entries::placed(right, &[(&letters[0], i.to_string()), (&letters[1], j.to_string())])).collect::<Option<Vec<_>>>()?;
+        rows.push(row.join(","));
+    }
+    Some((format!("{{{name}_at}}({})=⟦{}⟧", f.args.join(","), rows.join(";")), name))
+}
+
+/// 行の中の $\varepsilon(1,2)$ を、[`at_points`] の関数の値に
+pub(super) fn called_at(line: &str, name: &str, count: usize) -> Option<String> {
+    let s = Scan::new(line)?;
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..s.len_tokens() {
+        if letter(s.tok(k)).as_deref() != Some(name) || s.tok(k + 1) != Some(&Tok::LParen) || s.close(k + 1).is_none_or(|e| s.arguments(k + 1, e).len() != count) {
+            continue;
+        }
+        out += &s.chars(at, s.start(k));
+        out += &format!("{{{name}_at}}");
+        at = s.end(k);
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
 }

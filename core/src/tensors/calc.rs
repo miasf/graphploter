@@ -425,7 +425,7 @@ impl Sheet {
     fn ours(self: &Rc<Self>, e: &Expr) -> bool {
         match e {
             e if self.counted(e) => true,
-            Expr::Var(v) => self.tensor(v) || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
+            Expr::Var(v) => self.tensor(v) || self.unit(v).is_some() || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
             Expr::Index { name, .. } => matches!(name.as_str(), text::DELTA | text::SIGN) || self.named(name).is_some(),
             Expr::Apply { name, .. } => name == text::ENTRY || self.tensor(name) || is_word(name, WORDS) && !self.known(name),
             Expr::Op { op, .. } if op == PICK => true,

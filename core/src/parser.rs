@@ -1270,6 +1270,12 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                     i += 1;
                 }
             }
+            // ψ_(ij)・ψ_12 の ψ は、ディガンマ関数でなく文字の名前
+            if chars.get(i) == Some(&'_') {
+                if let Some(t) = out.last_mut().filter(|t| t.tok == Tok::Func(Func::Digamma) && matches!(chars.get(t.pos), Some('p' | 'ψ'))) {
+                    t.tok = Tok::Var(PSI.into());
+                }
+            }
             // 数字でない添字: "a_(n+1)"（直前が変数のときだけ）
             if chars.get(i) == Some(&'_') && chars.get(i + 1) == Some(&'(') && matches!(out.last(), Some(Token { tok: Tok::Var(_), .. })) {
                 out.push(Token { tok: Tok::Sub, pos: i });
@@ -1293,6 +1299,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                             v.push_str(&digits);
                         }
                     }
+                    // 括弧の無いギリシャ文字 `psi_12`（[`crate::views::written`] が書く）は、`{psi}_12` と同じ名前
+                    Some(Token { tok: Tok::Var(v), .. }) if !digits.is_empty() && is_greek_letter(v) => v.push_str(&digits),
                     // e_1・e_2 は、数 e ではなく名前（単位ベクトルなど。文書 33 の TI10）
                     Some(Token { tok: tok @ Tok::Const(Constant::E), .. }) if !digits.is_empty() => *tok = Tok::Var(format!("e{digits}")),
                     _ => return err("_ の後には数字を書いてください（例: w_2）", us),
