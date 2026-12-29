@@ -132,6 +132,13 @@ fn outside(g: &[Rc<Family>], k: &[i64]) -> String {
     format!("{} {OUTSIDE}（{} の範囲は {}）", numbered(w, k), shown(w, &w.letters), ranges.join(" か "))
 }
 
+/// 番号 1 つか 2 つの、数の族の行の、書いた形と右辺（段のある族・集合の族・関数の族・剰余の番号は None）
+pub(super) fn plain_rule(line: &str) -> Option<(Written, Expr)> {
+    let w = Written::parse(line).filter(|w| w.params.is_empty() && !w.staged && !w.set && w.letters.len() <= 2)?;
+    let p = parse(&w).ok().filter(|p| p.cycles.is_empty())?;
+    Some((w, p.body))
+}
+
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     if !line.contains(rows::NAME) {
         return None;

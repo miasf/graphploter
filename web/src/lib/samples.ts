@@ -4177,7 +4177,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST12 で足した例: 高さの関数の停留点・特異点と、名前のある曲面を式で（結び目・絡み目は欄「結び目と絡み目」へ移した） ----
       {
-        label: '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0 なので、crit は極値か鞍かを判定できないと出す）',
+        label: '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0。crit は 3 次の項 r³ cos 3θ を見て、極値でないと答える）',
         view: { dims: 3, half: 1 },
         items: [
           { latex: String.raw`z = x^3 - 3 x y^2`, options: { color: '#b5651d', opacity: 0.85 } },

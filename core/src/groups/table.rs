@@ -388,11 +388,23 @@ impl Group {
 
     /// 同型写像の 1 つ（元の番号の対応）。無ければ None。生成元の行き先を全部試す
     pub fn isomorphism(&self, other: &Group) -> Result<Option<Part>, String> {
+        Ok(self.isomorphisms(other, true)?.1)
+    }
+
+    /// 自己同型の個数 $\lvert\operatorname{Aut}(G)\rvert$
+    pub fn automorphisms(&self) -> Result<usize, String> {
+        Ok(self.isomorphisms(self, false)?.0)
+    }
+
+    /// 同型写像の個数と、初めに見つけたもの（`first` なら 1 つ見つけたら止める）
+    fn isomorphisms(&self, other: &Group, first: bool) -> Result<(usize, Option<Part>), String> {
+        let mut count = 0;
+        let mut found = None;
         let orders = |g: &Group| (0..g.len()).map(|a| g.order(a)).collect::<Vec<_>>();
         let (mine, theirs) = (orders(self), orders(other));
         let sorted = |v: &[usize]| { let mut v = v.to_vec(); v.sort_unstable(); v };
         if sorted(&mine) != sorted(&theirs) {
-            return Ok(None);
+            return Ok((0, None));
         }
         let gens = self.generators(&self.whole());
         // 元の全部を、生成元を右から掛けて作る順
@@ -432,9 +444,13 @@ impl Group {
                 to[*y] = v;
             }
             if good && (0..self.len()).all(|x| gens.iter().zip(&images).all(|(g, i)| to[self.op(x, *g)] == other.op(to[x], *i))) {
-                return Ok(Some(to));
+                count += 1;
+                found.get_or_insert(to);
+                if first {
+                    return Ok((count, found));
+                }
             }
-            let Some(k) = (0..pick.len()).find(|k| pick[*k] + 1 < choices[*k].len()) else { return Ok(None) };
+            let Some(k) = (0..pick.len()).find(|k| pick[*k] + 1 < choices[*k].len()) else { return Ok((count, found)) };
             pick[k] += 1;
             pick[..k].iter_mut().for_each(|p| *p = 0);
         }

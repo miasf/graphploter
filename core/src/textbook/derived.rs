@@ -232,6 +232,11 @@ fn interiors(line: &str, sheet: &Sheet) -> Option<String> {
     Some(out)
 }
 
+/// 内部の印があるか（$90^\circ$ のように数に付いた ° は、度）
+fn interior(line: &str) -> bool {
+    line.contains("@interior") || line.match_indices("^(°)").any(|(k, _)| !line[..k].trim_end().ends_with(|c: char| c.is_ascii_digit()))
+}
+
 /// 平面の点の集合 `S=⦃(x,y)∣…⦄` の $\overline S=S$・$S^\circ=S$ は、閉集合・開集合だという文（横線を複素共役と読むと、対称な集合でいつも真になっていた）
 fn stable(line: &str, sheet: &Sheet) -> Option<String> {
     let [(k, c @ ('=' | '≠'))] = outside(line, |c| "=≠⊆⊂⊇⊃⇒⇔∧∨<>".contains(c))[..] else { return None };
@@ -271,7 +276,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if crate::views::finite_topology::spoken(&sheet.lines) {
         return Ok(None);
     }
-    if line.contains("conj(") || line.contains('°') || line.contains("@interior") {
+    let inside = interior(line);
+    if line.contains("conj(") || inside {
         if let Some(t) = stable(line, sheet) {
             return Ok(Some(t));
         }
@@ -291,7 +297,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if line.contains("conj(") {
         now = closures(now.as_deref().unwrap_or(line), sheet).or(now);
     }
-    if line.contains("^(°)") || line.contains("@interior") {
+    if inside {
         now = interiors(now.as_deref().unwrap_or(line), sheet).or(now);
     }
     Ok(now)

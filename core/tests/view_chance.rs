@@ -441,7 +441,7 @@ fn equalities_of_values() {
     };
     for line in ["{Var} (X)=E[X^(2)]-E[X]^(2)", "{Var} (X+Y)= {Var} (X)+ {Var} (Y)", "E[X Y]=E[X]E[Y]", "{Var} (X)=4"] {
         let (kind, n) = note(line);
-        assert!(kind.starts_with("左辺: 値 ") && n.contains("同じ値"), "{line}: {kind} {n}");
+        assert!(kind.contains("左辺: 値 ") && !kind.contains("（偽）") && n.contains("同じ値"), "{line}: {kind} {n}");
     }
     for line in ["{Var} (X)=E[X^(2)]", "{Var} (X-Y)= {Var} (X)- {Var} (Y)", "E[X^(2)]=E[X]^(2)", "{Var} (X)=5"] {
         assert!(note(line).1.contains("違う値"), "{line}: {:?}", note(line));
@@ -575,5 +575,38 @@ fn exact_forms() {
     // 0.3 のような母数・標本でしか求められない量には出さない
     for line in ["{Var} (B)", "E[ max (Z,W)]", "@prob(@cases(1,Z W>0;0))"] {
         assert_eq!(find(line), None, "{line}");
+    }
+}
+
+/// 二項分布の確率・平均は、定義の和と厳密に比べる（確率の公式のまま書いても、分数で書いても）
+#[test]
+fn binomial_values_are_fractions() {
+    let say = |line: &str| with(&["X∼B(4,1/3)"], line).scene(1).kind.clone();
+    for (line, want) in [
+        ("@prob(@cases(1,X=2;0))= nCr(4,2) ((1/3))^(2)((2/3))^(2)", "（真）"),
+        ("@prob(@cases(1,X=2;0))=8/27", "（真）"),
+        ("@prob(@cases(1,X<=1;0))= @sum(k,0,1) nCr(4,k) ((1/3))^(k)((2/3))^(4-k)", "（真）"),
+        ("@prob(@cases(1,X=2;0))= nCr(4,2) ((1/3))^(2)", "（偽）"),
+        ("@prob(@cases(1,X=2;0))=8/28", "（偽）"),
+    ] {
+        let kind = say(line);
+        assert!(kind.contains(want), "{line}: {kind}");
+    }
+}
+
+/// ポアソン分布の確率は、e の式のまま比べる
+#[test]
+fn poisson_values_are_exact() {
+    let say = |line: &str| with(&["X∼{Poisson}(3)"], line).scene(1).kind.clone();
+    for (line, want) in [
+        ("@prob(@cases(1,X=2;0))=((3^(2) e^(-3))/(nCr(2,1)))", "（真）"),
+        ("@prob(@cases(1,X<=1;0))=4e^(-3)", "（真）"),
+        ("@prob(@cases(1,X>=1;0))=1-e^(-3)", "（真）"),
+        ("@prob(@cases(1,X>1;0))=1-4e^(-3)", "（真）"),
+        ("@prob(@cases(1,X=2;0))=((3^(2) e^(-2))/(2))", "（偽）"),
+        ("@prob(@cases(1,X>1;0))=1-e^(-3)", "（偽）"),
+    ] {
+        let kind = say(line);
+        assert!(kind.contains(want), "{line}: {kind}");
     }
 }

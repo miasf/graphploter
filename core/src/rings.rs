@@ -9,6 +9,7 @@
 //! | $\mathbb F_p$・$\mathbb F_p^2$・$\mathbb F_p^\times$・$a^{-1}$・$\frac ab$、$I=(4)\text{ in }R$・$I+J$・$IJ$・$\sqrt I$・$R/I$・$\{I\mid I\trianglelefteq R\}$、$\mathbb F_p[t]/(f)$・$a=[t]$、$M[n]$・$nM$ | [`syntax`]（読む）・[`eval`]（全部の組で計算）・[`ring`]（環の計算の芯） |
 //! | $\mathbb Q(\sqrt d)$ の元・$N_{K/\mathbb Q}$・$\operatorname{Tr}_{K/\mathbb Q}$、$\mathbb Q[t]/(f)$ の $a=[t]$ | [`numbers`]（分数の係数） |
 //! | $\mathbb F_p[x]$ の中の計算と等式・形式微分 $(x^5+2x^2)'=4x$ | [`polys`] |
+//! | $\mathbb Q[x]$・$\mathbb Z[x]$・$\mathbb R[x]$ の中の等式・$g\mid f$・余り・$\gcd$・既約 | [`rational_polys`] |
 //! | $\mathbb Z^2/A\mathbb Z^2$ | [`grid`] |
 //! | $V_K(f)$ | [`roots`] |
 //!
@@ -21,11 +22,14 @@ use std::rc::Rc;
 use crate::eval::Params;
 
 mod eval;
+mod factor_claims;
 mod folds;
 pub(crate) mod grid;
 pub(crate) mod numbers;
 mod polys;
+mod rational_polys;
 pub(crate) mod ring;
+pub(crate) mod root_sums;
 pub(crate) mod roots;
 mod syntax;
 
@@ -188,8 +192,8 @@ fn special(text: &str, rings: &[String]) -> bool {
     rings.iter().any(|r| {
         body.match_indices(r.as_str()).any(|(k, _)| {
             let (before, after) = (body[..k].trim_end(), &body[k + r.len()..]);
-            // M[4]・4M・aR・{ideals}(R)
-            after.starts_with('[') || before.ends_with(|c: char| c.is_ascii_alphanumeric()) || before.ends_with("{ideals} (") || before.ends_with("{ideals}")
+            // M[4]・4M・aR・{ideals}(R)・∃b∈R∖{0}
+            after.starts_with('[') || after.starts_with('∖') && before.ends_with('∈') || before.ends_with(|c: char| c.is_ascii_alphanumeric()) || before.ends_with("{ideals} (") || before.ends_with("{ideals}")
         })
     })
 }
@@ -238,6 +242,22 @@ impl<'a> Sheet<'a> {
     }
 
     fn answer(&self, line: &str, again: bool) -> Result<Option<Answer>, String> {
+        // 番号のいちばん小さい値 min{k∈ℕ ∣ aᵏ=1} は、先に数にする
+        if let Some((found, notes)) = self.smallest(line)? {
+            let uses = self.page.used.take();
+            return Ok(Some(match self.answer(&found, again)? {
+                Some(Answer::Shown(mut s)) => {
+                    s.notes.extend(notes);
+                    s.uses.extend(uses);
+                    Answer::Shown(s)
+                }
+                Some(Answer::Text(t, more)) => Answer::Text(t, notes.into_iter().chain(more).collect()),
+                None => {
+                    uses.iter().for_each(|n| self.page.note(n));
+                    Answer::Text(found, notes)
+                }
+            }));
+        }
         let head = definition(line).filter(|_| !again);
         let text = head.as_ref().map_or(line, |d| d.1);
         self.page.used.borrow_mut().clear();
@@ -245,7 +265,7 @@ impl<'a> Sheet<'a> {
             return Ok(Some(a));
         }
         // もう決めた名前の 2 行目は、左の名前の側も
-        let known = again && definition(line).is_some_and(|(n, _)| matches!(self.page.value(&n), Ok(Some(Val::Set(_) | Val::Ring(_) | Val::Family(..)))));
+        let known = again && definition(line).is_some_and(|(n, _)| matches!(self.page.value(&n), Ok(Some(Val::Set(_) | Val::Ring(_) | Val::Family(..) | Val::El(..)))));
         if !(known || self.ours(line, &mut Vec::new())) || plain_space(text) {
             return Ok(None);
         }
@@ -328,6 +348,35 @@ impl<'a> Sheet<'a> {
         }
     }
 
+    /// 有限の環の元の条件を満たす番号のいちばん小さい値 $\min\{k\in\mathbb N\mid a^k=1\}$ を数にした行。
+    /// 番号がべきの指数だけに出る条件は、$\lvert K\rvert$ の 2 つ分までにくり返すので、そこまでに無ければ断る
+    fn smallest(&self, line: &str) -> Result<Option<(String, Vec<String>)>, String> {
+        let Some(k) = line.find("min ⦃") else { return Ok(None) };
+        let open = k + "min ".len();
+        let Some(end) = matching(&line[open..]).map(|e| open + e) else { return Ok(None) };
+        let inner = line[open..end].trim_start_matches('⦃');
+        let Some((v, cond)) = inner.split_once('∣') else { return Ok(None) };
+        let v = v.trim();
+        let Some(cond) = cond.trim().strip_prefix(&format!("({v}∈ℕ)∧")).filter(|_| v.chars().count() == 1) else { return Ok(None) };
+        let cond = crate::views::set_of_sets::bare(cond);
+        if !self.page.defs.iter().any(|(n, t)| t.contains("@gauss(") && mentions(cond, n)) {
+            return Ok(None);
+        }
+        let most = self.page.rings().iter().map(|r| 2 * r.order).max().unwrap_or(0).min(4096);
+        for n in 1..=most {
+            match self.page.calculate(&format!("@exists({v}∈⦃{n}⦄) ({cond})")) {
+                Ok((Val::Bool(true), _)) => {
+                    let new = format!("{}{n}{}", &line[..k], &line[end + '⦄'.len_utf8()..]);
+                    return Ok(Some((new, vec![format!("{} = 1, 2, … を順に入れて、初めて条件を満たす番号です", crate::expand::screen_name(v))])));
+                }
+                Ok((Val::Bool(false), _)) => {}
+                Err(Stop::Say(e)) => return Err(e),
+                _ => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
     /// 剰余環の元の所属 $2x+1\in\mathbb F_3[x]/(x^2+1)$・$(x+1)^{-1}\in K$: 左を、右の環の中で計算する。逆元の無い元なら、そう断る
     fn belongs(&self, text: &str) -> Result<Option<Answer>, String> {
         if text.contains(['∀', '∃', '⦃', '∧', '∨', '⇒', '⇔', '=', '¬']) || text.contains("@forall") || text.contains("@exists") {
@@ -374,10 +423,12 @@ impl<'a> Sheet<'a> {
         if let Some(a) = self.table(text)? {
             return Ok(Some(a));
         }
-        match self.polynomials(line) {
-            Ok(Some(a)) => return Ok(Some(a)),
-            Err(Stop::Say(e)) => return Err(e),
-            _ => self.page.used.borrow_mut().clear(),
+        for read in [Self::polynomials, Self::rational_polynomials] {
+            match read(self, line) {
+                Ok(Some(a)) => return Ok(Some(a)),
+                Err(Stop::Say(e)) => return Err(e),
+                _ => self.page.used.borrow_mut().clear(),
+            }
         }
         let got = self.quotient_grid(&r, name, text).and_then(|a| match a {
             Some(a) => Ok(Some(a)),
@@ -480,6 +531,11 @@ impl<'a> Sheet<'a> {
     /// $\mathbb Q(\sqrt d)$ と $\mathbb Q[t]/(f)$ の元
     fn infinite(&self, r: &Reader, line: &str, name: Option<&str>, text: &str) -> Result<Option<Answer>, Stop> {
         let (body, place) = placed(text);
+        if let (None, Some(p)) = (name, place) {
+            if let Some((t, note)) = r.divides(body, p)? {
+                return Ok(Some(Answer::Shown(Shown { kind: if t { "成り立つ（真）" } else { "成り立たない（偽）" }.into(), notes: vec![note], defines: None, uses: Vec::new(), picture: None })));
+            }
+        }
         let (k, body) = if let Some((t, place)) = r.scripts(text) {
             (r.field(&place)?, t)
         } else if let Some(p) = place {
@@ -702,7 +758,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let whole = renamed.clone();
     let src = whole.as_deref().unwrap_or(src);
-    let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/");
+    let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
     }

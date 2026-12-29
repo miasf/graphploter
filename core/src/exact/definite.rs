@@ -357,7 +357,7 @@ fn poly_zeros_inside(p: &poly::Poly, a: &Point, b: &Point, budget: &super::Budge
 }
 
 /// 方程式の解（点と一般解の族）のうち (a, b) の中のもの。族の点が限りなく・多すぎるときは Err
-fn solutions_inside(s: &super::solve::Solutions, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
+pub(crate) fn solutions_inside(s: &super::solve::Solutions, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
     let mut out = Vec::new();
     for p in &s.points {
         if inside(p, a, b)? {

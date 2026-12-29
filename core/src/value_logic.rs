@@ -250,6 +250,8 @@ pub(crate) struct Names {
 /// 書き直しが要るかもしれない文か（文字を見るだけ）
 fn candidate(line: &str) -> bool {
     line.contains(['∧', '∨', '⊕', '⊙', '⊼', '⊽', '¬', '⇒', '⇔']) || line.contains("⦄^(") || line.contains("max ⦃") || line.contains("min ⦃") || line.contains("@bigoplus") || line.contains("D_(") || line.contains("@diff(") || line.contains("{anf}")
+        // 0・1 を動く文字の上線は否定
+        || line.contains("conj(") && line.contains("∈⦃0,1⦄")
 }
 
 /// 定義の行を書き直す（どの行も変わらなければ None）
@@ -294,7 +296,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
         return Ok(None);
     }
     // 名前だけの命題論理の行（x∨y・スライダーと同じ名前でも）は、今の読みのまま
-    if crate::logic::propositional(source, &crate::expand::names(), &crate::expand::set_def).is_some() {
+    let (names, sets) = (crate::expand::names(), crate::expand::set_def);
+    if crate::logic::propositional(source, &names, &sets).is_some() || crate::logic::quantified_propositional(source, &names, &sets).is_some() {
         return Ok(None);
     }
     // 式の一覧の行（もう書き直してある）から、名前の種類を読む
@@ -302,6 +305,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
     let mut lines = defs.views.lines();
     // 微分形式の ∧（文書 36 の RG2）
     if source.contains('∧') && (crate::forms::owns(source, &lines, params) || crate::forms::about_chains(source, &lines, params)) || crate::views::closed_forms::owns(source, &lines, params) {
+        return Ok(None);
+    }
+    // ∀ で数の空間を動くベクトルの u∧v は、外積
+    if source.contains('∧') && crate::views::vector_claims::wedges(source, &lines, params) {
         return Ok(None);
     }
     lines.push(source);

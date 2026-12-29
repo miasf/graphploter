@@ -123,7 +123,7 @@ fn critical_points_three_variables_and_degenerate() {
     let k = kind("@crit(x^(2) - y^(2) + z^(2))", "");
     assert!(k.contains("(0, 0, 0): 鞍点"), "{k}");
     let k = kind("@crit(x^(4) + y^(4))", "");
-    assert!(k.contains("(0, 0): 判定できない"), "{k}");
+    assert!(k.contains("(0, 0): 極小") && k.contains("4 次"), "{k}");
     // 線に沿って続く停留点 (x − y)²
     let k = kind("@crit((x - y)^(2))", "");
     assert!(k.contains("線・面に沿って続いている可能性"), "{k}");

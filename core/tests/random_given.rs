@@ -364,10 +364,30 @@ fn claims_with_letters() {
     value(&with, "G_(X)(2)", 9.8);
     assert!(read(&with, with[1]).contains("等しい"));
     // 標本からの平均とは比べない（正しい式を「偽」と言わない）
-    refused(&["X∼N(0,1)"], "M_(X)(t)=e^(t^(2)/2)", "決められません");
+    refused(&["X∼ {Weibull} (2,1)"], "M_(X)(t)=e^(t)", "決められません");
+    // 式で書ける分布（random/generating.rs）は、比べて答える
+    judged("X∼N(0,1)", &[("M_(X)(t)=e^(t^(2)/2)", true), ("M_(X)(t)=e^(t^(2))", false)]);
     // 分布関数の定義の積分
     told(&[LINE], "F_(X)(x)= @int(t,-∞,x)(f_(X)(t))", "同じ値です");
     refused(&[LINE], "F_(X)(x)= @int(t,0,x)(t f_(X)(t))", "食い違っています");
+}
+
+/// 母関数と平均の法則を、定義の式のまま書いた行（真と、1 か所変えた偽）
+#[test]
+fn moment_laws_as_written() {
+    let judged = |d: &[&str], rows: &[(&str, bool)]| {
+        for (row, yes) in rows {
+            let got = read(d, row);
+            assert!(if *yes { got.contains("等しい") || got.contains("（真）") } else { got.contains("（偽）") }, "{d:?} {row}: {got}");
+        }
+    };
+    judged(&["X∼N(0,1)"], &[("E[e^(tX)]=e^(((t^(2))/(2)))", true), ("E[e^(tX)]=e^(t^(2))", false), ("E[e^(sX)]=e^(((s^(2))/(2)))", true)]);
+    judged(&["X∼N(1,4)"], &[("E[e^(tX)]=e^(t+2t^(2))", true), ("E[e^(tX)]=e^(t+t^(2))", false)]);
+    // 独立な乱数の積の平均。名前の無い分布の形を変えても同じ
+    judged(&["X∼N(1,1)", "Y∼N(2,1)"], &[("E[XY]=E[X]E[Y]", true), ("E[X^(2)Y]=E[X^(2)]E[Y]", true), ("E[XY]=E[X]+E[Y]", false), ("E[X^(2)Y]=E[X]^(2)E[Y]", false)]);
+    judged(&["U∼B(1,1/2)", "V∼B(1,1/2)"], &[("E[UV]=E[U]E[V]", true), ("E[UV]=E[U]", false)]);
+    // 同じ乱数の積は分けられない
+    judged(&["X∼N(1,1)"], &[("E[X^(2)]=E[X]^(2)", false)]);
 }
 
 /// 分数のままにできない同時密度（標準正規分布 2 つの積）
@@ -464,4 +484,36 @@ fn samples_follow_the_law() {
     let mean = |k: usize| points.iter().map(|p| p[k]).sum::<f64>() / points.len() as f64;
     assert!((mean(0) - 8.0 / 15.0).abs() < 0.03 && (mean(1) - 0.8).abs() < 0.03, "{} {}", mean(0), mean(1));
     value(&half, "E[X]", 8.0 / 15.0);
+}
+
+/// 一様・指数・正規・コーシー分布の、2 次までの条件と絶対値の確率は、厳密値で比べる。真偽の対
+#[test]
+fn interval_chances_are_compared_exactly() {
+    for (law, event, value, truth) in [
+        ("U(-1,1)", "X^(2)<=((1)/(4))", "((1)/(2))", true),
+        ("U(-1,1)", "X^(2)<=((1)/(4))", "((1)/(4))", false),
+        ("U(-1,3)", "X^(2)-2X<=0", "((1)/(2))", true),
+        ("U(-1,3)", "X^(2)-2X>=0", "((1)/(2))", true),
+        ("U(0,1)", "X<=((1)/(3))", "((1)/(3))", true),
+        ("U(0,1)", "X^(2)<=((1)/(2))", "((1)/(sqrt(2)))", true),
+        ("U(-1,1)", "abs(X)<=((1)/(2))", "((1)/(2))", true),
+        ("U(-1,1)", "abs(X)>((3)/(4))", "((1)/(2))", false),
+        ("U(0,4)", "abs(X-1)<=2", "((3)/(4))", true),
+        ("Exp(2)", "X>1", "e^(-2)", true),
+        ("Exp(2)", "X^(2)<=1", "1-e^(-2)", true),
+        ("Exp(2)", "X^(2)<=1", "e^(-2)", false),
+        ("N(0,1)", "X>=0", "((1)/(2))", true),
+        ("N(0,1)", "X>=0", "((1)/(3))", false),
+        ("N(1,4)", "X<=1", "((1)/(2))", true),
+        ("N(0,1)", "abs(X)<=1", " erf (((1)/(sqrt(2))))", true),
+        ("N(0,1)", "abs(X)<=1", " erf (1)", false),
+        ("N(1,4)", "abs(X-1)<=2", " erf (((1)/(sqrt(2))))", true),
+        ("Cauchy(0,1)", "abs(X)<=1", "((1)/(2))", true),
+        ("Cauchy(0,1)", "X<=1", "((3)/(4))", true),
+        ("Cauchy(0,1)", "X<=1", "((2)/(3))", false),
+    ] {
+        let (law, row) = (format!("X∼{law}"), format!("@prob(@cases(1,{event};0)) ={value}"));
+        let text = read(&[law.as_str()], &row);
+        assert!(text.contains(if truth { "（真）" } else { "（偽）" }), "{law}, {row}: {text}");
+    }
 }

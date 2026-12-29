@@ -373,7 +373,7 @@ fn degree_note(w: &[f64], size: usize) -> String {
 }
 
 /// 分母が `whole`（2 のべき）で割り切れる数を、約分した分数で。分母が大きければ小数
-fn share(v: f64, whole: usize) -> String {
+pub(super) fn share(v: f64, whole: usize) -> String {
     let (mut p, mut q) = (v * whole as f64, whole);
     if p.fract() != 0.0 {
         return format_number(v);

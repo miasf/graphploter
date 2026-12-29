@@ -11,6 +11,7 @@
 // 文字が決まっているか（所属の文か）・食い違い・図のことは、計算エンジンが決める（core/src/declare.rs）。ここでは式の値を見ない。
 
 import { hasLetter, imageRows, puncturedLetter, spanLetters } from './complexSpans.ts'
+import { rangedLetters, rangeLines } from './letterRanges.ts'
 import { underRows } from './logImages.ts'
 import { prettyName } from './params.ts'
 
@@ -271,6 +272,10 @@ export function resolveDeclarations(rows: readonly DeclarationRow[]): { lines: M
     }
   })
   const { images, domains } = complexSpans(rows, groups, uses, lines)
+  // 文字の範囲だけの行 a > 0 と、条件だけの行 UᵀU = I を、その文字を使う行に（letterRanges.ts）。宣言した文字の範囲は上の印で
+  rangeLines(rows.map((r) => (rangedLetters(r.text).some((n) => first.has(n)) ? null : r.text))).forEach((add, k) => {
+    if (add.length > 0) lines.set(rows[k].id, [...new Set([...(lines.get(rows[k].id) ?? []), ...add])])
+  })
   return { lines, bound: bounds, spans: ranges, images, domains }
 }
 

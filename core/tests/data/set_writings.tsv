@@ -1,0 +1,274 @@
+# 集合の書き方（core/src/set_writings.rs・textbook/root_counts.rs）の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。正しい主張と、少しだけ違う主張を対にしてある
+1	補集合	A=[0,1];;A^{c_{\mathbb R}}=\mathbb R\setminus A	真	
+2	補集合	A=[0,1];;A^{c_{\mathbb R}}=(-\infty,0)\cup(1,\infty)	真	
+3	補集合	A=[0,1];;A^{c_{\mathbb R}}=(-\infty,0]\cup[1,\infty)	偽	0 は A に入る
+4	補集合	A=[0,1];;X=[0,3];;A^{c_X}=(1,3]	真	
+5	補集合	A=[0,1];;X=[0,3];;\complement_XA=(1,3]	真	
+6	補集合	A=[0,1];;X=[0,3];;\complement_X(A)=[1,3]	偽	1 は A に入る
+7	補集合	A=[0,1);;X=[-1,3];;(A\cup\{2\})^{c_X}=[-1,0)\cup[1,2)\cup(2,3]	真	
+8	補集合	A=[0,1);;X=[-1,3];;\complement_X\complement_XA=A	真	2 度の補集合
+9	補集合	A=[0,1);;X=[-1,3];;\complement_X\complement_XA=X	偽	
+10	補集合	A=[0,1);;X=[-1,3];;\lambda(\complement_XA)=3	真	4 − 1
+11	補集合	B=\{1,2\};;U=\{1,2,3,4\};;\complement_UB=\{3,4\}	真	
+12	補集合	B=\{1,2\};;U=\{1,2,3,4\};;B^{c_U}=\{3\}	偽	4 も
+13	補集合	E=\{2,4,6\};;S=\{1,2,3,4,5,6\};;\lvert E^{c_S}\rvert=3	真	
+14	補集合	E=\{2,4,6\};;S=\{1,2,3,4,5,6\};;\lvert E^{c_S}\rvert=4	偽	
+15	補集合	A=\{1,2\};;B=\{2,3\};;U=\{1,2,3,4\};;\complement_U(A\cup B)=\complement_UA\cap\complement_UB	真	ド・モルガン
+16	補集合	A=\{1,2\};;B=\{2,3\};;U=\{1,2,3,4\};;\complement_U(A\cup B)=\complement_UA\cup\complement_UB	偽	
+17	補集合	D=\{(x,y)\mid x^2+y^2<1\};;(2,0)\in D^{c_{\mathbb R^2}}	真	
+18	補集合	D=\{(x,y)\mid x^2+y^2<1\};;(0,0)\in D^{c_{\mathbb R^2}}	偽	
+19	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=[0,3]	真	
+20	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=[1,2]	偽	
+21	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\liminf A_n=[1,2]	真	
+22	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\liminf_{n\to\infty}A_n=[0,3]	偽	
+23	場合分けの列	A_n=\begin{cases}[0,2]&n=2m\\ [1,3]&n=2m+1\end{cases};;\limsup A_n=[0,3]	真	
+24	場合分けの列	B_k=\begin{cases}(-1,1)&k\text{ が奇数}\\ [0,2)&k\text{ が偶数}\end{cases};;\liminf_{k\to\infty}B_k=[0,1)	真	
+25	場合分けの列	B_k=\begin{cases}(-1,1)&k\text{ が奇数}\\ [0,2)&k\text{ が偶数}\end{cases};;\liminf_{k\to\infty}B_k=[0,1]	偽	1 は (−1,1) に入らない
+26	場合分けの列	A_n=\begin{cases}[0,2]&n\equiv0\pmod3\\ [1,3]&\text{otherwise}\end{cases};;\liminf A_n=[1,2]	真	
+27	場合分けの列	A_n=\begin{cases}[0,2]&n\equiv0\pmod3\\ [1,3]&n\equiv1\pmod3\\ [2,4]&n\equiv2\pmod3\end{cases};;\limsup A_n=[0,4]	真	
+28	場合分けの列	A_n=\begin{cases}[0,2]&n=3k\\ [1,3]&n=3k+1\\ [2,5]&n=3k+2\end{cases};;\liminf A_n=\{2\}	真	3 つの共通部分
+29	場合分けの列	A_n=\begin{cases}[0,2]&n=3k\\ [1,3]&n=3k+1\\ [2,5]&n=3k+2\end{cases};;\bigcap_{n=1}^\infty A_n=\{2\}	真	
+30	場合分けの列	A_n=\begin{cases}\{1,2\}&n\text{ が偶数}\\ \{2,3\}&n\text{ が奇数}\end{cases};;\liminf A_n=\{2\}	真	
+31	場合分けの列	A_n=\begin{cases}\{1,2\}&n\text{ が偶数}\\ \{2,3\}&n\text{ が奇数}\end{cases};;\limsup A_n=\{1,3\}	偽	2 も
+32	場合分けの列	A_n=\begin{cases}[0,1+\frac1n]&n\text{ が偶数}\\ [\frac1n,2]&n\text{ が奇数}\end{cases};;\liminf A_n=(0,1]	真	0 は奇数の番号で入らない
+33	場合分けの列	A_n=\begin{cases}[0,1+\frac1n]&n\text{ が偶数}\\ [\frac1n,2]&n\text{ が奇数}\end{cases};;\liminf A_n=[0,1]	偽	
+34	場合分けの列	A_n=\begin{cases}[0,1+\frac1n]&n\text{ が偶数}\\ [\frac1n,2]&n\text{ が奇数}\end{cases};;\limsup A_n=[0,2]	真	
+35	場合分けの列	A_n=\begin{cases}[0,1+\frac1n]&n\text{ が偶数}\\ [\frac1n,2]&n\text{ が奇数}\end{cases};;A_3=[\frac13,2]	真	
+36	場合分けの列	A_n=\begin{cases}[0,9]&n\le4\\ [1,3]&n>4\end{cases};;\limsup A_n=[1,3]	真	先のほうだけで決まる
+37	場合分けの列	A_n=\begin{cases}[0,9]&n\le4\\ [1,3]&n>4\end{cases};;\bigcup_{n=1}^\infty A_n=[0,9]	真	
+38	場合分けの列	A_n=\begin{cases}[0,9]&n\le4\\ [1,3]&n>4\end{cases};;\bigcup_{n=5}^\infty A_n=[0,9]	偽	
+39	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;A_4\cap A_5=[1,2]	真	
+40	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;A_4=[1,3]	偽	
+41	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\lambda(\limsup A_n)=3	真	
+42	場合分けの列	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;B=[0,\frac12];;\limsup_{n\to\infty}(A_n\cap B)=B	真	
+43	場合分けの列	A_n=\begin{cases}\{(x,y)\mid x^2+y^2\le1\}&n\text{ が偶数}\\ \{(x,y)\mid x^2+y^2\le4\}&n\text{ が奇数}\end{cases};;\liminf A_n=\{(x,y)\mid x^2+y^2\le1\}	真	平面でも
+44	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac34,1]	真	
+45	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=[0,\frac14]	偽	
+46	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac12,1]	偽	
+47	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\lambda(K_3)=\frac18	真	
+48	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\lambda(K_n)=2^{-n}	真	
+49	集合の漸化式	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\lambda(K_n)=4^{-n}	偽	n = 1 で 1/2
+50	集合の漸化式	C_{n+1}=\frac{C_n}3\cup\left(\frac23+\frac{C_n}3\right),\ C_0=[0,1];;\lambda(C_n)=\left(\frac23\right)^n	真	
+51	集合の漸化式	C_{n+1}=\frac{C_n}3\cup\left(\frac23+\frac{C_n}3\right),\ C_0=[0,1];;\lambda(C_n)=\left(\frac13\right)^n	偽	
+52	集合の漸化式	C_{n+1}=\frac{C_n}3\cup\left(\frac23+\frac{C_n}3\right),\ C_0=[0,1];;C_2=[0,\frac19]\cup[\frac29,\frac39]\cup[\frac69,\frac79]\cup[\frac89,1]	真	
+53	集合の漸化式	C_{n+1}=\frac{C_n}3\cup\left(\frac23+\frac{C_n}3\right),\ C_0=[0,1];;C_2=[0,\frac19]\cup[\frac29,\frac39]	偽	
+54	集合の漸化式	C_{n+1}=\frac{C_n}3\cup\left(\frac23+\frac{C_n}3\right),\ C_0=[0,1];;\frac14\in\bigcap_{n=0}^\infty C_n	真	
+55	集合の漸化式	L_{n+1}=\frac{L_n}2\cup\frac{L_n+1}2,\ L_0=[0,1];;\lambda(L_n)=1	真	端だけが重なる
+56	集合の漸化式	J_{n+1}=\frac{J_n}2\cup\frac{J_n+3}2,\ J_0=[0,3];;\lambda(J_n)=3	真	
+57	集合の漸化式	E_0=\{0\},\ E_{n+1}=E_n\cup(E_n+2);;E_3=\{0,2,4,6\}	真	
+58	集合の漸化式	E_0=\{0\},\ E_{n+1}=E_n\cup(E_n+2);;E_3=\{0,2,4\}	偽	
+59	集合の漸化式	E_0=\{0\},\ E_{n+1}=E_n\cup(E_n+2);;\lvert E_5\rvert=6	真	
+60	2 元の部分集合	S=\{1,2,3,4\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=\binom42	真	
+61	2 元の部分集合	S=\{1,2,3,4\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=12	偽	順の無い組
+62	2 元の部分集合	S=\{1,2,3,4\};;\{2,1\}\in\{\{a,b\}\subseteq S\mid a\ne b\}	真	
+63	2 元の部分集合	S=\{1,2,3,4\};;\{1,5\}\in\{\{a,b\}\subseteq S\mid a\ne b\}	偽	
+64	2 元の部分集合	S=\{1,2,3\};;E=\{\{a,b\}\subseteq S\mid a\ne b\};;E=\{\{1,2\},\{1,3\},\{2,3\}\}	真	
+65	2 元の部分集合	S=\{1,2,3\};;E=\{\{a,b\}\subseteq S\mid a\ne b\};;E=\{\{1,2\},\{1,3\}\}	偽	
+66	2 元の部分集合	V=\{1,2,3,4\};;E=\{\{u,v\}\subseteq V\mid u+v\text{ は奇数}\};;\lvert E\rvert=4	真	{1,2},{1,4},{2,3},{3,4}
+67	2 元の部分集合	\lvert\{\{a,b,c\}\subseteq\{1,2,3,4,5\}\mid a<b<c\}\rvert=\binom53	真	
+68	2 元の部分集合	\lvert\{\{a,b\}\mid\{a,b\}\subseteq\{1,2,3\},\ a+b=4\}\rvert=2	真	{1,3} と {2}
+69	平行移動して入る点	A=[0,5];;B=[0,2];;\{t\mid t+B\subseteq A\}=[0,3]	真	
+70	平行移動して入る点	A=[0,5];;B=[0,2];;\{t\in\mathbb R\mid t+B\subseteq A\}=[0,5]	偽	
+71	平行移動して入る点	A=[0,5];;B=[0,2];;A\ominus B=[0,3]	真	
+72	平行移動して入る点	A=[0,5];;B=[0,2];;A\ominus B=[0,3)	偽	
+73	平行移動して入る点	A=[0,5);;B=[0,2];;A\ominus B=[0,3)	真	3 + 2 = 5 は入らない
+74	平行移動して入る点	A=[0,5);;B=[0,2];;A\ominus B=[0,3]	偽	前は真と答えていた（∀ の中の < と ≤ の混ざり）
+75	平行移動して入る点	A=[0,5);;B=(0,2);;A\ominus B=[0,3]	真	B の端は入らない
+76	平行移動して入る点	A=(0,5);;B=[0,2];;A\ominus B=(0,3)	真	
+77	平行移動して入る点	A=[0,5]\cup[6,10];;B=[0,2];;A\ominus B=[0,3]\cup[6,8]	真	
+78	平行移動して入る点	A=[0,5]\cup(5,9];;B=[0,2];;A\ominus B=[0,7]	真	つながった 1 つの区間
+79	平行移動して入る点	A=[0,2];;B=[0,5];;A\ominus B=\varnothing	真	
+80	平行移動して入る点	A=[0,\infty);;B=[-1,2];;A\ominus B=[1,\infty)	真	
+81	平行移動して入る点	A=[0,5];;B=[0,\infty);;A\ominus B=\varnothing	真	
+82	平行移動して入る点	A=\{1,2,3,4,5\};;B=\{0,1\};;A\ominus B=\{1,2,3,4\}	真	
+83	平行移動して入る点	A=\{1,2,3,4,5\};;B=\{0,2\};;A\ominus B=\{1,2,3,4\}	偽	
+84	平行移動して入る点	A=[0,5];;B=[0,2];;A+B=[0,7]	真	
+85	平行移動して入る点	A=[0,5];;B=\{x\mid0<x<2\};;A+B=[0,7]	偽	両端は入らない
+86	平行移動して入る点	A=[0,5]\cup\{7\};;B=[0,2];;(A\ominus B)\oplus B=A	偽	7 が消える
+87	平行移動して入る点	A=[0,5];;B=[0,2];;(A\ominus B)\oplus B=A	真	
+88	平行移動して入る点	A=[0,5];;B=[0,2];;\{t\mid(t+B)\cap A\ne\varnothing\}=[-2,5]	真	
+89	平行移動して入る点	A=[0,4]\times[0,3];;B=[0,1]\times[0,1];;A\ominus B=[0,3]\times[0,2]	真	
+90	平行移動して入る点	A=[0,4]\times[0,3];;B=[0,1]\times[0,1];;A\ominus B=[0,3]\times[0,3]	偽	
+91	平行移動して入る点	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid x^2+y^2\le1\};;A\ominus B=\{(x,y)\mid x^2+y^2\le4\}	真	半径 3 − 1
+92	平行移動して入る点	A=\{(x,y)\mid x^2+y^2\le9\};;B=\{(x,y)\mid x^2+y^2\le1\};;A\ominus B=\{(x,y)\mid x^2+y^2\le5\}	偽	
+93	平行移動して入る点	A=\{(x,y)\mid x^2+y^2<9\};;B=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid p+B\subseteq A\}=\{(x,y)\mid x^2+y^2<4\}	真	
+94	平行移動して入る点	A=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le4\};;B=\{(x,y)\mid x^2+y^2\le1\};;(1,1)\in A\ominus B	真	4 − √2 > 2
+95	平行移動して入る点	A=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le4\};;B=\{(x,y)\mid x^2+y^2\le1\};;(1.5,1.5)\in A\ominus B	偽	4 − √2 < 3
+96	平行移動して入る点	A=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le4\};;B=[0,1]\times[0,1];;A\ominus B=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le2\}	真	
+97	平行移動して入る点	A=\{(x,y)\mid y\ge x^2\};;B=\{(0,0),(1,1)\};;A\ominus B=\{(x,y)\mid y\ge x^2,\ y+1\ge(x+1)^2\}	真	
+98	平行移動して入る点	A=[0,5];;b=1;;B=[0,b];;A\ominus B=[0,4]	真	b はスライダー
+99	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&1\\1&2\end{pmatrix}\in P	真	
+100	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	x = (1, −1) で −2
+101	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&5\\-5&1\end{pmatrix}\in P	偽	対称でない
+102	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&5\\-5&1\end{pmatrix}\in P	真	反対称の部分は消える
+103	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}0&1\\1&0\end{pmatrix}\in P	偽	対角が 0
+104	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax>0\ \forall x\ne0\};;\begin{pmatrix}1&1\\1&1\end{pmatrix}\in P	偽	(1, −1) で 0
+105	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&1\\1&1\end{pmatrix}\in P	真	
+106	2 次形式の族	P=\{A\in\mathbb R^{3\times3}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix}\in P	真	
+107	2 次形式の族	P=\{A\in\mathbb R^{3\times3}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&1&0\\1&1&1\\0&1&1\end{pmatrix}\in P	偽	行列式 −1
+108	2 次形式の族	N=\{B\in\mathbb R^{2\times2}\mid B=B^\top,\ v^\top Bv\le0\ \forall v\in\mathbb R^2\};;\begin{pmatrix}-2&1\\1&-1\end{pmatrix}\in N	真	
+109	2 次形式の族	N=\{B\in\mathbb R^{2\times2}\mid B=B^\top,\ v^\top Bv\le0\ \forall v\in\mathbb R^2\};;\begin{pmatrix}-2&2\\2&-1\end{pmatrix}\in N	偽	行列式 −2
+110	2 次形式の族	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;\begin{pmatrix}1&\sqrt2\\\sqrt2&1\end{pmatrix}\in P	偽	1 − 2 < 0
+111	2 次形式の族	n=2;;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in\{A\in\mathbb R^{n\times n}\mid A^\top=A,\ x^\top Ax\ge0\ \forall x\in\mathbb R^n\}	偽	n はスライダー
+112	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;\dim V=2	真	
+113	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;\dim V=3	偽	
+114	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;x^2-1\in V	真	
+115	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;x^2+1\in V	偽	
+116	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;x^3-1\in V	偽	次数 3
+117	多項式の族	V=\{p\in P_2\mid p(1)=0\};;\dim V=2	真	
+118	多項式の族	W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q'(1)=0\};;\dim W=2	真	
+119	多項式の族	W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q'(1)=0\};;t^2-2t\in W	真	
+120	多項式の族	W=\{q\in\mathbb R[t]\mid\deg q\le3,\ q(0)=0,\ q'(1)=0\};;t^2-t\in W	偽	
+121	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p<3,\ p(1)=0\};;\dim V=2	真	
+122	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ \int_0^1p(x)dx=0\};;\dim V=2	真	
+123	多項式の族	V=\{p\in\mathbb R[x]\mid p(1)=0\};;x^5-1\in V	真	次数の限りが無い
+124	多項式の族	V=\{p\in\mathbb R[x]\mid p(1)=0\};;x^5+1\in V	偽	
+125	多項式の族	V=\{p\in\mathbb R[x]\mid\deg p=2,\ p(1)=0\};;x-1\in V	偽	次数 1
+126	名前の無い写像	\operatorname{dom}(x\mapsto\sqrt{4-x^2})=[-2,2]	真	
+127	名前の無い写像	\operatorname{dom}(x\mapsto\sqrt{4-x^2})=(-2,2)	偽	
+128	名前の無い写像	\operatorname{im}(x\mapsto\sqrt{4-x^2})=[0,2]	真	
+129	名前の無い写像	\operatorname{im}(x\mapsto\sqrt{4-x^2})=[0,4]	偽	
+130	名前の無い写像	\operatorname{dom}(t\mapsto\ln(t-1))=(1,\infty)	真	
+131	名前の無い写像	\operatorname{dom}(x\mapsto\frac1{x^2-1})=\mathbb R\setminus\{-1,1\}	真	
+132	名前の無い写像	\operatorname{dom}(x\mapsto\ln x+\sqrt{3-x})=[0,3]	偽	0 で値が無い
+133	名前の無い写像	\operatorname{im}(t\mapsto t^2-2t)=[-1,\infty)	真	
+134	名前の無い写像	\operatorname{im}(x\in[0,3]\mapsto x^2-2x)=[-1,3]	真	
+135	名前の無い写像	\operatorname{im}(x\mapsto x^2,\ x\in[-1,2])=[0,4]	真	
+136	名前の無い写像	\operatorname{im}(x\mapsto x^2,\ x\in[-1,2])=[1,4]	偽	
+137	名前の無い写像	\operatorname{im}((x,y)\mapsto x^2+y^2)=[0,\infty)	真	
+138	名前の無い写像	\operatorname{dom}((x,y)\mapsto\sqrt{1-x^2-y^2})=\{(x,y)\mid x^2+y^2\le1\}	真	
+139	名前の無い写像	\lambda(\operatorname{dom}(x\mapsto\sqrt{4-x^2}))=4	真	
+140	名前の無い写像	f(x)=x^3;;\operatorname{im}(x\mapsto\frac1{1+x^2})=(0,1]	真	f を使っていても
+141	その場の合成	\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+1)\mid x\in\mathbb Z\}	真	右を先に
+142	その場の合成	\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+2)\mid x\in\mathbb Z\}	偽	左を先にすると 2x+2
+143	その場の合成	\{(n,n^2)\mid n\in\mathbb Z\}\circ\{(k,k-1)\mid k\in\mathbb Z\}=\{(x,x^2-1)\mid x\in\mathbb Z\}	偽	
+144	その場の合成	\{(x,2x)\mid x\in[0,1]\}\circ\{(x,x^2)\mid x\in\mathbb R\}=\{(x,2x^2)\mid x\in[-1,1]\}	真	x² が [0,1] に入る所
+145	その場の合成	\{(1,2),(2,3)\}\circ\{(1,1),(3,2)\}=\{(1,2),(3,3)\}	真	
+146	その場の合成	\{(1,2),(2,3)\}\circ\{(1,1),(3,2)\}=\{(1,3),(3,2)\}	偽	
+147	その場の合成	\{(1,2)\}\circ\{(3,4)\}=\varnothing	真	
+148	その場の合成	(1,3)\in\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}	真	
+149	その場の合成	(1,4)\in\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}	偽	
+150	その場の合成	\{(x,y)\mid y=x+1\}\circ\{(x,y)\mid y=2x\}=\{(x,y)\mid y=2x+1\}	真	
+151	その場の合成	R=\{(x,x+1)\mid x\in\mathbb Z\};;R\circ R=\{(x,x+2)\mid x\in\mathbb Z\}	真	
+152	解の個数	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]	真	前は偽
+153	解の個数	\{x\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=(0,4]	偽	
+154	解の個数	\{x\mid\#\{t\in(0,2)\mid t^2=x\}=1\}=(0,4)	真	
+155	解の個数	\{x\mid\#\{t\in[-1,2]\mid t^2=x\}=2\}=(0,1]	真	
+156	解の個数	\{x\mid\#\{t\in[-1,2]\mid t^2=x\}=1\}=\{0\}\cup(1,4]	真	
+157	解の個数	\{c\mid\#\{t\in[0,2]\mid t^3-3t=c\}=2\}=(-2,0]	真	
+158	解の個数	\{c\mid\#\{t\in[0,2]\mid t^3-3t=c\}=2\}=(-2,0)	偽	0 は t = 0, √3
+159	解の個数	\{x\mid\#\{t\in[0,2\pi]\mid\sin t=x\}=2\}=(-1,0)\cup(0,1)	真	0 は 3 個
+160	解の個数	\{x\mid\#\{t\in[0,2\pi]\mid\sin t=x\}=2\}=(-1,1)	偽	
+161	解の個数	\{x\mid\#\{t\in[0,2\pi)\mid\sin t=x\}=2\}=(-1,1)	真	右の端を除けば 0 も 2 個
+162	解の個数	\{x\mid\#\{t\in[0,\pi]\mid\cos t=x\}=1\}=[-1,1]	真	
+163	解の個数	\{x\mid\#\{t\in[0,2\pi]\mid\cos t+\sin t=x\}=2\}=(-\sqrt2,1)\cup(1,\sqrt2)	真	1 は 0, π/2, 2π の 3 個
+164	解の個数	\{x\mid\#\{t\in\mathbb R\mid\sin t=x\}=0\}=(-\infty,-1)\cup(1,\infty)	真	
+165	解の個数	\{x\mid\#\{t\in\mathbb R\mid\sin t=x\}\ge5\}=[-1,1]	真	無限個
+166	解の個数	\{x\mid\#\{t\in\mathbb R\mid0\le t\le2,\ t^2=x\}=1\}=[0,4]	真	
+167	解の個数	\{x\mid\#\{t\in\mathbb R\mid t^2=x\}=2\}=(0,\infty)	真	
+168	解の個数	\{x\mid\#\{t\in\mathbb R\mid t\ne1,\ t^2=x\}=2\}=(0,1)\cup(1,\infty)	真	1 は t = −1 だけ
+169	解の個数	\{x\mid\#\{t\in(0,2]\mid\frac1t=x\}=1\}=[\frac12,\infty)	真	
+170	解の個数	\{x\mid\#\{t>0\mid t+\frac1t=x\}=2\}=(2,\infty)	真	
+171	解の個数	\{x\mid\#\{t\in\mathbb R\mid t+\frac1t=x\}=2\}=(-\infty,-2)\cup(2,\infty)	真	
+172	解の個数	\{x\mid\#\{t\in[0,3]\mid e^t=x\}=1\}=[1,e^3]	真	
+173	解の個数	\{x\mid\#\{t\in[-2,2]\mid\lvert t\rvert=x\}=2\}=(0,2]	真	
+174	解の個数	\{x\mid\#\{t\in[-1,1]\mid t^2=x^2\}=2\}=[-1,0)\cup(0,1]	真	x の側が 2 次
+175	解の個数	\{x\mid\#\{t\in[0,1]\cup[2,3]\mid t^2=x\}=1\}=[0,1]\cup[4,9]	真	
+176	解の個数	I=[0,2];;\{x\mid\#\{t\in I\mid t^2=x\}=1\}=[0,4]	真	範囲に名前
+177	解の個数	a=2;;\{x\mid\#\{t\in[0,a]\mid t^2=x\}=1\}=[0,4]	真	a はスライダー
+178	解の個数	a=1;;\{x\mid\#\{t\in[0,a]\mid t^2=x\}=1\}=[0,4]	偽	a = 1 なら [0,1]
+179	補集合（続き）	A=\{1,2\};;3\in A^{c_{\mathbb Z}}	真	
+180	補集合（続き）	A=\{1,2\};;2.5\in A^{c_{\mathbb Z}}	偽	整数でない
+181	補集合（続き）	\complement_{\{1,2,3\}}\{1,2\}=\{3\}	真	
+182	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\bigcap_{n=1}^\infty\bigcup_{k=n}^\infty A_k=[0,3]	真	上極限の定義の式
+183	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\bigcup_{n=1}^\infty\bigcap_{k=n}^\infty A_k=[1,2]	真	下極限の定義の式
+184	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\bigcup_{n=1}^\infty\bigcap_{k=n}^\infty A_k=[0,3]	偽	
+185	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup_{n\to\infty}A_{2n}=[0,2]	真	偶数の番号だけ
+186	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup_{n\to\infty}A_{2n+1}=[0,2]	偽	
+187	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;k=3;;A_k=[1,3]	真	k はスライダー
+188	場合分けの列（続き）	A_n=\begin{cases}[0,n]&n\text{ が偶数}\\ [-n,0]&n\text{ が奇数}\end{cases};;\bigcup_{n=1}^\infty A_n=\mathbb R	真	
+189	場合分けの列（続き）	A_n=\begin{cases}[0,n]&n\text{ が偶数}\\ [-n,0]&n\text{ が奇数}\end{cases};;\liminf A_n=\{0\}	真	
+190	場合分けの列（続き）	A_n=\begin{cases}[0,n]&n\text{ が偶数}\\ [-n,0]&n\text{ が奇数}\end{cases};;\liminf A_n=\varnothing	偽	
+191	場合分けの列（続き）	A_n=\begin{cases}\varnothing&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n=[1,3]	真	
+192	場合分けの列（続き）	A_n=\begin{cases}\mathbb Q&n\text{ が偶数}\\ \mathbb Z&n\text{ が奇数}\end{cases};;\liminf A_n=\mathbb Z	真	
+193	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が4の倍数}\\ [1,3]&\text{それ以外}\end{cases};;\liminf A_n=[1,2]	真	
+194	場合分けの列（続き）	A_n=\begin{cases}[0,2]&2\mid n\\ [1,3]&2\nmid n\end{cases};;\limsup A_n=[1,3]	偽	0 も
+195	場合分けの列（続き）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;f(x)=x^2;;f(\liminf A_n)=[1,4]	真	
+196	集合の漸化式（続き）	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\forall n\in\mathbb N\ \lambda(K_n)=2^{-n}	真	
+197	集合の漸化式（続き）	K_n=\frac{K_{n-1}}4\cup\frac{K_{n-1}+3}4,\ K_0=[0,1];;K_1=[0,\frac14]\cup[\frac34,1]	真	番号の書き方違い
+198	集合の漸化式（続き）	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_1=[0,1];;\lambda(K_n)=2^{1-n}	真	1 から始める
+199	集合の漸化式（続き）	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_1=[0,1];;\lambda(K_n)=2^{-n}	偽	
+200	集合の漸化式（続き）	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;\lim_{n\to\infty}\lambda(K_n)=0	真	
+201	集合の漸化式（続き）	K_{n+1}=\frac{K_n}4\cup\frac{K_n+3}4,\ K_0=[0,1];;K_1\subseteq K_2	偽	
+202	平行移動して入る点（続き）	A=[0,5];;B=[0,2];;\{x\mid x-B\subseteq A\}=[2,5]	真	向きが逆
+203	平行移動して入る点（続き）	A=[0,5];;B=[0,2];;\{x\mid\{x\}+B\subseteq A\}=[0,3]	真	
+204	平行移動して入る点（続き）	A=[0,5];;B=[0,2];;\{t\mid t+B\subseteq A,\ t>1\}=(1,3]	真	ほかの条件と
+205	平行移動して入る点（続き）	A=\{(x,y)\mid x^2+y^2\le4\};;B=\{(x,y)\mid x^2+y^2\le9\};;A\ominus B=\varnothing	真	
+206	平行移動して入る点（続き）	A=\{(x,y)\mid x^2+y^2\le4\};;B=\{(x,y)\mid x^2+y^2\le4\};;A\ominus B=\{(0,0)\}	真	1 点
+207	平行移動して入る点（続き）	A=\{(x,y)\mid x^2+y^2\le4\};;B=\{(x,y)\mid(x-1)^2+y^2\le1\};;A\ominus B=\{(x,y)\mid(x+1)^2+y^2\le1\}	真	中心がずれた円板
+208	平行移動して入る点（続き）	A=\{(x,y)\mid x^2+y^2\ge4\};;B=\{(x,y)\mid x^2+y^2\le1\};;A\ominus B=\{(x,y)\mid x^2+y^2\ge9\}	真	円板の外側
+209	平行移動して入る点（続き）	A=\{(x,y,z)\mid x^2+y^2+z^2\le4\};;B=\{(0,0,0),(1,0,0)\};;(1.5,0,0)\in A\ominus B	偽	空間でも
+210	2 次形式の族（続き）	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ \langle Ax,x\rangle\ge0\ \forall x\};;\begin{pmatrix}1&2\\2&1\end{pmatrix}\in P	偽	内積の書き方
+211	2 次形式の族（続き）	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;Q=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax>0\ \forall x\ne0\};;Q\subseteq P	真	
+212	2 次形式の族（続き）	P=\{A\in\mathbb R^{2\times2}\mid A=A^\top,\ x^\top Ax\ge0\ \forall x\};;B=\begin{pmatrix}1&2\\0&1\end{pmatrix};;B^\top B\in P	真	
+213	多項式の族（続き）	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;q(x)=x^2-1;;q\in V	真	名前の付いた多項式
+214	多項式の族（続き）	V=\{p\in\mathbb R[x]\mid\deg p\le2,\ p(1)=0\};;q(x)=x^2-2;;q\in V	偽	
+215	多項式の族（続き）	V=\{p\in\mathbb C[z]\mid\deg p\le3,\ p(i)=0\};;\dim V=3	真	
+216	名前の無い写像（続き）	\operatorname{im}(x\in\{1,2,3\}\mapsto x^2)=\{1,4,9\}	真	
+217	その場の合成（続き）	\{(x,2x)\mid x\in\mathbb Z\}\circ\{(x,x+1)\mid x\in\mathbb Z\}=\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}	偽	順で違う
+218	その場の合成（続き）	\{(x,2x)\mid x\in\mathbb Z\}\circ\{(x,\frac x2)\mid x\in\mathbb Z\}=\{(x,x)\mid x\in\mathbb Z\}	偽	奇数の半分は整数でない
+219	その場の合成（続き）	\{(x,y)\mid x<y\}\circ\{(x,y)\mid x<y\}=\{(x,y)\mid x<y\}	真	
+220	解の個数（続き）	\{x\mid\#\{t\in[0,2\pi]\mid\sin2t=x\}=4\}=(-1,0)\cup(0,1)	真	
+221	解の個数（続き）	\{x\mid\#\{t\in[0,\pi]\mid\sin^2t=x\}=2\}=[0,1)	真	
+222	解の個数（続き）	\{x\mid\#\{t\in(0,\infty)\mid\ln t=x\}=1\}=\mathbb R	真	
+223	解の個数（続き）	\{x\mid\#\{t\in(0,\infty)\mid\frac{\ln t}t=x\}=2\}=(0,\frac1e)	真	
+224	解の個数（続き）	\{x\mid\#\{t\in[0,\infty)\mid te^{-t}=x\}=2\}=(0,\frac1e)	真	0 は 1 個
+225	解の個数（続き）	\{x\mid\#\{t\in[0,\infty)\mid te^{-t}=x\}=2\}=[0,\frac1e)	偽	
+226	解の個数（続き）	\{x\mid\#\{t\in\mathbb R\mid e^{-t^2}=x\}=2\}=(0,1)	真	
+227	解の個数（続き）	\{x\mid\#\{t\in\mathbb R\mid t^2+xt+1=0\}=2\}=(-\infty,-2)\cup(2,\infty)	真	判別式
+228	解の個数（続き）	\{x\mid\#\{t\in[-1,1]\mid\sqrt{1-t^2}=x\}=2\}=[0,1)	真	
+229	解の個数（続き）	\{x\mid\#\{t\in[0,1]\mid t=x\}\ne1\}=(-\infty,0)\cup(1,\infty)	真	
+230	解の個数（続き）	\{x\mid\#\{t\in(-\frac\pi2,\frac\pi2)\mid\tan t=x\}=1\}=\mathbb R	真	
+231	解の個数（続き）	\{x\in[0,5]\mid\#\{t\in[0,2]\mid t^2=x\}=1\}=[0,4]	真	
+232	解の個数（続き）	f(t)=t^2;;\{x\mid\#\{t\in[0,2]\mid f(t)=x\}=1\}=[0,4]	真	名前の付いた関数
+233	解の個数（続き）	f(t)=t^2;;\{x\mid\#\{t\in[0,2]\mid f(t)=x\}=1\}=[0,5]	偽	
+234	場合分けの列（続き 2）	A_n=\begin{cases}[0,9]&n=0\\ [1,3]&n\ge1\end{cases};;\bigcup_{n=0}^\infty A_n=[0,9]	真	1 つの番号だけ違う
+235	場合分けの列（続き 2）	A_n=\begin{cases}[0,9]&n=0\\ [1,3]&n\ge1\end{cases};;\bigcup_{n=1}^\infty A_n=[0,9]	偽	
+236	場合分けの列（続き 2）	A_n=\begin{cases}[0,1]&n\equiv0\pmod2\\ [2,3]&n\equiv0\pmod3\\ [4,5]&\text{otherwise}\end{cases};;\limsup A_n=[0,1]\cup[2,3]\cup[4,5]	真	周期 6
+237	場合分けの列（続き 2）	A_n=\begin{cases}[0,1]&n\equiv0\pmod2\\ [2,3]&n\equiv0\pmod3\\ [4,5]&\text{otherwise}\end{cases};;A_6=[2,3]	偽	初めの場合が先
+238	場合分けの列（続き 2）	A_n=\begin{cases}[-\frac1n,1]&n\text{ が偶数}\\ [0,1-\frac1n)&n\text{ が奇数}\end{cases};;\liminf A_n=[0,1)	真	
+239	場合分けの列（続き 2）	A_n=\begin{cases}[-\frac1n,1]&n\text{ が偶数}\\ [0,1-\frac1n)&n\text{ が奇数}\end{cases};;\liminf A_n=[0,1]	偽	
+240	場合分けの列（続き 2）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;(\limsup A_n)\setminus(\liminf A_n)=[0,1)\cup(2,3]	真	
+241	場合分けの列（続き 2）	A_n=\begin{cases}[0,2]&n\text{ が偶数}\\ [1,3]&n\text{ が奇数}\end{cases};;\limsup A_n\subseteq\liminf A_n	偽	
+242	場合分けの列（続き 2）	A_n=\begin{cases}[0,2],&n=2k,\ k\in\mathbb N\\ [1,3],&n=2k+1,\ k\in\mathbb N\end{cases};;\limsup A_n=[0,3]	真	k の範囲つき
+243	集合の漸化式（続き 2）	C_0=[0,1],\ C_{n+1}=\frac13C_n\cup\left(\frac13C_n+\frac23\right);;\lambda(C_{n+1})=\frac23\lambda(C_n)	真	
+244	集合の漸化式（続き 2）	C_0=[0,1],\ C_{n+1}=\frac13C_n\cup\left(\frac13C_n+\frac23\right);;\lambda(C_{n+1})=\frac13\lambda(C_n)	偽	
+245	集合の漸化式（続き 2）	F_{n+1}=F_n\cup\{n\},\ F_0=\varnothing;;F_3=\{0,1,2\}	真	番号の入った段
+246	集合の漸化式（続き 2）	F_{n+1}=F_n\cup\{n\},\ F_0=\varnothing;;F_3=\{0,1,2,3\}	偽	
+247	集合の漸化式（続き 2）	D_{n+1}=\frac{D_n}2\cup\left(1-\frac{D_n}3\right),\ D_0=[0,1];;\lambda(D_n)=\left(\frac56\right)^n	真	裏返す写像
+248	2 元の部分集合（続き）	S=\{p,q,r\};;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=3	真	文字の元
+249	2 元の部分集合（続き）	S=\varnothing;;\lvert\{\{a,b\}\subseteq S\mid a\ne b\}\rvert=0	真	
+250	平行移動して入る点（続き 2）	A=[0,5];;B=\varnothing;;A\ominus B=\mathbb R	真	
+251	平行移動して入る点（続き 2）	A=\mathbb R\setminus\{0\};;B=[0,2];;A\ominus B=(-\infty,-2)\cup(0,\infty)	真	
+252	平行移動して入る点（続き 2）	A=\mathbb R\setminus\{0\};;B=[0,2];;A\ominus B=(-\infty,-2]\cup[0,\infty)	偽	
+253	平行移動して入る点（続き 2）	A=[0,\sqrt{10}];;B=[0,\sqrt2];;A\ominus B=[0,\sqrt{10}-\sqrt2]	真	
+254	平行移動して入る点（続き 2）	A=[1,5];;B=[1,2];;A\ominus B\subseteq A	偽	[0,3]
+255	平行移動して入る点（続き 2）	A=[0,5];;B=[0,2];;C=A\ominus B;;C\oplus B=A	真	名前を付けてから
+256	平行移動して入る点（続き 2）	A=\{0,3\};;B=[0,1];;(A\oplus B)\ominus B=A	真	
+257	平行移動して入る点（続き 2）	A=(0,4)\times(0,4);;B=\{(x,y)\mid x^2+y^2<1\};;A\ominus B=[1,3]\times[1,3]	真	開いたものどうし
+258	平行移動して入る点（続き 2）	A=(0,4)\times(0,4);;B=\{(x,y)\mid x^2+y^2<1\};;A\ominus B=(1,3)\times(1,3)	偽	
+259	平行移動して入る点（続き 2）	A=[0,4]\times[0,4];;B=\{(x,y)\mid x\ge0,\ y\ge0,\ x+y\le1\};;A\ominus B=[0,3]\times[0,3]	真	
+260	その場の合成（続き 2）	\{(x^2,x)\mid x\in\mathbb R\}\circ\{(x,x)\mid x\in\mathbb R\}=\{(x^2,x)\mid x\in\mathbb R\}	真	写像でない関係
+261	その場の合成（続き 2）	\{(x,1)\mid x\in\mathbb R\}\circ\{(x,x)\mid x\in\mathbb Z\}=\{(x,1)\mid x\in\mathbb Z\}	真	
+262	その場の合成（続き 2）	\{(x,\sqrt x)\mid x\ge0\}\circ\{(x,x^2)\mid x\in\mathbb R\}=\{(x,x)\mid x\in\mathbb R\}	偽	
+263	名前の無い写像（続き 2）	\operatorname{im}(x\mapsto\frac{x}{1+x^2})=[-\frac12,\frac12]	真	
+264	名前の無い写像（続き 2）	\operatorname{im}(x\in(0,1)\mapsto\frac1x)=(1,\infty)	真	
+265	名前の無い写像（続き 2）	\operatorname{dom}(x\mapsto\sqrt x)\cap\operatorname{dom}(x\mapsto\sqrt{1-x})=[0,1]	真	2 つ同時に
+266	解の個数（続き 2）	\{x\mid\#\{t\in[0,2]\mid(t-1)^2=x\}=1\}=\{0\}	真	両側から同じ値
+267	解の個数（続き 2）	\{x\mid\#\{t\in[0,3\pi]\mid\sin t=x\}=4\}=[0,1)	真	0 は 0, π, 2π, 3π
+268	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\cos t=x\}=\infty\}=[-1,1]	真	
+269	解の個数（続き 2）	\{x\mid\#\{t\in[-2,2]\mid\frac{t^2}t=x\}=1\}=[-2,0)\cup(0,2]	真	約分で消える 0
+270	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\frac{t}{t^2+1}=x\}=2\}=(-\frac12,0)\cup(0,\frac12)	真	0 は 1 個
+271	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\lvert t^2-1\rvert=x\}=3\}=\{1\}	真	
+272	解の個数（続き 2）	\{x\mid\#\{t\in\mathbb R\mid\lvert t^2-1\rvert=x\}=4\}=(0,1]	偽	

@@ -29,6 +29,8 @@ struct Field<'a> {
     sheet: &'a Sheet<'a>,
     /// 微分を使ったか
     slopes: std::cell::Cell<bool>,
+    /// 定数でない多項式の微分が 0 になったか
+    lost: std::cell::Cell<bool>,
 }
 
 /// 行の終わりに書いた環 $\mathbb F_p[x]$ と、その前の文
@@ -58,13 +60,22 @@ fn ringed<'t>(text: &'t str, sheet: &Sheet) -> Option<(&'t str, u64, String)> {
 }
 
 /// 行の頭の名前 `f`・`f(x)` と、右辺
-fn headed(line: &str) -> Option<(String, Option<String>, &str)> {
+pub(super) fn headed(line: &str) -> Option<(String, Option<String>, &str)> {
     let (a, b) = line.split_once('=')?;
     let a = a.trim();
     let (name, arg) = a.split_once('(').map_or((a, None), |(n, r)| (n.trim(), r.strip_suffix(')').map(|r| r.trim().to_string())));
     let one = |t: &str| t.chars().next().is_some_and(char::is_alphabetic) && t.chars().skip(1).all(|c| c.is_ascii_digit() || c == '_');
     let fine = one(name) && if a.contains('(') { arg.as_deref().is_some_and(one) } else { crate::equation::coord_index(name).is_none() };
     fine.then(|| (crate::views::unwritten(name), arg, b.trim()))
+}
+
+/// 括弧の外の 1 つだけの $a\mid b$・$a\nmid b$（ほかの関係・条件が無いとき）の、左・否定か・右
+pub(super) fn divides_at(text: &str) -> Option<(&str, bool, &str)> {
+    if text.contains(['⦃', '⇒', '⇔', '∧', '∨', '¬']) || text.contains("@forall") || text.contains("@exists") {
+        return None;
+    }
+    let [(k, c @ ('∣' | '∤'))] = outside(text, |c| "∣∤=≠<>≤≥∈∉,".contains(c))[..] else { return None };
+    Some((text[..k].trim(), c == '∤', text[k + c.len_utf8()..].trim()))
 }
 
 fn table(sheet: &Sheet) -> Vec<Named> {
@@ -141,6 +152,17 @@ impl Field<'_> {
         }
     }
 
+    /// 並べた積の最後が、名前か、その導関数か
+    fn ends_in_name(&self, n: &Node) -> bool {
+        self.callable(n) || matches!(n, Node::Op { op: '*' | '/', b, .. } if self.ends_in_name(b))
+    }
+
+    fn slope(&self, a: &[u64]) -> Poly {
+        let d = slope(a, self.p);
+        self.lost.set(self.lost.get() || d.is_empty() && a.len() > 1);
+        d
+    }
+
     fn times(&self, a: &[u64], b: &[u64]) -> Res<Poly> {
         if a.len() + b.len() > DEGREE {
             return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
@@ -169,14 +191,14 @@ impl Field<'_> {
             Node::Neg(a) => pneg(&sub(a)?, p),
             Node::Call("diff", a) => {
                 self.slopes.set(true);
-                slope(&sub(a)?, p)
+                self.slope(&sub(a)?)
             }
             Node::Op { op: '∂', a, b, .. } => {
                 if **a != Node::Name(self.letter.into()) {
                     return Err(Stop::Not);
                 }
                 self.slopes.set(true);
-                slope(&sub(b)?, p)
+                self.slope(&sub(b)?)
             }
             Node::Call("gcd", a) => {
                 let Node::Paren(v) = &**a else { return Err(Stop::Not) };
@@ -186,19 +208,25 @@ impl Field<'_> {
                 }
                 g
             }
-            Node::Op { op: '*', a, b, juxt: true } if self.callable(a) && matches!(&**b, Node::Paren(v) if v.len() == 1) => {
-                let (f, at) = (sub(a)?, sub(b)?);
-                if f.len().saturating_mul(at.len()) > DEGREE {
-                    return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
+            Node::Op { op: '*', a, b, juxt: true } if self.ends_in_name(a) && matches!(&**b, Node::Paren(v) if v.len() == 1) => match &**a {
+                // 2f(x)・f(x)g(x) は、左から並べた積 ((2f)(x))。括弧は、すぐ前の名前への代入
+                Node::Op { op, a: left, b: name, juxt } => sub(&Node::Op { op: *op, a: left.clone(), b: Box::new(Node::Op { op: '*', a: name.clone(), b: b.clone(), juxt: true }), juxt: *juxt })?,
+                _ => {
+                    let (f, at) = (sub(a)?, sub(b)?);
+                    if f.len().saturating_mul(at.len()) > DEGREE {
+                        return say(format!("計算が大きすぎます（多項式の次数は {DEGREE} まで）"));
+                    }
+                    f.iter().rev().fold(Vec::new(), |s, c| padd(&pmul(&s, &at, p), &if *c == 0 { Vec::new() } else { vec![*c] }, p))
                 }
-                f.iter().rev().fold(Vec::new(), |s, c| padd(&pmul(&s, &at, p), &if *c == 0 { Vec::new() } else { vec![*c] }, p))
-            }
+            },
             Node::Op { op, a, b, .. } => {
                 let (a, b) = (sub(a)?, sub(b)?);
                 match op {
                     '+' => padd(&a, &b, p),
                     '-' => padd(&a, &pneg(&b, p), p),
                     '*' => self.times(&a, &b)?,
+                    '%' if b.is_empty() => return say("0 では割れません"),
+                    '%' => pdivrem(&a, &b, p).1,
                     '/' if b.is_empty() => return say("0 では割れません"),
                     '/' => {
                         let (q, r) = pdivrem(&a, &b, p);
@@ -247,12 +275,52 @@ impl Field<'_> {
 }
 
 impl Sheet<'_> {
+    /// $\mathbb F_p[x]$ の多項式を動かす ∃ の文（[`super::factor_claims`]）
+    fn some_factor_modulo(&self, line: &str, named: &[Named]) -> Res<Option<Answer>> {
+        let Some(c) = super::factor_claims::read(line).filter(|c| c.place.contains("{vec_F}_")) else { return Ok(None) };
+        let Some((_, p, letter)) = ringed(&format!("0 in {}", c.place), self) else { return Ok(None) };
+        if c.names.iter().any(|q| *q == letter || named.iter().any(|n| n.name == *q) || self.page.params.contains_key(q)) {
+            return Ok(None);
+        }
+        let copy = |n: &Named| Named { name: n.name.clone(), body: n.body.clone(), p: n.p, letter: n.letter.clone() };
+        let gap = |with: &[String]| -> Res<Poly> {
+            let own = c.names.iter().zip(with).map(|(q, v)| Named { name: q.clone(), body: v.clone(), p, letter: letter.clone() });
+            let all: Vec<Named> = named.iter().map(copy).chain(own).collect();
+            let k = Field { p, letter: &letter, named: &all, sheet: self, slopes: Default::default(), lost: Default::default() };
+            Ok(padd(&k.poly(&c.left, all.len() + 1)?, &pneg(&k.poly(&c.right, all.len() + 1)?, p), p))
+        };
+        let x = if letter.chars().count() == 1 { letter.clone() } else { format!("{{{letter}}}") };
+        let count = c.names.len();
+        let got = super::factor_claims::trials(count, &x).iter().map(|t| gap(t)).collect::<Res<Vec<_>>>()?;
+        let less = |a: &[u64], b: &[u64]| padd(a, &pneg(b, p), p);
+        let rest = got[0].clone();
+        let slopes: Vec<Poly> = got[1..=count].iter().map(|g| less(g, &rest)).collect();
+        let total = slopes.iter().fold(Vec::new(), |s: Poly, a| padd(&s, a, p));
+        // x を入れた値で、q² と q（𝔽₂ では 0・1 で同じ値）を見分ける
+        let two = if p == 2 { Vec::new() } else { vec![2] };
+        for (g, by) in got[count + 1..].iter().zip([vec![1], two, vec![0, 1]]) {
+            if less(g, &rest) != pmul(&total, &by, p) {
+                return Ok(None);
+            }
+        }
+        let common = slopes.iter().fold(Vec::new(), |g: Poly, a| pgcd(&g, a, p));
+        let left = if common.is_empty() { rest.clone() } else { pdivrem(&rest, &common, p).1 };
+        let show = |a: &[u64]| poly_text(a, &letter);
+        let field = format!("{}[{letter}]", ring::field_name(p));
+        let note = if common.is_empty() { format!("{field} の中で計算しました") } else if left.is_empty() { format!("{field} の中で、係数の最大公約数 {} で割り切れるので、あります", show(&common)) } else { format!("{field} の中で、係数の最大公約数 {} で割った余りが {} なので、ありません", show(&common), show(&left)) };
+        let kind = if left.is_empty() != c.not { "成り立つ（真）" } else { "成り立たない（偽）" };
+        Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes: vec![note], defines: None, uses: Vec::new(), picture: None })))
+    }
+
     /// $\mathbb F_p[x]$ の中の等式・値・名前を付ける行。そうでない行は None
     pub(super) fn polynomials(&self, line: &str) -> Res<Option<Answer>> {
         if !line.contains("{vec_F}_") && !self.lines.iter().any(|l| l.contains("{vec_F}_") && l.contains("@gauss(")) {
             return Ok(None);
         }
         let named = table(self);
+        if let Some(a) = self.some_factor_modulo(line, &named)? {
+            return Ok(Some(a));
+        }
         let head = headed(line).filter(|h| named.iter().any(|n| n.name == h.0 && ringed(h.2, self).is_some_and(|r| r.0 == n.body)));
         let text = head.as_ref().map_or(line, |h| h.2);
         let (body, p, letter) = match ringed(text, self) {
@@ -268,8 +336,19 @@ impl Sheet<'_> {
                 (line, n.p, n.letter.clone())
             }
         };
+        // 割り切る g∣f
+        if let Some((a, not, b)) = divides_at(body) {
+            let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default(), lost: Default::default() };
+            let (Some(a), Some(b)) = (parse(a), parse(b)) else { return Ok(None) };
+            let (a, b) = (field.poly(&a, named.len() + 1)?, field.poly(&b, named.len() + 1)?);
+            let (q, r) = if a.is_empty() { (Vec::new(), b.clone()) } else { pdivrem(&b, &a, p) };
+            let show = |a: &[u64]| poly_text(a, &letter);
+            let note = if r.is_empty() { format!("{} の中で、{} = ({})({})", field.name(), show(&b), show(&a), show(&q)) } else { format!("{} の中で割った余りは {}", field.name(), show(&r)) };
+            let kind = if r.is_empty() != not { "成り立つ（真）" } else { "成り立たない（偽）" };
+            return Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes: vec![note], defines: None, uses: Vec::new(), picture: None })));
+        }
         let Some(node) = parse(body) else { return Ok(None) };
-        let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default() };
+        let field = Field { p, letter: &letter, named: &named, sheet: self, slopes: Default::default(), lost: Default::default() };
         let depth = named.len() + 1;
         let show = |a: &[u64]| poly_text(a, &letter);
         let mut notes = Vec::new();
@@ -317,6 +396,8 @@ fn frobenius(p: u64) -> Poly {
 
 fn slopes(f: &Field, notes: &mut Vec<String>) {
     if f.slopes.get() {
-        notes.push(format!("微分は、項ごとに ({0}ᵏ)′ = k·{0}ᵏ⁻¹（k も {1} で割った余り）", f.letter, f.p));
+        // f′ = 0 は、f が定数という意味ではない
+        let lost = if f.lost.get() { format!("。{0}{1} の微分が 0 になるので、f′ = 0 でも f が定数とは限りません（ここでも定数ではありません）", f.letter, super::ring::raised(f.p as usize)) } else { String::new() };
+        notes.push(format!("微分は、項ごとに ({0}ᵏ)′ = k·{0}ᵏ⁻¹（k も {1} で割った余り）{lost}", f.letter, f.p));
     }
 }

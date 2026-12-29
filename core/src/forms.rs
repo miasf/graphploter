@@ -21,6 +21,7 @@ mod chains;
 pub(crate) mod closed;
 mod complex;
 pub(crate) mod contact;
+mod grams;
 mod holes;
 mod index;
 mod integral;
@@ -299,6 +300,10 @@ impl Book<'_> {
 
     /// 数のベクトルどうしの `u∧v` を、外積 `(u)×(v)` に（平面なら符号つきの面積、空間なら 3 成分。無ければ None）
     pub(crate) fn vectors(&self, source: &str) -> Option<String> {
+        // |a∧b|・⟨a∧b,c∧d⟩（4 次元から・3 本から。[`grams`]）
+        if let Some(text) = self.grams(source) {
+            return Some(self.vectors(&text).unwrap_or(text));
+        }
         if !source.contains('∧') {
             return None;
         }

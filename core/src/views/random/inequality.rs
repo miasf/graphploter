@@ -47,7 +47,7 @@ fn sides(text: &str) -> Option<(String, Rel, String)> {
 
 /// 値のある命令か
 fn valued(t: &str) -> bool {
-    ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| t.contains(n))
+    ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| t.contains(n))
 }
 
 /// 片側の値

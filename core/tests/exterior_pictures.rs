@@ -448,7 +448,7 @@ fn the_volume_is_base_times_height() {
 #[test]
 fn a_mixed_element_is_not_drawn_as_one_plane() {
     let s = page("").scene("e_1∧e_2+e_3∧e_4");
-    assert_eq!(choices(&s), "cards,none");
+    assert_eq!(choices(&s), "cards,world,none");
     // ξ₁₂ξ₃₄ − ξ₁₃ξ₂₄ + ξ₁₄ξ₂₃ = 1
     has(&s.notes.join(" "), "ξ₁₂ξ₃₄ − ξ₁₃ξ₂₄ + ξ₁₄ξ₂₃ = 1");
     assert!(labels(&s).contains(&"1 枚の面には戻せない"));
@@ -483,7 +483,7 @@ fn a_simple_element_goes_back_to_one_plane() {
 fn two_vectors_in_four_dimensions() {
     // (1,2,0,1)∧(0,1,3,2): 係数 1, 3, 2, 6, 3, −3。2 乗の和 1+9+4+36+9+9 = 68
     let s = page("u=(1,2,0,1);;v=(0,1,3,2)").scene("u∧v");
-    assert_eq!(choices(&s), "cards,table,none");
+    assert_eq!(choices(&s), "cards,world,table,none");
     for text in ["+1 e₁∧e₂", "+3 e₁∧e₃", "+2 e₁∧e₄", "+6 e₂∧e₃", "+3 e₂∧e₄", "−3 e₃∧e₄", "1 枚の面。面積 2√17"] {
         assert!(labels(&s).contains(&text), "{text}: {:?}", labels(&s));
     }
@@ -598,7 +598,7 @@ fn the_first_frame_is_the_still_picture() {
 fn a_three_vector_in_four_dimensions_has_cards() {
     // e₁∧e₂∧(e₃ + e₄): (1,2,3) と (1,2,4) の係数が 1、ほかの 2 枚は 0。体積 √2
     let s = page("").scene("e_1∧e_2∧e_3+e_1∧e_2∧e_4");
-    assert_eq!(choices(&s), "solids,none");
+    assert_eq!(choices(&s), "solids,world,none");
     let l = labels(&s);
     for part in ["+1 e₁∧e₂∧e₃", "+1 e₁∧e₂∧e₄", "0 e₁∧e₃∧e₄", "0 e₂∧e₃∧e₄", "体積 √2"] {
         assert!(l.contains(&part), "{part}: {l:?}");

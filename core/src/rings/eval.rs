@@ -101,6 +101,7 @@ pub(super) fn definition(line: &str) -> Option<(String, &str)> {
     let (a, b) = line.split_once('=')?;
     let a = a.trim();
     let inner = a.strip_prefix('{').and_then(|t| t.split_once('}')).map_or_else(|| (a.get(..1).unwrap_or(""), a.get(1..).unwrap_or("")), |(n, s)| (n, s));
+    let inner = if super::syntax::greek(a) == Some(a) { (a, "") } else { inner };
     let head = !inner.0.is_empty() && !inner.0.contains("vec_F") && inner.0.chars().all(|c| c.is_alphanumeric() || c == '_') && inner.0.starts_with(char::is_alphabetic);
     let tail = inner.1.is_empty() || inner.1.strip_prefix('_').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
     let name = crate::views::unwritten(a);
@@ -318,6 +319,8 @@ fn conjuncts<'n>(n: &'n Node, out: &mut Vec<&'n Node>) {
             conjuncts(b, out);
         }
         Node::Paren(v) if v.len() == 1 => conjuncts(&v[0], out),
+        // (a≠0, ∃b …) の「,」は「かつ」
+        Node::Paren(v) if v.iter().all(|n| matches!(n, Node::Rel(..) | Node::Quant { .. } | Node::Not(_) | Node::Logic(..) | Node::Said(..))) => v.iter().for_each(|n| conjuncts(n, out)),
         n => out.push(n),
     }
 }
@@ -807,7 +810,7 @@ impl<'a> Cx<'a> {
                 Ok(Val::El(r, v))
             }
             Val::Int(x) => u32::try_from(k).ok().and_then(|k| x.checked_pow(k)).map(Val::Int).ok_or(Stop::Not),
-            Val::Ring(r) if (1..=3).contains(&k) => Ok(Val::Set(whole(&r, k as u32)?)),
+            Val::Ring(r) if (1..=i128::from(u32::MAX)).contains(&k) => Ok(Val::Set(whole(&r, k as u32)?)),
             Val::Set(s) if s.arity == 1 && k >= 1 => {
                 let g = s.ring.generator(&s.members).filter(|g| s.ring.generated(&[*g]) == *s.members);
                 let Some(g) = g else { return say("集合のべきは、イデアルのときだけ計算します") };
@@ -823,6 +826,21 @@ impl<'a> Cx<'a> {
             return Err(Stop::Not);
         }
         if w == "abs" {
+            // 元が q = pⁿ 個の体 |𝔽_q|・|𝔽_q^×|（体を作らなくても、個数は決まる）
+            let mut inner = a;
+            while let Node::Paren(v) = inner {
+                let [one] = v.as_slice() else { break };
+                inner = one;
+            }
+            let (field, units) = if let Node::Units(f) = inner { (&**f, 1) } else { (inner, 0) };
+            if let Node::Field(q) = field {
+                let q = self.integer(q, env)?;
+                let power = u64::try_from(q).is_ok_and(|n| n > 1 && n < 1 << 40 && { let f = crate::arith::factor(n); f.len() == 1 && f[0].1 > 1 });
+                if power {
+                    self.touched.set(true);
+                    return Ok(Val::Int(q - units));
+                }
+            }
             return Ok(match self.number(a, env)? {
                 Val::Set(s) => Val::Int(s.members.len() as i128),
                 Val::Ring(r) => Val::Int(i128::from(r.order)),

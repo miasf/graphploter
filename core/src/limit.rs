@@ -1,5 +1,7 @@
 //! 実数の 1 変数の極限の数値近似。有限個の標本から収束を判定できないときは誤りを返す。
 
+pub(crate) mod steps;
+
 use crate::eval::{Params, Program};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64;

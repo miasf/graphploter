@@ -25,7 +25,11 @@ pub(super) struct Names<'a> {
     /// 数の並び・点を渡した呼び出し `f([0,2])`・`f((0,1))` の文が、要素ごとの計算か、計算できないか（像と読んでよい）。
     /// 並びの合計を返す関数・点を受ける関数の値になるときは偽
     pub whole: &'a dyn Fn(&str) -> bool,
+    /// [`Names::kind`] の答え（[`Names::marked`] と文ごと）。項を分けるたびに同じ部分の文を見分け直すので、この見分けの間だけ覚える
+    pub kinds: &'a Kinds,
 }
+
+pub(super) type Kinds = std::cell::RefCell<std::collections::HashMap<(bool, String), Kind>>;
 
 /// 式の置かれている所
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,8 +151,8 @@ pub(super) fn single(c: &[char]) -> Option<String> {
 }
 
 fn starts(c: &[char], word: &str) -> bool {
-    let w: Vec<char> = word.chars().collect();
-    c.starts_with(&w)
+    let mut at = c.iter();
+    word.chars().all(|w| at.next() == Some(&w))
 }
 
 /// 頭の、集合を作る名前と、その後ろ。`Im f`（値域。虚部と同じ文）は、後ろが関数の名前だけのとき
@@ -210,6 +214,17 @@ impl Names<'_> {
         if c.is_empty() {
             return Kind::No;
         }
+        let key = (self.marked, c.iter().collect::<String>());
+        if let Some(k) = self.kinds.borrow().get(&key) {
+            return *k;
+        }
+        let kind = self.look(c);
+        self.kinds.borrow_mut().insert(key, kind);
+        kind
+    }
+
+    /// [`Names::kind`] の中身（`c` は空でなく、前後の空白も無い）
+    fn look(&self, c: &[char]) -> Kind {
         if keyword(c, self).is_some() || unwrapped(c, OPEN).is_some() {
             return Kind::Sure;
         }
