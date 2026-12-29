@@ -43,7 +43,7 @@ use crate::parser::Tok;
 
 pub(crate) use algebra::{Coord, Form};
 pub(crate) use lie::Field;
-pub(crate) use metric::{interval, LINE};
+pub(crate) use metric::{interval, Metric, LINE};
 pub(crate) use complex::bar_name;
 pub(crate) use operate::engine_text;
 pub(crate) use read::{definition, owns, Book};

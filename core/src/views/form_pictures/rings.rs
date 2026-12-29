@@ -1,4 +1,5 @@
 //! 計量の図: 点ごとの長さ 1 の輪 $\{w\mid g_c(w,w)=1\}$。符号が正でない計量では輪が閉じず、$g(w,w)=-1$ の側を薄く添える。
+//! その輪は双曲線なので、近づく先の向き $g(w,w)=0$（光円錐）も点ごとに引く。
 //! つかんだ矢印は、長さ 1, 2, 3, … の輪を横切る（横切った数が長さ）
 
 use super::{add, by, lattice, nice, norm, number, one_program, signed, sub, values, vector, Board, V};
@@ -24,6 +25,22 @@ fn ring(at: V, axes: [V; 2], g: [f64; 3], size: f64, sign: f64, far: f64) -> Vec
     }
     runs.retain(|r| r.len() > 1);
     runs
+}
+
+/// 点 `at` の、$g(w,w)=0$ の 2 つの向き（光円錐）の線。符号が不定でなければ空
+fn cone(at: V, axes: [V; 2], g: [f64; 3], size: f64) -> Vec<Vec<V>> {
+    let [a, b, c] = g;
+    let d = b * b - a * c;
+    if !(d > 0.0) {
+        return Vec::new();
+    }
+    // a x² + 2b xy + c y² = 0。0 の近くの引き算を避けて、片方は積から
+    let q = -(b + b.signum() * d.sqrt());
+    [[q, a], [c, q]].into_iter().filter_map(|[x, y]| {
+        let n = x.hypot(y);
+        let v = add(by(axes[0], x / n * size), by(axes[1], y / n * size));
+        (n > 0.0 && n.is_finite()).then(|| vec![sub(at, v), add(at, v)])
+    }).collect()
 }
 
 pub(super) fn draw(board: &Board, book: &Book, names: &[Coord], rows: &[Vec<Term>], out: &mut Scene) -> Result<(), String> {
@@ -56,7 +73,7 @@ pub(super) fn draw(board: &Board, book: &Book, names: &[Coord], rows: &[Vec<Term
     reach.sort_by(f64::total_cmp);
     let usual = reach.get(reach.len() * 8 / 10).copied().unwrap_or(1.0);
     let scale = if (0.15 * cell..=0.42 * cell).contains(&usual) { 1.0 } else { nice(0.3 * cell / usual) };
-    let (mut own, mut other) = (Vec::new(), Vec::new());
+    let (mut own, mut other, mut cones) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..centers[0].len() {
         let c = [centers[0][i], centers[1][i], centers.get(2).map_or(0.0, |z| z[i])];
         for [a, b] in pairs {
@@ -64,6 +81,7 @@ pub(super) fn draw(board: &Board, book: &Book, names: &[Coord], rows: &[Vec<Term
             if g.iter().all(|x| x.is_finite()) {
                 own.extend(ring(c, [unit(*a), unit(*b)], g, scale, 1.0, 0.48 * cell));
                 other.extend(ring(c, [unit(*a), unit(*b)], g, scale, -1.0, 0.48 * cell));
+                cones.extend(cone(c, [unit(*a), unit(*b)], g, 0.46 * cell));
             }
         }
     }
@@ -71,6 +89,10 @@ pub(super) fn draw(board: &Board, book: &Book, names: &[Coord], rows: &[Vec<Term
     out.line(board.line(Role::Main, &own).named(&name));
     if !other.is_empty() {
         out.line(board.line(Role::Aux, &other).named("g(v, v) = −1 の所"));
+    }
+    if !cones.is_empty() {
+        out.line(board.line(Role::Faint, &cones).named("光円錐 g(v, v) = 0 の向き"));
+        out.note("計量の符号が不定なので、長さ 1 の輪は楕円でなく双曲線です。間の線は、長さが 0 の向き（光円錐）");
     }
     board.axes(names, out);
     if n == 3 {

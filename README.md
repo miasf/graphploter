@@ -6632,6 +6632,21 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 - **共変微分の土台**（`core/src/derivatives/covariant.rs`）: 行の中の記号を、座標の上の成分の表に替えて計算する。式の形は見ないので、記号の形と、成分を書いた定義の式が同じ答えになる。
   どの計量で計算したかは式の下に出る。計量の行 $g=\begin{pmatrix}1&0\\0&\sin^2\theta\end{pmatrix}$ のように文字が $\theta$ だけなら、座標は球面の $(\theta,\varphi)$。
   曲率の符号は $R^k{}_{lij}=\partial_i\Gamma^k_{jl}-\partial_j\Gamma^k_{il}+\dots$、$R_{lj}=R^i{}_{lij}$（球面で正）
+- **テンソル場と曲率**（計量の行がある一覧で。`core/src/derivatives/covariant/`）: 名前の行と、定義の和をそのまま書いた行が同じ答えになる
+  - 計量は $ds^2=\dots$・$g=dx^2+\dots$・行列のほか、写像 $S(u,v)=(\dots)$ から決める $g=J^\top J$（$J=\begin{pmatrix}\partial_uS&\partial_vS\end{pmatrix}$・$J=DS$）・$g=(DS)^\top DS$・$g_{ij}=\partial_iS\cdot\partial_jS$・
+    $g=S^*(dx^2+dy^2+dz^2)$・$E=S_u\cdot S_u$ などの行と $g=E\,du^2+2F\,du\,dv+G\,dv^2$ でもよい（`core/src/derivatives/induced.rs`）
+  - 番号を決めずに $\Gamma^k_{ij}$・$g^{ij}$・$R_{ij}$・$\nabla_iV^j$ と書くと、0 でない成分を全部並べる
+  - $R$（スカラー曲率 $g^{ij}R_{ij}$）・$K$（ガウス曲率 $\frac{R_{1212}}{\det g}$。座標が 2 つのとき）・$\operatorname{Ric}$・$\operatorname{Riem}$。$R$・$K$ のスライダーがあるか、計量や関数の行で使っていれば、その文字のまま。
+    画面では $K=-1$ のように数だけの行はスライダーになるので、主張は $K+1=0$・$R=2K$ と書く（$K$ だけの行なら値が出る）
+  - 和を取るのは、1 つの項の上と下に 1 回ずつ出る番号だけ（$V_iV_i$・$a_ib_ic^i$ は理由を言って断る。$\sum_i$ を書けば足す）。$\delta^i_j$・$\partial_i\ln\sqrt{|g|}$・$\frac{\partial g_{jl}}{\partial x^i}$ も書ける
+  - $V^i$・$w_j$・$F_{\mu\nu}$・$T_{ij}$ は、決めたベクトル・微分形式・行列の成分。ベクトルの行の成分が上付きか下付きかは、一覧での使い方で決め、下付きと読んだら書く。違う位置の添字は計量で上げ下げする
+  - 測地線の方程式 $\ddot x^k+\Gamma^k_{ij}\dot x^i\dot x^j=0$・$\frac{d^2x^k}{dt^2}+\dots$: 曲線の行が無ければ成分の微分方程式を書き、$c(t)=(\dots)$ の行があれば $\ddot c^k+\Gamma^k_{ij}\dot c^i\dot c^j=0$ の真偽を言う
+  - 座標の変換: 古い座標を新しい座標で書いた $F(r,\theta)=(r\cos\theta,r\sin\theta)$ の行があれば、$\tilde g_{ij}$・$\tilde\Gamma^k_{ij}$・$\tilde V^i$ と $\frac{\partial x^a}{\partial\tilde x^i}$ が使える。
+    $\tilde\Gamma$ は $\tilde g$ から定義の式で計算するので、接続がテンソルの法則では変わらず、$\frac{\partial^2x^a}{\partial\tilde x^i\partial\tilde x^j}$ の項が要ることが、外れる成分つきで分かる
+  - 計量の行の下に、退化する所（$\det g=0$）と成分の発散する所を分けて書き、そこで曲率（座標が 3 つ以上なら $R_{abcd}R^{abcd}$）が有限かを添える（シュワルツシルト計量の $r=2M$ は有限、$r=0$ は発散）
+- **対称行列の場** $S(x,y)=\begin{pmatrix}a&b\\b&c\end{pmatrix}$（`core/src/views/matrix_field.rs`）: 点ごとに主軸の十字を描く。長さは固有値の大きさで、正は実線、負は色を変えた破線。正定値の所には楕円 $\{Su\mid\lVert u\rVert=1\}$ を重ねる。
+  固有値の重なる点では主軸を描かず、まわりを 1 周すると主軸が何回転するか（$\begin{pmatrix}x&y\\y&-x\end{pmatrix}$ の原点なら半回転）を印と文で示す。
+  符号の不定な計量（$ds^2=-dt^2+dx^2$）の図は、双曲線の輪と、長さ 0 の向き（光円錐）の線
 - **作用素の値が決まらないとき**（`core/src/derivatives/spectral.rs`）: フーリエ変換を式で書けない関数・決めた振動数で記号が無限大になる作用素（定数への $(-\Delta)^{-1}$）は、理由を言って断る。
   積分の文字には $\xi$・$\omega$・$\eta$・$\zeta$ も使える（$\int_{-\infty}^\infty\dots\,d\xi$）。積分で決めた $\hat u(\xi)$ をもう一度 $\infty$ まで積むときは、先に式にする（ガウス関数のとき）
 - **時刻 $t$ だけの等式** $X'(t)=u(X(t))$・$\frac d{dt}\int_0^{e^t}x\,dx=e^{2t}$: $t$ は図の座標でないので、どの $t$ でも成り立つかを、両辺を別々に計算して答える（ベクトルは成分ごと。`core/src/derivatives/moving.rs`）。

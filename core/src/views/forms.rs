@@ -379,7 +379,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let root = written(&[(Vec::new(), root.clone())], |_| String::new());
         let given = if assumed.is_empty() { String::new() } else { format!("。{} の所で", assumed.join("・")) };
         let mut out = Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()));
+        // 退化する所・成分の発散する所と、図の端は別のもの
+        let places = crate::derivatives::places(&m, &defs.views.lines(), row.params);
+        let some = !places.is_empty();
+        places.into_iter().for_each(|t| out.note(t));
         form_pictures::metric(row, &book, &m.names, &m.rows, &mut out)?;
+        if some && !out.lines.is_empty() {
+            out.note("図の端は、表示範囲の端です（計量の終わる所とは限りません）");
+        }
         return Ok(Shaped::Scene(out));
     }
     // α∧dα の行: α = 0 の平面に接する曲面があるか（文書 39 の WF7）

@@ -24,6 +24,7 @@
 //! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
+//! | [`induced`] | 写像から決まる計量 $g=J^\top J$・$g_{ij}=\partial_iS\cdot\partial_jS$・$g=S^*h$ を、成分の行に |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
 //! | [`spectral`] | 擬微分作用素 $|D|u$・$(-\Delta)^su$・$(1-\Delta)^{-1}u$・$[D,x]u$ と、$\int\dots\,d\xi$ の文字 |
 //! | [`measures`] | 密度の比 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・動く端の区間の測度 $\nu((x-r,x+r))$・$\nu'(x)$ |
@@ -75,6 +76,7 @@ mod formal;
 mod formula;
 mod functional;
 mod held;
+pub(crate) mod induced;
 mod letters;
 mod matrix;
 pub(crate) mod measures;
@@ -163,7 +165,8 @@ pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eva
 
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+    // K=1/a^2（計量の行から決まる曲率の主張）は、その行を読むときに
+    if maybe(line) && definition(line, sheet).is_some() && !covariant::asserts(line, sheet) { read(line, sheet, notes) } else { Ok(None) }
 }
 
 /// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
@@ -291,6 +294,7 @@ fn maybe(line: &str) -> bool {
 
 pub(crate) use ahead::{open as ahead, told};
 pub(crate) use names::open as names;
+pub(crate) use covariant::places::told as places;
 use subgradient::not_above;
 
 thread_local! {

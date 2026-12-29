@@ -39,7 +39,8 @@ const FONT_UNICODE: Record<string, { upper: number; lower: number; except: Recor
 /** 1 文字（英字・ギリシャ文字の命令）の LaTeX と表示 */
 function letter(s: string): { latex: string; text: string } | null {
   if (/^[A-Za-z]$/.test(s)) return { latex: s, text: s }
-  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s]
+  // 接続の Γ は、印の付いた \tilde\Gamma だけが名前（印の無い Γ は関数か、計量から決まる記号）
+  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s] ?? (s === 'Gamma' ? 'Γ' : undefined)
   return g ? { latex: `\\${s}`, text: g } : null
 }
 
