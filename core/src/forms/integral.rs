@@ -539,7 +539,26 @@ impl Book<'_> {
         let body = close.and_then(|c| (c + 1..chars.len()).find(|j| chars[*j] != ' ')).filter(|j| chars[*j] == '(').and_then(|j| Some((j, matching(&chars, j)?)));
         let Some((open, end)) = body else { return Err("積分の変数を dx のように書いてください".into()) };
         let inner: String = chars[open + 1..end].iter().collect();
-        if self.is_form(&inner) {
+        // ∫√((dx)²): 1 変数の計量なら、長さ ∫√g dx
+        if let Some((front, q)) = length_factor(inner.trim()).and_then(|(front, g)| Some((front, self.quadratic(&Text::read(g)?, false)?))) {
+            let f = q?;
+            let used = self.used(&f);
+            let (Some(v), 1) = (used.first(), used.len()) else { return Err("2 変数以上の √(dx²+dy²) は、曲線の上の積分として、経路を決めて書いてください（∫_C ds）".into()) };
+            let c = f.terms.values().next().cloned().unwrap_or_else(|| "0".into());
+            let (head, tail): (String, String) = (chars[..open].iter().collect::<String>().replacen(MARK, &v.written(), 1), chars[end + 1..].iter().collect());
+            // 長さは、端の向きによらない
+            let ends: String = chars[k + MARK.chars().count()..close.unwrap_or(open)].iter().collect();
+            let head = match rising(&ends) {
+                Some(up) => format!("{}{}{up}{}", chars[..k].iter().collect::<String>(), v.written(), chars[close.unwrap_or(open)..open].iter().collect::<String>()),
+                None => head,
+            };
+            let c = if c.trim() == "1" { c } else { format!("sqrt({c})") };
+            let c = if front.is_empty() { c } else { format!("({front})({c})") };
+            let next = format!("{head}({c}){tail}");
+            self.say("√((dx)²) は、長さの要素 |dx| と読みました".into());
+            return Ok(Some(self.filled(&next)?.unwrap_or(next)));
+        }
+        if self.is_form(&inner) || Text::read(&inner).and_then(|t| self.quadratic(&t, false)).is_some() {
             // ∫_{C∪E} ω: 平面・空間の集合どうしの和（画面は、数直線の集合と区別できない）
             if let Some(set) = source[..at].rfind("@lebint(").map(|k| (k, &source[k + "@lebint(".len()..at])).filter(|(_, s)| self.of_points(s)) {
                 let region = set.1.trim_end().trim_end_matches(';').trim_end().trim_end_matches("{dx}").trim_end().trim_end_matches(';').trim();
@@ -553,8 +572,20 @@ impl Book<'_> {
                 return Ok(Some(self.filled(&next)?.unwrap_or(next)));
             }
             // ∫_ℝ ω: 1 変数の 1 次の形式なら、その係数
-            let f = self.read(&inner)?;
+            let f = match Text::read(&inner).and_then(|t| self.quadratic(&t, false)) {
+                Some(q) => q?,
+                None => self.read(&inner)?,
+            };
+            if f.tensor && f.degree > 1 {
+                return Err(format!("{} 階のテンソルは、線に沿って積分できません（積分できるのは 1 次の形式 f(x) dx）。長さなら √((dx)²) を積分してください", f.degree));
+            }
             let used = self.used(&f);
+            // ∫_0^1 d(1): 0 の形式
+            if f.degree == 1 && f.terms.is_empty() && !f.tensor {
+                let (head, tail): (String, String) = (chars[..open].iter().collect::<String>().replacen(MARK, "x", 1), chars[end + 1..].iter().collect());
+                let next = format!("{head}(0){tail}");
+                return Ok(Some(self.filled(&next)?.unwrap_or(next)));
+            }
             let (1, Some(v), false) = (f.degree, used.first().filter(|_| used.len() == 1), f.mixed || f.tensor) else {
                 return Err("数直線の上では、1 変数の 1 次の形式 f(x) dx を積分します".into());
             };
@@ -716,4 +747,50 @@ pub(super) fn exterior_dimension(source: &str) -> Option<String> {
 #[allow(dead_code)]
 pub(super) fn values(f: &Form) -> BTreeMap<String, String> {
     f.terms.iter().map(|(k, c)| (k.iter().map(Coord::name).collect::<Vec<_>>().join("∧"), c.clone())).collect()
+}
+
+/// `f sqrt(g)` の `f`（書いてなければ空）と `g`。`sqrt(g)` は終わりの因数だけ（`1+sqrt(g)` は読まない）
+fn length_factor(inner: &str) -> Option<(&str, &str)> {
+    let body = inner.strip_suffix(')')?;
+    let (mut depth, mut at) = (0, None);
+    for (k, c) in body.char_indices().rev() {
+        match c {
+            ')' => depth += 1,
+            '(' if depth == 0 => {
+                at = Some(k);
+                break;
+            }
+            '(' => depth -= 1,
+            _ => {}
+        }
+    }
+    let at = at?;
+    let front = body[..at].strip_suffix("sqrt")?;
+    let mut depth = 0;
+    let sum = front.trim_start().trim_start_matches('-').chars().any(|c| {
+        depth += matches!(c, '(' | '[') as i32 - matches!(c, ')' | ']') as i32;
+        depth == 0 && matches!(c, '+' | '-' | '=')
+    });
+    (!sum).then(|| (front.trim().trim_end_matches('*').trim_end(), &body[at + 1..]))
+}
+
+/// 積分の端 `,a,b` を、小さい順に（数でなければ min・max で）
+fn rising(ends: &str) -> Option<String> {
+    let ends = ends.strip_prefix(',')?;
+    let mut depth = 0;
+    let cut = ends.char_indices().find(|(_, c)| {
+        depth += matches!(c, '(' | '[') as i32 - matches!(c, ')' | ']') as i32;
+        depth == 0 && *c == ','
+    })?.0;
+    let (a, b) = (ends[..cut].trim(), ends[cut + 1..].trim());
+    let known = |s: &str| match s {
+        "∞" => Some(f64::INFINITY),
+        "-∞" => Some(f64::NEG_INFINITY),
+        _ => s.parse::<f64>().ok(),
+    };
+    Some(match (known(a), known(b)) {
+        (Some(p), Some(q)) if p <= q => format!(",{a},{b}"),
+        (Some(_), Some(_)) => format!(",{b},{a}"),
+        _ => format!(",min({a},{b}),max({a},{b})"),
+    })
 }

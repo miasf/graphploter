@@ -211,6 +211,10 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option
             return Err(e);
         }
     }
+    // ω(v) = −y は、値を比べる等式（値の文に書き直すと、曲線の式に読まれる）
+    if book.valued_row(source) {
+        return Ok((None, Vec::new()));
+    }
     book.gather(source);
     let mut text: Option<String> = integral::exterior_dimension(source).or(book.indexed(source)?);
     fn now<'t>(t: &'t Option<String>, source: &'t str) -> &'t str {

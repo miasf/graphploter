@@ -3,8 +3,10 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`covectors`] | 微分形式に $\partial_x$ を入れた値 $dx(\partial_x)=1$・$\omega(X)$ と、$(dx)^{-1}$ |
 //! | [`double_index`] | 2 つの番号の漸化式 $c_{i+1,j+1}=c_{i,j}+c_{i,j+1}$・$S(n,k)=kS(n-1,k)+S(n-1,k-1)$ と、初めの値の行 |
 //! | [`differential`] | 作用素の行 $D=\frac d{dx}$ と、$(D^2-3D+2)y=0$・$(xD)^2f$・$[D,x]=1$ |
+//! | [`fields`] | 2 つ以上の変数の作用素 $X=x\,\partial_x+y\,\partial_y$ の積と交換子 $[X,Y]$ |
 //! | [`propositions`] | 命題の文字の $p\supset q$（集合の $A\supset B$ と分ける）・恒真か |
 //! | [`data_lists`] | データの並び $x=[1,2,3,4]$ と平均 $\bar x$ |
 //! | [`number_lists`] | 数の並びの離散フーリエ変換・逆変換・巡回と巡回でないたたみ込み |
@@ -29,10 +31,12 @@ use crate::parser::{Constant, Tok};
 use crate::scene::Scene;
 
 mod contours;
+mod covectors;
 mod data_lists;
 mod differential;
 mod double_index;
 mod each_item;
+mod fields;
 mod listed_terms;
 mod minimax;
 mod number_lists;
@@ -58,7 +62,7 @@ impl Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[double_index::read, differential::spelled, differential::read, data_lists::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
+const STEPS: &[Step] = &[covectors::read, double_index::read, differential::spelled, fields::read, differential::read, data_lists::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
 
 /// 直した一覧を読み直す回数の限り（直し方が毎回変わっても、ここで止まる）
 const AGAIN: usize = 24;

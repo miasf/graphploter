@@ -4,6 +4,7 @@
 
 import { ndAxisColor, type NdFrame } from './ndFrame'
 import * as THREE from 'three'
+import { placeDashes } from './lineDashes'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
@@ -8832,7 +8833,7 @@ export class Viewer {
       mat.resolution.set(this.viewW, this.viewH)
       const line = new LineSegments2(this.curveGeometry(pts), mat)
       line.frustumCulled = false // 表示範囲の中の線（視錐台の判定のための外接球を求めない）
-      if (dashed) line.computeLineDistances()
+      if (dashed) placeDashes(line)
       line.userData.dashed = dashed
       // GPU の画素ごとの描き方が同じ線を引くか（文書 11 の BD2: 実線を引く不等式のビットがあるときだけ。無ければメッシュの線を残す）
       line.userData.gpuDrawn = !dashed && (mesh.gpu2d?.lines ?? 0) !== 0
@@ -9172,7 +9173,7 @@ export class Viewer {
     })
     mat.resolution.set(this.viewW, this.viewH)
     const line = new LineSegments2(this.curveGeometry(positions), mat)
-    if (line.geometry.getAttribute('instanceStart')) line.computeLineDistances()
+    if (line.geometry.getAttribute('instanceStart')) placeDashes(line)
     else line.geometry.instanceCount = 0
     line.frustumCulled = false
     line.raycast = () => {}
@@ -9244,7 +9245,7 @@ export class Viewer {
         const mat = lineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes, dashed, dashSize: span * 0.02, gapSize: span * 0.012 })
         mat.resolution.set(this.viewW, this.viewH)
         const line = new LineSegments2(this.curveGeometry(new Float32Array(chunk)), mat)
-        if (dashed && line.geometry.getAttribute('instanceStart')) line.computeLineDistances()
+        if (dashed) placeDashes(line)
         line.frustumCulled = false
         line.raycast = () => {}
         line.userData.shade = shade
@@ -9336,7 +9337,7 @@ export class Viewer {
       const mat = lineMaterial({ linewidth: 2.5, color, dashed: true, dashSize: span * 0.02, gapSize: span * 0.012, clippingPlanes: this.clipPlanes })
       mat.resolution.set(this.viewW, this.viewH)
       marks.excluded = new LineSegments2(this.curveGeometry(locus.excluded), mat)
-      if (marks.excluded.geometry.getAttribute('instanceStart')) marks.excluded.computeLineDistances()
+      if (marks.excluded.geometry.getAttribute('instanceStart')) placeDashes(marks.excluded)
       else marks.excluded.geometry.instanceCount = 0
       marks.excluded.frustumCulled = false
       marks.excluded.raycast = () => {}
@@ -9804,7 +9805,7 @@ export class Viewer {
       const mat = lineMaterial({ linewidth: 2, color: ink, dashed: true, dashSize: span * 0.012, gapSize: span * 0.008, depthTest: false })
       mat.resolution.set(this.viewW, this.viewH)
       const line = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
-      line.computeLineDistances()
+      placeDashes(line)
       line.frustumCulled = false
       line.raycast = () => {}
       line.renderOrder = 6

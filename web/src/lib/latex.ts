@@ -17,6 +17,7 @@ import { keepsBraces, unboundedRow } from './unboundedText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
 import { iteratedTokens } from './iteratedText.ts'
+import { complexVolumeAt, torusAt } from './complexVolume.ts'
 import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
@@ -4381,6 +4382,23 @@ class Converter {
           subToks = o.sub
           if (o.rev) rev = ',{rev}'
         }
+        // 複素数の範囲 ℂ・ℂ^n・|z|<1 の面積分と、円の積の上の周回積分（complexVolume.ts）
+        if (subToks !== null && hi === null && !pv) {
+          const torus = torusAt(this.toks, this.i, subToks)
+          if (torus !== null) {
+            const body = new Converter(torus.body).run().trim()
+            this.i = torus.end
+            this.out += ` ${torus.loops.reduceRight((out, l) => `@intset((${l.letter}),${new Converter(l.sub).run().trim()}; {d_${l.letter}})(${out})`, body)} `
+            return
+          }
+          const volume = complexVolumeAt(this.toks, this.i, subToks)
+          if (volume !== null) {
+            const text = (t: Token[]) => new Converter(t).run().trim()
+            this.i = volume.end
+            this.out += ` @cvol(${text(volume.region)};${volume.letters.map(text).join(',')})(${text(volume.body)}) `
+            return
+          }
+        }
         // 複素積分の文字 ζ ∮_{|ζ|=1} dζ/ζ（文書 36 の RG9）は、積分の中だけの名前なので w に替えて読む
         if (subToks !== null && hi === null && multi === 1 && !pv) {
           const own = zetaIntegral(subToks, this.toks.slice(this.i))
@@ -4451,6 +4469,14 @@ class Converter {
         }
         // 複素積分（文書 6 の Z1）: 弧長 |dz|・折れ線 0 → 1 → 1 + i・名前で定義した経路 ∮_γ（γ(t) = … の行）
         const arc = integrand.arc
+        // ∫_a^b f |dx|: 実数の区間の長さ（向きによらない）
+        if (arc && multi === 1 && !pv && subToks !== null && hi !== null && /^[xyts]$/.test(vars[0])) {
+          const [a, b] = [new Converter(subToks).run().trim(), hi.trim()]
+          const known = [a, b].map((s) => (s === '∞' ? Infinity : s === '-∞' ? -Infinity : Number(s)))
+          const [from, to] = known[0] <= known[1] ? [a, b] : known[0] > known[1] ? [b, a] : [`min(${a},${b})`, `max(${a},${b})`]
+          this.out += ` @int(${vars[0]},${from},${to})(${body}) `
+          return
+        }
         const complexOnly = '複素数の経路の上の 1 重の積分（∮_{|z|=1} f(z) dz など）'
         if (arc && (multi > 1 || vars.length !== 1 || !/^\{?(?:z|w|zeta|xi)\}?$/.test(vars[0]) || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
         if (arc && subToks === null) throw new LatexError('|dz| の積分には、経路を下に書いてください（例: ∮_{|z|=1} f |dz|）')

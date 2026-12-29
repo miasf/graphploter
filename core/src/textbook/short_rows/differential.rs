@@ -498,7 +498,7 @@ fn term(text: &str, page: &Page, free: &[String]) -> Result<Term, String> {
 }
 
 /// 括弧の外の + と − で分けた項（字句の範囲と、引くか）
-fn summands(s: &Scan, a: usize, b: usize) -> Result<Vec<(usize, usize, bool)>, String> {
+pub(super) fn summands(s: &Scan, a: usize, b: usize) -> Result<Vec<(usize, usize, bool)>, String> {
     let mut out = Vec::new();
     let (mut from, mut sign) = (a, false);
     let mut k = a;
@@ -1079,7 +1079,7 @@ fn prime_words(o: &Oper, y: &str) -> String {
 }
 
 /// 行の片側の文
-fn side(s: &Scan, span: (usize, usize)) -> String {
+pub(super) fn side(s: &Scan, span: (usize, usize)) -> String {
     let t = s.chars(s.start(span.0), s.end(span.1 - 1));
     let mut out = String::new();
     let cs: Vec<char> = t.trim().chars().collect();

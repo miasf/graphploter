@@ -1944,9 +1944,12 @@ setRegions({})
     // 座標の z の積分は今のまま（微分 dy/dx の分数も変えない）
     [String.raw`\iiint_{[0,1]^3} z\,dx\,dy\,dz`, '@intset((x,y,z),0<=x<=1,0<=y<=1,0<=z<=1; {d_x},{d_y},{d_z})(z)'],
     [String.raw`\int\frac{dy}{dx}dx`, '@int(x)(@diff(x) y)'],
+    // 長さ |dx| の積分は、端の向きによらない
+    [String.raw`\int_0^1 x\,|dx|`, '@int(x,0,1)(x)'],
+    [String.raw`\int_1^0 x\,|dx|`, '@int(x,0,1)(x)'],
   ]
   for (const [latex, want] of complexForms) check(latex, latexToText(latex), want)
-  for (const bad of [String.raw`\int_0^1 x\,|dx|`, String.raw`\int_{0\to1}x\,dx`]) {
+  for (const bad of [String.raw`\int_{0\to1}x\,dx`]) {
     let threw = false
     try {
       latexToText(bad)

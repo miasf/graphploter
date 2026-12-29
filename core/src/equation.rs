@@ -1428,7 +1428,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     }
     // 数だけの d(1): 外微分か、約数の個数か
     let label = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
-    if let Some(n) = crate::forms::read::constant_note(source, label.contains("微分形式") || label.contains("係数の差"), params) {
+    if let Some(n) = crate::forms::read::constant_note(source, label.contains("微分形式") || label.contains("係数の差") || source.contains("{auto}"), params) {
+        crate::ellipsis::forget_readings("約数の個数");
         crate::expand::add_note(n);
     }
     // 区間などから選んだ元を使った真偽は、選んだ値での答え

@@ -509,3 +509,88 @@ fn d_of_a_number_says_which_reading() {
     assert!(k.starts_with(TRUE) && k.contains("約数の個数と読みました"), "{k}");
     assert!(kind(&["d(6)=0"]).contains("外微分と読みました"));
 }
+
+/// 形式に入れたベクトル $\partial_x$・$X=x\,\partial_x+y\,\partial_y$。前は $dx(\cdot)$ を積と読み、$dx(\partial_x)=1$ を「偽」と答えていた
+#[test]
+fn forms_eat_vector_fields() {
+    let w = "{omega}=x dy-y dx";
+    let euler = "X=x @diff(x)+y @diff(y)";
+    let turn = "X=x @diff(y)-y @diff(x)";
+    decided(&[
+        (&["dx(@diff(x))=1"], true),
+        (&["dx(@diff(x))=0"], false),
+        (&["dx(@diff(y))=0"], true),
+        (&["dx(@diff(y))=1"], false),
+        (&["X=@diff(x)", "dx(X)=1"], true),
+        (&["(dx∧dy)(@diff(x),@diff(y))=1"], true),
+        (&["(dx∧dy)(@diff(y),@diff(x))=1"], false),
+        (&[w, "{omega}(@diff(x))=-y"], true),
+        (&[w, "{omega}(@diff(x))=y"], false),
+        (&[w, "{omega}((1,0))=-y"], true),
+        (&[w, "{omega}((x,y))=0"], true),
+        (&[w, "{omega}((x,y))=1"], false),
+        (&[w, turn, "{omega}(X)=x^(2)+y^(2)"], true),
+        (&[w, turn, "{omega}(X)=x^(2)"], false),
+        (&[euler, "dx(X)=x"], true),
+        (&[euler, "dx(X)=y"], false),
+        (&["f(x,y)=x^(2)y", euler, "df(X)=3x^(2)y"], true),
+        (&["f(x,y)=x^(2)y", euler, "df(X)=2x^(2)y"], false),
+        (&["{eta}=p dq", "V=q @diff(q)+p @diff(p)", "{eta}(V)=p q"], true),
+        (&["{eta}=p dq", "V=q @diff(q)+p @diff(p)", "{eta}(V)=p^(2)"], false),
+        (&["{omega}=x dy∧dz", "{omega}(@diff(y),@diff(z))=x"], true),
+        (&["{omega}=x dy∧dz", "{omega}(@diff(z),@diff(y))=x"], false),
+    ]);
+    // 図と定義の行は、そのまま
+    assert_eq!(kind(&[w, "z={omega}((1,0))"]), "z = f(x, y)");
+}
+
+/// $(dx)^n$ はテンソル積、括弧で並べた $(dx)(dy)$ は対称な積、2 次以上の形式の累乗は ∧ の積
+#[test]
+fn powers_of_forms() {
+    decided(&[
+        (&["(dx)^(2)=dx⊗dx"], true),
+        (&["(dx)^(2)=0"], false),
+        (&["(dx)^(2)=1"], false),
+        (&["(dx)^(3)=dx⊗dx⊗dx"], true),
+        (&["(dx)^(3)=0"], false),
+        (&["dx=1"], false),
+        (&["dx⊗dx=1"], false),
+        (&["dx∧dx=0"], true),
+        (&["(dx)(dy)=((1)/(2))(dx⊗dy+dy⊗dx)"], true),
+        (&["(dx)(dy)=dx⊗dy"], false),
+        (&["(dx+dy)^(2)=(dx)^(2)+2(dx)(dy)+(dy)^(2)"], true),
+        (&["(dx+dy)^(2)=(dx)^(2)+(dy)^(2)"], false),
+        (&["{omega}=dx∧dy", "{omega}^(2)=0"], true),
+    ]);
+}
+
+/// $(dx)^{-1}$ は、1 次元で $dx$ と対になる $\partial/\partial x$
+#[test]
+fn the_inverse_of_dx() {
+    decided(&[(&["(dx)^(-1)=@diff(x)"], true), (&["(dx)^(-1)=2@diff(x)"], false), (&["(dx)^(-1)=((1)/(dx))"], true), (&["dx((dx)^(-1))=1"], true)]);
+    assert!(error(&["(dx)^(-1)+dy"]).contains("1 次元のとき"));
+    assert!(error(&["@int({auto},0,1)((dx)^(-1))"]).contains("積分できません"));
+    assert!(error(&["@int({auto},0,1)((dx)^(2))"]).contains("テンソル"));
+    decided(&[(&["@int({auto},0,2)(sqrt((dx)^(2)))=2"], true), (&["@int({auto},0,2)(sqrt((dx)^(2)))=3"], false), (&["@int({auto},0,1)(d(1))=0"], true), (&["@int({auto},0,2)(x^(2) sqrt((dx)^(2)))=8/3"], true), (&["@int({auto},2,0)(x^(2) sqrt((dx)^(2)))=8/3"], true), (&["@int({auto},2,0)(x^(2) sqrt((dx)^(2)))=-8/3"], false), (&["@int({auto},0,1)((1+x)sqrt(4(dx)^(2)))=3"], true)]);
+}
+
+/// 2 変数の微分の作用素の交換子。前は $\partial_x\,x\partial_y$ の積の微分を落とし、$[\partial_x,x\partial_y]=\partial_y$ を「偽」と答えていた
+#[test]
+fn brackets_of_vector_fields() {
+    let (x, y) = ("X=@diff(x)", "Y=x @diff(y)");
+    let turns = ["A=y @diff(z)-z @diff(y)", "B=z @diff(x)-x @diff(z)", "C=x @diff(y)-y @diff(x)"];
+    let with = |r: &'static str| [turns[0], turns[1], turns[2], r];
+    decided(&[
+        (&[x, y, "X Y-Y X=@diff(y)"], true),
+        (&[x, y, "[X,Y]=@diff(y)"], true),
+        (&[x, y, "[X,Y]=@diff(x)"], false),
+        (&["[@diff(x),@diff(y)]=0"], true),
+        (&with("[A,B]=-C"), true),
+        (&with("[A,B]=C"), false),
+        (&with("[A,[B,C]]+[B,[C,A]]+[C,[A,B]]=0"), true),
+        (&["f(x,y)=x^(2)y", "X=x @diff(x)+y @diff(y)", "X(f)=3f"], true),
+        (&["f(x,y)=x^(2)y", "X=x @diff(x)+y @diff(y)", "X(f)=2f"], false),
+    ]);
+    // 偏微分の等式・微分方程式は、そのまま
+    assert!(kind(&["@diff(x) @diff(y) f = @diff(y) @diff(x) f"]).starts_with(TRUE));
+}

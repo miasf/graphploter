@@ -41,9 +41,23 @@ fn pattern(line: &str) -> Option<Pattern<'_>> {
     (some && !right.is_empty() && (sign != "=" || !right.starts_with('='))).then_some(Pattern { name, head, args, sign, right })
 }
 
+/// 前の行 `{omega}=…`・`g(a)=…` がもう決めている名前と、微分形式の $dx$・$df$ の $\omega((x,y))=0$ は、定義でなく値の主張
+fn settled<S: AsRef<str>>(name: &str, before: &[S]) -> bool {
+    let own = |n: &str| {
+        before.iter().map(AsRef::as_ref).filter(|l| pattern(l).is_none()).any(|l| {
+            l.split_once('=').is_some_and(|(h, _)| {
+                let h = h.trim().trim_end_matches(':');
+                name_of(h).as_deref() == Some(n) || crate::parser::definition_head(&format!("{h}=0")).is_some_and(|d| d.0 == n)
+            })
+        })
+    };
+    own(name) || name.strip_prefix('d').is_some_and(|v| matches!(v, "x" | "y" | "z" | "t" | "r" | "s" | "u" | "v" | "theta" | "phi") || !v.is_empty() && own(v))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let called = |p: &Pattern| line.contains(&format!("{}(", p.head)) || line.contains(&format!("{} (", p.head));
-    let known: Vec<Pattern> = sheet.lines.iter().filter(|l| l.contains("((") || l.contains(",(")).filter_map(|l| pattern(l)).filter(|p| !sheet.params.contains_key(&p.name)).collect();
+    let rows = sheet.lines.iter().enumerate().filter(|(_, l)| l.contains("((") || l.contains(",("));
+    let known: Vec<Pattern> = rows.filter_map(|(k, l)| pattern(l).filter(|p| !sheet.params.contains_key(&p.name) && !settled(&p.name, &sheet.lines[..k]))).collect();
     if known.is_empty() {
         return Ok(None);
     }

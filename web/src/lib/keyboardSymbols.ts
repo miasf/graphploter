@@ -248,6 +248,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\int #?\\,d#?', '不定積分 ∫ f dx（積分定数を省いた形）', '∫dx'),
       tpl('\\iint_{\\left\\{\\left(x,y\\right)\\mid#?\\right\\}}#?\\,dA', '2 重積分（領域を {(x,y) | 0 ≤ x ≤ 1, 0 ≤ y ≤ x} の形で）', '∬'),
       tpl('\\iiint_{\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}}#?\\,dV', '3 重積分（領域を {(x,y,z) | …} の形で）', '∭'),
+      tpl('\\int_{\\mathbb{C}}#?\\,dA', '複素平面全体の面積分（ℂ² などは \\mathbb C^2 と dV。円板は |z|<1）', '∫_ℂ'),
       tpl('\\oint_{#?}#?', '周回積分 \\oint', '∮'),
       tpl('\\oiint_{#?}#?', '閉曲面の積分 \\oiint', '∯'),
       tpl('\\oiiint_{#?}#?', '閉じた体積の積分 \\oiiint', '∰'),

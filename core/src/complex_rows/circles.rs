@@ -381,7 +381,8 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         // 値の決まっていない文字が、ちょうど 1 つ
         let open: Vec<String> = names(whole).into_iter().filter(|n| n != "z" && !n.starts_with("d_") && !n.starts_with("absd_") && page.free(n) && !matches!(n.as_str(), "x" | "y")).collect();
         let [e] = open.as_slice() else { continue };
-        if called(whole, e) {
+        // 内側の周回積分の文字 ∮_{|z|=1}∮_{|w|=1} … dw dz は、決まっていない文字でない（crate::textbook の complex_volumes/loops.rs）
+        if called(whole, e) || whole.contains(&format!("@intset(({})", crate::views::written(e))) {
             continue;
         }
         let given = condition(page, e);

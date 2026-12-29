@@ -167,5 +167,23 @@ for (const [latex, name] of [
   const got = viewDefinitionName(latexToText(latex))
   if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)
 }
+// ℂ・ℂⁿ の上の積分（文書 39。計算は core/tests/complex_volumes.rs）・円の積の上の周回積分・長さ |dx|
+for (const [latex, want] of [
+  [R`\int_{\mathbb C}e^{-|z|^2}\,dA`, '@cvol(ℂ;)(e^(-abs(z)^(2)))'],
+  [R`\int_{\mathbb C}e^{-|z|^2}\,d^2z`, '@cvol(ℂ;z)(e^(-abs(z)^(2)))'],
+  [R`\int_{\mathbb C}e^{-|z|^2}\,dx\,dy`, '@cvol(ℂ;)(e^(-abs(z)^(2)))'],
+  [R`\int_{\mathbb C^n}e^{-|z|^2}\,dV`, '@cvol(ℂ^(n);)(e^(-abs(z)^(2)))'],
+  [R`\int_{\mathbb C}\int_{\mathbb C}zw\,dA(z)\,dA(w)`, '@cvol(ℂ;w)(@cvol(ℂ;z)(zw))'],
+  [R`\int_{|z|<1,|w|<1}zw\,dA(z)dA(w)`, '@cvol(abs(z)<1,abs(w)<1;z,w)(zw)'],
+  [R`\int_{\mathbb T^2}\frac{1}{zw}dz\,dw`, '@intset((z),abs(z)=1;{d_z})(@intset((w),abs(w)=1;{d_w})(((1)/(zw))))'],
+  [R`\int_0^2|dx|`, '@int(x,0,2)(1)'],
+  [R`\int_2^0x|dx|`, '@int(x,0,2)(x)'],
+  [R`\oint_{|z|=1}|dz|`, '@intset((z),abs(z)=1;{absd_z})(1)'],
+  // 平面の積分は、そのまま
+  [R`\int_{\{(x,y)\mid x^2+y^2<1\}}dA`, '@intset((x,y),x^(2)+y^(2)<1;{d_A})(1)'],
+]) {
+  const got = read(latex, latexToText)
+  if (got !== want) failures.push(`${latex}\n    結果: ${got}\n    期待: ${want}`)
+}
 if (failures.length > 0) throw new Error(`${failures.length} 件失敗\n${failures.join('\n')}`)
 console.log('ok latexForms')

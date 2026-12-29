@@ -502,7 +502,7 @@ impl<'a> Book<'a> {
             }
             if p < q {
                 if t.toks[q - 1].tok == Tok::Slash {
-                    return Err("微分形式では割れません".into());
+                    return Err("微分形式では割れません。1 次元の dx の逆にあたるのは、対になるベクトル ∂/∂x です（(dx)^{-1} と書けます）".into());
                 }
                 let s = self.coefficient(t, p, q);
                 factors.push(Factor::Scalar(if divide { format!("1/({s})") } else { s }));
@@ -571,6 +571,18 @@ impl<'a> Book<'a> {
                 }
                 flush(from, k, &mut factors)?;
                 let (f, end) = self.pointed(t, end + 1, b, self.sum(t, k + 1, end, depth)?)?;
+                let (f, end) = self.powered(t, end, b, f)?;
+                // 括弧で並べた (dx)(dy) は、対称な積
+                if let Some(Factor::Form(o)) = factors.last().filter(|_| f.degree == 1 && !f.tensor && t.tok(k - usize::from(k > 0)) == Some(&Tok::RParen)) {
+                    if o.degree == 1 && !o.tensor {
+                        let both = o.tensored(&f)?.plus(f.tensored(o)?)?.scaled("1/2");
+                        self.say("括弧で並べた 1 次形式の積は、対称な積 (dx)(dy) = ½(dx⊗dy + dy⊗dx) と読みました（向きの付いた積は ∧）".into());
+                        factors.pop();
+                        factors.push(Factor::Form(both));
+                        (from, k) = (end, end);
+                        continue;
+                    }
+                }
                 factors.push(Factor::Form(f));
                 (from, k) = (end, end);
                 continue;
@@ -578,6 +590,7 @@ impl<'a> Book<'a> {
             if let Some(right) = t.var(k).filter(|_| !opens(t, k + 1, b)).and_then(|v| self.named(v, depth)) {
                 flush(from, k, &mut factors)?;
                 let (f, end) = self.pointed(t, k + 1, b, self.read_at(right, depth + 1)?)?;
+                let (f, end) = self.powered(t, end, b, f)?;
                 factors.push(Factor::Form(f));
                 (from, k) = (end, end);
                 continue;
@@ -604,6 +617,23 @@ impl<'a> Book<'a> {
             None => Form::scalar(&coef),
             Some(f) => f.scaled(&coef),
         })
+    }
+
+    /// 括弧の後ろの累乗 $(dx)^3=dx\otimes dx\otimes dx$・$\omega^2=\omega\wedge\omega$（2 次以上の形式）
+    fn powered(&self, t: &Text, at: usize, b: usize, f: Form) -> Result<(Form, usize), String> {
+        if at >= b || t.toks[at].tok != Tok::Caret || f.degree == 0 {
+            return Ok((f, at));
+        }
+        let end = t.close(at + 1).filter(|e| *e < b).ok_or("微分形式の累乗は (dx)^2 のように書いてください")?;
+        let n: usize = t.slice(at + 2, end).trim().parse().ok().filter(|n| (1..=6).contains(n)).ok_or("微分形式の累乗の指数は、1 から 6 までの整数です")?;
+        let mut out = f.clone();
+        for _ in 1..n {
+            out = if f.degree == 1 || f.tensor { out.tensored(&f)? } else { out.wedge(&f)? };
+        }
+        if n > 1 && f.degree > 1 && !f.tensor {
+            self.say("2 次以上の微分形式の累乗は、∧ の積 ω² = ω∧ω と読みました".into());
+        }
+        Ok((out, end + 1))
     }
 
     /// 係数の字句 a..b に、まだ無い形式の演算・決まっていない文字があれば断る（読み飛ばすと、値や真偽が変わる）
@@ -756,6 +786,16 @@ impl<'a> Book<'a> {
         matches!(text.as_str(), "dA" | "dV") && self.free() && self.sides(&text[1..]).is_none() && !self.params.contains_key(&text[1..])
     }
 
+    /// ベクトルを入れた形式 $\omega(v)$ があるか
+    fn fed(&self, text: &str) -> bool {
+        text.contains('(') && Text::read(text).is_some_and(|t| (0..t.toks.len()).any(|k| self.applies(&t, k, t.toks.len(), 0).is_some()))
+    }
+
+    /// $\omega(v)=-y$ のような、ベクトルを入れた値の等式の行か（$z=\omega(v)$ の図と、$g(x,y)=\omega(v)$ の定義は除く）
+    pub(super) fn valued_row(&self, source: &str) -> bool {
+        source.split_once('=').is_some_and(|(l, _)| !plotted(l)) && !source.contains('@') && self.worth(source) && self.fed(source) && self.equation(source).is_some()
+    }
+
     /// 等式の行の両側（右が 0 でもよい）。どちらも微分形式でなければ None。`dx+dy=0` のように、名前も d(…) も ∧ も無い 1 次の式だけの等式は、
     /// 微分方程式の書き方なので受けない
     pub(crate) fn equation(&self, text: &str) -> Option<(String, String)> {
@@ -789,10 +829,22 @@ impl<'a> Book<'a> {
         if laplace && self.polar_laplacian(&t) && self.scalar(&l) && self.scalar(&r) {
             return Some((l, r));
         }
+        // (dx)^2 = 0・(dx)^2 = 1 の (dx)^2 は、dx⊗dx
+        let squared = |s: &str| s.contains('^') && Text::read(s).and_then(|t| self.quadratic(&t, false)).is_some_and(|f| f.is_ok());
+        let flat = |s: &str| Text::read(s).is_some_and(|t| t.toks.iter().all(|t| matches!(t.tok, Tok::Num(_) | Tok::Minus | Tok::Eof)));
+        if flat(&r) && squared(&l) || flat(&l) && squared(&r) {
+            return Some((l, r));
+        }
         let (a, b) = (self.is_form(&l), self.is_form(&r));
+        let constant = |s: &str| Text::read(s).is_some_and(|t| t.var(0) == Some("d") && (1..t.toks.len()).all(|k| t.var(k).is_none()));
+        // dx = 1・dx⊗dx = 1 は、次数の違う等式。ω(v) = −y は、ベクトルを入れた値の等式
+        if !text.contains('@') && !text.contains("{form}") {
+            if a && flat(&r) && !zero(&r) && !constant(&l) || b && flat(&l) && !zero(&l) && !constant(&r) || !plotted(&l) && (self.fed(&l) || self.fed(&r)) && self.scalar(&l) && self.scalar(&r) {
+                return Some((l, r));
+            }
+        }
         // dx のある一覧の d(1)=1 は、数との等式でも、外微分どうしの比べ方で（文字のある d(ax)=1 は、今までの読み）
         let number = |s: &str| Text::read(s).is_some_and(|t| t.toks.iter().all(|t| matches!(t.tok, Tok::Num(_) | Tok::Minus | Tok::Eof)));
-        let constant = |s: &str| Text::read(s).is_some_and(|t| t.var(0) == Some("d") && (1..t.toks.len()).all(|k| t.var(k).is_none()));
         if self.free() && (a && constant(&l) && number(&r) || b && constant(&r) && number(&l)) && self.lines.iter().any(|x| moves_in(x)) {
             return Some((l, r));
         }
@@ -821,6 +873,8 @@ impl<'a> Book<'a> {
         // 名前 1 つだけの左辺は、その名前の定義の行（ほかの行が決めていれば、等しいかの主張）
         let plain = open.is_none() && !self.worked(text) && (0..n).all(|j| match t.tok(j) {
             Some(Tok::Sym('∧' | '⊗')) => false,
+            // (dx)^3 = 0
+            Some(Tok::Caret) => j == 0 || t.tok(j - 1) != Some(&Tok::RParen),
             Some(Tok::Var(v)) => !(v == "d" && (t.tok(j + 1) == Some(&Tok::LParen) || t.var(j + 1).is_some_and(|w| self.coord(w).is_none() || self.sides(w).is_some()))) && v != "∗" && self.named(v, 0).is_none(),
             _ => true,
         });
@@ -829,6 +883,11 @@ impl<'a> Book<'a> {
         let bare = plain && t.terms(side.0, side.1).iter().all(|(_, a, b)| self.formal_in(&t, *a, *b, 0));
         (!bare || !(zero(&l) || zero(&r))).then_some((l, r))
     }
+}
+
+/// 左辺が、図の $z=\dots$ か、関数の定義の頭 $g(x,y)=\dots$ か
+fn plotted(left: &str) -> bool {
+    matches!(left.trim(), "x" | "y" | "z") || crate::parser::definition_head(&format!("{}=0", left.trim())).is_some_and(|(n, args)| !args.is_empty() && n != "d")
 }
 
 /// 字句の範囲 `..b` の中で、字句 k が開き括弧か
