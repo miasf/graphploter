@@ -128,9 +128,10 @@ export const GROUP: SampleGroup = {
     // ---- 代数曲面 ----
     {
       label: 'デュパンのサイクライドの四次式',
-      view: { dims: 3, half: 4 },
+      view: { dims: 3, half: 5 },
       cut: { axis: 2, pos: 0 },
-      items: [{ latex: String.raw`(x^2 + y^2 + z^2 + 3)^2 - 4(2x + 1)^2 - 12 y^2 = 0`, options: { color: '#b5651d' } }],
+      // (|x|² + b² − d²)² = 4(ax − cd)² + 4b²y² の a = 2, b² = 3, c = 1, d = −3/2
+      items: [{ latex: String.raw`\left(x^2 + y^2 + z^2 + \frac{3}{4}\right)^2 - (4x + 3)^2 - 12 y^2 = 0`, options: { color: '#b5651d' } }],
     },
     {
       label: '超二次曲面 √(x⁴ + y⁴) + z² = 1',
