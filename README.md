@@ -500,10 +500,10 @@
     - **1 行に並べた宣言と条件・球面**（`core/src/high_rows/inline.rs`）: $(z,w)\in\mathbb C^2,\ \lvert z\rvert^2+\lvert w\rvert^2=1$・$p\in\mathbb R^4,\ \lVert p\rVert=1$（2 行に分けても）・
       $q\in\mathbb H,\ \lvert q\rvert=1$・$(z,w)\in S^3$・$(a,b,c,d)\in S^3$・$p\in S^3$・$S^3$ は、どれも同じ 3 次元の球面。複素数 $m$ 個の組は $S^{2m-1}$。
       $\{(z,w)\in\mathbb C^2\mid\dots\}=S^3$・$S^3\subset\mathbb R^4$ は真偽。3 次元までの $p\in S^2$ は、今までどおり「点を 1 つ選ぶ」行
-    - **とびとびの座標との組** $(x,k)\in\mathbb R\times\mathbb Z$ の下の $y=x^2+k$ は、番号ごとの曲線の族 $\{(x,y)\mid\exists k\in\mathbb Z,\ y=x^2+k\}$（`numbered_curves.rs`）
-    - **文字の範囲だけの行** $\varepsilon>0$・$0<r<1$・$a,b>0$・$\Re s>1$ は宣言で、その文字を使うほかの行の条件になる（`ranges.rs`。画面は `letterRanges.ts` で渡す）。行の後ろの $\sqrt{a^2}=a\ (a>0)$・
+    - **とびとびの座標との組** $(x,k)\in\mathbb R\times\mathbb Z$ の下の $y=x^2+k$ は、番号ごとの曲線の族 $\{(x,y)\mid\exists k\in\mathbb Z,\ y=x^2+k\}$（等式だけ。1 行に並べても、台が $\{0,1,2\}$ でも。`numbered_curves.rs`）
+    - **文字の範囲だけの行** $\varepsilon>0$・$0<r<1$・$a,b>0$・$0<a<b$・$\Re s>1$ は宣言で、その文字を使うほかの行の条件になる（`ranges.rs`。画面は `letterRanges.ts` で渡す）。行の後ろの $\sqrt{a^2}=a\ (a>0)$・
       $a>0\Rightarrow\dots$・$\forall r\in\mathbb R,\ \lvert r\rvert<1\Rightarrow\dots$ も、範囲を動く $\forall a\in(0,\infty)$ と同じ答え。値だけの行 $\int_0^\infty e^{-ax}dx$ は、その範囲での値。
-      $\Re s>1$ は実数で確かめ、両辺が $s$ の正則な式のときだけ複素数でも真と言う（$\lvert s\rvert=s$ は決めない）。スライダーのある文字の $a>0$ は真偽、座標の $x>0$ は領域のまま
+      $\Re s>1$ は実数で確かめ、両辺が $s$ の正則な式のときだけ複素数でも真と言う（$\lvert s\rvert=s$ は決めない）。両立しない範囲（$a>0$ と $a<0$ の行）は使わない。スライダーのある文字の $a>0$ は真偽、座標の $x>0$ は領域のまま
     - **列の直交する行列の全体** $U\in\mathbb R^{4\times2},\ U^\top U=I$（$\mathbb C$ なら $U^*U=I$。1 行でも 2 行でも、集合 $\{U\in\dots\mid\dots\}$ でも）は、名前（シュティーフェル多様体・直交群）と次元。
       $\dim\{\dots\}=5$・$\dim V_2(\mathbb R^4)$・$\dim O(3)$ も（`frames.rs`）。値の決まった U なら、今までどおり満たすかの真偽
     - **$n$ 次元の体積**（`volumes.rs`）: $\operatorname{vol}(B^n)$・$\operatorname{vol}(S^k)$・$\operatorname{vol}([a,b]^n)$ と、定義の式のままの $\mu(\{x\in\mathbb R^4\mid\lVert x\rVert\le1\})$・
@@ -2259,7 +2259,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $9 \times 9$ の格子を種にして（Z2 の探し方）探す。内訳の和が積分の値と合わなければ（$10^{-7}$）、表を出さずに説明に
     「…見つけられない特異点（真性特異点・分岐点など）がある可能性があるので、留数の表は出しません」と書く。
     極でない特異点が経路の中にある・正則でない関数（$\bar z$・$|z|$ など）・弧長 $|dz|$・閉じていない経路では、表を出さない
-    $\Gamma$・$\zeta$ の極のまわりの展開も厳密（$\operatorname{Res}_{z=-n}\Gamma=\frac{(-1)^n}{n!}$。極限 $\lim_{z\to-2}(z+2)\Gamma(z)$ と円の積分も同じ値。`core/src/exact/known_poles.rs`）。
+    $\Gamma$・$\zeta$ の極のまわりの展開も厳密（$\operatorname{Res}_{z=-n}\Gamma=\frac{(-1)^n}{n!}$。極限 $\lim_{z\to-2}(z+2)\Gamma(z)$ と円の積分も同じ値。`core/src/exact/known_poles.rs`。番号が文字の $\operatorname{Res}_{z=-n}\Gamma(z)$ は `high_rows/poles.rs`）。行列の指数関数 $e^{\pi A}=-I$ も、数と分数の行列の積なら厳密。
   - グラフに描く積分（端や中身が座標で変わるもの）は、点ごとに同じ式を何万回も計算するので、重み付きの和の式にしてから計算する。
     いちばん外側の積分は、$s = s_0 + (s_1 - s_0)\frac{1 - \cos \pi u}{2}$ と置き換えて端に点を集め、$u$ の 8 区間（曲面は 4 区間。両端に向かって
     幅を半分ずつ）ごとのガウス・クロンロッド 15 点の和 K と、同じ点の 7 点の和 G を作る。$|K - G| > 10^{-5}(1 + |K|)$ の点
@@ -2537,7 +2537,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | `-nvn^{-1}`・`Rv\tilde R`（$R=\cos\frac t2-\sin\frac t2e_1e_2$） | 鏡で写した矢印・$t$ だけ回した矢印。`w=Rv\tilde R` と名前を付ければ、ほかの行でベクトルとして使える。`f(v)=-nvn^{-1}` は行列に直る |
     | `i^2=j^2=k^2=ijk=-1` | 四元数。この行がある一覧では $i$ は虚数単位でない。`i=e_2e_3` のように決めれば、クリフォード代数の中で確かめる |
     | `p=1+2i+3j`・`pq=qp` | $j$・$k$ のある、数と単位の和（係数が数なら単位が 2 つ以上、文字なら 3 つ）で決めた名前は四元数（$p,q\in\mathbb H$ の行はあってもなくてもよい）。数の無い $2i+3j$ はベクトルかもしれないので決めない |
-    | `q=\frac{1+j}{\sqrt2}`・`q=\cos\theta+\mathbf n\sin\theta` | $\mathbb H$ と書いていない四元数の値（`core/src/textbook/quaternion_rows.rs`）。数とベクトルの和か、名前が p・q で $j$ のある式（$k$ だけなら、ほかの行に $q\dots q^{-1}$・$\bar q$・$\lvert q\rvert$ があるとき）。決めた行に、$x\mapsto qxq^{-1}$ の軸と角を書く。決めていない $\mathbf n$ は長さ 1 のどの向きも。$p=2k+1$・$a=1+k$ の $k$ は数の文字のまま |
+    | `q=\frac{1+j}{\sqrt2}`・`q=\cos\theta+\mathbf n\sin\theta` | $\mathbb H$ と書いていない四元数の値（`core/src/textbook/quaternion_rows.rs`）。数とベクトルの和・$e^{\theta\mathbf n}$か、名前が p・q で、単位の無い項と $j$ のある和（$k$ だけなら、ほかの行に $q\dots q^{-1}$・$\bar q$・$\lvert q\rvert$ があるとき）。決めた行に、$x\mapsto qxq^{-1}$ の軸と角を書く。決めていない $\mathbf n$ は長さ 1 のどの向きも。$p=2k+1$・$a=1+k$ の $k$ は数の文字のまま |
     | $\gamma_0=\begin{pmatrix}\cdots\end{pmatrix}$ などを行で決めた一覧の `\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}I` | 決まりではなく、行列の積を番号の組ごとに計算して確かめる |
   - **行列式の定義式**（文書 35 の DT1。`core/src/permutation.rs`・`core/src/textbook/permutations.rs`・`core/src/textbook/entries.rs`・`core/src/views/permutation.rs`）
     - 置換: $\sigma=\begin{pmatrix}1&2&3\\2&1&3\end{pmatrix}$・$\sigma=(1\ 2\ 3)$（番号の間は空白 `\ `。巡回の書き方は $s=(1\ 2)$ のようにどの名前でもよく、名前の無い $(1\ 2)(2\ 3)$ も置換の積）・場合分けの $\sigma(k)=\dots$。

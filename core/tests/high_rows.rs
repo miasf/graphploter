@@ -95,6 +95,7 @@ fn ranges_are_conditions() {
 fn ranges_between_letters() {
     has(&["0<a<b"], "範囲の宣言（0 < a < b）");
     has(&["Im tau >0"], "範囲の宣言（Im τ > 0）");
+    has(&["A≠B"], "誤り");
     for (cond, yes, no) in [("0<a<b", "((1)/(a))>((1)/(b))", "((1)/(a))<((1)/(b))"), ("0<a<b", "a<((a+b)/(2))", "b<((a+b)/(2))"), ("a>b", "a-b>0", "a-b>1"), ("0<p<q", "p^(2)<q^(2)", "p^(2)>q^(2)")] {
         judged(true, &[cond, yes]);
         judged(false, &[cond, no]);

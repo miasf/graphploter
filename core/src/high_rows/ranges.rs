@@ -130,6 +130,10 @@ fn span(text: &str, params: &Params) -> Option<Span> {
     let sides: Vec<Side> = parts.iter().map(|p| side(p, params)).collect::<Option<_>>()?;
     let at = sides.iter().position(|s| !matches!(s, Side::Constant(_)))?;
     let bare: Vec<String> = sides.iter().filter_map(|s| if let Side::Letter(v) = s { Some(v.clone()) } else { None }).collect();
+    // 大文字どうしの A ≠ B は、集合・点・行列のことがあるので、数の範囲と読まない
+    if bare.len() > 1 && bare.iter().any(|v| v.starts_with(|c: char| c.is_ascii_uppercase())) {
+        return None;
+    }
     if bare.len() > 1 && sides.iter().all(|s| matches!(s, Side::Letter(_) | Side::Constant(_))) {
         // 0 < a < b
         let face = |t: &str, s: &Side| if let Side::Letter(v) = s { screen_name(v) } else { shown(t) };
