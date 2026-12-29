@@ -10926,6 +10926,8 @@
     } catch {
       return null
     }
+    // 係数を回す道 c=ke^{iθ} と、その範囲 0≤θ≤2π の θ は、座標でなく道の文字（views/braidRows.ts）
+    if (/theta|phi/.test(text) && tracesRoots(item)) return null
     const own = coordConstantName(text)
     if (item.param && item.param.name !== own) return null
     const defined = new Set<string>(Object.keys(currentParams()))
@@ -10952,7 +10954,10 @@
       else for (const n of odeLine(it.latex)?.unknowns.keys() ?? []) if (COORD_PARAM_NAMES.has(n)) defined.add(n)
       if (own && it.visible && !it.param && !isAux(it)) {
         try {
-          for (const n of nonCoordUses(rowText(it.latex, it.view))) nonCoord.add(n)
+          const row = rowText(it.latex, it.view)
+          for (const n of nonCoordUses(row)) nonCoord.add(n)
+          // 係数を回す道 c=re^{iθ} の r は、道の半径のパラメータ（views/braidRows.ts）
+          if (own === 'r' && /(?:^|[^A-Za-z{])r(?:e\^|[^A-Za-z]|$)/.test(row) && tracesRoots(it)) nonCoord.add('r')
         } catch {
           // 変換できない行は使わない
         }

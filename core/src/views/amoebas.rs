@@ -7,14 +7,14 @@
 //! | $\{(\ln\lvert z\rvert,\ln\lvert w\rvert)\mid(z,w)\in\mathbb C^2,\ f(z,w)=0\}$・組の後ろに等式を書いた行 | 同じ |
 //! | $(\ln\lvert z\rvert,\ln\lvert w\rvert)=(a,b)$ | 像と、その点の上の解の数 |
 //! | `{dominant}(f)`・`{dominant}(max(…))` | 大きさが最大の項ごとの塗り分けと、最大が並ぶ折れ線 |
-//! | `{termpolygon}(f,(z_0,w_0))`・`{termpolygon}(f(z_0,w_0))` | 項の値を頭と尾でつないだ矢印 |
+//! | `{termpolygon}(f,(z_0,w_0))`・`{termpolygon}(f(z_0,w_0))`・1 変数の `{termpolygon}(f,z_0)` | 項の値を頭と尾でつないだ矢印 |
 //!
 //! - 行は、定義の表を作る前に [`open`] が `@amoeba(番号)` に替える。どの行の・どの文字の・どの等式かは [`read`] が決める。
 //!   組の成分は、独立な 1 次式ならよい（$\log_{10}$・順番の入れ替え・$\ln\lvert zw\rvert$）
 //! - 像は格子で塗らず、縦の列ごとの区間の両端を数で出してつなぐ（`fieldnum::amoeba`）。縁の誤差は画素より小さい
 //! - 等式は多項式（分数も可）だけ。ほかの関数は、列の中の解の全体を求められないので、理由を書いて断る
 
-mod read;
+pub(super) mod read;
 
 use super::{Row, Shaped};
 use crate::equation::Space;
@@ -32,6 +32,10 @@ use std::f64::consts::PI;
 const HEAD: &str = "@amoeba(";
 /// 点の設定の鍵（図の横・縦）
 const AT: [&str; 2] = ["ampx", "ampy"];
+/// 1 変数の式の、使わない 2 つ目の文字
+pub(super) const UNUSED: &str = "#w";
+/// 対数の像に、最大の項が 2 つ並ぶ折れ線を重ねるか（式の下のボタン）
+const BONES: &str = "amptrop";
 /// 最大の項の塗り分けで、項ごとに塗るか（切ると、折れ線だけ）
 const FILL: &str = "ampfill";
 
@@ -88,12 +92,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 }
 
 /// 数の文（有効数字 4 桁）
-fn num(v: f64) -> String {
+pub(super) fn num(v: f64) -> String {
     super::table::number_text(if v.abs() < 1e-12 { 0.0 } else { v })
 }
 
 /// 複素数の文 `1.5 − 2i`
-fn complex(c: C) -> String {
+pub(super) fn complex(c: C) -> String {
     let small = 1e-9 * c.norm();
     let (re, im) = (if c.re.abs() <= small { 0.0 } else { c.re }, if c.im.abs() <= small { 0.0 } else { c.im });
     let size = if num(im.abs()) == "1" { String::new() } else { num(im.abs()) };
@@ -166,7 +170,7 @@ struct Equation {
 fn equation(row: &Row, r: &Reading) -> Result<Equation, String> {
     let one = |t: &str| -> Result<Expr, String> {
         match row.exprs(t)?.as_slice() {
-            [e] => Ok(e.clone()),
+            [e] => Ok(read::unrolled(e, row.params)),
             _ => Err("2 つの複素数の式は、数 1 つの値にしてください".into()),
         }
     };
@@ -568,6 +572,17 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
     if !paint.thin.is_empty() {
         out.line(Layer::new(Role::Main, &paint.thin));
     }
+    let bones = log && row.settings.on(BONES, false);
+    if bones && e.top.len() > 1 {
+        paint.edge.clear();
+        let forms: Vec<Affine> = e.top.iter().map(|((m, n), c)| [c.norm().ln(), *m as f64, *n as f64]).collect();
+        for (p, q, ..) in regions(&forms, [shown[0][0], shown[0][1], shown[1][0], shown[1][1]]).creases {
+            paint.line(p, q, 0.0, false);
+        }
+        if !paint.edge.is_empty() {
+            out.line(Layer::new(Role::Result, &paint.edge).named("最大の項が 2 つ並ぶ線"));
+        }
+    }
     // つかめる点と、その上の解
     let own = paint.axes.back(at);
     let inside = paint.keep.iter().all(|h| h[0] + h[1] * own[0] + h[2] * own[1] >= -1e-9);
@@ -580,6 +595,12 @@ fn image(row: &Row, r: &Reading) -> Result<Scene, String> {
     out.note(e.at_zero());
     if log {
         out.note(holes_text(&c, row));
+        if bones {
+            out.note(match e.top.len() {
+                0 | 1 => "項が 1 つなので、最大の項が 2 つ並ぶ線はありません".to_string(),
+                k => format!("重ねた折れ線は、絶対値が最大の項が 2 つ並ぶ所で、像を近似する折れ線です（解の像そのものではありません）。像の点では、絶対値が最大の項が 2 番目の {} 倍以下なので、像は線の近くだけにあり、目盛りを log_t に替えて t を大きくすると線へ縮みます", k - 1),
+            });
+        }
         out.note(format!("縁は、縦の列ごとに解いた数値の近似です（表示範囲の中{}）", if c.terms.len() < 2 { "。解が無いので空" } else if empty { "には像がありません" } else { "" }));
     } else {
         out.note(format!("左右の端どうし・上下の端どうしは同じ偏角で、つながっています（トーラス）。{}", if empty { "解が無いので、像は空です" } else { "縁の線は、大きさが 0 か ∞ に近づく極限のことがあり、像に入るとは限りません" }));
@@ -702,6 +723,9 @@ fn largest(e: &Expr, out: &mut Vec<Expr>) -> bool {
 type Form = (Affine, String);
 
 fn dominant(row: &Row, r: &Reading) -> Result<Scene, String> {
+    if r.letters[1] == UNUSED {
+        return single_dominant(row, r);
+    }
     let names = [0, 1].map(|k| crate::expand::screen_name(&r.letters[k]));
     let mut parts = Vec::new();
     let direct = r.right.is_none() && matches!(row.exprs(&r.left)?.as_slice(), [e] if largest(e, &mut parts));
@@ -832,7 +856,6 @@ fn summands(text: &str) -> Vec<(String, f64)> {
 
 fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
     let number = |e: &Expr, what: &str| read::constant(e, row.params).ok_or_else(|| format!("{what}が、有限の数に決まりません。使っている文字をスライダーか定義の行で決めてください"));
-    let mut told = String::new();
     let steps: Vec<(C, String)> = match &r.at {
         Some(at) => {
             let e = equation(row, r)?;
@@ -844,18 +867,26 @@ fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
                 let v = row.exprs(&at[k])?;
                 p[k] = number(v.first().ok_or("点の座標がありません")?, "点の座標")?;
             }
-            told = format!("{} の {} = {}, {} = {} での", sum_text(&e.top, &e.names), e.names[0], complex(p[0]), e.names[1], complex(p[1]));
-            ordered(&e.top)
-                .into_iter()
-                .map(|((m, n), c)| {
-                    let v = c * p[0].powi(m) * p[1].powi(n);
-                    if v.re.is_finite() && v.im.is_finite() { Ok((v, term_text(c, (m, n), &e.names))) } else { Err("この点では、項の値が決まりません（0 の負の累乗）".to_string()) }
-                })
-                .collect::<Result<_, String>>()?
+            let single = r.letters[1] == UNUSED;
+            let mut out = chain(row, &e.top, &e.names, p, single)?;
+            out.handles.extend(if single { held(row, &at[0], p[0]) } else { None });
+            return Ok(out);
         }
         None => {
             // 書いた順の足し算
             let parts = summands(&r.left);
+            // Σ で書いた足し算は、1 項ずつ
+            if let ([(one, sign)], Some((terms, true))) = (parts.as_slice(), read::parsed(&r.left).and_then(|e| read::listed(&e, row.params))) {
+                debug_assert!(!one.is_empty() && *sign == 1.0);
+                let each = |e: &Expr| -> Result<(C, String), String> {
+                    let v = row.expanded(e)?;
+                    let [v] = v.as_slice() else { return Err("項は、複素数 1 つの値にしてください".into()) };
+                    let c = number(v, "項の値")?;
+                    Ok((c, complex(c)))
+                };
+                let steps = terms.iter().map(each).collect::<Result<Vec<_>, _>>()?;
+                return Ok(arrows(row, String::new(), &steps));
+            }
             if parts.len() < 2 {
                 return Err("足し算の項が 1 つしかありません。式 f(z, w) と点 (z₀, w₀) を渡すか、項の足し算を書いてください".into());
             }
@@ -869,6 +900,101 @@ fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
             all
         }
     };
+    Ok(arrows(row, String::new(), &steps))
+}
+
+/// 点 `z` を決める式が、スライダー 2 つの $s+iq$ なら、つかめる点に（書き込む先は、値がちょうど実部・虚部のスライダー）
+fn held(row: &Row, text: &str, z: C) -> Option<InputPoint> {
+    let e = row.exprs(text).ok()?.first()?.clone();
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    let mut write = [Write::None, Write::None, Write::None];
+    for n in used {
+        let v = row.params.get(&n).filter(|v| v.im == 0.0)?;
+        let mut moved = row.params.clone();
+        moved.insert(n.clone(), v + 1.0);
+        let step = read::constant(&e, &moved)? - z;
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + b.abs());
+        let k = if near(step.re, 1.0) && near(step.im, 0.0) && near(z.re, v.re) { 0 } else if near(step.re, 0.0) && near(step.im, 1.0) && near(z.im, v.re) { 1 } else { return None };
+        write[k] = Write::Param(n);
+    }
+    write.iter().any(|w| *w != Write::None).then(|| InputPoint { at: row.place(&[z.re, z.im, 0.0]), write, within: None })
+}
+
+/// 多項式の項を、次数の低い順に点 `p` の値の矢印にしてつなぐ。`single`: 1 変数か（2 つ目の文字は使わない）
+pub(super) fn chain(row: &Row, t: &Terms, names: &[String; 2], p: [C; 2], single: bool) -> Result<Scene, String> {
+    let all = ordered(t);
+    if all.is_empty() {
+        return Err("項がありません（式がいつも 0 です）".into());
+    }
+    let steps: Vec<(C, String)> = all
+        .iter()
+        .map(|((m, n), c)| {
+            let v = c * p[0].powi(*m) * p[1].powi(*n);
+            if v.re.is_finite() && v.im.is_finite() { Ok((v, term_text(*c, (*m, *n), names))) } else { Err("この点では、項の値が決まりません（0 の負の累乗）".to_string()) }
+        })
+        .collect::<Result<_, String>>()?;
+    let at = if single { format!("{} = {}", names[0], complex(p[0])) } else { format!("{} = {}, {} = {}", names[0], complex(p[0]), names[1], complex(p[1])) };
+    let mut out = arrows(row, format!("{} の {at} での", sum_text(t, names)), &steps);
+    if single {
+        let z = row.place(&[p[0].re, p[0].im, 0.0]);
+        out.point(Layer::new(Role::Main, &[z]));
+        out.labels.push(Label { at: z, text: names[0].clone(), role: Role::Main });
+    }
+    out.note(sizes_text(&steps));
+    out.note(closing_text(&all, &steps, names, p, single));
+    Ok(out)
+}
+
+/// 矢印ごとの大きさと偏角の文（いつも 1 行）
+fn sizes_text(steps: &[(C, String)]) -> String {
+    let one = |(v, tag): &(C, String)| if v.norm() == 0.0 { format!("{tag}: 大きさ 0") } else { format!("{tag}: 大きさ {}, 偏角 {}°", num(v.norm()), num(if v.im == 0.0 { if v.re < 0.0 { 180.0 } else { 0.0 } } else { v.arg().to_degrees() })) };
+    format!("矢印ごとに、{}", steps.iter().map(one).collect::<Vec<_>>().join(" ／ "))
+}
+
+/// 大きさだけから、偏角を動かして閉じられるかの文（いつも 1 行）
+fn closing_text(all: &[((i32, i32), C)], steps: &[(C, String)], names: &[String; 2], p: [C; 2], single: bool) -> String {
+    let sizes: Vec<f64> = steps.iter().map(|s| s.0.norm()).collect();
+    let top = (0..sizes.len()).max_by(|a, b| sizes[*a].total_cmp(&sizes[*b])).unwrap_or(0);
+    let rest: f64 = sizes.iter().enumerate().filter(|(k, _)| *k != top).map(|x| x.1).sum();
+    let (most, tag) = (sizes[top], &steps[top].1);
+    // 丸めの範囲で等しいか
+    let even = (most - rest).abs() <= 1e-12 * (most + rest);
+    let where_ = if single { format!("|{}| = {}", names[0], num(p[0].norm())) } else { format!("(|{}|, |{}|) = ({}, {})", names[0], names[1], num(p[0].norm()), num(p[1].norm())) };
+    if most == 0.0 {
+        return "どの項も 0 です".into();
+    }
+    if most > rest && !even {
+        let head = format!("絶対値が最大の項 {tag} の大きさ {} が、残りの合計 {} より大きいので、{where_} のままでは、偏角をどう動かしても閉じません", num(most), num(rest));
+        if !single {
+            return format!("{head}（この大きさの解は無い）");
+        }
+        // ルーシェの定理: 円の中の零点の数は、絶対値が最大の項と同じ
+        let low = all.iter().map(|t| t.0 .0).min().unwrap_or(0).min(0);
+        return format!("{head}。円の上に根は無く、円の中の根は {} 個（重複こみ。ルーシェの定理）", all[top].0 .0 - low);
+    }
+    // 項が 2 つなら、偏角を 1 つ回すだけで向かい合わせにできる
+    if let ([_, _], true) = (all, even) {
+        return format!("2 本の長さが同じ {} なので、偏角を選べば向かい合って閉じます: {where_} になる解があります", num(most));
+    }
+    // 項が 3 つで、指数が 1 直線に並ばなければ、2 つの偏角で 3 本の向きを自由に選べる
+    if let ([a, b, c], false) = (all, single) {
+        let turn = |x: &((i32, i32), C)| (i64::from(x.0 .0 - a.0 .0), i64::from(x.0 .1 - a.0 .1));
+        let (u, v) = (turn(b), turn(c));
+        if u.0 * v.1 != u.1 * v.0 {
+            let list = sizes.iter().map(|s| num(*s)).collect::<Vec<_>>().join(", ");
+            return if even {
+                format!("3 本の長さ {list} は、退化した三角形になります（いちばん長い辺が残りの 2 つの和）。{where_} は、解の大きさの範囲の縁の上です")
+            } else {
+                format!("3 本の長さ {list} は三角形の 3 辺になるので（どの辺も残りの 2 つの和より短い）、偏角を選べば閉じます: {where_} になる解があります")
+            };
+        }
+    }
+    format!("絶対値が最大の項 {tag} の大きさ {} は、残りの合計 {} 以下なので、大きさだけからは、{where_} になる解があるかは決まりません", num(most), num(rest))
+}
+
+/// 値を頭と尾でつないだ矢印の絵
+fn arrows(row: &Row, told: String, steps: &[(C, String)]) -> Scene {
     let total: C = steps.iter().map(|s| s.0).sum();
     let size: f64 = steps.iter().map(|s| s.0.norm()).sum();
     let closed = total.norm() <= 1e-12 * size;
@@ -886,5 +1012,34 @@ fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
     out.point(Layer::new(Role::Aux, &[place(C::new(0.0, 0.0))]));
     out.point(Layer::new(Role::Result, &[place(total)]));
     out.note(if closed { "多角形が閉じました: 項の和は、丸めの範囲で 0 です".to_string() } else { format!("閉じない隙間（始点 0 から終点まで）が、項の和 {} そのものです。大きさ {}", complex(total), num(total.norm())) });
+    out
+}
+
+/// 1 変数の多項式の、最大の項: $\ln\lvert z\rvert$ の軸を、絶対値が最大の項で縦の帯に分ける。つり合う大きさは、根の大きさのおおよそ
+fn single_dominant(row: &Row, r: &Reading) -> Result<Scene, String> {
+    let e = equation(row, r)?;
+    if e.under.len() > 1 {
+        return Err("分数の式の項は、大きさの対数が 1 次式になりません。分母を払った多項式を渡してください".into());
+    }
+    if e.top.is_empty() {
+        return Err("項がありません（式がいつも 0 です）".into());
+    }
+    let z = &e.names[0];
+    let all = ordered(&e.top);
+    let mut out = Scene::new(format!("大きさが最大の項ごとの塗り分け: {} の {} 項。横 ln|{z}|（縦には変わりません）", sum_text(&e.top, &e.names), all.len()));
+    if !row.draw {
+        return Ok(out);
+    }
+    let forms: Vec<Form> = all.iter().map(|((m, _), c)| ([c.norm().ln(), *m as f64, 0.0], format!("|{}|", term_text(*c, (*m, 0), &e.names).trim_start_matches('−')))).collect();
+    lay_forms(row, &forms, row.settings.on(FILL, true), &mut out);
+    // 左から順に、次に大きくなる項（傾きの大きい項のうち、いちばん早く追いつくもの）
+    let mut now = 0;
+    let mut found = Vec::new();
+    while let Some((next, x)) = (now + 1..all.len()).map(|k| (k, (forms[now].0[0] - forms[k].0[0]) / (forms[k].0[1] - forms[now].0[1]))).min_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0))) {
+        found.push(format!("|{z}| ≈ {} に {} 個", num(x.exp()), all[next].0 .0 - all[now].0 .0));
+        now = next;
+    }
+    out.note(if found.is_empty() { "項が 1 つなので、つり合う所はありません".to_string() } else { format!("となりの項とつり合う大きさ（0 でない根の大きさのおおよその見積もり。近似）: {}", found.join("、")) });
+    out.note("つり合う線は近似で、根の大きさそのものではありません。線どうしが近いほど、ずれが大きくなります".to_string());
     Ok(out)
 }

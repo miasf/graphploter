@@ -5,11 +5,13 @@
 //! - 係数を別の行（同じ行の後ろでも）で決める: $c=3e^{it}$・$c(t)=3e^{it}$。2 つの道 $\gamma_1(t)=\dots$・$\gamma_2(t)=\dots$ を順に回るのは
 //!   $c=\gamma_1*\gamma_2$（左を先に。$\gamma_1\gamma_2$・$\gamma_1^{-1}$・$(\gamma_1\gamma_2)^2$ も）
 //! - 図: 横 2 つが $z$ の平面、縦が $t$。根 1 本ずつ別の色。2D では $z$ の平面の上の軌跡。▶ で根が動く
+//! - 係数が別の行の文字 $c$ なら、$c$ の道が、重根をもつ値・根が無限遠へ行く値のまわりを何周したか（[`enclosed`]）。$c$ の行の図には、その値の点
 //! - 文: 一周の置換・何周で元に戻るか・いちばん近づいた 2 本の距離・続けた値の式。根が重なる $t$・根が無限遠へ行く $t$ があれば、置換は言わずにその $t$ を言う
 //!
 //! 根の番号は [`track`] が、刻みごとに確かめて続ける。行は、宣言の書き直し（`declare.rs`）より先に [`find`] が見つけ、`@braids(0)` に替える
 //! （[`crate::generic::install`]）。描くのは [`row`]。画面は、使う行（係数・道・範囲の行）を一緒に渡す（web/src/lib/views/braidRows.ts）
 
+mod enclosed;
 mod track;
 
 use std::cell::RefCell;
@@ -22,6 +24,7 @@ use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
 use crate::scene::{Act, Action, Frames, Label, Layer, Part as Of, Role, Scene, Target, Track, BREAK};
 use crate::timing::{self, Resumed};
+use enclosed::Around;
 use num_complex::Complex64 as C;
 use track::{closest, same_roots, Kind, Part, Walk};
 
@@ -50,6 +53,8 @@ struct Reading {
     order: Vec<(usize, bool)>,
     /// $c=\gamma_1*\gamma_2$ と書いた道の並びか
     word: bool,
+    /// 係数の文字のままの方程式と、その文字の道
+    around: Option<Around>,
     notes: Vec<String>,
     /// 使った名前・行（変わったら計算し直す）
     names: Vec<String>,
@@ -160,7 +165,7 @@ fn simple(e: &Expr) -> bool {
 }
 
 /// 複素数・実数と宣言した文字
-fn declared(lines: &[&str]) -> (Vec<String>, Vec<String>) {
+pub(super) fn declared(lines: &[&str]) -> (Vec<String>, Vec<String>) {
     let (mut complex, mut real) = (Vec::new(), Vec::new());
     for line in lines.iter().filter(|l| l.contains('∈') && !l.contains(['=', '<', '>', '∣', '⦃'])) {
         let line = line.trim_start();
@@ -399,7 +404,7 @@ impl World<'_> {
             };
             pick(&moving).or_else(|| pick(&usual)).or_else(|| pick(&|v| !complex.contains(v)))
         };
-        let (unknown, name, loops, order);
+        let (unknown, name, loops, order, around);
         match words.as_slice() {
             [] => {
                 let e = self.fill(&whole, &extra, "", &mut Vec::new(), &mut filled)?;
@@ -413,6 +418,7 @@ impl World<'_> {
                 }
                 filled.lines.extend(span.iter().filter_map(|s| s.2.clone()));
                 let part = self.part(&e, &z, &t, span.map(|s| (s.0, s.1)), &mut notes)?;
+                around = raw.iter().filter(|n| !self.params.contains_key(*n) && self.given(n, &extra).is_some()).find_map(|c| self.around(&whole, &extra, c, &z, &[(Expr::Var(c.clone()), &t, &part)]));
                 (unknown, name) = (z, t);
                 loops = vec![Loop { label: String::new(), forward: part }];
                 order = vec![(0, false)];
@@ -422,6 +428,7 @@ impl World<'_> {
                 filled.names.push(c.clone());
                 let mut found: Vec<(String, String, Loop)> = Vec::new();
                 let mut letter = None;
+                let mut bodies: Vec<Expr> = Vec::new();
                 for (n, _) in steps {
                     if found.iter().any(|f| f.0 == *n) {
                         continue;
@@ -451,8 +458,11 @@ impl World<'_> {
                     filled.names.push(n.clone());
                     let part = self.part(&e, &z, &t, span.map(|s| (s.0, s.1)), &mut notes)?;
                     found.push((n.clone(), t, Loop { label: shown(n), forward: part }));
+                    bodies.push(body);
                 }
                 unknown = letter?;
+                let paths: Vec<_> = bodies.into_iter().zip(&found).map(|(b, (_, t, l))| (b, t.as_str(), &l.forward)).collect();
+                around = self.around(&whole, &extra, c, &unknown, &paths);
                 name = found.first()?.1.clone();
                 order = steps.iter().map(|(n, back)| (found.iter().position(|f| f.0 == *n).unwrap_or(0), *back)).collect();
                 loops = found.into_iter().map(|f| f.2).collect();
@@ -476,7 +486,24 @@ impl World<'_> {
         if d < form {
             notes.push(format!("{form} 次の係数はいつも 0 なので、{d} 次方程式です"));
         }
-        Some(Reading { unknown: shown(&unknown), name: shown(&name), loops, order, word: !words.is_empty(), notes, names: filled.names, lines: filled.lines })
+        Some(Reading { unknown: shown(&unknown), name: shown(&name), loops, order, word: !words.is_empty(), around, notes, names: filled.names, lines: filled.lines })
+    }
+
+    /// 係数の文字 `c` のままの方程式と、道ごとの `c` の値（式・動く文字・範囲の元の道）
+    fn around(&self, whole: &Expr, extra: &[String], c: &str, z: &str, paths: &[(Expr, &str, &Part)]) -> Option<Around> {
+        // c を決める行があるので、展開で開かれない名前に替えておく
+        let held = "#c";
+        let e = self.fill(whole, extra, c, &mut Vec::new(), &mut Filled::default())?;
+        let (equation, free) = self.open(&e.substitute(&|v| (v == c).then(|| Expr::Var(held.into()))))?;
+        if free.len() != 2 || !free.iter().any(|v| v == held) || !free.iter().any(|v| v == z) {
+            return None;
+        }
+        let one = |(body, t, part): &(Expr, &str, &Part)| -> Option<Part> {
+            let e = Expr::Bin(BinOp::Sub, Box::new(Expr::Var("#p".into())), Box::new(body.clone()));
+            let (e, _) = self.open(&self.fill(&e, extra, "", &mut Vec::new(), &mut Filled::default())?)?;
+            Part::new(&e, "#p", t, self.params, part.from, part.to)
+        };
+        Some(Around { name: shown(c), equation, unknown: z.into(), letter: held.into(), paths: paths.iter().map(one).collect::<Option<_>>()? })
     }
 
     /// 関数の定義 `P(z,t)=…` か（右辺が引数の文字を使う）
@@ -803,6 +830,15 @@ fn path(row: &Row, name: &str, parts: &[Part], used: &Reading) -> Scene {
     let mut s = Scene::new(format!("係数 {name} の動く道（{name} の平面{order}。{}。{} の方程式の根を追う行で使います）", if closed { "閉じた道" } else { "閉じていない道" }, used.unknown));
     s.line(Layer::new(Role::Main, &points));
     s.point(Layer::new(Role::Result, &[row.place(&[start.re, start.im, 0.0])]));
+    // 重根をもつ値・根が無限遠へ行く値（この文字の方程式のときだけ）
+    if let Some(list) = used.around.as_ref().filter(|a| a.name == name).and_then(|a| enclosed::specials(a, row.params)) {
+        for far in [false, true] {
+            let own: Vec<_> = list.iter().filter(|x| x.far == far).map(|x| row.place(&[x.at.re, x.at.im, 0.0])).collect();
+            if !own.is_empty() {
+                s.point(Layer::new(if far { Role::Aux } else { Role::Warn }, &own).named(if far { "根が無限遠へ行く値" } else { "重根をもつ値" }));
+            }
+        }
+    }
     s
 }
 
@@ -967,12 +1003,57 @@ fn braid(row: &Row, r: &Reading) -> Result<Scene, String> {
             });
         }
     }
+    if let Some(a) = r.around.as_ref().filter(|_| w.done) {
+        s.note(if clean && closed { circled(row, r, a, &w) } else { format!("{} の道が閉じていないか、途中で根を見分けられないので、何のまわりを何周したかは決まりません", a.name) });
+    }
     r.notes.iter().for_each(|n| s.note(n));
     if w.sampled {
         s.note("係数の動く幅を式から押さえられない関数があるので、番号は細かい刻みの標本で確かめた（近似）");
     }
     draw(row, r, &parts, &w, &mut s);
     Ok(s)
+}
+
+/// 係数の文字 c が、何のまわりを何周したかの文（いつも 1 行）。特別な値を求められなければ、根の差の積の 0 のまわりを数える
+fn circled(row: &Row, r: &Reading, a: &Around, w: &Walk) -> String {
+    // 判別式 a^{2n−2}Π(z_i−z_j)² のうち、根の差の積が 0 のまわりを回る数。どの刻みでも、差の向きは 1/4 周より小さく動く
+    let d = w.samples[0].z.len();
+    let mut angle = 0.0;
+    for s in w.samples.windows(2).filter(|s| s[1].joined) {
+        for i in 0..d {
+            (0..i).for_each(|j| angle += 2.0 * ((s[1].z[i] - s[1].z[j]) / (s[0].z[i] - s[0].z[j])).arg());
+        }
+    }
+    let total = (angle / TAU).round() as i64;
+    let parity = if total % 2 == 0 { "偶数なので、置換は 2 つの入れ替えの偶数個の積" } else { "奇数なので、置換は 2 つの入れ替えの奇数個の積" };
+    let plain = format!("根の差の 2 乗の積 Π({0}ᵢ − {0}ⱼ)² は、0 のまわりを {total} 周（{parity}）", r.unknown).replace('-', "−");
+    let Some(list) = enclosed::specials(a, row.params) else { return plain };
+    let all: Option<Vec<(i64, &enclosed::Special)>> = list.iter().map(|s| enclosed::turns(&a.paths, &r.order, s.at).map(|n| (n, s))).collect();
+    let Some(all) = all else { return plain };
+    let one = |s: &enclosed::Special| {
+        let t = complex(s.at, s.at.norm().max(1.0));
+        format!("{}{}", if t.contains('.') { "≈" } else { "" }, t)
+    };
+    let kind = |far: bool| if far { "根が無限遠へ行く値" } else { "重根をもつ値" };
+    let part = |far: bool, inside: bool| -> Option<String> {
+        let v: Vec<&(i64, &enclosed::Special)> = all.iter().filter(|x| x.1.far == far && (x.0 != 0) == inside).collect();
+        if v.is_empty() {
+            return None;
+        }
+        let list: Vec<String> = v.iter().map(|(n, s)| if inside { format!("{}（{n} 周）", one(s)).replace('-', "−") } else { one(s) }).collect();
+        Some(format!("{} {}", kind(far), list.join("、")))
+    };
+    let join = |inside: bool| [part(false, inside), part(true, inside)].into_iter().flatten().collect::<Vec<_>>().join("、");
+    let (inner, outer) = (join(true), join(false));
+    let count = all.iter().filter(|x| x.0 != 0).count();
+    let name = &a.name;
+    match (list.is_empty(), inner.is_empty(), outer.is_empty()) {
+        (true, ..) => format!("重根をもつ {name}・根が無限遠へ行く {name} は無いので、どう回っても入れ替わりません"),
+        // 回った数が 0 でも、行って戻る順によっては入れ替わる（2 つの道の交換子）ので、置換のことは言わない
+        (_, true, _) => format!("{name} が回った数は、{outer} のどのまわりも、合わせて 0 周"),
+        (_, _, true) => format!("{name} がまとめて回ったのは {count} つ: {inner}。ほかに特別な {name} はありません"),
+        _ => format!("{name} がまとめて回ったのは {count} つ: {inner}。回っていないのは、{outer}"),
+    }
 }
 
 /// 番号の付け方の文
@@ -1123,6 +1204,11 @@ fn draw(row: &Row, r: &Reading, parts: &[Part], w: &Walk, s: &mut Scene) {
     let at = row.place(&[middle.re, middle.im, first.0 + tall]);
     let half = 1.25 * if row.flat { size } else { size.max(tall) };
     s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([at[0], at[1], at[2], half]) });
+}
+
+/// 多項式（係数は低い次数から）の根の全部。重なった根は √ε ほど離れて求まる
+pub(super) fn roots_of(a: &[C]) -> Option<Vec<C>> {
+    track::roots(a, None)
 }
 
 #[cfg(test)]

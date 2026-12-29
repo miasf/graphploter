@@ -209,8 +209,10 @@ impl<'a> Book<'a> {
     /// 式の文の、まだ決まっていない文字（定義した名前は、その中身の文字）
     fn free(&self, text: &str, depth: usize) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
+        // Σ・Π の番号は、その中だけの文字
+        let bound: Vec<&str> = ["@sum(", "@prod("].iter().flat_map(|h| text.match_indices(h).filter_map(move |(k, _)| text[k + h.len()..].split(',').next())).collect();
         for n in Scan::new(text).map(|s| s.names()).unwrap_or_default() {
-            if self.params.contains_key(&n) {
+            if self.params.contains_key(&n) || bound.contains(&n.as_str()) {
                 continue;
             }
             // 宣言した文字の行 w=z²+1 は、w の定義でなく等式
@@ -367,6 +369,12 @@ impl<'a> Book<'a> {
                 if args.len() == 2 {
                     r.letters = [args[0].clone(), args[1].clone()];
                     r.left = format!("{text}({},{})", crate::generic::body::written(&args[0]), crate::generic::body::written(&args[1]));
+                    return;
+                }
+                // 1 変数の関数は、項の矢印と最大の項だけ
+                if args.len() == 1 && matches!(r.kind, Kind::Terms | Kind::Dominant) {
+                    r.letters = [args[0].clone(), super::UNUSED.into()];
+                    r.left = format!("{text}({})", crate::generic::body::written(&args[0]));
                     return;
                 }
                 if !args.is_empty() {
@@ -536,6 +544,14 @@ impl<'a> Book<'a> {
         Some(Reading { at: Some(at), member: Some(line.contains('∈')), name: None, ..r })
     }
 
+    /// 複素数 1 つの式か: 引数 1 つの関数の名前か、決まっていない文字が 1 つの式
+    fn single(&self, f: &str) -> bool {
+        match name_of(f).and_then(|n| self.define(&n)) {
+            Some((args, _)) if !args.is_empty() => args.len() == 1,
+            _ => !f.contains('=') && self.free(f, 0).len() == 1,
+        }
+    }
+
     /// 項の多角形の引数: `f,(a,b)`・`f,a,b`・`f(a,b)`・足し算の式
     fn polygon(&self, args: &[String], r: &mut Reading) {
         let (f, at) = match args {
@@ -543,6 +559,12 @@ impl<'a> Book<'a> {
                 let call = one.strip_suffix(')').and_then(|t| t.split_once('(')).and_then(|(n, inner)| {
                     let v = <[String; 2]>::try_from(split_at(inner, &[','])).ok()?;
                     (self.define(&name_of(n)?)?.0.len() == 2).then(|| (n.to_string(), v))
+                });
+                // 1 変数の f(z₀)
+                let call = call.or_else(|| {
+                    let n = &one[..one.find('(')?];
+                    let inner = inside(&one[n.len()..], '(', ')')?;
+                    (split_at(inner, &[',']).len() == 1 && self.define(&name_of(n)?)?.0.len() == 1).then(|| (n.to_string(), [inner.to_string(), "0".into()]))
                 });
                 match call {
                     Some(c) => c,
@@ -559,6 +581,11 @@ impl<'a> Book<'a> {
                     // 点の名前 p=(a,b)
                     match name_of(p).and_then(|n| self.define(&n)).and_then(|d| pair(&d.1)) {
                         Some(v) => (f.clone(), v),
+                        // 1 変数の式と、複素数 1 つの点（点の名前 p = 1 + i は、その中身）
+                        None if self.single(f) => {
+                            let named = name_of(p).filter(|n| !self.params.contains_key(n)).and_then(|n| self.define(&n)).filter(|d| d.0.is_empty());
+                            (f.clone(), [named.map_or_else(|| p.clone(), |d| format!("({})", d.1)), "0".into()])
+                        }
                         None => return r.fail(format!("点 {p} を (z₀, w₀) の形で書いてください")),
                     }
                 }
@@ -567,6 +594,12 @@ impl<'a> Book<'a> {
             _ => return r.fail("項の多角形は、式と点 (z₀, w₀) で書いてください".into()),
         };
         self.relation(&f, r);
+        // f = z³ − 2z + 2 と点 1 つ: 文字は 1 つ
+        if at[1] == "0" && r.letters[1] != super::UNUSED && self.single(&f) {
+            if let [z] = self.free(&f, 0).as_slice() {
+                r.letters = [z.clone(), super::UNUSED.into()];
+            }
+        }
         r.at = Some(at);
     }
 }
@@ -603,12 +636,36 @@ fn magnitude(text: &str) -> bool {
 }
 
 /// 文を式に（`Arg` は主値の偏角 `arg` と、`Log` は自然対数と同じ）
-fn parsed(text: &str) -> Option<Expr> {
+pub(super) fn parsed(text: &str) -> Option<Expr> {
     crate::parser::parse_with(&text.replace("{Arg}", " arg ").replace("{Log}", " ln "), &crate::expand::names()).ok()
 }
 
+/// 上下の端が数の Σ・Π の、項の並び（番号に数を入れた式）と、足し算か
+pub(in crate::views) fn listed(e: &Expr, params: &Params) -> Option<(Vec<Expr>, bool)> {
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    let ([lo, hi], true) = (args.as_slice(), matches!(op.as_str(), "sum" | "prod")) else { return None };
+    let end = |e: &Expr| constant(e, params).filter(|v| v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() <= 1e4).map(|v| v.re as i64);
+    let (lo, hi) = (end(lo)?, end(hi)?);
+    let at = |k: i64| {
+        let k = Expr::Num(k as f64);
+        let put = body.substitute(&|v| (v == var).then(|| k.clone()));
+        // 番号 i は、虚数単位として読まれている
+        if var == "i" { put.rewrite(&|e| matches!(e, Expr::Const(crate::parser::Constant::I)).then(|| k.clone())) } else { put }
+    };
+    Some(((lo..=hi).map(at).collect(), op == "sum"))
+}
+
+/// 端が数の Σ・Π を、1 項ずつの足し算・掛け算に書き直した式（$\sum_{k=0}^4z^k$ を多項式として読むため）
+pub(in crate::views) fn unrolled(e: &Expr, params: &Params) -> Expr {
+    e.rewrite(&|e| {
+        let (terms, sum) = listed(e, params)?;
+        let op = if sum { BinOp::Add } else { BinOp::Mul };
+        terms.into_iter().map(|t| unrolled(&t, params)).reduce(|a, b| Expr::Bin(op, Box::new(a), Box::new(b))).or(Some(Expr::Num(if sum { 0.0 } else { 1.0 })))
+    })
+}
+
 /// 数だけの式の値
-pub(super) fn constant(e: &Expr, params: &Params) -> Option<C> {
+pub(in crate::views) fn constant(e: &Expr, params: &Params) -> Option<C> {
     let p = Program::compile_with(e, &[], params).ok()?;
     crate::expand::note_params(p.used_params());
     let mut out = [C::new(0.0, 0.0)];
@@ -749,11 +806,11 @@ pub(super) fn half_planes(text: &str, letters: &[String; 2], params: &Params) ->
 }
 
 /// 項の並び: 指数の組 → 係数。負の指数もよい
-pub(super) type Terms = BTreeMap<(i32, i32), C>;
+pub(in crate::views) type Terms = BTreeMap<(i32, i32), C>;
 
 /// 多項式の分数
 #[derive(Debug, Clone)]
-pub(super) struct Fraction {
+pub(in crate::views) struct Fraction {
     pub top: Terms,
     pub under: Terms,
 }
@@ -822,7 +879,7 @@ pub(super) fn divided(top: &Terms, under: &Terms) -> Option<Terms> {
 }
 
 /// 展開した式を、文字 2 つの多項式の分数に
-pub(super) fn fraction(e: &Expr, letters: &[String; 2], params: &Params) -> Result<Fraction, String> {
+pub(in crate::views) fn fraction(e: &Expr, letters: &[String; 2], params: &Params) -> Result<Fraction, String> {
     let bad = || {
         let [a, b] = [crate::expand::screen_name(&letters[0]), crate::expand::screen_name(&letters[1])];
         format!("{a} と {b} の多項式（分数も可）の等式だけを描けます。共役・絶対値や e^{a}・√{a} のような関数のある式では、列ごとに解の全体を求められません")

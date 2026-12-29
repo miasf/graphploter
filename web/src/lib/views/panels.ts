@@ -24,6 +24,7 @@ import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import DiscSettings from './DiscSettings.svelte'
 import LessonSettings from './LessonSettings.svelte'
+import PolynomialSettings from './PolynomialSettings.svelte'
 import EliminationPanel from './EliminationPanel.svelte'
 import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
@@ -129,6 +130,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'tensor_picture', settings: TensorPictureSettings, top: true },
   { feature: 'upper_end', settings: LessonSettings, top: true },
   { feature: 'both_sides', settings: LessonSettings, top: true },
+  { feature: 'term_arrows', settings: PolynomialSettings, top: true },
+  { feature: 'root_shadow', settings: PolynomialSettings, top: true },
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },

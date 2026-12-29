@@ -127,6 +127,11 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
     Some(crate::equation::Plot::Scene(Box::new(Scene { feature: "singular", ..s })))
 }
 
+/// 書き直しの済んだ行 `source` の、画面から届いた元の文
+pub(super) fn given(source: &str) -> Option<String> {
+    MEMORY.with(|m| m.borrow().rows.iter().find(|(r, _)| r == source.trim()).map(|r| r.1.clone()))
+}
+
 /// 行の図に、特異点の文と点を重ねる
 pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'static str, Shaped) {
     // 積分定数を決める条件を並べた行 F(0)=1, F(2)=3 は、図形の連立ではない

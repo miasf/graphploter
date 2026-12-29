@@ -132,6 +132,8 @@ pub(crate) mod kernel;
 // 教材の図（上端を動かす積分・両辺を並べる積分定理）
 mod both_sides;
 mod upper_end;
+mod term_arrows;
+pub(crate) mod root_shadow;
 pub(crate) mod landau;
 pub(crate) mod approach;
 pub(crate) mod neighborhood;
@@ -356,6 +358,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("expansion", expansion::row),
     // 係数を道に沿って動かした方程式の根（`generic::install` が印に替える。無ければすぐ帰る）
     ("braids", braids::row),
+    // 宣言 z ∈ ℂ の下の xz²+yz+1=0 の、重根をもつ所（`root_shadow::declared` が印に替える。無ければすぐ帰る）
+    ("root_shadow", root_shadow::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
     // 大きさが文字の行列の行 `@family(番号)`（文書 37 の LN2。`family::open` が作る。無ければすぐ帰る）
@@ -1574,6 +1578,15 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     for (name, on, draw) in [("upper_end", upper_end::wanted(&row), upper_end::attach as fn(&Row, Shaped) -> Shaped), ("both_sides", both_sides::wanted(&row), both_sides::attach)] {
         if on {
             if !matches!(shaped, Shaped::Scene(_) | Shaped::Over(_)) || name == "both_sides" {
+                feature = name;
+            }
+            shaped = draw(&row, shaped);
+        }
+    }
+    // 多項式の項の矢印・重根をもつ所（⚙ で入れた行だけ）
+    for (name, on, draw) in [("term_arrows", term_arrows::wanted(&row), term_arrows::attach as fn(&Row, Shaped) -> Shaped), ("root_shadow", root_shadow::wanted(&row), root_shadow::attach)] {
+        if on {
+            if !matches!(shaped, Shaped::Scene(_) | Shaped::Over(_)) || name == "root_shadow" {
                 feature = name;
             }
             shaped = draw(&row, shaped);

@@ -40,6 +40,8 @@
   import OpenTerms from './views/OpenTerms.svelte'
   import LessonButton from './views/LessonButton.svelte'
   import { lessonOf } from './views/lessonRow'
+  import PolynomialButton from './views/PolynomialButton.svelte'
+  import { polynomialOf } from './views/polynomialRow'
   import { isOpenable } from './views/openedRow'
   import ViewNotes from './views/ViewNotes.svelte'
   import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
@@ -1026,6 +1028,8 @@
   const spaceRow = $derived(item.scene?.feature === 'finite_topology' || item.scene?.feature === 'algebra')
   /** 教材の図のボタン（views/lessonRow.ts） */
   const lesson = $derived(lessonOf(item))
+  /** 多項式の項と根のボタン（views/polynomialRow.ts） */
+  const polynomial = $derived(lesson ? null : polynomialOf(item))
   const showVertical = $derived(item.vertical && parts !== null && !editingLine && !spaceRow)
   /**
    * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
@@ -2126,6 +2130,8 @@
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
     {#if !draft}<HistoriesToggle {item} {onView} />{/if}
+    <!-- 多項式の項と根（views/polynomialRow.ts）: 押すと行の種類が変わり、下の見せ方の帯が出入りするので、その上に -->
+    {#if polynomial && !draft}<PolynomialButton {item} picture={polynomial} {onView} />{/if}
     <!-- 積分方程式の行は、解の図と核の図で行の種類が変わる。ここが出入りすると、下の「積分核の図」のボタンが動くので出さない（⚙ にはある） -->
     {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
       <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />

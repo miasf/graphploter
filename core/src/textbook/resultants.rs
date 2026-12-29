@@ -417,6 +417,21 @@ fn discriminant_of(f: &Polynomial, x: &str) -> Result<Polynomial, String> {
     Ok(Polynomial { names, p: if n * (n - 1) / 2 % 2 == 0 { d } else { d.neg() } })
 }
 
+/// 多項式 `e`（文字は `names`）を `names[x]` の式と見た、判別式と最高次の係数。2 次以上の、有理数の係数の多項式だけ
+pub(crate) fn family(e: &Expr, names: &[String], x: usize) -> Option<(MPoly, MPoly)> {
+    let f = Polynomial { names: names.to_vec(), p: expanded(e, names)? };
+    if f.p.deg_in(x) < 2 {
+        return None;
+    }
+    let disc = discriminant_of(&f, &names[x]).ok()?;
+    Some((disc.over(names), coefficients(&f.p, x).swap_remove(0)))
+}
+
+/// 多項式の画面の文
+pub(crate) fn text(p: &MPoly, names: &[String]) -> String {
+    Polynomial { names: names.to_vec(), p: p.clone() }.shown()
+}
+
 /// 値の決まっていない文字が残る行の答え（目印の行）。文字が全部決まっているか、グラフ・定義の行なら None
 fn settled(now: &str, whole: Option<String>, sheet: &Sheet) -> Option<String> {
     let known = |n: &String| sheet.params.contains_key(n) || crate::equation::coord_index(n).is_some() || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim().replace('_', "") == *n));

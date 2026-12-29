@@ -179,7 +179,13 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('複素曲線', 'dominant'),
     variants: [{ label: 'dominant(max)', insert: '\\operatorname{dominant}\\left(\\max\\left(0,x,y\\right)\\right)', ja: '1 次式の max が折れる線' }],
   },
-  command('複素曲線', 'termpolygon'),
+  {
+    ...command('複素曲線', 'termpolygon'),
+    variants: [
+      { label: 'termpolygon(f,z₀)', insert: '\\operatorname{termpolygon}\\left(z^{3}-2z+2,1+i\\right)', ja: '複素数 1 つの多項式の、点 z₀ での項の矢印（根では閉じる）' },
+      { label: 'disc_z(…)=0', insert: '\\operatorname{disc}_{z}\\left(xz^{2}+yz+1\\right)=0', ja: 'z の根が重なる (x, y) の曲線（方程式の行のボタン「重根をもつ所を見る」と同じ線）' },
+    ],
+  },
   // 空間と写像（文書 37 の LN5）
   {
     group: '空間', feature: 'subspaces', label: 'U∩W', insert: 'U\\cap W', ja: '部分空間の共通部分（次元と基底が出る。長押しで、和・直和・商・次元・直交する空間・1 次関係・基底の延長・𝔽₅ の上の空間）',

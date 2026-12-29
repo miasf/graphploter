@@ -2147,6 +2147,9 @@ export const PLACEMENT: readonly Placement[] = [
         '複素数の等式が表す空間曲線（らせんと放物線）',
       ] },
       { old: '複素数・特殊関数', rest: true },
+      { old: '代数曲線と特異点', labels: [
+        '等比数列の和と 1 の 5 乗根（1 + z + z² + z³ + z⁴ のベクトル図）',
+      ] },
     ],
   },
   {
@@ -2246,6 +2249,10 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '多次元の図形・関数', labels: [
         'フェルマー三次曲線の媒介変数表示（9 枚の面）',
         'フェルマー三次曲面の断面（3 つの複素変数）',
+      ] },
+      { old: '代数曲線と特異点', labels: [
+        'アメーバのトロピカル極限（2 次曲線と折れ線）',
+        '3 次方程式の根のモノドロミー（z³ − 3z + c = 0）',
       ] },
     ],
   },
@@ -2837,6 +2844,9 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: '代数曲線と特異点', labels: [
         'バタフライ・カタストロフィーの平衡曲面の断面',
+      ] },
+      { old: '代数曲線と特異点', labels: [
+        'xz² + yz + a = 0 の判別式（重根の曲線と実根の個数）',
       ] },
     ],
   },
