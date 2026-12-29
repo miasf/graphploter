@@ -12,6 +12,7 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
 use crate::{Built, Ctx};
 use num_complex::Complex64;
 
+mod bent;
 pub(crate) mod complex;
 mod combined;
 mod discrete;
@@ -35,6 +36,8 @@ pub struct Image {
     /// 1 対 1 のアフィン写像の像（座標そのままの集合を含む）のときの、入力側の所属の式と写像の係数（文書 11 の BD2）。
     /// 境界の線（実線・破線）と白丸・黒丸を入力側で作って写す。折り返す写像では境界の像が像の境界にならないので作らない
     boundary: Option<Box<Boundary>>,
+    /// 曲がった写像の像の縁（教材の図 ef2。入力 2 つ・成分 2 つの領域で、`boundary` が無いとき）
+    bent: Option<Box<bent::Bent>>,
     /// 入力が 1 つで、条件が「かつ」1 つのときの入力の条件（点の列・曲線の閉包。文書 11 の PT3）
     single: Option<Box<Single>>,
     /// 入力が 1 つのとき、条件を数直線の点と区間として解く式（文書 26 の SN4）
@@ -413,6 +416,14 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     maps.iter().chain(&color).flat_map(Program::used_params).for_each(|n| record(n));
     let ends = ends::Ends::new(if color_item.is_none() { ends::parts(&items, &clauses, params) } else { None });
     let boundary = boundary_of(&items, &clauses, names.len(), color_item.is_some(), &prepare, &coords, &consts);
+    let bent = if boundary.is_none() && names.len() == 2 && color_item.is_none() {
+        let refs = coords.each_ref().map(String::as_str);
+        let items: Vec<Expr> = items.iter().map(&prepare).collect();
+        let clauses: Vec<Vec<_>> = clauses.iter().map(|c| c.iter().map(|l| crate::logic::Lit { l: prepare(&l.l), op: l.op, r: prepare(&l.r) }).collect()).collect();
+        bent::of(&items, &clauses, &|e| Program::compile_with(e, &refs, &consts), &coords)
+    } else {
+        None
+    };
     // 入力が 1 つで条件が「かつ」1 つ: 入力の条件を持っておく（点の列・曲線の閉包。文書 11 の PT3）
     let single = if names.len() == 1 && clauses.len() == 1 && color_item.is_none() {
         let mut conds = Vec::new();
@@ -575,6 +586,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         inputs: names.len(),
         uses,
         boundary,
+        bent,
         single,
         line,
         closure: false,
@@ -672,6 +684,24 @@ fn boundary_of(
         .collect();
     let scene = crate::boundary::SetScene::from_lits(&prepared, inputs, &|e: &Expr| Program::compile_with(e, &refs, consts)).ok()?;
     Some(Box::new(Boundary { scene, affine, mixed }))
+}
+
+/// 曲がった写像の像の縁の線と印（[`bent`]）。戻り値は [`boundary_lines`] と同じ
+#[allow(clippy::type_complexity)]
+fn bent_lines(image: &Image, ctx: &Ctx) -> Option<(Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>)> {
+    let b = image.bent.as_deref()?;
+    // 全部の枝の元の箱を合わせたもの
+    let boxes: Vec<Domain> = image.parts.iter().filter_map(|p| source_domain(&p.bounds, ctx.dom)).collect();
+    let mut dom = *boxes.first()?;
+    for d in &boxes {
+        for a in 0..2 {
+            dom.lo[a] = dom.lo[a].min(d.lo[a]);
+            dom.hi[a] = dom.hi[a].max(d.hi[a]);
+        }
+    }
+    let e = bent::edges(b, dom, [ctx.dom.lo[0], ctx.dom.hi[0], ctx.dom.lo[1], ctx.dom.hi[1]], ctx.implicit_resolution, ctx.refine)?;
+    let put = |v: &[f64]| project(v, 2, ctx);
+    Some((put(&e.solid), put(&e.dashed), put(&e.holes), put(&e.marks)))
 }
 
 /// 入力側の境界の線・印を作って写す（[`Image::boundary`]）。戻り値は (実線, 破線, 白丸, 黒丸)（表示の座標）。
@@ -1466,6 +1496,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             let open = ends::line_holes(&image.ends, (ctx.dom.lo[0], ctx.dom.hi[0]), ctx.set_terms.clamp(10, 100_000));
             (Vec::new(), Vec::new(), project(&open, 1, ctx), Vec::new())
         }
+        _ if surface && image.bent.is_some() => bent_lines(image, ctx).unwrap_or_default(),
         _ => Default::default(),
     };
     // 曲線の開いた端の ○（文書 26 の SN11）。切り口では、切る平面の上の点だけ

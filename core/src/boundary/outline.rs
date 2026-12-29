@@ -595,7 +595,7 @@ fn snap_within(scene: &SetScene, k: usize, pts: &[P], normals: &[P], delta: f64)
 }
 
 /// NaN で区切った点の列から、線分をつないだ折れ線と、長さの無い点（孤立した零点）を作る。`tol` より近い点は同じ点
-fn chain(raw: &[f32], tol: f64) -> (Vec<Vec<P>>, Vec<P>) {
+pub(crate) fn chain(raw: &[f32], tol: f64) -> (Vec<Vec<P>>, Vec<P>) {
     let pts: Vec<Option<P>> = raw
         .chunks_exact(3)
         .map(|c| (c[0].is_finite() && c[1].is_finite()).then(|| [crate::origin::abs64(c[0], 0), crate::origin::abs64(c[1], 1), 0.0]))

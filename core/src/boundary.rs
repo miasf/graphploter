@@ -30,6 +30,7 @@ pub mod probe;
 pub use components::{components_2d, Components};
 pub use faces::FaceTyping;
 pub use integral::{boundary_parts, BoundaryParts, Piece};
+pub(crate) use outline::chain;
 pub use outline::{atom_values_at, outline_2d, shortest, snap_between, Outline2d};
 pub use probe::{probe, probe_3d, Probe};
 
