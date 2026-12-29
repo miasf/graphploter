@@ -40,5 +40,15 @@ export const SAMPLES: ViewSamples = {
         },
       ],
     },
+    {
+      label: 'ε–δ 論法（言葉で書いた sin x/x の極限の定義）',
+      flat: true,
+      view: { dims: 3, half: 4, xy: [-8, 8, -1, 2] },
+      items: [
+        { latex: String.raw`f\left(x\right)=\frac{\sin x}x`, options: { color: '#2d70b3' } },
+        { latex: String.raw`\text{任意の }\varepsilon>0\text{ に対して、ある }\delta>0\text{ が存在して、}0<\left|x\right|<\delta\text{ ならば }\left|f\left(x\right)-1\right|<\varepsilon` },
+        { latex: String.raw`\forall\varepsilon>0,\ \exists\delta>0,\ \forall x\in\mathbb R,\ 0<\left|x\right|<\delta\Rightarrow\left|f\left(x\right)-0.9\right|<\varepsilon` },
+      ],
+    },
   ],
 }
