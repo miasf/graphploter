@@ -3870,6 +3870,12 @@ class Converter {
         if (s === 'Res' || s === 'res') {
           const paren = bracketSpan(this.toks, this.skipSpaces(this.i), ['(', '['])
           const parts = paren === null ? [] : splitTop(paren.inner, (t) => t === ',' || t === ';')
+          // 文字を 3 つ目に書いた終結式 Res(f, g, x)
+          if (paren !== null && parts.length === 3 && parts.every((p) => p.length > 0) && /^[A-Za-z]$/.test(parts[2].filter((t) => !SPACES.has(t)).join(''))) {
+            this.i = paren.next
+            this.out += ` @resultant(${parts.map((p) => new Converter(p).run().trim()).join(';')}) `
+            return
+          }
           if (paren !== null && parts.length === 2 && parts.every((p) => p.length > 0)) {
             const eq = splitTop(parts[1], (t) => t === '=')
             if (eq.length === 1 && isResultant(parts[0], parts[1])) {

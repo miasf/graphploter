@@ -275,6 +275,8 @@ fn ranges_from_the_two_paths() {
     let with = |s: &'static str, row: &'static str| -> Vec<&'static str> { own.into_iter().chain([s, row]).collect() };
     judged(true, &with("$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=pi i"));
     judged(false, &with("$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=-pi i"));
+    // π の分数倍は、小数でなく π のまま
+    has(&with("$s=0.3", "@intset({eta}_(s); {d_z})(1/z)=-pi i"), "πi");
     judged(true, &with("$s=0.7", "@intset({eta}_(s); {d_z})(1/z)=-pi i"));
     judged(true, &with("$s=0.3", "@int(t,0,pi)(({eta}_(s)'(t))/({eta}_(s)(t)))=pi i"));
     judged(false, &with("$s=0.3", "@int(t,0,pi)(({eta}_(s)'(t))/({eta}_(s)(t)))=0"));

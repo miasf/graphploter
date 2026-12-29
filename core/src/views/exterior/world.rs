@@ -166,7 +166,7 @@ fn figure(lens: &Lens, b: &Block, arms: &[Vec<f64>], (key, value): (&[usize], f6
     let far: Vec<f64> = corner(arms, (1 << arms.len()) - 1);
     out.labels.push(Label { at: lens.at(&far), text: format!("本当の{what} {size}"), role: Role::Result });
     let middle: Vec<f64> = corner(&down, (1 << arms.len()) - 1).iter().map(|x| 0.5 * x).collect();
-    out.labels.push(Label { at: lens.at(&middle), text: format!("{} への影 {}", name_of(key), number(value)), role: role_of(value) });
+    out.labels.push(Label { at: lens.at(&middle), text: format!("{} への射影 {}", name_of(key), number(value)), role: role_of(value) });
     if b.k != 2 {
         return String::new();
     }

@@ -35,8 +35,23 @@ pub(crate) fn c64(z: Cx) -> C {
     C::new(z.re, z.im)
 }
 
-/// 複素数の文（`i`・`1−i`・`−2`・`0.5+0.25i`）
+/// $n\pi/d$ の文。簡単な分数倍でなければ None
+fn turns(x: f64) -> Option<String> {
+    let (n, d) = (1..=12).map(|d| (x / std::f64::consts::PI * f64::from(d), d)).find(|(n, _)| n.abs() > 0.5 && n.abs() < 49.0 && (n - n.round()).abs() < 1e-11)?;
+    let head = if n.abs().round() == 1.0 { String::new() } else { format!("{}", n.abs().round()) };
+    let tail = if d == 1 { String::new() } else { format!("/{d}") };
+    Some(format!("{}{head}π{tail}", if n < 0.0 { "−" } else { "" }))
+}
+
+/// 複素数の文（`i`・`1−i`・`−2`・`0.5+0.25i`・`πi/2`）
 pub(crate) fn shown(z: C) -> String {
+    // π の簡単な分数倍（πi/2・2π）
+    if let Some(t) = (z.re.abs() < 1e-12).then(|| turns(z.im)).flatten() {
+        return if let Some((a, b)) = t.split_once('/') { format!("{a}i/{b}") } else { format!("{t}i") };
+    }
+    if let Some(t) = (z.im.abs() < 1e-12).then(|| turns(z.re)).flatten() {
+        return t;
+    }
     let t = short(z);
     let Some(body) = t.strip_suffix('i') else { return t };
     let cut = body.char_indices().rev().find(|(k, c)| *k > 0 && matches!(c, '+' | '−')).map(|p| p.0);

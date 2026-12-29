@@ -3785,7 +3785,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 5, half: 1.4 },
       },
       {
-        label: '3次元への射影とファイバー（影の 1 点に対応する w の個数）',
+        label: '3次元への射影とファイバー（射影の 1 点に対応する w の個数）',
         items: [{ latex: 'x^2+y^2+z^2+\\left(w^2-1\\right)^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
         view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.5, 1.5] },
       },

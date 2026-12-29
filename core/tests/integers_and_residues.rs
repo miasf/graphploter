@@ -265,6 +265,13 @@ fn discriminants_and_resultants() {
         ("@resultant(x^(2)-2;x-a)=a^(2)-2", true),
         ("@resultant(x-a;x-b)=b-a", false),
         ("{disc} (2x^(2)+3x-1)=17", true),
+        // 主の文字を 2 つ目（終結式は 3 つ目）に書く形
+        ("{disc} (ax^(2)+bx+c,x)=b^(2)-4ac", true),
+        ("{disc} (ax^(2)+bx+c,x)=b^(2)+4ac", false),
+        ("@resultant(x^(2)-1;x-a;x)=a^(2)-1", true),
+        ("@resultant(x^(2)-1;x-a;x)=a^(2)+1", false),
+        // 係数が座標の文字でも、展開して同じなら恒等式
+        ("{disc}_(z)(xz^(2)+yz+1)=y^(2)-4x", true),
     ]);
     values(&s, &[
         ("{disc} (x^(2)-3x+1)", 5.0),

@@ -387,7 +387,7 @@ fn picture(row: &Row, s: &mut Scene, p: &Product) {
     if !dots.is_empty() {
         s.point(Layer::new(Role::Closed, &dots).tone(1));
     }
-    s.labels.push(Label { at: put(left - 2.0, 2.0 + 10.0 * px), text: format!("横が座標 {i} の影"), role: Role::Main });
+    s.labels.push(Label { at: put(left - 2.0, 2.0 + 10.0 * px), text: format!("横が座標 {i} への射影"), role: Role::Main });
     s.labels.push(Label { at: put(from, 2.0 + 10.0 * px), text: "座標ごとの因数".into(), role: Role::Main });
     s.labels.push(Label { at: put(place(bars), 0.0), text: "…".into(), role: Role::Aux });
     // ▶: 縦の座標を 1 つずつ先へ
@@ -400,7 +400,7 @@ fn picture(row: &Row, s: &mut Scene, p: &Product) {
             times: each.iter().map(|f| f.0 as f64).collect(),
             at: now,
             tracks: vec![Track { target: Target::Fills(fill), part: Part::All, data: each.iter().flat_map(|f| f.1.iter().flatten().copied()).collect() }],
-            texts: each.iter().map(|f| format!("座標 {i} と {} の影", f.0)).collect(),
+            texts: each.iter().map(|f| format!("座標 {i} と {}への射影", f.0)).collect(),
         });
     }
     s.note(format!("図は、座標 {i} ともう 1 つの座標への射影と、初めの {bars} 個の座標の棒だけです。残りの座標は、この先に限りなくあります"));

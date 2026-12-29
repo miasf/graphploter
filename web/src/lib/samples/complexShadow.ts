@@ -1,4 +1,4 @@
-// 欄「複素曲線の実部への射影」: 実数の図には出ない解を、［影］で見る例。解 Z = p + iq の実部 p の全体を薄く重ね、選んだ p の上の虚部 q を全部出す。
+// 欄「複素曲線の実部への射影」: 実数の図には出ない解を、［射影］で見る例。解 Z = p + iq の実部 p の全体を薄く重ね、選んだ p の上の虚部 q を全部出す。
 // 答えは手で確かめられる形だけ（core/tests/view_complex_shadow.rs と同じ形）。点は、解の値が読みやすい所から始める
 import type { Sample, SampleGroup } from '../samples.ts'
 import { BLUE, GREEN, ORANGE, PURPLE, RED } from './live.ts'

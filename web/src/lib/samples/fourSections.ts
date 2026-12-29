@@ -98,7 +98,7 @@ export const HIDDEN_SOLUTIONS: SampleGroup = {
     card('最大値を含む方程式の解（閉区間）', [F`\max(0,\lvert w\rvert-0.5)=0`]),
     card('連立不等式 w ≥ 0, w ≤ 1 の解（閉区間）', [F`w\ge0,\quad w\le1`]),
     card('開区間と閉区間の端点（w² < 1 と w² ≤ 1）', ['w^2<1', F`w^2\le1`]),
-    card('3次元球面の外側の射影（影の点に対応する w）', [F`x^2+y^2+z^2+w^2\ge1`]),
+    card('3次元球面の外側の射影（射影の点に対応する w）', [F`x^2+y^2+z^2+w^2\ge1`]),
     card('球と半直線の直積と、空集合の比較', [F`x^2+y^2+z^2\le1,\quad w\ge0`, 'w^2<0']),
   ],
 }

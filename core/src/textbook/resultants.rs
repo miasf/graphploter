@@ -101,7 +101,7 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<(
     Ok(hit.then_some((out, whole)))
 }
 
-/// `(式)`・`_(x)(式)` を、引数・主の文字・使った長さに
+/// `(式)`・`(式,x)`・`_(x)(式)` を、引数・主の文字・使った長さに
 fn discriminant_call(tail: &str) -> Option<(Vec<String>, Option<String>, usize)> {
     let mut at = 0;
     let mut letter = None;
@@ -119,7 +119,16 @@ fn discriminant_call(tail: &str) -> Option<(Vec<String>, Option<String>, usize)>
     at += tail[at..].len() - tail[at..].trim_start().len();
     let group = &tail[at..];
     let end = matching(group).filter(|_| group.starts_with('('))?;
-    Some((vec![group[1..end].to_string()], letter, at + end + 1))
+    // disc(f, x) と、文字を引数に書く形
+    let parts = split(&group[1..end], |c| c == ',');
+    let inner = match parts.as_slice() {
+        [f, x] if letter.is_none() && crate::views::set_of_sets::name_of(bare(x)).is_some() => {
+            letter = Some(bare(x).trim().to_string());
+            f.to_string()
+        }
+        _ => group[1..end].to_string(),
+    };
+    Some((vec![inner], letter, at + end + 1))
 }
 
 /// 1 変数の関数の行 $f(t)=\dots$ の、引数と右辺
@@ -442,7 +451,12 @@ fn settled(now: &str, whole: Option<String>, sheet: &Sheet) -> Option<String> {
     let read: Vec<Polynomial> = sides.iter().map(|t| Polynomial::of(&crate::parser::parse(t).ok()?)).collect::<Option<_>>()?;
     let names = together(&read.iter().collect::<Vec<_>>());
     let free: Vec<String> = names.iter().filter(|n| read.iter().any(|p| p.uses(n))).cloned().collect();
-    if free.is_empty() || free.iter().any(known) {
+    if free.is_empty() {
+        return None;
+    }
+    // 展開して同じになる式は、文字が座標でも恒等式（グラフではない）
+    let same = || Some(read.first()?.over(&names).sub(&read.get(1)?.over(&names)).ok()?.is_zero()).unwrap_or(false);
+    if free.iter().any(known) && !(read.len() == 2 && crate::views::set_of_sets::name_of(sides[0]).is_none() && same()) {
         return None;
     }
     match read.as_slice() {

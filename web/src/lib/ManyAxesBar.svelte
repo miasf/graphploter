@@ -122,7 +122,7 @@
       <div class="two" role="radiogroup" aria-label="2 次式の描き方">
         <span>2 次式</span>
         <button role="radio" aria-checked={!view.many?.quadric} title="隠れた座標を、上の値で止めた切り口" onclick={() => onMany({ quadric: undefined })}>断面</button>
-        <button role="radio" aria-checked={view.many?.quadric === 'shadow'} title="隠れた座標がどの値でもよいときに見える範囲。式から求める" onclick={() => onMany({ quadric: 'shadow' })}>影</button>
+        <button role="radio" aria-checked={view.many?.quadric === 'shadow'} title="隠れた座標がどの値でもよいときに見える範囲。式から求める" onclick={() => onMany({ quadric: 'shadow' })}>射影</button>
       </div>
       <div class="two" role="radiogroup" aria-label="超立方体の描き方">
         <span>超立方体</span>

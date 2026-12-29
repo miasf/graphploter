@@ -48,6 +48,8 @@ for (const [latex, want] of [
   [R`\int d(x^2)`, '@int({auto})(d(x^(2)))'],
   [R`\int x\,d(x^2)`, '@int({auto})((x)d(x^(2)))'],
   [R`\int f(x)\,dg(x)`, '@int({auto})((f(x))d(g(x)))'],
+  // 主の文字を 3 つ目に書いた終結式
+  [R`\operatorname{Res}(x^2-1,x-a,x)`, '@resultant(x^(2)-1;x-a;x)'],
   // 挿入・引き戻し
   [R`\iota_X(dx\wedge dy)=x\,dy-y\,dx`, '{iota}_(X)(dx∧dy)=xdy-ydx'],
   [R`\iota_{X}\left(dx\wedge dy\right)`, '{iota}_(X)(dx∧dy)'],
