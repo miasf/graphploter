@@ -1299,11 +1299,12 @@ pub(crate) fn resolve(f: &Formula, coords: &[String], sets: SetLookup) -> Result
     Ok(match f {
         Formula::In(p, s) => resolve(&member(p, s, sets)?, coords, sets)?,
         Formula::Set(s) => {
+            let n = arity(s, sets)?;
             // 点の座標が無い所（∀・∃ の範囲・集合の比べ）に、集合だけが書いてある（(a,b)∈A の「(a,b)∈」を書き落とした）
             if coords.is_empty() {
                 return Err("ここには条件を書いてください（集合だけが書いてあります。x ∈ A のように、何が属するかも書いてください）".into());
             }
-            let n = arity(s, sets)?.clamp(1, coords.len());
+            let n = n.clamp(1, coords.len());
             let p = if n == 1 {
                 Expr::Var(coords[0].clone())
             } else {

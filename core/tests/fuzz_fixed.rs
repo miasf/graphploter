@@ -85,7 +85,7 @@ fn long_chains_of_iff_are_refused_before_memory_runs_out() {
 fn deep_rows_are_read_or_refused_but_never_overflow() {
     let nested = |open: &str, n: usize| format!("{}x{}", open.repeat(n), ")".repeat(n));
     let got = roomy(move || {
-        let ok = [vec!["1"; 300].join("+"), format!("y={}", vec!["x"; 300].join("+")), format!("y={}", nested("sin(", 100)), nested("(", 200), vec!["x>0"; 200].join("∧"), "[0,1]∪".repeat(80) + "[0,1]"];
+        let ok = [vec!["1"; 300].join("+"), format!("y={}", vec!["x"; 300].join("+")), format!("y={}", nested("sin(", 100)), nested("(", 200), vec!["x>0"; 200].join("∧"), format!("x∈{}[0,1]", "[0,1]∪".repeat(80))];
         let deep = [vec!["1"; 20000].join("+"), nested("(", 5000), format!("y={}", nested("sin(", 5000)), format!("x{}", "^2".repeat(5000)), "a".repeat(5000), format!("{}(x>0)", "¬".repeat(5000)), "⦃".repeat(5000)];
         (ok.map(|s| row(&s).err()), deep.map(|s| row(&s).err().unwrap_or_default()))
     });
@@ -102,7 +102,7 @@ fn deep_rows_are_read_or_refused_but_never_overflow() {
 #[test]
 fn a_row_too_deep_does_not_stop_the_others() {
     let deep = format!("{}1{}", "(".repeat(5000), ")".repeat(5000));
-    assert!(roomy(move || row(&format!("{deep} ; a=2 ; y=a x"))).is_ok());
+    assert!(roomy(move || row(&format!("$a=2 ; {deep} ; y=a x"))).is_ok());
 }
 
 /// 積分の端に書いたリスト。開いた点ごとに別のリストと数えて、組み合わせが 2^100 個になり終わらなかった
@@ -124,4 +124,65 @@ fn derivatives_of_a_huge_order_stop_with_a_reason() {
     let e = row(&format!("{f} ; y=f{}(x)", "'".repeat(200))).unwrap_err();
     assert!(e.contains("大きくなりすぎます"), "{e}");
     assert!(row(&format!("{f} ; y=f''(x)")).is_ok());
+}
+
+/// 決めていない集合の名前は、何が足りないかを今までどおり言う（集合だけが書いてあるという文に隠れない）
+#[test]
+fn an_undefined_set_is_still_named() {
+    let e = row("@prob(@cases(1,A⊕B=1;0))").unwrap_err();
+    assert!(e.contains("集合 A は定義されていません"), "{e}");
+}
+
+/// 分割の点 x_k を決める行が無い・その行自身を読むとき。前は、分割と点の文字が互いを読み合ってスタックがあふれた
+#[test]
+fn nodes_of_a_partition_do_not_chase_their_own_letter() {
+    let delta = "$n=4 ; {Delta} = @nodes(x_(k),k,0,n)";
+    for line in ["x_(k)=k/n", "y=x_(1)", "x_(2)"] {
+        let e = row(&format!("{delta} ; {line}")).unwrap_err();
+        assert!(e.contains('x'), "{line}: {e}");
+    }
+    // 決める行があれば、点の値
+    assert!(row(&format!("$n=4 ; x_(k)=k/n ; {{Delta}} = @nodes(x_(k),k,0,n) ; y=x_(1)")).is_ok());
+}
+
+/// めぐり合う定義と、並べるだけでメモリがあふれる大きさ
+#[test]
+fn circular_and_enormous_rows_are_refused() {
+    for line in ["A = A∪A ; A = A∪A", "d(p,q)=t ; A = A∪A ; A", "f(x)=g(x)+1 ; g(x)=f(x) ; y=f(x)", "A=B∪⦃1⦄ ; B=A ; 1∈A"] {
+        assert!(row(line).is_err(), "{line}");
+    }
+    assert!(row("$p=1000000000 ; @tiling (p,3)").unwrap_err().contains("頂点が多すぎて"));
+    assert!(row("@tiling (7,3)").is_ok());
+    let _ = row("Z∈ℂ^(1000000007)");
+    let _ = row("$d=1000000000 ; U= @sum(j,2,d) (e_1⊗e_(j)⊗e_(j)) ; U");
+}
+
+/// スライダーを動かして戻すと、3D の面の縁の線も前と同じ並びになる
+#[test]
+fn the_edges_of_a_surface_come_in_the_same_order() {
+    graph_core::mesh::set_fixed_timing(true);
+    let draw = || {
+        let view = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
+        let mut m = graph_core::plot("y=x", &view, 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0).ok().unwrap();
+        m.take_outline().iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    };
+    let first = draw();
+    assert!(!first.is_empty());
+    assert!((0..4).all(|_| draw() == first));
+}
+
+/// 何万個もの「かつ」（∀n ∈ ℕ を整数ごとに開いた条件）の、同じ原子・矛盾する原子の見つけ方が、短いときと同じ
+#[test]
+fn long_conjunctions_drop_the_same_atoms_as_short_ones() {
+    let many = |last: &str| format!("{}∧{last}", (0..200).map(|k| format!("x≠{k}")).collect::<Vec<_>>().join("∧"));
+    let none = roomy({
+        let s = many("x=7");
+        move || row(&s)
+    });
+    let some = roomy({
+        let s = many("x=-7");
+        move || row(&s)
+    });
+    assert_ne!(none, some);
+    assert!(some.is_ok());
 }
