@@ -60,11 +60,27 @@ pub(crate) struct Shown {
     pub uses: Vec<String>,
 }
 
+/// 和 $S_{ij}=\sum_kT_{ijk}w_k$ の行の、足す前の項（$T_{ijk}w_k$）
+#[derive(Clone)]
+pub(crate) struct Terms {
+    /// 軸は、残る番号、足す番号の順
+    pub tensor: Tensor,
+    /// 軸の文字
+    pub letters: Vec<String>,
+    /// 後ろの何本が、足す番号か
+    pub summed: usize,
+    /// この行が決める名前
+    pub name: Option<String>,
+    pub uses: Vec<String>,
+}
+
 thread_local! {
     /// 直前に読んだ式の一覧（ほかの機能が [`read`] で使う）
     static SHEET: RefCell<Option<Rc<Sheet>>> = const { RefCell::new(None) };
     /// 行の番号の文 → 答え
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
+    /// 何番目の行か・読み終わった文（[`settle`]）・和の、足す前の項
+    static TERMS: RefCell<Vec<(usize, String, Terms)>> = const { RefCell::new(Vec::new()) };
     /// 書き換えた行の文 → 注と、使った名前
     static NOTES: RefCell<Vec<(String, Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
     /// 前の一覧（答えの成分を、まだ計算するかもしれない）
@@ -91,6 +107,18 @@ impl Drop for Within {
 /// 行 `@tensor(番号)` の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 和の行の、足す前の項（`source` は読んだ後の文）
+pub(crate) fn terms(source: &str) -> Option<Terms> {
+    TERMS.with(|s| s.borrow().iter().find(|x| x.1 == source.trim()).map(|x| x.2.clone()))
+}
+
+/// 行を全部読み終わった後の文を、足す前の項に結び付ける（ここの後の段も、行を書き換える）
+pub(crate) fn settle(rows: &[String]) {
+    if !INSIDE.with(|i| i.get()) {
+        TERMS.with(|s| s.borrow_mut().iter_mut().for_each(|x| if let Some(r) = rows.get(x.0) { x.1 = r.trim().into() }));
+    }
 }
 
 /// 書き換えた行に、読み方の注と、使った名前を足す
@@ -120,6 +148,7 @@ fn close() {
     }
     SHOWN.with(|s| s.borrow_mut().clear());
     NOTES.with(|n| n.borrow_mut().clear());
+    TERMS.with(|n| n.borrow_mut().clear());
 }
 
 /// 今の一覧を、前の一覧にする
@@ -180,6 +209,11 @@ fn head(line: &str) -> Option<Head> {
         }
     }
     Some(Head { name: name.clone(), places, body, tail: parts[1..].iter().map(|p| p.to_string()).collect() })
+}
+
+/// 左辺の番号の文字（数や : があれば None）
+fn letters_of(h: &Head) -> Option<Vec<String>> {
+    h.places.as_ref()?.iter().map(|p| if let Place::Letter(v) = p { Some(v.clone()) } else { None }).collect()
 }
 
 /// 番号を動かす最大・最小の命令か
@@ -458,7 +492,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let mut changed = false;
     // これから読む行の、一覧に入れる文（入れないなら None）
     let mut own: Vec<(String, Option<String>)> = Vec::new();
-    for (r, line) in rows.iter_mut().zip(written) {
+    for (k, (r, line)) in rows.iter_mut().zip(written).enumerate() {
         let listed = match page.fate(&line, true)? {
             Fate::Keep | Fate::Drop => Some(line.clone()),
             Fate::Text(t, notes) => {
@@ -474,6 +508,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
                 None
             }
         };
+        if let Some(t) = page.terms(&line) {
+            TERMS.with(|s| s.borrow_mut().push((k, r.trim().to_string(), t)));
+        }
         own.push((line, listed));
     }
     let mut out: Vec<String> = Vec::new();
@@ -997,7 +1034,7 @@ impl Page<'_> {
         if let Some((name, _)) = declared(line) {
             return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else if declared(line).is_some_and(|d| d.1.len() > 2) { Fate::Drop } else { Fate::Keep });
         }
-        if self.defines(&m) {
+        if self.defines(&m) || row && self.lone_family(&m) {
             return Ok(Fate::Keep);
         }
         if self.mentions(&m) {
@@ -1014,8 +1051,22 @@ impl Page<'_> {
         })
     }
 
+    /// 範囲を付けた番号の族 `T_(ij)=i+j,1<=i<=2,1<=j<=2` で、その名前を決めるただ 1 つの行か（自分自身と比べて「真」と言わない）
+    fn lone_family(&self, m: &str) -> bool {
+        let Some(h) = head(m).filter(|h| !h.tail.is_empty() && !self.ways.contains_key(&h.name)) else { return false };
+        let ranged = letters_of(&h).is_some_and(|l| spans(&h.tail, &l, &self.sheet).is_some());
+        let lines = self.lines.iter().filter(|l| head(&quoted(&marked(l))).is_some_and(|o| o.name == h.name)).count();
+        ranged && lines < 2 && self.theirs(&h.body, &letters_of(&h).unwrap_or_default())
+    }
+
     /// 今までの道で読める式で、まだ決めていない名前を決める行か（`Q_(ij)=…`・`M_(ij)(a)=…`・`f(x)=…`）
     fn defines(&self, m: &str) -> bool {
+        // 後ろの 1≤i≤2, 1≤j≤3 は、番号の範囲
+        let cut = head(m).filter(|h| !h.tail.is_empty()).and_then(|h| {
+            let letters = letters_of(&h)?;
+            ranges(&h.tail, &letters, &self.sheet).map(|_| format!("{}_({})={}", crate::views::written(&h.name), letters.join(","), h.body))
+        });
+        let m = cut.as_deref().unwrap_or(m);
         let Some(s) = Scan::new(m) else { return false };
         let Some(Tok::Var(v)) = s.tok(0) else { return false };
         let equals = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_)))).collect::<Vec<_>>();
@@ -1108,6 +1159,62 @@ impl Page<'_> {
             s.notes.insert(0, note);
         }
         Ok(Fate::Show(Box::new(s)))
+    }
+
+    /// 右辺（等号の無い行なら全体）が 1 つの和なら、足す前の項
+    fn terms(&self, line: &str) -> Option<Terms> {
+        if !["@sum(", "@sumset(", "einsum"].iter().any(|w| line.contains(w)) {
+            return None;
+        }
+        let m = quoted(&marked(line));
+        let mut name = self.owners.get(&m).cloned();
+        let (e, letters, shape) = if let Some(name) = &name {
+            let rules = self.sheet.rule(name)?;
+            let [r] = rules.as_slice() else { return None };
+            let letters = r.places.iter().flatten().map(|p| if let Place::Letter(v) = p { Some(v.clone()) } else { None }).collect::<Option<Vec<_>>>()?;
+            // 答えの軸の大きさは、決めた名前の形
+            let shape = if letters.is_empty() { Vec::new() } else { self.sheet.named(name)?.ok()?.shape().to_vec() };
+            (r.body.clone(), letters, shape)
+        } else {
+            // 今までの道が読む定義 C_{ik}=Σ_j…・C=Σ… は、右辺を
+            let (m, free, given) = match head(&m) {
+                Some(h) => {
+                    let letters = if h.places.is_some() { letters_of(&h)? } else { Vec::new() };
+                    let given = ranges(&h.tail, &letters, &self.sheet)?;
+                    name = Some(h.name);
+                    (h.body, letters, given)
+                }
+                None => {
+                    let free = self.free(&m);
+                    (m, free, BTreeMap::new())
+                }
+            };
+            let s = Scan::new(&m)?;
+            if s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma | Tok::Sym('≠' | '∈' | '⇔' | '⇒' | '∧' | '∨' | '≈'))) {
+                return None;
+            }
+            let e = compile(&self.sheet, &m, &free).ok()?;
+            if self.open_letters(&e) {
+                return None;
+            }
+            let sizes = self.extents(&[m.clone()], &free.iter().filter(|v| !given.contains_key(*v)).cloned().collect::<Vec<_>>()).ok()?;
+            let shape = free.iter().map(|v| given.get(v).or_else(|| sizes.get(&own(v))).copied()).collect::<Option<Vec<_>>>()?;
+            let letters: Vec<String> = free.iter().map(|v| own(v)).collect();
+            (e, letters, shape)
+        };
+        if letters.len() != shape.len() {
+            return None;
+        }
+        let (tensor, summed) = self.sheet.summands(&e, letters.clone(), shape).ok()??;
+        // 項が数にならない和（Σ a_r⊗b_r など）は、内訳を並べられない
+        if matches!(tensor.at(&vec![1; tensor.axes()]), Err(Halt::Say(_))) {
+            return None;
+        }
+        let kept = tensor.axes() - summed.len();
+        // einsum は、残る番号の名前を書かない行では i, j, k, …
+        let letters: Vec<String> = if letters.len() == kept { letters } else { (0..kept).map(|k| format!("{}", k + 1)).collect() };
+        let shown = |v: &String| crate::expand::screen_name(plain(v).unwrap_or(v));
+        Some(Terms { letters: letters.iter().chain(&summed).map(shown).collect(), summed: summed.len(), tensor, name, uses: self.uses(line) })
     }
 
     /// 範囲が決まらないことを、誤りにしてよいか（右辺が、大きさの決まった名前を使っている）

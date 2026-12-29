@@ -5,7 +5,7 @@ import type { PlotItem } from './types'
 import { hasFeature } from './views/features.ts'
 import { paletteIndex, paletteTable } from './views/sceneColors.ts'
 import { savedViewSettings } from './views/settings.ts'
-import { axesOf, chooseRole, isFamilyRow, isPlaneRow, slidersOf } from './views/tensorPicture.ts'
+import { axesOf, chooseRole, isFamilyRow, isPlaneRow, isSumRow, slidersOf } from './views/tensorPicture.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -44,6 +44,24 @@ check('番号の付いた族', [
   row(R`R\in\mathbb{R}^{2\times2\times2\times2}`, 'R の形の宣言。2×2×2×2（軸 4 本、成分 16 個）', [], { scene: { feature: 'tensors' } }),
   row('T_{ijk}=i', '', [], { view: { tcells: true }, error: '範囲' }),
 ].map((r) => [isFamilyRow(r), hasFeature(r, 'tensor_picture')]), [[true, true], [true, true], [false, false], [false, false], [true, true], [false, false], [true, true]])
+// 成分を足す行（和の内訳）と、数列・級数の和（出さない）
+const sums: [string, boolean][] = [
+  [R`\sum_{k}T_{ijk}w_k`, true],
+  [R`\sum_kT_{ijk}w_k`, true],
+  [R`S_{ij}=\sum_{k=1}^{2}T_{ijk}w_{k}`, true],
+  [R`\sum_{j,k}E_{ijk}p_jq_k`, true],
+  [R`C_{ik}=\sum_{j}A_{ij}B_{jk}`, true],
+  [R`\sum_{i}a_ib_i`, true],
+  [R`2\sum_{j}A_{ij}B_{jk}`, true],
+  [R`P_{ik}=\frac{1}{2}\sum_{j}A_{ij}B_{jk}`, true],
+  [R`C=\operatorname{einsum}\left("ij,jk->ik",A,B\right)`, true],
+  [R`\sum_{k=1}^{5}a_k`, false],
+  [R`\sum_{n=1}^{\infty}\frac{1}{n^2}`, false],
+  [R`y=\sum_{n=1}^{5}\frac{x^n}{n}`, false],
+  [R`\sum_{k}T_{ijk}w_k=0`, false],
+  [R`A_{ij}`, false],
+]
+for (const [latex, want] of sums) check(`和の行 ${latex}`, isSumRow(latex), want)
 check('スライダーの名前', slidersOf({ ...row('', '', ['u', 'v']), params: ['v', 'a'] } as PlotItem), ['u', 'v', 'a'])
 
 // 2. 小窓に出せる種類・保存

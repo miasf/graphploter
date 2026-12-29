@@ -707,6 +707,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
+    crate::tensors::settle(rows);
     Ok(out)
 }
 

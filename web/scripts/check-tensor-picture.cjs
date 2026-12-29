@@ -212,10 +212,51 @@ async function run(browser, mobile) {
   console.log(await rowText(two, 'S='))
   // 1 行目の和: 2p + 1·2 + 3·(−1) = 9（p = 5）
   check(`${at}: 和`, /9 = 10 \+ 2 \+ \(−3\)/.test(await rowText(two, 'S=')), true)
+  await sums(browser, mobile, two)
   await sample(two, '放物線が横の線にちょうど触れる')
   await shot(two, `touch-${mobile ? 390 : 1280}`)
   check(`${at}: 誤り（2 つ目）`, two.errors, [])
   await two.context().close()
+}
+
+/** 縮約を式で書いた行 Σ_k T_{ijk}w_k: ⚙ で足している項を並べる。`page` は、スライダー p のあるグラフ */
+async function sums(browser, mobile, page) {
+  const at = mobile ? '幅 390' : '幅 1280'
+  const url = await page.evaluate(async () => {
+    const { shareUrl } = await import('/src/lib/persist.ts')
+    window.dispatchEvent(new Event('pagehide'))
+    const id = localStorage.getItem('graphploter:current')
+    const doc = JSON.parse(Object.entries(localStorage).find(([key, v]) => id && key.includes(id) && v.includes('"items"'))[1])
+    const [slider, row] = [doc.items.find((i) => i.latex.startsWith('p=')), doc.items.find((i) => !i.latex.startsWith('p='))]
+    const rows = ['T_{ijk}=100i+10j+k,\\ 1\\le i\\le2,\\ 1\\le j\\le3,\\ 1\\le k\\le2', 'w=\\left(p,-1\\right)', '\\sum_{k}T_{ijk}w_k', 'S_{ij}=\\sum_{k=1}^{2}T_{ijk}w_k']
+    doc.items = [{ ...slider, latex: 'p=3' }, ...rows.map((latex) => ({ ...row, latex, view: undefined }))]
+    return shareUrl(doc)
+  })
+  const own = await open(browser, mobile, url.slice(new URL(url).origin.length))
+  await calm(own)
+  for (const row of ['\\sum_{k}T_{ijk}w_k', 'S_{ij}=']) {
+    await openSettings(own, row)
+    const label = own.locator('label.check', { hasText: '足している項を並べる' })
+    check(`${at}: ${row} の ⚙`, await label.count(), 1)
+    const y = (await label.boundingBox()).y
+    await label.locator('input').click()
+    await calm(own)
+    check(`${at}: ${row} を入れても、スイッチの位置`, (await label.boundingBox()).y, y)
+    check(`${at}: 設定の横のはみ出し（和）`, await own.evaluate(() => [...document.querySelectorAll('.settings-content')].every((e) => e.scrollWidth <= e.clientWidth + 1)), true)
+    await shot(own, `sum-settings-${mobile ? 390 : 1280}`)
+    await settingsBack(own)
+    // 1·1 の成分: 3·111 − 112
+    check(`${at}: ${row} の内訳`, /k について足す.*221 = 333 \+ \(−112\)/.test(await rowText(own, row)), true)
+    const rows = await tops(own)
+    for (const p of [0, -1.7, 5, 3]) {
+      await slide(own, 'p', p)
+      await calm(own)
+      check(`${at}: p = ${p} で行の位置（和）`, await tops(own), rows)
+    }
+  }
+  await shot(own, `sum-${mobile ? 390 : 1280}`)
+  check(`${at}: 誤り（和）`, own.errors, [])
+  await own.context().close()
 }
 
 ;(async () => {

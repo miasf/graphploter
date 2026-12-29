@@ -23,11 +23,11 @@ const PICK: [&str; 2] = ["tcx", "tcy"];
 /// 棒の部分の高さ
 const BARS: f64 = 1.6;
 
-/// 成分 1 つの値。`exact` は有理数で分かったときだけ
+/// 成分 1 つの値。`exact` は、実部と虚部が有理数で分かったときだけ
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Value {
     pub z: Complex64,
-    pub exact: Option<Rat>,
+    pub exact: Option<[Rat; 2]>,
 }
 
 impl Value {
@@ -41,18 +41,33 @@ impl Value {
     }
 
     fn zero() -> Value {
-        Value { z: Complex64::new(0.0, 0.0), exact: Some(Rat::ZERO) }
+        Value { z: Complex64::new(0.0, 0.0), exact: Some([Rat::ZERO, Rat::ZERO]) }
     }
 
-    pub(crate) fn rational(q: Rat) -> Value {
-        Value { z: Complex64::new(q.to_f64().value(), 0.0), exact: Some(q) }
+    #[cfg(test)]
+    fn rational(q: Rat) -> Value {
+        Value::gaussian([q, Rat::ZERO])
+    }
+
+    /// 実部と虚部から
+    fn gaussian(q: [Rat; 2]) -> Value {
+        Value { z: Complex64::new(q[0].to_f64().value(), q[1].to_f64().value()), exact: Some(q) }
     }
 
     /// 式の値（スライダーは今の値）。数と決まらなければ `None`
     pub(crate) fn of(e: &Expr, params: &Params) -> Option<Value> {
         crate::views::measure::note_sliders(e, params);
-        if let Some(q) = super::zeros::polynomial(e, &[], params).and_then(|p| p.as_constant()) {
-            return Some(Value::rational(q));
+        // 虚数単位の多項式と読み、i² = −1 で実部と虚部に分ける
+        let unit = "imaginary";
+        let marked = e.rewrite(&|e| matches!(e, Expr::Const(crate::parser::Constant::I)).then(|| Expr::Var(unit.into())));
+        if let Some(p) = super::zeros::polynomial(&marked, &[unit.into()], params) {
+            let mut q = [Rat::ZERO, Rat::ZERO];
+            for (k, c) in &p.t {
+                let k = k.first().copied().unwrap_or(0) as usize;
+                let c = if k % 4 > 1 { -c.clone() } else { c.clone() };
+                q[k % 2] = q[k % 2].clone() + c;
+            }
+            return Some(Value::gaussian(q));
         }
         let p = crate::eval::Program::compile_with(e, &[], params).ok()?;
         crate::expand::note_params(p.used_params());
@@ -63,35 +78,43 @@ impl Value {
 
     fn times(&self, o: &Value) -> Value {
         match (&self.exact, &o.exact) {
-            (Some(a), Some(b)) => Value::rational(a.clone() * b),
+            (Some([a, b]), Some([c, d])) => Value::gaussian([a.clone() * c - b.clone() * d, a.clone() * d + b.clone() * c]),
             _ => Value { z: self.z * o.z, exact: None },
         }
     }
 
     fn plus(&self, o: &Value) -> Value {
         match (&self.exact, &o.exact) {
-            (Some(a), Some(b)) => Value::rational(a.clone() + b),
+            (Some([a, b]), Some([c, d])) => Value::gaussian([a.clone() + c, b.clone() + d]),
             _ => Value { z: self.z + o.z, exact: None },
         }
     }
 
     /// 文が値そのものか（丸めていないか）
     fn plain(&self) -> bool {
-        self.exact.as_ref().is_some_and(super::zeros::plain)
+        self.exact.as_ref().is_some_and(|q| q.iter().all(super::zeros::plain))
     }
 
     fn text(&self) -> String {
         if self.is_undecided() {
             return "未定".into();
         }
-        if let Some(q) = &self.exact {
-            return super::zeros::number(q);
-        }
         let short = |v: f64| format_number(format!("{v:.3}").parse().unwrap_or(v));
+        let [re, im] = match &self.exact {
+            Some([a, b]) => [super::zeros::number(a), super::zeros::number(b)],
+            None => [short(self.z.re), short(self.z.im)],
+        };
+        // 虚部の大きさが 1 なら i だけ、分数なら (1/3)i
+        let unit = |b: &str| match b {
+            "1" => "i".into(),
+            b if b.contains('/') => format!("({b})i"),
+            b => format!("{b}i"),
+        };
+        let size = im.trim_start_matches('−');
         match (self.z.re, self.z.im) {
-            (a, 0.0) => short(a),
-            (0.0, b) => format!("{}i", short(b)),
-            (a, b) => format!("{}{}{}i", short(a), if b < 0.0 { "−" } else { "+" }, short(b.abs())),
+            (_, 0.0) => re,
+            (0.0, b) => format!("{}{}", if b < 0.0 { "−" } else { "" }, unit(size)),
+            (_, b) => format!("{re}{}{}", if b < 0.0 { "−" } else { "+" }, unit(size)),
         }
     }
 }
@@ -109,8 +132,8 @@ pub(crate) enum Part {
     Sum,
 }
 
-/// 軸の役を ⚙ から決める。選んでいない軸は、1 つ目の空きが縦、2 つ目が横、残りは 1 番に固定
-pub(crate) fn parts(row: &Row, axes: usize) -> Result<Vec<Part>, String> {
+/// 軸の役を ⚙ から決める。選んでいない軸は、後ろの `summed` 本が足す、ほかは 1 つ目の空きが縦、2 つ目が横、残りは 1 番に固定
+pub(crate) fn parts(row: &Row, axes: usize, summed: usize) -> Result<Vec<Part>, String> {
     let chosen: Vec<Option<&str>> = (1..=axes).map(|k| row.settings.text(&format!("tax{k}"))).collect();
     let taken = |what: &str| chosen.iter().filter(|c| **c == Some(what)).count();
     for (what, name) in [("down", "縦"), ("across", "横")] {
@@ -125,6 +148,7 @@ pub(crate) fn parts(row: &Row, axes: usize) -> Result<Vec<Part>, String> {
                 Some("down") => Part::Down,
                 Some("across") => Part::Across,
                 Some("sum") => Part::Sum,
+                None if k + summed >= axes => Part::Sum,
                 None if down => {
                     down = false;
                     Part::Down
@@ -280,14 +304,14 @@ fn weights(row: &Row, parts: &[Part]) -> Result<Vec<Option<Vec<Value>>>, String>
         .collect()
 }
 
-/// 図。`name` は呼び名、`letters` は軸の文字（無ければ i, j, k, …）、`cells` は行優先の成分の式（決めていない成分は `None`）
-pub(crate) fn picture(row: &Row, name: &str, letters: Option<&[String]>, shape: &[usize], cells: &[Option<Expr>]) -> Result<Scene, String> {
+/// 図。`summed` は、和の行の足す番号の本数（後ろの軸。無ければ 0）。`name` は呼び名、`letters` は軸の文字（無ければ i, j, k, …）、`cells` は行優先の成分の式（決めていない成分は `None`）
+pub(crate) fn picture(row: &Row, name: &str, letters: Option<&[String]>, shape: &[usize], cells: &[Option<Expr>], summed: usize) -> Result<Scene, String> {
     let size = shape.iter().map(usize::to_string).collect::<Vec<_>>().join("×");
-    let mut out = Scene::new(format!("{name} の成分の格子（{} 軸、{size}）", shape.len()));
+    let mut out = Scene::new(if summed > 0 { format!("{name}足し算の内訳（足す前の項 {size}）") } else { format!("{name} の成分の格子（{} 軸、{size}）", shape.len()) });
     let Some(values) = cells.iter().map(|e| e.as_ref().map_or_else(|| Some(Value::undecided()), |e| Value::of(e, row.params))).collect::<Option<Vec<_>>>() else {
         return Err(format!("{name} の成分に、数と決まらないものがあります（文字はスライダーか定義にしてください）"));
     };
-    let parts = parts(row, shape.len());
+    let parts = parts(row, shape.len(), summed);
     // ⚙ に渡す軸の役（誤りのときも、直せるように出す）
     if let Ok(p) = &parts {
         for (p, n) in p.iter().zip(shape) {
@@ -318,7 +342,7 @@ pub(crate) fn picture(row: &Row, name: &str, letters: Option<&[String]>, shape: 
     };
     if row.draw {
         let letters: Vec<String> = letters.map_or_else(|| (0..shape.len()).map(letter).collect(), <[String]>::to_vec);
-        draw(row, &mut out, name, &letters, &table);
+        draw(row, &mut out, if summed > 0 { "項" } else { name }, &letters, &table);
     }
     Ok(out)
 }
@@ -467,7 +491,7 @@ fn draw(row: &Row, out: &mut Scene, name: &str, letters: &[String], t: &Table) {
     out.note(format!("{summed} について足す: 和の ({}, {}) 成分 {} {}（{} 個の項の和{}）", i + 1, j + 1, if e.sum.plain() || e.sum.is_undecided() { "=" } else { "≈" }, e.sum.text(), e.terms.len(), if heavy { "。項は、成分 × 重み" } else { "" }));
     let shown = e.terms.iter().map(|t| t.2.text()).collect::<Vec<_>>();
     // 項が多いときは、文には初めの 8 つ（棒は全部）
-    let list = shown.iter().take(8).map(|t| if t.starts_with('−') { format!("({t})") } else { t.clone() }).collect::<Vec<_>>().join(" + ");
+    let list = shown.iter().take(8).map(|t| if t.contains('−') || t.contains('+') { format!("({t})") } else { t.clone() }).collect::<Vec<_>>().join(" + ");
     if e.sum.is_undecided() {
         out.note("足す項に未定の成分があるので、和も未定です");
         return;

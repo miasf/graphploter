@@ -97,6 +97,19 @@ fn open_sum(e: &Expr) -> Option<(Vec<String>, &Expr)> {
     Some((names, body))
 }
 
+/// 番号を動かす和か
+fn is_sum(e: &Expr) -> bool {
+    open_sum(e).is_some() || matches!(e, Expr::Binder { op, .. } if op == "sum")
+}
+
+/// einsum の書き方: 因子と、その番号（`letters` の番号）、番号ごとの大きさ、答えに残す番号
+struct Network {
+    factors: Vec<(Tensor, Vec<usize>)>,
+    sizes: Vec<usize>,
+    out: Vec<usize>,
+    letters: Vec<char>,
+}
+
 impl Sheet {
     pub(super) fn new(defs: Rc<Defs>, params: &Params) -> Sheet {
         Sheet {
@@ -293,6 +306,70 @@ impl Sheet {
     /// 番号の文字を軸にした値（名前の無い式）
     pub(super) fn unnamed(self: &Rc<Self>, r: &Rule) -> Got<Tensor> {
         self.part(r, r.places.as_deref().unwrap_or_default(), None)
+    }
+
+    /// 和 $\sum$・einsum の、足す前の項のテンソル。軸は、残る番号 `letters`（大きさ `shape`）、足す番号の順。
+    /// 足す番号の名前も返す。外側が和でない式・1 から始まらない和は None
+    pub(super) fn summands(self: &Rc<Self>, e: &Expr, mut letters: Vec<String>, mut shape: Vec<usize>) -> Got<Option<(Tensor, Vec<String>)>> {
+        let free = letters.len();
+        let mut body = e;
+        // 和の前の係数 2Σ…・−Σ…・(1/2)Σ…（項ごとに掛ける）
+        let mut scale: Vec<Expr> = Vec::new();
+        if let Expr::Apply { name, args, .. } = body {
+            if name == "einsum" && !self.known(name) && free == 0 {
+                let n = self.network(args, &Env::new())?;
+                let summed: Vec<usize> = (0..n.sizes.len()).filter(|k| !n.out.contains(k)).collect();
+                if summed.is_empty() {
+                    return Ok(None);
+                }
+                let names = summed.iter().map(|&k| text::own(&n.letters[k].to_string())).collect();
+                let all = [n.out, summed].concat();
+                return Ok(Some((contraction(n.factors, n.sizes, all), names)));
+            }
+        }
+        loop {
+            if let Some((vars, inner)) = open_sum(body) {
+                for v in vars {
+                    let Some(n) = self.extent(inner, &v)?.or(self.ranges.get(&v).copied()) else { return Ok(None) };
+                    letters.push(v);
+                    shape.push(n);
+                }
+                body = inner;
+                continue;
+            }
+            match body {
+                Expr::Binder { op, var, args, body: inner } if op == "sum" && args.len() == 2 => {
+                    // 端がほかの番号で変わる和（Σ_{i<j}）は、箱の形にならない
+                    let env = Env::new();
+                    let (Ok(1), Ok(n)) = (self.whole(&args[0], &env), self.whole(&args[1], &env)) else { return Ok(None) };
+                    let Some(n) = usize::try_from(n).ok().filter(|n| *n > 0) else { return Ok(None) };
+                    letters.push(var.clone());
+                    shape.push(n);
+                    body = inner;
+                }
+                Expr::Neg(inner) => {
+                    scale.push(Expr::Num(-1.0));
+                    body = inner;
+                }
+                // 掛ける数は、和の中の番号を含まないものだけ（Σ の外の文字と紛れない）
+                Expr::Bin(BinOp::Mul, a, inner) if letters.len() == free && !self.touches(a) && is_sum(inner) => {
+                    scale.push((**a).clone());
+                    body = inner;
+                }
+                Expr::Bin(BinOp::Div, inner, a) if letters.len() == free && !self.touches(a) && is_sum(inner) => {
+                    scale.push(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), a.clone()));
+                    body = inner;
+                }
+                _ => break,
+            }
+        }
+        // 足す番号が残る番号と同じ文字なら、軸を分けられない
+        if letters.len() == free || (1..letters.len()).any(|k| letters[..k].contains(&letters[k])) {
+            return Ok(None);
+        }
+        let summed = letters[free..].to_vec();
+        let body = scale.into_iter().fold(body.clone(), |b, c| Expr::Bin(BinOp::Mul, Box::new(c), Box::new(b)));
+        Ok(Some((self.lettered(body, letters, shape, Env::new()), summed)))
     }
 
     /// 番号の文字 `letters` を軸にしたテンソル
@@ -973,6 +1050,13 @@ impl Sheet {
 
     /// `einsum("ij,jk->ik",A,B)`: 答えに無い番号について足す
     fn einsum(self: &Rc<Self>, args: &[Expr], env: &Env) -> Got<Tensor> {
+        let n = self.network(args, env)?;
+        let v = contraction(n.factors, n.sizes, n.out);
+        if v.axes() == 0 { Ok(Tensor::scalar(v.at(&[])?)) } else { Ok(v) }
+    }
+
+    /// einsum の書き方を読む
+    fn network(self: &Rc<Self>, args: &[Expr], env: &Env) -> Got<Network> {
         let Some((Expr::Text(rule), rest)) = args.split_first() else {
             return say("einsum(\"ij,jk->ik\", A, B) の形で書いてください（1 つ目は番号の付け方）");
         };
@@ -1020,8 +1104,7 @@ impl Sheet {
                 once.iter().filter_map(|c| letters.iter().position(|x| x == c)).collect()
             }
         };
-        let v = contraction(factors, sizes, out);
-        if v.axes() == 0 { Ok(Tensor::scalar(v.at(&[])?)) } else { Ok(v) }
+        Ok(Network { factors, sizes, out, letters })
     }
 
     /// 標準の単位ベクトル $e_k$（次元は、宣言した形か、行に書いてある番号の最大）

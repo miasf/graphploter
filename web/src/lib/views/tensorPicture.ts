@@ -42,10 +42,25 @@ export function isTensorPictureRow(item: Row): boolean {
   return isPlaneRow(item) || isFamilyRow(item)
 }
 
-/** 番号 2 つ以上の、数の族の定義の行か（T_{ijk} = …, 1 ≤ i ≤ 2, …）。もう入れてある行も */
+/** 番号の付いた成分を足す行 Σ_k T_{ijk}w_k・S_{ij}=Σ_k …・einsum(…) か（足している項の内訳を出せる。core/src/tensors.rs の terms） */
+export function isSumRow(latex: string): boolean {
+  const text = latex.replace(/\\(?:left|right|limits|nolimits|displaystyle)(?![a-zA-Z])|\\[,;!: ]|\s/g, '')
+  // 左辺は、名前か番号の付いた名前だけ
+  const body = text.replace(/^[A-Za-z](?:_(?:[a-z]|\{[a-z,]+\}))?=/, '')
+  if (/^\\operatorname\{einsum\}\(/.test(body)) return true
+  const sum = /^-?(?:\d+|\\frac\{\w+\}\{\w+\}|[A-Za-z])?\\sum_(?:([a-z])|\{([a-z](?:,[a-z])*)(?:=1)?\})(\^)?/.exec(body)
+  if (!sum || /[=<>]|\\(?:infty|leq?|geq?|neq?)(?![a-zA-Z])/.test(body.slice(sum[0].length))) return false
+  const letters = (sum[1] ?? sum[2]).split(',')
+  const names = [...body.slice(sum[0].length).matchAll(/[A-Za-z]_(?:([a-z])|\{([^{}]*)\})/g)].map((m) => m[1] ?? m[2])
+  // 端の書いてある Σ_{k=1}^{n} a_k は数列の和。行列・テンソルの成分があるものだけ
+  return names.some((n) => letters.some((v) => n.includes(v)) && (!sum[3] || n.replace(/[^a-z]/g, '').length > 1))
+}
+
+/** 成分の格子にできる行か: 番号 2 つ以上の数の族（T_{ijk} = …, 1 ≤ i ≤ 2, …）・テンソルの行・成分を足す行。もう入れてある行も */
 export function isFamilyRow(item: Row): boolean {
   if (item.param !== undefined) return false
   if (item.view?.[CELLS_ON] === true) return true
+  if (!item.error && isSumRow(item.latex)) return true
   // 軸 3 本からのテンソルの行（core/src/tensors.rs。形の宣言だけの行・真偽の行には出さない）
   if (item.scene?.feature === 'tensors') return !item.error && / のテンソル（軸 \d+ 本、成分/.test(item.kind ?? '')
   return !item.error && /の定義（番号の付いた数の族/.test(item.kind ?? '') && /^\s*[A-Za-z]_\{(?:\s*[a-z]\s*,?){2,}\}/.test(item.latex)

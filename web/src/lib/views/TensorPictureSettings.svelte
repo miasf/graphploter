@@ -4,12 +4,13 @@
   import { prettyName } from '../params'
   import type { ViewPanelProps } from './panels'
   import TensorGridSettings from './TensorGridSettings.svelte'
-  import { CELLS_ON, isFamilyRow, isPlaneRow, PLANE_KEYS, PLANE_ON, slidersOf } from './tensorPicture'
+  import { CELLS_ON, isFamilyRow, isPlaneRow, isSumRow, PLANE_KEYS, PLANE_ON, slidersOf } from './tensorPicture'
 
   let { item, onView, ask, field }: ViewPanelProps = $props()
 
   const on = $derived(item.view?.[PLANE_ON] === true)
   const names = $derived(slidersOf(item))
+  const sums = $derived(isSumRow(item.latex))
   /** 計算エンジンが選んだ横・縦（図が出ている間） */
   const now = $derived(PLANE_KEYS.map((k) => item.scene?.knobs?.find((b) => b.key === k)?.slider ?? ''))
   /** 片方を選び直したら、もう片方とは違う名前にする（同じ名前なら入れ替え） */
@@ -39,7 +40,7 @@
 {#if isFamilyRow(item)}
   <label class="check">
     <input type="checkbox" checked={item.view?.[CELLS_ON] === true} onchange={(e) => onView({ [CELLS_ON]: e.currentTarget.checked || undefined })} />
-    成分の格子にする（断面・足す軸）
+    {sums ? '足している項を並べる（和の内訳）' : '成分の格子にする（断面・足す軸）'}
   </label>
   <!-- 軸の数だけの欄は、スイッチの下に（出入りしても、スイッチは動かない） -->
   <TensorGridSettings {item} {onView} {ask} {field} />
