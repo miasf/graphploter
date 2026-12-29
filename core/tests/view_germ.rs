@@ -332,3 +332,11 @@ fn other_coefficients() {
     let t = germ("(z+i*w)^(2)", "germv=link").1;
     same(&t, &[], &["μ（ミルナー数）="], "重なった直線（複素数の係数）");
 }
+
+/// 複素数と読めなかった集合は、実数の集合のまま（実数の曲線として開くボタンだけ）
+#[test]
+fn real_sets_keep_their_reading() {
+    let l = read(&["⦃(z,w)∣z^(2)=w^(3), abs(z)^(2)+abs(w)^(2)<1⦄"], 3, &[], "").unwrap();
+    assert!(!l.kind.contains("複素数として読みました") && !l.kind.contains("絡み目"), "{}", l.kind);
+    assert!(l.over.is_none_or(|s| s.actions.is_empty()));
+}

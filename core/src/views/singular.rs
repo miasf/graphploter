@@ -368,6 +368,7 @@ fn study(row: &Row, given: &str) -> Option<Found> {
                 return Some(Found::Own(s));
             }
         }
+        around::forget();
         return of_set(row, &vars, false, &cond, head);
     }
     // V ∩ S（どちらも ℂ² の集合）
