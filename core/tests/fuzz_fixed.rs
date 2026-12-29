@@ -52,10 +52,22 @@ fn torn_rows_are_refused_without_a_crash() {
         "@forall⦃n∈ℕ⦄ (1+sqrt(2))^n+(1-sqrt(2))^n∈ℤ",
         "A=@prodsets⦃n;1⦄ [0,1]",
         "@diff(éx) @diff(y) f(1,2)",
+        "⦃∁Ax∣(x∈{vec_F}_9)∧(x=0⦄⦄",
+        "@cvol(abs(z-i)<2;⦄(z^(2))",
+        "@forall⟦n∈ℕ⟧ N_(K/ℚ)((3+ sqrt(7))^(n)⟩∈ℤ",
+        "@eig(⟦1,2,3;4,5,6;7,8,10⟧⦄",
+        "⦃z∣(∅z∈ℂ)∧(abs(z)<=1⟧⦄",
+        "D=⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; E=⦃(x,y)∣(x-1)^(2)+y^(2)<=1⦄ ; ∂(D∪E⟧=0",
+        "P=(⦃⦄,∣)",
         // 引数の数が足りない命令
         "@residue([0,∞)+(1,2))",
         "@cross(1+cos(theta))",
         "@compose(f)",
+        "@padicabs(@cases(1,@sum(k,1,3) X_(k)>=8;0)) =2^(-v_3(x))",
+        "@padicabs(2,x) ≠ @padicabs(2,y) ⇒ @padicabs(2,x+y) = max ( @padicabs(2,x) , @padicabs(2) )",
+        "@forall(x) @rnd(df(X)+1) * @rnd(mu,nu,x) =2",
+        "@rnd(nu) = @rnd(nu,mu)",
+        "(@iterintin(0,1,X,1,2))=((2)/(3))",
         "X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} +f {cal_L}_(é) {alpha}",
     ] {
         let got = row(line);
@@ -137,6 +149,65 @@ fn huge_figures_keep_only_the_lines_near_the_view() {
     for c in ["1", "1000000", "2147483648", "1e100"] {
         let n = size(&format!("$c={c} ; {{gamma}} (t)=(cos t, sin t,c(((t)/(2 pi))-1)) ; {{frame}} ({{gamma}} ,3)"));
         assert!((1..200_000).contains(&n), "{c}: {n}");
+    }
+}
+
+/// 分数の合同式は、文の中のどこにあっても、1 つだけの行と同じ読み。前は 1/2 ≡ 3 (mod 5) も 1/2 ≢ 3 (mod 5) も「真」だった
+#[test]
+fn congruences_of_fractions_mean_the_same_everywhere() {
+    for (line, truth) in [
+        // 2⁻¹ = 3 (mod 5)・3⁻¹ = 2 (mod 5)・3⁻¹ = 5 (mod 7)
+        ("mod((((1)/(2)))-(3),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)≠0", false),
+        ("mod((((1)/(2)))-(2),5)≠0", true),
+        ("¬(mod((((1)/(2)))-(3),5)=0)", false),
+        ("¬(mod((((1)/(2)))-(4),5)=0)", true),
+        ("mod((((1)/(2)))-(3),5)=0∧mod((((1)/(3)))-(2),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)=0∧mod((((1)/(3)))-(3),5)=0", false),
+        ("mod((((1)/(2)))-(3),5)=0⇔1=1", true),
+        ("mod((((1)/(2)))-(3),5)=0⇒mod((2*3)-(1),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)=0⇒mod((2*3)-(2),5)=0", false),
+        ("mod((((1)/(3)))-(5),7)=0∨1=2", true),
+        ("mod((((2)/(3)))-(((3)/(4))),11)≠0", true),
+        ("$m=7 ; mod((((1)/(3)))-(5),m)≠0", false),
+        ("$m=5 ; mod((((1)/(3)))-(5),m)≠0", true),
+        ("mod((7)-(2),5)≠0", false),
+        ("mod((7)-(3),5)≠0", true),
+    ] {
+        let got = row(line).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{line}: {got}");
+    }
+    // 分母が法と互いに素でなければ、どこにあっても意味が決まらない
+    for line in ["mod((((1)/(2)))-(3),4)=0", "mod((((1)/(2)))-(3),4)≠0", "mod((((1)/(2)))-(3),4)=0∨1=1"] {
+        let got = row(line).unwrap();
+        assert!(got.starts_with("意味が決まりません"), "{line}: {got}");
+    }
+}
+
+/// 等式の左右を入れ替えても、同じ厳密な解（前は、片方だけ解が出なかった）
+#[test]
+fn turned_equations_have_the_same_solutions() {
+    let exact = |s: &str| graph_core::exact::evaluate(s, &Params::new()).latex;
+    for (l, r, x) in [
+        ("log(x)+log(x-3)", "1", "x=5"),
+        ("log(x)+log(x-9)", "1", "x=10"),
+        ("ln(x)+ln(x-1)", "ln(2)", "x=2"),
+        ("sqrt(x)+sqrt(x-1)", "1", "x=1"),
+        ("abs(x-1)", "3", "x=-2,\\ 4"),
+        ("x^(2)-5x", "-6", "x=2,\\ 3"),
+    ] {
+        assert_eq!((exact(&format!("{l}={r}")).as_str(), exact(&format!("{r}={l}")).as_str()), (x, x), "{l}={r}");
+    }
+}
+
+/// ζ(n) の n がとても大きい行。前は、分母の k^n をそのまま作ってメモリがあふれた
+#[test]
+fn zeta_far_out_is_almost_one() {
+    for (n, off) in [("2147483648", 0.0), ("100000", 0.0), ("60", 2f64.powi(-60)), ("20", 9.5396203387279e-7), ("4", 0.082323233711138)] {
+        let v = graph_core::equation::eval_constant(&format!("zeta({n})")).unwrap();
+        assert!((v - 1.0 - off).abs() < 1e-15, "{n}: {v}");
+        let r = graph_core::exact::evaluate(&format!("zeta({n})"), &Params::new());
+        assert!(matches!(r.outcome, Outcome::Found(_)), "{n}: {:?}", r.outcome);
     }
 }
 

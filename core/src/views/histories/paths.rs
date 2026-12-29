@@ -252,7 +252,7 @@ fn asked(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Asked, String> {
             (None, digits.into_iter().map(|k| (path.clone(), k)).collect())
         }
         (SIG, _) => return Err(NEEDS_WORD.into()),
-        (BETWEEN, [lo, hi, rest @ ..]) => (Some((x.scalar(lo)?, x.scalar(hi)?)), rest.chunks(2).map(|p| Ok((p[0].clone(), whole(x, &p[1])?))).collect::<Result<_, String>>()?),
+        (BETWEEN, [lo, hi, rest @ ..]) if rest.len() % 2 == 0 => (Some((x.scalar(lo)?, x.scalar(hi)?)), rest.chunks(2).map(|p| Ok((p[0].clone(), whole(x, &p[1])?))).collect::<Result<_, String>>()?),
         (_, rest) if rest.len() % 2 == 0 => (None, rest.chunks(2).map(|p| Ok((p[0].clone(), whole(x, &p[1])?))).collect::<Result<_, String>>()?),
         _ => return Err(NEEDS_WORD.into()),
     };

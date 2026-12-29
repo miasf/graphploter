@@ -384,7 +384,7 @@ pub(crate) fn ratios(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
                 let f = e.calc.put(&e.calc.put(&f, "x", &Term::Sym("#x".into())).ok()?, "y", &Term::Sym("#y".into())).ok()?;
                 (e.calc.put(&e.calc.put(&f, "#x", &e.text(a)?).ok()?, "#y", &e.text(b)?).ok()?, to)
             } else {
-                let f = e.ratio(&args[0], &args[1])?;
+                let f = e.ratio(args.first()?, args.get(1)?)?;
                 match args.get(2) {
                     Some(p) => (e.calc.put(&f, "x", &e.text(p)?).ok()?, end),
                     None if integral => (f, end),

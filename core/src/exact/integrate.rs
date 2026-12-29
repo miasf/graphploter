@@ -1187,6 +1187,11 @@ fn trig_rational_part(g: &Term, w: &str, other: &Term) -> Term {
 
 /// R(s, c) = N/D と置換の種類から、t の有理関数（dθ/dt も掛けた形）
 fn trig_to_univariate(n: &MPoly, d: &MPoly, si: usize, ci: usize, kind: TrigSub) -> Option<(Poly, Poly)> {
+    // sin⁶θ cos^{10⁹}θ を開くと、10⁹ 次の多項式を項ごとに書き出すことになる（時間もメモリも足りない）。開かずに、ほかの道へ
+    const LONGEST: u32 = 4096;
+    if n.t.keys().chain(d.t.keys()).any(|e| e[si].saturating_add(e[ci]) > LONGEST) {
+        return None;
+    }
     let t = Poly::x();
     let one = Poly::constant(Rat::ONE);
     let one_minus_t2 = one.sub(&t.mul(&t));

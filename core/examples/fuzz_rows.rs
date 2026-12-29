@@ -38,6 +38,8 @@ fn answer(line: &str) -> String {
     let defs = rows.join("\n");
     let stage = |s: &str| eprintln!("段: {s}");
     stage("定義");
+    // 画面（`plot`）と同じく、2D かどうかは定義を開く前に決める（ℂ の宣言の行を、空間で z = 0 の上に置くかが変わる）
+    graph_core::equation::set_flat_view(true);
     let _opened = match graph_core::generic::install(&defs, &mut own, &params) {
         Ok(o) => o,
         Err(e) => return format!("err\t{}", clean(&e)),
