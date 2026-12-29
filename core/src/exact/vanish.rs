@@ -170,7 +170,7 @@ pub fn point_text(p: &[(String, Term)]) -> String {
         [(n, v)] => format!("{} = {}", crate::expand::screen_name(n), value(v)),
         _ => format!(
             "({}) = ({})",
-            p.iter().map(|(n, _)| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", "),
+            p.iter().map(|(n, _)| if n.ends_with('}') { n.clone() } else { crate::expand::screen_name(n) }).collect::<Vec<_>>().join(", "),
             p.iter().map(|(_, v)| value(v)).collect::<Vec<_>>().join(", ")
         ),
     }

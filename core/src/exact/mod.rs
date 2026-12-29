@@ -463,6 +463,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::stochastic::report(source, params) {
         return rep;
     }
+    // 添字つきのテンソルの行
+    if let Some(rep) = crate::views::tensors::report(source, params) {
+        return rep;
+    }
     if let Some(text) = crate::views::symmetry::reworded(source, params) {
         return evaluate_with(&text, params, work_limit);
     }

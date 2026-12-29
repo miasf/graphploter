@@ -137,6 +137,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
   try {
     // 番号の付いた族 x_i=…,\quad 1\le i\le n と、関数の列 f_{n+1}(x)=…・g_n(x)=…、点の所属 p\in D（samples/countable.ts）・縮約 C_{ij}=\sum_k…（samples/views/opened.ts）は、名前が正しい
     if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$|^C_\{ij\}=\\sum_k/.test(it.latex)) return false
+    // 番号の付いたテンソル T_{ijk}=…（samples/views/tensors.ts）の名前 T も正しい
+    if (/^[A-Z]_\{ijk\}=/.test(it.latex) || it.latex === String.raw`T=u\otimes v\otimes w`) return false
     // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と点 P_{0,1}=…（core/src/textbook/two_indices.rs）も、名前が正しい
     if (/^(?:[A-Zc]|\\psi)_(?:\{\w,\w\}|i\^n)(?:\\left\(\w\\right\))?=/.test(it.latex) && !/_\{1\\le/.test(it.latex)) return false
     // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい

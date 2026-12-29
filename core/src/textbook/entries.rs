@@ -158,7 +158,7 @@ fn indices(s: &Scan, a: usize, b: usize) -> Option<Vec<Index>> {
 }
 
 /// [`indices`] の文だけ（帽子の付いた番号があれば None）
-pub(super) fn plain_indices(s: &Scan, a: usize, b: usize) -> Option<Vec<String>> {
+pub(crate) fn plain_indices(s: &Scan, a: usize, b: usize) -> Option<Vec<String>> {
     indices(s, a, b)?.into_iter().map(|i| (!i.hat).then_some(i.text)).collect()
 }
 
