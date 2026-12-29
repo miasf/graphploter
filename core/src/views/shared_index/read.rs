@@ -254,6 +254,20 @@ impl<'a> Sheet<'a> {
     /// 有限個の点の集合 `(P,Q,R)`・`⦃P,Q⦄`・`I`・`⦃P_1,…,P_4⦄`
     pub fn points(&self, text: &str) -> Result<Option<Vec<Pt>>, String> {
         let t = text.trim();
+        // I∪J・I∩J・I∖J（全体が括弧の中のこともある）
+        let inside = unwrapped(t);
+        if let Some(&(k, c)) = outside(inside, |c| "∪∩∖".contains(c)).last() {
+            let (Some(a), Some(b)) = (self.points(&inside[..k])?, self.points(&inside[k + c.len_utf8()..])?) else { return Ok(None) };
+            if a.iter().chain(&b).any(|p| p.at[0].is_nan()) {
+                return Ok(None);
+            }
+            let within = |p: &Pt, v: &[Pt]| v.iter().any(|q| q.at == p.at);
+            return Ok(Some(match c {
+                '∪' => a.iter().cloned().chain(b.iter().filter(|p| !within(p, &a)).cloned()).collect(),
+                '∩' => a.iter().filter(|p| within(p, &b)).cloned().collect(),
+                _ => a.iter().filter(|p| !within(p, &b)).cloned().collect(),
+            }));
+        }
         if let Some(n) = crate::views::set_of_sets::name_of(t) {
             if let Some(r) = self.right(&n).filter(|r| braced(r).is_some()) {
                 let found = self.points(r)?;
@@ -411,7 +425,7 @@ impl<'a> Sheet<'a> {
                     None => Ok(None),
                 };
             }
-            let own = crate::views::set_of_sets::name_of(set).and_then(|n| self.right(&n).map(str::to_string)).is_some_and(|r| braced(&r).is_some());
+            let own = set.contains(['∪', '∩', '∖']) || crate::views::set_of_sets::name_of(set).and_then(|n| self.right(&n).map(str::to_string)).is_some_and(|r| braced(&r).is_some());
             let Some(points) = (if own { self.points(set)? } else { None }) else { return Ok(None) };
             return Ok(Some(vec![self.share(points, d)?]));
         }

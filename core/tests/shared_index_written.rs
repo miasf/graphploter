@@ -157,3 +157,56 @@ fn ranks_four_ways() {
     let k = Sheet::new(&["S= @sum(m,1,3) e_(m)⊗e_(m)⊗e_(m)", "{cuts} (S)"]).kind(1);
     assert!(k.contains("どの切り方でも階数 3"), "{k}");
 }
+
+/// 長さに付けた名前・関数・点の集合の和と差
+#[test]
+fn named_lengths() {
+    let f = "f(x,y)= @lap (((0,0),(1,0),(x,y)))";
+    let sets = &format!("{RIGHT} ; I=⦃A,B⦄ ; J=⦃B,C⦄");
+    all(&[
+        (f, "f(3,0)=3", "真"),
+        (f, "f(3,0)=2", "偽"),
+        (f, "f(x,y)=2", "図((1+ sqrt(x^(2)+y^(2))+ sqrt((x-1)^(2)+y^(2)))/(2))=2"),
+        ("g(s,t)= @lap (((0,0),(s,t)))", "g(3,4)=5", "真"),
+        ("g(s,t)= @lap (((0,0),(s,t)))", "g(3,4)=7", "偽"),
+        ("L= @lap (((0,0),(3,4)))", "2L=10", "真"),
+        ("L= @lap (((0,0),(3,4)))", "2L=5", "偽"),
+        (sets, " @lap (I∪J)= @lap ((A,B,C))", "真"),
+        (sets, " @lap (I∪J)= @lap (I)", "偽"),
+        (sets, " @lap (I∩J)=0", "真"),
+        (sets, " @lap (I∪J)=6", "真"),
+    ]);
+}
+
+/// 成分で決めたテンソルとの等式と、共有の積の成分 Y_{222}
+#[test]
+fn components_of_a_shared_tensor() {
+    let t = &format!("T_(ijk)= @cases(1, i=j=k; 0) ,1<=i<=3,1<=j<=3,1<=k<=3 ; {RIGHT}");
+    let y = &format!("{RIGHT} ; Y= @ddir((A,B,C)) (3)");
+    // 4 番目の成分が 0 の、次元 4 の軸: 次元 3 のものとは等しくない
+    let wide = &format!("T_(ijk)= @cases(1, i=j=k≤3; 0) ,1<=i<=4,1<=j<=4,1<=k<=4 ; {RIGHT}");
+    all(&[
+        (t, " @ddir((A,B,C)) (3)=T", "真"),
+        (t, " @ddir((A,B,C)) (4)=T", "偽"),
+        (wide, " @ddir((A,B,C)) (3)=T", "偽"),
+        (y, "Y_222=1", "真"),
+        (y, "Y_221=1", "偽"),
+        (y, "Y_221=0", "真"),
+    ]);
+}
+
+/// 有理数の全部を動く a, b の a + b√m と、行列（√m を掛ける写像）のトレース・行列式
+#[test]
+fn traces_with_letters() {
+    let k = "K=ℚ( sqrt(5))";
+    let q = " @forall(a∈ℚ) @forall(b∈ℚ) ";
+    all(&[
+        (k, &format!("{q}{{Tr}}_(K/ℚ)(a+b sqrt(5))=2a"), "真"),
+        (k, &format!("{q}{{Tr}}_(K/ℚ)(a+b sqrt(5))=2b"), "偽"),
+        (k, &format!("{q}N_(K/ℚ)(a+b sqrt(5))=a^(2)-5b^(2)"), "真"),
+        (k, &format!("{q}N_(K/ℚ)(a+b sqrt(5))=a^(2)+5b^(2)"), "偽"),
+        ("", "{Tr}_(ℚ( sqrt(5))/ℚ)(1+2 sqrt(5))= @tr ⟦1,10;2,1⟧", "真"),
+        ("", "N_(ℚ( sqrt(5))/ℚ)(1+2 sqrt(5))= @det ⟦1,10;2,1⟧", "真"),
+        ("", "N_(ℚ( sqrt(5))/ℚ)(1+2 sqrt(5))= @det ⟦1,2;2,1⟧", "偽"),
+    ]);
+}

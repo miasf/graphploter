@@ -25,6 +25,8 @@ pub(super) struct Base {
 pub(super) enum Form {
     Shares(Vec<Share>),
     Listed(Explicit),
+    /// 成分で決めたテンソル $T_{ijk}=\dots$（形も決まっている）
+    Known(Sparse),
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +55,17 @@ struct Terms<'a, 'b> {
 }
 
 impl Terms<'_, '_> {
+    /// 成分で決めた行 `T_(ijk)=…` のある名前の、成分
+    fn known(&self, t: &str) -> Option<Result<Sparse, String>> {
+        let n = name_of(t).filter(|_| self.plain)?;
+        let heads = [format!("{n}_("), format!("{}_(", t.trim())];
+        self.sheet.lines.iter().any(|l| l.contains('=') && heads.iter().any(|h| l.trim_start().starts_with(h))).then(|| {
+            let job = crate::timing::job();
+            let lines: Vec<String> = self.sheet.lines.iter().filter(|l| name_of(l.split('=').next().unwrap_or("")).is_none_or(|m| !self.sheet.tensor_name(&m))).cloned().collect();
+            super::outside(self.sheet.params, t.trim(), &lines, &|| job.out_of_time())
+        })
+    }
+
     fn base(&mut self, text: &str) -> Result<usize, String> {
         let t = bare(text).to_string();
         if let Some(k) = self.forms.iter().position(|f| f.0 == t) {
@@ -62,6 +75,8 @@ impl Terms<'_, '_> {
             Form::Shares(v)
         } else if let Some(e) = self.sheet.explicit(&t)? {
             Form::Listed(e)
+        } else if let Some(t) = self.known(&t) {
+            Form::Known(t?)
         } else {
             return Err(format!("{} は、添字の共有の積 D_I(d)⊗… か、e_j で書いた和で決めてください", named(&t)));
         };
@@ -123,7 +138,7 @@ impl Terms<'_, '_> {
                 if k > 0 && t[..k].ends_with(|c: char| c.is_alphabetic() || "_{@".contains(c)) {
                     continue;
                 }
-                if self.sheet.product(&t[k..])?.is_none() && self.sheet.explicit(&t[k..])?.is_none() {
+                if self.sheet.product(&t[k..])?.is_none() && self.sheet.explicit(&t[k..])?.is_none() && self.known(&t[k..]).is_none() {
                     continue;
                 }
                 let Ok(c) = self.sheet.coefficient(&t[..k]) else { continue };
@@ -216,6 +231,13 @@ impl Terms<'_, '_> {
                         None => shape = Some((shown.clone(), e.shape.clone())),
                     }
                     e
+                }
+                Form::Known(t) => {
+                    if let Some((first, s)) = shape.as_ref().filter(|(_, s)| *s != t.shape) {
+                        return Err(format!("{first} と {shown} は、点ごとの次元が違う（{s:?} と {:?}）{DIFFERENT}", t.shape));
+                    }
+                    shape.get_or_insert_with(|| (shown.clone(), t.shape.clone()));
+                    t.clone()
                 }
                 Form::Listed(e) => {
                     if !at.is_empty() && e.axes != at.len() {
@@ -327,7 +349,7 @@ fn same_tensor(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String> {
         }
     }
     let shared = |t: &str| terms(bare(t)).iter().any(|(_, t)| {
-        t.char_indices().any(|(k, c)| (k == 0 || !t[..k].ends_with(|c: char| c.is_alphanumeric() || "_{@".contains(c)) || t[..k].ends_with(|c: char| c.is_ascii_digit())) && !c.is_ascii_digit() && matches!(sheet.product(&t[k..]), Ok(Some(_))))
+        t.char_indices().take_while(|(k, _)| !t[..*k].contains('@')).any(|(k, c)| (k == 0 || !t[..k].ends_with(|c: char| c.is_alphanumeric() || "_{@".contains(c)) || t[..k].ends_with(|c: char| c.is_ascii_digit())) && !c.is_ascii_digit() && matches!(sheet.product(&t[k..]), Ok(Some(_))))
     });
     if !shared(h) && !shared(r) {
         return Ok(None);
@@ -440,6 +462,7 @@ fn used(b: &Base, at: &[Pt]) -> Used {
             let odd = v.iter().find(|s| s.points.len() > 2).map(|s| format!("{} は、1 つの添字を {} の {} 点で共有しています", b.shown, group(&s.points), s.points.len()));
             Used { terms: 1, longest: v.iter().map(Share::value).sum(), odd }
         }
+        Form::Known(_) => Used { terms: 1, longest: 0.0, odd: Some(format!("{} は、成分で決めたテンソルです", b.shown)) },
         Form::Listed(e) => {
             let mut out = Used { terms: 0, longest: 0.0, odd: None };
             for m in e.monos.iter().filter(|m| !m.empty()) {
@@ -510,7 +533,7 @@ fn split_scene(row: &Row, n: u32, bases: &[Base], at: &[Pt], whole: &Powers, par
     let list: Vec<Used> = z.0.keys().map(|k| used(&bases[*k], at)).collect();
     let need = match &y.form {
         Form::Shares(v) => Some(exactly(row, &format!("{n}*({})", weight(v)))),
-        Form::Listed(_) => None,
+        Form::Listed(_) | Form::Known(_) => None,
     };
     let need_text = need.as_ref().map_or(format!("{} は共有の積でないので、w は決まりません", y.shown), |w| format!("{n}·w({}) {}", y.shown, w.0));
     match list.iter().find_map(|u| u.odd.clone()) {

@@ -144,7 +144,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Resul
     let named = kinds.iter().any(|k| *k != Some(false)) || src.lines().any(|l| l.contains('⊗') && l.contains("e_("));
     let sized = named || src.lines().chain(rows.iter().map(String::as_str)).any(sized);
     let own: Vec<usize> = (0..rows.len()).filter(|k| stirred(&rows[*k], sized, named)).collect();
-    if own.is_empty() && kinds.iter().all(|k| *k == Some(false)) {
+    let lengths = |l: &str| ["@lap", "w("].iter().any(|w| l.contains(w)) && l.contains('=') && stirred(l, sized, named);
+    let sized_defs = src.lines().any(|l| lengths(l.trim()));
+    if own.is_empty() && !sized_defs && kinds.iter().all(|k| *k == Some(false)) {
         return Ok(None);
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
@@ -170,6 +172,32 @@ fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Resul
         let now = keep(&|k, l| kinds[k] == Some(false) || kinds[k].is_none() && !tensor(l));
         fewer |= now != kept;
         kept = now;
+    }
+    // Y_{222} と書いた行があれば、1 つの添字を共有する Y の成分の定義を、テンソルの段（tensors.rs）に渡す
+    for n in rows.iter().flat_map(|r| components_in(r, &lines)).collect::<std::collections::BTreeSet<String>>() {
+        let sheet = Sheet::new(lines.clone(), params);
+        if let Ok(Some(shares)) = sheet.product(&n) {
+            if let Some(line) = component_rule(&n, &shares) {
+                kept = format!("{kept}\n{line}");
+                fewer = true;
+            }
+        }
+    }
+    // 定義の行の中の w・Δ も、距離の式に（f(x,y)=Δ(…)・L=Δ(…)）。読めない行は、そのまま（その行が誤りを言う）
+    if sized_defs {
+        let turned: Vec<String> = kept
+            .lines()
+            .map(|l| {
+                let sheet = Sheet::new(lines.clone(), params);
+                match read_line(l.trim(), &sheet) {
+                    Ok(Some((New::Text(t), _))) if lengths(l.trim()) => t,
+                    _ => l.to_string(),
+                }
+            })
+            .collect();
+        let turned = turned.join("\n");
+        fewer |= turned != kept;
+        kept = turned;
     }
     for k in own {
         let sheet = Sheet::new(lines.clone(), params);
@@ -197,6 +225,32 @@ fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Resul
         MEMORY.with(|m| m.borrow_mut().pending[held.0].push((k, text, notes, used)));
     }
     Ok(fewer.then_some(kept))
+}
+
+/// 文に `Y_222`・`Y_(221)` の形で出てくる、右辺のある大文字の名前
+fn components_in(text: &str, lines: &[String]) -> Vec<String> {
+    let shares = |n: &str| lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| name_of(h).as_deref() == Some(n) && ["@ddir((", "D_(", "{share}"].iter().any(|w| r.contains(w))));
+    let mut out = Vec::new();
+    for (k, _) in text.match_indices('_') {
+        let Some(c) = text[..k].chars().next_back().filter(char::is_ascii_uppercase) else { continue };
+        let alone = !text[..k - 1].ends_with(|c: char| c.is_alphanumeric() || "_{@".contains(c));
+        let sub = text[k + 1..].trim_start_matches('(');
+        if alone && sub.starts_with(|c: char| c.is_ascii_digit()) && shares(&c.to_string()) {
+            out.push(c.to_string());
+        }
+    }
+    out
+}
+
+/// 1 つの添字を共有するテンソルの、成分の定義 `Y_(ijk)=[i=j=k]`
+fn component_rule(name: &str, shares: &[Share]) -> Option<String> {
+    let [one] = shares else { return None };
+    let letters: Vec<&str> = ["i", "j", "k", "l", "m", "n", "p", "q"].into_iter().take(one.points.len()).collect();
+    if one.times != 1 || letters.len() != one.points.len() || letters.len() < 2 {
+        return None;
+    }
+    let ranges: String = letters.iter().map(|l| format!(",1<={l}<={}", one.d)).collect();
+    Some(format!("{name}_({})= @cases(1, {}; 0) {ranges}", letters.concat(), letters.join("=")))
 }
 
 fn stamp(text: &str) -> u32 {
@@ -342,6 +396,13 @@ fn loose(line: &str, sheet: &Sheet) -> Vec<Loose> {
             if let Some(name) = name_of(name).filter(|n| !out.iter().any(|l| l.name == *n)) {
                 out.push(Loose { name, counts });
             }
+        }
+    }
+    // f(s,t)=Δ(…) の s, t
+    let head = line.split_once('=').and_then(|(h, _)| h.trim().strip_suffix(')')?.split_once('(')).filter(|(f, _)| name_of(f).is_some());
+    for v in head.map_or(Vec::new(), |(_, a)| split(a, |c| c == ',')).into_iter().filter_map(name_of) {
+        if !out.iter().any(|l| l.name == v) && sheet.right(&v).is_none() {
+            out.push(Loose { name: v, counts: false });
         }
     }
     for v in ["x", "y", "z"] {
@@ -830,14 +891,14 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
         let read;
         let t = match t {
             Tensor::Named(text, lines) => {
-                read = outside(row, text, lines, &stop)?;
+                read = Tensor::Explicit(Explicit { axes: 0, monos: Vec::new() }, outside(row.params, text, lines, &stop)?);
                 &read
             }
             t => t,
         };
         let axes = match t {
             Tensor::Shares(_) => at.len(),
-            Tensor::Explicit(e, _) => e.axes,
+            Tensor::Explicit(_, t) => t.shape.len(),
             Tensor::Named(..) => 0,
         };
         if !at.is_empty() && axes != at.len() {
@@ -907,11 +968,11 @@ fn draw_cuts(row: &Row, tensors: &[(String, Tensor)], at: &[Pt]) -> Result<Scene
 }
 
 /// ほかの書き方で決めたテンソルの、0 でない成分
-fn outside(row: &Row, text: &str, lines: &[String], stop: &dyn Fn() -> bool) -> Result<Tensor, String> {
+fn outside(params: &Params, text: &str, lines: &[String], stop: &dyn Fn() -> bool) -> Result<Sparse, String> {
     let bad = || format!("{} は、添字の共有の積 D_I(d)⊗… か、e_j で書いた和 Σ e_j⊗e_j⊗e_j か、成分で決めたテンソルにしてください", named(text));
     let again = || {
         let mut own = [format!("{{cutstensor}}={text}")];
-        let _open = crate::tensors::open(&lines.join("\n"), &mut own, row.params).ok()?;
+        let _open = crate::tensors::open(&lines.join("\n"), &mut own, params).ok()?;
         crate::tensors::read(text)
     };
     let t = match crate::tensors::read(text).or_else(again) {
@@ -930,7 +991,9 @@ fn outside(row: &Row, text: &str, lines: &[String], stop: &dyn Fn() -> bool) -> 
             out.put(at.iter().map(|k| k - 1).collect(), q);
         }
     }
-    Ok(Tensor::Explicit(Explicit { axes: t.shape().len(), monos: Vec::new() }, out))
+    // 終わりの番号の成分が 0 でも、形は決めたとおり
+    out.shape = t.shape().to_vec();
+    Ok(out)
 }
 
 /// 共有の形で書いたときの長さの文

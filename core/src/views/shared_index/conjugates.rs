@@ -213,17 +213,70 @@ fn quadratic(f: &Field) -> bool {
     f.degree() == 2 && f.basis.iter().all(Rad::real)
 }
 
+/// ∀・∃ で有理数か整数を動く文字と、その範囲
+fn bound(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for head in ["@forall(", "@exists("] {
+        for (k, _) in text.match_indices(head) {
+            let open = &text[k + head.len() - 1..];
+            let Some((n, d)) = matching(open).and_then(|e| open[1..e].split_once('∈')) else { continue };
+            if matches!(d.trim(), "ℚ" | "ℤ" | "ℕ" | "ℚ∖⦃0⦄" | "ℤ∖⦃0⦄") {
+                out.push((n.to_string(), d.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// 有理数を動く文字の入った、2 次の体 $\mathbb Q(\sqrt m)$ の元 $x$: $\sqrt m\mapsto-\sqrt m$ と替えた $x'$ で、$x+x'$・$xx'$
+fn lettered(k: &str, x: &str, trace: bool, quantified: &[(String, String)], sheet: &Sheet) -> Result<Option<(String, String)>, String> {
+    let names = crate::generic::Scan::new(x).map_or(Vec::new(), |s| s.names());
+    if !quantified.iter().any(|(n, _)| names.iter().any(|m| m == n)) {
+        return Ok(None);
+    }
+    let Some((f, name)) = field(k, sheet)?.filter(|(f, _)| f.degree() == 2) else { return Ok(None) };
+    let list = bare(k).trim().to_string();
+    let list = name_of(&list).and_then(|n| sheet.right(&n).map(str::to_string)).unwrap_or(list);
+    let list = bare(&list).trim_start_matches('ℚ').trim().trim_start_matches("@gauss").trim();
+    let root = list.trim_start_matches('(').trim_start();
+    let Some(root) = root.strip_prefix("sqrt").and_then(|r| matching(r).map(|e| &root[..e + 5])) else { return Ok(None) };
+    // √m のほかは、有理数の文字と数の四則・整数の冪だけ
+    let around = x.replace(root, "1");
+    let plain = around.chars().all(|c| c.is_ascii_alphanumeric() || "+-*/^() ".contains(c));
+    let known = names.iter().filter(|n| *n != "sqrt").all(|n| quantified.iter().any(|(m, _)| m == n));
+    if !plain || !known || around.contains("sqrt") || around.contains("surd") || f.basis.len() != 2 {
+        return Ok(None);
+    }
+    let other = x.replace(root, &format!("(-{root})"));
+    let pair = if trace { format!("(({x})+({other}))") } else { format!("(({x})*({other}))") };
+    Ok(Some((pair, format!("{name} の 2 つの埋め込み（{0} をそのままと、−{0} に）の{1}に書き直しました", named(root).replace("sqrt", "√"), if trace { "和" } else { "積" }))))
+}
+
 /// 式の中のトレース・ノルムを値に
 pub(super) fn traces(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<String, String> {
     if !["{Tr}_(", "N_(", "{Nm}_(", "{N}_("].iter().any(|w| text.contains(w)) {
         return Ok(text.into());
     }
-    let member = text.contains(['∈', '∉']);
+    // 行列式・行列のトレースと並んだ式も、ここで値に
+    let quantified = bound(text);
+    let member = {
+        // ∀a∈ℚ の「∈」は、所属の主張ではない
+        let rest = quantified.iter().fold(text.to_string(), |t, (n, d)| t.replace(&format!("({n}∈{d})"), ""));
+        rest.contains(['∈', '∉', '⟦'])
+    };
     let mut out = String::new();
     let mut rest = text;
     while !rest.is_empty() {
         let own = !out.ends_with(|c: char| c.is_alphanumeric() || "_{@".contains(c));
         if let Some((trace, k, x, used)) = call(rest).filter(|_| own) {
+            if let Some((pair, note)) = lettered(k, x, trace, &quantified, sheet)? {
+                out += &pair;
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+                rest = &rest[used..];
+                continue;
+            }
             if let Some((f, name)) = field(k, sheet)?.filter(|(f, _)| member || !quadratic(f)) {
                 let word = if trace { "トレース" } else { "ノルム" };
                 let v = number(x, sheet)?.ok_or_else(|| format!("{} は、有理数と根号だけの数に決まりません", named(x)))?;
