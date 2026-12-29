@@ -233,6 +233,7 @@ pub(crate) mod matrix_forms;
 pub mod modal;
 pub mod order;
 pub mod set_algebra;
+pub(crate) mod unnamed_sets;
 pub mod transitions;
 pub mod walsh;
 pub mod waveform;
@@ -445,6 +446,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("unbounded", unbounded::row),
     // 添字の付いた集合の族の文 i≠j⇒A_i∩A_j=∅（文書 42 の ST2）
     ("pairwise", pairwise::row),
+    // 中身を決めていない集合の文 A ∪ B = B ∪ A（ベン図の区画で判定する。定義のある名前があれば今までの道へ）
+    ("unnamed_sets", unnamed_sets::row),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::shape),
     ("cube", cube::shape),

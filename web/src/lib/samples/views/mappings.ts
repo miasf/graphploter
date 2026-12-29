@@ -95,6 +95,34 @@ export const SAMPLES: ViewSamples = {
   ],
   集合の書き方: [
     {
+      label: 'ド・モルガンの法則のベン図（任意の集合 A, B）',
+      flat: true,
+      view: { dims: 3, half: 4 },
+      items: [
+        { latex: R`\left(A\cup B\right)^c=A^c\cap B^c`, options: { color: BLUE } },
+        { latex: R`\left(A\cap B\right)^c=A^c\cup B^c`, options: { visible: false } },
+        { latex: R`\left(A\cup B\right)^c=A^c\cup B^c`, options: { visible: false } },
+      ],
+    },
+    {
+      label: '成り立たない集合の等式と反例（差集合の結合法則）',
+      flat: true,
+      view: { dims: 3, half: 4 },
+      items: [
+        { latex: R`A\setminus\left(B\setminus C\right)=\left(A\setminus B\right)\setminus C`, options: { color: BLUE } },
+        { latex: R`\left(A\setminus B\right)\setminus C=A\setminus\left(B\cup C\right)`, options: { visible: false } },
+      ],
+    },
+    {
+      label: '包除原理（3 つの有限集合の要素の数）',
+      flat: true,
+      view: { dims: 3, half: 4 },
+      items: [
+        { latex: R`\left|A\cup B\cup C\right|=\left|A\right|+\left|B\right|+\left|C\right|-\left|A\cap B\right|-\left|B\cap C\right|-\left|C\cap A\right|+\left|A\cap B\cap C\right|`, options: { color: BLUE } },
+        { latex: R`\left|A\cup B\right|=\left|A\right|+\left|B\right|\iff A\cap B=\varnothing`, options: { visible: false } },
+      ],
+    },
+    {
       label: '互いに素な集合族とド・モルガンの法則',
       flat: true,
       openFolder: true,
