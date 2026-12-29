@@ -741,6 +741,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     if let Some((_, told)) = indexed {
         crate::views::tensor_uses::told(told);
     }
+    crate::tensors::settle(rows);
     Ok(out)
 }
 

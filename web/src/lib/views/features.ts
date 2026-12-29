@@ -21,6 +21,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
 import { isManyLimit } from './approachPaths.ts'
+import { isTensorPictureRow } from './tensorPicture.ts'
 import { expansionKind } from './expansionRows.ts'
 import { isFibreRow } from './fibreRow.ts'
 import { isTaylorRow } from './taylorTerms.ts'
@@ -75,6 +76,8 @@ export const VIEW_FEATURES = [
   'approach',
   // 状態の分割・モールの円・注意の重み
   'tensor_uses',
+  // スライダー 2 つの平面・テンソルの成分の図（core/src/views/tensor_picture.rs）
+  'tensor_picture',
   // 積分核と、両端の決まった積分方程式（core/src/views/kernel.rs）
   'kernel',
   // 行列と流れの展開（core/src/views/expansion.rs）
@@ -96,7 +99,7 @@ export const VIEW_FEATURES = [
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars' | 'value'> & { view?: PlotItem['view']; integralOf?: number; valuePaint?: [number, number] }
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars' | 'value'> & Partial<Pick<PlotItem, 'usedParams' | 'params'>> & { view?: PlotItem['view']; integralOf?: number; valuePaint?: [number, number] }
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -262,6 +265,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
       return expansionKind(item) !== null
     case 'approach':
       return isManyLimit(item)
+    // スライダー 2 つの平面: スライダーを 2 つ以上使う、数の等式・不等式の行。⚙ を入れる前から出す
+    case 'tensor_picture':
+      return isTensorPictureRow(item)
     // 像の 1 点に来る元の点: 集合・乱数の行の絵に重ねるので、ボタンの付いた行と、もう入れてある行
     case 'fibres':
       return isFibreRow(item)

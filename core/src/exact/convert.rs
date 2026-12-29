@@ -889,7 +889,13 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Bin(op, a, b) => {
-                let (x, y) = leveled(*op, self.term(a)?, self.term(b)?);
+                let x = self.term(a)?;
+                let y = match (op, crate::expand::linalg::stood(b)) {
+                    // M(1, 2)^T: 縦のベクトルを横に書いたもの（展開の段と同じ読み）
+                    (BinOp::Mul, Some(t @ Expr::Tuple(v))) if matches!(&x, Term::Matrix(_, c, _) if *c == v.len()) => self.term(t)?,
+                    _ => self.term(b)?,
+                };
+                let (x, y) = leveled(*op, x, y);
                 if let Some(t) = matrix_function(*op, b, &x, &y)? {
                     return Ok(self.with_matrix_notes(t));
                 }

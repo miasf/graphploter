@@ -86,6 +86,7 @@ import TaylorTermsSettings from './TaylorTermsSettings.svelte'
 import OpenedSettings from './OpenedSettings.svelte'
 import TruthFormsPanel from './TruthFormsPanel.svelte'
 import TruthFormsSettings from './TruthFormsSettings.svelte'
+import TensorPictureSettings from './TensorPictureSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -121,6 +122,7 @@ export interface ViewPanels {
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
+  { feature: 'tensor_picture', settings: TensorPictureSettings, top: true },
   // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
   { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
   { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },

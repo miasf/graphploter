@@ -1023,6 +1023,19 @@ thread_local! {
     static INTEGRAL_VALUE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 今の行に重ねる絵が、高さが値の平面を描かないと決めたか（[`crate::scene::Scene::value_only`]）
     static VALUE_SCENE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 今の行に書いてある媒介変数の名前（t, u, v, t₁, …）。定義の中から来たスライダーの u・v と見分ける（[`set_by_slider`]）
+    static WRITTEN_VARS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 媒介変数の名前 `name` が、行の媒介変数でなくスライダーの値か: スライダーがあり、行には書いてなく、使った定義（$M=uA+vB$）の中だけに出る。
+/// 定義の行では u・v はスライダーの値なので（[`crate::expand::free_param_vars`]）、使う行 $M(\cos t,\sin t)$ でも同じ値にする。
+/// 行に u か v を書いてあれば、どちらも今までどおり面の媒介変数
+fn set_by_slider(name: &str, params: &Params) -> bool {
+    params.contains_key(name)
+        && WRITTEN_VARS.with(|w| {
+            let w = w.borrow();
+            if matches!(name, "u" | "v") { !w.iter().any(|n| n == "u" || n == "v") } else { !w.iter().any(|n| n == name) }
+        })
 }
 
 /// 重ねる絵が、高さが値の平面を描かないと決めた印（`lib.rs` の `plot` が、絵を受け取ったときに立てる）
@@ -1811,6 +1824,8 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     FIELD_ROW.with(|f| f.set(false));
     VECTOR_ROW.with(|f| f.set(false));
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
+    let written = crate::parser::tokenize(source).unwrap_or_default().into_iter().filter_map(|t| if let crate::parser::Tok::Var(v) = t.tok { Some(v) } else { None });
+    WRITTEN_VARS.with(|w| *w.borrow_mut() = written.filter(|v| is_param_var(v)).collect());
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
@@ -8609,7 +8624,7 @@ fn parametric_variants(mut items: Vec<Expr>, variants: Option<Vec<Vec<Expr>>>, p
     for e in &items {
         e.collect_vars(&mut all);
     }
-    let mut vars: Vec<String> = all.iter().filter(|v| is_param_var(v)).cloned().collect();
+    let mut vars: Vec<String> = all.iter().filter(|v| is_param_var(v) && !set_by_slider(v, params)).cloned().collect();
     vars.sort_by_key(|v| match v.as_str() {
         "t" => 0,
         "u" => 1,
