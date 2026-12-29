@@ -3038,8 +3038,8 @@ pub fn def_line_label() -> Option<String> {
             // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
             // zeta の定義 → ζ の定義、sigma_x・psi1 → σ_x・ψ₁（hat_x・vec_e のような飾りの名前はそのまま）
-            let name = greek_face(&name);
-            let name = crate::own_letters::face(&name).unwrap_or(name);
+            // 自分で決めた字（番号つきの射影 π_1 も）は、式の側（equation.rs）と同じ字に
+            let name = crate::own_letters::face(&name).unwrap_or_else(|| greek_face(&name));
             // 筆記体の cal_C は C、C_infty は C_∞
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
             let name = if written || crate::textbook::column_letters::shown(&name).is_some() { pretty_name(&name) } else { name };
