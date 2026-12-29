@@ -456,7 +456,9 @@ fn expanded_bodies(page: &Page, line: &str) -> Option<String> {
         }
         let e = s.close(k + 1)?;
         let b = s.close(e + 1)?;
-        if !tight(&s.chars(s.end(k + 1), s.start(e))).starts_with("(x,y),(x,y)∈") {
+        // 面積分だけ。dz の線積分 ∮ 1/(z−w) dz の中身は、z の式のまま
+        let head = tight(&s.chars(s.end(k + 1), s.start(e)));
+        if !head.starts_with("(x,y),(x,y)∈") || head.contains('∂') || !(head.ends_with(";{d_A}") || head.ends_with(";{d_x},{d_y}")) {
             continue;
         }
         let Ok(t) = read_term(page, &s.chars(s.start(e + 1), s.end(b))) else { continue };

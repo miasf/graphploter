@@ -237,6 +237,14 @@ fn a_function_that_counts() {
     judged(false, &["f(z)=z^2", "B=⦃z∣(z∈ℂ)∧(1<=abs(z)<=2)⦄", "@intset((x,y),(x,y)∈B; {d_A})(abs(2z)^(2)) =31 pi"]);
 }
 
+/// 縁に沿う dz の積分は、面積分と読まない
+#[test]
+fn contour_integrals_are_left_alone() {
+    let r = |last: &'static str| ["D= ⦃z∣abs(z)<=1⦄", last];
+    judged(true, &r("@forall(w∈ℂ) abs(w)<1⇒ @intset((x,y),(x,y)∈∂(D); {d_z})(((1)/(z-w))) =2 pi i"));
+    judged(false, &r("@forall(w∈ℂ) abs(w)<1⇒ @intset((x,y),(x,y)∈∂(D); {d_z})(((1)/(z-w))) =0"));
+}
+
 /// 前から正しかった行
 #[test]
 fn rows_that_were_right() {
