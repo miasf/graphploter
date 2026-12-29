@@ -1,8 +1,9 @@
 // サンプルを順に開いて図を撮り、「一覧の絵」にまとめる（説明と図を見比べる検算の道具）。開発サーバーは別に立てておく。
 //
-//   xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 [--base URL] [--from N] [--to M] [--cols 6]
+//   xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 [--base URL] [--from N] [--to M] [--cols 6] [--hold ミリ秒] [--wide 1]
 //
 // 一覧.json は [{ n, label, set: [[何番目のスライダー（0 から）, 値], …], slider（スライダーがあるか）, tag }]。同じ n の続きは、開き直さずにスライダーだけを変えて撮る。
+// --hold: 撮る前に余分に待つ（計算が重くて途中の絵が写る例を撮り直すとき）。--wide 1: 左の行も入れて撮る
 // 出すもの: 置き場/sheet-<番号>.png（1 枚に cols × 5 個）と、行の誤り・console の誤りを 1 行ずつ
 const { chromium } = require('playwright-core')
 const fs = require('fs')
@@ -13,7 +14,9 @@ const list = JSON.parse(fs.readFileSync(arg('--list'), 'utf8')).slice(Number(arg
 const cols = Number(arg('--cols', 6))
 const from = Number(arg('--from', 0))
 const per = cols * 5
-const CLIP = { type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, height: 550 } }
+const hold = Number(arg('--hold', 0))
+const wide = arg('--wide', '') === '1'
+const CLIP = { type: 'jpeg', quality: 80, clip: wide ? { x: 0, y: 0, width: 1000, height: 640 } : { x: 380, y: 90, width: 620, height: 550 } }
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding'] })
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 })
@@ -73,6 +76,7 @@ const CLIP = { type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, hei
       // 行の「計算中」が消えるまで（最長 20 秒）
       await page.waitForFunction(() => ![...document.querySelectorAll('aside li')].some((li) => li.textContent.includes('計算中')), null, { timeout: 20000, polling: 200 }).catch(() => errors.push('20 秒たっても計算中'))
       const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error')].map((e) => e.textContent.trim().slice(0, 120)))
+      if (hold) await page.waitForTimeout(hold)
       let img = await page.screenshot(CLIP)
       // 続けて撮った 3 枚が同じになるまで待つ（最長 15 秒）
       for (let k = 0, still = 0; ; k++) {
