@@ -39,9 +39,9 @@ struct Bound {
     space: Space,
 }
 
-/// 名前の書き方をそろえる（`a_1`・`a_(1)` → `a1`、`{lambda}_1` → `{lambda}1`）
+/// 名前の書き方をそろえる（`a_1`・`a_(1)` → `a1`、`{lambda}_1` → `lambda1`）
 fn plain(name: &str) -> String {
-    name.chars().filter(|c| !matches!(c, '_' | '(' | ')' | ' ')).collect()
+    name.chars().filter(|c| !matches!(c, '_' | '(' | ')' | ' ' | '{' | '}')).collect()
 }
 
 fn space(text: &str) -> Option<Space> {
@@ -94,7 +94,8 @@ fn quantifiers(line: &str) -> Option<(bool, Vec<Bound>, String)> {
         let c: Vec<char> = rest.chars().collect();
         let (end, args) = grouped(&c, 7)?;
         let inner = args.join(",");
-        let (names, place) = inner.split_once('∈')?;
+        // 動く所を書かない ∃λ は、実数
+        let (names, place) = inner.split_once('∈').unwrap_or((&inner, "ℝ"));
         let space = space(place)?;
         out.extend(names.split(',').map(|n| Bound { all, name: plain(n), space: space.clone() }));
         rest = c[end..].iter().collect::<String>().trim().trim_start_matches(',').trim().to_string();
@@ -138,23 +139,33 @@ struct Factor {
 
 /// 掛け算の並び `2λ_1a_(r)`・`A_(ir)B_(jr)` を、数と「名前・添字」に
 pub(super) fn factors(text: &str) -> Option<(Option<f64>, Vec<(String, String)>)> {
-    let c: Vec<char> = text.chars().filter(|c| !matches!(c, ' ' | '*')).collect();
+    let c: Vec<char> = text.chars().map(|c| if c == '*' { ' ' } else { c }).collect();
     let (mut k, mut number, mut out) = (0, None, Vec::new());
     while k < c.len() {
+        if c[k] == ' ' {
+            k += 1;
+            continue;
+        }
         if c[k].is_ascii_digit() {
             let end = (k..c.len()).find(|j| !c[*j].is_ascii_digit() && c[*j] != '.').unwrap_or(c.len());
             number = Some(number.unwrap_or(1.0) * c[k..end].iter().collect::<String>().parse::<f64>().ok()?);
             k = end;
             continue;
         }
-        let end = if c[k] == '{' { k + c[k..].iter().position(|x| *x == '}')? + 1 } else if c[k].is_alphabetic() { k + 1 } else { return None };
+        let end = if c[k] == '{' { k + c[k..].iter().position(|x| *x == '}')? + 1 } else if c[k].is_alphabetic() {
+            // 括弧の無いギリシャ文字の名前 mu
+            let run: String = c[k..].iter().take_while(|x| x.is_ascii_alphabetic()).collect();
+            if crate::parser::is_greek_letter(&run) { k + run.len() } else { k + 1 }
+        } else {
+            return None;
+        };
         let name: String = c[k..end].iter().collect();
         k = end;
         let mut below = String::new();
         if c.get(k) == Some(&'_') {
             if c.get(k + 1) == Some(&'(') {
                 let (to, args) = grouped(&c, k + 1)?;
-                below = args.concat();
+                below = args.concat().replace(' ', "");
                 k = to;
             } else {
                 let to = (k + 1..c.len()).find(|j| !c[*j].is_ascii_digit()).unwrap_or(c.len());
@@ -270,7 +281,13 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     if !line.contains("@exists(") && !line.contains("@forall(") {
         return Ok(None);
     }
+    if let Some(s) = equivalent(line, sheet)? {
+        return Ok(Some(s));
+    }
     let Some((not, bounds, body)) = quantifiers(line) else { return Ok(None) };
+    if let Some(s) = largest(not, &bounds, &body) {
+        return Ok(Some(s));
+    }
     if let Some(s) = near(not, &bounds, &body, sheet)? {
         return Ok(Some(s));
     }
@@ -320,6 +337,53 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
         return written(&t.1, &terms, &known, not != first.all, used).map(Some);
     }
     Ok(None)
+}
+
+/// 短い書き方と定義の式を結んだ行 $\operatorname{rank}(T)\le2\iff\exists a_1,\dots$。両側を別々に答えて、真偽を合わせる。
+/// 左の頭が括弧の無い量化なら、量化が ⇔ の右まで続くので、分けない
+fn equivalent(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
+    let parts = split(line, &['⇔', '⇒']);
+    let [(None, l), (Some(sign), r)] = &parts[..] else { return Ok(None) };
+    if l.trim_start().starts_with("@exists(") || l.trim_start().starts_with("@forall(") || l.trim_start().starts_with("¬@") {
+        return Ok(None);
+    }
+    let side = |t: &str| -> Result<Option<(Option<bool>, Scene)>, String> {
+        let Some(s) = super::rows::answered(bare(t), sheet)? else { return Ok(None) };
+        let truth = if s.kind.starts_with("成り立つ（真）") { Some(true) } else if s.kind.starts_with("成り立たない（偽）") { Some(false) } else if s.kind.starts_with("真か偽か") { None } else { return Ok(None) };
+        Ok(Some((truth, s)))
+    };
+    let (Some((a, first)), Some((b, second))) = (side(l)?, side(r)?) else { return Ok(None) };
+    let truth = match (sign, a, b) {
+        ('⇔', Some(a), Some(b)) => Some(a == b),
+        ('⇒', Some(false), _) | ('⇒', _, Some(true)) => Some(true),
+        ('⇒', Some(true), Some(false)) => Some(false),
+        _ => None,
+    };
+    let word = |t: Option<bool>| match t { Some(true) => "真", Some(false) => "偽", None => "決められない" };
+    let head = match truth { Some(true) => "成り立つ（真）", Some(false) => "成り立たない（偽）", None => "真か偽か、ここでは決められません" };
+    let mut s = Scene::new(format!("{head}。左は{}、右は{}", word(a), word(b)));
+    s.note(format!("左: {}", first.kind));
+    s.note(format!("右: {}", second.kind));
+    Ok(Some(s))
+}
+
+/// $2\times2\times2$ の全体での、いちばん大きい CP 階数 3: $\forall S,\ \operatorname{rank}(S)\le r$・$\exists S,\ \operatorname{rank}(S)=r$。
+/// 0〜3 のどれも出てくる（0・単純テンソル・$e_1^{\otimes3}+e_2^{\otimes3}$・$e_1\otimes e_1\otimes e_2+\cdots$）
+fn largest(not: bool, bounds: &[Bound], body: &str) -> Option<Scene> {
+    let [Bound { all, name, space: Space::Cells(over, shape) }] = bounds else { return None };
+    if *shape != [2, 2, 2] {
+        return None;
+    }
+    let t: String = bare(body).chars().filter(|c| *c != ' ').collect();
+    let own = match over { Over::Real => "{rankreal}", Over::Complex => "{rankcomplex}" };
+    let rest = t.strip_prefix("@rank").or_else(|| t.strip_prefix(own))?;
+    let rest = rest.strip_prefix(&format!("({name})")).or_else(|| rest.strip_prefix(name.as_str()))?;
+    let (sign, r) = ["<=", ">=", "<", ">", "=", "≠"].iter().find_map(|s| Some((*s, rest.strip_prefix(s)?.parse::<usize>().ok()?)))?;
+    let holds = |k: usize| match sign { "<=" => k <= r, ">=" => k >= r, "<" => k < r, ">" => k > r, "=" => k == r, _ => k != r };
+    let truth = (if *all { (0..=3).all(holds) } else { (0..=3).any(holds) }) != not;
+    let mut s = Scene::new(format!("{}。形 2×2×2 の、{}の CP 階数は 0・1・2・3 のどれか（どれも出てくる）", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }, answers::field(*over)));
+    s.note("展開の階数が全部 2 のときは、det(uA + vB) の判別式の符号で 2 か 3。そうでなければ行列の階数と同じで 2 以下");
+    Some(s)
 }
 
 /// 「この形の和で書ける」の真偽。`flip` なら否定

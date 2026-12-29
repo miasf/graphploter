@@ -651,8 +651,14 @@ fn unfoldings(line: &str, sheet: &Sheet) -> Result<Option<(String, Vec<String>)>
             Ok((_, Some(t))) => {
                 let (m, note) = answers::unfolding(&t, axis)?;
                 out.extend(&c[from..k]);
-                out += &m;
                 from = end + len;
+                // 転置 T_((1))^(T) の T は、テンソルの名前でない
+                if c.get(from..from + 4) == Some(&['^', '(', 'T', ')']) {
+                    out += &transposed(&m);
+                    from += 4;
+                } else {
+                    out += &m;
+                }
                 if !notes.contains(&note) {
                     notes.push(note);
                 }
@@ -665,6 +671,13 @@ fn unfoldings(line: &str, sheet: &Sheet) -> Result<Option<(String, Vec<String>)>
     }
     out.extend(&c[from..]);
     Ok((from > 0).then_some((out, notes)))
+}
+
+/// 行列の文 `⟦a,b;c,d⟧` の転置
+fn transposed(m: &str) -> String {
+    let rows: Vec<Vec<&str>> = m.trim_matches(['⟦', '⟧']).split(';').map(|r| r.split(',').collect()).collect();
+    let cols: Vec<String> = (0..rows[0].len()).map(|j| rows.iter().map(|r| r[j]).collect::<Vec<_>>().join(",")).collect();
+    format!("⟦{}⟧", cols.join(";"))
 }
 
 /// 名前（1 文字か `{…}`）の終わり
@@ -715,6 +728,14 @@ fn sides(line: &str) -> Option<(String, Sign, String)> {
     let right = s.from(at + 1);
     let more = Scan::new(&right)?.outside(|t| Sign::of(t).is_some() || matches!(t, Tok::Comma | Tok::Sym('∧' | '∨' | '⇒' | '⇔')));
     (!more).then(|| (s.until(at), sign, right))
+}
+
+/// 答えの行なら、その図（真偽の文は種類の文に）
+pub(super) fn answered(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
+    Ok(match read(line, sheet)? {
+        Fate::Mine(s, _) => Some(*s),
+        _ => None,
+    })
 }
 
 fn read(line: &str, sheet: &Sheet) -> Result<Fate, String> {
@@ -963,6 +984,14 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let Some(Tok::Var(h)) = Scan::new(h).and_then(|s| s.tok(0).cloned()) else { return Ok(None) };
     // n → ∞ は、1/n → 0 と同じ: n に、文字 1/n の逆数を入れる
     let body: String = c[end..].iter().collect();
+    // ‖S(h) − T‖ → 0 は、S(h) − T の全部の成分が 0 に近づくこと
+    let inside = right.as_ref().filter(|r| r.trim() == "0").and_then(|_| {
+        let b: Vec<char> = body.trim().chars().collect();
+        let (to, args) = grouped(&b, 5).filter(|_| body.trim().starts_with("@norm("))?;
+        (to == b.len()).then(|| args.join(","))
+    });
+    let normed = inside.is_some();
+    let body = inside.unwrap_or(body);
     let (h, read) = if far_end {
         let small = format!("1/{h}");
         let v = inner.value_with(&body, &[(h.clone(), Value::reciprocal(&small))]);
@@ -972,7 +1001,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     };
     let v = match read {
         // 行列の極限は、今までの道
-        Ok((v, _)) if v.terms.is_some() => v,
+        Ok((v, _)) if v.terms.is_some() || normed => v,
         Ok(_) | Err(Halt::Not) => return Ok(None),
         Err(Halt::Fail(e)) => return Err(e),
     };
@@ -992,7 +1021,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let to = Given { name: String::new(), shape: far.shape.clone(), items: far.constants().unwrap_or_default() };
     let mut out = Scene::new("");
     if let Some(r) = right {
-        let r = match sheet.tensor(&r, 2) {
+        let r = match if normed { Ok((far.clone(), Some(Given { name: String::new(), shape: to.shape.clone(), items: vec![Rad::default(); to.items.len()] }))) } else { sheet.tensor(&r, 2) } {
             Ok((_, Some(r))) => r,
             Ok(_) | Err(Halt::Not) => return Ok(None),
             Err(Halt::Fail(e)) => return Err(e),
@@ -1008,7 +1037,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     } else {
         out.kind = format!("極限は形 {} のテンソル。0 でない成分は {}", answers::size(&to.shape), nonzero(&to));
     }
-    if to.shape.len() >= 3 {
+    if to.shape.len() >= 3 && !normed {
         let over = answers::natural(&to);
         let b = answers::bounds(&to, over, None)?;
         let edge = answers::border(&to, over, None)?;

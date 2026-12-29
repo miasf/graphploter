@@ -494,3 +494,32 @@ fn a_better_decomposition_lowers_the_upper_bound() {
     // 正しくない分解の行は、上界に使わない
     open(&format!("{t}{};;@rank (T)<=7", seven.replacen("(1,0,0,1)", "(1,0,0,2)", 1)));
 }
+
+/// 短い書き方と定義の式を ⇔ で結んだ行・$2\times2\times2$ の全体の話・ノルムで書いた極限・転置した展開
+#[test]
+fn commands_and_definitions_in_one_row() {
+    let two = format!("{}T=a_1⊗b_1⊗c_1+a_2⊗b_2⊗c_2", some(&TWO, PLANE));
+    for t in [GHZ, W, TURN] {
+        holds(&format!("{t}{{rankreal}}(T)<=2⇔{two}"));
+        fails(&format!("{t}{{rankreal}}(T)>2⇔({two})"));
+    }
+    fails(&format!("{GHZ}@rank (T)=2⇒({}T=a⊗b⊗c)", some(&["a", "b", "c"], PLANE)));
+    holds(&format!("{W}@rank (T)=2⇒({}T=a⊗b⊗c)", some(&["a", "b", "c"], PLANE)));
+    // 係数の文字
+    let scaled = |n: usize| format!("@exists({{lambda}}) @exists(mu) {}T={{lambda}}a_1⊗b_1⊗c_1+ mu a_2⊗b_2⊗c_{n}", some(&TWO, PLANE));
+    holds(&format!("{GHZ}{}", scaled(2)));
+    fails(&format!("{W}{}", scaled(2)));
+    refuses(&format!("{W}{}", scaled(1)), "決められません");
+    holds("@forall(S∈ℝ^(2×2×2)) @rank (S)<=3");
+    fails("@forall(S∈ℝ^(2×2×2)) @rank (S)<=2");
+    holds("@exists(K∈ℂ^(2×2×2)) @rank (K)=3");
+    fails("@exists(K∈ℂ^(2×2×2)) @rank (K)=4");
+    let near = "a=(1,0);;b=(0,1);;S(h)=((1)/(h))((a+hb)^(⊗3)-a^(⊗3));;";
+    holds(&format!("{near}{W}@lim(h,0) @norm(S(h)-T)=0"));
+    fails(&format!("{near}{GHZ}@lim(h,0) @norm(S(h)-T)=0"));
+    // T_(1)T_(1)^T = (3 4 4 5; 4 5 5 6) の積
+    let t = "T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;";
+    holds(&format!("{t}T_((1))T_((1))^(T)=⟦66,82;82,102⟧"));
+    fails(&format!("{t}T_((1))T_((1))^(T)=⟦66,82;82,103⟧"));
+    holds(&format!("{t}@tr (T_((1))T_((1))^(T))=168"));
+}
