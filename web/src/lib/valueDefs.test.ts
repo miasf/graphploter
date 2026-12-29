@@ -1,6 +1,6 @@
 // 引数の無い定義の行（行列・ベクトルなど）の見分け（#384）。実行: npm test
 import { latexToText } from './latex.ts'
-import { dependentParamNames, letterValueName, valueDefinitionNames } from './valueDefs.ts'
+import { dependentParamNames, letterValueName, mayDefineName, valueDefinitionNames } from './valueDefs.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -38,14 +38,18 @@ check('電流・特殊関数', names(['V=I_1R', 'c=I_2(1)', 'E=5', 'q=E_{12}']),
 // 定義でないもの: 方程式・パラメータ・関数の呼び出しだけの式・座標と媒介変数の名前・1 行に 2 つ以上の式
 check(
   '定義でない行',
-  names(['y=x^2', 'a=2b', 'c=f(2)', raw`d=\max(1,2)`, 'R=x^2+y^2', 'x=(1,2)', 't=(1,2)', 'a=1,b=2', raw`(x,y)=(1,2)`, 'AB=C', raw`m=\sin 2`, raw`\theta=(1,2)`], ['f']),
-  Array(12).fill(null),
+  names(['y=x^2', 'a=2b', 'c=f(2)', raw`d=\max(1,2)`, 'R=x^2+y^2', 'x=(1,2)', 't=(1,2)', 'a=1,b=2', raw`(x,y)=(1,2)`, 'AB=C', raw`m=\sin 2`], ['f']),
+  Array(11).fill(null),
 )
 check('変換できない行', valueDefinitionNames([null, latexToText(A)], []), [null, 'A'])
 check('自分だけを使う行', names(['a=2a']), [null])
 
 // 環を書いて決めた元（隠した行でも、下の行が使える）
 check('四元数の元', names([raw`q=e^{\frac{s}{2}\mathbf n}\in\mathbb{H}`, raw`p=1+2i\text{ in }\mathbb{H}`, 'r=qp', raw`s\in\mathbb{H}`, raw`qp=pq\text{ in }\mathbb{H}`]), ['q', 'p', 'r', null, null])
+
+// 剰余環の元 θ=[x]
+check('剰余環の元', names([raw`K=\mathbb F_2[x]/(x^3+x+1)`, raw`\theta=[x]`]), [null, 'theta'])
+check('角 θ', names([raw`\theta=\frac\pi3`, raw`\theta=x`]), [null, null])
 
 // ほかのスライダーから値の決まる行（隠した行も計算する）
 const dependent = (rows: string[], known: string[]) => dependentParamNames(rows.map((r) => latexToText(r)), known)
@@ -58,6 +62,28 @@ check('スライダーでない行', dependent(['q=x+a', 'q=b+a', 'y=a', 'q=a+q'
 const vectors = (rows: string[]) => valueDefinitionNames(rows.map((r) => latexToText(r)), [])
 check('u・v・w のベクトル', vectors([raw`u=\frac1{\sqrt3}(1,1,1)^\top`, raw`H=I_3-2uu^\top`, 'v=(1,2)', 'w=(a,1)']), ['u', 'H', 'v', 'w'])
 check('曲線・図の行は定義でない', vectors([raw`u=(\cos t,\sin t)`, 'v=(x,1)', 'x=(1,2)', 'u=v+1']), Array(4).fill(null))
+
+// 計算エンジンの文で波括弧の付かないギリシャ文字（σ・ψ・ρ など）
+const GREEK = ['theta', 'varphi', 'rho', 'sigma', 'tau', 'mu', 'nu', 'psi', 'alpha', 'omega']
+for (const g of GREEK) {
+  const own = g === 'varphi' ? 'phi' : g
+  check(`行列 ${g}`, vectors(['\\' + g + raw`=\begin{pmatrix}1&2\\0&4\end{pmatrix}`, 'B=2\\' + g]), [own, 'B'])
+  check(`ベクトル ${g}`, vectors([`\\${g}=(1,2)`, `C=\\${g}+(1,1)`]), [own, 'C'])
+  check(`数の ${g} は定義でない`, vectors(['\\' + g + raw`=\frac12`, 'B=2\\' + g]), [null, null])
+}
+check('番号の付いたギリシャ文字', vectors([raw`\sigma_1=\begin{pmatrix}0&1\\1&0\end{pmatrix}`, raw`\alpha_2=(1,2)`, raw`M=2\sigma_1`, raw`b=3\alpha_2`, raw`c=3\alpha_3`]), ['sigma1', 'alpha2', 'M', 'b', null])
+// 標準基底だけで書いた行
+check('標準基底', vectors(['v=e_1+e_2', 'w=ae_1', raw`M=e_1\otimes e_2`, raw`\psi=\cos(a)e_1\otimes e_1+\sin(a)e_2\otimes e_2`, raw`\sigma=e_{12}`, 'b=2v']), ['v', 'w', 'M', 'psi', 'sigma', 'b'])
+check('スライダー e_1 の倍', dependent(['w=2e_1'], ['e1']), [null])
+check('e_1 がスライダー', valueDefinitionNames(['q=2e_1', 'p=e^2', 'r=2e_n'].map((r) => latexToText(r)), [], ['e1']), [null, null, null])
+// 四元数の単位を使っているシート
+const units = (rows: string[]) => valueDefinitionNames(rows.map((r) => latexToText(r)), [], [], true)
+check('四元数の定義', units(['p=1+2i+3j', raw`\alpha=2-k`, 's=2', raw`r=p\alpha`]), ['p', 'alpha', null, 'r'])
+check('単位と読んでいないとき', vectors(['p=1+2i', 'q=2-k']), [null, null])
+check('定義かもしれない行', ['p=1+2i+3j', raw`X\sim B(4,\frac13)`, raw`\mu(n)=2n`, 'I=e_1x', raw`\sigma=u+1`, "U'(t)=AU(t)", "y''+y=0"].map((r) => mayDefineName(latexToText(r))), Array(7).fill(true))
+check('定義でない行', ['y=x^2', 'x^2+y^2=1', 'z=xy', 'x=3', 'a<2', raw`2p=3`].map((r) => mayDefineName(latexToText(r))), Array(6).fill(false))
+check('角を使う曲線', vectors([raw`\rho=(\cos\theta,1)`, raw`\theta=(x,1)`]), [null, null])
+check('スライダーを使う μ', dependent([raw`\mu=2a`, raw`\sigma=\mu+1`], ['a']), ['mu', 'sigma'])
 
 // 座標と同じ字の名前に付けた数
 const letter = (rows: string[], dims = 3) => rows.map((r) => letterValueName(latexToText(r), dims))

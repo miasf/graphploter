@@ -500,7 +500,9 @@ fn fibre(s: &Scan, page: &Page, k: usize, counted: bool) -> Option<(usize, Strin
     let head = format!("{}(", tight(&crate::views::written(name)));
     let lines: Vec<String> = page.lines.iter().map(|l| tight(l)).collect();
     let real = one && !matches!(args[0].as_str(), "z" | "w" | "zeta");
-    if one && !counted || lines.iter().filter(|l| l.starts_with(&head)).count() > 1 || real && lines.iter().any(|l| l.contains('→') || l.starts_with('(') && !l.contains('=')) {
+    // 有限の群の写像 @groupmap(f;ℤ/6ℤ;ℤ/16ℤ) の逆像は、群の行（groups.rs）が読む
+    let grouped = lines.iter().any(|l| l.starts_with(&format!("@groupmap({};", head.trim_end_matches('('))) || l.starts_with(&format!("@groupmap({name};")));
+    if grouped || one && !counted || lines.iter().filter(|l| l.starts_with(&head)).count() > 1 || real && lines.iter().any(|l| l.contains('→') || l.starts_with('(') && !l.contains('=')) {
         return None;
     }
     // f⁻¹(1) は逆関数の値。{1} と書いたときか、個数を数えるときだけ、戻る点の集合

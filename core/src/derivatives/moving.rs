@@ -109,7 +109,12 @@ pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
         Shaped::Scene(s) => s.kind.starts_with("調べた") || s.kind.starts_with("真か偽か"),
         _ => false,
     };
-    Ok(if undecided { statement(row).unwrap_or(now) } else { now })
+    let now = if undecided { statement(row).unwrap_or(now) } else { now };
+    // 座標でない文字だけの方程式 t² = 4
+    Ok(match now {
+        Shaped::No => crate::discrete::unknown::row(row).unwrap_or(Shaped::No),
+        now => now,
+    })
 }
 
 /// 何回でも微分できる、決まっていない関数 $f$ の恒等式 $\frac{f'''}{f'}-\frac32\left(\frac{f''}{f'}\right)^2=\frac d{dx}\frac{f''}{f'}-\dots$。

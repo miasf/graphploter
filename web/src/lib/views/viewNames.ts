@@ -9,6 +9,9 @@ import { operatorDefinition } from '../operatorText.ts'
 import { spaceDefinition } from '../spaceText.ts'
 import { operationDefinition } from '../operationText.ts'
 import { groupDefinition } from '../groupText.ts'
+import { quotientDefinition } from '../numberQuotients.ts'
+import { declaredPolynomials } from '../polynomialRings.ts'
+import { hasLetter } from './curveRows.ts'
 
 export interface ViewName {
   name: string
@@ -76,10 +79,24 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  // 見えない状態の列（core/src/views/chain/hidden.rs）
+  { name: 'viterbi', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '見えない状態の、一番起きやすい道（初めの確率 π・推移 A・状態ごとの観測の確率 B・観測の番号の並び o）' },
+  { name: 'forward', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '前向きの和: 行が時刻、列が状態の表 P(初めからその時刻までの観測, その時刻の状態)' },
+  { name: 'posterior', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '観測の全部を知ったときの、時刻ごとの状態の確率の表' },
+  { name: 'rkorder', feature: 'expansion', args: ['A', 'b'], ja: 'ルンゲ・クッタの表 (A, b) の次数（根のある木の重みが、何次の木まで全部合うか）' },
+  { name: 'hodge', feature: 'expansion', args: ['K'], ja: '三角形の網 K = [(1,2,3),…] の辺の上の流れで、頂点の値の差でも三角形を回る流れでもない、残りの次元（穴の数）' },
+  { name: 'incidence', feature: 'expansion', args: ['K', '1'], ja: '三角形の網 K の、向きの付いた接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
   // 行列の標準形（文書 37 の LN4）
+  // 道の反復積分（core/src/views/histories/paths.rs）
+  { name: 'sig', feature: 'histories', args: ['X'], ja: '道 X の反復積分（通る順で変わる数）: 1 次・2 次・3 次の値と、囲む符号つきの面積。sig₁₂(X) は ∫_{s<t} dX¹ dX² の値' },
+  { name: 'concat', feature: 'histories', args: ['X', 'Y'], ja: '折れ線の道 X の終点から、Y を続けた道' },
+  { name: 'reverse', feature: 'histories', args: ['X'], ja: '折れ線の道 X を、終点から始点へ戻る道' },
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
   { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数のいちばん低い多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
+  { name: 'parts', feature: 'symmetry', args: ['T'], ja: '行列を、跡・交代・跡の無い対称の 3 つに分ける（番号 3 つの T_{ijk} なら、全対称・全交代・残り）' },
+  { name: 'pauli', feature: 'symmetry', args: ['A'], ja: '2×2・4×4 … の行列を、I, X, Y, Z のテンソル積の和で書く（係数は 2⁻ⁿ tr(P*A)）' },
+  { name: 'powersum', feature: 'symmetry', args: ['6x^2y'], ja: '次数のそろった多項式を、1 次式の累乗の和で書く（2 変数の 3 次なら、最小の個数も）' },
   { name: 'jordanblocks', feature: 'canonical', args: ['A'], ja: 'ジョルダン細胞の大きさを、固有値ごとの箱で' },
   { name: 'gershgorin', feature: 'canonical', args: ['A'], ja: '固有値の入る円板（ゲルシュゴリン）。▶ で対角行列から A まで動かす' },
   { name: 'neumann', feature: 'canonical', args: ['A'], ja: 'I + A + A² + … が収束するか（スペクトル半径）と、‖Aᵏ‖ の動き' },
@@ -229,6 +246,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '空間', feature: 'histories', label: '∫dX¹dX²', insert: '\\int_{s<t}dX^1_s\\,dX^2_t', ja: '道 X の反復積分: s < t の順に、1 番目の成分の増え × 2 番目の成分の増え（X = [(0,0),(1,0),(1,1)] か X(t) = (t, t²) を先に。長押しでほかの書き方）',
+    variants: [
+      { label: 'sig', insert: '\\operatorname{sig}\\left(X\\right)', ja: '道の図と、3 次までの反復積分・囲む面積' },
+      { label: 'sig₁₂', insert: '\\operatorname{sig}_{12}\\left(X\\right)', ja: '反復積分の値 ∫_{s<t} dX¹ dX²（番号は 1 桁ずつ）' },
+      { label: 'concat', insert: '\\operatorname{concat}\\left(X,Y\\right)', ja: 'X の後に Y を続けた道' },
+      { label: 'reverse', insert: '\\operatorname{reverse}\\left(X\\right)', ja: '逆向きの道' },
+      { label: 'Σhu+ΣHuu', insert: 'y_t=\\sum_{i=1}^{2}h_iu_{t-i}+\\sum_{i=1}^{2}\\sum_{j=1}^{2}H_{ij}u_{t-i}u_{t-j}', ja: '遅れの積: 過去の入力の 1 次と 2 次の和で決まる出力（h・H・u を先に。下のボタンで、効いた組の格子）' },
+      { label: 'I+∫A+∫∫AA+⋯', insert: 'I+\\int_0^1A\\left(s\\right)\\,ds+\\int_0^1\\int_0^sA\\left(s\\right)A\\left(r\\right)\\,dr\\,ds+\\cdots', ja: '順番のある指数の級数（A(s) を先に。下のボタンで、項ごとに開く）' },
+    ],
+  },
+  {
     group: '行列', feature: 'canonical', label: 'charpoly', insert: '\\operatorname{charpoly}\\left(A\\right)', ja: '固有多項式 det(tI − A) とそのグラフ（長押しで最小多項式・A のべき・固有値の入る円板・級数 I + A + A² + … ・e^{tA}・√A）',
     variants: [
       { label: 'minpoly', insert: '\\operatorname{minpoly}\\left(A\\right)', ja: '最小多項式' },
@@ -239,6 +267,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'eᵗᴬ', insert: 'e^{tA}', ja: '行列の指数関数（A を先に定義する）' },
       { label: '√A', insert: '\\sqrt{A}', ja: '行列の平方根（主値）' },
       { label: 'ln A', insert: '\\ln\\left(A\\right)', ja: '行列の対数（主値）' },
+    ],
+  },
+  {
+    group: '置換', feature: 'symmetry', label: 'parts', insert: '\\operatorname{parts}\\left(T\\right)', ja: '跡・交代・跡の無い対称に分ける（長押しで、I, X, Y, Z の和・1 次式の累乗の和・自分で決める積の表）',
+    variants: [
+      { label: 'pauli', insert: '\\operatorname{pauli}\\left(A\\right)', ja: 'I, X, Y, Z のテンソル積の和で書く' },
+      { label: 'c_P=…', insert: 'A=\\sum_{P}c_PP,\\ c_P=2^{-1}\\operatorname{tr}\\left(P^{*}A\\right)', ja: '同じ和を、定義の式で（4×4 なら 2⁻²）' },
+      { label: 'powersum', insert: '\\operatorname{powersum}\\left(6x^2y\\right)', ja: '次数のそろった多項式を、1 次式の累乗の和で' },
+      { label: 'eᵢeⱼ', insert: 'e_ie_j=\\sum_kC^k_{ij}e_k', ja: '係数 C で決める積（C の行と一緒に）' },
+      { label: 'Cᵏᵢⱼ', insert: 'C^k_{ij}=\\left[k\\equiv i+j\\pmod 3\\right],\\ 0\\le i,j,k\\le2', ja: '積の係数を、番号の式で' },
+      { label: 'e²=s', insert: 'e^2=-1', ja: '基底 1, e の積（−1 なら複素数、0 なら二重数、1 なら分かれる）' },
     ],
   },
   {
@@ -350,6 +389,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
+    group: '乱数', feature: 'random', label: 'κ₃(X)', insert: '\\kappa_{3}\\left(X\\right)', ja: 'キュムラント: ln E[e^(tX)] の係数（κ₁ は平均、κ₂ は分散、κ₃ はゆがみの元。独立な和では足し算になる）',
+    variants: [
+      { label: 'κ(X,Y,Z)', insert: '\\kappa\\left(X,Y,Z\\right)', ja: 'いくつかの乱数のキュムラント（2 つなら共分散。独立な 2 つの組に分けられれば 0）' },
+      { label: 'ln E[e^(tX)]', insert: '\\ln E\\left[e^{tX}\\right]', ja: 'キュムラントの元の関数（t で k 回微分して t = 0 と置くと κ_k）' },
+      { label: 'X⊕Y', insert: 'X\\oplus Y', ja: '0 か 1 の乱数の排他的論理和（どちらか片方だけが 1 のとき 1）' },
+      { label: 'Heₖ(x)', insert: '\\operatorname{He}_{#?}\\left(x\\right)', ja: 'エルミート多項式（先頭の係数が 1 のほう。正規分布の重みで直交する）' },
+    ],
+  },
+  {
     ...command('乱数', 'quantile'), insert: '\\operatorname{quantile}\\left(X,#?\\right)', ja: '分位: それ以下になる割合が p の値（乱数 X・数の並び L・有限集合。長押しで中央値・四分位範囲・経験分布）',
     variants: [
       { label: 'median', insert: '\\operatorname{median}\\left(X\\right)', ja: '中央値' },
@@ -367,7 +415,20 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],
   },
-  command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),
+  command('データ', 'interp'), command('データ', 'spline'),
+  {
+    ...command('データ', 'bezier'), ja: 'ベジエ曲線（点は制御点。長押しで、定義の和・B スプラインの重み・ハール・J_m の零点・球面の波の、番号 2 つの書き方）',
+    variants: [
+      { label: 'Bᵢⁿ(t)=', insert: 'B_i^n\\left(t\\right)=\\binom{n}{i}t^i\\left(1-t\\right)^{n-i}', ja: 'ベジエの重みの定義（番号 i と次数 n）' },
+      { label: 'ΣBᵢPᵢ', insert: '\\sum_{i=0}^{3}B_i^3\\left(t\\right)P_i,0\\le t\\le1', ja: '制御点 P_0〜P_3 の和（B_i^n と P_i の行の下で。⚙「展開として見る」で、選んだ点での重み）' },
+      { label: 'N_{i,p}(t)=', insert: 'N_{i,p}\\left(t\\right)=\\frac{t-i}{p}N_{i,p-1}\\left(t\\right)+\\frac{i+p+1-t}{p}N_{i+1,p-1}\\left(t\\right)', ja: 'B スプラインの重みの漸化式（始めの N_{i,0} の行と一緒に）' },
+      { label: 'N_{i,0}(t)=', insert: 'N_{i,0}\\left(t\\right)=\\begin{cases}1&i\\le t<i+1\\\\0&\\text{otherwise}\\end{cases}', ja: 'B スプラインの重みの始め（区間 [i, i+1) で 1）' },
+      { label: 'ψ_{j,k}(x)=', insert: '\\psi_{j,k}\\left(x\\right)=2^{j/2}\\psi\\left(2^jx-k\\right)', ja: '段 j・場所 k のハールの関数（もとの ψ の行と一緒に）' },
+      { label: 'P_{0,1}=', insert: 'P_{0,1}=\\left(0,1,0\\right)', ja: '番号 2 つの制御点（P_{i,j} で使える）' },
+      { label: 'j_{m,k}', insert: 'j_{#?,#?}', ja: 'ベッセル関数 J_m の k 番目の正の零点' },
+      { label: 'Y_ℓᵐ(θ,φ)', insert: 'Y_{#?}^{#?}\\left(\\theta,\\phi\\right)', ja: '球面の波（球面調和関数。θ は軸からの角、φ は回る角）' },
+    ],
+  },
   command('データ', 'hull'), command('データ', 'voronoi'), command('データ', 'delaunay'),
   {
     group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に。長押しで平面の上の式・波動関数・流れの式）',
@@ -401,6 +462,16 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ...command('行列', 'cond'), ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く。長押しで、A は可逆か（同値な条件の表））',
     variants: [{ label: 'invertible', insert: '\\operatorname{invertible}\\left(#?\\right)', ja: '行列 A は可逆か（det・核・階数・固有値などの 8 つの条件を並べて見せる）' }],
   }, command('行列', 'adj'), command('行列', 'diag'), command('行列', 'vec'),
+  {
+    group: '展開', feature: 'expansion', label: 'eᴬeᴮ', insert: 'e^{#?}e^{#?}', ja: '指数の積（下の「展開」で、指数の中身を次数ごとに。長押しで、U′ = A(t)U・木の式・表の次数・網）',
+    variants: [
+      { label: "U'=A(t)U", insert: "U'=A\\left(t\\right)U", ja: '行列の微分方程式（行列の関数 A(t) = … の行の下で）' },
+      { label: "y'''=f''(f,f)+f'f'f", insert: "y'''=f''\\left(f,f\\right)+f'f'f", ja: "y' = f(y) の解の 3 階の導関数（y' = f(y) の行の下で。根のある木の式）" },
+      { label: 'rkorder', insert: '\\operatorname{rkorder}\\left(#?,#?\\right)', ja: 'ルンゲ・クッタの表の次数' },
+      { label: 'hodge', insert: '\\operatorname{hodge}\\left(#?\\right)', ja: '三角形の網の上の流れの、残りの次元（穴の数）' },
+      { label: 'incidence', insert: '\\operatorname{incidence}\\left(#?,1\\right)', ja: '三角形の網の接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
+    ],
+  },
   {
     ...command('行列', 'rref'), ja: '簡約した階段形（掃き出しの終わりの形。⚙ の「掃き出し」で 1 手ずつ。長押しで、階段形・左逆・右逆）',
     variants: [
@@ -454,6 +525,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
       { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸い込まれるまでの平均の歩数' },
       { label: '(1,0)Pⁿ', insert: '\\left(1,0\\right)P^{#?}', ja: 'n 歩後の分布（左の組は横の並び。P は 2×2 の確率の行列）' },
+    ],
+  },
+  {
+    ...command('乱数', 'viterbi'), ja: '見えない状態の、一番起きやすい道（初めの確率・推移の行列・状態ごとの観測の確率の行列・観測の番号の並び。長押しで、前向きの和・時刻ごとの確率・時刻ごとに違う推移）',
+    variants: [
+      { label: 'forward', insert: '\\operatorname{forward}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '前向きの和（行が時刻、列が状態。最後の行の和が、観測の並びの確率）' },
+      { label: 'posterior', insert: '\\operatorname{posterior}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '観測の全部を知ったときの、時刻ごとの状態の確率' },
+      { label: 'pₜ₊₁=pₜPₜ', insert: 'p_{t+1}=p_tP_t', ja: '時刻ごとに違う推移（p_0 = (1, 0) と P_t = … の行と一緒に。⚙「推移の図」で、時刻を横に並べた図）' },
     ],
   },
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
@@ -644,6 +723,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'ℚ/ℤ', insert: '\\mathbb{Q}/\\mathbb{Z}', ja: '1 で割った余りが同じ有理数を 1 点に' },
       { label: 'ℝ/ℚ', insert: '\\mathbb{R}/\\mathbb{Q}', ja: '割る側が数直線に詰まっている商' },
+      { label: 'ℤ[1/p]/ℤ', insert: '\\mathbb{Z}\\left[\\frac{1}{#?}\\right]/\\mathbb{Z}', ja: '分母が p のべきの数を、1 で割った余りで分けた商（どの元の位数も p のべき）' },
     ],
   },
   {
@@ -653,7 +733,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '円柱', insert: '\\mathbb{R}^2/\\left(\\mathbb{Z}\\times\\left\\{0\\right\\}\\right)', ja: '横の向きだけで割った円柱' },
     ],
   },
-  { group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数）' },
+  {
+    group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数。長押しで、掛け算で割った商・射影直線）',
+    variants: [
+      { label: 'ℂ^×/(z∼az)', insert: '\\mathbb{C}^{\\times}/\\left(z\\sim #?z\\right)', ja: 'z と az を同じ点にした商（|a| が 1 でなければトーラス。代表は円環）' },
+      { label: 'ℂ/(z∼−z)', insert: '\\mathbb{C}/\\left(z\\sim-z\\right)', ja: 'z と −z を同じ点にした円すいの形（z∼iz なら 1/4 の扇形。z² で平面と同じ形）' },
+      { label: 'ℂP¹', insert: '\\mathbb{C}P^1', ja: '射影直線: [z : w] を、0 でない数を掛けても同じ点とみた球面' },
+      { label: '[z:w]=[u:v]', insert: '\\left[#?:#?\\right]=\\left[#?:#?\\right]', ja: '斉次座標の 2 点が同じ点か' },
+    ],
+  },
   {
     group: '商', feature: 'quotient', label: 'ℤ/nℤ', insert: '\\mathbb{Z}/#?\\mathbb{Z}', ja: 'n で割った余りの円（長押しで 2 つの積・整数の格子で割った商・有限集合の商 A/∼）',
     variants: [
@@ -675,7 +763,16 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'f̄([x])=f(x)', insert: '\\bar{f}\\left(\\left[x\\right]\\right)=#?', ja: '商の上の写像。代表元の選び方で値が変わらないかを、反例つきで答える' },
     ],
   },
-  { group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商）' },
+  {
+    group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商。長押しで、商の間の写像・元の位数・番号で並べた類・組から作る整数）',
+    variants: [
+      { label: 'f([a])', insert: 'f:\\mathbb{Z}/#?\\mathbb{Z}\\to\\mathbb{Z}/#?\\mathbb{Z},\\ f\\left(\\left[a\\right]\\right)=\\left[#?a\\right]', ja: '商の間の写像: 代表の取り方によらないか・単射・全射・位数と、矢印の図（ℝ/ℤ・ℝ²/ℤ²・ℂ/(z∼−z) からも）' },
+      { label: 'ord([a])', insert: '\\operatorname{ord}\\left(\\left[#?\\right]_{\\mathbb{Q}/\\mathbb{Z}}\\right)', ja: '元の位数: 何倍すると 0 の類になるか' },
+      { label: '{[an]}', insert: '\\left\\{\\left[#?n\\right]\\mid n\\in\\mathbb{N}\\right\\}\\subset\\mathbb{R}/\\mathbb{Z}', ja: '番号で並べた類の集合: 係数が分数なら有限個、無理数なら円に詰まる' },
+      { label: '(a,b)∼(c,d)', insert: '\\left(a,b\\right)\\sim\\left(c,d\\right)\\iff a+d=b+c', ja: '組から整数を作る関係（ad = bc なら有理数）。[(1,3)]+[(5,2)]=[(4,3)] や、演算の決まり [(a,b)]·[(c,d)]=… の行と一緒に' },
+      { label: 'F([x,y])', insert: 'F:\\mathbb{R}^2/\\mathbb{Z}^2\\to\\mathbb{R},\\ F\\left(\\left[x,y\\right]\\right)=\\sin2\\pi x+\\cos2\\pi y', ja: 'トーラスの上の関数: 周期があれば、代表の取り方によらない（F([x,y]) = x は反例つきで違う）' },
+    ],
+  },
   { group: '商', feature: 'quotient', label: '[(t,kt)]', insert: '\\left[\\left(t,#?t\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}', ja: 'トーラスに巻き付く直線（空欄は傾き。分数なら閉じる）' },
   {
     group: '商', feature: 'quotient', label: '帯を貼る', insert: '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)', ja: '帯の左右の辺を逆向きに貼ったメビウスの帯（長押しで同じ向きの円柱・線分の両端）',
@@ -718,6 +815,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'aℤ', insert: '#?\\mathbb{Z}', ja: 'a の倍数' },
       { label: 'aℕ', insert: '#?\\mathbb{N}', ja: 'a の正の倍数' },
       { label: 'aℤ+bℤ', insert: '#?\\mathbb{Z}+#?\\mathbb{Z}', ja: '2 つの間隔の和（比が有理数なら等間隔、無理数なら詰まる）' },
+      { label: '⟨a,b⟩ℤ', insert: '\\left\\langle #?,#?\\right\\rangle_{\\mathbb{Z}}', ja: '数で生成する群: 整数倍の和の全部（最大公約数の倍数）' },
     ],
   },
   {
@@ -1012,6 +1110,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'maxₖ min', insert: 'Q_{ij}=\\max_{k}\\min\\left(R_{ik},S_{kj}\\right)', ja: '合成の定義の行（R・S の行が要る）' },
       { label: '∘(max,T)', insert: '#?\\circ_{\\max,T}#?', ja: 'min の代わりに自分の演算 T を使う合成（T の行が要る）' },
       { label: '∘(max,·)', insert: '#?\\circ_{\\max,\\cdot}#?', ja: 'min の代わりに積を使う合成' },
+      // 足した番号 k を開いて見る行（core/src/views/opened.rs）。番号の範囲は、表の大きさから決まる
+      { label: 'Σₖ PₖQₖⱼ', insert: '\\sum_{k}P_{k}Q_{kj}', ja: '中間の点 k を全部足す（P は組、Q は行列の行が要る。k の範囲は書かなくてよい）' },
+      { label: 'maxₖ PₖQₖⱼ', insert: '\\max_{k}P_{k}Q_{kj}', ja: '一番起きやすい 1 本の道（答えを決めた k は「番号ごとに開く」で）' },
+      { label: 'minₖ(cₖ+dₖⱼ)', insert: '\\min_{k}\\left(c_{k}+d_{kj}\\right)', ja: '一番安い道（通れない所は ∞）' },
+      { label: '⋁ₖ(Rᵢₖ∧Sₖⱼ)', insert: '\\bigvee_{k}\\left(R_{ik}\\land S_{kj}\\right)', ja: 'どこかを通って届くか（R・S は 0 と 1 の行列）' },
     ],
   },
   {
@@ -1231,6 +1334,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
  */
 export const READY_FEATURES: readonly ViewFeature[] = [
   'amoebas',
+  'histories',
   'random',
   'data',
   'evolve',
@@ -1257,6 +1361,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'decompose',
   'chain',
   'canonical',
+  'symmetry',
   'set_of_sets',
   'permutation',
   'rings',
@@ -1284,7 +1389,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
   { title: '表・系・多値・有限の位相', groups: ['表', '系', '多値', '有限の位相'] },
   { title: '図と分解', groups: ['行列'], tab: 'matrix' },
-  { title: '置換と成分', groups: ['置換'], tab: 'matrix' },
+  { title: '置換と成分', groups: ['置換', '展開'], tab: 'matrix' },
   { title: '空間と写像', groups: ['空間'], tab: 'matrix' },
   { title: '分割とリーマン和', groups: ['分割と測度'], tab: 'calc' },
   { title: '測度', groups: ['測度'], tab: 'calc' },
@@ -1356,7 +1461,7 @@ export function isLawRow(source: string | null): boolean {
 
 /** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
 const DISTRIBUTION =
-  /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
+  /^(?:\{?(?:N|U|B|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
 
 const CHAIN_TERM = String.raw`(?:\d+\s*\*?\s*)?(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_\d+)?(?!\w)`
 /** 名前の整数倍の和と差だけの式（2 項以上） */
@@ -1371,11 +1476,17 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と、1 つずつ書いた点 P_{0,1}=…（core/src/textbook/two_indices.rs。f_{X,Y}(x,y) は同時密度）
+  const twice = /^([A-Za-z]|\{\w+\})_(?:\(-?\d+,-?\d+\)|\((?![A-Z]\w*,[A-Z])[^(),]+,[^(),]+\)\([^()]*\)|(?:\d+|\([^(),]+\))\^\([^(),]+\)\([^()]*\))\s*=(?!=)/.exec(text)
+  if (twice) return plainName(twice[1])
   // 乱数の分布を決める行は、名前で 1 つに絞らず全部をほかの行へ渡す（views/quotientRows.ts の isCompanionRow。食い違いを言うため）
   if (isLawRow(text)) return null
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
   const endless = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*@big(?:cup|cap)\(/.exec(text)
   if (endless) return plainName(endless[1]) + (endless[2] ?? '')
+  // 多項式の環の元 f,g∈𝔽₃[X]（core/src/derivatives/formal.rs）
+  const polynomials = declaredPolynomials(text)
+  if (polynomials.length > 0) return polynomials[0]
   // 斉次座標の点 p=[1:3i:2]（core/src/generic/projective.rs）
   const point = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\[[^[\]=,;]*:[^[\]=,;]*\]$/.exec(text)
   if (point) return plainName(point[1]) + (point[2] ?? '')
@@ -1390,6 +1501,9 @@ export function viewDefinitionName(source: string): string | null {
   // 有限の群（文書 42 の ST5。core/src/groups.rs）
   const grouped = groupDefinition(text)
   if (grouped) return grouped
+  // 商の間の写像（core/src/views/quotient/sheet.rs）
+  const between = quotientDefinition(text)
+  if (between) return between
   // 自分で決めた演算（文書 43。core/src/operations.rs）
   const declared = operationDefinition(text)
   if (declared) return declared
@@ -1467,9 +1581,10 @@ export function viewDefinitionName(source: string): string | null {
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
   // 番号 n の式で決めた関数の列 f_(n)(x) = x^(n)（収束の行 f_n → 0 が使う。core/src/views/lebesgue/converge.rs）。
-  // 特殊関数の名前（P_n(x) = 0 は方程式）は除く（core/src/views/steps.rs の step_rule と同じ並び）
-  const run = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\)\s*\([^()=]*\)\s*=/.exec(text)
-  if (run && !/^[xyzwJYIKTUHLPCA]$/.test(run[1])) return plainName(run[1])
+  // 特殊関数の名前は、右辺が番号も使うときだけ（P_n(x) = 0 は方程式、P_n(x) = x^n は定義。core/src/views/steps.rs の any_rule と同じ）
+  const run = /^([A-Za-z]|\{\w+\})_\(([A-Za-z])\)\s*\([^()=]*\)\s*=(.*)$/s.exec(text)
+  const numbered = run !== null && hasLetter(run[3], run[2])
+  if (run && !/^[xyzw]$/.test(run[1]) && (numbered || !/^[JYIKTUHLPCA]$/.test(run[1]))) return plainName(run[1])
   // 番号の付いた集合の名前 C_0 = {…}（集合の漸化式の初めの段。core/src/views/recursion.rs。番号の無い名前は App.svelte の SET_DEF_HEAD）
   const start = /^([A-Za-z]|\{\w+\})_(\d+)\s*=.*[⦃∪∩∖△ᶜ∁∂∅]/.exec(text)
   if (start) return plainName(start[1]) + start[2]

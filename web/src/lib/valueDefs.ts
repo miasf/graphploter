@@ -8,20 +8,31 @@ import { ENGINE_NAMES } from './autoNames.ts'
 
 const ENGINE_NAME_SET = new Set(ENGINE_NAMES)
 
+/** 計算エンジンの文で、波括弧の付かないギリシャ文字（ほかは `{alpha}`） */
+const PLAIN_GREEK = new Set(['theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu', 'psi'])
+
 /** 定義にできない名前（座標・定数・媒介変数・座標系の名前。計算エンジンの definable と同じ） */
 const NOT_DEFINABLE = /^(?:[xyzweituv]|w\d+|t\d+|theta|phi|rho)$/
 
-/** 行が `名前 = 右辺`（関係は = 1 つだけ）なら、名前（A_1 → A1、{vec_b} → vec_b。計算エンジンの名前）と右辺 */
+/** 行が `名前 = 右辺`（関係は = 1 つだけ）なら、名前（A_1 → A1、{vec_b} → vec_b、{sigma}_1 → sigma1。計算エンジンの名前）と右辺 */
 function plainEquation(source: string): { name: string; rhs: string } | null {
-  const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(source)
+  const m = /^\s*(?:([A-Za-z])_?(\d*)|\{?((?<=\{)\w+(?=\})|(?<!\{)(?:theta|phi|rho|sigma|tau|mu|nu|psi)(?![\w}]))\}?_?(\d*))\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(source)
   if (!m) return null
-  const name = m[3] ?? m[1] + m[2]
-  return NOT_DEFINABLE.test(name) && !letterVector(name, m[4]) ? null : { name, rhs: m[4] }
+  const name = m[3] !== undefined ? m[3] + m[4] : m[1] + m[2]
+  return NOT_DEFINABLE.test(name) && !letterVector(name, m[5]) ? null : { name, rhs: m[5] }
 }
 
-/** 媒介変数と同じ字のベクトル `u=(1,1,1)^(T)`・`v=⟦1;2⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
+/** 計算エンジンの文 `名前 = …`・`X ∼ …` で、定義かもしれない行か（座標 x, y, z の式・関係の無い式は除く） */
+export function mayDefineName(source: string): boolean {
+  // 解の決まる微分方程式 U'(t)=AU(t)・y''+y=0, y(0)=0, …（解の値 y(2) を使う行がある）
+  if (/[A-Za-z}]'/.test(source) && source.includes('=')) return true
+  const m = /^\s*(?:\{(\w+)\}|(theta|phi|rho|sigma|tau|mu|nu|psi|[A-Za-z]))(?:_\d+|_\([^()]*\))?\s*(?:\([^()]*\)\s*)?(?:=(?!=)|∼)/.exec(source)
+  return !!m && !/^[xyz]$/.test(m[2] ?? '')
+}
+
+/** 媒介変数・座標の角と同じ字のベクトルと行列 `u=(1,1,1)^(T)`・`v=⟦1;2⟧`・`rho=⟦1,0;0,1⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
 function letterVector(name: string, rhs: string): boolean {
-  return /^[uvw]$/.test(name) && hasVectorOrMatrix(rhs) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
+  return /^(?:[uvw]|theta|phi|rho)$/.test(name) && (hasVectorOrMatrix(rhs) || rhs.search(BASIS_WORD) >= 0) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
 }
 
 /** 環を書いて決めた元 `q=1+2i∈ {vec_H}`・`q=e^(…) in {vec_H}`・`p=1+3ε in ℝ[ε]/(ε^2)`（計算エンジンの textbook/hypercomplex.rs と同じ形）の名前 */
@@ -29,6 +40,11 @@ function ringElement(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*=[^=<>≠∈∉⇔⇒]+(?:∈\s*\{vec_H\}|\sin\s+(?:\{vec_H\}|\S.*\/.*))\s*$/.exec(source)
   const name = m && (m[3] ?? m[1] + m[2])
   return name && !NOT_DEFINABLE.test(name) ? name : null
+}
+
+/** 剰余環 K=F_2[x]/(x^3+x+1) の元 `theta = @gauss(x)`（θ=[x]）の名前。座標の角と同じ字でも、元の名前（計算エンジンの rings。`coords.ts` の `autoCoord` も同じ形を見る） */
+function classElement(source: string): string | null {
+  return /^\s*(theta|phi|rho)\s*=\s*@gauss\([^()]*\)\s*$/.exec(source)?.[1] ?? null
 }
 
 /** 式が行列 ⟦…⟧ か組 (1, 2) を含むか（関数の引数の括弧 f(1, 2) のカンマは組でない） */
@@ -52,9 +68,13 @@ function hasVectorOrMatrix(text: string): boolean {
 /** 大きさか番号を書いた単位行列 `I_2`・零行列 `O_(2×3)`・行列単位 `E_12`（後ろに括弧が続く `I_2(x)` は特殊関数） */
 const MATRIX_WORD = /(?<![A-Za-z{@_])(?:([IO]_?[2-9])(?![\d(])(?!\s*\()|(E_?[1-9][1-9])(?!\d)(?!\s*\()|(O)_\()/g
 
-/** 式が、大きさを書いた単位行列・零行列・行列単位か、全部 1 のベクトル `{ones}` を使うか（同じ名前の定義・スライダー `taken` があれば、そちら） */
+/** 標準基底 `e_1`・その積 `e_12`（`ae_1` は a と e_1 の積。`{name_e_1}` のような名前の中は除く） */
+const BASIS_WORD = /(?<![{@_])e_([1-9]{1,6})(?![\w(}])/g
+
+/** 式が、大きさを書いた単位行列・零行列・行列単位か、全部 1 のベクトル `{ones}`・標準基底 `e_1` を使うか（同じ名前の定義・スライダー `taken` があれば、そちら） */
 function hasMatrixWord(text: string, taken: ReadonlySet<string>): boolean {
   if (text.includes('{ones}')) return true
+  if (!taken.has('e') && [...text.matchAll(BASIS_WORD)].some((m) => !taken.has(`e${m[1]}`))) return true
   return [...text.matchAll(MATRIX_WORD)].some((m) => {
     const name = (m[1] ?? m[2] ?? m[3]).replace('_', '')
     return !taken.has(name) && !taken.has(name[0])
@@ -67,14 +87,19 @@ function namesUsed(text: string): Set<string> {
   const add = (name: string, end: number) => {
     if (!/^\s*\(/.test(text.slice(end))) out.add(name)
   }
-  for (const m of text.matchAll(/@\w+|\{(\w+)\}|[A-Za-z]+(?:_?\d+)?/g)) {
+  for (const m of text.matchAll(/@\w+|\{(\w+)\}(?:_(\d+))?|[A-Za-z]+(?:_?\d+)?/g)) {
     const end = m.index + m[0].length
     if (m[0].startsWith('@')) continue
     if (m[1] !== undefined) {
-      add(m[1], end)
+      add(m[1] + (m[2] ?? ''), end)
       continue
     }
     const word = m[0].replace(/_?\d+$/, '')
+    // 計算エンジンの文で括弧の付かないギリシャ文字（名前に使える。数の添字は、名前の一部）
+    if (PLAIN_GREEK.has(word)) {
+      add(m[0].replace('_', ''), end)
+      continue
+    }
     if (word.length > 1 && ENGINE_NAME_SET.has(word)) continue
     // 続けて書いた文字は 1 文字ずつの積。数字は最後の文字の添字
     for (let k = 0; k < word.length - 1; k++) out.add(word[k])
@@ -138,18 +163,19 @@ function differentiatesMap(text: string, maps: ReadonlySet<string>, taken: Reado
 
 /**
  * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
- * `defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
+ * `units` は i, j, k を四元数の単位と読んでいるか（`p=1+2i+3j` は定義）。`defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
  */
-export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
+export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = [], units = false): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
-  const elements = sources.map((s) => (s === null ? null : ringElement(s)))
+  const elements = sources.map((s) => (s === null ? null : (ringElement(s) ?? classElement(s))))
   const vectors = vectorFunctions(sources)
   const maps = severalVariables(sources)
   const known = new Set(defined)
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
-  const out = rows.map((r, k) => elements[k] ?? (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
+  const quaternion = (k: number) => units && ['i', 'j', 'k'].some((n) => uses[k].has(n))
+  const out = rows.map((r, k) => elements[k] ?? (r && (quaternion(k) || hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false
@@ -169,7 +195,7 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
  */
 export function dependentParamNames(sources: readonly (string | null)[], known: Iterable<string>): (string | null)[] {
   const names = new Set(known)
-  const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
+  const rows = sources.map((s) => (s === null ? null : plainEquation(s))).map((r) => (r && NOT_DEFINABLE.test(r.name) ? null : r))
   const uses = rows.map((r) => (r ? [...namesUsed(r.rhs)].filter((n) => !/^(?:e|i|pi)$/.test(n)) : []))
   const out: (string | null)[] = rows.map(() => null)
   for (let more = true; more; ) {

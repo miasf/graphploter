@@ -87,22 +87,33 @@ pub(super) fn draw(board: &Board, b: &Block, out: &mut Scene) {
         }
         board.turn(out, Role::Result, plane, p, q);
         out.labels.push(board.label(Role::Result, add(plane, [0.0, -0.25 * side, 0.0]), format!("1 枚の面。面積 {area}")));
-        if !b.written {
-            let shown = |k: usize| format!("{} = ({})", b.arms[k].name, b.arms[k].parts.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join(", "));
-            out.note(format!("1 枚の面に戻せる: {}、{}（同じ面を張る組は、ほかにもある）", shown(0), shown(1)));
-        }
+        told(b, out);
         out.note(format!("カードは、{} 枚の座標平面への影。影の 2 乗の和 = 面積²（面積 {area}）", count));
         return;
     }
     let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
-    let (short, long) = match &b.mixed {
-        Some((relation, value)) => ("1 枚の面には戻せない".to_string(), format!("1 枚の面には戻せない: {relation} = {value}（戻せる元では 0）")),
-        None if zero => ("0（面が無い）".into(), "0 には、張る面がありません".into()),
-        None => ("影の表だけ".into(), "1 枚の面に戻せるかは、今の値では決められません".into()),
-    };
+    let short = if b.mixed.is_some() { "1 枚の面には戻せない" } else if zero { "0（面が無い）" } else { "影の表だけ" };
     out.labels.push(board.label(Role::Result, [left, top + 0.06 * side, 0.0], short));
-    out.note(long);
+    told(b, out);
     out.note("面 1 枚の図は描かず、影の表だけを出す。カードの正方形の面積が、係数の大きさ");
+}
+
+/// ベクトル 2 本・3 本の外積に戻せるかと、その組。カードと空間の中の図で同じ文（見せ方を替えても、説明の行の数が変わらない）
+pub(super) fn told(b: &Block, out: &mut Scene) {
+    let shown = |k: usize| format!("{} = ({})", b.arms[k].name, b.arms[k].parts.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join(", "));
+    let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
+    let flat = b.k == 2;
+    match &b.mixed {
+        _ if flat && b.arms.len() == 2 => {
+            if !b.written {
+                out.note(format!("1 枚の面に戻せる: {}、{}（同じ面を張る組は、ほかにもある）", shown(0), shown(1)));
+            }
+        }
+        Some((relation, value)) => out.note(format!("{}: {relation} = {value}（戻せる元では 0）", if flat { "1 枚の面には戻せない" } else { "ベクトル 3 本の外積には戻せない" })),
+        None if zero => out.note(if flat { "0 には、張る面がありません" } else { "係数が全部 0。3 本が 1 次従属なら、張る平行六面体がつぶれる" }),
+        None if b.arms.len() == 3 => out.note(format!("{}: {}、{}、{}", if b.written { "3 本の張る平行六面体" } else { "ベクトル 3 本の外積に戻せる" }, shown(0), shown(1), shown(2))),
+        None => out.note(if flat { "1 枚の面に戻せるかは、今の値では決められません" } else { "ベクトル 3 本の外積に戻せるかは、今の値では決められません" }),
+    }
 }
 
 /// 3 次の元の、座標 3 つずつの値の札: 体積が係数の大きさの立方体（斜めから見た形）を、カードに 1 つずつ。向きは、色・札の ±・回る矢印で
@@ -152,17 +163,13 @@ pub(super) fn solids(board: &Board, b: &Block, out: &mut Scene) {
     }
     let zero = b.coefs.iter().all(|c| c.1.value == 0.0);
     let volume = area_text(board, b);
-    let (short, long) = match &b.mixed {
-        Some((relation, value)) => ("ベクトル 3 本の外積には戻せない".to_string(), format!("ベクトル 3 本の外積には戻せない: {relation} = {value}（戻せる元では 0）")),
-        None if zero => ("0（つぶれている）".into(), "係数が全部 0。3 本が 1 次従属なら、張る平行六面体がつぶれる".into()),
-        None if b.arms.len() == 3 => {
-            let shown = |k: usize| format!("{} = ({})", b.arms[k].name, b.arms[k].parts.iter().map(|x| x.text.clone()).collect::<Vec<_>>().join(", "));
-            let from = if b.written { "3 本の張る平行六面体" } else { "ベクトル 3 本の外積に戻せる" };
-            (format!("体積 {volume}"), format!("{from}: {}、{}、{}", shown(0), shown(1), shown(2)))
-        }
-        None => ("影の表だけ".into(), "ベクトル 3 本の外積に戻せるかは、今の値では決められません".into()),
+    let short = match b.mixed {
+        Some(_) => "ベクトル 3 本の外積には戻せない".to_string(),
+        None if zero => "0（つぶれている）".into(),
+        None if b.arms.len() == 3 => format!("体積 {volume}"),
+        None => "影の表だけ".into(),
     };
     out.labels.push(board.label(Role::Result, [left, top + 0.1 * side, 0.0], short));
-    out.note(long);
+    told(b, out);
     out.note(format!("カードは、座標 3 つずつへの影。立方体の体積が係数の大きさで、係数の 2 乗の和 = 体積²（{volume} の 2 乗）"));
 }

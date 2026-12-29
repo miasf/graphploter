@@ -254,7 +254,7 @@ impl Curve {
                 as_real(out[0])
             })
             .collect();
-        p.iter().all(|v| v.is_finite()).then(|| self.space.view_rows().map(|(c, k)| c + k.iter().zip(&p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>()))
+        p.iter().all(|v| v.is_finite()).then(|| self.space.place(&p))
     }
 
     fn visible(&self, p: &P3, pad: f64) -> bool {

@@ -4,10 +4,11 @@
   // 鍵と既定の値は core/src/views/random.rs（n・seed・show・width・random・margins・sample・copies・steps・spread）と同じ
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
+  import ExpansionOptions from './ExpansionOptions.svelte'
   import SpreadOptions from './SpreadOptions.svelte'
   import { SPREAD_SHOWS } from './spreadLanes.ts'
 
-  let { item, onView }: ViewPanelProps = $props()
+  let { item, onView, field }: ViewPanelProps = $props()
 
   const view = $derived(item.view ?? {})
   const number = (key: string, fallback: number) => (typeof view[key] === 'number' ? (view[key] as number) : Number(view[key] ?? fallback))
@@ -83,6 +84,7 @@
       <input type="checkbox" checked={view.margins !== false} onchange={(e) => onView({ margins: e.currentTarget.checked ? undefined : false })} />
       散布図の縁にヒストグラム
     </label>
+    <ExpansionOptions {item} {onView} {field} />
     <!-- 選んだ見せ方で変わる項目は、いちばん下（上の項目の位置は動かない） -->
     <SpreadOptions {item} {onView} />
   {/if}

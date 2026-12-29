@@ -26,6 +26,10 @@ check(raw`\nabla^2a_n`, '@backdiff(2)a_(n)')
 check(raw`\nabla^{3}f\left(n\right)`, '@backdiff(3)f(n)')
 check(raw`\nabla^2f\left(x,y\right)`, '@lapf(x,y)')
 check(raw`\nabla^2u`, '@lapu')
+// 作用素だけの等式の ∇² は後退差分の 2 階。E も 1 階の ∇ も無ければ、ラプラシアンのまま
+check(raw`\nabla^2=\left(1-E^{-1}\right)^2`, '@backdiff(2)=(1-E^(-1))^(2)')
+check(raw`\Delta\nabla=\nabla^2+\nabla`, '@lap@grad=@backdiff(2)+@grad')
+check(raw`\nabla^2=\Delta`, '@lap={Delta}')
 check(raw`\Delta f\left(n\right)`, '@lapf(n)')
 check(raw`\Delta_{x}^{2}f\left(x\right)`, '@fdiff(x,1,2)f(x)')
 

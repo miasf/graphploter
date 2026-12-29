@@ -115,7 +115,9 @@ fn schwarz(s: &Scan, k: usize, sheet: &Sheet) -> Option<(String, usize)> {
         Tok::LParen => {
             // 組 (f, x) の f は、呼び出していない関数の名前（関数の引数・命令の引数の中は除く）
             let alone = k == 0 || !matches!(s.tok(k - 1), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Prime | Tok::RParen | Tok::Caret | Tok::Sub));
-            if alone && s.tok(k + 2) == Some(&Tok::Comma) && s.tok(k + 4) == Some(&Tok::RParen) {
+            // \sum_{f(x)=0} の添字 @sumset((f,x); …) は、組ではない
+            let index = s.tok(k + 5) == Some(&Tok::Semi) && k > 1 && matches!(s.tok(k - 2), Some(Tok::Op(_)));
+            if alone && !index && s.tok(k + 2) == Some(&Tok::Comma) && s.tok(k + 4) == Some(&Tok::RParen) {
                 return Some((schwarzian(&named(k + 1)?, &letter(k + 3)?), k + 4));
             }
             // (Sf)(x)

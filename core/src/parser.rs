@@ -20,10 +20,12 @@
 use crate::functions::Func;
 use std::fmt;
 
+mod lexed;
+
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
 mod discrete;
-pub(crate) use at_point::{differentiated_call, point_by_components};
+pub(crate) use at_point::{coordinates_of, differentiated_call, point_by_components};
 
 /// 回数が式の導関数 $f^{(k)}(a)$ の節（引数は、呼び出し f(a) と回数 k）
 pub(crate) const ORDERED_DERIVATIVE: &str = "nthdiff";
@@ -116,6 +118,18 @@ impl Expr {
                     }
                 }
             }
+            // 点での値 `@at(式, x, 1, y, 2)` の x・y は、この節が束縛する（f_x(1,2) は数）
+            Expr::Op { op, args } if op == "at" && at_point::bound_letters(args).next().is_some() => {
+                let mut inner = Vec::new();
+                args[0].collect_vars(&mut inner);
+                inner.retain(|v| !at_point::bound_letters(args).any(|l| l == v));
+                args[1..].iter().skip(1).step_by(2).for_each(|p| p.collect_vars(&mut inner));
+                inner.into_iter().for_each(|v| {
+                    if !out.contains(&v) {
+                        out.push(v);
+                    }
+                });
+            }
             // 集合の上の Σ・Π の点ごとの節（BF17）の添字の内部の名前は、この節が束縛する
             Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
                 let locals = crate::pointwise::series::set_locals(args);
@@ -173,6 +187,10 @@ impl Expr {
             Expr::List(args, from) => Expr::List(args.iter().map(|a| a.substitute(f)).collect(), from.clone()),
             Expr::Apply { name, primes, args } => {
                 Expr::Apply { name: name.clone(), primes: *primes, args: args.iter().map(|a| a.substitute(f)).collect() }
+            }
+            Expr::Op { op, args } if op == "sumset" || op == "prodset" => {
+                let args = crate::bound::apart_from(args, f);
+                Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() }
             }
             Expr::Op { op, args } => Expr::Op { op: op.clone(), args: args.iter().map(|a| a.substitute(f)).collect() },
             Expr::Matrix { rows, cols, items } => {
@@ -260,6 +278,9 @@ impl Expr {
             }
             Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
                 !crate::pointwise::series::set_locals(args).contains(&name) && args.iter().any(|a| a.uses_var(name))
+            }
+            Expr::Op { op, args } if op == "at" && at_point::bound_letters(args).next().is_some() => {
+                args[1..].iter().skip(1).step_by(2).any(|p| p.uses_var(name)) || !at_point::bound_letters(args).any(|l| l == name) && args[0].uses_var(name)
             }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().any(|a| a.uses_var(name)),
             Expr::Matrix { items, .. } => items.iter().any(|a| a.uses_var(name)),
@@ -470,6 +491,8 @@ pub const SPECIAL_SUBS: &[(&str, bool, bool, usize, Func, &str)] = &[
     ("T", true, false, 1, Func::ChebyshevT, "チェビシェフ多項式"),
     ("U", true, false, 1, Func::ChebyshevU, "第 2 種チェビシェフ多項式"),
     ("H", true, false, 1, Func::HermiteH, "エルミート多項式"),
+    // 先頭の係数が 1 のほう（正規分布の重み）。式は [`probabilist_hermite`] が作る
+    ("He", true, false, 1, Func::HermiteH, "エルミート多項式（先頭の係数が 1 のほう。正規分布の重み）"),
     ("L", true, false, 1, Func::LaguerreL, "ラゲール多項式"),
     ("P", true, false, 1, Func::LegendreP, "ルジャンドル多項式"),
     ("Y", true, true, 2, Func::SphericalHarmonicY, "球面調和関数"),
@@ -482,6 +505,41 @@ pub const SPECIAL_SUBS: &[(&str, bool, bool, usize, Func, &str)] = &[
 /// [`SPECIAL_SUBS`] の行
 pub fn special_sub(name: &str, sub: bool, sup: bool, args: usize) -> Option<(Func, &'static str)> {
     SPECIAL_SUBS.iter().find(|s| s.0 == name && s.1 == sub && s.2 == sup && s.3 == args).map(|s| (s.4, s.5))
+}
+
+/// $He_n(x)$ の式: 次数が数なら整数の係数の多項式、文字なら $2^{-n/2}H_n(x/\sqrt2)$
+pub(crate) fn probabilist_hermite(n: &Expr, x: &Expr) -> Expr {
+    let bin = |op, a, b| Expr::Bin(op, Box::new(a), Box::new(b));
+    match n {
+        Expr::Num(k) if (0.0..=20.0).contains(k) && k.fract() == 0.0 => {
+            // 係数 (−1)^j n!/(j! (n−2j)! 2^j)
+            let k = *k as u32;
+            let mut out: Option<Expr> = None;
+            let mut c = 1.0;
+            for j in 0..=k / 2 {
+                let power = k - 2 * j;
+                let term = match power {
+                    0 => Expr::Num(c),
+                    p => {
+                        let v = if p == 1 { x.clone() } else { bin(BinOp::Pow, x.clone(), Expr::Num(f64::from(p))) };
+                        if c == 1.0 { v } else { bin(BinOp::Mul, Expr::Num(c), v) }
+                    }
+                };
+                out = Some(match out {
+                    None => term,
+                    Some(e) => bin(if j % 2 == 1 { BinOp::Sub } else { BinOp::Add }, e, term),
+                });
+                c = (c * f64::from(power) * (f64::from(power) - 1.0) / f64::from(2 * (j + 1))).round();
+            }
+            out.unwrap_or(Expr::Num(1.0))
+        }
+        _ => {
+            let two = || Expr::Num(2.0);
+            let scale = bin(BinOp::Pow, two(), Expr::Neg(Box::new(bin(BinOp::Div, n.clone(), two()))));
+            let at = bin(BinOp::Div, x.clone(), Expr::Call(Func::Sqrt, vec![two()]));
+            bin(BinOp::Mul, scale, Expr::Call(Func::HermiteH, vec![n.clone(), at]))
+        }
+    }
 }
 
 /// [`SUBCALL`] の節の中身
@@ -601,6 +659,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "diagonalize" | "jordan" | "gramschmidt" => OpKind::Func,
         // テイラー多項式 @taylor(f, x, a, n)
         "taylor" => OpKind::Func,
+        // 多重指数の和 @multisum(α, 0, N)（derivatives/repeated.rs が、読む前に @taylor へ直す）
+        "multisum" => OpKind::Func,
         // フーリエ級数の部分和 @fourier(f, N)・@fourier(f, N, P)（文書 4 の E0）
         "fourier" => OpKind::Func,
         // 周転円 @epicycles(γ, N, τ)（1 行にそれだけ。文書 4 の E1）
@@ -1166,10 +1226,20 @@ pub(crate) fn is_convergence(t: &Tok) -> bool {
 }
 
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
-    // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
-    if let Some(text) = crate::views::set_of_sets::counted(src) {
-        return tokenize(&text);
-    }
+    let mut out = match lexed::known(src) {
+        Some((known, true)) => known?,
+        // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
+        known => match crate::views::set_of_sets::counted(src) {
+            Some(text) => return tokenize(&text),
+            None => known.map_or_else(|| lexed::read(src), |k| k.0)?,
+        },
+    };
+    crate::bound::letters(&mut out);
+    Ok(out)
+}
+
+/// [`tokenize`] の、文だけで決まるところ（定義の表・スライダー・束縛している名前によらない。[`lexed`] が覚える）
+fn read_tokens(src: &str) -> Result<Vec<Token>, ParseError> {
     let chars: Vec<char> = src.chars().collect();
     let names = name_table();
     let mut out = Vec::new();
@@ -1433,7 +1503,6 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     }
     out.push(Token { tok: Tok::Eof, pos: chars.len() });
     psi_names(&mut out, &chars);
-    crate::bound::letters(&mut out);
     Ok(out)
 }
 
@@ -1580,6 +1649,28 @@ impl Parser<'_> {
             let rhs = self.term()?;
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
         }
+    }
+
+    /// 微分の掛かる項。関数 1 つのすぐ後ろに次の微分が続く積 $\partial_sf(s,t)\cdot\partial_tg(s,t)$・$\frac{d}{dt}a(t)\cdot\frac{d}{dt}b(t)$ は、
+    /// 微分どうしの積（積の全体を微分しない）。$\frac{d}{dx}x\frac{d}{dx}f$ のように式の続くものと、$\frac d{dx}f(x)g(x)$ は、今までどおり項の全部
+    fn derivand(&mut self) -> Result<Expr, ParseError> {
+        let (from, dots, values) = (self.i, self.cfrac_dots.len(), self.values_at.len());
+        if let Ok(own) = self.unary() {
+            let function = match &own {
+                Expr::Apply { .. } | Expr::Prime { .. } => true,
+                Expr::Var(n) | Expr::Index { name: n, .. } => self.names.contains(n),
+                Expr::Binder { op, .. } => op == "diff",
+                _ => false,
+            };
+            let next = if *self.peek() == Tok::Star { self.i + 1 } else { self.i };
+            if function && matches!(self.toks.get(next).map(|t| &t.tok), Some(Tok::Op(o)) if o == "diff") {
+                return Ok(own);
+            }
+        }
+        self.i = from;
+        self.cfrac_dots.truncate(dots);
+        self.values_at.truncate(values);
+        self.term()
     }
 
     fn term(&mut self) -> Result<Expr, ParseError> {
@@ -2105,6 +2196,9 @@ impl Parser<'_> {
                 let group = self.postfixes(group, true)?;
                 return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name)), Box::new(group)));
             }
+            if let Some(product) = at_point::field_times(&name, primes, &args) {
+                return Ok(product);
+            }
             return Ok(Expr::Apply { name, primes, args });
         }
         // atan2(y, x)（textbook/principal.rs）
@@ -2231,6 +2325,12 @@ impl Parser<'_> {
             // 番号が数の F_5(x)・a_5(2, 3) も（字句は F5・a5 の 1 つの名前にする）
             if !digits.is_empty() && digits.len() < 15 && digits.bytes().all(|b| b.is_ascii_digit()) {
                 if let Some(call) = self.indexed_call(&head.to_string(), &Expr::Num(digits.parse::<u64>().unwrap_or(0) as f64))? {
+                    return Ok(call);
+                }
+            }
+            // He_3(x)（字句は He3 の 1 つの名前）
+            if let Some(d) = name.strip_prefix("He").filter(|d| !d.is_empty() && d.len() < 4 && d.bytes().all(|b| b.is_ascii_digit())) {
+                if let Some(call) = self.special_sub_call("He", Some(Expr::Num(d.parse::<u64>().unwrap_or(0) as f64))) {
                     return Ok(call);
                 }
             }
@@ -3014,7 +3114,7 @@ impl Parser<'_> {
                     self.open_function_name();
                 }
                 let from = self.i;
-                let body = self.term()?;
+                let body = if name == "diff" { self.derivand()? } else { self.term()? };
                 let (body, after) = match (name == "prod").then(|| self.next_product(&body, from, std::slice::from_ref(&var))).flatten() {
                     Some((own, rest)) => (own, Some(rest)),
                     None => (body, None),
@@ -3037,7 +3137,7 @@ impl Parser<'_> {
             }
             Some(OpKind::Prefix) => {
                 self.open_function_name();
-                let body = self.term()?;
+                let body = self.field_operand()?;
                 // 番号の式・数列の Δ・∇ は、差分（座標の関数なら、今までどおりラプラシアン・勾配）
                 if let Some(e) = self.difference_or_field(&name, &body, pos)? {
                     return Ok(e);
@@ -3457,7 +3557,8 @@ impl Parser<'_> {
         };
 
         // max・min は 3 つ以上の引数も受け付け、2 つずつの入れ子にする（max(a, b, c) = max(a, max(b, c))）
-        let args = if matches!(f, crate::functions::Func::Max | crate::functions::Func::Min) && args.len() > 2 {
+        // gcd・lcm も同じ（gcd(a, b, c) = gcd(a, gcd(b, c))）
+        let args = if matches!(f, crate::functions::Func::Max | crate::functions::Func::Min | crate::functions::Func::Gcd | crate::functions::Func::Lcm) && args.len() > 2 {
             let mut it = args.into_iter().rev();
             let last = it.next().unwrap();
             let nested = it.fold(last, |acc, a| Expr::Call(f, vec![a, acc]));
@@ -4028,7 +4129,7 @@ impl SetE {
         }
     }
 
-    fn collect_vars(&self, out: &mut Vec<String>) {
+    pub(crate) fn collect_vars(&self, out: &mut Vec<String>) {
         match self {
             SetE::Builder { point, cond } => {
                 let mut bound = Vec::new();
@@ -5518,7 +5619,14 @@ pub fn definition_head(src: &str) -> Option<(String, Vec<String>)> {
             _ => return None,
         }
     }
-    (toks.get(k + 2)?.tok == Tok::Rel(Rel::Eq)).then(|| (name.clone(), args))
+    if toks.get(k + 2)?.tok != Tok::Rel(Rel::Eq) {
+        return None;
+    }
+    // 命令の値の等式 `{perm}(A)=10`: 右辺に引数の文字が無ければ、命令と同じ名前の関数を決める行でなく、値を確かめる主張
+    if crate::views::named(name) && !toks[k + 3..].iter().any(|t| matches!(&t.tok, Tok::Var(v) if args.contains(v))) {
+        return None;
+    }
+    Some((name.clone(), args))
 }
 
 #[cfg(test)]

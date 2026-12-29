@@ -30,6 +30,16 @@ export function fogNormalsOn(): boolean {
   return q.get('fognormal') !== '0' && q.get('fogstep') !== '0'
 }
 
+/** 複素数の値の色（霧・透かし・切り欠き・粒で同じ） */
+export const ARG_COLOR_GLSL = /* glsl */ `
+vec3 argColor(vec2 z) {
+  float hue = atan(z.y, z.x) / 6.28318530718;
+  vec3 rgb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  rgb = mix(vec3(1.0), rgb, 0.85);
+  return rgb * (0.72 + 0.28 * fract(log2(max(length(z), 1e-30))));
+}
+`
+
 export interface VolumeUniforms {
   uTex: { value: THREE.Data3DTexture }
   uGradient: { value: number }
@@ -106,11 +116,21 @@ export interface VolumeUniforms {
   uOpenSide: { value: THREE.Vector3 }
   /** 1 なら、切り欠きの代わりに uOpenAt を通る 3 枚の面を塗る（solidMaterial.ts） */
   uPlanes: { value: number }
+  /**
+   * 4 次元以上の見方（ndPlace.ts）で、格子の座標から画面の座標への射影変換 uPlace（uPlaced が 1 のとき）。
+   * 光線は格子の座標のまま進める: uEye は格子の座標での視点（同次座標）、uBack は向きの逆変換
+   */
+  uPlaced: { value: number }
+  uPlace: { value: THREE.Matrix4 }
+  uEye: { value: THREE.Vector4 }
+  uBack: { value: THREE.Matrix3 }
   /** 切り欠き: 等値線の間隔・色の段の幅（0 なら無し） */
   uLevel: { value: number }
   /** 透かしの殻の値（小さい順）と枚数（shellMaterial.ts） */
   uShells: { value: Float32Array }
   uShellCount: { value: number }
+  /** ほとんどの所の値と、同じと見る幅（shellMaterial.ts の emptyLevel。無ければ幅 −1）: 粒を置かない */
+  uEmpty: { value: THREE.Vector2 }
   /** 殻の値が不等間隔のとき（uUneven = 1）の、殻ごとの色の場所（0〜1） */
   uShellPlaces: { value: Float32Array }
   uUneven: { value: number }
@@ -124,26 +144,44 @@ export interface VolumeUniforms {
 export const EYE_GLSL = /* glsl */ `
 vec3 eye;
 float pulled;
+uniform float uPlaced;
+uniform mat4 uPlace;
+uniform vec4 uEye;
+uniform mat3 uBack;
 vec3 lookFrom(vec3 at, vec3 lo, vec3 hi) {
+  if (uPlaced > 0.5) {
+    // 元の座標での視線。視点が写す前の無限遠より向こうに来る（uEye.w ≤ 0）こともあるので、割らずに向きを出す
+    vec3 dir = normalize(at * uEye.w - uEye.xyz);
+    float diag = distance(lo, hi);
+    pulled = uEye.w > 1e-6 ? max(distance(at, uEye.xyz / uEye.w) - 2.0 * diag, 0.0) : 1e4 * diag;
+    eye = pulled > 0.0 ? at - 2.0 * diag * dir : uEye.xyz / uEye.w;
+    return dir;
+  }
   vec3 dir = normalize(at - cameraPosition);
   pulled = max(distance(at, cameraPosition) - 2.0 * distance(lo, hi), 0.0);
   eye = pulled > 0.0 ? at - 2.0 * distance(lo, hi) * dir : cameraPosition;
   return dir;
 }
+vec3 viewRight() { vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); return uPlaced > 0.5 ? normalize(uBack * r) : r; }
+vec3 viewUp() { vec3 r = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); return uPlaced > 0.5 ? normalize(uBack * r) : r; }
 `
 
 export const VOLUME_VERTEX = /* glsl */ `
+uniform float uPlaced;
+uniform mat4 uPlace;
 varying vec3 vWorld;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = projectionMatrix * viewMatrix * (uPlaced > 0.5 ? uPlace * w : w);
 }
 `
 
 const FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
+// ふだんの格子の、1 辺のマスの数（ぼやけた面の幅の単位）
+#define FOG_CELLS 80.0
 uniform sampler3D uTex;
 uniform float uUnit;
 uniform float uGradient;
@@ -208,13 +246,7 @@ float shapeAt(float s, float v) {
 
 // 複素数の色: 色相 = 偏角（0 で赤、π/2 で黄緑、π で水色、−π/2 で紫）、|z| が 2 倍になるごとに明るさが少しずつ変わる縞
 // （surfaceMaterial の陽関数の複素数の色分けと同じ）
-vec3 argColor(vec2 z) {
-  float hue = atan(z.y, z.x) / 6.28318530718;
-  vec3 rgb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  rgb = mix(vec3(1.0), rgb, 0.85);
-  return rgb * (0.72 + 0.28 * fract(log2(max(length(z), 1e-30))));
-}
-
+${ARG_COLOR_GLSL}
 // 点 q での値（複素数なら |f|。実部・虚部を補間してから大きさにする。偏角や |f| を補間すると、偏角が ±π をまたぐ所や 0 の近くで崩れる）
 float gReads = 0.0; // テクスチャを読んだ回数（uProbe の数え用）
 float valueAt(vec3 q) {
@@ -241,12 +273,13 @@ vec3 gradAt(vec3 q, vec3 size) {
     valueAt(q + vec3(0.0, 0.0, h)) - valueAt(q - vec3(0.0, 0.0, h))) / (2.0 * h * size);
 }
 
-// 値 0 の近くだけ濃い形（重ね塗りのとき）: 0 の面からの距離を |v| / |∇v| で見積もり、格子の uWidth マスの幅のぼやけた面にする
+// 値 0 の近くだけ濃い形（重ね塗りのとき）: 0 の面からの距離を |v| / |∇v| で見積もり、ふだんの細かさの格子の uWidth マスの幅のぼやけた面にする。
+// 今の格子のマスで決めると、動かしている間の粗い格子で幅が 2〜3 倍に太り、離すと細く戻って、ちらついて見える
 // （値の大きさで幅を決めると、勾配の大きい所は薄く、小さい所は厚くなる）。g は値の勾配
 float shell(float v, vec3 g, vec3 size) {
   float gl = length(g);
   if (!(gl > 0.0)) return 0.0;
-  float w = uWidth * max(max(size.x, size.y), size.z) / uN;
+  float w = uWidth * max(max(size.x, size.y), size.z) / FOG_CELLS;
   float d = v / gl / w;
   return 4.0 * exp(-0.5 * d * d);
 }
@@ -259,8 +292,8 @@ vec3 lit(vec3 c, vec3 g, vec3 dir, vec3 size, float span, float always) {
   if (!(gl > 0.0)) return c;
   vec3 n = g / gl;
   if (dot(n, dir) > 0.0) n = -n;
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 right = viewRight();
+  vec3 up = viewUp();
   vec3 L = normalize(-dir + 0.45 * up + 0.3 * right);
   float diff = max(dot(n, L), 0.0);
   float spec = pow(max(dot(n, normalize(L - dir)), 0.0), 60.0);
@@ -621,9 +654,14 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture, edge = false): Vo
     uOpenAt: { value: new THREE.Vector3() },
     uOpenSide: { value: new THREE.Vector3() },
     uPlanes: { value: 0 },
+    uPlaced: { value: 0 },
+    uPlace: { value: new THREE.Matrix4() },
+    uEye: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uBack: { value: new THREE.Matrix3() },
     uLevel: { value: 0 },
     uShells: { value: new Float32Array(16) },
     uShellCount: { value: 0 },
+    uEmpty: { value: new THREE.Vector2(0, -1) },
     uShellPlaces: { value: new Float32Array(16) },
     uUneven: { value: 0 },
     uUnit: { value: 1 },
@@ -694,4 +732,17 @@ export function sortedValues(mesh: { n: number; values: Float32Array | Uint16Arr
   const got = Float32Array.from(out).sort()
   sorted.set(mesh.values, got)
   return got
+}
+
+/** 画面の視線を、格子の座標の視線に直す（射影変換は直線を直線に写す）。箱 lo〜hi より遠い始点は、箱の手前に寄せる */
+export function gridRay(ray: THREE.Ray, place: THREE.Matrix4, lo: THREE.Vector3, hi: THREE.Vector3): THREE.Ray {
+  const back = place.clone().invert()
+  const e = new THREE.Vector4(ray.origin.x, ray.origin.y, ray.origin.z, 1).applyMatrix4(back)
+  // 視線の先の、いちばん箱に近い点の像を通る
+  const mid = lo.clone().add(hi).multiplyScalar(0.5)
+  const to = ray.closestPointToPoint(mid.clone().applyMatrix4(place), new THREE.Vector3()).applyMatrix4(back)
+  const dir = to.clone().multiplyScalar(e.w).sub(new THREE.Vector3(e.x, e.y, e.z)).normalize()
+  const far = 2 * lo.distanceTo(hi) + to.distanceTo(mid)
+  const origin = e.w > 1e-6 && to.distanceTo(new THREE.Vector3(e.x, e.y, e.z).divideScalar(e.w)) < far ? new THREE.Vector3(e.x, e.y, e.z).divideScalar(e.w) : to.addScaledVector(dir, -far)
+  return new THREE.Ray(origin, dir)
 }
