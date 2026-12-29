@@ -1544,6 +1544,8 @@ export function viewDefinitionName(source: string): string | null {
   if (cycle && CHAIN.test(cycle[3])) return cycle[1] + (cycle[2] ?? '')
   // 計量の行 ds²=…（core/src/forms/metric.rs の LINE）と、演算で決めた形式・ベクトル場 β=𝓛_X α・V=(df)^♯・Z=[X,Y]（文書 39 の WF4）
   if (/^ds\^\(2\)\s*=[^=]+$/.test(text)) return 'ds²'
+  // 写像から決まる計量 g=(DS)^⊤DS・g=S_u·S_u の行列など（core/src/derivatives/induced.rs）。隠した行も、曲率の行へ渡す
+  if (/^g\s*=[^=]*(?:(?<![A-Za-z])D\s*(?:[A-Za-z]|\{\w+\})|J_|\{J_\w+\}).*$/.test(text) && text.includes('^(T)')) return 'g'
   const made = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣]+)$/.exec(text)
   if (made && !/^[xyzwd]$/.test(made[1]) && (/[⋆⌟♭♯]|\{cal_L\}_\(|\{iota\}_\(|\{vol\}/.test(made[3]) || /^\s*\[[A-Z](?:_\d+)?,[A-Z](?:_\d+)?\]\s*$/.test(made[3]))) return plainName(made[1]) + (made[2] ?? '')
   // 行列値の形式 F=dA+A∧A・B=g^(-1)Ag+g^(-1) dg（文書 39 の WF7。core/src/forms/matrix.rs）
