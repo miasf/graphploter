@@ -10,12 +10,16 @@
 //! | $\operatorname{disc}_x(f)$・$\operatorname{Res}_x(f,f_x)$ の入った行 | 根が重なる $s$ と、根が無限遠へ行く $s$（[`family`]） |
 //! | $f=0$ の行と並べた $f=\delta$ | つながり方の変化と、消える輪の長さ（[`smoothing`]） |
 //! | $f(z,w)=0$ と球面 | 立体射影した絡み目（[`link`]。3D の図そのもの） |
+//! | $\arg f=\theta$（$f/\lvert f\rvert=e^{i\theta}$）と球面 | 偏角のそろった面（[`around`]。この行の図そのもの） |
+//! | 行の下の「特異点のまわりを見る」 | 球面で切る・値をずらす・方向で開く（[`blowup`]）・偏角の面（[`around`]） |
 //!
 //! - 行の文は、ほかの段に書き直される（宣言の行は実の座標の式になる）ので、[`open`] が元の文を覚え、[`remember`] が書き直した後の文と組にする
 //! - 係数が有理数の多項式だけを、グレブナー基底と平方根の数で厳密に調べる（[`zeros`]・[`germ`]）。スライダーの値は、書いてある小数の分数
 //! - 全部の特異点だと言うのは厳密に解けたときだけ。孤立していなければ数を言わない。計算が長ければ、そう書く
 //! - スライダーのある行の文は、行の数がスライダーの値で変わらない
 
+mod around;
+mod blowup;
 mod family;
 mod germ;
 mod link;
@@ -110,7 +114,15 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
     let (view, flat, coarse) = super::CONTEXT.with(|c| c.borrow().as_ref().map(|c| (c.view, c.flat, c.coarse)))?;
     let settings = super::settings();
     let row = Row { source, params, space, view, flat, coarse, draw: true, settings: &settings };
-    let Found::Own(s) = crate::expand::isolated(|| study(&row, &given))? else { return None };
+    around::forget();
+    let found = crate::expand::isolated(|| study(&row, &given));
+    let s = match crate::expand::isolated(|| around::alone(&row)) {
+        Some(s) => s,
+        None => match found? {
+            Found::Own(s) => s,
+            _ => return None,
+        },
+    };
     super::note_sliders(&given, params);
     Some(crate::equation::Plot::Scene(Box::new(Scene { feature: "singular", ..s })))
 }
@@ -127,14 +139,25 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
     if plain && !(row.flat && given.matches('=').count() > 2) || matches!(shaped, Shaped::Each(_)) {
         return (feature, shaped);
     }
-    let Some(found) = crate::expand::isolated(|| study(row, &given)) else { return (feature, shaped) };
-    if plain && matches!(found, Found::Over(_)) {
-        return (feature, shaped);
+    around::forget();
+    let found = crate::expand::isolated(|| study(row, &given));
+    if plain {
+        return match found {
+            Some(Found::Own(_) | Found::Fewer(..)) => merged(&given, found, feature, shaped),
+            _ => (feature, shaped),
+        };
     }
+    let (feature, shaped) = merged(&given, found, feature, shaped);
+    around::attach(row, feature, shaped)
+}
+
+/// 分かったことを、行の絵に合わせる
+fn merged(given: &str, found: Option<Found>, feature: &'static str, shaped: Shaped) -> (&'static str, Shaped) {
+    let Some(found) = found else { return (feature, shaped) };
     match (found, shaped) {
         (Found::Own(s), Shaped::No) => {
             // 名前を付けた集合の行 S = {…} は、定義の行のまま
-            if let Some(n) = head_of(&given).0.strip_suffix('=').and_then(super::set_of_sets::name_of) {
+            if let Some(n) = head_of(given).0.strip_suffix('=').and_then(super::set_of_sets::name_of) {
                 crate::expand::mark_def_line(&n, Some(s.kind.clone()));
             }
             ("singular", Shaped::Scene(s))
@@ -342,13 +365,12 @@ fn study(row: &Row, given: &str) -> Option<Found> {
         if let [a, b] = parts.as_slice() {
             let (a, b) = (gaps_of(row, a)?, gaps_of(row, b)?);
             let ([a], [b]) = (a.as_slice(), b.as_slice()) else { return None };
-            let s = link::scene(row, &[a.clone(), b.clone()], &vars)?;
-            // 4 次元の図では、今までの図（実の 4 つの座標）に文だけを足す
-            return Some(if row.space.dims < 4 { Found::Own(s) } else { Found::Over(Scene { notes: s.notes, ..Scene::default() }) });
+            return cut(row, &[a.clone(), b.clone()], &vars);
         }
         let [one] = parts.as_slice() else { return None };
         let e = gaps_of(row, one)?;
         let [e] = e.as_slice() else { return None };
+        around::remember(row, &vars, e, true, None);
         let names = vars.to_vec();
         let f = polynomial(row, e, &names)?;
         if sliding(row, e, &names) {
@@ -376,6 +398,9 @@ fn study(row: &Row, given: &str) -> Option<Found> {
     if (0..f.n).any(|k| zeros::partial(&f, k).as_constant().is_some_and(|c| !c.is_zero())) {
         return None;
     }
+    if let [x, y] = names.as_slice() {
+        around::remember(row, &[x.clone(), y.clone()], e, false, None);
+    }
     // 並べた行 f = 0 のほどき
     for l in lines.iter().map(|l| l.trim()).filter(|l| *l != given && l.contains('=') && !graph(l) && !l.contains(['∈', '⦃', ';', '\'', ','])) {
         let Some(g) = gaps_of(row, l).filter(|g| g.len() == 1 && letters(&g[0]).iter().all(|v| names.contains(v))).and_then(|g| polynomial(row, &g[0], &names)) else { continue };
@@ -396,6 +421,31 @@ fn study(row: &Row, given: &str) -> Option<Found> {
         }
     }
     Some(Found::Over(s))
+}
+
+/// 曲線と球面の行の絵: 偏角をそろえた条件なら面、f = 0 なら絡み目
+fn page_or_link(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Scene> {
+    if let Some(s) = around::page_row(row, eqs, vars) {
+        return Some(s);
+    }
+    for (a, b) in [(0, 1), (1, 0)] {
+        if let Some(r) = link::radius(&eqs[b], vars, row.params) {
+            around::remember(row, vars, &eqs[a], true, Some(r));
+            break;
+        }
+    }
+    link::scene(row, eqs, vars)
+}
+
+/// 宣言した文字で書いた、曲線と球面の行
+fn cut(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Found> {
+    // 偏角の面は、4 次元でもこの行の図そのもの（今までは描けなかった）
+    if let Some(s) = around::page_row(row, eqs, vars) {
+        return Some(Found::Own(s));
+    }
+    let s = page_or_link(row, eqs, vars)?;
+    // 4 次元の図では、今までの図（実の 4 つの座標）に文だけを足す
+    Some(if row.space.dims < 4 { Found::Own(s) } else { Found::Over(Scene { notes: s.notes, ..Scene::default() }) })
 }
 
 /// スライダーを使う式か
@@ -477,9 +527,12 @@ fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, head: &str) -> 
         let pair = <[String; 2]>::try_from(vars.to_vec()).ok()?;
         let sys: Vec<Expr> = parts.iter().map(|p| gaps_of(row, p)).collect::<Option<Vec<_>>>()?.concat();
         if let [a, b] = sys.as_slice() {
-            if let Some(s) = link::scene(row, &[a.clone(), b.clone()], &pair) {
+            if let Some(s) = page_or_link(row, &[a.clone(), b.clone()], &pair) {
                 return Some(Found::Own(s));
             }
+        }
+        if let [e] = sys.as_slice() {
+            around::remember(row, &pair, e, true, None);
         }
         let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, vars, row.params)).collect::<Option<_>>()?;
         if ps.len() < 2 {
@@ -506,6 +559,9 @@ fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, head: &str) -> 
     let sys: Vec<Expr> = parts.iter().map(|p| gaps_of(row, p)).collect::<Option<Vec<_>>>()?.concat();
     let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, vars, row.params)).collect::<Option<_>>()?;
     let slides = sys.iter().any(|e| sliding(row, e, vars));
+    if let ([e], [x, y]) = (sys.as_slice(), vars) {
+        around::remember(row, &[x.clone(), y.clone()], e, false, None);
+    }
     let notes = whose(&ps, vars.len()).and_then(|f| report(row, &f, vars, true, true)).map(|mut s| {
         if slides && s.notes.len() > 1 {
             s.notes = vec![s.notes.join(" ／ ")];
@@ -580,6 +636,9 @@ fn report(row: &Row, f: &MPoly, names: &[String], real: bool, always: bool) -> O
             } else {
                 format!("特異点は、複素数まで広げると孤立していません（{place} の点）。実数の特異点がいくつあるかは、ここでは決められません")
             });
+            if let Some(t) = lined(f, names) {
+                s.note(t);
+            }
         }
         Zeros::Unknown => {
             if !always {
@@ -589,6 +648,27 @@ fn report(row: &Row, f: &MPoly, names: &[String], real: bool, always: bool) -> O
         }
     }
     Some(s)
+}
+
+/// 座標の直線が重なって入った式（w = uz を入れた後の式 f(z, uz) など）: 直線と、残りの曲線に分けた文
+fn lined(f: &MPoly, names: &[String]) -> Option<String> {
+    if f.n != 2 {
+        return None;
+    }
+    let low: Vec<u32> = (0..2).map(|k| f.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
+    let rest = MPoly { n: 2, t: f.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect() };
+    if low.iter().all(|k| *k < 2) || rest.as_constant().is_some() {
+        return None;
+    }
+    let names: Vec<String> = names.iter().map(|n| crate::expand::screen_name(n)).collect();
+    let power = |k: usize| match low[k] {
+        1 => names[k].clone(),
+        m => format!("{}{}", names[k], crate::rings::ring::raised(m as usize)),
+    };
+    let used: Vec<usize> = (0..2).filter(|k| low[*k] > 0).collect();
+    let lines = used.iter().map(|k| format!("{} = 0（重なり {}）", names[*k], low[*k])).collect::<Vec<_>>().join("、");
+    let curve = words::plain(&rest, &names);
+    Some(format!("くくると f = {} · ({curve})。余分な直線 {lines} と、残りの曲線 {curve} = 0", used.iter().map(|k| power(*k)).collect::<String>()))
 }
 
 /// 2 次の偏微分の行列式

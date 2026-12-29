@@ -23,6 +23,7 @@ import { isEquationRow } from './sdeRow.ts'
 import { isManyLimit } from './approachPaths.ts'
 import { expansionKind } from './expansionRows.ts'
 import { isFibreRow } from './fibreRow.ts'
+import { isGermRow } from './germRow.ts'
 import { isTaylorRow } from './taylorTerms.ts'
 import { isOpenable, isPlainTable } from './openedRow.ts'
 import { hasTruthForms } from './truthForms.ts'
@@ -89,6 +90,8 @@ export const VIEW_FEATURES = [
   'opened',
   // 0・1 の関数の 4 つの展開を並べる（core/src/views/truth_forms.rs）
   'truth_forms',
+  // 複素数の曲線の特異点のまわり（core/src/views/singular/around.rs）
+  'singular',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -261,6 +264,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 像の 1 点に来る元の点: 集合・乱数の行の絵に重ねるので、ボタンの付いた行と、もう入れてある行
     case 'fibres':
       return isFibreRow(item)
+    // 特異点のまわり: ボタンの付いた行と、もう入れてある行
+    case 'singular':
+      return isGermRow(item)
     // テイラー展開: 見せるものを選ぶ前から、誤りのときも
     case 'taylor_terms':
       return isTaylorRow(item)

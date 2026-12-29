@@ -32,6 +32,7 @@ pub mod lsq;
 pub mod markov;
 pub mod matrices;
 pub mod matrix_family;
+pub mod milnor;
 pub mod multilinear;
 pub mod multipole;
 pub mod order;

@@ -31,6 +31,7 @@ import { SAMPLES as NETLIMIT } from './netlimit.ts'
 import { SAMPLES as NEIGHBORHOOD } from './neighborhood.ts'
 import { SAMPLES as DISC } from './disc.ts'
 import { SAMPLES as SINGULAR } from './singular.ts'
+import { SAMPLES as GERM } from './germ.ts'
 import { SAMPLES as APPROACH } from './approach.ts'
 import { SAMPLES as EXPANSION } from './expansion.ts'
 import { SAMPLES as SET_FAMILY } from './setFamily.ts'
@@ -185,7 +186,7 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   // 線型代数の続き（文書 37 の LN9）
   LINEAR_REST,
   // 特異点のほどき・絡み目
-  SINGULAR, SIGHT,
+  SINGULAR, GERM, SIGHT,
   // 足した番号を開いて見る
   OPENED]
 

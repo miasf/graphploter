@@ -3,7 +3,7 @@
 //! 成分の数・軸のまわりを回る回数・絡み数は、たどった曲線から数える（[`fieldnum::links`]）。
 //! 全部の項の重みがそろう式（$z^p+w^q$・同次の式）では、どの成分も円の作用の軌道なので見落としが無い。ほかの式では、見つけた分だと書く
 
-use fieldnum::links::{linking, link, projected, windings, Poly2, C};
+use fieldnum::links::{link, linking, pole, windings, Loop, Point, Poly2, C};
 use num_complex::Complex64;
 use std::collections::BTreeMap;
 
@@ -13,10 +13,11 @@ use crate::parser::{BinOp, Constant, Expr};
 use crate::scene::{Layer, Role, Scene, P3};
 use crate::views::Row;
 
-type Terms = BTreeMap<(usize, usize), Complex64>;
+/// 2 つの文字の多項式（指数の組 → 係数）
+pub(super) type Terms = BTreeMap<(usize, usize), Complex64>;
 
 /// 2 つの文字の複素数の係数の多項式
-fn polynomial(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Terms> {
+pub(super) fn polynomial(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Terms> {
     let mut used = Vec::new();
     e.collect_vars(&mut used);
     if !used.iter().any(|v| vars.contains(v)) {
@@ -70,7 +71,7 @@ fn polynomial(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Terms> {
 }
 
 /// 等式「左 − 右 = 0」が球面 $\lvert z\rvert^2+\lvert w\rvert^2=r^2$ と同じ集合か。`Some(None)` は、球面の式だが半径が正でない
-fn radius(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Option<f64>> {
+pub(super) fn radius(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Option<f64>> {
     let number = |c: Complex64| Expr::Bin(BinOp::Add, Box::new(Expr::Num(c.re)), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Num(c.im)), Box::new(Expr::Const(Constant::I)))));
     let at = |z: Complex64, w: Complex64| -> Option<f64> {
         let e = e.substitute(&|v| (*v == vars[0]).then(|| number(z)).or_else(|| (*v == vars[1]).then(|| number(w))));
@@ -102,7 +103,7 @@ fn radius(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Option<f64>> 
 }
 
 /// 重み $(a,b)$ で全部の項がそろうか（$ai+bj$ が一定の正の整数 a, b があるか）
-fn weighted(t: &Terms) -> bool {
+pub(super) fn weighted(t: &Terms) -> bool {
     let keys: Vec<(i64, i64)> = t.keys().map(|k| (k.0 as i64, k.1 as i64)).collect();
     let first = keys[0];
     let mut way: Option<(i64, i64)> = None;
@@ -153,40 +154,53 @@ pub(super) fn scene(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Sc
         t.keys().any(|k| *k != (0, 0)).then_some((t, r))
     };
     let (t, r) = read(0, 1).or_else(|| read(1, 0))?;
-    let [z, w] = [&vars[0], &vars[1]].map(|v| crate::expand::screen_name(v));
-    let mut s = Scene::new("絡み目（複素数の曲線と球面の交わりの立体射影）");
     let Some(r) = r else {
+        let mut s = Scene::new(KIND);
         s.note("成分の数: 球面の半径が正でないので、交わりの曲線はありません");
         s.note("絡み数: 曲線が無いので、ありません");
         s.note("立体射影: 曲線が無いので、していません");
         return Some(s);
     };
+    Some(picture(&t, r, vars, &|p, n| row.place(&fieldnum::links::flat(p, n, r))).0)
+}
+
+const KIND: &str = "絡み目（複素数の曲線と球面の交わりの立体射影）";
+
+/// 輪と、その立体射影
+type Loops = (Vec<Loop>, Vec<Vec<[f64; 3]>>);
+
+/// 半径 r の球面で切った絵。`place` は、球面の点と極の向きから画面の点。たどれなければ、輪は None
+pub(super) fn picture(t: &Terms, r: f64, vars: &[String; 2], place: &dyn Fn(Point, Point) -> P3) -> (Scene, Option<Loops>) {
+    let [z, w] = [&vars[0], &vars[1]].map(|v| crate::expand::screen_name(v));
+    let mut s = Scene::new(KIND);
     // 重なった成分は、1 つにしてからたどる
-    let list: Vec<(usize, usize, C)> = simple(&t).iter().map(|(k, c)| (k.0, k.1, [c.re, c.im])).collect();
+    let list: Vec<(usize, usize, C)> = simple(t).iter().map(|(k, c)| (k.0, k.1, [c.re, c.im])).collect();
     let job = crate::timing::job();
     let Some(loops) = link(&Poly2::new(&list), r, &|| job.out_of_time()) else {
         s.note("成分の数: 決められませんでした（球面が曲線に接しているか、特異点を通っています。半径を変えてください）");
         s.note("絡み数: 曲線をたどれなかったので、決められません");
         s.note("立体射影: 曲線をたどれなかったので、していません");
-        return Some(s);
+        return (s, None);
     };
-    let (pole, flat) = projected(&loops, r);
-    for (k, l) in flat.iter().enumerate() {
-        let mut p: Vec<P3> = l.iter().map(|q| row.place(q)).collect();
+    let way = pole(&loops, r);
+    let pole = way.map(|c| [c[0] * r, c[1] * r]);
+    let flat: Vec<Vec<[f64; 3]>> = loops.iter().map(|l| l.iter().map(|p| fieldnum::links::flat(*p, way, r)).collect()).collect();
+    for (k, l) in loops.iter().enumerate() {
+        let mut p: Vec<P3> = l.iter().map(|q| place(*q, way)).collect();
         p.extend(p.first().copied());
         s.line(Layer::new(Role::Main, &p).tone(k as u8).named(&if flat.len() > 1 { format!("成分 {}", k + 1) } else { String::new() }));
     }
     let n = loops.len();
     let turns: Vec<Option<(i64, i64)>> = loops.iter().map(|l| match windings(l) { [Some(a), Some(b)] => Some((a, b)), _ => None }).collect();
-    let how = match pair(&t) {
+    let how = match pair(t) {
         Some((p, q)) => format!("（たどった曲線から数えた。gcd({p}, {q}) = {} と{}）", gcd(p as i64, q as i64), if gcd(p as i64, q as i64) == n as i64 { "同じ" } else { "違うので、近似が足りません" }),
-        None if weighted(&t) => "（たどった曲線から数えた）".into(),
+        None if weighted(t) => "（たどった曲線から数えた）".into(),
         None => "（12 本の半直線から探して、たどれた分。小さい輪を見落としているかもしれません）".into(),
     };
     let mut first = format!("成分の数: {n} 本{how}");
     if let Some(Some((a, b))) = turns.first().filter(|t| n > 0 && turns.iter().all(|u| u == *t)) {
         first.push_str(&format!("。{}{z} = 0 の軸のまわりを {a} 回、{w} = 0 の軸のまわりを {b} 回まわる", if n > 1 { "どの成分も、" } else { "" }));
-        if gcd(*a, *b) == 1 && weighted(&t) {
+        if gcd(*a, *b) == 1 && weighted(t) {
             first.push_str(&format!("{}", if n > 1 { format!("（1 本だけなら {}）", knot(*a, *b)) } else { format!("、{}", knot(*a, *b)) }));
         }
     }
@@ -218,7 +232,7 @@ pub(super) fn scene(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Sc
         }
     };
     s.note(format!("球面の点 ({}, {}) からの立体射影です（半径 {} の球面の赤道は、大きさが変わりません）", show(pole[0]), show(pole[1]), decimal(r)));
-    Some(s)
+    (s, Some((loops, flat)))
 }
 
 /// 重なった因数を 1 つにした式（係数が有理数で書けるときだけ。ほかは、そのまま）
