@@ -108,8 +108,8 @@ impl Seeds {
                 if r[0] > r[1] {
                     continue;
                 }
-                // 升の中でふくらむ分
-                let (w, h) = (0.5 * (r[1] - r[0]) + step[0], 0.5 * (r[3] - r[2]) + step[1]);
+                // 升の中でふくらむ分と、縁のすぐ外の点を拾う分（広げすぎると、始める所が何倍にも増えて遅い）
+                let (w, h) = (0.2 * (r[1] - r[0]) + 0.02 * step[0], 0.2 * (r[3] - r[2]) + 0.02 * step[1]);
                 let r = [r[0] - w, r[1] + w, r[2] - h, r[3] + h];
                 let cut = |v: f64, a: usize| ((v - s.lo[a]) / s.step[a]).floor().clamp(-1.0, BINS as f64) as i64;
                 let id = s.cells.len() as u32;

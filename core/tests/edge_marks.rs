@@ -285,3 +285,17 @@ fn bent_images_of_other_regions() {
         case("⦃(r cos(t),r sin(t))∣0<=t<=2π,(0<=r<1∨2<=r<=3)⦄", &[("(1,0)", false), ("(2,0)", true), ("(3,0)", true)]),
     ]);
 }
+
+/// 像の縁を足した行の時間（区切りの静かなときに `node scripts/timing.mjs`）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn bent_images_are_fast() {
+    let s = Sets::new();
+    for set in ["⦃(r cos(t),r sin(t))∣1<r<=2,0<=t<=2π⦄", "⦃(u^(2),v)∣-1<u<1,0<=v<=1⦄", "⦃(u+v,u v)∣0<=u<1,0<=v<=1⦄", "⦃(x^(2)-y^(2),2x y)∣x^(2)+y^(2)<1⦄"] {
+        let t = std::time::Instant::now();
+        s.mesh(set);
+        let ms = t.elapsed().as_millis();
+        println!("{ms} ms: {set}");
+        assert!(ms < 400, "{ms} ms: {set}");
+    }
+}
