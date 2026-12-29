@@ -1652,7 +1652,7 @@ pub fn clauses(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Vec<Ve
         return Err("条件が複雑すぎます（⇔・⊕ を「かつ」「または」に開くと、並べた数だけ 2 倍になります。⇔・⊕ を減らしてください）".into());
     }
     let n = nnf(&resolved, false);
-    let mut out = dnf(&n, MAX_CLAUSES).ok_or_else(|| too_many_clauses(dnf_size(&n)))?;
+    let mut out = dnf(&n, MAX_CLAUSES).ok_or_else(|| if crate::timing::overtime() { crate::timing::OVERTIME.to_string() } else { too_many_clauses(dnf_size(&n)) })?;
     // 全部のかたまりが矛盾したら、刈り込む前の初めのかたまりを 1 つ残す（空集合の式として今までどおり描く。
     // x > 0 ∧ x < 0 の領域の行は、空集合の「開いていて閉じている」の説明になる）
     if out.is_empty() {
