@@ -155,7 +155,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'バタフライ・カタストロフィーの平衡曲面の断面',
+      label: '蝶のカタストロフィー（平衡曲面の断面）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`6z^5 + 4 x z^3 + 3 y z^2 + 2 z + 0.5 = 0`, options: { color: '#fa7e19' } }],
     },

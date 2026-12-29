@@ -122,7 +122,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ツバメの尾（4次多項式が重根をもつ係数の曲面）',
+      label: 'つばめの尾（4次多項式が重根をもつ係数の曲面）',
       view: { dims: 3, half: 5 },
       items: [
         {
