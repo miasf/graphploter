@@ -46,6 +46,8 @@ fn answer(line: &str) -> String {
     stage("種類");
     // 画面と同じく、1 回の頼みの持ち時間の中で（長い仕事は途中の答えを返す）
     let slice = graph_core::timing::begin_slice();
+    let key = graph_core::timing::digest(&[&line]);
+    graph_core::timing::set_request_key(Some(key.clone()));
     let (kind, notes) = match graph_core::views::look(src, &params, &Space::standard(), VIEW, true, "line=true") {
         Ok(l) => (l.kind.clone(), if let Plot::Scene(s) = &l.plot { s.notes.join(" / ") } else { String::new() }),
         Err(e) => return format!("err\t{}", clean(&e)),
@@ -59,7 +61,9 @@ fn answer(line: &str) -> String {
         _ => String::new(),
     };
     stage("値");
+    let slice = graph_core::timing::begin_slice();
     let value = graph_core::equation::eval_constant_with(src, &params).map_or(String::new(), |v| v.0.to_string());
+    drop(slice);
     let names: Vec<&str> = params.keys().map(String::as_str).collect();
     let values: Vec<f64> = params.values().flat_map(|v| [v.re, v.im]).collect();
     let mut hashes = Vec::new();
@@ -69,6 +73,7 @@ fn answer(line: &str) -> String {
         stage(if flat { "図 2D" } else { "図 3D" });
         {
             let _slice = graph_core::timing::begin_slice();
+            graph_core::timing::set_request_key(Some(key.clone()));
             if graph_core::views::look(src, &params, &Space::standard(), VIEW, flat, "").is_err() {
                 continue;
             }
@@ -79,12 +84,19 @@ fn answer(line: &str) -> String {
             &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
         );
         let Ok(mut m) = drawn else { continue };
-        let mut h = 0xcbf2_9ce4_8422_2325u64;
-        let mut eat = |x: u32| x.to_le_bytes().iter().for_each(|b| h = (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3));
+        // 図の中身ごとのハッシュ（頂点・三角形・線・破線・○・そのほかの線・印・場面の順。空は -）
+        let hash = |bits: &mut dyn Iterator<Item = u32>| {
+            let mut n = 0;
+            let h = bits.fold(0xcbf2_9ce4_8422_2325u64, |h, x| {
+                n += 1;
+                x.to_le_bytes().iter().fold(h, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3))
+            });
+            if n == 0 { "-".to_string() } else { format!("{:08x}", h as u32 ^ (h >> 32) as u32) }
+        };
         let lists = [m.positions(), m.take_outline(), m.take_outline_dashed(), m.take_holes(), m.take_extra(), m.take_marks(), m.take_scene_data()];
-        lists.iter().flatten().for_each(|v| eat(v.to_bits()));
-        m.indices().iter().for_each(|&i| eat(i));
-        hashes.push(format!("{h:016x}"));
+        let mut all: Vec<String> = lists.iter().map(|l| hash(&mut l.iter().map(|v| v.to_bits()))).collect();
+        all.insert(1, hash(&mut m.indices().into_iter()));
+        hashes.push(all.join("/"));
     }
     format!("ok\t{} ‖ {} ‖ {} ‖ {value} ‖ {}", clean(&kind), clean(&notes), clean(&exact), hashes.join(","))
 }

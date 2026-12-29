@@ -4309,6 +4309,9 @@ impl<'a> Expander<'a> {
     /// 式の値。木を 1 段下りるたびに積むので、枝ごとに別の関数にして 1 段の大きさを小さく保つ
     /// （1 つの関数に書くと 1 段 11 KB になり、1+1+… を 120 個並べただけでスタックがあふれる）
     pub(crate) fn val(&mut self, e: &Expr) -> Result<Val, String> {
+        if crate::timing::overtime_now_and_then() {
+            return Err(crate::timing::OVERTIME.into());
+        }
         // 分野ごとの見方の機能が引き受けた名前の値（X・X_(k)・F_(5)(x)。文書 25）。引き受けた行が無ければ見ない
         if !self.defs.views.is_empty() {
             if let Some(v) = crate::views::claimed_value(self, e)? {

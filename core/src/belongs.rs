@@ -710,6 +710,9 @@ impl Judge<'_> {
     // ------------------------------------------------------------ 条件
 
     fn formula(&self, f: &Formula, depth: usize) -> Result<Answer, Stop> {
+        if crate::timing::overtime_now_and_then() {
+            return Ok(Answer::Unsure(crate::timing::OVERTIME.into()));
+        }
         let go = |g: &Formula| self.formula(g, depth);
         Ok(match f {
             Formula::True => Answer::Yes,

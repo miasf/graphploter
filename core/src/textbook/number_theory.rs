@@ -410,7 +410,8 @@ fn order(a: i128, n: i128) -> Option<i128> {
 fn symbol(text: &str) -> Option<(&str, i128, &str)> {
     let t = text.strip_prefix("((")?;
     let end = matching(text)?;
-    let a = matching(t)?;
+    // 分子の括弧（@sum(k,0,(⦃a,b⦄);…) のように、2 つ目の括弧が丸括弧でないものは記号でない）
+    let a = matching(t).filter(|_| t.starts_with('('))?;
     let rest = t[a + 1..].strip_prefix("/(")?;
     let p = rest.find(')')?;
     let of: i128 = rest[..p].trim().parse().ok()?;

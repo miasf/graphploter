@@ -39,7 +39,7 @@ fn squeezed(text: &str) -> String {
 fn bare(text: &str) -> &str {
     let t = text.trim();
     let c: Vec<char> = t.chars().collect();
-    if c.len() > 1 && c[0] == '(' && matching(&c, 0) == Some(c.len() - 1) { bare(&t[1..t.len() - 1]) } else { t }
+    if c.len() > 1 && c[0] == '(' && c.last() == Some(&')') && matching(&c, 0) == Some(c.len() - 1) { bare(&t[1..t.len() - 1]) } else { t }
 }
 
 fn number(text: &str) -> Option<usize> {

@@ -609,6 +609,9 @@ fn wedge(u: C, a1: f64, s: f64, w: f64, wp: C) -> (C, u32, C) {
     (out, k as u32, wp)
 }
 
+/// 敷き詰めの多角形の頂点の数の上限（メモリの守り。これより多ければ、画面では円と見分けがつかない）
+const MOST_CORNERS: u64 = 1_000_000;
+
 impl Tiling {
     /// $\{p, q\}$（$p, q \ge 2$）。3 本目の鏡の中心と半径（$a = \pi/p$、$b = \pi/q$）:
     /// 双曲 $r = \dfrac{\sin a}{\sqrt{\cos^2 b - \sin^2 a}}$・$c = \dfrac{\cos b}{\sqrt{\cos^2 b - \sin^2 a}}$（$c^2 - r^2 = 1$。単位円に直交）、
@@ -616,6 +619,10 @@ impl Tiling {
     pub fn new(p: u64, q: u64) -> Result<Tiling, String> {
         if p < 2 || q < 2 {
             return Err(format!("tiling(p, q) の p・q は 2 以上の整数にしてください（{{{p}, {q}}}）"));
+        }
+        // 1 枚の頂点を並べるだけで、メモリと時間を使い切る
+        if p > MOST_CORNERS {
+            return Err(format!("tiling(p, q) の p は {MOST_CORNERS} までにしてください（今は {p}。頂点が多すぎて並べられません）"));
         }
         let (a, b) = (PI / p as f64, PI / q as f64);
         let curvature = match (u128::from(p) * u128::from(q)).cmp(&(2 * (u128::from(p) + u128::from(q)))) {
@@ -916,6 +923,8 @@ pub struct TilePolygon {
 /// 隣の多角形は、辺（頂点と辺の中点を通る測地線）について頂点・中点・中心を映して作る。同じ中心の多角形は 1 枚にする
 pub fn tiling_polygons(t: &Tiling, reach: f64, max: usize) -> Vec<TilePolygon> {
     let p = t.p as usize;
+    // 覚える頂点の全部の数で枚数を減らす（角の多い多角形は、1 枚でも大きい）
+    let max = max.min(4_000_000 / p.max(1)).max(1);
     let rot = |z: C, k: usize| z * C::from_polar(1.0, 2.0 * PI * k as f64 / t.p as f64);
     // 頂点 v_k = v e^{2πik/p}（偏角 π/p + 2πk/p）、辺の中点 m_k = m e^{2πik/p}（v_{k−1} と v_k の間）
     let verts: Vec<V3> = (0..p).map(|k| t.lift(rot(t.v, k))).collect();

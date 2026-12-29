@@ -33,6 +33,8 @@ pub(crate) struct Book<'a> {
     pub(super) plane: RefCell<super::complex::Plane>,
     /// 端の ∞ を、箱でなく球で切る（[`super::stokes`]）
     pub(super) round_cut: std::cell::Cell<bool>,
+    /// 今たどっている名前（めぐり合う定義 A = A∪A で、右辺の名前の数だけ枝分かれし続けない）
+    following: RefCell<BTreeSet<String>>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -160,6 +162,7 @@ impl<'a> Book<'a> {
             poles: RefCell::default(),
             plane: RefCell::default(),
             round_cut: Default::default(),
+            following: Default::default(),
         }
     }
 
@@ -230,7 +233,12 @@ impl<'a> Book<'a> {
     /// 形式を決めた名前の右辺
     pub(super) fn named(&self, name: &str, depth: usize) -> Option<&'a str> {
         let (args, right) = self.sides(name).filter(|(a, _)| a.is_empty())?;
-        (args.is_empty() && depth < DEEP && !self.params.contains_key(name) && self.formal(right, depth + 1)).then_some(right)
+        if !args.is_empty() || depth >= DEEP || self.params.contains_key(name) || !self.following.borrow_mut().insert(name.to_string()) {
+            return None;
+        }
+        let formal = self.formal(right, depth + 1);
+        self.following.borrow_mut().remove(name);
+        formal.then_some(right)
     }
 
     /// 早く帰るための目安: d の字も、形式を決めていそうな行も無ければ、形式の行でない

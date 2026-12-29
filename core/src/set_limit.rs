@@ -300,7 +300,7 @@ fn open_pairs(source: &str) -> Option<String> {
 fn points(source: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Option<String> {
     let at = source.find(PLAIN)?;
     let after = &source[at + PLAIN.len()..];
-    let end = closing(after)?;
+    let end = closing(after).filter(|&k| after[k..].starts_with(')'))?;
     let (n, _) = after[..end].split_once(',')?;
     let rest = after[end + 1..].trim_start();
     let name: String = rest.chars().take_while(|c| word(*c)).collect();

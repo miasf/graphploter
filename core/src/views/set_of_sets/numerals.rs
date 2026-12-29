@@ -312,8 +312,9 @@ fn formula(text: &str, letters: &Letters, hit: &mut bool) -> Option<String> {
     let t = bare(text);
     for q in ["@forall", "@exists"] {
         let Some(rest) = t.strip_prefix(q) else { continue };
+        // 範囲は丸括弧の中（@exists⦃…⦄ は書き間違い。波括弧は 1 字でないので、中身も取り出せない）
         let rest = rest.trim_start();
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.starts_with('('))?;
         let (var, over) = rest[1..end].split_once('∈')?;
         let name = name_of(var)?;
         let (over, numeral) = match term(over, letters, hit) {

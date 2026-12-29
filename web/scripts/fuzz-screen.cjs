@@ -67,6 +67,8 @@ async function main() {
     const raw = Object.entries(localStorage).find(([key, v]) => id && key.includes(id) && v.includes('"items"'))?.[1]
     const sort = (v) => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, x]) => [key, sort(x)])) : v)
     const items = sort(JSON.parse(raw ?? 'null'))?.items ?? []
+    // 計算が終わってから付く、決めた名前（行の式から作り直される）
+    for (const it of items) delete it.viewDef
     for (const it of items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
     return items
   })
@@ -91,6 +93,11 @@ async function main() {
       if (busy.length && Date.now() - t > 30000) return problem('30 秒たっても「計算中」', busy.join(' ｜ '))
       await page.waitForTimeout(150)
     }
+  }
+  /** 動いている ▶ を止める（動いている値は、見比べられない） */
+  const still = async () => {
+    await page.evaluate(() => { for (const b of document.querySelectorAll('button[aria-label$="止める"], button[title$="止める"]')) if (b.offsetParent) b.click() })
+    await page.waitForTimeout(450)
   }
   const blur = () => page.evaluate(() => document.activeElement?.blur())
   const press = async (key) => {
@@ -201,17 +208,18 @@ async function main() {
       // 1 手ごとに段になるように、まとめる時間（350 ms）より長くあける
       await page.waitForTimeout(400)
     }
+    await still()
     await settle()
     const [last, [to]] = [await rows(), await steps()]
     // 途中で「戻す」が区切りの始めより前へ行くことがあるので、増えた分だけを見る
     if (to > from && last.length) {
       compared++
       for (let k = to; k > from; k--) await press('Control+z')
-      await page.waitForTimeout(300)
+      await settle()
       const back = gap(first, await rows())
       if (!log.slice(-BLOCK).includes('戻す') && back.length) problem('全部戻しても、行が区切りの始めと違う（始め → 今）', back.join('\n    '))
       for (let k = to; k > from; k--) await press('Control+Shift+z')
-      await page.waitForTimeout(300)
+      await settle()
       const again = gap(last, await rows())
       if (again.length) problem('全部やり直しても、行が区切りの終わりと違う（終わり → 今）', again.join('\n    '))
     }

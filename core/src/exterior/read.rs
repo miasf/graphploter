@@ -1433,7 +1433,7 @@ impl<'a> Reader<'a> {
             if let Count::Letters(top) = self.count(t, (c + 1, head.1), env, "番号の範囲")? {
                 return self.binomial_sum(&i, whole(head.0 + 1, c)?, &top, &|env| self.range(t, body, *at, env), env);
             }
-            (whole(head.0 + 1, c)?..=whole(c + 1, head.1)?).collect()
+            listed(whole(head.0 + 1, c)?, whole(c + 1, head.1)?)?
         } else if t.tok(head.0) == Some(&Tok::Semi) {
             let mid = (head.0 + 1..head.1).find(|k| t.tok(*k) == Some(&Tok::Var(i.clone()))).ok_or(Halt::Not)?;
             if t.tok(mid - 1) == Some(&Tok::Rel(Rel::Le)) && t.tok(mid + 1) == Some(&Tok::Rel(Rel::Le)) {
@@ -1441,7 +1441,7 @@ impl<'a> Reader<'a> {
                     first(1).or_else(|e| whole(head.0 + 1, mid - 1).and_then(|k| first(k).map_err(|_| e)))?;
                     self.sure.set(true);
                 }
-                (whole(head.0 + 1, mid - 1)?..=whole(mid + 2, head.1)?).collect()
+                listed(whole(head.0 + 1, mid - 1)?, whole(mid + 2, head.1)?)?
             } else if is_sym(t.tok(mid + 1), '∈') && is_sym(t.tok(mid + 2), '⦃') && t.close(mid + 2) == Some(head.1 - 1) {
                 // 書いた順に掛ける
                 t.arguments(mid + 2, head.1 - 1).iter().map(|a| self.whole_text_at(a, env, "番号")).collect::<Got<_>>()?
@@ -2039,4 +2039,13 @@ fn indexed(t: &Scan, (a, b): (usize, usize)) -> Option<(Vec<String>, Vec<String>
         k += 1;
     }
     Some((skeleton, slots))
+}
+
+/// 番号の範囲 a..=b を並べる。並べるだけでメモリがあふれる長さ（スライダーを 10⁹ にした Σ_{j=2}^{d}）は断る
+fn listed(a: i64, b: i64) -> Got<Vec<i64>> {
+    const MOST: i64 = 1 << 24;
+    if b.saturating_sub(a) >= MOST {
+        return Err(Halt::Say(format!("番号の範囲が大きすぎて並べられません（{a} から {b} まで）")));
+    }
+    Ok((a..=b).collect())
 }

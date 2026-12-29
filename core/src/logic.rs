@@ -1492,9 +1492,8 @@ fn contradicts(p: &Lit, q: &Lit) -> bool {
     }
 }
 
-/// かたまり `a` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
-fn join(a: &[Lit], b: &[Lit]) -> Option<Vec<Lit>> {
-    let mut c = a.to_vec();
+/// かたまり `c` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
+fn join(mut c: Vec<Lit>, b: &[Lit]) -> Option<Vec<Lit>> {
     for l in b {
         if c.iter().any(|m| contradicts(m, l)) {
             return None;
@@ -1537,9 +1536,17 @@ fn dnf(f: &Nnf, cap: usize) -> Option<Vec<Vec<Lit>>> {
             for g in v {
                 let d = dnf(g, cap)?;
                 let mut next = Vec::new();
+                // かたまりが 1 つずつなら、写さずに足していく（∀n ∈ ℕ を開いた、何万個もの「かつ」）
+                if let ([_], [b]) = (acc.as_slice(), d.as_slice()) {
+                    if crate::timing::overtime_now_and_then() {
+                        return None;
+                    }
+                    acc = acc.pop().and_then(|a| join(a, b)).into_iter().collect();
+                    continue;
+                }
                 for a in &acc {
                     for b in &d {
-                        if let Some(c) = join(a, b) {
+                        if let Some(c) = join(a.clone(), b) {
                             push_clause(&mut next, c);
                             if next.len() > cap {
                                 return None;

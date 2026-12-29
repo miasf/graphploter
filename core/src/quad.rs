@@ -65,7 +65,7 @@ impl Budget {
     /// n 回分を使う。足りなければ false
     pub fn take(&self, n: u64) -> bool {
         let left = self.left.get();
-        if left < n {
+        if left < n || crate::timing::overtime_now_and_then() {
             self.left.set(0);
             return false;
         }
