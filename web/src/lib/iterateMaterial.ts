@@ -316,7 +316,7 @@ export function setIterateInfo(u: IterateUniforms, info: FractalInfo) {
   if (info.eps !== undefined) u.uEps.value = info.eps
 }
 
-/** 見た目（回数 t・色・色のずれ・着かない点の色）を uniform にする（計算し直さない） */
+/** 見た目（回数 t・色・色のずれ・収束しない点の色）を uniform にする（計算し直さない） */
 export function setIterateLook(u: IterateUniforms, o: FractalOptions | undefined, newton: boolean) {
   const l = fractalLook(o)
   u.uT.value = Math.min(Math.max(0, typeof o?.t === 'number' && Number.isFinite(o.t) ? o.t : 0), u.uSteps.value)

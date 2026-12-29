@@ -122,7 +122,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'triangularize', feature: 'canonical', args: ['A'], ja: '三角化 P⁻¹AP = T（2 つ目に ℝ・ℂ・𝔽₅ など、数の範囲を書ける）' },
   { name: 'simdiag', feature: 'canonical', args: ['A', 'B'], ja: '同時対角化: 1 つの P で A も B も対角に' },
   { name: 'schur', feature: 'canonical', args: ['A'], ja: 'シュア分解 A = QTQ*（小数。T は上三角）' },
-  { name: 'realschur', feature: 'canonical', args: ['A'], ja: '実シュア分解 A = QTQᵀ（小数。共役な固有値は 2×2 のかたまり）' },
+  { name: 'realschur', feature: 'canonical', args: ['A'], ja: '実シュア分解 A = QTQᵀ（小数。共役な固有値は 2×2 のブロック）' },
   // ブール代数とその拡張（文書 32 の BA0）
   { name: 'cube', feature: 'cube', args: ['f'], ja: 'ブール関数 f を、0・1 の点の立方体に描く' },
   { name: 'Inf', feature: 'cube', args: ['f'], ja: '影響度: 1 つの変数を反転すると値が変わる割合（変数は添字に Inf_x(f)）' },

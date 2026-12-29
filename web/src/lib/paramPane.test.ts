@@ -95,7 +95,7 @@ check('脱出時間の図でも文字を使わなければ本体', placeOf(row(1
 // 理由の 1 行
 check('理由: 使うため', placeWhy(row(5, { kind: kindOk, usedParams: ['q', 'c'] }), point, bound).why, '今は小窓（q を使うため）')
 check('理由: 使わないため', placeWhy(row(5, { kind: kindOk, usedParams: ['c'] }), point, bound).why, '今は本体（p, q を使わないため）')
-check('理由: 選んだ', placeWhy(row(5, { kind: kindOk, place: 'pane' }), point, bound).why, '今は小窓（出す場所で小窓を選んだため）')
+check('理由: 選んだ', placeWhy(row(5, { kind: kindOk, place: 'pane' }), point, bound).why, '今は小窓（「表示する場所」で小窓を選んだため）')
 check('理由: 出せない種類', placeWhy(row(5, { kind: kindNo, usedParams: ['p'] }), point, bound).why, 'この種類の行は小窓に出せません')
 check('理由: 小窓が無ければ空', placeWhy(row(5, { kind: kindOk, usedParams: ['p'] }), undefined, bound).why, '')
 // PP8: 線形写像の行を座標系にした式（写される式）は、自動なら写像の行に付いていく（文字を使わなくても小窓・使っても本体）。選んだ場所が先
@@ -110,7 +110,7 @@ const noPoint = (it: PlotItem) => placeOf(it, undefined, [])
 const area = row(21, { latex: 'y=x^2', kind: 'y = f(x)', place: 'pane' })
 const spot = row(22, { latex: '(s,s^2)', kind: '点', usedParams: ['s'], place: 'pane' })
 const ball = row(23, { latex: 'x^2+y^2=s', kind: '陰関数の曲線', usedParams: ['s'] })
-check('点なし: 小窓を選んだ行は小窓', placeWhy(area, undefined, []), { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' })
+check('点なし: 小窓を選んだ行は小窓', placeWhy(area, undefined, []), { place: 'pane', why: '今は小窓（「表示する場所」で小窓を選んだため）' })
 check('点なし: 点の行も、小窓を選べば小窓', noPoint(spot), 'pane')
 check('点なし: 選んでいない行は、同じ文字を使っていても本体', noPoint(ball), 'main')
 check('点なし: 本体を選んだ行は本体', noPoint(row(24, { kind: 'y = f(x)', place: 'main' })), 'main')
@@ -147,7 +147,7 @@ check('待たない: 計算が届いた・誤り・隠した・空・点の設�
 const v3 = { view3d: true }
 const in3d = (it: PlotItem, host?: PlotItem, b: string[] = [], mapIn?: 'pane' | 'main') => placeOf(it, host, b, mapIn, v3)
 const seen = (kind: string, latex = 'L') => ({ latex, kind2d: { latex, kind } })
-check('3D: 小窓を選んだ行は、種類が分からないうちから小窓（本体に描かず、2D として頼んで決める）', placeWhy(row(40, { latex: 'y=x^2', place: 'pane' }), undefined, [], undefined, v3), { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' })
+check('3D: 小窓を選んだ行は、種類が分からないうちから小窓（本体に描かず、2D として頼んで決める）', placeWhy(row(40, { latex: 'y=x^2', place: 'pane' }), undefined, [], undefined, v3), { place: 'pane', why: '今は小窓（「表示する場所」で小窓を選んだため）' })
 check('3D: 3D の種類の文は見ない（陰関数の曲面でも、2D では曲線）', in3d(row(40, { ...seen('陰関数の曲線'), kind: '陰関数の曲面', place: 'pane' })), 'pane')
 check('3D: 2D として頼んだら小窓に出せない種類だった行は本体', placeWhy(row(40, { ...seen(kindNo), kind: '陰関数の曲線', place: 'pane' }), undefined, [], undefined, v3), { place: 'main', why: 'この種類の行は小窓に出せません' })
 check('3D: 式を書き換えたら、もう 1 回 2D で頼んで決める', in3d(row(40, { latex: 'y=x', kind2d: { latex: '3 変数', kind: kindNo }, place: 'pane' })), 'pane')

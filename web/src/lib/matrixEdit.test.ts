@@ -96,7 +96,7 @@ check('新しい行列', latexToText(blankMatrix(2, 2)), '⟦0,0;0,0⟧')
   check('[ で始まる成分は残す', parseMatrix('\\begin{pmatrix}1\\\\[a]\\end{pmatrix}')?.cells, [['1'], ['[a]']])
 }
 
-// 行列の定義の行の大きさ（文書 14 の LX6・D9）: 「線形写像の図を足す」は 3×2・2×3 も、「座標系として使う」は正方だけ
+// 行列の定義の行の大きさ（文書 14 の LX6・D9）: 「線形写像の図を追加」は 3×2・2×3 も、「座標系として使う」は正方だけ
 {
   const def = (r: number, c: number) => `A=${blankMatrix(r, c)}`
   check('大きさ 3×2', matrixShape(def(3, 2)), { name: 'A', rows: 3, cols: 2 })

@@ -71,7 +71,7 @@ for (const v of [0, 0.02, 0.2, 0.5, 1]) near(`sRGB の往復 ${v}`, linearToSrgb
 // 止まりの間は sRGB で直線につなぐ
 check('止まりの真ん中', stopsColor([[0, '#000000'], [1, '#ffffff']], 0.5), [0.5, 0.5, 0.5])
 check('止まりの外は端の色', stopsColor([[0.2, '#ff0000'], [0.8, '#0000ff']], 0.1), [1, 0, 0])
-// 領域ごとの配色の既定: ニュートン法・収束は 発散 = 虹・ほかの軌道 = 白黒・根 = 主の配色・着かない点 = 内側の色
+// 領域ごとの配色の既定: ニュートン法・収束は 発散 = 虹・ほかの軌道 = 白黒・根 = 主の配色・収束しない点 = 内側の色
 check('ニュートン法の行の既定', lutFills({ palette: 'sea', inside: '#112233' }, 'newton'), [{ spec: 'rainbow' }, { spec: 'gray' }, { spec: 'sea' }, { solid: '#112233' }])
 check('脱出時間の内側を値で塗るときは主の配色', lutFills({ palette: 'fire', inner: 'arg' }, 'escape')[1], { spec: 'fire' })
 check('脱出時間の内側が単色なら内側の色', lutFills({ palette: 'fire' }, 'escape')[1], { solid: '#000000' })

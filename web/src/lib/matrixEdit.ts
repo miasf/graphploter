@@ -212,7 +212,7 @@ export function matrixDefinition(latex: string): { name: string; size: 2 | 3 } |
 
 /**
  * 式が、行列の定義の行 `A = (2〜3 行 × 2〜3 列の行列)` なら、名前と大きさ（正方でない 3×2・2×3 も。文書 14 の LX6・D9）。そうでなければ null
- * （「線形写像の図を足す」を出すかどうかを決める）
+ * （「線形写像の図を追加」を出すかどうかを決める）
  */
 export function matrixShape(latex: string): { name: string; rows: 2 | 3; cols: 2 | 3 } | null {
   const k = latex.indexOf('=')

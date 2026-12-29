@@ -383,7 +383,7 @@
     playingLinear?: boolean
     /** 線形写像の行の部品のチェック（bits の役を出すか。計算し直さない） */
     onLinearHidden?: (bits: number, shown: boolean) => void
-    /** 行列の定義の行（2×2）の「線形写像の図を足す」 */
+    /** 行列の定義の行（2×2）の「線形写像の図を追加」 */
     onLinearRow?: () => void
     /** 線形写像の行の ⚙「順に写す」（文書 14 の LX7。積・べきの因子ごとに段に分ける。頼み直す） */
     onLinearStaged?: (on: boolean) => void
@@ -1581,7 +1581,7 @@
   /** この式の座標系（選んでいない・消えていれば undefined） */
   /** 行列の定義の行（2×2・3×3）なら、その名前と大きさ */
   const matrixDef = $derived(matrixDefinition(item.latex))
-  /** 行列の定義の行の大きさ（正方でない 3×2・2×3 も。「線形写像の図を足す」。文書 14 の LX6） */
+  /** 行列の定義の行の大きさ（正方でない 3×2・2×3 も。「線形写像の図を追加」。文書 14 の LX6） */
   const matrixDims = $derived(matrixShape(item.latex))
   const coordSys = $derived(item.coordSys === undefined ? undefined : coordSystems.find((c) => c.id === item.coordSys))
   /** 座標系に選んでいる写像の行（文書 4 の C2） */
@@ -2839,7 +2839,7 @@
             </ul>
           {/if}
           {#if lines.some((l) => !l.certain)}
-            <p class="hint">目安は証明ではありません（項・中身の大きさの数値の傾向から推したものです）</p>
+            <p class="hint">目安は証明ではありません（項・中身の大きさの数値の傾向から推定したものです）</p>
           {/if}
         {/if}
         {#if finite && result.side === 0 && result.value === undefined}
@@ -3434,8 +3434,8 @@
       <!-- 「写像か」の色分け（文書 13 の RL8・D7）。色の見本は出た種類だけ。動かしている間は前の文を薄く出す -->
       {@const ft = fibreText(item.relationCountsResult)}
       {#if ft}
-        <p class="info fibres" class:loose={item.relationCountsStale} aria-label="写像か">
-          <span class="set-legend" aria-label="写像かの色">
+        <p class="info fibres" class:loose={item.relationCountsStale} aria-label="写像の条件">
+          <span class="set-legend" aria-label="写像の条件の色">
             {#each ft.kinds as k (k)}<span><i class="swatch fibre{k < 0 ? 'inf' : k}"></i>{k === 0 ? '0 個' : k === -1 ? '無数' : k === 4 ? '4 個以上' : `${k} 個`}</span>{/each}
             {#if ft.unsure}<span><i class="swatch fibre2 unsure"></i>接する点を含む</span>{/if}
           </span>
@@ -3640,10 +3640,10 @@
                「色」のすぐ下。理由はいつも 1 行の高さ。範囲・大きさの欄は共通の項目の後ろ -->
           {#if panePlace && onPlace && !panePlace.image}
             <div class="sliders">
-              <span class="label">出す場所</span>
+              <span class="label">表示する場所</span>
               <select
                 value={panePlace.choice}
-                aria-label="出す場所（小窓・本体）"
+                aria-label="表示する場所（小窓・本体）"
                 onchange={(e) => {
                   const v = e.currentTarget.value
                   onPlace(v === 'pane' || v === 'main' ? v : undefined)
@@ -4241,7 +4241,7 @@
 
             {/if}
           {/if}
-          <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後。
+          <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・収束しない点の色（どれも計算し直さない）。長い説明は最後。
                収束の図（F6 の 3）も同じ項目（根の代わりに収束先）。2 変数のニュートン法（F6 の 2）は、見せ方で入れ替わる項目より上に曲線の切り替え -->
           {#if onFractal && /^(ニュートン法|収束)/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
@@ -4257,7 +4257,7 @@
               </span>
             </div>
             <div class="row wrap">
-              <span class="label">着かない点</span>
+              <span class="label">収束しない点</span>
               <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
             </div>
             {#if /^ニュートン法（.*2 変数/.test(item.kind ?? '')}
@@ -4294,12 +4294,12 @@
             {#if conv}
             <p class="hint">
               画素の点から漸化式をくり返し、収束先（吸引的な不動点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。収束までの回数が多いほど暗く、
-              「明るさ」の回数で半分ほどになります。N 回で収束しない点・発散する点は「着かない点」の色。収束先には点を描きます。点を押すと、収束先と回数を表示します
+              「明るさ」の回数で半分ほどになります。N 回で収束しない点・発散する点は「収束しない点」の色。収束先には点を描きます。点を押すと、収束先と回数を表示します
             </p>
             {:else}
             <p class="hint">
               画素の点を始点にニュートン法 z − a·f(z)/f′(z) をくり返し、収束した根で色相を分けます（根を偏角の順に並べて等分）。収束までの回数が多いほど暗く、
-              「明るさ」の回数で半分ほどになります。N 回で根に収束しない点は「着かない点」の色。根の位置には点を描きます。点を押すと、収束した根と回数を表示します。
+              「明るさ」の回数で半分ほどになります。N 回で根に収束しない点は「収束しない点」の色。根の位置には点を描きます。点を押すと、収束した根と回数を表示します。
               緩和係数 a（newton(f, 50, a)）は、単根で誤差を 1 回ごとに |1 − a| 倍にします（a = 1 で 2 次の収束、|1 − a| ≥ 1 では根が点を引き付けない）
             </p>
             {/if}
@@ -4492,8 +4492,8 @@
             </label>
             {#if item.setComponents}
               <p class="hint">
-                集合が「ひと続き」のかたまりいくつでできているか（連結成分）と、集合に囲まれた穴の数を数え、かたまりごとに色を変えます。
-                表示範囲を 512 × 512 の升（動かしている間は 128 × 128）に分けて数える近似なので、升より細い橋・すき間は数え間違えます（線だけの部分・点は数えません）。
+                集合の連結成分の個数と、集合に囲まれた穴の数を数え、成分ごとに色を変えます。
+                表示範囲を 512 × 512 の升（動かしている間は 128 × 128）に分けて数える近似なので、升より細い部分やすき間があると、個数を誤ることがあります（線だけの部分・点は数えません）。
                 集合から抜いた線（破線で、両側が集合）はつながりを切ります。平面の領域では、成分の数 − 穴の数 がオイラー標数 χ です
               </p>
             {/if}
@@ -4619,10 +4619,10 @@
           {#if onRelationCounts && flatView && (item.relationCountsAvailable || item.relation?.counts)}
             <!-- 「写像か」の色分け（文書 13 の RL8・D7）。説明は選び方で変えない（押しても下の行が動かない） -->
             <div class="complex-mode">
-              <span class="label">写像か</span>
+              <span class="label">写像の条件</span>
               <select
                 value={item.relation?.counts ?? 'auto'}
-                aria-label="写像か"
+                aria-label="写像の条件"
                 onchange={(e) => {
                   const v = e.currentTarget.value
                   onRelationCounts(v === 'x' || v === 'y' || v === 'off' ? v : undefined)
@@ -5050,8 +5050,8 @@
                 </div>
               {/if}
               <div class="param-range">
-                <span>初めの捨てる時間</span>
-                <MathInput small value={item.section.skip ?? ''} placeholder="0" label="初めの捨てる時間" onInput={(v) => onSection({ skip: v })} />
+                <span>描かない過渡時間</span>
+                <MathInput small value={item.section.skip ?? ''} placeholder="0" label="描かない過渡時間" onInput={(v) => onSection({ skip: v })} />
               </div>
               <label class="check">
                 <input type="checkbox" checked={!(item.section.curves ?? false)} onchange={(e) => onSection({ curves: !e.currentTarget.checked })} />
@@ -5110,7 +5110,7 @@
                 <span class="label">塗り方</span>
                 <select value={item.ftle.ridge ? 'ridge' : 'smooth'} aria-label="FTLE の塗り方" onchange={(e) => onFtle({ ridge: e.currentTarget.value === 'ridge' })}>
                   <option value="smooth">なめらかな色</option>
-                  <option value="ridge">分かれ目の線（赤と青）</option>
+                  <option value="ridge">リッジ線（赤と青）</option>
                 </select>
               </div>
               {#if item.ftle.ridge}
@@ -5130,7 +5130,7 @@
               {/if}
               <label class="check">
                 <input type="checkbox" checked={item.ftle.blobs !== false} onchange={(e) => onFtle({ blobs: e.currentTarget.checked })} />
-                点のかたまりを置いて流す（FTLE の見方）
+                点の集まりを置いて流す（FTLE の見方）
               </label>
               {#if item.ftle.blobs !== false}
                 <!-- 点の置き方（B9・D18）。「中心」の行と「色」の行は同じ升に重ねて置き、使わないほうを隠す（高さは 2 つの高いほう）。
@@ -5138,7 +5138,7 @@
                 <div class="sliders">
                   <span class="label">置き方</span>
                   <select value={sheetLayout ? 'sheet' : 'blobs'} aria-label="点の置き方" onchange={(e) => onFtle({ blobLayout: e.currentTarget.value === 'sheet' ? 'sheet' : 'blobs' })}>
-                    <option value="blobs">かたまり 2 つ</option>
+                    <option value="blobs">2 つの円板</option>
                     <option value="sheet">一面に（市松の 2 色）</option>
                   </select>
                 </div>
@@ -5152,7 +5152,7 @@
                   </div>
                   <div class="param-range" class:off={sheetLayout} aria-hidden={sheetLayout} inert={sheetLayout}>
                     <span>中心</span>
-                    <MathInput small value={item.ftle.centers ?? ''} placeholder="自動" label="点のかたまりの中心" onInput={(v) => onFtle({ centers: v })} />
+                    <MathInput small value={item.ftle.centers ?? ''} placeholder="自動" label="点を置く円板の中心" onInput={(v) => onFtle({ centers: v })} />
                   </div>
                 </div>
                 <div class="sliders">
@@ -5176,14 +5176,14 @@
                 <p class="hint">
                   FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
                   「一面に」は、表示範囲の全体に点を並べ、初めの位置で 2 色の市松に塗ってから流します。面積を変えない流れでは、点の混み具合は流しても変わらないので、
-                  色の模様の変わり方を見ます: 赤い線（前向きの分かれ目）をまたぐマスは引き裂かれ、青い線（後ろ向きの分かれ目）に沿って細長く伸びます。
+                  色の模様の変わり方を見ます: 赤い線（前向きのリッジ）をまたぐマスは引き伸ばされ、青い線（後ろ向きのリッジ）に沿って細長くなります。
                   減衰のある流れでは、点が引き寄せる所に集まります。点は表示範囲にだけ置くので、流れ出た後は空きます。
                   長く流すと 2 色が細かく混ざるので、スライダーを途中で止めて見てください。{item.ftle.dir === 'backward' ? '向きが「後ろ向き」なので、点は時間を戻して（過去へ）流します。' : ''}
                 </p>
               {:else}
               <p class="hint">
                 FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
-                点のかたまりを流すと見方が分かります: 明るい線（分かれ目）の上に置いたかたまりは引き裂かれ、暗い所のかたまりはまとまったまま運ばれます。
+                円板状に置いた点を流すと、FTLE の意味が分かります。明るい線（リッジ）の上に置いた円板は引き伸ばされ、暗い所の円板はまとまったまま運ばれます。
                 中心が空なら、FTLE が最大の点と最小の点に 1 つずつ置きます。(0.5, 0.3), (1, 0.5) のように書けば、その点に置きます
               </p>
               {/if}
@@ -5411,7 +5411,7 @@
           {#if matrixDims && onLinearRow}
             <!-- 線形写像の図の行 x ↦ A x を、この行のすぐ下に足す（文書 14 の LX1・D1。同じ行があればそこへ移る）。3×3・3×2・2×3 も（LX6） -->
             <p class="hint">
-              <button class="link" onclick={onLinearRow}>線形写像の図を足す</button>
+              <button class="link" onclick={onLinearRow}>線形写像の図を追加</button>
               （すぐ下に x ↦ {matrixDims.name.replace(/\\vec\{(\w+)\}/, '$1')} x の行を足します。{matrixDims.rows === 2 && matrixDims.cols === 2
                 ? '方眼・正方形・円・基底が行列で写る様子'
                 : '行列で写る様子（3D 表示で描きます）'}を、移行のスライダーで見られます）

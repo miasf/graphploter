@@ -154,8 +154,8 @@ export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: read
   if (kind === undefined && !state.view3d) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
   if (kind !== undefined && !paneKind(kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
   if (!host && state.closed) return { place: 'main', why: '今は本体（点の ⚙ の小窓のチェックが切ってあるため）' }
-  if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
-  if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
+  if (item.place === 'pane') return { place: 'pane', why: '今は小窓（「表示する場所」で小窓を選んだため）' }
+  if (item.place === 'main') return { place: 'main', why: '今は本体（「表示する場所」で本体を選んだため）' }
   if (mapIn === 'pane') return { place: 'pane', why: '今は小窓（座標系の線形写像の行が小窓にあるため）' }
   if (mapIn === 'main') return { place: 'main', why: '今は本体（座標系の線形写像の行が本体にあるため）' }
   const used = usesBound(item, bound)

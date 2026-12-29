@@ -913,7 +913,7 @@ export const PAIRS: readonly DefinitionPair[] = [
   },
   {
     name: 'absorb', call: R`\operatorname{absorb}(P)`, definition: R`\lim_{n\to\infty}(0,1,0)P^n`, what: '吸収確率', by: '値', state: '通る',
-    when: '値は行列で、i 行 j 列が「i から始めて、j 番目の出られないかたまりに入る確率」。定義の行は、初めの状態を 1 つ決めた 1 行分',
+    when: '値は行列で、i 行 j 列が「i から始めて、j 番目の再帰類に入る確率」。定義の行は、初めの状態を 1 つ決めた 1 行分',
     examples: [
       { rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0&1\end{pmatrix};;B=\operatorname{absorb}\left(P\right)`, short: 'B_{2,1}', long: R`v=\lim_{n\to\infty}\left(0,1,0\right)P^{n};;v_1`, want: [0.5], wrong: R`v=\lim_{n\to\infty}\left(1,0,0\right)P^{n};;v_1` },
       { rows: R`P=\begin{pmatrix}1&0&0&0\\0.6&0&0.4&0\\0&0.6&0&0.4\\0&0&0&1\end{pmatrix};;B=\operatorname{absorb}\left(P\right)`, short: 'B_{2,2}', long: R`v=\lim_{n\to\infty}\left(0,1,0,0\right)P^{n};;v_4`, want: [4 / 19], wrong: R`v=\lim_{n\to\infty}\left(0,0,1,0\right)P^{n};;v_4` },

@@ -529,7 +529,7 @@ vec4 fNewtonP(vec2 q) {
     if (uRegions == 1 && dot(z.xy, z.xy) > div2) return vec4(0.0, float(uMaxIter), 0.0, 0.0);
   }
   if (uRegions == 0) return vec4(3.0, -1.0, 0.0, 0.0);
-  // N 回で着かない点: 続く 64 回で周期を調べ、ほかの吸引的な軌道か（周期 1 で根の近くの点は、遅く近づいている途中として決まらない）
+  // N 回で収束しない点: 続く 64 回で周期を調べ、ほかの吸引的な軌道か（周期 1 で根の近くの点は、遅く近づいている途中として決まらない）
   vec2 w = z.xy;
   float tol = 1e-3 * max(1.0, length(w));
   int per = 0;
