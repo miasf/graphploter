@@ -358,7 +358,7 @@ fn sylvester(f: &[MPoly], g: &[MPoly]) -> Vec<Vec<MPoly>> {
 }
 
 /// 行列式（ファデエフ・ルベリエ: $M_k=AM_{k-1}+c_{k-1}I$、$c_k=-\frac1k\operatorname{tr}(AM_k)$）
-fn determinant(a: &[Vec<MPoly>], vars: usize) -> Option<MPoly> {
+pub(crate) fn determinant(a: &[Vec<MPoly>], vars: usize) -> Option<MPoly> {
     let n = a.len();
     if n == 0 {
         return Some(MPoly::one(vars));

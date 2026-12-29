@@ -10,20 +10,35 @@ pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
 pub(crate) mod closed;
+mod each;
+pub(crate) mod arithmetic;
 mod eval;
 mod induction;
 mod integral;
 pub(crate) mod literal;
 pub(crate) mod many;
 pub(crate) mod matrices;
+pub(crate) mod matrix_entries;
 pub(crate) mod periodic;
 pub(crate) mod regions;
 pub(crate) mod residues;
+mod calculus;
+mod compact;
+mod convex;
+pub(crate) mod creative;
+mod crossing;
+mod divisors;
+mod formulas;
 mod monotone;
+mod primes;
+mod multiples;
 mod near;
 mod sandwich;
 mod simplify;
 mod waves;
+pub(crate) mod whole;
+mod linear_systems;
+pub(crate) mod whole_points;
 
 pub(crate) use build::{put_set, POWER_SET};
 
@@ -53,8 +68,22 @@ pub(crate) enum Answer {
 
 /// ∀・∃ の行（座標を使わないもの）の答え。受けない行は None（今までの道で）
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    // 命題変数を動く文 ∀p, q ¬(p ∧ q) ⇔ ¬p ∨ ¬q は、真理値を全部入れて
+    if let Some((truth, shown)) = crate::logic::quantified_propositional(source, &crate::expand::names(), &crate::expand::set_def) {
+        let shown = shown.iter().map(|(n, v)| (n.clone(), if *v { "⊤" } else { "⊥" }.to_string())).collect();
+        return report(Answer::Known(truth, shown), &[], params);
+    }
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
+    if source.starts_with("@forall(") {
+        if let Some(p) = apart(|| crate::views::block_powers::row(source, params).map(|r| r.map(|()| Plot::Multi(Vec::new())))) {
+            return Some(p);
+        }
+    }
+    // ∀・∃ の中の、大きさを書かない I・O を並べたブロック行列
+    if let Some(p) = apart(|| crate::views::block_quantified::row(source, params)) {
+        return Some(p);
+    }
     // 行列を動く ∀A ∈ ℝ^(n×n) は、成分の文に直してから（文書 35 の DT2）
     if let Some(p) = apart(|| matrices::row(source, params, true)) {
         return Some(p);
@@ -67,6 +96,13 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return apart(|| matrices::row(source, params, false));
     }
+    // 動くベクトルの、根号のある文 √det(…) = √Σ(…)² は、値を入れて探す前に、成分の式の計算で
+    let early = !stated && matrices::lengths(source);
+    if early {
+        if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
+            return Some(p);
+        }
+    }
     let out = apart(|| statement(source, params, stated));
     let kind = crate::expand::kind_label();
     if out.is_none() || kind.as_ref().is_some_and(|k| k.contains("決められません")) {
@@ -76,11 +112,16 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             return Some(Ok(Plot::Multi(Vec::new())));
         }
         // 行列の演算の入った文は、行列としても調べる
-        if let Some(p) = apart(|| matrices::row(source, params, false)) {
+        if let Some(p) = if early { None } else { apart(|| matrices::row(source, params, false)) } {
             return Some(p);
         }
         if let Some(k) = kind {
             crate::expand::set_kind(k);
+        }
+    } else if !early && matches!(out, Some(Err(_))) {
+        // 動くベクトルの番号つきの成分 u_i のように、成分に直さないと読めない文
+        if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
+            return Some(p);
         }
     }
     out
@@ -101,6 +142,14 @@ fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Pl
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = written(source, params, stated)?;
     let (answer, used) = decide(&f, params)?;
+    // 動くベクトルの一部だけの例・反例（v が要るのに u だけ）は、成分に直して、全部そろった組を探す
+    if let Answer::Known(_, w) = &answer {
+        if !w.is_empty() && w.len() < matrices::moving_points(&f) {
+            if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
+                return Some(p);
+            }
+        }
+    }
     report(answer, &used, params)
 }
 
@@ -111,13 +160,34 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     let f = components(&literal::restored(source, &f), params);
+    if wedged(&f, &mut Vec::new()) {
+        return None;
+    }
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
+    // Σ_{d∣n} の d は、和が束縛する文字
+    // （∀・∃ の無い、名前を付けた文 Perfect(12) は、左右の値を書く今までの道で）
+    let summed = if quantified(&f) { sum_letters(&f) } else { Vec::new() };
+    free.retain(|v| !summed.contains(v));
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
     }
     Some(f)
+}
+
+/// 集合の上の Σ・Π `@sumset(d; d∣n)` が束縛する文字の全部
+fn sum_letters(f: &Formula) -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    let _ = f.rewrite_exprs(&|e| {
+        if let Expr::Op { op, args } = e {
+            if let ("sumset" | "prodset", Some(index)) = (op.as_str(), args.first()) {
+                index.collect_vars(&mut found.borrow_mut());
+            }
+        }
+        None
+    });
+    found.into_inner()
 }
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
@@ -148,6 +218,34 @@ pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, S
     })
 }
 
+/// 数の空間 $\mathbb R^n$ を動くベクトルの $u\wedge v$（外積）があるか。値の ∧ は 0・1 の成分ごとの「かつ」なので、数を入れて計算すると違う答えになる
+fn wedged(f: &Formula, vectors: &mut Vec<String>) -> bool {
+    match f {
+        Formula::Quant { var, range, body, .. } => {
+            let own = dims(range.as_deref()) > 1;
+            if own {
+                vectors.push(var.clone());
+            }
+            let found = wedged(body, vectors);
+            if own {
+                vectors.pop();
+            }
+            found
+        }
+        Formula::Not(a) => wedged(a, vectors),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(|f| wedged(f, vectors)),
+        Formula::Implies(a, b) | Formula::Iff(a, b) => wedged(a, vectors) || wedged(b, vectors),
+        f => {
+            let found = std::cell::Cell::new(false);
+            let _ = f.rewrite_exprs(&|e| {
+                found.set(found.get() || matches!(e, Expr::Call(crate::functions::Func::BAnd, v) if v.iter().any(|a| matches!(a, Expr::Var(n) if vectors.contains(n)))));
+                None
+            });
+            found.get()
+        }
+    }
+}
+
 /// 点を動く変数 $v\in\mathbb R^2$ の成分 $v_1$（字句では名前 `v1`）を、番号の添字 $v_{(1)}$ に。同じ名前のスライダー・定義があれば、そちら
 fn components(f: &Formula, params: &Params) -> Formula {
     let g = |f: &Formula| components(f, params);
@@ -162,7 +260,13 @@ fn components(f: &Formula, params: &Params) -> Formula {
                 }
                 _ => None,
             };
-            let body = if n > 1 { body.rewrite_exprs(&part) } else { (**body).clone() };
+            // 成分の番号を動かす和 $\sum_{i=1}^nv_iw_i$ は、項に開く
+            let own = [(var.clone(), Vec::new())];
+            let sums = |e: &Expr| match e {
+                Expr::Binder { op, .. } if op == "sum" || op == "prod" => Some(crate::views::point_letters::unrolled(e, &own)).filter(|open| open != e),
+                _ => None,
+            };
+            let body = if n > 1 { body.rewrite_exprs(&sums).rewrite_exprs(&part) } else { (**body).clone() };
             Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: bx(&body) }
         }
         Formula::Not(a) => Formula::Not(bx(a)),
@@ -289,30 +393,96 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
+    let reached = || crate::expand::reached_by(f, params);
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
     }
     // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
     if let Some(t) = crate::expand::isolated(|| waves::decide(f, params)) {
-        let mut used = Vec::new();
-        f.collect_vars(&mut used);
-        used.retain(|v| params.contains_key(v));
-        return Some((Answer::Known(t, Vec::new()), used));
+        return Some((Answer::Known(t, Vec::new()), reached()));
     }
-    let found = remembered(f, params)?;
+    if multiples::shown(f, params) {
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 約数の和と乗法的関数の等式は、素数べきでの値で（番号を 1 つずつ入れる道は長い）
+    if arithmetic::holds(f, &|need| holds(&with_core(f, &need), params) == Some(true), params) {
+        crate::expand::add_note(PRIME_POWERS);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 範囲つきの恒等式も、反例を探す前に
+    let ahead = formulas::decide(f, params);
+    if let Some(Answer::Known(true, shown)) = ahead {
+        return Some((Answer::Known(true, shown), reached()));
+    }
+    // 指数・三角関数を含む、関数の性質の文は、代数の道（決められないと分かるまで長い）より先に、微積分の定理で。
+    // 偽は、反例を見せられる今までの道を先に
+    if calculus::transcendental(f) {
+        if let Some(r) = crossing::single(f, params) {
+            crate::expand::add_note(&r.why);
+            return Some((Answer::Known(r.truth, r.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()), reached()));
+        }
+        let shown = crate::expand::isolated(|| calculus::decide(f, params)).filter(|r| r.truth || !r.shown.is_empty());
+        if let Some(r) = shown {
+            crate::expand::add_note(r.why);
+            return Some((Answer::Known(r.truth, r.shown), reached()));
+        }
+    }
+    // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
+    let Some(found) = remembered(f, params) else {
+        let (t, shown) = whole_points::listed(f, params)?;
+        return Some((Answer::Known(t, shown), reached()));
+    };
+    let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
         Answer::Open { .. } => match residues::decide(f, params) {
             Some((t, shown)) => Answer::Known(t, shown),
-            None => periodic::decide(f, params).or_else(|| nowhere(f, params)).map_or(found.answer, |t| Answer::Known(t, Vec::new())),
+            None => match periodic::decide(f, params).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
+                Some(t) => Answer::Known(t, Vec::new()),
+                // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
+                None => multiples::decide(f, params)
+                    .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    // 素数を動く文は、余りの類で
+                    .or_else(|| {
+                        let t = crate::expand::isolated(|| primes::decide(f, params))?;
+                        crate::expand::add_note("小さい素数は 1 つずつ、大きい素数は余りの類（法と互いに素な余り）ごとに確かめました");
+                        Some(Answer::Known(t, Vec::new()))
+                    })
+                    // 限られた区間の不等式は、区間を分けて
+                    .or_else(|| {
+                        crate::expand::isolated(|| compact::holds(f, params)).then(|| {
+                            crate::expand::add_note("区間を小さく分けて、丸めを入れた計算で、どこでも符号が決まることを確かめました");
+                            Answer::Known(true, Vec::new())
+                        })
+                    })
+                    // 単調・単射・凸・連続・全射・周期を定義のまま書いた文は、微積分の定理で
+                    .or_else(|| {
+                        let found = crate::expand::isolated(|| calculus::decide(f, params))?;
+                        crate::expand::add_note(found.why);
+                        Some(Answer::Known(found.truth, found.shown))
+                    })
+                    // 解を式で書けない方程式は、中間値の定理で
+                    .or_else(|| {
+                        let found = crossing::decide(f, params)?;
+                        crate::expand::add_note(&found.why);
+                        Some(Answer::Known(found.truth, found.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()))
+                    })
+                    // 商・位数の定義のままの文（E ∈ ℤ・1 次式の整数倍の和）
+                    .or_else(|| crate::expand::isolated(|| whole::decide(f, params)))
+                    // 範囲が有限と言える整数の文は、点を全部調べて（検算 qa9）
+                    .or_else(|| crate::expand::isolated(|| whole_points::decide(f)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| crate::expand::isolated(|| whole_points::near_zero(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
+                    .or(ahead)
+                    .unwrap_or(found.answer),
+            },
         },
         known => known,
     };
-    Some((answer, found.used))
+    let used = if settled || !matches!(answer, Answer::Known(..)) { found.used } else { reached() };
+    Some((answer, used))
 }
 
 /// 値の範囲だけで空と決まる集合（$\{(x,y)\mid(x^2+y^2-1)^2=-0.1\}$）の上の量化: ∃ は偽、∀ は真
@@ -485,6 +655,60 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
 
 const FOLDED: &str = "和を部分分数に分け、隣どうしで消した形で確かめた";
 
+/// [`arithmetic::same`] で示したときの注
+pub(crate) const PRIME_POWERS: &str = "両辺とも乗法的関数（互いに素な m, n で f(mn) = f(m)f(n)）の和なので、素数べき pᵃ での値を比べて確かめた";
+
+/// [`creative::proved`] で示したときの注
+pub(crate) const CLIMBED: &str = "番号を 1 増やしたときの、和の漸化式を見つけて確かめた（初めの番号で等しく、次の番号でも等しい）";
+
+/// 整数だけの範囲か
+fn integers_only(s: &SetE) -> bool {
+    match s {
+        SetE::Numbers(c) => matches!(c, 'ℕ' | 'ℤ'),
+        SetE::Inter(a, b) => integers_only(a) || integers_only(b),
+        SetE::Diff(a, _) => integers_only(a),
+        _ => false,
+    }
+}
+
+/// ∀ と条件の下の、いちばん中の文を `new` に替える
+fn with_core(f: &Formula, new: &Formula) -> Formula {
+    match f {
+        Formula::Quant { exists: false, var, range, body } => Formula::Quant { exists: false, var: var.clone(), range: range.clone(), body: Box::new(with_core(body, new)) },
+        Formula::Implies(a, b) => Formula::Implies(a.clone(), Box::new(with_core(b, new))),
+        _ => new.clone(),
+    }
+}
+
+/// $\forall n\in\mathbb N\ \sum_{k=0}^n\binom nk=2^n$: 番号と実数を動く ∀ の中の、和の等式
+fn summed(f: &Formula, params: &Params) -> bool {
+    let (mut free, mut whole) = (Vec::new(), Vec::new());
+    let mut now = f;
+    loop {
+        match now {
+            Formula::Quant { exists: false, var, range, body } => {
+                match range.as_deref() {
+                    None | Some(SetE::Numbers('ℝ') | SetE::Interval { .. }) => {}
+                    Some(r) if integers_only(r) => whole.push(var.clone()),
+                    _ => return false,
+                }
+                if free.contains(var) || crate::expand::is_defined(var) {
+                    return false;
+                }
+                free.push(var.clone());
+                now = body;
+            }
+            Formula::Implies(_, b) => now = b,
+            Formula::Chain(c) if c.exprs.len() >= 2 && c.rels.iter().all(|r| *r == Rel::Eq) => {
+                let sides: Vec<Expr> = c.exprs.iter().map(induction::opened).collect();
+                let sure = |need: Formula| holds(&with_core(f, &need), params) == Some(true);
+                return sides.windows(2).all(|p| creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty()));
+            }
+            _ => return false,
+        }
+    }
+}
+
 fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     // 軽い調べ方 → 数を入れる → 全部の不等式を使う調べ方
     let first = attempt(f, params, QUICK_WORK, &[true])?;
@@ -526,6 +750,13 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
             })
         })
         .or_else(|| search.look(f))
+        // 二項係数の和などの等式は、番号の漸化式で
+        .or_else(|| {
+            summed(f, params).then(|| {
+                crate::expand::add_note(CLIMBED);
+                (true, Vec::new())
+            })
+        })
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
     if truth.is_none() {
         let settled = sums.and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
@@ -577,6 +808,12 @@ pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
 
 /// 文の真偽（数を入れる調べ方も使う）。決められなければ None
 pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    // 0 でない数を割り切る整数だけを調べればよい文は、点を全部調べるのが速い
+    if whole_points::divides(f) {
+        if let Some((t, _)) = crate::expand::isolated(|| whole_points::decide(f)) {
+            return Some(t);
+        }
+    }
     match decide(f, params)?.0 {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,

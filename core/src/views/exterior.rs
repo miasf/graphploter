@@ -2,7 +2,7 @@
 //! 文字の入った係数の簡約（$\sqrt2$・$\sin t$ のある式）と、描くことだけをする。
 //!
 //! 絵（文書 40 の EA5）。どれを描くかは ⚙「見せ方」（鍵 [`SHOW`]）で選ぶ: [`plane`] 平行四辺形と、差を間隔で割る図・[`space`] 3 枚の壁への影と、
-//! 体積の高さ・[`tables`] 展開の升・6 項・小行列式の升・[`cards`] 4 次元からの影のカード。成分・係数・書き戻す先は [`crate::exterior::picture`] が決めたもの。
+//! 体積の高さ・[`tables`] 展開の升・6 項・小行列式の升・[`cards`] 4 次元からの影のカード・[`world`] 4 次元からの形そのものと、成分の棒。成分・係数・書き戻す先は [`crate::exterior::picture`] が決めたもの。
 //!
 //! 平行四辺形と平行六面体の動き（`views/unfold.rs`）: 平面の 2 本のベクトルの外積 $u\wedge v$・$T(e_1)\wedge T(e_2)$・$(\Lambda^2T)(e_1\wedge e_2)$ は、2 本の張る平行四辺形。▶ で
 //! 4 枚に分け、同じものがつぶれ、裏返った 1 枚と差し引いて 1 枚にまとまる。空間の 3 本は平行六面体で、▶ で 6 つの項を 1 つずつ足す。
@@ -24,6 +24,7 @@ mod cards;
 mod plane;
 mod space;
 mod tables;
+mod world;
 
 use board::{Board, V};
 
@@ -33,10 +34,15 @@ struct Simple {
     latex: String,
 }
 
+/// 係数の文の、決めていない文字（接平面 $r_a\wedge r_b$ の a・b。動く文字のまま計算する）
+fn letters(text: &str, params: &Params) -> Vec<String> {
+    crate::generic::Scan::new(text).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| !params.contains_key(n)).collect()
+}
+
 fn simplified(s: &Shown, params: &Params) -> Result<Simple, String> {
     let (mut plain, mut latex) = (Vec::new(), Vec::new());
     for p in &s.parts {
-        let (t, a) = vanish::term(&p.coef, params).map_err(|e| format!("係数 {} を式のまま計算できません（{e}）", p.coef))?;
+        let (t, a) = vanish::term_with(&p.coef, params, &letters(&p.coef, params)).map_err(|e| format!("係数 {} を式のまま計算できません（{e}）", p.coef))?;
         let t = vanish::simple(&t, &a);
         if t.is_zero() {
             continue;
@@ -53,7 +59,7 @@ fn simplified(s: &Shown, params: &Params) -> Result<Simple, String> {
 fn judged(s: &Shown, params: &Params) -> String {
     let (mut unknown, mut now) = (false, false);
     for (at, text) in &s.judge {
-        let Ok((t, a)) = vanish::term(text, params) else {
+        let Ok((t, a)) = vanish::term_with(text, params, &letters(text, params)) else {
             unknown = true;
             continue;
         };
@@ -141,6 +147,8 @@ const SHOW: &str = "extpic";
 /// ⚙ に出す見せ方の並び（1 つ目が既定）を渡す鍵
 const CHOICES: &str = "extpics";
 const NONE: &str = "none";
+/// 4 次元から上の形を、空間の中に描く見せ方
+const WORLD: &str = "world";
 /// たたいて選んだ升・影の番号の鍵
 const PICK: &str = "extpick";
 
@@ -168,11 +176,19 @@ fn grab(board: &Board, b: &Block, k: usize) -> Option<InputPoint> {
 /// もとの面積の字（$\sqrt{46}$。正確でなければ数値）
 fn area_text(board: &Board, b: &Block) -> String {
     let now = b.coefs.iter().map(|c| c.1.value.powi(2)).sum::<f64>().sqrt();
-    let exact = || {
-        let (t, a) = vanish::term(&format!("sqrt({})", b.square), board.row.params).ok()?;
-        crate::exact::plain::text(&vanish::simple(&t, &a)).filter(|t| t.chars().count() <= 14)
+    let exact = |square: &str| {
+        let (t, a) = vanish::term(&format!("sqrt({square})"), board.row.params).ok()?;
+        let t = vanish::simple(&t, &a);
+        // 文字の残る式・今の値と合わない式は使わない
+        let near = b.square.is_empty().then(|| crate::exact::ball::value(&t, 64).ok().map(|v| v.to_f64().0));
+        near.is_none_or(|v| v.is_some_and(|v| (v - now).abs() <= 1e-9 * now.max(1.0))).then(|| crate::exact::plain::text(&t)).flatten().filter(|t| t.chars().count() <= 14)
     };
-    if b.square.is_empty() { None } else { exact() }.unwrap_or_else(|| format!("約 {}", board::number(now)))
+    if b.square.is_empty() {
+        // 式のままの塊（cos b）のある係数。回した矢印のように、2 乗の和が文字によらなければ正確に書ける
+        exact(&b.coefs.iter().map(|c| format!("({})^(2)", c.1.engine)).collect::<Vec<_>>().join("+"))
+    } else {
+        exact(&b.square)
+    }.unwrap_or_else(|| format!("約 {}", board::number(now)))
 }
 
 /// 式のままの塊（$\cos t$）のある数を、今の値の数値にする。計算できない数があれば None
@@ -223,11 +239,16 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
         (2 | 3, 2) if b.arms.len() == 2 => &[whole, NONE],
         (2 | 3, 2) => &[NONE],
         (3, _) => &["solid", "terms", NONE],
-        (_, 3) => &["solids", NONE],
-        _ if b.written => &["cards", "table", NONE],
-        _ => &["cards", NONE],
+        (_, 3) => &["solids", WORLD, NONE],
+        _ if b.written => &["cards", WORLD, "table", NONE],
+        _ => &["cards", WORLD, NONE],
     };
     let show = choose(choices, out);
+    if choices.contains(&WORLD) {
+        // 行の下の 1 つのボタンで、カードと行き来する
+        let (label, to) = if show == WORLD { ("影のカードに戻す", choices[0]) } else { ("形と影を、空間の中に描く", WORLD) };
+        out.actions.push(Action { label: label.into(), what: Act::Set(SHOW.into(), to.into()) });
+    }
     if !row.draw {
         return false;
     }
@@ -240,6 +261,7 @@ fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
         ("terms", _) => tables::terms(&board, &b, &look, out),
         ("cards", _) => cards::draw(&board, &b, out),
         ("solids", _) => cards::solids(&board, &b, out),
+        (WORLD, _) => world::draw(&board, &b, out),
         _ => return false,
     }
     true

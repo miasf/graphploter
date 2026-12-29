@@ -292,7 +292,8 @@ fn many_numbers_are_drawn_as_points() {
 /// 任意の c を使う行の説明
 fn any(rows: &[&str], names: &[&str]) -> String {
     let s = names.iter().fold(Sheet::new(rows), |s, n| s.set(&format!("@{n} pick"), "any"));
-    notes(&s, rows.len() - 1)
+    // 時計を止めて読む（混んだ機械では 1 区切りで終わらず、途中の説明になる）
+    graph_core::timing::with_test_clock(0.0, || notes(&s, rows.len() - 1))
 }
 
 #[test]

@@ -17,6 +17,7 @@
 //! - 有限集合の商 $A/R$（文書 36 の RG4）は `quotient/finite.rs`、整数の台を関係で割った商 $\mathbb Z/{\sim}$ は `quotient/integers.rs`
 //! - 商の元としての類 $[a]\in X/{\sim}$（文書 42 の ST7）は `quotient/members.rs`
 //! - 商の写像・商の上の写像 $\bar f([x])=f(x)$（文書 42 の ST7）は `quotient/descents.rs`
+//! - 式の一覧を見て、ほかの段より先に開く行（商の間の写像・位数・$\mathbb C$ の商・射影直線・組から作る数・生成。担当 nq1）は `quotient/sheet.rs`
 //! - 多項式の剰余環 $\mathbb R[X]/(X^2+1)$（文書 34 の NS7）は `quotient/ring.rs`
 
 use std::f64::consts::{PI, TAU};
@@ -47,6 +48,7 @@ mod moves;
 mod ring;
 mod sequences;
 mod shapes;
+pub(crate) mod sheet;
 mod trace;
 
 pub use moves::answer;

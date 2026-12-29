@@ -139,8 +139,22 @@ fn change(line: &str, sizes: &Sizes) -> Option<String> {
             }
         }
     }
-    let made = if hit { out } else { line.to_string() };
+    let made = if hit { filled(&out, sizes) } else { line.to_string() };
     ranged(&made, sizes).or(hit.then_some(made))
+}
+
+/// 範囲の無い $\sum_k\sigma_k(A)$ の範囲（特異値の個数）
+fn filled(line: &str, sizes: &Sizes) -> String {
+    let head = format!("@{}(", super::matrix_values::SINGULAR);
+    let mut open = Vec::new();
+    for (at, _) in line.match_indices(&head) {
+        let cs: Vec<char> = line[at + head.len() - 1..].chars().collect();
+        let Some((inner, _)) = argument(&cs, 0) else { continue };
+        if let Some((v, (r, c))) = inner.split_once(',').and_then(|(v, m)| Some((v, sizes.of(m)?))) {
+            open.push((v.to_string(), r.min(c)));
+        }
+    }
+    super::tensor_uses::ranged(line, &open)
 }
 
 /// `head` の後の引数（括弧か、すぐ後ろの因子 1 つ）と、その終わり
@@ -162,6 +176,15 @@ fn named(cs: &[char], k: usize, sizes: &Sizes) -> Option<(String, usize)> {
     let here = |w: &str| cs[k..].iter().copied().take(w.chars().count()).eq(w.chars()).then(|| k + w.chars().count());
     if let Some(at) = here("{sigma}_") {
         let digits = cs[at..].iter().take_while(|c| c.is_ascii_digit()).count();
+        // Σ_k σ_k(A) の k（和の番号のときだけ）
+        if let (0, Some('('), Some(v), Some(')'), Some('(')) = (digits, cs.get(at), cs.get(at + 1), cs.get(at + 2), cs.get(spaces(cs, at + 3))) {
+            if !v.is_ascii_alphabetic() || !super::tensor_uses::summed(&cs.iter().collect::<String>(), *v) {
+                return None;
+            }
+            let (inner, to) = argument(cs, spaces(cs, at + 3))?;
+            sizes.of(&inner)?;
+            return Some((format!("@{}({v},{inner})", super::matrix_values::SINGULAR), to));
+        }
         let n: usize = text(&cs[at..at + digits]).parse().ok().filter(|n| *n > 0)?;
         let open = spaces(cs, at + digits);
         if cs.get(open) != Some(&'(') || sizes.taken(&format!("sigma_{n}")) {
@@ -332,7 +355,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if !all().any(|l| l.contains('⟦') || l.contains("{diag}")) && !all().any(|l| l.contains(['⊙', '⟂'])) {
         return None;
     }
-    let sizes = Sizes { lines: src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), params, known: RefCell::new(HashMap::new()) };
+    let lines: Vec<String> = src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())).map(String::from).collect();
+    let sizes = Sizes { lines: crate::textbook::entries::settled(&lines, params), params, known: RefCell::new(HashMap::new()) };
     // 自分で決めた演算 a ⊙ b = … があれば、⊙ はその演算
     let own = all().any(|l| l.split_once('=').is_some_and(|(h, _)| h.contains('⊙') && change(h, &sizes).is_none()));
     let read = |l: &str| if !marked(l) || own && l.contains('⊙') { None } else { change(l, &sizes) };

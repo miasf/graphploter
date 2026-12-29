@@ -5,7 +5,7 @@
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, TENSOR_KEYS, TENSOR_RANK_KEYS, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
 import { VIEW_FEATURES } from './views/features.ts'
 import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
@@ -45,7 +45,7 @@ function convert(insert: string): string | null {
 const allKeys: AnyKey[] = [
   ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...CALC_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()),
-  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
+  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...EXTERIOR_KEYS.flat(), ...TENSOR_KEYS.flat(), ...TENSOR_RANK_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...SPECIAL_PAGES.flatMap((p) => p.keys),
   ...SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))),
 ]
@@ -92,7 +92,7 @@ const MOST = 8
 for (const k of allKeys) {
   if (typeof k !== 'string' && Array.isArray(k.variants) && k.variants.length > MOST) fail(`${k.label ?? k.latex} の長押しの候補が ${k.variants.length} 個（${MOST} 個まで。仲間のキーに分けるか、例はサンプルへ）`)
 }
-for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
+for (const page of [...CALC_PAGES, { title: '外積代数', rows: EXTERIOR_KEYS }, { title: 'テンソル', rows: TENSOR_KEYS }, { title: 'テンソルの階数', rows: TENSOR_RANK_KEYS }]) if (page.rows.length > 4) fail(`${page.title} の頁が ${page.rows.length} 段（4 段まで）`)
 for (const page of CALC_PAGES) {
   page.rows.forEach((row, i) => { if (row.length > 9) fail(`∑∫∈ の ${page.title} の ${i + 1} 段目: ${row.length} 個`) })
 }
@@ -110,8 +110,8 @@ for (const page of viewAll) {
 // 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
 const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
 if (otherPages.length + viewAll.length - matrixViews.length - calcViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
-// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数の 6 頁 ＋ 分野の頁
-if (6 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数・テンソル・テンソルの階数の 8 頁 ＋ 分野の頁
+if (8 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
 for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} がキーボードに出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方
@@ -154,10 +154,15 @@ for (const [label, variant, args, want] of [
   ['ℝ/ℤ', -1, ['6'], 'ℝ/6ℤ'],
   ['ℝ/ℤ', 0, [], 'ℚ/ℤ'],
   ['ℝ/ℤ', 1, [], 'ℝ/ℚ'],
+  ['ℝ/ℤ', 2, ['2'], 'ℤ@gauss(((1)/(2)))/ℤ'],
   ['ℝ²/ℤ²', -1, [], 'ℝ^(2)/ℤ^(2)'],
   ['ℝ²/ℤ²', 0, ['2', '0', '1', '3'], 'ℝ^(2)/⟨(2,0),(1,3)⟩'],
   ['ℝ²/ℤ²', 1, [], 'ℝ^(2)/(ℤ×⦃0⦄)'],
   ['ℂ/Λ', -1, ['i'], 'ℂ/(ℤ+iℤ)'],
+  ['ℂ/Λ', 0, ['3'], 'ℂ^(×)/(z∼3z)'],
+  ['ℂ/Λ', 1, [], 'ℂ/(z∼-z)'],
+  ['ℂ/Λ', 2, [], 'ℂP^(1)'],
+  ['ℂ/Λ', 3, ['1', 'i', 'i', '-1'], '[1:i]=[i:-1]'],
   ['ℤ/nℤ', -1, ['12'], 'ℤ/12ℤ'],
   ['ℤ/nℤ', 0, ['4', '5'], 'ℤ/4ℤ×ℤ/5ℤ'],
   ['ℤ/nℤ', 1, ['2', '1', '0', '3'], 'ℤ^(2)/⟨(2,1),(0,3)⟩'],
@@ -172,6 +177,11 @@ for (const [label, variant, args, want] of [
   ['[a]', 6, [], 'q(x)=@class(x,∼)'],
   ['[a]', 7, ['x^2'], 'conj(f)(@gauss(x))=x^(2)'],
   ['d([a],[b])', -1, ['0', '2'], 'd([0]_(ℝ/ℤ),[2]_(ℝ/ℤ))'],
+  ['d([a],[b])', 0, ['7', '7', '5'], '@quotmap(f;ℤ/7ℤ;ℤ/7ℤ;[a];[5a])'],
+  ['d([a],[b])', 1, ['\\frac38'], '{ord}([((3)/(8))]_(ℚ/ℤ))'],
+  ['d([a],[b])', 2, ['\\frac37'], '⦃[((3)/(7))n]∣n∈ℕ⦄⊂ℝ/ℤ'],
+  ['d([a],[b])', 3, [], '(a,b)∼(c,d)⇔a+d=b+c'],
+  ['d([a],[b])', 4, [], '@quotmap(F;ℝ^(2)/ℤ^(2);ℝ;[x,y];sin2pix+cos2piy)'],
   ['[(t,kt)]', -1, ['2'], '[(t,2t)]_(ℝ^(2)/ℤ^(2))'],
   ['帯を貼る', -1, [], '[0,1]×[-1,1]/((0,t)∼(1,-t))'],
   ['帯を貼る', 0, [], '[0,1]×[-1,1]/((0,t)∼(1,t))'],
@@ -194,6 +204,7 @@ for (const [label, variant, args, want] of [
   ['aℤ+b', 0, ['2'], '2ℤ'],
   ['aℤ+b', 1, ['2'], '2ℕ'],
   ['aℤ+b', 2, ['2', '3'], '2ℤ+3ℤ'],
+  ['aℤ+b', 3, ['4', '6'], '@zspan(4,6)'],
   ['ℤ+iℤ', -1, [], 'ℤ+iℤ'],
   ['ℤ+iℤ', 0, ['i'], 'ℤ @gauss(i)'],
   ['ℤ+iℤ', 1, ['1', '0', '0', '2'], '(1,0)ℤ+(0,2)ℤ'],

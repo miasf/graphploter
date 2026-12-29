@@ -90,7 +90,7 @@ export const SAMPLES: ViewSamples = {
       R`\forall n\in\mathbb N\left(a_n<a_{n+1}\right)`,
       'p', 'q', [-1, 8, -5, 14],
       [knob('c', 2, 0, 6, 0.5), yes(R`p_n=n^2-cn`), no(R`q_n=\frac{6}{n}`)]),
-    shelf('何度でも戻ってくる値（集積値の定義） — 0, 1, 0, 1, … は、どこにも落ち着かないが、0 と 1 には何度でも来る', 'Clus', 'a,L',
+    shelf('何度でも戻ってくる値（集積値の定義） — どこまで先へ行っても、L のすぐ近くに来る項がまだあるか。1/n では、L = 0 のときだけ真', 'Clus', 'a,L',
       R`\forall\varepsilon>0\,\forall N\in\mathbb N\,\exists n\ge N\left(\left|a_n-L\right|<\varepsilon\right)`,
       'p,L', 'q,2', [-1, 12, -0.5, 2.5],
       [knob('L', 0, -1, 2, 0.5), yes(R`p_n=\frac{1}{n}`), no(R`q_n=\frac{n+1}{n}`), side('y=L')]),

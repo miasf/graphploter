@@ -61,7 +61,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '3 項の線形漸化式 aₙ₊₂ − 5aₙ₊₁ + 6aₙ = 0（解は 2ⁿ と 3ⁿ の組み合わせ。a₁ = 2 で 2ⁿ、3 で 3ⁿ）',
+      label: '3 項の線形漸化式 aₙ₊₂ − 5aₙ₊₁ + 6aₙ = 0（解は 2ⁿ と 3ⁿ の組み合わせ。a₀ = 1 のまま a₁ = 2 で 2ⁿ、3 で 3ⁿ）',
       flat: true,
       view: { dims: 3, half: 16, xy: [-1, 7, -3, 35] },
       items: [

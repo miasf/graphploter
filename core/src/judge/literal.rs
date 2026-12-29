@@ -100,6 +100,18 @@ pub(crate) fn lost_digits(source: &str) -> HashMap<u64, Option<Rat>> {
     known
 }
 
+/// 式の数が、どれも書いたとおりの値と見てよいか（桁の長い数・大きい数が無い）。式の計算で「同じ」と言う前に見る
+pub(crate) fn faithful(e: &Expr) -> bool {
+    let ok = std::cell::Cell::new(crate::expand::current_defs().digits.is_empty());
+    e.rewrite(&|e| {
+        if let Expr::Num(v) = e {
+            ok.set(ok.get() && v.abs() < 1e9 && exact(*v).is_some());
+        }
+        None
+    });
+    ok.get()
+}
+
 /// 行の文字 `text` を読んだ式 `e` の、丸められた数を、書いてある桁に戻す。どの桁か分からなければ None
 pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
     let known = lost_digits(text);
@@ -110,7 +122,7 @@ pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
 }
 
 /// 行 `source` を読んだ式 `f` の、丸められた数を、書いてある桁に戻す
-pub(super) fn restored(source: &str, f: &Formula) -> Formula {
+pub(crate) fn restored(source: &str, f: &Formula) -> Formula {
     // f64 のままで正確に読める数は、そのまま
     let known = lost_digits(source);
     if known.is_empty() {

@@ -97,7 +97,7 @@ impl Domain {
 }
 
 /// 成分を並べた値: 1 × 1 は数、1 列は組
-fn built(r: usize, c: usize, items: Vec<Expr>) -> Expr {
+pub(crate) fn built(r: usize, c: usize, items: Vec<Expr>) -> Expr {
     Mat { rows: r, cols: c, items }.into_expr()
 }
 
@@ -124,6 +124,8 @@ fn fill(f: &Formula, name: &str, (r, c): (usize, usize), value: &Expr) -> Formul
     let f = f.rewrite_exprs(&|e| match e {
         Expr::Index { name: n, index } if n == name => match &**index {
             Expr::Tuple(ix) => at(&ix.iter().map(whole).collect::<Option<Vec<_>>>()?),
+            // 和の番号 i の付いた成分 v_i は、番号の値が決まってから取り出す
+            k if c == 1 && whole(k).is_none() => Some(Expr::Op { op: "falling".into(), args: vec![value.clone(), k.clone()] }),
             k => at(&split(whole(k)?)),
         },
         // 字句では 1 つの名前 A12・v1（同じ名前の定義・スライダーがあれば、そちら）
@@ -131,6 +133,15 @@ fn fill(f: &Formula, name: &str, (r, c): (usize, usize), value: &Expr) -> Formul
         _ => None,
     });
     crate::logic::substitute(&f, &|v| (v == name).then(|| value.clone()))
+}
+
+/// 式の中の名前と、その成分に、値を入れた式
+pub(crate) fn placed(e: &Expr, name: &str, shape: (usize, usize), value: &Expr) -> Expr {
+    let one = Formula::Chain(Chain { exprs: vec![e.clone()], rels: Vec::new(), pos: vec![0] });
+    match fill(&one, name, shape, value) {
+        Formula::Chain(mut c) if c.exprs.len() == 1 => c.exprs.remove(0),
+        _ => e.clone(),
+    }
 }
 
 /// 行列の書き方として使う名前（決めていなければ）: 単位行列・零行列・転置の印
@@ -629,7 +640,9 @@ impl<'a> Reader<'a> {
     }
 
     fn compare(&mut self, a: &Expr, r: Rel, b: &Expr, pos: bool) -> C {
-        let (Some(a), Some(b)) = (self.fraction(a), self.fraction(b)) else { return self.unknown("多項式の条件に直せない式があります") };
+        // 両辺が 0 以上の根号・絶対値の積なら、2 乗して比べる（|u·v| ≤ |u||v|・|u∧v| = √det。根号の文字を増やさない）
+        let squares = if rooted(a) || rooted(b) { self.square(a).zip(self.square(b)) } else { None };
+        let (Some(a), Some(b)) = squares.map_or_else(|| (self.fraction(a), self.fraction(b)), |(a, b)| (Some(a), Some(b))) else { return self.unknown("多項式の条件に直せない式があります") };
         let (a, b, s) = match (r, pos) {
             (Rel::Eq, true) => (a, b, Sign::Eq),
             (Rel::Eq, false) => (a, b, Sign::Ne),
@@ -641,6 +654,31 @@ impl<'a> Reader<'a> {
         let minus = Frac { num: b.num.neg(), den: b.den };
         let made = a.add(&minus).and_then(|d| literal(d.num, d.den, s));
         made.unwrap_or_else(|_| self.unknown("式が大きすぎます"))
+    }
+
+    /// いつも 0 以上と分かる式 e の 2 乗: 根号・絶対値・0 以上の数と、その積・べき・商
+    fn square(&mut self, e: &Expr) -> Option<Frac> {
+        match e {
+            Expr::Num(v) if *v >= 0.0 => {
+                let v = self.fraction(e)?;
+                v.mul(&v).ok()
+            }
+            Expr::Call(Func::Abs, a) if a.len() == 1 => {
+                let a = self.fraction(&a[0])?;
+                a.mul(&a).ok()
+            }
+            Expr::Call(Func::Sqrt, a) if a.len() == 1 => {
+                let v = self.fraction(&a[0])?;
+                (sum_of_squares(&a[0]) || v.den.as_constant().is_some_and(|c| c > Rat::ZERO) && many::nonneg(&v.num)).then_some(v)
+            }
+            Expr::Bin(BinOp::Mul, a, b) => self.square(a)?.mul(&self.square(b)?).ok(),
+            Expr::Bin(BinOp::Div, a, b) => self.square(a)?.mul(&self.square(b)?.inv()?).ok(),
+            Expr::Bin(BinOp::Pow, a, k) => {
+                let k = whole_number(k).filter(|k| (1.0..=16.0).contains(k))?;
+                self.square(a)?.pow(k as i64).ok()?
+            }
+            _ => None,
+        }
     }
 
     /// 展開した式を、文字の分数に。多項式の分数でなければ None
@@ -668,6 +706,12 @@ impl<'a> Reader<'a> {
                     return self.function(Func::Exp, b);
                 }
                 let k = crate::exact::num::as_int(&self.fraction(b)?.num.as_constant()?).and_then(|k| i64::try_from(&k).ok()).filter(|k| k.abs() <= 64)?;
+                // |u|² は、根号の文字を作らずに 2 乗の和
+                if k > 0 && k % 2 == 0 && rooted(a) {
+                    if let Some(v) = self.square(a) {
+                        return v.pow(k / 2).ok()?;
+                    }
+                }
                 self.fraction(a)?.pow(k).ok()??
             }
             Expr::Bin(o, a, b) => {
@@ -734,6 +778,27 @@ impl<'a> Reader<'a> {
             _ => return None,
         };
         Some(Frac::of(MPoly::var(LETTERS, i)))
+    }
+}
+
+/// 積の因子に、根号か絶対値があるか
+fn rooted(e: &Expr) -> bool {
+    match e {
+        Expr::Call(Func::Sqrt | Func::Abs, _) => true,
+        Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => rooted(a) || rooted(b),
+        Expr::Bin(BinOp::Pow, a, _) => rooted(a),
+        _ => false,
+    }
+}
+
+/// 式の形から、2 乗の和と分かるか
+fn sum_of_squares(e: &Expr) -> bool {
+    match e {
+        Expr::Num(v) => *v >= 0.0,
+        Expr::Bin(BinOp::Pow, _, k) => matches!(&**k, Expr::Num(k) if k.fract() == 0.0 && *k >= 0.0 && k % 2.0 == 0.0),
+        Expr::Bin(BinOp::Add, a, b) => sum_of_squares(a) && sum_of_squares(b),
+        Expr::Bin(BinOp::Mul, a, b) => a == b || sum_of_squares(a) && sum_of_squares(b),
+        _ => false,
     }
 }
 
@@ -1231,6 +1296,37 @@ fn over_matrices(f: &Formula) -> bool {
     }
 }
 
+/// 文に、成分が 2 つ以上のベクトル $u\in\mathbb R^n$ を動く量化があるか（$\lvert u\cdot v\rvert\le\lvert u\rvert\lvert v\rvert$）
+fn over_points(f: &Formula) -> bool {
+    match f {
+        Formula::Quant { range, body, .. } => range.as_deref().is_some_and(|s| crate::logic::arity(s, &crate::expand::set_def).is_ok_and(|n| n > 1)) || over_points(body),
+        Formula::Not(a) => over_points(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(over_points),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => over_points(a) || over_points(b),
+        _ => false,
+    }
+}
+
+/// 動くベクトルの、根号か平行体の大きさ $\lvert u\wedge v\rvert$ のある文か
+pub(super) fn lengths(source: &str) -> bool {
+    let blade = format!("@{}(", crate::areas::blade::NAME);
+    (source.contains("sqrt(") || source.contains(&blade)) && crate::parser::parse_formula(source, &crate::expand::names()).is_ok_and(|f| moving_points(&f) > 0)
+}
+
+/// 頭から続く同じ向きの量化が、どれもベクトルを動かすなら、その数
+pub(super) fn moving_points(f: &Formula) -> usize {
+    let Formula::Quant { exists, .. } = f else { return 0 };
+    let (mut count, mut g) = (0, f);
+    while let Formula::Quant { exists: e, range, body, .. } = g {
+        if e != exists || !range.as_deref().is_some_and(|s| crate::logic::arity(s, &crate::expand::set_def).is_ok_and(|n| n > 1)) {
+            break;
+        }
+        count += 1;
+        g = body;
+    }
+    count
+}
+
 /// 論理の記号でつないだ文か（`det A ≠ 0 ⇔ rank A = 2`）
 fn joined(f: &Formula) -> bool {
     match f {
@@ -1286,22 +1382,46 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
     let over = over_matrices(&f);
-    if first != over || !first && !((super::quantified(&f) || joined(&f)) && about_matrices(&f)) {
+    if first != over || !first && !((super::quantified(&f) || joined(&f)) && about_matrices(&f) || over_points(&f)) {
         return None;
     }
     let f = digits::restored(source, &f);
-    let mut free = Vec::new();
-    f.collect_vars(&mut free);
-    let known = |v: &String| crate::expand::units::mentions(&var(v)) || params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(&f, v);
-    if let Some(v) = free.iter().find(|v| !known(v)) {
-        return over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v))));
+    let f = if over { super::matrix_entries::unrolled(&f) } else { f };
+    if let Some(done) = asked(&f, over, params) {
+        return done;
     }
     crate::views::note_sliders(source, params);
+    formula_row(&f, params)
+}
+
+/// 決めていない名前のある文なら、その答え（行列を動く文なら誤り、ほかは受けない）
+pub(crate) fn asked(f: &Formula, over: bool, params: &Params) -> Option<Option<Result<Plot, String>>> {
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    let known = |v: &String| crate::expand::units::mentions(&var(v)) || params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(f, v);
+    free.iter().find(|v| !known(v)).map(|v| over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v)))))
+}
+
+/// 文の答え（真か偽か、反例）。決められなければ None
+pub(crate) fn truth(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    let found = crate::expand::isolated(|| decide(f, params)).ok()?;
+    Some((found.truth?, found.at))
+}
+
+/// 名前の決まった文 f の行
+pub(crate) fn formula_row(f: &Formula, params: &Params) -> Option<Result<Plot, String>> {
+    let over = over_matrices(f);
+    let f = &if over { super::matrix_entries::unrolled(f) } else { f.clone() };
+    if let Some(done) = asked(f, over, params) {
+        return done;
+    }
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
     // 行列の定義の中のスライダーも（A の成分の a）
     let mut used: Vec<String> = Vec::new();
-    sizes(&f).into_iter().chain(free).filter(|n| params.contains_key(n)).chain(crate::expand::reached_by(&f, params)).for_each(|n| if !used.contains(&n) { used.push(n) });
+    sizes(f).into_iter().chain(free).filter(|n| params.contains_key(n)).chain(crate::expand::reached_by(f, params)).for_each(|n| if !used.contains(&n) { used.push(n) });
     crate::expand::note_params(&used);
-    let found = match decide(&f, params) {
+    let found = match decide(f, params) {
         Ok(v) => v,
         Err(e) => return over.then_some(Err(e)),
     };

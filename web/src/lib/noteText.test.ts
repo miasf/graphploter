@@ -1,12 +1,19 @@
 // メモの行の字の分け方と、サンプルの題からの説明。実行: npm test
 import { isEmptyState } from './library.ts'
-import { mathPieces, sampleNote } from './noteText.ts'
+import { mathPieces, sampleNote, scriptPieces } from './noteText.ts'
 
 function same(got: unknown, want: unknown) {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
 }
 
 const shown = (s: string) => mathPieces(s).map((p) => (p.math ? `[${p.text}]` : p.text)).join('')
+const scripts = (s: string) => scriptPieces(s).map((p) => (p.at === 'sub' ? `<${p.text}>` : p.at === 'sup' ? `«${p.text}»` : p.text)).join('')
+same(scripts('ただの文'), 'ただの文')
+same(scripts('T_{ijk} の定義'), 'T<ijk> の定義')
+same(scripts('R^k_{lij} = ∂ᵢΓ^k_{jl}'), 'R«k»<lij> = ∂ᵢΓ«k»<jl>')
+same(scripts('π_1 の定義（z = π_1(x, y)）'), 'π<1> の定義（z = π<1>(x, y)）')
+// 数の指数・名前の中の _・閉じていない括弧は、そのまま
+same(scripts('2^10 と a_max と x_{n'), '2^10 と a_max と x_{n')
 same(shown('ただの文'), 'ただの文')
 same(shown('$x^2$ は 0 以上'), '[x^2] は 0 以上')
 same(shown('傾き $a$ と切片 $b$'), '傾き [a] と切片 [b]')

@@ -59,6 +59,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
+    if let Some(shaped) = super::counting::identity(row, sides, &free) {
+        return Some(shaped);
+    }
     // 曲面の媒介変数の文字 u・v: 真と示せるときと、決めた関数・行列式などの値の式だけを判定する（$u=v^2$ は、今までの案内）
     let surface = free.iter().any(|n| matches!(n.as_str(), "u" | "v"));
     // 行列の式なら、極座標の r・θ も（$r=1+\cos\theta$ は曲線の式のまま）
@@ -71,6 +74,12 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     // 定義した関数の導関数のある式（$x''+x=0$）は、t の方程式でなく、どの t でも成り立つかの文
     let moving = sides.iter().any(differentiated);
     let shared = moving || free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
+
+    // 文字のままの行列式の公式 $\det\begin{pmatrix}a&b\\c&d\end{pmatrix}=ad+bc$（どの文字も両辺にある）は、方程式でなく公式の主張
+    let formula = shared && free.len() >= 2 && sides.iter().any(has_matrix);
+    // 決めた演算の法則 $(a\star b)\star c=a\star(b\star c)$ も、どの文字も両辺にあれば公式の主張
+    let formula = formula || shared && free.len() >= 2 && sides.iter().any(uses_operation);
+    let worked = worked || formula || polar_slopes(sides);
 
     let title = |n: &String| crate::expand::screen_name(n).to_string();
     let (mut good, mut broken) = (0, None);
@@ -104,10 +113,12 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         crate::views::note_sliders(row.source, params);
         let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), shown(*v))).collect::<Vec<_>>().join("、");
         // $e^{it}=1$ は、成り立つ t もある式
-        let head = if shared || fixed { "成り立たない（偽）" } else { "いつでも成り立つ式ではありません（偽）" };
+        let head = if (shared && !formula) || fixed { "成り立たない（偽）" } else { "いつでも成り立つ式ではありません（偽）" };
         return Some(Shaped::Scene(Scene::new(format!("{head}。反例: {when} のとき、左辺 {}・右辺 {}", complex_text(a), complex_text(b)))));
     }
-    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &whole(&free), params) || same(&p[0], &p[1], &free, params));
+    // その文字で微分しているなら、整数の番号でない
+    let ints: Vec<String> = whole(&free).into_iter().filter(|n| !sides.iter().any(|e| super::letters::differentiates(e, n))).collect();
+    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params) || same(&p[0], &p[1], &free, params));
     if !proved && !(complex || angles || moving || worked) {
         return None;
     }
@@ -116,7 +127,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         let mut about: Vec<String> = Vec::new();
         for n in &free {
             about.push(match n.as_str() {
-                v if NUMBERS.contains(&v) => format!("整数 {}", title(n)),
+                v if NUMBERS.contains(&v) && !sides.iter().any(|e| super::letters::differentiates(e, v)) => format!("整数 {}", title(n)),
                 v if SIZES.contains(&v) => format!("{} > 0", title(n)),
                 _ => title(n),
             });
@@ -141,6 +152,34 @@ fn transposes(e: &Expr) -> bool {
         if let Expr::Bin(crate::parser::BinOp::Pow, base, sign) = x {
             found.set(found.get() || matches!(&**sign, Expr::Var(t) if matches!(t.as_str(), "T" | "H" | "∗" | "†") || t == "t" && list(base)));
         }
+        None
+    });
+    found.get()
+}
+
+/// 書いた式を角・半径の文字で微分している等式か（未知の関数の微分 $\frac{dy}{d\theta}$ のある方程式は除く）
+pub(super) fn polar_slopes(sides: &[Expr]) -> bool {
+    let (found, unknown) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+    let mut names = Vec::new();
+    sides.iter().for_each(|e| {
+        e.collect_vars(&mut names);
+        let _ = e.rewrite(&|x| {
+            if let Expr::Binder { op, var, body, .. } = x {
+                found.set(found.get() || op == "diff" && (ANGLES[1..].contains(&var.as_str()) || SIZES.contains(&var.as_str())));
+                unknown.set(unknown.get() || op == "diff" && matches!(&**body, Expr::Var(n) if n != var));
+            }
+            unknown.set(unknown.get() || matches!(x, Expr::Prime { .. }));
+            None
+        });
+    });
+    found.get() && !unknown.get() && names.iter().any(|n| ANGLES[1..].contains(&n.as_str()) || SIZES.contains(&n.as_str()))
+}
+
+/// 自分で決めた演算（`operations.rs`）を使った式か
+fn uses_operation(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Apply { name, .. } if name.trim_matches(['{', '}']).strip_suffix("op").is_some_and(|n| n.ends_with(crate::generic::MARK))));
         None
     });
     found.get()
@@ -235,7 +274,7 @@ fn uses_i(e: &Expr, depth: usize) -> bool {
 }
 
 /// 両辺を指数関数の式に直した差が 0 か
-pub(super) fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+pub(crate) fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
     // $(e^z)^w=e^{zw}$・$\sqrt{e^{it}}=e^{it/2}$ は、式の計算では同じになっても、枝の選び方で違う
     if ![a, b].iter().all(|e| one_valued(e, free)) {
         return false;

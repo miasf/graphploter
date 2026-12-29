@@ -100,7 +100,7 @@ const NAMES: Record<string, string> = {
   '\\Box': 'ダランベール演算子（□u = (1/c²)∂²u/∂t² − ∇²u）。集合の前では「行き先が全部 P に入る点」□P（関係 R の行が要る）',
   '\\Diamond': '行き先のどれかが P に入る点の集合 ◇P（関係 R の行が要る）', '\\rightrightarrows': '一様収束（f_n ⇉ f。sup|f_n − f| → 0）',
   '\\veebar': '排他的論理和（XOR）', '\\barwedge': '否定論理積（NAND）', '\\uparrow': '否定論理積（NAND。シェファーの棒）・極限の下で左から近づく（x ↑ 1）',
-  '\\downarrow': '否定論理和（NOR。パースの矢印）・極限の下で右から近づく（x ↓ 0）', '\\triangle': '対称差（集合の XOR）',
+  '\\downarrow': '否定論理和（NOR。パースの矢印）・極限の下で右から近づく（x ↓ 0）', '\\triangle': '対称差（集合の XOR）・三角形 △ABC',
   // 記号の関係（文書 13 の RL1）。x ∼ y ⇔ … の行で定義してから使う
   '\\sim': '関係（x ∼ y ⇔ … の行で定義して使う）・漸近等価（行の後ろに (x → a) を付けた f ∼ g）', '\\preceq': '順序の関係（(x,y) ≼ (u,v) ⇔ … の行で定義して使う）',
   '\\prec': '関係（x ≺ y ⇔ … の行で定義して使う）', '\\succeq': '≼ の逆向き（≼ を定義すれば使える）', '\\succ': '≺ の逆向き（≺ を定義すれば使える）',
@@ -367,7 +367,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\ddot{#@}', '2 階の時間微分 \\ddot', 'ä'),
       tpl('\\mathring{#@}', '\\mathring', 'å'),
       tpl('\\bar{#@}', '\\bar', 'ā'),
-      tpl('\\overline{#0}', '上線（共役・閉包・循環小数 0.\\overline{3}） \\overline', 'āb'),
+      tpl('\\overline{#0}', '上線（共役・閉包・線分 AB・循環小数 0.\\overline{3}） \\overline', 'āb'),
       tpl('\\underline{#0}', '下線 \\underline', 'a̲'),
       tpl('\\vec{#@}', 'ベクトル \\vec', '→a'),
       tpl('\\overrightarrow{#0}', '\\overrightarrow'),

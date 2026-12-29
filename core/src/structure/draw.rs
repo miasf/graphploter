@@ -216,6 +216,25 @@ pub(crate) fn small_table(s: &mut Scene, names: &[String], sign: &str, cells: &[
     marked(s, marks);
 }
 
+/// 升の字を並べた表（同じ字は同じ色。積の値が元 1 つとは限らない表。`crate::products`）
+pub(crate) fn worded_table(s: &mut Scene, names: &[String], texts: &[String], marks: &[[u32; 2]]) {
+    let mut seen: Vec<&String> = Vec::new();
+    let values: Vec<f64> = texts
+        .iter()
+        .map(|t| {
+            let k = seen.iter().position(|x| *x == t).unwrap_or_else(|| {
+                seen.push(t);
+                seen.len() - 1
+            });
+            k as f64
+        })
+        .collect();
+    let paint = Paint::new(values.iter().copied(), Color::Class);
+    let legend = seen.into_iter().cloned().collect();
+    grid(s, names, "×", &values, texts, &paint, legend);
+    marked(s, marks);
+}
+
 /// 演算の表か、ケイリーの図
 pub(crate) fn operations(row: &Row, s: &mut Scene, o: &Opened, signs: &[char], found: &[Found]) {
     let broken = found.iter().find(|f| f.out.fails() && !f.name.ends_with("交換")).or_else(|| found.iter().find(|f| f.out.fails()));

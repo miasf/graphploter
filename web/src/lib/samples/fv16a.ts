@@ -155,7 +155,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: '端を η だけ捨てれば一様に 0 へ — xⁿ の端 1 に近い所を除くと、残りの最大 (1 − η)ⁿ は n で縮む（n を ▶）',
+    label: '端を δ だけ捨てれば一様に 0 へ — xⁿ の端 1 に近い所を除くと、残りの最大 (1 − δ)ⁿ は n で縮む（n を ▶）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -215,7 +215,7 @@ export const FV16A_LIMIT: Sample[] = [
     flat: true,
     openFolder: true,
     play: 'R',
-    view: { dims: 3, half: 9, xy: [0, 18, -1, 12] },
+    view: { dims: 3, half: 10, xy: [0, 18, -1, 19] },
     items: [
       { latex: 'R=3', param: 'R', options: slider(1, 17) },
       { latex: String.raw`y=\int_1^x\frac{\pi}{t^2}dt\left\{x\ge1\right\}`, options: { color: BLUE } },

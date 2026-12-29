@@ -16,7 +16,6 @@ use super::integral::bare;
 use super::operate::{engine_text, Map};
 use super::read::{Book, Text};
 use super::shapes::Region;
-use crate::exact::assume::Assumptions;
 use crate::exact::diff::{subst, subst_checked};
 use crate::exact::term::{self, Term};
 use crate::exact::vanish;
@@ -95,7 +94,7 @@ pub(super) fn tidy(t: &Term) -> Term {
     if matches!(t, Term::Num(_) | Term::Sym(_)) {
         return t.clone();
     }
-    vanish::simple(t, &Assumptions::new())
+    vanish::simple_kept(t)
 }
 
 /// 文字を同時に入れ替えた式（整理する）

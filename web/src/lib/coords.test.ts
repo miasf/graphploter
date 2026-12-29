@@ -1,5 +1,5 @@
 // coords.ts のテスト。実行: npm test
-import { autoCoord, autoRadius, coordConstantName, defaultAngleRange, nonCoordUses, linearCoordLabel, linearCoordRequest, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
+import { autoCoord, autoRadius, coordConstantName, defaultAngleRange, metricRow, nonCoordUses, linearCoordLabel, linearCoordRequest, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -53,6 +53,9 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('⋂ で動く r は座標ではない', [kind('\\bigcap_{r>0}\\bigcup_{0<t<r}A_t', true), kind('\\bigcup_{r>0}\\bigcap_{0<t<r}A_t=\\left[0,1\\right]', true)], [null, null])
   check('φ があれば球座標', kind('r=1+\\frac{\\sin(3\\theta)\\sin(4\\phi)}{4}'), 'sphere')
   check('ρ だけでも球座標', kind('\\rho=2'), 'sphere')
+  check('偏微分の等式は主張（ヤコビアン）', kind('\\frac{\\partial x}{\\partial r}\\frac{\\partial y}{\\partial\\theta}-\\frac{\\partial x}{\\partial\\theta}\\frac{\\partial y}{\\partial r}=r', true), null)
+  check('偏微分の等式は主張（ラプラシアン）', kind('\\frac{\\partial^2u}{\\partial r^2}+\\frac1{r^2}\\frac{\\partial^2u}{\\partial\\theta^2}=0', true), null)
+  check('微分した値の面は図のまま', kind('z=\\frac{\\partial}{\\partial r}(r^2\\cos\\theta)'), 'cylinder')
   check('ρ のときの名前', autoCoord(latexToText('\\rho=\\phi'), false, new Set())?.names, ['rho', 'theta', 'phi'])
   check('2D の φ は対象外', kind('r=\\phi', true), null)
   check('θ が無ければ対象外', kind('z=x+y'), null)
@@ -178,6 +181,20 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('中身が空', linearCoordLabel('@linear()'), null)
   // 依頼は恒等の座標系で、作る範囲は表示範囲（行列によらない）
   check('恒等の座標系', linearCoordRequest([[-3, 3], [-2.5, 2.5], [-1, 1]]), { map: '(x, y, z)', ranges: [['-3', '3'], ['-2.5', '2.5'], ['-1', '1']], names: '', linear: true })
+}
+
+// 計量の行がある一覧の、計量から決まる量の主張の r・θ は、計量の座標（極座標の曲線の式でない）
+{
+  const kind = (latex: string, metric = true) => autoCoord(latexToText(latex), true, new Set(), new Set(), false, metric)?.kind ?? null
+  const claims = ['g^{22}=\\frac1{r^2}', 'g_{ij}V^iV^j=1+4r^2', 'V_iV^i=r^2+\\theta^2', '\\nabla_1w_2=-\\frac\\theta r', '\\tilde g_{22}=r^2', 'K=\\frac1{r^2}', '\\Delta f=8r\\cos\\theta', 'g^{ij}\\partial_if\\,\\partial_jf=4r^2']
+  for (const c of claims) check(`計量の主張 ${c}`, kind(c), null)
+  check('行列の等式', kind('J^\\top J=\\begin{pmatrix}1&0\\\\0&r^2\\end{pmatrix}', false), null)
+  for (const c of ['r=1+\\cos\\theta', 'r^2=\\cos2\\theta', 'r\\cos\\theta=1']) check(`計量の行があっても曲線 ${c}`, kind(c), 'polar')
+  check('計量の行が無ければ、今までどおり', kind('K=\\frac1{r^2}', false), 'polar')
+  const metric = (latex: string) => metricRow(latexToText(latex))
+  const rows = ['ds^2=dr^2+r^2d\\theta^2', 'g=dr^2+r^2d\\theta^2', 'g=\\begin{pmatrix}1&0\\\\0&r^2\\end{pmatrix}', 'g_{ij}=\\partial_iS\\cdot\\partial_jS', 'g=J^\\top J']
+  for (const r of rows) check(`計量の行 ${r}`, metric(r), true)
+  for (const r of ['g=9.8', 'g(x)=x^2', 'g(x)=\\int_0^xt\\,dt', 'g=ab+d', 'r=\\cos\\theta']) check(`計量の行でない ${r}`, metric(r), false)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

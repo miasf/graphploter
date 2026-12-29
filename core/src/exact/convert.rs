@@ -45,7 +45,8 @@ pub fn set_written(rows: &str) {
     let out: BTreeMap<String, Written> = rows
         .lines()
         .filter_map(|row| row.split_once('='))
-        .map(|(name, body)| (name.trim().to_string(), Written { text: body.to_string(), read: None }))
+        // 画面の文では、ギリシャ文字の名前に波括弧が付く（{omega}=…）
+        .map(|(name, body)| (name.trim().trim_matches(['{', '}']).to_string(), Written { text: body.to_string(), read: None }))
         .collect();
     WRITTEN.with(|w| {
         let mut w = w.borrow_mut();
@@ -99,6 +100,12 @@ pub(crate) fn written_term(name: &str, params: &Params) -> Option<Term> {
     .0
 }
 
+/// 式で書いたスライダーなら `Some`（中身は、有理数に決まるときのその値）。小数だけの行・動かしたスライダーなら None
+pub(crate) fn written_rational(name: &str, params: &Params) -> Option<Option<crate::exact::num::Rat>> {
+    written_expr(name, params)?;
+    Some(written_term(name, params).and_then(|t| t.as_rat().cloned()))
+}
+
 /// [`written_term`] の仕事の量の上限
 const WRITTEN_WORK: u64 = 300_000;
 
@@ -119,6 +126,8 @@ pub struct Converter<'a> {
     pub as_written: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
     pub analytic: bool,
+    /// 多変数の極限を定理で決め、点の近くの高い精度の値とも照らし合わせた（[`crate::derivatives::strict`]）
+    pub matched: bool,
     /// 入力に自然対数 `ln` があった（D5: 書き出しは `\ln`）
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
@@ -230,7 +239,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -630,11 +639,18 @@ impl<'a> Converter<'a> {
 
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        if crate::views::opened::values::is_name(op) {
+            let e = crate::views::opened::values::extreme(&mut crate::expand::Expander::new(self.defs, self.params), args, op == crate::views::opened::values::MOST).map_err(Stop::NotFound)?;
+            return self.term(&e);
+        }
         if matches!(op, "pinv" | "adj" | "diag") {
             return self.matrix_op(op, args);
         }
         if matches!(op, "submat" | "falling" | "hadamardpow" | "vec") {
             return self.matrix_part(op, args);
+        }
+        if op == crate::areas::blade::NAME {
+            return crate::areas::blade::exact(&args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?);
         }
         // 小行列と、符号を付けない置換の和（文書 35 の DT1）
         if let ("minor", [a, i, j]) = (op, args) {
@@ -646,6 +662,20 @@ impl<'a> Converter<'a> {
         if let ("perm", [a]) = (op, args) {
             let t = self.term(a)?;
             return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
+        }
+        // 道の反復積分（views/histories/paths.rs）
+        if crate::views::histories::paths::is_name(op) {
+            return crate::views::histories::paths::exact(self, op, args);
+        }
+        // 並びの 1 番目より前を 0 とした項（views/histories/lags.rs）
+        if let (crate::views::histories::lags::PAST, [of, index]) = (op, args) {
+            let k = i64::try_from(&self.integer(index, "並びの番号")?).unwrap_or(i64::MAX);
+            return match of {
+                _ if k < 1 => Ok(Term::zero()),
+                Expr::Var(name) => self.term(&Expr::Index { name: name.clone(), index: Box::new(index.clone()) }),
+                Expr::List(items, _) => self.term(items.get(k as usize - 1).ok_or_else(|| Stop::NotFound("入力の並びより後の番号です".into()))?),
+                _ => Err(Stop::NotFound("並びの項の形が違います".into())),
+            };
         }
         // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
         if crate::views::elimination::values::is_name(op) {
@@ -690,8 +720,30 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof" | "hessian") {
             return self.jacobian(op, args);
         }
+        if op == crate::views::tensor_uses::weights::NAME {
+            let v = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+            return crate::views::tensor_uses::weights::exact(v);
+        }
+        if let (crate::views::tensor_uses::entropy::PLOGP, [p, b]) = (op, args) {
+            return Ok(crate::views::tensor_uses::entropy::exact_plogp(self.term(p)?, self.term(b)?));
+        }
+        if let (crate::views::tensor_uses::strain::SLOPE, [f, i, j, ..]) = (op, args) {
+            let (i, j) = (self.integer(i, "偏微分の番号")?, self.integer(j, "偏微分の番号")?);
+            let m = super::matrix::EMat::of_term(&self.jacobian("jacobian", &crate::views::tensor_uses::strain::whole(f, args))?);
+            let at = |k: &num::Int| usize::try_from(k).ok().and_then(|k| k.checked_sub(1));
+            return match (m, at(&i), at(&j)) {
+                (Some(m), Some(i), Some(j)) if i < m.rows && j < m.cols => Ok(m.at(i, j).clone()),
+                _ => Err(Stop::NotFound("偏微分の番号が、成分か変数の数を超えています".into())),
+            };
+        }
         // 出力の情報の量（文書 32 の BA11）は、対数の式の値
         if op == "entropy" {
+            // 密度行列・確率の並び
+            if let Some(v) = crate::views::tensor_uses::entropy::value(&mut crate::expand::Expander::new(self.defs, self.params), args) {
+                v.map_err(Stop::NotFound)?;
+                let t = self.term(&args[0])?;
+                return crate::views::tensor_uses::entropy::exact(&t);
+            }
             let e = crate::views::edge_bits::entropy(&mut crate::expand::Expander::new(self.defs, self.params), args).map_err(Stop::NotFound)?;
             return match e {
                 crate::expand::Val::S(e) => self.term(&e),
@@ -843,7 +895,13 @@ impl<'a> Converter<'a> {
                 }
             }
             Expr::Bin(op, a, b) => {
-                let (x, y) = (self.term(a)?, self.term(b)?);
+                let x = self.term(a)?;
+                let y = match (op, crate::expand::linalg::stood(b)) {
+                    // M(1, 2)^T: 縦のベクトルを横に書いたもの（展開の段と同じ読み）
+                    (BinOp::Mul, Some(t @ Expr::Tuple(v))) if matches!(&x, Term::Matrix(_, c, _) if *c == v.len()) => self.term(t)?,
+                    _ => self.term(b)?,
+                };
+                let (x, y) = leveled(*op, x, y);
                 if let Some(t) = matrix_function(*op, b, &x, &y)? {
                     return Ok(self.with_matrix_notes(t));
                 }
@@ -902,6 +960,13 @@ impl<'a> Converter<'a> {
                 if let (crate::functions::Func::Conj, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term)) {
                     return Ok(conjugated(&m).into_term());
                 }
+                // B(p, q) = Γ(p)Γ(q)/Γ(p + q)（正の有理数のとき）
+                if let (crate::functions::Func::Beta, [p, q]) = (*f, args.as_slice()) {
+                    if [p, q].iter().all(|t| t.as_rat().is_some_and(|r| super::num::sign(r) > 0)) {
+                        let gamma = |t: Term| call(crate::functions::Func::Gamma, vec![t]);
+                        return Ok(mul(vec![gamma(p.clone()), gamma(q.clone()), pow(gamma(add(vec![p.clone(), q.clone()])), Term::int(-1))]));
+                    }
+                }
                 // 床・天井・四捨五入 ⌊v⌋ は成分ごと
                 if let (crate::functions::Func::Floor | crate::functions::Func::Ceil | crate::functions::Func::Round, [v]) = (*f, args.as_slice()) {
                     if let Some(m) = super::matrix::EMat::of_term(v) {
@@ -920,6 +985,10 @@ impl<'a> Converter<'a> {
                             _ => mul(vec![half, neg(Term::Atom(Atom::I)), add(vec![z.clone(), neg(w)])]),
                         });
                     }
+                }
+                // 次数の決まった直交多項式・球面調和関数は、多項式に開く
+                if let Some(t) = super::orthogonal::open(*f, &args) {
+                    return Ok(t);
                 }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
@@ -1056,6 +1125,16 @@ impl<'a> Converter<'a> {
                 }
             }
             // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
+            // Σ_kλ_k(M)・Π_kσ_k(M) は、番号に数を入れてから
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && crate::views::tensor_uses::spectral(body, var) => {
+                let (lo, hi) = self.whole_range(args).ok_or_else(|| Stop::NotFound("固有値の番号の範囲が整数に決まりません".into()))?;
+                let mut parts = Vec::new();
+                for k in lo..=hi {
+                    let put = Expr::Num(k as f64);
+                    parts.push(self.term(&body.substitute(&|v: &str| (v == var).then(|| put.clone())))?);
+                }
+                if op == "sum" { add(parts) } else { mul(parts) }
+            }
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && (crate::views::matrix_language::may_be_matrix(body) || self.vector_items(body)) && self.folds(var, args, body) => {
                 self.matrix_fold(op == "sum", var, args, body)?
             }
@@ -1078,6 +1157,7 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
+            Expr::Op { op, args } if op == "taylor" => crate::expansion::exact(self, args)?,
             Expr::Op { op, args } if matches!(op.as_str(), "ddir" | "dirv") && args.len() == 2 => self.directional(&args[0], &args[1], op == "ddir")?,
             // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k）
             Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {
@@ -1151,7 +1231,7 @@ impl<'a> Converter<'a> {
                 }
                 if a.iter().any(|t| super::matrix::EMat::of_term(t).is_some()) {
                     let unit: Vec<bool> = items.iter().zip(&words).map(|(x, w)| *w && *x != Expr::Var("O".into())).collect();
-                    super::matrix::blocks(*rows, *cols, a, &unit)?.into_term()
+                    super::matrix::blocks(*rows, *cols, a, &unit, &|k| crate::views::matrix_words::exact_one(&items[k]))?.into_term()
                 } else if let Some(k) = words.iter().position(|w| *w) {
                     self.term(&items[k])?
                 } else {
@@ -1354,7 +1434,8 @@ impl<'a> Converter<'a> {
         let (i, j) = (self.integer(i, "行の番号")?, self.integer(j, "列の番号")?);
         let whole;
         let (rows, cols) = match self.defs.get(name) {
-            Some(Def::Value(Expr::Matrix { rows, cols, .. })) => {
+            // 升が行列のブロック行列は、並べてから番号を数える
+            Some(Def::Value(Expr::Matrix { rows, cols, items })) if !crate::expand::units::holds_blocks(items) => {
                 whole = None;
                 (rows, cols)
             }
@@ -1743,7 +1824,11 @@ impl<'a> Converter<'a> {
                 return crate::views::product_integral::closed::det(self, of, var, ends, body);
             }
         }
-        let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+        let vals = match args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>() {
+            // 固有値 0 があって log M が無い tr(M log M)（0 log 0 = 0 と約束した値）
+            Err(e) if op == "tr" => return crate::views::tensor_uses::entropy::exact_trace_log(&args[0], &mut |e| self.term(e)).unwrap_or(Err(e)),
+            v => v?,
+        };
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
             // 1 × 1（数）の行列式は、その数（今の道と同じ）
@@ -2006,8 +2091,25 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        // 実数の番号の等式には、外の文字に入れた分数も先に入れる（$w(u,v)=\sum_{F(x,y)=(u,v)}\cdots$ の w(3, 1/4)）
+        let placed = if let [vars, Expr::Cond(cond), body] = args {
+            let mut own = Vec::new();
+            vars.collect_vars(&mut own);
+            let given = |n: &str| {
+                let Some(Term::Num(q)) = (!own.iter().any(|v| v == n)).then(|| self.lookup(n)).flatten() else { return None };
+                let whole = |v: &dashu::integer::IBig| i64::try_from(v).ok().filter(|v| v.abs() < 1 << 53).map(|v| Expr::Num(v as f64));
+                let (top, low) = (whole(q.numerator())?, whole(&dashu::integer::IBig::from(q.denominator().clone()))?);
+                Some(if matches!(low, Expr::Num(1.0)) { top } else { Expr::Bin(BinOp::Div, Box::new(top), Box::new(low)) })
+            };
+            Some([vars.clone(), Expr::Cond(Box::new(crate::logic::substitute(cond, &given))), body.clone()])
+        } else {
+            None
+        };
+        if let Some(e) = crate::discrete::real_index::rewritten(sum, placed.as_ref().map_or(args, |a| a.as_slice()), self.params) {
+            return self.term(&e.map_err(Stop::NotFound)?);
+        }
         if let Some(e) = crate::discrete::complex_index::rewritten(sum, args, self.params) {
-            return self.term(&e);
+            return self.term(&e.map_err(Stop::NotFound)?);
         }
         // 番号が点 p ∈ A なら、成分の組に開く（文書 30 の NX2）
         let points = crate::views::point_letters::sum_arguments(args);
@@ -2992,5 +3094,21 @@ fn exponential_series<'a>(var: &str, args: &[Expr], body: &'a Expr) -> Option<&'
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// 平面の関数の ∇f は、3 つ目の成分が 0 の組になる。2 成分の組との和・差・内積では、その 0 を外してそろえる
+fn leveled(op: BinOp, x: Term, y: Term) -> (Term, Term) {
+    let flat = |v: &[Term]| v.len() == 3 && v[2].is_zero();
+    match (x, y) {
+        (Term::Tuple(mut a), Term::Tuple(b)) if b.len() == 2 && flat(&a) && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) => {
+            a.truncate(2);
+            (Term::Tuple(a), Term::Tuple(b))
+        }
+        (Term::Tuple(a), Term::Tuple(mut b)) if a.len() == 2 && flat(&b) && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) => {
+            b.truncate(2);
+            (Term::Tuple(a), Term::Tuple(b))
+        }
+        (x, y) => (x, y),
     }
 }

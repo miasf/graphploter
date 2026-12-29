@@ -117,8 +117,12 @@ fn sentences_with_classes() {
         ("@exists(a∈ℕ) @gauss((a,5)) = @gauss((1,3))", true),
         ("@exists(a∈ℕ) @gauss((a,2)) = @gauss((1,3))", false),
     ]);
-    let e = Sets::new().def("(a,b)∼(c,d)⇔ad=bc").error("@forall(a∈ℕ) @forall(b∈ℕ) @gauss((a,b)) = @gauss((2a,2b))");
-    assert!(e.contains("同値関係だと確かめられない"), "{e}");
+    // ps = qr は、2 つ目の成分が 0 でない組（ℕ は 1 以上）の上では同値関係で、類は比
+    let ratio = Sets::new().def("(a,b)∼(c,d)⇔ad=bc");
+    truths(&ratio, &[("@forall(a∈ℕ) @forall(b∈ℕ) @gauss((a,b)) = @gauss((2a,2b))", true), ("@forall(a∈ℕ) @forall(b∈ℕ) @gauss((a,b)) = @gauss((2a,3b))", false)]);
+    // 0 を入れうる ℤ の組では、真とも偽とも言わない
+    let open = ratio.read("@forall(a∈ℤ) @forall(b∈ℤ) @gauss((a,b)) = @gauss((2a,2b))").unwrap_or_default();
+    assert!(!open.contains("（真）") && !open.contains("（偽）"), "{open}");
 }
 
 /// 類どうしの ∩・∪・⊆

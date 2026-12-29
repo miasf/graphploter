@@ -37,7 +37,7 @@ pub(crate) enum E {
     Quant(char, String, Box<E>, Box<E>),
     /// $\sum_{g\in G}$
     Sum(String, Box<E>, Box<E>),
-    /// $\mathbb Z/n\mathbb Z$
+    /// $\mathbb Z/n\mathbb Z$（`Integers` は ℤ と ℕ。べき・倍の番号の範囲）
     Residues(Box<E>),
     /// 言葉 `{Orb_G}` の添字は文字のまま
     Integers,
@@ -72,7 +72,7 @@ pub(crate) enum Line {
 /// 立体の名前と、演算子の名前
 const WORDS: &[(&str, &str)] = &[
     ("ord", "ord"), ("gen", "gen"), ("Sub", "Sub"), ("Im", "im"), ("im", "im"), ("abs", "abs"), ("count", "abs"), ("sign", "sgn"), ("sgn", "sgn"), ("Orb", "Orb"), ("orb", "Orb"), ("Stab", "Stab"), ("stab", "Stab"),
-    ("Fix", "Fix"), ("fix", "Fix"), ("Cl", "Cl"), ("cl", "Cl"), ("Conj", "Cl"), ("Sym", "Sym"), ("ker", "ker"), ("Cen", "Z"), ("lcm", "lcm"), ("gcd", "gcd"), ("id", "id"), ("Id", "id"),
+    ("Fix", "Fix"), ("fix", "Fix"), ("Cl", "Cl"), ("cl", "Cl"), ("Conj", "Cl"), ("Sym", "Sym"), ("ker", "ker"), ("Cen", "Z"), ("lcm", "lcm"), ("gcd", "gcd"), ("id", "id"), ("Id", "id"), ("Aut", "Aut"),
 ];
 const GREEK: &[&str] = &[
     "varsigma", "varphi", "alpha", "beta", "gamma", "delta", "zeta", "eta", "theta", "iota", "kappa", "lambda", "sigma", "tau", "rho", "phi", "chi", "psi", "omega", "pi", "mu", "nu", "xi", "epsilon", "varepsilon", "Gamma", "Delta", "Theta", "Lambda", "Sigma", "Phi", "Psi", "Omega", "Pi",
@@ -148,7 +148,7 @@ fn lex(src: &str) -> Option<Vec<T>> {
                 '⊲' | '◁' => '⊴',
                 '⊊' => '⊊',
                 '⊂' => '⊆',
-                '+' | '-' | '*' | '×' | '/' | '^' | '(' | ')' | '[' | ']' | ',' | ';' | ':' | '=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊴' | '⋬' | '≅' | '≇' | '⦃' | '⦄' | '∣' | '⟦' | '⟧' | '∪' | '∩' | '∖' | '∧' | '∨' | '¬' | '⇒' | '⇔' | 'ℤ' | '→'
+                '+' | '-' | '*' | '×' | '/' | '^' | '(' | ')' | '[' | ']' | ',' | ';' | ':' | '=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊴' | '⋬' | '≅' | '≇' | '⦃' | '⦄' | '∣' | '∤' | '⟦' | '⟧' | '∪' | '∩' | '∖' | '∧' | '∨' | '¬' | '⇒' | '⇔' | 'ℤ' | 'ℕ' | '→'
                 | '↦' | '↷' | '∅' | '±' => c,
                 _ => return None,
             }));
@@ -269,6 +269,13 @@ impl P {
     fn relation(&mut self) -> R {
         let mut left = self.sets()?;
         let mut out = Vec::new();
+        // ord(g)∣|G|（集合の {… ∣ …} の縦の棒は、頭を `sets` で読むので、ここへ来ない）
+        if self.at('∣') || self.at('∤') {
+            let not = self.at('∤');
+            self.i += 1;
+            let e = E::Rel('∣', bx(left), bx(self.sets()?));
+            return Some(if not { E::Not(bx(e)) } else { e });
+        }
         while let Some(T::C(c @ ('=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊊' | '⊴' | '⋬' | '≅' | '≇'))) = self.peek().cloned() {
             self.i += 1;
             let right = self.sets()?;
@@ -392,6 +399,22 @@ impl P {
                     self.need(')')?;
                     return Some(E::Word("class", None, vec![e]));
                 }
+                // 元を動かした最大・最小 max_{σ∈S_n} ord(σ)
+                "choicemax" | "choicemin" => {
+                    self.need('(')?;
+                    let Some(T::Name(v)) = self.peek().cloned() else { return None };
+                    self.i += 1;
+                    self.need('∈')?;
+                    let over = self.sets()?;
+                    self.need(')')?;
+                    let body = self.product()?;
+                    return Some(E::Word(if name == "choicemax" { "max" } else { "min" }, None, vec![E::Such(bx(body), vec![E::Rel('∈', bx(E::Name(v)), bx(over))])]));
+                }
+                // 1 要素の集合 {0}・{e}（群の行では、小数部分ではない）
+                "fracpart" => {
+                    self.need('(')?;
+                    return Some(E::List(self.list(')')?));
+                }
                 "relcl" => {
                     self.need('(')?;
                     let g = self.sets()?;
@@ -499,6 +522,7 @@ impl P {
                 return Some(E::List(v));
             }
             T::C('∅') => return Some(E::List(Vec::new())),
+            T::C('ℕ') => return Some(E::Integers),
             T::C('ℤ') => {
                 if !self.eat('/') {
                     return Some(E::Integers);
@@ -629,6 +653,10 @@ pub(crate) fn settled(l: Line, all: &[Line]) -> Line {
             Line::Row(E::Rel('=', bx(E::Call(bx(E::Name(n)), args)), bx(e)))
         }
         Line::Def(n, None, e) if super::eval::named(&E::Name(n.clone())).is_some() && (matches!(e, E::Word("ker" | "Z", ..) | E::Bracket(..)) || matches!(&e, E::Gen(v, _) if v.iter().any(|x| matches!(x, E::Perm(_))))) => {
+            Line::Row(E::Rel('=', bx(E::Name(n)), bx(e)))
+        }
+        // もう $H=\langle4\rangle$ と決めた名前の $H=\{0,4,8\}$
+        Line::Def(n, None, e @ (E::List(_) | E::Gen(..))) if all.iter().any(|l| matches!(l, Line::Def(m, None, d @ (E::Gen(..) | E::Word("ker" | "im" | "Z" | "C" | "N", ..) | E::Bracket(..))) if *m == n && *d != e)) => {
             Line::Row(E::Rel('=', bx(E::Name(n)), bx(e)))
         }
         l => l,

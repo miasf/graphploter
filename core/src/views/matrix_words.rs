@@ -17,7 +17,17 @@ pub(crate) fn free(name: &str) -> bool {
 
 /// 式の一覧に、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
 fn numbered(name: &str) -> bool {
-    name.len() == 1 && crate::expand::current_defs().views.lines().iter().any(|l| l.contains('=') && l.trim_start().strip_prefix(name).is_some_and(|r| r.starts_with("_(")))
+    // 左辺の全体が E_(…) の行だけ（I_(n)^(2)=I_(n) は、単位行列の等式）
+    let head = |l: &str| {
+        let Some(rest) = l.trim_start().strip_prefix(name).and_then(|r| r.strip_prefix("_(")) else { return false };
+        let mut depth = 1;
+        let end = rest.char_indices().find(|(_, c)| {
+            depth += i32::from(*c == '(') - i32::from(*c == ')');
+            depth == 0
+        });
+        end.is_some_and(|(at, _)| rest[at + 1..].trim_start().starts_with('='))
+    };
+    name.len() == 1 && crate::expand::current_defs().views.lines().iter().any(|l| head(l))
 }
 
 /// 単位行列（`I`・`E`）・零行列（`O`）
@@ -83,25 +93,35 @@ pub(crate) enum Cell<T> {
     One(T),
 }
 
+/// 同じ行（列）`line` に並べた 2 つのブロックの高さ（幅）が違うときの文。それぞれ (大きさ, 升の番号)
+pub(crate) fn mismatch(what: &str, line: usize, (m, first): (usize, usize), (n, k): (usize, usize), cols: usize) -> String {
+    let place = |k: usize| format!("({}, {}) の升", k / cols + 1, k % cols + 1);
+    format!("{} {what}目に、{m} {what}と {n} {what}のブロックがあります。{}と{}", line + 1, place(first), place(k))
+}
+
 /// ブロックを並べた行列の、行・列・成分。大きさの書いていない所（0・I）は、同じ行・同じ列のブロックに合わせる
 pub(crate) fn assemble<T: Clone>(rows: usize, cols: usize, cells: &[Cell<T>], zero: &T) -> Result<(usize, usize, Vec<T>), String> {
-    let (mut high, mut wide) = (vec![None; rows], vec![None; cols]);
-    let set = |slot: &mut Option<usize>, n: usize, what: &str, k: usize| match slot {
-        Some(m) if *m != n => Err(format!("ブロック行列の大きさが合いません（{} {what}目に、{m} {what}と {n} {what}のブロックがあります）", k + 1)),
-        _ => {
-            *slot = Some(n);
+    // 大きさを決めた升の番号も覚える（合わない 2 つの升を言うため）
+    let set = |slot: &mut Option<(usize, usize)>, n: usize, what: &str, line: usize, k: usize| match slot {
+        Some((m, first)) if *m != n => Err(format!("ブロック行列の大きさが合いません（{}）", mismatch(what, line, (*m, *first), (n, k), cols))),
+        Some(_) => Ok(()),
+        None => {
+            *slot = Some((n, k));
             Ok(())
         }
     };
+    let (mut first_high, mut first_wide) = (vec![None; rows], vec![None; cols]);
     for (k, c) in cells.iter().enumerate() {
         let (r, w) = match c {
             Cell::Block(r, w, _) => (*r, *w),
             Cell::One(_) => (1, 1),
             _ => continue,
         };
-        set(&mut high[k / cols], r, "行", k / cols)?;
-        set(&mut wide[k % cols], w, "列", k % cols)?;
+        set(&mut first_high[k / cols], r, "行", k / cols, k)?;
+        set(&mut first_wide[k % cols], w, "列", k % cols, k)?;
     }
+    let sizes = |v: Vec<Option<(usize, usize)>>| v.into_iter().map(|n| n.map(|n| n.0)).collect::<Vec<_>>();
+    let (mut high, mut wide) = (sizes(first_high), sizes(first_wide));
     // 単位行列は正方。残りは、対角のブロックが正方になるように
     for _ in 0..rows + cols {
         for (k, c) in cells.iter().enumerate() {
@@ -150,6 +170,11 @@ pub(crate) fn assemble<T: Clone>(rows: usize, cols: usize, cells: &[Cell<T>], ze
     Ok((total, across, out))
 }
 
+/// 大きさを 1×1 と決めた升か（値が 0 でも、周りに合わせて広げない。[`crate::expand::units`] が作る）
+pub(crate) fn exact_one(e: &Expr) -> bool {
+    matches!(e, Expr::Matrix { rows: 1, cols: 1, .. })
+}
+
 /// 決めていない I・O だけの成分か（ブロックの中でだけ、行列と読む）
 fn cell(e: Expr) -> Cell<Expr> {
     if let Some(m) = Mat::of(&e) {
@@ -167,11 +192,11 @@ fn cell(e: Expr) -> Cell<Expr> {
 }
 
 /// 展開した成分に行列・ベクトルがあれば、並べた行列。無ければ、成分をそのまま返す
-pub(crate) fn blocks(rows: usize, cols: usize, items: Vec<Expr>) -> Result<Mat, String> {
+pub(crate) fn blocks(rows: usize, cols: usize, written: &[Expr], items: Vec<Expr>) -> Result<Mat, String> {
     if !items.iter().any(|e| Mat::of(e).is_some()) {
         return Mat { rows, cols, items }.checked();
     }
-    let cells: Vec<Cell<Expr>> = items.into_iter().map(cell).collect();
+    let cells: Vec<Cell<Expr>> = items.into_iter().zip(written).map(|(e, w)| if exact_one(w) { Cell::One(e) } else { cell(e) }).collect();
     let (rows, cols, items) = assemble(rows, cols, &cells, &Expr::Num(0.0))?;
     Mat { rows, cols, items }.checked()
 }

@@ -171,8 +171,9 @@ fn the_old_rows_are_untouched() {
         let l = Sheet::new(rows).param("mu", 1.0).read(rows.len() - 1).unwrap_or_else(|e| panic!("{rows:?}: {e}"));
         assert!(!matches!(l.plot, Plot::Scene(_)) && l.kind.contains(kind) && l.def.is_none(), "{rows:?}: {} {:?}", l.kind, l.def);
     }
-    // 関数の等式 f′ = g は、f が関数なら系と読まない（今までの道の答えのまま）
-    assert_eq!(Sheet::new(&["f(x)= sin x", "f'=2"]).error(1), "f' はまだ使えません");
+    // 関数の等式 f′ = g は、f が関数なら系と読まない（f′(x) = 2 の、x の方程式）
+    let l = Sheet::new(&["f(x)= sin x", "f'=2"]).read(1).unwrap();
+    assert!(!matches!(l.plot, Plot::Scene(_)) && l.kind.starts_with("陰関数"), "{}", l.kind);
 }
 
 // ---- 引数を省いた ∂H/∂p ----

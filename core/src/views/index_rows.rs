@@ -132,6 +132,13 @@ fn outside(g: &[Rc<Family>], k: &[i64]) -> String {
     format!("{} {OUTSIDE}（{} の範囲は {}）", numbered(w, k), shown(w, &w.letters), ranges.join(" か "))
 }
 
+/// 番号 1 つか 2 つの、数の族の行の、書いた形と右辺（段のある族・集合の族・関数の族・剰余の番号は None）
+pub(super) fn plain_rule(line: &str) -> Option<(Written, Expr)> {
+    let w = Written::parse(line).filter(|w| w.params.is_empty() && !w.staged && !w.set && w.letters.len() <= 2)?;
+    let p = parse(&w).ok().filter(|p| p.cycles.is_empty())?;
+    Some((w, p.body))
+}
+
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     if !line.contains(rows::NAME) {
         return None;
@@ -869,6 +876,65 @@ fn shown_range((lo, hi): (i64, Option<i64>), open: i64, most: i64) -> (i64, i64,
     let last = hi.unwrap_or(lo.saturating_add(open - 1));
     let end = last.min(lo.saturating_add(most - 1));
     (lo, end, hi != Some(end))
+}
+
+/// 数の族を、軸ごとの大きさと、行優先に並べた成分（後ろの番号がいちばん速く動く）にしたもの
+pub(super) struct Numbered {
+    pub name: String,
+    pub letters: Vec<String>,
+    pub shape: Vec<usize>,
+    pub cells: Vec<Expr>,
+}
+
+/// 族の定義の行を、成分の並びに（族の行でなければ `None`）。番号の範囲が、どれも 1 から決まった端までで、全部の組に値があるときだけ
+pub(super) fn tensor(r: &Row) -> Option<Result<Numbered, String>> {
+    if !r.source.contains(rows::NAME) {
+        return None;
+    }
+    let w = Written::parse(r.source)?;
+    if w.set || w.staged || !w.params.is_empty() {
+        return Some(Err("数の族ではありません".into()));
+    }
+    let made = || -> Result<Numbered, String> {
+        let f = Rc::new(Family { written: w.clone(), read: RefCell::new(None) });
+        let p = f.parsed()?;
+        let defs = crate::expand::current_defs();
+        let mut x = Expander::new(&defs, r.params);
+        let mut g = group(&mut x, &w.name);
+        if !g.iter().any(|o| o.written == w) {
+            g = Rc::new(g.iter().cloned().chain([f.clone()]).collect());
+            x.families.groups.insert(w.name.clone(), g.clone());
+        }
+        let mut shape = Vec::new();
+        for (v, (lo, hi)) in w.letters.iter().zip(ends(&mut x, &w, &p)?) {
+            let v = crate::expand::pretty_name(v);
+            let Some(hi) = hi else { return Err(format!("番号 {v} の終わりが決まっていません（1≤{v}≤3 のように、範囲を書いてください）")) };
+            if lo != 1 || hi < 1 {
+                return Err(format!("番号 {v} の範囲が 1 から始まっていません（{lo}〜{hi}）"));
+            }
+            shape.push(hi as usize);
+        }
+        let count = shape.iter().try_fold(1usize, |n, k| n.checked_mul(*k)).ok_or("成分が多すぎて、並べられません")?;
+        let job = crate::timing::job();
+        let mut cells = Vec::new();
+        for c in 0..count {
+            let mut rest = c;
+            let mut k: Vec<i64> = shape.iter().rev().map(|n| { let i = rest % n; rest /= n; i as i64 + 1 }).collect();
+            k.reverse();
+            if !fits(&mut x, &w, &p, &k)? {
+                return Err(format!("{} に値がありません（番号の範囲が、全部の組ではありません）", numbered(&w, &k)));
+            }
+            match at(&mut x, &g, k.clone())? {
+                Val::S(e) if !matches!(e, Expr::Tuple(_) | Expr::Matrix { .. }) => cells.push(e),
+                _ => return Err(format!("{} は数ではありません", numbered(&w, &k))),
+            }
+            if job.out_of_time() {
+                return Err(format!("成分が {count} 個あり、時間の中で並べられたのは {} 個までです", cells.len()));
+            }
+        }
+        Ok(Numbered { name: crate::expand::pretty_name(&w.name), letters: w.letters.iter().map(|l| crate::expand::pretty_name(l)).collect(), shape, cells })
+    };
+    Some(made())
 }
 
 /// 族の定義の行。番号 1 つの数の族は点 $(i,x_i)$ の列、2 つは表（行 i・列 j）、3 つからは残りの番号を止めた面、点の族は点の集まり

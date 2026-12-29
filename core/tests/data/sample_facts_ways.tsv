@@ -1,0 +1,248 @@
+# 解析・確率・複素数・幾何の同じ主張を、(短) 短い書き方・(定) 教科書の定義のまま・(替) 名前や数を変えた例で書いた表。真と偽の対。
+# 読み方は core/tests/sample_facts.rs。答えは手計算か sympy で確かめたもの
+# 1. 関数の極限
+真	@lim(x,1) ((x^(2)-1)/(x-1))=2
+偽	@lim(x,1) ((x^(2)-1)/(x-1))=3
+真	@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-1)< {delta} ⇒ abs(((x^(2)-1)/(x-1))-2)< {varepsilon}
+偽	@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) 0< abs(x-1)< {delta} ⇒ abs(((x^(2)-1)/(x-1))-3)< {varepsilon}
+真	@forall(p∈(0,∞)) @exists(q∈(0,∞)) @forall(u) 0< abs(u-2)<q ⇒ abs(((u^(2)-4)/(u-2))-4)<p
+偽	@forall(p∈(0,∞)) @exists(q∈(0,∞)) @forall(u) 0< abs(u-2)<q ⇒ abs(((u^(2)-4)/(u-2))-2)<p
+# 2. 数列の極限
+真	@lim(n,∞) ((2n+1)/(n+3))=2
+偽	@lim(n,∞) ((2n+1)/(n+3))=1
+真	@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(((2n+1)/(n+3))-2)< {varepsilon}
+偽	@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(((2n+1)/(n+3))-1)< {varepsilon}
+真	b_(k)=((3k)/(k+1)) ; @forall(p∈(0,∞)) @exists(M∈ℕ) @forall(k∈ℤ∩[M,∞)) abs(b_(k)-3)<p
+偽	b_(k)=((3k)/(k+1)) ; @forall(p∈(0,∞)) @exists(M∈ℕ) @forall(k∈ℤ∩[M,∞)) abs(b_(k)-4)<p
+# 3. 上限
+真	@supof(⦃1-((1)/(n))∣n∈ℕ⦄)=1
+偽	@supof(⦃1-((1)/(n))∣n∈ℕ⦄)=2
+真	(@forall(n∈ℕ) 1-((1)/(n))<=1)∧(@forall({varepsilon}∈(0,∞)) @exists(n∈ℕ) 1-((1)/(n))>1- {varepsilon})
+偽	(@forall(n∈ℕ) 1-((1)/(n))<=2)∧(@forall({varepsilon}∈(0,∞)) @exists(n∈ℕ) 1-((1)/(n))>2- {varepsilon})
+真	(@forall(k∈ℕ) ((2k)/(k+1))<=2)∧(@forall(p∈(0,∞)) @exists(k∈ℕ) ((2k)/(k+1))>2-p)
+偽	(@forall(k∈ℕ) ((2k)/(k+1))<=1)∧(@forall(p∈(0,∞)) @exists(k∈ℕ) ((2k)/(k+1))>1-p)
+# 4. 微分係数
+真	f(x)=x^(3) ; f'(1)=3
+偽	f(x)=x^(3) ; f'(1)=1
+真	f(x)=x^(3) ; @lim(h,0) ((f(1+h)-f(1))/(h))=3
+偽	f(x)=x^(3) ; @lim(h,0) ((f(1+h)-f(1))/(h))=1
+真	f(x)=x^(3) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(1+h)-f(1))/(h))-3)< {varepsilon}
+偽	f(x)=x^(3) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(h) 0< abs(h)< {delta} ⇒ abs(((f(1+h)-f(1))/(h))-1)< {varepsilon}
+真	q(s)=((1)/(s)) ; @lim(k,0) ((q(2+k)-q(2))/(k))=-((1)/(4))
+偽	q(s)=((1)/(s)) ; @lim(k,0) ((q(2+k)-q(2))/(k))=((1)/(4))
+# 5. 定積分と短冊の和
+真	@int(x,0,1)(x^(2))=((1)/(3))
+偽	@int(x,0,1)(x^(2))=((1)/(2))
+真	@lim(n,∞) @sum(k,1,n) (((k)/(n)))^(2)((1)/(n))=((1)/(3))
+偽	@lim(n,∞) @sum(k,1,n) (((k)/(n)))^(2)((1)/(n))=((1)/(2))
+真	@lim(m,∞) @sum(j,1,m) (((2j)/(m)))^(3)((2)/(m))=4
+偽	@lim(m,∞) @sum(j,1,m) (((2j)/(m)))^(3)((2)/(m))=2
+# 6. 級数と部分和の極限
+真	@sum(k,1,∞) ((1)/(k(k+1)))=1
+偽	@sum(k,1,∞) ((1)/(k(k+1)))=2
+真	@lim(n,∞) @sum(k,1,n) ((1)/(k(k+1)))=1
+偽	@lim(n,∞) @sum(k,1,n) ((1)/(k(k+1)))=2
+真	@forall(n∈ℕ) @sum(k,1,n) ((1)/(k(k+1)))=1-((1)/(n+1))
+偽	@forall(n∈ℕ) @sum(k,1,n) ((1)/(k(k+1)))=1-((1)/(n))
+真	@lim(m,∞) @sum(j,0,m) (((1)/(3)))^(j)=((3)/(2))
+偽	@lim(m,∞) @sum(j,0,m) (((1)/(3)))^(j)=((4)/(3))
+# 7. 広義積分と打ち切りの極限
+真	@int(x,1,∞)(((1)/(x^(2))))=1
+偽	@int(x,1,∞)(((1)/(x^(2))))=2
+真	@lim(b,∞) @int(x,1,b)(((1)/(x^(2))))=1
+偽	@lim(b,∞) @int(x,1,b)(((1)/(x^(2))))=2
+真	@lim(c,∞) @int(t,0,c)(e^(-2t))=((1)/(2))
+偽	@lim(c,∞) @int(t,0,c)(e^(-2t))=1
+# 8. 凸関数
+真	@forall(x) @forall(y) @forall(t∈[0,1]) ((1-t)x+ty)^(2)<=(1-t)x^(2)+ty^(2)
+偽	@forall(x) @forall(y) @forall(t∈[0,1]) ((1-t)x+ty)^(3)<=(1-t)x^(3)+ty^(3)
+真	g(x)=e^(x) ; @forall(p) @forall(q) @forall(s∈[0,1]) g((1-s)p+sq)<=(1-s)g(p)+sg(q)
+偽	g(x)=-e^(x) ; @forall(p) @forall(q) @forall(s∈[0,1]) g((1-s)p+sq)<=(1-s)g(p)+sg(q)
+真	f(x)=x^(2) ; @forall(x) f''(x)>=0
+偽	f(x)=x^(3) ; @forall(x) f''(x)>=0
+# 9. リプシッツ連続（傾きの上限）
+真	@forall(x) @forall(y) abs(sin x- sin y)<= abs(x-y)
+偽	@forall(x) @forall(y) abs(sin x- sin y)<=((1)/(2)) abs(x-y)
+真	@forall(p) @forall(q) abs(sin (2p)- sin (2q))<=2 abs(p-q)
+偽	@forall(p) @forall(q) abs(sin (2p)- sin (2q))<= abs(p-q)
+# 10. 波の直交
+真	@int(x,0,pi)(sin (2x) sin (3x))=0
+偽	@int(x,0,pi)(sin (2x) sin (2x))=0
+真	@forall(m∈⦃1,2,3⦄) @forall(n∈⦃1,2,3⦄) m≠n⇒@int(x,0,pi)(sin (mx) sin (nx))=0
+偽	@forall(m∈⦃1,2,3⦄) @forall(n∈⦃1,2,3⦄) @int(x,0,pi)(sin (mx) sin (nx))=0
+真	@forall(k∈⦃1,2,3⦄) @int(s,0,2 pi)(cos (ks)^(2))= pi
+偽	@forall(k∈⦃0,1,2⦄) @int(s,0,2 pi)(cos (ks)^(2))= pi
+# 11. 最大値
+真	@max(x∈[0,2]) (x(2-x))=1
+偽	@max(x∈[0,2]) (x(2-x))=2
+真	(@forall(x∈[0,2]) x(2-x)<=1)∧(@exists(x∈[0,2]) x(2-x)=1)
+偽	(@forall(x∈[0,2]) x(2-x)<=2)∧(@exists(x∈[0,2]) x(2-x)=2)
+真	(@forall(s∈[0,3]) s^(3)-3s<=18)∧(@exists(s∈[0,3]) s^(3)-3s=18)
+偽	(@forall(s∈[0,3]) s^(3)-3s<=2)∧(@exists(s∈[0,3]) s^(3)-3s=2)
+# 12. 期待値と分散
+真	X∼U⦃1,2,3,4,5,6⦄ ; E[X]=((7)/(2))
+偽	X∼U⦃1,2,3,4,5,6⦄ ; E[X]=3
+真	@sum(k,1,6) k*((1)/(6))=((7)/(2))
+偽	@sum(k,1,6) k*((1)/(6))=3
+真	@sum(j,0,3) j((nCr(3,j))/(8))=((3)/(2))
+偽	@sum(j,0,3) j((nCr(3,j))/(8))=1
+真	@sum(k,1,6) (k-((7)/(2)))^(2)((1)/(6))=((35)/(12))
+偽	@sum(k,1,6) (k-((7)/(2)))^(2)((1)/(6))=((35)/(6))
+# 13. 独立
+真	p(i,j)=((1)/(4)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j))
+偽	p(i,j)=((i+j)/(4)) ; @forall(i∈⦃0,1⦄) @forall(j∈⦃0,1⦄) p(i,j)=(p(i,0)+p(i,1))(p(0,j)+p(1,j))
+真	g(a,b)=((a)/(3))((b)/(6)) ; @forall(a∈⦃1,2⦄) @forall(b∈⦃1,2,3⦄) g(a,b)=(g(a,1)+g(a,2)+g(a,3))(g(1,b)+g(2,b))
+偽	g(a,b)=((a+b)/(21)) ; @forall(a∈⦃1,2⦄) @forall(b∈⦃1,2,3⦄) g(a,b)=(g(a,1)+g(a,2)+g(a,3))(g(1,b)+g(2,b))
+# 14. 調和関数
+真	u(x,y)=x^(3)-3xy^(2) ; @lap u=0
+文恒等式としては偽	u(x,y)=x^(3)+3xy^(2) ; @lap u=0
+真	u(x,y)=x^(3)-3xy^(2) ; @forall(x) @forall(y) u_(xx)(x,y)+u_(yy)(x,y)=0
+偽	u(x,y)=x^(3)+3xy^(2) ; @forall(x) @forall(y) u_(xx)(x,y)+u_(yy)(x,y)=0
+真	v(x,y)=e^(x) cos y ; v_(xx)+v_(yy)=0
+文恒等式としては偽	v(x,y)=e^(2x) cos y ; v_(xx)+v_(yy)=0
+# 15. 平均値の性質（円の上の平均 = 真ん中の値）
+真	u(x,y)=x^(2)-y^(2) ; ((1)/(2 pi)) @int(s,0,2 pi)(u(1+ cos s,2+ sin s))=u(1,2)
+偽	u(x,y)=x^(2)+y^(2) ; ((1)/(2 pi)) @int(s,0,2 pi)(u(1+ cos s,2+ sin s))=u(1,2)
+# 16. 複素積分
+真	@intset((z),abs(z)=1; {d_z})(((1)/(z)))=2 pi i
+偽	@intset((z),abs(z)=1; {d_z})(((1)/(z)))= pi i
+真	@int(t,0,2 pi)(((1)/(e^(it)))ie^(it))=2 pi i
+偽	@int(t,0,2 pi)(((1)/(e^(it)))ie^(it))= pi i
+真	@intset((z),abs(z)=3; {d_z})(((z+1)/(z(z-2))))=2 pi i
+偽	@intset((z),abs(z)=1; {d_z})(((z+1)/(z(z-2))))=2 pi i
+# 17. 曲線の長さ
+真	@intset(( cos t, sin t),0<=t<= pi; {d_s})(1)= pi
+偽	@intset(( cos t, sin t),0<=t<= pi; {d_s})(1)=2 pi
+真	@int(t,0,pi)(sqrt((- sin t)^(2)+(cos t)^(2)))= pi
+偽	@int(t,0,pi)(sqrt((- sin t)^(2)+(cos t)^(2)))=2 pi
+真	@int(s,0,2 pi)(sqrt((1- cos s)^(2)+(sin s)^(2)))=8
+偽	@int(s,0,2 pi)(sqrt((1- cos s)^(2)+(sin s)^(2)))=2 pi
+真	@int(t,0,2 pi)(sqrt((1+ cos t)^(2)+(sin t)^(2)))=8
+偽	@int(t,0,2 pi)(sqrt((1+ cos t)^(2)+(sin t)^(2)))=4
+真	@int(u,0,2 pi)(sqrt((3-3 cos u)^(2)+(3 sin u)^(2)))=24
+偽	@int(u,0,2 pi)(sqrt((3-3 cos u)^(2)+(3 sin u)^(2)))=12
+真	@int(s,0,((pi)/(2)))(sqrt(1- sin s))=2 sqrt(2)-2
+偽	@int(s,0,((pi)/(2)))(sqrt(1- sin s))=2 sqrt(2)-1
+真	@int(s,0,2 pi)(sqrt(2-2 cos (3s)))=8
+真	@int(s,0, pi)(sqrt(1+ cos s))=2 sqrt(2)
+偽	@int(s,0, pi)(sqrt(1+ cos s))=2
+真	@int(s,0,2 pi)((2-2 cos s)^(((3)/(2))))=((64)/(3))
+# 18. 面積
+真	{lambda} ( ⦃(x,y)∣x^(2)+y^(2)<=1⦄ )= pi
+偽	{lambda} ( ⦃(x,y)∣x^(2)+y^(2)<=1⦄ )=3
+真	@int(x,-1,1)(2 sqrt(1-x^(2)))= pi
+偽	@int(x,-1,1)(2 sqrt(1-x^(2)))=3
+真	@intset((x,y),((x^(2))/(4))+y^(2)<=1; {d_A})(1)=2 pi
+偽	@intset((x,y),((x^(2))/(4))+y^(2)<=1; {d_A})(1)=4 pi
+# 19. 線積分
+真	@intset(( cos t, sin t),0<=t<=2 pi; {vec},{d_r})((-y,x))=2 pi
+偽	@intset(( cos t, sin t),0<=t<=2 pi; {vec},{d_r})((-y,x))=0
+真	@int(t,0,2 pi)((- sin t)(- sin t)+ cos t cos t)=2 pi
+偽	@int(t,0,2 pi)((- sin t)(- sin t)+ cos t cos t)=0
+真	@int(s,0,1)((2s)*2+(3s)*3)=((13)/(2))
+偽	@int(s,0,1)((2s)*2+(3s)*3)=13
+# 20. テイラー多項式
+真	@taylor ( sin x,x,0,3)=x-((x^(3))/(6))
+文恒等式としては偽	@taylor ( sin x,x,0,3)=x-((x^(3))/(3))
+真	f(x)= sin x ; @sum(k,0,3) ((f^((k))(0))/(k!))x^(k)=x-((x^(3))/(6))
+文恒等式としては偽	f(x)= sin x ; @sum(k,0,3) ((f^((k))(0))/(k!))x^(k)=x-((x^(3))/(3))
+真	g(s)=ln (1+s) ; @sum(m,0,2) ((g^((m))(0))/(m!))x^(m)=x-((x^(2))/(2))
+文恒等式としては偽	g(s)=ln (1+s) ; @sum(m,0,2) ((g^((m))(0))/(m!))x^(m)=x-x^(2)
+真	@forall(x) @taylor ( sin x,x,0,3)=x-((x^(3))/(6))
+偽	@forall(x) @taylor ( sin x,x,0,3)=x-((x^(3))/(3))
+真	f(x)=e^(x) ; @forall(x) @taylor (f,x,0,2)=1+x+((x^(2))/(2))
+偽	f(x)=e^(x) ; @forall(x) @taylor (f,x,0,2)=1+x+x^(2)
+真	@sum(k,0,3) x^(k)=1+x+x^(2)+x^(3)
+文恒等式としては偽	@sum(k,0,3) x^(k)=1+x+x^(2)+2x^(3)
+真	@prod(k,1,2) (x+k)=x^(2)+3x+2
+文恒等式としては偽	@prod(k,1,2) (x+k)=x^(2)+2x+3
+非恒等式	@sum(k,0,3) x^(k)=4
+非（真）	@sum(k,0,∞) x^(k)=((1)/(1-x))
+# 21. 1 の n 乗根
+真	{count} (⦃z∣(z∈ℂ)∧(z^(3)=1)⦄)=3
+偽	{count} (⦃z∣(z∈ℂ)∧(z^(3)=1)⦄)=1
+真	@forall(k∈⦃0,1,2⦄) (e^(((2 pi ik)/(3))))^(3)=1
+偽	@forall(k∈⦃0,1,2⦄) (e^(((2 pi ik)/(4))))^(3)=1
+真	@sum(j,0,4) e^(((2 pi ij)/(5)))=0
+偽	@sum(j,0,3) e^(((2 pi ij)/(5)))=0
+# 22. 極座標の面積の倍率
+真	@det(@jacobianof((u cos v,u sin v),u,v))=u
+文（偽）	@det(@jacobianof((u cos v,u sin v),u,v))=u^(2)
+真	X(u,v)=u cos v ; Y(u,v)=u sin v ; X_(u)Y_(v)-X_(v)Y_(u)=u
+偽	X(u,v)=u cos v ; Y(u,v)=u sin v ; X_(u)Y_(v)-X_(v)Y_(u)=u^(2)
+真	f(x,y)=x cos y ; g(x,y)=x sin y ; f_(x)g_(y)-f_(y)g_(x)=x
+文恒等式としては偽	f(x,y)=x cos y ; g(x,y)=x sin y ; f_(x)g_(y)-f_(y)g_(x)=2x
+真	p(a,b)=a^(2)b ; q(a,b)=a+b ; p_(a)q_(b)-p_(b)q_(a)=2ab-a^(2)
+偽	p(a,b)=a^(2)b ; q(a,b)=a+b ; p_(a)q_(b)-p_(b)q_(a)=2ab+a^(2)
+真	f(x,y)=x^(2)y ; f_(x)f_(y)=2x^(3)y
+真	X(u,v)=u cos v ; Y(u,v)=u sin v ; X_(u)(u,v)Y_(v)(u,v)-X_(v)(u,v)Y_(u)(u,v)=u
+# 23. 三角形の重心と、足の長さ
+真	A=(0,0) ; B=(6,0) ; C=(3,6) ; @centroid (A,B,C)=(3,2)
+偽	A=(0,0) ; B=(6,0) ; C=(3,6) ; @centroid (A,B,C)=(3,3)
+真	A=(0,0) ; B=(6,0) ; C=(3,6) ; ((A+B+C)/(3))=(3,2)
+偽	A=(0,0) ; B=(6,0) ; C=(3,6) ; ((A+B+C)/(3))=(3,3)
+真	P=(1,1) ; Q=(5,1) ; R=(0,7) ; ((P+Q+R)/(3))=(2,3)
+偽	P=(1,1) ; Q=(5,1) ; R=(0,7) ; ((P+Q+R)/(3))=(3,2)
+# 24. 距離の 3 つの条件（三角不等式）
+真	d(x,y)= abs(x-y) ; @forall(x) @forall(y) @forall(z) d(x,z)<=d(x,y)+d(y,z)
+偽	d(x,y)=(x-y)^(2) ; @forall(x) @forall(y) @forall(z) d(x,z)<=d(x,y)+d(y,z)
+真	@forall(p) @forall(q) @forall(r) abs(p-r)<= abs(p-q)+ abs(q-r)
+偽	@forall(p) @forall(q) @forall(r) (p-r)^(2)<=(p-q)^(2)+(q-r)^(2)
+# 25. 微分方程式の解
+真	f(x)=x-1+3e^(-x) ; f'(x)=x-f(x)
+文恒等式としては偽	f(x)=x+1+3e^(-x) ; f'(x)=x-f(x)
+真	f(x)=x-1+3e^(-x) ; @forall(x) @lim(h,0) ((f(x+h)-f(x))/(h))=x-f(x)
+偽	f(x)=x+1+3e^(-x) ; @forall(x) @lim(h,0) ((f(x+h)-f(x))/(h))=x-f(x)
+真	g(t)=e^(-t)( cos t+ sin t) ; g''(t)+2g'(t)+2g(t)=0
+偽	g(t)=e^(-t)( cos t+ sin t) ; g''(t)+2g'(t)+g(t)=0
+# 26. 発散と回転
+真	@div (x^(2),xy)=3x
+文恒等式としては偽	@div (x^(2),xy)=2x
+真	@diff(x) (x^(2))+ @diff(y) (xy)=3x
+文恒等式としては偽	@diff(x) (x^(2))+ @diff(y) (xy)=2x
+# 27. 名高い等式・不等式（微積・確率・複素数・三角形）
+真	@forall(n∈ℕ) @int(x,0, pi)(sin (nx) sin (nx))=((pi)/(2))
+真	@forall(n∈ℕ) @int(x,0,2 pi)(cos (nx))=0
+真	f(x)=x^(2) ; @exists(c∈(0,2)) f'(c)=((f(2)-f(0))/(2))
+偽	f(x)=x^(2) ; @exists(c∈(0,2)) f'(c)=5
+非（真）	f(x)= abs(x) ; @exists(c∈(-1,2)) f'(c)=((f(2)-f(-1))/(3))
+真	@forall(x∈(0,∞)) ln x<=x-1
+偽	@forall(x∈(0,∞)) ln x<=x-2
+真	@forall(x∈ℝ) e^(x)>=1+x
+偽	@forall(x∈ℝ) e^(x)>=1+2x
+真	@forall(a∈(0,∞)) @forall(b∈(0,∞)) sqrt(ab)<=((a+b)/(2))
+偽	@forall(a∈(0,∞)) @forall(b∈(0,∞)) sqrt(ab)>=((a+b)/(2))
+真	@lim(n,∞) (1+((1)/(n)))^(n)=e
+偽	@lim(n,∞) (1+((2)/(n)))^(n)=e
+真	@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(6))
+偽	@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(8))
+真	@sum(k,0,∞) (((-1)^(k))/(2k+1))=((pi)/(4))
+真	@int(x,-∞,∞)(e^(-x^(2)))= sqrt(pi)
+真	@int(x,-∞,∞)(((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=1
+真	@int(x,-∞,∞)(x^(2)((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=1
+偽	@int(x,-∞,∞)(x^(2)((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=2
+真	@int(x,0,∞)(x*2e^(-2x))=((1)/(2))
+真	@sum(k,0,∞) k ((2^(k)e^(-2))/(k!))=2
+偽	@sum(k,0,∞) k ((2^(k)e^(-2))/(k!))=1
+真	@sum(k,1,∞) k(1/3)(2/3)^(k-1)=3
+偽	@sum(k,1,∞) k(1/3)(2/3)^(k-1)=2
+真	z=3+4i ; z conj(z)= abs(z)^(2)
+真	@forall(z∈ℂ) z conj(z)= abs(z)^(2)
+真	@forall(z∈ℂ) z+ conj(z)=2 Re (z)
+偽	@forall(z∈ℂ) z+ conj(z)=2 Im (z)
+真	@forall(z∈ℂ) @forall(w∈ℂ) abs(zw)= abs(z) abs(w)
+偽	@forall(z∈ℂ) @forall(w∈ℂ) abs(z+w)= abs(z)+ abs(w)
+真	@forall(z∈ℂ) @forall(w∈ℂ) abs(z+w)<= abs(z)+ abs(w)
+真	@forall(t∈ℝ) e^(it)= cos t+i sin t
+偽	@forall(t∈ℝ) e^(it)= cos t-i sin t
+真	@sum(k,0,∞) ((i pi )^(k)/(k!))=-1
+真	@int(t,0,2 pi)(((1)/(2 pi))((e^(it))^(2)))=0
+真	A=(0,0) ; B=(4,0) ; C=(0,3) ; abs(A-B)^(2)+ abs(A-C)^(2)= abs(B-C)^(2)
+偽	A=(0,0) ; B=(4,0) ; C=(1,3) ; abs(A-B)^(2)+ abs(A-C)^(2)= abs(B-C)^(2)
+真	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) abs(p+q)^(2)+ abs(p-q)^(2)=2 abs(p)^(2)+2 abs(q)^(2)
+偽	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) abs(p+q)^(2)= abs(p)^(2)+ abs(q)^(2)
+真	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) (p*q)^(2)<=(p*p)(q*q)
+真	@int(t,0,1)(sqrt(1+(2t)^(2)))=((sqrt(5))/(2))+((ln (2+ sqrt(5)))/(4))
+真	@int(x,-2,2)(pi (4-x^(2)))=((32 pi)/(3))
+真	@int(z,0,1)( pi (1-z)^(2))=((pi)/(3))
+真	@int(u,0, pi)(@int(v,0,2 pi)(sin u))=4 pi

@@ -25,6 +25,15 @@ use crate::generic::Scan;
 use crate::parser::{Rel, Tok};
 use crate::views::set_of_sets::split;
 
+/// 番号の前に書く名前。`psi_(` は、字句ではディガンマ関数 ψ の番号になるので、波括弧つきで
+fn indexed_name(name: &str) -> String {
+    match crate::views::written(name) {
+        t if t == "psi" => "{psi}".into(),
+        t => t,
+    }
+}
+
+
 /// 直した定義の右辺の命令
 pub(crate) const NAME: &str = "@indexed(";
 /// 剰余の番号の条件 `@cyclic(i,n)`
@@ -93,7 +102,7 @@ impl Row {
 
     fn text(&self) -> String {
         let params = if self.params.is_empty() { String::new() } else { format!("({})", self.params.join(",")) };
-        let head = format!("{}_({}){params}", crate::views::written(&self.name), self.letters.join(","));
+        let head = format!("{}_({}){params}", indexed_name(&self.name), self.letters.join(","));
         if self.set {
             return format!("{head}={}", self.body);
         }
@@ -118,7 +127,7 @@ pub(crate) fn cyclic(condition: &str) -> Option<(&str, &str)> {
 }
 
 /// 番号の文字 `from` を `to` に替える
-pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
+pub(crate) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let mut out = String::new();
     let mut at = 0;
@@ -227,7 +236,7 @@ fn chained(parts: &[&str], letters: &[String]) -> Option<Vec<String>> {
 }
 
 /// 右辺の後ろの条件の並びを、条件 1 つずつに。条件と読めない所があれば None
-fn conditions(parts: &[&str], letters: &[String]) -> Option<Vec<String>> {
+pub(crate) fn conditions(parts: &[&str], letters: &[String]) -> Option<Vec<String>> {
     let mut out = Vec::new();
     // `i,j∈I`・`i,j=1,…,n` の、まだ範囲の付いていない文字
     let mut waiting: Vec<String> = Vec::new();
@@ -389,7 +398,7 @@ fn matrix(row: &Row, line: &str, sheet: &Sheet, others: &[Row]) -> bool {
         return false;
     }
     // 範囲の無い行 D_{ij}=‖p_i−p_j‖ の番号は、右辺の族の番号
-    let from_family = row.conditions.is_empty() && others.iter().any(|o| o.name != row.name && !o.conditions.is_empty() && has_letter(&row.body, &o.name));
+    let from_family = row.conditions.is_empty() && others.iter().any(|o| o.name != row.name && !o.conditions.is_empty() && has_letter(&row.body, &o.name) && !(o.letters.len() == 2 && sheet.entries().small(&o.name)));
     !from_family && !others.iter().any(|o| o.name == row.name && !same(o, row))
 }
 
@@ -450,7 +459,10 @@ impl Table {
             return None;
         }
         // 座標・スライダー・別の値の名前と同じ文字は、その意味のまま
-        let other = |l: &String| Scan::new(l).is_some_and(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && matches!(s.tok(1), Some(Tok::Rel(Rel::Eq) | Tok::LParen)));
+        // 族の行より後の行 `R=2MM^(T)` は、R を決め直す行でなく、確かめる等式
+        let at = sheet.lines.iter().position(|l| self.lines.get(l).is_some_and(|r| r.name == name));
+        let later = |l: &String| at.is_some_and(|k| sheet.lines.iter().position(|o| o == l).is_some_and(|j| j > k)) && Scan::new(l).is_some_and(|s| s.tok(1) == Some(&Tok::Rel(Rel::Eq)));
+        let other = |l: &String| !later(l) && Scan::new(l).is_some_and(|s| entries::letter(s.tok(0)).as_deref() == Some(name) && matches!(s.tok(1), Some(Tok::Rel(Rel::Eq) | Tok::LParen)));
         if crate::equation::coord_index(name).is_some() || !crate::expand::definable(name) || sheet.params.contains_key(name) || sheet.lines.iter().any(other) {
             return None;
         }
@@ -496,7 +508,7 @@ impl Table {
         }
         let (name, digits) = crate::expand::split_subscript(v)?;
         let rows = self.rows.get(name)?;
-        let own = format!("{}_(", crate::views::written(name));
+        let own = format!("{}_(", indexed_name(name));
         let plain = |r: &Row| r.letters.len() == 1 && !r.staged && !r.set && r.params.is_empty() && !r.conditions.is_empty();
         if !rows.iter().all(plain) || !rows.iter().any(|r| r.body.contains(&own)) {
             return None;
@@ -596,7 +608,7 @@ impl Table {
                     }
                 }
                 Some(Tok::Var(v)) => {
-                    let written = |row: &Row, list: &[String]| format!("{}_({})", crate::views::written(&row.name), list.join(","));
+                    let written = |row: &Row, list: &[String]| format!("{}_({})", indexed_name(&row.name), list.join(","));
                     if let Some(row) = self.rows.get(v).and_then(|r| r.first()).filter(|_| s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)) {
                         let end = s.close(k + 2).unwrap_or(k + 2);
                         let commas: Vec<usize> = (k + 3..end).filter(|&j| s.tok(j) == Some(&Tok::Comma) && s.around(j).last() == Some(&(k + 2))).collect();

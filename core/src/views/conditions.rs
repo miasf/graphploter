@@ -724,14 +724,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         return None;
     }
     let lines: Vec<String> = src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())).map(String::from).collect();
-    let matrix = |t: &str| {
-        crate::expand::isolated(|| {
-            let _defs = crate::expand::install(crate::expand::Defs::parse(&lines.join("\n"), params));
+    // ρ_{ij}=Σ_k… と成分で決めた行列も。同じ文は 1 回だけ読む（定義の表を作り直すので重い。[`super::matrix_open`] と同じ）
+    let settled = crate::textbook::entries::settled(&lines, params);
+    let known = std::cell::RefCell::new(std::collections::HashMap::<String, Option<usize>>::new());
+    let size = |t: &str| {
+        if let Some(v) = known.borrow().get(t) {
+            return *v;
+        }
+        let found = crate::expand::isolated(|| {
+            let _defs = crate::expand::install(crate::expand::Defs::parse(&settled.join("\n"), params));
             let e = crate::parser::parse_with(t, &crate::expand::names()).ok()?;
-            crate::expand::matrix_value(&e, params).ok()?.filter(|(r, c, _)| r * c > 1)
-        })
-        .is_some()
+            crate::expand::matrix_value(&e, params).ok()?.filter(|(r, c, _)| r * c > 1).map(|m| m.0)
+        });
+        known.borrow_mut().insert(t.to_string(), found);
+        found
     };
+    let matrix = |t: &str| size(t).is_some();
     // λ_1(t)=… と決めた名前（引数が行列でない）は、関数のまま
     let taken = |name: &str| params.contains_key(&name.replace(['{', '}', '_', '(', ')'], "")) || lines.iter().any(|l| {
         l.strip_prefix(name).and_then(|r| r.trim_start().strip_prefix('(')).and_then(|r| r.split_once(')')).is_some_and(|(a, r)| r.trim_start().starts_with('=') && !matrix(a)) || l.strip_prefix(name).is_some_and(|r| r.trim_start().starts_with('='))
@@ -740,16 +748,25 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let mut out = String::new();
         let mut rest = line;
         let mut hit = false;
+        let mut open: Vec<(String, usize)> = Vec::new();
         while let Some(at) = rest.find(HEAD) {
             let after = &rest[at + HEAD.len()..];
             out.push_str(&rest[..at]);
             let digits: usize = after.bytes().take_while(u8::is_ascii_digit).count();
             let index = if digits > 0 { Some((after[..digits].to_string(), digits)) } else { ["(min)", "(max)"].iter().find(|w| after.starts_with(**w)).map(|w| ((if *w == "(min)" { "0" } else { "1" }).to_string(), w.len())) };
+            // Σ_k λ_k(ρ) の k（和の番号のときだけ）
+            let index = index.or_else(|| {
+                let v = after.strip_prefix('(')?.chars().next().filter(char::is_ascii_alphabetic)?;
+                (after[2..].starts_with(')') && super::tensor_uses::summed(line, v)).then(|| (v.to_string(), 3))
+            });
             let read = index.filter(|i| i.0 != "0" || digits == 0).and_then(|(k, len)| {
                 let gap = after[len..].len() - after[len..].trim_start().len();
                 let cs: Vec<char> = after[len + gap..].chars().collect();
                 let end = (cs.first() == Some(&'(')).then(|| super::matching(&cs, 0)).flatten()?;
                 let inner: String = cs[1..end].iter().collect();
+                if !k.starts_with(|c: char| c.is_ascii_digit()) {
+                    open.push((k.clone(), size(&inner)?));
+                }
                 (matrix(&inner) && !taken(&rest[at..at + HEAD.len() + len])).then(|| (format!("@{EIGEN}({k},{inner})"), at + HEAD.len() + len + gap + cs[..=end].iter().map(|c| c.len_utf8()).sum::<usize>()))
             });
             match read {
@@ -765,7 +782,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             }
         }
         out.push_str(rest);
-        hit.then_some(out)
+        hit.then(|| super::tensor_uses::ranged(&out, &open))
     };
     for r in rows.iter_mut() {
         if let Some(t) = change(r) {

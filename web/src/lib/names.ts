@@ -39,7 +39,8 @@ const FONT_UNICODE: Record<string, { upper: number; lower: number; except: Recor
 /** 1 文字（英字・ギリシャ文字の命令）の LaTeX と表示 */
 function letter(s: string): { latex: string; text: string } | null {
   if (/^[A-Za-z]$/.test(s)) return { latex: s, text: s }
-  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s]
+  // 接続の Γ は、印の付いた \tilde\Gamma だけが名前（印の無い Γ は関数か、計量から決まる記号）
+  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s] ?? (s === 'Gamma' ? 'Γ' : undefined)
   return g ? { latex: `\\${s}`, text: g } : null
 }
 
@@ -64,6 +65,8 @@ function subscript(s: string): { latex: string; text: string } | null {
   const minus = /^neg(\d+)$/.exec(s)
   if (minus) return { latex: `-${minus[1]}`, text: `₋${minus[1].replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])}` }
   if (/^[A-Za-z]$/.test(s)) return { latex: s, text: `_${s}` }
+  // 座標の字の並び \sigma_{xy}（namedSubscripts.ts）
+  if (/^[xyzrt]{2,3}$/.test(s)) return { latex: s, text: `_${s}` }
   if (s === 'infty') return { latex: '\\infty', text: '_∞' }
   const g = s === 'delta' ? 'δ' : s === 'zeta' ? 'ζ' : (GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s])
   return g ? { latex: `\\${s}`, text: `_${g}` } : null

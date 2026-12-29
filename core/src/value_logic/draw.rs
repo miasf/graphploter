@@ -285,7 +285,7 @@ pub(crate) fn formula(f: &Formula, params: &Params, space: &Space) -> Result<Opt
 /// 点の絵。`height` は値を高さにした座標
 fn scene(points: Vec<Vec<f64>>, height: Option<usize>, space: &Space) -> Plot {
     let place = |p: &[f64]| -> P3 {
-        let mut out = space.view_rows().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>());
+        let mut out = space.place(p);
         if space.flat_slice || crate::equation::flat_view() {
             out[2] = 0.0;
         }

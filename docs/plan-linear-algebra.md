@@ -16,6 +16,7 @@
 | LN7 無限次元（数列・多項式・関数の作用素） | 済み（2026-12-25。残り: $\sum_{k=1}^na_k$・$a_{2n}$ の入った作用素・関数の作用素の $T^*$ を自分で求めること・重みの付いた数列の内積。「3. 記録」の LN7 の終わり） | LN5 |
 | LN8 定理のつながりと、展示 | 済み（2026-12-25。残り: 整数の行列を動く $\forall$・どの対称行列でも成り立つはさみ込み） | LN1〜LN6 |
 | LN9 「残したもの」の続き（ブロック行列・複素の空間・部分空間や商からの写像・行列族） | 済み（2026-12-25。残り: 複素の空間の零化空間と双対基底・番号の入った帯・$\forall$ の中の不等式。「3. 記録」の LN9 の終わり） | LN1・LN2・LN5・LN6 |
+| LN10 ブロック行列の区切り・大きさの決まらない $I$・$O$・クロネッカー和 | 済み（2026-12-29。残り: 行列族 $T_n$ を文字のまま並べたブロック・座標の入った $I$・$O$ のブロック・大きさが文字の $A\in M_n$。「3. 記録」の LN10） | LN9 |
 
 LN3・LN4・LN6 は、計算の芯が別々のファイルなので並べて進める。LN1 が入った後に、書き方の口をつなぐ。
 
@@ -506,3 +507,62 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 - 流していないもの: `npm run test:gpu`・時間のテスト（`scripts/timing.mjs`）・サンプル全部の画面での一巡
 
 **手元で見る式**: サンプル「線 1 本に、数を 1 つずつ配る」（「空間と写像」）・「九九の表は、1 行分の中身しか無い」（「並び方の決まった行列」）。$\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\dim_{\mathbb R}\{A\in M_2(\mathbb C)\mid A^*=A\}$
+
+### LN10 ブロック行列の区切り
+
+2026-12-28。枝 `claude/tb1`。
+
+**始めの点検**（変更の前の版。`linear_rest.tsv` のブロックの 40 行と、自分の例 およそ 230 行）: 表の行は全部合っていた。違っていたのは次の所
+
+| 段 | 行 | 前の答え |
+|---|---|---|
+| 形の推論 | $I$ と $O$ だけの等式 $\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0\\0&1\end{pmatrix}$ | 「描けません」の誤り |
+| 等式の判定 | $J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$、$J^2=-I$ | 偽（反例 $I=0$、$O=1$） |
+| 等式の判定 | $\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$ | $I$ を黙って 1×1 にして、真 |
+| 形の推論 | $M=\begin{pmatrix}A&O\\O&I\end{pmatrix}$ と決めて 4×4 と比べる・4 成分のベクトルに掛ける | 3×3 と決めつけて誤り（厳密値の欄だけは 4 成分） |
+| 形の推論 | $A\otimes I+I\otimes B$ | 誤り |
+| 文 → 値 | $W=(\begin{cases}i&i=j\\0&\end{cases})$ の $\det W$・$\delta_{i,j+1}$ の入った行列 | $\det=0$（番号 $i$ が虚数単位のまま残った）・誤り |
+
+**作ったもの**
+
+- `core/src/expand/block_sizes.rs`: 大きさの連立。必ず成り立つ条件（`strong`）と補い方（`aligned`）を分ける。あり得る大きさの数え上げ（`solutions`）と、区切りがどれも同じか（`regular`）
+- `core/src/views/block_rows.rs`: 等式・値・定義の行。全体の大きさが分かれば分け方の全部で比べる。いくらでも大きくできるときは、式が $K\oplus(C_1\otimes I_{s_1})\oplus\cdots$ の形になること
+  （$s$ 次の直交行列で基底を取り替えても変わらないので）から、行列の等式は 1 つの大きさ、$\det$（$c^s$ の倍）・$\operatorname{tr}$・階数（$s$ の 1 次式）の入った等式は項の数だけの大きさで、全部の大きさについて言う
+- `core/src/expand/kron_sizes.rs`: ⊗ の中の $I$ の大きさ
+- `core/src/textbook/entries.rs`: 場合分け・デルタの始めの番号を、束縛した文字と取り違えない
+
+**決めたこと**
+
+- 大きさで真偽の変わる文は、真・偽を言わず、成り立つ大きさと成り立たない大きさを 1 つずつ言う。前に「真」「偽」と言っていた $\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=7$ なども、こちらに変えた
+- 「同じ番号の区切りは同じ大きさ」と補えば決まる文は、そう断って真・偽を言い、補わないと変わる例を添える
+- 図・値の行は、今までどおり一番小さい大きさで補い、決まっていることと一緒に、そう書く
+
+**残したもの**
+
+- 行列族 $T_n=(\min(i,j))_{1\le i,j\le n}$ を n が文字のまま並べたブロック行列（n のスライダーがあれば読む）
+- 座標の入ったブロックで $I$・$O$ の大きさが決まらない $\det\begin{pmatrix}x&O\\O&I\end{pmatrix}$（大きさが決まらないと言うだけで、描かない）
+
+**定義の式のまま書いた行**（2026-12-29。`core/tests/data/block_definitions.tsv` の 332 行と `core/tests/block_definitions.rs`）
+
+同じ主張を、短い書き方・∀ / ∃ / Σ / 場合分け / 成分の番号のまま・名前と大きさを変えた形の 3 通りで流した。始めの 183 行のうち 22 行が読めず、3 行が間違った答えだった。直した所:
+
+| 行 | 前の答え |
+|---|---|
+| $A,B\in M_2(\mathbb R)$ と決めた下の $AB=BA$・$\det(A+B)=\det A+\det B$・転置の片方だけ | 「真」（A・B を数の文字と読んだ）。ほかの等式は誤り |
+| $\forall A\in M_2(\mathbb R)\ \operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$ | 「真」（$I$ を黙って 1×1 にした） |
+| $\forall i\in\{1,2\}\ M_{ij}=M_{ji}$・$\forall i\in\mathbb N\ a_i\ge i$ | 誤り（番号の i と添字を一緒に書くと、括弧の対応を数え違えて、i が虚数単位のまま残った。`bound.rs`） |
+| $\forall n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\cdots$ | 誤り |
+| 場合分けの成分 $A_{ij}$（$i\le2,j\le2$） | 誤り（当てはまらない場合の $A_{13}$ を読んだ） |
+| $P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix}$ の $PP^{\mathsf T}=I$ | 偽（反例 $I_1=0$） |
+| $\det(\lambda I-M)=(\det(\lambda I-A))^2$ | 誤り |
+| $\operatorname{tr}(A^{\mathsf T}A)=\sum_{i,j}A_{ij}^2$（A は動く行列） | 「偽」（$A_{ij}^2$ を、添字と上付きの引数を持つ関数と読んだ） |
+| $M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix}$ の $M_{33}$・$M_{11}$ | 「2×2 の行列」と断る・厳密値が $A$ |
+
+- 作ったもの: `core/src/matrix_letters.rs`（宣言した行列。頭に ∀ を付けて行列の文の判定へ）・`core/src/views/block_quantified.rs`（∀・∃ の中の大きさ）・`core/src/views/block_powers.rs`（文字の累乗）・`core/src/judge/matrix_entries.rs`（行列を動く文の中の番号の和と量化）・`core/src/textbook/block_literals.rs`（並べた全体の大きさ）・`core/src/textbook/settled_cases.rs`
+- テンソルの土台（担当 tn1）と合わせた: ブロック行列は数の表と読まない・番号の表を決めた行を自分自身と比べない（`core/src/tensors.rs`・`tensors/calc.rs`・`tensors/branches.rs`）
+- 前後の比べ: サンプルの全部の行 5165 行の図・種類の文は、取り込んだ本体の版（integ-1229i）と同じ。ハッシュの違う 203 行は、本体の版を 2 回流しても違う行と同じ
+- 確かめの組み立て: この版は、クラウドの機械（15 GB）では `CARGO_INCREMENTAL=0` でないとメモリ不足で止まることがあった。スワップを 12 GB 足すと止まらなかった
+- 決めたこと: 「どの n でも」の文なのに両辺の大きさが合う n が限られるとき（$\forall n\ \begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=I_4$）は、偽でなく「大きさが合うのは n = 2 のときだけ」の誤りにする。宣言だけで決めていない行列の値の行 $\det A$ は、今までどおり誤り
+- まだ答えられない: 大きさが文字のままの $A\in M_n(\mathbb R)$（n を決めるよう言う）・$\exists A\ \det\begin{pmatrix}A&O\\O&O\end{pmatrix}=1$（どの大きさでも成り立たないことを、∃ の文では示せない）・複素行列の $A^\dagger$ の文
+
+**手元で見る式**: $A,B\in M_2(\mathbb R)$ と $AB=BA$・$\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$・$\forall k\in\mathbb N\ \begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4$・$J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ と $J^2=-I$・$\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}$・$\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$・$\operatorname{eig}(A\otimes I+I\otimes B)$

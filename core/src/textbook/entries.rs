@@ -26,7 +26,7 @@ use crate::views::set_of_sets::split;
 pub(crate) const NAME: &str = "matrixof";
 
 /// 番号の範囲（両端の文）
-pub(super) type Range = (String, String);
+pub(crate) type Range = (String, String);
 
 /// 2 つの番号で決めた式 `H_(ij)=式`
 #[derive(Debug, Clone)]
@@ -67,10 +67,16 @@ pub(crate) struct Tables {
     sliders: BTreeMap<String, Vec<String>>,
     /// 番号 1 つの式 `x_(i)=i`（x は座標の文字なので、ふつうの数列にならない）: 文字と右辺
     lists: BTreeMap<String, (String, String)>,
+    /// 番号 1 つの式 `t_(i)=@sum(j,1,3) {sigma}_(i,j)n_(j)` のうち、番号の個数が右辺の行列・点から決まるもの: 文字・右辺・個数
+    columns: BTreeMap<String, (String, String, usize)>,
+    /// 2 回出る番号について足した右辺と、その番号（名前ごと）
+    contracted: BTreeMap<String, (String, Vec<String>)>,
+    /// 大きさを値から調べた行列（`S=QK^(T)`。小行列式 M_{ij} のもとの行列は、書いた行列からだけ選ぶ）
+    computed: BTreeSet<String>,
     idle: bool,
 }
 
-pub(super) fn letter(t: Option<&Tok>) -> Option<String> {
+pub(crate) fn letter(t: Option<&Tok>) -> Option<String> {
     match t? {
         Tok::Var(v) => Some(v.clone()),
         Tok::Const(Constant::I) => Some("i".into()),
@@ -158,7 +164,7 @@ fn indices(s: &Scan, a: usize, b: usize) -> Option<Vec<Index>> {
 }
 
 /// [`indices`] の文だけ（帽子の付いた番号があれば None）
-pub(super) fn plain_indices(s: &Scan, a: usize, b: usize) -> Option<Vec<String>> {
+pub(crate) fn plain_indices(s: &Scan, a: usize, b: usize) -> Option<Vec<String>> {
     indices(s, a, b)?.into_iter().map(|i| (!i.hat).then_some(i.text)).collect()
 }
 
@@ -202,7 +208,7 @@ fn indexed_head(s: &Scan) -> Option<(String, Vec<String>, usize)> {
 }
 
 /// 条件 `1<=i<=n` の、文字と両端
-pub(super) fn condition(text: &str) -> Option<(String, Range)> {
+pub(crate) fn condition(text: &str) -> Option<(String, Range)> {
     let s = Scan::new(text)?;
     let rels: Vec<usize> = (0..s.len_tokens()).filter(|&k| s.around(k).is_empty() && matches!(s.tok(k), Some(Tok::Rel(_)))).collect();
     let [a, b] = rels.as_slice() else { return None };
@@ -222,6 +228,11 @@ pub(super) fn condition(text: &str) -> Option<(String, Range)> {
         _ => return None,
     };
     Some((v, (lo, hi)))
+}
+
+/// 条件 `1<=i<=n` が文字 `v` の範囲なら、両端の文
+pub(crate) fn ends_of(text: &str, v: &str) -> Option<Range> {
+    condition(text).filter(|c| c.0 == v).map(|c| c.1)
 }
 
 /// 終わりに付いた範囲 `式 (i,j=1,…,3)` の、式・文字・範囲
@@ -298,7 +309,7 @@ fn literal(s: &Scan, at: usize) -> Option<(usize, usize)> {
 
 impl Tables {
     pub(super) fn read(sheet: &Sheet) -> Tables {
-        let maybe = |l: &String| l.contains('⟦') || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+        let maybe = |l: &String| l.contains('⟦') || l.contains("J_(") || l.contains("@slope(") || l.contains("hat_") || l.contains("epsilon}_") || l.contains(NAME) || l.contains("; ⊤)") || l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
         if !sheet.lines.iter().any(maybe) {
             return Tables { idle: true, ..Tables::default() };
         }
@@ -319,6 +330,7 @@ impl Tables {
                 out.heads.insert(name);
             }
         }
+        let blocks = super::block_literals::sizes(&scans, sheet.params);
         out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect();
         for s in &scans {
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq)), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2)) {
@@ -332,13 +344,18 @@ impl Tables {
                 continue;
             }
             if let Some((name, letters, from)) = indexed_head(s) {
-                if let ([v], true) = (letters.as_slice(), matches!(name.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v")) {
+                if let ([v], true) = (letters.as_slice(), matches!(name.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v") && !s.from(from).starts_with(super::index_rows::NAME)) {
                     out.lists.entry(name).or_insert((v.clone(), s.from(from)));
                 }
                 continue;
             }
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) {
-                if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
+                if let Some(size) = blocks.get(name) {
+                    // ブロック行列の大きさは、並べた全体の大きさ（決まらなければ、番号の範囲も決めない）
+                    if let Some(size) = size.filter(|(r, c)| *r > 1 && *c > 1) {
+                        out.sizes.entry(name.clone()).or_insert(size);
+                    }
+                } else if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
                     out.sizes.entry(name.clone()).or_insert(size);
                 } else if let Some((i, j, _, _)) = frame(s, 2) {
                     out.sliders.insert(name.clone(), moving(&[&i.1, &j.1], sheet));
@@ -349,8 +366,12 @@ impl Tables {
             }
         }
         // 番号 2 つの式の大きさ。ほかの行列から決まるものもあるので、増えなくなるまで
+        let mut asked = BTreeSet::new();
         loop {
-            let before = out.sizes.len();
+            let before = out.sizes.len() + out.points.len();
+            out.measure(sheet, &scans, &mut asked);
+            out.contract(sheet, &scans);
+            out.stack(sheet, &scans);
             for (name, r) in out.rules.clone() {
                 if out.sizes.contains_key(&name) {
                     continue;
@@ -362,13 +383,91 @@ impl Tables {
                     out.sizes.insert(name, (rows, cols));
                 }
             }
-            if out.sizes.len() == before {
+            if out.sizes.len() + out.points.len() == before {
                 break;
             }
         }
-        let named = !out.sizes.is_empty() || !out.rules.is_empty();
-        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains(NAME) || l.contains("hat_"));
+        let named = !out.sizes.is_empty() || !out.rules.is_empty() || !out.columns.is_empty();
+        out.idle = !named && !sheet.lines.iter().any(|l| l.contains("epsilon}_") || l.contains("@slope(") || l.contains(NAME) || l.contains("hat_") || l.contains("; ⊤)"));
         out
+    }
+
+    /// 成分の番号を付けて使っているのに大きさの分からない名前（`S=QK^(T)` の $S_{ij}$・`(R,U)=polar(F)` の $R_{12}$）の大きさを、値から
+    fn measure(&mut self, sheet: &Sheet, scans: &[Scan], asked: &mut BTreeSet<String>) {
+        let mut wanted: BTreeSet<String> = BTreeSet::new();
+        for s in scans {
+            for k in 0..s.len_tokens() {
+                let Some(name) = letter(s.tok(k)) else { continue };
+                if s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen) {
+                    wanted.insert(name);
+                } else if let Some((h, _)) = numbered(&name) {
+                    wanted.insert(h.to_string());
+                }
+            }
+        }
+        let known = |t: &Tables, n: &String| t.sizes.contains_key(n) || t.points.contains_key(n) || t.rules.contains_key(n) || t.lists.contains_key(n) || t.columns.contains_key(n);
+        // 名前そのものを決めた行（`S=…`・`(R,U)=…`）があるものだけ
+        wanted.retain(|n| !known(self, n) && !sheet.params.contains_key(n) && !asked.contains(n) && scans.iter().any(|s| defines(s, n)));
+        if wanted.is_empty() {
+            return;
+        }
+        // 大きさの分かった番号の式は、その大きさの仮の行列に替えて読む
+        let lines: Vec<String> = sheet
+            .lines
+            .iter()
+            .map(|l| match Scan::new(l).and_then(|s| indexed_head(&s)).map(|h| h.0) {
+                Some(n) if self.sizes.contains_key(&n) => {
+                    let (r, c) = self.sizes[&n];
+                    let row = |i: usize| (0..c).map(|j| format!("1/{}", i + j + 1)).collect::<Vec<_>>().join(",");
+                    format!("{}=⟦{}⟧", crate::views::written(&n), (0..r).map(row).collect::<Vec<_>>().join(";"))
+                }
+                Some(n) if self.columns.contains_key(&n) => format!("{}=({})", crate::views::written(&n), vec!["1"; self.columns[&n].2].join(",")),
+                _ => l.clone(),
+            })
+            .collect();
+        for (name, (r, c)) in crate::views::tensor_uses::shapes::of_names(&lines, &wanted, sheet.params) {
+            if c > 1 {
+                self.sizes.insert(name.clone(), (r, c));
+                self.computed.insert(name.clone());
+            } else {
+                self.points.insert(name.clone(), r);
+            }
+            asked.insert(name);
+        }
+    }
+
+    /// 2 回出る番号について足す書き方 t_i=σ_{ij}n_j の右辺を、和を書いた式に
+    fn contract(&mut self, sheet: &Sheet, scans: &[Scan]) {
+        for s in scans {
+            let Some((name, _, _)) = indexed_head(s).filter(|h| !self.contracted.contains_key(&h.0)) else { continue };
+            let Some((text, letters)) = summed(s, self, sheet) else { continue };
+            if let Some(r) = self.rules.get_mut(&name) {
+                r.body = text.clone();
+            }
+            self.contracted.insert(name, (text, letters));
+        }
+    }
+
+    /// 番号 1 つの式で、番号の個数が右辺から決まるもの $t_i=\sum_j\sigma_{ij}n_j$（自分自身を使う漸化式・2 行以上で決めたものは、数列のまま）
+    fn stack(&mut self, sheet: &Sheet, scans: &[Scan]) {
+        for s in scans {
+            let Some((name, letters, from)) = indexed_head(s) else { continue };
+            let ([v], false) = (letters.as_slice(), self.columns.contains_key(&name)) else { continue };
+            // 同じ行が定義の一覧とこれから読む行の両方にあれば、1 つに数える
+            let rows: BTreeSet<&str> = sheet.lines.iter().map(|l| l.trim()).filter(|l| Scan::new(l).is_some_and(|o| letter(o.tok(0)).as_deref() == Some(&name) && matches!(o.tok(1), Some(Tok::Sub | Tok::Rel(Rel::Eq) | Tok::LParen)))).collect();
+            if rows.len() != 1 || sheet.params.contains_key(v) || sheet.params.contains_key(&name) || self.points.contains_key(&name) {
+                continue;
+            }
+            let right = self.contracted.get(&name).map_or_else(|| s.from(from), |c| c.0.clone());
+            let Some(b) = Scan::new(&right) else { continue };
+            // 範囲を書いた行・自分を使う行・座標の文字の番号（偏微分）
+            if b.outside(|t| *t == Tok::Comma) || b.uses(&name).next().is_some() || !index_letter(v) || !numeric(&right) || vector(&right) || right.starts_with(super::index_rows::NAME) {
+                continue;
+            }
+            let Some(n) = self.extent(v, &b, 0, b.len_tokens()).filter(|n| *n > 1) else { continue };
+            self.columns.insert(name.clone(), (v.clone(), right, n));
+            self.points.insert(name, n);
+        }
     }
 
     /// 行 `line` の番号 2 つの式が、1 から始まる大きさ 6 までの行列と決まるか
@@ -376,6 +475,12 @@ impl Tables {
         let Some((_, r)) = Scan::new(line).and_then(|s| rule(&s)) else { return false };
         let from_one = |r: &Option<Range>| r.as_ref().is_none_or(|r| r.0 == "1");
         self.rules.contains_key(name) && r.ranges.iter().all(from_one) && self.sizes.get(name).is_some_and(|(r, c)| (1..=MAX_SIZE).contains(r) && (1..=MAX_SIZE).contains(c))
+    }
+
+    /// 名前の番号 2 つの式が、どれも 1 から始まる大きさ 6 までの行列と決まるか（[`Tables::sized`] の、行の分からないとき）
+    pub(super) fn small(&self, name: &str) -> bool {
+        let from_one = |r: &Option<Range>| r.as_ref().is_none_or(|r| r.0 == "1");
+        self.rules.get(name).is_some_and(|r| r.ranges.iter().all(from_one)) && self.sizes.get(name).is_some_and(|(r, c)| (1..=MAX_SIZE).contains(r) && (1..=MAX_SIZE).contains(c))
     }
 
     /// 番号 2 つの式 `name` の、`k` 番目の番号の範囲
@@ -404,7 +509,7 @@ impl Tables {
 
     /// 行列・点の成分の番号か、偏微分の番号に使っている文字 `v` の、番号の個数
     fn extent(&self, v: &str, s: &Scan, a: usize, b: usize) -> Option<usize> {
-        self.entry_extent(v, s, a, b).or_else(|| {
+        self.entry_extent(v, s, a, b).or_else(|| crate::views::tensor_uses::strain::slope_extent(v, s, a, b)).or_else(|| {
             // \partial_i\partial_jf: 番号は、すぐ後ろの関数の引数の番号
             let k = (a..b).find(|&k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && letter(s.tok(k + 2)).as_deref() == Some(v) && s.close(k + 1) == Some(k + 3))?;
             let mut f = k;
@@ -432,6 +537,25 @@ impl Tables {
         })
     }
 
+    /// 行列か、組で決めた点があるか
+    pub(super) fn known(&self) -> bool {
+        !self.sizes.is_empty() || !self.points.is_empty()
+    }
+
+    /// 行列の大きさ
+    pub(super) fn size_of(&self, name: &str) -> Option<(usize, usize)> {
+        self.sizes.get(name).copied()
+    }
+
+    /// 番号 `indices` 個で使った表の、番号ごとの個数
+    pub(super) fn shape(&self, name: &str, indices: usize) -> Option<Vec<usize>> {
+        match indices {
+            1 => self.points.get(name).map(|n| vec![*n]),
+            2 => self.matrix(name, true).and_then(|m| self.size_of(&m)).map(|(r, c)| vec![r, c]),
+            _ => None,
+        }
+    }
+
     /// 成分の名前の行列: 行列の名前そのものか、大文字の行列の小文字
     fn matrix(&self, name: &str, pair: bool) -> Option<String> {
         if self.sizes.contains_key(name) {
@@ -452,7 +576,7 @@ impl Tables {
             if let Some(Tok::Var(v)) = s.tok(k) {
                 let pair = s.tok(k + 1) == Some(&Tok::Sub);
                 let own = pair || self.sizes.contains_key(v);
-                found.extend(self.matrix(v, pair).filter(|_| own));
+                found.extend(self.matrix(v, pair).filter(|m| own && !self.computed.contains(m)));
                 found.extend(numbered(v).and_then(|(h, _)| self.matrix(h, true)));
             }
         }
@@ -460,7 +584,7 @@ impl Tables {
         match found.len() {
             1 => found.into_iter().next(),
             0 => {
-                let mut rest = self.sizes.keys().filter(|n| **n != own);
+                let mut rest = self.sizes.keys().filter(|n| **n != own && !self.computed.contains(*n));
                 rest.next().filter(|_| rest.next().is_none()).cloned()
             }
             _ => None,
@@ -550,12 +674,13 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
 }
 
 /// 番号の文字に値を入れた文。中の Σ が同じ文字を使い直していれば、その中はそのまま
-pub(super) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
+/// （場合分け `@cases(i,i=j;0)`・クロネッカーのデルタ `@cdiff(i,j+1)`・部分の番号の i は、使い直しではない）
+pub(crate) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
     let s = Scan::new(text)?;
     let mut shadow: Vec<(String, usize, usize)> = Vec::new();
     for k in 0..s.len_tokens() {
         if let (Some(Tok::Op(_)), Some(Tok::LParen), Some(v)) = (s.tok(k), s.tok(k + 1), letter(s.tok(k + 2))) {
-            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || o == "minor") {
+            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || matches!(o.as_str(), "minor" | "cases" | "cdiff" | "submat")) {
                 let outer = s.around(k).first().and_then(|o| s.close(*o)).unwrap_or(s.len_tokens());
                 shadow.push((v, k + 2, outer));
             }
@@ -621,9 +746,19 @@ struct Line<'a> {
     notes: Vec<String>,
 }
 
+/// 成分・番号 1 つで決めた行を、行列・ベクトルの行に直した式の一覧（大きさや固有値を、段より前に調べる所が使う）
+pub(crate) fn settled(lines: &[String], params: &crate::eval::Params) -> Vec<String> {
+    let head = |l: &String| l.split_once('=').is_some_and(|(h, _)| h.contains("_("));
+    if !lines.iter().any(head) {
+        return lines.to_vec();
+    }
+    let sheet = Sheet::new(params, lines, &[]);
+    lines.iter().map(|l| if head(l) { read(l, &sheet, &mut Vec::new()).ok().flatten().unwrap_or_else(|| l.clone()) } else { l.clone() }).collect()
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = sheet.entries();
-    if !line.contains('_') && !line.contains(NAME) && t.sliders.values().all(Vec::is_empty) {
+    if !line.contains('_') && !line.contains(NAME) && !line.contains("@slope(") && t.sliders.values().all(Vec::is_empty) {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
@@ -637,6 +772,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if t.idle && formal(&s, t).is_empty() {
         return Ok(None);
     }
+    // 2 回出る番号について足す書き方 t_i=σ_{ij}n_j（右辺は [`Tables::contract`] が直してある）
+    if let Some((_, letters)) = indexed_head(&s).and_then(|h| t.contracted.get(&h.0)) {
+        notes.push(format!("2 回出る番号 {} について足しました", letters.join("・")));
+    }
     let mut l = Line { t, sheet, formal: formal(&s, t), only: t.only(&s), used: Vec::new(), notes: Vec::new() };
     let out = if let Some((name, _)) = rule(&s).filter(|(n, _)| t.rules.contains_key(n)) {
         // 番号 2 つで決めた行は、行列の定義の行に
@@ -646,6 +785,19 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let [i, j] = ranges;
         let (i, j) = (i?, j?);
         format!("{}={}", crate::views::written(&name), l.matrix(&r.letters[0], &i, &r.letters[1], &j, &r.body, 0)?)
+    } else if let Some((name, (v, body, n))) = indexed_head(&s).and_then(|(name, _, _)| t.columns.get(&name).cloned().map(|c| (name, c))) {
+        // 番号 1 つで決めたベクトル t_i=Σ_jσ_{ij}n_j は、成分を並べた組に。座標と同じ文字の名前は、範囲を書いた族に
+        let body = l.emit(&body, 0)?;
+        if crate::expand::definable(&name) || matches!(name.as_str(), "t" | "u" | "v") {
+            let mut items = Vec::new();
+            for k in 1..=n {
+                let at = placed(&body, &[(&v, k.to_string())]).ok_or("成分の式を読めません")?;
+                items.push(l.emit(&at, 1)?.trim().to_string());
+            }
+            format!("{}=({})", crate::views::written(&name), items.join(","))
+        } else {
+            format!("{}_({v})={}{v};;{};1<={v}<={n})", crate::views::written(&name), super::index_rows::NAME, body.trim())
+        }
     } else if let Some((v, from)) = indexed_head(&s).and_then(|(_, v, from)| if let [v] = v.as_slice() { Some((v.clone(), from)) } else { None }).filter(|(v, _)| grows(&s, v, sheet)) {
         // D_n = det (…)_{1≤i,j≤n}: 大きさが番号で決まるので、番号ごとの式に
         let right = s.from(from);
@@ -668,6 +820,229 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     notes.append(&mut l.notes);
     super::depends(&out, l.used);
     Ok(Some(out))
+}
+
+/// 行 `s` が、名前 `name` そのものを決める行 `S=…`・`(R,U)=…` か
+fn defines(s: &Scan, name: &str) -> bool {
+    match s.tok(0) {
+        Some(Tok::Var(v)) => v == name && s.tok(1) == Some(&Tok::Rel(Rel::Eq)),
+        // ψ の字句は、関数の名前
+        Some(Tok::Func(crate::functions::Func::Digamma)) => name == "psi" && s.tok(1) == Some(&Tok::Rel(Rel::Eq)),
+        Some(Tok::LParen) => s.close(0).is_some_and(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq)) && (1..e).any(|k| letter(s.tok(k)).as_deref() == Some(name))),
+        _ => false,
+    }
+}
+
+/// 番号の定義の行の右辺（範囲の条件の前まで）で、1 つの項にちょうど 2 回出て、ほかで決まっていない番号について足した式と、その番号。
+/// 括弧の中の和は項ごとに見る: $\frac12(F_{ki}F_{kj}-\delta_{ij})$ の k は、かっこの中の 1 つ目の項だけで足す
+fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> {
+    let (_, own, from) = indexed_head(s)?;
+    let right = s.from(from);
+    if right.starts_with(super::index_rows::NAME) {
+        return None;
+    }
+    let b = Scan::new(&right)?;
+    let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
+    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
+    let (text, _) = walk.sum(0, end)?;
+    (!walk.all.is_empty()).then_some((text, walk.all))
+}
+
+/// 右辺に番号 3 つ以上の成分がある行 $\sigma_{ij}=C_{ijkl}\varepsilon_{kl}$ の、2 回出る番号に `@sumset(k; ⊤)` を付けた行と、その番号
+/// （個数は、テンソルの段 `crate::tensors` が決める）
+pub(crate) fn open_sums(line: &str, params: &crate::eval::Params) -> Option<(String, Vec<String>)> {
+    let s = Scan::new(line)?;
+    let plain = matches!(s.tok(0), Some(Tok::Var(_))) && s.tok(1) == Some(&Tok::Rel(Rel::Eq));
+    let (own, from) = indexed_head(&s).map(|h| (h.1, h.2)).or(plain.then_some((Vec::new(), 2)))?;
+    let right = s.from(from);
+    let b = Scan::new(&right)?;
+    // 番号の無い左辺は、名前の付いた 2 つの番号が残らず組になる積 ½s_{ij}s_{ij} だけ（演算の印 ¬_(K)・族 ζ_k の並びは違う）
+    let named = |k: usize| k > 0 && letter(b.tok(k - 1)).is_some();
+    let lower = |v: &String| v.chars().all(char::is_lowercase);
+    let two = |k: usize| named(k) && b.close(k + 1).and_then(|e| plain_indices(&b, k + 2, e)).is_some_and(|v| v.len() > 1 && v.iter().all(lower));
+    let subs: Vec<usize> = (0..b.len_tokens()).filter(|&k| b.tok(k) == Some(&Tok::Sub)).collect();
+    let whole = plain && !right.contains("@sum") && !right.contains(NAME) && !right.contains([',', '=', '∣']) && subs.iter().all(|k| named(*k)) && subs.iter().any(|k| two(*k));
+    let many = |k: usize| b.tok(k) == Some(&Tok::Sub) && b.tok(k + 1) == Some(&Tok::LParen) && b.close(k + 1).and_then(|e| plain_indices(&b, k + 2, e)).is_some_and(|v| v.len() > 2);
+    if right.starts_with(super::index_rows::NAME) || if plain { !whole } else { !right.contains("@slope(") && !(0..b.len_tokens()).any(many) } {
+        return None;
+    }
+    let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
+    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
+    let (text, left) = walk.sum(0, end)?;
+    if plain && !left.is_empty() {
+        return None;
+    }
+    let tail = if end < b.len_tokens() { b.from(end) } else { String::new() };
+    (!walk.all.is_empty()).then(|| (format!("{}{text}{tail}", s.until(from)), walk.all))
+}
+
+/// 2 回出る番号について足す（[`summed`]）
+struct Contract<'a> {
+    b: &'a Scan,
+    /// 番号の個数を調べる行列（無ければ、範囲を付けない）
+    t: Option<&'a Tables>,
+    params: &'a crate::eval::Params,
+    /// 左辺の番号
+    own: &'a [String],
+    /// 足した番号
+    all: Vec<String>,
+    /// 外の Σ・Π が動かしている番号（かっこの中で、もう一度足さない）
+    outer: Vec<String>,
+    /// かっこの外の項に、1 回だけ出る番号
+    once: BTreeSet<String>,
+    /// かっこの深さ
+    deep: usize,
+}
+
+/// 等号で分けた式の並び `sides` で、1 つの項に 2 回出る番号について足した式・その番号・残る番号（どの項にも 1 回ずつの番号）。
+/// 足すものが無ければ None
+pub(super) fn repeated_sums(sides: &[String], params: &crate::eval::Params) -> Option<(Vec<String>, Vec<String>, Vec<String>)> {
+    let walk = |own: &[String]| -> Option<(Vec<String>, Vec<String>, BTreeSet<String>)> {
+        let (mut texts, mut all, mut once) = (Vec::new(), Vec::new(), BTreeSet::new());
+        for side in sides {
+            let b = Scan::new(side)?;
+            let mut walk = Contract { b: &b, t: None, params, own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
+            texts.push(walk.sum(0, b.len_tokens())?.0);
+            all.extend(walk.all.into_iter().filter(|v| !all.contains(v)).collect::<Vec<_>>());
+            once.extend(walk.once);
+        }
+        Some((texts, all, once))
+    };
+    let own: Vec<String> = walk(&[])?.2.into_iter().collect();
+    let (texts, all, _) = walk(&own)?;
+    (!all.is_empty()).then_some((texts, all, own))
+}
+
+impl Contract<'_> {
+    /// 字句 `a..z` の和（同じ深さの + と − で分ける）の文と、足さずに残った番号の回数（項ごとの最大）
+    fn sum(&mut self, a: usize, z: usize) -> Option<(String, BTreeMap<String, usize>)> {
+        let (mut out, mut most) = (String::new(), BTreeMap::new());
+        let mut from = a;
+        let mut k = a;
+        loop {
+            if k < z && !matches!(self.b.tok(k), Some(Tok::Plus | Tok::Minus)) {
+                k = match self.b.tok(k) {
+                    Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => self.b.close(k)? + 1,
+                    _ => k + 1,
+                };
+                continue;
+            }
+            let (text, counts) = self.term(from, k)?;
+            if self.deep == 0 {
+                self.once.extend(counts.iter().filter(|(v, n)| **n == 1 && !self.params.contains_key(*v) && v.chars().all(char::is_alphabetic)).map(|x| x.0.clone()));
+            }
+            out += &text;
+            for (v, n) in counts {
+                let best = most.entry(v).or_insert(0);
+                *best = n.max(*best);
+            }
+            if k >= z {
+                return Some((out, most));
+            }
+            out += if self.b.tok(k) == Some(&Tok::Minus) { "-" } else { "+" };
+            k += 1;
+            from = k;
+        }
+    }
+
+    /// 項 1 つ
+    fn term(&mut self, a: usize, z: usize) -> Option<(String, BTreeMap<String, usize>)> {
+        let b = self.b;
+        let (mut out, mut counts, mut bound) = (String::new(), BTreeMap::<String, usize>::new(), Vec::new());
+        let next = |k: usize| if k < b.len_tokens() { b.start(k) } else { b.len() };
+        let mut k = a;
+        while k < z {
+            let open = b.tok(k + 1) == Some(&Tok::LParen) && k + 1 < z;
+            match b.tok(k)? {
+                Tok::Sub if open => {
+                    let e = b.close(k + 1)?;
+                    for v in plain_indices(b, k + 2, e)? {
+                        *counts.entry(v).or_insert(0) += 1;
+                    }
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // Σ・Π が動かす文字
+                Tok::Op(o) if open && o != crate::views::tensor_uses::strain::SLOPE && matches!(b.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && letter(b.tok(k + 2)).is_some() => {
+                    let e = b.close(k + 1)?;
+                    bound.extend(letter(b.tok(k + 2)));
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // クロネッカーの δ_{ij}
+                Tok::Op(o) if open && o == "cdiff" => {
+                    let e = b.close(k + 1)?;
+                    for v in plain_indices(b, k + 2, e)? {
+                        *counts.entry(v).or_insert(0) += 1;
+                    }
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // ∂u_k/∂x_i の番号
+                Tok::Op(o) if open && o == crate::views::tensor_uses::strain::SLOPE => {
+                    let e = b.close(k + 1)?;
+                    for v in b.arguments(k + 1, e).iter().skip(1).take(2).filter(|v| v.trim().chars().all(char::is_alphabetic)) {
+                        *counts.entry(v.trim().to_string()).or_insert(0) += 1;
+                    }
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // 番号の組を動かす `@sumset((j,k); ⊤)`
+                Tok::Op(o) if open && o.ends_with("set") && b.tok(k + 2) == Some(&Tok::LParen) => {
+                    let (e, inner) = (b.close(k + 1)?, b.close(k + 2)?);
+                    bound.extend((k + 3..inner).filter_map(|j| letter(b.tok(j))));
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                Tok::LParen => {
+                    let e = b.close(k)?;
+                    // 引数の並びは、カンマごとに
+                    out += "(";
+                    let mut from = k + 1;
+                    let commas: Vec<usize> = (k + 1..e).filter(|&j| b.tok(j) == Some(&Tok::Comma) && b.around(j).first() == Some(&k)).chain([e]).collect();
+                    let depth = self.outer.len();
+                    self.outer.extend(bound.iter().cloned());
+                    for (i, &c) in commas.iter().enumerate() {
+                        self.deep += 1;
+                        let read = self.sum(from, c);
+                        self.deep -= 1;
+                        let (text, inner) = read?;
+                        if i > 0 {
+                            out += ",";
+                        }
+                        out += &text;
+                        for (v, n) in inner {
+                            *counts.entry(v).or_insert(0) += n;
+                        }
+                        from = c + 1;
+                    }
+                    self.outer.truncate(depth);
+                    out += ")";
+                    k = e + 1;
+                }
+                _ => {
+                    out += &b.chars(b.start(k), next(k + 1));
+                    k += 1;
+                }
+            }
+        }
+        let one = |v: &str| v.chars().count() == 1 && v.chars().all(char::is_alphabetic) && index_letter(v);
+        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.outer.contains(*v) && !self.params.contains_key(*v)).map(|x| x.0.clone()).collect();
+        for v in bound {
+            counts.remove(&v);
+        }
+        for v in twice {
+            out = match self.t {
+                Some(t) => format!("@sum({v},1,{}) ({})", t.extent(&v, b, a, z)?, out.trim()),
+                None => format!("@sumset({v}; ⊤) ({})", out.trim()),
+            };
+            counts.remove(&v);
+            if !self.all.contains(&v) {
+                self.all.push(v);
+            }
+        }
+        Some((out, counts))
+    }
 }
 
 /// 関数の定義の行 `D(M)=…` の、大文字の引数
@@ -711,6 +1086,7 @@ impl Line<'_> {
             let mut row = Vec::with_capacity(n);
             for c in 0..n as i64 {
                 let at = placed(&body, &[(i, (a + r).to_string()), (j, (b + c).to_string())]).ok_or("成分の式を読めません")?;
+                let at = super::settled_cases::settled(&at);
                 let text = self.emit(&at, depth + 1)?.trim().to_string();
                 row.push(integer(&text).map_or(text, |v| v.to_string()));
             }
@@ -810,6 +1186,7 @@ impl Line<'_> {
                     return Err(format!("{} は {rows}×{cols} の行列なので、({r}, {c}) 成分はありません", crate::expand::pretty_name(&m)));
                 }
             }
+            let written = if m == "psi" { "{psi}".into() } else { written };
             return Ok(Some(format!("{written}_({row},{col})")));
         }
         if let Some(r) = self.t.rules.get(name).cloned().filter(|_| !slider && !i.hat) {
