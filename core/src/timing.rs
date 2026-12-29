@@ -187,6 +187,31 @@ pub fn begin_slice() -> Slice {
     Slice { prev }
 }
 
+/// 1 回の頼みが、これだけ [ms] かかっても終わらなければ、その行をあきらめて理由を書く（最後の守り）。
+/// ふだんの仕事は [`work_slice`] ごとに区切って続きから進むので、ここまで来るのは、区切れない段（式を開く・論理を調べる・入れ子の積分）が
+/// とても大きい数・とても多い組み合わせに当たったとき。これが無いと、行が「計算中」のまま、同じ計算担当のほかの行も待ち続ける
+pub const OVERTIME_MS: f64 = 30_000.0;
+
+/// [`overtime`] でやめた行に出す文
+pub const OVERTIME: &str = "計算に時間がかかりすぎるので、途中で止めました（数を小さくするか、式を分けてください）";
+
+/// 今の頼みが長すぎるか。頼みの外・`set_fixed_timing(true)`・テストの時計（1 回見ると 1000 秒進むものもある）ではいつも false
+pub fn overtime() -> bool {
+    !crate::mesh::fixed_timing() && !on_test_clock() && SLICE.with(Cell::get).is_some_and(|(_, end)| now_ms() - (end - work_slice()) > OVERTIME_MS)
+}
+
+/// [`overtime`] を、何万回も通る所から見る版（時計は 256 回に 1 回だけ見る）
+pub(crate) fn overtime_now_and_then() -> bool {
+    thread_local! {
+        static CALLS: Cell<u32> = const { Cell::new(0) };
+    }
+    let n = CALLS.with(|c| {
+        c.set(c.get().wrapping_add(1));
+        c.get()
+    });
+    n % 256 == 0 && overtime()
+}
+
 /// 今の頼みの番号（区切らないとき: 頼みの外・`set_fixed_timing(true)` は None）
 fn slice_id() -> Option<u64> {
     if crate::mesh::fixed_timing() {

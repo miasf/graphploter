@@ -33,6 +33,8 @@ pub(crate) struct Book<'a> {
     pub(super) plane: RefCell<super::complex::Plane>,
     /// 端の ∞ を、箱でなく球で切る（[`super::stokes`]）
     pub(super) round_cut: std::cell::Cell<bool>,
+    /// 今たどっている名前（めぐり合う定義 A = A∪A で、右辺の名前の数だけ枝分かれし続けない）
+    following: RefCell<BTreeSet<String>>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -56,7 +58,8 @@ impl Text {
 
     /// 字句 a..b の元の文
     pub(super) fn slice(&self, a: usize, b: usize) -> String {
-        if a >= b {
+        // 途中で切れた行では、始めの字句がもう無いこともある
+        if a >= b || a >= self.toks.len() {
             return String::new();
         }
         let end = self.toks.get(b).map_or(self.chars.len(), |t| t.pos);
@@ -160,6 +163,7 @@ impl<'a> Book<'a> {
             poles: RefCell::default(),
             plane: RefCell::default(),
             round_cut: Default::default(),
+            following: Default::default(),
         }
     }
 
@@ -230,7 +234,12 @@ impl<'a> Book<'a> {
     /// 形式を決めた名前の右辺
     pub(super) fn named(&self, name: &str, depth: usize) -> Option<&'a str> {
         let (args, right) = self.sides(name).filter(|(a, _)| a.is_empty())?;
-        (args.is_empty() && depth < DEEP && !self.params.contains_key(name) && self.formal(right, depth + 1)).then_some(right)
+        if !args.is_empty() || depth >= DEEP || self.params.contains_key(name) || !self.following.borrow_mut().insert(name.to_string()) {
+            return None;
+        }
+        let formal = self.formal(right, depth + 1);
+        self.following.borrow_mut().remove(name);
+        formal.then_some(right)
     }
 
     /// 早く帰るための目安: d の字も、形式を決めていそうな行も無ければ、形式の行でない
@@ -769,7 +778,13 @@ impl<'a> Book<'a> {
         for k in 0..t.toks.len() {
             let Some(v) = t.var(k) else { continue };
             match self.sides(v) {
-                Some((args, right)) if args.is_empty() && depth < DEEP => out.extend(self.letters(right, depth + 1)),
+                Some((args, right)) if args.is_empty() && depth < DEEP => {
+                    // θ=g^{-1}dg, g=θ… のようにめぐり合う行は、1 度たどれば同じ文字しか出ない
+                    if self.following.borrow_mut().insert(v.to_string()) {
+                        out.extend(self.letters(right, depth + 1));
+                        self.following.borrow_mut().remove(v);
+                    }
+                }
                 // 引数を書かない関数の名前（f=u+v の u）は、その引数の座標で動く
                 Some((args, _)) if t.tok(k + 1) != Some(&Tok::LParen) => out.extend(args.iter().filter_map(|a| self.coord(&crate::views::unwritten(a)))),
                 Some(_) => {}

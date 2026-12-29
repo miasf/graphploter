@@ -112,7 +112,7 @@ fn defined(text: &str) -> Option<String> {
     let mut cond = bare(cond).to_string();
     let mut n = p.letter.clone();
     if let Some(rest) = cond.strip_prefix("@forall") {
-        let e = matching(rest)?;
+        let e = matching(rest).filter(|_| rest.is_char_boundary(1))?;
         let (v, on) = rest[1..e].split_once('∈')?;
         if !["ℕ", "ℤ"].contains(&on.trim()) {
             return None;

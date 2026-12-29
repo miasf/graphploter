@@ -308,6 +308,19 @@ impl Expr {
     }
 
     /// 節の数（展開した式の大きさの上限を調べるのに使う）
+    /// 木の深さ（いちばん深い葉までの段の数。`depth.rs` の守りで、開いた後の式を見る）
+    pub fn depth(&self) -> usize {
+        let of = |v: &[Expr]| v.iter().map(Expr::depth).max().unwrap_or(0);
+        1 + match self {
+            Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => 0,
+            Expr::Neg(a) => a.depth(),
+            Expr::Bin(_, a, b) => a.depth().max(b.depth()),
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Apply { args, .. } | Expr::Op { args, .. } | Expr::Matrix { items: args, .. } => of(args),
+            Expr::Index { index, .. } => index.depth(),
+            Expr::Binder { args, body, .. } => of(args).max(body.depth()),
+        }
+    }
+
     pub fn node_count(&self) -> usize {
         1 + match self {
             Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => 0,
@@ -1226,6 +1239,7 @@ pub(crate) fn is_convergence(t: &Tok) -> bool {
 }
 
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
+    crate::depth::check(src).or_else(|e| err(e, 0))?;
     let mut out = match lexed::known(src) {
         Some((known, true)) => known?,
         // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
@@ -4661,41 +4675,7 @@ impl Parser<'_> {
         // ⋃_{k ∈ S} A_k・⋂（⋁・⋀ も）
         if let Tok::Op(name) = self.peek().clone() {
             if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
-                self.next();
-                let (vars, cond, imaginary) = self.index_set(&name)?;
-                let start = self.i;
-                if let Some(f) = self.net_definition(&name, &vars, &cond)? {
-                    return Ok(f);
-                }
-                // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
-                let body = match self.plain_set_body() {
-                    Some(s) => Formula::Set(s),
-                    None => self.negation()?,
-                };
-                let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
-                let (vars, cond, body) = crate::views::families::index_apart(vars, cond, body);
-                // 平面・空間の集合の、終わりの無い番号の ⋃・⋂（文書 26 の SN17）
-                if let Some(set) = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::limits::endless(name == "bigcup", &vars, &cond, &body)).flatten() {
-                    return Ok(Formula::Set(set));
-                }
-                // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
-                // 中身が集合でなく条件（区間を開いた 0 ≤ x ≤ t）のものと、⋂_{r>0} と範囲を不等式で書いたものも（整数だけを数えない。文書 34）
-                let real = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::nets::real_range(&vars, &cond)).flatten();
-                let (cond, real) = match (real, &vars) {
-                    (Some(range), Expr::Var(v)) => {
-                        if crate::logic::as_set(&body).is_none() {
-                            return Ok(Formula::Quant { exists: name == "bigcup", var: v.clone(), range: Some(Box::new(range)), body: Box::new(body) });
-                        }
-                        (Formula::In(vars.clone(), range), true)
-                    }
-                    _ => (cond, false),
-                };
-                // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
-                let family = real || crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
-                if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
-                    return Ok(Formula::Set(set));
-                }
-                return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
+                return self.big_atom(name);
             }
             // ∃・∀ `@exists(a, 0, 1) 中身`・`@exists(a) 中身`（a ∈ ℝ）。中身はいちばん弱い論理式（コンマの「かつ」も）で、
             // 囲む括弧・集合の括弧の終わり（無ければ行の終わり）まで（文書 13 の RL3）
@@ -4740,6 +4720,52 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             return Ok(f);
         }
+        self.relation_atom()
+    }
+
+    /// 番号つきの ⋃・⋂・⋁・⋀（[`logic_atom`](Self::logic_atom) から）
+    #[inline(never)]
+    fn big_atom(&mut self, name: String) -> Result<Formula, ParseError> {
+        self.next();
+        let (vars, cond, imaginary) = self.index_set(&name)?;
+        let start = self.i;
+        if let Some(f) = self.net_definition(&name, &vars, &cond)? {
+            return Ok(f);
+        }
+        // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
+        let body = match self.plain_set_body() {
+            Some(s) => Formula::Set(s),
+            None => self.negation()?,
+        };
+        let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
+        let (vars, cond, body) = crate::views::families::index_apart(vars, cond, body);
+        // 平面・空間の集合の、終わりの無い番号の ⋃・⋂（文書 26 の SN17）
+        if let Some(set) = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::limits::endless(name == "bigcup", &vars, &cond, &body)).flatten() {
+            return Ok(Formula::Set(set));
+        }
+        // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
+        // 中身が集合でなく条件（区間を開いた 0 ≤ x ≤ t）のものと、⋂_{r>0} と範囲を不等式で書いたものも（整数だけを数えない。文書 34）
+        let real = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::nets::real_range(&vars, &cond)).flatten();
+        let (cond, real) = match (real, &vars) {
+            (Some(range), Expr::Var(v)) => {
+                if crate::logic::as_set(&body).is_none() {
+                    return Ok(Formula::Quant { exists: name == "bigcup", var: v.clone(), range: Some(Box::new(range)), body: Box::new(body) });
+                }
+                (Formula::In(vars.clone(), range), true)
+            }
+            _ => (cond, false),
+        };
+        // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
+        let family = real || crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
+        if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
+            return Ok(Formula::Set(set));
+        }
+        return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
+    }
+
+    /// 式で始まる原子: 関係の連鎖・≠・∣・∈・収束。`logic_atom` は括弧の中の論理式で何段も積むので、大きな枝を別の関数にする
+    #[inline(never)]
+    fn relation_atom(&mut self) -> Result<Formula, ParseError> {
         // 像・逆像だけの原子 f[A]・f^(-1)[B]（式としては読めない。文書 13 の RL4）
         if let Some(s) = self.image_atom() {
             return Ok(Formula::Set(s));
@@ -5139,6 +5165,18 @@ impl Parser<'_> {
     }
 
     fn set_factor(&mut self) -> Result<SetE, ParseError> {
+        // 括弧でくくっただけの集合（何段でも重なるので、下の大きな関数を積まない）
+        if *self.peek() == Tok::LParen && !self.bracket_has_comma() {
+            self.next();
+            let s = self.set_expr()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            return self.set_suffix(s);
+        }
+        self.set_atom()
+    }
+
+    #[inline(never)]
+    fn set_atom(&mut self) -> Result<SetE, ParseError> {
         let pos = self.pos();
         // 冪集合 𝒫(S)（同じ名前を決めていなければ。文を調べる `judge` が、部分集合を動く範囲として使う）
         if matches!((self.peek(), self.toks.get(self.i + 1).map(|t| &t.tok)), (Tok::Var(n), Some(Tok::LParen)) if matches!(n.as_str(), "cal_P" | "scr_P" | "frak_P" | "wp") && !crate::expand::is_slider(n) && !self.rels.contains(n)) {
@@ -5264,12 +5302,6 @@ impl Parser<'_> {
                     _ => return err("区間は [a, b]・(a, b)・[a, b) の形で書いてください", pos),
                 };
                 SetE::Interval { lo, hi, lo_open, hi_open }
-            }
-            (Tok::LParen, _) => {
-                self.next();
-                let s = self.set_expr()?;
-                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-                s
             }
             _ => match self.notation_set()?.map_or_else(|| self.image_or_preimage(), |s| Ok(Some(s)))? {
                 // 像・逆像 f[A]・f(A)・f^(-1)[B]（文書 13 の RL4）

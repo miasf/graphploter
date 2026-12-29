@@ -1047,6 +1047,8 @@ export interface ExactJob {
 /** 厳密値の Worker の返事 */
 export interface ExactReply {
   id: number
+  /** 計算エンジンが途中で止まった（窓口が Worker を作り直す） */
+  engineStopped?: boolean
   /** 0: 見つからない、1: 見つかった、2: 推定、3: 存在しない、4: 照らし合わせで捨てた */
   status: number
   latex: string

@@ -88,12 +88,14 @@ import init, {
   perf_options,
   debug_force_origin,
   plot,
+  stack_mark,
   take_field_values,
   type CapSource,
   type MeshResult,
   type Shape,
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
+import { EngineAlive, STOPPED, type EngineStopped } from './engineAlive'
 import type { Cost } from './budget'
 import { clipMesh, clipPoi, reach, regionNote, type Cutter } from './regionClip'
 import { regionCap, type RegionPlace } from './regionCap'
@@ -122,7 +124,9 @@ import { columnLetter } from './staleReply'
 const PROXY = !proxyOff()
 
 // WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）。読み込んだら性能の設定を渡す（この Worker の間ずっと効く）
+const alive = new EngineAlive(stack_mark)
 const ready = init({ module_or_path: wasmSource() }).then(() => {
+  alive.started()
   perf_options(PROXY, false)
   // 確かめる用（文書 3 の K0。?k0origin=x,y,z）: 頂点を送る基準点をずらす
   const o = forcedOrigin()
@@ -479,6 +483,7 @@ function reusable(cached: NonNullable<ReturnType<typeof shapes.get>>, key: strin
  * それも駄目なら誤りとして返す。返事が届かないと、画面側はその式をいつまでも「計算中」とみなし、二度と描かない
  */
 function reply(res: { requestId: number }, transfer: Transferable[] = []) {
+  if ('ok' in res && res.ok === false && alive.stopped()) res = failure(res.requestId, STOPPED)
   try {
     self.postMessage(res, { transfer: [...new Set(transfer)] })
     return
@@ -497,7 +502,11 @@ function failure(requestId: number, error: string) {
   return { requestId, ok: false as const, error, cap: null }
 }
 
+/** 計算エンジンが途中で止まったので、この担当の作り直しを頼んだか。その後に届く頼みには答えない（窓口が新しい担当に頼み直す） */
+let retired = false
+
 self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest | ViewAskRequest | { releaseItem: number }>) => {
+  if (retired) return
   if ('releaseItem' in ev.data) {
     // 起動中に来た描画依頼よりも先に解放しない。
     await ready
@@ -515,7 +524,11 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
   } catch (e) {
     // 思わぬ所で失敗しても、必ず返事をする（返事が無いと、その式はもう計算されない）
     console.error(e)
-    self.postMessage(failure(ev.data.requestId, e instanceof Error ? e.message : String(e)))
+    self.postMessage(failure(ev.data.requestId, alive.stopped() ? STOPPED : e instanceof Error ? e.message : String(e)))
+  }
+  if (!retired && alive.stopped()) {
+    retired = true
+    self.postMessage({ engineStopped: true } satisfies EngineStopped)
   }
 }
 

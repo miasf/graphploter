@@ -133,7 +133,7 @@ impl Run {
 /// `@bigcup(文字; 条件) 中身` の、文字・条件・中身
 fn union(text: &str) -> Option<(Run, &str)> {
     let rest = text.trim().strip_prefix("@bigcup")?;
-    let end = matching(rest)?;
+    let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
     let parts = split(&rest[1..end], |c| c == ';');
     let [letters, condition] = parts.as_slice() else { return None };
     let conditions = if *condition == "⊤" { Vec::new() } else { vec![condition.to_string()] };

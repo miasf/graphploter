@@ -549,7 +549,12 @@ impl<'a> Solver<'a> {
                 if n.num.deg() > 0 || n.den.deg() > 0 {
                     return None;
                 }
-                let n = (n.num.eval(&Rat::ZERO) / n.den.eval(&Rat::ZERO)).to_f64().value();
+                // 1/0 乗
+                let below = n.den.eval(&Rat::ZERO);
+                if below.is_zero() {
+                    return None;
+                }
+                let n = (n.num.eval(&Rat::ZERO) / below).to_f64().value();
                 if n.fract() != 0.0 || n.abs() > MAX_DEGREE as f64 {
                     return None;
                 }

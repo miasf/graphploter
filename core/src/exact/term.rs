@@ -430,6 +430,10 @@ pub fn rational_power(b: &Rat, e: &Rat) -> Term {
     }
     let x = xb.pow(ma);
     let y = yb.pow(ma);
+    // 分母の y^{n−1} が大きすぎて作れない（2^{-1/10^{16}}。スライダーの値 10^{16}・10^{-9} の指数）: べきのまま持つ
+    if (dashu::base::BitTest::bit_len(&y) as u64).saturating_sub(1).saturating_mul(n) > MOST_ROOT_BITS {
+        return Term::Pow(Box::new(Term::Num(b.clone())), Box::new(Term::Num(e.clone())));
+    }
     // (x/y)^{1/n} = (x y^{n−1})^{1/n} / y
     let big_n = &x * y.pow(n as usize - 1);
     let (outside, radicand, degree) = root_split(&big_n, n);
@@ -444,6 +448,9 @@ pub fn rational_power(b: &Rat, e: &Rat) -> Term {
         Term::Mul(vec![Term::Num(coef), rad])
     }
 }
+
+/// 根号の中に作ってよい数の大きさ（ビット。$y^{n-1}$ を作って素因数に分ける所の、時間とメモリの守り）
+const MOST_ROOT_BITS: u64 = 1 << 20;
 
 /// $s \bmod 2$ を $(-1, 1]$ に寄せる
 fn reduce_mod_two(s: &Rat) -> Rat {

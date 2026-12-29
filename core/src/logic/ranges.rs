@@ -378,7 +378,8 @@ fn nnf_domain(f: &Nnf, var: &str, ps: &Params) -> Option<Domain> {
 
 /// 条件 `f`（変数は `var` だけ）の成り立つ区間（点も）の並び。整数の条件・解けない条件があれば None
 pub(crate) fn line_spans(f: &Formula, var: &str, ps: &Params, sets: SetLookup) -> Option<Vec<Span>> {
-    let d = nnf_domain(&nnf(&resolve(f, &[var.to_string()], sets).ok()?, false), var, ps)?;
+    let resolved = resolve(f, &[var.to_string()], sets).ok().filter(|f| opened_size(f) <= MOST_OPENED)?;
+    let d = nnf_domain(&nnf(&resolved, false), var, ps)?;
     d.ints.is_empty().then_some(d.spans)
 }
 
@@ -790,6 +791,7 @@ impl Eliminator<'_> {
         self.uses(&names.into_iter().filter(|n| n != var).map(Expr::Var).collect::<Vec<_>>());
         let start = crate::timing::now_ms();
         let mut parts = Vec::with_capacity(values.len());
+        let mut size = 0u64;
         for (k, v) in values.iter().enumerate() {
             if k > 0 && k % 64 == 0 && !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > VALUES_MS {
                 self.note(format!("{}{var} の範囲の {} 個のうち {k} 個までを調べた（残り{PARTIAL_NOTE}）", if exists { "∃" } else { "∀" }, values.len()));
@@ -799,6 +801,11 @@ impl Eliminator<'_> {
             let part = self.formula(&fold_known(&at, &ps, self.sets, 0), depth)?;
             if part == done {
                 return Ok(done);
+            }
+            // 入れ子の ∃m∃n は、代入した数の積だけ条件が増える（2 万 × 2 万で、メモリを使い切る）
+            size = size.saturating_add(opened_size(&part));
+            if size > MOST_OPENED / 2 {
+                return Err("∃・∀ を消すと条件が多すぎます（調べる整数の組が多すぎます。範囲を狭くしてください）".into());
             }
             parts.push(part);
         }

@@ -1477,6 +1477,7 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    crate::depth::check(source)?;
     // 判定の中で一覧を読み直すと忘れるので、先に取っておく
     let sizes = crate::matrix_letters::sizes(source);
     // 1 行に並べた定義 a=(1,2), b=(3,4)。画面が自分の行も定義に入れたときのほかは、今までの読みで読めない行だけ
@@ -1642,6 +1643,9 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if let Some(why) = crate::antiderivatives::refused(source) {
         return Err(why);
     }
+    let Some(_rewriting) = crate::depth::Rewriting::enter() else {
+        return Err("この行の書き方を読めません（別の書き方に直しても、同じ形が残り続けます）。括弧・記号の書き間違いがないか見てください".into());
+    };
     // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
     if let Some(body) = crate::expand::arrow_body(source) {
         let plot = compile_with(body, params, space)?;

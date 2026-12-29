@@ -228,7 +228,7 @@ fn rooted<T>(f: impl FnOnce(&Budget) -> R<T>) -> R<T> {
 }
 
 fn spent() -> R<()> {
-    if LEFT.with(|l| l.get()) < 0 { Err(Stop::Big) } else { Ok(()) }
+    if LEFT.with(|l| l.get()) < 0 || crate::timing::overtime_now_and_then() { Err(Stop::Big) } else { Ok(()) }
 }
 
 /// $p\ \square\ 0$。係数を整数にそろえ、見ただけで決まるものは真・偽にする

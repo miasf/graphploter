@@ -118,7 +118,8 @@ fn value(text: &str, letter: Option<(&str, u64)>) -> Result<Ordinal, String> {
             };
             let base = match &rest[..end] {
                 OMEGA => Ordinal::omega(),
-                b if b.starts_with('(') => value(b, letter)?,
+                // 組 (3,4) は、括弧を外しても同じ文のまま
+                b if b.starts_with('(') && bare(b) != b => value(b, letter)?,
                 b => match letter.filter(|l| l.0 == b) {
                     Some((_, k)) => Ordinal::whole(k),
                     None => number(b).ok_or_else(bad)?,

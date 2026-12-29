@@ -101,6 +101,8 @@ fn read(text: &str) -> Option<Product> {
 /// 端の無い数の集合の積の、因子の文字（`ℝ^(2)×ℤ` → ℝ, ℝ, ℤ）。数の集合だけの文でなければ `None`（商の左側。`quotient.rs`）
 pub(super) fn letters(text: &str) -> Option<Vec<char>> {
     let p = read(text).filter(|p| !p.bad && p.parts.iter().all(|(p, _)| p.lo.is_none() && p.hi.is_none()))?;
+    // ℂ^{1000000007} の文字を 1 つずつ並べない（何千次元もの商は、どのみち描けない）
+    (p.parts.iter().fold(0u64, |s, (_, n)| s.saturating_add(*n as u64)) <= 4096).then_some(())?;
     Some(p.parts.iter().flat_map(|(p, n)| std::iter::repeat_n(p.letter, *n as usize)).collect())
 }
 

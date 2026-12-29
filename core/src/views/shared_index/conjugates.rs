@@ -454,7 +454,7 @@ pub(super) fn whole_numbers(line: &str, sheet: &Sheet) -> Result<Option<(String,
     // 定義のまま書いた ∃m∈ℤ E = m（m = E）も、E ∈ ℤ
     let exists = || {
         let rest = body.strip_prefix("@exists")?;
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
         let (m, _) = rest[1..end].split_once('∈').filter(|(_, set)| set.trim() == "ℤ")?;
         let (l, r) = rest[end + 1..].trim_start_matches([',', ' ', ':']).split_once('=')?;
         let (m, l, r) = (m.trim(), l.trim(), r.trim());

@@ -352,6 +352,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    if let Err(e) = crate::depth::check(source) {
+        return Report { outcome: Outcome::NotFound(e), ..evaluate_plain("", params, work_limit) };
+    }
     // 大きさが文字の行列（文書 37 の LN2）
     if let Some(rep) = crate::family::report(source) {
         return rep;

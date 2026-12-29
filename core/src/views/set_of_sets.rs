@@ -88,7 +88,8 @@ pub(crate) fn matching(text: &str) -> Option<usize> {
         '⟦' => close == '⟧',
         '⦃' => close == '⦄',
         '{' => close == '}',
-        _ => true,
+        // 開き括弧で始まらない文に、組の閉じ括弧は無い（1 字目を「閉じ括弧」と答えると、中身 [1..0] を取り出す所で落ちる）
+        _ => false,
     };
     paired.then_some(end)
 }

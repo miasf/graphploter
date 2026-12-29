@@ -906,6 +906,34 @@ fn list(n: &Nodes) -> Result<Expr, String> {
     Ok(Expr::list(out))
 }
 
+thread_local! {
+    /// [`node`] が今、点を求めている分割の名前
+    static FOLLOWING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 求めている間の印（捨てると外れる）
+struct Following;
+
+impl Following {
+    /// もう求めている途中の名前なら None
+    fn enter(name: &str) -> Option<Following> {
+        FOLLOWING.with(|f| {
+            let mut f = f.borrow_mut();
+            if f.iter().any(|n| n == name) {
+                return None;
+            }
+            f.push(name.to_string());
+            Some(Following)
+        })
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        FOLLOWING.with(|f| f.borrow_mut().pop());
+    }
+}
+
 /// 分割の点 `x_(k)`・`x_2`（[`super::claimed_value`] から。引き受けた名前でも、スライダー・数列・定義の名前でもないとき）
 pub(crate) fn node(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
     let digits;
@@ -924,6 +952,9 @@ pub(crate) fn node(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
         return Ok(None);
     }
     let Some(name) = by_letter(&x.defs.views, letter)? else { return Ok(None) };
+    // 分割の点の行 Δ={x_k} の中の x_k そのもの（x_k=… の行が無い・その行を読んでいる途中）は、Δ の点からは決まらない。
+    // Δ を求めている間にもう一度 Δ を求めに来たら、点の文字として読まずに「x が定義されていません」にする（互いを読み続けない）
+    let Some(_following) = Following::enter(&name) else { return Ok(None) };
     let nodes = nodes_of(x, &Expr::Var(name.clone()))?;
     let k = index_of(x, index, &nodes, letter)?;
     if k < 0 || k as usize > nodes.n {
@@ -1086,6 +1117,11 @@ impl<'a, 'r> Axis<'a, 'r> {
         let mut out = vec![self.at(n.a, 0.0), self.at(n.b, 0.0), BREAK];
         let mut last = f64::NEG_INFINITY;
         for k in 0..=n.n {
+            // 点が何億個もあると、画面の 1 画素より細かい点を飛ばすだけで終わらない
+            if k % 4096 == 0 && crate::timing::overtime() {
+                crate::expand::add_note(&format!("分割の点は、{} 個のうち {} 個まで描きました", crate::timing::count_text(n.n as f64 + 1.0), crate::timing::count_text(k as f64)));
+                break;
+            }
             let v = n.at(k);
             if k > 0 && k < n.n && v - last < step {
                 continue;

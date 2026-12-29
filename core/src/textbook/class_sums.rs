@@ -102,7 +102,7 @@ impl<'a> Reader<'a> {
     fn group(&mut self) -> Option<&'a str> {
         self.skip();
         let rest = self.rest().strip_prefix('(').map(|_| self.rest())?;
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
         self.at += end + 1;
         Some(&rest[1..end])
     }

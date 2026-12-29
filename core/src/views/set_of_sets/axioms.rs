@@ -196,7 +196,7 @@ struct World {
 /// いちばん外の量化の範囲が名前 `M` で、その行が ∈ の図を出していれば、その行
 fn world_row(row: &Row, text: &str) -> Option<World> {
     let rest = ["@forall", "@exists", "@unique"].iter().find_map(|q| text.trim_start().strip_prefix(q))?.trim_start();
-    let end = matching(rest)?;
+    let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
     let name = name_of(rest[1..end].split_once('∈')?.1)?;
     let settings = row.settings_of(&name);
     (universe::view(&settings) == Some(universe::View::World)).then_some(())?;

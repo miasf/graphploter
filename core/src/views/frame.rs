@@ -589,6 +589,10 @@ fn arc(row: &Row, p: P3, t: P3, n: P3, r: f64, half: f64) -> Vec<P3> {
         let mut a = 0.0;
         while a < half {
             let step = ((outside(row, at(sign * a)) + w) / 300.0 / r).min(std::f64::consts::PI / 180.0);
+            // 半径があふれて ∞ になった円（値が 10^9 を超える曲線）では、刻みが 0 になって進まない
+            if a + step <= a {
+                break;
+            }
             a = (a + step).min(half);
             out.push(at(sign * a));
         }

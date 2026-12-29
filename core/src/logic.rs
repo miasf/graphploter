@@ -269,8 +269,22 @@ pub(crate) fn undefined_set(n: &str) -> String {
 /// 座標が有理数かどうかを式にできないときの誤りの頭
 pub(crate) const NOT_DRAWN_Q: &str = "有理数の集合 ℚ は描けません";
 
-/// 点 p が集合 s に属するという条件
+/// 点 p が集合 s に属するという条件。集合の演算の木を下りる所は小さな関数に分けておく
+/// （全部を 1 つに書くと 1 段 9 KB になり、[0,1]∪[2,3]∪… を 100 個並べただけでスタックがあふれる）
 pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
+    Ok(match s {
+        SetE::Union(a, b) => Formula::Or(vec![member(p, a, sets)?, member(p, b, sets)?]),
+        SetE::Inter(a, b) => Formula::And(vec![member(p, a, sets)?, member(p, b, sets)?]),
+        SetE::Diff(a, b) => Formula::And(vec![member(p, a, sets)?, Formula::Not(Box::new(member(p, b, sets)?))]),
+        SetE::SymDiff(a, b) => Formula::Xor(Box::new(member(p, a, sets)?), Box::new(member(p, b, sets)?)),
+        SetE::Complement(a) => Formula::Not(Box::new(member(p, a, sets)?)),
+        _ => return member_of_one(p, s, sets),
+    })
+}
+
+/// 集合の演算でない集合 s（区間・内包・名前・像など）の [`member`]
+#[inline(never)]
+fn member_of_one(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
     // 点の名前（定義 A = (1, 2)）は、その組の所属（A ∈ C。2026-12-09 の AB2c）
     if let Expr::Var(n) = p {
         if let Some(t) = crate::expand::defined_point(n) {
@@ -409,11 +423,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             }
             Formula::And(out)
         }
-        SetE::Union(a, b) => Formula::Or(vec![member(p, a, sets)?, member(p, b, sets)?]),
-        SetE::Inter(a, b) => Formula::And(vec![member(p, a, sets)?, member(p, b, sets)?]),
-        SetE::Diff(a, b) => Formula::And(vec![member(p, a, sets)?, Formula::Not(Box::new(member(p, b, sets)?))]),
-        SetE::SymDiff(a, b) => Formula::Xor(Box::new(member(p, a, sets)?), Box::new(member(p, b, sets)?)),
-        SetE::Complement(a) => Formula::Not(Box::new(member(p, a, sets)?)),
+        SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..) | SetE::Complement(_) => return member(p, s, sets),
         // 位相の演算は点の近くを見て決まるので、1 点の条件の式にならない（描くのは [`topology`] の木。文書 11 の BD3）
         // 数直線の集合なら、区間と点に直せる（文書 26 の SN22）
         SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => match crate::views::topology::resolved_at(p, s) {
@@ -1289,7 +1299,12 @@ pub(crate) fn resolve(f: &Formula, coords: &[String], sets: SetLookup) -> Result
     Ok(match f {
         Formula::In(p, s) => resolve(&member(p, s, sets)?, coords, sets)?,
         Formula::Set(s) => {
-            let n = arity(s, sets)?.clamp(1, coords.len());
+            let n = arity(s, sets)?;
+            // 点の座標が無い所（∀・∃ の範囲・集合の比べ）に、集合だけが書いてある（(a,b)∈A の「(a,b)∈」を書き落とした）
+            if coords.is_empty() {
+                return Err("ここには条件を書いてください（集合だけが書いてあります。x ∈ A のように、何が属するかも書いてください）".into());
+            }
+            let n = n.clamp(1, coords.len());
             let p = if n == 1 {
                 Expr::Var(coords[0].clone())
             } else {
@@ -1363,6 +1378,20 @@ fn nnf(f: &Formula, neg: bool) -> Nnf {
         Formula::Nand(a, b) => and_or(vec![nnf(a, !neg), nnf(b, !neg)], neg),
         Formula::Nor(a, b) => and_or(vec![nnf(a, !neg), nnf(b, !neg)], !neg),
         Formula::In(..) | Formula::Set(_) | Formula::Big { .. } | Formula::Quant { .. } => Nnf::False, // resolve の後には残らない
+    }
+}
+
+/// [`nnf`] で開いた後の原子の数の上限（メモリの守り。1 つ 200 バイトほど）
+const MOST_OPENED: u64 = 1 << 21;
+
+/// [`nnf`] で開いた後の原子の数（⇔・⊕ は両側を 2 回ずつ書くので、n 個並べると 2ⁿ 倍になる）。作る前に数える
+fn opened_size(f: &Formula) -> u64 {
+    match f {
+        Formula::Not(a) => opened_size(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().fold(0, |s, g| s.saturating_add(opened_size(g))),
+        Formula::Xor(a, b) | Formula::Iff(a, b) => opened_size(a).saturating_add(opened_size(b)).saturating_mul(2),
+        Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => opened_size(a).saturating_add(opened_size(b)),
+        _ => 1,
     }
 }
 
@@ -1464,9 +1493,8 @@ fn contradicts(p: &Lit, q: &Lit) -> bool {
     }
 }
 
-/// かたまり `a` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
-fn join(a: &[Lit], b: &[Lit]) -> Option<Vec<Lit>> {
-    let mut c = a.to_vec();
+/// かたまり `c` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
+fn join(mut c: Vec<Lit>, b: &[Lit]) -> Option<Vec<Lit>> {
     for l in b {
         if c.iter().any(|m| contradicts(m, l)) {
             return None;
@@ -1476,6 +1504,57 @@ fn join(a: &[Lit], b: &[Lit]) -> Option<Vec<Lit>> {
         }
     }
     Some(c)
+}
+
+/// 長いかたまりに原子を足すときの、比べる相手の表。矛盾する原子・同じ原子は、同じ式の組か、同じ式を数と比べるものだけなので
+/// （[`contradicts`]）、その式の指紋ごとに番号を持てば、何万個あっても 1 つずつ比べずに済む
+#[derive(Default)]
+struct Nearby {
+    /// 指紋 → かたまりの中の番号
+    at: std::collections::HashMap<u64, Vec<usize>>,
+    /// 表に入れた原子の数
+    known: usize,
+}
+
+impl Nearby {
+    fn key(l: &Lit) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let of = |e: &Expr| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            format!("{e:?}").hash(&mut h);
+            h.finish()
+        };
+        match bound(l) {
+            Some((e, _)) => of(e),
+            None => of(&l.l).wrapping_add(of(&l.r)),
+        }
+    }
+
+    /// かたまり `c` に `b` の原子を足す（[`join`] と同じ答え）。矛盾すれば false
+    fn add(&mut self, c: &mut Vec<Lit>, b: &[Lit]) -> bool {
+        if c.len() + b.len() < 64 {
+            match join(std::mem::take(c), b) {
+                Some(d) => *c = d,
+                None => return false,
+            }
+            return true;
+        }
+        for (k, l) in c.iter().enumerate().skip(self.known) {
+            self.at.entry(Self::key(l)).or_default().push(k);
+        }
+        for l in b {
+            let near = self.at.entry(Self::key(l)).or_default();
+            if near.iter().any(|&k| contradicts(&c[k], l)) {
+                return false;
+            }
+            if !near.iter().any(|&k| c[k] == *l) {
+                near.push(c.len());
+                c.push(l.clone());
+            }
+        }
+        self.known = c.len();
+        true
+    }
 }
 
 /// かたまりの並びに足す（原子の並びだけ違う同じかたまりは 1 つにする。原子は [`join`] で重ならない）
@@ -1506,12 +1585,24 @@ fn dnf(f: &Nnf, cap: usize) -> Option<Vec<Vec<Lit>>> {
         }
         Nnf::And(v) => {
             let mut acc: Vec<Vec<Lit>> = vec![Vec::new()];
+            let mut near = Nearby::default();
             for g in v {
                 let d = dnf(g, cap)?;
                 let mut next = Vec::new();
+                // かたまりが 1 つずつなら、写さずに足していく（∀n ∈ ℕ を開いた、何万個もの「かつ」）
+                if let ([a], [b]) = (acc.as_mut_slice(), d.as_slice()) {
+                    if crate::timing::overtime_now_and_then() {
+                        return None;
+                    }
+                    if !near.add(a, b) {
+                        acc.clear();
+                    }
+                    continue;
+                }
+                near = Nearby::default();
                 for a in &acc {
                     for b in &d {
-                        if let Some(c) = join(a, b) {
+                        if let Some(c) = join(a.clone(), b) {
                             push_clause(&mut next, c);
                             if next.len() > cap {
                                 return None;
@@ -1558,8 +1649,11 @@ fn dnf_size(f: &Nnf) -> u64 {
 /// 論理式を選言標準形にする。`coords` は表示中の座標の名前、`sets` は集合の名前の定義
 pub fn clauses(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Vec<Vec<Lit>>, String> {
     let resolved = resolve(f, coords, sets)?;
+    if opened_size(&resolved) > MOST_OPENED {
+        return Err("条件が複雑すぎます（⇔・⊕ を「かつ」「または」に開くと、並べた数だけ 2 倍になります。⇔・⊕ を減らしてください）".into());
+    }
     let n = nnf(&resolved, false);
-    let mut out = dnf(&n, MAX_CLAUSES).ok_or_else(|| too_many_clauses(dnf_size(&n)))?;
+    let mut out = dnf(&n, MAX_CLAUSES).ok_or_else(|| if crate::timing::overtime() { crate::timing::OVERTIME.to_string() } else { too_many_clauses(dnf_size(&n)) })?;
     // 全部のかたまりが矛盾したら、刈り込む前の初めのかたまりを 1 つ残す（空集合の式として今までどおり描く。
     // x > 0 ∧ x < 0 の領域の行は、空集合の「開いていて閉じている」の説明になる）
     if out.is_empty() {
@@ -2178,7 +2272,7 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     }
     let near = approximated(f, params, opts, sets);
     // 「または」で分けると多すぎて描けない式になっていないか
-    let heavy = |g: &Formula| resolve(g, &opts.coords, sets).is_ok_and(|g| dnf(&nnf(&g, false), MAX_CLAUSES).is_none());
+    let heavy = |g: &Formula| resolve(g, &opts.coords, sets).is_ok_and(|g| opened_size(&g) > MOST_OPENED || dnf(&nnf(&g, false), MAX_CLAUSES).is_none());
     if near.as_ref().is_ok_and(|(g, notes)| notes.is_empty() && !heavy(g)) {
         return near;
     }

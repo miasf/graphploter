@@ -268,7 +268,7 @@ pub(super) fn all(text: &str) -> Option<Set> {
         let c = bare(c);
         if let Some(rest) = c.strip_prefix("@forall") {
             let rest = rest.trim_start();
-            let end = matching(rest)?;
+            let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
             let (var, over) = rest[1..end].split_once('∈')?;
             let var = name_of(var)?;
             let body = bare(rest[end + 1..].trim_start_matches([' ', ',']));
@@ -312,8 +312,9 @@ fn formula(text: &str, letters: &Letters, hit: &mut bool) -> Option<String> {
     let t = bare(text);
     for q in ["@forall", "@exists"] {
         let Some(rest) = t.strip_prefix(q) else { continue };
+        // 範囲は丸括弧の中（@exists⦃…⦄ は書き間違い。波括弧は 1 字でないので、中身も取り出せない）
         let rest = rest.trim_start();
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.starts_with('('))?;
         let (var, over) = rest[1..end].split_once('∈')?;
         let name = name_of(var)?;
         let (over, numeral) = match term(over, letters, hit) {
@@ -439,7 +440,7 @@ fn term(text: &str, letters: &Letters, hit: &mut bool) -> Option<Term> {
     let mut rest = t;
     while let Some(k) = rest.find("abs(") {
         let inner = &rest[k + 3..];
-        let end = matching(inner)?;
+        let end = matching(inner).filter(|_| inner.is_char_boundary(1))?;
         out.push_str(&rest[..k]);
         raw.push_str(&rest[..k]);
         match term(&inner[1..end], letters, hit)? {

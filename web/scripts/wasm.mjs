@@ -44,15 +44,18 @@ const kinds = compareOnly ? [] : both ? [false, true] : [process.argv.includes('
 // -Cllvm-args は LLVM の内側の名前なので、rustc を上げて「Unknown command line argument」と出たら、ここを空にすれば今までどおり組み立つ
 const SMALLER = fast ? '' : '-C llvm-args=-inline-threshold=100 -C llvm-args=-inlinecold-threshold=45'
 
+// WASM の中のスタックを 1 MB（既定）から 4 MB に広げる。長い和（1+1+… を 120 個）や深い括弧の木をたどると、1 MB ではあふれて計算が止まる
+const STACK = '-C link-arg=-zstack-size=4194304'
+
 /** SIMD 版・SIMD 無し版の環境（RUSTFLAGS と置き場） */
 function envFor(nosimd) {
   const env = { ...process.env }
   if (nosimd) {
-    env.RUSTFLAGS = SMALLER
+    env.RUSTFLAGS = `${STACK} ${SMALLER}`.trim()
     // ビルドの置き場を分ける（RUSTFLAGS が違うビルドを同じ置き場で交互に作ると、毎回全部作り直しになる）
     env.CARGO_TARGET_DIR = path.join(core, 'target', 'nosimd')
   } else {
-    env.RUSTFLAGS = `-C target-feature=+simd128 ${SMALLER}`.trim()
+    env.RUSTFLAGS = `-C target-feature=+simd128 ${STACK} ${SMALLER}`.trim()
   }
   return env
 }

@@ -104,9 +104,11 @@ fn rewritten(text: &str, family: &dyn Fn(&str) -> bool, taken: &dyn Fn(&str) -> 
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix(PLAIN) {
             let end = closing(after).unwrap_or(after.len());
-            if end < after.len() && starts_with_set(&after[end + 1..], family) {
+            // 閉じ括弧の後ろ（閉じ間違いの ⦄ は 3 バイト）
+            let next = end + after[end..].chars().next().map_or(0, char::len_utf8);
+            if end < after.len() && starts_with_set(&after[next..], family) {
                 out.push_str(&format!("@{OP}({})", &after[..end]));
-                rest = &after[end + 1..];
+                rest = &after[next..];
                 changed = true;
                 continue;
             }
@@ -298,7 +300,7 @@ fn open_pairs(source: &str) -> Option<String> {
 fn points(source: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Option<String> {
     let at = source.find(PLAIN)?;
     let after = &source[at + PLAIN.len()..];
-    let end = closing(after)?;
+    let end = closing(after).filter(|&k| after[k..].starts_with(')'))?;
     let (n, _) = after[..end].split_once(',')?;
     let rest = after[end + 1..].trim_start();
     let name: String = rest.chars().take_while(|c| word(*c)).collect();

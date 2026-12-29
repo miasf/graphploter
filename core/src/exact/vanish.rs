@@ -141,6 +141,9 @@ pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zer
     // 読みやすい小さな整数の点を先に
     let small = (0..12).map(|k| vars.iter().enumerate().map(|(i, v)| (v.clone(), Term::int([1, 2, 0, 1, 3, 2, 1][(k * (i + 1) + k / 7) % 7]))).collect::<Vec<_>>());
     for point in small.chain(assume::sample_points(&vars, a, 16)) {
+        if crate::timing::overtime() {
+            break;
+        }
         let at = |t: &Term| -> Option<ball::Ball> {
             let mut out = t.clone();
             for (n, v) in &point {

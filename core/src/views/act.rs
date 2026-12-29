@@ -945,6 +945,9 @@ fn half(a: V3, b: V3) -> V3 {
     [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0)
 }
 
+/// 写し 1 つの曲がった辺・面を分ける数の上限（メモリの守り。何千倍にも引き伸ばす写像 (y,-x+20y+y²) では、どこまで分けても曲がって見える）
+const MOST_PIECES: usize = 1 << 18;
+
 impl Bend<'_> {
     /// 辺 ab（写り先 a, b、真ん中の写り先 m）を分けるか
     fn curved(&self, a: P3, b: P3, m: P3) -> bool {
@@ -964,7 +967,7 @@ impl Bend<'_> {
         let mut now: Vec<(V3, P3, bool)> = run.iter().copied().zip((self.send)(run)).map(|(p, q)| (p, q, false)).collect();
         for depth in 0..14 {
             let mids: Vec<V3> = (1..now.len()).filter(|&k| !now[k].2).map(|k| half(now[k - 1].0, now[k].0)).collect();
-            if mids.is_empty() {
+            if mids.is_empty() || now.len() > MOST_PIECES {
                 break;
             }
             let sent = (self.send)(&mids);
@@ -1000,6 +1003,7 @@ impl Bend<'_> {
             if now.is_empty() {
                 return;
             }
+            let last = depth == DEPTH || now.len() > MOST_PIECES;
             let mids: Vec<V3> = now.iter().flat_map(|(t, _)| [half(t[0], t[1]), half(t[1], t[2]), half(t[2], t[0])]).collect();
             let sent = (self.send)(&mids);
             let mut next = Vec::new();
@@ -1008,7 +1012,7 @@ impl Bend<'_> {
                 // 辺ごとに決める（隣の三角形と同じ答えになるので、隙間ができない）
                 let cut = [0, 1, 2].map(|e| self.curved(q[e], q[(e + 1) % 3], n[e]));
                 let count = cut.iter().filter(|c| **c).count();
-                if count == 0 || depth == DEPTH {
+                if count == 0 || last {
                     // 最後まで曲がったままの大きな三角形は、値の飛ぶ所をまたいでいる
                     let whole = q.iter().flatten().all(|v| v.is_finite());
                     let torn = count > 0 && (0..3).any(|e| from_segment(q[e], q[(e + 1) % 3], q[(e + 1) % 3]) > 0.2 * self.size);
