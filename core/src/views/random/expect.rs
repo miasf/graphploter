@@ -87,6 +87,7 @@ impl Source {
             let t = table(*a as u64)?;
             return match &*t {
                 Table::Values(v, _) => Some(Source::Atoms(v.iter().map(|v| (*v, 1.0 / v_len(&t))).collect())),
+                Table::Weighted(w) => Some(Source::Atoms(w.at.iter().copied().zip(w.p.iter().copied()).collect())),
                 Table::Density(..) => Some(Source::Own(t)),
                 _ => None,
             };
@@ -520,13 +521,29 @@ fn integral(source: &Source, parts: &[Expr], var: &str, params: &Params) -> Foun
             }
         }
         let (mut total, mut large) = (0.0, 0.0f64);
-        for w in points.windows(2) {
+        // 区間ごとの、中の 31 点の値
+        let probes: Vec<Vec<f64>> = points
+            .windows(2)
+            .map(|w| {
+                (1..32)
+                    .map(|k| {
+                        let mut y = [0.0];
+                        f(&[inside_of(w[0], w[1], f64::from(k) / 32.0)], &mut y);
+                        y[0]
+                    })
+                    .collect()
+            })
+            .collect();
+        let bound = |w: &[f64], v: &[f64]| if (w[1] - w[0]).is_finite() { (w[1] - w[0]) * v.iter().fold(0.0f64, |m, y| m.max(y.abs())) } else { 0.0 };
+        let around = points.windows(2).zip(&probes).map(|(w, v)| bound(w, v)).fold(0.0f64, f64::max);
+        for (w, v) in points.windows(2).zip(&probes) {
             // 条件の外（どこも 0）の区間は飛ばす
-            if (1..32).all(|k| {
-                let mut y = [0.0];
-                f(&[inside_of(w[0], w[1], f64::from(k) / 32.0)], &mut y);
-                y[0] == 0.0
-            }) {
+            if v.iter().all(|y| *y == 0.0) {
+                continue;
+            }
+            // 丸めだけ違う 2 つの端の間（sin² の 0 の点と範囲の端 π など）は、相対の誤差の目標に届かない。答えの桁に出ない大きさなら、点の値で足す
+            if (w[1] - w[0]).is_finite() && w[1] - w[0] <= 1e-6 * sd && v.iter().all(|y| y.is_finite()) && bound(w, v) <= 1e-17 * around {
+                total += (w[1] - w[0]) * v.iter().sum::<f64>() / v.len() as f64;
                 continue;
             }
             let budget = Budget::new(400_000);

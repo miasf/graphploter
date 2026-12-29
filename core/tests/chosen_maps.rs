@@ -78,7 +78,7 @@ fn letters_given_by_their_reciprocal() {
     says(&["((1)/(x))=3"], "陰関数");
     // 分布で決めた U の逆数 V = 1/U は、V の定義（P(1/U ≤ 2) = P(U ≥ 1/2) = 1/2）
     says(&["U∼U(0,1)", "V=((1)/(U))", "@prob(@cases(1,V<=2;0)) =((1)/(2))"], "左辺: 値 0.5");
-    says(&["U∼U(0,1)", "V=((1)/(U))", "@prob(@cases(1,V<=4;0)) =((1)/(2))"], "左辺: 値 0.75");
+    says(&["U∼U(0,1)", "V=((1)/(U))", "@prob(@cases(1,V<=4;0)) =((1)/(2))"], "（偽）。左辺: 値 0.75");
     let given = |r: f64| Sets::new().slider("R", r).read("((1)/(R))=((1)/(2))").unwrap_or_else(|e| e);
     assert!(given(2.0).contains("（真）"), "{}", given(2.0));
     assert!(given(3.0).contains("（偽）"), "{}", given(3.0));

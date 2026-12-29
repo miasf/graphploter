@@ -16,10 +16,19 @@ export function writtenMatrix(latex: string): [number, number] | null {
   return cols.every((c) => c === cols[0]) ? [rows.length, cols[0]] : null
 }
 
+/** 見えない状態の列の命令の行か（⚙ は状態の名前だけ。core/src/views/chain/hidden.rs） */
+export const isHiddenStates = (latex: string): boolean => /^\s*(?:[A-Za-z](?:_\{?\w+\}?)?\s*=\s*)?\\operatorname\{(?:viterbi|forward|posterior)\}/.test(latex)
+
+/** 時刻ごとの推移 p_{t+1} = p_t P_t の行か（右辺が、左辺と同じ名前の 1 つ前の項から始まる積） */
+export function isCourse(latex: string): boolean {
+  const m = /^\s*([A-Za-z]|\\[a-z]+)_\{\s*([A-Za-z])\s*\+\s*1\s*\}\s*=\s*([A-Za-z]|\\[a-z]+)_(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))\s*(\S.*)$/.exec(latex)
+  return !!m && m[1] === m[3] && m[2] === (m[4] ?? m[5]) && !/[+=<>-]/.test(m[6].replace(/\{[^{}]*\}/g, '')) && /^(?:[A-Z]|\\begin|\\left|\\cdot)/.test(m[6])
+}
+
 /** ⚙「推移の図」を出す行か: 正方行列の行・行列の積や累乗だけの行と、もう入れた行（誤りでも、戻せるように） */
 export function isChainRow(item: Row): boolean {
   if (item.param !== undefined) return false
-  if (item.view?.chain === true) return true
+  if (item.view?.chain === true || isHiddenStates(item.latex) || isCourse(item.latex)) return true
   const size = writtenMatrix(item.latex)
   if (size) return size[0] === size[1] && size[0] > 1
   // ほかの行で決めた行列の P^2・AB。大きさは分からないので、正方でなければ計算エンジンが知らせる

@@ -2,10 +2,13 @@
 // 計算エンジンは行の条件を初期値・初期時刻の欄より優先して解く（core/src/equation.rs の ode_line）。ここでは欄と行を同じ値にそろえる
 
 import { latexToText } from './latex.ts'
-import { bare, baseOf, odeSystems, type OdeSystem } from './odeSystems.ts'
+import { bare, baseOf, COORDINATES, odeSystems, type OdeSystem } from './odeSystems.ts'
 
 /** 状態の名前になるギリシャ文字 */
 const GREEK = /^\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega)$/
+
+/** 座標の文字を添字に持つ成分の名前 p_x・p_theta */
+const COMPONENT = new RegExp(`^[A-Za-z]+_(?:${COORDINATES})'*$`)
 
 /** 行の中の条件 1 つ */
 export interface OdeCondition {
@@ -131,7 +134,7 @@ export function odeConditions(latex: string): OdeCondition[] {
       return
     }
     name = bare(name)
-    if (!/^[A-Za-z]'*$/.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
+    if (!/^[A-Za-z]'*$/.test(name) && !COMPONENT.test(name) && !(GREEK.test(toks[p.from].t) && `\\${baseOf(name)}` === toks[p.from].t)) return
     let v = eq + 1
     while (v < p.to && SPACE.has(toks[v].t)) v++
     if (v >= p.to) return
@@ -284,7 +287,7 @@ function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
 /** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
 export function initialRow(latex: string): OdeCondition[] | null {
   // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
-  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(\\]|$)/.test(latex) || !latex.includes('=')) return null
+  if (!/^[\s\\,;:!~]*(?:[A-Za-z]|\\[A-Za-z]+)\s*(?:['’^{(_\\]|$)/.test(latex) || !latex.includes('=')) return null
   const toks = tokenize(latex)
   const conds = odeConditions(latex)
   const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
@@ -385,9 +388,17 @@ export function solutionUses(list: OdeRow[], given: Map<number, GivenConditions>
     toks.forEach((t, i) => {
       if (!/^[A-Za-z]$/.test(t.t) && !GREEK.test(t.t)) return
       let j = i + 1
+      let name = t.t.replace('\\', '')
+      // 成分 p_x(1)・p_{\theta}(1)
+      if (toks[j]?.t === '_') {
+        const braced = toks[j + 1]?.t === '{' && toks[j + 3]?.t === '}'
+        name += `_${toks[j + (braced ? 2 : 1)]?.t.replace('\\', '')}`
+        if (!COMPONENT.test(name)) return
+        j += braced ? 4 : 2
+      }
       while (toks[j]?.t === "'" || toks[j]?.t === '’') j++
       if (toks[j]?.t === '\\left') j++
-      if (toks[j]?.t === '(') called.add(t.t.replace('\\', ''))
+      if (toks[j]?.t === '(') called.add(name)
     })
     const fits = (_: unknown, n: number) => settled[n] && rows[n].states!.some((s) => called.has(baseOf(s)))
     const near = rows.slice(0, k).findLastIndex(fits)

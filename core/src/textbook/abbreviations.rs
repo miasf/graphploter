@@ -4,7 +4,7 @@
 //! |---|---|
 //! | $\int_0^1f\,dx$・$\iint_Df\,dA$・$\int_0^1fg\,dx$（$f$・$g$ は関数の行） | $\int_0^1f(x)\,dx$・$\iint_Df(x,y)\,dA$ |
 //! | $D_xf(x)$・$D_x^2f(x)$・$D^2f(x)$（$f$ は 1 変数） | $\frac d{dx}f(x)$・$\frac{d^2}{dx^2}f(x)$ |
-//! | $A^t$・$A^H$（$A$ は行列の行） | 転置 $A^\top$・随伴 $A^\dagger$ |
+//! | $A^t$・$A'$・$A^H$（$A$ は行列の行） | 転置 $A^\top$・随伴 $A^\dagger$ |
 //! | $\mathfrak R(z)$・$\mathfrak I(z)$・$\operatorname{Ln}z$ | $\operatorname{Re}z$・$\operatorname{Im}z$・主値 $\operatorname{Log}z$ |
 //! | $\operatorname{frac}(x)$・$\operatorname{Vol}(\{\dots\})$ | $x-\lfloor x\rfloor$・$\lvert\{\dots\}\rvert$ |
 //! | $E[X]$（$X\sim\dots$ の行がある） | 期待値 $\mathbb E[X]$ |
@@ -23,7 +23,7 @@ use super::{Read, Sheet};
 use crate::generic::body::Scan;
 use crate::parser::Tok;
 
-fn say(notes: &mut Vec<String>, text: String) {
+pub(super) fn say(notes: &mut Vec<String>, text: String) {
     if !notes.contains(&text) {
         notes.push(text);
     }
@@ -109,7 +109,7 @@ fn integrands(text: &str, vars: &[String], sheet: &Sheet, notes: &mut Vec<String
 }
 
 /// 集合の行の名前か、区間・波括弧・ℝ で書いた集合か
-fn is_set(text: &str, sheet: &Sheet) -> bool {
+pub(super) fn is_set(text: &str, sheet: &Sheet) -> bool {
     let t = text.trim();
     let written = |t: &str| t.starts_with(['⦃', '[', ']', 'ℝ', 'ℤ', 'ℕ', 'ℚ']) || t.contains(['∪', '∩', '∖']) || t.contains('∞') && t.starts_with('(') && t.ends_with(')');
     written(t)
@@ -333,6 +333,14 @@ fn short(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
             Some((k + 1, format!(" {text} "), format!("{} は{letter}", if name == "frak_R" { "ℜ" } else { "ℑ" })))
         }
         "Ln" if !given(sheet, "Ln") => Some((k + 1, "{Log}".into(), "Ln は、対数の主値 Log".into())),
+        // Tr(A)（A は行列の行）
+        "Tr" if called => {
+            let end = s.close(k + 1)?;
+            let inner = Scan::new(&s.chars(s.end(k + 1), s.start(end)))?;
+            let matrix = |n: &String| sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(n.as_str()) && r.trim_start().starts_with('⟦')));
+            let own = sheet.others.iter().any(|l| l.trim_start().starts_with("{Tr}") && l.contains('=') && l.trim() != s.chars(0, s.len()).trim());
+            (!own && !inner.names().is_empty() && inner.names().iter().any(matrix)).then(|| (k + 1, " @tr ".into(), String::new()))
+        }
         "frac" if called && !given(sheet, "frac") => {
             let end = s.close(k + 1)?;
             let inner = s.chars(s.end(k + 1), s.start(end));
@@ -374,6 +382,11 @@ fn short(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
         }
         n => {
             let matrix = sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(n) && r.trim_start().starts_with('⟦')));
+            // 転置を A' と書く本もある（行列の関数の導関数 U'(t) は、後ろに括弧が来る）
+            if matrix && s.tok(k + 1) == Some(&Tok::Prime) && !matches!(s.tok(k + 2), Some(Tok::Prime | Tok::LParen)) && s.names().iter().all(|n| n != "t") {
+                let shown = crate::expand::screen_name(n);
+                return Some((k + 2, format!("{}^(T)", crate::generic::body::written(n)), format!("{shown}' は {shown} の転置")));
+            }
             let (mark, by, what) = match power(k + 1).and_then(|t| var(Some(t)))? {
                 "t" => ("T", "t", "転置"),
                 "H" => ("†", "H", "随伴（共役転置）"),
@@ -397,7 +410,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             text = new;
         }
     }
-    let marks = ["D_(", "D^(", "{frak_", "{Ln}", "{frac}", "{Vol}", "E[", "^(t)", "^(H)", "∼B(", "]^(", "⦄'", "⦄ '", ")^(", ") ^(", "d(", "supof(", "infof(", "maxof(", "minof(", "∖⦃", "∖ ⦃", "gcd", "@forall(", "conj(", "@cl("];
+    let marks = ["'", "D_(", "D^(", "{frak_", "{Ln}", "{frac}", "{Vol}", "{Tr}", "E[", "^(t)", "^(H)", "∼B(", "]^(", "⦄'", "⦄ '", ")^(", ") ^(", "d(", "supof(", "infof(", "maxof(", "minof(", "∖⦃", "∖ ⦃", "gcd", "@forall(", "conj(", "@cl("];
     if marks.iter().any(|m| text.contains(m)) {
         if let Some(s) = Scan::new(&text) {
             let (mut out, mut from, mut k) = (String::new(), 0, 0);

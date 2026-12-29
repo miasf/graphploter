@@ -1,6 +1,7 @@
 // 無限の側の、行の全体の形で決まる書き方（文書 42 の ST9）を、計算エンジンの文に。
 // - `… \text{ in }\mathbb Q_2`・`…\quad(\mathbb Q_2)` → ` @padicin(2) …`（等号と収束を p 進の距離で読む）
 // - `\varprojlim_{n}\mathbb Z/p^n\mathbb Z` → ` @invlim(n) ℤ/p^(n)ℤ`、`x\in\varprojlim…`・`(a_1,a_2,\dots)\in\varprojlim…` → `… ∈ @invlim(n) …`
+// - `\varprojlim_{n}X_n`・`\varprojlim_{n}[0,\frac1n]`（番号の付いた集合の族）→ ` @invlim(n) X_(n)`
 // - `\exists f\colon A\to B`（全単射・単射・全射の言葉か矢印の形つき）→ ` @mapexists(bijective;A;B) `
 // 当てはまらない行は null（ふつうの変換へ）
 
@@ -12,6 +13,19 @@ const LIMIT = new RegExp(R`\\varprojlim\s*(?:_\s*(?:\{([^{}]*)\}|([a-z])))?${GAP
 const ARROWS: Record<string, string> = { to: 'any', rightarrow: 'any', longrightarrow: 'any', hookrightarrow: 'injective', rightarrowtail: 'injective', twoheadrightarrow: 'surjective' }
 const KINDS: [RegExp, string][] = [[/全単射|bijecti/, 'bijective'], [/単射|injecti/, 'injective'], [/全射|surjecti/, 'surjective']]
 
+/**
+ * 保存した行でも、書き並べた波括弧を集合と読む行か: 列の空間 `\{0,1\}^{\mathbb N}`・可算個の直積 `\prod_{n=1}^{\infty}\{0,1\}`・位相の言葉
+ * `\{0,1\}\text{ はコンパクト}`。そのままだと 2 つの元が開いた区間 (0, 1) になり、違う答えになる
+ */
+export function keepsBraces(latex: string): boolean {
+  if (!/\\(?:\{|lbrace(?![A-Za-z]))/.test(latex)) return false
+  const naturals = R`\\mathbb\s*(?:\{\s*N\s*\}|N(?![A-Za-z]))`
+  const power = new RegExp(R`\\(?:\}|rbrace(?![A-Za-z]))\s*\^\s*(?:\{\s*${naturals}\s*\}|${naturals})`)
+  const product = /\\prod\s*(?:_\s*(?:\{[^{}]*\}|\w)\s*)?\^\s*(?:\{\s*\\infty\s*\}|\\infty(?![A-Za-z]))\s*(?:\\left\s*)?\\(?:\{|lbrace(?![A-Za-z]))/
+  const words = /\\text(?:rm)?\s*\{[^{}]*(?:コンパクト|開|閉|有界|連結|compact|open|closed|bounded|connected)[^{}]*\}\s*$/
+  return power.test(latex) || product.test(latex) || words.test(latex)
+}
+
 export function unboundedRow(latex: string, convert: (latex: string) => string): string | null {
   if (latex.includes('\\mathbb') && /_/.test(latex)) {
     const m = PLACE.exec(latex)
@@ -19,7 +33,7 @@ export function unboundedRow(latex: string, convert: (latex: string) => string):
   }
   if (latex.includes('\\varprojlim')) {
     const m = LIMIT.exec(latex)
-    if (!m) return null
+    if (!m) return familyLimit(latex, convert)
     const [before, after] = [latex.slice(0, m.index), latex.slice(m.index + m[0].length)]
     if (after.trim() !== '') return null
     const text = `@invlim(${m[4] ?? m[5]}) ℤ/${m[3].replace(/[{}\s]/g, '')}^(${m[4] ?? m[5]})ℤ`
@@ -55,6 +69,19 @@ export function unboundedRow(latex: string, convert: (latex: string) => string):
     return ` @mapexists(${kind};${convert(m[2]).trim()};${convert(to).trim()}) `
   }
   return null
+}
+
+/** 番号の付いた集合の族の逆極限。番号は下付き（`n`・`n\in\mathbb N`・`n\to\infty`）か、無ければ族の添字の文字 */
+function familyLimit(latex: string, convert: (latex: string) => string): string | null {
+  const m = new RegExp(R`^(.*?)\\varprojlim\s*(?:_\s*(?:\{([^{}]*(?:\{[^{}]*\}[^{}]*)?)\}|([a-z])))?${GAP}(.*\S)\s*$`, 's').exec(latex)
+  if (!m) return null
+  const under = (m[2] ?? m[3] ?? '').trim()
+  const letter = /^([a-z])\s*(?:$|\\(?:in|to|ge|geq)(?![A-Za-z]))/.exec(under)?.[1] ?? (under === '' ? /^[A-Z]\s*_\s*\{?\s*([a-z])\s*\}?\s*$/.exec(m[4])?.[1] : undefined)
+  if (!letter) return null
+  const row = /^(.*?)\\(in|notin)(?![A-Za-z])\s*$/s.exec(m[1])
+  if (!row && m[1].trim() !== '') return null
+  const text = `@invlim(${letter}) ${convert(m[4]).trim()}`
+  return row ? `${sequence(row[1], convert)}${row[2] === 'in' ? '∈' : '∉'} ${text}` : ` ${text}`
 }
 
 /** 逆極限の元: 列 `(1,3,3,11,\dots)`・式で決めた列 `(a_n)`・数 */

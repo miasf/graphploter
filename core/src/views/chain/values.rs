@@ -97,7 +97,7 @@ fn not_chain(what: &str) -> String {
 }
 
 /// 有理数の式（分子か分母が f64 で書けないほど長ければ小数）
-fn fraction(r: &Rat) -> Expr {
+pub(super) fn fraction(r: &Rat) -> Expr {
     let part = |b: String| b.parse::<f64>().ok().filter(|v| v.abs() < 9e15);
     match (part(r.0.numerator().to_string()), part(r.0.denominator().to_string())) {
         (Some(n), Some(d)) if d == 1.0 => Expr::Num(n),
@@ -241,6 +241,9 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &crate::eval::Param
         "stationary" => still,
         "absorb" => absorb,
         "absorbtime" => absorb_time,
+        "forward" => super::hidden::forward,
+        "posterior" => super::hidden::posterior,
+        "viterbi" => super::hidden::viterbi,
         _ => return None,
     };
     let mut x = Expander::new(defs, params);

@@ -69,15 +69,15 @@ fn lines() -> Vec<String> {
 }
 
 /// 直積: 初めの有限個の因数と、その先の族
-struct Product {
-    letter: String,
-    from: i64,
-    first: Vec<String>,
-    body: String,
+pub(in crate::views) struct Product {
+    pub letter: String,
+    pub from: i64,
+    pub first: Vec<String>,
+    pub body: String,
 }
 
 /// `(0,1)×@prod(n,2,∞) ℝ`・`@prodsets(n;1) [0,1]`
-fn product(text: &str) -> Option<Product> {
+pub(in crate::views) fn product(text: &str) -> Option<Product> {
     let parts = split(bare(text), |c| c == '×');
     let (last, first) = parts.split_last()?;
     let all = lines();
@@ -85,14 +85,34 @@ fn product(text: &str) -> Option<Product> {
     Some(Product { letter, from, first: first.iter().map(|s| s.to_string()).collect(), body })
 }
 
+/// 番号の付いた族の直積（因数が ℤ/2ⁿℤ・決めた族 X_(n) でも）
+pub(in crate::views) fn product_of(text: &str) -> Option<Product> {
+    if let Some(p) = product(text) {
+        return Some(p);
+    }
+    let t = bare(text);
+    let (letter, from, end) = if let Some(r) = t.strip_prefix("@prodsets") {
+        let e = matching(r)?;
+        let (n, a) = r[1..e].split_once(';')?;
+        (n.trim().to_string(), a.trim().parse().ok()?, "@prodsets".len() + e + 1)
+    } else {
+        let r = t.strip_prefix("@prod").filter(|r| r.starts_with('('))?;
+        let e = matching(r)?;
+        let [n, a, "∞"] = split(&r[1..e], |c| c == ',')[..] else { return None };
+        (n.to_string(), a.parse().ok()?, "@prod".len() + e + 1)
+    };
+    let body = t[end..].trim().to_string();
+    (body.starts_with("ℤ/") || body.starts_with(char::is_uppercase)).then(|| Product { letter, from, first: Vec::new(), body })
+}
+
 /// 因数 1 つについて分かること
-struct Factor {
-    segs: Vec<Seg>,
+pub(in crate::views) struct Factor {
+    pub segs: Vec<Seg>,
     whole: bool,
     open: bool,
 }
 
-fn factor(text: &str) -> Option<Factor> {
+pub(in crate::views) fn factor(text: &str) -> Option<Factor> {
     let s = crate::views::setmath::read(text).ok()?;
     let v = crate::views::setmath::shape::segments(&s).or_else(|| (bare(text) == "ℝ").then(|| vec![Seg { lo: None, hi: None }]))?;
     let v = crate::views::setmath::shape::merged(v);
@@ -110,7 +130,7 @@ impl Product {
         }
     }
 
-    fn constant(&self) -> bool {
+    pub fn constant(&self) -> bool {
         put(&self.body, &self.letter, "7") == put(&self.body, &self.letter, "8")
     }
 
@@ -139,7 +159,7 @@ impl Product {
         Some((boxed, boxed && whole))
     }
 
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let shown = |t: &str| crate::views::unbounded::tidy(t);
         let first: String = self.first.iter().map(|t| format!("{} × ", shown(t))).collect();
         format!("{first}∏ {}", shown(&self.body))
@@ -169,7 +189,7 @@ fn same(r: &str, v: &str) -> bool {
 
 const PLACE: &str = "ℝ^ℕ（実数の列の全体）の部分集合として見ています";
 
-pub(super) fn row(row: &Row) -> Result<Shaped, String> {
+pub(in crate::views) fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     if !text.contains("@prod") && !text.contains("^(ℕ)") && !text.contains('…') && !text.contains("@seqof(") {
         return Ok(Shaped::No);
@@ -218,7 +238,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
 }
 
 /// 位相の名前 $\mathcal T_{\mathrm{box}}$・$\mathcal T_{\mathrm{prod}}$（箱なら真）
-fn topology(text: &str) -> Option<bool> {
+pub(in crate::views) fn topology(text: &str) -> Option<bool> {
     let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     let sub = t.strip_prefix("{cal_T}_(")?.strip_suffix(')')?;
     match sub.trim_matches(['{', '}']) {
