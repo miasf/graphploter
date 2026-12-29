@@ -32,6 +32,7 @@ pub mod definite;
 pub(crate) mod cube;
 pub mod diff;
 pub(crate) mod dirichlet;
+pub(crate) mod exp_poly;
 pub(crate) mod double_sum;
 pub mod eigen;
 pub mod expression;

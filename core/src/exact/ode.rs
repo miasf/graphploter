@@ -1463,6 +1463,18 @@ pub(crate) fn solution(source: &str, params: &crate::eval::Params, work: u64) ->
     r.ok()?
 }
 
+/// 行の初期値で決まる、陰の形の解 $F(x,y)=0$ の左辺（文字は x と y。陽の形で解けたときは None）
+pub(crate) fn relation(source: &str, params: &crate::eval::Params, work: u64) -> Option<Term> {
+    let parsed = parse(source)?;
+    let (r, _) = super::with_work_limit(work, || -> Result<Option<Term>, Stop> {
+        let p = parsed.problem(params)?;
+        let Some((a, _)) = solve_problem(&p, source, params, &Budget::new(work))? else { return Ok(None) };
+        let Some((Sol::Implicit { lhs, rhs, .. }, _)) = a.particular else { return Ok(None) };
+        Ok((p.x == "x" && p.y == "y").then(|| sub(lhs, rhs)))
+    });
+    r.ok()?
+}
+
 impl Solution {
     /// 初期値の点から `to`（None ならどの点でも）まで、この式がただ 1 つの解のまま続くと示せるか。
     /// $f(x,y)$ と $\partial f/\partial y$ が、解の通る箱の全部で連続なら、解は 1 つしかない（ピカールの定理）

@@ -19,7 +19,7 @@ const TAILS: [&str; 14] = [
 ];
 
 /// 「F の γ に沿った解析接続」の、F の始まりと終わり・経路の文・言葉の終わり（バイト）
-fn find(line: &str) -> Option<(usize, usize, String, usize)> {
+pub(super) fn find(line: &str) -> Option<(usize, usize, String, usize)> {
     let (at, tail) = TAILS.iter().filter_map(|w| line.find(w).map(|k| (k, *w))).min_by_key(|(k, w)| (*k, usize::MAX - w.len()))?;
     let head = &line[..at];
     let (cut, sign) = ['の', 'を'].iter().filter_map(|c| head.rfind(*c).map(|k| (k, *c))).max()?;
@@ -82,20 +82,20 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     Ok(edit)
 }
 
-struct Path<'a> {
-    point: &'a str,
-    t: &'a str,
-    ends: [&'a str; 2],
+pub(super) struct Path<'a> {
+    pub point: &'a str,
+    pub t: &'a str,
+    pub ends: [&'a str; 2],
 }
 
-struct Carried {
-    first: Term,
-    principal: Term,
-    last: Option<Term>,
-    near: num_complex::Complex64,
+pub(super) struct Carried {
+    pub first: Term,
+    pub principal: Term,
+    pub last: Option<Term>,
+    pub near: num_complex::Complex64,
 }
 
-fn follow(page: &Page, f: &str, z: &str, path: &Path) -> Result<Carried, String> {
+pub(super) fn follow(page: &Page, f: &str, z: &str, path: &Path) -> Result<Carried, String> {
     let time = [page.term(path.ends[0], &[])?, page.term(path.ends[1], &[])?];
     let gamma = page.term(path.point, &[(path.t, sym(path.t), Props::REAL)])?;
     let at = |v: &Term| crate::exact::diff::subst_checked(&gamma, path.t, v).map(|t| neat(&t)).map_err(|()| "経路の端の点が計算できません".to_string());

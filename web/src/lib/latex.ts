@@ -14584,6 +14584,8 @@ function figureRowLatex(toks: Token[]): string | null {
   const top = topTokens(body)
   if (top.some((t) => FIGURE_STOPS.has(t)) || !top.some(isRelationTok)) return null
   const name = sub.digits ? `${head}_{${sub.digits}}` : head
+  const timed = timePathLatex(name, body)
+  if (timed) return timed
   if (!body.some((t) => COORD_LETTERS.has(t))) {
     // z でない文字の複素平面の曲線 C: |w| = 1・C: |ζ - 1| = 2・C: \operatorname{Re}w = 0
     const letters = ['w', '\\zeta'].filter((v) => body.includes(v))
@@ -14592,6 +14594,29 @@ function figureRowLatex(toks: Token[]): string | null {
   }
   const point = body.includes('z') ? '\\left(x,y,z\\right)' : '\\left(x,y\\right)'
   return `${name}=\\left\\{${point}\\mid ${joinToks(body)}\\right\\}`
+}
+
+/**
+ * 時間などの文字の道 `C\colon t=1-e^{-is},\ 0\le s\le\pi`（複素の時間の微分方程式の道）→ `C(s)=1-e^{-is},\ 0\le s\le\pi`。
+ * 左の文字は座標でない 1 文字（`t(s)=…` も）で、右に動く文字 s の範囲があるときだけ。$z=\dots$ の道は今までどおり
+ */
+function timePathLatex(name: string, body: Token[]): string | null {
+  const letter = (t: Token | undefined) => t !== undefined && /^(?:[A-Za-z]|\\(?:theta|vartheta|phi|varphi|tau|sigma|lambda|mu|alpha|beta|xi|eta|zeta))$/.test(t) && !COORD_LETTERS.has(t) && !['r', 'e', 'i'].includes(t)
+  if (!letter(body[0]) || body.some((t) => COORD_LETTERS.has(t))) return null
+  const [rule, range, ...more] = splitTop(body, (t) => t === ',')
+  if (!range || more.length > 0) return null
+  const parts = splitTop(range.filter((t) => t !== '\\left' && t !== '\\right'), (t) => ['\\le', '\\leq', '\\leqslant', '<', '\\lt'].includes(t))
+  const s = parts[1]
+  if (parts.length !== 3 || s.length !== 1 || !letter(s[0]) || s[0] === body[0] || !parts[0].length || !parts[2].length) return null
+  // t = … か t(s) = …
+  let k = 1
+  if (rule[k] === '\\left') k++
+  if (rule[k] === '(') {
+    if (rule[k + 1] !== s[0]) return null
+    k += rule[k + 2] === '\\right' ? 4 : 3
+  }
+  if (rule[k] !== '=' || rule.slice(k + 1).some((t) => t === body[0] || isRelationTok(t)) || k + 1 >= rule.length) return null
+  return `${name}\\left(${s[0]}\\right)=${joinToks(rule.slice(k + 1))},${joinToks(range)}`
 }
 
 /** 点の名前・図形の名前の行を、定義の行の LaTeX にする（[`pointRowLatex`]・[`figureRowLatex`]）。どちらでもなければ null */

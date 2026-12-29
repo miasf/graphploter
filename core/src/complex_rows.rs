@@ -11,6 +11,8 @@
 //! | [`circles`] | 半径が文字の円 $\lvert z\rvert=\varepsilon$ の上の積分（$0<\varepsilon<1$ などの行を使い、無ければ場合に分ける） |
 //! | [`carried`] | 経路に沿って続けた $\sqrt z$・$\log z$ の終わりの値 |
 //! | [`flow`] | 係数・初めの値が複素数の、線形の微分方程式の解の値 |
+//! | [`time`] | 複素の時間の微分方程式の解の値 $w(i)$・道 $C$ に沿って続けた $w(C(2\pi))$ |
+//! | [`deform`] | 下付きがスライダーの経路 $\gamma_s$・経路の和 $(1-s)\gamma_0+s\gamma_1$・範囲つきの組の曲線・動く経路の上の積分の等式 |
 //! | [`coords`] | $\bar z$ を書いていない $\frac\partial{\partial z_1}(z_1z_2)$・$\partial_z\lvert z\rvert^2$ |
 //! | [`plane_maps`] | 平面の写像の $F_{\bar z}$・戻る点の集合と個数・$\iint_D\lvert\det DF\rvert\,du\,dv$・像の面積と縁 |
 //! | [`letters`] | 決めていない文字の残る極限（[`crate::limits_state`] が呼ぶ） |
@@ -34,6 +36,7 @@ mod carried;
 pub(crate) mod circles;
 mod conjugate;
 mod coords;
+mod deform;
 mod elliptic;
 mod flow;
 mod jacobian;
@@ -42,9 +45,10 @@ mod plane_maps;
 pub(crate) mod letters;
 mod radius;
 mod sphere;
+pub(crate) mod time;
 
 /// 1 行の計算に使ってよい仕事の量
-const WORK: u64 = 2_000_000;
+pub(crate) const WORK: u64 = 2_000_000;
 
 /// 直した行の、注と使った名前
 #[derive(Debug, Clone, Default)]
@@ -127,7 +131,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
@@ -267,7 +271,7 @@ fn head_name(head: &str) -> Option<String> {
     own.then(|| v.clone())
 }
 
-fn sym(n: &str) -> Term {
+pub(crate) fn sym(n: &str) -> Term {
     Term::Sym(n.into())
 }
 

@@ -40,6 +40,8 @@
   import OpenTerms from './views/OpenTerms.svelte'
   import LessonButton from './views/LessonButton.svelte'
   import { lessonOf } from './views/lessonRow'
+  import MotionButton from './views/MotionButton.svelte'
+  import { motionOf } from './views/motionRow'
   import { isOpenable } from './views/openedRow'
   import ViewNotes from './views/ViewNotes.svelte'
   import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
@@ -1026,6 +1028,8 @@
   const spaceRow = $derived(item.scene?.feature === 'finite_topology' || item.scene?.feature === 'algebra')
   /** 教材の図のボタン（views/lessonRow.ts） */
   const lesson = $derived(lessonOf(item))
+  /** 複素の時間と経路の図のボタン（views/motionRow.ts） */
+  const motion = $derived(motionOf(item))
   const showVertical = $derived(item.vertical && parts !== null && !editingLine && !spaceRow)
   /**
    * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
@@ -3167,6 +3171,7 @@
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
       {#if isOpenable(item)}<OpenTerms {item} {onView} />{/if}
       {#if lesson}<LessonButton {item} {lesson} {onView} />{/if}
+      {#if motion}<MotionButton {item} {motion} {onView} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
       {#if !spaceRow}<PairChoice {item} {onView} />{/if}
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->

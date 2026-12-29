@@ -104,6 +104,8 @@ enum What {
 }
 
 thread_local! {
+    /// 複素数を媒介変数にした図形の、書き直した文と、書いてあった文（[`original_line`]）
+    static WRITTEN: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
     static READING: RefCell<Vec<Reading>> = const { RefCell::new(Vec::new()) };
     /// 描く行の一覧で宣言している文字（[`names`]）
     static NAMED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -372,6 +374,7 @@ pub(crate) fn strip(src: &str, params: &Params) -> Option<String> {
 /// 誤りになるのは 1 つ目の行（描く行）だけで、ほかの行（交点の相手）は、読めなければそのまま
 pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: &Params) -> Result<(), String> {
     READING.with(|r| r.borrow_mut().clear());
+    WRITTEN.with(|w| w.borrow_mut().clear());
     source::clear();
     NAMED.with(|n| n.borrow_mut().clear());
     if !src.contains('∈') && !given.iter().any(|r| r.contains('∈')) {
@@ -400,6 +403,7 @@ pub(crate) fn rewrite(src: &str, given: &[String], rows: &mut [String], params: 
         }
         match source::drawn(row, &given[k], &lines, &known, &spans, params) {
             Some(Ok((text, what))) => {
+                WRITTEN.with(|w| w.borrow_mut().push((text.clone(), given[k].clone())));
                 READING.with(|r| r.borrow_mut().push(Reading { text: text.clone(), what }));
                 *row = text;
                 continue;
@@ -456,6 +460,11 @@ fn fibre(row: &str, lines: &[&str], known: &[Declaration]) -> Option<String> {
         }
         _ => (split_at(&body, ',').len() == 1 && split_at(&value, ',').len() == 1).then(|| format!("{body}={value}")),
     }
+}
+
+/// 複素数を媒介変数にした図形 $S(\zeta)=\dots$ の、書き直す前の文
+pub(crate) fn original_line(source: &str) -> Option<String> {
+    WRITTEN.with(|w| w.borrow().iter().find(|x| x.0 == source).map(|x| x.1.clone()))
 }
 
 /// 書き直した行・宣言の行の読み。宣言に関わらない行なら None

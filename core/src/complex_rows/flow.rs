@@ -13,7 +13,7 @@ use crate::exact::{commands, diff, integrate, solve, vanish, Budget};
 use crate::parser::Rel;
 
 /// 階数 `k` の導関数の文字
-fn mark(k: usize) -> String {
+pub(super) fn mark(k: usize) -> String {
     format!("#d{k}")
 }
 
@@ -38,7 +38,7 @@ fn condition(line: &str, y: &str) -> Option<(usize, String, String)> {
 }
 
 /// 解いた式（文字は x）と、未知関数の名前
-struct Solved {
+pub(super) struct Solved {
     phi: Term,
     name: String,
 }
@@ -135,10 +135,26 @@ fn solved(coeffs: &[Term], f: &Term, x: &str, conds: &[(usize, Term, Term)]) -> 
     (zero(&add(left)) && conds.iter().all(|(k, a, v)| at(&phi, *k, a).is_some_and(|t| zero(&sub(t, v.clone()))))).then_some(phi)
 }
 
-/// 方程式の行 `line` と、ほかの条件の行から、解
-fn solution(line: &str, page: &Page) -> Option<Solved> {
+/// 読んだ方程式（文字は、未知関数が y・独立変数が x。導関数は [`mark`]）
+pub(crate) struct Reading {
+    pub name: String,
+    /// 書いてあった独立変数
+    pub var: String,
+    pub order: usize,
+    /// 両辺（導関数は [`mark`] の文字）
+    pub sides: [crate::parser::Expr; 2],
+    /// 条件: 階数・点・値
+    pub conds: Vec<(usize, Term, Term)>,
+    /// 文字をそろえた文
+    pub shape: String,
+    /// 条件を、ほかの行から取ったか
+    pub apart: bool,
+}
+
+/// 方程式の行 `line` と、ほかの条件の行を読む
+pub(super) fn reading(line: &str, page: &Page) -> Option<Reading> {
     let sheet = crate::textbook::Sheet::new(page.params, &page.lines, &[]);
-    let (shape, pairs, _) = crate::textbook::ode_shape(line, &sheet)?;
+    let (shape, pairs, var) = crate::textbook::ode_shape(line, &sheet)?;
     let [(name, _)] = pairs.as_slice() else { return None };
     let name = name.clone();
     let mut given: Vec<(usize, String, String)> = page.lines.iter().filter_map(|l| condition(l, &name)).collect();
@@ -164,11 +180,27 @@ fn solution(line: &str, page: &Page) -> Option<Solved> {
             _ => None,
         })
     };
-    let marks: Vec<String> = (0..=order).map(mark).collect();
+    let params = page.params;
+    let mut conds: Vec<(usize, Term, Term)> = Vec::new();
+    for (k, a, v) in &own {
+        conds.push((*k, page.with("0", |_| term_of(a, &[], params)).ok()?, page.with("0", |_| term_of(v, &[], params)).ok()?));
+    }
+    given.truncate(order.saturating_sub(conds.len()));
+    let apart = !given.is_empty();
+    let mut shape = shape;
+    for (k, a, v) in given {
+        shape += &format!(", y{}({a})={v}", "'".repeat(k));
+        conds.push((k, page.term(&a, &[]).ok()?, page.term(&v, &[]).ok()?));
+    }
+    Some(Reading { name, var, order, sides: [put(&eq.exprs[0]), put(&eq.exprs[1])], conds, shape, apart })
+}
+
+/// 導関数の文字ごとの係数と、残りの項を右に移したもの（線形でなければ None）
+fn coefficients(r: &Reading, page: &Page) -> Option<(Vec<Term>, Term)> {
+    let marks: Vec<String> = (0..=r.order).map(mark).collect();
     let mut letters: Vec<(&str, Term, Props)> = vec![("x", sym("x"), Props::REAL), ("y", sym(&marks[0]), Props::NONE)];
     letters.extend(marks.iter().skip(1).map(|m| (m.as_str(), sym(m), Props::NONE)));
-    let params = page.params;
-    let whole = page.with("0", |_| Ok(sub(term_of(&put(&eq.exprs[0]), &letters, params)?, term_of(&put(&eq.exprs[1]), &letters, params)?))).ok()?;
+    let whole = page.with("0", |_| Ok(sub(term_of(&r.sides[0], &letters, page.params)?, term_of(&r.sides[1], &letters, page.params)?))).ok()?;
     let mut coeffs = Vec::new();
     for m in &marks {
         let c = diff::diff(&whole, m).ok()?;
@@ -177,20 +209,24 @@ fn solution(line: &str, page: &Page) -> Option<Solved> {
         }
         coeffs.push(neat(&c));
     }
-    let f = neat(&neg(marks.iter().fold(whole, |t, m| diff::subst(&t, m, &Term::zero()))));
-    let mut conds: Vec<(usize, Term, Term)> = Vec::new();
-    for (k, a, v) in &own {
-        conds.push((*k, page.with("0", |_| term_of(a, &[], params)).ok()?, page.with("0", |_| term_of(v, &[], params)).ok()?));
-    }
-    given.truncate(order.saturating_sub(conds.len()));
-    for (k, a, v) in given {
-        conds.push((k, page.term(&a, &[]).ok()?, page.term(&v, &[]).ok()?));
-    }
-    if !coeffs.iter().any(has_i) && !has_i(&f) && !conds.iter().any(|c| has_i(&c.2)) {
+    Some((coeffs, neat(&neg(marks.iter().fold(whole, |t, m| diff::subst(&t, m, &Term::zero()))))))
+}
+
+/// 方程式の行 `line` と、ほかの条件の行から、解（式か条件に虚数単位のあるときだけ）
+pub(super) fn solution(line: &str, page: &Page) -> Option<Solved> {
+    let r = reading(line, page)?;
+    let (coeffs, f) = coefficients(&r, page)?;
+    if !coeffs.iter().any(has_i) && !has_i(&f) && !r.conds.iter().any(|c| has_i(&c.2)) {
         return None;
     }
-    let phi = page.with("0", |_| Ok(solved(&coeffs, &f, "x", &conds))).ok()??;
-    Some(Solved { phi, name })
+    let phi = page.with("0", |_| Ok(solved(&coeffs, &f, "x", &r.conds))).ok()??;
+    Some(Solved { phi, name: r.name })
+}
+
+/// 線形の方程式の解の式（文字は x。虚数単位が無くてもよい）
+pub(super) fn formula(r: &Reading, page: &Page) -> Option<Term> {
+    let (coeffs, f) = coefficients(r, page)?;
+    page.with("0", |_| Ok(solved(&coeffs, &f, "x", &r.conds))).ok()?
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
@@ -241,7 +277,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
 }
 
 /// 虚数単位を書いているか
-fn tokens_i(l: &String) -> bool {
+pub(super) fn tokens_i(l: &String) -> bool {
     let cs: Vec<char> = l.chars().collect();
     let letter = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_alphabetic());
     // 名前・命令の中の i を除く
