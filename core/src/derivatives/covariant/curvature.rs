@@ -51,7 +51,10 @@ pub(super) fn own(sheet: &Sheet, name: &str) -> bool {
         }
         let Some(s) = Scan::new(l) else { return true };
         let called = super::as_written(l, sheet).is_none() && decides(l, name) && s.tok(1) == Some(&Tok::LParen) && !on_fields(&s, 0, sheet);
-        called || !about_curvature(&s, sheet)
+        // K=⟦…⟧・R=⦃…⦄・K=[0,1] は、行列・集合・区間を決める行（曲率は数）
+        let thing = decides(l, name) && matches!(name, "R" | "K") && l.contains(['⟦', '⦃', '[', '∪', '∩', '×', '→', '∣', '∈'])
+            || decides(l, name) && s.tok(2) == Some(&Tok::LParen) && s.close(2) == Some(s.len_tokens() - 1) && s.arguments(2, s.len_tokens() - 1).len() > 1;
+        called || thing || !about_curvature(&s, sheet)
     })
 }
 
@@ -92,6 +95,27 @@ pub(super) fn plain_claim(s: &Scan, sheet: &Sheet) -> bool {
             _ => false,
         })
     })
+}
+
+/// `@det(g)`・`@det g`・`abs(g)`・`abs(@det(g))` の終わりの次の字句と、絶対値つきか
+pub(super) fn gram(s: &Scan, k: usize, b: usize) -> Option<(usize, bool)> {
+    let name = |k: usize| var(s, k) == Some("g") && !matches!(s.tok(k + 1), Some(Tok::Sub | Tok::Caret | Tok::LParen));
+    let out = match s.tok(k)? {
+        Tok::Op(o) if o == "det" => {
+            if name(k + 1) {
+                k + 2
+            } else {
+                s.close(k + 1).filter(|e| *e == k + 3 && name(k + 2))? + 1
+            }
+        }
+        Tok::Func(crate::functions::Func::Abs) => {
+            let e = s.close(k + 1)?;
+            let inner = if name(k + 2) { k + 3 } else { gram(s, k + 2, b).filter(|x| !x.1)?.0 };
+            (inner == e).then_some(e + 1)?
+        }
+        _ => return None,
+    };
+    (out <= b).then_some((out, matches!(s.tok(k), Some(Tok::Func(_)))))
 }
 
 impl Eval<'_> {
@@ -141,7 +165,7 @@ impl Eval<'_> {
         if !super::has_metric(self.sheet) || self.scalar_named("g") {
             return Ok(None);
         }
-        let end = |k: usize| self.gram(s, k, b);
+        let end = |k: usize| gram(s, k, b);
         if let Some((e, _)) = end(k) {
             self.measured()?;
             let d = self.determinant();
@@ -169,27 +193,6 @@ impl Eval<'_> {
             self.book.say_line(&format!("{} の所で", assumed.join("・")));
         }
         Ok(Some((Val::scalar(root.clone()), close + 1)))
-    }
-
-    /// `@det(g)`・`@det g`・`abs(g)`・`abs(@det(g))` の終わりの次の字句と、絶対値つきか
-    fn gram(&self, s: &Scan, k: usize, b: usize) -> Option<(usize, bool)> {
-        let name = |k: usize| var(s, k) == Some("g") && !matches!(s.tok(k + 1), Some(Tok::Sub | Tok::Caret | Tok::LParen));
-        let out = match s.tok(k)? {
-            Tok::Op(o) if o == "det" => {
-                if name(k + 1) {
-                    k + 2
-                } else {
-                    s.close(k + 1).filter(|e| *e == k + 3 && name(k + 2))? + 1
-                }
-            }
-            Tok::Func(crate::functions::Func::Abs) => {
-                let e = s.close(k + 1)?;
-                let inner = if name(k + 2) { k + 3 } else { self.gram(s, k + 2, b).filter(|x| !x.1)?.0 };
-                (inner == e).then_some(e + 1)?
-            }
-            _ => return None,
-        };
-        (out <= b).then_some((out, matches!(s.tok(k), Some(Tok::Func(_)))))
     }
 
     /// 字句 `k` が、この段の添字つきの名前か、曲率の名前か

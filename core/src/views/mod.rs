@@ -304,7 +304,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 折れ線・有限個の点の凸包とその合併（`textbook/hulls.rs` が作る。印が無ければすぐ帰る）
     ("hulls", hulls::row),
     // 対称行列の場 S(x,y)=⟦a,b;b,c⟧ の主軸と楕円。成分に座標のある 2×2 の対称な行列だけ
-    ("matrix_field", matrix_field::row),
+    ("forms", matrix_field::row),
     // 道の反復積分（`@iterint(…)`・`sig(X)`）と、入力が並びの遅れの積（`@pastof(…)`）。命令が無ければすぐ帰る
     ("histories", histories::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る

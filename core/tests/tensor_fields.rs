@@ -22,10 +22,13 @@ fn sheet(text: &str) -> (Sheet, usize) {
     (s, rows.len() - 1)
 }
 
-/// 種類の文か、誤りの文
+/// 種類の文か、誤りの文（保存した行と、新しく打った行が同じ答えになることも見る）
 fn kind(text: &str) -> String {
     let (s, last) = sheet(text);
-    s.read(last).map_or_else(|e| format!("誤り: {e}"), |l| l.kind)
+    let read = |s: &Sheet| s.read(last).map_or_else(|e| format!("誤り: {e}"), |l| l.kind);
+    let (saved, typed) = (read(&s), read(&s.clone().set("line", "true")));
+    assert_eq!(saved, typed, "{text}: 保存した行と打った行の答えが違う");
+    saved
 }
 
 /// 種類の文と注
@@ -126,7 +129,7 @@ fn curvatures() {
         (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)=R^(k)_(ikj)"),
         (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)=R^(k)_(ijk)"),
         (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)= @diff(k) {Gamma}_(ij)^(k)- @diff(j) {Gamma}_(ik)^(k)+ {Gamma}_(kl)^(k) {Gamma}_(ij)^(l)- {Gamma}_(jl)^(k) {Gamma}_(ik)^(l)"),
-        (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)= @diff(k) {Gamma}_(ij)^(k)- @diff(j) {Gamma}_(ik)^(k)"),
+        (No, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2) ; R_(ij)= @diff(k) {Gamma}_(ij)^(k)- @diff(j) {Gamma}_(ik)^(k)"),
         (Yes, "$a=2 ; g= ⟦a^(2),0;0,a^(2) sin ^(2) theta⟧ ; K=((1)/(a^(2)))"),
         (No, "$a=2 ; g= ⟦a^(2),0;0,a^(2) sin ^(2) theta⟧ ; K=((2)/(a^(2)))"),
         (Yes, "$a=2 ; g= ⟦a^(2),0;0,a^(2) sin ^(2) theta⟧ ; R=((2)/(a^(2)))"),
@@ -244,6 +247,64 @@ fn changes_of_coordinates() {
     ]);
 }
 
+/// ほかの例: 次元・座標の名前・関数の入った計量・公式
+#[test]
+fn more() {
+    check(&[
+        (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x,y) ; Y(x,y)=(1,y) ; g(X,Y)=((x+y^(2))/(y^(2)))"),
+        (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x,y) ; Y(x,y)=(1,y) ; g(X,Y)=x+y^(2)"),
+        (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; R_(xyxy)=-((1)/(y^(4)))"),
+        (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; g_12=0"),
+        (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; g_11=0"),
+        (Yes, "ds^(2)=((dx^(2)+dy^(2)+dz^(2))/(z^(2))) ; R=-6"),
+        (No, "ds^(2)=((dx^(2)+dy^(2)+dz^(2))/(z^(2))) ; R=-2"),
+        (Yes, "ds^(2)=((dx^(2)+dy^(2)+dz^(2))/(z^(2))) ; {Ric} =-2g"),
+        (No, "ds^(2)=((dx^(2)+dy^(2)+dz^(2))/(z^(2))) ; {Ric} =-g"),
+        (Yes, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2)+ sin ^(2)r sin ^(2) theta d phi ^(2) ; R_(ij)=2g_(ij)"),
+        (No, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2)+ sin ^(2)r sin ^(2) theta d phi ^(2) ; R_(ij)=g_(ij)"),
+        (Yes, "ds^(2)=dr^(2)+ sin ^(2)r d theta ^(2)+ sin ^(2)r sin ^(2) theta d phi ^(2) ; g^(ij)R_(ij)=6"),
+        (Yes, "S(u,v)=(u,v,u^(2)+v^(2)) ; g_(ij)= @diff(i) S* @diff(j) S ; K=((4)/((1+4u^(2)+4v^(2))^(2)))"),
+        (No, "S(u,v)=(u,v,u^(2)+v^(2)) ; g_(ij)= @diff(i) S* @diff(j) S ; K=((4)/(1+4u^(2)+4v^(2)))"),
+        (Yes, "S(u,v)=( cosh v cos u, cosh v sin u,v) ; g=(DS)^(T)DS ; K=-((1)/(cosh ^(4)v))"),
+        (No, "S(u,v)=( cosh v cos u, cosh v sin u,v) ; g=(DS)^(T)DS ; K=-((1)/(cosh ^(2)v))"),
+        (Yes, "S(u,v)=( sinh v cos u, sinh v sin u,u) ; g=(DS)^(T)DS ; K=-((1)/(cosh ^(4)v))"),
+        (Yes, "ds^(2)=du^(2)+e^(2u)dv^(2) ; K=-1"),
+        (No, "ds^(2)=du^(2)+e^(2u)dv^(2) ; K=0"),
+        (Yes, "f(r)=r^(3)+1 ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=-((f''(r))/(f(r)))"),
+        (No, "f(r)=r^(3)+1 ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=((f''(r))/(f(r)))"),
+        (Yes, "ds^(2)=du^(2)+e^(2u)dv^(2) ; R_(ij)=Kg_(ij)"),
+        (No, "ds^(2)=du^(2)+u^(4)dv^(2) ; R_(ij)=2Kg_(ij)"),
+        (Yes, "$R=3 ; $c=1 ; S(u,v)=((R+c cos v) cos u,(R+c cos v) sin u,c sin v) ; g_(ij)= @diff(i) S* @diff(j) S ; K=((cos v)/(c(R+c cos v)))"),
+        (No, "$R=3 ; $c=1 ; S(u,v)=((R+c cos v) cos u,(R+c cos v) sin u,c sin v) ; g_(ij)= @diff(i) S* @diff(j) S ; K=((cos v)/(R+ cos v))+1"),
+        (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; @bdiff(k) R_(ij)=0"),
+        (No, "ds^(2)=du^(2)+u^(4)dv^(2) ; @bdiff(k) R_(ij)=0"),
+        (Yes, "ds^(2)=du^(2)+u^(4)dv^(2) ; @bdiff(i) (R^(ij)-((1)/(2))Rg^(ij))=0"),
+        (Yes, "ds^(2)=du^(2)+u^(4)dv^(2)+dw^(2) ; @bdiff(i) (R^(ij)-((1)/(2))Rg^(ij))=0"),
+        (No, "ds^(2)=du^(2)+u^(4)dv^(2) ; @bdiff(i) R^(ij)=0"),
+        (Yes, "ds^(2)=-x^(2)dt^(2)+dx^(2) ; R^(i)_(jkl)=0"),
+        (No, "ds^(2)=-x^(2)dt^(2)+dx^(2) ; {Gamma}_(ij)^(k)=0"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; g^(tt)=-1"),
+        (No, "ds^(2)=-dt^(2)+dx^(2) ; g^(tt)=1"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(theta theta)^(r)(3,1)=-3"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(theta theta)^(r)(3,1)=3"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(3) cos theta ; @lap f=8r cos theta"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(3) cos theta ; @lap f=6r cos theta"),
+        (Yes, "F(r, theta )=(r cos theta ,r sin theta ) ; J=DF ; J^(T)J= ⟦1,0;0,r^(2)⟧"),
+        (No, "F(r, theta )=(r cos theta ,r sin theta ) ; J=DF ; J^(T)J= ⟦1,0;0,r⟧"),
+        (Yes, "g=dx^(2)+dy^(2) ; F(r, theta )=(r cos theta ,r sin theta ) ; {tilde_g} =dr^(2)+r^(2)d theta ^(2) ; {tilde_g}_(ij)=((∂x^(a))/(∂ {tilde_x} ^(i)))((∂x^(b))/(∂ {tilde_x} ^(j)))g_(ab)"),
+        (No, "g=dx^(2)+dy^(2) ; F(r, theta )=(r cos theta ,r sin theta ) ; {tilde_g} =dr^(2)+r^(3)d theta ^(2) ; {tilde_g}_(ij)=((∂x^(a))/(∂ {tilde_x} ^(i)))((∂x^(b))/(∂ {tilde_x} ^(j)))g_(ab)"),
+        (Yes, "g=dx^(2)+dy^(2) ; F(r, theta )=(r cos theta ,r sin theta ) ; ((∂x^(a))/(∂ {tilde_x} ^(i)))((∂ {tilde_x} ^(i))/(∂x^(b)))= @cdiff(ab)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V(r, theta )=(r, theta ) ; @bdiff(i) V^(j)=((∂V^(j))/(∂x^(i)))+ {Gamma}_(ik)^(j)V^(k)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V(r, theta )=(r, theta ) ; @bdiff(i) V^(j)=((∂V^(j))/(∂x^(i)))"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; v(r, theta )=(r, theta ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @bdiff(i) v^(j)= @diff(i) v^(j)+ @sum(k,1,2) {Gamma}_(ik)^(j)v^(k)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; v(r, theta )=(r, theta ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @bdiff(i) v^(j)= @diff(i) v^(j)- @sum(k,1,2) {Gamma}_(ik)^(j)v^(k)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(theta) @diff(theta) =-r @diff(r)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(theta) @diff(theta) =0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) @diff(j) = {Gamma}_(ij)^(k) @diff(k)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) @diff(j) =0"),
+    ]);
+}
+
 const POLAR: &str = "ds^(2)=dr^(2)+r^(2)d theta ^(2)";
 const HALF: &str = "g=((dx^(2)+dy^(2))/(y^(2)))";
 const HOLE: &str = "$M=1 ; ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2)";
@@ -279,11 +340,41 @@ fn own_letters_stay() {
         let k = kind(text);
         assert!(!k.contains("曲率"), "{text}: {k}");
     }
+    // 行列・集合を決める行も
+    for text in [format!("{POLAR} ; K=⟦1,2;3,4⟧"), format!("{POLAR} ; R=(⦃(x,y)∣x<y⦄)")] {
+        let k = kind(&text);
+        assert!(!k.contains("曲率") && !k.contains("決められません"), "{text}: {k}");
+    }
     // 計量の行の無い一覧では、今までの読み
     assert!(!kind("R=-2").contains("曲率"));
     assert!(kind("{Ric}=-2").contains("パラメータ") || !kind("{Ric}=-2").contains("曲率"));
     // 座標が 3 つなら、ガウス曲率は無い
     has("ds^(2)=dr^(2)+r^(2)d theta ^(2)+dz^(2) ; K", &["誤り", "ガウス曲率"]);
+}
+
+/// 写像と計量と関数の 2 乗: f(r)^2 は (f(r))^2
+#[test]
+fn squares_of_functions_in_a_metric() {
+    let k = kind("f(r)=r^(3)+1 ; ds^(2)=dr^(2)+f(r)^(2)d theta ^(2)");
+    assert!(k.contains("(r³+1)² dθ²"), "{k}");
+    let k = kind("f(x)=x+1 ; ds^(2)=f(x)^(2)dx^(2)+dy^(2)");
+    assert!(k.contains("(x+1)² dx²"), "{k}");
+}
+
+/// 書いた行列との比べと、det g・√|g|
+#[test]
+fn tables_and_volumes() {
+    check(&[
+        (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; {Ric}=⟦-((1)/(y^(2))),0;0,-((1)/(y^(2)))⟧"),
+        (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; {Ric}=⟦-((1)/(y^(2))),0;0,((1)/(y^(2)))⟧"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @det g=r^(2)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @det g=r"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; sqrt(@det g)=r"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; @det g=-1"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; sqrt(abs(g))=1"),
+        (Yes, "ds^(2)=-dt^(2)+dx^(2) ; sqrt(-@det g)=1"),
+    ]);
+    has("ds^(2)=-dt^(2)+dx^(2) ; sqrt(@det g)=1", &["誤り", "det g の符号が負"]);
 }
 
 /// 曲線を決めていなければ、真偽でなく方程式

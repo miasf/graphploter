@@ -21,7 +21,14 @@ pub(super) fn matrix(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Vec<Vec<
             (crate::views::unwritten(h.trim()) == name).then(|| (Vec::new(), r.trim().to_string()))
         })
     })?;
-    let s = Scan::new(&right)?;
+    let rows = cells(&right)?;
+    let n = rows.len();
+    (n > 1 && rows.iter().all(|r| r.len() == n)).then_some((args, rows))
+}
+
+/// 行列の字 `⟦a,b;c,d⟧` だけの文の、成分の文
+pub(super) fn cells(text: &str) -> Option<Vec<Vec<String>>> {
+    let s = Scan::new(text)?;
     let last = s.len_tokens().checked_sub(1)?;
     (s.tok(0) == Some(&Tok::LMat) && s.close(0) == Some(last)).then_some(())?;
     let mut rows = vec![Vec::new()];
@@ -49,8 +56,7 @@ pub(super) fn matrix(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Vec<Vec<
         }
         from = k + 1;
     }
-    let n = rows.len();
-    (n > 1 && rows.iter().all(|r| r.len() == n)).then_some((args, rows))
+    Some(rows)
 }
 
 /// 名前 `v`（番号つき `V2` も）が、計量の行のある一覧で添字を付けられる、決めた量か
@@ -78,7 +84,7 @@ pub(super) fn kronecker(s: &Scan, k: usize) -> Option<([String; 2], usize)> {
 /// `∇_i f`・`∇_i ∇_j f` の f（計量の座標の関数）か
 pub(super) fn slope_of(s: &Scan, mut k: usize, sheet: &Sheet) -> bool {
     let mut some = false;
-    while is_op(s, k, "bdiff") && s.close(k + 1) == Some(k + 3) && label(s, k + 2).is_some_and(|l| number_letter(&l)) {
+    while is_op(s, k, "bdiff") && s.close(k + 1) == Some(k + 3) && label(s, k + 2).is_some_and(|l| number_letter(&l) && !matches!(l.as_str(), "g" | "h") && !taken(sheet, &l)) {
         some = true;
         k += 4;
     }

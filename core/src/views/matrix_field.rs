@@ -238,7 +238,8 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
             out.note(format!("固有値は {p} と {m}"));
         }
     }
-    if !row.draw {
+    super::form_pictures::offer(&mut out, &["axes", super::form_pictures::NONE]);
+    if !super::form_pictures::on(row) {
         return Ok(Shaped::Scene(out));
     }
     picture(row, &field, &letters, &mut out);

@@ -323,6 +323,10 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
     if (0..n).any(|k| curved(k) && !matches!(var(&s, k), Some("R" | "K"))) || (0..n).any(curved) && curvature::plain_claim(&s, sheet) || has_metric(sheet) && changes::wanted(&s) {
         return true;
     }
+    // dx の 2 次式で書いた計量の det g・√|g|（行列の g は、行列の道が答える）
+    if (0..n).any(|k| curvature::gram(&s, k, n).is_some()) && !text.contains("@int") && sheet.lines.iter().any(|l| metric_line(l) && !l.contains('⟦')) && !sheet.lines.iter().any(|l| metric_line(l) && l.contains('⟦')) {
+        return true;
+    }
     (0..n).any(|k| {
         if tensor(k) || var(&s, k) == Some("g") && has_metric(sheet) && curvature::on_fields(&s, k, sheet) || has_metric(sheet) && curves::speed(&s, k).is_some() || is_op(&s, k, "cdiff") && (0..n).any(&tensor) {
             return true;
@@ -527,7 +531,9 @@ fn unquantified(line: &str, sheet: &Sheet) -> Option<String> {
 /// ∇・Γ・R・点での dω のほかの形（$c''(t)$・$Xf$・極限など）は、計算できなければ今までの道に任せる
 fn lenient(line: &str, r: Read) -> Read {
     let own = ["@bdiff(", "Gamma", "R_(", "R^(", "@falling(", "Ric", "Riem", "tilde_"].iter().any(|w| line.contains(w)) || Scan::new(line).is_some_and(|s| s.uses("K").next().is_some() || s.uses("R").next().is_some());
-    if own { r } else { Ok(r.unwrap_or(None)) }
+    // 和を取れない番号の理由は、いつも言う
+    let told = r.as_ref().is_err_and(|e| e.starts_with("番号 ") || e.starts_with("det g "));
+    if own || told { r } else { Ok(r.unwrap_or(None)) }
 }
 
 /// `∇_i V^j` の、決めていない V
@@ -574,7 +580,7 @@ pub(super) fn hinted(line: &str) -> bool {
 
 /// 計量の行がある一覧でだけ読む形の目安（g^{ij}g_{ij}・V_iV^i・w_i・g̃_{ij}・ẋ^i）
 pub(super) fn hinted_by_metric(line: &str) -> bool {
-    ["g_", "g^(", "_(", "tilde_", "bar_", "hat_", "@cdiff(", "@lap", "@det", "abs(g)", "'^("].iter().any(|w| line.contains(w)) && !line.contains(['∀', '∃', '⦃', '⇔', '⇒', '∨', '<', '>', '≤', '≥']) && !line.contains("@forall") && !line.contains("@exists")
+    ["g_", "g^(", "_(", ")g", " g", "tilde_", "bar_", "hat_", "@cdiff(", "@lap", "@det", "abs(g)", "'^("].iter().any(|w| line.contains(w)) && !line.contains(['∀', '∃', '⦃', '⇔', '⇒', '∨', '<', '>', '≤', '≥']) && !line.contains("@forall") && !line.contains("@exists")
 }
 
 /// `define` は、定義の行の右辺（いつも、ほかの行から使える式に）
@@ -1615,6 +1621,14 @@ impl<'a> Eval<'a> {
         }
         if let Some(kind) = self.curved_at(s, k) {
             return Ok((self.named_curvature(kind)?, k + 1));
+        }
+        // 行列で書いた成分 Ric=⟦…⟧・g=⟦…⟧ は、下付きの番号 2 つの表
+        if s.tok(k) == Some(&Tok::LMat) && has_metric(self.sheet) {
+            let e = s.close(k).filter(|e| *e < b).ok_or("行列が閉じていません")?;
+            let n = self.chart.n();
+            let rows = names::cells(&s.chars(s.start(k), s.end(e))).filter(|r| r.len() == n && r.iter().all(|r| r.len() == n)).ok_or_else(|| format!("行列の大きさが、座標 ({}) の数 {n} と違います", self.chart.listed()))?;
+            let c = rows.iter().flatten().map(|t| self.within(t).and_then(|v| if v.is_scalar() { Ok(v.c[0].clone()) } else { Err("行列の成分は、数にしてください".into()) })).collect::<R<Vec<_>>>()?;
+            return Ok((Val { up: vec![false, false], c }, e + 1));
         }
         if let Some(v) = self.volume(s, k, b)? {
             return Ok(v);

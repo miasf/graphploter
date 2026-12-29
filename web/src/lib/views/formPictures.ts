@@ -16,6 +16,7 @@ export const FORM_PICTURES: Record<string, string> = {
   cards: '縁の面のカード',
   chain: '片の向きと重み',
   rings: '長さ 1 の輪',
+  axes: '主軸の十字と楕円（対称行列の場）',
 }
 
 type Row = Pick<PlotItem, 'scene' | 'view'>
@@ -40,6 +41,8 @@ export function fineness(show: string): { label: string; min: number; max: numbe
       return { label: '横に並べる数', min: 3, max: 25, start: 11 }
     case 'rings':
       return { label: '横に並べる数', min: 3, max: 25, start: 9 }
+    case 'axes':
+      return { label: '横に並べる数', min: 3, max: 25, start: 13 }
     case 'pull':
       return { label: '1 辺のマスの数', min: 1, max: 24, start: 8 }
     case 'edge':
