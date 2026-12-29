@@ -54,7 +54,9 @@ pub(super) fn marked(line: &str) -> String {
                     let (a, b) = (j.checked_sub(1).and_then(|j| inner.get(j)), inner.get(j + 1));
                     inner[j] == ':' || inner[j] == '*' && near(a) && near(b) && (side(a) || side(b))
                 };
-                let colons = inner.iter().any(|x| *x == ':') || (0..inner.len()).any(|j| inner[j] == '*' && free(j));
+                // 押し出し f_*μ の * だけの添字は、断面の印ではない
+                let pushed = inner.iter().filter(|x| **x != ' ').eq(&['*']);
+                let colons = !pushed && (inner.iter().any(|x| *x == ':') || (0..inner.len()).any(|j| inner[j] == '*' && free(j)));
                 out.push('(');
                 // `klij` の li を、対数積分の名前と読まないように、1 字ずつ離す（ギリシャ文字の名前・関数 max(…) は、そのまま）
                 let plain = inner.iter().all(|x| x.is_ascii_alphanumeric() || *x == ' ');
@@ -170,8 +172,9 @@ pub(super) fn spread(text: &str, axes: &dyn Fn(&str) -> Option<usize>) -> Result
             k += 1;
             continue;
         };
-        // T_231: 1 桁ずつの番号
-        if let Some((name, digits)) = crate::expand::split_subscript(v) {
+        // T_231: 1 桁ずつの番号（σ∈S_3 の S_3 は、置換の集合）
+        let set = k > 0 && s.tok(k - 1) == Some(&Tok::Sym('∈'));
+        if let Some((name, digits)) = crate::expand::split_subscript(v).filter(|_| !set) {
             if let Some(n) = axes(name).filter(|n| *n > 1 && axes(v).is_none()) {
                 if digits.len() != n {
                     return Err(format!("{} の番号は {n} 個です。2 桁の番号は {}_{{10,2,3}} のようにカンマで区切ってください", crate::expand::pretty_name(name), crate::expand::pretty_name(name)));
