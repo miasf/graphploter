@@ -266,7 +266,7 @@ fn statement(text: &str) -> Option<Stmt> {
     let t = bare(text);
     for q in ["@forall", "@exists"] {
         let Some(rest) = t.strip_prefix(q).filter(|r| r.starts_with('(')) else { continue };
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
         let (v, s) = rest[1..end].split_once('∈')?;
         return Some(Stmt::Each(q == "@forall", name_of(v)?, s.trim().into(), Box::new(statement(&rest[end + 1..])?)));
     }

@@ -28,7 +28,7 @@ pub(super) fn read(line: &str) -> Option<Claim> {
     let mut names: Vec<String> = Vec::new();
     let mut place = String::new();
     while let Some(rest) = t.strip_prefix(HEAD).filter(|r| r.starts_with('(')) {
-        let end = matching(rest)?;
+        let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
         let (q, home) = rest[1..end].split_once('∈')?;
         let (q, home) = (crate::views::unwritten(q.trim()), home.trim().to_string());
         if !home.contains("@gauss(") || !place.is_empty() && place != home || names.contains(&q) {

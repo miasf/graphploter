@@ -588,7 +588,8 @@ fn arc(row: &Row, p: P3, t: P3, n: P3, r: f64, half: f64) -> Vec<P3> {
         let mut out = Vec::new();
         let mut a = 0.0;
         while a < half {
-            let step = ((outside(row, at(sign * a)) + w) / 300.0 / r).min(std::f64::consts::PI / 180.0);
+            // 半径がとても大きい円（ねじれの小さいらせんで 10^{19}）では、画面に合わせた刻みが 0 に丸まって進まなくなる
+            let step = ((outside(row, at(sign * a)) + w) / 300.0 / r).clamp(half / 20_000.0, std::f64::consts::PI / 180.0);
             a = (a + step).min(half);
             out.push(at(sign * a));
         }

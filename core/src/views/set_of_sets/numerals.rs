@@ -268,7 +268,7 @@ pub(super) fn all(text: &str) -> Option<Set> {
         let c = bare(c);
         if let Some(rest) = c.strip_prefix("@forall") {
             let rest = rest.trim_start();
-            let end = matching(rest)?;
+            let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
             let (var, over) = rest[1..end].split_once('∈')?;
             let var = name_of(var)?;
             let body = bare(rest[end + 1..].trim_start_matches([' ', ',']));
@@ -440,7 +440,7 @@ fn term(text: &str, letters: &Letters, hit: &mut bool) -> Option<Term> {
     let mut rest = t;
     while let Some(k) = rest.find("abs(") {
         let inner = &rest[k + 3..];
-        let end = matching(inner)?;
+        let end = matching(inner).filter(|_| inner.is_char_boundary(1))?;
         out.push_str(&rest[..k]);
         raw.push_str(&rest[..k]);
         match term(&inner[1..end], letters, hit)? {

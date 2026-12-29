@@ -71,7 +71,7 @@ fn call(text: &str, sheet: &Sheet) -> Option<(usize, String, String)> {
         return None;
     }
     let from = text.len() - open.len();
-    let end = matching(open)?;
+    let end = matching(open).filter(|_| open.is_char_boundary(1))?;
     let inner = open[1..end].trim();
     if !outside(inner, |c| c == ',').is_empty() {
         return None;

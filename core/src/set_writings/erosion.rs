@@ -489,7 +489,7 @@ fn quantified(cond: &str, point: &[String], page: &Page) -> Option<(String, bool
         Some(r) => (r, false),
         None => (t.strip_prefix("@exists")?, true),
     };
-    let end = matching(rest)?;
+    let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
     let (g, b) = rest[1..end].split_once('∈')?;
     let (g, b, body) = (g.trim(), b.trim(), bare(&rest[end + 1..]));
     let [(k, mark)] = outside(body, |c| "∈∉=<>≤≥≠⊆∧∨⇒⇔¬".contains(c))[..] else { return None };

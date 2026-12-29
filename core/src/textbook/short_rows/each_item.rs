@@ -54,7 +54,8 @@ fn bounds(cond: &str, letter: &str, page: &Page) -> Option<Vec<i64>> {
     }
     let (a, b) = (whole(&s.chars(0, s.start(p)), page)?, whole(&s.chars(s.end(q), s.len()), page)?);
     let strict = |k: usize| i64::from(s.tok(k) == Some(&Tok::Rel(Rel::Lt)));
-    Some((a + strict(p)..=b - strict(q)).collect())
+    // 並べるだけでメモリがあふれる範囲（0 ≤ i < 2^{31}）は、1 つずつの行に開かない
+    (b.saturating_sub(a) < 1 << 24).then(|| (a + strict(p)..=b - strict(q)).collect())
 }
 
 /// 番号の文字に数を入れた文

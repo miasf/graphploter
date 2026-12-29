@@ -23,7 +23,7 @@ type Point = Vec<Num>;
 /// 商の文の、台と関係の文と、その後ろ
 pub(super) fn parts(text: &str) -> Option<(&str, &str, &str)> {
     let rest = super::super::set_of_sets::bare(text).strip_prefix(FINITE.strip_suffix('(')?)?;
-    let end = matching(rest)?;
+    let end = matching(rest).filter(|_| rest.is_char_boundary(1))?;
     let inner = &rest[1..end];
     let cut = split(inner, |c| c == ',');
     let rel = cut.last().filter(|_| cut.len() > 1)?;
