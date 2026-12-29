@@ -211,7 +211,7 @@ fn solved(page: &Page, set: &str) -> Option<String> {
     }
     let mut all = Vec::new();
     conditions(cond, &mut all);
-    let equation = |c: &String| sides(c).is_some_and(|(a, b)| names(a).iter().chain(&names(b)).any(|n| n == z));
+    let equation = |c: &String| compared(c).filter(|c| c.1 == "=").is_some_and(|(a, _, b)| names(a).iter().chain(&names(b)).any(|n| n == z));
     if !all.iter().any(equation) {
         return None;
     }
@@ -325,13 +325,13 @@ fn image_by_points(page: &Page, line: &str) -> Result<Option<String>, String> {
     if line.contains(['∂', '⦃']) && !line.contains("∈ℂ") {
         return Ok(None);
     }
-    // 等式 f(D)=S は、今までの道。名前を付ける行 E=f(D) はここで
-    let from = match line.split_once('=') {
-        Some((l, _)) if crate::views::set_of_sets::name_of(l).is_some() => l.chars().count() + 1,
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    // 等式 f(D)=S は、今までの道。名前を付ける行 E=f(D) はここで（集合の条件の中の等号・大小は数えない）
+    let from = match (0..s.len_tokens()).find(|&k| matches!(s.tok(k), Some(Tok::Rel(_))) && s.around(k).is_empty()) {
+        Some(k) if tight(&s.chars(s.start(k), s.end(k))) == "=" && crate::views::set_of_sets::name_of(&s.until(k)).is_some() => s.end(k),
         Some(_) => return Ok(None),
         None => 0,
     };
-    let Some(s) = Scan::new(line) else { return Ok(None) };
     for k in 0..s.len_tokens() {
         let (Some(Tok::Var(f)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) else { continue };
         if s.start(k) < from || !s.around(k).is_empty() {
@@ -346,7 +346,13 @@ fn image_by_points(page: &Page, line: &str) -> Result<Option<String>, String> {
             continue;
         }
         let z = &m.args[0];
-        let cond = if set.contains('⦃') { format!("{z}∈({set})") } else { format!("{z}∈{set}") };
+        // その場で書いた集合 {w ∣ …} は、条件をそのまま
+        let own = set.strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄')).and_then(|t| t.split_once('∣')).filter(|(_, c)| !c.contains('⦃'));
+        let cond = match own {
+            Some((w, c)) if crate::views::set_of_sets::name_of(w).is_some() => renamed(c, w.trim(), z),
+            _ if set.contains('⦃') => format!("{z}∈({set})"),
+            _ => format!("{z}∈{set}"),
+        };
         return Ok(Some(format!("{}⦃{}({z})∣{cond}⦄{}", s.until(k), crate::views::written(&m.name), s.from(e + 1))));
     }
     Ok(None)
@@ -370,27 +376,19 @@ fn searched(page: &Page, line: &str) -> Result<Option<String>, String> {
     }
     let mut all = Vec::new();
     conditions(cond, &mut all);
-    let at: Vec<usize> = (0..all.len()).filter(|&k| sides(&all[k]).is_some()).collect();
+    let at: Vec<usize> = (0..all.len()).filter(|&k| compared(&all[k]).is_some_and(|c| c.1 == "=")).collect();
     let ([at], true) = (&at[..], all.len() > 2) else { return Ok(None) };
-    let known = page.with(set, |t| Ok(crate::views::set_size::finite(t, page.params).map(|v| v.len())))?;
-    let n = match known {
-        // 空だと分かった集合の個数の等式
-        Some(0) => {
-            return Ok(both.map(|(_, op, b)| format!("0{op}{b}")));
-        }
-        Some(_) => return Ok(None),
-        None => {
-            let equation = all.remove(*at);
-            let Some((a, b)) = sides(&equation) else { return Ok(None) };
-            let map = format!("@conformal(({})-({}))", renamed(a, z, "z"), renamed(b, z, "z"));
-            let region = format!("⦃{z}∣{}⦄", all.iter().map(|c| format!("({c})")).collect::<Vec<_>>().join("∧"));
-            match page.with("0", |_| crate::views::map_checks::measures::zeros(&map, &region, page.params)) {
-                Ok(n) => n,
-                // 有界でない・決められないときは、今までの答え
-                Err(_) => return Ok(None),
-            }
-        }
-    };
+    let equation = all.remove(*at);
+    let Some((a, _, b)) = compared(&equation) else { return Ok(None) };
+    if polynomial(page, a, z) && polynomial(page, b, z) {
+        // 多項式の等式は、今までの道が解を全部書き並べる。空のときの等式だけ、個数 0 を入れて比べる
+        let empty = both.is_some() && super::plane_maps::plain_number(page, left).is_ok_and(|n| n == 0.0);
+        return Ok(both.filter(|_| empty).map(|(_, op, b)| format!("0{op}{b}")));
+    }
+    let map = format!("@conformal(({})-({}))", renamed(a, z, "z"), renamed(b, z, "z"));
+    let region = format!("⦃{z}∣{}⦄", all.iter().map(|c| format!("({c})")).collect::<Vec<_>>().join("∧"));
+    // 有界でない・決められないときは、今までの答え
+    let Ok(n) = page.with("0", |_| crate::views::map_checks::measures::zeros(&map, &region, page.params)) else { return Ok(None) };
     let found = format!("数値で探すと、異なる解は {n} 個です");
     let Some((_, op, right)) = both else { return Ok(Some(said(format!("≈ {n}（{found}。見落としが無いことの証明ではありません）"), String::new()))) };
     let v = super::plane_maps::plain_number(page, right)?;
@@ -404,6 +402,24 @@ fn searched(page: &Page, line: &str) -> Result<Option<String>, String> {
         _ => format!("真偽を決められません。{found}（見落としが無いことは確かめられません）"),
     };
     Ok(Some(said(kind, String::new())))
+}
+
+/// 文字 z の多項式か（$\bar z$・関数が無く、何回か微分すると 0）
+fn polynomial(page: &Page, side: &str, z: &str) -> bool {
+    let Ok(mut t) = page.term(side, &[(z, sym(Z), Props::NONE)]).and_then(|t| split(&t, false)) else { return false };
+    if !diff::diff(&t, BAR).is_ok_and(|d| vanish::vanishes(&d)) {
+        return false;
+    }
+    for _ in 0..40 {
+        if vanish::vanishes(&t) {
+            return true;
+        }
+        match diff::diff(&t, Z) {
+            Ok(d) => t = neat(&d),
+            Err(_) => return false,
+        }
+    }
+    false
 }
 
 fn renamed(text: &str, from: &str, to: &str) -> String {

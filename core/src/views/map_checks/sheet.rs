@@ -46,7 +46,9 @@ fn finite(p: &P) -> bool {
 }
 
 /// 極のまわりで、見る範囲の大きさの何倍より遠い像を捨てるか
-const FAR: f64 = 8.0;
+const FAR: f64 = 4.0;
+/// 見る範囲だけを調べるときの、曲がりの許し
+const NEAR_BEND: f64 = 1e-4;
 
 impl Sheet {
     /// 領域の全体。極か値の無い所があれば、像の `window` の範囲に写る所だけ
@@ -121,12 +123,18 @@ impl Sheet {
                 let ends = [&to[a], &to[b], s];
                 // 跳び（枝の切れ目）は、まわりの傾きに比べて長い弦。それ以上寄せても同じ
                 let gap = distance(from[a], from[b]);
-                let bent = if frame.is_none() {
-                    ends.into_iter().all(finite) && distance(*s, middle(to[a], to[b])) > BEND * reach && gap > least * size
-                } else {
-                    let near = !ends.into_iter().all(|p| away(p));
-                    let off = !ends.into_iter().all(finite) || distance(*s, middle(to[a], to[b])) > BEND * reach;
-                    near && off && gap > if ends.into_iter().all(finite) && gap < size / 2000.0 && !ends.into_iter().any(|p| away(p)) { size / 2000.0 } else { least * size }
+                let off = distance(*s, middle(to[a], to[b]));
+                let known = ends.into_iter().all(finite);
+                let bent = match frame {
+                    None => known && off > BEND * reach && gap > least * size,
+                    Some(_) if !known => !(finite(s) && away(s) && (away(&to[a]) || away(&to[b]))) && gap > least * size,
+                    Some((c, d)) => {
+                        // 見る範囲から離れた所は、三角形が範囲へ掛からないだけの粗さでよい
+                        let far = ends.into_iter().all(|p| distance(*p, c) > 1.2 * d);
+                        let rough = off > if far { 0.1 * distance(to[a], to[b]) } else { NEAR_BEND * reach };
+                        let any = ends.into_iter().any(|p| away(p));
+                        rough && !ends.into_iter().all(|p| away(p)) && gap > if any { least * size } else { size / 8000.0 }
+                    }
                 };
                 if long || bent {
                     edges.insert(*e, from.len() as u32);
