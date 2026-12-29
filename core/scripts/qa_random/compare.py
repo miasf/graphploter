@@ -83,4 +83,5 @@ def main():
         open(sys.argv[3], "w", encoding="utf8").write("\n".join(sorted(out)) + "\n")
 
 
-main()
+if __name__ == "__main__":
+    main()

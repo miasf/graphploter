@@ -41,6 +41,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
     changed |= letter_pi(&mut now, rows, &mut notes);
     changed |= densities(&mut now, rows);
     changed |= shorthand(&mut now, rows, &mut notes);
+    // 値の等式 median(X)=ln 2/3 は、関数 median を決める行でない
+    for r in rows.iter_mut().filter(|_| now.iter().any(|l| l.contains('∼') || l.contains("_("))) {
+        let Some(head) = ["{median} (", "{std} (", "{quantile} (", "{iqr} ("].into_iter().find(|h| r.trim_start().starts_with(h)) else { continue };
+        let c: Vec<char> = r.trim_start().chars().collect();
+        let Some(end) = matching(&c, head.len() - 1) else { continue };
+        let after: String = c[end + 1..].iter().collect();
+        if after.trim_start().starts_with('=') {
+            *r = format!("({}){after}", c[..=end].iter().collect::<String>());
+        }
+    }
     changed |= given_moments::open(&mut now, rows, params, &mut notes);
     changed |= lists(&mut now, rows);
     changed |= parts(&mut now, rows);

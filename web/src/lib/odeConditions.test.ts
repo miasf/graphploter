@@ -1,5 +1,5 @@
 // odeConditions.ts のテスト（#168）。実行: npm test
-import { givenConditions, looseCondition, solutionUses, exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
+import { givenConditions, initialRow, looseCondition, solutionUses, exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -95,6 +95,9 @@ check('条件が足りなければ使わない', uses([["y''+y=0", S2], ['y(0)=1
 check('方程式が下でも', uses([['y(1)<3'], ["y'=y,y(0)=1", S1]]), [[0, "y'=y,y(0)=1"]])
 
 check('方程式の無い条件', ["y(0)=2", "y'(1)=3", 'y(2)=4', 'f(0)=1', "x(0)=1,\\ y(0)=2", 'y=2'].map(looseCondition), [['y'], ['y'], null, null, ['x', 'y'], null])
+
+// 関数の定義 h(s)=(1+3s)e^{3s} は、初期条件ではない（検算 q10）
+check('関数の定義と条件', [String.raw`h(s)=(1+3s)e^{3s}`, 'h(0)=1', 'h(a)=2'].map((l) => initialRow(l) !== null), [false, true, true])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('odeConditions.ts: すべて成功')

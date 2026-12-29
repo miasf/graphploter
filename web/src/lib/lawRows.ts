@@ -7,7 +7,18 @@ const PAIR = /^@prob\(@cases\(1,(?:\([A-Z]\w*=[-+*/^().\d]+\)∧)+\([A-Z]\w*=[-+
 /** 1 行に並べた表 P(X=1)=1/5, P(X=2)=4/5 */
 const LISTED = /^@prob\(@cases\(1,([A-Z]\w*)=[-+*/^().\d]+;0\)\)=[-+*/^().\d]+(?:,@prob\(@cases\(1,\1=[-+*/^().\d]+;0\)\)=[-+*/^().\d]+)+$/
 /** 定常分布の行 π=(…)（行列か、2 つ以上の成分の組） */
-const PI_VECTOR = /^pi=(?:⟦.+⟧|\((?:[^()]|\([^()]*\))+,.+\))$/
+function piVector(text: string): boolean {
+  if (/^pi=⟦.+⟧$/.test(text)) return true
+  if (!/^pi=\(.+\)$/.test(text)) return false
+  let depth = 0
+  let comma = false
+  for (const c of text.slice(4, -1)) {
+    depth += c === '(' ? 1 : c === ')' ? -1 : 0
+    if (depth < 0) return false
+    comma ||= c === ',' && depth === 0
+  }
+  return comma
+}
 /** 平均・分散だけを与えた行 E[X]=3・V[X]=4・Cov(X,Y)=1 の、初めの乱数の名前 */
 const MOMENT = /^(?:E|V|\{Var\}|\{Cov\}|\{Corr\}|rho|\{rho\}|sigma|\{vec_E\}|\{vec_V\})[[(][^=\])A-Z]*([A-Z](?:_\(?\d+\)?)?)[^=]*[\])]=[-+*/^().\d]+$/
 /** 標本平均の定義 X̄=… */
@@ -54,7 +65,12 @@ function eventNames(texts: readonly (string | null)[]): (string | null)[] {
 export function lawNames(sources: readonly (string | null)[]): (string | null)[] {
   const declared = new Set(sources.flatMap((s) => (s?.includes('∼') ? s.split('∼')[0].split(',').map((n) => n.trim()) : [])))
   const events = eventNames(sources.map((s) => (s && !s.includes('@prob') ? s.replace(/\s+/g, '') : s === null ? null : s)))
-  const settled = (n: string) => declared.has(n) || sources.some((s) => s !== null && new RegExp(`^(?:[fpF]_\\(?${n}\\)?\\(|${n}(?:\\([^()]*\\))?=)`).test(s.replace(/\s+/g, '')))
+  // 分布・確率・密度の行のある乱数の E[X]=3 は、確かめる等式
+  const settled = (n: string) => {
+    const base = n.replace(/_.*/, '')
+    const law = new RegExp(`^(?:[fpF]_\\(?[A-Z,]*${base}|${base}(?:\\([^()]*\\))?=)`)
+    return [...declared].some((d) => d.replace(/_.*/, '') === base) || sources.some((s) => s !== null && (law.test(s.replace(/\s+/g, '')) || (s.includes('@prob(') && s.includes(base))))
+  }
   return sources.map((s, k) => {
     if (events[k]) return events[k]!
     const flat = s?.replace(/\s+/g, '') ?? ''
@@ -62,7 +78,7 @@ export function lawNames(sources: readonly (string | null)[]): (string | null)[]
     if (bar) return bar
     const moment = MOMENT.exec(flat)?.[1]
     if (moment && !settled(moment)) return moment
-    if (s && PI_VECTOR.test(s.replace(/\s+/g, ''))) return 'pi'
+    if (s && piVector(s.replace(/\s+/g, ''))) return 'pi'
     if (!s?.includes('@prob(')) return null
     const text = s.replace(/\s+/g, '')
     if (PAIR.test(text)) {

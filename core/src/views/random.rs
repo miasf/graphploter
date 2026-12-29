@@ -1173,7 +1173,7 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
                 Some(div(p(&a)?, p(&b)?))
             })
         }
-        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params).or_else(|| family::chance(&m, x.params))),
+        _ => events_of(&own[0]).and_then(|m| exact_prob(&m, x.params).or_else(|| family::chance(&m, x.params)).or_else(|| sums::lattice(&m, x.params).map(num))),
     };
     // 座標の入った P(g(X) ≤ y) は、値が y 以下になる元の側の区間から
     let exact = exact.or_else(|| if what == Statistic::Mean && !free_vars(&parts[0], x.params).is_empty() { folding::chance(&own[0], x.params) } else { None });

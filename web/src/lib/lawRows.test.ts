@@ -17,3 +17,8 @@ check('1 行だけの P(A) は関数', names([R`P(A)=0.02`, R`P(3)`]), [null, nu
 check('集合の事象', names([R`A=\{1,2\}`, R`B=\{2,3\}`, R`P(A)=\frac13`, R`P(A\cap B)=\frac16`]), [null, null, null, null])
 check('P を決めた行', names([R`P(E)=\frac{|E|}{6}`, R`P(A)=\frac13`, R`P(B)=\frac16`]), [null, null, null])
 check('文字の入った値', names([R`P(A)=p`, R`P(B\mid A)=\frac12`]), ['P', 'P'])
+check('1 行に並べた表', names([R`P(X=1)=\frac15,\ P(X=2)=\frac45`, R`E[X]`]), ['X', null])
+check('平均・分散だけの乱数', names([R`E[X]=3`, R`V[X]=4`, R`\operatorname{Cov}(X,Y)=1`, R`V[2X+1]`]), ['X', 'X', 'X', null])
+check('分布の行があれば確かめる等式', names([R`X\sim N(3,4)`, R`E[X]=3`]), [null, null])
+check('標本平均の定義', names([R`X_k\sim N(0,1)`, R`\bar{X}=\frac19\sum_{k=1}^{9}X_k`, R`V[\bar{X}]=\frac19`]), [null, 'X', null])
+check('定常分布の π', names([R`\pi=\begin{pmatrix}\frac25&\frac35\end{pmatrix}`, R`\pi=(\frac25,\frac35)`, R`\pi P=\pi`, R`\pi=3`]), ['pi', 'pi', null, null])
