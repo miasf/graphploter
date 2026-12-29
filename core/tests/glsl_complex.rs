@@ -308,7 +308,8 @@ fn complex_glsl_errors() {
         assert_eq!(e, format!("{name} は GPU の描き方では使えません"), "{src}");
     }
     // 命令が上限（2000）を超える
-    let big: Vec<String> = (1..=1100).map(|k| format!("sin({k} u + v*i)")).collect();
+    // （項の数は、スタックで決まる式の深さの限り（core/src/depth.rs）より少なく）
+    let big: Vec<String> = (1..=900).map(|k| format!("sin({k} u + v*i)")).collect();
     let e = glsl(&big.join(" + "), &["u", "v"], vec![]).expect_err("大きい式");
     assert!(e.starts_with("式が大きすぎて GPU の描き方では使えません（命令 "), "{e}");
     // 実数の道は、複素数の式を今までどおり断る（F1 で変えない）

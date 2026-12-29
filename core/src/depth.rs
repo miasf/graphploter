@@ -18,6 +18,9 @@ const STACK: usize = 4 * 1024 * 1024;
 /// 読める深さ
 pub const DEEPEST: usize = (STACK - SPARE) / LEVEL;
 
+/// 定義を開いた後の式の深さ（z_{500} を漸化式から式に開くと 1,500 段）。字句から読む段を通らないので、1 段で積む大きさは半分もない
+pub const DEEPEST_OPENED: usize = 2 * DEEPEST;
+
 /// 文の木の深さの見積もり
 pub fn of(text: &str) -> usize {
     /// 括弧 1 つの中: 今の区切り（コンマなど）の中の項の数・その中でいちばん深い括弧・閉じた区切りの深さの最大

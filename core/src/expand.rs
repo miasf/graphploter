@@ -3577,7 +3577,7 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
         return Err("式が大きくなりすぎます（関数の入れ子・Σ の項の数を減らしてください）".into());
     }
     // 定義を重ねた式も、木をたどる関数のスタックに入る深さまで（depth.rs）
-    if out.depth() > crate::depth::DEEPEST {
+    if out.depth() > crate::depth::DEEPEST_OPENED {
         return Err("式の入れ子が深すぎます（関数の入れ子・つないだ項の数を減らしてください）".into());
     }
     if !has(&out, &tails::is_tail) {

@@ -195,9 +195,9 @@ pub const OVERTIME_MS: f64 = 30_000.0;
 /// [`overtime`] でやめた行に出す文
 pub const OVERTIME: &str = "計算に時間がかかりすぎるので、途中で止めました（数を小さくするか、式を分けてください）";
 
-/// 今の頼みが長すぎるか。頼みの外・`set_fixed_timing(true)` ではいつも false
+/// 今の頼みが長すぎるか。頼みの外・`set_fixed_timing(true)`・テストの時計（1 回見ると 1000 秒進むものもある）ではいつも false
 pub fn overtime() -> bool {
-    !crate::mesh::fixed_timing() && SLICE.with(Cell::get).is_some_and(|(_, end)| now_ms() - (end - work_slice()) > OVERTIME_MS)
+    !crate::mesh::fixed_timing() && !on_test_clock() && SLICE.with(Cell::get).is_some_and(|(_, end)| now_ms() - (end - work_slice()) > OVERTIME_MS)
 }
 
 /// [`overtime`] を、何万回も通る所から見る版（時計は 256 回に 1 回だけ見る）
