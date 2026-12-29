@@ -362,6 +362,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 商の元としての同値類 [a] ∈ X/∼（文書 42 の ST7）。記号が無ければすぐ帰る
     ("quotient_members", quotient::members::row),
     ("quotient_maps", quotient::descents::row),
+    // 商の間の写像・位数・ℂ の商など `@quot(番号)`（`quotient::sheet::open` が作る。無ければすぐ帰る）
+    ("quotient_sheet", quotient::sheet::row),
     // 積の積分 ∏_a^b (I + A(s) ds)（文書 41 の CG6）。記号が無ければすぐ帰る
     ("product_integral", product_integral::row),
     // 値がベクトル・行列の積分の、文字の等式

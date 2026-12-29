@@ -136,6 +136,14 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// 類 `@gauss(…)` の和・差・積・整数倍だけの文を、代表の計算に（代表の式・類か・類どうしの積を使うか）
+pub(crate) fn combination(text: &str) -> Option<(String, bool, bool)> {
+    let mut r = Reader { line: text, at: 0 };
+    let s = r.sum()?;
+    r.skip();
+    r.rest().is_empty().then_some((s.text, s.class, s.product))
+}
+
 /// 文の始まりになれる所: 行の頭・論理の記号や開き括弧の後ろ・∀ や ∃ の括弧の後ろ
 fn starts(line: &str) -> Vec<usize> {
     let mut out = vec![0];

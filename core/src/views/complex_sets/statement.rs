@@ -656,7 +656,13 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     if formal(&f, params) {
         return judge::report(Answer::Known(true, Vec::new()), &[], params);
     }
-    let found = decide(&f, params);
+    let mut found = decide(&f, params);
+    // 斉次座標の等しさ ∃λ, q = λp・番号の累乗 c = bᵏd は、1 次の等式と絶対値から
+    if found.as_ref().is_none_or(|f| f.truth.is_none()) {
+        if let Some((t, at)) = judge::whole::complex(&f, params) {
+            found = Some(Found { used: crate::expand::reached_by(&f, params), ..Found::known(t, at) });
+        }
+    }
     // 複素数を動く変数が無ければ、決まらないときは今までの道でも調べる
     if found.as_ref().is_none_or(|f| f.truth.is_none()) && !over_complex(&f) && !deep {
         return None;
