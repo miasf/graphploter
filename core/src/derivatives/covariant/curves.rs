@@ -46,15 +46,38 @@ pub(super) fn speed(s: &Scan, k: usize) -> Option<Speed> {
         let (label, end) = above(s, after).filter(|_| primes > 0)?;
         return Some(Speed { curve: v.into(), primes, label, end });
     }
-    (s.tok(k) == Some(&Tok::LParen) && s.tok(k + 1) == Some(&Tok::LParen) && var(s, k + 2) == Some("d")).then_some(())?;
+    (s.tok(k) == Some(&Tok::LParen) && s.tok(k + 1) == Some(&Tok::LParen)).then_some(())?;
     let whole = |k: usize| above(s, k).and_then(|(l, e)| l.parse::<usize>().ok().map(|n| (n, e)));
-    let (primes, at) = whole(k + 3).unwrap_or((1, k + 3));
-    let curve = var(s, at)?.to_string();
+    // dc・dn は楕円関数の名前と同じ字なので、1 つの字句で届く
+    let joined = matches!(s.tok(k + 2), Some(Tok::Func(_))).then(|| s.chars(s.start(k + 2), s.end(k + 2))).filter(|t| t.len() == 2 && t.starts_with('d'));
+    (joined.is_some() || var(s, k + 2) == Some("d")).then_some(())?;
+    let (primes, at) = if joined.is_some() { (1, k + 2) } else { whole(k + 3).unwrap_or((1, k + 3)) };
+    let curve = joined.map_or_else(|| var(s, at).map(String::from), |t| Some(t[1..].to_string()))?;
     let (label, end) = above(s, at + 1)?;
     (s.tok(end) == Some(&Tok::RParen) && s.tok(end + 1) == Some(&Tok::Slash) && s.tok(end + 2) == Some(&Tok::LParen) && var(s, end + 3) == Some("d")).then_some(())?;
     var(s, end + 4)?;
     let (below, close) = whole(end + 5).unwrap_or((1, end + 5));
     (below == primes && s.tok(close) == Some(&Tok::RParen) && s.tok(close + 1) == Some(&Tok::RParen)).then_some(Speed { curve, primes, label, end: close + 2 })
+}
+
+/// 分数で書いた速さ $\frac{dx^i}{dt}$・$\frac{d^2x^k}{dt^2}$ を `x'^(i)`・`x''^(k)` に（計量の行がある一覧の行だけ。微分や形式の段が読む前に）
+pub(in crate::derivatives) fn primed(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains("((d") || !has_metric(sheet) {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let Some(v) = speed(&s, k).filter(|_| s.tok(k) == Some(&Tok::LParen)) else {
+            k += 1;
+            continue;
+        };
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!(" {}{}^({})", crate::views::written(&v.curve), "'".repeat(v.primes), crate::views::written(&v.label)));
+        from = s.end(v.end - 1);
+        k = v.end;
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
 }
 
 /// 座標 `n` 個の曲線の行のある名前か
@@ -117,7 +140,7 @@ impl Eval<'_> {
                     parts.push(mul(vec![gamma[k][i][j].clone(), symbol(i, 1), symbol(j, 1)]));
                 }
             }
-            self.calc.simple(&add(parts))
+            self.fit(&add(parts))
         }).collect()))
     }
 
@@ -145,7 +168,7 @@ impl Eval<'_> {
             for r in rest.iter().map(Some).chain(rest.is_empty().then_some(None)) {
                 for (k, a) in l.c.iter().enumerate() {
                     let other = r.map_or_else(Term::zero, |r| if r.is_scalar() { r.c[0].clone() } else { r.c.get(k).cloned().unwrap_or_else(Term::zero) });
-                    let t = self.calc.neat(&add(vec![a.clone(), neg(other)]));
+                    let t = crate::exact::commands::expand(&self.fit(&add(vec![a.clone(), neg(other)])));
                     if r.is_some() && t.is_zero() {
                         continue;
                     }
@@ -161,7 +184,9 @@ impl Eval<'_> {
         let latex = if let [one] = &rows[..] { one.0.clone() } else { format!(r"\begin{{cases}}{}\end{{cases}}", rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>().join(r"\\")) };
         let text = rows.iter().map(|r| r.1.clone()).collect::<Vec<_>>().join("、");
         let whole = sides.iter().all(|s| s.len() > 1);
-        let kind = if whole { format!("曲線 {shown} の満たす方程式: {text}（′ は曲線の時刻での微分。曲線の行 {shown}(t) = (…) を足すと、真偽を確かめます）") } else { format!("曲線 {shown} の成分で書くと {text}") };
+        // 座標と同じ字の x は、曲線の行の名前にできない
+        let more = if crate::equation::coord_index(name).is_some() { format!("曲線の行 c(t) = (…) と、{shown} を c に替えた行") } else { format!("曲線の行 {shown}(t) = (…)") };
+        let kind = if whole { format!("曲線 {shown} の満たす方程式: {text}（′ は曲線の時刻での微分。{more} を足すと、真偽を確かめます）") } else { format!("曲線 {shown} の成分で書くと {text}") };
         Ok(answer(Answer { kind, latex }))
     }
 
@@ -175,7 +200,7 @@ impl Eval<'_> {
                     out = crate::exact::diff::subst(&out, &format!("#d{primes}x{k}"), &Term::Sym(mark(&n, primes)));
                 }
             }
-            self.tex(&out)
+            self.calc.latex(&out)
         };
         (spelled(&|n, p| format!("{{\\{}{{{n}}}}}", ["dot", "ddot"][p - 1])), show::words(&spelled(&|n, p| format!("{{{n}{}}}", "'".repeat(p)))))
     }

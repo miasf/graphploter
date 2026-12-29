@@ -225,10 +225,11 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let field = Drawn { a, b, c };
     let name = f.name.as_deref().map(crate::expand::screen_name).unwrap_or_else(|| "S".into());
     let letters: Vec<String> = f.letters.iter().map(|l| crate::expand::screen_name(l)).collect();
+    let kind = format!("対称行列の場 {name}({}): 点ごとの固有ベクトルの向き（主軸）と固有値", letters.join(", "));
     if let Some(n) = &f.name {
-        crate::expand::mark_def_line(n, None);
+        crate::expand::mark_def_line(n, Some(kind.clone()));
     }
-    let mut out = Scene::new(format!("対称行列の場 {name}({}): 点ごとの固有ベクトルの向き（主軸）と固有値", letters.join(", ")));
+    let mut out = Scene::new(kind);
     // 固有値の式
     let half = |sign: &str| format!("(({0})+({2}))/2{sign}sqrt((({0})-({2}))^(2)/4+({1})^(2))", f.cells[0], f.cells[1], f.cells[3]);
     let shown = |t: Option<Term>| t.and_then(|t| show::term_text(&vanish::simple(&t, &Default::default())));

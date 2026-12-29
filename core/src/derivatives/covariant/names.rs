@@ -123,7 +123,8 @@ impl Eval<'_> {
         } else if is_field(self.sheet, base) || constant_vector(self.sheet, base).is_some() {
             let v = if is_field(self.sheet, base) { self.field(base)? } else { self.constant(base)? };
             let used = self.used_as(base);
-            let low = has_metric(self.sheet) && !used.is_empty() && used.iter().all(|p| p == &[false]);
+            // 大文字の V・X はベクトル（V_i は計量で下げたもの）、小文字の w は、下付きだけで使っていれば w_i の成分
+            let low = has_metric(self.sheet) && base.starts_with(char::is_lowercase) && !used.is_empty() && used.iter().all(|p| p == &[false]);
             if low {
                 self.book.say_line(&format!("{shown} の行の成分は、下付きの {shown}_i と読みました（{shown}^i は計量で上げたもの）"));
             }
@@ -173,7 +174,7 @@ impl Eval<'_> {
     /// 番号の付く、決めた量か（添字の数も合う）
     pub(super) fn named_tensor(&self, s: &Scan, k: usize) -> bool {
         let Some((base, digits)) = var(s, k).map(split) else { return false };
-        if !(known(self.sheet, var(s, k).unwrap_or_default()) || digits.is_empty() && formal(self.sheet, base)) {
+        if !(known(self.sheet, var(s, k).unwrap_or_default()) || formal(self.sheet, base) && (digits.is_empty() || !taken(self.sheet, var(s, k).unwrap_or_default()))) {
             return false;
         }
         let found = slots(s, k + 1, digits);
@@ -200,7 +201,7 @@ impl Eval<'_> {
         let c = self.all(twice.up.len()).iter().map(|at| {
             let mut other = at.clone();
             other.swap(0, 1);
-            self.calc.simple(&add(vec![twice.c[self.offset(at)].clone(), neg(twice.c[self.offset(&other)].clone())]))
+            self.fit(&add(vec![twice.c[self.offset(at)].clone(), neg(twice.c[self.offset(&other)].clone())]))
         }).collect();
         Ok(Val { up: twice.up, c })
     }
@@ -212,7 +213,7 @@ impl Eval<'_> {
         let n = self.chart.n();
         let size = v.c.len();
         self.book.say_line("Δ は、計量のラプラシアン g^{ij}∇_i∇_j です");
-        let c = (0..size).map(|k| self.calc.simple(&add((0..n * n).map(|m| crate::exact::term::mul(vec![self.chart.inverse[m / n][m % n].clone(), t.c[m * size + k].clone()])).collect()))).collect();
+        let c = (0..size).map(|k| self.fit(&add((0..n * n).map(|m| crate::exact::term::mul(vec![self.chart.inverse[m / n][m % n].clone(), t.c[m * size + k].clone()])).collect()))).collect();
         Ok(Val { up: v.up.clone(), c })
     }
 }

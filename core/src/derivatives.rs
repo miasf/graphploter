@@ -289,7 +289,7 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
+    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || covariant::hinted_by_metric(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
 pub(crate) use ahead::{open as ahead, told};

@@ -29,6 +29,11 @@ fn kind(name: &str) -> Option<Curved> {
     }
 }
 
+/// 曲率に使う名前か（計量の行があるかは見ない）
+pub(super) fn is_name(name: &str) -> bool {
+    kind(name).is_some()
+}
+
 /// 名前 `name` が、計量の行から決まる曲率か
 pub(super) fn curved(sheet: &Sheet, name: &str) -> Option<Curved> {
     let kind = kind(name)?;
@@ -45,9 +50,14 @@ pub(super) fn own(sheet: &Sheet, name: &str) -> bool {
             return true;
         }
         let Some(s) = Scan::new(l) else { return true };
-        let called = decides(l.split('=').next().unwrap_or_default().trim(), name) || decides(l, name) && s.tok(1) == Some(&Tok::LParen);
+        let called = super::as_written(l, sheet).is_none() && decides(l, name) && s.tok(1) == Some(&Tok::LParen) && !on_fields(&s, 0, sheet);
         called || !about_curvature(&s, sheet)
     })
+}
+
+/// 字句 `k` の名前に、決めたベクトル場だけを入れた `Ric(X,Y)` か
+pub(super) fn on_fields(s: &Scan, k: usize, sheet: &Sheet) -> bool {
+    s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| (k + 2..e).all(|j| s.tok(j) == Some(&Tok::Comma) || var(s, j).is_some_and(|v| super::is_field(sheet, v))))
 }
 
 /// 曲率の式の行か: 添字つきの量か ∇ があるか、曲率の名前と数だけの辺がある
@@ -95,7 +105,7 @@ impl Eval<'_> {
                 self.book.say_line("スカラー曲率は R = g^{ij}R_{ij}");
                 let n = self.chart.n();
                 let parts = (0..n * n).map(|k| mul(vec![self.chart.inverse[k / n][k % n].clone(), r.c[k].clone()])).collect();
-                Ok(Val::scalar(self.calc.simple(&add(parts))))
+                Ok(Val::scalar(self.fit(&add(parts))))
             }
             Curved::Gauss => {
                 if self.chart.n() != 2 {
@@ -103,7 +113,7 @@ impl Eval<'_> {
                 }
                 let r = self.lowered(&self.curvature()?, 0)?;
                 self.book.say_line("ガウス曲率は K = R_{1212}/det g（= R/2）");
-                Ok(Val::scalar(self.calc.simple(&div(r.c[self.offset(&[0, 1, 0, 1])].clone(), self.determinant()))))
+                Ok(Val::scalar(self.fit(&div(r.c[self.offset(&[0, 1, 0, 1])].clone(), self.determinant()))))
             }
         }
     }
@@ -112,13 +122,13 @@ impl Eval<'_> {
     pub(super) fn ricci(&self) -> R<Val> {
         let r = self.curvature()?;
         let n = self.chart.n();
-        let c = self.all(2).iter().map(|at| self.calc.simple(&add((0..n).map(|a| r.c[self.offset(&[a, at[0], a, at[1]])].clone()).collect()))).collect();
+        let c = self.all(2).iter().map(|at| self.fit(&add((0..n).map(|a| r.c[self.offset(&[a, at[0], a, at[1]])].clone()).collect()))).collect();
         Ok(Val { up: vec![false, false], c })
     }
 
     /// $\det g$
     pub(super) fn determinant(&self) -> Term {
-        self.calc.simple(&super::determinant(&self.chart.metric))
+        self.fit(&super::determinant(&self.chart.metric))
     }
 
     /// 添字 `k` を下げる（もう下なら、そのまま）

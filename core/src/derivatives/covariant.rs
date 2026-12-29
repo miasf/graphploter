@@ -26,10 +26,11 @@ use crate::views::{unwritten, written};
 
 mod changes;
 mod curvature;
-mod curves;
+pub(super) mod curves;
 mod lists;
 mod names;
 pub(crate) mod places;
+pub(super) mod tidy;
 
 type R<T> = Result<T, String>;
 
@@ -189,11 +190,11 @@ fn indexed_tensor(s: &Scan, k: usize, sheet: &Sheet) -> bool {
     if !matches!(v, "g" | "R" | "Ric" | "Riem") || digits.is_empty() && !matches!(s.tok(k + 1), Some(Tok::Sub | Tok::Caret)) || !has_metric(sheet) {
         return false;
     }
-    // 名前 g_12・R_12 を決めた行・スライダーがあれば、それ
-    if !digits.is_empty() && var(s, k).is_some_and(|v| sheet.params.contains_key(v) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| unwritten(&h.trim().replace('_', "")) == v && crate::equation::eval_constant_with(r, sheet.params).is_ok()))) {
+    // スライダー g_12・R_12 があれば、それ
+    if !digits.is_empty() && var(s, k).is_some_and(|v| sheet.params.contains_key(v)) {
         return false;
     }
-    match (v, slots(s, k + 1, digits).len()) {
+    match (v, placed(s, k).0.len()) {
         ("g", 2) => true,
         ("R", 2 | 4) | ("Ric", 2) | ("Riem", 4) => !curvature::own(sheet, v),
         _ => false,
@@ -209,6 +210,25 @@ fn indexed_gamma(s: &Scan, k: usize, sheet: &Sheet) -> bool {
 }
 
 /// 名前の後ろの添字 `_(ij)^(k)` を並べたもの（文字か数字・上付きか）。`digits` は、名前に付いた番号 `Gamma22`
+/// 番号の数の決まった名前 g・R・Ric の後ろの添字と、次の字句。番号が足りていれば、後ろの `^(2)` は累乗
+fn placed(s: &Scan, k: usize) -> (Vec<(String, bool)>, usize) {
+    let (base, digits) = var(s, k).map(split).unwrap_or_default();
+    let full = |n: usize| match changes::plain_name(base).unwrap_or(base) {
+        "g" | "Ric" => n == 2,
+        "Riem" => n == 4,
+        "R" => n == 4 || n == 2,
+        _ => false,
+    };
+    let whole = slots_to(s, k + 1, digits);
+    let first = whole.0.iter().take_while(|x| x.1 == whole.0[0].1).count();
+    // R_{12}^{34} のように、合わせて 4 つなら全部が添字
+    if whole.0.len() == first || !full(first) || base.ends_with('R') && whole.0.len() == 4 {
+        return whole;
+    }
+    let end = if digits.len() == first { k + 1 } else { s.close(k + 2).map_or(k + 1, |e| e + 1) };
+    (whole.0[..first].to_vec(), end)
+}
+
 fn slots(s: &Scan, k: usize, digits: &str) -> Vec<(String, bool)> {
     slots_to(s, k, digits).0
 }
@@ -267,7 +287,10 @@ fn defines(line: &str, sheet: &Sheet) -> bool {
         return false;
     }
     // R=-2・Ric=-g は、計量の行から決まる曲率の主張。V_(i)=g_(ij)V^(j) も、V を決めた行があれば主張
-    if s.len_tokens() == 1 && curvature::curved(sheet, name).is_some() || names::known(sheet, name) && !slots(&s, 1, split(name).1).is_empty() || names::formal(sheet, split(name).0) && s.len_tokens() > 1 || changes::plain_name(name).is_some() && changes::wanted(&s) && s.len_tokens() > 1 {
+    if name == "g" && has_metric(sheet) && curvature::on_fields(&s, 0, sheet) {
+        return false;
+    }
+    if (s.len_tokens() == 1 || curvature::on_fields(&s, 0, sheet)) && curvature::curved(sheet, name).is_some() || names::known(sheet, name) && !slots(&s, 1, split(name).1).is_empty() || names::formal(sheet, split(name).0) && s.len_tokens() > 1 || changes::plain_name(name).is_some() && changes::wanted(&s) && s.len_tokens() > 1 {
         return false;
     }
     // Z(x,y)=∇_XY は、Z(1,2)=(−4,−3) という行があっても定義。X(h)=−y（h は決めた関数）は主張
@@ -301,7 +324,7 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
         return true;
     }
     (0..n).any(|k| {
-        if tensor(k) || has_metric(sheet) && curves::speed(&s, k).is_some() || is_op(&s, k, "cdiff") && (0..n).any(&tensor) {
+        if tensor(k) || var(&s, k) == Some("g") && has_metric(sheet) && curvature::on_fields(&s, k, sheet) || has_metric(sheet) && curves::speed(&s, k).is_some() || is_op(&s, k, "cdiff") && (0..n).any(&tensor) {
             return true;
         }
         // [∇_i, ∇_j]
@@ -312,7 +335,7 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
             let Some(e) = s.close(k + 1) else { return false };
             // ∇_X・∇_{fX} と、ベクトル場・計量の ∇_i・∇_r
             let along = inside(k + 2, e, &field) && !inside(k + 2, e, &|j| field(j) && s.tok(j + 1) == Some(&Tok::LParen));
-            let named = e == k + 3 && label(&s, k + 2).is_some() && (field(e + 1) || metric(e + 1) || is_op(&s, e + 1, "bdiff") || names::slope_of(&s, k, sheet) || tensor(e + 1));
+            let named = e == k + 3 && label(&s, k + 2).is_some() && (field(e + 1) || metric(e + 1) || is_op(&s, e + 1, "bdiff") || has_metric(sheet) && is_op(&s, e + 1, "diff") && s.close(e + 2) == Some(e + 4) && matches!(s.tok(e + 5), None | Some(Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::RParen)) || names::slope_of(&s, k, sheet) || indexed_tensor(&s, e + 1, sheet) || has_metric(sheet) && s.tok(e + 1) == Some(&Tok::LParen) && s.close(e + 1).is_some_and(|c| inside(e + 2, c, &|j| indexed_tensor(&s, j, sheet) || tensor(j))) || tensor(e + 1) || var(&s, e + 1).is_some_and(|v| (names::known(sheet, v) || names::formal(sheet, split(v).0)) && !slots(&s, e + 2, split(v).1).is_empty()));
             // ∇_{c'}c'
             let moving = inside(k + 2, e, &|j| vector(j) && matches!(s.tok(j + 1), Some(Tok::Prime)) || curves::undecided(&s, j, sheet));
             return along || named || moving;
@@ -429,9 +452,9 @@ struct Eval<'a> {
 /// 行を読む。受けなければ None
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // ∀ i, j, k は、番号の文字の全部の値
-    let bare = unquantified(line, sheet);
+    let bare = unquantified(line, sheet).or_else(|| as_written(line, sheet));
     let line = bare.as_deref().unwrap_or(line);
-    if !hinted(line) {
+    if !hinted(line) && !(hinted_by_metric(line) && has_metric(sheet)) {
         return Ok(None);
     }
     if defines(line, sheet) {
@@ -445,6 +468,23 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     lenient(line, opened(line, sheet, notes, false))
+}
+
+/// 前の段が `K=7y` を y の関数の定義 `K(y)=7y` に直した行の、書いたままの文。`K(y)` を K と y の積と読まないため
+fn as_written(line: &str, sheet: &Sheet) -> Option<String> {
+    let (head, body) = line.split_once('=')?;
+    let h = Scan::new(head)?;
+    let name = var(&h, 0)?;
+    let last = h.len_tokens().checked_sub(1)?;
+    (h.tok(1) == Some(&Tok::LParen) && h.close(1) == Some(last)).then_some(())?;
+    let raw = sheet.lines.iter().find(|l| l.split_once('=').is_some_and(|(k, b)| b.trim() == body.trim() && Scan::new(k).is_some_and(|k| k.len_tokens() == 1 && var(&k, 0) == Some(name))));
+    if let Some(l) = raw {
+        return Some(l.trim().to_string());
+    }
+    // 番号の付いた成分 R_{1212}(y)=…、1 つの座標の関数 K(v)=…
+    let letter = h.arguments(1, last).iter().all(|a| matches!(unwritten(a.trim()).as_str(), "x" | "y" | "z" | "r" | "theta" | "phi" | "u" | "v" | "t"));
+    let numbered = !split(name).1.is_empty() && indexed_tensor(&h, 0, sheet);
+    (has_metric(sheet) && letter && (numbered || last == 3 && curvature::is_name(name))).then(|| format!("{}={}", h.chars(h.start(0), h.end(0)), body.trim()))
 }
 
 /// 番号の文字を動く `@forall(i∈ℤ) @forall(j∈⦃1,2⦄) …` を外した、添字の式の行（計量の行と添字つきの量があるときだけ）
@@ -498,7 +538,7 @@ fn undefined(line: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(line)?;
     (0..s.len_tokens()).find_map(|k| {
         (is_op(&s, k, "bdiff") && s.close(k + 1) == Some(k + 3) && label(&s, k + 2).is_some_and(|l| number_letter(&l))).then_some(())?;
-        let v = var(&s, k + 4).filter(|v| *v != "g" && !taken(sheet, v))?;
+        let v = var(&s, k + 4).filter(|v| *v != "g" && !taken(sheet, v) && !indexed_tensor(&s, k + 4, sheet))?;
         let found = slots(&s, k + 5, "");
         (!found.is_empty() && found.iter().all(|x| number_letter(&x.0))).then(|| v.to_string())
     })
@@ -530,6 +570,11 @@ pub(super) fn body(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 pub(super) fn hinted(line: &str) -> bool {
     !line.contains(['∀', '∃', '⦃', '⇔', '⇒', '∨', '<', '>', '≤', '≥']) && !line.contains("@forall") && !line.contains("@exists")
         && (["@bdiff(", "@grad", "⟦", "'(", "Gamma", "@lim(", "@diff(", "@falling(", "[", "@gauss("].iter().any(|w| line.contains(w)) || line.contains(char::is_uppercase))
+}
+
+/// 計量の行がある一覧でだけ読む形の目安（g^{ij}g_{ij}・V_iV^i・w_i・g̃_{ij}・ẋ^i）
+pub(super) fn hinted_by_metric(line: &str) -> bool {
+    ["g_", "g^(", "_(", "tilde_", "bar_", "hat_", "@cdiff(", "@lap", "@det", "abs(g)", "'^("].iter().any(|w| line.contains(w)) && !line.contains(['∀', '∃', '⦃', '⇔', '⇒', '∨', '<', '>', '≤', '≥']) && !line.contains("@forall") && !line.contains("@exists")
 }
 
 /// `define` は、定義の行の右辺（いつも、ほかの行から使える式に）
@@ -808,6 +853,11 @@ impl<'a> Eval<'a> {
     fn compare(&self, l: &[Term], r: &[Term], up: &[bool], swap: bool, which: &str, open: &mut bool) -> Option<String> {
         for (k, (a, b)) in l.iter().zip(r).enumerate() {
             let (a, b) = if swap { (b, a) } else { (a, b) };
+            let mut names = Vec::new();
+            [a, b].into_iter().for_each(|t| crate::exact::solve::collect_syms(t, &mut names));
+            if tidy::normal(&sub(a.clone(), b.clone())).is_some_and(|t| t.is_zero()) && tidy::agrees(a, b, &names) {
+                continue;
+            }
             match crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || self.calc.decide(&sub(a.clone(), b.clone()))).0 {
                 Verdict::True => {}
                 Verdict::Unknown => *open = true,
@@ -820,11 +870,25 @@ impl<'a> Eval<'a> {
         None
     }
 
+    /// 約分した式（有理式と三角関数・指数関数の式。ほかは今までの整理）
+    fn fit(&self, t: &Term) -> Term {
+        tidy::normal(t).unwrap_or_else(|| self.calc.simple(t))
+    }
+
+    /// 見せる式: 約分した候補のうち、いちばん短いもの
+    fn best(&self, t: &Term) -> Term {
+        let mut names = Vec::new();
+        crate::exact::solve::collect_syms(t, &mut names);
+        let long = |t: &Term| self.calc.latex(t).len();
+        let short = tidy::shown(t).into_iter().filter(|x| tidy::agrees(t, x, &names)).min_by_key(|x| long(x));
+        short.unwrap_or_else(|| self.calc.neat(t))
+    }
+
     /// 式の LaTeX（座標の θ・φ は `\theta`・`\phi`）
     fn tex(&self, t: &Term) -> String {
         let mut names: Vec<&str> = self.chart.names.iter().chain(self.new_names().unwrap_or(&[])).map(String::as_str).collect();
         names.extend(["theta", "phi"]);
-        let t = names.into_iter().fold(self.calc.neat(t), |t, n| {
+        let t = names.into_iter().fold(self.best(t), |t, n| {
             let l = crate::exact::boolean::name_latex(n);
             if l == n { t } else { crate::exact::diff::subst(&t, n, &Term::Sym(format!("{{{l}}}"))) }
         });
@@ -832,7 +896,7 @@ impl<'a> Eval<'a> {
     }
 
     fn shown(&self, t: &Term) -> R<String> {
-        let t = self.calc.neat(t);
+        let t = self.best(t);
         if t.has_division_by_zero() {
             return Err("0 で割る形になるので、この点では値がありません".into());
         }
@@ -896,9 +960,8 @@ impl<'a> Eval<'a> {
                 continue;
             }
             if var(s, k).is_some() {
-                let digits = self.digits(s, k);
                 if self.indexable(s, k) {
-                    let (v, end) = slots_to(s, k + 1, digits);
+                    let (v, end) = placed(s, k);
                     v.iter().for_each(|x| put(&mut out, &x.0, one(x.1)));
                     k = end.max(k + 1);
                     continue;
@@ -933,9 +996,11 @@ impl<'a> Eval<'a> {
         for k in 0..n {
             if self.indexable(s, k) {
                 tensor = true;
-                let end = slots_to(s, k + 1, self.digits(s, k)).1.max(k + 1);
+                let end = placed(s, k).1.max(k + 1);
                 inside[k..end].iter_mut().for_each(|x| *x = true);
             }
+            // ∇_(∂_i)∂_j
+            tensor |= is_op(s, k, "bdiff") && s.close(k + 1) == Some(k + 3) && label(s, k + 2).is_some_and(|l| number_letter(&l));
             if matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "diff" | "bdiff" | "sum")) {
                 if let Some(e) = s.close(k + 1) {
                     inside[k..e].iter_mut().for_each(|x| *x = true);
@@ -967,13 +1032,9 @@ impl<'a> Eval<'a> {
         whole && (v == "g" && !self.scalar_named("g") || v == "R" && !own_name(self.sheet, "R") && found.len() >= 2 || is_field(self.sheet, v) && found.len() == 1)
     }
 
-    /// 名前に付いた番号 `Gamma22`・`g12`（番号の付く名前のときだけ使う）
-    fn digits<'s>(&self, s: &'s Scan, k: usize) -> &'s str {
-        christoffel(s, k, self.sheet).or_else(|| var(s, k).map(|v| split(v).1)).unwrap_or("")
-    }
-
     fn scalar_named(&self, v: &str) -> bool {
-        function(self.sheet, v).is_some_and(|(_, r)| !r.contains('⟦')) || self.sheet.params.contains_key(v)
+        let own = function(self.sheet, v).is_some_and(|(a, r)| !r.contains('⟦') && !a.iter().all(|a| is_field(self.sheet, &unwritten(a))));
+        own || self.sheet.params.contains_key(v)
     }
 
     fn number(&self, l: &str) -> R<usize> {
@@ -1029,7 +1090,7 @@ impl<'a> Eval<'a> {
                 from[k] = a;
                 mul(vec![g[at[k]][a].clone(), v.c[self.offset(&from)].clone()])
             }).collect();
-            self.calc.simple(&add(parts))
+            self.fit(&add(parts))
         }).collect();
         Ok(Val { up, c })
     }
@@ -1055,7 +1116,7 @@ impl<'a> Eval<'a> {
         let lower = |l: usize, i: usize, j: usize| add(vec![d[i][j][l].clone(), d[j][i][l].clone(), neg(d[l][i][j].clone())]);
         let out: Vec<Vec<Vec<Term>>> = (0..n).map(|k| (0..n).map(|i| (0..n).map(|j| {
             let sum = (0..n).map(|l| mul(vec![Term::rat(1, 2), self.chart.inverse[k][l].clone(), lower(l, i, j)])).collect();
-            self.calc.simple(&add(sum))
+            self.fit(&add(sum))
         }).collect()).collect()).collect();
         Ok(self.chart.gamma.get_or_init(|| out))
     }
@@ -1079,7 +1140,7 @@ impl<'a> Eval<'a> {
                     parts.push(if *up { mul(vec![gamma[rest[k]][i][a].clone(), t]) } else { neg(mul(vec![gamma[a][i][rest[k]].clone(), t])) });
                 }
             }
-            c.push(self.calc.simple(&add(parts)));
+            c.push(self.fit(&add(parts)));
         }
         Ok(Val { up, c })
     }
@@ -1103,7 +1164,7 @@ impl<'a> Eval<'a> {
                 parts.push(mul(vec![g[k][i][a].clone(), g[a][j][l].clone()]));
                 parts.push(neg(mul(vec![g[k][j][a].clone(), g[a][i][l].clone()])));
             }
-            c.push(self.calc.simple(&add(parts)));
+            c.push(self.fit(&add(parts)));
         }
         for at in self.all(4) {
             if at[2] > at[3] {
@@ -1134,7 +1195,7 @@ impl<'a> Eval<'a> {
         self.sized(t)?;
         let up = t.up[1..].to_vec();
         let size = t.c.len() / self.chart.n();
-        let c = (0..size).map(|k| self.calc.simple(&add((0..self.chart.n()).map(|i| mul(vec![x.c[i].clone(), t.c[i * size + k].clone()])).collect()))).collect();
+        let c = (0..size).map(|k| self.fit(&add((0..self.chart.n()).map(|i| mul(vec![x.c[i].clone(), t.c[i * size + k].clone()])).collect()))).collect();
         Ok(Val { up, c })
     }
 
@@ -1157,7 +1218,7 @@ impl<'a> Eval<'a> {
                     parts.push(if *up { neg(mul(vec![slope[at[k]][a].clone(), t])) } else { mul(vec![slope[a][at[k]].clone(), t]) });
                 }
             }
-            c.push(self.calc.simple(&add(parts)));
+            c.push(self.fit(&add(parts)));
         }
         Ok(Val { up: v.up.clone(), c })
     }
@@ -1197,18 +1258,25 @@ impl<'a> Eval<'a> {
             });
         }
         self.book.say_line("1 つの項に 2 度出る番号は、和を取りました");
-        let mut out = Vec::new();
+        let mut out: Vec<Val> = Vec::new();
         for k in 0..self.chart.n() {
             self.index.borrow_mut().insert(l.clone(), k);
             let v = self.term(s, a, b);
             self.index.borrow_mut().remove(l);
-            let v = v?;
-            if !v.is_scalar() {
-                return Err("添字の式の項は、成分（数）にしてください".into());
-            }
-            out.push(v.c[0].clone());
+            out.push(v?);
         }
-        Ok(Val::scalar(self.calc.simple(&add(out))))
+        // Γ^k_{ij} ∂_k は、ベクトルの和
+        let up = out[0].up.clone();
+        if out.iter().any(|v| v.up != up) {
+            return Err("添字の式の項の種類が、番号によって違います".into());
+        }
+        let c = (0..out[0].c.len()).map(|j| self.fit(&add(out.iter().map(|v| v.c[j].clone()).collect()))).collect();
+        Ok(Val { up, c })
+    }
+
+    /// 座標の向きのベクトル $\partial_i$
+    fn basis(&self, i: usize) -> Val {
+        Val::vector((0..self.chart.n()).map(|j| if i == j { Term::one() } else { Term::zero() }).collect())
     }
 
     fn product(&self, s: &Scan, a: usize, b: usize) -> R<Val> {
@@ -1269,14 +1337,14 @@ impl<'a> Eval<'a> {
                 }
                 let low = self.moved(a, 0)?;
                 self.book.say_line("内積は、計量 g(X, Y) で計算しました");
-                Ok(Val::scalar(self.calc.simple(&add(low.c.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))))
+                Ok(Val::scalar(self.fit(&add(low.c.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))))
             }
             // 内積（はめ込んだ空間の、ふつうの内積）
             (1, 1) if a.up == b.up && a.c.len() == b.c.len() => Ok(Val::scalar(add(a.c.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))),
             // X·∇Y
             (1, 2) if a.up == [true] && !b.up[0] => self.contract(b, a),
             // ヤコビ行列とベクトル
-            (2, 1) if a.up == [true, false] && a.c.len() % b.c.len() == 0 => Ok(Val::vector(a.c.chunks(b.c.len()).map(|r| self.calc.simple(&add(r.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))).collect())),
+            (2, 1) if a.up == [true, false] && a.c.len() % b.c.len() == 0 => Ok(Val::vector(a.c.chunks(b.c.len()).map(|r| self.fit(&add(r.iter().zip(&b.c).map(|(x, y)| mul(vec![x.clone(), y.clone()])).collect()))).collect())),
             _ => Err("この 2 つの積は、まだ読めません".into()),
         }
     }
@@ -1303,6 +1371,11 @@ impl<'a> Eval<'a> {
                 continue;
             }
             let worked = self.worked(s, k, end);
+            // K(v)・R_{1212}(y) の括弧が座標の文字だけなら、「その座標の関数」と書いただけ
+            if worked && args.iter().all(|a| self.chart.names.contains(&unwritten(a.trim()))) && args.len() < self.chart.n() {
+                end = e + 1;
+                continue;
+            }
             let point = if worked { self.point(&args)? } else { None };
             let Some(p) = point else { break };
             v = self.put(&v, &p)?;
@@ -1323,7 +1396,7 @@ impl<'a> Eval<'a> {
 
     /// 字句 `k` の名前が、自分で引数の括弧を読んだか
     fn own_call(&self, s: &Scan, k: usize) -> bool {
-        var(s, k).is_some_and(|v| (vector_function(self.sheet, v).is_some() || is_scalar_function(self.sheet, v)) && s.tok(k + 1) == Some(&Tok::LParen))
+        self.curved_at(s, k).is_none() && !curvature::on_fields(s, k, self.sheet) && var(s, k).is_some_and(|v| (vector_function(self.sheet, v).is_some() || is_scalar_function(self.sheet, v)) && s.tok(k + 1) == Some(&Tok::LParen))
     }
 
     fn is_vector(&self, text: &str) -> bool {
@@ -1446,10 +1519,11 @@ impl<'a> Eval<'a> {
             let below = match self.indexed(s, k + 4, b)? {
                 Some(v) => Some(v),
                 None if names::slope_of(s, k, self.sheet) => self.plain_function(s, k + 4)?.map(|(v, end)| (v, Vec::new(), end)),
+                None if s.tok(k + 4) == Some(&Tok::LParen) => self.bracketed(s, k + 4, b)?,
                 None => None,
             };
             let Some((v, slots, end)) = below else { return Ok(None) };
-            let key = format!("∇{}", (k + 4..end).filter_map(|j| match s.tok(j) {
+            let key = if s.tok(k + 4) == Some(&Tok::LParen) { format!("∇({})", s.chars(s.start(k + 4), s.end(end - 1))) } else { String::new() } + &format!("∇{}", (k + 4..end).filter_map(|j| match s.tok(j) {
                 Some(Tok::Op(o)) if o == "bdiff" => Some("∇".to_string()),
                 Some(Tok::Var(v)) if !number_letter(v) || j + slots.len() < end && matches!(s.tok(j + 1), Some(Tok::Sub | Tok::Caret)) => Some(split(v).0.to_string()),
                 Some(Tok::Sub) => Some("_".into()),
@@ -1486,7 +1560,7 @@ impl<'a> Eval<'a> {
             return Ok(None);
         }
         let name = split(var(s, k).unwrap_or_default()).0;
-        let (slots, end) = slots_to(s, k + 1, self.digits(s, k));
+        let (slots, end) = placed(s, k);
         // 上を先に
         let slots: Vec<(String, bool)> = slots.iter().filter(|x| x.1).chain(slots.iter().filter(|x| !x.1)).cloned().collect();
         let v = match name {
@@ -1556,9 +1630,10 @@ impl<'a> Eval<'a> {
                     if curves::undecided(s, k + 2, self.sheet) && e == k + 4 && matches!(self.curve, Some(curves::Curve::Free(_))) {
                         return if curves::undecided(s, e + 1, self.sheet) && var(s, e + 1) == var(s, k + 2) { Ok((self.acceleration()?, e + 3)) } else { Err("決めていない曲線の速さに沿った微分は、その速さ自身にだけ使えます".into()) };
                     }
-                    let named = label(s, k + 2).filter(|_| e == k + 3).and_then(|l| self.chart.names.iter().position(|n| *n == l));
+                    let numbered = |l: String| self.chart.names.iter().position(|n| *n == l).or_else(|| self.index.borrow().get(&l).copied());
+                    let named = label(s, k + 2).filter(|_| e == k + 3).and_then(numbered);
                     let x = match named {
-                        Some(i) => Val::vector((0..self.chart.n()).map(|j| if i == j { Term::one() } else { Term::zero() }).collect()),
+                        Some(i) => self.basis(i),
                         None => self.sum(s, k + 2, e)?,
                     };
                     let (v, end, p) = self.target(s, e + 1, b)?;
@@ -1610,6 +1685,11 @@ impl<'a> Eval<'a> {
                 ("diff", Some(e)) => {
                     let args = s.arguments(k + 1, e);
                     let l = label(s, k + 2).ok_or("微分する文字を読めません")?;
+                    // 後ろに何も無い ∂_θ・∂_k は、座標の向きのベクトル
+                    if e + 1 >= b && args.len() == 1 {
+                        let i = self.number(&l)?;
+                        return Ok((self.basis(i), e + 1));
+                    }
                     let times = args.get(1).map_or(Ok(1), |n| n.trim().parse::<usize>().map_err(|_| "微分の回数は、数で書いてください".to_string()))?;
                     // 番号の ∂_i は、すぐ右の 1 つに。文字の ∂_x・d/dt は、項の終わりまで
                     let numbered = !self.chart.names.contains(&l) && (self.index.borrow().contains_key(&l) || self.number(&l).is_ok());
@@ -1777,7 +1857,7 @@ impl<'a> Eval<'a> {
                     parts.push(mul(vec![g, speed[i].clone(), v.c[j].clone()]));
                 }
             }
-            Ok(self.calc.simple(&add(parts)))
+            Ok(self.fit(&add(parts)))
         }).collect::<R<Vec<_>>>()?;
         Ok(Val::vector(out))
     }
@@ -1936,7 +2016,7 @@ impl<'a> Eval<'a> {
                 f.extend(from.iter().zip(at).map(|(a, i)| j.c[a * n + i].clone()));
                 mul(f)
             }).collect();
-            self.calc.simple(&add(parts))
+            self.fit(&add(parts))
         }).collect();
         Ok(Some((Val { up: w.up, c }, end)))
     }
@@ -1953,7 +2033,7 @@ impl<'a> Eval<'a> {
 
     /// 字句 a..b が微分形式なら、その成分（反対称な表）
     fn form(&self, s: &Scan, a: usize, b: usize) -> R<Option<Val>> {
-        let own = |k: usize| matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "bdiff" | "lim" | "at" | "diff" | "falling" | "grad" | "sum")) || s.tok(k) == Some(&Tok::Caret) && var(s, k + 2) == Some("∗") || self.indexable(s, k) || var(s, k) == Some("cal_L") || covariant_ratio(s, k, self.sheet).is_some() || var(s, k).is_some_and(|v| family(self.sheet, v).is_some());
+        let own = |k: usize| matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "bdiff" | "lim" | "at" | "diff" | "falling" | "grad" | "sum")) || s.tok(k) == Some(&Tok::Caret) && var(s, k + 2) == Some("∗") || self.indexable(s, k) || curves::speed(s, k).is_some() || changes::partial(s, k).is_some() || var(s, k) == Some("cal_L") || covariant_ratio(s, k, self.sheet).is_some() || var(s, k).is_some_and(|v| family(self.sheet, v).is_some());
         if (a..b).any(own) {
             return Ok(None);
         }
@@ -2015,11 +2095,15 @@ impl<'a> Eval<'a> {
                     || curves::speed(s, k).is_some() && self.curve.is_some()
                     || self.book.is_form(&written(v))
             }
-            Some(Tok::Op(o)) => matches!(o.as_str(), "bdiff" | "grad" | "falling") || o == "lap" && has_metric(self.sheet) || names::kronecker(s, k).is_some() || o == "det" && has_metric(self.sheet) && self.volume(s, k, b).is_ok_and(|v| v.is_some()) || o == "gauss" && s.close(k + 1).is_some_and(|e| self.special(s, k + 2, e) || (k + 2..e).any(|j| s.tok(j) == Some(&Tok::Comma))) || (matches!(o.as_str(), "lim" | "diff" | "at" | "sum") || endless(s, k)) && self.special(s, k + 1, b),
+            Some(Tok::Op(o)) => matches!(o.as_str(), "bdiff" | "grad" | "falling") || o == "diff" && s.close(k + 1).is_some_and(|e| e == k + 3 && e + 1 >= b) || o == "lap" && has_metric(self.sheet) || names::kronecker(s, k).is_some() || o == "det" && has_metric(self.sheet) && self.volume(s, k, b).is_ok_and(|v| v.is_some()) || o == "gauss" && s.close(k + 1).is_some_and(|e| self.special(s, k + 2, e) || (k + 2..e).any(|j| s.tok(j) == Some(&Tok::Comma))) || (matches!(o.as_str(), "lim" | "diff" | "at" | "sum") || endless(s, k)) && self.special(s, k + 1, b),
             Some(Tok::LBracket) => true,
             Some(Tok::LParen) if changes::partial(s, k).is_some() || self.curve.is_some() && curves::speed(s, k).is_some() => true,
             // 番号の付いた量・曲率を中に持つ関数
-            Some(Tok::Func(_)) if has_metric(self.sheet) => s.close(k + 1).is_some_and(|e| e < b && self.special(s, k + 2, e)),
+            Some(Tok::Func(_)) if has_metric(self.sheet) => match s.tok(k + 1) {
+                Some(Tok::LParen) => self.volume(s, k, b).is_ok_and(|v| v.is_some()) || s.close(k + 1).is_some_and(|e| e < b && self.special(s, k + 2, e)),
+                Some(Tok::Func(_) | Tok::Op(_)) => k + 1 < b && self.special_at(s, k + 1, b),
+                _ => false,
+            },
             // 組
             Some(Tok::LParen) => !matches!(k.checked_sub(1).and_then(|j| s.tok(j)), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Sub | Tok::Caret)) && s.close(k).is_some_and(|e| s.arguments(k, e).len() > 1) || covariant_ratio(s, k, self.sheet).is_some(),
             _ => false,
@@ -2074,17 +2158,68 @@ impl<'a> Eval<'a> {
 }
 
 impl Eval<'_> {
+    /// ∇ の後ろの括弧 `(R^(ij)-((1)/(2))Rg^(ij))`: 中の決まっていない番号ごとの成分の表と、その番号
+    fn bracketed(&self, s: &Scan, k: usize, b: usize) -> R<Option<(Val, Vec<(String, bool)>, usize)>> {
+        let Some(e) = s.close(k).filter(|e| *e < b) else { return Ok(None) };
+        // 項の番号（1 つの項に 1 度だけ出るもの）。上下は、どの項でも同じ
+        let mut slots: Vec<(String, bool)> = Vec::new();
+        for (n, (_, p, q)) in terms(s, k + 1, e).into_iter().enumerate() {
+            let now = self.labels_once(s, p, q);
+            if n > 0 && now.iter().any(|x| !slots.contains(x)) || n > 0 && now.len() != slots.len() {
+                return Ok(None);
+            }
+            if n == 0 {
+                slots = now;
+            }
+        }
+        if slots.is_empty() {
+            return Ok(None);
+        }
+        let before: Vec<Option<usize>> = slots.iter().map(|x| self.index.borrow().get(&x.0).copied()).collect();
+        let made = self.all(slots.len()).iter().map(|at| {
+            slots.iter().zip(at).for_each(|(x, i)| {
+                self.index.borrow_mut().insert(x.0.clone(), *i);
+            });
+            self.sum(s, k + 1, e).and_then(|v| if v.is_scalar() { Ok(self.fit(&v.c[0])) } else { Err("添字の式の項は、成分（数）にしてください".into()) })
+        }).collect::<R<Vec<_>>>();
+        for (x, old) in slots.iter().zip(before) {
+            let mut index = self.index.borrow_mut();
+            match old {
+                Some(o) => index.insert(x.0.clone(), o),
+                None => index.remove(&x.0),
+            };
+        }
+        Ok(Some((Val { up: slots.iter().map(|x| x.1).collect(), c: made? }, slots, e + 1)))
+    }
+
+    /// 項の、1 度だけ出る番号の文字と、上付きか（もう決まっている番号も）
+    fn labels_once(&self, s: &Scan, a: usize, b: usize) -> Vec<(String, bool)> {
+        let hidden = std::mem::take(&mut *self.index.borrow_mut());
+        let found = self.counted(s, a, b);
+        *self.index.borrow_mut() = hidden;
+        found.into_iter().filter(|x| x.1.total() == 1 && x.1.either == 0).map(|(l, n)| (l, n.up == 1)).collect()
+    }
+
     /// 中に添字の付いた量のある関数 `ln(…)`・`sqrt(…)`: 中を計算してから掛ける
     fn function_of(&self, s: &Scan, k: usize, b: usize) -> R<Option<(Val, usize)>> {
         const HELD: &str = "zzheld";
         let Some(Tok::Func(_)) = s.tok(k) else { return Ok(None) };
-        let Some(e) = s.close(k + 1).filter(|e| *e < b && has_metric(self.sheet) && self.special(s, k + 2, *e)) else { return Ok(None) };
-        let v = self.sum(s, k + 2, e)?;
+        if !has_metric(self.sheet) || k + 1 >= b {
+            return Ok(None);
+        }
+        // ln √|g| のように、括弧の無い引数は次の因子 1 つ
+        let bare = matches!(s.tok(k + 1), Some(Tok::Func(_) | Tok::Op(_))) && self.special_at(s, k + 1, b);
+        let (v, next) = if bare {
+            self.factor(s, k + 1, b)?
+        } else {
+            let Some(e) = s.close(k + 1).filter(|e| *e < b && self.special(s, k + 2, *e)) else { return Ok(None) };
+            (self.sum(s, k + 2, e)?, e + 1)
+        };
         if !v.is_scalar() {
             return Ok(None);
         }
         let f = self.text(&format!("{}({{{HELD}}})", s.chars(s.start(k), s.end(k))))?;
-        Ok(Some((Val::scalar(self.calc.put(&f, HELD, &v.c[0])?), e + 1)))
+        Ok(Some((Val::scalar(self.calc.put(&f, HELD, &v.c[0])?), next)))
     }
 }
 

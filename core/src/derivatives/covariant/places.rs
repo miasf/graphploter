@@ -140,7 +140,7 @@ impl Eval<'_> {
             high = self.moved(&high, k)?;
         }
         let parts = low.c.iter().zip(&high.c).filter(|(a, b)| !a.is_zero() && !b.is_zero()).map(|(a, b)| mul(vec![a.clone(), b.clone()])).collect();
-        Ok((self.calc.simple(&add(parts)), "曲率の 2 乗の和 R_{abcd}R^{abcd}"))
+        Ok((self.fit(&add(parts)), "曲率の 2 乗の和 R_{abcd}R^{abcd}"))
     }
 
     /// 因子 `base` が 0 になる、座標 `x` の値。1 つの座標の式でなければ、式のまま

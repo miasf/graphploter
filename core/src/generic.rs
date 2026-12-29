@@ -691,6 +691,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = apart.as_deref().unwrap_or(src);
     let own = crate::own_letters::open(src, rows, params);
     let src = own.as_ref().map_or(src, |o| o.src.as_str());
+    // 写像から決まる計量の行 g=J^⊤J・g_{ij}=∂_iS·∂_jS を、成分の行に（DS・J を行列に開く前に）
+    let induced = crate::derivatives::induced::open(src, rows, params);
+    let src = induced.as_deref().unwrap_or(src);
     // 途中の値の名前 w_5・v_5'（座標・微分方程式の行と読む前に）
     let named = crate::derivatives::names(src, rows, params);
     let src = named.as_deref().unwrap_or(src);
@@ -705,6 +708,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if induced.is_some() || rows.iter().any(|r| r.starts_with("g(")) {
+        crate::derivatives::induced::used().iter().for_each(|n| crate::expand::note_used(n));
+    }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
     Ok(out)

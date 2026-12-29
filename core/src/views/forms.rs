@@ -341,6 +341,19 @@ fn found(shown: String, rule: &'static str) -> Report {
     rep
 }
 
+/// 計量の行の図と、退化する所・成分の発散する所の文（図の端とは別のもの）
+fn metric_picture(row: &Row, book: &Book, m: &forms::Metric, lines: &[&str], out: &mut Scene) -> Result<(), String> {
+    if row.draw {
+        let places = crate::derivatives::places(m, lines, row.params);
+        let some = !places.is_empty();
+        places.into_iter().for_each(|t| out.note(t));
+        if some {
+            out.note("図の端は、表示範囲の端です（計量の終わる所とは限りません）");
+        }
+    }
+    form_pictures::metric(row, book, &m.names, &m.rows, out)
+}
+
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
@@ -379,14 +392,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let root = written(&[(Vec::new(), root.clone())], |_| String::new());
         let given = if assumed.is_empty() { String::new() } else { format!("。{} の所で", assumed.join("・")) };
         let mut out = Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()));
-        // 退化する所・成分の発散する所と、図の端は別のもの
-        let places = crate::derivatives::places(&m, &defs.views.lines(), row.params);
-        let some = !places.is_empty();
-        places.into_iter().for_each(|t| out.note(t));
-        form_pictures::metric(row, &book, &m.names, &m.rows, &mut out)?;
-        if some && !out.lines.is_empty() {
-            out.note("図の端は、表示範囲の端です（計量の終わる所とは限りません）");
-        }
+        metric_picture(row, &book, &m, &defs.views.lines(), &mut out)?;
         return Ok(Shaped::Scene(out));
     }
     // α∧dα の行: α = 0 の平面に接する曲面があるか（文書 39 の WF7）
@@ -459,7 +465,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     // 計量 g = dx²+4dy² の行: 長さ 1 の輪
     if f.tensor && f.degree == 2 {
         if let Some(m) = forms::definition(row.source, &book).and_then(|d| book.named_metric(&d.0)) {
-            form_pictures::metric(row, &book, &m.names, &m.rows, &mut plain)?;
+            metric_picture(row, &book, &m, &defs.views.lines(), &mut plain)?;
         }
     }
     if !drawable {

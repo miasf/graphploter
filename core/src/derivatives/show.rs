@@ -52,6 +52,18 @@ fn wrapped(s: &str, tight: bool) -> String {
     if one { s.into() } else { format!("({s})") }
 }
 
+/// 座標の θ・φ の文字を、命令の形の名前に
+pub(super) fn greek(t: &Term) -> Term {
+    let mut names = Vec::new();
+    crate::exact::solve::collect_syms(t, &mut names);
+    names.sort();
+    names.dedup();
+    names.iter().fold(t.clone(), |t, n| {
+        let l = crate::exact::boolean::name_latex(n);
+        if l == *n { t } else { crate::exact::diff::subst(&t, n, &Term::Sym(format!("{{{l}}}"))) }
+    })
+}
+
 /// LaTeX の式を、地の文の形に（分数・根号・指数・積分・ギリシャ文字）。知らない命令があれば None
 pub(crate) fn words(latex: &str) -> Option<String> {
     let mut out = String::new();

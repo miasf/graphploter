@@ -7,14 +7,18 @@
 //! | $g=\begin{pmatrix}S_u\cdot S_u&S_u\cdot S_v\\\cdots\end{pmatrix}$・$g=E\,du^2+2F\,du\,dv+G\,dv^2$（$E=S_u\cdot S_u$ の行） | 第 1 基本形式 |
 //! | $g=S^*(dx^2+dy^2+dz^2)$・$g=S^*h$ | 計量の引き戻し |
 //!
+//! ほかの行 $J^\top gJ=\begin{pmatrix}1&0\\0&r^2\end{pmatrix}$・$\tilde g=J^\top gJ$（$\tilde g$ の行があるとき）・$J^\top J$ は、真偽と値を答える（[`claim`]。
+//! $J$ はヤコビ行列、$g$ は古い座標の計量で、写像の点での値を使う）。
+//!
 //! どれも、行列と列ベクトルの式として 1 つの計算（[`Eval::sum`]）で値を出す。写像の行 `S(u,v)=(…)` を使わない行は、今までの読みのまま
 
-use super::calc::{components, Calc};
+use super::calc::{components, Calc, Verdict};
+use super::covariant::tidy;
 use super::{formula, function, with_definitions};
 use crate::exact::term::{add, div, mul, neg, Term};
 use crate::generic::Scan;
 use crate::parser::{Expr, Rel, Tok};
-use crate::textbook::{Read, Sheet};
+use crate::textbook::Sheet;
 use crate::views::{unwritten, written};
 
 type R<T> = Option<T>;
@@ -52,6 +56,8 @@ struct Eval<'a> {
     args: Vec<String>,
     /// 番号の文字の値
     index: Vec<(String, usize)>,
+    /// 座標の変換の写像（古い座標の計量に、写像の点を入れる）
+    map: Option<String>,
 }
 
 fn var(s: &Scan, k: usize) -> Option<&str> {
@@ -89,13 +95,106 @@ fn differentiated(text: &str, sheet: &Sheet, depth: usize) -> Option<String> {
     })
 }
 
-/// 計量の行
-pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    let Some((head, body)) = line.split_once('=') else { return Ok(None) };
-    if body.contains(['=', '<', '>', '≤', '≥', '∈', '⇔', '⇒']) || !body.contains(['D', '_', '@', '∂', '^']) {
-        return Ok(None);
+thread_local! {
+    /// 書き直した計量の行が使った名前（その行が変わったら、計算し直すため）
+    static USED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 写像から決まる計量の行が使った名前
+pub(crate) fn used() -> Vec<String> {
+    USED.with(|u| u.borrow().clone())
+}
+
+/// 式の一覧の、写像から決まる計量の行を書き直す（無ければ None）
+pub(crate) fn open(src: &str, rows: &mut [String], params: &crate::eval::Params) -> Option<String> {
+    USED.with(|u| u.borrow_mut().clear());
+    let maybe = |l: &str| l.trim_start().starts_with(['g', 'h', '{']) && l.split_once('=').is_some_and(|(h, b)| {
+        let name = h.trim().split(['(', '_']).next().unwrap_or_default();
+        let name = if let Some(n) = h.trim().strip_prefix('{') { n.split('}').next().unwrap_or_default() } else { name };
+        HEADS.contains(&name) && b.contains(['D', '_', '@', '∂', '^']) && !b.contains(['=', '<', '>', '≤', '≥', '∈', '⇔', '⇒'])
+    });
+    let turned = |l: &str| l.contains("^(T)") && !l.contains(['<', '>', '≤', '≥', '∈', '∀', '∃', '⇔', '⇒', '∫']);
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    if rows.iter().any(|r| r.contains("((d")) {
+        let sheet = Sheet::new(params, &lines, rows);
+        let new: Vec<Option<String>> = rows.iter().map(|r| super::covariant::curves::primed(r, &sheet)).collect();
+        rows.iter_mut().zip(new).filter_map(|(r, t)| Some((r, t?))).for_each(|(r, t)| *r = t);
     }
-    Ok(metric(head, body.trim(), sheet))
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) && !rows.iter().any(|r| turned(r)) {
+        return None;
+    }
+    let before = rows.to_vec();
+    let sheet = Sheet::new(params, &lines, rows);
+    let read = |l: &str| maybe(l).then(|| l.split_once('=')).flatten().and_then(|(h, b)| metric(h, b.trim(), &sheet));
+    // もう決めた計量の名前を左に書いた等式は、決める行でなく主張
+    let again = |r: &str| r.split_once('=').is_some_and(|(h, _)| lines.iter().any(|l| l.trim() != r.trim() && l.split_once('=').is_some_and(|(k, _)| k.trim() == h.trim())));
+    let new: Vec<Option<String>> = rows.iter().map(|r| if again(r) { None } else { read(r) }.or_else(|| turned(r).then(|| claim(r, &sheet)).flatten())).collect();
+    let out: Vec<Option<String>> = lines.iter().enumerate().map(|(k, l)| if again(l) && lines[..k].iter().any(|x| x.split_once('=').map(|p| p.0.trim()) == l.split_once('=').map(|p| p.0.trim())) { None } else { read(l) }).collect();
+    let mut names: Vec<String> = Vec::new();
+    for l in lines.iter().zip(&out).chain(before.iter().zip(&new)).filter(|p| p.1.is_some()).map(|p| p.0) {
+        names.extend(Scan::new(l).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| super::taken(&sheet, n)));
+    }
+    let names = super::reached(names, &sheet);
+    USED.with(|u| *u.borrow_mut() = names);
+    for (r, t) in rows.iter_mut().zip(new) {
+        if let Some(t) = t {
+            *r = t;
+        }
+    }
+    out.iter().any(Option::is_some).then(|| lines.iter().zip(out).map(|(l, t)| t.unwrap_or_else(|| l.clone())).collect::<Vec<_>>().join("\n"))
+}
+
+/// 転置のある行列の式の行: 等式なら真偽、式だけなら値の行列
+fn claim(line: &str, sheet: &Sheet) -> Option<String> {
+    let sides: Vec<&str> = line.split('=').map(str::trim).collect();
+    let map = sides.iter().find_map(|t| differentiated(t, sheet, 0))?;
+    // 名前を決めるだけの行 P=J^⊤J は、今までの読み
+    if let [head, _] = &sides[..] {
+        let alone = Scan::new(head).is_some_and(|s| s.len_tokens() == 1);
+        if alone && !sheet.lines.iter().any(|l| l.trim() != line.trim() && l.split_once('=').is_some_and(|(h, _)| h.trim() == *head)) {
+            return None;
+        }
+    }
+    let args = mapping(sheet, &map).filter(|a| !a.is_empty())?;
+    with_definitions(sheet, || {
+        let e = Eval { sheet, calc: Calc::new(sheet.params, Default::default()), args, index: Vec::new(), map: Some(map.clone()) };
+        let read = |t: &&str| {
+            let s = Scan::new(t)?;
+            e.sum(&s, 0, s.len_tokens(), 0).filter(|m| !m.is_number())
+        };
+        let values = sides.iter().map(read).collect::<Option<Vec<_>>>()?;
+        let shown = |t: &Term| {
+            let mut names = Vec::new();
+            crate::exact::solve::collect_syms(t, &mut names);
+            let best = tidy::shown(t).into_iter().filter(|x| tidy::agrees(t, x, &names)).min_by_key(|x| e.calc.latex(x).len());
+            super::show::greek(&best.unwrap_or_else(|| e.calc.neat(t)))
+        };
+        let table = |m: &Mat| format!(r"\begin{{pmatrix}}{}\end{{pmatrix}}", m.c.chunks(m.cols).map(|r| r.iter().map(|t| e.calc.latex(&shown(t))).collect::<Vec<_>>().join("&")).collect::<Vec<_>>().join(r"\\"));
+        let words = |t: &Term| super::show::words(&e.calc.latex(&shown(t))).unwrap_or_else(|| "…".into());
+        if let [m] = &values[..] {
+            let rows: Vec<String> = m.c.chunks(m.cols).map(|r| r.iter().map(words).collect::<Vec<_>>().join(", ")).collect();
+            return Some(super::answer(super::Answer { kind: format!("行列の値: ({})（{} の引数 ({}) の式）", rows.join("; "), crate::expand::screen_name(&map), e.args.iter().map(|a| crate::expand::screen_name(a)).collect::<Vec<_>>().join(", ")), latex: table(m) }));
+        }
+        let mut open = false;
+        for p in values.windows(2) {
+            if (p[0].rows, p[0].cols) != (p[1].rows, p[1].cols) {
+                return Some(super::answer(super::Answer { kind: format!("成り立たない（偽）。行列の大きさが違います（{}×{} と {}×{}）", p[0].rows, p[0].cols, p[1].rows, p[1].cols), latex: String::new() }));
+            }
+            for (k, (a, b)) in p[0].c.iter().zip(&p[1].c).enumerate() {
+                let d = crate::exact::term::sub(a.clone(), b.clone());
+                if tidy::normal(&d).is_some_and(|t| t.is_zero()) {
+                    continue;
+                }
+                match e.calc.decide(&d) {
+                    Verdict::True => {}
+                    Verdict::Unknown => open = true,
+                    Verdict::False(why) => return Some(super::answer(super::Answer { kind: format!("成り立たない（偽）。({}, {}) 成分で、{why}", k / p[0].cols + 1, k % p[0].cols + 1), latex: String::new() })),
+                }
+            }
+        }
+        let kind = if open { "真か偽か、この方法では決められません".to_string() } else { format!("成り立つ（真）。両辺とも ({})", values[0].c.chunks(values[0].cols).map(|r| r.iter().map(words).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("; ")) };
+        Some(super::answer(super::Answer { kind, latex: String::new() }))
+    })
 }
 
 fn metric(head: &str, body: &str, sheet: &Sheet) -> Option<String> {
@@ -117,7 +216,7 @@ fn metric(head: &str, body: &str, sheet: &Sheet) -> Option<String> {
     let n = args.len();
     let rows = with_definitions(sheet, || {
         let s = Scan::new(body)?;
-        let mut e = Eval { sheet, calc: Calc::new(sheet.params, Default::default()), args: args.clone(), index: Vec::new() };
+        let mut e = Eval { sheet, calc: Calc::new(sheet.params, Default::default()), args: args.clone(), index: Vec::new(), map: Some(map.clone()) };
         let quadratic = (0..s.len_tokens()).any(|k| var(&s, k) == Some("d"));
         let m = if let Some([i, j]) = &indexed {
             let mut c = Vec::new();
@@ -136,9 +235,6 @@ fn metric(head: &str, body: &str, sheet: &Sheet) -> Option<String> {
         Some(cells.chunks(n).map(|r| r.join(",")).collect::<Vec<_>>().join(";"))
     })?;
     let text = format!("{}({})=⟦{rows}⟧", written(&name), args.iter().map(|a| written(a)).collect::<Vec<_>>().join(","));
-    let mut names = Scan::new(body)?.names();
-    names.push(map);
-    crate::textbook::depends(&text, super::reached(names.into_iter().filter(|n| super::taken(sheet, n)).collect(), sheet));
     Some(text)
 }
 
@@ -278,6 +374,9 @@ impl Eval<'_> {
                     let e = (s.tok(k + 1) == Some(&Tok::Sub)).then(|| close(k + 2)).flatten().filter(|e| *e == k + 4)?;
                     return Some((self.column(v, &letter(s, k + 3)?)?, after(e + 1)?));
                 }
+                if let Some(m) = self.old_metric(v) {
+                    return Some((m, k + 1));
+                }
                 if let Some(r) = right(self.sheet, v).filter(|r| differentiated(r, self.sheet, 0).is_some() || r.starts_with('⟦')) {
                     let t = Scan::new(&r)?;
                     return Some((self.sum(&t, 0, t.len_tokens(), depth + 1)?, after(k + 1)?));
@@ -343,10 +442,32 @@ impl Eval<'_> {
         }
     }
 
+    /// 計量の行 g=dx²+… の名前なら、その行列（座標が違えば、写像の点での値）
+    fn old_metric(&self, v: &str) -> R<Mat> {
+        let line = self.sheet.lines.iter().filter_map(|l| l.split_once('=')).find(|(h, r)| unwritten(h.split('(').next().unwrap_or_default().trim()) == v && !r.contains("^(T)"))?.1;
+        let quadratic = Scan::new(line).is_some_and(|s| (0..s.len_tokens()).any(|k| var(&s, k) == Some("d")));
+        (HEADS.contains(&v) && (quadratic || line.contains('⟦'))).then_some(())?;
+        let lines: Vec<&str> = self.sheet.lines.iter().map(String::as_str).collect();
+        let m = crate::forms::Book::new(lines, self.sheet.params).named_metric(v)?;
+        let names: Vec<String> = m.names.iter().map(|c| c.name()).collect();
+        let n = names.len();
+        if let Some(at) = self.args.iter().map(|a| names.iter().position(|n| n == a)).collect::<Option<Vec<_>>>().filter(|v| v.len() == n) {
+            return Some(Mat { rows: n, cols: n, c: at.iter().flat_map(|i| at.iter().map(|j| m.rows[*i][*j].clone())).collect() });
+        }
+        let y = self.image(self.map.as_deref()?).filter(|y| y.len() == n)?;
+        Some(Mat { rows: n, cols: n, c: m.rows.iter().flatten().map(|t| self.placed(t, &names, &y)).collect::<Option<Vec<_>>>()? })
+    }
+
+    /// 文字 `names` に式 `y` を、同時に入れる
+    fn placed(&self, t: &Term, names: &[String], y: &[Term]) -> R<Term> {
+        let t = names.iter().enumerate().try_fold(t.clone(), |t, (k, n)| self.calc.put(&t, n, &Term::Sym(format!("#p{k}"))).ok())?;
+        y.iter().enumerate().try_fold(t, |t, (k, v)| self.calc.put(&t, &format!("#p{k}"), v).ok())
+    }
+
     /// 数の式のひと続き
     fn chunk(&self, s: &Scan, k: usize, b: usize) -> R<(Mat, usize)> {
         let stops = |j: usize| match s.tok(j) {
-            Some(Tok::Var(v)) => v == "D" || mapping(self.sheet, v).is_some() || right(self.sheet, v).is_some_and(|r| r.starts_with('⟦') || differentiated(&r, self.sheet, 0).is_some()),
+            Some(Tok::Var(v)) => v == "D" || self.old_metric(v).is_some() || mapping(self.sheet, v).is_some() || right(self.sheet, v).is_some_and(|r| r.starts_with('⟦') || differentiated(&r, self.sheet, 0).is_some()),
             Some(Tok::LMat | Tok::Op(_) | Tok::Rel(Rel::Eq)) => true,
             _ => false,
         };
@@ -398,12 +519,7 @@ impl Eval<'_> {
         };
         let (y, j) = (self.image(f)?, self.jacobian(f)?);
         (y.len() == names.len()).then_some(())?;
-        // 同時に入れる
-        let put = |t: &Term| -> R<Term> {
-            let t = names.iter().enumerate().try_fold(t.clone(), |t, (k, n)| self.calc.put(&t, n, &Term::Sym(format!("#p{k}"))).ok())?;
-            y.iter().enumerate().try_fold(t, |t, (k, v)| self.calc.put(&t, &format!("#p{k}"), v).ok())
-        };
-        let h = Mat { rows: y.len(), cols: y.len(), c: m.rows.iter().flatten().map(put).collect::<Option<Vec<_>>>()? };
+        let h = Mat { rows: y.len(), cols: y.len(), c: m.rows.iter().flatten().map(|t| self.placed(t, &names, &y)).collect::<Option<Vec<_>>>()? };
         self.times(&self.times(&j.turned(), &h, false)?, &j, false)
     }
 }

@@ -6,7 +6,7 @@
 //! - 途中の式は古い座標と新しい座標の文字の両方を持ち、微分は合成関数の規則で。最後に、古い座標へ $F$ を入れる（[`Eval::in_new`]）
 //! - $\frac{\partial g_{jl}}{\partial x^i}$・$\frac{\partial}{\partial x^i}$ のように分数で書いた番号の微分も、ここで読む
 
-use super::{function, label, taken, var, vector_function, Chart, Eval, Val, R};
+use super::{function, label, var, vector_function, Chart, Eval, Val, R};
 use crate::exact::term::{add, div, mul, neg, Term};
 use crate::expand::screen_name;
 use crate::generic::Scan;
@@ -121,7 +121,9 @@ impl<'a> Eval<'a> {
         let inv = self.inverted(&jac).ok_or_else(|| format!("{} のヤコビ行列式がいつも 0 なので、座標の変換になりません", screen_name(map)))?;
         // 新しい計量: 行があればその行、無ければ JᵀgJ
         self.measured()?;
-        let own = MARKS.iter().find(|m| taken(self.sheet, &format!("{m}g"))).map(|m| format!("{m}g"));
+        // 行 `{tilde_g}=…`（番号の付いた {tilde_g}_(ij)=… は、主張）
+        let row = |name: &str| self.sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| unwritten(h.trim().split('(').next().unwrap_or_default().trim()) == name && !h.contains('_') | h.trim().starts_with('{') && !h.contains("}_")));
+        let own = MARKS.iter().map(|m| format!("{m}g")).find(|n| row(n));
         let (metric, label) = match own {
             Some(name) => {
                 let m = self.book.named_metric(&name).ok_or_else(|| format!("{} の行を計量として読めません", screen_name(&name)))?;
@@ -132,7 +134,7 @@ impl<'a> Eval<'a> {
             }
             None => {
                 let g: Vec<Vec<Term>> = self.chart.metric.iter().map(|r| r.iter().map(|t| self.replaced(t, &at)).collect::<R<_>>()).collect::<R<_>>()?;
-                let cell = |i: usize, j: usize| self.calc.simple(&add((0..n * n).map(|m| mul(vec![jac[m / n][i].clone(), g[m / n][m % n].clone(), jac[m % n][j].clone()])).collect()));
+                let cell = |i: usize, j: usize| self.fit(&add((0..n * n).map(|m| mul(vec![jac[m / n][i].clone(), g[m / n][m % n].clone(), jac[m % n][j].clone()])).collect()));
                 ((0..n).map(|i| (0..n).map(|j| cell(i, j)).collect()).collect::<Vec<Vec<Term>>>(), String::new())
             }
         };
@@ -149,7 +151,7 @@ impl<'a> Eval<'a> {
     /// 逆行列（行列式が 0 なら None）
     fn inverted(&self, m: &[Vec<Term>]) -> Option<Vec<Vec<Term>>> {
         let n = m.len();
-        let det = self.calc.simple(&super::determinant(m));
+        let det = self.fit(&super::determinant(m));
         if det.is_zero() {
             return None;
         }
@@ -158,7 +160,7 @@ impl<'a> Eval<'a> {
             let d = super::determinant(&rest);
             if (i + j) % 2 == 0 { d } else { neg(d) }
         };
-        Some((0..n).map(|i| (0..n).map(|j| self.calc.simple(&div(minor(j, i), det.clone()))).collect()).collect())
+        Some((0..n).map(|i| (0..n).map(|j| self.fit(&div(minor(j, i), det.clone()))).collect()).collect())
     }
 
     fn replaced(&self, t: &Term, at: &[Term]) -> R<Term> {
@@ -168,7 +170,7 @@ impl<'a> Eval<'a> {
     /// 辺の値の、古い座標の文字に写像を入れる
     pub(super) fn in_new(&self, v: Val) -> R<Val> {
         let Some(c) = &self.change else { return Ok(v) };
-        v.map(|t| self.replaced(t, &c.at).map(|t| self.calc.simple(&t)))
+        v.map(|t| self.replaced(t, &c.at).map(|t| self.fit(&t)))
     }
 
     /// 新しい座標の番号の名前（真偽の文に書く）
@@ -239,7 +241,7 @@ impl<'a> Eval<'a> {
                 f.extend(from.iter().zip(to).zip(&v.up).map(|((a, i), up)| if *up { c.inv[*i][*a].clone() } else { c.jac[*a][*i].clone() }));
                 mul(f)
             }).collect();
-            self.calc.simple(&add(parts))
+            self.fit(&add(parts))
         }).collect();
         Ok(Val { up: v.up.clone(), c: out })
     }

@@ -29,7 +29,7 @@ impl Eval<'_> {
             if !v.is_scalar() {
                 return Err("添字の式の項は、成分（数）にしてください".into());
             }
-            let t = self.calc.neat(&v.c[0]);
+            let t = self.best(&v.c[0]);
             if t.has_division_by_zero() {
                 return Err("0 で割る形になるので、値がありません".into());
             }
@@ -78,7 +78,13 @@ impl Eval<'_> {
                 let (up, down) = (list(true), list(false));
                 let join = |v: &[String]| v.iter().map(|n| screen_name(n)).collect::<String>();
                 let brace = |v: &[String]| if join(v).chars().count() == 1 { join(v) } else { format!("{{{}}}", join(v)) };
-                plain.push_str(&screen_name(base));
+                plain.push_str(&match super::changes::plain_name(base).unwrap_or(base) {
+                    "Gamma" => "Γ".to_string(),
+                    n => screen_name(n),
+                });
+                if super::changes::plain_name(base).is_some() {
+                    plain.push('\u{303}');
+                }
                 tex.push_str(&match super::changes::plain_name(base) {
                     Some(n) => format!(r"\tilde{{{}}}", name_latex(n)),
                     None if matches!(base, "Ric" | "Riem") => format!(r"\operatorname{{{base}}}"),
