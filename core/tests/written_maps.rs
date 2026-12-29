@@ -1,0 +1,169 @@
+//! 複素関数の写し方の行を、(1) 短い書き方、(2) 教科書の定義の式のまま、(3) 名前・数・変数を変えた例の 3 通りで（`complex_rows/written_maps.rs`）。
+//! 文は `latexToText` の出力。真の行と偽の行を対にし、答えは手計算
+
+use graph_core::equation::{Plot, Space};
+use graph_core::eval::Params;
+
+fn look(rows: &[&str]) -> Result<graph_core::views::Look, String> {
+    let (sliders, rows): (Vec<&str>, Vec<&str>) = rows.iter().partition(|r| r.starts_with('$'));
+    let params: Params = sliders.iter().map(|s| s[1..].split_once('=').unwrap()).map(|(n, v)| (n.to_string(), num_complex::Complex64::new(v.parse().unwrap(), 0.0))).collect();
+    let mut own = [rows[rows.len() - 1].to_string()];
+    let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params)?;
+    graph_core::views::look(&own[0], &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "")
+}
+
+fn kind(rows: &[&str]) -> String {
+    look(rows).map_or_else(|e| format!("誤り: {e}"), |l| l.kind)
+}
+
+fn judged(truth: bool, rows: &[&str]) {
+    let k = kind(rows);
+    assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rows:?}: {k}");
+}
+
+fn says(word: &str, rows: &[&str]) {
+    let k = kind(rows);
+    assert!(k.contains(word), "{rows:?}: 「{word}」が無い: {k}");
+}
+
+const DISC: &str = "D=⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄";
+
+/// 分母だけが 0 なら ∞、両方 0 なら決まらない
+#[test]
+fn the_ratio_at_a_point() {
+    for f in ["f(z)=conj(z)", "f(z)=conj(z)^2"] {
+        says("∞: 分母だけが 0", &[f, "abs(((f_(conj(z))(1))/(f_(z)(1))))"]);
+        says("∞: 分母だけが 0", &[f, "((abs(f_(conj(z))(1)))/(abs(f_(z)(1))))"]);
+    }
+    says("∞: 分母だけが 0", &["g(z)=conj(z)", "abs(((g_(conj(z))(2+i))/(g_(z)(2+i))))"]);
+    for f in ["f(z)=z^2", "f(z)=abs(z)^2", "f(z)=z^2*conj(z)"] {
+        says("0/0", &[f, "abs(((f_(conj(z))(0))/(f_(z)(0))))"]);
+    }
+    judged(true, &["f(z)=z^2*conj(z)", "abs(((f_(conj(z))(1))/(f_(z)(1))))=1/2"]);
+    judged(false, &["f(z)=z^2*conj(z)", "abs(((f_(conj(z))(1))/(f_(z)(1))))=2"]);
+    judged(false, &["f(z)=conj(z)", "abs(((f_(conj(z))(1))/(f_(z)(1))))=1"]);
+}
+
+/// 定義の式 ½(∂_x ± i∂_y)f
+#[test]
+fn the_definition_of_the_two_parts() {
+    let f = "f(z)=z^2*conj(z)";
+    judged(true, &[f, "((1)/(2))( @diff(x) f +i @diff(y) f )=z^(2)"]);
+    judged(false, &[f, "((1)/(2))( @diff(x) f +i @diff(y) f )=z conj(z)"]);
+    judged(true, &[f, "((1)/(2))( @diff(x) f -i @diff(y) f )=2 abs(z)^(2)"]);
+    judged(false, &[f, "((1)/(2))( @diff(x) f -i @diff(y) f )=abs(z)^(2)"]);
+    judged(true, &["g(z)=z+3*conj(z)", "((1)/(2))( @diff(x) g +i @diff(y) g )=3"]);
+    judged(false, &["g(z)=z+3*conj(z)", "((1)/(2))( @diff(x) g +i @diff(y) g )=1"]);
+}
+
+#[test]
+fn the_two_parts_under_a_quantifier() {
+    let f = "f(z)=z^2*conj(z)";
+    judged(true, &[f, "@forall(z∈ℂ) f_(conj(z))(z)=z^(2)"]);
+    judged(false, &[f, "@forall(z∈ℂ) f_(conj(z))(z)=0"]);
+    judged(true, &["h(z)=z^3", "@forall(z∈ℂ) h_(conj(z))(z)=0"]);
+    judged(true, &["h(z)=z^3", "@forall(z∈ℂ) h_(z)(z)=3z^2"]);
+    judged(false, &["h(z)=z^3", "@forall(z∈ℂ) h_(z)(z)=3z"]);
+    judged(true, &["f(z)=z^2", "@forall(z∈ℂ) @diff({bar_z}) f(z)=0"]);
+    judged(false, &["f(z)=z+1/2*conj(z)", "@forall(z∈ℂ) @diff({bar_z}) f(z)=0"]);
+}
+
+/// 方向ごとの微分 = f_z e^{iθ} + f_z̄ e^{−iθ}
+#[test]
+fn directional_derivatives() {
+    let f = "f(z)=z^2*conj(z)";
+    let left = "@lim(t,0) ((f(1+te^(is))-f(1))/(t))";
+    for s in ["$s=0.7", "$s=2", "$s=0"] {
+        judged(true, &[s, f, &format!("{left}=f_(z)(1)e^(is)+f_(conj(z))(1)e^(-is)")]);
+        judged(false, &[s, f, &format!("{left}=f_(z)(1)e^(is)")]);
+    }
+    judged(true, &["f(z)=z^2", "@lim(h,0) ((f(1+h)-f(1))/(h))=f_(z)(1)"]);
+    judged(false, &["f(z)=z^2", "@lim(h,0) ((f(1+h)-f(1))/(h))=f_(conj(z))(1)"]);
+    let g = "g(z)=z+1/2*conj(z)";
+    let all = "@forall(theta,0,2 pi) @lim(t,0) ((g(1+te^(i theta))-g(1))/(t))";
+    judged(true, &[g, &format!("{all}=g_(z)(1)e^(i theta)+g_(conj(z))(1)e^(-i theta)")]);
+    judged(false, &[g, &format!("{all}=g_(z)(1)e^(i theta)-g_(conj(z))(1)e^(-i theta)")]);
+}
+
+/// 長い半径・短い半径は、向き θ を 1 周させた最大・最小
+#[test]
+fn half_axes_as_extrema() {
+    for (f, p, long, short) in [("f(z)=z+2*conj(z)", "1", "3", "1"), ("f(z)=z^2*conj(z)", "1+i", "6", "2"), ("f(z)=abs(z)^2", "1", "2", "0")] {
+        let body = format!("abs(f_(z)({p})e^(i theta)+f_(conj(z))({p})e^(-i theta))");
+        judged(true, &[f, &format!("@max(theta,0,2 pi) {body}={long}")]);
+        judged(false, &[f, &format!("@max(theta,0,2 pi) {body}={long}+1")]);
+        judged(true, &[f, &format!("@min(theta,0,2 pi) {body}={short}")]);
+        judged(false, &[f, &format!("@min(theta,0,2 pi) {body}={short}+1")]);
+        judged(true, &[f, &format!("@max(theta,0,2 pi) {body}=abs(f_(z)({p}))+abs(f_(conj(z))({p}))")]);
+        judged(true, &[f, &format!("@min(theta,0,2 pi) {body}=abs(abs(f_(z)({p}))-abs(f_(conj(z))({p})))")]);
+    }
+    // 1 周しない区間・ほかの形は、書き直さない: 0 ≤ θ ≤ π/4 の |e^{iθ} + 2e^{−iθ}| の最小は √(1+4+4cos(π/2)) = √5
+    let k = look(&["@min(theta,0,pi/4) abs((1)e^(i theta)+(2)e^(-i theta))=1"]).unwrap().kind;
+    assert!(k.starts_with("成り立たない（偽）"), "{k}");
+    judged(true, &["f(z)=z+2*conj(z)", "@det Df(0)= abs(f_(z)(0))^(2)- abs(f_(conj(z))(0))^(2)"]);
+    judged(false, &["f(z)=z+2*conj(z)", "@det Df(0)= abs(f_(z)(0))^(2)+ abs(f_(conj(z))(0))^(2)"]);
+}
+
+/// 像の定義の式。どれも f(D) と同じ種類の図
+#[test]
+fn images_by_definition() {
+    let base = kind(&["f(z)=z^2", DISC, "f(D)"]);
+    assert!(base.starts_with("像集合"), "{base}");
+    for last in [
+        "⦃w∣(w∈ℂ)∧(@exists(z∈D) f(z)=w)⦄",
+        "⦃w∣(w∈ℂ)∧(@exists(z∈D) w=f(z))⦄",
+        "⦃w∣@exists(z∈D) w=f(z)⦄",
+        "⦃w∣(w∈ℂ)∧(@exists(z∈ℂ) abs(z)<=1∧f(z)=w)⦄",
+        "⦃u∣(u∈ℂ)∧(@exists(z∈D) u=z^2)⦄",
+    ] {
+        assert_eq!(kind(&["f(z)=z^2", DISC, last]), base, "{last}");
+    }
+    says("E の定義", &["f(z)=z^2", DISC, "E=⦃w∣(w∈ℂ)∧(@exists(z∈D) f(z)=w)⦄"]);
+    judged(false, &["f(z)=z^2", DISC, "f(D)= ⦃w∣(w∈ℂ)∧(abs(w)<=2)⦄"]);
+}
+
+/// 戻る点の数
+#[test]
+fn counting_the_points_that_return() {
+    let rows = |last: &'static str| ["f(z)=z^2", DISC, last];
+    judged(true, &rows("abs( ⦃z∣(z∈D)∧(f(z)=((1)/(4)))⦄ )=2"));
+    judged(true, &rows("abs( ⦃z∣(z∈D)∧(f(z)=0)⦄ )=1"));
+    judged(false, &rows("abs( ⦃z∣(z∈D)∧(f(z)=0)⦄ )=2"));
+    judged(true, &rows("abs( ⦃z∣(z∈D)∧(f(z)=4)⦄ )=0"));
+    judged(true, &rows("abs(f^(-1)( ⦃1/4⦄ )∩D)=2"));
+    judged(false, &rows("abs(f^(-1)( ⦃4⦄ )∩D)=2"));
+    judged(true, &rows("abs(D∩f^(-1)( ⦃0⦄ ))=1"));
+    // z³ − 3z = 1 の 3 つの解 1.879, −1.532, −0.347 のうち、円板の中は 1 つ
+    let p = |last: &'static str| ["p(z)=z^3-3z", "K=⦃w∣(w∈ℂ)∧(abs(w)<=1)⦄", last];
+    judged(true, &p("abs( ⦃z∣(z∈K)∧(p(z)=1)⦄ )=1"));
+    judged(false, &p("abs( ⦃z∣(z∈K)∧(p(z)=1)⦄ )=3"));
+}
+
+/// 面積: 重なりを数える ∬|f′|² と、像そのもの
+#[test]
+fn areas() {
+    let sq = |last: &'static str| ["f(z)=z^2", DISC, last];
+    judged(true, &sq("@intset((x,y),(x,y)∈D; {d_A})(abs(f'(z))^(2)) =2 pi"));
+    judged(false, &sq("@intset((x,y),(x,y)∈D; {d_A})(abs(f'(z))^(2)) = pi"));
+    judged(true, &sq("@intset((x,y),(x,y)∈D; {d_x},{d_y})(abs(f')^(2)) =2 pi"));
+    judged(true, &sq("@intset((x,y),(x,y)∈D; {d_A})(( abs(f_(z))^(2)- abs(f_(conj(z)))^(2)))=2 pi"));
+    judged(false, &sq("@intset((x,y),(x,y)∈D; {d_A})(( abs(f_(z))^(2)- abs(f_(conj(z)))^(2)))=3 pi"));
+    // 1 次の写像 z + z̄/2 は、面積が |1 − 1/4| 倍
+    let li = |last: &'static str| ["g(z)=z+1/2*conj(z)", DISC, last];
+    judged(true, &li("{Area} (g(D))=3 pi/4"));
+    judged(false, &li("{Area} (g(D))= pi"));
+    judged(true, &["g(z)=1/2*z+conj(z)", DISC, "{Area} (g(D))=3 pi/4"]);
+}
+
+/// 前から正しかった行
+#[test]
+fn rows_that_were_right() {
+    judged(true, &["f(z)=z^2*conj(z)", "f_(conj(z))=z^(2)"]);
+    judged(false, &["f(z)=z^2*conj(z)", "f_(conj(z))=z conj(z)"]);
+    judged(true, &["f(z)=z+1/2*conj(z)", "@forall(z∈ℂ) abs(f_(conj(z))(z))< abs(f_(z)(z))"]);
+    judged(false, &["f(z)=z+2*conj(z)", "@forall(z∈ℂ) abs(f_(conj(z))(z))<= abs(f_(z)(z))"]);
+    says("∞: 分母はどこでも 0", &["f(z)=conj(z)", "abs(((f_(conj(z)))/(f_(z))))"]);
+    judged(true, &["f(z)=z^3-3z", "abs( ⦃z∣(z∈ℂ)∧(f(z)=2)⦄ )=2"]);
+    judged(false, &["f(z)=z^3-3z", "abs(f^(-1)( @fracpart(2) ))=3"]);
+    assert!(matches!(look(&["f(z)=z^2", DISC, "f(D)"]).unwrap().plot, Plot::SetImage(_) | Plot::Scene(_) | Plot::System { .. } | Plot::ComplexPlane { .. }));
+}

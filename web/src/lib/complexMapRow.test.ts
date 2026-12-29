@@ -1,5 +1,6 @@
 // 複素関数の写し方（views/complexMapRow.ts）: 欄を出す行の見分け・ボタンの書き換え。
 // 数の正しさは core/tests/view_complex_map.rs。実行: npm test -- complexMapRow
+import { latexToText } from './latex.ts'
 import type { PlotItem } from './types'
 import { allowed, firstLook, isComplexMapRow, mapRowKind, MODE, NUMBERS, numberOf, putLook } from './views/complexMapRow.ts'
 
@@ -67,4 +68,9 @@ check(numberOf(row(R`f(z)=z^2`, { scene }), 'cmx'), 1)
 check(numberOf(row(R`f(z)=z^2`, { scene, view: { cmx: -2 } }), 'cmx'), -2)
 check(numberOf(row(R`f(z)=z^2`), 'cmx'), null)
 check(new Set(NUMBERS.map((n) => n.key)).size, NUMBERS.length)
+
+// 角度の文字 θ を数で挟んだ範囲は、θ∈[0,2π] と同じ文
+const tight = (latex: string) => latexToText(latex).replace(/ /g, '')
+check(tight(R`\max_{0\le\theta\le2\pi}\left|\cos\theta\right|`), tight(R`\max_{\theta\in[0,2\pi]}\left|\cos\theta\right|`))
+check(tight(R`\min_{0\le\theta\le2\pi}\left|\cos\theta\right|`).startsWith('@min(theta,0,2pi)'), true)
 console.log('complexMapRow: OK')

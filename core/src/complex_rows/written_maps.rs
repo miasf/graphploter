@@ -273,7 +273,7 @@ fn point_ratio(page: &Page, line: &str) -> Result<Option<(String, Told)>, String
         (false, Some(false)) => "成り立たない（偽）。左辺は ∞（分母だけが 0）",
         (true, _) => "真偽を決められません。左辺が 0/0 で、値がありません",
     };
-    Ok(Some((said(kind.into(), String::new()), Told { names: names(line), notes: vec![PARTS.into()] })))
+    Ok(Some((said(kind, String::new()), Told { names: names(line), notes: vec![PARTS.into()] })))
 }
 
 /// $\frac{\partial f}{\partial x}$・$\frac{\partial f}{\partial y}$（f は複素関数）を、計算した式に

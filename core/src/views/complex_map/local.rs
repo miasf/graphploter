@@ -220,7 +220,7 @@ pub fn scene(row: &Row, map: &PlaneMap) -> Result<Scene, String> {
     let ends = |k: usize| -> Vec<(P, P)> {
         let t = radians[k];
         let mut out = vec![(z, add(z, scale(unit(t), h)))];
-        if let Some((a, b)) = known {
+        if let Some((a, _)) = known {
             let half = add(f, scale(mul(a, unit(t)), h));
             let tip = add(f, scale(speed[k], h));
             out.extend([(f, half), (half, tip), (f, tip)]);
