@@ -4732,7 +4732,14 @@ pub fn nd_world(turn: &[f64], depth: u32, dist: f64, lo: &[f64], hi: &[f64], at:
         dist,
         range: lo.iter().copied().zip(hi.iter().copied()).collect(),
         at: at.to_vec(),
+        second: None,
     }));
+}
+
+/// 直前の [`nd_world`] の見方に、2 段目の透視（奥行きの座標と視点までの距離。[`equation::World::second`]）を足す
+#[wasm_bindgen]
+pub fn nd_second(depth: u32, dist: f64) {
+    equation::set_second(depth as usize, dist);
 }
 
 /// [`nd_world`] の、軸が多いとき: 世界の回転は、使う行 `rows`（画面の 3 本と奥行き）だけを、`dims` 個ずつ並べて渡す
@@ -4745,7 +4752,7 @@ pub fn nd_world_rows(dims: u32, rows: &[u32], turn: &[f64], depth: u32, dist: f6
             *row = r.to_vec();
         }
     }
-    equation::set_world(Some(equation::World { turn: full, depth: depth as usize, dist, range: lo.iter().copied().zip(hi.iter().copied()).collect(), at: Vec::new() }));
+    equation::set_world(Some(equation::World { turn: full, depth: depth as usize, dist, range: lo.iter().copied().zip(hi.iter().copied()).collect(), at: Vec::new(), second: None }));
 }
 
 /// 前に [`nd_world`] を呼んでから、図形の点を世界の見方で写したか。false なら、断面として計算した図（元の 3 座標のまま。画面側が写す）

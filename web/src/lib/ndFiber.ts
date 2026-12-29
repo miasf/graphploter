@@ -18,6 +18,10 @@ export interface NdOrigins {
   free: number[]
   /** 式の座標 → 行の回転をした後の座標（断面の値と比べるもの）の 1 次式 [定数, 係数…] */
   rows: number[][]
+  /** rows の、次元より先の座標（行の回転だけが使う）まで（段ごとの像。ndStages.ts） */
+  turned?: number[][]
+  /** 2 段の透視の、段ごとの視点の手前の 1 次式（どれも 0 以上なら図に出る） */
+  stages?: number[][]
   /** 奥行き ÷ 視点までの距離の 1 次式（透視なしなら null）と、図に出る下の限り 1 − 奥行き/距離 ≥ near */
   front: number[] | null
   near: number
@@ -36,7 +40,9 @@ const linear = (r: readonly number[], p: readonly number[]) => r.slice(1).reduce
 export const along = (o: NdOrigins, t: readonly number[]) => o.base.map((b, k) => b + o.dirs.reduce((s, d, i) => s + d[k] * t[i], 0))
 /** 行の回転をした後の座標（断面のスライダーの座標） */
 export const turnedOf = (o: NdOrigins, p: readonly number[]) => o.rows.map((r) => linear(r, p))
-const inFront = (o: NdOrigins, p: readonly number[]) => !o.front || 1 - linear(o.front, p) >= o.near
+const inFront = (o: NdOrigins, p: readonly number[]) => (!o.front || 1 - linear(o.front, p) >= o.near) && (o.stages ?? []).every((r) => linear(r, p) >= 0)
+/** 世界の座標（行の回転の後。世界の回転の前） */
+export const worldOf = (o: NdOrigins, p: readonly number[]) => (o.turned ?? o.rows).map((r) => linear(r, p))
 
 /** 描く依頼の空間（見る次元に足りない座標を 0 で足したもの）を、式の空間の次元だけに戻す。足した座標は、その行の点ではいつも 0 */
 export function ownSpace<T extends { dims: number; slice: number[]; rotation: number[]; center: number[] }>(v: T, dims: number): T {
@@ -136,6 +142,13 @@ export function* search(o: NdOrigins, axes: readonly number[], ranges: (k: numbe
       if (d > 0) hi = Math.min(hi, end)
       else if (d < 0) lo = Math.max(lo, end)
       else if (1 - c < o.near) return null
+    }
+    for (const r of o.stages ?? []) {
+      const c = linear(r, o.base)
+      const d = linear(r, along(o, [1])) - c
+      if (d > 0) lo = Math.max(lo, -c / d)
+      else if (d < 0) hi = Math.min(hi, -c / d)
+      else if (c < 0) return null
     }
     if (!(lo < hi)) return null
     let lost = false

@@ -6,6 +6,7 @@
   import { observedAxes, type NdView } from './ndView'
   import { between, choose3, ease, matrixOf, sampleRows, searchTurn, seconds, target, turnOf, type Leg, type Matrix, type SearchKind } from './ndTour'
   import type { NamedTurn, TourKind, TourState, Turn } from './ndTourSave'
+  import type { NdLens } from './ndFrame'
   import type { Space } from './types'
 
   interface Props {
@@ -13,6 +14,8 @@
     space: Space
     /** 視点までの距離（0 なら透視なし） */
     distance: number
+    /** 2 段目の透視（奥行きは座標の番号） */
+    second?: NdLens['second']
     /** 座標の番号 → 範囲（範囲の箱が画面に固定なら無し） */
     ranges?: Record<number, readonly [number, number]>
     /** 描いてある図の点（見ている座標の並び） */
@@ -22,7 +25,7 @@
     onMoving: (on: boolean) => void
     onClose: () => void
   }
-  let { view, space, distance, ranges, points, onView, onMoving, onClose }: Props = $props()
+  let { view, space, distance, second, ranges, points, onView, onMoving, onClose }: Props = $props()
 
   type Way = TourKind | SearchKind
   const WAYS: { way: Way; label: string }[] = [
@@ -171,7 +174,7 @@
       const rest = got.missing > 0 ? `。点を集められない ${got.missing} 行は入れていない` : ''
       if (all.length < 2) return void (text = `範囲の中に、比べられる点が見つかりません${rest}`)
       // 視点を動かしていれば、視点からの差で比べる（本体と同じ像）
-      const best = searchTurn(all.map((p) => p.map((v, k) => v - (view.eye?.[seen[k]] ?? 0))), kind, { start: matrixOf(space, view), distance, seed })
+      const best = searchTurn(all.map((p) => p.map((v, k) => v - (view.eye?.[seen[k]] ?? 0))), kind, { start: matrixOf(space, view), distance, seed, ...(second ? { second: { depth: seen.indexOf(second.depth), distance: second.distance } } : {}) })
       const score = kind === 'spread' ? `散らばり ${+best.from.spread.toPrecision(3)} → ${+best.spread.toPrecision(3)}` : `重なり ${percent(best.from.overlap)} → ${percent(best.overlap)}`
       text = `${score}（点 ${best.points} 個の標本・${best.tried} 通りの向きの中で一番。全部は調べていない${rest}）`
       go(best.turn, turnOf(best.turn, space, view.n, view.depth))

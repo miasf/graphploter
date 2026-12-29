@@ -1,6 +1,6 @@
 //! 4 次元以上の空間から見た図の 1 点が、元の空間のどの点から来たか（逆像の照合）。
 //!
-//! 画面の点 $y$ に写る元の点は、写像 $y = v/(1 - a/D)$（$v$・$a$ は元の点 $p$ の 1 次式）の分母を払った
+//! 画面の点 $y$ に写る元の点は、写像 $y = v/(1 - a/D)$（$v$・$a$ は元の点 $p$ の 1 次式。2 段の透視でも、$a = u + (D_1/D_2)w$ で同じ形）の分母を払った
 //! $v_i(p) + (y_i/D)\,a(p) = y_i$（$i = 1, 2, 3$）の解。どれも $p$ の 1 次式なので、解の全体は $n - 3$ 次元の平面（$n = 4$ なら直線）で、
 //! そのうち視点の手前（$1 - a/D$ が [`NEAR`] 以上。描く所と同じ）だけが図に出る。1 次式は [`View`]（[`crate::equation::World`]）のものをそのまま使う。
 //!
@@ -116,7 +116,7 @@ pub fn fiber(view: &View, dims: usize, axes: &[usize], y: [f64; 3], tol: f64) ->
 
 /// 点が視点の手前（図に描く所）か
 pub fn in_front(view: &View, p: &[f64]) -> bool {
-    view.dist <= 0.0 || view.hidden.first().is_none_or(|(d, _)| 1.0 - on(d, p) / view.dist >= NEAR)
+    view.near.iter().all(|r| on(r, p) >= 0.0) && (view.dist <= 0.0 || view.hidden.first().is_none_or(|(d, _)| 1.0 - on(d, p) / view.dist >= NEAR))
 }
 
 /// 重なっている元の点 1 つ
@@ -754,12 +754,15 @@ fn list(v: &[f64]) -> String {
 pub fn json(o: &Origins, s: &Setting) -> String {
     let nested = |v: &[Vec<f64>]| format!("[{}]", v.iter().map(|r| list(r)).collect::<Vec<_>>().join(","));
     let turn = s.space.rotation_matrix();
-    let rows: Vec<Vec<f64>> = (0..s.space.dims)
+    // 次元より先の座標（行の回転だけが使う）も。画面が段ごとの値を出すのに使う
+    let turned: Vec<Vec<f64>> = (0..crate::equation::rot_dims(s.space.dims))
         .map(|k| {
             let (c0, c) = s.space.view_row(k, &turn);
             [vec![c0], c].concat()
         })
         .collect();
+    let rows = &turned[..s.space.dims];
+    let stages: Vec<Vec<f64>> = s.view.near.iter().map(|(c0, c)| [vec![*c0], c.clone()].concat()).collect();
     let front = s.view.hidden.first().filter(|_| s.view.dist > 0.0).map(|((c0, c), _)| [vec![c0 / s.view.dist], c.iter().map(|v| v / s.view.dist).collect()].concat());
     let (how, cells, op) = match &o.how {
         How::Points => ("points", 0, ""),
@@ -781,13 +784,15 @@ pub fn json(o: &Origins, s: &Setting) -> String {
         })
         .collect();
     format!(
-        r#"{{"id":{},"y":{},"base":{},"dirs":{},"free":{:?},"rows":{},"front":{},"near":{NEAR},"how":"{how}","cells":{cells},"op":"{op}","names":{:?},"found":[{}]}}"#,
+        r#"{{"id":{},"y":{},"base":{},"dirs":{},"free":{:?},"rows":{},"turned":{},"stages":{},"front":{},"near":{NEAR},"how":"{how}","cells":{cells},"op":"{op}","names":{:?},"found":[{}]}}"#,
         asked_id(),
         list(&o.y),
         list(&o.fiber.base),
         nested(&o.fiber.dirs),
         o.fiber.free,
-        nested(&rows),
+        nested(rows),
+        nested(&turned),
+        nested(&stages),
         front.map_or("null".into(), |f| list(&f)),
         names,
         found.join(",")

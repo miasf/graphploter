@@ -70,6 +70,7 @@ pub fn world_view(space: &Space, w: &World) -> crate::mesh::View {
         hidden: if w.dist > 0.0 { vec![(depth, 0.0)] } else { Vec::new() },
         dist: w.dist,
         clip,
+        near: Vec::new(),
         region: crate::clip_region::placed(own, n, n),
         own: Some(space.axes.map(own)),
     }
@@ -248,7 +249,7 @@ fn inverse4(m: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
 pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) -> Result<Shadow, String> {
     let deep = view.hidden.first().filter(|_| view.dist > 0.0).map(|(r, _)| r);
     // 式にも画面の 4 行にも出てこない座標は、どの値でも同じなので外す
-    let shown = |k: usize| view.rows.iter().chain(deep).any(|r| r.1.get(k).is_some_and(|c| *c != 0.0));
+    let shown = |k: usize| view.rows.iter().chain(deep).chain(&view.near).any(|r| r.1.get(k).is_some_and(|c| *c != 0.0));
     let squared: std::collections::BTreeSet<usize> = q.square.keys().flat_map(|&(i, j)| [i, j]).collect();
     let written = |k: usize| q.linear.contains_key(&k) || squared.contains(&k);
     let kept: Vec<usize> = (0..dims).filter(|&k| shown(k) || written(k)).collect();
@@ -291,7 +292,12 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
         let half = rows.map(|r| forward(&l, &row(r)));
         let mu: [f64; 4] = std::array::from_fn(|i| rows[i].0 - dot(&half[i], &lb));
         let s = |i: usize, j: usize| rho * dot(&half[i], &half[j]);
-        if deep.is_some() && mu[3] - s(3, 3).sqrt() < crate::mesh::NEAR {
+        // 2 段の透視は、段ごとの分母でも
+        let behind = view.near.iter().any(|r| {
+            let half = forward(&l, &row(r));
+            r.0 - dot(&half, &lb) - (rho * dot(&half, &half)).sqrt() < 0.0
+        });
+        if deep.is_some() && (behind || mu[3] - s(3, 3).sqrt() < crate::mesh::NEAR) {
             return Err("図形が視点の手前にかかるので、透視の射影は出せません（透視を弱くするか、［座標を保つ］にしてください）".into());
         }
         if rho == 0.0 {

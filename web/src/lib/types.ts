@@ -1335,7 +1335,7 @@ export interface MeshData {
    * box は格子の箱 [x の下・上, y, z]（表示範囲と違うときだけ）。edge は値のある所の縁までの距離（負なら値がある側。どこでも値があれば無し）。normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
    */
   /** unit は GPU に渡すときに値を割る数（volumeGradient.ts の valueUnit。無ければ 1）。Uint16Array の values はもう割ってある */
-  volume?: { n: number; values: Float32Array | Uint16Array; unit?: number; normals?: Uint8Array; edge?: Float32Array; box?: number[]; /** 格子の座標 → 画面の座標の射影変換（行の順の 16 個。4 次元以上の見方。ndPlace.ts）。near は視点の手前を切る平面 */ place?: number[]; near?: number[] }
+  volume?: { n: number; values: Float32Array | Uint16Array; unit?: number; normals?: Uint8Array; edge?: Float32Array; box?: number[]; /** 格子の座標 → 画面の座標の射影変換（行の順の 16 個。4 次元以上の見方。ndPlace.ts）。near は視点の手前を切る平面（4 個ずつ。2 段の透視では段ごとにも） */ place?: number[]; near?: number[] }
   /** 2D 表示の曲線・不等式の領域を画素ごとに描くための GLSL（計画 12 章の G4）。GPU に移せない式では省略 */
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */
@@ -1624,7 +1624,7 @@ export interface PlotRequest {
     /** 4次元の遠近法の視点までの距離（0 なら遠近法なし） */
     perspective: number
     /** 4 次元以上の空間から見るときの、世界の回転（行ごとに並べた正方行列）・透視の奥行きの座標と距離・世界と一緒に回る箱（座標ごと。空なら箱なし）。無ければ今までの射影 */
-    nd?: { /** 軸が多いとき: turn に並べた行の番号（使う行だけ。1 行の長さが次元） */ rows?: number[]; turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array; at: Float64Array }
+    nd?: { /** 2 段目の透視（計算エンジンの nd_second） */ second?: { depth: number; distance: number }; /** 軸が多いとき: turn に並べた行の番号（使う行だけ。1 行の長さが次元） */ rows?: number[]; turn: Float64Array; depth: number; distance: number; lo: Float64Array; hi: Float64Array; at: Float64Array }
   }
   /**
    * 式で決めた表示範囲（計算エンジン用の条件の文。`x^2+y^2+z^2<=4`・`∧`・`∨`）。この内側だけを描く。変数は行の回転の後・世界の回転の前の座標

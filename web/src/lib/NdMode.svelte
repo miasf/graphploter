@@ -1,8 +1,9 @@
 <script lang="ts">
   // どの空間から見るか（計画 ND の NV2。中身は ndView.ts）: 2D / 3D の切り替えの右の ▾ と、4D 以上のときの［座標を保つ｜透視］
   import { coordName, prettyName } from './params'
-  import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, type NdView } from './ndView'
-  import { axisShare, ndAxisColor, type NdLens } from './ndFrame'
+  import { MAX_VIEW_DIMS, modeOf, observedAxes, planesOf, secondDepth, strengthOf, type NdView } from './ndView'
+  import { strength2Of } from './ndStages'
+  import { axisShare, lensDistance, ndAxisColor, type NdLens } from './ndFrame'
   import { axisName, DENSE_AXES, isMany, type ManyAxes } from './manyAxes'
   import ManyAxesBar from './ManyAxesBar.svelte'
   import { holdPeek } from './holdPeek'
@@ -32,6 +33,9 @@
     onPlane: (plane: string | null) => void
     /** 奥行きにする座標（画面に出していない座標が 2 つ以上あるとき） */
     onDepth: (k: number) => void
+    /** 2 段目の透視の奥行きにする座標（undefined なら 1 段だけ）と、段ごとの透視の強さ（%） */
+    onSecond: (k: number | undefined) => void
+    onStrength: (stage: 1 | 2, v: number) => void
     /** 視点の移動（世界の座標の番号 → 量） */
     onEye: (eye: Record<string, number>) => void
     /** 世界の回転と視点を、初めの姿勢に戻す */
@@ -51,7 +55,7 @@
     /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
     covered: boolean
   }
-  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onEye, onHome, onMany, onSliceAt, onTour, onSix, comparing, onCompare, covered }: Props = $props()
+  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onSecond, onStrength, onEye, onHome, onMany, onSliceAt, onTour, onSix, comparing, onCompare, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -70,18 +74,31 @@
   /** 世界を回す面（初めは、画面の横と奥行き） */
   let chosen = $state('0.3')
   const planes = $derived(view && !isMany(view) ? planesOf(space, view.n).map(([i, j]) => ({ key: `${i}.${j}`, name: prettyName(coordName(i)) + prettyName(coordName(j)) })) : [])
-  const plane = $derived(planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
-  /** 動かしている物: 座標の組（回す面）か、1 つの座標（視点を動かす向き） */
-  const eye = $derived(plane.includes('.') ? null : plane)
-  const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
-  const turned = $derived(!!view?.turn || !!view?.eye)
-  const lines = $derived(view && !isMany(view) ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
   /** 奥行きにできる座標と、今の奥行き。4 次元では 1 つしか無いので出さない */
   const behind = $derived(view && !isMany(view) && view.n > 4 ? observedAxes(space, view.n).slice(3) : [])
   const depth = $derived(view ? observedAxes(space, view.n, view.depth)[3] : 3)
+  /** 2 段目の奥行き（選んでいなければ undefined） */
+  const second = $derived(view && secondDepth(space, view))
+  /** 透視の強さを動かしているときの段 */
+  const stage = $derived(behind.length === 0 ? 0 : chosen === 'k1' ? 1 : chosen === 'k2' && second !== undefined ? 2 : 0)
+  const plane = $derived(stage || planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
+  /** 動かしている物: 座標の組（回す面）か、1 つの座標（視点を動かす向き） */
+  const eye = $derived(stage || plane.includes('.') ? null : plane)
+  const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
+  const turned = $derived(!!view?.turn || !!view?.eye)
+  const lines = $derived(view && !isMany(view) ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
   /** 平面・視点の欄で選んだとき。「奥行き」の項目なら、奥行きを替えて、画面の横とその座標の面を選ぶ */
   function pick(e: Event & { currentTarget: HTMLSelectElement }) {
     const v = e.currentTarget.value
+    if (v.startsWith('s')) {
+      // 2 段目を選んだら、続けてその強さを動かせる
+      const k = v === 's' ? undefined : Number(v.slice(1))
+      chosen = k === undefined ? (planes[2]?.key ?? '') : 'k2'
+      onSecond(k)
+      e.currentTarget.value = chosen
+      onPlane(chosen.includes('.') ? chosen : null)
+      return
+    }
     if (v.startsWith('d')) {
       const k = Number(v.slice(1))
       chosen = [space.axes[0], k].sort((a, b) => a - b).join('.')
@@ -163,12 +180,18 @@
     <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} />
   {:else}
   <div class="nd-look nd-turn" title="世界全体を回すか、視点を動かす。式の点は動かない">
-    <select value={plane} onchange={pick} aria-label="世界を回す面・視点を動かす向き{behind.length > 0 ? '・奥行きにする座標' : ''}">
+    <select value={plane} onchange={pick} aria-label="世界を回す面・視点を動かす向き{behind.length > 0 ? '・奥行きにする座標・2 段目の透視' : ''}">
       <optgroup label="世界を回す">{#each planes as p (p.key)}<option value={p.key}>{p.name}{view.turn?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
       <optgroup label="視点を動かす">{#each lines as p (p.key)}<option value={p.key}>視点 {p.name}{view.eye?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
-      {#if behind.length > 0}<optgroup label="奥行きにする座標（透視の向き）">{#each behind as k (k)}<option value="d{k}">奥行き {prettyName(coordName(k))}{k === depth ? ' ✓' : ''}</option>{/each}</optgroup>{/if}
+      {#if behind.length > 0}<optgroup label="奥行きにする座標（透視の向き）">{#each behind as k (k)}<option value="d{k}">奥行き {prettyName(coordName(k))}{k === depth ? ' ✓' : ''}</option>{/each}</optgroup>
+        <optgroup label="2 段目の透視（1 段目の像をもう一度写す）"><option value="s">2 段目 なし{second === undefined ? ' ✓' : ''}</option>{#each behind.filter((k) => k !== depth) as k (k)}<option value="s{k}">2 段目 {prettyName(coordName(k))}{k === second ? ' ✓' : ''}</option>{/each}</optgroup>
+        <optgroup label="透視の強さ"><option value="k1">強さ 1 段目</option>{#if second !== undefined}<option value="k2">強さ 2 段目</option>{/if}</optgroup>{/if}
     </select>
-    {#if eye}
+    {#if stage}
+      {@const strength = stage === 1 ? strengthOf(view) : strength2Of(view)}
+      <input type="range" min="0" max="100" step="1" value={strength} aria-label="{stage} 段目の透視の強さ" title={strength > 0 ? `視点までの距離 D = ${+lensDistance(strength, half).toPrecision(3)}` : '透視なし'} oninput={(e) => onStrength(stage, e.currentTarget.valueAsNumber)} />
+      <output>{Math.round(strength)}%</output>
+    {:else if eye}
       <input type="range" min={-half} max={half} step={half / 100} value={angle} aria-label="視点の位置" oninput={(e) => onEye({ ...view.eye, [eye]: e.currentTarget.valueAsNumber })} />
       <output>{+angle.toPrecision(3)}</output>
     {:else}
@@ -182,7 +205,7 @@
     <ul class="nd-look nd-share" aria-label="軸ごとの、画面に見えている割合">
       {#each lines as a (a.key)}
         {@const s = axisShare(lens, Number(a.key))}
-        <li title="{a.name} 軸の向き: 画面の中 {percent(s.shown)}%・奥行き {percent(s.depth ** 2)}%{s.depth ** 2 > 0.005 ? (s.depth > 0 ? '（正の側が手前）' : '（正の側が奥）') : ''}{s.rest > 0.005 ? `・どちらでもない ${percent(s.rest)}%` : ''}">
+        <li title="{a.name} 軸の向き: 画面の中 {percent(s.shown)}%・奥行き {percent(s.depth ** 2)}%{s.depth ** 2 > 0.005 ? (s.depth > 0 ? '（正の側が手前）' : '（正の側が奥）') : ''}{(s.second ?? 0) ** 2 > 0.005 ? `・2 段目の奥行き ${percent(s.second! ** 2)}%` : ''}{s.rest > 0.005 ? `・どちらでもない ${percent(s.rest)}%` : ''}">
           <b>{a.name}</b><i style:--share={s.shown} style:color={ndAxisColor(Number(a.key))}></i>
         </li>
       {/each}

@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { clip_region_box, clip_region_frame, clip_region_segments, clip_region_set, clip_region_shell, converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask, nd_fiber_values, nd_origins, nd_world } from '../wasm-core/graph_core.js'
+import init, { clip_region_box, clip_region_frame, clip_region_segments, clip_region_set, clip_region_shell, converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range_now, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask, nd_fiber_values, nd_origins, nd_second, nd_world } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { NdOrigins } from './ndFiber'
@@ -220,6 +220,7 @@ export function ndOrigins(v: PickView, world: NonNullable<PlotRequest['space']['
   if (!ready(onReady)) return null
   if (world.rows) return 'none'
   nd_world(world.turn, world.depth, world.distance, world.lo, world.hi, world.at)
+  if (world.second) nd_second(world.second.depth, world.second.distance)
   try {
     const out = nd_origins(...pickArgs(v), new Float64Array(p), tol)
     return out === '' ? 'none' : (JSON.parse(out) as NdOrigins)

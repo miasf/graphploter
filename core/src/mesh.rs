@@ -11515,6 +11515,8 @@ pub struct View {
     pub dist: f64,
     /// 切り落とす範囲: 点の 1 次式と、その値の下と上の限り（世界と一緒に回る箱と、視点の手前。[`crate::equation::World`]）
     pub clip: Vec<(ViewRow, f64, f64)>,
+    /// 2 段の透視（[`crate::equation::World::second`]）の、段ごとの視点の手前: どれも 0 以上の点だけを描く。1 段なら空
+    pub near: Vec<ViewRow>,
     /// 世界の見方で写すときの、世界の回転を掛ける前の 3 行（断面の図の 1 次式 [`local_affine`] に使う）。ふつうの射影では None
     pub own: Option<[ViewRow; 3]>,
     /// 式で決めた表示範囲（[`crate::clip_region`]）
@@ -11564,6 +11566,9 @@ impl View {
         let q = self.rows.each_ref().map(row);
         if self.hidden.is_empty() {
             return q;
+        }
+        if self.near.iter().any(|r| row(r) < 0.0) {
+            return [f64::NAN; 3];
         }
         let mut s = 1.0;
         for (r, c) in &self.hidden {

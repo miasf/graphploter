@@ -446,7 +446,7 @@ fn project_into(samples: &[f32], dims: usize, view: &View, out: &mut Vec<[f64; 3
             view.apply(&p)
         }));
     };
-    if view.hidden.len() > MAXH {
+    if view.hidden.len() > MAXH || !view.near.is_empty() {
         return slow(out);
     }
     match dims {

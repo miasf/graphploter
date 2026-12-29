@@ -8774,16 +8774,26 @@ export class Viewer {
     const c = this.cutPlane
     const { u, mesh } = p.volume
     // 4 次元以上の見方では、格子の座標での平面に直す（視点の手前を通るときは、切り口が無くてもそこで切る）
-    const near = !c && mesh.place && mesh.near && this.behindEye(u, mesh.near) ? mesh.near : null
+    const near = !c && mesh.place && mesh.near ? this.behindEye(u, mesh.near) : null
     u.uCutOn.value = c || near ? 1 : 0
     if (c) u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
     if (c && mesh.place) u.uCut.value.applyMatrix4(u.uPlace.value.clone().transpose())
     if (near) u.uCut.value.fromArray(near)
   }
-  /** 箱の角に、視点の手前の平面を越えるものがあるか */
-  private behindEye(u: VolumeUniforms, near: readonly number[]): boolean {
+  /** 視点の手前の平面（4 個ずつ）のうち、箱の角が一番大きく越えるもの。どれも越えなければ null（切る平面は 1 つしか渡せない） */
+  private behindEye(u: VolumeUniforms, near: readonly number[]): readonly number[] | null {
     const [lo, hi] = [u.uRayMin.value.toArray(), u.uRayMax.value.toArray()]
-    return near[3] + [0, 1, 2].reduce((s, k) => s + Math.min(near[k] * lo[k], near[k] * hi[k]), 0) < 0
+    let worst = 0
+    let out: readonly number[] | null = null
+    for (let i = 0; i + 3 < near.length; i += 4) {
+      const p = near.slice(i, i + 4)
+      const low = p[3] + [0, 1, 2].reduce((s, k) => s + Math.min(p[k] * lo[k], p[k] * hi[k]), 0)
+      if (low < worst) {
+        worst = low
+        out = p
+      }
+    }
+    return out
   }
 
   /** 描画物の式の番号 */
