@@ -268,6 +268,23 @@ fn special_slider_values() {
     holds("$a=2 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=((7)/(3))");
 }
 
+/// 測度の行 dν=2x dx・dμ=dF と、測度の密度 d/dx ν は、関数の集まりにしない
+#[test]
+fn measures_are_not_families() {
+    for line in ["d nu =2x dx", "F(x)=x^(2)+floor(x) ; d mu =dF", "d nu =2x dx ; @diff(x) nu =2x"] {
+        let k = see(line).kind;
+        assert!(!k.contains("不定積分") && !k.contains("積分定数"), "{line}: {k}");
+    }
+    holds("dF=2x dx ; F(2)-F(1)=3");
+    // 行そのものも、曲線の族
+    assert!(see("dF=2x dx").kind.contains("不定積分 F(x) = x² + C"), "{}", see("dF=2x dx").kind);
+    assert!(see("dG=2x dx").kind.contains("不定積分 G(x) = x² + C"));
+    fails("dG=2x dx ; G(0)=1 ; G(2)=4");
+    assert!(see("F(0)=1 ; dF=2x dx").kind.contains("不定積分"));
+    holds("@diff(x) F(x)=2x ; F(2)-F(1)=3");
+    fails("@diff(x) F(x)=2x ; F(2)-F(1)=4");
+}
+
 /// 曲線は、極のそばで片方へ伸びるだけ（端の点の桁落ちで、逆へ跳ぶ線を引かない）
 #[test]
 fn curves_do_not_jump_back_at_poles() {

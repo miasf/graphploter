@@ -367,7 +367,8 @@ pub(super) fn slope(cond: &str, ctx: &Ctx) -> Option<(String, String, String)> {
         let name = tight(left).strip_prefix('d').map(str::to_string).filter(|n| !n.is_empty())?;
         let name = name.split('(').next()?.to_string();
         let (var, body) = crate::forms::single(right, &ctx.lines, ctx.params).ok()??;
-        return (letter_like(&name) && ctx.open(&name) && ctx.open(&var)).then_some((name, var, body));
+        // dμ=dF・dν=2x dx は、測度の行
+        return (function_like(&name) && letter_like(&name) && ctx.open(&name) && ctx.open(&var)).then_some((name, var, body));
     };
     let (var, body) = match var {
         Some(v) => (v, right.trim().to_string()),
@@ -375,6 +376,10 @@ pub(super) fn slope(cond: &str, ctx: &Ctx) -> Option<(String, String, String)> {
         None if function_like(&name) => filled(right, ctx).map(|(v, b, _)| (v, b))?,
         None => return None,
     };
+    // d/dx ν=2x: 引数の無い名前は、測度の密度のこともある
+    if !function_like(&name) && !matches!(s.tok(1), Some(Tok::Prime)) && matches!(s.tok(s.len_tokens() - 1), Some(Tok::Var(_))) {
+        return None;
+    }
     // F′ = F のような微分方程式は、中身の決まった積分でない
     (!letters(&body).contains(&name) && ctx.open(&var) && !body.contains('\'')).then_some((name, var, body))
 }
@@ -556,5 +561,5 @@ fn undeclared(line: &str) -> String {
 
 /// 不定積分の行かもしれない文（字だけを見て、早く帰るため）
 pub(super) fn hinted(line: &str) -> bool {
-    has_indefinite(line) || line.contains('⦃') && line.contains("∈ℝ") && line.contains(['C', 'K', 'c']) || line.contains('=') && (line.contains('\'') || line.contains("@diff(") || line.contains("dF") || line.contains("⦃") && line.contains('d')) || line.contains("@int(") && line.contains('+')
+    has_indefinite(line) || line.contains('⦃') && line.contains("∈ℝ") && line.contains(['C', 'K', 'c']) || line.contains('=') && (line.contains('\'') || line.contains("@diff(") || line.trim().strip_prefix('d').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_uppercase() || "fgh{".contains(c))) || line.contains("⦃") && line.contains('d')) || line.contains("@int(") && line.contains('+')
 }

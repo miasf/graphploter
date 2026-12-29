@@ -294,8 +294,8 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
             }
         },
         Some(Shape::Named { name, side, .. }) => {
-            // F'(x)=f の行は、微分方程式の図のまま
-            if !own.contains("@int(") && !own.contains('⦃') {
+            // F'(x)=f の行は、微分方程式の図のまま（dF=f dx は、関数の集まり）
+            if !own.contains("@int(") && !own.contains('⦃') && !own.starts_with(&format!("d{name}")) {
                 return None;
             }
             if let Side::Refused(why) = side {

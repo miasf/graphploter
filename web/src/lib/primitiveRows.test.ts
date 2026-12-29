@@ -37,6 +37,8 @@ check('渡す行', rows.map((_, k) => primitiveRowsFor(rows, k)), [[1, 2], [], [
 // 導関数で決めた行も渡す（その行自身は、微分方程式の図のまま）
 const slopes = [raw`F'\left(x\right)=x`, raw`F\left(0\right)=1`, raw`F\left(2\right)=3`].map(text)
 check('導関数', slopes.map((_, k) => primitiveRowsFor(slopes, k)), [[], [0], [0, 1]])
+check('dF=2x dx の行にも条件', primitiveRowsFor(['dF=2x dx', 'F(0)=1'], 0), [1])
+check('微分方程式の行には渡さない', primitiveRowsFor(["F'(x)=2x", 'F(0)=1'], 0), [])
 check('真偽だけの行（非表示でも計算する）', valueRowsOf(['a=1', 'F(x)= @int(x)(x)', 'F(a)=2', 'F(2)-F(1)=1', 'F(2)', 'y=F(x)+1', 'G(x)=2'], new Set(['a'])), [2, 3])
 check('不定積分の無い一覧', primitiveRowsFor(['f(x)=x^(2)', 'f(0)=1'], 1), [])
 console.log('primitiveRows.test.ts: ok')

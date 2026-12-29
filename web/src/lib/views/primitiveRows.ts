@@ -71,9 +71,10 @@ export function primitiveRowsFor(rows: (string | null)[], at: number, params: Re
     })
   }
   const mine = names[at]
-  if (mine !== null && !mine.slope) reached.add(mine.name)
-  // F'(x)=f の行は、微分方程式の図のまま
-  if (reached.size === 0 || mine?.slope) return []
+  // F'(x)=f の行は、微分方程式の図のまま（dF=f dx は、関数の集まり）
+  const drawn = mine !== null && (!mine.slope || /^\s*d\s*[A-Z]/.test(own))
+  if (mine !== null && drawn) reached.add(mine.name)
+  if (reached.size === 0 || (mine !== null && !drawn)) return []
   const claim = [...reached].some((n) => isConditionRow(own, n, params))
   const out: number[] = []
   rows.forEach((r, k) => {

@@ -83,9 +83,9 @@ pub(super) fn families(lines: &[&str], own: &str, params: &Params) -> Vec<Family
         if out.iter().any(|f| f.name == name) || matches!(side, Side::Refused(_)) {
             continue;
         }
-        // F'(x)=x だけの行は、微分方程式の図のまま
+        // F'(x)=x だけの行は、微分方程式の図のまま（dF=x dx は、関数の集まり）
         let calls = |l: &str| Scan::new(l).is_some_and(|s| s.uses(&name).any(|k| s.after_primes(k) == k + 1));
-        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && !lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && calls(l)) {
+        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && !line.trim().starts_with(&format!("d{name}")) && !lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && calls(l)) {
             continue;
         }
         // 未知の関数の残る q'(t)=p(t) は、連立の微分方程式

@@ -407,8 +407,8 @@ fn the_degree_must_fit_the_range() {
     assert!(e.contains("範囲は 4 次元"), "{e}");
     assert!(error(&[CIRCLE, &over("(x,y)", "C", "1+dx")]).contains("次数の混じった形式"));
     assert!(error(&[DISC, &over("(x,y)", "D", "dx⊗dy")]).contains("⊗"));
-    // ds か dx かで値の違う ∫_C f は、補わない
-    assert!(error(&[CIRCLE, "f(x,y)=x", &over("(x,y)", "C", "f")]).starts_with("積分の変数を dx のように"));
+    // d の無い ∫_C f は、曲線の弧長 ds を補って読む（tests/standard_volumes.rs）
+    assert!(kind(&[CIRCLE, "f(x,y)=x", &over("(x,y)", "C", "f")]).contains("弧長 ds を補って"));
 }
 
 #[test]
@@ -439,10 +439,14 @@ fn a_missing_differential_is_filled_only_when_it_is_certain() {
     is_with(&["@int({auto},0,1)(a x)"], &[("a", 4.0)], 2.0);
     is(&["f(x)=x^(2)", "@int({auto},0,3)(f)"], 9.0);
     is(&["@intset([0,1]; {form})(x^(2))"], 1.0 / 3.0);
-    assert!(kind(&["@int({auto})(x)"]).contains("dx を補って"), "{}", kind(&["@int({auto})(x)"]));
+    // 不定積分は曲線の族なので、注は図の説明に
+    let s = sheet(&["@int({auto})(x)"], &[]).scene(0);
+    assert!(s.notes.iter().any(|n| n.contains("dx を補って")), "{:?}", s.notes);
     let e = error(&["@int({auto})(x y)"]);
     assert!(e.contains("どの文字で積むか") && e.contains("x, y"), "{e}");
-    assert!(error(&["@int({auto},0,1)(3)"]).contains("dx のように"));
+    // 文字の無い中身は、範囲（区間）の長さ dx（範囲の無い ∫1 は聞き返す）
+    is(&["@int({auto},0,1)(3)"], 3.0);
+    assert!(error(&["@int({auto})(1)"]).contains("dx のように"));
     // 奇関数の全直線の積分
     let e = error(&["@lebint(ℝ; {dx}; {auto})(x)"]);
     assert!(e.contains("発散") && e.contains("主値は 0"), "{e}");
