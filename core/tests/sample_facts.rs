@@ -12,6 +12,8 @@ mod sets;
 use sets::Sets;
 
 const TABLE: &str = include_str!("data/sample_facts.tsv");
+/// 同じ主張を、短い書き方・教科書の定義のまま・名前や数を変えた例の 3 通りで書いた表（読み方は同じ）
+const WAYS: &str = include_str!("data/sample_facts_ways.tsv");
 
 fn wrong(want: &str, line: &str) -> Option<String> {
     let mut rows: Vec<&str> = line.split(" ; ").collect();
@@ -39,12 +41,21 @@ fn wrong(want: &str, line: &str) -> Option<String> {
     (!ok).then_some(kind)
 }
 
-#[test]
-fn facts_told_in_sample_notes() {
+fn all_right(table: &str, least: (usize, usize)) {
     graph_core::mesh::set_fixed_timing(true);
-    let rows: Vec<(&str, &str)> = TABLE.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.split_once('\t').unwrap()).collect();
+    let rows: Vec<(&str, &str)> = table.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.split_once('\t').unwrap()).collect();
     let (yes, no) = (rows.iter().filter(|r| r.0 == "真").count(), rows.iter().filter(|r| r.0 == "偽").count());
-    assert!(yes >= 25 && no >= 20, "正しい主張 {yes}・間違った主張 {no}");
+    assert!(yes >= least.0 && no >= least.1, "正しい主張 {yes}・間違った主張 {no}");
     let bad: Vec<String> = rows.iter().filter_map(|(w, l)| wrong(w, l).map(|k| format!("{l}\n    答え {w}、出たもの {k}"))).collect();
     assert!(bad.is_empty(), "{} 行のうち {} 行が違う:\n{}", rows.len(), bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn facts_told_in_sample_notes() {
+    all_right(TABLE, (25, 20));
+}
+
+#[test]
+fn the_same_facts_written_three_ways() {
+    all_right(WAYS, (60, 60));
 }

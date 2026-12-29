@@ -41,6 +41,7 @@ pub mod finite_prod;
 pub mod finite_sum;
 pub mod fractions;
 pub mod gruntz;
+pub(crate) mod half_angle;
 pub mod hiprec;
 pub mod identities;
 pub mod infinite_prod;

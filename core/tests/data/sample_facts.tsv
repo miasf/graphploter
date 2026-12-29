@@ -57,4 +57,4 @@
 真	@int(x,0,2)(@int(y,0,2)(x+y))=8
 偽	@int(x,0,2)(@int(y,0,2)(x+y))=4
 文偽	u(x,y)=x^(4)-5x^(2)y^(2)+y^(4) ; u_(xx)+u_(yy)=0
-非偽	u(x,t)=4 arctan ((3 sin ((4t)/(5)))/(4 cosh ((3x)/(5)))) ; u_(tt)=u_(xx)- sin (u)
+非（偽）	u(x,t)=4 arctan ((3 sin ((4t)/(5)))/(4 cosh ((3x)/(5)))) ; u_(tt)=u_(xx)- sin (u)

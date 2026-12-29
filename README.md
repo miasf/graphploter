@@ -185,6 +185,7 @@
 - ベクトルの等式: $\nabla f=(2xy,x^2,0)$・$\nabla\times(\nabla f)=0$・$\nabla(fg)=f\nabla g+g\nabla f$・$\nabla\times(\nabla\times F)=\nabla(\nabla\cdot F)-\Delta F$ は、成分ごとに式のまま確かめて真・偽を言う。
   一部の点だけで成り立つ等式（$\nabla f=(1,1)$）は、成り立つ点を描く。∇・Δ・外積のある行では、名前だけの場 $f$・$F$ を $f(x,y,z)$ と読む
   両側に文字のある等式がどこかで崩れるときは、図（成り立つ点）に「恒等式としては偽」と外れる点を添える（`core/src/views/identities.rs`）。
+  - 有限の Σ・Π・テイラー多項式のある $x$ だけの等式（$\sum_{k=0}^{3}\frac{f^{(k)}(0)}{k!}x^k=x-\frac{x^3}{6}$・$\operatorname{taylor}(\sin x,x,0,3)=\dots$）も同じ決まりで答える。片側が数だけなら、点を求める方程式と読む（図だけ）
   - 端や中身に $x$ のある積分の微分 $\frac d{dx}\int_{a(x)}^{b(x)}g(t,x)\,dt$（$F(x)=\int_0^xe^{t^2}\,dt$ と決めた $F'(x)$・$F''(x)$ も）は、原始関数が書けなくても、$g(b,x)b'-g(a,x)a'+\int_a^b\partial_xg\,dt$ に開いて確かめる（`core/src/views/leibniz.rs`）
   - $n$ 階導関数の公式 $f^{(n)}(x)=(x+n)e^x$・$\frac{d^n}{dx^n}\ln x=\frac{(-1)^{n-1}(n-1)!}{x^n}$ は、$n$ の数学的帰納法で確かめ、違えば $n$ と $x$ の反例を出す（`core/src/views/nth_derivatives.rs`）
   - $\forall u,v\in\mathbb R^4,\ |u\wedge v|^2=|u|^2|v|^2-(u\cdot v)^2$ のように、数の空間を動くベクトルの等式は、成分を文字のまま比べる。$\omega(u,v)=-\omega(v,u)$ のような微分形式の値も（`core/src/views/vector_claims.rs`）
@@ -4270,6 +4271,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - **留数による実積分**: $\int_{-\infty}^{\infty}\frac{\cos x}{x^2+1}dx = \frac{\pi}{e}$、$\int_{-\infty}^{\infty}\frac{dx}{x^2+2x+5} = \frac{\pi}{2}$、$\int_{-\infty}^{\infty}\frac{\sin x}{x}dx = \pi$
       （有理関数 × $\cos$・$\sin$ はジョルダンの補題、実軸の上の 1 位の極は主値の半分の留数）。
       ガウス関数との積 $\int_{-\infty}^\infty\cos(ax)\,e^{-bx^2}dx=\sqrt{\frac\pi b}\,e^{-a^2/(4b)}$（$b\le0$ は発散）は、指数に直して平方完成で（`core/src/exact/fourier.rs`）
+      根号の中が $c(1\pm\cos\theta)$・$c(1\pm\sin\theta)$ になる積分（転がる円の跡の長さ $\int_0^{2\pi}\sqrt{(1-\cos t)^2+\sin^2t}\,dt=8$・ハート形）は、半角の公式で絶対値に直して求める（`core/src/exact/half_angle.rs`）。
       偶関数の $[0, \infty)$ は半分。周期 $2\pi$ の三角関数の有理式（$\int_0^{2\pi}\frac{d\theta}{(2+\sin\theta)^2} = \frac{4\sqrt3\,\pi}{9}$）は $z = e^{i\theta}$ と置いて単位円の中の留数
   - **形を指定する命令**（文書 8 の SC2）: `\operatorname{factor}\left(x^4-1\right)` → $(x-1)(x+1)(x^2+1)$、`\operatorname{factor}\left(2^{32}+1\right)` → $641 \cdot 6700417$、
     `\operatorname{expand}\left(\left(x+1\right)^3\right)` → $x^3+3x^2+3x+1$、`\operatorname{apart}\left(\frac{x}{x^2-3x+2}\right)` → $\frac{2}{x-2}-\frac{1}{x-1}$（部分分数）。

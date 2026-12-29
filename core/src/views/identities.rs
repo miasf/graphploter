@@ -5,6 +5,7 @@
 //!
 //! - 成分の差が全部、式のまま 0 と示せたときだけ「真」
 //! - 0 でない点が見つかったら、今までの図（成り立つ点）のまま「恒等式としては偽」と、外れる点を注に添える
+//! - 有限の Σ・Π・テイラー多項式の、x だけの等式（$\sum_{k=0}^3\frac{f^{(k)}(0)}{k!}x^k=x-\frac{x^3}6$）も同じ
 //! - 片側が数だけの等式 $f'(x)=0$・$\nabla f=(1,1)$ は、点を求める方程式とも読めるので、偽とは言わない（図だけ）。どちらとも決められないときも、図だけ
 
 use super::Row;
@@ -30,9 +31,14 @@ fn slopes_of_functions(e: &Expr) -> bool {
     !unknown.get()
 }
 
+/// 有限の Σ・Π・テイラー多項式のある、1 変数の等式か。∞ までの和は収束する範囲の話になるので、ここでは見ない
+fn finite(source: &str) -> bool {
+    ["@sum(", "@prod(", "@taylor"].iter().any(|m| source.contains(m)) && !source.replace("@taylor", "").contains(['∞', 'y', 'z', '≡']) && !source.contains("@int")
+}
+
 /// 等式の両辺（決める行・関係の 2 つある行・集合や論理のある行は None）
 fn sides(source: &str) -> Option<(Expr, Expr)> {
-    if !(source.contains('\'') || MARKS.iter().any(|m| source.contains(m))) || source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈']) {
+    if !(source.contains('\'') || MARKS.iter().any(|m| source.contains(m)) || finite(source)) || source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈']) {
         return None;
     }
     let (l, r) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
@@ -106,7 +112,13 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     }
     let [l, r] = [(&open[0], l), (&open[1], r)].map(|(o, e)| o.clone().unwrap_or(e));
     // 差の商の極限（微分の定義）は、展開すると数値の極限になるので、式のまま
-    let limits = row.source.contains("@lim(");
+    let sums = finite(row.source);
+    // 片側が数だけの和の等式は、点を求める方程式。確かめもしない（和の計算を余分にしない）
+    if sums && bare {
+        return None;
+    }
+    // テイラー多項式の係数も、展開すると小数になる
+    let limits = row.source.contains("@lim(") || sums;
     let whole = |e: &Expr| if integrals || limits { Some(vec![e.clone()]) } else { components(e, params) };
     let (mut a, mut b) = (whole(&l)?, whole(&r)?);
     let n = a.len().max(b.len());
@@ -143,7 +155,7 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         .collect();
     if verdicts.iter().all(|v| matches!(v, Zero::Always(_))) {
         // ∇・Δ だけの等式の真は、値の無い点まで言う道（`claim/vectors.rs`）へ
-        if !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) {
+        if !sums && !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) {
             return None;
         }
         let now = if verdicts.iter().any(|v| matches!(v, Zero::Always(true))) { "スライダーの今の値で、" } else { "" };
