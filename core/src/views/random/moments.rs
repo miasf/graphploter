@@ -819,7 +819,7 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         parsed.push((text, e));
     }
     // 左辺が名前 1 つ（Y = …）なら定義、確率・平均の無い等式はほかの行
-    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| t.contains(n));
+    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf", "{median}", "{quantile}", "{std}", "{iqr}"].iter().any(|n| t.contains(n));
     // M''(0) − M'(0)² = Var(X) のように、左が計算の式なら、右だけにあってもよい
     let formula = matches!(parsed[0].1, Expr::Bin(BinOp::Add | BinOp::Sub, ..)) && valued(&parsed[1].0);
     if !(valued(&parsed[0].0) || formula) || matches!(parsed[0].1, Expr::Var(_)) {

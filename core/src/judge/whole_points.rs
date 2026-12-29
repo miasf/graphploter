@@ -193,6 +193,16 @@ pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
     }
 }
 
+/// 漸化式で決まる項があるか
+fn steps(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Index { name, .. } if crate::expand::current_defs().seq(name).is_some_and(|s| s.explicit().is_none())));
+        None
+    });
+    found.get()
+}
+
 /// 値が分数にならない関数（√・ln・sin など）を使う漸化式の項があるか
 fn rounds(e: &Expr) -> bool {
     use crate::functions::Func as F;
@@ -240,7 +250,8 @@ fn holds(f: &Formula, params: &Params) -> Option<bool> {
             return None;
         }
         let open = crate::expand::expand(e, params).ok()?;
-        if !folded(e, &open) {
+        // 漸化式の項は、整数に見えても（2 − 2⁻⁵³ が 2 になる）f64 の値なので、分数で
+        if !folded(e, &open) && !steps(e) {
             return super::residues::exact(&open, params);
         }
         // 和や項が、丸めた小数にたたまれた（Σ 9!/j! = 986410.000000004）。その桁を値と読まずに、分数で計算し直す

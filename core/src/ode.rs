@@ -79,7 +79,7 @@ pub(crate) fn as_interval(text: &str) -> Option<String> {
         let marks: Vec<bool> = parts.iter().skip(1).map(|p| p.1).rev().collect();
         parts = parts.iter().rev().enumerate().map(|(k, p)| (p.0.clone(), k > 0 && marks[k - 1])).collect();
     }
-    let letter = |s: &str| s.chars().count() == 1 && s.chars().all(char::is_alphabetic);
+    let letter = |s: &str| !s.is_empty() && s.chars().all(char::is_alphabetic);
     let (lo, hi) = (|closed: bool| if closed { '[' } else { '(' }, |closed: bool| if closed { ']' } else { ')' });
     match parts.as_slice() {
         [(v, _), (b, c)] if letter(v) => Some(format!("{v}∈((-∞,{b}{})", hi(*c))),

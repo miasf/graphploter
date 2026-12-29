@@ -313,10 +313,14 @@ pub(super) fn open(now: &mut Vec<String>, rows: &mut [String], params: &Params, 
     }
     // 分布・値・集合を、ほかの行が決めている名前があれば、今までの読み
     let used: Vec<String> = all.iter().flat_map(|f| letters(f)).collect();
+    // 並び X_(k)∼… の X_1 も、X で見る
+    let base = |n: &str| n.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_').to_string();
     let declared = |n: &String| {
         params.contains_key(n) || now.iter().chain(rows.iter()).any(|l| {
             let head = l.split(['∼', '=', '∈']).next().unwrap_or_default();
-            (l.contains('∼') || l.contains('∈') || crate::parser::assigns(l, n) || l.trim_start().starts_with(['f', 'p', 'F', '@'])) && names_of(head).iter().any(|m| unwritten(m) == *n)
+            let law = l.contains(['∼', '∈']) || l.contains("@prob(") || ["f_(", "p_(", "F_("].iter().any(|h| l.trim_start().starts_with(h));
+            let whole = if l.contains("@prob(") { l.as_str() } else { head };
+            crate::parser::assigns(l, n) || law && names_of(whole).iter().any(|m| base(m) == base(n))
         })
     };
     // E・V などを自分で決めていれば、その読み

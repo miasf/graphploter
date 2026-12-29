@@ -108,7 +108,9 @@ fn shorthand(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -
             }
         }
     }
-    if !phi && !gamma && named.is_empty() {
+    // 乱数 W の W(W − 1) は積（W だけなら、ランベルトの W 関数の名前）
+    let lambert = now.iter().chain(rows.iter()).any(|l| l.split_once('∼').is_some_and(|(h, _)| names_of(h).iter().any(|n| n == "W")));
+    if !phi && !gamma && !lambert && named.is_empty() {
         return false;
     }
     let shown: Vec<String> = named.iter().map(|(b, m)| format!("{b} の標本平均 {b}̄ は、計算の中では {m} と書きます")).collect();
@@ -123,6 +125,9 @@ fn shorthand(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -
             let end = matching(c, k + 6)?;
             let inner: String = c[k + 7..end].iter().collect();
             return Some((format!("((1+ erf(({inner})/( sqrt(2))))/(2))"), end + 1));
+        }
+        if lambert && starts(c, k, "W(") && !(k > 0 && (c[k - 1].is_alphanumeric() || matches!(c[k - 1], '_' | '{'))) {
+            return Some(("W*(".into(), k + 2));
         }
         if gamma && starts(c, k, "∼ gamma (") {
             return Some(("∼ {Gamma} (".into(), k + 9));

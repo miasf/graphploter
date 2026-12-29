@@ -114,78 +114,133 @@ fn text(v: &Rat) -> String {
     format!("(({})/({}))", v.numerator(), v.denominator())
 }
 
-/// 比の極限の文
-fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, String)> {
-    let Expr::Bin(BinOp::Div, top, bottom) = body else { return None };
+/// $u+v\sqrt g$
+type Surd = (Rat, Rat);
+
+fn times(a: &Surd, b: &Surd, gap: &Rat) -> Surd {
+    (&(&a.0 * &b.0) + &(&(&a.1 * &b.1) * gap), &(&a.0 * &b.1) + &(&a.1 * &b.0))
+}
+
+/// 式に出てくる数列の名前
+fn named(e: &Expr) -> Vec<String> {
     let found = std::cell::RefCell::new(Vec::new());
-    body.rewrite(&|x| {
+    e.rewrite(&|x| {
         if let Expr::Index { name, .. } = x {
             found.borrow_mut().push(name.clone());
         }
         None
     });
     let mut names = found.into_inner();
+    names.sort();
     names.dedup();
-    let [name] = names.as_slice() else { return None };
-    let s = step(name, line_of, sheet)?;
-    let rule = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero())?;
-    // a_{n+2} = p a_{n+1} + q a_n（1 階なら q = 0）
-    let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
-    if back.keys().any(|k| !(1..=2).contains(k)) {
+    names
+}
+
+/// どの数列も満たす 2 階の漸化式 $a_{n+2}=pa_{n+1}+qa_n$ の (p, q) と、数列ごとの続いた 2 項。1 本の 2 階までの漸化式か、2 本の 1 階の連立
+type Shared = (Rat, Rat, BTreeMap<String, (Rat, Rat)>);
+
+fn shared(names: &[String], line_of: &str, sheet: &Sheet) -> Option<Shared> {
+    if let [name] = names {
+        let s = step(name, line_of, sheet)?;
+        if let Some(rule) = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero()) {
+            // a_{n+2} = p a_{n+1} + q a_n（1 階なら q = 0）
+            let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
+            if back.keys().any(|k| !(1..=2).contains(k)) {
+                return None;
+            }
+            let of = |k: i64| back.get(&k).cloned().unwrap_or(Rat::ZERO);
+            let (p, q) = (of(1), of(2));
+            let start = given(name, &s, sheet.params)?;
+            let last = *start.keys().next_back()?;
+            let two = if q.is_zero() { (start[&last].clone(), &p * &start[&last]) } else { (start.get(&(last - 1))?.clone(), start[&last].clone()) };
+            return Some((p, q, BTreeMap::from([(name.clone(), two)])));
+        }
+    }
+    // x_{n+1} = ax_n + by_n, y_{n+1} = cx_n + dy_n: どちらも特性方程式 r² = (a + d)r − (ad − bc) の数列
+    let mut all: Vec<(String, Step)> = names.iter().map(|n| Some((n.clone(), step(n, line_of, sheet)?))).collect::<Option<_>>()?;
+    for n in all.iter().flat_map(|s| named(&s.1.body)).collect::<Vec<_>>() {
+        if !all.iter().any(|a| a.0 == n) {
+            all.push((n.clone(), step(&n, line_of, sheet)?));
+        }
+    }
+    let [(x, f), (y, g)] = all.as_slice() else { return None };
+    let row = |s: &Step| -> Option<(Rat, Rat)> {
+        let only = |keep: &str| line(&s.body.rewrite(&|e| matches!(e, Expr::Index { name, .. } if name != keep).then(|| Expr::Num(0.0))), keep, &s.var, sheet.params).filter(|l| l.1.is_zero() && l.0.keys().all(|d| *d == s.left - 1));
+        let whole = |l: Line| l.0.values().next().cloned().unwrap_or(Rat::ZERO);
+        Some((whole(only(x)?), whole(only(y)?)))
+    };
+    let ((a, b), (c, d)) = (row(f)?, row(g)?);
+    let (u, v) = (given(x, f, sheet.params)?, given(y, g, sheet.params)?);
+    let last = *u.keys().next_back()?;
+    if v.keys().next_back() != Some(&last) {
         return None;
     }
-    let of = |k: i64| back.get(&k).cloned().unwrap_or(Rat::ZERO);
-    let (p, q) = (of(1), of(2));
-    let start = given(name, &s, sheet.params)?;
-    let last = *start.keys().next_back()?;
-    let (a0, a1) = if q.is_zero() {
-        (start[&last].clone(), &p * &start[&last])
-    } else {
-        (start.get(&(last - 1))?.clone(), start[&last].clone())
-    };
-    let four = Rat::from(4);
+    let (u, v) = (u[&last].clone(), v[&last].clone());
+    let next = (&a * &u + &b * &v, &c * &u + &d * &v);
+    Some((&a + &d, &b * &c - &a * &d, BTreeMap::from([(x.clone(), (u, next.0)), (y.clone(), (v, next.1))])))
+}
+
+/// 比の極限の文
+fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, String)> {
+    let Expr::Bin(BinOp::Div, top, bottom) = body else { return None };
+    let names = named(body);
+    let (p, q, starts) = shared(&names, line_of, sheet)?;
     let half = Rat::ONE / Rat::from(2);
-    let gap = &(&p * &p) + &(&four * &q);
+    let gap = &(&p * &p) + &(&Rat::from(4) * &q);
     // 大きさの等しい 2 つの根（p = 0）・複素数の根では、比は落ち着かない
-    if p.is_zero() || num::sign(&gap) < 0 || a0.is_zero() && a1.is_zero() {
+    if p.is_zero() || num::sign(&gap) < 0 || starts.values().all(|t| t.0.is_zero() && t.1.is_zero()) {
         return None;
     }
     let side = if num::sign(&p) < 0 { -Rat::ONE } else { Rat::ONE };
-    // 根 u + v√gap
-    let (u, v, plain) = match root(&gap) {
-        Some(r) => {
-            let (big, small) = (&(&p + &(&side * &r)) * &half, &(&p - &(&side * &r)) * &half);
-            // 大きいほうの根の成分が無ければ、小さいほう
-            if a1 == &small * &a0 && big != small { (small, Rat::ZERO, true) } else { (big, Rat::ZERO, true) }
-        }
-        None => (&p * &half, &side * &half, false),
+    // 大きい根 u + v√gap と、小さい根
+    let (big, small): (Surd, Surd) = match root(&gap) {
+        Some(r) => ((&(&p + &(&side * &r)) * &half, Rat::ZERO), (&(&p - &(&side * &r)) * &half, Rat::ZERO)),
+        None => ((&p * &half, &side * &half), (&p * &half, -(&side * &half))),
     };
-    if u.is_zero() && v.is_zero() {
+    let zero = |a: &Surd| a.0.is_zero() && a.1.is_zero();
+    // 数列ごとの、根 r の成分 a₁ − r'a₀（共通の数で割ったもの）。重根では、どちらの成分も n 倍の項が残るので r だけ使う
+    let part = |other: &Surd| -> BTreeMap<&String, Surd> { starts.iter().map(|(k, (a, b))| (k, (b - &(&other.0 * a), -(&other.1 * a)))).collect() };
+    let mut choice = (big.clone(), part(&small));
+    if choice.1.values().all(zero) {
+        choice = if gap.is_zero() { (big, starts.iter().map(|(k, t)| (k, (t.0.clone(), Rat::ZERO))).collect()) } else { (small, part(&big)) };
+    }
+    let (r, weights) = choice;
+    if zero(&r) {
         return None;
     }
-    let times = |a: &(Rat, Rat), b: &(Rat, Rat)| (&(&a.0 * &b.0) + &(&(&a.1 * &b.1) * &gap), &(&a.0 * &b.1) + &(&a.1 * &b.0));
-    let r = (u, v);
-    let at = |l: Line, least: i64| -> Option<(Rat, Rat)> {
-        if !l.1.is_zero() || l.0.is_empty() {
-            return None;
+    // 1 次式ごとに、数列の成分 × r のべき
+    let lines = |e: &Expr| -> Option<Vec<(String, Line)>> {
+        let mut all = Vec::new();
+        for m in &names {
+            let own = e.rewrite(&|x| matches!(x, Expr::Index { name, .. } if name != m).then(|| Expr::Num(0.0)));
+            let l = line(&own, m, n, sheet.params)?;
+            if !l.1.is_zero() {
+                return None;
+            }
+            all.push((m.clone(), l));
         }
-        let mut sum = (Rat::ZERO, Rat::ZERO);
-        for (d, c) in l.0 {
-            let power = (0..d - least).fold((Rat::ONE, Rat::ZERO), |a, _| times(&a, &r));
-            sum = (sum.0 + &power.0 * &c, sum.1 + &power.1 * &c);
-        }
-        Some(sum)
+        Some(all)
     };
-    let (top, bottom) = (line(top, name, n, sheet.params)?, line(bottom, name, n, sheet.params)?);
-    let least = *top.0.keys().chain(bottom.0.keys()).min()?;
-    let (top, bottom) = (at(top, least)?, at(bottom, least)?);
+    let (top, bottom) = (lines(top)?, lines(bottom)?);
+    let least = *top.iter().chain(&bottom).flat_map(|l| l.1 .0.keys()).min()?;
+    let at = |all: Vec<(String, Line)>| {
+        let mut sum = (Rat::ZERO, Rat::ZERO);
+        for (m, l) in all {
+            for (d, c) in l.0 {
+                let power = (0..d - least).fold(weights[&m].clone(), |a, _| times(&a, &r, &gap));
+                sum = (sum.0 + &power.0 * &c, sum.1 + &power.1 * &c);
+            }
+        }
+        sum
+    };
+    let (top, bottom) = (at(top), at(bottom));
     let size = &(&bottom.0 * &bottom.0) - &(&(&bottom.1 * &bottom.1) * &gap);
     if size.is_zero() {
         return None;
     }
-    let turned = times(&top, &(bottom.0.clone(), -bottom.1.clone()));
+    let turned = times(&top, &(bottom.0.clone(), -bottom.1.clone()), &gap);
     let (a, b) = (turned.0 / &size, turned.1 / &size);
-    Some((if plain || b.is_zero() { text(&a) } else { format!("({}+{}* sqrt({}))", text(&a), text(&b), text(&gap)) }, name.clone()))
+    Some((if b.is_zero() { text(&a) } else { format!("({}+{}* sqrt({}))", text(&a), text(&b), text(&gap)) }, names[0].clone()))
 }
 
 /// 積・商の因子を、項の 1 次式・等比の底（番号が 1 増えるごとに掛かる数）・数に分ける
