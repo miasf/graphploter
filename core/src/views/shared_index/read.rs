@@ -218,11 +218,11 @@ impl<'a> Sheet<'a> {
             .ok_or_else(|| format!("{what} {} は、有理数に決まりません", named(text)))
     }
 
-    /// 名前を決める行 `名前=…` の右辺
+    /// 名前を決める行 `名前=…` の右辺（新しく打った行の集合 `I=(⦃P,Q⦄)` は、外の括弧を外す）
     pub fn right(&self, name: &str) -> Option<&str> {
         self.lines.iter().find_map(|l| {
             let (h, r) = l.split_once('=')?;
-            (crate::views::set_of_sets::name_of(h)? == name && !r.starts_with('=')).then(|| r.trim())
+            (crate::views::set_of_sets::name_of(h)? == name && !r.starts_with('=')).then(|| if unwrapped(r).starts_with('⦃') { unwrapped(r) } else { r.trim() })
         })
     }
 

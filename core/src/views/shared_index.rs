@@ -134,12 +134,42 @@ fn defines(l: &str) -> Option<bool> {
 /// 行を見つけて書き直す。返すのは、テンソルを決める行を除いた一覧（変わらなければ None）と、[`close`] に渡すもの
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<(Option<String>, Held), String> {
     let held = Held::new();
-    let src = opened(src, rows, params, &held)?;
-    Ok((src, held))
+    let tidy = plain_sets(src);
+    for r in rows.iter_mut() {
+        if let Some(t) = plain_sets(r) {
+            *r = t;
+        }
+    }
+    let new = opened(tidy.as_deref().unwrap_or(src), rows, params, &held)?;
+    Ok((new.or(tidy), held))
+}
+
+/// 新しく打った行の `D_(⦃P,Q,R⦄)(2)` を、保存した行と同じ ` @ddir((P,Q,R)) (2)` に（点 1 つなら `D_(@fracpart(P))`）。無ければ None
+fn plain_sets(text: &str) -> Option<String> {
+    const HEAD: &str = "D_(⦃";
+    let mut out = String::new();
+    let mut rest = text;
+    let mut any = false;
+    while let Some(k) = rest.find(HEAD) {
+        let set = &rest[k + "D_(".len()..];
+        let own = !rest[..k].ends_with(|c: char| c.is_alphabetic() || "_{@".contains(c));
+        let end = matching(set).filter(|e| own && set[e + '⦄'.len_utf8()..].starts_with(')') && !set[..*e].contains(['∣', '\n']));
+        let Some(end) = end else {
+            out += &rest[..k + HEAD.len()];
+            rest = &rest[k + HEAD.len()..];
+            continue;
+        };
+        let inner = set['⦃'.len_utf8()..end].trim();
+        out += &rest[..k];
+        out += &if split(inner, |c| c == ',').len() > 1 { format!(" @ddir(({inner})) ") } else { format!("D_(@fracpart({inner}))") };
+        rest = &set[end + '⦄'.len_utf8() + 1..];
+        any = true;
+    }
+    any.then(|| out + rest)
 }
 
 fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Result<Option<String>, String> {
-    let sized = |l: &str| ["{share}", "@ddir((", "D_("].iter().any(|w| l.contains(w)) || l.split_once('=').is_some_and(|(h, r)| r.trim_start().starts_with('⦃') && name_of(h).is_some());
+    let sized = |l: &str| ["{share}", "@ddir((", "D_("].iter().any(|w| l.contains(w)) || l.split_once('=').is_some_and(|(h, r)| super::set_of_sets::bare(r).starts_with('⦃') && name_of(h).is_some());
     let kinds: Vec<Option<bool>> = src.lines().map(|l| defines(l.trim())).collect();
     let named = kinds.iter().any(|k| *k != Some(false)) || src.lines().any(|l| l.contains('⊗') && l.contains("e_("));
     let sized = named || src.lines().chain(rows.iter().map(String::as_str)).any(sized);
@@ -389,7 +419,7 @@ fn loose(line: &str, sheet: &Sheet) -> Vec<Loose> {
             let Some(end) = matching(open) else { continue };
             let inner = &open[1..end];
             let (name, counts) = if let Some((n, set)) = inner.split_once('∈') {
-                let listed = super::set_of_sets::braced(set).is_some_and(|l| split(l, |c| c == ',').iter().all(|v| v.parse::<u64>().is_ok_and(|v| v >= 1)));
+                let listed = super::set_of_sets::braced(super::set_of_sets::bare(set)).is_some_and(|l| split(l, |c| c == ',').iter().all(|v| v.parse::<u64>().is_ok_and(|v| v >= 1)));
                 (n, listed || matches!(set.trim(), "ℕ" | "ℤ_(>0)" | "ℤ_(≥1)" | "ℤ_(>=1)" | "ℤ^(+)"))
             } else {
                 match split(inner, |c| c == ',')[..] {
@@ -450,7 +480,7 @@ fn each_of(line: &str) -> Option<(String, String)> {
     if !["@lap", "w("].iter().any(|w| body.contains(w)) || body.contains(['∀', '∃']) || body.contains("@forall") || body.contains("@exists") {
         return None;
     }
-    let list = split(super::set_of_sets::braced(set)?, |c| c == ',');
+    let list = split(super::set_of_sets::braced(super::set_of_sets::bare(set))?, |c| c == ',');
     if list.is_empty() || !list.iter().all(|v| v.parse::<i64>().is_ok()) {
         return None;
     }

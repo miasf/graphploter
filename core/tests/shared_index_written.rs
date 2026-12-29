@@ -236,6 +236,30 @@ fn sliders_with_the_same_name() {
     ]);
 }
 
+/// 新しく打った行は、集合の波括弧のまま `D_(⦃P,Q⦄)(2)` で届く。保存した行と同じ答え
+#[test]
+fn freshly_typed_rows() {
+    let y = &format!("{RIGHT} ; Y=D_(⦃A,B,C⦄)(2)");
+    all(&[
+        (y, "w(Y)=6", "真"),
+        (y, "w(Y)=5", "偽"),
+        (y, "Y= @sum(j,1,2) e_(j)⊗e_(j)⊗e_(j)", "真"),
+        (y, "w(Y⊗D_(⦃A,B⦄)(4))=14", "真"),
+        (RIGHT, "w(D_(⦃A,B⦄)(2)⊗D_(⦃B,C⦄)(4))=10", "真"),
+        (RIGHT, "w(D_(⦃A,B⦄)(2)⊗D_(⦃B,C⦄)(4))=8", "偽"),
+        (RIGHT, "w(D_(⦃A⦄)(8))=0", "真"),
+        ("I_1=(⦃(0,0),(3,4)⦄) ; I_2=(⦃(0,0),(1,0)⦄)", " @sum(k,1,2) @lap (I_(k)) @logbase(2) (2^(k))=7", "真"),
+        ("I_1=(⦃(0,0),(3,4)⦄) ; I_2=(⦃(0,0),(1,0)⦄) ; Y= @bigotimes(k,1,2) D_(I_(k))(2^(k))", "w(Y)=8", "偽"),
+        (&format!("{RIGHT} ; I=(⦃A,B⦄) ; J=(⦃B,C⦄)"), " @lap (I∪J)=6", "真"),
+        (&format!("{RIGHT} ; I=(⦃A,B⦄) ; J=(⦃B,C⦄)"), " @lap (I)<= @lap (J)", "偽"),
+        (&format!("{RIGHT} ; I=(⦃A,B,C⦄)"), "D_(I)(3)= @sum(j,1,3) @bigotimes(x; x∈I) e_(j)", "真"),
+    ]);
+    let s = Sheet::new(&["A=(0,0)", "B=(4,0)", "C=(4,3)", "Y=D_(⦃A,B,C⦄)(2)", "Z_(n)=(1-2^(n))Y^(⊗n)", "G_(n)=2^(n)Y^(⊗n)", "L_(n)=0", "Y^(⊗n)=Z_(n)+G_(n)+L_(n)"]).param("n", 2.0);
+    assert!(s.kind(3).contains("w(Y) = 6"), "{}", s.kind(3));
+    assert!(s.kind(7).contains("n = 2"), "{}", s.kind(7));
+    assert!(s.kind(4).contains("定義"), "{}", s.kind(4));
+}
+
 /// 冪の形の図は、横が冪・縦が log₂。スライダーで説明の行の数が変わらない
 #[test]
 fn powers_are_drawn_on_a_log_scale() {

@@ -1493,7 +1493,7 @@ const CHAIN = new RegExp(String.raw`^[+-]?\s*${CHAIN_TERM}(?:\s*[+-]\s*${CHAIN_T
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
   // 添字の共有の積 Y=D_{P,Q}(2)⊗…・e_j で書いた和 U=Σ e_j⊗e_j・番号つきの冪の式 Z_n=Y^{⊗n}−…（core/src/views/shared_index.rs）
-  const shared = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*(?:\{share\}|@ddir\(\((?:[A-Z]|\()|D_\([A-Z]\)|@sum\(.*e_\(.*⊗))[^=<>≤≥∈]*$/.exec(text)
+  const shared = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*(?:\{share\}|@ddir\(\((?:[A-Z]|\()|D_\((?:[A-Z]\)|⦃)|@sum\(.*e_\(.*⊗))[^=<>≤≥∈]*$/.exec(text)
   if (shared && !/^[xyzwr]$/.test(shared[1])) return plainName(shared[1]) + (shared[2] ?? '')
   const member = /^([A-Za-z]|\{\w+\})_\([a-z]\)\s*=(?=.*\^\(⊗)[^=<>≤≥∈]*$/.exec(text)
   if (member) return plainName(member[1])
