@@ -18,6 +18,7 @@ use crate::eval::Params;
 
 mod definite;
 mod frames;
+mod asides;
 mod inline;
 mod numbered_curves;
 mod poles;
@@ -47,6 +48,7 @@ pub(crate) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
 pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&str) -> Drawn) -> Drawn {
     if old.is_ok() {
         inline::notes().iter().chain(&crate::textbook::quaternion_rows::notes()).for_each(|n| crate::expand::add_note(n));
+        asides::note(source, params);
     }
     if let (Err(e), Some((text, note, dims))) = (&old, inline::alone(source)) {
         return match again(&text) {
