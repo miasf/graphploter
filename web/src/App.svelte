@@ -10830,6 +10830,9 @@
     const defined = new Set<string>(Object.keys(currentParams()))
     // この行そのもののパラメータ（前に決めた r）は除く（ほかの行の同じ名前のパラメータ・定義は下で足し直す）
     if (item.param) defined.delete(item.param.name)
+    // 成分・行列で決める ρ_{ii'}=Σ…・φ=e_1⊗e_1 の ρ・φ は、この行が決める名前
+    const head = /^\s*(rho|phi)\s*=|^\s*\{?(rho|phi|theta)\}?_\([^()]*\)\s*=/.exec(text)
+    if (head && (head[2] || valueDefs.get(item.id) === head[1])) defined.add(head[1] ?? head[2])
     const nonCoord = new Set<string>()
     for (const it of items) {
       if (it === item) continue
