@@ -287,6 +287,19 @@ fn solutions_that_blow_up() {
     assert!(e.contains("係数が 0"), "{e}");
 }
 
+/// 値が行列の未知関数・導関数の組は、今までの読みのまま（条件の後ろに主張を書いても）
+#[test]
+fn matrix_unknowns_and_tuples_keep_their_reading() {
+    let rows = |claim: &'static str| ["M= ⟦0,1;0,0⟧", "V'=MV,V(1)=I", claim];
+    assert!(sheet(&rows("V(3)= ⟦1,2;0,1⟧"), &[]).kind(2).contains("成り立つ（真）"));
+    assert!(sheet(&rows("V(3)= ⟦1,3;0,1⟧"), &[]).kind(2).contains("成り立たない（偽）"));
+    assert!(sheet(&rows("V(3)= ⟦1,2;0,1⟧ V(1)"), &[]).kind(2).contains("成り立つ（真）"));
+    let plain = sheet(&["x'=y, y'=-x"], &[]).kind(0);
+    for row in ["(x',y')=(y,-x)", "⟦x';y'⟧ = ⟦0,1;-1,0⟧ ⟦x;y⟧"] {
+        assert_eq!(sheet(&[row], &[]).kind(0), plain, "{row}");
+    }
+}
+
 /// 方程式がまだ読めない一覧（スライダーができる前）でも、主張の行は止まらずに誤りを言い、次に読む行の答えを変えない
 #[test]
 fn rows_before_the_slider() {

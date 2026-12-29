@@ -339,6 +339,14 @@ fn vectorial(text: &str, matrices: &[String]) -> bool {
     })
 }
 
+/// 条件の値が、列の 2 つ以上ある行列か（行列そのものか、決めていない単位行列 $I$・$E$ の入った式）
+fn square(text: &str, page: &Page) -> bool {
+    let Some(s) = Scan::new(text) else { return false };
+    let whole = s.tok(0) == Some(&Tok::LMat) && text.trim().find('⟧') == Some(text.trim().len() - '⟧'.len_utf8());
+    let identity = |n: &String| matches!(n.as_str(), "I" | "E") && !page.settled(n);
+    whole && text.contains(',') && text.contains(';') || s.names().iter().any(identity)
+}
+
 /// 行の部分
 struct Part {
     line: usize,
@@ -453,7 +461,9 @@ pub(super) fn find(lines: &[String], params: &Params) -> Found {
             let upper = d.name.starts_with(char::is_uppercase);
             // 細字は、左辺がその導関数だけの行
             let tuple = !upper && alone(p, &d.name) && p.sides.as_ref().is_some_and(|(_, r)| vectorial(r, &matrices));
-            if !known && (bold || given || tuple) {
+            // 値が行列の U(0)=I・V(1)=⟦1,2;0,1⟧ は、行列の微分方程式
+            let matrix = !bold && conditions.iter().any(|c| c.1 == d.name && square(&c.4, &page));
+            if !known && !matrix && (bold || given || tuple) {
                 wanted.push((d.name.clone(), k));
             }
         }
@@ -509,7 +519,9 @@ pub(super) fn find(lines: &[String], params: &Params) -> Found {
 /// 左辺が、名前の導関数だけか（$m\ddot{\mathbf r}$ も）
 fn alone(p: &Part, name: &str) -> bool {
     let Some((left, _)) = &p.sides else { return false };
-    Scan::new(left).is_some_and(|s| s.names().iter().filter(|n| n.as_str() == name || n.starts_with("vec_")).count() == 1 && s.uses(name).count() == 1 && !left.contains(['×', '*']) && !left.contains("abs(") && !left.contains("@norm"))
+    // (x', y')=(y, -x) は、数の方程式の組
+    let several = |s: &Scan| s.names().iter().any(|n| n != name && s.uses(n).any(|k| s.after_primes(k) > k + 1));
+    Scan::new(left).is_some_and(|s| !several(&s) && s.names().iter().filter(|n| n.as_str() == name || n.starts_with("vec_")).count() == 1 && s.uses(name).count() == 1 && !left.contains(['×', '*']) && !left.contains("abs(") && !left.contains("@norm"))
 }
 
 type Failed = (usize, String, Vec<String>);
