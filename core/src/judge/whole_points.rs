@@ -119,6 +119,9 @@ pub(super) fn near_zero(f: &Formula, params: &Params) -> Option<(bool, Vec<(Stri
     let mut best: Option<(f64, Vec<f64>)> = None;
     let mut pick = vec![0usize; vars.len()];
     loop {
+        if crate::timing::overtime() {
+            return None;
+        }
         let at: Vec<f64> = pick.iter().zip(&runs).map(|(k, r)| r[*k]).collect();
         let far = at.iter().fold(0.0f64, |m, v| m.max(v.abs()));
         if best.as_ref().is_none_or(|b| far < b.0) {
@@ -181,6 +184,9 @@ pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         return Some((!exists, Vec::new()));
     }
     loop {
+        if crate::timing::overtime() {
+            return None;
+        }
         let here = |m: &str| runs.iter().zip(&pick).find(|(r, _)| r.0 == m).map(|(r, k)| Expr::Num(r.1[*k]));
         let t = holds(&crate::logic::substitute(at, &here), params)?;
         if t == *exists {

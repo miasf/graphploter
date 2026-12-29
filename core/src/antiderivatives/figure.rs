@@ -27,14 +27,17 @@ fn number(v: f64) -> String {
 }
 
 fn along(row: &Row, e: &Expr, var: &str, xs: &[f64]) -> Result<Vec<f64>, String> {
-    let p = row.compile(e, &[var])?;
+    Ok(values(&row.compile(e, &[var])?, xs))
+}
+
+fn values(p: &crate::eval::Program, xs: &[f64]) -> Vec<f64> {
     let mut out = vec![0.0; xs.len()];
     for (chunk, o) in xs.chunks(4096).zip(out.chunks_mut(4096)) {
         let mut values = vec![Complex64::new(0.0, 0.0); chunk.len()];
         p.eval_batch(&[chunk], &mut values);
         values.iter().zip(o).for_each(|(v, o)| *o = crate::eval::as_real(*v));
     }
-    Ok(out)
+    out
 }
 
 /// 区間の端のそばに足す点の数
@@ -226,9 +229,11 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
 /// 中身が、定義域の 1 つの区間の中で跳ぶ点（⌊x⌋・sign x・場合分け。導関数は中間の値を飛ばせないので、跳ぶ関数は導関数でない）
 fn jump(row: &Row, body: &Expr, var: &str, spans: Vec<(f64, f64)>) -> Result<Option<f64>, String> {
     const N: usize = 400;
+    // 1 点ずつ何千回も見るので、命令列は 1 回だけ作る（数値の積分を開いた式は長い）
+    let body = row.compile(body, &[var])?;
     for (lo, hi) in spans {
         let xs: Vec<f64> = (0..N).map(|k| lo + (hi - lo) * (k as f64 + 0.5) / N as f64).collect();
-        let ys = along(row, body, var, &xs)?;
+        let ys = values(&body, &xs);
         // 0 に近い点から
         let mut order: Vec<usize> = (1..N).collect();
         order.sort_by(|a, b| xs[*a].abs().total_cmp(&xs[*b].abs()));
@@ -241,7 +246,7 @@ fn jump(row: &Row, body: &Expr, var: &str, spans: Vec<(f64, f64)>) -> Result<Opt
             let (mut a, mut b, mut p, mut q) = (xs[k - 1], xs[k], ys[k - 1], ys[k]);
             for _ in 0..40 {
                 let m = (a + b) / 2.0;
-                let v = along(row, body, var, &[m])?[0];
+                let v = values(&body, &[m])[0];
                 if !v.is_finite() {
                     break;
                 }

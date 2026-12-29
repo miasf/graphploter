@@ -373,6 +373,8 @@ fn figure(text: &str, row: &Row) -> Result<Figure, String> {
 /// 1 段で覚えるマスの数の目安。これより多い段からは、マスを覚えずに 1 つずつ下までたどって数だけを数える
 /// （記憶が増え続けないように。この数の縁のマスは、もう 1 画素より細かい）
 const REMEMBER: usize = 50_000;
+/// 1 つのマスの中に引く線の数が、これより多ければ、表示範囲の近くだけに引く
+const MANY_LINES: u64 = 1 << 12;
 
 /// コマ 1 つの数と、絵に使うマス
 #[derive(Clone)]
@@ -749,10 +751,19 @@ impl<'a> Painter<'a> {
             let [x0, x1, y0, y1] = self.rect(c);
             let n = 1u64 << (to - c.n);
             let s = self.size(to);
-            for i in 0..=n {
+            // とても大きなマス（1 辺が h の 10⁹ 倍）では、表示範囲の近くの線だけを引く。ふつうの大きさなら全部
+            let near = |from: f64, k: usize| {
+                let v = &self.row.view;
+                let wide = v[2 * k + 1] - v[2 * k];
+                let at = |x: f64| ((x - from) / s).clamp(0.0, n as f64) as u64;
+                if n <= MANY_LINES { 0..=n } else { at(v[2 * k] - wide)..=at(v[2 * k + 1] + wide) }
+            };
+            for i in near(x0, 0) {
                 let x = x0 + i as f64 * s;
                 put([x, y0], [x, y1]);
-                if !self.line {
+            }
+            if !self.line {
+                for i in near(y0, 1) {
                     let y = y0 + i as f64 * s;
                     put([x0, y], [x1, y]);
                 }

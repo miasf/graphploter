@@ -41,6 +41,22 @@ fn torn_rows_are_refused_without_a_crash() {
         "@bigoplus(x∧y;D_(v)f(x,y))",
         "⦃((a)/(b))∣a∈ℕ, bmℤ, b≠0⦄=ℚ∖⦃0⦄",
         "y=@infof(⦃n∣(n∈ℤ)∧⦃(1+i)t∣0<=t<=1⦄⦄)",
+        // 2 巡目: 丸括弧の相手が ⦄・⟧、命令の後ろが ⦃
+        "⦃F∣(F:ℝ→ℝ)∧(F'(x)=x⦄⦄",
+        "E= ⦃1/n∣n∈ℕ⦄ ; ⦃x∣(x∈ℝ⟧∧(x∈ @cl(E∖⦃x⦄))⦄",
+        "( @intset((x,y),(x,y)∈∂(D⟧; {d_x})(P) + @intset((x,y),(x,y)∈∂(D); {d_y})(Q) )",
+        "@dim {Sym}^⦃2⦄ (ℝ^(3))=6",
+        "@dim {Sym}^(2)⦃ℝ^(3)⦄=6",
+        "⦃1⦄∈{top}_⦃X⦄",
+        "X=⦃1,2⦄ ; {top}_⦃X⦄=⦃∅,X⦄ ; A⊂X",
+        "@forall⦃n∈ℕ⦄ (1+sqrt(2))^n+(1-sqrt(2))^n∈ℤ",
+        "A=@prodsets⦃n;1⦄ [0,1]",
+        "@diff(éx) @diff(y) f(1,2)",
+        // 引数の数が足りない命令
+        "@residue([0,∞)+(1,2))",
+        "@cross(1+cos(theta))",
+        "@compose(f)",
+        "X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} +f {cal_L}_(é) {alpha}",
     ] {
         let got = row(line);
         assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ")), "{line}: {got:?}");
@@ -55,9 +71,72 @@ fn whole_rows_still_answer_right() {
         ("@forall(i∈⦃1,2,3⦄) @exists(j∈⦃1,2,3⦄) i<j", "成り立たない（偽）"),
         ("@exists(x∈ℝ) x^2=1/9", "成り立つ（真）"),
         ("@exists(x∈ℤ) x^2=1/9", "成り立たない（偽）"),
+        // 2 巡目で直した所を通る行
+        ("@dim {Sym}^(2)(ℝ^(3))=6", "成り立つ（真）"),
+        ("@dim {Sym}^(3)(ℝ^(2))=6", "成り立たない（偽）"),
+        ("@dim {Sym}^(4)(ℝ^(2))=5", "成り立つ（真）"),
+        ("@residue(10;3;7)", "成り立つ（真）"),
+        ("@residue(10;4;7)", "成り立たない（偽）"),
+        ("@forall(n∈ℕ) (1+sqrt(3))^(n)+(1-sqrt(3))^(n)∈ℤ", "成り立つ（真）"),
+        ("(1,2,3) cross (4,5,6)=(-3,6,-3)", "成り立つ（真）"),
+        ("(1,2,3) cross (4,5,6)=(3,6,-3)", "成り立たない（偽）"),
+        ("A=⦃1,2⦄ ; B=A∪⦃3⦄ ; 3∈B", "成り立つ（真）"),
+        ("A=⦃1,2⦄ ; B=A∪⦃3⦄ ; 4∈B", "成り立たない（偽）"),
     ] {
         let got = row(line).unwrap();
         assert!(got.contains(want), "{line}: {got}");
+    }
+}
+
+/// 書いたリストを積分の端・中身に置いた行。リストの 1 つずつに 1 本（前は、… で書いたリストが積分の点の数だけ写されて、5^30 通りになった）
+#[test]
+fn a_list_with_dots_moves_as_one_list() {
+    for (line, n) in [
+        ("@int(x,0,([-2,…,2]))(e^(x))", 5),
+        ("@int(x,0,([-2,-1,0,1,2]))(e^(x))", 5),
+        ("@int(x,0,[1,…,4])(x^(2))", 4),
+        ("@int(x,0,[1,3,…,7])(x)", 4),
+        ("@int(x,0,2)([1,…,3]x)", 3),
+        ("y=[1,…,3]x", 3),
+    ] {
+        let got = row(line).unwrap();
+        assert!(got.contains(&format!("× {n}")), "{line}: {got}");
+    }
+}
+
+/// 自分を使う定義。前は、行が何本かあると、凸包の段が枝を何億回もたどって終わらなかった
+#[test]
+fn sets_that_use_themselves_are_refused_at_once() {
+    for line in [
+        "A=A∪A ; A=A∪A ; A=A∪A ; 1∈A",
+        "A=A∪A ; A=A∪A ; A=A∪A ; A=B∪⦃1⦄ ; B=A ; 1∈A",
+        "A=B∪B ; B=C∪C ; C=A∪A ; 1∈A",
+        "K=[0,1]∪K∪K∪K ; K",
+    ] {
+        let line = line.to_string();
+        let got = roomy(move || row(&line));
+        assert!(got.as_ref().is_err_and(|e| e.contains("自分")), "{got:?}");
+    }
+}
+
+/// 値をとても大きくしたときの絵。前は、マスの線・曲率円の点を、画面の外まで全部並べてメモリがあふれた
+#[test]
+fn huge_figures_keep_only_the_lines_near_the_view() {
+    let size = |line: &str| {
+        graph_core::mesh::set_fixed_timing(true);
+        let mut rows: Vec<&str> = line.split(" ; ").collect();
+        let (name, value) = rows.remove(0)[1..].split_once('=').unwrap();
+        let params: Params = [(name.to_string(), Complex64::new(value.parse().unwrap(), 0.0))].into_iter().collect();
+        let mut own = [rows.pop().unwrap().to_string()];
+        let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
+        let look = graph_core::views::look(&own[0], &params, &Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").unwrap();
+        let Plot::Scene(s) = &look.plot else { panic!("{line}") };
+        s.lines.iter().map(|l| l.points.len()).sum::<usize>()
+    };
+    // 曲率円は、どの大きさの円でも画面での速さで刻む
+    for c in ["1", "1000000", "2147483648", "1e100"] {
+        let n = size(&format!("$c={c} ; {{gamma}} (t)=(cos t, sin t,c(((t)/(2 pi))-1)) ; {{frame}} ({{gamma}} ,3)"));
+        assert!((1..200_000).contains(&n), "{c}: {n}");
     }
 }
 

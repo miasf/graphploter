@@ -253,7 +253,7 @@ fn own_steps<F: Shown>(f: &F, text: &str, rows: usize) -> Result<Vec<Step<F::E>>
     let mut out = Vec::new();
     for t in text.split(';').map(str::trim).filter(|t| !t.is_empty()) {
         let bad = || format!("選んだ手「{t}」が、この行列では使えません（「手を自動に戻す」で消せます）");
-        let (kind, rest) = t.split_at(1);
+        let (kind, rest) = t.split_at(t.chars().next().map_or(0, char::len_utf8));
         let v: Vec<&str> = rest.split(',').collect();
         let line = |k: usize| v.get(k).and_then(|s| s.trim().parse::<usize>().ok()).filter(|i| *i < rows).ok_or_else(bad);
         let number = |k: usize| v.get(k).and_then(|s| f.read(s)).ok_or_else(bad);

@@ -233,12 +233,41 @@ fn pieces(text: &str, run: &Run, sheet: &Sheet, depth: usize) -> Option<Pieces> 
     if moving {
         return None;
     }
+    // 自分を使う定義 A=A∪A・A=B∪C, B=A は、たどるほど枝が増えて終わらない
+    let _open = Following::enter(text)?;
     if !held(name, index.is_some(), sheet, depth) {
         // 多角形として決めた T=conv{p,q,r} は、その部品を
         let own = |l: &String| head(l).filter(|h| h.0 == name && h.1.is_none() && index.is_none()).and_then(|h| pieces(h.2, run, sheet, depth + 1));
         return sheet.lines.iter().find_map(own);
     }
     Some(Pieces { out: vec![text.to_string()], own: true })
+}
+
+thread_local! {
+    /// 右辺をたどっている途中の名前
+    static FOLLOWING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 名前をたどっている間の印（捨てると戻る）
+struct Following;
+
+impl Following {
+    /// もうたどっている途中の名前なら None
+    fn enter(name: &str) -> Option<Following> {
+        FOLLOWING.with(|f| {
+            let mut f = f.borrow_mut();
+            (!f.iter().any(|n| n == name)).then(|| {
+                f.push(name.into());
+                Following
+            })
+        })
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        FOLLOWING.with(|f| f.borrow_mut().pop());
+    }
 }
 
 /// 名前が、この段の行（`C=…`・`K_(k)=…`）で決めたものか

@@ -588,7 +588,15 @@ fn arc(row: &Row, p: P3, t: P3, n: P3, r: f64, half: f64) -> Vec<P3> {
         let mut out = Vec::new();
         let mut a = 0.0;
         while a < half {
-            let step = ((outside(row, at(sign * a)) + w) / 300.0 / r).min(std::f64::consts::PI / 180.0);
+            let near = (outside(row, at(sign * a)) + w) / 300.0 / r;
+            // 2D で空間の曲線を真上から見ると、円はほとんど動かずに奥へ進む。とても大きな円では、画面での速さで刻む（向きが変わる分は 2 次の項で押さえる）
+            let near = if r > 1e6 * w {
+                let speed = length(plus(at(sign * a + 1e-3), -1.0, at(sign * a - 1e-3))) / (2e-3 * r);
+                (near / speed.max(f64::MIN_POSITIVE)).min(near.sqrt())
+            } else {
+                near
+            };
+            let step = near.min(std::f64::consts::PI / 180.0);
             // 半径があふれて ∞ になった円（値が 10^9 を超える曲線）では、刻みが 0 になって進まない
             if a + step <= a {
                 break;

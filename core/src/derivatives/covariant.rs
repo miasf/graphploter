@@ -1244,6 +1244,9 @@ impl<'a> Eval<'a> {
     /// $\mathcal L_XT$
     fn lie(&self, x: &Val, v: &Val) -> R<Val> {
         self.sized(x)?;
+        if x.up != [true] {
+            return Err("リー微分の向きは、ベクトル場にしてください".into());
+        }
         self.sized(v)?;
         let n = self.chart.n();
         let names = &self.chart.names;

@@ -107,6 +107,9 @@ pub(crate) fn limited<T>(most: u64, f: impl FnOnce() -> T) -> T {
 }
 
 fn spend(n: u64) -> Result<(), String> {
+    if crate::timing::overtime_now_and_then() {
+        return Err(crate::timing::OVERTIME.into());
+    }
     LEFT.with(|l| match l.get() {
         Some(left) if left < n => {
             l.set(Some(0));

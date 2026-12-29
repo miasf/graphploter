@@ -93,8 +93,9 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     if let Some(inside) = s.strip_prefix("@residue(").and_then(|s| s.strip_suffix(')')) {
         let parts = split(inside, ';');
         let (m, sides) = parts.split_last()?;
+        let left = *sides.first()?;
         let r = sides.get(1).copied();
-        return judged(row, sides[0], r, &modulus(m)?).or_else(|| Some(Shaped::Rewrite(r.map_or(sides[0].to_string(), |r| format!("{}={r}", sides[0])))));
+        return judged(row, left, r, &modulus(m)?).or_else(|| Some(Shaped::Rewrite(r.map_or(left.to_string(), |r| format!("{left}={r}")))));
     }
     let inside = s.strip_prefix("mod(")?.strip_suffix(")=0")?;
     let [d, m] = split(inside, ',')[..] else { return None };
