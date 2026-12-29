@@ -86,6 +86,7 @@
   import ComplexStrip from './ComplexStrip.svelte'
   import ViewStrip from './ViewStrip.svelte'
   import { fieldLook, hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
+  import { withZeros, zeroView, zerosPatch } from './views/zerosRow'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
@@ -1326,12 +1327,12 @@
   let keptViews = null as { latex: string; group: ViewGroup; hidden: string[] } | null
   const viewChoices = $derived.by(() => {
     if (item.param || complexStrip || multiView) return null
-    if (item.error || !item.kind) return keptViews?.latex === item.latex ? { ...keptViews.group, value: keptViews.hidden.length > 0 ? hiddenChoice(hidden, volumeLookOf(item)) : keptViews.group.value } : null
+    if (item.error || !item.kind) return keptViews?.latex === item.latex ? { ...keptViews.group, value: keptViews.hidden.length > 0 && !zeroView(item.view) ? hiddenChoice(hidden, volumeLookOf(item)) : keptViews.group.value } : null
     // 変数を範囲で重ねている間は、面の色などの見せ方は効かない。押せない形で残す（消すと下の行が動く）
     if (/^範囲で重ねた/.test(item.kind) && hiddenCoords.length === 0) return keptViews?.latex === item.latex ? { ...keptViews.group, idle: true } : null
     // 積分の行の図は、下の「図」で選ぶ
     if (integralView && !item.kind?.startsWith('z = ')) return null
-    const made = viewGroup({
+    const made = withZeros(viewGroup({
       flat: flatView,
       hidden: hiddenCoords.map(coordText),
       style: hidden,
@@ -1357,7 +1358,7 @@
       surface: heightRow || item.curvatureAvailable || (item.curvature && !flatView) || (canField && hidden.mode === 'field' && !complexVolume)
         ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (!!item.curvatureAvailable || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
         : undefined,
-    })
+    }), item)
     // 奥行きをまとめる見せ方（⚙）の間は、どのボタンも選ばれていない（押すと、その見せ方に戻る）
     const group = made && ((hasSight(item) && sightOf(item.view)) || (integralView?.field && sightOf(item.view))) ? { ...made, value: '' } : made
     keptViews = group ? { latex: item.latex, group, hidden: hiddenCoords } : null
@@ -1383,6 +1384,10 @@
   )
   const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
   function pickView(id: string) {
+    // 複素数の零点の集合の見せ方（実の断面・影・無限遠など）
+    const zeros = zerosPatch(id, item.view)
+    if (zeros) onView(zeros.patch)
+    if (zeros?.own || id === 'plain') return
     if (viewCoords.length > 0) {
       const field = fieldLook(id)
       if (field && !flatView) onVolumeLook?.(field)

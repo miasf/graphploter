@@ -14,6 +14,7 @@ pub mod bdd;
 pub mod canonical;
 pub mod cheb;
 pub mod closure;
+pub mod complex_zeros;
 pub mod congruence;
 pub mod cube;
 pub mod decompose;

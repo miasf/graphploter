@@ -29,6 +29,7 @@ mod pol;
 mod project;
 mod quadric;
 mod read;
+pub(crate) mod seen;
 mod solve;
 pub(crate) mod swept;
 
