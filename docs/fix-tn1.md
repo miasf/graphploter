@@ -35,3 +35,35 @@
 - README の対応する所を直す。最後のコミットの本文に、できたこと（直った行の数と残りの数）・テストの結果・残りと理由・画面で確かめる式を書く。
 - 途中のコミットを push するときは、コミットの題の終わりに ` [skip ci]` を付ける（たくさんの担当が動くので、CI の順番待ちを減らす）。**最後の 1 回だけ付けずに push** する。その前に、既定の枝でなく `origin/claude/tn1` に push しているかを確かめる。
 - 仕事が一通り終わっても時間があれば、同じ範囲で自分の例を増やして弱い所を探し、直してよい（上限は 6 時間ほど）。
+
+
+# 途中の様子（2026-12-28 21:20 JST。本体の知らせで止めた。続きはここから）
+
+**できたこと**（`core/tests/tensors.rs` の 14 個は通る。最適化なしの組み立てで確かめた）
+- 値の型と口: `core/src/tensors/value.rs`（`Tensor`: `shape()`・`at(&[1,2,1])`・`cells()`・`dot`・`contraction` など。未定は `Halt::Undecided`）、`tensors::read("T")`。行の読み取りは `core/src/tensors.rs` の `open`（`generic::install_opened` の頭）、式の計算は `tensors/calc.rs`、文の下ごしらえは `tensors/text.rs`、集合は `tensors/sets.rs`、絵は `views/tensors.rs`
+- 指示の「決める行」「使う行」は、どれも読める（成分と範囲・断面・⊗・v^{⊗3}・Σ a_r⊗b_r⊗c_r・集合／成分・部分・縮約・トレース・軸の入れ替え・T(u,v,w)・T(·,v,w)・ノルム・内積・対称化と交代化・等式の真偽・einsum・40 軸の形と大きさ）
+- 今までの誤答を直した: $\sum_i\varepsilon_{ijk}\varepsilon_{ilm}=\delta_{jl}\delta_{km}-\delta_{jm}\delta_{kl}$ が「偽」だった（番号を 3 次元の外まで動かしていた）
+- 画面: キーの頁「テンソル」、`tensorLatex.ts`（einsum の \to）、Σ の下のギリシャ文字と `\sum_{ij}`、サンプル 4 個（欄「テンソル」を新しく作った）、README の節「テンソル」
+
+**まだ確かめていないこと**
+- core の全体のテスト（1 度も流していない。始めたところで止めた）
+- 前後の比べ `row_digest`（始めの版 0878416a と。表は `node --experimental-strip-types scripts/sample-rows.mjs rows.tsv --all --tests`）。⊗・`_(`・`@dot(`・`@falling(` のある行は全部 `tensors::open` を通るので、変わった行が無いかを必ず見る
+- wasm の組み立て・`npm run check`・画面での絵。`npm test` は 326 個のうち `wasmNames.test.ts` だけが落ちる（wasm を組み立てていないため）。`npm run check` は 51 個の誤り（wasm の型が無いため。足したファイルの誤りは見当たらなかった）
+
+**次にすること**
+1. `cargo build --profile fasttest --lib`（この機械で 5〜12 分。`CARGO_BUILD_JOBS=1` は付けない: 最適化まで 1 本になり、かえって遅い。`--lib` と `--example` を同時に頼むとメモリ不足で落ちた）→ 全体のテストを `--test '*'` と `--lib` に分けて流す
+2. `row_digest` で前後を比べ、変わった行を見る
+3. wasm を組み立て、サンプル 4 個の絵と、2D・3D の格子を見る（軸 3 本の図は、2D 表示では断面を左から並べる）
+4. 名前のある断面の行（T_{ij1}=… と T_{ij3}=…）が同じ図を 2 回描くのは、このままでよいか見る
+5. 画面の側で、T_{ij1}=A_{ij}・T=u⊗v⊗w の行が T を決める行と見分けられ、A や u を変えると描き直されるか見る（`viewDefinitionName` は T_{ijk}=… だけを確かめた）
+6. 残り: `T=x⊗x⊗x`（x は座標の名前なので読まない）、`T=A⊗A` の `T_{23}`、成分ごとの不等式 `T_{ijk}>0`、`\max_{i,j,k}T_{ijk}`、0 から始まる番号の断面
+7. 終わりに、このファイルと `docs/tn1-tools/` を消す
+
+**台本**（`docs/tn1-tools/`）: `node --experimental-strip-types docs/tn1-tools/lines.mjs docs/tn1-tools/probe.txt 行.txt` で LaTeX の行（` ;; ` 区切り）を計算エンジンの文にし、`row_answers 行.txt 答え.tsv` で答えを並べる。
+速く試すには最適化なしで: `CARGO_PROFILE_DEV_DEBUG=0 cargo build --example row_answers`（2 回目から 1〜2 分）と `cargo test --test tensors`
+
+# 続きから始めるときの追記（2026-12-29）
+- テンソルの担当どうしの順: 土台は tn1。tn1 は、今あるサンプルの行を変えないこと（`f_*μ` の `*` を断面の印と読む・番号の表 `M_{ij}=\sum_{k=1}^aT_{ijk}` の絵が消える・場合分けの番号の表が誤りになる、の 3 種を最初に直し、`row_digest` で確かめる）を先に仕上げて push する。ほかの担当は、終わりの前にもう一度 `origin/claude/tn1` を見て、新しい版があれば取り込んで確かめ直す。
+- 最初に `git fetch origin` と `git merge origin/integ-1229i` で本体の新しい版を取り込み、ぶつかった所は両方の働きが残るように合わせてから始める（本体で名前や作りが変わっていれば、本体の作りに合わせる）。`git log` で自分の前の続きを確かめる。
+- **一番大事な確かめ**: 足した分野ごとに、(1) 短い書き方、(2) 教科書の定義の式そのまま（∀・∃・Σ・∫・場合分けのまま）、(3) 名前・次元・数を変えた例、の 3 通りが同じ答えになること。真の行と偽の行を必ず対にし、テストに入れる。手本は `core/tests/written_out.rs`。
+- 仕上げのコミットの本文に、この 3 通りで何行確かめ、何行が答えられなかったか（とその理由）を書く。

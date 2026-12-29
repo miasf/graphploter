@@ -666,6 +666,7 @@ struct Packer {
 
 impl Packer {
     /// 座標（基準点を引く）。始まりと数
+    #[inline]
     fn coords(&mut self, v: impl Iterator<Item = f64>) -> (usize, usize) {
         let at = self.data.len();
         self.data.extend(v.enumerate().map(|(k, x)| crate::origin::pos32(x, k % 3)));

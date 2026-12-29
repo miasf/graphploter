@@ -62,9 +62,9 @@ const cases: [string, string][] = [
   [String.raw`x\in[0,1]`, 'x∈[0,1]'],
   [String.raw`[x^2]_0^1`, '@evaldiff(x^(2),0,1)'],
   [String.raw`[1;2,2]`, '[1;2,2]'],
-  [String.raw`y=2[(x+1)^2+1]`, 'y=2[(x+1)^(2)+1]'],
+  [String.raw`y=2[(x+1)^2+1]`, 'y=2((x+1)^(2)+1)'],
   [String.raw`y=[x+0.5]`, 'y= @gauss(x+0.5)'],
-  [String.raw`\left[x+1\right]^2`, '[x+1]^(2)'],
+  [String.raw`\left[x+1\right]^2`, '(x+1)^(2)'],
   [String.raw`f^{-1}[A]`, 'f^(-1)[A]'],
   [String.raw`\sin^{2}\left\lbrace x\right\rbrace`, 'sin ^(2)(x)'],
   // 大きさを指定した括弧は括弧の重ね（ガウス記号・小数部分と読まない）。評価・集合・リストは今のまま

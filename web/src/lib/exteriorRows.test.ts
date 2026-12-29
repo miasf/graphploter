@@ -14,6 +14,9 @@ const plain = (s: string) => s.replace(/\s+/g, '')
 for (const [latex, want] of [
   [R`I=\left\langle v\otimes v\mid v\in V\right\rangle`, 'I={ideal}(v⊗v∣v∈V)'],
   [R`I=\langle u\otimes v-v\otimes u\mid u,v\in V\rangle`, 'I={ideal}(u⊗v-v⊗u∣u,v∈V)'],
+  // テンソルの内積は、イデアルではない
+  [R`T(u,v)=\langle T,u\otimes v\rangle`, 'T(u,v)=@dot(T,u⊗v)'],
+  [R`\langle u\otimes v,v\otimes u\rangle`, '@dot(u⊗v,v⊗u)'],
   [R`\Lambda(V)=T(V)/\langle v\otimes v\mid v\in V\rangle`, '{Lambda}(V)=T(V)/{ideal}(v⊗v∣v∈V)'],
   [R`E=K\langle e_1,e_2\rangle/(e_i^2,\ e_ie_j+e_je_i)`, 'E={freealgebra}(e_1,e_2)/{ideal}(e_(i)^(2),e_(i)e_(j)+e_(j)e_(i))'],
   [R`T(V)=\bigoplus_{r\ge0}V^{\otimes r}`, 'T(V)=@bigoplus(r,0,∞)V^(⊗r)'],

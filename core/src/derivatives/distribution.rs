@@ -941,7 +941,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let Some(text) = primed(line, &known) else { return Ok(None) };
     // 決めた関数の 1 点の値 D^2f(3) は、ふつうの f''(3)（ほかの式の中でも値になる）
-    if !delta && !pairing && !step && !line.contains('=') && Scan::new(&text).is_some_and(|t| !t.names().iter().any(|n| n == "x" || n == "H" || n == "D")) && !text.contains("@norm") {
+    // 等式 Df(3) = 6 は、どの微分も後ろに点が書いてあるときだけ（Df = 0 は超関数の等式）
+    let at_points = |t: &Scan| (0..t.len_tokens()).all(|k| t.tok(k) != Some(&Tok::Prime) || matches!(t.tok(k + 1), Some(Tok::Prime | Tok::LParen)));
+    if !delta && !pairing && !step && Scan::new(&text).is_some_and(|t| !t.names().iter().any(|n| n == "x" || n == "H" || n == "D") && (!line.contains('=') || at_points(&t))) && !text.contains("@norm") {
         return Ok(Some(text));
     }
     // 分数の δJ/δu・δ を数として使った行

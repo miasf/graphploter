@@ -1070,6 +1070,28 @@ fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(
 }
 
 /// $\sup$・$\inf$・$\max$・$\min$: 引数は [名前か番号つきの名前, 集合（無ければ空の文）, 中身]
+/// 像・式の要素の集合 $\max_{y\in g(X)}$ で、要素が有限個に決まるなら、並べた集合に
+fn listed_image(set: &Expr, params: &crate::eval::Params) -> Option<Expr> {
+    let Expr::Cond(f) = set else { return None };
+    let Formula::Set(s) = &**f else { return None };
+    let mut open = s.clone();
+    for _ in 0..16 {
+        let SetE::Named(n) = &open else { break };
+        open = crate::expand::set_def(n)?;
+    }
+    let made = match &open {
+        SetE::Image(..) | SetE::Preimage(..) => true,
+        SetE::Builder { point, .. } => crate::bound::distinct_names(point).is_none(),
+        _ => false,
+    };
+    if !made {
+        return None;
+    }
+    let found = crate::expand::trial(|| crate::views::set_size::elements(&open, params))?;
+    let items = found.iter().map(|p| if let [v] = p.as_slice() { v.expr() } else { Expr::Tuple(p.iter().map(|v| v.expr()).collect()) }).collect::<Vec<_>>();
+    (!items.is_empty()).then(|| Expr::Cond(Box::new(Formula::Set(SetE::Finite(items)))))
+}
+
 fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Val, String> {
     // 中身の ∞ までの和は、番号で変わるので打ち切らずに
     if let [Expr::Var(n), _, body] = args {
@@ -1080,6 +1102,8 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
         }
     }
     let [of, set, body] = args else { return Err("内部エラー: 選んだ元の上限の形".into()) };
+    let image = listed_image(set, x.params);
+    let set = image.as_ref().unwrap_or(set);
     // sup_ζ lim_{|Δ|→0} R: 選び方の全部での極限の上限（文書 28 の RL6）
     if let Some(v) = crate::netlimit::partitions::outer(x, of, set, body, max)? {
         return Ok(Val::S(v));

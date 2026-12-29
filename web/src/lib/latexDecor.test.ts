@@ -1,5 +1,5 @@
 // 色・枠などの飾りを取り除く（latexDecor.ts）と、入力欄のメニューの式（fieldMenu.ts）のテスト。実行: npm test
-import { isDecorated, plainLatex, bracedModulus } from './latexDecor.ts'
+import { congruenceModulus, isDecorated, plainLatex, bracedModulus } from './latexDecor.ts'
 import { latexToText } from './latex.ts'
 import { INSERTS, MATRICES } from './fieldMenu.ts'
 
@@ -49,6 +49,20 @@ for (const [written, braced] of [
   [R`x\equiv 2\pmod 12`, R`x\equiv 2\pmod 12`],
 ]) check(written, bracedModulus(written), braced)
 check('つながった法も読める', latexToText(R`a\equiv b\pmodn`), latexToText(R`a\equiv b\pmod{n}`))
+
+// ≡ と \bmod・\mod の組は合同式、= と \bmod は余り
+for (const [written, read] of [
+  [R`a\equiv b\bmod 6`, R`a\equiv b\pmod{6}`],
+  [R`7\equiv1\mod{n+1}`, R`7\equiv1\pmod{{n+1}}`],
+  [R`\{n\in\mathbb Z\mid n\equiv1\bmod3\}`, R`\{n\in\mathbb Z\mid n\equiv1\pmod{3}\}`],
+  [R`\mathbb Z/\left(a\equiv b\bmod 2m\right)`, R`\mathbb Z/\left(a\equiv b\pmod{2m}\right)`],
+  [R`x\equiv2\bmod5,\ x\equiv3\bmod7`, R`x\equiv2\pmod{5},\ x\equiv3\pmod{7}`],
+  [R`7=1\bmod6`, R`7=1\bmod6`],
+  [R`10\bmod3\equiv1`, R`10\bmod3\equiv1`],
+  [R`a\equiv(b\bmod3)\pmod5`, R`a\equiv(b\bmod3)\pmod5`],
+  [R`p\equiv q\land r`, R`p\equiv q\land r`],
+]) check(written, congruenceModulus(written), read)
+check('合同の \\bmod', latexToText(R`a\equiv b\bmod6`), latexToText(R`a\equiv b\pmod6`))
 
 // メニューの「入れる」の式は、空欄を埋めれば全部読める
 for (const { ja, latex, fill } of [...INSERTS, ...MATRICES]) {

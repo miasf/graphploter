@@ -220,6 +220,11 @@ impl Cells {
         }
     }
 
+    /// 両端が ±∞ へ行かないか
+    fn bounded(&self) -> bool {
+        self.gaps.first() == Some(&NONE) && self.gaps.last() == Some(&NONE)
+    }
+
     fn closure(&self) -> Cells {
         let gaps: Vec<Kind> = self.gaps.iter().map(|g| if g.dense() { ALL } else { *g }).collect();
         let at = self.at.iter().enumerate().map(|(k, a)| *a || gaps[k].dense() || gaps[k + 1].dense()).collect();
@@ -311,6 +316,8 @@ struct Limit {
 struct Thin {
     set: SetE,
     limits: Vec<Limit>,
+    /// 有界か（式から分からなければ None）
+    bounded: Option<bool>,
 }
 
 impl Thin {
@@ -478,6 +485,7 @@ fn restrict(t: &Thin, b: &State, first: bool) -> Result<Vec<Thin>, String> {
                 }
             }
             here.set = SetE::Inter(Box::new(t.set.clone()), Box::new(b.cells.set()));
+            here.bounded = (t.bounded == Some(true) || b.cells.bounded()).then_some(true);
         }
         let mut gone = false;
         for l in &b.less {
@@ -498,7 +506,7 @@ fn restrict(t: &Thin, b: &State, first: bool) -> Result<Vec<Thin>, String> {
             if u.set == t.set {
                 out.push(t.clone());
             } else if u.limits.is_empty() || t.limits.is_empty() {
-                out.push(Thin { set: SetE::Inter(Box::new(t.set.clone()), Box::new(u.set.clone())), limits: Vec::new() });
+                out.push(Thin { set: SetE::Inter(Box::new(t.set.clone()), Box::new(u.set.clone())), limits: Vec::new(), bounded: (t.bounded == Some(true) || u.bounded == Some(true)).then_some(true) });
             } else {
                 return Err(undecided(TANGLED));
             }
@@ -632,7 +640,7 @@ impl Reader {
         if let (Expr::Var(v), Formula::In(p, on)) = (point, &**cond) {
             let slope = crate::diff::diff(p, v).ok().filter(|d| !d.uses_var(v)).and_then(|d| super::setmath::number(&d));
             let spaced = whole(on) || matches!(on, SetE::Inter(a, b) if whole(a) && matches!(**b, SetE::Interval { .. }));
-            return Ok((spaced && p.uses_var(v) && slope.is_some_and(|d| !d.is_zero())).then(|| Thin { set: s.clone(), limits: Vec::new() }));
+            return Ok((spaced && p.uses_var(v) && slope.is_some_and(|d| !d.is_zero())).then(|| Thin { set: s.clone(), limits: Vec::new(), bounded: whole(on).then_some(false) }));
         }
         if matches!(point, Expr::Tuple(_)) {
             return Ok(None);
@@ -667,23 +675,29 @@ impl Reader {
             }
             None => return Ok(None),
         }
-        let mut limits = Vec::new();
+        let (mut limits, mut far) = (Vec::new(), false);
         for (f, from, step) in ways {
-            limits.extend(self.gathering(&f, n, from, step).ok_or_else(|| undecided("点の列の集まる先を求められません"))?);
+            let (at, endless) = self.gathering(&f, n, from, step).ok_or_else(|| undecided("点の列の集まる先を求められません"))?;
+            limits.extend(at);
+            far |= endless;
         }
-        Ok(Some(Thin { set: s.clone(), limits }))
+        Ok(Some(Thin { set: s.clone(), limits, bounded: Some(!far) }))
     }
 
-    /// 番号 n = from, from + step, … の列 f(n) の集まる先（番号の余りごとの極限）。求められなければ None
-    fn gathering(&self, f: &Expr, n: &str, from: i64, step: i64) -> Option<Vec<Limit>> {
+    /// 番号 n = from, from + step, … の列 f(n) の集まる先（番号の余りごとの極限）と、±∞ へ行く部分があるか。求められなければ None
+    fn gathering(&self, f: &Expr, n: &str, from: i64, step: i64) -> Option<(Vec<Limit>, bool)> {
         'parts: for p in 1..=PARTS {
             let mut out: Vec<Limit> = Vec::new();
+            let mut far = false;
             for r in 0..p {
                 let k = Expr::Bin(BinOp::Add, Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Num((step * p as i64) as f64)), Box::new(var(n)))), Box::new(Expr::Num((from + step * r as i64) as f64)));
                 let g = steady(&crate::expand::expand(&f.substitute(&|v: &str| (v == n).then(|| k.clone())), &self.params).ok()?, n);
                 let to = match super::measure::limit_at_infinity(&g, n, &self.params) {
                     Some(Ok(e)) => e,
-                    Some(Err(_)) => continue,
+                    Some(Err(_)) => {
+                        far = true;
+                        continue;
+                    }
                     None => continue 'parts,
                 };
                 let at = super::setmath::number(&to)?;
@@ -705,7 +719,7 @@ impl Reader {
                     out.push(Limit { at, below: d.iter().any(|d| *d < 0.0), above: d.iter().any(|d| *d > 0.0) });
                 }
             }
-            return Some(out);
+            return Some((out, far));
         }
         None
     }
@@ -961,6 +975,81 @@ fn openness(s: &State) -> Option<(bool, bool)> {
         return None;
     };
     Some((open, closed))
+}
+
+/// 数直線の集合の、開・閉・有界・連結（決められないものは None）
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Traits {
+    pub open: Option<bool>,
+    pub closed: Option<bool>,
+    pub bounded: Option<bool>,
+    pub connected: Option<bool>,
+    pub empty: bool,
+    /// 集合に入らない、閉包の点（閉でない理由）
+    pub missing: Option<Num>,
+    /// 集合に入るのに、まわりに集合の外の点のある点（開でない理由）
+    pub edge: Option<Num>,
+    /// 2 つに分ける、集合に入らない点（連結でない理由）
+    pub gap: Option<Num>,
+}
+
+/// 数直線の全体で決まった集合を、区間・点に直したもの（位相の演算が無くても。決まらなければ None）
+pub(crate) fn flat(s: &SetE) -> Option<SetE> {
+    match read(s, Scope::Everywhere).ok()? {
+        (state, false) if state.plain() => Some(state.set()),
+        _ => None,
+    }
+}
+
+/// 数直線の全体で決まった集合の [`Traits`]。読めなければ理由
+pub(crate) fn traits(s: &SetE) -> Result<Traits, String> {
+    if !matches!(crate::logic::arity(s, &crate::expand::set_def), Ok(1)) {
+        return Err("数直線の集合ではありません".into());
+    }
+    let (state, _) = read(s, Scope::Everywhere)?;
+    let cells = &state.cells;
+    let (open, closed) = openness(&state).map_or((None, None), |(a, b)| (Some(a), Some(b)));
+    let first = |c: Result<Cells, String>| c.ok().and_then(|c| c.cuts.iter().zip(&c.at).find(|p| *p.1).map(|p| p.0.clone()));
+    let plain = state.plain();
+    let missing = if plain { first(cells.closure().zip(cells, |a, b| a && !b)) } else {
+        // 点の列の集まる先のうち、区間の側にも点の列にも入らないもの
+        let mut out = None;
+        for l in state.thin.iter().flat_map(|t| &t.limits).filter(|_| closed == Some(false)) {
+            let mut one = Cells::uniform(NONE);
+            one.put(&l.at, true);
+            let beside = one.zip(cells, |a, b| a && !b).is_ok_and(|c| !c.is_empty());
+            if beside && state.thin.iter().all(|t| t.has(&l.at) == Ok(false)) {
+                out = Some(l.at.clone());
+                break;
+            }
+        }
+        out
+    };
+    let edge = plain.then(|| first(cells.zip(&cells.interior(), |a, b| a && !b))).flatten();
+    let bounded = if !state.less.is_empty() {
+        cells.bounded().then_some(true)
+    } else if !cells.bounded() || state.thin.iter().any(|t| t.bounded == Some(false)) {
+        Some(false)
+    } else {
+        state.thin.iter().all(|t| t.bounded == Some(true)).then_some(true)
+    };
+    let (mut connected, mut gap) = (None, None);
+    if plain {
+        // 入る所の、初めから終わりまで切れ目が無いか（間は、全部の数が入るときだけつながる）
+        let n = cells.cuts.len();
+        let parts: Vec<(bool, bool)> = (0..=2 * n).map(|k| if k % 2 == 0 { (cells.gaps[k / 2] != NONE, cells.gaps[k / 2] == ALL) } else { (cells.at[k / 2], cells.at[k / 2]) }).collect();
+        connected = Some(match (parts.iter().position(|p| p.0), parts.iter().rposition(|p| p.0)) {
+            (Some(a), Some(b)) if a < b || a % 2 == 0 => {
+                gap = (a..=b).find(|k| !parts[*k].0 && k % 2 == 1).map(|k| cells.cuts[k / 2].clone());
+                parts[a..=b].iter().all(|p| p.1)
+            }
+            _ => true,
+        });
+    } else if state.less.is_empty() && cells.scattered() && state.thin.iter().any(|t| matches!(t.set, SetE::Builder { .. })) {
+        // 番号で並べた列の全部は、2 つより多くの離れた点（区間で切ったものは、1 点かもしれないので決めない）
+        connected = Some(false);
+    }
+    Ok(Traits { open, closed, bounded, connected, empty: plain && cells.is_empty(), missing, edge, gap })
 }
 
 /// 開閉の言葉

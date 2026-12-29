@@ -11,6 +11,7 @@
 // 文字が決まっているか（所属の文か）・食い違い・図のことは、計算エンジンが決める（core/src/declare.rs）。ここでは式の値を見ない。
 
 import { hasLetter, imageRows, puncturedLetter, spanLetters } from './complexSpans.ts'
+import { underRows } from './logImages.ts'
 import { prettyName } from './params.ts'
 
 export interface DeclarationRow {
@@ -293,6 +294,8 @@ function complexSpans(rows: readonly DeclarationRow[], groups: readonly number[]
   }
   const complex = rows.map((r, k) => (r.text === null ? new Map<string, Found>() : of(k)))
   if (complex.every((m) => m.size === 0)) return { images, domains }
+  // 対数・偏角の組の行 (ln|z|, ln|w|) には、等式の行も渡す（logImages.ts）
+  for (const [k, add] of underRows(rows.map((r) => r.text), (k) => groups[k], (k) => [...complex[k].values()].map((f) => f.group))) lines.set(rows[k].id, [...(lines.get(rows[k].id) ?? []), ...add])
   const drawn = imageRows(rows.map((r) => r.text), (k) => [...complex[k].keys()])
   drawn.forEach((k) => images.add(rows[k].id))
   const spans = rows.flatMap((row, k) => {

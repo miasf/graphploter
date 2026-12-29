@@ -20,6 +20,15 @@ check('並べた文字 SI', systems(["S'=-SI", "I'=SI-I", "R'=I"]), [[0, [1, 2],
 check('座標どうし', systems(["x'=y", "y'=-x"]), [[0, [1], 'x,y']])
 check('2 階の式', systems([raw`\ddot x=-y`, raw`\dot y=x`]), [[0, [1], "x,x',y"]])
 check('場合分けの括弧の 1 行', systems([raw`\begin{cases}\dot q=p\\\dot p=-\sin q\end{cases}`]), [[0, [], 'q,p']])
+check('運動量 p_x', systems([raw`\dot x=p_x`, raw`\dot p_x=-x`]), [[0, [1], 'x,p_x']])
+check('運動量 p_θ', systems([raw`\dot\theta=p_{\theta}`, raw`\dot p_{\theta}=-\sin\theta`]), [[0, [1], 'theta,p_theta']])
+check('速度の成分', systems([raw`\dot v_x=-v_y`, raw`\dot v_y=v_x`]), [[0, [1], 'v_x,v_y']])
+check(
+  '運動量の条件',
+  [...givenConditions([raw`\dot x=p_x`, raw`\dot p_x=-x`, 'x(0)=1', 'p_x(0)=0'].map((latex, id) => ({ id, latex })), new Set())].map(([id, g]) => [id, g.rows]),
+  [[0, [1, 2, 3]]],
+)
+check('番号の付いた式は、ここではまとめない', systems([raw`\dot x_i=y_i`, raw`\dot y_i=-x_i`]), [])
 // まとめない
 check('関係の無い 2 行', systems(["y'=y", "u'=2u"]), [])
 check("y'=x-y の x は独立変数", systems(["x'=-x", "y'=x-y"]), [])

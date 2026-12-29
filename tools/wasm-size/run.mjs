@@ -88,6 +88,12 @@ if (mode === 'size') {
     const ratio = best[d].map((x, r) => x / best[0][r])
     console.log(`| ${basename(dir)} | ${sum(best[d]).toFixed(0)} | ${(sum(best[d]) / sum(best[0])).toFixed(3)} | ${median(ratio).toFixed(3)} | ${got[d].map((x) => sum(x.warm).toFixed(0)).join('・')} | ${cold[d].toFixed(0)} | ${(cold[d] / cold[0]).toFixed(3)} | ${median(got[d].map((x) => x.compile)).toFixed(0)} |`)
   })
+  // 重い行（10 ms 以上）で、いちばん遅くなったもの
+  const names = got[0][0].names
+  dirs.slice(1).forEach((dir, d) => {
+    const worst = best[d + 1].map((x, r) => [x / best[0][r], best[0][r], names[r]]).filter((w) => w[1] >= 10).sort((a, b) => b[0] - a[0])
+    console.log(`${basename(dir)}: 10 ms 以上の ${worst.length} 行の比 中央値 ${median(worst.map((w) => w[0])).toFixed(3)}。上位 ${worst.slice(0, 5).map((w) => `${w[0].toFixed(2)}（${w[1].toFixed(0)} ms。${w[2]}）`).join('・')}`)
+  })
 } else if (mode === 'time-child') {
   const [table, count, dir] = args
   const all = readRows(table)
@@ -108,7 +114,7 @@ if (mode === 'size') {
     passes.push(pass)
   }
   // 初めの一巡は機械語の翻訳が混ざる。後の 3 回の最小を、その行の時間にする
-  console.log(JSON.stringify({ compile, cold: passes[0], warm: rows.map((_, r) => Math.min(...passes.slice(1).map((p) => p[r]))) }))
+  console.log(JSON.stringify({ names: rows.map((r) => r.name), compile, cold: passes[0], warm: rows.map((_, r) => Math.min(...passes.slice(1).map((p) => p[r]))) }))
 } else {
   console.error('使い方はファイルの頭')
   process.exit(1)

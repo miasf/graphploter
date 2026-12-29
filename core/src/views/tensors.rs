@@ -18,6 +18,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(s) = crate::tensors::shown(row.source) else { return Ok(Shaped::No) };
     crate::exterior::mark(&s.uses);
     if let Some(n) = &s.name {
+        // 種類の文は「T の定義。…」なので、描いたものの説明は重ねない
         crate::expand::mark_def_line(n, Some(s.kind.clone()));
     }
     crate::expand::set_kind(s.kind.clone());
@@ -52,7 +53,7 @@ fn lattice(row: &Row, t: &Tensor, out: &mut Scene) {
             None => open.push(spot),
         }
         if t.count() <= crate::exact::num::Int::from(TEXTS) {
-            let text = cell.map_or("未定".into(), |x| number(&x));
+            let text = cell.map_or("未定".into(), |x| number(&crate::exact::vanish::at_sliders(&x, row.params).unwrap_or(x)));
             out.labels.push(Label { at: spot, text, role: Role::Aux });
         }
     }
@@ -80,9 +81,9 @@ fn now(x: &Term, params: &Params) -> Option<f64> {
 }
 
 /// 右下の式
-pub(crate) fn report(source: &str) -> Option<Report> {
+pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let s = crate::tensors::shown(source)?;
-    let Some(latex) = crate::tensors::latex(&s) else { return Some(Report::new(Outcome::NotFound("答えは式の下に書きました".into()))) };
+    let Some(latex) = crate::tensors::latex(&s, params) else { return Some(Report::new(Outcome::NotFound("答えは式の下に書きました".into()))) };
     let mut rep = Report::new(Outcome::Found(Term::Sym(latex.clone())));
     rep.input_latex = latex.clone();
     rep.latex = latex;
