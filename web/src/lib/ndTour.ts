@@ -31,13 +31,13 @@ function without(v: readonly number[], base: Matrix): number[] {
 const sizeOf = (axes: readonly number[]) => rotDims(1 + Math.max(...axes))
 /** 今の世界の回転を、見ている座標の並びで */
 export function matrixOf(space: Axes, view: NdView): Matrix {
-  const o = observedAxes(space, view.n)
+  const o = observedAxes(space, view.n, view.depth)
   const W = worldMatrix(space, view, sizeOf(o))
   return o.map((i) => o.map((j) => W[i][j]))
 }
 /** 向き → 保存する角（度）。0 の組は書かない。見ている座標だけを番号の順に並べて分ける（見ていない座標が間にあると、そこにも角が出るため） */
-export function turnOf(m: Matrix, space: Axes, n: number): Turn {
-  const o = observedAxes(space, n)
+export function turnOf(m: Matrix, space: Axes, n: number, depth?: number): Turn {
+  const o = observedAxes(space, n, depth)
   const sorted = o.map((_, k) => k).sort((a, b) => o[a] - o[b])
   const angles = givensAngles(sorted.map((a) => sorted.map((b) => m[a][b])))
   return Object.fromEntries(pairs(n).flatMap(([i, j], k) => (angles[k] === 0 ? [] : [[`${o[sorted[i]]}.${o[sorted[j]]}`, (angles[k] * 180) / Math.PI]])))

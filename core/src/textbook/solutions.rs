@@ -89,11 +89,110 @@ fn derivative(toks: &[Token], k: usize) -> Option<(String, usize, usize)> {
     Some((letter(toks.get(end + 1)?)?.to_string(), order, end + 2))
 }
 
+thread_local! {
+    /// 決めた関数の微分を済ませた行（行の文・定義の行、直した文）
+    static WORKED: RefCell<Vec<((String, String), Option<String>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 微分方程式の右辺の、決めた関数の偏微分 $\frac{\partial H}{\partial p}$（引数はそのまま）を、微分を済ませた式にした行。無ければ None
+fn partials_worked(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains("@diff(") || !line.contains(['\'', '′']) && !line.contains("@diff(t)") {
+        return None;
+    }
+    let toks = tokenize(line).ok()?;
+    let args_of = |name: &str| sheet.lines.iter().find_map(|l| crate::parser::definition_head(l).filter(|h| h.0 == name && !h.1.is_empty()).map(|h| h.1));
+    let mut found = Vec::new();
+    for k in 0..toks.len() {
+        if !matches!(&toks[k].tok, Tok::Op(o) if o == "diff") || toks.get(k + 1).map(|t| &t.tok) != Some(&Tok::LParen) {
+            continue;
+        }
+        let end = closing(&toks, k + 1)?;
+        let Some((name, args)) = toks.get(end + 1).and_then(letter).and_then(|n| args_of(n).map(|a| (n, a))) else { continue };
+        if !toks.get(k + 2).and_then(letter).is_some_and(|v| args.iter().any(|a| a == v)) {
+            continue;
+        }
+        let mut last = end + 1;
+        if toks.get(end + 2).is_some_and(|t| t.tok == Tok::LParen) {
+            last = closing(&toks, end + 2)?;
+            let given: Vec<&str> = toks[end + 3..last].iter().filter(|t| t.tok != Tok::Comma).map(|t| letter(t).unwrap_or("")).collect();
+            if given != args {
+                continue;
+            }
+        }
+        found.push((k, end, last, format!("{}({})", crate::generic::body::written(name), args.join(","))));
+    }
+    if found.is_empty() {
+        return None;
+    }
+    let key = (line.to_string(), sheet.lines.join("\n"));
+    if let Some(d) = WORKED.with(|w| w.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+        return d;
+    }
+    let all = chars(line);
+    let place = |k: usize| toks.get(k).map_or(all.len(), |t| t.pos.min(all.len()));
+    let new = (|| {
+        let (mut out, mut at) = (String::new(), 0);
+        for (k, end, last, call) in &found {
+            let mark: String = all[place(*k)..=place(*end)].iter().collect();
+            out.extend(&all[at..place(*k)]);
+            out += &format!("({})", crate::derivatives::worked(&format!("{mark} {call}"), sheet)?);
+            // 後ろの空白は残す
+            at = (place(*last)..place(last + 1)).rev().find(|j| !all[*j].is_whitespace()).map_or(place(last + 1), |j| j + 1);
+        }
+        out.extend(&all[at..]);
+        Some(out)
+    })();
+    WORKED.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.len() >= 32 {
+            w.remove(0);
+        }
+        w.push((key, new.clone()));
+    });
+    new
+}
+
+/// 別の行で決めた数 $\omega=\sqrt{k/m}$ の式（スライダーの文字だけの形）と、使うスライダー
+fn constant(name: &str, sheet: &Sheet, depth: usize) -> Option<(String, Vec<String>)> {
+    if depth > 8 {
+        return None;
+    }
+    let mut lines = sheet.lines.iter().filter_map(|l| l.split_once('=').filter(|(h, _)| crate::views::unwritten(h.trim()) == name));
+    let (Some((_, body)), None) = (lines.next(), lines.next()) else { return None };
+    // 式 1 つの行だけ（連立・範囲・導関数は数ではない）
+    if body.contains(['=', '<', '>', ',', '\'', '′', '⦃', '∈', '[', '@']) {
+        return None;
+    }
+    let toks = tokenize(body).ok()?;
+    let text = chars(body);
+    let (mut out, mut at, mut used) = (String::new(), 0, Vec::new());
+    for t in &toks {
+        let Some(v) = letter(t) else { continue };
+        if sheet.params.contains_key(v) {
+            used.push(v.to_string());
+            continue;
+        }
+        let size = v.chars().count();
+        if text.get(t.pos..t.pos + size).map(|c| c.iter().collect::<String>()).as_deref() != Some(v) {
+            return None;
+        }
+        let (value, more) = constant(v, sheet, depth + 1)?;
+        out.extend(&text[at..t.pos]);
+        out += &format!("({value})");
+        at = t.pos + size;
+        used.extend(more);
+    }
+    out.extend(&text[at..]);
+    Some((out, used))
+}
+
 /// 行が微分方程式なら、文字を替えた形
 fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
     if !line.contains('=') || !(line.contains(['\'', '′']) || line.contains("@diff(")) {
         return None;
     }
+    let worked = partials_worked(line, sheet);
+    let line = worked.as_deref().unwrap_or(line);
     let toks = tokenize(line).ok()?;
     let mut unknown: Vec<String> = Vec::new();
     // 引数の無い導関数・1 つの文字を渡した導関数が、方程式の未知関数
@@ -152,9 +251,15 @@ fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
             }
         };
         let Some((_, new)) = names.iter().find(|n| n.0 == name) else {
-            // 値の決まっていない文字があれば、解く形ではない
             if !sheet.params.contains_key(&name) {
-                return None;
+                // 値の決まっていない文字があれば、解く形ではない。ω=√(k/m) と決めた数は、その式
+                let (value, used) = constant(&name, sheet, 0)?;
+                out.extend(&text[at..pos]);
+                out += &format!("({value})");
+                params.extend(used);
+                at = toks.get(k + 1).map_or(text.len(), |t| t.pos);
+                k += 1;
+                continue;
             }
             params.push(name);
             k += 1;
@@ -164,9 +269,9 @@ fn shape(line: &str, sheet: &Sheet) -> Option<Shape> {
         if name != var && toks.get(next).is_some_and(|t| t.tok == Tok::LParen) && toks.get(next + 1).and_then(letter) == Some(&var) && toks.get(next + 2).is_some_and(|t| t.tok == Tok::RParen) {
             next += 3;
         }
-        // 書いてある文が字句と同じときだけ（{ } で包んだ名前は替えない）
-        let size = name.chars().count();
-        if letter(&toks[k]).is_some() && text.get(pos..pos + size).map(|c| c.iter().collect::<String>()).as_deref() != Some(&name) {
+        // 書いてある文が字句と同じか、{ } で包んだ名前 {p_x}・{gamma} のときだけ
+        let there = |from: usize| text.get(from..from + name.chars().count()).map(|c| c.iter().collect::<String>()).as_deref() == Some(&name);
+        if letter(&toks[k]).is_some() && !there(pos) && !(text.get(pos) == Some(&'{') && there(pos + 1)) {
             return None;
         }
         out.extend(&text[at..pos]);

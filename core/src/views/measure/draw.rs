@@ -8,6 +8,7 @@ use crate::expand::Expander;
 use crate::line_set::Span;
 use crate::parser::{Expr, Formula, SetE};
 use crate::scene::{Frames, Layer, Palette, Part as Moves, Role, Scene, Target, Track, BREAK, P3};
+use crate::views::function_spaces::image::{flat, Flat};
 use crate::views::Row;
 
 /// 密度の曲線の点の数の目安（表示範囲の幅あたり）
@@ -151,6 +152,18 @@ impl Line<'_, '_> {
                     curves.push(vec![[a, y], [b, y]]);
                 }
             }
+            // 折れ目が全部分かる写像は、式のままの密度と点の重み
+            Kind::Image { map, of } if self.exact_image(map, of).is_some() => {
+                let Some(flat) = self.exact_image(map, of) else { return (curves, atoms) };
+                for l in flat.curves(c) {
+                    if p.on.is_none() {
+                        curves.push(l);
+                        continue;
+                    }
+                    curves.extend(on.iter().map(|s| l.iter().filter(|q| s.contains(q[0])).copied().collect()));
+                }
+                atoms.extend(flat.atoms(c).into_iter().filter(|a| inside(a.0)));
+            }
             Kind::Image { map, of } => {
                 // もとの密度の標本を写して、帯ごとに集める（点の重みは写してある）
                 let mut bins = vec![0.0; BINS];
@@ -172,6 +185,11 @@ impl Line<'_, '_> {
             Kind::Product(..) => {}
         }
         (curves, atoms)
+    }
+
+    fn exact_image(&self, map: &[Expr], of: &Measure) -> Option<std::rc::Rc<Flat>> {
+        let [map] = map else { return None };
+        flat(map, of, self.row.params)
     }
 
     /// もとの測度の密度の標本（点と、点の受け持つ大きさ）。1 次元の密度だけ
@@ -384,7 +402,14 @@ pub(super) fn measure_scene(row: &Row, m: &Measure, name: &str) -> Result<Scene,
                 }
             }
             if m.parts.iter().any(|p| matches!(p.kind, Kind::Image { .. })) {
-                s.note("写した測度の密度は、標本を帯に集めた見積もりです（大きさの計算には使いません）");
+                // 写した部分ごとの、密度と点の重みの式
+                let exact: Option<Vec<String>> = m
+                    .parts
+                    .iter()
+                    .filter_map(|p| if let Kind::Image { map, of } = &p.kind { Some((map, of, p)) } else { None })
+                    .map(|(map, of, p)| if p.on.is_none() && exprs::value(&p.scale, row.params) == Some(1.0) { line.exact_image(map, of).map(|f| f.note()) } else { None })
+                    .collect();
+                s.note(exact.map(|v| v.join("。")).unwrap_or_else(|| "写した測度の密度は、標本を帯に集めた見積もりです（大きさの計算には使いません）".into()));
             }
         }
         2 => plane(&mut s, row, m, None),

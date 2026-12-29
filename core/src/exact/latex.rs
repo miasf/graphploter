@@ -66,7 +66,9 @@ fn coef_times(c: &Int, body: &str) -> String {
     if *c == -Int::ONE {
         return format!("-{body}");
     }
-    format!("{}{body}", int_text(c))
+    // 2 × 4^{k} を 24^{k} と読ませない
+    let dot = if body.starts_with(|c: char| c.is_ascii_digit()) { "\\cdot " } else { "" };
+    format!("{}{dot}{body}", int_text(c))
 }
 
 /// 係数を除いた単項の LaTeX と種類（分子の部分だけ。分母は [`split_rest`] で分けてある）
@@ -608,7 +610,8 @@ fn generic(t: &Term, style: &Style) -> String {
             // 小数の入力なら、係数も小数で（0.5(x + 2)²。式の表示）
             if style.decimal && df.is_one() && !body.is_empty() {
                 if let Some(d) = decimal_text(&c) {
-                    return format!("{d}{body}");
+                    let dot = if body.starts_with(|c: char| c.is_ascii_digit()) { "\\cdot " } else { "" };
+                    return format!("{d}{dot}{body}");
                 }
             }
             let p = c.numerator().clone().abs();

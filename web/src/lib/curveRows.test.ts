@@ -1,6 +1,6 @@
 // ほかの行の y の導関数に、どの行を渡すか（views/curveRows.ts）
-import { latexToText } from './latex.ts'
-import { curveRowsFor, isCurveRow, readsCurve } from './views/curveRows.ts'
+import { latexToSetText, latexToText } from './latex.ts'
+import { curveRowsFor, isCurveRow, readsCurve, writtenAsFunction } from './views/curveRows.ts'
 
 const R = String.raw
 let failures = 0
@@ -39,6 +39,8 @@ check('曲面', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D],
 check('曲線', pick([R`z=x^2y`, R`y=x^3`, R`\frac{\partial z}{\partial x}`, D], 3), [1])
 check('微分方程式の条件', pick([R`y'=y`, R`y=x^3`, R`y'(0)=1`], 2), [])
 check('微分方程式には y=g(x) だけ', pick([R`y=e^{2x}`, R`x^2+y^2=1`, R`y'=2y`], 2), [0])
+const written = (l: string) => writtenAsFunction(l, latexToSetText(l)!)
+check('関数の形で書いた行', [written(R`y(x)=e^{2x}`) !== null, written(R`y\left(x\right)=x^2`), written(R`y=x^2`), written(R`y(t)=t^2`)], [true, 'y(x)=x^(2)', null, null])
 check('曲線が無い', pick([R`f(x)=x^2`, D], 1), [])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

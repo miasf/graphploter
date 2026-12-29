@@ -1,6 +1,6 @@
 // 色の粒: 置く所・値・足し合わせが積分に近いこと、値のある所の縁の箱
 import * as THREE from 'three'
-import { shellLevels, shellPlaces } from './shellMaterial.ts'
+import { emptyLevel, shellLevels, shellPlaces } from './shellMaterial.ts'
 import { grainHit, pickGrains } from './grains.ts'
 import { definedBounds, levelHit, openCorner, placeSheets, solidHit } from './solidMaterial.ts'
 import { createVolumeUniforms, volumeTexture } from './volumeMaterial.ts'
@@ -26,7 +26,11 @@ check('足し合わせ = 積分 ∭(1 + 2x − y + 3z) dV = 64', Math.abs(sum - 
 // 領域の外には置かない
 const ball = pickGrains(make(([x, y, z]) => (x * x + y * y + (z - 1) ** 2 < 0.8 ? 1 : NaN)), n, lo, hi)!
 check('領域の中だけ', ball.value.length > 50 && [...ball.value].every((_, i) => ball.at[3 * i] ** 2 + ball.at[3 * i + 1] ** 2 + (ball.at[3 * i + 2] - 1) ** 2 < 0.8), ball.value.length)
-check('複素数の格子には無い', pickGrains(new Float32Array(2 * n ** 3), n, lo, hi) === null)
+// 複素数の格子: 実部・虚部を補間してから絶対値にする（|f| を補間しない）
+const w = (p: number[]) => [1 + p[0], p[1] - p[2]]
+const c = pickGrains(Float32Array.from({ length: 2 * n ** 3 }, (_, i) => w(at(i >> 1))[i & 1]), n, lo, hi)!
+check('複素数の粒', c.value.length === g.value.length && c.z!.length === 2 * c.value.length && [...c.value].every((v, i) => { const [x, y] = w([c.at[3 * i], c.at[3 * i + 1], c.at[3 * i + 2]]); return Math.abs(c.z![2 * i] - x) < 1e-5 && Math.abs(c.z![2 * i + 1] - y) < 1e-5 && Math.abs(v - Math.hypot(x, y)) < 1e-5 }))
+check('実数の粒に偏角は無い', g.z === undefined)
 
 const b = definedBounds(make(([x, y, z]) => Math.hypot(x, y, z - 1) - 0.5), n, lo, hi)!
 check('値のある所を囲む箱', b[0].every((v, a) => v <= [-0.5, -0.5, 0.5][a] && v > [-0.8, -0.7, 0.3][a]) && b[1].every((v, a) => v >= [0.5, 0.5, 1.5][a] && v < [0.8, 0.7, 1.7][a]), b)
@@ -84,6 +88,13 @@ check('深さ 0 は開かない', openCorner(u, L, H, new THREE.Vector3(-3, -5, 
   check('1/r² でも足りる', steep.length >= 3 && steep[0] < 0.03, steep)
   const zoom = shellLevels(Float32Array.from({ length: 4000 }, (_, k) => 0.51 + (0.03 * k) / 3999), [-3, 3], 0.5, 0)
   check('一部しか見えないとき', zoom.length >= 3 && zoom.every((v) => v > 0.5099 && v < 0.5401), zoom)
+  // 狭い所にだけ山のある式: 値の変わらない空間は除き、山の中を外から頂上の近くまで分ける
+  const lump = shellLevels(grid((r) => Math.exp(-(r ** 2))), [0, 1], 0.1, 0)
+  check('狭い山', lump.length >= 4 && lump[0] < 0.05 && lump.at(-1)! >= 0.5 && lump[0] > 0.001, lump)
+  const both = shellLevels(Float32Array.from({ length: 8000 }, (_, k) => { const r = 6 * Math.cbrt((k + 0.5) / 8000), u = 2 * ((k * 0.618034) % 1) - 1; return r * u * Math.exp(-(r ** 2)) }).sort(), [-0.43, 0.43], 0.1, 0)
+  check('山と谷', both.filter((v) => v > 0.001).length >= 2 && both.filter((v) => v < -0.001).length >= 2, both)
+  const calm = emptyLevel(grid((r) => 3 + Math.exp(-(r ** 2))), [3, 4])
+  check('まわりの値', !!calm && Math.abs(calm.base - 3) < 1e-3 && emptyLevel(line2, [-3, 3]) === null && emptyLevel(grid((r) => 1 / r ** 2), [0.01, 1.4]) === null, calm)
   check('前の殻を保つ', String(shellLevels(line2, [-3, 3], 0.5, 0, [-1.5, 0, 1.5])) === '-1.5,0,1.5')
   check('一定の値には無い', shellLevels(new Float32Array(50).fill(2), [2, 2], 0, 0).length === 0)
   check('等間隔の殻は直線の目盛り', shellPlaces([-2, 0, 2], [-3, 3]) === null)

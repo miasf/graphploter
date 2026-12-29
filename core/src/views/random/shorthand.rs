@@ -5,6 +5,7 @@
 //! | `F_(X)(v)`・`F_(X,Y)(a,b)`・`F_(X∣X>1)(v)` | `@prob(@cases(1,X<=v;0))` など |
 //! | `f_(X)(v)`・`p_(X)(v)`・`f_(X,Y)(a,b)` | `@pdf(1,X,v)`・`@pdf(2,X,Y,a,b)`（離散の乱数なら確率。[`super::density`]） |
 //! | `f_(Y∣X)(b∣a)`・`f_(Y∣X=a)(b)` | `@pdfgiven(1,1,Y,X,b,a)` |
+//! | `G_(X)(s)`・`M_(X)(t)`（確率母関数・積率母関数） | `@mean((s)^(X))`・`@mean(e^((t)(X)))` |
 //! | `f_(X∣X>1)(v)` | `@pdfwithin(X,@cases(1,X>1;0),v)` |
 //! | `{mu_X}`・`{mu}_(X+Y)`・`{sigma_X}`・`{sigma_X} ^(2)`・`{rho}_(X,Y)`・`{sigma}_(XY)` | `@mean(X)`・`sqrt(@var(X))`・`@var(X)`・`@corr(X,Y)`・`@cov(X,Y)` |
 //! | `P(…)` の行の、決めていない ` mu `・` sigma ` | 行に出る乱数がただ 1 つなら、その平均と標準偏差 |
@@ -103,7 +104,7 @@ pub(crate) fn is_level(line: &str, lines: &[&str]) -> bool {
     let Some(args) = args.trim().strip_prefix('(').and_then(|a| a.strip_suffix(')')) else { return false };
     let args: Vec<&str> = args.split(',').map(str::trim).collect();
     let names: Vec<&str> = sub.split(',').map(str::trim).collect();
-    let declared = |n: &str| lines.iter().filter_map(|l| l.split_once('∼')).any(|(l, _)| l.split(|c: char| matches!(c, ',' | '(' | ')' | ' ')).any(|w| w == n));
+    let declared = |n: &str| lines.iter().filter_map(|l| l.split_once('∼')).any(|(l, _)| l.split(|c: char| matches!(c, ',' | '(' | ')' | ' ')).any(|w| w == n)) || lines.iter().any(|l| super::given::declares(l, n));
     let own = format!("{head}_({sub})");
     names.len() == args.len()
         && args.iter().all(|a| a.chars().count() == 1 && !crate::textbook::index_rows::has_letter(right, a))
@@ -119,7 +120,7 @@ pub(super) fn is_value(left: &str, claims: &Claims) -> bool {
 
 /// `f_(X)(v)` の形が始まる所なら、直した文と次の位置
 fn law(c: &[char], k: usize, claims: &Claims) -> Option<(String, usize)> {
-    let head = *c.get(k).filter(|c| matches!(c, 'f' | 'F' | 'p'))?;
+    let head = *c.get(k).filter(|c| matches!(c, 'f' | 'F' | 'p' | 'G' | 'M'))?;
     if c.get(k + 1) != Some(&'_') || c.get(k + 2) != Some(&'(') {
         return None;
     }
@@ -141,7 +142,9 @@ fn law(c: &[char], k: usize, claims: &Claims) -> Option<(String, usize)> {
     let given: String = c[open + 1..end].iter().collect();
     let lines = claims.lines();
     let all: Vec<&str> = lines.iter().map(|l| l.as_ref()).collect();
-    if all.iter().any(|l| defines(l, head) && !is_level(l, &all)) {
+    // 決めた乱数についての主張 f_{Y∣X}(y∣x)=…・G_X(s)=… は、別の関数の定義でない
+    let about = |l: &str| l.trim().split_once("_(").and_then(|(_, r)| r.split_once(")(")).is_some_and(|(sub, _)| sub.split(['∣', ',']).all(|q| mentions(q, claims)));
+    if all.iter().any(|l| defines(l, head) && !is_level(l, &all) && !about(l)) {
         return None;
     }
     let list = |t: &str| Some(split_outside(t, ',')?.into_iter().map(|a| a.text.trim().to_string()).collect::<Vec<_>>());
@@ -157,6 +160,12 @@ fn law(c: &[char], k: usize, claims: &Claims) -> Option<(String, usize)> {
         if all.len() == 1 { all[0].clone() } else { all.iter().map(|t| format!("({t})")).collect::<Vec<_>>().join("∧") }
     };
     let k = quantities.len();
+    // 確率母関数 G_X(s)=E[s^X]・積率母関数 M_X(t)=E[e^{tX}]
+    if matches!(head, 'G' | 'M') {
+        let ([_], [q], [v]) = (halves.as_slice(), quantities.as_slice(), values.as_slice()) else { return None };
+        let own = all.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == head.to_string()));
+        return (!own).then(|| (if head == 'G' { format!(" @mean(({v})^({q}))") } else { format!(" @mean(e^(({v})({q})))") }, end + 1));
+    }
     let text = match halves.as_slice() {
         [_] => {
             let v = list(values.first()?).filter(|v| values.len() == 1 && v.len() == k)?;
@@ -244,7 +253,7 @@ fn plain_moments(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> O
 
 /// 文に、この書き方があるか
 pub(super) fn written(text: &str, claims: &Claims) -> bool {
-    if claims.is_empty() || !["{mu", "{sigma", "{rho", "f_(", "F_(", "p_("].iter().any(|t| text.contains(t)) {
+    if claims.is_empty() || !["{mu", "{sigma", "{rho", "f_(", "F_(", "p_(", "G_(", "M_("].iter().any(|t| text.contains(t)) {
         return false;
     }
     let c: Vec<char> = text.chars().collect();
@@ -253,7 +262,7 @@ pub(super) fn written(text: &str, claims: &Claims) -> bool {
 
 /// 添字の書き方を直した文。直す所が無ければ `None`
 pub(super) fn opened(text: &str, claims: &Claims, taken: &dyn Fn(&str) -> bool) -> Option<String> {
-    if claims.is_empty() || !["mu", "sigma", "{rho", "f_(", "F_(", "p_("].iter().any(|t| text.contains(t)) {
+    if claims.is_empty() || !["mu", "sigma", "{rho", "f_(", "F_(", "p_(", "G_(", "M_("].iter().any(|t| text.contains(t)) {
         return None;
     }
     let c: Vec<char> = text.chars().collect();

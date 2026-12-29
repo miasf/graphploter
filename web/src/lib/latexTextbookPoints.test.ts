@@ -35,7 +35,7 @@ same('A=\\prod_{i=2}^{3}\\left[0,1\\right]', 'A=\\left[0,1\\right]\\times\\left[
 // 数の積は、今までどおり
 both('\\prod_{i=1}^{3}i', '@prod(i,1,3)i')
 both('\\prod_{i=1}^{3}\\left(i+1\\right)', '@prod(i,1,3)(i+1)')
-both('\\prod_{i=1}^{3}\\left[i+1\\right]', '@prod(i,1,3)[i+1]')
+both('\\prod_{i=1}^{3}\\left[i+1\\right]', '@prod(i,1,3)(i+1)')
 for (const latex of ['\\prod_{i=1}^{n}\\left[0,1\\right]', '\\prod_{i=1}^{4}\\left[0,1\\right]']) {
   let error = ''
   try {

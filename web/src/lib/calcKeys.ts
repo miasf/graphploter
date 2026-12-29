@@ -394,10 +394,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('|x|ₚ', '\\left|#?\\right|_{#?}', 'p 進の絶対値 |x|_p（p で割れる回数が多いほど小さい。|12|_2 = 1/4。p は素数か、素数のスライダー。長押しで、p で割れる回数 v_p(x)）'), variants: ['v_{#?}\\left(#?\\right)'] },
         key('in ℚₚ', '#@\\ \\text{in}\\ \\mathbb{Q}_{#?}', '行の後ろに付けて、等式と級数の和を p 進の距離で読む（Σ 2ⁿ = −1 in ℚ_2）'),
-        key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数）'),
+        { ...key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数。長押しで、縮んでいく区間の族の逆極限）'), variants: ['\\varprojlim_{n}\\left[0,\\frac{1}{n}\\right]'] },
       ],
       [
         { ...key('∏₁^∞ X', '\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '可算個の直積（数列の全部の集まり。長押しで、番号の列 (aₙ)ₙ・箱の位相 𝒯_box と積の位相 𝒯_prod で開いているか）'), variants: ['\\left(#?\\right)_{n\\in\\mathbb{N}}\\in\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{box}}', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{prod}}'] },
+        { ...key('{x∣x₁=1}', '\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid x_1=1\\right\\}', '可算個の直積の部分集合（直積の位相・箱の位相で開か閉か。長押しで、どの座標も 0 の集合・ある座標が 0 でない集合）'), variants: ['\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid\\forall n\\in\\mathbb{N},\\ x_n=0\\right\\}', '\\left\\{x\\in\\mathbb{R}^{\\mathbb{N}}\\mid\\exists n\\in\\mathbb{N},\\ x_n\\ne0\\right\\}'] },
+        { ...key('x⁽ⁿ⁾', 'x^{(n)}=\\left(\\frac{1}{n},\\frac{1}{n},\\dots\\right)', '数列の列 x⁽ⁿ⁾ = (1/n, 1/n, …)。直積の位相（座標ごと）と箱の位相で収束するか（長押しで、決めた列の収束の主張）'), variants: ['x^{(n)}\\to\\left(0,0,\\dots\\right)', 'x^{(n)}\\text{ は箱の位相で収束する}'] },
+        { ...key('コンパクト', '#@\\text{ はコンパクト}', '集合の後ろに付けて、コンパクトか（ℝ なら閉で有界か。長押しで、開・閉・有界・連結・箱の位相で開）'), variants: ['#@\\text{ は開集合}', '#@\\text{ は閉集合}', '#@\\text{ は有界}', '#@\\text{ は連結}', '#@\\text{ は箱の位相で開}'] },
         { ...key('⋂₁^∞', '\\bigcap_{n=1}^{\\infty}#?', '終わりの無い共通部分（長押しで合併 ⋃）'), variants: ['\\bigcup_{n=1}^{\\infty}#?'] },
       ],
       [
@@ -501,8 +504,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         {
-          ...key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など。長押しで a + b = n・a² + b² = n の組の和、1 の n 乗根の和、ℤ[i] の点の和）'),
-          variants: ['\\sum_{a+b=#?,\\,a,b\\ge0}#?', '\\sum_{a^{2}+b^{2}=#?}#?', '\\sum_{z^{#?}=1}#?', '\\sum_{z\\in\\mathbb{Z}\\left[i\\right],\\,\\left|z\\right|\\le#?}#?'],
+          ...key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など。長押しで a + b = n・a² + b² = n の組の和、1 の n 乗根の和、ℤ[i] の点の和、像の 1 点に来る元の上の和 Σ_{x ∈ g⁻¹({y})}）'),
+          variants: ['\\sum_{a+b=#?,\\,a,b\\ge0}#?', '\\sum_{a^{2}+b^{2}=#?}#?', '\\sum_{z^{#?}=1}#?', '\\sum_{z\\in\\mathbb{Z}\\left[i\\right],\\,\\left|z\\right|\\le#?}#?', '\\sum_{x\\in g^{-1}\\left(\\{#?\\}\\right)}#?'],
         },
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
@@ -545,7 +548,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         { ...key('x⋆y=', 'x\\star y=#?', '演算を自分で決める。下の行で 2 ⋆ 3 のように使う（長押しで、台を書いた宣言・台の名前を付けた ⋆_G と +_G（記号が同じでも別の演算になる）・組どうしの演算・法則を調べる組の行 (A, ⋆)・くり返しの冪 a^{⋆n}・ほかの記号 ⋄ と ⊖）'), variants: ['\\star:#?\\times#?\\to#?,\\ \\left(x,y\\right)\\mapsto#?', '#?\\star_{G}#?', '#?+_{G}#?', '\\left(a,b\\right)\\star\\left(c,d\\right)=\\left(#?,#?\\right)', 'M=\\left(#?,\\star\\right)', '#?^{\\star#?}', '\\diamond', '\\ominus'] },
-        { ...key('公理', '\\left(a\\star b\\right)\\star c=a\\star\\left(b\\star c\\right)', '式を書かずに、公理だけで演算を決める。初めの行と、新しい e・⁻¹ が出る行が公理になり、ほかの行 e ⋆ a = a などは「公理から出るか」を答える（長押しで、単位元・逆元・交換・べき等）'), variants: ['a\\star e=a', 'a\\star a^{-1}=e', 'a\\star b=b\\star a', 'a\\star a=a'] },
+        { ...key('公理', '\\left(a\\star b\\right)\\star c=a\\star\\left(b\\star c\\right)', '式を書かずに、公理だけで演算を決める。初めの行と、新しい e・⁻¹ が出る行が公理になり、ほかの行 e ⋆ a = a などは「公理から出るか」を答える（長押しで、単位元・逆元・交換・べき等・もう 1 つの演算の分配・簡約・台を書いた ∃ の形）'), variants: ['a\\star e=a', 'a\\star a^{-1}=e', 'a\\star b=b\\star a', 'a\\star a=a', 'a\\diamond\\left(b\\star c\\right)=\\left(a\\diamond b\\right)\\star\\left(a\\diamond c\\right)', 'a\\star b=a\\star c\\Rightarrow b=c', '\\exists e\\in G\\ \\forall a\\in G\\ a\\star e=e\\star a=a'] },
         key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
         key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),

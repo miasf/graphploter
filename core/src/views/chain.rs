@@ -14,9 +14,11 @@
 //! - 計算の芯は `fieldnum::markov`。成分（と初めの分布）が有理数と分かれば分数で計算するので、かたまり・周期・落ち着く先は言い切れる。
 //!   そうでなければ浮動小数点数で、数値で求めた値と書く
 //! - 確率として読めない行列（負の成分・和が 1 でない）は、理由を書いて、重みつきの有向の図だけを描く
+//! - 時刻ごとに違う推移 $p_{t+1}=p_tP_t$ と、見えない状態の列 $\operatorname{viterbi}(\pi,A,B,o)$ は [`hidden`]
 //! - 絵は [`draw`]、式の中の値 $\operatorname{stationary}(P)$ などは [`values`]
 
 mod draw;
+pub(crate) mod hidden;
 pub(crate) mod values;
 
 use fieldnum::markov::{absorption, classes, long_run, stationary, Class, Number};
@@ -310,7 +312,14 @@ fn matrix_of(row: &Row) -> Result<Option<(Matrix, Option<String>)>, String> {
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     if !row.settings.on("chain", false) {
-        return values::row(row);
+        return match values::row(row)? {
+            Shaped::No => hidden::row(row),
+            found => Ok(found),
+        };
+    }
+    // 時刻ごとの推移 p_(t+1) = p_t P_t の行
+    if let Some(scene) = hidden::course(row)? {
+        return Ok(Shaped::Scene(scene));
     }
     let Some((m, name)) = matrix_of(row)? else { return Ok(Shaped::No) };
     let by_columns = row.settings.text("mcby") == Some("cols");

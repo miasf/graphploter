@@ -65,6 +65,8 @@ export interface HiddenStyle {
   mode: HiddenMode
   /** 断面の図に、隠れた座標を動かしたとき通る範囲の全体を薄く重ねるか（mode が slice のとき。rangeShell.ts） */
   shell?: boolean
+  /** 隠れた座標を範囲で動かす見せ方の図に、今の値の切り口を重ねるか（式の下のスライダーを動かしたとき。見せ方は変えない） */
+  now?: boolean
   /** 等値面の枚数（layers）・各軸の平面の枚数（planes）・濃い所の数（volume の bands）・ぼやけた面の幅（zero。格子の 0.5 マス単位） */
   count: number
   colormap: ColorMap
@@ -1331,7 +1333,7 @@ export interface MeshData {
    * box は格子の箱 [x の下・上, y, z]（表示範囲と違うときだけ）。edge は値のある所の縁までの距離（負なら値がある側。どこでも値があれば無し）。normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
    */
   /** unit は GPU に渡すときに値を割る数（volumeGradient.ts の valueUnit。無ければ 1）。Uint16Array の values はもう割ってある */
-  volume?: { n: number; values: Float32Array | Uint16Array; unit?: number; normals?: Uint8Array; edge?: Float32Array; box?: number[] }
+  volume?: { n: number; values: Float32Array | Uint16Array; unit?: number; normals?: Uint8Array; edge?: Float32Array; box?: number[]; /** 格子の座標 → 画面の座標の射影変換（行の順の 16 個。4 次元以上の見方。ndPlace.ts）。near は視点の手前を切る平面 */ place?: number[]; near?: number[] }
   /** 2D 表示の曲線・不等式の領域を画素ごとに描くための GLSL（計画 12 章の G4）。GPU に移せない式では省略 */
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */

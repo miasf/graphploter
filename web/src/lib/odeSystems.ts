@@ -5,14 +5,18 @@
 import { latexToText } from './latex.ts'
 
 const GREEK = 'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega'
-const NAME = `(\\{?(?:[A-Za-z]|${GREEK})\\}?)`
+/** 成分の添字になる座標の文字（p_x・v_y・p_\theta。番号の i・n などは入れない。core/src/views/states/momenta.rs と同じ） */
+export const COORDINATES = 'x|y|z|r|q|rho|theta|vartheta|phi|varphi|psi'
+const NAME = `(\\{?(?:[A-Za-z]|${GREEK})\\}?(?:_\\(?\\{?(?:${COORDINATES})\\}?\\)?)?)`
+/** 座標の文字を添字に持つ成分 p_x・p_{\theta}（LaTeX） */
+const COMPONENT = new RegExp(`(?:\\\\(${GREEK})|([A-Za-z]))\\s*_\\s*(?:\\{\\s*)?(?:\\\\(${COORDINATES})|([xyzrq]))(?![A-Za-z])`, 'g')
 const PRIMED = new RegExp(`^${NAME}('+)(?:\\(t\\))?$`)
 const LEIBNIZ = new RegExp(`^@diff\\(t(?:,(\\d))?\\)${NAME}(?:\\(t\\))?$`)
 const CONDITION = new RegExp(`^${NAME}'*\\(.+\\)$`)
 const DEFINITION = new RegExp(`^${NAME}(?:\\([A-Za-z](?:,[A-Za-z])*\\))?=`)
 
-/** 名前の波括弧を除く（{theta} → theta） */
-export const bare = (name: string) => name.replace(/[{}]/g, '')
+/** 名前の波括弧と、添字の括弧を除く（{theta} → theta、p_(x) → p_x） */
+export const bare = (name: string) => name.replace(/[{}()]/g, '')
 /** 状態の成分の名前 x'' から、文字だけ */
 export const baseOf = (label: string) => label.replace(/'+$/, '')
 
@@ -46,6 +50,7 @@ function lettersOf(latex: string): Set<string> {
   const plain = latex.replace(/\\(?:operatorname|mathrm|text|begin|end)\s*\*?\s*\{[^{}]*\}/g, ' ').replace(/\\?[A-Za-z]+_(?:\{[^{}]*\}|.)/g, ' ')
   const out = new Set<string>()
   for (const m of plain.matchAll(/\\([A-Za-z]+)|([A-Za-z])/g)) out.add(m[1] ?? m[2]!)
+  for (const m of latex.matchAll(COMPONENT)) out.add(`${m[1] ?? m[2]}_${m[3] ?? m[4]}`)
   return out
 }
 

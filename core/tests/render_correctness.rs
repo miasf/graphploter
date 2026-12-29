@@ -687,11 +687,11 @@ fn rc9_scalar_field_reports_one_sign() {
         assert!(m.kind().starts_with("3 変数の関数の伝達関数"), "{src}: {}", m.kind());
         assert!(m.value_paint(), "{src}");
         assert_eq!(m.value_sign(), want, "{src}");
-        // 色の範囲は今までどおり 1 %〜99 %（塊は範囲の外。画面が端の色で描く）
+        // 色の範囲は 1 %〜99 %。ほとんどの所が同じ値で、狭い所に滑らかな頂上・底があるときだけ、そこまで広げる（塊の中が 1 色にならない）
         let r = m.value_range();
         assert!(r.len() == 2 && r[0] < r[1], "{src}: {r:?}");
         if want == -1 {
-            assert!(r[0] > -94.0, "{src}: 原点の値 −94.87 は範囲の外のはず {r:?}");
+            assert!((-94.9..-94.8).contains(&r[0]), "{src}: 原点の値 −94.87 まで入るはず {r:?}");
         }
     }
     // 伝達関数でない行（陽関数）は 0
