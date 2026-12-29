@@ -452,6 +452,9 @@ pub(crate) fn positive_root(t: &Term, u: &str) -> Option<Term> {
 
 /// 指数関数・三角関数・双曲線関数の式が、恒等的に 0 と示せるか
 pub(crate) fn zero(t: &Term) -> bool {
+    if t.is_zero() {
+        return true;
+    }
     if size(t) > 20_000 || !exponentials(t) {
         return false;
     }

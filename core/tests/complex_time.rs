@@ -128,6 +128,15 @@ fn equations_without_the_unknown() {
     has(&["F(x)=@int(x)(((1)/(1+x)))", "F(0)=0", "F(i)=ln(1+i)"], "決められません");
 }
 
+/// 図の説明は、書いた文字のまま（w を y と読み替えない）
+#[test]
+fn the_picture_keeps_the_letters() {
+    for (row, t, w) in [("w'(t)=i w(t), w(0)=1", 't', 'w'), ("u'(s)=-2i u(s), u(0)=1", 's', 'u'), ("z'(t)=i z(t), z(0)=1", 't', 'z')] {
+        let k = Sheet::new(&[row]).set("motion", true).kind(0);
+        assert!(k.contains(&format!("複素の時間 {t} でたどった解 {w}")) && !k.contains("縦の軸"), "{row}: {k}");
+    }
+}
+
 /// 値の無い所・決まらない所は、理由を言う
 #[test]
 fn refusals() {

@@ -6,6 +6,7 @@
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
   import { RIEMANN_METHODS, pointComponents, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, isRangeless, UNDRAWN_RANGELESS, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
+  import { writtenStates } from './odeSystems'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
   import { complexButtonOffered, complexCoordsOffered, declaredNames, partName } from './complexCoords'
@@ -3155,7 +3156,7 @@
         </div>
       {/if}
       <!-- 常微分方程式の初期値（計画 M9）。空欄は既定の値（状態は 1、導関数は 0）。リスト [0, 1, 2] なら何本も描く -->
-      {#each item.odeStates as st, k (st)}
+      {#each writtenStates(item.latex, item.odeStates) ?? [] as st, k (st)}
         <div class="param-range">
           <span>{prettyOde(st)}</span>
           <MathInput

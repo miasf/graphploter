@@ -49,11 +49,23 @@ export function isConditionRow(source: string | null, name: string, params: Read
   return mentions(s, name)
 }
 
+/** 行ごとの、不定積分を決める名前。f(x)=x^2 と決めた f の f'(x)=2x は、確かめる等式なので入れない */
+function primitiveNames(rows: (string | null)[], params: ReadonlySet<string>): ReturnType<typeof primitiveName>[] {
+  const names = rows.map(primitiveName)
+  if (!names.some((n) => n?.slope)) return names
+  const written = new Set<string>()
+  rows.forEach((r, k) => {
+    const head = r === null || names[k] !== null ? null : /^([A-Za-z]\w*|\{\w+\})\(((?:[A-Za-z]|\{\w+\})(?:,(?:[A-Za-z]|\{\w+\}))*)\)=/.exec(tight(r))
+    if (head !== null && !head[2].split(',').some((a) => params.has(a.replace(/[{}]/g, '')))) written.add(head[1])
+  })
+  return names.map((n) => (n !== null && n.slope && written.has(n.name) ? null : n))
+}
+
 /** 行 `at` に渡す、不定積分の条件の行・導関数で決める行の番号 */
 export function primitiveRowsFor(rows: (string | null)[], at: number, params: ReadonlySet<string> = NONE): number[] {
   const own = rows[at] ?? null
   if (own === null) return []
-  const names = rows.map(primitiveName)
+  const names = primitiveNames(rows, params)
   if (names.every((n) => n === null)) return []
   // ほかの定義の行を通して使っている名前も
   const reached = new Set<string>()
@@ -89,12 +101,12 @@ export function primitiveRowsFor(rows: (string | null)[], at: number, params: Re
 
 /** 不定積分 F の値の等式の行（条件か、確かめる主張）の番号。図は無く、真偽と定数だけなので、非表示でも計算する */
 export function valueRowsOf(rows: (string | null)[], params: ReadonlySet<string>): number[] {
-  const names = rows.map(primitiveName).filter((n) => n !== null).map((n) => n.name)
+  const names = primitiveNames(rows, params).filter((n) => n !== null).map((n) => n.name)
   return names.length === 0 ? [] : rows.flatMap((r, k) => (names.some((n) => isConditionRow(r, n, params)) ? [k] : []))
 }
 
 /** スライダーの点での条件 F(a)=b の行の番号（名前と文字だけを見ると F(a)=… は F の定義の形なので、定義として扱わない） */
 export function sliderConditions(rows: (string | null)[], params: ReadonlySet<string>): number[] {
-  const names = rows.map(primitiveName).filter((n) => n !== null).map((n) => n.name)
+  const names = primitiveNames(rows, params).filter((n) => n !== null).map((n) => n.name)
   return names.length === 0 ? [] : rows.flatMap((r, k) => (names.some((n) => isConditionRow(r, n, params) && !isConditionRow(r, n)) ? [k] : []))
 }

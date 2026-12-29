@@ -17,13 +17,23 @@ const tidy = (latex: string) =>
 
 const PLANE = /\\in\\mathbb\{?C\}?/
 
+/** 微分方程式の式に虚数単位があるか（w' = iw。初めの条件 w(0) = i だけなら false）。U' = -iHU のような、行列かもしれない大文字のある式と、f'(z) = 2iz のような座標の関数は除く */
+const hasUnit = (text: string) =>
+  text.split(',').some((p) => {
+    const [head = '', right = ''] = p.split('=')
+    const name = /^([a-zA-Z])'+(?:\([st]\))?$|^\\frac\{d(?:\^\{?\d\}?)?([a-zA-Z])\}\{d[st](?:\^\{?\d\}?)?\}$/.exec(head)
+    if (name === null || /\\(?:mathbf|vec|boldsymbol|begin|psi|Psi)(?![a-zA-Z])/.test(p)) return false
+    const letters = right.replace(/\\(?:operatorname|mathrm)\{\w*\}|\\[a-zA-Z]+|_(?:\{[^{}]*\}|\w)/g, ' ').replaceAll(name[1] ?? name[2]!, ' ')
+    return letters.includes('i') && !/[A-Zxyz]/.test(letters)
+  })
+
 /** 時間を複素数にする微分方程式の行か: 未知関数 1 つが w か z の初期値の問題（w' = …, w(0) = …）か、t ∈ ℂ と断った行 */
 export function isComplexTime(latex: string): boolean {
   const text = tidy(latex)
   if (!text.includes('=') || /\\(?:partial|nabla|int|sum|lim|forall|exists)(?![a-zA-Z])/.test(text)) return false
   const unknowns = new Set([...text.matchAll(/([a-zA-Z])'|\\frac\{d(?:\^\{?\d\}?)?([a-zA-Z])\}\{d[a-zA-Z]/g)].map((m) => m[1] ?? m[2]))
   if (unknowns.size === 0) return false
-  if (PLANE.test(text)) return true
+  if (PLANE.test(text) || hasUnit(text)) return true
   // x' = …, y' = …, z' = … の連立は、実の時間の流れ。C'(s)W(s)² の C は経路の名前
   return ['w', 'W', 'z'].some((n) => unknowns.has(n)) && ![...unknowns].some((n) => /[xyu-v]/.test(n))
 }
@@ -69,11 +79,17 @@ export const MOTION_NAMES: Record<Motion, { on: string; title: string }> = {
   turn: { on: '元のベクトルを残す', title: '元の実部と虚部の矢印を止めて残し、回した実部の通り経路の楕円を描きます' },
 }
 
-/** 入っているか。t ∈ ℂ と断った微分方程式の行は、初めから入っている（core の views/motion/time.rs の declared と同じ） */
+/**
+ * 入っているか。t ∈ ℂ と断った微分方程式の行は、初めから入っている（core の views/motion/time.rs の declared と同じ）。
+ * 式に虚数単位のある行も初めから入れる（値が複素数で、実数の解曲線は描けない）。計算エンジンへは [`motionSent`] で渡す
+ */
 export const motionOn = (item: Row): boolean => {
   if (typeof item.view?.motion === 'boolean') return item.view.motion
-  return isComplexTime(item.latex) && PLANE.test(tidy(item.latex))
+  return isComplexTime(item.latex) && (PLANE.test(tidy(item.latex)) || hasUnit(tidy(item.latex)))
 }
+
+/** 計算エンジンへ渡す ⚙ の値: 設定に書いていないが初めから入っている行に、`motion` を足す */
+export const motionSent = (item: Row): Row['view'] => (item.view?.motion === undefined && motionOf(item) === 'time' && motionOn(item) ? { ...item.view, motion: true } : item.view)
 
 /** ボタンを押したときの書き換え。つまんで動かした点は、閉じても残す */
 export function motionToggled(item: Row): Record<string, ViewValue | undefined> {

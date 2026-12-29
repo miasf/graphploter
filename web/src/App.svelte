@@ -43,9 +43,9 @@
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
-  import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
+  import { complexRowsFor, isComplexRow, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
-  import { motionOf, motionOn } from './lib/views/motionRow'
+  import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
   import { intervalFamilies } from './lib/views/setUse'
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
@@ -208,7 +208,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
-  import { odeTakenNames, odeLine } from './lib/odeSystems'
+  import { baseOf, loneStates, plainStates, odeTakenNames, odeLine, writtenStates } from './lib/odeSystems'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
@@ -1646,7 +1646,12 @@
    * 条件だけの行 y(0) = 2 を、常微分方程式の行の初期条件にする（文書 33 の TI7）。方程式の行の id → 条件。
    * 変わったら、方程式の行と条件の行を計算し直す
    */
-  const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : it.odeStates })))
+  const ownStates = (it: PlotItem) => {
+    const states = odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : (writtenStates(it.latex, it.odeStates) ?? plainStates(it.latex, sliderNames) ?? undefined)
+    // ほかの行・スライダーが決めた名前は、未知関数ではない
+    return states?.some((s) => odeTaken.has(baseOf(s))) && loneStates(it.latex)?.[0] === states[0] ? undefined : states
+  }
+  const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: ownStates(it) })))
   /** ほかの行・スライダーが決めた名前（別々の行の連立の状態には使わない。odeSystems.ts） */
   const odeTaken = $derived(odeTakenNames(items.filter((it) => !isAux(it)).map((it) => it.latex)))
   const odeGiven = $derived(givenConditions(odeRows, odeTaken))
@@ -1665,7 +1670,7 @@
   const odeFields = (item: PlotItem): PlotItem['ode'] => {
     const given = odeGiven.get(item.id)
     if (!given || !item.odeStates) return item.ode
-    return fieldsFromRow(`${item.latex},\\ ${given.latex}`, item.odeStates, item.ode) ?? item.ode
+    return fieldsFromRow(`${item.latex},\\ ${given.latex}`, writtenStates(item.latex, item.odeStates)!, item.ode) ?? item.ode
   }
   $effect(() => {
     const [now, before] = [odeGiven, odeGivenSeen]
@@ -4398,7 +4403,7 @@
    */
   /** 不定積分 F の条件の行 F(a)=b（a はスライダー。F の 2 つ目の定義ではない） */
   const primitiveTexts = $derived(items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view))))
-  const pointConditions = $derived(new Set(sliderConditions(primitiveTexts, sliderNames).map((k) => items[k].id)))
+  const pointConditions = $derived(new Set([...sliderConditions(primitiveTexts, sliderNames), ...unitPoints(primitiveTexts)].map((k) => items[k].id)))
   /** 不定積分 F の値の等式の行（真偽だけの行） */
   const primitiveClaims = $derived(new Set(valueRowsOf(primitiveTexts, sliderNames).map((k) => items[k].id)))
   const shadowedDefs = $derived.by(() => {
@@ -5642,6 +5647,11 @@
       item.rangeSliders = undefined
       item.usedParams = []
       scheduleExact(item, '', true)
+      // 条件だと分かる前に計算した答えの注を残さない
+      if (owner && item.scene) {
+        item.scene = undefined
+        item.kind = undefined
+      }
       item.info = owner
         ? odeLine(item.latex)
           ? '連立の微分方程式の 1 つ（図は、連立のいちばん上の式の行）'
@@ -5952,7 +5962,7 @@
     // IFS のカオス・ゲームの点の数（文書 3 の I1。既定の 10 万なら付けない）
     if (item.ifsPoints) req.ifsPoints = item.ifsPoints
     // 分野ごとの見方の ⚙ の値（文書 25。ほかの定義の行の種などは「@名前 鍵=値」）
-    const view = viewRequest(item.view, viewOthers(item, source))
+    const view = viewRequest(motionSent(item), viewOthers(item, source))
     if (view) req.view = view
     const follow = quotientViews.get(item.id)
     if (follow) req.view = `${view ? `${view}\n` : ''}follow=${follow}`
@@ -6199,7 +6209,7 @@
     // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
-    const exactSource = exactOdeSource(source, wholeLatex, res.odeStates, item.ode)
+    const exactSource = exactOdeSource(source, wholeLatex, writtenStates(inputLatex, res.odeStates), item.ode)
     // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
     // もう決めた行列の名前が左の等式 A = LU（文書 37 の LN9）は真偽だけ。右辺の値を答えのように出さない
@@ -6207,12 +6217,14 @@
     else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !computedDefinition(exactSource) && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!res.defName && item.view?.line === true && shadowedDefs[item.id] !== undefined) || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
-    if (item.odeStates && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== item.odeStates.join())) {
-      odeKnown = { ...odeKnown, [item.id]: { latex: inputLatex, states: item.odeStates } }
+    // 分野ごとの見方が描く 1 本の式（w'(t) = … など）は、名前を返さないので、行の文から
+    const known = writtenStates(inputLatex, item.odeStates) ?? (res.kind.startsWith('微分方程式の系') ? loneStates(inputLatex) : null)
+    if (known && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== known.join())) {
+      odeKnown = { ...odeKnown, [item.id]: { latex: inputLatex, states: known } }
     }
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
     if (item.odeStates && item.latex === inputLatex) {
-      const synced = fieldsFromRow(item.latex, item.odeStates, item.ode)
+      const synced = fieldsFromRow(item.latex, writtenStates(item.latex, item.odeStates)!, item.ode)
       if (synced) item.ode = synced
     }
     // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）
@@ -10449,8 +10461,9 @@
   function setOdeInit(item: PlotItem, k: number, latex: string) {
     // 条件が別の行にあれば、その行を書き換える（文書 33 の TI7）。打ち直しで空になった間は、行を消さない
     for (const other of items.filter((it) => odeGiven.get(item.id)?.rows.includes(it.id))) {
-      if (!item.odeStates || !odeConditions(other.latex).some((c) => c.label === item.odeStates![k])) continue
-      const next = latex.trim() === '' ? null : rowWithInit(other.latex, item.odeStates, k, latex)
+      const states = writtenStates(item.latex, item.odeStates)
+      if (!states || !odeConditions(other.latex).some((c) => c.label === states[k])) continue
+      const next = latex.trim() === '' ? null : rowWithInit(other.latex, states, k, latex)
       if (next !== null) setLatex(other, next)
       return
     }
@@ -10459,7 +10472,7 @@
     init[k] = latex
     item.ode = { init, t0: item.ode?.t0 }
     // 行に条件 y(0) = … があれば、行も書き換える（#168）
-    const row = item.odeStates ? rowWithInit(item.latex, item.odeStates, k, latex) : null
+    const row = item.odeStates ? rowWithInit(item.latex, writtenStates(item.latex, item.odeStates)!, k, latex) : null
     if (row !== null) setLatex(item, row)
     else schedule(item, 0)
   }

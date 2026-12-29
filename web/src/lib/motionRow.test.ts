@@ -43,6 +43,7 @@ check('入れる', on, { timex: 2, motion: true })
 check('戻す', patchView(on, motionToggled(row(w, { view: on }))), { timex: 2 })
 const c = R`w'=w^2,\ w(0)=1,\ t\in\mathbb{C}`
 check('初めから', [motionOn(row(w)), motionOn(row(c))], [false, true])
+check('虚数の係数', [R`z'(t)=iz(t),\ z(0)=1`, R`\frac{du}{dt}=-2iu`, R`u'=\left(1+i\right)u,\ u(0)=1`, R`w'=w,\ w(0)=i`, R`U'(t)=-iHU(t)`, R`y'=\sin(x)y`, R`x_i'=x_i`, R`f'(z)=2iz`].map((l) => motionOn(row(l))), [true, true, true, false, false, false, false, false])
 const off = patchView(undefined, motionToggled(row(c)))
 check('外す', [off, motionOn(row(c, { view: off }))], [{ motion: false }, false])
 check('外してから入れる', patchView(off, motionToggled(row(c, { view: off }))) ?? {}, {})

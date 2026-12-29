@@ -40,5 +40,7 @@ check('導関数', slopes.map((_, k) => primitiveRowsFor(slopes, k)), [[], [0], 
 check('dF=2x dx の行にも条件', primitiveRowsFor(['dF=2x dx', 'F(0)=1'], 0), [1])
 check('微分方程式の行には渡さない', primitiveRowsFor(["F'(x)=2x", 'F(0)=1'], 0), [])
 check('真偽だけの行（非表示でも計算する）', valueRowsOf(['a=1', 'F(x)= @int(x)(x)', 'F(a)=2', 'F(2)-F(1)=1', 'F(2)', 'y=F(x)+1', 'G(x)=2'], new Set(['a'])), [2, 3])
+check('式で決めた f の導関数は、確かめる等式', ['f(x)=x^(2)', "f'(x)=2x", 'f(0)=0'].map((_, k, l) => primitiveRowsFor(l, k)), [[], [], []])
+check('スライダーの点での値は、f を決めない', primitiveRowsFor(["f'(x)=2x", 'f(a)=3', 'f(2)'], 2, new Set(['a'])), [0, 1])
 check('不定積分の無い一覧', primitiveRowsFor(['f(x)=x^(2)', 'f(0)=1'], 1), [])
 console.log('primitiveRows.test.ts: ok')

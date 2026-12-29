@@ -1,6 +1,6 @@
 // 複素解析の行の読み方を決める行（views/complexRows.ts）と、リーマン球面・格子の上の和の変換
 import { latexToText } from './latex.ts'
-import { complexRowsFor, isComplexRow } from './views/complexRows.ts'
+import { complexRowsFor, isComplexRow, unitPoints } from './views/complexRows.ts'
 
 const R = String.raw
 let failed = 0
@@ -61,6 +61,8 @@ check('アクセントの文字はそのまま', tight(latexToText(R`\hat{x}`)),
 check('格子', tight(latexToText(R`\sum_{\omega\in\Lambda\setminus\{0\}}\frac{1}{\omega^4}`)), '@sumset({omega};{omega}∈{Lambda}∖⦃0⦄)((1)/({omega}^(4)))')
 check('複素の行列式', tight(latexToText(R`\det_{\mathbb{C}}Df`)), "f'(z)")
 check('実の行列式', tight(latexToText(R`\det_{\mathbb{R}}Df`)), '@detDf')
+
+check('虚数の点での値', [unitPoints(["w'(t)=w(t)", 'w(0)=1', 'w(i)=e^(i)', 'f(i)=i^(2)']), unitPoints(['f(i)=i^(2)'])], [[2], []])
 
 if (failed) throw Error(`${failed} 件落ちました`)
 console.log('complexRows: 通りました')

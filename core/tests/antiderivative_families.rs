@@ -23,7 +23,9 @@ fn look(line: &str, flat: bool, settings: &str) -> Answer {
     let mut params = Params::new();
     for s in sliders {
         let (n, v) = s[1..].split_once('=').unwrap();
-        params.insert(n.into(), Complex64::new(v.parse().unwrap(), 0.0));
+        // `$a=1,2` は 1 + 2i
+        let (re, im) = v.split_once(',').unwrap_or((v, "0"));
+        params.insert(n.into(), Complex64::new(re.parse().unwrap(), im.parse().unwrap()));
     }
     // 画面と同じに、見る行も一覧の終わりに入れる
     let mut own = [rows.last().unwrap().to_string()];
@@ -561,6 +563,31 @@ fn one_form_claims() {
     holds(&format!("{g} ; F(3,1)-F(0,1)=9"));
     fails(&format!("{g} ; F(3,1)-F(0,1)=8"));
     depends(&format!("{g} ; F(3,1)-F(0,2)=9"), "C(y) の選び方");
+}
+
+/// 虚部のあるスライダーの点での値は、初めの条件から続けた値（実数のスライダーなら、今までどおり）
+#[test]
+fn values_at_a_complex_slider() {
+    let w = "w'(t)=((1)/(1+t)) ; w(0)=0";
+    holds(&format!("$a=1,1 ; {w} ; w(a)=ln(2+i)"));
+    fails(&format!("$a=1,1 ; {w} ; w(a)=ln(3+i)"));
+    holds(&format!("$a=1 ; {w} ; w(a)=ln(2)"));
+    fails(&format!("$a=1 ; {w} ; w(a)=ln(3)"));
+    holds("$b=0,1 ; F'(x)=x^(2) ; F(0)=0 ; F(b)=-i/3");
+    fails("$b=0,1 ; F'(x)=x^(2) ; F(0)=0 ; F(b)=i/3");
+}
+
+/// 式で決めた f の導関数の行は、確かめる等式（f を不定積分として決め直さない）
+#[test]
+fn a_derivative_of_a_written_function_is_a_claim() {
+    for f in ["f(x)=x^(2)", "g(s)=s^(2)"] {
+        let (n, x) = (&f[..1], &f[2..3]);
+        assert!(see(&format!("{n}'({x})=2{x} ; {n}(0)=0 ; {f}")).kind.contains("の定義"), "{f}");
+        assert!(see(&format!("{f} ; {n}(0)=0 ; {n}'({x})=2{x}")).kind.starts_with("成り立つ（真）"));
+        assert!(!see(&format!("{f} ; {n}(0)=0 ; {n}'({x})=3{x}")).kind.starts_with("成り立つ（真）"));
+        holds(&format!("{f} ; {n}'({x})=2{x} ; {n}(0)=0"));
+        fails(&format!("{f} ; {n}'({x})=2{x} ; {n}(0)=1"));
+    }
 }
 
 /// 部分積分・∫ f dg・d(…) の不定積分。f(x) を積 f·x と読むと、f が 1 次式のときだけ正しい式まで真になる

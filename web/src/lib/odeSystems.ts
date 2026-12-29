@@ -13,7 +13,7 @@ const COMPONENT = new RegExp(`(?:\\\\(${GREEK})|([A-Za-z]))\\s*_\\s*(?:\\{\\s*)?
 const PRIMED = new RegExp(`^${NAME}('+)(?:\\(t\\))?$`)
 const LEIBNIZ = new RegExp(`^@diff\\(t(?:,(\\d))?\\)${NAME}(?:\\(t\\))?$`)
 const CONDITION = new RegExp(`^${NAME}'*\\(.+\\)$`)
-const DEFINITION = new RegExp(`^${NAME}(?:\\([A-Za-z](?:,[A-Za-z])*\\))?=`)
+const DEFINITION = new RegExp(`^${NAME}(?:\\(([A-Za-z](?:,[A-Za-z])*)\\))?=`)
 
 /** 名前の波括弧と、添字の括弧を除く（{theta} → theta、p_(x) → p_x） */
 export const bare = (name: string) => name.replace(/[{}()]/g, '')
@@ -95,6 +95,55 @@ function readLine(latex: string): OdeLine | null {
   return { unknowns, letters: lettersOf(latex), timed: /\\d{1,3}ot(?!s)|\\frac\s*\{\s*d|\(t\)/.test(latex.replace(/\\left|\\right|\s/g, '')) }
 }
 
+const VARIABLE = '[A-Za-z]|\\{(?:tau|theta|sigma|xi)\\}'
+const LONE = new RegExp(`^${NAME}('+)(?:\\((?:${VARIABLE})\\))?$`)
+const LONE_LEIBNIZ = new RegExp(`^@diff\\((?:${VARIABLE})(?:,(\\d))?\\)${NAME}(?:\\((?:${VARIABLE})\\))?$`)
+
+/** 式が 1 本の微分方程式の行（$w'(t)=\\cdots$・$\\frac{dP}{dt}=\\cdots$・$f'(x)=\\cdots$）の、行に書いた名前での状態の成分（w・w'）。その形でなければ null */
+export function loneStates(latex: string): string[] | null {
+  if (!latex.includes('=') || !/['’]|\\d{1,3}ot(?!s)|\\prime|\\frac/.test(latex)) return null
+  let text: string
+  try {
+    text = latexToText(latex).replace(/\s+/g, '').replace(/′/g, "'")
+  } catch {
+    return null
+  }
+  let own: string[] | null = null
+  for (const part of topLevel(text)) {
+    const sides = part.split('=')
+    if (sides.length !== 2) return null
+    const [a, b] = [LONE.exec(sides[0]!), LONE_LEIBNIZ.exec(sides[0]!)]
+    if (!a && !b) {
+      if (CONDITION.test(sides[0]!)) continue
+      return null
+    }
+    if (own !== null) return null
+    const [name, order] = a ? [bare(a[1]!), a[2]!.length] : [bare(b![2]!), Number(b![1] ?? 1)]
+    own = Array.from({ length: order }, (_, i) => name + "'".repeat(i))
+  }
+  return own
+}
+
+/** 右辺の文字が、自分の名前・時間・スライダーだけの、数の微分方程式の行の状態の成分（計算エンジンの返事を待たずに分かるもの） */
+export function plainStates(latex: string, sliders: ReadonlySet<string>): string[] | null {
+  const own = loneStates(latex)
+  if (own === null || /\\begin|\\mathbf|\\vec|\\boldsymbol|\\operatorname/.test(latex)) return null
+  const known = new Set([own[0]!, 'd', 't', 'x', 'e', 'i', 'pi', ...sliders])
+  const names = [...latex.replace(/\\(?:left|right|frac|dfrac|tfrac|sqrt|cdot|times|prime|dot|ddot|quad|qquad|sin|cos|tan|sinh|cosh|tanh|ln|log|exp|arctan|arcsin|arccos)(?![A-Za-z])/g, ' ').matchAll(/\\([A-Za-z]+)|([A-Za-z])/g)].map((m) => m[1] ?? m[2]!)
+  // 組 (−sin t, cos t) はベクトルの方程式
+  return names.every((n) => known.has(n)) && topLevel(latex.replace(/\\left|\\right/g, '')).every((p) => !/\([^()]*,/.test(p)) ? own : null
+}
+
+/**
+ * 計算エンジンが返した状態の成分の名前を、行に書いた名前に直す。x, y, z でない未知関数 1 つの行は、計算エンジンが y と読み替えて解くので、
+ * 返る名前は y・y'。別の行の条件 $w(0)=0$ は、行に書いた名前で探す
+ */
+export function writtenStates(latex: string, engine: string[] | undefined): string[] | undefined {
+  if (!engine?.length) return engine
+  const own = loneStates(latex)
+  return own !== null && own.length === engine.length && !engine.includes(own[0]!) ? own : engine
+}
+
 /** 1 つの連立 */
 export interface OdeSystem {
   /** 絵を描く行（いちばん上の式の行） */
@@ -108,15 +157,21 @@ export interface OdeSystem {
 /** 値・関数を決めた行 `f(x)=…`・`v=3` の名前 */
 export function odeTakenNames(latexes: string[]): Set<string> {
   const out = new Set<string>()
+  const heads: [name: string, args: string[]][] = []
   for (const l of latexes) {
     if (!l.includes('=')) continue
     try {
       const m = DEFINITION.exec(latexToText(l).replace(/\s+/g, ''))
-      if (m) out.add(bare(m[1]!))
+      if (m && m[2] === undefined) out.add(bare(m[1]!))
+      else if (m) heads.push([bare(m[1]!), m[2]!.split(',')])
     } catch {
       // 変換できない行は名前を決めない
     }
   }
+  // a=1 の下の w(a)=… は、関数 w を決める行でなく、点 a での値
+  // w(i)=… の i は虚数単位
+  const values = new Set([...out, 'i'])
+  for (const [name, args] of heads) if (!args.some((a) => values.has(a))) out.add(name)
   return out
 }
 

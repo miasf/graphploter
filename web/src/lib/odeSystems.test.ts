@@ -1,7 +1,7 @@
 // 別々の行に書いた連立の微分方程式（odeSystems.ts）。実行: npm test -- odeSystems
 import { latexToText } from './latex.ts'
 import { givenConditions, solutionUses } from './odeConditions.ts'
-import { odeTakenNames, odeSystems } from './odeSystems.ts'
+import { loneStates, odeTakenNames, odeSystems, plainStates, writtenStates } from './odeSystems.ts'
 
 const raw = String.raw
 let failed = 0
@@ -56,6 +56,16 @@ check('d²α/dt²', text(raw`\frac{d^2\alpha}{dt^2}=1`), '@diff(t,2){alpha}=1')
 check('∂E/∂β', text(raw`\frac{\partial E}{\partial\beta}`), '@diff({beta})E')
 check('d/dβ', text(raw`\frac{d}{d\beta}\beta^2`), '@diff({beta}){beta}^(2)')
 check('測度の密度 dν/dλ はそのまま', text(raw`\frac{d\nu}{d\lambda}`), '@rnd(nu,{lambda})')
+
+// x, y, z でない未知関数 1 つの行: 計算エンジンは y と読み替えて返すので、行に書いた名前で条件を探す
+check('行に書いた名前', [raw`w^{\prime}(t)=\frac1{1+t}`, raw`P'\left(t\right)=2P\left(t\right)`, raw`\frac{dN}{dt}=N`, raw`\dot\theta=-\theta`, raw`u''=-u`, raw`f'(x)=2x,\ f(0)=1`, raw`x'=y,\ y'=-x`, 'w=2t', raw`f(x)=2x`].map(loneStates), [['w'], ['P'], ['N'], ['theta'], ['u', "u'"], ['f'], null, null, null])
+const sliders = new Set(['k'])
+check('文だけで分かる数の方程式', [raw`w^{\prime}(t)=\frac{1}{1+t}`, raw`\frac{dP}{dt}=kP\left(1-P\right)`, raw`u''=-\sin u`, "U'(t)=AU(t)", raw`u'(t)=\left(-\sin t,\cos t\right)`, "f'=g"].map((l) => plainStates(l, sliders)), [['w'], ['P'], ['u', "u'"], null, null, null])
+check('スライダーの点での値は、名前を決めない', [...odeTakenNames(['a=1+i', raw`w(a)=\ln(2+i)`, 'f(x)=x^2', 'g(b)=2', 'P(i)=3'])], ['a', 'f', 'g'])
+check('返った名前を直す', [writtenStates("w'=-w", ['y']), writtenStates("u''=-u", ['y', "y'"]), writtenStates("y'=-y", ['y']), writtenStates("x'=y,\\ y'=-x", ['x', 'y']), writtenStates("w'=-w", undefined), writtenStates("w'=-w", ['y', "y'"])], [['w'], ['u', "u'"], ['y'], ['x', 'y'], undefined, ['y', "y'"]])
+const renamed = (l: string[], states: string[]) => givenConditions(rows(l).map((r, k) => (k === 0 ? { ...r, states: writtenStates(r.latex, states) } : r))).get(0)
+check('名前の違う条件は付かない', renamed(["w'=-w", 'u(0)=1'], ['y']), undefined)
+check('同じ名前の条件が付く', renamed(["w'=-w", 'w(0)=3', 'w(1)=2'], ['y']), { latex: 'w(0)=3', rows: [1] })
 
 if (failed > 0) throw new Error(`odeSystems.ts: ${failed} 件が期待と違う`)
 console.log('odeSystems.ts: すべて成功')

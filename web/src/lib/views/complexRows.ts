@@ -67,6 +67,12 @@ export function complexTime(own: string, v: string): boolean {
   return false
 }
 
+/** 微分方程式で決まる w の、虚数 i での値の行 w(i)=… の番号（i を引数とする関数の定義ではない） */
+export function unitPoints(rows: readonly (string | null)[]): number[] {
+  const names = new Set(rows.map((r) => (r === null || r.includes('\n') ? null : unknown(r))).filter((v) => v !== null))
+  return names.size === 0 ? [] : rows.flatMap((r, k) => (names.has(/^\s*([A-Za-z])\s*'*\s*\(\s*i\s*\)\s*=/.exec(r ?? '')?.[1] ?? '') ? [k] : []))
+}
+
 /** 文の中に、文字 `v`（`c`・`{varepsilon}`）が独りであるか。c_2・c_(-1) も */
 function uses(source: string, v: string): boolean {
   const body = v.replace(/[{}]/g, (c) => `\\${c}`)

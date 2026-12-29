@@ -1665,7 +1665,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         None => {}
     }
     // y 以外の名前の未知関数 −u''=1, u(0)=0, u(1)=0 と、(pu')' の形（文書 36 の RG2）は、y の行に直してから読む
-    if let Some(o) = crate::ode::prepared(source, params).filter(|o| o.name == "y" || !crate::forms::read::differential_of(source, &o.name)) {
+    // 「複素の時間でたどる」図（views/motion）は、書いた文字のまま
+    if let Some(o) = crate::ode::prepared(source, params).filter(|_| !crate::views::settings().on("motion", false)).filter(|o| o.name == "y" || !crate::forms::read::differential_of(source, &o.name)) {
         let named = |s: String| if o.name == "y" { s } else { s.replace('y', &crate::expand::screen_name(&o.name)) };
         let mut plot = compile_row(&o.text, params, space).map_err(named)?;
         crate::forms::note_names(source, &crate::expand::current_defs().views.lines(), params);

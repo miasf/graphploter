@@ -88,8 +88,12 @@ pub(super) fn families(lines: &[&str], own: &str, params: &Params) -> Vec<Family
         if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && !line.trim().starts_with(&format!("d{name}")) && !lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && calls(l)) {
             continue;
         }
+        // f(x)=x^2 と決めた f の f'(x)=2x は、f を決める行でなく、確かめる等式
+        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && written_out(l, &name, params)) {
+            continue;
+        }
         // 複素数の時間や、経路に沿った値 w(i)・w(C(2π)) を聞く行では、微分方程式の行のまま（complex_rows/time.rs が経路に沿って続ける）
-        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && imaginary(own, lines, &name, true) {
+        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && imaginary(own, lines, &name, true, params) {
             continue;
         }
         // 未知の関数の残る q'(t)=p(t) は、連立の微分方程式
@@ -400,8 +404,13 @@ pub(super) fn reaches(text: &str, lines: &[&str], names: &[String]) -> bool {
     false
 }
 
-/// 行 `text` が、`name` を虚数の点で呼んでいるか。`paths` なら、範囲のある曲線の点 $C(b)$ も数える
-pub(super) fn imaginary(text: &str, lines: &[&str], name: &str, paths: bool) -> bool {
+/// 行 `line` が、関数 `name` を式で決めているか（$f(x)=x^2$。スライダーの点での値 $f(a)=3$ は違う）
+fn written_out(line: &str, name: &str, params: &Params) -> bool {
+    crate::parser::definition_head(line).is_some_and(|h| crate::views::unwritten(h.0.trim()) == name && !h.1.iter().any(|a| params.contains_key(a)))
+}
+
+/// 行 `text` が、`name` を虚数の点（$i$ の入った式・虚部のあるスライダー）で呼んでいるか。`paths` なら、範囲のある曲線の点 $C(b)$ も数える
+pub(super) fn imaginary(text: &str, lines: &[&str], name: &str, paths: bool, params: &Params) -> bool {
     use crate::parser::{Constant, Tok};
     let Some(s) = Scan::new(text) else { return false };
     if paths && text.contains("に沿") && s.uses(name).next().is_some() {
@@ -422,6 +431,9 @@ pub(super) fn imaginary(text: &str, lines: &[&str], name: &str, paths: bool) -> 
             return true;
         }
         for n in s.names().into_iter().filter(|n| n != name) {
+            if params.get(&n).is_some_and(|v| v.im != 0.0) {
+                return true;
+            }
             if !seen.contains(&n) {
                 let right = |l: &&str| l.split_once('=').filter(|(h, _)| h.split('(').next().is_some_and(|h| crate::views::unwritten(h.trim()) == n)).map(|(_, r)| r.to_string());
                 todo.extend(lines.iter().filter_map(right));
