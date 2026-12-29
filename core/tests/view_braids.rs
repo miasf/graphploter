@@ -315,3 +315,50 @@ fn heights_and_marks() {
     let marks: Vec<_> = s.points.iter().filter(|l| l.name == "重なる所").flat_map(points).collect();
     assert!(marks.len() == 1 && marks[0][0].hypot(marks[0][1]) < 1e-9 && (marks[0][2] - 1.0 / 3.0).abs() < 1e-9, "{marks:?}");
 }
+
+// ---- 係数の道が回ったもの --------------------------------------------------------
+
+/// z³ − 3z + c は c = ±2 で根が重なる。半径 1 は 0 個、3 は 2 個を囲む。中心 2・半径 1 は c = 2 だけ
+#[test]
+fn encircled_values_right() {
+    let with = |c: &str, words: &[&str]| has(&["z^(3)-3z+c=0", c, "0<=t<=2 pi"], words);
+    with("c=3e^(it)", &["c がまとめて回ったのは 2 つ: 根が重なる値 2（1 周）、−2（1 周）", "(1 2 3)"]);
+    with("c=e^(it)", &["根が重なる値 2、−2 のどのまわりも、合わせて 0 周", "恒等置換"]);
+    with("c=2+e^(it)", &["回ったのは 1 つ: 根が重なる値 2（1 周）。回っていないのは、根が重なる値 −2"]);
+    with("c=2+e^(-2it)", &["2（−2 周）", "恒等置換"]);
+    with("c=1+2e^(it)", &["回ったのは 1 つ", "回っていないのは、根が重なる値 −2"]);
+    // 途中で重なる道では言わない
+    has(&["z^(3)-3z+c=0", "c=2e^(it)", "0<=t<=2 pi"], &["何周したかは決まりません"]);
+    lacks(&["z^(3)-3z+c=0", "c=2e^(it)", "0<=t<=2 pi"], &["回ったのは"]);
+}
+
+/// 係数の文字の名前・方程式を変えた例。先頭の係数の零点は「無限遠」の側
+#[test]
+fn encircled_values_of_other_equations() {
+    has(&["w^(2)=b", "b=4e^(is)", "0<=s<=2 pi"], &["b がまとめて回ったのは 1 つ: 根が重なる値 0（1 周）。ほかに特別な b はありません"]);
+    // az² + z + 1: a = 1/4 で重なり、a = 0 で逃げる
+    has(&["az^(2)+z+1=0", "a=e^(it)", "0<=t<=2 pi"], &["回ったのは 2 つ: 根が重なる値 1/4（1 周）、根が無限遠へ行く値 0（1 周）"]);
+    has(&["az^(2)+z+1=0", "a=e^(it)/8", "0<=t<=2 pi"], &["回ったのは 1 つ: 根が無限遠へ行く値 0（1 周）", "回っていないのは、根が重なる値 1/4"]);
+    // z⁴ + cz + 1: 27c⁴ = 256 の 4 つ
+    has(&["z^(4)+cz+1=0", "c=3e^(it)", "0<=t<=2 pi"], &["回ったのは 4 つ", "≈1.75476"]);
+    // スライダーの入った方程式
+    let s = Sheet::new(&["z^(2)-kz+c=0", "c=5e^(it)", "0<=t<=2 pi"]).param("k", 4.0).solid().scene(0);
+    assert!(s.notes.iter().any(|n| n.contains("根が重なる値 4（1 周）")), "{:?}", s.notes);
+}
+
+/// 道の並び: 回った数を足す。交換子は、どちらも 0 周でも入れ替わる
+#[test]
+fn encircled_values_of_words() {
+    has(&looped("c={gamma}_1* {gamma}_2"), &["2（1 周）、−2（1 周）"]);
+    has(&looped("c={gamma}_1^(-1) {gamma}_2^(2)"), &["2（−1 周）、−2（2 周）"]);
+    let rows = looped("c={gamma}_1 {gamma}_2 {gamma}_1^(-1) {gamma}_2^(-1)");
+    has(&rows, &["置換 (1 3 2)", "合わせて 0 周"]);
+}
+
+/// c の行の図には、根が重なる値の点
+#[test]
+fn special_values_on_the_path() {
+    let s = Sheet::new(&["z^(3)-3z+c=0", "c=3e^(it)", "0<=t<=2 pi"]).scene(1);
+    let marks: Vec<_> = s.points.iter().filter(|l| l.name == "根が重なる値").flat_map(points).collect();
+    assert!(marks.len() == 2 && (marks[0][0] - 2.0).abs() < 1e-12 && (marks[1][0] + 2.0).abs() < 1e-12, "{marks:?}");
+}

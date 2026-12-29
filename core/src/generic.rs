@@ -741,6 +741,8 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let braid = given.first().and_then(|g| crate::views::braids::find(src, g, params));
     match (crate::declare::rewrite(src, &given, rows, params), braid) {
         (_, Some(text)) => rows[0] = text,
+        // z ∈ ℂ の宣言の下の xz²+yz+1=0（x, y は宣言に無い）は、実数の (x, y) の平面の、根が重なる所の図（views/root_shadow.rs）
+        (Err(why), None) => rows[0] = crate::views::root_shadow::declared(src, given.first(), &why).ok_or(why)?,
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));

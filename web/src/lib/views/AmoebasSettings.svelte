@@ -10,6 +10,7 @@
   const angles = $derived((item.kind ?? '').includes('偏角の像 ('))
   const regions = $derived(/dominant/.test(item.latex))
   const at = $derived([Number(item.view?.ampx ?? (angles ? 1 : 0)), Number(item.view?.ampy ?? (angles ? -1 : 0))])
+  const lines = $derived(item.view?.amptrop === true)
   const fill = $derived(!(item.view?.ampfill === false || item.view?.ampfill === 'false'))
 </script>
 
@@ -19,6 +20,11 @@
     <span class="value"><EditableValue chars={6} value={at[0]} label="解を調べる点の横の座標" onChange={(v) => onView({ ampx: v })} {...field('view.ampx')} /></span>
     <span class="value"><EditableValue chars={6} value={at[1]} label="解を調べる点の縦の座標" onChange={(v) => onView({ ampy: v })} {...field('view.ampy')} /></span>
   </div>
+  {#if !angles}
+    <div class="sliders">
+      <label><input type="checkbox" checked={lines} onchange={(e) => onView({ amptrop: e.currentTarget.checked || undefined })} /> 最大の項の線を重ねる</label>
+    </div>
+  {/if}
 {:else if regions}
   <div class="sliders">
     <label><input type="checkbox" checked={fill} onchange={(e) => onView({ ampfill: e.currentTarget.checked ? undefined : false })} /> 項ごとに塗る</label>

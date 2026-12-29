@@ -128,6 +128,7 @@ import { SAMPLES as UNBOUNDED } from './unbounded.ts'
 import { SAMPLES as OPENED } from './opened.ts'
 import { SAMPLES as SHARED_INDEX } from './sharedIndex.ts'
 import { SAMPLES as LESSONS } from './lessons.ts'
+import { SAMPLES as POLYNOMIALS } from './polynomials.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -206,7 +207,7 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み
   TENSOR_USES,
   // 教材の図（上端を動かす・両辺を並べる・収束する範囲）
-  LESSONS]
+  LESSONS, POLYNOMIALS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

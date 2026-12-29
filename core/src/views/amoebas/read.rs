@@ -369,6 +369,12 @@ impl<'a> Book<'a> {
                     r.left = format!("{text}({},{})", crate::generic::body::written(&args[0]), crate::generic::body::written(&args[1]));
                     return;
                 }
+                // 1 変数の関数は、項の矢印と最大の項だけ
+                if args.len() == 1 && matches!(r.kind, Kind::Terms | Kind::Dominant) {
+                    r.letters = [args[0].clone(), super::UNUSED.into()];
+                    r.left = format!("{text}({})", crate::generic::body::written(&args[0]));
+                    return;
+                }
                 if !args.is_empty() {
                     return r.fail(format!("{} の変数は {} 個です。2 つの複素数の関数 f(z, w) を渡してください", crate::expand::screen_name(&name), args.len()));
                 }
@@ -536,6 +542,14 @@ impl<'a> Book<'a> {
         Some(Reading { at: Some(at), member: Some(line.contains('∈')), name: None, ..r })
     }
 
+    /// 複素数 1 つの式か: 引数 1 つの関数の名前か、決まっていない文字が 1 つの式
+    fn single(&self, f: &str) -> bool {
+        match name_of(f).and_then(|n| self.define(&n)) {
+            Some((args, _)) if !args.is_empty() => args.len() == 1,
+            _ => !f.contains('=') && self.free(f, 0).len() == 1,
+        }
+    }
+
     /// 項の多角形の引数: `f,(a,b)`・`f,a,b`・`f(a,b)`・足し算の式
     fn polygon(&self, args: &[String], r: &mut Reading) {
         let (f, at) = match args {
@@ -543,6 +557,12 @@ impl<'a> Book<'a> {
                 let call = one.strip_suffix(')').and_then(|t| t.split_once('(')).and_then(|(n, inner)| {
                     let v = <[String; 2]>::try_from(split_at(inner, &[','])).ok()?;
                     (self.define(&name_of(n)?)?.0.len() == 2).then(|| (n.to_string(), v))
+                });
+                // 1 変数の f(z₀)
+                let call = call.or_else(|| {
+                    let n = &one[..one.find('(')?];
+                    let inner = inside(&one[n.len()..], '(', ')')?;
+                    (split_at(inner, &[',']).len() == 1 && self.define(&name_of(n)?)?.0.len() == 1).then(|| (n.to_string(), [inner.to_string(), "0".into()]))
                 });
                 match call {
                     Some(c) => c,
@@ -559,6 +579,8 @@ impl<'a> Book<'a> {
                     // 点の名前 p=(a,b)
                     match name_of(p).and_then(|n| self.define(&n)).and_then(|d| pair(&d.1)) {
                         Some(v) => (f.clone(), v),
+                        // 1 変数の式と、複素数 1 つの点
+                        None if self.single(f) => (f.clone(), [p.clone(), "0".into()]),
                         None => return r.fail(format!("点 {p} を (z₀, w₀) の形で書いてください")),
                     }
                 }
@@ -567,6 +589,12 @@ impl<'a> Book<'a> {
             _ => return r.fail("項の多角形は、式と点 (z₀, w₀) で書いてください".into()),
         };
         self.relation(&f, r);
+        // f = z³ − 2z + 2 と点 1 つ: 文字は 1 つ
+        if at[1] == "0" && self.single(&f) {
+            if let [z] = self.free(&f, 0).as_slice() {
+                r.letters = [z.clone(), super::UNUSED.into()];
+            }
+        }
         r.at = Some(at);
     }
 }
@@ -749,11 +777,11 @@ pub(super) fn half_planes(text: &str, letters: &[String; 2], params: &Params) ->
 }
 
 /// 項の並び: 指数の組 → 係数。負の指数もよい
-pub(super) type Terms = BTreeMap<(i32, i32), C>;
+pub(in crate::views) type Terms = BTreeMap<(i32, i32), C>;
 
 /// 多項式の分数
 #[derive(Debug, Clone)]
-pub(super) struct Fraction {
+pub(in crate::views) struct Fraction {
     pub top: Terms,
     pub under: Terms,
 }
@@ -822,7 +850,7 @@ pub(super) fn divided(top: &Terms, under: &Terms) -> Option<Terms> {
 }
 
 /// 展開した式を、文字 2 つの多項式の分数に
-pub(super) fn fraction(e: &Expr, letters: &[String; 2], params: &Params) -> Result<Fraction, String> {
+pub(in crate::views) fn fraction(e: &Expr, letters: &[String; 2], params: &Params) -> Result<Fraction, String> {
     let bad = || {
         let [a, b] = [crate::expand::screen_name(&letters[0]), crate::expand::screen_name(&letters[1])];
         format!("{a} と {b} の多項式（分数も可）の等式だけを描けます。共役・絶対値や e^{a}・√{a} のような関数のある式では、列ごとに解の全部を求められません")
