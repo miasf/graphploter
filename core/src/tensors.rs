@@ -284,6 +284,9 @@ fn compile(sheet: &Rc<Sheet>, body: &str, letters: &[String]) -> Result<Expr, St
     let mut names: Vec<String> = sheet.rules.borrow().keys().cloned().collect();
     names.extend(calc::WORDS.iter().filter(|w| !sheet.known(w)).map(|w| w.to_string()));
     names.push(text::ENTRY.into());
+    if !sheet.sets.borrow().is_empty() {
+        names.push("count".into());
+    }
     names.extend(sheet.defs.names());
     crate::parser::parse_with(&body, &names).map_err(|e| text::restored(&e.to_string()))
 }
@@ -682,6 +685,7 @@ impl Page<'_> {
         let mut way = Way::Own;
         for g in list {
             if let Some(r) = sets::rule(&g.head, &self.sheet) {
+                self.sheet.sets.borrow_mut().insert(name.into());
                 out.push(r);
                 continue;
             }
@@ -804,10 +808,11 @@ impl Page<'_> {
             let Some(Tok::Var(v)) = s.tok(k) else { return false };
             let digits = named_by(v) != v && !self.ways.contains_key(v);
             match self.ways.get(if digits { named_by(v) } else { v }) {
-                Some(Way::Family | Way::Filled) if digits => false,
+                Some(Way::Filled) => true,
+                Some(Way::Family) if digits => false,
                 Some(Way::Beside) => digits || s.tok(k + 1) == Some(&Tok::Sub) || s.tok(k + 1) == Some(&Tok::LParen),
                 // 範囲の書いてある Σ も、ここなら式のまま足せる（足せなければ、今までの道）
-                Some(Way::Family | Way::Filled) => text::subscript(&s, k).is_none_or(|(l, _)| free(&l) || l.iter().any(|t| sums.iter().any(|v| index_rows::has_letter(t, v)))),
+                Some(Way::Family) => text::subscript(&s, k).is_none_or(|(l, _)| free(&l) || l.iter().any(|t| sums.iter().any(|v| index_rows::has_letter(t, v)))),
                 Some(Way::Own) => true,
                 // M_{ij}=3ij（M の大きさは、もう決まっている）
                 Some(Way::Plain | Way::Table) => m.contains('=') && text::subscript(&s, k).is_some_and(|(l, _)| free(&l)),

@@ -163,6 +163,7 @@ fn whole_space(set: &str) -> Option<usize> {
     if let Some(n) = set.strip_prefix("ℝ^") {
         return n.trim_matches(['(', ')']).parse().ok();
     }
+    let set = set.strip_prefix('(').and_then(|t| t.strip_suffix(')')).unwrap_or(set);
     let parts = split(set, |c| c == '×');
     parts.iter().all(|p| p.trim() == "[-∞,∞]").then_some(parts.len())
 }

@@ -6426,6 +6426,10 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
   - 多重線形の値 `T(u,v,w)`、1 つ空けた `T(\cdot,v,w)`（ベクトル）。決めていないベクトルを入れれば、その成分の式
   - `\lVert T\rVert_F`・`\langle T,S\rangle`、対称化 `\operatorname{Sym}(T)`・`T_{(ij)k}`、交代化 `\operatorname{Alt}(T)`・`T_{[ij]k}`。軸が 3 本からの $\lVert T\rVert$ は $\lVert T\rVert_F$ と読む（行列は作用素ノルムのまま）
   - 軸の入れ替え `S_{kij}=T_{ijk}`。S がもう決まっていれば等式の真偽で、偽なら**違う成分を 1 つ**挙げる。`T=u\otimes v\otimes w`・`T_{ijk}=T_{jik}`・`T=0` も同じ
+  - 番号を動かした主張 `\forall i,j,k\in\{1,2\}\ T_{ijk}=u_iv_jw_k`・`\exists i,j,k\ T_{ijk}=6`（∧ ∨ ¬ ⇒ ⇔ も。範囲を書かなければテンソルの大きさから）。後ろに書いた `(1\le i,j,k\le2)`・`(\forall i,j,k)`・`k=1` も読む。成り立たない ∀ と、成り立つ ∃ には、番号を 1 組添える
+  - 成分ごとの不等式 `T_{ijk}>0`・`0\le T_{ijk}\le S_{ijk}`・`A_{ij}\ge0`（残る番号の全部で）。未定の成分があれば、真とは言わない。番号を動かす `\max_{i,j,k}T_{ijk}`・`\max_i\sum_j|A_{ij}|`、`\lVert T\rVert_1`・`\lVert T\rVert_\infty`（軸 3 本からは、成分の絶対値の和・最大）
+  - 置換の和 `\frac{1}{3!}\sum_{\sigma\in S_3}\operatorname{sgn}(\sigma)T_{\sigma(1)\sigma(2)\sigma(3)}`
+  - どの数・どのベクトルでも成り立つ等式 `T(ap+bq,r,s)=aT(p,r,s)+bT(q,r,s)`・`\forall u,v,w\in\mathbb{R}^2\ T(u,v,w)=T(v,u,w)`（決めていない文字のまま比べる）
   - `\operatorname{shape}(T)`・`\operatorname{size}(T)`・`\operatorname{ndim}(T)`（形・成分の数・軸の数）。$v^{\otimes40}$（成分が $2^{40}$ 個）でも、並べずに答える
 - 番号の文字は、その行の中だけのもの。番号の $i$ と虚数単位 $i$ は別で、ほかの行の $i^2$ は $-1$ のまま。スライダー $k$ があれば、$T_{ijk}$ は今の $k$ の断面
 - 図: 軸 3 本なら、3D 表示で $(i,j,k)$ の点（線でつながない）を値の色で（成分 1000 個まで。64 個までは数も）。2D 表示では断面を左から並べる。未定の成分は ○
