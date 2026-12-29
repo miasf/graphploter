@@ -64,7 +64,7 @@ pub(super) fn opened(sheet: &Sheet, name: &str, args: &[Expr], depth: usize) -> 
     if letters.len() != args.len() {
         return None;
     }
-    let e = crate::parser::parse_with(&text, &crate::expand::names()).ok()?;
+    let e = conditions(&crate::parser::parse_with(&text, &crate::expand::names()).ok()?);
     let e = e.substitute(&|v| letters.iter().position(|l| l == v).map(|k| args[k].clone()));
     let failed = Cell::new(false);
     let e = e.rewrite(&|e| match e {
@@ -94,6 +94,25 @@ fn has_choice(e: &Expr) -> bool {
 
 fn less(a: &Expr, b: &Expr) -> Expr {
     Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()))
+}
+
+/// 場合分けの、括弧の無い条件 $x=0$・$0\le x<1$（関係の並びの節）を、括弧のある条件と同じ論理式にそろえる
+pub(super) fn conditions(e: &Expr) -> Expr {
+    e.rewrite(&|e| {
+        let Expr::Op { op, args } = e else { return None };
+        if op != "case" || !args[1..].iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("rel:"))) {
+            return None;
+        }
+        let args = args.iter().map(|a| {
+            let Expr::Op { op, args } = a else { return conditions(a) };
+            let rels = op.strip_prefix("rel:").and_then(|r| r.chars().map(|c| Some(match c { '=' => Rel::Eq, '<' => Rel::Lt, '≤' => Rel::Le, '>' => Rel::Gt, '≥' => Rel::Ge, _ => return None })).collect::<Option<Vec<_>>>());
+            match rels {
+                Some(rels) => Expr::Cond(Box::new(Formula::Chain(crate::parser::Chain { exprs: args.iter().map(conditions).collect(), pos: vec![0; args.len()], rels }))),
+                None => conditions(a),
+            }
+        }).collect();
+        Some(Expr::Op { op: op.clone(), args })
+    })
 }
 
 /// 条件の真偽。`sign` は式の符号
@@ -333,6 +352,31 @@ impl Point<'_, '_> {
     }
 }
 
+/// 近づく側の、値の極限と導関数の極限
+pub(super) type Side = (Edge, Edge);
+
+/// 1 変数の式 `f`（文字は x）の、点 `a` での値と、左右それぞれの側の、値の極限と導関数の極限。近くで枝が 1 つに決まらなければ None
+pub(super) fn slopes_beside(f: &Expr, a: &Term, sheet: &Sheet) -> Option<(Term, Side, Side)> {
+    with_definitions(sheet, || {
+        let body = f.rewrite(&|e| match e {
+            Expr::Apply { name, primes: 0, args } => opened(sheet, name, args, 0),
+            _ => None,
+        });
+        let body = body.substitute(&|v| (v == STEP).then(|| Expr::Var(slot(0))));
+        let p = Point { sheet, calc: Calc::new(sheet.params, BTreeSet::new()), body, letters: vec![STEP.into()], at: vec![a.clone()] };
+        let here = p.calc.simple(&p.put(&p.calc.term(&p.here()?.0, &[]).ok()?, &p.at)?);
+        let side = |s: i32| -> Option<Side> {
+            let (e, _) = p.beside(0, s).filter(|b| b.1)?;
+            let near = |order: &[usize]| {
+                let t = p.calc.simple(&p.put(&p.differentiated(&e, order)?, &p.moved(0))?);
+                Some(limit_of(&crate::exact::latex::to_engine(&t), "0", s, sheet))
+            };
+            Some((near(&[])?, near(&[0])?))
+        };
+        Some((here, side(-1)?, side(1)?))
+    })
+}
+
 /// 写像 `name` の、点での偏微分の表（成分ごとの行）。どの成分も近くで式が 1 つに決まる（普通の微分でよい）か、決められなければ None。
 /// 無い偏微分があれば、そのわけ
 pub(super) fn partials(name: &str, at: &[String], sheet: &Sheet) -> Result<Option<Vec<Vec<Term>>>, String> {
@@ -535,7 +579,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let (mut out, mut from, mut used) = (String::new(), 0, Vec::new());
-    let exact = line.matches('=').count() == 1 && sheet.lines.iter().any(|l| l.contains("@cases"));
+    let exact = line.matches('=').count() <= 1 && sheet.lines.iter().any(|l| l.contains("@cases"));
     let mut k = 0;
     while k < s.len_tokens() {
         let hit = found(&s, k, sheet).filter(|f| (1..=ORDER).contains(&f.order.len())).filter(|f| {

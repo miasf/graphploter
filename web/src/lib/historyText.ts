@@ -124,6 +124,8 @@ function subject(step: Step, back: boolean, now: Flat): string {
   if (ends.length) return '表示範囲を'
   if (keys.has('g/aspect2d') || keys.has('g/log2d')) return '軸の目盛りの取り方を'
   if (keys.has('space/perspective')) return `4次元の遠近感を ${num(at('space/perspective'))}% に`
+  const beside = change('g/compare')
+  if (beside) return !beside.to ? '見方を比べるのを終わりに' : !beside.from ? '2 つの見方を並べて比べるように' : beside.to.at !== beside.from.at ? '比べる図の仕切りを' : '比べる見方を'
   if (keys.has('g/measuring')) return at('g/measuring') ? '計測の見方に' : '計測の見方を終わりに'
   if (keys.has('g/perspective')) return `遠近感を ${num(at('g/perspective'))}% に`
   if (keys.has('space/samples')) return `重ねる枚数を ${num(at('space/samples'))} に`

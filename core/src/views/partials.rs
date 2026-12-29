@@ -19,6 +19,8 @@ struct Opened {
     functions: Vec<(String, Vec<String>)>,
     /// 微分した関数の数え上げ（同じ微分は 1 回）
     derivatives: Vec<String>,
+    /// 微分の外に、引数を書かない名前 $xf_x=2f$ があるか
+    bare: bool,
 }
 
 /// 等式の片側の文を開く。読めない書き方なら None
@@ -32,6 +34,8 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
     let slice = |a: usize, b: usize| -> String { chars[pos[a]..pos.get(b).copied().unwrap_or(chars.len()).min(chars.len())].iter().collect() };
     let function = |v: &str| book.sides(v).map(|(a, _)| a).filter(|a| a.len() >= 2).map(|a| a.into_iter().map(str::to_string).collect::<Vec<_>>());
     let mut s = String::new();
+    // 開いた微分で終わっている長さ（すぐ後ろに別の微分が続けば、積の印を入れる）
+    let mut closed = 0;
     let mut k = 0;
     while k < toks.len() {
         let name = if let Tok::Var(v) = &toks[k] { Some(v.clone()) } else { None };
@@ -49,7 +53,12 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
                         return None;
                     }
                     out.derivatives.push(format!("{v}_{}", by.join("")));
+                    // f_x g_y を (∂_x f)(∂_y g) と並べると、後ろの括弧を引数と読まれる
+                    if closed > 0 && closed == s.len() {
+                        s.push('*');
+                    }
                     s.push_str(&format!("({}{call})", by.iter().rev().map(|b| format!("@diff({b}) ")).collect::<String>()));
+                    closed = s.len();
                     k = if matches!(toks.get(end + 1), Some(Tok::LParen)) { end + 2 + 2 * args.len() } else { end + 1 };
                 }
                 Some(Tok::LParen) => {
@@ -58,6 +67,7 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
                     k += 1;
                 }
                 _ => {
+                    out.bare |= !matches!(k.checked_sub(1).map(|j| &toks[j]), Some(Tok::RParen));
                     s.push_str(&call);
                     s.push(' ');
                     k += 1;
@@ -100,6 +110,11 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
                 k = end + 1;
             }
             Tok::Op(_) | Tok::Sym(_) => return None,
+            // 前の段が f_x(x,y)f_y(x,y) を (∂_x f(x,y))(∂_y f(x,y)) と開いた積
+            Tok::LParen if slope_ends(&toks, k) && matches!(toks.get(k + 1), Some(Tok::Op(o)) if o == "diff") => {
+                s.push_str("*(");
+                k += 1;
+            }
             _ => {
                 s.push_str(&slice(k, k + 1));
                 s.push(' ');
@@ -108,6 +123,22 @@ fn opened(text: &str, book: &Book, out: &mut Opened) -> Option<String> {
         }
     }
     Some(s)
+}
+
+/// 字句 k のすぐ前が、括弧でくくった微分 `(@diff(x) …)` の閉じ括弧か
+fn slope_ends(toks: &[Tok], k: usize) -> bool {
+    let mut depth = 0;
+    for j in (0..k).rev() {
+        match toks[j] {
+            Tok::RParen => depth += 1,
+            Tok::LParen => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return j + 1 < k && matches!(&toks[j + 1], Tok::Op(o) if o == "diff");
+        }
+    }
+    false
 }
 
 /// 字句 k の `(` から `(x,t)` と、定義の引数がそのまま並んでいるか
@@ -165,6 +196,16 @@ fn vector_identity(source: &str, params: &crate::eval::Params) -> Option<Scene> 
 }
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    let notes = crate::expand::notes().len();
+    let shaped = defined(row)?;
+    if !matches!(shaped, Shaped::No) || crate::expand::notes().len() > notes {
+        return Ok(shaped);
+    }
+    Ok(super::identities::judged(row).map_or(Shaped::No, Shaped::Scene))
+}
+
+/// 決めた 2 変数以上の関数の等式
+fn defined(row: &Row) -> Result<Shaped, String> {
     if let Some(scene) = vector_identity(row.source, row.params) {
         return Ok(Shaped::Scene(scene));
     }
@@ -181,6 +222,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(parts) = split_args(source) else { return Ok(Shaped::No) };
     let mut out = Opened::default();
     let mut sides = Vec::new();
+    // 引数を書かない f を f(x,y) にした等式（図の道は、名前だけの f を数と読めない）
+    let mut named = None;
     for p in &parts {
         let halves: Vec<&str> = p.text.split('=').collect();
         let [l, r] = halves[..] else { return Ok(Shaped::No) };
@@ -203,6 +246,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             };
         }
         sides.push(format!("({a})-({b})"));
+        if parts.len() == 1 && out.bare {
+            named = Some(format!("{a}={b}"));
+        }
         out.text.push_str(&p.text);
     }
     if out.functions.is_empty() {
@@ -244,7 +290,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         if let Some(d) = out_of.filter(|_| !one) {
             crate::expand::add_note(&format!("恒等式としては偽: {d}。図は、成り立つ点"));
         }
-        return Ok(Shaped::No);
+        return Ok(named.map_or(Shaped::No, Shaped::Rewrite));
     }
     forms::note_names(source, &defs.views.lines(), row.params);
     let now = verdicts.iter().any(|v| matches!(v, Zero::Always(true)));

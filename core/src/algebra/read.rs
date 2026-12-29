@@ -831,7 +831,10 @@ impl<'a> Lines<'a> {
 
     /// 演算の行 `x∧_(D)y=gcd(x,y)`・`¬_(D)x=30/x`・`x⋆y=max(0,x+y-1)`: 演算の記号・代数の名前・演算
     pub fn operation(&self, line: &str) -> Option<(char, Option<String>, OpDef)> {
-        self.operation_of(line, &|c| crate::operations::is_star(c) || matches!(c, '⊓' | '⊔'))
+        let found = self.operation_of(line, &|c| crate::operations::is_star(c) || matches!(c, '⊓' | '⊔'))?;
+        // 決めた演算を右辺でも使う行 $a\star b=b\star a$ は、決め直しでなく法則の文
+        let own = found.1.is_none() && crate::operations::is_star(found.0);
+        (!own || !line.split_once('=').is_some_and(|(_, r)| r.contains(found.0))).then_some(found)
     }
 
     /// `own`: 添字が無くても、演算の定義と読む記号

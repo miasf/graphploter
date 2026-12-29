@@ -357,7 +357,7 @@ fn poly_zeros_inside(p: &poly::Poly, a: &Point, b: &Point, budget: &super::Budge
 }
 
 /// 方程式の解（点と一般解の族）のうち (a, b) の中のもの。族の点が限りなく・多すぎるときは Err
-fn solutions_inside(s: &super::solve::Solutions, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
+pub(crate) fn solutions_inside(s: &super::solve::Solutions, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
     let mut out = Vec::new();
     for p in &s.points {
         if inside(p, a, b)? {
@@ -738,6 +738,12 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     }
     if has_dirac(f) {
         return sift(f, x, a, b, asm);
+    }
+    // 根号の中が 1 ± cos θ・1 ± sin θ の定数倍（曲線の長さ）は、半角の公式で絶対値に
+    if !complex {
+        if let Some(g) = super::half_angle::opened(f, x) {
+            return definite(&g, x, a, b, asm);
+        }
     }
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);

@@ -22,15 +22,21 @@ import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import DiscSettings from './DiscSettings.svelte'
+import LessonSettings from './LessonSettings.svelte'
 import EliminationPanel from './EliminationPanel.svelte'
 import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
+import PartialSumsPanel from './PartialSumsPanel.svelte'
+import PartialSumsSettings from './PartialSumsSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
+import ExpansionPanel from './ExpansionPanel.svelte'
+import ExpansionSettings from './ExpansionSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
 import JointSettings from './JointSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
+import KernelSettings from './KernelSettings.svelte'
 import LinesSettings from './LinesSettings.svelte'
 import ImagePanePanel from './ImagePanePanel.svelte'
 import ImagePaneSettings from './ImagePaneSettings.svelte'
@@ -44,6 +50,7 @@ import PlaneTransformSettings from './PlaneTransformSettings.svelte'
 import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
 import RiemannSettings from './RiemannSettings.svelte'
+import SightSettings from './SightSettings.svelte'
 import SignalSettings from './SignalSettings.svelte'
 import SoundBar from './SoundBar.svelte'
 import SpreadSettings from './SpreadSettings.svelte'
@@ -73,7 +80,14 @@ import SdeSettings from './SdeSettings.svelte'
 import FormsSettings from './FormsSettings.svelte'
 import SupportSettings from './SupportSettings.svelte'
 import ApproachSettings from './ApproachSettings.svelte'
+import HistoriesSettings from './HistoriesSettings.svelte'
+import FibresSettings from './FibresSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
+import TaylorTermsSettings from './TaylorTermsSettings.svelte'
+import OpenedSettings from './OpenedSettings.svelte'
+import TruthFormsPanel from './TruthFormsPanel.svelte'
+import TruthFormsSettings from './TruthFormsSettings.svelte'
+import TensorPictureSettings from './TensorPictureSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -102,13 +116,27 @@ export interface ViewPanels {
   top?: boolean
   /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
   panel?: Component<ViewPanelProps>
+  /** 式の下の欄を、式のすぐ下（見せ方の帯・▶・小さなグラフより上。ViewAbove.svelte）に出すか（押すとそれらが出入りする欄） */
+  above?: boolean
 }
 
 export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'disc', settings: DiscSettings, top: true },
+  { feature: 'tensor_picture', settings: TensorPictureSettings, top: true },
+  { feature: 'upper_end', settings: LessonSettings, top: true },
+  { feature: 'both_sides', settings: LessonSettings, top: true },
+  // 入れると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す
+  { feature: 'expansion', settings: ExpansionSettings, panel: ExpansionPanel, top: true, above: true },
+  { feature: 'partial_sums', settings: PartialSumsSettings, panel: PartialSumsPanel, top: true },
+  // 見せるものを替えると行の種類が変わりうるので、上に
+  { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
+  { feature: 'opened', settings: OpenedSettings, top: true },
+  { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
+  { feature: 'histories', settings: HistoriesSettings },
+  { feature: 'fibres', settings: FibresSettings },
   { feature: 'evidence', settings: EvidenceSettings },
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },
@@ -146,6 +174,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
+  { feature: 'sight', settings: SightSettings },
   { feature: 'tripleslices', settings: TripleSlicesSettings },
   { feature: 'sound', panel: SoundBar },
   // 推移の図を入れると subspaces の項目は消えるので、その上に
@@ -178,6 +207,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'orbit', settings: OrbitSettings },
   // 見せ方を替えると行の種類が変わり、上の項目（矢印の数など）が出入りするので、上に出す（文書 39 の WF5）
   { feature: 'forms', settings: FormsSettings, top: true },
+  // 積分核と積分方程式。図を替えると行の種類が変わり、上の項目（線の太さなど）が出入りするので、上に出す
+  { feature: 'kernel', settings: KernelSettings, top: true },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

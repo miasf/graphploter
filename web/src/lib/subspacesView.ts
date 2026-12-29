@@ -4,7 +4,7 @@ import { writtenMatrix } from './chainView.ts'
 import type { PlotItem } from './types'
 
 /** ⚙「行列の見せ方」の値（`item.view.linalg`。無ければ、ふつうの図） */
-export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'elim' | 'equiv' | 'spread'
+export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'mix' | 'cells' | 'elim' | 'equiv' | 'spread'
 
 /** 見せ方の鍵 */
 export const MATRIX_VIEW = 'linalg'
@@ -65,8 +65,8 @@ function ownViews(item: Row): MatrixView[] {
   // 行列の定義・行列だけの行（種類の文は計算エンジンの「列ベクトル」。2・3 行でない行列の定義は、文に出ない）
   const matrix = /列ベクトル/.test(item.kind ?? '') && !/^det/.test(item.kind ?? '')
   const defined = new RegExp(`^${NAME}\\\\begin\\{[pb]matrix\\}`).test(text) && MATRIX.test(text) && /&/.test(text) && !/の集合|線形写像/.test(item.kind ?? '')
-  const shown = chosen && /部分空間|直交化|作用素ノルムと条件数|の掃き出し|同値な 8 つの条件|可逆の条件/.test(item.kind ?? '')
-  if (matrix || defined || shown) return ['four', 'qr', 'norm', 'elim', 'equiv']
+  const shown = chosen && /部分空間|直交化|作用素ノルムと条件数|の混ぜ方（|の成分の格子（|の掃き出し|同値な 8 つの条件|可逆の条件/.test(item.kind ?? '')
+  if (matrix || defined || shown) return ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']
   // 作用素ノルム・条件数の行（文書 33 の TS3）: 専用の名前でも、定義 sup_{‖v‖=1} ‖Av‖ でも、計算エンジンが見つけて空の絵を重ねる。
   // Ax = b と、ベクトルを渡す関数の定義 f(v) = Av は違う
   return chosen && item.scene?.feature !== 'principal' && !/x *= *b|^[^（]+ の定義（(?:行列|ベクトル)を渡して使います）/.test(item.kind ?? '') ? ['norm'] : kept(item)

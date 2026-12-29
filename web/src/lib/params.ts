@@ -3,6 +3,7 @@
 import { definedNames, ownLetterName } from './manyDefinitions.ts'
 import type { Space } from './types'
 import { nameLatex, nameText } from './names.ts'
+import { declaredPolynomials } from './polynomialRings.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 
 /** 座標（x, y, z, w, w2, w3, …）と定数（e, i）の名前か。これらはパラメータにできない。
@@ -156,7 +157,7 @@ export function digitDefinitionName(source: string): string | null {
  */
 export function systemNames(source: string): string[] {
   // 1 行に並べた定義 p=0.99, q=0.01
-  const listed = definedNames(source)
+  const listed = [...definedNames(source), ...declaredPolynomials(source)]
   if (listed.length > 0) return listed
   const names = [...source.matchAll(/(?:^|[,(])\s*(?:([A-Za-z])|\{(\w+)\})_\([A-Za-z]\+1\)\s*(?==|,|\)\s*=)/g)].map((m) => m[1] ?? m[2])
   return names.length > 1 ? [...new Set(names)] : []
@@ -170,6 +171,8 @@ export function systemNames(source: string): string[] {
 export function functionDefinitionName(source: string): string | null {
   const m = /^\s*(?:([A-Za-z])|\{(\w+)\})_?(\d*)\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(source)
   if (m) return (m[1] ?? m[2]) + m[3]
+  // ψ(x)=…（計算エンジンの文では波括弧の無い psi。定義が無ければディガンマ関数）
+  if (/^\s*psi\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.test(source)) return 'psi'
   // 組み込みの記号と同じ字の π(x,y)=x・Γ(t)=(…)
   const own = ownLetterName(source)
   if (own) return own
@@ -191,6 +194,14 @@ export function sequenceDefinitionName(source: string): string | null {
  * 番号をつけて別の名前にする（前の 2 項を使う漸化式は、初項が 2 本要る）
  */
 export function definitionKey(name: string, source: string): string {
+  // 環だけを決める f∈𝔽₃[X] は、式を決める f(X)=… と別の行
+  if (declaredPolynomials(source).length > 0) return `${name}∈`
+  // 番号 2 つの ψ_{j,k}(x) と ψ(x)、漸化式の N_{i,0}(t) と N_{i,p}(t)、点 P_{0,0} と P_{0,1} は、どれも別の行（core/src/textbook/two_indices.rs）
+  const twice = /^\s*(?:[A-Za-z]|\{\w+\})(_(?:\(-?\d+,-?\d+\)|\([^(),]+,[^(),]+\)(?=\s*\()|(?:\d+|\([^(),]+\))\^\([^(),]+\)(?=\s*\())).*=/.exec(source)
+  if (twice) return name + twice[1]
+  // テンソルの断面 T_{::1}=A と T_{::2}=B は、どちらも T を決める別の行（core/src/tensors.rs）
+  const slice = /^\s*(?:[A-Za-z]|\{\w+\})_\((?=[^()]*[:*])(?=[^()]*\d)([:*,\s\d]+)\)\s*=/.exec(source)
+  if (slice) return `${name}_${slice[1].replace(/\s/g, '').replace(/\*/g, ':')}`
   const start = /^\s*(?:[A-Za-z]|\{\w+\})_\(?(\d+)\)?\s*=/.exec(source)
   return start && !/\d$/.test(name) ? `${name}${start[1]}` : name
 }

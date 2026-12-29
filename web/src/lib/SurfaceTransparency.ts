@@ -8,6 +8,8 @@ type DrawObject = THREE.Object3D & { material: THREE.Material }
  */
 export class SurfaceTransparency {
   private readonly materials = new WeakSet<THREE.Material>()
+  /** 画面の一部（窓）に描くときの、図の写る所と実際に描く所（GPU の画素。左下から [x, y, 幅, 高さ]）。null なら画面の全体 */
+  pane: { view: number[]; clip: number[] } | null = null
   private readonly pass = { value: false }
   private readonly depth = { value: null as THREE.DepthTexture | null }
   private readonly depthScale = { value: new THREE.Vector4() }
@@ -124,6 +126,13 @@ export class SurfaceTransparency {
     }
     this.buffers.base.setSize(width, height)
     this.buffers.layers.setSize(width, height)
+    for (const t of [this.buffers.base, this.buffers.layers]) {
+      t.scissorTest = this.pane !== null
+      if (this.pane) {
+        t.viewport.fromArray(this.pane.view)
+        t.scissor.fromArray(this.pane.clip)
+      } else if (t.viewport.z !== width || t.viewport.w !== height || t.viewport.x !== 0 || t.viewport.y !== 0) t.viewport.set(0, 0, width, height)
+    }
     return this.buffers
   }
 
@@ -132,7 +141,8 @@ export class SurfaceTransparency {
     surfaces: DrawObject[], other: DrawObject[], markers: readonly THREE.Points[]) {
     if (!surfaces.length) return
     const renderer = this.renderer
-    const { x: width, y: height } = renderer.getDrawingBufferSize(this.size)
+    // 窓に描くときは、印の深さの画像を窓と同じ大きさにする（印のシェーダーは、画像の全体を窓の全体として読む）
+    const { x: width, y: height } = this.pane ? this.size.set(this.pane.view[2], this.pane.view[3]) : renderer.getDrawingBufferSize(this.size)
     let left = width, bottom = height, right = 0, top = 0
     camera.updateMatrixWorld()
     for (const marker of markers) {

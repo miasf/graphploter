@@ -18,12 +18,12 @@ const scene = (feature: string) => ({ scene: { feature } })
 
 // 1. ⚙ を出す行
 const rows: [string, string, object, string[]][] = [
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
-  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim', 'equiv', 'spread']],
-  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'elim', 'equiv']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
+  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv', 'spread']],
+  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
   // 図にした後も、同じ行に出る（⚙ で戻せる）
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'elim', 'equiv']],
-  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm', 'elim', 'equiv']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
+  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
   [R`B=\left[\left(1,1\right),\left(2,0\right)\right]`, 'B の定義', {}, ['qr']],
   [R`\left[\left(1,1\right),\left(2,0\right)\right]`, '点 × 2', {}, ['qr']],
   [R`\operatorname{gramschmidt}\left((1,1),(2,0)\right)`, 'グラム・シュミットの正規直交化', {}, ['qr']],
@@ -40,7 +40,7 @@ const rows: [string, string, object, string[]][] = [
   [R`P=\left[\left(1,2,3,4\right),\left(0,1,0,2\right)\right]`, 'P の定義', {}, ['qr', 'spread']],
   [R`P=\left[\left(1,2,3,4\right),\left(0,1,0,2\right)\right]`, 'P の定義（広がりの向きから見た図（2 個の点・4 成分））', scene('principal'), ['qr', 'spread']],
   [R`P=\left\{\left(1,f(2,3),3,\frac{1}{2}\right),\left(0,1,0,2\right)\right\}`, '有限集合（2 個）', {}, ['spread']],
-  [R`D=\begin{pmatrix}1&2&3&4\\0&1&0&2\end{pmatrix}`, 'D の定義（広がりの向きから見た図（2 個の点・4 成分））', scene('principal'), ['four', 'qr', 'norm', 'elim', 'equiv', 'spread']],
+  [R`D=\begin{pmatrix}1&2&3&4\\0&1&0&2\end{pmatrix}`, 'D の定義（広がりの向きから見た図（2 個の点・4 成分））', scene('principal'), ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv', 'spread']],
   ['A^2', '4×4 の行列', {}, ['spread']],
   ['A^2', '広がりの向きから見た図（4 個の点・4 成分）', scene('principal'), ['spread']],
   // 誤りになっても戻せる
@@ -55,6 +55,9 @@ const rows: [string, string, object, string[]][] = [
   [R`f\left(v\right)=Av`, 'f の定義（ベクトルを渡して使います）', scene('subspaces'), []],
   [R`N\left(M\right)=\sup_{\left\|v\right\|=1}\left\|Mv\right\|`, 'N の定義（行列を渡して使います）', scene('subspaces'), []],
   // 解の図の行には、掃き出しだけ（文書 37 の LN3）
+  // 混ぜ方・成分の格子にした後も、同じ並び
+  ['uA+vB', '(uA + vB) の混ぜ方（単位円の像）', scene('subspaces'), ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
+  ['AB', 'AB の成分の格子（2 軸、2×2）', scene('subspaces'), ['four', 'qr', 'norm', 'mix', 'cells', 'elim', 'equiv']],
   ['Ax=b', 'Ax = b の解 x = (1, 1)', scene('subspaces'), ['elim']],
   [R`A\left(x,y\right)`, 'ベクトル場', {}, []],
   [R`\det A`, 'det = 3（列ベクトルが張る平行四辺形。面積は |det|）', {}, []],

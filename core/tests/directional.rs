@@ -531,3 +531,23 @@ fn smooth_points_still_agree_with_error_estimates() {
     let d = ddir("@at(@ddir((0,1)) f,x,0,y,0)", "f(x,y) = 10^(-7) abs(x)");
     assert_eq!((d.state, d.value, d.reason, d.direction), (1, 0.0, 4, 0.0), "{d:?}");
 }
+
+/// 注に、どちらの長さの読みかと、もう一方の値を書く。f = xy + x、点 (1, 1): ∇f = (2, 1)、u = (2, 3) なら 7 と 7/√13
+#[test]
+fn both_lengths_are_told() {
+    let notes = |src: &str| compiled(src, "f(x,y)=x*y+x", &[]).unwrap().1.join(" ／ ");
+    let raw = notes("@at(@dirv((2,3)) f,x,1,y,1)");
+    assert!(raw.contains("長さでは割らない") && raw.contains("7 ÷ √13 ≈ 1.94145"), "{raw}");
+    let unit = notes("@at(@ddir((2,3)) f,x,1,y,1)");
+    assert!(unit.contains("û") && unit.contains("割らなければ 7"), "{unit}");
+    // 長さが整数の向き (3, 4): 2·3 + 4 = 10、10 ÷ 5 = 2
+    let whole = notes("@at(@dirv((3,4)) f,x,1,y,1)");
+    assert!(whole.contains("10 ÷ 5 ≈ 2") || whole.contains("10 ÷ 5 = 2"), "{whole}");
+    // 長さ 1 の向きには、何も書かない
+    assert_eq!(notes("@at(@dirv((0.6,0.8)) f,x,1,y,1)"), "");
+    // 向きが勾配に直角なら、どの長さでも 0
+    assert!(notes("@at(@dirv((1,-2)) f,x,1,y,1)").contains("長さを変えても 0"));
+    // 点を決めない式は、割る長さだけ
+    let field = compiled("@dirv((1,1)) (x^2*y)", "", &["x", "y"]).unwrap().1.join(" ／ ");
+    assert!(field.contains("√2 で割る"), "{field}");
+}

@@ -395,8 +395,12 @@ fn limits_of_a_complex_variable() {
     assert_eq!(kind(&[], "@lim(z,i) ((z-i)/(z^(2)+1))=1/(2i)"), "成り立つ（真）");
     assert!(kind(&[], "@lim(z,i) ((z-i)/(z^(2)+1))=1/(3i)").starts_with("成り立たない（偽）"));
     // 向きで違う・どの向きからも大きくなる
-    for row in ["@lim(z,0) ((conj(z))/(z))", "@lim(w,0) ((conj(w))/(w))", "@lim(z,0) ((conj(z))/(z))=1", "@lim(z,0) ((Re z)/(z))", "@lim(h,0) ((conj(1+h)-1)/(h))"] {
+    for row in ["@lim(z,0) ((conj(z))/(z))", "@lim(w,0) ((conj(w))/(w))", "@lim(z,0) ((Re z)/(z))", "@lim(h,0) ((conj(1+h)-1)/(h))"] {
         assert!(kind(&[], row).starts_with("誤り: 極限は存在しません"), "{row}: {}", kind(&[], row));
+    }
+    // 値と等しいという主張は、どの値でも偽
+    for row in ["@lim(z,0) ((conj(z))/(z))=1", "@lim(z,0) ((conj(z))/(z))=2", "@lim(w,0) ((Re w)/(w))=1"] {
+        assert!(kind(&[], row).starts_with("成り立たない（偽）: 極限は存在しません"), "{row}: {}", kind(&[], row));
     }
     assert!(kind(&[], "@lim(z,i) (1/(z-i))").contains("どの向きからでも +∞"));
     // 実数の変数・複素数の印の無い z は、今までどおり

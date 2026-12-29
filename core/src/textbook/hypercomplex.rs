@@ -110,7 +110,7 @@ impl Algebra {
                         out[i ^ j].push(mul(vec![Term::int(SIGN[i][j]), a[i].clone(), b[j].clone()]));
                     }
                 }
-                out.into_iter().map(|v| tidy(add(v))).collect()
+                out.into_iter().map(|v| super::quaternion_rows::settled(tidy(add(v)))).collect()
             }
             Algebra::Quotient { low, .. } => {
                 let n = low.len();
@@ -165,7 +165,7 @@ impl Algebra {
         // e^{s+v} = e^s (cos|v| + sin|v| v/|v|)
         if *self == Algebra::Quaternion && *g == call(Func::Exp, vec![Term::Sym(U.into())]) && !a[1..].iter().all(zero) {
             let axis: Vec<usize> = (1..4).filter(|&k| !zero(&a[k])).collect();
-            let size = if let [k] = axis.as_slice() { a[*k].clone() } else { pow(tidy(add(a[1..].iter().map(|t| pow(t.clone(), Term::int(2))).collect())), Term::rat(1, 2)) };
+            let size = if let [k] = axis.as_slice() { a[*k].clone() } else { super::quaternion_rows::length(&a[1..]) };
             let grow = call(Func::Exp, vec![a[0].clone()]);
             let turned = div(call(Func::Sin, vec![size.clone()]), size.clone());
             return Ok(a.iter().enumerate().map(|(k, t)| if k == 0 { tidy(mul(vec![grow.clone(), call(Func::Cos, vec![size.clone()])])) } else { tidy(mul(vec![grow.clone(), turned.clone(), t.clone()])) }).collect());
@@ -242,7 +242,12 @@ impl Algebra {
 /// 係数の文 $3a^2b$
 pub(crate) fn coefficient(c: &Term) -> String {
     let latex = crate::exact::latex::to_latex(c, &crate::exact::latex::Style { decimal: false, input: false });
-    crate::derivatives::show::words(&latex).unwrap_or_else(|| crate::limits_state::say::term(c))
+    greek(crate::derivatives::show::words(&latex).unwrap_or_else(|| crate::limits_state::say::term(c)))
+}
+
+/// 文の中のギリシャ文字の名前を、その字に
+fn greek(text: String) -> String {
+    [("theta", "θ"), ("phi", "φ"), ("alpha", "α"), ("beta", "β"), ("delta", "δ"), ("lambda", "λ"), ("omega", "ω"), ("psi", "ψ"), ("rho", "ρ"), ("sigma", "σ"), ("tau", "τ"), ("kappa", "κ"), ("chi", "χ"), ("eta", "η")].iter().fold(text, |t, (a, b)| t.replace(a, b))
 }
 
 /// 文の、括弧の外の ` in R`・`∈ {vec_H}` を分ける
@@ -588,7 +593,7 @@ pub(crate) fn sides(text: &str) -> Option<(Vec<String>, Vec<char>)> {
 /// 2 つの係数が等しいか: 真なら Some(true)、反例の文字の値があれば Some(false)
 pub(crate) fn same(a: &Term, b: &Term, free: &[String], example: &mut Vec<(String, i64)>) -> Option<bool> {
     let d = tidy(sub(a.clone(), b.clone()));
-    if d.is_zero() || crate::discrete::letters::vanishes(&d, free) {
+    if d.is_zero() || crate::discrete::letters::vanishes(&d, free) || super::quaternion_rows::squares_joined(&d).is_zero() {
         return Some(true);
     }
     if d.is_number() {
@@ -690,6 +695,8 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let paired = of == Algebra::Quaternion && parts.iter().any(|p| page.uses_vectors(p));
     let shown = |v: &[Term]| if paired { format!("{}（{}）", of.shown(v), pair(v)) } else { of.shown(v) };
     let rule = if paired { "四元数は、数 1 つと矢印 1 本の組（i, j, k が x, y, z の向き）".to_string() } else { format!("{} の中で計算しました: {}", of.name(), of.rule()) };
+    // 主張の答えに添える式は、長ければ書かない
+    let brief = |v: &[Term]| Some(shown(v)).filter(|t| t.chars().count() <= 400).unwrap_or_else(|| "長い式".into());
     let real = if free.is_empty() { String::new() } else { format!("。{} は実数", letters_text(&free)) };
     if signs.is_empty() {
         let v = &values[0];
@@ -704,6 +711,10 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                     Err(e) => e,
                 });
             }
+        }
+        // 四元数の値なら、決める回転の軸と角
+        if of == Algebra::Quaternion && (name.is_some() || scan_name(&parts[0])) {
+            notes.extend(super::quaternion_rows::rotation(v));
         }
         let text = shown(v);
         let out = done(if name.is_some() { text } else { format!("値 {text}") }, String::new());
@@ -731,7 +742,7 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             (Some(e), equality) if e != equality => {
                 let when = if example.is_empty() { String::new() } else { format!("。反例: {}", example.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、")) };
                 notes.push(format!("{rule}{real}"));
-                return done(format!("成り立たない（偽）{when}（左辺を計算すると {}、右辺は {}）", shown(a), shown(b)), String::new());
+                return done(format!("成り立たない（偽）{when}（左辺を計算すると {}、右辺は {}）", brief(a), brief(b)), String::new());
             }
             _ => open = true,
         }
@@ -741,7 +752,12 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return done("真か偽か、この方法では決められません".into(), String::new());
     }
     let every = if free.is_empty() { String::new() } else { format!("。両辺が決まるどの実数 {} でも", letters_text(&free)) };
-    done(format!("成り立つ（真）{every}（計算すると {}）", shown(&values[0])), String::new())
+    done(format!("成り立つ（真）{every}（計算すると {}）", brief(&values[0])), String::new())
+}
+
+/// 名前 1 つだけの文か
+fn scan_name(text: &str) -> bool {
+    crate::generic::Scan::new(text).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(crate::parser::Tok::Var(_))))
 }
 
 /// 数の部分と矢印の部分

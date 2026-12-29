@@ -10,7 +10,7 @@ use super::Budget;
 use std::collections::BTreeMap;
 
 /// 根号 1 つ: 虚数単位を掛けるか・素数と指数（0 より大きく 1 より小さい分数 `n/d`）
-type Key = (bool, Vec<(Int, u32, u32)>);
+pub(crate) type Key = (bool, Vec<(Int, u32, u32)>);
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Rad(BTreeMap<Key, Rat>);
@@ -33,6 +33,11 @@ impl Rad {
         Rad([((true, Vec::new()), Rat::ONE)].into_iter().collect())
     }
 
+    /// 根号 1 つ（係数 1）
+    pub fn root_of(k: &Key) -> Rad {
+        Rad([(k.clone(), Rat::ONE)].into_iter().collect())
+    }
+
     pub fn is_zero(&self) -> bool {
         self.0.is_empty()
     }
@@ -47,6 +52,35 @@ impl Rad {
 
     pub fn real(&self) -> bool {
         self.0.keys().all(|k| !k.0)
+    }
+
+    /// 項の並び: 虚数単位を掛けるか・根号（素数と指数 n/d の並び）・係数
+    pub fn parts(&self) -> impl Iterator<Item = (bool, &[(Int, u32, u32)], &Rat)> {
+        self.0.iter().map(|((i, e), q)| (*i, e.as_slice(), q))
+    }
+
+    /// 複素共役
+    pub fn conj(&self) -> Rad {
+        Rad(self.0.iter().map(|(k, q)| (k.clone(), if k.0 { -q.clone() } else { q.clone() })).collect())
+    }
+
+    /// 平方根 1 つ（$q$・$q\sqrt n$ と、$\sqrt{17+12\sqrt2}=3+2\sqrt2$ のように外れる入れ子。負の数は i を掛ける）。表せなければ None
+    pub fn sqrt(&self) -> Option<Rad> {
+        let Some((k, q)) = self.0.iter().next() else { return Some(Rad::default()) };
+        if let (2, Some(a)) = (self.0.len(), self.0.get(&Key::default()).filter(|a| **a > Rat::ZERO && self.real())) {
+            // a + b, b² が有理数で、a² − b² = d²: √((a + d)/2) ± √((a − d)/2)
+            let b = self.add(&Rad::rational(-a.clone()));
+            let d = Rad::rational(a * a).add(&b.mul(&b).scale(&-Rat::ONE)).as_rational().filter(|d| *d >= Rat::ZERO)?;
+            let d = Rad::rational(d).sqrt()?.as_rational()?;
+            let half = |x: Rat| Rad::rational(x / Rat::from(2)).sqrt();
+            let (p, m) = (half(a + &d)?, half(a - &d)?);
+            let minus = b.0.values().any(|q| *q < Rat::ZERO);
+            return Some(p.add(&m.scale(&if minus { -Rat::ONE } else { Rat::ONE })));
+        }
+        if self.0.len() > 1 || k.0 {
+            return None;
+        }
+        if *q < Rat::ZERO { Some(self.scale(&-Rat::ONE).root(1, 2)?.mul(&Rad::i())) } else { self.root(1, 2) }
     }
 
     fn put(&mut self, k: Key, q: Rat) {
@@ -196,6 +230,11 @@ impl Rad {
     /// 実部と虚部の厳密値から
     pub fn of_pair(z: &(Term, Term)) -> Option<Rad> {
         Some(Rad::of_term(&z.0)?.add(&Rad::i().mul(&Rad::of_term(&z.1)?)))
+    }
+
+    /// 根号（虚数単位が付くか・素数と指数）と係数の並び
+    pub fn keyed_parts(&self) -> impl Iterator<Item = (&Key, &Rat)> {
+        self.0.iter()
     }
 
     /// 計算エンジンの式の文に

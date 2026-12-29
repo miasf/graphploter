@@ -162,11 +162,16 @@ pub(crate) fn uncounted(source: &str) -> Option<String> {
 /// 集合の個数・大きさを値に持つ関数の定義の行 $c(n)=\lvert\{k\in\mathbb N\mid k^2\le n\}\rvert$ なら、その名前。
 /// 引数の値が決まるまで数えられないので、図は描けないことがある
 pub(crate) fn counting_definition(source: &str) -> Option<String> {
-    let (name, args) = crate::parser::definition_head(source)?;
-    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
     let right = source.split_once('=')?.1;
     let sized = sized_groups(right).iter().any(|g| g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)));
-    (own && sized && crate::expand::is_defined(&name)).then_some(name)
+    waiting_definition(source).filter(|_| sized)
+}
+
+/// 引数のある定義の行 $w(u,v)=\sum_{F(x,y)=(u,v)}\cdots$ の名前（引数に数を入れてから値の決まるものの説明に）
+pub(crate) fn waiting_definition(source: &str) -> Option<String> {
+    let (name, args) = crate::parser::definition_head(source)?;
+    let own = !args.is_empty() && args.iter().all(|a| !crate::expand::is_slider(a) && !crate::expand::is_defined(a));
+    (own && crate::expand::is_defined(&name)).then_some(name)
 }
 
 /// 括弧の外の文字だけの文
@@ -481,6 +486,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 小数のスライダーは、短い小数なら書いた桁のとおり（丸めた数 1.4142135623730951 では、等しいとも違うとも言えない）
         let whole = used.iter().all(|n| params.get(n).is_some_and(|v| !crate::belongs::is_rounded(v.im) && !crate::belongs::is_rounded(v.re)) || by_formula(n, params));
         let exact = if whole { exact_order(link, &used, params, *a, *b).or_else(|| by_fractions(link, params, *a, *b)) } else { steady(link, &used, params, *a, *b) };
+        // 1 のべき根の和 Σe^{2πik/n}・cos(2π/7)+… は、円分多項式で割った余りで（検算 qa9）
+        let exact = exact.or_else(|| if link.rel != Rel::Approx && !link.numeric && whole && near(*a, *b) { by_unit_roots(link, params) } else { None });
         // 丸めの幅が、等しいとみなす許しより広い側があるか（値そのものが丸めの残りかもしれない）
         let finite = [a.re, a.im, b.re, b.im].iter().all(|v| v.is_finite());
         let blurred = || [&link.l, &link.r].iter().any(|e| crate::value::rounding_width(e, params) > 1e-9 * (1.0 + a.norm().max(b.norm())));
@@ -495,6 +502,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 途中の値が f64 に収まらない側（$\frac1{\cosh^2a}$ の a = 1000）: 厳密の道か、スライダーの字のままの恒等式で
         let beyond = exact.is_none() && !finite && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) && [&link.l, &link.r].iter().any(|e| crate::belongs::overflows(e, params));
         let exact = exact.or_else(|| if beyond && whole { beyond_range(link, &used, params) } else { None });
+        let exact = exact.or_else(|| if whole { by_values(link, params, *a, *b) } else { None });
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             None if beyond => {
@@ -516,7 +524,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED)) => {
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
@@ -605,6 +613,11 @@ impl Link {
             });
         });
         found.get()
+    }
+
+    /// 境界・縁・面の上の積分が書いてあるか
+    fn on_surface(&self) -> bool {
+        [&self.l_text, &self.r_text].iter().any(|t| t.contains("@intset(") && (t.contains("∈∂") || t.contains("{d_S}")))
     }
 
     /// ≈ の許す差（D9）: 両辺に書いた小数の、最後の桁の半分の大きいほう。小数が無ければ None（相対 10⁻³）
@@ -801,6 +814,12 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
     ordered(link, used, params, a, b).filter(agrees)
 }
 
+/// 1 のべき根の有理数倍の和どうしが、ちょうど等しいか（違うときの大小は、ここでは決めない）
+fn by_unit_roots(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    let given = |e: &Expr| e.substitute(&|n: &str| params.get(n).filter(|v| v.im == 0.0 && v.re.fract() == 0.0).map(|v| Expr::Num(v.re)));
+    crate::unit_roots::equal(&given(&link.l), &given(&link.r)).filter(|t| *t).map(|_| (std::cmp::Ordering::Equal, None))
+}
+
 /// 丸めの許しの中の差を、書いたとおりの式の分数の計算で決める（スライダー n = 40 のときの 2⁻ⁿ と 0）
 fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{fractions, num};
@@ -815,6 +834,30 @@ fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::O
     let gap = value(&link.l_text)? - value(&link.r_text)?;
     let s = num::sign(&gap);
     Some((s.cmp(&0), (s != 0).then(|| gap.to_f64().value())))
+}
+
+/// 線積分・面積分の等式（グリーンの定理の両辺など）: 左右を別々に、範囲ごと式のまま計算した値が同じか。違うときは何も言わない
+/// （展開した式には積分の範囲が残らないので、書いた文から計算し直す）
+fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    // 数値で求めた面積分は、丸めの許しより大きくずれる（半球の上の 0 が 6·10⁻⁹ になった）
+    if link.rel == Rel::Approx || !near(a, b) && !(link.on_surface() && nearly(a, b)) {
+        return None;
+    }
+    // 端に文字のある積分の導関数の値 F'(1) は、式のまま開いてから
+    if let Some([l, r]) = &link.exact {
+        let open = [l, r].map(|e| crate::views::leibniz::opened(e, params));
+        if open.iter().any(Option::is_some) {
+            let [p, q] = [(&open[0], l), (&open[1], r)].map(|(o, e)| o.clone().unwrap_or_else(|| e.clone()));
+            let gap = crate::exact::vanish::expr_with(&crate::diff::sub(p, q), params, &[]).ok()?.0;
+            return crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None));
+        }
+    }
+    if ![&link.l_text, &link.r_text].iter().any(|t| t.contains("@intset(")) {
+        return None;
+    }
+    let value = |text: &str| if let crate::exact::Outcome::Found(t) = crate::exact::evaluate(text, params).outcome { Some(t) } else { None };
+    let gap = crate::exact::term::sub(value(&link.l_text)?, value(&link.r_text)?);
+    crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None))
 }
 
 /// f64 の桁が足りない比べを、整数・分数のままか、誤差の範囲つきの計算で決める。小数の値があるときは、ごく小さい差は信じない
@@ -981,10 +1024,10 @@ fn near(a: C, b: C) -> bool {
 }
 
 /// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
-const ROUGH: &str = "積分の誤差の見積もりが目標";
+pub(crate) const ROUGH: &str = "積分の誤差の見積もりが目標";
 /// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
 /// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
-const TRACED: &str = "境界は ";
+const TRACED: [&str; 2] = ["境界は ", "曲面の縁は "];
 
 /// 値の差が、数値で求めた積分の誤差かもしれないほど小さいか
 fn nearly(a: C, b: C) -> bool {

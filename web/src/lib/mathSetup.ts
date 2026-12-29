@@ -3,7 +3,7 @@
 import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
-import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, TENSOR_KEYS, TENSOR_RANK_KEYS, fn, quickFunctions } from './calcKeys'
 import { FUNCTION_SHORTCUTS } from './autoNames'
 import { placeTip, shortTip } from './keyTip.ts'
 
@@ -156,6 +156,8 @@ const matrixPages = MATRIX_ROWS.map((keys, k) => {
 const MATRIX_LAYOUT = pagedLayout('matrix', '行列', [
   ...matrixPages, { title: '線形代数', rows: LINEAR_KEYS, arguments: argumentKeys('ABuv') },
   { title: '外積代数', rows: EXTERIOR_KEYS, arguments: argumentKeys('ABuv') },
+  { title: 'テンソル', rows: TENSOR_KEYS, arguments: argumentKeys('ABuv') },
+  { title: 'テンソルの階数', rows: TENSOR_RANK_KEYS, arguments: argumentKeys('TSab') },
   ...MATRIX_VIEW_PAGES.map((p) => ({ ...p, arguments: argumentKeys('ABuv') })),
 ])
 
@@ -906,6 +908,7 @@ const mathLabels = new Map(Object.entries({
   'ω=': '\\omega=', 'dω': 'd\\omega', 'dx∧dy': 'dx{\\wedge}dy', 'ω_p(v)': '\\omega_p(v)', 'F*ω': 'F^{\\ast}\\omega', 'ι_X': '\\iota_X', '𝓛_X': '\\mathcal{L}_X',
   'x⋆y=': 'x\\star y=', 'g=': 'g=', '⋆ω': '\\star\\omega', '⟨α,β⟩': '\\langle\\alpha,\\beta\\rangle', 'X♭': 'X^\\flat', 'ω♯': '\\omega^\\sharp', 'δω': '\\delta\\omega', 'Δ_H': '\\Delta_H',
   '∮_∂D ω': '\\oint_{\\partial D}\\omega', '∫_D dω': '\\int_D d\\omega', '∫_{C₁−C₂}': '\\int_{C_1-C_2}', 'H¹': 'H^1', '∂f': '\\partial f', '∂̄f': '\\bar\\partial f',
+  'Γᵏᵢⱼ': '\\Gamma^k_{ij}', 'g=JᵀJ': 'g_{ij}=J^{\\top}\\!J', 'S(x,y)': 'S(x,y)', 'Tᵢⱼₖ=': 'T_{ijk}=', 'Tᵢⱼ₁=': 'T_{ij1}=', 'u⊗v⊗w': 'u{\\otimes}v{\\otimes}w', 'T₁₂₁': 'T_{121}', 'Σₖ Tᵢⱼₖwₖ': '\\textstyle\\sum_k T_{ijk}w_k', 'Sₖᵢⱼ=Tᵢⱼₖ': 'S_{kij}=T_{ijk}', '‖T‖_F': '\\|T\\|_F',
   'e₁∧e₂': 'e_1{\\wedge}e_2', '⋀vᵢ': '\\bigwedge v_i', 'Λ²T': '\\Lambda^2T', 'dim Λᵏ': '\\dim\\Lambda^k', 'eⁱ(eⱼ)': 'e^i(e_j)', '⟨v⊗v⟩': '\\langle v{\\otimes}v\\rangle', '𝔽₂ⁿ': '\\mathbb{F}_2^n',
   'v²=g(v,v)': 'v^2=g(v,v)', '−nvn⁻¹': '-nvn^{-1}', 'RvR̃': 'Rv\\tilde R', 'Cl(V,g)': '\\operatorname{Cl}(V,g)', 'a∧b': 'a\\wedge b',
   'Δₓ': '\\Delta_x', 'δₓ': '\\delta_x', '∇ₓ': '\\nabla_x', 'f|ₓ': 'f|_x',

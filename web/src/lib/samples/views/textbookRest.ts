@@ -79,7 +79,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=1', param: 'c', options: slider(0.25, 2, 0.25) },
         { latex: R`\left\{\left(\frac{n}{10},\left(\prod_{k=1}^{n}\left(1+\frac{ck}{n}\right)\right)^{\frac{1}{n}}\right)\mid n\in\left\{1,\dots,30\right\}\right\}`, options: { color: BLUE } },
         { latex: R`y=e^{\int_0^1\ln\left(1+cx\right)dx}`, options: { color: RED } },
-        { latex: R`\lim_{n\to\infty}\left(\prod_{k=1}^{n}\left(1+\frac{k}{n}\right)\right)^{\frac{1}{n}}`, options: { color: BLACK } },
+        { latex: R`\lim_{n\to\infty}\left(\prod_{k=1}^{n}\left(1+\frac{k}{n}\right)\right)^{\frac{1}{n}}`, options: { color: BLACK, visible: false } },
       ],
     },
   ],

@@ -412,7 +412,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
     }
     let all_names: Vec<String> = random.iter().cloned().chain(all.iter().filter_map(|l| equal(l)).map(|p| p.0.to_string()).filter(|n| capital(n))).collect();
-    let known = |n: &String| laws.iter().any(|l| l.names.contains(n)) || drawn(n) || from_random(n);
+    let known_name = |n: &String| laws.iter().any(|l| l.names.contains(n)) || drawn(n) || from_random(n);
     // 1 つの名前の、範囲の無い定数 f_X(x)=1 は、密度がどこでも同じ値の分布（一様分布）なら確かめる行（ほかは等高線）
     let steady = |line: &str| -> Option<String> {
         let (left, right) = equal(line)?;
@@ -429,6 +429,21 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     // 決めた名前についての、文字を残した主張
     let claim = |line: &str| -> Option<String> {
         let (left, right) = equal(line)?;
+        // 母関数・平均の法則を、定義の式のまま書いた行 E[e^{tX}]=e^{t²/2}・E[aX+b]=aE[X]+b: 両辺に出る、ほかで決めていない小文字 1 つ
+        if ["@mean(", "@var("].iter().any(|h| left.starts_with(h)) {
+            let c: Vec<char> = left.chars().collect();
+            let open = c.iter().position(|c| *c == '(')?;
+            let inside: String = c[open + 1..c.len() - 1].iter().collect();
+            let own = |t: &str| -> Vec<char> {
+                let c: Vec<char> = t.chars().collect();
+                let word = |k: Option<usize>| k.and_then(|k| c.get(k)).is_some_and(|c| c.is_ascii_lowercase() || matches!(c, '_' | '@'));
+                (0..c.len()).filter(|&k| c[k].is_ascii_lowercase() && !matches!(c[k], 'e' | 'i') && !word(k.checked_sub(1)) && !word(Some(k + 1)) && c.get(k + 1) != Some(&'(')).map(|k| c[k]).collect()
+            };
+            let known = |l: &char| params.contains_key(&l.to_string()) || made(&l.to_string()).is_some();
+            let shared = own(right).into_iter().filter(|l| own(&inside).contains(l)).any(|l| !known(&l));
+            let whole = matching(&c, open) == Some(c.len() - 1) && list(right, ',').is_some_and(|v| v.len() == 1) && !right.contains(['∼', '⇔', '<', '>', '≤', '≥', '∣']);
+            return (whole && shared && !inside.contains(['∣', ';', '=', '<', '>', '≤', '≥']) && all_names.iter().any(|n| uses(&inside, n) && known_name(n))).then(|| format!("{CLAIM}{left},{right})"));
+        }
         let c: Vec<char> = left.chars().collect();
         if !matches!(c.first(), Some('f' | 'p' | 'F' | 'G' | 'M')) || c.get(1) != Some(&'_') || c.get(2) != Some(&'(') {
             return None;
@@ -437,7 +452,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let (sub, args): (String, String) = (c[3..close].iter().collect(), c[close + 1..].iter().collect());
         let args = args.trim().strip_prefix('(')?.strip_suffix(')')?;
         let letters: Vec<&str> = args.split([',', '∣']).map(str::trim).collect();
-        let about = |q: &str| all_names.iter().any(|n| uses(q, n) && known(n));
+        let about = |q: &str| all_names.iter().any(|n| uses(q, n) && known_name(n));
         let whole = list(right, ',').is_some_and(|v| v.len() == 1) && !right.contains(['∼', '⇔']);
         let own = matches!(c[0], 'G' | 'M') || sub.contains(['∣', '+', '-', '^', '*']);
         (own && whole && letters.iter().all(|l| small(l)) && sub.split(['∣', ',']).all(about) && letters.iter().any(|l| uses(right, l))).then(|| format!("{CLAIM}{left},{right})"))
@@ -448,7 +463,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         match g {
             Some(g) if laws.contains(g) => Some(g.text(LAW)),
-            Some(g) if g.names.iter().all(known) && !g.names.iter().any(|n| params.contains_key(&unwritten(n))) => Some(g.text(CHECK)),
+            Some(g) if g.names.iter().all(known_name) && !g.names.iter().any(|n| params.contains_key(&unwritten(n))) => Some(g.text(CHECK)),
             Some(_) => None,
             None => steady(line).or_else(|| level(line, &laws)).or_else(|| claim(line)),
         }

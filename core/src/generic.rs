@@ -33,7 +33,7 @@ mod points;
 pub(crate) mod related;
 mod statements;
 
-pub(crate) use body::Scan;
+pub(crate) use body::{written, Scan};
 use kinds::{Kind, Taken, KINDS};
 
 /// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）
@@ -243,6 +243,10 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     if let Some(read) = crate::complex_rows::open(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
     }
+    // 2 つの番号の漸化式・作用素 D・離散フーリエ変換・min max などの、教科書の細かい記法
+    if let Some(read) = crate::textbook::short_rows::open(src, rows, params)? {
+        return Ok(Some(crate::textbook::short_rows::again(|| open(&read, rows, params))?.unwrap_or(read)));
+    }
     // ∂f/∂x(1,5) の x が何番目の引数かを、f の行の引数の名前で決める（文書 41 の CG2）
     if let Some(read) = crate::derivatives::argument_names(src, rows, params)? {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
@@ -438,6 +442,10 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 /// どちらも $V=\mathbb R^4$・$\dim V$・$V^*$・$\Lambda^2T$ を読む。外積だけの記号（∧・⊗・Λ）がどこかにあれば外積を先に、無ければ空間を先に見る。
 /// 先に見た側で読めない行（$\Lambda^2A=-2$ のように写像を数と比べる行・$\dim V^*=n$ の文字の次元）は、もう片方が読めれば、そちらの答え
 fn linear(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 平行体の大きさ |u∧v|・曲面の E=σ_s·σ_s
+    if let Some(read) = crate::areas::open(src, rows, params) {
+        return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
+    }
     // 大きい順の固有値 λ_1(H)・λ_{\min}(H)（文書 37 の LN8）
     if let Some(read) = crate::views::matrix_open::open(src, rows, params) {
         return Ok(Some(linear(&read, rows, params)?.unwrap_or(read)));
@@ -673,15 +681,37 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 初項と規則を 1 行に並べた漸化式・ε_{123}=1（one_line_rules.rs）
+    let ruled = crate::one_line_rules::open(src, rows, params);
+    let src = ruled.as_deref().unwrap_or(src);
+    // 1 つの項に 2 回出る番号の和（textbook/repeated.rs）
+    let repeated = crate::textbook::repeated::open(src, rows, params);
+    let src = repeated.as_ref().map_or(src, |r| r.0.as_str());
+    let declared = src;
+    // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
+    let higher = crate::high_rows::open(src, rows, params);
+    let src = higher.as_deref().unwrap_or(src);
     // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
     let marked = crate::views::amoebas::open(src, rows, params);
     let src = marked.as_deref().unwrap_or(src);
+    // 決めていない行列の宣言 A,B∈M_2(ℝ) を使う行は、どの行列でもの文（matrix_letters.rs）
+    let lettered = crate::matrix_letters::open(src, rows, params)?;
+    let src = lettered.as_deref().unwrap_or(src);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える
+    // （形の宣言 A∈ℝ^(50×3) も読むので、宣言の行を外す前の一覧で）
+    let offer = crate::tensors::networks::open(declared, rows, params)?;
+    // 添字の共有 D_I(d)・w(Y)・∏_p|x|_p（views/shared_index.rs）。テンソルを決める行は、ほかの段に見せない
+    let (shared, held) = crate::views::shared_index::open(src, rows, params)?;
+    let src = shared.as_deref().unwrap_or(src);
     // 特異点の集合 Sing(f)・名前だけの f, f_x と、書き直す前の行の文（views/singular.rs）
     let singular = crate::views::singular::open(src, rows, params);
     let src = singular.as_deref().unwrap_or(src);
     let written = rows.to_vec();
+    // 番号の i'・ベクトル n の σ_n・成分の偏微分 ∂u_i/∂x_j（views/tensor_uses.rs）
+    let indexed = crate::views::tensor_uses::open(src, rows, params);
+    let src = indexed.as_ref().map_or(src, |x| x.0.as_str());
     // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
     let laws = crate::views::random::given::open(src, rows, params);
     let src = laws.as_deref().unwrap_or(src);
@@ -689,11 +719,20 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = mapped.as_deref().unwrap_or(src);
     let apart = crate::many_definitions::separated(src, rows, params);
     let src = apart.as_deref().unwrap_or(src);
+    // 集合の書き方（添えた補集合・場合分けの列・平行移動・その場の合成など）を、もう読める文に
+    let sets = crate::set_writings::open(src, rows, params)?;
+    let src = sets.as_ref().map_or(src, |s| s.0.as_str());
     let own = crate::own_letters::open(src, rows, params);
     let src = own.as_ref().map_or(src, |o| o.src.as_str());
+    // 写像から決まる計量の行 g=J^⊤J・g_{ij}=∂_iS·∂_jS を、成分の行に（DS・J を行列に開く前に）
+    let induced = crate::derivatives::induced::open(src, rows, params);
+    let src = induced.as_deref().unwrap_or(src);
     // 途中の値の名前 w_5・v_5'（座標・微分方程式の行と読む前に）
     let named = crate::derivatives::names(src, rows, params);
     let src = named.as_deref().unwrap_or(src);
+    // 商の間の写像・位数・ℂ の商・組から作る数（views/quotient/sheet.rs）
+    let divided = crate::views::quotient::sheet::open(src, rows, params)?;
+    let src = divided.as_deref().unwrap_or(src);
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
     let given = rows.to_vec();
     let plain = crate::declare::strip(src, params);
@@ -705,13 +744,47 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if let Some((_, told)) = &sets {
+        let (sliders, defs): (Vec<String>, Vec<String>) = told.names.iter().cloned().partition(|n| params.contains_key(n));
+        crate::expand::note_params(&sliders);
+        also(Vec::new(), defs);
+        told.notes.iter().for_each(|n| crate::expand::add_note(n));
+    }
+    if induced.is_some() || rows.iter().any(|r| r.starts_with("g(")) {
+        crate::derivatives::induced::used().iter().for_each(|n| crate::expand::note_used(n));
+    }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
+    crate::tensors::networks::settle(offer, rows);
+    if let Some((_, told)) = indexed {
+        crate::views::tensor_uses::told(told);
+    }
+    crate::tensors::settle(rows);
+    if let Some((_, notes)) = &repeated {
+        notes.iter().for_each(|n| crate::expand::add_note(n));
+    }
+    crate::views::shared_index::close(rows, held);
     Ok(out)
 }
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // テンソルの階数・展開・超行列式の行（tensors/ranks/）。値の決まる命令は、数・行列の文に。テンソルの行が書き換わる前に
+    let Some(read) = crate::tensor_ranks::rows::open(src, rows, params)? else { return install_tensors(src, rows, params) };
+    let out = install_tensors(&read.src, rows, params)?;
+    also(Vec::new(), read.uses);
+    read.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
+    Ok(out)
+}
+
+/// [`install_opened`] の、階数の行を開いた後
+fn install_tensors(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 構造定数で決めた積 e_ie_j=Σ C^k_{ij} e_k の行（e_i を単位ベクトルと、番号の i を虚数単位と読む前に）
+    let tabled = crate::products::open(src, rows, params)?;
+    let src = tabled.as_deref().unwrap_or(src);
+    // 添字つきのテンソルの行（番号の i を虚数単位と、⊗ を行列の積と読む前に）
+    let (tensors, _within) = crate::tensors::open(src, rows, params)?;
+    let src = tensors.as_deref().unwrap_or(src);
     // 座標平面の回転 R_{xw}(θ) は、行列の書き方なので先に。単位ベクトル e_i は、外積などの機能が自分の元として読んだ残りを
     // 番号つきの連立の微分方程式 \dot x_i = … と、その端・初めの条件 x_0 = x_n・x(0) = e_1 は、何よりも先に（x_0 = … は数列にも、e_1 は座標の点にも読める）
     let components = crate::views::states::momenta::open(src, rows);

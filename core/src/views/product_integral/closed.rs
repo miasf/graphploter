@@ -373,7 +373,7 @@ pub(crate) fn det(c: &mut Converter, op: &str, var: &str, args: &[Expr], body: &
 }
 
 /// 展開した成分の式（文字の端・無限の端のとき）。式で書けなければ理由
-pub(super) fn form(x: &crate::expand::Expander, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Mat, String> {
+pub(crate) fn form(x: &crate::expand::Expander, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Mat, String> {
     let work = crate::exact::DEFAULT_WORK / 5;
     let made = crate::exact::with_work_limit(work, || {
         let mut c = Converter::new(x.defs, x.params);

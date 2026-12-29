@@ -330,7 +330,21 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
         super::note_sliders(source, params);
         return Ok(Plot::Multi(Vec::new()));
     }
-    if !why.contains(crate::equation::MATRIX_EQUATION) {
+    // det(λI − M) = (det(λI − A))^2 の λ
+    if let Some(kind) = Some(&why).filter(|w| w.contains("ここでは使えません")).and_then(|_| super::block_quantified::lettered(source, params)) {
+        crate::expand::clear_notes();
+        crate::expand::set_kind(kind);
+        super::note_sliders(source, params);
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    // Q∈O(3)・S∈Sym(3): 行列の名前の性質を決めるだけの行（views/expansion/isotropy.rs）
+    if let Some(kind) = super::expansion::declared(source, params) {
+        crate::expand::clear_notes();
+        crate::expand::set_kind(kind);
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    // e^{t(A+B)+t^2[A,B]} のように、文字のままでは指数の値を書けない行も、数を入れて比べる
+    if !why.contains(crate::equation::MATRIX_EQUATION) && !why.contains(super::matrix_functions::NO_LETTERS) {
         return Err(why);
     }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return Err(why) };

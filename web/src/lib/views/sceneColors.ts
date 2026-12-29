@@ -2,7 +2,7 @@
 // 図（sceneLayer.ts）と、式の下の小さなグラフ・凡例（ViewPanel.svelte）が同じ色を使う。画面を使わない計算だけ（テストする）
 import { CLASS_COLORS, OTHER_COLOR, rasterColor } from '../rasterColor.ts'
 import { colormapColor } from '../valueColor.ts'
-import type { SceneCells, SceneRole } from './scene.ts'
+import type { SceneCells, ScenePalette, SceneRole } from './scene.ts'
 import * as THREE from 'three'
 
 /** sRGB の 0〜1 の 3 つの数 */
@@ -85,7 +85,7 @@ const srgb = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 
  * 値の色の表（256 段。線形の色空間 = three.js の頂点の色）。lines は線・点の色か（0 を中心にした 2 色の真ん中を、白でなく灰色にする。
  * 白い背景で線が消えないように）
  */
-export function paletteTable(palette: 'value' | 'diverging' | 'class', lines: boolean): Float32Array {
+export function paletteTable(palette: ScenePalette, lines: boolean): Float32Array {
   if (palette === 'class') {
     const out = new Float32Array(3 * CLASS_COLORS.length)
     CLASS_COLORS.forEach((c, k) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace).toArray(out, 3 * k))
@@ -93,23 +93,29 @@ export function paletteTable(palette: 'value' | 'diverging' | 'class', lines: bo
   }
   const out = new Float32Array(3 * 256)
   const c = new THREE.Color()
+  // 偏角の色の輪: 0 が赤、1/3 が緑、2/3 が青（1 周して戻る）
+  if (palette === 'phase') {
+    for (let k = 0; k < 256; k++) c.setHSL(k / 256, 0.75, 0.52, THREE.SRGBColorSpace).toArray(out, 3 * k)
+    return out
+  }
   const base = new THREE.Color()
   for (let k = 0; k < 256; k++) colormapColor(k / 255, palette === 'value' ? 'viridis' : lines ? 'facing' : 'diverge', base, c).toArray(out, 3 * k)
   return out
 }
 
 /** 値 v の、色の表の中の番号（3 の倍数。値が無ければ −1） */
-export function paletteIndex(palette: 'value' | 'diverging' | 'class', table: Float32Array, range: readonly [number, number], v: number): number {
+export function paletteIndex(palette: ScenePalette, table: Float32Array, range: readonly [number, number], v: number): number {
   if (!Number.isFinite(v)) return -1
   const n = table.length / 3
   if (palette === 'class') return 3 * (((Math.round(v) % n) + n) % n)
+  if (palette === 'phase') return 3 * (((Math.floor(256 * v) % 256) + 256) % 256)
   const [lo, hi] = range
   const t = hi > lo ? (v - lo) / (hi - lo) : 0.5
   return 3 * Math.min(255, Math.max(0, Math.round(255 * t)))
 }
 
 /** 値の範囲: 決まっていればそれ、無ければ全部の数の最小〜最大（0 を中心にした 2 色なら、0 から遠いほうの両側） */
-export function valueRange(fixed: readonly [number, number] | null, palette: 'value' | 'diverging' | 'class', lists: Iterable<ArrayLike<number>>): [number, number] {
+export function valueRange(fixed: readonly [number, number] | null, palette: ScenePalette, lists: Iterable<ArrayLike<number>>): [number, number] {
   if (fixed) return [fixed[0], fixed[1]]
   let lo = Infinity
   let hi = -Infinity
