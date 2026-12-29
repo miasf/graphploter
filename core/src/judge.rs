@@ -360,6 +360,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     // 範囲が有限と言える整数の文は、点を全部調べて（検算 qa9）
                     .or_else(|| crate::expand::isolated(|| whole_points::decide(f)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| crate::expand::isolated(|| whole_points::near_zero(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
                     .or(ahead)
                     .unwrap_or(found.answer),

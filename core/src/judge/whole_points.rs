@@ -90,6 +90,51 @@ pub(super) fn decide(f: &Formula) -> Option<(bool, Vec<(String, String)>)> {
     Some((points.is_empty() != *exists, shown))
 }
 
+/// 決まらなかった整数の文 $\forall a,b,c\in\mathbb Z\,(a^2+b^2=c^2\Rightarrow7\mid ab)$ の反例（∃ なら例）を、0 に近い組から探す。
+/// 数を入れた文は分数のまま比べるので、見つかれば確か。見つからなければ何も言わない
+pub(super) fn near_zero(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    /// 調べる組の数の目安
+    const PAIRS: usize = 30_000;
+    if let Formula::Not(a) = f {
+        return near_zero(a, params).map(|(t, shown)| (!t, shown));
+    }
+    let Formula::Quant { exists, .. } = f else { return None };
+    let (mut vars, mut conds) = (Vec::new(), Vec::new());
+    let body = peeled(f, *exists, &mut vars, &mut conds)?;
+    if vars.len() > 5 {
+        return None;
+    }
+    // 範囲は ℤ か ℕ だけ
+    let mut natural = vec![false; vars.len()];
+    for c in &conds {
+        let Formula::In(Expr::Var(v), SetE::Numbers(k)) = c else { return None };
+        natural[vars.iter().position(|w| w == v)?] |= *k == 'ℕ';
+    }
+    let mut size = 1i64;
+    while (2 * size as usize + 3).checked_pow(vars.len() as u32).is_some_and(|n| n <= PAIRS) && size < 200 {
+        size += 1;
+    }
+    // 0, 1, −1, 2, −2, … の順（ℕ は 1 から）
+    let runs: Vec<Vec<f64>> = natural.iter().map(|n| if *n { (1..=size).map(|k| k as f64).collect() } else { std::iter::once(0.0).chain((1..=size).flat_map(|k| [k as f64, -k as f64])).collect() }).collect();
+    let mut best: Option<(f64, Vec<f64>)> = None;
+    let mut pick = vec![0usize; vars.len()];
+    loop {
+        let at: Vec<f64> = pick.iter().zip(&runs).map(|(k, r)| r[*k]).collect();
+        let far = at.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        if best.as_ref().is_none_or(|b| far < b.0) {
+            let here = crate::logic::substitute(&body, &|n: &str| vars.iter().position(|v| v == n).map(|k| Expr::Num(at[k])));
+            if holds(&here, params) == Some(*exists) {
+                best = Some((far, at));
+            }
+        }
+        let Some(k) = (0..pick.len()).rev().find(|k| pick[*k] + 1 < runs[*k].len()) else { break };
+        pick[k] += 1;
+        pick[k + 1..].iter_mut().for_each(|p| *p = 0);
+    }
+    let (_, at) = best?;
+    Some((*exists, vars.iter().zip(at).map(|(v, x)| (v.clone(), format!("= {}", x.to_string().replace('-', "−")))).collect()))
+}
+
 /// ∧・∨ でつないだ文 $14\mid140\land20\mid140\land\forall m\,(\cdots)$ の真偽を、1 つ 1 つの答えから
 pub(super) fn pieces(f: &Formula, params: &Params) -> Option<bool> {
     let (parts, all) = match f {

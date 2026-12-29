@@ -14184,7 +14184,7 @@ function productsOfSets(toks: Token[]): Token[] {
 
 /**
  * `\operatorname{Res}(f,g)` が 2 つの多項式の終結式か（留数 `\operatorname{Res}(f,a)` でなく）: 右が f の文字を使う式 `x-a`・`x^2+1`・`g(x)`、
- * または関数の名前どうし `\operatorname{Res}(f,g)`。右が文字 1 つだけなら、留数の点
+ * または関数の名前どうし `\operatorname{Res}(f,g)`。右が文字 1 つだけなら、f の文字そのもの（多項式 x）のほかは、留数の点
  */
 function isResultant(f: Token[], g: Token[]): boolean {
   const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t))
@@ -14192,8 +14192,10 @@ function isResultant(f: Token[], g: Token[]): boolean {
   if (a.length === 1 && b.length === 1) return /^[fghFGHPQ]$/.test(a[0]) && /^[fghFGHPQ]$/.test(b[0])
   // 関数とその導関数 Res(f, f')（判別式の定義の式）
   if (a.length === 1 && /^[fghFGHPQ]$/.test(a[0]) && b[0] === a[0] && /^('|\^\{?\\prime\}?)$/.test(b.slice(1).join(''))) return true
-  if (b.length === 1 || a.some((t) => /^\\(d|t)?frac$/.test(t)) || a.includes('/')) return false
+  if (a.some((t) => /^\\(d|t)?frac$/.test(t)) || a.includes('/')) return false
   const main = ['z', 'w', 's', 'x', 't', 'y', 'X'].find((v) => a.includes(v))
+  // Res(x^2-4, x) の x は、点でなく多項式 x（点は、f の文字そのものでない）
+  if (b.length === 1) return a.length > 1 && b[0] === main
   return main !== undefined && b.includes(main)
 }
 

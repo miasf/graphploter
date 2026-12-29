@@ -1,6 +1,6 @@
 //! 1 のべき根の有理数倍の和 $\sum_k c_ke^{2\pi ir_k}$（$c_k,r_k\in\mathbb Q$）の、近似を使わない計算（検算 qa9）。
 //!
-//! $e^{\frac{2\pi ik}n}$・$\cos\frac{2\pi}7$・$\sin\frac\pi5$・$i$・有理数と、その和・差・積・整数のべき（割り算は、1 つの項で割るときだけ）を読む。
+//! $e^{\frac{2\pi ik}n}$・$\cos\frac{2\pi}7$・$\sin\frac\pi5$・$i$・有理数と、その和・差・積・整数のべきを読む（比べるときは、割り算と $\tan$ も、分母を払って）。
 //! 角の分母の最小公倍数を $N$ とすると、値は $P(\zeta_N)$（$P\in\mathbb Q[x]$）で、$P(\zeta_N)=0$ となるのは、円分多項式 $\Phi_N$ が $P$ を割り切るときだけ。
 //! だから、割った余りで「0 か」「有理数か」がちょうど決まる:
 //! $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$。
@@ -271,7 +271,7 @@ fn reduced(s: &Sum) -> Option<Vec<Q>> {
 fn spoken(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|x| {
-        found.set(found.get() || matches!(x, Expr::Call(Func::Cos | Func::Sin | Func::Exp, _)) || matches!(x, Expr::Bin(BinOp::Pow, a, _) if matches!(**a, Expr::Const(Constant::E))));
+        found.set(found.get() || matches!(x, Expr::Call(Func::Cos | Func::Sin | Func::Tan | Func::Exp, _)) || matches!(x, Expr::Bin(BinOp::Pow, a, _) if matches!(**a, Expr::Const(Constant::E))));
         None
     });
     found.get()
@@ -282,8 +282,46 @@ pub(crate) fn equal(a: &Expr, b: &Expr) -> Option<bool> {
     if !(spoken(a) || spoken(b)) {
         return None;
     }
-    let gap = plus(&read(a)?, &read(b)?, -1)?;
-    Some(reduced(&gap)?.iter().all(|c| c.0 == 0))
+    let ((p, q), (r, s)) = (fraction(a)?, fraction(b)?);
+    let zero = |s: &Sum| Some(reduced(s)?.iter().all(|c| c.0 == 0));
+    if zero(&q)? || zero(&s)? {
+        return None;
+    }
+    zero(&plus(&times(&p, &s)?, &times(&r, &q)?, -1)?)
+}
+
+/// 分子と分母（$\tan\frac\pi7$・$\frac1{1-\zeta}$ のように、1 つの項でない数で割る式）。分母が 0 でないかは、使う側で確かめる
+fn fraction(e: &Expr) -> Option<(Sum, Sum)> {
+    let unit = || one(Q::ZERO, Q::ONE);
+    if let Some(s) = read(e) {
+        return Some((s, unit()));
+    }
+    Some(match e {
+        Expr::Neg(a) => {
+            let (p, q) = fraction(a)?;
+            (plus(&Sum::new(), &p, -1)?, q)
+        }
+        Expr::Bin(op, a, b) if *op != BinOp::Pow => {
+            let ((p, q), (r, s)) = (fraction(a)?, fraction(b)?);
+            match op {
+                BinOp::Mul => (times(&p, &r)?, times(&q, &s)?),
+                BinOp::Div => (times(&p, &s)?, times(&q, &r)?),
+                _ => (plus(&times(&p, &s)?, &times(&r, &q)?, if *op == BinOp::Add { 1 } else { -1 })?, times(&q, &s)?),
+            }
+        }
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let k = angle(k).filter(|v| v[0].1 == 1 && v[1..].iter().all(|q| q.0 == 0) && v[0].0.abs() <= 60)?[0].0;
+            let (p, q) = fraction(a)?;
+            let (p, q) = if k < 0 { (q, p) } else { (p, q) };
+            let raised = |s: &Sum| (0..k.abs()).try_fold(unit(), |t, _| times(&t, s));
+            (raised(&p)?, raised(&q)?)
+        }
+        Expr::Call(Func::Tan, a) if a.len() == 1 => {
+            let of = |f: Func| read(&Expr::Call(f, a.clone()));
+            (of(Func::Sin)?, of(Func::Cos)?)
+        }
+        _ => return None,
+    })
 }
 
 /// 1 のべき根の和が有理数なら、その分子と分母
@@ -352,6 +390,10 @@ mod tests {
             ("e^(2pi*i/3)", "(-1+sqrt(-3))/2", true),
             ("4*sin(pi/3)^(2)", "sqrt(9)", true),
             ("cos(pi/6)", "sqrt(3/4)", true),
+            ("tan(pi/7)*tan(2pi/7)*tan(3pi/7)", "sqrt(7)", true),
+            ("tan(pi/7)*tan(2pi/7)*tan(3pi/7)", "sqrt(8)", false),
+            ("1/cos(2pi/7)+1/cos(4pi/7)+1/cos(6pi/7)", "-4", true),
+            ("tan(3pi/11)+4*sin(2pi/11)", "sqrt(11)", true),
         ] {
             assert_eq!(equal(&parsed(a), &parsed(b)), Some(t), "{a} = {b}");
         }
