@@ -6,7 +6,7 @@
 mod view;
 
 use graph_core::equation::Plot;
-use graph_core::scene::{Act, Role, Scene};
+use graph_core::scene::{Role, Scene};
 use view::{points, Sheet};
 
 fn kind(lines: &[&str]) -> String {
@@ -93,7 +93,7 @@ fn ends_are_told_apart() {
     }
 }
 
-/// 部分和は、重ねるまで描かない。ボタンは同じ所で「重ねる」「外す」が入れ替わる
+/// 部分和は、重ねるまで描かない
 #[test]
 fn partial_sums_wait_for_the_button() {
     for row in ["@sum(n,1,∞) x^(n)/n", "y=@sum(n,0,∞) x^(n)"] {
@@ -101,8 +101,6 @@ fn partial_sums_wait_for_the_button() {
         let has = |s: &Scene| s.lines.iter().any(|l| l.name.starts_with("部分和"));
         assert!(!has(&off) && off.frames.is_none(), "{row}");
         assert!(has(&on) && on.frames.is_some(), "{row}");
-        assert_eq!((off.actions[0].label.as_str(), &off.actions[0].what), ("部分和を重ねる", &Act::Set("psdraw".into(), "both".into())));
-        assert_eq!((on.actions[0].label.as_str(), &on.actions[0].what), ("部分和を外す", &Act::Set("psdraw".into(), "sum".into())));
     }
     // 値だけの行にも、和の曲線 y = Σ を描く
     let l = Sheet::new(&["@sum(n,1,∞) x^(n)/n"]).set("pscircle", true).set("psband", true).read(0).unwrap();

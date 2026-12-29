@@ -156,10 +156,6 @@ fn picture(row: &Row) -> Result<Picture, String> {
     let overlaid = !matches!(row.settings.text("psdraw"), None | Some("sum"));
     if band {
         shade(row, &mut scene, &r.series, complex);
-        let (label, to) = if overlaid { ("部分和を外す", "sum") } else { ("部分和を重ねる", "both") };
-        if r.series.circle.is_some() {
-            scene.actions.insert(0, Action { label: label.into(), what: Act::Set("psdraw".into(), to.into()) });
-        }
     }
     // 値だけの行（数直線）
     let bare = band && !complex && !r.drawn && condition::written(row.source).is_none();

@@ -524,7 +524,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && crate::expand::noted(&|n| n.starts_with(ROUGH) || n.starts_with(TRACED) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED)) => {
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
@@ -613,6 +613,11 @@ impl Link {
             });
         });
         found.get()
+    }
+
+    /// 境界・縁・面の上の積分が書いてあるか
+    fn on_surface(&self) -> bool {
+        [&self.l_text, &self.r_text].iter().any(|t| t.contains("@intset(") && (t.contains("∈∂") || t.contains("{d_S}")))
     }
 
     /// ≈ の許す差（D9）: 両辺に書いた小数の、最後の桁の半分の大きいほう。小数が無ければ None（相対 10⁻³）
@@ -834,7 +839,8 @@ fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::O
 /// 線積分・面積分の等式（グリーンの定理の両辺など）: 左右を別々に、範囲ごと式のまま計算した値が同じか。違うときは何も言わない
 /// （展開した式には積分の範囲が残らないので、書いた文から計算し直す）
 fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    if link.rel == Rel::Approx || !near(a, b) {
+    // 数値で求めた面積分は、丸めの許しより大きくずれる（半球の上の 0 が 6·10⁻⁹ になった）
+    if link.rel == Rel::Approx || !near(a, b) && !(link.on_surface() && nearly(a, b)) {
         return None;
     }
     // 端に文字のある積分の導関数の値 F'(1) は、式のまま開いてから
@@ -1021,7 +1027,7 @@ fn near(a: C, b: C) -> bool {
 pub(crate) const ROUGH: &str = "積分の誤差の見積もりが目標";
 /// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
 /// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
-const TRACED: &str = "境界は ";
+const TRACED: [&str; 2] = ["境界は ", "曲面の縁は "];
 
 /// 値の差が、数値で求めた積分の誤差かもしれないほど小さいか
 fn nearly(a: C, b: C) -> bool {

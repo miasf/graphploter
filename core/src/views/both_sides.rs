@@ -342,11 +342,13 @@ fn finished(row: &Row, rim: String, whole: String, all: Vec<Integral>, dims: usi
         return Err("縁の積分の範囲が、項ごとに違います".into());
     }
     let mut samples = oriented(&rim, row)?;
+    // 面の縁の積分では、縁の点と一緒に、面の法線も届く
+    let solid = samples.iter().all(|a| a.surface);
     if row.settings.on("sideflip", false) {
         // 裏返しは積分の前の符号で書いてあるので、点の向きはここで。立体の表面では、中へ向く法線になる
         for a in &mut samples {
             a.d = a.d.map(|c| -c);
-            a.into ^= a.surface;
+            a.into ^= solid;
         }
     }
     if samples.is_empty() {
@@ -361,7 +363,7 @@ fn finished(row: &Row, rim: String, whole: String, all: Vec<Integral>, dims: usi
         let pad = 0.05 * size;
         (area[2 * k], area[2 * k + 1]) = (lo[k] - pad, hi[k] + pad);
     }
-    if dims == 3 && !samples[0].surface {
+    if dims == 3 && !solid {
         // 面は、縁より広がっていることがある
         for k in 0..3 {
             area[2 * k] -= size;
@@ -375,12 +377,15 @@ fn finished(row: &Row, rim: String, whole: String, all: Vec<Integral>, dims: usi
         // 平面では、中の積分の中身の符号と大きさで塗る
         let density = if dims == 2 { density(&whole, row, &body.fills) } else { None };
         s.fill(match density {
-            Some((v, top)) => Layer { range: Some((-top, top)), ..fill.colored(v, Palette::Diverging) }.named("中の積分の中身（正と負）"),
-            None => fill.named(if samples[0].surface { "立体の表面" } else { "中の範囲" }),
+            Some((v, top)) => Layer { range: Some((-top, top)), ..fill.colored(v, Palette::Diverging) }.named("中の積分の中身（正は赤・負は青）"),
+            None => fill.named(if solid { "立体の表面" } else if dims == 3 { "面" } else { "中の範囲" }),
         });
     }
-    if !samples[0].surface {
-        let line = super::figure_text(&format!("∂({set})"), row, &area).map(|f| f.lines).unwrap_or_default();
+    if !solid {
+        let mut line = super::figure_text(&format!("∂({set})"), row, &area).map(|f| f.lines).unwrap_or_default();
+        if line.is_empty() {
+            line = traced(&samples, size);
+        }
         if !line.is_empty() {
             s.line(Layer::new(Role::Result, &place(&line)).named("縁"));
         }
@@ -392,10 +397,41 @@ fn finished(row: &Row, rim: String, whole: String, all: Vec<Integral>, dims: usi
         let (from, to) = if !a.surface { (-0.5 * long, 0.5 * long) } else if a.into { (-long, 0.0) } else { (0.0, long) };
         s.arrows.push(Arrow { role: Role::Result, tone: 0, from: row.place(&ends(from)), to: row.place(&ends(to)), tag: String::new() });
     }
-    let (kind, inside) = if dims == 2 { ("縁", "中") } else if samples[0].surface { ("表面", "立体の中") } else { ("縁", "面の上") };
+    let (kind, inside) = if dims == 2 { ("縁", "中") } else if solid { ("表面", "立体の中") } else { ("縁", "面の上") };
     s.note(format!("{kind}の積分 {}（矢印の向きに）", valued(&rim, row)));
-    s.note(format!("{inside}の積分 {}（{}）", valued(&whole, row), if dims == 2 { "塗りの色は、足す中身の正と負" } else if samples[0].surface { "中身は発散 ∇·F" } else { "法線の向きは、縁の矢印から右ねじ" }));
+    s.note(format!("{inside}の積分 {}（{}）", valued(&whole, row), if dims == 2 { "塗りの色は、中身が正なら赤・負なら青" } else if solid { "中身は発散 ∇·F" } else { "法線の向きは、縁の矢印から右ねじ" }));
     Ok(s)
+}
+
+/// 縁の点を、向きに沿って近い順にたどった線（縁だけの図を作れない集合のとき）
+fn traced(samples: &[Oriented], size: f64) -> Vec<f64> {
+    let rim: Vec<&Oriented> = samples.iter().filter(|a| !a.surface).collect();
+    let far = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+    let mut left: Vec<usize> = (0..rim.len()).collect();
+    let mut out: Vec<f64> = Vec::new();
+    while let Some(first) = left.pop() {
+        let mut now = first;
+        out.extend(rim[now].p);
+        // 前のほう（向きの側）で、いちばん近い点へ
+        while let Some((at, next)) = left
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| (0..3).map(|k| (rim[**j].p[k] - rim[now].p[k]) * rim[now].d[k]).sum::<f64>() > 0.0)
+            .map(|(at, j)| (at, *j))
+            .min_by(|a, b| far(rim[a.1].p, rim[now].p).total_cmp(&far(rim[b.1].p, rim[now].p)))
+            .filter(|(_, j)| far(rim[*j].p, rim[now].p) < 0.1 * size)
+        {
+            left.swap_remove(at);
+            now = next;
+            out.extend(rim[now].p);
+        }
+        // 1 周したら閉じる
+        if far(rim[now].p, rim[first].p) < 0.1 * size {
+            out.extend(rim[first].p);
+        }
+        out.extend([f64::NAN; 3]);
+    }
+    out
 }
 
 /// 平面の塗りの頂点での、中の積分の中身の値と、色の範囲。積分が 1 つでなければ、その和

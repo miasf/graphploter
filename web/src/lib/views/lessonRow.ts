@@ -62,6 +62,10 @@ export const LESSON_NAMES: Record<Lesson, { on: string; title: string }> = {
 
 export const lessonOn = (item: Row, lesson: Lesson): boolean => item.view?.[KEYS[lesson]] === true
 
+/** 「収束する範囲」の横のボタン: 部分和を重ねているか（⚙ の「描く曲線」と同じ psdraw）。押すと入れ替わる */
+export const sumsOverlaid = (item: Row): boolean => item.view?.psdraw !== undefined && item.view.psdraw !== 'sum'
+export const sumsToggled = (item: Row): Record<string, ViewValue | undefined> => ({ psdraw: sumsOverlaid(item) ? 'sum' : 'both' })
+
 /** ボタンを押したときの書き換え。上端の位置（upx）は、閉じても残す */
 export function lessonToggled(item: Row, lesson: Lesson): Record<string, ViewValue | undefined> {
   const on = lessonOn(item, lesson)

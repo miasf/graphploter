@@ -239,3 +239,30 @@ fn refusals() {
         assert!(s.notes.len() == 1 && s.notes[0].contains("描けません"), "{rows:?}: {:?}", s.notes);
     }
 }
+
+/// 数値の面積分のごく小さいずれ（下半球の上の 0 が 6·10⁻⁹）で、偽と言わない
+#[test]
+fn small_errors_are_not_a_refutation() {
+    let s = "S=⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=4,z<=0⦄";
+    let f = "F(x,y,z)=(y*z,x*z,2x*y)";
+    judged(true, &[s, f, &format!("{EDGE}={FLUX}")]);
+    judged(true, &[s, f, &format!("{FLUX}=0")]);
+    judged(false, &[s, f, &format!("{FLUX}=1/1000")]);
+    judged(true, &[s, SPIN, &format!("{EDGE}=-8pi")]);
+    judged(false, &[s, SPIN, &format!("{EDGE}=8pi")]);
+}
+
+/// 名前の立体（条件が 2 つ以上）の上の積分: 円柱・三角錐・放物面の椀
+#[test]
+fn gauss_on_named_solids() {
+    let g = "F(x,y,z)=(x^(2),y^(2),z^(2))";
+    for (v, value, wrong) in [
+        ("V=⦃(x,y,z)∣x^(2)+y^(2)<=1,0<=z<=2⦄", "4pi", "2pi"),
+        ("V=⦃(x,y,z)∣x>=0,y>=0,z>=0,x+y+z<=1⦄", "1/4", "1/5"),
+        ("V=⦃(x,y,z)∣x^(2)+y^(2)<=z,z<=1⦄", "2pi/3", "pi/3"),
+    ] {
+        judged(true, &[v, g, &format!("{OUT}={DIV}")]);
+        judged(true, &[v, g, &format!("{DIV}={value}")]);
+        judged(false, &[v, g, &format!("{DIV}={wrong}")]);
+    }
+}

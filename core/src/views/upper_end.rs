@@ -310,7 +310,7 @@ fn picture(row: &Row, x: &mut Expander, r: &Reading) -> Result<Scene, String> {
             let ts = grid(lo, hi);
             let hs: Vec<f64> = f.many(&[&ts, &vec![u; ts.len()]]).into_iter().map(cut).collect();
             let t = tiles(&at, &ts, &hs, sense, tall);
-            for (part, sign, name) in [(t.plus, 1.0f32, "足す面積（＋）"), (t.minus, -1.0, "引く面積（−）")] {
+            for (part, sign, name) in [(t.plus, 1.0f32, "足す面積（赤）"), (t.minus, -1.0, "引く面積（青）")] {
                 if !part.is_empty() {
                     let colors = vec![sign; part.len()];
                     s.fill(Layer { range: Some((-1.0, 1.0)), ..Layer::new(Role::Main, &part).colored(colors, Palette::Diverging) }.named(name));

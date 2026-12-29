@@ -12747,6 +12747,19 @@ impl<'a> Expander<'a> {
 
     fn general_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
         let n = vars.len();
+        // 名前の立体 (x, y, z) ∈ V の条件は 0 ≤ min(…) の 1 本で届く。条件ごとに分ければ、変数ごとの端が見えて、1 次元の積分に直せる
+        // （円柱 x² + y² ≤ 1, 0 ≤ z ≤ 2 の上の積分が 18 秒かかっていた）
+        let joined = |(l, _, r): &(Expr, bool, Expr)| *l == Expr::Num(0.0) && matches!(r, Expr::Call(crate::functions::Func::Min, _));
+        if n == 3 && pairs.iter().any(joined) {
+            let apart: Vec<(Expr, bool, Expr)> = pairs
+                .iter()
+                .flat_map(|p| match &p.2 {
+                    Expr::Call(crate::functions::Func::Min, parts) if joined(p) => parts.iter().map(|r| (p.0.clone(), p.1, r.clone())).collect(),
+                    _ => vec![p.clone()],
+                })
+                .collect();
+            return self.general_region(vars, &apart, body);
+        }
         let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
         let free = |e: &Expr| !vars.iter().any(|v| e.uses_var(v));
         let mut progs = Vec::new();

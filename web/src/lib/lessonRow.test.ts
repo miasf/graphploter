@@ -1,6 +1,6 @@
 // 教材の図のボタンを出す行（views/lessonRow.ts）のテスト。実行: npm test -- lessonRow
 import { hasFeature } from './views/features.ts'
-import { hasBothSides, hasMovingEnd, lessonOf, lessonOn, lessonToggled } from './views/lessonRow.ts'
+import { hasBothSides, hasMovingEnd, lessonOf, lessonOn, lessonToggled, sumsOverlaid, sumsToggled } from './views/lessonRow.ts'
 import { patchView } from './views/settings.ts'
 import type { PlotItem } from './types.ts'
 
@@ -41,6 +41,9 @@ const S = R`\sum_{n=1}^{\infty}\frac{x^n}{n}`
 const band = patchView(undefined, lessonToggled(row(S), 'disc'))
 check('収束する範囲', band, { pscircle: true, psband: true, psdraw: 'sum' })
 check('入っているか', lessonOn(row(S, { view: band }), 'disc'), true)
+const over = patchView(band, sumsToggled(row(S, { view: band })))
+check('部分和を重ねる', [sumsOverlaid(row(S, { view: band })), over, sumsOverlaid(row(S, { view: over }))], [false, { pscircle: true, psband: true, psdraw: 'both' }, true])
+check('部分和を外す', patchView(over, sumsToggled(row(S, { view: over }))), band)
 check('収束する範囲を戻す', patchView(band, lessonToggled(row(S, { view: band }), 'disc')) ?? {}, {})
 const G = R`\oint_{\partial D}F\cdot dr`
 check('両辺を戻す', patchView({ sides: true, sideflip: true }, lessonToggled(row(G, { view: { sides: true, sideflip: true } }), 'both_sides')) ?? {}, {})
