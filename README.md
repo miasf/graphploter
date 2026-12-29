@@ -3082,15 +3082,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 平面の点 `P=(0,0)`… が $d$ 個の値の添字を共有するテンソル `\operatorname{share}(\{P,Q,R\},2)`・`D_{\{P,Q,R\}}(2)`・`D_I(d)`（`I=\{P,Q,R\}`）と、`\otimes`・`\bigotimes`・`^{\otimes m}` の積。図は共有ごとの凸包（重なる辺は並べる）。
     長さは $w=\sum\Delta(I)\log_2d$、$\Delta(I)$ は凸包の周の半分（2 点なら距離、1 点なら 0）。`w(Y)`・`\Delta(\{P,Q,R\})` は式や等式の中でも使え、距離と $\log_2$ の式に直してから、いつもの厳密値・真偽の道で答える。
     積和の形 `\operatorname{share}(\sum_{i,j,k}a_{ij}b_{jk}c_{ki},(P,Q,R),2)` は、因子を順に点へ置き、同じ添字を使う点を結ぶ（個数は `(2,4,8)` と添字ごとにも）
+  - 定義の式のままでも同じ答え: `D_I(3)=\sum_{j=1}^{3}\bigotimes_{x\in I}e_j`（共有の積と $e_j$ の和の等式。全部の成分を比べる）・`\sum_{k=1}^{3}\Delta(\{P_k,P_{k+1}\})`・
+    `\forall c\in\{1,2,3\}\ \Delta(\{cA,cB\})=c\Delta(\{A,B\})`・`\forall d\in\mathbb N\ w(D_{\{P,Q\}}(d))=|P-Q|\log_2d`（両辺が $\log_2d$ の 1 次式のとき）。
+    3 点までなら、動く点 $(x,y)$ も入れられる: `\Delta(\{P,Q,(x,y)\})-\Delta(\{P,Q\})=1` は楕円、`z=\Delta(\{P,Q,(x,y)\})` は曲面
   - `\operatorname{detour}(P,Q,R)`: 3 点目 R にも配るときの増え $\Delta(\{P,Q,R\})-\Delta(\{P,Q\})$ と、増えが等しい楕円（長半径・短半径の厳密値）。直線 PQ の上のグラフは、端点の角を丸めない
   - `\operatorname{cuts}(Y,U)`: 点を 2 つに分ける切り方ごとの階数（丸めなし）と、使っている線の長さ。`U=\sum_{j=2}^{d}(e_1\otimes e_j\otimes e_j+\dots)` のように標準の基底で書いた和もよい（因子を置く点は `\operatorname{cuts}(U,(P,Q,R))`）。$w$ は独立な共有の積だけに決め、和には出さない
   - `Y^{\otimes n}=Z_n+G_n+L_n`（別の行 `Z_n=\dots` は $\sum c(n)\,T^{\otimes n}$ の形）か `\operatorname{twoerrors}(Y^{\otimes n},Z,G,L)`: 等式・$G_n$ を割り切る $2^{q_n}$・$Z_n$ の分母 $2^{b_n}$・$\lVert L_n\rVert_F/\lVert Y\rVert_F^n$・$Z_n$ の線の長さを、今の $n$ で 1 つずつ真偽で。
     成分は並べず、成分の組の種類の個数で決めるので $n=40$ でもすぐ出る。$n\to\infty$ の条件は、有限個の $n$ では決まらないので別の行に書く
   - `\operatorname{places}(\frac{45}{28})`: $\lvert x\rvert_\infty$ と、分子・分母を割り切る素数の $\lvert x\rvert_p$ の棒（$\log_2$）。積の公式 `|x|_\infty\prod_p|x|_p=1` は、有理数の値か `\forall x\in\mathbb Q\setminus\{0\}` の文で（0 では積が 0 なので、範囲の無い $x$ は断る）
+    定義のまま書いた `\prod_{p\text{ prime}}p^{-v_p(x)}`・`\prod_{p\text{ prime}}p^{v_p(360)}=360` も同じに読む
   - 式で書いたスライダー `a=\frac13`・`a=\sqrt2` の `v_3(a)`・`|a|_3` は、丸めた小数でなくその式の値で決める（$\sqrt2$ は有理数でないので断る。計算の途中で丸めた小数も断る）
   - `\operatorname{embeddings}((1+\sqrt2)^n)`: 埋め込み（$\sqrt2\mapsto\pm\sqrt2$、$\sqrt[3]2$ なら 1 の冪根倍）ごとの値と、和 $\operatorname{Tr}$・積 $\operatorname{N}$（係数で厳密に）。体を書くなら `\operatorname{embeddings}(\mathbb Q(\sqrt2,\sqrt3),1+\sqrt2)`。
     `\operatorname{Tr}_{K/\mathbb Q}`・`N_{K/\mathbb Q}` は、2 次でない根号の体（$\mathbb Q(\sqrt2,\sqrt3)$・$\mathbb Q(\sqrt[3]2)$・$\mathbb Q(i)$）と `\in\mathbb Z` の行でも読む
   - `\forall n\in\mathbb N\ (1+\sqrt2)^n+(1-\sqrt2)^n\in\mathbb Z`: 冪の和 $\sum c\,\alpha^n$ が満たす漸化式の係数と始めの数個が整数なら真、整数でない $n$ が見つかれば偽、どちらでもなければ今までの道
+    `\forall n\in\mathbb N\ \exists m\in\mathbb Z\ (1+\sqrt2)^n+(1-\sqrt2)^n=m` でも同じ
   - **空の添字**: $I=\varnothing$ なら `\prod_{i\in I}A_i` は空の組だけの 1 点（個数 1）、`\bigcup` は空集合。`\bigcap_{i\in I}A_i` は外の集合が要り、`X\cap\bigcap\dots`・
     後ろの `\text{（}X\text{ の中で）}`・定義の式 `\{x\in X\mid\forall i\in I,\ x\in A_i\}` なら $X$。書いていなければ「決まりません」
   - **コンパクト・開・閉・有界・連結**: 集合の後ろに `\text{ はコンパクト}`・`\text{ is closed}`・`\text{ は開集合でない}` と書くと真偽と理由。`\mathbb R\setminus((-\infty,0)\cup(1,\infty))` は真、

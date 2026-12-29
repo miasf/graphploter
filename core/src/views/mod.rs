@@ -337,14 +337,14 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_values", matrix_values::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // 添字つきのテンソルの行 `@tensor(番号)`（`tensors::open` が作る。無ければすぐ帰る）
+    ("tensors", tensors::row),
     // 回数が文字の行列の累乗 A^n と、その等式。大文字か括弧で始まる「…^(n)」でなければすぐ帰る
     ("symmetry", symmetry::shear::row),
     // 括弧の累乗のある多項式の等式が恒等式なら、注を足すだけ（いつも今までの道へ）
     ("symmetry", symmetry::identity),
     // 構造定数で決めた積の行 `@products(番号)`（`products::open` が作る。無ければすぐ帰る）
     ("products", products::row),
-    // 添字つきのテンソルの行 `@tensor(番号)`（`tensors::open` が作る。無ければすぐ帰る）
-    ("tensors", tensors::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
     ("exterior", exterior::row),
     // 値が複素数の分布・確率で決めた分布の行（`generic::laws` が見つける。無ければすぐ帰る）

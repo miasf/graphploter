@@ -4,7 +4,7 @@
 //! 今までの厳密値の道にそのまま渡す。値はいつも [`Tensor`]（数は軸 0 本）で、成分は聞かれた番号だけ計算する
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use super::text::{self, plain};
@@ -54,6 +54,8 @@ pub(crate) struct Sheet {
     busy: RefCell<Vec<String>>,
     /// 決めていないベクトル（$T(u,v,w)$ に入れた名前 → 成分の数）。成分は文字 $u_1,u_2,\dots$ のまま
     pub(super) generic: RefCell<BTreeMap<String, usize>>,
+    /// 決めていない数の文字（$T(ap+bq,v,w)$ の a, b・∀a∈ℝ の a）。文字のまま計算する
+    pub(super) scalars: RefCell<BTreeSet<String>>,
     /// $e_i$ の空間の次元を、書いてある番号の最大とした
     pub(super) guessed: Cell<usize>,
 }
@@ -68,6 +70,18 @@ fn is_word(op: &str, words: &[&str]) -> bool {
 /// 式の節の、番号の並び
 fn listed(index: &Expr) -> Vec<Expr> {
     if let Expr::Tuple(v) = index { v.clone() } else { vec![index.clone()] }
+}
+
+/// 番号の置き換えの節: `@tnpick(k, p₁, …, pₙ)` は pₖ
+const PICK: &str = "tnpick";
+
+/// $\sum_{\sigma\in S_n}$ の、文字・n・中身
+fn over_permutations(e: &Expr) -> Option<(&str, usize, &Expr)> {
+    let Expr::Op { op, args } = e else { return None };
+    let [Expr::Var(v), Expr::Cond(c), body] = args.as_slice() else { return None };
+    let Formula::In(Expr::Var(w), crate::parser::SetE::Named(set)) = &**c else { return None };
+    let n = set.strip_prefix('S')?.trim_start_matches('_').parse().ok()?;
+    (op == "sumset" && v == w).then_some((v, n, body))
 }
 
 /// 集合の無い `@sumset(j; ⊤)`・`@sumset((i,j); ⊤)` の、番号の文字と中身
@@ -92,6 +106,7 @@ impl Sheet {
             made: RefCell::default(),
             busy: RefCell::default(),
             generic: RefCell::default(),
+            scalars: RefCell::default(),
             guessed: Cell::new(0),
         }
     }
@@ -369,6 +384,14 @@ impl Sheet {
                 }
             }
             Expr::Num(v) if v.fract() == 0.0 => return Ok(*v as i64),
+            // σ(k)
+            Expr::Op { op, args } if op == PICK => {
+                let k = self.whole(&args[0], env)?;
+                return match usize::try_from(k).ok().filter(|k| *k > 0).and_then(|k| args.get(k)) {
+                    Some(p) => self.whole(p, env),
+                    None => say(format!("置換に入れた番号 {k} は範囲の外です（1 から {} まで）", args.len() - 1)),
+                };
+            }
             _ => {}
         }
         let t = self.number(e, env)?;
@@ -381,11 +404,13 @@ impl Sheet {
     /// テンソルの節か（中を、ここで計算する）
     fn ours(self: &Rc<Self>, e: &Expr) -> bool {
         match e {
-            Expr::Var(v) => self.rule(v).is_some() || self.generic.borrow().contains_key(v),
+            Expr::Var(v) => self.rule(v).is_some() || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
             Expr::Index { name, .. } => matches!(name.as_str(), text::DELTA | text::SIGN) || self.named(name).is_some(),
             Expr::Apply { name, .. } => name == text::ENTRY || self.rule(name).is_some() || is_word(name, WORDS) && !self.known(name),
-            Expr::Op { op, args } if open_sum(e).is_some() || matches!(op.as_str(), "lpnorm" | "dot" | "norm") => args.iter().any(|a| self.touches(a)),
+            Expr::Op { op, .. } if op == PICK => true,
+            Expr::Op { op, args } if open_sum(e).is_some() || over_permutations(e).is_some() || matches!(op.as_str(), "lpnorm" | "dot" | "norm") => args.iter().any(|a| self.touches(a)),
             Expr::Binder { op, body, .. } if op == "sum" => self.touches(body),
+            Expr::Binder { op, args, body, .. } if op == "max" || op == "min" => args.len() == 2 && self.touches(body),
             _ => false,
         }
     }
@@ -403,12 +428,20 @@ impl Sheet {
         found.get()
     }
 
+    /// 番号の文字の付いた成分だけのノルム ‖T_{ij1}‖ は、数の大きさなのか断面のノルムなのか決まらない
+    fn norm_of_entry(e: &Expr) -> bool {
+        matches!(e, Expr::Index { index, .. } if listed(index).iter().any(|i| matches!(i, Expr::Var(v) if plain(v).is_some())))
+    }
+
     /// 式の値
     pub(super) fn value(self: &Rc<Self>, e: &Expr, env: &Env) -> Got<Tensor> {
         match e {
             Expr::Var(v) => {
                 if let Some((_, i)) = env.iter().rev().find(|(n, _)| n == v) {
                     return Ok(Tensor::scalar(Term::int(*i as i64)));
+                }
+                if self.scalars.borrow().contains(v) {
+                    return Ok(Tensor::scalar(Term::Sym(v.clone())));
                 }
                 if let Some(t) = self.named(v) {
                     return t;
@@ -417,6 +450,7 @@ impl Sheet {
                     return Ok(t);
                 }
             }
+            Expr::Op { op, .. } if op == PICK => return self.whole(e, env).map(|k| Tensor::scalar(Term::int(k))),
             Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e15 => return Ok(Tensor::scalar(Term::int(*v as i64))),
             Expr::Neg(a) if self.touches(a) => return Ok(self.value(a, env)?.scaled(Term::int(-1))),
             Expr::Bin(op, a, b) if self.touches(a) || self.touches(b) || self.apart(e) => {
@@ -450,6 +484,10 @@ impl Sheet {
                 let cells = args[1..].iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
                 return Tensor::dense(shape, cells);
             }
+            Expr::Op { op, args } if op == "sumset" && args.last().is_some_and(|b| self.touches(b)) && over_permutations(e).is_some() => {
+                let Some((v, n, body)) = over_permutations(e) else { return say("内部エラー: 置換の和") };
+                return self.permutations(v, n, body, env);
+            }
             Expr::Op { op, .. } if op == "sumset" && self.touches(e) => {
                 if let Some((vars, body)) = open_sum(e) {
                     let mut ranges = Vec::new();
@@ -468,9 +506,81 @@ impl Sheet {
                 let (lo, hi) = (self.whole(&args[0], env)?, self.whole(&args[1], env)?);
                 return self.total(std::slice::from_ref(var), &[(lo, hi)], body, env);
             }
+            Expr::Op { op, args } if matches!(op.as_str(), "norm" | "lpnorm") && args.first().is_some_and(Sheet::norm_of_entry) => {
+                return say("番号の文字が残った成分のノルムは決まりません。断面のノルムは ‖T_{::1}‖ のように、: で書いてください");
+            }
+            // 番号を動かす最大・最小。大小は、スライダーの今の値で比べる
+            Expr::Binder { op, var, args, body } if (op == "max" || op == "min") && args.len() == 2 && self.touches(body) => {
+                let lo = self.whole(&args[0], env)?;
+                let hi = if matches!(&args[1], Expr::Var(v) if v == text::ALL) {
+                    let Some(n) = self.extent(body, var)?.or(self.ranges.get(var).copied()) else {
+                        return say(format!("番号 {} の範囲が決まりません", plain(var).unwrap_or(var)));
+                    };
+                    n as i64
+                } else {
+                    self.whole(&args[1], env)?
+                };
+                let mut best: Option<Term> = None;
+                let job = crate::timing::job();
+                for i in lo..=hi {
+                    if i % 64 == 63 && job.out_of_time() {
+                        return Err(Halt::Late);
+                    }
+                    let Ok(at) = usize::try_from(i) else { return say("番号は 0 以上の整数にしてください") };
+                    let mut env = env.clone();
+                    env.push((var.clone(), at));
+                    let x = self.number(body, &env)?;
+                    let x = exact::vanish::at_sliders(&x, &self.params).unwrap_or(x);
+                    let better = match &best {
+                        None => true,
+                        Some(b) => match super::claims::order(&term::sub(x.clone(), b.clone()), &self.params) {
+                            Some(o) => (o > 0) == (op == "max") && o != 0,
+                            None => return say("成分の大小を比べられないので、最大・最小が決まりません"),
+                        },
+                    };
+                    if better {
+                        best = Some(x);
+                    }
+                }
+                return best.map_or_else(|| say("動かす番号が 1 つもないので、最大・最小はありません"), |x| Ok(Tensor::scalar(x)));
+            }
             Expr::Op { op, args } if op == "lpnorm" && args.len() == 2 && matches!(&args[1], Expr::Var(f) if f == "F") && self.touches(&args[0]) => {
                 let t = self.value(&args[0], env)?;
                 return Ok(Tensor::scalar(term::pow(square(&t)?, Term::rat(1, 2))));
+            }
+            // 軸が 3 本からの ‖T‖_1・‖T‖_∞ は、成分の絶対値の和・最大（行列の ‖A‖_1 は、今までの作用素ノルム）
+            Expr::Op { op, args } if op == "lpnorm" && args.len() == 2 && self.touches(&args[0]) => {
+                let t = self.value(&args[0], env)?;
+                if t.axes() > 2 {
+                    let mut sizes = Vec::new();
+                    let job = crate::timing::job();
+                    for (k, at) in places(t.shape()).enumerate() {
+                        if k % 64 == 63 && job.out_of_time() {
+                            return Err(Halt::Late);
+                        }
+                        let x = t.at(&at)?;
+                        let x = exact::vanish::at_sliders(&x, &self.params).unwrap_or(x);
+                        sizes.push(match super::claims::order(&x, &self.params) {
+                            Some(o) if o < 0 => term::mul(vec![Term::int(-1), x]),
+                            Some(_) => x,
+                            None => return say("成分の絶対値が決まりません"),
+                        });
+                    }
+                    return match &args[1] {
+                        Expr::Num(p) if *p == 1.0 => Ok(Tensor::scalar(term::add(sizes))),
+                        Expr::Num(p) if *p == 2.0 => Ok(Tensor::scalar(term::pow(square(&t)?, Term::rat(1, 2)))),
+                        p if p.infinity_sign() == Some(1) => {
+                            let mut best = Term::zero();
+                            for x in sizes {
+                                if super::claims::order(&term::sub(x.clone(), best.clone()), &self.params) == Some(1) {
+                                    best = x;
+                                }
+                            }
+                            Ok(Tensor::scalar(best))
+                        }
+                        _ => say("テンソルのノルムは、‖T‖_F・‖T‖_1・‖T‖_∞ で書いてください"),
+                    };
+                }
             }
             // ‖T‖ は、軸が 3 本からなら成分の 2 乗の和の平方根（行列の ‖A‖ は、今までの作用素ノルム）
             Expr::Op { op, args } if op == "norm" && args.len() == 1 && self.touches(&args[0]) => {
@@ -518,7 +628,8 @@ impl Sheet {
         // 番号の文字は、場合分けの条件 i=j=k の中も、今の番号に
         let e = e.substitute(&|v| env.iter().rev().find(|(x, _)| x == v).map(|(_, i)| Expr::Num(*i as f64)));
         let e = e.rewrite(&|n| {
-            if failed.borrow().is_some() || !self.ours(n) {
+            // 根の節は、ここでは計算できないと分かっている（中だけを値にする）
+            if failed.borrow().is_some() || std::ptr::eq(n, &e) || !self.ours(n) {
                 return None;
             }
             match self.value(n, env).and_then(|t| t.term()) {
@@ -648,6 +759,42 @@ impl Sheet {
             return Ok(one.clone());
         }
         Ok(Tensor::new(one.shape().to_vec(), move |at| Ok(term::add(tensors.iter().map(|t| t.at(at)).collect::<Got<Vec<_>>>()?))))
+    }
+
+    /// 置換 σ∈S_n を動かす和。σ(i) は番号、sgn σ は符号
+    fn permutations(self: &Rc<Self>, v: &str, n: usize, body: &Expr, env: &Env) -> Got<Tensor> {
+        let mut order: Vec<usize> = (1..=n).collect();
+        let job = crate::timing::job();
+        let mut sum: Option<Tensor> = None;
+        let mut count = 0usize;
+        loop {
+            count += 1;
+            if count % 64 == 63 && job.out_of_time() {
+                return Err(Halt::Late);
+            }
+            let sign = if super::value::odd(&order) { -1.0 } else { 1.0 };
+            let here = |e: &Expr| matches!(e, Expr::Var(w) if w == v);
+            let one = body.rewrite(&|e| match e {
+                Expr::Apply { name, args, .. } if name == v && args.len() == 1 => {
+                    Some(Expr::Op { op: PICK.into(), args: args.iter().cloned().chain(order.iter().map(|k| Expr::Num(*k as f64))).collect() })
+                }
+                Expr::Bin(BinOp::Mul, a, b) if here(a) && !matches!(**b, Expr::Index { .. }) => {
+                    Some(Expr::Op { op: PICK.into(), args: std::iter::once((**b).clone()).chain(order.iter().map(|k| Expr::Num(*k as f64))).collect() })
+                }
+                Expr::Apply { name, args, .. } if matches!(name.as_str(), "sgn" | "sign") && args.len() == 1 && here(&args[0]) => Some(Expr::Num(sign)),
+                Expr::Call(crate::functions::Func::Sign, args) if args.len() == 1 && here(&args[0]) => Some(Expr::Num(sign)),
+                _ => None,
+            });
+            let t = self.value(&one, env)?;
+            sum = Some(match sum {
+                None => t,
+                Some(s) => s.plus(&t)?,
+            });
+            if !super::value::advance(&mut order) {
+                break;
+            }
+        }
+        sum.map_or_else(|| say("足す置換がありません"), |s| if s.axes() == 0 { s.at(&[]).map(Tensor::scalar) } else { Ok(s) })
     }
 
     /// Σ の文字を、テンソルの番号に使っているか
