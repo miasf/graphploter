@@ -68,6 +68,7 @@ pub mod pslq;
 pub mod rational_int;
 pub mod recurrence;
 pub(crate) mod path_integral;
+mod known_poles;
 pub mod residue;
 mod reversed_parts;
 pub mod riemann;

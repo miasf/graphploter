@@ -109,6 +109,11 @@ thread_local! {
     static KNOWN: RefCell<Vec<(String, Vec<Fate>)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// i, j, k の決まりだけで、四元数として読む一覧か（[`clifford`]）
+pub(crate) fn reads_units(lines: &[String]) -> bool {
+    clifford::supposed(&mut lines.iter().map(String::as_str))
+}
+
 /// 書き直した行 `@exterior(番号)` の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
