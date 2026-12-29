@@ -156,7 +156,8 @@ impl Look<'_> {
         let goal = 1e-13 * self.to;
         let (mut best, mut stuck) = (f64::INFINITY, 0);
         // 折り目の上の解（u² = 0 など）は半分ずつしか近づかない: 差が十分小さくなった後も、動きが止まるまで進める
-        let mut last = f64::INFINITY;
+        let (mut last, mut before) = (f64::INFINITY, f64::INFINITY);
+        let mut there: Option<P2> = None;
         for _ in 0..80 {
             let r = sub(q, self.image(u));
             let size = length(r);
@@ -166,6 +167,14 @@ impl Look<'_> {
             if size <= goal && last <= 1e-9 * self.from {
                 return Some(u);
             }
+            // 差が小さくなった後の動きが縮まないのは、つぶれた辺（極座標の r = 0）の上: 向きは何でもよいので、着いた所を答える
+            if let Some(p) = there.filter(|_| size > goal || last > 0.8 * before) {
+                return Some(p);
+            }
+            if size <= goal {
+                there = Some(u);
+            }
+            before = last;
             stuck = if size < 0.7 * best || size <= goal { 0 } else { stuck + 1 };
             best = best.min(size);
             if stuck > 4 {
@@ -336,8 +345,8 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
     }
     let seen = |q: P2| q[0] >= wide[0] && q[0] <= wide[1] && q[1] >= wide[2] && q[1] <= wide[3];
     let mut runs: Vec<Run> = Vec::new();
-    // 印を調べる点（像の座標）
-    let mut spots: Vec<P2> = Vec::new();
+    // 印を調べる点（像の座標）と、入ると分かっているか
+    let mut spots: Vec<(P2, bool)> = Vec::new();
     for (id, (line, own)) in lines.iter().enumerate() {
         let image: Vec<P2> = line.iter().map(|u| look.image(*u)).collect();
         if image.iter().flatten().any(|v| !v.is_finite()) {
@@ -346,7 +355,7 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
         let total: f64 = image.windows(2).map(|w| length(sub(w[1], w[0]))).sum();
         // 1 点につぶれる辺（極座標の r = 0）
         if total <= 1e-6 * to {
-            spots.push(image[0]);
+            spots.push((image[0], *own));
             continue;
         }
         // 線分の番号のうち、像が見えていて長さのあるもの
@@ -385,12 +394,12 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
             }
             let c = 0.5 * (l + r);
             cuts.push((c, w[1].1));
-            spots.push(look.image(place(c)));
+            spots.push((look.image(place(c)), false));
         }
         let end = (line.len() - 1) as f64;
         let closed = length(sub(line[0], line[line.len() - 1])) <= 1e-6 * from;
         if !closed {
-            spots.extend([image[0], image[image.len() - 1]]);
+            spots.extend([(image[0], false), (image[image.len() - 1], false)]);
         }
         for (i, &(from_s, k)) in cuts.iter().enumerate() {
             let to_s = cuts.get(i + 1).map_or(end, |c| c.0);
@@ -409,14 +418,16 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
         to.extend(r.points.iter().flatten());
         to.extend([f64::NAN; 2]);
     }
-    spots.extend(o.holes.chunks_exact(3).chain(o.marks.chunks_exact(3)).map(|p| look.image([p[0] as f64, p[1] as f64])));
+    spots.extend(o.holes.chunks_exact(3).chain(o.marks.chunks_exact(3)).map(|p| (look.image([p[0] as f64, p[1] as f64]), false)));
+    // 同じ点が 2 度出たら、入ると分かっているほうを先に
+    spots.sort_by_key(|s| !s.1);
     let mut done: Vec<P2> = Vec::new();
-    for q in spots {
+    for (q, known) in spots {
         if !seen(q) || done.iter().any(|d| length(sub(*d, q)) <= 1e-5 * to) {
             continue;
         }
         done.push(q);
-        match mark(&look, &runs, q) {
+        match mark(&look, &runs, q, known) {
             Some(true) => out.marks.extend(q),
             Some(false) => out.holes.extend(q),
             None => {}
@@ -426,7 +437,7 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
 }
 
 /// 点 `q` の印: 線と違う側の点だけ（文書 11 の D4）。● なら真、○ なら偽
-fn mark(look: &Look, runs: &[Run], q: P2) -> Option<bool> {
+fn mark(look: &Look, runs: &[Run], q: P2, known: bool) -> Option<bool> {
     let near = 2e-5 * look.to;
     // 来ている線の、向きと種類
     let mut arms: Vec<(P2, bool, usize)> = Vec::new();
@@ -452,7 +463,7 @@ fn mark(look: &Look, runs: &[Run], q: P2) -> Option<bool> {
     }
     // 1 本の線の上で実線と破線が入れ替わる点には、印を付けない
     let turns = |i: usize| arms.iter().enumerate().any(|(j, b)| i != j && b.1 != arms[i].1 && b.0[0] * arms[i].0[0] + b.0[1] * arms[i].0[1] < -0.999);
-    let inside = look.has(q, true);
+    let inside = known || look.has(q, true);
     if arms.is_empty() {
         // 線の来ていない点: まわりが全部入るのに、その点だけ入らない
         let ring = (0..8).all(|k| {

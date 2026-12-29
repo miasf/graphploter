@@ -251,6 +251,23 @@ fn hidden_edges_are_not_drawn() {
     assert_eq!(drawn(&pic, [0.0, 2.0]), Some(true));
 }
 
+/// 細かさ・大きさを変えても、つぶれる辺（r = 0）の点に余分な ○ を付けない
+#[test]
+fn collapsed_sides_have_no_false_marks() {
+    for n in [60, 80, 100, 128, 160, 200] {
+        for (set, holes) in [
+            ("⦃(r cos(t),r sin(t))∣0<=r<=1,0<=t<=2π⦄", 0),
+            ("⦃(3+r cos(t),2r sin(t)-1)∣0<=r<2,0<=t<2π⦄", 0),
+            ("⦃(r cos(t),r sin(t))∣0<r<=1,0<=t<=2π⦄", 1),
+            ("⦃(3+r cos(t),2r sin(t)-1)∣0<r<2,0<=t<=2π⦄", 1),
+            ("⦃(u,u v)∣0<=u<=1,0<=v<=1⦄", 0),
+        ] {
+            let pic = picture(Sets::new().fineness(n).mesh(set));
+            assert_eq!((pic.2.len() / 3, pic.3.len() / 3), (holes, 0), "{set}（細かさ {n}）: {:?} {:?}", pic.2, pic.3);
+        }
+    }
+}
+
 /// 動かしている間（粗い）と止まった後で、縁の種類が同じ
 #[test]
 fn sliders_keep_the_kinds() {
