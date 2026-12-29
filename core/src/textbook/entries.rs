@@ -806,7 +806,7 @@ fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> 
     }
     let b = Scan::new(&right)?;
     let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
-    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new() };
+    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new(), outer: Vec::new() };
     let (text, _) = walk.sum(0, end)?;
     (!walk.all.is_empty()).then_some((text, walk.all))
 }
@@ -815,16 +815,26 @@ fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> 
 /// （個数は、テンソルの段 `crate::tensors` が決める）
 pub(crate) fn open_sums(line: &str, params: &crate::eval::Params) -> Option<(String, Vec<String>)> {
     let s = Scan::new(line)?;
-    let (_, own, from) = indexed_head(&s)?;
+    let plain = matches!(s.tok(0), Some(Tok::Var(_))) && s.tok(1) == Some(&Tok::Rel(Rel::Eq));
+    let (own, from) = indexed_head(&s).map(|h| (h.1, h.2)).or(plain.then_some((Vec::new(), 2)))?;
     let right = s.from(from);
     let b = Scan::new(&right)?;
+    // 番号の無い左辺は、名前の付いた 2 つの番号が残らず組になる積 ½s_{ij}s_{ij} だけ（演算の印 ¬_(K)・族 ζ_k の並びは違う）
+    let named = |k: usize| k > 0 && letter(b.tok(k - 1)).is_some();
+    let lower = |v: &String| v.chars().all(char::is_lowercase);
+    let two = |k: usize| named(k) && b.close(k + 1).and_then(|e| plain_indices(&b, k + 2, e)).is_some_and(|v| v.len() > 1 && v.iter().all(lower));
+    let subs: Vec<usize> = (0..b.len_tokens()).filter(|&k| b.tok(k) == Some(&Tok::Sub)).collect();
+    let whole = plain && !right.contains("@sum") && !right.contains(NAME) && !right.contains([',', '=', '∣']) && subs.iter().all(|k| named(*k)) && subs.iter().any(|k| two(*k));
     let many = |k: usize| b.tok(k) == Some(&Tok::Sub) && b.tok(k + 1) == Some(&Tok::LParen) && b.close(k + 1).and_then(|e| plain_indices(&b, k + 2, e)).is_some_and(|v| v.len() > 2);
-    if right.starts_with(super::index_rows::NAME) || !(0..b.len_tokens()).any(many) {
+    if right.starts_with(super::index_rows::NAME) || if plain { !whole } else { !right.contains("@slope(") && !(0..b.len_tokens()).any(many) } {
         return None;
     }
     let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
-    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new() };
-    let (text, _) = walk.sum(0, end)?;
+    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new(), outer: Vec::new() };
+    let (text, left) = walk.sum(0, end)?;
+    if plain && !left.is_empty() {
+        return None;
+    }
     let tail = if end < b.len_tokens() { b.from(end) } else { String::new() };
     (!walk.all.is_empty()).then(|| (format!("{}{text}{tail}", s.until(from)), walk.all))
 }
@@ -839,6 +849,8 @@ struct Contract<'a> {
     own: &'a [String],
     /// 足した番号
     all: Vec<String>,
+    /// 外の Σ・Π が動かしている番号（かっこの中で、もう一度足さない）
+    outer: Vec<String>,
 }
 
 impl Contract<'_> {
@@ -888,9 +900,18 @@ impl Contract<'_> {
                     k = e + 1;
                 }
                 // Σ・Π が動かす文字
-                Tok::Op(_) if open && matches!(b.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && letter(b.tok(k + 2)).is_some() => {
+                Tok::Op(o) if open && o != crate::views::tensor_uses::strain::SLOPE && matches!(b.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && letter(b.tok(k + 2)).is_some() => {
                     let e = b.close(k + 1)?;
                     bound.extend(letter(b.tok(k + 2)));
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
+                // ∂u_k/∂x_i の番号
+                Tok::Op(o) if open && o == crate::views::tensor_uses::strain::SLOPE => {
+                    let e = b.close(k + 1)?;
+                    for v in b.arguments(k + 1, e).iter().skip(1).take(2).filter(|v| v.trim().chars().all(char::is_alphabetic)) {
+                        *counts.entry(v.trim().to_string()).or_insert(0) += 1;
+                    }
                     out += &b.chars(b.start(k), next(e + 1));
                     k = e + 1;
                 }
@@ -907,6 +928,8 @@ impl Contract<'_> {
                     out += "(";
                     let mut from = k + 1;
                     let commas: Vec<usize> = (k + 1..e).filter(|&j| b.tok(j) == Some(&Tok::Comma) && b.around(j).first() == Some(&k)).chain([e]).collect();
+                    let depth = self.outer.len();
+                    self.outer.extend(bound.iter().cloned());
                     for (i, &c) in commas.iter().enumerate() {
                         let (text, inner) = self.sum(from, c)?;
                         if i > 0 {
@@ -918,6 +941,7 @@ impl Contract<'_> {
                         }
                         from = c + 1;
                     }
+                    self.outer.truncate(depth);
                     out += ")";
                     k = e + 1;
                 }
@@ -928,7 +952,7 @@ impl Contract<'_> {
             }
         }
         let one = |v: &str| v.chars().count() == 1 && v.chars().all(char::is_alphabetic) && index_letter(v);
-        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.params.contains_key(*v)).map(|x| x.0.clone()).collect();
+        let twice: Vec<String> = counts.iter().filter(|(v, n)| **n == 2 && one(v) && !self.own.contains(v) && !bound.contains(*v) && !self.outer.contains(*v) && !self.params.contains_key(*v)).map(|x| x.0.clone()).collect();
         for v in bound {
             counts.remove(&v);
         }

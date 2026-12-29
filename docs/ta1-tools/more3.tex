@@ -1,0 +1,24 @@
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; C_{ij}=\sum_{k}(A_{ik}B_{kj})
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; C_{ij}=\sum_{k=1}^{2}(A_{ik}B_{kj}) ;; C=AB
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; C_{ij}=\sum_{k=1}^{2}(A_{ik}B_{kj}) ;; C=2AB
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; C_{ij}=\sum_{k=1}^{2}2(A_{ik}B_{kj}+A_{ik}B_{jk}) ;; C=4AB
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; n=(1,2) ;; t_i=\sum_{j}(A_{ij}n_j)
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; n=(1,2) ;; t_i=\sum_{j}\left(A_{ij}n_j+n_jA_{ji}\right)
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; t=\sum_{i}\sum_{j}(A_{ij}A_{ij}) ;; 2t=60
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; \sum_{i,j}(A_{ij}A_{ij})
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=\frac{1}{2}\left(A_{ij}+A_{ji}\right)
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=A_{ij}A_{ij}
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=A_{ii}A_{jj}
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; c_i=A_{ii}
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; c_i=\sum_{j}A_{ij}^2
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=\frac{A_{ij}}{\sum_{k}A_{ik}}
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=\frac{A_{ij}}{\sqrt{\sum_{k}A_{ik}A_{ik}}}
+A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; D_{ij}=\frac{A_{ik}A_{kj}}{A_{kk}}
+u(x,y)=(0.1x+0.2y,0.4x) ;; E_{ij}=\frac{1}{2}\left(\frac{\partial u_i}{\partial x_j}+\frac{\partial u_j}{\partial x_i}+\frac{\partial u_k}{\partial x_i}\frac{\partial u_k}{\partial x_j}\right) ;; F=I+J_u ;; E=\frac{1}{2}(F^\top F-I)
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; S_{ij}=\sum_{k}(T_{ijk}T_{ijk})
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; S_{ij}=T_{ijk}T_{ijk}
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; v=(1,1) ;; S_{ij}=T_{ijk}v_k
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; v=(1,1) ;; S_{ij}=\sum_{k=1}^{2}T_{ijk}v_k
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; c=T_{ijk}T_{ijk} ;; c
+T_{ijk}=i+2j-k,\ 1\le i,j,k\le 2 ;; a=(1,2) ;; b=(1,-1) ;; c_i=T_{ijk}a_jb_k
+f(x,y)=x^2y ;; g_i=\partial_if

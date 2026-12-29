@@ -684,7 +684,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let written = rows.to_vec();
     // 番号の i'・ベクトル n の σ_n・成分の偏微分 ∂u_i/∂x_j（views/tensor_uses.rs）
     let indexed = crate::views::tensor_uses::open(src, rows, params);
-    let src = indexed.as_deref().unwrap_or(src);
+    let src = indexed.as_ref().map_or(src, |x| x.0.as_str());
     // 乱数の分布を決める行 f_{X,Y}(x,y)=x+y (0≤x,y≤1)・p_X(k)=k/10 は、関数の族・集合の定義と読む前に
     let laws = crate::views::random::given::open(src, rows, params);
     let src = laws.as_deref().unwrap_or(src);
@@ -710,7 +710,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
-    crate::views::tensor_uses::told();
+    if let Some((_, told)) = indexed {
+        crate::views::tensor_uses::told(told);
+    }
     Ok(out)
 }
 

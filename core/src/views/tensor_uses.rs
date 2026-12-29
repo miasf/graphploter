@@ -15,8 +15,6 @@
 //! - 成分の添字は 1 始まり。応力は引張が正
 //! - テストは `core/tests/tensor_uses.rs`
 
-use std::cell::RefCell;
-
 use crate::eval::Params;
 use crate::exact::term::Term;
 use crate::expand::linalg::Mat;
@@ -87,18 +85,14 @@ impl Read {
     }
 }
 
-/// [`open`] が読んだこと（行を読んだ後に [`told`] が渡す）
+/// [`open`] が読んだこと（行を読んだ後に [`told`] へ渡す。間に、ほかの段が中からもう一度一覧を読むことがある）
 #[derive(Default)]
-struct Told {
+pub(crate) struct Told {
     notes: Vec<String>,
     /// 1 つにした名前と、もとの文字
     names: Vec<(String, Vec<String>)>,
     /// 状態の図が使う定義とスライダー（成分を文に入れるので、行の文からは消える）
     uses: Vec<String>,
-}
-
-thread_local! {
-    static TOLD: RefCell<Told> = RefCell::new(Told::default());
 }
 
 /// 行 `line` で、文字 `v` が Σ・Π の番号か
@@ -125,8 +119,7 @@ pub(crate) fn spectral(e: &crate::parser::Expr, v: &str) -> bool {
 }
 
 /// 式の一覧の行 `src` とこれから読む行 `rows` の、添字と偏微分の書き方をそろえる（`generic::install` の頭。変わらなければ None）
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    TOLD.with(|t| *t.borrow_mut() = Told::default());
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(String, Told)> {
     let all = |f: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(f);
     if !all(&|l| l.contains("_(") || l.contains("_x") || l.contains("_y") || l.contains("_z") || l.contains("e_1") || l.contains("{softmax}") || l.contains("e_2") || l.starts_with("{schmidt}") || l.contains("@grad ") || l.contains('∂') || l.contains("@diff(")) {
         return None;
@@ -154,31 +147,27 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
     }
     for l in lines.iter_mut().chain(own.iter_mut()) {
-        for change in [names::gathered, names::unrolled] {
+        for change in [names::gathered, names::unrolled, names::conjugates, names::plogp] {
             if let Some(t) = change(l) {
                 *l = t;
                 hit = true;
             }
         }
     }
+    let mut named = Vec::new();
+    for l in lines.iter_mut().chain(own.iter_mut()) {
+        if let Some(t) = names::weights(l, &mut named) {
+            *l = t;
+            hit = true;
+        }
+    }
+    lines.extend(named.into_iter().map(|(of, name)| format!("{name}= {{softmax}} ({of})")));
     // 番号を並べた単位ベクトルの積 e_{112}
     if !lines.iter().chain(&own).any(|l| names::owns_units(l)) {
         for l in lines.iter_mut().chain(own.iter_mut()) {
             if let Some(t) = names::units(l) {
                 *l = t;
                 hit = true;
-            }
-        }
-    }
-    // 番号 3 つ以上の成分の縮約 σ_{ij}=C_{ijkl}ε_{kl}
-    let last = lines.len();
-    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
-        if let Some((t, v)) = crate::textbook::entries::open_sums(l, params) {
-            *l = t;
-            hit = true;
-            let note = format!("2 回出る番号 {} について足しました", v.join("・"));
-            if k >= last && !told.notes.contains(&note) {
-                told.notes.push(note);
             }
         }
     }
@@ -213,6 +202,18 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             told.notes.extend(c.note.filter(|n| k >= last && !told.notes.contains(n)));
         }
     }
+    // 番号 3 つ以上の成分の縮約 σ_{ij}=C_{ijkl}ε_{kl}・τ_{nm}=σ_{ij}n_im_j・∂u_k/∂x_i ∂u_k/∂x_j
+    let last = lines.len();
+    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
+        if let Some((t, v)) = crate::textbook::entries::open_sums(l, params) {
+            *l = t;
+            hit = true;
+            let note = format!("2 回出る番号 {} について足しました", v.join("・"));
+            if k >= last && !told.notes.contains(&note) {
+                told.notes.push(note);
+            }
+        }
+    }
     // ε_{ij}=½(∂u_i/∂x_j+…) と決めた行列の、点での値 ε(1,2)
     let whole: Vec<String> = lines.iter().chain(own.iter().filter(|r| !lines.contains(r))).cloned().collect();
     for (row, name) in whole.iter().filter_map(|l| strain::at_points(l, &whole, params)) {
@@ -229,6 +230,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             hit = true;
         }
     }
+    // 単位ベクトルの積の和で決めた A を行列として使う行 det A・AA^* があれば、A の行を行列に
+    if let Some(changed) = components::as_matrices(&lines, &own) {
+        lines = changed;
+        hit = true;
+    }
     // 状態の図に渡した、単位ベクトルの積の和
     for r in own.iter_mut() {
         if r.starts_with("{schmidt}") {
@@ -244,8 +250,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         return None;
     }
     rows.clone_from_slice(&own);
-    TOLD.with(|t| *t.borrow_mut() = told);
-    Some(lines.join("\n"))
+    Some((lines.join("\n"), told))
 }
 
 /// 行 `line` が、定義をたどって使う名前とスライダー
@@ -268,8 +273,7 @@ fn reached(line: &str, lines: &[String], params: &Params) -> Vec<String> {
 }
 
 /// [`open`] の読み方の注と、使った名前（`generic::install` の終わり）
-pub(crate) fn told() {
-    let told = TOLD.with(|t| std::mem::take(&mut *t.borrow_mut()));
+pub(crate) fn told(told: Told) {
     told.notes.iter().for_each(|n| crate::expand::add_note(n));
     crate::exterior::mark(&told.uses);
     if !told.names.is_empty() {

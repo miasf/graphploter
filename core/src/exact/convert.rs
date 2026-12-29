@@ -710,6 +710,9 @@ impl<'a> Converter<'a> {
             let v = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
             return crate::views::tensor_uses::weights::exact(v);
         }
+        if let (crate::views::tensor_uses::entropy::PLOGP, [p, b]) = (op, args) {
+            return Ok(crate::views::tensor_uses::entropy::exact_plogp(self.term(p)?, self.term(b)?));
+        }
         if let (crate::views::tensor_uses::strain::SLOPE, [f, i, j, ..]) = (op, args) {
             let (i, j) = (self.integer(i, "偏微分の番号")?, self.integer(j, "偏微分の番号")?);
             let m = super::matrix::EMat::of_term(&self.jacobian("jacobian", &crate::views::tensor_uses::strain::whole(f, args))?);

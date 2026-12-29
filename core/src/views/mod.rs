@@ -740,6 +740,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("qvar", stochastic::qvar),
     // 値がベクトルの関数 u の ∂u_i/∂x_j（`tensor_uses::open` が作る）
     (tensor_uses::strain::SLOPE, tensor_uses::strain::slope),
+    // Σ の中の p log p（0 log 0 = 0）
+    (tensor_uses::entropy::PLOGP, tensor_uses::entropy::plogp),
     // ∫_{s<t} dX¹ dX²（`iteratedText.ts` が作る）
     (histories::paths::WHOLE, histories::paths::whole),
     (histories::paths::BETWEEN, histories::paths::between),

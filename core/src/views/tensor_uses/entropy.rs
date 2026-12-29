@@ -257,3 +257,31 @@ pub(crate) fn exact_trace_log(e: &Expr, read: &mut dyn FnMut(&Expr) -> Result<Te
     }
     Some(Ok(crate::exact::commands::expand(&mul(out))))
 }
+
+/// Σ の中の $p\log_bp$ の命令 `@plogp(p,b)`
+pub(crate) const PLOGP: &str = "plogp";
+const ZERO_TERM: &str = "p = 0 の項は 0 と約束します（0 log 0 = 0）";
+
+pub(crate) fn plogp(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    let [p, b] = args else { return Err("p log p の書き方が違います".into()) };
+    let v = x.scalar(p)?;
+    if x.constant_value(&v).is_some_and(|c| c.re == 0.0 && c.im == 0.0) {
+        crate::expand::add_note(ZERO_TERM);
+        return Ok(Val::S(Expr::Num(0.0)));
+    }
+    let log = |e: Expr| Expr::Call(Func::Ln, vec![e]);
+    let base = x.scalar(b)?;
+    let value = log(v.clone());
+    let value = if matches!(base, Expr::Const(crate::parser::Constant::E)) { value } else { Expr::Bin(BinOp::Div, Box::new(value), Box::new(log(base))) };
+    Ok(Val::S(Expr::Bin(BinOp::Mul, Box::new(v), Box::new(value))))
+}
+
+pub(crate) fn exact_plogp(p: Term, base: Term) -> Term {
+    if is_zero(&p) {
+        crate::expand::add_note(ZERO_TERM);
+        return Term::zero();
+    }
+    let log = |t: Term| crate::exact::term::call(Func::Ln, vec![t]);
+    let value = log(p.clone());
+    mul(vec![p, if base == Term::Atom(Atom::E) { value } else { div(value, log(base)) }])
+}

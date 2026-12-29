@@ -1063,7 +1063,7 @@ impl Page<'_> {
             let v = literal(&t).map_err(|e| e.text())?;
             return Ok(Fate::Text(format!("{}={v}", crate::views::written(name)), Vec::new()));
         }
-        let shown = crate::expand::pretty_name(name);
+        let shown = crate::expand::screen_name(name);
         // 断面を決める行は、どの断面かも言う
         let part = head(&quoted(&marked(line))).and_then(|h| h.places).filter(|p| p.iter().any(|p| matches!(p, Place::At(_))));
         let part = part.map_or(String::new(), |p| format!("断面 ({}) を決める行。", p.iter().map(|p| if let Place::At(n) = p { n.to_string() } else { ":".into() }).collect::<Vec<_>>().join(", ")));
@@ -1097,14 +1097,14 @@ impl Page<'_> {
             if shape.len() < 3 || self.sheet.known(name) {
                 return None;
             }
-            return Some(Shown { kind: format!("{} の形の宣言。{text}（軸 {} 本、成分 {} 個）", crate::expand::pretty_name(name), shape.len(), value::count(shape)), notes: vec!["成分は、まだ決めていません".into()], ..Default::default() });
+            return Some(Shown { kind: format!("{} の形の宣言。{text}（軸 {} 本、成分 {} 個）", crate::expand::screen_name(name), shape.len(), value::count(shape)), notes: vec!["成分は、まだ決めていません".into()], ..Default::default() });
         };
         if self.sheet.rule(name).is_none() {
             return None;
         }
         let kind = match t {
-            Ok(t) if t.shape() == shape.as_slice() => format!("成り立つ（真）。{} の形は {text}（軸 {} 本、成分 {} 個）", crate::expand::pretty_name(name), t.axes(), t.count()),
-            Ok(t) => format!("成り立たない（偽）。{} の形は {}", crate::expand::pretty_name(name), shape_text(t.shape())),
+            Ok(t) if t.shape() == shape.as_slice() => format!("成り立つ（真）。{} の形は {text}（軸 {} 本、成分 {} 個）", crate::expand::screen_name(name), t.axes(), t.count()),
+            Ok(t) => format!("成り立たない（偽）。{} の形は {}", crate::expand::screen_name(name), shape_text(t.shape())),
             Err(e) => format!("真か偽か決められません。{}", e.text()),
         };
         Some(Shown { kind, ..Default::default() })

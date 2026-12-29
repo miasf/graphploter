@@ -12464,15 +12464,17 @@ function trailingQuantifier(latex: string): string {
 }
 
 /**
- * 0 から数える番号だけのケット |01\rangle を、単位ベクトルの積 e_1\otimes e_2 に（番号に 1 を足す。並べた |0\rangle|1\rangle も）。
- * 内積・ブラの \langle がある式は変えない
+ * 0 から数える番号だけのケット |01\rangle を、単位ベクトルの積 e_1\otimes e_2 に（番号に 1 を足す）。文字のケット |\psi\rangle は、その名前のベクトル。
+ * 並べたケット |0\rangle|1\rangle・|\phi\rangle|\chi\rangle は積。内積・ブラの \langle がある式は変えない
  */
 function digitKets(latex: string): string {
   if (!latex.includes('\\rangle') || latex.includes('\\langle')) return latex
-  const ket = String.raw`(?:\\left\s*)?(?:\||\\vert(?![A-Za-z])|\\lvert(?![A-Za-z]))\s*([0-8]+)\s*(?:\\right\s*)?\\rangle(?![A-Za-z])`
+  const name = String.raw`(?:\\[A-Za-z]+|[A-Za-z])(?:_(?:\{\w+\}|\w))?`
+  const ket = String.raw`(?:\\left\s*)?(?:\||\\vert(?![A-Za-z])|\\lvert(?![A-Za-z]))\s*([0-8]+|${name})\s*(?:\\right\s*)?\\rangle(?![A-Za-z])`
   return latex.replace(new RegExp(`${ket}(?:\\s*${ket})*`, 'g'), (whole) => {
-    const digits = [...whole.matchAll(new RegExp(ket, 'g'))].map((m) => m[1]).join('')
-    return ` e_{${[...digits].map((d) => Number(d) + 1).join('}\\otimes e_{')}} `
+    const parts = [...whole.matchAll(new RegExp(ket, 'g'))].map((m) => m[1])
+    const factors = parts.flatMap((t) => (/^\d/.test(t) ? [...t].map((d) => `e_{${Number(d) + 1}}`) : [t]))
+    return ` ${factors.join('\\otimes ')} `
   })
 }
 

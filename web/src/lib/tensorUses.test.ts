@@ -17,6 +17,9 @@ for (const [latex, want] of [
   [R`|01\rangle`, 'e_1⊗e_2'],
   [R`\frac{1}{\sqrt{2}}\left(\left|00\right\rangle+\left|11\right\rangle\right)`, '((1)/(sqrt(2)))(e_1⊗e_1+e_2⊗e_2)'],
   [R`|0\rangle|1\rangle|2\rangle`, 'e_1⊗e_2⊗e_3'],
+  // 文字のケットは、その名前のベクトル。並べれば積
+  [R`|\psi\rangle=\frac{1}{\sqrt{2}}(|00\rangle+|11\rangle)`, 'psi=((1)/(sqrt(2)))(e_1⊗e_1+e_2⊗e_2)'],
+  [R`\left|a\right\rangle\left|0\right\rangle`, 'a⊗e_1'],
   // 番号のプライム
   [R`\sum_{i'=1}^{2}M_{i'j}`, "@sum(i',1,2)M_(i'j)"],
   [R`\sum_{j'}M_{ij'}`, "@sumset(j';⊤)M_(ij')"],

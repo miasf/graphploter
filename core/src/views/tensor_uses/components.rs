@@ -153,3 +153,33 @@ pub(super) fn open(row: &str, lines: &[String]) -> Option<String> {
     let others: String = args[1..].iter().map(|a| format!(",{}", a.trim())).collect();
     Some(format!("{{schmidt}}([[{shape}],[{}]]{others})", parts.join(",")))
 }
+
+/// 行列にだけ使う書き方（行列式・転置・固有値など）
+const MATRIX_WORDS: [&str; 12] = ["@det", "@tr", "@rank", "{svd}", "{rank}", "{eig}", "^(∗)", "^(T)", "^(-1)", "^(†)", "{polar}", "{entropy}"];
+
+/// 単位ベクトル 2 つの積の和で決めた名前を、行列として使う行があるとき、その名前の行を行列 `A=⟦…⟧` に直した一覧。
+/// これから読む行が、その名前を決める行なら、そのまま（元の形で見せる）
+pub(super) fn as_matrices(lines: &[String], own: &[String]) -> Option<Vec<String>> {
+    let mut out = lines.to_vec();
+    let mut hit = false;
+    for (at, l) in lines.iter().enumerate().filter(|(_, l)| l.contains('⊗') && !own.contains(l)) {
+        let Some(s) = Scan::new(l) else { continue };
+        if s.tok(1) != Some(&Tok::Rel(Rel::Eq)) {
+            continue;
+        }
+        let Some(name) = super::strain::letter(s.tok(0)) else { continue };
+        let Some((shape, parts)) = components(&s.from(2)).filter(|c| c.0.len() == 2) else { continue };
+        let used = |o: &String| {
+            let Some(t) = Scan::new(o) else { return false };
+            let bare = (0..t.len_tokens()).any(|k| super::strain::letter(t.tok(k)).as_ref() == Some(&name) && t.tok(k + 1) != Some(&Tok::Sub));
+            bare && !o.contains(['⊗', '∧']) && MATRIX_WORDS.iter().any(|w| o.contains(w))
+        };
+        if !lines.iter().chain(own).any(|o| o != l && used(o)) {
+            continue;
+        }
+        let rows: Vec<String> = parts.chunks(shape[1]).map(|r| r.join(",")).collect();
+        out[at] = format!("{}=⟦{}⟧", crate::views::written(&name), rows.join(";"));
+        hit = true;
+    }
+    hit.then_some(out)
+}

@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use crate::eval::Params;
 use crate::generic::Scan;
 use crate::parser::{Rel, Tok};
+use super::strain;
 
 /// 付け替えに使う文字（座標・媒介変数・定数と、番号によく使う文字のほか）
 const FRESH: &str = "pqrsabcdghlmk";
@@ -92,8 +93,10 @@ pub(super) fn aliases(lines: &[&str], params: &Params) -> Vec<Alias> {
         if name.is_empty() || !name.chars().all(char::is_alphabetic) || !(greek || name.chars().count() == 1) || params.contains_key(name) || out.iter().any(|a| a.from == head.trim_end()) {
             continue;
         }
-        let one = sub.chars().count() == 1 && sub.chars().all(|c| c.is_ascii_alphabetic());
-        let vector = one && !params.contains_key(sub) && lines.iter().any(|o| tuple(o, sub));
+        // σ_n・σ_{nn}・τ_{nm}
+        let letters: Vec<String> = sub.chars().map(String::from).collect();
+        let few = (1..=2).contains(&letters.len()) && sub.chars().all(|c| c.is_ascii_alphabetic());
+        let vector = few && letters.iter().all(|v| !params.contains_key(v) && lines.iter().any(|o| tuple(o, v)));
         if vector {
             out.push(Alias { from: head.trim_end().into(), to: format!(" {{{name}_{sub}}} "), base: name.into() });
         }
@@ -179,7 +182,9 @@ pub(super) fn joined(line: &str) -> Option<String> {
         let inner = &rest[at + 2..end];
         let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
         let size = |t: &str| t.chars().all(|c| c.is_ascii_alphabetic() || c == '\'').then(|| t.chars().filter(|c| *c != '\'').count());
-        let n = size(parts[0]).unwrap_or(0);
+        // 演算の印 ∘_(max,min) ではなく、名前の番号
+        let named = rest[..at].ends_with(|c: char| c.is_alphabetic() || c == '}') && !parts.iter().any(|p| matches!(*p, "max" | "min" | "inf" | "sup"));
+        let n = size(parts[0]).filter(|_| named).unwrap_or(0);
         if parts.len() > 1 && n > 1 && parts.iter().all(|p| size(p) == Some(n)) {
             out += &rest[..at + 2];
             out += &parts.concat();
@@ -261,4 +266,105 @@ fn first_sum(text: &str) -> Option<(usize, usize, String)> {
     }
     all = all.replace("{unitvec}_(", "e_(");
     Some((from, end, format!("({all})")))
+}
+
+/// 成分の共役 $\phi_{jk}^*$・$\phi^*_{jk}$ を `conj({phi}_(jk))` に
+pub(super) fn conjugates(line: &str) -> Option<String> {
+    const STAR: &str = "^(∗)";
+    if !line.contains(STAR) || !line.contains("_(") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let star = |k: usize| s.tok(k) == Some(&Tok::Caret) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1) == Some(k + 3) && s.chars(s.start(k + 2), s.end(k + 2)).trim() == "∗";
+    let index = |k: usize| if s.tok(k) == Some(&Tok::Sub) && s.tok(k + 1) == Some(&Tok::LParen) { s.close(k + 1) } else { None };
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..s.len_tokens() {
+        if s.start(k) < at || strain::letter(s.tok(k)).is_none() {
+            continue;
+        }
+        let name = s.chars(s.start(k), s.end(k));
+        let (sub, end) = match index(k + 1) {
+            Some(e) if star(e + 1) => (s.chars(s.start(k + 1), s.end(e)), e + 4),
+            None if star(k + 1) => match index(k + 5) {
+                Some(e) => (s.chars(s.start(k + 5), s.end(e)), e),
+                None => continue,
+            },
+            _ => continue,
+        };
+        out += &s.chars(at, s.start(k));
+        out += &format!(" conj({}{sub}) ", name.trim());
+        at = s.end(end);
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
+}
+
+/// 式の成分 `{softmax} @falling(S,ij)`（$\operatorname{softmax}(S)_{ij}$）を、名前を付けた行列の成分 `{weightsa}_(ij)` に。足す定義の行も
+pub(super) fn weights(line: &str, made: &mut Vec<(String, String)>) -> Option<String> {
+    let s = Scan::new(line).filter(|_| line.contains("{softmax}") && line.contains("@falling("))?;
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..s.len_tokens() {
+        let here = matches!(s.tok(k), Some(Tok::Var(v)) if v == "softmax") && matches!(s.tok(k + 1), Some(Tok::Op(o)) if o == "falling");
+        let Some(e) = here.then(|| s.close(k + 2)).flatten() else { continue };
+        let [of, index] = <[String; 2]>::try_from(s.arguments(k + 2, e)).ok()?;
+        let name = match made.iter().find(|m| m.0 == of) {
+            Some(m) => m.1.clone(),
+            None => {
+                let name = format!("{{weights{}}}", char::from(b'a' + made.len() as u8 % 26));
+                made.push((of, name.clone()));
+                name
+            }
+        };
+        out += &s.chars(at, s.start(k));
+        let index = index.trim();
+        out += &if index.bytes().all(|b| b.is_ascii_digit()) { format!(" {name}_{index} ") } else { format!(" {name}_({index}) ") };
+        at = s.end(e);
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
+}
+
+/// Σ の中の $p_i\log_2p_i$ を、$p_i=0$ なら 0 と約束した `@plogp(p_i,2)` に（∞ までの和・Σ の無い式は変えない）
+pub(super) fn plogp(line: &str) -> Option<String> {
+    if !line.contains("@sum") || line.contains('∞') || !(line.contains("@logbase(") || line.contains("ln ") || line.contains("log ")) {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    // 番号の付いた因子 p_(i)・{lambda}_(k)( rho )・ρ_{ii} の終わり
+    let factor = |k: usize| {
+        strain::letter(s.tok(k))?;
+        let e = (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then(|| s.close(k + 2)).flatten()?;
+        let eigen = matches!(s.tok(k), Some(Tok::Var(v)) if v == "lambda");
+        Some(if eigen && s.tok(e + 1) == Some(&Tok::LParen) { s.close(e + 1)? } else { e })
+    };
+    let text = |a: usize, b: usize| s.chars(s.start(a), s.end(b)).split_whitespace().collect::<String>();
+    let mut out = String::new();
+    let mut at = 0;
+    let mut k = 0;
+    while k < s.len_tokens() {
+        let read = factor(k).and_then(|e| {
+            let (base, from) = match s.tok(e + 1)? {
+                Tok::Op(o) if o == "logbase" => {
+                    let c = s.close(e + 2)?;
+                    (s.chars(s.start(e + 3), s.start(c)), c + 1)
+                }
+                Tok::Func(crate::functions::Func::Ln) => ("e".to_string(), e + 2),
+                _ => return None,
+            };
+            // 引数は、同じ因子か、それを括弧で囲んだもの
+            let open = s.tok(from) == Some(&Tok::LParen);
+            let end = factor(if open { from + 1 } else { from })?;
+            let same = text(k, e) == text(if open { from + 1 } else { from }, end);
+            (same && (!open || s.tok(end + 1) == Some(&Tok::RParen))).then(|| (e, base, if open { end + 1 } else { end }))
+        });
+        let Some((e, base, end)) = read else {
+            k += 1;
+            continue;
+        };
+        out += &s.chars(at, s.start(k));
+        out += &format!(" @{}({},{}) ", super::entropy::PLOGP, s.chars(s.start(k), s.end(e)).trim(), base.trim());
+        at = s.end(end);
+        k = end + 1;
+    }
+    (at > 0).then(|| out + &s.chars(at, s.len()))
 }

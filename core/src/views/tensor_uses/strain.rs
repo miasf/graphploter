@@ -149,8 +149,8 @@ fn partial(s: &Scan, k: usize, all: &[Field], lines: &[String]) -> Option<(Strin
         let (j, to) = variable(s, at + 4, f).filter(|_| bar)?;
         let closed = s.tok(to) == Some(&Tok::RParen) && s.tok(to + 1) == Some(&Tok::RParen);
         // 後ろに点が続く書き方 ∂u_1/∂y(1,2)
-        if s.tok(to + 2) == Some(&Tok::LParen) {
-            let e = s.close(to + 2).filter(|e| closed && s.arguments(to + 2, *e).len() == f.args.len())?;
+        let point = s.close(to + 2).filter(|e| closed && s.tok(to + 2) == Some(&Tok::LParen) && s.arguments(to + 2, *e).len() == f.args.len());
+        if let Some(e) = point {
             return Some((called(f, &i, &j, &format!(",{}", s.arguments(to + 2, e).join(","))), e + 1));
         }
         return closed.then(|| (called(f, &i, &j, ""), to + 2));
@@ -344,11 +344,26 @@ fn spelled(line: &str, all: &[Field]) -> Option<String> {
 /// 番号の式 $\varepsilon_{ij}=\frac12(\partial u_i/\partial x_j+\dots)$ で決めた行列の、点での値 $\varepsilon(1,2)$ に使う関数の行と、その名前
 /// （`{E_at}(x,y)=⟦…⟧`）。行がその形でなければ None
 pub(super) fn at_points(line: &str, lines: &[String], params: &Params) -> Option<(String, String)> {
-    let (head, right) = line.split_once('=').filter(|x| x.1.contains("@slope("))?;
+    let (head, right) = line.split_once('=').filter(|x| !x.1.contains(['∣', '⦃']) && lines.iter().any(|l| l.contains("@slope(") || l.contains("J_(")) && !x.1.contains('⟦'))?;
     let h = Scan::new(head)?;
+    // 点を入れて使う行があるときだけ
+    let own = letter(h.tok(0))?;
+    let called = |l: &String| *l != line && Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k + 1) == Some(&Tok::LParen) && letter(s.tok(k)).as_ref() == Some(&own)));
+    if !lines.iter().any(called) {
+        return None;
+    }
+    // E=½(J_u+J_u^T): J_u に点を付ける
+    if h.len_tokens() == 1 {
+        let name = letter(h.tok(0))?;
+        return fields(lines, params).into_iter().find_map(|f| {
+            let point = format!("({})", f.args.join(","));
+            let right = through(right, &name, &format!("J_({})", crate::views::written(&f.name)), &point, lines, 0)?;
+            Some((format!("{{{name}_at}}{point}={right}"), name.clone()))
+        });
+    }
     let name = letter(h.tok(0)).filter(|_| h.tok(1) == Some(&Tok::Sub))?;
     let end = h.close(2).filter(|e| e + 1 == h.len_tokens())?;
-    let letters = crate::textbook::entries::plain_indices(&h, 3, end).filter(|v| v.len() == 2)?;
+    let letters = crate::textbook::entries::plain_indices(&h, 3, end).filter(|v| v.len() == 2 && right.contains("@slope("))?;
     let s = Scan::new(right)?;
     let sizes: Vec<usize> = letters.iter().map(|v| slope_extent(v, &s, 0, s.len_tokens())).collect::<Option<_>>()?;
     let of = (0..s.len_tokens()).find_map(|k| slope_at(&s, k))?.0;
@@ -375,4 +390,38 @@ pub(super) fn called_at(line: &str, name: &str, count: usize) -> Option<String> 
         at = s.end(k);
     }
     (at > 0).then(|| out + &s.chars(at, s.len()))
+}
+
+/// 式 `text` の `J_(u)` に点を付けた文。$F=I+J_u$・$E=\frac12(F^{\mathsf T}F-I)$ のように、ほかの行の名前を通して使っていれば、その式を入れる。
+/// `J_(u)` を使っていなければ None
+fn through(text: &str, own: &str, jacobian: &str, point: &str, lines: &[String], depth: usize) -> Option<String> {
+    if text.contains(&format!("{jacobian}(")) || text.contains(&format!("{jacobian} (")) || depth > 8 {
+        return None;
+    }
+    let s = Scan::new(text)?;
+    let mut out = String::new();
+    let mut at = 0;
+    let mut hit = false;
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        if v == own || s.tok(k + 1) == Some(&Tok::Sub) || k > 0 && s.around(k).last().is_some_and(|&o| o > 0 && s.tok(o - 1) == Some(&Tok::Sub)) {
+            continue;
+        }
+        let inner = lines.iter().find_map(|l| {
+            let o = Scan::new(l)?;
+            let head = matches!(o.tok(0), Some(Tok::Var(n)) if n == v) && o.tok(1) == Some(&Tok::Rel(Rel::Eq));
+            head.then(|| through(&o.from(2), v, jacobian, point, lines, depth + 1)).flatten()
+        });
+        if let Some(t) = inner {
+            out += &s.chars(at, s.start(k));
+            out += &format!("({t})");
+            at = s.end(k);
+            hit = true;
+        }
+    }
+    out += &s.chars(at, s.len());
+    let direct = text.contains(jacobian);
+    // 入れた式の J は、もう点が付いている
+    let marked = out.replace(&format!("{jacobian}{point}"), "\u{1}").replace(jacobian, &format!("{jacobian}{point}")).replace('\u{1}', &format!("{jacobian}{point}"));
+    (hit || direct).then_some(marked)
 }

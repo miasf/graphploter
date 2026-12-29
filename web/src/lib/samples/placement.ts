@@ -25,6 +25,7 @@ import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as TENSORS } from './views/tensors.ts'
+import { SAMPLES as TENSOR_USES } from './views/tensorUses.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
@@ -32,7 +33,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, tensorUses: TENSOR_USES, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -1343,7 +1344,8 @@ export const PLACEMENT: readonly Placement[] = [
   {
     field: '線型代数', title: 'テンソル',
     // 番号の付いた数の箱: 切り口・3 本の矢印の積・縮約・未定の断面
-    from: [{ old: 'ベクトル・行列', file: 'tensors' }],
+    // 応用: 2 つの部分に分けた状態・注意の重み（応力とひずみは物理の欄）
+    from: [{ old: 'ベクトル・行列', file: 'tensors' }, { old: '確率・統計・情報', file: 'tensorUses' }, { old: '数値計算と信号', file: 'tensorUses' }],
   },
   {
     field: '線型代数', title: '線形性と作用素',
