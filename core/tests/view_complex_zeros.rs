@@ -255,7 +255,7 @@ fn which_letter_solves() {
     assert!(s.lines.iter().filter(|l| l.name.contains("の網")).count() == 2);
     // 交わる 2 直線の原点は、どちらでも書けない
     let s = zw("z w=0").mode("solve").scene();
-    assert!(s.notes[3].contains("(0, 0)"), "{:?}", s.notes);
+    assert!(s.notes[3].contains("(0, 0)") && s.notes[1].contains("無限個: z = 0"), "{:?}", s.notes);
     // w = z²: いつも w を z で書ける。z を w で書けないのは原点
     let s = zw("w=z^(2)").mode("solve").scene();
     assert!(s.notes[1].contains("無い（式で確かめた）") && s.notes[2].contains("(0, 0)"), "{:?}", s.notes);

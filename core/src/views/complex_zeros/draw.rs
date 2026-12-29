@@ -550,7 +550,7 @@ fn way(b: &Board, t: &Target) -> Drawn {
 /// 曲線の上で、`k` 番目の文字についての傾きが 0 になる点: 点と、文
 fn level_points(b: &Board, t: &Target, made: &[[Point; 3]], k: usize) -> (Vec<Vec<Z>>, String) {
     if let Some(f) = &t.exact {
-        if let Some((p, text)) = ports::common_points(&[f.clone(), crate::views::singular::partial(f, k)], t.n()) {
+        if let Some((p, text)) = ports::common_points(&[f.clone(), crate::views::singular::partial(f, k)], &t.vars) {
             let points = p.into_iter().map(|p| p.into_iter().map(|(a, c)| z(a, c)).collect()).collect::<Vec<Vec<Z>>>();
             return (points, if text.is_empty() { "無い（式で確かめた）".into() } else { format!("{text}（式で求めた全部）") });
         }
@@ -570,9 +570,7 @@ fn solve(b: &Board, t: &Target) -> Scene {
         return out;
     }
     let s = curve_sheets(b, solver(t));
-    let role = ["main", "other"];
     for (k, part) in s.parts.iter().enumerate() {
-        let _ = role;
         out.fill(Layer::new(Role::Main, &faces(b, part)).tone(k as u8 + 1).sheets(3).named(&format!("|∂F/∂{}| が大きい所: {} を {} で書く網", names[1 - k], names[1 - k], names[k])));
     }
     let all: Vec<[Point; 3]> = s.parts.concat();
@@ -591,13 +589,22 @@ fn solve(b: &Board, t: &Target) -> Scene {
         found.push(p);
     }
     let same = |a: &[Z], c: &[Z]| a.iter().zip(c).all(|(x, y)| (*x - *y).abs() < 1e-5 * (1.0 + b.half));
-    let both: Vec<Vec<Z>> = found[0].iter().filter(|p| found[1].iter().any(|q| same(p, q))).cloned().collect();
+    // 両方 0 の点は、係数が有理数なら別に厳密に求める（片方が無限個のときも、こちらは決まる）
+    let exact = t.exact.as_ref().and_then(|f| ports::common_points(&[f.clone(), crate::views::singular::partial(f, 0), crate::views::singular::partial(f, 1)], &t.vars));
+    let (both, said): (Vec<Vec<Z>>, String) = match exact {
+        Some((p, text)) => (p.into_iter().map(|p| p.into_iter().map(|(a, c)| z(a, c)).collect()).collect(), if text.is_empty() { "無い（式で確かめた）".into() } else { format!("{text}（式で求めた全部）") }),
+        None => {
+            let p: Vec<Vec<Z>> = found[0].iter().filter(|p| found[1].iter().any(|q| same(p, q))).cloned().collect();
+            let text = if p.is_empty() { "上の点の中には見つからない（無いとは言えない）".into() } else { format!("{}（近似）", p.iter().map(|p| tuple(p.iter().map(|c| number(*c)))).collect::<Vec<_>>().join(", ")) };
+            (p, text)
+        }
+    };
     for (k, list) in found.iter().enumerate() {
         let one: Vec<P3> = list.iter().filter(|p| !both.iter().any(|q| same(p, q))).map(|p| b.at(p)).collect();
         out.point(Layer::new(Role::Closed, &one).tone(2 - k as u8).named(&format!("∂F/∂{} = 0", names[1 - k])));
     }
     out.point(Layer::new(Role::Warn, &both.iter().map(|p| b.at(p)).collect::<Vec<_>>()));
-    out.note(if both.is_empty() { "両方の傾きが 0 の点（どちらでも書けない）: 上の点の中には無い".into() } else { format!("両方の傾きが 0 の点（どちらでも書けない）: {}", both.iter().map(|p| tuple(p.iter().map(|c| number(*c)))).collect::<Vec<_>>().join(", ")) });
+    out.note(format!("両方の傾きが 0 の点（どちらでも書けない）: {said}"));
     out
 }
 

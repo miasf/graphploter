@@ -43,9 +43,10 @@ pub(crate) fn reduced(a: &MPoly, b: &MPoly) -> Option<(MPoly, MPoly)> {
 /// 1 点（文字ごとの実部と虚部）
 pub(crate) type Spot = Vec<(f64, f64)>;
 
-/// 多項式の連立の、複素数の解の全部と、その文（空なら空の文）。厳密に全部を求められなければ None
-pub(crate) fn common_points(sys: &[MPoly], n: usize) -> Option<(Vec<Spot>, String)> {
-    match zeros::zeros(sys, n, false) {
+/// 多項式の連立の、複素数の解の全部と、その文（空なら空の文。無限個なら、点は並べずに式の文）。厳密に全部を求められなければ None
+pub(crate) fn common_points(sys: &[MPoly], names: &[String]) -> Option<(Vec<Spot>, String)> {
+    match zeros::zeros(sys, names.len(), false) {
+        Zeros::Many(eqs, _) => Some((Vec::new(), format!("無限個: {} の全部", eqs.iter().map(|p| format!("{} = 0", words::plain(p, names))).collect::<Vec<_>>().join(", ")))),
         Zeros::Points(p) => Some((p.iter().map(|q| q.iter().map(Cx::approx).collect()).collect(), listed(&p))),
         _ => None,
     }
