@@ -28,7 +28,14 @@ const cache = new Map<string, ExactState>()
 function ensureWorker(): Worker {
   if (!worker) {
     worker = new ExactWorker({ name: workerName('exact') })
-    worker.onmessage = (ev: MessageEvent<ExactReply>) => finish(ev.data)
+    const w = worker
+    w.onmessage = (ev: MessageEvent<ExactReply>) => {
+      if (ev.data.engineStopped && worker === w) {
+        w.terminate()
+        worker = null
+      }
+      finish(ev.data)
+    }
   }
   return worker
 }

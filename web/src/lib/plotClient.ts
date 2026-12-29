@@ -27,6 +27,7 @@ import type {
   ViewAskResponse,
 } from './types'
 import { gridIndices } from './rotationGrid'
+import { isEngineStopped, toAskAgain, type EngineStopped } from './engineAlive.ts'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
 import { workerName } from './wasmLoad'
@@ -39,8 +40,8 @@ import { volumeSlabs } from './sliceVolume.ts'
 const WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
 const workers: Worker[] = []
 let nextId = 1
-/** 返事を待っている依頼（番号 → 受け取る関数と、頼んだ Worker の番号） */
-const pending = new Map<number, { resolve: (r: any) => void; worker: number }>()
+/** 返事を待っている依頼（番号 → 受け取る関数と、頼んだ Worker の番号と、頼み直すための依頼。中身を移動で渡した依頼は頼み直せないので無し） */
+const pending = new Map<number, { resolve: (r: any) => void; worker: number; request?: unknown }>()
 /** 返事が届くたびに呼ぶ関数（流れの絵の帯を、空いた Worker に配るため） */
 const freed = new Set<() => void>()
 
@@ -85,6 +86,22 @@ function deadWorker(): Worker {
   } as unknown as Worker
 }
 
+/**
+ * 計算エンジンが途中で止まった担当を作り直す（止まった行の返事は、もう届いている）。
+ * 後ろに並んでいたほかの行の頼みは、新しい担当に同じ順で頼み直す
+ */
+function revive(k: number) {
+  console.warn(`計算担当（${k + 1} 番）の計算エンジンが途中で止まったので、作り直します`)
+  workers[k].terminate()
+  startWorker(k)
+  const { again, lost } = toAskAgain(pending, k)
+  for (const [, p] of again) workers[k].postMessage(p.request)
+  for (const [id, p] of lost) {
+    pending.delete(id)
+    p.resolve({ requestId: id, ok: false, error: '計算担当を作り直したので中止しました', cap: null })
+  }
+}
+
 function startWorker(k: number) {
   if (startFailure) {
     workers[k] = deadWorker()
@@ -93,7 +110,11 @@ function startWorker(k: number) {
   // 名前は、画面の ?simd=0 を Worker の中の WASM の読み込み（wasmLoad.ts）に渡すため
   const w = new PlotWorker({ name: workerName(`plot ${k}`) })
   let answered = false
-  w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse>) => {
+  w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse | EngineStopped>) => {
+    if (isEngineStopped(ev.data)) {
+      if (workers[k] === w) revive(k)
+      return
+    }
     answered = true
     startFails[k] = 0
     const p = pending.get(ev.data.requestId)
@@ -212,7 +233,7 @@ export async function askView(base: PlotRequest, what: string, args: string): Pr
   const req: ViewAskRequest = { type: 'view', requestId: nextId++, what, args, source, params, definitions: definitions ?? '', view: base.view ?? '' }
   const worker = base.itemId % WORKERS
   const res = await new Promise<ViewAskResponse>((resolve) => {
-    pending.set(req.requestId, { resolve, worker })
+    pending.set(req.requestId, { resolve, worker, request: req })
     workers[worker].postMessage(req)
   })
   if (!res.ok) throw new Error(res.error)
@@ -396,8 +417,8 @@ const SPLIT_EVAL_MS = 30
 
 function send<T>(worker: number, req: PlotRequest): Promise<T> {
   return new Promise((resolve) => {
-    pending.set(req.requestId, { resolve, worker })
     const transfer = req.field?.mode === 'given' ? [req.field.values.buffer as ArrayBuffer] : req.strip?.mode === 'given' ? [req.strip.parts.buffer as ArrayBuffer] : []
+    pending.set(req.requestId, { resolve, worker, ...(transfer.length ? {} : { request: req }) })
     workers[worker].postMessage(req, transfer)
   })
 }
@@ -681,7 +702,7 @@ export function requestSurfaceShape(req: Omit<SurfaceShapeRequest, 'type' | 'req
   const requestId = nextId++
   const full: SurfaceShapeRequest = { ...req, type: 'surface', requestId }
   return new Promise((resolve) => {
-    pending.set(requestId, { resolve, worker: 0 })
+    pending.set(requestId, { resolve, worker: 0, request: full })
     workers[0].postMessage(full)
   })
 }
@@ -690,7 +711,7 @@ export function requestCoordGrid(req: Omit<CoordGridRequest, 'type' | 'requestId
   const requestId = nextId++
   const full: CoordGridRequest = { ...req, type: 'grid', requestId }
   return new Promise((resolve) => {
-    pending.set(requestId, { resolve, worker: 0 })
+    pending.set(requestId, { resolve, worker: 0, request: full })
     workers[0].postMessage(full)
   })
 }
@@ -699,7 +720,7 @@ export function requestCap(itemId: number, cut: CutRequest, resolution: number):
   const requestId = nextId++
   const req: CapRequest = { type: 'cap', requestId, itemId, cut: cut && { ...cut }, resolution }
   return new Promise((resolve) => {
-    pending.set(requestId, { resolve, worker: itemId % WORKERS })
+    pending.set(requestId, { resolve, worker: itemId % WORKERS, request: req })
     workers[itemId % WORKERS].postMessage(req)
   })
 }

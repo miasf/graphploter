@@ -12,6 +12,10 @@
 //! このファイルは、JavaScript から呼び出す関数（WASM の入口）だけを置く。
 
 pub mod adaptive;
+/// 計算が途中で止まったかの印（画面の計算担当が見る）
+pub mod alive;
+/// 行の入れ子の深さ（スタックの守り）
+pub mod depth;
 pub mod affine;
 pub(crate) mod algebra;
 pub(crate) mod structure;

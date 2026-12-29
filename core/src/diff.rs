@@ -611,8 +611,12 @@ fn jumps_with(e: &Expr, var: &str, t: &str) -> bool {
 /// k 回微分する
 pub fn diff_n(e: &Expr, var: &str, k: usize) -> Result<Expr, String> {
     let mut out = e.clone();
-    for _ in 0..k {
+    for n in 0..k {
         out = diff(&out, var)?;
+        // 1 回ごとに何倍にもなる式（分数の 200 階の導関数）は、メモリを使い切る前に止める
+        if out.node_count() > 2 * crate::expand::MAX_NODES {
+            return Err(format!("微分した式が大きくなりすぎます（{k} 階のうち {} 階まで計算しました）。微分の回数を減らしてください", n + 1));
+        }
     }
     Ok(out)
 }

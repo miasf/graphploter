@@ -37,6 +37,10 @@ function ensureWorker(): Worker {
   w.onmessage = (ev: MessageEvent<ValueReply>) => {
     answered = true
     const r = ev.data
+    if ('error' in r && r.engineStopped && worker === w) {
+      w.terminate()
+      worker = null
+    }
     if (current?.id !== r.id) return
     const { key, timer } = current
     clearTimeout(timer)

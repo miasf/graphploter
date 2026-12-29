@@ -1401,6 +1401,7 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    crate::depth::check(source)?;
     // 判定の中で一覧を読み直すと忘れるので、先に取っておく
     let sizes = crate::matrix_letters::sizes(source);
     // 1 行に並べた定義 a=(1,2), b=(3,4)。画面が自分の行も定義に入れたときのほかは、今までの読みで読めない行だけ

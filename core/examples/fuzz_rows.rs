@@ -1,6 +1,6 @@
 //! でたらめな行を流して、止まる・落ちる・終わらない・メモリがあふれる行を探す（開発用。流し方は `core/scripts/fuzz/README.md`）。
 //!
-//!     cargo run --profile fasttest --example fuzz_rows -- 文のファイル 出力.tsv [--jobs 3] [--secs 10] [--mem 3] [--stack 1024] [--small] [--fixed]
+//!     cargo run --profile fasttest --example fuzz_rows -- 文のファイル 出力.tsv [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed]
 //!
 //! 文のファイルは 1 行に 1 つ、「ほかの行 ; 見る行」（`row_answers` と同じ。`$a=2`・`$c=1,2` はスライダー）。
 //! 出力の欄: 番号・分類（ok・err・panic・stack・memory・time・died・changed）・落ちた所か答え・ms・行。
@@ -44,10 +44,13 @@ fn answer(line: &str) -> String {
     };
     let src = own[0].as_str();
     stage("種類");
+    // 画面と同じく、1 回の頼みの持ち時間の中で（長い仕事は途中の答えを返す）
+    let slice = graph_core::timing::begin_slice();
     let (kind, notes) = match graph_core::views::look(src, &params, &Space::standard(), VIEW, true, "line=true") {
         Ok(l) => (l.kind.clone(), if let Plot::Scene(s) = &l.plot { s.notes.join(" / ") } else { String::new() }),
         Err(e) => return format!("err\t{}", clean(&e)),
     };
+    drop(slice);
     stage("厳密値");
     let r = graph_core::exact::evaluate(src, &params);
     let exact = match &r.outcome {
@@ -64,8 +67,11 @@ fn answer(line: &str) -> String {
     // 2D で描けない行が 3D で描けることもある。描く途中の誤りは JsError を作る所で止まるので、親が「誤り」と読む
     for flat in [true, false] {
         stage(if flat { "図 2D" } else { "図 3D" });
-        if graph_core::views::look(src, &params, &Space::standard(), VIEW, flat, "").is_err() {
-            continue;
+        {
+            let _slice = graph_core::timing::begin_slice();
+            if graph_core::views::look(src, &params, &Space::standard(), VIEW, flat, "").is_err() {
+                continue;
+            }
         }
         graph_core::definitions(&defs);
         let drawn = graph_core::plot(
@@ -84,7 +90,7 @@ fn answer(line: &str) -> String {
 }
 
 fn serve(stack: usize, fixed: bool) {
-    // 画面の WASM のスタックは 1 MB ほど。同じくらいの大きさの糸で流す（値はスレッドごとなので、1 つの糸で全部流す）
+    // 画面の WASM のスタックは 4 MB（web/scripts/wasm.mjs の STACK）。同じ大きさの糸で流す（値はスレッドごとなので、1 つの糸で全部流す）
     let run = move || {
         graph_core::mesh::set_fixed_timing(fixed);
         let stdin = std::io::stdin();
@@ -254,9 +260,9 @@ fn main() {
     }
     let opt = |n: &str, d: u64| args.iter().position(|a| a == n).and_then(|k| args.get(k + 1)).map_or(d, |v| v.parse().expect("数"));
     let (Some(input), Some(out)) = (args.get(1), args.get(2)) else {
-        panic!("使い方: fuzz_rows <文のファイル> <出力.tsv> [--jobs 3] [--secs 10] [--mem 3] [--stack 1024] [--small] [--fixed]")
+        panic!("使い方: fuzz_rows <文のファイル> <出力.tsv> [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed]")
     };
-    let l = Limits { me: args[0].clone(), secs: opt("--secs", 10), mem: opt("--mem", 3), stack: opt("--stack", 1024) as usize, fixed: flag("--fixed") };
+    let l = Limits { me: args[0].clone(), secs: opt("--secs", 10), mem: opt("--mem", 3), stack: opt("--stack", 4096) as usize, fixed: flag("--fixed") };
     let text = std::fs::read_to_string(input).expect("文のファイル");
     let lines: Vec<&str> = text.lines().collect();
     let next = AtomicUsize::new(0);

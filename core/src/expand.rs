@@ -36,6 +36,7 @@ use std::rc::Rc;
 pub(crate) mod boxes;
 pub(crate) mod cycles;
 mod double_contour;
+mod list_copies;
 mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
@@ -3563,13 +3564,21 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
         return Ok(crate::views::tensor_uses::weights::steadied(e, params).unwrap_or_else(|| e.clone()));
     }
     let defs = current();
+    // 積分・Σ の中に書いたリストは、写しどうしをそろえて動かす（expand/list_copies.rs）
+    let numbered = list_copies::numbered(e);
+    let e = numbered.as_ref().unwrap_or(e);
     let mut x = Expander::new(&defs, params);
     let out = match x.val(e)? {
         Val::S(s) => s,
         Val::Fn { arity, body } => x.at_coordinates(e, arity, &body).ok_or_else(|| fn_as_value_error(e))?,
     };
+    let out = if numbered.is_some() { list_copies::settled(out) } else { out };
     if out.node_count() > MAX_NODES {
         return Err("式が大きくなりすぎます（関数の入れ子・Σ の項の数を減らしてください）".into());
+    }
+    // 定義を重ねた式も、木をたどる関数のスタックに入る深さまで（depth.rs）
+    if out.depth() > crate::depth::DEEPEST {
+        return Err("式の入れ子が深すぎます（関数の入れ子・つないだ項の数を減らしてください）".into());
     }
     if !has(&out, &tails::is_tail) {
         return Ok(out);
@@ -4297,6 +4306,8 @@ impl<'a> Expander<'a> {
         Ok(out)
     }
 
+    /// 式の値。木を 1 段下りるたびに積むので、枝ごとに別の関数にして 1 段の大きさを小さく保つ
+    /// （1 つの関数に書くと 1 段 11 KB になり、1+1+… を 120 個並べただけでスタックがあふれる）
     pub(crate) fn val(&mut self, e: &Expr) -> Result<Val, String> {
         // 分野ごとの見方の機能が引き受けた名前の値（X・X_(k)・F_(5)(x)。文書 25）。引き受けた行が無ければ見ない
         if !self.defs.views.is_empty() {
@@ -4304,8 +4315,147 @@ impl<'a> Expander<'a> {
                 return Ok(v);
             }
         }
+        match e {
+            Expr::Num(_) | Expr::Const(_) => Ok(Val::S(e.clone())),
+            Expr::Neg(a) => self.val_neg(a),
+            Expr::Bin(BinOp::Pow, a, b) => self.val_pow(e, a, b),
+            Expr::Bin(op, a, b) => self.val_bin(e, *op, a, b),
+            Expr::Call(f, args) => self.val_call(e, f, args),
+            _ => self.val_named(e),
+        }
+    }
+
+    #[inline(never)]
+    fn val_neg(&mut self, a: &Expr) -> Result<Val, String> {
+        Ok(match self.val(a)? {
+        Val::S(Expr::Tuple(items)) => Val::S(Expr::Tuple(items.into_iter().map(|c| Expr::Neg(Box::new(c))).collect())),
+        Val::S(Expr::Matrix { rows, cols, items }) => {
+            Val::S(Expr::Matrix { rows, cols, items: items.into_iter().map(|c| Expr::Neg(Box::new(c))).collect() })
+        }
+        Val::S(s) => Val::S(Expr::Neg(Box::new(s))),
+        Val::Fn { arity, body } => Val::Fn { arity, body: Expr::Neg(Box::new(body)) },
+        })
+    }
+
+    #[inline(never)]
+    fn val_pow(&mut self, e: &Expr, a: &Expr, b: &Expr) -> Result<Val, String> {
+        let va = self.val(a)?;
+        // 行列・ベクトルのべき: ^T（転置）・^†（共役転置）・整数（負は逆行列）
+        if let Some(m) = if let Val::S(base) = &va { Mat::of(base) } else { None } {
+            match b {
+                // T がパラメータでも、行列の ^T は転置を優先する
+                Expr::Var(t) if t == "T" => return Ok(Val::S(m.transpose().into_expr())),
+                Expr::Var(t) if t == "†" => return Ok(Val::S(m.dagger().into_expr())),
+                // 逆の転置 A^{-T}（文書 37 の LN1）
+                Expr::Neg(t) if matches!(&**t, Expr::Var(t) if t == "T") => return Ok(Val::S(m.inverse()?.transpose().into_expr())),
+                // 随伴 A^*（線型代数の教科書の書き方）。成分ごとの共役は \overline{A}
+                Expr::Var(t) if t == "∗" => {
+                    add_note("A^* は共役転置（随伴）と読みました。成分ごとの共役は A に上線を付けて書きます");
+                    return Ok(Val::S(m.dagger().into_expr()));
+                }
+                _ => {}
+            }
+            if m.cols == 1 {
+                return Err("ベクトルのべきは使えません（内積 v · v か、大きさ |v|^2 と書いてください）".into());
+            }
+            if let Some(root) = crate::views::matrix_functions::half_power(self, b, &m) {
+                return Ok(Val::S(root?));
+            }
+            let k = self.integer(b, "行列のべき")?;
+            return Ok(Val::S(m.power(k, MAX_NODES)?.into_expr()));
+        }
+        // 共役 z^∗
+        if matches!(b, Expr::Var(t) if t == "∗") {
+            return match va {
+                Val::S(s) => Ok(Val::S(Expr::Call(crate::functions::Func::Conj, vec![s]))),
+                Val::Fn { .. } => Err(fn_as_value_error(a)),
+            };
+        }
+        let vb = self.val(b)?;
+        // e^{tA}（文書 37 の LN4）
+        if let (Val::S(Expr::Const(crate::parser::Constant::E)), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
+            if let Some(v) = crate::views::matrix_functions::exponent(self, b, &m) {
+                return Ok(Val::S(v?));
+            }
+        }
+        // 行列の指数関数 e^A（文書 35 の DT2）
+        if let (Val::S(base), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
+            if crate::views::matrix_words::is_e(base) {
+                return Ok(Val::S(crate::views::matrix_words::exponential(&m, self.params)?.into_expr()));
+            }
+        }
+        self.bin(BinOp::Pow, va, vb, e)
+    }
+
+    #[inline(never)]
+    fn val_bin(&mut self, e: &Expr, op: BinOp, a: &Expr, b: &Expr) -> Result<Val, String> {
+        let va = self.val(a)?;
+        let vb = match (op, linalg::stood(b)) {
+            // M(cos t, sin t)^T: 縦のベクトルを横に書いたもの
+            (BinOp::Mul, Some(t @ Expr::Tuple(v))) if matches!(&va, Val::S(Expr::Matrix { cols, .. }) if *cols == v.len()) => self.val(t)?,
+            _ => self.val(b)?,
+        };
+        if let Some(v) = given::endless_ratio(op, (a, &va), (b, &vb)) {
+            return Ok(Val::S(v));
+        }
+        let deep = |v: &Val| matches!(v, Val::S(Expr::Tuple(t)) if t.len() == 3);
+        let retry = !self.flat_gradient && deep(&va) != deep(&vb);
+        match self.bin(op, va, vb, e) {
+            Err(err) if retry => self.bin_flat(op, a, b, e, err),
+            v => v,
+        }
+    }
+
+    #[inline(never)]
+    fn val_call(&mut self, e: &Expr, f: &Func, args: &[Expr]) -> Result<Val, String> {
+        if let (Func::Mod, [a, m]) = (*f, args) {
+            if let Some(v) = self.big_remainder(a, m)? {
+                return Ok(Val::S(v));
+            }
+        }
+        let vals = args.iter().map(|a| self.val(a)).collect::<Result<Vec<_>, _>>()?;
+        if crate::value_logic::is_op(*f) {
+            return self.bit_operation(*f, vals);
+        }
+        // 1 引数の関数に関数を渡したら合成（sin(f) = sin ∘ f）
+        if let [Val::Fn { arity, body }] = vals.as_slice() {
+            return Ok(Val::Fn { arity: *arity, body: Expr::Call(*f, vec![body.clone()]) });
+        }
+        // ベクトルの大きさ |v| = √(v · v)、行列の |A| は行列式。Re・Im・conj と、床・天井・四捨五入 ⌊v⌋ は成分ごと。ほかの関数には渡せない
+        if let Some(m) = if let [Val::S(v)] = vals.as_slice() { Mat::of(v) } else { None } {
+            use crate::functions::Func;
+            // sin A・√A・ln A・exp(tA)（文書 37 の LN4）
+            if let Some(v) = crate::views::matrix_functions::applied(self, *f, &args[0], &m) {
+                return Ok(Val::S(v?));
+            }
+            return Ok(Val::S(match f {
+                Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
+                Func::Abs => m.det()?,
+                Func::Exp if m.cols > 1 => crate::views::matrix_words::exponential(&m, self.params)?.into_expr(),
+                Func::Re | Func::Im | Func::Conj | Func::Floor | Func::Ceil | Func::Round => {
+                    Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(*f, vec![c.clone()])).collect() }.into_expr()
+                }
+                _ => return Err(format!("{} に{}は渡せません", f.names().first().copied().unwrap_or("この関数"), m.describe())),
+            }));
+        }
+        let mut out = Vec::with_capacity(vals.len());
+        for v in vals {
+            match v {
+                Val::S(s) => out.push(s),
+                Val::Fn { .. } => return Err(fn_as_value_error(e)),
+            }
+        }
+        if *f == Func::Perm {
+            return Ok(Val::S(crate::permutation::folded(out)));
+        }
+        Ok(Val::S(Expr::Call(*f, out)))
+    }
+
+    /// 四則・関数の外の節（名前・自作の関数・組・リスト・演算子）の値
+    #[inline(never)]
+    fn val_named(&mut self, e: &Expr) -> Result<Val, String> {
         Ok(match e {
-            Expr::Num(_) | Expr::Const(_) => Val::S(e.clone()),
+            Expr::Num(_) | Expr::Const(_) | Expr::Neg(_) | Expr::Bin(..) | Expr::Call(..) => return self.val(e),
             Expr::Var(name) => match self.def_value(name)? {
                 Some(v) => v,
                 None => match self.component_var(name)? {
@@ -4452,122 +4602,6 @@ impl<'a> Expander<'a> {
                     }
                     Val::S(_) => return Err(format!("{name} は関数ではありません")),
                 }
-            }
-            Expr::Neg(a) => match self.val(a)? {
-                Val::S(Expr::Tuple(items)) => Val::S(Expr::Tuple(items.into_iter().map(|c| Expr::Neg(Box::new(c))).collect())),
-                Val::S(Expr::Matrix { rows, cols, items }) => {
-                    Val::S(Expr::Matrix { rows, cols, items: items.into_iter().map(|c| Expr::Neg(Box::new(c))).collect() })
-                }
-                Val::S(s) => Val::S(Expr::Neg(Box::new(s))),
-                Val::Fn { arity, body } => Val::Fn { arity, body: Expr::Neg(Box::new(body)) },
-            },
-            Expr::Bin(BinOp::Pow, a, b) => {
-                let va = self.val(a)?;
-                // 行列・ベクトルのべき: ^T（転置）・^†（共役転置）・整数（負は逆行列）
-                if let Some(m) = if let Val::S(base) = &va { Mat::of(base) } else { None } {
-                    match &**b {
-                        // T がパラメータでも、行列の ^T は転置を優先する
-                        Expr::Var(t) if t == "T" => return Ok(Val::S(m.transpose().into_expr())),
-                        Expr::Var(t) if t == "†" => return Ok(Val::S(m.dagger().into_expr())),
-                        // 逆の転置 A^{-T}（文書 37 の LN1）
-                        Expr::Neg(t) if matches!(&**t, Expr::Var(t) if t == "T") => return Ok(Val::S(m.inverse()?.transpose().into_expr())),
-                        // 随伴 A^*（線型代数の教科書の書き方）。成分ごとの共役は \overline{A}
-                        Expr::Var(t) if t == "∗" => {
-                            add_note("A^* は共役転置（随伴）と読みました。成分ごとの共役は A に上線を付けて書きます");
-                            return Ok(Val::S(m.dagger().into_expr()));
-                        }
-                        _ => {}
-                    }
-                    if m.cols == 1 {
-                        return Err("ベクトルのべきは使えません（内積 v · v か、大きさ |v|^2 と書いてください）".into());
-                    }
-                    if let Some(root) = crate::views::matrix_functions::half_power(self, b, &m) {
-                        return Ok(Val::S(root?));
-                    }
-                    let k = self.integer(b, "行列のべき")?;
-                    return Ok(Val::S(m.power(k, MAX_NODES)?.into_expr()));
-                }
-                // 共役 z^∗
-                if matches!(&**b, Expr::Var(t) if t == "∗") {
-                    return match va {
-                        Val::S(s) => Ok(Val::S(Expr::Call(crate::functions::Func::Conj, vec![s]))),
-                        Val::Fn { .. } => Err(fn_as_value_error(a)),
-                    };
-                }
-                let vb = self.val(b)?;
-                // e^{tA}（文書 37 の LN4）
-                if let (Val::S(Expr::Const(crate::parser::Constant::E)), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
-                    if let Some(v) = crate::views::matrix_functions::exponent(self, b, &m) {
-                        return Ok(Val::S(v?));
-                    }
-                }
-                // 行列の指数関数 e^A（文書 35 の DT2）
-                if let (Val::S(base), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
-                    if crate::views::matrix_words::is_e(base) {
-                        return Ok(Val::S(crate::views::matrix_words::exponential(&m, self.params)?.into_expr()));
-                    }
-                }
-                self.bin(BinOp::Pow, va, vb, e)?
-            }
-            Expr::Bin(op, a, b) => {
-                let va = self.val(a)?;
-                let vb = match (op, linalg::stood(b)) {
-                    // M(cos t, sin t)^T: 縦のベクトルを横に書いたもの
-                    (BinOp::Mul, Some(t @ Expr::Tuple(v))) if matches!(&va, Val::S(Expr::Matrix { cols, .. }) if *cols == v.len()) => self.val(t)?,
-                    _ => self.val(b)?,
-                };
-                if let Some(v) = given::endless_ratio(*op, (a, &va), (b, &vb)) {
-                    return Ok(Val::S(v));
-                }
-                let deep = |v: &Val| matches!(v, Val::S(Expr::Tuple(t)) if t.len() == 3);
-                let retry = !self.flat_gradient && deep(&va) != deep(&vb);
-                match self.bin(*op, va, vb, e) {
-                    Err(err) if retry => self.bin_flat(*op, a, b, e, err)?,
-                    v => v?,
-                }
-            }
-            Expr::Call(f, args) => {
-                if let (Func::Mod, [a, m]) = (*f, args.as_slice()) {
-                    if let Some(v) = self.big_remainder(a, m)? {
-                        return Ok(Val::S(v));
-                    }
-                }
-                let vals = args.iter().map(|a| self.val(a)).collect::<Result<Vec<_>, _>>()?;
-                if crate::value_logic::is_op(*f) {
-                    return self.bit_operation(*f, vals);
-                }
-                // 1 引数の関数に関数を渡したら合成（sin(f) = sin ∘ f）
-                if let [Val::Fn { arity, body }] = vals.as_slice() {
-                    return Ok(Val::Fn { arity: *arity, body: Expr::Call(*f, vec![body.clone()]) });
-                }
-                // ベクトルの大きさ |v| = √(v · v)、行列の |A| は行列式。Re・Im・conj と、床・天井・四捨五入 ⌊v⌋ は成分ごと。ほかの関数には渡せない
-                if let Some(m) = if let [Val::S(v)] = vals.as_slice() { Mat::of(v) } else { None } {
-                    use crate::functions::Func;
-                    // sin A・√A・ln A・exp(tA)（文書 37 の LN4）
-                    if let Some(v) = crate::views::matrix_functions::applied(self, *f, &args[0], &m) {
-                        return Ok(Val::S(v?));
-                    }
-                    return Ok(Val::S(match f {
-                        Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
-                        Func::Abs => m.det()?,
-                        Func::Exp if m.cols > 1 => crate::views::matrix_words::exponential(&m, self.params)?.into_expr(),
-                        Func::Re | Func::Im | Func::Conj | Func::Floor | Func::Ceil | Func::Round => {
-                            Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(*f, vec![c.clone()])).collect() }.into_expr()
-                        }
-                        _ => return Err(format!("{} に{}は渡せません", f.names().first().copied().unwrap_or("この関数"), m.describe())),
-                    }));
-                }
-                let mut out = Vec::with_capacity(vals.len());
-                for v in vals {
-                    match v {
-                        Val::S(s) => out.push(s),
-                        Val::Fn { .. } => return Err(fn_as_value_error(e)),
-                    }
-                }
-                if *f == Func::Perm {
-                    return Ok(Val::S(crate::permutation::folded(out)));
-                }
-                Val::S(Expr::Call(*f, out))
             }
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.component_value(a)).collect::<Result<_, _>>()?)),
             Expr::List(items, ..) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),

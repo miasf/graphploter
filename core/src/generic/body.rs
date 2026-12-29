@@ -147,13 +147,14 @@ impl Scan {
         self.chars.len()
     }
 
+    /// 字句 `k` の始めの字の位置（字句の終わりより後ろなら、文の終わり。`b∈` のように途中で切れた行）
     pub(crate) fn start(&self, k: usize) -> usize {
-        self.toks[k].pos
+        self.toks.get(k).map_or(self.chars.len(), |t| t.pos)
     }
 
     /// 字句 `k` の終わりの字の位置
     pub(crate) fn end(&self, k: usize) -> usize {
-        let from = self.toks[k].pos;
+        let Some(from) = self.toks.get(k).map(|t| t.pos) else { return self.chars.len() };
         let mut end = self.toks[k + 1..].iter().map(|t| t.pos).find(|p| *p > from).unwrap_or(self.chars.len());
         while end > from + 1 && self.chars[end - 1].is_whitespace() {
             end -= 1;

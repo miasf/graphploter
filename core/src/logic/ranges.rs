@@ -378,7 +378,8 @@ fn nnf_domain(f: &Nnf, var: &str, ps: &Params) -> Option<Domain> {
 
 /// 条件 `f`（変数は `var` だけ）の成り立つ区間（点も）の並び。整数の条件・解けない条件があれば None
 pub(crate) fn line_spans(f: &Formula, var: &str, ps: &Params, sets: SetLookup) -> Option<Vec<Span>> {
-    let d = nnf_domain(&nnf(&resolve(f, &[var.to_string()], sets).ok()?, false), var, ps)?;
+    let resolved = resolve(f, &[var.to_string()], sets).ok().filter(|f| opened_size(f) <= MOST_OPENED)?;
+    let d = nnf_domain(&nnf(&resolved, false), var, ps)?;
     d.ints.is_empty().then_some(d.spans)
 }
 
