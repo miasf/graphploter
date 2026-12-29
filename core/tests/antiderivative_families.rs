@@ -1,0 +1,418 @@
+//! 不定積分を関数の集合 {F ∣ F′ = f} として読む（`src/antiderivatives.rs`）。
+//!
+//! 答えは手計算。1 行は「ほかの行 ; … ; 見る行」で、`$a=2` はスライダー。どの主張も、真の行と偽の行を対にする。
+
+use graph_core::equation::{Plot, Space};
+use graph_core::eval::Params;
+use graph_core::exact::Outcome;
+use num_complex::Complex64;
+
+struct Answer {
+    /// 種類の文と注（誤りは「誤り: …」）
+    kind: String,
+    /// 右下の式（無ければ空）
+    exact: String,
+    /// 数の値
+    value: Option<f64>,
+    plot: Option<Plot>,
+}
+
+fn look(line: &str, flat: bool, settings: &str) -> Answer {
+    graph_core::mesh::set_fixed_timing(true);
+    let (sliders, rows): (Vec<&str>, Vec<&str>) = line.split(" ; ").partition(|r| r.starts_with('$'));
+    let mut params = Params::new();
+    for s in sliders {
+        let (n, v) = s[1..].split_once('=').unwrap();
+        params.insert(n.into(), Complex64::new(v.parse().unwrap(), 0.0));
+    }
+    // 画面と同じに、見る行も一覧の終わりに入れる
+    let mut own = [rows.last().unwrap().to_string()];
+    let _defs = match graph_core::generic::install(&rows.join("\n"), &mut own, &params) {
+        Ok(d) => d,
+        Err(e) => return Answer { kind: format!("誤り: {e}"), exact: String::new(), value: None, plot: None },
+    };
+    let src = own[0].as_str();
+    let (kind, plot) = match graph_core::views::look(src, &params, &Space::standard(), [-6.0, 6.0, -4.0, 4.0, -4.0, 4.0], flat, settings) {
+        Ok(l) => {
+            let notes = if let Plot::Scene(s) = &l.plot { s.notes.join(" / ") } else { String::new() };
+            (format!("{} ‖ {notes}", l.kind), Some(l.plot))
+        }
+        Err(e) => (format!("誤り: {e}"), None),
+    };
+    let r = graph_core::exact::evaluate(src, &params);
+    let exact = if matches!(r.outcome, Outcome::Found(_)) { r.latex } else { String::new() };
+    Answer { kind, exact, value: graph_core::equation::eval_constant_with(src, &params).ok().map(|v| v.0), plot }
+}
+
+fn see(line: &str) -> Answer {
+    look(line, true, "line=true")
+}
+
+#[track_caller]
+fn holds(line: &str) {
+    for settings in ["line=true", ""] {
+        let a = look(line, true, settings);
+        assert!(a.kind.starts_with("成り立つ（真）"), "{line} [{settings}]: {}", a.kind);
+    }
+}
+
+#[track_caller]
+fn fails(line: &str) {
+    for settings in ["line=true", ""] {
+        let a = look(line, true, settings);
+        assert!(a.kind.starts_with("成り立たない（偽）"), "{line} [{settings}]: {}", a.kind);
+    }
+}
+
+/// 真とも偽とも言わず、数も答えない
+#[track_caller]
+fn depends(line: &str, words: &str) {
+    let a = see(line);
+    assert!(a.kind.contains(words) && !a.kind.starts_with("成り立"), "{line}: {}", a.kind);
+    assert_eq!(a.value, None, "{line}");
+}
+
+#[track_caller]
+fn exact(line: &str, latex: &str) {
+    let a = see(line);
+    assert_eq!(a.exact.replace(' ', ""), latex.replace(' ', ""), "{line}: {}", a.kind);
+}
+
+fn scene(a: &Answer) -> &graph_core::scene::Scene {
+    let Some(Plot::Scene(s)) = &a.plot else { panic!("絵でない: {}", a.kind) };
+    s
+}
+
+// ---------------------------------------------------------------- 式と図
+
+/// 3 つの書き方: 短い書き方・定義の集合・微積分学の基本定理の形が、同じ曲線の族
+#[test]
+fn three_writings_are_one_family() {
+    let rows = [
+        "@int({auto})(x)",
+        "@int(x)(x)",
+        "@int(x)(x) +C",
+        "⦃F∣F'=x⦄",
+        "⦃G∣G'(x)=x⦄",
+        "⦃F∣(F:ℝ→ℝ)∧(F'(x)=x)⦄",
+        "⦃F∣dF=x dx⦄",
+        "@int(t,0,x)(t) +C",
+        "@int(t,a,x)(t) +C",
+        "@int({auto})((x dx))",
+        "{omega} =x dx ; @int({auto})({omega})",
+        "g(x)=x ; @int({auto})(g)",
+    ];
+    let first = see(rows[0]);
+    for r in rows {
+        let a = see(r);
+        assert!(a.kind.starts_with("不定積分 x²/2 + C（曲線の族）"), "{r}: {}", a.kind);
+        assert_eq!(a.exact, r"\frac{x^{2}}{2}+C", "{r}");
+        assert_eq!(a.value, None, "{r}");
+        let (s, t) = (scene(&a), scene(&first));
+        assert_eq!(s.lines.len(), t.lines.len(), "{r}");
+        s.lines.iter().zip(&t.lines).for_each(|(p, q)| assert_eq!(format!("{:?}", p.points), format!("{:?}", q.points), "{r}"));
+    }
+}
+
+#[test]
+fn other_letters_and_formulas() {
+    for (line, latex) in [
+        ("@int({auto})(t)", r"\frac{t^{2}}{2}+C"),
+        ("@int(theta)(cos theta)", r"\sin \theta+C"),
+        ("@int(u)(((1)/(u^(2)+1)))", r"\arctan u+C"),
+        ("$a=2 ; @int(x)(e^(ax))", r"\frac{e^{2x}}{2}+C"),
+        ("@int(x)(sqrt(1-x^(2)))", r"\frac{x\sqrt{1-x^{2}}+\arcsin x}{2}+C"),
+        ("@int(x)(e^(-x^(2)))", r"\frac{\sqrt{\pi}\operatorname{erf}\left(x\right)}{2}+C"),
+        ("@int(x)(0)", "C"),
+        ("@int(x)(x) - @int(x)(x)", "C"),
+        ("2 @int(x)(x) +3 @int(x)(x^(2))", r"x^{3}+x^{2}+C"),
+        ("@int(x)(x^(2)y)", r"\frac{x^{3}y}{3}+C\left(y\right)"),
+        ("@int(y)(x)", r"xy+C\left(x\right)"),
+        ("@int(x)(x^(2)yz)", r"\frac{x^{3}yz}{3}+C\left(y,z\right)"),
+        ("@int(x)(x^(3)) +y^(2)", r"\frac{x^{4}}{4}+C\left(y\right)"),
+        ("@int(r)(r cos theta)", r"\frac{r^{2}\cos \theta}{2}+C\left(\theta\right)"),
+    ] {
+        exact(line, latex);
+        assert_eq!(see(line).value, None, "{line}");
+    }
+}
+
+/// 聞き返す行・スライダーの案内の行は今のまま
+#[test]
+fn still_asks_back() {
+    for (line, words) in [("@int({auto})(xy)", "どの文字で積むかが決まりません"), ("@int({auto})(1)", "積分の変数を dx のように"), ("@int(x)(ax)", "変数 'a' はここでは使えません")] {
+        assert!(see(line).kind.contains(words), "{line}: {}", see(line).kind);
+    }
+}
+
+/// 太い線は C の 1 つ。3D では y = 0 の平面の中。C を変えても注の行の数は変わらない
+#[test]
+fn thick_curve_follows_the_constant() {
+    for flat in [true, false] {
+        let at = |settings: &str| look("@int(x)(x)", flat, settings);
+        let (a, b) = (at(""), at("primC=1.5"));
+        let main = |a: &Answer| {
+            let s = scene(a);
+            let l = s.lines.iter().find(|l| l.role == graph_core::scene::Role::Main).unwrap();
+            l.points.chunks(3).filter(|p| p.iter().all(|v| v.is_finite())).map(|p| [p[0], p[1], p[2]]).collect::<Vec<_>>()
+        };
+        for (points, c) in [(main(&a), 0.0), (main(&b), 1.5)] {
+            assert!(points.len() > 50);
+            for [x, y, z] in points {
+                let (height, other) = if flat { (y, z) } else { (z, y) };
+                assert!((height - x * x / 2.0 - c).abs() < 1e-9 || height.abs() > 3.9, "({x}, {height}) C = {c}");
+                assert_eq!(other, 0.0);
+            }
+        }
+        assert_eq!(scene(&a).notes.len(), scene(&b).notes.len());
+        assert!(b.kind.contains("C = 1.5"), "{}", b.kind);
+        // 向きの場は、入れたときだけ
+        assert_eq!(scene(&at("primSlopes=true")).lines.len(), scene(&a).lines.len() + 1);
+    }
+}
+
+/// 向きの場の線の傾きは、中身の値
+#[test]
+fn slopes_have_the_slope_of_the_integrand() {
+    let a = look("@int(x)(x)", true, "primSlopes=true");
+    let l = scene(&a).lines.last().unwrap();
+    let points: Vec<[f64; 2]> = l.points.chunks(3).map(|p| [p[0], p[1]]).collect();
+    for s in points.chunks(3) {
+        let slope = (s[1][1] - s[0][1]) / (s[1][0] - s[0][0]);
+        assert!((slope - (s[0][0] + s[1][0]) / 2.0).abs() < 1e-9);
+    }
+}
+
+// ---------------------------------------------------------------- 定義域が分かれるもの
+
+#[test]
+fn constants_per_interval() {
+    for (line, words) in [
+        ("@int(x)(((1)/(x)))", "x < 0 と x > 0 で別の C でよい"),
+        ("@int(x)(((1)/(x^(2)-1)))", "x < −1 と −1 < x < 1 と x > 1 で別の C でよい"),
+        ("$a=2 ; @int(x)(((1)/(x-a)))", "x < 2 と x > 2 で別の C でよい"),
+        ("@int(x)(tan x)", "区間ごとに、別の C でよい"),
+        ("@int(x)(((1)/(sin x)))", "区間ごとに、別の C でよい"),
+        ("@int(s)(((1)/(s)))", "s < 0 と s > 0 で別の C でよい"),
+    ] {
+        assert!(see(line).kind.contains(words), "{line}: {}", see(line).kind);
+    }
+    // 分かれていないもの
+    for line in ["@int(x)(x)", "@int(x)(((1)/(1+x^(2))))", "@int(x)(sqrt(1-x^(2)))", "@int(x)(((1)/(2+cos x)))", "@int(x)(ln x)"] {
+        assert!(!see(line).kind.contains("別の C"), "{line}: {}", see(line).kind);
+    }
+}
+
+#[test]
+fn equalities_with_pieces() {
+    holds("@int(x)(((1)/(x))) = ln abs(x)+C");
+    holds("@int(x)(((1)/(x))) = @cases(ln x+1, x>0; ln (-x)+2, x<0)");
+    fails("@int(x)(((1)/(x))) = @cases(ln x+1, x>0; 2ln (-x)+2, x<0)");
+    // 1 つの区間の中では、定数を変えられない
+    fails("@int(x)(2x) = @cases(x^(2)+1, x>0; x^(2), x<=0)");
+    holds("@int(x)(2x) = @cases(x^(2)+1, x>0; x^(2)+1, x<=0)");
+    holds("@int(x)(abs(x)) = @cases(((x^(2))/(2)), x>=0; -((x^(2))/(2)), x<0)");
+    fails("@int(x)(abs(x)) = @cases(((x^(2))/(2))+1, x>=0; -((x^(2))/(2)), x<0)");
+    holds("@int(x)(abs(x-1)) =(((x-1)abs(x-1))/(2))+C");
+    fails("@int(x)(abs(x)) =((x^(2))/(2))+C");
+    // 見ている範囲の外で違うものを、真と言わない
+    assert!(!see("@int(x)(abs(x-20)) =20x-((x^(2))/(2))+C").kind.starts_with("成り立つ（真）"));
+}
+
+// ---------------------------------------------------------------- 等式・所属
+
+#[test]
+fn equalities() {
+    holds("@int(x)(x) =((x^(2))/(2))+C");
+    fails("@int(x)(x) =((x^(2))/(3))+C");
+    holds("@int(t)(t) =((t^(2))/(2))+C");
+    fails("@int(t)(t) =t^(2)+C");
+    holds("@int(theta)(cos theta) =sin theta+C");
+    fails("@int(theta)(cos theta) =-sin theta+C");
+    holds("$a=2 ; @int(x)(e^(ax)) =((e^(ax))/(a))+C");
+    fails("$a=2 ; @int(x)(e^(ax)) =ae^(ax)+C");
+    holds("@int(x)(e^(-x^(2))) =((sqrt(pi))/(2))erf(x)+C");
+    fails("@int(x)(e^(-x^(2))) =erf(x)+C");
+    holds("@int(x)(x^(2)y) =((x^(3)y)/(3))+C(y)");
+    fails("@int(y)(x^(2)y) =((x^(2)y^(2))/(2))+C(y)");
+    holds("@int(y)(x^(2)y) =((x^(2)y^(2))/(2))+C(x)");
+    // 文字の無い行は、新しく打った行だけ（保存した行は x の方程式）
+    assert!(see("@int(x)(x) =((x^(2))/(2))").kind.contains("積分定数を除いて等しい"));
+    // 決めていない関数の式は、真とも偽とも言わない
+    assert!(see("@int(x)(f(x)) =F(x)+C").kind.starts_with("決められません"));
+}
+
+#[test]
+fn as_sets() {
+    holds("@int(x)(x) =⦃F∣F'=x⦄");
+    holds("⦃F∣F'(x)=x⦄=@int(x)(x)");
+    fails("⦃F∣F'(x)=x⦄=@int(x)(2x)");
+    holds("@int(x)(x) =@int(t)(t)");
+    fails("@int(x)(x) =@int(x)(x+1)");
+    holds("((x^(2))/(2))+3∈@int(x)(x)");
+    fails("((x^(2))/(3))∈@int(x)(x)");
+    holds("f(x)=((x^(2))/(2))+7 ; f∈@int(x)(x)");
+    fails("f(x)=x^(2) ; f∈⦃G∣G'=x⦄");
+}
+
+// ---------------------------------------------------------------- 名前を付けて使う
+
+/// 名前の決め方が違っても、同じ答え
+#[test]
+fn named_families() {
+    for f in ["F(x)= @int(x)(x)", "F= @int(x)(x)", "F∈ @int(x)(x)", "F'(x)=x", "F∈⦃G∣G'=x⦄", "F(x)= @int(t,0,x)(t) +C", "F(x)= @int(x)(x) +C"] {
+        depends(&format!("{f} ; F(2)"), "2+C");
+        exact(&format!("{f} ; F(2)"), "2+C");
+        holds(&format!("{f} ; F(3)-F(1)=4"));
+        fails(&format!("{f} ; F(3)-F(1)=5"));
+        depends(&format!("{f} ; F(2)=2"), "C = 0 のときだけ成り立ちます");
+        depends(&format!("{f} ; F(0)=1"), "C = 1 のときだけ成り立ちます");
+        holds(&format!("{f} ; F(0)=1 ; F(2)=3"));
+        fails(&format!("{f} ; F(0)=1 ; F(2)=2"));
+        exact(&format!("{f} ; F(0)=1 ; F(2)"), "3");
+        assert_eq!(see(&format!("{f} ; F(0)=1 ; F(2)")).value, Some(3.0), "{f}");
+        exact(&format!("{f} ; F(3)-F(1)"), "4");
+    }
+    // 1 行に並べても同じ
+    for f in ["F(x)= @int(x)(x), F(0)=1", "F'(x)=x, F(0)=1"] {
+        holds(&format!("{f} ; F(2)=3"));
+        fails(&format!("{f} ; F(2)=2"));
+    }
+}
+
+#[test]
+fn definition_rows() {
+    let a = see("F(x)= @int(x)(x)");
+    assert!(a.kind.contains("F の定義") && a.kind.contains("曲線の族"), "{}", a.kind);
+    assert_eq!(a.exact, r"\frac{x^{2}}{2}+C");
+    let a = see("F(0)=1 ; F(x)= @int(x)(x)");
+    assert!(a.kind.contains("条件の行から C = 1"), "{}", a.kind);
+    assert_eq!(a.exact, r"\frac{x^{2}}{2}+1");
+    // 導関数だけの行は、微分方程式の図のまま
+    assert!(see("F'(x)=x").kind.contains("解曲線"));
+}
+
+#[test]
+fn other_names_and_sliders() {
+    holds("h(t)= @int(t)(cos t) ; h(0)=1 ; h(pi/2)=2");
+    fails("h(t)= @int(t)(cos t) ; h(0)=1 ; h(pi/2)=1");
+    holds("$a=3 ; F(x)= @int(x)(ax) ; F(0)=a ; F(2)=9");
+    fails("$a=3 ; F(x)= @int(x)(ax) ; F(0)=a ; F(2)=8");
+    holds("g(x)=x^(3) ; F= @int({auto})(g) ; F(0)=1 ; F(2)=5");
+    fails("g(x)=x^(3) ; F= @int({auto})(g) ; F(0)=1 ; F(2)=4");
+    // C がスライダーなら、定数はその値
+    exact("$C=1 ; F(x)= @int(x)(x) +C ; F(2)", "3");
+    fails("$C=1 ; F(x)= @int(x)(x) +C ; F(2)=2");
+    // ほかの定義・積分を通しても
+    depends("F(x)= @int(x)(x) ; G(x)=F(x)+x ; G(2)", "4+C");
+    holds("F(x)= @int(x)(x) ; G(x)=F(x)-F(0) ; G(2)=2");
+    fails("F(x)= @int(x)(x) ; G(x)=F(x)-F(0) ; G(2)=3");
+    depends("F(x)= @int(x)(x) ; @int(x,0,1)(F(x))", "1/6+C");
+    exact("F(x)= @int(x)(x) ; F(0)=1 ; @int(x,0,1)(F(x))", r"\frac{7}{6}");
+    // 微分・大小
+    holds("F(x)= @int(x)(x) ; F'(2)=2");
+    fails("F(x)= @int(x)(x) ; F'(2)=3");
+    holds("F(x)= @int(x)(x) ; F(2)>F(1)");
+    fails("F(x)= @int(x)(x) ; F(2)<F(1)");
+    depends("F(x)= @int(x)(x) ; F(2)>0", "C > −2 のときだけ");
+    depends("F(x)= @int(x)(x) ; F(2)^(2)=4", "C = −4、0 のときだけ");
+    fails("F(x)= @int(x)(x) ; F(2)^(2)=-1");
+    // 2 つの不定積分の定数は、別のもの
+    depends("F(x)= @int(x)(x) ; G(x)= @int(x)(2x) ; F(1)+G(1)", "C_1");
+    exact("F(x)= @int(x)(x) ; G(x)= @int(x)(2x) ; F(1)=G(1) ; F(0)-G(0)", r"\frac{1}{2}");
+    // 並べた条件
+    depends("F(x)= @int(x)(x) ; F(0)=1, F(2)=3", "C = 1 のときだけ、全部成り立ちます");
+    fails("F(x)= @int(x)(x) ; F(0)=1, F(2)=4");
+}
+
+/// 区間ごとの定数・切れる原始関数の式
+#[test]
+fn named_with_pieces() {
+    let f = "F(x)= @int(x)(((1)/(x)))";
+    holds(&format!("{f} ; F(2)-F(1)=ln 2"));
+    fails(&format!("{f} ; F(2)-F(1)=ln 3"));
+    holds(&format!("{f} ; F(1)=0 ; F(2)=ln 2"));
+    // x > 0 の条件は、x < 0 の側を決めない
+    depends(&format!("{f} ; F(1)=0 ; F(-2)"), "積分定数 C による");
+    depends(&format!("{f} ; F(2)-F(-2)=0"), "による");
+    exact(&format!("{f} ; F(1)=0 ; F(-1)=5 ; F(-2)"), r"5+\ln 2");
+    fails(&format!("{f} ; F(1)=0 ; F(-1)=5 ; F(-2)=ln 2"));
+    // tan: 同じ区間の中なら決まる
+    let t = "F(x)= @int(x)(tan x)";
+    assert!((see(&format!("{t} ; F(0)=0 ; F(1)")).value.unwrap() + 1f64.cos().ln()).abs() < 1e-12);
+    depends(&format!("{t} ; F(0)=0 ; F(4)"), "決まりません");
+    // ∫dx/(2+cos x) を 1 周: 2π/√3。arctan(tan(x/2)…) の差は 0 で、間違い
+    let p = "F(x)= @int(x)(((1)/(2+cos x)))";
+    holds(&format!("{p} ; F(2pi)-F(0)=((2pi)/(sqrt(3)))"));
+    fails(&format!("{p} ; F(2pi)-F(0)=0"));
+}
+
+/// 初等関数で書けないもの
+#[test]
+fn beyond_elementary() {
+    let e = "F(x)= @int(x)(e^(-x^(2)))";
+    holds(&format!("{e} ; F(0)=0 ; F(1)=((sqrt(pi))/(2))erf(1)"));
+    fails(&format!("{e} ; F(0)=0 ; F(1)=((sqrt(pi))/(3))erf(1)"));
+    depends(&format!("{e} ; F(1)"), "erf(1)");
+    let near = |line: &str, v: f64| assert!((see(line).value.unwrap() - v).abs() < 1e-8, "{line}: {:?}", see(line).value);
+    // ∫₀¹ sin(x²) dx = 0.31026830172…、∫₀¹ e^{sin x} dx = 1.63186960841…（級数・別の求積で）
+    near("F(x)= @int(x)(sin (x^(2))) ; F(1)-F(0)", 0.310268301723381);
+    near("F(x)= @int(x)(sin (x^(2))) ; F(0)=2 ; F(1)", 2.310268301723381);
+    near("F(x)= @int(x)(e^(sin x)) ; F(1)-F(0)", 1.631869608418051);
+    depends("F(x)= @int(x)(e^(sin x)) ; F(1)", "1.63187 + C");
+    near("F(x)= @int(x)(e^(sin x)) ; F(0)=2 ; F(1)", 3.631869608418051);
+    // 図は同じ族
+    let a = see("@int(x)(e^(sin x))");
+    assert!(a.kind.contains("曲線の族") && a.kind.contains("近似") && !scene(&a).lines[0].is_empty(), "{}", a.kind);
+}
+
+// ---------------------------------------------------------------- 1 次形式
+
+#[test]
+fn one_forms() {
+    // 書き方 4 通り
+    for line in ["@int(x)(x) +y dy", "@int({auto})((x dx+y dy))", "@int(y)((x dx)+y)", "{omega} =x dx+y dy ; @int({auto})({omega})"] {
+        exact(line, r"\frac{x^{2}+y^{2}}{2}+C");
+        assert!(see(line).kind.contains("C = 0 の 1 つ"), "{}", see(line).kind);
+    }
+    exact("@int(x)(y) +x dy", "xy+C");
+    exact("{omega} =2xy dx+x^(2) dy ; @int({auto})({omega})", "x^{2}y+C");
+    exact("@int(x)(yz) +xz dy+xy dz", "xyz+C");
+    exact("@int(x)(cos x) +e^(y) dy", r"e^{y}+\sin x+C");
+    // 無いもの
+    for (line, words) in [
+        ("@int(y)(x) -y dx", "そのような関数はありません"),
+        ("@int(y)(x) -y dx", "2 dx∧dy"),
+        ("{eta} =y dx ; @int({auto})({eta})", "そのような関数はありません"),
+        ("@int({auto})((((x)/(x^(2)+y^(2))) dy-((y)/(x^(2)+y^(2))) dx))", "1 周した積分が 2π"),
+        ("( @int(x)(x) )+y dy", "足せません"),
+        ("@int({auto})((dx∧dy))", "1 次形式だけ"),
+    ] {
+        let a = see(line);
+        assert!(a.kind.contains(words), "{line}: {}", a.kind);
+        assert_eq!(a.exact, "", "{line}");
+    }
+}
+
+#[test]
+fn one_form_claims() {
+    holds("@int(x)(x) +y dy =((x^(2)+y^(2))/(2))+C");
+    fails("@int(x)(x) +y dy =((x^(2)-y^(2))/(2))+C");
+    holds("@int(x)(y) +x dy =xy+C");
+    fails("@int(x)(y) +x dy =xy+x");
+    holds("{omega} =2xy dx+x^(2) dy ; @int({auto})({omega}) =x^(2)y+C");
+    fails("{omega} =2xy dx+x^(2) dy ; @int({auto})({omega}) =xy^(2)+C");
+    holds("@int(x)(yz) +xz dy+xy dz =xyz+C");
+    fails("@int(x)(yz) +xz dy+xy dz =xy+z+C");
+    let f = "f(x,y)= @int(x)(x) +y dy";
+    holds(&format!("{f} ; f(1,1)-f(0,0)=1"));
+    fails(&format!("{f} ; f(1,1)-f(0,0)=2"));
+    holds(&format!("{f} ; f(0,0)=1 ; f(1,1)=2"));
+    fails(&format!("{f} ; f(0,0)=1 ; f(1,1)=1"));
+    depends(&format!("{f} ; f(1,1)"), "1+C");
+    // C(y): 同じ y の差だけが決まる
+    let g = "F(x,y)= @int(x)(x^(2)y)";
+    holds(&format!("{g} ; F(3,1)-F(0,1)=9"));
+    fails(&format!("{g} ; F(3,1)-F(0,1)=8"));
+    depends(&format!("{g} ; F(3,1)-F(0,2)=9"), "C(y) の選び方");
+}

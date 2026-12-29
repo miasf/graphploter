@@ -245,7 +245,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\iint_{#?}#?\\,d#?\\,d#?', '範囲を下に書く 2 重積分（x²+y²≤1・[0,1]×[0,2]・領域の名前 D）', '∬_D'),
       tpl('\\sum_{#?}#?', '範囲を下に書く和（k∈A・1≤k≤9）', '∑_A'),
       tpl('\\prod_{#?}#?', '範囲を下に書く積（k∈A・1≤k≤9）', '∏_A'),
-      tpl('\\int #?\\,d#?', '不定積分 ∫ f dx（積分定数を省いた形）', '∫dx'),
+      tpl('\\int #?\\,d#?', '不定積分 ∫ f dx（微分すると f になる関数の全部）', '∫dx'),
       tpl('\\iint_{\\left\\{\\left(x,y\\right)\\mid#?\\right\\}}#?\\,dA', '2 重積分（領域を {(x,y) | 0 ≤ x ≤ 1, 0 ≤ y ≤ x} の形で）', '∬'),
       tpl('\\iiint_{\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}}#?\\,dV', '3 重積分（領域を {(x,y,z) | …} の形で）', '∭'),
       tpl('\\oint_{#?}#?', '周回積分 \\oint', '∮'),

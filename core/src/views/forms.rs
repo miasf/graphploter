@@ -167,6 +167,15 @@ pub(crate) fn words(latex: &str) -> String {
             match name {
                 "left" | "right" | "," | ";" | "!" => {}
                 "cdot" => out.push('·'),
+                "operatorname" => {
+                    let (a, after) = group(rest);
+                    if out.ends_with(|c: char| c.is_alphanumeric() || c == ')') {
+                        out.push(' ');
+                    }
+                    out.push_str(a);
+                    s = after;
+                    continue;
+                }
                 "bar" => {
                     let (a, after) = group(rest);
                     out.push_str(&format!("{}\u{304}", words(a)));

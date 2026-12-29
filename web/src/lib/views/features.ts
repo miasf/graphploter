@@ -89,6 +89,8 @@ export const VIEW_FEATURES = [
   'opened',
   // 0・1 の関数の 4 つの展開を並べる（core/src/views/truth_forms.rs）
   'truth_forms',
+  // 不定積分の曲線の族（core/src/antiderivatives.rs）
+  'antiderivatives',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

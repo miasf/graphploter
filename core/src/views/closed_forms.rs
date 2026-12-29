@@ -297,7 +297,7 @@ fn coefficient_text(t: &Term) -> String {
 }
 
 /// 係数の文字と、すぐ後ろの ln・arctan などの間を空ける（xarctan → x arctan）
-fn spaced(text: &str) -> String {
+pub(crate) fn spaced(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {

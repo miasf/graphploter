@@ -44,7 +44,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9} と、細かく分けた倍率を掛け続ける積の積分 ∏(1 + f(s) ds)'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?', '\\prod_{#?}^{#?}\\left(1+#?\\,ds\\right)'] },
         { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の全部 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
-        key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
+        key('∫dx', '\\int #?\\,dx', '不定積分（微分すると中身になる関数の全部。F(x) = ∫ … dx と名前を付け、F(0) = 1 の行で定数を決められる）'),
         { ...key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁。長押しで、作用素の名前を決める行 D = d/dx と、その式・交換子 [D, x]）'), variants: ['D=\\frac{d}{dx}', '\\left(D^{2}-3D+2\\right)y=0', '\\left[D,x\\right]'] },
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
         { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
@@ -110,7 +110,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分 ∫_a^b f dx（区間 [a, b] の上の積分。1 次元の範囲）'),
         { ...key('∫_A', '\\int_{#?}#?\\,dx', '範囲を下に書く積分（下の枠に [0,1]・0≤x≤1・x²<2・[0,1]∪[2,3]・集合の名前 A。長押しで ∬・∭ と、重なりを 1 回だけ数える ∬_{A∪B}）'), variants: ['\\int_{x\\in #?}#?\\,dx', '\\iint_{A\\cup B}#?\\,dA', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz'] },
-        key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
+        key('∫dx', '\\int #?\\,dx', '不定積分（微分すると中身になる関数の全部。F(x) = ∫ … dx と名前を付け、F(0) = 1 の行で定数を決められる）'),
         {
           ...key('∫_C f ds', '\\int_{C}#?\\,ds', 'スカラー場の線積分 ∫_C f ds = ∫_a^b f(r(t)) |r′(t)| dt（弧長についての積分。f = 1 なら C の長さ。C は式の下の欄に書く。長押しで ∮）'),
           variants: ['\\oint_{C}#?\\,ds'],

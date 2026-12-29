@@ -6088,10 +6088,22 @@ function formIntegral(sub: Token[], multi: number, rev: string, body: string): s
     const legs = corners.slice(1).map((q, k) => ` @intset((${q.map((c, j) => `(${corners[k][j]})+t*((${c})-(${corners[k][j]}))`).join(',')}),0<=t<=1; {form}${rev})(${body}) `)
     return legs.length === 1 ? legs[0] : ` (${legs.join('+')}) `
   }
+  // 平面・空間の点の並び ∫_{{(1,2),(3,4)}} f（値の和。core/src/forms/volume.rs）
+  const spots = multi === 1 ? pointListText(sub) : null
+  if (spots !== null) return ` @intset((x,y),(x,y)∈${spots}; {form}${rev})(${body}) `
   const line = multi === 1 && regionNameOf(sub) === null && boundaryTokens(sub) === null ? lineSetText(sub, false) : null
   if (line !== null) return ` @lebint(${line}; {dx}; {auto})(${body}) `
   const pieces = regionsOf(sub, [], boundaryTokens(sub) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
   return pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
+}
+
+/** 点の並び {(1,2),(3,4)} の文。条件のある集合・数の並びは null */
+function pointListText(sub: Token[]): string | null {
+  const flat = sub.filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  if (flat[0] !== '\\{' || flat.at(-1) !== '\\}' || flat.some((t) => t === '\\mid' || t === '|')) return null
+  const points = splitTop(flat.slice(1, -1), (t) => t === ',')
+  if (points.length === 0 || !points.every((p) => p[0] === '(' && p.at(-1) === ')' && splitTop(p.slice(1, -1), (t) => t === ',').length > 1)) return null
+  return `⦃${points.map((p) => new Converter(p).run().replace(/\s+/g, ' ').trim()).join(',')}⦄`
 }
 
 /** 閉区間の直積 [0,1]\times[0,2]・[0,1]^4 の文。ほかの範囲は null */
@@ -10259,7 +10271,12 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
-    return { kind: '不定積分', region: '範囲なし', formula: `∫ f ${dText}（f の原始関数。積分定数を省く）` }
+    return {
+      kind: '不定積分',
+      region: '範囲なし（値は 1 つの数でなく、関数の集まり）',
+      formula: `∫ f ${dText} = {F ∣ F′ = f}（微分すると f になる関数の全部。1 つ見つかれば、ほかは定数 C を足したもの。定義域が分かれていれば、区間ごとに別の C でよい）`,
+      undrawn: '積分定数 C を変えた曲線の全部を、この行の図に描きます',
+    }
   }
   if (head.sup !== null) {
     // 上下の端のある積分。中身が丸ごと、上下の端のある積分なら累次積分

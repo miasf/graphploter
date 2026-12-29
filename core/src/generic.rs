@@ -681,6 +681,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 不定積分を関数の集合として読む（antiderivatives.rs）。F(x)=∫f dx の行は、条件の行 F(0)=1 で定数を決めた式に
+    let families = crate::antiderivatives::open(src, rows, params);
+    let src = families.as_deref().unwrap_or(src);
     // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
     let higher = crate::high_rows::open(src, rows, params);
     let src = higher.as_deref().unwrap_or(src);
@@ -730,6 +733,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     }
     crate::declare::joint::rewrite(rows, params)?;
     crate::views::singular::remember(&written, rows);
+    crate::antiderivatives::remember(rows);
     Ok(out)
 }
 

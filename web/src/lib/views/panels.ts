@@ -7,6 +7,7 @@ import type { ViewAnswer } from '../plotClient'
 import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
+import AntiderivativesSettings from './AntiderivativesSettings.svelte'
 import AmoebasSettings from './AmoebasSettings.svelte'
 import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
@@ -128,6 +129,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
   { feature: 'opened', settings: OpenedSettings, top: true },
   { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
+  { feature: 'antiderivatives', settings: AntiderivativesSettings, top: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },

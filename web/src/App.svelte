@@ -41,6 +41,7 @@
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
+  import { primitiveName, primitiveRowsFor } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
@@ -4446,6 +4447,11 @@
         if (named !== null && !out.includes(named)) out.push(named)
       }
     }
+    // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）
+    if (!isAux(except) && !except.param) {
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      for (const k of primitiveRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+    }
     // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
     if (!isAux(except) && !except.param) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
@@ -4596,7 +4602,22 @@
     const own = items.indexOf(item)
     return rows.some((r, k) => k !== own && r !== null && complexRowsFor(rows, k).includes(own))
   }
+  /** 不定積分を使う行ごとの、渡している条件の行の文（views/primitiveRows.ts）。変わったら計算し直す */
+  const lastPrimitive = new Map<number, string>()
+  function notePrimitives(item: PlotItem) {
+    const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null)) return
+    items.forEach((it, k) => {
+      const now = rows[k] === null ? '' : primitiveRowsFor(rows, k).map((j) => rows[j]).join('\n')
+      const before = lastPrimitive.get(it.id) ?? ''
+      if (now === '') lastPrimitive.delete(it.id)
+      else lastPrimitive.set(it.id, now)
+      if (now !== before && it !== item) schedule(it, 0)
+    })
+  }
+
   function noteCompanion(item: PlotItem, source: string | null) {
+    notePrimitives(item)
     for (const it of items) if (it !== item && rangePaths.has(it.id) && (rangePaths.get(it.id) !== rangePathOf(it) || !!it.error === (rangeOwnerOf(it) !== null))) schedule(it, 0)
     if (source?.includes('@intset(') || circleRows.has(item.id)) {
       if (source?.includes('@intset(')) circleRows.add(item.id)

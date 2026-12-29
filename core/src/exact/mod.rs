@@ -421,6 +421,10 @@ fn rounded(t: &Term) -> Option<Term> {
 }
 
 fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
+    // 不定積分と、積分定数の残る値
+    if let Some(rep) = crate::antiderivatives::report(source) {
+        return rep;
+    }
     // ベクトルで書いた微分方程式 d/dt (x,y) = B(x,y)
     if let Some((text, _)) = crate::views::matrix_values::flow(source, params) {
         return evaluate_with(&text, params, work_limit);
@@ -636,7 +640,9 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         match verdict {
             check::Check::Agree => {
                 let st = latex::Style { decimal: c.decimal, input: false };
-                rep.latex = format!("{}+C", latex::to_latex(&t, &st));
+                let constant = crate::antiderivatives::constant_latex(f, x);
+                let shown = if x == "x" || c.decimal { latex::to_latex(&t, &st) } else { crate::antiderivatives::tex(&t) };
+                rep.latex = if t.is_zero() { constant } else { format!("{shown}+{constant}") };
                 rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
                 rep.engine = latex::to_engine(&t);
                 rep.outcome = Outcome::Found(t);

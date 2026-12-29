@@ -110,6 +110,9 @@ impl Book<'_> {
             _ => r,
         });
         let mut density = false;
+        // f vol_M と書いた積分は、d の無い ∫_M f と同じ（[`super::volume`]）
+        let plain = if marks.contains(&"{form}") { super::volume::stripped(body) } else { None };
+        let body = plain.as_deref().unwrap_or(body);
         let form = if marks.contains(&"{form}") {
             if let Some((c, f)) = self.unsigned(body)? {
                 density = true;
@@ -119,11 +122,27 @@ impl Book<'_> {
             } else {
                 match range.as_ref().filter(|r| r.n == 1 && r.dims == Some(1)) {
                     Some(_) => {
-                        let v = self.variable(body)?;
+                        let v = if self.still(body) { self.plainly_dx() } else { self.variable(body)? };
                         let t = Text::read(body).ok_or("積分の中身を読めません")?;
                         Form::single(Coord::named(&v)).scaled(&self.coefficient(&t, 0, t.toks.len()))
                     }
-                    None => return Err(NO_VARIABLE.into()),
+                    // 範囲の次元に合わせて、標準の長さ・面積・体積を補う
+                    None => {
+                        let t = Text::read(body).ok_or("積分の中身を読めません")?;
+                        let names = names_of(&t);
+                        // 決めていない大文字・ギリシャ文字 1 つは、決め忘れた形式の名前
+                        if let ([v], 1) = (&names[..], t.toks.len()) {
+                            if Coord::standard(v).is_none() && self.sides(v).is_none() && !self.params.contains_key(v) {
+                                return Err(NO_VARIABLE.into());
+                            }
+                        }
+                        if let Some(sum) = self.point_sum(region, &t)? {
+                            return Ok(Some(sum));
+                        }
+                        let (region, mark) = self.standard_element(region, range.as_ref())?;
+                        let rev = if rev && mark == "{d_S}" { ",{rev}" } else { "" };
+                        return Ok(Some(format!("({HEAD}{region}; {mark}{rev})({}))", self.coefficient(&t, 0, t.toks.len()))));
+                    }
                 }
             }
         } else {
@@ -289,7 +308,7 @@ impl Book<'_> {
     // ---- 範囲 ----
 
     /// 範囲の文 `(x,y),条件`・`(x,y),(x,y)∈D`・`x,1<=x<=2`・`[0,1]×[0,2]`
-    fn range(&self, text: &str, depth: usize) -> Option<Range> {
+    pub(super) fn range(&self, text: &str, depth: usize) -> Option<Range> {
         if let Some(sides) = self.boxes(text, depth) {
             return Some(boxed(sides));
         }
@@ -461,19 +480,29 @@ impl Book<'_> {
 
     /// d を書いていない 1 変数の積分の、積む文字（1 つに決まるときだけ）
     pub(super) fn variable(&self, body: &str) -> Result<String, String> {
+        let v = self.letter(body)?;
+        crate::expand::add_note(&format!("d{} を補って読みました", crate::expand::screen_name(&v)));
+        Ok(v)
+    }
+
+    /// 1 つに決まる、動く文字
+    pub(super) fn letter(&self, body: &str) -> Result<String, String> {
         let mut found: Vec<String> = Vec::new();
         self.moving(body, 0, &mut found);
         match &found[..] {
-            [v] => {
-                crate::expand::add_note(&format!("d{} を補って読みました", crate::expand::screen_name(v)));
-                Ok(v.clone())
-            }
+            [v] => Ok(v.clone()),
             [] => Err("積分の変数を dx のように書いてください".into()),
             many => {
                 let shown: Vec<String> = many.iter().map(|v| crate::expand::screen_name(v)).collect();
                 Err(format!("どの文字で積むかが決まりません（{} があります）。積分の変数を d{} のように書いてください", shown.join(", "), shown[shown.len() - 1]))
             }
         }
+    }
+
+    /// 文字の無い中身（∫_{[0,2]} 1）は、数直線の標準の文字 x で
+    fn plainly_dx(&self) -> String {
+        crate::expand::add_note("dx を補って読みました");
+        "x".into()
     }
 
     /// 決めていない文字（スライダー・行で決めた定数・中で束縛した文字を除く。引数を書かない関数は、その引数）
@@ -563,11 +592,18 @@ impl Book<'_> {
             let next = format!("{head}({c}){tail}");
             return Ok(Some(self.filled(&next)?.unwrap_or(next)));
         }
-        let v = self.variable(&inner)?;
+        let before: String = source[..at].to_string();
+        let points = self.counted(&before)?;
+        let ranged = before.trim_end().ends_with(';') || chars.get(k + MARK.len()) == Some(&',');
+        let v = match &points {
+            _ if ranged && self.still(&inner) => if points.is_some() { "x".into() } else { self.plainly_dx() },
+            Some(_) => self.letter(&inner)?,
+            None => self.variable(&inner)?,
+        };
         // 引数を書かない関数の名前 f は f(x)
         let t = Text::read(&inner).ok_or("積分の中身を読めません")?;
         let value = self.coefficient(&t, 0, t.toks.len());
-        let head: String = source[..at].to_string();
+        let head = points.unwrap_or(before);
         let between: String = chars[k + MARK.len()..open].iter().collect();
         let tail: String = chars[end + 1..].iter().collect();
         let next = format!("{head}{}{between}({value}){tail}", crate::views::written(&v));

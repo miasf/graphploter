@@ -80,7 +80,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 不定積分の等式 $\int f\,dx=F+C$: 右辺を微分して、中身と比べる。左辺が範囲の無い積分 1 つの行だけ。
 /// 保存した古い行の、文字の無い $\int2x\,dx=x^3$ は、今までどおり x の方程式
-fn antiderivative(row: &Row) -> Option<String> {
+pub(crate) fn antiderivative(row: &Row) -> Option<String> {
     let s = row.source.trim_start();
     if !s.starts_with("@int(") || !s.contains('=') || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
         return None;

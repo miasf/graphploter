@@ -297,6 +297,7 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    ("antiderivatives", crate::antiderivatives::row),
     // テイラー展開の行の見せ方（⚙ で選んだときだけ。元の式・1 項・足した所まで・差）
     ("taylor_terms", crate::expansion::view::row),
     // 無限の直積・逆極限・「コンパクト」の言葉の行。言葉か直積・列の記号が無ければすぐ帰る

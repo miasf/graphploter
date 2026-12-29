@@ -14,6 +14,7 @@
 pub mod adaptive;
 pub mod affine;
 pub(crate) mod algebra;
+pub(crate) mod antiderivatives;
 pub(crate) mod structure;
 pub(crate) mod rings;
 pub mod apollonius;

@@ -3,7 +3,7 @@
 //! 規則は `diff.rs`（今の道の記号微分）の表と同じ。表に無い関数は「見つからない」（今の道の中心差分の代わりは無い）。
 //! 代入は作り直しながら行う（正規化と特別な値の表が効く: $\sin x$ に $x = \frac{\pi}{6}$ を入れると $\frac12$）
 
-use super::term::{add, call, mul, neg, pow, Term};
+use super::term::{add, call, mul, neg, pow, Atom, Term};
 use super::Stop;
 use crate::functions::Func;
 
@@ -125,6 +125,10 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
                 // （一般には Re(ū u′)/|u|。Re・conj を入れると原始関数の確かめの記号の 0 判定が通らないので、実数の形のまま、
                 // u が実数でない点に入れるときは [`complex_abs_at`] で止める。#344）
                 Func::Abs => mul(vec![u.clone(), inv(call(Func::Abs, vec![u.clone()]))]),
+                // erf(u)′ = (2/√π) e^{−u²} u′・S(u)′ = sin(πu²/2) u′・C(u)′ = cos(πu²/2) u′
+                Func::Erf => mul(vec![Term::int(2), pow(Term::Atom(Atom::Pi), Term::rat(-1, 2)), pow(Term::Atom(Atom::E), neg(pow(u.clone(), Term::int(2))))]),
+                Func::FresnelS => call(Func::Sin, vec![mul(vec![Term::rat(1, 2), Term::Atom(Atom::Pi), pow(u.clone(), Term::int(2))])]),
+                Func::FresnelC => call(Func::Cos, vec![mul(vec![Term::rat(1, 2), Term::Atom(Atom::Pi), pow(u.clone(), Term::int(2))])]),
                 // H(u)′ = δ(u) u′（超関数の微分。今の道は段差の上の値を持たず、段差の外で 0）
                 Func::Heaviside => call(Func::Dirac, vec![u.clone()]),
                 _ => return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))),

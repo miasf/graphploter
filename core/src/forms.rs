@@ -31,11 +31,13 @@ mod metric;
 pub(crate) mod normal;
 mod operate;
 pub(crate) mod picture;
+mod potential;
 mod read;
 mod shapes;
 mod stokes;
 mod sweep;
 mod unknown;
+mod volume;
 
 use std::cell::RefCell;
 
@@ -47,6 +49,7 @@ pub(crate) use lie::Field;
 pub(crate) use metric::{interval, LINE};
 pub(crate) use complex::bar_name;
 pub(crate) use operate::engine_text;
+pub(crate) use potential::{is_form, letter, potential, shown, single};
 pub(crate) use read::{definition, owns, Book};
 use read::{step, Text, DEEP};
 
@@ -136,6 +139,9 @@ pub(crate) fn rewrite_exact(source: &str, params: &Params) -> Result<Option<Stri
 
 /// これから読む行の、形式の積分・ベクトルの ∧ を書き直す（変わらなければ None）
 pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, String> {
+    if crate::antiderivatives::owns(source) {
+        return Ok(None);
+    }
     let defs = crate::expand::current_defs();
     // 行列値の形式のうち、値が 1 つの形式になる部分 tr(A∧B)・A_12（文書 39 の WF7）
     let opened = matrix::opened(source, &Book::new(defs.views.lines(), params), true);
@@ -212,6 +218,7 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option
         }
     }
     book.gather(source);
+    volume::lengthless(source, &book);
     let mut text: Option<String> = integral::exterior_dimension(source).or(book.indexed(source)?);
     fn now<'t>(t: &'t Option<String>, source: &'t str) -> &'t str {
         t.as_deref().unwrap_or(source)

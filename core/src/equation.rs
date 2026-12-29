@@ -1516,6 +1516,9 @@ fn note_row_names(source: &str, err: &str, params: &Params) {
 
 /// [`compile_with`] の中身
 fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    if let Some(why) = crate::antiderivatives::refused(source) {
+        return Err(why);
+    }
     // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
     if let Some(body) = crate::expand::arrow_body(source) {
         let plot = compile_with(body, params, space)?;
@@ -9079,6 +9082,9 @@ pub fn constant_not_real(source: &str, params: &Params) -> bool {
 /// パラメータを使ってよい式の値を計算する（媒介変数の範囲 0 ≤ t ≤ b など）。
 /// 値と、使ったパラメータの名前を返す
 pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<String>), String> {
+    if let Some(why) = crate::antiderivatives::undecided(source) {
+        return Err(why);
+    }
     let e = parse_at(source, 0, params)?;
     // 未定義の文字なら、その名前を残す（画面側で「a のスライダーを追加」ボタンを出すのに使う）
     let prog = Program::compile_with(&e, &[], params).map_err(|err| crate::eval::param_error(err, || "数値と、pi などの定数・パラメータだけで書いてください".to_string()))?;
