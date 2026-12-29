@@ -53,6 +53,7 @@ export function surfaceSizeText(kind: string, mesh: Drawn, shaped = false, cap: 
   const n = mesh.indices.length / 3
   if (n > 0) return `${n.toLocaleString()} 個の三角形`
   // 面は、切った後も元の頂点を残して届く（三角形だけが無くなる）
+  if (shaped && cap && cap.indices.length > 0) return `${(cap.indices.length / 3).toLocaleString()} 個の三角形（切り口のふただけ）`
   if (shaped && FIGURE.test(kind) && !drawsOther({ ...mesh, positions: new Float32Array(0) })) return REGION_EMPTY
   const reason = emptyReason(kind)
   if (reason) return reason

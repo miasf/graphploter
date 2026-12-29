@@ -268,6 +268,8 @@ type PlotObject = { isLimit?: boolean; faint?: boolean } & (
       solid: boolean
       /** 陰関数・範囲で重ねた立体の切り口のふた（計算担当が作ったもの） */
       cap: THREE.Mesh | null
+      /** 表示範囲の形で切ったふたの縁の線 */
+      capEdge?: LineSegments2 | null
       stencil: StencilCap | null
       /** ステンシルで描く順番を決める番号 */
       order: number
@@ -2681,8 +2683,9 @@ export class Viewer {
     this.renderer.setSize(w, h)
     for (const p of this.plots.values()) {
       if (p.kind === 'curve') (p.line.material as LineMaterial).resolution.set(w, h)
-      else for (const l of p.outlines) (l.material as LineMaterial).resolution.set(w, h)
+      else for (const l of p.capEdge ? [...p.outlines, p.capEdge] : p.outlines) (l.material as LineMaterial).resolution.set(w, h)
     }
+    if (this.flatShape) (this.flatShape.material as LineMaterial).resolution.set(w, h)
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.multiPaths.values()) (line.material as LineMaterial).resolution.set(w, h)
@@ -5497,6 +5500,33 @@ export class Viewer {
     if (this.domain && !this.flat) this.buildFrame(this.domain)
   }
 
+  /** 2D の、形の範囲の輪郭線（線分ごとに切れ目 NaN。null で消す） */
+  private flatShape: LineSegments2 | null = null
+  setFlatShape(pts: Float32Array | null) {
+    if (!pts && !this.flatShape) return
+    this.dirty = true
+    if (this.flatShape) {
+      this.flatShape.geometry.dispose()
+      if (!pts) {
+        this.retired.push(this.flatShape.material as THREE.Material)
+        this.scene.remove(this.flatShape)
+        this.flatShape = null
+        return
+      }
+      this.flatShape.geometry = this.curveGeometry(pts)
+    } else if (pts) {
+      const line = new LineSegments2(this.curveGeometry(pts), lineMaterial({ linewidth: 1.5, transparent: true, opacity: 0.8, depthTest: false }))
+      line.frustumCulled = false
+      line.raycast = () => {}
+      line.renderOrder = -4
+      this.flatShape = line
+      this.scene.add(line)
+    }
+    const m = this.flatShape!.material as LineMaterial
+    m.color.set(this.theme.box)
+    m.resolution.set(this.viewW, this.viewH)
+  }
+
   /** 形の範囲（球・トーラスなど）の外枠。中の格子・軸は frame（3 次元のときだけ。4 次元以上は setNdFrame）、shell は範囲を包む面 */
   private shape: { frame: NdFrame | null; shell: ShapeShell | null } | null = null
   setShape(shape: { frame: NdFrame | null; shell: ShapeShell | null } | null) {
@@ -6670,7 +6700,7 @@ export class Viewer {
     const tex = rasterTexture(info, this.renderer.extensions.has('OES_texture_float_linear'))
     const mat = rasterMaterial(info, tex)
     this.applyRasterOptions(mat, info, this.styles.get(id), id)
-    const m = rasterMesh(mat, info.rect)
+    const m = rasterMesh(mat, info.rect, info.shape)
     m.visible = this.styles.get(id)?.visible !== false
     this.rasters.set(id, { mesh: m, mat, tex, info })
     this.root.add(m)
@@ -7905,6 +7935,7 @@ export class Viewer {
       if (p.outside) (p.outside.material as THREE.Material).clippingPlanes = this.clipPlanes
       // ふたは切り口の平面の上にあるので、切り口の平面では切らない
       if (p.cap) (p.cap.material as THREE.Material).clippingPlanes = this.boxPlanes
+      if (p.capEdge) (p.capEdge.material as THREE.Material).clippingPlanes = this.boxPlanes
       for (const l of p.outlines) (l.material as THREE.Material).clippingPlanes = this.clipPlanes
       this.applyVolumeCut(p)
       if (p.stencil) {
@@ -7949,6 +7980,7 @@ export class Viewer {
     if (!p || p.kind !== 'surface') return
     this.dirty = true
     this.notMotion = true
+    this.setCapEdges(id, p, cap)
     if (p.cap) {
       p.cap.geometry.dispose()
       if (!cap || cap.indices.length === 0) {
@@ -7963,7 +7995,8 @@ export class Viewer {
     const pos = new THREE.BufferAttribute(cap.positions, 3)
     geo.setAttribute('position', pos)
     geo.setAttribute('normal', new THREE.BufferAttribute(cap.normals, 3))
-    geo.setAttribute('gridCoord', pos)
+    // 媒介変数の図形の格子の間隔は u・v のものなので、位置（x, y, z）で決まるふたには引かない
+    geo.setAttribute('gridCoord', p.uvSpan ? new THREE.BufferAttribute(new Float32Array(cap.positions.length).fill(-1e30), 3) : pos)
     geo.setAttribute('complexValue', pos)
     geo.setIndex(new THREE.BufferAttribute(cap.indices, 1))
     if (p.cap) {
@@ -7981,6 +8014,34 @@ export class Viewer {
     const co = cap.origin
     if (po || co || p.cap.position.lengthSq() > 0) {
       p.cap.position.set((co?.[0] ?? 0) - (po?.[0] ?? 0), (co?.[1] ?? 0) - (po?.[1] ?? 0), (co?.[2] ?? 0) - (po?.[2] ?? 0))
+    }
+  }
+
+  /** 表示範囲の形で切ったふたの縁の線（ふたの物の子にして、位置を一緒に動かす。無ければ消す） */
+  private setCapEdges(id: number, p: Extract<PlotObject, { kind: 'surface' }>, cap: CapData | null) {
+    const pts = cap?.edges?.length ? cap.edges : null
+    if (p.capEdge) {
+      p.capEdge.geometry.dispose()
+      if (pts) p.capEdge.geometry = this.curveGeometry(pts)
+      else {
+        this.retired.push(p.capEdge.material as THREE.Material)
+        p.group.remove(p.capEdge)
+        p.capEdge = null
+      }
+    } else if (pts) {
+      const mat = lineMaterial({ linewidth: 2, clippingPlanes: this.boxPlanes })
+      mat.resolution.set(this.viewW, this.viewH)
+      const line = new LineSegments2(this.curveGeometry(pts), mat)
+      line.frustumCulled = false
+      line.raycast = () => {}
+      p.capEdge = line
+      p.group.add(line)
+      const style = this.styles.get(id)
+      if (style) queueMicrotask(() => this.setStyle(id, style))
+    }
+    if (p.capEdge && cap) {
+      const [po, co] = [this.plotOrigins.get(id), cap.origin]
+      p.capEdge.position.set((co?.[0] ?? 0) - (po?.[0] ?? 0), (co?.[1] ?? 0) - (po?.[1] ?? 0), (co?.[2] ?? 0) - (po?.[2] ?? 0))
     }
   }
 
@@ -10160,6 +10221,13 @@ export class Viewer {
           material.needsUpdate = true
         }
       }
+    }
+    if (p.capEdge) {
+      const m = p.capEdge.material as LineMaterial
+      m.color.copy(c)
+      m.opacity = opacity > 0 ? Math.max(opacity, 0.85) : 0
+      m.transparent = m.opacity < 1
+      m.depthWrite = m.opacity === 1
     }
     // 切り口のふたは、少し明るい色で塗る（曲面の裏側と見分けやすいように）
     const capColor = c.clone().lerp(new THREE.Color(0xffffff), 0.3)

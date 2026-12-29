@@ -7304,6 +7304,43 @@ impl Field {
         field_values(&self.prog, &self.combos, [&p[0], &p[1], &p[2]])
     }
 
+    /// 式ごとの、中身なら 0 以下になる値（列は表示中の 3 つの座標。[`crate::clip_cap`]）
+    pub(crate) fn inside_values(&self, cols: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let mut first = self.values([cols[0].clone(), cols[1].clone(), cols[2].clone()]);
+        if !self.negative {
+            first.iter_mut().for_each(|v| *v = -*v);
+        }
+        std::iter::once(first).chain(self.also.iter().map(|p| field_values(p, &[Vec::new()], [&cols[0], &cols[1], &cols[2]]))).collect()
+    }
+
+    /// [`Field::inside_values`] の、箱の上の下の限りと上の限り（分からなければ ±∞）
+    pub(crate) fn inside_ranges(&self, b: &[crate::interval::Interval; 3]) -> Vec<(f64, f64)> {
+        use crate::interval::{Dec, Interval};
+        const UNKNOWN: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
+        let range = |p: &Program, b: &[Interval], sign: f64| {
+            let r = p.eval_interval_dec(b);
+            if r.is_empty() {
+                return (f64::INFINITY, f64::INFINITY);
+            }
+            let (lo, hi) = if sign < 0.0 { (-r.hi, -r.lo) } else { (r.lo, r.hi) };
+            (if lo.is_nan() { f64::NEG_INFINITY } else { lo }, if hi.is_nan() || r.dec == Dec::Trv { f64::INFINITY } else { hi })
+        };
+        let first = if self.combos.len() > 1 || self.combos.iter().any(|c| !c.is_empty()) {
+            UNKNOWN
+        } else {
+            let moved = self.map.as_ref().map(|(a, t)| {
+                [0, 1, 2].map(|r| {
+                    let ends = |s: usize| t[r] + (0..3).map(|c| a[r][c] * if (a[r][c] >= 0.0) == (s == 1) { b[c].hi } else { b[c].lo }).sum::<f64>();
+                    let (lo, hi) = (ends(0), ends(1));
+                    let e = 1e-12 * (lo.abs() + hi.abs());
+                    Interval::new(lo - e, hi + e)
+                })
+            });
+            range(&self.prog, moved.as_ref().unwrap_or(b), if self.negative { 1.0 } else { -1.0 })
+        };
+        std::iter::once(first).chain(self.also.iter().map(|p| range(p, b, 1.0))).collect()
+    }
+
     /// 不等式の領域 G_1 ≤ 0, …, G_k ≤ 0 の中身（`cuts` は 1 本以上。変数は表示中の 3 つの座標）
     pub fn region(cuts: &[Program]) -> Field {
         Field {
@@ -7752,7 +7789,7 @@ const JUMP_MAX_SPLIT: usize = 16;
 const JUMP_BUDGET: f64 = 12.0;
 
 /// 凸多角形 `poly` のうち、平面「`axis` 番目の座標 = `pos`」の残す側（`below` なら pos 以下）の部分
-fn clip_poly(poly: &[[f64; 3]], axis: usize, pos: f64, below: bool) -> Vec<[f64; 3]> {
+pub(crate) fn clip_poly(poly: &[[f64; 3]], axis: usize, pos: f64, below: bool) -> Vec<[f64; 3]> {
     let side = |p: &[f64; 3]| if below { pos - p[axis] } else { p[axis] - pos }; // 残す側で正
     let mut out = Vec::with_capacity(poly.len() + 1);
     for k in 0..poly.len() {

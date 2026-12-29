@@ -9,7 +9,7 @@
 //!
 //! - 1 つの項に 1 回だけ出る番号は、式の全部で「どの番号でも」の番号。だから $C_{ij}=A_{ij}B_{ij}$ は成分ごとの積のまま
 //! - 成分 1 つと数の等式 $A_{ii}=1$ は「対角がどれも 1」とも読むので足さず、注に書く。値の行の $T_{ijj}$ も同じ（`tensors.rs`）
-//! - 番号の付いた名前がどれも、組・行列・テンソル（と ε・δ）と分かる行だけ。数列 $a_nb_n$ は足さない。番号の付いた名前を決める行
+//! - 番号の付いた名前がどれも、組・行列・テンソル（と ε・δ）と分かる行だけ。数列 $a_nb_n$ と、大きさの文字 $B_{m,n}B_{n,m}$ は足さない。番号の付いた名前を決める行
 //!   $t_i=\sigma_{ij}n_j$ は [`super::entries`]、計量のある一覧は `derivatives/covariant.rs`
 //!
 //! テストは `core/tests/repeated_indices.rs`
@@ -30,11 +30,30 @@ fn table(name: &str, lines: &[&str], depth: usize) -> bool {
             Some(Tok::Sub) if s.tok(2) == Some(&Tok::LParen) => {
                 let Some(e) = s.close(2).filter(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq))) else { return false };
                 let Some(at) = super::entries::plain_indices(&s, 3, e) else { return false };
+                if sized(name, lines, 2) {
+                    return false;
+                }
                 // 番号 1 つで決めた並びは、右辺が表の成分でできているときだけ（数列は足さない）
                 at.len() > 1 || depth > 0 && names(&s, e + 2).is_some_and(|n| !n.is_empty() && n.iter().all(|n| n != name && (sign(n) || table(n, lines, depth - 1))))
             }
             _ => false,
         }
+    })
+}
+
+/// 添字が番号でなく、大きさの文字 `B_(m,n)=@matrixof(i,1,m;j,1,n)(…)`・`J_(m,n)=(1)_(1≤i≤m,1≤j≤n)`（右辺が行列）か。その行列で作った
+/// `C_(m,n)=2B_(m,n)` も
+fn sized(name: &str, lines: &[&str], depth: usize) -> bool {
+    lines.iter().any(|l| {
+        let Some(s) = Scan::new(l).filter(|s| letter(s.tok(0)).as_deref() == Some(name) && s.tok(1) == Some(&Tok::Sub)) else { return false };
+        let Some(e) = s.close(2).filter(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq))) else { return false };
+        let whole = (e + 2..s.len_tokens()).any(|k| match s.tok(k) {
+            Some(Tok::Op(o)) => o == "matrixof",
+            // 成分 (…) の後ろの範囲 _(1≤i≤m,1≤j≤n)
+            Some(Tok::Sub) => s.close(k + 1).is_some_and(|c| (k + 2..c).any(|q| matches!(s.tok(q), Some(Tok::Rel(_))))),
+            _ => false,
+        });
+        whole || depth > 0 && (e + 2..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Sub)).filter_map(|k| letter(s.tok(k - 1))).any(|n| n != name && sized(&n, lines, depth - 1))
     })
 }
 

@@ -108,3 +108,12 @@ fn sequences_are_left_alone() {
         assert!(!kind(rows).contains("足しました"), "{rows:?}: {}", kind(rows));
     }
 }
+
+/// 大きさの文字 m, n は番号でない
+#[test]
+fn size_letters_are_not_summed() {
+    let b = "B_(m,n)=@matrixof(i,1,m;j,1,n)(i+j)";
+    for rows in [&[b, "B_(m,n)B_(n,m)"][..], &[b, "B_(m,n)B_(m,n)"], &[b, "C_(m,n)=2B_(m,n)", "C_(m,n)C_(n,m)"], &["J_(m,n)=(1)_(1≤i≤m,1≤j≤n)", "J_(m,n)J_(n,m)=nJ_(m,m)"]] {
+        assert!(!kind(rows).contains("足しました"), "{rows:?}: {}", kind(rows));
+    }
+}

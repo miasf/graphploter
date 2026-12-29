@@ -555,6 +555,7 @@ export const PLACEMENT: readonly Placement[] = [
         '⌊x⌋ + ⌊y⌋ + ⌊z⌋ = 0（解が体積を持つ）',
       ] },
       { old: '曲面・曲線', labels: [
+        '円柱の共通部分（表示範囲の形で切った断面）',
         'ねじれた角柱 (u cos t − v sin t, u sin t + v cos t, t) — 正方形の断面を高さ t だけ回す（媒介変数 3 つの立体）',
         '媒介変数 4 つで 3 次元へ (t₁ cos t₂, t₁ sin t₂, t₃ cos t₄ + t₄ sin t₃) — (t₁, t₂) が円板、(t₃, t₄) が高さを受け持って円柱を埋める',
       ] },

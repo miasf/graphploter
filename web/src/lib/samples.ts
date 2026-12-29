@@ -115,6 +115,8 @@ export interface Sample {
    * 内の球面を隠す。2026-12-09）
    */
   cut?: Partial<CutStyle>
+  /** 表示範囲の形（⚙ 設定の「表示範囲」。regionShape.ts）。view のある例で、無ければ直方体に戻す */
+  region?: Partial<import('./regionShape.ts').RegionSpec>
 }
 
 /**

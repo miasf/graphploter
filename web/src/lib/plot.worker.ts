@@ -28,6 +28,7 @@ import init, {
   clip_region_cut,
   clip_region_marks,
   clip_region_set,
+  take_region_solids,
   nd_world_rows,
   view_ask,
   fractal_style,
@@ -93,7 +94,8 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import { clipCap, clipMesh, reach, type Cutter } from './regionClip'
+import { clipMesh, clipPoi, reach, regionNote, type Cutter } from './regionClip'
+import { regionCap, type RegionPlace } from './regionCap'
 import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, MeshData, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse, ViewAskRequest, ViewAskResponse } from './types'
 import { readScene } from './views/scene'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
@@ -378,8 +380,14 @@ function originOf(m: { origin(): Float64Array }): { origin?: [number, number, nu
   return o[0] !== 0 || o[1] !== 0 || o[2] !== 0 ? { origin: [o[0], o[1], o[2]] } : {}
 }
 
-function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tally): CapData | null {
+function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tally, region?: RegionPlace, fine = true): CapData | null {
   const w0 = performance.now()
+  // 式で決めた表示範囲があれば、範囲の形・箱・切り口のふたをまとめて作る（regionCap.ts）
+  if (region) {
+    const cap = regionCap(source, cut, region, fine)
+    if (t) t.mesh += performance.now() - w0
+    return cap
+  }
   const boxN = Math.max(8, Math.round(resolution / 2))
   const m = cut
     ? source.caps(cut.axis, cut.pos, cut.keepBelow, resolution, boxN)
@@ -407,25 +415,29 @@ function capTransfer(cap: CapData | null): ArrayBuffer[] {
     cap.indices.buffer,
     ...(cap.complexValues ? [cap.complexValues.buffer] : []),
     ...(cap.target ? [cap.target.buffer] : []),
+    ...(cap.edges ? [cap.edges.buffer] : []),
   ] as ArrayBuffer[]
 }
 
 /** 行ごとの、式で決めた表示範囲の決め直し（切り口のふただけの頼みで使う） */
-const regionOf = new Map<number, () => Cutter>()
+const regionOf = new Map<number, () => RegionPlace>()
 
 /** 依頼の表示範囲を計算エンジンに決める（無ければ消す）。範囲があれば、画面の 3 座標のまま届く図を切る口と、範囲が使ったパラメータ */
-function useRegion(req: PlotRequest, slice: number[]): { cutter: Cutter; used: string[] } | { error: string } | null {
+function useRegion(req: PlotRequest, slice: number[]): { cutter: Cutter; used: string[]; place: RegionPlace; again: () => void } | { error: string } | null {
   regionOf.delete(req.itemId)
-  // 2D と、座標系の写像を掛ける行には効かせない
-  const text = req.flat || req.coord ? '' : (req.region ?? '')
+  const text = req.log ? '' : (req.region ?? '')
   const { params, space, domain: d } = req
+  // 2D は、画面に無い 3 つ目の座標を切り口の位置（投影では 0）に決めた断面
+  const place: RegionPlace = req.flat
+    ? { axes: [space.axes[0], space.axes[1], NOWHERE], slice: Array.from({ length: Math.max(slice.length, 3) }, (_, k) => (k === space.axes[2] ? (req.flatPos ?? 0) : (slice[k] ?? 0))) }
+    : { axes: space.axes, slice }
   const set = () => clip_region_set(text, req.definitions ? `${req.definitions}\n${req.source}` : req.source, Object.keys(params).join(','), new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im])))
   try {
     const used = set().split(',').filter((s) => s !== '')
     if (text === '') return null
     const extent = Math.max(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin)
     const cutter = (transform: Float64Array | null): Cutter => (positions, indices, dots, offset, local) => {
-      const c = clip_region_cut(positions, indices, dots, new Float64Array(offset), (local && transform) || new Float64Array(0), new Uint32Array(space.axes), new Float64Array(slice), extent)
+      const c = clip_region_cut(positions, indices, dots, new Float64Array(offset), (local && transform) || new Float64Array(0), new Uint32Array(place.axes), new Float64Array(place.slice), extent)
       if (!c) return undefined
       const out = { a: c.a(), b: c.b(), t: c.t(), tris: c.tris() }
       c.free()
@@ -433,15 +445,17 @@ function useRegion(req: PlotRequest, slice: number[]): { cutter: Cutter; used: s
     }
     regionOf.set(req.itemId, () => {
       set()
-      return cutter(null)
+      return place
     })
-    return { cutter: (positions, indices, dots, offset, local) => cutter(regionTransform)(positions, indices, dots, offset, local), used }
+    return { place, again: () => void set(), cutter: (positions, indices, dots, offset, local) => cutter(regionTransform)(positions, indices, dots, offset, local), used }
   } catch (e) {
     // 読めない範囲の式: 範囲なしで描き、理由を返す
     clearRegion()
     return { error: e instanceof Error ? e.message : String(e) }
   }
 }
+/** 2D の画面に無い座標の印（範囲の式のどの座標とも合わない番号） */
+const NOWHERE = 999
 /** 今切っている図の、画面側で掛ける行の回転 */
 let regionTransform: Float64Array | null = null
 const clearRegion = () => void clip_region_set('', '', '', new Float64Array(0))
@@ -580,8 +594,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     await ready
     const f = fields.get(itemId)
     const region = regionOf.get(itemId)?.()
-    const whole = f ? makeCap(f.source, cut, resolution) : null
-    const cap = whole && region ? clipCap(region, whole) : whole
+    const cap = f ? makeCap(f.source, cut, resolution, undefined, region, resolution >= f.resolution) : null
     if (region) clearRegion()
     const res: CapResponse = { requestId, cap }
     reply(res, capTransfer(cap))
@@ -777,8 +790,12 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
         .filter((s): s is string => s !== null)
         .join('\u001e')
       callPlot((req.flags & ~(PLOT_LOCAL | PLOT_NO_REFINE)) | PLOT_POI, req.poiOnly.view, partners).free()
-      const poi = new Float64Array(last_poi())
+      let poi = new Float64Array(last_poi())
       const info = new Float64Array(last_poi_info())
+      // 式で決めた表示範囲の外の点は出さない
+      const cutter = req.region && !req.log ? useRegion(req, coord.slice) : null
+      if (cutter && 'cutter' in cutter) poi = clipPoi(cutter.cutter, poi)
+      clearRegion()
       const out: PoiResponse = { requestId, ok: true, poi, info, ms: performance.now() - w0 }
       reply(out, [poi.buffer as ArrayBuffer, info.buffer as ArrayBuffer])
       return
@@ -870,6 +887,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const regionUse = useRegion(req, coord.slice)
     const region = regionUse && 'cutter' in regionUse ? regionUse : null
     let r: MeshResult | null = null
+    // 座標系の行・注目する点は、図を作った後で、移した先の位置で切る（作る間は、範囲の座標が座標系の値と合わない）
+    if (region && req.coord) clearRegion()
     let poi: Float64Array | undefined
     let sequenceTable: Float64Array | undefined
     /** メッシュの配列を取り出す結果（回す前の形のメッシュを返すときは、r とは別） */
@@ -997,8 +1016,21 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       if (capSource) fields.set(itemId, { source: capSource, resolution: implicitResolution * 2 })
     }
     addStats(tally, r, wall)
+    if (region && req.coord) region.again()
+    if (poi && region) poi = clipPoi(region.cutter, new Float64Array(poi))
+    // 媒介変数の立体を範囲で切ったなら、切る前の閉じた面をふたの元にする（範囲が無くなれば捨てる）
+    const solids = region ? take_region_solids(domainArr, r.origin()) : undefined
+    if (solids || (!region && fields.get(itemId)?.source.of_region)) {
+      fields.get(itemId)?.source.free()
+      fields.delete(itemId)
+      if (solids) fields.set(itemId, { source: solids, resolution: implicitResolution * 2 })
+    }
+    const placed = !!nd && nd_placed()
+    const reached = region
+      ? reach({ coords: Array.from(clip_region_coords()), marks: clip_region_marks(), placed, axes: region.place.axes, stacked: coord.ranges.flatMap((v, k) => (k % 2 === 0 && !Number.isNaN(v) ? [k >> 1] : [])), perspective: !nd && space.perspective > 0 })
+      : null
     const f = fields.get(itemId)
-    const wholeCap = f ? makeCap(f.source, req.cut, f.resolution, tally) : null
+    const cap = f ? makeCap(f.source, req.cut, f.resolution, tally, region && (reached?.again || f.source.of_region) ? region.place : undefined, refine) : null
     const vars = r.params.split(',').filter((s) => s !== '')
     // 曲面の格子線を引くための、媒介変数の範囲の長さ
     const span = (k: number) => {
@@ -1428,15 +1460,11 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
             : { u: span(0), v: span(1) },
     }
     // 式で決めた表示範囲: 計算エンジンが点の座標で切れなかった図は、画面の 3 座標で切る（regionClip.ts）
-    const placed = !!nd && nd_placed()
-    const reached = region
-      ? reach({ coords: Array.from(clip_region_coords()), marks: clip_region_marks(), placed, axes: space.axes, stacked: coord.ranges.flatMap((v, k) => (k % 2 === 0 && !Number.isNaN(v) ? [k >> 1] : [])), perspective: !nd && space.perspective > 0 })
-      : null
     regionTransform = transform
     const mesh = region && reached?.again ? clipMesh(region.cutter, wholeMesh) : region ? { ...wholeMesh, gpu3d: undefined } : wholeMesh
-    const cap = wholeCap && region && reached?.again ? clipCap(region.cutter, wholeCap) : wholeCap
-    // 範囲が効いていない所がある（像集合・外側の境界・霧など）・範囲の式が読めない
-    const regionNote = regionUse && 'error' in regionUse ? { regionError: regionUse.error } : reached?.missed || (region && (mesh.volume || mesh.scene || mesh.linear)) ? { regionMissed: true } : {}
+    // 範囲が効いていない所がある・範囲の式が読めない
+    const missedNote = region ? regionNote(mesh, { missed: !!reached?.missed, coord: !!req.coord, log: false }) : req.region && req.log ? regionNote(mesh, { missed: false, coord: false, log: true }) : ''
+    const regionNotes = regionUse && 'error' in regionUse ? { regionError: regionUse.error } : missedNote ? { regionMissed: missedNote } : {}
     if (region) clearRegion()
     tally.copy += performance.now() - c0
     const kind = r.kind
@@ -1453,7 +1481,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed].map(columnLetter))]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name === null ? null : columnLetter(defs.name), odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, ...(placed ? { ndPlaced: true } : {}), ...regionNote, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), ...(near ? { near } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name === null ? null : columnLetter(defs.name), odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, ...(placed ? { ndPlaced: true } : {}), ...regionNotes, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

@@ -5,7 +5,7 @@ import { rotationMatrix } from './flatTilt.ts'
 import { projectNd, type NdLens } from './ndFrame.ts'
 import { placeInWorld, placement } from './ndPlace.ts'
 import { pairs } from './params.ts'
-import { clipCap, clipMesh, mixed, reach, type Cutter } from './regionClip.ts'
+import { clipMesh, clipPoi, mixed, reach, type Cutter } from './regionClip.ts'
 import { regionBounds, regionLines } from './regionFrame.ts'
 import type { MeshData } from './types.ts'
 
@@ -74,8 +74,18 @@ else {
   check('外の白丸は消える', near(ring.holes!, [3, 0, 0]), ring.holes)
   const turned = clipMesh(cutter([0, 1, 2], [0, 0, 0], [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0]), square({ transform: new Float64Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0]) }))
   check('画面側で回す面（xz 平面になる）は、管の切り口の円板 2 つ（2π）', Math.abs(area(turned) - 2 * Math.PI) < 0.01, area(turned))
-  const cap = clipCap(cutter([0, 1, 2], [0, 0, 0]), square())
-  check('切り口のふた', Math.abs(area(cap) - 12 * Math.PI) < 0.02)
+  // 注目する点は、範囲の中のものだけ（3 つ目より後の数は付いたまま）
+  const poi = clipPoi(cutter([0, 1, 2], [0, 0, 0]), new Float64Array([0, 0, 0, 1, 0, -1, 3, 0, 0, 2, 1, 7]))
+  check('注目する点', near(poi, [3, 0, 0, 2, 1, 7]), poi)
+  // 座標系の行: 移した先（ここでは x を 10 倍に縮めたもの）で調べ、元の位置も同じ割合で切る
+  const bent = clipMesh(cutter([0, 1, 2], [0, 0, 0]), square({ target: f32(-0.5, -5, 0, 0.5, -5, 0, 0.5, 5, 0, -0.5, 5, 0) }))
+  check('座標系で移した先で切る', bent.target!.length === bent.positions.length && Array.from(new Set(bent.indices)).every((v) => Math.abs(Math.hypot(bent.target![3 * v], bent.target![3 * v + 1]) - 3) < 1.001 && Math.abs(bent.positions[3 * v] - 10 * bent.target![3 * v]) < 1e-4))
+  // 2D: 画面に無い座標（どの番号とも合わない印）は断面の値。z = 0.6 では輪の幅が 2·0.8
+  const flat = clipMesh(cutter([0, 1, 999], [0, 0, 0.6]), square())
+  check('2D の切り口（π(3.8² − 2.2²)）', Math.abs(area(flat) - Math.PI * (3.8 ** 2 - 2.2 ** 2)) < 0.02, area(flat))
+  // 画像は、貼る長方形を範囲の形に切る
+  const pic = clipMesh(cutter([0, 1, 999], [0, 0, 0]), square({ raster: { kind: 1, w: 2, h: 2, rect: [-5, 5, -5, 5], channels: 1, data: f32(1, 2, 3, 4), labels: [] } as never })).raster!.shape!
+  check('画像の三角形', Array.from(new Set(pic.indices)).every((v) => Math.abs(Math.hypot(10 * pic.uv[2 * v] - 5, 10 * pic.uv[2 * v + 1] - 5) - 3) < 1.001))
 
   // 断面 w = 1 の平面を 4 次元の球で切り、世界に置く: 全部の頂点が球の中の点の像
   api.clip_region_set('x^2+y^2+z^2+w^2 <= r^2', '', 'r', new Float64Array([2, 0]))

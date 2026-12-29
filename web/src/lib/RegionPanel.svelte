@@ -67,7 +67,7 @@
     {/if}
     <!-- 誤りは、出入りしても欄が動かないように、1 行分をいつも空けておく -->
     <p class="why" role="status">
-      {#if flat}形は 3D で見るときに効きます{:else}{why}{/if}
+      {why || (flat ? '2D では、見ている平面での切り口の中だけを描きます' : '')}
       {#if !flat && text.inside && text.outside}
         <button class="secondary small" onclick={() => set({ formula: text.inside })}>≤ にする</button>
         <button class="secondary small" onclick={() => set({ formula: text.outside })}>≥ にする</button>
