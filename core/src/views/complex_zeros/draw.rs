@@ -369,7 +369,7 @@ fn shadow(b: &Board, t: &Target, side: usize) -> Scene {
     let fills = filled(b, n, &list, &from, reach, what);
     for (to, f) in list.iter().zip(&fills) {
         let put = |p: [f64; 2]| b.part(&to(p), side);
-        out.fill(Layer::new(Role::Main, &f.corners.iter().map(|c| put(c.0)).collect::<Vec<_>>()).named(&format!("{what}の影")));
+        out.fill(Layer::new(Role::Main, &f.corners.iter().map(|c| put(c.0)).collect::<Vec<_>>()).sheets(3).named(&format!("{what}の影")));
         out.line(Layer::new(Role::Aux, &runs(f.rim.iter().map(|r| r.map(put)))));
     }
     if let Some(s) = &known {
@@ -517,7 +517,7 @@ fn way(b: &Board, t: &Target) -> Drawn {
     let iv = turned(&v);
     let inside = ways.along(&iv);
     let off = length(&iv.iter().zip(&inside).map(|(x, y)| x - y).collect::<Vec<_>>());
-    let long = 0.3 * b.half;
+    let long = 0.4 * b.half;
     let base = flat(&p);
     let to = |d: &[f64], k: f64| base.iter().zip(d).map(|(x, y)| x + k * long * y).collect::<Vec<f64>>();
     // t と、it の接する成分の張る四角（it が接するなら、接平面そのもの）
@@ -525,13 +525,11 @@ fn way(b: &Board, t: &Target) -> Drawn {
     let q = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
     out.fill(Layer::new(Role::Aux, &[q[0], q[1], q[2], q[0], q[2], q[3]]).named("t と、it の接する成分が張る四角"));
     out.point(Layer::new(Role::Closed, &[spot]));
-    out.arrows.push(Arrow { role: Role::Main, tone: 1, from: spot, to: b.put(&to(&v, 1.0)), tag: "t（接する）".into() });
+    out.arrows.push(Arrow { role: Role::Main, tone: 1, from: spot, to: b.put(&to(&v, 1.0)), tag: "t".into() });
     let tip = b.put(&to(&iv, 1.0));
     let closed = off < 1e-6;
-    out.arrows.push(Arrow { role: if closed { Role::Result } else { Role::Warn }, tone: 0, from: spot, to: tip, tag: if closed { "it（これも接する）" } else { "it（接していない）" }.into() });
+    out.arrows.push(Arrow { role: if closed { Role::Result } else { Role::Warn }, tone: 0, from: spot, to: tip, tag: if closed { "it（接する）" } else { "it（外れる）" }.into() });
     out.line(Layer::new(Role::Warn, &[b.put(&to(&inside, 1.0)), tip]));
-    out.labels.push(Label { at: b.put(&to(&v, 1.08)), text: "t".into(), role: Role::Main });
-    out.labels.push(Label { at: b.put(&to(&iv, 1.08)), text: "it".into(), role: if closed { Role::Result } else { Role::Warn } });
     let all = ways.ways.len();
     out.note(if f.holomorphic() {
         "向き: t も it も接する。z̄ を使わない式では dF(it) = i·dF(t) なので、∇F ≠ 0 のどの点の、どの t でも同じ".into()
@@ -649,7 +647,7 @@ fn infinity(b: &Board, t: &Target) -> Scene {
     let own = window_names(&names, k);
     // 軸の呼び名（画面は「宣言 …: x = …」を読む）
     let axes = own.iter().enumerate().flat_map(|(j, w)| [format!("{} = Re({w})", crate::numbered::shown(2 * j)), format!("{} = Im({w})", crate::numbered::shown(2 * j + 1))]).collect::<Vec<_>>().join(", ");
-    let mut out = Scene::new(format!("無限遠も見える座標での零点の集合。宣言 窓 {}: {axes}", tuple(own.iter().cloned())));
+    let mut out = Scene::new(format!("無限遠も見える座標での零点の集合。宣言 窓 {}: {axes}。", tuple(own.iter().cloned())));
     let g = far::window(&h, k);
     let half = b.half;
     if n == 2 {

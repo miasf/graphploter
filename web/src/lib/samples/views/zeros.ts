@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: 'i を掛けると接しなくなる向き — 3 次元の球面 zz̄ + ww̄ = 4 では、t を角 q だけ回すと、it が球面から離れていく',
       openFolder: true,
-      items: [PAIR, knob('q', 1, 0, 1.57, 0.01), { latex: R`z\overline{z}+w\overline{w}=4`, options: { color: GREEN, opacity: 0.4, view: { cz: 'way', czx: 1, czy: 0.8, czu: 1.4, czv: 0 }, fieldExprs: { 'view.cza': 'q' } } }],
+      items: [PAIR, knob('q', 1, 0, 1.57, 0.01), { latex: R`z\overline{z}+w\overline{w}=4`, options: { color: GREEN, opacity: 0.4, view: { cz: 'way', czx: 0.9, czy: -1.3, czu: 1.2, czv: 0 }, fieldExprs: { 'view.cza': 'q' } } }],
       view: { dims: 4, half: 3, perspective: 0 },
     },
     {

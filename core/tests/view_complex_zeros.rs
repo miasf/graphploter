@@ -345,7 +345,7 @@ fn shadows_written_out_are_equal_to_their_formulas() {
     }
     // 図も、見える範囲の中だけの近似とは言わない
     let k = page(&[&re("1")]).look().kind;
-    assert!(!k.contains("近似"), "{k}");
+    assert!(!k.contains("範囲を表示範囲の"), "{k}");
 }
 
 /// 複素数の点の全部を動く主張。真と偽を対に

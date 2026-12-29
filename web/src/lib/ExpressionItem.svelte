@@ -86,7 +86,7 @@
   import ComplexStrip from './ComplexStrip.svelte'
   import ViewStrip from './ViewStrip.svelte'
   import { fieldLook, hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
-  import { withZeros, zeroView, zerosPatch } from './views/zerosRow'
+  import { withZeros, zeroView, zerosOf, zerosPatch } from './views/zerosRow'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
@@ -1342,7 +1342,7 @@
       scalar: scalarField,
       look: volumeLookOf(item),
       solved: solvedFor(item.latex, hiddenCoords),
-      relation: (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice' || !!item.complexCoords),
+      relation: (shownAs(item.kind, item.params.length) === 'relation' || hidden.mode !== 'slice' || !!item.complexCoords || zerosOf(item) !== null),
       field: isField && onField ? (item.field?.draw ?? 'arrows') : undefined,
       drawMode,
       params: item.params.length,
