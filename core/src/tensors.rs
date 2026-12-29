@@ -285,6 +285,9 @@ fn compile(sheet: &Rc<Sheet>, body: &str, letters: &[String]) -> Result<Expr, St
     let mut names: Vec<String> = sheet.rules.borrow().keys().cloned().collect();
     names.extend(calc::WORDS.iter().filter(|w| !sheet.known(w)).map(|w| w.to_string()));
     names.push(text::ENTRY.into());
+    if !sheet.sets.borrow().is_empty() {
+        names.push("count".into());
+    }
     names.extend(sheet.defs.names());
     crate::parser::parse_with(&body, &names).map_err(|e| text::restored(&e.to_string()))
 }
@@ -546,11 +549,19 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     // 軸 3 本からの番号の行・ここで読む右辺の行と、それを使う行
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let many = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 2 || p.contains(&Place::All)) || special(&h.body) || h.body.starts_with("⦃((");
+    // これから読む行が、範囲を書かずに、もう決めてある番号の行と同じ左辺なら、確かめる等式
+    let lettered = |h: &Head| h.places.as_ref().is_some_and(|p| p.len() > 1 && p.iter().all(|p| matches!(p, Place::Letter(_))));
+    let again: BTreeSet<String> = heads
+        .iter()
+        .filter(|g| lettered(&g.head) && g.head.tail.is_empty() && rows.iter().any(|r| r.trim() == g.line) && !names(&g.head.body).contains(&g.head.name))
+        .filter(|g| heads.iter().take_while(|f| f.line != g.line).any(|f| f.head.name == g.head.name && lettered(&f.head) && !names(&f.head.body).contains(&f.head.name)))
+        .map(|g| g.head.name.clone())
+        .collect();
     let plural = |h: &Head| h.body.contains("⊤)") && h.places.as_ref().is_some_and(|p| p.len() == 1);
     loop {
         let more: Vec<String> = heads
             .iter()
-            .filter(|g| !taken.contains(&g.head.name) && (many(&g.head) || plural(&g.head) || names(&g.head.body).iter().any(|n| n != &g.head.name && taken.contains(n))))
+            .filter(|g| !taken.contains(&g.head.name) && (many(&g.head) || plural(&g.head) || again.contains(&g.head.name) || names(&g.head.body).iter().any(|n| n != &g.head.name && taken.contains(n))))
             .map(|g| g.head.name.clone())
             .collect();
         if more.is_empty() {
@@ -683,6 +694,7 @@ impl Page<'_> {
         let mut way = Way::Own;
         for g in list {
             if let Some(r) = sets::rule(&g.head, &self.sheet) {
+                self.sheet.sets.borrow_mut().insert(name.into());
                 out.push(r);
                 continue;
             }
@@ -805,10 +817,11 @@ impl Page<'_> {
             let Some(Tok::Var(v)) = s.tok(k) else { return false };
             let digits = named_by(v) != v && !self.ways.contains_key(v);
             match self.ways.get(if digits { named_by(v) } else { v }) {
-                Some(Way::Family | Way::Filled) if digits => false,
+                Some(Way::Filled) => true,
+                Some(Way::Family) if digits => false,
                 Some(Way::Beside) => digits || s.tok(k + 1) == Some(&Tok::Sub) || s.tok(k + 1) == Some(&Tok::LParen),
                 // 範囲の書いてある Σ も、ここなら式のまま足せる（足せなければ、今までの道）
-                Some(Way::Family | Way::Filled) => text::subscript(&s, k).is_none_or(|(l, _)| free(&l) || l.iter().any(|t| sums.iter().any(|v| index_rows::has_letter(t, v)))),
+                Some(Way::Family) => text::subscript(&s, k).is_none_or(|(l, _)| free(&l) || l.iter().any(|t| sums.iter().any(|v| index_rows::has_letter(t, v)))),
                 Some(Way::Own) => true,
                 // M_{ij}=3ij（M の大きさは、もう決まっている）
                 Some(Way::Plain | Way::Table) => m.contains('=') && text::subscript(&s, k).is_some_and(|(l, _)| free(&l)),
