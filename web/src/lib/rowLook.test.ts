@@ -1,4 +1,5 @@
 // rowLook.ts のテスト: 式の下のボタンで出した見た目が、保存・共有リンク・元に戻すで戻る。実行: npm test
+// @ts-expect-error 画面の tsconfig には node の型が無い（テストは node で流す）
 import { readdirSync, readFileSync } from 'node:fs'
 import { flatten, History, type Snap } from './history.ts'
 import { decodeState, encodeState, isState, type SavedItem, type SavedState } from './persist.ts'
@@ -101,7 +102,7 @@ for (const [key, v] of Object.entries(CHOSEN)) {
 // ---- 部品が使う鍵は、必ず表にある（表に無い鍵は保存されない） ----
 {
   const here = new URL('./', import.meta.url)
-  const files = ['', 'views/'].flatMap((d) => readdirSync(new URL(d, here)).filter((f) => f.endsWith('.svelte')).map((f) => d + f))
+  const files = ['', 'views/'].flatMap((d) => readdirSync(new URL(d, here)).filter((f: string) => f.endsWith('.svelte')).map((f: string) => d + f))
   const used = files.flatMap((f) => [...readFileSync(new URL(f, here), 'utf8').matchAll(/keptLook(?:<[^(]*>)?\('([^']+)'/g)].map((m) => m[1]))
   check('鍵を使う部品がある', used.length > 15, true)
   for (const key of used) check(`${key} は表にある`, key in ROW_LOOKS && !ROW_LOOKS[key].field, true)
@@ -110,6 +111,6 @@ for (const [key, v] of Object.entries(CHOSEN)) {
 
 if (failed > 0) {
   console.error(`rowLook.test.ts: ${failed} 件失敗`)
-  process.exit(1)
+  throw new Error(`${failed} 件失敗`)
 }
 console.log('rowLook.test.ts: ok')

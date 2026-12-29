@@ -11,16 +11,19 @@ export function provideLooks(access: Access) {
 }
 
 export interface Kept<T> { value: T }
+/** 始めの値から決めた型を、その種類の全部に広げる（0 → number）。文字の選択肢はそのまま */
+type Wide<T> = T extends number ? number : T extends boolean ? boolean : T
 
 /** `fallback` は、まだ選んでいないときの値。行の外（見本の画面など）では、その場だけの状態 */
-export function keptLook<T extends LookValue | undefined>(key: string, fallback: T): Kept<T> {
+export function keptLook<T extends LookValue | undefined>(key: string, fallback: T): Kept<Wide<T>>
+export function keptLook(key: string, fallback: LookValue | undefined): Kept<LookValue | undefined> {
   const row = getContext<Access | undefined>(KEY)
-  let own = $state<T>(fallback)
+  let own = $state(fallback)
   return {
     get value() {
-      return row ? ((row.get()?.[key] as T | undefined) ?? fallback) : own
+      return row ? (row.get()?.[key] ?? fallback) : own
     },
-    set value(v: T) {
+    set value(v) {
       if (row) row.put(key, v)
       else own = v
     },

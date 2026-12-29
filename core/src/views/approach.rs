@@ -69,16 +69,21 @@ struct Along {
     exact: Option<String>,
 }
 
+/// 読める長さの厳密値か（スライダーの半端な値を入れると、分子・分母が何十桁にもなる。その間は近似値で書く）
+fn short(tex: &str) -> bool {
+    tex.split(|c: char| !c.is_ascii_digit()).all(|digits| digits.len() <= 8)
+}
+
 impl Along {
     /// 値の文（注の中。数式は `$…$`）
     fn told(&self) -> String {
         match (&self.exact, self.state) {
-            (Some(t), _) => format!("${t}$"),
-            (None, PathState::Value(v)) if v.is_finite() => format!("≈ {}", num(v)),
-            (None, PathState::Value(v)) => if v > 0.0 { "+∞ に発散" } else { "−∞ に発散" }.into(),
-            (None, PathState::Oscillates) => "振動（値なし）".into(),
-            (None, PathState::Undefined) => "定義されません".into(),
-            (None, PathState::Unknown) => "決められません".into(),
+            (Some(t), _) if short(t) => format!("${t}$"),
+            (_, PathState::Value(v)) if v.is_finite() => format!("≈ {}", num(v)),
+            (_, PathState::Value(v)) => if v > 0.0 { "+∞ に発散" } else { "−∞ に発散" }.into(),
+            (_, PathState::Oscillates) => "振動（値なし）".into(),
+            (_, PathState::Undefined) => "定義されません".into(),
+            (_, PathState::Unknown) => "決められません".into(),
         }
     }
 

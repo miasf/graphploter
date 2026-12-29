@@ -81,6 +81,19 @@ fn sliders_and_functions_work_in_paths() {
     }
 }
 
+/// ▶ の途中の半端な傾きでは、何十桁の分数でなく近似値を書く。違うことは、厳密値で確かめてある
+#[test]
+fn long_fractions_are_rounded() {
+    let slope = 1.0 / 3.0 + 0.017_283_9;
+    let s = sheet(F, "(t,m t);;(t,0)").param("m", slope).over(0);
+    let want = slope / (1.0 + slope * slope);
+    let got: f64 = along(&s, 1).strip_prefix("≈ ").unwrap_or_else(|| panic!("{}", told(&s))).parse().unwrap();
+    assert!((got - want).abs() < 1e-9 && s.notes[0].contains("式の計算で確かめました"), "{}", told(&s));
+    // 短い分数は、そのまま: m = −3/2 なら −6/13
+    let s = sheet(F, "(t,m t)").param("m", -1.5).over(0);
+    assert_eq!(along(&s, 1).replace(' ', ""), r"$-\frac{6}{13}$", "{}", told(&s));
+}
+
 #[test]
 fn wrong_paths_say_why() {
     for (paths, want) in [
