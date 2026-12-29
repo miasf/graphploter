@@ -268,6 +268,27 @@ fn special_slider_values() {
     holds("$a=2 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=((7)/(3))");
 }
 
+/// 中身が点・行列なら、曲線の族でなく成分ごとの不定積分。名前の値は、定数が決まらないので言わない
+#[test]
+fn points_and_matrices_go_by_components() {
+    exact("@int(x)(⟦x,1;0,x⟧)", r"\begin{pmatrix}\frac{x^{2}}{2} & x\\0 & \frac{x^{2}}{2}\end{pmatrix}");
+    assert!(see("@int(x)(⟦x,1;0,x⟧)").kind.starts_with("不定積分（2×2 の行列"));
+    assert!(see("A(s)=⟦s,1;0,s⟧ ; @int(s)(A(s))").kind.starts_with("不定積分（2×2 の行列"));
+    assert!(see("B(x)= @int(x)(⟦x,1;0,x⟧)").kind.starts_with("B の定義"));
+    for line in ["B(x)= @int(x)(⟦x,1;0,x⟧) ; B(1)", "r(t)= @int(t)((cos t,sin t)) ; r(1)", "r(t)= @int(t)((cos t,sin t)) ; r(0)=(0,0)"] {
+        assert!(see(line).kind.starts_with("積分定数（成分ごとに 1 つ）が決まっていない"), "{line}: {}", see(line).kind);
+    }
+}
+
+/// 式の無い原始関数の条件（数値で求めた定数）でも、違う値は偽
+#[test]
+fn numeric_constants_decide() {
+    fails("F(x)= @int(x)(e^(sin x)) ; F(1)=2 ; F(2)=7");
+    fails("F(x)= @int(x)(sqrt(1+x^(4))) ; F(1)=2 ; F(2)=7");
+    let v = see("F(x)= @int(x)(e^(sin x)) ; F(1)=2 ; F(2)").value.unwrap();
+    assert!((v - 4.604661548802959).abs() < 1e-9, "{v}");
+}
+
 /// 測度の行 dν=2x dx・dμ=dF と、測度の密度 d/dx ν は、関数の集まりにしない
 #[test]
 fn measures_are_not_families() {

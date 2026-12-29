@@ -156,7 +156,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if defines {
         all.insert(listed.unwrap_or(all.len()).min(all.len()), &own);
     }
-    let (solved, _) = named::solve(&all, &own, params);
+    let (solved, several) = named::solve(&all, &own, params);
+    // 値が点・行列の不定積分の、1 点での値: 今までの道は、定数を決めずに値を出す
+    if !defines && !several.is_empty() && named::reaches(&own, &others, &several) && (crate::generic::left_name(&own).is_none() || named::is_condition(&own, params)) && names_in(&own).iter().all(|n| crate::equation::coord_index(n).is_none() && !matches!(n.as_str(), "t" | "u" | "v")) {
+        let names: Vec<String> = several.iter().map(|n| crate::expand::screen_name(n)).collect();
+        let hint = format!("{} の値は、下の端を書いた定積分（∫ の 0 から x まで）＋ 初めの値、の形で決めてください", names.join("・"));
+        let action = Action::Told { kind: "積分定数（成分ごとに 1 つ）が決まっていないので、決められません".into(), latex: None };
+        MEMORY.with(|m| *m.borrow_mut() = Some(Kept { row: own.clone(), action, notes: vec![hint], names: several, texts: vec![own.clone()] }));
+        return None;
+    }
     let plain: Vec<&str> = all.iter().filter(|l| !solved.iter().any(|s| s.family.line == l.trim())).copied().collect();
     let mut kept = decide(&asked, shape, &plain, &solved, params);
     if let Some((Kept { action: Action::Claim { denied, .. }, .. }, _)) = &mut kept {
@@ -288,6 +296,10 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
                     return Some((kept(Action::Surface { latex, name: None, note }, said, used, texts), Some(text)));
                 }
                 let _defs = named::install(&all_lines(plain, solved, params), params)?;
+                // 点・行列の不定積分は、今までの成分ごとの道
+                if named::listed_value(&var, &body, params) {
+                    return None;
+                }
                 let base = named::base(&var, &body, params);
                 let curves = Curves { name: None, raw: Vec::new(), var, body, base, shift };
                 Some((kept(Action::Curves(Box::new(curves)), said, used, texts), Some(text)))

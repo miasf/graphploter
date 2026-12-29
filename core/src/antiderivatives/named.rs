@@ -306,7 +306,7 @@ impl Solved {
         let var = functions(&self.family.side).map(|(v, _)| crate::views::written(v)).unwrap_or_default();
         let say = |c: &Constant| match &c.value {
             Some(t) => {
-                let text = engine_text(t).unwrap_or_else(|| "0".into());
+                let text = decimal(t).or_else(|| engine_text(t)).unwrap_or_else(|| "0".into());
                 format!("({})", symbols_in(t).into_iter().fold(text, |s, n| s.replace(&crate::views::written(&n), &open(&Constant { symbol: n.clone(), value: None }))))
             }
             None => open(c),
@@ -452,7 +452,14 @@ pub(super) fn is_condition(line: &str, params: &Params) -> bool {
         || line.contains('@') && line.starts_with("@int(") && !super::read::has_indefinite(line) && line.matches('=').count() == 1
 }
 
-/// 式の一覧から、積分定数を決める。条件に使った行の文も返す
+/// 中身の値が、点・行列（成分の並び）か。積分定数も成分ごとになるので、曲線の族にしない（定義の表を入れてから呼ぶ）
+pub(super) fn listed_value(var: &str, body: &str, params: &Params) -> bool {
+    let several = |t: &Term| matches!(t, Term::Matrix(..) | Term::Tuple(_) | Term::List(_));
+    let Some(e) = parsed(body) else { return body.contains('⟦') };
+    matches!(e, Expr::Tuple(_)) || vanish::expr_with(&e, params, &[var.to_string()]).is_ok_and(|(t, _)| several(&t))
+}
+
+/// 式の一覧から、積分定数を決める。中身が点・行列の不定積分の名前も返す（読まずに残したもの）
 pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>, Vec<String>) {
     let list = families(lines, own, params);
     if list.is_empty() {
@@ -460,10 +467,15 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
     }
     let plain: Vec<&str> = lines.iter().filter(|l| !list.iter().any(|f| f.line == l.trim())).copied().collect();
     let mut solved: Vec<Solved> = Vec::new();
+    let mut several: Vec<String> = Vec::new();
     {
         let Some(_defs) = install(&quiet(&plain, &list.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), params).join("\n"), params) else { return (Vec::new(), Vec::new()) };
         for (k, f) in list.into_iter().enumerate() {
             let base = match &f.side {
+                Side::Functions { var, body, .. } if listed_value(var, body, params) => {
+                    several.push(f.name);
+                    continue;
+                }
                 Side::Functions { var, body, shift, .. } => {
                     let mut b = base(var, body, params);
                     if let Some(s) = shift {
@@ -490,18 +502,24 @@ pub(super) fn solve(lines: &[&str], own: &str, params: &Params) -> (Vec<Solved>,
         }
     }
     let names = names_of(&solved);
-    let mut used = Vec::new();
     let conditions: Vec<&str> = plain.iter().copied().filter(|l| is_condition(l.trim(), params) && reaches(l, &plain, &names)).collect();
     for line in conditions {
         if solved.iter().all(Solved::settled) {
             break;
         }
         if let Some((s, v)) = settles(line, &plain, &solved, params) {
-            used.push(line.trim().to_string());
             put(&mut solved, &s, &v);
         }
     }
-    (solved, used)
+    (solved, several)
+}
+
+/// 数値で求めた定数は、小数のまま（15 桁の分数 $\frac{46016298946769}{125000000000000}$ で書くと、丸めの見積もりが広くなって、真偽が決まらない）
+fn decimal(t: &Term) -> Option<String> {
+    let v = t.is_number().then(|| super::domain::near(t)).flatten()?;
+    let text = format!("{v}");
+    let digits = text.chars().filter(char::is_ascii_digit).count();
+    (matches!(t, Term::Num(_)) && digits > 12 && !text.contains('e') && crate::exact::num::rat_of_literal(v).map(Term::Num).as_ref() == Some(t)).then_some(text)
 }
 
 /// 等式の行 `line` で決まる積分定数と、その値
