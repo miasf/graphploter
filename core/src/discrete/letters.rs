@@ -138,7 +138,35 @@ fn antiderivative(row: &Row) -> Option<String> {
 fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
     let out = equation(row, own);
     crate::expand::keep_params(row.params);
+    if let Ok(Shaped::Scene(_)) = &out {
+        if let Some(name) = unreadable_name(row.source) {
+            return Err(format!("{0} を決めた行 {0} = … を読めないので、この式が正しいかは決められません", crate::expand::screen_name(&name)));
+        }
+    }
     out
+}
+
+/// 文の中の、決めた行 `名前=右辺` が一覧にあるのに使えない名前（$p=1+2i+3j$ の $j$ が分からないときの $p$）。どんなものか分からないので、
+/// 勝手に動く数の文字として真偽を言わない。右辺がまだ決めていない数の文字の式だけ（$p=mv$）なら、数の文字のまま
+fn unreadable_name(source: &str) -> Option<String> {
+    let names = crate::generic::Scan::new(source)?.names();
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    fn plain(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) | Expr::Const(_) => true,
+            Expr::Neg(a) => plain(a),
+            Expr::Bin(_, a, b) => plain(a) && plain(b),
+            Expr::Call(_, v) => v.iter().all(plain),
+            _ => false,
+        }
+    }
+    names.into_iter().filter(|n| !crate::expand::is_defined(n)).find(|n| {
+        let head = crate::views::written(n);
+        lines.iter().filter(|l| l.trim() != source.trim()).filter_map(|l| l.split_once('=')).any(|(h, r)| {
+            h.trim() == head && !crate::parser::parse_with(r, &crate::expand::names()).is_ok_and(|e| plain(&e) && !crate::parser::uses_i(&e))
+        })
+    })
 }
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
@@ -169,7 +197,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if jacobian {
         chain.exprs = chain.exprs.iter().map(|e| crate::views::coordinate_functions::opened(e).unwrap_or_else(|| e.clone())).collect();
     }
-    if (named || jacobian) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
+    // 角の文字のある偏微分の等式 $\frac\partial{\partial r}(r\cos\theta)=\cos\theta$ も
+    let polar = calculus && !circle && s.contains("@diff(") && !s.contains("@int") && !s.contains("@lim") && super::complex_letters::polar_slopes(&chain.exprs);
+    if (named || jacobian || polar) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
             return Ok(shaped);
         }
@@ -220,6 +250,10 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         }
         alone = true;
     }
+    // 記号のある行の t だけの等式 $\sum_{i=0}^3\binom3it^i(1-t)^{3-i}=1$ も（t が図の座標でないとき）
+    if letters.is_empty() && !alone && signed && !row.params.contains_key("t") && matches!(free.as_slice(), [t] if t == "t") && crate::equation::coord_index("t").is_none_or(|k| k >= row.space.dims) {
+        alone = true;
+    }
     let letters = if alone { free.clone() } else { letters };
     if let Some(kind) = super::kronecker::answer(&chain.exprs, &free, row.params) {
         return Ok(Shaped::Scene(Scene::new(kind)));
@@ -261,7 +295,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
-        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")).cloned().collect();
+        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
         let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
         if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
             numbers.clear();
@@ -275,6 +309,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     let mut ends = Vec::new();
     let mut whole = integers(&chain.exprs, &letters, &mut ends);
+    // その文字で微分しているなら、整数だけを動く番号でなく実数（d/dk sin πk = π(−1)^k は、実数の k では偽）
+    whole.retain(|n| !chain.exprs.iter().any(|e| differentiates(e, n)));
     numbers.retain(|n| !whole.contains(n));
     whole.append(&mut numbers);
     if scale && free.iter().any(|n| n == "t") {
@@ -376,7 +412,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
 }
 
 /// 文字 `v` での微分が入っているか
-fn differentiates(e: &Expr, v: &str) -> bool {
+pub(super) fn differentiates(e: &Expr, v: &str) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
         found.set(found.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && var == v) || matches!(x, Expr::Apply { primes: 1.., args, .. } if args.iter().any(|a| a.uses_var(v))));

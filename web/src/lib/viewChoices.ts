@@ -100,6 +100,9 @@ export function hiddenChoice(s: HiddenStyle, look: VolumeLook = 'fog'): string {
 }
 /** 選んだものを、見せ方の設定に直す */
 export function hiddenPatch(id: string): Partial<HiddenStyle> {
+  return { now: undefined, ...modePatch(id) }
+}
+function modePatch(id: string): Partial<HiddenStyle> {
   if (id === 'shells' || id === 'cut' || id === 'grains') return { mode: 'volume', shell: undefined }
   if (fieldLook(id)) return { mode: 'field', shell: undefined }
   if (id === 'both') return { mode: 'slice', shell: true }

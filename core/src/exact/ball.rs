@@ -858,6 +858,19 @@ pub fn value(t: &Term, bits: usize) -> Result<Ball, Undecided> {
     }
 }
 
+/// 0 のはずの式（解を方程式に入れた残りなど）の値。0 を含まないと分かるか、640 ビットまで。[`value`] は相対の精度を求めるので、
+/// ちょうど 0 の式では必ず 4096 ビットまで計算し、無理数の指数があると 1 点に 0.1 秒かかる
+pub fn residue(t: &Term) -> Result<Ball, Undecided> {
+    let mut p = 160;
+    loop {
+        let b = eval(t, p)?;
+        if !b.contains_zero() || p >= 640 {
+            return Ok(b);
+        }
+        p *= 2;
+    }
+}
+
 /// 0 かどうか。構造で 0 なら真。256 ビットと 1024 ビットの両方で 0 を含めば真（数値で 0 とみなす。D12）。
 /// どちらかで 0 を含まなければ偽。値が計算できなければ None
 pub fn is_zero(t: &Term, rules: &mut Vec<&'static str>) -> Option<bool> {

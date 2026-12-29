@@ -247,8 +247,10 @@ fn derivatives_in_other_letters() {
     let g = "f(a,b,c)=(a∧b)⊕c";
     same(&format!("{g} ; @diff(a) f"), &format!("{g} ; h(a,b,c)=f(0,b,c)⊕f(1,b,c)"));
     same(&format!("{g} ; @diff(a) @diff(b) f"), "f(x,y,z)=(x∧y)⊕z ; @diff(x) @diff(y) f");
-    // ブール関数でなければ、今までの誤り
-    error("f(p,q)=pq ; @diff(p) f", "変数 'q'");
+    // ブール関数でなければ、ふつうの偏微分を、決まっていない文字 q のまま（derivatives/letters.rs）
+    let (c, row) = rows("f(p,q)=pq ; @diff(p) f", true);
+    let kind = c.read(&row).unwrap();
+    assert!(kind.starts_with("式のまま計算すると: q"), "{kind}");
     error(&format!("{f} ; f(p,q)"), "変数 'p'");
 }
 

@@ -506,6 +506,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (!defined.has('d') && /(?:^|[^A-Za-z{_])d\s*(?:[A-Za-z(⟦]|\{)/.test(t) && /∧|⟦|\^\(-1\)|^(?:theta|phi)\s*=/.test(t)) return null
   // 計量の行 ds²=… と、クリストッフェル記号・共変微分の等式の r・θ は、計量の座標の名前（core/src/derivatives/covariant.rs が真偽を答える）
   if (/^ds\^\(2\)\s*=|\{Gamma\}\s*(?:_\d+)?\s*[_^]\(|@bdiff\((?:\{?\w+\}?\s*'|[A-Zijk])|@bdiff\((?:r|theta|phi)\)\s*[A-Zg](?![a-z])/.test(t)) return null
+  // r・θ で偏微分した式の等式（ヤコビアン ∂x/∂r ∂y/∂θ − … = r、極座標のラプラシアン = 0）は、曲線の式でなく主張（z = ∂f/∂r・r = … は図）
+  if (/@diff\((?:r|theta|phi|rho)\b/.test(t) && !/^\{?\w+\}?\s*=/.test(t) && !/[<>≤≥]/.test(t) && !/@diff\((?:theta|phi)\)\s*(?:r|rho)\b/.test(t)) return null
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）

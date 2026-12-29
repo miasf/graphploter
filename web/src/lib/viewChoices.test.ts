@@ -56,5 +56,8 @@ for (const r of [{ hidden: ['w'], solved: true, relation: true }, { hidden: ['w'
   check(`幅 ${n}`, n <= ('solved' in r ? 520 : 330), true)
 }
 
+// 見せ方を選び直したら、重ねた今の切り口は消す（スライダーを動かすと、また重なる）
+check('切り口の印', ['fog', 'field', 'slice'].map((id) => 'now' in hiddenPatch(id) && hiddenPatch(id).now === undefined), [true, true, true])
+
 if (failed) throw new Error(`${failed} 件`)
 console.log('viewChoices: OK')

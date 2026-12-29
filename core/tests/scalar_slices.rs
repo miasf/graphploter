@@ -244,3 +244,35 @@ fn density_paint_is_fast() {
     println!("密度の 2D の塗り（細かさ 150）: {best:.2} ms");
     assert!(best <= 3.0, "{best:.2} ms");
 }
+
+/// 狭い所にだけ山・谷がある式は、色の範囲に頂上が入る（1 %〜99 % のままだと、上の端が 0.004 で、山の中が 1 色に見える）
+#[test]
+fn range_reaches_the_top_of_a_lone_peak() {
+    let wide = [-10.0, 10.0, -10.0, 10.0, -6.0, 6.0];
+    let range = |src: &str| run(src, &Opt { home: Some(wide), domain: wide, ..opt() }).unwrap().value_range();
+    let near = |r: Vec<f64>, want: [f64; 2]| assert!((r[0] - want[0]).abs() < 1e-3 && (r[1] - want[1]).abs() < 1e-3, "{r:?} でなく {want:?}");
+    near(range("exp(-(x^2+y^2+z^2))"), [0.0, 1.0]);
+    near(range("3-2exp(-((x-1.3)^2+(y+2)^2+z^2))"), [1.0, 3.0]);
+    // 山と谷の両方（1/√(2e)）
+    let h = (0.5 / std::f64::consts::E).sqrt();
+    near(range("x exp(-(x^2+y^2+z^2))"), [-h, h]);
+    // 近づくほど大きくなる所・縁で一番大きい式・値がゆるやかに変わる式は、今までどおり
+    for src in ["1/(x^2+y^2+z^2)", "1/((x-0.1)^2+y^2+z^2)^2", "exp(x+y+z)", "x^2+y^2+z^2", "1-(x^2+y^2+z^2)/4"] {
+        let r = range(src);
+        let mut v = Vec::new();
+        let f = |x: f64, y: f64, z: f64| match src {
+            "1/(x^2+y^2+z^2)" => 1.0 / (x * x + y * y + z * z),
+            "1/((x-0.1)^2+y^2+z^2)^2" => ((x - 0.1).powi(2) + y * y + z * z).powi(-2),
+            "exp(x+y+z)" => (x + y + z).exp(),
+            "x^2+y^2+z^2" => x * x + y * y + z * z,
+            _ => 1.0 - (x * x + y * y + z * z) / 4.0,
+        };
+        let at = |k: usize, d: f64| -d + 2.0 * d * k as f64 / 31.0;
+        for k in 0..32usize.pow(3) {
+            v.push(f(at(k % 32, 10.0), at(k / 32 % 32, 10.0), at(k / 1024, 6.0)));
+        }
+        v.sort_by(f64::total_cmp);
+        let q = |p: f64| v[((v.len() - 1) as f64 * p).round() as usize];
+        assert!((r[0] - q(0.01)).abs() <= 1e-6 * q(0.01).abs().max(1e-9) && (r[1] - q(0.99)).abs() <= 1e-6 * q(0.99).abs(), "{src}: {r:?} でなく {:?}", (q(0.01), q(0.99)));
+    }
+}
