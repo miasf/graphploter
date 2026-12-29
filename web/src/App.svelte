@@ -16347,7 +16347,7 @@
                 floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、整数の関数: gcd lcm totient（オイラーの φ）modinv（合同式の逆元）stirling（第 2 種スターリング数）isprime（素数なら 1）、階乗: <code>n!</code>
               </li>
               <li>
-                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます。「f(x)」「特殊」「∑∫∈」「行列」「abc」はページ名を押すと目次が開きます）
+                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブにすべてあり、◀ ▶ でページをめくれます。「f(x)」「特殊」「∑∫∈」「行列」「abc」はページ名を押すと目次が開きます）
                 <ul>
                   <li>ガンマ系: gamma(z)（Γ）, gamma(a, z)（上側不完全）, gammaP(a, z), gammaQ(a, z), loggamma, beta(a, b), beta(z, a, b), betaRegularized(z, a, b), digamma（psi, ψ）, polygamma(n, z), pochhammer(a, n), binomial(n, k)</li>
                   <li>ゼータ系: zeta(s)（ζ）, zeta(s, a)（フルヴィッツ）, polylog(s, z)（Li）, dirichletEta(s)</li>
@@ -16408,7 +16408,7 @@
                   <li>関数: <code>f(x) = x^2</code> と定義して <code>z = f(x) - f(y)</code>。合成 <code>(f∘g)(x)</code>、導関数 <code>f′(x)</code>、逆関数 <code>y = f^(-1)(x)</code></li>
                   <li>微積: <code>Σ</code>・<code>Π</code>（中身は直後の項）、<code>d/dx</code>・<code>∂/∂x</code>、差分 <code>Δₓ</code>、場合分け</li>
                   <li>積分: 範囲の次元で並べてあります。1 次元は定積分 <code>∫ₐᵇ f dx</code>（区間）と線積分（曲線）。範囲は下付きだけでも書けます: <code>∫_A f dx</code> の下に <code>[0, 1]</code>・<code>0 ≤ x ≤ 1</code>・<code>[0,1]∪[2,3]</code>・集合の名前（<code>Σ</code>・<code>Π</code> も <code>k ∈ A</code>・<code>1 ≤ k ≤ 9</code>。上の枠は空のままでよい）、2 次元は 2 重積分 <code>∬_D f dA</code>（平面の領域）と面積分（曲面）、3 次元は 3 重積分 <code>∭_V f dV</code>。線積分・面積分は、定積分・2 重積分の範囲を曲がった曲線・曲面に広げたもので、それぞれスカラー場 <code>f ds</code>・<code>f dS</code>（長さ・面積で足す）とベクトル場 <code>F · dr</code>・<code>F · dS</code>（接線・法線の成分を足す。向きで符号が変わる）があります。範囲は「範囲」のページの雛形で、集合 <code>{'{(x, y) | x² + y² = 1}'}</code> でも媒介変数表示 <code>{'{(cos t, sin t) | 0 ≤ t ≤ 2π}'}</code> でも書けます。積分の記号はどれで書いてもよく、式の下に、範囲と被積分関数から判定した「何の積分か」が出ます</li>
-                  <li>ベクトルと行列: 組は列ベクトル。行列の積・<code>det</code>・逆行列・転置・<code>ker A</code>・<code>Im A</code>（像）。行列の中にカーソルを置くと、行・列を足す・消す帯が出ます（Enter で行、<code>,</code> で列、空の行で ⌫ で消す）。行列の定義の行の ⚙ →「座標系」で、線形変換の座標系にできます</li>
+                  <li>ベクトルと行列: 組は列ベクトル。行列の積・<code>det</code>・逆行列・転置・<code>ker A</code>・<code>Im A</code>（像）。行列の中にカーソルを置くと、行・列を追加・削除するバーが出ます（Enter で行、<code>,</code> で列、空の行で ⌫ で消す）。行列の定義の行の ⚙ →「座標系」で、線形変換の座標系にできます</li>
                   <li>ベクトル場: <code>(-y, x, 0)</code>・<code>∇f</code>・<code>∇×F</code> は矢印で描きます（⚙ で矢印の数・流線）</li>
                   <li>常微分方程式: <code>x′ = 10(y - x), y′ = x(28 - z) - y, z′ = xy - 8z/3</code>（独立変数 t）、<code>y′ = x - y</code>（傾きの場も）、<code>y″ + y = 0</code>。初期値は式の下の欄（リストで何本も）</li>
                   <li>数列: <code>a_(n+1) = a_n/2 + 1</code> と初項 <code>a_1 = 8</code>。式の中では <code>a_(10)</code>。<code>|z_(20)| = 2</code>（z_(n+1) = z_n² + x + iy）でマンデルブロ集合の縁</li>
@@ -16417,7 +16417,7 @@
                   <li>名前: ギリシャ文字 <code>α</code>・アクセント <code>x̂</code>・書体 <code>𝒜</code> もスライダーの名前にできます。小さな記号: <code>≡ (mod n)</code>・<code>mod</code>・<code>⊥</code>・<code>∥</code>・共役 <code>z^∗</code>・<code>gcd</code>・<code>lcm</code></li>
                 </ul>
               </li>
-              <li>式の欄でエンター（⏎）を押すと、すぐ下に新しい式を足します。左端の番号をつまんで上下にドラッグすると並べ替えられます</li>
+              <li>式の欄でエンター（⏎）を押すと、すぐ下に新しい式を追加します。左端の番号をつまんで上下にドラッグすると並べ替えられます</li>
               <li>式の ⚙ ボタンで、色・格子線・回転を式ごとに変えられます。回転は標準では式ごとに別々で、「全体と同じ」やグループを選ぶと、同じものを選んだ式が一緒に回ります（同期）</li>
                 <li>マウスの操作は「⚙ 設定」→「マウス操作」で、操作 A（標準: 左ドラッグで回転、右ドラッグで移動）と操作 B（Google Earth 風）を切り替えられます。右上の「⟲ 視点」で最初の視点に戻ります</li>
               </ul>

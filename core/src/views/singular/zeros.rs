@@ -355,6 +355,21 @@ fn quadratic(c: &[Cx], real: bool) -> Option<Vec<Cx>> {
     }
 }
 
+/// 1 変数の式の、違う根の数と、重なった根の全部（複素数まで）。平方根の数で書けなければ None。定数なら 0 個
+pub(super) fn repeated(c: &[Cx]) -> Option<(usize, Vec<Cx>)> {
+    if c.len() < 2 {
+        return Some((0, Vec::new()));
+    }
+    let slope: Vec<Cx> = c.iter().enumerate().skip(1).map(|(k, v)| v.scale(&Rat::from(k as u32))).collect();
+    let many = shared(c.to_vec(), slope)?;
+    Some((c.len() - many.len(), if many.len() < 2 { Vec::new() } else { roots(vec![many], false)? }))
+}
+
+/// 1 変数の式の、違う根の全部（複素数まで）。平方根の数で書けなければ None。定数なら空
+pub(super) fn all_roots(c: &[Cx]) -> Option<Vec<Cx>> {
+    if c.len() < 2 { Some(Vec::new()) } else { roots(vec![c.to_vec()], false) }
+}
+
 /// 式の並びの共通の根。平方根の数で書けなければ None
 fn roots(us: Vec<Vec<Cx>>, real: bool) -> Option<Vec<Cx>> {
     let g = us.into_iter().filter(|c| !c.is_empty()).try_fold(Vec::new(), |g, c| if g.is_empty() { monic(&c) } else { shared(g, c) })?;

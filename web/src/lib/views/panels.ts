@@ -85,6 +85,8 @@ import FibresSettings from './FibresSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
 import TaylorTermsSettings from './TaylorTermsSettings.svelte'
 import OpenedSettings from './OpenedSettings.svelte'
+import SingularSettings from './SingularSettings.svelte'
+import SingularToggle from './SingularToggle.svelte'
 import TruthFormsPanel from './TruthFormsPanel.svelte'
 import TruthFormsSettings from './TruthFormsSettings.svelte'
 import TensorPictureSettings from './TensorPictureSettings.svelte'
@@ -133,6 +135,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
   { feature: 'opened', settings: OpenedSettings, top: true },
   { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
+  // 押すと行の図が替わるので、上に
+  { feature: 'singular', settings: SingularSettings, panel: SingularToggle, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },

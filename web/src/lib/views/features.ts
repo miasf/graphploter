@@ -24,6 +24,7 @@ import { isManyLimit } from './approachPaths.ts'
 import { isTensorPictureRow } from './tensorPicture.ts'
 import { expansionKind } from './expansionRows.ts'
 import { isFibreRow } from './fibreRow.ts'
+import { isGermRow } from './germRow.ts'
 import { isTaylorRow } from './taylorTerms.ts'
 import { isOpenable, isPlainTable } from './openedRow.ts'
 import { hasTruthForms } from './truthForms.ts'
@@ -101,6 +102,8 @@ export const VIEW_FEATURES = [
   'truth_forms',
   // 教材の図: 上端を動かす積分・両辺を並べる積分定理（core/src/views/upper_end.rs・both_sides.rs）
   'upper_end', 'both_sides',
+  // 複素数の曲線の特異点のまわり（core/src/views/singular/around.rs）
+  'singular',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -280,6 +283,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 像の 1 点に来る元の点: 集合・乱数の行の絵に重ねるので、ボタンの付いた行と、もう入れてある行
     case 'fibres':
       return isFibreRow(item)
+    // 特異点のまわり: ボタンの付いた行と、もう入れてある行
+    case 'singular':
+      return isGermRow(item)
     // テイラー展開: 見せるものを選ぶ前から、誤りのときも
     case 'taylor_terms':
       return isTaylorRow(item)

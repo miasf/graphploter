@@ -11,41 +11,41 @@ pub type C = [f64; 2];
 /// $\mathbb C^2$ の点
 pub type Point = [C; 2];
 
-fn add(a: C, b: C) -> C {
+pub(crate) fn add(a: C, b: C) -> C {
     [a[0] + b[0], a[1] + b[1]]
 }
-fn sub(a: C, b: C) -> C {
+pub(crate) fn sub(a: C, b: C) -> C {
     [a[0] - b[0], a[1] - b[1]]
 }
-fn mul(a: C, b: C) -> C {
+pub(crate) fn mul(a: C, b: C) -> C {
     [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]
 }
-fn conj(a: C) -> C {
+pub(crate) fn conj(a: C) -> C {
     [a[0], -a[1]]
 }
-fn scale(a: C, k: f64) -> C {
+pub(crate) fn scale(a: C, k: f64) -> C {
     [a[0] * k, a[1] * k]
 }
-fn abs2(a: C) -> f64 {
+pub(crate) fn abs2(a: C) -> f64 {
     a[0] * a[0] + a[1] * a[1]
 }
-fn abs(a: C) -> f64 {
+pub(crate) fn abs(a: C) -> f64 {
     a[0].hypot(a[1])
 }
-fn div(a: C, b: C) -> C {
+pub(crate) fn div(a: C, b: C) -> C {
     scale(mul(a, conj(b)), 1.0 / abs2(b))
 }
-fn size2(p: Point) -> f64 {
+pub(crate) fn size2(p: Point) -> f64 {
     abs2(p[0]) + abs2(p[1])
 }
-fn polar(t: f64) -> C {
+pub(crate) fn polar(t: f64) -> C {
     [t.cos(), t.sin()]
 }
 
 /// 2 変数の複素数の多項式: `c[i][j]` は $z^iw^j$ の係数
 #[derive(Debug, Clone)]
 pub struct Poly2 {
-    c: Vec<Vec<C>>,
+    pub(crate) c: Vec<Vec<C>>,
 }
 
 impl Poly2 {
@@ -60,7 +60,7 @@ impl Poly2 {
         Poly2 { c }
     }
 
-    fn degree(&self) -> usize {
+    pub(crate) fn degree(&self) -> usize {
         self.c.iter().enumerate().flat_map(|(i, r)| r.iter().enumerate().filter(|(_, v)| **v != [0.0; 2]).map(move |(j, _)| i + j)).max().unwrap_or(0)
     }
 
@@ -81,7 +81,7 @@ impl Poly2 {
     }
 
     /// $f(z,w)$ に $z=az'+bw'$、$w=cz'+dw'$ を入れた多項式
-    fn turned(&self, m: [[C; 2]; 2]) -> Poly2 {
+    pub(crate) fn turned(&self, m: [[C; 2]; 2]) -> Poly2 {
         let times = |p: &Vec<Vec<C>>, l: [C; 2]| {
             let n = p.len();
             let mut out = vec![vec![[0.0; 2]; n + 1]; n + 1];
@@ -246,7 +246,7 @@ fn near(l: &Loop, p: Point, eps: f64) -> bool {
 }
 
 /// 点を、曲線と球面の両方の上へ
-fn onto(f: &Poly2, r: f64, mut p: Point) -> Option<Point> {
+pub(crate) fn onto(f: &Poly2, r: f64, mut p: Point) -> Option<Point> {
     for _ in 0..40 {
         let (v, g) = f.at(p);
         let gg = size2(g);
@@ -335,6 +335,13 @@ const POLES: [Point; 6] = [
 
 /// 輪の全部の立体射影（極は、どの輪からも離れた点）。輪が原点の球面 $\lvert p\rvert=r$ の赤道にあれば、大きさは変わらない
 pub fn projected(loops: &[Loop], r: f64) -> (Point, Vec<Vec<[f64; 3]>>) {
+    let n = pole(loops, r);
+    let at = [scale(n[0], r), scale(n[1], r)];
+    (at, loops.iter().map(|l| l.iter().map(|p| flat(*p, n, r)).collect()).collect())
+}
+
+/// 立体射影の極の向き（長さ 1）: どの輪からも離れた候補の、初めのもの
+pub fn pole(loops: &[Loop], r: f64) -> Point {
     let room = |pole: Point| {
         let l = size2(pole).sqrt();
         let at = [scale(pole[0], r / l), scale(pole[1], r / l)];
@@ -342,7 +349,11 @@ pub fn projected(loops: &[Loop], r: f64) -> (Point, Vec<Vec<[f64; 3]>>) {
     };
     let pole = POLES.into_iter().find(|p| room(*p) > 0.3).unwrap_or_else(|| POLES.into_iter().max_by(|a, b| room(*a).total_cmp(&room(*b))).unwrap_or(POLES[0]));
     let l = size2(pole).sqrt();
-    let n = [scale(pole[0], 1.0 / l), scale(pole[1], 1.0 / l)];
+    [scale(pole[0], 1.0 / l), scale(pole[1], 1.0 / l)]
+}
+
+/// 半径 r の球面の点 p の、極 rn からの立体射影
+pub fn flat(p: Point, n: Point, r: f64) -> [f64; 3] {
     // 極を (0, i) に回すユニタリの行列（向きを保つ）: w″ = i⟨p, n⟩、z″ = p·(n₂, −n₁)
     let turn = |p: Point| -> Point {
         let along = add(mul(p[0], conj(n[0])), mul(p[1], conj(n[1])));
@@ -350,13 +361,16 @@ pub fn projected(loops: &[Loop], r: f64) -> (Point, Vec<Vec<[f64; 3]>>) {
         // 極が初めの候補なら、座標を変えない
         [mul(side, [0.0, -1.0]), mul(along, [0.0, 1.0])]
     };
-    let flat = |p: Point| {
-        let q = turn(p);
-        let k = r / (r - q[1][1]);
-        [q[0][0] * k, q[0][1] * k, q[1][0] * k]
-    };
-    let at = [scale(n[0], r), scale(n[1], r)];
-    (at, loops.iter().map(|l| l.iter().map(|p| flat(*p)).collect()).collect())
+    let q = turn(p);
+    let k = r / (r - q[1][1]);
+    [q[0][0] * k, q[0][1] * k, q[1][0] * k]
+}
+
+/// [`flat`] と同じ立体射影を、極と直交する 3 次元の空間（4 次元の中）の点のまま
+pub fn leaned(p: Point, n: Point, r: f64) -> Point {
+    let along = mul(p[0], conj(n[0]))[0] + mul(p[1], conj(n[1]))[0];
+    let k = r / (r - along);
+    [0, 1].map(|j| scale(sub(p[j], scale(n[j], along)), k))
 }
 
 /// 2 つの輪の絡み数。上を通る所だけ・下を通る所だけの 2 通りで数え、合わなければ None
