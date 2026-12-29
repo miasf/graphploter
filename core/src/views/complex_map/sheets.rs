@@ -89,7 +89,7 @@ fn critical(c: &map_checks::Checked, map: &PlaneMap) -> String {
                 Back::Many => "戻る点が線か面になって並びます".into(),
                 Back::Unknown => "数は決められません".into(),
             };
-            format!("z ≈ {} の像 {} では {count}", complex(*z), complex(*w))
+            format!("z ≈ {} の像 {} では{count}", complex(*z), complex(*w))
         })
         .collect();
     let more = if list.len() > SHOWN { format!("（ほか {} 点）", list.len() - SHOWN) } else { String::new() };

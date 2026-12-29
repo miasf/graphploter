@@ -793,7 +793,7 @@ fn pointed(page: &Page, t: &str) -> Option<String> {
 // ---- 像の面積と縁 ----
 
 /// 文が $F(D)$ か（`E=F(D)` の名前でもよい）
-fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
+pub(super) fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
     let mut t = bare(t);
     for _ in 0..4 {
         match crate::views::set_of_sets::name_of(&t).and_then(|n| page.value(&n)) {
@@ -815,7 +815,7 @@ fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
 }
 
 /// 大小か等号 1 つの、両辺
-fn compared(line: &str) -> Option<(&str, &'static str, &str)> {
+pub(super) fn compared(line: &str) -> Option<(&str, &'static str, &str)> {
     let s = Scan::new(line)?;
     let k: Vec<usize> = (0..s.len_tokens()).filter(|&k| matches!(s.tok(k), Some(Tok::Rel(_))) && s.around(k).is_empty()).collect();
     let [k] = k[..] else { return None };
@@ -838,7 +838,7 @@ fn holds(x: f64, op: &str, y: f64, tol: f64) -> bool {
 }
 
 /// 数だけの文の値
-fn plain_number(page: &Page, t: &str) -> Result<f64, String> {
+pub(super) fn plain_number(page: &Page, t: &str) -> Result<f64, String> {
     page.with(t, |t| crate::equation::eval_constant_with(t, page.params).map(|v| v.0))
 }
 
@@ -1049,13 +1049,18 @@ fn image_name(page: &Page, line: &str) -> Option<String> {
 
 /// 像だけの行 $F(D)$・$E=F(D)$・$\{f(z)\mid z\in D\}$・$\{w\mid\exists z\in D,\ f(z)=w\}$ の、写像の行の文と領域の文（写し方の図 [`crate::views::complex_map`]）
 pub(crate) fn image_row(line: &str, params: &crate::eval::Params) -> Option<(String, String)> {
+    image_in(&Page { lines: crate::expand::current_defs().views.lines().iter().map(|l| l.trim().to_string()).collect(), params }, line)
+}
+
+/// [`image_row`] を、一覧 `page` の中で
+pub(super) fn image_in(page: &Page, line: &str) -> Option<(String, String)> {
     let line = line.trim();
     // E=F(D) の E は、集合の名前だけ
     let body = match line.split_once('=') {
         Some((l, r)) if crate::views::set_of_sets::name_of(l).is_some() => r.trim(),
         _ => line,
     };
-    let page = Page { lines: crate::expand::current_defs().views.lines().iter().map(|l| l.trim().to_string()).filter(|l| l != line).collect(), params };
+    let page = Page { lines: page.lines.iter().filter(|l| l.as_str() != line).cloned().collect(), params: page.params };
     if let Some((m, set)) = image_of(&page, body) {
         return Some((format!("{}({})={}", crate::views::written(&m.name), m.args.join(","), m.body), set));
     }

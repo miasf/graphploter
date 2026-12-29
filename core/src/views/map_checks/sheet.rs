@@ -189,7 +189,7 @@ impl Sheet {
                     let (a, b) = (c[k] as usize, c[(k + 1) % 3] as usize);
                     let (jump, step) = (distance(to[a], to[b]), distance(from[a], from[b]));
                     let steep = bend[a].axes()[0].max(bend[b].axes()[0]);
-                    jump > 1e-3 * reach && step <= size / 900.0 && steep.is_finite() && steep * step < 0.1 * jump
+                    jump > 1e-3 * reach && step <= size / 200.0 && steep.is_finite() && steep * step < 0.1 * jump
                 })
             })
             .collect::<Vec<bool>>();
@@ -201,6 +201,8 @@ impl Sheet {
                 .filter(|c| !c.1)
                 .flat_map(|(c, _)| [0, 1, 2].map(|k| (c[k] as usize, c[(k + 1) % 3] as usize)))
                 .filter(|(a, b)| a < b && distance(from[*a], from[*b]) <= size / 1000.0 && distance(to[*a], to[*b]) > 1e-3 * reach)
+                // 極のそばの、見る範囲から遠い所の粗さは、範囲の中の枚数に効かない
+                .filter(|(a, b)| frame.is_some_and(|(c, d)| distance(to[*a], c).min(distance(to[*b], c)) < d))
                 .collect();
             let mids = map.at(&short.iter().map(|(a, b)| middle(from[*a], from[*b])).collect::<Vec<_>>());
             sure = short.iter().zip(&mids).all(|((a, b), m)| finite(m) && distance(*m, middle(to[*a], to[*b])) <= 0.2 * distance(to[*a], to[*b]));

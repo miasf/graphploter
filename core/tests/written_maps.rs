@@ -116,10 +116,39 @@ fn images_by_definition() {
         "⦃w∣(w∈ℂ)∧(@exists(z∈ℂ) abs(z)<=1∧f(z)=w)⦄",
         "⦃u∣(u∈ℂ)∧(@exists(z∈D) u=z^2)⦄",
     ] {
-        assert_eq!(kind(&["f(z)=z^2", DISC, last]), base, "{last}");
+        let k = kind(&["f(z)=z^2", DISC, last]);
+        assert!(k.starts_with("像集合（近似）") && k.contains("横が実部・縦が虚部"), "{last}: {k}");
     }
     says("E の定義", &["f(z)=z^2", DISC, "E=⦃w∣(w∈ℂ)∧(@exists(z∈D) f(z)=w)⦄"]);
     judged(false, &["f(z)=z^2", DISC, "f(D)= ⦃w∣(w∈ℂ)∧(abs(w)<=2)⦄"]);
+}
+
+/// f が z̄・|z| を含んでも、像の行が読める
+#[test]
+fn images_of_maps_with_z_bar() {
+    for f in ["f(z)=z+1/2*conj(z)", "f(z)=z+1/2*conj(z)^2", "f(z)=z^2*conj(z)", "f(z)=conj(z)^2+1"] {
+        says("像集合", &[f, DISC, "f(D)"]);
+        says("E の定義", &[f, DISC, "E=f(D)"]);
+        says("像集合", &[f, "f(⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄)"]);
+    }
+    says("像集合", &["$k=0.3", "f(z)=z+k*conj(z)", DISC, "f(D)"]);
+    // 閉じた形になる z̄ は、今までの答え
+    says("不等式の領域", &["f(z)=conj(z)", DISC, "f(D)"]);
+}
+
+/// 帯の上の e^z = 2 は ln 2 と ln 2 + 2πi
+#[test]
+fn counting_by_search() {
+    let s = "S=⦃z∣(z∈ℂ)∧(0<= Re z<=1, 0<= Im z<=4 pi)⦄";
+    let t = "S=⦃z∣(z∈ℂ)∧(0<= Re z<=1, 1<= Im z<=16)⦄";
+    // 実軸は縁なので、決めない
+    let k = kind(&["f(z)=e^z", s, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
+    assert!(!k.starts_with("≈"), "{k}");
+    says("≈ 2（", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
+    says("近似では一致します", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=2"]);
+    judged(false, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=1"]);
+    judged(true, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)>=2"]);
+    says("真偽を決められません", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=3"]);
 }
 
 /// 戻る点の数

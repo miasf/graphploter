@@ -120,8 +120,17 @@ fn source(row: &Row) -> Result<Source, String> {
         let read = with_row(row, &map, |r| PlaneMap::read(r))?;
         return Ok(Source::Image(read, set));
     }
-    let map = with_row(row, row.source, |r| PlaneMap::read(r)).map_err(|e| if e.contains("平面から平面への写像") { NOT_HERE.into() } else { e })?;
-    Ok(Source::Map(map))
+    match with_row(row, row.source, |r| PlaneMap::read(r)) {
+        Ok(map) => Ok(Source::Map(map)),
+        // f(D) が、もう D の閉じた形に直されている行（z̄ の円板など）は、直す前の書き方で
+        Err(e) => match crate::complex_rows::written_maps::image_seen() {
+            Some((map, set, used)) => {
+                used.iter().for_each(|n| crate::expand::note_used(n));
+                Ok(Source::Image(with_row(row, &map, |r| PlaneMap::read(r))?, set))
+            }
+            None => Err(if e.contains("平面から平面への写像") { NOT_HERE.into() } else { e }),
+        },
+    }
 }
 
 fn scene(row: &Row) -> Result<Scene, String> {

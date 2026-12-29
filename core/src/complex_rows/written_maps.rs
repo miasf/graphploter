@@ -4,19 +4,31 @@
 //! |---|---|
 //! | $\{w\mid\exists z\in D,\ f(z)=w\}$ | $\{f(z)\mid z\in D\}$ |
 //! | $f^{-1}(\{p\})\cap D$ | $\{z\mid z\in D,\ f(z)=p\}$ |
+//! | $f(D)$（f が $\bar z$・$\lvert z\rvert$ を含む） | $\{f(z)\mid z\in D\}$ |
 //! | $z\in D$ と等式で決めた集合 | $D$ の条件を開く |
+//! | 書き並べられない、有界な範囲の解の個数（帯の $e^z=2$） | 数値で探した数。等しいという主張には「近似では」と答える |
 //! | 集合・$\forall$・$\max$・$\min$・$\lim$・$\iint_D$・$\det Df$ と同じ行の $f_z(p)$・$f_{\bar z}(p)$ | 計算した式 |
 //! | $\frac12\left(\frac{\partial f}{\partial x}+i\frac{\partial f}{\partial y}\right)$ | $f_x=f_z+f_{\bar z}$・$f_y=i(f_z-f_{\bar z})$ を計算した式 |
 //! | $\left\lvert\frac{f_{\bar z}(p)}{f_z(p)}\right\rvert$ の分母が 0 | ∞ と「決まらない」（0/0）を分ける |
 //! | $\iint_D\lvert f'(z)\rvert^2$（$f$ は正則） | $x,y$ の式 |
 //! | $\max_\theta\lvert Ae^{i\theta}+Be^{-i\theta}\rvert$（$2\pi$ の区間） | $\lvert A\rvert+\lvert B\rvert$（$\min$ は $\bigl\lvert\lvert A\rvert-\lvert B\rvert\bigr\rvert$） |
 
-use super::plane_maps::{engine, map_of, named_slope, read_term, real_form, slope, verdict, Map};
+use super::plane_maps::{compared, engine, image_in, image_of, map_of, named_slope, read_term, real_form, slope, verdict, Map};
 use super::*;
 use crate::derivatives::wirtinger::{split, BAR, Z};
 use crate::exact::term::{add, mul, neg};
 use crate::exact::{commands, diff, vanish};
 use crate::functions::Func;
+
+thread_local! {
+    /// 今読んでいる像の行の、直す前の写像・領域の文・使った名前
+    static SEEN: std::cell::RefCell<Option<(String, String, Vec<String>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 今読んでいる行が、直す前は像の行 $f(D)$ だったときの、写像の行の文・領域の文・使った名前
+pub(crate) fn image_seen() -> Option<(String, String, Vec<String>)> {
+    SEEN.with(|s| s.borrow().clone())
+}
 
 const PARTS: &str = "F_z = ½(∂_x − i∂_y)F、F_z̄ = ½(∂_x + i∂_y)F で計算しました";
 
@@ -40,7 +52,7 @@ fn outer(t: &str) -> &str {
 fn part_at(page: &Page, s: &Scan, k: usize) -> Option<Result<(usize, Term), String>> {
     let (f, bar, e, _) = named_slope(s, k)?;
     let m = complex_map(page, &f)?;
-    let mut go = || -> Result<(usize, Term), String> {
+    let go = || -> Result<(usize, Term), String> {
         let t = slope(page, &m, bar)?;
         if s.tok(e + 1) != Some(&Tok::LParen) {
             return Ok((e, t));
@@ -256,7 +268,8 @@ fn point_ratio(page: &Page, line: &str) -> Result<Option<(String, Told)>, String
     let value = |t: &str| -> Option<Result<Term, String>> {
         let t = bars(t);
         let s = Scan::new(&t)?;
-        let called = s.tok(s.len_tokens() - 1) == Some(&Tok::RParen);
+        // 点を付けたものだけ。f_z̄/f_z のままの行は、今までの道が答える
+        let called = named_slope(&s, 0).is_some_and(|n| n.2 + 1 < s.len_tokens());
         part_at(page, &s, 0).filter(|r| called && r.as_ref().map_or(true, |r| r.0 + 1 == s.len_tokens())).map(|r| r.map(|r| r.1))
     };
     let (Some(n), Some(d)) = (value(&s.until(k)), value(&s.from(k + 1))) else { return Ok(None) };
@@ -305,6 +318,132 @@ fn real_parts(page: &Page, line: &str) -> Result<Option<String>, String> {
     }
     out.push_str(&s.chars(from, s.len()));
     Ok((from > 0).then_some(out))
+}
+
+/// $f(D)$ を $\{f(z)\mid z\in D\}$ に（$f$ が $\bar z$ を含み、閉じた形 $a\bar z+b$ でもないとき。括弧の外だけ）
+fn image_by_points(page: &Page, line: &str) -> Result<Option<String>, String> {
+    if line.contains(['∂', '⦃']) && !line.contains("∈ℂ") {
+        return Ok(None);
+    }
+    // 等式 f(D)=S は、今までの道。名前を付ける行 E=f(D) はここで
+    let from = match line.split_once('=') {
+        Some((l, _)) if crate::views::set_of_sets::name_of(l).is_some() => l.chars().count() + 1,
+        Some(_) => return Ok(None),
+        None => 0,
+    };
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Var(f)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) else { continue };
+        if s.start(k) < from || !s.around(k).is_empty() {
+            continue;
+        }
+        let Some(e) = s.close(k + 1) else { continue };
+        let Some((m, set)) = complex_map(page, f).and_then(|_| image_of(page, &s.chars(s.start(k), s.end(e)))) else { continue };
+        // 微分を計算できない式（|z| など）も、点ごとに写す
+        let bar = slope(page, &m, true).map(|t| (vanish::vanishes(&t), t.is_number()));
+        let one = slope(page, &m, false).map(|t| vanish::vanishes(&t));
+        if matches!(bar, Ok((true, _))) || matches!((&bar, &one), (Ok((_, true)), Ok(true))) {
+            continue;
+        }
+        let z = &m.args[0];
+        let cond = if set.contains('⦃') { format!("{z}∈({set})") } else { format!("{z}∈{set}") };
+        return Ok(Some(format!("{}⦃{}({z})∣{cond}⦄{}", s.until(k), crate::views::written(&m.name), s.from(e + 1))));
+    }
+    Ok(None)
+}
+
+/// 有界な範囲の $\lvert\{z\mid\dots,\ g(z)=p\}\rvert$ で、解を書き並べられないものの個数の行
+fn searched(page: &Page, line: &str) -> Result<Option<String>, String> {
+    let both = compared(line);
+    let left = both.map_or(line, |b| b.0);
+    let Some(s) = Scan::new(left) else { return Ok(None) };
+    let bars = matches!(s.tok(0), Some(Tok::Func(Func::Abs))) || matches!(s.tok(0), Some(Tok::Var(v)) if v == "count");
+    if !bars || s.tok(1) != Some(&Tok::LParen) || s.close(1) != Some(s.len_tokens() - 1) {
+        return Ok(None);
+    }
+    let set = s.chars(s.end(1), s.start(s.len_tokens() - 1));
+    let set = set.trim();
+    let Some((z, cond)) = set.strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄')).and_then(|t| t.split_once('∣')) else { return Ok(None) };
+    let z = z.trim();
+    if !matches!(z, "z" | "w" | "zeta") || cond.contains('⦃') || !tight(cond).contains(&format!("{z}∈ℂ")) || cond.contains("@exists") || cond.contains("@forall") {
+        return Ok(None);
+    }
+    let mut all = Vec::new();
+    conditions(cond, &mut all);
+    let at: Vec<usize> = (0..all.len()).filter(|&k| sides(&all[k]).is_some()).collect();
+    let ([at], true) = (&at[..], all.len() > 2) else { return Ok(None) };
+    let known = page.with(set, |t| Ok(crate::views::set_size::finite(t, page.params).map(|v| v.len())))?;
+    let n = match known {
+        // 空だと分かった集合の個数の等式
+        Some(0) => {
+            return Ok(both.map(|(_, op, b)| format!("0{op}{b}")));
+        }
+        Some(_) => return Ok(None),
+        None => {
+            let equation = all.remove(*at);
+            let Some((a, b)) = sides(&equation) else { return Ok(None) };
+            let map = format!("@conformal(({})-({}))", renamed(a, z, "z"), renamed(b, z, "z"));
+            let region = format!("⦃{z}∣{}⦄", all.iter().map(|c| format!("({c})")).collect::<Vec<_>>().join("∧"));
+            match page.with("0", |_| crate::views::map_checks::measures::zeros(&map, &region, page.params)) {
+                Ok(n) => n,
+                // 有界でない・決められないときは、今までの答え
+                Err(_) => return Ok(None),
+            }
+        }
+    };
+    let found = format!("数値で探すと、異なる解は {n} 個です");
+    let Some((_, op, right)) = both else { return Ok(Some(said(format!("≈ {n}（{found}。見落としが無いことの証明ではありません）"), String::new()))) };
+    let v = super::plane_maps::plain_number(page, right)?;
+    let n = n as f64;
+    // 見つけた解は確かにあるので、少なすぎる主張だけは偽と言える
+    let kind = match op {
+        "=" | "<=" | "<" if n > v + 0.5 => format!("成り立たない（偽）。{found}"),
+        "=" if n == v => format!("近似では一致します。{found}（見落としが無いことの証明ではありません）"),
+        ">=" if n >= v => format!("成り立つ（真）。{found}"),
+        ">" if n > v => format!("成り立つ（真）。{found}"),
+        _ => format!("真偽を決められません。{found}（見落としが無いことは確かめられません）"),
+    };
+    Ok(Some(said(kind, String::new())))
+}
+
+fn renamed(text: &str, from: &str, to: &str) -> String {
+    let Some(s) = Scan::new(text) else { return text.into() };
+    let (mut out, mut at) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if s.tok(k) == Some(&Tok::Var(from.into())) {
+            out.push_str(&s.chars(at, s.start(k)));
+            out.push_str(to);
+            at = s.end(k);
+        }
+    }
+    out.push_str(&s.chars(at, s.len()));
+    out
+}
+
+/// 成分を入れた後の $\iint_D(\dots)$ の中身を、x, y の式に（根号や絶対値が残るときは、そのまま）
+fn expanded_bodies(page: &Page, line: &str) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "intset") {
+            continue;
+        }
+        let e = s.close(k + 1)?;
+        let b = s.close(e + 1)?;
+        if !tight(&s.chars(s.end(k + 1), s.start(e))).starts_with("(x,y),(x,y)∈") {
+            continue;
+        }
+        let Ok(t) = read_term(page, &s.chars(s.start(e + 1), s.end(b))) else { continue };
+        let t = text(&neat(&real_form(&t)));
+        if ["abs", "sqrt", "conj", "Re", "Im", "^(1/2)", "@"].iter().any(|w| t.contains(w)) || names(&t).iter().any(|n| n == "z") {
+            continue;
+        }
+        out.push_str(&s.chars(from, s.start(e + 1)));
+        out.push_str(&format!("({t})"));
+        from = s.end(b);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    (from > 0).then_some(out)
 }
 
 /// 積分の中の $\lvert f'(z)\rvert^2$（f は正則）を、x, y の式に
@@ -395,7 +534,7 @@ fn one(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     let mixed = ["⦃", "@max", "@min", "@sup", "@inf", "@intset", "@det", "@lim"].iter().any(|m| packed.contains(m)) || packed.starts_with("@forall(") && packed.contains('=');
     if mixed && ["_(conj(z))", "_(z)", "{bar_z}", "@diff(z)"].iter().any(|m| packed.contains(m)) && !line.contains("{form}") {
         if let Some(t) = put_parts(page, &now)? {
-            now = t;
+            now = if t.contains("@intset((x,y)") { expanded_bodies(page, &t).unwrap_or(t) } else { t };
             told.notes.push(PARTS.into());
         }
     }
@@ -412,15 +551,29 @@ fn one(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     if ["@max", "@min", "@sup", "@inf"].iter().any(|m| now.contains(m)) && now.contains("abs") {
         now = turned(page, &now).unwrap_or(now);
     }
+    now = image_by_points(page, &now)?.unwrap_or(now);
+    if now.contains('⦃') && now.contains('ℂ') && (now.trim_start().starts_with("abs") || now.trim_start().starts_with("{count}")) {
+        now = searched(page, &now)?.unwrap_or(now);
+    }
     Ok((now != line).then_some((now, told)))
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
+    SEEN.with(|s| *s.borrow_mut() = None);
+    // f(D)・E=f(D) の定義の行を、ほかの行から使うとき
+    let image = |line: &str| line.contains('(') && !line.contains(['∧', '∨', '⇒', '⇔']);
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
+        if image(line) {
+            if let Some((map, set)) = image_in(page, line) {
+                let used = names(&map).into_iter().chain(names(&set)).filter(|n| page.value(n).is_some() || page.function(n).is_some()).collect();
+                SEEN.with(|s| *s.borrow_mut() = Some((map, set, used)));
+            }
+        }
         let marks = ["_(", "@diff(", "@exists", "^(-1)", "'", "⦃", "@max", "@min", "@sup", "@inf"];
-        if !marks.iter().any(|m| line.contains(m)) || crate::parser::definition_head(line).is_some() {
+        let calls = || Scan::new(line).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1), s.tok(k + 2)), (Some(Tok::Var(f)), Some(Tok::LParen), Some(Tok::Var(d))) if complex_map(page, f).is_some() && page.value(d).is_some_and(|v| v.contains(['⦃', '×', '∪', '∩', '∖'])))));
+        if !marks.iter().any(|m| line.contains(m)) && !calls() || crate::parser::definition_head(line).is_some() {
             continue;
         }
         let rest = Page { lines: page.lines.iter().filter(|l| l.as_str() != line).cloned().collect(), params: page.params };
@@ -439,6 +592,14 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     }
     // 定義の行（E={w ∣ ∃z∈D, f(z)=w}）を、ほかの行から使うとき
     for (k, line) in page.lines.iter().enumerate() {
+        if edit.lines.iter().any(|e| e.0 == k) || crate::parser::definition_head(line).is_some() {
+            continue;
+        }
+        let named = line.split_once('=').is_some_and(|(l, _)| crate::views::set_of_sets::name_of(l).is_some());
+        if named && !line.contains('⦃') && names(line).iter().any(|n| complex_map(page, n).is_some()) {
+            let rest = Page { lines: page.lines.iter().filter(|l| *l != line).cloned().collect(), params: page.params };
+            edit.lines.extend(image_by_points(&rest, line)?.map(|t| (k, t)));
+        }
         if line.contains("@exists") && line.contains('⦃') && line.contains('ℂ') && !edit.lines.iter().any(|e| e.0 == k) && line.split_once('=').is_some_and(|(l, _)| crate::views::set_of_sets::name_of(l).is_some()) {
             edit.lines.extend(each_set(line, &built).map(|t| (k, t)));
         }

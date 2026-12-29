@@ -40,7 +40,7 @@ mod flow;
 mod jacobian;
 mod laurent;
 pub(crate) mod plane_maps;
-mod written_maps;
+pub(crate) mod written_maps;
 pub(crate) mod letters;
 mod radius;
 mod sphere;

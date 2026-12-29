@@ -121,6 +121,23 @@ pub(crate) fn image(source: &str, set: &str, g: &str, params: &Params) -> Result
     })
 }
 
+/// 領域 `set` の中の、写像 `source` が 0 になる点（異なる点。数値で探した）の数。縁の上にあれば、数を言わない
+pub(crate) fn zeros(source: &str, set: &str, params: &Params) -> Result<usize, String> {
+    with_row(source, params, |row, map| {
+        let set = set_text(set);
+        let b = bounds(row, &set)?;
+        let s = shape(row, &set, &b, 0.031)?;
+        let sheet = Sheet::new(map, &s.fills).ok_or("領域に面積がありません")?;
+        let lines: Vec<Vec<P>> = outline_of(s).iter().map(|r| r.at(&fine(r))).collect();
+        match super::roots::back(map, &sheet, &lines, [0.0; 2]) {
+            super::Back::Points(list) if list.iter().all(|r| !r.edge) => Ok(list.len()),
+            super::Back::Points(_) => Err("解が領域の縁の上にあるので、数値では個数を決められません".into()),
+            super::Back::Many => Err("解が線か面になって並ぶので、数えられません".into()),
+            super::Back::Unknown => Err("数値では個数を決められません".into()),
+        }
+    })
+}
+
 /// $\partial F(D)=F(\partial D)$ の判定の文
 pub(crate) fn rims(source: &str, set: &str, params: &Params) -> Result<String, String> {
     with_row(source, params, |row, map| {
