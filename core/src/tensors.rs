@@ -284,6 +284,7 @@ fn compile(sheet: &Rc<Sheet>, body: &str, letters: &[String]) -> Result<Expr, St
     let mut names: Vec<String> = sheet.rules.borrow().keys().cloned().collect();
     names.extend(calc::WORDS.iter().filter(|w| !sheet.known(w)).map(|w| w.to_string()));
     names.push(text::ENTRY.into());
+    names.extend(sheet.shapes.keys().filter(|n| sheet.shaped_only(n)).cloned());
     if !sheet.sets.borrow().is_empty() {
         names.push("count".into());
     }
@@ -602,7 +603,9 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
         let m = marked(r);
         declared(&m).is_some_and(|d| d.1.len() > 2) || m.starts_with("⦃((") || ["@falling(", "@dot(", "@cdiff(", "epsilon}_("].iter().any(|w| m.contains(w)) || special(&m) && !mine || m.contains("⊤)") || Scan::new(&m).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(_))) && text::subscript(&s, k).is_some_and(|(l, _)| l.iter().any(|t| single(t).is_some_and(|v| is_index(&v))))))
     });
-    if groups.is_empty() && !loose {
+    // 形だけを書いたテンソルを、これから読む行が使う
+    let sized = |l: &String| declared(l).is_some_and(|d| d.1.len() > 2 && rows.iter().any(|r| names(&marked(r)).contains(&d.0)));
+    if groups.is_empty() && !loose && !lines.iter().any(sized) {
         return None;
     }
     // ほかの行の定義の表。テンソルを使う行は、ここで読むので入れない
@@ -633,6 +636,8 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     }
     let mut page = Page { sheet, lines, ways: BTreeMap::new(), owners: BTreeMap::new(), spans, params };
     page.settle(groups);
+    let open: Vec<String> = page.sheet.shapes.keys().filter(|n| page.sheet.shaped_only(n)).cloned().collect();
+    page.ways.extend(open.into_iter().map(|n| (n, Way::Own)));
     drop(guard);
     // 決まったものが無く、ばらの行も無ければ、今までの道へ
     (!page.ways.is_empty() || loose).then_some(page)
@@ -735,7 +740,7 @@ impl Page<'_> {
 
     /// テンソルを決めた行のうち、定義の一覧から外す行
     fn drops(&self, line: &str) -> bool {
-        self.owners.get(&marked(line)).is_some_and(|n| matches!(self.ways.get(n), Some(Way::Own | Way::Plain))) || self.spans.iter().any(|s| s.0 == line)
+        self.owners.get(&marked(line)).is_some_and(|n| matches!(self.ways.get(n), Some(Way::Own | Way::Plain))) || self.spans.iter().any(|s| s.0 == line) || declared(line).is_some_and(|d| d.1.len() > 2)
     }
 
     /// これから読む行が（ほかの行を通して）使う行
@@ -910,7 +915,7 @@ impl Page<'_> {
         let Some(s) = Scan::new(m) else { return };
         for k in 0..s.len_tokens() {
             let (Some(Tok::Var(t)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) else { continue };
-            if self.sheet.rule(t).is_none() {
+            if !self.sheet.tensor(t) {
                 continue;
             }
             let (Some(Ok(t)), Some(end)) = (self.sheet.named(t), s.close(k + 1)) else { continue };
@@ -977,7 +982,7 @@ impl Page<'_> {
             return Ok(f);
         }
         if let Some((name, _)) = declared(line) {
-            return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else { Fate::Keep });
+            return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else if declared(line).is_some_and(|d| d.1.len() > 2) { Fate::Drop } else { Fate::Keep });
         }
         if !self.mentions(&m) && !(row && self.lettered(&m)) {
             return Ok(Fate::Keep);
@@ -1078,7 +1083,7 @@ impl Page<'_> {
     fn shaped(&self, name: &str) -> Option<Shown> {
         let shape = self.sheet.shapes.get(name)?;
         let text = shape_text(shape);
-        let Some(t) = self.sheet.named(name) else {
+        let Some(t) = self.sheet.named(name).filter(|_| !self.sheet.shaped_only(name)) else {
             if shape.len() < 3 || self.sheet.known(name) {
                 return None;
             }

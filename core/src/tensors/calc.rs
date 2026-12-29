@@ -119,6 +119,16 @@ impl Sheet {
         self.rules.borrow().get(name).cloned()
     }
 
+    /// 形 `T∈ℝ^(2×3×3)` だけを書いて、決める行の無いテンソルか
+    pub(super) fn shaped_only(&self, name: &str) -> bool {
+        self.shapes.get(name).is_some_and(|s| s.len() > 2) && !self.known(name)
+    }
+
+    /// ここで読むテンソルの名前か（決めた行か、形の行がある）
+    pub(super) fn tensor(&self, name: &str) -> bool {
+        self.rule(name).is_some() || self.shaped_only(name)
+    }
+
     /// 定義の表が決めている名前か
     pub(super) fn known(&self, name: &str) -> bool {
         self.rule(name).is_some() || self.defs.get(name).is_some() || self.params.contains_key(name)
@@ -137,7 +147,14 @@ impl Sheet {
             return Some(say(format!("{} の決め方が、自分自身を使っています", crate::expand::pretty_name(name))));
         }
         self.busy.borrow_mut().push(name.into());
-        let t = if self.rule(name).is_some() { Some(self.ruled(name)) } else { self.given(name).map(Ok) };
+        let t = if self.rule(name).is_some() {
+            Some(self.ruled(name))
+        } else if let Some(shape) = self.shapes.get(name).filter(|_| self.shaped_only(name)) {
+            // 形の行だけがあるテンソル。成分はどれも未定
+            Some(Ok(Tensor::new(shape.clone(), |at| Err(Halt::Undecided(at.to_vec())))))
+        } else {
+            self.given(name).map(Ok)
+        };
         self.busy.borrow_mut().pop();
         self.made.borrow_mut().insert(name.into(), t.clone());
         t
@@ -408,9 +425,9 @@ impl Sheet {
     fn ours(self: &Rc<Self>, e: &Expr) -> bool {
         match e {
             e if self.counted(e) => true,
-            Expr::Var(v) => self.rule(v).is_some() || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
+            Expr::Var(v) => self.tensor(v) || self.generic.borrow().contains_key(v) || self.scalars.borrow().contains(v),
             Expr::Index { name, .. } => matches!(name.as_str(), text::DELTA | text::SIGN) || self.named(name).is_some(),
-            Expr::Apply { name, .. } => name == text::ENTRY || self.rule(name).is_some() || is_word(name, WORDS) && !self.known(name),
+            Expr::Apply { name, .. } => name == text::ENTRY || self.tensor(name) || is_word(name, WORDS) && !self.known(name),
             Expr::Op { op, .. } if op == PICK => true,
             Expr::Op { op, args } if open_sum(e).is_some() || over_permutations(e).is_some() || matches!(op.as_str(), "lpnorm" | "dot" | "norm") => args.iter().any(|a| self.touches(a)),
             Expr::Binder { op, body, .. } if op == "sum" => self.touches(body),
@@ -865,7 +882,7 @@ impl Sheet {
             // T(u,v,w) が、名前と組の積と読まれた形
             if let Expr::Var(n) = a {
                 let args = if let Expr::Tuple(v) = b { v.clone() } else { vec![b.clone()] };
-                if self.rule(n).is_some() && matches!(b, Expr::Tuple(_)) || is_word(n, WORDS) && !self.known(n) {
+                if self.tensor(n) && matches!(b, Expr::Tuple(_)) || is_word(n, WORDS) && !self.known(n) {
                     return self.applied(n, &args, env);
                 }
             }
@@ -911,7 +928,7 @@ impl Sheet {
 
     /// 命令と、多重線形の値 T(u,v,w)
     fn applied(self: &Rc<Self>, name: &str, args: &[Expr], env: &Env) -> Got<Option<Tensor>> {
-        if self.rule(name).is_some() {
+        if self.tensor(name) {
             let Some(t) = self.named(name) else { return Ok(None) };
             let t = t?;
             let shown = crate::expand::pretty_name(name);
