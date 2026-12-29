@@ -174,7 +174,8 @@ impl Sheet {
 
     /// ほかの行の行列・ベクトル
     fn given(&self, name: &str) -> Option<Tensor> {
-        if !matches!(self.defs.get(name), Some(Def::Value(_))) {
+        // 数の並び L=[1,2,3] は、ベクトルではない
+        if !matches!(self.defs.get(name), Some(Def::Value(e)) if !matches!(e, Expr::List(..))) {
             return None;
         }
         let t = self.converted(&Expr::Var(name.into()), Vec::new()).ok()?;
