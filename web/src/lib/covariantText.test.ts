@@ -35,6 +35,17 @@ eq("\\nabla_{c'}c'=0", "@bdiff(c') c'=0")
 eq('\\nabla_{x,h}f', '@bdiff(x,h) f')
 refused('\\nabla_{2x}f')
 
+// テンソル場: 番号の ∇_1・座標の微分に沿った ∇_{∂_r}・立てて書いた Ric・ずらした δ^i_j・印の付いた接続 Γ̃
+eq('\\nabla_1V^2=0', '@bdiff(1) V^(2)=0')
+eq('\\nabla_{\\partial_r}V', '@bdiff(r) V')
+eq('\\mathrm{Ric}_{ij}=-g_{ij}', '{Ric}_(ij)=-g_(ij)')
+eq('\\operatorname{Ric}_{ij}=-g_{ij}', '{Ric}_(ij)=-g_(ij)')
+eq('\\delta^i{}_j', '@cdiff(ij)')
+eq('\\delta^i_j', '@cdiff(ij)')
+eq('\\delta_xf', '@cdiff(x) f')
+eq('\\tilde\\Gamma^k_{ij}=0', '{tilde_Gamma}_(ij)^(k)=0')
+eq('\\tilde g_{ij}=\\frac{\\partial x^a}{\\partial\\tilde x^i}\\frac{\\partial x^b}{\\partial\\tilde x^j}g_{ab}', '{tilde_g}_(ij)=((∂x^(a))/(∂ {tilde_x} ^(i)))((∂x^(b))/(∂ {tilde_x} ^(j)))g_(ab)')
+
 // \pounds は 𝓛 の別の書体
 eq('\\pounds_Xh=-y', '{scr_L}_(X)h=-y')
 

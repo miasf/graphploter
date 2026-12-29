@@ -218,6 +218,8 @@ export interface SavedState {
   ndView?: unknown
   /** 計測: 遠近感を全部外して見る（強さ・見方は元の値のまま） */
   measuring?: boolean
+  /** 2 つの見方を並べて比べる（lib/compareView.ts。比べていなければ無い。読めない形なら 1 枚で開く） */
+  compare?: unknown
   /** 表示範囲の形（lib/regionShape.ts。直方体だけなら無い。形の合わないものは直方体で開く） */
   region?: unknown
   /** 3D・2D で見ている間の、前の 4D 以上の見方（名前を付けた向きを持つときだけ） */

@@ -17,7 +17,7 @@ const cases: [string, string][] = [
   [String.raw`\left[\sin\theta\right]^{\pi/2}_0`, '@evaldiff(sin theta,0,pi /2)'],
   [String.raw`\Bigl[t^2+x\Bigr]_{t=1}^{t=x}`, '@evaldiff(t^(2)+x,1,x,t)'],
   [String.raw`\lbrack [x^2]_0^t \rbrack_1^3`, '@evaldiff(@evaldiff(x^(2),0,t),1,3)'],
-  [String.raw`\left[x+1\right]^2`, '[x+1]^(2)'],
+  [String.raw`\left[x+1\right]^2`, '(x+1)^(2)'],
   [String.raw`\int_0^2 x^2\,dx=\left[\frac{x^3}{3}\right]_0^2`, '@int(x,0,2)(x^(2)) = @evaldiff(((x^(3))/(3)),0,2)'],
   ['\\lim_{x\\to0}\\frac{\\sin x}{x}', '@lim(x,0) ((sin x)/(x))'],
   ['\\lim\\limits_{x\\rightarrow(-1)^{+}}x', '@lim(x,(-1),1) x'],
@@ -397,6 +397,9 @@ const cases: [string, string][] = [
   ['\\Gamma\\left(x+\\imaginaryI y\\right)', 'gamma (x+iy)'],
   ['floor\\left(x\\right)', 'floor(x)'],
   ['\\lfloor x\\rfloor', 'floor(x)'],
+  // いちばん近い整数（前は床と読んでいた）
+  ['\\lfloor x\\rceil', 'floor(x+((1)/(2)))'],
+  ['\\left\\lfloor \\lfloor x\\rfloor+\\frac{y}{3}\\right\\rceil', 'floor( floor(x)+((y)/(3))+((1)/(2)))'],
   ['z=\\exponentialE^{x}', 'z=e^(x)'],
   ['x^2+y^2+z^2=4', 'x^(2)+y^(2)+z^(2)=4'],
   // 添字（文字の後ろの数字。入力欄では w2 と打つと w_2 になる）: 多変数の媒介変数表示
@@ -1637,6 +1640,12 @@ check('RL3 入れ子', quant('\\exists a\\in[0,1],\\exists b\\in[0,1],x=a\\land 
 check('RL3 否定の下', quant('\\neg\\exists a\\in[0,1],x=a'), '¬@exists(a,0,1)x=a')
 check('RL3 範囲の無い ∃', quant('\\exists a\\in\\mathbb R,y=a^2+x'), '@exists(a)y=a^(2)+x')
 check('RL3 範囲の無い ∃（波括弧）', quant('\\exists q\\in\\mathbb{R},(x,q)\\in F\\land(q,y)\\in G'), '@exists(q)(x,q)∈F∧(q,y)∈G')
+check('不等式の範囲の後の空白（等式）', quant('\\forall x>0\\ \\sqrt{x}\\sqrt{x}=x'), '@forall(x∈(0,∞))sqrt(x)sqrt(x)=x')
+check('不等式の範囲の後の空白（名前の並び）', quant('\\forall a,b>0\\ ab=ba'), '@forall(a∈(0,∞))@forall(b∈(0,∞))ab=ba')
+check('不等式の範囲の後の空白（割り切れる）', quant('\\forall n\\ge2\\ 3\\mid n^3-n'), '@forall(n∈ℤ∩[2,∞))3∣n^(3)-n')
+check('倍数の集合を動く', quant('\\forall x\\in6\\mathbb Z\\ x\\in3\\mathbb Z'), '@forall(x∈6ℤ)x∈3ℤ')
+check('倍数の集合を動く（ずらした形）', quant('\\forall x\\in2\\mathbb{Z}+1,\\ x^2\\in1+8\\mathbb{Z}'), '@forall(x∈2ℤ+1)x^(2)∈1+8ℤ')
+check('倍数の集合を動く（前にずらした形）', quant('\\exists x\\in1+2\\mathbb Z\\ (x>3)'), '@exists(x∈1+2ℤ)x>3')
 check('RL3 範囲の無い名前の並び', quant('\\forall a,b\\in\\mathbb R,x\\ge a'), '@forall(a)@forall(b)x>=a')
 check('RL3 半分の無限', quant('\\exists a\\in[0,\\infty),y=a'), '@exists(a,0,∞)y=a')
 // \nexists は ¬∃（決めたこと 7。作用域は ∃ と同じ）
@@ -2585,6 +2594,18 @@ for (const [src, want] of [
   [String.raw`\sum_{d\mid12}d`, '@sumset(d;d∣12)d'],
   [String.raw`\sum_{1\le i,j\le3}ij`, '@sumset((i,j);1<=i<=3,1<=j<=3)ij'],
 ]) check(`式の値の条件 ${src}`, latexToText(src).replace(/ /g, ''), want)
+// 多項式の根の全部を動く和・積（右辺が 0 なら、x・α でも）と、定義の中の \substack・多項式を動く ∃
+for (const [src, want] of [
+  [String.raw`\sum_{x^3-x=0}x^2`, '@sumset(x;x^(3)-x=0)x^(2)'],
+  [String.raw`\prod_{\alpha^2-3\alpha+1=0}(2-\alpha)`, '@prodset({alpha};{alpha}^(2)-3{alpha}+1=0)(2-{alpha})'],
+  [String.raw`\prod_{f(\alpha)=0}(2-\alpha)`, '@prodset({alpha};f({alpha})=0)(2-{alpha})'],
+  [String.raw`f(n)=\begin{cases}1&n=1\\-\sum_{\substack{d\mid n\\d<n}}f(d)&n>1\end{cases}`, 'f(n)=@cases(1,n=1;-@sumset(d;d∣n,d<n)f(d),n>1)'],
+  [String.raw`\exists q(x)\in\mathbb Q[x],\ x^3-1=(x-1)q(x)`, '@exists(q∈ℚ@gauss(x))x^(3)-1=(x-1)q'],
+  [String.raw`\exists q\in\mathbb F_3[x],\ x^3+1=(x+1)q`, '@exists(q∈{vec_F}_3@gauss(x))x^(3)+1=(x+1)q'],
+  [String.raw`\operatorname{Res}(x^2-6x+8,x)`, '@resultant(x^(2)-6x+8;x)'],
+  [String.raw`\operatorname{Res}(z^2+1,a)`, '(@res(z,a)(z^(2)+1))'],
+  [String.raw`\exists h\left(t\right)\in\mathbb{Z}\left[t\right],\ t^2=th(t)`, '@exists(h∈ℤ@gauss(t))t^(2)=th'],
+]) check(`根と多項式 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 for (const src of [String.raw`\sum_{x^2=4}x`, String.raw`\sum_{a_1+a_2=3}1`]) check(`決めつけない ${src}`, (() => { try { latexToText(src); return '読めた' } catch { return '誤り' } })(), '誤り')
 
 // ほかの行で決めた経路の名前は、「範囲がまだ空」と言わない

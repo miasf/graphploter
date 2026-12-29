@@ -35,6 +35,10 @@ function useAt(t: string[], k: number, e = k): 'set' | 'point' | null {
   const [before, after] = [t[i], t[j]]
   if (after === '\\in' || after === '\\notin') return 'point'
   if (before === '\\in' || before === '\\notin' || BETWEEN_SETS.has(before) || BETWEEN_SETS.has(after)) return 'set'
+  // 平行移動して入る点 A ⊖ B（小文字の x ⊖ y は、自分で決めた演算の点）と、全体を添えた補集合 A^{c_X}・\complement_X A
+  if ((before === '\\ominus' || after === '\\ominus') && /^[A-Z]/.test(t[k])) return 'set'
+  if (t[e + 1] === '^' && (/^c_/.test(t[e + 2] ?? '') || (t[e + 2] === '{' && /^c(?:_|$)/.test(t[e + 3] ?? '')))) return 'set'
+  if (/\\complement(?:_(?:[A-Z]|\{[^{}]*\}|\{\\mathbb\{?[A-Z]\}?\}|\\mathbb\{?[A-Z]\}?))?$/.test(t.slice(0, i + 1).join(''))) return 'set'
   if (SET_COMMANDS.has(before) || (before === '\\partial' && after !== '/')) return 'set'
   // 長さ λ(A)・補集合 A^c・指示関数 1_A・積分する範囲 ∫_A
   if (before === '\\lambda' && t[k - 1] === '(') return 'set'

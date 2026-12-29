@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       play: 's',
       view: { dims: 3, half: 0.7, xy: [-0.25, 1.25, -0.08, 1.08] },
       items: [
-        { latex: 's=0.3', param: 's', options: slider(0.15, 0.33, 0.01) },
+        { latex: 's=0.3', param: 's', options: slider(0.15, 0.3333) },
         { latex: 'k=3', param: 'k', options: slider(0, 4, 1) },
         { latex: R`T_0=\left\{\left(x,y\right)\mid0\le x\le1,0\le y\le1\right\}`, options: { color: GRAY, opacity: 0.12 } },
         {

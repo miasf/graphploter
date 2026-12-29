@@ -55,6 +55,12 @@ jobs:
         run: cargo build --profile fasttest --lib
         working-directory: core
 
+      - name: 本体のテスト版を先に組み立てる
+        # 本体のテスト版（9 GB）と、ほかのテスト約 500 個の組み立てが重なると、実行機が通信切れになる
+        # （2026-12-29、直近の失敗 6 回がどれもこの重なりの途中）。テスト版だけを先に作る
+        run: cargo nextest run --cargo-profile fasttest --lib --no-run
+        working-directory: core
+
       - name: Rust のテスト
         # 手元と同じ fasttest・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
         run: cargo nextest run --cargo-profile fasttest --no-fail-fast

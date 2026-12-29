@@ -112,7 +112,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     if let Some(done) = super::matrix_order::chain(source, &one) {
         return Some(done);
     }
-    let (left, claim, right) = sides(source)?;
+    if let Some(done) = super::block_powers::row(source, params) {
+        return Some(done);
+    }
+    let Some((left, claim, right)) = sides(source) else { return super::block_rows::alone(source, params) };
     let ordered = matches!(claim, Claim::Above { .. });
     if ordered && crate::expand::relation_names().iter().any(|n| matches!(n.as_str(), "≻" | "≽" | "≺" | "≼")) {
         return None;
@@ -134,8 +137,19 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         _ => false,
     };
     if claim == Claim::Equal && head || rates(&l).is_some() {
-        return None;
+        return if let (Claim::Equal, Expr::Var(n)) = (claim, &l) { super::block_rows::defined(n, &r, params) } else { None };
     }
+    // ブロックの I・O の大きさを、両辺から
+    let (l, r) = if ordered {
+        (l, r)
+    } else {
+        match super::block_rows::statement(source, &l, &r, claim == Claim::Different, params) {
+            super::block_rows::Step::Pass => (l, r),
+            super::block_rows::Step::With(l, r) => (l, r),
+            super::block_rows::Step::Done(done) => return Some(done),
+        }
+    };
+    let cut = super::block_rows::cuts(&[&l, &r], params);
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && free("O", params));
     let vector = |e: &Expr| crate::expand::isolated(|| numbers(e, params)).ok().flatten();
     // どちらかが数の行列（順序は行列だけ。等式は、両辺のどちらかが書いた組でないベクトルでもよい）
@@ -178,8 +192,12 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         Ok(Some(d)) => d,
         // 成分に座標のある等式・微分方程式は、今までの道
         Ok(None) => return None,
-        Err(e) => return Some(Err(e)),
+        // 区切りの違う積を PR + QS と書いた行
+        Err(e) => return Some(Err(cut.map_or(e.clone(), |c| format!("{e}（{c}します。ブロックごとの積には分けられません）")))),
     };
+    if let Some(c) = cut {
+        crate::expand::add_note(&c);
+    }
     Some({
         let (answer, sure) = match claim {
             Claim::Equal | Claim::Different => match certain {
@@ -365,7 +383,7 @@ fn place(k: usize, cols: usize) -> String {
 /// 小数の計算で、違うと言える大きさ
 const FAR: f64 = 1e-9;
 
-fn short(v: f64) -> String {
+pub(super) fn short(v: f64) -> String {
     let v = (v * 1e6).round() / 1e6;
     if v < 0.0 { format!("−{}", -v) } else { format!("{}", v + 0.0) }
 }

@@ -350,7 +350,8 @@ fn inclusion_does_not_reject_a_point_inside_the_margin() {
 fn an_integral_that_cannot_be_opened_does_not_stall() {
     let read = |row: &str| sets::Sets::new().read(row).unwrap();
     let k = read("@forall(m∈ℕ) @forall(n∈ℕ) @int(t,0,1) exp(sin(m*t)*cos(n*t^2))>0");
-    assert!(k.contains("決められません") && !k.contains("（偽）"), "{k}");
+    // e^{sin·cos} ≥ 1/e なので、真。区間の計算で決まるか、決められないと言う
+    assert!((k.contains("決められません") || k.contains("（真）")) && !k.contains("（偽）"), "{k}");
     // 三角関数の積は開ける（文書 33）。m = −n なら、sin t · sin(−t) の積分は −π
     let k = read("@forall(m∈ℤ) @forall(n∈ℤ) m≠n⇒@int(t,0,2π) sin(m*t)sin(n*t)=0");
     assert!(k.contains("（偽）") && k.contains("m = 1、n = -1"), "{k}");

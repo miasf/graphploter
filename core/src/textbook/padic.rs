@@ -121,9 +121,13 @@ pub(crate) fn exact(norm: bool, p: &crate::exact::term::Term, x: &crate::exact::
     padic::valuation(x, &p).map(|v| Term::Num(Rat::from(v))).ok_or_else(|| "0 は何回でも割れるので、付値は ∞ です".into())
 }
 
-/// スライダーの値（実数）
+/// スライダーの値（実数）。式で書いた行 `a=1/3`・`a=sqrt(2)` は、丸めた小数でなくその式の値（有理数でなければ None）。計算の途中で丸めた小数からは、割り切れを決めない
 pub(crate) fn slider(params: &crate::eval::Params, name: &str) -> Option<Rat> {
-    params.get(name).filter(|v| v.im == 0.0).and_then(|v| rat_of_literal(v.re))
+    let v = params.get(name).filter(|v| v.im == 0.0)?.re;
+    if let Some(q) = crate::exact::convert::written_rational(name, params) {
+        return q;
+    }
+    rat_of_literal(v).filter(|_| !crate::belongs::is_rounded(v))
 }
 
 /// 頭の名前 `@forall(x∈…`・`@lim(n,…`・`⦃x∣…` で束縛している文字
@@ -243,6 +247,11 @@ fn named(line: &str, sheet: &Sheet) -> Option<String> {
             }
             let Some((p, rest)) = index(&out[from..]).map(|(p, r)| (p.to_string(), r.to_string())) else { continue };
             let rest = rest.trim_start();
+            // 素数でない数の添字の ord_{35}(8) は、法 35 の位数（`number_theory.rs`）
+            let fixed = p.trim().parse::<f64>().ok().or_else(|| sheet.params.get(p.trim()).map(|v| v.re));
+            if name == "{ord}_" && fixed.is_some_and(|n| n.fract() == 0.0 && (2.0..9e15).contains(&n) && !crate::functions::is_prime(n as i64)) {
+                continue;
+            }
             // ν_ac([0,2]) は測度の部分。素数の添字は、数か 1 文字
             let word = p.chars().count() > 1 && p.chars().all(char::is_alphabetic);
             if word || !rest.starts_with('(') {

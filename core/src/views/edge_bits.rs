@@ -49,5 +49,9 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
 
 /// 式の中の `{entropy}(…)`: 入力の組を等しい割合で選んだときの、出力の情報の量 $-\sum_vp_v\log_2p_v$（ビット）
 pub(crate) fn entropy(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    // 密度行列・確率の並びのエントロピー
+    if let Some(v) = super::tensor_uses::entropy::value(x, args) {
+        return v;
+    }
     amount::value(x, args)
 }

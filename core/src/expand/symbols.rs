@@ -3,7 +3,7 @@
 //! 1 行にそれだけを書く極限の主張（漸近等価・一様収束・収束の矢印）は `claim::limits` が読む
 
 use super::linalg::{self, Mat};
-use super::{balanced, current, is_polynomial_in, note_param, polynomial_coefficients, Expander, CURRENT};
+use super::{balanced, current, is_polynomial_in, note_param, polynomial_coefficients, Expander, Val, CURRENT};
 use crate::diff::mul;
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Formula, SetE};
@@ -447,6 +447,50 @@ fn collect_index_names(e: &Expr, out: &mut Vec<(String, String)>) {
         None
     });
     out.extend(cell.into_inner());
+}
+
+impl Expander<'_> {
+    /// ベクトルの積 $u\otimes v$（とその和・数倍・名前を付けたもの）の、行列 $uv^{\mathsf T}$ の形での大きさ
+    fn tensor_shape(&mut self, e: &Expr, depth: usize) -> Option<(usize, usize)> {
+        if depth > 8 {
+            return None;
+        }
+        let vector = |x: &mut Self, e: &Expr| match x.val(e).ok()? {
+            Val::S(v) => Mat::of(&v).filter(|m| m.cols == 1 && m.rows > 1).map(|m| m.rows),
+            _ => None,
+        };
+        match e {
+            Expr::Op { op, args } if op == crate::parser::KRONECKER => {
+                let [a, b] = args.as_slice() else { return None };
+                Some((vector(self, a)?, vector(self, b)?))
+            }
+            Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => {
+                let one = self.tensor_shape(a, depth + 1)?;
+                (self.tensor_shape(b, depth + 1)? == one).then_some(one)
+            }
+            Expr::Bin(BinOp::Mul, a, b) => self.tensor_shape(b, depth + 1).or_else(|| self.tensor_shape(a, depth + 1)),
+            Expr::Bin(BinOp::Div, a, _) | Expr::Neg(a) => self.tensor_shape(a, depth + 1),
+            Expr::Var(n) => match self.defs.get(n).cloned()? {
+                super::Def::Value(body) => self.tensor_shape(&body, depth + 1),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// 和・差・等式の片方が $u\otimes v$ で、もう片方が同じ大きさの行列なら、$u\otimes v$ を行列 $(u_iv_j)$ の形に並べる（$u\otimes v=uv^{\mathsf T}$）
+    pub(super) fn tensor_sides(&mut self, op: BinOp, whole: &Expr, a: &Expr, b: &Expr) -> Option<(Expr, Expr)> {
+        let (BinOp::Add | BinOp::Sub, Expr::Bin(_, ea, eb)) = (op, whole) else { return None };
+        let (ma, mb) = (Mat::of(a)?, Mat::of(b)?);
+        let table = |m: &Mat, (rows, cols): (usize, usize)| Mat { rows, cols, items: m.items.clone() }.into_expr();
+        if ma.cols == 1 && mb.cols > 1 && ma.rows == mb.rows * mb.cols {
+            return self.tensor_shape(ea, 0).filter(|s| *s == (mb.rows, mb.cols)).map(|s| (table(&ma, s), b.clone()));
+        }
+        if mb.cols == 1 && ma.cols > 1 && mb.rows == ma.rows * ma.cols {
+            return self.tensor_shape(eb, 0).filter(|s| *s == (ma.rows, ma.cols)).map(|s| (a.clone(), table(&mb, s)));
+        }
+        None
+    }
 }
 
 /// クロネッカー積（片方が数なら、その数倍）

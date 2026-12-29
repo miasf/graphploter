@@ -312,7 +312,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 4, xy: [-4, 4, -0.8, 3.8] },
     },
     {
-      label: '関数を渡して描く階段図 — f(x) = ax(1 − x) をくり返す。a が 3 をこえると 1 点に落ち着かず、2 つの値を行き来する',
+      label: '関数を渡して描く階段図 — f(x) = ax(1 − x) をくり返す。a が 3 をこえると 1 点に落ち着かず、3.4 くらいまでは 2 つの値を行き来する',
       flat: true,
       openFolder: true,
       items: [

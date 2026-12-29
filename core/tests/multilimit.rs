@@ -541,7 +541,8 @@ fn sampled_ridge_along_a_cubic() {
         "@mlim((x,y),(0,0)) (1/(x^6+y^2)) @int(t,0,x^3 y) cos(t)",
         "@mlim((x,y),(0,0)) (x^3 y/(x^6+y^2)) @sum(k,0,∞) (x y)^k",
     ] {
-        let m = run(src);
+        // 並べて流す機械の混み具合で、最後の経路を追う前に時間の守りが働かないように、時計はテストのもの
+        let m = graph_core::timing::with_test_clock(0.01, || run(src));
         let r = read(&m);
         assert_eq!(sampling(&m), 1, "{src}");
         assert_eq!(r.verdict, DIFFER, "{src}: {:?}", r.paths.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());

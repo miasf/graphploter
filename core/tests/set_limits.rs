@@ -294,7 +294,9 @@ fn definition_rows_and_errors() {
     assert!(s.error("C_1").contains("初めの段は C_2"), "{}", s.error("C_1"));
     // 番号の値が決まらない
     let [s, _] = thirds();
-    for row in ["{lambda} (C_(m))", "C_(m)", "1/2∈C_(m)", "C_(m)∪[2,3]"] {
+    // 長さは、番号の式で答える（集合の書き方。`set_writings.rs`）
+    assert!(s.read("{lambda} (C_(m))").unwrap().starts_with("λ(C_m) = (2/3)^(m)"));
+    for row in ["C_(m)", "1/2∈C_(m)", "C_(m)∪[2,3]"] {
         assert!(s.error(row).contains("変数 'm' はここでは使えません"), "{row}: {}", s.error(row));
     }
     // 自分に戻る定義（ほかの行を通っても、終わらなくならない）

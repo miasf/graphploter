@@ -1,0 +1,232 @@
+# ブロック行列の区切り・大きさの決まらない I と O・クロネッカー和の、答えの表。
+# 1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算。
+# 「真」には、同じ番号の区切りが同じ大きさのとき、と断って答えるものも入る（断りの文は core/tests/block_matrices.rs が見る）
+1	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}=\begin{pmatrix}6&4\\11&3\\19&11\end{pmatrix}	真	
+2	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;S=\begin{pmatrix}2&0\\1&3\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}=\begin{pmatrix}6&4\\11&3\\19&12\end{pmatrix}	偽	
+3	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0\\0&1\end{pmatrix}	真	
+4	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0\\0&2\end{pmatrix}	偽	
+5	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	
+6	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0&0&0\\0&1&0&0\\0&0&1&0\\0&0&0&1\end{pmatrix}	真	
+7	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4	真	
+8	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_5	真	
+9	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=I	真	
+10	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}=I_4	偽	
+11	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}=\begin{pmatrix}0&0&1&0\\0&0&0&1\\1&0&0&0\\0&1&0&0\end{pmatrix}	真	
+12	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}^2=I	真	
+13	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}^2=\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+14	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	偽	
+15	I と O	\det\begin{pmatrix}I&O\\O&I\end{pmatrix}=1	真	
+16	ブロック	A=\begin{pmatrix}0&0\\0&0\end{pmatrix};;B=\begin{pmatrix}1&0\\0&1\end{pmatrix};;C=\begin{pmatrix}1&0\\0&1\end{pmatrix};;D=\begin{pmatrix}0&0\\0&0\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=1	真	
+17	ブロック	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;B=\begin{pmatrix}1&0\\1&1\end{pmatrix};;C=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D=\begin{pmatrix}1&0\\1&1\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det(AD-BC)	偽	
+18	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}=\begin{pmatrix}1&2&0&0&0\\3&4&0&0&0\\0&0&1&0&0\\0&0&0&1&0\\0&0&0&0&1\end{pmatrix}	真	
+19	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}=\begin{pmatrix}1&2&0&0&0\\3&4&0&0&0\\0&0&1&0&0\\0&0&0&1&0\\0&0&0&0&2\end{pmatrix}	偽	
+20	ブロック	A=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;B=\begin{pmatrix}1\\2\end{pmatrix};;C=\begin{pmatrix}7&8&9\end{pmatrix};;\begin{pmatrix}A&B\\C&5\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&C^{\mathsf T}\\B^{\mathsf T}&5\end{pmatrix}	真	
+21	ブロック	A=\begin{pmatrix}1&2\\4&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}7&8\\1&1\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&C\\B&D\end{pmatrix}	偽	
+22	ブロック	A=\begin{pmatrix}1&2\\4&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}7&8\\1&1\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&B^{\mathsf T}\\C^{\mathsf T}&D^{\mathsf T}\end{pmatrix}	偽	
+23	ブロック	A=\begin{pmatrix}1&2\\4&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}7&8\\1&1\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\begin{pmatrix}A&B\\C&D\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&C^{\mathsf T}\\B^{\mathsf T}&D^{\mathsf T}\end{pmatrix}	真	
+24	クロネッカー	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;\operatorname{tr}(A\otimes I_2+I_2\otimes B)=34	真	
+25	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O\\-A&I\end{pmatrix}\begin{pmatrix}I&O\\A&I\end{pmatrix}=I	真	
+26	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O\\A&I\end{pmatrix}\begin{pmatrix}I&O\\A&I\end{pmatrix}=I	偽	
+27	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O\\-A&I\end{pmatrix}\begin{pmatrix}I&O\\A&I\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+28	I と O	\begin{pmatrix}I&O\end{pmatrix}\begin{pmatrix}I\\O\end{pmatrix}=I	真	
+29	ブロック	A=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;\begin{pmatrix}A&I\end{pmatrix}\begin{pmatrix}O\\B\end{pmatrix}=B	真	
+30	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;x=\begin{pmatrix}1\\1\end{pmatrix};;\begin{pmatrix}A&I\end{pmatrix}\begin{pmatrix}x\\-Ax\end{pmatrix}=O	真	
+31	I と O	\det\begin{pmatrix}O&I_3\\I_3&O\end{pmatrix}=-1	真	
+32	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;\begin{pmatrix}I&O\\-CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}A&B\\O&D-CA^{-1}B\end{pmatrix}	真	
+33	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;\begin{pmatrix}I&O\\CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}A&B\\O&D-CA^{-1}B\end{pmatrix}	偽	
+34	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0\\2&1\end{pmatrix};;C=\begin{pmatrix}0&1\\1&1\end{pmatrix};;D=\begin{pmatrix}4&1\\1&3\end{pmatrix};;S=D-CA^{-1}B;;\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}I&O\\CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&O\\O&S\end{pmatrix}\begin{pmatrix}I&A^{-1}B\\O&I\end{pmatrix}	真	
+35	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;M=\begin{pmatrix}1&2&0&0\\3&5&0&0\\0&0&1&0\\0&0&0&1\end{pmatrix}	真	
+36	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;M=\begin{pmatrix}1&2&0&0\\3&5&0&0\\0&0&1&0\\0&0&0&3\end{pmatrix}	偽	
+37	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\otimes I_2=\begin{pmatrix}1&0&2&0\\0&1&0&2\\3&0&5&0\\0&3&0&5\end{pmatrix}	真	
+38	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;I_2\otimes A=\begin{pmatrix}A&O\\O&A\end{pmatrix}	真	
+39	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\otimes I_2=\begin{pmatrix}A&O\\O&A\end{pmatrix}	偽	
+40	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;I_2\otimes A=A\oplus A	真	
+41	クロネッカー	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1&0\\0&7&0\\0&0&2\end{pmatrix};;\det(A\otimes I_3+I_2\otimes B)=6\cdot8\cdot3\cdot9\cdot11\cdot6	真	
+42	クロネッカー	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1&0\\0&7&0\\0&0&2\end{pmatrix};;\det(A\otimes I+I\otimes B)=6\cdot8\cdot3\cdot9\cdot11\cdot6	真	
+43	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&2\\0&1\\4&4\end{pmatrix};;\begin{pmatrix}A&O\end{pmatrix}\begin{pmatrix}B\\O\end{pmatrix}=\begin{pmatrix}1&4\\3&11\end{pmatrix}	真	
+44	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\O\end{pmatrix}=\begin{pmatrix}1&1\\3&3\\5&5\end{pmatrix}	真	
+45	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\O\end{pmatrix}=\begin{pmatrix}1&1\\3&3\\5&6\end{pmatrix}	偽	
+46	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}+\begin{pmatrix}O&O\\O&I\end{pmatrix}=\begin{pmatrix}A&O\\O&2I\end{pmatrix}	真	
+47	I と O	\begin{pmatrix}I&I\end{pmatrix}\begin{pmatrix}I\\I\end{pmatrix}=2I	真	
+48	I と O	\begin{pmatrix}1&0\\0&1\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+49	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}\neq\begin{pmatrix}O&I\\I&O\end{pmatrix}	真	
+50	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}\neq\begin{pmatrix}1&0\\0&1\end{pmatrix}	偽	
+51	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&O\\O&I\end{pmatrix}	真	
+52	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}A&O\\O&I\end{pmatrix}	偽	
+53	文字の大きさ	\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n	真	
+54	文字の大きさ	\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}^2=I_{2n}	真	
+55	文字の大きさ	\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}^2=\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}	真	
+56	文字の大きさ	\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=I_{2n}	偽	
+57	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;J^2=-I	真	
+58	ブロック	J=\begin{pmatrix}O&I_2\\-I_2&O\end{pmatrix};;J^2=-I	真	
+59	ブロック	J=\begin{pmatrix}O&I_2\\-I_2&O\end{pmatrix};;J^{\mathsf T}=-J	真	
+60	ブロック	J=\begin{pmatrix}O&I_2\\-I_2&O\end{pmatrix};;M=\begin{pmatrix}2&0&0&0\\0&3&0&0\\0&0&1/2&0\\0&0&0&1/3\end{pmatrix};;M^{\mathsf T}JM=J	真	
+61	ブロック	M=\begin{pmatrix}2&0&0&0\\0&3&0&0\\0&0&1/2&0\\0&0&0&1/3\end{pmatrix};;M^{\mathsf T}\begin{pmatrix}O&I\\-I&O\end{pmatrix}M=\begin{pmatrix}O&I\\-I&O\end{pmatrix}	真	
+62	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;M=\begin{pmatrix}2&0&0&0\\0&3&0&0\\0&0&1/2&0\\0&0&0&1/3\end{pmatrix};;M^{\mathsf T}JM=J	真	
+63	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&1\\0&2\end{pmatrix};;(A\otimes I)(I\otimes B)=A\otimes B	真	
+64	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&1\\0&2\end{pmatrix};;(A\otimes I)(I\otimes B)=B\otimes A	偽	
+65	クロネッカー	A=\begin{pmatrix}1&2\\0&4\end{pmatrix};;B=\begin{pmatrix}5&1\\0&7\end{pmatrix};;e^{A\otimes I+I\otimes B}=e^A\otimes e^B	真	
+66	I と O	\begin{pmatrix}I&O\\O&O\end{pmatrix}^2=\begin{pmatrix}I&O\\O&O\end{pmatrix}	真	
+67	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&A\\O&O\end{pmatrix}^2=\begin{pmatrix}A^2&A^2\\O&O\end{pmatrix}	真	
+68	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;x=\begin{pmatrix}1\\2\end{pmatrix};;y=\begin{pmatrix}1\\2\\3\end{pmatrix};;\begin{pmatrix}A&x\end{pmatrix}y=Ax+3x	真	
+69	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;M^2=\begin{pmatrix}A^2&O\\O&I\end{pmatrix}	真	
+70	ブロック	E=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\begin{pmatrix}E&O\\O&E\end{pmatrix}^2=2\begin{pmatrix}E&O\\O&E\end{pmatrix}	真	
+71	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&O\\O&I\end{pmatrix}	真	
+72	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&O\\O&O\end{pmatrix}=2	真	
+73	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=I_6	真	
+74	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=2I_6	偽	
+75	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}\begin{pmatrix}O&I\\I&O\end{pmatrix}=\begin{pmatrix}O&I\\I&O\end{pmatrix}	真	
+76	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\end{pmatrix}\begin{pmatrix}A\\O\end{pmatrix}=A^2	真	
+77	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\\0&2\end{pmatrix};;S=\begin{pmatrix}1&3\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}=PR+QS	真	
+78	ブロック	P=\begin{pmatrix}1&2\\3&4\\5&6\end{pmatrix};;Q=\begin{pmatrix}1\\0\\2\end{pmatrix};;R=\begin{pmatrix}1&1\\0&2\end{pmatrix};;S=\begin{pmatrix}1&3\end{pmatrix};;\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}=PR-QS	偽	
+79	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;v=\begin{pmatrix}1\\2\\3\\4\end{pmatrix};;Jv=\begin{pmatrix}3\\4\\-1\\-2\end{pmatrix}	真	
+80	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;M=\begin{pmatrix}2&0&0&0\\0&3&0&0\\0&0&1/2&0\\0&0&0&1\end{pmatrix};;M^{\mathsf T}JM=J	偽	
+81	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;J^{\mathsf T}=-J	真	
+82	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;J^4=I	真	
+83	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;J^2=I	偽	
+84	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;\det J=1	真	
+85	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;J^{-1}=-J	真	
+86	文字の大きさ	J=\begin{pmatrix}O&I_n\\-I_n&O\end{pmatrix};;J^2=-I_{2n}	真	
+87	文字の大きさ	J=\begin{pmatrix}O&I_n\\-I_n&O\end{pmatrix};;\det J=1	真	
+88	文字の大きさ	J=\begin{pmatrix}O&I_n\\-I_n&O\end{pmatrix};;J^2=-I	真	
+89	文字の大きさ	J=\begin{pmatrix}O&I_n\\-I_n&O\end{pmatrix};;J^2=I	偽	
+90	文字の大きさ	\operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=2n	真	
+91	文字の大きさ	\operatorname{tr}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=n^2	偽	
+92	文字の大きさ	\det\begin{pmatrix}2I_n&I_n\\I_n&2I_n\end{pmatrix}=3^n	真	
+93	文字の大きさ	\det\begin{pmatrix}2I_n&I_n\\I_n&2I_n\end{pmatrix}=3n	偽	
+94	文字の大きさ	\operatorname{rank}\begin{pmatrix}I_n&I_n\\I_n&I_n\end{pmatrix}=n	真	
+95	文字の大きさ	\det\begin{pmatrix}I_m&O\\O&2I_n\end{pmatrix}=2^n	真	
+96	文字の大きさ	\det\begin{pmatrix}I_m&O\\O&2I_n\end{pmatrix}=2^m	偽	
+97	文字の大きさ	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det\begin{pmatrix}A&O\\O&2I_n\end{pmatrix}=-2^n	真	
+98	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0&2\\0&1&1\end{pmatrix};;\begin{pmatrix}I&-B\\O&I\end{pmatrix}\begin{pmatrix}I&B\\O&I\end{pmatrix}=I	真	
+99	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;B=\begin{pmatrix}1&0&2\\0&1&1\end{pmatrix};;\begin{pmatrix}I&B\\O&I\end{pmatrix}\begin{pmatrix}I&B\\O&I\end{pmatrix}=I	偽	
+100	ブロック	B=\begin{pmatrix}1&0&2\\0&1&1\end{pmatrix};;\begin{pmatrix}I&B\\O&I\end{pmatrix}^2=\begin{pmatrix}I&2B\\O&I\end{pmatrix}	真	
+101	ブロック	B=\begin{pmatrix}1&0&2\\0&1&1\end{pmatrix};;\det\begin{pmatrix}I&B\\-B^{\mathsf T}&I\end{pmatrix}=\det(I+BB^{\mathsf T})	真	
+102	ブロック	B=\begin{pmatrix}1&0&2\\0&1&1\end{pmatrix};;\det(I+BB^{\mathsf T})=\det(I+B^{\mathsf T}B)	真	
+103	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\oplus I_2=\begin{pmatrix}A&O\\O&I_2\end{pmatrix}	真	
+104	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{diag}(A,I)	真	
+105	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\oplus I=\begin{pmatrix}1&2&0&0\\3&5&0&0\\0&0&1&0\\0&0&0&1\end{pmatrix}	真	
+106	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\otimes I=\begin{pmatrix}1&0&2&0\\0&1&0&2\\3&0&5&0\\0&3&0&5\end{pmatrix}	真	
+107	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;I\otimes A=\begin{pmatrix}1&0&2&0\\0&1&0&2\\3&0&5&0\\0&3&0&5\end{pmatrix}	偽	
+108	クロネッカー	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;I\otimes A=\begin{pmatrix}A&O\\O&A\end{pmatrix}	真	
+109	クロネッカー	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0&0\\0&7&0\\0&0&1\end{pmatrix};;K=A\otimes I+I\otimes B;;\operatorname{tr}K=3\operatorname{tr}A+2\operatorname{tr}B	真	
+110	クロネッカー	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0&0\\0&7&0\\0&0&1\end{pmatrix};;K=A\otimes I+I\otimes B;;\operatorname{tr}K=2\operatorname{tr}A+3\operatorname{tr}B	偽	
+111	クロネッカー	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;B=\begin{pmatrix}5&0\\0&7\end{pmatrix};;C=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\operatorname{tr}(A\otimes I\otimes I+I\otimes B\otimes I+I\otimes I\otimes C)=4\cdot4+4\cdot12+4\cdot2	真	
+112	I と O	\begin{pmatrix}0&I\\I&0\end{pmatrix}^2=I	真	
+113	I と O	\begin{bmatrix}I&O\\O&I\end{bmatrix}=\begin{bmatrix}1&0\\0&1\end{bmatrix}	真	
+114	ブロック	E=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\begin{pmatrix}I&O\\E&I\end{pmatrix}\begin{pmatrix}I&O\\-E&I\end{pmatrix}=I	真	
+115	ブロック	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\det\begin{pmatrix}A&I\\I&O\end{pmatrix}=1	真	
+116	ブロック	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\begin{pmatrix}A&I\\I&O\end{pmatrix}^{-1}=\begin{pmatrix}O&I\\I&-A\end{pmatrix}	真	
+117	ブロック	X=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O&O\\O&X&O\\O&O&I\end{pmatrix}^2=\begin{pmatrix}I&O&O\\O&X^2&O\\O&O&I\end{pmatrix}	真	
+118	ブロック	X=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O&O\\O&X&O\\O&O&I\end{pmatrix}^2=\begin{pmatrix}I&O&O\\O&X&O\\O&O&I\end{pmatrix}	偽	
+119	ブロック	X=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det\begin{pmatrix}I&O&O\\O&X&O\\O&O&I\end{pmatrix}=-2	真	
+120	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&A\\O&O\end{pmatrix}=4	偽	
+121	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{rank}\begin{pmatrix}A&A\\O&O\end{pmatrix}=2	真	
+122	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=5	偽	
+123	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A&O\\O&2I\end{pmatrix}=9	偽	
+124	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\det\begin{pmatrix}A&O\\O&I\end{pmatrix}=1	偽	
+125	I と O	\det\begin{pmatrix}I&O\\O&I\end{pmatrix}=0	偽	
+126	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}A^{-1}&O\\O&I\end{pmatrix}=I	真	
+127	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}\begin{pmatrix}A^{-1}&O\\O&I\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+128	ブロック	A=\begin{pmatrix}0&0\\0&0\end{pmatrix};;\begin{pmatrix}A&I_2\\I_2&A\end{pmatrix}^2=I	真	
+129	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;0=\begin{pmatrix}A&O\\O&I\end{pmatrix}-\begin{pmatrix}A&O\\O&I\end{pmatrix}	真	
+130	I と O	\begin{pmatrix}I&O\\O&O\end{pmatrix}=O	偽	
+131	I と O	\begin{pmatrix}O&O\\O&O\end{pmatrix}=O	真	
+132	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}\neq I	真	
+133	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}\neq \begin{pmatrix}A&O\\O&I\end{pmatrix}	偽	
+134	文字の大きさ	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;\operatorname{tr}\begin{pmatrix}A&O_{2,3}\\O&I_3\end{pmatrix}=9	真	
+135	ブロック	U=\begin{pmatrix}1\\2\\0\end{pmatrix};;V=\begin{pmatrix}1&1&3\end{pmatrix};;\det(I+UV)=1+VU	真	
+136	ブロック	U=\begin{pmatrix}1\\2\\0\end{pmatrix};;V=\begin{pmatrix}1&1&3\end{pmatrix};;\det\begin{pmatrix}I&-U\\V&1\end{pmatrix}=1+VU	真	
+137	ブロック	U=\begin{pmatrix}1\\2\\0\end{pmatrix};;V=\begin{pmatrix}1&1&3\end{pmatrix};;\det\begin{pmatrix}I&U\\V&1\end{pmatrix}=1+VU	偽	
+138	クロネッカー	\sigma_1=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\sigma_1\otimes I_2=\begin{pmatrix}O&I_2\\I_2&O\end{pmatrix}	真	
+139	文字の大きさ	(I_n)^2=I_n	真	
+140	文字の大きさ	\det I_n=1	真	
+141	文字の大きさ	\operatorname{tr}I_n=n	真	
+142	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&A\\A&A\end{pmatrix};;N=\begin{pmatrix}A&A&A\\A&A&A\end{pmatrix};;MN=2\begin{pmatrix}A^2&A^2&A^2\\A^2&A^2&A^2\end{pmatrix}	真	
+143	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0&0\\0&1&0\\0&0&0\end{pmatrix}	偽	
+144	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}1&0&0\\0&1&1\\0&0&1\end{pmatrix}	偽	
+145	I と O	\begin{pmatrix}I&O\\O&-I\end{pmatrix}=I	偽	
+146	I と O	\begin{pmatrix}I&O\\O&-I\end{pmatrix}^2=I	真	
+147	I と O	\begin{pmatrix}O&I\\I&O\end{pmatrix}=-I	偽	
+148	I と O	\begin{pmatrix}I&I\\O&I\end{pmatrix}^2=\begin{pmatrix}I&I\\O&I\end{pmatrix}	偽	
+149	I と O	\begin{pmatrix}I&I\\O&I\end{pmatrix}^2=\begin{pmatrix}I&2I\\O&I\end{pmatrix}	真	
+150	I と O	\begin{pmatrix}I&I\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}I&-I\\O&I\end{pmatrix}	真	
+151	I と O	\begin{pmatrix}I&I\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}I&O\\-I&I\end{pmatrix}	偽	
+152	I と O	\frac12\begin{pmatrix}I&I\\I&I\end{pmatrix}=\left(\frac12\begin{pmatrix}I&I\\I&I\end{pmatrix}\right)^2	真	
+153	I と O	\begin{pmatrix}I&I\\I&I\end{pmatrix}^2=\begin{pmatrix}I&I\\I&I\end{pmatrix}	偽	
+154	ブロック	F=\begin{pmatrix}1&0\\2&1\\0&1\end{pmatrix};;G=\begin{pmatrix}2\\1\\1\end{pmatrix};;H=\begin{pmatrix}1&2\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}F&G\end{pmatrix}\begin{pmatrix}H\\K\end{pmatrix}=\begin{pmatrix}2&4\\2&6\\2&2\end{pmatrix}	偽	
+155	ブロック	F=\begin{pmatrix}1&0\\2&1\\0&1\end{pmatrix};;G=\begin{pmatrix}2\\1\\1\end{pmatrix};;H=\begin{pmatrix}1&2\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\begin{pmatrix}F&G\end{pmatrix}\begin{pmatrix}H\\K\end{pmatrix}=\begin{pmatrix}3&4\\3&6\\1&2\end{pmatrix}	真	
+156	ブロック	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;B=\begin{pmatrix}1&0\\0&1\end{pmatrix};;\det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det A^2-\det B	偽	
+157	ブロック	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;B=\begin{pmatrix}1&0\\0&1\end{pmatrix};;\det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det(A^2-B^2)	真	
+158	ブロック	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;C=\begin{pmatrix}1&0\\1&2\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)	真	
+159	ブロック	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;C=\begin{pmatrix}1&0\\1&2\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det(AD-CB)	偽	
+160	ブロック	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;C=\begin{pmatrix}1&0\\1&2\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\begin{pmatrix}I&O\\-CA^{-1}&I\end{pmatrix}\begin{pmatrix}A&B\\C&D\end{pmatrix}=\begin{pmatrix}A&B\\O&D\end{pmatrix}	偽	
+161	ブロック	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;C=\begin{pmatrix}1&0\\1&2\end{pmatrix};;D=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\begin{pmatrix}A&B\\C&D\end{pmatrix}\begin{pmatrix}I&-A^{-1}B\\O&I\end{pmatrix}=\begin{pmatrix}A&O\\C&D-CA^{-1}B\end{pmatrix}	真	
+162	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;A\otimes I+I\otimes B=B\otimes I+I\otimes A	偽	
+163	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;\operatorname{tr}(A\otimes I+I\otimes B)=2\operatorname{tr}A+2\operatorname{tr}B	真	
+164	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;\operatorname{tr}(A\otimes I+I\otimes B)=\operatorname{tr}A+\operatorname{tr}B	偽	
+165	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;\det(A\otimes I+I\otimes B)=\det A\det B	偽	
+166	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;\det(A\otimes I+I\otimes B)=7\cdot3\cdot8\cdot4	真	
+167	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;(A\otimes I)(I\otimes B)=(I\otimes B)(A\otimes I)	真	
+168	クロネッカー	A=\begin{pmatrix}2&1\\0&3\end{pmatrix};;B=\begin{pmatrix}5&0\\1&1\end{pmatrix};;A\otimes I=I\otimes A	偽	
+169	文字の大きさ	\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}^2=-I_{2n}	偽	
+170	文字の大きさ	\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=1	偽	
+171	文字の大きさ	\det\begin{pmatrix}I_n&I_n\\I_n&-I_n\end{pmatrix}=2^n	偽	
+172	文字の大きさ	\det\begin{pmatrix}I_n&I_n\\I_n&-I_n\end{pmatrix}=(-2)^n	真	
+173	文字の大きさ	\operatorname{rank}\begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=n	偽	
+174	文字の大きさ	\operatorname{rank}\begin{pmatrix}I_n&O\\O&I_m\end{pmatrix}=n+m	真	
+175	文字の大きさ	\operatorname{tr}\begin{pmatrix}I_n&O\\O&I_m\end{pmatrix}=nm	偽	
+176	文字の大きさ	\begin{pmatrix}I_n&O\\O&I_{n+1}\end{pmatrix}=I_{2n+1}	真	
+177	文字の大きさ	\begin{pmatrix}I_n&O\\O&I_{n+1}\end{pmatrix}=2I_{2n+1}	偽	
+178	文字の大きさ	J=\begin{pmatrix}O&I_n\\-I_n&O\end{pmatrix};;J^{\mathsf T}=J	偽	
+179	ブロック	J=\begin{pmatrix}O&I\\-I&O\end{pmatrix};;M=\begin{pmatrix}1&0&0&0\\0&1&0&0\\0&0&2&0\\0&0&0&2\end{pmatrix};;M^{\mathsf T}JM=J	偽	
+180	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;M^2=M	偽	
+181	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;\det M=1	偽	
+182	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;v=\begin{pmatrix}1\\1\\1\\1\end{pmatrix};;Mv=\begin{pmatrix}3\\8\\1\\1\end{pmatrix}	真	
+183	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;M=\begin{pmatrix}A&O\\O&I\end{pmatrix};;v=\begin{pmatrix}1\\1\\1\\1\end{pmatrix};;Mv=\begin{pmatrix}3\\8\\1\\2\end{pmatrix}	偽	
+184	ブロック	A=\begin{pmatrix}1&2\\3&5\end{pmatrix};;A\oplus I=\begin{pmatrix}1&2&0&0\\3&5&0&0\\0&0&1&0\\0&0&0&2\end{pmatrix}	偽	
+185	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det(A+B)\det(A-B)	真	
+186	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\det\begin{pmatrix}A&B\\B&A\end{pmatrix}=\det A^2-\det B^2	偽	
+187	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}A&O_2\\O_2&A\end{pmatrix}=A\oplus A	真	
+188	クロネッカー	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}A&O\\O&A\end{pmatrix}=I_2\otimes A	真	
+189	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=E	真	
+190	I と O	\begin{pmatrix}E&O\\O&E\end{pmatrix}=\begin{pmatrix}1&0\\0&1\end{pmatrix}	真	
+191	I と O	\begin{pmatrix}E&O\\O&E\end{pmatrix}=\begin{pmatrix}0&1\\1&0\end{pmatrix}	偽	
+192	ブロック	a=\begin{pmatrix}1&2&3\end{pmatrix};;\begin{pmatrix}I&O\\a&1\end{pmatrix}\begin{pmatrix}I&O\\-a&1\end{pmatrix}=I	真	
+193	ブロック	a=\begin{pmatrix}1&2&3\end{pmatrix};;\begin{pmatrix}I&O\\a&1\end{pmatrix}\begin{pmatrix}I&O\\a&1\end{pmatrix}=I	偽	
+194	ブロック	a=\begin{pmatrix}1&2&3\end{pmatrix};;\begin{pmatrix}I&O\\a&1\end{pmatrix}^3=\begin{pmatrix}I&O\\3a&1\end{pmatrix}	真	
+195	ブロック	a=\begin{pmatrix}1&2&3\end{pmatrix};;\begin{pmatrix}I_3&O\\a&1\end{pmatrix}=\begin{pmatrix}1&0&0&0\\0&1&0&0\\0&0&1&0\\1&2&3&1\end{pmatrix}	真	
+196	ブロック	u=\begin{pmatrix}1\\0\end{pmatrix};;v=\begin{pmatrix}0\\1\end{pmatrix};;\begin{pmatrix}u&v\end{pmatrix}=I	真	
+197	ブロック	u=\begin{pmatrix}1\\0\end{pmatrix};;v=\begin{pmatrix}0\\1\end{pmatrix};;\begin{pmatrix}v&u\end{pmatrix}=I	偽	
+198	ブロック	P=\begin{pmatrix}1&0&0\\0&1&0\end{pmatrix};;PP^{\mathsf T}=I	真	
+199	ブロック	P=\begin{pmatrix}1&0&0\\0&1&0\end{pmatrix};;P=\begin{pmatrix}I&O\end{pmatrix}	真	
+200	ブロック	P=\begin{pmatrix}1&0&1\\0&1&0\end{pmatrix};;P=\begin{pmatrix}I&O\end{pmatrix}	偽	
+201	ブロック	P=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}P&O\\O&O\end{pmatrix}^{\mathsf T}=\begin{pmatrix}P^{\mathsf T}&O\\O&O\end{pmatrix}	真	
+202	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^3=\begin{pmatrix}A^3&O\\O&I\end{pmatrix}	真	
+203	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\operatorname{rank}\begin{pmatrix}I&A\\O&O\end{pmatrix}=2	真	
+204	ブロック	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\operatorname{rank}\begin{pmatrix}I&O\\O&A\end{pmatrix}=\operatorname{rank}\begin{pmatrix}I&O\\O&A\end{pmatrix}	真	
+205	ブロック	A=\begin{pmatrix}\sqrt2&1\\1&\sqrt2\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&I\end{pmatrix}	真	
+206	ブロック	A=\begin{pmatrix}\sqrt2&1\\1&\sqrt2\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A&O\\O&I\end{pmatrix}	偽	
+207	ブロック	A=\begin{pmatrix}0.1&0\\0&0.2\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}0.01&0&0\\0&0.04&0\\0&0&1\end{pmatrix}	真	
+208	ブロック	A=\begin{pmatrix}1&i\\-i&1\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^{\dagger}=\begin{pmatrix}A&O\\O&I\end{pmatrix}	真	
+209	ブロック	A=\begin{pmatrix}1&i\\i&1\end{pmatrix};;\begin{pmatrix}A&O\\O&I\end{pmatrix}^{\dagger}=\begin{pmatrix}A&O\\O&I\end{pmatrix}	偽	
+210	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\left(\begin{pmatrix}I&O\\A&I\end{pmatrix}\begin{pmatrix}I&A\\O&I\end{pmatrix}\right)^{\mathsf T}=\begin{pmatrix}I&A^{\mathsf T}\\A^{\mathsf T}&I+(A^2)^{\mathsf T}\end{pmatrix}	真	
+211	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O\\A&I\end{pmatrix}\begin{pmatrix}I&A\\O&I\end{pmatrix}=\begin{pmatrix}I&A\\A&A^2+I\end{pmatrix}	真	
+212	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\begin{pmatrix}I&O\\A&I\end{pmatrix}\begin{pmatrix}I&A\\O&I\end{pmatrix}=\begin{pmatrix}I&A\\A&A^2\end{pmatrix}	偽	
+213	ブロック	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\|\begin{pmatrix}A&O\\O&O\end{pmatrix}\|_F=\|A\|_F	真	
+214	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}\begin{pmatrix}I&O\\O&I\end{pmatrix}=\begin{pmatrix}I&O\\O&I\end{pmatrix}	真	
+215	I と O	\left(\frac{1}{\sqrt2}\begin{pmatrix}I&I\\I&-I\end{pmatrix}\right)^2=I	真	
+216	クロネッカー	H=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;H\otimes I_2=\begin{pmatrix}I&I\\I&-I\end{pmatrix}	真	
+217	クロネッカー	H=\begin{pmatrix}1&1\\1&-1\end{pmatrix};;H\otimes I=\begin{pmatrix}I&I\\I&-I\end{pmatrix}	真	
+218	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=I_{10}	真	
+219	I と O	\begin{pmatrix}I&O&O\\O&I&O\\O&O&I\end{pmatrix}=I_{30}	真	
+220	I と O	\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_{60}	真	
+221	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I_{10}	真	
+222	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I_{20}	真	
+223	I と O	\begin{pmatrix}I&O&O&O\\O&I&O&O\\O&O&I&O\\O&O&O&I\end{pmatrix}=I	真	
+224	I と O	\begin{pmatrix}I&O&O&O&O\\O&I&O&O&O\\O&O&I&O&O\\O&O&O&I&O\\O&O&O&O&I\end{pmatrix}^2=I	真	
+225	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^3=I	真	
+226	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^2=I	偽	
+227	I と O	\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^{\mathsf T}=\begin{pmatrix}O&I&O\\O&O&I\\I&O&O\end{pmatrix}^2	真	
+228	文字の大きさ	\det\begin{pmatrix}O&I_n&O\\O&O&I_n\\I_n&O&O\end{pmatrix}=1	真	
+229	I と O	\begin{pmatrix}I&O&O\\O&O&O\\O&O&I\end{pmatrix}^2=\begin{pmatrix}I&O&O\\O&O&O\\O&O&I\end{pmatrix}	真	

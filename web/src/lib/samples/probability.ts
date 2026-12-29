@@ -51,11 +51,11 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '三角形の上のディリクレ分布の密度 120xy²(1 − x − y)（確率の単体の外は不等式で切り取る。頂きは (1/4, 1/2)）',
-      view: { dims: 3, half: 2, xy: [-0.2, 1.2, -0.2, 1.2] },
+      label: '三角形の上のディリクレ分布の密度 360xy²(1 − x − y)（確率の単体の外は不等式で切り取る。頂きは (1/4, 1/2)）',
+      view: { dims: 3, half: 6, xy: [-0.2, 1.2, -0.2, 1.2] },
       items: [
         {
-          latex: String.raw`\begin{cases} z = 120 x y^2 (1 - x - y) \\ x \ge 0 \\ y \ge 0 \\ x + y \le 1 \end{cases}`,
+          latex: String.raw`\begin{cases} z = 360 x y^2 (1 - x - y) \\ x \ge 0 \\ y \ge 0 \\ x + y \le 1 \end{cases}`,
           options: { color: '#388c46', heightColor: 'viridis' },
         },
       ],

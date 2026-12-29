@@ -103,7 +103,10 @@ fn laws(lines: &[&str], params: &Params) -> Vec<Law> {
             out.push(Law { name, atoms, only_here });
         }
     }
-    let known: BTreeSet<String> = lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).collect();
+    // 分布の行 X∼… のほか、量の行 Z=(X−3)² で決めた名前の P(Z=1)=1/6 は、分布の表の一部でなく、確かめる等式
+    let quantity = |l: &&&str| table(l).is_none() && l.contains('=');
+    let known: BTreeSet<String> =
+        lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).chain(lines.iter().filter(quantity).filter_map(|l| super::left_name(l))).collect();
     let mut tables: Vec<Law> = Vec::new();
     for (found, p) in lines.iter().filter_map(|l| table(l)) {
         for (name, v) in found.into_iter().filter(|(n, _)| !known.contains(n)) {
@@ -142,6 +145,8 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
             Tok::Var(v) if v == "Var" && !taken("Var") => 'V',
             Tok::Op(o) if o == "mean" => 'E',
             Tok::Op(o) if o == "prob" => 'P',
+            // キュムラント κ_3(X)（字句は kappa3 の 1 つの名前。平均のまわりのモーメントの式で書ける 6 次まで）
+            Tok::Var(v) if v.strip_prefix("kappa").is_some_and(|d| matches!(d, "1" | "2" | "3" | "4" | "5" | "6")) && !taken(v) && !taken("kappa") => v.chars().last().unwrap_or('1'),
             _ => continue,
         };
         if !matches!(scan.tok(k + 1), Some(Tok::LParen | Tok::LBracket)) {
@@ -175,6 +180,16 @@ fn opened(line: &str, laws: &[Law], lines: &[&str], params: &Params) -> Option<(
         let mean = sum(&|t| format!("({t})"));
         let text = match what {
             'V' => format!("({}-abs({mean})^(2))", sum(&|t| format!("abs({t})^(2)"))),
+            '2'..='6' => {
+                let c = |j: u32| format!("({})", sum(&|t| format!("(({t})-({mean}))^({j})")));
+                match what {
+                    '2' => c(2),
+                    '3' => c(3),
+                    '4' => format!("({}-3{}^(2))", c(4), c(2)),
+                    '5' => format!("({}-10{}{})", c(5), c(3), c(2)),
+                    _ => format!("({}-15{}{}-10{}^(2)+30{}^(3))", c(6), c(4), c(2), c(3), c(2)),
+                }
+            }
             _ => format!("({mean})"),
         };
         return Some((format!("{}{text}{}", scan.chars(0, scan.start(k)), scan.chars(scan.end(close), scan.len())), name.clone()));

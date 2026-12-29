@@ -61,6 +61,8 @@ pub enum Palette {
     Diverging,
     /// 番号ごとの色（値は 0, 1, 2, …。写しの語の長さ・曲線の番号）
     Class,
+    /// 偏角の色の輪（値は 0〜1 で 1 周。1 は 0 と同じ色）。値の目盛りとは混ぜない
+    Phase,
 }
 
 impl Palette {
@@ -69,6 +71,7 @@ impl Palette {
             Palette::Value => "value",
             Palette::Diverging => "diverging",
             Palette::Class => "class",
+            Palette::Phase => "phase",
         }
     }
 }
@@ -663,6 +666,7 @@ struct Packer {
 
 impl Packer {
     /// 座標（基準点を引く）。始まりと数
+    #[inline]
     fn coords(&mut self, v: impl Iterator<Item = f64>) -> (usize, usize) {
         let at = self.data.len();
         self.data.extend(v.enumerate().map(|(k, x)| crate::origin::pos32(x, k % 3)));

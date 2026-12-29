@@ -15,9 +15,27 @@ use crate::exact::term::{self, Atom, Term};
 use crate::exact::{Budget, Stop};
 use crate::functions::Func;
 
+thread_local! {
+    /// 呼ぶ側が決めた次数（[`polynomial_near`]）
+    static ORDER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
 /// 何次まで書くか
 fn terms(n: usize) -> u32 {
-    if n == 2 { 10 } else { 7 }
+    ORDER.with(|o| o.get()).unwrap_or(if n == 2 { 10 } else { 7 })
+}
+
+/// 原点の近くの $g$ を `order` 次までの多項式で書いたもの（係数は有理数）と、それが $g$ そのものか（残りが無いか）
+pub(crate) fn polynomial_near(g: &Term, names: &[String], order: u32) -> Option<(MPoly, bool)> {
+    if let Some(f) = super::to_frac(g, names) {
+        if let Some(d) = f.den.as_constant().filter(|d| !d.is_zero()) {
+            return Some((f.num.scale(&(Rat::ONE / d)), true));
+        }
+    }
+    let before = ORDER.with(|o| o.replace(Some(order)));
+    let p = jet(g, names).and_then(|j| j.plain());
+    ORDER.with(|o| o.set(before));
+    p.map(|p| (p, false))
 }
 
 /// 点の近くで $\frac ND$（`num`・`den` は [`terms`] 次までの多項式で、残りは高い次数）

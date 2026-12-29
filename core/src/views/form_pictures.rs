@@ -29,7 +29,7 @@ use crate::scene::{Arrow, InputPoint, Knob, Layer, Role, Scene, Write, P3};
 pub(super) const SHOW: &str = "formpic";
 /// ⚙ に出す見せ方の並び（1 つ目が既定）を渡す鍵
 const CHOICES: &str = "formpics";
-const NONE: &str = "none";
+pub(super) const NONE: &str = "none";
 
 type V = [f64; 3];
 
@@ -232,7 +232,7 @@ pub(super) fn offer(out: &mut Scene, choices: &[&str]) {
 }
 
 /// 図を消していない行か
-fn on(row: &Row) -> bool {
+pub(super) fn on(row: &Row) -> bool {
     row.draw && row.settings.text(SHOW) != Some(NONE)
 }
 

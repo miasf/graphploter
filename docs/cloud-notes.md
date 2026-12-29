@@ -31,6 +31,19 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
 - 1 つのコマンドは 10 分までなので、組み立てと全体のテストは裏で流す
 - ヒアドキュメントのバックスラッシュを止めるフック（`.claude/hooks/heredoc-backslash.cjs`）はクラウドでも効く
 
+- 2026-12-29（core のテストの実行ファイル 493 個のころ）: 全部を 1 回で組み立てると、実行ファイルだけで 58 GB になり、容量を使い切ってリンクが落ちる。
+  100 個ずつ `cargo test --no-run --profile fasttest --test 名前 …` で組み立て、流したら消す（5 組で 12 分ほど）
+- `--example` と `--test` を 1 つの命令に並べると、パニックの扱いが違うのでライブラリが 2 つ同時に組み立てられ、メモリ不足で落ちる。別々に流す（1 つ 9 分）。
+  `cargo test --lib` は `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1` なら通る（33 分）。sympy は `pip install sympy` で入る
+- 2026-12-29（rustc 1.100）: ライブラリの組み立てが 12〜13 GB を使う。`CARGO_INCREMENTAL=0` が無いと落ち、テスト用（巻き戻しつき）は 4 並びでも落ちた。
+  スワップを足せる（`fallocate -l 12G F && chmod 600 F && mkswap F && swapon F`）。`CARGO_BUILD_JOBS=2` で 1 回 20 分ほど。一度できれば、結合テストは 90 個ずつ 6 組で 20 分
+
+- 2026-12-29: `npm run wasm -- --fast` が 15 GB では足りずに止まることがある。CI と同じように予備のメモリを足すと通る:
+  `fallocate -l 12G /swap-build && chmod 600 /swap-build && mkswap /swap-build && swapon /swap-build`。並べる数を 2・最適化を 1 に下げて 16 分 30 秒だった
+  （`CARGO_BUILD_JOBS=2 CARGO_PROFILE_WASM_FAST_OPT_LEVEL=1 npm run wasm -- --fast`）
+- 今の cargo は、テストの実行ファイルを `target/fasttest/deps/` でなく `target/fasttest/build/graph-core/<番号>/out/名前-<番号>` に置く。
+  60 個ずつ `cargo nextest run --cargo-profile fasttest --test 名前 …` で流すと 1 組 2 分ほど（初めの 1 組だけ本体の組み立てに 15 分）で、流したら out/ の実行ファイルを消す（1 組 5.5 GB）
+
 ## 共通の決まり（実装の担当はここを読む。2026-12-23）
 
 一人で最後まで進め、途中で質問せずに、決められない所は指示書のおすすめの側に決めて記録する。

@@ -15,12 +15,17 @@
 //! | [`rate`] | 距離微分 $\lvert\dot\gamma\rvert(t)$ と、その定義の極限 |
 //! | [`moving`] | 時刻 $t$ だけの微分・積分・極限の等式、決まっていない関数の微分の規則の等式 |
 //! | [`ahead`] | ほかの段より先に読む行（[`nilpotent`]・汎関数の定義の極限など） |
+//! | [`formal`] | 多項式の環の元と宣言した $f\in\mathbb F_p[X]$ の形式微分 |
+//! | [`strict`] | 2 つの点を動かす差の商 $\lim_{(u,v)\to(a,a),\,u\ne v}\frac{f(u)-f(v)}{u-v}$ |
+//! | [`alike`] | 引数を略した 1 変数の導関数 $\dot y$・$\frac{dy}{dt}$・$D_ty$・$\partial_ty$・$y_t$・$y'$ |
 //! | [`nilpotent`] | 何乗かで 0 になる文字 $\varepsilon$（二重数）の計算 $f(a+b\varepsilon)=f(a)+bf'(a)\varepsilon$ |
 //! | [`kept`] | 決めていない文字を残した値 $\lim_{h\to0}\frac{\sin(a+h)-\sin a}h$ と、点の外の枝の式で計算する極限 |
 //! | [`matrix_images`] | 行列の集合の像 $f(S)$・$\{XH+HX\mid X\in S\}$ |
 //! | [`names`] | 途中の値の名前 $w_5$・$\dot v_5$（座標・導関数と同じ書き方の名前） |
+//! | [`repeated`] | 階数が文字の $D^kf(a)[h,\dots,h]$ と、多重指数の和 $\sum_{\lvert\alpha\rvert\le N}$（[`crate::textbook::open`] が先に呼ぶ） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
+//! | [`induced`] | 写像から決まる計量 $g=J^\top J$・$g_{ij}=\partial_iS\cdot\partial_jS$・$g=S^*h$ を、成分の行に |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
 //! | [`spectral`] | 擬微分作用素 $|D|u$・$(-\Delta)^su$・$(1-\Delta)^{-1}u$・$[D,x]u$ と、$\int\dots\,d\xi$ の文字 |
 //! | [`measures`] | 密度の比 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・動く端の区間の測度 $\nu((x-r,x+r))$・$\nu'(x)$ |
@@ -59,6 +64,7 @@ use crate::textbook::{Read, Sheet};
 mod bare;
 pub(crate) mod numbered;
 mod ahead;
+mod alike;
 pub(crate) mod along;
 mod calc;
 mod chain;
@@ -67,9 +73,11 @@ mod direction;
 mod distribution;
 pub(crate) mod fields;
 mod flow;
+mod formal;
 mod formula;
 mod functional;
 mod held;
+pub(crate) mod induced;
 mod letters;
 mod matrix;
 pub(crate) mod measures;
@@ -87,6 +95,7 @@ mod point;
 mod products;
 mod rate;
 mod ratio;
+pub(crate) mod repeated;
 mod shape;
 pub(crate) mod show;
 mod sided;
@@ -94,9 +103,11 @@ mod slope;
 mod spelled;
 mod squeeze;
 pub(crate) mod spectral;
+pub(crate) mod strict;
 pub(crate) mod subgradient;
 mod supports;
 mod total;
+mod uncalled;
 mod vector_step;
 pub(crate) mod whole;
 pub(crate) mod wirtinger;
@@ -157,11 +168,15 @@ pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eva
 
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+    // K=1/a^2（計量の行から決まる曲率の主張）は、その行を読むときに
+    if (maybe(line) || line.contains("_(")) && definition(line, sheet).is_some() && !covariant::asserts(line, sheet) { read(line, sheet, notes) } else { Ok(None) }
 }
 
 /// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some(t) = uncalled::read(line, sheet) {
+        return Ok(Some(read(&t, sheet, notes)?.unwrap_or(t)));
+    }
     if !maybe(line) {
         return Ok(None);
     }
@@ -280,11 +295,12 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
+    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || covariant::hinted_by_metric(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
 pub(crate) use ahead::{open as ahead, told};
 pub(crate) use names::open as names;
+pub(crate) use covariant::places::told as places;
 use subgradient::not_above;
 
 thread_local! {
@@ -292,7 +308,7 @@ thread_local! {
     static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-fn remember(names: Vec<String>) {
+pub(crate) fn remember(names: Vec<String>) {
     USED.with(|u| {
         let mut u = u.borrow_mut();
         for n in names {
@@ -398,7 +414,7 @@ pub(crate) fn answer(a: Answer) -> String {
     })
 }
 
-fn answered(source: &str) -> Option<Answer> {
+pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())
 }
@@ -408,6 +424,15 @@ pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, Strin
     use crate::views::Shaped;
     if let Some(a) = answered(row.source) {
         crate::textbook::explain(row.source);
+        if let Some((name, scene)) = crate::textbook::short_rows::marked(row.source) {
+            if let Some(n) = name {
+                crate::expand::mark_def_line(&n, Some(a.kind.clone()));
+            }
+            crate::expand::set_kind(a.kind.clone());
+            let mut out = scene.filter(|_| row.draw).unwrap_or_default();
+            out.kind = a.kind;
+            return Ok(Shaped::Scene(out));
+        }
         if let Some(n) = crate::textbook::hypercomplex::defines(row.source) {
             crate::expand::mark_def_line(&n, None);
         }

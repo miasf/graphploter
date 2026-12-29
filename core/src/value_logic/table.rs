@@ -31,13 +31,19 @@ impl Table {
 
 /// 関数の式 `f`（名前か、値が関数になる式）の表。命令の引数に使う
 pub(crate) fn of(x: &mut Expander, f: &Expr) -> Result<Table, String> {
+    let (name, vars, body) = body_of(x, f)?;
+    tabulate(&name, vars, &body, x.params)
+}
+
+/// 関数の式 `f` の、画面に出す名前・変数・引数を `#0, #1, …` にした本体
+pub(crate) fn body_of(x: &mut Expander, f: &Expr) -> Result<(String, Vec<String>, Expr), String> {
     let name = if let Expr::Var(n) = f { crate::expand::screen_name(n) } else { "この式".into() };
     let (arity, body) = match x.val(f)? {
         Val::Fn { arity, body } => (arity, body),
         Val::S(Expr::Var(v)) if matches!(f, Expr::Var(n) if *n == v) => return Err(format!("{name} は定義されていません（{name}(x, y) = x ∧ y のように、関数の行を足してください）")),
         // 値の演算の式 x∧y をそのまま渡したとき（文書 32 の BA4）
         Val::S(e) => match of_expression(&e, x.params) {
-            Some((vars, body)) => return tabulate(&name, vars, &body, x.params),
+            Some((vars, body)) => return Ok((name, vars, body)),
             None => return Err(format!("{name} は関数ではありません。引数を書かずに、0・1 の関数の名前を入れてください")),
         },
     };
@@ -45,7 +51,7 @@ pub(crate) fn of(x: &mut Expander, f: &Expr) -> Result<Table, String> {
         (Expr::Var(_), Some(crate::expand::Def::Function { args, .. })) if args.len() == arity => args.clone(),
         _ => (0..arity).map(crate::equation::coord_name).collect(),
     };
-    tabulate(&name, vars, &body, x.params)
+    Ok((name, vars, body))
 }
 
 /// 値の演算を使う式 `x∧y` の変数（座標は x, y, z, … の順、ほかは出てきた順。スライダーは除く）と、変数を `#0, #1, …` にした本体
@@ -70,7 +76,16 @@ pub(crate) fn named(name: &str, params: &Params) -> Result<Table, String> {
 
 /// 仮引数が `#0, #1, …` の本体を、全部の組で計算する
 pub(crate) fn tabulate(name: &str, vars: Vec<String>, body: &Expr, params: &Params) -> Result<Table, String> {
-    let n = vars.len();
+    let values = scan(name, vars.len(), body, params, false)?.into_iter().flatten().collect();
+    Ok(Table { vars, values })
+}
+
+/// 決めていない行（値の無い組。場合分けの、どの条件にも入らない所）を `None` にした表。0・1 でない値は、[`tabulate`] と同じ誤り
+pub(crate) fn tabulate_open(name: &str, n: usize, body: &Expr, params: &Params) -> Result<Vec<Option<bool>>, String> {
+    scan(name, n, body, params, true)
+}
+
+fn scan(name: &str, n: usize, body: &Expr, params: &Params, open: bool) -> Result<Vec<Option<bool>>, String> {
     if n > LARGEST {
         return Err(format!("{name} は {n} 変数です。0・1 の全部の組を調べられるのは {LARGEST} 変数までです"));
     }
@@ -89,7 +104,11 @@ pub(crate) fn tabulate(name: &str, vars: Vec<String>, body: &Expr, params: &Para
             // 計算の丸め（三角関数など）だけは 0・1 とみなす
             let near = v.round();
             if (v - near).abs() <= 1e-12 && (near == 0.0 || near == 1.0) {
-                values.push(near == 1.0);
+                values.push(Some(near == 1.0));
+                continue;
+            }
+            if open && v.is_nan() {
+                values.push(None);
                 continue;
             }
             let at = (0..n).map(|k| bit(from + i, k).to_string()).collect::<Vec<_>>().join(", ");
@@ -97,7 +116,7 @@ pub(crate) fn tabulate(name: &str, vars: Vec<String>, body: &Expr, params: &Para
             return Err(format!("{name} は 0・1 の関数ではありません（{name}({at}) {got}）。0 と 1 の組での値が、いつも 0 か 1 になる関数を入れてください"));
         }
     }
-    Ok(Table { vars, values })
+    Ok(values)
 }
 
 #[cfg(test)]

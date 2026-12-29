@@ -220,6 +220,19 @@ export function exteriorNoteGhost(note: string): string {
   return wideNumbers(note)
 }
 
+/**
+ * 2 枚の行列の混ぜ方・スライダー 2 つの平面・成分の格子の注の写し（core/src/views/tensor_picture/）: 値の桁と、つぶれた・裏返したの文で長さが変わるので、
+ * 長いほうの高さにする。ほかの注なら undefined
+ */
+export function mixNoteGhost(note: string): string | undefined {
+  const n = '−12.345678'
+  if (/単位(?:円|球)を.*に写します/.test(note)) return `${note.split('は、')[0]}は、単位円を半径 ${n}, ${n} の楕円に写します。つぶれる向き（核）は (${n}, 1) の向き。つぶれる`
+  if (/^det .*(?:倍です|裏返し（負）|そのまま（正）)/.test(note)) return `${note.split(/ [=≈] /)[0]} = ${n}: 面積は ${n} 倍、向きはそのまま（正）`
+  if (/^今の点 \(/.test(note)) return `今の点 (${n}, ${n}) では、左辺 ${n}、右辺 ${n} で、成り立ちません`
+  if (/ について足す: | [=≈] .* \+ /.test(note)) return note.replace(/[−\d./]+/g, (d) => (d.length >= 7 ? d : '−12.345'))
+  return undefined
+}
+
 /** 鎖の行（core/src/forms/chains.rs。文書 39）の説明。片が 2 個以上なら、貼った面に向きが付くかの文が続く */
 const CHAIN_RE = /^(\S+ の定義（鎖: 向きのついた 2 次元の片 (\d+) 個.*?使えます)(?:。.*)?(）(?: · \d+ ms.*)?)$/s
 

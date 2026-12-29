@@ -9,9 +9,11 @@
   import { holdHeight } from '../holdHeight'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
-  import { edgeNoteGhost, closedNoteGhost, exteriorNoteGhost } from '../kindReserve'
+  import { edgeNoteGhost, closedNoteGhost, exteriorNoteGhost, mixNoteGhost } from '../kindReserve'
   import ChoiceBar from './ChoiceBar.svelte'
+  import Scripts from '../Scripts.svelte'
   import { definedElsewhere, isRuleAction } from './choiceRule'
+  import { isExpansionToggle } from './histories'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   /** held: 値の行の場所が、この下に取ってあるか（スライダーを使う行） */
@@ -19,7 +21,7 @@
   const scene = $derived(item.param ? null : (item.scene ?? null))
   /** 選んだ元の行の「取り方」のボタンは、今どれかが分かる並びにまとめて出す（ChoiceBar） */
   const rules = $derived(scene?.feature === 'choice' ? scene.actions.filter(isRuleAction) : [])
-  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a) && !rules.includes(a)))
+  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a) && !rules.includes(a) && !(isExpansionToggle(a) && !item.error)))
   /**
    * 「図に合わせて拡大」（計算エンジンは、図が表示範囲より小さすぎるときだけ付ける）。押すと図が小さくなくなって届かなくなるので、
    * 押した行では、同じ場所・同じ幅のボタンを「元の範囲に戻す」にして残す（下の部品が動かないように。docs/ui-layout.md）
@@ -54,9 +56,13 @@
   /** 外積の図の行（文書 40 の EA5）: つかんでいる間に、数の桁で注の高さを変えない */
   const wedgeRow = $derived(scene?.feature === 'exterior')
 
+  /** 行列の混ぜ方・スライダー 2 つの平面・成分の格子の行: 値の桁で注の高さを変えない */
+  const mixRow = $derived((scene?.feature === 'tensor_picture' || (scene?.feature === 'subspaces' && /の混ぜ方（|の成分の格子（/.test(item.kind ?? ''))) && item.usedParams.length > 0)
+
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
+   * 展開の行（core/src/views/expansion.rs・truth_forms.rs）は、見せるものと項の番号で文の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
@@ -65,12 +71,12 @@
     // 薄い役目も、凡例では地の色に寄せすぎない（白と混ぜた色のまま）
     const css = (role: Parameters<typeof roleColor>[0], tone: number) => cssOf(roleColor(role, tone, row, [0.97, 0.97, 0.96]))
     const seen = new Set<string>()
-    const out: { name: string; css: string; dot: boolean }[] = []
+    const out: { name: string; css: string; dot: boolean; wheel?: boolean }[] = []
     for (const [list, dot] of [[scene.lines, false], [scene.points, true], [scene.fills, true]] as const) {
       for (const l of list) {
         if (!l.name || seen.has(l.name)) continue
         seen.add(l.name)
-        out.push({ name: l.name, css: l.values ? '' : css(l.role, l.tone), dot })
+        out.push({ name: l.name, css: l.values ? '' : css(l.role, l.tone), dot, wheel: !!l.values && l.palette === 'phase' })
       }
     }
     scene.cells?.labels.forEach((name, c) => name && scene.cells!.kind !== 'value' && out.push({ name, css: cellCss(scene.cells!, c), dot: true }))
@@ -88,17 +94,17 @@
   {#if scene && !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
-      {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : undefined}
+      {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : mixRow ? mixNoteGhost(note) : undefined}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
       {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
       <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer class:over={answer && held && scene.feature === 'condition_maps'} class:edge={ghost !== undefined}>
-        {#if ghost}<span class="edge-ghost" aria-hidden="true">{ghost}</span><span>{note}</span>{:else}{#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}{/if}
+        {#if ghost}<span class="edge-ghost" aria-hidden="true">{ghost}</span><span><Scripts text={note} /></span>{:else}{#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}<Scripts text={p.text} />{/if}{/each}{/if}
       </p>
     {/each}
     {#if legend.length > 0}
       <p class="note legend" aria-label="凡例">
         {#each legend as l (l.name)}
-          <span class="key"><i class:dot={l.dot} class:ramp={!l.css} style:background={l.css || null}></i>{l.name}</span>
+          <span class="key"><i class:dot={l.dot && !l.wheel} class:ramp={!l.css && !l.wheel} class:wheel={l.wheel} style:background={l.css || null}></i><Scripts text={l.name} />{#if l.wheel}<small>0・π/2・π・3π/2 の順に赤・黄緑・水色・紫</small>{/if}</span>
         {/each}
       </p>
     {/if}
@@ -188,6 +194,13 @@
   .formula::-webkit-scrollbar-thumb {
     border-radius: 4px;
     background: color-mix(in srgb, var(--muted) 45%, transparent);
+  }
+  .key i.wheel {
+    background: linear-gradient(90deg, #e02929, #85e029, #29e0e0, #8529e0, #e02929);
+  }
+  .key small {
+    margin-left: 4px;
+    font-size: 11px;
   }
   .legend {
     display: flex;

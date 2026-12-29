@@ -53,9 +53,16 @@ export function isValueText(text: string, sliders: ReadonlySet<string> = new Set
     for (const m of t.matchAll(/@(?:forall|exists|unique)\(\(?([^∈()]*)/g)) for (const v of m[1].split(',')) bound.add(v.trim().replace(/[{}]/g, ''))
     t = t.replace(/@(forall|exists|unique)/g, '')
   }
+  // 添字の共有の長さ w(Y)・w(D_{P,Q}(2))・Δ({P,Q,R})（core/src/views/shared_index.rs）。中は点とテンソルの名前だけなので、数 1 つ
+  t = t
+    .replace(/(^|[^\w@{}])w\s*\((?=\s*(?:[A-Z](?![\w(])|@ddir\(|D_\())/g, '$1@norm(')
+    .replace(/@lap\s*\((?=\(*[A-Z])/g, '@norm(')
+    .replace(/@ddir\(\([^()]*\)\)/g, ' ')
   if (t === '' || t.startsWith('⦃') || t.includes('"') || PICTURES.test(t)) return false
   if (SIZES.test(t)) t = t.replace(/⦃[^⦃⦄]*⦄/g, ' ')
   for (const m of t.matchAll(/@([A-Za-z]+)(?:\(\(?([^()]*))?/g)) {
+    // 素数ごとの大きさ |x|_p は、値だけの行なら木の図。等式なら真偽だけ
+    if (m[1] === 'padicabs' && t.includes('=')) continue
     if (!VALUE_OPS.has(m[1])) return false
     // 微分の変数は、束ねられずに残る
     if (m[1] === 'diff' || m[2] === undefined) continue

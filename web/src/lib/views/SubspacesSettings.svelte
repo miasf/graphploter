@@ -4,10 +4,11 @@
   import EditableValue from '../EditableValue.svelte'
   import { isEquationFigure, isLinearSystem, matrixViews, MATRIX_VIEW } from '../subspacesView'
   import type { ViewPanelProps } from './panels'
+  import TensorGridSettings from './TensorGridSettings.svelte'
 
-  let { item, onView, field }: ViewPanelProps = $props()
+  let { item, onView, ask, field }: ViewPanelProps = $props()
 
-  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）', equiv: '可逆と同値な条件（表）', spread: '広がりの向きから（1 行を 1 つの点と見る）' } as const
+  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', mix: '混ぜ方（像・つぶれる向き・面積の倍率）', cells: '成分の格子（値・断面・足す軸）', elim: '掃き出し（▶ で 1 手ずつ）', equiv: '可逆と同値な条件（表）', spread: '広がりの向きから（1 行を 1 つの点と見る）' } as const
   const views = $derived(matrixViews(item))
   const show = $derived(String(item.view?.[MATRIX_VIEW] ?? ''))
   /** 入力側と出力側を描く図か */
@@ -65,4 +66,8 @@
 {/if}
 {#if views.includes('qr')}
   {@render check('unit', '直交化の終わりに、長さを 1 にする', false, show === 'qr')}
+{/if}
+{#if show === 'cells'}
+  <!-- いちばん下に: 出入りしても、上の項目は動かない -->
+  <TensorGridSettings {item} {onView} {ask} {field} />
 {/if}

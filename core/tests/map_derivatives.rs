@@ -95,7 +95,7 @@ fn the_definition_with_a_vector_step() {
     for to in ["0", "(0,0)"] {
         says(&format!("{known}@lim(h,{to}) {}=0", q("A")), TRUE);
         says(&format!("{known}@lim(h,{to}) {}=0", q("DF(p)")), TRUE);
-        says(&format!("{known}@lim(h,{to}) {}=0", q("B")), "極限は存在しません");
+        says(&format!("{known}@lim(h,{to}) {}=0", q("B")), "成り立たない（偽）: 極限は存在しません");
     }
     says("f(x,y)=x^(2)y ; p=(1,2) ; v=(4,1) ; @lim(h,0) ((abs(f(p+h)-f(p)-v·h))/(abs(h)))=0", TRUE);
     // 太字・‖h‖ → 0
@@ -146,7 +146,7 @@ fn partial_derivatives_are_not_yet_a_derivative() {
     // どの向きの微分も 0 でも（ガトー微分）、フレシェ微分は無い
     let gateaux = "f(x,y)=@cases(((x^(3)y)/(x^(4)+y^(2))), (x,y)≠(0,0); 0, (x,y)=(0,0)) ; ";
     is(&format!("{gateaux}@lim(t,0) ((f(2t,3t)-f(0,0))/(t))"), 0.0);
-    says(&format!("{gateaux}@lim(h,0) ((abs(f(h)-f(0,0)))/(abs(h)))=0"), "極限は存在しません");
+    says(&format!("{gateaux}@lim(h,0) ((abs(f(h)-f(0,0)))/(abs(h)))=0"), "成り立たない（偽）: 極限は存在しません");
 }
 
 #[test]

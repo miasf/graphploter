@@ -109,6 +109,11 @@ thread_local! {
     static KNOWN: RefCell<Vec<(String, Vec<Fate>)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// i, j, k の決まりだけで、四元数として読む一覧か（[`clifford`]）
+pub(crate) fn reads_units(lines: &[String]) -> bool {
+    clifford::supposed(&mut lines.iter().map(String::as_str))
+}
+
 /// 書き直した行 `@exterior(番号)` の答え
 pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
@@ -160,6 +165,28 @@ enum Fate {
     /// 外積の行
     Mine(Box<Shown>),
     Fail(String),
+}
+
+/// 2 つの外積の元の内積 $\sum_Ix_Iy_I$（標準基底 $e_I$ が正規直交）を、係数の式の文に。`lines` は式の一覧の行。
+/// 外積の元と読めない・次元の合わないものは None
+pub(crate) fn paired(x: &str, y: &str, lines: &[String], params: &Params) -> Option<String> {
+    let sheet = Sheet::new(prepared(lines), params);
+    let (x, y) = (normal(x), normal(y));
+    let (field, dim) = setting(&sheet, &x);
+    let r = Reader::new(&sheet, field, dim);
+    let read = |t: &str| match r.text(t, &Env::new()) {
+        Ok(Value::Elem(e)) if !e.dual && field.p().is_none() && !e.is_degree(0) => Some(e),
+        _ => None,
+    };
+    let (p, q) = (read(&x)?, read(&y)?);
+    p.join(&q).ok()?;
+    let mut out: Vec<String> = Vec::new();
+    for (k, a) in &p.x.terms {
+        let Some(b) = q.x.terms.get(k) else { continue };
+        let (a, b) = (Style::Engine.coef(&r.s, a), Style::Engine.coef(&r.s, b));
+        out.push(if a == b { format!("({a})^(2)") } else { format!("({a})*({b})") });
+    }
+    Some(if out.is_empty() { "0".into() } else { out.join("+") })
 }
 
 /// 外積代数だけの記号のある文か（次元・双対・空間の名前だけの行は、文書 37 の空間の行でもある）
@@ -574,10 +601,22 @@ fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field,
     }
     match read {
         Ok(f) => f,
+        // ∀ で動くベクトルの等式は、成分の恒等式の段（`views/vector_claims.rs`）へ
+        Err(_) if !mine && line.starts_with("@forall(") && crate::views::vector_claims::wedges(original, &sheet.originals.iter().map(String::as_str).collect::<Vec<_>>(), sheet.params) => Fate::Keep,
         Err(e @ (Halt::Say(_) | Halt::Big)) if clear || r.sure.get() || r.basis.get() && sheet.lines.iter().any(|l| l.contains('∧')) => Fate::Fail(e.text()),
+        // 外積に付けた名前の大きさ |B|・内積 ⟨B,C⟩ は、数
+        Err(Halt::Not) if mine && scalar(sheet, original).is_some() => scalar(sheet, original).map_or(Fate::Keep, |t| Fate::Pass(t, Vec::new(), used(&r, line, &[]))),
         Err(Halt::Not) if mine => Fate::Fail("外積代数の元を使ったこの書き方は、まだ読めません（∧・⊗・+・−・数の倍・Λ^k T・= が使えます）".into()),
         Err(_) => Fate::Keep,
     }
+}
+
+/// 外積の大きさ・内積だけでできた行を、数の式に直した文（外積の元の名前が残れば None）
+fn scalar(sheet: &Sheet, line: &str) -> Option<String> {
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let text = crate::forms::Book::new(lines, sheet.params).vectors(line).filter(|t| !t.contains('∧'))?;
+    let bare = |n: &String| sheet.lines.iter().filter_map(|l| l.split_once('=')).all(|(h, r)| h.trim() != crate::views::written(n) || !r.contains('∧'));
+    Scan::new(&text)?.names().iter().all(bare).then_some(text)
 }
 
 /// 使った名前（今の値で読んだスライダーと、たどった定義）

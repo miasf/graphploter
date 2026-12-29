@@ -383,6 +383,8 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
         }
     }
     let mut points = Vec::new();
+    // 高い次数の項で決めた点（ちょうどの停留点）
+    let mut settled: Vec<Vec<f64>> = Vec::new();
     for (i, (p, _, _)) in found.iter().enumerate() {
         let h: Vec<f64> = (0..k * k).map(|a| hv[a][i]).collect();
         let hs = h.iter().fold(0.0f64, |s, v| s.max(v.abs()));
@@ -402,6 +404,15 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
             let det = d[k - 1];
             let second = |a: usize| format!("∂²f/∂{}²", vars[a]);
             if det.abs() <= 1e-7 * hs.powi(k as i32).max(zero2.powi(k as i32)) || hs <= zero2 {
+                // もっと高い次数の項で（点は、簡単な分数に詰める）
+                if let Some((class, reason, at)) = crate::extrema::refine(f, vars, p, 2e-3 * diag, params) {
+                    let value = real(&fp, &at.iter().map(|v| vec![*v]).collect::<Vec<_>>())[0];
+                    if !settled.contains(&at) {
+                        settled.push(at.clone());
+                        points.push(Critical { point: at, value, class, reason });
+                    }
+                    continue;
+                }
                 (Class::Degenerate, "det H = 0 なので、2 次の項では判定できない".to_string())
             } else if k == 2 {
                 if det < 0.0 {
@@ -423,7 +434,39 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
         };
         points.push(Critical { point: p.clone(), value: fv[i], class, reason });
     }
+    // 平坦な停留点のそばは ∇f がとても小さいので、途中で止まった種が別の点に見える（$(y-x^2)(y-3x^2)$ の $(\pm0.014,0.0004)$）。
+    // ニュートン法を続けると、ちょうどの点へ寄っていくものは除く
+    if !settled.is_empty() {
+        points.retain(|c| settled.contains(&c.point) || !settled.iter().any(|a| slides(&gp, &hp, &c.point, a, 0.02 * diag)));
+    }
     Ok(Found { points, more })
+}
+
+/// 点 `p`（`a` から `reach` より近い）からニュートン法を続けると、`a` へ寄っていくか
+fn slides(gp: &[Program], hp: &[Program], p: &[f64], a: &[f64], reach: f64) -> bool {
+    let k = p.len();
+    let far = |x: &[f64]| x.iter().zip(a).map(|(x, a)| (x - a).powi(2)).sum::<f64>().sqrt();
+    let start = far(p);
+    let mut x = p.to_vec();
+    if start > reach {
+        return false;
+    }
+    for _ in 0..400 {
+        if far(&x) <= 1e-3 * start {
+            return true;
+        }
+        let at: Vec<Vec<f64>> = x.iter().map(|v| vec![*v]).collect();
+        let g: Vec<f64> = gp.iter().map(|q| real(q, &at)[0]).collect();
+        let h: Vec<f64> = hp.iter().map(|q| real(q, &at)[0]).collect();
+        let Some(d) = solve(h, g).filter(|d| d.iter().all(|v| v.is_finite())) else { return false };
+        for i in 0..k {
+            x[i] -= d[i];
+        }
+        if far(&x) > 2.0 * reach {
+            return false;
+        }
+    }
+    false
 }
 
 /// 2 変数以上で、ふつうのニュートン法 $\mathrm H\,\mathbf d = \nabla f$ で停留点を詰め直し、同じ所に着いたものをまとめる。
