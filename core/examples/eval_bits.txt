@@ -113,3 +113,49 @@ $k=0.3;;(cos u(1+k cos(5v)^(2)),sin u(1+k cos(5v)^(2)),v^(2)/9)
 %flat;;x^(4)+y^(4)<x^(2)+y^(2)+1
 %flat;;sqrt(x)+sqrt(y)<=1.5
 x^(4)+y^(4)+z^(4)<=6
+
+# 値の無い点が列に混ざる式（eval/mixed.rs）: 根号・対数・べき・0 で割る・零の符号・場合分けの使わない側
+%flat;;y=sqrt(4-x^(2))
+%flat;;y=x sqrt(4-x^(2))+1/x
+%flat;;y=ln(x+1)sqrt(2-x)
+%flat;;y=x ln(x)
+%flat;;y=(2-x)^(0.7)-x^(0.3)
+%flat;;y=1/(x^(2)-1)
+%flat;;y=1/sin(x)
+%flat;;y=(x^(2)-1)/(x-1)
+%flat;;y=sqrt(-x^(2))
+%flat;;y=sqrt(x^(3)-x)
+%flat;;y=@cases(sqrt(x-1), x>1; ln(1-x), x<1)
+%flat;;y=max(sqrt(x),0.5)+min(ln(x+2),1)
+%flat;;$a=1.5;;y=sqrt(a-abs(x))/a
+%flat;;y=sqrt(x)-sqrt(-x)
+%flat;;y=abs(ln(x))
+%flat;;y=e^(-1/x)
+%flat;;y=mod(1/x,1)
+%flat;;x^(2)+sqrt(1-y)=2
+%flat;;y<=sqrt(4-x^(2))
+%flat;;1/x+1/y=1
+z=sqrt(4-x^(2)-y^(2))
+z=-sqrt(4-x^(2)-y^(2))
+z=sqrt(x^(2)+y^(2)-1)
+z=ln(x^(2)+y^(2)-1)
+z=(4-x^(2)-y^(2))^(1.5)/4
+z=x y/(x^(2)+y^(2))
+z=1/(x y)
+z=1/x+1/y
+z=sqrt(sin(x)cos(y))
+z=x^(y+0.5)
+z=2^(x)/(y-1)
+z=sqrt(x^(2)-1)sqrt(4-y^(2))
+z=@cases(sqrt(1-x^(2)-y^(2)), x^(2)+y^(2)<1; 0)
+z=ln(cos(x))+ln(cos(y))
+$a=0.8;;z=a sqrt(x+y)-1/(x-a)
+sqrt(x)+sqrt(y)+sqrt(z)=2
+ln(x)+y^(2)+z^(2)=1
+x^(2)+y^(2)+1/z=1
+z<=sqrt(4-x^(2)-y^(2))
+%t=-2,2;;(u,v,sqrt(1-u^(2)-v^(2)))
+%t=-2,2;;(sqrt(u),v,ln(u+v))
+%dims=4;;w=sqrt(4-x^(2)-y^(2)-z^(2))
+abs(sqrt(x+i y)-1)=1
+z=Re(sqrt(x+i y))
