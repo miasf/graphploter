@@ -80,9 +80,13 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 不定積分の等式 $\int f\,dx=F+C$: 右辺を微分して、中身と比べる。左辺が範囲の無い積分 1 つの行だけ。
 /// 保存した古い行の、文字の無い $\int2x\,dx=x^3$ は、今までどおり x の方程式
-fn antiderivative(row: &Row) -> Option<String> {
+pub(crate) fn antiderivative(row: &Row) -> Option<String> {
     let s = row.source.trim_start();
     if !s.starts_with("@int(") || !s.contains('=') || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return None;
+    }
+    // 決めていない関数 f(x) のある式は、f(x) を積 f·x と読まない道で（antiderivatives/formal.rs）
+    if crate::antiderivatives::unknown_functions(s, row.params) {
         return None;
     }
     let chains = crate::parser::parse_system_with(s, &crate::expand::names()).ok()?;
@@ -118,7 +122,7 @@ fn antiderivative(row: &Row) -> Option<String> {
     };
     crate::views::note_sliders(row.source, row.params);
     if proved(body, &slope, &free, &[], row.params) {
-        return Some(format!("成り立つ（真）。右辺を {name} で微分すると、積分の中身と同じ（{about}）"));
+        return Some(format!("成り立つ（真）。右辺を {name} で微分すると、被積分関数と同じ（{about}）"));
     }
     let mut good = 0;
     for k in 0..12 {
@@ -127,11 +131,11 @@ fn antiderivative(row: &Row) -> Option<String> {
         let (Some(p), Some(q)) = (number(body, &params), number(&slope, &params)) else { continue };
         if (p.0 - q.0).abs() > if p.1 || q.1 { 1e-4 } else { 1e-8 } * p.0.abs().max(q.0.abs()).max(1.0) {
             let at = free.iter().filter(|n| !constants.contains(n)).map(|n| format!("{} = {}", crate::expand::screen_name(n), shown(params[n].re))).collect::<Vec<_>>().join("、");
-            return Some(format!("成り立たない（偽）。右辺を {name} で微分しても、積分の中身になりません（{at} のとき、中身 {}・右辺の微分 {}）", shown(p.0), shown(q.0)));
+            return Some(format!("成り立たない（偽）。右辺を {name} で微分しても、被積分関数になりません（{at} のとき、被積分関数 {}・右辺の微分 {}）", shown(p.0), shown(q.0)));
         }
         good += 1;
     }
-    (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が積分の中身と同じ（すべてで同じかは決められません）"))
+    (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が被積分関数と同じ（すべてで同じかは決められません）"))
 }
 
 /// [`equation`] を試す。文字に数を入れて比べた後は、その文字を「使ったスライダー」に残さない（`Q(a) = e^{aB}` の a）

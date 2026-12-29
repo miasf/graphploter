@@ -2843,6 +2843,12 @@ class Converter {
     }
     const f = body === '' ? '1' : body
     if (d.kind === 'function') {
+      if (!sub && !sup) {
+        // 端の無い ∫ f dg は、1 次形式 f dg の不定積分
+        this.out += ` @int({auto})(${f === '1' ? '' : `(${f}) `}d(${run(d.of)})) `
+        this.i = d.next
+        return true
+      }
       if (!sub) throw new LatexError('∫ f dg は、∫_a^b の形で下と上の端を書くか、∫_{(0,4]} のように下に集合を書いてください')
       if (!sup) {
         // 集合の上の ∫_A f dF(x)・d⌊x⌋: 関数の増分の測度で積む（文書 41 の CG1）
@@ -6176,10 +6182,22 @@ function formIntegral(sub: Token[], multi: number, rev: string, body: string): s
     const legs = corners.slice(1).map((q, k) => ` @intset((${q.map((c, j) => `(${corners[k][j]})+t*((${c})-(${corners[k][j]}))`).join(',')}),0<=t<=1; {form}${rev})(${body}) `)
     return legs.length === 1 ? legs[0] : ` (${legs.join('+')}) `
   }
+  // 平面・空間の点の並び ∫_{{(1,2),(3,4)}} f（値の和。core/src/forms/volume.rs）
+  const spots = multi === 1 ? pointListText(sub) : null
+  if (spots !== null) return ` @intset((x,y),(x,y)∈${spots}; {form}${rev})(${body}) `
   const line = multi === 1 && regionNameOf(sub) === null && boundaryTokens(sub) === null ? lineSetText(sub, false) : null
   if (line !== null) return ` @lebint(${line}; {dx}; {auto})(${body}) `
   const pieces = regionsOf(sub, [], boundaryTokens(sub) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
   return pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
+}
+
+/** 点の並び {(1,2),(3,4)} の文。条件のある集合・数の並びは null */
+function pointListText(sub: Token[]): string | null {
+  const flat = sub.filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  if (flat[0] !== '\\{' || flat.at(-1) !== '\\}' || flat.some((t) => t === '\\mid' || t === '|')) return null
+  const points = splitTop(flat.slice(1, -1), (t) => t === ',')
+  if (points.length === 0 || !points.every((p) => p[0] === '(' && p.at(-1) === ')' && splitTop(p.slice(1, -1), (t) => t === ',').length > 1)) return null
+  return `⦃${points.map((p) => new Converter(p).run().replace(/\s+/g, ' ').trim()).join(',')}⦄`
 }
 
 /** 閉区間の直積 [0,1]\times[0,2]・[0,1]^4 の文。ほかの範囲は null */
@@ -10325,6 +10343,24 @@ function verticalLine(sub: Token[] | null, sup: Token[] | null): { c: string; up
   return lo && hi && lo.c === hi.c && lo.up !== hi.up ? { c: lo.c, up: hi.up } : null
 }
 
+/** 範囲の無い積分（不定積分）の、図のボタンの代わりの文（行の図が曲線の族か、C = 0 の 1 つの面） */
+export const UNDRAWN_RANGELESS = '範囲が無いので、面積の図はありません'
+
+/** 式の中の積分が、どれも範囲の無い不定積分か（`\\int x`・`\\int\\omega` のように d の無いものも） */
+export function isRangeless(latex: string): boolean {
+  let toks: Token[]
+  try {
+    toks = tokenize(latex)
+  } catch {
+    return false
+  }
+  const at = toks.flatMap((t, i) => (/^\\(?:i{1,4}nt|oi{0,2}nt|intop|smallint)$/.test(t) ? [i] : []))
+  return at.length > 0 && at.every((i) => {
+    const head = limitsAt(toks, i)
+    return head.sub === null && head.sup === null
+  })
+}
+
 /** 図にできない次元の積分の、図のボタンの代わりに出す理由 */
 const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
@@ -10372,7 +10408,17 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
-    return { kind: '不定積分', region: '範囲なし', formula: `∫ f ${dText}（f の原始関数。積分定数を省く）` }
+    // P dx + Q dy: 続く ± の項にも、微分の印がある
+    const rest = toks.slice(span.next)
+    const stop = rest.findIndex((t) => t === '=' || t === '\\int')
+    const more = /^[+-]/.test(rest[0] ?? '') && (stop < 0 ? rest : rest.slice(0, stop)).some((t, k, v) => t === 'd' && /^([A-Za-z]|\\[a-z]+)$/.test(v[k + 1] ?? ''))
+    if (more) return { kind: '不定積分（1 次形式）', region: '範囲なし', formula: '∫ ω = {F ∣ dF = ω}（全微分すると ω になる関数の全部）', undrawn: UNDRAWN_RANGELESS }
+    return {
+      kind: '不定積分',
+      region: '範囲なし',
+      formula: `∫ f ${dText} = {F ∣ F′ = f}（微分すると f になる関数の集合）`,
+      undrawn: UNDRAWN_RANGELESS,
+    }
   }
   if (head.sup !== null) {
     // 上下の端のある積分。中身が丸ごと、上下の端のある積分なら累次積分

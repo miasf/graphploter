@@ -44,6 +44,10 @@ for (const [latex, want] of [
   [R`\int_0^1x+1`, '@int({auto},0,1)(x)+1'],
   [R`\int e^{-x^2}`, '@int({auto})(e^(-x^(2)))'],
   [R`\int_{\mathbb R}x`, '@lebint(ℝ;{dx};{auto})(x)'],
+  // 端の無い ∫ f dg（1 次形式 f dg の不定積分）
+  [R`\int d(x^2)`, '@int({auto})(d(x^(2)))'],
+  [R`\int x\,d(x^2)`, '@int({auto})((x)d(x^(2)))'],
+  [R`\int f(x)\,dg(x)`, '@int({auto})((f(x))d(g(x)))'],
   // 挿入・引き戻し
   [R`\iota_X(dx\wedge dy)=x\,dy-y\,dx`, '{iota}_(X)(dx∧dy)=xdy-ydx'],
   [R`\iota_{X}\left(dx\wedge dy\right)`, '{iota}_(X)(dx∧dy)'],

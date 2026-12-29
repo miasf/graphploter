@@ -690,6 +690,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 1 つの項に 2 回出る番号の和（textbook/repeated.rs）
     let repeated = crate::textbook::repeated::open(src, rows, params);
     let src = repeated.as_ref().map_or(src, |r| r.0.as_str());
+    // 不定積分を関数の集合として読む（antiderivatives.rs）。F(x)=∫f dx の行は、条件の行 F(0)=1 で定数を決めた式に
+    let families = crate::antiderivatives::open(src, rows, params);
+    let src = families.as_deref().unwrap_or(src);
     let declared = src;
     // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
     let higher = crate::high_rows::open(src, rows, params);
@@ -769,6 +772,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         notes.iter().for_each(|n| crate::expand::add_note(n));
     }
     crate::views::shared_index::close(rows, held);
+    crate::antiderivatives::remember(rows);
     Ok(out)
 }
 

@@ -104,6 +104,8 @@ export const VIEW_FEATURES = [
   'upper_end', 'both_sides',
   // 複素数の曲線の特異点のまわり（core/src/views/singular/around.rs）
   'singular',
+  // 不定積分の曲線の族（core/src/antiderivatives.rs）
+  'antiderivatives',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

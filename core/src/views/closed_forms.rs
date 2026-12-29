@@ -297,12 +297,12 @@ fn coefficient_text(t: &Term) -> String {
 }
 
 /// 係数の文字と、すぐ後ろの ln・arctan などの間を空ける（xarctan → x arctan）
-fn spaced(text: &str) -> String {
+pub(crate) fn spaced(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
-        let word = ["arctan", "ln", "sin", "cos", "tan", "exp", "erf"].iter().find(|w| rest.starts_with(**w));
-        if let Some(more) = rest.strip_prefix(" (").filter(|_| ["ln", "arctan", "sin", "cos", "tan", "exp", "erf"].iter().any(|w| out.ends_with(w))) {
+        let word = ["arctan", "arcsin", "arccos", "ln", "sin", "cos", "tan", "exp", "erf"].iter().find(|w| rest.starts_with(**w));
+        if let Some(more) = rest.strip_prefix(" (").filter(|_| ["ln", "arctan", "arcsin", "arccos", "sin", "cos", "tan", "exp", "erf"].iter().any(|w| out.ends_with(w))) {
             out.push('(');
             rest = more;
             continue;

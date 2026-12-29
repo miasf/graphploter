@@ -129,6 +129,10 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
 
 /// 行の図に、特異点の文と点を重ねる
 pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'static str, Shaped) {
+    // 積分定数を決める条件を並べた行 F(0)=1, F(2)=3 は、図形の連立ではない
+    if feature == "antiderivatives" {
+        return (feature, shaped);
+    }
     let Some(given) = MEMORY.with(|m| m.borrow().rows.iter().find(|(r, _)| r == row.source).map(|r| r.1.clone())) else { return (feature, shaped) };
     // 式に開いた関数を直したら、この行も計算し直す
     let words = crate::generic::Scan::new(&given).map_or(Vec::new(), |s| s.names());

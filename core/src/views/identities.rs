@@ -78,7 +78,17 @@ fn decided(e: &Expr, params: &crate::eval::Params) -> Zero {
 
 /// 真と示せた文。偽なら、注を足して None（図は今までの道が描く）
 pub(super) fn judged(row: &Row) -> Option<Scene> {
-    let (l, r) = sides(row.source)?;
+    // d/dx ∫ f dx は、不定積分の定義から f
+    let undone = |e: Expr| {
+        e.rewrite(&|n| match n {
+            Expr::Binder { op, var, args, body } if op == "diff" && args.is_empty() => match &**body {
+                Expr::Binder { op, var: v, args, body } if op == "int" && args.is_empty() && v == var => Some((**body).clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+    };
+    let (l, r) = sides(row.source).map(|(l, r)| (undone(l), undone(r)))?;
     let params = row.params;
     let mut used = Vec::new();
     [&l, &r].iter().for_each(|e| e.collect_vars(&mut used));
