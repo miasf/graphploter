@@ -509,6 +509,17 @@ fn neighbours_stay_right() {
         let (c, row, ..) = ctx(&format!("{table} ; {cell}"));
         assert_eq!(c.mesh(&row).values()[5], want, "{cell}");
     }
+    // 行列・集合・微分の行に、テンソルの読みを広げない（どれも今までの道が答える）
+    values(&[
+        ("F(x,y)=(x^(2)-y,xy) ; p=(1,2) ; w=(3,4) ; F_(*p)(w)", "(2,10)"),
+        ("u=(1,0,1,1) ; abs(⦃k∣(k∈⦃1,2,3,4⦄)∧(u_(k)=1)⦄)", "3"),
+        ("f(x)=x^(3) ; D_({sym})f(2)", "12"),
+    ]);
+    holds(&["S=⦃((1)/(n))∣n∈ℕ⦄ ; B=@cl(S) ; 0∈B"]);
+    let (c, row, ..) = ctx("m=4 ; T_(ijk)=i j k,1<=i<=m,1<=j<=m,1<=k<=m ; M_(ij)(a)=@sum(k,1,a) T_(ijk) ; M_(2,3)(3)");
+    assert_eq!(c.mesh(&row).values()[5], 36.0);
+    let fuzzy = whole("R=⟦0.4,0.9;0.7,0.2⟧ ; S=⟦0.6,0.3;0.5,0.8⟧ ; Q_(ij)=@choicemax(k) min(R_(ik),S_(kj))");
+    assert!(!fuzzy.starts_with("真か偽か") && !fuzzy.starts_with("誤り"), "{fuzzy}");
     // 集合としても使う
     let set = "T=⦃((i,j,k),ijk)∣i,j,k∈⦃1,2⦄⦄";
     values(&texts(&with(set, &[("{count} (T)", "8"), ("T_(2,2,1)", "4")])));
