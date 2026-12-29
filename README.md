@@ -6667,7 +6667,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - $R$（スカラー曲率 $g^{ij}R_{ij}$）・$K$（ガウス曲率 $\frac{R_{1212}}{\det g}$。座標が 2 つのとき）・$\operatorname{Ric}$・$\operatorname{Riem}$。$R$・$K$ のスライダーがあるか、計量や関数の行で使っていれば、その文字のまま。
     画面では $K=-1$ のように数だけの行はスライダーになるので、主張は $K+1=0$・$R=2K$ と書く（$K$ だけの行なら値が出る）
   - 和を取るのは、1 つの項の上と下に 1 回ずつ出る番号だけ（$V_iV_i$・$a_ib_ic^i$ は理由を言って断る。$\sum_i$ を書けば足す）。$\delta^i_j$・$\partial_i\ln\sqrt{|g|}$・$\frac{\partial g_{jl}}{\partial x^i}$ も書ける
-  - $V^i$・$w_j$・$F_{\mu\nu}$・$T_{ij}$ は、決めたベクトル・微分形式・行列の成分。ベクトルの行の成分が上付きか下付きかは、一覧での使い方で決め、下付きと読んだら書く。違う位置の添字は計量で上げ下げする
+  - $V^i$・$w_j$・$F_{\mu\nu}$・$T_{ij}$ は、決めたベクトル・微分形式・行列の成分。組 $V=(\dots)$ の成分はいつも $V^i$ で、$V_i$ は計量で下げたもの（$w_i$ を決めるなら $w=r\,dr+\theta\,d\theta$ と書く）。行列の成分の位置は一覧での使い方で決め、式の下に書く
   - 測地線の方程式 $\ddot x^k+\Gamma^k_{ij}\dot x^i\dot x^j=0$・$\frac{d^2x^k}{dt^2}+\dots$: 曲線の行が無ければ成分の微分方程式を書き、$c(t)=(\dots)$ の行があれば $\ddot c^k+\Gamma^k_{ij}\dot c^i\dot c^j=0$ の真偽を言う
   - 座標の変換: 古い座標を新しい座標で書いた $F(r,\theta)=(r\cos\theta,r\sin\theta)$ の行があれば、$\tilde g_{ij}$・$\tilde\Gamma^k_{ij}$・$\tilde V^i$ と $\frac{\partial x^a}{\partial\tilde x^i}$ が使える。
     $\tilde\Gamma$ は $\tilde g$ から定義の式で計算するので、接続がテンソルの法則では変わらず、$\frac{\partial^2x^a}{\partial\tilde x^i\partial\tilde x^j}$ の項が要ることが、外れる成分つきで分かる

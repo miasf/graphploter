@@ -188,7 +188,8 @@ fn covariant_derivatives() {
         (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w=r dr+ theta d theta ; @bdiff(i) w_(j)= @diff(i) w_(j)- {Gamma}_(ij)^(k)w_(k)"),
         (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w=r dr+ theta d theta ; @bdiff(i) w_(j)= @diff(i) w_(j)+ {Gamma}_(ij)^(k)w_(k)"),
         (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w(r, theta )=(r, theta ) ; @bdiff(i) w_(j)= @diff(i) w_(j)- {Gamma}_(ij)^(k)w_(k)"),
-        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w(r, theta )=(r, theta ) ; @bdiff(1) w_2=-((theta)/(r))"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w(r, theta )=(r, theta ) ; @bdiff(1) w_2=r theta"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; w(r, theta )=(r, theta ) ; @bdiff(1) w_2=-((theta)/(r))"),
         (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(1,2) ; g_(ij)V^(i)V^(j)=1+4r^(2)"),
         (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(1,2) ; g_(ij)V^(i)V^(j)=5"),
         (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V(r, theta )=(r, theta ) ; V_(i)V^(i)=r^(2)+r^(2) theta ^(2)"),
@@ -249,7 +250,7 @@ fn changes_of_coordinates() {
 
 /// ほかの例: 次元・座標の名前・関数の入った計量・公式
 #[test]
-fn more() {
+fn other_dimensions_and_identities() {
     check(&[
         (Yes, "g=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x,y) ; Y(x,y)=(1,y) ; g(X,Y)=((x+y^(2))/(y^(2)))"),
         (No, "g=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x,y) ; Y(x,y)=(1,y) ; g(X,Y)=x+y^(2)"),
@@ -302,6 +303,38 @@ fn more() {
         (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(theta) @diff(theta) =0"),
         (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) @diff(j) = {Gamma}_(ij)^(k) @diff(k)"),
         (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) @diff(j) =0"),
+    ]);
+}
+
+/// 物理の計量・斜めの計量・大きい次元
+#[test]
+fn metrics_from_physics() {
+    check(&[
+        (Yes, "a(t)=t^(2) ; ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R=((36)/(t^(2)))"),
+        (No, "a(t)=t^(2) ; ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R=((12)/(t^(2)))"),
+        (Yes, "a(t)=t^(2) ; ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R=6(((a''(t))/(a(t)))+(((a'(t))/(a(t))))^(2))"),
+        (Yes, "$H=1 ; ds^(2)=-dt^(2)+e^(2Ht)(dx^(2)+dy^(2)+dz^(2)) ; R_(mu nu)=3H^(2)g_(mu nu)"),
+        (No, "$H=1 ; ds^(2)=-dt^(2)+e^(2Ht)(dx^(2)+dy^(2)+dz^(2)) ; R_(mu nu)=H^(2)g_(mu nu)"),
+        (Yes, "ds^(2)=(1+u^(2))du^(2)+2uv du dv+(1+v^(2))dv^(2) ; K=((1)/((1+u^(2)+v^(2))^(2)))"),
+        (No, "ds^(2)=(1+u^(2))du^(2)+2uv du dv+(1+v^(2))dv^(2) ; K=((1)/(1+u^(2)+v^(2)))"),
+        (Yes, "ds^(2)=(1+u^(2))du^(2)+2uv du dv+(1+v^(2))dv^(2) ; {Gamma}_11^(1)=((u)/(1+u^(2)+v^(2)))"),
+        (Yes, "ds^(2)=(1+u^(2))du^(2)+2uv du dv+(1+v^(2))dv^(2) ; g^(ik)g_(kj)= @cdiff(ij)"),
+        (Yes, "ds^(2)=dx^(2)+dy^(2)+dz^(2)+dw^(2) ; R^(i)_(jkl)=0"),
+        (Yes, "$q=2 ; g(x,y)= ⟦e^(qx),0;0,e^(qx)⟧ ; K=0"),
+        (Yes, "$q=2 ; g(x,y)= ⟦e^(qx),0;0,e^(qy^(2))⟧ ; K=0"),
+        (No, "$q=2 ; g(x,y)= ⟦e^(qy),0;0,e^(qx)⟧ ; K=0"),
+        (Yes, "ds^(2)=((4(dx^(2)+dy^(2)))/((1+x^(2)+y^(2))^(2))) ; K=1"),
+        (No, "ds^(2)=((4(dx^(2)+dy^(2)))/((1+x^(2)+y^(2))^(2))) ; K=-1"),
+        (Yes, "ds^(2)=((4(dx^(2)+dy^(2)))/((1-x^(2)-y^(2))^(2))) ; K=-1"),
+        (Yes, "ds^(2)=((4(dx^(2)+dy^(2)))/((1-x^(2)-y^(2))^(2))) ; R_(ij)=-g_(ij)"),
+        (No, "ds^(2)=((4(dx^(2)+dy^(2)))/((1-x^(2)-y^(2))^(2))) ; {Gamma}_(ij)^(k)= {Gamma}_(kj)^(i)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; X(r, theta )=( cos theta ,-((sin theta)/(r))) ; @bdiff(i) X^(j)=0"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; X(r, theta )=( cos theta ,((sin theta)/(r))) ; @bdiff(i) X^(j)=0"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; X(r, theta )=(r, theta ) ; Y(r, theta )=( theta ,r) ; @bdiff(X) Y- @bdiff(Y) X=[X,Y]"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; X(r, theta )=(r, theta ) ; Y(r, theta )=( theta ,1) ; @bdiff(X) Y= @bdiff(Y) X"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; X(r, theta )=(r, theta ) ; Y(r, theta )=( theta ,r) ; X^(i) @bdiff(i) Y^(j)-Y^(i) @bdiff(i) X^(j)=X^(i) @diff(i) Y^(j)-Y^(i) @diff(i) X^(j)"),
+        (Yes, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; u=(1,2) ; v=(3,4) ; u_(i)v^(i)=3+8r^(2)"),
+        (No, "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; u=(1,2) ; v=(3,4) ; u_(i)v^(i)=11"),
     ]);
 }
 

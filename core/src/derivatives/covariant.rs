@@ -471,7 +471,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !claims(line, sheet) {
         return Ok(None);
     }
-    lenient(line, opened(line, sheet, notes, false))
+    lenient(line, sheet, opened(line, sheet, notes, false))
 }
 
 /// 前の段が `K=7y` を y の関数の定義 `K(y)=7y` に直した行の、書いたままの文。`K(y)` を K と y の積と読まないため
@@ -529,8 +529,8 @@ fn unquantified(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 /// ∇・Γ・R・点での dω のほかの形（$c''(t)$・$Xf$・極限など）は、計算できなければ今までの道に任せる
-fn lenient(line: &str, r: Read) -> Read {
-    let own = ["@bdiff(", "Gamma", "R_(", "R^(", "@falling(", "Ric", "Riem", "tilde_"].iter().any(|w| line.contains(w)) || Scan::new(line).is_some_and(|s| s.uses("K").next().is_some() || s.uses("R").next().is_some());
+fn lenient(line: &str, sheet: &Sheet, r: Read) -> Read {
+    let own = ["@bdiff(", "Gamma", "R_(", "R^(", "@falling(", "Ric", "Riem", "tilde_"].iter().any(|w| line.contains(w)) || ["K", "R"].iter().any(|n| crate::generic::uses(line, n) && curvature::curved(sheet, n).is_some());
     // 和を取れない番号の理由は、いつも言う
     let told = r.as_ref().is_err_and(|e| e.starts_with("番号 ") || e.starts_with("det g "));
     if own || told { r } else { Ok(r.unwrap_or(None)) }
@@ -569,7 +569,7 @@ pub(super) fn body(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !hinted(text) || text.contains('=') || !claims(text, sheet) {
         return Ok(None);
     }
-    lenient(text, opened(text, sheet, notes, true))
+    lenient(text, sheet, opened(text, sheet, notes, true))
 }
 
 /// 字の並びだけの目安
@@ -589,13 +589,13 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>, define: bool) -> R
     let done = with_definitions(sheet, || -> R<Option<(String, Vec<String>, Vec<String>)>> {
         let Some(e) = Eval::new(&s, line, sheet)? else { return Ok(None) };
         let text = e.row(&s, define)?;
-            // 曲率・接続の行は、計量の決まらない座標の値を除いて言う
-            if e.chart.gamma.get().is_some() && has_metric(sheet) && !define {
-                let out = e.excluded();
-                if !out.is_empty() {
-                    e.book.say_line(&format!("{} の所は除きます（計量かその逆の成分が決まりません）", out.join("・")));
-                }
+        // 曲率・接続の行は、計量の決まらない座標の値を除いて言う
+        if e.chart.gamma.get().is_some() && has_metric(sheet) && !define {
+            let out = e.excluded();
+            if !out.is_empty() {
+                e.book.say_line(&format!("{} の所は除きます（計量かその逆の成分が決まりません）", out.join("・")));
             }
+        }
         let used = e.used.take().into_iter().collect();
         Ok(Some((text, e.book.said(), used)))
     });
@@ -621,14 +621,13 @@ impl<'a> Eval<'a> {
         let mut opaque = BTreeSet::new();
         let own = (0..s.len_tokens()).any(|k| indexed_gamma(s, k, sheet));
         let line_curved = (0..s.len_tokens()).any(|k| var(s, k).is_some_and(|v| curvature::curved(sheet, v).is_some()) || curves::speed(s, k).is_some() || curves::undecided(s, k, sheet));
-        // 計量の行の座標が (r, θ) で、行の場が (x, y) の関数なら、その計量は使えない
         // 座標の変換の行では、写像と新しい座標の計量の引数は、計量の座標でない
         let turning = changes::wanted(s);
         let changing = |v: &str| turning && (vector_function(sheet, v).is_some() || changes::plain_name(v).is_some());
+        // 計量の行の座標が (r, θ) で、行の場が (x, y) の関数なら、その計量は使えない
         let metric = has_metric(sheet).then(|| {
             // 行列の計量の座標は、行に書いた添字の文字と、場の引数からも決める（曲線の時刻 t は座標でない）
             let labels = (0..s.len_tokens()).flat_map(|k| if var(s, k).is_some() { slots(s, k + 1, "") } else { Vec::new() }).map(|x| x.0);
-            let labels = labels.filter(|l| !curvature::curved(sheet, l).is_some());
             let args = s.names().into_iter().filter(|v| !changing(v)).filter_map(|v| function(sheet, &v)).filter(|f| f.0.len() > 1).flat_map(|f| f.0);
             let letters: Vec<String> = labels.chain(args).filter(|l| matches!(l.as_str(), "x" | "y" | "z" | "u" | "v" | "r" | "theta" | "phi")).map(|l| written(&l)).collect();
             book.chart(&letters.join(" "))

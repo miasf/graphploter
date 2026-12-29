@@ -1,8 +1,8 @@
 //! 添字の付いた、利用者の決めた量: ベクトル場 $V^i$・決まったベクトル・1 次と 2 次の形式 $w_j$・$F_{\mu\nu}$・行列の場 $T_{ij}$、
 //! クロネッカーの $\delta^i_j$、関数の $\nabla_if$、$[\nabla_i,\nabla_j]$。
 //!
-//! 行の成分 $(V^1,V^2)$ が上付きか下付きかは、決めた行だけでは決まらない。形式は下付き。ほかは、式の一覧での使い方（[`Eval::used_as`]）で決めて、
-//! 下付きと読んだときと、計量で上げ下げしたときは、行の下に書く
+//! 組 $(V^1,V^2)$ で決めた量はいつも上付き、微分形式は下付き。行列の成分の位置は、決めた行だけでは決まらないので、式の一覧での使い方
+//! （[`Eval::used_as`]）で決めて、行の下に書く
 
 use super::{constant_vector, function, has_metric, is_field, is_op, is_scalar_function, label, number_letter, slots, split, var, Eval, Val, R};
 use crate::derivatives::taken;
@@ -128,13 +128,12 @@ impl Eval<'_> {
             self.form(&s, 0, s.len_tokens())?
         } else if is_field(self.sheet, base) || constant_vector(self.sheet, base).is_some() {
             let v = if is_field(self.sheet, base) { self.field(base)? } else { self.constant(base)? };
+            // 組で決めた量は、いつもベクトル V^i（ほかの行の書き方で意味を変えない）。下付きだけで使っていれば、下げたことを言う
             let used = self.used_as(base);
-            // 大文字の V・X はベクトル（V_i は計量で下げたもの）、小文字の w は、下付きだけで使っていれば w_i の成分
-            let low = has_metric(self.sheet) && base.starts_with(char::is_lowercase) && !used.is_empty() && used.iter().all(|p| p == &[false]);
-            if low {
-                self.book.say_line(&format!("{shown} の行の成分は、下付きの {shown}_i と読みました（{shown}^i は計量で上げたもの）"));
+            if has_metric(self.sheet) && !self.flat() && !used.is_empty() && used.iter().all(|p| p == &[false]) {
+                self.book.say_line(&format!("{shown} の行の成分は {shown}^i で、{shown}_i は計量で下げたものです（{shown}_i を決めるなら、1 次の微分形式 {shown} = … dx + … dy の行に）"));
             }
-            Some(Val { up: vec![!low], c: v.c })
+            Some(v)
         } else if let Some((args, cells)) = matrix(self.sheet, base) {
             if cells.len() != self.chart.n() {
                 return Err(format!("{shown} の行と列の数が、座標 ({}) の数 {} と違います", self.chart.listed(), self.chart.n()));
@@ -157,8 +156,9 @@ impl Eval<'_> {
                 [true, false] => format!("{shown}^i_j"),
                 _ => format!("{shown}_{{ij}}"),
             };
-            if used.len() > 1 {
-                self.book.say_line(&format!("{shown} の行の成分は {} と読み、ほかの位置の添字は計量で上げ下げしました", spell(&up)));
+            if !self.flat() {
+                let rest = if used.len() > 1 { "、ほかの位置の添字は計量で上げ下げしました" } else { "" };
+                self.book.say_line(&format!("{shown} の行の成分は {} と読み{}", spell(&up), if rest.is_empty() { "ました" } else { rest }));
             }
             Some(Val { up, c })
         } else {
