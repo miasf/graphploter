@@ -551,7 +551,10 @@ impl<'a> World<'a> {
 
     fn single(&self) -> Option<Rc<Group>> {
         let mut found: Vec<Rc<Group>> = Vec::new();
-        for e in &self.groups {
+        // 名前を決める行 H=⟨4⟩ の中では、名前の付いた群 G=ℤ/12ℤ（今読む行の ℤ/4ℤ は、相手の群）
+        let named: Vec<&E> = self.groups.iter().filter(|e| matches!(e, E::Name(n) if self.defs.contains_key(n))).collect();
+        let defining = !self.busy.borrow().is_empty() && !named.is_empty();
+        for e in if defining { named } else { self.groups.iter().collect() } {
             if let Ok(V::Set(u, _)) = self.eval(e, &Vec::new()) {
                 if !found.contains(&u) {
                     found.push(u);
@@ -1214,6 +1217,17 @@ impl<'a> World<'a> {
     }
 
     fn such(&self, head: &E, conds: &[E], env: &Env, out: &mut Vec<V>) -> R<()> {
+        // (a,b)∈G² は、a∈G と b∈G
+        let free = |e: &E| matches!(e, E::Name(n) if !env.iter().any(|v| v.0 == *n));
+        let pairs = |c: &E| -> Option<Vec<E>> {
+            let E::Rel('∈', a, s) = c else { return None };
+            let (E::Tuple(t), E::Bin('^', base, k)) = (&**a, &**s) else { return None };
+            (**k == E::Num(t.len() as _) && t.iter().all(free)).then(|| t.iter().map(|n| E::Rel('∈', Box::new(n.clone()), base.clone())).collect())
+        };
+        if let Some((k, own)) = conds.iter().enumerate().find_map(|(k, c)| Some((k, pairs(c)?))) {
+            let all: Vec<E> = own.into_iter().chain(conds.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.clone())).collect();
+            return self.such(head, &all, env, out);
+        }
         // 動く文字の範囲 h∈H を先に
         let ranged = |c: &E| match c {
             E::Rel('∈', a, s) => match &**a {
@@ -1225,6 +1239,35 @@ impl<'a> World<'a> {
         if let Some(k) = conds.iter().position(|c| ranged(c).is_some()) {
             let Some((v, s)) = ranged(&conds[k]) else { return Ok(()) };
             let rest: Vec<E> = conds.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.clone()).collect();
+            // {σ^k ∣ k∈ℤ}・{3^k ∣ k∈ℕ}: 番号がべき・倍だけなら、群の元はどれも `exponent` 乗で戻るので、そこまでで全部
+            if s == E::Integers {
+                if rest.iter().any(|c| mentions(c, &v)) || !steps(head, &v) {
+                    return Err("ℤ・ℕ を動く番号は、群の元のべき gᵏ か倍 k·g だけで使えます".into());
+                }
+                let at = |j: i64| {
+                    let mut inner = env.clone();
+                    inner.push((v.clone(), num(j)));
+                    inner
+                };
+                let first = self.eval(head, &at(1))?;
+                let u = match &first {
+                    V::El(u, _) => u.clone(),
+                    V::Perm(p) => Group::symmetric(p.len().max(1))?,
+                    _ => self.only().ok_or("べきを、どの群の中で計算するかが決まりません（群の行 G = … を足してください）")?,
+                };
+                for j in 1..=exponent(&u) {
+                    let inner = at(j);
+                    let before = out.len();
+                    self.such(head, &rest, &inner, out)?;
+                    for x in &mut out[before..] {
+                        if matches!(x, V::Num(..)) {
+                            *x = element(&u, index(&u, x)?);
+                        }
+                    }
+                }
+                out.dedup();
+                return Ok(());
+            }
             for x in self.items(&self.eval(&s, env)?)? {
                 let mut inner = env.clone();
                 inner.push((v.clone(), x));
@@ -1251,6 +1294,26 @@ impl<'a> World<'a> {
     }
 
     fn binary(&self, c: char, a: &E, b: &E, env: &Env) -> R {
+        // 写像の逆像 f^{-1}({0})・1 対 1 の写像の f^{-1}(3)
+        if let ('*', E::Bin('^', m, k)) = (c, a) {
+            if let (E::Name(n), true) = (&**m, **k == E::Neg(Box::new(E::Num(1)))) {
+                if self.maps.contains_key(n) && !env.iter().any(|v| v.0 == *n) {
+                    let f = self.map(n)?;
+                    let v = self.eval(b, env)?;
+                    self.group_word();
+                    let set = matches!(v, V::Set(..) | V::List(_));
+                    let want = if set { self.items(&v)?.iter().map(|x| index(&f.to.0, x)).collect::<R<Part>>()? } else { vec![index(&f.to.0, &v)?] };
+                    let from: Part = f.from.1.iter().copied().filter(|x| want.contains(&f.at(*x))).collect();
+                    if set {
+                        return Ok(V::Set(f.from.0.clone(), from));
+                    }
+                    return match from.as_slice() {
+                        [x] => Ok(V::El(f.from.0.clone(), *x)),
+                        _ => Err(format!("{} に写る元は {} 個なので、逆写像の値は 1 つに決まりません（逆像の集合なら {}⁻¹({{{}}}) と書いてください）", text(&v), from.len(), f.name, text(&v))),
+                    };
+                }
+            }
+        }
         // 片方が読めなくても、もう片方が群の言葉かは見ておく
         let (x, y) = (self.eval(a, env), self.eval(b, env));
         let (x, y) = (x?, y?);
@@ -1485,6 +1548,28 @@ impl<'a> World<'a> {
                 }
             }
             "id" => Ok(V::Unit),
+            // 自己同型群は個数だけ（元の名前が無いので、群としては並べない）
+            "abs" if matches!(args, [E::Word("Aut", None, a)] if a.len() == 1) => {
+                let [E::Word(_, _, a)] = args else { return Err(BIG.into()) };
+                let g = self.eval(&a[0], env)?;
+                let g = self.as_group(&g)?;
+                self.group_word();
+                Ok(num(g.automorphisms()? as i64))
+            }
+            "Aut" => {
+                self.group_word();
+                Err("自己同型群 Aut(G) は、個数 |Aut(G)| だけ計算できます".into())
+            }
+            "max" | "min" => {
+                let v = self.items(&one()?)?;
+                let mut out: Option<i64> = None;
+                for x in &v {
+                    let V::Num(k, 1) = x else { return Err("最大・最小は、整数の値だけで調べます".into()) };
+                    let k = i64::try_from(*k).map_err(|_| BIG.to_string())?;
+                    out = Some(out.map_or(k, |o| if w == "max" { o.max(k) } else { o.min(k) }));
+                }
+                out.map(num).ok_or_else(|| "動かす元が無いので、最大も最小もありません".into())
+            }
             "abs" => {
                 let v = one()?;
                 match &v {
@@ -1714,6 +1799,11 @@ impl<'a> World<'a> {
                 self.step(g.len())?;
                 Ok(g.isomorphism(&h)?.is_some() == (c == '≅'))
             }
+            '∣' => match (&x, &y) {
+                (V::Num(a, 1), V::Num(b, 1)) if *a != 0 => Ok(b % a == 0),
+                (V::Num(0, 1), V::Num(b, 1)) => Ok(*b == 0),
+                _ => Err(format!("{} ∣ {} は、整数だけで調べます", text(&x), text(&y))),
+            },
             '≤' | '≥' | '<' | '>' if matches!((&x, &y), (V::Num(..), V::Num(..))) => {
                 let (V::Num(a, b), V::Num(c2, d)) = (&x, &y) else { return Ok(false) };
                 let (l, r) = (a.checked_mul(*d).ok_or(BIG)?, c2.checked_mul(*b).ok_or(BIG)?);
@@ -1751,6 +1841,31 @@ impl<'a> World<'a> {
                 })
             }
         }
+    }
+}
+
+/// 式に名前 `v` が出てくるか
+fn mentions(e: &E, v: &str) -> bool {
+    match e {
+        E::Name(n) => n == v,
+        E::Num(_) | E::Perm(_) | E::Integers => false,
+        E::Tuple(l) | E::List(l) | E::And(l) | E::Or(l) | E::Gen(l, _) => l.iter().any(|e| mentions(e, v)),
+        E::Bin(_, a, b) | E::Sub(a, b) | E::Index(a, b) | E::Bracket(a, b) | E::Rel(_, a, b) | E::Imp(a, b) | E::Iff(a, b) => mentions(a, v) || mentions(b, v),
+        E::Neg(a) | E::Not(a) | E::Residues(a) => mentions(a, v),
+        E::Call(a, l) | E::Such(a, l) => mentions(a, v) || l.iter().any(|e| mentions(e, v)),
+        E::Word(_, a, l) => a.as_ref().is_some_and(|a| mentions(a, v)) || l.iter().any(|e| mentions(e, v)),
+        E::Quant(_, _, a, b) | E::Sum(_, a, b) => mentions(a, v) || mentions(b, v),
+    }
+}
+
+/// 番号 `v` が、べき $g^{k}$ の指数か、倍 $k\cdot g$ の数だけに出るか
+fn steps(e: &E, v: &str) -> bool {
+    let plain = |e: &E| *e == E::Name(v.into()) || *e == E::Neg(Box::new(E::Name(v.into())));
+    match e {
+        E::Bin('^', a, k) => steps(a, v) && (plain(k) || !mentions(k, v)),
+        E::Bin('*', a, b) => (plain(a) && !mentions(b, v)) || (plain(b) && !mentions(a, v)) || steps(a, v) && steps(b, v),
+        E::Bin('+' | '-', a, b) => steps(a, v) && steps(b, v),
+        e => !mentions(e, v),
     }
 }
 

@@ -127,7 +127,7 @@ pub(crate) fn cyclic(condition: &str) -> Option<(&str, &str)> {
 }
 
 /// 番号の文字 `from` を `to` に替える
-pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
+pub(crate) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let mut out = String::new();
     let mut at = 0;

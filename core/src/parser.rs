@@ -3539,7 +3539,8 @@ impl Parser<'_> {
         };
 
         // max・min は 3 つ以上の引数も受け付け、2 つずつの入れ子にする（max(a, b, c) = max(a, max(b, c))）
-        let args = if matches!(f, crate::functions::Func::Max | crate::functions::Func::Min) && args.len() > 2 {
+        // gcd・lcm も同じ（gcd(a, b, c) = gcd(a, gcd(b, c))）
+        let args = if matches!(f, crate::functions::Func::Max | crate::functions::Func::Min | crate::functions::Func::Gcd | crate::functions::Func::Lcm) && args.len() > 2 {
             let mut it = args.into_iter().rev();
             let last = it.next().unwrap();
             let nested = it.fold(last, |acc, a| Expr::Call(f, vec![a, acc]));
@@ -4110,7 +4111,7 @@ impl SetE {
         }
     }
 
-    fn collect_vars(&self, out: &mut Vec<String>) {
+    pub(crate) fn collect_vars(&self, out: &mut Vec<String>) {
         match self {
             SetE::Builder { point, cond } => {
                 let mut bound = Vec::new();

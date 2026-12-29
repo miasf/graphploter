@@ -352,6 +352,13 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return Report { outcome: Outcome::NotFound("等式・不等式の真偽は、種類の文に出します".into()), ..rep };
     }
     let rep = evaluate_plain(source, params, work_limit);
+    // 1 のべき根の和 Σe^{2πik/n} が有理数になるなら、その数で（検算 qa9）
+    if let Some((n, d)) = in_unit_roots(&rep) {
+        let plain = evaluate_plain(&if d == 1 { n.to_string() } else { format!("({n})/({d})") }, params, work_limit);
+        if matches!(plain.outcome, Outcome::Found(_)) {
+            return Report { rules: rep.rules, notes: rep.notes, conditions: rep.conditions, uses_ln: rep.uses_ln, work: rep.work, ..plain };
+        }
+    }
     // 値の無い式は、どう無いのか（+∞・振動・∞ − ∞）を言う。書いた順の計算で値が出れば、今の道の値と照らし合わせて出す（文書 41 の CG3）
     if !matches!(rep.outcome, Outcome::NotFound(_) | Outcome::NotExist(_)) {
         return rep;
@@ -387,6 +394,15 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         _ => rep,
     }
+}
+
+/// 答えが 1 のべき根の有理数倍の和で、有理数になるなら、その分子と分母
+fn in_unit_roots(rep: &Report) -> Option<(i128, i128)> {
+    let written = rep.engine.contains('π') && ["(e)^", "e^", "exp", "cos", "sin"].iter().any(|w| rep.engine.contains(w));
+    if rep.decimal || rep.equation || !written || !matches!(rep.outcome, Outcome::Found(_)) {
+        return None;
+    }
+    crate::unit_roots::rational(&crate::parser::parse(&rep.engine).ok()?)
 }
 
 /// 小数の入った成分に計算の残るベクトル・行列 $(1+\cos 1.57,\ 2)$ の、成分ごとの近い値。計算が残っていなければ None

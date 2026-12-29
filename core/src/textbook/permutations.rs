@@ -28,7 +28,7 @@ use crate::permutation::{self as group, What, MAX};
 const TERMS: usize = 8;
 
 /// 置換の名前によく使う文字（2 行の書き方・巡回の書き方だけで、置換と決める）
-const LETTERS: [&str; 7] = ["sigma", "tau", "rho", "varsigma", "mu", "nu", "eta"];
+const LETTERS: [&str; 8] = ["sigma", "tau", "rho", "varsigma", "mu", "nu", "eta", "pi"];
 
 /// 名前を付けた置換
 #[derive(Debug, Clone)]
@@ -36,6 +36,8 @@ struct Named {
     images: Vec<usize>,
     /// 場合分けの関数 `sigma(k)=@cases(…)` で決めたもの（σ(i) は、その関数の値のまま）
     function: bool,
+    /// 巡回の書き方で決めたもの（書いていない番号は動かないので、どの番号にも値がある）
+    ring: bool,
     /// 決めた行の文（同じ名前の 2 つ目の行 `rho=(1 3)` は、等しいかを聞く文）
     line: String,
 }
@@ -161,7 +163,11 @@ fn by_cases(s: &Scan) -> Option<(String, Vec<usize>)> {
 }
 
 /// 行の中で、名前が置換として使われているか: `sign(σ)`・`σ∘τ`・`σ^(-1)(2)`
-fn used_as_permutation(s: &Scan, name: &str) -> bool {
+/// （小文字の名前の値 `p(4)`・`p(i)` と `{ord}(p)` も）。`others` は、2 行 3 列より大きい置換の形で決めた名前の全部
+/// （行列ならべきも積も無い形なので、`p^2`・`p q` も置換）
+fn used_as_permutation(s: &Scan, name: &str, others: &[String]) -> bool {
+    let wide = others.iter().any(|o| o == name);
+    let small = name.starts_with(|c: char| c.is_ascii_lowercase());
     let result = s.uses(name).any(|k| {
         let before = |d: usize| k.checked_sub(d).and_then(|j| s.tok(j));
         let inverse = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::Minus) && s.tok(k + 6) == Some(&Tok::LParen);
@@ -170,6 +176,13 @@ fn used_as_permutation(s: &Scan, name: &str) -> bool {
             || before(1) == Some(&Tok::Compose)
             || s.tok(k + 1) == Some(&Tok::Compose)
             || inverse
+            || before(1) == Some(&Tok::LParen) && s.tok(k + 1) == Some(&Tok::RParen) && matches!(before(2), Some(Tok::Var(o)) if o == "ord")
+            || small && s.tok(k + 1) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::RParen) && (int(s.tok(k + 2)).is_some() || letter(s.tok(k + 2)).is_some_and(|v| ["i", "j", "k", "l", "m", "n"].contains(&v.as_str())))
+            // p(q(4))
+            || small && s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Var(o)) if others.contains(o)) && s.tok(k + 3) == Some(&Tok::LParen)
+            // 動く置換 g∈S_n の隣
+            || wide && [k.checked_sub(1), Some(k + 1)].into_iter().flatten().any(|j| matches!(s.tok(j), Some(Tok::Var(g)) if s.uses(g).any(|u| s.tok(u + 1) == Some(&Tok::Sym('∈')) && matches!(s.tok(u + 2), Some(Tok::Var(m)) if ["S", "frak_S"].iter().any(|n| m.strip_prefix(n).is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit())))))))
+            || wide && (s.tok(k + 1) == Some(&Tok::Caret) || matches!(s.tok(k + 1), Some(Tok::Var(o)) if others.contains(o)) || matches!(before(1), Some(Tok::Var(o)) if others.contains(o)))
     });
     result
 }
@@ -188,7 +201,7 @@ fn head(s: &Scan) -> Option<(String, bool)> {
 /// 置換の書き方があるかもしれない文か（字の並びだけ）
 fn maybe(line: &str) -> bool {
     let ring = |l: &str| l.split('(').skip(1).any(|t| t.split(')').next().is_some_and(|t| t.trim().contains(' ') && t.chars().all(|c| c.is_ascii_digit() || c == ' ')));
-    ["S_", "frak_S", "sign", "∘"].iter().any(|w| line.contains(w)) || ring(line) || LETTERS.iter().any(|l| line.trim_start().trim_start_matches('{').starts_with(l))
+    ["S_", "frak_S", "sign", "∘", "=⟦", "= ⟦"].iter().any(|w| line.contains(w)) || ring(line) || LETTERS.iter().any(|l| line.trim_start().trim_start_matches('{').starts_with(l))
 }
 
 impl Names {
@@ -212,13 +225,14 @@ impl Names {
                 out.heads.insert(name);
             }
         }
-        let used = |name: &str| scans.iter().any(|s| used_as_permutation(s, name));
+        let wide: Vec<String> = scans.iter().filter_map(|s| head(s).filter(|h| !h.1 && two_rows(s, 2).is_some_and(|p| p.0.len() > 2 && p.1 + 1 == s.len_tokens())).map(|h| h.0)).collect();
+        let used = |name: &str| scans.iter().any(|s| used_as_permutation(s, name, &wide));
         // 置換を決めた行。ほかの置換で決めた行 ρ = σ∘τ もあるので、増えなくなるまで
         loop {
             let before = out.constants.len();
             for (text, s) in &read {
                 if let Some((name, p)) = by_cases(s).filter(|(n, _)| used(n)) {
-                    out.constants.entry(name).or_insert(Named { images: p, function: true, line: text.to_string() });
+                    out.constants.entry(name).or_insert(Named { images: p, function: true, ring: false, line: text.to_string() });
                     continue;
                 }
                 let Some((name, false)) = head(s) else { continue };
@@ -232,7 +246,8 @@ impl Names {
                 let ring = cycle(s, 2).is_some() && !["x", "y", "z"].contains(&name.as_str());
                 let named = ring || LETTERS.iter().any(|l| name.trim_end_matches(|c: char| c.is_ascii_digit()) == *l);
                 if end == s.len_tokens() && (!written || named || used(&name)) {
-                    out.constants.insert(name, Named { images: p, function: false, line: text.to_string() });
+                    let ring = line.free(2, end);
+                    out.constants.insert(name, Named { images: p, function: false, ring, line: text.to_string() });
                 }
             }
             if out.constants.len() == before {
@@ -404,14 +419,14 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(Some(out));
         }
     }
-    // 決まった置換どうしの = ・≠
-    if let Some((Perm::Known(a), at)) = l.product(0) {
+    // 決まった置換どうしの = ・≠（片側が単位元 e でも）
+    if let Some((Perm::Known(a), at)) = l.product(0).or_else(|| l.unit(0)) {
         let sign = match s.tok(at) {
             Some(Tok::Rel(Rel::Eq)) => Some(1),
             Some(Tok::Sym('≠')) => Some(0),
             _ => None,
         };
-        if let (Some(sign), Some((Perm::Known(b), last))) = (sign, l.product(at + 1)) {
+        if let (Some(sign), Some((Perm::Known(b), last))) = (sign, l.product(at + 1).or_else(|| l.unit(at + 1))) {
             if last == end {
                 let rank = |p: &[usize]| group::rank(&extended(p, l.n)).unwrap_or(1);
                 let out = format!("{{permutation}}({},{},{},{sign})", l.n, rank(&a), rank(&b));
@@ -689,6 +704,36 @@ impl Line<'_> {
         Some((p, next))
     }
 
+    /// 等号の片側だけに書いた単位元 $e$（`e` を決めた行があれば、その値）
+    fn unit(&self, k: usize) -> Option<(Perm, usize)> {
+        let edge = |t: Option<&Tok>| matches!(t, None | Some(Tok::Rel(Rel::Eq) | Tok::Sym('≠' | '⦄' | '∧' | '∨' | '⇒' | '⇔') | Tok::RParen | Tok::Comma));
+        let own = self.s.tok(k) == Some(&Tok::Const(Constant::E)) && !self.sheet.params.contains_key("e") && !self.sheet.lines.iter().any(|l| l.trim_start().starts_with('e') && l.trim_start()[1..].trim_start().starts_with('='));
+        (own && edge(self.s.tok(k + 1))).then(|| (Perm::Known(Vec::new()), k + 1))
+    }
+
+    /// 字句 `a..b` の置換が、巡回の書き方（と、それで決めた名前）だけでできているか
+    fn free(&self, a: usize, b: usize) -> bool {
+        let mut k = a;
+        let mut hit = false;
+        while k < b {
+            if let Some((_, e)) = cycle(self.s, k) {
+                hit = true;
+                k = e + 1;
+                continue;
+            }
+            match self.s.tok(k) {
+                Some(Tok::Var(v)) if v != "id" => match self.names.constants.get(v) {
+                    Some(c) if c.ring && self.scope(k, v).is_none() => hit = true,
+                    _ => return false,
+                },
+                Some(Tok::LMat) => return false,
+                _ => {}
+            }
+            k += 1;
+        }
+        hit
+    }
+
     /// 字句 `a..b` の文
     fn emit(&self, a: usize, b: usize) -> Result<String, String> {
         let s = self.s;
@@ -755,6 +800,13 @@ impl Line<'_> {
                 k = next;
                 continue;
             }
+            // 単位元 e=σ^2・σ^2=e
+            let equal = |t: Option<&Tok>| matches!(t, Some(Tok::Rel(Rel::Eq) | Tok::Sym('≠')));
+            if equal(s.tok(k + 1)) && !matches!(before, Some(Tok::Caret | Tok::Var(_) | Tok::Num(_))) && self.unit(k).is_some() && self.product(k + 2).is_some() {
+                out += "1 ";
+                k += 1;
+                continue;
+            }
             // 置換と、その値 σ(i)。関数・命令の引数の括弧は、置換の括弧ではない
             let argument = tok == Some(&Tok::LParen) && matches!(before, Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::Sub | Tok::Caret));
             if !argument && !matches!(tok, Some(Tok::LMat)) || tok == Some(&Tok::LMat) && self.starts(k) {
@@ -768,7 +820,7 @@ impl Line<'_> {
                             if bare && function {
                                 out += &format!("{}({arg})", s.chars(s.start(k), s.end(k)));
                             } else {
-                                out += &group::text(What::At, self.n, &self.text(&p), arg.trim());
+                                out += &group::text(if self.free(k, next) { What::Free } else { What::At }, self.n, &self.text(&p), arg.trim());
                             }
                             out.push(' ');
                             k = e + 1;
@@ -778,6 +830,11 @@ impl Line<'_> {
                     out += &self.text(&p);
                     out.push(' ');
                     k = next;
+                    if equal(s.tok(k)) && self.unit(k + 1).is_some() {
+                        out += &raw(k);
+                        out += "1 ";
+                        k += 2;
+                    }
                     continue;
                 }
             }

@@ -500,6 +500,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   const t = text.trim()
   // 文の定義 P(r) :⇔ r > 0（文書 31 の LF4）の r も座標ではない
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
+  // 剰余環の元に付けた名前 θ=[x]（valueDefs.ts の `classElement`）
+  if (/^(?:theta|phi|rho)\s*=\s*@gauss\([^()]*\)$/.test(t)) return null
   // 複素積分の経路 |z|=r の r は、円の半径の文字
   if (/@intset\(\(z\),/.test(t)) return null
   // 微分形式の行 θ=g^{-1}dg・dθ+θ∧θ=0 の θ は、形式の名前か、形式の中の座標（文書 39 の WF7）

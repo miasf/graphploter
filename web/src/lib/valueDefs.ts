@@ -31,6 +31,11 @@ function ringElement(source: string): string | null {
   return name && !NOT_DEFINABLE.test(name) ? name : null
 }
 
+/** 剰余環 K=F_2[x]/(x^3+x+1) の元 `theta = @gauss(x)`（θ=[x]）の名前。座標の角と同じ字でも、元の名前（計算エンジンの rings。`coords.ts` の `autoCoord` も同じ形を見る） */
+function classElement(source: string): string | null {
+  return /^\s*(theta|phi|rho)\s*=\s*@gauss\([^()]*\)\s*$/.exec(source)?.[1] ?? null
+}
+
 /** 式が行列 ⟦…⟧ か組 (1, 2) を含むか（関数の引数の括弧 f(1, 2) のカンマは組でない） */
 function hasVectorOrMatrix(text: string): boolean {
   if (text.includes('⟦')) return true
@@ -143,7 +148,7 @@ function differentiatesMap(text: string, maps: ReadonlySet<string>, taken: Reado
 export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
-  const elements = sources.map((s) => (s === null ? null : ringElement(s)))
+  const elements = sources.map((s) => (s === null ? null : (ringElement(s) ?? classElement(s))))
   const vectors = vectorFunctions(sources)
   const maps = severalVariables(sources)
   const known = new Set(defined)

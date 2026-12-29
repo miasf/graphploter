@@ -36,6 +36,8 @@ mod sandwich;
 mod simplify;
 mod waves;
 pub(crate) mod whole;
+mod linear_systems;
+pub(crate) mod whole_points;
 
 pub(crate) use build::{put_set, POWER_SET};
 
@@ -150,26 +152,29 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     let f = components(&literal::restored(source, &f), params);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
-    // 条件で書いた和 $\sum_{d\mid n}$ の動く文字も
-    let bound = std::cell::RefCell::new(Vec::new());
-    f.rewrite_exprs(&|e| {
-        e.rewrite(&|x| {
-            if let Expr::Op { op, args } = x {
-                if op == "sumset" || op == "prodset" {
-                    args[0].collect_vars(&mut bound.borrow_mut());
-                }
-            }
-            None
-        });
-        Some(e.clone())
-    });
-    let bound = bound.into_inner();
-    free.retain(|v| !bound.contains(v));
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
+    // Σ_{d∣n} の d は、和が束縛する文字
+    // （∀・∃ の無い、名前を付けた文 Perfect(12) は、左右の値を書く今までの道で）
+    let summed = if quantified(&f) { sum_letters(&f) } else { Vec::new() };
+    free.retain(|v| !summed.contains(v));
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
     }
     Some(f)
+}
+
+/// 集合の上の Σ・Π `@sumset(d; d∣n)` が束縛する文字の全部
+fn sum_letters(f: &Formula) -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    let _ = f.rewrite_exprs(&|e| {
+        if let Expr::Op { op, args } = e {
+            if let ("sumset" | "prodset", Some(index)) = (op.as_str(), args.first()) {
+                index.collect_vars(&mut found.borrow_mut());
+            }
+        }
+        None
+    });
+    found.into_inner()
 }
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
@@ -383,7 +388,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((Answer::Known(r.truth, r.shown), reached()));
         }
     }
-    let found = remembered(f, params)?;
+    // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
+    let Some(found) = remembered(f, params) else {
+        let (t, shown) = whole_points::listed(f, params)?;
+        return Some((Answer::Known(t, shown), reached()));
+    };
     let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
@@ -421,6 +430,10 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     })
                     // 商・位数の定義のままの文（E ∈ ℤ・1 次式の整数倍の和）
                     .or_else(|| crate::expand::isolated(|| whole::decide(f, params)))
+                    // 範囲が有限と言える整数の文は、点を全部調べて（検算 qa9）
+                    .or_else(|| crate::expand::isolated(|| whole_points::decide(f)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| crate::expand::isolated(|| whole_points::near_zero(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| whole_points::pieces(f, params).map(|t| Answer::Known(t, Vec::new())))
                     .or(ahead)
                     .unwrap_or(found.answer),
             },
@@ -754,6 +767,12 @@ pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
 
 /// 文の真偽（数を入れる調べ方も使う）。決められなければ None
 pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    // 0 でない数を割り切る整数だけを調べればよい文は、点を全部調べるのが速い
+    if whole_points::divides(f) {
+        if let Some((t, _)) = crate::expand::isolated(|| whole_points::decide(f)) {
+            return Some(t);
+        }
+    }
     match decide(f, params)?.0 {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,
