@@ -26,6 +26,10 @@
   べき級数の収束円と部分和
 </label>
 {#if on}
+  <label class="check">
+    <input type="checkbox" checked={item.view?.psband === true} onchange={(e) => onView({ psband: e.currentTarget.checked || undefined })} />
+    収束する範囲を塗る（部分和は、重ねるまで描かない）
+  </label>
   <div class="row">
     <span class="name">項の数 N</span>
     <input
@@ -52,7 +56,7 @@
   <!-- 複素平面の見方では薄くするだけ -->
   <label class="row" class:off={plane}>
     <span class="name">描く曲線</span>
-    <select value={String(item.view?.psdraw ?? '')} disabled={plane} onchange={(e) => onView({ psdraw: e.currentTarget.value || undefined })}>
+    <select value={item.view?.psdraw === 'both' ? '' : String(item.view?.psdraw ?? '')} disabled={plane} onchange={(e) => onView({ psdraw: e.currentTarget.value || (item.view?.psband ? 'both' : undefined) })}>
       {#each DRAWS as [key, name] (key)}
         <option value={key}>{name}</option>
       {/each}

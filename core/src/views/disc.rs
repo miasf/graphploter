@@ -9,7 +9,10 @@
 //! - 数直線の見方: 収束する区間と端の ●・○、$y=S_N(x)$ の曲線。同じ級数を複素平面でも見られる（`psplane`）
 //! - 条件「〜が収束」は [`condition`] が、行を読むときに $\lvert z-a\rvert<R$ などの条件に直す。だから集合の行・上限・∈ は、今までの道のまま
 //!
-//! ⚙ の鍵（画面は `DiscSettings.svelte`）: `pscircle`・`psplane`（`complex`・`real`。無ければ、文字が z・w・ζ か、式に i があれば複素平面）・
+//! - 式の下のボタン「収束する範囲」は `pscircle` と `psband`（範囲の帯・円の中の塗り）を入れる。このときは部分和を出さず、
+//!   ボタン「部分和を重ねる」（`psdraw=both`）を押したときだけ重ねる
+//!
+//! ⚙ の鍵（画面は `DiscSettings.svelte`）: `pscircle`・`psband`・`psplane`（`complex`・`real`。無ければ、文字が z・w・ζ か、式に i があれば複素平面）・
 //! `psdraw`（数直線で描く曲線。`sum` 和だけ・`partial` 部分和だけ・無ければ両方）・`psn`（項の数）・`psx`・`psy`（調べる点）・`psarc`（調べる点を周の上に置く）・`psdeg`（その角。度）
 //!
 //! テストは `core/tests/view_disc.rs`
@@ -54,7 +57,9 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
         return shaped;
     }
     let (found, scene) = match picture(row) {
-        Ok(Picture { scene, alone: true, defines }) => {
+        // 級数だけの行 Σ aₙxⁿ は、和の曲線 y = Σ aₙxⁿ と一緒に
+        Ok(Picture { scene, graph: true, .. }) if matches!(shaped, Shaped::No) => return Shaped::Recast(format!("y={}", row.source), scene),
+        Ok(Picture { scene, alone: true, defines, .. }) => {
             if let Some(name) = defines {
                 crate::expand::mark_def_line(&name, Some(scene.kind.clone()));
             }
@@ -97,6 +102,8 @@ struct Picture {
     scene: Scene,
     /// 行の図の代わりに、これだけを描くか
     alone: bool,
+    /// 値だけの行を、和の曲線の行 `y=…` にして重ねるか
+    graph: bool,
     /// 定義の行なら、その名前（`alone` のときだけ使う）
     defines: Option<String>,
 }
@@ -145,9 +152,23 @@ fn picture(row: &Row) -> Result<Picture, String> {
     let terms = row.settings.number("psn", TERMS).round().max(1.0) as usize;
     let mut scene = if complex { plane(row, &mut x, &r, terms) } else { line(row, &mut x, &r, terms) };
     scene.notes.retain(|n| !n.is_empty());
+    let band = row.settings.on("psband", false);
+    let overlaid = !matches!(row.settings.text("psdraw"), None | Some("sum"));
+    if band {
+        shade(row, &mut scene, &r.series, complex);
+        let (label, to) = if overlaid { ("部分和を外す", "sum") } else { ("部分和を重ねる", "both") };
+        if r.series.circle.is_some() {
+            scene.actions.insert(0, Action { label: label.into(), what: Act::Set("psdraw".into(), to.into()) });
+        }
+    }
+    // 値だけの行（数直線）
+    let bare = band && !complex && !r.drawn && condition::written(row.source).is_none();
+    if complex && band && !overlaid {
+        without_sums(&mut scene);
+    }
     // 数直線の見方で、行の和の曲線（収束する範囲だけ）と、部分和の曲線（どこでも）のどちらを描くか
     let mut alone = complex || !r.drawn;
-    match row.settings.text("psdraw").filter(|_| !alone) {
+    match row.settings.text("psdraw").or(band.then_some("sum")).filter(|_| !alone || bare) {
         // 和だけ: 部分和の曲線と ▶ を外す
         Some("sum") => {
             scene.lines.retain(|l| l.name != SUMS);
@@ -160,10 +181,56 @@ fn picture(row: &Row) -> Result<Picture, String> {
         }
         _ => {}
     }
-    if !alone {
+    let graph = bare && row.settings.text("psdraw") != Some("partial");
+    if !alone || graph {
         scene.kind.clear();
     }
-    Ok(Picture { scene, alone, defines: r.defines })
+    Ok(Picture { scene, alone, graph, defines: r.defines })
+}
+
+/// 収束する範囲の塗り: 数直線では縦の帯、複素平面では円の中
+fn shade(row: &Row, s: &mut Scene, series: &Series, complex: bool) {
+    let Some(c) = &series.circle else { return };
+    let (a, r, v) = (series.center(), c.value(), row.view);
+    let mut tiles: Vec<P3> = Vec::new();
+    if complex {
+        // 画面より大きい円・外側で収束する級数は、枠と文だけ
+        if c.inside() && r > 0.0 && r.is_finite() {
+            let at = |k: usize| {
+                let z = a + C::from_polar(r, std::f64::consts::TAU * k as f64 / ROUND as f64);
+                row.place(&[z.re, z.im, 0.0])
+            };
+            let mid = row.place(&[a.re, a.im, 0.0]);
+            tiles.extend((0..ROUND).flat_map(|k| [mid, at(k), at(k + 1)]));
+        }
+    } else if row.flat {
+        let mut strip = |lo: f64, hi: f64| {
+            let (lo, hi) = (lo.max(v[0]), hi.min(v[1]));
+            if lo < hi {
+                let p = |x: f64, y: f64| row.place(&[x, y, 0.0]);
+                tiles.extend([p(lo, v[2]), p(hi, v[2]), p(hi, v[3]), p(lo, v[2]), p(hi, v[3]), p(lo, v[3])]);
+            }
+        };
+        if c.inside() {
+            strip(a.re - r, a.re + r);
+        } else {
+            strip(f64::NEG_INFINITY, a.re - r);
+            strip(a.re + r, f64::INFINITY);
+        }
+    }
+    if !tiles.is_empty() {
+        s.fill(Layer::new(Role::Aux, &tiles).named("収束する範囲"));
+    }
+}
+
+/// 複素平面の絵から、部分和で描いたもの（色・零点・歩み・▶）を外す
+fn without_sums(s: &mut Scene) {
+    s.cells = None;
+    s.frames = None;
+    s.graphs.clear();
+    s.lines.retain(|l| l.name.starts_with("収束円"));
+    s.points.retain(|l| !l.name.is_empty() && !l.name.starts_with("S_N"));
+    s.notes.retain(|n| !n.starts_with("色は部分和"));
 }
 
 // ---------------------------------------------------------------------------
