@@ -1107,7 +1107,9 @@ impl<'a> Eval<'a> {
 
     /// 字句 `k` の名前が、自分で引数の括弧を読んだか
     fn own_call(&self, s: &Scan, k: usize) -> bool {
-        var(s, k).is_some_and(|v| (vector_function(self.sheet, v).is_some() || is_scalar_function(self.sheet, v)) && s.tok(k + 1) == Some(&Tok::LParen))
+        // X(f)(1,2) の (f) は、X の引数でなく、掛ける関数。後ろの括弧は点
+        let acts = |v: &str| vector_function(self.sheet, v).is_some_and(|f| f.0.len() > 1) && s.close(k + 1).is_some_and(|e| s.arguments(k + 1, e).len() == 1 && s.tok(e + 1) == Some(&Tok::LParen));
+        var(s, k).is_some_and(|v| !acts(v) && (vector_function(self.sheet, v).is_some() || is_scalar_function(self.sheet, v)) && s.tok(k + 1) == Some(&Tok::LParen))
     }
 
     fn is_vector(&self, text: &str) -> bool {
