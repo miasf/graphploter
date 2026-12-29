@@ -15,6 +15,10 @@ for (const [latex, want] of [
   [R`V=(x_i^{j-1})_{1\le i,j\le 4}`, 'V=@matrixof(i,1,4;j,1,4)(x_(i)^(j-1))'],
   [R`\det\left(\frac{1}{i+j-1}\right)_{i,j=1}^{n}`, '@det@matrixof(i,1,n;j,1,n)(((1)/(i+j-1)))'],
   [R`\left[\min\left(i,j\right)\right]_{i,j=1}^{3}`, '@matrixof(i,1,3;j,1,3)(min(i,j))'],
+  // 大きさだけを添えた書き方
+  [R`A=(a_{ij})_{2\times 3}`, 'A=@matrixof(i,1,2;j,1,3)(a_(ij))'],
+  [R`A=\left(a_{kl}\right)_{m\times n}`, 'A=@matrixof(k,1,m;l,1,n)(a_(kl))'],
+  [R`[i+j]_{2\times 2}`, '@matrixof(i,1,2;j,1,2)(i+j)'],
   [R`[a_{kl}]_{1\le k\le 2,1\le l\le 3}`, '@matrixof(k,1,2;l,1,3)(a_(kl))'],
   [R`(a_{mn})_{0\le m,n<3}`, '@matrixof(m,0,3-1;n,0,3-1)(a_(mn))'],
   // 範囲の無い Σ・帽子の番号
@@ -42,7 +46,7 @@ for (const [latex, want] of [
   [R`\prod_p\left(1-p^{-2}\right)`, '@prodset(p;⊤)(1-p^(-2))'],
 ]) check(latex, plain(latexToText(latex)), want)
 // 座標の文字は、番号と読まない
-for (const latex of [R`\left(xy\right)_{1\le x,y\le 2}`, R`\left(a_{ij}\right)_{1\le i,i\le 2}`]) {
+for (const latex of [R`\left(xy\right)_{1\le x,y\le 2}`, R`\left(a_{ij}\right)_{1\le i,i\le 2}`, R`(x_{xy})_{2\times2}`, R`(a+b)_{2\times2}`]) {
   let text = ''
   try {
     text = latexToText(latex)

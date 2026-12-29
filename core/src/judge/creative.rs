@@ -648,6 +648,9 @@ fn unbroken(d: &MPoly, n: usize, start: &Lin) -> Option<Vec<Lin>> {
     Some(Vec::new())
 }
 
+/// 初めの番号の次に、1 つずつ確かめる番号の数
+const EARLY: i64 = 3;
+
 /// 番号 `n` の漸化式で示す。使った条件（正・0 でない）を返す
 fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     let (rise, fall) = (s.hi.v[n], s.lo.v[n]);
@@ -777,19 +780,37 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     }
     let count = width.put(n, &start);
     (count.is_number() && count.c < slope).then_some(())?;
-    let (lo, mut first) = (s.lo.put(n, &start), Vec::new());
-    for p in &s.f {
-        let p = p.put(n, &start)?;
-        for i in 0..=count.c {
-            first.push(at(&p, s.k, &lo.plus_number(i))?);
+    // 番号 start + j で S(n) = g(n) か（項を 1 つずつ書いて）
+    let mut told = |j: i64| -> Option<bool> {
+        let here = start.plus_number(j);
+        let (lo, mut first) = (s.lo.put(n, &here), Vec::new());
+        for p in &s.f {
+            let p = p.put(n, &here)?;
+            for i in 0..=count.c + slope * j {
+                first.push(at(&p, s.k, &lo.plus_number(i))?);
+            }
+        }
+        for p in &s.g {
+            first.push(scaled(&at(p, n, &here)?, &one, -1)?);
+        }
+        vanishes(first)
+    };
+    let mut nonzero = vec![whole.clone()];
+    let based = told(0)?;
+    // 初めのほうの段で D = 0 なら（Σ k C(n,k) = n 2^(n−1) の n = 0 → 1）、そこまでの番号は 1 つずつ確かめて、その次からつなぐ
+    let mut linked = unbroken(&whole, n, &start);
+    if based && linked.is_none() {
+        for j in 1..=EARLY {
+            if !told(j).unwrap_or(false) {
+                break;
+            }
+            linked = unbroken(&whole, n, &start.plus_number(j));
+            if linked.is_some() {
+                break;
+            }
         }
     }
-    for p in &s.g {
-        first.push(scaled(&at(p, n, &start)?, &one, -1)?);
-    }
-    let mut nonzero = vec![whole.clone()];
-    let based = vanishes(first)?;
-    if let Some(also) = unbroken(&whole, n, &start).filter(|_| based) {
+    if let Some(also) = linked.filter(|_| based) {
         positive.extend(also);
     } else {
         // C = 0 なら f(n+1) だけでたたみ込める。段はつながらず、D(n−1) ≠ 0 の番号（初めの番号のほか）で S(n) = g(n)

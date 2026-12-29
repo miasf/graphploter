@@ -365,6 +365,17 @@ impl Work<'_> {
     }
 }
 
+/// 指数の肩が `x` の 1 次か 2 次の式で、係数に有理数でない数（$\pi$・$\sqrt2$）がある $e^{-\pi x^2}$・$x\,e^{-\sqrt2x}$ の形か
+pub(crate) fn irrational_rate(f: &Term, x: &str) -> bool {
+    let factors = if let Term::Mul(v) = f { v.as_slice() } else { std::slice::from_ref(f) };
+    let raised = factors.iter().filter_map(|t| match t {
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) && has(e, x) => Some((**e).clone()),
+        _ => None,
+    });
+    let q = add(raised.collect());
+    has(&q, x) && super::poly::to_poly(&expand(&q), x).is_none() && coefficients(&q, x, 2).is_some()
+}
+
 /// $\int_a^bf\,dx$。文字は `asm` で実数と分かっているものだけ
 pub(crate) fn closed(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Option<Closed> {
     let mut w = Work { x, asm, positive: Vec::new(), nonzero: Vec::new() };

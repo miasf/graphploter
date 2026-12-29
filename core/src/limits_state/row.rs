@@ -167,8 +167,32 @@ fn complex_answer(source: &str, params: &Params) -> Option<(String, Vec<String>)
     super::complex_ends::answer(chain, params).map(|kind| (kind, names))
 }
 
+/// 自作の関数の呼び出しと、ラプラス変換 $\mathcal L[f](s)=\int_0^\infty f(t)e^{-st}dt$ を、定義の式に
+fn by_definition(e: &Expr) -> Expr {
+    use crate::parser::BinOp;
+    let e = crate::judge::induction::opened(e);
+    // 関数の定義の中身に付いている 0 + を外す（積分 1 つの式と見るため）
+    let e = match e {
+        Expr::Bin(BinOp::Add, zero, whole) if *zero == Expr::Num(0.0) => *whole,
+        e => e,
+    };
+    e.rewrite(&|x| {
+        let Expr::Op { op, args } = x else { return None };
+        let ("at", [Expr::Binder { op: inner, var: t, body, .. }, Expr::Var(_), s]) = (op.as_str(), args.as_slice()) else { return None };
+        if inner != "laplace" || s.uses_var(t) {
+            return None;
+        }
+        let bin = |o, a: Expr, b: Expr| Expr::Bin(o, Box::new(a), Box::new(b));
+        let fade = bin(BinOp::Pow, Expr::Const(crate::parser::Constant::E), Expr::Neg(Box::new(bin(BinOp::Mul, s.clone(), Expr::Var(t.clone())))));
+        let args = vec![Expr::Num(0.0), Expr::Num(f64::INFINITY)];
+        Some(Expr::Binder { op: "int".into(), var: t.clone(), args, body: Box::new(bin(BinOp::Mul, fade, crate::judge::induction::opened(body))) })
+    })
+}
+
 fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
-    if !HEADS.iter().any(|h| source.contains(h)) {
+    // 積分で決めた関数の行 F(s)=1/(s²+1)・ĥ(0)=1 は、まだ決まっていないときだけ、定義を開いてから
+    let written = HEADS.iter().any(|h| source.contains(h));
+    if !written && !(open(&old) && source.contains('=')) {
         return old;
     }
     // 複素数の変数の極限は、もう決まっている（左右からの極限では無い）
@@ -177,6 +201,11 @@ fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Res
     }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return old };
     let [chain] = chains.as_slice() else { return old };
+    let mut chain = chain.clone();
+    if !written {
+        chain.exprs = chain.exprs.iter().map(by_definition).collect();
+    }
+    let chain = &chain;
     if !chain.exprs.iter().any(eval::endless) {
         return old;
     }
@@ -244,7 +273,7 @@ fn settle_state(source: &str, params: &Params, old: Result<Plot, String>) -> Res
             }
         }
     }
-    if out.is_ok() {
+    if out.is_ok() && written {
         // 文字が 2 つまでなら、それぞれについて（もう 1 つは今の値）
         for letter in used.iter().take(2).filter(|_| used.len() <= 2) {
             for e in &chain.exprs {

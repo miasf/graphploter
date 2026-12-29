@@ -742,6 +742,8 @@ struct Line<'a> {
     formal: Vec<String>,
     /// 行の中の行列が 1 つだけなら、その名前
     only: Option<String>,
+    /// 行が決める行列 `A=…` の名前
+    own: Option<String>,
     used: Vec<String>,
     notes: Vec<String>,
 }
@@ -776,7 +778,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some((_, letters)) = indexed_head(&s).and_then(|h| t.contracted.get(&h.0)) {
         notes.push(format!("2 回出る番号 {} について足しました", letters.join("・")));
     }
-    let mut l = Line { t, sheet, formal: formal(&s, t), only: t.only(&s), used: Vec::new(), notes: Vec::new() };
+    let own = if s.tok(1) == Some(&Tok::Rel(Rel::Eq)) { letter(s.tok(0)) } else { None };
+    let mut l = Line { t, sheet, formal: formal(&s, t), only: t.only(&s), own, used: Vec::new(), notes: Vec::new() };
     let out = if let Some((name, _)) = rule(&s).filter(|(n, _)| t.rules.contains_key(n)) {
         // 番号 2 つで決めた行は、行列の定義の行に
         let r = t.rules[&name].clone();
@@ -1174,6 +1177,10 @@ impl Line<'_> {
         }
         // スライダー a と行列 A があるときの a_{ij} は、A の成分（数の a に番号は付かない）
         if let Some(m) = self.t.matrix(name, true).filter(|m| !slider || m != name) {
+            // A=(a_{ij}) の a_{ij} は、A を決める材料。A の成分と読むと、自分自身に戻る
+            if m != name && self.own.as_deref() == Some(m.as_str()) {
+                return Err(format!("{m} の成分 {name}_{{ij}} が決まっていません（{name}_{{ij}} = i + j のような行を足してください）"));
+            }
             self.note(&m);
             let written = crate::views::written(&m);
             if i.hat {

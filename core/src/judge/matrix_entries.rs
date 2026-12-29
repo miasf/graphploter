@@ -76,9 +76,27 @@ fn settled(e: &Expr) -> Expr {
     })
 }
 
+/// 成分の番号を動かす最大・最小 $\max_{1\le i\le n}\lvert x_i\rvert$ を、書き並べた $\max(\lvert x_1\rvert,\dots,\lvert x_n\rvert)$ に
+pub(super) fn extreme(x: &Expr) -> Option<Expr> {
+    let Expr::Op { op, args } = x else { return None };
+    let f = match op.as_str() {
+        "maxof" | "supof" => crate::functions::Func::Max,
+        "minof" | "infof" => crate::functions::Func::Min,
+        _ => return None,
+    };
+    let [Expr::Cond(set)] = args.as_slice() else { return None };
+    let Formula::Set(SetE::Builder { point, cond }) = &**set else { return None };
+    let Formula::In(Expr::Var(var), range) = &**cond else { return None };
+    let list = members(range).filter(|v| !v.is_empty() && indexes(point, var))?;
+    list.iter().rev().map(|k| opened(&put(point, var, *k))).reduce(|rest, a| Expr::Call(f, vec![a, rest]))
+}
+
 /// 式の中の、成分の番号を動かす和・積を開く
 fn opened(e: &Expr) -> Expr {
     let out = e.rewrite(&|x| {
+        if let Some(e) = extreme(x) {
+            return Some(e);
+        }
         let Expr::Binder { op, var, args, body } = x else { return None };
         let (join, one) = match op.as_str() { "sum" => (BinOp::Add, 0.0), "prod" => (BinOp::Mul, 1.0), _ => return None };
         let [lo, hi] = args.as_slice() else { return None };

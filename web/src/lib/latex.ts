@@ -2264,7 +2264,7 @@ class Converter {
       const { sub, sup, k: next } = limitsAt(this.toks, end)
       if (!sub) return false
       // 成分で決めた行列 [a_{ij}]_{i,j=1}^{n}・[a_{ij}]_{1\le i,j\le n}（文書 35 の DT1）
-      const ranges = entryRanges(sub, sup)
+      const ranges = entryRanges(sub, sup) ?? (sup ? null : sizedRanges(this.toks.slice(start, k), sub))
       if (ranges) {
         this.out += ` @matrixof(${ranges})(${entryText(this.toks.slice(start, k))}) `
         this.i = next
@@ -2362,7 +2362,7 @@ class Converter {
     if (inner.every((t) => SPACES.has(t))) return false
     // 成分で決めた行列 (x_i^{j-1})_{1\le i,j\le n}・(a_{ij})_{i,j=1}^{n}（文書 35 の DT1）
     const limits = limitsAt(this.toks, closeAt)
-    const ranges = limits.sub && entryRanges(limits.sub, limits.sup)
+    const ranges = limits.sub && (entryRanges(limits.sub, limits.sup) ?? (limits.sup ? null : sizedRanges(inner, limits.sub)))
     if (ranges) {
       this.out += ` @matrixof(${ranges})(${entryText(inner)}) `
       this.i = limits.k
@@ -3055,7 +3055,8 @@ class Converter {
         return
       }
       // 番号で並べた列 (\frac1n)_{n\in\mathbb N}（文書 42 の ST9）→ @seqof(n) (…)
-      const listed = /^([a-z])∈ℕ$/.exec(sub.replace(/\s+/g, ''))
+      // 番号の範囲だけの (a_n)_{n\ge1}・\{a_n\}_{n\ge0}・\{a_n\}_{n=1,2,\ldots} も、一般項があるときは同じ
+      const listed = /^([a-z])(?:∈ℕ|(>=[01]|>0|=\[?[01],(?:[12],)?…\]?))$/.exec(sub.replace(/\s+/g, ''))
       if (listed && /\)\s*$/.test(this.out)) {
         const text = this.out.trimEnd()
         let from = text.length - 1
@@ -3066,8 +3067,10 @@ class Converter {
         if (from >= 0) {
           // 番号の入った一般項は、丸括弧で囲った数列 (a_n) と同じ
           const used = new RegExp(`(?<![A-Za-z{\\\\])${listed[1]}(?![A-Za-z])`).test(text.slice(from))
-          this.out = used ? text : `${text.slice(0, from)} @seqof(${listed[1]}) ${text.slice(from)}`
-          return
+          if (used || !listed[2]) {
+            this.out = used ? text : `${text.slice(0, from)} @seqof(${listed[1]}) ${text.slice(from)}`
+            return
+          }
         }
       }
       // p 進の整数・数 \mathbb Z_p・\mathbb Q_p（文書 42 の ST9）
@@ -9280,6 +9283,22 @@ function entryRanges(sub: Token[], sup: Token[] | null): string | null {
   const sides = range.split(',').map((p) => new RegExp(`^([^<>=]+)(<=|<)${letter}(<=|<)([^<>=]+)$`).exec(p))
   if (sides.length !== 2 || sides.some((s) => !s)) return null
   return done(sides.map((s) => [s![3], lower(s![1], s![2]), higher(s![5], s![4])]))
+}
+
+/**
+ * 大きさだけを添えた行列 $(a_{ij})_{2\times3}$ の、2 つの番号の範囲 → `i,1,2;j,1,3`。番号は、中身の `_{ij}` の 2 文字か、中身にある i と j。
+ * 当てはまらなければ null
+ */
+function sizedRanges(inner: Token[], sub: Token[]): string | null {
+  const flat = sub.filter((t) => !SPACES.has(t)).join('')
+  const size = /^(\d+|[a-z])\\times(\d+|[a-z])$/.exec(flat)
+  if (!size) return null
+  const body = inner.filter((t) => !SPACES.has(t)).join('')
+  const pair = /_\{([a-z]),?([a-z])\}/.exec(body)
+  const plain = body.replace(/\\[A-Za-z]+/g, ' ')
+  const [i, j] = pair ? [pair[1], pair[2]] : ['i', 'j']
+  if (i === j || /[xyzwtuv]/.test(i + j) || !plain.includes(i) || !plain.includes(j)) return null
+  return `${i},1,${size[1]};${j},1,${size[2]}`
 }
 
 /**

@@ -68,6 +68,10 @@ const saved: [string, string][] = [
   [String.raw`\prod_{n=1}^{\infty}\{0,1\}`, '@prodsets(n;1) ⦃0,1⦄'],
   [String.raw`\{0,1\}\text{ はコンパクト}`, '⦃0,1⦄ はコンパクト'],
   [String.raw`\prod_{n=1}^{\infty}(0,1)`, '@prod(n,1,∞) (0,1)'],
+  // 番号の範囲だけを添えた数列
+  [String.raw`\{a_n\}_{n\ge1}=\{2n+1\}`, '@fracpart(a_(n))=(2n+1)'],
+  [String.raw`(a_n)_{n\geq0}`, '(a_(n))'],
+  [String.raw`\{a_n\}_{n=1,2,\ldots}`, '@fracpart(a_(n))'],
 ]
 for (const [latex, text] of saved) {
   cases++

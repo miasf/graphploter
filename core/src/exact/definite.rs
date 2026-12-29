@@ -748,8 +748,8 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
     }
-    // 肩が複素数の e^{−x²−3ix}・e^{−|x|−2ix}（文書 44 の CN5）
-    if super::term::has_i(f) && !complex {
+    // 肩が複素数の e^{−x²−3ix}・e^{−|x|−2ix}（文書 44 の CN5）と、係数が有理数でない e^{−πx²}
+    if !complex && (super::term::has_i(f) || super::fourier::irrational_rate(f, x)) {
         if let Some(c) = super::fourier::closed(f, x, a, b, asm).filter(|c| c.positive.is_empty() && c.nonzero.is_empty()) {
             return Ok(c.value);
         }

@@ -53,7 +53,7 @@ fn put(body: &Expr, params: &[String], args: &[Expr]) -> Option<Expr> {
 }
 
 /// 自作の関数の呼び出しと、番号の式で決まる数列の項を開く
-pub(super) fn opened(e: &Expr) -> Expr {
+pub(crate) fn opened(e: &Expr) -> Expr {
     let defs = crate::expand::current_defs();
     let mut now = e.clone();
     for _ in 0..NEST {

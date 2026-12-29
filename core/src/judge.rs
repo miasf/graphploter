@@ -13,7 +13,7 @@ pub(crate) mod closed;
 mod each;
 pub(crate) mod arithmetic;
 mod eval;
-mod induction;
+pub(crate) mod induction;
 mod integral;
 pub(crate) mod literal;
 pub(crate) mod many;
@@ -260,10 +260,11 @@ fn components(f: &Formula, params: &Params) -> Formula {
                 }
                 _ => None,
             };
-            // 成分の番号を動かす和 $\sum_{i=1}^nv_iw_i$ は、項に開く
+            // 成分の番号を動かす和 $\sum_{i=1}^nv_iw_i$・最大 $\max_{1\le i\le n}\lvert v_i\rvert$ は、項に開く
             let own = [(var.clone(), Vec::new())];
             let sums = |e: &Expr| match e {
                 Expr::Binder { op, .. } if op == "sum" || op == "prod" => Some(crate::views::point_letters::unrolled(e, &own)).filter(|open| open != e),
+                Expr::Op { .. } => matrix_entries::extreme(e),
                 _ => None,
             };
             let body = if n > 1 { body.rewrite_exprs(&sums).rewrite_exprs(&part) } else { (**body).clone() };

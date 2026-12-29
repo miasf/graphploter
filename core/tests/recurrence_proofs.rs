@@ -50,6 +50,12 @@ fn for_all_numbers() {
         ("@forall(n∈(ℤ∩[0,∞))) @sum(k,0,n) (-1)^k nCr(n,k) = 0", false),
         ("@forall(n∈ℕ) n≥2 ⇒ @sum(k,0,n) (-1)^k k nCr(n,k) = 0", true),
         ("@forall(n∈ℕ) @sum(k,0,n) (-1)^k k nCr(n,k) = 0", false),
+        // 初めの段（n = 0 → 1）だけ漸化式の係数が 0 になる和
+        ("@forall(n∈ℕ) @sum(k,0,n) k nCr(n,k) = n 2^(n-1)", true),
+        ("@forall(n∈ℕ) @sum(k,0,n) k nCr(n,k) = n 2^n", false),
+        ("@forall(n∈ℕ) @sum(k,0,n) k^2 nCr(n,k) = n(n+1) 2^(n-2)", true),
+        ("@forall(n∈ℕ) @sum(k,0,n) k^2 nCr(n,k) = n(n+1) 2^(n-2)+nCr(n,7)", false),
+        ("@forall(n∈ℕ) n≥2 ⇒ @sum(k,0,n) k(k-1) nCr(n,k) = n(n-1) 2^(n-2)", true),
         // n が負の整数なら、和は空で 0
         ("@forall(n∈ℤ) @sum(k,0,n) nCr(n,k) = 2^n", false),
     ]);

@@ -681,6 +681,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 太字・矢印のベクトル a の、細字で書いた成分 a_1（vector_parts.rs）
+    let parted = crate::vector_parts::open(src, rows, params);
+    let src = parted.as_deref().unwrap_or(src);
     // 初項と規則を 1 行に並べた漸化式・ε_{123}=1（one_line_rules.rs）
     let ruled = crate::one_line_rules::open(src, rows, params);
     let src = ruled.as_deref().unwrap_or(src);

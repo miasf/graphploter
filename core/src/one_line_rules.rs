@@ -7,7 +7,7 @@
 //! | `a_1=1, a_(n)=2a_(n-1),n>=2`（初項の次の番号から） | `a_(n)=2a_(n-1),a_1=1` |
 //! | `@fracpart(a_(n)) =(2n+1)`（$\{a_n\}=\{2n+1\}$ の波括弧。a を決める行がほかに無いとき） | `a_(n)=2n+1` |
 //! | `{varepsilon}_123=1`（符号の記号 $\varepsilon_{ijk}$ の値） | `(1)={varepsilon}_123` |
-//! | 点 $a=(1,2,3)$ があるときの `a_2=2`（[`component`]） | `(2)=a_2` |
+//! | 点 $a=(1,2,3)$ ・$\vec a=(1,2,3)$ があるときの `a_2=2`・`{vec_a}_(2)=2`（[`component`]） | `(2)=a_2` |
 //!
 //! 「規則, 初項」の順の行は、解析器が 1 つの数列として読む（[`crate::expand`] の `SequenceRow`）。初項と規則の番号がつながらない行・
 //! 規則が 2 つ以上ある行は、そのまま
@@ -158,9 +158,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
 pub(crate) fn component(source: &str, params: &Params) -> Option<String> {
     let s = Scan::new(source)?;
     let Tok::Var(v) = s.tok(0)? else { return None };
-    let (head, _) = crate::expand::split_subscript(v).filter(|_| !params.contains_key(v))?;
     let defs = crate::expand::current_defs();
-    let point = matches!(defs.get(head), Some(crate::expand::Def::Value(_))) && defs.get(v).is_none();
-    let single = s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && (2..s.len_tokens()).all(|k| !s.around(k).is_empty() || !matches!(s.tok(k), Some(Tok::Rel(_) | Tok::Comma)));
-    (point && single).then(|| format!("({})={}", s.from(2).trim(), crate::generic::body::written(v)))
+    let point = |head: &str| matches!(defs.get(head), Some(crate::expand::Def::Value(_)));
+    // 太字・矢印の名前の {vec_a}_2・{vec_a}_(2) は、名前と添字が別の字句
+    let end = match s.tok(1) {
+        Some(Tok::Sub) if v.starts_with("vec_") && point(v) => if s.tok(2) == Some(&Tok::LParen) { s.close(2)? + 1 } else { 3 },
+        _ => {
+            let (head, _) = crate::expand::split_subscript(v).filter(|_| !params.contains_key(v))?;
+            (point(head) && defs.get(v).is_none()).then_some(1)?
+        }
+    };
+    let single = s.tok(end) == Some(&Tok::Rel(Rel::Eq)) && (end + 1..s.len_tokens()).all(|k| !s.around(k).is_empty() || !matches!(s.tok(k), Some(Tok::Rel(_) | Tok::Comma)));
+    single.then(|| format!("({})={}", s.from(end + 1).trim(), s.chars(0, s.start(end)).trim()))
 }
