@@ -2346,7 +2346,7 @@ class Converter {
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
     // 点での形式 (F^*(dx\wedge dy))_{(a,b)}・(x\,dx+y\,dy)_p（文書 39 の WF1）
-    const operated = inner.some((t) => t === '\\star' || t === '\\lrcorner' || t === '\\flat') || (inner.includes('\\mathcal') && inner.some((t) => FORM_LETTERS.has(t)))
+    const operated = inner.some((t) => t === '\\star' || t === '\\lrcorner' || t === '\\flat') || inner.some((t, k) => t === '^' && (inner[k + 1] === '*' || inner[k + 1] === '{' && inner[k + 2] === '*' && inner[k + 3] === '}')) || (inner.includes('\\mathcal') && inner.some((t) => FORM_LETTERS.has(t)))
     if (operated || inner.some((_, k) => differentialAt(inner, k) !== null)) {
       this.out += `(${new Converter(inner).run().trim()})_(${new Converter(sub).run().trim()})`
       this.i = next
@@ -4324,7 +4324,7 @@ class Converter {
           if (!vector) {
             const more = formTerms(this.toks, this.i, vars[0])
             for (const t of more.terms) {
-              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
               parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
             }
             this.i = more.next
@@ -4347,7 +4347,7 @@ class Converter {
           let sum = over(body, vars)
           if (COORD_LETTERS.has(vars[0])) {
             const more = formTerms(this.toks, this.i, vars[0])
-            for (const t of more.terms) sum += ` ${t.sign} (${over(new Converter(this.toks.slice(t.from, t.end)).run(), [t.v])})`
+            for (const t of more.terms) sum += ` ${t.sign} (${over(new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1', [t.v])})`
             this.i = more.next
           }
           this.out += ` (${sum}) `
@@ -4421,7 +4421,7 @@ class Converter {
           if (at !== null && more.terms.every((t) => at.includes(t.v))) {
             const parts = new Map([[vars[0], body.trim()]])
             for (const t of more.terms) {
-              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim()
+              const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
               parts.set(t.v, t.sign === '-' ? `-(${term})` : term)
             }
             this.i = more.next
@@ -4429,7 +4429,7 @@ class Converter {
             return
           }
           for (const t of more.terms) {
-            const term = new Converter(this.toks.slice(t.from, t.end)).run()
+            const term = new Converter(this.toks.slice(t.from, t.end)).run().trim() || '1'
             sum += `${t.sign} ${regions.length > 1 ? `(${over(term, [t.v])})` : over(term, [t.v])} `
             terms++
           }
@@ -5999,6 +5999,13 @@ function exteriorAt(toks: Token[], head: { sub: Token[] | null; sup: Token[] | n
 function formIntegral(sub: Token[], multi: number, rev: string, body: string): string {
   const box = boxText(sub)
   if (box !== null) return ` @intset(${box}; {form}${rev})(${body}) `
+  // 点を結んだ折れ線 ∫_{(0,0) → (1,1)} ω
+  const path = multi === 1 ? complexPathOf(sub) : null
+  const corners = path !== null && 'points' in path ? tuplePoints(path.points) : null
+  if (corners !== null) {
+    const legs = corners.slice(1).map((q, k) => ` @intset((${q.map((c, j) => `(${corners[k][j]})+t*((${c})-(${corners[k][j]}))`).join(',')}),0<=t<=1; {form}${rev})(${body}) `)
+    return legs.length === 1 ? legs[0] : ` (${legs.join('+')}) `
+  }
   const line = multi === 1 && regionNameOf(sub) === null && boundaryTokens(sub) === null ? lineSetText(sub, false) : null
   if (line !== null) return ` @lebint(${line}; {dx}; {auto})(${body}) `
   const pieces = regionsOf(sub, [], boundaryTokens(sub) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
@@ -6227,7 +6234,7 @@ function formTerms(toks: Token[], start: number, first: string): { terms: { sign
     } catch {
       break
     }
-    if (span.vector || span.vars.length !== 1 || !COORD_LETTERS.has(span.vars[0]) || used.has(span.vars[0]) || span.end <= k + 1) break
+    if (span.vector || span.vars.length !== 1 || !COORD_LETTERS.has(span.vars[0]) || used.has(span.vars[0])) break
     if (toks.slice(k + 1, span.end).some((t) => INTEGRALS.has(t))) break // 別の積分の項
     used.add(span.vars[0])
     terms.push({ sign, from: k + 1, end: span.end, next: span.next, v: span.vars[0] })

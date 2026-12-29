@@ -575,9 +575,19 @@ fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field,
     match read {
         Ok(f) => f,
         Err(e @ (Halt::Say(_) | Halt::Big)) if clear || r.sure.get() || r.basis.get() && sheet.lines.iter().any(|l| l.contains('∧')) => Fate::Fail(e.text()),
+        // 外積に付けた名前の大きさ |B|・内積 ⟨B,C⟩ は、数
+        Err(Halt::Not) if mine && scalar(sheet, original).is_some() => scalar(sheet, original).map_or(Fate::Keep, |t| Fate::Pass(t, Vec::new(), used(&r, line, &[]))),
         Err(Halt::Not) if mine => Fate::Fail("外積代数の元を使ったこの書き方は、まだ読めません（∧・⊗・+・−・数の倍・Λ^k T・= が使えます）".into()),
         Err(_) => Fate::Keep,
     }
+}
+
+/// 外積の大きさ・内積だけでできた行を、数の式に直した文（外積の元の名前が残れば None）
+fn scalar(sheet: &Sheet, line: &str) -> Option<String> {
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let text = crate::forms::Book::new(lines, sheet.params).vectors(line).filter(|t| !t.contains('∧'))?;
+    let bare = |n: &String| sheet.lines.iter().filter_map(|l| l.split_once('=')).all(|(h, r)| h.trim() != crate::views::written(n) || !r.contains('∧'));
+    Scan::new(&text)?.names().iter().all(bare).then_some(text)
 }
 
 /// 使った名前（今の値で読んだスライダーと、たどった定義）

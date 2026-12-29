@@ -314,13 +314,13 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
                     let one = s.arguments(k + 1, e).len() == 1 && vector_function(sheet, var(&s, k).unwrap_or_default()).is_some_and(|f| f.1 > 1);
                     one && (e == k + 3 && plain(k + 2) || (k + 2..e).any(|j| field(j) && s.tok(j - 1) == Some(&Tok::LParen) && s.tok(j + 1) == Some(&Tok::RParen)))
                 }),
-                // dg=J g da のような、微分形式の積は違う
-                _ => plain(k + 1) && !inside(0, n, &|j| var(&s, j) == Some("d")),
+                // dg=J g da のような、微分形式の積は違う（場を入れた df(X) は、数）
+                _ => plain(k + 1) && !inside(0, n, &|j| var(&s, j) == Some("d") && !(plain(j + 1) && s.tok(j + 2) == Some(&Tok::LParen) && field(j + 3))),
             };
         }
         // [X,Y](1,2)
         if s.tok(k) == Some(&Tok::LBracket) {
-            return s.close(k).is_some_and(|e| s.tok(e + 1) == Some(&Tok::LParen) && inside(k + 1, e, &field));
+            return s.close(k).is_some_and(|e| (s.tok(e + 1) == Some(&Tok::LParen) || var(&s, e + 1).is_some_and(|v| is_scalar_function(sheet, v))) && inside(k + 1, e, &field)) && !inside(0, n, &|j| var(&s, j) == Some("d"));
         }
         false
     })
@@ -1413,7 +1413,21 @@ impl<'a> Eval<'a> {
                 return self.within(v).and_then(|v| if v.up == [true] { Ok((v, e + 1)) } else { Err("[ ] の中は、ベクトルにしてください".into()) });
             }
             let [x, y] = &args[..] else { return Err("[X, Y] は、2 つのベクトル場で書いてください".into()) };
-            return Ok((self.lie(&self.within(x)?, &self.within(y)?)?, e + 1));
+            let made = self.lie(&self.within(x)?, &self.within(y)?)?;
+            // [X,Y]f・[X,Y](f): 関数に掛ける
+            if var(s, e + 1).is_some_and(|f| e + 1 < b && is_scalar_function(self.sheet, f)) {
+                let (f, end, p) = self.target(s, e + 1, b)?;
+                let v = self.along(&made, &f)?;
+                return Ok((if let Some(p) = p { self.put(&v, &p)? } else { v }, end));
+            }
+            if let Some(c) = (e + 1 < b && s.tok(e + 1) == Some(&Tok::LParen)).then(|| s.close(e + 1)).flatten().filter(|c| *c < b) {
+                if let [f] = &s.arguments(e + 1, c)[..] {
+                    if let Some(f) = (!self.point_name(f)).then(|| self.function_or(f)).transpose()?.filter(Val::is_scalar) {
+                        return Ok((self.along(&made, &f)?, c + 1));
+                    }
+                }
+            }
+            return Ok((made, e + 1));
         }
         // X·∇f
         if let Some(v) = var(s, k) {

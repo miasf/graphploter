@@ -46,12 +46,28 @@ fn sides(source: &str) -> Option<(Expr, Expr)> {
     Some((read(l)?, read(r)?))
 }
 
+/// 引数を書かない関数・場の名前 f・F を、定義の文字の値 f(x,y,z) に
+fn called(e: &Expr, params: &crate::eval::Params) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Var(v) = x else { return None };
+        let defs = crate::expand::current_defs();
+        match defs.get(v)? {
+            crate::expand::Def::Function { args, .. } if !params.contains_key(v) => Some(Expr::Apply { name: v.clone(), primes: 0, args: args.iter().map(|a| Expr::Var(a.clone())).collect() }),
+            _ => None,
+        }
+    })
+}
+
 fn components(e: &Expr, params: &crate::eval::Params) -> Option<Vec<Expr>> {
-    Some(match crate::expand::expand(e, params).ok()? {
+    Some(match crate::expand::expand(e, params).or_else(|_| crate::expand::expand(&called(e, params), params)).ok()? {
         Expr::Tuple(v) => v,
         Expr::Matrix { .. } | Expr::List(..) => return None,
         e => vec![e],
     })
+}
+
+fn decided(e: &Expr, params: &crate::eval::Params) -> Zero {
+    vanish::expr_with(e, params, &[]).map_or(Zero::Unknown, |(t, asm)| vanish::decide(&t, &asm, &[], params))
 }
 
 /// 真と示せた文。偽なら、注を足して None（図は今までの道が描く）
@@ -65,7 +81,15 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     if used.iter().any(|v| crate::equation::coord_index(v).is_none()) {
         return None;
     }
-    let (mut a, mut b) = (components(&l, params)?, components(&r, params)?);
+    // 端に x のある積分の微分は、式のまま開いてから比べる。値の決まる点が無ければ、何も言わない
+    let open = [&l, &r].map(|e| super::leibniz::opened(e, params));
+    let integrals = open.iter().any(Option::is_some);
+    if integrals && !row.source.split('=').all(|s| super::leibniz::converges(s, &used, params)) {
+        return None;
+    }
+    let [l, r] = [(&open[0], l), (&open[1], r)].map(|(o, e)| o.clone().unwrap_or(e));
+    let whole = |e: &Expr| if integrals { Some(vec![e.clone()]) } else { components(e, params) };
+    let (mut a, mut b) = (whole(&l)?, whole(&r)?);
     let n = a.len().max(b.len());
     for v in [&mut a, &mut b] {
         if n > 1 && matches!(v.as_slice(), [Expr::Num(z)] if *z == 0.0) {
@@ -93,9 +117,9 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     let verdicts: Vec<Zero> = a
         .iter()
         .zip(&b)
-        .map(|(p, q)| match vanish::expr_with(&crate::diff::sub(p.clone(), q.clone()), params, &[]) {
-            Ok((t, asm)) => vanish::decide(&t, &asm, &[], params),
-            Err(_) => Zero::Unknown,
+        .map(|(p, q)| {
+            let gap = crate::diff::sub(p.clone(), q.clone());
+            if integrals { decided(&super::leibniz::gathered(&gap, &|e| decided(e, params) == Zero::Always(false)), params) } else { decided(&gap, params) }
         })
         .collect();
     if verdicts.iter().all(|v| matches!(v, Zero::Always(_))) {

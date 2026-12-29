@@ -80,6 +80,7 @@ pub(crate) mod form_pictures;
 pub(crate) mod forms;
 pub(crate) mod lagrange;
 pub(crate) mod identities;
+mod leibniz;
 mod partials;
 pub(crate) mod integral_sets;
 pub(crate) mod picked;

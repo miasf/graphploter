@@ -82,6 +82,8 @@ fn integrands(text: &str, vars: &[String], sheet: &Sheet, notes: &mut Vec<String
             // 添字の名前 J_F・u_(f) は、関数の値ではない
             Some(Tok::Sub) => k = if s.tok(k + 1) == Some(&Tok::LParen) { s.close(k + 1)? + 1 } else { k + 2 },
             // ベクトル場 \vec F と、命令のすぐ後ろの名前 \operatorname{rot}F は、前から引数なしで読む
+            // 引き戻し F^*ω の F は、関数の値ではない
+            Some(Tok::Var(_)) if s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && matches!(s.tok(k + 3), Some(Tok::Var(v)) if v == "∗") => k += 5,
             Some(Tok::Var(n)) if n.starts_with("vec_") || k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(_))) => k = s.after_primes(k),
             Some(Tok::Var(n)) if !vars.is_empty() && !composed => {
                 let after = s.after_primes(k);
