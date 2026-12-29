@@ -71,7 +71,7 @@ import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MO
 import type { SceneData } from './views/scene'
 import type { SceneStyle } from './views/sceneColors'
 import { keepRowOrder, SceneLayers, type SceneHit } from './views/sceneLayer'
-import { aimRight, ComparePane, paneAt, paneLayout, TWIN, type CompareSpec, type PaneRect } from './comparePane.ts'
+import { aimRight, ComparePane, edgeAt, paneAt, paneLayout, TWIN, type CompareSpec, type PaneRect } from './comparePane.ts'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -3159,7 +3159,16 @@ export class Viewer {
     const out = document.createElement('canvas')
     out.width = src.width
     out.height = Math.round((src.height * this.wholeH()) / Math.max(1, this.canvasH))
-    out.getContext('2d')!.drawImage(src, 0, 0)
+    const g = out.getContext('2d')!
+    g.drawImage(src, 0, 0)
+    // 画面では HTML で重ねている仕切りの線
+    if (this.compare) {
+      const at = edgeAt(this.compare.layout, this.canvasW, this.wholeH())
+      const w = 2 * this.renderer.getPixelRatio()
+      g.fillStyle = `#${new THREE.Color(this.theme.box).getHexString()}`
+      if (this.compare.layout.stacked) g.fillRect(0, at * out.height - w / 2, out.width, w)
+      else g.fillRect(at * out.width - w / 2, 0, w, out.height)
+    }
     return out.toDataURL('image/png')
   }
 
