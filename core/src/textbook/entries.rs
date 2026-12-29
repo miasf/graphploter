@@ -319,6 +319,7 @@ impl Tables {
                 out.heads.insert(name);
             }
         }
+        let blocks = super::block_literals::sizes(&scans, sheet.params);
         out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect();
         for s in &scans {
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq)), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2)) {
@@ -338,7 +339,12 @@ impl Tables {
                 continue;
             }
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) {
-                if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
+                if let Some(size) = blocks.get(name) {
+                    // ブロック行列の大きさは、並べた全体の大きさ（決まらなければ、番号の範囲も決めない）
+                    if let Some(size) = size.filter(|(r, c)| *r > 1 && *c > 1) {
+                        out.sizes.entry(name.clone()).or_insert(size);
+                    }
+                } else if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
                     out.sizes.entry(name.clone()).or_insert(size);
                 } else if let Some((i, j, _, _)) = frame(s, 2) {
                     out.sliders.insert(name.clone(), moving(&[&i.1, &j.1], sheet));

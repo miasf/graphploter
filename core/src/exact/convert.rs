@@ -1374,7 +1374,8 @@ impl<'a> Converter<'a> {
         let (i, j) = (self.integer(i, "行の番号")?, self.integer(j, "列の番号")?);
         let whole;
         let (rows, cols) = match self.defs.get(name) {
-            Some(Def::Value(Expr::Matrix { rows, cols, .. })) => {
+            // 升が行列のブロック行列は、並べてから番号を数える
+            Some(Def::Value(Expr::Matrix { rows, cols, items })) if !crate::expand::units::holds_blocks(items) => {
                 whole = None;
                 (rows, cols)
             }

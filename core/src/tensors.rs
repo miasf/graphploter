@@ -34,6 +34,7 @@ use crate::parser::{Expr, Rel, Tok};
 use crate::textbook::{entries, index_rows};
 use crate::views::set_of_sets::split;
 
+mod branches;
 mod calc;
 mod claims;
 mod sets;

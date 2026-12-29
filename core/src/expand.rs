@@ -2513,6 +2513,11 @@ impl Drop for Installed {
     }
 }
 
+/// 前に入れた定義の表を、もう一度使う（戻り値を捨てるまで）。使った定義などの記録は、そのまま
+pub(crate) fn again(defs: &Rc<Defs>) -> Installed {
+    Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), defs.clone()))))
+}
+
 /// 今の定義に、値の定義 `name` を 1 つ足す（戻り値を捨てるまで）。使った定義などの記録は、そのまま（番号の座標。`numbered.rs`）
 pub(crate) fn with_value(name: &str, value: Expr) -> Installed {
     let mut defs = (*current()).clone();

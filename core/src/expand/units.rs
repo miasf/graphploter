@@ -838,6 +838,23 @@ fn pending(e: &Expr) -> Option<Expr> {
     (!s.sys.open().is_empty()).then_some(e)
 }
 
+/// 行列の升に、行列（決めた行列・ベクトルの名前、単位行列・零行列、書いた行列）があるか
+pub(crate) fn holds_blocks(items: &[Expr]) -> bool {
+    let found = std::cell::Cell::new(false);
+    let defs = super::current_defs();
+    for e in items {
+        e.rewrite(&|x| {
+            found.set(found.get() || match x {
+                Expr::Matrix { .. } => true,
+                Expr::Var(n) => super::is_matrix_name(n) || unsized_unit(x).is_some() || matches!(defs.get(n), Some(super::Def::Value(Expr::Matrix { .. } | Expr::Tuple(_)))),
+                _ => false,
+            });
+            None
+        });
+    }
+    found.get()
+}
+
 /// 名前を並べた行列があるか
 fn has_blocks(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
