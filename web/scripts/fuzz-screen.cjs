@@ -60,7 +60,22 @@ async function main() {
     return [...new Set(SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items.map((i) => i.latex))))].filter((l) => l.length < 160)
   })
 
-  const rows = () => page.evaluate(() => [...document.querySelectorAll('aside li.item math-field')].map((f) => f.value))
+  /** 保存する状態の行（共有リンクと同じ中身）。札・フォルダーを開いているかは、元に戻す段に入らない */
+  const rows = () => page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    const id = localStorage.getItem('graphploter:current')
+    const raw = Object.entries(localStorage).find(([key, v]) => id && key.includes(id) && v.includes('"items"'))?.[1]
+    const sort = (v) => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, x]) => [key, sort(x)])) : v)
+    const items = sort(JSON.parse(raw ?? 'null'))?.items ?? []
+    for (const it of items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
+    return items
+  })
+  /** 違う所だけ（文にして 6 つまで） */
+  const gap = (a, b, path = '') => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return []
+    if (a && b && typeof a === 'object' && typeof b === 'object') return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => gap(a[k], b[k], `${path}/${k}`)).slice(0, 6)
+    return [`${path}: ${JSON.stringify(a)?.slice(0, 120)} → ${JSON.stringify(b)?.slice(0, 120)}`]
+  }
   const steps = () => page.evaluate(() => ['.undo-delete', '.undo-redo'].map((s) => Number(/残り (\d+) 段/.exec(document.querySelector(s)?.title ?? '')?.[1] ?? 0)))
   /** 計算が終わるまで待つ。終わらなければ記録する */
   const settle = async () => {
@@ -90,7 +105,8 @@ async function main() {
   }, [sel, k])
   const type = async (text, k) => {
     const done = await page.evaluate(([l, i]) => {
-      const all = [...document.querySelectorAll('aside li.item math-field')]
+      // 行の式の欄（1 行の中の最初の欄。後ろは範囲の欄）
+      const all = [...document.querySelectorAll('aside li.item')].map((li) => li.querySelector('math-field')).filter(Boolean)
       const f = i === null ? all.reverse().find((x) => x.value === '') : all[i % all.length]
       if (!f) return false
       f.value = l
@@ -164,6 +180,7 @@ async function main() {
   const names = ['足す', '足す', '足す', '打ち直す', '打ち直す', '消す', '隠す', '並べ替え', 'スライダー', 'スライダー', 'スライダー', '2D・3D', '次元', '⚙', '⚙', '戻す', '戻す', 'やり直す']
 
   const t0 = Date.now()
+  let compared = 0
   while (log.length < STEPS) {
     // 行が増えすぎたら新しく始める（1 手の重さをそろえる）
     if ((await rows()).length > 9) {
@@ -187,21 +204,22 @@ async function main() {
     await settle()
     const [last, [to]] = [await rows(), await steps()]
     // 途中で「戻す」が区切りの始めより前へ行くことがあるので、増えた分だけを見る
-    if (to > from) {
+    if (to > from && last.length) {
+      compared++
       for (let k = to; k > from; k--) await press('Control+z')
       await page.waitForTimeout(300)
-      const back = await rows()
-      if (!log.slice(-BLOCK).includes('戻す') && JSON.stringify(back) !== JSON.stringify(first)) problem('全部戻しても、行が区切りの始めと違う', `始め ${JSON.stringify(first)}\n    今 ${JSON.stringify(back)}`)
+      const back = gap(first, await rows())
+      if (!log.slice(-BLOCK).includes('戻す') && back.length) problem('全部戻しても、行が区切りの始めと違う（始め → 今）', back.join('\n    '))
       for (let k = to; k > from; k--) await press('Control+Shift+z')
       await page.waitForTimeout(300)
-      const again = await rows()
-      if (JSON.stringify(again) !== JSON.stringify(last)) problem('全部やり直しても、行が区切りの終わりと違う', `終わり ${JSON.stringify(last)}\n    今 ${JSON.stringify(again)}`)
+      const again = gap(last, await rows())
+      if (again.length) problem('全部やり直しても、行が区切りの終わりと違う（終わり → 今）', again.join('\n    '))
     }
     if (shots && problems.length) await page.screenshot({ path: `${shots}/fuzz-${seed}-${log.length}.png` })
   }
   await settle()
   await browser.close()
-  console.log(`種 ${seed}: ${log.length} 手・${Math.round((Date.now() - t0) / 1000)} 秒・見つけたもの ${problems.length}`)
+  console.log(`種 ${seed}: ${log.length} 手・${Math.round((Date.now() - t0) / 1000)} 秒・戻してやり直した区切り ${compared}・見つけたもの ${problems.length}`)
   process.exitCode = problems.length ? 1 : 0
 }
 main().catch((e) => {

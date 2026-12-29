@@ -39,5 +39,5 @@ function check(name: string, got: unknown, want: unknown) {
 }
 check('知らせの見分け', [isEngineStopped({ engineStopped: true }), isEngineStopped({ requestId: 1, ok: true }), isEngineStopped(null)], [true, false, false])
 
-if (failures) process.exit(1)
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('engineAlive: ok')

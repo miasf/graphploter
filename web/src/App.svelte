@@ -4653,8 +4653,10 @@
     // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
     if (complex || isComplexRow(before)) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-      const old = rows.with(items.indexOf(item), before)
-      const own = items.indexOf(item)
+      // 消した行は、もう一覧に無い。前の並びは、終わりに足して作る
+      const at = items.indexOf(item)
+      const own = at < 0 ? rows.length : at
+      const old = at < 0 ? [...rows, before] : rows.with(at, before)
       items.forEach((it, k) => {
         if (it !== item && rows[k] !== null && (complexRowsFor(rows, k).includes(own) || complexRowsFor(old, k).includes(own))) schedule(it, 0)
       })
