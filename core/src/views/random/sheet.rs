@@ -301,7 +301,8 @@ fn lists(now: &mut [String], rows: &mut [String]) -> bool {
             return (t.len() == 2 && t.iter().all(|n| lists.contains_key(n)) && c.get(end + 1) != Some(&'(')).then(|| (format!(" @corr({},{})", t[0], t[1]), end + 1));
         }
         if let Some((t, end)) = inner("conj") {
-            return own(&t).map(|_| (format!("@mean({t})"), end));
+            // 座標の名前の並び x=[1,2,3] の x̄ は、`textbook/short_rows/data_lists.rs` が番号の付いた数として読む
+            return own(&t).filter(|_| crate::equation::coord_index(t.trim()).is_none()).map(|_| (format!("@mean({t})"), end));
         }
         for (head, name) in [("@maxof", "max"), ("@minof", "min")] {
             if let Some((t, end)) = inner(head) {
