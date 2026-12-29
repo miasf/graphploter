@@ -106,12 +106,23 @@ fn shift(e: &Expr, n: &str) -> Option<i64> {
     linear(e, n).filter(|(c, d)| *c == 1 && d.abs() <= SHIFT).map(|(_, d)| d)
 }
 
+/// 正の数（整数か分数）の値
+fn positive(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Num(v) if *v > 0.0 && *v < 1e6 => Some(*v),
+        Expr::Bin(BinOp::Div, a, b) => Some(positive(a)? / positive(b)?),
+        _ => None,
+    }
+}
+
 /// 積み上げる値
 #[derive(Clone, PartialEq)]
 enum Kind {
     /// Σ・Π（真が Σ）: 番号の文字・始まり・項
     Sum(bool, String, Expr, Expr),
     Factorial,
+    /// 正の数のべき $b^{cn}$: 底の値と c
+    Power(Expr, i64),
     /// 漸化式の数列: 名前・前の項を使う数・左辺のずれ・番号の文字・右辺
     Terms(String, i64, i64, String, Expr),
 }
@@ -138,6 +149,11 @@ impl Reader<'_> {
                     self.failed.set(true);
                 }
                 Some((Kind::Sum(op == "sum", var.clone(), args[0].clone(), (**body).clone()), to?))
+            }
+            // 2^(n+1)。底は正の数
+            Expr::Bin(BinOp::Pow, a, b) => {
+                let (c, d) = linear(b, self.n).filter(|(c, d)| *c > 0 && *c <= 6 && d % c == 0 && (d / c).abs() <= SHIFT)?;
+                positive(a).map(|_| (Kind::Power((**a).clone(), c), d / c))
             }
             // m! は Γ(m + 1)
             Expr::Call(Func::Gamma, a) if a.len() == 1 && a[0].uses_var(self.n) => {
@@ -233,8 +249,8 @@ impl Reader<'_> {
             if let Expr::Var(v) = x {
                 return (v == self.n && j != 0).then(|| bin(BinOp::Add, x.clone(), num(j)));
             }
-            // 2^(n+1) = 2·2^n
-            if let Expr::Bin(BinOp::Pow, a, b) = x {
+            // x^(n+1) = x·x^n（底が正の数なら、下で積み上げる値に）
+            if let (Expr::Bin(BinOp::Pow, a, b), None) = (x, self.kind(x)) {
                 if let Some((c, d)) = linear(b, self.n).filter(|(c, _)| *c > 0 && !a.uses_var(self.n)) {
                     let d = d + c * j;
                     if d > 0 && d <= SHIFT || d < 0 && d >= -SHIFT && matches!(**a, Expr::Num(v) if v != 0.0) {
@@ -265,6 +281,7 @@ impl Reader<'_> {
                 let term = self.at(&body.substitute(&|v| (v == var).then(|| here(d))), 0, depth + 1);
                 bin(if *sum { BinOp::Add } else { BinOp::Mul }, acc, term)
             }),
+            Kind::Power(base, c) => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, _| bin(BinOp::Mul, acc, bin(BinOp::Pow, base.clone(), num(*c)))),
             Kind::Factorial => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| bin(BinOp::Mul, acc, here(d))),
             Kind::Terms(_, order, left, var, body) => {
                 if to < low + order {
@@ -303,8 +320,12 @@ pub(super) fn by_induction(f: &Formula, params: &Params) -> Option<Formula> {
         }
         Formula::Implies(a, b) => Some(Formula::Implies(a.clone(), Box::new(by_induction(b)?))),
         Formula::Quant { exists: false, var, range, body } => {
-            if let Some(g) = first(range.as_deref()).and_then(|from| steps(var, range, body, from, params)) {
-                return Some(g);
+            if let Some(from) = first(range.as_deref()) {
+                // n ≥ 5 ⇒ … は、5 から始める
+                let (from, body) = later(var, body, from);
+                if let Some(g) = steps(var, range, &body, from, params) {
+                    return Some(g);
+                }
             }
             // ∀n ∀x は ∀x ∀n と同じ
             if let Formula::Quant { exists: false, var: x, range: r, body: inner } = &**body {
@@ -320,6 +341,30 @@ pub(super) fn by_induction(f: &Formula, params: &Params) -> Option<Formula> {
         }
         _ => None,
     }
+}
+
+/// 条件 $n\ge5$ を、初めの番号に
+fn later(n: &str, body: &Formula, from: i64) -> (i64, Formula) {
+    let Formula::Implies(a, b) = body else { return (from, body.clone()) };
+    let bound = |f: &Formula| -> Option<i64> {
+        let Formula::Chain(c) = f else { return None };
+        let whole = |v: f64| (v.abs() < 1e6).then_some(v);
+        let v = match (c.exprs.as_slice(), c.rels.as_slice()) {
+            ([Expr::Var(v), Expr::Num(k)], [Rel::Ge]) | ([Expr::Num(k), Expr::Var(v)], [Rel::Le]) if v == n => whole(k.ceil())?,
+            ([Expr::Var(v), Expr::Num(k)], [Rel::Gt]) | ([Expr::Num(k), Expr::Var(v)], [Rel::Lt]) if v == n => whole(k.floor() + 1.0)?,
+            _ => return None,
+        };
+        Some(v as i64)
+    };
+    let all = if let Formula::And(v) = &**a { v.clone() } else { vec![(**a).clone()] };
+    let start = all.iter().filter_map(bound).fold(from, i64::max);
+    let mut rest: Vec<Formula> = all.into_iter().filter(|f| bound(f).is_none()).collect();
+    let body = match rest.len() {
+        0 => (**b).clone(),
+        1 => Formula::Implies(Box::new(rest.remove(0)), b.clone()),
+        _ => Formula::Implies(Box::new(Formula::And(rest)), b.clone()),
+    };
+    (start, body)
 }
 
 /// 値を別に決めてある項の、いちばん大きい番号
@@ -360,6 +405,12 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64, params: 
             Kind::Sum(_, _, lo, _) if from + kept.low < linear(lo, n)?.1 - 1 => return None,
             Kind::Factorial if from + kept.low < 0 => return None,
             Kind::Factorial => given.push(chain(num(1), Rel::Le, Expr::Var(Reader::letter(k, 0)))),
+            Kind::Power(base, c) => {
+                // 底が 1 より大きければ、初めの番号の値より小さくならない
+                let start = positive(base).map_or(0.0, |b| b.powi((c * (from + kept.low)) as i32));
+                let least = if positive(base) >= Some(1.0) && (1.0..1e9).contains(&start) { start.floor() } else { 0.0 };
+                given.push(chain(Expr::Num(least), if least > 0.0 { Rel::Le } else { Rel::Lt }, Expr::Var(Reader::letter(k, 0))));
+            }
             Kind::Terms(name, r, ..) => {
                 order = order.max(*r);
                 if let Some(last) = last_pinned(name, params) {
@@ -382,5 +433,9 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64, params: 
         return None;
     }
     let step = letters.into_iter().rev().fold(step, |f, v| all(v, None, f));
-    Some(Formula::And(base.chain([all(n.to_string(), range.clone(), step)]).collect()))
+    // 数で確かめた番号より先だけで、次の番号を言えばよい
+    let after = SetE::Interval { lo: num(from + FIRST.max(late - from)), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true };
+    let powers = reader.kept.borrow().iter().any(|k| matches!(k.kind, Kind::Power(..)));
+    let range = if powers || from > first(range.as_deref()).unwrap_or(from) { Some(Box::new(SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(after)))) } else { range.clone() };
+    Some(Formula::And(base.chain([all(n.to_string(), range, step)]).collect()))
 }

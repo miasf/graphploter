@@ -57,7 +57,7 @@ pub(super) fn meromorphic(t: &Term, z: &str) -> bool {
             }
         }
         Term::Fn(f, a) => {
-            matches!(f, Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Sinh | Func::Cosh | Func::Tanh | Func::Exp)
+            matches!(f, Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Sinh | Func::Cosh | Func::Tanh | Func::Exp | Func::Gamma | Func::Zeta)
                 && a.len() == 1
                 && meromorphic(&a[0], z)
         }
@@ -391,6 +391,13 @@ fn collect_poles(t: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, 
                 Func::Tan | Func::Sec => zeros(&call(Func::Cos, vec![g.clone()]), z, center, rad, budget, out)?,
                 Func::Cot | Func::Csc => zeros(&call(Func::Sin, vec![g.clone()]), z, center, rad, budget, out)?,
                 Func::Tanh => false,
+                Func::Gamma | Func::Zeta => match super::known_poles::poles(*f, g, z, center, rad) {
+                    Some(p) => {
+                        out.extend(p);
+                        true
+                    }
+                    None => false,
+                },
                 _ => true,
             };
             Ok(ok && collect_poles(g, z, center, rad, budget, out)?)

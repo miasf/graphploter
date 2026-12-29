@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use super::read::{parens, Form, OpDef, Role};
 use super::{hidden, Flavor, Later, Shape, Short, Source, World};
 use crate::functions::Func;
-use crate::parser::{tokenize, Rel, Tok, Token};
+use crate::parser::{tokenize, Constant, Rel, Tok, Token};
 use crate::value_logic::rewrite::{brackets, LEVELS};
 use crate::views::{split_args, written};
 
@@ -1087,13 +1087,56 @@ impl World {
     }
 }
 
+/// 括弧の無い関数の引数 `sin 2 pi x`（続けて書いた数・π・文字の積）の、字句の始まりと終わり。文字 `names` の入った、2 つ以上の因子の積だけ
+/// （括弧で囲った値を入れると、`sin 2 pi (1/4)` = sin(2π)·(1/4) と、引数が途中で切れるため）
+fn bare_products(toks: &[Token], names: &[&String]) -> Vec<(usize, usize)> {
+    // 開き括弧の次から、閉じ括弧の次まで
+    let after = |from: usize| {
+        let mut depth = 0;
+        (from..toks.len()).find(|&k| {
+            depth += match toks[k].tok {
+                Tok::LParen | Tok::Sub => 1,
+                Tok::RParen => -1,
+                _ => 0,
+            };
+            depth == 0
+        }).map_or(toks.len(), |k| k + 1)
+    };
+    let power = |k: usize| if toks.get(k).is_some_and(|t| t.tok == Tok::Caret) && toks.get(k + 1).is_some_and(|t| t.tok == Tok::LParen) { after(k + 1) } else { k };
+    let mut out = Vec::new();
+    for (k, t) in toks.iter().enumerate() {
+        if !matches!(t.tok, Tok::Func(_) | Tok::Recip(..)) {
+            continue;
+        }
+        let from = power(k + 1);
+        let (mut at, mut factors, mut hit) = (from, 0, false);
+        while let Some(t) = toks.get(at) {
+            match &t.tok {
+                Tok::Num(_) if factors == 0 => {}
+                Tok::Const(Constant::Pi | Constant::I) => {}
+                Tok::Var(v) if toks.get(at + 1).is_none_or(|t| t.tok != Tok::LParen) => hit |= names.contains(&v),
+                _ => break,
+            }
+            factors += 1;
+            at = power(at + 1);
+        }
+        if hit && factors > 1 {
+            out.push((from, at));
+        }
+    }
+    out
+}
+
 /// 式の文字を、括弧で囲った文に入れ替える
 pub(crate) fn substitute(body: &str, names: &[&String], args: &[String]) -> Option<String> {
     let toks = tokenize(body).ok()?;
     let chars: Vec<char> = body.chars().collect();
+    let products = bare_products(&toks, names);
     let mut out = String::new();
-    for w in toks.windows(2) {
+    for (k, w) in toks.windows(2).enumerate() {
         let text: String = chars[w[0].pos..w[1].pos].iter().collect();
+        products.iter().filter(|p| p.1 == k).for_each(|_| out.push(')'));
+        products.iter().filter(|p| p.0 == k).for_each(|_| out.push('('));
         match &w[0].tok {
             Tok::Var(v) if names.contains(&v) => {
                 let at = names.iter().position(|n| *n == v)?;
@@ -1103,5 +1146,6 @@ pub(crate) fn substitute(body: &str, names: &[&String], args: &[String]) -> Opti
             _ => out += &text,
         }
     }
+    products.iter().filter(|p| p.1 + 1 >= toks.len()).for_each(|_| out.push(')'));
     Some(out)
 }

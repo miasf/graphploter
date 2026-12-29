@@ -52,6 +52,11 @@ pub(crate) fn uses_log(line: &str) -> bool {
     line.contains("Log") || USERS.with(|u| u.borrow().iter().any(|n| line.contains(&format!("{n}("))))
 }
 
+/// 文に、自分で決めたかどうかで読み方の変わる名前（[`function`]）が出てくるか
+pub(crate) fn mentioned(text: &str) -> bool {
+    text.contains('{') && NAMES.iter().any(|n| text.contains(n.0))
+}
+
 /// 波括弧の名前 `{Log}` を関数として読むときの、関数の名前。自分で決めた名前・ほかの名前は None
 pub(crate) fn function(name: &str) -> Option<&'static str> {
     let (own, f) = NAMES.iter().find(|n| n.0 == name)?;

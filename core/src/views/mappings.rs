@@ -84,6 +84,20 @@ fn arrow(line: &str) -> Option<Declared> {
     Some(Declared { name: name_of(name)?, from: from.into(), to: to.into() })
 }
 
+/// 矢印の写像 `@arrow f=⦃(x,y)∣((x,y)∈X×Y)∧(y=式)⦄` で名前が `name` なら、X の文・元の文字・式の文
+pub(crate) fn arrow_rule(line: &str, name: &str) -> Option<(String, String, String)> {
+    let d = arrow(line).filter(|d| d.name == name)?;
+    let inner = braced(bare(line.split_once('=')?.1))?;
+    let (point, cond) = inner.split_once('∣')?;
+    let point = point.trim();
+    let point = point.strip_prefix('(').and_then(|p| p.strip_suffix(')')).unwrap_or(point);
+    let [x, y] = split(point, |c| c == ',')[..] else { return None };
+    let (x, y) = (name_of(x)?, y.trim());
+    let [_, rule] = set_of_sets::conjuncts(cond)[..] else { return None };
+    let value = bare(rule).strip_prefix(y)?.trim_start().strip_prefix('=')?.trim().to_string();
+    Some((d.from, x, value))
+}
+
 /// 逆像・像を探す定義域（ℝ のすべてなら None）。`lines` は式の一覧の行
 pub(crate) fn domain<'l>(name: &str, mut lines: impl Iterator<Item = &'l str>) -> Option<String> {
     let d = lines.find_map(|l| declaration(l).filter(|d| d.name == name))?;

@@ -199,6 +199,8 @@ function statement(latex: string, convert: (latex: string) => string): string | 
     if (!head) return null
     const names = head[1].split(',').map(strip)
     const rest = s.slice(head[0].length)
+    // 直交する行列の集まり O(n)・SO(n) は、部分空間でない（core/src/views/expansion/isotropy.rs が読む）
+    if (/^\s*(?:S?O|\\(?:operatorname|mathrm)\s*\{\s*S?O\s*\})\s*(?:\\left\s*)?\(/.test(rest)) return null
     // 範囲の終わり: 次の ∀・コンマ・コロン・本文の括弧（\operatorname{polys}(…) の括弧は、範囲のもの）
     const space = /^\s*(?:\\operatorname\s*\{\w+\}\s*(?:\\left\s*)?\([^()]*\)|\\mathbb\s*(?:\{\s*\w\s*\}|\w)(?:\s*_\s*(?:\d|\{\d+\}))?(?:\s*\^\s*(?:\w|\{[^{}]*\}))?|M_\s*(?:\w|\{[^{}]*\})\s*(?:\\left\s*)?\([^()]*\)|[A-Z](?:_(?:\w|\{\w+\}))?)/.exec(rest)
     if (!space) return null

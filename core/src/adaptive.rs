@@ -10,34 +10,58 @@
 //! - 1 回のパスで、調べる三角形の斜辺の中点を集めて（辺ごとに 1 回）まとめて計算する
 
 use std::collections::{HashMap as StdMap, HashSet as StdSet};
-use std::hash::{BuildHasherDefault, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
 /// 整数の組を鍵にする表用の、速いハッシュ（標準の SipHash は、ここでは遅すぎる）
 #[derive(Default, Clone, Copy)]
 pub struct FastHasher(u64);
 
 impl Hasher for FastHasher {
+    #[inline]
     fn finish(&self) -> u64 {
         self.0
     }
+    #[inline]
     fn write(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.write_u64(b as u64);
         }
     }
+    #[inline]
     fn write_u32(&mut self, x: u32) {
         self.write_u64(x as u64);
     }
+    #[inline]
     fn write_u64(&mut self, x: u64) {
         self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
     }
+    #[inline]
     fn write_usize(&mut self, x: usize) {
         self.write_u64(x as u64);
     }
 }
 
-pub type HashMap<K, V> = StdMap<K, V, BuildHasherDefault<FastHasher>>;
-pub type HashSet<K> = StdSet<K, BuildHasherDefault<FastHasher>>;
+/// [`FastHasher`] を作るもの。`BuildHasherDefault` と同じ値で、`hash_one` が呼ぶ側へ埋め込まれるようにした
+/// （埋め込みの上限を下げて組み立てる wasm でも、表を引くたびに関数を呼ばないように。docs/perf/wasm-size.md）
+#[derive(Default, Clone, Copy)]
+pub struct FastBuild;
+
+impl BuildHasher for FastBuild {
+    type Hasher = FastHasher;
+    #[inline]
+    fn build_hasher(&self) -> FastHasher {
+        FastHasher::default()
+    }
+    #[inline]
+    fn hash_one<T: Hash>(&self, x: T) -> u64 {
+        let mut h = FastHasher::default();
+        x.hash(&mut h);
+        h.finish()
+    }
+}
+
+pub type HashMap<K, V> = StdMap<K, V, FastBuild>;
+pub type HashSet<K> = StdSet<K, FastBuild>;
 
 /// 細かくする回数と量の上限
 #[derive(Debug, Clone, Copy)]
@@ -133,6 +157,7 @@ struct State<V> {
 }
 
 impl<V: Clone> State<V> {
+    #[inline]
     fn add_tri(&mut self, v: [u32; 3], history: [f64; 2]) -> u32 {
         let id = self.tris.len() as u32;
         self.tris.push(Tri {

@@ -13,21 +13,27 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CHANCE_EXPANSIONS } from './views/chanceExpansions.ts'
+import { SAMPLES as AREAS } from './views/areas.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
+import { SAMPLES as PARTIAL_SUMS } from './views/partialSums.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
+import { SAMPLES as FIBRES } from './views/fibres.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
+import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
+import { SAMPLES as TRUTH_FORMS } from './views/truthForms.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  act: ACT, areas: AREAS, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -48,7 +54,9 @@ export const NEW_FIELDS = [
 ]
 
 /** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など）。今は 1 つも無い */
-export const SMALL_GROUPS: Record<string, string> = {}
+export const SMALL_GROUPS: Record<string, string> = {
+  '確率を項に分ける': '「確率の分布」が 25 個で一杯。題材（量を項の和に分ける・見えない状態の列）がほかの欄と違う',
+}
 
 /** 規則が指す題（rest は、ほかの規則が取らなかったものなので、ここでは空） */
 function ruleLabels(rule: Rule): string[] {
@@ -628,6 +636,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '多次元の図形・関数', labels: [
         '3変数の関数 w = sin x + sin y + sin z の等値面（w を動かす）',
         '4 変数の関数の、値が c の面 — w と c のつまみを動かすと、面が 2 枚に割れたり、1 枚につながったりする',
+        '重なった 2 つの玉を、視線の上の合計で見分ける — p は 2 つを結ぶ線の向き。p を 1.57 に近づけると押した視線の上に山が 2 つ並び、合計は √π/2 ≈ 0.886 からその 2 倍へ増える。⚙ の「奥行きの読み方」を「一番大きい値」にすると、重なっていても 1 つのときと同じ色',
         '2 つの数を返す関数を、両方とも決める — 残る点は 1 本の線。成分 1 か成分 2 だけを決めると、線をふくむ面になる',
       ] },
       { old: '4次元', labels: [
@@ -735,6 +744,7 @@ export const PLACEMENT: readonly Placement[] = [
         '1 つの部品だけで、どこまで作れるか — 点は 2 つの入力の関数 16 個の全部で、● が部品 f をつないで作れるもの。▶ で 1 段ずつ増える。a = 1 の f は「両方 1 でなければ 1」で、全部が作れる。a = 0 の f はただの「かつ」で、3 個で止まる',
       ] },
       { old: '論理', file: 'walsh' },
+      { old: '論理', file: 'truthForms' },
       { old: '論理', labels: [
         '0・1 の写像をくり返すと、どの状態も固定点か周期に入る — 係数 a, b, c, k を 0 と 1 で切り替えると、矢印のつながり方が変わる。(a∧k)⊕(b∧c) が 1 のときだけ 1 対 1 で、○（二度と戻らない状態）が無い。点を押すと、▶ はそこから',
       ] },
@@ -816,6 +826,7 @@ export const PLACEMENT: readonly Placement[] = [
         '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
       ] },
       { old: '関係と写像', file: 'mappings' },
+      { old: '関係と写像', file: 'fibres' },
       { old: '関係と写像', file: 'shorthand' },
       { old: '動かして確かめる', labels: [
         '引いてから影を取るか、影を取ってから引くか — A（青）と B（緑）は 1 段ちがいで、重なる点は無い。だから A から B を引いても減らず、横の位置だけを見た影 S（赤。高さ −1 に描いた）には n 個とも残る。先に影を取ると A と B の影は同じなので、引いた T は空集合。高さ −2 には何も出ない',
@@ -1116,6 +1127,11 @@ export const PLACEMENT: readonly Placement[] = [
     field: '線型代数', title: '行列の動き',
     // 行列が平面や空間を伸ばす・回す・傾ける
     from: [
+      // 足した番号を開いて見る
+      { old: 'ベクトル・行列', labels: [
+        '行列のかけ算は、何枚の表の重ね合わせか — 左の表の列 k と、右の表の行 k だけで 1 枚の表ができ、全部重ねると答え C。答えの升をたたくと、その数になる足し算が右の棒に開く。棒をたたくと、その 1 枚だけになる（a を動かすと、1 枚目だけが変わる）',
+        '「いちばん大きい」と「足す」は、順番を替えると答えが変わる — 上は行ごとに足してからいちばん大きい行、下は列ごとのいちばん大きい数を足したもの。a が 0 だと 1 と 2。a を 1 にすると、どちらも 2 でそろう',
+      ] },
       { old: '線形写像', labels: [
         'せん断 (1 a; 0 1) — 面積が変わらない（det = 1。a を再生）',
         '回転 — 自動（回転として。縮まずに回る）と まっすぐ（途中で縮む）を並べる',
@@ -1327,6 +1343,7 @@ export const PLACEMENT: readonly Placement[] = [
         '掛けた後の行列式は、列を 2 本ずつ選んだ積の和 — 横長の表と縦長の表を掛けた行列式を、2 通りに計算する。s を動かすと両方の数が変わるのに、いつも同じ。升は、選んだ 2 列の小さな行列式',
         'どの大きさでも、同じ式で書ける — 対角だけが 2 で、ほかは全部 1 の表。大きさ n も、選ぶ行と列の数 k も文字のまま、小さな行列式の和が答えになる。係数を 1 つ変えた赤い行は、合わない大きさまで言い当てる',
       ] },
+      { old: 'ベクトル・行列', file: 'areas' },
       { old: 'ベクトル・行列', file: 'clifford' },
     ],
   },
@@ -1347,6 +1364,12 @@ export const PLACEMENT: readonly Placement[] = [
         '終わりの無い行列の、角をのぞく — 微分は「1 つ上へずらして、番号を掛ける」マス目だった。左上だけを切り取って計算すると、右下のすみに −3 というおつりが残る',
         '丸い波だけで、まっすぐな線をまねる — n を増やすと、赤い波が斜めの線に寄っていく。どの波をどれだけ混ぜるかは、線に「影」を落として決めている（端の角だけは、いつまでも頑固）',
         '終わりの無い棒を、全部つなぐと — c を下げると棒の減り方がゆるくなる。c が 1 まで下がると、つないだ長さが急に無限大に化ける。高さはどれも 0 に近づくのに',
+      ] },
+      // 自分で決めた積の表・対称性での分け方
+      { old: 'ベクトル・行列', file: 'products' },
+      // 別の関数の冪・関数と行列での展開
+      { old: '極限', labels: [
+        '関数を動かしても、行列を動かしても、同じ形に展開できる — 青は、線 u(t) = t を x だけ持ち上げたときの J。赤は N 次の項まで足したもので、3 次でちょうど重なる。行列の (X + H)³ も同じだが、掛ける順が残るので 3X²H とは書けない',
       ] },
     ],
   },
@@ -1514,6 +1537,10 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '数列', labels: [
         '足し続けても 2 には届かない — 青い点は 1/k² を n 個足した和（横は n/10）。赤い線の高さ c を動かすと「どの n でも c より小さい」の真偽が変わる。境目は π²/6（紫）で、そこから上は、比べる和ではさんで真と言える',
       ] },
+      // 別の関数の冪・関数と行列での展開
+      { old: '極限', labels: [
+        'x ではなく eˣ − 1 で割り出す目盛り — 直線 y = x を、u = eˣ − 1 の冪 u − u²/2 + u³/3 − ⋯ でまねる。N を ▶ で増やすと、緑の範囲（x < ln 2）の中だけ直線に重なる。⚙ の「横の軸」を u にすると、同じ範囲が −1 < u < 1 になる',
+      ] },
     ],
   },
   {
@@ -1637,6 +1664,8 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '数学の記法', rest: true },
       { old: '極限', labels: [
         '2 次の判定が効かない停留点 — x⁴ + y⁴（極小）・x⁴ − y⁴（鞍点）・−(x⁴ + y⁴)（極大）は原点のヘッセ行列がどれも 0',
+        'どの直線で切っても谷底なのに、谷底ではない — (y − x²)(y − 3x²) の原点。直線 y = mx の上ではいつも正（傾き m を動かす）。ところが赤い曲線 y = cx² の上は、c が 1 と 3 の間だけ負になる',
+        '曲面を、次数ごとの部品に分ける — 1/(1 − x − y) を点 (a, b) のまわりの多項式でまねる。⚙ の「見せるもの」で、元の式・選んだ 1 項・足した所まで・差を切り替える。赤い点をつかむと中心が動く。線の外では、N を増やしても近づかない',
       ] },
       { old: '動かして確かめる', labels: [
         '折れ目では、行きと帰りの傾きが合わない — 面 z = max(x, y) の原点から、赤は θ の向き、青は逆向きへ 1 だけ進む。先の点の高さが、その向きの傾き。なめらかな面なら 2 つの高さの和は 0 だが、θ = 0 では 1 と 0。和が 0 になるのは、折れ目に沿う θ = π/4 のときだけ',
@@ -2245,6 +2274,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '特殊関数と直交多項式', labels: [
         '|Y₃²| を半径にした面 — 大きさだけを取ると φ による回り方が消え、z 軸のまわりの回転体（上下 2 つの輪）になる',
       ] },
+      { old: '特殊関数と直交多項式', file: 'partialSums' },
     ],
   },
   // ---- 微分方程式と力学系 ----
@@ -2757,7 +2787,7 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: '位相幾何', labels: [
         '尖り y² − x³ = 0 と、まわりの等高線 y² − x³ = c（c ≠ 0 ならなめらかな曲線で、c = 0 のときだけ原点が尖る。c を ▶）',
-        '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0 なので、crit は極値か鞍かを判定できないと出す）',
+        '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0。crit は 3 次の項 r³ cos 3θ を見て、極値でないと答える）',
         'z = Re((x + iy)⁴)（谷が 4 つの鞍。高さ 0 の平面との交わりは原点で交わる 4 本の直線で、45° ごとに上と下が入れ替わる）',
         '3 次の停留点 z = x³ + xy²（高さ 0 の平面との交わりは x = 0 の 1 本だけ）',
         '3 次の停留点 z = x³ − xy²（高さ 0 の平面との交わりが x = 0 と y = ±x の 3 本）',
@@ -2965,6 +2995,11 @@ export const PLACEMENT: readonly Placement[] = [
         '円板に点をむらなくまくには — 半径を U^p、向きを 2πV で決める。p = 1（半径を一様に選ぶ）では真ん中に集まり、p = 1/2 でどの六角のマスもほぼ同じ数。p を 0 に近づけると縁に集まる。上と右は、横と縦の値の分布',
       ] },
     ],
+  },
+  {
+    field: '確率・統計・離散', title: '確率を項に分ける',
+    // キュムラント・組み分け・主効果と交互作用・直交多項式・見えない状態の列
+    from: [{ old: '確率・統計・情報', file: 'chanceExpansions' }],
   },
   {
     field: '確率・統計・離散', title: 'でたらめな動き',

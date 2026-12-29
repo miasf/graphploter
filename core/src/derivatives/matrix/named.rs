@@ -46,7 +46,7 @@ fn derived(text: &str, sheet: &Sheet) -> Option<String> {
 /// 微分 1 つの式の文
 fn valued(piece: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(piece)?;
-    let f = super::found(&s, 0).filter(|f| !f.along.is_empty())?;
+    let f = super::found(&s, 0).filter(|f| !f.along.is_empty() && f.more.is_empty())?;
     let open = |n: &str| undecided_name(sheet, n);
     let matrices = |n: &str| defined(sheet, n) || open(n);
     let matrix = |t: &str| Scan::new(t).is_some_and(|s| s.names().iter().any(|n| matrices(n)));

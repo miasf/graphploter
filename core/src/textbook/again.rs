@@ -83,6 +83,11 @@ fn formula(line: &str, sheet: &Sheet) -> Option<String> {
     let (_, right) = line.split_once('=')?;
     let used = crate::generic::Scan::new(right)?.names();
     let decided = |n: &String| sheet.params.contains_key(n) || sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)) || l.split_once('∈').is_some_and(|(l, _)| name_of(l).as_ref() == Some(n)));
+    // 決めた行列・点の並びを渡した命令の値 `{sig}_12(W)={sig}_21(W)`・`{perm}(A)={perm}(B)` は、命令と同じ名前の関数の定義でなく主張
+    // （右辺が集合の `{ideals} (K)=⦃…⦄` は、集合の等式として命令の側が読む）
+    if (crate::views::named(&name) || crate::views::subscripted(&name).is_some()) && !set(right.trim()) && args.iter().all(decided) && !sheet.others.iter().any(|l| before(&l)) {
+        return Some(format!("1{}", line.trim()));
+    }
     // 積分・和で決めた関数 $\hat f(\xi)=\int\dots$ の $\hat f(\xi)=f(\xi)$ は、ほかの関数を使っていても主張
     let summed = |l: &String| before(&l) && ["@int", "@sum"].iter().any(|w| l.contains(w));
     if args.iter().any(decided) || !args.iter().any(|a| used.contains(a)) || used.iter().any(|n| *n != name && sheet.functions().contains_key(n)) && !sheet.others.iter().any(summed) {

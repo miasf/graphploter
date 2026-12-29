@@ -682,8 +682,33 @@ pub(super) fn text(t: &T, at: &Env) -> Option<String> {
     }
 }
 
-/// 大きい数の行列の det・rank・tr の値の文
+thread_local! {
+    /// 大きい数の行列の det・tr の、最後まで計算した値の文（[`large`]）
+    static LARGE: std::cell::RefCell<std::collections::HashMap<String, String>> = std::cell::RefCell::default();
+}
+
+/// 大きい数の行列の det・rank・tr の値の文。det・tr は成分の式と大きさだけで決まるので、終わった答えを覚える
+/// （行を読むたびに、成分の 200×200 個を並べ直していた。スライダーの値は、成分の式か大きさに入っているので、変われば別の答え）
 fn large(op: &str, entry: &T, rows: i64, cols: i64, tab: Table) -> Result<String, String> {
+    if op == "rank" {
+        return large_value(op, entry, rows, cols, tab);
+    }
+    let key = crate::timing::digest(&[&"matrix_text", &op, &rows, &cols, entry]);
+    if let Some(known) = LARGE.with(|l| l.borrow().get(&key).cloned()) {
+        return Ok(known);
+    }
+    let out = large_value(op, entry, rows, cols, tab)?;
+    LARGE.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.len() >= 64 {
+            l.clear();
+        }
+        l.insert(key, out.clone());
+    });
+    Ok(out)
+}
+
+fn large_value(op: &str, entry: &T, rows: i64, cols: i64, tab: Table) -> Result<String, String> {
     const BIG: &str = "計算が大きすぎます";
     if op != "rank" && rows != cols {
         return Err(format!("{op} は正方行列で使えます（{rows}×{cols} の行列です）"));

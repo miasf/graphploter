@@ -142,7 +142,7 @@ fn normalize(mut terms: Vec<(Rat, Term)>, order: Rat) -> Ser {
     Ser { terms: out, order }
 }
 
-pub fn s_add(a: &Ser, b: &Ser) -> Ser {
+pub(super) fn s_add(a: &Ser, b: &Ser) -> Ser {
     let order = a.order.clone().min(b.order.clone());
     let mut t = a.terms.clone();
     t.extend(b.terms.iter().cloned());
@@ -157,7 +157,7 @@ pub fn s_scale(c: &Term, a: &Ser) -> Ser {
     normalize(a.terms.iter().map(|(e, x)| (e.clone(), mul(vec![c.clone(), x.clone()]))).collect(), a.order.clone())
 }
 
-pub fn s_mul(a: &Ser, b: &Ser, cap: &Rat) -> Ser {
+pub(super) fn s_mul(a: &Ser, b: &Ser, cap: &Rat) -> Ser {
     let (va, vb) = (a.valuation(), b.valuation());
     let order = (a.order.clone() + &vb).min(b.order.clone() + &va).min(cap.clone());
     let mut t = Vec::with_capacity(a.terms.len() * b.terms.len());
@@ -173,7 +173,7 @@ pub fn s_mul(a: &Ser, b: &Ser, cap: &Rat) -> Ser {
 }
 
 /// $\sum_{m=0}^{M} k_m u^m$（$u$ の指数は正）。`coef(m)` が None なら、そこで止める（多項式）
-fn compose(coef: &dyn Fn(usize) -> Option<Term>, u: &Ser, cap: &Rat) -> Result<Ser, Stop> {
+pub(super) fn compose(coef: &dyn Fn(usize) -> Option<Term>, u: &Ser, cap: &Rat) -> Result<Ser, Stop> {
     let w = u.valuation();
     if num::sign(&w) <= 0 {
         return Err(Stop::NotFound("級数の合成で、中身の先頭が 0 に近づきません".into()));
@@ -208,7 +208,7 @@ fn factorial_rat(m: usize) -> Rat {
 }
 
 /// $\frac{1}{s}$
-pub fn s_recip(s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
+pub(super) fn s_recip(s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
     let Some((v, c0)) = s.lead() else { return Err(Stop::NotFound("0 になる級数の逆数".into())) };
     // s = c0 h^v (1 + u)
     let inv_c0 = pow(c0.clone(), Term::int(-1));
@@ -267,7 +267,7 @@ pub fn s_pow_rat(s: &Ser, rr: &Rat, cap: &Rat) -> Result<Ser, Stop> {
 }
 
 /// $e^s$（$s$ は発散しない）
-pub fn s_exp(s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
+pub(super) fn s_exp(s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
     if s.has_negative() {
         return Err(Stop::NotFound("本質的特異点（e の肩が発散する）の展開はまだできません".into()));
     }
@@ -387,6 +387,7 @@ fn s_call(f: Func, args: &[Ser], cap: &Rat) -> Result<Ser, Stop> {
             let sg = sign_of(&c).ok_or_else(|| Stop::NotFound("符号の決まらない係数".into()))?;
             Ok(if f == Func::Sign { Ser::constant(Term::int(sg as i64), cap) } else if sg < 0 { s_neg(s) } else { s.clone() })
         }
+        Func::Gamma | Func::Zeta if bounded => super::known_poles::expand(f, &s.const_term(), &s.positive_part(), cap),
         Func::Sin | Func::Cos => Err(Stop::NotFound("振動（三角関数の中身が発散する）".into())),
         _ => Err(Stop::NotFound(format!("{f:?} の展開はまだできません"))),
     }

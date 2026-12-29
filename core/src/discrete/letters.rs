@@ -138,7 +138,35 @@ fn antiderivative(row: &Row) -> Option<String> {
 fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
     let out = equation(row, own);
     crate::expand::keep_params(row.params);
+    if let Ok(Shaped::Scene(_)) = &out {
+        if let Some(name) = unreadable_name(row.source) {
+            return Err(format!("{0} を決めた行 {0} = … を読めないので、この式が正しいかは決められません", crate::expand::screen_name(&name)));
+        }
+    }
     out
+}
+
+/// 文の中の、決めた行 `名前=右辺` が一覧にあるのに使えない名前（$p=1+2i+3j$ の $j$ が分からないときの $p$）。どんなものか分からないので、
+/// 勝手に動く数の文字として真偽を言わない。右辺がまだ決めていない数の文字の式だけ（$p=mv$）なら、数の文字のまま
+fn unreadable_name(source: &str) -> Option<String> {
+    let names = crate::generic::Scan::new(source)?.names();
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    fn plain(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) | Expr::Const(_) => true,
+            Expr::Neg(a) => plain(a),
+            Expr::Bin(_, a, b) => plain(a) && plain(b),
+            Expr::Call(_, v) => v.iter().all(plain),
+            _ => false,
+        }
+    }
+    names.into_iter().filter(|n| !crate::expand::is_defined(n)).find(|n| {
+        let head = crate::views::written(n);
+        lines.iter().filter(|l| l.trim() != source.trim()).filter_map(|l| l.split_once('=')).any(|(h, r)| {
+            h.trim() == head && !crate::parser::parse_with(r, &crate::expand::names()).is_ok_and(|e| plain(&e) && !crate::parser::uses_i(&e))
+        })
+    })
 }
 
 fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
@@ -169,7 +197,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if jacobian {
         chain.exprs = chain.exprs.iter().map(|e| crate::views::coordinate_functions::opened(e).unwrap_or_else(|| e.clone())).collect();
     }
-    if (named || jacobian) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
+    // 角の文字のある偏微分の等式 $\frac\partial{\partial r}(r\cos\theta)=\cos\theta$ も
+    let polar = calculus && !circle && s.contains("@diff(") && !s.contains("@int") && !s.contains("@lim") && super::complex_letters::polar_slopes(&chain.exprs);
+    if (named || jacobian || polar) && chain.exprs.len() >= 2 && chain.rels.iter().all(|r| *r == Rel::Eq) && !chain.exprs.iter().any(|e| calls_sum(e) || uses_sequence(e)) {
         if let Some(shaped) = super::complex_letters::identity(row, &chain.exprs) {
             return Ok(shaped);
         }
@@ -220,6 +250,10 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         }
         alone = true;
     }
+    // 記号のある行の t だけの等式 $\sum_{i=0}^3\binom3it^i(1-t)^{3-i}=1$ も（t が図の座標でないとき）
+    if letters.is_empty() && !alone && signed && !row.params.contains_key("t") && matches!(free.as_slice(), [t] if t == "t") && crate::equation::coord_index("t").is_none_or(|k| k >= row.space.dims) {
+        alone = true;
+    }
     let letters = if alone { free.clone() } else { letters };
     if let Some(kind) = super::kronecker::answer(&chain.exprs, &free, row.params) {
         return Ok(Shaped::Scene(Scene::new(kind)));
@@ -261,7 +295,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
-        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")).cloned().collect();
+        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
         let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
         if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
             numbers.clear();
@@ -275,6 +309,8 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     }
     let mut ends = Vec::new();
     let mut whole = integers(&chain.exprs, &letters, &mut ends);
+    // その文字で微分しているなら、整数だけを動く番号でなく実数（d/dk sin πk = π(−1)^k は、実数の k では偽）
+    whole.retain(|n| !chain.exprs.iter().any(|e| differentiates(e, n)));
     numbers.retain(|n| !whole.contains(n));
     whole.append(&mut numbers);
     if scale && free.iter().any(|n| n == "t") {
@@ -347,6 +383,17 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             }
         }
     }
+    // 二項係数の和などは、番号の漸化式で（反例の無かった式だけ）
+    let mut climbed = None;
+    if undecided && kind.is_empty() && tried > 0 && !whole.is_empty() {
+        climbed = by_recurrence(&chain.exprs, &free, &whole, row.params);
+        undecided = climbed.is_none();
+    }
+    // 約数の和・乗法的関数は、素数べきでの値で
+    if undecided && kind.is_empty() && tried > 0 && whole.len() == free.len() && chain.exprs.windows(2).all(|p| crate::judge::arithmetic::same(&p[0], &p[1], &free, false, row.params)) {
+        let names = free.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
+        kind = format!("成り立つ（真）。どの正の整数 {names} でも（{}）", crate::judge::PRIME_POWERS);
+    }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();
     if kind.is_empty() {
@@ -369,14 +416,54 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
                 about.push(list(reals));
             }
             let order = if ends.is_empty() { "" } else { "。和・積分の下の端 ≦ 上の端のとき" };
-            format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ{order}{unseen}）", about.join("、"))
+            let how = match climbed {
+                Some(true) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた",
+                Some(false) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた。階乗の中が 0 以上になる範囲で",
+                None => "両辺を別々に計算した式が同じ",
+            };
+            format!("成り立つ（真）。両辺が決まるどの {} でも（{how}{order}{unseen}）", about.join("、"))
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
 }
 
+/// どの 2 つの辺も、和の漸化式で等しいと示せるか。階乗の中の正負が番号の範囲から言えたかも返す
+fn by_recurrence(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<bool> {
+    use crate::parser::{Formula, SetE};
+    let sure = |need: Formula| {
+        let all = whole.iter().fold(need, |f, n| Formula::Quant { exists: false, var: n.clone(), range: Some(Box::new(SetE::Numbers('ℤ'))), body: Box::new(f) });
+        crate::judge::holds(&all, params) == Some(true)
+    };
+    let mut clear = true;
+    for pair in sides.windows(2) {
+        if proved(&pair[0], &pair[1], free, whole, params) {
+            continue;
+        }
+        clear &= crate::judge::creative::proved(&pair[0], &pair[1], free, whole, false, &sure, params)?.needs.is_empty();
+    }
+    Some(clear)
+}
+
+/// 数を入れる文字 $t$ で微分している式 $\frac d{dt}\lvert\gamma(t)\rvert^2$ は、微分してから数を入れる形 `@at(式, t, 数)` に
+/// （数を先に入れると、定数の微分で 0 になり、正しい等式を偽と言う）。そういう文字が無ければ None
+fn after_differentiating(e: &Expr, params: &Params) -> Option<Expr> {
+    let found = std::cell::RefCell::new(Vec::<String>::new());
+    let _ = e.rewrite(&|x| {
+        if let Expr::Binder { op, var, .. } = x {
+            let mut found = found.borrow_mut();
+            if op == "diff" && params.contains_key(var) && !found.contains(var) {
+                found.push(var.clone());
+            }
+        }
+        None
+    });
+    let found = found.into_inner();
+    let point = found.iter().flat_map(|v| [Expr::Var(v.clone()), Expr::Num(params[v].re)]);
+    (!found.is_empty()).then(|| Expr::Op { op: "at".into(), args: std::iter::once(e.clone()).chain(point).collect() })
+}
+
 /// 文字 `v` での微分が入っているか
-fn differentiates(e: &Expr, v: &str) -> bool {
+pub(super) fn differentiates(e: &Expr, v: &str) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
         found.set(found.get() || matches!(x, Expr::Binder { op, var, .. } if op == "diff" && var == v) || matches!(x, Expr::Apply { primes: 1.., args, .. } if args.iter().any(|a| a.uses_var(v))));
@@ -734,6 +821,12 @@ pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
 
 /// 値（複素数のまま）と、数値の手続きを通ったか
 pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
+    let placed = after_differentiating(e, params);
+    let mut open = params.clone();
+    if let Some(Expr::Op { args, .. }) = &placed {
+        open.retain(|n, _| !args[1..].iter().step_by(2).any(|v| *v == Expr::Var(n.clone())));
+    }
+    let (e, params) = (placed.as_ref().unwrap_or(e), &open);
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;
