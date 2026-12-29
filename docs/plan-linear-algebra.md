@@ -555,8 +555,13 @@ $E(p)=p(x+1)$ の $E(x^2)$（$p$ と $x+1$ の積と読んで $(x+1)x^2$）・$D
 | 場合分けの成分 $A_{ij}$（$i\le2,j\le2$） | 誤り（当てはまらない場合の $A_{13}$ を読んだ） |
 | $P=\begin{pmatrix}O&I_2\\I_1&O\end{pmatrix}$ の $PP^{\mathsf T}=I$ | 偽（反例 $I_1=0$） |
 | $\det(\lambda I-M)=(\det(\lambda I-A))^2$ | 誤り |
+| $\operatorname{tr}(A^{\mathsf T}A)=\sum_{i,j}A_{ij}^2$（A は動く行列） | 「偽」（$A_{ij}^2$ を、添字と上付きの引数を持つ関数と読んだ） |
+| $M=\begin{pmatrix}A&O\\O&I_2\end{pmatrix}$ の $M_{33}$・$M_{11}$ | 「2×2 の行列」と断る・厳密値が $A$ |
 
-- 作ったもの: `core/src/matrix_letters.rs`（宣言した行列。頭に ∀ を付けて行列の文の判定へ）・`core/src/views/block_quantified.rs`（∀・∃ の中の大きさ）・`core/src/views/block_powers.rs`（文字の累乗）・`core/src/textbook/settled_cases.rs`
+- 作ったもの: `core/src/matrix_letters.rs`（宣言した行列。頭に ∀ を付けて行列の文の判定へ）・`core/src/views/block_quantified.rs`（∀・∃ の中の大きさ）・`core/src/views/block_powers.rs`（文字の累乗）・`core/src/judge/matrix_entries.rs`（行列を動く文の中の番号の和と量化）・`core/src/textbook/block_literals.rs`（並べた全体の大きさ）・`core/src/textbook/settled_cases.rs`
+- テンソルの土台（担当 tn1）と合わせた: ブロック行列は数の表と読まない・番号の表を決めた行を自分自身と比べない（`core/src/tensors.rs`・`tensors/calc.rs`・`tensors/branches.rs`）
+- 前後の比べ: サンプルの全部の行 5165 行の図・種類の文は、取り込んだ本体の版（integ-1229i）と同じ。ハッシュの違う 203 行は、本体の版を 2 回流しても違う行と同じ
+- 確かめの組み立て: この版は、クラウドの機械（15 GB）では `CARGO_INCREMENTAL=0` でないとメモリ不足で止まることがあった。スワップを 12 GB 足すと止まらなかった
 - 決めたこと: 「どの n でも」の文なのに両辺の大きさが合う n が限られるとき（$\forall n\ \begin{pmatrix}I_n&O\\O&I_n\end{pmatrix}=I_4$）は、偽でなく「大きさが合うのは n = 2 のときだけ」の誤りにする。宣言だけで決めていない行列の値の行 $\det A$ は、今までどおり誤り
 - まだ答えられない: 大きさが文字のままの $A\in M_n(\mathbb R)$（n を決めるよう言う）・$\exists A\ \det\begin{pmatrix}A&O\\O&O\end{pmatrix}=1$（どの大きさでも成り立たないことを、∃ の文では示せない）・複素行列の $A^\dagger$ の文
 

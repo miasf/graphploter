@@ -201,9 +201,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if entry(v))))
     };
     let mut made: BTreeMap<String, String> = BTreeMap::new();
-    for _ in 0..lines.len() {
+    // 画面は、自分の行を一覧に入れずに頼む
+    let all: Vec<&str> = lines.iter().copied().chain(own.iter().map(String::as_str)).collect();
+    for _ in 0..all.len() {
         let before = made.len();
-        for l in &lines {
+        for l in &all {
             let Some(name) = left_name(l).filter(|n| !made.contains_key(n) && !letters.iter().any(|x| part(n, &x.name))) else { continue };
             let Some(right) = Scan::new(l).filter(|s| s.tok(1) == Some(&Tok::Rel(Rel::Eq))).map(|s| s.from(2)) else { continue };
             let opened = made.iter().try_fold(right, |t, (n, v)| replaced(&t, n, &format!("({v})")));
@@ -217,7 +219,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     for (row, own) in rows.iter_mut().zip(&own) {
         let Some(s) = Scan::new(own) else { continue };
-        if read(own).is_some() || left_name(own).is_some_and(|n| made.contains_key(&n) && s.tok(1) == Some(&Tok::Rel(Rel::Eq))) || !states(&s) || own.contains('∣') {
+        // S=A+B は、宣言した行列で決める行（ほかの行が決めた名前の 2 行目は、等式）
+        if let Some(n) = left_name(own).filter(|n| made.contains_key(n) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && lines.iter().filter(|l| l.trim() != own).all(|l| left_name(l).as_deref() != Some(n))) {
+            let names: Vec<String> = letters.iter().filter(|x| uses(&made[&n], &x.name)).map(|x| crate::expand::screen_name(&x.name).to_string()).collect();
+            DECLARED.with(|d| *d.borrow_mut() = format!("{n}\n{}", names.join("、")));
+            *row = MARK.into();
+            continue;
+        }
+        if read(own).is_some() || !states(&s) || own.contains('∣') {
             continue;
         }
         let Some(text) = made.iter().try_fold(own.clone(), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
@@ -268,7 +277,12 @@ pub(crate) fn told(source: &str, params: &Params) -> Option<String> {
     if source != MARK {
         return None;
     }
-    let v = DECLARED.with(|d| read(&d.borrow()))?;
+    let text = DECLARED.with(|d| d.borrow().clone());
+    if let Some((name, by)) = text.split_once('\n') {
+        crate::expand::mark_def_line(name, None);
+        return Some(format!("{} の定義（決めていない行列 {by} の式。{0} の入ったほかの等式は、どの {by} でも成り立つかを確かめます）", crate::expand::screen_name(name)));
+    }
+    let v = read(&text)?;
     let names: Vec<String> = v.iter().map(|l| crate::expand::screen_name(&l.name)).collect();
     let field = |c: char| match c {
         'ℝ' => "実数",
@@ -310,6 +324,9 @@ mod tests {
         assert_eq!(row("P∈ℝ^(2×3),Q∈M_2(ℝ)", "QP=P"), "@forall(P∈ℝ^(2×3)) @forall(Q∈M_2(ℝ)) QP=P");
         // 決めた行を開く
         assert_eq!(row("A,B∈M_2(ℝ)\nS=A+B", "S^(T)=S"), "@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (A+B)^(T)=(A+B)");
+        assert_eq!(row("A,B∈M_2(ℝ)\nS=A+B", "S=A+B"), MARK);
+        assert_eq!(row("A,B∈M_2(ℝ)", "S=A+B"), MARK);
+        assert_eq!(row("A,B∈M_2(ℝ)\nS=A+B", "S=S^(T)"), "@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (A+B)=(A+B)^(T)");
         // 仮定の行
         assert_eq!(row("A∈M_2(ℝ)\nA^(T)=A", "@det A=1"), "@forall(A∈M_2(ℝ)) (((A^(T)=A))⇒(@det A=1))");
         // ベクトルの宣言も一緒に
