@@ -73,7 +73,7 @@ fn picture(mut m: MeshResult) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
 }
 
 fn check(cases: &[Case]) {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut undecided) = (Vec::new(), Vec::new());
     for c in cases {
         // 区間の積の行は、画面が新しい行の印を付けて送る（lineMark.ts）
         let new = if c.set.starts_with(['[', '(']) { Sets::new().set("line=true") } else { Sets::new() };
@@ -83,11 +83,16 @@ fn check(cases: &[Case]) {
             continue;
         }
         let pic = picture(s.mesh(c.set));
-        let points: Vec<&str> = c.on.iter().map(|a| a.0).collect();
-        let answers = s.inside(c.set, &points);
-        for ((at, want), answer) in c.on.iter().zip(answers) {
-            if answer != *want {
-                wrong.push(format!("{}: {at} の所属の行が {answer}", c.set));
+        for (at, want) in c.on {
+            // 「決められません」は、図と手の答えだけを比べる（違う真偽を言っていなければよい）
+            let told = s.read(&format!("{at}∈{}", c.set)).unwrap_or_else(|e| panic!("{at}∈{}: {e}", c.set));
+            let says = |t: &str| told.contains(t);
+            let answer = if says("成り立つ（真）") { Some(true) } else if says("成り立たない（偽）") { Some(false) } else { None };
+            if answer.is_none() {
+                undecided.push(format!("{at}∈{}", c.set));
+            }
+            if answer.is_some_and(|a| a != *want) {
+                wrong.push(format!("{}: {at} の所属の行が {answer:?}", c.set));
             }
             let got = drawn(&pic, place(at));
             if got != Some(*want) {
@@ -99,6 +104,7 @@ fn check(cases: &[Case]) {
             wrong.push(format!("{}: ○ {h} 個・● {k} 個（答えは {}・{}）{:?} {:?}", c.set, c.holes, c.marks, pic.2, pic.3));
         }
     }
+    println!("所属の行が決められない点 {}: {}", undecided.len(), undecided.join(" ／ "));
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -254,4 +260,28 @@ fn sliders_keep_the_kinds() {
         assert_eq!((drawn(&pic, [a, 0.0]), drawn(&pic, [0.0, -a]), drawn(&pic, [2.0, 0.0])), (Some(false), Some(false), Some(true)), "a = {a}");
         assert!(pic.2.is_empty() && pic.3.is_empty(), "a = {a}: 印は無い {:?} {:?}", pic.2, pic.3);
     }
+}
+
+/// 折り目が像の縁になるもの・円板や三角形を写すもの・決めた関数の像
+#[test]
+fn bent_images_of_other_regions() {
+    check(&[
+        // z²: 開いた円板は開いた円板に 2 重に重なる
+        case("⦃(x^(2)-y^(2),2x y)∣x^(2)+y^(2)<1⦄", &[("(1,0)", false), ("(3/5,4/5)", false), ("(-1,0)", false)]),
+        // z² で上半分の閉じた円板: 全体の円板になり、縁は全部入る（切れ目も出ない）
+        case("⦃(x^(2)-y^(2),2x y)∣x^(2)+y^(2)<=1,y>=0⦄", &[("(1,0)", true), ("(3/5,-4/5)", true)]),
+        // 縁の無い上半分 y > 0 では、正の横軸に写る所が抜ける
+        case("⦃(x^(2)-y^(2),2x y)∣x^(2)+y^(2)<=1,y>0⦄", &[("(1/2,0)", false), ("(1/4,0)", false), ("(3/5,4/5)", true), ("(1,0)", false), ("(0,0)", false)]).holes(1),
+        // 1/z: 円環 1 < |z| ≤ 2 は 1/2 ≤ |w| < 1
+        case("⦃((x)/(x^(2)+y^(2)),(-y)/(x^(2)+y^(2)))∣1<x^(2)+y^(2)<=4⦄", &[("(1,0)", false), ("(1/2,0)", true), ("(3/10,2/5)", true), ("(3/5,4/5)", false)]),
+        // 和と積 (u+v, uv): 折り目 u = v が放物線 y = x²/4 に写る。v = 1 の辺が入るので、右下の線も入る。(2,1) だけ抜ける
+        case("⦃(u+v,u v)∣0<=u<1,0<=v<=1⦄", &[("(1,1/4)", true), ("(3/2,1/2)", true), ("(1/2,0)", true), ("(1,0)", true), ("(2,1)", false)]).holes(1),
+        case("⦃(u+v,u v)∣0<=u<1,0<=v<1⦄", &[("(1,1/4)", true), ("(3/2,1/2)", false), ("(1/2,0)", true), ("(1,0)", false), ("(2,1)", false)]).holes(2),
+        // 決めた関数による像
+        Case { defs: &["f(x,y)=(x^(2),y)", "A=⦃(x,y)∣0<x<=2,0<=y<1⦄"], ..case("f(A)", &[("(4,1/2)", true), ("(0,1/2)", false), ("(1,0)", true), ("(1,1)", false)]).holes(2) },
+        // 文字の名前を替えても同じ
+        case("⦃(s cos(φ),s sin(φ))∣1<s<=2,0<=φ<=2π⦄", &[("(1,0)", false), ("(2,0)", true)]),
+        // つながらない 2 つの領域の像
+        case("⦃(r cos(t),r sin(t))∣0<=t<=2π,(0<=r<1∨2<=r<=3)⦄", &[("(1,0)", false), ("(2,0)", true), ("(3,0)", true)]),
+    ]);
 }

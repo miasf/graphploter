@@ -155,16 +155,18 @@ impl Look<'_> {
     fn solve(&self, q: P2, mut u: P2) -> Option<P2> {
         let goal = 1e-13 * self.to;
         let (mut best, mut stuck) = (f64::INFINITY, 0);
-        for _ in 0..60 {
+        // 折り目の上の解（u² = 0 など）は半分ずつしか近づかない: 差が十分小さくなった後も、動きが止まるまで進める
+        let mut last = f64::INFINITY;
+        for _ in 0..80 {
             let r = sub(q, self.image(u));
             let size = length(r);
             if !size.is_finite() {
                 return None;
             }
-            if size <= goal {
+            if size <= goal && last <= 1e-9 * self.from {
                 return Some(u);
             }
-            stuck = if size < 0.7 * best { 0 } else { stuck + 1 };
+            stuck = if size < 0.7 * best || size <= goal { 0 } else { stuck + 1 };
             best = best.min(size);
             if stuck > 4 {
                 break;
@@ -181,6 +183,7 @@ impl Look<'_> {
             if !len.is_finite() {
                 return None;
             }
+            last = len;
             if len > most {
                 s = s.map(|v| v * most / len);
             }
@@ -190,6 +193,31 @@ impl Look<'_> {
             }
         }
         (best <= 1e-10 * self.to).then_some(u)
+    }
+
+    /// 折れ線の線分の途中の点を、元の縁のちょうど上へ寄せる（円の縁の弦は、円の少し内側を通る。z² のように同じ点へ写る点がほかにもあると、
+    /// そちらも縁の少し内側になり、入らない縁を「入る」と読んでしまう）。`reach` より動くなら寄せない
+    fn onto(&self, u: P2, reach: f64) -> P2 {
+        let h = 1e-6 * self.from;
+        let values = |p: P2| (0..self.scene.atoms.len()).map(|k| boundary::atom_values_at(&self.scene, k, &[[p[0], p[1], 0.0]])[0]).collect::<Vec<_>>();
+        let slope = |p: P2| {
+            let (l, r, d, t) = (values([p[0] - h, p[1]]), values([p[0] + h, p[1]]), values([p[0], p[1] - h]), values([p[0], p[1] + h]));
+            (0..l.len()).map(|k| [(r[k] - l[k]) / (2.0 * h), (t[k] - d[k]) / (2.0 * h)]).collect::<Vec<_>>()
+        };
+        let away = |v: f64, g: P2| v.abs() / length(g);
+        let (v, g) = (values(u), slope(u));
+        let Some(k) = (0..v.len()).filter(|&k| away(v[k], g[k]) <= reach).min_by(|&a, &b| away(v[a], g[a]).total_cmp(&away(v[b], g[b]))) else { return u };
+        let mut p = u;
+        for _ in 0..4 {
+            let (v, g) = (values(p)[k], slope(p)[k]);
+            let n = g[0] * g[0] + g[1] * g[1];
+            let q = [p[0] - v * g[0] / n, p[1] - v * g[1] / n];
+            if !(length(sub(q, u)) <= reach) {
+                return u;
+            }
+            p = q;
+        }
+        p
     }
 
     /// 像の点 `q` が像に入るか。`on` なら、解が $D$ の縁の上にあるときも、縁の開閉で決める
@@ -220,7 +248,8 @@ impl Look<'_> {
             return None;
         }
         let n = [-t[1] / len, t[0] / len];
-        for scale in [2e-4, 4e-5, 1e-3] {
+        // 2 本の縁が接する尖った所では、すぐ両側とも外になるので、だんだん近くを見る
+        for scale in [2e-4, 4e-5, 8e-6, 1.6e-6] {
             let h = scale * self.to;
             let [minus, plus] = [-h, h].map(|h| self.has([q[0] + h * n[0], q[1] + h * n[1]], false));
             if minus || plus {
@@ -266,29 +295,43 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
     let o = boundary::outline_2d(&look.scene, dom, res);
     // 縁の候補: (元の折れ線, 線の上が D に入るか)
     let mut lines: Vec<(Vec<P2>, bool)> = Vec::new();
+    let edges = polylines(&o.solid).len() + polylines(&o.dashed).len();
     lines.extend(polylines(&o.solid).into_iter().map(|l| (l, true)));
     lines.extend(polylines(&o.dashed).into_iter().map(|l| (l, false)));
     // 折り目: D の中だけ。D の縁に重なる所（(u², v) の u = 0）は、縁のほうで調べる
     let (folds, _) = boundary::chain(&mesh::implicit_curve_2d(&b.fold, dom, res).positions, 1e-6 * from);
+    let inside = |u: P2| {
+        let p = [u[0], u[1], 0.0];
+        look.scene.member(&[p])[0] && look.scene.atoms_zero_at(p).is_empty()
+    };
     for l in folds {
+        let l: Vec<P2> = l.iter().map(|p| [p[0], p[1]]).collect();
+        let on: Vec<bool> = l.iter().map(|u| inside(*u)).collect();
+        // D の縁をまたぐ線分は、縁の所で切る
+        let cut = |mut a: P2, mut b: P2| {
+            for _ in 0..50 {
+                let m = between(a, b, 0.5);
+                if look.scene.member(&[[m[0], m[1], 0.0]])[0] { a = m } else { b = m }
+            }
+            between(a, b, 0.5)
+        };
         let mut part: Vec<P2> = Vec::new();
-        for w in l.windows(2) {
-            let (p, q) = ([w[0][0], w[0][1]], [w[1][0], w[1][1]]);
-            let m = between(p, q, 0.5);
-            let m = [m[0], m[1], 0.0];
-            if look.scene.member(&[m])[0] && look.scene.atoms_zero_at(m).is_empty() {
-                if part.is_empty() {
-                    part.push(p);
+        for k in 0..l.len() {
+            if on[k] {
+                if part.is_empty() && k > 0 {
+                    part.push(cut(l[k], l[k - 1]));
                 }
-                part.push(q);
-            } else if part.len() > 1 {
-                lines.push((std::mem::take(&mut part), true));
-            } else {
+                part.push(l[k]);
+            }
+            if !part.is_empty() && (!on[k] || k + 1 == l.len()) {
+                if !on[k] {
+                    part.push(cut(l[k - 1], l[k]));
+                }
+                if part.len() > 1 {
+                    lines.push((std::mem::take(&mut part), true));
+                }
                 part.clear();
             }
-        }
-        if part.len() > 1 {
-            lines.push((part, true));
         }
     }
     let seen = |q: P2| q[0] >= wide[0] && q[0] <= wide[1] && q[1] >= wide[2] && q[1] <= wide[3];
@@ -312,12 +355,16 @@ pub(super) fn edges(b: &Bent, dom: Domain, view: [f64; 4], resolution: usize, fi
             continue;
         }
         let probes = if fine { PROBES.0 } else { PROBES.1 };
-        let kind = |k: usize, t: f64| look.kind(between(line[k], line[k + 1], t), sub(line[k + 1], line[k]), *own);
+        let kind = |k: usize, t: f64| {
+            let (u, d) = (between(line[k], line[k + 1], t), sub(line[k + 1], line[k]));
+            look.kind(if id < edges { look.onto(u, length(d)) } else { u }, d, *own)
+        };
         // 調べる所: 等間隔に選んだ線分の真ん中（短い線は全部の線分）
         let picks: Vec<usize> = (0..probes.min(usable.len())).map(|i| usable[(2 * i + 1) * usable.len() / (2 * probes.min(usable.len()))]).collect();
-        let mut found: Vec<(f64, EdgeKind)> = Vec::new();
-        for k in picks {
-            found.push((k as f64 + 0.5, kind(k, 0.5)?));
+        // 尖った先のごく近くなど、決まらない所は少しだけなら飛ばす
+        let found: Vec<(f64, EdgeKind)> = picks.iter().filter_map(|&k| Some((k as f64 + 0.5, kind(k, 0.5)?))).collect();
+        if found.is_empty() || (picks.len() - found.len()) * 8 > picks.len() {
+            return None;
         }
         // 位置（線分の番号 + 割合）→ 種類。変わり目を二分法で詰める
         let place = |s: f64| {
