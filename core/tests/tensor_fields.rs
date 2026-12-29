@@ -495,7 +495,10 @@ fn turns_around_a_double_eigenvalue() {
     assert_eq!(turn("$a=2 ; S(x,y)=⟦5+x-a,y;y,5-x+a⟧"), ["1 周で主軸が半回転"]);
     assert!(turn("S(x,y)=⟦2+x^(2),0;0,-1⟧").is_empty());
     let f = field("$a=2 ; S(x,y)=⟦5+x-a,y;y,5-x+a⟧");
-    assert!(f.notes.iter().any(|n| n.starts_with("(2, 0) で固有値が重なり")), "{:?}", f.notes);
+    assert!(f.notes.iter().any(|n| n.starts_with("固有値が重なり、主軸が決まらない点: (2, 0)（1 周で主軸が半回転）")), "{:?}", f.notes);
+    // スライダーを動かして点が表示範囲の外へ出ても、注の数は同じ
+    let count = |a: &str| field(&format!("$a={a} ; S(x,y)=⟦5+x-a,y;y,5-x+a⟧")).notes.len();
+    assert_eq!(count("2"), count("30"));
     // 重なる点そのものには、主軸の線が無い
     let f = field("S(x,y)=⟦x,y;y,-x⟧");
     for l in f.lines.iter().filter(|l| l.role == Role::Main || l.role == Role::Warn) {

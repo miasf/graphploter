@@ -312,6 +312,8 @@ fn picture(row: &Row, d: &Drawn, letters: &[String], out: &mut Scene) {
         out.note(format!("図は、横が {}、縦が {}", letters[0], letters[1]));
     }
     let found = meeting(d, v);
+    // 点の数はスライダーで変わるので、注はいつも 1 つにまとめる（下の行の位置を揺らさない）
+    let mut told: Vec<String> = Vec::new();
     for (k, (p, turn)) in found.iter().enumerate() {
         let (p, exact) = settled(d, *p);
         // ほかの点を囲まない半径の輪
@@ -336,6 +338,7 @@ fn picture(row: &Row, d: &Drawn, letters: &[String], out: &mut Scene) {
         };
         out.labels.push(Label { at: row.place(&[p[0], p[1] + 1.25 * r]), text: format!("1 周で{half}"), role: Role::Result });
         let number = |x: f64| if exact { crate::limit::number_text(x) } else { crate::limit::number_text((x * 1e4).round() / 1e4) };
-        out.note(format!("{}({}, {}) で固有値が重なり、主軸は決まりません。周りを左回りに 1 周すると、{half}します", if exact { "" } else { "約 " }, number(p[0]), number(p[1])));
+        told.push(format!("{}({}, {})（1 周で{half}）", if exact { "" } else { "約 " }, number(p[0]), number(p[1])));
     }
+    out.note(if told.is_empty() { "周りを 1 周すると主軸が回るような、固有値の重なる点は、表示範囲には見つかりません".to_string() } else { format!("固有値が重なり、主軸が決まらない点: {}。向きは、左回りに 1 周したとき", told.join("、")) });
 }

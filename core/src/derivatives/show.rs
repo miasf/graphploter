@@ -48,7 +48,9 @@ fn raised(s: &str) -> Option<String> {
 
 /// 分数の上下・根号の中を、要るときだけ括弧で囲む
 fn wrapped(s: &str, tight: bool) -> String {
-    let one = s.chars().all(|c| c.is_alphanumeric() || "′πφδεψ⁰¹²³⁴⁵⁶⁷⁸⁹".contains(c)) && (!tight || s.chars().filter(|c| c.is_alphabetic()).count() <= 1);
+    // 分母の 4M は、3/4M だと (3/4)M とも読めるので囲む
+    let product = s.chars().filter(|c| c.is_alphabetic()).count() > 1 || (s.starts_with(|c: char| c.is_ascii_digit()) && s.chars().any(char::is_alphabetic));
+    let one = s.chars().all(|c| c.is_alphanumeric() || "′πφδεψ⁰¹²³⁴⁵⁶⁷⁸⁹".contains(c)) && !(tight && product);
     if one { s.into() } else { format!("({s})") }
 }
 

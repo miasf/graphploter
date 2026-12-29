@@ -185,8 +185,8 @@ impl Eval<'_> {
         let text = rows.iter().map(|r| r.1.clone()).collect::<Vec<_>>().join("、");
         let whole = sides.iter().all(|s| s.len() > 1);
         // 座標と同じ字の x は、曲線の行の名前にできない
-        let more = if crate::equation::coord_index(name).is_some() { format!("曲線の行 c(t) = (…) と、{shown} を c に替えた行") } else { format!("曲線の行 {shown}(t) = (…)") };
-        let kind = if whole { format!("曲線 {shown} の満たす方程式: {text}（′ は曲線の時刻での微分。{more} を足すと、真偽を確かめます）") } else { format!("曲線 {shown} の成分で書くと {text}") };
+        let more = if crate::equation::coord_index(name).is_some() { format!("曲線の行 c(t) = (…) と、{shown} を c に替えた行") } else { format!("曲線の行 {shown}(t) = (…) ") };
+        let kind = if whole { format!("曲線 {shown} の満たす方程式: {text}（′ は曲線の時刻での微分。{more}を足すと、真偽を確かめます）") } else { format!("曲線 {shown} の成分で書くと {text}") };
         Ok(answer(Answer { kind, latex }))
     }
 
