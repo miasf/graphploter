@@ -446,6 +446,10 @@ fn singular(a: &Grid<Term>) -> Result<Singular, Stop> {
     let far = complete(far, a.rows.max(a.cols))?;
     // どの道でも同じ向きを出すように、V の列の初めの 0 でない成分を正に
     let (mut near, mut far) = (near, far);
+    // 固有ベクトルが足りない（成分が 10^{308} の行列は、丸めで固有値がつぶれる）
+    if near.len() < n || far.len() < n {
+        return Err(Stop::NotFound(BAD.into()));
+    }
     for p in 0..n {
         let first = (if flip { &far[p] } else { &near[p] }).iter().find_map(|c| c.sign().filter(|s| *s != 0));
         if first == Some(-1) {

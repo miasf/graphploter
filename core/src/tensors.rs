@@ -364,7 +364,10 @@ fn spans(tail: &[String], letters: &[String], sheet: &Rc<Sheet>) -> Option<BTree
     for c in index_rows::conditions(&parts, letters)? {
         let c = c.trim();
         let (v, list) = if let Some((v, (lo, hi))) = entries::condition(c) {
-            (v, (whole(&lo)?..=whole(&hi)?).collect::<Vec<i64>>())
+            let (lo, hi) = (whole(&lo)?, whole(&hi)?);
+            // 並べるだけでメモリがあふれる範囲（0 ≤ i < 2^{31}）の成分は、テンソルとして持たない
+            (hi.saturating_sub(lo) < 1 << 24).then_some(())?;
+            (v, (lo..=hi).collect::<Vec<i64>>())
         } else {
             let (v, items) = match c.split_once('∈') {
                 Some((_, set)) if matches!(set.trim(), "ℤ" | "ℕ") => continue,

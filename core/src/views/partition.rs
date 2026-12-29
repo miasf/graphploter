@@ -1117,6 +1117,11 @@ impl<'a, 'r> Axis<'a, 'r> {
         let mut out = vec![self.at(n.a, 0.0), self.at(n.b, 0.0), BREAK];
         let mut last = f64::NEG_INFINITY;
         for k in 0..=n.n {
+            // 点が何億個もあると、画面の 1 画素より細かい点を飛ばすだけで終わらない
+            if k % 4096 == 0 && crate::timing::overtime() {
+                crate::expand::add_note(&format!("分割の点は、{} 個のうち {} 個まで描きました", crate::timing::count_text(n.n as f64 + 1.0), crate::timing::count_text(k as f64)));
+                break;
+            }
             let v = n.at(k);
             if k > 0 && k < n.n && v - last < step {
                 continue;

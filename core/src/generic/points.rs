@@ -318,7 +318,7 @@ impl World<'_> {
             let mut busy: BTreeSet<String> = s.names().into_iter().chain(locals.iter().cloned()).collect();
             let axes = ["x", "y", "z"].map(String::from);
             // 数と分かるときは、数直線の x に（座標でない 1 文字は、平面の点とも読めるため）
-            let letters: Vec<String> = if axes[..n].iter().all(|a| !busy.contains(a)) { axes[..n].to_vec() } else { (0..n).map(|_| fresh(&mut busy, &global)).collect() };
+            let letters: Vec<String> = if axes.get(..n).is_some_and(|own| own.iter().all(|a| !busy.contains(a))) { axes[..n].to_vec() } else { (0..n).map(|_| fresh(&mut busy, &global)).collect() };
             let new = if n == 1 { Put::One(letters[0].clone()) } else { Put::Parts(letters) };
             now = Some(put(&s, k + 1..end, std::slice::from_ref(p), &[new], &[]));
         }

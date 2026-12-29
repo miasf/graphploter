@@ -1563,6 +1563,9 @@ fn note_row_names(source: &str, err: &str, params: &Params) {
 
 /// [`compile_with`] の中身
 fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let Some(_rewriting) = crate::depth::Rewriting::enter() else {
+        return Err("この行の書き方を読めません（別の書き方に直しても、同じ形が残り続けます）。括弧・記号の書き間違いがないか見てください".into());
+    };
     // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
     if let Some(body) = crate::expand::arrow_body(source) {
         let plot = compile_with(body, params, space)?;

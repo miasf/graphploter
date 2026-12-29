@@ -32,6 +32,12 @@ fn torn_rows_are_refused_without_a_crash() {
         "@forall(i∈⦃1,2,3⦄) @exists)j∈⦃1,2,3⦄) i≠j",
         "@lim(x,0⦄ x^(2)",
         "b∈",
+        "A=(⦃1,2,3,4[,5,6⦄))",
+        "@dim @wedgepow(2) ℝ^",
+        "X=⦃k∣(k_1^(2)+k_2^(2)+k_3^(2)+k_4^(2))∧(1<=k<=13)⦄",
+        "⦃x∣x=-∞^((1/0))⦄=∅",
+        "(ℂ∪⦃∞⦄)^t∈ℚ",
+        "@bigoplus(x∧y;D_(v)f(x,y))",
         "⦃((a)/(b))∣a∈ℕ, bmℤ, b≠0⦄=ℚ∖⦃0⦄",
         "y=@infof(⦃n∣(n∈ℤ)∧⦃(1+i)t∣0<=t<=1⦄⦄)",
     ] {

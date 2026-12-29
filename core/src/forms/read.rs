@@ -58,7 +58,8 @@ impl Text {
 
     /// 字句 a..b の元の文
     pub(super) fn slice(&self, a: usize, b: usize) -> String {
-        if a >= b {
+        // 途中で切れた行では、始めの字句がもう無いこともある
+        if a >= b || a >= self.toks.len() {
             return String::new();
         }
         let end = self.toks.get(b).map_or(self.chars.len(), |t| t.pos);
@@ -747,7 +748,13 @@ impl<'a> Book<'a> {
         for k in 0..t.toks.len() {
             let Some(v) = t.var(k) else { continue };
             match self.sides(v) {
-                Some((args, right)) if args.is_empty() && depth < DEEP => out.extend(self.letters(right, depth + 1)),
+                Some((args, right)) if args.is_empty() && depth < DEEP => {
+                    // θ=g^{-1}dg, g=θ… のようにめぐり合う行は、1 度たどれば同じ文字しか出ない
+                    if self.following.borrow_mut().insert(v.to_string()) {
+                        out.extend(self.letters(right, depth + 1));
+                        self.following.borrow_mut().remove(v);
+                    }
+                }
                 // 引数を書かない関数の名前（f=u+v の u）は、その引数の座標で動く
                 Some((args, _)) if t.tok(k + 1) != Some(&Tok::LParen) => out.extend(args.iter().filter_map(|a| self.coord(&crate::views::unwritten(a)))),
                 Some(_) => {}

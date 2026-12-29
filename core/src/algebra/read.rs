@@ -199,7 +199,7 @@ const ORDERS: [&str; 9] = ["≼", "≽", "<=", ">=", "∣", "⊆", "⊇", "⊂",
 /// 台が元の並びだけの集合 `⦃a,b⦄` の中身
 fn braces(t: &str) -> Option<&str> {
     let cs: Vec<char> = t.chars().collect();
-    (cs.first() == Some(&'⦃') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t['⦃'.len_utf8()..t.len() - '⦄'.len_utf8()].trim())
+    (cs.first() == Some(&'⦃') && cs.last() == Some(&'⦄') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t['⦃'.len_utf8()..t.len() - '⦄'.len_utf8()].trim())
 }
 
 /// $\mathbb Z/n\mathbb Z$ の n の文

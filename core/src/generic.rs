@@ -213,6 +213,8 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 直し続けても終わらない書き間違いは、そこまでの形で読む（読めない理由は、行を読む所が言う）
+    let Some(_rewriting) = crate::depth::Rewriting::enter() else { return Ok(None) };
     // 場合分けの条件 (x,y)≠(0,0) を、成分の条件に
     let conditions = crate::textbook::tuple_conditions::opened;
     if src.contains("@cases(") || rows.iter().any(|r| r.contains("@cases(")) {

@@ -205,6 +205,10 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
     if m.cols == 1 && (m.rows <= dims.max(3) || matches!(e, Expr::Tuple(_)) && WRITTEN_POINT.get()) {
         return false;
     }
+    // 成分の無い行列
+    if m.cols == 0 {
+        return false;
+    }
     let mut kind = m.describe();
     if let Some(v) = values.filter(|v| crate::expand::numeric_used() && v.len() <= 36) {
         let short = |v: &f64| format!("{}", (v * 1e4).round() / 1e4 + 0.0).replace('-', "−");

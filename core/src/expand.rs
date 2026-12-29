@@ -5957,10 +5957,16 @@ impl<'a> Expander<'a> {
             if let [v] = vars {
                 if !clauses.is_empty() && clauses.iter().all(|c| c.iter().any(|Lit { l: a, op, r: b }| prime_literal(a, *op, b, v))) {
                     if hi[0] >= lo[0] {
+                        let mut late = false;
                         crate::primes::for_each_segment(lo[0].max(2.0) as u64, hi[0] as u64, |ps| {
                             candidates.extend(ps.iter().map(|&p| vec![p as f64]));
-                            true
+                            // 1 つずつ並べるので、10⁹ までの素数（5 千万個）でメモリも使い切る
+                            late = candidates.len() > (1 << 24) || crate::timing::overtime();
+                            !late
                         });
+                        if late {
+                            return Err(crate::timing::OVERTIME.into());
+                        }
                     }
                     return self.keep_satisfying(vars, cond, Candidates::List(candidates));
                 }

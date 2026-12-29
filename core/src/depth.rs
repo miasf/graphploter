@@ -110,6 +110,35 @@ pub fn check(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 行を書き直してから読み直すことを、これより重ねない。ふつうは 2〜3 回で終わる。書き間違いの行は、書き直しても同じ形のまま残って
+/// いつまでも続くことがある（1 回で 80 KB ほど積むので、50 回でスタックがあふれる）
+const REWRITES: usize = 16;
+
+thread_local! {
+    static REWRITING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// 書き直して読み直している間の印（捨てると 1 つ戻る）
+pub(crate) struct Rewriting(());
+
+impl Rewriting {
+    /// 重ねすぎなら None
+    pub(crate) fn enter() -> Option<Rewriting> {
+        REWRITING.with(|r| {
+            (r.get() < REWRITES).then(|| {
+                r.set(r.get() + 1);
+                Rewriting(())
+            })
+        })
+    }
+}
+
+impl Drop for Rewriting {
+    fn drop(&mut self) {
+        REWRITING.with(|r| r.set(r.get() - 1));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
