@@ -561,7 +561,7 @@ fn determinants(page: &Page, line: &str) -> Result<Option<String>, String> {
 /// $f_z$ だけ（$f_{\bar z}$ が無い）の行: 値か、等式の真偽。z は座標でなく、f の変数
 fn first_part(page: &Page, line: &str) -> Result<Option<String>, String> {
     let packed = tight(line);
-    if !packed.contains("_(z)") || packed.contains(['@', '⦃', '∈', '⇒', '⇔', '∧', '∨']) || line.contains("{form}") || page.taken("z") {
+    if !packed.contains("_(z)") || packed.contains("_(conj(") || packed.contains("bar_z") || packed.contains(['@', '⦃', '∈', '⇒', '⇔', '∧', '∨']) || line.contains("{form}") || page.taken("z") {
         return Ok(None);
     }
     // 添字の書き方のある行だけ
@@ -672,7 +672,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
                 SEEN.with(|s| *s.borrow_mut() = Some((map, set, used)));
             }
         }
-        let marks = ["_(", "@diff(", "@exists", "^(-1)", "'", "⦃", "@max", "@min", "@sup", "@inf"];
+        let marks = ["_(", "@det", "@intset", "@diff(", "@exists", "^(-1)", "'", "⦃", "@max", "@min", "@sup", "@inf"];
         let calls = || Scan::new(line).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1), s.tok(k + 2)), (Some(Tok::Var(f)), Some(Tok::LParen), Some(Tok::Var(d))) if complex_map(page, f).is_some() && page.value(d).is_some_and(|v| v.contains(['⦃', '×', '∪', '∩', '∖'])))));
         if !marks.iter().any(|m| line.contains(m)) && !calls() || crate::parser::definition_head(line).is_some() {
             continue;
