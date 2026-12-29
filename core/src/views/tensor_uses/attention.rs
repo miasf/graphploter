@@ -90,11 +90,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let weight = |j: usize| exact.as_ref().map_or_else(|| short(w[j]), |a| number_text(&a.weights[(i - 1) * n + j]));
     let value = |c: usize| exact.as_ref().map_or_else(|| short(total[c]), |a| number_text(&a.output[(i - 1) * m + c]));
 
-    let mut s = Scene::new(format!("{i} 番目の出力への寄与（棒は W_{{{i}j}}V_j）"));
+    let mut s = Scene::new(format!("{i} 番目の出力への寄与（棒は W_{{{i}j}}V_{{j}}）"));
     let list = |n: usize, f: &dyn Fn(usize) -> String| (0..n.min(8)).map(f).collect::<Vec<_>>().join(", ") + if n > 8 { ", …" } else { "" };
     s.note(format!("W = softmax(QKᵀ/√d)、d = K の列の数 = {d}。行ごとに足すと 1"));
     s.note(format!("{i} 行目の重み: {}", list(n, &weight)));
-    s.note(format!("出力 Σⱼ W_{{{i}j}}Vⱼ = ({})", list(m, &value)));
+    s.note(format!("出力 Σ_{{j}} W_{{{i}j}}V_{{j}} = ({})", list(m, &value)));
     if row.draw {
         draw(row, &mut s, &w, &total, &|j, c| real(&v, j, c), &weight);
     }

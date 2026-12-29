@@ -10,6 +10,20 @@ export function mathPieces(text: string): { text: string; math: boolean }[] {
   return parts.map((t, k) => ({ text: t, math: k % 2 === 1 })).filter((p) => p.text !== '')
 }
 
+/** 計算エンジンの説明の文を、地の文と添字に分ける（`T_{ijk}`・`Γ^k`・`x_{n+1}`。`_`・`^` の書き方のまま出さない） */
+export function scriptPieces(text: string): { text: string; at: '' | 'sub' | 'sup' }[] {
+  if (!/[_^]/.test(text)) return [{ text, at: '' }]
+  const out: { text: string; at: '' | 'sub' | 'sup' }[] = []
+  let from = 0
+  for (const m of text.matchAll(/(?<=[^\s_^])([_^])(?:\{([^{}$]{1,24})\}|([A-Za-z0-9])(?![A-Za-z0-9]))/g)) {
+    if (m.index > from) out.push({ text: text.slice(from, m.index), at: '' })
+    out.push({ text: m[2] ?? m[3], at: m[1] === '_' ? 'sub' : 'sup' })
+    from = m.index + m[0].length
+  }
+  if (from < text.length) out.push({ text: text.slice(from), at: '' })
+  return out
+}
+
 /** 括弧の説明がこれより短ければ、題だけで足りる（「（3 変数）」など） */
 const SHORT = 12
 

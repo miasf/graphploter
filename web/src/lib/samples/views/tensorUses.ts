@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: 'どの行に注目したかを、棒で見る — 1 つの出力 Σ W₁ⱼVⱼ への、j ごとの寄与（色）と和。g を大きくすると点数の差が広がり、いちばん合う 1 行だけが残る。g = 0 なら、どの行も同じ重み 1/3',
       flat: true,
-      view: { dims: 3, half: 3 },
+      view: { dims: 3, half: 4.5 },
       items: [
         { latex: 'g=2', param: 'g', options: slider(0, 20) },
         { latex: R`Q=g\begin{pmatrix}1&0\\0&1\end{pmatrix}`, options: { visible: false } },

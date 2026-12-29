@@ -17,6 +17,7 @@
   import { LINEAR_RANK_GROUP } from './linearKeys'
   import { isQuadraticForm, QUADRATIC_AXES_GROUP } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
+  import Scripts from './Scripts.svelte'
   import EditableValue from './EditableValue.svelte'
   import FieldExprLine from './FieldExprLine.svelte'
   import { itemFieldLabel, itemFieldPlace } from './fieldExprs'
@@ -3213,7 +3214,7 @@
         <!-- 「伝達関数」は霧だけの呼び名。同じ格子を透かし・3 断面などでも描くので、値と書く -->
         {@const shown = text.replace(/(?:の値)?の伝達関数（/, 'の値（')}
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
-        {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{shown}{/if}
+        {#if m}<Scripts text={m[1]} /><span class="ms">{m[2]} ms</span><Scripts text={m[3]} />{:else}<Scripts text={shown} />{/if}
       {/snippet}
       <p class="info" class:kind-reserve={!!infoGhosts} class:two={viewCoords.length > 0} class:loose={!!item.linearLoose}>
         {#if infoGhosts}

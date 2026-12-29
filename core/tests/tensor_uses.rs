@@ -406,7 +406,7 @@ fn attention_rows() {
     assert_eq!(latex(&[q, k, score, weights]), r"\begin{pmatrix}\frac{3}{4} & \frac{1}{4}\\\frac{1}{4} & \frac{3}{4}\end{pmatrix}");
     assert_eq!(latex(&[q, k, v, score, weights, "A=WV"]), want);
     assert_eq!(latex(&[q, k, v, "A= {softmax} (((QK^(T))/(sqrt(2))))V"]), want);
-    assert!(told(&[q, k, v, "{attention} (Q,K,V,2)"]).contains("重み: 1/4, 3/4 / 出力 Σⱼ W_{2j}Vⱼ = (1, 6)"));
+    assert!(told(&[q, k, v, "{attention} (Q,K,V,2)"]).contains("重み: 1/4, 3/4 / 出力 Σ_{j} W_{2j}V_{j} = (1, 6)"));
     assert!(told(&[q, k, v, "{attention} (Q,K,V,3)"]).contains("1 から 2 まで"));
     // 列ごとではなく、行ごと
     let s = "S= ⟦1,2;3,5⟧";
