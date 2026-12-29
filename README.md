@@ -3178,7 +3178,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       `\mathbb{CP}^1`・`[1:i]` は球面とその点。`\mathbb C^\times/(z\sim3z)\cong S^1\times S^1` は、できる図形の名前を比べる
     - **組から作る整数・有理数**: `(a,b)\sim(c,d)\iff a+d=b+c` の類は整数 $a-b$、`(p,q)\sim(r,s)\iff ps=qr` の類は有理数 $\frac pq$ とみて、`[(1,3)]\cdot[(5,2)]=[(1,7)]`・`[(1,2)]+[(1,3)]=[(5,6)]`・`[(1,3)]=-2` に答える（前は成分ごとの計算で、違う真偽を言うことがあった）。
       演算の決まり `[(a,b)]\cdot[(c,d)]=[(ac+bd,ad+bc)]` の行は、代表の取り方によらないかを多項式の等式で決める（`[(p+r,q+s)]` の足し算は、例つきで違う）。比の類の上の写像 `f([(p,q)])=\frac{p^2}{q^2}` は、比だけで決まるかを調べてから値 `f([(2,3)])=\frac49` を出す（`f([(p,q)])=p+q` は、例つきで違う）。`(\mathbb N\times\mathbb N)/{\sim}` の行は、同じ類の組を線で結ぶ図
-    - **数で生成する群** `\langle6,10,15\rangle_{\mathbb Z}=\mathbb Z`・`\langle4,6\rangle=2\mathbb Z` は最大公約数の倍数。ベクトルの `\langle u,v\rangle` は今までどおり内積で、$G=\mathbb Z/12\mathbb Z$ の行があるときの `\langle4\rangle`・`\langle4,6\rangle` はその中の部分群
+    - **数で生成する群** `\langle6,10,15\rangle_{\mathbb Z}=\mathbb Z`・`\langle4,6\rangle=2\mathbb Z` は最大公約数の倍数。ベクトルの `\langle u,v\rangle` は今までどおり内積で、$G=\mathbb Z/12\mathbb Z$ の行があるときの `\langle4\rangle`・`\langle4,6\rangle` はその中の部分群（群の行が無い `\langle4\rangle` だけの行は、どの群の中かを尋ねる）
     - **定義の式のまま書いても同じ答え**（`core/src/judge/whole.rs`。ほかの道が決められないときだけ働く）: `\forall x,y\in\mathbb R,\ x-y\in\mathbb Z\Rightarrow5x-5y\in\mathbb Z`・`\forall m,n\in\mathbb Z,\ [m]_{12}=[n]_{12}\Rightarrow[6m]_8=[6n]_8`・`\exists k\in\mathbb N,\ 2^k\cdot\frac38\in\mathbb Z`・`\forall x\in\mathbb Q\ \exists n\in\mathbb N,\ n\ge1\land nx\in\mathbb Z`・
       `\exists\lambda\in\mathbb C\setminus\{0\},\ (i,-1)=\lambda(1,i)`・`\exists k\in\mathbb Z,\ -20=(2i)^k\cdot5`・`|\{\frac{3n}7-\lfloor\frac{3n}7\rfloor\mid n\in\mathbb N\}|=7`。整数の文字の $E\in\mathbb Z$ は余りの条件に直して 1 周を全部調べ、実数の 1 次式は、前提の式の整数倍の和で書けるかで決める。
       無理数が 2 種類以上の式と、係数の実部・虚部が分数でない複素数の等式は、答えない
