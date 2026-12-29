@@ -434,8 +434,8 @@ fn filled(line: &str, sheet: &Sheet) -> Read {
     Ok(None)
 }
 
-/// 束縛されていない番号の文字と、その個数（行列の成分に使ったものだけ。出てきた順でなく、文字の順）
-fn loose(s: &Scan, a: usize, b: usize, t: &Tables, sheet: &Sheet) -> Result<Vec<(String, usize)>, String> {
+/// 束縛されていない番号の文字と、その個数（行列の成分に使ったものだけ。`points` なら組の成分 $2u_i=p_i$ も。出てきた順でなく、文字の順）
+fn loose(s: &Scan, a: usize, b: usize, t: &Tables, sheet: &Sheet, points: bool) -> Result<Vec<(String, usize)>, String> {
     let mut bound: Vec<(String, usize, usize)> = Vec::new();
     for k in a..b {
         let Some(Tok::Op(o)) = s.tok(k) else {
@@ -456,7 +456,7 @@ fn loose(s: &Scan, a: usize, b: usize, t: &Tables, sheet: &Sheet) -> Result<Vec<
     let mut out: Vec<String> = Vec::new();
     for k in a..b {
         // 行列の成分（番号 2 つ）に使った文字
-        let Some((list, _, _, _)) = entry(s, k, t).filter(|e| e.0.len() == 2) else { continue };
+        let Some((list, _, _, _)) = entry(s, k, t).filter(|e| e.0.len() == 2 || points) else { continue };
         for v in list {
             let one = v.chars().count() == 1 && v.chars().all(char::is_alphabetic) && !matches!(v.as_str(), "x" | "y" | "z" | "t");
             if one && !out.contains(&v) && !sheet.params.contains_key(&v) && !bound.iter().any(|(n, from, to)| *n == v && (*from..*to).contains(&k)) {
@@ -609,7 +609,7 @@ fn opened(line: &str, own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
     if let ([e], false, Some(name)) = (rels.as_slice(), every, entries::letter(s.tok(0))) {
         let head = (s.tok(*e) == Some(&Tok::Rel(Rel::Eq)) && s.tok(1) == Some(&Tok::Sub) && s.tok(2) == Some(&Tok::LParen) && s.close(2) == Some(e - 1)).then(|| entries::plain_indices(&s, 3, e - 1)).flatten();
         if let Some(own) = head.filter(|_| !elsewhere(&name, own, sheet)) {
-            let letters = loose(&s, e + 1, end, t, sheet)?;
+            let letters = loose(&s, e + 1, end, t, sheet, false)?;
             let body = part(e + 1, end);
             // 右辺が今までの行列の決まり（`entries`）で読めるものは、そのまま
             let chosen = !entries::numeric(&body) || body.contains(TRUTH);
@@ -641,7 +641,9 @@ fn opened(line: &str, own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read
         (Some(Tok::Var(_)), Some(Tok::LParen), Some(close)) if s.tok(close + 1) == Some(&Tok::Rel(Rel::Eq)) => (2..close).filter_map(|k| entries::letter(s.tok(k))).collect(),
         _ => Vec::new(),
     };
-    let mut letters = loose(&s, 0, end, t, sheet)?;
+    // 組の成分だけの等式 2u_i=p_i も、番号の全部で
+    let points = !every && matches!(rels.as_slice(), [e] if s.tok(*e) == Some(&Tok::Rel(Rel::Eq)));
+    let mut letters = loose(&s, 0, end, t, sheet, points)?;
     letters.retain(|v| !formal.contains(&v.0));
     if letters.is_empty() || letters.len() > 2 {
         return Ok(None);

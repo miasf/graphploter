@@ -57,6 +57,12 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
             Err(_) => Err(format!("{e}（次元を {dims} 以上にしてください。断面・影で見られます）")),
         };
     }
+    // 座標の無い等式の誤りのうち、点の成分の主張 a_2=2
+    if let (true, Some(claim)) = (old.is_err(), old.as_ref().err().filter(|e| e.contains("のどれかを使った式に")).and_then(|_| crate::one_line_rules::component(source, params))) {
+        if let Ok(p) = again(&claim) {
+            return Ok(p);
+        }
+    }
     if let Some(p) = definite::row(source, params, old.is_err(), again) {
         return p;
     }

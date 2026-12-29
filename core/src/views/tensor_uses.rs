@@ -119,7 +119,7 @@ pub(crate) fn spectral(e: &crate::parser::Expr, v: &str) -> bool {
 }
 
 /// 計量の行 `ds^(2)=…`・`g_(ij)=…`・`g=⟦…⟧`・`g=dx^(2)+…`・`g=J^(T)J` か（重力の g=9.8 は違う）
-fn metric(line: &str) -> bool {
+pub(crate) fn metric(line: &str) -> bool {
     let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     t.starts_with("ds^(2)=") || t.starts_with("g_(") && t.contains(")=") || t.strip_prefix("g=").is_some_and(|r| ["⟦", "^(2)", "^(T)", "@bdiff("].iter().any(|w| r.contains(w)))
 }

@@ -97,6 +97,7 @@ pub(crate) use empty_index::EMPTY_PRODUCT;
 mod endless;
 pub(crate) mod family_claims;
 pub(crate) mod entries;
+pub(crate) mod repeated;
 pub(crate) mod growth;
 pub(crate) mod fills;
 mod fibre_sums;

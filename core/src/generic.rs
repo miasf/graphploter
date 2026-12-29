@@ -681,6 +681,12 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 初項と規則を 1 行に並べた漸化式・ε_{123}=1（one_line_rules.rs）
+    let ruled = crate::one_line_rules::open(src, rows, params);
+    let src = ruled.as_deref().unwrap_or(src);
+    // 1 つの項に 2 回出る番号の和（textbook/repeated.rs）
+    let repeated = crate::textbook::repeated::open(src, rows, params);
+    let src = repeated.as_ref().map_or(src, |r| r.0.as_str());
     let declared = src;
     // 高い次元の宣言・球面・体積の書き方（high_rows.rs）
     let higher = crate::high_rows::open(src, rows, params);
@@ -754,6 +760,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         crate::views::tensor_uses::told(told);
     }
     crate::tensors::settle(rows);
+    if let Some((_, notes)) = &repeated {
+        notes.iter().for_each(|n| crate::expand::add_note(n));
+    }
     crate::views::shared_index::close(rows, held);
     Ok(out)
 }

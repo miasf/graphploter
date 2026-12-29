@@ -843,7 +843,7 @@ fn summed(s: &Scan, t: &Tables, sheet: &Sheet) -> Option<(String, Vec<String>)> 
     }
     let b = Scan::new(&right)?;
     let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
-    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new(), outer: Vec::new() };
+    let mut walk = Contract { b: &b, t: Some(t), params: sheet.params, own: &own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
     let (text, _) = walk.sum(0, end)?;
     (!walk.all.is_empty()).then_some((text, walk.all))
 }
@@ -867,7 +867,7 @@ pub(crate) fn open_sums(line: &str, params: &crate::eval::Params) -> Option<(Str
         return None;
     }
     let end = b.find_outside(|t| *t == Tok::Comma).unwrap_or(b.len_tokens());
-    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new(), outer: Vec::new() };
+    let mut walk = Contract { b: &b, t: None, params, own: &own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
     let (text, left) = walk.sum(0, end)?;
     if plain && !left.is_empty() {
         return None;
@@ -888,6 +888,29 @@ struct Contract<'a> {
     all: Vec<String>,
     /// 外の Σ・Π が動かしている番号（かっこの中で、もう一度足さない）
     outer: Vec<String>,
+    /// かっこの外の項に、1 回だけ出る番号
+    once: BTreeSet<String>,
+    /// かっこの深さ
+    deep: usize,
+}
+
+/// 等号で分けた式の並び `sides` で、1 つの項に 2 回出る番号について足した式・その番号・残る番号（どの項にも 1 回ずつの番号）。
+/// 足すものが無ければ None
+pub(super) fn repeated_sums(sides: &[String], params: &crate::eval::Params) -> Option<(Vec<String>, Vec<String>, Vec<String>)> {
+    let walk = |own: &[String]| -> Option<(Vec<String>, Vec<String>, BTreeSet<String>)> {
+        let (mut texts, mut all, mut once) = (Vec::new(), Vec::new(), BTreeSet::new());
+        for side in sides {
+            let b = Scan::new(side)?;
+            let mut walk = Contract { b: &b, t: None, params, own, all: Vec::new(), outer: Vec::new(), once: BTreeSet::new(), deep: 0 };
+            texts.push(walk.sum(0, b.len_tokens())?.0);
+            all.extend(walk.all.into_iter().filter(|v| !all.contains(v)).collect::<Vec<_>>());
+            once.extend(walk.once);
+        }
+        Some((texts, all, once))
+    };
+    let own: Vec<String> = walk(&[])?.2.into_iter().collect();
+    let (texts, all, _) = walk(&own)?;
+    (!all.is_empty()).then_some((texts, all, own))
 }
 
 impl Contract<'_> {
@@ -905,6 +928,9 @@ impl Contract<'_> {
                 continue;
             }
             let (text, counts) = self.term(from, k)?;
+            if self.deep == 0 {
+                self.once.extend(counts.iter().filter(|(v, n)| **n == 1 && !self.params.contains_key(*v) && v.chars().all(char::is_alphabetic)).map(|x| x.0.clone()));
+            }
             out += &text;
             for (v, n) in counts {
                 let best = most.entry(v).or_insert(0);
@@ -943,6 +969,15 @@ impl Contract<'_> {
                     out += &b.chars(b.start(k), next(e + 1));
                     k = e + 1;
                 }
+                // クロネッカーの δ_{ij}
+                Tok::Op(o) if open && o == "cdiff" => {
+                    let e = b.close(k + 1)?;
+                    for v in plain_indices(b, k + 2, e)? {
+                        *counts.entry(v).or_insert(0) += 1;
+                    }
+                    out += &b.chars(b.start(k), next(e + 1));
+                    k = e + 1;
+                }
                 // ∂u_k/∂x_i の番号
                 Tok::Op(o) if open && o == crate::views::tensor_uses::strain::SLOPE => {
                     let e = b.close(k + 1)?;
@@ -968,7 +1003,10 @@ impl Contract<'_> {
                     let depth = self.outer.len();
                     self.outer.extend(bound.iter().cloned());
                     for (i, &c) in commas.iter().enumerate() {
-                        let (text, inner) = self.sum(from, c)?;
+                        self.deep += 1;
+                        let read = self.sum(from, c);
+                        self.deep -= 1;
+                        let (text, inner) = read?;
                         if i > 0 {
                             out += ",";
                         }
