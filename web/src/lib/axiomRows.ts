@@ -6,8 +6,8 @@
 
 import { ENGINE_NAMES } from './autoNames.ts'
 
-/** 名前の呼び出し `D(`・`aD(`（a と D の積）・`f_1(`・`{phi}(`（前が @ なら命令） */
-const CALL = /(?<![A-Za-z@{_])(?:([A-Za-z]+)_?(\d*)|\{(\w+)\})\s*\(/g
+/** 名前の呼び出し `D(`・`aD(`（a と D の積）・`f_1(`・`{phi}(`（前が @ なら命令。番号の付いた成分 `T_(ijk)` は呼び出しでない） */
+const CALL = /(?<![A-Za-z@{_])(?:([A-Za-z]+)(?:_?(\d+))?|\{(\w+)\})\s*\(/g
 /** 続けて書いて 1 つの名前の文字（計算エンジンの `written`）。ほかの続いた文字は、1 文字ずつの積 */
 const LONG = new Set(['theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu', 'psi'])
 const FUNCTIONS = new Set(ENGINE_NAMES)
@@ -106,7 +106,7 @@ function calls(text: string): Call[] {
     let depth = 1
     let k = from
     for (; k < text.length && depth > 0; k++) depth += text[k] === '(' ? 1 : text[k] === ')' ? -1 : 0
-    return { name: m[3] ?? letter + m[2], args: text.slice(from, k - 1) }
+    return { name: m[3] ?? letter + (m[2] ?? ''), args: text.slice(from, k - 1) }
   })
 }
 

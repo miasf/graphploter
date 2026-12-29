@@ -48,6 +48,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { tensorHead } from './lib/tensorRows'
   import { isLagInput, lagRows, readsLag } from './lib/views/lagRows'
   import { numberedOdeNames } from './lib/views/numberedOde'
   import { emptyReason, REGION_EMPTY, surfaceSizeText, withoutEmptyNote } from './lib/emptyFigure'
@@ -4298,6 +4299,7 @@
     const out: Record<number, { name: string; row: number }> = {}
     const tables = valueTables
     const seen = new Map<string, number>()
+    const tensors = new Map<string, number>()
     items.forEach((it, k) => {
       if (isAux(it) || it.param || axiomRows.has(it.id)) return
       const src = engineTextOf(it.latex, it.view)
@@ -4306,6 +4308,16 @@
         const head = headName(it.latex)
         if (head !== null && definedHeads.get(it.id) === head && !seen.has(head)) seen.set(head, k)
         return
+      }
+      // T=u⊗v⊗w の下の T_{ijk}=u_iv_jw_k は、確かめる等式（lib/tensorRows.ts）
+      const tensor = tensorHead(src)
+      if (tensor) {
+        const above = tensors.get(tensor.name)
+        if (above === undefined) tensors.set(tensor.name, k)
+        else if (!tensor.ranged) {
+          out[it.id] = { name: tensor.name, row: above }
+          return
+        }
       }
       if (sequenceDefinitionName(src)) return
       const answered = answeredHeads.get(it.id)
@@ -4417,7 +4429,9 @@
     }
     // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
     if (!isAux(except) && !except.param) {
-      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      // 上の行の T の成分を確かめる行 T_{ijk}=…（shadowedDefs）は、読み方を決める行ではない
+      const checked = (it: PlotItem) => shadowedDefs[it.id] && it !== except && tensorHead(engineTextOf(it.latex, it.view) ?? '') !== null
+      const rows = items.map((it) => (isAux(it) || it.param || it.boolean || checked(it) ? null : engineTextOf(it.latex, it.view)))
       for (const k of complexRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 解の値 y(2) の行には、その解を決める方程式の行も

@@ -40,6 +40,11 @@ check(R`\left\{\left(x,y\right)\mid x>y\right\}`, '⦃(x,y)∣x>y⦄')
 
 // 名前の並びの後ろの括弧が文なら、最後の名前も変数
 check(R`\forall x,y\ \left(x^2+y^2\le1\Rightarrow x+y\le1\right)`, '@forall(x)@forall(y)x^(2)+y^(2)<=1⇒x+y<=1')
+// 広い空白の前の、並びの最後の名前も変数（b·a ではない）。行の終わりの (∀…) は、前に書いたのと同じ
+check(R`\forall a,b\ a+b=b+a`, '@forall(a)@forall(b)a+b=b+a')
+check(R`\exists i,j,k\quad T_{ijk}=6`, '@exists(i∈ℤ)@exists(j∈ℤ)@exists(k∈ℤ)T_(ijk)=6')
+check(R`T_{ijk}=T_{jik}\quad\left(\forall i,j,k\right)`, '@forall(i∈ℤ)@forall(j∈ℤ)@forall(k∈ℤ)T_(ijk)=T_(jik)')
+check(R`\exists y,\ x=y^2`, '@exists(y)x=y^(2)')
 check(R`\exists a,b\left(a+b=1\land ab=\frac14\right)`, '@exists(a)@exists(b)a+b=1∧ab=((1)/(4))')
 // 積の括弧は本文
 check(R`\exists y,x\left(y+1\right)=1`, '@exists(y)x(y+1)=1')

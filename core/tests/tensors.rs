@@ -356,3 +356,161 @@ fn other_readings_stay_right() {
     // e_i で書いたテンソルの成分
     values(&[("T=e_1⊗e_1⊗e_1+e_2⊗e_2⊗e_2 ; T_(1,1,1)", "1"), ("T=e_1⊗e_1⊗e_1+e_2⊗e_2⊗e_2 ; T_(1,1,2)", "0")]);
 }
+
+/// 短い書き方・定義の式そのまま（∀・Σ・置換の和）・名前や大きさを変えた例。真と偽を対で
+#[track_caller]
+fn pairs(base: &str, rows: &[(&str, &str)]) {
+    says(&texts(&rows.iter().flat_map(|(yes, no)| [(format!("{base} ; {yes}"), "成り立つ（真）".to_string()), (format!("{base} ; {no}"), "成り立たない（偽）".to_string())]).collect::<Vec<_>>()));
+}
+
+const ALL3: &str = "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄)";
+
+/// 番号を ∀・∃ で動かした主張
+#[test]
+fn quantified_indices() {
+    let t = "T_(ijk)=i+jk, i,j,k∈⦃1,2⦄";
+    let whole = "@forall(i∈ℤ) @forall(j∈ℤ) @forall(k∈ℤ)";
+    pairs(t, &[
+        (&format!("{ALL3} T_(ijk)=T_(ikj)"), &format!("{ALL3} T_(ijk)=T_(jik)")),
+        // 範囲の無い番号は、テンソルの大きさから
+        (&format!("{whole} T_(ijk)=T_(ikj)"), &format!("{whole} T_(ijk)=T_(jik)")),
+        (&format!("T_(ijk)=T_(ikj) ({whole})"), &format!("T_(ijk)=T_(jik) ({whole})")),
+        ("T_(ijk)=T_(ikj),1<=i<=2,1<=j<=2,1<=k<=2", "T_(ijk)=T_(jik),1<=i<=2,1<=j<=2,1<=k<=2"),
+        ("T_(ijk)=j+i, k=1", "T_(ijk)=j+i, k=2"),
+        ("@exists(i∈⦃1,2⦄) @exists(j∈⦃1,2⦄) @exists(k∈⦃1,2⦄) T_(ijk)=6", "@exists(i∈⦃1,2⦄) @exists(j∈⦃1,2⦄) @exists(k∈⦃1,2⦄) T_(ijk)=7"),
+        // 量化の順で変わる
+        ("@forall(i∈⦃1,2⦄) @exists(j∈⦃1,2⦄) T_(ij1)=3", "@exists(j∈⦃1,2⦄) @forall(i∈⦃1,2⦄) T_(ij1)=3"),
+        ("@forall(i∈⦃1,2⦄) (T_(i11)>2⇒T_(i12)>3)", "@forall(i∈⦃1,2⦄) (T_(i11)>1⇒T_(i12)>3)"),
+        (&format!("¬ {ALL3} T_(ijk)=3"), &format!("¬ {ALL3} T_(ijk)>1")),
+    ]);
+    says(&[
+        (&format!("{t} ; {ALL3} T_(ijk)=T_(jik)"), "(i, j, k) = (1, 2, 2) のとき、左が 5、右が 4"),
+        (&format!("{t} ; {ALL3} T_(ijk)=T_(ikj)"), "8 個の番号の組の全部で"),
+        (&format!("{t} ; @forall(i∈⦃1,2,3⦄) T_(i11)>0"), "範囲の外"),
+    ]);
+    // 断面で決めたテンソル・式で決めたテンソル
+    pairs(&format!("{AB} ; T_(::1)=A ; T_(::2)=B"), &[("@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) T_(ij1)=A_(ij)", "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) T_(ij2)=A_(ij)")]);
+    pairs(&format!("{UVW} ; S=u⊗v⊗w"), &[(&format!("{ALL3} S_(ijk)=u_(i)v_(j)w_(k)"), &format!("{ALL3} S_(ijk)=v_(i)u_(j)w_(k)"))]);
+    pairs(AB, &[
+        ("@forall(i∈⦃1,2⦄) @forall(k∈⦃1,2⦄) @falling(AB,ik) = @sum(j,1,2) A_(ij)B_(jk)", "@forall(i∈⦃1,2⦄) @forall(k∈⦃1,2⦄) @falling(AB,ik) = @sum(j,1,2) B_(ij)A_(jk)"),
+        ("@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) B_(ij)=B_(ji)", "@forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) A_(ij)=A_(ji)"),
+    ]);
+}
+
+/// 成分ごとの不等式と、番号を動かす最大・最小
+#[test]
+fn inequalities_and_extremes() {
+    let t = format!("{UVW} ; T=u⊗v⊗w");
+    pairs(&t, &[
+        ("T_(ijk)>0", "T_(ijk)>=16"),
+        ("15<=T_(ijk)<=48", "15<T_(ijk)<=48"),
+        ("T_(ijk)<=u_(i)v_(j)w_(k)", "T_(ijk)<u_(i)v_(j)w_(k)"),
+        ("@max(i∈ℝ) @max(j∈ℝ) @max(k∈ℝ) T_(ijk)=48", "@max(i∈ℝ) @max(j∈ℝ) @max(k∈ℝ) T_(ijk)=40"),
+        ("T_121=20", "T_121=21"),
+    ]);
+    values(&texts(&with(&t, &[("@max(i∈ℝ) @max(j∈ℝ) @max(k∈ℝ) T_(ijk)", "48"), ("@min(i∈ℝ) @min(j∈ℝ) @min(k∈ℝ) T_(ijk)", "15"), ("@choicemax(i) T_(i11)", "30"), ("@lpnorm(T,1)", "231"), ("@lpnorm(T,∞)", "48")])));
+    values(&[
+        ("A=⟦1,-2;3,-4⟧ ; @choicemax(i) @sumset(j; ⊤) abs(A_(ij))", "7"),
+        ("A=⟦1,-2;3,-4⟧ ; @max(i∈ℤ∩[1,2]) @sum(j,1,2) abs(A_(ij))", "7"),
+        ("A=⟦1,-2;3,-4⟧ ; @choicemax(i∈⦃1,2⦄) A_(i1)", "3"),
+        ("p=(1,5,3) ; @choicemax(i) p_(i)", "5"),
+        ("a=0.5 ; u=(1,a) ; T=u⊗u⊗u ; @min(i∈ℝ) @min(j∈ℝ) @min(k∈ℝ) T_(ijk)", "\\frac{1}{8}"),
+    ]);
+    pairs("A=⟦1,2;3,4⟧", &[("A_(ij)>0", "A_(ij)>=2")]);
+    pairs("u=(1,2^(1/2)) ; T=u⊗u⊗u", &[("T_(ijk)<=2 sqrt(2)", "T_(ijk)<2 sqrt(2)")]);
+    pairs(&format!("{t} ; S=T-20T"), &[("@lpnorm(S,1)=@sumset((i,j,k); ⊤) abs(S_(ijk))", "@lpnorm(S,1)=@sumset((i,j,k); ⊤) S_(ijk)")]);
+    // 未定の成分があれば、真とは言わない。決まった成分で外れれば偽
+    let open = "A=⟦1,2;3,4⟧ ; T_(::1)=A ; T_(::3)=A";
+    says(&texts(&with(open, &[("T_(ijk)>0", "真か偽か決められません"), ("T_(ijk)>1", "成り立たない（偽）"), ("@max(i∈ℝ) @max(j∈ℝ) @max(k∈ℝ) T_(ijk)", "未定")])));
+    // 断面のノルムは : で。文字の残った成分のノルムは決まらない
+    says(&[(&format!("{open} ; @norm(T_(ij1))"), "決まりません")]);
+    values(&[(&format!("{open} ; @lpnorm(T_(::1),1)"), "6")]);
+}
+
+/// 対称化・交代化・行列式を、置換の和の定義のままで
+#[test]
+fn sums_over_permutations() {
+    let t = "T_(ijk)=i+2jk^(2), i,j,k∈⦃1,2,3⦄ ; S={Sym} (T) ; R={Alt} (T)";
+    let sum = "((1)/(3!)) @sumset(sigma; sigma∈S_3)";
+    let term = "T_(sigma (1) sigma (2) sigma (3))";
+    // Σ sgn σ · 2σ(2)σ(3)² = 4
+    pairs(t, &[(&format!("R_123={sum} sign ( sigma ){term}"), &format!("R_123={sum} {term}")), (&format!("S_(1,2,3)={sum} {term}"), &format!("S_(1,2,3)={sum} sign ( sigma ){term}"))]);
+    values(&texts(&with(t, &[(&format!("@sumset(sigma; sigma∈S_3) sign ( sigma ){term}"), "4"), ("R_123", "\\frac{2}{3}")])));
+    pairs("u=(1,2,3) ; v=(1,4,9) ; w=(1,1,1) ; T=u⊗v⊗w ; A=⟦1,2,3;1,4,9;1,1,1⟧", &[(&format!("@sumset(sigma; sigma∈S_3) sign ( sigma ){term}=@det A"), &format!("@sumset(sigma; sigma∈S_3) {term}=@det A"))]);
+}
+
+/// どのベクトル・どの数でも成り立つ等式（多重線形）
+#[test]
+fn multilinear_identities() {
+    let plane = "([-∞,∞]×[-∞,∞])";
+    let every = |plane: &str| format!("@forall(u∈{plane}) @forall(v∈{plane}) @forall(w∈{plane})");
+    for all in [every(plane), every("[-∞,∞]×[-∞,∞]")] {
+        pairs("T_(ijk)=i jk, i,j,k∈⦃1,2⦄ ; S_(ijk)=i+jk, i,j,k∈⦃1,2⦄", &[
+            (&format!("{all} T(u,v,w)=T(v,u,w)"), &format!("{all} S(u,v,w)=S(v,u,w)")),
+            (&format!("{all} S(u,v,w)=@sumset((i,j,k); ⊤) S_(ijk)u_(i)v_(j)w_(k)"), &format!("{all} S(u,v,w)=@sumset((i,j,k); ⊤) S_(ijk)v_(i)u_(j)w_(k)")),
+        ]);
+    }
+    let t = "T_(ijk)=i jk, i,j,k∈⦃1,2⦄";
+    pairs(t, &[("T(ap+bq,r,s)=aT(p,r,s)+bT(q,r,s)", "T(ap+bq,r,s)=aT(p,r,s)+T(q,r,s)")]);
+    pairs(&format!("{t} ; p=(1,2) ; q=(3,-1)"), &[("@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)+bT(q,q,q)", "@forall(a) @forall(b) T(ap+bq,q,q)=aT(p,q,q)-bT(q,q,q)")]);
+}
+
+/// 形の行だけのテンソルは、成分が全部未定
+#[test]
+fn only_a_shape() {
+    says(&texts(&with("T∈ℝ^(2×2×2)", &[("T", "2×2×2 のテンソル"), ("T", "未定"), ("T_(1,1,1)", "未定"), ("T_(1,1,3)", "範囲の外"), ("T_(ijk)=T_(jik)", "決められません"), ("T(p,q,s)", "未定")])));
+    values(&[("T∈ℝ^(2×3×4) ; {size} (T)", "24"), ("T∈ℝ^(2×3×4) ; {shape} (T)", "(2,3,4)")]);
+}
+
+/// 内積 ⟨T, u⊗v⊗w⟩ は、T(u,v,w) と同じ
+#[test]
+fn inner_products() {
+    let t = "u=(1,-1) ; v=(2,3) ; w=(1,4) ; T_(ijk)=i jk, i,j,k∈⦃1,2⦄";
+    pairs(t, &[("T(u,v,w)=@dot(T,u⊗v⊗w)", "T(u,v,w)=@dot(T,u⊗w⊗w)"), ("abs(T(u,v,w))<=@lpnorm(T,F)@norm(u)@norm(v)@norm(w)", "abs(T(u,v,w))>@lpnorm(T,F)@norm(u)@norm(v)@norm(w)")]);
+}
+
+/// 同じ左辺の 2 つ目の行は、確かめる等式（行列の大きさの行でも）
+#[test]
+fn second_rows_are_checked() {
+    pairs("u=(1,2) ; M_(ij)=u_(i)u_(j)", &[("M_(ij)=ij", "M_(ij)=i+j")]);
+    pairs("M_(ij)=i j,1<=i<=2,1<=j<=3", &[("M_(ij)=((i j))", "M_(ij)=i+j")]);
+    pairs("T_(ijk)=i jk, i,j,k∈⦃1,2⦄", &[("T_(ijk)=ijk", "T_(ijk)=i+j+k"), ("T_122=4", "T_122=5")]);
+}
+
+/// 大きさの違う 2 つのテンソルの縮約を、3 通りの書き方で
+#[test]
+fn contractions_in_three_ways() {
+    let gx = "G_(ij)=i+j,1<=i<=3,1<=j<=3 ; X_(jkl)=j k-l,1<=j<=3,1<=k<=2,1<=l<=2";
+    for y in ["Y={einsum} (\"ij,jkl->ikl\",G,X)", "Y_(ikl)=@sumset(j; ⊤) G_(ij)X_(jkl)", "Y_(ikl)=@sum(j,1,3) G_(ij)X_(jkl)"] {
+        let base = format!("{gx} ; {y}");
+        // Σ_j (2+j)(j−2) = Σ j²−4 = 2
+        values(&[(&format!("{base} ; Y_(2,1,2)"), "2")]);
+        pairs(&base, &[("Y_(ikl)=G_(i1)X_(1kl)+G_(i2)X_(2kl)+G_(i3)X_(3kl)", "Y_(ikl)=@sumset(j; ⊤) G_(ij)X_(jlk)")]);
+    }
+    pairs("a=(1,0,2) ; b=(1,1) ; c=(3,-1) ; T=2a⊗b⊗c", &[
+        ("T(*,b,c)=40a", "T(*,b,c)=20a"),
+        ("@sumset((j,k); ⊤) T_(ijk)b_(j)c_(k)=40a_(i)", "@sumset((j,k); ⊤) T_(ijk)b_(j)c_(k)=41a_(i)"),
+        ("@lpnorm(T,F)=2@norm(a)@norm(b)@norm(c)", "@lpnorm(T,F)=@norm(a)@norm(b)@norm(c)"),
+        ("T_(ijk)=2a_(i)b_(j)c_(k)", "T_(ijk)=a_(i)b_(j)c_(k)"),
+    ]);
+}
+
+/// テンソルでない読みを変えない: 押し出し f_*μ・番号の表・集合・クロネッカー積の成分
+#[test]
+fn neighbours_stay_right() {
+    let push = "f(x)=x^(2) ; nu =f_(*)( @restrict({lambda},[0,1]) )";
+    let got = whole(&format!("{push} ; nu ([0,1/4])"));
+    assert!(!got.starts_with("誤り"), "{got}");
+    // 番号の表（7×7）は、今までの図のまま
+    let table = "a=2 ; T_(ijk)= @indicator( @cases(1, i=j=k; 0) ),1<=i<=7,1<=j<=7,1<=k<=7 ; M_(ij)= @sum(k,1,a) T_(ijk),1<=i<=7,1<=j<=7";
+    let (c, row, ..) = ctx(table);
+    assert!(c.plot(&row).is_ok(), "{}", whole(table));
+    for (cell, want) in [("M_(2,2)", 1.0), ("M_(3,3)", 0.0), ("M_(1,2)", 0.0)] {
+        let (c, row, ..) = ctx(&format!("{table} ; {cell}"));
+        assert_eq!(c.mesh(&row).values()[5], want, "{cell}");
+    }
+    // 集合としても使う
+    let set = "T=⦃((i,j,k),ijk)∣i,j,k∈⦃1,2⦄⦄";
+    values(&texts(&with(set, &[("{count} (T)", "8"), ("T_(2,2,1)", "4")])));
+    values(&texts(&with("A=⟦1,2;3,4⟧ ; T=A⊗A", &[("T_23", "6"), ("T_(2,3)", "6"), ("T_(4,4)", "16")])));
+}

@@ -11,6 +11,7 @@ import { operationDefinition } from '../operationText.ts'
 import { groupDefinition } from '../groupText.ts'
 import { declaredPolynomials } from '../polynomialRings.ts'
 import { hasLetter } from './curveRows.ts'
+import { tensorName } from '../tensorRows.ts'
 
 export interface ViewName {
   name: string
@@ -1499,6 +1500,10 @@ export function viewDefinitionName(source: string): string | null {
   // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と、1 つずつ書いた点 P_{0,1}=…（core/src/textbook/two_indices.rs。f_{X,Y}(x,y) は同時密度）
   const twice = /^([A-Za-z]|\{\w+\})_(?:\(-?\d+,-?\d+\)|\((?![A-Z]\w*,[A-Z])[^(),]+,[^(),]+\)\([^()]*\)|(?:\d+|\([^(),]+\))\^\([^(),]+\)\([^()]*\))\s*=(?!=)/.exec(text)
   if (twice) return plainName(twice[1])
+  // テンソル T=u⊗v⊗w・T=v^(⊗3)・C={einsum}(…)・S={Sym}(T) と、断面 T_(::1)=A（core/src/tensors.rs）。
+  // 計算する前から名前が分からないと、下の行 T_{ijk}=u_iv_jw_k の方が T を決めた行になる
+  const tensor = tensorName(text)
+  if (tensor !== null) return tensor
   // 乱数の分布を決める行は、名前で 1 つに絞らず全部をほかの行へ渡す（views/quotientRows.ts の isCompanionRow。食い違いを言うため）
   if (isLawRow(text)) return null
   // 終わりの無い共通部分・合併に付けた名前 K=⋂C_n（文書 42 の ST9。core/src/textbook/unbounded.rs）。隠した行も、使う行へ渡す
