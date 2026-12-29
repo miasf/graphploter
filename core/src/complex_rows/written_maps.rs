@@ -6,6 +6,8 @@
 //! | $f^{-1}(\{p\})\cap D$ | $\{z\mid z\in D,\ f(z)=p\}$ |
 //! | $f(D)$（f が $\bar z$・$\lvert z\rvert$ を含む） | $\{f(z)\mid z\in D\}$ |
 //! | $z\in D$ と等式で決めた集合 | $D$ の条件を開く |
+//! | $g(w)=\dots$ の $g_w,g_{\bar w}$ | 文字を z に替えて、上と同じ |
+//! | $f_z(p)=c$ | 真偽（座標 z での偏微分と読まない） |
 //! | 書き並べられない、有界な範囲の解の個数（帯の $e^z=2$） | 数値で探した数。等しいという主張には「近似では」と答える |
 //! | 集合・$\forall$・$\max$・$\min$・$\lim$・$\iint_D$・$\det Df$ と同じ行の $f_z(p)$・$f_{\bar z}(p)$ | 計算した式 |
 //! | $\frac12\left(\frac{\partial f}{\partial x}+i\frac{\partial f}{\partial y}\right)$ | $f_x=f_z+f_{\bar z}$・$f_y=i(f_z-f_{\bar z})$ を計算した式 |
@@ -13,7 +15,7 @@
 //! | $\iint_D\lvert f'(z)\rvert^2$（$f$ は正則） | $x,y$ の式 |
 //! | $\max_\theta\lvert Ae^{i\theta}+Be^{-i\theta}\rvert$（$2\pi$ の区間） | $\lvert A\rvert+\lvert B\rvert$（$\min$ は $\bigl\lvert\lvert A\rvert-\lvert B\rvert\bigr\rvert$） |
 
-use super::plane_maps::{compared, engine, image_in, image_of, map_of, named_slope, read_term, real_form, slope, verdict, Map};
+use super::plane_maps::{compared, engine, image_in, image_of, map_of, named_slope, read_term, real_form, slope, value_row, verdict, Map};
 use super::*;
 use crate::derivatives::wirtinger::{split, BAR, Z};
 use crate::exact::term::{add, mul, neg};
@@ -538,12 +540,83 @@ fn turned(page: &Page, line: &str) -> Option<String> {
     })
 }
 
+/// 行の中の $\det Df(z)$（$\forall z$・集合の条件の中）を、z の式に
+fn determinants(page: &Page, line: &str) -> Result<Option<String>, String> {
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Op(o)), Some(Tok::Var(d)), Some(Tok::Var(f)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3)) else { continue };
+        let Some(e) = s.close(k + 3) else { continue };
+        if o != "det" || d != "D" || page.taken("D") && page.function("D").is_some() || tight(&s.chars(s.end(k + 3), s.start(e))) != "z" || complex_map(page, f).is_none() {
+            continue;
+        }
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!("({})", engine(&neat(&super::jacobian::determinant(page, f)?))));
+        from = s.end(e);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    Ok((from > 0).then_some(out))
+}
+
+/// $f_z$ だけ（$f_{\bar z}$ が無い）の行: 値か、等式の真偽。z は座標でなく、f の変数
+fn first_part(page: &Page, line: &str) -> Result<Option<String>, String> {
+    let packed = tight(line);
+    if !packed.contains("_(z)") || packed.contains(['@', '⦃', '∈', '⇒', '⇔', '∧', '∨']) || line.contains("{form}") || page.taken("z") {
+        return Ok(None);
+    }
+    // 添字の書き方のある行だけ
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    if !(0..s.len_tokens()).any(|k| named_slope(&s, k).is_some_and(|n| n.3 && complex_map(page, &n.0).is_some())) {
+        return Ok(None);
+    }
+    let Some(t) = put_parts(page, line)? else { return Ok(None) };
+    let term = |t: &str| -> Result<Term, String> { Ok(neat(&read_term(page, t)?)) };
+    match compared(&t) {
+        Some((a, "=", b)) => Ok(Some(verdict(page, &term(a)?, &term(b)?, "")?)),
+        // 大小は、値を入れた式を今までの道が比べる
+        Some(_) => Ok(Some(t)),
+        None if !t.contains(['=', '<', '>', '≠', '≤', '≥']) => Ok(Some(value_row(&term(&t)?))),
+        None => Ok(None),
+    }
+}
+
+/// 変数が w・ζ の関数の微分の 2 つの成分（$g_{\bar w}(1)$・$\partial g/\partial\bar w$）: 文字を z に替えた行と、替えた定義（一覧の番号と文）
+fn with_z(page: &Page, line: &str) -> Option<(String, Vec<(usize, String)>)> {
+    let packed = tight(line);
+    let v = ["w", "zeta"].into_iter().find(|v| [format!("_({v})"), format!("_(conj({v}))"), format!("{{bar_{v}}}"), format!("@diff({v})")].iter().any(|m| packed.contains(m)))?;
+    let used = names(line);
+    if page.taken("z") || page.taken(v) || used.iter().any(|n| n == "z") {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for n in &used {
+        let Some(m) = complex_map(page, n).filter(|m| m.args[0] == v) else { continue };
+        let k = page.lines.iter().position(|l| l.split_once('=').is_some_and(|(h, _)| crate::parser::definition_head(&format!("{h}=0")).is_some_and(|(f, _)| f == m.name)))?;
+        // 右辺に z があれば、替えられない
+        if names(&page.lines[k]).iter().any(|n| n == "z") {
+            return None;
+        }
+        lines.push((k, renamed(&page.lines[k], v, "z")));
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    Some((renamed(line, v, "z").replace(&format!("{{bar_{v}}}"), "{bar_z}"), lines))
+}
+
 fn one(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     if let Some(found) = point_ratio(page, line)? {
         return Ok(Some(found));
     }
     let mut told = Told { names: names(line), notes: Vec::new() };
+    if let Some(t) = first_part(page, line)? {
+        told.notes.push(PARTS.into());
+        return Ok(Some((t, told)));
+    }
     let mut now = line.to_string();
+    if now.contains("@det") && (now.contains('⦃') || now.contains("@forall")) {
+        now = determinants(page, &now)?.unwrap_or(now);
+    }
     if now.contains("@exists") && now.contains('⦃') {
         now = each_set(&now, &built).unwrap_or(now);
     }
@@ -568,6 +641,10 @@ fn one(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
             Some((a, b)) if !t.contains('@') => Ok(Some((verdict(page, &neat(&read_term(page, a)?), &read_term(page, b)?, "")?, told))),
             _ => Ok(Some((t, told))),
         };
+    }
+    // ∬|2z|² dA = … の中身も、x, y の式で比べる
+    if now.contains("@intset((x,y)") && now.contains('=') && now.contains("abs") && !now.contains('\'') && now == line {
+        now = expanded_bodies(page, &now).unwrap_or(now);
     }
     if now.contains("@intset((x,y)") && now.contains('\'') {
         now = squared_slope(page, &now)?.unwrap_or(now);
@@ -607,7 +684,23 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if !near {
             continue;
         }
-        let Some((t, told)) = one(&rest, line)? else { continue };
+        let (mut rest, mut line, mut turned) = (rest, line.to_string(), false);
+        if let Some((l, defs)) = with_z(&rest, &line) {
+            for (k, t) in defs {
+                edit.lines.extend(page.lines.iter().position(|p| *p == rest.lines[k]).map(|at| (at, t.clone())));
+                rest.lines[k] = t;
+            }
+            (line, turned) = (l, true);
+        }
+        let line = line.as_str();
+        let (t, mut told) = match one(&rest, line)? {
+            Some(f) => f,
+            None if turned => (line.to_string(), Told { names: names(line), notes: Vec::new() }),
+            None => continue,
+        };
+        if turned {
+            told.notes.push("変数の文字を z に替えて計算しました".into());
+        }
         // E={w ∣ ∃…} は、一覧の側の同じ行も
         if line.split_once('=').is_some_and(|(l, _)| crate::views::set_of_sets::name_of(l).is_some()) {
             edit.lines.extend(page.lines.iter().position(|l| l == line).map(|k| (k, t.clone())));
@@ -616,7 +709,14 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     }
     // 定義の行（E={w ∣ ∃z∈D, f(z)=w}）を、ほかの行から使うとき
     for (k, line) in page.lines.iter().enumerate() {
-        if edit.lines.iter().any(|e| e.0 == k) || crate::parser::definition_head(line).is_some() {
+        if edit.lines.iter().any(|e| e.0 == k) {
+            continue;
+        }
+        if crate::parser::definition_head(line).is_some() {
+            // 個数の関数 N(w)=|{z ∣ z∈D, f(z)=w}| を、ほかの行から使うとき
+            if line.contains('⦃') && (line.contains("abs") || line.contains("{count}")) && !rows.iter().any(|r| r.trim() == line) {
+                edit.lines.extend(each_set(line, &|t| solved(page, t)).map(|t| (k, t)));
+            }
             continue;
         }
         let named = line.split_once('=').is_some_and(|(l, _)| crate::views::set_of_sets::name_of(l).is_some());

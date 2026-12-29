@@ -252,7 +252,7 @@ fn names(s: &Scene) -> Vec<&str> {
 #[test]
 fn checkers() {
     let s = checker(&["f(z)=z^2", DISC, "f(D)"]);
-    has(&s, &["どれも 90°", "どの枡も表のまま", "正方形のまま", "z = 0（微分が 0"]);
+    has(&s, &["どれも 90°", "どの枡も表のまま", "正方形のまま", "z = 0（辺がつぶれて"]);
     assert_eq!(names(&s), ["表のまま・濃い枡", "表のまま・薄い枡"]);
     let s = checker(&["f(z)=conj(z)", DISC, "f(D)"]);
     has(&s, &["どれも 90°", "どの枡も裏返し", "正方形のまま"]);

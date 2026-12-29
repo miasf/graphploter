@@ -202,9 +202,9 @@ pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
         format!("表と裏: 元の面積の {} が表のまま、{} が裏返し", percent(front), percent(back))
     };
     let broken = match &dull[..] {
-        [] => "角が決まらない所（f_z も f_z̄ も 0 か、値が無い）: 枡の角にはありません".to_string(),
-        [z] => format!("角が決まらない所: z = {}（微分が 0 か、値が無い）", complex(*z)),
-        [z, ..] => format!("角が決まらない所: z = {} など、枡の角の {} 個（微分が 0 か、値が無い）", complex(*z), dull.len()),
+        [] => "角が決まらない所（つぶれて長さ 0 になる辺があるか、値が無い）: 枡の角にはありません".to_string(),
+        [z] => format!("角が決まらない所: z = {}（辺がつぶれて長さ 0 になるか、値が無い）", complex(*z)),
+        [z, ..] => format!("角が決まらない所: z = {} など、枡の角の {} 個（辺がつぶれて長さ 0 になるか、値が無い）", complex(*z), dull.len()),
     };
     let largest = bend
         .iter()

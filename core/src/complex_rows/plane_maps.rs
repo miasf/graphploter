@@ -148,7 +148,7 @@ fn apart(d: &Term) -> Option<(i64, i64)> {
 }
 
 /// 計算した式だけの行
-fn value_row(t: &Term) -> String {
+pub(super) fn value_row(t: &Term) -> String {
     match t.is_number() {
         true => text(t),
         false => said(format!("式のまま計算すると: {}", z_bar_words(t)), z_bar_latex(t)),

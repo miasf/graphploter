@@ -192,6 +192,51 @@ fn areas() {
     judged(true, &["g(z)=1/2*z+conj(z)", DISC, "{Area} (g(D))=3 pi/4"]);
 }
 
+/// 変数の文字を w にしても同じ
+#[test]
+fn the_letter_of_the_variable() {
+    judged(true, &["g(w)=w+1/3*conj(w)", "abs(g_(conj(w))(1))=1/3"]);
+    judged(false, &["g(w)=w+1/3*conj(w)", "abs(g_(conj(w))(1))=1/2"]);
+    judged(true, &["g(w)=w^2*conj(w)", "g_(conj(w))(1+i)=2i"]);
+    judged(false, &["g(w)=w^2*conj(w)", "g_(conj(w))(1+i)=4"]);
+    judged(true, &["g(w)=w^2*conj(w)", "g_(w)(1+i)=4"]);
+    says("∞: 分母だけが 0", &["g(w)=conj(w)", "abs(((g_(conj(w))(1))/(g_(w)(1))))"]);
+    judged(true, &["g(w)=w^2*conj(w)", "(@diff({bar_w}) g)=w^2"]);
+    judged(false, &["g(w)=w^2*conj(w)", "(@diff({bar_w}) g)=w"]);
+}
+
+/// f_z だけの行も、複素関数の微分として答える
+#[test]
+fn the_first_part_alone() {
+    judged(true, &["f(z)=z*conj(z)", "f_(z)(1+i)=1-i"]);
+    judged(false, &["f(z)=z*conj(z)", "f_(z)(1+i)=1+i"]);
+    judged(true, &["f(z)=e^(conj(z))", "f_(z)(0)=0"]);
+    judged(true, &["f(z)=1/z", "f_(z)(2)=-1/4"]);
+    judged(false, &["f(z)=1/z", "f_(z)(2)=1/4"]);
+    judged(true, &["f(z)=z^2*conj(z)", "f_(z)=2 abs(z)^2"]);
+    judged(false, &["f(z)=z^2*conj(z)", "f_(z)=abs(z)^2"]);
+}
+
+#[test]
+fn determinants_under_a_quantifier() {
+    judged(true, &["f(z)=z+2*conj(z)", "@forall(z∈ℂ) @det Df(z)<0"]);
+    judged(false, &["f(z)=z+2*conj(z)", "@forall(z∈ℂ) @det Df(z)>0"]);
+    judged(true, &["f(z)=z^2", "@forall(z∈ℂ) @det Df(z)>=0"]);
+    // 折り目 |2z| = 1 の円
+    says("複素平面の集合", &["f(z)=z^2+conj(z)", "⦃z∣(z∈ℂ)∧(@det Df(z)=0)⦄"]);
+}
+
+/// 戻る点の数の関数 N(w)
+#[test]
+fn a_function_that_counts() {
+    let rows = |last: &'static str| ["f(z)=z^2", DISC, "N(w)=abs( ⦃z∣(z∈D)∧(f(z)=w)⦄ )", last];
+    judged(true, &rows("N(1/4)=2"));
+    judged(true, &rows("N(0)=1"));
+    judged(false, &rows("N(0)=2"));
+    judged(true, &["f(z)=z^2", "B=⦃z∣(z∈ℂ)∧(1<=abs(z)<=2)⦄", "@intset((x,y),(x,y)∈B; {d_A})(abs(2z)^(2)) =30 pi"]);
+    judged(false, &["f(z)=z^2", "B=⦃z∣(z∈ℂ)∧(1<=abs(z)<=2)⦄", "@intset((x,y),(x,y)∈B; {d_A})(abs(2z)^(2)) =31 pi"]);
+}
+
 /// 前から正しかった行
 #[test]
 fn rows_that_were_right() {
