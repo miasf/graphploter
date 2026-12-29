@@ -111,15 +111,13 @@ impl Sum {
         if self.nonfinite {
             return self.naive;
         }
-        let mut partials = self.partials.clone();
         let mut hi = 0.0;
-        while let Some(x) = partials.pop() {
+        for (k, &x) in self.partials.iter().enumerate().rev() {
             let y = hi;
             hi = x + y;
             let lo = y - (hi - x);
             if lo != 0.0 {
-                partials.push(lo);
-                return hi + partials.iter().rev().sum::<f64>();
+                return hi + std::iter::once(&lo).chain(self.partials[..k].iter().rev()).sum::<f64>();
             }
         }
         hi

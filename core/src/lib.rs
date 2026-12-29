@@ -11277,6 +11277,9 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
 /// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む。
 /// すぐ隣の値がどちらも f(x*) から離れていれば、1 点だけの値なので差し込まない（曲線とその点が縦線でつながる）
 fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params, dom: mesh::Domain, tol: f64) {
+    if timing::is_paused() {
+        return;
+    }
     let free = usize::from(axis == 0);
     let var = &names[free];
     let section = expr.substitute(&|name| (name == names[2]).then_some(parser::Expr::Num(0.0)));

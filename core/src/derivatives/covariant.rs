@@ -320,14 +320,16 @@ pub(super) fn asserts(line: &str, sheet: &Sheet) -> bool {
 fn claims(text: &str, sheet: &Sheet) -> bool {
     let Some(s) = Scan::new(text) else { return false };
     let n = s.len_tokens();
+    // 一覧と文の全部を読むので、字句ごとに聞かない（10^5 個の点を書いた行では、行の長さの 2 乗になる）
+    let (has_metric, equation) = (has_metric(sheet), text.contains('='));
     let field = |k: usize| var(&s, k).is_some_and(|v| is_field(sheet, v));
     let vector = |k: usize| var(&s, k).is_some_and(|v| vector_function(sheet, v).is_some());
-    let metric = |k: usize| var(&s, k) == Some("g") && (has_metric(sheet));
+    let metric = |k: usize| var(&s, k) == Some("g") && has_metric;
     let inside = |a: usize, b: usize, f: &dyn Fn(usize) -> bool| (a..b).any(f);
     // 計量の行があるときの、決めた量の添字 V^(i)・F_(mu nu)
-    let tensor = |k: usize| var(&s, k).is_some_and(|v| (names::known(sheet, v) || names::formal(sheet, v)) && slots(&s, k + 1, split(v).1).iter().any(|x| number_letter(&x.0)));
+    let tensor = |k: usize| has_metric && var(&s, k).is_some_and(|v| (names::known(sheet, v) || names::formal(sheet, v)) && slots(&s, k + 1, split(v).1).iter().any(|x| number_letter(&x.0)));
     let curved = |k: usize| var(&s, k).is_some_and(|v| curvature::curved(sheet, v).is_some());
-    if (0..n).any(|k| curved(k) && !matches!(var(&s, k), Some("R" | "K"))) || (0..n).any(curved) && curvature::plain_claim(&s, sheet) || has_metric(sheet) && changes::wanted(&s) {
+    if (0..n).any(|k| curved(k) && !matches!(var(&s, k), Some("R" | "K"))) || (0..n).any(curved) && curvature::plain_claim(&s, sheet) || has_metric && changes::wanted(&s) {
         return true;
     }
     // dx の 2 次式で書いた計量の det g・√|g|（行列の g は、行列の道が答える）
@@ -335,18 +337,18 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
         return true;
     }
     (0..n).any(|k| {
-        if tensor(k) || var(&s, k) == Some("g") && has_metric(sheet) && curvature::on_fields(&s, k, sheet) || has_metric(sheet) && curves::speed(&s, k).is_some() || is_op(&s, k, "cdiff") && (0..n).any(&tensor) {
+        if tensor(k) || var(&s, k) == Some("g") && has_metric && curvature::on_fields(&s, k, sheet) || has_metric && curves::speed(&s, k).is_some() || is_op(&s, k, "cdiff") && (0..n).any(&tensor) {
             return true;
         }
         // [∇_i, ∇_j]・∇^i（番号の文字で、差分をとる数列の番号でないもの）
-        if s.tok(k) == Some(&Tok::LBracket) && is_op(&s, k + 1, "bdiff") && has_metric(sheet) || has_metric(sheet) && slanted_nabla(&s, k) == Some(true) && label(&s, k + 2).is_some_and(|l| number_letter(&l) && !taken(sheet, &l)) {
+        if s.tok(k) == Some(&Tok::LBracket) && is_op(&s, k + 1, "bdiff") && has_metric || has_metric && slanted_nabla(&s, k) == Some(true) && label(&s, k + 2).is_some_and(|l| number_letter(&l) && !taken(sheet, &l)) {
             return true;
         }
         if is_op(&s, k, "bdiff") && s.tok(k + 1) == Some(&Tok::LParen) {
             let Some(e) = s.close(k + 1) else { return false };
             // ∇_X・∇_{fX} と、ベクトル場・計量の ∇_i・∇_r
             let along = inside(k + 2, e, &field) && !inside(k + 2, e, &|j| field(j) && s.tok(j + 1) == Some(&Tok::LParen));
-            let named = e == k + 3 && label(&s, k + 2).is_some() && (field(e + 1) || metric(e + 1) || is_op(&s, e + 1, "bdiff") || has_metric(sheet) && is_op(&s, e + 1, "diff") && s.close(e + 2) == Some(e + 4) && matches!(s.tok(e + 5), None | Some(Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::RParen)) || names::slope_of(&s, k, sheet) || indexed_tensor(&s, e + 1, sheet) || has_metric(sheet) && s.tok(e + 1) == Some(&Tok::LParen) && s.close(e + 1).is_some_and(|c| inside(e + 2, c, &|j| indexed_tensor(&s, j, sheet) || tensor(j))) || tensor(e + 1) || var(&s, e + 1).is_some_and(|v| (names::known(sheet, v) || names::formal(sheet, split(v).0)) && !slots(&s, e + 2, split(v).1).is_empty()));
+            let named = e == k + 3 && label(&s, k + 2).is_some() && (field(e + 1) || metric(e + 1) || is_op(&s, e + 1, "bdiff") || has_metric && is_op(&s, e + 1, "diff") && s.close(e + 2) == Some(e + 4) && matches!(s.tok(e + 5), None | Some(Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::RParen)) || names::slope_of(&s, k, sheet) || indexed_tensor(&s, e + 1, sheet) || has_metric && s.tok(e + 1) == Some(&Tok::LParen) && s.close(e + 1).is_some_and(|c| inside(e + 2, c, &|j| indexed_tensor(&s, j, sheet) || tensor(j))) || tensor(e + 1) || var(&s, e + 1).is_some_and(|v| (names::known(sheet, v) || names::formal(sheet, split(v).0)) && !slots(&s, e + 2, split(v).1).is_empty()));
             // ∇_{c'}c'
             let moving = inside(k + 2, e, &|j| vector(j) && matches!(s.tok(j + 1), Some(Tok::Prime)) || curves::undecided(&s, j, sheet));
             return along || named || moving;
@@ -373,7 +375,7 @@ fn claims(text: &str, sheet: &Sheet) -> bool {
             return true;
         }
         // 曲線の微分の入った等式 c''(t)-(c''(t)·c(t))c(t)=0（座標 x, y, z の無いもの）
-        if text.contains('=') && vector(k) && !field(k) && s.tok(k + 1) == Some(&Tok::Prime) {
+        if equation && vector(k) && !field(k) && s.tok(k + 1) == Some(&Tok::Prime) {
             let e = s.after_primes(k);
             let own = |j: usize| var(&s, j).is_some_and(|v| matches!(v, "x" | "y" | "z") || v != "t" && !taken(sheet, v));
             // ‖c'(t)‖ のように、関数の中にベクトルがある式は、今までの道

@@ -227,6 +227,11 @@ pub fn job() -> Job {
     Job { deadline }
 }
 
+/// [`job`] の締め切りを、少なくとも今から区切りの `times` 倍まで延ばしたもの（途中の図を出せず、頼み直す手間の大きい仕事）
+pub fn job_of(times: f64) -> Job {
+    Job { deadline: job().deadline.max(now_ms() + times * work_slice()) }
+}
+
 impl Job {
     /// この仕事の締め切りを過ぎたか（区切らないときはいつも false）
     pub fn out_of_time(&self) -> bool {
@@ -250,6 +255,16 @@ pub(crate) fn pause(what: &str) -> crate::parser::Expr {
     note_unfinished(what);
     PAUSED.with(|p| p.set(true));
     crate::parser::Expr::Num(f64::NAN)
+}
+
+/// 今の頼みで [`pause`] したか。この頼みの図は使われないので、図を作る側は残りの仕事をやめてよい
+pub(crate) fn is_paused() -> bool {
+    PAUSED.with(Cell::get)
+}
+
+/// 今の頼みの全部の入力の指紋（[`request_key`] の、呼んだ回数を付けないもの）
+pub(crate) fn request() -> Option<String> {
+    REQUEST_KEY.with(|k| k.borrow().clone())
 }
 
 /// 今の頼みで [`pause`] したか（読むと消える）

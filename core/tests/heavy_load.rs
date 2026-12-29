@@ -163,18 +163,18 @@ fn bits(mut m: MeshResult) -> (String, Vec<u32>) {
 fn cut_work_ends_with_the_same_bits() {
     let cases = [
         // 点の途中まで
-        ("", "y= @sum(i,1,150) @sum(j,1,i) cos (j x)/i^(2)"),
+        (4.0, "", "y= @sum(i,1,150) @sum(j,1,i) cos (j x)/i^(2)"),
         // 進めている途中の項は、値としても図としても見せない
-        ("h_(n+1)=h_(n)+1/(n+1),h_0=0", "h_300000"),
-        ("h_(n+1)=h_(n)+1/(n+1),h_0=0", "y=h_300000-x"),
+        (40.0, "h_(n+1)=h_(n)+1/(n+1),h_0=0", "h_3000000"),
+        (40.0, "h_(n+1)=h_(n)+1/(n+1),h_0=0", "y=h_3000000-x"),
     ];
-    for (defs, row) in cases {
+    for (step, defs, row) in cases {
         mesh::set_fixed_timing(true);
         let whole = bits(curve(defs, row, "", &[]));
         mesh::set_fixed_timing(false);
         timing::forget_all();
-        // 見るたびに 40 ms 進む時計（持ち時間は 250 ms）
-        let (first, last, calls) = timing::with_test_clock(40.0, || {
+        // 見るたびに `step` ミリ秒進む時計（区切りは 250 ms）
+        let (first, last, calls) = timing::with_test_clock(step, || {
             let first = curve(defs, row, "", &[]);
             let (said, kind) = (first.unfinished(), first.kind());
             let (mut last, mut calls) = (first, 1);
@@ -235,7 +235,7 @@ fn leaving_out_rows_changes_nothing() {
         ("", "A_9∖A_4"),
         ("", "q_7"),
         ("", "x^(2)+y^(2)=a"),
-        ("L=⦃p_1,p_2,p_3⦄", "L"),
+        ("L=⦃p_1,p_2,p_3⦄", "L∪⦃p_4⦄"),
         ("a_(n+1)=a_(n)/2+1,a_0=1", "y=a_5 x"),
         ("m(t)=(cos t,sin t)", "m(t)"),
         ("X∼@N(0,1)", "y=f_4(x)"),

@@ -8947,7 +8947,7 @@ fn curve_nd_ts_passes(
     let mut todo = vec![true; ts.len() - 1];
 
     for _ in 0..passes {
-        if budget.is_finite() && !fixed_timing() && crate::timing::now_ms() - start > budget {
+        if crate::timing::is_paused() || budget.is_finite() && !fixed_timing() && crate::timing::now_ms() - start > budget {
             break;
         }
         // 分け直す候補の区間の中点をまとめて計算する
@@ -9678,6 +9678,9 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
     const LIGHT_OPS: usize = 40 * WORK;
     /// 半分に分ける回数の上限
     const LEVELS: usize = 44;
+    if crate::timing::is_paused() {
+        return;
+    }
     let work = if light { (LIGHT_OPS / prog.op_count().max(1)).clamp(2 * COLUMNS, WORK) } else { WORK };
     let free = if axis == 0 { 1 } else { 0 };
     let (lo, hi) = (dom.lo[free], dom.hi[free]);

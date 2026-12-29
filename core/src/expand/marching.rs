@@ -66,6 +66,33 @@ pub(super) const ALONG: i64 = 10_000;
 /// [`Expander::climbed`] が 1 度に進む番号
 const STRIDE: i64 = 2_000;
 
+thread_local! {
+    /// [`Expander::climbed`] が進めている数列の名前
+    static CLIMBING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 名前 1 つを [`CLIMBING`] に入れておく間
+struct Climb;
+
+impl Climb {
+    /// 同じ数列を進めている途中なら None: $a_n=a_{n+1}+a_{n-1}$ のように後の項を使う規則では、いつまでも先の番号を求める
+    fn begin(name: &str) -> Option<Climb> {
+        CLIMBING.with(|c| {
+            let mut c = c.borrow_mut();
+            (!c.iter().any(|n| n == name)).then(|| {
+                c.push(name.to_string());
+                Climb
+            })
+        })
+    }
+}
+
+impl Drop for Climb {
+    fn drop(&mut self) {
+        CLIMBING.with(|c| c.borrow_mut().pop());
+    }
+}
+
 impl Expander<'_> {
     /// 番号が [`ALONG`] を超える項。求めた項は覚える。番号の小さい項だけで決まる規則（$a_n=n^2$・$a_{2n}=a_n$）は None（もとの道へ）
     pub(super) fn far_term(&mut self, key: &TermKey) -> Option<Result<Expr, String>> {
@@ -85,6 +112,7 @@ impl Expander<'_> {
         if self.term_evaluation.is_some() || !self.defs.seq(&root.0)?.rules.first().is_some_and(|r| r.recursive && r.index.step == 1) {
             return None;
         }
+        let _climb = Climb::begin(&root.0)?;
         let first = self.defs.first_known_term(&root.0, self.params).unwrap_or(0).max(0);
         let key = format!("漸化式の項 {} {}", root.0, timing::digest(&[&root.1, &self.defs.seq(&root.0), &self.params]));
         type State = (i64, HashMap<TermKey, Expr>);

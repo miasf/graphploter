@@ -7,7 +7,8 @@
 //!
 //! 例のファイル（既定は `load_cases.txt`）の 1 行 = 名前・タブ・`;;` で区切った行（最後が描く行）。`$a=0.5` はスライダー（1 歩で 0.001 動かす。
 //! `$n=5+1` は 1 歩が 1）、`%flat` は 2D。`%list=1000` は、行の中の `#` を番号 1〜1000 に替えて並べた一覧（どの行も描く。1 歩では、
-//! スライダーを使う行だけを描き直す。画面と同じく、ほかの行は定義として渡す）。`%only=200` は、その一覧の初めの 200 行だけを描く
+//! スライダーを使う行だけを描き直す。画面と同じく、ほかの行は定義として渡す）。`%only=200` は、その一覧の初めの 200 行だけを描く。
+//! `%points=10000` は、行の `[…]` の中の `#` を番号に替えて、10000 個書き並べる
 //!
 //! 欄（ミリ秒。回数を増やしたら最小と中央値）: 初めの図・終わりまで・1 歩の後の初めの図・1 歩の終わりまで・1 回の頼みの最長・最大のメモリ（MB）・
 //! 頼んだ回数・図と文のハッシュ・途中の知らせ・種類の文
@@ -38,13 +39,14 @@ struct Case {
 fn case(line: &str) -> Case {
     let text = line.split_once('\t').map_or(line, |l| l.1);
     let mut c = Case { sliders: Vec::new(), rows: Vec::new(), list: false, only: usize::MAX, flat: false };
-    let mut count = 1;
+    let (mut count, mut copies) = (1, 0);
     let mut rows = Vec::new();
     for part in text.split(";;").map(str::trim) {
         if let Some(set) = part.strip_prefix('%') {
             match set.split_once('=') {
                 None if set == "flat" => c.flat = true,
                 Some(("list", n)) => (c.list, count) = (true, n.parse().expect("行の数")),
+                Some(("points", n)) => copies = n.parse().expect("点の数"),
                 Some(("only", n)) => c.only = n.parse().expect("描く行の数"),
                 _ => panic!("{set}"),
             }
@@ -54,6 +56,16 @@ fn case(line: &str) -> Case {
         } else {
             rows.push(part);
         }
+    }
+    if copies > 0 {
+        c.rows = rows.iter().map(|r| match r.split_once('[') {
+            Some((head, one)) if r.contains('#') => {
+                let one = one.trim_end_matches(']');
+                format!("{head}[{}]", (1..=copies).map(|k| one.replace('#', &k.to_string())).collect::<Vec<_>>().join(","))
+            }
+            _ => r.to_string(),
+        }).collect();
+        return c;
     }
     // 一覧: # のある行の束を、番号を替えて並べる。# の無い行は 1 度だけ、先頭に
     c.rows = rows.iter().filter(|r| !c.list || !r.contains('#')).map(|r| r.to_string()).collect();

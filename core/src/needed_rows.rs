@@ -10,6 +10,7 @@
 //!   番号の無い名前は多くても数十
 //! - 条件の行・漸化式・宣言・乱数の行など、「名前 = 式」の形でない行も、いつも残す
 //! - 名前の比べ方は広めに取る: `f` だけ・`f_(k)` は `f_1`・`f_2`・… の全部、`p_12` は `p` と `p_1`（成分）も使うと見る。
+//!   `P_1,…,P_9` は `P_2` なども使う。
 //!   `{by_F}`・`{dX}` のような言葉の中の 1 文字も使ったと見る。字句に分けられない行は、出てくる字の全部
 //! - 描く行が分からない（定義だけを入れる呼び出し）ときは、何も外さない
 
@@ -110,6 +111,11 @@ fn read(line: &str) -> Fact {
     };
     let toks: Vec<&Tok> = tokens.iter().map(|t| &t.tok).filter(|t| **t != Tok::Eof).collect();
     toks.iter().for_each(|t| names_in(t, &mut names));
+    // P_1,…,P_9 は、書いていない間の番号も使う
+    if line.contains(['…', '⋯', '⋮', '⋱']) || line.contains("..") {
+        let families: Vec<String> = names.iter().filter_map(|n| named(n)).map(|n| n.0.to_string()).collect();
+        families.into_iter().for_each(|f| names_in(&Tok::Var(f), &mut names));
+    }
     // 主値の {Log} など、ほかの行で読みの変わる名前のある行は、いつも残す
     let free = toks.iter().all(|t| plain(t)) && !crate::textbook::principal::mentioned(line);
     Fact { head: if free { head(&toks) } else { None }, names }
@@ -227,6 +233,10 @@ mod tests {
         assert_eq!(left(&list, "A_1∩A_1"), ["f_3(x)=x^2", "A_1=⦃(x,y)∣y>f_3(x)⦄"]);
         // 番号を決めない使い方は、同じ文字の全部
         assert_eq!(left(&list, "@sum(k,1,3) f_(k)(x)"), ["f_1(x)=ax", "f_2(x)=f_1(x)+1", "f_3(x)=x^2"]);
+        // 省略記号の間の番号
+        let dots = ["p_1=(0,0)", "p_2=(3,0)", "p_3=(3,4)", "k_1=5"];
+        assert_eq!(left(&dots, "⦃p_1,…,p_3⦄"), ["p_1=(0,0)", "p_2=(3,0)", "p_3=(3,4)"]);
+        assert_eq!(left(&dots, "⦃p_1,p_3⦄"), ["p_1=(0,0)", "p_3=(3,4)"]);
         // 点の成分 q_11 = (q_1)_1
         assert_eq!(left(&list, "y=q_11"), ["q_1=(1,2)"]);
         // 言葉の中の名前

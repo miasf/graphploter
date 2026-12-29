@@ -285,14 +285,17 @@ fn stairs_are_not_joined() {
     assert_eq!(marks("y= @sum(k,x,3) k"), [(1, 6), (2, 5), (3, 3)]);
 }
 
-/// 点ごとに項が何十万個もある和は、途中で止めて、そう言う（固まらない）
+/// 点ごとに項が何十万個もある和も、全部の点で求める（前は、項の合計が 1400 万を超えた点で止めていた。docs/perf/load.md）
 #[test]
-fn heavy_sums_stop() {
-    let rows = ["y= @sum(k,1,100000x) sin(k x)"];
+fn heavy_sums_are_added_to_the_end() {
     let xs: Vec<f64> = (0..400).map(|i| f64::from(i) * 0.025).collect();
-    let v = values(&rows, &xs);
-    assert!(v[..20].iter().all(|v| v.is_finite()) && v[399].is_nan(), "{v:?}");
-    assert!(graph_core::expand::notes().iter().any(|n| n.contains("計算が大きすぎる")), "{:?}", graph_core::expand::notes());
+    let v = values(&["y= @sum(k,1,100000x) sin(k x)"], &xs);
+    for (x, v) in xs.iter().zip(&v).skip(1) {
+        // Σ sin kx = sin(nx/2) sin((n+1)x/2) / sin(x/2)
+        let n = (100_000.0 * x).floor();
+        let want = (n * x / 2.0).sin() * ((n + 1.0) * x / 2.0).sin() / (x / 2.0).sin();
+        assert!((v - want).abs() < 1e-7, "x = {x}: {v} / {want}");
+    }
     // 項に x が入らなければ、表を引くので描ける（H_n ≈ ln n + γ）
     let v = values(&["y= @sum(k,1,100000x) ((1)/(k))"], &[10.0]);
     assert!((v[0] - (1e6f64.ln() + 0.577_215_664_901_532_9 + 0.5e-6)).abs() < 1e-9, "{v:?}");

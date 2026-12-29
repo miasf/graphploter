@@ -10,25 +10,35 @@
 use super::*;
 use crate::timing::{self, Job};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use crate::adaptive::{HashMap, HashSet};
 
 /// ここから重い（求めた点を、次の頼みのために覚える）と見る項の数
 const HEAVY: u64 = 1 << 20;
-/// 覚えておく点の数（1 つ 50 バイトほど）。入りきらない式は、区切らずに最後まで計算する（忘れながら区切ると、いつまでも終わらない）
-const KEEP: usize = 1 << 22;
+/// 覚えておく点の数（1 つ 50 バイトほど）。入りきらない頼みは、次から区切らずに最後まで計算する（忘れながら区切ると、
+/// いつまでも終わらない）
+const KEEP: usize = 1 << 21;
+/// 1 回の頼みで進める時間（区切りの何倍か）。途中の図は出せず、頼み直すたびに覚えた点を並べ直すので、図の出る仕事より長く
+const SLICES: f64 = 4.0;
 type Key = [u64; super::super::MEMO_ARGS];
 
 /// 頼みをまたいで覚えた点
 #[derive(Default)]
 struct Kept {
-    /// 今の頼みの番号と締め切り
-    slice: Option<(u64, Job)>,
+    /// 今の頼みの番号と、締め切り（新しい点を初めて足すときに決める: 覚えた点を並べ直すだけで持ち時間を使い切る頼みでも、
+    /// それと同じだけの時間は先へ進む。[`timing::job`]）
+    slice: Option<(u64, Option<Job>)>,
     late: bool,
     /// 今の頼みで足した項の数（全部の式の合計）
     spent: u64,
     /// 式の鍵ごとの、点の値
     points: HashMap<String, HashMap<Key, Point>>,
     count: usize,
+    /// 今の頼みで求めた、まだ `points` に入れていない点（軽い式では、入れずに捨てる）
+    fresh: Vec<(String, Vec<(Key, Point)>)>,
+    /// 覚えきれなかった頼み（[`timing::request`]）
+    bulky: HashSet<Option<String>>,
+    /// 今の頼みが `bulky` にあるか
+    whole: bool,
 }
 
 thread_local! {
@@ -79,9 +89,11 @@ impl RangedSum {
             KEPT.with(|k| {
                 let mut k = k.borrow_mut();
                 if k.slice.as_ref().is_none_or(|s| s.0 != id) {
-                    k.slice = Some((id, timing::job()));
+                    k.slice = Some((id, None));
                     k.late = false;
                     k.spent = 0;
+                    k.fresh.clear();
+                    k.whole = k.bulky.contains(&timing::request());
                 }
                 if let Some(known) = k.points.get(&self.key) {
                     open.retain(|&i| match known.get(&bits(&ats[i])) {
@@ -99,7 +111,9 @@ impl RangedSum {
             slice.is_some()
                 && KEPT.with(|k| {
                     let mut k = k.borrow_mut();
-                    k.late = k.late || k.spent + more > 0 && k.count < KEEP && k.slice.as_ref().is_some_and(|s| s.1.out_of_time());
+                    let (whole, begun) = (k.whole, k.spent + more > 0);
+                    let over = k.slice.as_mut().is_some_and(|s| s.1.get_or_insert_with(|| timing::job_of(SLICES)).out_of_time());
+                    k.late = k.late || begun && !whole && over;
                     k.late
                 })
         };
@@ -119,7 +133,7 @@ impl RangedSum {
         // 項と条件が使う座標と下の端が同じ点を、1 組に
         let used: Vec<usize> = (0..coords).filter(|&c| std::iter::once(&self.term).chain(self.rest.iter().flat_map(|(_, l, r)| [l, r])).any(|p| p.uses_var_index(c))).collect();
         let mut chains: Vec<Chain> = Vec::new();
-        let mut known: crate::adaptive::HashMap<(Key, i64), usize> = Default::default();
+        let mut known: HashMap<(Key, i64), usize> = Default::default();
         for (j, &i) in open.iter().enumerate() {
             let (true, Some(lo), Some(hi)) = (fits[j], los[j], his[j]) else {
                 out[i] = Point::NotReal;
@@ -204,30 +218,40 @@ impl RangedSum {
         }
         if at < chains.len() {
             timing::pause("曲線の点の途中まで");
-            // 残りの点は 0 にして、早く頼みを終える
-            chains[at..].iter().flat_map(|c| &c.ends).for_each(|e| out[e.1] = Point::Value(0.0));
+            chains[at..].iter().flat_map(|c| &c.ends).for_each(|e| out[e.1] = Point::Value(super::super::PAUSED_VALUE));
         }
-        let heavy = slice.is_some()
-            && KEPT.with(|k| {
-                let mut k = k.borrow_mut();
-                k.spent += spent;
-                k.late || k.spent > HEAVY
-            });
-        if heavy {
-            let left: crate::adaptive::HashSet<usize> = chains[at.min(chains.len())..].iter().flat_map(|c| c.ends.iter().map(|e| e.1)).collect();
+        if slice.is_some() {
+            let left: HashSet<usize> = chains[at.min(chains.len())..].iter().flat_map(|c| c.ends.iter().map(|e| e.1)).collect();
             KEPT.with(|k| {
-                let mut k = k.borrow_mut();
-                // 前の式・前のスライダーの値の分は、別の頼みが続きを足している間は残し、溜まったら忘れる
-                if k.count >= KEEP && k.late {
+                let k = &mut *k.borrow_mut();
+                k.spent += spent;
+                if k.whole {
                     return;
                 }
-                if k.count + open.len() > KEEP {
-                    k.points.clear();
-                    k.count = 0;
+                if spent > 0 {
+                    k.fresh.push((self.key.clone(), open.iter().filter(|i| !left.contains(i)).map(|&i| (bits(&ats[i]), out[i])).collect()));
                 }
-                k.count += open.len();
-                let points = k.points.entry(self.key.clone()).or_default();
-                points.extend(open.iter().filter(|i| !left.contains(i)).map(|&i| (bits(&ats[i]), out[i])));
+                // 初めの方の点も一緒に入れる（この呼び出しでは 1 つも足さずに区切ったときも。
+                // 初めの方を毎回計算し直すと、持ち時間をそこで使い切って先へ進まない）
+                if k.late || k.spent > HEAVY {
+                    let count: usize = k.fresh.iter().map(|f| f.1.len()).sum();
+                    if k.count + count > KEEP {
+                        // 前の式・前のスライダーの値の分も、一緒に忘れる
+                        k.points.clear();
+                        k.fresh.clear();
+                        k.count = 0;
+                        k.whole = true;
+                        if k.bulky.len() >= 256 {
+                            k.bulky.clear();
+                        }
+                        k.bulky.insert(timing::request());
+                        return;
+                    }
+                    k.count += count;
+                    for (key, points) in k.fresh.drain(..) {
+                        k.points.entry(key).or_default().extend(points);
+                    }
+                }
             });
         }
         out
