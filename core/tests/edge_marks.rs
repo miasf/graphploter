@@ -75,7 +75,9 @@ fn picture(mut m: MeshResult) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
 fn check(cases: &[Case]) {
     let mut wrong = Vec::new();
     for c in cases {
-        let s = c.defs.iter().fold(Sets::new(), |s, d| s.def(d));
+        // 区間の積の行は、画面が新しい行の印を付けて送る（lineMark.ts）
+        let new = if c.set.starts_with(['[', '(']) { Sets::new().set("line=true") } else { Sets::new() };
+        let s = c.defs.iter().fold(new, |s, d| s.def(d));
         if let Err(e) = s.read(c.set) {
             wrong.push(format!("{}: 誤り {e}", c.set));
             continue;
