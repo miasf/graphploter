@@ -1409,7 +1409,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '測度', groups: ['測度'], tab: 'calc' },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   { title: '環・体・加群', groups: ['環と体'], tab: 'calc' },
-  { title: '添字の共有と素数の大きさ', groups: ['添字の共有'], tab: 'calc' },
+  { title: '添字の共有と素数の大きさ', groups: ['添字の共有'], tab: 'matrix' },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束'] },

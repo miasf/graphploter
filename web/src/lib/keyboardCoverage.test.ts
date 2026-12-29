@@ -110,8 +110,8 @@ for (const page of viewAll) {
 // 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
 const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
 if (otherPages.length + viewAll.length - matrixViews.length - calcViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
-// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数の 6 頁 ＋ 分野の頁
-if (6 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数・外積代数・テンソルの 7 頁 ＋ 分野の頁
+if (7 + matrixViews.length > 16) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
 for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} がキーボードに出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方

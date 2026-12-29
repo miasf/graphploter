@@ -145,7 +145,7 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Scene {
         s.fill(Layer::new(Role::Main, &tri).tone(tone).named(&title));
         s.line(Layer::new(Role::Main, &[at(a, 0.0), at(a, *h), at(b, *h), at(b, 0.0)]).tone(tone).named(&title));
         let step = 4.0 * super::gap(row);
-        s.labels.push(Label { at: at(k as f64 + 0.5, h + if *h < 0.0 { -step } else { step }), text: format!("|x|_{name}: {}", short(*h)), role: Role::Main });
+        s.labels.push(Label { at: at(k as f64 + 0.5, h + if *h < 0.0 { -step } else { step }), text: format!("{name}: {}", short((h * 1e3).round() / 1e3).replace('-', "−")), role: Role::Main });
     }
     s.line(Layer::new(Role::Aux, &[at(0.0, 0.0), at(bars.len() as f64, 0.0)]));
     s

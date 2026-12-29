@@ -346,7 +346,11 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
         })?;
     }
     text = replaced(&text, &["@lap ", "@lap"], &mut |inner| {
-        let Some(points) = sheet.points(&format!("({inner})"))?.filter(|p| p.len() > 1 || name_of(inner.trim_matches(['(', ')'])).is_some()) else { return Ok(None) };
+        let made = inner.contains(['∪', '∩', '∖']);
+        let Some(points) = sheet.points(&format!("({inner})"))?.filter(|p| p.len() > 1 || made || name_of(inner.trim_matches(['(', ')'])).is_some()) else { return Ok(None) };
+        if points.is_empty() {
+            return Err(format!("{} は空集合です。Δ(I) は、空でない点の集合にだけ決めてあります", named(inner)));
+        }
         expressible(&points)?;
         if notes.iter().all(|n| !n.starts_with("Δ(I) は")) {
             notes.push("Δ(I) は点の凸包の周の半分（2 点なら距離、1 点なら 0）と読みました".into());
@@ -975,7 +979,8 @@ fn outside(params: &Params, text: &str, lines: &[String], stop: &dyn Fn() -> boo
         let _open = crate::tensors::open(&lines.join("\n"), &mut own, params).ok()?;
         crate::tensors::read(text)
     };
-    let t = match crate::tensors::read(text).or_else(again) {
+    // 先に、今の行を読み直す（前の一覧で決めた同じ名前のテンソルが、残っていることがある）
+    let t = match again().or_else(|| crate::tensors::read(text)) {
         None => return Err(bad()),
         Some(Err(why)) => return Err(format!("{}: {}", named(text), why.text())),
         Some(Ok(t)) => t,
@@ -1019,7 +1024,12 @@ fn lengths(row: &Row, n: &str, t: &Tensor, at: &[Pt]) -> String {
                 Some(v) if v.is_empty() => format!("{n} は 0 です"),
                 Some(v) => {
                     let what = if v.iter().all(|x| x.0 <= 2) { "線" } else { "添字の共有" };
-                    let cost = if at.is_empty() { "（因子を置く点を cuts(…, (P, Q, R)) と書くと、長さも出ます）".into() } else { format!("。それぞれの長さ ≈ {}", v.iter().take(6).map(|x| short(x.1)).collect::<Vec<_>>().join(", ") + if v.len() > 6 { ", …" } else { "" }) };
+                    let cost = if at.is_empty() { "（因子を置く点を cuts(…, (P, Q, R)) と書くと、長さも出ます）".into() } else { 
+                        // 値で文の長さが変わって、下の行が動かないように、小数 3 桁までで書く。どれも同じなら 1 つだけ
+                        let three = |x: f64| format!("{x:.3}");
+                        let same = v.iter().all(|x| (x.1 - v[0].1).abs() < 1e-9);
+                        if same { format!("。長さはどれも ≈ {}", three(v[0].1)) } else { format!("。それぞれの長さ ≈ {}", v.iter().take(6).map(|x| three(x.1)).collect::<Vec<_>>().join(", ") + if v.len() > 6 { ", …" } else { "" }) }
+                    };
                     format!("{n} は、{what} {} 組の和{cost}（和の全体には、w は決めていません）", v.len())
                 }
             }

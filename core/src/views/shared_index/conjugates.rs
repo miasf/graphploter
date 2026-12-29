@@ -7,7 +7,7 @@ use super::read::{named, substitute, Sheet};
 use super::{matching, short};
 use crate::exact::num::{Int, Rat};
 use crate::exact::radical_field::{coordinates, Field, Rad};
-use crate::scene::{Follow, Label, Layer, MiniSeries, Role, Scene, Series};
+use crate::scene::{P3, Follow, Label, Layer, MiniSeries, Role, Scene, Series};
 use crate::views::recursion::limit::shown;
 use crate::views::set_of_sets::{bare, name_of, outside, split};
 use crate::views::Row;
@@ -19,6 +19,8 @@ pub(super) struct Reading {
     /// 底と冪（冪で書いていなければ 1）
     base: Rad,
     n: i64,
+    /// $\alpha^n$ の形で書いてあるか
+    power: bool,
     /// 底の、埋め込みごとの値
     values: Vec<(f64, f64)>,
     trace: Rat,
@@ -119,6 +121,7 @@ pub(super) fn read(inner: &str, sheet: &Sheet) -> Result<Reading, String> {
         _ => return Err("embeddings は、数か、体と数を書いてください: embeddings((1+√2)^n)・embeddings(ℚ(√2), 1+√2)".into()),
     };
     let what = || format!("{} は、有理数と根号だけの数に決まりません", named(x));
+    let raised_to = split_power(x).is_some();
     let (base, n) = match split_power(x).and_then(|(b, e)| Some((number(b, sheet).ok()??, sheet.integer(e, &[], "冪").ok()?))) {
         Some(v) => v,
         None => (number(x, sheet)?.ok_or_else(what)?, 1),
@@ -145,7 +148,7 @@ pub(super) fn read(inner: &str, sheet: &Sheet) -> Result<Reading, String> {
     let values = base.conjugates(&f).ok_or_else(|| format!("{shown} の埋め込みを、根号の取り替えだけでは並べられません"))?;
     let power = base.pow(n).ok_or(if base.is_zero() { "0 の負の冪は決まりません" } else { "冪が大きすぎます（200 乗まで）" })?;
     let (trace, norm) = trace_norm(&power, &f).ok_or("体の計算ができませんでした")?;
-    Ok(Reading { field: shown, base, n, values, trace, norm })
+    Ok(Reading { field: shown, base, n, power: raised_to, values, trace, norm })
 }
 
 /// 複素数の文
@@ -170,10 +173,28 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Result<Scene, String> {
     s.note(format!("埋め込みごとの値 ≈ {}{}", now.iter().take(8).map(|z| complex(*z)).collect::<Vec<_>>().join("・"), if k > 8 { "・…" } else { "" }));
     s.note("トレースは全部の埋め込みの和、ノルムは積。どちらも、根号の前の有理数の係数で計算した厳密な値（小数を丸めたものではありません）");
     s.note("片方の値が整数に近くても、その 1 つの値が整数なのではありません。整数になるのは、全部の埋め込みを足した和です");
+    s.note(if r.power { "図の横は冪 m、縦は log₂|σ|^m。上へ行く側は大きくなり、下へ行く側は 0 に近づきます" } else { "図は、埋め込みごとの値（複素数の平面）" });
     if !row.draw {
         return Ok(s);
     }
+    // 冪の形 α^n: 横が冪 m、縦が log₂|σ(α)|^m（値のままでは、片方がすぐ画面の外、片方が 0 に重なる）
+    if r.power && !r.base.is_zero() {
+        let step = 4.0 * super::gap(row);
+        for (j, z) in r.values.iter().enumerate() {
+            let tone = (j % 7) as u8 + 1;
+            let slope = z.0.hypot(z.1).log2();
+            let at: Vec<P3> = (0..=r.n.unsigned_abs()).map(|m| m as f64 * r.n.signum() as f64).map(|m| row.place(&[m, m * slope])).collect();
+            let name = format!("σ{}", j + 1);
+            if at.len() > 1 {
+                s.line(Layer::new(Role::Aux, &at).tone(tone).named(&name));
+            }
+            s.point(Layer::new(Role::Main, &at).tone(tone).named(&name));
+            let end = r.n as f64 * slope;
+            s.labels.push(Label { at: row.place(&[r.n as f64, end + if end < 0.0 { -step } else { step }]), text: format!("σ{}: {}", j + 1, complex(now[j])), role: Role::Main });
+        }
+    }
     let real = now.iter().all(|z| z.1 == 0.0);
+    let now: &[(f64, f64)] = if r.power { &[] } else { &now };
     for (j, z) in now.iter().enumerate() {
         let tone = (j % 7) as u8 + 1;
         let at = row.place(&[z.0, z.1]);
@@ -182,7 +203,9 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Result<Scene, String> {
         s.labels.push(Label { at: row.place(&[z.0, z.1 + 4.0 * super::gap(row) * if real { 1.0 + (j % 3) as f64 } else { 1.0 }]), text: format!("σ{}: {}", j + 1, complex(*z)), role: Role::Main });
     }
     let sum = r.trace.to_f64().value();
-    s.point(Layer::new(Role::Result, &[row.place(&[sum, 0.0])]).named("和 Tr"));
+    if !r.power {
+        s.point(Layer::new(Role::Result, &[row.place(&[sum, 0.0])]).named("和 Tr"));
+    }
     // 冪ごとの大きさ（縦は対数）: 増える側と減る側
     let last = r.n.unsigned_abs().clamp(8, 60) as usize;
     let xs: Vec<f64> = (0..=last).map(|m| m as f64).collect();
@@ -440,7 +463,7 @@ pub(super) fn whole_numbers(line: &str, sheet: &Sheet) -> Result<Option<(String,
         (free && m != n).then_some(other)
     };
     let Some(e) = body.strip_suffix("∈ℤ").or_else(exists) else { return Ok(None) };
-    if !n.chars().all(char::is_alphanumeric) || e.contains(['∈', '=', '<', '>', '∧', '∨', '⇒', '∀', '≤', '≥', '≠']) || sheet.params.contains_key(n) {
+    if !n.chars().all(char::is_alphanumeric) || e.contains(['∈', '=', '<', '>', '∧', '∨', '⇒', '∀', '≤', '≥', '≠']) {
         return Ok(None);
     }
     // 数列の値と、満たす漸化式の係数

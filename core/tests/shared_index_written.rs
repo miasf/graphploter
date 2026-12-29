@@ -175,7 +175,12 @@ fn named_lengths() {
         (sets, " @lap (I∪J)= @lap (I)", "偽"),
         (sets, " @lap (I∩J)=0", "真"),
         (sets, " @lap (I∪J)=6", "真"),
+        (sets, " @lap (I∖J)=6", "偽"),
     ]);
+    // 内部の書き方を文に出さない
+    let s = Sheet::new(&["A=(0,0)", "B=(4,0)", " @ddir((A,B)) (2)= @ddir((A,B)) (3)"]).scene(2);
+    assert!(s.notes[0].contains("D_{A,B}(2) と D_{A,B}(3)") && !s.notes[0].contains('@'), "{:?}", s.notes);
+    assert!(error(&["A=(0,0)", "B=(4,0)", "I=⦃A,B⦄", " @lap (I∖I)=0"]).contains("空集合"));
 }
 
 /// 成分で決めたテンソルとの等式と、共有の積の成分 Y_{222}
@@ -184,7 +189,7 @@ fn components_of_a_shared_tensor() {
     let t = &format!("T_(ijk)= @cases(1, i=j=k; 0) ,1<=i<=3,1<=j<=3,1<=k<=3 ; {RIGHT}");
     let y = &format!("{RIGHT} ; Y= @ddir((A,B,C)) (3)");
     // 4 番目の成分が 0 の、次元 4 の軸: 次元 3 のものとは等しくない
-    let wide = &format!("T_(ijk)= @cases(1, i=j=k≤3; 0) ,1<=i<=4,1<=j<=4,1<=k<=4 ; {RIGHT}");
+    let wide = &format!("T_(ijk)= @cases(1, (i=j)∧(j=k)∧(k<=3); 0) ,1<=i<=4,1<=j<=4,1<=k<=4 ; {RIGHT}");
     all(&[
         (t, " @ddir((A,B,C)) (3)=T", "真"),
         (t, " @ddir((A,B,C)) (4)=T", "偽"),
@@ -192,7 +197,14 @@ fn components_of_a_shared_tensor() {
         (y, "Y_222=1", "真"),
         (y, "Y_221=1", "偽"),
         (y, "Y_221=0", "真"),
+        // 同じ名前の T を前に読んでいても、今の行の T で答える
+        (t, " @ddir((A,B,C)) (3)=T", "真"),
+        (wide, " @ddir((A,B,C)) (3)=T", "偽"),
     ]);
+    for (d, n) in [(3, 3), (4, 4), (2, 2)] {
+        let k = Sheet::new(&[&format!("T_(ijk)= @cases(1, i=j=k; 0) ,1<=i<={d},1<=j<={d},1<=k<={d}"), "{cuts} (T)"]).kind(1);
+        assert!(k.contains(&format!("どの切り方でも階数 {n}")), "{k}");
+    }
 }
 
 /// 有理数の全部を動く a, b の a + b√m と、行列（√m を掛ける写像）のトレース・行列式
@@ -209,4 +221,33 @@ fn traces_with_letters() {
         ("", "N_(ℚ( sqrt(5))/ℚ)(1+2 sqrt(5))= @det ⟦1,10;2,1⟧", "真"),
         ("", "N_(ℚ( sqrt(5))/ℚ)(1+2 sqrt(5))= @det ⟦1,2;2,1⟧", "偽"),
     ]);
+}
+
+/// ∀ の文字は、同じ名前のスライダーがあっても、別のもの
+#[test]
+fn sliders_with_the_same_name() {
+    all(&[
+        ("$n=10", " @forall(n∈ℕ) (1+ sqrt(2))^(n)+(1- sqrt(2))^(n)∈ℤ", "真"),
+        ("$n=10", " @forall(n∈ℕ) (1+ sqrt(2))^(n)∈ℤ", "偽"),
+        (&format!("{SEGMENT} ; $d=4"), " @forall(d∈ℕ) w( @ddir((P,Q)) (d))= @logbase(2) d", "真"),
+        (&format!("{SEGMENT} ; $d=4"), " @forall(d∈ℕ) w( @ddir((P,Q)) (d))=2", "偽"),
+        (&format!("{RIGHT} ; $c=5"), " @forall(c∈⦃1,2,3⦄) @lap ((cA,cB,cC))=c @lap ((A,B,C))", "真"),
+        (&format!("{RIGHT} ; $c=1"), " @forall(c∈⦃1,2,3⦄) @lap ((cA,cB,cC))= @lap ((A,B,C))", "偽"),
+    ]);
+}
+
+/// 冪の形の図は、横が冪・縦が log₂。スライダーで説明の行の数が変わらない
+#[test]
+fn powers_are_drawn_on_a_log_scale() {
+    let at = |n: f64| {
+        let s = Sheet::new(&["{embeddings} ((1+ sqrt(2))^(n))"]).param("n", n);
+        s.scene(0)
+    };
+    let s = at(12.0);
+    let last = |k: usize| *view::points(&s.points[k]).last().unwrap();
+    let slope = (1.0 + 2f64.sqrt()).log2();
+    let (up, down) = if last(0)[1] > 0.0 { (last(0), last(1)) } else { (last(1), last(0)) };
+    assert!((up[0] - 12.0).abs() < 1e-6 && (up[1] - 12.0 * slope).abs() < 1e-5, "{up:?}");
+    assert!((down[1] + 12.0 * slope).abs() < 1e-5, "{down:?}");
+    assert_eq!(at(1.0).notes.len(), s.notes.len());
 }

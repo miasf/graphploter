@@ -33,7 +33,18 @@ pub(super) fn named(text: &str) -> String {
     if let Some((h, sub)) = t.strip_suffix(')').and_then(|t| t.split_once("_(")).filter(|(h, s)| crate::views::set_of_sets::name_of(h).is_some() && s.chars().all(char::is_alphanumeric)) {
         return format!("{}_{sub}", named(h));
     }
-    t.replace('*', "·").replace('-', "−")
+    // 点の集合の共有 @ddir((P,Q)) (2) は D_{P,Q}(2)
+    let mut out = String::new();
+    let mut rest = t;
+    while let Some(k) = rest.find("@ddir(") {
+        let open = &rest[k + "@ddir".len()..];
+        let Some(end) = matching(open) else { break };
+        let set = open[1..end].trim();
+        let set = set.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(set);
+        out += &format!("{}D_{{{set}}}", rest[..k].trim_end_matches(' '));
+        rest = open[end + 1..].trim_start();
+    }
+    (out + rest).replace('*', "·").replace('-', "−")
 }
 
 /// 添字 1 つの共有 $D_I(d)$（`times` 個の積）

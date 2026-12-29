@@ -46,6 +46,12 @@ for (const l of [
   // 条件で選んだ集合の個数
   R`\#\left\{f\mid f\colon X\to Y,\ \forall y\in Y,\ \exists x\in X,\ f\left(x\right)=y\right\}`,
   R`\left|\left\{x\in X\mid\exists y\in Y,\ x=y^2\right\}\right|`,
+  // 添字の共有の長さ（core/src/views/shared_index.rs）
+  R`w\left(Y\right)`,
+  R`w\left(D_{\left\{P,Q\right\}}\left(2\right)\otimes D_{\left\{Q,R\right\}}\left(2\right)\right)`,
+  R`w\left(Y\right)=\frac32`,
+  R`\Delta\left(\left\{P,Q,R\right\}\right)-\Delta\left(\left\{P,Q\right\}\right)`,
+  R`\left|\frac{45}{28}\right|_{2}=4`,
 ]) check(l, true)
 check(R`\sqrt{t^2+1}`, true, ['t'])
 // 図を描く行は、非表示の間は計算しない
@@ -62,6 +68,10 @@ for (const l of [
   R`\exists a\in\left[0,1\right],y=ax`,
   R`\sqrt{t^2+1}`,
   R`2x=3`,
+  R`w\left(x\right)`,
+  R`w\left(x\right)=x+1`,
+  R`\Delta\left(\left\{P,Q,\left(x,y\right)\right\}\right)`,
+  R`\left|\frac{45}{28}\right|_{2}`,
   R`1<x`,
   R`\left(1,x\right)\in A`,
   R`a=3`,
