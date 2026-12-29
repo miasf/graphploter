@@ -256,6 +256,11 @@ impl Series {
         Ok(out)
     }
 
+    /// 番号の文字
+    pub fn index(&self) -> &str {
+        &self.var
+    }
+
     /// 中心
     pub fn center(&self) -> C {
         circle::complex(&self.split.center).unwrap_or_default()
@@ -441,7 +446,13 @@ pub(crate) fn settles(x: &mut Expander, e: &Expr) -> Option<bool> {
         whole.then(|| circle::parts(&t, "#k", &|t| if let Term::Sym(n) = t { held(n).and_then(|(n, s)| recursive(x, n, s)) } else { None }))?
     };
     let (parts, _) = crate::exact::with_work_limit(WORK, || series(&mut Converter::new(x.defs, x.params)));
-    circle::settles(&parts?)
+    // (−1)ᵏ が分母にも入る項は、k の偶奇で分けて（検算 q11）
+    let halves = || {
+        let t = Converter::new(x.defs, x.params).term_with(vec![(k.to_string(), Term::Sym("#k".into()))], &g).ok()?;
+        let whole = (from..from + 64).all(|j| !subst(&t, "#k", &Term::int(j)).has_division_by_zero());
+        whole.then(|| crate::exact::growth_parts::paired(&t, "#k"))?
+    };
+    parts.and_then(|p| circle::settles(&p)).or_else(|| crate::exact::with_work_limit(WORK, halves).0)
 }
 
 /// 番号 `k` の式を、数列の項を開いて約分した式（変わらなければ None）
@@ -486,7 +497,14 @@ fn settled_limit(t: &Term) -> Option<f64> {
         };
     }
     let v = match t {
-        Term::Fn(crate::functions::Func::Abs, v) if v.len() == 1 => settled_limit(&v[0])?.abs(),
+        // |c·R(k)|（c は複素数でもよい）
+        Term::Fn(crate::functions::Func::Abs, v) if v.len() == 1 => match &v[0] {
+            Term::Mul(fs) => {
+                let (fixed, moving): (Vec<Term>, Vec<Term>) = fs.iter().cloned().partition(|f| !circle::uses(f, "#k"));
+                circle::complex(&crate::exact::term::mul(fixed))?.norm() * settled_limit(&crate::exact::term::mul(moving))?.abs()
+            }
+            f => settled_limit(f)?.abs(),
+        },
         Term::Mul(v) => v.iter().map(settled_limit).product::<Option<f64>>()?,
         // 底の極限が正なら、べきは連続
         Term::Pow(b, e) if !circle::uses(e, "#k") => settled_limit(b).filter(|b| *b > 0.0)?.powf(circle::real(e)?),

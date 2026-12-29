@@ -427,9 +427,14 @@ fn chaotic_terms_are_refused() {
 
 #[test]
 fn cancelling_series_are_refused() {
-    for src in ["@sum(n,0,∞) (-1)^n 30^(2n)/(2n)!", "@sum(n,0,∞) (-20)^n/n!", "@sum(k,0,∞) (-25)^k/k!"] {
-        assert!(value(src).unwrap_err().contains("打ち消し合って"), "{src}");
+    // 閉じた形の無いものは、今も断る
+    for src in ["@sum(n,0,∞) (-25)^n/(n! sqrt(n+1))", "@sum(n,0,∞) (-20)^n/(n!)^1.1"] {
+        assert!(value(src).is_err(), "{src}: {:?}", value(src));
     }
+    // 閉じた形のあるものは、前は断っていた。今は厳密値（cos 30・e⁻²⁰・e⁻²⁵）から値を出す（検算 q11。`expand/vanishing_terms.rs` の closed）
+    near("@sum(n,0,∞) (-1)^n 30^(2n)/(2n)!", 0.15425144988758405, 1e-14);
+    near("@sum(n,0,∞) (-20)^n/n!", 2.0611536224385579e-9, 1e-14);
+    near("@sum(k,0,∞) (-25)^k/k!", 1.3887943864964021e-11, 1e-14);
     near("@sum(n,0,∞) (-3)^n/n!", (-3f64).exp(), 1e-12);
     near("@sum(n,0,∞) 20^n/n!", 20f64.exp(), 1e-12);
     // 厳密値の道の桁は残る（cos 30）

@@ -7,6 +7,7 @@
 //! 前からある読みは変えない: `y=f^(-1)(x)` の行（$f(y)=x$ の曲線）と、集合の逆像 `f^(-1)(B)`・`f^(-1)[0,1]`。
 
 use super::{read, Scan};
+use crate::eval::Params;
 use crate::parser::Tok;
 
 /// 逆関数の名前の印（利用者の書けない字。`f` の逆は `fᵢₙᵥ`）。見せる名前は [`crate::expand::pretty_name`] が $f^{-1}$ に
@@ -80,7 +81,7 @@ fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bo
 }
 
 /// 一覧の行 `src` と、これから読む行 `rows` の逆関数を名前に替え、その名前を決める条件の行を足す。無ければ None
-pub(super) fn written(src: &str, rows: &[String]) -> Option<(String, Vec<String>)> {
+pub(super) fn written(src: &str, rows: &[String], params: &Params) -> Option<(String, Vec<String>)> {
     let lines: Vec<&str> = src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect();
     // 関数の名前 → 逆の条件の行
     let rule = |f: &str| -> Option<String> {
@@ -98,6 +99,10 @@ pub(super) fn written(src: &str, rows: &[String]) -> Option<(String, Vec<String>
             let body = l.split_once('=')?.1;
             let names = Scan::new(body)?.names();
             let t = ["t", "s", "u", "v", "w"].into_iter().find(|t| t != x && !names.iter().any(|n| n == t))?;
+            // 複素数の一次分数変換は、逆の式で（検算 q11）
+            if let Some(inverse) = super::moebius::inverse(body, x, t, params) {
+                return Some(format!("{{{f}{MARK}}}({t})={inverse}"));
+            }
             Some(own(t, x, &format!("({})={t}", renamed(body, &|n| n != f, &|_| true, false).map_or(body.to_string(), |r| r.0))))
         })
     };

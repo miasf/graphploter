@@ -20,6 +20,7 @@ use crate::parser::{Formula, Rel, Tok};
 mod given;
 mod inverse;
 pub(crate) use inverse::MARK as INVERSE;
+mod moebius;
 mod points;
 mod real;
 mod say;
@@ -240,7 +241,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let _busy = Busy::enter();
     if inverted {
-        if let Some((new, made)) = inverse::written(src, rows) {
+        if let Some((new, made)) = inverse::written(src, rows, params) {
             rows.clone_from_slice(&made);
             return crate::expand::isolated(|| opened(&new, rows, params)).map(|out| Some(out.unwrap_or(new)));
         }

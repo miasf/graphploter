@@ -862,12 +862,33 @@ fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Orde
             return crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None));
         }
     }
-    if ![&link.l_text, &link.r_text].iter().any(|t| t.contains("@intset(")) {
+    let endless = ["@int(", "@sum(", "@prod(", "@res("];
+    let path = [&link.l_text, &link.r_text].iter().any(|t| t.contains("@intset("));
+    if !path && ![&link.l_text, &link.r_text].iter().any(|t| endless.iter().any(|w| t.contains(w))) {
         return None;
     }
+    let equal = Some((std::cmp::Ordering::Equal, None));
+    let term = |e: &Expr| crate::exact::special_integrals::opened(e, params);
+    // K(m)・erf で書ける積分（検算 q11）
+    if let Some([l, r]) = &link.exact {
+        let plain = |e: &Expr| crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok();
+        let both = crate::exact::with_work_limit(RECHECK_WORK, || match (term(l), term(r)) {
+            (None, None) => None,
+            (p, q) => Some(crate::exact::term::sub(p.or_else(|| plain(l))?, q.or_else(|| plain(r))?)),
+        });
+        if both.0.is_some_and(|gap| gap.is_zero() || crate::limits_state::shown_zero(&gap)) {
+            return equal;
+        }
+    }
     let value = |text: &str| if let crate::exact::Outcome::Found(t) = crate::exact::evaluate(text, params).outcome { Some(t) } else { None };
-    let gap = crate::exact::term::sub(value(&link.l_text)?, value(&link.r_text)?);
-    crate::exact::vanish::vanishes(&gap).then_some((std::cmp::Ordering::Equal, None))
+    // 閉じた形の無い側は、書いたままの式で
+    let side = |k: usize, text: &str| value(text).or_else(|| {
+        let e = &link.exact.as_ref().filter(|_| !path)?[k];
+        crate::exact::with_work_limit(RECHECK_WORK, || crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok()).0
+    });
+    let gap = crate::exact::term::sub(side(0, &link.l_text)?, side(1, &link.r_text)?);
+    let shown = if path { crate::exact::vanish::vanishes(&gap) } else { gap.is_zero() || crate::limits_state::shown_zero(&gap) };
+    if shown { equal } else { None }
 }
 
 /// f64 の桁が足りない比べを、整数・分数のままか、誤差の範囲つきの計算で決める。小数の値があるときは、ごく小さい差は信じない

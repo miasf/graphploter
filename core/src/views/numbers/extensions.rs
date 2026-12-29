@@ -132,7 +132,9 @@ pub(super) fn negative_roots(text: &str) -> Option<String> {
         let open = k + "sqrt".len();
         let end = open + crate::views::set_of_sets::matching(&out[open..])?;
         let inner = &out[open + 2..end];
-        if !inner.trim_start().starts_with(|c: char| c.is_ascii_digit()) || !outside(inner, |c| "+-".contains(c)).is_empty() {
+        // √(−a) = i√a は a が 0 以上の実数のときだけ。i や文字・別の符号の入った中身（√(−2i) = 1−i）は、書いたままの主値で計算する
+        let plain = inner.replace("sqrt", "").replace("pi", "");
+        if !inner.trim_start().starts_with(|c: char| c.is_ascii_digit()) || !outside(inner, |c| "+-".contains(c)).is_empty() || plain.contains(|c: char| c.is_alphabetic() || "-−@".contains(c)) {
             return None;
         }
         out = format!("{}(i*sqrt({inner})){}", &out[..k], &out[end + 1..]);

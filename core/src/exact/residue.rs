@@ -66,7 +66,7 @@ pub(super) fn meromorphic(t: &Term, z: &str) -> bool {
 }
 
 /// 点 `at` のまわりで 1 つの値の、正則か極の式か。$\ln u$・$u^{p/q}$ は、$u(at)$ が 0・∞・負の実数（主値の切れ目）でないときだけ
-fn single(t: &Term, z: &str, at: &Term) -> bool {
+pub(super) fn single(t: &Term, z: &str, at: &Term) -> bool {
     if !has(t, z) {
         return true;
     }
@@ -149,7 +149,7 @@ fn clean_zero(c: Term) -> Term {
 }
 
 /// f の特異点が a だけか（z の多項式と、$\frac{1}{(z-a)^k}$ の多項式を中身にした整関数の組み合わせ）
-fn outside_regular(t: &Term, z: &str, a: &Term) -> bool {
+pub(super) fn outside_regular(t: &Term, z: &str, a: &Term) -> bool {
     if !has(t, z) {
         return true;
     }
@@ -298,10 +298,18 @@ pub(super) fn circle(c: &mut Converter, sides: &[Expr], z: &str) -> Result<Optio
 /// 円 $\lvert z-c\rvert=r$（反時計回りに 1 周）の上の、有理型の f の積分
 pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Term, Stop> {
     let budget = Budget::new(super::DEFAULT_WORK);
-    if !meromorphic(f, z) {
+    if !meromorphic(f, z) && !cut_outside(f, z, center, rad) {
         return Err(nf("中身が正則な関数の組み合わせではありません"));
     }
-    let Some(cands) = pole_candidates(f, z, center, rad, &budget)? else { return Err(nf("中身の極が求められません")) };
+    let Some(cands) = pole_candidates(f, z, center, rad, &budget)? else {
+        // D'/D の形なら、極が式で書けなくても、円の中の零点の個数で（偏角の原理。検算 q11）
+        let place = |t: &Term| ball::value(t, 64).ok().map(|b| b.to_f64());
+        let count = || {
+            let ((n, d), (x, y), (r, _)) = (gfrac(f, z)?, place(center)?, place(rad)?);
+            super::gaussian_roots::logarithmic(&n.list(), &d.list(), num_complex::Complex64::new(x, y), r)
+        };
+        return count().map(|m| mul(vec![two_pi_i(), m])).ok_or_else(|| nf("中身の極が求められません"));
+    };
     let mut sum = Vec::new();
     for p in cands {
         let d = add(vec![p.clone(), neg(center.clone())]);
@@ -322,6 +330,32 @@ pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Ter
         }
     }
     Ok(mul(vec![two_pi_i(), add(sum)]))
+}
+
+/// 有理型の式で、$\ln u$・$u^{p/q}$（$u=\alpha z+\beta$）の主値の切れ目が閉じた円板に掛からないか。
+/// $u$ の像は中心 $\alpha c+\beta$・半径 $\lvert\alpha\rvert r$ の円板なので、負の実軸（0 も）との距離を比べる
+fn cut_outside(t: &Term, z: &str, center: &Term, rad: &Term) -> bool {
+    if !has(t, z) {
+        return true;
+    }
+    let clear = |u: &Term| {
+        let Some(v) = super::solve::poly_in(u, z).filter(|v| v.len() == 2 && v.iter().all(Term::is_number)) else { return false };
+        let value = |t: &Term| ball::value(t, 64).ok().map(|b| b.to_f64()).filter(|v| v.0.is_finite() && v.1.is_finite());
+        let (Some(at), Some(a), Some(r)) = (value(&add(vec![mul(vec![v[1].clone(), center.clone()]), v[0].clone()])), value(&v[1]), value(rad)) else { return false };
+        let away = if at.0 > 0.0 { at.0.hypot(at.1) } else { at.1.abs() };
+        away > a.0.hypot(a.1) * r.0 * (1.0 + 1e-9)
+    };
+    match t {
+        Term::Add(v) | Term::Mul(v) => v.iter().all(|a| cut_outside(a, z, center, rad)),
+        Term::Pow(b, e) if !has(e, z) => match e.as_rat() {
+            Some(q) if num::as_int(q).is_some() => cut_outside(b, z, center, rad),
+            Some(_) => clear(b),
+            None => false,
+        },
+        Term::Pow(b, e) => !has(b, z) && (term::is_positive_number(b) || **b == Term::Atom(Atom::E)) && cut_outside(e, z, center, rad),
+        Term::Fn(Func::Ln, a) => a.len() == 1 && clear(&a[0]),
+        t => meromorphic(t, z),
+    }
 }
 
 /// 数 d（実数）が負なら Some(true)、正なら Some(false)、0 なら None
@@ -456,6 +490,8 @@ fn zeros(b: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, out: &mu
             }
             Ok(true)
         }
+        // Ae^{αz+β}+B（1/(e^z−1) の分母など。検算 q11）
+        Term::Add(_) if super::laurent_value::exponential_zeros(b, z, center, rad, out) => Ok(true),
         _ => {
             // 係数が複素数の 2 次までの多項式
             match complex::solve_z(b, &Term::zero(), z, budget)? {
@@ -463,7 +499,11 @@ fn zeros(b: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, out: &mu
                     out.extend(rs);
                     Ok(true)
                 }
-                _ => Ok(false),
+                // 係数がガウス有理数の多項式（展開して書いた (z−1−i)²(z+2) など。検算 q11）
+                _ => {
+                    let found = gfrac(b, z).filter(|(_, d)| d.deg() == 0).and_then(|(n, _)| super::gaussian_roots::roots(&n.list()));
+                    Ok(found.map(|rs| out.extend(rs)).is_some())
+                }
             }
         }
     }
@@ -874,6 +914,11 @@ impl G {
     }
     fn deg(&self) -> i64 {
         self.0.deg().max(self.1.deg())
+    }
+    /// 低い次数からの係数（実部と虚部の組）
+    fn list(&self) -> super::gaussian_roots::Coeffs {
+        let at = |p: &Poly, k: usize| p.0.get(k).cloned().unwrap_or(Rat::ZERO);
+        super::gaussian_roots::trimmed((0..self.0 .0.len().max(self.1 .0.len())).map(|k| (at(&self.0, k), at(&self.1, k))).collect())
     }
 }
 

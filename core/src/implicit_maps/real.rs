@@ -521,7 +521,8 @@ impl Cutter {
                         if (one(g, m) < 0.0) == low { a = m } else { b = m }
                     }
                     // 極で符号の変わる所は、根でない
-                    if one(g, a).abs() > 1e-6 * vs[k].abs().max(vs[k + 1].abs()) {
+                    // （ちょうど極に着いて値の無いときも）
+                    if !(one(g, a).abs() <= 1e-6 * vs[k].abs().max(vs[k + 1].abs())) {
                         continue;
                     }
                     a

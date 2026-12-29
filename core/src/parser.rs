@@ -3512,19 +3512,33 @@ impl Parser<'_> {
 
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
         // Γ の導関数 Γ'(x) = Γ(x)ψ(x)・Γ''(x)（文書 21 の D2。latex.ts の \Gamma' がこの形で届く）
-        if f == Func::Gamma && *self.peek() == Tok::Prime {
+        // sin'(x)・erf'(1) も同じ（組み込みの 1 変数の関数。検算 q11）
+        if *self.peek() == Tok::Prime {
             let mut order = 0;
             while *self.peek() == Tok::Prime {
                 self.next();
                 order += 1;
             }
-            self.expect(Tok::LParen, "Γ' の後の '('")?;
+            let name = if f == Func::Gamma { "Γ" } else { f.names()[0] };
+            self.expect(Tok::LParen, &format!("{name}' の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             let [arg] = args.as_slice() else {
-                return err(format!("Γ' の引数は 1 個です（{} 個あります）", args.len()), pos);
+                return err(format!("{name}' の引数は 1 個です（{} 個あります）", args.len()), pos);
             };
             const T: &str = "#gamma";
-            let d = crate::diff::diff_n(&Expr::Call(Func::Gamma, vec![Expr::Var(T.into())]), T, order).map_err(|message| ParseError { message, pos })?;
+            // erf' = 2/√π·e^{−x²} は、係数を丸めた数にしない（等式 erf'(1) = 2/(e√π) を示せるように）
+            let own = |c: f64, up: bool| {
+                let square = Expr::Bin(BinOp::Pow, Box::new(Expr::Var(T.into())), Box::new(Expr::Num(2.0)));
+                let e = Expr::Call(Func::Exp, vec![if up { square } else { Expr::Neg(Box::new(square)) }]);
+                Expr::Bin(BinOp::Mul, Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(c)), Box::new(Expr::Call(Func::Sqrt, vec![Expr::Const(Constant::Pi)])))), Box::new(e))
+            };
+            let (start, left) = match f {
+                Func::Erf => (own(2.0, false), order - 1),
+                Func::Erfc => (own(-2.0, false), order - 1),
+                Func::Erfi => (own(2.0, true), order - 1),
+                _ => (Expr::Call(f, vec![Expr::Var(T.into())]), order),
+            };
+            let d = crate::diff::diff_n(&start, T, left).map_err(|message| ParseError { message, pos })?;
             return Ok(d.substitute(&|v: &str| (v == T).then(|| arg.clone())));
         }
         // 括弧つきの −1 の指数 sin^((-1))(x)（LaTeX の \sin^{(-1)}・MathQuill で打った sin^(-1)）は、

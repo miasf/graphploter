@@ -127,6 +127,10 @@ pub(crate) fn toward(f: &Program, at: C, z: impl std::fmt::Display, analytic: bo
     if spread(last) <= 1e-2 * size && spread(last) <= 10.0 * moved {
         return Err("極限を数値計算で判定できません（近くの値が、桁落ちで乱れます）".into());
     }
+    // 正則な式で、大きい円ではそろっていくのに小さい円で乱れるのは、桁落ち
+    if analytic && rings.windows(2).take(3).all(|p| spread(&p[1]) < 0.7 * spread(&p[0])) {
+        return Err("極限を数値計算で判定できません（近くの値が、桁落ちで乱れます）".into());
+    }
     if last.iter().zip(before).all(|(a, b)| (a - b).norm() <= 1e-3 * size) {
         let (a, b) = (0..TURN).flat_map(|a| (0..a).map(move |b| (b, a))).max_by(|p, q| (last[p.0] - last[p.1]).norm().total_cmp(&(last[q.0] - last[q.1]).norm())).unwrap_or((0, 4));
         let way = |j: usize| match j {
@@ -225,6 +229,7 @@ impl Expander<'_> {
         if var == "h" && imaginary_step(body) {
             return None;
         }
+        let own = var;
         let forced = var.starts_with(crate::derivatives::along::COMPLEX);
         let var = var.strip_prefix(crate::derivatives::along::COMPLEX).unwrap_or(var);
         let whole = forced || at.im != 0.0 || (usual(var) || var == "h") && plain(&opened, &local, false);
@@ -234,7 +239,12 @@ impl Expander<'_> {
         let f = opened.substitute(&|n| (n == local).then(|| point(Expr::Var("#u".into()), Expr::Var("#v".into()))));
         let f = Program::compile_with(&f, &["#u", "#v"], self.params).ok()?;
         f.used_params().iter().for_each(|p| note_param(p));
-        let value = toward(&f, at, screen_name(var), analytic(&opened, &local));
+        let whole_function = analytic(&opened, &local);
+        // 正則な式の標本が 0/0 の桁落ちで乱れるときは、展開の先頭から（検算 q11）
+        let value = toward(&f, at, screen_name(var), whole_function).or_else(|e| {
+            // （共役・絶対値などの入った式は、展開の側が断る）
+            crate::exact::laurent_value::limit(body, own, target, self.params).ok_or(e)
+        });
         if whole {
             return Some(value.map(complex_constant));
         }

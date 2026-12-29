@@ -69,6 +69,14 @@ fn turns(point: &str, t: &str, sheet: &Sheet) -> bool {
     matches!((at(0.0), at(std::f64::consts::TAU), at(1.0)), (Some(a), Some(b), Some(c)) if (a - b).norm() <= 1e-9 * (1.0 + a.norm()) && (a - c).norm() > 1e-9)
 }
 
+/// 式の後ろの、括弧に入れた範囲 `z=4e^(it)(0<=t<=2 pi)` の、式と範囲
+fn inside_brackets(text: &str) -> Option<(&str, &str)> {
+    let t = text.trim_end();
+    let (open, _) = t.match_indices('(').find(|(k, _)| matching(&t[*k..]) == Some(t.len() - k - 1))?;
+    let range = &t[open + 1..t.len() - 1];
+    range_letter(range).map(|_| (t[..open].trim_end(), range))
+}
+
 /// 名前 `name` の経路の、点の式・範囲・範囲を別の行から取ったか
 fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
     let same = |l: &str| name_of(l).as_deref() == Some(name);
@@ -89,6 +97,11 @@ fn declared(name: &str, sheet: &Sheet) -> Option<(String, String, bool)> {
         let Some(inner) = same(left).then(|| braced(bare(right))).flatten() else { continue };
         let [point, conds] = split(inner, |c| c == '∣')[..] else { continue };
         let conds = split(conds, |c| c == ',');
+        // C: z = (1+i)t (0 ≤ t ≤ 1) の、括弧に入れた範囲
+        let conds = match conds.as_slice() {
+            [one] if one.contains('=') => inside_brackets(one).map_or(conds.clone(), |(rule, range)| vec![rule, range]),
+            _ => conds,
+        };
         // {(1+i)t | 0 ≤ t ≤ 1}
         if let [range] = conds.as_slice() {
             let t = range_letter(range)?;
