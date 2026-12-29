@@ -330,6 +330,7 @@ impl Tables {
                 out.heads.insert(name);
             }
         }
+        let blocks = super::block_literals::sizes(&scans, sheet.params);
         out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect();
         for s in &scans {
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq)), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2)) {
@@ -349,7 +350,12 @@ impl Tables {
                 continue;
             }
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) {
-                if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
+                if let Some(size) = blocks.get(name) {
+                    // ブロック行列の大きさは、並べた全体の大きさ（決まらなければ、番号の範囲も決めない）
+                    if let Some(size) = size.filter(|(r, c)| *r > 1 && *c > 1) {
+                        out.sizes.entry(name.clone()).or_insert(size);
+                    }
+                } else if let Some(size) = literal(s, 2).filter(|(r, c)| *r > 1 && *c > 1 && s.close(2) == s.len_tokens().checked_sub(1)) {
                     out.sizes.entry(name.clone()).or_insert(size);
                 } else if let Some((i, j, _, _)) = frame(s, 2) {
                     out.sliders.insert(name.clone(), moving(&[&i.1, &j.1], sheet));
@@ -668,12 +674,13 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
 }
 
 /// 番号の文字に値を入れた文。中の Σ が同じ文字を使い直していれば、その中はそのまま
+/// （場合分け `@cases(i,i=j;0)`・クロネッカーのデルタ `@cdiff(i,j+1)`・部分の番号の i は、使い直しではない）
 pub(crate) fn placed(text: &str, put: &[(&str, String)]) -> Option<String> {
     let s = Scan::new(text)?;
     let mut shadow: Vec<(String, usize, usize)> = Vec::new();
     for k in 0..s.len_tokens() {
         if let (Some(Tok::Op(_)), Some(Tok::LParen), Some(v)) = (s.tok(k), s.tok(k + 1), letter(s.tok(k + 2))) {
-            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || o == "minor") {
+            if matches!(s.tok(k + 3), Some(Tok::Comma | Tok::Semi)) && !matches!(s.tok(k), Some(Tok::Op(o)) if o == crate::permutation::NAME || matches!(o.as_str(), "minor" | "cases" | "cdiff" | "submat")) {
                 let outer = s.around(k).first().and_then(|o| s.close(*o)).unwrap_or(s.len_tokens());
                 shadow.push((v, k + 2, outer));
             }
@@ -1041,6 +1048,7 @@ impl Line<'_> {
             let mut row = Vec::with_capacity(n);
             for c in 0..n as i64 {
                 let at = placed(&body, &[(i, (a + r).to_string()), (j, (b + c).to_string())]).ok_or("成分の式を読めません")?;
+                let at = super::settled_cases::settled(&at);
                 let text = self.emit(&at, depth + 1)?.trim().to_string();
                 row.push(integer(&text).map_or(text, |v| v.to_string()));
             }

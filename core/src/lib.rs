@@ -82,6 +82,7 @@ pub mod quadratic_form;
 pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
 pub mod diagram;
+mod matrix_letters;
 pub mod mesh;
 pub mod nd_fiber;
 mod missing;

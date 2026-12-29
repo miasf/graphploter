@@ -244,6 +244,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'dim ℂ', insert: '\\dim_{\\mathbb{R}}\\mathbb{C}', ja: '係数の範囲を書いた次元' },
       { label: 'span ℂ', insert: '\\operatorname{span}_{\\mathbb{C}}\\left\\{\\left(1,i\\right),\\left(i,-1\\right)\\right\\}', ja: '複素数倍も許して張る空間（span_ℝ なら実数倍だけ）' },
       { label: '{A | A*=A}', insert: 'H=\\left\\{A\\in M_{2}\\left(\\mathbb{C}\\right)\\mid A^{\\ast}=A\\right\\}', ja: '複素数の行列の、条件で決めた空間（ℝ の上の空間になる例）' },
+      { label: 'A,B∈M₂(ℝ)', insert: 'A,B\\in M_{2}\\left(\\mathbb{R}\\right)', ja: '決めていない行列の宣言（A・B の入ったほかの等式を、どの行列でも成り立つか確かめる）' },
     ],
   },
   {

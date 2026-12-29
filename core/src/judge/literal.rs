@@ -122,7 +122,7 @@ pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
 }
 
 /// 行 `source` を読んだ式 `f` の、丸められた数を、書いてある桁に戻す
-pub(super) fn restored(source: &str, f: &Formula) -> Formula {
+pub(crate) fn restored(source: &str, f: &Formula) -> Formula {
     // f64 のままで正確に読める数は、そのまま
     let known = lost_digits(source);
     if known.is_empty() {

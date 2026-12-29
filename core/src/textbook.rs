@@ -167,6 +167,8 @@ pub(crate) mod shorthand;
 pub(crate) mod short_rows;
 mod solutions;
 pub(crate) mod spheres;
+mod block_literals;
+mod settled_cases;
 mod vector_names;
 mod unbounded;
 pub(crate) mod waves;

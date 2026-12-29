@@ -475,14 +475,16 @@ pub fn adjugate(m: &EMat) -> Result<EMat, Stop> {
     Ok(EMat { rows: n, cols: n, a })
 }
 
-/// ブロックを並べた行列（`unit` の所は単位行列。並べ方は [`crate::views::matrix_words::assemble`]）
-pub fn blocks(rows: usize, cols: usize, a: Vec<Term>, unit: &[bool]) -> Result<EMat, Stop> {
+/// ブロックを並べた行列（`unit` の所は単位行列、`one` の所は 0 でも 1×1。並べ方は [`crate::views::matrix_words::assemble`]）
+pub fn blocks(rows: usize, cols: usize, a: Vec<Term>, unit: &[bool], one: &dyn Fn(usize) -> bool) -> Result<EMat, Stop> {
     use crate::views::matrix_words::{assemble, Cell};
     let cells: Vec<Cell<Term>> = a
         .into_iter()
         .zip(unit)
-        .map(|(t, unit)| match EMat::of_term(&t) {
+        .enumerate()
+        .map(|(k, (t, unit))| match EMat::of_term(&t) {
             Some(m) => Cell::Block(m.rows, m.cols, m.a),
+            None if one(k) => Cell::One(t),
             None if *unit => Cell::Unit(Term::one()),
             None if t.is_zero() => Cell::Zero,
             None => Cell::One(t),
@@ -501,7 +503,7 @@ pub fn diagonal(v: &[Term]) -> Result<EMat, Stop> {
     }
     if v.iter().any(|t| EMat::of_term(t).is_some()) {
         let a = (0..n * n).map(|k| if k / n == k % n { v[k / n].clone() } else { Term::zero() }).collect();
-        return blocks(n, n, a, &vec![false; n * n]);
+        return blocks(n, n, a, &vec![false; n * n], &|_| false);
     }
     let a = (0..n * n).map(|k| if k / n == k % n { v[k / n].clone() } else { Term::zero() }).collect();
     Ok(EMat { rows: n, cols: n, a })

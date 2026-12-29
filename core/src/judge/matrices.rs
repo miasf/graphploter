@@ -97,7 +97,7 @@ impl Domain {
 }
 
 /// 成分を並べた値: 1 × 1 は数、1 列は組
-fn built(r: usize, c: usize, items: Vec<Expr>) -> Expr {
+pub(crate) fn built(r: usize, c: usize, items: Vec<Expr>) -> Expr {
     Mat { rows: r, cols: c, items }.into_expr()
 }
 
@@ -133,6 +133,15 @@ fn fill(f: &Formula, name: &str, (r, c): (usize, usize), value: &Expr) -> Formul
         _ => None,
     });
     crate::logic::substitute(&f, &|v| (v == name).then(|| value.clone()))
+}
+
+/// 式の中の名前と、その成分に、値を入れた式
+pub(crate) fn placed(e: &Expr, name: &str, shape: (usize, usize), value: &Expr) -> Expr {
+    let one = Formula::Chain(Chain { exprs: vec![e.clone()], rels: Vec::new(), pos: vec![0] });
+    match fill(&one, name, shape, value) {
+        Formula::Chain(mut c) if c.exprs.len() == 1 => c.exprs.remove(0),
+        _ => e.clone(),
+    }
 }
 
 /// 行列の書き方として使う名前（決めていなければ）: 単位行列・零行列・転置の印
@@ -1377,18 +1386,42 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
         return None;
     }
     let f = digits::restored(source, &f);
-    let mut free = Vec::new();
-    f.collect_vars(&mut free);
-    let known = |v: &String| crate::expand::units::mentions(&var(v)) || params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(&f, v);
-    if let Some(v) = free.iter().find(|v| !known(v)) {
-        return over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v))));
+    let f = if over { super::matrix_entries::unrolled(&f) } else { f };
+    if let Some(done) = asked(&f, over, params) {
+        return done;
     }
     crate::views::note_sliders(source, params);
+    formula_row(&f, params)
+}
+
+/// 決めていない名前のある文なら、その答え（行列を動く文なら誤り、ほかは受けない）
+pub(crate) fn asked(f: &Formula, over: bool, params: &Params) -> Option<Option<Result<Plot, String>>> {
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    let known = |v: &String| crate::expand::units::mentions(&var(v)) || params.contains_key(v) || notation(v, params) || super::settled(v, params) || element(f, v);
+    free.iter().find(|v| !known(v)).map(|v| over.then(|| Err(format!("変数 '{}' はここでは使えません（パラメータとして定義してください）", crate::expand::screen_name(v)))))
+}
+
+/// 文の答え（真か偽か、反例）。決められなければ None
+pub(crate) fn truth(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    let found = crate::expand::isolated(|| decide(f, params)).ok()?;
+    Some((found.truth?, found.at))
+}
+
+/// 名前の決まった文 f の行
+pub(crate) fn formula_row(f: &Formula, params: &Params) -> Option<Result<Plot, String>> {
+    let over = over_matrices(f);
+    let f = &if over { super::matrix_entries::unrolled(f) } else { f.clone() };
+    if let Some(done) = asked(f, over, params) {
+        return done;
+    }
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
     // 行列の定義の中のスライダーも（A の成分の a）
     let mut used: Vec<String> = Vec::new();
-    sizes(&f).into_iter().chain(free).filter(|n| params.contains_key(n)).chain(crate::expand::reached_by(&f, params)).for_each(|n| if !used.contains(&n) { used.push(n) });
+    sizes(f).into_iter().chain(free).filter(|n| params.contains_key(n)).chain(crate::expand::reached_by(f, params)).for_each(|n| if !used.contains(&n) { used.push(n) });
     crate::expand::note_params(&used);
-    let found = match decide(&f, params) {
+    let found = match decide(f, params) {
         Ok(v) => v,
         Err(e) => return over.then_some(Err(e)),
     };

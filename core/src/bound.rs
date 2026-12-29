@@ -525,7 +525,7 @@ fn closes(toks: &[Token]) -> Option<Vec<usize>> {
     let mut stack: Vec<(usize, u8)> = Vec::new();
     for (k, t) in toks.iter().enumerate() {
         match &t.tok {
-            Tok::LParen | Tok::LBracket | Tok::Sub => stack.push((k, 0)),
+            Tok::LParen | Tok::LBracket => stack.push((k, 0)),
             Tok::Sym('⦃') => stack.push((k, 1)),
             Tok::LMat => stack.push((k, 2)),
             end @ (Tok::RParen | Tok::RBracket | Tok::Sym('⦄') | Tok::RMat) => {

@@ -6,6 +6,7 @@
 // - 商の上の写像 f̄([x])=f(x)（ほかの行の f̄([2]) を決める）
 // - 数の集合の商だけの行 ℝ/ℤ・ℂ^×/(z∼3z)、F([x,y])=…、組の類の演算の決まり（numberQuotients.ts の settlesClasses。読む側は core/src/views/quotient/sheet.rs）
 // - 経路の範囲だけの行 0≤t≤1（別の行の C(t)=(1+i)t の範囲。∫_C が使う。読む側は core/src/textbook/paths.rs。[`isRangeRow`]。積分の行にだけ渡す）
+// - 決めていない行列の宣言 A,B∈M_2(ℝ) と、その仮定 A^T=A（[`declaresMatrices`]。A・B の入った等式を、どの行列でもの文と読む）
 // - 乱数の分布を決める行 f_{X,Y}(x,y)=x+y（0≤x,y≤1。[`isLawRow`]。名前 X を使う行が読む。同じ X を決める行が 2 つあれば、どちらも渡して食い違いを言う）
 
 import { isLawRow } from './viewNames.ts'
@@ -71,9 +72,21 @@ const SHAPE = /^[^=<>∣@∀∃⦃]*∈\s*(?:[ℝℂℚℤ]\^\([^()]*×[^()]*\)|
 /** 形の宣言を使いうる行か（LaTeX）: 図の命令・Σ・行列の名前の並び */
 const SHAPED = /\\operatorname\{(?:network|contractionorder)\}|\\sum|^[A-Z(\\][A-Za-z0-9_{}^\\() ]*[A-Z)}]$/
 
+/** 決めていない行列の宣言 A,B∈M_2(ℝ)・P∈M_(2,3)(ℝ),Q∈ℝ^(2×2) と、その行列の仮定 A^(T)=A・Q^(T)Q=I・A^(2)=I（core/src/matrix_letters.rs） */
+const NAME = String.raw`(?:[A-Z](?:_\d+)?|\{\w+\})`
+const SPACE = String.raw`(?:M_(?:\w|\(\w+(?:,\w+)?\))\([ℝℂℚℤ]\)|[ℝℂℚℤ]\^\(\w+×\w+\))`
+const MATRICES = new RegExp(`^${NAME}(?:,${NAME})*∈${SPACE}(?:,${NAME}(?:,${NAME})*∈${SPACE})*$`)
+const ASSUMED = new RegExp(`^(${NAME})(?:\\^\\(T\\)=-?\\1|=\\1\\^\\(T\\)|\\^\\(T\\)\\1=I|\\1\\^\\(T\\)=I|\\^\\(2\\)=(?:\\1|I|O))$`)
+
+/** 行列の宣言・仮定の行か（計算エンジンの式の文） */
+export function declaresMatrices(source: string | null): boolean {
+  const text = source?.replace(/\s+/g, '') ?? ''
+  return MATRICES.test(text) || ASSUMED.test(text)
+}
+
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
 export function isCompanionRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || SHAPE.test(source) || settlesClasses(source) || isLawRow(source))
+  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || SHAPE.test(source) || settlesClasses(source) || isLawRow(source) || declaresMatrices(source))
 }
 
 /** 上の行が変わったら計算し直す行か（LaTeX） */

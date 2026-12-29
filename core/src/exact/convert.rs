@@ -1225,7 +1225,7 @@ impl<'a> Converter<'a> {
                 }
                 if a.iter().any(|t| super::matrix::EMat::of_term(t).is_some()) {
                     let unit: Vec<bool> = items.iter().zip(&words).map(|(x, w)| *w && *x != Expr::Var("O".into())).collect();
-                    super::matrix::blocks(*rows, *cols, a, &unit)?.into_term()
+                    super::matrix::blocks(*rows, *cols, a, &unit, &|k| crate::views::matrix_words::exact_one(&items[k]))?.into_term()
                 } else if let Some(k) = words.iter().position(|w| *w) {
                     self.term(&items[k])?
                 } else {
@@ -1428,7 +1428,8 @@ impl<'a> Converter<'a> {
         let (i, j) = (self.integer(i, "行の番号")?, self.integer(j, "列の番号")?);
         let whole;
         let (rows, cols) = match self.defs.get(name) {
-            Some(Def::Value(Expr::Matrix { rows, cols, .. })) => {
+            // 升が行列のブロック行列は、並べてから番号を数える
+            Some(Def::Value(Expr::Matrix { rows, cols, items })) if !crate::expand::units::holds_blocks(items) => {
                 whole = None;
                 (rows, cols)
             }

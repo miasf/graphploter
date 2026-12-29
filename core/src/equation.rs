@@ -1419,6 +1419,11 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
 
 /// [`compile_with`] の、文字の元の名前を戻す前
 fn compile_named(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 決めていない行列の宣言 A,B∈M_2(ℝ) の行（matrix_letters.rs）
+    if let Some(kind) = crate::matrix_letters::told(source, params) {
+        crate::expand::set_kind(kind);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     // 宣言した複素数の、∫・Σ のある等式: 座標でない字に替えて、今までの判定が「真」と示せればその答え
     if let Some((ask, letter, face)) = crate::declare::renamed(source) {
         let judged = compile_undeclared(&ask, params, space);

@@ -60,6 +60,8 @@ pub(crate) mod parts;
 mod symbols;
 pub(crate) mod slow_items;
 pub(crate) mod units;
+pub(crate) mod block_sizes;
+pub(crate) mod kron_sizes;
 pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
 
@@ -1204,6 +1206,10 @@ pub(crate) fn sequence_head(mut e: &Expr) -> Option<SequenceHead> {
                     return None;
                 }
                 let (step, shift) = sequence_index(index, var)?;
+                // 単位行列・零行列のべきの等式 I_n² = I_n は、数列の規則ではない
+                if matches!(name.as_str(), "I" | "O") && inverses.iter().any(|i| matches!(i, SequenceInverse::Root(_))) {
+                    return None;
+                }
                 return (step != 0).then(|| SequenceHead {
                     name: name.clone(),
                     index: SequenceIndex { var: var.clone(), step, shift },
@@ -2442,7 +2448,7 @@ pub fn kind_label() -> Option<String> {
 pub fn matrix_value(e: &Expr, params: &Params) -> Result<Option<(usize, usize, Vec<Expr>)>, String> {
     let defs = current();
     let mut x = Expander::new(&defs, params);
-    Ok(match x.val(e)? {
+    Ok(match x.val(units::sized_inside(e, params).as_ref().unwrap_or(e))? {
         Val::S(v) => Mat::of(&v).map(|m| (m.rows, m.cols, m.items)),
         Val::Fn { .. } => None,
     })
@@ -2516,6 +2522,11 @@ impl Drop for Installed {
             CURRENT.with(|c| *c.borrow_mut() = prev);
         }
     }
+}
+
+/// 前に入れた定義の表を、もう一度使う（戻り値を捨てるまで）。使った定義などの記録は、そのまま
+pub(crate) fn again(defs: &Rc<Defs>) -> Installed {
+    Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), defs.clone()))))
 }
 
 /// 今の定義に、値の定義 `name` を 1 つ足す（戻り値を捨てるまで）。使った定義などの記録は、そのまま（番号の座標。`numbered.rs`）
@@ -3522,7 +3533,7 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     let of_coordinates = crate::views::coordinate_functions::opened(e);
     let e = of_coordinates.as_ref().unwrap_or(e);
     // ブロック行列の中の I・O の大きさを、掛ける相手・等式の向こう側から（文書 37 の LN9）
-    let sized = if units::open_blocks(e) { units::opened(e, params) } else { None };
+    let sized = units::sized_inside(e, params);
     let e = sized.as_ref().unwrap_or(e);
     let terms = current().capital_terms(e, params);
     let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
@@ -4144,7 +4155,8 @@ impl<'a> Expander<'a> {
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
-            Def::Value(e) => match self.val(&e)? {
+            // 右辺の中の I・O の大きさは、右辺の中で決まるものを先に（M = [I O; C I][A B; O S]・A⊗I + I⊗B）
+            Def::Value(e) => match self.val(units::sized_inside(&e, self.params).as_ref().unwrap_or(&e))? {
                 // J = E_{21} − E_{12} は、決めた所で大きさも決まる。1 のベクトルや I の残る式は、使う所で（文書 37 の LN1）
                 Val::S(e) if units::mentions(&e) => Val::S(units::settled(e.clone()).unwrap_or(e)),
                 Val::S(e) => Val::S(named_lists(e, name)),
@@ -5012,12 +5024,12 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if symbols::is_binder(op) => Val::S(self.symbol_binder(op, var, args, body)?),
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
-            Expr::Matrix { rows, cols, items } => {
-                let items = match self.slow_items(items) {
+            Expr::Matrix { rows, cols, items: written } => {
+                let items = match self.slow_items(written) {
                     Some(v) => v?,
-                    None => items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
+                    None => written.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?,
                 };
-                Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
+                Val::S(crate::views::matrix_words::blocks(*rows, *cols, written, items)?.into_expr())
             }
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {
@@ -5531,7 +5543,16 @@ impl<'a> Expander<'a> {
         // 値が点（組）の場合分けも、条件が数で決まるなら、選ばれた場合だけを使う（成分ごとに読めるように）
         let points = cases.iter().any(|c| matches!(c, Expr::Op { args, .. } if matches!(args.first(), Some(Expr::Tuple(_)))));
         // 欠測 NA のある場合分けも、条件が数で決まるなら、選ばれた場合だけを使う
-        let mut choose_branch = self.term_evaluation.is_some() || points || cases.iter().any(crate::missing::inside);
+        // 行列の成分 A_{ij}（i ≤ 2, j ≤ 2）も。当てはまらない場合の番号の成分は無い
+        let entries = cases.iter().any(|c| {
+            let found = std::cell::Cell::new(false);
+            c.rewrite(&|x| {
+                found.set(found.get() || matches!(x, Expr::Index { name, .. } if is_matrix_name(name)));
+                None
+            });
+            found.get()
+        });
+        let mut choose_branch = self.term_evaluation.is_some() || points || entries || cases.iter().any(crate::missing::inside);
         for (k, case) in cases.iter().enumerate() {
             let Expr::Op { args, .. } = case else { return Err("内部エラー: 場合分けの形".into()) };
             // 論理式の条件（≠・∈・∨ など。#334）は選言標準形にし、「かつ」のかたまりごとに同じ値の場合を並べる（初めに合う場合を使う）

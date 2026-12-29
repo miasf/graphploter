@@ -2388,6 +2388,28 @@ impl Parser<'_> {
         Ok(Expr::Op { op: op.into(), args })
     }
 
+    /// 読んだばかりの名前が、行列 `⟦…⟧` の升の全部で、ほかの升に単位行列・零行列の名前（I・O・I_2）があるか
+    fn block_cell(&self) -> bool {
+        let tok = |k: usize| self.toks.get(k).map(|t| &t.tok);
+        let Some(me) = self.i.checked_sub(1) else { return false };
+        if !matches!(me.checked_sub(1).and_then(tok), Some(Tok::LMat | Tok::Comma | Tok::Semi)) {
+            return false;
+        }
+        let mut depth = 0i32;
+        let open = (0..me).rev().find(|k| {
+            match tok(*k) {
+                Some(Tok::RMat | Tok::RParen | Tok::RBracket) => depth += 1,
+                Some(Tok::LMat | Tok::LParen | Tok::LBracket) => depth -= 1,
+                _ => {}
+            }
+            depth < 0
+        });
+        let Some(open) = open.filter(|k| tok(*k) == Some(&Tok::LMat)) else { return false };
+        let end = self.matching_close(open).unwrap_or(self.toks.len());
+        let unit = |v: &str| matches!(v, "I" | "E" | "O") && crate::views::matrix_words::free(v) || crate::views::matrix_words::sized(v).is_some();
+        (open + 1..end).any(|k| k != me && matches!(tok(k), Some(Tok::Var(v)) if unit(v)))
+    }
+
     /// 行列の値になる名前 $\sigma_{\min}(M)$・$\sigma_{\max}(M)$・$\rho(M)$（文書 30 の DF4）。括弧が無ければ直後の 1 つに掛かる（`det A` と同じ）。
     /// $\rho$ は、括弧の中に行列（行列の字句か、定義した値の名前）があるときだけ。行列でなければ、展開の段で ρ との積に戻す
     fn matrix_value(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
@@ -2401,6 +2423,11 @@ impl Parser<'_> {
             // 単位行列 I_2・E_3、零行列 O_2（決めていない名前だけ。行・節の頭の I_2=… は名前。I_2(x) は変形ベッセル関数のまま）
             (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && !(next == Some(&Tok::Rel(Rel::Eq)) && (self.i == 1 || self.toks.get(self.i.wrapping_sub(2)).is_some_and(|t| t.tok == Tok::Comma))) && crate::views::matrix_words::sized(name).is_some() => {
                 return Ok(crate::views::matrix_words::sized(name));
+            }
+            // ブロック行列の升の I_1（1×1）。ほかの所の I_1 は、今までどおり文字
+            ("I1" | "E1" | "O1", Some(Tok::Comma | Tok::Semi | Tok::RMat), ..) if self.block_cell() && crate::views::matrix_words::free(name) && !crate::views::matrix_words::given(name) => {
+                let v = if name == "O1" { 0.0 } else { 1.0 };
+                return Ok(Some(Expr::Matrix { rows: 1, cols: 1, items: vec![Expr::Num(v)] }));
             }
             ("rref" | "echelon" | "linv" | "rinv", Some(Tok::Var(_) | Tok::LMat | Tok::LBracket), ..) => name,
             ("rho", Some(Tok::LParen), ..) => {
@@ -4407,7 +4434,8 @@ impl Parser<'_> {
                     }
                 }
                 // 度の記号 45° は値の一部（#338）
-                Tok::Sym('°') => {}
+                // クロネッカー積 (A⊗I)(I⊗B) も値の一部
+                Tok::Sym('°' | '⊗') => {}
                 Tok::Rel(_) | Tok::Sym(_) if depth == 1 => return true,
                 Tok::Eof => return false,
                 _ => {}

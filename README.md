@@ -2432,6 +2432,22 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 1 つずつ決めた $M_1,M_2,M_3$ の $\prod_{j=1}^3M_j$（左から掛ける）・$\sum_jM_j$、行列を返す関数 $R(t)=e^{tA}$・行列を受け取る関数 $q(X)=X^2-5X-2I$・行列の漸化式 $M_{k+1}=AM_k$
     - ブロック行列の続き（文書 37 の LN9）: $\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det(D-CA^{-1}B)$・$\begin{pmatrix}A&B\\O&D\end{pmatrix}^{-1}$・$\begin{pmatrix}A&b\\b^{\mathsf T}&2\end{pmatrix}$。
       ブロックの中の $I$・$O$ の大きさは、周りのブロックから決める。大きさが合わなければどの列かを、$A$ が正則でなければ逆行列が無いことを言う。$\det A(3)$ は $(\det A)\cdot3$
+      - 区切りと大きさ: 同じ行のブロックは同じ高さ・$I$ は正方・積は内側・等式は外側がそろう、という必ず成り立つ条件だけで大きさを決める（`core/src/expand/block_sizes.rs`）。
+        区切りの違う積 $\begin{pmatrix}P&Q\end{pmatrix}\begin{pmatrix}R\\S\end{pmatrix}$ は、両側の区切りを合わせて細かくして計算する。合わないときは、どの升とどの升かを言う
+      - 大きさが 1 つに決まらない $I$・$O$ の等式（`core/src/views/block_rows.rs`）: $\begin{pmatrix}I&O\\O&I\end{pmatrix}=I_4$ は分け方の全部で比べ、
+        $\begin{pmatrix}A&O\\O&I\end{pmatrix}^{-1}=\begin{pmatrix}A^{-1}&O\\O&I\end{pmatrix}$ は「どの大きさでも」真。$\operatorname{rank}\begin{pmatrix}A&O\\O&I\end{pmatrix}=3$ のように
+        大きさで変わる文は、成り立つ大きさと成り立たない大きさを 1 つずつ言って、真・偽を言わない。
+        $J=\begin{pmatrix}O&I\\-I&O\end{pmatrix}$ の $J^2=-I$ のように「同じ番号の区切りは同じ大きさ」と補って答えたときは、そう書く。図・値で一番小さい大きさに補ったときも書く
+      - $I_n$ の n が値の無い文字なら、どの n でも言えるか: $\det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\operatorname{tr}\begin{pmatrix}I_n&O\\O&2I_n\end{pmatrix}$（$3n$）
+      - $A\otimes I+I\otimes B$（クロネッカー和）・$(A\otimes I)(I\otimes B)$ の $I$ は、同じ位置に並ぶ行列と同じ大きさ（`core/src/expand/kron_sizes.rs`）。固有値は和
+      - ∀・∃ の中のブロック行列（`core/src/views/block_quantified.rs`）: $\forall A\in M_2(\mathbb R)\ \begin{pmatrix}A&O\\O&I\end{pmatrix}^2=\begin{pmatrix}A^2&O\\O&I\end{pmatrix}$（どの大きさの $I$ でも）・
+        $\forall n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\exists n\in\mathbb N\ (\dots)$。大きさで答えが変わる $\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$ は、変わる例を言う
+      - 回数が文字の累乗 $\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}$（帰納法で。頭の $\forall k\in\mathbb N$ は、あってもなくてもよい。`core/src/views/block_powers.rs`）
+      - 成分の式で書いたブロック行列 $\left(\begin{cases}A_{ij}&i\le2,\ j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}$: 当てはまらない場合の $A_{13}$ は読まない（`core/src/textbook/settled_cases.rs`）
+    - 決めていない行列の宣言 $A,B\in M_2(\mathbb R)$・$P\in\mathbb R^{2\times3}$（`core/src/matrix_letters.rs`）: A・B の入ったほかの等式・含意は「どの A・B でも」の文として、真か、反例の行列を言う
+      （$AB=BA$ は偽、$\operatorname{tr}(AB)=\operatorname{tr}(BA)$ は真）。$S=A+B$ のように宣言した行列で決めた名前も使える。
+      $\operatorname{tr}(A^{\mathsf T}A)=\sum_{i=1}^2\sum_{j=1}^2A_{ij}^2$・$\forall i,j\in\{1,2\}\ (AB)_{ij}=\sum_kA_{ik}B_{kj}$ のように成分の番号で書いてもよい。
+      $A^{\mathsf T}=A$・$Q^{\mathsf T}Q=I$・$A^2=I$ の行があれば、その条件の下で。成分が複素数・有理数・整数の宣言は、行列の式の等式 1 つだけ
     - もう決めた行列の名前が左の行 $A=LU$・$A=PDP^{-1}$・$A=Q\Lambda Q^{\mathsf T}$・$A_{12}=2$ は、定義のやり直しでなく等式として真偽を言う。新しく打った行だけで、前に保存した行は 2 つ目の定義のまま。
       まだ決めていない名前のある $A=LU$ は、今までどおり分解
     - 図に描けない大きさの行列だけの行（$A\otimes B$・$\operatorname{vec}(A)$）は、大きさと、厳密値の欄に成分の表

@@ -688,6 +688,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 複素数の等式の、対数・偏角の平面での像の行（views/amoebas.rs）
     let marked = crate::views::amoebas::open(src, rows, params);
     let src = marked.as_deref().unwrap_or(src);
+    // 決めていない行列の宣言 A,B∈M_2(ℝ) を使う行は、どの行列でもの文（matrix_letters.rs）
+    let lettered = crate::matrix_letters::open(src, rows, params)?;
+    let src = lettered.as_deref().unwrap_or(src);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
     // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える

@@ -34,6 +34,7 @@ use crate::parser::{Expr, Rel, Tok};
 use crate::textbook::{entries, index_rows};
 use crate::views::set_of_sets::split;
 
+mod branches;
 mod calc;
 mod claims;
 pub(crate) mod networks;
@@ -1053,6 +1054,14 @@ impl Page<'_> {
             return Ok(if row { self.shaped(&name).map_or(Fate::Keep, |s| Fate::Show(Box::new(s))) } else if declared(line).is_some_and(|d| d.1.len() > 2) { Fate::Drop } else { Fate::Keep });
         }
         if self.defines(&m) || row && self.lone_family(&m) {
+            return Ok(Fate::Keep);
+        }
+        // 名前を決めた、ただ 1 つの行は主張でない（その行から決まる値どうしを比べると、いつも真になる）
+        let defines = |h: &Head| {
+            let own = |l: &String| head(&quoted(&marked(l))).is_some_and(|g| g.name == h.name);
+            h.places.iter().flatten().any(|p| matches!(p, Place::Letter(_))) && self.sheet.known(&h.name) && self.sheet.rule(&h.name).is_none() && self.lines.iter().filter(|l| own(l)).count() == 1
+        };
+        if row && head(&m).is_some_and(|h| defines(&h)) {
             return Ok(Fate::Keep);
         }
         if self.mentions(&m) {

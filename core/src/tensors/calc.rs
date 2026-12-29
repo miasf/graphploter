@@ -569,6 +569,11 @@ impl Sheet {
                     return Ok(t);
                 }
             }
+            Expr::Op { op, args } if op == "cases" && self.touches(e) => {
+                if let Some(v) = super::branches::chosen(args, env) {
+                    return self.value(v, env);
+                }
+            }
             Expr::Op { op, .. } if op == PICK => return self.whole(e, env).map(|k| Tensor::scalar(Term::int(k))),
             Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e15 => return Ok(Tensor::scalar(Term::int(*v as i64))),
             Expr::Neg(a) if self.touches(a) => return Ok(self.value(a, env)?.scaled(Term::int(-1))),
@@ -731,8 +736,13 @@ impl Sheet {
                 return Tensor::dense(vec![cells.len()], cells);
             }
             Expr::Matrix { rows, cols, items } => {
-                let cells = items.iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
-                return Tensor::dense(vec![*rows, *cols], cells);
+                // ブロック行列 (A O; O I) は、数の表でなく、並べた行列（今までの厳密値の道が、大きさを合わせて並べる）
+                let unit = |x: &Expr| crate::expand::units::unsized_unit(x).is_some();
+                let block = items.len() > 1 && items.iter().any(|x| unit(x) || self.value(x, env).is_ok_and(|t| t.axes() > 0));
+                if !block {
+                    let cells = items.iter().map(|x| self.number(x, env)).collect::<Got<Vec<_>>>()?;
+                    return Tensor::dense(vec![*rows, *cols], cells);
+                }
             }
             _ => {}
         }
@@ -792,6 +802,8 @@ impl Sheet {
 
     /// 厳密な式に（スライダーは文字のまま）
     fn converted(&self, e: &Expr, bound: Vec<(String, Term)>) -> Got<Term> {
+        // ブロック行列の I・O の大きさは、今の定義の表からも読む
+        let _defs = crate::expand::again(&self.defs);
         let (r, _) = exact::with_work_limit(exact::DEFAULT_WORK, || {
             let mut c = exact::convert::Converter::new(&self.defs, &self.params);
             c.keep_params = true;

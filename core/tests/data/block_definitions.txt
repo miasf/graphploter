@@ -1,0 +1,332 @@
+A= ⟦1,2;3,5⟧ ; B= ⟦1;4⟧ ; C= ⟦7,8⟧ ; M= ⟦A,B;C,9⟧ ; M^(T)= ⟦1,3,7;2,5,8;1,4,9⟧
+A= ⟦1,2;3,5⟧ ; B= ⟦1;4⟧ ; C= ⟦7,8⟧ ; M= ⟦A,B;C,9⟧ ; M^(T)= ⟦1,3,7;2,5,8;1,4,8⟧
+A= ⟦1,2;3,5⟧ ; B= ⟦1;4⟧ ; C= ⟦7,8⟧ ; M= ⟦A,B;C,9⟧ ; @forall(i∈⦃1,2,3⦄) @forall(j∈⦃1,2,3⦄) @falling(M^(T),ij) =M_(ji)
+A= ⟦1,2;3,5⟧ ; B= ⟦1;4⟧ ; C= ⟦7,8⟧ ; M= ⟦A,B;C,9⟧ ; @forall(i∈⦃1,2,3⦄) @forall(j∈⦃1,2,3⦄) @falling(M^(T),ij) =M_(ij)
+P= ⟦1,2;3,4;5,6⟧ ; Q= ⟦1;0;2⟧ ; R= ⟦1,1⟧ ; S= ⟦2,0;1,3⟧ ; M= ⟦P,Q⟧ ; N= ⟦R;S⟧ ; @forall(i∈⦃1,2,3⦄) @forall(j∈⦃1,2⦄) @falling(MN,ij) = @sum(k,1,3) M_(ik)N_(kj)
+P= ⟦1,2;3,4;5,6⟧ ; Q= ⟦1;0;2⟧ ; R= ⟦1,1⟧ ; S= ⟦2,0;1,3⟧ ; M= ⟦P,Q⟧ ; N= ⟦R;S⟧ ; @forall(i∈⦃1,2,3⦄) @forall(j∈⦃1,2⦄) @falling(MN,ij) = @sum(k,1,2) M_(ik)N_(kj)
+P= ⟦1,2;3,4;5,6⟧ ; Q= ⟦1;0;2⟧ ; R= ⟦1,1⟧ ; S= ⟦2,0;1,3⟧ ; M= ⟦P,Q⟧ ; N= ⟦R;S⟧ ; MN= @matrixof(i,1,3;j,1,2)(@sum(k,1,3) M_(ik)N_(kj))
+P= ⟦1,2;3,4;5,6⟧ ; Q= ⟦1;0;2⟧ ; R= ⟦1,1⟧ ; S= ⟦2,0;1,3⟧ ; M= ⟦P,Q⟧ ; N= ⟦R;S⟧ ; MN= @matrixof(i,1,3;j,1,2)(@sum(k,1,2) M_(ik)N_(kj))
+A= ⟦1,2;3,5⟧ ; B= ⟦1,0;2,1⟧ ; C= ⟦0,1;1,1⟧ ; D= ⟦4,1;1,3⟧ ; M= ⟦A,B;C,D⟧ ; @det M= @sumset(sigma; sigma ∈S_4) sign ( sigma ) @prod(i,1,4) M_(i, sigma (i))
+A= ⟦1,2;3,5⟧ ; B= ⟦1,0;2,1⟧ ; C= ⟦0,1;1,1⟧ ; D= ⟦4,1;1,3⟧ ; M= ⟦A,B;C,D⟧ ; @det M= @sumset(sigma; sigma ∈S_4) @prod(i,1,4) M_(i, sigma (i))
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det ⟦A,B;O,I⟧ = @det A
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det ⟦A,B;O,I⟧ = @det B
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det ⟦A,B;B,A⟧ = @det (A+B) @det (A-B)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det ⟦A,B;B,A⟧ = @det (A^(2)-B^(2))
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) @det ⟦A,B;C,D⟧ = @det (AD-BC)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) CD=DC⇒ @det ⟦A,B;C,D⟧ = @det (AD-BC)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) AB=BA⇒ @det ⟦A,B;C,D⟧ = @det (AD-BC)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) @det A≠0⇒ @det ⟦A,B;C,D⟧ = @det A @det (D-CA^(-1)B)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) @det A≠0⇒ @det ⟦A,B;C,D⟧ = @det A @det (D-BA^(-1)C)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) ⟦A,B;C,D⟧ ^(T)= ⟦A^(T),C^(T);B^(T),D^(T)⟧
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @forall(C∈M_2(ℝ)) @forall(D∈M_2(ℝ)) ⟦A,B;C,D⟧ ^(T)= ⟦A,C;B,D⟧
+A,B,C,D∈M_2(ℝ) ; ⟦A,B;C,D⟧ ^(T)= ⟦A^(T),C^(T);B^(T),D^(T)⟧
+A,B,C,D∈M_2(ℝ) ; ⟦A,B;C,D⟧ ^(T)= ⟦A,C;B,D⟧
+A,B∈M_2(ℝ) ; @tr ⟦A,O;O,B⟧ = @tr A+ @tr B
+A,B∈M_2(ℝ) ; @tr ⟦A,O;O,B⟧ = @tr A @tr B
+A∈M_2(ℝ) ; ⟦I,O;-A,I⟧ ⟦I,O;A,I⟧ =I
+A∈M_2(ℝ) ; ⟦I,O;A,I⟧ ⟦I,O;A,I⟧ =I
+A∈M_(2,3)(ℝ) ; ⟦I,A;O,I⟧ ^(2)= ⟦I,2A;O,I⟧
+A∈M_(2,3)(ℝ) ; ⟦I,A;O,I⟧ ^(2)= ⟦I,3A;O,I⟧
+@forall(n∈ℕ) @det ⟦O,I_(n);I_(n),O⟧ =(-1)^(n)
+@forall(n∈ℕ) @det ⟦O,I_(n);I_(n),O⟧ =-1
+@forall(n∈ℤ∩[1,∞)) @det ⟦I_(n),I_(n);I_(n),-I_(n)⟧ =(-2)^(n)
+@exists(n∈ℕ) @det ⟦O,I_(n);I_(n),O⟧ =1
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) @forall(l∈⦃1,2⦄) @submat(A⊗B,2(i-1)+k,2(j-1)+l) =A_(ij)B_(kl)
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @forall(k∈⦃1,2⦄) @forall(l∈⦃1,2⦄) @submat(A⊗B,2(i-1)+k,2(j-1)+l) =A_(kl)B_(ij)
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗B= ⟦1B,2B;0B,4B⟧
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗B= ⟦5A,1A;0A,7A⟧
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗B= ⟦A_11B,A_12B;A_21B,A_22B⟧
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗B= ⟦A_11B,A_21B;A_12B,A_22B⟧
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗I+I⊗B= ⟦A_11I+B,A_12I;A_21I,A_22I+B⟧
+A= ⟦1,2;0,4⟧ ; B= ⟦5,1;0,7⟧ ; A⊗I+I⊗B= ⟦A_11I+B,O;O,A_22I+B⟧
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; x= ⟦1;1⟧ ; y= ⟦0;1⟧ ; (A⊗I+I⊗B)(x⊗y)=10(x⊗y)
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; x= ⟦1;1⟧ ; y= ⟦0;1⟧ ; (A⊗I+I⊗B)(x⊗y)=21(x⊗y)
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; @det (A⊗I+I⊗B-10I)=0
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; @det (A⊗I+I⊗B-11I)=0
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; @forall({lambda}∈⦃6,8,10⦄) @det (A⊗I+I⊗B- {lambda} I)=0
+A= ⟦2,1;1,2⟧ ; B= ⟦5,0;0,7⟧ ; @forall({lambda}∈⦃6,8,9⦄) @det (A⊗I+I⊗B- {lambda} I)=0
+A= ⟦2,1;1,2⟧ ; M= ⟦A,O;O,I_2⟧ ; M= @matrixof(i,1,4;j,1,4)(@cases(A_(ij), i<=2,j<=2; 1, i=j; 0))
+A= ⟦2,1;1,2⟧ ; M= ⟦A,O;O,I_2⟧ ; M= @matrixof(i,1,4;j,1,4)(@cases(A_(ij), i<=2,j<=2; 2, i=j; 0))
+⟦O,I;I,O⟧ = @matrixof(i,1,4;j,1,4)(@cdiff(i,j+2) + @cdiff(i+2,j))
+⟦O,I;I,O⟧ = @matrixof(i,1,4;j,1,4)(@cdiff(i,j+1) + @cdiff(i+1,j))
+⟦I,O;O,I⟧ = @matrixof(i,1,4;j,1,4)(@cdiff(ij))
+⟦I,O;O,I⟧ = @matrixof(i,1,4;j,1,4)(1- @cdiff(ij))
+A= ⟦1,2;3,5⟧ ; M= ⟦A,O;O,I⟧ ; @exists(X∈M_4(ℝ)) MX=I
+A= ⟦1,2;2,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @exists(X∈M_4(ℝ)) MX=I
+J= ⟦O,I_2;-I_2,O⟧ ; @forall(x∈ℝ^(4)) x^(T)Jx=0
+J= ⟦O,I_2;I_2,O⟧ ; @forall(x∈ℝ^(4)) x^(T)Jx=0
+J= ⟦O,I;-I,O⟧ ; @forall(x∈ℝ^(4)) x^(T)Jx=0
+A= ⟦2,1;1,2⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) @forall(y∈[-∞,∞]×[-∞,∞]) ⟦A,O;O,I⟧ ⟦x;y⟧ = ⟦Ax;y⟧
+A= ⟦2,1;1,2⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) @forall(y∈[-∞,∞]×[-∞,∞]) ⟦A,O;O,I⟧ ⟦x;y⟧ = ⟦x;Ay⟧
+X= ⟦1,2,0;0,1,1⟧ ; Y= ⟦1,1;0,3⟧ ; U= ⟦1,0;2,1;0,1⟧ ; V= ⟦0,1;1,1⟧ ; ⟦X,Y⟧ ⟦U;V⟧ =XU+YV
+X= ⟦1,2,0;0,1,1⟧ ; Y= ⟦1,1;0,3⟧ ; U= ⟦1,0;2,1;0,1⟧ ; V= ⟦0,1;1,1⟧ ; ⟦X,Y⟧ ⟦U;V⟧ =XU-YV
+G= ⟦1,2;3,4⟧ ; H= ⟦0,1;1,1⟧ ; @det ⟦G,H;O,G⟧ =( @det G)^(2)
+G= ⟦1,2;3,4⟧ ; H= ⟦0,1;1,1⟧ ; @det ⟦G,H;O,G⟧ = @det G
+G= ⟦1,2;3,4⟧ ; H= ⟦0,1;1,1⟧ ; ⟦G,H;O,G⟧ ^(-1)= ⟦G^(-1),-G^(-1)HG^(-1);O,G^(-1)⟧
+G= ⟦1,2;3,4⟧ ; H= ⟦0,1;1,1⟧ ; ⟦G,H;O,G⟧ ^(-1)= ⟦G^(-1),G^(-1)HG^(-1);O,G^(-1)⟧
+A= ⟦1,2;3,5⟧ ; @det(⟦A,O;O,A⟧) =1
+A= ⟦1,2;3,5⟧ ; @det(⟦A,O;O,A⟧) =-1
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ ^(2)= ⟦A^(2),O;O,I⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ ^(2)= ⟦A^(2),O;O,I⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ ^(2)= ⟦A,O;O,I⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,0;0,1⟧ = ⟦1,2,0;3,5,0;0,0,1⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,0;0,1⟧ = ⟦1,2,0;3,5,0;0,0,2⟧
+A= ⟦1,2;3,5⟧ ; b= ⟦1;1⟧ ; c= ⟦2;0⟧ ; ⟦A,b;O,1⟧ ⟦c;1⟧ = ⟦Ac+b;1⟧
+A= ⟦1,2;3,5⟧ ; b= ⟦1;1⟧ ; c= ⟦2;0⟧ ; ⟦A,b;O,1⟧ ⟦c;1⟧ = ⟦Ac-b;1⟧
+A= ⟦1,2;3,5⟧ ; b= ⟦1;1⟧ ; c= ⟦2;0⟧ ; @det ⟦A,b;c^(T),7⟧ = @det A(7-c^(T)A^(-1)b)
+A= ⟦1,2;3,5⟧ ; b= ⟦1;1⟧ ; c= ⟦2;0⟧ ; @det ⟦A,b;c^(T),7⟧ = @det A(7+c^(T)A^(-1)b)
+T= ⟦2,1;0,3⟧ ; @rank ⟦T,O;O,T⟧ =2 @rank T
+T= ⟦2,1;4,2⟧ ; @rank ⟦T,O;O,T⟧ =2
+T= ⟦2,1;4,2⟧ ; @rank ⟦T,O;O,T⟧ =4
+T= ⟦2,1;4,2⟧ ; U= ⟦1,1;0,1⟧ ; @rank ⟦T,O;U,T⟧ >= @rank T+ @rank T
+T= ⟦2,1;4,2⟧ ; @det ( {lambda} I- ⟦T,O;O,T⟧ )=( @det ( {lambda} I-T))^(2)
+T= ⟦2,1;4,2⟧ ; exp ⟦O,T;O,O⟧ = ⟦I,T;O,I⟧
+T= ⟦2,1;4,2⟧ ; exp ⟦O,T;O,O⟧ = ⟦I,O;T,I⟧
+T= ⟦2,1;4,2⟧ ; e^(⟦O,T;O,O⟧)= @sum(k,0,3) ((1)/(k!)) ⟦O,T;O,O⟧ ^(k)
+A= ⟦0,0;0,1⟧ ; B= ⟦1,0;0,0⟧ ; C= ⟦1,0;0,0⟧ ; D= ⟦0,0;0,1⟧ ; @det ⟦A,B;C,D⟧ ≠ @det A @det D- @det B @det C
+A= ⟦1,0;0,0⟧ ; @det A=0∧ @det ⟦A,I;I,O⟧ ≠0
+A= ⟦1,0;0,0⟧ ; @det A=0∧ @det ⟦A,I;I,O⟧ =0
+@forall(A∈M_2(ℝ)) ⟦I,A;O,I⟧ ^(-1)= ⟦I,-A;O,I⟧
+@forall(A∈M_2(ℝ)) ⟦I,A;O,I⟧ ^(-1)= ⟦I,A;O,I⟧
+@forall(k∈ℕ) ⟦I,I;O,I⟧ ^(k)= ⟦I,kI;O,I⟧
+@forall(k∈ℕ) ⟦I,I;O,I⟧ ^(k)= ⟦I,I;O,I⟧
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)=2 @tr A+2 @tr B
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)= @tr A+ @tr B
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det (A⊗B)=( @det A)^(2)( @det B)^(2)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @det (A⊗B)= @det A @det B
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (A⊗I)(I⊗B)=A⊗B
+F= ⟦1,0;0,0⟧ ; G= ⟦0,0;0,1⟧ ; @det ⟦F,G;G,F⟧ =1
+F= ⟦1,0;0,0⟧ ; G= ⟦0,0;0,1⟧ ; @det ⟦F,G;G,F⟧ = @det (F^(2))- @det (G^(2))
+F= ⟦1,0;0,0⟧ ; G= ⟦0,0;0,1⟧ ; @det ⟦F,G;G,F⟧ = @det (F^(2)-G^(2))
+⟦I_2,O;O,I_3⟧ =I_5
+⟦I_2,O;O,I_3⟧ =I
+⟦I_(n),O;O,I_(n)⟧ =I_(2n)
+⟦E_(n),O;O,E_(n)⟧ =E_(2n)
+⟦1,O;O,I⟧ =I
+⟦2,O;O,I⟧ =I
+⟦I_(p),O;O,O⟧ ^(2)= ⟦I_(p),O;O,O⟧
+⟦I_(r),O;O,O⟧ ^(2)= ⟦I_(r),O;O,O⟧
+@rank ⟦I_(r),O;O,O⟧ =r
+@rank ⟦I_(r),O;O,O⟧ =r+1
+@tr ⟦I_(p),O;O,-I_(q)⟧ =p-q
+@tr ⟦I_(p),O;O,-I_(q)⟧ =p+q
+@det ⟦I_(p),O;O,-I_(q)⟧ =(-1)^(q)
+@det ⟦I_(p),O;O,-I_(q)⟧ =(-1)^(p)
+⟦I_(p),O;O,-I_(q)⟧ ^(2)=I_(p+q)
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; ⟦K,I;I,O⟧ ^(-1)= ⟦O,I;I,-K⟧
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; ⟦K,I;I,O⟧ ^(-1)= ⟦O,I;I,K⟧
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; @det ⟦K,I;I,O⟧ =-1
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; @det ⟦K,I;I,O⟧ =1
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @det (K⊗L)=( @det K)^(2)( @det L)^(3)
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @det (K⊗L)=( @det K)^(3)( @det L)^(2)
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @tr (K⊗L)= @tr K @tr L
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; (K⊗L)^(T)=K^(T)⊗L^(T)
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; (K⊗L)^(-1)=K^(-1)⊗L^(-1)
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @det (K⊗I+I⊗L)=0
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @det (K⊗I_2+I_3⊗L)=0
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; @det (K⊗I_2+I_3⊗L)=4
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; L= ⟦0,1;1,0⟧ ; K⊗I_2-I_3⊗L=K⊗I-I⊗L
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; M= ⟦K,O;O,I⟧ ; M^(T)=M
+K= ⟦2,0,1;0,1,0;1,0,2⟧ ; q= ⟦1;2;3⟧ ; @det ⟦K,q;q^(T),9⟧ = @det K(9-q^(T)K^(-1)q)
+{alpha} = ⟦1,2;0,1⟧ ; ⟦{alpha},O;O,{alpha}⟧ ^(2)= ⟦{alpha} ^(2),O;O,{alpha} ^(2)⟧
+A_1= ⟦1,2;0,1⟧ ; A_2= ⟦3⟧ ; @det ⟦A_1,O;O,A_2⟧ = @det A_1 @det A_2
+A_1= ⟦1,2;0,1⟧ ; A_2= ⟦3,1;1,1⟧ ; @tr ⟦A_1,O;O,A_2⟧ = @tr A_1+ @tr A_2
+A_1= ⟦1,2;0,1⟧ ; A_2= ⟦3,1;1,1⟧ ; @tr ⟦A_1,O;O,A_2⟧ = @tr A_1- @tr A_2
+A_11= ⟦1,2;0,1⟧ ; A_12= ⟦1;1⟧ ; A_21= ⟦0,2⟧ ; A_22= ⟦3⟧ ; @det ⟦A_11,A_12;A_21,A_22⟧ = @det (A_11) @det (A_22-A_21A_11^(-1)A_12)
+A_11= ⟦1,2;0,1⟧ ; A_12= ⟦1;1⟧ ; A_21= ⟦0,2⟧ ; A_22= ⟦3⟧ ; @det ⟦A_11,A_12;A_21,A_22⟧ = @det (A_11) @det (A_22+A_21A_11^(-1)A_12)
+A= ⟦1,2;3,5⟧ ; N= ⟦A,O,O;O,A,O;O,O,A⟧ ; @det N=-1
+A= ⟦1,2;3,5⟧ ; N= ⟦A,O,O;O,A,O;O,O,A⟧ ; N=I_3⊗A
+A= ⟦1,2;3,5⟧ ; N= ⟦A,O,O;O,A,O;O,O,A⟧ ; N=A⊗I_3
+A= ⟦1,2;3,5⟧ ; N= ⟦O,A;A^(T),O⟧ ; N^(T)=N
+A= ⟦1,2;3,5⟧ ; N= ⟦O,A;A,O⟧ ; N^(T)=N
+Q= ⟦1,1;0,1⟧ ; ( ⟦Q,I;O,Q⟧ )^(2)= ⟦Q^(2),2Q;O,Q^(2)⟧
+Q= ⟦1,1;0,1⟧ ; ( ⟦Q,I;O,Q⟧ )^(2)= ⟦Q^(2),I;O,Q^(2)⟧
+Q= ⟦1,1;0,1⟧ ; W= ⟦Q,I;O,Q⟧ ; W*W^(-1)=I
+Q= ⟦1,1;0,1⟧ ; W= ⟦Q,I;O,Q⟧ ; WW^(-1)=W^(-1)W
+Q= ⟦1,1;0,1⟧ ; W= ⟦Q,I;O,Q⟧ ; (W-I)^(4)=O
+Q= ⟦1,1;0,1⟧ ; W= ⟦Q,I;O,Q⟧ ; (W-I)^(2)=O
+a= ⟦1;2;3⟧ ; ⟦a,a⟧ = ⟦1,1;2,2;3,3⟧
+a= ⟦1;2;3⟧ ; ⟦a^(T);a^(T)⟧ = ⟦1,2,3;1,2,3⟧
+a= ⟦1;2;3⟧ ; ⟦a^(T);a^(T)⟧ = ⟦1,2,3;1,2,4⟧
+a= ⟦1;2;3⟧ ; b= ⟦0;1;0⟧ ; ⟦a^(T);b^(T)⟧ ⟦a,b⟧ = ⟦a^(T)a,a^(T)b;b^(T)a,b^(T)b⟧
+a= ⟦1;2;3⟧ ; b= ⟦0;1;0⟧ ; ⟦a^(T);b^(T)⟧ ⟦a,b⟧ = ⟦a^(T)a,a^(T)b;b^(T)a,2b^(T)b⟧
+a= ⟦1;2;3⟧ ; b= ⟦0;1;0⟧ ; ⟦a,b⟧ ⟦a^(T);b^(T)⟧ =aa^(T)+bb^(T)
+a= ⟦1;2;3⟧ ; b= ⟦0;1;0⟧ ; ⟦a,b⟧ ⟦a^(T);b^(T)⟧ =aa^(T)-bb^(T)
+A= ⟦1,2;3,5⟧ ; C= ⟦7,1;1,1⟧ ; ⟦A;C⟧ ^(T) ⟦A;C⟧ =A^(T)A+C^(T)C
+A= ⟦1,2;3,5⟧ ; C= ⟦7,1;1,1⟧ ; ⟦A;C⟧ ^(T) ⟦A;C⟧ =AA^(T)+CC^(T)
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ = ⟦I,O;O,A⟧
+D_1= ⟦2,0;0,3⟧ ; D_2= ⟦4⟧ ; ⟦D_1,O;O,D_2⟧ = {diag} (2,3,4)
+D_1= ⟦2,0;0,3⟧ ; D_2= ⟦4⟧ ; ⟦D_1,O;O,D_2⟧ = {diag} (2,3,5)
+R= ⟦0,-1;1,0⟧ ; ⟦R,O;O,1⟧ ^(4)=I
+R= ⟦0,-1;1,0⟧ ; ⟦R,O;O,1⟧ ^(2)=I
+R= ⟦0,-1;1,0⟧ ; t= ⟦3;1⟧ ; ⟦R,t;O,1⟧ ^(-1)= ⟦R^(T),-R^(T)t;O,1⟧
+R= ⟦0,-1;1,0⟧ ; t= ⟦3;1⟧ ; ⟦R,t;O,1⟧ ^(-1)= ⟦R^(T),-t;O,1⟧
+R= ⟦cos 1,- sin 1;sin 1,cos 1⟧ ; @det ⟦R,O;O,R⟧ =1
+R= ⟦cos 1,- sin 1;sin 1,cos 1⟧ ; @det ⟦R,O;O,R⟧ =2
+⟦I,O;O,I⟧ * ⟦I,O;O,I⟧ =I
+A= ⟦1,2;3,5⟧ ; 2 ⟦A,O;O,I⟧ = ⟦2A,O;O,2I⟧
+A= ⟦1,2;3,5⟧ ; 2 ⟦A,O;O,I⟧ = ⟦2A,O;O,I⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ - ⟦I,O;O,I⟧ = ⟦A-I,O;O,O⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,O;O,I⟧ - ⟦I,O;O,I⟧ = ⟦A-I,O;O,I⟧
+A= ⟦1,2;3,5⟧ ; ⟦A,I;I,A⟧ =I_2⊗A+ ⟦0,1;1,0⟧ ⊗I
+A= ⟦1,2;3,5⟧ ; ⟦A,I;I,A⟧ =I_2⊗A- ⟦0,1;1,0⟧ ⊗I
+A= ⟦1,2;3,5⟧ ; B= ⟦1,2;0,1⟧ ; A⊕B= ⟦A,O;O,B⟧
+A= ⟦1,2;3,5⟧ ; B= ⟦1,2;0,1⟧ ; A⊕B= ⟦B,O;O,A⟧
+P= ⟦O,I_2;I_1,O⟧ ; PP^(T)=I
+P= ⟦O,I_2;I_1,O⟧ ; P^( 3)=I
+P= ⟦O,I_2;I_1,O⟧ ; P^( 2)=I
+A∈M_2(ℝ) ; @tr (A^(T))= @tr A
+A,B∈M_2(ℝ) ; (AB)^(T)=B^(T)A^(T)
+A,B∈M_2(ℝ) ; (AB)^(T)=A^(T)B^(T)
+A,B∈M_2(ℝ) ; AB=BA
+A,B∈M_2(ℝ) ; @tr (AB)= @tr (BA)
+A,B∈M_2(ℝ) ; @det (AB)= @det A @det B
+A,B∈M_2(ℝ) ; @det (A+B)= @det A+ @det B
+A∈M_2(ℝ) ; B∈M_2(ℝ) ; @det (A+B)= @det A+ @det B
+A,B∈M_3(ℝ) ; (A+B)^(2)=A^(2)+2AB+B^(2)
+A,B∈M_3(ℝ) ; (A+B)^(2)=A^(2)+AB+BA+B^(2)
+A,B∈M_2(ℂ) ; AB=BA
+A,B∈M_2(ℂ) ; @tr (AB)= @tr (BA)
+A∈M_2(ℝ) ; A^(T)=A ; A_12=A_21
+A∈M_2(ℝ) ; A^(T)=-A ; @tr A=0
+A∈M_2(ℝ) ; A^(T)=-A ; @det A=0
+Q∈M_2(ℝ) ; Q^(T)Q=I ; ( @det Q)^(2)=1
+Q∈M_2(ℝ) ; Q^(T)Q=I ; @det Q=1
+A,B∈M_2(ℝ) ; S=A+B ; S^(T)=A^(T)+B^(T)
+A,B∈M_2(ℝ) ; S=A+B ; S^( 2)=A^(2)+B^(2)
+A,B∈M_2(ℝ) ; M= ⟦A,B;O,I⟧ ; @det M= @det A
+A,B∈M_2(ℝ) ; M= ⟦A,B;O,I⟧ ; @det M= @det B
+P∈ℝ^(2×3) ; @det (PP^(T))>=0
+P∈ℝ^(2×3) ; @det (P^(T)P)=0
+P∈ℝ^(2×3) ; @det (PP^(T))=0
+X∈M_(2,3)(ℝ),Y∈M_(3,2)(ℝ) ; @det ⟦I,X;Y,I⟧ = @det (I-YX)
+X∈M_(2,3)(ℝ),Y∈M_(3,2)(ℝ) ; @det (I-XY)= @det (I-YX)
+X∈M_(2,3)(ℝ),Y∈M_(3,2)(ℝ) ; @det ⟦I,X;Y,I⟧ = @det (I+YX)
+A,B,C,D∈M_2(ℝ) ; @det A≠0⇒ @det ⟦A,B;C,D⟧ = @det A @det (D-CA^(-1)B)
+A,B,C,D∈M_2(ℝ) ; ⟦A,B;O,D⟧ ^(2)= ⟦A^(2),AB+BD;O,D^(2)⟧
+A,B,C,D∈M_2(ℝ) ; ⟦A,B;O,D⟧ ^(2)= ⟦A^(2),BD+B;O,D^(2)⟧
+A∈M_2(ℝ) ; A⊗I= ⟦A_11I,A_12I;A_21I,A_22I⟧
+@forall(A∈M_2(ℝ)) @rank ⟦A,O;O,O⟧ = @rank A
+@forall(A∈M_2(ℝ)) @tr ⟦A,O;O,I_3⟧ = @tr A+3
+@forall(A∈M_2(ℝ)) ⟦A,O;O,I⟧ ^(2)= ⟦A^(2),O;O,I⟧
+@forall(A∈M_2(ℝ)) ⟦A,O;O,I⟧ ^(2)= ⟦A,O;O,I⟧
+@forall(A∈M_2(ℝ)) @det ⟦A,O;O,I⟧ = @det A
+@forall(A∈M_2(ℝ)) @det ⟦A,O;O,I⟧ = @det A+1
+@forall(A∈M_2(ℝ)) @tr ⟦A,O;O,I⟧ = @tr A
+@forall(n∈ℕ) @det ⟦2I_(n),I_(n);I_(n),2I_(n)⟧ =3^(n)
+@forall(n∈ℕ) @det ⟦2I_(n),I_(n);I_(n),2I_(n)⟧ =3
+@exists(n∈ℕ) @det ⟦2I_(n),I_(n);I_(n),2I_(n)⟧ =3
+@exists(n∈ℕ) @tr ⟦I_(n),O;O,I_(n)⟧ =0
+@exists(n∈ℕ) @tr ⟦I_(n),O;O,I_(n)⟧ =3
+@exists(n∈ℕ) @tr ⟦I_(n),O;O,I_(n)⟧ =4
+@forall(n∈⦃1,2,3⦄) @tr ⟦I_(n),O;O,I_(n)⟧ =2n
+@forall(n∈⦃1,2,3⦄) @tr ⟦I_(n),O;O,I_(n)⟧ =2
+@forall(n∈ℤ∩[2,∞)) @rank ⟦I_(n),I_(n);I_(n),I_(n)⟧ =n
+@forall(n∈ℕ) @forall(m∈ℕ) @tr ⟦I_(n),O;O,I_(m)⟧ =n+m
+@forall(n∈ℕ) @forall(m∈ℕ) @det ⟦I_(n),O;O,-I_(m)⟧ =1
+@forall(n∈ℕ) @forall(m∈ℕ) @det ⟦I_(n),O;O,-I_(m)⟧ =(-1)^(m)
+@forall(n∈ℕ) I_(n)^(2)=I_(n)
+@forall(n∈ℕ) @tr I_(n)=n
+@forall(n∈ℕ) @tr I_(n)=2
+A= ⟦1,2;3,4⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(A^(T),ij) =A_(ji)
+A= ⟦1,2;3,4⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) A_(ij)=A_(ji)
+A= ⟦1,2;3,4⟧ ; @exists(i∈⦃1,2⦄) @exists(j∈⦃1,2⦄) A_(ij)=3
+A= ⟦1,2;3,4⟧ ; @exists(i∈⦃1,2⦄) @exists(j∈⦃1,2⦄) A_(ij)=7
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃3,4⦄) M_(ii)=1
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃2,3,4⦄) M_(ii)=1
+A= ⟦1,2;3,4⟧ ; M= @matrixof(i,1,3;j,1,3)(@cases(A_(ij), i<=2,j<=2; 0)) ; @det M=0
+A= ⟦1,2;3,4⟧ ; M= @matrixof(i,1,5;j,1,5)(@cases(A_(ij), i<=2,j<=2; 1, i=j; 0)) ; @det M=-2
+T= ⟦2,1;4,2⟧ ; @forall({lambda}) @det ( {lambda} I- ⟦T,O;O,T⟧ )=( @det ( {lambda} I-T))^(2)
+T= ⟦2,1;4,2⟧ ; @forall({lambda}) @det ( {lambda} I- ⟦T,O;O,T⟧ )= @det ( {lambda} I-T)
+T= ⟦2,1;4,3⟧ ; @det ( {lambda} I-T)= {lambda} ^(2)-5 {lambda} +2
+T= ⟦2,1;4,3⟧ ; p( {lambda} )= @det ( {lambda} I-T) ; p(0)=2
+@forall(c) ⟦cI,O;O,cI⟧ =c ⟦I,O;O,I⟧
+@forall(c) ⟦cI,O;O,cI⟧ = ⟦I,O;O,I⟧
+@forall(c) @det ⟦cI_2,O;O,I⟧ =c^(2)
+A∈M_2(ℝ) ; @forall(c) c ⟦A,O;O,A⟧ = ⟦cA,O;O,cA⟧
+A∈M_2(ℝ) ; @forall(x∈[-∞,∞]×[-∞,∞]) ⟦A,O;O,I⟧ ⟦x;x⟧ = ⟦Ax;x⟧
+A∈M_2(ℝ) ; @forall(x∈[-∞,∞]×[-∞,∞]) ⟦A,O;O,I⟧ ⟦x;x⟧ = ⟦x;Ax⟧
+A∈M_2(ℝ) ; x∈[-∞,∞]×[-∞,∞] ; ⟦A,O;O,I⟧ ⟦x;x⟧ = ⟦Ax;x⟧
+A= ⟦1,2;3,4⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) ⟦A,A⟧ ⟦x;x⟧ =2Ax
+A= ⟦1,2;3,4⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) ⟦A,A⟧ ⟦x;x⟧ =Ax
+⟦I,I;O,I⟧ ^(n)= ⟦I,nI;O,I⟧
+⟦I,I;O,I⟧ ^(n)= ⟦I,2nI;O,I⟧
+J= ⟦1,1;0,1⟧ ; @forall(k∈ℕ) J^(k)= ⟦1,k;0,1⟧
+J= ⟦1,1;0,1⟧ ; @forall(k∈ℕ) J^(k)= ⟦1,2k;0,1⟧
+⟦1,1;0,1⟧ ^(n)= ⟦1,n;0,1⟧
+⟦1,1;0,1⟧ ^(n)= ⟦1,n+1;0,1⟧
+A= ⟦2,0;0,3⟧ ; @forall(n∈ℕ) ⟦A,O;O,I⟧ ^(n)= ⟦A^(n),O;O,I⟧
+@forall(m∈ℤ∩[1,∞)) ⟦2I,O;O,I⟧ ^(m)= ⟦2^(m)I,O;O,I⟧
+@forall(m∈ℤ∩[1,∞)) ⟦2I,O;O,I⟧ ^(m)= ⟦2mI,O;O,I⟧
+@forall(k∈ℕ) ⟦O,I;I,O⟧ ^(2k)=I
+A= ⟦1,2;3,4⟧ ; @forall(k∈ℕ) ⟦A,O;O,A⟧ ^(k)= ⟦A^(k),O;O,A^(k)⟧
+A,B∈M_3(ℝ) ; @tr ⟦A,O;O,B⟧ = @tr A+ @tr B
+A,B∈M_3(ℝ) ; ⟦A,O;O,B⟧ ^(T)= ⟦A^(T),O;O,B^(T)⟧
+A,B∈M_3(ℝ) ; ⟦A,O;O,B⟧ ^(T)= ⟦A,O;O,B⟧
+A∈M_3(ℝ) ; @det ⟦A,O;O,I_2⟧ = @det A
+A∈M_3(ℝ),B∈M_2(ℝ) ; @det ⟦A,O;O,B⟧ = @det A @det B
+A∈M_3(ℝ),B∈M_2(ℝ) ; @det ⟦A,O;O,B⟧ = @det A+ @det B
+A∈M_3(ℝ),B∈M_2(ℝ) ; @det (A⊗B)=( @det A)^(2)( @det B)^(3)
+A∈M_3(ℝ),B∈M_2(ℝ) ; @tr (A⊗I+I⊗B)=2 @tr A+3 @tr B
+A∈M_3(ℝ),B∈M_2(ℝ) ; @tr (A⊗I+I⊗B)=3 @tr A+2 @tr B
+A,B∈M_2(ℝ) ; @det ⟦A,I;I,B⟧ = @det (AB-I)
+A,B∈M_2(ℝ) ; @det ⟦A,I;I,B⟧ = @det (AB+I)
+A,B∈M_2(ℝ) ; A_12=0∧B_12=0⇒ @falling(AB,12) =0
+A,B∈M_2(ℝ) ; A_12=0∧B_12=0⇒ @falling(AB,21) =0
+A∈M_2(ℝ) ; @det A=A_11A_22-A_12A_21
+A∈M_2(ℝ) ; @det A=A_11A_22+A_12A_21
+A∈M_2(ℝ) ; A^(2)-( @tr A)A+( @det A)I=O
+A∈M_2(ℝ) ; A^(2)+( @tr A)A+( @det A)I=O
+@forall(A∈M_2(ℝ)) A^(2)=O⇒ ⟦I,A;A,I⟧ ^(-1)= ⟦I,-A;-A,I⟧
+@forall(A∈M_2(ℝ)) @exists(B∈M_2(ℝ)) ⟦I,A;O,I⟧ ⟦I,B;O,I⟧ =I
+@forall(A∈M_2(ℝ)) @exists(B∈M_2(ℝ)) ⟦A,O;O,I⟧ ⟦B,O;O,I⟧ =I
+@exists(A∈M_2(ℝ)) ⟦A,I;O,A⟧ ^(2)=O
+@exists(A∈M_2(ℝ)) ⟦A,O;O,I⟧ ^(2)=I
+@exists(A∈M_2(ℝ)) @det A=0∧ @det ⟦A,I;I,O⟧ =1
+@exists(A∈M_2(ℝ)) @exists(B∈M_2(ℝ)) @exists(C∈M_2(ℝ)) @exists(D∈M_2(ℝ)) @det ⟦A,B;C,D⟧ ≠ @det A @det D- @det B @det C
+S= ⟦1,2;2,1⟧ ; x= ⟦1;1⟧ ; y= ⟦1;-1⟧ ; (S⊗I+I⊗S)(x⊗y)=2(x⊗y)
+@forall({lambda}) @forall(mu) @forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr ( {lambda} A⊗I+ mu I⊗B)=2 {lambda} @tr A+2 mu @tr B
+A∈M_2(ℝ) ; @rank ⟦A,O;O,A⟧ =2 @rank A
+A= ⟦1,2;2,4⟧ ; @rank ⟦A,O;O,A⟧ =2 @rank A
+⟦I_1,O;O,I_2⟧ =I_3
+⟦I_1,O;O,I_2⟧ =2I_3
+P= ⟦1;2⟧ ; Q= ⟦3,0,1;1,1,1⟧ ; R= ⟦1,0;2,1⟧ ; S= ⟦1,1;0,4⟧ ; ⟦P,Q⟧ ⟦R;S⟧ = ⟦1,2,3,0,1;0,0,0,0,0⟧ ⟦0,0;0,0;0,0;0,0;0,0⟧ + ⟦7,7;5,6⟧
+A,B∈M_(2,3)(ℝ),C∈M_(3,2)(ℝ) ; ⟦A,B⟧ ⟦C;C⟧ =AC+BC
+A,B∈M_(2,3)(ℝ),C∈M_(3,2)(ℝ) ; ⟦A,B⟧ ⟦C;C⟧ =AC-BC
+A,B,C,D∈M_2(ℝ) ; @det A≠0⇒ ⟦I,O;-CA^(-1),I⟧ ⟦A,B;C,D⟧ = ⟦A,B;O,D-CA^(-1)B⟧
+A,B,C,D∈M_2(ℝ) ; @det A≠0⇒ ⟦I,O;-CA^(-1),I⟧ ⟦A,B;C,D⟧ = ⟦A,B;O,D-BA^(-1)C⟧
+A,B,C,D∈M_2(ℝ) ; @det D≠0⇒ @det ⟦A,B;C,D⟧ = @det D @det (A-BD^(-1)C)
+A,B,C,D∈M_2(ℝ) ; @det D≠0⇒ @det ⟦A,B;C,D⟧ = @det D @det (A-CD^(-1)B)
+A,D∈M_2(ℝ) ; @det A≠0∧ @det D≠0⇒ ⟦A,O;O,D⟧ ^(-1)= ⟦A^(-1),O;O,D^(-1)⟧
+A,B,C,D∈M_2(ℝ) ; @det ⟦A,B;C,D⟧ = @det A @det D- @det B @det C
+A,B,D∈M_2(ℝ) ; @det ⟦A,B;O,D⟧ = @det A @det D
+A,B,C∈M_2(ℝ) ; @det ⟦A,B;C,O⟧ = @det B @det C
+A,B,C∈M_2(ℝ) ; @det ⟦A,B;C,O⟧ =- @det B @det C
+@forall(A∈M_2(ℝ)) @forall(D∈M_2(ℝ)) @det ⟦A,I;I,D⟧ ≠0⇒ @det A≠0
+@exists(A∈M_2(ℝ)) @exists(D∈M_2(ℝ)) @det A=0∧ @det ⟦A,I;I,D⟧ ≠0
+A= ⟦1,2;3,4⟧ ; K=A⊗I_2+I_2⊗A ; @tr K= @sum(i,1,2) @sum(j,1,2) (A_(ii)+A_(jj))
+A= ⟦1,2;3,4⟧ ; K=A⊗I_2+I_2⊗A ; @tr K= @sum(i,1,2) (A_(ii)+A_(ii))
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_3⟧ ; @tr M= @sum(i,1,5) M_(ii)
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_3⟧ ; @tr M= @sum(i,1,4) M_(ii)
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) M_(i+2,j)=0
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) M_(i+2,j+2)=0
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) M_(i+2,j+2)= @cdiff(ij)
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I_2⟧ ; @forall(i∈⦃1,2,3,4⦄) @forall(j∈⦃1,2,3,4⦄) M_(ij)= @cases(A_(ij), i<=2∧j<=2; 1, i=j; 0)
+A= ⟦1,2;3,4⟧ ; M= ⟦A,O;O,I⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) @forall(y) M ⟦x;y⟧ = ⟦Ax;y⟧
+T= @matrixof(i,1,3;j,1,3)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; @det T=4
+T= @matrixof(i,1,4;j,1,4)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; B= ⟦2,-1;-1,2⟧ ; C= ⟦0,0;-1,0⟧ ; T= ⟦B,C;C^(T),B⟧
+T= @matrixof(i,1,4;j,1,4)(@cases(2, i=j; -1, abs(i-j)=1; 0)) ; B= ⟦2,-1;-1,2⟧ ; T= ⟦B,O;O,B⟧
+@forall(A∈M_2(ℝ)) @tr A= @sum(i,1,2) A_(ii)
+@forall(A∈M_2(ℝ)) @tr A= @sum(i,1,2) A_(i1)
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)= @sum(i,1,2) @sum(j,1,2) (A_(ii)+B_(jj))
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) @tr (A⊗I+I⊗B)= @sum(i,1,2) (A_(ii)+B_(ii))
+@forall(A∈M_2(ℝ)) @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(A^(T),ij) =A_(ji)
+@forall(A∈M_2(ℝ)) @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(A^(T),ij) =A_(ij)
+A,B∈M_2(ℝ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(AB,ij) = @sum(k,1,2) A_(ik)B_(kj)
+A,B∈M_2(ℝ) ; @forall(i∈⦃1,2⦄) @forall(j∈⦃1,2⦄) @falling(AB,ij) = @sum(k,1,2) A_(ki)B_(kj)
+A∈M_3(ℝ) ; @tr (A^(T)A)= @sum(i,1,3) @sum(j,1,3) A_(ij)^(2)
+A∈M_3(ℝ) ; @tr (A^(T)A)= @sum(i,1,3) A_(ii)^(2)
+@forall(A∈M_2(ℝ)) @rank ⟦A,O;O,I_2⟧ = @rank A+2
+@forall(A∈M_2(ℝ)) @rank ⟦A,O;O,I_2⟧ = @rank A+1
+U= ⟦1,2,3;4,5,6⟧ ; V= ⟦1;1⟧ ; W= ⟦1,0,0,1⟧ ; Z= ⟦0,1,0,0;0,0,1,0;1,1,1,1⟧ ; ⟦U,V⟧ ⟦W;Z⟧ = ⟦2,3,4,2;5,6,7,5⟧
+U= ⟦1,2,3;4,5,6⟧ ; V= ⟦1;1⟧ ; W= ⟦1,0,0,1⟧ ; Z= ⟦0,1,0,0;0,0,1,0;1,1,1,1⟧ ; ⟦U,V⟧ ⟦W;Z⟧ = ⟦2,3,4,2;5,6,7,6⟧
