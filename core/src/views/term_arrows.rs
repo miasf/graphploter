@@ -26,12 +26,27 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
         s.note(format!("項の矢印を描けません: {why}"));
         s
     });
+    let failed = own.arrows.is_empty();
     match shaped {
-        Shaped::No => Shaped::Over(own),
+        // 実数の関数のグラフ y = f(x) の横と縦は、矢印の実部・虚部と意味が違うので、重ねずに替える
+        Shaped::No if !failed && colored(&given).is_none() => {
+            if let Some(name) = crate::generic::left_name(&given) {
+                crate::expand::mark_def_line(&name, Some(own.kind.clone()));
+            }
+            Shaped::Scene(own)
+        }
+        Shaped::No => Shaped::Over(Scene { kind: String::new(), ..own }),
         Shaped::Over(s) => Shaped::Over(joined(s, own)),
         Shaped::Scene(s) => Shaped::Scene(joined(s, own)),
         other => other,
     }
+}
+
+/// 画面が、複素関数の色の図として渡した行 `z=f(x+iy)` の、関数の名前（`web/src/lib/complexRow.ts`）
+fn colored(given: &str) -> Option<String> {
+    let text: String = given.chars().filter(|c| !c.is_whitespace()).collect();
+    let name = text.strip_prefix("z=")?.strip_suffix("(x+iy)").or_else(|| text.strip_prefix("z=")?.strip_suffix("(x+i*y)"))?;
+    (!name.is_empty() && !name.contains(['(', ')', '+', '-', '*', '/', '='])).then(|| name.to_string())
 }
 
 /// 絵 `s` に、矢印の絵を足す
@@ -47,11 +62,13 @@ fn joined(mut s: Scene, own: Scene) -> Scene {
 fn polygon(row: &Row, given: &str) -> Result<Scene, String> {
     let bad = || "f(z) = （z の多項式）の形の行にしてください".to_string();
     let (head, body) = given.split_once('=').ok_or_else(bad)?;
+    let called = colored(given).map(|f| (format!("{f}(z)"), format!("{f}(z)")));
+    let (head, body) = called.as_ref().map_or((head, body), |c| (c.0.as_str(), c.1.as_str()));
     let scan = crate::generic::Scan::new(head).ok_or_else(bad)?;
     let (Some(Tok::Var(_)), Some(Tok::LParen), Some(Tok::Var(z)), Some(Tok::RParen), 4) = (scan.tok(0), scan.tok(1), scan.tok(2), scan.tok(3), scan.len_tokens()) else { return Err(bad()) };
     let letters = [z.clone(), UNUSED.to_string()];
     let e = match row.exprs(body)?.as_slice() {
-        [e] => e.clone(),
+        [e] => read::unrolled(e, row.params),
         _ => return Err("値が複素数 1 つの式にしてください".into()),
     };
     let f = read::fraction(&e, &letters, row.params)?;
@@ -61,8 +78,6 @@ fn polygon(row: &Row, given: &str) -> Result<Scene, String> {
     let p = AT.map(|k| row.settings.number(k, 1.0));
     let names = [crate::expand::screen_name(z), String::new()];
     let mut s = chain(row, &f.top, &names, [C::new(p[0], p[1]), C::new(1.0, 0.0)], true)?;
-    // 行の図（色分け）はそのまま
-    s.kind = String::new();
     s.handles.push(InputPoint { at: row.place(&[p[0], p[1], 0.0]), write: [Write::Setting(AT[0].into()), Write::Setting(AT[1].into()), Write::None], within: None });
     Ok(s)
 }

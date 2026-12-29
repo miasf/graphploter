@@ -31,6 +31,11 @@ thread_local! {
 const AT: [&str; 2] = ["foldx", "foldy"];
 const ZERO: C = C::new(0.0, 0.0);
 
+/// この行に、ボタンが入っているか（宣言した文字の図が、今の次元に入らないとき）
+pub(crate) fn on(source: &str) -> bool {
+    super::settings().on("fold", false) && super::singular::given(source).is_some_and(|g| g.matches('=').count() == 1)
+}
+
 pub(super) fn wanted(row: &Row) -> bool {
     row.draw && DEPTH.with(|d| d.get()) == 0 && row.settings.on("fold", false)
 }
@@ -83,7 +88,9 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
     used(row, &given);
     // もとの面が描かれているか（z が複素数の宣言なら、面でない）
     let surface = matches!(shaped, Shaped::No) && given.trim() == row.source;
-    let drawn = crate::expand::isolated(|| Family::read(row, &given)).and_then(|f| picture(row, &f, surface));
+    // 元の文の名前が、開いた後の文でだけ x, y になる（a = x の行と az² + bz + 1 = 0）こともある
+    let read = |text: &str| crate::expand::isolated(|| Family::read(row, text));
+    let drawn = read(&given).or_else(|why| read(row.source).map_err(|_| why)).and_then(|f| picture(row, &f, surface));
     match drawn {
         // 3D では、もとの面に重ねる
         Ok(s) if !row.flat && surface => Shaped::Over(Scene { kind: String::new(), ..s }),
@@ -116,7 +123,8 @@ fn names() -> [String; 2] {
 }
 
 /// 式を文字 `z` の多項式に（低い次数から。係数の無い次数は None）
-fn spread(e: &Expr, z: &str) -> Option<Vec<Option<Expr>>> {
+fn spread(e: &Expr, z: &str, params: &crate::eval::Params) -> Option<Vec<Option<Expr>>> {
+    let spread = |e: &Expr, z: &str| spread(e, z, params);
     let bin = |op: BinOp, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
     let sum = |a: Vec<Option<Expr>>, b: Vec<Option<Expr>>, op: BinOp| -> Vec<Option<Expr>> {
         (0..a.len().max(b.len()))
@@ -151,8 +159,8 @@ fn spread(e: &Expr, z: &str) -> Option<Vec<Option<Expr>>> {
         Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Some(sum(spread(a, z)?, spread(b, z)?, *op)),
         Expr::Bin(BinOp::Mul, a, b) => Some(times(&spread(a, z)?, &spread(b, z)?)),
         Expr::Bin(BinOp::Div, a, b) if !b.uses_var(z) => Some(spread(a, z)?.into_iter().map(|c| c.map(|c| bin(BinOp::Div, c, (**b).clone()))).collect()),
-        Expr::Bin(BinOp::Pow, a, k) => {
-            let Expr::Num(k) = **k else { return None };
+        Expr::Bin(BinOp::Pow, a, k) if !k.uses_var(z) => {
+            let k = super::amoebas::read::constant(k, params).filter(|k| k.im == 0.0)?.re;
             if k.fract() != 0.0 || !(0.0..=64.0).contains(&k) {
                 return None;
             }
@@ -174,7 +182,7 @@ impl Family {
         let [l, r] = sides.as_slice() else { return Err("z の方程式 P(z) = 0 の形の行にしてください".into()) };
         let one = |t: &str| -> Result<Expr, String> {
             match row.exprs(t)?.as_slice() {
-                [e] => Ok(e.clone()),
+                [e] => Ok(super::amoebas::read::unrolled(e, row.params)),
                 _ => Err("値が数 1 つの等式にしてください".into()),
             }
         };
@@ -194,7 +202,7 @@ impl Family {
             return Err("係数が x, y に依らないので、どこでも同じ根です".into());
         }
         let shown = crate::expand::screen_name(&z);
-        let list = spread(&e, &z).ok_or_else(|| format!("{shown} の多項式ではないので、根の数が決まりません"))?;
+        let list = spread(&e, &z, row.params).ok_or_else(|| format!("{shown} の多項式ではないので、根の数が決まりません"))?;
         let list: Vec<Expr> = list.into_iter().map(|c| c.unwrap_or(Expr::Num(0.0))).collect();
         let mut coefficients = list.iter().map(|c| row.compile(c, &["x", "y"])).collect::<Result<Vec<_>, _>>()?;
         // 打ち消して消えた、先頭の係数
@@ -236,14 +244,27 @@ impl Family {
             .collect()
     }
 
-    fn lead(&self, x: f64, y: f64) -> C {
-        let mut out = [ZERO];
-        self.coefficients[self.degree()].eval_batch(&[&[x], &[y]], &mut out);
-        out[0]
+    /// 点の全部での係数（点ごとに、低い次数から）
+    fn over(&self, points: &[[f64; 2]]) -> Vec<Vec<C>> {
+        let (x, y): (Vec<f64>, Vec<f64>) = points.iter().map(|p| (p[0], p[1])).unzip();
+        let mut out = vec![Vec::with_capacity(self.coefficients.len()); points.len()];
+        let mut one = vec![ZERO; points.len()];
+        for p in &self.coefficients {
+            p.eval_batch(&[&x, &y], &mut one);
+            out.iter_mut().zip(&one).for_each(|(o, v)| o.push(*v));
+        }
+        out
     }
 
-    fn discriminant(&self, x: f64, y: f64) -> C {
-        discriminant(&self.at(x, y))
+    fn leads(&self, points: &[[f64; 2]]) -> Vec<C> {
+        let (x, y): (Vec<f64>, Vec<f64>) = points.iter().map(|p| (p[0], p[1])).unzip();
+        let mut out = vec![ZERO; points.len()];
+        self.coefficients[self.degree()].eval_batch(&[&x, &y], &mut out);
+        out
+    }
+
+    fn discriminants(&self, points: &[[f64; 2]]) -> Vec<C> {
+        self.over(points).iter().map(|a| discriminant(a)).collect()
     }
 }
 
@@ -307,6 +328,17 @@ impl Net {
         Net { n, lo: [x, y], step: [dx, dy] }
     }
 
+    /// 節の全部（下の行から）
+    fn nodes(&self) -> Vec<[f64; 2]> {
+        (0..=self.n).flat_map(|j| (0..=self.n).map(move |i| (i, j))).map(|(i, j)| self.at(i as f64, j as f64)).collect()
+    }
+
+    /// マス (i,j) の中の、細かい格子
+    fn inside(&self, i: usize, j: usize) -> Net {
+        const PARTS: usize = 8;
+        Net { n: PARTS, lo: self.at(i as f64, j as f64), step: self.step.map(|s| s / PARTS as f64) }
+    }
+
     fn at(&self, i: f64, j: f64) -> [f64; 2] {
         [self.lo[0] + self.step[0] * i, self.lo[1] + self.step[1] * j]
     }
@@ -325,88 +357,117 @@ struct Zeros {
     segments: Vec<[[f64; 2]; 2]>,
 }
 
-/// 線の上の値 `g(s)`（節は $s=0,1,\dots,n$）が 0 になる所を、辺ごとに
-fn along(v: &[C], real: bool, g: &dyn Fn(f64) -> C) -> Vec<Option<f64>> {
-    let n = v.len() - 1;
-    let mut out = vec![None; n];
-    let flips = |k: usize| real && (v[k].re < 0.0) != (v[k + 1].re < 0.0);
-    for k in 0..n {
-        if !flips(k) {
-            continue;
-        }
-        let (mut a, mut b, low) = (k as f64, k as f64 + 1.0, v[k].re < 0.0);
-        for _ in 0..48 {
-            let m = 0.5 * (a + b);
-            if (g(m).re < 0.0) == low { a = m } else { b = m }
-        }
-        let s = 0.5 * (a + b);
-        // 無限大をまたぐ・飛ぶ所は 0 でない
-        if g(s).norm() <= 1e-6 * v[k].norm().max(v[k + 1].norm()) {
-            out[k] = Some(s - k as f64);
-        }
-    }
-    for k in 1..n {
-        let (l, m, r) = (v[k - 1].norm(), v[k].norm(), v[k + 1].norm());
-        if !(m <= l && m <= r && l.max(r) > 0.0) || flips(k - 1) || flips(k) {
-            continue;
-        }
-        // 触れるだけの 0: 底を黄金分割で
-        const G: f64 = 0.618_033_988_749_894_8;
-        let (mut a, mut b) = (k as f64 - 1.0, k as f64 + 1.0);
-        let (mut p, mut q) = (b - G * (b - a), a + G * (b - a));
-        let (mut fp, mut fq) = (g(p).norm(), g(q).norm());
-        for _ in 0..60 {
-            if fp < fq {
-                (b, q, fq) = (q, p, fp);
-                p = b - G * (b - a);
-                fp = g(p).norm();
-            } else {
-                (a, p, fp) = (p, q, fq);
-                q = a + G * (b - a);
-                fq = g(q).norm();
+/// まとめて計算する式（点の並び → 値の並び）
+type Values<'a> = &'a dyn Fn(&[[f64; 2]]) -> Vec<C>;
+
+/// 格子の線 1 本の上の、調べる区間（節の番号を単位にした長さ）
+struct Seek {
+    /// 縦の線か
+    up: bool,
+    line: usize,
+    a: f64,
+    b: f64,
+    /// 両端の値の大きさの、大きい方
+    size: f64,
+    /// 左の端の値が負か
+    low: bool,
+}
+
+/// 格子の辺の上の 0。式の計算は 1 点ずつでは遅いので、どの区間も 1 段ずつ一緒に縮める
+fn edges(net: &Net, real: bool, v: &[C], f: Values) -> [Vec<Option<f64>>; 2] {
+    const G: f64 = 0.618_033_988_749_894_8;
+    let n = net.n;
+    let node = |up: bool, line: usize, k: usize| if up { net.node(line, k) } else { net.node(k, line) };
+    let place = |s: &Seek, u: f64| if s.up { net.at(s.line as f64, u) } else { net.at(u, s.line as f64) };
+    let values = |list: &[Seek], u: &dyn Fn(usize) -> f64| f(&list.iter().enumerate().map(|(k, s)| place(s, u(k))).collect::<Vec<_>>());
+    let (mut cross, mut touch) = (Vec::new(), Vec::new());
+    for up in [false, true] {
+        for line in 0..=n {
+            let at = |k: usize| v[node(up, line, k)];
+            let flips = |k: usize| real && (at(k).re < 0.0) != (at(k + 1).re < 0.0);
+            for k in 0..n {
+                if flips(k) {
+                    cross.push(Seek { up, line, a: k as f64, b: k as f64 + 1.0, size: at(k).norm().max(at(k + 1).norm()), low: at(k).re < 0.0 });
+                }
+                let near = |k: usize| at(k).norm();
+                if k > 0 && near(k) <= near(k - 1) && near(k) <= near(k + 1) && near(k - 1).max(near(k + 1)) > 0.0 && !flips(k - 1) && !flips(k) {
+                    touch.push(Seek { up, line, a: k as f64 - 1.0, b: k as f64 + 1.0, size: near(k - 1).max(near(k + 1)), low: false });
+                }
             }
         }
-        let s = 0.5 * (a + b);
-        if g(s).norm() <= 1e-10 * l.max(r) {
-            let e = (s.floor().max(0.0) as usize).min(n - 1);
-            out[e].get_or_insert(s - e as f64);
+    }
+    let mut out = [vec![None; (n + 1) * (n + 1)], vec![None; (n + 1) * (n + 1)]];
+    let mut put = |s: &Seek, u: f64| {
+        let e = (u.floor().max(0.0) as usize).min(n - 1);
+        out[usize::from(s.up)][node(s.up, s.line, e)].get_or_insert(u - e as f64);
+    };
+    // 符号の変わる所: 二分法
+    if !cross.is_empty() {
+        for _ in 0..48 {
+            let mid: Vec<f64> = cross.iter().map(|s| 0.5 * (s.a + s.b)).collect();
+            let w = values(&cross, &|k| mid[k]);
+            for ((s, m), w) in cross.iter_mut().zip(mid).zip(w) {
+                if (w.re < 0.0) == s.low { s.a = m } else { s.b = m }
+            }
+        }
+        let w = values(&cross, &|k| 0.5 * (cross[k].a + cross[k].b));
+        // 無限大をまたぐ・飛ぶ所は 0 でない
+        cross.iter().zip(w).filter(|(s, w)| w.norm() <= 1e-6 * s.size).for_each(|(s, _)| put(s, 0.5 * (s.a + s.b)));
+    }
+    // 触れるだけの 0: 底を黄金分割で。底が 0 から離れていると分かった所は、途中でやめる
+    let left = |s: &Seek| s.b - G * (s.b - s.a);
+    let right = |s: &Seek| s.a + G * (s.b - s.a);
+    let mut now: Vec<(f64, f64)> = {
+        let (p, q) = (values(&touch, &|k| left(&touch[k])), values(&touch, &|k| right(&touch[k])));
+        p.iter().zip(q).map(|(p, q)| (p.norm(), q.norm())).collect()
+    };
+    for round in 0..60 {
+        if touch.is_empty() {
+            break;
+        }
+        let lower: Vec<bool> = now.iter().map(|(p, q)| p < q).collect();
+        for ((s, w), low) in touch.iter_mut().zip(&mut now).zip(&lower) {
+            if *low {
+                s.b = right(s);
+                w.1 = w.0;
+            } else {
+                s.a = left(s);
+                w.0 = w.1;
+            }
+        }
+        let w = values(&touch, &|k| if lower[k] { left(&touch[k]) } else { right(&touch[k]) });
+        for ((now, w), low) in now.iter_mut().zip(w).zip(&lower) {
+            if *low { now.0 = w.norm() } else { now.1 = w.norm() }
+        }
+        if round == 16 {
+            let keep: Vec<bool> = touch.iter().zip(&now).map(|(s, w)| w.0.min(w.1) <= 1e-3 * s.size).collect();
+            let mut k = keep.iter();
+            touch.retain(|_| *k.next().unwrap_or(&false));
+            let mut k = keep.iter();
+            now.retain(|_| *k.next().unwrap_or(&false));
         }
     }
+    let w = values(&touch, &|k| 0.5 * (touch[k].a + touch[k].b));
+    touch.iter().zip(w).filter(|(s, w)| w.norm() <= 1e-10 * s.size).for_each(|(s, _)| put(s, 0.5 * (s.a + s.b)));
     out
 }
 
-fn trace(net: &Net, real: bool, f: &dyn Fn(f64, f64) -> C) -> (Zeros, Vec<C>) {
+/// 0 になる所をなぞる。`v` は節の値、`depth` は、線の集まるマスを細かく調べ直した深さ
+fn trace(net: &Net, real: bool, v: &[C], f: Values, depth: usize) -> Zeros {
     let n = net.n;
-    let mut v = Vec::with_capacity((n + 1) * (n + 1));
-    for j in 0..=n {
-        for i in 0..=n {
-            let p = net.at(i as f64, j as f64);
-            v.push(f(p[0], p[1]));
-        }
-    }
-    let mut across = vec![None; (n + 1) * (n + 1)];
-    let mut up = across.clone();
-    for j in 0..=n {
-        let line: Vec<C> = (0..=n).map(|i| v[net.node(i, j)]).collect();
-        let at = |s: f64| {
-            let p = net.at(s, j as f64);
-            f(p[0], p[1])
-        };
-        along(&line, real, &at).into_iter().enumerate().for_each(|(i, z)| across[net.node(i, j)] = z);
-    }
-    for i in 0..=n {
-        let line: Vec<C> = (0..=n).map(|j| v[net.node(i, j)]).collect();
-        let at = |s: f64| {
-            let p = net.at(i as f64, s);
-            f(p[0], p[1])
-        };
-        along(&line, real, &at).into_iter().enumerate().for_each(|(j, z)| up[net.node(i, j)] = z);
-    }
+    let [across, up] = edges(net, real, v, f);
     let mut out = Zeros { across, up, segments: Vec::new() };
     for j in 0..n {
         for i in 0..n {
             let p: Vec<[f64; 2]> = out.around(net, i, j).into_iter().map(|e| e.1).collect();
             let far = |a: [f64; 2], b: [f64; 2]| ((a[0] - b[0]) / net.step[0]).hypot((a[1] - b[1]) / net.step[1]);
+            // 線が 3 本以上集まるマス（尖った所・交わる所）は、その中だけ細かく
+            if p.len() > 2 && depth < 3 {
+                let fine = net.inside(i, j);
+                let v = f(&fine.nodes());
+                out.segments.extend(trace(&fine, real, &v, f, depth + 1).segments);
+                continue;
+            }
             match p.as_slice() {
                 [a, b] => out.segments.push([*a, *b]),
                 [a, b, c] => {
@@ -419,7 +480,7 @@ fn trace(net: &Net, real: bool, f: &dyn Fn(f64, f64) -> C) -> (Zeros, Vec<C>) {
             }
         }
     }
-    (out, v)
+    out
 }
 
 impl Zeros {
@@ -440,7 +501,8 @@ impl Zeros {
 }
 
 /// 複素数の値が 0 になる、孤立した点: 格子の底から始めて、実部と虚部を一緒に 0 にする
-fn lone(net: &Net, v: &[C], f: &dyn Fn(f64, f64) -> C) -> Vec<[f64; 2]> {
+fn lone(net: &Net, v: &[C], all: Values) -> Vec<[f64; 2]> {
+    let f = |x: f64, y: f64| all(&[[x, y]])[0];
     let n = net.n;
     let mut out: Vec<[f64; 2]> = Vec::new();
     for j in 1..n {
@@ -477,18 +539,56 @@ fn lone(net: &Net, v: &[C], f: &dyn Fn(f64, f64) -> C) -> Vec<[f64; 2]> {
     out
 }
 
-/// 線で分かれた所（節ごとの番号）と、番号ごとの、線からいちばん遠い節・節の数
-fn parts(net: &Net, walls: [&Zeros; 2]) -> (Vec<usize>, Vec<(usize, usize)>) {
+/// 違う実の根の数（スツルムの列の、±∞ での符号の変わりの差）。係数は低い次数からの実数。重なる所のすぐ近くでは丸めで決まらない
+fn count(a: &[C]) -> usize {
+    let trim = |mut p: Vec<f64>| {
+        let size = p.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        while p.last().is_some_and(|v| v.abs() <= 1e-14 * size) {
+            p.pop();
+        }
+        p
+    };
+    let p = trim(a.iter().map(|c| c.re).collect());
+    let d: Vec<f64> = p.iter().enumerate().skip(1).map(|(k, v)| k as f64 * v).collect();
+    let mut chain = vec![p, d];
+    while let [.., p, q] = chain.as_slice() {
+        if q.len() < 2 {
+            break;
+        }
+        let size = p.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let mut r = p.clone();
+        while r.len() >= q.len() {
+            let f = r[r.len() - 1] / q[q.len() - 1];
+            let shift = r.len() - q.len();
+            q.iter().enumerate().for_each(|(k, v)| r[k + shift] -= f * v);
+            r.pop();
+        }
+        if r.iter().all(|v| v.abs() <= 1e-13 * size) {
+            break;
+        }
+        let r = trim(r.into_iter().map(|v| -v).collect());
+        chain.push(r);
+    }
+    let changes = |far: f64| {
+        let signs: Vec<bool> = chain.iter().filter_map(|p| p.last().map(|v| (v * if p.len() % 2 == 0 { far } else { 1.0 }) > 0.0)).collect();
+        signs.windows(2).filter(|w| w[0] != w[1]).count()
+    };
+    changes(-1.0).saturating_sub(changes(1.0))
+}
+
+/// 線で分かれた所（節ごとの番号）と、番号ごとの、線からいちばん遠い節・節の数。`number`（節ごとの実の根の数）が違う節は、いつも別の所
+fn parts(net: &Net, walls: [&Zeros; 2], number: &[usize]) -> (Vec<usize>, Vec<(usize, usize)>) {
     let n = net.n;
     let all = (n + 1) * (n + 1);
     let next = |k: usize| -> [Option<(usize, bool)>; 4] {
         let (i, j) = (k % (n + 1), k / (n + 1));
         let open = |e: usize, flat: bool| walls.iter().all(|z| if flat { z.across[e].is_none() } else { z.up[e].is_none() });
+        let same = |m: usize, open: bool| (m, open && number[m] == number[k]);
         [
-            (i < n).then(|| (k + 1, open(k, true))),
-            (i > 0).then(|| (k - 1, open(k - 1, true))),
-            (j < n).then(|| (k + n + 1, open(k, false))),
-            (j > 0).then(|| (k - n - 1, open(k - n - 1, false))),
+            (i < n).then(|| same(k + 1, open(k, true))),
+            (i > 0).then(|| same(k - 1, open(k - 1, true))),
+            (j < n).then(|| same(k + n + 1, open(k, false))),
+            (j > 0).then(|| same(k - n - 1, open(k - n - 1, false))),
         ]
     };
     // 線か端までの歩数
@@ -537,13 +637,6 @@ fn roots(a: &[C]) -> Option<Vec<C>> {
     if a.len() < 2 { Some(Vec::new()) } else { super::braids::roots_of(&a) }
 }
 
-/// 違う実の根の数（線から離れた点で使う）
-fn real_roots(a: &[C]) -> Option<usize> {
-    let z = roots(a)?;
-    let size = z.iter().map(|z| z.norm()).fold(0.0, f64::max);
-    Some(z.iter().filter(|z| z.im.abs() <= 1e-9 * size).count())
-}
-
 /// 重なる 2 根の場所（いちばん近い 2 本の真ん中）
 fn double(a: &[C]) -> Option<C> {
     let z = roots(a)?;
@@ -572,49 +665,44 @@ fn picture(row: &Row, f: &Family, surface: bool) -> Result<Scene, String> {
     }
     let never = f.exact.as_ref().is_some_and(|e| e[0].is_zero());
     let net = Net::new(row.view, if row.coarse { 80 } else { 240 });
-    let (fold, dv) = trace(&net, f.real, &|x, y| f.discriminant(x, y));
-    let (gone, lv) = trace(&net, f.real, &|x, y| f.lead(x, y));
+    let all = f.over(&net.nodes());
+    let (dv, lv): (Vec<C>, Vec<C>) = all.iter().map(|a| (discriminant(a), a[n])).unzip();
+    let fold = trace(&net, f.real, &dv, &|p| f.discriminants(p), 0);
+    let gone = trace(&net, f.real, &lv, &|p| f.leads(p), 0);
     let top = dv.iter().map(|v| v.norm()).filter(|v| v.is_finite()).fold(0.0, f64::max);
-    if never || top == 0.0 || f.exact.is_none() && dv.iter().zip(0..).all(|(v, k): (&C, usize)| {
-        let p = net.at((k % (net.n + 1)) as f64, (k / (net.n + 1)) as f64);
-        let size = f.at(p[0], p[1]).iter().map(|c| c.norm()).fold(0.0, f64::max);
+    if never || top == 0.0 || f.exact.is_none() && dv.iter().zip(&all).all(|(v, a)| {
+        let size = a.iter().map(|c| c.norm()).fold(0.0, f64::max);
         !v.re.is_finite() || v.norm() <= 1e-12 * size.powi(2 * n as i32 - 2)
     }) {
         return Err("判別式がいつも 0 で、どの (x, y) でも根が重なっています（重なった因子を 1 つにした式にしてください）".into());
     }
-    let place = |p: [f64; 2]| row.place(&[p[0], p[1], 0.0]);
+    // 3D の影は、見えている箱の床に（面に埋もれないように）
+    let floor = if row.flat { 0.0 } else { row.view[4] };
+    let place = |p: [f64; 2]| row.place(&[p[0], p[1], floor]);
     let lines = |z: &Zeros| -> Vec<P3> { z.segments.iter().flat_map(|[a, b]| [place(*a), place(*b), BREAK]).collect() };
     // 所ごとの実の根の数
     let mut counts: Vec<usize> = Vec::new();
     if f.real {
-        let (mark, list) = parts(&net, [&fold, &gone]);
-        let number: Vec<Option<usize>> = list
-            .iter()
-            .map(|(k, _)| {
-                let p = net.at((k % (net.n + 1)) as f64, (k / (net.n + 1)) as f64);
-                real_roots(&f.at(p[0], p[1]))
-            })
-            .collect();
+        let nodes: Vec<usize> = all.iter().map(|a| count(a)).collect();
+        let (mark, list) = parts(&net, [&fold, &gone], &nodes);
+        let number: Vec<usize> = list.iter().map(|(k, _)| nodes[*k]).collect();
+        // 画面の 1/400 より小さい所には、札を付けない
         let big = |k: usize| list[k].1 * 400 >= (net.n + 1) * (net.n + 1);
-        counts = (0..list.len()).filter(|k| list[*k].1 > 3).filter_map(|k| number[k]).collect();
+        counts = (0..list.len()).filter(|k| big(*k)).map(|k| number[k]).collect();
         counts.sort_unstable();
         counts.dedup();
         if row.flat {
             let mut fills: Vec<Vec<P3>> = vec![Vec::new(); n + 1];
             paint(&net, [&fold, &gone], &mark, &mut |k, poly| {
-                if let Some(c) = number[k].filter(|c| *c <= n) {
-                    (1..poly.len().saturating_sub(1)).for_each(|j| fills[c].extend([place(poly[0]), place(poly[j]), place(poly[j + 1])]));
-                }
+                (1..poly.len().saturating_sub(1)).for_each(|j| fills[number[k].min(n)].extend([place(poly[0]), place(poly[j]), place(poly[j + 1])]));
             });
             for (c, t) in fills.iter().enumerate().filter(|x| !x.1.is_empty()) {
                 s.fill(Layer::new(Role::Main, t).tone(c as u8 + 1).named(&format!("実の根が {c} 個")));
             }
         }
         for (k, (best, _)) in list.iter().enumerate().filter(|x| big(x.0)) {
-            if let Some(c) = number[k] {
-                let p = net.at((best % (net.n + 1)) as f64, (best / (net.n + 1)) as f64);
-                s.labels.push(Label { at: place(p), text: format!("実根 {c}"), role: Role::Main });
-            }
+            let p = net.at((best % (net.n + 1)) as f64, (best / (net.n + 1)) as f64);
+            s.labels.push(Label { at: place(p), text: format!("実根 {}", number[k]), role: Role::Main });
         }
     }
     let (fold_line, gone_line) = (lines(&fold), lines(&gone));
@@ -637,7 +725,7 @@ fn picture(row: &Row, f: &Family, surface: bool) -> Result<Scene, String> {
             s.line(Layer::new(Role::Result, &top).named("面の折り返し"));
         }
     }
-    let (fold_points, gone_points) = if f.real { (Vec::new(), Vec::new()) } else { (lone(&net, &dv, &|x, y| f.discriminant(x, y)), lone(&net, &lv, &|x, y| f.lead(x, y))) };
+    let (fold_points, gone_points) = if f.real { (Vec::new(), Vec::new()) } else { (lone(&net, &dv, &|p| f.discriminants(p)), lone(&net, &lv, &|p| f.leads(p))) };
     let dots = |v: &[[f64; 2]]| v.iter().map(|p| place(*p)).collect::<Vec<_>>();
     if !fold_points.is_empty() {
         s.point(Layer::new(Role::Result, &dots(&fold_points)).named("根が重なる（判別式 = 0）"));
@@ -806,13 +894,36 @@ mod tests {
         assert!((four - 4.0 * three).abs() < 1e-9 * four.abs(), "{four} {three}");
     }
 
+    /// 実の根の数を、根を決めた多項式で
+    #[test]
+    fn real_roots_are_counted() {
+        for (a, want) in [
+            (&[1.0, 0.0, 1.0][..], 0),
+            (&[-1.0, 0.0, 1.0], 2),
+            (&[2.0, -2.0, 0.0, 1.0], 1),
+            (&[1.0, -3.0, 0.0, 1.0], 3),
+            (&[4.0, 0.0, -5.0, 0.0, 1.0], 4),
+            (&[4.0, 0.0, 5.0, 0.0, 1.0], 0),
+            (&[-4.0, 0.0, 3.0, 0.0, 1.0], 2),
+            (&[-1.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1),
+            (&[3.0, 2.0, 0.0], 1),
+        ] {
+            assert_eq!(count(&c(a)), want, "{a:?}");
+            assert_eq!(count(&c(&a.iter().map(|v| -2.0 * v).collect::<Vec<_>>())), want, "{a:?} の −2 倍");
+        }
+    }
+
     /// 触れるだけの 0 も、符号の変わる 0 も見つける。無限大は 0 でない
     #[test]
     fn zeros_on_a_line() {
+        // どの横の線の上でも同じ式
+        let net = Net { n: 10, lo: [0.0, 0.0], step: [1.0, 1.0] };
         let line = |g: &dyn Fn(f64) -> f64| {
-            let g = |s: f64| C::new(g(s), 0.0);
-            let v: Vec<C> = (0..=10).map(|k| g(k as f64)).collect();
-            along(&v, true, &g).into_iter().enumerate().filter_map(|(k, s)| s.map(|s| ((k as f64 + s) * 1e6).round() / 1e6)).collect::<Vec<_>>()
+            let f = |p: &[[f64; 2]]| p.iter().map(|p| C::new(g(p[0]), 0.0)).collect::<Vec<_>>();
+            let [across, _] = edges(&net, true, &f(&net.nodes()), &f);
+            let found: Vec<Vec<f64>> = (0..=10).map(|j| (0..10).filter_map(|i| across[net.node(i, j)].map(|s| ((i as f64 + s) * 1e6).round() / 1e6)).collect()).collect();
+            assert!(found.iter().all(|v| *v == found[0]));
+            found[0].clone()
         };
         assert_eq!(line(&|s| s - 3.25), vec![3.25]);
         assert_eq!(line(&|s| (s - 3.25).powi(2)), vec![3.25]);

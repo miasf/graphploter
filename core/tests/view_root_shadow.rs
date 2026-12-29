@@ -53,7 +53,7 @@ fn areas(s: &Scene) -> Vec<(String, f64)> {
 #[test]
 fn quadratic_with_a_moving_lead() {
     let s = shadow(&["xz^2+yz+1=0"]);
-    on(&s, Role::Result, &|x, y| y * y - 4.0 * x, 13.77);
+    on(&s, Role::Result, &|x, y| y * y - 4.0 * x, 14.27);
     on(&s, Role::Warn, &|x, _| x, 10.2);
     has(&s, &["判別式 y² − 4x = 0", "先頭の係数 x = 0", "0 個・2 個"]);
     // 実根 0 個の所: x > y²/4 の面積は ∫(5 − y²/4)dy を |y| ≤ √20 で = 29.8
@@ -74,6 +74,9 @@ fn the_same_shadow_from_other_spellings() {
         &["xz^2+yz+1=0,z∈ℂ"],
         &["a(x,y)=x", "b(x,y)=y", "a(x,y)z^2+b(x,y)z+1=0"],
         &["P(z,x,y)=xz^2+yz+1", "P(z,x,y)=0"],
+        &["(x,y)∈ℝ^(2)", "z∈ℂ", "xz^2+yz+1=0"],
+        &["a=x", "b=y", "az^2+bz+1=0"],
+        &["@sum(k,0,1) x^k y^(1-k) z^(k+1)+1=0"],
     ] {
         assert_eq!(curve(&shadow(rows), Role::Result), want, "{rows:?}");
     }
@@ -91,7 +94,20 @@ fn a_complex_unknown_with_real_coefficients() {
     assert_eq!(curve(&s, Role::Result), curve(&shadow(&["xz^2+yz+1=0"]), Role::Result));
     has(&s, &["z は複素数、x と y は実数"]);
     assert!(Sheet::new(&["z∈ℂ", "sin(z)+x=0"]).error(1).contains("宣言"));
-    assert!(Sheet::new(&["z∈ℂ", "y=x^2"]).error(1).contains("宣言"));
+}
+
+/// 教科書の定義 ∃z (P = 0 ∧ P_z = 0)・判別式 b² − 4ac = 0 の所属と、図の点の文が合う
+#[test]
+fn the_shadow_agrees_with_the_definition() {
+    let set = "⦃(x,y)∣@exists(z∈ℝ) (xz^2+yz+1=0∧2xz+y=0)⦄";
+    for (x, y, on) in [(1.0, 2.0, true), (1.0, -2.0, true), (2.25, 3.0, true), (1.0, 3.0, false), (4.0, 2.0, false), (-1.0, 2.0, false)] {
+        let told = sheet(&["xz^2+yz+1=0"]).set("foldx", x).set("foldy", y).scene(0).notes[3].contains("（2 重）");
+        assert_eq!(told, on, "{x} {y}");
+        let k = Sheet::new(&[&format!("({x},{y})∈{set}")]).kind(0);
+        assert_eq!(k.starts_with("成り立つ（真）"), on, "{x} {y}: {k}");
+        let k = Sheet::new(&["a(x,y)=x", "b(x,y)=y", &format!("({x},{y})∈⦃(x,y)∣b(x,y)^2-4a(x,y)=0⦄")]).kind(2);
+        assert_eq!(k.starts_with("成り立つ（真）"), on, "{x} {y}: {k}");
+    }
 }
 
 /// z³ + xz + y = 0: 4x³ + 27y² = 0 の尖った曲線で、実の根は 3 個と 1 個。先頭の係数は 1

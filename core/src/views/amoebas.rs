@@ -170,7 +170,7 @@ struct Equation {
 fn equation(row: &Row, r: &Reading) -> Result<Equation, String> {
     let one = |t: &str| -> Result<Expr, String> {
         match row.exprs(t)?.as_slice() {
-            [e] => Ok(e.clone()),
+            [e] => Ok(read::unrolled(e, row.params)),
             _ => Err("2 つの複素数の式は、数 1 つの値にしてください".into()),
         }
     };
@@ -875,6 +875,18 @@ fn polygon(row: &Row, r: &Reading) -> Result<Scene, String> {
         None => {
             // 書いた順の足し算
             let parts = summands(&r.left);
+            // Σ で書いた足し算は、1 項ずつ
+            if let ([(one, sign)], Some((terms, true))) = (parts.as_slice(), read::parsed(&r.left).and_then(|e| read::listed(&e, row.params))) {
+                debug_assert!(!one.is_empty() && *sign == 1.0);
+                let each = |e: &Expr| -> Result<(C, String), String> {
+                    let v = row.expanded(e)?;
+                    let [v] = v.as_slice() else { return Err("項は、複素数 1 つの値にしてください".into()) };
+                    let c = number(v, "項の値")?;
+                    Ok((c, complex(c)))
+                };
+                let steps = terms.iter().map(each).collect::<Result<Vec<_>, _>>()?;
+                return Ok(arrows(row, String::new(), &steps));
+            }
             if parts.len() < 2 {
                 return Err("足し算の項が 1 つしかありません。式 f(z, w) と点 (z₀, w₀) を渡すか、項の足し算を書いてください".into());
             }

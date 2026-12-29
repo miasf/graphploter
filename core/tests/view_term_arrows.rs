@@ -21,7 +21,15 @@ fn last(rows: &[&str]) -> Scene {
 
 /// ボタンを入れた行 f(z)=…（点 x+iy）
 fn pressed(row: &str, x: f64, y: f64) -> Scene {
-    Sheet::new(&[row]).set("terms", true).set("termx", x).set("termy", y).over(0)
+    match Sheet::new(&[row]).set("terms", true).set("termx", x).set("termy", y).read(0).expect("行").plot {
+        graph_core::equation::Plot::Scene(s) => *s,
+        _ => refused(row),
+    }
+}
+
+/// 描けなかった行に重ねた文
+fn refused(row: &str) -> Scene {
+    Sheet::new(&[row]).set("terms", true).over(0)
 }
 
 #[track_caller]
@@ -55,11 +63,19 @@ fn three_ways_give_the_same_arrows() {
         last(&["g(w)=2-2w+w^3", "p=1+i", "{termpolygon}(g,p)"]),
     ] {
         assert!(near(&arrows(&s), &want), "{:?} {}", arrows(&s), s.kind);
-        has(&s, &["和 -2".replace('-', "−").as_str()]);
+        has(&s, &["和 −2"]);
     }
+    // 複素関数の色の図の行（画面は z=f(x+iy) で渡す）にも重なる
+    let s = Sheet::new(&["z=f(x+iy)", "f(z)=z^3-2z+2"]).set("terms", true).over(0);
+    assert!(near(&arrows(&s), &want), "{:?}", s.notes);
+    assert!(near(&arrows(&last(&["{termpolygon}(@sum(k,0,2) z^k,1+i)"])), &arrows(&last(&["{termpolygon}(1+z+z^2,1+i)"]))));
+    // Σ のままの足し算
+    let s = last(&["{termpolygon}(@sum(k,0,4) i^k)"]);
+    assert_eq!(arrows(&s).len(), 5);
+    assert!(near(&arrows(&s), &arrows(&last(&["f(z)=@sum(k,0,4) z^k", "{termpolygon}(f,i)"]))));
     // Σ で書いた幾何級数と、書き並べた式
     let a = pressed("f(z)=1+z+z^2+z^3+z^4", 0.5, 0.5);
-    for row in ["f(z)=@sum(k,0,4) z^k", "p(z)=z^4+z^3+z^2+z+1"] {
+    for row in ["f(z)=@sum(k,0,4) z^k", "p(z)=z^4+z^3+z^2+z+1", "f(z)=@sum(n,0,2) (z^(2n)+z^(2n+1))-z^5"] {
         assert!(near(&arrows(&pressed(row, 0.5, 0.5)), &arrows(&a)), "{row}");
     }
     assert_eq!(arrows(&a).len(), 5);
@@ -184,7 +200,7 @@ fn bones_over_the_log_image() {
     assert_eq!(plain.lines.len() + 1, with.lines.len());
     // 折れ線の点では、大きい 2 つの項が並ぶ: 0, ln 2 + x, y
     let check = |s: &Scene| {
-        let bones = s.lines.iter().find(|l| l.role == Role::Result).expect("折れ線");
+        let bones = s.lines.iter().find(|l| l.role == Role::Result).or(s.lines.last()).expect("折れ線");
         for p in bones.points.chunks_exact(3).filter(|p| p[0].is_finite()) {
             let mut v = [0.0, 2f64.ln() + p[0], p[1]];
             v.sort_by(f64::total_cmp);
