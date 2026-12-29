@@ -25,6 +25,8 @@ struct Solved {
     var: String,
     /// どこまで続くかを調べる必要のある解
     only: Option<std::rc::Rc<crate::exact::ode::Solution>>,
+    /// オイラー型の解の、条件の点。解は、0 をはさまない同じ側でだけ続く
+    side: Option<f64>,
 }
 
 thread_local! {
@@ -312,11 +314,11 @@ fn solve(s: &Shape, sheet: &Sheet) -> Option<Solved> {
     }
     let found = crate::expand::isolated(|| {
         use crate::exact::{ode, ode_linear};
-        if let Some((var, list)) = ode_linear::solutions(&s.text, sheet.params, WORK) {
-            return Some(Solved { list, var, only: None });
+        if let Some((var, list, side)) = ode_linear::solutions(&s.text, sheet.params, WORK) {
+            return Some(Solved { list, var, only: None, side });
         }
         let one = ode::solution(&s.text, sheet.params, WORK)?;
-        Some(Solved { list: vec![(one.y.clone(), one.phi.clone())], var: one.x.clone(), only: Some(std::rc::Rc::new(one)) })
+        Some(Solved { list: vec![(one.y.clone(), one.phi.clone())], var: one.x.clone(), only: Some(std::rc::Rc::new(one)), side: None })
     });
     DONE.with(|d| {
         let mut d = d.borrow_mut();
@@ -441,7 +443,11 @@ fn one(text: &str, names: &[&(String, String)], s: &Shape, sheet: &Sheet) -> Rea
             Some(ends) => ends.iter().all(|e| if e.is_finite() { o.reaches(Some(*e)) } else { o.endless(*e > 0.0) }),
             None => o.reaches(value),
         };
-        if found.only.as_ref().is_some_and(|o| !reaches(o)) {
+        let beside = |c: f64| match &moving {
+            Some(ends) => ends.iter().all(|e| e * c > 0.0),
+            None => value.is_none_or(|v| v * c > 0.0),
+        };
+        if found.only.as_ref().is_some_and(|o| !reaches(o)) || found.side.is_some_and(|c| !beside(c)) {
             return Err(broken(name, arg.trim(), s));
         }
         let mut phi = phi;

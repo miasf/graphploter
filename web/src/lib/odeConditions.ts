@@ -281,6 +281,9 @@ function lettersIn(latex: string): Set<string> {
  */
 function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
   const used = lettersIn(c.at)
+  // 点が文字 1 つで、値もその文字の式の h(s)=(1+3s)e^{3s} は、関数の定義
+  const written = lettersIn(c.value)
+  if (used.size === 1 && [...used].every((n) => written.has(n))) return false
   return ![baseOf(c.label), 'x', 'y', 'z', 't', ...states.map(baseOf)].some((n) => used.has(n))
 }
 

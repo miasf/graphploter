@@ -829,6 +829,24 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
     }
 }
 
+/// 文の真偽と、例・反例（名前と「= 値」）。決められなければ None
+pub(crate) fn known(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    match decide(f, params)?.0 {
+        Answer::Known(t, at) => Some((t, at)),
+        Answer::Open { .. } => None,
+    }
+}
+
+/// 数の式の、分数の値（決まるとき）
+pub(crate) fn fraction_of(e: &Expr, params: &Params) -> Option<crate::exact::num::Rat> {
+    Builder::new(params).rational(e)
+}
+
+/// 漸化式だけで決まる項の、分数の値
+pub(crate) fn term(name: &str, k: i64, params: &Params) -> Option<crate::exact::num::Rat> {
+    recurring::term(name, k, params)
+}
+
 /// 中身に ∃ の無い ∀ だけの文か
 fn only_all(f: &Formula) -> bool {
     match f {

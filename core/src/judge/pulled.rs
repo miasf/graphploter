@@ -99,3 +99,18 @@ fn sum(x: &Expr, n: &str) -> Option<Expr> {
 pub(super) fn pulled(f: &Formula, n: &str) -> Formula {
     f.rewrite_exprs(&|x| sum(x, n))
 }
+
+/// 番号の動く二項係数 $\binom{2n}n$ を、階乗の式 $\frac{(2n)!}{n!\,n!}$ に（$n\ge0$ で、いつも $0\le K\le N$ と分かるものだけ）
+pub(super) fn factorials(f: &Formula, n: &str) -> Formula {
+    use crate::functions::Func;
+    let one = |c: i64, d: i64| {
+        let num = |k: i64| Expr::Num(k as f64);
+        Expr::Call(Func::Gamma, vec![bin(BinOp::Add, bin(BinOp::Mul, num(c), Expr::Var(n.into())), num(d + 1))])
+    };
+    f.rewrite_exprs(&|x| {
+        let Expr::Call(Func::NCr, v) = x else { return None };
+        let [a, b] = v.as_slice() else { return None };
+        let ((c, d), (p, q)) = (super::induction::linear(a, n)?, super::induction::linear(b, n)?);
+        (0 < p && p < c && 0 <= q && q <= d).then(|| bin(BinOp::Div, one(c, d), bin(BinOp::Mul, one(p, q), one(c - p, d - q))))
+    })
+}

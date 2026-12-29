@@ -33,12 +33,17 @@ pub(crate) fn exact_form(defs: &crate::expand::Defs, params: &Params, op: &str, 
     if matches!(op, "pdf" | "pdfgiven" | "pdfwithin") {
         return Some(super::density::exact(defs, params, op, args));
     }
+    if let Some(own) = data_forms::form(defs, params, op, args) {
+        return Some(own);
+    }
     let what = match op {
         "mean" => Statistic::Mean,
         "var" => Statistic::Var,
         "cov" | "Cov" => Statistic::Cov,
         "corr" => Statistic::Corr,
         "prob" => Statistic::Ratio,
+        // 標準偏差は、分散の平方根
+        "std" => return Some(exact_form(defs, params, "var", args)?.map(|e| call(Func::Sqrt, vec![e]))),
         "cumulant" | "cumulantof" => {
             let refs: Vec<&Expr> = if op == "cumulant" { args.iter().skip(1).collect() } else { args.iter().collect() };
             let own = match inner(&mut Expander::new(defs, params), &refs) {

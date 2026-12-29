@@ -2257,16 +2257,24 @@ fn plot_spec(ans: &Answer, st: &latex::Style, first: Option<&str>) -> String {
     out
 }
 
-/// 2 階以上・連立の常微分方程式の行なら、その答え。そうでなければ None（ほかの道に任せる）
-/// 係数が定数の式・連立の、条件で 1 つに決まる解（未知関数の名前と式）と独立変数。右辺も解もどこでも滑らかなときだけ（だからどの点まで続けてもよい）
-pub(crate) fn solutions(source: &str, params: &crate::eval::Params, work: u64) -> Option<(String, Vec<(String, Term)>)> {
+/// 係数が定数の式・連立の、条件で 1 つに決まる解（未知関数の名前と式）と独立変数。右辺も解もどこでも滑らかなときだけ（だからどの点まで続けてもよい）。
+/// オイラー型 $x^2y''+axy'+by=0$ の解は、条件の点と同じ側（$x>0$ か $x<0$）でだけ続くので、3 つ目にその点を返す
+#[allow(clippy::type_complexity)]
+pub(crate) fn solutions(source: &str, params: &crate::eval::Params, work: u64) -> Option<(String, Vec<(String, Term)>, Option<f64>)> {
     let parsed = parse(source)?;
+    let euler = parsed.read(params).ok().and_then(|r| match (&r.problem, r.conds.first()) {
+        (Problem::Scalar(s), Some(c)) if s.euler && !s.reduced && zero(&s.g, &s.x) => super::ode::real_value(&c.at).filter(|v| *v != 0.0 && r.conds.iter().all(|d| super::ode::real_value(&d.at).is_some_and(|w| w * v > 0.0))),
+        _ => None,
+    });
     let (r, _) = super::with_work_limit(work, || solved(&parsed, source, params, work));
     let (ans, _, steady) = r.ok()?;
-    let (combos, ind) = ans.particular.as_ref().filter(|_| steady)?;
+    let (combos, ind) = ans.particular.as_ref().filter(|_| steady || euler.is_some())?;
     // 特殊解の並びは、連立なら状態ごと、1 本なら 1 つ
     let list: Vec<(String, Term)> = ans.shown.iter().map(|(i, n)| Some((n.clone(), combo_term(&ans.units, combos.get(*i)?, ind)))).collect::<Option<_>>()?;
-    list.iter().all(|s| super::ode::entire(&s.1)).then_some((ans.var, list))
+    if euler.is_some() {
+        return Some((ans.var, list, euler));
+    }
+    list.iter().all(|s| super::ode::entire(&s.1)).then_some((ans.var, list, None))
 }
 
 /// 読んだ行を解く。返すのは、答え・小数を使ったか・係数が定数で右辺がどこでも滑らかか

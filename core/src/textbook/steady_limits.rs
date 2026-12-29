@@ -1,0 +1,266 @@
+//! 漸化式で決まる数列の極限のうち、項を数値で追うだけでは「近い」としか言えないものを、式の計算で決める。
+//!
+//! - 隣どうしの比 $\lim_{n\to\infty}\frac{F_{n+1}}{F_n}=\frac{1+\sqrt5}2$（[`ratio`]）: 定数係数の 2 階までの漸化式
+//!   $a_{n+2}=pa_{n+1}+qa_n$ の項は $c_1r_1^n+c_2r_2^n$ なので、$|r_1|>|r_2|$・$c_1\ne0$ なら、項の 1 次式どうしの比は $n$ 乗を約した
+//!   $\frac{N(r_1)}{D(r_1)}$ に近づく。$c_1$ が 0 かは、項の分数で調べる
+//! - 不動点 $b_{n+1}=\sqrt{7+b_n}$ の $\lim_{n\to\infty}b_n=\frac{1+\sqrt{29}}2$（[`fixed`]）: 右辺が $L=f(L)$ をちょうど満たし、
+//!   $L$ を囲む区間で $|f'|\le\rho<1$（区間の計算）、ある項がその区間に入れば、そこから先は $L$ に縮む
+
+use std::collections::BTreeMap;
+
+use super::{Read, Sheet};
+use crate::eval::{Params, Program};
+use crate::exact::num::{self, Rat};
+use crate::interval::{Interval, Range};
+use crate::judge::literal::exact;
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
+use crate::views::{matching, split_outside, unwritten};
+
+const RATIO: &str = "漸化式の特性方程式の、絶対値がいちばん大きい根から求めた極限です";
+const FIXED: &str = "右辺は漸化式の不動点（L = f(L)）で、そのまわりで f の傾きの大きさが 1 より小さく、項がそこへ入るので、極限はこの値です";
+
+/// 漸化式 $a_{v+left}=$ 右辺（一覧に 1 行だけ）と、同じ行の初項
+struct Step {
+    var: String,
+    left: i64,
+    body: Expr,
+    starts: BTreeMap<i64, Rat>,
+}
+
+fn step(name: &str, line: &str, sheet: &Sheet) -> Option<Step> {
+    let head = format!("{name}_(");
+    let rules: Vec<&String> = sheet.lines.iter().filter(|l| l.as_str() != line && l.starts_with(&head) && l.contains('=')).collect();
+    let [rule] = rules.as_slice() else { return None };
+    let mut parts = split_outside(rule, ',')?.into_iter().map(|a| a.text);
+    let first = parts.next()?;
+    let own = unwritten(name);
+    let starts = parts.map(|p| {
+        let (n, v) = p.split_once('=')?;
+        let k = n.trim().strip_prefix(&own)?.trim_start_matches('_').trim_matches(['(', ')']).parse::<i64>().ok()?;
+        Some((k, crate::judge::fraction_of(&crate::parser::parse(v.trim()).ok()?, sheet.params)?))
+    }).collect::<Option<_>>()?;
+    let (left, right) = first.split_once('=')?;
+    let index = left.trim().strip_prefix(&head)?.strip_suffix(')')?;
+    let var: String = index.chars().take_while(|c| c.is_alphabetic()).collect();
+    let left = shift(&crate::parser::parse(index).ok()?, &var).filter(|s| (1..=2).contains(s))?;
+    Some(Step { body: crate::parser::parse(right.trim()).ok()?, var, left, starts })
+}
+
+/// $n+d$ の d
+fn shift(e: &Expr, n: &str) -> Option<i64> {
+    let whole = |e: &Expr| if let Expr::Num(v) = e { (v.fract() == 0.0 && v.abs() < 100.0).then_some(*v as i64) } else { None };
+    match e {
+        Expr::Var(v) if v == n => Some(0),
+        Expr::Bin(BinOp::Add, a, b) => Some(shift(a, n)? + whole(b)?),
+        Expr::Bin(BinOp::Sub, a, b) => Some(shift(a, n)? - whole(b)?),
+        _ => None,
+    }
+}
+
+/// 項の 1 次式: 番号のずれごとの係数と、項の無い所
+type Line = (BTreeMap<i64, Rat>, Rat);
+
+fn scaled(a: Line, k: &Rat) -> Line {
+    (a.0.into_iter().map(|(d, c)| (d, c * k)).collect(), a.1 * k)
+}
+
+fn line(e: &Expr, name: &str, n: &str, params: &Params) -> Option<Line> {
+    let go = |e: &Expr| line(e, name, n, params);
+    let number = |v: Rat| (BTreeMap::new(), v);
+    let only = |l: Line| l.0.is_empty().then_some(l.1);
+    Some(match e {
+        Expr::Num(v) => number(exact(*v)?),
+        Expr::Var(v) if v != n => number(exact(params.get(v).filter(|c| c.im == 0.0)?.re)?),
+        Expr::Index { name: m, index } if m == name => (BTreeMap::from([(shift(index, n)?, Rat::ONE)]), Rat::ZERO),
+        Expr::Neg(a) => scaled(go(a)?, &-Rat::ONE),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let (mut p, q) = (go(a)?, scaled(go(b)?, &if *op == BinOp::Add { Rat::ONE } else { -Rat::ONE }));
+            for (d, c) in q.0 {
+                *p.0.entry(d).or_insert(Rat::ZERO) += c;
+            }
+            p.0.retain(|_, c| !c.is_zero());
+            (p.0, p.1 + q.1)
+        }
+        Expr::Bin(BinOp::Mul, a, b) => match (go(a)?, go(b)?) {
+            (p, q) if p.0.is_empty() => scaled(q, &p.1),
+            (p, q) => scaled(p, &only(q)?),
+        },
+        Expr::Bin(BinOp::Div, a, b) => {
+            let d = only(go(b)?).filter(|d| !d.is_zero())?;
+            scaled(go(a)?, &(Rat::ONE / d))
+        }
+        _ => return None,
+    })
+}
+
+/// 値を決めてある項
+fn given(name: &str, s: &Step, params: &Params) -> Option<BTreeMap<i64, Rat>> {
+    let own = unwritten(name);
+    params.iter().filter_map(|(p, v)| {
+        let (head, digits) = crate::expand::split_subscript(p)?;
+        (head == own).then(|| Some((digits.parse::<i64>().ok()?, exact(v.re).filter(|_| v.im == 0.0)?)))
+    }).chain(s.starts.iter().map(|(k, v)| Some((*k, v.clone())))).collect()
+}
+
+/// 分数の平方根（分数になるとき）
+fn root(v: &Rat) -> Option<Rat> {
+    let part = |t: String| num::exact_root(&t.parse().ok()?, 2);
+    let (a, b) = (part(v.numerator().to_string())?, part(v.denominator().to_string())?);
+    Some(Rat::from(a) / Rat::from(b))
+}
+
+fn text(v: &Rat) -> String {
+    format!("(({})/({}))", v.numerator(), v.denominator())
+}
+
+/// 比の極限の文
+fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, String)> {
+    let Expr::Bin(BinOp::Div, top, bottom) = body else { return None };
+    let found = std::cell::RefCell::new(Vec::new());
+    body.rewrite(&|x| {
+        if let Expr::Index { name, .. } = x {
+            found.borrow_mut().push(name.clone());
+        }
+        None
+    });
+    let mut names = found.into_inner();
+    names.dedup();
+    let [name] = names.as_slice() else { return None };
+    let s = step(name, line_of, sheet)?;
+    let rule = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero())?;
+    // a_{n+2} = p a_{n+1} + q a_n（1 階なら q = 0）
+    let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
+    if back.keys().any(|k| !(1..=2).contains(k)) {
+        return None;
+    }
+    let of = |k: i64| back.get(&k).cloned().unwrap_or(Rat::ZERO);
+    let (p, q) = (of(1), of(2));
+    let start = given(name, &s, sheet.params)?;
+    let last = *start.keys().next_back()?;
+    let (a0, a1) = if q.is_zero() {
+        (start[&last].clone(), &p * &start[&last])
+    } else {
+        (start.get(&(last - 1))?.clone(), start[&last].clone())
+    };
+    let four = Rat::from(4);
+    let half = Rat::ONE / Rat::from(2);
+    let gap = &(&p * &p) + &(&four * &q);
+    // 大きさの等しい 2 つの根（p = 0）・複素数の根では、比は落ち着かない
+    if p.is_zero() || num::sign(&gap) < 0 || a0.is_zero() && a1.is_zero() {
+        return None;
+    }
+    let side = if num::sign(&p) < 0 { -Rat::ONE } else { Rat::ONE };
+    // 根 u + v√gap
+    let (u, v, plain) = match root(&gap) {
+        Some(r) => {
+            let (big, small) = (&(&p + &(&side * &r)) * &half, &(&p - &(&side * &r)) * &half);
+            // 大きいほうの根の成分が無ければ、小さいほう
+            if a1 == &small * &a0 && big != small { (small, Rat::ZERO, true) } else { (big, Rat::ZERO, true) }
+        }
+        None => (&p * &half, &side * &half, false),
+    };
+    if u.is_zero() && v.is_zero() {
+        return None;
+    }
+    let times = |a: &(Rat, Rat), b: &(Rat, Rat)| (&(&a.0 * &b.0) + &(&(&a.1 * &b.1) * &gap), &(&a.0 * &b.1) + &(&a.1 * &b.0));
+    let r = (u, v);
+    let at = |l: Line, least: i64| -> Option<(Rat, Rat)> {
+        if !l.1.is_zero() || l.0.is_empty() {
+            return None;
+        }
+        let mut sum = (Rat::ZERO, Rat::ZERO);
+        for (d, c) in l.0 {
+            let power = (0..d - least).fold((Rat::ONE, Rat::ZERO), |a, _| times(&a, &r));
+            sum = (sum.0 + &power.0 * &c, sum.1 + &power.1 * &c);
+        }
+        Some(sum)
+    };
+    let (top, bottom) = (line(top, name, n, sheet.params)?, line(bottom, name, n, sheet.params)?);
+    let least = *top.0.keys().chain(bottom.0.keys()).min()?;
+    let (top, bottom) = (at(top, least)?, at(bottom, least)?);
+    let size = &(&bottom.0 * &bottom.0) - &(&(&bottom.1 * &bottom.1) * &gap);
+    if size.is_zero() {
+        return None;
+    }
+    let turned = times(&top, &(bottom.0.clone(), -bottom.1.clone()));
+    let (a, b) = (turned.0 / &size, turned.1 / &size);
+    Some((if plain || b.is_zero() { text(&a) } else { format!("({}+{}* sqrt({}))", text(&a), text(&b), text(&gap)) }, name.clone()))
+}
+
+/// 不動点の極限の等式か
+fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Option<String> {
+    let Expr::Index { name, index } = body else { return None };
+    shift(index, n)?;
+    let s = step(name, line_of, sheet)?;
+    let odd = std::cell::Cell::new(false);
+    let f = s.body.rewrite(&|x| {
+        let Expr::Index { name: m, index } = x else { return None };
+        odd.set(odd.get() || m != name || shift(index, &s.var) != Some(s.left - 1));
+        Some(Expr::Var("ξ".into()))
+    });
+    if odd.get() || !f.uses_var("ξ") || f.uses_var(&s.var) {
+        return None;
+    }
+    let limit = crate::parser::parse(right).ok()?;
+    let at = f.substitute(&|v| (v == "ξ").then(|| limit.clone()));
+    let own = |e: &Expr| Program::compile_with(e, &["ξ"], sheet.params).ok();
+    let value = |p: &Program, x: f64| {
+        let mut out = [num_complex::Complex64::default()];
+        p.eval_batch(&[&[x]], &mut out);
+        (out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
+    };
+    let to = value(&own(&limit)?, 0.0)?;
+    let (go, slope) = (own(&f)?, own(&crate::diff::diff(&f, "ξ").ok()?)?);
+    // L を囲み、傾きの大きさが 1 より小さい区間
+    let room = [1.0, 0.3, 0.1, 0.03, 0.01, 1e-3].map(|w| w * (1.0 + to.abs())).into_iter().find(|w| match slope.eval_interval(&[Interval::new(to - w, to + w)]) {
+        Range::Known(i) => i.lo > -0.999 && i.hi < 0.999,
+        Range::Unknown => false,
+    })?;
+    let mut now = given(name, &s, sheet.params)?.into_iter().next_back()?.1.to_f64().value();
+    (0..100_000).any(|_| {
+        now = value(&go, now).unwrap_or(f64::NAN);
+        now.is_nan() || (now - to).abs() < 0.5 * room
+    });
+    if now.is_nan() || (now - to).abs() >= 0.5 * room {
+        return None;
+    }
+    let same = Formula::Chain(Chain { exprs: vec![at, limit], rels: vec![Rel::Eq], pos: vec![0; 2] });
+    (crate::expand::isolated(|| crate::belongs::holds(&same, sheet.params)) == Some(true)).then(|| name.clone())
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let Some(rest) = line.trim().strip_prefix("@lim(").filter(|r| r.contains("∞)") && r.contains("_(")) else { return Ok(None) };
+    let c: Vec<char> = rest.chars().collect();
+    let Some(close) = c.iter().position(|c| *c == ')') else { return Ok(None) };
+    let ends: String = c[..close].iter().collect();
+    let Some((n, "∞" | "+∞")) = ends.split_once(',').map(|(a, b)| (a.trim(), b.trim())) else { return Ok(None) };
+    // 極限を取る式: 括弧 1 組か、項 1 つ
+    let mut from = close + 1;
+    while c.get(from) == Some(&' ') {
+        from += 1;
+    }
+    let open = if c.get(from) == Some(&'(') { from } else { from + 2 };
+    if open != from && (c.get(from + 1) != Some(&'_') || c.get(open) != Some(&'(')) {
+        return Ok(None);
+    }
+    let Some(end) = matching(&c, open) else { return Ok(None) };
+    let after: String = c[end + 1..].iter().collect();
+    let after = after.trim();
+    if !(after.is_empty() || after.starts_with(['=', '<', '>', '≤', '≥', '≠'])) {
+        return Ok(None);
+    }
+    let Ok(body) = crate::parser::parse(&c[from..=end].iter().collect::<String>()) else { return Ok(None) };
+    let (name, new, why) = if let Some((value, name)) = ratio(&body, n, line, sheet) {
+        (name, format!("{value}{after}"), RATIO)
+    } else if let Some(right) = after.strip_prefix('=').map(str::trim).filter(|r| !r.contains(['=', '<', '>', '≤', '≥', '≠', '@'])) {
+        let Some(name) = fixed(&body, n, right, line, sheet) else { return Ok(None) };
+        (name, format!("({right})=({right})"), FIXED)
+    } else {
+        return Ok(None);
+    };
+    notes.push(why.into());
+    let own = unwritten(&name);
+    let sliders = sheet.params.keys().filter(|p| crate::expand::split_subscript(p).is_some_and(|(h, _)| h == own)).cloned();
+    super::depends(&new, sliders.chain([name.clone()]).collect());
+    Ok(Some(new))
+}

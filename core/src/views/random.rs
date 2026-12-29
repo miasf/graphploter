@@ -56,6 +56,9 @@ mod pairing;
 mod pairs;
 mod point;
 mod power_limits;
+pub(in crate::views) use power_limits::inverse;
+mod sums;
+mod data_forms;
 pub(super) mod ranks;
 mod same_law;
 pub(crate) mod sheet;
@@ -1645,6 +1648,9 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
         low: Option<(Expr, bool)>,
         high: Option<(Expr, bool)>,
         outside: bool,
+    }
+    if let Some(own) = sums::merged(margins, params) {
+        return exact_prob(&own, params);
     }
     let is_abs = |e: &Expr| matches!(e, Expr::Call(Func::Abs, a) if random(&a[0]));
     let mut ranges: Vec<Range> = Vec::new();

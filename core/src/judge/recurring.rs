@@ -102,7 +102,7 @@ impl<'a> System<'a> {
         self.params.keys().filter_map(|p| {
             let (head, digits) = crate::expand::split_subscript(p)?;
             self.rules.contains_key(head).then(|| digits.parse::<i64>().ok())?
-        }).max().unwrap_or(0)
+        }).chain(self.rules.keys().flat_map(|n| self.defs.written_starts(n))).max().unwrap_or(0)
     }
 
     /// 数列の項の、分数の値
@@ -115,6 +115,7 @@ impl<'a> System<'a> {
         self.terms.borrow_mut().insert(key.clone(), None);
         let v = match self.params.get(&format!("{name}{k}")) {
             Some(c) => (c.im == 0.0).then(|| exact(c.re)).flatten(),
+            None if self.defs.coordinate_start(name, k).is_some() => self.defs.coordinate_start(name, k).and_then(|e| self.value(&e.clone(), "", 0)),
             None => {
                 let r = self.rules.get(name)?;
                 // 前の項だけを使う漸化式なら、番号は小さくなる
@@ -309,6 +310,21 @@ fn first(range: Option<&SetE>) -> Option<i64> {
         },
         _ => None,
     }
+}
+
+/// 漸化式だけで決まる項 $a_{74}$ の、分数の値
+pub(super) fn term(name: &str, k: i64, params: &Params) -> Option<Rat> {
+    let e = Expr::Index { name: name.into(), index: Box::new(Expr::Num(k as f64)) };
+    let s = System::new(&[&e], params)?;
+    // 深くさかのぼらないように、小さい番号から
+    let from = params.keys().filter_map(|p| crate::expand::split_subscript(p).filter(|(h, _)| *h == name)?.1.parse::<i64>().ok()).chain(s.defs.written_starts(name)).min()?;
+    if k - from > 5_000 {
+        return None;
+    }
+    (from..k).for_each(|j| {
+        s.term(name, j);
+    });
+    s.term(name, k)
 }
 
 /// $\forall n\ L(n)=R(n)$ の真偽と、偽なら違う番号・使った考え方の注

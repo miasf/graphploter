@@ -82,7 +82,7 @@ pub(crate) fn opened(e: &Expr) -> Expr {
 }
 
 /// $cn+d$ の $c$ と $d$（整数）
-fn linear(e: &Expr, n: &str) -> Option<(i64, i64)> {
+pub(super) fn linear(e: &Expr, n: &str) -> Option<(i64, i64)> {
     Some(match e {
         Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e9 => (0, *v as i64),
         Expr::Var(v) if v == n => (1, 0),
@@ -120,7 +120,8 @@ fn positive(e: &Expr) -> Option<f64> {
 enum Kind {
     /// Σ・Π（真が Σ）: 番号の文字・始まり・項
     Sum(bool, String, Expr, Expr),
-    Factorial,
+    /// $(cn+r)!$ の c と r（0 ≤ r < c）
+    Factorial(i64, i64),
     /// 正の数のべき $b^{cn}$: 底の値と c
     Power(Expr, i64),
     /// 漸化式の数列: 名前・前の項を使う数・左辺のずれ・番号の文字・右辺
@@ -157,11 +158,12 @@ impl Reader<'_> {
             }
             // m! は Γ(m + 1)
             Expr::Call(Func::Gamma, a) if a.len() == 1 && a[0].uses_var(self.n) => {
-                let to = shift(&a[0], self.n).map(|d| d - 1);
+                let to = linear(&a[0], self.n).filter(|(c, d)| (1..=4).contains(c) && d.abs() <= SHIFT).map(|(c, d)| (c, d - 1));
                 if to.is_none() {
                     self.failed.set(true);
                 }
-                Some((Kind::Factorial, to?))
+                let (c, d) = to?;
+                Some((Kind::Factorial(c, d.rem_euclid(c)), d.div_euclid(c)))
             }
             Expr::Index { name, index } if index.uses_var(self.n) => {
                 let found = shift(index, self.n).and_then(|to| {
@@ -282,7 +284,11 @@ impl Reader<'_> {
                 bin(if *sum { BinOp::Add } else { BinOp::Mul }, acc, term)
             }),
             Kind::Power(base, c) => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, _| bin(BinOp::Mul, acc, bin(BinOp::Pow, base.clone(), num(*c)))),
-            Kind::Factorial => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| bin(BinOp::Mul, acc, here(d))),
+            // (c(n + d) + r)! = (c(n + d − 1) + r)! の後ろに、c 個の因子
+            Kind::Factorial(1, _) => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| bin(BinOp::Mul, acc, here(d))),
+            Kind::Factorial(c, r) => (low + 1..=to).flat_map(|d| (1..=*c).map(move |i| c * (d - 1) + r + i)).fold(Expr::Var(Self::letter(k, 0)), |acc, m| {
+                bin(BinOp::Mul, acc, bin(BinOp::Add, bin(BinOp::Mul, num(*c), Expr::Var(self.n.into())), num(m)))
+            }),
             Kind::Terms(_, order, left, var, body) => {
                 if to < low + order {
                     return Expr::Var(Self::letter(k, to - low));
@@ -322,7 +328,7 @@ pub(super) fn by_induction(f: &Formula, params: &Params) -> Option<Formula> {
         Formula::Quant { exists: false, var, range, body } => {
             if let Some(from) = first(range.as_deref()) {
                 // n ≥ 5 ⇒ … は、5 から始める
-                let body = super::pulled::pulled(body, var);
+                let body = super::pulled::factorials(&super::pulled::pulled(body, var), var);
                 let (from, body) = later(var, &body, from);
                 if let Some(g) = steps(var, range, &body, from, params) {
                     return Some(g);
@@ -404,8 +410,8 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64, params: 
         match &kept.kind {
             // 項が 1 つも無い和は、次の番号で a_{n+1} が増えるとは限らない
             Kind::Sum(_, _, lo, _) if from + kept.low < linear(lo, n)?.1 - 1 => return None,
-            Kind::Factorial if from + kept.low < 0 => return None,
-            Kind::Factorial => given.push(chain(num(1), Rel::Le, Expr::Var(Reader::letter(k, 0)))),
+            Kind::Factorial(c, r) if c * (from + kept.low) + r < 0 => return None,
+            Kind::Factorial(..) => given.push(chain(num(1), Rel::Le, Expr::Var(Reader::letter(k, 0)))),
             Kind::Power(base, c) => {
                 // 底が 1 より大きければ、初めの番号の値より小さくならない
                 let start = positive(base).map_or(0.0, |b| b.powi((c * (from + kept.low)) as i32));

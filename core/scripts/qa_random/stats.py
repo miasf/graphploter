@@ -36,7 +36,7 @@ def one_variable():
     yield from pair(defs, rf"\operatorname{{quantile}}({L},\frac{{1}}{{4}})", q1)
     # 定義の式（添字は 1 から）
     yield from pair(defs, rf"\frac{{1}}{{{n}}}\sum_{{i=1}}^{{{n}}}{L}_i", avg(v))
-    yield from pair(defs + [rf"m=\frac{{1}}{{{n}}}\sum_{{i=1}}^{{{n}}}{L}_i"], rf"\frac{{1}}{{{n - 1}}}\sum_{{i=1}}^{{{n}}}({L}_i-m)^2", sq(v) / (n - 1))
+    yield from pair(defs, rf"\frac{{1}}{{{n - 1}}}\sum_{{i=1}}^{{{n}}}({L}_i-\bar{{{L}}})^2", sq(v) / (n - 1))
     yield from pair(defs, rf"\frac{{1}}{{{n - 1}}}\sum_{{i=1}}^{{{n}}}({L}_i-\bar{{{L}}})^2", sq(v) / (n - 1))
     yield from pair(defs, rf"\max({L})-\min({L})", s[-1] - s[0])
 

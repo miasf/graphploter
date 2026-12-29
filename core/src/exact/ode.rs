@@ -1481,17 +1481,18 @@ impl Solution {
                 let steep = |lo: f64, hi: f64| slope.eval_interval_dec(&[crate::interval::Interval::new(from, from), crate::interval::Interval::new(lo, hi)]);
                 let here = value(start, start);
                 let way = if here.lo > 0.0 { 1.0 } else if here.hi < 0.0 { -1.0 } else { 0.0 } * if right { 1.0 } else { -1.0 };
-                let mut step = 1e-3 * (1.0 + start.abs());
+                let (mut step, mut last) = (1e-3 * (1.0 + start.abs()), 0.0);
                 for _ in 0..60 {
-                    let end = start + way * step;
-                    let (lo, hi) = (start.min(end), start.max(end));
-                    if way == 0.0 || value(lo, hi).dec < Dec::Dac || steep(lo, hi).dec < Dec::Dac {
-                        break;
+                    // 1 歩の間に 0 点が 2 つあっても（y(1 − y) の 0 と 1）見落とさないように、間も見る
+                    for part in 1..=32 {
+                        let end = start + way * (last + (step - last) * f64::from(part) / 32.0);
+                        let there = value(end, end);
+                        if way != 0.0 && (here.lo > 0.0 && there.hi <= 0.0 || here.hi < 0.0 && there.lo >= 0.0) {
+                            let (lo, hi) = (start.min(end), start.max(end));
+                            return value(lo, hi).dec >= Dec::Dac && steep(lo, hi).dec >= Dec::Dac;
+                        }
                     }
-                    let there = value(end, end);
-                    if here.lo > 0.0 && there.hi <= 0.0 || here.hi < 0.0 && there.lo >= 0.0 {
-                        return true;
-                    }
+                    last = step;
                     step *= 1.7;
                 }
             }

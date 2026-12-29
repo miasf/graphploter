@@ -38,6 +38,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
         }
         changed = true;
     }
+    changed |= letter_pi(&mut now, rows, &mut notes);
+    changed |= densities(&mut now, rows);
     changed |= lists(&mut now, rows);
     changed |= parts(&mut now, rows);
     for r in rows.iter_mut() {
@@ -47,6 +49,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
             changed = true;
         }
     }
+    changed |= one_line(&mut now, rows);
     changed |= tables(&mut now, rows, params);
     changed |= claims(&mut now, rows);
     changed |= runs(&mut now, rows);
@@ -88,6 +91,86 @@ fn starts(c: &[char], k: usize, t: &str) -> bool {
 // ---------------------------------------------------------------------------
 // 数の並び
 // ---------------------------------------------------------------------------
+
+/// 定常分布を $\pi=\begin{pmatrix}\frac25&\frac35\end{pmatrix}$ と決めた一覧の π は、円周率でなく、その行列・組
+fn letter_pi(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -> bool {
+    let vector = |l: &String| {
+        let Some(right) = l.trim().strip_prefix("pi").and_then(|r| r.trim_start().strip_prefix('=')).map(str::trim) else { return false };
+        let c: Vec<char> = right.chars().collect();
+        let whole = matching(&c, 0) == Some(c.len().saturating_sub(1));
+        whole && (right.starts_with('⟦') || right.starts_with('(') && split_outside(&right[1..right.len() - 1], ',').is_some_and(|v| v.len() > 1))
+    };
+    if !now.iter().chain(rows.iter()).any(vector) {
+        return false;
+    }
+    // 一覧で使っていない文字
+    let free = |n: &&str| !now.iter().chain(rows.iter()).any(|l| crate::textbook::index_rows::has_letter(l, n));
+    let Some(name) = ["p", "q", "r", "s", "w", "m", "h"].into_iter().find(free) else { return false };
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || matches!(c, '@'));
+    let fix = |c: &[char], k: usize| -> Option<(String, usize)> {
+        if starts(c, k, "{pi}") {
+            return Some((name.to_string(), k + 4));
+        }
+        (starts(c, k, "pi") && !word(k.checked_sub(1).and_then(|k| c.get(k))) && !word(c.get(k + 2))).then(|| (name.to_string(), k + 2))
+    };
+    // 2πr のような、行列の無い行の π は円周率のまま
+    let names: Vec<String> = now.iter().chain(rows.iter()).filter_map(|l| l.split_once('=')).filter(|(_, r)| r.trim().starts_with('⟦')).map(|(n, _)| n.trim().to_string()).collect();
+    let about = |l: &String| vector(l) || l.contains("{pi}_") || names.iter().any(|n| n != "pi" && crate::textbook::index_rows::has_letter(l, n));
+    let change = |l: &mut String| {
+        let Some(new) = replaced(l, &fix).filter(|_| about(l)) else { return false };
+        // 定義の頭は、名前のすぐ後に =
+        *l = if vector(l) { new.replacen(&format!("{name} ="), &format!("{name}="), 1) } else { new };
+        true
+    };
+    let told = rows.iter_mut().fold(false, |t, l| change(l) || t);
+    let any = now.iter_mut().fold(told, |t, l| change(l) || t);
+    if told {
+        notes.push(format!("π は、一覧で決めた行列・組として読みました（円周率ではありません。計算の中の名前は {name}）"));
+    }
+    any
+}
+
+/// 密度の行 $f_T(x)=\frac2{x^3}\ (x\ge1)$ の引数の文字が、乱数の名前と違うとき: ほかの行が $E[T]$・$P(T\le2)$ と使っていれば、引数を t に
+fn densities(now: &mut [String], rows: &mut [String]) -> bool {
+    let mut changed = false;
+    for k in 0..now.len() {
+        let head = |l: &str| -> Option<(String, String, String)> {
+            let kind = ['f', 'p', 'F'].into_iter().find(|c| l.starts_with(&format!("{c}_(")))?;
+            let c: Vec<char> = l.chars().collect();
+            let close = matching(&c, 2)?;
+            let name: String = c[3..close].iter().collect();
+            let end = matching(&c, close + 1)?;
+            let letter: String = c[close + 2..end].iter().collect();
+            let one = |t: &str, up: bool| t.chars().count() == 1 && t.chars().all(|c| c.is_alphabetic() && c.is_uppercase() == up);
+            let body: String = c[end + 1..].iter().collect();
+            (one(&name, true) && one(&letter, false) && !matches!(name.as_str(), "X" | "Y" | "Z" | "W") && name.to_lowercase() != letter && body.starts_with('=')).then(|| (format!("{kind}_({name})"), letter, body))
+        };
+        let Some((start, letter, body)) = head(&now[k]) else { continue };
+        let name = start[3..start.len() - 1].to_string();
+        let to = name.to_lowercase();
+        let asked = |l: &String| {
+            let c: Vec<char> = l.chars().collect();
+            ["E[", "V[", "@mean(", "@var(", "@prob(", "{Var} (", "{median} (", "{quantile} (", "{std} (", "sigma("].iter().any(|h| {
+                (0..c.len()).any(|j| starts(&c, j, h) && matching(&c, j + h.chars().count() - 1).is_some_and(|e| crate::textbook::index_rows::has_letter(&c[j + h.chars().count()..e].iter().collect::<String>(), &name)))
+            })
+        };
+        if matches!(to.as_str(), "e" | "i") || crate::textbook::index_rows::has_letter(&body, &to) || now.iter().chain(rows.iter()).any(|l| l.contains('∼')) || !now.iter().chain(rows.iter()).any(asked) {
+            continue;
+        }
+        let fix = |c: &[char], j: usize| -> Option<(String, usize)> {
+            let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '@' | '{'));
+            let one = letter.chars().next()?;
+            (c[j] == one && !word(j.checked_sub(1).and_then(|j| c.get(j))) && !c.get(j + 1).is_some_and(|c| c.is_alphabetic() && *c != ' ' && !c.is_uppercase() && *c != one)).then(|| (to.clone(), j + 1))
+        };
+        if let Some(body) = replaced(&body, &fix) {
+            let new = format!("{start}({to}){body}");
+            let old = std::mem::replace(&mut now[k], new.clone());
+            rows.iter_mut().filter(|r| r.trim() == old.trim()).for_each(|r| *r = new.clone());
+            changed = true;
+        }
+    }
+    changed
+}
 
 /// 数の並びの行 `L=[1,2,4]` の、名前と要素
 fn numbers(line: &str) -> Option<(String, Vec<String>)> {
@@ -219,6 +302,40 @@ fn cell(line: &str) -> Option<Cell> {
         at.push(v.trim().to_string());
     }
     Some(Cell { names, at, p })
+}
+
+/// 1 行に並べて書いた表 $P(X=1)=\frac15,\ P(X=2)=\frac45$ を、1 つずつの行に。自分の行は、分布 1 つの行に
+fn one_line(now: &mut Vec<String>, rows: &mut [String]) -> bool {
+    let split = |l: &String| -> Option<Vec<String>> {
+        if l.matches("@prob(").count() < 2 {
+            return None;
+        }
+        let v: Vec<String> = split_outside(l, ',')?.into_iter().map(|a| a.text).collect();
+        let names: Vec<Vec<String>> = v.iter().map(|t| cell(t).map(|c| c.names)).collect::<Option<_>>()?;
+        names.iter().all(|n| *n == names[0]).then_some(v)
+    };
+    let mut changed = false;
+    for r in rows.iter_mut() {
+        let Some(v) = split(r) else { continue };
+        now.retain(|l| l.trim() != r.trim());
+        let cells: Vec<Cell> = v.iter().filter_map(|t| cell(t)).collect();
+        let names = &cells[0].names;
+        let letters: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        let cases: Vec<String> = cells.iter().map(|c| format!("{},{}", c.p, letters.iter().zip(&c.at).map(|(l, v)| format!("{l}={v}")).collect::<Vec<_>>().join(","))).collect();
+        let lists: Vec<String> = letters.iter().enumerate().map(|(k, l)| {
+            let mut v: Vec<&str> = Vec::new();
+            cells.iter().for_each(|c| if !v.contains(&c.at[k].as_str()) { v.push(&c.at[k]) });
+            format!("{l}=[{}]", v.join(","))
+        }).collect();
+        *r = format!("p_({})({})= @cases({};0), {}", names.join(","), letters.join(","), cases.join(";"), lists.join(", "));
+        changed = true;
+    }
+    let lines: Vec<String> = now.iter().flat_map(|l| split(l).unwrap_or_else(|| vec![l.clone()])).collect();
+    if lines.len() != now.len() {
+        *now = lines;
+        changed = true;
+    }
+    changed
 }
 
 /// 同じ名前の組の確率の表を、同時分布 1 つの行に

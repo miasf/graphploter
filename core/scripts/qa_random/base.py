@@ -41,7 +41,7 @@ def dec(q):
 def coef(c, body):
     """係数つきの項（1 は書かない、0 は空）"""
     c = F(c)
-    return "" if c == 0 else body if c == 1 else "-" + body if c == -1 else num(c) + body
+    return "" if c == 0 else body if c == 1 else "-" + body if c == -1 else num(c) + (r"\cdot " if body[0].isdigit() else "") + body
 
 
 def add(*terms):
@@ -62,7 +62,9 @@ def val(v):
 def off(q):
     """少しだけ違う値"""
     q = F(q)
-    return q + R.choice([F(1, q.denominator), F(-1, q.denominator), F(1, q.denominator + 1)])
+    # 分母の大きい値は、丸めの幅（1e-9）より離す
+    d = q.denominator if q.denominator < 10_000 else 997
+    return q + R.choice([F(1, d), F(-1, d), F(1, d + 1)])
 
 
 def pair(defs, left, right, wrong=None):

@@ -17,11 +17,15 @@ def rows(job):
     base.R.seed(f"{name}-{seed}")
     out, seen = [], set()
     for _ in range(count):
-        for defs, line, want in base.GROUPS[name]():
-            text = ";;".join([*defs, line])
-            if text not in seen:
-                seen.add(text)
-                out.append(f"{name}\t{want}\t{text}")
+        try:
+            for defs, line, want in base.GROUPS[name]():
+                text = ";;".join([*defs, line])
+                if text not in seen:
+                    seen.add(text)
+                    out.append(f"{name}\t{want}\t{text}")
+        # 数値の道が根・積分を決められなかった式は、飛ばす
+        except (ValueError, ZeroDivisionError) as e:
+            print(f"{name}: {e}".splitlines()[0], file=sys.stderr)
     return out
 
 

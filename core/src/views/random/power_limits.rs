@@ -12,7 +12,7 @@ use crate::eval::Params;
 use crate::exact::num::Rat;
 use crate::views::{matching, split_outside};
 
-type Matrix = Vec<Vec<Rat>>;
+pub(in crate::views) type Matrix = Vec<Vec<Rat>>;
 
 /// 行列の文 `⟦a,b;c,d⟧` の、分数の成分
 fn read(text: &str, params: &Params) -> Option<Matrix> {
@@ -69,7 +69,7 @@ fn kernel(a: &Matrix) -> Matrix {
         .collect()
 }
 
-fn inverse(a: &Matrix) -> Option<Matrix> {
+pub(in crate::views) fn inverse(a: &Matrix) -> Option<Matrix> {
     let n = a.len();
     let wide = a.iter().enumerate().map(|(i, r)| r.iter().cloned().chain((0..n).map(|j| if i == j { Rat::ONE } else { Rat::ZERO })).collect()).collect();
     let (r, heads) = reduced(wide);
