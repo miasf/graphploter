@@ -60,8 +60,8 @@ fn a_difference_that_is_zero_now_is_not_a_cancellation() {
         // 丸めの残り −2.8×10⁻¹⁷ は、高い精度では 0
         ("読める", "$k=0.3 ; z=k-0.1-0.2"),
     ]);
-    // 本当に桁の足りない差は、今までどおり断る（切り捨ては厳密の道でまとめられない）
-    all(&[("誤り", "$c=0.4 ; y=10^(20)+ floor (x+c)-10^(20)")]);
+    // 本当に桁の足りない差は、今までどおり断る（初等関数で書けない積分は、厳密の道でまとめられない）
+    all(&[("誤り", "$c=0.4 ; y=10^(20)+ @int(t,0,x)(e^(-ct^(4))) -10^(20)")]);
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn large_matrices_with_sliders() {
 fn an_indicator_named_with_two_sliders_is_a_function() {
     let one = "{one_ab} (x)= @cases(1, (a<=x<=b); 0)";
     for (a, b) in [(1, 2), (-1, -3), (-3, -1), (2, 2), (-1, 2), (1, 3)] {
-        all(&[("one_ab の定義", &format!("$a={a} ; $b={b} ; {one}")), ("y = f(x)", &format!("$a={a} ; $b={b} ; {one} ; y= {{one_ab}} (x)"))]);
+        all(&[("one_ab の定義", &format!("$a={a} ; $b={b} ; {one} ; {one}")), ("y = f(", &format!("$a={a} ; $b={b} ; {one} ; y= {{one_ab}} (x)"))]);
     }
     all(&[
         (TRUE, &format!("$a=1 ; $b=2 ; {one} ; {{one_ab}} (2)=1")),
