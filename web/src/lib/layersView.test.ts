@@ -29,6 +29,9 @@ for (const [text, name] of [
   ['f_(n)(x)=x^(n)', 'f'],
   ['g_(n)(x)=n @indicator( @cases(1, 0<x<((1)/(n)); 0) )', 'g'],
   ['P_(n)(x)=0', null],
+  ['P_(n)(x)=x^(n)', 'P'],
+  ['T_(n)(x)=cos(n arccos(x))', 'T'],
+  ['H_(n)(x)=ln(x)', null],
   ['a_(n)=((1)/(n))', null],
   ['f_(n)(x)', null],
 ] as const) {

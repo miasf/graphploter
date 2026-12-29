@@ -417,9 +417,11 @@ fn an_equation_with_an_integral_reads_the_declared_letter() {
     let k = |right: &str| kind(&["z∈ℂ", &format!("@int(r,0,1)((r+z)) ={right}")], &[], 3);
     let yes = k("((1)/(2))+z").unwrap();
     assert!(yes.starts_with("成り立つ（真）") && yes.contains("どの z でも"), "{yes}");
-    // 名前を付けた関数を通すと、今の判定では示せない（積分の中の決まっていない字）。真と言わずに、そう書く
+    // 名前を付けた関数を通しても同じ
     let named = kind(&["z∈ℂ", "h(z)=@int(r,0,1)((r+z))", "h(z)=((1)/(2))+z"], &[], 3).unwrap();
-    assert!(named.starts_with("両辺は、調べた点のどれでも同じ値です（式では確かめられていません）"), "{named}");
+    assert!(named.starts_with("成り立つ（真）") && named.contains("どの z でも"), "{named}");
+    let wrong = kind(&["z∈ℂ", "h(z)=@int(r,0,1)((r+z))", "h(z)=((1)/(3))+z"], &[], 3).unwrap();
+    assert!(!wrong.contains("（真）"), "{wrong}");
     // 解のある等式は、真とも偽とも言わず、点を描く: ∫ = 0 は z = −1/2
     let zero = draw(&["z∈ℂ", "@int(r,0,1)((r+z)) =0"], &[], 3, XYZ);
     assert!(!zero.at.is_empty() && zero.at.iter().filter(|p| p[0].is_finite()).all(|p| (p[0] + 0.5).abs() < 1e-3 && p[1].abs() < 1e-3), "{} {:?}", zero.kind, zero.at);

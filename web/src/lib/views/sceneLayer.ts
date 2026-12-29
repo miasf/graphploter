@@ -786,8 +786,8 @@ class SceneView {
     const color = (role: SceneRole): Rgb => (role === 'result' || role === 'warn' ? roleColor(role, 0, row, bg) : ink)
     // 表・格子の見出しの番号は、画面で重なるときに間引く
     const thin = this.cells ? evenRuns(this.scene.labels) : []
-    // 群の図（文書 42 の ST5）の札は、箱・升の真ん中に置く
-    const middle = this.scene.feature === 'groups'
+    // 群の図（文書 42 の ST5）の札は箱・升の真ん中、推移の格子の図（core/src/views/chain/hidden.rs）の札は丸とそろえて置く
+    const middle = this.scene.feature === 'groups' || this.scene.feature === 'chain'
     this.text.set(
       [
         ...(this.cells?.texts() ?? []),

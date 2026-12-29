@@ -35,7 +35,7 @@ const FUNCTIONS: [&str; 11] = ["p", "q", "f", "g", "h", "u", "v", "w", "phi", "p
 /// 関数の変数になる文字
 const VARIABLES: [&str; 4] = ["x", "t", "s", "z"];
 
-pub(super) fn is_function_letter(v: &str) -> bool {
+pub(in crate::views) fn is_function_letter(v: &str) -> bool {
     FUNCTIONS.contains(&v)
 }
 

@@ -164,7 +164,7 @@ void main() {
     if (s < 2.5) { hit = true; flatFace = false; t = missAt; cover = 1.0 - missBy; }
   }
   // 切り開いて無くなった所の縁（ガラス）
-  vec3 L = normalize(-dir + 0.55 * vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) + 0.35 * vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
+  vec3 L = normalize(-dir + 0.55 * viewUp() + 0.35 * viewRight());
   float glass = 0.0;
   float glint = 0.0;
   if (uEdge > 0.5 && c1 > c0) {
@@ -245,7 +245,7 @@ void main() {
     c = mix(c, vec3(0.02), 0.75 * (1.0 - smoothstep(1.0, 2.2, rim / px)));
   }
   c = mix(c, glassColor, glassA);
-  vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vec4 clip = projectionMatrix * viewMatrix * (uPlaced > 0.5 ? uPlace * vec4(p, 1.0) : vec4(p, 1.0));
   // 箱の枠の線・軸を、ちょうど重なる面より手前に
   gl_FragDepth = min(0.5 * clip.z / clip.w + 0.5 + 2e-5, 1.0);
   gl_FragColor = vec4(c, cover * uOpacity);

@@ -4,12 +4,15 @@
   import EditableValue from '../EditableValue.svelte'
   import MathInput from '../MathInput.svelte'
   import { latexToText } from '../latex.ts'
-  import { clearedPlaces, evenStart, startOf, stateNames } from '../chainView'
+  import { clearedPlaces, evenStart, isCourse, isHiddenStates, startOf, stateNames } from '../chainView'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
   const on = $derived(item.view?.chain === true)
+  /** 見えない状態の列の行・時刻ごとの推移の行（図の形が違うので、使う欄だけを出す） */
+  const hidden = $derived(isHiddenStates(item.latex))
+  const course = $derived(isCourse(item.latex))
   const names = $derived(stateNames(item))
   const start = $derived(startOf(item))
   const path = $derived(item.view?.mcplay === 'path')
@@ -38,11 +41,28 @@
   }
 </script>
 
+{#snippet ownNames()}
+  <label class="chain-row">
+    <span class="label">状態の名前</span>
+    <input type="text" value={String(item.view?.mcnames ?? '')} placeholder="晴れ, 雨（空なら番号）" autocapitalize="off" autocomplete="off" spellcheck="false" onchange={(e) => onView({ mcnames: e.currentTarget.value.trim() || undefined })} />
+  </label>
+{/snippet}
+
+{#if !hidden}
 <label class="check">
   <input type="checkbox" checked={on} onchange={(e) => onView({ chain: e.currentTarget.checked || undefined })} />
-  推移の図（状態の丸と、確率の矢印）
+  {course ? '推移の図（横が時刻、縦が状態）' : '推移の図（状態の丸と、確率の矢印）'}
 </label>
-{#if on}
+{/if}
+{#if hidden}
+  {@render ownNames()}
+{:else if on && course}
+  {@render ownNames()}
+  <div class="chain-row">
+    <span class="label">歩数</span>
+    <span class="value"><EditableValue chars={7} value={Number(item.view?.mcn ?? 10)} label="歩数" onChange={(v) => v >= 1 && onView({ mcn: Math.round(v) })} {...field('view.mcn')} /></span>
+  </div>
+{:else if on}
   <div class="sliders">
     <span class="label">確率の向き</span>
     <select value={item.view?.mcby === 'cols' ? 'cols' : 'rows'} aria-label="確率の向き" onchange={(e) => onView({ mcby: e.currentTarget.value === 'cols' ? 'cols' : undefined })}>
@@ -50,10 +70,7 @@
       <option value="cols">列 j → 行 i（列の和が 1）</option>
     </select>
   </div>
-  <label class="chain-row">
-    <span class="label">状態の名前</span>
-    <input type="text" value={String(item.view?.mcnames ?? '')} placeholder="晴れ, 雨（空なら番号）" autocapitalize="off" autocomplete="off" spellcheck="false" onchange={(e) => onView({ mcnames: e.currentTarget.value.trim() || undefined })} />
-  </label>
+  {@render ownNames()}
   <div class="sliders">
     <span class="label">初めの分布</span>
     <select value={String(start)} aria-label="初めの分布" onchange={(e) => chooseStart(e.currentTarget.value)}>

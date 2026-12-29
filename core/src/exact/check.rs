@@ -157,7 +157,7 @@ pub fn antiderivative_at(g: &Term, f: &Term, x: &str, points: &[(i64, u64)]) -> 
         if !t.is_number() {
             return Check::NoValue("文字が残ります".into());
         }
-        let Ok(b) = ball::value(&t, 128) else { continue };
+        let Ok(b) = ball::residue(&t) else { continue };
         // 実数の点で中身が複素数になる所（定義域の外）は数えない
         let fv = super::diff::subst(f, x, &v);
         if let Ok(fb) = ball::value(&fv, 64) {

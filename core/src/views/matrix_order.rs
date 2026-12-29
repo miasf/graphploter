@@ -22,7 +22,7 @@ pub(crate) enum Order {
 }
 
 /// 0 か、正か負か
-fn sign(t: &Term) -> Option<i32> {
+pub(crate) fn sign(t: &Term) -> Option<i32> {
     match ball::is_zero(t, &mut Vec::new())? {
         true => Some(0),
         false => {

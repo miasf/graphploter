@@ -5,6 +5,8 @@
 //!   偏角の増え方（偏角の原理）で数え漏れを確かめる
 //! - 解の正確な値（$-\frac12+\frac{\sqrt3}2i$・$2^{1/3}e^{2\pi i/3}$）は、候補を作って元の方程式に入れ、厳密値の道で 0 になったものだけを書く
 
+pub(crate) mod waves;
+
 use std::f64::consts::{PI, TAU};
 
 use super::{re_name, ROOT};
@@ -21,6 +23,11 @@ const BRANCHES: usize = 64;
 const DEGREE: usize = 400;
 /// 説明に書く解の数
 const SHOWN: usize = 8;
+
+/// 見えている範囲の解しか並べられない方程式の集合か（$e^z=z+2$ など）
+pub(crate) fn partial(s: &SetE, params: &Params) -> bool {
+    set_has_root(s, 0) && roots(s, params).is_none()
+}
 
 /// 論理式の中の、方程式の印のある集合を、解の点の集合に直す。無ければ None
 pub(crate) fn points(f: &Formula, params: &Params) -> Option<Formula> {
@@ -522,17 +529,7 @@ impl Unknown {
         if !crate::belongs::is_exact_zero(&at, params) {
             return None;
         }
-        let text = match (a.text.as_str(), b.text.as_str()) {
-            (a, "0") => a.to_string(),
-            (a, b) => {
-                let (sign, size) = match b.strip_prefix('−') {
-                    Some(s) => ("−", s),
-                    None => ("+", b),
-                };
-                let size = if size == "1" { "i".to_string() } else if size.contains(['/', '√']) { format!("({size})i") } else { format!("{size}i") };
-                if a == "0" { format!("{}{size}", if sign == "−" { "−" } else { "" }) } else { format!("{a}{sign}{size}") }
-            }
-        };
+        let text = union_text(&a.text, &b.text);
         Some(Root { at: C::new(a.value, b.value), text: Some(text), exact: Some((a.expr, b.expr)) })
     }
 
@@ -609,6 +606,19 @@ fn product(a: &[C], b: &[C]) -> Vec<C> {
 /// 値と微分
 fn horner(p: &[C], z: C) -> (C, C) {
     p.iter().rev().fold((ZERO, ZERO), |(v, d), c| (v * z + c, d * z + v))
+}
+
+/// 実部と虚部の文から、複素数の文
+fn union_text(a: &str, b: &str) -> String {
+    if b == "0" {
+        return a.to_string();
+    }
+    let (sign, size) = match b.strip_prefix('−') {
+        Some(s) => ("−", s),
+        None => ("+", b),
+    };
+    let size = if size == "1" { "i".to_string() } else if size.contains(['/', '√']) { format!("({size})i") } else { format!("{size}i") };
+    if a == "0" { format!("{}{size}", if sign == "−" { "−" } else { "" }) } else { format!("{a}{sign}{size}") }
 }
 
 /// 0 に近い成分を 0 に

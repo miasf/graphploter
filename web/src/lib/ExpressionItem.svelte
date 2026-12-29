@@ -37,10 +37,15 @@
   import type { SceneAction } from './views/scene'
   import OpenDefinition from './views/OpenDefinition.svelte'
   import ViewNotes from './views/ViewNotes.svelte'
+  import { isKernelRow, kernelShown, kernelToggle } from './views/kernelRow'
+  import HistoriesToggle from './views/HistoriesToggle.svelte'
   import PairChoice from './views/PairChoice.svelte'
   import { readAsInterval, readsAsPair, rowText, unitDirection, usesDirection } from './views/lineMark'
+  import ViewAbove from './views/ViewAbove.svelte'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
+  import SightSettings from './views/SightSettings.svelte'
+  import { hasSight, SIGHTS, sightName, sightOf } from './sight'
   import SequenceTable from './SequenceTable.svelte'
   import { readAsComplex } from './views/complexSet'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
@@ -221,6 +226,10 @@
     onShadow?: () => void
     /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
     onCut?: (k: number, v: number) => void
+    /** 隠れた座標を自動で動かす・0 に戻す（式の下の帯） */
+    playingCuts?: readonly number[]
+    onPlayCut?: (k: number) => void
+    onHomeCut?: (k: number) => void
     cutRange?: readonly [number, number]
     /** 式の下の欄で、隠れた座標の動かす範囲を決めたとき（null なら止める） */
     onSpan?: (k: number, span: readonly [number, number] | null) => void
@@ -601,6 +610,9 @@
     shadowOpen = false,
     onShadow,
     onCut,
+    playingCuts,
+    onPlayCut,
+    onHomeCut,
     cutRange = [-5, 5],
     onSpan,
     onComplexRow,
@@ -1311,7 +1323,7 @@
     if (/^範囲で重ねた/.test(item.kind) && hiddenCoords.length === 0) return keptViews?.latex === item.latex ? { ...keptViews.group, idle: true } : null
     // 積分の行の図は、下の「図」で選ぶ
     if (integralView && !item.kind?.startsWith('z = ')) return null
-    const group = viewGroup({
+    const made = viewGroup({
       flat: flatView,
       hidden: hiddenCoords.map(coordText),
       style: hidden,
@@ -1338,6 +1350,8 @@
         ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (!!item.curvatureAvailable || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
         : undefined,
     })
+    // 奥行きをまとめる見せ方（⚙）の間は、どのボタンも選ばれていない（押すと、その見せ方に戻る）
+    const group = made && ((hasSight(item) && sightOf(item.view)) || (integralView?.field && sightOf(item.view))) ? { ...made, value: '' } : made
     keptViews = group ? { latex: item.latex, group, hidden: hiddenCoords } : null
     return group
   })
@@ -1351,12 +1365,13 @@
   const scaleHere = $derived(item.visible && !item.error && !item.param && (!!item.shownScale || ['面の色', '等式の見せ方'].includes(viewChoices?.name ?? '')))
   /** 色が表すもの */
   const scaleName = $derived(
-    hiddenColored ? hiddenName
+    sightName(item) ?? (hiddenColored ? hiddenName
       : /動かした跡の面。色は /.test(item.kind ?? '') ? coordText(hiddenCoords.find((n) => item.ranges[n]) ?? hiddenCoords[0] ?? 'w')
       : !item.shownScale ? undefined
+        : item.shownScale.map === 'arg' ? 'arg F' : hidden.mode === 'field' && !flatView ? 'F'
         : item.curvature && !flatView ? (item.curvature === 'mean' ? 'H' : 'K')
           : item.shownScale.map === 'facing' ? '垂直' : item.shownScale.map === 'vivid' ? '大きさ'
-          : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined,
+          : /^(z|x|y) = f\(|の値で塗り分け/.test(item.kind ?? '') ? 'z' : scalarField ? 'f' : undefined),
   )
   const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
   function pickView(id: string) {
@@ -2092,6 +2107,7 @@
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}
+    {#if !draft}<ViewAbove {item} {onView} ask={onAskView} field={fieldProps} />{/if}
     {#if multiSource && multiView}
       {@const hiddenColor = hiddenColorOf(item.kind)}
       <MultiStrip source={multiSource} row={item.multiRow} levels={multiView.levels} ranged={paramNames.length > 0} range={multiView.range} hidden={multiView.dims > 3 ? hiddenColor?.name : undefined} onChoose={multiView.onChoose} onLevel={multiView.onLevel} onAt={multiView.onAt} open={multiView.open} onOpen={multiView.onOpen}>
@@ -2101,8 +2117,10 @@
     {#if complexStrip && onComplexRow && onComplexView}
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
-    {#if (viewChoices || complexButton) && item.visible}
-      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} onSpan={(k, span) => onSpan?.(k, span)} />
+    {#if !draft}<HistoriesToggle {item} {onView} />{/if}
+    <!-- 積分方程式の行は、解の図と核の図で行の種類が変わる。ここが出入りすると、下の「積分核の図」のボタンが動くので出さない（⚙ にはある） -->
+    {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
+      <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
@@ -2147,6 +2165,10 @@
             aria-pressed={!!integralView}
             title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
             onclick={onIntegralShow}>∫ 積分を描く</button>
+        {/if}
+        <!-- 積分方程式の行: 核の図と解の図を切り替える（押しても字と位置は変わらない。細かい項目は ⚙ の KernelSettings） -->
+        {#if isKernelRow(item)}
+          <button class="region-show" class:on={kernelShown(item)} style:--region-color={item.color} aria-pressed={kernelShown(item)} title={kernelShown(item) ? '解の図に戻す' : '積分核 K(x, y) の図に替える（1 行の面積・展開は ⚙ で選ぶ）'} onclick={() => onView(kernelToggle(item))}>積分核の図</button>
         {/if}
         <!-- 積分が 2 つ以上なら、図・途中の値・近似を当てる積分を選ぶ（1 つだけ。#198） -->
         {#if targets.length > 1 && onIntegralTarget}
@@ -2222,7 +2244,7 @@
           </div>
         {/if}
         <ValueColors
-          name="f"
+          name={sightOf(item.view) && !flatView ? SIGHTS.find((s) => s.id === sightOf(item.view))?.bar : "f"}
           scale={f.scale ?? null}
           at={valueAt}
           base={item.color}
@@ -3189,7 +3211,7 @@
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{shown}{/if}
       {/snippet}
-      <p class="info" class:kind-reserve={!!infoGhosts} class:loose={!!item.linearLoose}>
+      <p class="info" class:kind-reserve={!!infoGhosts} class:two={viewCoords.length > 0} class:loose={!!item.linearLoose}>
         {#if infoGhosts}
           <!-- 種類の文を一番長いものに替えた見えない写しを同じ升に重ね、説明の高さを取る（kindReserve.ts） -->
           {#each infoGhosts as g, k (k)}<span class="kind-ghost" aria-hidden="true">{@render infoText(g)}</span>{/each}
@@ -4837,10 +4859,11 @@
                   <span class="value">{Math.round(hidden.density * 100)}%</span>
                 </div>
               {/if}
-              <p class="hint">
+              <!-- 奥行きをまとめる見せ方の間は、式の下の見せ方の説明を隠す（場所は残す: 下の項目が動かない） -->
+              <p class="hint" style:visibility={hasSight(item) && sightOf(item.view) && !flatView ? 'hidden' : undefined}>
                 {#if painted2d}
                   {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は{hiddenCoords.length > 0 ? '式の下のスライダー' : '画面の上のスライダー'}で動かせます。
-                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
+                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（狭い所にだけ山がある式は、頂上まで。断面を動かしても変わりません）。細い線は等値線です。
                 {:else if volumeRow && look === 'shells'}
                   値の色の帯の目盛りごとの面（値がちょうどその数になる点の全部）を、薄い殻で重ねています。切らずに中まで見え、殻の色が値です。
                   枚数は「色の段」で変えられます。
@@ -4853,7 +4876,7 @@
                   1 点を通る 3 枚の面を値の色で塗っています（線は等値線）。点は、小窓の十字か、「3 つの断面」の欄で動かせます。
                 {:else if scalarField && !complexVolume}
                   f(x, y, z) の値に色と不透明度を割り当て、表示範囲の箱の中を光線で重ね塗りしています。
-                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（外の値は端の色）。値の符号がどこでも同じなら、不透明度の既定は「|値| が大きいほど濃い」。2D にすると、断面の上の値で塗ります。
+                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（狭い所にだけ山がある式は、頂上まで。外の値は端の色）。値の符号がどこでも同じなら、不透明度の既定は「|値| が大きいほど濃い」。2D にすると、断面の上の値で塗ります。
                 {:else if hidden.mode === 'layers'}
                   範囲を等分した値ごとの図形を重ね、値で色を付けています（{hiddenCoords.length >= 2 ? '色は 1 つ目の座標の値。' : ''}範囲は式の下の欄）。
                 {:else if hidden.mode === 'stack'}
@@ -5203,6 +5226,8 @@
           <!-- 点の行が無い小窓の範囲・大きさ（文書 25 の FV14a。「出す場所」は「色」のすぐ下）: 小窓を選んだときだけ出るので、共通の項目の後ろ -->
           {#if panePlace?.fields && !panePlace.image}{@render paneFields(panePlace.fields)}{/if}
           <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
+          <!-- 3 重積分の行: 値の図の行は別なので、ここに出す（ほかの行は panels.ts の表から） -->
+          {#if integralView?.field}<div class="view-settings"><SightSettings {item} {onView} ask={onAskView} field={fieldProps} /></div>{/if}
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />
           <!-- 写した先の小窓の範囲・大きさ（文書 25 の FV14b）: 入れたときだけ出るので、入れるチェック（上の ViewSettings）の下 -->
           {#if panePlace?.fields && panePlace.image}{@render paneFields(panePlace.fields)}{/if}
@@ -5663,6 +5688,10 @@
     opacity: 0.55;
   }
   /* 種類の文の行（PP6）: 写しと本物を同じ升に重ね、高さは一番高いもの（kindReserve.ts） */
+  /* 見せ方の帯のある行: 見せ方ごとに説明が 1 行か 2 行なので、いつも 2 行分取る（押しても下の行が動かない） */
+  .info.two {
+    min-height: 2lh;
+  }
   .info.kind-reserve {
     display: grid;
   }

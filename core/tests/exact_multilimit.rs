@@ -143,13 +143,22 @@ fn says_nothing_when_unproved() {
         // 原点でテイラー展開できない
         "@mlim((x,y),(0,0)) e^(-1/(x^2+y^2))/(x^2+y^2)",
         "@mlim((x,y),(0,0)) sin(1/x) y",
-        // 有理関数で極限は 0（x + y）だが、分母の低い部分が定値でないので示せない
-        "@mlim((x,y),(0,0)) (x^2-y^2)/(x-y)",
+        // 有理関数で極限は 0（x + y）だが、分母の低い部分が定値でなく、割る式も (x − y)^k でないので示せない
+        "@mlim((x,y),(0,0)) (x^2-4y^2)/(x-2y)",
     ] {
         assert!(matches!(run(src), Outcome::NotFound(_)), "{src}: {:?}", run(src));
     }
     // 座標を使う中身（点ごとの極限）は厳密には判定しない
     assert!(matches!(run("@mlim((h,k),(0,0)) x h k/(h^2+k^2)"), Outcome::NotFound(_)));
+}
+
+/// 割る式が $(x-y)^k$ の定数倍で、分子が $x=y$ の上で 0 なら、テイラーの定理で示せる（`derivatives/strict.rs`）
+#[test]
+fn quotients_across_the_diagonal() {
+    assert!(matches!(run("@mlim((x,y),(0,0)) (x^2-y^2)/(x-y)"), Outcome::Found(t) if t.is_zero()));
+    // 分子が x = y の上で 0 でないもの・|x| のように折れるものは、示さない
+    assert!(!matches!(run("@mlim((x,y),(0,0)) (x^2+y^2)/(x-y)"), Outcome::Found(_)));
+    assert!(!matches!(run("@mlim((x,y),(0,0)) (abs(x)-abs(y))/(x-y)"), Outcome::Found(_)));
 }
 
 /// 小さな乱数（線形合同法）

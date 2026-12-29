@@ -156,6 +156,59 @@ impl Recursion {
         &self.right
     }
 
+    /// 初めの段が 1 つだけなら、その番号
+    pub(super) fn first(&self) -> Option<i64> {
+        let defs = crate::expand::current_defs();
+        let lines = defs.views.lines();
+        let first = starts(&self.name, &lines);
+        (first.len() == 1).then(|| first.keys().next().copied()).flatten()
+    }
+
+    /// 段 `k` の右辺を ∪ で分け、前の段の名前を集合 `last` の文に替えたもの（前の 1 段だけの合併でなければ誤り）
+    pub(super) fn parts(&self, k: i64, last: &str) -> Result<Vec<String>, String> {
+        const OTHER: &str = "前の段の像を ∪ で合わせた漸化式だけ、道をたどれます";
+        let text = self.at(k - self.shift);
+        let chars: Vec<char> = text.chars().collect();
+        let toks = tokens(&text).ok_or(OTHER)?;
+        let (mut out, mut now, mut from, mut depth) = (Vec::new(), String::new(), 0, 0i32);
+        let mut j = 0;
+        while j < toks.len() {
+            match &toks[j].tok {
+                Tok::LParen | Tok::LBracket | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::Sym('⦄') => depth -= 1,
+                Tok::Sym('∖' | '∩' | '△' | 'ᶜ') => return Err(OTHER.into()),
+                Tok::Sym('∪') if depth == 0 => {
+                    now.extend(&chars[from..toks[j].pos]);
+                    out.push(std::mem::take(&mut now));
+                    from = toks[j].pos + 1;
+                }
+                // `X_((2))`
+                Tok::Var(v) if *v == self.name && toks.get(j + 1).map(|t| &t.tok) == Some(&Tok::Sub) => {
+                    let open = j + 2;
+                    let mut level = 0;
+                    let end = (open..toks.len()).find(|&i| {
+                        level += i32::from(toks[i].tok == Tok::LParen) - i32::from(toks[i].tok == Tok::RParen);
+                        level == 0
+                    }).ok_or(OTHER)?;
+                    let index: String = chars[toks[open].pos..=toks[end].pos].iter().collect();
+                    let index = crate::parser::parse_with(&index, &[]).ok().and_then(|e| index_value(&e)).and_then(Result::ok);
+                    if index != Some(k - 1) {
+                        return Err(OTHER.into());
+                    }
+                    now.extend(&chars[from..toks[j].pos]);
+                    now.push_str(last);
+                    from = toks[end].pos + 1;
+                    j = end;
+                }
+                _ => {}
+            }
+            j += 1;
+        }
+        now.extend(&chars[from.min(chars.len())..]);
+        out.push(now);
+        Ok(out)
+    }
+
     /// 初めの段が 1 つで、右辺が前の 1 段だけから、番号によらず、包含の向きを保って決まるなら、初めの段の番号
     /// （$C_1\subseteq C_0$ なら、どの段も前の段に含まれる。$\setminus$・補集合・条件の中では保たれない）
     pub(super) fn steady_from(&self) -> Option<i64> {

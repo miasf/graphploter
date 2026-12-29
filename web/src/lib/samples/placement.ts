@@ -13,21 +13,26 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CHANCE_EXPANSIONS } from './views/chanceExpansions.ts'
 import { SAMPLES as CLIFFORD } from './views/clifford.ts'
+import { SAMPLES as PARTIAL_SUMS } from './views/partialSums.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
+import { SAMPLES as FIBRES } from './views/fibres.ts'
 import { SAMPLES as MAPPINGS } from './views/mappings.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
+import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
+import { SAMPLES as TENSORS } from './views/tensors.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
-  mappings: MAPPINGS, permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensors: TENSORS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -47,8 +52,11 @@ export const NEW_FIELDS = [
   '微分方程式と力学系', '幾何と位相', '確率・統計・離散', '応用（物理・信号・数値計算）',
 ]
 
-/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など）。今は 1 つも無い */
-export const SMALL_GROUPS: Record<string, string> = {}
+/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など） */
+export const SMALL_GROUPS: Record<string, string> = {
+  '確率を項に分ける': '「確率の分布」が 25 個で一杯。題材（量を項の和に分ける・見えない状態の列）がほかの欄と違う',
+  'テンソル': '階数と分解・縮約の順・テンソル場・応用のサンプルが、これから入る',
+}
 
 /** 規則が指す題（rest は、ほかの規則が取らなかったものなので、ここでは空） */
 function ruleLabels(rule: Rule): string[] {
@@ -628,6 +636,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '多次元の図形・関数', labels: [
         '3変数の関数 w = sin x + sin y + sin z の等値面（w を動かす）',
         '4 変数の関数の、値が c の面 — w と c のつまみを動かすと、面が 2 枚に割れたり、1 枚につながったりする',
+        '重なった 2 つの玉を、視線の上の合計で見分ける — p は 2 つを結ぶ線の向き。p を 1.57 に近づけると押した視線の上に山が 2 つ並び、合計は √π/2 ≈ 0.886 からその 2 倍へ増える。⚙ の「奥行きの読み方」を「一番大きい値」にすると、重なっていても 1 つのときと同じ色',
         '2 つの数を返す関数を、両方とも決める — 残る点は 1 本の線。成分 1 か成分 2 だけを決めると、線をふくむ面になる',
       ] },
       { old: '4次元', labels: [
@@ -816,6 +825,7 @@ export const PLACEMENT: readonly Placement[] = [
         '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
       ] },
       { old: '関係と写像', file: 'mappings' },
+      { old: '関係と写像', file: 'fibres' },
       { old: '関係と写像', file: 'shorthand' },
       { old: '動かして確かめる', labels: [
         '引いてから影を取るか、影を取ってから引くか — A（青）と B（緑）は 1 段ちがいで、重なる点は無い。だから A から B を引いても減らず、横の位置だけを見た影 S（赤。高さ −1 に描いた）には n 個とも残る。先に影を取ると A と B の影は同じなので、引いた T は空集合。高さ −2 には何も出ない',
@@ -1331,6 +1341,11 @@ export const PLACEMENT: readonly Placement[] = [
     ],
   },
   {
+    field: '線型代数', title: 'テンソル',
+    // 番号の付いた数の箱: 切り口・3 本の矢印の積・縮約・未定の断面
+    from: [{ old: 'ベクトル・行列', file: 'tensors' }],
+  },
+  {
     field: '線型代数', title: '線形性と作用素',
     // 線形の定義、半分だけが成り立つ写像、2 次・3 次の形、数列や関数を写す作用素
     from: [
@@ -1348,6 +1363,8 @@ export const PLACEMENT: readonly Placement[] = [
         '丸い波だけで、まっすぐな線をまねる — n を増やすと、赤い波が斜めの線に寄っていく。どの波をどれだけ混ぜるかは、線に「影」を落として決めている（端の角だけは、いつまでも頑固）',
         '終わりの無い棒を、全部つなぐと — c を下げると棒の減り方がゆるくなる。c が 1 まで下がると、つないだ長さが急に無限大に化ける。高さはどれも 0 に近づくのに',
       ] },
+      // 自分で決めた積の表・対称性での分け方
+      { old: 'ベクトル・行列', file: 'products' },
     ],
   },
   {
@@ -2245,6 +2262,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '特殊関数と直交多項式', labels: [
         '|Y₃²| を半径にした面 — 大きさだけを取ると φ による回り方が消え、z 軸のまわりの回転体（上下 2 つの輪）になる',
       ] },
+      { old: '特殊関数と直交多項式', file: 'partialSums' },
     ],
   },
   // ---- 微分方程式と力学系 ----
@@ -2965,6 +2983,11 @@ export const PLACEMENT: readonly Placement[] = [
         '円板に点をむらなくまくには — 半径を U^p、向きを 2πV で決める。p = 1（半径を一様に選ぶ）では真ん中に集まり、p = 1/2 でどの六角のマスもほぼ同じ数。p を 0 に近づけると縁に集まる。上と右は、横と縦の値の分布',
       ] },
     ],
+  },
+  {
+    field: '確率・統計・離散', title: '確率を項に分ける',
+    // キュムラント・組み分け・主効果と交互作用・直交多項式・見えない状態の列
+    from: [{ old: '確率・統計・情報', file: 'chanceExpansions' }],
   },
   {
     field: '確率・統計・離散', title: 'でたらめな動き',

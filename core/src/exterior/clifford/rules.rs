@@ -613,13 +613,16 @@ fn beyond_numbers(lines: &[String], letter: &str) -> bool {
 }
 
 /// 決まりの行を書かずに $i,j,k$ を四元数の単位として使った一覧か（$pjp^{-1}=k$・$ij=k$）。$j,k$ を数の文字と読むと、どれも偽になる。
+/// $p=1+2i+3j$ のように、数と単位の和で決めた行も、そう読む印（数の無い $2i+3j$ はベクトルの書き方でもあるので、印にしない）。
 /// 添字・$\sum$ の番号・関数の引数の $j,k$ のある一覧と、外積・内積の印のある一覧（$i\times j=k$ はベクトル）は違う
 pub(super) fn units_only(lines: &[String]) -> bool {
     const UNITS: [&str; 3] = ["i", "j", "k"];
-    if !lines.iter().any(|l| l.contains('j') && l.contains('=')) || lines.iter().any(|l| l.contains(['×', '·', '⟦', '∈', '…']) || l.contains("vec_")) {
+    // $p,q\in\mathbb H$ の行は、宣言
+    let lines: Vec<&String> = lines.iter().filter(|l| !l.split_once('∈').is_some_and(|(_, s)| s.trim() == "{vec_H}")).collect();
+    if !lines.iter().any(|l| l.contains(['j', 'k']) && l.contains('=')) || lines.iter().any(|l| l.contains(['×', '·', '⟦', '∈', '…']) || l.contains("vec_")) {
         return false;
     }
-    let (mut seen, mut evidence) = (BTreeSet::new(), false);
+    let (mut seen, mut evidence, mut summed) = (BTreeSet::new(), false, false);
     let mut pairs: BTreeSet<(String, String)> = BTreeSet::new();
     for s in lines.iter().filter_map(|l| Scan::new(l)) {
         let unit = |k: usize| if let Some(Tok::Var(v)) = s.tok(k) { UNITS.contains(&v.as_str()).then(|| v.clone()) } else { None };
@@ -638,6 +641,7 @@ pub(super) fn units_only(lines: &[String]) -> bool {
         }
         let definition = matches!((s.tok(0), s.tok(1)), (Some(Tok::Var(_)), Some(Tok::Rel(Rel::Eq))));
         seen.extend(places.iter().filter_map(|k| unit(*k)));
+        summed |= definition && scalar_and_units(&s, &unit);
         for k in &places {
             if let (Some(a), Some(b)) = (unit(*k), unit(k + 1)) {
                 pairs.insert((a, b));
@@ -650,7 +654,35 @@ pub(super) fn units_only(lines: &[String]) -> bool {
         evidence |= !definition && s.find_outside(|t| *t == Tok::Rel(Rel::Eq)).is_some() && places.windows(2).any(|w| w[1] == w[0] + 1 && unit(w[0]) != unit(w[1]));
     }
     let both = pairs.iter().any(|(a, b)| a != b && pairs.contains(&(b.clone(), a.clone())));
-    evidence && (seen.len() == 3 || both)
+    summed || evidence && (seen.len() == 3 || both)
+}
+
+/// 決める行の右辺が、数の項 1 つ以上と、単位の項の和か（$1+2i+3j$・$a+bi+cj+dk$）。係数に文字があれば、単位は 3 つとも要る
+fn scalar_and_units(s: &Scan, unit: &dyn Fn(usize) -> Option<String>) -> bool {
+    let (mut found, mut scalar, mut lettered) = (BTreeSet::new(), false, false);
+    let mut term: Vec<usize> = Vec::new();
+    for k in 2..=s.len_tokens() {
+        match s.tok(k) {
+            None | Some(Tok::Plus | Tok::Minus) => {
+                if let Some((last, rest)) = term.split_last() {
+                    if rest.iter().any(|j| unit(*j).is_some()) {
+                        return false;
+                    }
+                    lettered |= term.iter().any(|j| matches!(s.tok(*j), Some(Tok::Var(_))) && unit(*j).is_none());
+                    match unit(*last) {
+                        Some(u) => drop(found.insert(u)),
+                        None => scalar = true,
+                    }
+                } else if k > 2 {
+                    return false;
+                }
+                term.clear();
+            }
+            Some(Tok::Num(_) | Tok::Var(_) | Tok::Star | Tok::Slash) => term.push(k),
+            _ => return false,
+        }
+    }
+    scalar && found.len() >= if lettered { 3 } else { 2 }
 }
 
 /// 商の行 `T(V)/{ideal}(関係∣v∈V)`

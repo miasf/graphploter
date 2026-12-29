@@ -191,6 +191,11 @@ pub(crate) fn open_table(k: &str, params: &Params) -> Result<Option<Opened>, Str
         let tables = if a.single { vec![f.meet.clone()] } else { vec![f.meet.clone(), f.join.clone()] };
         return Ok(Some(Opened { a: (*a).clone(), n: f.n, tables }));
     }
+    // 行列・複素数・関数を並べた台（文書 43 の OP3）
+    let things = super::things::open(&source, |elems| Algebra { name: source.name.clone(), elems, atoms: Vec::new(), finite: None, single: source.single, sign: single_sign(&source), stamp: crate::timing::digest(&[&"things", &*source, params, &crate::expand::current_defs()]), implied: false, ordered: false, made: None }, params)?;
+    if things.is_some() {
+        return Ok(things);
+    }
     let key = crate::timing::digest(&[&"open", &*source, params, &crate::expand::current_defs()]);
     let mut b = Build::new(&source, world.flavor(&source), params, &key)?;
     let n = b.a.elems.len();
@@ -241,6 +246,8 @@ impl Algebra {
         match &self.elems[a as usize] {
             Elem::Num(v) => rat_text(v),
             Elem::Tag(t) if self.made.is_some() && t.chars().count() > 1 => t.clone(),
+            // 行列・式の値（`things`）は、書いたまま
+            Elem::Tag(t) if !t.chars().all(|c| c.is_alphanumeric() || c == '_') || t.starts_with(|c: char| c.is_ascii_digit()) => t.clone(),
             Elem::Tag(t) => crate::expand::screen_name(t),
             Elem::Tuple(v) => format!("({})", v.iter().map(rat_text).collect::<Vec<_>>().join(", ")),
             Elem::Set(v) if v.is_empty() => "∅".into(),
