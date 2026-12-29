@@ -1,0 +1,48 @@
+// 言葉で書いた ∀・∃ の文（quantifierWords.ts）: 記号で書いた行と同じ式になること、ほかの文をそのまま残すこと
+import { latexToSetText } from './latex.ts'
+import { quantifierWords } from './quantifierWords.ts'
+
+const R = String.raw
+let failed = 0
+const check = (name: string, got: string, want: string) => {
+  if (got === want) return
+  failed += 1
+  console.error(`✗ ${name}\n  得た: ${got}\n  期待: ${want}`)
+}
+/** 言葉の行と記号の行が、同じ式になる */
+const same = (words: string, symbols: string) => check(words, latexToSetText(words).replace(/\s+/g, ' '), latexToSetText(symbols).replace(/\s+/g, ' '))
+/** 書き直さない */
+const kept = (latex: string) => check(`そのまま: ${latex}`, quantifierWords(latex), latex)
+
+same(R`\text{任意の }x\in\mathbb R\text{ に対して }x^2\ge0`, R`\forall x\in\mathbb R,\ x^2\ge0`)
+same(R`任意のx\in\mathbb Rに対してx^2\ge0`, R`\forall x\in\mathbb R,\ x^2\ge0`)
+same(R`\text{任意の実数 }x,y\text{ に対して }x^2+y^2\ge2xy`, R`\forall x,y\in\mathbb R,\ x^2+y^2\ge2xy`)
+same(R`\text{ある有理数 }x\text{ が存在して }x^2=2`, R`\exists x\in\mathbb Q,\ x^2=2`)
+same(R`\text{任意の素数 }p\text{ に対して }p\ge2`, R`\forall p\in\mathbb P,\ p\ge2`)
+same(R`\exists x\in\mathbb R\text{ で }x^2=2`, R`\exists x\in\mathbb R,\ x^2=2`)
+same(R`x^2=2\text{ を満たす }x\in\mathbb Q\text{ が存在する}`, R`\exists x\in\mathbb Q\ (x^2=2)`)
+same(R`x^2=-1\text{ となる実数 }x\text{ は存在しない}`, R`\nexists x\in\mathbb R\ (x^2=-1)`)
+same(R`\forall x\in\mathbb R\ \text{s.t.}\ x>1,\ x^2>1`, R`\forall x\in\mathbb R\ (x>1),\ x^2>1`)
+same(R`x^2\ge0\text{ for all }x\in\mathbb R`, R`\forall x\in\mathbb R\ (x^2\ge0)`)
+same(R`\text{for every real number }x,\ x^2\ge0`, R`\forall x\in\mathbb R,\ x^2\ge0`)
+same(R`\text{there exists }x\in\mathbb R\text{ such that }x^2=2`, R`\exists x\in\mathbb R,\ x^2=2`)
+same(R`\forall x\in\mathbb R\ (x>1\text{ ならば }x^2>x)`, R`\forall x\in\mathbb R\ (x>1\Rightarrow x^2>x)`)
+same(R`x^2=1\text{ と }x=1\text{ は同値}`, R`x^2=1\iff x=1`)
+// ∀ と ∃ の順は、書いたとおり（入れ替わると意味が変わる）
+same(R`\text{任意の }x\in\mathbb R\text{ に対して、ある }y\in\mathbb R\text{ が存在して }y>x`, R`\forall x\in\mathbb R,\ \exists y\in\mathbb R,\ y>x`)
+same(R`\text{ある }y\in\mathbb R\text{ が存在して、任意の }x\in\mathbb R\text{ に対して }y>x`, R`\exists y\in\mathbb R,\ \forall x\in\mathbb R,\ y>x`)
+same(R`\text{任意の }\varepsilon>0\text{ に対して、ある }N\in\mathbb N\text{ が存在して、任意の }n\ge N\text{ に対して }\frac1n<\varepsilon`, R`\forall\varepsilon>0,\ \exists N\in\mathbb N,\ \forall n\ge N,\ \frac1n<\varepsilon`)
+
+for (const row of [
+  R`f(x)=\begin{cases}1&x\text{ が有理数}\\0&\text{それ以外}\end{cases}`,
+  R`\text{速さ }v=3`,
+  R`f\text{ は単射}`,
+  R`x\text{ は整数}`,
+  R`\text{各点の速さ}`,
+  R`\text{with}`,
+  R`\{x\mid x>0\text{ かつ }x<3\}`,
+  R`y=\sin x`,
+]) kept(row)
+
+if (failed) process.exit(1)
+console.log('quantifierWords: ok')

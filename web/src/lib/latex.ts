@@ -32,6 +32,7 @@ import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
+import { quantifierWords } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
 
 /** 変換できない書き方があったときのエラー */
@@ -12108,7 +12109,7 @@ export function latexToText(latex: string): string {
   if (textCache.size >= 2000) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(latex)))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12354,7 +12355,7 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(latex))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(latex)))
     const row = riemannSphere(planar)
     const text = ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark
     setTextCache.set(latex, text)

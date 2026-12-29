@@ -7760,6 +7760,8 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\forall x\in\mathbb R,\ \int_0^xt^2\,dt=\frac{x^3}3$ | 多項式・$\sin$・$\cos$・$\exp$ の積分は、原始関数で開いて比べる |
 | $\forall m,n\in\mathbb N,\ \int_{-\pi}^{\pi}\sin mx\cos nx\,dx=0$ | 奇関数の対称な区間の積分は 0。多項式 × $\sin$・$\cos$ の積は、番号・端が文字でも正確に開く（$\cos k\pi=(-1)^k$）。$\int_{-1}^1\frac{dx}x$ のように値の無い点がある積分には使わない |
 | $\int_{-1}^{1}(\sin x^3+10^{-13})\,dx=0$ | 偽。数値でしか求まらない積分・極限・無限和は、差が $10^{-9}$ より小さくても「真」と言わず「数値では決められません」（小数を書いた行も同じ） |
+| 「任意の実数 $x$ に対して $x^2\ge0$」・「$x^2=2$ を満たす有理数 $x$ は存在しない」・「$x>1$ ならば $x^2>1$」・「for all … there exists … such that …」 | 言葉で書いた文は、記号（$\forall$・$\exists$・$\nexists$・$\Rightarrow$・$\iff$）の文と同じ読み。`\text{…}` に入れても、そのまま打ってもよい。読むのは決まった言葉だけ（`web/src/lib/quantifierWords.ts`） |
+| $\forall\varepsilon>0\ \exists\delta>0\ (\lvert x\rvert<\delta\Rightarrow\lvert x^2\rvert<\varepsilon)$・$\forall\varepsilon>0\ \exists N\in\mathbb N\ (n\ge N\Rightarrow\frac1n<\varepsilon)$ | $\forall$ で始まり $\exists$ で終わる列の後の $A\Rightarrow B$ で、$A$ にある決めていない $x$・$n$ には $\forall$ が省かれていると読む（注に書く）。$a$・$x_0$ のような点の文字には補わない（`judge/implied.rs`） |
 | $\pi=3.141592654$・$\pi\approx3.141592654$ | 小数は、書いてある桁で終わる数として比べる。左は偽、右は真。$\frac18=0.125$・$0.1+0.2=0.3$ は真 |
 
 - 強さは弱い順に ⇔・⇒・∨・⊕・∧・¬。$x\land y=1$ は $(x\land y)=1$、$x\land y=1\land z=0$ は 2 つの条件。どちらにも読める並び（$x=0\land y\land z=1$）は、括弧を頼む

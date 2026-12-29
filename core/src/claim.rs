@@ -725,7 +725,7 @@ pub(crate) fn vacant(s: &crate::parser::SetE, params: &Params) -> bool {
 
 /// 「（n = 3 のとき）」（使ったパラメータの値。無ければ空）
 pub(crate) fn when_text(used: &[String], params: &Params) -> String {
-    let parts: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{n} = {}", value_text(*v, 6)))).collect();
+    let parts: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), value_text(*v, 6)))).collect();
     if parts.is_empty() {
         String::new()
     } else {

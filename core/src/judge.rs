@@ -14,6 +14,7 @@ mod each;
 pub(crate) mod arithmetic;
 mod eval;
 pub(crate) mod induction;
+mod implied;
 mod integral;
 pub(crate) mod literal;
 pub(crate) mod many;
@@ -73,6 +74,14 @@ pub(crate) enum Answer {
 
 /// ∀・∃ の行（座標を使わないもの）の答え。受けない行は None（今までの道で）
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    // 「∃δ > 0 (|x| < δ ⇒ …)」の x の、省いた ∀
+    if let Some((full, note)) = implied::read(source, params) {
+        let out = statement_row(&full, params);
+        if matches!(out, Some(Ok(_))) {
+            crate::expand::add_note(&note);
+        }
+        return out;
+    }
     // 命題変数を動く文 ∀p, q ¬(p ∧ q) ⇔ ¬p ∨ ¬q は、真理値を全部入れて
     if let Some((truth, shown)) = crate::logic::quantified_propositional(source, &crate::expand::names(), &crate::expand::set_def) {
         let shown = shown.iter().map(|(n, v)| (n.clone(), if *v { "⊤" } else { "⊥" }.to_string())).collect();
