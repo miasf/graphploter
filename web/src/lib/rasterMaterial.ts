@@ -241,12 +241,18 @@ export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) 
 }
 
 /** 画像の範囲 rect に貼る長方形（縦 0 の平面。ほかの図形より先に描くので、奥に見える） */
-export function rasterMesh(mat: THREE.ShaderMaterial, rect: [number, number, number, number]): THREE.Mesh {
+export function rasterMesh(mat: THREE.ShaderMaterial, rect: [number, number, number, number], shape?: RasterInfo['shape']): THREE.Mesh {
   const [x0, x1, y0, y1] = rect
   // 中心が大きく幅が小さい範囲（文書 3 の K0）は、基準点に置いて形はそこからの差で持つ（32 ビットの頂点で四角形がずれない。ふつうは 0）
   const ax = axisOrigin(x0, x1)
   const ay = axisOrigin(y0, y1)
-  const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0)
+  let geo: THREE.BufferGeometry = new THREE.PlaneGeometry(x1 - x0, y1 - y0)
+  if (shape) {
+    geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: (shape.uv.length / 2) * 3 }, (_, k) => (k % 3 === 2 ? 0 : (shape.uv[2 * Math.floor(k / 3) + (k % 3)] - 0.5) * (k % 3 === 0 ? x1 - x0 : y1 - y0))), 3))
+    geo.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2))
+    geo.setIndex(new THREE.BufferAttribute(shape.indices, 1))
+  }
   geo.translate((x0 + x1) / 2 - ax, (y0 + y1) / 2 - ay, 0)
   const m = new THREE.Mesh(geo, mat)
   if (ax !== 0 || ay !== 0) m.position.set(ax, ay, 0)

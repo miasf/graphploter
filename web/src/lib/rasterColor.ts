@@ -41,6 +41,8 @@ export interface RasterInfo {
    * （−1 は無限、−2・−3 と NaN は塗らない）、チャンネル 2 は確かさ。重なりの回数（MP0）と違う色で、列の境を補間しない
    */
   fibres?: boolean
+  /** 表示範囲の形で切ったとき、貼る三角形（uv は長方形の中の割合。無ければ長方形の全体。regionClip.ts） */
+  shape?: { uv: Float32Array; indices: Uint32Array }
 }
 
 /** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */

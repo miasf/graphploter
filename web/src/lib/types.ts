@@ -1263,6 +1263,8 @@ export interface CapData {
   target?: Float32Array
   /** 頂点を送る基準点（文書 3 の K0）。positions はこの点からの差。0 なら省略（切り口のふたの返事だけ。粗い版は本体と同じ点） */
   origin?: [number, number, number]
+  /** 表示範囲の形で切ったふたの縁の線（切れ目は NaN。regionCap.ts） */
+  edges?: Float32Array
 }
 
 /** Rust 側で作ったメッシュ */
@@ -2075,7 +2077,7 @@ export type PlotResponse =
       /** 式で決めた表示範囲（依頼の region）が読めない理由（範囲なしで描いてある） */
       regionError?: string
       /** 式で決めた表示範囲が効いていない所がある（像集合・外側の境界・霧・分野ごとの絵。描いてあるが、切っていない） */
-      regionMissed?: boolean
+      regionMissed?: string
       /** 計算時間が細かさの何乗に比例するか（budget.ts を参照） */
       cost: Cost
     }

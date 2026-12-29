@@ -1301,6 +1301,14 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         if !flat && !source.curve {
             crate::coords::split_flat_faces(&mut inner, 48);
         }
+        // 式で決めた表示範囲: 写した先が範囲に入る所だけを残す（元の側で切るので、4 次元以上でも縁がなめらか）
+        if ctx.view.region.is_some() && image.arity > 1 {
+            let boxes = |b: &[Interval]| -> Option<Vec<Interval>> {
+                (!crate::origin::active()).then_some(())?;
+                image.maps.iter().map(|p| p.supports_interval().then(|| p.eval_interval_dec(b)).filter(|r| !r.is_empty() && r.dec > Dec::Trv).map(|r| r.interval())).collect()
+            };
+            crate::clip_region::clip_source(&mut inner, source.curve, &ctx.view, ctx.space.dims, image.arity, &|p| evaluate_map(&set, p), &boxes);
+        }
         let mut values = evaluate_map(&set, &inner.positions);
         let can_split = if source.curve { image.inputs == 1 } else { flat };
         if ctx.refine && image.arity > 1 && can_split {
@@ -1780,12 +1788,13 @@ fn scalar_intervals(mesh: &Mesh, values: &[f64], guards: &[(usize, &Program)], o
 
 fn project(values: &[f64], arity: usize, ctx: &Ctx) -> Vec<f32> {
     crate::mesh::note_placed(&ctx.view);
-    crate::clip_region::note_missed();
+    let outside = crate::clip_region::mapped_outside(&ctx.view, values, arity);
     let mut point = vec![0.0; ctx.space.dims];
     values
         .chunks_exact(arity)
-        .flat_map(|p| {
-            if p.iter().all(|v| v.is_finite()) {
+        .enumerate()
+        .flat_map(|(k, p)| {
+            if p.iter().all(|v| v.is_finite()) && !outside.get(k).copied().unwrap_or(false) {
                 point[..arity].copy_from_slice(p);
                 let q = crate::origin::screen32(ctx.view.apply(&point));
                 if q.iter().all(|v| v.is_finite()) {

@@ -220,6 +220,8 @@
   import RegionPanel from './lib/RegionPanel.svelte'
   import { BOX_REGION, regionEnds, regionRow, regionText, savedRegion, type RegionSpec } from './lib/regionShape'
   import { placeInWorld, placement, type Box3 } from './lib/ndPlace'
+  import { placeCap } from './lib/regionCap'
+  import type { CapData } from './lib/types'
   import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, type NdOrigins, type Told } from './lib/ndFiber'
   import OriginList from './lib/OriginList.svelte'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
@@ -5765,7 +5767,7 @@
       req.hidden = { mode: SHADE, count: 5 }
       req.ranges = spanRanges(req.ranges, shade)
     }
-    if (region && !flat && !ctx) req.region = regionFixed && ndLens ? screenText(region, ndLens) : region
+    if (region && !ctx) req.region = regionFixed && ndLens && !flat ? screenText(region, ndLens) : region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
     const written = writtenSliders()
     if (written) req.written = written
@@ -6361,7 +6363,7 @@
       item.odeFade = false
     }
     // 断面として計算した図は、元の 3 座標のまま届く。覚えておいて、4 次元以上では世界の中に置く（世界を回すときは、置き直すだけ）
-    const section = !ctx && !flat && !res.ndPlaced && shade.length === 0 ? { mesh: res.mesh.transformOnly ? ndSections.get(item.id)?.mesh : res.mesh, transform: res.mesh.transform, slice: [...req.space.slice] } : null
+    const section = !ctx && !flat && !res.ndPlaced && shade.length === 0 ? { mesh: res.mesh.transformOnly ? ndSections.get(item.id)?.mesh : res.mesh, cap: res.cap, transform: res.mesh.transform, slice: [...req.space.slice] } : null
     if (section?.mesh && (ndLens || section.transform)) ndSections.set(item.id, { ...section, mesh: section.mesh })
     else if (!ctx) ndSections.delete(item.id)
     const inWorld = !ctx && placeSection(item)
@@ -6414,7 +6416,7 @@
     else if (flat && pickedId !== null && !coarse && preview === null) partnersChanged()
     else target.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     target.setPlotTransform(item.id, inWorld ? null : res.mesh.transform)
-    target.setCap(item.id, res.cap, item)
+    if (!inWorld) target.setCap(item.id, res.cap, item)
     if (!ctx && !isAux(item) && trailGroups.includes(rotationGroup) && groupIdOf(item) === rotationGroup) {
       target.recordRotationTrail(item.id, pose.rotation, pose.center)
     }
@@ -6456,6 +6458,10 @@
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
     // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない（分野ごとの見方の絵だけの行も）
     const shaped = !!req.region
+    if (shaped && req.flat) {
+      const [a, b] = [flatSeen, req.domain]
+      if (!a || a.xmin !== b.xmin || a.xmax !== b.xmax || a.ymin !== b.ymin || a.ymax !== b.ymax) flatSeen = b
+    }
     const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source) || res.mesh.scene?.over === false
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
@@ -6486,6 +6492,7 @@
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
     } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(sweptName(res.kind, !!item.complexCoords), source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    if (!res.mesh.transformOnly && res.regionMissed) item.info += ` · ${res.regionMissed}`
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -12011,6 +12018,10 @@
     }
     // 断面の例（文書 10 の SL11）は 2D の切り口で開く。断面の状態は式を足す前に決め、頼み直しは最後に 1 回（finishSampleSlice）
     if (view || sample.slice) prepareSampleSlice(sample.slice)
+    if (view && regionSpec.shape !== 'box') {
+      regionSpec = BOX_REGION
+      regionHome = undefined
+    }
     const toFlat = sample.slice ? true : sample.flat
     if (toFlat !== undefined && toFlat !== flat) setFlat(toFlat)
     // 範囲の欄の中身と「向きを逆にする」（文書 11 の BD8）。式を足す前に入れる
@@ -12098,6 +12109,8 @@
         }
       }
     }
+    // 表示範囲の形: 例が決めていればそれに、図を作り直す例（view）で決めていなければ直方体に戻す
+    if (sample.region) setRegionSpec({ ...BOX_REGION, ...sample.region, center: sample.region.center ?? ['0', '0', '0'] })
     // 数の欄を式で決める例（文書 20）: 式の名前のスライダーを足した後で結び、その後で ▶ を始める
     for (const [key, latex] of Object.entries(sample.fieldExprs ?? {})) bindField(key, latex)
     // パラメータを再生する例
@@ -12416,7 +12429,17 @@
   let regionReady = $state(0)
   /** 式で決めた範囲の外枠（境目の線・包む面・線分を切る口）。点は座標の番号の順（画面に固定なら画面の 3 座標）。読めない式なら、そのわけ */
   const regionMade = $derived.by(() => {
-    if (!region || flat || isMany(ndView)) return null
+    if (!region || isMany(ndView)) return null
+    if (flat) {
+      // 2D: 見ている平面（縦の座標は切り口の位置、投影では 0）での切り口の輪郭だけ
+      if (anyLog(log2d)) return null
+      const size = Math.max(space.dims, 3)
+      const seen = flatSeen ?? domain
+      const { lo, hi } = regionBounds({ [space.axes[0]]: [seen.xmin, seen.xmax], [space.axes[1]]: [seen.ymin, seen.ymax] }, size)
+      for (let k = 0; k < size; k++) if (k !== space.axes[0] && k !== space.axes[1]) lo[k] = hi[k] = k === space.axes[2] ? (flatSlice ? currentFlatPos() : 0) : (space.slice[k] ?? 0)
+      void regionReady
+      return regionScene(region, regionDefs, JSON.parse(regionParams), lo, hi, null, () => regionReady++)
+    }
     const turning = !!ndView && !regionFixed
     const size = turning ? (ndLens?.world.length ?? 3) : ndView ? 3 : Math.max(space.dims, 3)
     const { lo, hi } = regionBounds(turning ? ndRanges : Object.fromEntries(shownBox().map((r, k) => [ndView ? k : space.axes[k], r])), size)
@@ -12425,7 +12448,17 @@
     void regionReady
     return regionScene(region, regionDefs, JSON.parse(regionParams), lo, hi, turning ? null : ndView ? [0, 1, 2] : space.axes, () => regionReady++)
   })
+  /** 2D で最後に描いた範囲（画面。輪郭線を引く所） */
+  let flatSeen = $state.raw<Domain | null>(null)
   const shapeNow = $derived(regionMade && typeof regionMade !== 'string' ? regionMade : null)
+  $effect(() => {
+    if (!viewer) return
+    if (!shapeNow || !flat) return viewer.setFlatShape(null)
+    const [f, n, a, b] = [shapeNow.frame, shapeNow.lo.length, space.axes[0], space.axes[1]]
+    const out: number[] = []
+    for (let k = 0; k + 2 * n <= f.length; k += 2 * n) out.push(f[k + a], f[k + b], 0, f[k + n + a], f[k + n + b], 0, NaN, NaN, NaN)
+    viewer.setFlatShape(new Float32Array(out))
+  })
   $effect(() => {
     if (!viewer) return
     if (!shapeNow || flat) return viewer.setShape(null)
@@ -12444,7 +12477,7 @@
     viewer.setShape({ frame: { ...f, box: regionLines(lens, shapeNow.frame, size), fixed: true }, shell: shapeNow.shell })
   })
   /** 断面として計算した図の、元の 3 座標のメッシュ（行の id → 図・行の回転・断面の値） */
-  const ndSections = new Map<number, { mesh: MeshData; transform: Float64Array | null; slice: number[] }>()
+  const ndSections = new Map<number, { mesh: MeshData; cap: CapData | null; transform: Float64Array | null; slice: number[] }>()
   // ---- 通過範囲（影）を断面の図に重ねる（rangeShell.ts） ----
   /** 行の id → 今の層の形の鍵・計算中か・計算中に変わったか */
   const shells = new Map<number, { key: string; busy: boolean; again: boolean; seen?: boolean; mesh?: MeshData | null }>()
@@ -12661,7 +12694,9 @@
   function placeSection(item: PlotItem): boolean {
     const s = ndSections.get(item.id)
     if (!ndLens || !s) return false
-    viewerFor(item.id)?.setPlot(item.id, placeInWorld(placement(ndLens, s.slice), ndView?.range === 'screen' ? null : shownBox(), { ...s.mesh, transform: s.transform }), item)
+    const [at, box] = [placement(ndLens, s.slice), ndView?.range === 'screen' ? null : shownBox()]
+    viewerFor(item.id)?.setPlot(item.id, placeInWorld(at, box, { ...s.mesh, transform: s.transform }), item)
+    viewerFor(item.id)?.setCap(item.id, s.cap && placeCap(at, box, s.cap), item)
     return true
   }
   /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、影と断面の札の状態 */
@@ -14540,12 +14575,17 @@
     viewer?.setCut(req)
     await Promise.all(
       items
-        .filter((it) => it.visible && !it.error && placed.get(it.id) !== 'pane' && it.info && capKinds.some((k) => it.info!.startsWith(k)))
+        .filter((it) => it.visible && !it.error && placed.get(it.id) !== 'pane' && it.info && (capKinds.some((k) => it.info!.startsWith(k)) || region !== ''))
         .map(async (it) => {
           const token = (capToken.get(it.id) ?? 0) + 1
           capToken.set(it.id, token)
           const res = await requestCap(it.id, req, capResolution(it.id))
-          if (capToken.get(it.id) === token) viewerFor(it.id)?.setCap(it.id, res.cap, it)
+          if (capToken.get(it.id) !== token) return
+          const s = ndSections.get(it.id)
+          if (s && ndLens) {
+            ndSections.set(it.id, { ...s, cap: res.cap })
+            placeSection(it)
+          } else viewerFor(it.id)?.setCap(it.id, res.cap, it)
         }),
     )
   }

@@ -152,7 +152,9 @@ mod discrete;
 pub mod locus;
 mod log_eval;
 pub mod contour;
+pub mod clip_cap;
 pub mod clip_region;
+mod clip_volume;
 pub mod residue;
 pub mod eliminate;
 pub mod pick;
@@ -1598,7 +1600,7 @@ impl MeshResult {
     /// 陰関数・範囲で重ねた立体なら、切り口のふたを作るための中身を取り出す（取り出せるのは1回だけ）
     pub fn take_field(&mut self) -> Option<CapSource> {
         let origin = self.origin;
-        self.field.take().map(|(inner, dom)| CapSource { inner, dom, origin })
+        self.field.take().map(|(inner, dom)| CapSource { inner, solids: Vec::new(), dom, origin })
     }
     /// f32 の座標の配列（頂点・線・点）が引いた基準点 [横, 奥, 縦]（文書 3 の K0）。描画側は、この分だけずらして置く。
     /// f64 の配列（注目する点・画像の範囲・GPU の 1 次式）は引いていない。ふつうの表示範囲では [0, 0, 0]
@@ -2948,7 +2950,7 @@ pub fn plot(
     let view_settings = VIEW_SETTINGS.with(|s| s.borrow().clone());
     let key = timing::digest(&[
         &source, &defs, &view_settings, &domain, &resolution, &implicit_resolution, &range_names, &ranges, &param_names, &param_values, &complex_params, &dims, &axes, &slice,
-        &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags, &log,
+        &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags, &log, &clip_region::stamp(),
     ]);
     let outer_key = timing::set_request_key(Some(key));
     let out = plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags);
@@ -7874,7 +7876,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                 let n = ctx.implicit_resolution.clamp(24, 96);
                 // 値が複素数になる式（w = (x + i y)² + z など）は、実部・虚部の組で返し、色を偏角にする
                 if system::is_complex_valued(&f, dom) {
-                    let (vals, q) = complex_volume(&f, dom, n);
+                    let (vals, q) = complex_volume(&f, dom, n, clip_volume::Mask::of(ctx.space).as_ref());
                     return Ok(Built {
                         kind: format!("{name} の値の伝達関数（複素数。色は偏角、{n}³）"),
                         value_range: Some((0.0, q)),
@@ -7882,7 +7884,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                         ..Default::default()
                     });
                 }
-                let (vals, volume_edge, volume_box) = field_grid(&f, dom, n);
+                let (vals, volume_edge, volume_box) = field_grid(&f, dom, n, clip_volume::Mask::of(ctx.space).as_ref());
                 Ok(Built {
                     kind: format!("{name} の値の伝達関数（{n}³）"),
                     value_range: Some(paint(&f)),
@@ -7918,7 +7920,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             let n = ctx.implicit_resolution.clamp(24, 128);
             // 値が複素数の陰関数: 実部・虚部の組で返し、色を偏角、不透明度を |F| で決める（|F| の範囲は [0, q]）
             if system::is_complex_valued(prog, dom) {
-                let (vals, q) = complex_volume(prog, dom, n);
+                let (vals, q) = complex_volume(prog, dom, n, clip_volume::Mask::of(ctx.space).as_ref());
                 return Ok(Built {
                     kind: format!("複素数の陰関数の F の値の伝達関数（色は偏角、{n}³）"),
                     value_range: Some((0.0, q)),
@@ -7926,7 +7928,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                     ..Default::default()
                 });
             }
-            let (vals, volume_edge, volume_box) = field_grid(prog, dom, n);
+            let (vals, volume_edge, volume_box) = field_grid(prog, dom, n, clip_volume::Mask::of(ctx.space).as_ref());
             let mut mags: Vec<f32> = vals.iter().filter(|v| v.is_finite()).map(|v| v.abs()).collect();
             let q = if mags.is_empty() {
                 1.0
@@ -7952,8 +7954,8 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
 
 /// 表示範囲の格子での `f` の値を、実部・虚部の組（長さ 2n³。描画側はこの長さで複素数と見分ける）と、
 /// |f| の 9 割の点が入る値 q（不透明度の目安。値の大きさは式によって桁が違うので、分布から決める）にする
-fn complex_volume(f: &eval::Program, dom: mesh::Domain, n: usize) -> (Vec<f32>, f64) {
-    let vals = grid_complex(f, dom, n);
+fn complex_volume(f: &eval::Program, dom: mesh::Domain, n: usize, mask: Option<&clip_volume::Mask>) -> (Vec<f32>, f64) {
+    let vals = grid_masked(f, dom, n, mask);
     let mut mags: Vec<f64> = vals.iter().filter(|v| v.re.is_finite() && v.im.is_finite()).map(|v| v.norm()).collect();
     let q = if mags.is_empty() {
         1.0
@@ -8009,11 +8011,15 @@ fn region_distance(g: &[f32], dom: mesh::Domain, n: usize) -> Vec<f32> {
 
 /// 値の格子・縁までの距離（[`edge_distance`]）・格子の箱。値のある所が箱の一部だけ（積分する領域など）なら、そこを囲む箱で
 /// 格子を取り直す（同じ点の数で、領域の大きさに合った細かさになる）。箱が表示範囲のままなら空
-fn field_grid(f: &eval::Program, dom: mesh::Domain, n: usize) -> (Vec<f32>, Vec<f32>, Vec<f64>) {
-    let vals = grid_values(f, dom, n);
-    let edge = edge_distance(f, dom, n, &vals);
+/// `mask`（式で決めた表示範囲）があれば、その形の外は値の無い所にする
+fn field_grid(f: &eval::Program, dom: mesh::Domain, n: usize, mask: Option<&clip_volume::Mask>) -> (Vec<f32>, Vec<f32>, Vec<f64>) {
+    let whole = dom;
+    let dom = mask.map_or(dom, |m| m.bounds(dom, n));
+    let ends = |d: mesh::Domain| -> Vec<f64> { if d.lo == whole.lo && d.hi == whole.hi { Vec::new() } else { (0..3).flat_map(|a| [d.lo[a], d.hi[a]]).collect() } };
+    let vals = grid_real(f, dom, n, mask);
+    let edge = edge_distance(f, dom, n, &vals, mask);
     if edge.is_empty() {
-        return (vals, edge, Vec::new());
+        return (vals, edge, ends(dom));
     }
     let (mut lo, mut hi) = ([n; 3], [0usize; 3]);
     for (i, v) in vals.iter().enumerate() {
@@ -8033,11 +8039,11 @@ fn field_grid(f: &eval::Program, dom: mesh::Domain, n: usize) -> (Vec<f32>, Vec<
     // ほとんど同じ箱なら、取り直さない
     let share: f64 = (0..3).map(|a| (sub.hi[a] - sub.lo[a]) / (dom.hi[a] - dom.lo[a])).product();
     if share > 0.7 {
-        return (vals, edge, Vec::new());
+        return (vals, edge, ends(dom));
     }
-    let vals = grid_values(f, sub, n);
-    let edge = edge_distance(f, sub, n, &vals);
-    (vals, edge, (0..3).flat_map(|a| [sub.lo[a], sub.hi[a]]).collect())
+    let vals = grid_real(f, sub, n, mask);
+    let edge = edge_distance(f, sub, n, &vals, mask);
+    (vals, edge, ends(sub))
 }
 
 /// 格子の点から、`f` の値がある所とない所の境目までの、符号つきの距離（負なら値がある側。格子の 1.5 マスで頭打ち）。
@@ -8045,7 +8051,7 @@ fn field_grid(f: &eval::Program, dom: mesh::Domain, n: usize) -> (Vec<f32>, Vec<
 ///
 /// 値の有無が入れ替わる格子の辺ごとに、入れ替わる位置を二分法で求める。点から 3 つの軸の向きに測った、境目までの長さ
 /// a, b, c から、その 3 点を通る平面までの距離 1/√(1/a² + 1/b² + 1/c²) にする（境目が平面なら正確）
-fn edge_distance(f: &eval::Program, dom: mesh::Domain, n: usize, vals: &[f32]) -> Vec<f32> {
+fn edge_distance(f: &eval::Program, dom: mesh::Domain, n: usize, vals: &[f32], mask: Option<&clip_volume::Mask>) -> Vec<f32> {
     let there = |i: usize| vals[i].is_finite();
     let first = there(0);
     if (0..vals.len()).all(|i| there(i) == first) {
@@ -8076,7 +8082,10 @@ fn edge_distance(f: &eval::Program, dom: mesh::Domain, n: usize, vals: &[f32]) -
             let t = (range[k].0 + range[k].1) / 2.0;
             cols[a][k] += if up { t * h[a] } else { -t * h[a] };
         }
-        f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+        match mask {
+            Some(m) => out = m.eval(f, &cols),
+            None => f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out),
+        }
         for (r, v) in range.iter_mut().zip(&out) {
             let t = (r.0 + r.1) / 2.0;
             if eval::as_real(*v).is_finite() { r.0 = t } else { r.1 = t }
@@ -8303,6 +8312,14 @@ fn value_gpu(prog: &eval::Program, gpu: Option<&equation::GpuImplicit>, space: &
 
 /// 表示範囲の格子（1 辺 `n` 点。x が最も速く変わる）での `f` の値
 fn grid_complex(f: &eval::Program, dom: mesh::Domain, n: usize) -> Vec<num_complex::Complex64> {
+    let cols = grid_points(dom, n);
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); n * n * n];
+    f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    out
+}
+
+/// 表示範囲の格子の点（座標ごとの列。x が最も速く変わる）
+fn grid_points(dom: mesh::Domain, n: usize) -> [Vec<f64>; 3] {
     let at = |a: usize, i: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * i as f64 / (n - 1) as f64;
     let mut cols: [Vec<f64>; 3] = Default::default();
     for z in 0..n {
@@ -8314,9 +8331,20 @@ fn grid_complex(f: &eval::Program, dom: mesh::Domain, n: usize) -> Vec<num_compl
             }
         }
     }
-    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); n * n * n];
-    f.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
-    out
+    cols
+}
+
+/// [`grid_complex`] の、式で決めた表示範囲の外を値の無い所（NaN）にしたもの（外の点では計算しない）
+fn grid_masked(f: &eval::Program, dom: mesh::Domain, n: usize, mask: Option<&clip_volume::Mask>) -> Vec<num_complex::Complex64> {
+    match mask {
+        Some(m) => m.eval(f, &grid_points(dom, n)),
+        None => grid_complex(f, dom, n),
+    }
+}
+
+/// [`grid_masked`] の実部
+fn grid_real(f: &eval::Program, dom: mesh::Domain, n: usize, mask: Option<&clip_volume::Mask>) -> Vec<f32> {
+    grid_masked(f, dom, n, mask).into_iter().map(|v| eval::as_real(v) as f32).collect()
 }
 
 /// 平面「`axis` 番目の座標 = `pos`」を `n × n` マスに分け、頂点ごとの式 `f` の値を complex の 1 つ目に入れて `m` に足す。
@@ -9909,7 +9937,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Scalar { prog, gpu, .. } => {
             let n = ctx.implicit_resolution.clamp(24, 96);
             if system::is_complex_valued(prog, dom) {
-                let (vals, q) = complex_volume(prog, dom, n);
+                let (vals, q) = complex_volume(prog, dom, n, clip_volume::Mask::of(ctx.space).as_ref());
                 b.kind = format!("3 変数の関数の伝達関数（複素数。色は偏角、{n}³）");
                 b.value_range = Some((0.0, q));
                 b.volume = Some((vals, n));
@@ -9919,8 +9947,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.value_range = Some(range);
                 b.value_sign = sign;
                 b.value_paint = true;
-                let vals = grid_values(prog, dom, n);
-                b.volume_edge = edge_distance(prog, dom, n, &vals);
+                let mask = clip_volume::Mask::of(space);
+                let vals = grid_real(prog, dom, n, mask.as_ref());
+                b.volume_edge = edge_distance(prog, dom, n, &vals, mask.as_ref());
                 b.volume = Some((vals, n));
                 // 切り欠きの断面（箱の面・切った面）を画素ごとに塗る式。2D の値の塗りと同じもの
                 b.gpu2d = value_gpu(prog, gpu.as_deref(), space).ok();
@@ -10396,7 +10425,13 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 }
             }
             b.kind.push_str(&format!("（霧、{n}³）"));
-            b.volume = Some((region_distance(&g, dom, n), n));
+            let mut g = region_distance(&g, dom, n);
+            if let Some(m) = clip_volume::Mask::of(ctx.space) {
+                let q = grid_points(dom, n);
+                let h: Vec<f32> = m.values(&[&q[0], &q[1], &q[2]]).into_iter().map(|v| if v.is_finite() { v as f32 } else { f32::NAN }).collect();
+                clip_volume::meet(&mut g, &region_distance(&h, dom, n));
+            }
+            b.volume = Some((g, n));
         }
         P::System { eqs, cuts, faces, strict, scene, .. } if eqs.is_empty() => {
             // 面の型（文書 11 の BD4）: 所属の式（論理式・集合の書き方・∂ などの木。無ければ不等式の「かつ」）で、境界でない面を捨てる。
@@ -12297,13 +12332,38 @@ impl Shape {
 #[wasm_bindgen]
 pub struct CapSource {
     inner: Vec<mesh::Field>,
+    /// 範囲で切った媒介変数の立体（[`clip_cap`]）
+    solids: Vec<clip_cap::MeshSolid>,
     dom: mesh::Domain,
     /// ふたの頂点が引く基準点（元の結果の `origin`。文書 3 の K0）
     origin: [f64; 3],
 }
 
+/// 前に範囲（[`clip_region::clip_region_set`]）を決めてから、範囲で切った媒介変数の立体があれば、そのふたの元。依頼ごとに、図を作った後に呼ぶ
+#[wasm_bindgen]
+pub fn take_region_solids(domain: &[f64], origin: &[f64]) -> Option<CapSource> {
+    let solids = clip_cap::take_solids();
+    let (&[a, b, c, d, e, f], false) = (domain, solids.is_empty()) else { return None };
+    let origin = std::array::from_fn(|k| origin.get(k).copied().unwrap_or(0.0));
+    Some(CapSource { inner: Vec::new(), solids, dom: mesh::Domain { lo: [a, c, e], hi: [b, d, f] }, origin })
+}
+
 #[wasm_bindgen]
 impl CapSource {
+    /// 範囲で切った媒介変数の立体のふたの元か（範囲が無くなれば使わない）
+    #[wasm_bindgen(getter)]
+    pub fn of_region(&self) -> bool {
+        !self.solids.is_empty()
+    }
+
+    /// 今の範囲（[`clip_region::clip_region_set`]）の形・箱・切り口（`axis` が負なら無し）で切ったふた。`axes`・`slice` は
+    /// [`clip_region::clip_region_cut`] と同じ
+    pub fn region_caps(&self, axis: i32, pos: f64, keep_below: bool, axes: &[u32], slice: &[f64]) -> clip_cap::RegionCap {
+        let _origin = origin::Scope::enter(self.origin);
+        let place = clip_cap::Place { axes: std::array::from_fn(|k| axes.get(k).map_or(k, |a| *a as usize)), slice: slice.to_vec() };
+        clip_cap::region_cap(&self.inner, &self.solids, &place, self.dom, (0..3).contains(&axis).then_some((axis as usize, pos, keep_below)))
+    }
+
     /// 平面「画面の `axis` 番目（0: 横, 1: 奥, 2: 縦）の座標 = `pos`」での切り口のふた。
     /// `keep_below` なら座標が `pos` 以下の側を残す（ふたは反対側を向く）。`n` は格子の1辺のマス数
     pub fn cap(&self, axis: u32, pos: f64, keep_below: bool, n: u32) -> Result<MeshResult, JsError> {

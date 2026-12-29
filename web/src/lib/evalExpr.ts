@@ -550,7 +550,7 @@ export function regionScene(region: string, defs: string, params: Record<string,
       const box = clip_region_box(lo, hi)
       if (box.length === 0) return ''
       const n = lo.length
-      const raw = axes ? clip_region_shell(lo, hi, Uint32Array.from(axes), SHELL_CELLS) : null
+      const raw = axes ? clip_region_shell(lo, hi, Uint32Array.from(axes)) : null
       const count = raw?.[0] ?? 0
       return {
         lo: Array.from(box.slice(0, n)),
@@ -564,5 +564,3 @@ export function regionScene(region: string, defs: string, params: Record<string,
     return e instanceof Error ? e.message : String(e)
   }
 }
-/** 外枠の面の細かさ（一番長い辺の分割） */
-const SHELL_CELLS = 32

@@ -26,17 +26,19 @@ const ROUNDED: [f64; 2] = [1e-6, -1e-6];
 const MAX_COORDS: usize = 10;
 
 #[derive(Debug)]
-struct Atom {
+pub(crate) struct Atom {
     l: Program,
     r: Program,
     op: Op,
+    /// 両辺の式の文（同じ境目かを見分ける）
+    key: [String; 2],
 }
 
 /// 式で決めた範囲
 #[derive(Debug)]
 pub struct Region {
     /// 「または」の中の「かつ」
-    clauses: Vec<Vec<Atom>>,
+    pub(crate) clauses: Vec<Vec<Atom>>,
     /// 使う座標の番号の最大 + 1（1 以上）
     pub coords: usize,
     /// 使う座標の番号
@@ -48,7 +50,7 @@ pub struct Region {
 }
 
 /// 点の列（座標ごと）
-type Cols = Vec<Vec<f64>>;
+pub(crate) type Cols = Vec<Vec<f64>>;
 
 impl Region {
     /// 条件の文を読む。関数・集合の定義（`expand::install`）が入っていれば使う。等式だけの条件は内側が無いので誤り
@@ -70,13 +72,15 @@ impl Region {
                 if lit.op == Op::Eq {
                     return Err("表示範囲は、≤ や < の不等式で書いてください（等式だけでは内側がありません）".into());
                 }
-                let side = |e| Program::compile_with(&crate::expand::expand(e, params)?, &vars, params);
-                let sides = [side(&lit.l)?, side(&lit.r)?];
+                let exprs = [crate::expand::expand(&lit.l, params)?, crate::expand::expand(&lit.r, params)?];
+                let key = exprs.each_ref().map(|e| format!("{e:?}"));
+                let side = |e| Program::compile_with(e, &vars, params);
+                let sides = [side(&exprs[0])?, side(&exprs[1])?];
                 for p in &sides {
                     used_coords.extend((0..MAX_COORDS).filter(|&k| p.uses_var_index(k)));
                     used_params.extend(p.used_params().iter().cloned());
                 }
-                atoms.push((sides, lit.op));
+                atoms.push((sides, lit.op, key));
             }
             read.push(atoms);
         }
@@ -84,7 +88,7 @@ impl Region {
         used_coords.dedup();
         used_params.sort();
         used_params.dedup();
-        let clauses = read.into_iter().map(|c| c.into_iter().map(|([l, r], op)| Atom { l, r, op }).collect()).collect();
+        let clauses = read.into_iter().map(|c| c.into_iter().map(|([l, r], op, key)| Atom { l, r, op, key }).collect()).collect();
         Ok(Region { clauses, coords: used_coords.last().map_or(1, |k| k + 1), used_coords, used_params, tol: Cell::new(EXACT) })
     }
 
@@ -144,47 +148,111 @@ impl Region {
         }
         out
     }
+}
 
-    /// 内側の点 a から外側の点 b への線分の、境目の位置 t（内側の端。はさみうちと二分）
-    fn roots(&self, a: &Cols, b: &Cols, ha: &[f64], hb: &[f64]) -> Vec<f64> {
-        let n = ha.len();
-        let mut lo = vec![0.0f64; n];
-        let mut hi = vec![1.0f64; n];
-        let (mut fl, mut fh) = (ha.to_vec(), hb.to_vec());
-        let mut live: Vec<usize> = (0..n).filter(|&i| ha[i] < 0.0).collect();
-        for step in 0..80 {
-            if live.is_empty() {
-                break;
-            }
-            let at: Vec<f64> = live
-                .iter()
-                .map(|&i| {
-                    let s = lo[i] + (hi[i] - lo[i]) * fl[i] / (fl[i] - fh[i]);
-                    if step % 3 == 2 || !(s > lo[i] && s < hi[i]) { 0.5 * (lo[i] + hi[i]) } else { s }
-                })
-                .collect();
-            let cols: Cols = (0..self.coords).map(|k| live.iter().zip(&at).map(|(&i, &t)| lerp(a[k][i], b[k][i], t)).collect()).collect();
-            let h = self.values(&cols);
-            let mut next = Vec::with_capacity(live.len());
-            for ((&i, &t), &h) in live.iter().zip(&at).zip(&h) {
-                if h <= 0.0 {
-                    (lo[i], fl[i]) = (t, h);
-                    fh[i] *= 0.5; // 同じ側が続いたときに遅くならないように（イリノイ法）
-                } else {
-                    (hi[i], fh[i]) = (t, h);
-                    fl[i] *= 0.5;
-                }
-                if hi[i] - lo[i] > 1e-14 && h != 0.0 {
-                    next.push(i);
-                }
-            }
-            live = next;
-        }
-        lo
+/// 点の集まりの内側（$h\le0$）。式で決めた範囲のほか、切り口の面の上の条件（`clip_cap.rs`）も同じ切り方で切る
+pub(crate) trait Inside {
+    /// 点ごとの $h$（内側 ⇔ 0 以下）
+    fn values(&self, cols: &[Vec<f64>]) -> Vec<f64>;
+    /// 箱の上の $h$ の下の限りと上の限り
+    fn range(&self, b: &[Interval]) -> (f64, f64);
+}
+
+impl Inside for Region {
+    fn values(&self, cols: &[Vec<f64>]) -> Vec<f64> {
+        Region::values(self, cols)
+    }
+    fn range(&self, b: &[Interval]) -> (f64, f64) {
+        Region::range(self, b)
     }
 }
 
+/// 内側の点 a から外側の点 b への線分の、境目の位置 t（内側の端。はさみうちと二分）
+fn roots<R: Inside + ?Sized>(region: &R, a: &Cols, b: &Cols, ha: &[f64], hb: &[f64]) -> Vec<f64> {
+    let n = ha.len();
+    let mut lo = vec![0.0f64; n];
+    let mut hi = vec![1.0f64; n];
+    let (mut fl, mut fh) = (ha.to_vec(), hb.to_vec());
+    let mut live: Vec<usize> = (0..n).filter(|&i| ha[i] < 0.0).collect();
+    for step in 0..80 {
+        if live.is_empty() {
+            break;
+        }
+        let at: Vec<f64> = live
+            .iter()
+            .map(|&i| {
+                let s = lo[i] + (hi[i] - lo[i]) * fl[i] / (fl[i] - fh[i]);
+                if step % 3 == 2 || !(s > lo[i] && s < hi[i]) { 0.5 * (lo[i] + hi[i]) } else { s }
+            })
+            .collect();
+        let cols: Cols = (0..a.len()).map(|k| live.iter().zip(&at).map(|(&i, &t)| lerp(a[k][i], b[k][i], t)).collect()).collect();
+        let h = region.values(&cols);
+        let mut next = Vec::with_capacity(live.len());
+        for ((&i, &t), &h) in live.iter().zip(&at).zip(&h) {
+            if h <= 0.0 {
+                (lo[i], fl[i]) = (t, h);
+                fh[i] *= 0.5; // 同じ側が続いたときに遅くならないように（イリノイ法）
+            } else {
+                (hi[i], fh[i]) = (t, h);
+                fl[i] *= 0.5;
+            }
+            if hi[i] - lo[i] > 1e-14 && h != 0.0 {
+                next.push(i);
+            }
+        }
+        live = next;
+    }
+    lo
+}
+
 impl Atom {
+    /// 両辺の値（`w` は範囲の式の座標ごとの列）
+    pub(crate) fn sides(&self, w: &[Vec<f64>]) -> (Vec<f64>, Vec<f64>) {
+        let n = w[0].len();
+        let zero = vec![0.0; n];
+        let inputs: Vec<&[f64]> = (0..MAX_COORDS).map(|k| w.get(k).map_or(&zero[..], |c| &c[..])).collect();
+        let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+        self.l.eval_batch_real(&inputs, &mut l);
+        self.r.eval_batch_real(&inputs, &mut r);
+        (l, r)
+    }
+
+    /// 左 − 右（内側で負）に、両辺の大きさの `slack` 倍を足したもの。定義されない所は +∞。≠ は厚みの無い所しか除かないので、いつも内側
+    pub(crate) fn gap(&self, w: &[Vec<f64>], slack: f64) -> Vec<f64> {
+        if !self.has_edge() {
+            return vec![-1.0; w[0].len()];
+        }
+        let (l, r) = self.sides(w);
+        l.iter().zip(&r).map(|(l, r)| l - r + slack * (l.abs() + r.abs() + 1e-3)).map(|h| if h.is_nan() { f64::INFINITY } else { h }).collect()
+    }
+
+    /// 箱の上の [`Atom::gap`] の下の限りと上の限り
+    pub(crate) fn gap_range(&self, b: &[Interval], slack: f64) -> (f64, f64) {
+        let mut full = [Interval::point(0.0); MAX_COORDS];
+        full[..b.len().min(MAX_COORDS)].copy_from_slice(&b[..b.len().min(MAX_COORDS)]);
+        self.range(&full, [slack.abs(), slack.abs()])
+    }
+
+    /// 内側の境目の面があるか（≠ には無い）
+    pub(crate) fn has_edge(&self) -> bool {
+        matches!(self.op, Op::Le | Op::Lt)
+    }
+
+    /// 境目と内側の向きが同じ式か
+    pub(crate) fn same(&self, o: &Atom) -> bool {
+        self.has_edge() && o.has_edge() && self.key == o.key
+    }
+
+    /// 境目が同じで、内側が逆の式か（x ≤ 0 と x ≥ 0）
+    pub(crate) fn opposite(&self, o: &Atom) -> bool {
+        self.has_edge() && o.has_edge() && self.key[0] == o.key[1] && self.key[1] == o.key[0]
+    }
+
+    /// 折れ・飛びがあるかもしれない式か
+    pub(crate) fn may_crease(&self) -> bool {
+        self.l.may_crease() || self.r.may_crease()
+    }
+
     /// 左 − 右（内側で 0 以下）。端の点を落とさない許しを付ける。$<$ と ≠ は境目を含めない
     fn value(&self, l: f64, r: f64, tol: [f64; 2]) -> f64 {
         let size = l.abs() + r.abs() + 1e-3;
@@ -255,7 +323,7 @@ fn scale_of(cols: &Cols, extent: f64) -> f64 {
 }
 
 /// 折れ線（切れ目は NaN）の、内側の部分。全部が内側なら None
-pub fn cut_line(region: &Region, cols: &Cols, extent: f64) -> Option<Vec<Mix>> {
+pub(crate) fn cut_line<R: Inside + ?Sized>(region: &R, cols: &Cols, extent: f64) -> Option<Vec<Mix>> {
     const IN: u8 = 0;
     const OUT: u8 = 1;
     const LEAF: u8 = 2;
@@ -305,7 +373,7 @@ pub fn cut_line(region: &Region, cols: &Cols, extent: f64) -> Option<Vec<Mix>> {
     };
     let ((qi, hi), (qo, ho)) = (pick(true), pick(false));
     let mut root = vec![f64::NAN; leaves.len()];
-    for (&i, s) in mixed.iter().zip(region.roots(&qi, &qo, &hi, &ho)) {
+    for (&i, s) in mixed.iter().zip(roots(region, &qi, &qo, &hi, &ho)) {
         let (_, t0, t1) = leaves[i];
         root[i] = if ha[i] <= 0.0 { t0 + (t1 - t0) * s } else { t1 - (t1 - t0) * s };
     }
@@ -384,7 +452,7 @@ pub fn cut_line(region: &Region, cols: &Cols, extent: f64) -> Option<Vec<Mix>> {
 
 /// 三角形の集まりの、内側の部分。全部が内側なら None。`cols` には足した頂点の座標も続けて入る。
 /// `again` は、一度切った図が混ざっているとき: 頂点が全部内側の細かい三角形は、そのまま残す（へこんだ境目の弦は、わずかに外を通る）
-pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64, again: bool) -> Option<Cut> {
+pub(crate) fn cut_triangles<R: Inside + ?Sized>(region: &R, cols: &mut Cols, tris: &[u32], extent: f64, again: bool) -> Option<Cut> {
     const OPEN: u8 = 0;
     const IN: u8 = 1;
     const LEAF: u8 = 2;
@@ -463,59 +531,9 @@ pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64
         wanted.sort_unstable();
         wanted.dedup();
         let count = h.len();
-        let mut touched = vec![false; count];
-        let mut middle: HashMap<(u32, u32), u32> = HashMap::with_capacity(wanted.len());
-        for &(a, b) in &wanted {
-            (touched[a as usize], touched[b as usize]) = (true, true);
-            middle.insert((a, b), (count + middle.len()) as u32);
-            made.push((a, b, 0.5));
-            for c in cols.iter_mut() {
-                c.push(0.5 * (c[a as usize] + c[b as usize]));
-            }
-        }
+        now = split_marked(cols, now, &wanted, &mut made, |t| t.0, |t, o| (t, o.1, o.2));
         let fresh: Cols = cols.iter().map(|c| c[count..].to_vec()).collect();
         h.extend(region.values(&fresh));
-        // 印の付いた辺を持つ三角形は、状態に関わらず割る（隣と点を分け合い、すき間を作らない）
-        let mut next = Vec::with_capacity(now.len() + 2 * wanted.len());
-        for (t, state, s) in now {
-            let mid = |e: usize| {
-                let (a, b) = (t[e], t[(e + 1) % 3]);
-                if touched[a as usize] && touched[b as usize] { middle.get(&(a.min(b), a.max(b))).copied() } else { None }
-            };
-            let m = [mid(0), mid(1), mid(2)];
-            let mut add = |t: [u32; 3]| next.push((t, state, s));
-            match m.iter().flatten().count() {
-                0 => add(t),
-                1 => {
-                    let e = m.iter().position(|v| v.is_some()).unwrap_or(0);
-                    let (a, b, c, x) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3], m[e].unwrap_or(0));
-                    add([a, x, c]);
-                    add([x, b, c]);
-                }
-                2 => {
-                    // 印の無い辺の向かいの頂点 b の角を切り、残りの四角形を短いほうの対角線で分ける
-                    let e = (m.iter().position(|v| v.is_none()).unwrap_or(0) + 1) % 3;
-                    let (a, b, c) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
-                    let (x, y) = (m[e].unwrap_or(0), m[(e + 1) % 3].unwrap_or(0));
-                    add([x, b, y]);
-                    if length(cols, a, y) <= length(cols, x, c) {
-                        add([a, x, y]);
-                        add([a, y, c]);
-                    } else {
-                        add([a, x, c]);
-                        add([x, y, c]);
-                    }
-                }
-                _ => {
-                    let [x, y, z] = m.map(|v| v.unwrap_or(0));
-                    add([t[0], x, z]);
-                    add([x, t[1], y]);
-                    add([z, y, t[2]]);
-                    add([x, y, z]);
-                }
-            }
-        }
-        now = next;
     }
     // 境目で切り直す
     let inside = |v: u32| h[v as usize] <= 0.0;
@@ -537,7 +555,7 @@ pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64
     let ((qi, hi), (qo, ho)) = (side(true), side(false));
     let base = h.len();
     let mut cross: HashMap<(u32, u32), u32> = HashMap::with_capacity(edges.len());
-    for (n, (&(a, b), s)) in edges.iter().zip(region.roots(&qi, &qo, &hi, &ho)).enumerate() {
+    for (n, (&(a, b), s)) in edges.iter().zip(roots(region, &qi, &qo, &hi, &ho)).enumerate() {
         made.push(if inside(a) { (a, b, s) } else { (b, a, s) });
         cross.insert((a, b), (base + n) as u32);
         for (c, (p, q)) in cols.iter_mut().zip(qi.iter().zip(&qo)) {
@@ -567,6 +585,65 @@ pub fn cut_triangles(region: &Region, cols: &mut Cols, tris: &[u32], extent: f64
     Some(Cut { made, tris: out })
 }
 
+/// 印の付いた辺（番号の小さい順の組。重なり無し）の中点を足し、その辺を持つ三角形を割る（隣と点を分け合い、すき間を作らない）。
+/// `verts` は三角形の頂点、`with` は割った三角形に元の印を付け直す
+pub(crate) fn split_marked<T>(cols: &mut Cols, now: Vec<T>, wanted: &[(u32, u32)], made: &mut Vec<Mix>, verts: impl Fn(&T) -> [u32; 3], with: impl Fn([u32; 3], &T) -> T) -> Vec<T> {
+    let length = |cols: &Cols, a: u32, b: u32| cols.iter().map(|c| (c[a as usize] - c[b as usize]).powi(2)).sum::<f64>().sqrt();
+    let count = cols[0].len();
+    let mut touched = vec![false; count];
+    let mut middle: HashMap<(u32, u32), u32> = HashMap::with_capacity(wanted.len());
+    for &(a, b) in wanted {
+        (touched[a as usize], touched[b as usize]) = (true, true);
+        middle.insert((a, b), (count + middle.len()) as u32);
+        made.push((a, b, 0.5));
+        for c in cols.iter_mut() {
+            c.push(0.5 * (c[a as usize] + c[b as usize]));
+        }
+    }
+    // 印の付いた辺を持つ三角形は、状態に関わらず割る（隣と点を分け合い、すき間を作らない）
+    let mut next = Vec::with_capacity(now.len() + 2 * wanted.len());
+    for old in now {
+        let t = verts(&old);
+        let mid = |e: usize| {
+            let (a, b) = (t[e], t[(e + 1) % 3]);
+            if touched[a as usize] && touched[b as usize] { middle.get(&(a.min(b), a.max(b))).copied() } else { None }
+        };
+        let m = [mid(0), mid(1), mid(2)];
+        let mut add = |t: [u32; 3]| next.push(with(t, &old));
+        match m.iter().flatten().count() {
+            0 => add(t),
+            1 => {
+                let e = m.iter().position(|v| v.is_some()).unwrap_or(0);
+                let (a, b, c, x) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3], m[e].unwrap_or(0));
+                add([a, x, c]);
+                add([x, b, c]);
+            }
+            2 => {
+                // 印の無い辺の向かいの頂点 b の角を切り、残りの四角形を短いほうの対角線で分ける
+                let e = (m.iter().position(|v| v.is_none()).unwrap_or(0) + 1) % 3;
+                let (a, b, c) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
+                let (x, y) = (m[e].unwrap_or(0), m[(e + 1) % 3].unwrap_or(0));
+                add([x, b, y]);
+                if length(cols, a, y) <= length(cols, x, c) {
+                    add([a, x, y]);
+                    add([a, y, c]);
+                } else {
+                    add([a, x, c]);
+                    add([x, y, c]);
+                }
+            }
+            _ => {
+                let [x, y, z] = m.map(|v| v.unwrap_or(0));
+                add([t[0], x, z]);
+                add([x, t[1], y]);
+                add([z, y, t[2]]);
+                add([x, y, z]);
+            }
+        }
+    }
+    next
+}
+
 /// 割る辺: いちばん長い辺の半分より長い辺
 fn mark(cols: &Cols, t: &[u32; 3], size: f64, length: &dyn Fn(&Cols, u32, u32) -> f64, wanted: &mut Vec<(u32, u32)>) {
     for e in 0..3 {
@@ -592,10 +669,12 @@ thread_local! {
     static REGION: RefCell<Option<Rc<Region>>> = const { RefCell::new(None) };
     /// 前に範囲を決めてから: 点の座標で切った（1）・切れない道を通った（2）
     static MARKS: Cell<u32> = const { Cell::new(0) };
+    static STAMP: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// 表示範囲を決める（None なら無し）。依頼ごとに必ず呼ぶ
 pub fn set_region(r: Option<Region>) {
+    crate::clip_cap::forget_solids();
     MARKS.with(|m| m.set(0));
     REGION.with(|c| *c.borrow_mut() = r.map(Rc::new));
 }
@@ -606,6 +685,21 @@ pub(crate) fn placed(row: impl Fn(usize) -> ViewRow, rows: usize, dims: usize) -
     // 行の空間より先の座標は、いつも 0
     let rows = (0..region.coords).map(|k| if k < rows { row(k) } else { (0.0, vec![0.0; dims]) }).collect();
     Some(Placed { region, rows })
+}
+
+/// 今の範囲を見分ける文（途中まで作った図を、範囲が変わったら続けないため）
+pub(crate) fn stamp() -> String {
+    STAMP.with(|s| s.borrow().clone())
+}
+
+/// 今の範囲
+pub(crate) fn current() -> Option<Rc<Region>> {
+    REGION.with(|c| c.borrow().clone())
+}
+
+/// 図を作る所で範囲を入れたことを覚える（値の格子。[`crate::clip_volume`]）
+pub(crate) fn note_cut() {
+    MARKS.with(|m| m.set(m.get() | 1));
 }
 
 /// 点の座標で切れない道（外側の境界・像集合）を通ったことを覚える
@@ -634,7 +728,7 @@ pub(crate) fn clip(shape: &NdShape, view: &View, dom: Domain) -> Option<NdShape>
     let extent = (0..3).map(|a| dom.hi[a] - dom.lo[a]).fold(0.0, f64::max);
     let colored = shape.complex.len() == 3 * count;
     let Some((m, grid)) = &shape.grid else {
-        let line = cut_line(region, &cols, extent)?;
+        let line = cut_line(&**region, &cols, extent)?;
         return Some(NdShape {
             points: mix_line(&shape.points, d, &line),
             complex: if colored { mix_line(&shape.complex, 3, &line) } else { Vec::new() },
@@ -648,7 +742,10 @@ pub(crate) fn clip(shape: &NdShape, view: &View, dom: Domain) -> Option<NdShape>
         Some((base, t)) => (*base, std::borrow::Cow::Borrowed(t)),
         None => (count, std::borrow::Cow::Owned(crate::mesh::grid_tris(*m, count))),
     };
-    let cut = cut_triangles(region, &mut cols, &tris, extent, false)?;
+    if shape.solid && shape.tris.is_none() {
+        crate::clip_cap::note_solid(shape, view, rows, &tris, *m, dom);
+    }
+    let cut = cut_triangles(&**region, &mut cols, &tris, extent, false)?;
     let mut points = shape.points.clone();
     let mut complex = shape.complex.clone();
     let gd = if shape.solid { 3 } else { 2 };
@@ -659,6 +756,95 @@ pub(crate) fn clip(shape: &NdShape, view: &View, dom: Domain) -> Option<NdShape>
         mix_vertices(&mut complex, 3, &cut.made);
     }
     Some(NdShape { points, complex, grid: Some((*m, grid)), solid: false, tris: Some((base, cut.tris)), apparent: None, ..*shape })
+}
+
+/// 写像の元の側の点を、写した先の世界の座標で調べる（像集合の図。元の図の頂点の置き方に関わらず、境目を元の側の根で求める）
+struct Mapped<'a> {
+    placed: &'a Placed,
+    dims: usize,
+    arity: usize,
+    map: &'a dyn Fn(&[f32]) -> Vec<f64>,
+    /// 元の側の箱での、写した先の成分の範囲（分からなければ None）
+    boxes: &'a dyn Fn(&[Interval]) -> Option<Vec<Interval>>,
+}
+
+impl Placed {
+    /// 図形の点（`arity` 個ずつ。残りの座標は 0）の h
+    fn values(&self, points: &[f64], arity: usize) -> Vec<f64> {
+        let cols: Cols = self
+            .rows
+            .iter()
+            .map(|(c0, cs)| points.chunks_exact(arity).map(|p| if p.iter().all(|v| v.is_finite()) { c0 + cs.iter().zip(p).filter(|(c, _)| **c != 0.0).map(|(c, x)| c * x).sum::<f64>() } else { f64::NAN }).collect())
+            .collect();
+        let bad: Vec<bool> = points.chunks_exact(arity).map(|p| p.iter().any(|v| !v.is_finite())).collect();
+        self.region.values(&cols).into_iter().zip(bad).map(|(h, bad)| if bad { f64::INFINITY } else { h }).collect()
+    }
+}
+
+impl Inside for Mapped<'_> {
+    fn values(&self, cols: &[Vec<f64>]) -> Vec<f64> {
+        let pts: Vec<f32> = (0..cols[0].len()).flat_map(|k| [0, 1, 2].map(|a| cols[a][k] as f32)).collect();
+        if pts.is_empty() { Vec::new() } else { self.placed.values(&(self.map)(&pts), self.arity) }
+    }
+    fn range(&self, b: &[Interval]) -> (f64, f64) {
+        let Some(p) = (self.boxes)(b) else { return (f64::NEG_INFINITY, f64::INFINITY) };
+        let full = |k: usize| p.get(k).copied().unwrap_or(Interval::point(0.0));
+        let rows: Vec<Interval> = self
+            .placed
+            .rows
+            .iter()
+            .map(|(c0, cs)| {
+                let (mut lo, mut hi) = (*c0, *c0);
+                for (k, &c) in cs.iter().enumerate().take(self.dims).filter(|(_, c)| **c != 0.0) {
+                    let i = full(k);
+                    (lo, hi) = (lo + if c > 0.0 { c * i.lo } else { c * i.hi }, hi + if c > 0.0 { c * i.hi } else { c * i.lo });
+                }
+                let e = 1e-6 * (lo.abs() + hi.abs());
+                Interval::new(lo - e, hi + e)
+            })
+            .collect();
+        self.placed.region.range(&rows)
+    }
+}
+
+/// 像集合の、元の側の図 `m`（線なら `curve`）を、写した先が範囲に入る所だけにする
+pub(crate) fn clip_source(m: &mut crate::mesh::Mesh, curve: bool, view: &View, dims: usize, arity: usize, map: &dyn Fn(&[f32]) -> Vec<f64>, boxes: &dyn Fn(&[Interval]) -> Option<Vec<Interval>>) {
+    let Some(placed) = view.region.as_ref() else { return };
+    note_cut();
+    let inside = Mapped { placed, dims, arity, map, boxes };
+    let n = m.positions.len() / 3;
+    let mut cols: Cols = (0..3).map(|a| m.positions.iter().skip(a).step_by(3).map(|v| *v as f64).collect()).collect();
+    let wide = |v: &[f32]| if n > 0 && !v.is_empty() && v.len() % n == 0 { v.len() / n } else { 0 };
+    if curve {
+        let Some(line) = cut_line(&inside, &cols, 0.0) else { return };
+        for v in [&mut m.positions, &mut m.normals, &mut m.grid_coords, &mut m.complex] {
+            let w = wide(v);
+            if w > 0 {
+                *v = mix_line(v, w, &line);
+            }
+        }
+        return;
+    }
+    let Some(cut) = cut_triangles(&inside, &mut cols, &m.indices, 0.0, false) else { return };
+    for v in [&mut m.positions, &mut m.normals, &mut m.grid_coords, &mut m.complex] {
+        let w = wide(v);
+        if w > 0 {
+            mix_vertices(v, w, &cut.made);
+        }
+    }
+    m.indices = cut.tris;
+    m.lod.clear();
+    m.lod_mesh = None;
+}
+
+/// 写した点（`arity` 個ずつ）が、範囲の外か（面・線の縁は丸めの分だけ許す）。範囲が無ければ空
+pub(crate) fn mapped_outside(view: &View, points: &[f64], arity: usize) -> Vec<bool> {
+    let Some(placed) = view.region.as_ref() else { return Vec::new() };
+    note_cut();
+    placed.region.tol.set([ROUNDED[0] * 10.0; 2]);
+    let h = placed.values(points, arity);
+    placed.region.tol.set(EXACT);
+    h.into_iter().map(|h| h > 0.0).collect()
 }
 
 trait Mixed: Copy {
@@ -871,7 +1057,7 @@ impl Region {
         if !ends.is_empty() {
             let (a, b): (Vec<_>, Vec<_>) = ends.iter().copied().unzip();
             let (ha, hb): (Vec<_>, Vec<_>) = found.into_iter().unzip();
-            for ((a, b), s) in ends.iter().zip(self.roots(&columns(&a), &columns(&b), &ha, &hb)) {
+            for ((a, b), s) in ends.iter().zip(roots(self, &columns(&a), &columns(&b), &ha, &hb)) {
                 push([lerp(a[0], b[0], s), lerp(a[1], b[1], s)]);
             }
         }
@@ -909,6 +1095,7 @@ pub fn clip_region_set(text: &str, definitions: &str, param_names: &str, param_v
 /// [`clip_region_set`] の中身（テストからも呼ぶ）
 pub fn read_region(text: &str, definitions: &str, param_names: &str, param_values: &[f64]) -> Result<String, String> {
     set_region(None);
+    STAMP.with(|s| s.borrow_mut().clear());
     if text.trim().is_empty() {
         return Ok(String::new());
     }
@@ -921,6 +1108,7 @@ pub fn read_region(text: &str, definitions: &str, param_names: &str, param_value
     let _defs = crate::generic::install(definitions, &mut rows, &params)?;
     let region = Region::parse(&rows[0], &params)?;
     let used = region.used_params.join(",");
+    STAMP.with(|s| *s.borrow_mut() = format!("{text}|{definitions}|{param_names}|{param_values:?}"));
     set_region(Some(region));
     Ok(used)
 }
@@ -993,13 +1181,13 @@ pub fn clip_region_cut(positions: &[f32], indices: &[u32], dots: bool, offset: &
         }
     }
     let cut = if !indices.is_empty() {
-        cut_triangles(&region, &mut cols, indices, extent, again).map(|cut| (cut.made, cut.tris))
+        cut_triangles(&*region, &mut cols, indices, extent, again).map(|cut| (cut.made, cut.tris))
     } else if dots {
         let h = region.values(&cols);
         let kept: Vec<Mix> = (0..count).filter(|&k| h[k] <= 0.0 && cols[0][k].is_finite()).map(|k| (k as u32, k as u32, 0.0)).collect();
         (kept.len() < count).then(|| (kept, Vec::new()))
     } else {
-        cut_line(&region, &cols, extent).map(|line| (line, Vec::new()))
+        cut_line(&*region, &cols, extent).map(|line| (line, Vec::new()))
     };
     region.tol.set(EXACT);
     let (made, tris) = cut?;
@@ -1054,14 +1242,6 @@ impl Region {
     pub fn shell(&self, lo: &[f64], hi: &[f64], axes: [usize; 3], cells: usize) -> (Vec<f64>, Vec<u32>) {
         let none = (Vec::new(), Vec::new());
         let Some(t) = self.tight_box(lo, hi) else { return none };
-        let size = axes.map(|a| t.hi[a] - t.lo[a]);
-        let step = size.iter().fold(0.0f64, |a, &b| a.max(b)) / cells as f64;
-        if !(step > 0.0) {
-            return none;
-        }
-        // 平らな面が格子の点にちょうど乗らないように、箱の外側へ半端にはみ出させる
-        let count = size.map(|s| (s / step).ceil() as usize + 3);
-        let from: [f64; 3] = std::array::from_fn(|i| 0.5 * (t.lo[axes[i]] + t.hi[axes[i]]) - 0.5 * step * (count[i] - 1) as f64 + 0.137 * step);
         let value = |p: &[[f64; 3]]| -> Vec<f64> {
             let cols: Cols = (0..lo.len().max(self.coords))
                 .map(|k| match axes.iter().position(|&a| a == k) {
@@ -1077,74 +1257,87 @@ impl Region {
             }
             h
         };
-        let id = |c: [usize; 3]| c[0] + count[0] * (c[1] + count[1] * c[2]);
-        let mut points = Vec::with_capacity(count.iter().product());
-        for k in 0..count[2] {
-            for j in 0..count[1] {
-                for i in 0..count[0] {
-                    let c = [i, j, k];
-                    points.push(std::array::from_fn(|a| from[a] + step * c[a] as f64));
-                }
-            }
-        }
-        let h = value(&points);
-        // 立方体を、向かい合う頂点を結ぶ 6 つの四面体に分ける（隣の立方体と面の分け方がそろう）
-        const PATHS: [[usize; 2]; 6] = [[1, 3], [3, 2], [2, 6], [6, 4], [4, 5], [5, 1]];
-        let mut index: HashMap<(usize, usize), u32> = HashMap::new();
-        let mut edges: Vec<(usize, usize)> = Vec::new();
-        let mut tris: Vec<u32> = Vec::new();
-        for k in 0..count[2] - 1 {
-            for j in 0..count[1] - 1 {
-                for i in 0..count[0] - 1 {
-                    let v: [usize; 8] = std::array::from_fn(|c| id([i + (c & 1), j + (c >> 1 & 1), k + (c >> 2 & 1)]));
-                    if v.iter().all(|&p| h[p] <= 0.0) || v.iter().all(|&p| h[p] > 0.0) {
-                        continue;
-                    }
-                    for [a, b] in PATHS {
-                        let (inside, outside): (Vec<usize>, Vec<usize>) = [v[0], v[a], v[b], v[7]].into_iter().partition(|&p| h[p] <= 0.0);
-                        let mut on = |p: usize, q: usize| {
-                            *index.entry((p, q)).or_insert_with(|| {
-                                edges.push((p, q));
-                                edges.len() as u32 - 1
-                            })
-                        };
-                        match (&inside[..], &outside[..]) {
-                            (&[p], &[x, y, z]) => tris.extend([on(p, x), on(p, y), on(p, z)]),
-                            (&[x, y, z], &[p]) => tris.extend([on(x, p), on(y, p), on(z, p)]),
-                            (&[p, q], &[x, y]) => {
-                                let e = [on(p, x), on(p, y), on(q, y), on(q, x)];
-                                tris.extend([e[0], e[1], e[2], e[0], e[2], e[3]]);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-        }
-        let mut span: Vec<(f64, f64)> = vec![(0.0, 1.0); edges.len()];
-        let mix = |&(p, q): &(usize, usize), t: f64| -> [f64; 3] { std::array::from_fn(|a| lerp(points[p][a], points[q][a], t)) };
-        for _ in 0..14 {
-            if edges.is_empty() {
-                break;
-            }
-            let at: Vec<[f64; 3]> = edges.iter().zip(&span).map(|(e, s)| mix(e, 0.5 * (s.0 + s.1))).collect();
-            for (s, h) in span.iter_mut().zip(value(&at)) {
-                let m = 0.5 * (s.0 + s.1);
-                if h <= 0.0 { s.0 = m } else { s.1 = m }
-            }
-        }
-        // 面の向き: 内側から外側へ
-        for t in tris.chunks_exact_mut(3) {
-            let p = [t[0], t[1], t[2]].map(|v| mix(&edges[v as usize], span[v as usize].0));
-            let (u, w) = ([0, 1, 2].map(|a| p[1][a] - p[0][a]), [0, 1, 2].map(|a| p[2][a] - p[0][a]));
-            let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-            let (a, b) = edges[t[0] as usize];
-            if (0..3).map(|k| n[k] * (points[b][k] - points[a][k])).sum::<f64>() < 0.0 {
-                t.swap(1, 2);
-            }
-        }
-        (edges.iter().zip(&span).flat_map(|(e, s)| mix(e, s.0)).collect(), tris)
+        level_surface(&value, axes.map(|a| t.lo[a]), axes.map(|a| t.hi[a]), cells)
     }
+}
+
+/// 値が 0 以下の所を包む閉じた面を、[lo, hi] を少しはみ出す `cells` 分割の格子で作る（頂点 3 個ずつと三角形。頂点は二分法で境目に寄せる）
+pub(crate) fn level_surface(value: &dyn Fn(&[[f64; 3]]) -> Vec<f64>, lo: [f64; 3], hi: [f64; 3], cells: usize) -> (Vec<f64>, Vec<u32>) {
+    let size = std::array::from_fn::<f64, 3, _>(|a| hi[a] - lo[a]);
+    let step = size.iter().fold(0.0f64, |a, &b| a.max(b)) / cells as f64;
+    if !(step > 0.0) {
+        return (Vec::new(), Vec::new());
+    }
+    // 平らな面が格子の点にちょうど乗らないように、箱の外側へ半端にはみ出させる
+    let count = size.map(|s| (s / step).ceil() as usize + 3);
+    let from: [f64; 3] = std::array::from_fn(|i| 0.5 * (lo[i] + hi[i]) - 0.5 * step * (count[i] - 1) as f64 + 0.137 * step);
+    let id = |c: [usize; 3]| c[0] + count[0] * (c[1] + count[1] * c[2]);
+    let mut points = Vec::with_capacity(count.iter().product());
+    for k in 0..count[2] {
+        for j in 0..count[1] {
+            for i in 0..count[0] {
+                let c = [i, j, k];
+                points.push(std::array::from_fn(|a| from[a] + step * c[a] as f64));
+            }
+        }
+    }
+    let h = value(&points);
+    // 立方体を、向かい合う頂点を結ぶ 6 つの四面体に分ける（隣の立方体と面の分け方がそろう）
+    const PATHS: [[usize; 2]; 6] = [[1, 3], [3, 2], [2, 6], [6, 4], [4, 5], [5, 1]];
+    let mut index: HashMap<(usize, usize), u32> = HashMap::new();
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    let mut tris: Vec<u32> = Vec::new();
+    for k in 0..count[2] - 1 {
+        for j in 0..count[1] - 1 {
+            for i in 0..count[0] - 1 {
+                let v: [usize; 8] = std::array::from_fn(|c| id([i + (c & 1), j + (c >> 1 & 1), k + (c >> 2 & 1)]));
+                if v.iter().all(|&p| h[p] <= 0.0) || v.iter().all(|&p| h[p] > 0.0) {
+                    continue;
+                }
+                for [a, b] in PATHS {
+                    let (inside, outside): (Vec<usize>, Vec<usize>) = [v[0], v[a], v[b], v[7]].into_iter().partition(|&p| h[p] <= 0.0);
+                    let mut on = |p: usize, q: usize| {
+                        *index.entry((p, q)).or_insert_with(|| {
+                            edges.push((p, q));
+                            edges.len() as u32 - 1
+                        })
+                    };
+                    match (&inside[..], &outside[..]) {
+                        (&[p], &[x, y, z]) => tris.extend([on(p, x), on(p, y), on(p, z)]),
+                        (&[x, y, z], &[p]) => tris.extend([on(x, p), on(y, p), on(z, p)]),
+                        (&[p, q], &[x, y]) => {
+                            let e = [on(p, x), on(p, y), on(q, y), on(q, x)];
+                            tris.extend([e[0], e[1], e[2], e[0], e[2], e[3]]);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    let mut span: Vec<(f64, f64)> = vec![(0.0, 1.0); edges.len()];
+    let mix = |&(p, q): &(usize, usize), t: f64| -> [f64; 3] { std::array::from_fn(|a| lerp(points[p][a], points[q][a], t)) };
+    for _ in 0..14 {
+        if edges.is_empty() {
+            break;
+        }
+        let at: Vec<[f64; 3]> = edges.iter().zip(&span).map(|(e, s)| mix(e, 0.5 * (s.0 + s.1))).collect();
+        for (s, h) in span.iter_mut().zip(value(&at)) {
+            let m = 0.5 * (s.0 + s.1);
+            if h <= 0.0 { s.0 = m } else { s.1 = m }
+        }
+    }
+    // 面の向き: 内側から外側へ
+    for t in tris.chunks_exact_mut(3) {
+        let p = [t[0], t[1], t[2]].map(|v| mix(&edges[v as usize], span[v as usize].0));
+        let (u, w) = ([0, 1, 2].map(|a| p[1][a] - p[0][a]), [0, 1, 2].map(|a| p[2][a] - p[0][a]));
+        let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        let (a, b) = edges[t[0] as usize];
+        if (0..3).map(|k| n[k] * (points[b][k] - points[a][k])).sum::<f64>() < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    (edges.iter().zip(&span).flat_map(|(e, s)| mix(e, s.0)).collect(), tris)
 }
 
 /// 線分の、範囲の内側の部分（[`Region::segments`]）。範囲が無ければそのまま
@@ -1153,13 +1346,15 @@ pub fn clip_region_segments(points: &[f64], size: usize) -> Vec<f64> {
     REGION.with(|c| c.borrow().clone()).map_or_else(|| points.to_vec(), |r| r.segments(points, size))
 }
 
-/// 範囲を包む面（[`Region::shell`]）。頂点の数・頂点（3 個ずつ）・三角形の順に並べる
+/// 範囲を包む面（[`crate::clip_cap::shell`]。面ごとに作るので、角・箱の端がぎざぎざにならない）。頂点の数・頂点（3 個ずつ）・三角形の順に並べる
 #[wasm_bindgen]
-pub fn clip_region_shell(lo: &[f64], hi: &[f64], axes: &[u32], cells: usize) -> Vec<f64> {
+pub fn clip_region_shell(lo: &[f64], hi: &[f64], axes: &[u32]) -> Vec<f64> {
     let (Some(r), &[x, y, z]) = (REGION.with(|c| c.borrow().clone()), axes) else { return Vec::new() };
-    let (points, tris) = r.shell(lo, hi, [x as usize, y as usize, z as usize], cells);
-    let mut out = vec![(points.len() / 3) as f64];
-    out.extend(&points);
-    out.extend(tris.iter().map(|&t| t as f64));
+    let axes = [x as usize, y as usize, z as usize];
+    let end = |e: &[f64]| axes.map(|a| e.get(a).copied().unwrap_or(0.0));
+    let c = crate::clip_cap::shell(&r, &crate::clip_cap::Place { axes, slice: lo.to_vec() }, end(lo), end(hi));
+    let mut out = vec![(c.positions.len() / 3) as f64];
+    out.extend(&c.positions);
+    out.extend(c.tris.iter().map(|&t| t as f64));
     out
 }
