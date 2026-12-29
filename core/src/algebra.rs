@@ -36,6 +36,7 @@ pub(crate) mod ordered;
 mod opens;
 pub(crate) mod read;
 mod rewrite;
+mod things;
 
 pub use eval::{Algebra, Elem};
 // find・from_order・from_tables・models は、BA5〜BA10 の担当が使う口
@@ -222,7 +223,7 @@ pub(crate) fn hidden(k: &str, tail: &str) -> String {
 }
 
 /// 記号の隠れた関数の名前
-fn star_name(c: char) -> String {
+pub(crate) fn star_name(c: char) -> String {
     if crate::operations::is_own(c) {
         return format!("{{own{}{MARK}op}}", c as u32 - 0xE200);
     }
@@ -261,7 +262,7 @@ fn nameless(line: &str) -> bool {
     let parts = read::parens(line.trim()).and_then(crate::views::split_args);
     let sign = |t: &str| {
         let mut cs = t.trim().chars();
-        cs.next().is_some_and(|c| matches!(c, '+' | '*' | '×' | '⊓' | '⊔' | '≤' | '⊆' | '∣' | '∩' | '∪' | '∧' | '∨') || crate::operations::is_star(c) || crate::operations::is_own(c)) && cs.next().is_none()
+        cs.next().is_some_and(|c| matches!(c, '+' | '*' | '×' | '∘' | '⊓' | '⊔' | '≤' | '⊆' | '∣' | '∩' | '∪' | '∧' | '∨') || crate::operations::is_star(c) || crate::operations::is_own(c)) && cs.next().is_none()
     };
     parts.is_some_and(|p| (2..=3).contains(&p.len()) && p[1..].iter().all(|a| sign(&a.text)))
 }
@@ -376,6 +377,15 @@ impl World {
         out.sets = out.values.keys().filter(|n| table.carrier(&crate::views::written(n)).is_some()).cloned().collect();
         for (k, s) in out.sources.iter_mut() {
             let Ok(source) = s else { continue };
+            // 集合・行列・関数を受ける演算は、有限の台の表で、決まりの式のまま計算する（文書 43 の OP3）
+            if source.carrier.as_ref().is_some_and(|c| !matches!(c.form, Form::Infinite | Form::Opens)) {
+                let general: Vec<(Role, char, (Vec<Vec<String>>, String))> = source.ops.iter().filter_map(|(r, o)| if let OpDef::Sign(c) = o { crate::operations::rule(*c).map(|x| (*r, *c, x)) } else { None }).collect();
+                for (role, c, (ps, body)) in general {
+                    let s = Rc::make_mut(source);
+                    s.sign = s.sign.or(Some(c));
+                    s.ops.insert(role, OpDef::Rule(ps, body));
+                }
+            }
             let flavor = flavor(source, &table);
             // 元が組のとき、決めた記号 ⋆ は成分の文字の付いた右辺で計算する（隠れた関数は、組を受け取れない）
             if flavor == Ok(Flavor::Table) {
@@ -404,6 +414,11 @@ impl World {
         let k = crate::views::unwritten(g);
         let one = self.sources.get(&k)?.as_ref().is_ok_and(|s| s.shape == Shape::One);
         (one && !h.contains('/') && !h.contains('=')).then_some((k, h.trim()))
+    }
+
+    /// 引数の無い定義の行の右辺
+    pub(crate) fn value(&self, name: &str) -> Option<&String> {
+        self.values.get(&crate::views::unwritten(name))
     }
 
     /// 構造の間の矢印の写像の両側
@@ -510,6 +525,10 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
         }
         Flavor::Rule => {}
     }
+    // 行列の全体は、成分の式で調べる（`structure/matrices.rs`）
+    if s.carrier.as_ref().is_some_and(|c| crate::structure::matrices::size(&c.text).is_some()) {
+        return Ok(out);
+    }
     // 順序だけの代数の演算は、表ができてから（verify）。それまでは値の無い関数
     let unknown = |role: Role| format!("{}{}=((0)/(0))", hidden(k, role.tail()), if role == Role::Not { "(x)" } else { "(x,y)" });
     if s.order.is_some() {
@@ -537,10 +556,14 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
             out.push(unknown(*role));
             continue;
         }
+        // 関数の合成。値は `things` が決める
+        if matches!((op, s.carrier.as_ref().map(|c| &c.form)), (OpDef::Sign('∘'), Some(Form::Listed(_)))) {
+            continue;
+        }
         let (params, body) = match op {
             OpDef::Rule(params, body) => (params.iter().flatten().map(|p| crate::views::written(p)).collect::<Vec<_>>().join(","), body.clone()),
             op => {
-                let args = if *role == Role::Not { "x" } else { ["x,y", "x,y,z,w", "x,y,z,u,v,w"][size - 1] };
+                let args = if *role == Role::Not { "x" } else { ["x,y", "x,y,z,w", "x,y,z,u,v,w", "x,y,z,w,p,q,u,v"][size - 1] };
                 let body = match op {
                     OpDef::Sign('¬') => "¬x".to_string(),
                     OpDef::Sign('×') => "x*y".to_string(),

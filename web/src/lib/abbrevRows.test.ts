@@ -26,6 +26,9 @@ check('ギリシャ文字・添字の名前', lines('\\alpha,c_1=\\frac{1}{2}'),
 check('右辺の括弧の中のカンマで分けない', lines('a,b=\\max\\left(1,2\\right)'), ['a=\\max\\left(1,2\\right)', 'b=\\max\\left(1,2\\right)'])
 check('文（パラメータ）', splitDefinitions('a,b=1')?.message, 'パラメータの定義は、1 行に 1 つだけ書いてください（「a = 1」と「b = 1」の 2 行に分けられます）')
 check('文（関数）', splitDefinitions('f\\left(x\\right)=x^2,g\\left(x\\right)=x^3')?.message, '関数の定義は、1 行に 1 つだけ書いてください（「f(x) = x^2」と「g(x) = x^3」の 2 行に分けられます）')
+check('分ける（初項をまとめた漸化式）', splitDefinitions('a_{n+2}=a_{n+1}+a_n,a_1=a_2=1')?.lines, ['a_{n+2}=a_{n+1}+a_n', 'a_1=1', 'a_2=1'])
+check('分ける（連立の括弧の漸化式）', splitDefinitions('\\begin{cases}a_1=2\\\\a_{n+1}=3a_n\\end{cases}')?.lines, ['a_1=2', 'a_{n+1}=3a_n'])
+check('分けない（連立の方程式）', splitDefinitions('\\begin{cases}x+y=2\\\\x-y=0\\end{cases}'), null)
 check('文（漸化式）', splitDefinitions('a_{n+1}=2a_n+1,a_1=1')?.message?.startsWith('漸化式と初項（数列の定義）は、1 行に 1 つだけ'), true)
 // 分けないもの: 座標の連立・点・ふつうの式・関係の並び
 check('x, y = 1 は連立の式', lines('x,y=1'), null)

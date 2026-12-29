@@ -61,5 +61,9 @@ check('視点の移動も読み込む', parseView({ v: 1, n: 4, eye: { '3': 2, '
 check('範囲を画面に固定', [parseView({ v: 1, n: 4, range: 'screen' }), parseView({ v: 1, n: 4, range: 'x' }), enter(5, { ...enter(4), range: 'screen' })], [{ v: 1, n: 4, look: 'lens', range: 'screen' }, { v: 1, n: 4, look: 'lens' }, { v: 1, n: 5, look: 'lens', range: 'screen' }])
 check('読み込み', [parseView({ v: 1, n: 5, look: 'keep' }), parseView({ v: 1, n: 4 })], [{ v: 1, n: 5, look: 'keep' }, { v: 1, n: 4, look: 'lens' }])
 check('読めないものは今までの表示', [undefined, null, 4, {}, { v: 2, n: 4 }, { v: 1, n: 3 }, { v: 1, n: 101 }, { v: 1, n: 4.5 }, { v: 1, n: '4' }].map((r) => parseView(r) ?? null), Array(9).fill(null))
+// 奥行きにする座標: 並びの 4 番目に来る。画面の座標・見ていない座標なら、いつもの並び
+const s012 = { axes: [0, 1, 2] as [number, number, number] }
+check('奥行きを選ぶ', [observedAxes(s012, 6, 5), observedAxes(s012, 6, 3), observedAxes(s012, 6, 1), observedAxes(s012, 5, 7), observedAxes({ axes: [4, 0, 2] }, 5, 3)], [[0, 1, 2, 5, 3, 4], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4], [4, 0, 2, 3, 1]])
+check('奥行きの保存', [parseView({ v: 1, n: 6, depth: 5 })?.depth, parseView({ v: 1, n: 6, depth: 6 })?.depth, enter(5, { ...enter(6), depth: 5 }).depth, enter(6, { ...enter(5), depth: 4 }).depth], [5, undefined, undefined, 4])
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('ndView: すべて成功')

@@ -4,8 +4,8 @@
 // （App.svelte の axiomRows）、同じ名前の定義の 2 つ目とは数えず、1 行を直したら x を使う行を全部計算し直す。
 
 const NAME = String.raw`(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)`
-/** 動く番号の文字の付いた導関数の式の頭 `x_(i)''=`・`@diff(t,2) x_(i) =`（行の始まりか、カンマの後） */
-const EQUATION = new RegExp(String.raw`(?:^|,)\s*(?:@diff\(t(?:,\d+)?\)\s*(${NAME})_\([a-df-su-z]\)|(${NAME})\s*_\([a-df-su-z]\)\s*['′]+)\s*(?:\(t\))?\s*=(?!=)`, 'g')
+/** 動く番号の文字の付いた導関数の式の頭 `x_(i)''=`・`@diff(t,2) x_(i) =`（行の始まりか、カンマの後）。座標の文字 p_x・p_q・p_r は名前の一部（odeSystems.ts） */
+const EQUATION = new RegExp(String.raw`(?:^|,)\s*(?:@diff\(t(?:,\d+)?\)\s*(${NAME})_\([a-df-psu-w]\)|(${NAME})\s*_\([a-df-psu-w]\)\s*['′]+)\s*(?:\(t\))?\s*=(?!=)`, 'g')
 /** 成分の頭 `x_(i)'(0)=`・`x_0=`・`x(0)=`（名前・番号・導関数の印・括弧の中） */
 const HEAD = new RegExp(String.raw`^\s*(?:@diff\(t(?:,\d+)?\)\s*)?(${NAME})\s*(?:_(\d+|\([^()]*\)))?\s*(['′]*)\s*(?:\(([^()=]*)\))?\s*=(?!=)`)
 

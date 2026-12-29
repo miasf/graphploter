@@ -294,7 +294,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
         return Ok(None);
     }
     // 名前だけの命題論理の行（x∨y・スライダーと同じ名前でも）は、今の読みのまま
-    if crate::logic::propositional(source, &crate::expand::names(), &crate::expand::set_def).is_some() {
+    let (names, sets) = (crate::expand::names(), crate::expand::set_def);
+    if crate::logic::propositional(source, &names, &sets).is_some() || crate::logic::quantified_propositional(source, &names, &sets).is_some() {
         return Ok(None);
     }
     // 式の一覧の行（もう書き直してある）から、名前の種類を読む

@@ -25,18 +25,20 @@ fn inside(t: &str) -> Option<&str> {
     (s.tok(0) == Some(&Tok::LParen) && s.close(0) == s.len_tokens().checked_sub(1)).then(|| t[1..t.len() - 1].trim())
 }
 
+/// 組 `((1,2,2),4)` の、番号と値の文
+pub(super) fn pair(t: &str) -> Option<(Vec<String>, String)> {
+    let parts = split(inside(t)?, |c| c == ',');
+    let [index, value] = parts.as_slice() else { return None };
+    let index: Vec<String> = split(inside(index)?, |c| c == ',').into_iter().map(String::from).collect();
+    (index.len() > 1).then(|| (index, value.to_string()))
+}
+
 fn read(body: &str) -> Option<Written<'_>> {
     let inner = body.trim().strip_prefix('⦃')?.strip_suffix('⦄')?;
     let (left, conditions) = match split(inner, |c| c == '∣').as_slice() {
         [l] => (*l, Vec::new()),
         [l, c] => (*l, split(c, |c| c == ',' || c == '∧')),
         _ => return None,
-    };
-    let pair = |t: &str| -> Option<(Vec<String>, String)> {
-        let parts = split(inside(t)?, |c| c == ',');
-        let [index, value] = parts.as_slice() else { return None };
-        let index: Vec<String> = split(inside(index)?, |c| c == ',').into_iter().map(String::from).collect();
-        (index.len() > 1).then(|| (index, value.to_string()))
     };
     let pairs = split(left, |c| c == ',').into_iter().map(pair).collect::<Option<Vec<_>>>()?;
     (pairs.len() == 1 || conditions.is_empty()).then_some(Written { pairs, conditions })

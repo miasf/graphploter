@@ -97,6 +97,7 @@ fn recip(b: Interval) -> Iv {
     Interval::new(1.0 / b.hi, 1.0 / b.lo).widen()
 }
 
+#[inline]
 pub(crate) fn div(a: Interval, b: Interval) -> Iv {
     mul(a, recip(b)?)
 }

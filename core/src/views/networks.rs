@@ -77,7 +77,12 @@ fn declared(s: &Shown, params: &Params) -> Scene {
         .map(|(n, shape)| {
             crate::views::note_sliders(&shape.join(","), params);
             let what = if shape.len() == 2 { "行列" } else { "テンソル" };
-            format!("{} は {} の{what}", shown_name(n), shape.iter().map(|t| net::size_text(t, params)).collect::<Vec<_>>().join("×"))
+            let sizes: Vec<String> = shape.iter().map(|t| net::size_text(t, params)).collect();
+            // 軸の数と成分の数（大きさが文字なら、軸の数だけ）
+            let count = sizes.iter().map(|t| t.replace(',', "").parse::<u128>().ok()).try_fold(1u128, |a, b| a.checked_mul(b?));
+            let count = count.map_or(String::new(), |c| format!("、成分 {c} 個"));
+            let about = if shape.len() > 2 { format!("（軸 {} 本{count}）", shape.len()) } else { String::new() };
+            format!("{} は {} の{what}{about}", shown_name(n), sizes.join("×"))
         })
         .collect();
     let mut out = Scene::new(format!("{}（形だけ）", words.join("、")));

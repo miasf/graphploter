@@ -8,6 +8,7 @@
 //!   `crate::timing` でやる。ここで時計は読まない）
 //! - 結果は機械・`HashMap` の順番に依らないこと（同じ入力なら、いつでも同じ数）
 
+pub mod amoeba;
 pub mod bins;
 pub mod bdd;
 pub mod canonical;
@@ -19,9 +20,12 @@ pub mod decompose;
 pub mod dist;
 pub mod edge_bits;
 pub mod elimination;
+pub mod expansion;
 pub mod exterior;
 pub mod finite_algebra;
+pub mod hidden;
 pub mod kripke;
+pub mod fredholm;
 pub mod lattice;
 pub mod links;
 pub mod lsq;
@@ -29,14 +33,19 @@ pub mod markov;
 pub mod matrices;
 pub mod matrix_family;
 pub mod multilinear;
+pub mod multipole;
 pub mod networks;
 pub mod order;
+pub mod orthogonal;
+pub mod ordered;
+pub mod path_words;
 pub mod pde1;
 pub mod pde2;
 pub mod plane;
 pub mod plane_transform;
 pub mod poset;
 pub mod principal;
+pub mod ray;
 pub mod rng;
 pub mod spline;
 pub mod spread;

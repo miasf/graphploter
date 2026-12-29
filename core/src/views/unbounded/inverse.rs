@@ -59,7 +59,9 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         }
         [(k, sign @ ('∈' | '∉'))] => {
             let m = settled(row, base(&text[k + sign.len_utf8()..]).ok_or("逆極限は、\\varprojlim_n ℤ/pⁿℤ の形だけ読めます")?)?;
-            member(row, text[..k].trim(), sign == '∈', &m).map(Shaped::Scene)
+            let mut s = member(row, text[..k].trim(), sign == '∈', &m)?;
+            s.note(format!("元の条件: どの番号 n でも、aₙ₊₁ と aₙ の差が {m}ⁿ で割れること（aₙ₊₁ を {m}ⁿ で割った余りが aₙ）"));
+            Ok(Shaped::Scene(s))
         }
         _ => Err("逆極限の行に書けるのは、その集合だけか、元の所属（(1, 3, 3, 11, …) ∈ …・−1 ∈ …）です".into()),
     }
@@ -88,6 +90,12 @@ fn member(row: &Row, left: &str, want: bool, m: &Int) -> Result<Scene, String> {
                 broken(row, &mut s, m, &w[0], &w[1]);
                 return Ok(s);
             }
+        }
+        // 1 つの規則に決まる並び (1,1,1,…)・(1,3,7,15,…) は、その番号の式で
+        if let Some((rule, shown)) = regular(&v) {
+            let mut s = member(row, &if rule.contains('^') { format!("@seqof(n) ({rule})") } else { rule }, want, m)?;
+            s.note(format!("「…」の先は {shown} と読みました"));
+            return Ok(s);
         }
         let mut s = open(&format!("書いた {} 個まではつじつまが合っていますが、… の先の規則が決まっていません", v.len()));
         s.note("番号の式 (2ⁿ − 1)_n か、整数・分数 1 つで書くと決まります");
@@ -154,6 +162,34 @@ fn member(row: &Row, left: &str, want: bool, m: &Int) -> Result<Scene, String> {
             Ok(open("40 番までは合っていますが、いつも合うとは示せていません"))
         }
     }
+}
+
+/// 書いてある整数の並びに合う規則（どれも同じ数（3 個から）・$cr^n+d$（4 個から））の、計算エンジンの文と見せる文
+fn regular(v: &[Int]) -> Option<(String, String)> {
+    if v.len() >= 3 && v.windows(2).all(|w| w[0] == w[1]) {
+        return Some((v[0].to_string(), format!("どの項も {}", v[0])));
+    }
+    if v.len() < 4 {
+        return None;
+    }
+    let d: Vec<Int> = v.windows(2).map(|w| &w[1] - &w[0]).collect();
+    if d.iter().any(|d| d.is_zero()) || !(&d[1] % &d[0]).is_zero() {
+        return None;
+    }
+    let r = &d[1] / &d[0];
+    if r < Int::from(2) || !d.windows(2).all(|w| w[1] == &w[0] * &r) {
+        return None;
+    }
+    // a_1 = cr + d、差 d_1 = cr(r − 1)
+    let q = &r * (&r - Int::ONE);
+    if !(&d[0] % &q).is_zero() {
+        return None;
+    }
+    let c = &d[0] / &q;
+    let rest = &v[0] - &c * &r;
+    let text = format!("({c})*{r}^(n)+({rest})");
+    let show = format!("{}{r}ⁿ{}", if c == Int::ONE { String::new() } else { format!("{c}·") }, if rest.is_zero() { String::new() } else if rest > Int::ZERO { format!(" + {rest}") } else { format!(" − {}", -rest) });
+    Some((text, show))
 }
 
 /// 差 $a_{n+1}-a_n$ がいつも $m^n$ で割れるか（和の項ごとに $cr^n$ と見て、$r=1$ か、$m\mid r$ で $c(r-1)$ が整数）

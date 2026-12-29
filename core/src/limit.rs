@@ -1,5 +1,7 @@
 //! 実数の 1 変数の極限の数値近似。有限個の標本から収束を判定できないときは誤りを返す。
 
+pub(crate) mod steps;
+
 use crate::eval::{Params, Program};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64;
@@ -668,6 +670,30 @@ fn behind_noise(s: &[f64], v: f64) -> Option<Jump> {
     if again >= 2 { Some(Jump::Noise) } else { (before.len() >= 2 * WINDOW).then_some(Jump::Bare) }
 }
 
+/// 発散する式が、桁落ちでちょうど一定の値 `v` に落ちたものか。$\frac{\sin x-x}{x^4}$（$0^+$ で $-\infty$）は、$x<10^{-8}$ で $\sin x=x$ になって
+/// 0 が続く。落ちる前に、大きさが同じ比（1.1 倍以上）で増える続きがあれば、その符号の ±∞ と、丸めの雑音が見えたか（落ちる直前に比が
+/// 乱れる・落ちた後でまた動く）。雑音が見えなければ、本物の段かもしれない（$x<10^{-5}$ で 0 と決めた場合分け）
+fn lost_growth(s: &[f64], v: f64) -> Option<(f64, bool)> {
+    if !v.is_finite() {
+        return None;
+    }
+    let at = |y: f64| (y - v).abs() <= 1e-9 * v.abs().max(1.0);
+    let settled = (0..s.len().saturating_sub(WINDOW)).find(|&i| s[i..i + WINDOW].iter().all(|&y| y == s[i] && at(y)))?;
+    // 遠くの標本は、定義域の外のことがある（√(1 + 4x) の x = −0.35）
+    let first = s[..settled].iter().rposition(|y| !y.is_finite()).map_or(0, |i| i + 1);
+    let (s, settled) = (&s[first..], settled - first);
+    if settled < 2 * WINDOW {
+        return None;
+    }
+    let ratio: Vec<f64> = s[..settled].windows(2).map(|w| w[1] / w[0]).collect();
+    // 比のそろった続き（初めの方は、まだ落ち着いていないことがある）のいちばん後ろ
+    let even = |w: &[f64]| w[0] >= 1.1 && spread(w.iter().copied()) <= 1e-3 * w[0];
+    let end = (0..=ratio.len() - (WINDOW - 1)).rev().find(|&i| even(&ratio[i..i + WINDOW - 1]))? + WINDOW - 1;
+    let level = s[end];
+    let noisy = ratio[end..].iter().any(|r| (r / ratio[end - 1] - 1.0).abs() > 2e-3) || s[settled..].iter().any(|y| *y != s[settled]);
+    (level.abs() >= 100.0 * (1.0 + v.abs())).then_some((level.signum() * f64::INFINITY, noisy))
+}
+
 /// 片側の極限の判定（[`side_judged`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
 /// 多変数の極限の経路（[`crate::multilimit`]。文書 2 の X0）も、経路の上の標本でこの判定を使う
 pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
@@ -682,6 +708,12 @@ pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
         .or_else(|| both(power_growth));
     // 桁落ちの雑音の先で作られた値なら、雑音の手前の外挿の値か、「判定できない」
     if let Some(v) = value {
+        match (lost_growth(a, v), lost_growth(b, v)) {
+            (None, None) => {}
+            (Some(p), Some(q)) if p.0 == q.0 && (p.1 || q.1) => return Behavior::Value(p.0),
+            (Some((_, true)), _) | (_, Some((_, true))) => return Behavior::Unknown,
+            _ => {}
+        }
         match (behind_noise(a, v), behind_noise(b, v)) {
             (None, None) => {}
             (p, q) if [p, q].contains(&Some(Jump::Noise)) => return smooth_estimate(a, b).map_or(Behavior::Unknown, Behavior::Value),
