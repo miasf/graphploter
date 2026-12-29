@@ -30,13 +30,13 @@ fn with_row<T>(source: &str, params: &Params, f: impl FnOnce(&Row, &PlaneMap) ->
 }
 
 /// 領域の文（名前か、集合の書き方）
-fn set_text(set: &str) -> String {
+pub(in crate::views) fn set_text(set: &str) -> String {
     let t = set.trim();
     if t.contains('⦃') || crate::views::set_of_sets::name_of(t).is_some() { t.into() } else { format!("⦃(x,y)∣(x,y)∈{t}⦄") }
 }
 
 /// 領域を囲む長方形
-fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
+pub(in crate::views) fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
     let look = |r: f64| -> Result<Option<[f64; 4]>, String> {
         let s = Shape::read(row, set, "", &[-r, r, -r, r])?;
         let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];

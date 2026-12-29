@@ -40,6 +40,11 @@ impl Cover {
         for p in cells.clone().flat_map(|c| c.1) {
             rect = [rect[0].min(p[0]), rect[1].max(p[0]), rect[2].min(p[1]), rect[3].max(p[1])];
         }
+        Cover::within(cells, lines, rect)
+    }
+
+    /// 長方形 `rect` の中だけを数える
+    pub fn within<'a>(cells: impl Iterator<Item = (&'a [P; 3], &'a [P; 3])> + Clone, lines: usize, rect: [f64; 4]) -> Option<Cover> {
         let (w, h) = (rect[1] - rect[0], rect[3] - rect[2]);
         if !(w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite()) {
             return None;
@@ -86,7 +91,7 @@ impl Cover {
                 for k in 0..m.len() {
                     count += m[k].1;
                     degree += m[k].2;
-                    let (from, to) = (m[k].0, m.get(k + 1).map_or(m[k].0, |n| n.0));
+                    let (from, to) = (m[k].0.clamp(rect[0], rect[1]), m.get(k + 1).map_or(m[k].0, |n| n.0).clamp(rect[0], rect[1]));
                     if count <= 0 || to - from <= thin {
                         continue;
                     }

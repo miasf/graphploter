@@ -6,7 +6,7 @@
 
 use super::super::image_pane::PlaneMap;
 use super::super::map_checks::{self, wirtinger, Sheet};
-use super::{complex, figure, knobs, put_all, round, setting, width, Plane, Row, P};
+use super::{complex, figure, knobs, put_all, round, setting, Plane, Row, P};
 use crate::scene::{Layer, Role, Scene};
 use std::collections::BTreeSet;
 

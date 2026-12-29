@@ -24,8 +24,9 @@ use super::image_pane::{curve, outline_of, Bend, Path, PlaneMap, Shape, Window};
 use super::Row;
 use crate::scene::{Layer, Palette, Role, Scene, BREAK, P3};
 use cover::Cover;
-use roots::{Back, Root};
-use sheet::Sheet;
+pub(super) use roots::Back;
+use roots::Root;
+pub(super) use sheet::{diagonal, Sheet};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -84,7 +85,7 @@ pub fn ratio(b: &Bend, scale: f64) -> Ratio {
 }
 
 /// 有効数字 4 桁ほど（`tiny` 以下は 0）
-fn figure(v: f64, tiny: f64) -> String {
+pub(super) fn figure(v: f64, tiny: f64) -> String {
     if v.abs() <= tiny {
         return "0".into();
     }
@@ -97,7 +98,7 @@ fn figure(v: f64, tiny: f64) -> String {
     s.replace('-', "−")
 }
 
-fn complex(v: P) -> String {
+pub(super) fn complex(v: P) -> String {
     let tiny = 1e-12 * v[0].hypot(v[1]);
     let (re, im) = (figure(v[0], tiny), figure(v[1].abs(), tiny));
     match (re.as_str(), im.as_str()) {
@@ -124,17 +125,23 @@ pub fn point_text(b: &Bend) -> String {
 }
 
 /// 領域
-struct Region {
-    cells: Vec<[P; 3]>,
+pub(super) struct Region {
+    pub(super) cells: Vec<[P; 3]>,
     rim: Vec<Path>,
     /// 画面の範囲で切れているか（式が無い・画面の外へ続く）
-    cut: bool,
+    pub(super) cut: bool,
 }
 
 /// 細かい線の数
 const FINE: usize = 2048;
 
-fn region(row: &Row, ranges: &str, source: &str, area: &[f64; 4]) -> Result<Region, String> {
+/// 領域を囲む長方形に、読むときの余白を付けたもの
+pub(super) fn roomy(b: &[f64; 4]) -> [f64; 4] {
+    let m = 0.031 * (b[1] - b[0]).max(b[3] - b[2]);
+    [b[0] - m, b[1] + m, b[2] - m, b[3] + m]
+}
+
+pub(super) fn region(row: &Row, ranges: &str, source: &str, area: &[f64; 4]) -> Result<Region, String> {
     if source.is_empty() {
         let [x0, x1, y0, y1] = *area;
         let (a, b, c, d) = ([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
@@ -256,21 +263,64 @@ fn shares(kinds: [&[Split]; 2], cell: f64) -> [f64; 2] {
 }
 
 /// 調べた結果
-struct Checked {
+pub(super) struct Checked {
     sheet: Sheet,
     cover: Option<Cover>,
     /// 折り目の線（写す前）と、符号の変わらない臨界点
-    folds: Vec<Vec<P>>,
+    pub(super) folds: Vec<Vec<P>>,
     /// 領域の外まで続けた折り目の線（本体の絵に薄く。領域が見えている範囲そのものなら無し）
     beyond: Vec<Vec<P>>,
     touches: Vec<(P, Bend)>,
     rim: Vec<Split>,
     fold_image: Vec<Split>,
     /// どこでも det DF = 0
-    flat: bool,
+    pub(super) flat: bool,
     back: Back,
     about: P,
-    notes: Vec<String>,
+    pub(super) notes: Vec<String>,
+    /// 領域の縁の線（写す前）
+    lines: Vec<Vec<P>>,
+    /// 極があるので、この範囲（像の側）に写る所だけを調べたか
+    within: Option<[f64; 4]>,
+}
+
+impl Checked {
+    /// 領域の中ほどの 1 点の像（`view` に入る、いちばん真ん中に近い頂点）
+    pub(super) fn some_image(&self, view: [f64; 4]) -> P {
+        let s = &self.sheet;
+        let n = s.from.len() as f64;
+        let mid = s.from.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+        // 真ん中（多くの例で臨界点）を避けて、領域の大きさの 1/6 だけずらした所
+        let near = [mid[0] + s.size / 6.0, mid[1] + s.size / 11.0];
+        let seen = |p: &P| view[0] < p[0] && p[0] < view[1] && view[2] < p[1] && p[1] < view[3];
+        (0..s.from.len()).filter(|&k| seen(&s.to[k])).min_by(|&a, &b| distance(s.from[a], near).total_cmp(&distance(s.from[b], near))).map_or([0.0; 2], |k| s.to[k])
+    }
+
+    /// 符号を変えない臨界点ごとの (点, 像, 像へ戻る点)
+    pub(super) fn critical(&self, map: &PlaneMap) -> Vec<(P, P, Back)> {
+        let job = crate::timing::job();
+        self.touches
+            .iter()
+            .map(|(z, _)| {
+                // 数値で詰めた点の、丸めの分を落とす
+                let z = z.map(|v| if v.abs() < 1e-7 * self.sheet.size { 0.0 } else { v });
+                let w = map.at(&[z])[0];
+                (z, w, if job.out_of_time() { Back::Unknown } else { roots::back(map, &self.sheet, &self.lines, w) })
+            })
+            .collect()
+    }
+}
+
+/// 調べる頼み
+pub(super) struct Asked<'a> {
+    pub ranges: &'a str,
+    /// 領域の行の文（空なら `area` の長方形）
+    pub source: &'a str,
+    pub area: &'a [f64; 4],
+    /// 戻る点を数える点
+    pub about: P,
+    /// 極が領域にあるとき、像のこの範囲に写る所だけを調べる（無ければ、数えない）
+    pub window: Option<[f64; 4]>,
 }
 
 thread_local! {
@@ -278,20 +328,30 @@ thread_local! {
     static LAST: RefCell<Option<(String, Rc<Checked>)>> = const { RefCell::new(None) };
 }
 
-fn check(row: &Row, map: &PlaneMap, ranges: &str, source: &str, area: &[f64; 4], about: P) -> Result<Rc<Checked>, String> {
-    let key = crate::timing::digest(&[&row.key("map_checks"), &ranges, &source, area, &about]);
+pub(super) fn check(row: &Row, map: &PlaneMap, asked: Asked) -> Result<Rc<Checked>, String> {
+    let Asked { ranges, source, area, about, window } = asked;
+    let key = crate::timing::digest(&[&row.key("map_checks"), &ranges, &source, area, &about, &window]);
     if let Some(c) = LAST.with(|l| l.borrow().as_ref().filter(|(k, _)| *k == key).map(|l| l.1.clone())) {
         return Ok(c);
     }
     let region = region(row, ranges, source, area)?;
-    let sheet = Sheet::new(map, &region.cells).ok_or("この領域には面積がありません")?;
+    let mut sheet = Sheet::new(map, &region.cells).ok_or("この領域には面積がありません")?;
+    let within = window.filter(|_| sheet.broken);
+    if let Some(w) = &within {
+        sheet = Sheet::within(map, &region.cells, w).ok_or("領域の像が、見えている範囲にありません")?;
+    }
     let pairs = sheet.pairs();
     if pairs.is_empty() {
         return Err("領域の中に、写像の値のある所がありません".into());
     }
     let tiny = sheet.tiny();
     let flat = sheet.bend.iter().map(|b| b.det()).filter(|v| v.is_finite()).all(|v| v.abs() <= tiny);
-    let cover = if flat || sheet.broken { None } else { Cover::new(pairs.iter().map(|c| (&c.0, &c.1)), LINES) };
+    let cover = match &within {
+        _ if flat => None,
+        Some(w) if sheet.sure => Cover::within(pairs.iter().map(|c| (&c.0, &c.1)), LINES, *w),
+        None if !sheet.broken => Cover::new(pairs.iter().map(|c| (&c.0, &c.1)), LINES),
+        _ => None,
+    };
     let (folds, touches) = if flat { (Vec::new(), Vec::new()) } else { (sheet.folds(map), sheet.touches(map)) };
     let beyond = if flat || source.is_empty() {
         Vec::new()
@@ -300,13 +360,17 @@ fn check(row: &Row, map: &PlaneMap, ranges: &str, source: &str, area: &[f64; 4],
         let (a, b, c, d) = ([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
         Sheet::new(map, &[[a, b, c], [a, c, d]]).map_or(Vec::new(), |s| s.folds(map))
     };
-    let mut rect = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
-    for p in pairs.iter().flat_map(|c| c.1) {
+    let mut rect = within.unwrap_or([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY]);
+    for p in pairs.iter().flat_map(|c| c.1).filter(|_| within.is_none()) {
         rect = [rect[0].min(p[0]), rect[1].max(p[0]), rect[2].min(p[1]), rect[3].max(p[1])];
     }
     let pane = Window::new(rect);
     let trace = |path: &Path| -> Split {
-        let line = curve(map, &|s| path.at(s), fine(path), &pane);
+        let mut line = curve(map, &|s| path.at(s), fine(path), &pane);
+        if let Some([a, b, c, d]) = within {
+            // 調べた範囲の外の線は、縁かを決められないので出さない
+            line.iter_mut().filter(|p| !(a <= p[0] && p[0] <= b && c <= p[1] && p[1] <= d)).for_each(|p| *p = NONE);
+        }
         match &cover {
             Some(c) => split(&line, c),
             None => Split { edge: Vec::new(), inner: line, long: [0.0; 2] },
@@ -316,7 +380,7 @@ fn check(row: &Row, map: &PlaneMap, ranges: &str, source: &str, area: &[f64; 4],
     let fold_image: Vec<Split> = folds.iter().cloned().map(|l| trace(&Path::Line(l))).collect();
     let lines: Vec<Vec<P>> = region.rim.iter().map(|r| r.at(&fine(r))).collect();
     let back = roots::back(map, &sheet, &lines, about);
-    let mut out = Checked { sheet, cover, folds, beyond, touches, rim, fold_image, flat, back, about, notes: Vec::new() };
+    let mut out = Checked { sheet, cover, folds, beyond, touches, rim, fold_image, flat, back, about, notes: Vec::new(), lines, within };
     out.notes = notes(&out, map, region.cut);
     let out = Rc::new(out);
     LAST.with(|l| *l.borrow_mut() = Some((key, out.clone())));
@@ -333,7 +397,11 @@ fn percent(v: f64) -> String {
 
 /// 説明の行（いつも [`NOTES`] 行）
 fn notes(c: &Checked, map: &PlaneMap, cut: bool) -> Vec<String> {
-    let inside = if cut { "（本体に見えている範囲の中）" } else { "" };
+    let inside = match (c.within.is_some(), cut) {
+        (true, _) => "（像の、見えている範囲の中）",
+        (_, true) => "（本体に見えている範囲の中）",
+        _ => "",
+    };
     let pole = "値の無い所か、限りなく大きくなる所（極）が領域にあるので";
     let sheets = match &c.cover {
         _ if c.flat => format!("重なりの枚数: どこでも det DF = 0 で、像は線か点につぶれています{inside}"),
@@ -368,6 +436,7 @@ fn notes(c: &Checked, map: &PlaneMap, cut: bool) -> Vec<String> {
     };
     let areas = match &c.cover {
         None if !c.flat => format!("面積: {pole}、数えません"),
+        Some(cover) if c.within.is_some() => format!("面積: {pole}、∬|det DF| は数を出しません・像そのものの、見えている範囲の中の面積 ≈ {}", figure(cover.area(), 0.0)),
         cover => {
             let (whole, signed) = if c.flat { (0.0, 0.0) } else { c.sheet.integrals(map) };
             let image = cover.as_ref().map_or(0.0, Cover::area);
@@ -470,7 +539,7 @@ fn chain<'a>(list: impl Iterator<Item = &'a Vec<P>>) -> Vec<P> {
 }
 
 /// 小窓の絵
-fn image(c: &Checked, bent: bool) -> Scene {
+pub(super) fn image(c: &Checked, bent: bool) -> Scene {
     let mut out = Scene::new("写像の検査");
     if bent {
         fill_bends(&mut out, c);
@@ -530,7 +599,7 @@ fn fill_bends(out: &mut Scene, c: &Checked) {
 }
 
 /// 本体の絵: 折り目の線と、調べる点に戻る点
-fn origin(c: &Checked) -> Scene {
+pub(super) fn origin(c: &Checked) -> Scene {
     let mut out = Scene::new("写像の検査");
     if !c.beyond.is_empty() {
         out.line(Layer::new(Role::Aux, &lift(&chain(c.beyond.iter()))).tone(FOLD_TONE).named("det DF = 0（領域の外も）"));
@@ -555,6 +624,6 @@ fn origin(c: &Checked) -> Scene {
 /// 頼みに答える（[`super::image_pane::answer`] から）
 pub(super) fn scene(row: &Row, map: &PlaneMap, area: &[f64; 4], about: P, rest: &str, from: bool, bent: bool) -> Result<Scene, String> {
     let (ranges, source) = rest.split_once('\n').unwrap_or(("", ""));
-    let c = check(row, map, ranges, source.trim(), area, about)?;
+    let c = check(row, map, Asked { ranges, source: source.trim(), area, about, window: None })?;
     Ok(if from { origin(&c) } else { image(&c, bent) })
 }

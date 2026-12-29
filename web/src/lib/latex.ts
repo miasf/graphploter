@@ -1679,6 +1679,9 @@ class Converter {
     // 座標があれば、動くのは座標だけ（ax + by = 1 の a・b はスライダー）
     const coords = [...names].filter((n) => ['x', 'y', 'z'].includes(n))
     const moving = coords.length > 0 ? coords : [...names]
+    // 角度の文字を数で挟んだ範囲 0\le\theta\le2\pi（θ・φ は極座標の名前なので、動く名前の並びには入らない）
+    const sides = clauses.length === 1 ? splitTop(clauses[0], relation) : []
+    if (moving.length === 0 && sides.length === 3 && sides[1].length === 1 && /^\\(?:theta|phi)$/.test(sides[1][0])) moving.push(new Converter(sides[1]).run().trim())
     if (moving.length === 0) throw new LatexError(`\\${name} の下の条件に、動かす文字がありません（\\${name}_{0\\le t\\le1} のように書いてください）`)
     const range = clauses.length === 1 && moving.length === 1 ? comparedInterval(clauses[0], relation, moving[0]) : null
     if (range === null) return ` @${name}(${moving.join(',')}; ${new Converter(sub).run().trim()}) `
