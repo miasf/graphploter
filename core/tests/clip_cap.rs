@@ -321,3 +321,27 @@ fn a_volume_is_cut_by_the_region() {
     let (half, _) = share("z<=0 ∧ x<=0");
     near(half, 250.0, 8e-2);
 }
+
+#[test]
+fn an_image_set_in_four_dimensions() {
+    // {(s, p, sp, s + p)} を 4 次元の球で切る: 画面（x, y, z）の点の w は x + y
+    let src = "⦃(s,p,s*p,s+p)∣s∈[-2,2],p∈[-2,2]⦄";
+    let h = |p: &[f32]| (0..3).map(|k| (p[k] as f64).powi(2)).sum::<f64>() + (p[0] as f64 + p[1] as f64).powi(2);
+    let worst = |region: &str| {
+        let mut r = drawn(src, region, 4, &[0.0; 4], 0);
+        let p = r.take_positions();
+        r.take_indices().iter().map(|&k| h(&p[3 * k as usize..][..3])).fold(0.0, f64::max)
+    };
+    // 範囲が無ければ、角 (2, 2, 4, 4) まで
+    near(worst(""), 40.0, 1e-6);
+    // 縁の点は、ちょうど球の上（条件の外の点は 1 つも無い）
+    near(worst("x^2+y^2+z^2+w^2<=6"), 6.0, 2e-3);
+    assert!(worst("x^2+y^2+z^2+w^2<=6") <= 6.0 + 1e-4);
+    // 隠れた座標だけの条件 w ≤ 1: x + y ≤ 1
+    let mut r = drawn(src, "w<=1", 4, &[0.0; 4], 0);
+    let p = r.take_positions();
+    let most = r.take_indices().iter().map(|&k| p[3 * k as usize] as f64 + p[3 * k as usize + 1] as f64).fold(f64::NEG_INFINITY, f64::max);
+    near(most, 1.0, 1e-4);
+    // 範囲の外にある像は空
+    assert_eq!(drawn(src, "w>=5", 4, &[0.0; 4], 0).take_indices().len(), 0);
+}
