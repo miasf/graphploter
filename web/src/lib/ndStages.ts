@@ -101,7 +101,7 @@ export function stageLines(p: readonly number[], s: Stages, name: (k: number) =>
   if (count === 2) {
     const [a, b] = s.stages
     const terms = [a, b].flatMap((g, i) => (g && g.distance > 0 ? [`${name(g.dropped[0].k)}/D${i === 0 ? '₁' : '₂'}`] : []))
-    out.push({ head: '全体の倍率', text: s.total === null ? '—' : plain(s.total), more: terms.length > 0 ? `1/(1 − ${terms.join(' − ')})（回した後の値で）` : '透視なし' })
+    out.push({ head: '全体の倍率', text: s.total === null ? '—' : plain(s.total), more: terms.length > 0 ? `1/(1 − ${terms.join(' − ')})、回した後の値` : '透視なし' })
   }
   return out
 }

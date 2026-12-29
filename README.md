@@ -668,7 +668,7 @@
     - 等式は、直線の上で 20 次までの多項式になれば実根の全部。ほかの等式・不等式・隠れた座標が 2 つ以上のときは、±（隠れた座標の範囲）の中を値から探し、探した範囲と「見つかった」ことを書く
     - 点を押すと、その点を通る断面へ移る（媒介変数の図形は、影と断面の札が開く。4 次元だけ）。「元の断面へ戻る」で戻せる。視点は動かない
     - 調べられない行（等式 2 本以上・隠れた座標だけの条件を含む連立・媒介変数 4 つ以上など）は、そう書く
-    - 確かめ: `web/` で `node scripts/check-nd-fiber.cjs --base http://localhost:ポート`
+    - 確かめ: `web/` で `node scripts/check-nd-fiber.cjs --base http://localhost:ポート`・`node scripts/check-nd-stages.cjs --base http://localhost:ポート`
   - **11〜100 本の軸**（`web/src/lib/manyAxes.ts`・`ManyAxesBar.svelte`・`core/src/many_axes.rs`。記録は `docs/record-many-axes.md`）: ▾ の次元の数の欄に 100 と入れるか、行の［次元を 100 にする］で見る。
     点 $(p_i)_{i=1}^{100}$・媒介曲線 $\left(\frac{\cos(it)}{i}\right)_{i=1}^{100}$・2 次式 $\sum_{i=1}^{100}i\,x_i^2=1$ を描ける。式の空間（保存する次元）は 10 まで
     - 世界を回す平面は、2 本の軸の名前（`x1 x100`）で探す。持つのは使っている平面の角だけ

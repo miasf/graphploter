@@ -34,6 +34,8 @@
   .head { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600 }
   select { flex: 1; min-width: 0; height: 30px; font: inherit; font-weight: 400; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px }
   dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 2px 8px; max-height: 236px; margin: 0; overflow-y: auto }
+  /* 狭い画面では、上の欄と下のシートの間に札が収まる高さにして、中を流す */
+  @media (max-width: 500px) { dl { max-height: 130px } }
   dt { color: var(--muted) }
   dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums }
   b, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }

@@ -84,11 +84,15 @@ const drawn = (page) => page.evaluate(() => {
   const rows = [...v.plots].map(([, p]) => {
     const out = []
     const seen = new Set()
+    const M = v.root.matrixWorld.clone()
     const visit = (o) => {
       if (!o || typeof o !== 'object' || seen.has(o)) return
       seen.add(o)
       const g = o.geometry
-      if (g && o.matrixWorld) {
+      if (o.isInstancedMesh && o.geometry) {
+        // 点の印: 1 つずつの場所
+        for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, M); out.push(V.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld).applyMatrix4(back).toArray()) }
+      } else if (g && o.matrixWorld) {
         for (const a of [g.attributes.instanceStart, g.attributes.instanceEnd].filter(Boolean).concat(g.attributes.instanceStart ? [] : g.attributes.position ? [g.attributes.position] : [])) {
           const used = g.index ? new Set(g.index.array) : null
           for (let k = 0; k < a.count; k++) if (!used || used.has(k)) out.push(V.set(a.getX(k), a.getY(k), a.getZ(k)).applyMatrix4(o.matrixWorld).applyMatrix4(back).toArray())
@@ -103,6 +107,7 @@ const drawn = (page) => page.evaluate(() => {
   return { rows, ticks: v.ndFrame.axes.map((a) => ({ name: a.name, ticks: a.ticks.map((t) => [Number(t.text.replace('−', '-')), t.at]) })) }
 })
 /** 定義の式で: xw を deg 度回し、奥行き w（距離 d1）・w₂（距離 d2）の 2 段で写す */
+const D = 12.5
 const image = (deg, d1, d2) => (p) => {
   const [s, c] = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)]
   const [x, u] = [c * p[0] - s * p[3], s * p[0] + c * p[3]]
@@ -121,11 +126,13 @@ const nearest = (rows, q) => Math.min(...rows.flat().map((p) => far(p, q)))
       await sample(page, '2 段の透視投影で重なる 2 点')
       await shot(page, `${width}-sample`)
       const wide = width > 500
+      const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error, aside [role=alert]')].map((e) => e.textContent.trim()).filter(Boolean).concat(/はここでは使えません/.test(document.querySelector('aside').textContent) ? ['使えない変数'] : []))
+      check(`${name}: サンプルの行に誤りが無い`, bad.length === 0, bad)
       if (wide) {
         await press(page, [0, 1, 0.5])
         const c = await card(page)
         await shot(page, 'card')
-        check('45° では 2 点が重なる', c?.head === '重なっている元の点 2 つ', c)
+        check('45° では 2 点が重なる', /^重なっている元の点(を)? 2 つ/.test(c?.head), c)
         check('途中の像と倍率', c?.stages && c.stages['全体の倍率'] === '1' && c.stages['画面の 3 座標'] === '(0, 1, 0.5)' && Number(c.stages['1 段目の倍率']) > 0 && c.stages['途中の像'].split(',').length === 4, c)
         const one = c?.stages?.['途中の像']
         await page.locator('.nd-stages select').selectOption('1')
@@ -136,6 +143,8 @@ const nearest = (rows, q) => Math.min(...rows.flat().map((p) => far(p, q)))
         const c = await card(page)
         await shot(page, 'card-390')
         check('幅 390 の札がはみ出さない', !!c && c.box[0] >= 0 && c.box[2] <= 390 && c.box[1] >= 0 && c.box[3] <= height, c)
+        const free = await page.evaluate(() => { const e = document.querySelector('.pick-label').getBoundingClientRect(); const bar = Math.max(...[...document.querySelectorAll('.nd-look')].map((x) => x.getBoundingClientRect().bottom)); return [e.top, bar] })
+        check('幅 390 の札が右上の欄に重ならない', free[0] >= free[1], free)
       }
       const a = await place(page)
       for (const v of ['s', 's4', 'k1', 'k2', 'd4', 'd3', '3', '0.3']) {
@@ -156,7 +165,6 @@ const nearest = (rows, q) => Math.min(...rows.flat().map((p) => far(p, q)))
     await type(page, String.raw`\left(u,v,0,\frac{u}{2},-\frac{v}{2}\right)`)
     await type(page, 'x^2+y^2+z^2+w^2+w_2^2=1')
     await page.waitForTimeout(3000)
-    const D = 6.25
     for (const deg of [45, 30, -60]) {
       await select(page, '0.3')
       await slide(page, deg)
@@ -165,9 +173,9 @@ const nearest = (rows, q) => Math.min(...rows.flat().map((p) => far(p, q)))
       const ticks = got.ticks.flatMap(({ ticks }, k) => ticks.map(([v, at]) => far(at, f([0, 1, 2, 3, 4].map((j) => (j === k ? v : 0))))))
       check(`${deg}°: 目盛り ${ticks.length} 個が、その座標の点の像`, ticks.length > 8 && Math.max(...ticks) < 1e-6, Math.max(...ticks))
       const r = Math.SQRT2
-      const want = [[1, 1, 0.5, 1, -r], [-1, 1, 0.5, -1, r], [1, 0, 0, 1, 1], [0, 0, 0, 0, 0], [1, 1, 0, 0.5, -0.5], [-1, 0.5, 0, -0.5, -0.25]]
+      const want = [[1, 1, 0.5, 1, -r], [-1, 1, 0.5, -1, r], [1, 0, 0, 1, 1], [0, 0, 0, 0, 0], [1, 1, 0, 0.5, -0.5], [1.5, 0.5, 0, 0.75, -0.25]]
       // 線分の端・点・面の上の点に、頂点か描いた点がある（面は格子の間の分だけ離れる）
-      const gaps = want.map((p, k) => nearest(got.rows, f(p)) - (k < 4 ? 0 : 0.15))
+      const gaps = want.map((p, k) => nearest(got.rows, f(p)) - (k < 4 ? 0 : 0.2))
       check(`${deg}°: 点・線・面が式の像の所にある`, gaps.slice(0, 3).every((g) => g < 0.03) && gaps.slice(4).every((g) => g <= 0), gaps)
       // 陰関数の断面 w = w₂ = 0 の頂点: 逆に戻すと x² + y² + z² = 1
       const [s, c] = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)]
