@@ -81,12 +81,14 @@ jobs:
 
       - name: 予備のメモリ（スワップ）を足す
         # 計算エンジンの組み立ては 1 つで 10 GB 近く使う（2026-12-25 に測った）。実行機は 16 GB
+        # テストの実行ファイルが 600 個を超え、ディスクも足りなくなる（2026-12-30、最後の段で「No space left on device」）。使わない道具を消して空ける
         run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           sudo fallocate -l 12G /swap-build || sudo dd if=/dev/zero of=/swap-build bs=1M count=12288
           sudo chmod 600 /swap-build
           sudo mkswap /swap-build
           sudo swapon /swap-build
-          free -h
+          free -h; df -h /
 
       - name: 計算エンジンの本体を先に組み立てる
         # 本体（10 GB）と本体のテスト版（9 GB）を同時に組み立てると 16 GB を超え、

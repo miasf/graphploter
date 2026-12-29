@@ -740,7 +740,8 @@ pub(super) fn read_always(page: &Page, rows: &[String]) -> Result<Edit, String> 
         let r = r.trim();
         let (letter, body) = match r.strip_prefix("@forall") {
             Some(t) => {
-                let Some(e) = crate::views::set_of_sets::matching(t) else { continue };
+                // 丸括弧の範囲だけ（書き間違えた `@forall⦃…⦄` は、読む所で誤りにする）
+                let Some(e) = crate::views::set_of_sets::matching(t).filter(|_| t.starts_with('(')) else { continue };
                 let head = &t[1..e];
                 let v = head.split_once('∈').map_or(head, |(v, set)| if tight(set).trim_matches(['(', ')']) == "ℝ" { v } else { "" });
                 (crate::views::set_of_sets::name_of(v), &t[e + 1..])
