@@ -170,7 +170,7 @@ pub(crate) fn exact_only() -> bool {
 }
 
 /// 数 x・y の計算の答え r を、数のまま使ってよいか
-fn clean(x: f64, y: f64, r: f64) -> bool {
+pub(crate) fn clean(x: f64, y: f64, r: f64) -> bool {
     !exact_only() || x.fract() == 0.0 && y.fract() == 0.0 && r.fract() == 0.0 && x.abs().max(y.abs()).max(r.abs()) <= 9_007_199_254_740_992.0
 }
 

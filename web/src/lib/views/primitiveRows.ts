@@ -3,6 +3,8 @@
 // 条件の行には名前が付かないので、F を使う行にだけ渡す。条件の形の行（F(0)=1 の下の F(2)=3）には、**上にある条件だけ**を渡す:
 // 上から見て初めの 1 つが定数を決め、下の行は確かめる主張になる
 
+import { perText } from '../perText.ts'
+
 /** 範囲の無い積分 `@int(x)(…)`・`@int({auto})(…)` */
 const INDEFINITE = /@int\((?:[A-Za-z]\w*|\{\w+\})\)/
 /** 端が文字の積分 + C も、同じ関数の集まり */
@@ -22,12 +24,13 @@ const SLOPES = [
 const UNKNOWN = new Set(['x', 'y', 'z', 't', 'u', 'v', 'd'])
 
 const NONE: ReadonlySet<string> = new Set()
-const tight = (s: string) => s.replace(/\s+/g, '')
+const tight = perText((s) => s.replace(/\s+/g, ''))
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}]/g, '\\$&')}(?![\w}'])`).test(s)
 
 /** 不定積分を決める行の名前（導関数で決める行なら slope） */
-export function primitiveName(source: string | null): { name: string; slope: boolean } | null {
-  if (source === null || source.includes('\n')) return null
+export const primitiveName = (source: string | null) => (source === null ? null : decided(source))
+const decided = perText((source): Readonly<{ name: string; slope: boolean }> | null => {
+  if (source.includes('\n')) return null
   const s = tight(source)
   const head = HEAD.exec(s)
   if (head !== null && !UNKNOWN.has(head[1]) && (INDEFINITE.test(head[2]) || RUNNING.test(head[2]) || /^⦃[A-Za-z]\w*(?::ℝ→ℝ)?∣/.test(head[2]) && head[2].includes("'"))) return { name: head[1], slope: false }
@@ -36,7 +39,7 @@ export function primitiveName(source: string | null): { name: string; slope: boo
     if (m !== null && !UNKNOWN.has(m[1])) return { name: m[1], slope: true }
   }
   return null
-}
+})
 
 /** 積分定数を決められる形の行か: 名前の値の等式 1 つ（関数を決める行 F(x)=… は違う） */
 export function isConditionRow(source: string | null, name: string, params: ReadonlySet<string> = NONE): boolean {

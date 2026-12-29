@@ -13,6 +13,8 @@
 //! 整数でしか意味の無い式（$\gcd(k,n)$ の $n$・約数の $N$）は、整数でない点で値を出さない。そういう式のグラフは整数の点で描く（[`lattice`]）。
 
 use super::Point;
+#[path = "ranged/many.rs"]
+pub mod many;
 use crate::eval::Program;
 use crate::functions::Func;
 use crate::logic::{Lit, Op as Cmp};
@@ -25,8 +27,6 @@ pub const OP: &str = "#sumrange";
 
 /// 1 点で並べる添字の数の上限・表の長さの上限（超える点は描かずに、そう書く）
 const REACH: i64 = 1 << 26;
-/// 表を引けない和（項にも座標が入る）で、1 つの式が足す項の数の合計の上限（1 秒ほど）。超えたら残りの点は描かずに、そう書く
-const WORK: u64 = 14_000_000;
 /// 全部の整数の部分和を並べて覚える長さ（ここから先は、聞かれた所の和だけを覚える）
 const DENSE: i64 = 1 << 22;
 /// 節の 1 つ目の数: 積は 0、和は 1、最大・最小は次の数
@@ -340,8 +340,8 @@ pub(crate) struct RangedSum {
     table: Option<Arc<Mutex<Prefix>>>,
     /// 上の端が ∞
     endless: Option<Endless>,
-    /// 点ごとに足した項の数（[`WORK`]）
-    spent: std::sync::atomic::AtomicU64,
+    /// 式とパラメータの値の鍵
+    key: String,
 }
 
 /// 上の端が ∞ の Σ・Π
@@ -370,7 +370,10 @@ fn real(p: &Program, at: &[f64]) -> Option<f64> {
 
 /// 整数の値（丸めの差は許す）
 fn integer(p: &Program, at: &[f64]) -> Option<i64> {
-    let v = real(p, at)?;
+    rounded(real(p, at)?)
+}
+
+fn rounded(v: f64) -> Option<i64> {
     (v.abs() < 9.0e15 && (v - v.round()).abs() <= 1e-9 * v.abs().max(1.0)).then_some(v.round() as i64)
 }
 
@@ -401,7 +404,7 @@ impl RangedSum {
             term: compile(term, true)?,
             table: None,
             endless: None,
-            spent: Default::default(),
+            key: crate::timing::digest(&[&args, &coords, &params]),
         };
         let fixed = |p: &Program| (0..coords).all(|k| !p.uses_var_index(k));
         let start = out.lo.as_ref().filter(|p| fixed(p)).and_then(|p| integer(p, &vec![0.0; coords]));
@@ -446,15 +449,8 @@ impl RangedSum {
             let (l, r) = (values(l, &kept), values(r, &kept));
             let mut i = 0;
             kept.retain(|_| {
-                let (a, b) = (l[i], r[i]);
                 i += 1;
-                let same = (a - b).norm() <= 1e-9 * a.norm().max(b.norm()).max(1.0);
-                match code {
-                    0 => a.re < b.re && !same,
-                    1 => a.re <= b.re || same,
-                    2 => same,
-                    _ => !same,
-                }
+                meets(*code, l[i - 1], r[i - 1])
             });
         }
         for (k, t) in kept.iter().zip(values(&self.term, &kept)) {
@@ -519,11 +515,6 @@ impl RangedSum {
             // 1 点ごとに足し直すので、表を引くときより短く
             if hi.saturating_sub(lo) > DENSE {
                 crate::expand::add_note(&format!("項が {} 個を超える所は描いていません", crate::primes::grouped(DENSE as u64)));
-                return Point::Unknown;
-            }
-            let count = (hi - lo + 1).max(0) as u64;
-            if self.spent.fetch_add(count, std::sync::atomic::Ordering::Relaxed) + count > WORK {
-                crate::expand::add_note("計算が大きすぎるので、途中までの点だけを描いています（範囲を狭くするか、端を小さくしてください）");
                 return Point::Unknown;
             }
             self.indices(lo, hi, &mut |ks| {
@@ -711,8 +702,19 @@ impl RangedSum {
         }
         match (&self.table, &self.hi) {
             (Some(table), Some(hi)) => self.from_table(table, coords.len(), &ats.iter().map(|at| integer(hi, at)).collect::<Vec<_>>()),
-            _ => ats.iter().map(|at| self.direct(at)).collect(),
+            _ => self.many(&ats),
         }
+    }
+}
+
+/// 条件（`code` は 0: <・1: ≤・2: =・3: ≠）が成り立つか
+fn meets(code: u8, a: C, b: C) -> bool {
+    let same = (a - b).norm() <= 1e-9 * a.norm().max(b.norm()).max(1.0);
+    match code {
+        0 => a.re < b.re && !same,
+        1 => a.re <= b.re || same,
+        2 => same,
+        _ => !same,
     }
 }
 

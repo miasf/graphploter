@@ -1225,6 +1225,11 @@ pub(crate) fn is_convergence(t: &Tok) -> bool {
     matches!(t, Tok::Sym(CONVERGENT | DIVERGENT))
 }
 
+/// 文だけで決まる字句（[`tokenize`] の、定義の表・束縛している名前で変わる前のもの）
+pub(crate) fn written_tokens(src: &str) -> Result<Vec<Token>, ParseError> {
+    lexed::known(src).map_or_else(|| lexed::read(src), |k| k.0)
+}
+
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     let mut out = match lexed::known(src) {
         Some((known, true)) => known?,

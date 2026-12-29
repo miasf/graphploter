@@ -259,6 +259,56 @@ impl Matrix {
         det.is_finite().then_some(det)
     }
 
+    /// 大きい行列の行列式。小数の消去で値が決まらない（枢軸が丸めの誤差に埋もれる）・小数で表せない大きさのときは、0 や ∞ と言わずに理由を返す
+    pub fn sure_det(&self) -> Result<f64, String> {
+        let n = self.rows;
+        let out = |sign: f64, log10: f64| {
+            let e = log10.floor();
+            let m = 10f64.powf(log10 - e) * sign;
+            format!("行列式は 0 ではなく、約 {}×10^{{{e}}} です。小数で表せない大きさなので、この先の計算には使えません", format!("{m:.2}").replace('-', "−")).replace("{-", "{−")
+        };
+        if let Some(d) = self.rationals().and_then(|r| rat_det(r, n)) {
+            let v = d.f();
+            // 0 でない分数が、小数では 0 になる
+            return if v == 0.0 && !d.is_zero() { Err("行列式は 0 ではありませんが、小さすぎて小数で表せません".into()) } else { Ok(v) };
+        }
+        let mut a = self.a.clone();
+        // 成分ごとの、消去の途中に出た大きさ（丸めの誤差の目安）
+        let mut size: Vec<f64> = a.iter().map(|v| v.abs()).collect();
+        let (mut sign, mut log10, mut det) = (1.0f64, 0.0f64, 1.0f64);
+        for k in 0..n {
+            let p = (k..n).max_by(|&i, &j| a[i * n + k].abs().total_cmp(&a[j * n + k].abs())).unwrap_or(k);
+            if (k..n).all(|i| a[i * n + k] == 0.0 && size[i * n + k] == 0.0) {
+                return Ok(0.0);
+            }
+            if a[p * n + k].abs() <= 4.0 * n as f64 * f64::EPSILON * size[p * n + k] {
+                return Err("行列式が 0 に近すぎて、0 かどうかを数値では決められません".into());
+            }
+            if p != k {
+                (0..n).for_each(|j| {
+                    a.swap(k * n + j, p * n + j);
+                    size.swap(k * n + j, p * n + j);
+                });
+                (sign, det) = (-sign, -det);
+            }
+            let pivot = a[k * n + k];
+            det *= pivot;
+            sign *= pivot.signum();
+            log10 += pivot.abs().log10();
+            for i in k + 1..n {
+                let f = a[i * n + k] / pivot;
+                if f == 0.0 {
+                    continue;
+                }
+                for j in k..n {
+                    a[i * n + j] -= f * a[k * n + j];
+                    size[i * n + j] = size[i * n + j].max(f.abs() * size[k * n + j]);
+                }
+            }
+        }
+        if det.is_finite() && det.abs() >= f64::MIN_POSITIVE { Ok(det) } else { Err(out(sign, log10)) }
+    }
+
     pub fn at(&self, i: usize, j: usize) -> f64 {
         self.a[i * self.cols + j]
     }

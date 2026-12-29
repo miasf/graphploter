@@ -1106,7 +1106,8 @@ pub fn read_region(text: &str, definitions: &str, param_names: &str, param_value
     }
     let params: Params = names.iter().zip(param_values.chunks_exact(2)).map(|(n, v)| (n.to_string(), num_complex::Complex64::new(v[0], v[1]))).collect();
     let mut rows = [text.to_string()];
-    let _defs = crate::generic::install(definitions, &mut rows, &params)?;
+    let needed = crate::needed_rows::kept(definitions, &rows);
+    let _defs = crate::generic::install(needed.as_deref().unwrap_or(definitions), &mut rows, &params)?;
     let region = Region::parse(&rows[0], &params)?;
     let used = region.used_params.join(",");
     STAMP.with(|s| *s.borrow_mut() = format!("{text}|{definitions}|{param_names}|{param_values:?}"));

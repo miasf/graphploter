@@ -42,6 +42,7 @@ pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
 mod open_indices;
 mod many;
+mod marching;
 pub(crate) use many::as_region;
 mod surface_poles;
 mod wide_sums;
@@ -1497,7 +1498,9 @@ pub(crate) fn note_fixed_term(param: &str, written: &Expr, value: num_complex::C
     let Some((fixed, v)) = x.term_value(&name, k).ok().and_then(|e| x.numeric_value(&e).map(|v| (e, v))).filter(|(_, v)| v.re.is_finite() && v.im.is_finite()) else { return };
     let shown = format!("{}_{k}", screen_name(&name));
     let text = |c: num_complex::Complex64| crate::claim::value_text(c, 6);
-    if (v - value).norm() > 1e-9 * (1.0 + v.norm().max(value.norm())) {
+    // 正確に持てる整数どうしは、1 の違いも違い（4999950000 と 4999950001）
+    let whole = |c: num_complex::Complex64| c.im == 0.0 && c.re.fract() == 0.0 && c.re.abs() < 2f64.powi(50);
+    if (v - value).norm() > 1e-9 * (1.0 + v.norm().max(value.norm())) || whole(v) && whole(value) && v != value {
         add_note(&format!("式で決まる {shown} は {} なので、成り立たない（偽）。この一覧では {shown} だけを {} に決め直して使います", text(v), text(value)));
         return;
     }
@@ -5275,7 +5278,8 @@ impl<'a> Expander<'a> {
     /// 数の初項を少し変えた同じ計算と比べる。初項が全部整数なら見ない（コラッツの偶奇のように、整数であることを使う規則がある）
     fn keeps_digits(&mut self, name: &str, k: i64, value: &Expr) -> Result<(), String> {
         const FAR: i64 = 30;
-        if k <= FAR || self.term_evaluation.is_some() || self.limit_sample_depth > 0 || !self.defs.seq(name).is_some_and(|s| s.rules.iter().any(|r| r.recursive)) {
+        // marching.rs の道は、自分で確かめている
+        if k <= FAR || k > marching::ALONG || self.term_evaluation.is_some() || self.limit_sample_depth > 0 || !self.defs.seq(name).is_some_and(|s| s.rules.iter().any(|r| r.recursive)) {
             return Ok(());
         }
         let Expr::Num(v) = value else { return Ok(()) };
@@ -5455,6 +5459,16 @@ impl<'a> Expander<'a> {
     }
 
     fn resolve_term(&mut self, root: TermKey) -> Result<Expr, String> {
+        if root.1 > marching::ALONG {
+            if let Some(far) = self.far_term(&root) {
+                return far;
+            }
+        }
+        self.resolve_term_along(root)
+    }
+
+    /// 要る項を後ろから積んで求める
+    fn resolve_term_along(&mut self, root: TermKey) -> Result<Expr, String> {
         const MAX_SEQUENCE_TERMS: usize = 10_000;
         let body = self.term_body(&root, &root)?;
         let mut active = HashSet::from([root.clone()]);
@@ -5475,6 +5489,13 @@ impl<'a> Expander<'a> {
                 }
                 if work == MAX_SEQUENCE_TERMS {
                     return Err(format!("数列の計算に必要な項が多すぎます（{MAX_SEQUENCE_TERMS} 項まで）"));
+                }
+                if key.1 > marching::ALONG {
+                    if let Some(far) = self.far_term(&key) {
+                        far?;
+                        active.remove(&key);
+                        continue;
+                    }
                 }
                 let body = self.term_body(&key, &root)?;
                 frames.push((key, body));
@@ -15623,9 +15644,6 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
                         return Err(if endless && e.starts_with(ENDLESS_INDEX) { endless_index(*or, &names) } else { e });
                     }
                 };
-                if values.len() > crate::logic::MAX_CLAUSES * 4 {
-                    return Err(format!("⋃・⋂ の項が多すぎます（{} 個）", values.len()));
-                }
                 let mut parts = Vec::new();
                 for vals in values {
                     let g = crate::logic::substitute(body, &|v: &str| names.iter().position(|n| n == v).map(|k| Expr::Num(vals[k])));

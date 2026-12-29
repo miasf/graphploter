@@ -11,6 +11,7 @@
 
 import { isLawRow } from './viewNames.ts'
 import { settlesClasses } from '../numberQuotients.ts'
+import { perText } from '../perText.ts'
 
 /** はり合わせの行（X∼N(0,1) のような乱数の宣言は、左が大文字） */
 const GLUING = /^\s*[^\sA-Z⇔⇒∧∨¬@/=∈∣[<>≠~][^⇔⇒∧∨¬@=∈∣[<>≠~]*∼[^⇔⇒∧∨¬@=∈∣[<>≠~]*$/
@@ -89,9 +90,8 @@ export function declaresMatrices(source: string | null): boolean {
 }
 
 /** ほかの行の読み方を決める行か（計算エンジンの式の文） */
-export function isCompanionRow(source: string | null): boolean {
-  return source !== null && !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || SHAPE.test(source) || settlesClasses(source) || isLawRow(source) || declaresMatrices(source))
-}
+export const isCompanionRow = (source: string | null): boolean => source !== null && companion(source)
+const companion = perText((source) => !source.includes('\n') && (GLUING.test(source) || QUOTIENT.test(source) || DESCENT.test(source) || INCLUSION.test(source) || SHAPE.test(source) || settlesClasses(source) || isLawRow(source) || declaresMatrices(source)))
 
 /** 上の行が変わったら計算し直す行か（LaTeX） */
 export function readsCompanions(latex: string): boolean {
