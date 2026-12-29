@@ -1004,7 +1004,7 @@ impl Page<'_> {
         // 名前を決めた、ただ 1 つの行は主張でない（その行から決まる値どうしを比べると、いつも真になる）
         let defines = |h: &Head| {
             let own = |l: &String| head(&quoted(&marked(l))).is_some_and(|g| g.name == h.name);
-            h.places.iter().flatten().any(|p| matches!(p, Place::Letter(_))) && self.sheet.rule(&h.name).is_none() && self.lines.iter().filter(|l| own(l)).count() == 1
+            h.places.iter().flatten().any(|p| matches!(p, Place::Letter(_))) && self.sheet.known(&h.name) && self.sheet.rule(&h.name).is_none() && self.lines.iter().filter(|l| own(l)).count() == 1
         };
         if row && head(&m).is_some_and(|h| defines(&h)) {
             return Ok(Fate::Keep);

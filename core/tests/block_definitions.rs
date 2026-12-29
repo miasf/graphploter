@@ -115,7 +115,7 @@ fn sizes_inside_quantifiers_are_not_guessed() {
     // 合わない大きさ
     undecided(&["@forall(A∈M_2(ℝ)) ⟦A,O;O,I_3⟧=I_6"], &["誤り", "並べたブロックの大きさの和は 5"]);
     undecided(&["@forall(n∈ℕ) ⟦I_(n),O;O,I_(n)⟧=I_4"], &["誤り", "n = 2 のときだけ"]);
-    undecided(&["@forall(n∈⦃1,2⦄) ⟦I_(n),O;O,I_2⟧=I_4"], &["誤り", "n = 2 のときだけ"]);
+    undecided(&["@forall(n∈⦃1,2⦄) ⟦I_(n),O;O,I_2⟧=I_4"], &["誤り", "大きさが合いません"]);
     says(&["@exists(n∈ℕ) ⟦I_(n),O;O,I_(n)⟧=I_4"], &["（真）", "例: n = 2"]);
     undecided(&["@forall(n∈ℕ) @det ⟦A,O;O,I_(n)⟧=1"], &["変数 'A'"]);
 }
