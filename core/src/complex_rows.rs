@@ -31,7 +31,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 
 mod carried;
-mod circles;
+pub(crate) mod circles;
 mod conjugate;
 mod coords;
 mod elliptic;
@@ -54,14 +54,14 @@ pub(crate) struct Told {
 }
 
 impl Told {
-    fn note(&mut self, t: impl Into<String>) {
+    pub(crate) fn note(&mut self, t: impl Into<String>) {
         let t = t.into();
         if !self.notes.contains(&t) {
             self.notes.push(t);
         }
     }
 
-    fn uses(&mut self, names: impl IntoIterator<Item = String>) {
+    pub(crate) fn uses(&mut self, names: impl IntoIterator<Item = String>) {
         for n in names {
             if !self.names.contains(&n) {
                 self.names.push(n);
@@ -82,6 +82,11 @@ pub(crate) fn told(row: &str) -> Option<Told> {
     TOLD.with(|t| t.borrow().iter().rev().find(|x| x.0 == row.trim()).map(|x| x.1.clone()))
 }
 
+/// 一覧の定義の中で計算している間か（その間は、行を直す段を重ねない）
+pub(crate) fn busy() -> bool {
+    BUSY.with(Cell::get)
+}
+
 /// 新しい一覧を読み始める（前の一覧の、同じ文の行の注を消す）
 pub(crate) fn forget() {
     if !BUSY.with(Cell::get) {
@@ -89,7 +94,7 @@ pub(crate) fn forget() {
     }
 }
 
-fn tell(row: &str, told: Told) {
+pub(crate) fn tell(row: &str, told: Told) {
     if told.notes.is_empty() && told.names.is_empty() {
         return;
     }
@@ -166,7 +171,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 
 impl Page<'_> {
     /// 名前 `name` の、1 組の括弧の引数と右辺（引数が文字だけの定義の行）
-    fn function(&self, name: &str) -> Option<(Vec<String>, String)> {
+    pub(crate) fn function(&self, name: &str) -> Option<(Vec<String>, String)> {
         self.lines.iter().find_map(|l| {
             let (head, right) = l.split_once('=')?;
             let (n, args) = crate::parser::definition_head(&format!("{head}=0"))?;
@@ -175,7 +180,7 @@ impl Page<'_> {
     }
 
     /// 名前 `name` だけの左辺の行の右辺
-    fn value(&self, name: &str) -> Option<String> {
+    pub(crate) fn value(&self, name: &str) -> Option<String> {
         self.lines.iter().find_map(|l| {
             let (left, right) = l.split_once('=')?;
             (crate::views::set_of_sets::name_of(left).as_deref() == Some(name)).then(|| right.trim().to_string())
@@ -183,13 +188,13 @@ impl Page<'_> {
     }
 
     /// どこかの行かスライダーが決めている名前か
-    fn taken(&self, name: &str) -> bool {
+    pub(crate) fn taken(&self, name: &str) -> bool {
         self.params.contains_key(name)
             || self.lines.iter().any(|l| l.split_once('=').is_some_and(|(head, _)| head_name(head).as_deref() == Some(name)))
     }
 
     /// 一覧の定義の中で `f` を動かす。`text` は、一覧の定義で開いてから渡す
-    fn with<T>(&self, text: &str, f: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn with<T>(&self, text: &str, f: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
         struct Open;
         impl Drop for Open {
             fn drop(&mut self) {
@@ -208,12 +213,12 @@ impl Page<'_> {
     }
 
     /// 式の文 `text` の値の式。`letters` の文字は、値を決めずに残す
-    fn term(&self, text: &str, letters: &[(&str, Term, Props)]) -> Result<Term, String> {
+    pub(crate) fn term(&self, text: &str, letters: &[(&str, Term, Props)]) -> Result<Term, String> {
         self.with(text, |t| settled(t, letters, self.params))
     }
 
     /// 決めていない文字か（1 文字か、番号つきの文字）
-    fn free(&self, name: &str) -> bool {
+    pub(crate) fn free(&self, name: &str) -> bool {
         !self.taken(name) && !matches!(name, "d" | "D")
     }
 }
@@ -230,7 +235,7 @@ fn settled(text: &str, letters: &[(&str, Term, Props)], params: &Params) -> Resu
     term_of(&e, letters, params)
 }
 
-fn term_of(e: &crate::parser::Expr, letters: &[(&str, Term, Props)], params: &Params) -> Result<Term, String> {
+pub(crate) fn term_of(e: &crate::parser::Expr, letters: &[(&str, Term, Props)], params: &Params) -> Result<Term, String> {
     let defs = crate::expand::current_defs();
     let mut c = Converter::new(&defs, params);
     for (n, t, p) in letters {
@@ -242,7 +247,7 @@ fn term_of(e: &crate::parser::Expr, letters: &[(&str, Term, Props)], params: &Pa
     c.term_with(letters.iter().map(|(n, t, _)| (n.to_string(), t.clone())).collect(), e).map_err(why)
 }
 
-fn why(s: Stop) -> String {
+pub(crate) fn why(s: Stop) -> String {
     match s {
         Stop::NotFound(s) | Stop::NotExist(s) => s,
         Stop::TimeUp => "計算が大きすぎます".into(),
@@ -271,26 +276,26 @@ fn i() -> Term {
 }
 
 /// 計算エンジンの文
-fn text(t: &Term) -> String {
+pub(crate) fn text(t: &Term) -> String {
     format!("({})", crate::exact::latex::to_engine(t))
 }
 
-fn latex(t: &Term) -> String {
+pub(crate) fn latex(t: &Term) -> String {
     crate::exact::latex::to_latex(t, &crate::exact::latex::Style { decimal: false, input: false })
 }
 
 /// 地の文に書く形
-fn words(t: &Term) -> String {
+pub(crate) fn words(t: &Term) -> String {
     crate::derivatives::show::words(&latex(t)).unwrap_or_else(|| "右下の式".into())
 }
 
 /// 説明の文と、右下の式だけの答えの行
-fn said(kind: impl Into<String>, latex: impl Into<String>) -> String {
+pub(crate) fn said(kind: impl Into<String>, latex: impl Into<String>) -> String {
     answer(Answer { kind: kind.into(), latex: latex.into() })
 }
 
 /// 数を整えた式
-fn neat(t: &Term) -> Term {
+pub(crate) fn neat(t: &Term) -> Term {
     crate::exact::vanish::simple(t, &Default::default())
 }
 
@@ -318,7 +323,7 @@ fn called(t: &str, n: &str) -> bool {
 }
 
 /// 数の値
-fn number(t: &Term) -> Option<num_complex::Complex64> {
+pub(crate) fn number(t: &Term) -> Option<num_complex::Complex64> {
     if !t.is_number() || t.has_division_by_zero() {
         return None;
     }
@@ -327,7 +332,7 @@ fn number(t: &Term) -> Option<num_complex::Complex64> {
 }
 
 /// 近似の複素数の文（小数 6 桁まで）
-fn short(v: num_complex::Complex64) -> String {
+pub(crate) fn short(v: num_complex::Complex64) -> String {
     let r = |x: f64| {
         let t = format!("{x:.6}");
         let t = t.trim_end_matches('0').trim_end_matches('.').to_string();

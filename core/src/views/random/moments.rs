@@ -66,14 +66,14 @@ fn moment(x: &mut Expander, args: &[Expr], what: Statistic, title: &str) -> Resu
 }
 
 /// 計算の道で求めた値か、有限でないこと
-enum Reached {
+pub(super) enum Reached {
     Value(f64, How),
     Endless,
     No,
 }
 
 /// 平均か分散を、和・積分で求める（条件の確率が 0 なら誤り）
-fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> Result<Reached, String> {
+pub(super) fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> Result<Reached, String> {
     // 自分で決めた分布の乱数
     if let Some(found) = given::moment(e, cond, what == Statistic::Var, params) {
         return found.map(|r| match r {
@@ -118,7 +118,8 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
     }
     let off = bin(BinOp::Pow, sub(e.clone(), num(mean)), num(2.0));
     Ok(match t.mean(&off, chance) {
-        Ok(v) => Reached::Value(v.max(0.0), t.how()),
+        // 平均の丸めだけが残った分散は 0
+        Ok(v) => Reached::Value(if v <= 1e-26 * mean * mean { 0.0 } else { v }, t.how()),
         Err(Failure::Endless) => Reached::Endless,
         Err(_) => Reached::No,
     })
@@ -203,6 +204,10 @@ fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -
     // 値が有限個の乱数・自分で決めた分布の、文字の残った平均（母関数 E[s^X]）
     if exact.is_none() && !(free_vars(&e, x.params).is_empty() && cond.is_none_or(|c| free_vars(c, x.params).is_empty())) {
         exact = given::lettered(x, &e, cond, spread);
+        // 続いた値・限りなくある値の分布の母関数 E[e^{tX}]
+        if exact.is_none() && cond.is_none() && !spread {
+            exact = generating::exponential(&e).map(|e| (e, How::Sum));
+        }
     }
     // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
     let mut endless = Endless::No;
@@ -342,7 +347,7 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
 }
 
 /// 2 つの量の共分散を、分布の式か、和・積分で
-fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
+pub(super) fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
     if let Some((v, how)) = given::shared(a, b, params) {
         return Ok(Reached::Value(v, how));
     }
@@ -793,7 +798,7 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         parsed.push((text, e));
     }
     // 左辺が名前 1 つ（Y = …）なら定義、確率・平均の無い等式はほかの行
-    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@pdf"].iter().any(|n| t.contains(n));
+    let valued = |t: &str| ["@prob", "@mean(", "@var(", "@cov", "@corr", "@cumulant", "@pdf"].iter().any(|n| t.contains(n));
     if !valued(&parsed[0].0) || matches!(parsed[0].1, Expr::Var(_)) {
         return Ok(None);
     }
@@ -829,14 +834,26 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         s.note(if near { "両辺は同じ点です（計算の丸めの範囲で。証明ではありません）" } else { "両辺は違う点です" });
         return Ok(Some(s));
     }
-    let same = match (&out[0], &out[1]) {
+    // 厳密値の道で、両辺の差が 0 と示せるか（二項分布の P(X=5) = 63/256）
+    let proved = || {
+        let term = |k: usize| crate::exact::evaluate_term(&parsed[k].0, row.params).ok().filter(|t| !t.1).map(|t| t.0);
+        let gap = crate::exact::term::sub(term(0)?, term(1)?);
+        Some(crate::exact::vanish::simple(&gap, &Default::default()).is_zero())
+    };
+    let (word, same) = match (&out[0], &out[1]) {
         ((_, Some(a), true), (_, Some(b), true)) => {
             let near = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3);
-            if near { "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）" } else { "両辺は違う値です" }
+            if !near {
+                ("成り立たない（偽）。", "両辺は違う値です")
+            } else if proved() == Some(true) {
+                ("成り立つ（真）。", "両辺は同じ値です（厳密値で確かめました）")
+            } else {
+                ("", "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）")
+            }
         }
-        _ => "標本からの値が入っているので、等しいかは決められません",
+        _ => ("", "標本からの値が入っているので、等しいかは決められません"),
     };
-    let mut s = Scene::new(format!("左辺: {}、右辺: {}", out[0].0, out[1].0));
+    let mut s = Scene::new(format!("{word}左辺: {}、右辺: {}", out[0].0, out[1].0));
     s.note(same);
     Ok(Some(s))
 }

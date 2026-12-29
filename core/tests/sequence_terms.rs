@@ -74,8 +74,8 @@ fn a_slider_alone_on_the_left() {
     check(&["a=2"], "a<5", Some(true));
     check(&["a=2"], "a>=3", Some(false));
     check(&["a=2"], "a≠2", Some(false));
-    // 決めていない名前は、今までどおり断る
-    assert!(sheet(&[]).read("b<5").is_err());
+    // 決めていない名前の範囲だけの行は、真偽でなく宣言（high_rows/ranges.rs）
+    assert!(sheet(&[]).read("b<5").unwrap().starts_with("b の範囲の宣言"));
 }
 
 /// 番号ごとに決めた係数 c_0 = 1・c_1 = 3・c_{-1} = 2 は、数列の式が無くても Σ・Π の中の c_n（前は「c が定義されていません」）

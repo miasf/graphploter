@@ -292,6 +292,11 @@ impl<'a> Book<'a> {
                     k = t.close(k + 1).map_or(b, |e| e + 1);
                     continue;
                 }
+                // 発散・ラプラシアンの値は数なので、係数に書ける（(div X) dx∧dy∧dz）
+                Tok::Op(o) if matches!(o.as_str(), "div" | "lap") && self.operand(t, k + 1, b).is_some() => {
+                    k = self.operand(t, k + 1, b).unwrap_or(b);
+                    continue;
+                }
                 Tok::Rel(_) | Tok::Op(_) | Tok::Comma | Tok::LMat | Tok::Str(_) => {
                     if !self.inside_call(t, a, k) {
                         return false;
@@ -553,7 +558,7 @@ impl<'a> Book<'a> {
             if t.toks[k].tok == Tok::LParen {
                 let end = t.close(k).filter(|j| *j < b).ok_or("括弧が閉じていません")?;
                 // 0 次の式でも、演算 G^*h のある括弧は形式の式として読む
-                let worked = (k + 1..end).any(|j| self.operator_end(t, j, end).is_some()) && (k == a || !self.calls(t, k - 1));
+                let worked = (k + 1..end).any(|j| self.operator_end(t, j, end).is_some() || self.acting(t, j, end).is_some()) && (k == a || !self.calls(t, k - 1));
                 if !worked && !self.formal_in(t, k + 1, end, depth) {
                     k = end + 1;
                     continue;

@@ -1136,8 +1136,20 @@ pub fn solve(lhs: &Term, rhs: &Term, x: &str, budget: &Budget) -> Result<Solutio
 
 /// [`solve`] と同じ。`domain` は、書いた式から読んだ定義域の条件（正規化で消えたものも入る。[`super::spans::needs_of_expr`]）
 pub fn solve_on(lhs: &Term, rhs: &Term, x: &str, domain: &[super::spans::Need], budget: &Budget) -> Result<Solutions, Stop> {
-    let h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
-    let mut s = verify(&h, x, solve_zero(&h, x, budget, 0)?)?;
+    let mut h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
+    let found = match solve_zero(&h, x, budget, 0) {
+        // どこでも滑らかな式は、まとめても定義域が変わらない。$e^x(1-(x+1)e^{-x})-e^x+x+1$ は 0 で、恒等式
+        Err(Stop::NotFound(why)) if super::ode::entire(&h) => {
+            let short = super::vanish::simple(&h, &Default::default());
+            if short.size() >= h.size() {
+                return Err(Stop::NotFound(why));
+            }
+            h = short;
+            solve_zero(&h, x, budget, 0)?
+        }
+        found => found?,
+    };
+    let mut s = verify(&h, x, found)?;
     // 恒等式になったのが、絶対値・根号の場合分けの先だけのことがある（|x| = x は x ≥ 0 だけ）。元の式で範囲を決める
     if s.all && (!domain.is_empty() || !h.is_zero()) {
         let (spans, points) = super::spans::find(&h, x, domain, budget)?;
@@ -1353,8 +1365,14 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
     let (r, used) = super::with_work_limit(work, || -> Result<Option<Report>, Stop> {
         let mut c = super::convert::Converter::new(&defs, params);
         let mut sides = Vec::new();
+        // 座標でもスライダーでもない文字 1 つの方程式 s² − 5s + 6 = 0（[`crate::discrete::unknown`]）
+        let letter = crate::discrete::unknown::letter(source, &chains, params);
         for ch in &chains {
-            sides.push((c.term(&ch.exprs[0])?, c.term(&ch.exprs[1])?));
+            let mut side = |e: &crate::parser::Expr| match &letter {
+                Some(n) => c.with_letters(std::slice::from_ref(n), &[], e),
+                None => c.term(e),
+            };
+            sides.push((side(&ch.exprs[0])?, side(&ch.exprs[1])?));
         }
         let mut vars = Vec::new();
         for (l, r) in &sides {
@@ -1383,7 +1401,7 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
             }
             // 書いた式の定義域（√x·√x・sin(arcsin x) は正規化で消える）。読めない所があれば、範囲を言う答えは出さない
             let mut domain = Vec::new();
-            let read = chains[0].exprs.iter().try_for_each(|e| super::spans::needs_of_expr(e, x, &mut |e| c.term(e), &mut domain));
+            let read = chains[0].exprs.iter().try_for_each(|e| super::spans::needs_of_expr(e, x, &mut |e| if let Some(n) = &letter { c.with_letters(std::slice::from_ref(n), &[], e) } else { c.term(e) }, &mut domain));
             let mut s = solve_on(l, r, x, &domain, &budget)?;
             if s.all || !s.spans.is_empty() {
                 read?;

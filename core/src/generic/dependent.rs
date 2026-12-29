@@ -3,6 +3,7 @@
 //! - $y=g(x)$・$x=g(y)$・$z=g(x,y)$ の行があれば、導関数の中の左辺の文字を右辺に
 //! - $x=\cos t$・$y=\sin t$ の 2 行なら $\dfrac{dy}{dx}=\dfrac{dy/dt}{dx/dt}$
 //! - $x^2+y^2=1$ のような、解いていない行なら $\dfrac{dy}{dx}=-\dfrac{F_x}{F_y}$
+//! - $x^2+y^2+z^2=9$ のような、解いていない曲面の行なら $\dfrac{\partial z}{\partial x}=-\dfrac{F_x}{F_z}$（$z$ を $x,y$ の関数と見る。2 階・混ざった微分も）
 //!
 //! `y'=3x^2` のように導関数の式を書いた行は、今までどおり微分方程式。値を入れた $y'(2)=12$・$\left.\frac{dy}{dx}\right|_{x=2}=12$ は、微分方程式の行が
 //! ほかに無ければ、この行の y についての文。どの行を渡すかは画面が決める（いちばん近い上の行。web の `views/curveRows.ts`）
@@ -19,6 +20,8 @@ enum Curve {
     Moving(String, String, String),
     /// `F(x,y)=0` の F
     Implicit(String),
+    /// `F(x,y,z)=0` の F
+    Surface(String),
 }
 
 /// 字 k が独りの文字か（`xy'` のように x・y・z・t だけを並べた積の中も）
@@ -70,7 +73,7 @@ fn curve(src: &str, params: &Params) -> Option<Curve> {
             // 解いていない曲線は、左辺が名前だけの定義の行でなく、x と y の両方がある行
             _ if !l.ends_with(')') || l.contains(['+', '-', '*', '/', '^']) => {
                 let f = format!("({l})-({r})");
-                (has(&f, 'x') && has(&f, 'y') && !has(&f, 'z')).then_some(Curve::Implicit(f))
+                (has(&f, 'x') && has(&f, 'y')).then(|| if has(&f, 'z') { Curve::Surface(f) } else { Curve::Implicit(f) })
             }
             _ => None,
         }
@@ -167,6 +170,7 @@ impl Curve {
                 }
                 (by, g)
             }
+            Curve::Surface(_) => return None,
         };
         Some(match &s.at {
             Some(p) if *p != var.to_string() => format!("(@at({f},{var},{p}))"),
@@ -181,14 +185,18 @@ fn evaluated(chars: &[char], k: usize) -> bool {
 }
 
 /// 解いていない曲線の導関数に入れる点が、曲線の上にあるか
-fn on_curve(chars: &[char], k: usize, f: &str, params: &Params) -> Result<(), String> {
+fn on_curve(chars: &[char], k: usize, f: &str, params: &Params, letters: &str) -> Result<(), String> {
     let Some(j) = (0..k).rev().find(|j| chars[*j..].starts_with(&['@', 'a', 't', '(']) && crate::views::matching(chars, j + 3).is_some_and(|end| end > k)) else { return Ok(()) };
     let Some(end) = crate::views::matching(chars, j + 3) else { return Ok(()) };
     let inner: String = chars[j + 4..end].iter().collect();
     let Some(args) = crate::views::split_args(&inner) else { return Ok(()) };
     let at: Vec<&str> = args[1..].iter().map(|a| a.text.trim()).collect();
     let names: String = at.iter().step_by(2).copied().collect();
-    if !(names.contains('x') && names.contains('y')) {
+    let shape = if letters.len() == 3 { "曲面" } else { "曲線" };
+    if !letters.chars().all(|c| names.contains(c)) {
+        if letters.len() == 3 {
+            return Err("この曲面では、点 (x, y, z) = (a, b, c) の 3 つの成分を下に書いてください".into());
+        }
         return Err("この曲線では、x か y の片方だけでは点が決まりません。点 (x, y) = (a, b) を下に書いてください".into());
     }
     let value = || {
@@ -199,9 +207,37 @@ fn on_curve(chars: &[char], k: usize, f: &str, params: &Params) -> Result<(), St
         crate::eval::as_real(out[0]).is_finite().then(|| crate::eval::as_real(out[0]))
     };
     match value() {
-        Some(v) if v.abs() > 1e-6 => Err("この点は曲線の上にありません（曲線の式に入れると、両辺が等しくなりません）".into()),
+        Some(v) if v.abs() > 1e-6 => Err(format!("この点は{shape}の上にありません（{shape}の式に入れると、両辺が等しくなりません）")),
         _ => Ok(()),
     }
+}
+
+/// k から始まる `@diff(x) @diff(y,2) z`（曲面の上の偏微分）: 微分する文字（内側から）・求める文字・後ろの位置
+fn partials(chars: &[char], k: usize) -> Option<(Vec<char>, char, usize)> {
+    let (mut by, mut j) = (Vec::new(), k);
+    while chars[j..].starts_with(&['@', 'd', 'i', 'f', 'f', '(']) {
+        let close = crate::views::matching(chars, j + 5)?;
+        let inside: String = chars[j + 6..close].iter().collect();
+        let (v, n) = inside.split_once(',').unwrap_or((&inside, "1"));
+        let v = v.trim().chars().next().filter(|c| matches!(c, 'x' | 'y' | 'z') && v.trim().len() == 1)?;
+        by.extend(std::iter::repeat_n(v, n.trim().parse::<usize>().ok().filter(|n| (1..=3).contains(n))?));
+        j = skip(chars, close + 1);
+    }
+    let of = *chars.get(j).filter(|c| matches!(c, 'x' | 'y' | 'z'))?;
+    let end = j + 1;
+    let alone = letter(chars, j) && !chars.get(end).is_some_and(|c| matches!(c, '\'' | '^' | '(') || c.is_alphabetic());
+    by.reverse();
+    (!by.is_empty() && by.len() <= 4 && alone && !by.contains(&of)).then_some((by, of, end))
+}
+
+/// 曲面 F(x,y,z)=0 の上で、`of` をほかの 2 文字の関数と見た偏微分の式。1 回ごとに $\partial_bg+g_{of}\cdot\bigl(-\frac{F_b}{F_{of}}\bigr)$
+fn on_surface(f: &str, by: &[char], of: char) -> String {
+    let slope = |b: char| format!("-(@diff({b}) ({f}))/(@diff({of}) ({f}))");
+    let mut g = slope(by[0]);
+    for &b in &by[1..] {
+        g = format!("(@diff({b}) ({g}))+(@diff({of}) ({g}))*({})", slope(b));
+    }
+    format!("({g})")
 }
 
 /// 行の中の導関数を、ほかの行の y の式に（無ければ None）
@@ -212,6 +248,23 @@ fn read(row: &str, curve: &Curve, params: &Params) -> Result<Option<String>, Str
     let mut seen = false;
     let mut k = 0;
     while k < chars.len() {
+        if let Curve::Surface(f) = curve {
+            match partials(&chars, k) {
+                // 点を入れていない ∂z/∂x のある等式は、偏微分方程式
+                Some(_) if claim && !evaluated(&chars, k) => return Ok(None),
+                Some((by, of, end)) => {
+                    on_curve(&chars, k, f, params, "xyz")?;
+                    out.push_str(&on_surface(f, &by, of));
+                    seen = true;
+                    k = end;
+                }
+                None => {
+                    out.push(chars[k]);
+                    k += 1;
+                }
+            }
+            continue;
+        }
         // ∂²z/∂x∂y の外側の微分は、そのまま（中を直す）
         let Some(s) = slot(&chars, k) else {
             out.push(chars[k]);
@@ -224,7 +277,7 @@ fn read(row: &str, curve: &Curve, params: &Params) -> Result<Option<String>, Str
         }
         let Some(d) = curve.derivative(&s) else { return Ok(None) };
         if let Curve::Implicit(f) = curve {
-            on_curve(&chars, k, f, params)?;
+            on_curve(&chars, k, f, params, "xy")?;
         }
         out.push_str(&d);
         seen = true;
@@ -287,6 +340,7 @@ pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
     if src.lines().any(equation_of_motion) {
         return Ok(());
     }
+    let curve = curve.filter(|c| !matches!(c, Curve::Surface(_)) || rows.iter().any(|r| r.contains("@diff(") && !r.contains('\'')));
     let Some(curve) = curve else {
         // どの行の y か分からない文 dy/dx|_{x=2}=12 は、y を座標と読んだ 0 と比べない
         let unknown = |r: &String| {
@@ -351,7 +405,9 @@ fn candidate(src: &str, row: &str, params: &Params) -> Option<Candidate> {
         ('t', paths, true)
     } else {
         let g = lines.iter().rev().find_map(|l| sides(l).filter(|(l, r)| *l == "y" && !has(r, 'y') && !has(r, 'z')))?.1;
-        (unknown == ['y']).then(|| ('x', vec![('y', g.to_string())], false))?
+        // y(x)=… と名前を付けて決めた関数なら、違うときも言う（y=… の行は、別の曲線かもしれない）
+        let named = lines.iter().any(|l| l.split_once('=').is_some_and(|(h, b)| h.trim() == "y(x)" && b.trim() == g.trim()));
+        (unknown == ['y']).then(|| ('x', vec![('y', g.to_string())], named))?
     };
     let put = |text: &str| -> Option<String> {
         let chars: Vec<char> = text.chars().collect();

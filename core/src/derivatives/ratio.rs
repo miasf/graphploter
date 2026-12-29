@@ -40,8 +40,21 @@ pub(super) fn called(text: &str, v: &str, sheet: &Sheet) -> Option<String> {
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(f)) = s.tok(k) else { continue };
-        let Some((args, _)) = function(sheet, f) else { continue };
+        let Some((args, body)) = function(sheet, f) else { continue };
         let next = s.after_primes(k);
+        // 座標の名前の関数 x(t)・y(t) は、式の計算では座標と区別できない（y t の積と読む）ので、行の式を入れる
+        if let ([own], true, true) = (args.as_slice(), crate::equation::coord_index(f).is_some(), next == k + 1) {
+            let call = s.tok(next) == Some(&Tok::LParen);
+            let end = if call { s.close(next)? } else { k };
+            let plain = !call || end == next + 2 && matches!(s.tok(next + 1), Some(Tok::Var(a)) if a == own || crate::views::written(a) == v);
+            if own != f && plain {
+                let body = if crate::views::written(own) == v { called(&body, v, sheet)? } else { format!("@at({},{},{v})", called(&body, own, sheet)?, crate::views::written(own)) };
+                out.push_str(&s.chars(from, s.start(k)));
+                out.push_str(&format!("({body})"));
+                from = s.end(end);
+                continue;
+            }
+        }
         if s.tok(next) == Some(&Tok::LParen) {
             continue;
         }
@@ -73,7 +86,23 @@ fn root(by: &str, sheet: &Sheet) -> Option<String> {
     }
 }
 
-/// `@diff(式) …` の、式が文字 1 つでないもの。いちばん右の 1 つを開く
+/// 微分する式 `body` が、`by` をただの文字（動かす変数）として使っているか: 引数の名前が `by` の関数 $f(x,y)$ か、座標の文字 $x$ そのもの。
+/// そのときは、一覧に $x(t)$ の行があっても、比でなくふつうの（偏）微分
+fn moves_itself(body: &str, by: &str, sheet: &Sheet) -> bool {
+    let Some(s) = Scan::new(body) else { return false };
+    let name = crate::views::unwritten(by);
+    (0..s.len_tokens()).any(|k| match s.tok(k) {
+        Some(Tok::Var(f)) if *f == name => {
+            let alone = |j: usize, t: &Tok| s.tok(j) == Some(t);
+            // 分子だけを書いた df/dx は f(x) で届く（f の引数が t なら、比）
+            crate::equation::coord_index(f).is_some() && !alone(k + 1, &Tok::LParen) && !(k > 1 && alone(k - 1, &Tok::LParen) && alone(k + 1, &Tok::RParen) && matches!(s.tok(k - 2), Some(Tok::Var(g)) if function(sheet, g).is_some_and(|(a, _)| a.len() == 1)))
+        }
+        Some(Tok::Var(f)) => function(sheet, f).is_some_and(|(a, _)| a.contains(&name)),
+        _ => false,
+    })
+}
+
+/// `@diff(式) …`・`@diff(式,n) …` の、式が文字 1 つでないもの。いちばん右の 1 つを開く
 fn quotient(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let s = Scan::new(line)?;
     let k = (0..s.len_tokens()).rev().find(|&k| {
@@ -81,11 +110,20 @@ fn quotient(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
             let inside: Vec<_> = (k + 2..e).map(|j| s.tok(j)).collect();
             let function = |t: &Option<&Tok>| matches!(t, Some(Tok::Var(g)) if function(sheet, g).is_some_and(|(a, _)| a.len() == 1));
             let formula = inside.iter().any(|t| matches!(t, Some(Tok::Func(_))));
-            !inside.iter().any(|t| matches!(t, Some(Tok::Comma))) && (formula || inside.len() == 1 && function(&inside[0]))
+            // 階数 @diff(x,2)
+            let inside = match inside.as_slice() {
+                [head @ .., Some(Tok::Comma), Some(Tok::Num(_))] => head,
+                all => all,
+            };
+            !inside.iter().any(|t| matches!(t, Some(Tok::Comma))) && (formula && inside.len() == e - k - 2 || inside.len() == 1 && function(&inside[0]))
+                && (formula || !moves_itself(&s.chars(s.end(e), s.end(body_end(&s, e + 1) - 1)), &s.chars(s.start(k + 2), s.end(k + 2)), sheet))
         })
     })?;
     let e = s.close(k + 1)?;
-    let by = s.chars(s.start(k + 2), s.start(e)).trim().to_string();
+    let (by, order) = match s.arguments(k + 1, e).as_slice() {
+        [by, n] => (by.trim().to_string(), n.trim().parse::<usize>().ok().filter(|n| (1..=9).contains(n))?),
+        _ => (s.chars(s.start(k + 2), s.start(e)).trim().to_string(), 1),
+    };
     let v = root(&by, sheet)?;
     let shown = crate::views::written(&v);
     let end = body_end(&s, e + 1);
@@ -95,7 +133,8 @@ fn quotient(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String
     // 画面は f(ln x) と、微分する相手を引数に書いて送る
     let body = s.chars(s.start(e + 1), s.end(end - 1)).replace(&format!("({by})"), &format!("({shown})"));
     let (body, below) = (called(&body, &shown, sheet)?, called(&by, &shown, sheet)?);
-    let new = format!("((@diff({shown}) ({body}))/(@diff({shown}) ({below})))");
+    // n 階は、1 階の比をもう一度 dg/dx で割った比の微分（d²y/dx² は y''/x'' ではない）
+    let new = (0..order).fold(body, |of, _| format!("((@diff({shown}) ({of}))/(@diff({shown}) ({below})))"));
     notes.push(format!("{by} での微分は、{shown} での微分の比で計算しました", by = by.replace("ln", "ln ")));
     // @at(…, ln x, 2) の点は x = 2
     if k >= 2 && matches!(s.tok(k - 2), Some(Tok::Op(o)) if o == "at") {

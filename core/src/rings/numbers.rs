@@ -11,7 +11,7 @@ type Res<T> = Result<T, Stop>;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Q(pub i128, pub i128);
 
-pub(super) fn gcd(a: i128, b: i128) -> i128 {
+pub(crate) fn gcd(a: i128, b: i128) -> i128 {
     if b == 0 { a.abs() } else { gcd(b, a % b) }
 }
 
@@ -283,6 +283,9 @@ impl Reader<'_> {
             },
             Node::Paren(v) if v.len() == 1 => self.field_node(&v[0])?,
             Node::Op { op: '*', a, b, .. } => match (&**a, &**b) {
+                (Node::Board('ℚ'), Node::Paren(v)) if v[..] == [Node::Name("i".into())] && self.text("i").is_none() && !self.params.contains_key("i") => {
+                    Some(Field { f: vec![Q::ONE, Q::ZERO, Q::ONE], root: Ok(-1), base: 'ℚ' })
+                }
                 (Node::Board('ℚ'), Node::Paren(v)) if v.len() == 1 => {
                     let Node::Call("sqrt", d) = &v[0] else { return Ok(None) };
                     let Node::Paren(d) = &**d else { return Ok(None) };
@@ -334,11 +337,13 @@ impl Reader<'_> {
     }
 
     /// 式の値。`k.f` が空なら、割らずに多項式のまま
-    fn polynomial(&self, n: &Node, k: &Field) -> Res<Poly> {
+    pub(super) fn polynomial(&self, n: &Node, k: &Field) -> Res<Poly> {
         let cut = |p: Poly| if k.f.is_empty() { Ok(p) } else { k.reduce(&p) };
         match n {
             Node::Num(v) => Ok(trim(vec![Q(*v, 1)])),
             Node::Name(m) if k.root.as_ref().err() == Some(m) => cut(vec![Q::ZERO, Q::ONE]),
+            // ℚ(i)・ℚ(√−1) の i
+            Node::Name(m) if m == "i" && k.root == Ok(-1) && self.text(m).is_none() && !self.params.contains_key(m) => cut(vec![Q::ZERO, Q::ONE]),
             Node::Name(m) => {
                 if let Some(t) = self.text(m) {
                     self.note(m);
@@ -404,6 +409,28 @@ impl Reader<'_> {
             }
             _ => Err(Stop::Not),
         }
+    }
+
+    /// 2 次の整数の環 $\mathbb Z[i]$・$\mathbb Z[\sqrt d]$ の中の、割り切る $a\mid b$。商の成分が整数か（環・行の形が違えば None）
+    pub fn divides(&self, text: &str, place: &str) -> Res<Option<(bool, String)>> {
+        let Some(inner) = place.trim().strip_prefix('ℤ').map(str::trim_start).and_then(|t| t.strip_prefix("@gauss(")).and_then(|t| t.strip_suffix(')')) else { return Ok(None) };
+        let Some((a, not, b)) = super::polys::divides_at(text) else { return Ok(None) };
+        let Some(k) = self.field(&format!("ℚ({})", inner.trim()))? else { return Ok(None) };
+        let read = |t: &str| self.polynomial(&parse(t).ok_or(Stop::Not)?, &k);
+        let (a, b) = (read(a)?, read(b)?);
+        let own = |p: &Poly| p.iter().all(|c| c.1 == 1);
+        let name = if inner.trim() == "i" { "ℤ[i]".to_string() } else { format!("ℤ[√{}]", signed(k.root.clone().unwrap_or_default())) };
+        for p in [&a, &b] {
+            if !own(p) {
+                return Err(Stop::Say(format!("{} は {name} の元ではありません", k.shown(p))));
+            }
+        }
+        if a.is_empty() {
+            return Ok(Some((b.is_empty() != not, format!("{name} の中で、0 が割り切るのは 0 だけです"))));
+        }
+        let q = k.times(&b, &k.inverse(&a)?)?;
+        let says = if own(&q) { format!("{name} の中で、商は {}", k.shown(&q)) } else { format!("商 {} は {name} の元ではありません", k.shown(&q)) };
+        Ok(Some((own(&q) != not, says)))
     }
 
     /// 体（剰余環）`k` の中で読んだ行

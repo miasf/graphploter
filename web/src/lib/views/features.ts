@@ -10,15 +10,22 @@ import { supremumKind } from './supremumRow.ts'
 import { isEvidenceRow } from './evidenceRow.ts'
 import { isApproximation } from './convergence.ts'
 import { isPowerSeries } from './disc.ts'
+import { isPartialSum } from './partialSums.ts'
 import { isChainRow } from '../chainView.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { isFlowRow } from './flowRow.ts'
 import { canSlice } from '../tripleSlices.ts'
+import { hasSight } from '../sight.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 import { isBinaryRow } from './fuzzyView.ts'
 import { isEquationRow } from './sdeRow.ts'
 import { isManyLimit } from './approachPaths.ts'
+import { expansionKind } from './expansionRows.ts'
+import { isFibreRow } from './fibreRow.ts'
+import { isTaylorRow } from './taylorTerms.ts'
+import { isOpenable, isPlainTable } from './openedRow.ts'
+import { hasTruthForms } from './truthForms.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -48,10 +55,14 @@ export const VIEW_FEATURES = [
   'unbounded',
   // 外積の図（文書 40 の EA5）
   'exterior',
+  // 曲面の面積の、座標面ごとの寄与（core/src/areas/surface.rs。⚙ の項目は SurfaceAreaSettings.svelte が行の形で出す）
+  'surface_area',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
   // 環・体・加群の図（文書 42 の ST8）
   'rings',
+  // 対称性での分け方: 行列の 3 つの部分・I, X, Y, Z の和・1 次式の累乗の和
+  'symmetry',
   // 確率微分方程式（文書 36 の RG1）
   'sde',
   // 微分形式の図（文書 39 の WF5）
@@ -60,6 +71,24 @@ export const VIEW_FEATURES = [
   'support',
   // 多変数の極限の、自分の経路（issue 127）
   'approach',
+  // 積分核と、両端の決まった積分方程式（core/src/views/kernel.rs）
+  'kernel',
+  // 行列と流れの展開（core/src/views/expansion.rs）
+  'expansion',
+  // 有限和の展開を 1 項ずつ見る（core/src/views/partial_sums.rs）
+  'partial_sums',
+  // 順序と履歴の展開: 道の反復積分・遅れの積・順番のある指数・遠くから見た電荷（core/src/views/histories.rs）
+  'histories',
+  // 体積の図の奥行きの読み方
+  'sight',
+  // 像の 1 点に来る元の点（core/src/views/fibres.rs）
+  'fibres',
+  // テイラー展開の見せ方（core/src/expansion/view.rs）
+  'taylor_terms',
+  // 足した番号を開いて見る（core/src/views/opened.rs）
+  'opened',
+  // 0・1 の関数の 4 つの展開を並べる（core/src/views/truth_forms.rs）
+  'truth_forms',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -154,6 +183,12 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // べき級数の収束円と部分和（文書 33 の TS4）: ⚙ を入れる前から出す
     case 'disc':
       return isPowerSeries(item)
+    // 有限和の展開を 1 項ずつ: ⚙ を入れる前から出す
+    case 'partial_sums':
+      return isPartialSum(item)
+    // 0・1 の関数の 4 つの展開: ボタンを入れる前から出す
+    case 'truth_forms':
+      return hasTruthForms(item)
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)
@@ -202,6 +237,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 3 つの断面（文書 30 の DF12）: 3 変数の関数・陰関数の曲面・立体の行
     case 'tripleslices':
       return canSlice(item)
+    // 体積の図の奥行きの読み方: 値の格子を描く行
+    case 'sight':
+      return hasSight(item)
     // 漸化式の項の ∀n∈ℕ・有界・極限（文書 33）: 調べた番号の数の注が付いた行
     case 'orbit':
       return !item.error && /= \d+〜\d+ (?:まで|で)調べた近似。/.test(item.kind ?? '')
@@ -215,8 +253,20 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     case 'support':
       return !item.error && /（劣微分/.test(item.kind ?? '') && /^\s*\\partial\s*(?!_|\^)[^=<>∈]*\)\s*$/.test(item.latex) && !/\\in(?![a-z])/.test(item.latex)
     // 多変数の極限の、自分の経路（issue 127）: ⚙ に経路を書く前から、誤りのときも
+    // 行列と流れの展開: 式の形で決まる。⚙ を入れる前から、誤りのときも（入れたとき）出す
+    case 'expansion':
+      return expansionKind(item) !== null
     case 'approach':
       return isManyLimit(item)
+    // 像の 1 点に来る元の点: 集合・乱数の行の絵に重ねるので、ボタンの付いた行と、もう入れてある行
+    case 'fibres':
+      return isFibreRow(item)
+    // テイラー展開: 見せるものを選ぶ前から、誤りのときも
+    case 'taylor_terms':
+      return isTaylorRow(item)
+    // 番号ごとの項: 開く前から出す。数だけの表には、開けない理由を
+    case 'opened':
+      return isOpenable(item) || isPlainTable(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

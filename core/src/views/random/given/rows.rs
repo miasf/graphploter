@@ -110,7 +110,7 @@ fn claim_row(row: &Row) -> Result<Option<Shaped>, String> {
     let mut x = Expander::new(&defs, row.params);
     let nodes = names.iter().map(|n| inner(&mut x, &[&Expr::Var(n.clone())]).map(|mut v| v.remove(0))).collect::<Result<Vec<_>, _>>()?;
     // 名前のある分布の f_X(x)=… の行（確かめる行にならなかったもの）は、今までの道
-    let function = left.trim_start().starts_with(['G', 'M']) || left.contains('∣');
+    let function = left.trim_start().starts_with(['G', 'M', '@']) || left.contains('∣');
     if !function && !nodes.iter().any(involved) {
         return Ok(None);
     }
@@ -150,10 +150,24 @@ fn claim_row(row: &Row) -> Result<Option<Shaped>, String> {
     let mut s = Scene::new(match (inside, wrong) {
         (Some(k), _) => format!("両辺は等しくありません（偽）: {} で、左辺は {}、右辺は {}", at(*k), short(values[0][*k]), short(values[1][*k])),
         (None, Some(_)) => "両辺は、値のある範囲の調べた点で等しい（範囲の外では、左辺は 0）".into(),
+        (None, None) if proved(&sides, &vars, row.params) => "両辺は、値のあるどの所でも等しい（真）。両辺を計算した式が同じです".into(),
         (None, None) => format!("両辺は、調べた {} 個の点で等しい", met.len()),
     });
-    s.note("文字に値を入れて比べました（証明ではありません）");
+    if !s.kind.contains("（真）") {
+        s.note("文字に値を入れて比べました（証明ではありません）");
+    }
     Ok(Some(Shaped::Scene(s)))
+}
+
+/// 文字の残った両辺が、式の計算だけで同じか（分布の母数が、書いたとおりの数のときだけ）
+fn proved(sides: &[Expr; 2], vars: &[String], params: &Params) -> bool {
+    if !sides.iter().all(crate::judge::literal::faithful) {
+        return false;
+    }
+    let free: Vec<String> = (0..vars.len()).map(|k| format!("ϑ{k}")).collect();
+    let put = |e: &Expr| e.substitute(&|n: &str| vars.iter().position(|v| v == n).map(|k| Expr::Var(free[k].clone())));
+    let (a, b) = (put(&sides[0]), put(&sides[1]));
+    crate::expand::isolated(|| crate::discrete::complex_letters::same(&a, &b, &free, params) || crate::discrete::letters::proved(&a, &b, &free, &[], params))
 }
 
 fn law_row(row: &Row, g: &Given) -> Result<Shaped, String> {
