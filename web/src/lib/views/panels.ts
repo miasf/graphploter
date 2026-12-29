@@ -84,6 +84,8 @@ import FibresSettings from './FibresSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
 import TaylorTermsSettings from './TaylorTermsSettings.svelte'
 import OpenedSettings from './OpenedSettings.svelte'
+import ComplexMapPanel from './ComplexMapPanel.svelte'
+import ComplexMapSettings from './ComplexMapSettings.svelte'
 import TruthFormsPanel from './TruthFormsPanel.svelte'
 import TruthFormsSettings from './TruthFormsSettings.svelte'
 
@@ -128,6 +130,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
   { feature: 'opened', settings: OpenedSettings, top: true },
   { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
+  { feature: 'complex_map', settings: ComplexMapSettings, panel: ComplexMapPanel, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },
