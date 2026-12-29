@@ -133,6 +133,7 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
         let made = crate::expand::isolated(|| drawn(row, &t));
         return ("singular", match made {
             (None, mut s) => {
+                placed(row);
                 s.actions.push(button);
                 s.knobs.push(knob);
                 Shaped::Scene(s)
@@ -288,19 +289,22 @@ impl Numbers {
     }
 }
 
+/// 図そのものを 4 次元の座標で置いた行だと知らせる（画面が、断面の図として置き直さないように）
+pub(super) fn placed(row: &Row) {
+    if row.space.dims >= 4 {
+        crate::mesh::note_placed(&row.space.view(0.0));
+    }
+}
+
 /// 画面に写す道具
-struct Lens<'a, 'b> {
+pub(super) struct Lens<'a, 'b> {
     row: &'a Row<'b>,
     view: Option<crate::mesh::View>,
 }
 
 impl<'a, 'b> Lens<'a, 'b> {
-    fn new(row: &'a Row<'b>) -> Lens<'a, 'b> {
-        let view = (row.space.dims >= 4).then(|| row.space.view(0.0));
-        if let Some(v) = &view {
-            crate::mesh::note_placed(v);
-        }
-        Lens { row, view }
+    pub(super) fn new(row: &'a Row<'b>) -> Lens<'a, 'b> {
+        Lens { row, view: (row.space.dims >= 4).then(|| row.space.view(0.0)) }
     }
 
     /// $\mathbb C^2=\mathbb R^4$ の点
@@ -316,7 +320,7 @@ impl<'a, 'b> Lens<'a, 'b> {
     }
 
     /// 半径 r の球面の点の、極 rn からの立体射影
-    fn stereo(&self, p: Point, n: Point, r: f64) -> P3 {
+    pub(super) fn stereo(&self, p: Point, n: Point, r: f64) -> P3 {
         match &self.view {
             Some(_) => self.at(leaned(p, n, r)),
             None => self.row.place(&flat(p, n, r)),
@@ -567,14 +571,31 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
             s.line(Layer::new(role, &p).named(&name));
             return;
         }
-        // 複素数の直線は、4 次元の中の平面
+        // 複素数の直線は、4 次元の中の平面。見る向きによっては線に縮むので、実の軸も引く
         let one = [1.0, 0.0];
+        let axis: Vec<P3> = (0..=24).map(|k| reach * (f64::from(k) / 12.0 - 1.0)).map(|v| lens.at(if first { [[0.0; 2], [v, 0.0]] } else { [[v, 0.0], [0.0; 2]] })).collect();
+        s.line(Layer::new(role, &axis).named(&name));
         spread(&mut s, &lens, &Poly2::new(&[if first { (1, 0, one) } else { (0, 1, one) }]), Complex64::new(0.0, 0.0), role, &name);
     };
     exceptional(chart == Chart::Along, Role::Result, format!("余分な直線 {line} = 0（重なり {}）", step.order));
     if before.is_some() {
         exceptional(chart != Chart::Along, Role::Aux, format!("前の回の余分な直線 {} = 0", if chart == Chart::Along { "u" } else { "v" }));
     }
+    // 本来の曲線との交わり（実数の図では、実の点だけ）
+    let met: Vec<P3> = sheet
+        .meets
+        .iter()
+        .flatten()
+        .filter(|c| t.complex || c.is_real())
+        .map(|c| c.approx())
+        .map(|(x, y)| match (t.complex, chart) {
+            (true, Chart::Along) => lens.at([[0.0; 2], [x, y]]),
+            (true, Chart::Across) => lens.at([[x, y], [0.0; 2]]),
+            (false, Chart::Along) => row.place(&[0.0, x]),
+            (false, Chart::Across) => row.place(&[x, 0.0]),
+        })
+        .collect();
+    s.point(Layer::new(Role::Result, &met).named("交わり"));
     let terms: Terms = sheet.strict.iter().map(|(e, c)| { let (x, y) = c.approx(); ((e[0] as usize, e[1] as usize), Complex64::new(x, y)) }).collect();
     let bare = terms.keys().all(|k| *k == (0, 0));
     if bare {

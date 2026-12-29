@@ -179,7 +179,7 @@ fn openings_in_every_writing() {
         let line = format!("f = z² · ({own})");
         let (s, t) = germ(f, "germv=blow\ngermu=u\ngermk=1");
         same(&t, &["w = uz を入れると", &line, "余分な直線 z = 0"], &[], f);
-        assert!(s.fills.iter().any(|l| l.name.contains("余分な直線")), "{f}");
+        assert!(s.fills.iter().any(|l| l.name.contains("余分な直線")) && s.lines.iter().any(|l| l.name.contains("余分な直線")), "{f}");
         let read = |row: &str| told(&["(z,u)∈ℂ^(2)", row], 4, &[], "").1;
         let part = format!("z² · ({own})");
         same(&read(by_hand), &[&part, "余分な直線 z = 0"], &[], by_hand);
@@ -194,6 +194,8 @@ fn openings_in_every_writing() {
     let (s, t) = real("y^(2)=x^(2)+x^(3)");
     same(&t, &["y = ux を入れると f = x² · (", "u = −1, 1 で交わる", "μ（ミルナー数）= 1。"], &["μ（ミルナー数）= 2。"], "実の節点");
     assert!(s.lines.iter().any(|l| l.name.contains("余分な直線 x = 0（重なり 2）")));
+    // 交わりの点 (0, ±1)
+    assert_eq!(s.points.iter().find(|l| l.name == "交わり").unwrap().points, [0.0, -1.0, 0.0, 0.0, 1.0, 0.0]);
     same(&real("y^(2)=x^(3)").1, &["u = 0 で交わる", "μ（ミルナー数）= 2。", "1 回で"], &["−1, 1"], "実の尖点");
     same(&real("y^(2)=x^(4)").1, &["2 回で", "μ（ミルナー数）= 3。"], &["1 回で"], "実の接する 2 本");
     same(&told(&["⦃(a,b)∣b^(2)=a^(3)⦄"], 3, &[], "germ=true").1, &["b = ua を入れると f = a² · ("], &[], "名前を変えた集合");
@@ -297,6 +299,24 @@ fn named_functions_and_sets() {
     same(&on(&[PAIR, f, "f(z,w)/abs(f(z,w))=e^(i*q), abs(z)^(2)+abs(w)^(2)=1"], &[("q", 5.0)], ""), &["縁 1 本、取っ手 1 個"], &["点がありません"], "f/|f|");
     let sets = ["V=⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)=w^(3))⦄", "S=⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(z)^(2)+abs(w)^(2)=1)⦄", "V∩S"];
     same(&on(&sets, &[], "germ=true"), &["成分の数: 1 本", "三つ葉", "μ（ミルナー数）= 2。"], &["成分の数: 2 本"], "V ∩ S");
+}
+
+/// ∈ ℂ² を書いていない集合: z, w と絶対値の 2 乗・一覧の宣言があれば複素数。実数と宣言していれば実数のまま
+#[test]
+fn sets_without_the_ambient_space() {
+    let row = "⦃(z,w)∣z^(2)=w^(3), abs(z)^(2)+ abs(w)^(2)=1⦄";
+    for dims in [3, 4] {
+        let set = if dims == 4 { "germ=true" } else { "" };
+        for rows in [&[row][..], &[PAIR, row], &["(p,q)∈ℂ^(2)", "⦃(p,q)∣p^(2)=q^(3), abs(p)^(2)+ abs(q)^(2)=1⦄"]] {
+            same(&told(rows, dims, &[], set).1, &["成分の数: 1 本", "三つ葉"], &["成分の数: 2 本"], &format!("{rows:?} {dims}"));
+        }
+        let page = "⦃(z,w)∣arg (z*w)=1, abs(z)^(2)+ abs(w)^(2)=1⦄";
+        same(&told(&[page], dims, &[], "").1, &["縁 2 本、取っ手 0 個"], &["縁 1 本"], page);
+    }
+    for rows in [&["(z,w)∈ℝ^(2)", row][..], &["⦃(z,w)∣z^(2)=w^(3), z^(2)+w^(2)=1⦄"], &["⦃(x,y)∣x^(2)=y^(3), abs(x)^(2)+abs(y)^(2)=1⦄"]] {
+        let l = read(rows, 3, &[], "").unwrap();
+        assert!(!l.kind.contains("絡み目"), "{rows:?}: {}", l.kind);
+    }
 }
 
 /// 複素数の係数・小数の係数でも同じ

@@ -317,6 +317,19 @@ fn set_parts(text: &str) -> Option<(Vec<String>, bool, String)> {
     }
 }
 
+/// 所属を書いていない集合 `⦃(z,w)∣…⦄` の文字を複素数と読むわけ（読まないなら None）: 一覧の宣言か、
+/// 文字が z, w で、どちらも絶対値の 2 乗で書いてある（実数なら z² + w² で足りる）
+fn meant_complex(vars: &[String], cond: &str, lines: &[String]) -> Option<String> {
+    let [a, b] = vars else { return None };
+    if complex_pair(lines).is_some_and(|p| p[0] == *a && p[1] == *b) {
+        return Some(format!("（{a}, {b} は、一覧の宣言のとおり複素数）"));
+    }
+    let text = cond.replace(' ', "");
+    let spoken = lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains(['∣', '⦃']) && (h.contains(a.as_str()) || h.contains(b.as_str()))));
+    let sized = |v: &str| text.contains(&format!("abs({v})^(2)"));
+    (a == "z" && b == "w" && !spoken && sized(a) && sized(b)).then(|| "（z, w は複素数として読みました）".into())
+}
+
 /// 名前の行 `V=⦃…⦄` なら、その右辺
 fn resolved(text: &str, lines: &[String]) -> String {
     let t = bare(text);
@@ -345,7 +358,17 @@ fn study(row: &Row, given: &str) -> Option<Found> {
     // 名前を付けた集合の行 S = {…} は、右辺を見る
     let (head, body) = head_of(given);
     if let Some((vars, complex, cond)) = set_parts(body) {
-        return of_set(row, &vars, complex, &cond, head);
+        if complex {
+            return of_set(row, &vars, true, &cond, head);
+        }
+        // ∈ ℂ² を書いていない {(z,w) ∣ f = 0, |z|² + |w|² = r²}
+        if let Some(why) = meant_complex(&vars, &cond, &lines) {
+            if let Some(Found::Own(mut s)) = of_set(row, &vars, true, &cond, head) {
+                s.kind.push_str(&why);
+                return Some(Found::Own(s));
+            }
+        }
+        return of_set(row, &vars, false, &cond, head);
     }
     // V ∩ S（どちらも ℂ² の集合）
     let sides = split(body, |c| c == '∩');
@@ -441,6 +464,7 @@ fn page_or_link(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Scene>
 fn cut(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Found> {
     // 偏角の面は、4 次元でもこの行の図そのもの（今までは描けなかった）
     if let Some(s) = around::page_row(row, eqs, vars) {
+        around::placed(row);
         return Some(Found::Own(s));
     }
     let s = page_or_link(row, eqs, vars)?;
@@ -528,6 +552,7 @@ fn of_set(row: &Row, vars: &[String], complex: bool, cond: &str, head: &str) -> 
         let sys: Vec<Expr> = parts.iter().map(|p| gaps_of(row, p)).collect::<Option<Vec<_>>>()?.concat();
         if let [a, b] = sys.as_slice() {
             if let Some(s) = page_or_link(row, &[a.clone(), b.clone()], &pair) {
+                around::placed(row);
                 return Some(Found::Own(s));
             }
         }

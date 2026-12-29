@@ -161,7 +161,8 @@ pub(super) fn scene(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Sc
         s.note("立体射影: 曲線が無いので、していません");
         return Some(s);
     };
-    Some(picture(&t, r, vars, &|p, n| row.place(&fieldnum::links::flat(p, n, r))).0)
+    let lens = super::around::Lens::new(row);
+    Some(picture(&t, r, vars, &|p, n| lens.stereo(p, n, r)).0)
 }
 
 const KIND: &str = "絡み目（複素数の曲線と球面の交わりの立体射影）";
