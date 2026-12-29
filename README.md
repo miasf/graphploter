@@ -927,7 +927,7 @@
   - **複素数の係数の微分方程式**: $y'=iy,\ y(0)=1$（別の行の条件でも）の次の行の $y(\pi)=-1$。1 階の線形と、係数が定数の 2〜4 階（右辺 0）
   - **複素の時間の微分方程式**: $w'=w^2,\ w(0)=1$（1〜4 階。条件は別の行でもよい）があるとき、次の行の $w(i)$ は初期条件の点からまっすぐ続けた値 $\frac{1+i}2$、経路の行 `C\colon t=1-e^{-is},\ 0\le s\le\pi` の $w(C(\pi))$・`w\text{ の }C\text{ に沿った解析接続}` は
     $C$ に沿って続けた値 $-1$。経路の上の方程式 $W'(s)=C'(s)\,W(s)^2,\ W(0)=1$ をそのまま書いた $W(\pi)$ も同じ値。解のテイラー級数を経路に沿って継ぎ足して求め（`core/fieldnum/src/complex_time.rs`）、
-    解の式を同じ経路に沿って続けた値と合えば厳密値、合わないか式が無ければ「約」と書く。経路が特異点に当たれば、場所を言って値を出さない。右辺に $\bar w$・$\lvert w\rvert$ があれば断る
+    解の式を同じ経路に沿って続けた値と合えば厳密値、合わないか式が無ければ「約」と書く。経路が特異点に当たれば、場所を言って値を出さない。右辺に $\bar w$・$\lvert w\rvert$ があれば断る。$w'(t)=\frac1{1+t}$ のように右辺に $w$ の無い方程式も、虚数の時間・経路の値を聞く行では初期条件から続ける（実数の値だけなら不定積分として読む）。$\int$ で書いた原始関数の虚数での値は、$\ln|x|$ のように実数の区間でだけ使える式なら「決められません」。
   - **経路に沿って続けた値**: $\gamma(t)=e^{it},\ 0\le t\le2\pi$ があるとき `\sqrt{z}\text{ の }\gamma\text{ に沿った解析接続}`（`\log z\text{ を }\gamma\text{ に沿って続けた値}`）は $-1$・$2\pi i$。始めの値・主値と分けて言う。枝分かれの点を通る道は断る
   - **動く経路**: 下付きがスライダーの $\gamma_s(t)=(1-s)\gamma_0(t)+s\gamma_1(t),\ 0\le t\le\pi$（$s=0.3$ でもよい。番号によく使う $n,k,m$ などは今までどおり番号）と、名前だけで混ぜた $\gamma_s=(1-s)\gamma_0+s\gamma_1$・$\int_{(1-s)\gamma_0+s\gamma_1}$。
     点ごとに混ぜると読むのは、範囲が同じで、係数の和がいつも 1 のときだけ（$K=\gamma_1-2\gamma_2$ は、積分を足し合わせる鎖のまま）。$\int_{\gamma_s}\frac{dz}z=\pi i$ の真偽は、原始関数を経路に沿って続けて、式のまま決める
@@ -5653,9 +5653,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     括弧の分数だけの行 $\left(\frac25\right)$ と、$\pm1$・0 との等式 $\left(\frac27\right)=1$ も、分母が奇素数なら同じ（行の下に、そう書く）。式の中の $\left(\frac37\right)+1$ は分数
   - **定義の式の個数** $\varphi(n)=\#\{k\le n\mid\gcd(k,n)=1\}$・$\#\{d\mid d\mid20\}$: $\gcd$・約数の条件の文字は整数で、下の端が無ければ 1 から。引数の入った範囲も、その端まで数える（`core/src/textbook/whole_numbers.rs`）
   - **整数の点の個数** $\lvert\{(x,y)\in\mathbb Z^2\mid x\ge0,\ y\ge0,\ 2x+5y\le20\}\rvert=29$: 調べる範囲を 1 次の不等式から決める（文字を 1 つずつ消す。`core/src/integer_ranges.rs`）。文字が 3 つ以上でも、$N(n)=\#\{\dots\le n\}$ でもよい
-  - **判別式と終結式** $\operatorname{disc}(x^3+ax+b)=-4a^3-27b^2$・$\operatorname{Res}(x^2-2,x-a)=a^2-2$（`core/src/textbook/resultants.rs`）: 係数は文字のまま。等式は展開して比べ、偽なら反例を出す。
+  - **判別式と終結式** $\operatorname{disc}(x^3+ax+b)=-4a^3-27b^2$・$\operatorname{Res}(x^2-2,x-a)=a^2-2$（`core/src/textbook/resultants.rs`）: 係数は文字のまま。等式は展開して比べ、偽なら反例を出す。文字の書き方は $\operatorname{disc}_x(f)$・$\operatorname{disc}(f,x)$・$\operatorname{Res}_x(f,g)$・$\operatorname{Res}(f,g,x)$ のどれでも書ける。係数が $x,y$ の $\operatorname{disc}_z(xz^2+yz+1)=y^2-4x$ も、展開して同じなら恒等式と答える。
     主の文字は $x,z,t,\dots$ のうち次数のいちばん高いもの（同じなら前のもの）で、$\operatorname{disc}_t$・$\operatorname{Res}_x(f,g)$ と書いてもよい。$\operatorname{disc}(f)$（$f$ は関数の名前だけ）は不連続点の集合、$\operatorname{Res}(f,0)$ は留数のまま
-    文字が 1 つの族 $sx^2+2x+1$ では、根が重なる $s$（判別式 = 0。重なる根も）と、先頭の係数が 0 で根が無限遠へ行く $s$ を分けて書く。
+    文字が 1 つの族 $sx^2+2x+1$ では、重根をもつ $s$（判別式 = 0。その重根も）と、最高次の係数が 0 で根が無限遠へ発散する $s$ を分けて書く。
     2 変数の関数 $f(x,s)$ の $\operatorname{disc}_x(f)$・$\operatorname{Res}_x(f,f_x)$・$\operatorname{Res}(f,f')$・$\{s\mid\operatorname{disc}_x(f)=0\}$ でもよい（`core/src/views/singular/family.rs`）
   - **𝔽ₚ[x] の中の計算**（`core/src/rings/polys.rs`）: `(x^5+2x^2)'=4x\text{ in }\mathbb F_5[x]`・`(x+1)^5=x^5+1\text{ in }\mathbb F_5[x]`・`\gcd`・割り切れる割り算・代入。`f=x^5+2x^2\text{ in }\mathbb F_5[x]` と決めれば、ほかの行の $f'$・$f(2)$ も。関数でなく式として比べる（$x^5=x$ は偽）
   - **ℚ[x]・ℤ[x]・ℝ[x]・ℂ[x] の中の計算**（検算 qa9。`core/src/rings/rational_polys.rs`）: 等式 `x^4+4=(x^2+2x+2)(x^2-2x+2)\text{ in }\mathbb Z[x]`・割り切る `x-1\mid x^{16}-1`（$g\mid f$ と名前でも）・余り `(x^3+2x+5)\bmod(x-1)=8\text{ in }\mathbb Q[x]`・`\gcd`・
