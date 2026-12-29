@@ -374,7 +374,19 @@ pub(super) fn whole_numbers(line: &str, sheet: &Sheet) -> Result<Option<(String,
         },
     };
     let body = rest[end + 1..].trim_start_matches([',', ' ', ':']);
-    let Some(e) = body.trim().strip_suffix("∈ℤ") else { return Ok(None) };
+    let body = body.trim();
+    // 定義のまま書いた ∃m∈ℤ E = m（m = E）も、E ∈ ℤ
+    let exists = || {
+        let rest = body.strip_prefix("@exists")?;
+        let end = matching(rest)?;
+        let (m, _) = rest[1..end].split_once('∈').filter(|(_, set)| set.trim() == "ℤ")?;
+        let (l, r) = rest[end + 1..].trim_start_matches([',', ' ', ':']).split_once('=')?;
+        let (m, l, r) = (m.trim(), l.trim(), r.trim());
+        let other = if r == m { l } else if l == m { r } else { return None };
+        let free = !crate::generic::Scan::new(other)?.names().iter().any(|w| w == m);
+        (free && m != n).then_some(other)
+    };
+    let Some(e) = body.strip_suffix("∈ℤ").or_else(exists) else { return Ok(None) };
     if !n.chars().all(char::is_alphanumeric) || e.contains(['∈', '=', '<', '>', '∧', '∨', '⇒', '∀', '≤', '≥', '≠']) || sheet.params.contains_key(n) {
         return Ok(None);
     }

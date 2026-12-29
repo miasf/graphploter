@@ -432,7 +432,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     // 添字つきのテンソルの行
-    if let Some(rep) = crate::views::tensors::report(source) {
+    if let Some(rep) = crate::views::tensors::report(source, params) {
         return rep;
     }
     if let Some(text) = crate::views::symmetry::reworded(source, params) {

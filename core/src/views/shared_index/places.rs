@@ -63,6 +63,16 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
             let end = matching(&body["@padicabs".len()..])? + "@padicabs".len();
             Some((&b[..end - "@padicabs(p,".len()], &body[end + 1..]))
         });
+        // 定義のまま書いた p^{-v_p(x)} と、逆数 p^{v_p(x)}
+        let mut upside = false;
+        let inner = inner.or_else(|| {
+            let power = body.strip_prefix("p^")?;
+            let close = matching(power).filter(|_| power.starts_with('('))?;
+            let v = power[1..close].trim();
+            upside = !v.starts_with(['-', '−']);
+            let v = v.trim_start_matches(['-', '−']).trim_start().strip_prefix("v_(p)")?.trim_start();
+            (v.starts_with('(') && matching(v) == Some(v.len() - 1)).then(|| (&v[1..v.len() - 1], &power[close + 1..]))
+        });
         let Some((x, after)) = inner.filter(|_| all) else {
             out += &rest[..end + 1];
             rest = &rest[end + 1..];
@@ -72,8 +82,12 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
         let free: Vec<String> = crate::generic::Scan::new(x).map_or(Vec::new(), |s| s.names()).into_iter().filter(|n| !sheet.params.contains_key(n)).collect();
         out += &if free.is_empty() {
             let q = constant(x, sheet)?;
+            if upside && q.is_zero() {
+                return Err("v_p(0) は、どの素数でも +∞ なので、∏_p p^{v_p(0)} は決まりません".into());
+            }
             notes.push(if q.is_zero() { "|0|_p = 0 なので、素数の全部を動く積も 0（積の公式は 0 でない数のもの）".into() } else { format!("∏_p は素数の全部を動く積。{} の分子・分母を割り切らない素数では |x|_p = 1 なので、有限個の積になります", shown(&q)) });
             let size = if q.is_zero() { q } else { let q = Rat::ONE / q; if q < Rat::ZERO { -q } else { q } };
+            let size = if upside { Rat::ONE / size } else { size };
             format!("(({})/({}))", size.numerator(), size.denominator())
         } else {
             // 文字のまま: 0 でない有理数を動くと書いてあるときだけ
@@ -82,7 +96,7 @@ pub(super) fn product(text: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Res
                 return Err(format!("∏_p |{}|_p の {} は、値の決まった有理数か、∀x∈ℚ∖{{0}} のように 0 でない有理数を動く文字にしてください（|0|_p = 0 なので、0 では積が 0 になります）", named(x), free.join(", ")));
             }
             notes.push("0 でない有理数では、素数の全部を動く積 ∏_p |x|_p は 1/|x|（素因数分解から。標準の事実）".into());
-            format!("((1)/(abs({x})))")
+            if upside { format!("abs({x})") } else { format!("((1)/(abs({x})))") }
         };
         rest = after;
     }

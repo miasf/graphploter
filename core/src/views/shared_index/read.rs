@@ -67,6 +67,16 @@ pub(super) struct Sheet<'a> {
     pub params: &'a Params,
     /// 使った名前（変わったら計算し直す）
     pub used: RefCell<Vec<String>>,
+    /// $w$・$\Delta$ の中で、値の決まっていない文字のまま読んでよいもの（座標と、∀・∃・Σ の文字）
+    pub loose: RefCell<Vec<Loose>>,
+}
+
+/// 値の決まっていない文字
+#[derive(Debug, Clone)]
+pub(super) struct Loose {
+    pub name: String,
+    /// 1 以上の整数だけを動くか（共有する値の個数 $d$ に使ってよいか）
+    pub counts: bool,
 }
 
 /// 名前の一部の字か
@@ -133,7 +143,23 @@ fn operator<'t>(text: &'t str, name: &str) -> Option<(Vec<&'t str>, &'t str)> {
     Some((split(&rest[1..end], |c| c == ',' || c == ';'), rest[end + 1..].trim()))
 }
 
-impl Sheet<'_> {
+impl<'a> Sheet<'a> {
+    pub fn new(lines: Vec<String>, params: &'a Params) -> Sheet<'a> {
+        Sheet { lines, params, used: RefCell::new(Vec::new()), loose: RefCell::new(Vec::new()) }
+    }
+
+    /// 文に出る、値の決まっていない文字
+    fn loose_in(&self, text: &str) -> Vec<Loose> {
+        let loose = self.loose.borrow();
+        if loose.is_empty() {
+            return Vec::new();
+        }
+        let names = crate::generic::Scan::new(text).map_or(Vec::new(), |s| s.names());
+        // 続けて書いた cA は、c と A
+        let joined = |n: &str, l: &str| n.strip_prefix(l).is_some_and(|rest| self.right(rest).is_some());
+        loose.iter().filter(|l| names.iter().any(|n| *n == l.name || joined(n, &l.name))).cloned().collect()
+    }
+
     pub fn note(&self, name: &str) {
         let mut u = self.used.borrow_mut();
         if !u.iter().any(|n| n == name) {
@@ -208,6 +234,15 @@ impl Sheet<'_> {
     /// 点 1 つか（成分が 2 つ以上の組）
     fn point(&self, text: &str) -> Result<Option<Pt>, String> {
         let text = substitute(text, "\u{0}", "");
+        let loose = self.loose_in(&text);
+        if !loose.is_empty() {
+            // 文字に数を入れてみて、平面の点になる式か（位置は決まらない）
+            let tried = loose.iter().enumerate().fold(text.clone(), |t, (k, l)| substitute(&t, &l.name, &format!("(0.{}7)", k + 3)));
+            return match self.numbers(&tried, "点") {
+                Ok(v) if v.len() == 2 => Ok(Some(Pt { text, at: [f64::NAN; 2] })),
+                _ => Ok(None),
+            };
+        }
         let Ok(v) = self.numbers(&text, "点") else { return Ok(None) };
         match v.as_slice() {
             [_] | [] => Ok(None),
@@ -266,6 +301,16 @@ impl Sheet<'_> {
     }
 
     fn size(&self, text: &str) -> Result<u64, String> {
+        let loose = self.loose_in(text);
+        if !loose.is_empty() {
+            if let Some(l) = loose.iter().find(|l| !l.counts) {
+                return Err(format!("共有する値の個数 d は、1 以上の整数にしてください（{} は、1 以上の整数だけを動く文字ではありません）", l.name));
+            }
+            // 文字のまま（w の式にだけ使う）。3 を入れて、整数の式かを見る
+            let tried: Vec<(String, i64)> = loose.iter().map(|l| (l.name.clone(), 3)).collect();
+            self.integer(text, &tried, "共有する値の個数 d ")?;
+            return Ok(1);
+        }
         let v = self.integer(text, &[], "共有する値の個数 d ")?;
         if v < 1 {
             return Err(format!("共有する値の個数 d は、1 以上の整数にしてください（今は {v}）"));
@@ -282,11 +327,30 @@ impl Sheet<'_> {
         self.product_in(text, 0)
     }
 
+    /// 点の集合を番号にした $\bigotimes_{x\in I}T_x$ の、点ごとの因子（この形でなければ None）
+    fn over_points(&self, t: &str) -> Result<Option<Vec<String>>, String> {
+        let Some((args, body)) = operator(t, "@bigotimes") else { return Ok(None) };
+        let [x, cond] = args[..] else { return Ok(None) };
+        let Some(set) = cond.split_once('∈').filter(|(l, _)| l.trim() == x.trim()).map(|c| c.1) else { return Ok(None) };
+        let points = self.points(set)?.ok_or_else(|| format!("⨂ の下の {} が、平面の点の集合に決まりません", named(set)))?;
+        Ok(Some(points.iter().map(|p| substitute(body, x.trim(), &p.text)).collect()))
+    }
+
     fn product_in(&self, text: &str, depth: usize) -> Result<Option<Vec<Share>>, String> {
         if depth > 32 {
             return Err("テンソルの決め方が、自分自身を使っています".into());
         }
         let t = unwrapped(text);
+        if let Some(parts) = self.over_points(t)? {
+            let mut out = Vec::new();
+            for p in parts {
+                match self.product_in(&p, depth + 1)? {
+                    Some(v) => out.extend(v),
+                    None => return Ok(None),
+                }
+            }
+            return Ok(Some(out));
+        }
         if let Some((args, body)) = operator(t, "@bigotimes") {
             let [k, lo, hi] = args[..] else { return Ok(None) };
             let (lo, hi) = (self.integer(lo, &[], "⨂ の番号の端")?, self.integer(hi, &[], "⨂ の番号の端")?);
@@ -470,8 +534,21 @@ impl Sheet<'_> {
             e.monos.iter_mut().for_each(|m| m.loops.insert(0, (k.trim().to_string(), range.0, range.1)));
             return Ok(Some(e));
         }
-        let factors = split(t, |c| c == '⊗');
-        if factors.len() > 1 {
+        let listed = match self.over_points(t)? {
+            Some(parts) => Some(parts),
+            None => match operator(t, "@bigotimes") {
+                Some((args, body)) if args.len() == 3 => {
+                    let (lo, hi) = (self.integer(args[1], &[], "⨂ の番号の端")?, self.integer(args[2], &[], "⨂ の番号の端")?);
+                    Some((lo..=hi).map(|j| substitute(body, args[0], &j.to_string())).collect())
+                }
+                _ => None,
+            },
+        };
+        let factors: Vec<&str> = match &listed {
+            Some(parts) => parts.iter().map(String::as_str).collect(),
+            None => split(t, |c| c == '⊗'),
+        };
+        if factors.len() > 1 || listed.as_ref().is_some_and(|l| l.len() == 1) {
             let mut out = Explicit { axes: 0, monos: vec![Mono { coef: Rat::ONE, loops: Vec::new(), places: Vec::new() }] };
             for f in factors {
                 let Some(e) = self.explicit_in(f, depth + 1)? else { return Ok(None) };
@@ -570,14 +647,24 @@ impl Mono {
     }
 }
 
+/// 終わりが共有 1 つ（$D_I(d)$・$\operatorname{share}(I,d)$）なら、その始まり
+pub(super) fn share_start(t: &str) -> Option<usize> {
+    let t = t.trim_end();
+    ["@ddir(", "D_(", "{share}"].iter().flat_map(|h| t.match_indices(h).map(|x| x.0)).find(|k| {
+        let own = &t[*k..];
+        !t[..*k].ends_with(|c: char| c.is_alphanumeric() || c == '_') && (script(own, "@ddir(").is_some() || script(own, "D_(").is_some() || command(own, "{share}").is_some())
+    })
+}
+
 /// `X^{⊗n}` の X と n
 pub(super) fn power(t: &str) -> Option<(&str, &str)> {
     let k = t.rfind("^(⊗")?;
     let rest = &t[k + 1..];
     let base = t[..k].trim();
-    let whole = matching(rest) == Some(rest.len() - 1) && outside(base, |c| "+-*⊗ ".contains(c)).is_empty();
+    let shared = share_start(base) == Some(0);
+    let whole = matching(rest) == Some(rest.len() - 1) && (shared || outside(base, |c| "+-*⊗ ".contains(c)).is_empty());
     // 係数が付いた 2X^{⊗n} は、ここでは読まない
-    let single = base.starts_with('(') && matching(base) == Some(base.len() - 1) || crate::views::set_of_sets::name_of(base).is_some();
+    let single = shared || base.starts_with('(') && matching(base) == Some(base.len() - 1) || crate::views::set_of_sets::name_of(base).is_some();
     (whole && single).then(|| (base, rest[1 + '⊗'.len_utf8()..rest.len() - 1].trim()))
 }
 
@@ -600,9 +687,23 @@ pub(super) fn tensorish(r: &str) -> bool {
     r.contains('⊗') || r.contains("{share}") || r.contains("@ddir(") || r.contains("D_(") || crate::views::set_of_sets::name_of(r).is_some()
 }
 
+/// 2 点の距離の式の文（式で書いた点 `Q+(1,0)` は括弧に入れる）
+pub(super) fn distance(a: &Pt, b: &Pt) -> String {
+    let own = |p: &Pt| if outside(&p.text, |c| "+-−".contains(c)).is_empty() { p.text.clone() } else { format!("({})", p.text) };
+    format!("abs({}-{})", own(a), own(b))
+}
+
+/// 位置の決まらない点が入っていれば、周の式に直せるのは 3 点まで
+pub(super) fn expressible(points: &[Pt]) -> Result<(), String> {
+    match points.iter().find(|p| p.at[0].is_nan()) {
+        Some(p) if points.len() > 3 => Err(format!("点 {} の位置が決まっていないので、4 点以上では凸包の辺が決まりません（3 点までなら、位置の決まらない点も使えます）", p.shown())),
+        _ => Ok(()),
+    }
+}
+
 /// $\Delta(I)$ の式の文
 pub(super) fn delta(points: &[Pt]) -> String {
-    let gap = |a: &Pt, b: &Pt| format!("abs({}-{})", a.text, b.text);
+    let gap = distance;
     match points {
         [] | [_] => "0".into(),
         [a, b] => gap(a, b),

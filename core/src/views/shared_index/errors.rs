@@ -33,9 +33,14 @@ pub(super) enum Reading {
     Split { n: u32, bases: Vec<Base>, at: Vec<Pt>, whole: Powers, parts: Box<[Powers; 3]>, names: [String; 3] },
     /// 3 つに分けていない等式
     Equal { n: u32, bases: Vec<Base>, left: Powers, right: Powers },
+    /// 形（点ごとの次元か、因子の数）が違うので等しくない
+    Differ(String),
     /// 番号つきの式 $Z_n=\dots$ の定義
     Member { base: String, name: String, now: Option<(u32, usize)> },
 }
+
+/// 形の違うテンソルを足すときの文の終わり
+const DIFFERENT: &str = "ので足せません";
 
 /// 読む途中: もとのテンソルの一覧と、冪 $n$
 struct Terms<'a, 'b> {
@@ -43,6 +48,8 @@ struct Terms<'a, 'b> {
     /// (名前か式, 形)
     forms: Vec<(String, Form)>,
     n: Option<u32>,
+    /// 冪の付かない等式 $D_I(d)=\sum_j\bigotimes_{x\in I}e_j$（冪 1 として比べる）
+    plain: bool,
 }
 
 impl Terms<'_, '_> {
@@ -109,6 +116,23 @@ impl Terms<'_, '_> {
             let mut out = Powers::default();
             out.join(&v, &(Rat::ONE / c));
             return Ok(out);
+        }
+        if self.plain {
+            // 係数 × テンソル。いちばん長く読める所から
+            for k in t.char_indices().map(|x| x.0) {
+                if k > 0 && t[..k].ends_with(|c: char| c.is_alphabetic() || "_{@".contains(c)) {
+                    continue;
+                }
+                if self.sheet.product(&t[k..])?.is_none() && self.sheet.explicit(&t[k..])?.is_none() {
+                    continue;
+                }
+                let Ok(c) = self.sheet.coefficient(&t[..k]) else { continue };
+                let base = self.base(&t[k..])?;
+                let mut out = Powers::default();
+                out.add(base, &c);
+                return Ok(out);
+            }
+            return Err(format!("{} は、添字の共有の積 D_I(d)⊗… か、e_j で書いた和で決めてください", named(t)));
         }
         // 番号つきの名前 Z_(n)・Z_40
         let found = |t: &str| -> Option<(String, String)> {
@@ -187,7 +211,7 @@ impl Terms<'_, '_> {
                     let e = Sparse::shared(at.len(), &list);
                     // 同じ点での大きさは、どのテンソルも同じ
                     match &shape {
-                        Some((first, s)) if *s != e.shape => return Err(format!("{first} と {shown} は、点ごとの次元が違うので足せません（{s:?} と {:?}）", e.shape)),
+                        Some((first, s)) if *s != e.shape => return Err(format!("{first} と {shown} は、点ごとの次元が違う（{s:?} と {:?}）{DIFFERENT}", e.shape)),
                         Some(_) => {}
                         None => shape = Some((shown.clone(), e.shape.clone())),
                     }
@@ -195,7 +219,7 @@ impl Terms<'_, '_> {
                 }
                 Form::Listed(e) => {
                     if !at.is_empty() && e.axes != at.len() {
-                        return Err(format!("{shown} の因子は {} 個ですが、点は {} 個です", e.axes, at.len()));
+                        return Err(format!("{shown} の因子は {} 個ですが、点は {} 個な{DIFFERENT}", e.axes, at.len()));
                     }
                     self.sheet.components(e, &|| job.out_of_time())?.ok_or(LONG)?
                 }
@@ -203,7 +227,7 @@ impl Terms<'_, '_> {
             out.push(Base { shown, form, entries });
         }
         if let Some(b) = out.iter().find(|b| b.entries.shape.len() != out[0].entries.shape.len()) {
-            return Err(format!("{} と {} は、因子の数が違うので足せません", out[0].shown, b.shown));
+            return Err(format!("{} と {} は、因子の数が違う{DIFFERENT}", out[0].shown, b.shown));
         }
         Ok((n, out, at))
     }
@@ -227,7 +251,7 @@ fn terms(t: &str) -> Vec<(bool, &str)> {
 
 pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String> {
     let split_four = |v: &[&str], sheet: &Sheet| -> Result<Reading, String> {
-        let mut r = Terms { sheet, forms: Vec::new(), n: None };
+        let mut r = Terms { sheet, forms: Vec::new(), n: None, plain: false };
         let whole = r.sum(v[0], 0)?;
         let parts = [r.sum(v[1], 0)?, r.sum(v[2], 0)?, r.sum(v[3], 0)?];
         let (n, bases, at) = r.finish()?;
@@ -246,6 +270,9 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String>
         }
         return split_four(&v, sheet).map(Some);
     }
+    if let Some(r) = same_tensor(line, sheet)? {
+        return Ok(Some(r));
+    }
     // w(Y^{⊗4}) = 6 は、長さの式。行列の A^{⊗2} は、今までどおりクロネッカー積
     if !line.contains("^(⊗") || line.contains("w(") && !sheet.owns("w") || !ours(line, sheet) {
         return Ok(None);
@@ -257,7 +284,7 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String>
     // 定義 Z_n = …
     if let Some((base, letter)) = h.trim().strip_suffix(')').and_then(|h| h.split_once("_(")).filter(|(b, l)| name_of(b).is_some() && l.chars().all(char::is_alphanumeric) && !l.starts_with(|c: char| c.is_ascii_digit())) {
         let now = if sheet.params.contains_key(letter) {
-            let mut t = Terms { sheet, forms: Vec::new(), n: None };
+            let mut t = Terms { sheet, forms: Vec::new(), n: None, plain: false };
             let sum = t.sum(r, 0)?;
             sheet.note(letter);
             t.n.map(|n| (n, sum.0.len()))
@@ -274,14 +301,52 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String>
     if right.len() == 3 && right.iter().all(|t| !t.0) && !h.contains('+') {
         return split_four(&[h.trim(), right[0].1, right[1].1, right[2].1], sheet).map(Some);
     }
-    let mut t = Terms { sheet, forms: Vec::new(), n: None };
+    let mut t = Terms { sheet, forms: Vec::new(), n: None, plain: false };
     let (left, right) = (t.sum(h, 0)?, t.sum(r, 0)?);
     let (n, bases, _) = t.finish()?;
     Ok(Some(Reading::Equal { n, bases, left, right }))
 }
 
+/// 冪の付かない等式。片方が添字の共有の積で、もう片方も共有の積か $e_j$ の和のとき（`Y=…` は、`Y` をもう別の行が決めているときだけ等式）
+fn same_tensor(line: &str, sheet: &Sheet) -> Result<Option<Reading>, String> {
+    let Some((h, r)) = line.split_once('=') else { return Ok(None) };
+    // 冪のある行は、下の Y^{⊗n}=Z_n+G_n+L_n の読みで。D(2)^{⊗2}=D(4) のように、冪の無い項があって冪が数字なら、ここ
+    if line.contains("^(⊗") {
+        let digits = line.match_indices("^(⊗").all(|(k, m)| line[k + m.len()..].split(')').next().is_some_and(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())));
+        let bare_term = [h, r].iter().flat_map(|t| terms(bare(t))).any(|(_, t)| !t.contains("^(⊗") && (t.contains("e_") || !matches!(sheet.product(t), Ok(None))));
+        if !digits || !bare_term {
+            return Ok(None);
+        }
+    }
+    if r.contains(['=', '<', '>', '≤', '≥', '∈', '∀']) && !r.contains("@bigotimes(") || h.contains(['<', '>', '≠', '¬']) || line.contains("w(") && !sheet.owns("w") {
+        return Ok(None);
+    }
+    if let Some(n) = name_of(h) {
+        if sheet.right(&n).is_none_or(|first| first == r.trim()) {
+            return Ok(None);
+        }
+    }
+    let shared = |t: &str| terms(bare(t)).iter().any(|(_, t)| {
+        t.char_indices().any(|(k, c)| (k == 0 || !t[..k].ends_with(|c: char| c.is_alphanumeric() || "_{@".contains(c)) || t[..k].ends_with(|c: char| c.is_ascii_digit())) && !c.is_ascii_digit() && matches!(sheet.product(&t[k..]), Ok(Some(_))))
+    });
+    if !shared(h) && !shared(r) {
+        return Ok(None);
+    }
+    let mut t = Terms { sheet, forms: Vec::new(), n: Some(1), plain: true };
+    let (left, right) = (t.sum(h, 0)?, t.sum(r, 0)?);
+    match t.finish() {
+        Ok((n, bases, _)) => Ok(Some(Reading::Equal { n, bases, left, right })),
+        Err(why) if why.ends_with(DIFFERENT) => Ok(Some(Reading::Differ(why.trim_end_matches(DIFFERENT).into()))),
+        Err(why) => Err(why),
+    }
+}
+
 /// 冪 $X^{\otimes n}$ の底の始まり（文 `head` の終わりが底）
 fn base_start(head: &str) -> Option<usize> {
+    // D_{\{P,Q\}}(2) は、頭から
+    if let Some(k) = super::read::share_start(head) {
+        return Some(k);
+    }
     match last_group(head) {
         Some(open) => Some(open),
         None => {
@@ -341,13 +406,18 @@ pub(super) fn draw(row: &Row, r: &Reading) -> Result<Scene, String> {
             });
             Ok(s)
         }
+        Reading::Differ(why) => {
+            let mut s = Scene::new("成り立たない（偽）");
+            s.note(format!("{why}ので、等しいテンソルにはなりません"));
+            Ok(s)
+        }
         Reading::Equal { n, bases, left, right } => {
             let tensors: Vec<Sparse> = bases.iter().map(|b| b.entries.clone()).collect();
             let mut gap = left.clone();
             gap.join(right, &Rat::from(-1));
             let same = gap.vanishes(&tensors, *n, &stop).ok_or(LONG)?;
             let mut s = Scene::new(if same { "成り立つ（真）" } else { "成り立たない（偽）" });
-            s.note(format!("冪が {n} のとき、全部の成分を種類ごとに比べました（丸めなし）"));
+            s.note(if *n == 1 { "全部の成分を比べました（丸めなし。軸は、点が出てくる順）".into() } else { format!("冪が {n} のとき、全部の成分を種類ごとに比べました（丸めなし）") });
             Ok(s)
         }
         Reading::Split { n, bases, at, whole, parts, names } => split_scene(row, *n, bases, at, whole, parts, names, &stop),

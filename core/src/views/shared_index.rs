@@ -31,7 +31,7 @@ use super::{Row, Shaped};
 use crate::eval::Params;
 use crate::scene::{Follow, Label, Layer, MiniSeries, Role, Scene, Series, BREAK, P3};
 use crate::tensors::shared::{cuts, ellipse, half_perimeter, outline, Sparse, P2};
-use read::{command, delta, named, substitute, weight, Explicit, Pt, Share, Sheet};
+use read::{command, delta, distance as dist, expressible, named, substitute, weight, Explicit, Loose, Pt, Share, Sheet};
 
 /// 書き直した行の文の頭
 const MARK: &str = "@sharedindex(";
@@ -160,7 +160,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Resul
     if kinds.contains(&None) {
         // 点の集合の共有と読めるものだけを除く（方向微分の行は残す）
         let tensor = |l: &str| {
-            let sheet = Sheet { lines: lines.clone(), params, used: RefCell::new(Vec::new()) };
+            let sheet = Sheet::new(lines.clone(), params);
             l.split_once('=').is_some_and(|(h, r)| match command(h, "w") {
                 Some(y) => sheet.tensor_name(y),
                 None if name_of(h).is_none() => errors::ours(r, &sheet),
@@ -172,7 +172,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params, held: &Held) -> Resul
         kept = now;
     }
     for k in own {
-        let sheet = Sheet { lines: lines.clone(), params, used: RefCell::new(Vec::new()) };
+        let sheet = Sheet::new(lines.clone(), params);
         let line = rows[k].trim().to_string();
         let Some((new, notes)) = read_line(&line, &sheet)? else { continue };
         let used: Vec<String> = sheet.used.take();
@@ -270,7 +270,12 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
     }
     // 式や等式の中の w(Y)・Δ(I)・∏_p|x|_p・Tr
     let mut notes = Vec::new();
-    let mut text = line.to_string();
+    let mut text = unrolled(&apart(line, sheet), sheet);
+    if let Some((each, why)) = each_of(&text) {
+        text = each;
+        notes.push(why);
+    }
+    *sheet.loose.borrow_mut() = loose(&text, sheet);
     if free("w") {
         text = replaced(&text, &["w"], &mut |inner| {
             let Some(shares) = sheet.product(inner)? else {
@@ -279,13 +284,19 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
                     None => Ok(None),
                 };
             };
-            notes.push(SIZE_NOTE.to_string());
+            shares.iter().try_for_each(|s| expressible(&s.points))?;
+            if !notes.iter().any(|n| n == SIZE_NOTE) {
+                notes.push(SIZE_NOTE.to_string());
+            }
             Ok(Some(weight(&shares)))
         })?;
     }
     text = replaced(&text, &["@lap ", "@lap"], &mut |inner| {
         let Some(points) = sheet.points(&format!("({inner})"))?.filter(|p| p.len() > 1 || name_of(inner.trim_matches(['(', ')'])).is_some()) else { return Ok(None) };
-        notes.push("Δ(I) は点の凸包の周の半分（2 点なら距離、1 点なら 0）と読みました".into());
+        expressible(&points)?;
+        if notes.iter().all(|n| !n.starts_with("Δ(I) は")) {
+            notes.push("Δ(I) は点の凸包の周の半分（2 点なら距離、1 点なら 0）と読みました".into());
+        }
         Ok(Some(delta(&points)))
     })?;
     // 括弧の無い Δ I
@@ -298,10 +309,186 @@ fn read_line(line: &str, sheet: &Sheet) -> Result<Turned, String> {
             text = format!("{}({}){}", &text[..k], delta(&points), &rest[end..]);
         }
     }
+    sheet.loose.borrow_mut().clear();
     text = places::product(&text, sheet, &mut notes)?;
     text = conjugates::traces(&text, sheet, &mut notes)?;
+    if text != line {
+        if let Some((t, why)) = every_count(&text) {
+            text = t;
+            notes.push(why);
+        }
+    }
     notes.dedup();
     Ok((text != line).then_some((New::Text(text), notes)))
+}
+
+/// 値を決めずに $w$・$\Delta$ の中で読んでよい文字: ∀・∃・Σ の文字と、座標 x, y, z
+fn loose(line: &str, sheet: &Sheet) -> Vec<Loose> {
+    let mut out: Vec<Loose> = Vec::new();
+    for head in ["@forall(", "@exists(", "@sum(", "@prod("] {
+        for (k, _) in line.match_indices(head) {
+            let open = &line[k + head.len() - 1..];
+            let Some(end) = matching(open) else { continue };
+            let inner = &open[1..end];
+            let (name, counts) = if let Some((n, set)) = inner.split_once('∈') {
+                let listed = super::set_of_sets::braced(set).is_some_and(|l| split(l, |c| c == ',').iter().all(|v| v.parse::<u64>().is_ok_and(|v| v >= 1)));
+                (n, listed || matches!(set.trim(), "ℕ" | "ℤ_(>0)" | "ℤ_(≥1)" | "ℤ_(>=1)" | "ℤ^(+)"))
+            } else {
+                match split(inner, |c| c == ',')[..] {
+                    [n, lo, _] => (n, lo.trim().parse::<i64>().is_ok_and(|v| v >= 1)),
+                    _ => continue,
+                }
+            };
+            if let Some(name) = name_of(name).filter(|n| !out.iter().any(|l| l.name == *n)) {
+                out.push(Loose { name, counts });
+            }
+        }
+    }
+    for v in ["x", "y", "z"] {
+        if !out.iter().any(|l| l.name == v) && !sheet.params.contains_key(v) && sheet.right(v).is_none() {
+            out.push(Loose { name: v.into(), counts: false });
+        }
+    }
+    out
+}
+
+/// 頭の `@forall(n∈集合)` を、文字・集合・残りに
+fn quantified(line: &str) -> Option<(&str, &str, &str)> {
+    let rest = line.trim().strip_prefix("@forall")?;
+    let end = matching(rest).filter(|_| rest.starts_with('('))?;
+    let (n, set) = rest[1..end].split_once('∈')?;
+    let plain = |c: char| c.is_alphanumeric() || "{}_".contains(c);
+    n.trim().chars().all(plain).then(|| (n.trim(), set.trim(), rest[end + 1..].trim_start_matches([',', ':', ' ']).trim()))
+}
+
+/// 続けて書いた $cA$（$c$ は ∀ の文字、$A$ は点などの名前）を、`c*A` に
+fn apart(line: &str, sheet: &Sheet) -> String {
+    let Some((n, _, body)) = quantified(line).filter(|q| ["@lap", "w("].iter().any(|w| q.2.contains(w))) else { return line.into() };
+    let wordy = |c: char| c.is_alphanumeric() || "_{}".contains(c);
+    let mut out = line[..line.len() - body.len()].to_string();
+    let mut last = 0;
+    for (k, _) in body.match_indices(n) {
+        let rest = &body[k + n.len()..];
+        let next = &rest[..rest.find(|c: char| !wordy(c)).unwrap_or(rest.len())];
+        let own = &body[k..k + n.len() + next.len()];
+        if k >= last && !body[..k].ends_with(|c: char| wordy(c) && !c.is_ascii_digit() || c == '@') && sheet.right(next).is_some() && sheet.right(own).is_none() {
+            out += &format!("{}*", &body[last..k + n.len()]);
+            last = k + n.len();
+        }
+    }
+    out + &body[last..]
+}
+
+/// 並べた整数を動く ∀c∈{1,2,3} の、$w$・$\Delta$ の入った文を、1 つずつ入れた文の「かつ」に
+fn each_of(line: &str) -> Option<(String, String)> {
+    let (n, set, body) = quantified(line)?;
+    if !["@lap", "w("].iter().any(|w| body.contains(w)) || body.contains(['∀', '∃']) || body.contains("@forall") || body.contains("@exists") {
+        return None;
+    }
+    let list = split(super::set_of_sets::braced(set)?, |c| c == ',');
+    if list.is_empty() || !list.iter().all(|v| v.parse::<i64>().is_ok()) {
+        return None;
+    }
+    // 文字の無い等式を 3 つ以上 ∧ で並べると、真偽でなく平面の点の集合と読まれるので、等式なら ¬(l≠r ∨ …) の形で渡す
+    let equal = body.split_once('=').filter(|(l, r)| !l.contains(['<', '>', '≤', '≥', '≠', '∧', '∨', '⇒', '¬', '∈']) && !r.contains(['=', '<', '>', '≤', '≥', '≠', '∧', '∨', '⇒', '¬', '∈']));
+    let put = |t: &str, v: &str| substitute(t, n, &format!("({v})"));
+    let text = match equal {
+        Some((l, r)) => format!("¬({})", list.iter().map(|v| format!("({}≠{})", put(l, v), put(r, v))).collect::<Vec<_>>().join("∨")),
+        None => list.iter().map(|v| format!("({})", put(body, v))).collect::<Vec<_>>().join("∧"),
+    };
+    // P_((2)) は P_2
+    let text = list.iter().fold(text, |t, v| t.replace(&format!("_(({v}))"), &format!("_{v}")));
+    Some((text, format!("{} に {} を 1 つずつ入れて、全部で成り立つかを見ました", named(n), list.join(", "))))
+}
+
+/// 1 以上の整数の全部を動く等式 ∀d∈ℕ で、両辺が $\log_2d$ の 1 次式のもの: $d=1$ と $d=2$ の 2 つで決まる
+fn every_count(line: &str) -> Option<(String, String)> {
+    let (d, set, body) = quantified(line)?;
+    if !matches!(set, "ℕ" | "ℤ_(>0)" | "ℤ_(≥1)" | "ℤ_(>=1)" | "ℤ^(+)") {
+        return None;
+    }
+    let (l, r) = body.split_once('=')?;
+    if r.contains('=') || body.contains(['<', '>', '≤', '≥', '∈', '∧', '∨', '⇒', '¬', '≠']) || body.contains("@forall") || body.contains("@exists") {
+        return None;
+    }
+    (affine(l, d) && affine(r, d)).then(|| {
+        let at = |v: &str| substitute(body, d, v);
+        (format!("({})∧({})", at("(1)"), at("(2)")), format!("両辺とも log₂ {0} の 1 次式なので、{0} = 1（log₂ が 0）と {0} = 2（log₂ が 1）の両方で等しければ、全部の {0} で等しい", named(d)))
+    })
+}
+
+/// 対数の中が $d$・$4d$・$d^2$ のような、$d$ の単項式か（$\log_2$ が $\log_2d$ の 1 次式になる）
+fn single_power(t: &str, d: &str) -> bool {
+    let t = super::set_of_sets::bare(t).trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['*', '·', ' ']);
+    let digits = |e: &str| e.strip_prefix('(').and_then(|e| e.strip_suffix(')')).unwrap_or(e).chars().all(|c| c.is_ascii_digit());
+    t == d || t.strip_prefix(d).and_then(|r| r.strip_prefix('^')).is_some_and(|e| !e.is_empty() && digits(e))
+}
+
+/// 文字 `d` が、項ごとに高々 1 つの因子 `@logbase(2)(d)` にだけ出てくるか
+fn affine(text: &str, d: &str) -> bool {
+    let has = |t: &str| crate::generic::Scan::new(t).is_none_or(|s| s.names().iter().any(|n| n == d));
+    let t = super::set_of_sets::bare(text);
+    if !has(t) {
+        return true;
+    }
+    let mut cuts: Vec<usize> = super::set_of_sets::outside(t, |c| "+-−".contains(c)).into_iter().map(|c| c.0).collect();
+    cuts.retain(|k| *k > 0);
+    if !cuts.is_empty() {
+        let ends = cuts.iter().copied().chain([t.len()]);
+        let starts = [0].into_iter().chain(cuts.iter().copied());
+        return starts.zip(ends).all(|(a, b)| affine(t[a..b].trim_start_matches(['+', '-', '−', ' ']), d));
+    }
+    // 掛け算 1 つの項: 割り算の後ろと冪には、文字を許さない
+    let level = |k: &usize| t[..*k].matches(['(', '{']).count() == t[..*k].matches([')', '}']).count();
+    let Some(k) = t.find("@logbase(2)").filter(level) else {
+        // 数 × (…)
+        return read::last_group(t).filter(|k| *k > 0 && !has(&t[..*k]) && !t[..*k].trim_end().ends_with(['/', '^', '_']) && !t[..*k].trim_end().ends_with(char::is_alphabetic)).is_some_and(|k| affine(&t[k..], d));
+    };
+    let (before, after) = (t[..k].trim_end(), t[k + "@logbase(2)".len()..].trim_start());
+    let end = if after.starts_with('(') { matching(after).map_or(0, |e| e + 1) } else { after.find(|c: char| !(c.is_alphanumeric() || "{}_".contains(c))).unwrap_or(after.len()) };
+    let tail = after[end..].trim_start();
+    single_power(after[..end].trim(), d) && !has(before) && !has(tail) && !before.ends_with(['/', '^']) && !before.ends_with(char::is_alphabetic) && !tail.starts_with('^')
+}
+
+/// 番号つきの集合・点を使う有限和 $\sum_{k=1}^{3}\Delta(I_k)\log_2d_k$ を、項を並べた和に（端が決まらなければ、そのまま）
+fn unrolled(line: &str, sheet: &Sheet) -> String {
+    const HEAD: &str = "@sum(";
+    let mut from = 0;
+    let mut text = line.to_string();
+    while let Some(at) = text[from..].find(HEAD).map(|k| k + from) {
+        from = at + HEAD.len();
+        let open = at + HEAD.len() - 1;
+        let Some(end) = matching(&text[open..]).map(|e| e + open) else { break };
+        let parts: Vec<String> = split(&text[open + 1..end], |c| c == ',').into_iter().map(String::from).collect();
+        let [k, lo, hi] = &parts[..] else { continue };
+        // 項は、次の + − = などか、閉じ括弧まで
+        let rest = &text[end + 1..];
+        let mut depth = 0i32;
+        let mut stop = rest.len();
+        for (j, c) in rest.char_indices() {
+            match c {
+                '(' | '[' | '⟦' | '⦃' | '{' => depth += 1,
+                ')' | ']' | '⟧' | '⦄' | '}' => depth -= 1,
+                _ => {}
+            }
+            if depth < 0 || depth == 0 && "+-−=<>≤≥≠∧∨⇒⇔,∈".contains(c) && !rest[..j].trim().is_empty() {
+                stop = j;
+                break;
+            }
+        }
+        let body = &rest[..stop];
+        let numbered = format!("_({k}");
+        if !["@lap", "w(", "@ddir("].iter().any(|w| body.contains(w)) || !body.contains(&numbered) {
+            continue;
+        }
+        let (Ok(lo), Ok(hi)) = (sheet.integer(lo, &[], "Σ の番号の端"), sheet.integer(hi, &[], "Σ の番号の端")) else { continue };
+        let terms: Vec<String> = (lo..=hi).map(|j| format!("({})", substitute(body.trim(), k, &j.to_string()))).collect();
+        let sum = if terms.is_empty() { "0".to_string() } else { terms.join("+") };
+        let tail = rest[stop..].to_string();
+        text = format!("{}({sum}){tail}", &text[..at]);
+        from = at;
+    }
+    text
 }
 
 const LONG: &str = "成分が多く、時間の中で計算しきれませんでした（値の個数を小さくしてください）";
@@ -556,10 +743,6 @@ fn draw_shares(row: &Row, name: Option<&str>, defines: bool, shares: &[Share]) -
         mark_points(row, &mut s, &points);
     }
     s
-}
-
-fn dist(a: &Pt, b: &Pt) -> String {
-    format!("abs({}-{})", a.text, b.text)
 }
 
 /// 2 点 P, Q が共有する 1 ビットを、3 点目 R にも配る
