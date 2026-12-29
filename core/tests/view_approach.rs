@@ -126,9 +126,34 @@ fn picture_follows_the_surface() {
     assert!(z.len() == 2 && z[0].abs() < 1e-12 && (z[1] - 0.5).abs() < 1e-12, "{z:?}");
     let f = s.frames.as_ref().expect("▶");
     assert!(f.times.windows(2).all(|w| w[1] < w[0]) && f.times[f.times.len() - 1] > 0.0);
-    // 2D では平面の上
+    // 2D では平面の上（下に等高線を敷く）
     let s = sheet(G, "y=x;;(t,t^(2))").over(0);
-    assert!(points(&s.lines[0]).iter().filter(|p| p[0].is_finite()).all(|p| p[2] == 0.0));
+    assert_eq!(s.lines.len(), 3);
+    assert!(points(&s.lines[1]).iter().filter(|p| p[0].is_finite()).all(|p| p[2] == 0.0));
+}
+
+/// 2D の等高線: xy/(x²+y²) = c は原点を通る直線。どの線の上でも、値の色は、その点の関数の値
+#[test]
+fn contours_under_the_paths() {
+    let f = |p: &[f64; 3]| p[0] * p[1] / (p[0] * p[0] + p[1] * p[1]);
+    let s = sheet(F, "(t,0)").over(0);
+    let line = s.lines.iter().find(|l| l.name.starts_with("等高線")).expect("等高線");
+    let pts = points(line);
+    assert_eq!(pts.len(), line.values.len());
+    let mut levels: Vec<i64> = Vec::new();
+    for (p, c) in pts.iter().zip(&line.values).filter(|(p, _)| p[0].is_finite()) {
+        // 升の 1 辺 1/8 の中を直線でつなぐ。原点の近くは粗い
+        if p[0].hypot(p[1]) > 2.0 {
+            assert!((f(p) - *c as f64).abs() < 2e-3, "{p:?} の値 {} と色 {c}", f(p));
+        }
+        levels.push((*c as f64 * 100.0).round() as i64);
+    }
+    levels.sort_unstable();
+    levels.dedup();
+    assert!(levels.len() >= 5 && levels.contains(&0) && levels.contains(&40) && levels.contains(&-40), "{levels:?}");
+    // 3D と、値がどこも同じ関数には無い
+    assert!(sheet(F, "(t,0)").solid().over(0).lines.iter().all(|l| !l.name.starts_with("等高線")));
+    assert!(sheet("@mlim((x,y),(0,0)) (x^(0) y^(0))", "(t,t)").over(0).lines.iter().all(|l| !l.name.starts_with("等高線")));
 }
 
 #[test]

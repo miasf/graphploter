@@ -9,6 +9,8 @@
 //!
 //! 違う値の経路が 2 本あれば「極限なし」、全部同じでも「ある」とは言わない。⚙ の鍵は `paths`（経路の文を `;;` で区切る）
 
+mod contours;
+
 use super::{convexity::together, Row, Shaped};
 use crate::eval::Program;
 use crate::exact::{ball, latex, num::Rat, term::Term, with_work_limit};
@@ -340,6 +342,11 @@ fn picture(row: &Row, s: &mut Scene, paths: &[Path], f: &Program, point: &[f64])
         (row.place(&q), value)
     };
     let within = |p: &P3, n: usize| (0..n).all(|i| p[i].is_finite() && (v[2 * i]..=v[2 * i + 1]).contains(&p[i]));
+    if row.flat {
+        if let [a, b] = point {
+            contours::draw(row, s, f, [*a, *b]);
+        }
+    }
     let mut far = 0.0f64;
     for p in paths {
         let mut line = Vec::new();

@@ -6580,6 +6580,8 @@
       ? '' // 文を調べた行（文書 31）: 答えは真か偽か。値の無い積分・級数（文書 41 の CG3。「値: +∞ に発散」）
       : CONSTANT_KIND.test(res.kind) || (res.value && !res.mesh.curve && res.mesh.indices.length === 0)
       ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
+      : res.kind.startsWith('多変数の極限') && res.mesh.curve && res.mesh.positions.length === 0
+      ? '' // 2D 表示の図は、経路の線・等高線・円板（メッシュの曲線は無い）
       : res.mesh.curve && shaped && res.mesh.positions.length === 0 && !res.mesh.extra?.length
       ? REGION_EMPTY
       : res.mesh.curve && res.mesh.positions.length === 0 && !res.mesh.extra?.length && emptyReason(res.kind)
