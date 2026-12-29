@@ -38,7 +38,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
         }
         changed = true;
     }
-    changed |= letter_pi(&mut now, rows, &mut notes);
+    changed |= letter_pi(&mut now, rows, params, &mut notes);
     changed |= densities(&mut now, rows);
     changed |= shorthand(&mut now, rows, &mut notes);
     // 値の等式 median(X)=ln 2/3 は、関数 median を決める行でない
@@ -165,12 +165,15 @@ pub(super) fn starts(c: &[char], k: usize, t: &str) -> bool {
 // ---------------------------------------------------------------------------
 
 /// 定常分布を $\pi=\begin{pmatrix}\frac25&\frac35\end{pmatrix}$ と決めた一覧の π は、円周率でなく、その行列・組
-fn letter_pi(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -> bool {
+fn letter_pi(now: &mut [String], rows: &mut [String], params: &Params, notes: &mut Vec<String>) -> bool {
     let vector = |l: &String| {
         let Some(right) = l.trim().strip_prefix("pi").and_then(|r| r.trim_start().strip_prefix('=')).map(str::trim) else { return false };
         let c: Vec<char> = right.chars().collect();
         let whole = matching(&c, 0) == Some(c.len().saturating_sub(1));
-        whole && (right.starts_with('⟦') || right.starts_with('(') && split_outside(&right[1..right.len() - 1], ',').is_some_and(|v| v.len() > 1))
+        // 0 から 1 の数を 2 つ以上並べた行だけ（2 行の π は置換、(2,3,1) は並べ替え）
+        let inner: String = c.get(1..c.len().saturating_sub(1)).unwrap_or_default().iter().collect();
+        let share = |t: &str| crate::equation::eval_constant_with(t, params).is_ok_and(|v| (0.0..=1.0).contains(&v.0));
+        whole && right.starts_with(['⟦', '(']) && split_outside(&inner, ',').is_some_and(|v| v.len() > 1 && v.iter().all(|a| share(&a.text)))
     };
     if !now.iter().chain(rows.iter()).any(vector) {
         return false;
@@ -564,7 +567,7 @@ fn runs(now: &mut [String], rows: &mut [String]) -> bool {
         let line = if k < now.len() { now[k].clone() } else { rows[k - now.len()].clone() };
         let Some((left, right)) = line.split_once('∼') else { continue };
         let Some(items) = split_outside(left, ',') else { continue };
-        let Some((h, _)) = items[0].text.split_once('_') else { continue };
+        let Some((h, _)) = items.first().and_then(|a| a.text.split_once('_')) else { continue };
         let h = h.to_string();
         if items.len() < 2 || h.chars().count() != 1 || !items.iter().enumerate().all(|(j, a)| a.text == format!("{h}_{}", j + 1)) {
             continue;

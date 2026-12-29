@@ -5686,6 +5686,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - **平均・分散だけを与えた乱数** $E[X]=3$・$V[X]=4$・$\operatorname{Cov}(X,Y)=1$ の行の下で $E[X^2]$・$V[2X-Y]$・$\rho(X,Y)$（`core/src/views/random/given_moments.rs`。分布の行が無いときだけ）。足りなければ、どの値が要るかを言う
 - **順序統計量** $X_1,\dots,X_5\sim U(0,1)$ の $X_{(2)}$（小さいほうから 2 番目。`core/src/views/random/ranks.rs`）: 平均・分散・確率・密度は、もとの乱数 1 つの重みつきの平均から正確に
 - **分布の主張** $X+Y\sim\operatorname{Poisson}(5)$・$\min(X,Y)\sim\operatorname{Exp}(5)$・$2X+3\sim N(5,16)$（`core/src/views/random/same_law.rs`）: 分布の族の性質で真、平均・分散・分布関数の違いで偽。どちらも言えなければ「決められません」
+- **たくさんの和の確率**（`core/src/views/random/sums.rs`）: 独立な正規分布の 1 次式は 1 つの正規分布に直し（標本平均 $M$ の $P(\lvert M-2\rvert\le\frac14)$）、二項・超幾何の 3 つ以上の和は値ごとの確率を畳み込む。どちらも標本でない
 - **1 つの値の条件** $E[Y\mid X=\frac12]$・$P(Y\le\frac12\mid X=\frac12)$: 続いた値の量なら条件つきの密度で。密度の無い値なら断る
 - **確率を書き並べた表** $P(X=0,Y=1)=\frac18$ を 1 行ずつ、または $P(X=1)=\frac15,\ P(X=2)=\frac45$ を 1 行に: 確率の和が 1 になるまでを分布と読み、その後の行は確かめる等式
 - $\Phi(z)$ は標準正規分布の分布関数、$\bar X=\frac1n\sum_{k=1}^nX_k$ の行を書けば $\bar X$ をほかの行で使える、$X\sim\Gamma(3,2)$ はガンマ分布（どれも、自分で決めた名前があればそちら）
