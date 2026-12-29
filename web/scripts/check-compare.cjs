@@ -197,7 +197,7 @@ const tests = {
     await menu(page, '4D')
     // 世界を xw に 30° 回す
     const turn = async (deg) => {
-      await page.evaluate((deg) => { const e = document.querySelector('.nd-turn input'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); e.value = deg; e.dispatchEvent(new Event('input', { bubbles: true })) }, deg)
+      await page.evaluate((deg) => { const e = document.querySelector('.nd-turn input'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); e.value = deg; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })) }, deg)
       await settle(page)
     }
     await turn(30)
@@ -337,7 +337,7 @@ const tests = {
     check('動かす: 止まると、両方が同じ値の点', [end.right[0], end.left], [3, at([3, 2, -1])])
     check('動かす: 欄が動かない', await places(page), before)
     // 向きを覚えて、右に出す（xw 90°: x の向きに −w、または w が出る）
-    await page.evaluate(() => { const e = document.querySelector('.nd-turn input'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); e.value = 90; e.dispatchEvent(new Event('input', { bubbles: true })) })
+    await page.evaluate(() => { const e = document.querySelector('.nd-turn input'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); e.value = 90; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })) })
     await settle(page)
     await choose(page, 'before')
     check('動かす: 前の回転は 0°', (await dot()).right, at([3, 2, -1]))
