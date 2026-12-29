@@ -2,7 +2,7 @@
 //! $\forall u,v\in\mathbb R^2,\ \omega(u,v)=-\omega(v,u)$・$\forall u,v,w\in\mathbb R^3,\ u\times(v\times w)=(u\cdot w)v-(u\cdot v)w$。
 //!
 //! ベクトルの成分を決めていない文字のまま $u=(u_1,\dots,u_n)$ と置き、両辺を成分の式に直して、差が式のまま 0 かを見る
-//! （[`crate::exact::vanish`]）。0 と示せれば真、0 でない点が見つかれば、その成分が反例。どちらでもなければ、今までの道に渡す。
+//! （[`crate::exact::vanish`]）。0 と示せて、両辺がどの点でも値を持てば真、0 でない点が見つかれば、その成分が反例。どちらでもなければ、今までの道に渡す。
 //!
 //! 受けるのは、先頭が全部 ∀ で、範囲が $\mathbb R$・$\mathbb R^n$、中身が等式 1 つの行だけ（条件・論理の入った文は、[`crate::judge`]）
 
@@ -10,7 +10,7 @@ use super::{Row, Shaped};
 use crate::diff::sub;
 use crate::exact::vanish::{self, Zero};
 use crate::generic::Scan;
-use crate::parser::{Expr, Rel, Tok};
+use crate::parser::{BinOp, Expr, Rel, Tok};
 use crate::scene::Scene;
 
 /// 範囲の次元（ℝ は 1）。数の空間でなければ None
@@ -80,6 +80,72 @@ fn side(text: &str, params: &crate::eval::Params) -> Option<Vec<Expr>> {
     if text.contains("@lim(") { Some(vec![e]) } else { super::identities::components(&e, params) }
 }
 
+/// 負にならないと形から分かる式か（$a\cdot a$・偶数乗・絶対値とその和・積）
+fn nonnegative(e: &Expr) -> bool {
+    use crate::functions::Func::*;
+    match e {
+        Expr::Num(v) => *v >= 0.0,
+        Expr::Const(crate::parser::Constant::E | crate::parser::Constant::Pi) => true,
+        Expr::Bin(BinOp::Mul, a, b) if a == b => true,
+        Expr::Bin(BinOp::Add | BinOp::Mul, a, b) => nonnegative(a) && nonnegative(b),
+        Expr::Bin(BinOp::Pow, a, b) => nonnegative(a) || matches!(&**b, Expr::Num(k) if k.rem_euclid(2.0) == 0.0),
+        Expr::Call(Abs | Sqrt | Exp | Cosh, _) => true,
+        _ => false,
+    }
+}
+
+/// 0 にならないと形から分かる式か（0 でない数・$1+x^2$・$e^x$）
+fn nonzero(e: &Expr) -> bool {
+    use crate::functions::Func::*;
+    match e {
+        Expr::Num(v) => *v != 0.0,
+        Expr::Const(_) | Expr::Call(Exp | Cosh, _) => true,
+        Expr::Neg(a) => nonzero(a),
+        Expr::Bin(BinOp::Mul, a, b) => nonzero(a) && nonzero(b),
+        Expr::Bin(BinOp::Add, a, b) => nonnegative(a) && nonnegative(b) && (nonzero(a) || nonzero(b)),
+        Expr::Bin(BinOp::Pow, a, _) => nonzero(a),
+        _ => false,
+    }
+}
+
+/// どの実数の成分でも値を持つと形から言える式か。∀ の文は、$\frac1a$ の $a=0$ のように両辺とも値の無い点があれば、差が 0 でも真ではない
+fn total(e: &Expr) -> bool {
+    use crate::functions::Func::*;
+    match e {
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => total(a) && total(b),
+        Expr::Neg(a) => total(a),
+        Expr::Bin(BinOp::Div, a, b) => total(a) && total(b) && nonzero(b),
+        Expr::Bin(BinOp::Pow, a, b) if matches!(&**b, Expr::Num(k) if *k < 0.0 && k.fract() == 0.0) => total(a) && nonzero(a),
+        Expr::Call(Sqrt, v) => v.iter().all(|a| total(a) && nonnegative(a)),
+        Expr::Call(Floor | Ceil | Round | Sign, _) => false,
+        e => crate::claim::defined_everywhere(e),
+    }
+}
+
+/// 書いた側の全体が、どの点でも値を持つと言えるか。極限は、多項式と三角・指数だけの差の商か、続いた式のときだけ
+fn holds_everywhere(e: &Expr, params: &crate::eval::Params) -> bool {
+    let Expr::Binder { op, var, args, body } = e else {
+        return super::identities::components(e, params).is_some_and(|v| v.iter().all(total));
+    };
+    let ([target, ..], "lim") = (args.as_slice(), op.as_str()) else { return false };
+    let mut inner = params.clone();
+    inner.remove(var);
+    let Some(parts) = super::identities::components(body, &inner) else { return false };
+    parts.iter().all(|p| {
+        if total(p) {
+            return true;
+        }
+        // 差の商 (f(x+h)−f(x))/h: 分子がなめらかで、分母は動く文字だけ
+        let Expr::Bin(BinOp::Div, a, b) = p else { return false };
+        let smooth = std::cell::Cell::new(true);
+        let _ = a.rewrite(&|x| {
+            smooth.set(smooth.get() && !matches!(x, Expr::Call(crate::functions::Func::Abs | crate::functions::Func::Sqrt | crate::functions::Func::Min | crate::functions::Func::Max, _)));
+            None
+        });
+        smooth.get() && total(a) && matches!(&**b, Expr::Var(v) if v == var) && matches!(target, Expr::Num(z) if *z == 0.0)
+    })
+}
+
 enum Verdict {
     True(bool),
     False(Vec<(String, String)>, f64),
@@ -138,6 +204,7 @@ fn apart<T>(run: impl FnOnce() -> T) -> T {
 
 fn verdict(sides: &[String; 2], free: &[String], vars: &[(String, usize)], params: &crate::eval::Params) -> Option<Verdict> {
     let (mut a, mut b) = (side(&sides[0], params)?, side(&sides[1], params)?);
+    let everywhere = a.iter().chain(&b).all(|e| holds_everywhere(e, params));
     let n = a.len().max(b.len());
     for v in [&mut a, &mut b] {
         if n > 1 && matches!(v.as_slice(), [Expr::Num(z)] if *z == 0.0) {
@@ -174,5 +241,5 @@ fn verdict(sides: &[String; 2], free: &[String], vars: &[(String, usize)], param
             }
         }
     }
-    (!open).then_some(Verdict::True(now))
+    (!open && everywhere).then_some(Verdict::True(now))
 }
