@@ -7597,6 +7597,8 @@ function bareHead(toks: Token[], from: number): number | null {
     }
     // 空白だけで区切った ∀x\ x^2≥0
     if (head === null) return next > end && next < toks.length ? end : null
+    // ∀a,b\ a+b=b+a・(∀i,j,k): 広い空白か文の終わりの前の、並びの最後の名前も変数（積の b·a ではない）
+    if (next >= toks.length || ['\\ ', '\\;', '\\quad', '\\qquad', '~'].includes(toks[end] ?? '')) return end
     return head
   }
 }
@@ -12434,6 +12436,9 @@ function bareQuantifiers(latex: string): string {
 /** 条件の後ろに書いた量化 {s | f(x) ≥ f(a)+s(x−a) (∀x)} を、条件の前に（範囲が無ければ実数。文書 41 の CG2） */
 function trailingQuantifier(latex: string): string {
   if (!/\\(?:forall|exists)/.test(latex)) return latex
+  // 行の終わりの T_{ijk}=T_{jik}\ (\forall i,j,k) も、前に書いた \forall i,j,k,\ T_{ijk}=T_{jik} と同じ
+  const last = /^((?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*[=<>](?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?|(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*\\(?:[lg]eq?|neq?)(?![A-Za-z])(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(?:\\left)?\(\s*(\\forall(?![A-Za-z])\s*(?:(?!\\forall|\\exists)[^()])+?)\s*(?:\\right)?\)\s*$/.exec(latex)
+  if (last !== null && !last[1].includes('\\{')) return `${last[2]},\\ ${last[1]}`
   return latex.replace(
     /(\\mid(?![A-Za-z]))((?:(?!\\mid|\\forall|\\exists|\\\{|\\\}).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|\s)*(?:\\left)?\(\s*(\\(?:forall|exists)(?![A-Za-z])\s*)((?:[^(),[\]]|\[[^\]]*\])*?)\s*(?:\\right)?\)\s*(?=(?:\\right)?\\(?:\}|rbrace))/g,
     (_, bar, body, q, range) => `${bar} ${q}${/\\in(?![A-Za-z])|[<>]|\\[lg]eq?(?![A-Za-z])/.test(range) ? range : `${range}\\in\\mathbb{R}`},${body}`,
@@ -12441,7 +12446,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = tensorNotation(derivativeSpellings(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))
+  latex = derivativeSpellings(tensorNotation(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior
