@@ -45,6 +45,7 @@ mod many;
 pub(crate) use many::as_region;
 mod surface_poles;
 mod wide_sums;
+mod vanishing_terms;
 /// 等式で書いた曲線の上の線積分の、値と発散
 mod traced;
 mod tails;
@@ -11984,8 +11985,9 @@ impl<'a> Expander<'a> {
             .map(|s| s.z)
             .filter(|z| (z - a).norm() > 1e-9 * (1.0 + a.norm()))
             .collect();
-        let r = crate::residue::residue(&f, var, a, &others, self.params)?;
-        Ok(complex_constant(r.value))
+        // 円の上の和で求まらない（z³e^{3/z} の桁あふれなど）ときは、展開から（検算 q11）
+        let value = crate::residue::residue(&f, var, a, &others, self.params).map(|r| r.value).or_else(|e| crate::exact::laurent_value::residue_value(&f, var, &at, self.params).ok_or(e))?;
+        Ok(complex_constant(value))
     }
 
     /// 回転数 `@ind(経路; a)`（文書 6 の Z3）。経路は複素積分の経路の書き方（`(z), abs(z) = 1`・`[0, 1, i, 0]`・`{gamma}`・
@@ -13625,8 +13627,8 @@ impl<'a> Expander<'a> {
         if let Some(v) = wide_sums::growing(body, var, &f, a) {
             return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
         }
-        match sum_to_infinity(&f, a, Some((&g, self.params))) {
-            Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => {
+        let numeric = match sum_to_infinity(&f, a, Some((&g, self.params))) {
+            Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => (|| {
                 use num_complex::Complex64 as C;
                 let values = |xs: &[f64]| {
                     let mut out = vec![C::new(0.0, 0.0); xs.len()];
@@ -13639,12 +13641,14 @@ impl<'a> Expander<'a> {
                 let part = |f: &dyn Fn(&[f64]) -> Vec<f64>| {
                     sum_to_infinity_with(f, a).or_else(|e| crate::product::log_sum_extrapolated(f, a).ok_or(e))
                 };
+                vanishing_terms::check(&|xs| values(xs).into_iter().map(|v| v.norm()).collect(), a)?;
                 let re = part(&|xs| values(xs).into_iter().map(|v| finite(v.re)).collect())?;
                 let im = part(&|xs| values(xs).into_iter().map(|v| finite(v.im)).collect())?;
                 Ok(complex_constant(C::new(re, im)))
-            }
+            })(),
             r => r.map(Expr::Num),
-        }
+        };
+        numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e))
     }
 
     /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
@@ -14758,7 +14762,8 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
             TermLimit::Unknown => false,
         }
     };
-    if tends_to_zero && far.is_finite() && far.abs() < 0.05 * first[0].abs() {
+    // （$\frac{(-1)^k}{k^{1/4}}$ の k = 10⁴ の項は、初めの項の 0.1 倍）
+    if tends_to_zero && far.is_finite() && far.abs() < 0.5 * first[0].abs() {
         let cvz = |n: usize| {
             let ak: Vec<f64> = first.iter().take(n).map(|t| t.abs()).collect();
             let mut d = (3.0 + 8f64.sqrt()).powi(n as i32);
@@ -14777,6 +14782,10 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
             return Ok(s40);
         }
     }
+    // 項が 0 に近づかない級数（cos(kπ/2) など、符号が交互でないもの）に、振動する ∫ の「自然な値」を返さない（検算 q11）
+    if !quick {
+        vanishing_terms::check(&|xs| eval(xs).into_iter().map(f64::abs).collect(), a)?;
+    }
     // ちょうど 0 の項が周期 p でくり返す（floor の式で 9 項に 1 つだけ 0 でない）なら、p 項ずつまとめた和の部分和の外挿（#324）。
     // 和公式は使わない（整数でない k の項が、整数の項の並びとつながらない）
     if let Some(p) = zero_period(&terms(a, 1024)) {
@@ -14790,13 +14799,22 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
     let half = eval(&[a as f64 + 0.5]);
     if half[0].is_finite() {
         // 和公式の値。数にならない・∫ が確かでない（回数を使い切った）なら None
-        let em = |n: i64| -> Option<f64> {
+        let em = |n: i64, stretched: bool| -> Option<f64> {
             // 座標を含む項の積の点（quick）は 2 万回まで（1 点ごとに呼ぶので。項の打ち消し合いで ∫ が 10⁻¹² に届かない点
             // （(1 + x/k)e^{−x/k} の x ≈ 0）で、30 万回を使い切ると 1 点 250 ms かかった。文書 19 の EL11）
             let budget = crate::quad::Budget::new(if quick { 20_000 } else { 300_000 });
             let head: f64 = terms(a, (n - a) as usize).iter().sum();
             let mut g = |xs: &[f64], out: &mut [f64]| out.copy_from_slice(&eval(xs));
-            let tail = crate::quad::integrate(&mut g, n as f64, f64::INFINITY, crate::quad::Tol { rel: 1e-12, panels: 1000, ends: false }, &budget);
+            let tail = if stretched {
+                // ln x/x^{1.8} のようにゆっくり減る項の尾は、x = e^u と置けば指数の速さで減る（検算 q11）
+                let mut g = |us: &[f64], out: &mut [f64]| {
+                    let xs: Vec<f64> = us.iter().map(|u| u.exp()).collect();
+                    out.iter_mut().zip(eval(&xs)).zip(&xs).for_each(|((o, v), x)| *o = if v == 0.0 { 0.0 } else { v * x });
+                };
+                crate::quad::integrate(&mut g, (n as f64).ln(), 600.0, crate::quad::Tol { rel: 1e-13, panels: 1000, ends: false }, &budget)
+            } else {
+                crate::quad::integrate(&mut g, n as f64, f64::INFINITY, crate::quad::Tol { rel: 1e-12, panels: 1000, ends: false }, &budget)
+            };
             let (x, h) = (n as f64, 0.05);
             let v = eval(&[x, x + h, x - h, x + 2.0 * h, x - 2.0 * h]);
             let d1 = (v[1] - v[2]) / (2.0 * h);
@@ -14808,10 +14826,20 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
         // 1 回で 100 ms ほどかかる。文書 2 の X3 で、1 行の時間を減らすため。結果は前と同じ）
         // 和公式の残りは N が大きいほど小さいので、差は大きい N の値の誤差の上限としては大きめに出る（sin(k)/k² で
         // 差 4e-11、大きい N の値の誤差 4e-12）。差が 1e-9 以内なら大きい N の値を返す
-        if let Some(s1) = em(a + 1024) {
-            if let Some(s2) = em(a + 4096) {
-                if (s1 - s2).abs() <= 1e-9 * s2.abs().max(1e-300) {
-                    return Ok(s2);
+        // 引き伸ばした尾は、u = 300・600 で中身がもう無いと見えるときだけ（1/k・1/(k ln²k) の尾は残る）
+        let gone = || {
+            let far = eval(&[300f64.exp(), 600f64.exp()]);
+            far[0].abs() * 300f64.exp() < 1e-18 && far[1].abs() * 600f64.exp() < 1e-30
+        };
+        for stretched in [false, true] {
+            if stretched && (quick || !gone()) {
+                break;
+            }
+            if let Some(s1) = em(a + 1024, stretched) {
+                if let Some(s2) = em(a + 4096, stretched) {
+                    if (s1 - s2).abs() <= 1e-9 * s2.abs().max(1e-300) {
+                        return Ok(s2);
+                    }
                 }
             }
         }

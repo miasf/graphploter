@@ -44,10 +44,65 @@ fn found(series: &str, page: &Page) -> Result<Found, String> {
         let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
         let defs = crate::expand::current_defs();
         let mut x = Expander::new(&defs, page.params);
-        let (s, _) = crate::views::disc::read::find(&mut x, &e, false)?;
+        let (s, outer) = crate::views::disc::read::find(&mut x, &e, false)?;
+        // Σ aₙzⁿ + n! zⁿ の後ろの項は、Σ の外（番号 n が決まらない）
+        let mut left = Vec::new();
+        outer.collect_vars(&mut left);
+        if let Some(n) = left.iter().find(|n| **n == s.index() && !page.taken(n)) {
+            return Err(format!("{0} の付いた項が Σ の外にあります。Σ の中の和なら、(…) で囲んでください", crate::expand::screen_name(n)));
+        }
         let c: Circle = s.circle.clone().ok_or("この級数の収束半径は、まだ計算できません")?;
         Ok(Found { radius: c.radius, proven: c.proven, center: c.center, letter: s.letter })
     })
+}
+
+/// テイラー展開 $\sum_{n\ge0}\frac{f^{(n)}(a)}{n!}(z-a)^n$ をそのまま書いた級数: 半径は、$a$ から $f$ の最も近い特異点までの距離（検算 q11）
+fn taylor(series: &str, page: &Page) -> Option<Result<Found, String>> {
+    use crate::views::set_of_sets::matching;
+    let head = series.trim().strip_prefix("@sum(")?;
+    let end = matching(&series.trim()["@sum".len()..])?;
+    let range: Vec<String> = head[..end - 1].split(',').map(tight).collect();
+    let [n, lo, hi] = range.as_slice() else { return None };
+    if !matches!(lo.as_str(), "0" | "1") || hi != "∞" {
+        return None;
+    }
+    let body = tight(&head[end..]);
+    // f^((n))(a) の f・a と、残り
+    let (f, z) = page.lines.iter().find_map(|l| crate::parser::definition_head(l).filter(|h| h.1.len() == 1 && body.contains(&format!("{}^(({n}))(", h.0))).map(|h| (h.0, h.1[0].clone())))?;
+    let mark = format!("{f}^(({n}))");
+    let at = body.find(&mark)?;
+    let open = at + mark.len();
+    let close = open + matching(&body[open..])?;
+    let a = body[open + 1..close].to_string();
+    // (z−a)^n の底
+    let rest = format!("{}F{}", &body[..at], &body[close + 1..]);
+    let power = rest.rfind(&format!("^({n})"))?;
+    let base = if rest[..power].ends_with(')') {
+        let from = (0..power).rev().find(|k| rest.is_char_boundary(*k) && rest[*k..].starts_with('(') && matching(&rest[*k..]) == Some(power - 1 - k))?;
+        rest[from..power].to_string()
+    } else {
+        z.clone()
+    };
+    let left = format!("{}P{}", rest[..power].strip_suffix(base.as_str())?, &rest[power + n.len() + 3..]);
+    let shape: String = left.chars().filter(|c| !matches!(c, '(' | ')' | '*')).collect();
+    if ![format!("F/{n}!P"), format!("PF/{n}!"), format!("1/{n}!FP"), format!("FP/{n}!")].contains(&shape) {
+        return None;
+    }
+    let work = || -> Result<Found, String> {
+        let term = page.term(&format!("{}({z})", crate::views::written(&f)), &[(&z, sym(&z), Props::NONE)])?;
+        let center = page.term(&a, &[])?;
+        let base = page.term(&base, &[(&z, sym(&z), Props::NONE)])?;
+        if !neat(&sub(base, sub(sym(&z), center.clone()))).is_zero() {
+            return Err("展開の中心と、(z−a)ⁿ の a が違います".into());
+        }
+        let far = crate::exact::laurent_value::nearest(&term, &z, &center).ok_or("この関数の最も近い特異点を求められません")?;
+        let radius = far.map_or(Radius::Infinite, |r| {
+            let v = number(&r).map_or(f64::NAN, |v| v.re);
+            Radius::At(Some(r), v)
+        });
+        Ok(Found { radius, proven: true, center, letter: z.clone() })
+    };
+    Some(work())
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
@@ -63,7 +118,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         let series = series.trim_start_matches("{radius}").trim();
         let after = l[end..].trim().trim_start_matches(['は', '？', '?', '。']).trim();
         let alone = l[..from].trim().is_empty() && after.is_empty();
-        let f = match found(series, page) {
+        let f = match taylor(series, page).unwrap_or_else(|| found(series, page)) {
             Ok(f) => f,
             // ほかの行の誤りは、その行を読むときに言う
             Err(_) if row.is_none() => continue,

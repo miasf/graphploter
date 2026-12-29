@@ -1,0 +1,917 @@
+# 検算 q11: core/scripts/qa_complex/ の台本が作った行。組 <TAB> 答え <TAB> 行。読み方は core/tests/qa_complex.rs
+# 答えは別の方法（ガウス有理数のべき級数・mpmath の 40 桁・分数）で計算したもので、エンジンの答えの写しではない
+
+arctan_sums	真	arctan ((1)/(2))+ arctan ((1)/(3))=((pi)/(4))
+arctan_sums	真	arctan 2+ arctan 4= pi - arctan ((6)/(7))
+arctan_sums	真	arcsin ((1)/(3))+ arccos ((1)/(3))=((pi)/(2))
+arctan_sums	真	arcsin ( sin (((9)/(7)) pi ))=-((2)/(7)) pi
+arctan_sums	真	12 arctan ((1)/(18))+8 arctan ((1)/(57))-5 arctan ((1)/(239))=((pi)/(4))
+arctan_sums	真	arctan 4+ arctan 7= pi - arctan ((11)/(27))
+arctan_sums	真	arcsin ( sin (((4)/(3)) pi ))=-((1)/(3)) pi
+arctan_sums	偽	arctan ((1)/(2))+ arctan ((1)/(4))=((pi)/(4))
+arctan_sums	偽	arctan 2+ arctan 4= arctan (-((6)/(7)))
+arctan_sums	偽	arcsin ((1)/(3))+ arccos ((1)/(3))=((pi)/(3))
+arctan_sums	偽	arcsin ( sin (((9)/(7)) pi ))=-((1)/(7)) pi
+arctan_sums	偽	12 arctan ((1)/(18))+8 arctan ((1)/(57))-5 arctan ((1)/(240))=((pi)/(4))
+arctan_sums	偽	arctan 4+ arctan 7= arctan (-((11)/(27)))
+arctan_sums	偽	arcsin ( sin (((4)/(3)) pi ))=((1)/(3)) pi
+
+argument_principle	真	f(z)=(((z-i)^(3))/((z-3)^(3))) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =3
+argument_principle	真	f(z)=(((z-i)^(3))/((z-3)^(3))) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((zf'(z))/(f(z)))) =3i
+argument_principle	真	f(z)=(z-3+3i)^(3)(z-1)^(3)(z-3)^(2) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((f'(z))/(f(z)))) =3
+argument_principle	真	f(z)=(z-3+3i)^(3)(z-1)^(3)(z-3)^(2) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((zf'(z))/(f(z)))) =3
+argument_principle	真	f(z)=(((z+2)(z-2)^(2))/(z-1+i)) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((f'(z))/(f(z)))) =-1
+argument_principle	真	f(z)=(((z+2)(z-2)^(2))/(z-1+i)) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((zf'(z))/(f(z)))) =-1+i
+argument_principle	真	f(z)=(z+3)(z+2)^(2)(z-2)^(3) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =5
+argument_principle	偽	f(z)=(((z-i)^(3))/((z-3)^(3))) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =2
+argument_principle	偽	f(z)=(((z-i)^(3))/((z-3)^(3))) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((zf'(z))/(f(z)))) =1+3i
+argument_principle	偽	f(z)=(z-3+3i)^(3)(z-1)^(3)(z-3)^(2) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((f'(z))/(f(z)))) =4
+argument_principle	偽	f(z)=(z-3+3i)^(3)(z-1)^(3)(z-3)^(2) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((zf'(z))/(f(z)))) =2
+argument_principle	偽	f(z)=(((z+2)(z-2)^(2))/(z-1+i)) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((f'(z))/(f(z)))) =-2
+argument_principle	偽	f(z)=(((z+2)(z-2)^(2))/(z-1+i)) ; ((1)/(2 pi i)) @intset((z),abs(z)=((3)/(2)); {d_z})(((zf'(z))/(f(z)))) =-2+2i
+argument_principle	偽	f(z)=(z+3)(z+2)^(2)(z-2)^(3) ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =6
+
+bessel	=0.055671167283599391424	Y_0(10)
+bessel	=-0.13726373575505048121	Y_(-((1)/(2)))(10)
+bessel	=-0.61740810419068266648	Y_2(2)
+bessel	=-0.49129377868716234501	Y_(-((3)/(2)))(2)
+bessel	=0.35283402861563771915	((1)/(pi)) @int(theta,0,pi)(cos (2 theta -2 sin theta ))
+bessel	=0.11230837915729236152	Y_2(17)
+bessel	=-0.19501988395170579499	Y_(((7)/(2)))(17)
+bessel	真	Y_0'(10)=-Y_1(10)
+bessel	真	J_(((1)/(2)))(10)= sqrt(((2)/(pi *10))) sin (10)
+bessel	真	J_(-((1)/(2)))(10)= sqrt(((2)/(pi *10))) cos (10)
+bessel	真	Y_1(2)+Y_3(2)=((4)/(2))Y_2(2)
+bessel	真	Y_0'(2)=-Y_1(2)
+bessel	真	J_(((1)/(2)))(2)= sqrt(((2)/(pi *2))) sin (2)
+bessel	真	J_(-((1)/(2)))(2)= sqrt(((2)/(pi *2))) cos (2)
+bessel	偽	Y_0'(10)=Y_1(10)
+bessel	偽	J_(((1)/(2)))(10)= sqrt(((2)/(pi *10))) cos (10)
+bessel	偽	J_(-((1)/(2)))(10)= sqrt(((2)/(pi *10))) sin (10)
+bessel	偽	Y_1(2)+Y_3(2)=-((4)/(2))Y_2(2)
+bessel	偽	Y_0'(2)=-Y_2(2)
+bessel	偽	J_(((1)/(2)))(2)= sqrt(((2)/(pi *2))) cos (2)
+bessel	偽	J_(-((1)/(2)))(2)= sqrt(((2)/(pi *2))) sin (2)
+
+beta_values	真	B(2,5)=((1)/(30))
+beta_values	真	@int(t,0,1)(t^(2)(1-t)^(5)) =((1)/(168))
+beta_values	真	B(((1)/(2)),((7)/(2)))=((5)/(16)) pi
+beta_values	真	@int(theta,0,((pi)/(2)))(sin ^(2) theta cos ^(8) theta) =((7)/(512)) pi
+beta_values	真	B(1,((1)/(4)))=B(2,((1)/(4)))+B(1,((5)/(4)))
+beta_values	真	B(2,2)=((1)/(6))
+beta_values	真	@int(t,0,1)(t^(2)(1-t)^(2)) =((1)/(30))
+beta_values	偽	B(2,5)=((31)/(30))
+beta_values	偽	@int(t,0,1)(t^(2)(1-t)^(5)) =((1)/(30))
+beta_values	偽	B(((1)/(2)),((7)/(2)))=((5)/(8)) pi
+beta_values	偽	@int(theta,0,((pi)/(2)))(sin ^(2) theta cos ^(8) theta) =((5)/(32)) pi
+beta_values	偽	B(1,((1)/(4)))=B(2,((1)/(4)))+B(2,((5)/(4)))
+beta_values	偽	B(2,2)=((7)/(6))
+beta_values	偽	@int(t,0,1)(t^(2)(1-t)^(2)) =((1)/(6))
+beta_values	=4.0	B(1,((1)/(4)))
+beta_values	=0.37946409160137937044	B(((4)/(3)),((7)/(4)))
+beta_values	=0.67460282951356332522	B(((7)/(3)),((3)/(4)))
+beta_values	=0.27337317064377700157	B(((5)/(3)),((7)/(4)))
+
+branch_circles	真	@intset((z),abs(z)=4; {d_z})({Log} z) =-8 pi i
+branch_circles	真	@intset((z),abs(z)=1; {d_z})({Log} z) =-2 pi i
+branch_circles	真	@intset((z),abs(z)=1; {d_z})({Log} (z+4)) =0
+branch_circles	真	@intset((z),abs(z)=1; {d_z})((({Log} (z+4))/(z))) =2 pi i ln 4
+branch_circles	真	@intset((z),abs(z)=2; {d_z})({Log} z) =-4 pi i
+branch_circles	真	@intset((z),abs(z)=2; {d_z})({Log} (z+4)) =0
+branch_circles	真	@intset((z),abs(z)=2; {d_z})((({Log} (z+4))/(z))) =2 pi i ln 4
+branch_circles	偽	@intset((z),abs(z)=4; {d_z})({Log} z) =8 pi i
+branch_circles	偽	@intset((z),abs(z)=1; {d_z})({Log} z) =0
+branch_circles	偽	@intset((z),abs(z)=1; {d_z})({Log} (z+4)) =2 pi i
+branch_circles	偽	@intset((z),abs(z)=1; {d_z})((({Log} (z+4))/(z))) =2 pi i ln 5
+branch_circles	偽	@intset((z),abs(z)=2; {d_z})({Log} z) =0
+branch_circles	偽	@intset((z),abs(z)=2; {d_z})({Log} (z+4)) =2 pi i
+branch_circles	偽	@intset((z),abs(z)=2; {d_z})((({Log} (z+4))/(z))) = pi i ln 4
+branch_circles	=0.0	Re ( @intset((z),abs(z)=4; {d_z})(z^(3) {Log} z) )
+branch_circles	=402.12385965949353452	Im ( @intset((z),abs(z)=4; {d_z})(z^(3) {Log} z) )
+branch_circles	=0.0	Re ( @intset((z),abs(z)=1; {d_z})(e^(((3)/(2)) {Log} z)) )
+branch_circles	=0.8	Im ( @intset((z),abs(z)=1; {d_z})(e^(((3)/(2)) {Log} z)) )
+branch_circles	=0.0	Re ( @intset((z),abs(z)=1; {d_z})(z^(2) {Log} z) )
+branch_circles	=-2.0943951023931954923	Im ( @intset((z),abs(z)=1; {d_z})(z^(2) {Log} z) )
+branch_circles	=0.0	Re ( @intset((z),abs(z)=1; {d_z})(e^(-((1)/(2)) {Log} z)) )
+
+cauchy_formula	真	f(z)=-z^(3)-3z-3 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z+1)^(3)))) =f''(-1)
+cauchy_formula	真	f(z)=-z^(3)-3z-3 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z+1)^(3)))) =6
+cauchy_formula	真	f(z)=-z^(3)-3z-3 ; ((1)/(2 pi)) @int(t,0,2 pi)(f(-1+2e^(it))) =1
+cauchy_formula	真	f(z)=-2z^(3)+3z+1 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z-1)^(3)))) =f''(1)
+cauchy_formula	真	f(z)=-2z^(3)+3z+1 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z-1)^(3)))) =-12
+cauchy_formula	真	f(z)=-2z^(3)+3z+1 ; ((1)/(2 pi)) @int(t,0,2 pi)(f(1+2e^(it))) =2
+cauchy_formula	真	f(z)=-2z-3 ; ((1)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/(z+1))) =f(-1)
+cauchy_formula	偽	f(z)=-z^(3)-3z-3 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z+1)^(3)))) =f''(-1)+1
+cauchy_formula	偽	f(z)=-z^(3)-3z-3 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z+1)^(3)))) =5
+cauchy_formula	偽	f(z)=-z^(3)-3z-3 ; ((1)/(2 pi)) @int(t,0,2 pi)(f(-1+2e^(it))) =0
+cauchy_formula	偽	f(z)=-2z^(3)+3z+1 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z-1)^(3)))) =-7
+cauchy_formula	偽	f(z)=-2z^(3)+3z+1 ; ((2!)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/((z-1)^(3)))) =12
+cauchy_formula	偽	f(z)=-2z^(3)+3z+1 ; ((1)/(2 pi)) @int(t,0,2 pi)(f(1+2e^(it))) =4
+cauchy_formula	偽	f(z)=-2z-3 ; ((1)/(2 pi i)) @intset((z),abs(z)=3; {d_z})(((f(z))/(z+1))) =f'(-1)
+
+circle_integrals	真	@intset((z),abs(z-1)=3; {d_z})(((z+1)/(z^(2)(z-2)^(2)(z+3)^(2)))) =((34)/(3375)) pi i
+circle_integrals	真	@intset((z),abs(z)=4; {d_z})(((-z+3)/(z(z+3)(z+2)))) =0
+circle_integrals	真	C= ⦃(x,y,z)∣z=4e^(it)(0<=t<=2 pi )⦄ ; @intset(C; {d_z})(((-z+3)/(z(z+3)(z+2)))) =0
+circle_integrals	真	@intset((z),abs(z)=((1)/(2)); {d_z})(((-3)/(z-2-3i))) =0
+circle_integrals	真	@intset((z),abs(z)=((3)/(2)); {d_z})(((-2)/(z-3))) =0
+circle_integrals	真	C= ⦃(x,y,z)∣z=((3)/(2))e^(it)(0<=t<=2 pi )⦄ ; @intset(C; {d_z})(((-2)/(z-3))) =0
+circle_integrals	真	@intset((z),abs(z)=((3)/(2)); {d_z})(((-2z-2)/(z-1))) =-8 pi i
+circle_integrals	偽	@intset((z),abs(z-1)=3; {d_z})(((z+1)/(z^(2)(z-2)^(2)(z+3)^(2)))) =((17)/(3375)) pi i
+circle_integrals	偽	@intset((z),abs(z)=4; {d_z})(((-z+3)/(z(z+3)(z+2)))) =(i) pi i
+circle_integrals	偽	C= ⦃(x,y,z)∣z=4e^(it)(0<=t<=2 pi )⦄ ; @intset(C; {d_z})(((-z+3)/(z(z+3)(z+2)))) = pi i
+circle_integrals	偽	@intset((z),abs(z)=((1)/(2)); {d_z})(((-3)/(z-2-3i))) =(i) pi i
+circle_integrals	偽	@intset((z),abs(z)=((3)/(2)); {d_z})(((-2)/(z-3))) =- pi i
+circle_integrals	偽	C= ⦃(x,y,z)∣z=((3)/(2))e^(it)(0<=t<=2 pi )⦄ ; @intset(C; {d_z})(((-2)/(z-3))) =- pi i
+circle_integrals	偽	@intset((z),abs(z)=((3)/(2)); {d_z})(((-2z-2)/(z-1))) =-9 pi i
+circle_integrals	=0.0	Re ( @intset((z),abs(z-1)=3; {d_z})(((z+1)/(z^(2)(z-2)^(2)(z+3)^(2)))) )
+circle_integrals	=0.031648637102830509662	Im ( @intset((z),abs(z-1)=3; {d_z})(((z+1)/(z^(2)(z-2)^(2)(z+3)^(2)))) )
+circle_integrals	=0.0	Re ( @intset((z),abs(z)=4; {d_z})(((-z+3)/(z(z+3)(z+2)))) )
+circle_integrals	=0.0	Im ( @intset((z),abs(z)=4; {d_z})(((-z+3)/(z(z+3)(z+2)))) )
+circle_integrals	=0.0	Re ( @intset((z),abs(z)=((1)/(2)); {d_z})(((-3)/(z-2-3i))) )
+circle_integrals	=0.0	Im ( @intset((z),abs(z)=((1)/(2)); {d_z})(((-3)/(z-2-3i))) )
+circle_integrals	=0.0	Re ( @intset((z),abs(z)=((3)/(2)); {d_z})(((-2)/(z-3))) )
+
+circle_integrals_entire	=-20.72128438013418931	Re ( @intset((z),abs(z)=2; {d_z})(((cosh (2z))/(z+1+i))) )
+circle_integrals_entire	=-9.8371172449966457016	Im ( @intset((z),abs(z)=2; {d_z})(((cosh (2z))/(z+1+i))) )
+circle_integrals_entire	=0.0	Re ( @intset((z),abs(z)=2; {d_z})(((sin z)/((z+i)^(4)))) )
+circle_integrals_entire	=-1.6159102620774147972	Im ( @intset((z),abs(z)=2; {d_z})(((sin z)/((z+i)^(4)))) )
+circle_integrals_entire	=0.0	Re ( @intset((z),abs(z)=2; {d_z})(((cos z)/((z+1)^(3)))) )
+circle_integrals_entire	=-1.6974097548329731697	Im ( @intset((z),abs(z)=2; {d_z})(((cos z)/((z+1)^(3)))) )
+circle_integrals_entire	=0.0	Re ( @intset((z),abs(z)=3; {d_z})(((sin z)/(z^(4)))) )
+
+complex_elementary	真	cos ^(2)(1)+ sin ^(2)(1)=1
+complex_elementary	真	e^(1)e^(1)=e^(2)
+complex_elementary	真	sin (i)=i sinh (1)
+complex_elementary	真	sin (2)= sin (1) cos (1)+ cos (1) sin (1)
+complex_elementary	真	abs( sin (1))^(2)= sin ^(2)(1)+ sinh ^(2)(0)
+complex_elementary	真	abs(e^(1))=e^(1)
+complex_elementary	真	arctan (1)=((1)/(2i)) {Log} ((1+i(1))/(1-i(1)))
+complex_elementary	偽	cos ^(2)(1)- sin ^(2)(1)=1
+complex_elementary	偽	e^(1)e^(1)=e^(3)
+complex_elementary	偽	sin (i)=-i sinh (1)
+complex_elementary	偽	sin (2)= sin (1) cos (1)- cos (1) sin (1)
+complex_elementary	偽	abs( sin (1))^(2)= cos ^(2)(1)+ sinh ^(2)(0)
+complex_elementary	偽	abs(e^(1))=e^(2)
+complex_elementary	偽	arctan (1)=-((1)/(2i)) {Log} ((1+i(1))/(1-i(1)))
+
+complex_products	=-0.21695429437747636936	Re ( @prod(n,1,∞) (1+((-2)/(n^(2)))))
+complex_products	=0.0	Im ( @prod(n,1,∞) (1+((-2)/(n^(2)))))
+complex_products	=5.0	Re ( @prod(n,0,∞) (1+(((4)/(5)))^(2^(n))))
+complex_products	=0.0	Im ( @prod(n,0,∞) (1+(((4)/(5)))^(2^(n))))
+complex_products	=3.6760779103749777207	Re ( @prod(n,1,∞) (1+((1)/(n^(2)))))
+complex_products	=0.0	Im ( @prod(n,1,∞) (1+((1)/(n^(2)))))
+complex_products	=1.5	Re ( @prod(n,0,∞) (1+(((1)/(3)))^(2^(n))))
+complex_products	真	@prod(n,0,∞) (1+(((4)/(5)))^(2^(n)))=5
+complex_products	真	@prod(k,0,7) (-2-e^(((2 pi ik)/(8))))=255
+complex_products	真	@prod(n,0,∞) (1+(((1)/(3)))^(2^(n)))=((3)/(2))
+complex_products	真	@prod(k,0,6) (1-e^(((2 pi ik)/(7))))=0
+complex_products	真	@prod(n,0,∞) (1+(-((3)/(5)))^(2^(n)))=((5)/(8))
+complex_products	真	@prod(k,0,2) ((2+i)-e^(((2 pi ik)/(3))))=1+11i
+complex_products	真	@prod(k,0,3) (3-e^(((2 pi ik)/(4))))=80
+complex_products	偽	@prod(n,0,∞) (1+(((4)/(5)))^(2^(n)))=((9)/(2))
+complex_products	偽	@prod(k,0,7) (-2-e^(((2 pi ik)/(8))))=((255)/(2))
+complex_products	偽	@prod(n,0,∞) (1+(((1)/(3)))^(2^(n)))=-((3)/(2))
+complex_products	偽	@prod(k,0,6) (1-e^(((2 pi ik)/(7))))=1
+complex_products	偽	@prod(n,0,∞) (1+(-((3)/(5)))^(2^(n)))=((5)/(4))
+complex_products	偽	@prod(k,0,2) ((2+i)-e^(((2 pi ik)/(3))))=1+12i
+complex_products	偽	@prod(k,0,3) (3-e^(((2 pi ik)/(4))))=80i
+
+convergence_kinds	真	@sum(n,1,∞) (((-1)^(n))/(n^(2))) が収束
+convergence_kinds	真	@sum(n,1,∞) (((-1)^(n))/(n^(2))) が絶対収束
+convergence_kinds	真	@sum(n,1,∞) (((1+i)^(n))/(n)) が発散
+convergence_kinds	真	@sum(n,1,∞) (((2n)!)/(4^(n)(n!)^(2))) が発散
+convergence_kinds	真	@sum(n,1,∞) (-1)^(n) sin ((1)/(n)) が収束
+convergence_kinds	真	@sum(n,1,∞) (-1)^(n) sin ((1)/(n)) が条件収束
+convergence_kinds	真	@sum(n,1,∞) ( sqrt(n+1)- sqrt(n)) が発散
+convergence_kinds	偽	@sum(n,1,∞) (((-1)^(n))/(n^(2))) が発散
+convergence_kinds	偽	@sum(n,1,∞) (((-1)^(n))/(n^(2))) が条件収束
+convergence_kinds	偽	@sum(n,1,∞) (((1+i)^(n))/(n)) が収束
+convergence_kinds	偽	@sum(n,1,∞) (((1+i)^(n))/(n)) が絶対収束
+convergence_kinds	偽	@sum(n,1,∞) (((1+i)^(n))/(n)) が条件収束
+convergence_kinds	偽	@sum(n,1,∞) (((2n)!)/(4^(n)(n!)^(2))) が収束
+convergence_kinds	偽	@sum(n,1,∞) (((2n)!)/(4^(n)(n!)^(2))) が絶対収束
+
+cube_roots	真	surd(38+17 sqrt(5),3)=2+ sqrt(5)
+cube_roots	真	surd(38-17 sqrt(5),3)=2- sqrt(5)
+cube_roots	真	surd(38+17 sqrt(5),3)+ surd(38-17 sqrt(5),3)=4
+cube_roots	真	surd(38+17 sqrt(5),3)- surd(38-17 sqrt(5),3)=2 sqrt(5)
+cube_roots	真	((1)/(surd(6,3)-1))=((surd(36,3)+ surd(6,3)+1)/(5))
+cube_roots	真	surd(400+152 sqrt(7),3)=4+2 sqrt(7)
+cube_roots	真	surd(400-152 sqrt(7),3)=4-2 sqrt(7)
+cube_roots	偽	surd(39+17 sqrt(5),3)=2+ sqrt(5)
+cube_roots	偽	surd(38+17 sqrt(5),3)+ surd(39-17 sqrt(5),3)=4
+cube_roots	偽	((1)/(surd(6,3)-1))=((surd(36,3)+ surd(6,3)-1)/(5))
+cube_roots	偽	surd(401+152 sqrt(7),3)=4+2 sqrt(7)
+cube_roots	偽	surd(400+152 sqrt(7),3)+ surd(401-152 sqrt(7),3)=8
+cube_roots	偽	((1)/(surd(6,3)-1))=((surd(36,3)+ surd(6,3)+1)/(6))
+cube_roots	偽	surd(137+54 sqrt(6),3)=4+ sqrt(6)
+
+divergent_and_slow	無	@sum(n,2,∞) ((1)/(n^(((4)/(5)))))
+divergent_and_slow	無	@sum(n,2,∞) ((1)/(n ln n))
+divergent_and_slow	無	@sum(n,2,∞) (((1)/(n))+((4)/(n^(2))))
+divergent_and_slow	無	@sum(n,2,∞) (1+((4)/(n)))^(n)
+divergent_and_slow	無	@sum(n,2,∞) (((-1)^(n)n)/(4n+1))
+divergent_and_slow	無	@sum(n,2,∞) ( surd(5,n)-1)
+divergent_and_slow	無	@prod(n,1,∞) (1+((1)/(n^(((4)/(5))))))
+divergent_and_slow	=0.34014533732018306425	@sum(n,2,∞) (((-1)^(n))/(n^(((4)/(5)))))
+divergent_and_slow	=1.4979092543590447257	@sum(n,2,∞) ((ln n)/(n^(((9)/(5)))))
+divergent_and_slow	=0	@prod(n,2,∞) (1-((4)/(n+4)))
+divergent_and_slow	=0.47772971753542949451	@sum(n,2,∞) (((-1)^(n))/(n^(((1)/(10)))))
+divergent_and_slow	=99.928163075770722428	@sum(n,2,∞) ((ln n)/(n^(((11)/(10)))))
+divergent_and_slow	=0	@prod(n,2,∞) (1-((2)/(n+2)))
+divergent_and_slow	=0	@prod(n,2,∞) (1-((1)/(n+1)))
+
+elliptic	=1.9042414169449994848	ellipticK (((5)/(9)))
+elliptic	=1.3221199657742158159	ellipticE (((5)/(9)))
+elliptic	=1.3221199657742158159	@int(theta,0,((pi)/(2)))(sqrt(1-(((5)/(9))) sin ^(2) theta))
+elliptic	=0.78990026906842159459	ellipticF (((3)/(4)),((5)/(9)))
+elliptic	=0.71355237934693584444	ellipticE (((3)/(4)),((5)/(9)))
+elliptic	=1.0949804657636036264	ellipticF (1,((5)/(9)))
+elliptic	=0.91859082967005033947	ellipticE (1,((5)/(9)))
+elliptic	真	ellipticK (0)=((pi)/(2))
+elliptic	真	@int(theta,0,((pi)/(2)))(((1)/(sqrt(1-(((5)/(9))) sin ^(2) theta)))) = ellipticK (((5)/(9)))
+elliptic	真	ellipticE (((5)/(9))) ellipticK (((4)/(9)))+ ellipticE (((4)/(9))) ellipticK (((5)/(9)))- ellipticK (((5)/(9))) ellipticK (((4)/(9)))=((pi)/(2))
+elliptic	真	ellipticK (((1)/(2)))=((gamma (((1)/(4)))^(2))/(4 sqrt(pi)))
+elliptic	真	ellipticE (((8)/(9))) ellipticK (((1)/(9)))+ ellipticE (((1)/(9))) ellipticK (((8)/(9)))- ellipticK (((8)/(9))) ellipticK (((1)/(9)))=((pi)/(2))
+elliptic	真	@int(theta,0,((pi)/(2)))(((1)/(sqrt(1-(-((1)/(9))) sin ^(2) theta)))) = ellipticK (-((1)/(9)))
+elliptic	真	@int(theta,0,((pi)/(2)))(((1)/(sqrt(1-(((2)/(9))) sin ^(2) theta)))) = ellipticK (((2)/(9)))
+elliptic	偽	ellipticK (0)=((pi)/(4))
+elliptic	偽	@int(theta,0,((pi)/(2)))(((1)/(sqrt(1-(((5)/(9))) sin ^(2) theta)))) = ellipticE (((5)/(9)))
+elliptic	偽	ellipticE (((5)/(9))) ellipticK (((4)/(9)))+ ellipticE (((4)/(9))) ellipticK (((5)/(9)))- ellipticK (((5)/(9))) ellipticK (((4)/(9)))=((pi)/(4))
+elliptic	偽	ellipticK (((1)/(2)))=((gamma (((1)/(4)))^(2))/(2 sqrt(pi)))
+elliptic	偽	ellipticK (0)=((pi)/(3))
+elliptic	偽	@int(theta,0,((pi)/(2)))(((1)/(sqrt(1-(((5)/(9))) sin ^(2) theta)))) = ellipticK (((2)/(3)))
+elliptic	偽	ellipticE (((8)/(9))) ellipticK (((1)/(9)))+ ellipticE (((1)/(9))) ellipticK (((8)/(9)))- ellipticK (((8)/(9))) ellipticK (((1)/(9)))=((pi)/(3))
+
+error_function	=0.99903257154975225413	erf (((7)/(3)))
+error_function	=0.00096742845024774587396	erfc (((7)/(3)))
+error_function	=1.3161512816979476449	Re ( erf (1-i))
+error_function	=-0.19045346923783468628	Im ( erf (1-i))
+error_function	=0.52049987781304653768	erf (((1)/(2)))
+error_function	=0.47950012218695346232	erfc (((1)/(2)))
+error_function	=0.0	Re ( erf (2i))
+error_function	真	erf (-((7)/(3)))=- erf (((7)/(3)))
+error_function	真	erf (((7)/(3)))+ erfc (((7)/(3)))=1
+error_function	真	@int(t,0,((7)/(3)))(e^(-t^(2))) =((sqrt(pi))/(2)) erf (((7)/(3)))
+error_function	真	@int(t,0,1)(e^(-4t^(2))) =((sqrt(pi))/(4)) erf (2)
+error_function	真	erf '(((7)/(3)))=((2)/(sqrt(pi)))e^(-((49)/(9)))
+error_function	真	erf (-((1)/(2)))=- erf (((1)/(2)))
+error_function	真	erf (((1)/(2)))+ erfc (((1)/(2)))=1
+error_function	偽	erf (-((7)/(3)))= erf (((7)/(3)))
+error_function	偽	erf (((7)/(3)))+ erfc (-((7)/(3)))=1
+error_function	偽	@int(t,0,((7)/(3)))(e^(-t^(2))) = sqrt(pi) erf (((7)/(3)))
+error_function	偽	@int(t,0,1)(e^(-4t^(2))) =((sqrt(pi))/(4)) erf (1)
+error_function	偽	erf '(((7)/(3)))=((1)/(sqrt(pi)))e^(-((49)/(9)))
+error_function	偽	erf (-((1)/(2)))= erf (((1)/(2)))
+error_function	偽	erf (((1)/(2)))+ erfc (-((1)/(2)))=1
+
+euler_and_wallis	真	@sum(n,0,∞) ((1)/((4n+1)(4n+3)))=((pi)/(8))
+euler_and_wallis	真	@prod(n,1,∞) ((2n)/(2n-1))*((2n)/(2n+1))=((pi)/(2))
+euler_and_wallis	真	@prod(n,1,∞) (1+((1)/(n^(2))))=((sinh pi)/(pi))
+euler_and_wallis	真	@sum(n,1,∞) (((-1)^(n+1))/(n))= ln 2
+euler_and_wallis	真	@sum(n,-∞,∞) ((1)/(n^(2)+1))= pi coth pi
+euler_and_wallis	真	@prod(n,1,∞) (1-((1)/(4n^(2))))=((2)/(pi))
+euler_and_wallis	真	@sum(n,0,∞) ((1)/(n!))=e
+euler_and_wallis	偽	@sum(n,0,∞) ((1)/((4n+1)(4n+3)))=((pi)/(9))
+euler_and_wallis	偽	@prod(n,1,∞) ((2n)/(2n-1))*((2n)/(2n+1))=((pi)/(3))
+euler_and_wallis	偽	@prod(n,1,∞) (1+((1)/(n^(2))))=((cosh pi)/(pi))
+euler_and_wallis	偽	@sum(n,1,∞) (((-1)^(n+1))/(n))= ln 2+((1)/(10^(6)))
+euler_and_wallis	偽	@sum(n,-∞,∞) ((1)/(n^(2)+1))= pi tanh pi
+euler_and_wallis	偽	@prod(n,1,∞) (1-((1)/(4n^(2))))=((3)/(pi))
+euler_and_wallis	偽	@sum(n,2,∞) ln (1-((1)/(n^(2))))= ln 2
+
+exp_log_equalities	真	ln 11+ ln 4= ln 44
+exp_log_equalities	真	((ln 121)/(ln 11))=2
+exp_log_equalities	真	@logbase(121) 121=1
+exp_log_equalities	真	e^(2 ln 11)=121
+exp_log_equalities	真	arsinh 9= ln (9+ sqrt(82))
+exp_log_equalities	真	artanh ((1)/(9))=((1)/(2)) ln ((10)/(8))
+exp_log_equalities	真	cosh ( ln 9)=((41)/(9))
+exp_log_equalities	偽	ln 11+ ln 4= ln 15
+exp_log_equalities	偽	((ln 121)/(ln 11))=3
+exp_log_equalities	偽	@logbase(121) 121=((3)/(2))
+exp_log_equalities	偽	e^(2 ln 11)=122
+exp_log_equalities	偽	arsinh 9= ln (9+ sqrt(80))
+exp_log_equalities	偽	artanh ((1)/(9))= ln ((10)/(8))
+exp_log_equalities	偽	cosh ( ln 9)=((40)/(9))
+
+exponential_series	真	@sum(n,0,∞) ((n^(2)(((1)/(2)))^(n))/(n!))=((3)/(4))e^(((1)/(2)))
+exponential_series	真	@sum(n,0,∞) (((-((1)/(4)))^(n))/((2n)!))= cos ((1)/(2))
+exponential_series	真	@sum(n,1,∞) (((((2)/(5)))^(n))/(n))=- ln (((3)/(5)))
+exponential_series	真	@sum(n,0,∞) nCr(2n,n) (((1)/(10)))^(n)=((1)/(sqrt(((3)/(5)))))
+exponential_series	真	@sum(n,0,∞) ((n^(5)(((1)/(2)))^(n))/(n!))=((257)/(32))e^(((1)/(2)))
+exponential_series	真	@sum(n,1,∞) (((((1)/(5)))^(n))/(n))=- ln (((4)/(5)))
+exponential_series	真	@sum(n,0,∞) nCr(2n,n) (((1)/(20)))^(n)=((1)/(sqrt(((4)/(5)))))
+exponential_series	偽	@sum(n,0,∞) ((n^(2)(((1)/(2)))^(n))/(n!))=((7)/(4))e^(((1)/(2)))
+exponential_series	偽	@sum(n,0,∞) (((-((1)/(4)))^(n))/((2n)!))= sin ((1)/(2))
+exponential_series	偽	@sum(n,1,∞) (((((2)/(5)))^(n))/(n))= ln (((3)/(5)))
+exponential_series	偽	@sum(n,0,∞) nCr(2n,n) (((1)/(10)))^(n)= sqrt(((3)/(5)))
+exponential_series	偽	@sum(n,0,∞) ((n^(5)(((1)/(2)))^(n))/(n!))=((241)/(32))e^(((1)/(2)))
+exponential_series	偽	@sum(n,0,∞) (((-((1)/(4)))^(n))/((2n)!))= cosh ((1)/(2))
+exponential_series	偽	@sum(n,1,∞) (((((1)/(5)))^(n))/(n))= ln (((4)/(5)))
+exponential_series	=-0.24734812091805352733	Re ( @sum(n,1,∞) (((((4)/(5))i)^(n))/(n)))
+exponential_series	=0.67474094222355266306	Im ( @sum(n,1,∞) (((((4)/(5))i)^(n))/(n)))
+exponential_series	=-0.029199522301288726206	Re ( @sum(n,0,∞) (((((8)/(5))i)^(n))/(n!)))
+exponential_series	=0.99957360304150516434	Im ( @sum(n,0,∞) (((((8)/(5))i)^(n))/(n!)))
+exponential_series	=0.22314355131420975577	Re ( @sum(n,1,∞) (((((1)/(5)))^(n))/(n)))
+exponential_series	=0.0	Im ( @sum(n,1,∞) (((((1)/(5)))^(n))/(n)))
+exponential_series	=1.4918246976412703178	Re ( @sum(n,0,∞) (((((2)/(5)))^(n))/(n!)))
+
+fixed_points_and_orders	真	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f(2)=2
+fixed_points_and_orders	真	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f(1+2i)=1+2i
+fixed_points_and_orders	真	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f'(2)=2
+fixed_points_and_orders	真	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f(1+2i)=1+2i
+fixed_points_and_orders	真	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f(2)=2
+fixed_points_and_orders	真	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f'(1+2i)=-i
+fixed_points_and_orders	真	f(z)=(((3-i)z+6i)/(2z-3+i)) ; f(-i)=-i
+fixed_points_and_orders	偽	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f(2)=1
+fixed_points_and_orders	偽	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f(1+2i)=((1)/(2))+i
+fixed_points_and_orders	偽	f(z)=((-4iz+2+4i)/(-z+3-2i)) ; f'(2)=2i
+fixed_points_and_orders	偽	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f(1+2i)=-2+i
+fixed_points_and_orders	偽	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f(2)=1
+fixed_points_and_orders	偽	f(z)=(((1+4i)z+2-6i)/((1+i)z-i)) ; f'(1+2i)=-2i
+fixed_points_and_orders	偽	f(z)=(((3-i)z+6i)/(2z-3+i)) ; f(-i)=-((1)/(2))i
+
+gamma_values	真	gamma (-((7)/(2)))=((16)/(105)) sqrt(pi)
+gamma_values	真	gamma (2)=1
+gamma_values	真	gamma (((4)/(5))) gamma (((1)/(5)))=((pi)/(sin (((4)/(5)) pi )))
+gamma_values	真	gamma (((19)/(5)))=((504)/(125)) gamma (((4)/(5)))
+gamma_values	真	gamma (((4)/(5))) gamma (((13)/(10)))=2^(-((3)/(5))) sqrt(pi) gamma (((8)/(5)))
+gamma_values	真	abs( gamma (1+i))^(2)=((pi)/(sinh ( pi )))
+gamma_values	真	gamma (-((5)/(2)))=-((8)/(15)) sqrt(pi)
+gamma_values	偽	gamma (-((7)/(2)))=-((16)/(105)) sqrt(pi)
+gamma_values	偽	gamma (2)=2
+gamma_values	偽	gamma (((4)/(5))) gamma (((1)/(5)))=((pi)/(sin (((2)/(5)) pi )))
+gamma_values	偽	gamma (((4)/(5))) gamma (((1)/(5)))=((pi)/(cos (((4)/(5)) pi )))
+gamma_values	偽	gamma (((19)/(5)))=((629)/(125)) gamma (((4)/(5)))
+gamma_values	偽	gamma (((4)/(5))) gamma (((13)/(10)))=2^(((3)/(5))) sqrt(pi) gamma (((8)/(5)))
+gamma_values	偽	abs( gamma (1+i))^(2)=((((1)/(2)) pi)/(sinh ( pi )))
+gamma_values	無	gamma (-5)
+gamma_values	無	gamma (-4)
+gamma_values	=1.1642297137253033736	gamma (((4)/(5)))
+gamma_values	=0.65296549642016672784	Re ( gamma (2-i))
+gamma_values	=-0.34306583981654535759	Im ( gamma (2-i))
+gamma_values	=2.2181595437576882231	gamma (((2)/(5)))
+gamma_values	=0.010897678196206335759	Re ( gamma (-2+2i))
+gamma_values	=0.0052829660788900270841	Im ( gamma (-2+2i))
+gamma_values	=1.3541179394264004169	gamma (((2)/(3)))
+
+geometric_series	真	@sum(n,2,∞) (-((3)/(4)))^(n)=((9)/(28))
+geometric_series	真	@sum(n,1,∞) n(-((3)/(4)))^(n)=-((12)/(49))
+geometric_series	真	@sum(n,1,∞) n^(2)(-((3)/(4)))^(n)=-((12)/(343))
+geometric_series	真	@sum(n,1,∞) (n+1)(-((3)/(4)))^(n)=-((33)/(49))
+geometric_series	真	@sum(n,2,∞) (-((1)/(2)))^(n)=((1)/(6))
+geometric_series	真	@sum(n,1,∞) n(-((1)/(2)))^(n)=-((2)/(9))
+geometric_series	真	@sum(n,1,∞) n^(2)(-((1)/(2)))^(n)=-((2)/(27))
+geometric_series	偽	@sum(n,2,∞) (-((3)/(4)))^(n)=((23)/(28))
+geometric_series	偽	@sum(n,1,∞) n(-((3)/(4)))^(n)=-((6)/(49))
+geometric_series	偽	@sum(n,1,∞) n^(2)(-((3)/(4)))^(n)=((319)/(686))
+geometric_series	偽	@sum(n,1,∞) (n+1)(-((3)/(4)))^(n)=-((33)/(49))i
+geometric_series	偽	@sum(n,2,∞) (-((1)/(2)))^(n)=((1)/(6))i
+geometric_series	偽	@sum(n,1,∞) n(-((1)/(2)))^(n)=-((2)/(9))+((1)/(2))i
+geometric_series	偽	@sum(n,1,∞) n^(2)(-((1)/(2)))^(n)=((23)/(54))
+geometric_series	無	@sum(n,0,∞) (-1)^(n)
+geometric_series	無	@sum(n,0,∞) 2^(n)
+
+holomorphic	真	f(z)= cosh (2z)+2(( Re z)^(2)-( Im z)^(2)+2i Re z Im z) ; {invertible} (f)
+holomorphic	真	f(z)= cosh (2z) ; {invertible} (f)
+holomorphic	真	f(z)= cosh (2z) ; (@diff({bar_z}) f) =0
+holomorphic	真	u(x,y)=2x^(2)-2y^(2) ; v(x,y)=4xy ; {invertible} (u+iv)
+holomorphic	真	u(x,y)=2x^(2)-2y^(2) ; v(x,y)=4xy ; @diff(x) u = @diff(y) v
+holomorphic	真	f(z)=z^(3)-iz ; {invertible} (f)
+holomorphic	真	f(z)=z^(3)-iz ; (@diff({bar_z}) f) =0
+holomorphic	偽	u(x,y)=2x^(2)-2y^(2) ; v(x,y)=4xy+x ; {invertible} (u+iv)
+holomorphic	偽	u(x,y)=2x^(2)-2y^(2) ; v(x,y)=4xy ; @diff(y) u = @diff(x) v
+holomorphic	偽	f(z)=z^(3)-iz+3( Re z-i Im z) ; {invertible} (f)
+holomorphic	偽	u(x,y)=x^(2)-y^(2) ; v(x,y)=2xy+x ; {invertible} (u+iv)
+holomorphic	偽	u(x,y)=x^(2)-y^(2) ; v(x,y)=2xy ; @diff(y) u = @diff(x) v
+holomorphic	偽	f(z)= Re z+i Im z+3(z conj(z) ) ; {invertible} (f)
+holomorphic	偽	u(x,y)=x^(4)-6x^(2)y^(2)+y^(4) ; v(x,y)=4x^(3)y-4xy^(3)+x ; {invertible} (u+iv)
+
+imaginary_powers	真	(-1)^(i)=e^(- pi)
+imaginary_powers	真	e^(-8 pi i)=1
+imaginary_powers	真	sin (1+2i)= sin 1 cosh 2+i cos 1 sinh 2
+imaginary_powers	真	cos (1+2i)= cos 1 cosh 2-i sin 1 sinh 2
+imaginary_powers	真	e^(((1)/(3)) pi i)=((1)/(2))+((sqrt(3))/(2))i
+imaginary_powers	真	(-i)^(i)=e^(((1)/(2)) pi)
+imaginary_powers	真	e^(((5)/(2)) pi i)=i
+imaginary_powers	偽	(-1)^(i)=e^(pi)
+imaginary_powers	偽	e^(-8 pi i)=-1
+imaginary_powers	偽	sin (1+2i)= sin 1 cosh 2-i cos 1 sinh 2
+imaginary_powers	偽	cos (1+2i)= cos 1 cosh 2+i sin 1 sinh 2
+imaginary_powers	偽	(-1)^(i)=e^(-3 pi)
+imaginary_powers	偽	e^(((1)/(3)) pi i)=-((1)/(2))+((sqrt(3))/(2))i
+imaginary_powers	偽	(-i)^(i)=e^(-((1)/(2)) pi)
+imaginary_powers	=1.1667362572409198818	Re ( tanh (1+2i))
+imaginary_powers	=-0.2434582011857252527	Im ( tanh (1+2i))
+imaginary_powers	=2.0327230070196655294	Re ( cos (-1-2i))
+imaginary_powers	=-3.0518977991518000575	Im ( cos (-1-2i))
+imaginary_powers	=1.9596010414216058971	Re ( sinh (2-i))
+imaginary_powers	=-3.1657785132161681467	Im ( sinh (2-i))
+imaginary_powers	=-1.5093064853236154931	Re ( sinh (2-2i))
+
+infinite_products	真	@prod(n,1,∞) (1+((1)/(n(n+2))))=2
+infinite_products	真	@prod(n,1,∞) (1+((3)/(n(n+4))))=4
+infinite_products	真	@prod(n,0,∞) (1+(-((1)/(3)))^(2^(n)))=((3)/(4))
+infinite_products	真	@prod(n,2,∞) ((n^(3)-1)/(n^(3)+1))=((2)/(3))
+infinite_products	真	@prod(n,1,∞) ((4n^(2))/(4n^(2)-1))=((pi)/(2))
+infinite_products	真	@prod(n,5,∞) (1-((16)/(n^(2))))=((1)/(70))
+infinite_products	真	@prod(n,1,∞) (1-((((9)/(16)))/(n^(2))))=((sin (((3)/(4)) pi ))/(((3)/(4)) pi))
+infinite_products	偽	@prod(n,1,∞) (1+((1)/(n(n+2))))=3
+infinite_products	偽	@prod(n,1,∞) (1+((3)/(n(n+4))))=5
+infinite_products	偽	@prod(n,0,∞) (1+(-((1)/(3)))^(2^(n)))=((3)/(2))
+infinite_products	偽	@prod(n,2,∞) ((n^(3)-1)/(n^(3)+1))=((3)/(4))
+infinite_products	偽	@prod(n,1,∞) ((4n^(2))/(4n^(2)-1))=((pi)/(3))
+infinite_products	偽	@prod(n,1,∞) ((4n^(2))/(4n^(2)-1))=((pi)/(4))
+infinite_products	偽	@prod(n,5,∞) (1-((16)/(n^(2))))=((6)/(175))
+infinite_products	=0	@prod(n,5,∞) (1-((4)/(n)))
+infinite_products	=0.28878809508660242128	@prod(n,1,∞) (1-((1)/(2^(n))))
+infinite_products	=0	@prod(n,4,∞) (1-((3)/(n)))
+infinite_products	=0.7603327958712324201	@prod(n,1,∞) (1-((1)/(5^(n))))
+infinite_products	無	@prod(n,1,∞) (1+((4)/(n)))
+infinite_products	無	@prod(n,1,∞) (1+((3)/(n)))
+
+keyhole_and_cauchy	真	@int(x,0,∞)(((x^(-((1)/(6))))/(1+x))) =((pi)/(sin (((5)/(6)) pi )))
+keyhole_and_cauchy	真	@int(x,0,∞)(((ln x)/(x^(2)+4))) =((pi ln 2)/(4))
+keyhole_and_cauchy	真	@int(x,-∞,∞)(((x sin (x))/(x^(2)+4))) = pi e^(-2)
+keyhole_and_cauchy	真	@int(theta,0,2 pi)(cos ^(2) theta) = pi
+keyhole_and_cauchy	真	@int(x,0,∞)(((ln x)/(x^(2)+1))) =0
+keyhole_and_cauchy	真	@int(x,-∞,∞)(((x sin (2x))/(x^(2)+1))) = pi e^(-2)
+keyhole_and_cauchy	真	@int(theta,0,2 pi)(cos ^(8) theta) =((35)/(64)) pi
+keyhole_and_cauchy	偽	@int(x,0,∞)(((x^(-((1)/(6))))/(1+x))) =((2 pi)/(sin (((5)/(6)) pi )))
+keyhole_and_cauchy	偽	@int(x,0,∞)(((ln x)/(x^(2)+4))) =((pi ln 3)/(4))
+keyhole_and_cauchy	偽	@int(x,-∞,∞)(((x sin (x))/(x^(2)+4))) = pi e^(-3)
+keyhole_and_cauchy	偽	@int(x,0,∞)(((sin ^(2)(x))/(x^(2)))) = pi
+keyhole_and_cauchy	偽	@int(theta,0,2 pi)(cos ^(2) theta) =((1)/(2)) pi
+keyhole_and_cauchy	偽	@int(theta,0,2 pi)(e^(cos theta) cos ( theta - sin theta )) = pi
+keyhole_and_cauchy	偽	@int(x,0,∞)(((x^(-((1)/(6))))/(1+x))) =((pi)/(sin (((5)/(6)) pi )))+1
+
+laurent_coefficients	真	f(z)=((2)/((z-2)^(2))) ; f(z)= @sum(n,-∞,∞) c_(n)(z-2)^(n) ; 2c_1=0
+laurent_coefficients	真	((1)/(2 pi i)) @intset((z),abs(z-2)=((1)/(2)); {d_z})(((((2)/((z-2)^(2))))/((z-2)^(2)))) =0
+laurent_coefficients	真	f(z)=((3z+1)/((z-2)(z+2)^(2))) ; f(z)= @sum(n,-∞,∞) c_(n)(z+2)^(n) ; 2c_2=-((7)/(512))
+laurent_coefficients	真	((1)/(2 pi i)) @intset((z),abs(z+2)=((1)/(2)); {d_z})(((((3z+1)/((z-2)(z+2)^(2))))/((z+2)^(3)))) =-((7)/(1024))
+laurent_coefficients	真	f(z)=((z+3)/(z+3i)) ; f(z)= @sum(n,-∞,∞) c_(n)(z+3i)^(n) ; 2c_1=0
+laurent_coefficients	真	((1)/(2 pi i)) @intset((z),abs(z+3i)=((1)/(2)); {d_z})(((((z+3)/(z+3i)))/((z+3i)^(2)))) =0
+laurent_coefficients	真	f(z)=((3)/((z+3)(z-1))) ; f(z)= @sum(n,-∞,∞) c_(n)(z+3)^(n) ; 2c_3=-((3)/(512))
+laurent_coefficients	偽	f(z)=((2)/((z-2)^(2))) ; f(z)= @sum(n,-∞,∞) c_(n)(z-2)^(n) ; 2c_1=1
+laurent_coefficients	偽	((1)/(2 pi i)) @intset((z),abs(z-2)=((1)/(2)); {d_z})(((((2)/((z-2)^(2))))/((z-2)^(2)))) =((1)/(2))
+laurent_coefficients	偽	f(z)=((3z+1)/((z-2)(z+2)^(2))) ; f(z)= @sum(n,-∞,∞) c_(n)(z+2)^(n) ; 2c_2=((505)/(512))
+laurent_coefficients	偽	((1)/(2 pi i)) @intset((z),abs(z+2)=((1)/(2)); {d_z})(((((3z+1)/((z-2)(z+2)^(2))))/((z+2)^(3)))) =-((7)/(1024))+((1)/(2))i
+laurent_coefficients	偽	f(z)=((z+3)/(z+3i)) ; f(z)= @sum(n,-∞,∞) c_(n)(z+3i)^(n) ; 2c_1=-1
+laurent_coefficients	偽	((1)/(2 pi i)) @intset((z),abs(z+3i)=((1)/(2)); {d_z})(((((z+3)/(z+3i)))/((z+3i)^(2)))) =-((1)/(2))
+laurent_coefficients	偽	f(z)=((3)/((z+3)(z-1))) ; f(z)= @sum(n,-∞,∞) c_(n)(z+3)^(n) ; 2c_3=-((3)/(1024))
+
+log_and_root_values	=0.69314718055994530942	Re ( ln (-2))
+log_and_root_values	=3.1415926535897932385	Im ( ln (-2))
+log_and_root_values	=0.0	Re ( sqrt(-2))
+log_and_root_values	=1.4142135623730950488	Im ( sqrt(-2))
+log_and_root_values	=1.0969577045083811131	Re ((-2+2i)^(((1)/(5))))
+log_and_root_values	=0.55892786746600970395	Im ((-2+2i)^(((1)/(5))))
+log_and_root_values	=1.1371871658929419162	Re ((-2+2i)^(-2-i))
+
+moebius_circles	真	f(z)=((-z-1-3i)/(-2z+1)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=3)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((19)/(35))-((3)/(35))i)=((9 sqrt(5))/(35)))⦄
+moebius_circles	真	f(z)=((2+2i)/(-2z-2-3i)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=2)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((10)/(3))+((2)/(3))i)=((8 sqrt(2))/(3)))⦄
+moebius_circles	真	f(z)=((-2z-2-i)/(-3z-1)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=1)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((1)/(2))+((1)/(8))i)=((5)/(8)))⦄
+moebius_circles	真	f(z)=(((-3+i)z+1)/(-z+2)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=3)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-5+((9)/(5))i)=((3 sqrt(29))/(5)))⦄
+moebius_circles	真	f(z)=((-2z-1)/(2z+3)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=1)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((1)/(5)))=((4)/(5)))⦄
+moebius_circles	真	f(z)=((-2z-1)/(2z+3)) ; D= ⦃z∣(z∈ℂ)∧(abs(z)<1)⦄ ; f(D)=⦃w∣(w∈ℂ)∧(abs(w-((1)/(5)))<((4)/(5)))⦄
+moebius_circles	真	f(z)=(((2+2i)z-3)/((-1+2i)z-3)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=1)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((7)/(4))-((3)/(2))i)=((9)/(4)))⦄
+moebius_circles	偽	f(z)=((-z-1-3i)/(-2z+1)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=3)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((54)/(35))-((3)/(35))i)=((9 sqrt(5))/(35)))⦄
+moebius_circles	偽	f(z)=((-z-1-3i)/(-2z+1)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=3)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((19)/(35))-((3)/(35))i)=((18 sqrt(5))/(35)))⦄
+moebius_circles	偽	f(z)=((-z-1-3i)/(-2z+1)) ; D= ⦃z∣(z∈ℂ)∧(abs(z)<3)⦄ ; f(D)=⦃w∣(w∈ℂ)∧(abs(w-((19)/(35))-((3)/(35))i)<((9 sqrt(5))/(35)))⦄
+moebius_circles	偽	f(z)=((-z-1-3i)/(-2z+1)) ; D= ⦃z∣(z∈ℂ)∧(abs(z)<3)⦄ ; ((2)/(7))-((3)/(7))i∈f(D)
+moebius_circles	偽	f(z)=((2+2i)/(-2z-2-3i)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=2)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((13)/(3))+((2)/(3))i)=((8 sqrt(2))/(3)))⦄
+moebius_circles	偽	f(z)=((2+2i)/(-2z-2-3i)) ; A= ⦃z∣(z∈ℂ)∧(abs(z)=2)⦄ ; f(A)=⦃w∣(w∈ℂ)∧(abs(w-((10)/(3))+((2)/(3))i)=((16 sqrt(2))/(3)))⦄
+moebius_circles	偽	f(z)=((2+2i)/(-2z-2-3i)) ; D= ⦃z∣(z∈ℂ)∧(abs(z)<2)⦄ ; f(D)=⦃w∣(w∈ℂ)∧(abs(w-((10)/(3))+((2)/(3))i)<((8 sqrt(2))/(3)))⦄
+
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; f(2-2i)=1+5i
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; f^(-1)(1+5i)=2-2i
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; f'(2-2i)=((3)/(2))+((7)/(2))i
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; g(z)=((-z-2i)/((-3-3i)z)) ; f(g(z))=(((3+6i)z-6i)/((11+6i)z-2i))
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; g(z)=((-z-2i)/((-3-3i)z)) ; (f∘g)(2-2i)=((153)/(325))+((54)/(325))i
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; g(z)=((-z-2i)/((-3-3i)z)) ; h(z)=(((3+6i)z-6i)/((11+6i)z-2i)) ; f(g(2-2i))=h(2-2i)
+moebius_maps	真	f(z)=((3z-2)/(z-3+i)) ; @lim(z,∞) f(z)=3
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; f(2-2i)=1+6i
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; f^(-1)(1+5i)=1-i
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; f'(2-2i)=((3)/(4))+((7)/(4))i
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; g(z)=((-z-2i)/((-3-3i)z)) ; (f∘g)(2-2i)=-((172)/(325))+((54)/(325))i
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; g(z)=((-z-2i)/((-3-3i)z)) ; h(z)=(((3+6i)z-6i)/((11+6i)z-2i)) ; f(g(2-2i))=h(2-2i)+1
+moebius_maps	偽	f(z)=((3z-2)/(z-3+i)) ; @lim(z,∞) f(z)=3i
+moebius_maps	偽	R(a,b,c,d)=(((a-c)(b-d))/((a-d)(b-c))) ; R(0,-2,3-2i,3)=((95)/(174))-((10)/(87))i
+
+near_misses	偽	abs( sin 2)=((1029101)/(1131754))
+near_misses	偽	abs( sin 2)= sqrt(((623823)/(754483)))
+near_misses	偽	abs( sin 2)>((1029101)/(1131754))
+near_misses	偽	sqrt(11)+ sqrt(2)= sqrt(5)+((5294731)/(2122332))
+near_misses	偽	zeta (3)=((927328)/(771451))
+near_misses	偽	zeta (3)= sqrt(((3022702)/(2091921)))
+near_misses	偽	zeta (3)>((927328)/(771451))
+near_misses	真	abs( sin 2)<((1029101)/(1131754))
+near_misses	真	zeta (3)<((927328)/(771451))
+near_misses	真	sqrt(11) surd(10,3)>((42433571)/(5938543))
+near_misses	真	tan ((pi)/(11))>((756149)/(2575207))
+near_misses	真	sqrt(10)+ sqrt(6)<((3696286)/(658667))
+near_misses	真	sqrt(11)= sqrt(11)
+near_misses	真	sqrt(11)<((31521799)/(9504180))
+
+nested_square_roots	真	sqrt(9+2 sqrt(14))= sqrt(7)+ sqrt(2)
+nested_square_roots	真	sqrt(9-2 sqrt(14))= sqrt(7)- sqrt(2)
+nested_square_roots	真	sqrt(80+2 sqrt(304))=2 sqrt(19)+2
+nested_square_roots	真	sqrt(80-2 sqrt(304))=2 sqrt(19)-2
+nested_square_roots	真	sqrt(105+40 sqrt(5))=5+4 sqrt(5)
+nested_square_roots	真	sqrt(105+40 sqrt(5))= abs(5+4 sqrt(5))
+nested_square_roots	真	sqrt(72+2 sqrt(272))=2 sqrt(17)+2
+nested_square_roots	偽	sqrt(9+2 sqrt(14))= sqrt(7)- sqrt(2)
+nested_square_roots	偽	sqrt(9+2 sqrt(14))=2 sqrt(2)+ sqrt(2)
+nested_square_roots	偽	sqrt(9-2 sqrt(14))= sqrt(7)+ sqrt(2)
+nested_square_roots	偽	sqrt(9-2 sqrt(14))=2 sqrt(2)- sqrt(2)
+nested_square_roots	偽	sqrt(9-2 sqrt(14))= sqrt(2)- sqrt(7)
+nested_square_roots	偽	sqrt(80+2 sqrt(304))=2 sqrt(19)-2
+nested_square_roots	偽	sqrt(80+2 sqrt(304))=4 sqrt(5)+2
+
+path_integrals	真	@intset([-1-2i,-1]; {d_z})(z) =2-2i
+path_integrals	真	C= ⦃(x,y,z)∣z=-1-2i+(2i)t(0<=t<=1)⦄ ; @intset(C; {d_z})(z) =2-2i
+path_integrals	真	@intset((z),abs(z)=3; {d_z})(conj(z) z^(3)) =0
+path_integrals	真	@intset([3-i,-3+i]; {d_z})(Re z) =0
+path_integrals	真	C= ⦃(x,y,z)∣z=3-i+(-6+2i)t(0<=t<=1)⦄ ; @intset(C; {d_z})(Re z) =0
+path_integrals	真	@intset((z),abs(z)=1; {d_z})(conj(z) ^(2)z^(2)) =0
+path_integrals	真	@intset([-3+2i,-2]; {d_z})(z conj(z) ^(2)) =-((153)/(4))+((92)/(3))i
+path_integrals	偽	@intset([-1-2i,-1]; {d_z})(z) =1-i
+path_integrals	偽	C= ⦃(x,y,z)∣z=-1-2i+(2i)t(0<=t<=1)⦄ ; @intset(C; {d_z})(z) =1-i
+path_integrals	偽	@intset((z),abs(z)=3; {d_z})(conj(z) z^(3)) =2 pi i
+path_integrals	偽	@intset([3-i,-3+i]; {d_z})(Re z) =((1)/(2))i
+path_integrals	偽	C= ⦃(x,y,z)∣z=3-i+(-6+2i)t(0<=t<=1)⦄ ; @intset(C; {d_z})(Re z) =((1)/(2))i
+path_integrals	偽	@intset((z),abs(z)=1; {d_z})(conj(z) ^(2)z^(2)) =2 pi i
+path_integrals	偽	@intset([-3+2i,-2]; {d_z})(z conj(z) ^(2)) =-((153)/(8))+((46)/(3))i
+
+pole_orders	真	f(z)=((3z-1)/((z-3+2i)^(3)(z-1-i)(z-1))) ; z=1+i は f の 1 位の極
+pole_orders	真	@lim(z,1+i) (z-1-i)((3z-1)/((z-3+2i)^(3)(z-1-i)(z-1)))=((120)/(2197))-((119)/(2197))i
+pole_orders	真	f(z)=((2z^(2)+3z+1)/(z^(2)(z-2+3i)(z-3-2i))) ; z=3+2i は f の 1 位の極
+pole_orders	真	@lim(z,3+2i) (z-3-2i)((2z^(2)+3z+1)/(z^(2)(z-2+3i)(z-3-2i)))=((5)/(2197))-((1195)/(2197))i
+pole_orders	真	f(z)=((-3z-2)/(z(z-3)(z+2+3i)^(3))) ; z=-2-3i は f の 3 位の極
+pole_orders	真	@lim(z,-2-3i) (z+2+3i)^(3)((-3z-2)/(z(z-3)(z+2+3i)^(3)))=((193)/(442))-((75)/(442))i
+pole_orders	真	f(z)=((1)/((z-1)^(3)(z+3)^(2))) ; z=1 は f の 3 位の極
+pole_orders	偽	f(z)=((3z-1)/((z-3+2i)^(3)(z-1-i)(z-1))) ; z=1+i は f の 2 位の極
+pole_orders	偽	@lim(z,1+i) (z-1-i)((3z-1)/((z-3+2i)^(3)(z-1-i)(z-1)))=((2317)/(2197))-((119)/(2197))i
+pole_orders	偽	f(z)=((2z^(2)+3z+1)/(z^(2)(z-2+3i)(z-3-2i))) ; z=3+2i は f の 2 位の極
+pole_orders	偽	@lim(z,3+2i) (z-3-2i)((2z^(2)+3z+1)/(z^(2)(z-2+3i)(z-3-2i)))=((5)/(2197))+((1002)/(2197))i
+pole_orders	偽	f(z)=((-3z-2)/(z(z-3)(z+2+3i)^(3))) ; z=-2-3i は f の 4 位の極
+pole_orders	偽	@lim(z,-2-3i) (z+2+3i)^(3)((-3z-2)/(z(z-3)(z+2+3i)^(3)))=-((193)/(442))+((75)/(442))i
+pole_orders	偽	f(z)=((1)/((z-1)^(3)(z+3)^(2))) ; z=1 は f の 2 位の極
+
+polylogarithms	=0.7362172409491384087	polylog(4,((7)/(10)))
+polylogarithms	=0.24954718391273348651	Re ( polylog(4,((1)/(4))+((1)/(4))i) )
+polylogarithms	=0.25819035489013684259	Im ( polylog(4,((1)/(4))+((1)/(4))i) )
+polylogarithms	=0.91060585540584174737	polylog(3,((4)/(5)))
+polylogarithms	=0.48615953708556007897	Re ( polylog(3,((1)/(2))+((1)/(2))i) )
+polylogarithms	=0.5700774070887689782	Im ( polylog(3,((1)/(2))+((1)/(2))i) )
+polylogarithms	=-0.81863820154436384207	polylog(3,-((9)/(10)))
+polylogarithms	真	polylog(1,((7)/(10))) =- ln (((3)/(10)))
+polylogarithms	真	polylog(4,((7)/(10))) + polylog(4,-((7)/(10))) =((1)/(8)) polylog(4,((49)/(100)))
+polylogarithms	真	@sum(n,1,∞) (((((7)/(10)))^(n))/(n^(4)))= polylog(4,((7)/(10)))
+polylogarithms	真	polylog(2,((7)/(10))) + polylog(2,((3)/(10))) =((pi ^(2))/(6))- ln (((7)/(10))) ln (((3)/(10)))
+polylogarithms	真	polylog(2,((7)/(10))) + polylog(2,-((7)/(3))) =-((1)/(2)) ln ^(2)(((3)/(10)))
+polylogarithms	真	polylog(2,1) =((pi ^(2))/(6))
+polylogarithms	真	polylog(2,-1) =-((pi ^(2))/(12))
+polylogarithms	偽	polylog(1,((7)/(10))) = ln (((3)/(10)))
+polylogarithms	偽	polylog(4,((7)/(10))) + polylog(4,-((7)/(10))) =((1)/(9)) polylog(4,((49)/(100)))
+polylogarithms	偽	@sum(n,1,∞) (((((7)/(10)))^(n))/(n^(4)))= polylog(4,((7)/(20)))
+polylogarithms	偽	polylog(2,((7)/(10))) + polylog(2,((3)/(10))) =((pi ^(2))/(6))+ ln (((7)/(10))) ln (((3)/(10)))
+polylogarithms	偽	polylog(2,((7)/(10))) + polylog(2,-((7)/(3))) =((1)/(2)) ln ^(2)(((3)/(10)))
+polylogarithms	偽	polylog(2,1) =((pi ^(2))/(12))
+polylogarithms	偽	polylog(2,-1) =((pi ^(2))/(12))
+
+polynomials_and_zeros	真	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =3
+polynomials_and_zeros	真	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; f(1)=0
+polynomials_and_zeros	真	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; f(-1-2i)=0
+polynomials_and_zeros	真	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; abs(f(-1-2i))^(2)=0
+polynomials_and_zeros	真	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; ((1)/(2 pi i)) @intset((z),abs(z)=((1)/(2)); {d_z})(((f'(z))/(f(z)))) =0
+polynomials_and_zeros	真	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; f(-2-2i)=0
+polynomials_and_zeros	真	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; f(3)=80+32i
+polynomials_and_zeros	偽	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; ((1)/(2 pi i)) @intset((z),abs(z)=((5)/(2)); {d_z})(((f'(z))/(f(z)))) =2
+polynomials_and_zeros	偽	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; f(1)=1
+polynomials_and_zeros	偽	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; f(-1-2i)=1
+polynomials_and_zeros	偽	f(z)=z^(3)+2iz^(2)+(-1-2i)z ; abs(f(-1-2i))^(2)=1
+polynomials_and_zeros	偽	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; ((1)/(2 pi i)) @intset((z),abs(z)=((1)/(2)); {d_z})(((f'(z))/(f(z)))) =1
+polynomials_and_zeros	偽	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; f(-2-2i)=i
+polynomials_and_zeros	偽	f(z)=z^(4)+(2+2i)z^(3)-3z^(2)+(-8-6i)z-4-4i ; f(3)=-32+80i
+
+powers_and_principal_values	真	(3+3i)^(((5)/(2)))(3+3i)^(1)=(3+3i)^(((7)/(2)))
+powers_and_principal_values	真	(3+3i)^(((5)/(2)))(-1-3i)^(((5)/(2)))=((3+3i)(-1-3i))^(((5)/(2)))
+powers_and_principal_values	真	((3+3i)^(((5)/(2))))^(1)=(3+3i)^(((5)/(2)))
+powers_and_principal_values	真	conj((3+3i)^(((5)/(2)))) =(3-3i)^(((5)/(2)))
+powers_and_principal_values	真	abs((3+3i)^(((5)/(2))))= abs(3+3i)^(((5)/(2)))
+powers_and_principal_values	真	{Log} ((3+3i)^(4))=4 {Log} (3+3i)
+powers_and_principal_values	真	(2+2i)^(((5)/(2)))(2+2i)^(1)=(2+2i)^(((7)/(2)))
+powers_and_principal_values	偽	(3+3i)^(((5)/(2)))(3+3i)^(1)=(3+3i)^(4)
+powers_and_principal_values	偽	(2+2i)^(((5)/(2)))(2+2i)^(1)=(2+2i)^(4)
+powers_and_principal_values	偽	(-2-3i)^(1)(-2-3i)^(((2)/(3)))=(-2-3i)^(((13)/(6)))
+powers_and_principal_values	偽	{Log} ((-2-3i)^(4))=4 {Log} (-2-3i)
+powers_and_principal_values	偽	(2+2i)^(((5)/(3)))(2+2i)^(((4)/(3)))=(2+2i)^(((7)/(2)))
+powers_and_principal_values	偽	{Log} ((2+2i)^(5))=5 {Log} (2+2i)
+powers_and_principal_values	=0.49762719798472800385	Re ( {Log} ( {Log} (3+3i)))
+powers_and_principal_values	=0.4978068709605884888	Im ( {Log} ( {Log} (3+3i)))
+powers_and_principal_values	=2.942754966050586799	Re ( sqrt(3+3i)+ sqrt(-1-3i))
+powers_and_principal_values	=-0.65437651394946929174	Im ( sqrt(3+3i)+ sqrt(-1-3i))
+powers_and_principal_values	=1.4717119496428564068	Re ( ln (3+3i)^(2))
+powers_and_principal_values	=2.2700926701875018633	Im ( ln (3+3i)^(2))
+powers_and_principal_values	=0.26468713151033666235	Re ( {Log} ( {Log} (2+2i)))
+
+principal_arguments	真	{Arg} (1)=0
+principal_arguments	真	{Arg} ((1)(-1+i))=((3)/(4)) pi
+principal_arguments	真	{Log} ((1)(-1+i))= {Log} (1)+ {Log} (-1+i)
+principal_arguments	真	{Log} ((1)^(5))=5 {Log} (1)
+principal_arguments	真	Im ( {Log} ((1)^(5)))=0
+principal_arguments	真	{Log} ( conj(1) )= conj({Log} (1))
+principal_arguments	真	{Log} (((1)/(1)))=- {Log} (1)
+principal_arguments	偽	{Arg} (1)=((1)/(4)) pi
+principal_arguments	偽	{Arg} ((1)(-1+i))=((11)/(4)) pi
+principal_arguments	偽	Im ( {Log} ((1)^(5)))=2 pi
+principal_arguments	偽	{Arg} (1+i)=-((7)/(4)) pi
+principal_arguments	偽	{Arg} ((1+i)(2))=((9)/(4)) pi
+principal_arguments	偽	Im ( {Log} ((1+i)^(4)))=3 pi
+principal_arguments	偽	{Arg} (3)=((1)/(4)) pi
+
+radii	真	@sum(n,1,∞) ((n!)/(n^(n)))z^(3n) の収束半径 =e^(((1)/(3)))
+radii	真	f(z)=((1)/(z+3)) ; @sum(n,0,∞) ((f^((n))(2i))/(n!))(z-2i)^(n) の収束半径 = sqrt(13)
+radii	真	@sum(n,1,∞) (((3n)!)/((n!)^(3)))z^(n) の収束半径 =((1)/(27))
+radii	真	f(z)=((1)/(z-3)) ; @sum(n,0,∞) ((f^((n))(2))/(n!))(z-2)^(n) の収束半径 =1
+radii	真	f(z)=((1)/(z-3+3i)) ; @sum(n,0,∞) ((f^((n))(2))/(n!))(z-2)^(n) の収束半径 = sqrt(10)
+radii	真	@sum(n,1,∞) (((3^(n))/(n!))+n!)z^(n) の収束半径 =0
+radii	真	@sum(n,1,∞) (1+((4)/(n)))^(n^(2))z^(n) の収束半径 =e^(-4)
+radii	偽	@sum(n,1,∞) ((n!)/(n^(n)))z^(3n) の収束半径 =e^(4)
+radii	偽	f(z)=((1)/(z+3)) ; @sum(n,0,∞) ((f^((n))(2i))/(n!))(z-2i)^(n) の収束半径 =2 sqrt(13)
+radii	偽	@sum(n,1,∞) (((3n)!)/((n!)^(3)))z^(n) の収束半径 =((2)/(27))
+radii	偽	f(z)=((1)/(z-3)) ; @sum(n,0,∞) ((f^((n))(2))/(n!))(z-2)^(n) の収束半径 =2
+radii	偽	f(z)=((1)/(z-3+3i)) ; @sum(n,0,∞) ((f^((n))(2))/(n!))(z-2)^(n) の収束半径 =2 sqrt(10)
+radii	偽	@sum(n,1,∞) (((3n)!)/((n!)^(3)))z^(n) の収束半径 =27
+radii	偽	@sum(n,1,∞) (((3^(n))/(n!))+n!)z^(n) の収束半径 =1
+
+radius_by_limits	偽	a_(n)=(((1+2i)^(n))/(n^(3))) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))= sqrt(5)
+radius_by_limits	偽	a_(n)=(((1+2i)^(n))/(n^(3))) ; ((1)/(@limsup(n,∞) surd(abs(a_(n)),n)))=((2 sqrt(5))/(5))
+radius_by_limits	偽	a_(n)=(((1+2i)^(n))/(n^(3))) ; @sum(n,1,∞) a_(n)z^(n) の収束半径 =((3 sqrt(5))/(5))
+radius_by_limits	偽	a_(n)=3^(n) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=3
+radius_by_limits	偽	a_(n)=3^(n) ; ((1)/(@limsup(n,∞) surd(abs(a_(n)),n)))=3
+radius_by_limits	偽	a_(n)=3^(n) ; @sum(n,1,∞) a_(n)z^(n) の収束半径 =1
+radius_by_limits	偽	a_(n)=(((-3)^(n))/(n^(3))) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=((2)/(3))
+radius_by_limits	真	a_(n)=(((1+2i)^(n))/(n^(3))) ; @sum(n,1,∞) a_(n)z^(n) の収束半径 =((sqrt(5))/(5))
+radius_by_limits	真	a_(n)=3^(n) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=((1)/(3))
+radius_by_limits	真	a_(n)=3^(n) ; ((1)/(@limsup(n,∞) surd(abs(a_(n)),n)))=((1)/(3))
+radius_by_limits	真	a_(n)=3^(n) ; @sum(n,1,∞) a_(n)z^(n) の収束半径 =((1)/(3))
+radius_by_limits	真	a_(n)=(((-3)^(n))/(n^(3))) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=((1)/(3))
+radius_by_limits	真	a_(n)=(((-3)^(n))/(n^(3))) ; @sum(n,1,∞) a_(n)z^(n) の収束半径 =((1)/(3))
+radius_by_limits	真	a_(n)=(((-3)^(n))/(n^(2))) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=((1)/(3))
+
+rational_term_series	真	@sum(n,1,∞) ((1)/((n+2)(n+3)))=((1)/(3))
+rational_term_series	真	@sum(n,1,∞) ((1)/(n^(2)+1))=((pi coth ( pi )-1)/(2))
+rational_term_series	真	@sum(n,1,∞) (((1)/(n))-((1)/(n+1)))=1
+rational_term_series	真	@sum(n,1,∞) ((1)/(n(n+3)))=((11)/(18))
+rational_term_series	真	@sum(n,1,∞) ((1)/(n^(2)+4))=((2 pi coth (2 pi )-1)/(8))
+rational_term_series	真	@sum(n,1,∞) (((1)/(n))-((1)/(n+3)))=((11)/(6))
+rational_term_series	真	@sum(n,1,∞) ((1)/((n+4)(n+5)))=((1)/(5))
+rational_term_series	偽	@sum(n,1,∞) ((1)/((n+2)(n+3)))=((5)/(6))
+rational_term_series	偽	@sum(n,1,∞) ((1)/(n^(2)+1))=((2 pi coth ( pi )-1)/(2))
+rational_term_series	偽	@sum(n,1,∞) (((1)/(n))-((1)/(n+1)))=((8)/(7))
+rational_term_series	偽	@sum(n,1,∞) ((1)/(n(n+3)))=((10)/(9))
+rational_term_series	偽	@sum(n,1,∞) ((1)/(n^(2)+4))=((3 pi coth (2 pi )-1)/(8))
+rational_term_series	偽	@sum(n,1,∞) (((1)/(n))-((1)/(n+3)))=((83)/(42))
+rational_term_series	偽	@sum(n,1,∞) ((1)/((n+4)(n+5)))=((13)/(60))
+rational_term_series	=-0.1205922055573114571	@sum(n,1,∞) (((-1)^(n))/(n(n+5)))
+rational_term_series	=0.29747174142104471215	@sum(n,1,∞) ((1)/(n^(3)+2n+3))
+rational_term_series	=-0.38629436111989061883	@sum(n,1,∞) (((-1)^(n))/(n(n+1)))
+rational_term_series	=0.49472491964567588535	@sum(n,1,∞) ((1)/(n^(3)+n+1))
+rational_term_series	=0.32938434917079695193	@sum(n,1,∞) ((1)/(n^(3)+3n+1))
+rational_term_series	=-0.25	@sum(n,1,∞) (((-1)^(n))/(n(n+2)))
+rational_term_series	=0.24051263301452934883	@sum(n,1,∞) ((1)/(n^(3)+3n+4))
+
+real_integrals_by_residues	真	@int(x,-∞,∞)(((cos (3x))/(x^(2)+16))) =((1)/(4)) pi e^(-12)
+real_integrals_by_residues	真	@int(theta,0,2 pi)(((1)/(13+5 sin theta))) =((1)/(6)) pi
+real_integrals_by_residues	真	@int(x,0,∞)(((1)/(1+x^(6)))) =((pi)/(6 sin ((pi)/(6))))
+real_integrals_by_residues	真	@int(x,-∞,∞)(((cos (x))/(x^(2)+16))) =((1)/(4)) pi e^(-4)
+real_integrals_by_residues	真	@int(theta,0,2 pi)(((1)/(13+5 cos theta))) =((1)/(6)) pi
+real_integrals_by_residues	真	@int(x,-∞,∞)(((cos (x))/(x^(2)+4))) =((1)/(2)) pi e^(-2)
+real_integrals_by_residues	真	@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(4 sin ((pi)/(4))))
+real_integrals_by_residues	偽	@int(x,-∞,∞)(((cos (3x))/(x^(2)+16))) =-((1)/(4)) pi e^(-12)
+real_integrals_by_residues	偽	@int(theta,0,2 pi)(((1)/(13+5 sin theta))) =((1)/(12)) pi
+real_integrals_by_residues	偽	@int(x,0,∞)(((1)/(1+x^(6)))) =((pi)/(7 sin ((pi)/(6))))
+real_integrals_by_residues	偽	@int(x,-∞,∞)(((cos (x))/(x^(2)+16))) =((1)/(2)) pi e^(-4)
+real_integrals_by_residues	偽	@int(theta,0,2 pi)(((1)/(13+5 cos theta))) =((1)/(12)) pi
+real_integrals_by_residues	偽	@int(x,-∞,∞)(((cos (x))/(x^(2)+4))) = pi e^(-2)
+real_integrals_by_residues	偽	@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(5 sin ((pi)/(4))))
+
+residue_by_derivative	真	((1)/(1!)) @lim(z,-2) @diff(z) ((z+2)^(2)((3)/((z+2)^(2)(z-1))))=-((1)/(3))
+residue_by_derivative	真	@lim(z,-2i) (z+2i)((1)/((z-1)^(3)(z+2i)))=((11)/(125))-((2)/(125))i
+residue_by_derivative	真	@lim(z,-3) (z+3)((1)/(z+3))=1
+residue_by_derivative	真	@lim(z,-1+3i) (z+1-3i)((-z-1)/(z(z+1-3i)))=-((9)/(10))+((3)/(10))i
+residue_by_derivative	真	((1)/(1!)) @lim(z,2-i) @diff(z) ((z-2+i)^(2)((-2z^(2)+3z+2)/((z-2+i)^(2))))=-5+4i
+residue_by_derivative	真	@lim(z,-3) (z+3)((z-2)/((z+3)(z-3+2i)^(2)))=-((1)/(10))-((3)/(40))i
+residue_by_derivative	真	((1)/(2!)) @lim(z,-1) @diff(z,2) ((z+1)^(3)((z)/((z+1)^(3))))=0
+residue_by_derivative	偽	((1)/(1!)) @lim(z,-2) @diff(z) ((z+2)^(2)((3)/((z+2)^(2)(z-1))))=-((2)/(3))
+residue_by_derivative	偽	@lim(z,-2i) (z+2i)((1)/((z-1)^(3)(z+2i)))=((11)/(250))-((1)/(125))i
+residue_by_derivative	偽	@lim(z,-3) (z+3)((1)/(z+3))=((1)/(2))
+residue_by_derivative	偽	@lim(z,-1+3i) (z+1-3i)((-z-1)/(z(z+1-3i)))=((9)/(10))-((3)/(10))i
+residue_by_derivative	偽	((1)/(1!)) @lim(z,2-i) @diff(z) ((z-2+i)^(2)((-2z^(2)+3z+2)/((z-2+i)^(2))))=5-4i
+residue_by_derivative	偽	@lim(z,-3) (z+3)((z-2)/((z+3)(z-3+2i)^(2)))=((1)/(10))+((3)/(40))i
+residue_by_derivative	偽	((1)/(2!)) @lim(z,-1) @diff(z,2) ((z+1)^(3)((z)/((z+1)^(3))))=1
+
+residue_definitions	真	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; ((1)/(2 pi i)) @intset((z),abs(z+1)=((1)/(2)); {d_z})(f(z)) = @res(z,-1) f(z)
+residue_definitions	真	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @res(z,-1) f(z)+ @res(z,2) f(z)=0
+residue_definitions	真	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @lim(z,-1) (z+1)f(z)=-((1)/(9))-((1)/(9))i
+residue_definitions	真	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @res(z,∞) f(z)=0
+residue_definitions	真	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; ((1)/(2 pi i)) @intset((z),abs(z-2-2i)=((1)/(2)); {d_z})(f(z)) = @res(z,2+2i) f(z)
+residue_definitions	真	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; @res(z,2+2i) f(z)+ @res(z,2) f(z)=0
+residue_definitions	真	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; @lim(z,2+2i) (z-2-2i)f(z)=((1)/(2))+((1)/(4))i
+residue_definitions	偽	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; ((1)/(2 pi i)) @intset((z),abs(z+1)=((1)/(2)); {d_z})(f(z)) = @res(z,2) f(z)
+residue_definitions	偽	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @res(z,-1) f(z)+ @res(z,2) f(z)=1
+residue_definitions	偽	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @lim(z,-1) (z+1)f(z)=-((10)/(9))-((1)/(9))i
+residue_definitions	偽	f(z)=((-1-i)/((z+1)(z-2)^(2))) ; @res(z,∞) f(z)=-((1)/(9))-((1)/(9))i
+residue_definitions	偽	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; ((1)/(2 pi i)) @intset((z),abs(z-2-2i)=((1)/(2)); {d_z})(f(z)) = @res(z,2) f(z)
+residue_definitions	偽	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; @res(z,2+2i) f(z)+ @res(z,2) f(z)=((1)/(2))+((1)/(4))i
+residue_definitions	偽	f(z)=((-2-i)/((z-2-2i)(z-2)^(2))) ; @lim(z,2+2i) (z-2-2i)f(z)=((1)/(2))+((5)/(4))i
+
+residues_entire_top	真	@res(z,0) ((sin z)/(z^(5)(z-3)))=((1)/(162))
+residues_entire_top	真	@res(z,0) z sin (((1)/(z)))=0
+residues_entire_top	真	@res(z,0) ((sin z)/(z^(5)(z-3-2i)))=((1559)/(171366))-((218)/(28561))i
+residues_entire_top	真	@res(z,0) z^(2) sin (((1)/(z)))=-((1)/(6))
+residues_entire_top	真	@res(z,0) ((e^(z))/(z))=1
+residues_entire_top	真	@res(z,0) z^(2)e^(((1)/(z)))=((1)/(6))
+residues_entire_top	真	@res(z,0) ((e^(2z))/(z^(5)(z-2-2i)^(2)))=-((5)/(24))-((193)/(1536))i
+residues_entire_top	偽	@res(z,0) ((sin z)/(z^(5)(z-3)))=-((13)/(81))
+residues_entire_top	偽	@res(z,0) z sin (((1)/(z)))=-((1)/(6))
+residues_entire_top	偽	@res(z,0) ((sin z)/(z^(5)(z-3-2i)))=((1559)/(342732))-((109)/(28561))i
+residues_entire_top	偽	@res(z,0) z^(2) sin (((1)/(z)))=((1)/(6))
+residues_entire_top	偽	@res(z,0) ((e^(z))/(z))=i
+residues_entire_top	偽	@res(z,0) z^(2)e^(((1)/(z)))=((1)/(3))
+residues_entire_top	偽	@res(z,0) ((e^(2z))/(z^(5)(z-2-2i)^(2)))=-((3)/(8))-((193)/(1536))i
+
+residues_rational	真	@res(z,-1) ((1)/((z+3)^(2)(z+1)))=((1)/(4))
+residues_rational	真	f(z)=((1)/((z+3)^(2)(z+1))) ; (@res(z,-1) (f)) =((1)/(4))
+residues_rational	真	@res(z,2) ((-3)/((z-2)^(3)))=0
+residues_rational	真	f(z)=((-3)/((z-2)^(3))) ; (@res(z,2) (f)) =0
+residues_rational	真	@res(z,-1) ((2)/((z-1-2i)^(3)(z+1)^(2)))=((3)/(32))
+residues_rational	真	f(z)=((2)/((z-1-2i)^(3)(z+1)^(2))) ; (@res(z,-1) (f)) =((3)/(32))
+residues_rational	真	@res(z,-2) ((2)/((z+2)(z+1)^(3)(z-3)^(3)))=((2)/(125))
+residues_rational	偽	@res(z,-1) ((1)/((z+3)^(2)(z+1)))=((1)/(4))+i
+residues_rational	偽	f(z)=((1)/((z+3)^(2)(z+1))) ; (@res(z,-1) (f)) =((1)/(2))
+residues_rational	偽	@res(z,2) ((-3)/((z-2)^(3)))=-1
+residues_rational	偽	f(z)=((-3)/((z-2)^(3))) ; (@res(z,2) (f)) =i
+residues_rational	偽	@res(z,-1) ((2)/((z-1-2i)^(3)(z+1)^(2)))=-((3)/(32))
+residues_rational	偽	f(z)=((2)/((z-1-2i)^(3)(z+1)^(2))) ; (@res(z,-1) (f)) =((3)/(16))
+residues_rational	偽	@res(z,-2) ((2)/((z+2)(z+1)^(3)(z-3)^(3)))=((1)/(125))
+residues_rational	=0.25	Re ( @res(z,-1) ((1)/((z+3)^(2)(z+1))))
+residues_rational	=0.0	Im ( @res(z,-1) ((1)/((z+3)^(2)(z+1))))
+residues_rational	=0.0	Re ( @res(z,2) ((-3)/((z-2)^(3))))
+residues_rational	=0.0	Im ( @res(z,2) ((-3)/((z-2)^(3))))
+residues_rational	=0.09375	Re ( @res(z,-1) ((2)/((z-1-2i)^(3)(z+1)^(2))))
+residues_rational	=0.0	Im ( @res(z,-1) ((2)/((z-1-2i)^(3)(z+1)^(2))))
+residues_rational	=0.016	Re ( @res(z,-2) ((2)/((z+2)(z+1)^(3)(z-3)^(3))))
+
+residues_trig_bottom	真	@res(z,0) ((1)/(z^(4) sinh ^(2)z))=0
+residues_trig_bottom	真	@res(z,2 pi) ((z)/(sin z))=2 pi
+residues_trig_bottom	真	@res(z,2 pi) ((e^(z))/(sin z))=e^(2 pi)
+residues_trig_bottom	真	@res(z,0) ((1)/((1- cos z)))=0
+residues_trig_bottom	真	@res(z,2 pi) ((e^(2z))/(sin z))=e^(4 pi)
+residues_trig_bottom	真	@res(z,0) ((1)/(z^(4)(e^(z)-1)^(3)))=-((1)/(945))
+residues_trig_bottom	真	@res(z,-2 pi) ((z)/(sin z))=-2 pi
+residues_trig_bottom	偽	@res(z,0) ((1)/(z^(4) sinh ^(2)z))=((1)/(6))
+residues_trig_bottom	偽	@res(z,2 pi) ((z)/(sin z))=4 pi
+residues_trig_bottom	偽	@res(z,2 pi) ((e^(z))/(sin z))=1
+residues_trig_bottom	偽	@res(z,0) ((1)/((1- cos z)))=((1)/(6))
+residues_trig_bottom	偽	@res(z,2 pi) ((e^(2z))/(sin z))=-e^(4 pi)
+residues_trig_bottom	偽	@res(z,0) ((1)/(z^(4)(e^(z)-1)^(3)))=-((1)/(945))+((1)/(6))i
+residues_trig_bottom	偽	@res(z,-2 pi) ((z)/(sin z))=-4 pi
+
+root_identities	真	sqrt(-1+3i) sqrt(1-2i)= sqrt((-1+3i)(1-2i))
+root_identities	真	((sqrt(-1+3i))/(sqrt(1-2i)))= sqrt(((-1+3i)/(1-2i)))
+root_identities	真	sqrt((-1+3i)^(2))=1-3i
+root_identities	真	{Log} (e^(-1+2i))=-1+2i
+root_identities	真	e^({Log} (-1+3i))=-1+3i
+root_identities	真	{Log} (5+5i)= {Log} (-1+3i)+ {Log} (1-2i)
+root_identities	真	sqrt(3-2i) sqrt(-3+2i)= sqrt((3-2i)(-3+2i))
+root_identities	偽	sqrt(-1+3i) sqrt(1-2i)=- sqrt((-1+3i)(1-2i))
+root_identities	偽	sqrt(-8-6i)=-1+3i
+root_identities	偽	((-1+3i)^(4))^(((1)/(4)))=-1+3i
+root_identities	偽	e^({Log} (-1+3i))=-2+6i
+root_identities	偽	sqrt(3-2i) sqrt(-3+2i)=- sqrt((3-2i)(-3+2i))
+root_identities	偽	((sqrt(3-2i))/(sqrt(-3+2i)))= sqrt(((3-2i)/(-3+2i)))
+root_identities	偽	sqrt((3-2i)^(2))=-3+2i
+
+slow_and_conditional_series	=0.69314718055994530942	@sum(n,1,∞) (((-1)^(n+1))/(n^(1)))
+slow_and_conditional_series	=-0.92920367320510338077	@sum(n,1,∞) ((sin (5n))/(n))
+slow_and_conditional_series	=-0.17977188264215184555	@sum(n,1,∞) ((cos (5n))/(n))
+slow_and_conditional_series	=0.55448738591407312155	@sum(n,1,∞) (((-1)^(n+1))/(n^(((1)/(4)))))
+slow_and_conditional_series	=0.57079632679489661923	@sum(n,1,∞) ((sin (2n))/(n))
+slow_and_conditional_series	=-0.5205434342908536309	@sum(n,1,∞) ((cos (2n))/(n))
+slow_and_conditional_series	=0.86719988901218413819	@sum(n,1,∞) (((-1)^(n+1))/(n^(((5)/(2)))))
+slow_and_conditional_series	無	@sum(n,1,∞) ((1)/(n^(1)))
+slow_and_conditional_series	無	@sum(n,1,∞) ((1)/(n^(((1)/(4)))))
+slow_and_conditional_series	無	@sum(n,1,∞) ((1)/(n^(((1)/(3)))))
+slow_and_conditional_series	無	@sum(n,1,∞) ((1)/(n^(((3)/(4)))))
+slow_and_conditional_series	無	@sum(n,1,∞) ((1)/(sqrt(n)))
+slow_and_conditional_series	真	@sum(n,1,∞) ((i^(n))/(n))=-((ln 2)/(2))+((pi i)/(4))
+slow_and_conditional_series	偽	@sum(n,1,∞) ((i^(n))/(n))=((ln 2)/(2))+((pi i)/(4))
+
+special_functions_by_integrals	真	@int(t,0,∞)(t^(((5)/(2)))e^(-t)) = gamma (((7)/(2)))
+special_functions_by_integrals	真	@int(t,0,∞)(t^(((5)/(2)))e^(-4t)) =((gamma (((7)/(2))))/(4^(((7)/(2)))))
+special_functions_by_integrals	真	@sum(m,0,∞) (((-1)^(m))/(m!(m+2)!))(((5)/(2)))^(2m+2)=J_2(5)
+special_functions_by_integrals	真	- @int(t,0,((1)/(2)))(((ln (1-t))/(t))) = polylog(2,((1)/(2)))
+special_functions_by_integrals	真	@int(t,0,∞)(te^(-t)) = gamma (2)
+special_functions_by_integrals	真	@int(t,0,∞)(te^(-2t)) =((gamma (2))/(2^(2)))
+special_functions_by_integrals	真	@sum(m,0,∞) (((-1)^(m))/(m!(m+1)!))(((1)/(2)))^(2m+1)=J_1(1)
+special_functions_by_integrals	偽	@int(t,0,∞)(t^(((5)/(2)))e^(-t)) = gamma (((9)/(2)))
+special_functions_by_integrals	偽	@int(t,0,∞)(t^(((5)/(2)))e^(-4t)) =((gamma (((7)/(2))))/(5^(((7)/(2)))))
+special_functions_by_integrals	偽	@sum(m,0,∞) (((-1)^(m))/(m!(m+2)!))(((5)/(2)))^(2m+2)=J_3(5)
+special_functions_by_integrals	偽	- @int(t,0,((1)/(2)))(((ln (1-t))/(t))) = polylog(2,((11)/(20)))
+special_functions_by_integrals	偽	@int(t,0,∞)(te^(-t)) = gamma (3)
+special_functions_by_integrals	偽	@int(t,0,∞)(te^(-2t)) =((gamma (2))/(3^(2)))
+special_functions_by_integrals	偽	@sum(m,0,∞) (((-1)^(m))/(m!(m+1)!))(((1)/(2)))^(2m+1)=J_2(1)
+special_functions_by_integrals	=0.046565116277752215532	@sum(m,0,∞) (((-1)^(m))/(m!(m+2)!))(((5)/(2)))^(2m+2)
+special_functions_by_integrals	=17.505614966624236015	@sum(m,0,∞) ((1)/(m!(m+2)!))(((5)/(2)))^(2m+2)
+special_functions_by_integrals	=0.84270079294971486934	((2)/(sqrt(pi))) @sum(n,0,∞) (((-1)^(n)1^(2n+1))/(n!(2n+1)))
+special_functions_by_integrals	=0.5822405264650125059	- @int(t,0,((1)/(2)))(((ln (1-t))/(t)))
+special_functions_by_integrals	=0.44005058574493351596	@sum(m,0,∞) (((-1)^(m))/(m!(m+1)!))(((1)/(2)))^(2m+1)
+special_functions_by_integrals	=0.56515910399248502721	@sum(m,0,∞) ((1)/(m!(m+1)!))(((1)/(2)))^(2m+1)
+special_functions_by_integrals	=0.94065356120808012267	((2)/(sqrt(pi))) @sum(n,0,∞) (((-1)^(n)(((4)/(3)))^(2n+1))/(n!(2n+1)))
+
+trig_values	真	cos ((5 pi)/(12))=((sqrt(6)- sqrt(2))/(4))
+trig_values	真	cos ((7 pi)/(12))=-((sqrt(6)- sqrt(2))/(4))
+trig_values	真	sin ((pi)/(12))=((sqrt(6)- sqrt(2))/(4))
+trig_values	真	cos ^(2)((5 pi)/(12))+ sin ^(2)((5 pi)/(12))=1
+trig_values	真	cos ((2 pi)/(13))+ cos ((4 pi)/(13))+ cos ((6 pi)/(13))+ cos ((8 pi)/(13))+ cos ((10 pi)/(13))+ cos ((12 pi)/(13))=-((1)/(2))
+trig_values	真	cos ((pi)/(13)) cos ((2 pi)/(13)) cos ((3 pi)/(13)) cos ((4 pi)/(13)) cos ((5 pi)/(13)) cos ((6 pi)/(13))=((1)/(64))
+trig_values	真	tan ((pi)/(13)) tan ((2 pi)/(13)) tan ((3 pi)/(13)) tan ((4 pi)/(13)) tan ((5 pi)/(13)) tan ((6 pi)/(13))= sqrt(13)
+trig_values	偽	cos ((5 pi)/(12))=((sqrt(5)-1)/(4))
+trig_values	偽	sin ((pi)/(12))=-((sqrt(6)- sqrt(2))/(4))
+trig_values	偽	cos ((2 pi)/(13))+ cos ((4 pi)/(13))+ cos ((6 pi)/(13))+ cos ((8 pi)/(13))+ cos ((10 pi)/(13))+ cos ((12 pi)/(13))=((1)/(2))
+trig_values	偽	cos ((pi)/(13)) cos ((2 pi)/(13)) cos ((3 pi)/(13)) cos ((4 pi)/(13)) cos ((5 pi)/(13)) cos ((6 pi)/(13))=((1)/(65))
+trig_values	偽	tan ((pi)/(13)) tan ((2 pi)/(13)) tan ((3 pi)/(13)) tan ((4 pi)/(13)) tan ((5 pi)/(13)) tan ((6 pi)/(13))= sqrt(14)
+trig_values	偽	@prod(k,1,12) sin ((k pi)/(13))=((13)/(8192))
+trig_values	偽	@sum(k,1,6) cot ^(2)((k pi)/(13))=26
+
+trigonometric_series	=0.31529661575870839178	@sum(n,1,∞) ((cos (((1)/(2))n))/(sqrt(n)))
+trigonometric_series	=1.6683324929967654206	@sum(n,1,∞) ((sin (((1)/(2))n))/(sqrt(n)))
+trigonometric_series	=0.31529661575870839178	Re ( @sum(n,1,∞) ((e^(((1)/(2))ni))/(sqrt(n))))
+trigonometric_series	=1.6683324929967654206	Im ( @sum(n,1,∞) ((e^(((1)/(2))ni))/(sqrt(n))))
+trigonometric_series	=-0.5898081043438710493	@sum(n,1,∞) (((-1)^(n) cos (((1)/(2))n))/(sqrt(n)))
+trigonometric_series	=1.251552745182650969	@sum(n,0,∞) ((cos (((1)/(2))n))/(4^(n)))
+trigonometric_series	=-0.68627982980255125041	@sum(n,1,∞) ((cos (((5)/(2))n))/(n^(((3)/(2)))))
+trigonometric_series	無	@sum(n,1,∞) cos (((1)/(2))n)
+trigonometric_series	無	@sum(n,1,∞) sin (((1)/(2))n)
+trigonometric_series	無	@sum(n,1,∞) ((n cos (((1)/(2))n))/(n+1))
+trigonometric_series	無	@sum(n,1,∞) cos (((5)/(2))n)
+trigonometric_series	無	@sum(n,1,∞) sin (((5)/(2))n)
+trigonometric_series	無	@sum(n,1,∞) ((n cos (((5)/(2))n))/(n+1))
+trigonometric_series	無	@sum(n,1,∞) cos (((7)/(3))n)
+
+windings	真	{gamma} (t)= @cases(-2+i+e^(-2it),0<=t<=2 pi) ; @ind({gamma}; 4) =0
+windings	真	{gamma} (t)= @cases(-2+i+e^(-2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-4))) =0
+windings	真	@ind([-3,-2,0,-3]; -((5)/(3))+((1)/(7))i) =0
+windings	真	{gamma} (t)= @cases(2+3e^(2it),0<=t<=2 pi) ; @ind({gamma}; -1-4i) =0
+windings	真	{gamma} (t)= @cases(2+3e^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z+1+4i))) =0
+windings	真	{gamma} (t)= @cases(1+e^(it),0<=t<=2 pi) ; @ind({gamma}; -1-3i) =0
+windings	真	{gamma} (t)= @cases(1+e^(it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z+1+3i))) =0
+windings	偽	{gamma} (t)= @cases(-2+i+e^(-2it),0<=t<=2 pi) ; @ind({gamma}; 4) =1
+windings	偽	{gamma} (t)= @cases(-2+i+e^(-2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-4))) =1
+windings	偽	@ind([-3,-2,0,-3]; -((5)/(3))+((1)/(7))i) =1
+windings	偽	{gamma} (t)= @cases(2+3e^(2it),0<=t<=2 pi) ; @ind({gamma}; -1-4i) =-1
+windings	偽	{gamma} (t)= @cases(2+3e^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z+1+4i))) =-1
+windings	偽	{gamma} (t)= @cases(1+e^(it),0<=t<=2 pi) ; @ind({gamma}; -1-3i) =-1
+windings	偽	{gamma} (t)= @cases(1+e^(it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z+1+3i))) =-1
+
+zeta_like_series	真	@sum(n,1,∞) (((-1)^(n+1))/(n^(8)))=((127 pi ^(8))/(1209600))
+zeta_like_series	真	@sum(n,1,∞) ((1)/((2n)^(8)))=((pi ^(8))/(2419200))
+zeta_like_series	真	zeta (8)=((pi ^(8))/(9450))
+zeta_like_series	真	@sum(n,0,∞) (((-1)^(n))/((2n+1)^(7)))=((61 pi ^(7))/(184320))
+zeta_like_series	真	@sum(n,0,∞) (((1)/(3n+1))-((1)/(3n+2)))=((pi)/(3 sqrt(3)))
+zeta_like_series	真	@sum(n,0,∞) (((1)/(4n+1))-((1)/(4n+3)))=((pi)/(4)) cot ((pi)/(4))
+zeta_like_series	真	@sum(n,0,∞) (((-1)^(n))/(2n+1))=((pi)/(4))
+zeta_like_series	偽	@sum(n,1,∞) (((-1)^(n+1))/(n^(8)))=((6683 pi ^(8))/(6048000))
+zeta_like_series	偽	@sum(n,1,∞) ((1)/((2n)^(8)))=((pi ^(8))/(1935360))
+zeta_like_series	偽	zeta (8)=((pi ^(8))/(18900))
+zeta_like_series	偽	@sum(n,0,∞) (((-1)^(n))/((2n+1)^(7)))=((61 pi ^(7))/(92160))
+zeta_like_series	偽	@sum(n,0,∞) (((1)/(3n+1))-((1)/(3n+2)))=((pi)/(2 sqrt(3)))
+zeta_like_series	偽	@sum(n,0,∞) (((1)/(4n+1))-((1)/(4n+3)))=((pi)/(5)) cot ((pi)/(4))
+zeta_like_series	偽	@sum(n,0,∞) (((-1)^(n))/(2n+1))=((9 pi)/(32))
+
+zeta_values	真	zeta (-1)=-((1)/(12))
+zeta_values	真	@sum(n,1,∞) (((-1)^(n+1))/(n^(6)))=(1-2^(-5)) zeta (6)
+zeta_values	真	@sum(n,0,∞) ((1)/((2n+1)^(6)))=(1-2^(-6)) zeta (6)
+zeta_values	真	@int(x,0,∞)(((x^(5))/(e^(x)-1))) =120 zeta (6)
+zeta_values	真	zeta (-8)=0
+zeta_values	真	zeta (-3)=((1)/(120))
+zeta_values	真	@sum(n,1,∞) (((-1)^(n+1))/(n^(5)))=(1-2^(-4)) zeta (5)
+zeta_values	偽	zeta (-1)=-((3)/(40))
+zeta_values	偽	@sum(n,1,∞) (((-1)^(n+1))/(n^(6)))=(1-2^(-6)) zeta (6)
+zeta_values	偽	@sum(n,0,∞) ((1)/((2n+1)^(6)))=(1-2^(-5)) zeta (6)
+zeta_values	偽	@int(x,0,∞)(((x^(5))/(e^(x)-1))) =720 zeta (6)
+zeta_values	偽	@sum(n,2,∞) ( zeta (n)-1)=((3)/(4))
+zeta_values	偽	zeta (-8)=1
+zeta_values	偽	@sum(n,2,∞) ( zeta (n)-1)=2
+zeta_values	=1.2020569031595942854	zeta (3)
+zeta_values	=1.1072144084314091956	Re ( zeta (3+i))
+zeta_values	=-0.14829086717817534849	Im ( zeta (3+i))
+zeta_values	=0.016876151788174861147	Re ( zeta (-1-i))
+zeta_values	=0.11415648043238475107	Im ( zeta (-1-i))
+zeta_values	=0.91252658899897131011	Re ( zeta (3+5i))
+zeta_values	=0.050842871074571362072	Im ( zeta (3+5i))
+zeta_values	無	zeta (1)

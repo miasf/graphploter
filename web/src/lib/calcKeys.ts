@@ -500,8 +500,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('lim sup', '\\limsup_{n\\to\\infty}#0', '上極限 lim sup（数列は n → ∞、関数は x → a。長押しで下極限 lim inf）'), variants: ['\\liminf_{n\\to\\infty}#0'] },
         // 条件「〜が収束」（文書 33 の TS4）
         {
-          ...key('Σ収束', '\\left\\{x\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '級数が収束する点の集合 {x | Σ aₙxⁿ が収束}（長押しで複素数 z ∈ ℂ・「が収束」だけ・「が発散」。級数の行は ⚙ で収束円が描ける）'),
-          variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}', '#?\\text{ の収束半径}'],
+          ...key('Σ収束', '\\left\\{x\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '級数が収束する点の集合 {x | Σ aₙxⁿ が収束}（長押しで複素数 z ∈ ℂ・「が収束」だけ・「が発散」・「が絶対収束」「が条件収束」・収束半径・関数 f の極の位数。級数の行は ⚙ で収束円が描ける）'),
+          variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}', '#?\\text{ が絶対収束}', '#?\\text{ が条件収束}', '#?\\text{ の収束半径}', 'z=#?\\text{ は }f\\text{ の }1\\text{ 位の極}'],
         },
         // f = O(g) など（文書 36 の RG3）は長押しに
         {

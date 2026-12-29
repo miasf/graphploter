@@ -28,6 +28,7 @@ mod circles;
 mod stray;
 pub(crate) mod kronecker;
 pub(crate) mod complex_letters;
+pub(crate) mod complex_fractions;
 mod complex_points;
 mod congruence;
 mod counting;

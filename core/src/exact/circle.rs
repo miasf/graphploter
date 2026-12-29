@@ -46,7 +46,7 @@ impl Part {
         Part { mag: Term::one(), turn: 0.0, s: Rat::ZERO, p: Rat::ZERO, q: 0 }
     }
 
-    fn times(&self, o: &Part) -> Part {
+    pub(super) fn times(&self, o: &Part) -> Part {
         Part { mag: mul(vec![self.mag.clone(), o.mag.clone()]), turn: wrap(self.turn + o.turn), s: &self.s + &o.s, p: &self.p + &o.p, q: self.q + o.q }
     }
 
@@ -100,10 +100,17 @@ fn polar(b: &Term) -> Option<(Term, f64)> {
     if v.im == 0.0 {
         return Some(if v.re > 0.0 { (b.clone(), 0.0) } else { (neg(b.clone()), 0.5) });
     }
+    let turn = wrap(v.arg() / std::f64::consts::TAU);
+    // e^{x+iy} の大きさは e^x
+    if let Term::Pow(base, e) = b {
+        if **base == Term::Atom(Atom::E) {
+            return super::term::re_im(e).map(|(x, _)| (pow(Term::Atom(Atom::E), x), turn));
+        }
+    }
     let (re, im) = super::term::re_im(b)?;
     let two = || Term::int(2);
     let size = pow(add(vec![pow(re, two()), pow(im, two())]), Term::rat(1, 2));
-    Some((size, wrap(v.arg() / std::f64::consts::TAU)))
+    Some((size, turn))
 }
 
 fn whole(q: &Rat) -> Option<i64> {
@@ -194,6 +201,12 @@ fn shrink(t: &Term, k: &str) -> Option<i64> {
 
 /// 係数を、同じ速さで増える部分に分ける（分けられなければ None）。`given` は、式で書けない項（漸化式の数列）の部分
 pub fn parts(t: &Term, k: &str, given: &dyn Fn(&Term) -> Option<Vec<Part>>) -> Option<Vec<Part>> {
+    // 式の形で分けられなければ、k → ∞ の展開の先頭から（検算 q11）
+    by_shape(t, k, given).or_else(|| super::growth_parts::more(t, k, &|t| parts(t, k, given)))
+}
+
+/// 式の形だけで分ける
+fn by_shape(t: &Term, k: &str, given: &dyn Fn(&Term) -> Option<Vec<Part>>) -> Option<Vec<Part>> {
     if t.is_zero() {
         return Some(Vec::new());
     }
@@ -311,7 +324,7 @@ pub fn parts(t: &Term, k: &str, given: &dyn Fn(&Term) -> Option<Vec<Part>>) -> O
 }
 
 /// 同じ $\alpha$ の部分は、いちばん大きいものだけにする。同じ大きさなら打ち消し合うかもしれないので None
-fn merged(all: Vec<Part>) -> Option<Vec<Part>> {
+pub(super) fn merged(all: Vec<Part>) -> Option<Vec<Part>> {
     if all.len() > MOST {
         return None;
     }

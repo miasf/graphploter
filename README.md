@@ -892,6 +892,9 @@
   - **展開の係数**: $f(z)=\frac{e^z}{z^3}$ と $f(z)=\sum_{n=-\infty}^\infty c_nz^n$ の行があれば、$c_{-1}=\frac12$。係数は $c_n=\operatorname{Res}_{z=a}\frac{f(z)}{(z-a)^{n+1}}$ の数列になるので、
     $c_{-1}=\frac1{2\pi i}\oint f\,dz$・和・図にそのまま使える。左辺は式そのものでもよく、主要部を別の和 $\sum\frac{b_n}{(z-a)^n}$ に分けてもよい。
     円環の行 $1<\lvert z\rvert<2$（展開の行の後ろに続けてもよい）があれば、その中の展開。円環の中に特異点がある・極があるのに番号が 0 から、などは、係数が決まらないわけを書く。展開の行が無ければ、書き方を案内する
+  - **特異点の種類**（検算 q11。`core/src/complex_rows/analysis_words.rs`）: $f(z)=\frac{\sin z}{z^3}$ の行があれば、`z=0\text{ は }f\text{ の }2\text{ 位の極}` は真。零点・除去可能特異点・真性特異点も。ローラン展開の先頭の指数で決め、
+    偽なら本当の種類を言う。`\sum a_n\text{ が絶対収束}`・`\text{ が条件収束}` も真偽（集合の条件にも書ける）。$B$ を決めていない数の行の $B(2,3)$ はベータ関数と読み、そう書く
+  - **一次変換の逆** $f^{-1}(2i)$（検算 q11。`core/src/implicit_maps/moebius.rs`）: 変数が $z$・$w$・$\zeta$ か、係数に $i$ のある $f(z)=\frac{az+b}{cz+d}$ は、逆の式で計算する
   - **収束半径**: `\sum_{n=0}^{\infty}\frac{(z-1)^n}{3^n}\text{ の収束半径}` は 3（`f(z)\text{ の収束半径}`・`\operatorname{radius}` も。式の中でも使える）。$z$ のべき級数だけの行は、収束する円板の図になる
   - **正則・調和共役**: $u=x^2-y^2+x$ と `u+iv\text{ が正則}`（コーシー・リーマンの方程式の 2 行・`v\text{ は }u\text{ の調和共役}` でも）があれば、$v=2xy+y+C$。
     定数 $C$ の打ち消し合う行（$v(1,2)-v(0,0)$・$\frac{\partial v}{\partial x}$）は値になる。$u$ が調和でなければ「ありません」とラプラシアンを言う。式の決まっている `f\text{ は正則}` は真偽
@@ -1546,6 +1549,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
+| `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
 | `web/` | `npm run check` | 画面側の型チェック |
@@ -4223,6 +4227,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     周の上は、$p\ge0$ なら全部発散、$p<-1$ なら全部収束、間なら項の向きがそろう点だけ発散（ディリクレの判定法）。$\sum\frac{z^n}n$ は $z=1$ だけ、$\sum\frac{(-1)^nz^{2n}}n$ は $z=\pm i$ だけ
   - 番号がだんだん大きく飛ぶ $\sum\frac{z^{n^2}}n$・$\sum\frac{z^{n!}}n$ は、向きが 360° の有理数倍（分母 720 まで）なら 1 周期の和が 0 かで決め、ほかは「確かめられません」
   - 上の形に分けられない係数は、項の並びから半径を見積もり、「数値で見た・証明はしていません」と書く
+  - $\sqrt{n+1}-\sqrt n$・$1-\cos\frac1n$・$2^{-\ln n}$・$e^{-\sqrt n}$・$n^{-1-1/n}$・$\frac1{2^n+n}$・$\frac{\sin^2n}n$・$\frac{(-1)^n}{\sqrt n+(-1)^n}$ のような項も、$n\to\infty$ の展開の先頭と、$n$ の偶奇から決める
+    （検算 q11。`core/src/exact/growth_parts.rs`）。項が 0 に近づかない $\sum(-i)^n$・$\sum\cos\frac{n\pi}2$ には値を出さない（`core/src/expand/vanishing_terms.rs`）
+  - テイラー展開をそのまま書いた $\sum\frac{f^{(n)}(a)}{n!}(z-a)^n$ の収束半径は、$a$ から $f$ の最も近い特異点までの距離
   **条件「〜が収束」**: `\left\{x\mid\sum_{n=1}^{\infty}a_nx^n\text{ が収束}\right\}`（`\text{ converges}`・`\text{ が発散}` も。キーは「極限・上限」の頁の「Σ収束」）は $-1\le x<1$、
   `\left\{z\in\mathbb{C}\mid\dots\right\}` は $\lvert z\rvert\le1,\ z\ne1$ の集合になり、∈・∪・上限・名前にそのまま使える。`\sum a_nx^n\in\mathbb{R}`・`\sum\lvert a_nx^n\rvert<\infty` と書いても同じ。
   証明できた答えだけを使い、周の上に確かめられない点がある級数・数値で見ただけの級数は、わけを書いて断る。変数の無い `\sum\frac{1}{n}\text{ が収束}` は真偽を答える。
@@ -4245,6 +4252,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\sum_{n\ge1}\sum_{k\ge1}\frac1{n^k}$ は「n = 1 の中の和で発散」
   - $\sum_{k\in\mathbb Z}\frac1{(z-k)^2}=\frac{\pi^2}{\sin^2\pi z}$・$\sum_{k\in\mathbb Z}\frac{(-1)^k}{z-k}=\frac\pi{\sin\pi z}$・$\sum_{k\in\mathbb Z}\frac1{k^2+1}=\pi\coth\pi$: 有理式の和を留数で閉じた形にして比べる（真か、反例つきの偽）。
     $\sum_{k\in\mathbb Z}\frac1{z-k}=\pi\cot\pi z$ は、対称に足した極限として真（そう書く）
+  - 公比の大きさがちょうど 1 の級数・三角関数の級数の厳密値（検算 q11。`core/src/exact/unit_series.rs`）: $\sum\frac{i^n}n=-\frac{\ln2}2+\frac\pi4i$・$\sum\frac{\sin4n}n=\frac{\pi-4}2$・$\sum\frac{\cos5n}n$・$\sum_{n\ge1}\frac1{n^2+4}=\frac{2\pi\coth2\pi-1}8$・$\sum\frac{(-4)^n}{(2n)!}=\cos2$
   - $f(x)=\frac d{dx}\sum_{m\ge1}\frac{(-1)^m}{(m+x)^2}$ の $f(1)=2-\frac{3\zeta(3)}2$ は、項ごとに微分した級数の厳密値。極の $f(-1)$ は「値がありません」。もとの級数が発散すれば、導関数も無い
   - 括弧の無い $\sin\pi a$ は $\sin(\pi a)$（前は $\sin(\pi)\cdot a$。$\sin2\pi a$ と同じ読みにそろえた）
 - **値の表示**（計画 `docs/plan-analysis.md` の V1）: 座標も媒介変数も使わない式の行（`1+2`・`10^{50}`・`1+2i`・`[1,2,3]^2`・`\int_0^1 t^2dt`・
@@ -5276,6 +5284,12 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
   - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
     円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数
+  - **根号・三角関数・複素数の根の等式は、値の下界で決める**（検算 q11。`core/src/exact/separation.rs`）: $\sqrt[3]{26+15\sqrt3}=2+\sqrt3$・$\cos\frac\pi{24}=\frac12\sqrt{2+\sqrt{2+\sqrt3}}$・
+    $\tan\frac{3\pi}{11}+4\sin\frac{2\pi}{11}=\sqrt{11}$・$\frac{\sqrt{-1-2i}}{\sqrt{2-3i}}=\sqrt{\frac{-1-2i}{2-3i}}$。代数的数が 0 でなければ、その大きさは式の形から決まる下界より大きい。誤差の範囲つきの値が下界より小さければ、
+    ちょうど 0 と証明できる。小数 12 桁まで似た偽物は「偽」。下界の計算に 24000 ビットより多く要る式は、決めない
+  - **特殊関数の値の等式は、恒等式だけで示す**（検算 q11。`core/src/exact/special_zero.rs`）: $\Gamma\left(\frac{10}3\right)=\frac{28}{27}\Gamma\left(\frac13\right)$・$\lvert\Gamma(1+2i)\rvert^2=\frac{2\pi}{\sinh2\pi}$・ベッセル関数の漸化式と
+    $J_1Y_0-J_0Y_1=\frac2{\pi x}$・ルジャンドルの関係式・$\operatorname{Li}_2$ の反転・$\operatorname{arsinh}2=\ln(2+\sqrt5)$・$(-i)^{3i}=e^{3\pi/2}$。示せないときは、数値が合っていても「決められません」のまま
+    （$\int_0^{\pi/2}\frac{d\theta}{\sqrt{1-m\sin^2\theta}}=K(m)$・$\int_0^be^{-ct^2}dt$・$\sum\frac{(-1)^m}{m!(m+n)!}\left(\frac x2\right)^{2m+n}=J_n(x)$ のように、積分・級数で書いた定義の式も。`special_integrals.rs`）
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`

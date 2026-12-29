@@ -3,6 +3,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`laurent`] | $f(z)=\sum_nc_n(z-a)^n$ の行で決まる係数 $c_{-1}$（留数・円環の上の積分の定義で計算する） |
+//! | [`analysis_words`] | 「$z=a$ は $f$ の $k$ 位の極」・「Σ が絶対収束・条件収束」・ベータ関数 $B(p,q)$ |
 //! | [`radius`] | $\sum a_n(z-a)^n$ の収束半径 |
 //! | [`conjugate`] | $u+iv$ が正則・コーシー・リーマンの方程式の行で決まる調和共役 $v$。「$f$ は正則」の真偽 |
 //! | [`sphere`] | $\widehat{\mathbb C}=\mathbb C\cup\{\infty\}$ の上の集合と $\infty\in A$ |
@@ -30,6 +31,7 @@ use crate::exact::Stop;
 use crate::generic::Scan;
 use crate::parser::Tok;
 
+mod analysis_words;
 mod carried;
 pub(crate) mod circles;
 mod conjugate;
@@ -127,7 +129,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[analysis_words::read, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {

@@ -110,6 +110,11 @@ pub fn rational_sum(n: &Poly, d: &Poly, lo: &Int) -> Result<Term, Stop> {
     let mut out = Vec::new();
     let mut c1_sum = Rat::ZERO;
     for (numer, factor, j) in &parts {
+        // 既約の 2 次の因数は、分子が定数で 1 乗のとき（π coth π など）
+        if let Some(v) = if *j == 1 { super::unit_series::quadratic(numer, factor, &lo_r) } else { None } {
+            out.push(v);
+            continue;
+        }
         let a = shift_of(factor).ok_or_else(|| nf("分母に 1 次でない因数があります（k² + 1 など）"))?;
         // numer / (p₁ k + p₀)^j = (numer / p₁^j) / (k + a)^j。numer は定数（1 次の因数なので）
         let c = numer.0.first().cloned().unwrap_or(Rat::ZERO) / factor.0[1].pow(*j as isize);
@@ -199,8 +204,12 @@ fn geometric_rational(r: &Term, n: &Poly, d: &Poly, lo: &Int) -> Result<Term, St
             return Err(nf("多重対数（Li₂ など）になる級数はまだ求められません"));
         }
         let a = shift_of(factor).ok_or_else(|| nf("分母に 1 次でない因数があります"))?;
-        let a = num::as_int(&a).and_then(|a| i64::try_from(&a).ok()).ok_or_else(|| nf("分母のずれが整数でない級数はまだ求められません"))?;
         let c = numer.0.first().cloned().unwrap_or(Rat::ZERO) / factor.0[1].clone();
+        if let Some(v) = super::unit_series::half_shift(r, &a, lo_i) {
+            out.push(mul(vec![Term::Num(c), v]));
+            continue;
+        }
+        let a = num::as_int(&a).and_then(|a| i64::try_from(&a).ok()).ok_or_else(|| nf("分母のずれが整数でない級数はまだ求められません"))?;
         let start = lo_i + a;
         if start < 1 {
             return Err(nf("項の分母が 0 になる k があります"));
@@ -341,6 +350,12 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
         let v = add(vec![full, Term::Num(-head)]);
         return Ok(Some(mul(vec![c, Term::Num(p.0.first().cloned().unwrap_or(Rat::ZERO)), v])));
     }
+    // Σ xᵏ/(2k + s)!（x は有理数）
+    if a == ri(2) && p.deg() == 0 {
+        if let Some(v) = x.as_rat().and_then(|x| super::unit_series::even_factorial(x, b_int - 1, lo_i)) {
+            return Ok(Some(mul(vec![c, Term::Num(p.0[0].clone()), v])));
+        }
+    }
     Err(nf("この階乗の形の級数はまだ求められません"))
 }
 
@@ -380,6 +395,9 @@ pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     if let Some(v) = factorial_series(t, k, lo)? {
         return Ok(v);
     }
+    if let Some(v) = super::unit_series::waves(t, k, lo) {
+        return v;
+    }
     let (c, r, rest) = split_geometric(t, k);
     if c.is_zero() {
         return Ok(Term::zero());
@@ -402,7 +420,7 @@ pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
             return Err(Stop::NotExist("項が 0 に近づかないので発散します（公比の大きさが 1 より大きい）".into()));
         }
         if m >= 1.0 - 1e-12 {
-            return Err(nf("公比の大きさが 1 以上なので、値は出しません"));
+            return Ok(mul(vec![c, super::unit_series::on_circle(&r, &n, &d, lo)?]));
         }
         geometric_rational(&r, &n, &d, lo)?
     };

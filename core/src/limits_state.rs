@@ -224,6 +224,10 @@ pub(crate) fn shown_zero(d: &Term) -> bool {
     if zero(d) {
         return true;
     }
+    // 根号・三角関数の代数的数は、値の下界でちょうど決まる（検算 q11）
+    if let Some(answer) = crate::exact::with_work_limit(SAME_WORK, || crate::exact::separation::zero(d)).0 {
+        return answer;
+    }
     let open = commands::expand(d);
     if zero(&open) {
         return true;
@@ -235,7 +239,11 @@ pub(crate) fn shown_zero(d: &Term) -> bool {
     }
     let short = simplify::simplify(&logs, &none, simplify::Prefer::Any, &Budget::new(SAME_WORK));
     // 逆三角関数の値の和（マチンの公式など）は、複素数の積の偏角として
-    zero(&short) || zero(&commands::expand(&short)) || d.is_number() && angles::cancel(d, &shown_zero)
+    if zero(&short) || zero(&commands::expand(&short)) || d.is_number() && angles::cancel(d, &shown_zero) {
+        return true;
+    }
+    // 特殊関数の値は恒等式で
+    crate::exact::special_zero::proved(d)
 }
 
 /// 2 つの状態が等しいか。値の無いものは、何とも等しくない

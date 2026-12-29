@@ -92,7 +92,7 @@ impl Letters<'_> {
     fn equal(&self, a: &Expr, b: &Expr) -> bool {
         let ((p, names), (q, _)) = (self.opened(a), self.opened(b));
         let holds = |p: &Expr, q: &Expr| same(p, q, &names, self.params);
-        if holds(&p, &q) {
+        if holds(&p, &q) || super::complex_fractions::same(a, b, &self.free, self.params) {
             return true;
         }
         // どちらも 0 以上なら、2 乗どうし（$\lvert zw\rvert=\lvert z\rvert\lvert w\rvert$）
