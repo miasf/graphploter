@@ -906,7 +906,7 @@ impl Row<'_> {
 
     /// 画面の軸に合わせた点（表示の設定の回転・表示する座標。2D では $z = 0$）。`p` は元の座標（x, y, z, …。足りない成分は 0）
     pub fn place(&self, p: &[f64]) -> P3 {
-        let mut out = self.space.view_rows().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>());
+        let mut out = self.space.place(p);
         if self.flat {
             out[2] = 0.0;
         }

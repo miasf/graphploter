@@ -178,7 +178,7 @@ fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
         };
         value.is_none_or(|v| if has_list(&v) { !moving(&v) } else { !crate::logic::components(&v).iter().all(|c| number(c).is_some()) })
     };
-    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false, whole: &whole, domain: &|n| super::mappings::domain(n, defs.views.lines().into_iter()) })
+    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false, whole: &whole, domain: &|n| super::mappings::domain(n, defs.views.lines().into_iter()), kinds: &Default::default() })
 }
 
 /// 集合の計算・距離のある行
@@ -286,7 +286,8 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
         let known = |n: &str| params.contains_key(n) || values.iter().any(|v| v == n);
         let function = |n: &str| heads.iter().find(|h| h.0 == n).map(|h| h.1);
         let listed = |n: &str| lists.contains(n);
-        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false, whole: &|t| !gathers(&lines, t), domain: &|n| super::mappings::domain(n, lines.iter().map(String::as_str)) };
+        let kinds = mark::Kinds::default();
+        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false, whole: &|t| !gathers(&lines, t), domain: &|n| super::mappings::domain(n, lines.iter().map(String::as_str)), kinds: &kinds };
         let new: Vec<String> = lines
             .iter()
             .map(|l| {

@@ -185,6 +185,16 @@ impl Space {
         self.axes.map(|a| self.view_row(a, &m))
     }
 
+    /// 点 p（足りない成分は 0）を、画面の横・奥・縦の座標に移す（[`Space::view_rows`] の 1 次式の値。係数 0 の成分は、∞ でも掛けない）。
+    /// 回転していなければ、行を作らずに成分を取る（1 点ごとに呼ぶ所が多く、行の配列を作るほうが重かった）
+    pub(crate) fn place(&self, p: &[f64]) -> [f64; 3] {
+        if self.is_unturned() {
+            // 0 + (0 + … + p_a + … + 0) と同じビット（−0 は +0 になる）
+            return self.axes.map(|a| if a < self.dims { 0.0 + p.get(a).copied().unwrap_or(0.0) } else { 0.0 });
+        }
+        self.view_rows().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>())
+    }
+
     /// 断面（文書 16 の AC4）の隠れた座標: 次元 4 なら、表示していない 1 つの座標の番号と、回した後のその座標 q_w の 1 次式
     /// （[`Space::view_rows`] と同じ式）。ほかの次元では None
     pub(crate) fn hidden_row(&self) -> Option<(usize, crate::mesh::ViewRow)> {
@@ -352,9 +362,14 @@ impl Space {
         out
     }
 
+    /// 回転していないか（[`Space::rotation_matrix`] が None）
+    fn is_unturned(&self) -> bool {
+        self.shade.is_none() && self.rotation.iter().all(|&a| a == 0.0)
+    }
+
     /// 回転していれば、回転行列 R（n × n）。回転していなければ None
     pub fn rotation_matrix(&self) -> Option<Vec<Vec<f64>>> {
-        if self.shade.is_none() && self.rotation.iter().all(|&a| a == 0.0) {
+        if self.is_unturned() {
             return None;
         }
         let n = rot_dims(self.dims);

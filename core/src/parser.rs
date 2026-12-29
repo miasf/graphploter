@@ -20,6 +20,8 @@
 use crate::functions::Func;
 use std::fmt;
 
+mod lexed;
+
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
 mod discrete;
@@ -1209,10 +1211,20 @@ pub(crate) fn is_convergence(t: &Tok) -> bool {
 }
 
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
-    // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
-    if let Some(text) = crate::views::set_of_sets::counted(src) {
-        return tokenize(&text);
-    }
+    let mut out = match lexed::known(src) {
+        Some((known, true)) => known?,
+        // 集合の集合の個数 |𝒫(A)| は、命令 1 つに（文書 26 の SN21）
+        known => match crate::views::set_of_sets::counted(src) {
+            Some(text) => return tokenize(&text),
+            None => known.map_or_else(|| lexed::read(src), |k| k.0)?,
+        },
+    };
+    crate::bound::letters(&mut out);
+    Ok(out)
+}
+
+/// [`tokenize`] の、文だけで決まるところ（定義の表・スライダー・束縛している名前によらない。[`lexed`] が覚える）
+fn read_tokens(src: &str) -> Result<Vec<Token>, ParseError> {
     let chars: Vec<char> = src.chars().collect();
     let names = name_table();
     let mut out = Vec::new();
@@ -1476,7 +1488,6 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     }
     out.push(Token { tok: Tok::Eof, pos: chars.len() });
     psi_names(&mut out, &chars);
-    crate::bound::letters(&mut out);
     Ok(out)
 }
 
