@@ -27,8 +27,8 @@ const per = cols * 5
   let sheet = from / per
   const flush = async () => {
     if (shots.length === 0) return
-    const p = await browser.newPage({ viewport: { width: cols * 330, height: Math.ceil(shots.length / cols) * 260 } })
-    const cell = (s) => `<div style="width:326px;height:256px;border:1px solid #888;float:left;overflow:hidden;font:12px sans-serif"><div style="height:32px">${s.name}</div><img style="width:326px;height:224px;object-fit:contain" src="data:image/jpeg;base64,${s.img}"></div>`
+    const p = await browser.newPage({ viewport: { width: cols * 330, height: Math.ceil(shots.length / cols) * 322 } })
+    const cell = (s) => `<div style="width:326px;height:320px;border:1px solid #888;float:left;overflow:hidden;font:12px sans-serif"><div style="height:32px">${s.name}</div><img style="width:326px;height:288px;object-fit:contain" src="data:image/jpeg;base64,${s.img}"></div>`
     await p.setContent(`<body style="margin:0">${shots.map(cell).join('')}</body>`)
     await p.screenshot({ path: `${out}/sheet-${String(Math.floor(sheet)).padStart(3, '0')}.png` })
     await p.close()
@@ -60,8 +60,11 @@ const per = cols * 5
         }, [k, value])
       }
       if (s.set.length) await page.waitForTimeout(700)
+      // 行の「計算中」が消えるまで（最長 20 秒）
+      await page.waitForFunction(() => ![...document.querySelectorAll('aside li')].some((li) => li.textContent.includes('計算中')), null, { timeout: 20000, polling: 200 }).catch(() => errors.push('20 秒たっても計算中'))
+      await page.waitForTimeout(500)
       const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error')].map((e) => e.textContent.trim().slice(0, 120)))
-      const img = await page.screenshot({ type: 'jpeg', quality: 70 })
+      const img = await page.screenshot({ type: 'jpeg', quality: 80, clip: { x: 380, y: 90, width: 620, height: 550 } })
       shots.push({ name: `[${s.n}] ${s.tag || ''} ${s.label}`.replace(/</g, '&lt;'), img: img.toString('base64') })
       for (const e of [...bad, ...errors]) console.log(`[${s.n}] ${s.tag || ''}\t${e}`)
     } catch (e) {
