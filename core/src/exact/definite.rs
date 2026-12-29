@@ -739,6 +739,12 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if has_dirac(f) {
         return sift(f, x, a, b, asm);
     }
+    // 根号の中が 1 ± cos θ・1 ± sin θ の定数倍（曲線の長さ）は、半角の公式で絶対値に
+    if !complex {
+        if let Some(g) = super::half_angle::opened(f, x) {
+            return definite(&g, x, a, b, asm);
+        }
+    }
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
     }

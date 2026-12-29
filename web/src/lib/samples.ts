@@ -1186,14 +1186,20 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         label: 'ライプニッツの級数 4(1 − ⅓ + ⅕ − ⋯) = π',
+        flat: true,
+        view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [{ latex: '4\\left(1-\\frac{1}{3}+\\frac{1}{5}-\\cdots\\right)', options: { color: '#388c46' } }],
       },
       {
         label: 'ウォリスの積 2(2/1 · 2/3 · 4/3 · 4/5 ⋯) = π',
+        flat: true,
+        view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [{ latex: '2\\left(\\frac{2}{1}\\cdot\\frac{2}{3}\\cdot\\frac{4}{3}\\cdot\\frac{4}{5}\\cdots\\right)', options: { color: '#6042a6' } }],
       },
       {
         label: '黄金比の連分数 1 + 1/(1 + 1/(1 + ⋯))',
+        flat: true,
+        view: { dims: 3, half: 5, xy: [-1, 10, -1, 3] },
         items: [{ latex: '1+\\cfrac{1}{1+\\cfrac{1}{1+\\cdots}}', options: { color: '#fa7e19' } }],
       },
       {
@@ -1217,14 +1223,20 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         label: 'ラマヌジャンの入れ子の根号 √(1 + 2√(1 + 3√(1 + ⋯))) = 3',
+        flat: true,
+        view: { dims: 3, half: 5, xy: [-1, 10, -1, 4] },
         items: [{ latex: '\\sqrt{1+2\\sqrt{1+3\\sqrt{1+4\\sqrt{1+\\cdots}}}}', options: { color: '#6042a6' } }],
       },
       {
         label: 'e の連分数 [2; 1, 2, 1, 1, 4, 1, 1, 6, …]',
+        flat: true,
+        view: { dims: 3, half: 5, xy: [-1, 10, -1, 4] },
         items: [{ latex: '\\left[2;1,2,1,1,4,1,1,6,\\ldots\\right]', options: { color: '#388c46' } }],
       },
       {
         label: '0.999… = 1',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -0.6, 1.8] },
         items: [
           { latex: '0.999\\ldots', options: { color: '#c74440' } },
           { latex: '0.\\overline{142857}', options: { color: '#2d70b3' } },
@@ -1275,6 +1287,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         label: 'ウォリスの積を 3 通りで（Π・⋯・閉じた形の極限）= π',
+        flat: true,
+        view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [
           { latex: '2\\prod_{k=1}^{\\infty}\\frac{4k^2}{4k^2-1}', options: { color: '#c74440' } },
           { latex: '2\\left(\\frac{2}{1}\\cdot\\frac{2}{3}\\cdot\\frac{4}{3}\\cdot\\frac{4}{5}\\cdots\\right)', options: { color: '#6042a6' } },
@@ -1284,7 +1298,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         label: '∏ cos(x/2ᵏ) = sin x / x',
         flat: true,
-        view: { dims: 3, half: 12 },
+        view: { dims: 3, half: 12, xy: [-14, 14, -0.8, 1.6] },
+        aspect: 6,
         items: [
           { latex: 'y=\\frac{\\sin x}{x}', options: { color: '#888888' } },
           { latex: 'y=\\prod_{k=1}^{\\infty}\\cos\\frac{x}{2^k}', options: { color: '#fa7e19' } },
@@ -1293,7 +1308,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         label: '分割数の母関数 1/(x; x)∞ と級数 1 + x + 2x² + 3x³ + 5x⁴ + ⋯',
         flat: true,
-        view: { dims: 3, half: 1 },
+        view: { dims: 3, half: 2, xy: [-1.6, 1.6, -0.5, 4] },
         items: [
           { latex: 'y=\\frac{1}{\\left(x;x\\right)_{\\infty}}', options: { color: '#c74440' } },
           { latex: 'y=1+x+2x^2+3x^3+5x^4+7x^5+11x^6+15x^7+22x^8', options: { color: '#888888' } },
@@ -1302,7 +1317,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         label: 'オイラー関数 (x; x)∞ と五角数定理 1 − x − x² + x⁵ + x⁷ − ⋯',
         flat: true,
-        view: { dims: 3, half: 1 },
+        view: { dims: 3, half: 1.2, xy: [-1.2, 1.2, -0.3, 1.5] },
         items: [
           { latex: 'y=\\left(x;x\\right)_{\\infty}', options: { color: '#388c46' } },
           { latex: 'y=1-x-x^2+x^5+x^7-x^{12}-x^{15}+x^{22}+x^{26}', options: { color: '#888888' } },
@@ -1320,6 +1335,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         label: '定積分で定義した関数 ∫₀ˣ e^(−t²) dt',
+        flat: true,
+        view: { dims: 3, half: 3, xy: [-3, 3, -1.5, 1.5] },
         items: [{ latex: 'y=\\int_{0}^{x}e^{-t^{2}}\\,dt', options: { color: '#2d70b3' } }],
       },
       {
@@ -2508,10 +2525,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         label: 'a₁ を変えると、どちら側から 2 に近づく？',
-        view: { dims: 3, half: 12 },
+        flat: true,
+        view: { dims: 3, half: 12, xy: [-1, 14, -11, 11] },
         items: [
           { latex: 'a_1=8', param: 'a1', options: { slider: { min: -10, max: 10, complex: false, stack: false } } },
           { latex: 'a_{n+1}=\\frac{a_n}{2}+1', options: { color: '#c74440', lineWidth: 6 } },
+          { latex: 'y=2', options: { color: '#888888', lineWidth: 1.5 } },
         ],
       },
       {
@@ -3296,7 +3315,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が同じ線は原点で虚軸に接する円で、原点に近づくほど段が細かく詰まり、どんな値の近くも通る',
+        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が 0 の線は原点で実軸に接する円で、原点に近づくほど細かく詰まり、間ではどんな値の近くも通る',
         flat: true,
         view: { dims: 3, half: 0.6 },
         items: [{ latex: String.raw`z = \operatorname{Re}\left(e^{\frac{1}{x+iy}}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
@@ -3926,7 +3945,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 4 },
       },
       {
-        label: 'シャーク（陰関数 e^z cos y = cos x）',
+        label: 'シェルクの曲面を平均曲率で塗る（陰関数 e^z cos y = cos x。どこも 0 なので 1 色）',
         items: [{ latex: 'e^z\\cos y=\\cos x', options: { color: '#388c46', curvature: 'mean' } }],
         view: { dims: 3, half: 4.5 },
       },
@@ -4374,7 +4393,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: 'z\\mapsto\\sin z', options: { color: '#1a9ea0', ranges: { re: ['-1.5', '1.5'], im: ['-2', '2'] } } }],
       },
       {
-        label: '√z — 負の実軸で枝が切れて線が切れる（つなぐのは文書 1 のリーマン面）',
+        label: '√z — 負の実軸で枝が切れて線が切れる（切れずにつないだ形は、欄「リーマン面と複素数の曲線」）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: 'z\\mapsto\\sqrt{z}', options: { color: '#b5651d', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
@@ -4757,7 +4776,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         label: 'フェイェール核 (1/N)(sin(Nx/2)/sin(x/2))² — 0 より下に行かず、N を増やすと x = 0 に集まる（1 周の面積は 2π のまま）',
         flat: true,
         openFolder: true,
-        view: { dims: 3, half: 4, xy: [-4, 4, -1, 6] },
+        view: { dims: 3, half: 4, xy: [-4, 4, -1, 11] },
         items: [
           { latex: 'N=5', param: 'N', options: { slider: { min: 1, max: 10, step: 1, stepExpr: '1', complex: false, stack: false } } },
           { latex: String.raw`y = \frac{1}{N} \left(\frac{\sin(N x / 2)}{\sin(x / 2)}\right)^2`, options: { color: '#c74440' } },
@@ -5140,7 +5159,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。F4 の小窓と同じ絵（p, q のスライダー）',
+        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。p, q のスライダーで動かす',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [

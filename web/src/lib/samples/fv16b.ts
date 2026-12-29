@@ -40,7 +40,7 @@ export const FV16B_COORD: Sample[] = [
     ],
   },
   {
-    label: '指数写像で正方形を写す — 密度 e²ˣ を持つ幅 L の正方形の面積は、扇形の像の面積に等しい（L を ▶）',
+    label: '指数写像で長方形を写す — 横 L・縦 1 の長方形に濃さ e²ˣ を掛けて足した値は、写した先の扇形の帯の面積に等しい（L を ▶）',
     flat: true,
     openFolder: true,
     play: 'L',

@@ -35,6 +35,8 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
   100 個ずつ `cargo test --no-run --profile fasttest --test 名前 …` で組み立て、流したら消す（5 組で 12 分ほど）
 - `--example` と `--test` を 1 つの命令に並べると、パニックの扱いが違うのでライブラリが 2 つ同時に組み立てられ、メモリ不足で落ちる。別々に流す（1 つ 9 分）。
   `cargo test --lib` は `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1` なら通る（33 分）。sympy は `pip install sympy` で入る
+- 2026-12-29（rustc 1.100）: ライブラリの組み立てが 12〜13 GB を使う。`CARGO_INCREMENTAL=0` が無いと落ち、テスト用（巻き戻しつき）は 4 並びでも落ちた。
+  スワップを足せる（`fallocate -l 12G F && chmod 600 F && mkswap F && swapon F`）。`CARGO_BUILD_JOBS=2` で 1 回 20 分ほど。一度できれば、結合テストは 90 個ずつ 6 組で 20 分
 
 - 2026-12-29: `npm run wasm -- --fast` が 15 GB では足りずに止まることがある。CI と同じように予備のメモリを足すと通る:
   `fallocate -l 12G /swap-build && chmod 600 /swap-build && mkswap /swap-build && swapon /swap-build`。並べる数を 2・最適化を 1 に下げて 16 分 30 秒だった

@@ -395,7 +395,8 @@ fn term_end(s: &Scan, from: usize) -> usize {
     k
 }
 
-/// 極限の中の `@taylor(f,(x,y),(a,b),n)` を、係数を計算した多項式の文に（$\frac{f(x)-T_n(x)}{\lvert x-a\rvert^n}\to0$ を、極限の道が式の形で示せるように）
+/// 極限の中の `@taylor(f,(x,y),(a,b),n)` を、係数を計算した多項式の文に（$\frac{f(x)-T_n(x)}{\lvert x-a\rvert^n}\to0$ を、極限の道が式の形で示せるように）。
+/// $\forall x$ の中の等式でも同じ（$\frac16$ を小数にしないで比べる。名前だけの $f$ も、決めた式で計算する）
 fn spelled(line: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(line)?;
     let (mut out, mut from) = (String::new(), 0);
@@ -434,7 +435,7 @@ fn spelled(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if line.contains("@taylor") && line.contains("lim(") {
+    if line.contains("@taylor") && (line.contains("lim(") || line.contains("@forall(")) {
         if let Some(t) = spelled(line, sheet) {
             return Ok(Some(t));
         }
