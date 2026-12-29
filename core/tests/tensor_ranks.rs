@@ -523,3 +523,14 @@ fn commands_and_definitions_in_one_row() {
     fails(&format!("{t}T_((1))T_((1))^(T)=⟦66,82;82,103⟧"));
     holds(&format!("{t}@tr (T_((1))T_((1))^(T))=168"));
 }
+
+/// 自分を使う定義・枝分かれする長い定義の鎖でも、すぐ終わる
+#[test]
+fn definitions_that_use_themselves_do_not_loop() {
+    // どちらも、この行の値は決まらない（誤りでよい）。回り続けないことだけを見る
+    let _ = read("a=a_1+a_2+a_3+a_4;;T=a⊗a⊗a+a⊗a⊗a;;@rank (T)");
+    let _ = read("f(x)=f(x-1)+f(x-2);;T=f(3)(1,0)⊗(1,0)⊗(1,0);;@rank (T)");
+    // 2 つずつ使う 40 段の鎖: v_40 = 2^40 (1, 1)
+    let chain: String = (1..40).map(|k| format!("v_{}=v_{k}+v_{k};;", k + 1)).collect();
+    holds(&format!("v_1=(1,1);;{chain}T=v_40⊗v_1⊗v_1;;@rank (T)=1"));
+}

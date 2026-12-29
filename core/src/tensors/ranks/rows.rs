@@ -15,7 +15,7 @@
 //! 決まらなければそう書く。引数が行列（軸 2 本）なら、`rank` は今までの道が読む
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fieldnum::decompose::C;
 use fieldnum::tensor_ranks::{numeric, two, Over};
@@ -108,9 +108,20 @@ pub(super) struct Sheet<'a> {
     used: RefCell<BTreeSet<String>>,
     /// 標準基底 $e_i$ と読んだか
     units: Cell<bool>,
-    deep: Cell<usize>,
+    /// 今たどっている定義の名前（自分を使う定義で、回り続けない）
+    busy: RefCell<Vec<String>>,
+    /// 計算した名前の値と、そのとき使った名前・標準基底と読んだか
+    known: RefCell<BTreeMap<String, Found>>,
     /// 土台に、この一覧を読ませたか
     opened: Cell<bool>,
+}
+
+/// 覚えておく、名前の値
+#[derive(Clone)]
+struct Found {
+    value: Result<Value, Halt>,
+    used: BTreeSet<String>,
+    units: bool,
 }
 
 /// 値の定義 `T=…` の右辺（右に、もう 1 つ関係のある行は定義でない）
@@ -147,7 +158,7 @@ impl<'a> Sheet<'a> {
     fn new(lines: Vec<&'a str>, params: &'a Params) -> Sheet<'a> {
         let functions = lines.iter().filter_map(|l| function(l)).map(|f| f.0).collect();
         let basis = lines.iter().filter(|l| l.contains('⊗')).filter_map(|l| Scan::new(l)).flat_map(|s| s.names()).filter_map(|n| unit(&n)).max().unwrap_or(2).max(2);
-        Sheet { lines, params, functions, basis: Cell::new(basis), used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) }
+        Sheet { lines, params, functions, basis: Cell::new(basis), used: RefCell::default(), units: Cell::new(false), busy: RefCell::default(), known: RefCell::default(), opened: Cell::new(false) }
     }
 
     /// 名前を決める行（`T=…` か `T_(…)=…` の、いちばん先のもの）
@@ -320,14 +331,25 @@ impl Names for Sheet<'_> {
             }
         }
         if let Some((_, body)) = owner.and_then(definition) {
-            if self.deep.get() > 24 {
-                return Err(Halt::Not);
-            }
+            let known = self.known.borrow().get(name).cloned();
+            let found = match known {
+                Some(f) => f,
+                None => {
+                    if !self.enter(name) {
+                        return Err(Halt::Not);
+                    }
+                    let (before, units) = (self.used.take(), self.units.replace(false));
+                    let value = self.value_of(&body);
+                    self.leave();
+                    let found = Found { value, used: self.used.replace(before), units: self.units.replace(units) };
+                    self.known.borrow_mut().insert(name.into(), found.clone());
+                    found
+                }
+            };
             self.used.borrow_mut().insert(name.into());
-            self.deep.set(self.deep.get() + 1);
-            let v = self.value_of(&body);
-            self.deep.set(self.deep.get() - 1);
-            return v.map(Some);
+            self.used.borrow_mut().extend(found.used);
+            self.units.set(self.units.get() || found.units);
+            return found.value.map(Some);
         }
         // 成分 a_1・T_111（決めた名前の後ろの数字。軸が 2 本以上なら 1 桁ずつ）
         let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
@@ -354,11 +376,21 @@ impl Names for Sheet<'_> {
 
     fn function(&self, name: &str) -> Option<(Vec<String>, Expr)> {
         let (_, params, body) = self.lines.iter().filter_map(|l| function(l)).find(|f| f.0 == name)?;
-        if self.deep.get() > 24 {
-            return None;
-        }
         self.used.borrow_mut().insert(name.into());
         Some((params, crate::parser::parse_with(&body, &self.functions).ok()?))
+    }
+
+    fn enter(&self, name: &str) -> bool {
+        let mut busy = self.busy.borrow_mut();
+        let new = !busy.iter().any(|n| n == name);
+        if new {
+            busy.push(name.into());
+        }
+        new
+    }
+
+    fn leave(&self) {
+        self.busy.borrow_mut().pop();
     }
 }
 
@@ -973,7 +1005,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let [h, to] = &args[..] else { return Ok(None) };
     // スライダーと同じ名前でも、束縛した h は文字のまま（値を入れない）
     let hidden: Params = sheet.params.iter().filter(|p| p.0 != h).map(|(k, v)| (k.clone(), *v)).collect();
-    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis.clone(), used: RefCell::default(), units: Cell::new(false), deep: Cell::new(0), opened: Cell::new(false) };
+    let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis.clone(), used: RefCell::default(), units: Cell::new(false), busy: RefCell::default(), known: RefCell::default(), opened: Cell::new(false) };
     let far_end = to.trim() == "∞";
     if to.trim() != "0" && !far_end || !Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_)))) {
         return Ok(None);

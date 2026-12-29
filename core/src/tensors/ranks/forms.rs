@@ -121,6 +121,12 @@ impl Names for Grids<'_, '_> {
     fn function(&self, name: &str) -> Option<(Vec<String>, Expr)> {
         self.0.function(name)
     }
+    fn enter(&self, name: &str) -> bool {
+        self.0.enter(name)
+    }
+    fn leave(&self) {
+        self.0.leave();
+    }
 }
 
 /// 行列式（1 行目での展開）

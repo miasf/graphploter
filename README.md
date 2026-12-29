@@ -2523,11 +2523,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | `T_{(1)}`・`\operatorname{mlrank}(T)=(2,2,2)` | 軸ごとに広げた行列（ふつうの行列として使える。列は残りの番号の組を、後ろの番号から先に動かした順）と、その階数の並び |
     | `\operatorname{Det}(T)` | $2\times2\times2$ の超行列式: 断面 $A,B$ の $\det(uA+vB)$ の判別式。数として式の中で使える（文字の成分なら文字の式） |
     | `T=a_1\otimes b_1\otimes c_1+a_2\otimes b_2\otimes c_2`（T はほかの行で決めてある） | 全部の成分で等しいか。違えば、違う成分を 1 つ |
-    | `\lim_{h\to0}\frac1h\left((a+hb)^{\otimes3}-a^{\otimes3}\right)=\dots` | $h$ の冪ごとに計算した極限（数を近づけて試さない）。$n\to\infty$ と $\frac1n$ で書いても同じ。右辺が無ければ極限の成分。収束しなければ、発散する成分 |
+    | `\lim_{h\to0}\frac1h\left((a+hb)^{\otimes3}-a^{\otimes3}\right)=\dots` | $h$ の冪ごとに計算した極限（数を近づけて試さない）。$n\to\infty$ と $\frac1n$ で書いても、$\lim_{h\to0}\lVert S(h)-T\rVert=0$ と書いても同じ。右辺が無ければ極限の成分。収束しなければ、発散する成分 |
     | `\operatorname{hosvd}(T)`・`\operatorname{lowrank}(T,(1,1,1))` | 軸ごとの特異値（重なるときは、決まるのは部分空間だけと言う）と、展開の階数を減らした近いテンソル（残差と、どの近似でも超えられない下界） |
     | `\operatorname{tt}(T)`・`\operatorname{ttrank}(T)` | TT 分解の部品の形と、内部の次元（ちょうどの階数） |
     | `\operatorname{cp}(T,2)` | 2 項の分解を数値で探す。残差・更新の回数・係数の体を添えた候補で、階数の証明には使わない |
-    | `\exists a_1,\dots,c_2\in\mathbb R^2,\ T=a_1\otimes b_1\otimes c_1+a_2\otimes b_2\otimes c_2`・`\forall a,b,c\in\mathbb R^2,\ T\ne a\otimes b\otimes c`・`\exists a,b,c,\ \forall i,j,k,\ T_{ijk}=a_ib_jc_k`・`T_{ijk}=\sum_{r=1}^{2}A_{ir}B_{jr}C_{kr}` | 階数の定義の式のまま。その数の項で書けるか（階数の界で決まるときだけ真か偽）。$T=a\otimes a\otimes a$ は対称と符号も、$P=u\otimes v-v\otimes u$ は交代と階数 2 以下を見る。ほかの、同じベクトルを何度も使う和は断る |
+    | `\exists a_1,\dots,c_2\in\mathbb R^2,\ T=a_1\otimes b_1\otimes c_1+a_2\otimes b_2\otimes c_2`・`\forall a,b,c\in\mathbb R^2,\ T\ne a\otimes b\otimes c`・`\exists a,b,c,\ \forall i,j,k,\ T_{ijk}=a_ib_jc_k`・`T_{ijk}=\sum_{r=1}^{2}A_{ir}B_{jr}C_{kr}` | 階数の定義の式のまま。その数の項で書けるか（階数の界で決まるときだけ真か偽）。$T=a\otimes a\otimes a$ は対称と符号も、$P=u\otimes v-v\otimes u$ は交代と階数 2 以下を見る。ほかの、同じベクトルを何度も使う和は断る。`\operatorname{rank}(T)\le2\iff\exists\dots` のように結んだ行は、両側を別々に答えて合わせる |
     | `\min\{r\in\mathbb N\mid\exists a_i,b_i,c_i\in\mathbb R^2,\ T=\sum_{i=1}^{r}a_i\otimes b_i\otimes c_i\}` | CP 階数の定義の式（`\operatorname{rank}` と同じ値） |
     | `\forall\varepsilon>0,\ \exists S\in\mathbb R^{2\times2\times2},\ \operatorname{rank}(S)\le2\land\lVert T-S\rVert<\varepsilon` | 境界階数が 2 以下かの、定義の式 |
     | `\operatorname{symform}(T)`・`\operatorname{symtensor}(x^3+3x^2y)` | 対称テンソル ↔ 斉次多項式。`\operatorname{symform}(T)=\sum_{i,j,k}T_{ijk}x_ix_jx_k`・`=3x^3+12x^2y+\cdots` は、多項式として係数を比べる。交代な行列なら、プリュッカーの関係 $p_{12}p_{34}-p_{13}p_{24}+p_{14}p_{23}=0$ と $u\wedge v$ |

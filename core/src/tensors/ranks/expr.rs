@@ -256,6 +256,10 @@ pub(crate) trait Names {
     fn value(&self, name: &str) -> Got<Option<Value>>;
     /// 関数の定義 `S(h)=…` の、仮の引数と右辺
     fn function(&self, name: &str) -> Option<(Vec<String>, Expr)>;
+    /// 名前 `name` の定義の中へ入る。もう中にいれば（自分を使う定義）false
+    fn enter(&self, name: &str) -> bool;
+    /// いちばん内側の定義から出る
+    fn leave(&self);
 }
 
 /// 文字の多項式の環（文字の残った成分のまま、超行列式を展開する）
@@ -315,8 +319,13 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names, bound: &mut Vec<(String, Value)>
         Expr::Apply { name, primes: 0, args } => {
             let Some((params, body)) = names.function(name).filter(|f| f.0.len() == args.len()) else { return Err(Halt::Not) };
             let given = args.iter().map(|a| eval(a, names, bound)).collect::<Got<Vec<_>>>()?;
+            if !names.enter(name) {
+                return Err(Halt::Not);
+            }
             // 定義の中からは、外の束縛は見えない
-            eval(&body, names, &mut params.into_iter().zip(given).collect())
+            let v = eval(&body, names, &mut params.into_iter().zip(given).collect());
+            names.leave();
+            v
         }
         Expr::Neg(a) => Ok(eval(a, names, bound)?.scaled(&Letters::number(Rad::rational(-Rat::ONE)))),
         Expr::Bin(BinOp::Add, a, b) => {
