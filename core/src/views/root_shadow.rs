@@ -114,6 +114,8 @@ struct Family {
     coefficients: Vec<Program>,
     /// 係数がどれも実数か
     real: bool,
+    /// 先頭の係数の式に x も y も無いか
+    steady: bool,
     /// 有理数の係数の多項式なら、判別式と先頭の係数（文字は x, y の順）
     exact: Option<[MPoly; 2]>,
 }
@@ -225,7 +227,8 @@ impl Family {
             let drop = |p: MPoly| MPoly { n: 2, t: p.t.into_iter().map(|(k, c)| (k[1..].to_vec(), c)).collect() };
             Some([drop(disc), drop(lead)])
         });
-        Ok(Family { unknown: shown, coefficients, real, exact: exact.flatten() })
+        let steady = list.get(coefficients.len() - 1).is_some_and(|c| !c.uses_var("x") && !c.uses_var("y"));
+        Ok(Family { unknown: shown, coefficients, real, steady, exact: exact.flatten() })
     }
 
     fn degree(&self) -> usize {
@@ -461,8 +464,8 @@ fn trace(net: &Net, real: bool, v: &[C], f: Values, depth: usize) -> Zeros {
         for i in 0..n {
             let p: Vec<[f64; 2]> = out.around(net, i, j).into_iter().map(|e| e.1).collect();
             let far = |a: [f64; 2], b: [f64; 2]| ((a[0] - b[0]) / net.step[0]).hypot((a[1] - b[1]) / net.step[1]);
-            // 線が 3 本以上集まるマス（尖った所・交わる所）は、その中だけ細かく
-            if p.len() > 2 && depth < 3 {
+            // 線が 3 本以上集まるマス（尖った所・交わる所）と、入った線が出て行かないマス（1 つの辺を 2 回横切っている）は、その中だけ細かく
+            if (p.len() > 2 || p.len() == 1) && depth < 3 {
                 let fine = net.inside(i, j);
                 let v = f(&fine.nodes());
                 out.segments.extend(trace(&fine, real, &v, f, depth + 1).segments);
@@ -603,6 +606,8 @@ fn parts(net: &Net, walls: [&Zeros; 2], number: &[usize]) -> (Vec<usize>, Vec<(u
             }
         }
     }
+    // 札は、できれば画面の縁から離れた所に
+    let inner = |k: usize| [k % (n + 1), k / (n + 1)].iter().all(|c| *c * 6 >= n && *c * 6 <= 5 * n);
     let mut mark = vec![usize::MAX; all];
     let mut list = Vec::new();
     for start in 0..all {
@@ -613,7 +618,7 @@ fn parts(net: &Net, walls: [&Zeros; 2], number: &[usize]) -> (Vec<usize>, Vec<(u
         mark[start] = list.len();
         while let Some(k) = stack.pop() {
             size += 1;
-            if far[k] > far[best] {
+            if (inner(k), far[k]) > (inner(best), far[best]) {
                 best = k;
             }
             for (m, _) in next(k).into_iter().flatten().filter(|e| e.1) {
@@ -740,21 +745,23 @@ fn picture(row: &Row, f: &Family, surface: bool) -> Result<Scene, String> {
         format!("{}{}", shown.join("、"), if v.len() > 6 { format!(" ほか {} 個", v.len() - 6) } else { String::new() })
     };
     let seen = |z: &Zeros, p: &[[f64; 2]]| match (z.segments.is_empty(), p.is_empty()) {
-        (false, true) => "線".to_string(),
-        (false, false) => format!("線と点 {}", listed(p)),
-        (true, false) => format!("点 {}", listed(p)),
-        _ => "見えている範囲には見つかりません".to_string(),
+        (false, true) => Some("線".to_string()),
+        (false, false) => Some(format!("線と点 {}", listed(p))),
+        (true, false) => Some(format!("点 {}", listed(p))),
+        _ => None,
     };
+    const NOWHERE: &str = "は、見えている範囲には見つかりません";
     s.note(match &f.exact {
         Some([d, _]) if d.as_constant().is_some() => format!("根が重なる所: 判別式がいつも {} なので、ありません", told(d)),
-        Some([d, _]) => format!("根が重なる所: 判別式 {} = 0 の{}", told(d), seen(&fold, &fold_points)),
-        None => format!("根が重なる所（判別式 = 0。数値の近似）: {}", seen(&fold, &fold_points)),
+        Some([d, _]) => seen(&fold, &fold_points).map_or_else(|| format!("根が重なる所（判別式 {} = 0）{NOWHERE}", told(d)), |s| format!("根が重なる所: 判別式 {} = 0 の{s}", told(d))),
+        None => seen(&fold, &fold_points).map_or_else(|| format!("根が重なる所（判別式 = 0）{NOWHERE}（数値の近似）"), |s| format!("根が重なる所（判別式 = 0。数値の近似）: {s}")),
     });
     let away = "この上では次数が下がり、根が無限遠へ逃げる";
     s.note(match &f.exact {
         Some([_, a]) if a.as_constant().is_some() => format!("先頭の係数がいつも {} なので、無限遠へ逃げる根はありません", told(a)),
-        Some([_, a]) => format!("先頭の係数 {} = 0 の{}: {away}", told(a), seen(&gone, &gone_points)),
-        None => format!("先頭の係数が 0 の所（数値の近似）: {}。{away}", seen(&gone, &gone_points)),
+        Some([_, a]) => seen(&gone, &gone_points).map_or_else(|| format!("先頭の係数 {} = 0 の所{NOWHERE}", told(a)), |s| format!("先頭の係数 {} = 0 の{s}: {away}", told(a))),
+        None if f.steady => format!("先頭の係数がいつも {} なので、無限遠へ逃げる根はありません", complex(lv[0])),
+        None => seen(&gone, &gone_points).map_or_else(|| format!("先頭の係数が 0 の所{NOWHERE}（数値の近似）"), |s| format!("先頭の係数が 0 の所（数値の近似）の{s}: {away}")),
     });
     s.note(if f.real {
         let list: Vec<String> = counts.iter().map(|c| format!("{c} 個")).collect();

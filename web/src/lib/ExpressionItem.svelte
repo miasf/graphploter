@@ -2130,6 +2130,8 @@
       <ComplexStrip view={viewOf(item)} hint={complexHint} readout={complexReadout} unread={!!item.error?.startsWith('z を含む式は')} onSwitch={onComplexRow} onView={onComplexView} />
     {/if}
     {#if !draft}<HistoriesToggle {item} {onView} />{/if}
+    <!-- 多項式の項と根（views/polynomialRow.ts）: 押すと行の種類が変わり、下の見せ方の帯が出入りするので、その上に -->
+    {#if polynomial && !draft}<PolynomialButton {item} picture={polynomial} {onView} />{/if}
     <!-- 積分方程式の行は、解の図と核の図で行の種類が変わる。ここが出入りすると、下の「積分核の図」のボタンが動くので出さない（⚙ にはある） -->
     {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
       <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />
@@ -3171,7 +3173,6 @@
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}
       {#if isOpenable(item)}<OpenTerms {item} {onView} />{/if}
       {#if lesson}<LessonButton {item} {lesson} {onView} />{/if}
-      {#if polynomial}<PolynomialButton {item} picture={polynomial} {onView} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
       {#if !spaceRow}<PairChoice {item} {onView} />{/if}
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->

@@ -43,6 +43,8 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
   （`CARGO_BUILD_JOBS=2 CARGO_PROFILE_WASM_FAST_OPT_LEVEL=1 npm run wasm -- --fast`）
 - 今の cargo は、テストの実行ファイルを `target/fasttest/deps/` でなく `target/fasttest/build/graph-core/<番号>/out/名前-<番号>` に置く。
   60 個ずつ `cargo nextest run --cargo-profile fasttest --test 名前 …` で流すと 1 組 2 分ほど（初めの 1 組だけ本体の組み立てに 15 分）で、流したら out/ の実行ファイルを消す（1 組 5.5 GB）
+- 2026-12-29（xv3）: 途中の確かめは、予備のメモリを足し、`CARGO_INCREMENTAL=0 CARGO_PROFILE_FASTTEST_OPT_LEVEL=1 CARGO_PROFILE_FASTTEST_LTO=off CARGO_PROFILE_FASTTEST_CODEGEN_UNITS=64` で
+  本体と触ったテスト 5〜6 個が 9〜12 分（4 並べで 11 GB）。型の誤りだけなら `cargo check` が 3 分。`--example` の道具は本体がもう 1 回要るので、`core/tests/` に一時の写しを置いて `--test` で組み立てると 1 回で済む
 
 ## 共通の決まり（実装の担当はここを読む。2026-12-23）
 

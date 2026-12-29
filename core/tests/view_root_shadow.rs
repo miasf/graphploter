@@ -117,6 +117,17 @@ fn cubic_with_a_cusp() {
     let p = curve(&s, Role::Result);
     assert!(p.len() > 200 && p.iter().all(|q| (4.0 * q[0].powi(3) + 27.0 * q[1] * q[1]).abs() < 1e-5));
     assert!(curve(&s, Role::Warn).is_empty());
+    // 尖点まで切れずに続く: 横に 0.1 ごとの帯の、上と下の枝のどちらにも点がある
+    for k in 1..48 {
+        let (a, b) = (-0.1 * k as f64 - 0.05, -0.1 * k as f64 + 0.05);
+        for side in [-1.0, 1.0] {
+            assert!(p.iter().any(|q| a <= q[0] && q[0] <= b && q[1] * side > 0.0), "{a} {side}");
+        }
+    }
+    // となりどうしの線分がつながっている（切れ目が無い）
+    let ends = s.lines.iter().filter(|l| l.role == Role::Result).flat_map(|l| l.points.chunks_exact(9).map(|c| [[c[0], c[1]], [c[3], c[4]]]).collect::<Vec<_>>()).flatten().collect::<Vec<_>>();
+    let loose = ends.iter().filter(|e| e[0].abs() < 4.9 && ends.iter().filter(|o| (o[0] - e[0]).hypot(o[1] - e[1]) < 2e-2).count() < 2).count();
+    assert_eq!(loose, 0, "切れた端");
     has(&s, &["−4x³ − 27y²", "無限遠へ逃げる根はありません", "1 個・3 個"]);
     // 3 根が重なる原点・2 根が重なる点・ばらばらの点
     let at = |x: f64, y: f64| sheet(&["z^3+xz+y=0"]).set("foldx", x).set("foldy", y).scene(0);
@@ -162,7 +173,7 @@ fn complex_coefficients_give_points() {
     assert_eq!(p.len(), 2, "{p:?}");
     assert!((p[0][0] + 2.0).abs() < 1e-9 && (p[1][0] - 2.0).abs() < 1e-9 && p.iter().all(|q| q[1].abs() < 1e-9));
     assert!(s.fills.is_empty());
-    has(&s, &["実部と虚部の 2 つの条件"]);
+    has(&s, &["実部と虚部の 2 つの条件", "先頭の係数がいつも 1 なので"]);
     // 先頭の係数 x + iy が 0 になるのは原点だけ
     let s = shadow(&["(x+iy)z^2+z+1=0"]);
     let far: Vec<f64> = s.points.iter().filter(|l| l.role == Role::Warn).flat_map(|l| l.points.clone()).collect();
