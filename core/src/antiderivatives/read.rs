@@ -181,6 +181,12 @@ pub(super) fn side(text: &str, ctx: &Ctx) -> Option<Side> {
     if let Some(s) = set_builder(text, ctx) {
         return Some(s);
     }
+    // {x²/2+C ∣ C∈ℝ}: 文字が 1 つだけなら
+    if let Some((_, g)) = shifts(text) {
+        let moving: Vec<String> = letters(&g).into_iter().filter(|n| ctx.open(n)).collect();
+        let [v] = moving.as_slice() else { return None };
+        return Some(Side::Functions { var: v.clone(), body: format!("@diff({})({g})", crate::views::written(v)), shift: None, said: Vec::new() });
+    }
     if !text.contains("@int(") {
         return None;
     }
@@ -379,6 +385,23 @@ fn letter_like(name: &str) -> bool {
     name.chars().all(|c| c.is_alphanumeric() || "_{}".contains(c)) && !matches!(name, "x" | "y" | "z" | "t" | "u" | "v")
 }
 
+/// $\{G(x)+C\mid C\in\mathbb R\}$ の $G(x)+C$（$C$ は和の項 1 つ）と、$C$ を外した $G(x)$
+pub(super) fn shifts(text: &str) -> Option<(String, String)> {
+    let inner = bare(text).strip_prefix('⦃')?.strip_suffix('⦄')?;
+    let parts = crate::views::split_outside(inner, '∣')?;
+    let [point, cond] = parts.as_slice() else { return None };
+    let letter = tight(&cond.text).strip_suffix("∈ℝ")?.to_string();
+    let none = Params::new();
+    if !(Ctx { lines: Vec::new(), params: &none }).constant(&crate::views::unwritten(&letter)) {
+        return None;
+    }
+    let list = terms(&point.text)?;
+    let (own, rest): (Vec<_>, Vec<_>) = list.into_iter().partition(|(_, t)| tight(t) == letter);
+    let rest: Vec<String> = rest.into_iter().map(|(neg, t)| if neg { format!("-({t})") } else { t }).collect();
+    let clean = own.len() == 1 && !rest.is_empty() && !letters(&rest.concat()).contains(&crate::views::unwritten(&letter));
+    clean.then(|| (point.text.trim().to_string(), sum(&rest)))
+}
+
 /// `⦃F∣F'=f⦄`・`⦃F∣(F:ℝ→ℝ)∧(F'(x)=f)⦄`
 fn set_builder(text: &str, ctx: &Ctx) -> Option<Side> {
     let inner = text.strip_prefix('⦃')?.strip_suffix('⦄')?;
@@ -393,7 +416,12 @@ fn set_builder(text: &str, ctx: &Ctx) -> Option<Side> {
     let mut conds: Vec<&str> = all.iter().map(|c| bare(&c.text)).collect();
     conds.retain(|c| !c.split_once(':').is_some_and(|(a, b)| a.trim() == name && plain(b)));
     let [cond] = conds[..] else { return None };
-    let (own, var, body) = slope(cond, ctx)?;
+    let Some((own, var, body)) = slope(cond, ctx) else {
+        // dF = P dx + Q dy
+        let (left, right) = cond.split_once('=')?;
+        let formal = tight(left) == format!("d{name}") && crate::forms::is_form(right, &ctx.lines, ctx.params);
+        return formal.then(|| Side::Form { text: format!("({})", right.trim()), said: Vec::new() });
+    };
     (own == name).then(|| Side::Functions { var, body, shift: None, said: Vec::new() })
 }
 
@@ -421,6 +449,8 @@ pub(super) enum Shape {
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Other {
     Family(Side),
+    /// $\{G(x)+C\mid C\in\mathbb R\}$ の $G(x)+C$
+    Shifts(String),
     Text(String),
 }
 
@@ -479,6 +509,13 @@ pub(super) fn shape(line: &str, ctx: &Ctx) -> Option<Shape> {
         return (letter_like(&name) && ctx.open(&name)).then_some(Shape::Named { name, args: vec![var], side: own });
     }
     let (a, b) = (side(&left, ctx), side(&right, ctx));
+    if !member {
+        for (family, set) in [(&a, &right), (&b, &left)] {
+            if let (Some(f @ Side::Functions { .. }), Some((g, _))) = (family, shifts(set)) {
+                return Some(Shape::Equal(f.clone(), Other::Shifts(g)));
+            }
+        }
+    }
     match (a, b) {
         (Some(a), Some(b)) if !member => Some(Shape::Equal(a, Other::Family(b))),
         (Some(a), None) if !member => Some(Shape::Equal(a, Other::Text(right))),
@@ -512,5 +549,5 @@ fn undeclared(line: &str) -> String {
 
 /// 不定積分の行かもしれない文（字だけを見て、早く帰るため）
 pub(super) fn hinted(line: &str) -> bool {
-    has_indefinite(line) || line.contains('=') && (line.contains('\'') || line.contains("@diff(") || line.contains("dF")) || line.contains("@int(") && line.contains('+')
+    has_indefinite(line) || line.contains('⦃') && line.contains("∈ℝ") && line.contains(['C', 'K', 'c']) || line.contains('=') && (line.contains('\'') || line.contains("@diff(") || line.contains("dF") || line.contains("⦃") && line.contains('d')) || line.contains("@int(") && line.contains('+')
 }

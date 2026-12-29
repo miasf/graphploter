@@ -19,6 +19,8 @@ pub(super) enum Right {
     Text(String, bool),
     /// もう 1 つの不定積分（文字・中身）
     Family(String, String),
+    /// 1 つの定数だけを足した関数の集まり $\{G(x)+C\mid C\in\mathbb R\}$ の $G(x)+C$
+    Shifts(String),
 }
 
 /// 右辺の、積む文字によらない決めていない関数 $C(y)$ を、文字 $C$ に
@@ -54,26 +56,27 @@ pub(super) fn without_constants(text: &str, ctx: &Ctx) -> String {
     if kept.is_empty() { "0".into() } else { kept.concat().trim_start_matches('+').to_string() }
 }
 
-/// 積む文字を入れて呼んでいる、決めていない関数の名前
-fn unknown_function(text: &str, var: &str, params: &Params) -> Option<String> {
-    let s = Scan::new(text)?;
-    (0..s.len_tokens()).find_map(|k| {
-        let Some(Tok::Var(n)) = s.tok(k) else { return None };
-        let calls = s.tok(k + 1) == Some(&Tok::LParen) && matches!(n.as_str(), "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "varphi" | "psi") && !params.contains_key(n) && !crate::expand::is_defined(n);
-        let close = s.close(k + 1).filter(|_| calls)?;
-        s.arguments(k + 1, close).iter().any(|a| a == &crate::views::written(var)).then(|| n.clone())
-    })
-}
-
 const HOLDS: &str = "成り立つ（真）";
 const FAILS: &str = "成り立たない（偽）";
 
 /// 等式の答え（この道で決めないなら None）
 pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<String> {
     let x = crate::expand::screen_name(var);
-    let texts = [Some(body), match right { Right::Text(t, _) | Right::Family(_, t) => Some(t.as_str()) }];
-    if let Some(n) = texts.into_iter().flatten().find_map(|t| unknown_function(t, var, row.params)) {
-        return Some(format!("決められません。関数 {} を決めた行（{0}({x}) = …）を足すと、真か偽かが分かります", crate::expand::screen_name(&n)));
+    let text = match right {
+        Right::Text(t, _) | Right::Family(_, t) | Right::Shifts(t) => t.as_str(),
+    };
+    let names = super::formal::unknown(&format!("{body}+({text})"), row.params);
+    if !names.is_empty() {
+        let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
+        let answer = match right {
+            Right::Family(v, b) => super::formal::same(body, &if v == var { b.clone() } else { super::read::renamed(b, v, var) }, var, &names, row.params),
+            _ => super::formal::holds(body, text, var, &names, row.params),
+        };
+        return Some(match answer {
+            Some(true) => format!("{HOLDS}。どの関数 {shown} でも、右辺を {x} で微分すると、積分の中身と同じ（微分できて、式に値のある所で）"),
+            Some(false) => format!("{FAILS}。どの {shown} でも成り立つ等式ではありません（右辺を {x} で微分しても、積分の中身と同じ式になりません）"),
+            None => format!("決められません。関数 {shown} を決めた行（{}({x}) = …）を足すと、真か偽かが分かります", crate::expand::screen_name(&names[0])),
+        });
     }
     match right {
         Right::Family(v, b) => {
@@ -102,6 +105,13 @@ pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<
             }
             Some(format!("中身が同じかを、式のまま決められません（調べた {x} の値では同じでした）"))
         }
+        // 定義域が分かれていれば、区間ごとに別の定数の関数が、左にだけ入る
+        Right::Shifts(text) => {
+            let source = format!("@int({})({body})={text}", crate::views::written(var));
+            let kind = judged(&Row { source: &source, ..*row }, var, body, &Right::Text(text.clone(), true))?;
+            let split = named::parsed(body).and_then(|e| domain::of(&e, var, row.params)).is_some_and(|d| d.note(&x).is_some());
+            Some(if kind.starts_with(HOLDS) && split { format!("{FAILS}。右の集合は、全部の区間で同じ C の関数だけです。左には、区間ごとに別の定数を足した関数も入ります") } else { kind })
+        }
         Right::Text(text, _) if text.trim_start().starts_with("@cases(") => branches(row, var, body, text),
         Right::Text(text, sure) => {
             let line = Settings::parse("line=true");
@@ -129,6 +139,15 @@ pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<
                 Checked::Fine => Some(kind),
             }
         }
+    }
+}
+
+/// ≠・∉ の行の答え
+pub(super) fn denied(kind: String) -> String {
+    match (kind.strip_prefix(HOLDS), kind.strip_prefix(FAILS)) {
+        (Some(why), _) => format!("{FAILS}{why}"),
+        (_, Some(why)) => format!("{HOLDS}{why}"),
+        _ => kind,
     }
 }
 

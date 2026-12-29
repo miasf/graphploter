@@ -6,6 +6,7 @@
 //! | [`domain`] | 中身の定義域が、いくつの区間に分かれるか（積分定数は区間ごとに 1 つ） |
 //! | [`named`] | $F(x)=\int f\,dx$ と名前を付けたもの。条件の行 $F(0)=1$ で定数を決める |
 //! | [`claims`] | 等式 $\int f\,dx=F+C$・$\{F\mid F'=f\}=\int f\,dx$・$x^2\in\int2x\,dx$ の真偽 |
+//! | [`formal`] | 決めていない関数の等式 $\int F'(x)\,dx=F(x)+C$・部分積分 |
 //! | [`figure`] | 曲線の族と、向きの場 |
 //!
 //! 入口は [`open`]（定義の行と、これから読む行を書き直す。[`crate::generic::install`] が、ほかの読みより先に呼ぶ）。行の答えはそこで決めて
@@ -17,6 +18,7 @@
 mod claims;
 mod domain;
 mod figure;
+mod formal;
 mod named;
 mod read;
 
@@ -86,7 +88,7 @@ enum Action {
     /// 答えの文だけの行。`latex` は右下の式
     Told { kind: String, latex: Option<String> },
     /// 等式・∈ の真偽
-    Claim { var: String, body: String, right: claims::Right },
+    Claim { var: String, body: String, right: claims::Right, denied: bool },
     /// 図は今までの道で、注だけ足す
     Note,
     Refused(String),
@@ -145,7 +147,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if pieces.len() > 1 || pieces[0] != own {
         return open_listed(&pieces, &others, rows, params);
     }
-    let shape = read::shape(&own, &Ctx { lines: others.clone(), params });
+    // ∫x dx ≠ x²/3 + C・x² ∉ ∫x dx は、等式・∈ の打ち消し
+    let no = read::has_indefinite(&own) && own.matches(['≠', '∉']).count() == 1 && !own.contains(['=', '∈']);
+    let asked = if no { own.replace('≠', "=").replace('∉', "∈") } else { own.clone() };
+    let shape = read::shape(&asked, &Ctx { lines: others.clone(), params }).filter(|s| !no || matches!(s, Shape::Equal(Side::Functions { .. }, _)));
     let defines = matches!(shape, Some(Shape::Named { .. }));
     let mut all = others.clone();
     if defines {
@@ -153,7 +158,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     let (solved, _) = named::solve(&all, &own, params);
     let plain: Vec<&str> = all.iter().filter(|l| !solved.iter().any(|s| s.family.line == l.trim())).copied().collect();
-    let kept = decide(&own, shape, &plain, &solved, params);
+    let mut kept = decide(&asked, shape, &plain, &solved, params);
+    if let Some((Kept { action: Action::Claim { denied, .. }, .. }, _)) = &mut kept {
+        *denied = no;
+    }
     if let Some((k, text)) = kept {
         if let (Some(r), Some(t)) = (rows.first_mut(), text) {
             *r = t;
@@ -242,6 +250,10 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
                         let Some(t) = &p.found else { return Some((kept(Action::Told { kind: p.why, latex: None }, notes, used, vec![text]), None)) };
                         let note = format!("dF = ω となる関数 F = {} + C のうち、C = 0 の 1 つ", crate::forms::shown(t));
                         let latex = format!("{}+C", named::tex(t));
+                        if !p.names.iter().all(|n| crate::equation::coord_index(n).is_some()) {
+                            let kind = format!("不定積分 {} + C（dF = ω となる関数 F の全部）", crate::forms::shown(t));
+                            return Some((kept(Action::Told { kind, latex: Some(latex) }, notes, used, vec![text]), None));
+                        }
                         let engine = crate::forms::engine_text(t)?;
                         Some((kept(Action::Surface { latex: Some(latex), name: None, note }, notes, used, vec![text]), Some(engine)))
                     }
@@ -334,11 +346,15 @@ fn decide(own: &str, shape: Option<Shape>, plain: &[&str], solved: &[Solved], pa
                     let t = claims::constant_functions(&claims::called(&t, &var, &ctx), &var, &ctx);
                     let text = format!("@int({})({body})={t}", crate::views::written(&var));
                     let sure = !own.starts_with("@int(") || own.contains('∈');
-                    Some((kept(Action::Claim { var, body: body.clone(), right: claims::Right::Text(t.clone(), sure) }, said, [names_in(&body), names_in(&t)].concat(), vec![body, t]), Some(text)))
+                    Some((kept(Action::Claim { var, body: body.clone(), right: claims::Right::Text(t.clone(), sure), denied: false }, said, [names_in(&body), names_in(&t)].concat(), vec![body, t]), Some(text)))
+                }
+                (Side::Functions { var, body, said, .. }, Other::Shifts(t)) => {
+                    let texts = vec![body.clone(), t.clone()];
+                    Some((kept(Action::Claim { var, body, right: claims::Right::Shifts(t), denied: false }, said, texts.iter().flat_map(|t| names_in(t)).collect(), texts), None))
                 }
                 (Side::Functions { var, body, said, .. }, Other::Family(Side::Functions { var: v, body: b, .. })) => {
                     let texts = vec![body.clone(), b.clone()];
-                    Some((kept(Action::Claim { var, body, right: claims::Right::Family(v, b) }, said, texts.iter().flat_map(|t| names_in(t)).collect(), texts), None))
+                    Some((kept(Action::Claim { var, body, right: claims::Right::Family(v, b), denied: false }, said, texts.iter().flat_map(|t| names_in(t)).collect(), texts), None))
                 }
                 // 1 次形式は、右辺を微分した等式 dg = ω に
                 (Side::Form { text, .. }, Other::Text(g)) => {
@@ -464,12 +480,42 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
         }
     }
     let related = own.contains(['=', '<', '>', '≤', '≥', '≠']);
+    // F(2) ≠ 2 は、等式の打ち消し
+    let denied = own.matches('≠').count() == 1 && !own.contains(['=', '<', '>', '≤', '≥']);
+    let written = own;
+    let equal = own.replace('≠', "=");
+    let own = if denied { equal.as_str() } else { own };
     let read = if related { named::gap(own, params, symbols).map(|(t, r)| (t, Some(r))) } else { named::parsed(own).and_then(|e| named::value(&e, params, symbols)).map(|t| (t, None)) };
-    let Some((t, rel)) = read else { return numerically(own, related, names, symbols, params).or_else(|| Some((Action::Note, vec![drawn_note(names)]))) };
+    let Some((t, rel)) = read else {
+        if let Some(crate::parser::Expr::Tuple(items)) = named::parsed(own).filter(|_| !related) {
+            let parts: Option<Vec<Term>> = items.iter().map(|e| named::value(e, params, symbols)).collect();
+            let still = |t: &Term| {
+                let mut v = Vec::new();
+                crate::exact::solve::collect_syms(t, &mut v);
+                v.iter().all(|n| symbols.contains(n) || params.contains_key(n))
+            };
+            if let Some(v) = parts.filter(|v| v.iter().all(still) && v.iter().any(|t| !named::symbols_in(t).is_empty())) {
+                let shown: Vec<(String, String)> = v.iter().map(|t| named::spoken(t, symbols)).collect();
+                let join = |f: fn(&(String, String)) -> &String| shown.iter().map(|s| f(s).as_str()).collect::<Vec<_>>().join(", ");
+                let hint = format!("{} を決める行を足すと、点が決まります", names.join("・"));
+                return Some((Action::Told { kind: format!("積分定数によって動く点: ({})", join(|s| &s.0)), latex: Some(format!(r"\left({}\right)", join(|s| &s.1))) }, vec![hint]));
+            }
+        }
+        if let Some(done) = numerically(own, related, names, symbols, params).filter(|_| !denied) {
+            return Some(done);
+        }
+        // 描く行（文字が残る）は、C = 0 の 1 つで。文の行は、真とも偽とも言わない
+        let logical = own.contains(['∀', '∃', '⇒', '⇔', '∧', '∨', '¬', '∈', '⦃']) || own.contains("@exists") || own.contains("@forall");
+        let moves = names_in(own).iter().any(|n| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "t" | "u" | "v")) && !logical;
+        if moves || only_slopes(own, names) {
+            return Some((Action::Note, if only_slopes(own, names) { Vec::new() } else { vec![drawn_note(names)] }));
+        }
+        return Some((Action::Told { kind: "積分定数が決まっていないので、決められません".into(), latex: None }, vec![format!("{} を決める行（{}(0) = 1 など）を足してください", names.join("・"), names[0])]));
+    };
     let t = crate::exact::vanish::at_sliders(&t, params).map(|t| crate::exact::vanish::simple(&t, &Default::default())).unwrap_or(t);
     let left = named::symbols_in(&t);
     if left.is_empty() {
-        return proved(own, plain, solved, params);
+        return if denied { None } else { proved(own, plain, solved, params) };
     }
     let mut free = Vec::new();
     crate::exact::solve::collect_syms(&t, &mut free);
@@ -511,15 +557,14 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
     let kind = if let Some((slope, root)) = named::linear(&t, s) {
         let up = crate::exact::values::real_sign(&slope).unwrap_or(1) > 0;
         let sign = match rel {
+            Rel::Eq if denied => "≠",
             Rel::Eq => "=",
             Rel::Lt => if up { "<" } else { ">" },
             Rel::Le => if up { "≤" } else { "≥" },
             Rel::Gt => if up { ">" } else { "<" },
             Rel::Ge => if up { "≥" } else { "≤" },
-            #[allow(unreachable_patterns)]
-            _ => "≠",
         };
-        if rel == Rel::Eq && named::is_condition(own, params) {
+        if rel == Rel::Eq && !denied && named::is_condition(written, params) {
             notes.push(format!("この行を {} の条件として使い、ほかの行では {c} = {} にします", names.join("・"), say(&root)));
         } else {
             notes.push(hint);
@@ -529,6 +574,7 @@ fn undetermined_with(own: &str, plain: &[&str], solved: &[Solved], params: &Para
         notes.push(hint);
         let budget = crate::exact::Budget::new(crate::exact::DEFAULT_WORK);
         match crate::exact::solve::solve_zero(&t, s, &budget, 1).and_then(|r| crate::exact::solve::verify(&t, s, r)) {
+            _ if denied => format!("{c} による（{c} の値で変わります）"),
             Ok(r) if rel == Rel::Eq && !r.all && r.families.is_empty() && r.spans.is_empty() && !r.points.is_empty() => {
                 format!("{c} による（{c} = {} のときだけ成り立ちます）", r.points.iter().map(say).collect::<Vec<_>>().join("、"))
             }
@@ -603,6 +649,11 @@ fn together(own: &str, plain: &[&str], solved: &[Solved], params: &Params) -> Op
     (!found.is_empty()).then(|| (Action::Told { kind: format!("C による（{} のときだけ、全部成り立ちます）", found.join("、")), latex: None }, vec![format!("この行を {} の条件として使います", names.join("・"))]))
 }
 
+/// 不定積分を、導関数 F′ としてだけ使っているか（積分定数は消える）
+fn only_slopes(own: &str, names: &[String]) -> bool {
+    Scan::new(own).is_some_and(|s| names.iter().all(|n| s.uses(n).all(|k| s.after_primes(k) > k + 1)))
+}
+
 fn drawn_note(names: &[String]) -> String {
     format!("{} の積分定数は決まっていないので、C = 0 の 1 つで描いています", names.join("・"))
 }
@@ -652,7 +703,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
             notes.iter().for_each(|n| crate::expand::add_note(n));
             Ok(Shaped::No)
         }
-        Action::Claim { var, body, right } => Ok(match claims::judged(row, &var, &body, &right) {
+        Action::Claim { var, body, right, denied } => Ok(match claims::judged(row, &var, &body, &right).map(|k| if denied { claims::denied(k) } else { k }) {
             Some(kind) => Shaped::Scene(Scene { notes, ..Scene::new(kind) }),
             None => Shaped::No,
         }),

@@ -238,8 +238,31 @@ fn equalities() {
     holds("@int(y)(x^(2)y) =((x^(2)y^(2))/(2))+C(x)");
     // 文字の無い行は、新しく打った行だけ（保存した行は x の方程式）
     assert!(see("@int(x)(x) =((x^(2))/(2))").kind.contains("積分定数を除いて等しい"));
-    // 決めていない関数の式は、真とも偽とも言わない
-    assert!(see("@int(x)(f(x)) =F(x)+C").kind.starts_with("決められません"));
+    // 打ち消し
+    holds("@int(x)(x) ≠((x^(2))/(3))+C");
+    fails("@int(x)(x) ≠((x^(2))/(2))+C");
+    // {G(x) + C ∣ C ∈ ℝ}: 定義域が分かれていれば、区間ごとに別の定数の関数が入らない
+    holds("@int(x)(x) =⦃((x^(2))/(2))+C∣C∈ℝ⦄");
+    fails("@int(x)(x) =⦃((x^(2))/(3))+C∣C∈ℝ⦄");
+    fails("@int(x)(((1)/(x))) =⦃ln abs(x)+C∣C∈ℝ⦄");
+}
+
+/// 決めていない関数のままの公式
+#[test]
+fn formulas_for_any_functions() {
+    holds("@int(x)(F'(x)) =F(x)+C");
+    fails("@int(x)(F'(x)) =2F(x)+C");
+    fails("@int(x)(f(x)) =F(x)+C");
+    // 部分積分・置換積分・対数微分
+    holds("@int(x)(f'(x)g(x)) =f(x)g(x)- @int(x)(f(x)g'(x))");
+    fails("@int(x)(f'(x)g(x)) =f(x)g(x)+ @int(x)(f(x)g'(x))");
+    holds("@int(x)(f'(g(x))g'(x)) =f(g(x))+C");
+    fails("@int(x)(f'(g(x))) =f(g(x))+C");
+    holds("@int(x)(((f'(x))/(f(x)))) =ln abs(f(x))+C");
+    fails("@int(x)(((f'(x))/(f(x)))) =((1)/(f(x)))+C");
+    // 線形性はあり、積にはばらせない
+    holds("@int(x)(f(x)+g(x)) = @int(x)(f(x)) + @int(x)(g(x))");
+    fails("@int(x)(f(x)g(x)) = @int(x)(f(x)) @int(x)(g(x))");
 }
 
 #[test]
@@ -319,6 +342,10 @@ fn other_names_and_sliders() {
     holds("F(x)= @int(x)(x) ; F(2)>F(1)");
     fails("F(x)= @int(x)(x) ; F(2)<F(1)");
     depends("F(x)= @int(x)(x) ; F(2)>0", "C > −2 のときだけ");
+    depends("F(x)= @int(x)(x) ; F(2)≠2", "C ≠ 0 のときだけ");
+    holds("F(x)= @int(x)(x) ; F(0)=1 ; F(2)≠2");
+    fails("F(x)= @int(x)(x) ; F(0)=1 ; F(2)≠3");
+    depends("F(x)= @int(x)(x) ; (2,F(2))", "(2, 2+C)");
     depends("F(x)= @int(x)(x) ; F(2)^(2)=4", "C = −4、0 のときだけ");
     fails("F(x)= @int(x)(x) ; F(2)^(2)=-1");
     // 2 つの不定積分の定数は、別のもの
