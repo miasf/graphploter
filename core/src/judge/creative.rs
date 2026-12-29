@@ -612,6 +612,42 @@ struct Sum {
     g: Vec<Piece>,
 }
 
+/// 係数 D が、番号 `n` が `start` 以上のどの段でも 0 にならないか（主張の範囲より手前の段も通る）。そのために正でなければならない式を返す
+fn unbroken(d: &MPoly, n: usize, start: &Lin) -> Option<Vec<Lin>> {
+    let mut later = start.clone();
+    later.v[n] += 1;
+    // t = n − start ≥ 0 の多項式
+    let p = compose(d, n, &later.poly())?;
+    if p.deg_in(n) == 0 {
+        return Some(Vec::new());
+    }
+    // 番号 n の無い因数は、主張の値で確かめる
+    let content = parts(&p, n).iter().filter(|c| !c.is_zero()).fold(MPoly::zero(DIM), |g, c| gcd(&g, c));
+    let h = quotient(&p, &content)?;
+    let zero = Rat::ZERO;
+    let start_term = h.t.get(&vec![0u32; DIM]).filter(|c| **c != zero);
+    if let Some(first) = start_term {
+        if h.t.values().all(|c| (*c > zero) == (*first > zero)) {
+            // ほかの文字も 0 以上なら、足すだけなので 0 にならない（整数なので v > −1）
+            return Some((0..DIM).filter(|i| *i != n && h.deg_in(*i) > 0).map(|i| { let mut l = Lin::number(1); l.v[i] = 1; l }).collect());
+        }
+    }
+    // 1 文字なら、根の大きさの限りまで 1 つずつ
+    ((0..DIM).all(|i| i == n || h.deg_in(i) == 0)).then_some(())?;
+    let c: Vec<Rat> = parts(&h, n).iter().map(|c| c.as_constant()).collect::<Option<_>>()?;
+    let top = c.last()?.clone();
+    let size = |r: &Rat| if *r < zero { &zero - r } else { r.clone() };
+    let bound = c.iter().map(|x| size(&(x / &top))).max()? + rat(1);
+    (bound < rat(10_000)).then_some(())?;
+    let mut t = 0i64;
+    while rat(t) <= bound {
+        let at = c.iter().rev().fold(zero.clone(), |s, x| &(&s * &rat(t)) + x);
+        (at != zero).then_some(())?;
+        t += 1;
+    }
+    Some(Vec::new())
+}
+
 /// 番号 `n` の漸化式で示す。使った条件（正・0 でない）を返す
 fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     let (rise, fall) = (s.hi.v[n], s.lo.v[n]);
@@ -724,6 +760,14 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     if !vanishes(gap)? {
         return None;
     }
+    // D = 0 なら C f(n) そのものがたたみ込めて、C ≠ 0 の番号では、初めの番号なしに S(n) = g(n)（Σ(−1)^k C(n,k) = 0）
+    if d.is_zero() {
+        positive.extend(s.g.iter().flat_map(|p| p.gammas.iter().filter(|(_, m)| **m > 0).map(|(l, _)| l.clone())));
+        positive.retain(|l| !l.is_number() || l.c <= 0);
+        positive.sort();
+        positive.dedup();
+        return Some((positive, vec![c.mul(&den).ok()?]));
+    }
     // 初めの番号: h − l が 0 以上になる、いちばん小さい n
     let width = s.hi.plus(&s.lo, -1);
     let mut start = Lin::number((-width.c).div_euclid(slope) + i64::from((-width.c).rem_euclid(slope) != 0));
@@ -743,14 +787,27 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     for p in &s.g {
         first.push(scaled(&at(p, n, &start)?, &one, -1)?);
     }
-    if !vanishes(first)? {
-        return None;
+    let mut nonzero = vec![whole.clone()];
+    let based = vanishes(first)?;
+    if let Some(also) = unbroken(&whole, n, &start).filter(|_| based) {
+        positive.extend(also);
+    } else {
+        // C = 0 なら f(n+1) だけでたたみ込める。段はつながらず、D(n−1) ≠ 0 の番号（初めの番号のほか）で S(n) = g(n)
+        c.is_zero().then_some(())?;
+        let mut before = Lin::number(-1);
+        before.v[n] = 1;
+        let mut from = start.clone();
+        from.v[n] -= 1;
+        nonzero = vec![compose(&whole, n, &before.poly())?, from.poly()];
     }
+    // 段の階乗の中も、初めの番号から正
+    let early: Vec<Lin> = positive.iter().filter(|l| l.v[n] > 0).map(|l| l.put(n, &start)).collect();
+    positive.extend(early);
     positive.extend(s.g.iter().flat_map(|p| p.gammas.iter().filter(|(_, m)| **m > 0).map(|(l, _)| l.clone())));
     positive.retain(|l| !l.is_number() || l.c <= 0);
     positive.sort();
     positive.dedup();
-    Some((positive, vec![whole]))
+    Some((positive, nonzero))
 }
 
 fn poly_expr(p: &MPoly, names: &[Term]) -> Option<Expr> {
@@ -874,4 +931,32 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], orde
         }
     }
     Some(Proof { needs })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 主張の範囲より手前で係数が 0 になる漸化式は、つながった段と見ない
+    #[test]
+    fn a_chain_with_a_missing_step() {
+        let n = |c: i64| {
+            let mut l = Lin::number(c);
+            l.v[1] = 1;
+            l.poly()
+        };
+        let from = |c: i64| unbroken(&n(-3), 1, &Lin::number(c)).is_some();
+        assert!(!from(0) && !from(3) && from(4));
+        assert!(unbroken(&n(2), 1, &Lin::number(0)).is_some_and(|v| v.is_empty()));
+        // (n−1)(n+2) は 1 で切れる。n²+1 は切れない
+        let p = n(-1).mul(&n(2)).unwrap();
+        assert!(unbroken(&p, 1, &Lin::number(0)).is_none() && unbroken(&p, 1, &Lin::number(2)).is_some());
+        assert!(unbroken(&n(0).mul(&n(0)).unwrap().add(&MPoly::one(DIM)).unwrap(), 1, &Lin::number(0)).is_some());
+        // ほかの文字の混ざる n + m + 1 は、m ≥ 0 のときだけ
+        let mut m = Lin::number(1);
+        (m.v[1], m.v[2]) = (1, 1);
+        assert_eq!(unbroken(&m.poly(), 1, &Lin::number(0)).map(|v| v.len()), Some(1));
+        m.v[2] = -1;
+        assert!(unbroken(&m.poly(), 1, &Lin::number(0)).is_none());
+    }
 }

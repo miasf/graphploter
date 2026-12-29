@@ -44,6 +44,12 @@ fn for_all_numbers() {
         ("@forall(n∈ℕ) @forall(x∈ℝ) @sum(k,0,n) nCr(n,k) x^k = (1+x)^n", true),
         ("@forall(m∈ℕ) @forall(n∈ℕ) @forall(r∈ℕ) @sum(k,0,r) nCr(m,k) nCr(n,r-k) = nCr(m+n,r)", true),
         ("@forall(n∈ℕ) @forall(r∈ℕ) r≤n ⇒ @sum(j,r,n) nCr(j,r) = nCr(n+1,r+1)", true),
+        // 項がそのままたたみ込める和（0 番目だけ違う）
+        ("@forall(n∈ℕ) @sum(k,0,n) (-1)^k nCr(n,k) = 0", true),
+        ("@forall(n∈ℕ) @sum(k,0,n) (-1)^k nCr(n,k) = 1", false),
+        ("@forall(n∈(ℤ∩[0,∞))) @sum(k,0,n) (-1)^k nCr(n,k) = 0", false),
+        ("@forall(n∈ℕ) n≥2 ⇒ @sum(k,0,n) (-1)^k k nCr(n,k) = 0", true),
+        ("@forall(n∈ℕ) @sum(k,0,n) (-1)^k k nCr(n,k) = 0", false),
         // n が負の整数なら、和は空で 0
         ("@forall(n∈ℤ) @sum(k,0,n) nCr(n,k) = 2^n", false),
     ]);

@@ -1576,6 +1576,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **素数を動く文** $\forall p\in\mathbb P\ (p>3\Rightarrow24\mid p^2-1)$ は、小さい素数を 1 つずつ、大きい素数を法と互いに素な余りの類ごとに確かめる（`core/src/judge/primes.rs`）。`p\equiv\pm1\pmod6` も読む
 - **番号の漸化式で示す等式** $\sum_{k=0}^n\binom nk^2=\binom{2n}n$・$\sum_{k=0}^n\binom nk a^kb^{n-k}=(a+b)^n$・$\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}$ は、和が満たす番号の漸化式を求めて、右辺も同じ漸化式を満たすことと
   初めの値で真と示す（`core/src/judge/creative.rs`）。$n^2<2^n$（$n\ge5$）・$2^n<n!$（$n\ge4$）は、条件の下端から始める帰納法（`core/src/judge/induction.rs`）
+- **データの並び** $x=[1,2,3,4]$ は、$x_i$ や $\bar x$ を使う行の中では番号の付いた数（$\frac14\sum_{i=1}^4(x_i-\bar x)^2=\frac54$ が真）。$\bar x$ は角括弧の並びの平均（`core/src/textbook/short_rows/data_lists.rs`）。
+  使う行が無ければ、今までどおり直線 $x=1$・$x=2$・…
 - **約数の和の等式** $\sum_{d\mid n}\varphi(d)=n$・$\sum_{d\mid n}\mu(d)\frac nd=\varphi(n)$ は、両辺が乗法的なことと、素数べきでの値が等しいことで真と示す（`core/src/judge/arithmetic.rs`）。違う等式は小さい $n$ を反例に挙げる
 - **条件と余りの書き方**: $\forall n\in\mathbb N\ (n\ge5),\ P$・$\forall n\ge5,n\in\mathbb N,\ P$ は「条件を満たすどの $n$ でも $P$」。$n^2\equiv0,1\pmod4$・$n^2\equiv0\text{ または }1\pmod4$ は並べた余りのどれか、
   $n^2\not\equiv2,3\pmod4$ はどれでもない、$p\equiv\pm1\pmod6$ はどちらか（`web/src/lib/statementSpellings.ts`）。`\operatorname{LCM}`・`\operatorname{GCD}` は lcm・gcd、等式の中の立体の $\mathrm B(2,3)$ はベータ関数

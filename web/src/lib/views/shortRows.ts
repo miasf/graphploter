@@ -17,11 +17,11 @@ const PRODUCT = new RegExp(String.raw`^\s*@falling\(\s*(${NAME})\s*[*⊛]\s*(${N
 /** 1 つの文字の大きさの条件 */
 const SIZE = new RegExp(String.raw`^\s*(?:[\d.]+\s*<=?\s*)?abs\(\s*(${NAME})\s*(?:[+-]\s*[\d.i]+\s*)?\)\s*[<>]=?\s*[\d.]+\s*$`)
 
-/** 座標と同じ字の数の並び x=(0,1,0,0)（座標の字なので、定義としては渡らない） */
-const LIST = /^\s*([xyz])\s*=\s*\((?=[^()]*,)[^xyz=<>∈]*\)\s*$/
-/** 並びの字 `v` を、番号の付いた項 x_1・x_(n) か、変換・たたみ込みの相手として使うか */
+/** 座標と同じ字の数の並び x=(0,1,0,0)・データ x=[1,2,3]（座標の字なので、定義としては渡らない） */
+const LIST = /^\s*([xyz])\s*=\s*(?:\((?=[^()]*,)[^xyz=<>∈]*\)|\[(?=[^[\]]*,)[^xyz=<>∈[\]]*\])\s*$/
+/** 並びの字 `v` を、番号の付いた項 x_1・x_(n) か、平均 x̄・変換・たたみ込みの相手として使うか */
 const usesList = (text: string, v: string) =>
-  new RegExp(String.raw`(?<![A-Za-z_@{])${v}\s*_`).test(text) || (/\{(?:i?dft|i?fft)\}|⊛|@cyclic|@falling\(/.test(text) && new RegExp(String.raw`(?<![A-Za-z_@{])${v}(?![A-Za-z_}])`).test(text))
+  new RegExp(String.raw`(?<![A-Za-z_@{])${v}\s*_|conj\(\s*${v}\s*\)`).test(text) || (/\{(?:i?dft|i?fft)\}|⊛|@cyclic|@falling\(/.test(text) && new RegExp(String.raw`(?<![A-Za-z_@{])${v}(?![A-Za-z_}])`).test(text))
 /** 名前だけの行・番号の付いた行の、左辺の名前 */
 const HEAD = new RegExp(String.raw`^\s*(${NAME})\s*(?:_?\([^()=]*\)\s*)?=(?!=)`)
 

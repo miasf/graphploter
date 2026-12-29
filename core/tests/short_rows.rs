@@ -506,3 +506,22 @@ fn listed_sums_right() {
     holds(&[a, "a_1+a_2+…+a_(n)=((n(n+1)(2n+1))/(6))"]);
     fails(&[a, "a_1+a_2+…+a_(n)=((n(n+1))/(2))"]);
 }
+
+/// データの並び x=[1,2,3,4] の項・平均・分散
+#[test]
+fn data_and_the_mean() {
+    let x = "x=[1,2,3,4]";
+    holds(&[x, "conj(x) =((5)/(2))"]);
+    fails(&[x, "conj(x) =3"]);
+    holds(&[x, "((1)/(4)) @sum(i,1,4) x_(i)=((5)/(2))"]);
+    fails(&[x, "((1)/(4)) @sum(i,1,4) x_(i)=2"]);
+    holds(&[x, "((1)/(4)) @sum(i,1,4) (x_(i)- conj(x) )^(2)=((5)/(4))"]);
+    fails(&[x, "((1)/(4)) @sum(i,1,4) (x_(i)- conj(x) )^(2)=1"]);
+    holds(&["a=[2,4,9]", "conj(a) =5"]);
+    fails(&["a=[2,4,9]", "conj(a) =4"]);
+    holds(&[x, "y=[2,4,6,8]", "@sum(i,1,4) (x_(i)- conj(x) )(y_(i)- conj(y) )=10"]);
+    fails(&[x, "y=[2,4,6,8]", "@sum(i,1,4) (x_(i)- conj(x) )(y_(i)- conj(y) )=5"]);
+    // 使う行が無ければ直線。複素数の共役もそのまま
+    says(&[x], &["x = f(y"]);
+    fails(&["$a=2", "conj(a) =3"]);
+}

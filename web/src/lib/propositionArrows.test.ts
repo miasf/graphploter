@@ -41,6 +41,10 @@ check('c_{6,3} の行に渡す行', shortRowsFor(rows, 3), [0, 1, 2])
 check('初めの値の行に渡す行', shortRowsFor(rows, 1), [0, 2])
 check('f(1,2) の行に渡す行', shortRowsFor(rows, 5), [])
 check('S(5,2) の行に渡す行', shortRowsFor(rows, 8), [6, 7])
+
+// データの並び x=[1,2,3,4] は、項か平均を使う行にだけ
+const data = ['x=[1,2,3,4]', ' conj(x) =((5)/(2))', '((1)/(4)) @sum(i,1,4) (x_(i)- conj(x) )^(2)=((5)/(4))', 'y=x^(2)', 'x=[1,2]+y']
+check('データを使う行', data.map((_, k) => shortRowsFor(data, k)), [[], [0], [0], [], []])
 check('ふつうの 2 変数の関数', isShortRow('f(a,b)=a+b'), false)
 // たたみ込みの決まり・文字の条件
 const more = ['@falling(x*y,n) = @sumset(m; ⊤) x_(m)y_(n-m)', 'x*y', 'a*b', 'abs(a)<1', '@intset(C; {d_z})(((1)/(z-a)))', '@intset(C; {d_z})(((1)/(z-b)))']

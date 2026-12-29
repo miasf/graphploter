@@ -6,6 +6,7 @@
 //! | [`double_index`] | 2 つの番号の漸化式 $c_{i+1,j+1}=c_{i,j}+c_{i,j+1}$・$S(n,k)=kS(n-1,k)+S(n-1,k-1)$ と、初めの値の行 |
 //! | [`differential`] | 作用素の行 $D=\frac d{dx}$ と、$(D^2-3D+2)y=0$・$(xD)^2f$・$[D,x]=1$ |
 //! | [`propositions`] | 命題の文字の $p\supset q$（集合の $A\supset B$ と分ける）・恒真か |
+//! | [`data_lists`] | データの並び $x=[1,2,3,4]$ と平均 $\bar x$ |
 //! | [`number_lists`] | 数の並びの離散フーリエ変換・逆変換・巡回と巡回でないたたみ込み |
 //! | [`contours`] | 決めた曲線 $C$・$\partial D$ の上の $\oint\frac{dz}{z-a}$ を、$a$ の場所ごとに |
 //! | [`minimax`] | $\min_{x\in A}\max_{y\in B}f(x,y)$ の厳密な値・取る点・順を替えた値 |
@@ -28,6 +29,7 @@ use crate::parser::{Constant, Tok};
 use crate::scene::Scene;
 
 mod contours;
+mod data_lists;
 mod differential;
 mod double_index;
 mod each_item;
@@ -56,7 +58,7 @@ impl Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[double_index::read, differential::spelled, differential::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
+const STEPS: &[Step] = &[double_index::read, differential::spelled, differential::read, data_lists::read, number_lists::read, listed_terms::named, listed_terms::read, each_item::read, shifts::read, open_sums::read, minimax::read, contours::read, propositions::read];
 
 /// 直した一覧を読み直す回数の限り（直し方が毎回変わっても、ここで止まる）
 const AGAIN: usize = 24;
