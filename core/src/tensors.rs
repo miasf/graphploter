@@ -509,17 +509,24 @@ fn is_vector(v: &str) -> bool {
     v != "i" && (v.chars().count() == 1 && v.chars().all(char::is_alphabetic) || crate::parser::is_greek_letter(v))
 }
 
-/// 文の中の名前
+/// 文の中の名前（転置の印 `^(T)` の T は除く）
 fn names(line: &str) -> Vec<String> {
     let Some(s) = Scan::new(line) else { return Vec::new() };
-    let mut out = s.names();
-    for v in s.names() {
+    let all: Vec<String> = s.names().into_iter().filter(|v| v != "T" || s.uses("T").any(|k| !transposing(&s, k))).collect();
+    let mut out = all.clone();
+    for v in all {
         let n = named_by(&v).to_string();
         if !out.contains(&n) {
             out.push(n);
         }
     }
     out
+}
+
+/// 字句 `k` が、転置の印 `^(T)`・`^T` の T か（テンソルの名前 T と見分ける）
+fn transposing(s: &Scan, k: usize) -> bool {
+    let before = |n: usize| k.checked_sub(n).and_then(|j| s.tok(j));
+    matches!(s.tok(k), Some(Tok::Var(v)) if v == "T") && (before(1) == Some(&Tok::Caret) || before(1) == Some(&Tok::LParen) && before(2) == Some(&Tok::Caret) && s.tok(k + 1) == Some(&Tok::RParen))
 }
 
 /// 右辺が、ここで読む書き方か
@@ -825,7 +832,7 @@ impl Page<'_> {
         let known = |v: &str| self.params.contains_key(v) || self.sheet.known(v);
         let free = |list: &[String]| list.iter().any(|t| t.contains(text::ALL) || single(t).is_some_and(|v| is_index(&v) && !sums.contains(&v) && !known(&v)));
         (0..s.len_tokens()).any(|k| {
-            let Some(Tok::Var(v)) = s.tok(k) else { return false };
+            let Some(Tok::Var(v)) = s.tok(k).filter(|_| !transposing(&s, k)) else { return false };
             let digits = named_by(v) != v && !self.ways.contains_key(v);
             match self.ways.get(if digits { named_by(v) } else { v }) {
                 Some(Way::Filled) => true,
@@ -1407,7 +1414,7 @@ impl Page<'_> {
         let mut k = 0;
         while k < s.len_tokens() {
             let owned = |v: &str| self.ways.get(v).is_some_and(|w| !matches!(w, Way::Plain | Way::Table));
-            let end = match s.tok(k) {
+            let end = match s.tok(k).filter(|_| !transposing(&s, k)) {
                 Some(Tok::Op(o)) if matches!(o.as_str(), "lpnorm" | "dot") && s.tok(k + 1) == Some(&Tok::LParen) => {
                     s.close(k + 1).filter(|e| (k..*e).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if owned(v))))
                 }

@@ -534,3 +534,20 @@ fn definitions_that_use_themselves_do_not_loop() {
     let chain: String = (1..40).map(|k| format!("v_{}=v_{k}+v_{k};;", k + 1)).collect();
     holds(&format!("v_1=(1,1);;{chain}T=v_40⊗v_1⊗v_1;;@rank (T)=1"));
 }
+
+/// テンソルの名前が T でも、転置の印 T は転置のまま
+#[test]
+fn a_tensor_named_t_leaves_the_transpose_alone() {
+    let t = "T_(ijk)=i+j+k,1<=i<=2,1<=j<=2,1<=k<=2;;";
+    let p = "u=(1,2,0,1);;v=(0,1,1,3);;P=uv^(T)-vu^(T);;";
+    for head in [t, W] {
+        holds(&format!("{head}{p}P_12P_34-P_13P_24+P_14P_23=0"));
+        fails(&format!("{head}{p}P_12P_34+P_13P_24+P_14P_23=0"));
+        holds(&format!("{head}A=⟦1,2;3,4⟧;;A^(T)=⟦1,3;2,4⟧"));
+        fails(&format!("{head}A=⟦1,2;3,4⟧;;A^(T)=A"));
+        holds(&format!("{head}A=⟦1,2;3,4⟧;;@det (A^(T)A)=4"));
+        holds(&format!("{head}T_((1))T_((1))^(T)=(T_((1))T_((1))^(T))^(T)"));
+    }
+    // T が行列なら、T の転置も今までどおり
+    holds("T=⟦1,2;3,4⟧;;T^(T)=⟦1,3;2,4⟧");
+}
