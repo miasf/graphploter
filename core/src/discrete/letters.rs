@@ -383,6 +383,12 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             }
         }
     }
+    // 二項係数の和などは、番号の漸化式で（反例の無かった式だけ）
+    let mut climbed = None;
+    if undecided && kind.is_empty() && tried > 0 && !whole.is_empty() {
+        climbed = by_recurrence(&chain.exprs, &free, &whole, row.params);
+        undecided = climbed.is_none();
+    }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();
     if kind.is_empty() {
@@ -405,10 +411,32 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
                 about.push(list(reals));
             }
             let order = if ends.is_empty() { "" } else { "。和・積分の下の端 ≦ 上の端のとき" };
-            format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ{order}{unseen}）", about.join("、"))
+            let how = match climbed {
+                Some(true) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた",
+                Some(false) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた。階乗の中が 0 以上になる範囲で",
+                None => "両辺を別々に計算した式が同じ",
+            };
+            format!("成り立つ（真）。両辺が決まるどの {} でも（{how}{order}{unseen}）", about.join("、"))
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// どの 2 つの辺も、和の漸化式で等しいと示せるか。階乗の中の正負が番号の範囲から言えたかも返す
+fn by_recurrence(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<bool> {
+    use crate::parser::{Formula, SetE};
+    let sure = |need: Formula| {
+        let all = whole.iter().fold(need, |f, n| Formula::Quant { exists: false, var: n.clone(), range: Some(Box::new(SetE::Numbers('ℤ'))), body: Box::new(f) });
+        crate::judge::holds(&all, params) == Some(true)
+    };
+    let mut clear = true;
+    for pair in sides.windows(2) {
+        if proved(&pair[0], &pair[1], free, whole, params) {
+            continue;
+        }
+        clear &= crate::judge::creative::proved(&pair[0], &pair[1], free, whole, false, &sure, params)?.needs.is_empty();
+    }
+    Some(clear)
 }
 
 /// 文字 `v` での微分が入っているか

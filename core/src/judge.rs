@@ -23,6 +23,7 @@ pub(crate) mod residues;
 mod calculus;
 mod compact;
 mod convex;
+pub(crate) mod creative;
 mod crossing;
 mod divisors;
 mod formulas;
@@ -576,6 +577,57 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
 
 const FOLDED: &str = "和を部分分数に分け、隣どうしで消した形で確かめた";
 
+/// [`creative::proved`] で示したときの注
+pub(crate) const CLIMBED: &str = "番号を 1 増やしたときの、和の漸化式を見つけて確かめた（初めの番号で等しく、次の番号でも等しい）";
+
+/// 整数だけの範囲か
+fn integers_only(s: &SetE) -> bool {
+    match s {
+        SetE::Numbers(c) => matches!(c, 'ℕ' | 'ℤ'),
+        SetE::Inter(a, b) => integers_only(a) || integers_only(b),
+        SetE::Diff(a, _) => integers_only(a),
+        _ => false,
+    }
+}
+
+/// ∀ と条件の下の、いちばん中の文を `new` に替える
+fn with_core(f: &Formula, new: &Formula) -> Formula {
+    match f {
+        Formula::Quant { exists: false, var, range, body } => Formula::Quant { exists: false, var: var.clone(), range: range.clone(), body: Box::new(with_core(body, new)) },
+        Formula::Implies(a, b) => Formula::Implies(a.clone(), Box::new(with_core(b, new))),
+        _ => new.clone(),
+    }
+}
+
+/// $\forall n\in\mathbb N\ \sum_{k=0}^n\binom nk=2^n$: 番号と実数を動く ∀ の中の、和の等式
+fn summed(f: &Formula, params: &Params) -> bool {
+    let (mut free, mut whole) = (Vec::new(), Vec::new());
+    let mut now = f;
+    loop {
+        match now {
+            Formula::Quant { exists: false, var, range, body } => {
+                match range.as_deref() {
+                    None | Some(SetE::Numbers('ℝ') | SetE::Interval { .. }) => {}
+                    Some(r) if integers_only(r) => whole.push(var.clone()),
+                    _ => return false,
+                }
+                if free.contains(var) || crate::expand::is_defined(var) {
+                    return false;
+                }
+                free.push(var.clone());
+                now = body;
+            }
+            Formula::Implies(_, b) => now = b,
+            Formula::Chain(c) if c.exprs.len() >= 2 && c.rels.iter().all(|r| *r == Rel::Eq) => {
+                let sides: Vec<Expr> = c.exprs.iter().map(induction::opened).collect();
+                let sure = |need: Formula| holds(&with_core(f, &need), params) == Some(true);
+                return sides.windows(2).all(|p| creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty()));
+            }
+            _ => return false,
+        }
+    }
+}
+
 fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     // 軽い調べ方 → 数を入れる → 全部の不等式を使う調べ方
     let first = attempt(f, params, QUICK_WORK, &[true])?;
@@ -617,6 +669,13 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
             })
         })
         .or_else(|| search.look(f))
+        // 二項係数の和などの等式は、番号の漸化式で
+        .or_else(|| {
+            summed(f, params).then(|| {
+                crate::expand::add_note(CLIMBED);
+                (true, Vec::new())
+            })
+        })
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
     if truth.is_none() {
         let settled = sums.and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
