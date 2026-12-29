@@ -83,6 +83,11 @@ fn sizes_written_in_other_ways() {
     says(&["A∈M_(50,3)(ℝ)", "B∈M_(3,80)(ℝ)", "C∈M_(80,2)(ℝ)", "{network}(ABC)"], &["780 回"]);
     says(&["{network}(@sum(i,1,50) @sum(j,1,3) @sum(k,1,80) @sum(l,1,2) A_(ij)B_(jk)C_(kl))"], &["番号の大きさ: i = 50、j = 3、k = 80、l = 2", "外に出る番号なし"]);
     says(&["{network}(@sumset((j,k); 1<=j<=3,1<=k<=80) A_(ij)B_(jk)C_(kl))"], &["j = 3、k = 80。番号 i, l の大きさが決まっていません"]);
+    for a in ["M_(50×3)(ℝ)", "{Mat}_(50,3)(ℝ)", " {Mat} (50,3;ℝ)"] {
+        let own = format!("A∈{a}");
+        says(&[&own], &["A は 50×3 の行列"]);
+        says(&[&own, "B∈M_(3×80)(ℝ)", "C∈M_(80×2)(ℝ)", "{contractionorder}(A,B,C)"], &["A(BC): 掛け算 780 回", "(AB)C: 掛け算 20,000 回"]);
+    }
     let sheet = Sheet::new(&["A∈ℝ^(n×n)", "B∈ℝ^(n×2)", "C∈ℝ^(2×7)", "{contractionorder}(ABC)"]);
     // (AB)C: 2n² + 14n、A(BC): 14n + 7n²
     let at = |n: f64| sheet.clone().param("n", n).scene(3);
@@ -492,4 +497,37 @@ fn the_new_buttons_write_the_same_formula() {
     assert_eq!(button(&with(&TWO, "{einsum}(\"ij,jk,kl->il\",A,B,C)")).unwrap(), r"\operatorname{network}\left(\sum_{j,k}A_{i j}B_{j k}C_{k l}\right)");
     // 答えの番号の順を変えた einsum は、Σ の式にすると別の値になるので付けない
     assert_eq!(button(&with(&TWO, "{einsum}(\"ij,jk,kl->li\",A,B,C)")), None);
+}
+
+#[test]
+fn the_sign_of_a_permutation() {
+    // u×v = (2·6 − 3·5, 3·4 − 1·6, 1·5 − 2·4)、並びを変えると符号が変わる
+    let rows = ["u=(1,2,3)", "v=(4,5,6)"];
+    assert_eq!(value(&with(&rows, "{network}(@sumset((j,k); ⊤) {varepsilon}_(ijk)u_(j)v_(k))")), "(−3, 6, −3)");
+    assert_eq!(value(&with(&rows, "{network}(@sumset((j,k); ⊤) {varepsilon}_(ikj)u_(j)v_(k))")), "(3, −6, 3)");
+    judged(true, &with(&rows, "@sumset((j,k); ⊤) {varepsilon}_(2jk)u_(j)v_(k)=6"));
+    judged(false, &with(&rows, "@sumset((j,k); ⊤) {varepsilon}_(2jk)u_(j)v_(k)=-6"));
+    // 2 次の行列式 Σ ε_ij A_1i A_2j = 1·4 − 2·3
+    assert_eq!(value(&["A=⟦1,2;3,4⟧", "{network}(@sumset((i,j); ⊤) {epsilon}_(ij)A_(1i)A_(2j))"]), "−2");
+    // 自分で決めた ε なら、その成分
+    assert_eq!(value(&["{epsilon}=⟦1,0;0,1⟧", "A=⟦1,2;3,4⟧", "{network}(@sumset((i,j); ⊤) {epsilon}_(ij)A_(1i)A_(2j))"]), "11");
+}
+
+#[test]
+fn numbers_in_front_and_negative_powers() {
+    // A² = (7 10; 15 22)、A⁻² = (22 −10; −15 7)/4
+    let a = ["A=⟦1,2;3,4⟧"];
+    for (line, want) in [
+        ("{network}(((1)/(2))A^(2))", "(7/2, 5; 15/2, 11)"),
+        ("{network}(((1)/(2)) @sumset(j; ⊤) A_(ij)A_(jk))", "(7/2, 5; 15/2, 11)"),
+        ("{network}(sqrt(4)AA)", "(14, 20; 30, 44)"),
+        ("{network}(((1)/(2))^(2)AA)", "(7/4, 5/2; 15/4, 11/2)"),
+        ("{network}(A^(-2))", "(11/2, −5/2; −15/4, 7/4)"),
+        ("{network}(A^(-1)A^(-1))", "(11/2, −5/2; −15/4, 7/4)"),
+        ("{network}(A_(ij)A^(jk))", "(7, 10; 15, 22)"),
+    ] {
+        assert_eq!(value(&with(&a, line)), want, "{line}");
+    }
+    // 数だけの式は図にならない
+    assert!(error(&with(&a, "{network}(((1)/(2)))")).contains("テンソルがありません"));
 }

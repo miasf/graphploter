@@ -6445,7 +6445,7 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 | `\operatorname{network}(ABC)`・`\operatorname{network}(\operatorname{tr}(ABC))` | 行列の積・輪にした積の図。▶ で 1 手ずつまとめる |
 | `\operatorname{network}(\sum_{j,k}A_{ij}B_{jk}C_{kl})` | 番号で書いた式。Σ の下の番号を足し、残りは外に出る線（片方だけつながる）。Σ を書かなければ、2 度出る番号を足す |
 | `\operatorname{contractionorder}(A,B,C)`・`\operatorname{contractionorder}(\sum\dots)` | 同じ図に、順ごとの費用の表を足す |
-| $A\in\mathbb R^{50\times3}$・$A,B\in\mathbb R^{2\times2}$・$T\in\mathbb R^{2\times3\times4}$・$A\in M_{2,3}(\mathbb R)$ | 形だけの宣言（$A$ を決めた行が無いとき）。大きさはスライダーでも、値の無い文字でもよい（文字なら、回数を式で出す） |
+| $A\in\mathbb R^{50\times3}$・$A,B\in\mathbb R^{2\times2}$・$T\in\mathbb R^{2\times3\times4}$・$A\in M_{2,3}(\mathbb R)$・$A\in M_{2\times3}(\mathbb R)$ | 形だけの宣言（$A$ を決めた行が無いとき）。大きさはスライダーでも、値の無い文字でもよい（文字なら、回数を式で出す） |
 | $\sum_{j,k}A_{ij}B_{jk}C_{kl}$（外に出る番号がある式）・$ABC$ | 式だけの行でもよい。もう答えの出る行（$ABC$・$\sum_{i,j,k}A_{ij}B_{jk}C_{ki}$・$D=ABC$）は答えのまま、行の下に「縮約の順と図を見る」のボタンが付く（3 つ以上の積だけ） |
 
 - **数え方**: 1 手は 2 つのテンソルを 1 つにする。掛け算は、2 つの番号を合わせたものの大きさの積（足し算は数えない）。途中の最大は、途中にできるテンソルの成分の数（はじめの物と答えは入れない）。
@@ -6455,7 +6455,7 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - **共有する番号**: $\sum_jA_{ij}B_{jk}C_{jl}$ の j のように 3 つ以上の所で使う番号は、1 つの点に集まる線で描く。$\delta_{abc}$ を掛けた式 $\sum_{a,b,c}\delta_{abc}A_{ia}B_{bk}C_{cl}$ も同じ図になる
 - **値**: 全部の行列が決まっていれば、分数・根号のまま計算した値を書く。6 個までは、まとめる順の全部で計算して同じかを確かめる。$(AR)(R^{-1}B)$ のように間に $R$ と $R^{-1}$ を挟んでも値は $AB$ のまま（逆行列の無い $R$ は断る）
 - **同じ式のほかの書き方**: `\operatorname{einsum}("ij,jk,kl->il",A,B,C)`・`\operatorname{contractionorder}("ij,jk,kl->il",A,B,C)`、答えに名前を付けた $D_{li}=\sum_{j,k}A_{ij}B_{jk}C_{kl}$（答えの軸は、左辺の番号の順）、
-  行列の式に付けた番号 $(R^{-1})_{bc}$・$(AB)_{ik}$・$(A^*)_{ij}$、共役 $\overline{A_{ij}}$・共役転置 $A^*$・$A^\dagger$、成分のべき $\sum_{i,j}A_{ij}^2$（同じテンソルを 2 つ並べた図）。転置した積 $(AB)^T$ は、$B^TA^T$ と並べ直して描く。
+  行列の式に付けた番号 $(R^{-1})_{bc}$・$(AB)_{ik}$・$(A^*)_{ij}$、決めていない $\varepsilon_{ijk}$（並べ替えの符号。軸 n 本なら番号は 1〜n）、前に掛けた $\frac12$・$\sqrt2$、共役 $\overline{A_{ij}}$・共役転置 $A^*$・$A^\dagger$、成分のべき $\sum_{i,j}A_{ij}^2$（同じテンソルを 2 つ並べた図）。転置した積 $(AB)^T$ は、$B^TA^T$ と並べ直して描く。
   $A^*_{ij}$ は、成分の共役とも共役転置の成分とも読めるので、どちらかを書くように言う
 - **断るもの**: 番号の式 $B_{j+1,k}$・Σ の無い式の成分のべき・積の逆行列 $(AB)^{-1}$・和 $A+B$、大きさの合わない番号。大きさが決まっていない番号があれば、どれかを言って、最小の順は「決められません」
 - キーは「行列」のタブの「置換と成分・縮約」の頁の network・contractionorder（長押しで、環・共有の番号・鎖・形だけの宣言）。サンプルは欄「内積と分解」の 3 個

@@ -117,6 +117,8 @@ pub(crate) struct Shown {
     pub declares: Vec<(String, Vec<String>)>,
     /// 使った定義とスライダー（定義の行をたどったもの）
     pub uses: Vec<String>,
+    /// テンソルごとの、並べ替えの符号 $\varepsilon_{ijk}$ か
+    signs: Vec<bool>,
 }
 
 thread_local! {
@@ -154,7 +156,7 @@ fn maybe(line: &str) -> bool {
         || line.contains("{contractionorder}")
         || line.contains("@sum") && line.contains("_(")
         || line.contains("{einsum}")
-        || line.contains("∈ℝ^(") || line.contains("∈ℂ^(")
+        || line.contains("∈ℝ^(") || line.contains("∈ℂ^(") || line.contains("∈M_(") || line.contains("{Mat}")
         || bare_product(line)
 }
 
@@ -217,13 +219,15 @@ struct Page<'a> {
 /// 大きさを書いた形 `50×3`・`2×3×4`・`3`
 fn shape_text(space: &str) -> Option<Vec<String>> {
     let space = space.trim();
-    if let Some(rest) = space.strip_prefix("M_(") {
-        // M_{2,3}(ℝ)・M_n(ℝ)
+    let named = space.strip_prefix("{Mat}").map(str::trim_start);
+    if let Some(rest) = space.strip_prefix("M_(").or_else(|| named?.strip_prefix("_(").or_else(|| named?.strip_prefix('('))) {
+        // M_{2,3}(ℝ)・M_{2×3}(ℝ)・M_n(ℝ)・Mat(2,3;ℝ)
         let (inner, field) = rest.split_once(')')?;
-        if !matches!(field.trim(), "(ℝ)" | "(ℂ)" | "(ℚ)" | "(ℤ)") {
+        let (inner, field) = inner.split_once(';').map_or((inner, field.trim().trim_start_matches('(').trim_end_matches(')')), |(a, b)| (a, b));
+        if !matches!(field.trim(), "ℝ" | "ℂ" | "ℚ" | "ℤ") {
             return None;
         }
-        let sizes: Vec<String> = inner.split(',').map(|t| t.trim().to_string()).collect();
+        let sizes: Vec<String> = inner.split([',', '×']).map(|t| t.trim().to_string()).collect();
         return match sizes.as_slice() {
             [n] => Some(vec![n.clone(), n.clone()]),
             [_, _] => Some(sizes),
@@ -281,6 +285,11 @@ impl Page<'_> {
         self.lines.iter().filter(|l| l.contains('∈')).find_map(|l| declarations(l)?.into_iter().find(|d| d.0 == name).map(|d| d.1))
     }
 
+    /// 決めた行の無い $\varepsilon_{ijk}$（並べ替えの符号）か
+    fn is_sign(&self, t: &Tensor) -> bool {
+        matches!(t.name.as_str(), "varepsilon" | "epsilon") && t.label.is_empty() && t.axes.len() >= 2 && !self.known(&t.name) && !self.params.contains_key(&t.name)
+    }
+
     fn known(&self, name: &str) -> bool {
         self.definition(name).is_some() || self.declared(name).is_some()
     }
@@ -308,7 +317,8 @@ impl Page<'_> {
         uses.extend(reading.letters.iter().flat_map(|l| &l.range).flat_map(|(a, b)| names_in(a).into_iter().chain(names_in(b))));
         uses.extend(reading.coefficients.iter().flat_map(|c| names_in(c)));
         let uses = self.reached(uses);
-        Shown { what, reading, declared, declares: Vec::new(), uses }
+        let signs = reading.tensors.iter().map(|t| self.is_sign(t)).collect();
+        Shown { what, reading, declared, declares: Vec::new(), uses, signs }
     }
 
     /// 名前から、定義・宣言の行をたどって行き着く、定義とスライダーの名前
@@ -367,7 +377,7 @@ impl Page<'_> {
             return None;
         }
         let uses = self.reached(list.iter().flat_map(|d| &d.1).flat_map(|t| names_in(t)).collect());
-        Some(Shown { what: What::Declared, reading: Reading::default(), declared: Vec::new(), declares: list, uses })
+        Some(Shown { what: What::Declared, reading: Reading::default(), declared: Vec::new(), declares: list, uses, signs: Vec::new() })
     }
 
     /// 式だけの行・名前を決める行の右辺
@@ -382,7 +392,7 @@ impl Page<'_> {
         if reading.tensors.len() < 3 {
             return None;
         }
-        let defined = |t: &Tensor| t.label.is_empty() && self.definition(&t.name).is_some();
+        let defined = |t: &Tensor| t.label.is_empty() && (self.definition(&t.name).is_some() || self.is_sign(t));
         let all = reading.tensors.iter().all(defined);
         if reading.matrix {
             // 行列の名前だと分かるものだけ
@@ -584,6 +594,12 @@ impl Reader<'_> {
                     self.out.coefficients.push(self.s.chars(a, b).trim().to_string());
                     k += 1;
                 }
+                // 前に掛けた分数・根号 \frac{1}{2}・\sqrt2・π
+                Some(Tok::Const(_) | Tok::LParen | Tok::Func(_)) if self.constant(k).is_some() => {
+                    let end = self.constant(k).unwrap_or(k + 1);
+                    self.out.coefficients.push(self.s.chars(self.s.start(k), self.s.end(end - 1)).trim().to_string());
+                    k = end;
+                }
                 Some(Tok::Op(o)) if o == "sum" || o == "sumset" => {
                     let end = self.closing(k + 1)?;
                     if o == "sum" { self.ranged(k + 1, end)? } else { self.conditioned(k + 1, end)? }
@@ -713,6 +729,25 @@ impl Reader<'_> {
         self.out.tensors[first..].iter_mut().for_each(|t| t.turned = false);
         p.kind = Kind::Lettered;
         Ok(p)
+    }
+
+    /// 字句 `k` から始まる、テンソルの無い数（`((1)/(2))`・`sqrt(2)`・`pi`。後ろのべきも）の、次の字句
+    fn constant(&self, k: usize) -> Option<usize> {
+        let mut end = match self.s.tok(k)? {
+            Tok::Const(_) => k + 1,
+            Tok::LParen => self.s.close(k)? + 1,
+            Tok::Func(_) if self.s.tok(k + 1) == Some(&Tok::LParen) => self.s.close(k + 1)? + 1,
+            _ => return None,
+        };
+        if self.s.tok(end) == Some(&Tok::Caret) && self.s.tok(end + 1) == Some(&Tok::LParen) {
+            end = self.s.close(end + 1)? + 1;
+        }
+        let plain = |t: &Tok| match t {
+            Tok::Num(_) | Tok::Const(_) | Tok::Func(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen => true,
+            Tok::Var(v) => self.page.params.contains_key(v) || self.is_number(v),
+            _ => false,
+        };
+        (k..end).all(|j| self.s.tok(j).is_some_and(plain)).then_some(end)
     }
 
     /// 決めた行が、数 1 つの名前か（`c=2`）
@@ -883,12 +918,24 @@ impl Reader<'_> {
     fn matrices(&mut self, name: &str, mut k: usize, parts: &mut Vec<Part>) -> Result<usize, String> {
         let axes = self.page.axes_of(name)?;
         let (mut turned, mut inverse, mut conj, mut times) = (false, false, false, 1);
+        // 上だけに書いた番号 g^{jk}（文字 1 つの A^n は、べきと紛れるので読まない）
+        if let Some((p, next)) = self.power(k).filter(|(p, _)| self.command && p.chars().count() > 1 && p.chars().all(|c| c.is_ascii_lowercase() || c == ',')) {
+            if !p.split(',').any(|n| self.page.params.contains_key(n)) {
+                let above = self.indices(k + 2, next - 1)?;
+                self.out.tensors.push(Tensor { name: name.into(), label: String::new(), turned, inverse, conj, axes: above });
+                parts.push(Part { tree: Some(Tree::Leaf(self.out.tensors.len() - 1)), fixed: true, kind: Kind::Lettered });
+                return Ok(next);
+            }
+        }
         while let Some((p, next)) = self.power(k) {
             match (p.as_str(), axes) {
                 ("T", _) => turned = !turned,
                 (m, _) if self.adjoint(m) => (turned, conj) = (!turned, !conj),
                 ("-1", 2) => inverse = !inverse,
-                (n, 2) if times == 1 && n.parse::<usize>().is_ok_and(|n| (1..=64).contains(&n)) => times = n.parse().unwrap_or(1),
+                (n, 2) if times == 1 && n.trim_start_matches('-').parse::<usize>().is_ok_and(|n| (1..=64).contains(&n)) => {
+                    inverse ^= n.starts_with('-');
+                    times = n.trim_start_matches('-').parse().unwrap_or(1);
+                }
                 _ => return Err(format!("{}^({p}) は、テンソルの図にできません", shown_name(name))),
             }
             k = next;
@@ -1130,9 +1177,14 @@ impl Shown {
         let mut found: Vec<Option<(Size, String)>> = vec![None; r.letters.len()];
         let mut blocks: Vec<Option<Block>> = Vec::new();
         let (mut decimal, mut missing) = (false, Vec::new());
-        for (t, declared) in r.tensors.iter().zip(&self.declared) {
+        for ((t, declared), sign) in r.tensors.iter().zip(&self.declared).zip(&self.signs) {
             let name = shown_name(&t.name);
             let (sizes, block) = match declared {
+                // 軸が n 本なら、番号は 1 から n
+                _ if *sign => {
+                    let n = t.axes.len();
+                    (Some(vec![Size::Known(Nat::from(n)); n]), Some((vec![n; n], (n <= 5).then(|| signs(n)))))
+                }
                 Some(d) => (Some(d.iter().map(|s| size_of(s, params)).collect::<Result<Vec<_>, _>>()?), None),
                 None if !t.label.is_empty() => (None, None),
                 None => {
@@ -1168,7 +1220,7 @@ impl Shown {
             if block.is_none() && !missing.contains(&name) {
                 missing.push(name);
             }
-            decimal |= block.is_some() && crate::exact::evaluate_term(&written(&t.name), params).is_ok_and(|x| x.1);
+            decimal |= block.is_some() && !sign && crate::exact::evaluate_term(&written(&t.name), params).is_ok_and(|x| x.1);
             blocks.push(block);
         }
         // Σ に書いた範囲
@@ -1210,6 +1262,18 @@ impl Shown {
         let shape = Net { axes, sizes: vec![2; r.letters.len()], open: r.open.clone() };
         Ok(Facts { sizes, net, shape, data, decimal, missing })
     }
+}
+
+/// 並べ替えの符号 $\varepsilon$ の成分（軸 n 本、行優先）
+fn signs(n: usize) -> Vec<Term> {
+    (0..n.pow(n as u32))
+        .map(|k| {
+            let at: Vec<usize> = (0..n).rev().map(|j| k / n.pow(j as u32) % n).collect();
+            let pairs = || (0..n).flat_map(|a| (a + 1..n).map(move |b| (a, b)));
+            let turned = pairs().filter(|(a, b)| at[*a] > at[*b]).count();
+            Term::int(if pairs().any(|(a, b)| at[a] == at[b]) { 0 } else if turned % 2 == 0 { 1 } else { -1 })
+        })
+        .collect()
 }
 
 /// 数で書いた番号を取り出し、文字の番号を範囲の分だけ残した成分

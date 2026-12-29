@@ -65,7 +65,7 @@ export function readsRanges(latex: string): boolean {
 const INCLUSION = /^\s*@inclusion\(/
 
 /** 行列・テンソルの形だけの宣言 A∈ℝ^(50×3)・G∈ℝ^(2×m),H∈ℝ^(m×2×m)・A∈M_(2,3)(ℝ)（縮約の順を数える行が使う。core/src/tensors/networks.rs） */
-const SHAPE = /^[^=<>∣@∀∃⦃]*∈\s*(?:[ℝℂℚℤ]\^\([^()]*×[^()]*\)|M_\([^()]*\)\s*\([ℝℂℚℤ]\))[^=<>∣@∀∃⦃]*$/
+const SHAPE = /^[^=<>∣@∀∃⦃]*∈\s*(?:[ℝℂℚℤ]\^\([^()]*×[^()]*\)|M_\([^()]*\)\s*\([ℝℂℚℤ]\)|\{Mat\}\s*(?:_\([^()]*\)\s*\([ℝℂℚℤ]\)|\([^()]*;\s*[ℝℂℚℤ]\)))[^=<>∣@∀∃⦃]*$/
 /** 形の宣言を使いうる行か（LaTeX）: 図の命令・Σ・行列の名前の並び */
 const SHAPED = /\\operatorname\{(?:network|contractionorder)\}|\\sum|^[A-Z(\\][A-Za-z0-9_{}^\\() ]*[A-Z)}]$/
 
