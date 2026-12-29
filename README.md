@@ -4648,8 +4648,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 方向微分（計画 `docs/plan-analysis.md` の W0）: `D_{\mathbf{u}} f`・`D_{\vec{u}} f`・`D_{\left(1,2\right)} f`（計算エンジンでは `@ddir(u) f`）。
   $D_{\mathbf u} f$ は、点から向き $\mathbf u$ に進んだときの $f$ の増え方（坂の傾き）で、$\mathbf u = (1, 0)$ なら $\partial f / \partial x$、$\mathbf u = (0, 1)$ なら $\partial f / \partial y$。
   記号微分で $\nabla f \cdot \hat{\mathbf u}$ を作るので、`D_{\left(1,1\right)}\left(x^2y\right)` は曲面 $z = (2xy + x^2)/\sqrt2$ として描ける。
-  向きは単位ベクトル $\hat{\mathbf u} = \mathbf u / \lVert\mathbf u\rVert$ に直して計算する（直したときは説明に出す。長さ 0 の向きは誤り）。
-  新しく打った行は、長さで割らずに定義の極限のとおり計算する（⚙「方向を長さ 1 に直す」で選ぶ。計算エンジンでは `@dirv(v) f`。「微分の種類」の節）。
+  新しく打った行は、向きの長さで割らずに定義の極限 $\lim_{h\to0}\frac{f(p+hv)-f(p)}h$ のとおり計算し、説明に両方の値を書く
+  （$f=xy+x$ の $D_{(2,3)}f(1,1)=7$ には「長さ 1 の向きなら 7 ÷ √13 ≈ 1.94145」）。計算エンジンでは `@dirv(v) f`。
+  前に保存した行は、値を変えないために単位ベクトル $\hat{\mathbf u} = \mathbf u / \lVert\mathbf u\rVert$ に直したまま（こちらも両方の値を書く。長さ 0 の向きは誤り）。行ごとに ⚙「方向を長さ 1 に直す」で選べる。
   向きの成分の数（2 か 3）で座標 x, y（, z）が決まり、定義した関数の引数の数と合わなければ誤り（「f は 2 変数ですが、向きは 3 次元です」）。
   直後に関数の名前と括弧の引数を書いた `D_{\mathbf{u}} f\left(1,2\right)` は、関数の点での値（`f'(2)` と同じ読み方。`@at(@ddir(u) f, x, 1, y, 2)`）。
   ほかの書き方では直後の項に掛かる（$\frac{d}{dx}$ と同じ）。下付きが太字・矢印・組でない `D_n`・`D_{u}` は今までどおり数列 $D$ の項。
@@ -6972,7 +6973,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $[D,x]u=u$・$xDu$ と $D(xu)$ | 作用素の交換子と順序 |
 | $\langle Du,\varphi\rangle$・$H'=\delta$・$D^2f=2\delta$ | 超関数の微分。跳びのある関数は、区間ごとの導関数と、跳びの大きさの $\delta$ に分けて答える。$\frac d{dx}H(x-2)=\delta(x-2)$・$\operatorname{sgn}'(x)=2\delta(x)$・$(\ln\lvert x\rvert)'=\mathrm{p.v.}\frac1x$（等式の中の $\frac1x$ は主値と読む）も。$\langle\delta_a,\varphi\rangle=\varphi(a)$ と、合成した $\langle\delta(x^2-1),\varphi\rangle$（$g$ の零点ごとに $\frac1{\lvert g'\rvert}$ を掛ける）も |
 
-- **方向を長さ 1 に直す**（⚙。文書 41 の D5）: 前に保存した行とサンプルは入（$D_{\mathbf u}f$ を、向きの長さで割って計算する。値は前と同じ）、新しく打った行は切。どちらで読んだかは式の下に出る
+- **方向を長さ 1 に直す**（⚙。文書 41 の D5）: 前に保存した行とサンプルは入（$D_{\mathbf u}f$ を、向きの長さで割って計算する。値は前と同じ）、新しく打った行は切。どちらで読んだかと、もう一方の値が式の下に出る
 - **フレシェ微分の定義のまま**: $\lim_{h\to0}\frac{\lvert F(p+h)-F(p)-Ah\rvert}{\lvert h\rvert}=0$ は、$h$ をベクトルと読んで真偽を言う（$h$ が $F$ の 1 つの引数に足してあるか、$h\to(0,0)$ のとき。
   `core/src/derivatives/vector_step.rs`）。$f(p+tv)$ の $t$ は数。証明は、点のまわりのテイラー展開の次数くらべ（`core/src/exact/multilimit/taylor.rs`。2・3 変数、係数が有理数になる点）
 - **場合分けの境目の点**: 偏微分を並べた $J_f(p)$ があっても、上の極限が 0 でなければ $Df(p)$ は「ありません」と言う（$f=\frac{x^3}{x^2+y^2}$・$f(0,0)=0$ の原点では $J_f=(1\ \ 0)$、$Df$ は無い）。

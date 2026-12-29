@@ -235,7 +235,28 @@ impl SequenceHead {
 
 /// 方向微分の、向きの長さの読み方の注
 pub(crate) const ALONG_UNIT: &str = "向きは単位ベクトル û = u / ‖u‖ に直して計算";
-pub(crate) const ALONG: &str = "向きのベクトルの長さでは割らずに、定義の極限のとおりに計算（長さ 1 に直す読みは ⚙）";
+pub(crate) const ALONG: &str = "向きの長さでは割らない値（定義の極限のとおり）";
+
+/// 方向微分の注: どちらの長さの読みか（`unit` は長さ 1 に直したか）と、もう一方の値。`square` は向きの長さの 2 乗、`value` は出した値
+pub(crate) fn along(unit: bool, square: Option<f64>, value: Option<f64>) -> String {
+    use crate::views::partition::short;
+    let head = if unit { ALONG_UNIT } else { ALONG };
+    let Some(q) = square.filter(|q| q.is_finite() && *q > 0.0) else { return head.into() };
+    let r = q.sqrt();
+    // 整数の平方根は、根号のまま
+    let whole = q.round();
+    let size = if (q - whole).abs() <= 1e-12 * q && whole < 1e9 && r.fract() != 0.0 { format!("√{whole}") } else { short(r) };
+    match (value.filter(|v| v.is_finite()), unit) {
+        (Some(0.0), _) => format!("{head}。向きの長さを変えても 0"),
+        (Some(v), true) => format!("{head}。長さで割らなければ {}", short(v * r)),
+        (Some(v), false) => {
+            let mark = if ((v / r) * 1e6).fract() == 0.0 { "=" } else { "≈" };
+            format!("{head}。長さ 1 の向きなら {} ÷ {size} {mark} {}", short(v), short(v / r))
+        }
+        (None, true) => format!("{head}。長さで割らなければ {size} 倍"),
+        (None, false) => format!("{head}。長さ 1 の向きなら {size} で割る"),
+    }
+}
 
 /// 定義の表（名前 → 定義）
 #[derive(Debug, Clone, Default)]
@@ -9619,10 +9640,11 @@ impl<'a> Expander<'a> {
             }
             None => pow(comps.iter().fold(Expr::Num(0.0), |s, c| add(s, mul(c.clone(), c.clone()))), Expr::Num(0.5)),
         };
+        let square = self.real_values(&comps).map(|v| v.iter().map(|c| c * c).sum::<f64>());
         if norm != Expr::Num(1.0) {
-            add_note(ALONG_UNIT);
+            add_note(&along(true, square, None));
         } else if !unit && self.real_values(&comps).is_none_or(|v| (crate::accurate::norm(&v) - 1.0).abs() > 1e-12) {
-            add_note(ALONG);
+            add_note(&along(false, square, None));
         }
         let mut s = Expr::Num(0.0);
         // 定義の中では、引数の x, y, z は内部の名前になっている（勾配・∇· と同じ決まり）。引数が x, y, z のどれでもない定義の中の
@@ -9818,6 +9840,13 @@ impl<'a> Expander<'a> {
             }
         };
         report.scale(scale);
+        // 点での値が分かったので、もう一方の長さの読みの値も（2 つ以上の方向微分がある行は、割る長さだけ）
+        let square = dir.iter().map(|c| c * c).sum::<f64>();
+        let (general, valued) = (along(unit, Some(square), None), along(unit, Some(square), Some(report.value())));
+        if noted(&|n| n == general) && DIRECTIONAL.with(|d| d.borrow().is_none()) {
+            forget_note(&general);
+            add_note(&valued);
+        }
         DIRECTIONAL.with(|d| {
             d.borrow_mut().get_or_insert(report);
         });

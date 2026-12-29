@@ -286,8 +286,8 @@ fn body_end(s: &Scan, k: usize) -> Option<usize> {
     }.filter(|e| matches!(s.tok(e + 1), None | Some(Tok::Rel(_) | Tok::Plus | Tok::Minus | Tok::RParen | Tok::Comma | Tok::Sym('≠'))))
 }
 
-/// 等式の行の $D_vf(p)$ の、場合分けの $f$ での厳密な値（定義の極限）・終わりの字句・長さで割ったか（長さ 1 なら None）
-fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, Option<bool>)> {
+/// 等式の行の $D_vf(p)$ の、場合分けの $f$ での厳密な値（定義の極限）・終わりの字句・注（長さ 1 なら None）
+fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, Option<String>)> {
     matches!(s.tok(k), Some(Tok::Op(o)) if o == "at").then_some(())?;
     let to = s.close(k + 1)?;
     let args = s.arguments(k + 1, to);
@@ -305,11 +305,15 @@ fn directional(s: &Scan, k: usize, sheet: &Sheet) -> Option<(Term, usize, Option
     let moved: Vec<String> = at.iter().zip(&v).map(|(a, c)| format!("({a})+{h}*({c})")).collect();
     // 長さ 1 の向きは、どちらの読みでも同じ
     let square = v.iter().map(|c| format!("({c})^(2)")).collect::<Vec<_>>().join("+");
-    let one = super::number(&square, sheet).is_some_and(|t| t.is_one());
+    let long = super::number(&square, sheet);
+    let one = long.as_ref().is_some_and(|t| t.is_one());
     let name = crate::views::written(f);
     let size = if unit { format!("*sqrt({square})") } else { String::new() };
     let body = format!("(({name}({})-{name}({}))/({h}{size}))", moved.join(","), at.join(","));
-    Some((approached(&h, &["0".into()], &body, &[], &[], sheet)?, to, (!one).then_some(unit)))
+    let value = approached(&h, &["0".into()], &body, &[], &[], sheet)?;
+    let size = |t: &Term| crate::exact::ball::eval(t, 80).ok().filter(|v| v.is_real()).map(|v| v.to_f64().0);
+    let note = (!one).then(|| crate::expand::along(unit, long.as_ref().and_then(size), size(&value)));
+    Some((value, to, note))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -412,11 +416,8 @@ fn replaced(s: &Scan, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> 
                 let l: Vec<String> = l.iter().map(|v| crate::views::unwritten(v)).collect();
                 Some((surrounded(&l, &a, &s.chars(s.start(end + 1), s.end(to)), sheet)?, to))
             })(),
-            Some(Tok::Op(o)) if o == "at" => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, unit)| {
-                let how = if unit == Some(true) { crate::expand::ALONG_UNIT } else { crate::expand::ALONG };
-                if unit.is_some() && !notes.iter().any(|n| n == how) {
-                    notes.push(how.into());
-                }
+            Some(Tok::Op(o)) if o == "at" => directional(s, k, sheet).filter(|d| d.0.is_number()).map(|(t, to, note)| {
+                notes.extend(note.filter(|n| !notes.contains(n)));
                 (format!("({})", to_engine(&t)), to)
             }),
             _ => None,
