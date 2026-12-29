@@ -11,6 +11,7 @@ import { SAMPLES as TABLE } from './table.ts'
 import { SAMPLES as ACT } from './act.ts'
 import { SAMPLES as AMOEBAS } from './amoebas.ts'
 import { SAMPLES as STATES } from './states.ts'
+import { SAMPLES as VECTOR_ODE } from './vectorOde.ts'
 import { SAMPLES as SIGNAL } from './signal.ts'
 import { SAMPLES as SOUND } from './sound.ts'
 import { SAMPLES as FRAME } from './frame.ts'
@@ -224,6 +225,7 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   LESSONS, POLYNOMIALS,
   // 複素の時間・経路の変形・随伴族の曲面・複素ベクトルの回転
   MOTION,
+  VECTOR_ODE,
 ]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */

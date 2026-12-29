@@ -82,6 +82,8 @@
     {@render check('drift', '見張る量の、初めからのずれのグラフ（縦は対数）', false)}
   </div>
   {@render check('graph', '時間のグラフ（全部の状態）', true)}
+  {@render check('velocity', '速度の矢印（ベクトルの微分方程式。軸に出す量を選んでいないとき）', true)}
+  {@render check('acceleration', '加速度の矢印（ベクトルの微分方程式。軸に出す量を選んでいないとき）', false)}
 </div>
 
 <style>

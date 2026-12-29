@@ -207,8 +207,9 @@
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
-  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
+  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, NEXT_ROW, odeConditions, rowWithInit, rowWithStart, solutionUses, type GivenConditions } from './lib/odeConditions'
   import { baseOf, loneStates, plainStates, odeTakenNames, odeLine, writtenStates } from './lib/odeSystems'
+  import { isVectorKind, laterEquations, vectorRowStates, vectorStates, vectorTaken } from './lib/vectorOde'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import NoteItem from './lib/NoteItem.svelte'
@@ -1641,19 +1642,22 @@
    * 方程式の行の未知関数の名前（行の式が同じ間）。境界値問題になると計算エンジンは名前を返さない（初期値の欄を出さない）ので、
    * item.odeStates だけを見ると、別の行の条件が付く ⇄ 外れるを繰り返す
    */
-  let odeKnown = $state.raw<Record<number, { latex: string; states: string[] }>>({})
+  let odeKnown = $state.raw<Record<number, { latex: string; states: string[]; vector?: boolean }>>({})
   /**
    * 条件だけの行 y(0) = 2 を、常微分方程式の行の初期条件にする（文書 33 の TI7）。方程式の行の id → 条件。
    * 変わったら、方程式の行と条件の行を計算し直す
    */
   const ownStates = (it: PlotItem) => {
-    const states = odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : (writtenStates(it.latex, it.odeStates) ?? plainStates(it.latex, sliderNames) ?? undefined)
+    if (odeLater.has(it.id)) return undefined
+    const states = odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : (vectorStates(it.latex) ?? writtenStates(it.latex, it.odeStates) ?? plainStates(it.latex, sliderNames) ?? undefined)
     // ほかの行・スライダーが決めた名前は、未知関数ではない
-    return states?.some((s) => odeTaken.has(baseOf(s))) && loneStates(it.latex)?.[0] === states[0] ? undefined : states
+    return states?.some((s) => odeTaken.has(baseOf(s))) && (loneStates(it.latex) ?? vectorStates(it.latex))?.[0] === states[0] ? undefined : states
   }
-  const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: ownStates(it) })))
+  /** 条件のあるベクトルの方程式より下の、同じ名前の導関数の行（解についての主張） */
+  const odeLater = $derived(laterEquations(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex }))))
+  const odeRows = $derived(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: ownStates(it), vector: vectorStates(it.latex) !== null || (odeKnown[it.id]?.latex === it.latex && odeKnown[it.id]!.vector === true) })))
   /** ほかの行・スライダーが決めた名前（別々の行の連立の状態には使わない。odeSystems.ts） */
-  const odeTaken = $derived(odeTakenNames(items.filter((it) => !isAux(it)).map((it) => it.latex)))
+  const odeTaken = $derived(vectorTaken(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex })), odeTakenNames(items.filter((it) => !isAux(it)).map((it) => it.latex))))
   const odeGiven = $derived(givenConditions(odeRows, odeTaken))
   /** 解の値 y(2) を使う行 → その解を決める方程式の行（条件つき）。変わったら、使う行を計算し直す */
   const odeUses = $derived(solutionUses(odeRows, odeGiven, odeTaken))
@@ -4565,8 +4569,10 @@
     // 解の値 y(2) の行には、その解を決める方程式の行も
     const equation = odeUses.get(except.id)
     if (equation !== undefined) {
-      const text = engineTextOf(equation, undefined)
-      if (text !== null && !out.includes(text)) out.push(text)
+      for (const row of equation.split(NEXT_ROW)) {
+        const text = engineTextOf(row, undefined)
+        if (text !== null && !out.includes(text)) out.push(text)
+      }
     }
     return out.join('\n')
   }
@@ -6229,9 +6235,9 @@
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 分野ごとの見方が描く 1 本の式（w'(t) = … など）は、名前を返さないので、行の文から
-    const known = writtenStates(inputLatex, item.odeStates) ?? (res.kind.startsWith('微分方程式の系') ? loneStates(inputLatex) : null)
+    const known = vectorRowStates(inputLatex, res.kind) ?? writtenStates(inputLatex, item.odeStates) ?? (res.kind.startsWith('微分方程式の系') ? loneStates(inputLatex) : null)
     if (known && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== known.join())) {
-      odeKnown = { ...odeKnown, [item.id]: { latex: inputLatex, states: known } }
+      odeKnown = { ...odeKnown, [item.id]: { latex: inputLatex, states: known, vector: isVectorKind(res.kind) } }
     }
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
     if (item.odeStates && item.latex === inputLatex) {

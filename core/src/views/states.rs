@@ -26,6 +26,8 @@ use crate::timing;
 /// 番号の付いた連立 $\dot x_i = x_{i+1} - x_{i-1}$（行はいくつに分けてもよい）
 pub(crate) mod momenta;
 pub(crate) mod numbered;
+/// ベクトルの微分方程式（[`crate::vector_ode`]）の図
+mod vectors;
 
 /// ふだんの解き方の 1 歩の誤差の許し（絶対, 相対）。見張る量のずれが 10⁻⁸ より小さくなるように、今までの道（10⁻⁹, 10⁻⁶）より厳しくする
 const TOL: (f64, f64) = (1e-13, 1e-11);
@@ -70,6 +72,8 @@ struct Shape {
     range: Option<(String, String)>,
     /// どれでもない部分
     odd: Vec<String>,
+    /// 条件を書いていないときの、仮の初めの値（空なら、状態は 1・導関数は 0）
+    first: Vec<f64>,
 }
 
 /// 導関数の書き方がありそうな行か（全部の行で呼ばれるので、文字の並びだけを見る）
@@ -952,6 +956,9 @@ fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), task: &Task, key: &str) -> 
 
 /// 系の行を解いて描く
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(shaped) = vectors::row(row) {
+        return shaped;
+    }
     let numbered = numbered::row(row)?;
     if !matches!(numbered, Shaped::No) {
         return Ok(numbered);
@@ -1030,6 +1037,11 @@ struct Watch {
 }
 
 fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
+    system_with(row, shape, &|_, _, _| {})
+}
+
+/// [`system`] に、解き終わった後の絵の書き足し `more`（絵・初めの解・状態ごとの変化率）を付けたもの
+fn system_with(row: &Row, shape: &Shape, more: &dyn Fn(&mut Scene, &Path, &[Program])) -> Result<Shaped, String> {
     for (k, e) in shape.equations.iter().enumerate() {
         if shape.equations[..k].iter().any(|p| p.name == e.name) {
             return Err(format!("{} の式が 2 つあります（1 つにしてください）", pretty(&e.name)));
@@ -1093,6 +1105,7 @@ fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
 
     draw(row, &mut s, &planes, &paths, start.values.len());
     graphs(row, &mut s, &names, &watches, &paths, start.values.len());
+    more(&mut s, &paths[0], &programs);
     if let [plane, ..] = planes.as_slice() {
         s.handles.extend(start.handle(row, &names, plane, &paths[0]));
     }
@@ -1214,7 +1227,7 @@ fn initial(row: &Row, shape: &Shape, names: &Names) -> Result<Start, String> {
                 vs
             }
             // 今までの道と同じ既定: 状態は 1、その導関数は 0
-            None => vec![row.settings.number(&init_key(part), if part.1 == 0 { 1.0 } else { 0.0 })],
+            None => vec![row.settings.number(&init_key(part), shape.first.get(k).copied().unwrap_or(if part.1 == 0 { 1.0 } else { 0.0 }))],
         });
     }
     for vs in &lists {

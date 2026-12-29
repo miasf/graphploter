@@ -44,5 +44,5 @@ for (const row of [
   R`y=\sin x`,
 ]) kept(row)
 
-if (failed) process.exit(1)
+if (failed) throw new Error(`quantifierWords: ${failed} 件が違います`)
 console.log('quantifierWords: ok')
