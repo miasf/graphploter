@@ -277,6 +277,11 @@ fn sets(letters: &[String], given: &[Span]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// ほかの行が範囲 $a>0$ を宣言している文字か
+pub(super) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
+    others(source).iter().filter_map(|l| spans(l, params)).flatten().any(|g| g.letters().iter().any(|v| v == letter))
+}
+
 /// 行の答え `old` を受けて、範囲だけの行と、範囲を使う行に答える
 pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&str) -> Drawn) -> Drawn {
     let relation = |t: &str| t.contains(['<', '>', '≤', '≥', '≠']);

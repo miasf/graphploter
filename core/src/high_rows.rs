@@ -38,6 +38,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     now
 }
 
+/// ほかの行が範囲を宣言している文字か（[`ranges`]）。その文字の等式は、範囲の中の全部の値についての主張
+pub(crate) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
+    ranges::ranged(source, letter, params)
+}
+
 /// 行の答え `old`（今までの道）を受けて、誤りの行と、文字の条件で決まる行に答える。`again` は、書き直した文を今までの道で読む
 pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&str) -> Drawn) -> Drawn {
     if old.is_ok() {

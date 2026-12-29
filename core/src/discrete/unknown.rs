@@ -31,7 +31,8 @@ pub(crate) fn letter(s: &str, chains: &[Chain], params: &Params) -> Option<Strin
     free.retain(|n| !params.contains_key(n));
     let [x] = free.as_slice() else { return None };
     let short = x.chars().count() == 1 && !matches!(x.as_str(), "x" | "y" | "z" | "w" | "r" | "e" | "i");
-    (short && !crate::expand::is_defined(x)).then(|| x.clone())
+    // a > 0 と宣言した文字の √(a²) = a は、方程式でなく、宣言した範囲での主張
+    (short && !crate::expand::is_defined(x) && !crate::high_rows::ranged(s, x, params)).then(|| x.clone())
 }
 
 pub(crate) fn row(row: &Row) -> Option<Shaped> {
