@@ -43,7 +43,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9} と、細かく分けた倍率を掛け続ける積の積分 ∏(1 + f(s) ds)'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?', '\\prod_{#?}^{#?}\\left(1+#?\\,ds\\right)'] },
-        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の全部 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の行き先 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
+        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、主値 PV・有限部分 f.p.・とびとびの点 𝕋・2 の整数乗の点の集合 2^ℤ の上の ∫ f Δt、q 積分 ∫ f d_q x（端は ∞ でもよい）、面積の極限 lim∫。範囲を下に書く形は「積分」の頁の ∫_A'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{2^{\\mathbb{Z}}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x', '\\int_{0}^{\\infty}#?\\,d_{q}x', '\\lim_{n\\to\\infty}\\int_{0}^{1}#?\\,dx'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
         { ...key('d/dx', '\\frac{d}{dx}#?', '微分（分数階・片側・劣微分・差分・q 微分・汎関数の微分は「微分の種類」の頁。長押しで、作用素の名前を決める行 D = d/dx と、その式・交換子 [D, x]）'), variants: ['D=\\frac{d}{dx}', '\\left(D^{2}-3D+2\\right)y=0', '\\left[D,x\\right]'] },
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
@@ -73,7 +73,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('f∘g', '\\circ', '関数の合成'),
         // 関数・点・集合・関係を取る定義（文書 29）は、長押しの候補に
         {
-          ...key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義（長押しで、関数を取る T(f, x)・関数を返す D(f)(x)・点の条件で決まる集合 B(d, c, r)・名前の無い関数 x ↦ 式・空けた引数 d(·, c)・関数を写す作用素 Tf(x)（下の行で T sin と使う）・元の行き先を並べた写像 a ↦ 1, b ↦ 2）'),
+          ...key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義（長押しで、関数を取る T(f, x)・関数を返す D(f)(x)・点の条件で決まる集合 B(d, c, r)・名前の無い関数 x ↦ 式・空けた引数 d(·, c)・関数を写す作用素 Tf(x)（下の行で T sin と使う）・元の像を並べた写像 a ↦ 1, b ↦ 2）'),
           variants: [
             'T\\left(f,x\\right)=#?',
             'D\\left(f\\right)\\left(x\\right)=#?',
@@ -224,13 +224,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     rows: [
       [
         { ...key('D½', 'D^{1/2}#?', '分数階の微分 D^{1/2}（1/2 回の微分。長押しで、カプートの ᶜD^{1/2}・始まりの点 a と階数 α を書く形）'), variants: ['{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?'] },
-        key('I½', 'I^{1/2}#?', '分数階の積分 I^{1/2}（2 回続けると、ふつうの積分）'),
+        key('I½', 'I^{1/2}#?', '分数階の積分 I^{1/2}（2 回続けると、通常の積分）'),
         key('D_q', 'D_{q}#?', 'q 微分 (f(qx) − f(x))/((q − 1)x)'),
         key('fᐃ', 'f^{\\Delta}\\left(#?\\right)', '時間尺度の微分 f^Δ（とびとびの点の集合 𝕋 の上の微分）'),
         { ...key('D₊f', 'D_{+}f\\left(#?\\right)', '右からの微分係数 D₊f(a)（長押しで、上極限で決める D⁺f(a)）'), variants: ['D^{+}f\\left(#?\\right)'] },
         key('D₋f', 'D_{-}f\\left(#?\\right)', '左からの微分係数 D₋f(a)'),
         key("f′(a+0)", "f'\\left(#?+0\\right)", '導関数の右からの極限 f′(a+0)（右からの微分係数とは別）'),
-        { ...key('∂f(a)', '\\partial f\\left(#?\\right)', '劣微分 ∂f(a)（下から支える直線の傾きの全部。長押しで、2 変数・クラークの ∂_C f(a)・余微分 D^*f(a)(v)）'), variants: ['D^{*}f\\left(#?\\right)\\left(#?\\right)', '\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'] },
+        { ...key('∂f(a)', '\\partial f\\left(#?\\right)', '劣微分 ∂f(a)（下から支える直線の傾きの集合。長押しで、2 変数・クラークの ∂_C f(a)・余微分 D^*f(a)(v)）'), variants: ['D^{*}f\\left(#?\\right)\\left(#?\\right)', '\\partial f\\left(#?,#?\\right)', '\\partial_{C}f\\left(#?\\right)'] },
       ],
       [
         { ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ）'), variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}'] },
@@ -350,14 +350,14 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
         // 有限の群（文書 42 の ST5）
         {
-          ...key('⟨a⟩', '\\left\\langle#?\\right\\rangle', '群の元 a が生成する部分群（G = ℤ/12ℤ の行の下か、置換 ⟨(1 2), (1 2 3)⟩。長押しで、2 つの元・位数 ord(a)・部分群の全部 Sub(G)・群 A_n・D_n・Q_8）'),
+          ...key('⟨a⟩', '\\left\\langle#?\\right\\rangle', '群の元 a が生成する部分群（G = ℤ/12ℤ の行の下か、置換 ⟨(1 2), (1 2 3)⟩。長押しで、2 つの元・位数 ord(a)・部分群の全体 Sub(G)・群 A_n・D_n・Q_8）'),
           variants: ['\\left\\langle#?,#?\\right\\rangle', '\\operatorname{ord}\\left(#?\\right)', '\\operatorname{Sub}\\left(#?\\right)', 'A_{#?}', 'D_{#?}', 'Q_8'],
         },
         { ...key('H⊴G', '\\trianglelefteq', '正規部分群 H ⊴ G（どの g でも gHg⁻¹ = H か。長押しで、部分群 H ≤ G・正規でない・共役 gHg⁻¹・同型 ≅）'), variants: ['\\le', '\\ntrianglelefteq', '#?H#?^{-1}', '\\cong'] },
-        { ...key('G/H', 'G/H', '剰余類 gH の全部 G/H（長押しで、個数 [G:H]・1 つの剰余類 a + H・{gH | g ∈ G}・右の {Hg | g ∈ G}）'), variants: ['\\left[G:H\\right]', '#?+H', '\\left\\{gH\\mid g\\in G\\right\\}', '\\left\\{Hg\\mid g\\in G\\right\\}'] },
+        { ...key('G/H', 'G/H', '剰余類 gH の全体 G/H（長押しで、個数 [G:H]・1 つの剰余類 a + H・{gH | g ∈ G}・右の {Hg | g ∈ G}）'), variants: ['\\left[G:H\\right]', '#?+H', '\\left\\{gH\\mid g\\in G\\right\\}', '\\left\\{Hg\\mid g\\in G\\right\\}'] },
         { ...key('ker f', '\\ker f', '準同型 f の核（長押しで、像 im f・有限の群の間の写像の宣言 f: ℤ/nℤ → ℤ/mℤ。決め方 f(x) = … は別の行に）'), variants: ['\\operatorname{im}f', 'f\\colon\\mathbb{Z}/#?\\mathbb{Z}\\to\\mathbb{Z}/#?\\mathbb{Z}'] },
         { ...key('Z(G)', 'Z\\left(G\\right)', '群 G の中心（どの元とも交換する元。長押しで、中心化群 C_G(a)・正規化群 N_G(H)・交換子の群 [G, G]・共役類 Cl(a)）'), variants: ['C_G\\left(#?\\right)', 'N_G\\left(#?\\right)', '\\left[G,G\\right]', '\\operatorname{Cl}\\left(#?\\right)'] },
-        { ...key('G↷X', '\\curvearrowright', '群 G が集合 X に作用する宣言 G ↷ X（決め方 g·x = … は別の行に。長押しで、軌道 G·x・固定群 G_x・動かない点 X^g・軌道の全部 X/G）'), variants: ['G\\cdot#?', '\\operatorname{Stab}\\left(#?\\right)', 'X^{#?}', 'X/G'] },
+        { ...key('G↷X', '\\curvearrowright', '群 G が集合 X に作用する宣言 G ↷ X（決め方 g·x = … は別の行に。長押しで、軌道 G·x・固定群 G_x・動かない点 X^g・軌道の全体 X/G）'), variants: ['G\\cdot#?', '\\operatorname{Stab}\\left(#?\\right)', 'X^{#?}', 'X/G'] },
       ],
     ],
   },
@@ -394,10 +394,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('|x|ₚ', '\\left|#?\\right|_{#?}', 'p 進の絶対値 |x|_p（p で割れる回数が多いほど小さい。|12|_2 = 1/4。p は素数か、素数のスライダー。長押しで、p で割れる回数 v_p(x)）'), variants: ['v_{#?}\\left(#?\\right)'] },
         key('in ℚₚ', '#@\\ \\text{in}\\ \\mathbb{Q}_{#?}', '行の後ろに付けて、等式と級数の和を p 進の距離で読む（Σ 2ⁿ = −1 in ℚ_2）'),
-        { ...key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、つじつまの合う列の全部。p 進の整数。長押しで、縮んでいく区間の族の逆極限）'), variants: ['\\varprojlim_{n}\\left[0,\\frac{1}{n}\\right]'] },
+        { ...key('lim← ℤ/pⁿ', '\\varprojlim_{n}\\mathbb{Z}/{#?}^{n}\\mathbb{Z}', '逆極限（mod p, mod p², … の余りの、互いに整合する列の全体。p 進の整数。長押しで、縮んでいく区間の族の逆極限）'), variants: ['\\varprojlim_{n}\\left[0,\\frac{1}{n}\\right]'] },
       ],
       [
-        { ...key('∏₁^∞ X', '\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '可算個の直積（数列の全部の集まり。長押しで、番号の列 (aₙ)ₙ・箱の位相 𝒯_box と積の位相 𝒯_prod で開いているか）'), variants: ['\\left(#?\\right)_{n\\in\\mathbb{N}}\\in\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{box}}', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{prod}}'] },
+        { ...key('∏₁^∞ X', '\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '可算個の直積（数列の全体。長押しで、番号の列 (aₙ)ₙ・箱の位相 𝒯_box と積の位相 𝒯_prod で開いているか）'), variants: ['\\left(#?\\right)_{n\\in\\mathbb{N}}\\in\\prod_{n=1}^{\\infty}\\left[#?,#?\\right]', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{box}}', '\\prod_{n=1}^{\\infty}\\left(#?,#?\\right)\\in\\mathcal{T}_{\\mathrm{prod}}'] },
         { ...key('{x∣x₁=1}', '\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid x_1=1\\right\\}', '可算個の直積の部分集合（直積の位相・箱の位相で開か閉か。長押しで、どの座標も 0 の集合・ある座標が 0 でない集合）'), variants: ['\\left\\{x\\in\\left\\{0,1\\right\\}^{\\mathbb{N}}\\mid\\forall n\\in\\mathbb{N},\\ x_n=0\\right\\}', '\\left\\{x\\in\\mathbb{R}^{\\mathbb{N}}\\mid\\exists n\\in\\mathbb{N},\\ x_n\\ne0\\right\\}'] },
         { ...key('x⁽ⁿ⁾', 'x^{(n)}=\\left(\\frac{1}{n},\\frac{1}{n},\\dots\\right)', '数列の列 x⁽ⁿ⁾ = (1/n, 1/n, …)。直積の位相（座標ごと）と箱の位相で収束するか（長押しで、決めた列の収束の主張）'), variants: ['x^{(n)}\\to\\left(0,0,\\dots\\right)', 'x^{(n)}\\text{ は箱の位相で収束する}'] },
         { ...key('コンパクト', '#@\\text{ はコンパクト}', '集合の後ろに付けて、コンパクトか（ℝ なら閉で有界か。長押しで、開・閉・有界・連結・箱の位相で開）'), variants: ['#@\\text{ は開集合}', '#@\\text{ は閉集合}', '#@\\text{ は有界}', '#@\\text{ は連結}', '#@\\text{ は箱の位相で開}'] },
@@ -407,7 +407,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('ℵ₀', '\\aleph_0', '可算無限の濃度 ℵ₀ = |ℕ|（長押しで ℵ₁・実数の濃度 𝔠）'), variants: ['\\aleph_1', '\\mathfrak{c}'] },
         key('|A|', '\\left|#?\\right|', '集合の濃度（|ℕ| = |ℚ|・|ℕ| < |ℝ|。有限集合なら個数）'),
         { ...key('∃f 全単射', '\\exists f\\colon#?\\to#?\\ \\text{全単射}', '全単射があるか（濃度が等しいことの定義。長押しで、単射・全射）'), variants: ['\\exists f\\colon#?\\to#?\\ \\text{単射}', '\\exists f\\colon#?\\to#?\\ \\text{全射}'] },
-        { ...key('ω', '\\omega', 'いちばん小さい無限の順序数 ω（1 + ω = ω、ω + 1 ≠ ω。整数と ω だけの和・積・べき・比較の行で。ほかの行では、ふつうの文字。長押しで上限 sup）'), variants: ['\\sup_{n\\in\\mathbb{N}}\\omega\\cdot#?'] },
+        { ...key('ω', '\\omega', '最小の無限順序数 ω（1 + ω = ω、ω + 1 ≠ ω。整数と ω だけの和・積・べき・比較の行で。ほかの行では、ふつうの文字。長押しで上限 sup）'), variants: ['\\sup_{n\\in\\mathbb{N}}\\omega\\cdot#?'] },
       ],
     ],
   },
@@ -416,15 +416,15 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     rows: [
       [
         { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・複素数の集合 {z ∈ ℂ | …}）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{z\\in\\mathbb{C}\\mid#?\\right\\}'] },
-        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・∃ で書いた像 {x | ∃t ∈ 範囲, x = 式}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{x\\mid\\exists t\\in\\left[#?,#?\\right],\\ x=#?\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
+        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値の集合。長押しで式の族 {y = ax | a ∈ 範囲}・∃ で書いた像 {x | ∃t ∈ 範囲, x = 式}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{x\\mid\\exists t\\in\\left[#?,#?\\right],\\ x=#?\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
         // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）・支持関数と極集合（文書 30 の DF10）は長押し
-        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)・直径 diam(A)・集合どうしの距離 dist(A, B)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)', '\\operatorname{diam}\\left(#?\\right)', '\\operatorname{dist}\\left(#?,#?\\right)'] },
-        key('A×B', '\\times', '直積 A × B（組 (a, b) の全部。[0, 1] × [0, 2] は長方形、{1, 2} × {3, 4} は 4 点。ベクトルどうしなら外積）'),
-        { ...key('∖', '\\setminus', '差集合（長押しで対称差 △。どちらか一方だけに入る点の全部）'), variants: ['\\triangle'] },
-        { ...key('A/R', '#@/#?', '商集合 A/R（同値関係 R で同じとみなした類の全部。R = {(x, y) ∈ A² | …} を別の行に。長押しで、x ∼ y ⇔ … で決めた関係の A/∼・類 [a]_R・剰余類 ℤ/nℤ）'), variants: ['#@/{\\sim}', '\\left[#?\\right]_{#?}', '\\mathbb{Z}/#?\\mathbb{Z}'] },
+        { ...key('∪', '\\cup', '和集合（長押しで、点どうしの和の集合 A + B・集合までの距離が r より小さい点の集合・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)・直径 diam(A)・集合どうしの距離 dist(A, B)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)', '\\operatorname{diam}\\left(#?\\right)', '\\operatorname{dist}\\left(#?,#?\\right)'] },
+        key('A×B', '\\times', '直積 A × B（組 (a, b) の全体。[0, 1] × [0, 2] は長方形、{1, 2} × {3, 4} は 4 点。ベクトルどうしなら外積）'),
+        { ...key('∖', '\\setminus', '差集合（長押しで対称差 △。どちらか一方だけに入る点の集合）'), variants: ['\\triangle'] },
+        { ...key('A/R', '#@/#?', '商集合 A/R（同値関係 R で同じとみなした類の全体。R = {(x, y) ∈ A² | …} を別の行に。長押しで、x ∼ y ⇔ … で決めた関係の A/∼・類 [a]_R・剰余類 ℤ/nℤ）'), variants: ['#@/{\\sim}', '\\left[#?\\right]_{#?}', '\\mathbb{Z}/#?\\mathbb{Z}'] },
       ],
       [
         // 両側が値（0・1）なら値の演算（文書 32 の BA1）
@@ -434,7 +434,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('⇒', '\\Rightarrow', 'ならば（0・1 の値なら ¬x ∨ y。長押しで、命題の文字の p → q・p ⊃ q）'), variants: ['p\\to q', 'p\\supset q'] },
         { ...key('⇔', '\\Leftrightarrow', '同値（長押しで、命題の文字の p ↔ q・いつも真かを見る (p → q) ↔ (¬p ∨ q)）'), variants: ['p\\leftrightarrow q', '\\left(p\\to q\\right)\\leftrightarrow\\left(\\neg p\\lor q\\right)'] },
         {
-          ...key('XOR', '\\oplus', '排他的論理和（どちらか一方だけ。0・1 の値なら 1 ⊕ 1 = 0。長押しで、添字で重ねた ⨁_{k=1}^{n}・0・1 の組の全部で重ねた ⨁・0・1 の n 個の組 {0, 1}ⁿ・ブール関数の微分 ∂f/∂x = f(0, y) ⊕ f(1, y)）', true),
+          ...key('XOR', '\\oplus', '排他的論理和（どちらか一方だけ。0・1 の値なら 1 ⊕ 1 = 0。長押しで、添字で重ねた ⨁_{k=1}^{n}・0・1 のすべての組で重ねた ⨁・0・1 の n 個の組 {0, 1}ⁿ・ブール関数の微分 ∂f/∂x = f(0, y) ⊕ f(1, y)）', true),
           variants: ['\\bigoplus_{k=1}^{#?}#?', '\\bigoplus_{b\\in\\left\\{0,1\\right\\}^{#?}}#?', '\\left\\{0,1\\right\\}^{#?}', '\\frac{\\partial f}{\\partial x}'],
         },
         key('NAND', '\\barwedge', '否定論理積（両方ではない）', true),
@@ -461,8 +461,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         // 集合の境界・閉包・内部・外部（文書 11 の BD3）
         { ...key('∂A', '\\partial #?', '境界 ∂A（内点でも外点でもない点。境界の点が A に入るかは別の話）。偏微分は ∂/∂x の形で。長押しで、部分空間 Y の中での境界 ∂_Y A'), variants: ['\\partial_{#?}#?'] },
-        { ...key('Ā', '\\overline{#@}', '閉包 Ā（A に境界を全部足したもの。中が数なら共役。長押しで、部分空間 Y の中での閉包 cl_Y A）'), variants: ['\\operatorname{cl}#?', '\\operatorname{cl}_{#?}#?'] },
-        { ...key('A°', '#@^{\\circ}', '内部 A°（境界を全部除いたもの。底が数なら度。長押しで、部分空間 Y の中での内部 int_Y A）'), variants: ['\\operatorname{int}#?', '\\operatorname{int}_{#?}#?'] },
+        { ...key('Ā', '\\overline{#@}', '閉包 Ā（A に境界の点をすべて加えた集合。中が数なら共役。長押しで、部分空間 Y の中での閉包 cl_Y A）'), variants: ['\\operatorname{cl}#?', '\\operatorname{cl}_{#?}#?'] },
+        { ...key('A°', '#@^{\\circ}', '内部 A°（境界の点をすべて除いた集合。底が数なら度。長押しで、部分空間 Y の中での内部 int_Y A）'), variants: ['\\operatorname{int}#?', '\\operatorname{int}_{#?}#?'] },
         key('ext', '\\operatorname{ext}#?', '外部 ext A（A とまったく重ならない小さい円板がとれる点の全体）', true),
         // 集合の包含と指示関数（文書 21 の RD14）
         {
@@ -518,7 +518,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
-        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min・番号で並べた値の上限 sup{… | n ∈ ℕ}）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\sup\\left\\{#?\\mid n\\in\\mathbb{N}\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
+        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合う最大の元 max{t ∈ 範囲 | 条件}（無ければ誤り）・最小の元 min・番号で並べた値の上限 sup{… | n ∈ ℕ}）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\sup\\left\\{#?\\mid n\\in\\mathbb{N}\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
         { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ・条件を下に書く inf{‖v‖=1} ‖Av‖・min{x²+y²=1}）'), variants: ['\\inf_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\min_{x^2+y^2=1}#0', '\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
         // 母関数の係数（文書 44）
         {
@@ -582,14 +582,14 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('[⋮⋮]', pm(2, 2, 'bmatrix'), '2×2 の行列（角括弧）'),
     key('|⋮⋮|', pm(2, 2, 'vmatrix'), '2×2 の行列式（1 行にそれだけなら、列ベクトルが張る平行四辺形）'),
     key('|⋮⋮⋮|', pm(3, 3, 'vmatrix'), '3×3 の行列式（平行六面体）'),
-    { ...key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける。長押しで、行列の全部で成り立つかを調べる文 ∀A ∈ ℝ²ˣ²（…）・∃B ∈ ℝ²ˣ²（…）と、その例・もう決めた A が PDP⁻¹ に等しいか）', true), variants: ['\\forall A\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\exists B\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\forall A,B\\in\\mathbb{R}^{2\\times2}\\left(\\det\\left(AB\\right)=\\det A\\det B\\right)', 'A=PDP^{-1}'] },
+    { ...key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける。長押しで、すべての行列で成り立つかを調べる文 ∀A ∈ ℝ²ˣ²（…）・∃B ∈ ℝ²ˣ²（…）と、その例・もう決めた A が PDP⁻¹ に等しいか）', true), variants: ['\\forall A\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\exists B\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\forall A,B\\in\\mathbb{R}^{2\\times2}\\left(\\det\\left(AB\\right)=\\det A\\det B\\right)', 'A=PDP^{-1}'] },
   ],
   [
     { ...key('det', '\\det #?', '行列式 det A（その行だけなら値が出る。長押しで、列を並べた det(a, b)・余因子行列 adj A・固有値の方程式 det(A − λI) = 0）'), variants: ['\\det\\left(#?,#?\\right)', '\\operatorname{adj}\\left(#?\\right)', '\\det\\left(A-\\lambda I\\right)=0'] },
     key('tr', '\\operatorname{tr}#?', 'トレース tr A（対角成分の和。その行だけなら値が出る）'),
     // 可逆の同値な条件・階数の文（文書 37 の LN8）
     {
-      ...key('rank', '\\operatorname{rank}#?', '階数 rank A（長押しで、可逆と同値な条件の表 invertible(A)・同値の文 det A ≠ 0 ⇔ ker A = {0}・積の階数の不等式・逆行列の成分が全部整数か A⁻¹ ∈ ℤ²ˣ²。テンソルの階数は「テンソルの階数」の頁）'),
+      ...key('rank', '\\operatorname{rank}#?', '階数 rank A（長押しで、可逆と同値な条件の表 invertible(A)・同値の文 det A ≠ 0 ⇔ ker A = {0}・積の階数の不等式・逆行列の成分がすべて整数か A⁻¹ ∈ ℤ²ˣ²。テンソルの階数は「テンソルの階数」の頁）'),
       variants: [
         '\\operatorname{invertible}\\left(#?\\right)',
         '\\det A\\ne0\\iff\\ker A=\\left\\{0\\right\\}',
@@ -610,12 +610,12 @@ export const MATRIX_ROWS: CalcKey[][] = [
     },
     // 大きい順の固有値（文書 37 の LN8）
     {
-      ...key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル。長押しで、大きい順の固有値 λ₁(A)・いちばん小さい λ_min(A)・いちばん大きい λ_max(A)・固有多項式 χ_A(λ)）'),
+      ...key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル。長押しで、大きい順の固有値 λ₁(A)・最小の λ_min(A)・最大の λ_max(A)・固有多項式 χ_A(λ)）'),
       variants: ['\\lambda_{1}\\left(#?\\right)', '\\lambda_{\\min}\\left(#?\\right)', '\\lambda_{\\max}\\left(#?\\right)', '\\chi_{A}\\left(\\lambda\\right)'],
     },
     // 行列の値（文書 30 の DF4）
     {
-      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・大きい方から k 番目の σ_k(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),
+      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（最も縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・大きい方から k 番目の σ_k(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),
       variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\sigma_{1}\\left(#?\\right)', '\\lVert #?\\rVert', '\\operatorname{cond}\\left(#?\\right)', '\\lVert A\\rVert\\lVert A^{-1}\\rVert', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
     },
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
@@ -718,15 +718,15 @@ export const TENSOR_KEYS: CalcKey[][] = [
   [
     { ...key('T₁₂₁', 'T_{121}', '成分（2 桁の番号は T_{10,2,3} のようにカンマで）。長押しで、番号を 1 つ留めた断面 T_{ij2}'), variants: ['T_{10,2,3}', 'T_{ij2}'] },
     { ...key('Σₖ Tᵢⱼₖwₖ', '\\sum_{k}T_{ijk}w_k', '番号 k をそろえて足す（縮約）。範囲はテンソルの大きさから。長押しで、行列の積・短い書き方 einsum'), variants: ['\\sum_{j}A_{ij}B_{jk}', '\\operatorname{einsum}\\left("ij,jk->ik",A,B\\right)'] },
-    { ...key('T(u,v,w)', 'T\\left(u,v,w\\right)', '全部の軸にベクトルを入れた値。長押しで、1 つだけ空けた T(·, v, w)（ベクトルになる）'), variants: ['T\\left(\\cdot,v,w\\right)'] },
+    { ...key('T(u,v,w)', 'T\\left(u,v,w\\right)', 'すべての軸にベクトルを入れた値。長押しで、1 つだけ空けた T(·, v, w)（ベクトルになる）'), variants: ['T\\left(\\cdot,v,w\\right)'] },
   ],
   [
     { ...key('Sₖᵢⱼ=Tᵢⱼₖ', 'S_{kij}=T_{ijk}', '軸の入れ替え。S がもう決まっていれば、等式の真偽（違う成分を 1 つ挙げる）'), variants: ['T_{ijk}=T_{jik}'] },
     { ...key('‖T‖_F', '\\lVert T\\rVert_F', '成分の 2 乗の和の平方根。長押しで内積 ⟨T, S⟩'), variants: ['\\left\\langle T,S\\right\\rangle'] },
-    { ...key('Sym', '\\operatorname{Sym}\\left(#?\\right)', '全部の軸の入れ替えの平均（対称化）。長押しで、交代化 Alt・番号で書く T_{(ij)k}・T_{[ij]k}'), variants: ['\\operatorname{Alt}\\left(#?\\right)', 'T_{(ij)k}', 'T_{[ij]k}'] },
+    { ...key('Sym', '\\operatorname{Sym}\\left(#?\\right)', 'すべての軸の置換にわたる平均（対称化）。長押しで、交代化 Alt・番号で書く T_{(ij)k}・T_{[ij]k}'), variants: ['\\operatorname{Alt}\\left(#?\\right)', 'T_{(ij)k}', 'T_{[ij]k}'] },
   ],
   [
-    { ...key('Γᵏᵢⱼ', '\\Gamma^k_{ij}', '接続（クリストッフェル記号）の、0 でない成分を全部。計量の行 ds² = … か g = … が要る。長押しで、逆の計量・リッチ・リーマン・共変微分・測地線の方程式'), variants: ['g^{ij}', 'R_{ij}', 'R^i{}_{jkl}', '\\nabla_iV^j', '\\ddot x^k+\\Gamma^k_{ij}\\dot x^i\\dot x^j=0'] },
+    { ...key('Γᵏᵢⱼ', '\\Gamma^k_{ij}', '接続（クリストッフェル記号）の、0 でないすべての成分。計量の行 ds² = … か g = … が要る。長押しで、逆の計量・リッチ・リーマン・共変微分・測地線の方程式'), variants: ['g^{ij}', 'R_{ij}', 'R^i{}_{jkl}', '\\nabla_iV^j', '\\ddot x^k+\\Gamma^k_{ij}\\dot x^i\\dot x^j=0'] },
     { ...key('g=JᵀJ', 'g_{ij}=\\partial_iS\\cdot\\partial_jS', '曲面 S(u,v) = (…) から決まる計量。長押しで、計量の行 ds²・行列で書く形・曲率 g^{ij}R_{ij}'), variants: ['ds^2=dr^2+r^2d\\theta^2', 'g=\\left(DS\\right)^{\\top}DS', 'g^{ij}R_{ij}', '\\operatorname{Ric}'] },
     { ...key('S(x,y)', 'S\\left(x,y\\right)=\\begin{pmatrix}x & y\\\\ y & -x\\end{pmatrix}', '対称行列の場。点ごとに主軸の十字（正は実線・負は破線）と楕円を描く。長押しで、座標を変えた計量 g̃ᵢⱼ'), variants: ['\\tilde g_{ij}=\\frac{\\partial x^a}{\\partial\\tilde x^i}\\frac{\\partial x^b}{\\partial\\tilde x^j}g_{ab}'] },
   ],
@@ -779,7 +779,7 @@ export const FUNCTION_PAGES = [
     title: '曲面・級数',
     rows: [
       [call('weierstrass', 'f, g', '極小曲面（z の式 2 つ）'), key('surface', '\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '辺の貼り合わせ（トーラスの例）', true)],
-      [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), { ...key('z ↦', 'z\\mapsto #0', '等角写像（長押しで平面から平面への写像。⚙「写した先を小窓に出す」で、格子と図形の行き先・面積の倍率・回った回数）', true), variants: ['\\left(x,y\\right)\\mapsto\\left(#?,#?\\right)', 'F\\left(x,y\\right)=\\left(#?,#?\\right)', 'f\\left(z\\right)=#?'] }],
+      [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), { ...key('z ↦', 'z\\mapsto #0', '等角写像（長押しで平面から平面への写像。⚙「写した先を小窓に出す」で、格子と図形の像・面積の倍率・回った回数）', true), variants: ['\\left(x,y\\right)\\mapsto\\left(#?,#?\\right)', 'F\\left(x,y\\right)=\\left(#?,#?\\right)', 'f\\left(z\\right)=#?'] }],
       [{ ...call('fourier', 'f, N', 'フーリエ級数（長押しで、数の並びの離散フーリエ変換 dft・逆変換 idft・たたみ込み ∗ と、巡回のたたみ込み ⊛）'), variants: ['\\operatorname{dft}\\left(#?\\right)', '\\operatorname{idft}\\left(#?\\right)', 'a\\ast b', 'a\\circledast b'] }, call('fourier', 'f, N, P', '周期を指定するフーリエ級数', '周期指定'), call('epicycles', 'γ, N, τ', '周転円')],
     ],
   },

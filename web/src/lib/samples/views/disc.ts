@@ -13,7 +13,7 @@ const TERMS = { 'view.psn': 'N' }
 export const SAMPLES: ViewSamples = {
   '複素数・特殊関数': [
     {
-      label: 'べき級数は円の中だけで落ち着く — 係数 1/n の和が収束する点を、定義のとおりに書いた集合。項を増やすと円の外だけが大きくなり、和が 0 の点は円へ集まる。周の上で発散するのは ○ の 1 点だけ',
+      label: 'べき級数の収束円（Σ zⁿ/n）',
       flat: true,
       openFolder: true,
       play: 'N',
@@ -28,7 +28,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '周の上には、確かめられない点もある — 番号がだんだん大きく飛ぶ和 Σ z^(n²)/n。向きを 15° ずつ回すと、項がくり返すので収束か発散かが言える。欄に √2 のような向きを書くと「確かめられません」になる',
+      label: '収束円の周上での収束と発散（Σ z^(n²)/n）',
       flat: true,
       openFolder: true,
       play: 'd',
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '極限': [
     {
-      label: 'なめらかな曲線なのに、級数は ±1 で止まる — 1/(1 + x²) を 1 − x² + x⁴ − ⋯ で近づける。数直線の上には何も無いのに、±i で値が ∞ になるので、0 からの距離 1 の円より先へは届かない',
+      label: 'べき級数の収束半径と複素平面の極（1/(1 + x²)）',
       flat: true,
       openFolder: true,
       play: 'N',

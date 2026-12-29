@@ -6,7 +6,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: '待ち時間 1 回分と、n 回の平均を縦に並べて比べる — n を増やすと、片寄った形が細く左右対称に。中央値と平均（縦の線）のずれも縮む',
+      label: '指数分布の標本平均（平均と中央値の差）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-1, 7, -4.4, 0.6] },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '物理': [
     {
-      label: '一定の間隔 c で見た振り子の位置 sin(cn) の経験分布 — 端でゆっくり動くので端に集まり、階段は赤い曲線に乗る。c を π の分数に近づけると粗い段に',
+      label: '経験分布関数と逆正弦分布（数列 sin(cn)）',
       flat: true,
       view: { dims: 3, half: 1.4, xy: [-1.6, 1.6, -0.3, 1.3] },
       items: [
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '日ごとに荒れ方の変わる値動き — 正規分布と分位を比べると、a = 0 では直線に並び、a を増やすと両端が反る（大きな上げ下げが、正規分布の見込みより多い）',
+      label: '正規 Q–Q プロット（分散が変動する分布の裾）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-6, 6, -6, 6] },
       items: [

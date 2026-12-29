@@ -13,7 +13,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 確率の密度 ----
     {
-      label: '2 変数の正規分布の密度（相関 0.6。山の等高線が y = x の向きに伸びた楕円になる）',
+      label: '2 変量正規分布の密度（相関係数 0.6）',
       view: { dims: 3, half: 0.25, xy: [-3, 3, -3, 3] },
       items: [
         {
@@ -23,7 +23,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'コーシー分布の密度 1/(π(1 + x²)) — 標準正規分布（灰色）より頂きが低く、裾がずっと厚い（平均が決まらない。小窓）。標本を n 個まで平均した値は、正規分布（灰色の点）ならすぐ 0 に寄るのに、コーシー分布（赤）では何個目でも突然跳ぶ（1 行目の「引き直す」で別の標本に）',
+      label: 'コーシー分布の密度と標本平均（標準正規分布との比較）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 12, xy: [-2, 30, -15, 12] },
@@ -37,7 +37,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 't 分布の密度（自由度 ν）— ν = 1 でコーシー分布、ν を大きくすると標準正規分布（灰色）に近づく',
+      label: 't 分布の密度（自由度 ν と標準正規分布）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-3, 3, -0.2, 0.6] },
@@ -51,7 +51,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '三角形の上のディリクレ分布の密度 360xy²(1 − x − y)（確率の単体の外は不等式で切り取る。頂きは (1/4, 1/2)）',
+      label: 'ディリクレ分布の密度（パラメータ (2, 3, 2)）',
       view: { dims: 3, half: 6, xy: [-0.2, 1.2, -0.2, 1.2] },
       items: [
         {
@@ -61,7 +61,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '二次形式が一定の楕円体 2x² + 3y² + z² + xy − 0.5yz = c（共分散のある 3 変数の信頼の範囲。交差の項で軸が傾く）— c を ▶ で大きくすると、標本の点（青）を多く包む。下の値が、包まれる確率',
+      label: '3 変量正規分布の楕円体（標本と確率）',
       openFolder: true,
       play: 'c',
       view: { dims: 3, half: 3 },
@@ -74,13 +74,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '点の群 — 3 次元の 4 つの点を組のリストで置く',
+      label: '点の座標のリスト（負の数と小数を含む 4 点）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`[(0,0,0), (1,1,1), (2,0.5,-1), (3,-1,0.5)]`, options: { color: '#c74440', lineWidth: 9 } }],
     },
     // ---- 情報量 ----
     {
-      label: '2 値のエントロピー H(x)（x = 1/2 で最大の 1 ビット）と、KL 情報量が 0.2 になる (x, y) の曲線（右の面の高さ 0.2 の等高線）',
+      label: '2 値エントロピー関数と KL 情報量の等高線',
       flat: true,
       view: { dims: 3, half: 1.2, xy: [-0.1, 1.1, -0.1, 1.1] },
       items: [
@@ -89,7 +89,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ベルヌーイ分布どうしの KL 情報量 D(x‖y) を高さの段で塗った図（対角線 x = y で 0。y が 0・1 に近づくと急に大きくなり、対角線に対して対称でない）',
+      label: 'ベルヌーイ分布の KL 情報量（非対称性）',
       flat: true,
       view: { dims: 3, half: 0.6, xy: [0, 1, 0, 1] },
       items: [
@@ -100,7 +100,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '平均場の自由エネルギー (1 − T)x²/2 + x⁴/12 — T が 1 を越えると谷が 2 つに分かれ、x = 0 が山になる（対称性の破れ）',
+      label: '平均場近似の自由エネルギーと相転移',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-4, 4, -2, 2] },
@@ -111,7 +111,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 最適化 ----
     {
-      label: '線形計画の実行できる範囲 — 不等式 5 本で切った凸の多面体（x + y + z ≤ 4, 2x + y ≤ 5, x, y, z ≥ 0）。もうけ 3x + y + 2z = c の平面（橙）を ▶ で上げていくと、最後に触れるのは角の点（赤。c = 10.5）',
+      label: '線形計画法（多面体の頂点と最適解）',
       openFolder: true,
       play: 'c',
       view: { dims: 3, half: 4.5, xy: [-1, 4.5, -1, 4.5] },
@@ -126,7 +126,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '3 つの目的のトレードオフの面 — 単位球面の x, y, z ≥ 0 の部分（どの点も、ある目的を良くするとほかが悪くなる）。3 つの目的の重み（矢印の向き。a と b）を決めると、面の上の一番よい 1 点が決まる',
+      label: '多目的最適化のパレート最適面',
       openFolder: true,
       play: 'a',
       view: { dims: 3, half: 1.3 },
@@ -146,7 +146,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ボロノイの境目 — 点 (a, b) までの距離が、ほかの 2 点への近い方の距離と等しい曲線（赤）。塗った所は (a, b) がいちばん近い場所で、赤い点をつかんで動かすと、陣地の形が変わる',
+      label: 'ボロノイ領域の境界（距離の最小値による等式）',
       flat: true,
       openFolder: true,
       play: 'a',

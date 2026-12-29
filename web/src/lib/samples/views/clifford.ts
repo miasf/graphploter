@@ -13,7 +13,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '鏡を 2 枚続けると、回転になる — 青い矢印を 1 枚目の鏡（緑の線）で写し、それを 2 枚目（赤の線）で写す。赤い矢印は、青を「鏡どうしの角度の 2 倍」だけ回したもの。a と b を一緒に同じだけ回しても、着く先は変わらない',
+      label: '鏡映の合成と回転（幾何積による表示）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-3.4, 3.4, -3, 3] },
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 周しても、まだ半分しか戻っていない — 矢印を角度 s だけ回す R には、半分の角度が入っている。左から掛けると半分だけ回り（緑）、右からも掛けて、やっと s 回る（赤）。s を 2π にすると、矢印は戻るのに、円の上の点 R は反対側の −1',
+      label: 'スピノルによる平面の回転（半角と二重被覆）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-3.2, 3.2, -2.8, 2.8] },
@@ -50,7 +50,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '長さの測り方を変えると、回転が「すべり」になる — 横の 2 乗から縦の 2 乗を引いて長さを測ると、同じ R の式で矢印を動かしても円を回らない。先は赤い双曲線の上をすべり、斜めの線には決して届かない（s を ▶）',
+      label: 'ローレンツ変換（不定内積と双曲線上の移動）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2, 6, -3.5, 3.5] },
@@ -69,7 +69,7 @@ export const SAMPLES: ViewSamples = {
     },
     // 四元数（core/src/textbook/hypercomplex.rs）。元は、数 1 つと矢印 1 本の組
     {
-      label: '内積と外積は、もともと 1 つの掛け算だった — 数 1 つと矢印 1 本を組にしたものが四元数。青と緑の矢印を四元数として掛けると、数の部分に内積（の符号を変えたもの）、矢印の部分に外積（赤）が、いっぺんに出てくる。順番を入れ替えると、赤だけが逆を向く（s を ▶）',
+      label: '四元数の積と内積・ベクトル積',
       openFolder: true,
       play: 's',
       view: { dims: 3, half: 5 },
@@ -85,7 +85,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '半分の角度を 2 回掛けると、矢印が回る — 青い矢印を、緑の軸のまわりに回す。左から q を掛けただけでは、数の部分が混ざって矢印だけでは済まない。右から逆数も掛けると、角 s だけ回った赤い矢印になる。q を −q に替えても、同じ回転（s を ▶）',
+      label: '四元数による空間の回転（ロドリゲスの回転公式）',
       openFolder: true,
       play: 's',
       view: { dims: 3, half: 5 },

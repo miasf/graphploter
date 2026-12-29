@@ -475,7 +475,7 @@
         </svg>
         {/if}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-        <svg class="grab" width={side} height={side} role="img" aria-label="{f}({v}) の平面（押した値になる {v} の点を全部出す。矢印キーで動かす）" tabindex="0" onkeydown={rightKey} onpointerdown={rightDown} onpointermove={rightMove} onpointerup={() => (aiming = false)} onpointercancel={() => (aiming = false)}>
+        <svg class="grab" width={side} height={side} role="img" aria-label="{f}({v}) の平面（押した値になる {v} の点をすべて表示する。矢印キーで動かす）" tabindex="0" onkeydown={rightKey} onpointerdown={rightDown} onpointermove={rightMove} onpointerup={() => (aiming = false)} onpointercancel={() => (aiming = false)}>
           {#if right && images}
             {@render axes(right)}
             {#each images as c, k (k)}

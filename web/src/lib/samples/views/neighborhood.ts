@@ -12,7 +12,7 @@ const EPS = { 'view.nbeps': String.raw`\varepsilon` }
 export const SAMPLES: ViewSamples = {
   '極限': [
     {
-      label: 'ε を決めると δ が決まる — x² を 4 ± ε の帯に入れる x は 2 か所にあるが、x → 2 で使えるのは 2 のまわりだけ（ε を動かすと δ = √(4 + ε) − 2）',
+      label: 'ε–δ 論法（x² の極限と使える最大の δ）',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '連続なのに、点によらない δ が無い — 1/x は 0 に近い点ほど δ が小さくなる（下のグラフが 0 へ落ちる。点 a もつかんで動かせる）',
+      label: '一様連続でない連続関数（1/x と δ の変化）',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数値計算と信号': [
     {
-      label: '揺れが収まるまでの時間 — 減っていく振動が、目標 ± ε の帯に入ったきり出なくなる所（ε を狭めると遅く、減り方 k を強めると早い）',
+      label: '減衰振動の整定時間と ε 帯',
       flat: true,
       openFolder: true,
       play: 'varepsilon',

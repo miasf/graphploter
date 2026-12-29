@@ -13,7 +13,7 @@ const GRAY = '#8a8a8a'
 export const SAMPLES: ViewSamples = {
   '点集合位相': [
     {
-      label: '閉じてから内部をとると、抜けた点がうまる — A は区間から点 a を抜いたもの。上の段から A・閉包・閉包の内部。a が区間の外へ出ると、A に抜けが無くなる',
+      label: '閉包の内部（1 点を除いた開区間）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -1.6, 2.4] },
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '岸の中だけで考える境界 — A は上半平面 Y に入った円板。まっすぐな底の辺は、Y の中で見れば外側に点が無いので、境界 ∂_Y A に入らない。h で円板を上下に',
+      label: '相対位相の境界（上半平面の中の円板）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2.2, xy: [-2.4, 2.4, -0.8, 2.6] },
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '集合の計算を 1 段ずつ — 上から A・B・C・B∖C、軸の上が A ∪ (B∖C)。a を動かすと、C で抜いた所が A で少しずつうまる',
+      label: '集合の差と和集合（A ∪ (B∖C)）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-4.4, 4.4, -1.6, 3.4] },

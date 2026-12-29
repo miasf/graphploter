@@ -199,7 +199,7 @@ const RULES: readonly Rule[] = [
     open: ([a, b, c], sheet, latex) => {
       planar([a, b, c], sheet)
       const p = fresh(sheet, latex, ['p', 'q', 'v'])
-      return { latex: R`\left\{${p}\in${real(2)}\mid${[a, b, c].map((v) => norm(minus(p, v))).join('=')}\right\}`, shape: 'set', note: '3 点から同じ距離の点の全体。3 点が一直線に並ばないとき、ちょうど 1 個' }
+      return { latex: R`\left\{${p}\in${real(2)}\mid${[a, b, c].map((v) => norm(minus(p, v))).join('=')}\right\}`, shape: 'set', note: '3 点から等距離にある点。3 点が一直線上にないとき、1 つだけある' }
     },
   },
   {
@@ -209,7 +209,7 @@ const RULES: readonly Rule[] = [
       planar([a, b, c], sheet)
       const p = fresh(sheet, latex, ['p', 'q', 'v'])
       const height = (v: string, s: string, t: string) => R`\left(${minus(p, v)}\right)\cdot\left(${minus(s, t)}\right)=0`
-      return { latex: R`\left\{${p}\in${real(2)}\mid${height(a, b, c)}\land${height(b, c, a)}\right\}`, shape: 'set', note: '2 本の高さの交点の全体。3 点が一直線に並ばないとき、ちょうど 1 個' }
+      return { latex: R`\left\{${p}\in${real(2)}\mid${height(a, b, c)}\land${height(b, c, a)}\right\}`, shape: 'set', note: '2 本の垂線の交点。3 点が一直線上にないとき、1 つだけある' }
     },
   },
   // ---- 点の並び・データ ----
@@ -219,7 +219,7 @@ const RULES: readonly Rule[] = [
     open: ([p], sheet, latex) => {
       const { n, x, y, rows } = columns(p, sheet, latex)
       const [i, j] = [fresh(sheet, latex, ['i', 'k', 'm']), fresh(sheet, latex, ['j', 'l', 'n'])]
-      return { latex: R`\sum_{${i}=1}^{${n}}${y}_{${i}}\prod_{\substack{1\le ${j}\le ${n}\\${j}\ne ${i}}}\frac{x-${x}_{${j}}}{${x}_{${i}}-${x}_{${j}}}`, shape: 'big', rows, note: '横の値が全部違うとき（ラグランジュの形）' }
+      return { latex: R`\sum_{${i}=1}^{${n}}${y}_{${i}}\prod_{\substack{1\le ${j}\le ${n}\\${j}\ne ${i}}}\frac{x-${x}_{${j}}}{${x}_{${i}}-${x}_{${j}}}`, shape: 'big', rows, note: '横の値が互いに異なるとき（ラグランジュの形）' }
     },
   },
   {
@@ -243,7 +243,7 @@ const RULES: readonly Rule[] = [
       const line = fixed[0] ? R`${a}\left(x-${mx}\right)+${my}`
         : fixed[1] ? R`\frac{${sum}${x}_{${i}}\left(${y}_{${i}}-${b}\right)}{${sum}${x}_{${i}}^{2}}x+${b}`
         : R`${my}+\frac{${sum}${dev}\left(${y}_{${i}}-${my}\right)}{${sum}${dev}^{2}}\left(x-${mx}\right)`
-      return { latex: line, shape: 'sum', rows: [...rows, R`\operatorname{argmin}_{${over}}${error}`], note: '誤差の 2 乗の和をいちばん小さくする文字の値が、足した行に出る。この行は、それを解いた直線。横の値が全部は同じでないとき' }
+      return { latex: line, shape: 'sum', rows: [...rows, R`\operatorname{argmin}_{${over}}${error}`], note: '誤差の 2 乗の和を最小にする文字の値が、足した行に出る。この行は、それを解いた直線。横の値がすべて同じではないとき' }
     },
   },
   {
@@ -460,8 +460,8 @@ const RULES: readonly Rule[] = [
   // ---- 集合（数直線） ----
   { names: ['ub'], counts: [1], open: ([s], sheet, latex) => ({ ...bounds(s, sheet, latex, R`s\le b`), shape: 'set', note: '数直線の集合のとき' }) },
   { names: ['lb'], counts: [1], open: ([s], sheet, latex) => ({ ...bounds(s, sheet, latex, R`b\le s`), shape: 'set', note: '数直線の集合のとき' }) },
-  { names: ['sup'], counts: [1], open: ([s], sheet, latex) => ({ latex: R`\min${bounds(s, sheet, latex, R`s\le b`).latex}`, shape: 'big', note: '上に有界で、空でないとき（上界の中の、いちばん小さい数）' }) },
-  { names: ['inf'], counts: [1], open: ([s], sheet, latex) => ({ latex: R`\max${bounds(s, sheet, latex, R`b\le s`).latex}`, shape: 'big', note: '下に有界で、空でないとき（下界の中の、いちばん大きい数）' }) },
+  { names: ['sup'], counts: [1], open: ([s], sheet, latex) => ({ latex: R`\min${bounds(s, sheet, latex, R`s\le b`).latex}`, shape: 'big', note: '上に有界で、空でないとき（最小の上界）' }) },
+  { names: ['inf'], counts: [1], open: ([s], sheet, latex) => ({ latex: R`\max${bounds(s, sheet, latex, R`b\le s`).latex}`, shape: 'big', note: '下に有界で、空でないとき（最大の下界）' }) },
   // ---- くり返し・双曲幾何 ----
   {
     names: ['descent'],
@@ -536,7 +536,7 @@ const SIGNS: readonly Sign[] = [
       const [, n] = matrixSize(a, sheet) ?? cannot('行列の列の数が、行からは分かりません')
       const v = fresh(sheet, latex, ['v', 'u', 'w'])
       return {
-        piece: { latex: R`\operatorname{argmin}_{${v}\in${real(n)}}${norm(`${a}${v}-${b[1] ?? b[2]}`)}`, shape: 'set', note: `${a} の列が 1 次独立のとき、ちょうど 1 点（ほかでは、いちばん小さくする点が 1 つに決まらず、A⁺b はその中の長さの最小のもの）` },
+        piece: { latex: R`\operatorname{argmin}_{${v}\in${real(n)}}${norm(`${a}${v}-${b[1] ?? b[2]}`)}`, shape: 'set', note: `${a} の列が 1 次独立のとき、ちょうど 1 点（ほかの場合は最小にする点が 1 つに決まらず、A⁺b はその中で長さが最小のもの）` },
         to: end + b[0].length,
       }
     },
@@ -805,14 +805,14 @@ export const PAIRS: readonly DefinitionPair[] = [
   },
   // ---- 点の並び・データ ----
   {
-    name: 'interp', call: R`\operatorname{interp}(P)`, definition: R`\sum_iY_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`, what: '点を全部通る多項式', when: '横の値が全部違う', by: '値', state: '通る',
+    name: 'interp', call: R`\operatorname{interp}(P)`, definition: R`\sum_iY_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`, what: 'すべての点を通る多項式', when: '横の値が互いに異なる', by: '値', state: '通る',
     examples: [
       { rows: THREE, short: R`f(x)=\operatorname{interp}\left(P\right);;f(0.5)`, want: [1.375], wrong: R`f(x)=\operatorname{fit}\left(P,ax+b\right);;f(0.5)` },
       { rows: 'X=(1,1);;Q=[(-1,1),(0,0),(2,4)]', short: R`g(x)=\operatorname{interp}\left(Q\right)+1;;g(3)`, want: [10], wrong: R`g(x)=\operatorname{interp}\left(Q\right);;g(3)` },
     ],
   },
   {
-    name: 'fit', call: R`\operatorname{fit}(P,ax+b)`, definition: R`\operatorname{argmin}_{(a,b)\in\mathbb R^2}\sum_i(aX_i+b-Y_i)^2`, what: '最小二乗の直線', when: '横の値が全部は同じでない', by: '値', state: '通る',
+    name: 'fit', call: R`\operatorname{fit}(P,ax+b)`, definition: R`\operatorname{argmin}_{(a,b)\in\mathbb R^2}\sum_i(aX_i+b-Y_i)^2`, what: '最小二乗の直線', when: '横の値がすべて同じではない', by: '値', state: '通る',
     examples: [
       { rows: THREE, short: R`f(x)=\operatorname{fit}\left(P,ax+b\right);;f(0.5)`, want: [19 / 12], wrong: R`f(x)=\operatorname{interp}\left(P\right);;f(0.5)` },
       // (0,1), (1,2), (3,2): a = 2/7, b = 9/7
@@ -912,7 +912,7 @@ export const PAIRS: readonly DefinitionPair[] = [
     ],
   },
   {
-    name: 'absorb', call: R`\operatorname{absorb}(P)`, definition: R`\lim_{n\to\infty}(0,1,0)P^n`, what: '吸い込まれる確率', by: '値', state: '通る',
+    name: 'absorb', call: R`\operatorname{absorb}(P)`, definition: R`\lim_{n\to\infty}(0,1,0)P^n`, what: '吸収確率', by: '値', state: '通る',
     when: '値は行列で、i 行 j 列が「i から始めて、j 番目の出られないかたまりに入る確率」。定義の行は、初めの状態を 1 つ決めた 1 行分',
     examples: [
       { rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0&1\end{pmatrix};;B=\operatorname{absorb}\left(P\right)`, short: 'B_{2,1}', long: R`v=\lim_{n\to\infty}\left(0,1,0\right)P^{n};;v_1`, want: [0.5], wrong: R`v=\lim_{n\to\infty}\left(1,0,0\right)P^{n};;v_1` },
@@ -920,8 +920,8 @@ export const PAIRS: readonly DefinitionPair[] = [
     ],
   },
   {
-    name: 'absorbtime', call: R`\operatorname{absorbtime}(P)`, definition: R`(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}`, what: '吸い込まれるまでの平均の歩数', when: 'Q は、出入りのある状態だけの行と列', by: '値', state: '通る',
-    why: 'Q を選び出すのに、どの状態が吸い込むかを見る必要があるので、「定義を開く」には無い',
+    name: 'absorbtime', call: R`\operatorname{absorbtime}(P)`, definition: R`(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}`, what: '吸収までの平均ステップ数', when: 'Q は、出入りのある状態だけの行と列', by: '値', state: '通る',
+    why: 'Q を選び出すのに、どの状態が吸収状態かを見る必要があるので、「定義を開く」には無い',
     examples: [
       { rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0.5&0.5\end{pmatrix}`, short: R`\operatorname{absorbtime}\left(P\right)\cdot\left(0,1,0\right)`, long: R`Q=\begin{pmatrix}0&0.5\\0.5&0.5\end{pmatrix};;\left(\left(I-Q\right)^{-1}\begin{pmatrix}1\\1\end{pmatrix}\right)\cdot\left(1,0\right)`, want: [4], wrong: R`Q=\begin{pmatrix}0&0.5\\0.5&0.5\end{pmatrix};;\left(\left(I+Q\right)^{-1}\begin{pmatrix}1\\1\end{pmatrix}\right)\cdot\left(1,0\right)` },
       { rows: R`P=\begin{pmatrix}1&0&0\\0.5&0&0.5\\0&0.5&0.5\end{pmatrix}`, short: R`\operatorname{absorbtime}\left(P\right)\cdot\left(0,0,1\right)`, long: R`Q=\begin{pmatrix}0&0.5\\0.5&0.5\end{pmatrix};;\left(\sum_{n=0}^{\infty}Q^{n}\begin{pmatrix}1\\1\end{pmatrix}\right)\cdot\left(0,1\right)`, want: [6], wrong: R`Q=\begin{pmatrix}0&0.5\\0.5&0.5\end{pmatrix};;\left(\sum_{n=1}^{\infty}Q^{n}\begin{pmatrix}1\\1\end{pmatrix}\right)\cdot\left(0,1\right)` },
@@ -1167,8 +1167,8 @@ export const PAIRS: readonly DefinitionPair[] = [
   // ---- 定義の対を、ほかのテストで調べているもの ----
   { name: 'escape', call: R`\operatorname{escape}(z_0,N)`, definition: R`\{c\in\mathbb C\mid\forall n\in\mathbb N,\ \lvert z_n\rvert\le2\}`, what: '脱出時間', by: '所属', state: '通る', tests: 'escape_sets_by_definition', why: '定義の行は 60 項までで、遅い', examples: [] },
   { name: 'bifurcation', call: R`\operatorname{bifurcation}(f,a_0,p,q)`, definition: R`\{(x,a_n)\mid x\in[p,q],\ n\in\{100,\dots,200\}\}`, what: '分岐図', by: '点', state: '通る', tests: 'bifurcation_by_definition', examples: [] },
-  { name: 'newton', call: R`\operatorname{newton}(f,N)`, definition: R`x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}`, what: 'ニュートン法', by: '値', state: 'まだ', why: '命令は、平面の初めの点ごとに、どの根へ着くかを塗る図。定義の行は 1 つの初めの点の列なので、図どうしは比べられない（収束する値は手計算と合う）', examples: [] },
-  { name: 'converge', call: R`\operatorname{converge}(z_0,N)`, definition: R`\lim_{n\to\infty}z_n`, what: '収束先で塗る', by: '図', state: 'まだ', why: 'newton と同じ。塗り分けを集合として書く形（どの根へ着くか）が、文の極限の判定に無い', examples: [] },
+  { name: 'newton', call: R`\operatorname{newton}(f,N)`, definition: R`x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}`, what: 'ニュートン法', by: '値', state: 'まだ', why: '命令は、平面の初めの点ごとに、どの根へ収束するかを塗る図。定義の行は 1 つの初めの点の列なので、図どうしは比べられない（収束する値は手計算と合う）', examples: [] },
+  { name: 'converge', call: R`\operatorname{converge}(z_0,N)`, definition: R`\lim_{n\to\infty}z_n`, what: '収束先で塗る', by: '図', state: 'まだ', why: 'newton と同じ。塗り分けを集合として書く形（どの根へ収束するか）が、文の極限の判定に無い', examples: [] },
   { name: 'epicycles', call: R`\operatorname{epicycles}(\gamma(t),N,\tau)`, definition: R`c_n=\frac1{2\pi}\int_0^{2\pi}\gamma(t)e^{-int}\,dt`, what: '周転円', by: '図', state: 'まだ', why: '円と腕の図は、係数の和の曲線とは別の図。係数は fourier の対と同じ道', examples: [] },
   { name: 'amoeba', call: R`\operatorname{amoeba}(f)`, definition: R`\{(\ln\lvert z\rvert,\ln\lvert w\rvert)\mid(z,w)\in\mathbb C^2,\ f(z,w)=0\}`, what: '複素数の等式の、対数の像', by: '図', state: '通る', tests: 'definitions_draw_the_same_picture', examples: [] },
   { name: 'coamoeba', call: R`\operatorname{coamoeba}(f)`, definition: R`\{(\arg z,\arg w)\mid(z,w)\in\mathbb C^2,\ f(z,w)=0\}`, what: '複素数の等式の、偏角の像', by: '図', state: '通る', tests: 'definitions_draw_the_same_picture', examples: [] },
@@ -1180,11 +1180,11 @@ export const PAIRS: readonly DefinitionPair[] = [
   { name: 'act', call: R`\operatorname{act}(S,f)`, definition: R`\bigcup_{n\in\mathbb Z}f^n(S)`, what: '図形を写像でくり返し写す', by: '所属', state: 'まだ', why: '定義の側（写した図形の和集合）は描けて所属も答えるが、命令の側に名前を付けて ∈ で使えない', examples: [] },
   { name: 'frame', call: R`\operatorname{frame}(\gamma,a)`, definition: R`T=\frac{\gamma'}{\lVert\gamma'\rVert},\ \kappa=\frac{\lVert T'\rVert}{\lVert\gamma'\rVert}`, what: '動く標構', by: '文', state: 'まだ', why: '曲率と円の中心は図の注に出るだけで、値として取り出せない（γ = (t, t²)、t = 1 の κ = 0.17889、中心 (−4, 3.5) は定義の行の値と合う）', examples: [] },
   { name: 'cells', call: R`\operatorname{cells}(S,h)`, definition: R`\{(i,j)\in\mathbb Z^2\mid\exists p\in S,\ \lfloor p_1/h\rfloor=i\land\lfloor p_2/h\rfloor=j\}`, what: 'マスで測る', by: '図', state: 'まだ', why: '床関数の入った ∃p の条件が読めない（「p について解けません」）', examples: [] },
-  { name: 'spectrum', call: R`\operatorname{spectrum}(f)`, definition: R`2\left|\int_0^1f(x)e^{-2\pi ikx}\,dx\right|`, what: 'スペクトル', by: '文', state: 'まだ', why: '命令の山は図の注に出るだけ。定義の側も、値がちょうど 0 になる振動の積分は「確かめられません」と出て、値が無い番号がある', examples: [] },
+  { name: 'spectrum', call: R`\operatorname{spectrum}(f)`, definition: R`2\left|\int_0^1f(x)e^{-2\pi ikx}\,dx\right|`, what: 'スペクトル', by: '文', state: 'まだ', why: '命令の山は図の注に出るだけ。定義の側も、値が 0 になる振動の積分は「確かめられません」と出て、値が無い番号がある', examples: [] },
   { name: 'table', call: R`\operatorname{table}(c,m,n)`, definition: R`\begin{pmatrix}c(1,1)&\cdots\\\vdots&\ddots\end{pmatrix}`, what: '番号の関数の表', by: '図', state: 'まだ', why: '命令は色のマス目、行列の行は列ベクトルの矢印で、図が違う。マス目の数を値として取り出せない', examples: [] },
   { name: 'lsystem', call: R`\operatorname{lsystem}(\dots)`, definition: '文字の置き換えの規則', what: 'L システム', by: '図', state: 'まだ', why: '文字列の置き換えを、数式の行で書く形が無い', examples: [] },
   { name: 'apollonius', call: R`\operatorname{apollonius}(n)`, definition: R`(k_1+k_2+k_3+k_4)^2=2(k_1^2+k_2^2+k_3^2+k_4^2)`, what: '接する円', by: '図', state: 'まだ', why: '曲がり具合の等式だけでは円の中心が決まらず、円の全部を 1 つの行で書けない', examples: [] },
-  { name: 'tiling', call: R`\operatorname{tiling}(p,q)`, definition: '正 p 角形を辺で折り返した全部', what: '双曲の敷き詰め', by: '図', state: 'まだ', why: '折り返しの全部の和集合を書く行が、描けるほど速くない', examples: [] },
+  { name: 'tiling', call: R`\operatorname{tiling}(p,q)`, definition: '正 p 角形の、辺に関する鏡映像の全体', what: '双曲の敷き詰め', by: '図', state: 'まだ', why: 'すべての鏡映像の和集合を書く行が、描けるほど速くない', examples: [] },
   { name: 'hline・hseg・hpolygon', call: R`\operatorname{hline}(p,q)`, definition: R`\{z\mid\operatorname{hdist}(p,z)+\operatorname{hdist}(z,q)=\operatorname{hdist}(p,q)\}`, what: '測地線', by: '図', state: 'まだ', why: '等号がぎりぎりでだけ成り立つ（左辺はいつも右辺以上）ので、線として見つけられない', examples: [] },
   { name: 'hangle', call: R`\operatorname{hangle}(a,b,c)`, definition: R`\left|\arg\frac{\varphi_b(c)}{\varphi_b(a)}\right|,\ \varphi_b(z)=\frac{z-b}{1-\overline bz}`, what: '双曲の角', by: '値', state: '通る',
     examples: [

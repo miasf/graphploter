@@ -29,7 +29,7 @@ check(long!.values.length === PARAM_TRAIL_MAX && long!.values[0] === 25 && long!
 // 段に分ける: 全部の点が古い順に入り、新しい段ほど濃い
 const bands = trailBands(long!)
 check(bands.length === 4, '段の数')
-check(bands.reduce((n, b) => n + b.positions.length / 3, 0) === PARAM_TRAIL_MAX, '全部の点が入る')
+check(bands.reduce((n, b) => n + b.positions.length / 3, 0) === PARAM_TRAIL_MAX, 'すべての点を含む')
 check(bands[0].positions[0] === 25 && bands[3].positions[bands[3].positions.length - 3] === PARAM_TRAIL_MAX + 24, '古い順')
 check(bands.every((b, i) => i === 0 || b.opacity > bands[i - 1].opacity), '新しい段ほど濃い')
 // 点が段の数より少なければ段を減らす（空の段を作らない）

@@ -9,7 +9,7 @@ const row = (latex: string, options: SampleItem['options'] = {}): SampleItem => 
 
 export const RG3_NUMBER: Sample[] = [
   {
-    label: '約数の和 f(n) = Σ_{d|n} d — 点は n が整数の所だけ（−n の約数は n と同じなので、左右対称）。直線 y = 2x（灰色）にちょうど乗る 6 と 28 が完全数、上に出る 12・18・20 は約数の多い数、y = x + 1（緑）に乗るのは素数。N のスライダーで赤い点を動かす',
+    label: '約数関数 σ(n) と完全数・素数',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -24,7 +24,7 @@ export const RG3_NUMBER: Sample[] = [
     ],
   },
   {
-    label: '素数の対数を足していく階段 Σ_{p≤x} ln p — 素数に来るたびに 1 段上がり、合計は直線 y = x（灰色）のそばを離れない。X のスライダーで段の値を読む（1 段の高さは ln p なので、大きい素数ほど高い）',
+    label: 'チェビシェフ関数 θ(x)（素数の対数の和）',
     flat: true,
     openFolder: true,
     play: 'X',
@@ -38,7 +38,7 @@ export const RG3_NUMBER: Sample[] = [
     ],
   },
   {
-    label: 'メビウスの関数を足した階段 Σ_{n≤x} μ(n) — +1 と −1 がほとんど打ち消し合い、この範囲では c√x の帯（c = 1。灰色）からはみ出さない。c を小さくすると、どこで帯の外に出るかが見える',
+    label: 'メルテンス関数（メビウス関数の和）',
     flat: true,
     openFolder: true,
     view: { dims: 3, half: 26, xy: [-2, 62, -9, 9] },
@@ -53,7 +53,7 @@ export const RG3_NUMBER: Sample[] = [
 
 export const RG3_LIMIT: Sample[] = [
   {
-    label: 'sin(ax) = O(x)（x → 0）— 帯 |y| ≤ C|x| の縁の点をつかんで C を変える。C が a より大きければ、原点のそばの曲線は帯の中に収まる。C を a より小さくすると、どんなに原点へ寄っても帯の外（赤）が残る',
+    label: 'ランダウの O 記号（x → 0 での sin(ax) = O(x)）',
     flat: true,
     openFolder: true,
     view: { dims: 3, half: 2.5, xy: [-2.6, 2.6, -2.4, 2.4] },
@@ -66,7 +66,7 @@ export const RG3_LIMIT: Sample[] = [
 
 export const RG3_FOURIER: Sample[] = [
   {
-    label: '定義の積分のまま描くフーリエ変換 — 幅 a の三角（緑）の変換 F（青）は 0 より下へ行かない。a を広げると、F は細く高くなる（てっぺんの赤い点 F(0) = a は、三角の面積）',
+    label: '三角パルスのフーリエ変換（幅と高さの関係）',
     flat: true,
     openFolder: true,
     view: { dims: 3, half: 3, xy: [-3.2, 3.2, -0.5, 2.2] },
@@ -79,7 +79,7 @@ export const RG3_FOURIER: Sample[] = [
     ],
   },
   {
-    label: '釣鐘の形 a/(a² + x²)（緑）のフーリエ変換は、とがった山 πe^{−a|k|}（青）— a を広げると、緑は低く広く、青は細くなる。いちばん下の行は、文字のまま確かめた等式',
+    label: 'ローレンツ関数のフーリエ変換（πe^(−a|k|)）',
     flat: true,
     openFolder: true,
     play: 'a',

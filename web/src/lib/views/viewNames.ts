@@ -25,12 +25,12 @@ export interface ViewName {
 
 export const VIEW_NAMES: readonly ViewName[] = [
   // 複素数の等式の、対数・偏角の平面での像（core/src/views/amoebas.rs）
-  { name: 'amoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の全部を、(ln|z|, ln|w|) の平面に写した領域（アメーバ）' },
-  { name: 'coamoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の全部を、偏角 (arg z, arg w) の正方形に写した領域（コアメーバ）' },
+  { name: 'amoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の集合を、(ln|z|, ln|w|) の平面に写した領域（アメーバ）' },
+  { name: 'coamoeba', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '複素数の等式 f(z, w) = 0 の解の集合を、偏角 (arg z, arg w) の正方形に写した領域（コアメーバ）' },
   { name: 'dominant', feature: 'amoebas', args: ['1+z+w+3zw'], ja: '大きさが最大の項ごとに (ln|z|, ln|w|) の平面を塗り分け、最大が 2 つ並ぶ折れ線を引く（max(0, x, y) のような 1 次式の max も）' },
   { name: 'termpolygon', feature: 'amoebas', args: ['1+z+w+3zw', '\\left(1+i,-1\\right)'], ja: '点 (z₀, w₀) での各項の値を、頭と尾でつないだ矢印（閉じない隙間が f(z₀, w₀)）' },
   { name: 'fit', feature: 'data', args: ['P', 'ax+b'], ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める）' },
-  { name: 'interp', feature: 'data', args: ['P'], ja: '点を全部通る多項式' },
+  { name: 'interp', feature: 'data', args: ['P'], ja: 'すべての点を通る多項式' },
   { name: 'spline', feature: 'data', args: ['P'], ja: '点を滑らかに通る 3 次スプライン' },
   { name: 'bezier', feature: 'data', args: ['P'], ja: 'ベジエ曲線（点は制御点）' },
   // 平面の点が共有する添字（core/src/views/shared_index.rs）
@@ -38,12 +38,12 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cuts', feature: 'shared_index', args: ['Y'], ja: '点を 2 つに分ける切り方ごとの、テンソルの階数（cuts(Y, U) は 2 つを並べて比べる）' },
   { name: 'detour', feature: 'shared_index', args: ['P', 'Q', 'R'], ja: 'P と Q が共有する添字を R にも配るときの、長さの増えと、増えが等しい楕円' },
   { name: 'twoerrors', feature: 'shared_index', args: ['Y^{\\otimes n}', 'Z_n', 'G_n', 'L_n'], ja: 'Y^{⊗n} = Z_n + G_n + L_n の確かめ: 等式・G_n の 2 で割れる回数・Z_n の分母・L_n の大きさ・使った線' },
-  { name: 'places', feature: 'shared_index', args: ['\\frac{45}{28}'], ja: '有理数の大きさを、ふつうの絶対値と、素数ごとの |x|_p で並べる（全部掛けると 1）' },
+  { name: 'places', feature: 'shared_index', args: ['\\frac{45}{28}'], ja: '有理数の、通常の絶対値と p 進絶対値 |x|_p を並べる（すべての積は 1）' },
   { name: 'embeddings', feature: 'shared_index', args: ['1+\\sqrt{2}'], ja: '根号の数の、体の埋め込みごとの値と、トレース（和）・ノルム（積）' },
-  { name: 'hull', feature: 'data', args: ['P'], ja: '点を全部囲む、いちばん小さい凸な形（凸包。area(hull(P)) のように集合としても使える）' },
-  { name: 'voronoi', feature: 'data', args: ['P'], ja: 'いちばん近い点ごとに平面を分ける（ボロノイ図）' },
+  { name: 'hull', feature: 'data', args: ['P'], ja: 'すべての点を含む最小の凸集合（凸包。area(hull(P)) のように集合としても使える）' },
+  { name: 'voronoi', feature: 'data', args: ['P'], ja: '最も近い点ごとに平面を分ける（ボロノイ図）' },
   { name: 'delaunay', feature: 'data', args: ['P'], ja: '点を結ぶ三角形分割（ドロネー。⚙ で外接円・最小全域木）' },
-  { name: 'descent', feature: 'steps', args: ['f', '(4,1)', '0.1', '20'], ja: '勾配降下の歩み（関数・初めの点・歩幅・歩数）' },
+  { name: 'descent', feature: 'steps', args: ['f', '(4,1)', '0.1', '20'], ja: '勾配降下法（関数・初期値・刻み幅・反復回数）' },
   { name: 'act', feature: 'act', args: ['S', 'f', 'g'], ja: '図形 S を写像 f, g とその逆で何回でも写す' },
   { name: 'frame', feature: 'frame', args: ['\\gamma', 'a'], ja: '曲線 γ の t = a での動く標構と接触円' },
   { name: 'spectrum', feature: 'signal', args: ['f'], ja: '関数 f のスペクトル（周波数ごとの大きさ）' },
@@ -77,25 +77,25 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'qr', feature: 'decompose', args: ['A'], ja: 'QR 分解 (Q, R) = qr(A)（Q は列が直角で長さ 1、R は上三角。A = QR）' },
   { name: 'svd', feature: 'decompose', args: ['A'], ja: '特異値分解 (U, Σ, V) = svd(A)（A = UΣVᵀ。回す・伸ばす・回す の 3 段の図）' },
   { name: 'chol', feature: 'decompose', args: ['A'], ja: 'コレスキー分解の L（正定値の A = LLᵀ。L は下三角）' },
-  { name: 'proj', feature: 'decompose', args: ['u'], ja: '影: proj_V(u) は u から V（ベクトル・行列の列・ベクトルの並び）へ直角に下ろした足。内積を決めるなら proj_V(u, H)' },
-  { name: 'lstsq', feature: 'decompose', args: ['A', 'b'], ja: 'Ax = b の最小二乗解（重みを付けるなら lstsq(A, b, W)。答えがいくつもあれば、いちばん短いもの）' },
-  { name: 'lowrank', feature: 'decompose', args: ['A', 'k'], ja: '階数 k の行列の中で A にいちばん近いもの（番号の式の絵なら lowrank(c, k, 行の数, 列の数)）' },
+  { name: 'proj', feature: 'decompose', args: ['u'], ja: '正射影: proj_V(u) は u の V（ベクトル・行列の列・ベクトルの並び）への正射影。内積を決めるなら proj_V(u, H)' },
+  { name: 'lstsq', feature: 'decompose', args: ['A', 'b'], ja: 'Ax = b の最小二乗解（重みを付けるなら lstsq(A, b, W)。解が複数あれば、長さが最小のもの）' },
+  { name: 'lowrank', feature: 'decompose', args: ['A', 'k'], ja: '階数 k 以下の行列の中で A に最も近いもの（番号の式の絵なら lowrank(c, k, 行の数, 列の数)）' },
   { name: 'inertia', feature: 'decompose', args: ['A'], ja: '二次形式 xᵀAx の分類: 正・負・0 の向きの数（対称行列。平方の和に直した式も出る）' },
   { name: 'roundsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を、1 回計算するたびに d 桁に丸めて解いた答え（割る数を選ばない）' },
-  { name: 'pivotsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を d 桁に丸めて解いた答え（割る数に、列でいちばん大きい成分を選ぶ）' },
+  { name: 'pivotsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を d 桁に丸めて解いた答え（割る数に、列で絶対値が最大の成分を選ぶ）' },
   { name: 'vec', feature: 'subspaces', args: ['A'], ja: '行列 A の列を、左から順に縦に積んだベクトル' },
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
-  { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
-  { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸収確率（行が初めの状態、列が、入ると出られない状態の集まり（吸収類））' },
+  { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸収までの平均ステップ数' },
   { name: 'softmax', feature: 'tensor_uses', args: ['S'], ja: '指数の和で割った重み e^{s_j}/Σ e^{s_k}（行列は行ごと。どの行も足すと 1。成分が 1000 でも溢れない）' },
   { name: 'attention', feature: 'tensor_uses', args: ['Q', 'K', 'V'], ja: '注意の重み softmax(QKᵀ/√d)V の 1 つの出力への、行ごとの寄与の棒（4 つ目に出力の番号）' },
   { name: 'mohr', feature: 'tensor_uses', args: ['\\sigma', '\\theta'], ja: '対称な応力 σ のモールの円と、向き θ（かベクトル n）の面の法線成分・せん断成分（引張が正）' },
   { name: 'schmidt', feature: 'tensor_uses', args: ['\\psi'], ja: '状態 ψ_{ij}（か e_1⊗e_1 などの和）を 2 つに分けた係数・ρ の固有値・エントロピー。schmidt(ψ, {1,2}) で分け方を選ぶ' },
   // 見えない状態の列（core/src/views/chain/hidden.rs）
-  { name: 'viterbi', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '見えない状態の、一番起きやすい道（初めの確率 π・推移 A・状態ごとの観測の確率 B・観測の番号の並び o）' },
+  { name: 'viterbi', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '隠れ状態の、最も確率の高い経路（初めの確率 π・推移 A・状態ごとの観測の確率 B・観測の番号の並び o）' },
   { name: 'forward', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '前向きの和: 行が時刻、列が状態の表 P(初めからその時刻までの観測, その時刻の状態)' },
-  { name: 'posterior', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: '観測の全部を知ったときの、時刻ごとの状態の確率の表' },
-  { name: 'rkorder', feature: 'expansion', args: ['A', 'b'], ja: 'ルンゲ・クッタの表 (A, b) の次数（根のある木の重みが、何次の木まで全部合うか）' },
+  { name: 'posterior', feature: 'chain', args: ['\\pi', 'A', 'B', 'o'], ja: 'すべての観測を知ったときの、時刻ごとの状態の確率の表' },
+  { name: 'rkorder', feature: 'expansion', args: ['A', 'b'], ja: 'ルンゲ・クッタの表 (A, b) の次数（根のある木の重みが、何次の木まですべて合うか）' },
   { name: 'hodge', feature: 'expansion', args: ['K'], ja: '三角形の網 K = [(1,2,3),…] の辺の上の流れで、頂点の値の差でも三角形を回る流れでもない、残りの次元（穴の数）' },
   { name: 'incidence', feature: 'expansion', args: ['K', '1'], ja: '三角形の網 K の、向きの付いた接続行列（1: 辺 → 頂点、2: 三角形 → 辺）' },
   { name: 'perm', feature: 'permutation', args: ['A'], ja: 'パーマネント: 行列式の定義式から符号を外した和' },
@@ -108,7 +108,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'concat', feature: 'histories', args: ['X', 'Y'], ja: '折れ線の道 X の終点から、Y を続けた道' },
   { name: 'reverse', feature: 'histories', args: ['X'], ja: '折れ線の道 X を、終点から始点へ戻る道' },
   { name: 'charpoly', feature: 'canonical', args: ['A'], ja: '固有多項式 det(tI − A) と、その因数分解・グラフ（2 つ目に 𝔽₅ と書くと、5 で割った余りの世界で）' },
-  { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数のいちばん低い多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
+  { name: 'minpoly', feature: 'canonical', args: ['A'], ja: '最小多項式: A を入れると零行列になる、次数が最小の多項式（minpoly(A, v) はベクトル v だけを消すもの）' },
   { name: 'parts', feature: 'symmetry', args: ['T'], ja: '行列を、跡・交代・跡の無い対称の 3 つに分ける（番号 3 つの T_{ijk} なら、全対称・全交代・残り）' },
   { name: 'pauli', feature: 'symmetry', args: ['A'], ja: '2×2・4×4 … の行列を、I, X, Y, Z のテンソル積の和で書く（係数は 2⁻ⁿ tr(P*A)）' },
   { name: 'powersum', feature: 'symmetry', args: ['6x^2y'], ja: '次数のそろった多項式を、1 次式の累乗の和で書く（2 変数の 3 次なら、最小の個数も）' },
@@ -133,10 +133,10 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'Stab', feature: 'walsh', args: ['f'], ja: '雑音安定性: 入力を少し乱したときに値が変わりにくいか（ρ は添字に）' },
   { name: 'hasse', feature: 'order', args: ['K'], ja: '代数・順序 K のハッセ図' },
   { name: 'atoms', feature: 'order', args: ['K'], ja: '束 K の原子（0 のすぐ上の元）' },
-  { name: 'gen', feature: 'order', args: ['\\land', '\\lor'], ja: '演算の組から作れる関数の全部' },
-  { name: 'ideals', feature: 'set_algebra', args: ['K'], ja: '代数 K のイデアルの全部（0 が入り、∨ に閉じ、下に閉じる集まり）' },
-  { name: 'filters', feature: 'set_algebra', args: ['K'], ja: '代数 K のフィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
-  { name: 'ultrafilters', feature: 'set_algebra', args: ['K'], ja: '代数 K の超フィルターの全部（0 の入らないフィルターで、どの x も x か ¬x が入るもの）' },
+  { name: 'gen', feature: 'order', args: ['\\land', '\\lor'], ja: '演算の組から作れる関数の全体' },
+  { name: 'ideals', feature: 'set_algebra', args: ['K'], ja: '代数 K のイデアルの全体（0 が入り、∨ に閉じ、下に閉じる集まり）' },
+  { name: 'filters', feature: 'set_algebra', args: ['K'], ja: '代数 K のフィルターの全体（1 が入り、∧ に閉じ、上に閉じる集まり）' },
+  { name: 'ultrafilters', feature: 'set_algebra', args: ['K'], ja: '代数 K の超フィルターの全体（0 の入らないフィルターで、どの x も x か ¬x が入るもの）' },
   { name: 'luk', feature: 'fuzzy', args: ['x', 'y'], ja: 'max(0, x+y−1)（ファジィの「かつ」の 1 つ）' },
   { name: 'transitions', feature: 'transitions', args: ['G'], ja: '0・1 の状態の動き G の図（固定点・周期）' },
   { name: 'bdd', feature: 'waveform', args: ['f', 'x', 'y', 'z'], ja: '決定図: 変数を順に 0・1 で分け、同じ部分をまとめた図' },
@@ -164,7 +164,7 @@ function command(group: string, name: string): ViewKey {
 
 export const VIEW_KEYS: readonly ViewKey[] = [
   {
-    ...command('複素曲線', 'amoeba'), ja: '複素数の等式の解の全部を、対数の絶対値の平面に写した領域（長押しで、定義の式のままの書き方・点の上の解の数）',
+    ...command('複素曲線', 'amoeba'), ja: '複素数の等式の解の集合を、対数の絶対値の平面に写した領域（長押しで、定義の式のままの書き方・点の上の解の数）',
     variants: [
       { label: '(ln|z|,ln|w|)', insert: '\\left(\\ln\\left|z\\right|,\\ln\\left|w\\right|\\right)', ja: '定義の式のまま（(z,w)∈ℂ² の行と、等式の行 z+w=1 の下で）' },
       { label: '{(ln|z|,ln|w|) | …}', insert: '\\left\\{\\left(\\ln\\left|z\\right|,\\ln\\left|w\\right|\\right)\\mid\\left(z,w\\right)\\in\\mathbb{C}^{2},z+w=1\\right\\}', ja: '集合で書いた像' },
@@ -188,7 +188,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'V=U⊕W', insert: '\\mathbb{R}^{3}=U\\oplus W', ja: '直和か（和が全体で、共通部分が 0 だけか）の真偽' },
       { label: 'V/U', insert: '\\mathbb{R}^{3}/U', ja: '商の空間: U に平行な層。代表をつかめる' },
       { label: 'dim', insert: '\\dim\\left(U\\cap W\\right)', ja: '次元（式の中でも数として使える）' },
-      { label: 'U⊥', insert: 'U^{\\perp}', ja: 'U の全部に直交する空間（U で 0 になる 1 次式の全部）' },
+      { label: 'U⊥', insert: 'U^{\\perp}', ja: 'U の零化空間（U のすべての元で 0 になる 1 次式の全体）' },
       { label: 'relations', insert: '\\operatorname{relations}\\left(\\left(1,0\\right),\\left(0,1\\right),\\left(1,1\\right)\\right)', ja: '1 次関係の空間と、0 に戻る折れ線' },
       { label: 'extend', insert: '\\operatorname{extend}\\left(\\left(1,0,1\\right),\\left(0,1,1\\right)\\right)', ja: '基底の延長' },
       { label: 'span 𝔽₅', insert: '\\operatorname{span}_{\\mathbb{F}_{5}}\\left\\{\\left(1,2\\right),\\left(3,1\\right)\\right\\}', ja: '5 で割った余りの世界で張る空間' },
@@ -224,15 +224,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: 'D(p)=p′', insert: "D\\left(p\\right)=p'", ja: '多項式を微分する作用素（長押しで、x を掛ける作用素・交換子 [D, M]・作用素の行列・随伴・直交する関数への射影・全部の元で成り立つか）',
+    group: '空間', feature: 'subspaces', label: 'D(p)=p′', insert: "D\\left(p\\right)=p'", ja: '多項式を微分する作用素（長押しで、x を掛ける作用素・交換子 [D, M]・作用素の行列・随伴・直交する関数への射影・すべての元で成り立つか）',
     variants: [
       { label: 'M(p)=xp', insert: 'M\\left(p\\right)=xp', ja: 'x を掛ける作用素（D(p) = p′ の行と一緒に）' },
       { label: '[D,M]=I', insert: '\\left[D,M\\right]=I', ja: '交換子 DM − MD が、何もしない作用素に等しいか' },
       { label: '[D]₄', insert: '\\left[D\\right]_{4}', ja: '作用素の行列の、左上 4×4' },
       { label: '⟨Tf,g⟩=⟨f,Ug⟩', insert: '\\left\\langle T\\left(f\\right),g\\right\\rangle=\\left\\langle f,U\\left(g\\right)\\right\\rangle', ja: 'U が T の随伴か（T(f)(x) = ∫…・⟨f, g⟩ = ∫… の行と一緒に）' },
       { label: 'Σ⟨f,sₖ⟩sₖ', insert: 'y=\\sum_{k=1}^{3}\\frac{\\left\\langle f,s_k\\right\\rangle}{\\left\\langle s_k,s_k\\right\\rangle}s_k\\left(x\\right)', ja: '直交する関数の列への射影（s_k(x) = sin(kx)・⟨f, g⟩ = ∫… の行と一緒に）' },
-      { label: '∀p,q∈V', insert: '\\forall p,q\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\left(\\left(p+q\\right)\'=p\'+q\'\\right)', ja: '空間の全部の元で成り立つかを、式の計算で' },
-      { label: '∀v(P⇒Q)', insert: '\\forall v\\in\\mathbb{R}^{2},\\ \\left(v\\cdot v=0\\Rightarrow v=0\\right)', ja: '空間の全部の元で「P なら Q」か（偽なら反例）' },
+      { label: '∀p,q∈V', insert: '\\forall p,q\\in\\mathbb{R}\\left[t\\right]_{\\le3}\\left(\\left(p+q\\right)\'=p\'+q\'\\right)', ja: '空間のすべての元で成り立つかを、式の計算で' },
+      { label: '∀v(P⇒Q)', insert: '\\forall v\\in\\mathbb{R}^{2},\\ \\left(v\\cdot v=0\\Rightarrow v=0\\right)', ja: '空間のすべての元で「P なら Q」か（偽なら反例）' },
     ],
   },
   {
@@ -268,7 +268,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'sig₁₂', insert: '\\operatorname{sig}_{12}\\left(X\\right)', ja: '反復積分の値 ∫_{s<t} dX¹ dX²（番号は 1 桁ずつ）' },
       { label: 'concat', insert: '\\operatorname{concat}\\left(X,Y\\right)', ja: 'X の後に Y を続けた道' },
       { label: 'reverse', insert: '\\operatorname{reverse}\\left(X\\right)', ja: '逆向きの道' },
-      { label: 'Σhu+ΣHuu', insert: 'y_t=\\sum_{i=1}^{2}h_iu_{t-i}+\\sum_{i=1}^{2}\\sum_{j=1}^{2}H_{ij}u_{t-i}u_{t-j}', ja: '遅れの積: 過去の入力の 1 次と 2 次の和で決まる出力（h・H・u を先に。下のボタンで、効いた組の格子）' },
+      { label: 'Σhu+ΣHuu', insert: 'y_t=\\sum_{i=1}^{2}h_iu_{t-i}+\\sum_{i=1}^{2}\\sum_{j=1}^{2}H_{ij}u_{t-i}u_{t-j}', ja: '遅れの積: 過去の入力の 1 次と 2 次の和で決まる出力（h・H・u を先に。下のボタンで、寄与した組の格子）' },
       { label: 'I+∫A+∫∫AA+⋯', insert: 'I+\\int_0^1A\\left(s\\right)\\,ds+\\int_0^1\\int_0^sA\\left(s\\right)A\\left(r\\right)\\,dr\\,ds+\\cdots', ja: '順番のある指数の級数（A(s) を先に。下のボタンで、項ごとに開く）' },
     ],
   },
@@ -322,7 +322,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'X,Y∼N', insert: 'X,Y\\sim N\\left(0,1\\right)', ja: '独立な 2 つの乱数' },
       { label: 'X,Z∼ⁱⁱᵈN', insert: 'X,Z\\overset{\\mathrm{iid}}{\\sim}N\\left(0,1\\right)', ja: '独立で同じ分布の乱数（iid の印は、無くても同じ意味）' },
       { label: '(X,Y)∼N(μ,Σ)', insert: '\\left(X,Y\\right)\\sim N\\left(\\left(0,0\\right),\\begin{pmatrix}2&1\\\\1&2\\end{pmatrix}\\right)', ja: '2 次元の正規分布: 平均の点と、分散・共分散の行列（散布図に 1σ・2σ の楕円）' },
-      { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む道すじ（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
+      { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む標本経路（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
     ],
   },
   {
@@ -367,14 +367,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布。長押しで、相関のある 2 つ・伊藤積分・ストラトノビッチ積分・2 次変分）',
+    group: '乱数', feature: 'random', label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、不規則に変動する連続な過程（増分は平均 0・分散が時間の長さの正規分布。長押しで、相関のある 2 つ・伊藤積分・ストラトノビッチ積分・2 次変分）',
     variants: [
       { label: 'dWₜdBₜ=ρdt', insert: 'dW_t\\,dB_t=0.5\\,dt', ja: '相関のある 2 つのブラウン運動 W_t・B_t（同じ時刻の増えの相関が 0.5。−1〜1 の数かスライダーに）' },
       { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
       { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
       { label: '(W,B)∼Brown(ρ)', insert: '\\left(W_t,B_t\\right)\\sim\\operatorname{Brown}\\left(0.5\\right)', ja: '2 つのブラウン運動: 相関 ρ（dW dB = ρ dt）。ρ を書かない W_t,B_t∼Brown なら独立' },
       { label: '∫₀^∞∼N', insert: '\\int_{0}^{\\infty}e^{-t}\\,dW_t\\sim N\\left(0,\\frac{1}{2}\\right)', ja: '道に沿った積分の分布: 平均と分散（∫f² dt）が合う正規分布か' },
-      { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
+      { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら T）' },
     ],
   },
   {
@@ -388,7 +388,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'F_X(x)', insert: 'F_{X}\\left(x\\right)', ja: '分布関数 P(X ≤ x)' },
       { label: 'f_{Y∣X}(y∣x)', insert: 'f_{Y\\mid X}\\left(x\\mid1\\right)', ja: 'X の値を決めたときの Y の密度（(X,Y) ∼ N(μ,Σ) のような行と一緒に）' },
-      { label: 'Σₓ x P(X=x)', insert: '\\sum_{k}kP\\left(X=k\\right)', ja: 'とびとびの値の乱数の平均の定義: k は X の取る値の全部を動く' },
+      { label: 'Σₓ x P(X=x)', insert: '\\sum_{k}kP\\left(X=k\\right)', ja: 'とびとびの値の乱数の平均の定義: k は X のとるすべての値を動く' },
     ],
   },
   {
@@ -519,27 +519,27 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'svd', insert: '\\left(U,\\Sigma,V\\right)=\\operatorname{svd}\\left(#?\\right)', ja: '特異値分解 A = UΣVᵀ（回す・伸ばす・回す）' },
       { label: '(Q,S)=polar', insert: '\\left(Q,S\\right)=\\operatorname{polar}\\left(#?\\right)', ja: '極分解 A = QS（S は対称で伸ばすだけ、Q は回すだけ）' },
       { label: 'chol', insert: '\\operatorname{chol}\\left(#?\\right)', ja: 'コレスキー分解の L（正定値の A = LLᵀ）' },
-      { label: 'lowrank', insert: '\\operatorname{lowrank}\\left(#?,1\\right)', ja: '階数 k の行列の中で、いちばん近いもの' },
+      { label: 'lowrank', insert: '\\operatorname{lowrank}\\left(#?,1\\right)', ja: '階数 k 以下の行列の中で、最も近いもの' },
       { label: 'inertia', insert: '\\operatorname{inertia}\\left(#?\\right)', ja: '二次形式 xᵀAx の分類（正・負・0 の向きの数）' },
-      { label: 'max xᵀAx', insert: '\\max_{\\lVert x\\rVert=1}x^{\\mathsf T}Ax', ja: '長さ 1 の x の中での xᵀAx の最大（いちばん大きい固有値。A を決めておく）' },
+      { label: 'max xᵀAx', insert: '\\max_{\\lVert x\\rVert=1}x^{\\mathsf T}Ax', ja: '長さ 1 の x の中での xᵀAx の最大（最大の固有値。A を決めておく）' },
     ],
   },
   {
-    ...command('行列', 'gramschmidt'), insert: '\\operatorname{gramschmidt}_{H}\\left(#?,#?\\right)', ja: '自分で決めた内積 H での直交化（H(x, y) = xᵀGy や、関数の H(f, g) = ∫ f(t)g(t)dt を決めておく。長押しで、長さをそろえない直交化・影・最小二乗・桁を決めた消去）',
+    ...command('行列', 'gramschmidt'), insert: '\\operatorname{gramschmidt}_{H}\\left(#?,#?\\right)', ja: '自分で決めた内積 H での直交化（H(x, y) = xᵀGy や、関数の H(f, g) = ∫ f(t)g(t)dt を決めておく。長押しで、長さをそろえない直交化・正射影・最小二乗・桁を決めた消去）',
     variants: [
       { label: 'orthogonalize', insert: '\\operatorname{orthogonalize}_{H}\\left(1,x,x^2\\right)', ja: '長さをそろえない直交化（関数の並びなら、多項式の族）' },
       { label: 'H(f,g)=∫fg', insert: 'H\\left(f,g\\right)=\\int_{-1}^{1}f\\left(t\\right)g\\left(t\\right)dt', ja: '関数の内積の定義' },
-      { label: 'proj', insert: '\\operatorname{proj}_{#?}\\left(#?\\right)', ja: '影: 添字のベクトル・行列の列へ、直角に下ろした足' },
+      { label: 'proj', insert: '\\operatorname{proj}_{#?}\\left(#?\\right)', ja: '正射影: 添字のベクトル・行列の列が張る空間への正射影' },
       { label: 'lstsq', insert: '\\operatorname{lstsq}\\left(#?,#?\\right)', ja: 'Ax = b の最小二乗解（3 つ目に重みの行列）' },
       { label: 'roundsolve', insert: '\\operatorname{roundsolve}\\left(#?,#?,3\\right)', ja: '3 桁に丸めながら解いた答え（割る数を選ばない）' },
-      { label: 'pivotsolve', insert: '\\operatorname{pivotsolve}\\left(#?,#?,3\\right)', ja: '3 桁に丸めながら解いた答え（割る数に、いちばん大きい成分を選ぶ）' },
+      { label: 'pivotsolve', insert: '\\operatorname{pivotsolve}\\left(#?,#?,3\\right)', ja: '3 桁に丸めながら解いた答え（割る数に、絶対値が最大の成分を選ぶ）' },
     ],
   },
   {
-    ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸い込まれる確率・平均の歩数・分布を n 歩進める式）',
+    ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸収確率・平均ステップ数・n ステップ後の分布の式）',
     variants: [
-      { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
-      { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸い込まれるまでの平均の歩数' },
+      { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸収確率（行が初めの状態、列が、入ると出られない状態の集まり（吸収類））' },
+      { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸収までの平均ステップ数' },
       { label: '(1,0)Pⁿ', insert: '\\left(1,0\\right)P^{#?}', ja: 'n 歩後の分布（左の組は横の並び。P は 2×2 の確率の行列）' },
     ],
   },
@@ -556,10 +556,10 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    ...command('乱数', 'viterbi'), ja: '見えない状態の、一番起きやすい道（初めの確率・推移の行列・状態ごとの観測の確率の行列・観測の番号の並び。長押しで、前向きの和・時刻ごとの確率・時刻ごとに違う推移）',
+    ...command('乱数', 'viterbi'), ja: '隠れ状態の、最も確率の高い経路（初めの確率・推移の行列・状態ごとの観測の確率の行列・観測の番号の並び。長押しで、前向きの和・時刻ごとの確率・時刻ごとに違う推移）',
     variants: [
       { label: 'forward', insert: '\\operatorname{forward}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '前向きの和（行が時刻、列が状態。最後の行の和が、観測の並びの確率）' },
-      { label: 'posterior', insert: '\\operatorname{posterior}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: '観測の全部を知ったときの、時刻ごとの状態の確率' },
+      { label: 'posterior', insert: '\\operatorname{posterior}\\left(\\left(0.6,0.4\\right),#?,#?,\\left(1,2,1\\right)\\right)', ja: 'すべての観測を知ったときの、時刻ごとの状態の確率' },
       { label: 'pₜ₊₁=pₜPₜ', insert: 'p_{t+1}=p_tP_t', ja: '時刻ごとに違う推移（p_0 = (1, 0) と P_t = … の行と一緒に。⚙「推移の図」で、時刻を横に並べた図）' },
     ],
   },
@@ -629,7 +629,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '∫₍ₐ,ᵦ₎f dF', insert: '\\int_{\\left(#?,#?\\right]}#?\\,dF', ja: '集合の上の、関数 F の増分での積分（端の跳びは、端が範囲に入るときだけ足す。F は、ほかの行で決めた関数）' },
       { label: 'F(x−)', insert: 'F\\left(#?-\\right)', ja: '左から近づけた F の値（跳びの直前の値）' },
       { label: 'F(x+)', insert: 'F\\left(#?+\\right)', ja: '右から近づけた F の値（跳びの直後の値）' },
-      { label: 'cantor', insert: '\\operatorname{cantor}\\left(#?\\right)', ja: 'カントール関数: 0 から 1 へ、傾き 0 の所ばかりで上がる連続な関数（2 つ目の引数は、残す割合。ふつうは 1/3）' },
+      { label: 'cantor', insert: '\\operatorname{cantor}\\left(#?\\right)', ja: 'カントール関数: 0 から 1 へ、ほとんどすべての点で傾き 0 のまま増える連続な関数（2 つ目の引数は、残す割合。ふつうは 1/3）' },
     ],
   },
   {
@@ -702,7 +702,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'ν≪μ', insert: '\\nu\\ll\\mu', ja: '絶対連続: μ で 0 の集合は、ν でも 0 か' },
       { label: 'ν̸≪μ', insert: '\\nu\\not\\ll\\mu', ja: '絶対連続でない: μ で 0 なのに、ν で 0 でない集合があるか' },
-      { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、別々の所にのっているか' },
+      { label: 'ν⊥μ', insert: '\\nu\\perp\\mu', ja: '互いに特異: ν と μ が、交わらない集合に集中しているか' },
       { label: 'ν_ac(A)', insert: '\\nu_{\\mathrm{ac}}\\left(#?\\right)', ja: 'ルベーグ分解の、密度のある部分の大きさ（添字 s なら特異な部分、pp なら点の重み、sc なら残り）' },
     ],
   },
@@ -717,7 +717,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   {
     group: '測度', feature: 'measure', label: '(C)∫f dν', insert: '\\left(C\\right)\\int_{#?}#?\\,d\\nu', ja: 'ショケ積分: 横に切った層の大きさ ν を、高さの順に足す（長押しで、上限と最小の積分 (S)∫・足し算の成り立たない集合関数の行）',
     variants: [
-      { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、いちばん大きい値' },
+      { label: '(S)∫f dν', insert: '\\left(S\\right)\\int_{#?}#?\\,d\\nu', ja: '上限と最小の積分: 高さ t と、その層の大きさ ν({f ≥ t}) の小さいほうの、上限' },
       { label: 'ν(A)=√λ', insert: '\\nu\\left(A\\right)=\\sqrt{\\lambda\\left(A\\right)}', ja: '足し算の成り立たない集合関数の行（λ(A)²・|A|²・g(P(A)) なども。(C)∫・(S)∫ で積む）' },
       { label: 'ν({1})=…', insert: '\\nu\\left(\\left\\{1\\right\\}\\right)=0.3,\\ \\nu\\left(\\left\\{2\\right\\}\\right)=0.4,\\ \\nu\\left(\\left\\{1,2\\right\\}\\right)=1', ja: '有限集合の集合関数を、部分集合ごとの値の表で決める行' },
     ],
@@ -830,7 +830,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '商', feature: 'quotient', label: 'D²/∂D²', insert: 'D^2/\\partial D^2', ja: '円板の縁の全部を 1 点にした球面（長押しで正方形の形）',
+    group: '商', feature: 'quotient', label: 'D²/∂D²', insert: 'D^2/\\partial D^2', ja: '円板の縁全体を 1 点にした球面（長押しで正方形の形）',
     variants: [{ label: '□/∂□', insert: '\\left[0,1\\right]^2/\\partial\\left[0,1\\right]^2', ja: '正方形の縁を 1 点にした球面' }],
   },
   {
@@ -843,7 +843,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'aℤ', insert: '#?\\mathbb{Z}', ja: 'a の倍数' },
       { label: 'aℕ', insert: '#?\\mathbb{N}', ja: 'a の正の倍数' },
       { label: 'aℤ+bℤ', insert: '#?\\mathbb{Z}+#?\\mathbb{Z}', ja: '2 つの間隔の和（比が有理数なら等間隔、無理数なら詰まる）' },
-      { label: '⟨a,b⟩ℤ', insert: '\\left\\langle #?,#?\\right\\rangle_{\\mathbb{Z}}', ja: '数で生成する群: 整数倍の和の全部（最大公約数の倍数）' },
+      { label: '⟨a,b⟩ℤ', insert: '\\left\\langle #?,#?\\right\\rangle_{\\mathbb{Z}}', ja: '数で生成する群: 整数倍の和の全体（最大公約数の倍数）' },
     ],
   },
   {
@@ -859,15 +859,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   // 集合だけで作る世界（文書 31 の LF7）
   {
-    group: '集合だけの世界', feature: 'set_of_sets', label: 'Vₙ₊₁=𝒫(Vₙ)', insert: 'V_{n+1}=\\mathcal{P}\\left(V_n\\right)', ja: '前の段の部分集合を全部集めて、次の段を作る（V_0 = ∅ の行と一緒に。V_4 や V_n の行の ⚙ で ∈ の図）。長押しで初めの段・階数・推移的',
+    group: '集合だけの世界', feature: 'set_of_sets', label: 'Vₙ₊₁=𝒫(Vₙ)', insert: 'V_{n+1}=\\mathcal{P}\\left(V_n\\right)', ja: '前の段の部分集合をすべて集めて、次の段を作る（V_0 = ∅ の行と一緒に。V_4 や V_n の行の ⚙ で ∈ の図）。長押しで初めの段・階数・推移的',
     variants: [
       { label: 'V₀=∅', insert: 'V_0=\\varnothing', ja: '初めの段（空集合）' },
-      { label: 'rank', insert: '\\operatorname{rank}\\left(#?\\right)', ja: '集合の階数: 元の階数 + 1 のうち、いちばん大きいもの（∅ は 0。中が行列なら行列の階数）' },
+      { label: 'rank', insert: '\\operatorname{rank}\\left(#?\\right)', ja: '集合の階数: 元の階数 + 1 の上限（∅ は 0。中が行列なら行列の階数）' },
       { label: '推移的', insert: 'T\\left(x\\right):\\Leftrightarrow\\forall y\\in x\\left(y\\subseteq x\\right)', ja: '元の元が、いつも元でもある集合。T(V_3) のように使う' },
     ],
   },
   {
-    group: '集合だけの世界', feature: 'set_of_sets', label: 'vₙ₊₁=vₙ∪{vₙ}', insert: 'v_{n+1}=v_n\\cup\\left\\{v_n\\right\\}', ja: 'フォン・ノイマンの自然数: 次の数は、今までの数を全部集めた集合（v_0 = ∅ の行と一緒に。v_3 = {v_0, v_1, v_2}）。長押しで初めの数・自然数の全体',
+    group: '集合だけの世界', feature: 'set_of_sets', label: 'vₙ₊₁=vₙ∪{vₙ}', insert: 'v_{n+1}=v_n\\cup\\left\\{v_n\\right\\}', ja: 'フォン・ノイマンの自然数: 次の数は、それまでの数をすべて集めた集合（v_0 = ∅ の行と一緒に。v_3 = {v_0, v_1, v_2}）。長押しで初めの数・自然数の全体',
     variants: [
       { label: 'v₀=∅', insert: 'v_0=\\varnothing', ja: '初めの数 0（空集合）' },
       { label: 'ω={vₙ}', insert: '\\omega=\\left\\{v_n\\mid n\\in\\mathbb{N}_0\\right\\}', ja: 'フォン・ノイマンの自然数の全体' },
@@ -888,8 +888,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ja: '小さい世界 M（M = V_3 などの行）の中で「元が同じなら同じ集合」が成り立つか。長押しで、対・和集合・べき集合・部分集合の取り出し・底がある',
     variants: [
       { label: '対', insert: '\\forall a\\in M\\,\\forall b\\in M\\,\\exists p\\in M\\,\\forall z\\in M\\left(z\\in p\\Leftrightarrow z=a\\lor z=b\\right)', ja: 'どの 2 つにも、それだけを元に持つ集合があるか' },
-      { label: '和集合', insert: '\\forall x\\in M\\,\\exists u\\in M\\,\\forall z\\in M\\left(z\\in u\\Leftrightarrow\\exists y\\in M\\left(y\\in x\\land z\\in y\\right)\\right)', ja: '元の元を全部集めた集合があるか' },
-      { label: 'べき集合', insert: '\\forall x\\in M\\,\\exists p\\in M\\,\\forall z\\in M\\left(z\\in p\\Leftrightarrow z\\subseteq x\\right)', ja: '部分集合を全部集めた集合があるか' },
+      { label: '和集合', insert: '\\forall x\\in M\\,\\exists u\\in M\\,\\forall z\\in M\\left(z\\in u\\Leftrightarrow\\exists y\\in M\\left(y\\in x\\land z\\in y\\right)\\right)', ja: '元の元をすべて集めた集合があるか' },
+      { label: 'べき集合', insert: '\\forall x\\in M\\,\\exists p\\in M\\,\\forall z\\in M\\left(z\\in p\\Leftrightarrow z\\subseteq x\\right)', ja: '部分集合をすべて集めた集合があるか' },
       { label: '取り出し', insert: '\\forall x\\in M\\,\\forall s\\subseteq x\\,\\exists y\\in M\\,\\forall z\\in M\\left(z\\in y\\Leftrightarrow z\\in x\\land z\\in s\\right)', ja: '部分集合を取り出しても、まだ M の中か' },
       { label: '底がある', insert: '\\forall x\\in M\\left(x\\ne\\varnothing\\Rightarrow\\exists y\\in x\\ y\\cap x=\\varnothing\\right)', ja: '空でない集合には、自分と元を共有しない元があるか（正則性）' },
     ],
@@ -897,9 +897,9 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
   command('ブール関数', 'cube'),
   {
-    ...command('ブール関数', 'Inf'), insert: '\\operatorname{Inf}_{x}\\left(#?\\right)', ja: '影響度: 変数 x を反転すると値が変わる割合（空欄は 0・1 の関数の名前。長押しで、全部の変数の合計・定義の形）',
+    ...command('ブール関数', 'Inf'), insert: '\\operatorname{Inf}_{x}\\left(#?\\right)', ja: '影響度: 変数 x を反転すると値が変わる割合（空欄は 0・1 の関数の名前。長押しで、すべての変数の合計・定義の形）',
     variants: [
-      { label: 'Inf(f)', insert: '\\operatorname{Inf}\\left(#?\\right)', ja: '全部の変数の影響度の合計' },
+      { label: 'Inf(f)', insert: '\\operatorname{Inf}\\left(#?\\right)', ja: 'すべての変数の影響度の合計' },
       { label: '#{f(v)≠f(v⊕e₁)}', insert: '2^{-3}\\#\\left\\{v\\in\\left\\{0,1\\right\\}^{3}\\mid f\\left(v\\right)\\ne f\\left(v\\oplus e_1\\right)\\right\\}', ja: '影響度の定義: 1 番目の変数を反転すると値が変わる組の割合（3 変数の f）' },
     ],
   },
@@ -911,7 +911,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'Dₓf', insert: 'D_xf', ja: 'x を反転した差分（ブール微分）' },
       { label: 'DₓD_yf', insert: 'D_xD_yf', ja: '2 階のブール微分（4 つの角の値の ⊕。面を塗る）' },
       { label: 'L(v)=Σ…', insert: 'L\\left(v\\right)=\\sum_{i=1}^3\\left(f\\left(v\\right)-f\\left(v\\oplus e_i\\right)\\right)', ja: '0・1 の組を 1 つの文字 v で受ける定義（3 変数の f の、1 つずつ反転した値との差の和）' },
-      { label: '∂f/∂x=', insert: '\\frac{\\partial f}{\\partial x}=\\lnot y\\land\\lnot z', ja: '微分がこの式になる f（f の行が無いとき。解の全部の数と、その 1 つ）' },
+      { label: '∂f/∂x=', insert: '\\frac{\\partial f}{\\partial x}=\\lnot y\\land\\lnot z', ja: '微分がこの式になる f（f の行が無いとき。解の個数と、その 1 つ）' },
     ],
   },
   {
@@ -969,7 +969,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '代数', feature: 'algebra', label: '⟦φ⟧ₖ', insert: '\\left[\\!\\left[#?\\right]\\!\\right]_{K}', ja: '式の ∧・∨・¬ を、全部 K の演算で読んだ値',
+    group: '代数', feature: 'algebra', label: '⟦φ⟧ₖ', insert: '\\left[\\!\\left[#?\\right]\\!\\right]_{K}', ja: '式の ∧・∨・¬ を、すべて K の演算で読んだ値',
   },
   {
     group: '代数', feature: 'algebra', label: '演算表', insert: 'T=\\begin{pmatrix}\\land&0&u&1\\\\0&0&0&0\\\\u&0&u&u\\\\1&0&u&1\\end{pmatrix}', ja: '見出しつきの演算表（1 行目と 1 列目が見出し）。代数の行に T と書いて使う（長押しで ¬ の表・表を使う代数）',
@@ -1021,7 +1021,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'B̄ˣ(c,r)', insert: '\\bar{B}_{X}\\left(#?,#?\\right)', ja: '縁も入る球 d(p,c) ≤ r' },
       { label: 'dˣ(p,q)', insert: 'd_{X}\\left(#?,#?\\right)', ja: '構造 X の距離' },
       { label: 'f:G→G', insert: 'f:\\mathbb{Z}/6\\mathbb{Z}\\to\\mathbb{Z}/6\\mathbb{Z},\\ x\\mapsto 2x', ja: '構造の間の写像: 演算を保つか（準同型か）を調べる' },
-      { label: 'ker f', insert: '\\ker f', ja: '写像 f の核（単位元に行く元の全部。f の行が要る）' },
+      { label: 'ker f', insert: '\\ker f', ja: '写像 f の核（単位元に写る元の全体。f の行が要る）' },
       { label: 'im f', insert: '\\operatorname{im}f', ja: '写像 f の像' },
     ],
   },
@@ -1055,11 +1055,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   {
     ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(\\land,\\lor\\right)',
-    ja: '演算の組から作れる 0・1 の関数の全部（▶ で 1 段ずつ。長押しで、ほかの組・個数だけ）',
+    ja: '演算の組から作れる 0・1 の関数の全体（▶ で 1 段ずつ。長押しで、ほかの組・個数だけ）',
     variants: [
       { label: 'gen(⇒)', insert: '\\operatorname{gen}\\left(\\Rightarrow\\right)', ja: '⇒ だけから' },
       { label: 'gen(∧,⊕)', insert: '\\operatorname{gen}\\left(\\land,\\oplus\\right)', ja: '∧ と ⊕ から' },
-      { label: 'gen(¬∧)', insert: '\\operatorname{gen}\\left(\\left(x,y\\right)\\mapsto\\lnot\\left(x\\land y\\right)\\right)', ja: '否定つきの ∧ だけから（全部の関数が作れる）' },
+      { label: 'gen(¬∧)', insert: '\\operatorname{gen}\\left(\\left(x,y\\right)\\mapsto\\lnot\\left(x\\land y\\right)\\right)', ja: '否定つきの ∧ だけから（すべての関数を作れる）' },
       { label: '#gen(…)', insert: '\\#\\operatorname{gen}\\left(\\land,\\lor\\right)', ja: '作れる 2 変数の関数の個数' },
     ],
   },
@@ -1073,11 +1073,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   {
     ...command('集合の代数', 'ideals'),
     variants: [
-      { label: 'filters', insert: '\\operatorname{filters}\\left(#?\\right)', ja: 'フィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
+      { label: 'filters', insert: '\\operatorname{filters}\\left(#?\\right)', ja: 'フィルターの全体（1 が入り、∧ に閉じ、上に閉じる集まり）' },
       { label: '#ideals(K)', insert: '\\#\\operatorname{ideals}\\left(#?\\right)', ja: 'イデアルの個数' },
       {
         label: '{I⊆K∣…}', insert: '\\left\\{I\\subseteq K\\mid0_K\\in I\\land\\forall x\\in I\\,\\forall y\\in I\\left(x\\lor_Ky\\in I\\right)\\land\\forall x\\in I\\,\\forall y\\in K\\left(x\\land_Ky\\in I\\right)\\right\\}',
-        ja: 'イデアルの定義の条件で、部分集合の全部から選ぶ（ideals(K) と同じ集まり）',
+        ja: 'イデアルの定義の条件で、すべての部分集合から選ぶ（ideals(K) と同じ集まり）',
       },
     ],
   },
@@ -1094,10 +1094,10 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '集合の代数', feature: 'set_algebra', label: 'K/I', insert: 'L=#?/#?', ja: '代数 K をイデアル I で割った代数（x ⊕ y が I に入る元どうしを 1 つにまとめる）。長押しで、類・関係で割った商・直積・自由な代数',
     variants: [
       { label: '[x]ᵢ', insert: '\\left[#?\\right]_{I}', ja: 'x の類（商の代数の元）' },
-      { label: 'D/∼', insert: '#?/{\\sim}', ja: '有限集合 D を、x ∼ y ⇔ … で決めた関係で割った、類の全部' },
+      { label: 'D/∼', insert: '#?/{\\sim}', ja: '有限集合 D を、x ∼ y ⇔ … で決めた関係で割った、類の全体' },
       { label: 'x∼y⇔x⊕y∈I', insert: 'x\\sim y\\Leftrightarrow x\\oplus_Ky\\in I', ja: 'イデアル I が決める関係（この行と D/∼ で、K/I と同じ類になる）' },
       { label: 'K×L', insert: '#?\\times #?', ja: '代数の直積（成分ごとの演算）' },
-      { label: 'free(x,y)', insert: 'F=\\operatorname{free}\\left(x,y\\right)', ja: '文字 x, y の自由な代数（x と y から作れる論理式の全部。同じ真理値表の式は 1 つ）' },
+      { label: 'free(x,y)', insert: 'F=\\operatorname{free}\\left(x,y\\right)', ja: '文字 x, y の自由な代数（x と y から作れる論理式の全体。同じ真理値表の式は 1 つ）' },
     ],
   },
   {
@@ -1129,17 +1129,17 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '多値', feature: 'fuzzy', label: '⇒ₜ', insert: '#?\\Rightarrow_{T}#?', ja: '「かつ」T の含意: T(a, t) ≤ b となる最大の t（T の行が要る。長押しで定義の式・随伴の文）',
     variants: [
       { label: 'max{t∣T(x,t)≤y}', insert: 'z=\\max\\left\\{t\\in\\left[0,1\\right]\\mid T\\left(x,t\\right)\\le y\\right\\}', ja: '含意の定義の曲面' },
-      { label: 'T(a,b)≤c⇔b≤a⇒c', insert: '\\forall a,b,c\\in\\left\\{0,\\frac14,\\frac12,\\frac34,1\\right\\}\\left(T\\left(a,b\\right)\\le c\\Leftrightarrow b\\le\\left(a\\Rightarrow_{T}c\\right)\\right)', ja: '随伴: 5 個の数の 125 組の全部で調べる' },
+      { label: 'T(a,b)≤c⇔b≤a⇒c', insert: '\\forall a,b,c\\in\\left\\{0,\\frac14,\\frac12,\\frac34,1\\right\\}\\left(T\\left(a,b\\right)\\le c\\Leftrightarrow b\\le\\left(a\\Rightarrow_{T}c\\right)\\right)', ja: '随伴: 5 個の数の 125 組すべてで調べる' },
     ],
   },
   {
-    group: '多値', feature: 'fuzzy', label: 'R∘S', insert: '#?\\circ_{\\max,\\min}#?', ja: '関係の合成: 真ん中 k を通る道の、弱いほうの強さのうち、いちばん強いもの（R・S は強さの表。長押しで定義の式・ほかの演算）',
+    group: '多値', feature: 'fuzzy', label: 'R∘S', insert: '#?\\circ_{\\max,\\min}#?', ja: '関係の合成: 真ん中 k を通る道の、小さいほうの強さの、最大値（R・S は強さの表。長押しで定義の式・ほかの演算）',
     variants: [
       { label: 'maxₖ min', insert: 'Q_{ij}=\\max_{k}\\min\\left(R_{ik},S_{kj}\\right)', ja: '合成の定義の行（R・S の行が要る）' },
       { label: '∘(max,T)', insert: '#?\\circ_{\\max,T}#?', ja: 'min の代わりに自分の演算 T を使う合成（T の行が要る）' },
       { label: '∘(max,·)', insert: '#?\\circ_{\\max,\\cdot}#?', ja: 'min の代わりに積を使う合成' },
       // 足した番号 k を開いて見る行（core/src/views/opened.rs）。番号の範囲は、表の大きさから決まる
-      { label: 'Σₖ PₖQₖⱼ', insert: '\\sum_{k}P_{k}Q_{kj}', ja: '中間の点 k を全部足す（P は組、Q は行列の行が要る。k の範囲は書かなくてよい）' },
+      { label: 'Σₖ PₖQₖⱼ', insert: '\\sum_{k}P_{k}Q_{kj}', ja: '中間の点 k について和をとる（P は組、Q は行列の行が要る。k の範囲は書かなくてよい）' },
       { label: 'maxₖ PₖQₖⱼ', insert: '\\max_{k}P_{k}Q_{kj}', ja: '一番起きやすい 1 本の道（答えを決めた k は「番号ごとに開く」で）' },
       { label: 'minₖ(cₖ+dₖⱼ)', insert: '\\min_{k}\\left(c_{k}+d_{kj}\\right)', ja: '一番安い道（通れない所は ∞）' },
       { label: '⋁ₖ(Rᵢₖ∧Sₖⱼ)', insert: '\\bigvee_{k}\\left(R_{ik}\\land S_{kj}\\right)', ja: 'どこかを通って届くか（R・S は 0 と 1 の行列）' },
@@ -1157,7 +1157,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'S=(X,T)', insert: 'S=\\left(X,T\\right)', ja: '名前を付けた空間' },
       { label: 'T={∅,…,X}', insert: 'T=\\left\\{\\varnothing,\\left\\{#?\\right\\},X\\right\\}', ja: '開集合を並べた族' },
-      { label: 'top_X(B)', insert: '\\operatorname{top}_{X}\\left(#?\\right)', ja: '部分集合を並べた族 B を含む、X のいちばん小さい位相（B を開基・準開基にして作る位相）' },
+      { label: 'top_X(B)', insert: '\\operatorname{top}_{X}\\left(#?\\right)', ja: '部分集合を並べた族 B を含む、X の最小の位相（B を開基・準開基にして作る位相）' },
       { label: '{U∩A∣U∈T}', insert: '\\left\\{U\\cap A\\mid U\\in T\\right\\}', ja: '部分集合 A に T から決まる位相（部分空間の位相）' },
       { label: 'top_{X×Y}', insert: '\\operatorname{top}_{X\\times Y}\\left(\\left\\{U\\times V\\mid U\\in S,V\\in T\\right\\}\\right)', ja: '直積の位相（X の位相 S と Y の位相 T の開集合どうしの直積から作る）' },
     ],
@@ -1167,40 +1167,40 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: '{x∣∀U…}', insert: '\\left\\{x\\in X\\mid\\forall U\\in T\\left(x\\in U\\Rightarrow U\\cap A\\ne\\varnothing\\right)\\right\\}', ja: '閉包の定義: x を含む開集合が、どれも A と交わる' },
       { label: 'int_T', insert: '\\operatorname{int}_{T}\\left(#?\\right)', ja: 'T の中の内部' },
-      { label: '⋃{U∣U⊆A}', insert: '\\bigcup\\left\\{U\\in T\\mid U\\subseteq A\\right\\}', ja: '内部の定義: A に入る開集合を全部合わせたもの' },
+      { label: '⋃{U∣U⊆A}', insert: '\\bigcup\\left\\{U\\in T\\mid U\\subseteq A\\right\\}', ja: '内部の定義: A に含まれるすべての開集合の和集合' },
       { label: '∂_T', insert: '\\partial_{T}\\left(#?\\right)', ja: 'T の中の境界（閉包から内部を除いたもの）' },
       { label: 'ext_T', insert: '\\operatorname{ext}_{T}\\left(#?\\right)', ja: 'T の中の外部（補集合の内部）' },
       { label: 'der_T', insert: '\\operatorname{der}_{T}\\left(#?\\right)', ja: '導集合: x を含む開集合が、どれも x のほかの A の点と交わる' },
-      { label: '⋂{U∣x∈U}', insert: '\\bigcap\\left\\{U\\in T\\mid x\\in U\\right\\}', ja: '点を含む開集合を全部重ねた、最小の開近傍' },
+      { label: '⋂{U∣x∈U}', insert: '\\bigcap\\left\\{U\\in T\\mid x\\in U\\right\\}', ja: '点を含むすべての開集合の共通部分である、最小の開近傍' },
       { label: 'x≤y', insert: 'x\\le y\\iff x\\in\\operatorname{cl}_{T}\\left(\\left\\{y\\right\\}\\right)', ja: '特殊化順序: x が {y} の閉包に入る組を並べる（空間の行 (X,T) が 1 つ要る）' },
     ],
   },
   {
-    group: '有限の位相', feature: 'finite_topology', label: 'f:X→Y', insert: 'f:\\left(X,S\\right)\\to\\left(Y,T\\right)', ja: '写像 f が連続か（開集合の逆像が全部 開集合か）・同相かを調べて、矢印の図を描く（f の行が要る。長押しで定義の式・逆像）',
+    group: '有限の位相', feature: 'finite_topology', label: 'f:X→Y', insert: 'f:\\left(X,S\\right)\\to\\left(Y,T\\right)', ja: '写像 f が連続か（どの開集合の逆像も開集合か）・同相かを調べて、矢印の図を描く（f の行が要る。長押しで定義の式・逆像）',
     variants: [
-      { label: '∀U f⁻¹(U)∈S', insert: '\\forall U\\in T\\ f^{-1}\\left(U\\right)\\in S', ja: '連続の定義: 行き先の開集合の逆像が、全部 開集合' },
+      { label: '∀U f⁻¹(U)∈S', insert: '\\forall U\\in T\\ f^{-1}\\left(U\\right)\\in S', ja: '連続の定義: 終域のどの開集合の逆像も開集合' },
       { label: 'f⁻¹(U)', insert: 'f^{-1}\\left(#?\\right)', ja: '集合の逆像（有限集合の中の点だけ）' },
     ],
   },
   {
-    group: '有限の位相', feature: 'finite_topology', label: 'Top(X)', insert: '\\operatorname{Top}\\left(X\\right)', ja: '有限集合 X の位相の全部（4 個の点まで。3 個までは一覧の図。長押しで個数・定義の式）',
+    group: '有限の位相', feature: 'finite_topology', label: 'Top(X)', insert: '\\operatorname{Top}\\left(X\\right)', ja: '有限集合 X の位相の全体（4 個の点まで。3 個までは一覧の図。長押しで個数・定義の式）',
     variants: [
       { label: '|Top(X)|', insert: '\\left|\\operatorname{Top}\\left(X\\right)\\right|', ja: '位相の個数' },
       { label: 'T∈Top(X)', insert: 'T\\in\\operatorname{Top}\\left(X\\right)', ja: 'T が X の位相か' },
-      { label: '{T∣∅,X∈T…}', insert: '\\left\\{T\\subseteq\\mathcal{P}\\left(X\\right)\\mid\\varnothing\\in T\\land X\\in T\\land\\forall U\\in T\\,\\forall V\\in T\\left(U\\cup V\\in T\\land U\\cap V\\in T\\right)\\right\\}', ja: '位相の全部の定義の式' },
+      { label: '{T∣∅,X∈T…}', insert: '\\left\\{T\\subseteq\\mathcal{P}\\left(X\\right)\\mid\\varnothing\\in T\\land X\\in T\\land\\forall U\\in T\\,\\forall V\\in T\\left(U\\cup V\\in T\\land U\\cap V\\in T\\right)\\right\\}', ja: '位相の全体の定義の式' },
     ],
   },
   {
-    group: '様相', feature: 'modal', label: '□P', insert: '\\Box_{R}#?', ja: '関係 R の行き先が全部 P に入る点の集合（行き先の無い点も入る。R・W・P の行が要る。⚙ で矢印の図。長押しで定義の式・ダランベール演算子の □）',
+    group: '様相', feature: 'modal', label: '□P', insert: '\\Box_{R}#?', ja: '関係 R で移る先がすべて P に入る点の集合（移る先の無い点も入る。R・W・P の行が要る。⚙ で矢印の図。長押しで定義の式・ダランベール演算子の □）',
     variants: [
       { label: '{x∈W∣∀y…}', insert: '\\left\\{x\\in W\\mid\\forall y\\in W\\left(\\left(x,y\\right)\\in R\\Rightarrow y\\in P\\right)\\right\\}', ja: '□P の定義' },
-      { label: '□P⊆P', insert: '\\forall P\\subseteq W\\left(\\Box_{R}P\\subseteq P\\right)', ja: '反射的な関係と同じことを言う式（W の部分集合の全部で調べる）' },
+      { label: '□P⊆P', insert: '\\forall P\\subseteq W\\left(\\Box_{R}P\\subseteq P\\right)', ja: '反射的な関係と同じことを言う式（W のすべての部分集合で調べる）' },
       { label: '□P⊆□□P', insert: '\\forall P\\subseteq W\\left(\\Box_{R}P\\subseteq\\Box_{R}\\Box_{R}P\\right)', ja: '推移的な関係と同じことを言う式' },
       { label: '□u', insert: '\\Box u\\left(x,y,t\\right)', ja: 'ダランベール演算子（波の式）。□ の後ろが集合でなく関数なら、こちらの意味' },
     ],
   },
   {
-    group: '様相', feature: 'modal', label: '◇P', insert: '\\Diamond_{R}#?', ja: '関係 R の行き先のどれかが P に入る点の集合（行き先の無い点は入らない。長押しで定義の式）',
+    group: '様相', feature: 'modal', label: '◇P', insert: '\\Diamond_{R}#?', ja: '関係 R で移る先のどれかが P に入る点の集合（移る先の無い点は入らない。長押しで定義の式）',
     variants: [
       { label: '{x∈W∣∃y…}', insert: '\\left\\{x\\in W\\mid\\exists y\\in W\\left(\\left(x,y\\right)\\in R\\land y\\in P\\right)\\right\\}', ja: '◇P の定義' },
       { label: 'P⊆□◇P', insert: '\\forall P\\subseteq W\\left(P\\subseteq\\Box_{R}\\Diamond_{R}P\\right)', ja: '対称的な関係と同じことを言う式' },
@@ -1208,7 +1208,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '様相', feature: 'modal', label: 'Up(W,R)', insert: '\\operatorname{Up}\\left(W,R\\right)', ja: '上に閉じた集合の全部（R の矢印に沿って進んでも出ない集合。W・R の行が要る。長押しで代数・有限の位相の内部と閉包）',
+    group: '様相', feature: 'modal', label: 'Up(W,R)', insert: '\\operatorname{Up}\\left(W,R\\right)', ja: '上に閉じた集合の全体（R の矢印に沿って進んでも出ない集合。W・R の行が要る。長押しで代数・有限の位相の内部と閉包）',
     variants: [
       { label: '(Up,⊆)', insert: 'K=\\left(\\operatorname{Up}\\left(W,R\\right),\\subseteq\\right)', ja: '上に閉じた集合の代数（K ⊨ p ∨ ¬p は、枝分かれする点で成り立たない）' },
       { label: 'int_T', insert: '\\operatorname{int}_{T}\\left(#?\\right)', ja: '有限の位相 T（開集合を並べた行）の中の内部: 入っている開集合の和' },
@@ -1286,7 +1286,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   // 行列式の定義式（文書 35 の DT1）
   {
     group: '置換', feature: 'permutation', label: 'Σsgn(σ)Π', insert: '\\sum_{\\sigma\\in S_3}\\operatorname{sgn}\\left(\\sigma\\right)\\prod_{i=1}^{3}A_{i,\\sigma\\left(i\\right)}',
-    ja: '行列式の定義式: 置換 σ の全部の和（3 次の行列 A の行が要る。▶ で項が 1 つずつ進む。長押しで、ε の和・余因子展開・符号の無い和）',
+    ja: '行列式の定義式: すべての置換 σ にわたる和（3 次の行列 A の行が要る。▶ で項が 1 つずつ進む。長押しで、ε の和・余因子展開・符号の無い和）',
     variants: [
       { label: 'Σεₘₙₖ', insert: '\\sum_{i,j,k}\\varepsilon_{ijk}a_{1i}a_{2j}a_{3k}', ja: 'ε の 3 重の和（3 次の行列 A の行が要る）' },
       { label: 'Σ±aM', insert: '\\sum_{j=1}^{3}\\left(-1\\right)^{1+j}a_{1j}M_{1j}', ja: '1 行目での余因子展開（M_{1j} は、1 行目と j 列目を除いた小行列式）' },
@@ -1305,11 +1305,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '置換', feature: 'permutation', label: 'S₃', insert: 'S_3', ja: '対称群: 1, 2, 3 の並べ替えの全部（長押しで、個数・偶置換の集まり・全部の置換についての文）',
+    group: '置換', feature: 'permutation', label: 'S₃', insert: 'S_3', ja: '対称群: 1, 2, 3 の置換の全体（長押しで、個数・偶置換の集まり・すべての置換についての文）',
     variants: [
       { label: '#S₄', insert: '\\#S_4', ja: '置換の個数 4! = 24' },
       { label: '{σ∈S₄∣…}', insert: '\\left\\{\\sigma\\in S_4\\mid\\operatorname{sgn}\\left(\\sigma\\right)=1\\right\\}', ja: '偶置換の集まり' },
-      { label: '∀σ,τ∈S₃', insert: '\\forall\\sigma,\\tau\\in S_3,\\ \\operatorname{sgn}\\left(\\sigma\\circ\\tau\\right)=\\operatorname{sgn}\\left(\\sigma\\right)\\operatorname{sgn}\\left(\\tau\\right)', ja: '積の符号は、符号の積（36 組の全部で確かめる）' },
+      { label: '∀σ,τ∈S₃', insert: '\\forall\\sigma,\\tau\\in S_3,\\ \\operatorname{sgn}\\left(\\sigma\\circ\\tau\\right)=\\operatorname{sgn}\\left(\\sigma\\right)\\operatorname{sgn}\\left(\\tau\\right)', ja: '積の符号は、符号の積（36 組すべてで確かめる）' },
     ],
   },
   {
@@ -1328,38 +1328,38 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   {
     group: '環と体', feature: 'rings', label: '𝔽ₚ', insert: '\\mathbb{F}_{#?}', ja: '素数 p で割った余りの体（{x∈𝔽₅ ∣ x²=4} のように、集合や ∀・∃ の範囲に。長押しで、2 つの組・単元・多項式の剰余・既約か・根の集合）',
     variants: [
-      { label: '𝔽ₚ²', insert: '\\mathbb{F}_{#?}^{2}', ja: '2 つの組の全部（曲線の点の集合の範囲に）' },
-      { label: '𝔽ₚˣ', insert: '\\mathbb{F}_{#?}^{\\times}', ja: '掛けて 1 になる相手のある元（0 でない元の全部）' },
+      { label: '𝔽ₚ²', insert: '\\mathbb{F}_{#?}^{2}', ja: '2 つの組の全体（曲線の点の集合の範囲に）' },
+      { label: '𝔽ₚˣ', insert: '\\mathbb{F}_{#?}^{\\times}', ja: '掛けて 1 になる相手のある元（0 でない元の全体）' },
       { label: '𝔽ₚ[t]/(f)', insert: '\\mathbb{F}_{#?}\\left[t\\right]/\\left(#?\\right)', ja: '多項式を f で割った余りの環（f が既約なら体。K = … と名前を付けられる）' },
       { label: '[t]', insert: '\\left[t\\right]', ja: 't の類（a = [t] と置くと、a² や a⁻¹ が計算できる。K = 𝔽₂[t]/(t²+t+1) などの行が要る）' },
       { label: '既約', insert: '#?\\text{ は }\\mathbb{F}_{#?}\\left[t\\right]\\text{ で既約}', ja: 't の多項式が、次数の低い多項式の積に分けられないか（分けられれば因数も出る）' },
-      { label: 'V_K(f)', insert: 'V_{#?}\\left(#?\\right)', ja: '体 K の中の、f = 0 の解の全部（K は ℚ・ℝ・ℂ・𝔽₅ など。体を変えると解が変わる）' },
-      { label: 'は体', insert: '#?\\text{ は体}', ja: '0 でない元の全部に逆元があるか（「は整域」も。無ければ、その元を示す）' },
+      { label: 'V_K(f)', insert: 'V_{#?}\\left(#?\\right)', ja: '体 K の中の、f = 0 の解の集合（K は ℚ・ℝ・ℂ・𝔽₅ など。体を変えると解が変わる）' },
+      { label: 'は体', insert: '#?\\text{ は体}', ja: '0 でないすべての元に逆元があるか（「は整域」も。無ければ、その元を示す）' },
     ],
   },
   {
-    group: '環と体', feature: 'rings', label: '(a) in R', insert: '\\left(#?\\right)\\text{ in }R', ja: '環 R のイデアル (a)（R = ℤ/12ℤ などの行が要る。(a, b) も。長押しで、イデアルか・全部のイデアル・素と極大・根基・割った環）',
+    group: '環と体', feature: 'rings', label: '(a) in R', insert: '\\left(#?\\right)\\text{ in }R', ja: '環 R のイデアル (a)（R = ℤ/12ℤ などの行が要る。(a, b) も。長押しで、イデアルか・すべてのイデアル・素と極大・根基・割った環）',
     variants: [
       { label: 'I⊴R', insert: 'I\\trianglelefteq R', ja: '部分集合 I が R のイデアルか（和と、R の元を掛けることで外へ出ないか）' },
-      { label: '{I∣I⊴R}', insert: '\\left\\{I\\mid I\\trianglelefteq R\\right\\}', ja: 'イデアルの全部と、包含の図' },
-      { label: 'Spec R', insert: '\\operatorname{Spec}\\left(R\\right)', ja: '素イデアルの全部' },
-      { label: 'Max R', insert: '\\operatorname{Max}\\left(R\\right)', ja: '極大イデアルの全部' },
+      { label: '{I∣I⊴R}', insert: '\\left\\{I\\mid I\\trianglelefteq R\\right\\}', ja: 'すべてのイデアルと、包含関係の図' },
+      { label: 'Spec R', insert: '\\operatorname{Spec}\\left(R\\right)', ja: '素イデアルの全体' },
+      { label: 'Max R', insert: '\\operatorname{Max}\\left(R\\right)', ja: '極大イデアルの全体' },
       { label: 'は素イデアル', insert: 'I\\text{ は }R\\text{ の素イデアル}', ja: '積が入るなら、どちらかが入っているか（「極大イデアル」も）' },
-      { label: '√I', insert: '\\sqrt{I}', ja: '根基: 何乗かすると I に入る元の全部（I はイデアルの行）' },
+      { label: '√I', insert: '\\sqrt{I}', ja: '根基: 何乗かすると I に入る元の全体（I はイデアルの行）' },
       { label: 'R/I', insert: 'R/I', ja: 'イデアルで割った環（足し算と掛け算の表の図）' },
     ],
   },
   {
-    group: '環と体', feature: 'rings', label: 'M[n]', insert: 'M\\left[#?\\right]', ja: 'n 倍すると 0 になる元の全部（M = ℤ/12ℤ などの行が要る。長押しで、n 倍の全部・行列の像で割った群）',
+    group: '環と体', feature: 'rings', label: 'M[n]', insert: 'M\\left[#?\\right]', ja: 'n 倍すると 0 になる元の全体（M = ℤ/12ℤ などの行が要る。長押しで、n 倍の全体・行列の像で割った群）',
     variants: [
-      { label: 'nM', insert: '#?M', ja: 'n 倍の全部 {nm ∣ m∈M}' },
+      { label: 'nM', insert: '#?M', ja: 'n 倍の全体 {nm ∣ m∈M}' },
       { label: '自由か', insert: 'M\\text{ は自由加群}', ja: '基底を持つか（持たないときは、ねじれている元を示す）' },
       { label: 'ℤ²/Aℤ²', insert: '\\mathbb{Z}^{2}/A\\mathbb{Z}^{2}', ja: '整数の行列 A の像で割った群と、基本の領域の図（A の行が要る）' },
       { label: '|ℤ²/Aℤ²|', insert: '\\left|\\mathbb{Z}^{2}/A\\mathbb{Z}^{2}\\right|', ja: '類の個数（|det A| と同じ。det A = 0 なら無限個）' },
     ],
   },
   {
-    group: '環と体', feature: 'rings', label: 'ℚ(√d)', insert: '\\mathbb{Q}\\left(\\sqrt{#?}\\right)', ja: 'a + b√d（a, b は分数）の全部。元の計算は、式の後ろに in K を付ける（長押しで、in K・ノルム・トレース・共役）',
+    group: '環と体', feature: 'rings', label: 'ℚ(√d)', insert: '\\mathbb{Q}\\left(\\sqrt{#?}\\right)', ja: 'a + b√d（a, b は有理数）の全体。元の計算は、式の後ろに in K を付ける（長押しで、in K・ノルム・トレース・共役）',
     variants: [
       { label: 'in K', insert: '#@\\text{ in }K', ja: '体 K の中で計算し、a + b√d の形で答える（K = ℚ(√2) などの行が要る）' },
       { label: 'N', insert: 'N_{K/\\mathbb{Q}}\\left(#?\\right)', ja: 'ノルム: 元と共役の積' },
@@ -1387,9 +1387,9 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    ...command('添字の共有', 'places'), insert: '\\operatorname{places}\\left(\\frac{#?}{#?}\\right)', ja: '有理数の、ふつうの絶対値と素数ごとの大きさの棒（長押しで、積の公式）',
+    ...command('添字の共有', 'places'), insert: '\\operatorname{places}\\left(\\frac{#?}{#?}\\right)', ja: '有理数の、通常の絶対値と p 進絶対値の棒グラフ（長押しで、積公式）',
     variants: [
-      { label: '|x|∏|x|ₚ=1', insert: '\\left|\\frac{45}{28}\\right|_{\\infty}\\prod_{p}\\left|\\frac{45}{28}\\right|_{p}=1', ja: '積の公式: 全部の大きさを掛けると 1（0 でない有理数）' },
+      { label: '|x|∏|x|ₚ=1', insert: '\\left|\\frac{45}{28}\\right|_{\\infty}\\prod_{p}\\left|\\frac{45}{28}\\right|_{p}=1', ja: '積公式: すべての絶対値の積は 1（0 でない有理数）' },
     ],
   },
   {

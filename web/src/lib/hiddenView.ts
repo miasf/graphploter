@@ -52,8 +52,8 @@ const NOTES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/（この断面は、表示範囲の中では空です）/, () => '空（表示範囲の中）'],
   [/（この断面は、表示範囲の外にあります。\([^()]*\) の近く）/, () => '表示範囲の外'],
   [/（この断面は空です）/, () => '空'],
-  [/（この断面は、全部の点が入ります。塗っていません）/, () => '全部の点が入る（塗っていません）'],
-  [/（この断面は、調べた点が全部入ります。境の面が見つからないので、塗っていません）/, () => '調べた点は全部入る（境の面が無いので、塗っていません）'],
+  [/（この断面は、全部の点が入ります。塗っていません）/, () => 'すべての点を含む（塗っていません）'],
+  [/（この断面は、調べた点が全部入ります。境の面が見つからないので、塗っていません）/, () => '調べた点はすべて含む（境の面が無いので、塗っていません）'],
   [/（この断面は 1 点 (\([^()]*\)) だけ）/, (m) => `1 点 ${m[1]} だけ`],
   [/（この断面の点は見つかりません。空とは言い切れません）/, () => '点が見つからない（空とは限らない）'],
 ]
@@ -113,7 +113,7 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
     while (hidden.length > 0 && hidden[hidden.length - 1] >= own) hidden.pop()
     if (hidden.length === 0) return null
     // 色の範囲も同じ行に（色を付けたとき・外したときに、下の行が動かない）
-    return color ? `影（色は ${color[1]}: ${color[2]}）` : `影（${hidden.map(name).join('・')} の向きにつぶした形）`
+    return color ? `射影（色は ${color[1]}: ${color[2]}）` : `射影（${hidden.map(name).join('・')} の向き）`
   }
   if (as === null) return null
   const fixed = hidden.filter((k) => !v.ranged.includes(k))
@@ -121,7 +121,7 @@ export function hiddenViewText(v: HiddenViewInput): string | null {
   const at = fixed.map((k) => `${name(k)} = ${value(v.slice[k] ?? 0)}`).join(', ')
   // 動かした座標だけを書く（v = 0 で止めたまま u だけを動かした跡）。どれを動かしたかが分からなければ、全部
   if (v.many) return `断面を重ねた図（${(moved.length > 0 ? moved : hidden).map(name).join('・')} を動かした切り口${moved.length > 0 && at ? `。${at}` : ''}）`
-  if (moved.length > 0) return `${moved.map(name).join('・')} の範囲で重ねた影${at ? `（${at} の断面）` : ''}`
+  if (moved.length > 0) return `${moved.map(name).join('・')} の範囲で重ねた射影${at ? `（${at} の断面）` : ''}`
   const fresh = !v.drawnAt || fixed.every((k) => Math.abs((v.drawnAt![k] ?? 0) - (v.slice[k] ?? 0)) < 1e-12)
   const note = fresh ? sectionNote(v.kind) : ''
   return `断面 ${at}${note ? ` — ${note}` : ''}`

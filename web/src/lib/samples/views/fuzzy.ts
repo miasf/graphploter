@@ -7,7 +7,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '「かつ」を 0 と 1 の間へ広げる — 角の 4 点は、どの広げ方でも 0・1 の表と同じ（両方 1 のときだけ 1）。違うのは間の値で、a = 0 は max(0, x+y−1)、a = 1 は積 xy。a を動かしても、交換・結合・単調・単位元 1 のどれも崩れないことが、面の行の下に出る',
+      label: 't ノルム（0 と 1 の間の論理積）',
       openFolder: true,
       view: { dims: 3, half: 1.05, xy: [-0.15, 1.15, -0.15, 1.15] },
       items: [
@@ -18,7 +18,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '「a ならば c」の値は、どこまで強く言えるか — 青は「a かつ t」の強さ T(a, t)、灰色は結論の強さ c。青が灰色を越えない、いちばん大きい t（赤い点）が a ⇒ c の値。a・c を動かす。a が c 以下なら、赤い点は右の端の 1',
+      label: 't ノルムの残余（多値論理の含意）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.25, 1.35, -0.2, 1.2] },
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '「だいたい 0 くらい」を、度合いで切る — 山の高さ μ(x) は、x がその仲間に入っている度合い。高さ h で切ると、度合いが h 以上の x の集まり（下の太い線）ができる。h を上げるほど、集まりは中へ縮んでいく',
+      label: 'ファジィ集合の α カット（帰属度による切断）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2.2, xy: [-2.4, 2.4, -0.6, 1.5] },
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'つながりの強さは、途中のいちばん弱い所で決まる — 左の表は出発地から乗り換え駅、上の表は乗り換え駅から行き先への道の強さ。右下のマスは、乗り換え駅ごとに弱いほうを取り、その中でいちばん強いもの。▶ かマスをたたくと、通る道が太い枠で囲まれる。s は 1 本の道の強さ',
+      label: 'ファジィ関係の max–min 合成',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4.6, xy: [-1.6, 8.4, -7.4, 2] },
@@ -61,7 +61,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つのことが両方起こる確率は、どこからどこまでか — それぞれの確率 p・q だけでは決まらない。床から見て下の面が最小、上の面が最大で、縦の棒がその幅。間の面は、2 つが無関係なときの pq。同じことを 2 回言うだけなら、両方の確率は p² ではなく p のまま（上の面）',
+      label: 'フレシェの不等式（積事象の確率の範囲）',
       openFolder: true,
       view: { dims: 3, half: 1.05, xy: [-0.15, 1.15, -0.15, 1.15] },
       items: [

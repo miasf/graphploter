@@ -40,7 +40,7 @@ for (const [query, label, want] of [['4次元', '4 次元の箱', true], ['4 次
     ['分野:線型代数', '代数と数論', '約数と素数', false],
     ['分野:行列式', '線型代数', '行列式', false],
     ['欄:行列式', '線型代数', '行列式', true],
-    ['欄:行列式', '線型代数', '行列の動き', false],
+    ['欄:行列式', '線型代数', '行列と線形変換', false],
     ['欄:線型代数', '線型代数', '行列式', false],
   ] as const) if (inCategory(category, field, title, none) !== want) throw Error(category)
   if (!inCategory('目印:音', '', '', () => ['動く', '音']) || inCategory('目印:音', '', '', () => ['動く'])) throw Error('目印')

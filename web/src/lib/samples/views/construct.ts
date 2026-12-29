@@ -15,7 +15,7 @@ const build = { build: true }
 export const SAMPLES: ViewSamples = {
   '関数や集合を渡す定義': [
     {
-      label: '名前で書いても、定義で書いても、同じ作図 — 左の三角形は mid・centroid・foot で、右は教科書の定義の式だけで書いた。左の A（黒い点）をつかんで動かすと、右も同じ形のまま付いてくる',
+      label: '三角形の重心と垂線の足（命令と定義式の比較）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-7.5, 7.5, -4, 4.5] },
       items: [
@@ -38,7 +38,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '内分だけで曲線ができる — 使うのは「P と Q を s : 1−s に分ける点」D だけ。4 つの点から 3 つ、2 つ、1 つと分けていくと、最後の点がなめらかな曲線をなぞる（s を ▶。A をつかむと高さ h が変わる）',
+      label: '3次ベジェ曲線（ド・カステリョのアルゴリズム）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4.5, 5, -2.6, 3.6] },
       play: 's',
@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '四面体の重心は、面の重心と頂点を 1 : 3 に分ける点 — 底の三角形の重心 T(A, B, C) から頂点 K へ線を引き、底から 1/4 の所。4 点の平均とぴったり重なる（h で頂点の高さを変える）',
+      label: '四面体の重心（面の重心と頂点を結ぶ線分の内分）',
       flat: false,
       view: { dims: 3, half: 3.2 },
       items: [

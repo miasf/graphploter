@@ -409,7 +409,7 @@
       return `○ 零点: ${list(true) || '見えている所に無し'}　× 極: ${list(false) || '見えている所に無し'}`
     }
     if (more.kind === 'pair') return pair ? (more.flat ? `線は ${num(pair.step)} ごと（太い線が 0、薄い線はもう片方）` : `高さはどちらも −${num(pair.top)} 〜 ${num(pair.top)}（青が負、橙が正）`) : ''
-    return `${v} → ∞ のとき ${f}(${v}) ${infinity === 'infinity' ? '→ ∞' : infinity ? `→ ${complexText(infinity.map((t) => +t.toPrecision(3)) as Point)}` : 'の行き先は、1 つに決まりません'}`
+    return `${v} → ∞ のとき ${f}(${v}) ${infinity === 'infinity' ? '→ ∞' : infinity ? `→ ${complexText(infinity.map((t) => +t.toPrecision(3)) as Point)}` : 'の像は、1 つに決まりません'}`
   })
 </script>
 

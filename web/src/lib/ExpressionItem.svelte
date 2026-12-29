@@ -192,7 +192,7 @@
     onHidden: (patch: Partial<HiddenStyle>) => void
     /** 座標を複素数にする・やめる */
     onComplexCoords: (on: boolean) => void
-    /** 複素数の解の影（等式の行。lib/complexShadow.ts）を出す・消す */
+    /** 複素数の解の射影（等式の行。lib/complexShadow.ts）を出す・消す */
     onComplexShadow?: (on: boolean) => void
     /** 次元の設定の断面の値（座標の番号順）と、スライダーの範囲 */
     globalSlice: number[]
@@ -227,7 +227,7 @@
       open: boolean
       onOpen: () => void
     }
-    /** 影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
+    /** 射影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
     shadowOpen?: boolean
     onShadow?: () => void
     /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
@@ -1238,9 +1238,9 @@
     drawMode === 'edges'
       ? '媒介変数を1つだけ動かした線（範囲の直方体の辺の像）だけを描きます'
       : drawMode === 'outline' && item.params.length === 3
-        ? '範囲の直方体を写した立体の、縁の面だけを描きます（折れ返って重なった面は 1 枚に、折り目の面も塞ぎます）。回している間は角が少し丸く、止まると立ちます'
+        ? '範囲の直方体を写した立体の、縁の面だけを描きます（折り返して重なった面は 1 枚にし、折り目の面も描きます）。回している間は角が少し丸くなり、止まると元に戻ります'
         : drawMode === 'outline'
-        ? '4 次元の図形を画面の 3 次元に写した影の、縁の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸く、止まると立ちます'
+        ? '4 次元の図形を画面の 3 次元へ射影した像の、境界の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸くなり、止まると元に戻ります'
         : drawMode === 'section'
           ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った${item.params.length === 3 ? '面' : '立体'}を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
           : isSheets
@@ -1891,7 +1891,7 @@
         onchange={(e) => onFractal?.({ color: e.currentTarget.value === 'root' ? 'root' : undefined })}
       >
         <option value="arg">始めの位置の向き</option>
-        <option value="root">行き着く根</option>
+        <option value="root">収束する根</option>
       </select>
     </div>
   {/if}
@@ -2171,7 +2171,7 @@
             class:on={!!integralView}
             style:--region-color={integralView?.color}
             aria-pressed={!!integralView}
-            title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
+            title={integralView ? '積分の図を非表示にする' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
             onclick={onIntegralShow}>∫ 積分を描く</button>
         {/if}
         <!-- 積分方程式の行: 核の図と解の図を切り替える（押しても字と位置は変わらない。細かい項目は ⚙ の KernelSettings） -->
@@ -2208,7 +2208,7 @@
           <button type="button" class="region-show" title="定理の相手側の積分を、この行のすぐ下に足す" onclick={onAddPartner}>相手側を行に追加</button>
         {/if}
         {#if !undrawn && onRegionSum && regionSum(item.latex)}
-          <button type="button" class="region-show" title="分割 Δ・代表点 ζ・リーマン和 R の行を、この行の下に足す（柱・短冊・接する小片で足す）" onclick={onRegionSum}>この和を行にする</button>
+          <button type="button" class="region-show" title="分割 Δ・代表点 ζ・リーマン和 R の行を、この行の下に足す（柱・短冊・接する小片で足す）" onclick={onRegionSum}>この和を行に追加</button>
         {/if}
       </div>
       {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
@@ -2219,7 +2219,7 @@
             class="riemann-chip"
             class:on={!integralView.valueColor}
             aria-pressed={!integralView.valueColor}
-            title="曲線の上に、高さが被積分関数の幕を立てる（面積が積分の値）"
+            title="曲線の上に、被積分関数の値を高さとする幕を立てる（符号付き面積が積分の値）"
             onclick={() => onIntegralColor(false)}>図形</button
           >
           <button
@@ -2245,7 +2245,7 @@
         {#if !flatView}
           <div class="riemann-methods" role="group" aria-label="体積分の見せ方">
             <span class="riemann-title">図</span>
-            <button class="riemann-chip" class:on={f.look === 'shells'} aria-pressed={f.look === 'shells'} title="切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）" onclick={() => onVolumeLook?.('shells')}>透かし</button>
+            <button class="riemann-chip" class:on={f.look === 'shells'} aria-pressed={f.look === 'shells'} title="値の目盛りごとの等値面を半透明で重ね、内部まで表示する（色 = 値）" onclick={() => onVolumeLook?.('shells')}>透かし</button>
             <button class="riemann-chip" class:on={f.look === 'cut'} aria-pressed={f.look === 'cut'} title="領域を値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）" onclick={() => onVolumeLook?.('cut')}>切り欠き</button>
             <button class="riemann-chip" class:on={f.look === 'grains'} aria-pressed={f.look === 'grains'} title="領域を小さな立方体に分け、1 つずつ球で表す。色 = 値、球の体積 ∝ |f| ΔV（足し合わせると積分の値に近づく）" onclick={() => onVolumeLook?.('grains')}>粒</button>
             <button class="riemann-chip" class:on={f.look === 'fog'} aria-pressed={f.look === 'fog'} title="値に色と濃さを付けて重ねる" onclick={() => onVolumeLook?.('fog')}>霧</button>
@@ -2517,7 +2517,7 @@
                 class="region-show"
                 disabled={r.method === 'trap' || r.method === 'simpson'}
                 title={r.method === 'trap' || r.method === 'simpson' ? '左端・右端・中点の和だけを行にできます' : '分割 Δ・代表点 ζ・リーマン和 R の 3 行を、この行の下に足す（分割も代表点も動かせる）'}
-                onclick={onRiemannRows}>この和を行にする</button>
+                onclick={onRiemannRows}>この和を行に追加</button>
             {/if}
           {/if}
         </div>
@@ -3632,7 +3632,7 @@
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
         {#if onAsRange}
-          <button class="add-slider" title="この式の内側を、全部の式の表示範囲にする（設定の「表示範囲」で直方体に戻せます）" onclick={onAsRange}>この中だけを表示</button>
+          <button class="add-slider" title="この式の内側を、すべての式の表示範囲にする（設定の「表示範囲」で直方体に戻せます）" onclick={onAsRange}>この中だけを表示</button>
         {/if}
           <!-- 分野ごとの見方のうち、入れると行の種類が変わって下の項目が出入りするもの（べき級数の収束円。文書 33 の TS4） -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} top />
@@ -3745,7 +3745,7 @@
             {#if onComplexShadow && /=/.test(item.latex)}
               <label class="check">
                 <input type="checkbox" checked={!!item.complexShadow} onchange={(e) => onComplexShadow(e.currentTarget.checked)} />
-                複素数の解の影（解の実部が動ける所を重ね、選んだ 1 点の上の虚部を全部出す）
+                複素数の解の射影（解の実部がとりうる範囲を重ね、選んだ点に対応する虚部をすべて表示する）
               </label>
             {/if}
           {/if}
@@ -3756,7 +3756,7 @@
             {#if dims >= 4 && !flatView && item.params.length > 0}
               <label class="check">
                 <input type="checkbox" checked={item.view?.hiddenColor === true} onchange={(e) => onView({ hiddenColor: e.currentTarget.checked || undefined })} />
-                隠れた成分の値で色を付ける（影でつぶれた {hiddenName} の値を色で見る）
+                隠れた成分の値で色を付ける（射影で見えない {hiddenName} の値を色で表す）
               </label>
             {/if}
           {/snippet}
@@ -4246,7 +4246,7 @@
           {#if onFractal && /^(ニュートン法|収束)/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
             {@const conv = /^収束/.test(item.kind ?? '')}
-            {@render motionSwitch(conv ? '着いた収束先で塗る' : '着いた根で塗る')}
+            {@render motionSwitch(conv ? '収束先で塗る' : '収束した根で塗る')}
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
@@ -4271,11 +4271,11 @@
               <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} motion fields={itemFields} />
               {#if conv}
               <p class="hint">
-                並べた点を初項の点にして漸化式で z₀, z₁, … と動かします。点は吸い込まれる点・周期軌道へ集まります。表示範囲の 4 倍の外に出た点は描きません
+                並べた点を初項の点にして漸化式で z₀, z₁, … と動かします。点は吸引的な不動点・周期軌道へ集まります。表示範囲の 4 倍の外に出た点は描きません
               </p>
               {:else}
               <p class="hint">
-                並べた点を始点に z − f(z)/f′(z) をくり返し、点そのものを動かします。点は根へ吸い込まれ、境目の近くの点は大きく跳びます
+                並べた点を始点に z − f(z)/f′(z) をくり返し、点そのものを動かします。点は根へ収束し、境目の近くの点は大きく動きます
                 （f′(z) ≈ 0 の近くの点は 1 回で遠くへ飛ぶ）。表示範囲の 4 倍の外に出た点は描きません
               </p>
               {/if}
@@ -4293,13 +4293,13 @@
             <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} fields={itemFields} />
             {#if conv}
             <p class="hint">
-              画素の点から漸化式をくり返し、着いた収束先（吸い込まれる点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。着くまでの回数が多いほど暗く、
-              「明るさ」の回数で半分ほどになります。N 回で着かない点・飛んでいく点は「着かない点」の色。収束先には点を描きます。点を押すと、着いた収束先と回数を出します
+              画素の点から漸化式をくり返し、収束先（吸引的な不動点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。収束までの回数が多いほど暗く、
+              「明るさ」の回数で半分ほどになります。N 回で収束しない点・発散する点は「着かない点」の色。収束先には点を描きます。点を押すと、収束先と回数を表示します
             </p>
             {:else}
             <p class="hint">
-              画素の点を始点にニュートン法 z − a·f(z)/f′(z) をくり返し、着いた根で色相を分けます（根を偏角の順に並べて等分）。着くまでの回数が多いほど暗く、
-              「明るさ」の回数で半分ほどになります。N 回で根に着かない点は「着かない点」の色。根の位置には点を描きます。点を押すと、着いた根と回数を出します。
+              画素の点を始点にニュートン法 z − a·f(z)/f′(z) をくり返し、収束した根で色相を分けます（根を偏角の順に並べて等分）。収束までの回数が多いほど暗く、
+              「明るさ」の回数で半分ほどになります。N 回で根に収束しない点は「着かない点」の色。根の位置には点を描きます。点を押すと、収束した根と回数を表示します。
               緩和係数 a（newton(f, 50, a)）は、単根で誤差を 1 回ごとに |1 − a| 倍にします（a = 1 で 2 次の収束、|1 − a| ≥ 1 では根が点を引き付けない）
             </p>
             {/if}
@@ -4442,7 +4442,7 @@
                 箱を図形の幅の 1/4 から半分ずつ小さくして数え、log N と log(1/ε) の傾きを求めます（箱の格子を 3 通りずらして平均）。
                 数える範囲で値が変わる目安です。点が少ない・深さが浅いと「細かさが足りません」になります。
                 脱出時間の図は、表示範囲の画像で脱出する点としない点の境目を数えます（拡大すると値が変わります）。
-                写像が全部相似変換の IFS には、縮小率 r から Σ rᵢ^s = 1 で決まる相似次元 s も出します（写像の像が重ならないときの次元）
+                写像がすべて相似変換の IFS には、縮小率 r から Σ rᵢ^s = 1 で決まる相似次元 s も出します（写像の像が重ならないときの次元）
               </p>
             {/if}
           {/if}
@@ -4470,7 +4470,7 @@
             {#if item.setPaint}
               <p class="hint">
                 内部は式の色、境界は太い線（集合に入る境界は実線、入らない境界は破線）、外部は灰色で塗ります。
-                境界が全部実線なら閉集合、全部破線なら開集合、混ざっていればどちらでもありません（表示範囲の中で・数値で判定）
+                境界がすべて実線なら閉集合、すべて破線なら開集合、混ざっていればどちらでもありません（表示範囲の中で・数値で判定）
               </p>
             {/if}
           {/if}
@@ -4674,7 +4674,7 @@
               </div>
               <p class="hint">
                 点 p のまわりの半径 ε の{flatView ? '円' : '球'} B(p, ε)（境界を含まないので{flatView ? '破線' : '半透明'}）を描き{flatView ? '、集合 V と重なる所を濃く塗り' : ''}ます。
-                ε を小さくしていって、B(p, ε) がまるごと V に入るなら内点、まるごと V の外なら外点、どんなに小さくしても両方にまたがるなら境界点です
+                ε を小さくしていって、B(p, ε) 全体が V に含まれるなら内点、全体が V の外なら外点、どんなに小さくしても両方にまたがるなら境界点です
                 （内点は ●、境界点は ◎、外点は ○）。点の欄には組 {flatView ? '(a, b)' : '(a, b, c)'} か定義した点の名前を書きます。パラメータを使えばスライダーで動かせます。
                 距離の種類を替えても、内点・境界点・外点は変わりません（変わるのは距離の数と球の形だけ）{flatView ? '' : '。3D の境界までの距離は、面のメッシュの頂点までの近似'}
               </p>
@@ -4771,7 +4771,7 @@
             </p>
           {/if}
           {#if hiddenView && onShadow}
-            <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>
+            <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、射影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>
           {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
             <!-- 見せ方は式のすぐ下の帯で選ぶ。帯の出ない行（2D の等式など）にだけ、ここに出す -->
@@ -4876,7 +4876,7 @@
                   {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は{hiddenCoords.length > 0 ? '式の下のスライダー' : '画面の上のスライダー'}で動かせます。
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（狭い所にだけ山がある式は、頂上まで。断面を動かしても変わりません）。細い線は等値線です。
                 {:else if volumeRow && look === 'shells'}
-                  値の色の帯の目盛りごとの面（値がちょうどその数になる点の全部）を、薄い殻で重ねています。切らずに中まで見え、殻の色が値です。
+                  値の色の帯の目盛りごとの面（等値面）を、半透明で重ねています。面の色が値を表します。
                   枚数は「色の段」で変えられます。
                 {:else if volumeRow && look === 'cut'}
                   表示範囲の箱（値のある所が一部だけなら、その形）を値の色で塗り、手前の角を切り開いて中を見せています。視線が初めに当たる所の値だけを塗るので、
@@ -4948,7 +4948,7 @@
               {#if onRiemannSurface && !flatView && item.complexMode !== 'param' && (item.riemannSurfaceAvailable || item.riemannSurface)}
                 <label class="check">
                   <input type="checkbox" checked={item.riemannSurface ?? false} onchange={(e) => onRiemannSurface(e.currentTarget.checked)} />
-                  全部の枝をつなげて描く（リーマン面）
+                  すべての枝をつなげて描く（リーマン面）
                 </label>
                 {#if item.riemannSurface}
                   {#if onRiemannSheets && item.riemannSurfaceTruncated}
@@ -4965,7 +4965,7 @@
                     </label>
                   {/if}
                   <p class="hint">
-                    1 つの z に値がいくつもある関数（√z なら ±√z の 2 つ）の、全部の値を面として描きます。√z は原点の周りを 1 周すると、
+                    1 つの z に値がいくつもある関数（√z なら ±√z の 2 つ）の、すべての値を面として描きます。√z は原点の周りを 1 周すると、
                     もう 1 枚の面に移ります（面の切れ目はありません）。3 次元では自分と交わって見えますが、4 次元では交わっていません
                     （高さを Re f にして次元を 4 にすると、隠れた座標 w に Im f が入り、z と w の回転で見られます）。
                     式の下の表は、分岐点（1 周すると値が入れ替わる点。図の丸い印）と分岐指数（1 周で順に入れ替わる値の数）、
@@ -4979,11 +4979,11 @@
           {#if onRiemannSurface && !flatView && !isExplicit && !isComplexImplicit && (item.riemannSurfaceEquation || item.riemannSurface)}
             <label class="check">
               <input type="checkbox" checked={item.riemannSurface ?? false} onchange={(e) => onRiemannSurface(e.currentTarget.checked)} />
-              全部の枝をつなげて描く（リーマン面）
+              すべての枝をつなげて描く（リーマン面）
             </label>
             {#if item.riemannSurface}
               <p class="hint">
-                z と w を複素数として読み、P(z, w) = 0 を満たす w を全部（w の次数の数だけ）面として描きます。高さは Re w、色は偏角 arg w。
+                z と w を複素数として読み、P(z, w) = 0 を満たすすべての w を（w の次数の数だけ）面として描きます。高さは Re w、色は偏角 arg w。
                 w が重なる z（分岐点）の周りを 1 周すると、別の w の面に移ります。主値の式で書けない関係（w³ + w = z など）も描けます
                 （次元を 4 にすると、4 つ目の座標に Im w が入り、回転で見られます）
               </p>
@@ -5066,7 +5066,7 @@
             <!-- 吸引域（文書 4 の B5・D5）。2D 表示で、平面の点ごとに、そこから動き始めた解が落ち着く先で塗り分ける -->
             <label class="check">
               <input type="checkbox" checked={item.basin !== undefined} onchange={(e) => onBasin(e.currentTarget.checked ? {} : null)} />
-              吸引域（2D 表示の背景を、そこから動き始めた解がどこへ落ち着くかで塗り分ける）
+              吸引域（2D 表示の背景を、初期値ごとの解の収束先で塗り分ける）
             </label>
             {#if item.basin}
               <label class="check">
@@ -5075,15 +5075,15 @@
                 <EditableValue chars={6} value={item.basin.time ?? 50} label="吸引域の、解を流す時間" onChange={(t) => t > 0 && onBasin({ time: t })} {...fieldProps('basin.time')} />
               </label>
               <div class="param-range">
-                <span>行き先</span>
-                <MathInput small value={item.basin.targets ?? ''} placeholder="自動" label="吸引域の行き先の点" onInput={(v) => onBasin({ targets: v })} />
+                <span>収束先</span>
+                <MathInput small value={item.basin.targets ?? ''} placeholder="自動" label="吸引域の収束先の点" onInput={(v) => onBasin({ targets: v })} />
               </div>
               <p class="hint">
-                初期時刻から T だけ流して、行き先を決めます。行き先が空なら、最後の状態の近いものどうしをまとめます（平衡点も、周期的な動きも 1 つ）。(1, 0), (−1, 0) のように点を書けば、その点に近づいた所で止めて番号にします（引き寄せる点を書きます。鞍点を書くと、そばを通っただけの解もその色になります）。
-                色は行き先ごと（8 つまで）で、落ち着くまで長くかかった所ほど暗くなります。黒は無限へ、灰は打ち切り、薄い灰はその他
+                初期時刻から T だけ時間を進め、収束先を決めます。収束先が空欄なら、最後の状態が近いものを 1 つにまとめます（平衡点も、周期的な動きも 1 つ）。(1, 0), (−1, 0) のように点を書けば、その点に近づいた所で止めて番号にします（引き寄せる点を書きます。鞍点を書くと、そばを通っただけの解もその色になります）。
+                色は収束先ごと（8 つまで）で、収束までに時間がかかった所ほど暗くなります。黒は無限へ、灰は打ち切り、薄い灰はその他
               </p>
               {#if item.odeStates.length === 3}
-                <p class="hint">状態が 3 つの式は、2D 表示の切り口で今の断面を描きます（行き先は (1, 0, 0) のように 3 つの成分で書きます）</p>
+                <p class="hint">状態が 3 つの式は、2D 表示の切り口で今の断面を描きます（収束先は (1, 0, 0) のように 3 つの成分で書きます）</p>
               {/if}
             {/if}
           {/if}
@@ -5184,7 +5184,7 @@
               <p class="hint">
                 FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
                 点のかたまりを流すと見方が分かります: 明るい線（分かれ目）の上に置いたかたまりは引き裂かれ、暗い所のかたまりはまとまったまま運ばれます。
-                中心が空なら、FTLE がいちばん大きい所と小さい所に 1 つずつ置きます。(0.5, 0.3), (1, 0.5) のように書けば、その点に置きます
+                中心が空なら、FTLE が最大の点と最小の点に 1 つずつ置きます。(0.5, 0.3), (1, 0.5) のように書けば、その点に置きます
               </p>
               {/if}
             {/if}

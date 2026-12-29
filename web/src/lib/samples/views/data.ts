@@ -28,7 +28,7 @@ const SPIRAL = [
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: '点に直線を当てはめる — 灰色の縦の線（点と直線のずれ）の 2 乗の和がいちばん小さい a と b が決まる。右の式を ax² + bx + c など自分の式に替えてもよい',
+      label: '最小二乗法による直線の当てはめ（7 点と残差）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-1, 7, -1, 8] },
       items: [
@@ -38,7 +38,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの量から 3 つ目を決める平面の当てはめ — 点 (x, y, z) の高さ z に、平面 ax + by + c を当てはめる（縦の線が点ごとのずれ）',
+      label: '最小二乗法による平面の当てはめ（2 変数の回帰）',
       view: { dims: 3, half: 4 },
       items: [
         {
@@ -50,7 +50,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '5 つの数が 1 組の点を、ななめから見ると 1 枚の板 — 点 30 個を、いちばん広がった 3 つの向きから。s = 0 では平らな格子、s を大きくすると厚みが出て、行の説明の割合も変わる。点を押すと、元の 5 つの数が出る',
+      label: '主成分分析（5 次元の 30 点と寄与率）',
       play: 's',
       view: { dims: 3, half: 6 },
       items: [
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 つの数の表に隠れた渦巻き — どの 2 つの数を横と縦に取っても散らばった点にしか見えない 56 個が、広がりの大きい 2 つの向きからは 1 本の渦になる（⚙「見せ方」で切り替え）',
+      label: '主成分分析（4 変数の表に含まれる渦巻き）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-6, 6, -5, 5] },
       items: [
@@ -70,7 +70,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '等間隔の 11 点を通す 2 つの曲線 — 1 つの多項式（赤）は両端で暴れ、区間ごとの 3 次式（緑）は暴れない（f を自分の関数に替えて試せる）',
+      label: '多項式補間と 3 次スプライン補間の比較',
       flat: true,
       view: { dims: 3, half: 1.2, xy: [-1.2, 1.2, -0.6, 2.1] },
       items: [
@@ -89,7 +89,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '曲面・曲線': [
     {
-      label: 'ベジエ曲線 — 制御点を結ぶ折れ線に引かれて曲がり、両端の点だけを通る（s を動かすと、曲線の上の点と、そこでの速度の向きが進む）',
+      label: '3次ベジェ曲線の速度ベクトル',
       flat: true,
       view: { dims: 3, half: 4, xy: [-1, 7, -2, 5] },
       items: [
@@ -104,7 +104,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: 'ばねの揺れの記録から周期を読む — 揺れの幅 A・速さ ω・ずれ φ・中心 c を、点から 1 度に決める（周期は 2π/ω）',
+      label: '正弦波の当てはめ（振幅・角速度・位相・中心）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-0.5, 6.5, -2, 3.5] },
       items: [
@@ -119,7 +119,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '薬の濃さの減り方 — 測った点に ae^{bx} + c を当てはめ、点の無い先の時刻まで延ばす（c のスライダーを足すと、c をその値に止めて残りを決める）',
+      label: '指数関数の当てはめ（薬の濃度の減少と外挿）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 11, -1, 9] },
       items: [

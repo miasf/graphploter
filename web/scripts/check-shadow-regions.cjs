@@ -100,7 +100,7 @@ const shot = async (page, name) => shots && (await page.screenshot({ path: `${sh
     await page.locator('select[aria-label="w の表示"]').first().selectOption('-2')
     await calm(page)
     const [text, b] = [await row(page, 0), await box(page)]
-    check(`${name}: w を範囲にした影`, text.includes('範囲で重ねた影') && text.includes('不等式の領域'), text)
+    check(`${name}: w を範囲にした影`, text.includes('範囲で重ねた射影') && text.includes('不等式の領域'), text)
     check(`${name}: 影の大きさ ${reach}`, [0, 1, 2].every((a) => Math.abs(b.hi[a] - reach) < 0.03 && Math.abs(b.lo[a] + reach) < 0.03), b)
     // 面は外側の 1 枚だけ（中が抜けていれば、内側の壁の頂点がある）
     check(`${name}: 中の抜けた所が無い`, b.near > near, b)

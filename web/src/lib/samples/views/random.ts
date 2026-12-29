@@ -15,7 +15,7 @@ const whole = (name: string, value: number, max: number): SampleItem => ({
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: '一様な数を n 個足して √n で割ると、鐘の形に近づく（n = 1 は平ら、n = 2 は三角。▶ で標本を増やす）',
+      label: '中心極限定理（一様分布の和の標準化）',
       flat: true,
       view: { dims: 3, half: 2.5 },
       items: [
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分で書いた密度 f から引いた X と、その対数 Y = ln X の分布（f を書き換えて試す）',
+      label: '確率密度関数からの標本（X と ln X の分布）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-3, 9, -1, 2] },
       items: [
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '引き戻されるふらつき — 遠くから始めても、広がりは ±1/√(1 − k²)（灰色の線）で止まる。k を 1 にすると止まらずに広がり続ける',
+      label: 'AR(1) 過程（定常分散と初期値の影響）',
       flat: true,
       view: { dims: 3, half: 32, xy: [-5, 79, -20, 20] },
       items: [
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '手持ち 10 の賭け — 1 回ごとに確率 p で 1 増え、外れると 1 減り、0 になったらおしまい。▶ で、0 に立つ棒が伸びていく',
+      label: 'ギャンブラーの破産問題（所持金 10 と吸収壁 0）',
       flat: true,
       view: { dims: 3, half: 32, xy: [-6, 84, -6, 40] },
       items: [
@@ -63,7 +63,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数値計算と信号': [
     {
-      label: '正方形に点をまいて π を見積もる（四分の一の円に入る割合の 4 倍。標本を増やすと ± の幅が縮む）',
+      label: 'モンテカルロ法による円周率の推定',
       flat: true,
       view: { dims: 3, half: 0.7, xy: [-0.2, 1.2, -0.2, 1.2] },
       items: [
@@ -74,7 +74,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '乱数を係数にした波の足し算（n を増やすと細かい波が足されるだけで、大きな形は変わらない。うすい線はほかの標本）',
+      label: '乱数を係数とするフーリエ級数',
       flat: true,
       view: { dims: 3, half: 4 },
       items: [
@@ -86,7 +86,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '同じ決まりで動く 20 本の値段 — 揺れ a を大きくすると扇が開く。平均（橙）は式どおりの曲線（赤）に乗るのに、多くの道すじはその下にいる',
+      label: '対数正規過程（標本経路と期待値）',
       flat: true,
       view: { dims: 3, half: 32, xy: [-5, 71, -4, 44] },
       items: [
@@ -100,7 +100,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '物理': [
     {
-      label: '水の中の粒のふらつき — 縦と横に独立な 1 歩を 100 回。▶ で 1000 個の粒の雲が √n の速さで広がり、円は 100 歩目の広がり',
+      label: '2 次元ランダムウォーク（正規分布の歩幅）',
       flat: true,
       view: { dims: 3, half: 24 },
       items: [
@@ -111,7 +111,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'でたらめな向きに 1 歩ずつ n 歩進んだ所（1000 人分。広がりは √n の円くらい）',
+      label: '長さ 1 のランダムウォーク（n 歩後の位置）',
       flat: true,
       view: { dims: 3, half: 12 },
       items: [
@@ -122,7 +122,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 日の使用量を大きい順に並べ替えた曲線（横は時間の割合。⚙ の見せ方で密度・累積にも）',
+      label: '負荷持続曲線（1 日の使用量と時間の割合）',
       flat: true,
       view: { dims: 3, half: 3.5, xy: [-1.5, 3, -0.5, 6.5] },
       items: [

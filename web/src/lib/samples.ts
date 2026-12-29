@@ -567,7 +567,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '曲面・曲線',
     samples: [
       {
-        label: 'ガウス曲面（格子のみ・a で高さ）',
+        label: 'ガウス関数のグラフ（スライダー a と高さ）',
         items: [
           { latex: 'a=1', param: 'a' },
           {
@@ -580,9 +580,9 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           },
         ],
       },
-      { label: '鞍形 z = (x² − y²)/4', items: [{ latex: 'z=\\frac{x^2-y^2}{4}' }] },
+      { label: '双曲放物面 z = (x² − y²)/4（鞍点）', items: [{ latex: 'z=\\frac{x^2-y^2}{4}' }] },
       {
-        label: '階段 z = ⌊x⌋/2 + ⌊y⌋/4（段差の壁つき）',
+        label: '床関数の階段状のグラフ（段差の表示つき）',
         items: [
           {
             latex: 'z=\\frac{\\left\\lfloor x\\right\\rfloor}{2}+\\frac{\\left\\lfloor y\\right\\rfloor}{4}',
@@ -591,7 +591,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'らせん（曲線）',
+        label: '円らせんの媒介変数表示',
         items: [
           {
             latex: '\\left(4\\cos t,4\\sin t,\\frac{t}{5}\\right)',
@@ -600,7 +600,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '伸びるらせん（0 ≤ t ≤ b の b を再生）',
+        label: '円らせんの描画範囲（0 ≤ t ≤ b）',
         play: 'b',
         items: [
           { latex: 'b=0.1', param: 'b', options: { slider: { min: 0, max: 24, complex: false, stack: false } } },
@@ -611,7 +611,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '広がるトーラス（0 ≤ u ≤ c の c を再生）',
+        label: 'トーラスの描画範囲（0 ≤ u ≤ c）',
         play: 'c',
         items: [
           { latex: 'c=0.1', param: 'c', options: { slider: { min: 0, max: 6.3, complex: false, stack: false } } },
@@ -622,7 +622,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '中身の詰まったトーラス（媒介変数3つの立体）',
+        label: '中身のあるトーラス（媒介変数 3 つの立体）',
         items: [
           {
             latex:
@@ -636,7 +636,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トーラス（媒介変数の曲面）',
+        label: 'トーラスの媒介変数表示',
         items: [
           {
             latex: '\\left(\\left(3+\\cos v\\right)\\cos u,\\left(3+\\cos v\\right)\\sin u,\\sin v\\right)',
@@ -645,7 +645,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トーラスの上の測地線（向きを 4 つ。⚙ で始点・向き・長さ）',
+        label: 'トーラスの測地線（初期方向の比較）',
         items: [
           {
             latex: '\\left(\\left(3+\\cos v\\right)\\cos u,\\left(3+\\cos v\\right)\\sin u,\\sin v\\right)',
@@ -654,7 +654,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '鞍 z = (x² − y²)/4 の曲率（ガウス曲率 K）と測地線',
+        label: '双曲放物面のガウス曲率と測地線',
         items: [
           {
             latex: 'z=\\frac{x^2-y^2}{4}',
@@ -664,7 +664,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         // 文書 6 の L7: 交点が 2 つある点の軌跡は、枝を追って、2 つの交点が合流する所（重解）でつなぐ
-        label: '円と直線 y = t の交点 Q の軌跡（2 つの交点は t = ±1 の接する所でつながり、1 つの円になる。t のスライダーで直線を動かす）',
+        label: '円と直線の交点の軌跡（y = t の平行移動）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [
@@ -676,7 +676,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST8: 枝を追う曲線・空間曲線と結び目の式・名前のある媒介変数の曲面・媒介変数 3 つ以上 ----
       {
-        label: '√z の枝を円に沿って追う — z = eⁱᵗ が 1 周しても √z は半周で −1、2 周でやっと 1 に戻る（b を再生）',
+        label: '平方根の解析接続（単位円に沿う枝の変化）',
         flat: true,
         play: 'b',
         view: { dims: 3, half: 1.5 },
@@ -687,7 +687,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '∛z の 3 つの枝 — z = eⁱᵗ が 1 周する間に、どの枝も 1/3 周進んで隣の枝の始まりへ移る（b を再生）',
+        label: '立方根 ∛z の 3 つの枝（単位円に沿う入れ替わり）',
         flat: true,
         play: 'b',
         view: { dims: 3, half: 1.5 },
@@ -700,7 +700,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '原点の周りを回る回数 — 円 (a + cos t, sin t) は a < 1 なら原点を 1 回囲み、a > 1 で外れて 0 回（a を動かす）',
+        label: '閉曲線の回転数（原点のまわり）',
         flat: true,
         view: { dims: 3, half: 2.5, xy: [-2, 4, -2, 2] },
         items: [
@@ -710,7 +710,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '単位球面と円柱 x² + y² = r² の交わり — r < 1 で円 2 つ、r = 1 で赤道の 1 つ、r > 1 で無し（r を動かす）',
+        label: '球面と円柱面の交線（半径 r による変化）',
         view: { dims: 3, half: 1.5 },
         items: [
           { latex: 'r=0.6', param: 'r', options: { slider: { min: 0, max: 1.2, complex: false, stack: false } } },
@@ -719,32 +719,32 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '三葉結び目を式 1 本で (sin t + 2 sin 2t, cos t − 2 cos 2t, −sin 3t)',
+        label: '三葉結び目の媒介変数表示',
         view: { dims: 3, half: 3.5 },
         items: [{ latex: String.raw`\left( \sin t + 2\sin(2t), \cos t - 2\cos(2t), -\sin(3t) \right)`, options: { color: '#c74440', lineWidth: 4 } }],
       },
       {
-        label: '8 の字結び目を式 1 本で ((2 + cos 2t) cos 3t, (2 + cos 2t) sin 3t, sin 4t)',
+        label: '8 の字結び目の媒介変数表示',
         view: { dims: 3, half: 3.5 },
         items: [{ latex: String.raw`\left( (2 + \cos(2t))\cos(3t), (2 + \cos(2t))\sin(3t), \sin(4t) \right)`, options: { color: '#388c46', lineWidth: 4 } }],
       },
       {
-        label: '空間のリサージュ曲線 (sin 3t, sin(4t + π/4), sin 5t)（振動数 3・4・5 の 3 つの向きの往復）',
+        label: '空間のリサジュー曲線（振動数 3:4:5）',
         view: { dims: 3, half: 1.5 },
         items: [{ latex: String.raw`(\sin(3t), \sin(4t + \pi/4), \sin(5t))`, options: { color: '#6042a6', lineWidth: 3 } }],
       },
       {
-        label: 'リサージュ結び目 (cos 3t, cos(5t + 0.7), cos(7t + 0.2))（位相をずらすと曲線が自分と交わらず、結び目になる）',
+        label: 'リサージュ結び目（周波数 3・5・7）',
         view: { dims: 3, half: 1.5 },
         items: [{ latex: String.raw`(\cos(3t), \cos(5t + 0.7), \cos(7t + 0.2))`, options: { color: '#c74440', lineWidth: 3 } }],
       },
       {
-        label: '上下に波打つ輪 (cos t, sin t + 0.3 cos 2t, 0.3 sin 3t)（ボロミアン環の 1 本に使う形）',
+        label: '三角関数で表した空間の閉曲線（ボロミアン環の成分）',
         view: { dims: 3, half: 1.5 },
         items: [{ latex: String.raw`(\cos t, \sin t + 0.3\cos(2t), 0.3\sin(3t))`, options: { color: '#2d70b3', lineWidth: 4 } }],
       },
       {
-        label: 'ディニの曲面 — 擬球をねじりながら軸の向きに伸ばす（u で 2 周）',
+        label: 'ディニの曲面の媒介変数表示',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -754,7 +754,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'エンネパー曲面を多項式の式で (u − u³/3 + uv², v − v³/3 + u²v, u² − v²)（範囲を広げると縁が自分と交わる）',
+        label: 'エンネパー曲面の媒介変数表示（多項式）',
         view: { dims: 3, half: 5 },
         items: [
           {
@@ -764,7 +764,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '螺旋面から懸垂面へ曲げる — a = 0 でヘリコイド、a = π/2 でカテノイド（面の長さを変えない変形。a を再生）',
+        label: 'ヘリコイドからカテノイドへの等長変形',
         play: 'a',
         view: { dims: 3, half: 3 },
         items: [
@@ -776,7 +776,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ボーイ曲面（アペリの式）— 射影平面を自分と交わりながら空間に置いた面',
+        label: 'ボーイ曲面（アペリーの媒介変数表示）',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -786,7 +786,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'クロスキャップ (sin u sin 2v, sin 2u sin²v, cos 2u sin²v) — 自分と交わる線分と、その端のつまんだ点',
+        label: 'クロスキャップの媒介変数表示（自己交差とピンチ点）',
         view: { dims: 3, half: 1.2 },
         items: [
           {
@@ -796,7 +796,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ねじれた角柱 (u cos t − v sin t, u sin t + v cos t, t) — 正方形の断面を高さ t だけ回す（媒介変数 3 つの立体）',
+        label: 'ねじれた角柱（媒介変数 3 つの立体）',
         view: { dims: 3, half: 3.5 },
         items: [
           {
@@ -806,7 +806,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '媒介変数 4 つで 3 次元へ (t₁ cos t₂, t₁ sin t₂, t₃ cos t₄ + t₄ sin t₃) — (t₁, t₂) が円板、(t₃, t₄) が高さを受け持って円柱を埋める',
+        label: '媒介変数 4 つで表す円柱状の立体',
         view: { dims: 3, half: 2.5 },
         items: [
           {
@@ -816,7 +816,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '符号の市松 (u, v, sign(sin u sin v)) — 値が ±1 で跳ぶ所で面を切り、縦の壁を張らない',
+        label: '符号関数の市松模様 sign(sin u sin v)',
         view: { dims: 3, half: 6.5 },
         items: [
           {
@@ -826,7 +826,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '懸垂面 (cosh u cos v, cosh u sin v, u) — 懸垂線を軸の周りに回した面（平均曲率 0）',
+        label: '懸垂面（カテノイド）の媒介変数表示',
         view: { dims: 3, half: 2.5 },
         items: [
           {
@@ -836,7 +836,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ガブリエルのラッパ (u, cos v / u, sin v / u) — y = 1/x を x ≥ 1 で回す。中の体積は π なのに、面の広さは限りが無い',
+        label: 'ガブリエルのラッパ（体積は有限、表面積は無限）',
         view: { dims: 3, half: 4 },
         items: [
           {
@@ -854,9 +854,9 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     field: 'グラフと座標',
     title: '陰関数',
     samples: [
-      { label: '球 x² + y² + z² = 4', items: [{ latex: 'x^2+y^2+z^2=4' }] },
+      { label: '球面 x² + y² + z² = 4', items: [{ latex: 'x^2+y^2+z^2=4' }] },
       {
-        label: 'リストで3つの球 x² + y² + z² = [1, 4, 9]',
+        label: 'リストを使った同心球面 x² + y² + z² = [1, 4, 9]',
         items: [
           {
             latex: 'x^2+y^2+z^2=\\left[1,4,9\\right]',
@@ -865,29 +865,29 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '接するだけ (x² + y² − 4)²(z − 1)² = 0',
+        label: '積の零点集合（円柱面と平面の合併）',
         items: [{ latex: '\\left(x^2+y^2-4\\right)^2\\left(z-1\\right)^2=0', options: { color: '#6042a6' } }],
       },
       {
-        label: 'ジャイロイド',
+        label: 'ジャイロイドの近似曲面',
         items: [{ latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0', options: { color: '#c74440' } }],
       },
       // 画素ごとの描き方（GPU の光線。計画 12 章）でよく描ける式。メッシュでは崩れる・消える
       {
-        label: 'tan x = z y（極に偽の壁が出ない）',
+        label: 'tan x = yz の曲面と tan の極',
         items: [{ latex: '\\tan\\left(x\\right)=zy', options: { color: '#388c46' } }],
       },
       {
-        label: '細い輪（管の太さ 0.02。メッシュでは消える）',
+        label: '管の細いトーラス（半径 0.01）',
         items: [{ latex: '\\left(\\sqrt{x^2+y^2}-3\\right)^2+z^2=0.01^2', options: { color: '#fa7e19' } }],
       },
       {
-        label: '⌊x⌋ + ⌊y⌋ + ⌊z⌋ = 0（解が体積を持つ）',
+        label: '床関数の方程式 ⌊x⌋ + ⌊y⌋ + ⌊z⌋ = 0',
         items: [{ latex: '\\left\\lfloor x\\right\\rfloor+\\left\\lfloor y\\right\\rfloor+\\left\\lfloor z\\right\\rfloor=0', options: { color: '#2d70b3' } }],
       },
       // ---- 文書 23 の ST7: 楕円体・周期的な極小曲面の近似・符号の変わらない式・max と mod で作る形・平面の陰関数の曲線 ----
       {
-        label: '楕円体 x²/a² + y²/b² + z²/c² = 1（a・b・c で軸の長さ。そろえると球）',
+        label: '楕円体の標準形と 3 本の軸',
         view: { dims: 3, half: 3 },
         items: [
           { latex: String.raw`a=2`, param: 'a', options: { slider: { min: 0.3, max: 3, complex: false, stack: false } } },
@@ -897,24 +897,24 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジャイロイドを x = 0 で切る — 面が空間を 2 つの迷路に分ける',
+        label: 'ジャイロイドの近似曲面の断面（x = 0）',
         view: { dims: 3, half: 5 },
         cut: { axis: 0, pos: 0 },
         items: [{ latex: String.raw`\sin(x)\cos(y) + \sin(y)\cos(z) + \sin(z)\cos(x) = 0`, options: { color: '#c74440' } }],
       },
       {
-        label: 'シュワルツの P 曲面の近似 cos x + cos y + cos z = 0',
+        label: 'シュワルツの P 曲面の近似曲面',
         view: { dims: 3, half: 5 },
         items: [{ latex: String.raw`\cos(x) + \cos(y) + \cos(z) = 0`, options: { color: '#1a9ea0' } }],
       },
       {
-        label: 'シュワルツの P 曲面を x = 0 で切る（±2π の箱。管が立方格子の 3 方向に伸びる）',
+        label: 'シュワルツの P 曲面の近似曲面の断面（x = 0）',
         view: { dims: 3, half: 6.3 },
         cut: { axis: 0, pos: 0 },
         items: [{ latex: String.raw`\cos x+\cos y+\cos z=0`, options: { color: '#1a9ea0' } }],
       },
       {
-        label: 'シュワルツの D 曲面の近似（sin と cos の積 4 つの和 = 0）',
+        label: 'シュワルツの D 曲面の近似曲面',
         view: { dims: 3, half: 5 },
         items: [
           {
@@ -924,7 +924,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'シュワルツの D 曲面を x = 0 で切る（±2π の箱。ダイヤモンドの格子の向きに管が伸びる）',
+        label: 'シュワルツの D 曲面の近似曲面の断面（x = 0）',
         view: { dims: 3, half: 6.3 },
         cut: { axis: 0, pos: 0 },
         items: [
@@ -932,22 +932,22 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ネオヴィウス曲面の近似 3(cos x + cos y + cos z) + 4 cos x cos y cos z = 0',
+        label: 'ネオヴィウス曲面の近似曲面',
         view: { dims: 3, half: 5 },
         items: [{ latex: String.raw`3(\cos x + \cos y + \cos z) + 4\cos x \cos y \cos z = 0`, options: { color: '#388c46' } }],
       },
       {
-        label: 'シェーンの I-WP 曲面の近似（cos の積の和と cos 2x の和の差 = 0）',
+        label: 'シェーンの I-WP 曲面の近似曲面',
         view: { dims: 3, half: 6.3 },
         items: [{ latex: String.raw`2(\cos x\cos y+\cos y\cos z+\cos z\cos x)-(\cos(2x)+\cos(2y)+\cos(2z))=0`, options: { color: '#fa7e19' } }],
       },
       {
-        label: '2 乗した球の式 (x² + y² + z² − 4)² = 0 — 符号が変わらなくても球が出る',
+        label: '球面の式を 2 乗した陰関数（重解の零点集合）',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`(x^2 + y^2 + z^2 - 4)^2 = 0`, options: { color: '#2d70b3' } }],
       },
       {
-        label: 'F = 0 と F² = 0 を重ねる（F = x² + y² + z² − 1。どちらも同じ球）',
+        label: 'F = 0 と F² = 0 の零点集合（単位球面）',
         view: { dims: 3, half: 1.5 },
         items: [
           { latex: String.raw`x^2+y^2+z^2-1=0`, options: { color: '#2d70b3', opacity: 0.5 } },
@@ -955,7 +955,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '0 以上の項の和 = 0 で空間の曲線 — 円柱 x² + y² = 1（灰色）と平面 z = x（青）の交わり',
+        label: '2 乗の和 = 0 による空間曲線（円柱面と平面の交線）',
         view: { dims: 3, half: 2 },
         items: [
           { latex: String.raw`(x^2 + y^2 - 1)^2 + (z - x)^2 = 0`, options: { color: '#c74440', lineWidth: 4 } },
@@ -964,17 +964,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'max で共通部分 — 球と立方体の重なり（辺と角が鋭いまま）',
+        label: 'max による共通部分（球と立方体）',
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`\max\left(x^2 + y^2 + z^2 - 2.2, \max(|x|, |y|, |z|) - 1.2\right) = 0`, options: { color: '#fa7e19' } }],
       },
       {
-        label: 'max(A, −B) で差 — 立方体から球をくり抜く',
+        label: 'max による差集合（立方体から球を除く）',
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`\max\left(\max(|x|, |y|, |z|) - 1.2, -(x^2 + y^2 + z^2 - 1.5)\right) = 0`, options: { color: '#388c46' } }],
       },
       {
-        label: 'mod でくり返す球 — 1 つの球の式を周期 2 で並べる',
+        label: '剰余による球面の周期的な配置',
         view: { dims: 3, half: 5 },
         items: [
           {
@@ -984,17 +984,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トロピカルな曲面 — max だけの式は平らな面のつぎはぎになる',
+        label: '区分線形の曲面（max の等式・トロピカル多項式）',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\max(0, x, y, z, x+y-1, y+z-1) = \max(x+z, 0.5)`, options: { color: '#1a9ea0' } }],
       },
       {
-        label: 'チェビシェフ多項式で作る 4 次曲面 T₄(x) + T₄(y) + T₄(z) = −1',
+        label: 'チェビシェフ多項式の四次曲面（和が −1）',
         view: { dims: 3, half: 1.3 },
         items: [{ latex: String.raw`8(x^4+y^4+z^4)-8(x^2+y^2+z^2)+4=0`, options: { color: '#c74440' } }],
       },
       {
-        label: '平面 x = 1（灰色）を原点で反転すると球 — x/(x² + y² + z²) = 1',
+        label: '平面の反転（原点を通る球面）',
         view: { dims: 3, half: 2 },
         items: [
           { latex: String.raw`\frac{x}{x^2+y^2+z^2}=1`, options: { color: '#2d70b3' } },
@@ -1002,30 +1002,30 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'z = tan x — 漸近線の所で面をつながない',
+        label: '2 変数関数としての z = tan x と漸近平面',
         view: { dims: 3, half: 4 },
         items: [{ latex: String.raw`z=\tan x`, options: { color: '#388c46' } }],
       },
       {
-        label: 'デカルトの葉線 x³ + y³ = 3xy（原点で自分と交わる。平面）',
+        label: 'デカルトの葉線の自己交点（原点）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`x^3 + y^3 - 3 x y = 0`, options: { color: '#c74440' } }],
       },
       {
-        label: 'カッシーニの卵形線 — レムニスケートの少し外で 1 つにつながった形（平面）',
+        label: 'カッシーニの卵形線（1 つの閉曲線になる場合）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`(x^2 + y^2)^2 - 2(x^2 - y^2) = 1.05^4 - 1`, options: { color: '#2d70b3' } }],
       },
       {
-        label: 'クラインの 4 次曲線を平面で x³y + y³ + x = 0',
+        label: 'クラインの 4 次曲線（実数の範囲）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`x^3 y + y^3 + x = 0`, options: { color: '#6042a6' } }],
       },
       {
-        label: '原点でとがる曲線 4x³ + 27y² = 0（3 次式が重根を持つ係数の所。平面）',
+        label: '三次方程式の判別式の曲線 4x³ + 27y² = 0',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [{ latex: String.raw`4x^3+27y^2=0`, options: { color: '#fa7e19' } }],
@@ -1039,50 +1039,50 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '断面',
     samples: [
       {
-        label: '球の中の密度 — 3 重積分の断面の塗りと、断面の積分のグラフ A(z)（∫A dz = 64π/15）',
+        label: '球の三重積分と断面積分 A(z)',
         view: { dims: 3, half: 3 },
         items: [{ latex: '\\iiint_{x^2+y^2+z^2\\le4}\\left(1-\\frac{x^2+y^2+z^2}{4}\\right)dV' }],
         integral: 1,
         slice: { play: true },
       },
       {
-        label: 'トーラスの断面 — yz 平面で切ると、2 つの円板がつながって 1 つに（x = 1 で 8 の字）',
+        label: '中身のあるトーラスの断面（x = c）',
         view: { dims: 3, half: 3.5 },
         items: [{ latex: '\\left(\\sqrt{x^2+y^2}-2\\right)^2+z^2\\le1', options: { color: '#c74440' } }],
         slice: { plane: 0, play: true },
       },
       {
-        label: 'z = x² − y² の等高線 — c の符号で双曲線の向きが変わる（c = 0 で 2 本の直線）',
+        label: '双曲放物面 z = x² − y² の等高線',
         view: { dims: 3, half: 3 },
         items: [{ latex: 'z=x^2-y^2', options: { color: '#2d70b3', lineWidth: 4 } }],
         slice: { play: true },
       },
       {
-        label: 'ジャイロイド — 断面の迷路が、位置とともに組み替わる',
+        label: 'ジャイロイドの近似曲面の断面と切る位置',
         view: { dims: 3, half: 4 },
         items: [{ latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0', options: { color: '#388c46', lineWidth: 4 } }],
         slice: { play: true },
       },
       {
-        label: '円錐曲線 — 円錐を傾けた面で切る（円 → 楕円 → 放物線（θ = 45°）→ 双曲線）',
+        label: '円錐曲線の分類（円錐と平面の傾き）',
         view: { dims: 3, half: 3 },
         items: [{ latex: 'x^2+y^2=z^2', options: { color: '#6042a6', lineWidth: 4 } }],
         slice: { pos: 1, playTilt: true },
       },
       {
-        label: '3 変数の関数 sin x cos y · z — 断面の値の塗り（z = 0 で全部 0、z の符号で色が反転）',
+        label: 'sin x cos y · z の断面の色分け',
         view: { dims: 3, half: 4 },
         items: [{ latex: '\\sin x\\cos y\\cdot z' }],
         slice: { play: true },
       },
       {
-        label: 'ベクトル場 (−yz, xz, 0) — z = c の面の中で回る（c の符号で向きが反転）',
+        label: '高さで回る向きが変わる場 (−yz, xz, 0)',
         view: { dims: 3, half: 3 },
         items: [{ latex: '\\left(-yz,xz,0\\right)', options: { color: '#2d70b3' } }],
         slice: { play: true },
       },
       {
-        label: '4 変数 f(x, y, z, t) — 時刻 t のスライダーで動く密度（t も ▶ で再生）',
+        label: '時刻 t で動く密度関数 f(x, y, z, t)',
         view: { dims: 3, half: 3 },
         openFolder: true,
         play: 't',
@@ -1093,7 +1093,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         slice: { play: true },
       },
       {
-        label: '球の上の地図 — 球座標の r 一定（横 φ・奥 θ）。緯線・経線と、赤道の丸い球・北極の横に伸びた球',
+        label: '球面の経度・緯度による展開図',
         view: { dims: 3, half: 3 },
         openFolder: true,
         items: [
@@ -1105,7 +1105,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         slice: { coord: 'sphere', plane: 0, swap: true, pos: 2, play: true },
       },
       {
-        label: '円柱を開く — 円柱座標の r 一定を長さで開く（z = x が 1 周期の波 z = r cos(s/r)、y = 1 は r < 1 で消える）',
+        label: '円柱面の展開図と平面の切り口',
         view: { dims: 3, half: 3 },
         items: [
           { latex: 'z=x', options: { color: '#2d70b3', lineWidth: 4 } },
@@ -1114,14 +1114,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         slice: { coord: 'cylinder', plane: 0, play: true },
       },
       {
-        label: '電子の雲を同心球で見る — 2p 軌道の密度 z²e^{−r}。濃い球面は r = 2、A(r) = 4πr⁴e^{−r}/3 の山は r = 4',
+        label: '2p 軌道の密度 z²e⁻ʳ と球面での積分',
         view: { dims: 3, half: 8 },
         // 色の範囲は 0〜0.55（いちばん濃い所 4e^{−2} ≈ 0.54 まで。自動の 1 %〜99 % では r = 2 の極の近くが色の端に張り付く）
         items: [{ latex: 'z^2e^{-\\sqrt{x^2+y^2+z^2}}', options: { sliceGraph: true, paintRange: [0, 0.55] } }],
         slice: { coord: 'sphere', plane: 0, swap: true, play: true },
       },
       {
-        label: '断面の位置を a で — 球の切り口の円と、半径 √(4 − a²) が一緒に動く',
+        label: '球面の水平な断面と円の半径',
         view: { dims: 3, half: 3 },
         openFolder: true,
         play: 'a',
@@ -1140,14 +1140,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '関数・Σ',
     samples: [
       {
-        label: '関数の定義と合成 f(x) = x²、z = f(x) − f(y)',
+        label: '関数の定義と合成（z = f(x) − f(y)）',
         items: [
           { latex: 'f\\left(x\\right)=\\frac{x^2}{4}', options: { color: '#c74440', visible: false } },
           { latex: 'z=f\\left(x\\right)-f\\left(y\\right)', options: { color: '#2d70b3' } },
         ],
       },
       {
-        label: '矩形波のフーリエ級数（N を再生）',
+        label: '矩形波のフーリエ級数（奇数次の正弦の部分和）',
         play: 'N',
         items: [
           { latex: 'N=1', param: 'N', options: { slider: { min: 1, max: 30, complex: false, stack: false, stepExpr: '1', step: 1 } } },
@@ -1166,7 +1166,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '… の略記',
     samples: [
       {
-        label: '1 + 2 + ⋯ + n（n を動かす）',
+        label: '1 から n までの和と多項式 1 + x + ⋯ + xⁿ',
         play: 'n',
         flat: true,
         view: { dims: 3, half: 6 },
@@ -1177,7 +1177,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '1 + ½ + ¼ + ⋯ = 2 と 1 + x + x² + ⋯（|x| < 1）',
+        label: '無限等比級数の和（公比 1/2 と公比 x）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1187,25 +1187,25 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ライプニッツの級数 4(1 − ⅓ + ⅕ − ⋯) = π',
+        label: 'ライプニッツの級数（円周率 π の交代級数）',
         flat: true,
         view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [{ latex: '4\\left(1-\\frac{1}{3}+\\frac{1}{5}-\\cdots\\right)', options: { color: '#388c46' } }],
       },
       {
-        label: 'ウォリスの積 2(2/1 · 2/3 · 4/3 · 4/5 ⋯) = π',
+        label: 'ウォリスの積（円周率 π の無限積）',
         flat: true,
         view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [{ latex: '2\\left(\\frac{2}{1}\\cdot\\frac{2}{3}\\cdot\\frac{4}{3}\\cdot\\frac{4}{5}\\cdots\\right)', options: { color: '#6042a6' } }],
       },
       {
-        label: '黄金比の連分数 1 + 1/(1 + 1/(1 + ⋯))',
+        label: '黄金比の連分数展開',
         flat: true,
         view: { dims: 3, half: 5, xy: [-1, 10, -1, 3] },
         items: [{ latex: '1+\\cfrac{1}{1+\\cfrac{1}{1+\\cdots}}', options: { color: '#fa7e19' } }],
       },
       {
-        label: '√2 の塔 √2^√2^⋯ と 2 つの不動点（階段図）',
+        label: '無限のテトレーション（√2 の塔と 2 つの不動点）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 5 },
@@ -1218,25 +1218,25 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'x の塔 x^x^⋯ の収束域（⚙ の段 m で打ち切る）',
+        label: '無限のテトレーション x^x^⋯ の収束域',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: 'y=x^{x^{x^{\\cdots}}}', options: { color: '#c74440', nestStage: 3 } }],
       },
       {
-        label: 'ラマヌジャンの入れ子の根号 √(1 + 2√(1 + 3√(1 + ⋯))) = 3',
+        label: 'ラマヌジャンの多重根号（値が 3 になる式）',
         flat: true,
         view: { dims: 3, half: 5, xy: [-1, 10, -1, 4] },
         items: [{ latex: '\\sqrt{1+2\\sqrt{1+3\\sqrt{1+4\\sqrt{1+\\cdots}}}}', options: { color: '#6042a6' } }],
       },
       {
-        label: 'e の連分数 [2; 1, 2, 1, 1, 4, 1, 1, 6, …]',
+        label: 'ネイピア数 e の連分数展開',
         flat: true,
         view: { dims: 3, half: 5, xy: [-1, 10, -1, 4] },
         items: [{ latex: '\\left[2;1,2,1,1,4,1,1,6,\\ldots\\right]', options: { color: '#388c46' } }],
       },
       {
-        label: '0.999… = 1',
+        label: '循環小数と分数（0.999… = 1）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -0.6, 1.8] },
         items: [
@@ -1253,7 +1253,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '無限積',
     samples: [
       {
-        label: 'sin x の無限積（⚙ の段 m の部分積が sin x に近づく）',
+        label: 'sin x の無限積表示（零点と因数）',
         flat: true,
         view: { dims: 3, half: 7 },
         items: [
@@ -1265,7 +1265,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '1/Γ(x) のワイエルシュトラウスの積',
+        label: 'ガンマ関数の逆数とワイエルシュトラウスの積',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [
@@ -1277,7 +1277,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'オイラー積 ∏ 1/(1 − p⁻ˢ) = ζ(s)（s を動かす）',
+        label: 'オイラー積（素数にわたる積とゼータ関数）',
         play: 's',
         flat: true,
         view: { dims: 3, half: 6 },
@@ -1288,7 +1288,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ウォリスの積を 3 通りで（Π・⋯・閉じた形の極限）= π',
+        label: 'ウォリスの積の 3 つの表示（Π・省略記号・極限）',
         flat: true,
         view: { dims: 3, half: 6, xy: [-1, 14, -1, 5] },
         items: [
@@ -1298,7 +1298,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '∏ cos(x/2ᵏ) = sin x / x',
+        label: '余弦の無限積（sin x / x の表示）',
         flat: true,
         view: { dims: 3, half: 12, xy: [-14, 14, -0.8, 1.6] },
         aspect: 6,
@@ -1308,7 +1308,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '分割数の母関数 1/(x; x)∞ と級数 1 + x + 2x² + 3x³ + 5x⁴ + ⋯',
+        label: '分割数の母関数（無限積と 8 次までの級数）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-1.6, 1.6, -0.5, 4] },
         items: [
@@ -1317,7 +1317,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'オイラー関数 (x; x)∞ と五角数定理 1 − x − x² + x⁵ + x⁷ − ⋯',
+        label: 'オイラーの五角数定理（無限積の展開）',
         flat: true,
         view: { dims: 3, half: 1.2, xy: [-1.2, 1.2, -0.3, 1.5] },
         items: [
@@ -1332,17 +1332,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '数学の記法',
     samples: [
       {
-        label: '場合分け',
+        label: '場合分けで定義した関数（区分関数）',
         items: [{ latex: 'z=\\begin{cases}x^2-y^2 & x<0\\\\ \\sin\\left(xy\\right) & \\text{otherwise}\\end{cases}', options: { color: '#c74440' } }],
       },
       {
-        label: '定積分で定義した関数 ∫₀ˣ e^(−t²) dt',
+        label: 'ガウス関数の積分（誤差関数の定数倍）',
         flat: true,
         view: { dims: 3, half: 3, xy: [-3, 3, -1.5, 1.5] },
         items: [{ latex: 'y=\\int_{0}^{x}e^{-t^{2}}\\,dt', options: { color: '#2d70b3' } }],
       },
       {
-        label: 'ベクトル場の線積分 ∮ F · dr（らせん。スライダーで t を進める）',
+        label: 'ベクトル場の線積分（らせんの経路）',
         items: [
           { latex: '\\vec{F}\\left(x,y,z\\right)=\\left(-y,x,1\\right)', options: { color: '#6042a6', opacity: 0.8 } },
           { latex: '\\oint_{\\left\\{\\left(3\\cos t,3\\sin t,t\\right)\\mid0\\le t\\le2\\pi\\right\\}}\\vec{F}\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
@@ -1350,7 +1350,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         integral: 0.3,
       },
       {
-        label: 'ベクトル場の面積分 ∬ F · dS とガウスの発散定理 ∭ ∇ · F dV（球面）',
+        label: 'ガウスの発散定理（球面を通る流束）',
         items: [
           { latex: '\\vec{G}\\left(x,y,z\\right)=\\left(x,y,z\\right)', options: { color: '#6042a6', opacity: 0.8 } },
           {
@@ -1361,7 +1361,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         integral: 0.5,
       },
       {
-        label: 'スカラー場の線積分 ∫ f ds（平面の曲線の上の幕）',
+        label: 'スカラー場の線積分（楕円上の 1 + x²/8）',
         items: [
           {
             latex: '\\int_{\\left\\{\\left(4\\cos t,2\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}}1+\\frac{x^2}{8}\\,ds',
@@ -1371,22 +1371,22 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         integral: 0.4,
       },
       {
-        label: '等式で書いた曲線・曲面の上の積分 ∮ F · dr・∯ f dS（媒介変数なし）',
+        label: '線積分と面積分（等式で表した円と半球）',
         items: [
           { latex: '\\oint_{\\left\\{\\left(x,y\\right)\\mid x^2+y^2=4\\right\\}}\\left(-y,x\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
           { latex: '\\iint_{\\left\\{\\left(x,y,z\\right)\\mid x^2+y^2+z^2=4,z\\ge0\\right\\}}z\\,dS', options: { color: '#fa7e19' } },
         ],
       },
       {
-        label: '集合 {(x, y, z) | x² + y² ≤ 4, 0 ≤ z ≤ x}',
+        label: '集合の内包的記法による立体',
         items: [{ latex: '\\left\\{\\left(x,y,z\\right)\\mid x^2+y^2\\le4,0\\le z\\le x\\right\\}', options: { color: '#388c46', opacity: 0.6 } }],
       },
       {
-        label: '球が通る領域 ∃a ∈ [0, 3]',
+        label: '存在量化と和集合（動く球が通る領域）',
         items: [{ latex: '\\exists a\\in\\left[0,3\\right],x^2+y^2+\\left(z-a\\right)^2\\le1', options: { color: '#6042a6', opacity: 0.6 } }],
       },
       {
-        label: 'ワイエルシュトラウス関数（連続だがどこでも微分できない。条件 ab > 1 + 3π/2 でスライダーを制限）',
+        label: 'ワイエルシュトラウス関数（連続でどこでも微分できない）',
         flat: true,
         items: [
           { latex: 'a=0.5', param: 'a', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
@@ -1396,14 +1396,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'リーマン和と定積分 ∫₀³ (x²/3 + 1) dx（近似の方法と n を変える）',
+        label: 'リーマン和による定積分の近似（分割の数と代表点）',
         flat: true,
         integral: 1,
         riemann: { method: 'left', n: 6 },
         items: [{ latex: '\\int_{0}^{3}\\frac{x^2}{3}+1\\,dx', options: { color: '#c74440' } }],
       },
       {
-        label: 'テイラー多項式 sin x の近似（N を再生して次数を上げる）',
+        label: 'sin x のテイラー多項式（次数と近似する範囲）',
         flat: true,
         play: 'N',
         items: [
@@ -1413,7 +1413,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '接平面と 2 次近似 Taylor(f, (x, y), (a, b), n)',
+        label: '2変数のテイラー展開（接平面と2次近似）',
         items: [
           { latex: 'f\\left(x,y\\right)=\\sin x\\cos y+1', options: { color: '#2d70b3', opacity: 0.7 } },
           { latex: 'z=\\operatorname{Taylor}\\left(f,\\left(x,y\\right),\\left(1,0.5\\right),1\\right)', options: { color: '#c74440', opacity: 0.6 } },
@@ -1421,19 +1421,19 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '停留点の分類 crit f（極大・極小・鞍点）',
+        label: '停留点の分類（極小点と鞍点）',
         items: [
           { latex: 'z=x^3-3x+y^2', options: { color: '#2d70b3', opacity: 0.7 } },
           { latex: '\\operatorname{crit}\\left(x^3-3x+y^2\\right)', options: { color: '#c74440' } },
         ],
       },
       {
-        label: '最大公約数 z = gcd(x, y)/3',
+        label: '最大公約数 gcd(x, y) のグラフ',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
       },
       // ---- 文書 23 の ST9: 関数の定義・変換・関係の書き方 ----
       {
-        label: '指示関数を場合分けで定義 𝟏_[a,b](x)（a・b で区間の両端を動かす）',
+        label: '指示関数の定義（区間 [a, b] と場合分け）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1443,7 +1443,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '符号関数をガウスでならす ∫ e^(−t²) sign(x − t) dt（灰色の √π erf x と重なる）',
+        label: '符号関数とガウス関数の畳み込み（誤差関数）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1452,7 +1452,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ラプラス変換の定義式 𝓛{f}(s) = ∫₀^∞ f(t)e^(−st) dt を確かめる（f と s を変える）',
+        label: 'ラプラス変換の定義（sin t の変換）',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [
@@ -1462,7 +1462,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ヘヴィサイド関数 H(x) と幅 ε のガウス δ_ε(x)（ε を小さくすると高く細い山）',
+        label: 'ヘヴィサイド関数とデルタ関数の近似（ガウス関数）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1472,7 +1472,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '動く点の軌跡 locus((cos t + ½cos 2t, sin t + ½sin 2t), t)',
+        label: 'カージオイド（2 つの円運動を合成した軌跡）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [
@@ -1483,7 +1483,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '関係を ⇔ で定義 x R y ⇔ x² + y² ≤ 1（関係のグラフは円板）',
+        label: '関係のグラフ（x² + y² ≤ 1）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`x\,R\,y \iff x^2 + y^2 \le 1`, options: { color: '#388c46', opacity: 0.35 } }],
@@ -1498,7 +1498,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '関係と写像',
     samples: [
       {
-        label: '円板の関係 R と逆関係 R⁻¹（(x, y) ∈ R ⇔ (y, x) ∈ R⁻¹。R は (1, 0) を中心とする円板で、R⁻¹ は (0, 1) を中心とする円板）',
+        label: '逆関係（円板の y = x に関する対称移動）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1507,25 +1507,25 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '関係 x ≼ y ⇔ x ≤ y（反射・反対称・推移が ✓ で完全も ✓ なので全順序。判定は情報の行）',
+        label: '全順序（実数の大小関係 x ≤ y）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`x\preceq y\iff x\le y`, options: { color: '#2d70b3', opacity: 0.35 } }],
       },
       {
-        label: '関係 x ≺ y ⇔ x < y（非反射・推移。反射律は ✗ で、反例は (a, a)）',
+        label: '狭義の順序（x < y と反射律）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`x\prec y\iff x<y`, options: { color: '#388c46', opacity: 0.35 } }],
       },
       {
-        label: '関係 |x − y| ≤ 1（反射・対称は ✓、推移律は ✗。「✗」の語を押すと、(a, b)・(b, c) は入るのに (a, c) は入らない例を図に出す）',
+        label: '推移律を満たさない関係（|x − y| ≤ 1）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`x\,B\,y\iff\left|x-y\right|\le1`, options: { color: '#c74440', opacity: 0.35 } }],
       },
       {
-        label: '同値関係 x ∼ y ⇔ x − y ∈ ℤ と同値類 [a]（a を動かすと類の点が動く。⚙「類ごとに塗る」の縞。類を 1 点に貼ると円周になる → 群「位相幾何」の「商 ℝ/ℤ → 円周」）',
+        label: '同値類と商集合 ℝ/ℤ（差が整数の関係）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -1536,7 +1536,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '矢印の書き方の写像 f: ℝ → [0, ∞), x ↦ x² と f(x)（y = f(x − 1) のように関数として使える）',
+        label: '写像の矢印記法とグラフの平行移動',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1545,7 +1545,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '「写像か」の色分け（縦線テスト。k: ℝ → [0, 1], x ↦ x² は |x| > 1 で値が無く灰色の帯、円は |x| < 1 で y が 2 つあって赤の帯）',
+        label: '写像の条件と縦線テスト（x² と円）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1554,7 +1554,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '式で解けない写像 {(x, y) | x = y³ + y}（どの x にも y がちょうど 1 つ。f(x) は y を数で解く。f(2) = 1）',
+        label: '陰関数で定める写像（x = y³ + y）',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [
@@ -1563,7 +1563,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '関係の合成 Q∘P（P で行ってから Q）と P∘Q（順番を替えると別の関係。直線 y = 2x + 2 と y = 2x + 1）',
+        label: '関係の合成（Q∘P と P∘Q の違い）',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [
@@ -1574,7 +1574,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '像と逆像（h(x) = x²。像 h[X] は [0, 4]、逆像 h⁻¹[Y] は [−2, −1] ∪ [1, 2]。数直線の集合）',
+        label: '像と逆像（x² による区間の対応）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1586,7 +1586,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '像の重なり（極座標の θ ∈ [0, b]。b が 2π を超えると 2 重に覆い、濃く塗る。b = 4π で全部 2 重）',
+        label: '極座標の写像と像の重なり',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2 },
@@ -1596,7 +1596,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '逆関数の枝（sin x を増減の区間に分けて塗り、折り返した破線が各枝の逆関数。[−π/2, π/2] の枝が arcsin x）',
+        label: '正弦関数の逆関数の枝',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1605,7 +1605,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '整除のハッセ図（A = {1, …, 12}、a ⊑ b ⇔ a ∣ b。半順序で、極小元 1・極大元 7〜12。反例の組は「✗」の語を押すと図に出る）',
+        label: '整除関係のハッセ図（1 から 12 まで）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1614,7 +1614,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '有限集合の矢印図（E = {1, 2, 3, 4} から G = {0, 1, 2} への m(a) = ⌊a/2⌋。右の 1 に 2 本来るので赤。全射だが単射でない）',
+        label: '有限集合の写像の矢印図（全射と単射）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1624,7 +1624,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '成分ごとの順序と上界・上限・極大元（単位円板 W。上界の集合 ub(W)・上限 sup W = (1, 1)・極大元のパレート前線。最大元は無い）',
+        label: '直積順序の上限と極大元（単位円板）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -1637,7 +1637,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         // 文書 13 の PO1・D16。⚙「凸か調べる」を入れた状態で開く（1 変数の関数の定義の行と、エピグラフの集合の定義の行）。
         // 名前はほかのサンプルと被りにくい文字にする（同じ名前は全部の式で同じものになる）
-        label: '凸関数とエピグラフ epi k（m を動かすと k(x) = x⁴ − m x² が凸でなくなる。「凸でない ✗」を押すと、はみ出る弦を描く）',
+        label: '凸関数とエピグラフ（x⁴ − mx²）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2.5, xy: [-2.5, 2.5, -1.5, 3.5] },
@@ -1659,70 +1659,70 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '積分の見せ方',
     samples: [
       {
-        label: '線積分の幕を広げる — 半円の上の x² + y（値は π/2 + 2。▶ 通して再生で、平面を塗る → 経路 → 持ち上げ → 幕 → 広げる）',
+        label: 'スカラー場の線積分（半円上の x² + y）',
         flat: false,
         view: { dims: 3, half: 1.5, xy: [-1.5, 3.5, -1.5, 1.5] },
         integralView: { bands: 8, surface: 0.6 },
         items: [{ latex: '\\int_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le\\pi\\right\\}}x^2+y\\,ds', options: { color: '#fa7e19' } }],
       },
       {
-        label: 'ベクトル場の線積分を広げる — 円と F = (−y, x)（高さ 1・長さ 2π の長方形。値は 2π）',
+        label: 'ベクトル場の線積分（単位円と回転する場）',
         flat: false,
         view: { dims: 3, half: 2, xy: [-2, 7, -2, 2] },
         integralView: { unroll: 1 },
         items: [{ latex: '\\oint_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}}\\left(-y,x\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } }],
       },
       {
-        label: 'ベクトル場の線積分を広げる — 円と F = (1, 0)（正と負が打ち消す。符号の色。値は 0）',
+        label: 'ベクトル場の線積分（単位円と一様な場）',
         flat: false,
         view: { dims: 3, half: 2, xy: [-2, 7, -2, 2] },
         integralView: { unroll: 1 },
         items: [{ latex: '\\oint_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}}\\left(1,0\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } }],
       },
       {
-        label: '折れ線の経路（角が開く）— {(t, |t|)} の上の x² + 1（▶ で広げる）',
+        label: '折れ線上の線積分（経路 (t, |t|)）',
         flat: false,
         view: { dims: 3, half: 2.5 },
         integralView: { bands: 8, play: 'unroll' },
         items: [{ latex: '\\int_{\\left\\{\\left(t,\\left|t\\right|\\right)\\mid-1\\le t\\le1\\right\\}}x^2+1\\,ds', options: { color: '#fa7e19' } }],
       },
       {
-        label: '持ち上げる — z = sin x cos y（平面の色が曲面になる。viridis・帯・持ち上げを再生）',
+        label: 'sin x cos y の色分けと曲面表示',
         flat: false,
         view: { dims: 3, half: 4 },
         playLift: true,
         items: [{ latex: 'z=\\sin x\\cos y', options: { color: '#2d70b3', heightColor: 'viridis', bands: 8 } }],
       },
       {
-        label: '累積関数 F(x) = ∫₀ˣ sin t dt（x₀ を再生。F = 1 − cos x）',
+        label: '積分関数 ∫₀ˣ sin t dt と 1 − cos x',
         flat: true,
         view: { dims: 3, half: 4, xy: [-1, 7, -2, 2] },
         integralView: { play: 'accum' },
         items: [{ latex: 'y=\\int_0^x\\sin t\\,dt', options: { color: '#c74440' } }],
       },
       {
-        label: '累積関数 F(x) = ∫₁ˣ 1/t dt（x ≤ 0 は穴。F = ln x）',
+        label: '自然対数の積分表示（∫₁ˣ 1/t dt）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-3, 6, -3, 3] },
         integralView: { accumAt: 3 },
         items: [{ latex: 'y=\\int_1^x\\frac{1}{t}\\,dt', options: { color: '#2d70b3' } }],
       },
       {
-        label: '累積関数 F(x) = ∫₀ˣ cos(t²) dt（フレネル積分。式で書けない累積関数）',
+        label: 'フレネル積分（∫₀ˣ cos(t²) dt）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-4, 4, -1.5, 1.5] },
         integralView: { accumAt: 3 },
         items: [{ latex: 'y=\\int_0^x\\cos\\left(t^2\\right)dt', options: { color: '#6042a6' } }],
       },
       {
-        label: '1 行に複数の積分から選ぶ — ∫₀¹ t dt + ∫₀² t dt の 2 つ目（値は 2。式全体は 2.5）',
+        label: '2 つの定積分の和（図に表示する積分の選択）',
         flat: true,
         view: { dims: 3, half: 3, xy: [-0.5, 2.5, -0.5, 2.5] },
         integralView: { target: 1 },
         items: [{ latex: '\\int_0^1t\\,dt+\\int_0^2t\\,dt', options: { color: '#388c46' } }],
       },
       {
-        label: '薄切り — ∫₀¹∫₀ˣ xy dy dx（断面積 A(x) の小さなグラフ。進み具合 50 %）',
+        label: '累次積分と断面積（∫₀¹∫₀ˣ xy dy dx）',
         flat: false,
         view: { dims: 3, half: 1.2, xy: [-0.2, 1.2, -0.2, 1.2] },
         integral: 0.5,
@@ -1730,7 +1730,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: '\\int_0^1\\int_0^xxy\\,dy\\,dx', options: { color: '#6042a6' } }],
       },
       {
-        label: '平らに広げる — 球の上の z² dS（色は f · J。値は 4π/3）',
+        label: '球面上の面積分（z² を角度の平面に広げる）',
         flat: false,
         view: { dims: 3, half: 3.5 },
         integralView: { valueKind: 'both', flatten: 1 },
@@ -1743,14 +1743,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST14
       {
-        label: '∫₀^π sin x dx = 2 — 正弦の山 1 つ分の面積（塗った所）',
+        label: '正弦関数の定積分（0 から π までの面積）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-0.5, 3.6, -0.5, 1.5] },
         integral: 1,
         items: [{ latex: String.raw`\int_{0}^{\pi} \sin(x)\,dx`, options: { color: '#2d70b3' } }],
       },
       {
-        label: '円板の上の ∬(2 − x² − y²) dx dy = 3π/2 — 単位円板に立てた、上が丸い屋根の柱の体積',
+        label: '円板上の二重積分（放物面の下の体積）',
         view: { dims: 3, half: 2.2 },
         integral: 1,
         items: [{ latex: String.raw`\iint_{x^2+y^2 \le 1} (2 - x^2 - y^2)\,dx\,dy`, options: { color: '#fa7e19' } }],
@@ -1766,7 +1766,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '積分定理',
     samples: [
       {
-        label: 'グリーンの定理 ∮_{∂D} F · dr = ∬_D ∇×F dA（単位円板。両辺 2π）',
+        label: 'グリーンの定理（単位円板と回転する場）',
         flat: true,
         view: { dims: 3, half: 3 },
         integral: 1,
@@ -1778,7 +1778,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'グリーンの定理（円環 1 ≤ r ≤ 2。外が反時計回り +8π・内が時計回り −2π、両辺 6π）',
+        label: 'グリーンの定理（円環と 2 本の境界）',
         flat: true,
         view: { dims: 3, half: 3 },
         integral: 1,
@@ -1790,7 +1790,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ストークスの定理 ∮_{∂S} F · dr = ∬_S (∇×F) · dS（円板 z = 0、法線 +z。両辺 2π）',
+        label: 'ストークスの定理（円板と上向きの法線）',
         flat: false,
         view: { dims: 3, half: 2 },
         integral: 1,
@@ -1802,7 +1802,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ストークスの定理（向きを逆に。法線 −z で縁は時計回り、両辺 −2π）',
+        label: 'ストークスの定理（円板と下向きの法線）',
         flat: false,
         view: { dims: 3, half: 2 },
         integral: 1,
@@ -1817,7 +1817,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ストークスの定理（半球 x²+y²+z²=1, z ≥ 0。円板と同じ縁なので同じ値 2π）',
+        label: 'ストークスの定理（半球と円板の共通の縁）',
         flat: false,
         view: { dims: 3, half: 2 },
         integral: 1,
@@ -1829,7 +1829,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ガウスの発散定理 ∯_{∂V} G · dS = ∭_V ∇·G dV（殻 1 ≤ r ≤ 2。外 +32π・内 −4π、両辺 28π）',
+        label: 'ガウスの発散定理（球殻の 2 つの境界）',
         flat: false,
         view: { dims: 3, half: 2.5 },
         integral: 1,
@@ -1854,7 +1854,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '点集合位相',
     samples: [
       {
-        label: '開・閉・どちらでもない（開いた円板・閉じた円板・左半分の縁だけ含まない円板。塗り分け）',
+        label: '開集合・閉集合・どちらでもない集合（円板）',
         flat: true,
         view: { dims: 3, half: 4.5, xy: [-4.6, 4.6, -1.8, 1.8] },
         items: [
@@ -1867,7 +1867,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '境界は「= 0 の線」とは限らない（y² ≥ 0 は境界なし・(r² − 1)² ≤ 0 は集合が境界そのもの・0 < r² ≤ 1 は境界が円と原点）',
+        label: '集合の境界と、不等式の等号が成り立つ点',
         flat: true,
         view: { dims: 3, half: 3.5, xy: [-3.6, 3.6, -1.6, 1.6] },
         items: [
@@ -1877,7 +1877,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'U と ∂U・閉包・内部（円環 1 < r² ≤ 4。表示を切り替えて見比べる）',
+        label: '集合の内部・境界・閉包（円環）',
         flat: true,
         view: { dims: 3, half: 2.5 },
         items: [
@@ -1889,7 +1889,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '近傍 B(p, ε)（角 (0, 0) を除いた正方形。点 p = (a, b) と ε をスライダーで。p が角なら境界点で、集合に入らない）',
+        label: 'ε 近傍と境界点（角の 1 点を除いた正方形）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1.2, xy: [-0.7, 1.7, -0.7, 1.7] },
@@ -1904,7 +1904,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '距離で球の形が変わる |x|ᵖ + |y|ᵖ < 1（p を ▶。d₁ のひし形 ⊂ d₂ の円 ⊂ d∞ の正方形と、1/√2 倍の円・1/2 倍の正方形の入れ子 = 同じ開集合を作る）',
+        label: '距離の同値性（開球の包含関係）',
         flat: true,
         openFolder: true,
         play: 'p',
@@ -1919,7 +1919,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '数列の集積点（{(1/n, 0)} と閉包、{((−1)ⁿ(1 + 1/n), 0)}。集積点は白丸、閉包で足した点は塗った丸）',
+        label: '点列の集積点と閉包（1/n と (−1)ⁿ(1 + 1/n)）',
         flat: true,
         view: { dims: 3, half: 2.4, xy: [-2.4, 2.4, -1, 1] },
         items: [
@@ -1929,7 +1929,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '位相幾何学者の正弦曲線 S と閉包（S は連結で、弧状連結でもある。閉包も連結だが、弧状連結でない: 線分の点から曲線の点へ、途切れずに行く道が無い）',
+        label: '位相幾何学者の正弦曲線（連結と弧状連結の違い）',
         flat: true,
         view: { dims: 3, half: 1.3, xy: [-0.25, 1.1, -1.3, 1.3] },
         items: [
@@ -1938,7 +1938,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'カントール集合（深さ n: 区間 2ⁿ 個・長さ (2/3)ⁿ。深さを増やすと内部が無くなるが、点は残る: 閉集合で、内部が空で、孤立点が無い）',
+        label: 'カントール集合の構成（中央の 1/3 の除去）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.6, 0.6] },
@@ -1951,7 +1951,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '集合の境界と曲面の縁（球面は縁 0 本・半球は縁 1 本 = 円。⚙「位相を調べる」で数える。ℝ³ の集合としての境界は、どちらも曲面そのもの）',
+        label: '曲面の縁と、集合としての境界（球面と半球面）',
         view: { dims: 3, half: 2.4 },
         // 縁の数は ⚙「位相を調べる」（文書 1 の U0）で出す。不等式で切り取った陰関数の曲面は調べられないので、半球は媒介変数で書く
         items: [
@@ -1964,7 +1964,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST12 で足した例 ----
       {
-        label: 'ハワイの耳飾り（原点で接する半径 1/n の円を n = 1〜10 まで。原点のどんな近くにも、まるごと入る円がある）',
+        label: 'ハワイの耳飾りの部分和集合（10 個の円）',
         flat: true,
         view: { dims: 3, half: 1.2, xy: [-0.3, 2.3, -1.2, 1.2] },
         items: [
@@ -1975,12 +1975,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'x² + y² = sin z の集合（f(x, y) = x² + y² と g(z) = sin z の値がそろう所 = ファイバー積。sin z ≥ 0 の区間ごとに玉が 1 つ）',
+        label: 'ファイバー積（x² + y² = sin z の曲面）',
         view: { dims: 3, half: 5 },
         items: [{ latex: String.raw`\{ (x, y, z) \in \mathbb{R}^3 \mid x^2 + y^2 = \sin z \}`, options: { color: '#fa7e19' } }],
       },
       {
-        label: 'なめらかな山 ψ（|x| < 1 で e^(−1/(1−x²))、外では 0。継ぎ目の ±1 でも何回でも微分できる）',
+        label: 'バンプ関数（有界な区間の外で 0 になる滑らかな関数）',
         flat: true,
         view: { dims: 3, half: 1.3, xy: [-1.6, 1.6, -0.3, 0.6] },
         items: [
@@ -1991,7 +1991,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'sin(1/x) のグラフと 0 < x ≤ 1 の部分（x → 0 で振れがいくらでも速くなる。細い線は x < 0 の側も含むグラフで、x = 0 には値が無い）',
+        label: 'sin(1/x) の原点での振動',
         flat: true,
         view: { dims: 3, half: 1.3, xy: [-0.6, 1.1, -1.3, 1.3] },
         items: [
@@ -2000,7 +2000,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'リプシッツ条件 |f(x) − f(y)| ≤ L|x − y| が成り立つ (x, y)（f(x) = sin 2x。L を ▶ で上げると、L = 2 で平面が埋まる）',
+        label: 'リプシッツ条件を満たす 2 点の組（sin 2x）',
         flat: true,
         play: 'L',
         openFolder: true,
@@ -2012,7 +2012,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '円環を円へ縮める変形（s を ▶。1 ≤ r ≤ 2 の環の点が半径の向きにまっすぐ動き、s = 1 で単位円に重なる）',
+        label: '円環から円周への変位レトラクション',
         flat: true,
         play: 's',
         openFolder: true,
@@ -2028,7 +2028,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST16
       {
-        label: '8 個の円の積 = 0（ハワイの耳飾りの有限の段）— 因子のどれかが 0 の所が和集合。中心 (1/k, 0)・半径 1/k の円はみな原点で y 軸に接し、どの 2 つも原点の 1 点だけで交わる',
+        label: 'ハワイの耳飾りの部分和集合（積の陰関数）',
         flat: true,
         view: { dims: 3, half: 1.2, xy: [-0.2, 2.2, -1.2, 1.2] },
         items: [{ latex: String.raw`\prod_{k=1}^{8}\left((x-1/k)^2+y^2-1/k^2\right)=0`, options: { color: '#2d70b3' } }],
@@ -2040,16 +2040,16 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     field: '式と計算',
     title: 'ベクトル・行列',
     samples: [
-      { label: '回転する場 (−y, x, 0)', items: [{ latex: '\\left(-y,x,0\\right)', options: { color: '#2d70b3' } }] },
+      { label: '回転するベクトル場 (−y, x, 0)', items: [{ latex: '\\left(-y,x,0\\right)', options: { color: '#2d70b3' } }] },
       {
-        label: '勾配の場 ∇(x² + y² − z) と等位面',
+        label: '勾配ベクトル場と等位面の直交',
         items: [
           { latex: '\\nabla\\left(x^2+y^2-z\\right)', options: { color: '#c74440' } },
           { latex: 'x^2+y^2-z=0', options: { color: '#2d70b3', opacity: 0.4 } },
         ],
       },
       {
-        label: '行列のせん断で円を変形（a を再生）',
+        label: 'せん断変換による単位円の像（面積の保存）',
         play: 'a',
         items: [
           { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
@@ -2058,14 +2058,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '回転する場と流線',
+        label: '回転するベクトル場の流線 (−y, x, 0.3)',
         items: [{ latex: '\\left(-y,x,0.3\\right)', options: { color: '#2d70b3', field: { stream: 3 } } }],
       },
-      { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
+      { label: '行列 (1 1 1) の核（原点を通る平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
       // 張る空間（文書 23 の ST4・D11）: v = u + a(0, 1, a) なので span{u, v} = span{u, (0, 1, a)}（法線 (a, −a, 1)）は a で傾き、
       // a = 0 で v が u に重なって直線に潰れる。法線が既定の視点の向きとなす内積は 2.6a + 0.9 > 0 で、面を真横から見ない
       {
-        label: '張る空間 span{u, v} — a で平面が傾き、a = 0（つまみの左端）で v が u に重なって直線に潰れる',
+        label: '2 本のベクトルが張る部分空間 span{u, v}',
         play: 'a',
         openFolder: true,
         view: { dims: 3, half: 2 },
@@ -2086,7 +2086,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '線形写像',
     samples: [
       {
-        label: 'せん断 (1 a; 0 1) — 面積が変わらない（det = 1。a を再生）',
+        label: 'せん断変換と面積（行列式が 1 の線形写像）',
         flat: true,
         openFolder: true,
         play: 'a',
@@ -2098,7 +2098,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '回転 — 自動（回転として。縮まずに回る）と まっすぐ（途中で縮む）を並べる',
+        label: '回転行列による平面の変形（回転と線形補間の比較）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2111,7 +2111,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '−I — 自動は 180° 回る。まっすぐは s = 0.5 で 1 点に潰れる',
+        label: '行列 −I による点対称（180° の回転と線形補間）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2123,7 +2123,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '鏡映 (0 1; 1 0) — 裏返る（s = 0.5 で潰れる。F の字を出す）',
+        label: '直線 y = x に関する鏡映（行列式が −1 の線形写像）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2131,7 +2131,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}0 & 1\\\\ 1 & 0\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 7 })],
       },
       {
-        label: '固有ベクトル (2 1; 1 2) — 向きの変わらない直線（紫）の上を動く',
+        label: '固有ベクトルの向きと不変な直線（2 次の対称行列）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2139,7 +2139,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}2 & 1\\\\ 1 & 2\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 8, path: 'straight' })],
       },
       {
-        label: '特異値 (1 1; 0 1) — 単位円が楕円になる（楕円の軸を出す）',
+        label: '特異値と単位円の像（せん断変換の楕円）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2147,7 +2147,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}1 & 1\\\\ 0 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 9 })],
       },
       {
-        label: '階数 1 (1 2; 2 4) — 平面が直線に潰れる（核と像）',
+        label: '階数 1 の行列の核と像',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2155,7 +2155,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}1 & 2\\\\ 2 & 4\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
       },
       {
-        label: '自分の図形を写す — y = sin x と円板を (1 1; −1 1) で（座標系に線形写像を選ぶ）',
+        label: '線形写像による曲線と領域の像（正弦曲線と円板）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2168,7 +2168,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'AB と BA — 順番が違うと別の写像（A はせん断、B は 90° の回転）',
+        label: '線形写像の合成と行列の積（AB と BA の違い）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2181,7 +2181,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'A⁻¹A — 行って戻る（2 段目の終わりで元の形）',
+        label: '逆行列と恒等写像（A⁻¹A = I）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2189,7 +2189,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}2 & 1\\\\ 1 & 1\\end{pmatrix}'), LIN_ROW('A^{-1}A', '#2d70b3')],
       },
       {
-        label: 'べき (1 1; 1 0)⁵ と軌道 — 固有ベクトルの向きへ寄っていく',
+        label: '行列のべき乗と固有方向（絶対値が最大の固有値）',
         flat: true,
         openFolder: true,
         playLinear: true,
@@ -2201,7 +2201,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '3×3 — 立方体と球が楕円体になる（球 x² + y² + z² = 1 も写す）',
+        label: '3 次の正方行列による立方体と球の像（楕円体）',
         flat: false,
         openFolder: true,
         playLinear: true,
@@ -2213,7 +2213,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '2×3 — 空間を床の平面へ写す（影を落とすように潰れる）',
+        label: '3次元から平面への線形写像（2×3 行列）',
         flat: false,
         openFolder: true,
         playLinear: true,
@@ -2221,7 +2221,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [LIN_DEF('A=\\begin{pmatrix}1 & 0 & 1\\\\ 0 & 1 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
       },
       {
-        label: '3×2 — 平面を空間の中へ写す',
+        label: '平面から 3次元への線形写像（3×2 行列）',
         flat: false,
         openFolder: true,
         playLinear: true,
@@ -2231,7 +2231,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         // 2 次形式（文書 14 の LX10）: 写す行ではなく陰関数の曲線。式の下に種類（楕円・双曲線）と半軸、図に主軸（紫）と半軸の端の点。
         // b を再生すると、|b| < √2 の楕円から平行な 2 直線を通って双曲線に変わり、主軸が回る
-        label: '2 次形式 xᵀA x = 1 — b を動かすと楕円が双曲線に変わり、主軸（紫）が回る',
+        label: '2 次形式と 2 次曲線の主軸（楕円と双曲線）',
         flat: true,
         openFolder: true,
         play: 'b',
@@ -2248,16 +2248,16 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     field: '解析',
     title: '極限',
     samples: [
-      { label: 'ε–δ　2x の極限', flat: true, items: [{ latex: '\\lim_{x\\to1}2x' }] },
-      { label: 'ε–N　1/n の極限', flat: true, items: [{ latex: 'a_n=\\frac{1}{n}' }, { latex: '\\lim_{n\\to\\infty}a_n' }] },
-      { label: 'ε–N　交互に振動する数列', flat: true, items: [{ latex: '\\lim_{n\\to\\infty}(-1)^n' }] },
-      { label: '積分の上端を無限遠に動かす', flat: true, items: [{ latex: '\\lim_{x\\to\\infty}\\int_0^x e^{-t}\\,dt' }] },
-      { label: 'ずらした導関数の極限', flat: true, items: [
+      { label: 'ε–δ 論法（1次関数 2x の極限）', flat: true, items: [{ latex: '\\lim_{x\\to1}2x' }] },
+      { label: 'ε–N 論法（1/n の極限）', flat: true, items: [{ latex: 'a_n=\\frac{1}{n}' }, { latex: '\\lim_{n\\to\\infty}a_n' }] },
+      { label: '振動して発散する数列（(−1)ⁿ と ε–N 論法）', flat: true, items: [{ latex: '\\lim_{n\\to\\infty}(-1)^n' }] },
+      { label: '無限区間の広義積分（∫₀^∞ e⁻ᵗ dt と上端の極限）', flat: true, items: [{ latex: '\\lim_{x\\to\\infty}\\int_0^x e^{-t}\\,dt' }] },
+      { label: '導関数の極限と平行移動（f(x) = x³）', flat: true, items: [
         { latex: 'a=2', param: 'a' }, { latex: 'f(x)=x^3' }, { latex: '\\lim_{x\\to0}f\\prime(x+a)' },
       ] },
       // ---- 文書 23 の ST11: 一様でない収束・テイラー展開の限界・多変数の極限・半分の合成 ----
       {
-        label: 'xⁿ の各点収束 — n を上げると [0, 1) では 0 へ、x = 1 では 1 のまま（極限は段になり、収束は一様でない）',
+        label: '関数列 xⁿ の各点収束と不連続な極限',
         flat: true,
         openFolder: true,
         play: 'n',
@@ -2270,7 +2270,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'テイラー展開が元に戻らない関数 e^{−1/x²} — 原点ではどの階の導関数も 0 なので、展開は 0 のまま（eˣ と 3 次の展開は近くで合う）',
+        label: 'テイラー級数が元の関数に一致しない例（e^{−1/x²}）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-3, 3, -0.5, 3] },
         items: [
@@ -2281,7 +2281,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '場合分けで定義した e^{−1/x²}（0 では 0）と、原点での 4 次のテイラー多項式 T₄(x) = 0',
+        label: '場合分けで定義した e^{−1/x²} と 4 次のテイラー多項式',
         flat: true,
         view: { dims: 3, half: 1.5 },
         items: [
@@ -2291,13 +2291,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '2 変数の極限 xy²/(x² + y⁴)（(0, 0) へ直線で近づけば 0、放物線 x = y² に沿えば 1/2。極限は無い）',
+        label: '2変数関数の極限が存在しない例（xy²/(x² + y⁴)）',
         flat: true,
         view: { dims: 3, half: 1 },
         items: [{ latex: String.raw`\lim_{(x, y) \to (0, 0)} \frac{x y^2}{x^2 + y^4}`, options: { color: '#c74440' } }],
       },
       {
-        label: '面 x²y/(x⁴ + y²) と原点での極限 — 直線で近づけば 0、放物線 y = x² の上では 1/2 の尾根（極限は無い）',
+        label: '原点で極限をもたない曲面（x²y/(x⁴ + y²)）',
         view: { dims: 3, half: 1 },
         items: [
           { latex: String.raw`z=\frac{x^2y}{x^4+y^2}`, options: { color: '#2d70b3', heightColor: 'viridis' } },
@@ -2305,7 +2305,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '2 次の判定が効かない停留点 — x⁴ + y⁴（極小）・x⁴ − y⁴（鞍点）・−(x⁴ + y⁴)（極大）は原点のヘッセ行列がどれも 0',
+        label: 'ヘッセ行列で判定できない停留点（4次関数）',
         view: { dims: 3, half: 1.5 },
         items: [
           { latex: String.raw`z=x^4+y^4`, options: { color: '#2d70b3', opacity: 0.7 } },
@@ -2315,7 +2315,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '「半分だけ合成」— f(x) = 2x + 1 の t 回の合成 2ᵗ(x + 1) − 1（t = 1 で f、t = 2 で f∘f に重なる。間の t もつなぐ）',
+        label: '関数の反復合成（合成の回数を実数に広げる）',
         flat: true,
         openFolder: true,
         play: 't',
@@ -2340,7 +2340,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '数列',
     samples: [
       {
-        label: '複素数列の軌道（初期値を複素平面で動かす）',
+        label: '複素数列の軌道（回転と縮小の反復）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -2352,7 +2352,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '数直線上のステップ移動（倍率 k、歩幅 b、反復数 M）',
+        label: '1次関数の反復（数直線上の軌道と不動点）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 5, xy: [-5, 5, -2, 2] },
@@ -2366,7 +2366,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '連立漸化式の軌道（初期値と反復回数を動かす）',
+        label: '2元連立漸化式の軌道（平面の回転と縮小）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4 },
@@ -2380,7 +2380,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '階段図で固定点を調べる（q を −1 にすると？）',
+        label: '階段図と不動点の安定性（1次関数の反復）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4 },
@@ -2394,7 +2394,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '3項間漸化式（隣接 2 項の軌道）',
+        label: '3項間漸化式の軌道（隣り合う 2 項の平面）',
         flat: true,
         view: { dims: 3, half: 2.5 },
         items: [
@@ -2405,7 +2405,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '行列を反復する軌道（固有ベクトルと比較）',
+        label: '行列の反復と固有ベクトル（2次の対称行列）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4 },
@@ -2417,7 +2417,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '4項間漸化式（隣接 3 項の軌道と固有値）',
+        label: '4項間漸化式の軌道と固有値（隣り合う 3 項の空間）',
         flat: false,
         view: { dims: 3, half: 2.5 },
         items: [
@@ -2447,7 +2447,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '線形漸化式のリカレンスネットワーク（倍率と近接距離を動かす）',
+        label: 'リカレンスネットワーク（1 次漸化式の数列）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 12, xy: [-1, 21, -3, 6] },
@@ -2460,7 +2460,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ロジスティック写像の分岐図（周期倍化・周期窓・カオス）',
+        label: 'ロジスティック写像の分岐図（周期倍化と周期窓）',
         flat: true,
         view: { dims: 3, half: 1, xy: [2.44, 4.06, -0.03, 1.03] },
         items: [
@@ -2469,7 +2469,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ロジスティック写像のリカレンスネットワーク（R を動かす）',
+        label: 'リカレンスネットワーク（ロジスティック写像の周期）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 14, xy: [83, 110, -1, 5] },
@@ -2481,7 +2481,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'グモースキー・ミラ写像（軌道の点群）',
+        label: 'グモウスキー–ミラ写像の軌道',
         flat: true,
         view: { dims: 3, half: 31 },
         items: [
@@ -2494,7 +2494,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ホパロン・アトラクタ（軌道の点群）',
+        label: 'ホパロン写像の軌道（平方根を含む漸化式）',
         flat: true,
         view: { dims: 3, half: 1.35 },
         items: [
@@ -2506,7 +2506,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'コラッツ数列（初項を変えて 1 に着くまでを比べる）',
+        label: 'コラッツ数列（初項と 1 に達するまでの回数）',
         flat: true,
         view: { dims: 3, half: 24 },
         items: [
@@ -2515,7 +2515,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '偶数項と奇数項を別々に定義する（a₁ を動かす）',
+        label: '偶数項と奇数項を別々に定める漸化式',
         flat: true,
         view: { dims: 3, half: 12 },
         items: [
@@ -2526,7 +2526,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'a₁ を変えると、どちら側から 2 に近づく？',
+        label: '2項間漸化式の極限（aₙ₊₁ = aₙ/2 + 1）',
         flat: true,
         view: { dims: 3, half: 12, xy: [-1, 14, -11, 11] },
         items: [
@@ -2536,7 +2536,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '1/n と 1/n² の部分和はどう違う？',
+        label: '調和級数の発散と Σ1/n² の収束',
         flat: true,
         view: { dims: 3, half: 30 },
         items: [
@@ -2545,7 +2545,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合の縁 |z₂₀| = 2（2D）',
+        label: 'マンデルブロ集合の境界の近似（|z₂₀| = 2 の曲線）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [
@@ -2561,7 +2561,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '常微分方程式',
     samples: [
       {
-        label: 'ローレンツ・アトラクター — b を小さくすると、2 枚の羽の間を飛び回っていた道が、片方の羽の真ん中に吸い込まれて止まる（境目は b ≈ 24.7）',
+        label: 'ローレンツ方程式（カオスと安定な平衡点）',
         openFolder: true,
         play: 'b',
         view: { dims: 3, half: 50, xy: [-28, 28, -28, 28] },
@@ -2574,7 +2574,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '減衰振動 x″ = −x − x′/5（初期値を 3 通り）',
+        label: '減衰振動（初期変位の異なる 3 つの解）',
         items: [
           {
             latex: "x''=-x-\\frac{x'}{5},\\ y'=1",
@@ -2583,12 +2583,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: "傾きの場 y′ = x − y と解曲線",
+        label: "方向場と解曲線（y′ = x − y）",
         items: [{ latex: "y'=x-y", options: { color: '#388c46', ode: { init: ['\\left[-4,-2,0,2,4\\right]'] } } }],
       },
       // 初期条件・境界条件を式に書く（#168）
       {
-        label: 'ロジスティック y′ = y(1 − y) − h、y(0) = 0.2, 0.5, 0.8（初期条件を式に書く）— 毎年とる量 h を ▶ で増やすと、落ち着く高さ（灰色の上の線）が下がり、少ないところから始めた解から順に滅びる。h が 1/4 を超えると、どの解も落ちていく',
+        label: '収穫項のあるロジスティック方程式',
         flat: true,
         openFolder: true,
         play: 'h',
@@ -2600,7 +2600,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '境界値問題: 解が 1 つ（y″ + y = 0、y(0) = 1、y(π/2) = 0 は y = cos x）— 初めの傾き a を ▶ で変えて撃つと（橙）、右の的（黒い点）に当たるのは a = 0 の 1 回だけ',
+        label: '境界値問題とシューティング法（解が 1 つ）',
         flat: true,
         openFolder: true,
         play: 'a',
@@ -2613,13 +2613,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '境界値問題: 解が無数（y(0) = 0、y(π) = 0 は c sin x。何本か重ねる）',
+        label: '境界値問題（解が無数にある場合）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
         items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=0", options: { color: '#2d70b3' } }],
       },
       {
-        label: '境界値問題: 解が無い（y(0) = 0、y(π) = 1。1 行目の説明に理由）— 右端を b に替えると解はある（赤）。b を ▶ で π に近づけると、波の高さ 1/sin b が限りなく伸びて、π ではなくなる',
+        label: '境界値問題（解が存在しない場合）',
         flat: true,
         openFolder: true,
         play: 'b',
@@ -2634,7 +2634,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST14
       {
-        label: '傾きの場 dy/dx = x² − y — どの解も、しばらくすると放物線 y = x² − 2x + 2（灰色）に沿う（ずれは e^{−x} で消える）',
+        label: '方向場と解の漸近挙動（dy/dx = x² − y）',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [
@@ -2643,7 +2643,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ファン・デル・ポール振動子 ẍ − μ(1 − x²)ẋ + x = 0 — 1 本の式の解は x の動く範囲（x 軸の上の赤）。相平面 (x, ẋ)（青）では内側から巻いて 1 つの輪（リミットサイクル）に落ち着き、μ を上げると輪が角ばる（緩和振動）',
+        label: 'ファン・デル・ポール方程式（リミットサイクル）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4.5 },
@@ -2654,7 +2654,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '強制ダフィング振動子 ẍ + δẋ − x + x³ = γ cos ωt — 相平面 (x, ẋ)（青）で、x = ±1 の 2 つの井戸の間を不規則に行き来する（赤は x の動く範囲）。γ を 0.2 ほどに下げると片方の井戸で揺れるだけ',
+        label: '強制ダフィング方程式（周期外力によるカオス）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2.5 },
@@ -2667,7 +2667,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '振り子の相図 ẋ = y, ẏ = −sin x — 閉じた輪（左右に揺れる）と、上下に波打って流れる線（回り続ける）。境目の線（セパラトリクス）が (±π, 0) を結ぶ',
+        label: '振り子の相図（セパラトリクス）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-7, 7, -3.5, 3.5] },
         items: [
@@ -2686,7 +2686,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     samples: [
       // 吸引域
       {
-        label: '吸引域: 二重井戸 x″ = x − x³ − c x′（c のスライダーで、2 つの井戸の吸引域の縞が変わる）',
+        label: '二重井戸の吸引域（減衰係数 c による変化）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -2696,7 +2696,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '吸引域: 振り子 x″ = −sin x − c x′（c のスライダーで、谷ごとの渦の縞が変わる）',
+        label: '減衰振り子の吸引域',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 10, xy: [-10, 10, -6, 6] },
@@ -2706,20 +2706,20 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '吸引域: ダフィング x″ = x − x³ − 0.3 x′（広い範囲。2 つの井戸の縞が細く巻く）',
+        label: 'ダフィング方程式の吸引域（広い範囲の縞模様）',
         flat: true,
         view: { dims: 3, half: 10, xy: [-10, 10, -6, 6] },
         items: [{ latex: "x'=y,\\ y'=x-x^3-0.3y", options: { color: '#2d70b3', basin: { time: 30 } } }],
       },
       {
-        label: '吸引域: ファン・デル・ポール x″ = (1 − x²) x′ − x（原点以外は全部 1 つの輪に落ちる）',
+        label: 'ファン・デル・ポール方程式の吸引域',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [{ latex: "x'=y,\\ y'=\\left(1-x^2\\right)y-x", options: { color: '#2d70b3', basin: { time: 40 } } }],
       },
       // FTLE
       {
-        label: 'FTLE: ダブルジャイア（流れの分かれ目と、点のかたまりを流す。⚙ の ▶）',
+        label: '有限時間リアプノフ指数（定常なダブルジャイア）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1 },
@@ -2731,7 +2731,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'FTLE: 時間で動くダブルジャイア（ε のスライダーで渦の左右の揺れ。T = 15。市松の点を流す。⚙ の ▶）',
+        label: '有限時間リアプノフ指数（周期的に揺れる渦）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1, xy: [0, 2, 0, 1] },
@@ -2746,7 +2746,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'FTLE: 鞍点 x′ = y, y′ = x − x³（前向きと後ろ向きの分かれ目の線が、鞍点で交わる。市松の点を流す。⚙ の ▶）',
+        label: '有限時間リアプノフ指数と鞍点の安定・不安定多様体',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [
@@ -2758,13 +2758,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // LIC
       {
-        label: 'LIC: 減衰のある振り子の場 (y, −sin x − 0.2y)（流れの筋と矢印。2D）',
+        label: '線積分畳み込み法（減衰振り子の流れ）',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [{ latex: '\\left(y,-\\sin x-0.2y\\right)', options: { color: '#2d70b3', field: { draw: 'both', count: 12 } } }],
       },
       {
-        label: 'LIC: 同じ向きに回る 2 つの渦（流れの筋）',
+        label: '線積分畳み込み法（同じ向きに回る 2 つの渦）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -2776,7 +2776,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'LIC: ローレンツの場の z = c の断面（(σ(y − x), x(ρ − c) − y)。c のスライダー）',
+        label: 'ローレンツ方程式の水平断面の流れ（z = c）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 30 },
@@ -2787,7 +2787,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ポアンカレ断面
       {
-        label: 'ポアンカレ断面: ローレンツ（z = 27 を上向きに横切る点。ストレンジアトラクタの断面）',
+        label: 'ポアンカレ断面（ローレンツ方程式と平面 z = 27）',
         flat: true,
         view: { dims: 3, half: 30 },
         items: [
@@ -2798,7 +2798,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ポアンカレ断面: 上田の方程式 x″ + 0.05 x′ + x³ = 7.5 cos t（周期 2π ごと）',
+        label: 'ストロボ写像（上田の方程式のカオス）',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [
@@ -2809,7 +2809,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ポアンカレ断面: エノン・ハイレス（4 次元の状態。エネルギー h のスライダーで、輪から砂のような模様へ）',
+        label: 'ポアンカレ断面（エノン–ハイレス系）',
         flat: true,
         openFolder: true,
         view: { dims: 4, half: 0.7 },
@@ -2828,7 +2828,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST14
       {
-        label: '空間のベクトル場 (−y, x, 0.2z) — z 軸のまわりを回りながら、xy 平面から上下へゆっくり離れていく（流線はらせん）',
+        label: '上下へ広がるらせんの流線 (−y, x, 0.2z)',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\bm{F}(x, y, z) = (-y, x, 0.2 z)`, options: { color: '#2d70b3', field: { count: 5 } } }],
       },
@@ -2842,7 +2842,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '連立方程式・不等式',
     samples: [
       {
-        label: 'ヴィヴィアーニの曲線（球と円柱の交わり）',
+        label: 'ヴィヴィアーニの曲線（球面と円柱面の交線）',
         view: { dims: 3, half: 3 },
         items: [
           { latex: 'x^2+y^2+z^2=4', options: { color: '#2d70b3', opacity: 0.3 } },
@@ -2851,21 +2851,21 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'sin x = cos y = tan z（交わる線）',
+        label: '連立方程式 sin x = cos y = tan z の解曲線',
         items: [{ latex: '\\sin x=\\cos y=\\tan z', options: { color: '#6042a6', lineWidth: 4 } }],
       },
-      { label: '領域 x ≤ y ≤ z', items: [{ latex: 'x\\le y\\le z', options: { color: '#c74440' } }] },
+      { label: '連続する不等式の領域 x ≤ y ≤ z', items: [{ latex: 'x\\le y\\le z', options: { color: '#c74440' } }] },
       {
-        label: 'シュタインメッツの立体（2 本の円柱の共通部分）',
+        label: 'シュタインメッツの立体（連立不等式・半径 3）',
         items: [{ latex: 'x^2+y^2\\le9,x^2+z^2\\le9', options: { color: '#fa7e19' } }],
       },
       {
-        label: '領域 0 ≤ z ≤ sin x cos y',
+        label: '不等式の領域 0 ≤ z ≤ sin x cos y',
         items: [{ latex: '0\\le z\\le\\sin x\\cos y', options: { color: '#2d70b3' } }],
       },
-      { label: '半球 x² + y² + z² = 4, z ≥ 0', items: [{ latex: 'x^2+y^2+z^2=4,z\\ge0', options: { color: '#388c46' } }] },
+      { label: '半球面 x² + y² + z² = 4, z ≥ 0', items: [{ latex: 'x^2+y^2+z^2=4,z\\ge0', options: { color: '#388c46' } }] },
       {
-        label: '線分 y = x, z = 0, 0 ≤ x ≤ 1 と、点 x = y = z = 1',
+        label: '連立した条件による線分と点',
         items: [
           { latex: 'y=x,z=0,0\\le x\\le1', options: { color: '#c74440', lineWidth: 5 } },
           { latex: 'x=y=z=1', options: { color: '#2d70b3', lineWidth: 6 } },
@@ -2873,7 +2873,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST9: 波括弧で並べた連立・集合の書き方 ----
       {
-        label: '球と 2 枚の平面の交わり（波括弧の連立 3 本。答えは 2 点）',
+        label: '連立方程式の解（球面と 2 枚の平面の共通点）',
         view: { dims: 3, half: 4 },
         items: [
           { latex: 'x^2+y^2+z^2=9', options: { color: '#2d70b3', opacity: 0.2 } },
@@ -2881,37 +2881,37 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '円柱の中身 x² + y² ≤ 1, 0 ≤ z ≤ 2（波括弧の連立不等式）',
+        label: '円柱体の連立不等式（底面と高さの条件）',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\begin{cases} x^2 + y^2 \le 1 \\ 0 \le z \le 2 \end{cases}`, options: { color: '#fa7e19' } }],
       },
       {
-        label: '楕円体の上半分 x²/4 + y²/2 + z² ≤ 1, z ≥ 0',
+        label: '楕円体の上半分の連立不等式',
         view: { dims: 3, half: 2.5 },
         items: [{ latex: String.raw`\begin{cases} \frac{x^2}{4} + \frac{y^2}{2} + z^2 \le 1 \\ z \ge 0 \end{cases}`, options: { color: '#388c46' } }],
       },
       {
-        label: '座標が全部 0 以上で和が 1 以下の四面体（不等式 4 本）',
+        label: '四面体の連立不等式（座標が 0 以上で和が 1 以下）',
         view: { dims: 3, half: 1.5 },
         items: [{ latex: String.raw`\begin{cases} x \ge 0 \\ y \ge 0 \\ z \ge 0 \\ x + y + z \le 1 \end{cases}`, options: { color: '#6042a6' } }],
       },
       {
-        label: '集合の内包表記で書いた平面 {(x, y, z) ∈ ℝ³ | 2x − y + 3z = 1}',
+        label: '集合の内包的記法による平面 2x − y + 3z = 1',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\left\{ (x, y, z) \in \mathbb{R}^3 \;\middle|\; 2x - y + 3z = 1 \right\}`, options: { color: '#2d70b3' } }],
       },
       {
-        label: '閉じた球を名前で定義 B̄₂(0) = {x ∈ ℝ³ | ‖x‖ ≤ 2}（太字の x は (x, y, z)）',
+        label: '閉球の定義 B̄₂(0)（ノルムによる条件）',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\overline{B}_2(\bm{0}) = \left\{ \bm{x} \in \mathbb{R}^3 \;\middle|\; \|\bm{x}\| \le 2 \right\}`, options: { color: '#c74440' } }],
       },
       {
-        label: '区間の直積で作る直方体 Q = [−1, 1] × [0, 2] × [−0.5, 1.5]',
+        label: '区間の直積による直方体',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`Q = [-1, 1] \times [0, 2] \times [-0.5, 1.5]`, options: { color: '#fa7e19' } }],
       },
       {
-        label: '1 点だけの集合 {(1, −2, 0.5)}',
+        label: '1 点だけからなる集合',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`\{ (1, -2, 0.5) \}`, options: { color: '#c74440', lineWidth: 8 } }],
       },
@@ -2923,12 +2923,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '注目する点',
     samples: [
       {
-        label: '極大・極小・零点 y = x³ − 3x（曲線を押す）',
+        label: '三次関数の極大・極小と零点（y = x³ − 3x）',
         flat: true,
         items: [{ latex: 'y=x^3-3x', options: { color: '#2d70b3', lineWidth: 3 } }],
       },
       {
-        label: '円と直線の交点 x² + y² = 4 と y = x（円を選ぶと交点が出る）',
+        label: '円と直線の交点（x² + y² = 4 と y = x）',
         flat: true,
         items: [
           { latex: 'x^2+y^2=4', options: { color: '#c74440', lineWidth: 3 } },
@@ -2936,32 +2936,32 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'リサジュー図形 (cos t, sin 2t)（x・y の極値と自分と交わる点）',
+        label: 'リサジュー図形 1:2（極値と自己交点）',
         flat: true,
         items: [{ latex: '\\left(\\cos t,\\sin 2t\\right)', options: { color: '#6042a6', lineWidth: 3, ranges: { t: TWO_PI } } }],
       },
       {
-        label: 'リマソン r = 1 + 0.5 cos θ（極座標の x・y・r の極値）',
+        label: 'パスカルの蝸牛形 r = 1 + 0.5 cos θ の極値',
         flat: true,
         items: [{ latex: 'r=1+0.5\\cos\\theta', options: { color: '#388c46', lineWidth: 3 } }],
       },
       {
-        label: '範囲つきの放物線 y = x²｛0 < x ≤ 1｝（端点は ○ と ●）',
+        label: '定義域を制限した放物線（端点の ○ と ●）',
         flat: true,
         items: [{ latex: 'y=x^2\\left\\{0<x\\le1\\right\\}', options: { color: '#c74440', lineWidth: 3 } }],
       },
       {
-        label: '領域 y ≤ x, y ≥ x²（角は ●）',
+        label: '連立不等式の領域（境界を含む）',
         flat: true,
         items: [{ latex: 'y\\le x,y\\ge x^2', options: { color: '#2d70b3' } }],
       },
       {
-        label: '領域 y < x, y > x²（角は ○）',
+        label: '連立不等式の領域（境界を含まない）',
         flat: true,
         items: [{ latex: 'y<x,y>x^2', options: { color: '#fa7e19' } }],
       },
       {
-        label: '重なる線 y = |x| と y = x（x ≥ 0 は重なり。押すと「式 N と重なっている」）',
+        label: '絶対値関数と直線の重なり（y = |x| と y = x）',
         flat: true,
         items: [
           { latex: 'y=\\left|x\\right|', options: { color: '#c74440', lineWidth: 3 } },
@@ -2975,75 +2975,75 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '座標系',
     samples: [
       {
-        label: 'アルキメデスのらせん r = θ（θ を使うと自動で極座標）',
+        label: 'アルキメデスの螺旋（極方程式 r = θ）',
         items: [{ latex: 'r=\\theta', options: { color: '#c74440', lineWidth: 4 } }],
         flat: true,
       },
       {
-        label: 'でこぼこの球 r = 1 + sin 3θ sin 4φ / 3（自動で球座標）',
+        label: '球座標の曲面 r = 1 + (sin 3θ sin 4φ)/3',
         items: [{ latex: 'r=1+\\frac{\\sin\\left(3\\theta\\right)\\sin\\left(4\\phi\\right)}{3}', options: { color: '#2d70b3' } }],
       },
       {
-        label: '球座標の (t, t, t)（まっすぐな線がらせんに）',
+        label: '球座標での直線 (t, t, t) の像',
         items: [{ latex: '\\left(t,t,t\\right)', options: { color: '#c74440', lineWidth: 4, ranges: { t: ['0', '5'] } } }],
         coord: { preset: 'sphere', morph: 0, play: true },
       },
       {
-        label: '球座標の x = 2（平面が球に）',
+        label: '球座標の座標曲面 r = 2（球面）',
         items: [{ latex: 'x=2', options: { color: '#2d70b3' } }],
         coord: { preset: 'sphere', morph: 1 },
       },
       {
-        label: '円柱座標の x = 1 + cos 3y',
+        label: '円柱座標の曲面 r = 1 + cos 3θ',
         items: [{ latex: 'x=1+\\cos\\left(3y\\right)', options: { color: '#388c46' } }],
         coord: { preset: 'cylinder', morph: 1 },
       },
       {
-        label: '極座標のバラ曲線 x = cos 2y（2D 表示）',
+        label: '四葉のバラ曲線（極座標の r = cos 2θ）',
         items: [{ latex: 'x=\\cos\\left(2y\\right)', options: { color: '#6042a6', lineWidth: 4 } }],
         // 半径の負の側も描く（r < 0 の所が残りの 2 枚の花びら）
         coord: { preset: 'cylinder', morph: 0, play: true, flat: true, ranges: [['-5', '5'], ['0', '2\\pi'], ['-5', '5']] },
       },
       {
-        label: 'トーラス座標の τ = 1（入れ子のトーラスの 1 枚）',
+        label: 'トーラス座標の座標曲面 τ = 1',
         items: [{ latex: '\\tau=1', options: { color: '#fa7e19' } }],
         coord: { preset: 'toroidal', morph: 0, play: true },
       },
       {
-        label: '楕円座標の μ = 1 と、曲がった方眼（2D 表示）',
+        label: '楕円座標の座標曲線 μ = 1',
         items: [{ latex: '\\mu=1', options: { color: '#c74440', lineWidth: 4 } }],
         coord: { preset: 'ellipticCylinder', morph: 0, play: true, flat: true },
       },
       // ---- 文書 23 の ST8: θ・φ・ρ で自動で極・円柱・球座標になる式と、曲がった方眼の媒介変数の面 ----
       {
-        label: '5 枚の花びら r = cos 5θ（係数が奇数なら花びらはその数、偶数なら 2 倍）',
+        label: '五葉のバラ曲線 r = cos 5θ',
         flat: true,
         view: { dims: 3, half: 1.2 },
         items: [{ latex: String.raw`r = \cos(5\theta)`, options: { color: '#c74440', lineWidth: 3 } }],
       },
       {
-        label: 'カージオイド r = 1 − cos θ（θ = 0 で r = 0 になり、原点でとがる）',
+        label: 'カージオイド r = 1 − cos θ',
         flat: true,
         view: { dims: 3, half: 2.2, xy: [-2.6, 0.9, -1.6, 1.6] },
         items: [{ latex: String.raw`r = 1 - \cos\theta`, options: { color: '#2d70b3', lineWidth: 3 } }],
       },
       {
-        label: '円柱座標の z = θ — 1 周で高さが 2π 上がる螺旋面（θ を使うと 3D では自動で円柱座標）',
+        label: '円柱座標の常螺旋面 z = θ',
         view: { dims: 3, half: 6.5 },
         items: [{ latex: String.raw`z = \theta`, options: { color: '#6042a6' } }],
       },
       {
-        label: '円柱座標の z = sin 4θ / (1 + r²) — 1 周で 4 回波打ち、中心から離れるほど平らになる（中心では向きで高さが違い、面がとがる）',
+        label: '円柱座標の曲面 z = sin 4θ / (1 + r²)',
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`z = \frac{\sin(4\theta)}{1 + r^2}`, options: { color: '#1a9ea0' } }],
       },
       {
-        label: '球座標の ρ = sin 2φ — z ≥ 0 の側のドーナツ（φ = 0 の真上と φ = π/2 の水平の向きで ρ = 0。ρ を使うと自動で球座標）',
+        label: '球座標の曲面 ρ = sin 2φ',
         view: { dims: 3, half: 1.2 },
         items: [{ latex: String.raw`\rho = \sin(2\phi)`, options: { color: '#fa7e19' } }],
       },
       {
-        label: '放物線座標の方眼 ((u² − v²)/2, uv) — u 一定の放物線と v 一定の放物線が直角に交わる',
+        label: '放物線座標の格子線',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [
@@ -3054,7 +3054,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '楕円座標の方眼 (cosh u cos v, sinh u sin v) — 焦点 (±1, 0) を共有する楕円（u 一定）と双曲線（v 一定）',
+        label: '楕円座標の格子線（共焦点の楕円と双曲線）',
         flat: true,
         view: { dims: 3, half: 2.5 },
         items: [
@@ -3073,7 +3073,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '複素数・特殊関数',
     samples: [
       {
-        label: '複素平面の eⁱᵗ（単位円）と、t で持ち上げたらせん',
+        label: 'オイラーの公式と単位円・らせん',
         items: [
           { latex: 'e^{it}', options: { color: '#c74440', lineWidth: 4, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
           {
@@ -3083,7 +3083,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素平面の点 c, c², 1/c（c をドラッグ）と単位円',
+        label: '複素数の 2 乗と逆数（絶対値と偏角の変化）',
         items: [
           { latex: 'c=0.8+0.6i', param: 'c' },
           { latex: 'c', options: { color: '#c74440', lineWidth: 4 } },
@@ -3093,7 +3093,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素平面の等角写像 (u + iv)²（格子線の像）',
+        label: '2 乗写像による右半平面の格子の像（放物線）',
         items: [
           {
             latex: '\\left(u+iv\\right)^2',
@@ -3102,7 +3102,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素積分とコーシーの定理 ∮_{|z|=a} (z + 1)/(z(z − 2)) dz（半径 a を広げて極 2 をまたぐと −πi から 2πi に飛ぶ。▶ で途中までの値）',
+        label: '留数定理（積分路の半径と極 0・2）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-4, 4, -4, 7] },
         integral: 1,
@@ -3112,7 +3112,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '実積分 ∫_{−∞}^{∞} dx/(1 + x²) = π を半円の経路で（中の極 i の留数 −i/2。R を広げても値は π）',
+        label: '留数定理による実積分（半円の積分路）',
         flat: true,
         view: { dims: 3, half: 4 },
         integral: 1,
@@ -3127,14 +3127,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '多価関数の複素積分 ∮_{|z|=1} √z dz = −4/3（√ を経路に沿って続けると、1 周で符号が変わる。主値のままだと −4i/3。▶ で途中までの値）',
+        label: '多価関数 √z の複素線積分（解析接続）',
         flat: true,
         view: { dims: 3, half: 2 },
         integral: 1,
         items: [{ latex: '\\oint_{\\left|z\\right|=1}\\sqrt{z}\\,dz', options: { color: '#c74440' } }],
       },
       {
-        label: 'z̄ の積分は道の途中で決まる — 半径 R・角 T までの弧の上で ∫ z̄ dz = R²T i（R と T のスライダー。▶ で弧をたどる。等式の行が真偽を言う）',
+        label: '共役複素数 z̄ の線積分（円弧に沿う値）',
         flat: true,
         view: { dims: 3, half: 3.6 },
         integral: 3,
@@ -3149,7 +3149,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '主値の対数の跳び — e^{ia} を回すと、2Log z（青）は虚軸をまっすぐ上るが、Log(z²)（赤）は a = π/2 を越えた所で 2πi だけ下へ跳ぶ（a を ▶）',
+        label: '対数の主値 Log(z²) と 2 Log z の違い',
         flat: true,
         view: { dims: 3, half: 7 },
         items: [
@@ -3163,7 +3163,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素平面の Γ(1 + it)（縦は |Γ|）',
+        label: 'ガンマ関数の直線 1 + it 上の絶対値',
         items: [
           {
             latex: '\\Gamma\\left(1+it\\right)',
@@ -3172,28 +3172,28 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素数の陰関数 e^{ix} = y + iz（らせん）と (x + iy)² = z（放物線 2 本）',
+        label: '複素数の等式が表す空間曲線（らせんと放物線）',
         view: { dims: 3, half: 3 },
         items: [
           { latex: 'e^{ix}=y+iz', options: { color: '#c74440', lineWidth: 4 } },
           { latex: '\\left(x+iy\\right)^2-z=0', options: { color: '#2d70b3', lineWidth: 4 } },
         ],
       },
-      { label: '|Γ(x + iy)|', items: [{ latex: 'z=\\left|\\Gamma\\left(x+iy\\right)\\right|', options: { color: '#fa7e19' } }] },
+      { label: 'ガンマ関数の絶対値（複素平面の上のグラフ）', items: [{ latex: 'z=\\left|\\Gamma\\left(x+iy\\right)\\right|', options: { color: '#fa7e19' } }] },
       {
-        label: 'Γ(x + iy) の色分け（高さ |Γ|、色は偏角）',
+        label: 'ガンマ関数の偏角と絶対値',
         items: [{ latex: 'z=\\Gamma\\left(x+iy\\right)', options: { complexMode: 'abs' } }],
       },
       {
         // リーマン面（文書 1 の R2）: 2 つの値 ±√z を 2 枚の面にして、原点の周りでつなげる。高さ Re √z、隠れた座標 w に Im √z。
         // z と w の回転を再生すると、3 次元で交わって見える所（負の実軸の上）が 4 次元では離れているのが見える
-        label: '√(x + iy) のリーマン面（2 枚の面が原点の周りでつながる。4 次元で回す）',
+        label: '√z のリーマン面の 4 次元表示',
         view: { dims: 4, half: 3, play: ZW },
         items: [{ latex: 'z=\\sqrt{x+iy}', options: { complexMode: 're', riemannSurface: true } }],
       },
       {
         // 3 枚・分岐点 3 つ（1・ω・ω²）。リーマン・フルヴィッツで χ = 3 − 3·2 = −3
-        label: '∛((x + iy)³ − 1) のリーマン面（3 枚・分岐点 3 つ）',
+        label: '∛(z³ − 1) のリーマン面（3 葉と 3 つの分岐点）',
         // 分岐点は |z| = 1 の上なので、狭い範囲で見る（既定の ±10 では 3 枚の平面に見える）
         view: { dims: 3, half: 2 },
         items: [{ latex: 'z=\\sqrt[3]{\\left(x+iy\\right)^3-1}', options: { complexMode: 're', riemannSurface: true } }],
@@ -3201,31 +3201,31 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       {
         // ⚙「z を複素数 x + iy として読む」（文書 6 の Z6）: 式の欄は f(z) のまま、z = f(x + iy) として色分けする。
         // 2D は偏角の色の塗り（複素積分の図の下敷きと同じ）。極 ±i の周りで虹色が 1 周する（向きは零点と逆）
-        label: '1/(1 + z²) を複素関数 f(z) として（⚙「z を複素数として読む」。極 ±i、色は偏角）',
+        label: '有理関数 1/(1 + z²) の偏角と 1 位の極',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: '\\frac{1}{1+z^2}', options: { complexZ: true, complexMode: 'abs' } }],
       },
       {
         // 同じ ⚙ でリーマン面（文書 1 の R2）も使える: 2 枚・分岐点 ±1（e = 2）。無限遠では枝が入れ替わらないので、閉じた面は球（種数 0）
-        label: '√(z² − 1) のリーマン面（⚙「z を複素数として読む」。2 枚・分岐点 ±1・種数 0）',
+        label: '√(z² − 1) のリーマン面（分岐点 ±1）',
         view: { dims: 3, half: 2.5 },
         items: [{ latex: '\\sqrt{z^2-1}', options: { complexZ: true, complexMode: 're', riemannSurface: true } }],
       },
       {
         // 方程式で書くリーマン面（文書 1 の R4・D5）: w³ + w = z は w を z の主値の式で書けない。3 枚・分岐点 ±2i/(3√3)（e = 2）。
         // 無限遠で 3 枚が巡回する（e = 3）ので、閉じた面は球（種数 0）
-        label: '{(z, w) | w³ + w = z} のリーマン面（主値の式が無い 3 枚の面）',
+        label: '3 次方程式 w³ + w = z のリーマン面',
         view: { dims: 3, half: 2 },
         items: [{ latex: '\\left\\{\\left(z,w\\right)\\mid w^3+w=z\\right\\}', options: { riemannSurface: true } }],
       },
-      { label: '|ζ(x + iy)|', items: [{ latex: 'z=\\left|\\zeta\\left(x+iy\\right)\\right|', options: { color: '#2d70b3' } }] },
+      { label: 'ゼータ関数の絶対値（複素平面の上のグラフ）', items: [{ latex: 'z=\\left|\\zeta\\left(x+iy\\right)\\right|', options: { color: '#2d70b3' } }] },
       {
-        label: 'ベッセル関数 J₀ の膜',
+        label: '円形膜の軸対称な振動（ベッセル関数 J₀）',
         items: [{ latex: 'z=2\\operatorname{besselJ}\\left(0,2\\sqrt{x^2+y^2}\\right)', options: { color: '#c74440' } }],
       },
       {
-        label: '球面調和関数 Y₃² の形',
+        label: '球面調和関数 Y₃² の実部（方向ごとの大きさ）',
         items: [
           {
             latex:
@@ -3243,7 +3243,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST15（複素数の点・曲線・方程式の解、複素関数の大きさ・偏角・枝の切れ目、特異点、リーマン面、留数）
       {
-        label: '複素数 1 + 2i を平面の点 (1, 2) に — 2 乗 (1 + 2i)² = −3 + 4i（青）と共役 1 − 2i（緑）も点で',
+        label: '複素平面の点と共役複素数・2 乗',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 5 },
@@ -3255,7 +3255,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       {
         // 2 行目は足した行（比べる単位円）
-        label: '1 の 3 乗根 — z³ = 1 の解は、単位円（灰色）の上に 120° ずつ並ぶ 3 点',
+        label: '1 の 3 乗根（z³ = 1 の複素数解）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1.6 },
@@ -3266,13 +3266,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'eᶻ = z の解 — 実数の解は無いが、複素平面では共役の組が虚部およそ 2π おきに並び、上下へ無限に続く',
+        label: '超越方程式 eᶻ = z の複素数解',
         flat: true,
         view: { dims: 3, half: 16, xy: [-6, 8, -16, 16] },
         items: [{ latex: String.raw`z\in\mathbb C` }, { latex: 'e^z=z', options: { color: '#c74440', lineWidth: 4 } }],
       },
       {
-        label: '3 つの回る円の和 e^{it} + ½e^{3it} + ¼e^{−5it} — 大きい矢印の先に、3 倍の速さで回る矢印、その先に逆向きに 5 倍で回る矢印をつなぐと、先が紫の曲線を描く（▶ で時刻 s）。速さ 1, 3, −5 の差がどれも 2 の倍数なので、180° 回しても同じ形',
+        label: '回転するベクトルの和（振動数 1・3・−5）',
         flat: true,
         openFolder: true,
         play: 's',
@@ -3289,7 +3289,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジューコフスキーの翼 — 点 1 を通る円（灰色）を ζ + 1/ζ で写した曲線（赤）。点 1 の像 2 で後ろの縁がとがる。円の中心 −0.1 + bi を ▶ で上げると翼が反り、a を 0 にすると厚みが消えて 1 本の弧になる',
+        label: 'ジューコフスキー翼（中心の位置と反り・厚み）',
         flat: true,
         openFolder: true,
         play: 'b',
@@ -3304,12 +3304,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '1/(z² + 1) の大きさ |1/((x + iy)² + 1)| — 極 ±i の上で面が細い柱になって伸びる',
+        label: '有理関数 1/(z² + 1) の絶対値と極 ±i',
         view: { dims: 3, half: 2.5 },
         items: [{ latex: String.raw`z = \left| \frac{1}{(x + iy)^2 + 1} \right|`, options: { color: '#2d70b3' } }],
       },
       {
-        label: '除ける特異点と極 — (z² − 1)/(z − 1) は z = 1 で式が無いが値は z + 1 のまま続く（−1 を頂点にした円錐）、1/(z − 1) は z = 1 で無限大（1 の上の柱）。高さは大きさ、色は偏角',
+        label: '除去可能特異点と極',
         view: { dims: 3, half: 3 },
         items: [
           { latex: String.raw`z=\frac{\left(x+iy\right)^2-1}{\left(x+iy\right)-1}`, options: { color: '#388c46', complexMode: 'abs' } },
@@ -3317,14 +3317,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が 0 の線は原点で実軸に接する円で、原点に近づくほど細かく詰まり、間ではどんな値の近くも通る',
+        label: '真性特異点の近くの値（e^(1/z) の実部）',
         flat: true,
         view: { dims: 3, half: 0.6 },
         items: [{ latex: String.raw`z = \operatorname{Re}\left(e^{\frac{1}{x+iy}}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
       },
       {
         // 2・3 行目は足した行（円環の内と外の極）
-        label: '円環 1 < |z| < 2 — 極 1 と 2（点）の間の帯で、1/((z − 1)(z − 2)) のローラン展開が収束する',
+        label: 'ローラン展開の収束する円環（1 < |z| < 2）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2.5 },
@@ -3335,7 +3335,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'Re sin z に Arg(z̄ + 1) を足した面 — 偏角の切れ目（実軸の x < −1）で高さが 2π 跳ぶ',
+        label: '偏角の主値の不連続（Arg(z̄ + 1) の項をもつ面）',
         view: { dims: 3, half: 4, xy: [-4, 2, -1.5, 1.5] },
         items: [
           {
@@ -3345,36 +3345,36 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'Im √(z² − 1) の塗り分け — 主値の √ の切れ目（実軸の −1 < x < 1 と虚軸）を横切ると、色が反対の符号へ跳ぶ',
+        label: '分岐切断（√(z² − 1) の主値の虚部）',
         flat: true,
         view: { dims: 3, half: 2.5 },
         items: [{ latex: String.raw`z = \operatorname{Im}\left(\sqrt{(x+iy)^2 - 1}\right)`, options: { color: '#1a9ea0', heightColor: 'signed', bands: 12 } }],
       },
       {
-        label: '単位円板のポアソン核 (1 − |z|²)/|1 − z|² — 円の上の点 1 に向かって山が細く高くなる（円の上の他の点では 0、外では負）',
+        label: '単位円板のポアソン核',
         view: { dims: 3, half: 3, xy: [-1.5, 1.5, -1.5, 1.5] },
         items: [{ latex: String.raw`z = \frac{1 - (x^2+y^2)}{1 - 2x + x^2 + y^2}`, options: { color: '#c74440' } }],
       },
       {
-        label: '|(z − 1)/(z + 1)| の塗り分け — 色の段の境は、1 と −1 からの距離の比が一定の円（アポロニウスの円）。1 で 0、−1 で無限大',
+        label: 'アポロニウスの円と絶対値 |(z − 1)/(z + 1)|',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`z = \left| \frac{(x+iy) - 1}{(x+iy) + 1} \right|`, options: { color: '#2d70b3', heightColor: 'viridis', bands: 10 } }],
       },
       {
-        label: 'ケイリー変換 (z − i)/(z + i) の偏角の塗り分け — 偏角が同じ所は ±i を通る円の弧。上半平面は単位円板へ写る',
+        label: 'ケイリー変換の偏角の等高線（±i を通る円弧）',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
       },
       {
-        label: 'メビウス変換 z ↦ (z − 1)/(z + 1) の格子の像 — 縦と横の直線は、点 1（無限遠の像）を通る円に写る',
+        label: 'メビウス変換 (z − 1)/(z + 1) の格子の像',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: String.raw`z\mapsto\frac{z-1}{z+1}`, options: { color: '#2d70b3' } }],
       },
       {
-        label: '∮_{|z|=1} dz/(z − a) — 極 a が円の中なら 2πi、a を円の外へ動かすと 0（a のスライダー。▶ で途中までの値）',
+        label: '複素線積分 ∮ dz/(z − a)（極と閉曲線の位置）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2 },
@@ -3385,7 +3385,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '√z のリーマン面を実部で (r cos θ, r sin θ, √r cos(θ/2)) — θ を 0〜4π まで回すと、2 枚の葉が 1 つの面につながる',
+        label: '√z のリーマン面の実部（2 枚の葉）',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -3395,7 +3395,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'log z のリーマン面 (r cos θ, r sin θ, θ) — 高さを偏角にすると、1 周ごとに 2π 上がるらせん階段（ヘリコイド）が上下に続く',
+        label: 'log z のリーマン面（偏角を高さとする常らせん面）',
         view: { dims: 3, half: 6 },
         items: [
           {
@@ -3405,7 +3405,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '複素数の円 (x + iw)² + (y + iw₂)² = 1 — 座標を複素数にした 4 次元の面を、縦に w を見る向き（z–w を 90° 回す）・w₂ = 0 で切ると、実の円 x² + y² = 1 と双曲線 y² − w² = 1（x = 0）が (0, ±1) で交わる',
+        label: '複素数の円 x² + y² = 1 の断面（円と双曲線）',
         view: { dims: 5, half: 2, rotation: { [ZW]: 90 } },
         items: [{ latex: String.raw`(x + iw)^2 + (y + iw_2)^2 = 1`, options: { color: '#6042a6' } }],
       },
@@ -3419,12 +3419,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '4次元',
     samples: [
       {
-        label: '超球の断面（w を動かす）',
+        label: '4次元の超球の断面（w を固定）',
         dims: 4,
         items: [{ latex: 'x^2+y^2+z^2+w^2=4', options: { color: '#2d70b3' } }],
       },
       {
-        label: 'w = x² + y² + z² を等値面で（w の値ごとに 6 枚）',
+        label: 'x² + y² + z² の等値面（同心球面）',
         view: { dims: 4, half: 3 },
         items: [
           {
@@ -3438,7 +3438,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'w = sin x sin y sin z を、切らずに中まで見る（透かし）',
+        label: 'sin x sin y sin z の透過表示',
         view: { dims: 4, half: 3 },
         items: [
           {
@@ -3451,7 +3451,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'w = sin x sin y sin z + cos(2x + y)/3 の最大値投影',
+        label: '3 変数関数の最大値投影',
         view: { dims: 4, half: 3 },
         items: [
           {
@@ -3464,7 +3464,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジャイロイドの F をぼやけた面で（F の値の霧）',
+        label: 'ジャイロイドの式の値の分布（霧による表示）',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -3476,7 +3476,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '(x + iy)³ − z² = 1/2 の F = 0 を管で（複素数の F の値の霧。色は偏角）',
+        label: '複素数値の式の零点集合 (x + iy)³ − z² = 1/2',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -3488,7 +3488,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'w = sin(x + iy) + z の最小値投影（|w| が小さい所。色は偏角）',
+        label: '複素数値関数の絶対値の最小値投影',
         view: { dims: 4, half: 3 },
         items: [
           {
@@ -3501,7 +3501,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'w = sin x + cos y + z の断面の塗り分け',
+        label: 'sin x + cos y + z の断面の色分け',
         view: { dims: 4, half: 3 },
         items: [
           {
@@ -3515,7 +3515,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'クリフォードトーラス',
+        label: 'クリフォードトーラス（円の直積）の4次元回転',
         dims: 4,
         items: [
           {
@@ -3525,7 +3525,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '正八胞体（4次元の立方体）の回転',
+        label: '正八胞体（4次元の立方体）の頂点と辺の投影',
         // 辺 32 本: (t₁, t₂, t₃, t₄) を「辺だけ描く」で、1つの媒介変数だけを動かした線（残りは ±1）にする
         items: [
           {
@@ -3542,12 +3542,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST16: 4 次元の図形を w の断面で（w の値は ▶ で動かして開く。範囲は view.sliceRange） ----
       {
-        label: '単位の 3 次元球面 x² + y² + z² + w² = 1 を w で切る — ▶ で w が −1.2 → 1.2。切り口は半径 √(1 − w²) の球で、w = ±1 で 1 点に縮み、その外では何も無い',
+        label: '3次元球面 S³ の断面（赤道から極まで）',
         view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
         items: [{ latex: 'x^2+y^2+z^2+w^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
       },
       {
-        label: '4 次元の単体（x, y, z, w ≥ 0 と x + y + z + w ≤ 1 の連立）— w で切ると四面体 x + y + z ≤ 1 − w。▶ で w が 0 から 1 へ進むと縮んで 1 点になり、w < 0 と w > 1 では空（斜めの面が手前に来るよう xy を −90° 回してある）',
+        label: '4次元の単体の断面（連立不等式）',
         view: { dims: 4, rotation: { 0: -90 }, half: 1.2, playSlice: 3, sliceRange: [-0.1, 1.1] },
         items: [
           {
@@ -3557,32 +3557,32 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '正十六胞体（4 つの座標の絶対値の和が 2）— w で切ると、x, y, z の絶対値の和が 2 − |w| の正八面体。▶ で w を動かすと大きさだけが変わり、|w| = 2 で 1 点',
+        label: '正十六胞体の断面（座標の絶対値の和が一定）',
         view: { dims: 4, half: 2.5, playSlice: 3, sliceRange: [-2.4, 2.4] },
         items: [{ latex: '|x| + |y| + |z| + |w| = 2', options: { color: '#6042a6', opacity: 0.85 } }],
       },
       {
-        label: '正八胞体（座標の絶対値の最大が 1。4 次元の立方体）を長い対角線に垂直に切る — ▶ で切る位置を動かすと、頂点の近くでは正四面体、真ん中では正八面体',
+        label: '正八胞体の断面（対角線に垂直に切る）',
         view: { dims: 4, rotation: { [XW]: 30, [YW]: 35.26, [ZW]: 45 }, perspective: 0, half: 2.2, playSlice: 3, sliceRange: [-2.1, 2.1] },
         items: [{ latex: String.raw`\max(|x|, |y|, |z|, |w|) = 1`, options: { color: '#2d70b3', opacity: 0.85 } }],
       },
       {
-        label: 'デュオシリンダーの境界 max(x² + y², z² + w²) = 1 — w で切ると半径 1・高さ 2√(1 − w²) の円柱。▶ で平たくなり、|w| = 1 で円板',
+        label: 'デュオシリンダーの境界と円柱の断面（max の陰関数）',
         view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
         items: [{ latex: String.raw`\max(x^2+y^2, z^2+w^2) = 1`, options: { color: '#fa7e19', opacity: 0.85 } }],
       },
       {
-        label: '4 次元の錐 x² + y² − z² − w² = 0 — w で切ると一葉双曲面 x² + y² − z² = w²。▶ で w が 0 を通る時だけ、くびれが閉じて円錐になる',
+        label: '4次元の二次錐の断面（一葉双曲面と円錐面）',
         view: { dims: 4, half: 3, playSlice: 3, sliceRange: [-2, 2] },
         items: [{ latex: 'x^2 + y^2 - z^2 - w^2 = 0', options: { color: '#388c46', opacity: 0.85 } }],
       },
       {
-        label: 'クリフォードトーラスを連立の式で（x² + y² = 1 と z² + w² = 1）— w で切ると高さ z = ±√(1 − w²) の 2 つの円。▶ で寄って |w| = 1 で重なり、その外で消える',
+        label: 'クリフォードトーラスの断面（連立方程式）',
         view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
         items: [{ latex: String.raw`\begin{cases} x^2 + y^2 = 1 \\ z^2 + w^2 = 1 \end{cases}`, options: { color: '#c74440', lineWidth: 4 } }],
       },
       {
-        label: 'クリフォードトーラスを媒介変数で (cos t₁, sin t₁, cos t₂, sin t₂)（2 つの単位円の積）— 4 次元の遠近で 3 次元に写すと輪に見え、xw を回すと輪が傾きながら厚みを変える',
+        label: 'クリフォードトーラスの媒介変数表示と透視投影',
         view: { dims: 4, rotation: { [YZ]: 20 }, perspective: 30, half: 2, play: XW },
         items: [
           {
@@ -3592,7 +3592,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '重なって見える 2 つの輪 — w だけが a と −a で違う。左の透視では大きさが分かれ、右の「透視なし」ではぴったり重なる（a を動かす）',
+        label: '4次元の透視投影と平行投影の比較',
         view: { dims: 4, half: 3 },
         beside: { n: 4, compare: { v: 1, with: 'look' } },
         items: [
@@ -3608,7 +3608,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '多次元の図形・関数',
     samples: [
       {
-        label: 'クラインの壺（4次元では自分と交わらない）',
+        label: 'クラインの壺の4次元への埋め込み',
         items: [
           {
             latex:
@@ -3619,7 +3619,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [ZW]: 0, [YZ]: 25 }, perspective: 30, half: 4, play: ZW },
       },
       {
-        label: 'ホップのトーラス（3次元球面 S³ の中の入れ子のトーラス）',
+        label: '3次元球面 S³ の中の入れ子のトーラス（ホップ）',
         // S³ の点 (cos a·e^{iu}, sin a·e^{iv})。a を変えると、S³ を埋めつくすトーラスの族になる
         items: [
           ['0.35', '#c74440'],
@@ -3632,7 +3632,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [XW]: 0, [YZ]: 20 }, perspective: 55, half: 2.2, play: XW },
       },
       {
-        label: 'リーマン面 √z（複素関数 z = w² のグラフ。4次元の曲面）',
+        label: '√z のリーマン面（z = w² のグラフ）',
         // w = u + iv として (Re w², Im w², Re w, Im w)。3次元では自分と交わって見えるが、4次元では交わらない
         items: [
           {
@@ -3648,7 +3648,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [ZW]: 0, [YZ]: 15 }, perspective: 0, half: 2.5, play: ZW },
       },
       {
-        label: 'フェルマー曲面 z₁³ + z₂³ = 1（カラビ・ヤウ多様体の絵でおなじみの形。9 枚）',
+        label: 'フェルマー三次曲線の媒介変数表示（9 枚の面）',
         // z₁ = e^{2πik₁/3} cos(u + iv)^{2/3}, z₂ = e^{2πik₂/3} sin(u + iv)^{2/3} の (Re z₁, Re z₂, Im z₁, Im z₂)。
         // k₁, k₂ = 0, 1, 2 の 9 枚で1つの曲面になる
         items: [0, 1, 2].flatMap((k1) =>
@@ -3671,18 +3671,18 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [ZW]: 35, [YZ]: 20 }, perspective: 0, half: 2, play: ZW },
       },
       {
-        label: '3変数の関数 w = sin x + sin y + sin z の等値面（w を動かす）',
+        label: 'sin x + sin y + sin z の等値面',
         dims: 4,
         items: [{ latex: 'w=\\sin x+\\sin y+\\sin z', options: { color: '#fa7e19' } }],
       },
       {
-        label: '5次元の超球の断面（w と w₂ を動かす）',
+        label: '5次元の超球の断面（w と w₂ を固定）',
         dims: 5,
         items: [{ latex: 'x^2+y^2+z^2+w^2+w_2^2=9', options: { color: '#2d70b3' } }],
       },
       // ---- 文書 23 の ST16 ----
       {
-        label: 'ホップ・ファイブレーションのトーラス（S³ を立体射影）— 格子の v が一定の線がホップの繊維の円で、どの 2 本も 1 回ずつ絡む。a を ▶ で動かすと、a が小さい時の穴の細い大きな輪から、a → π/2 で単位円に沿った細い輪へ縮む',
+        label: 'ホップファイブレーション（立体射影したトーラス）',
         view: { dims: 3, half: 3 },
         items: [
           { latex: 'a=0.785', param: 'a', options: { slider: { min: 0.3, max: 1.45, complex: false, stack: false } } },
@@ -3694,7 +3694,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         play: 'a',
       },
       {
-        label: 'z ↦ z² のグラフ (u, v, u² − v², 2uv)（ℂ² の中の曲面）— zw を回すと、3 次元の影の高さが実部の鞍 u² − v² から虚部の鞍 2uv へ移る',
+        label: '複素関数 z² のグラフ（4 次元の曲面）',
         view: { dims: 4, rotation: { [YZ]: 0 }, perspective: 0, half: 2.5, play: ZW },
         items: [
           {
@@ -3704,18 +3704,18 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'SU(2) を |x + iw|² + |y + iw₂|² = 1 で（5 次元。z を使わない）— 切り口は円柱 x² + y² = 1 − w² − w₂²。▶ で w を動かすと細くなって消える',
+        label: 'SU(2) の断面（|α|² + |β|² = 1 と円柱面）',
         view: { dims: 5, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
         items: [{ latex: '|x + iw|^2 + |y + iw_2|^2 = 1', options: { color: '#388c46', opacity: 0.85 } }],
       },
       {
-        label: '6 次元のフェルマー型 (x + iw)³ + (y + iw₂)³ + (z + iw₃)³ = 1 — 切り口は実部と虚部がともに 0 の曲線。w ≠ 0 では虚部が 0 の所が 2 枚の平面 x = ±w/√3 なので曲線は 2 本で、▶ で w を動かすと寄ったり離れたりする',
+        label: 'フェルマー三次曲面の断面（3 つの複素変数）',
         view: { dims: 6, half: 3, playSlice: 3, sliceRange: [-1, 1] },
         items: [{ latex: '(x + iw)^3 + (y + iw_2)^3 + (z + iw_3)^3 = 1', options: { color: '#6042a6', opacity: 0.85 } }],
       },
       // ---- 多変数関数の定義の行の見方（文書 44 の CN11） ----
       {
-        label: '4 変数の関数の、値が c の面 — w と c のつまみを動かすと、面が 2 枚に割れたり、1 枚につながったりする',
+        label: '4 変数関数の等位集合とその断面',
         view: { dims: 3, half: 4 },
         items: [
           {
@@ -3725,7 +3725,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '2 つの数を返す関数を、両方とも決める — 残る点は 1 本の線。成分 1 か成分 2 だけを決めると、線をふくむ面になる',
+        label: 'ベクトル値関数の等位集合（円柱面と平面の交線）',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -3735,7 +3735,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '交わって見える 8 の字 — 4 つ目の成分を色にすると、真ん中で重なる 2 点の色が違う。4 次元では触れていない',
+        label: '4次元の 8 の字曲線（4 つ目の成分を色で表示）',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -3751,17 +3751,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '多変数（媒介変数4つ以上）',
     samples: [
       {
-        label: '4次元の立方体の面 24 枚 (t₁, t₂, t₃, t₄) の回転',
+        label: '正八胞体の 24 枚の面の投影',
         items: [cube(4, '#2d70b3', 0.3)],
         view: { dims: 4, rotation: { [XW]: 20, [YZ]: 20 }, perspective: 40, half: 2.5, play: XW },
       },
       {
-        label: '4次元の立方体の影（外側の境界。xw を回す）',
+        label: '正八胞体の射影の外形（xw 平面での回転）',
         items: [{ ...cube(4, '#2d70b3', 0.45), options: { ...cube(4, '#2d70b3', 0.45).options, apparent: 'outline' } }],
         view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.5, play: XW },
       },
       {
-        label: '4 次元の立方体を xw で 20° 回した影（上）と断面 w = 0（下）— 同じ立方体でも幅が違う: 影の x の半幅は cos 20° + sin 20° ≈ 1.28、断面は 1/cos 20° ≈ 1.06。▶ で回すと、0° と 45° でだけ同じ幅になる',
+        label: '正八胞体の射影と断面の比較（xw 平面で 20° 回転）',
         // z をずらして上下に並べる（xw の回転で z は動かないので、並びは崩れない）
         items: [
           {
@@ -3773,7 +3773,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.6 },
       },
       {
-        label: '5 次元の球と多面体を番号の座標で — |x₁|ᵖ + … + |x₅|ᵖ = 1 の切り口。p = 1 で正軸体、p = 2 で球、p が大きいと立方体に近づく（p の ▶ と、w・w₂ のスライダーで動かす）',
+        label: '5次元の p ノルムの単位球面（番号つき座標と Σ）',
         items: [
           { latex: String.raw`x\in\mathbb{R}^5` },
           { latex: 'p=2', param: 'p', options: { slider: { min: 1, max: 8, complex: false, stack: false, step: 0.05, stepExpr: '0.05' } } },
@@ -3782,13 +3782,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 5, half: 1.4 },
       },
       {
-        label: '影の 1 点の上に、値は何個ある？ — 式の下の「断面」を押して左の影をつつくと、その上にある w が並ぶ。真ん中は 3 個、少し外は 4 個、ふちの外は 0 個。▶ で切る場所を変えると、球がふくらんでは縮む',
+        label: '3次元への射影とファイバー（影の 1 点に対応する w の個数）',
         items: [{ latex: 'x^2+y^2+z^2+\\left(w^2-1\\right)^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
         view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.5, 1.5] },
       },
       ...COMPLEX_SOURCES,
       {
-        label: '同じ w = z² − 1 を、実数と複素数で読みくらべる — (x, y, z, w) ∈ ℝ⁴ と決めた行の下では 2 枚の板（赤）、(z, w) ∈ ℂ² と決めた行の下では 2 本の放物線（紫）。上の 1 行が変わるだけで、式の意味が変わる',
+        label: '変数の宣言 ℝ⁴ と ℂ² の比較（w = z² − 1）',
         openFolder: true,
         items: [
           { latex: String.raw`\left(x,y,z,w\right)\in\mathbb{R}^4` },
@@ -3799,12 +3799,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, half: 3 },
       },
       {
-        label: 'いきなり現れて、いきなり消える球 — x² + y² + z² ≤ 1 と w² ≤ 1 を両方満たす所。▶ で w を動かすと、−1 から 1 の間はずっと同じ大きさで、出た瞬間に何もなくなる',
+        label: '球と区間の直積の断面（連立不等式）',
         items: [{ latex: String.raw`x^2+y^2+z^2\le1,\ w^2\le1`, options: { color: '#388c46' } }],
         view: { dims: 4, half: 1.6, playSlice: 3, sliceRange: [-1.6, 1.6] },
       },
       {
-        label: '進むほど広くなるらせん階段 — 曲面の下に、u と v の範囲を 1 行ずつ書く。v の端を u/4 にすると、階段の幅が回るほど広がる（a を ▶ で上へ伸びる）',
+        label: '螺旋階段状の曲面（幅が角に比例する範囲）',
         openFolder: true,
         items: [
           { latex: 'a=9', param: 'a', options: { slider: { min: 0.5, max: 12.5, complex: false, stack: false, step: 0.05, stepExpr: '0.05' } } },
@@ -3816,7 +3816,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         play: 'a',
       },
       {
-        label: '2 つの複素数の座標で見る曲線 w² = z³ − a z — 1 行目の (z, w) ∈ ℂ² で、z と w を複素数と決める。曲線は 4 つの実の座標の中の面で、見えているのは Im w を止めた切り口の線。球 |z|² + |w|² = R² と一緒に切っている（a・R の ▶ と、次元の設定の w = Im w のスライダーで動かす）',
+        label: '楕円曲線 w² = z³ − az の ℂ² での断面',
         items: [
           { latex: String.raw`\left(z,w\right)\in\mathbb{C}^2` },
           { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false, step: 0.02, stepExpr: '0.02' } } },
@@ -3827,7 +3827,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, half: 2.2 },
       },
       {
-        label: 'デュオシリンダーの影（w の向きに写すと円柱）',
+        label: 'デュオシリンダーの射影（円板の直積と円柱）',
         // 外側の境界で描くと、回転なしの影は円柱（r ≤ 1・|z| ≤ 1）の表面だけ。内側の面は無い
         items: [
           {
@@ -3844,18 +3844,18 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: {}, perspective: 0, half: 2, play: XW },
       },
       {
-        label: '4次元の立方体の断面（w を動かす）',
+        label: '正八胞体の断面（45° 回転した立方体を w で切る）',
         // w のスライダーで切った立体（xw 45° なので w = 0 で x の半幅 √2）。w の ▶ は利用者が押す（今のサンプルと同じ）
         items: [{ ...cube(4, '#2d70b3', 0.45), options: { ...cube(4, '#2d70b3', 0.45).options, apparent: 'section' } }],
         view: { dims: 4, rotation: { [XW]: 45 }, perspective: 0, half: 2.5 },
       },
       {
-        label: '5次元の立方体の面 80 枚 (t₁, …, t₅) の回転',
+        label: '5次元の立方体の 80 枚の面の投影',
         items: [cube(5, '#6042a6', 0.2)],
         view: { dims: 5, rotation: { [XW]: 20, [YZ]: 20, [YW2]: 35 }, perspective: 40, half: 3.5, play: XW },
       },
       {
-        label: 'デュオシリンダー（円板 × 円板。半径2つと角度2つ）',
+        label: 'デュオシリンダー（円板の直積の媒介変数表示）',
         // (t₃ e^{i t₁}, t₄ e^{i t₂}): 2つの円板の直積。表面は2つの「中身の詰まったトーラス」でできている
         items: [
           {
@@ -3872,7 +3872,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [XW]: 30, [YZ]: 25 }, perspective: 50, half: 2, play: XW },
       },
       {
-        label: '4次元の球の中身（半径 t₁ と3つの角度）',
+        label: '4次元の球の極座標表示（半径と 3 つの角度）',
         dims: 4,
         items: [
           {
@@ -3895,7 +3895,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '極小曲面',
     samples: [
       {
-        label: 'エンネパー（閉じた式の格子の線と、weierstrass(2, z) の面が重なる）',
+        label: 'エンネパー曲面のワイエルシュトラス表現',
         items: [
           {
             latex: '\\operatorname{weierstrass}\\left(2,z\\right)',
@@ -3914,7 +3914,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: 'カテノイド（f = 1/z², g = z。極の格子）',
+        label: 'カテノイドのワイエルシュトラス表現',
         items: [
           {
             latex: '\\operatorname{weierstrass}\\left(\\frac{1}{z^2},z\\right)',
@@ -3924,7 +3924,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 3 },
       },
       {
-        label: 'ヘリコイド（f = i/z², g = z。2 周）',
+        label: 'ヘリコイドのワイエルシュトラス表現',
         items: [
           {
             latex: '\\operatorname{weierstrass}\\left(\\frac{i}{z^2},z\\right)',
@@ -3934,7 +3934,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 7 },
       },
       {
-        label: '同伴族（f = e^{iα}/z²。α を ▶ でカテノイドからヘリコイドへ）',
+        label: 'カテノイドの同伴族（ワイエルシュトラス表現）',
         play: 'alpha',
         openFolder: true,
         items: [
@@ -3947,12 +3947,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 4 },
       },
       {
-        label: 'シェルクの曲面を平均曲率で塗る（陰関数 e^z cos y = cos x。どこも 0 なので 1 色）',
+        label: 'シェルクの曲面の平均曲率（陰関数表示）',
         items: [{ latex: 'e^z\\cos y=\\cos x', options: { color: '#388c46', curvature: 'mean' } }],
         view: { dims: 3, half: 4.5 },
       },
       {
-        label: 'ヘネベルク（f = 2 − 2z⁻⁴, g = z。0.5 ≤ |z| ≤ 1 の部分。極の格子）',
+        label: 'ヘネベルク曲面のワイエルシュトラス表現',
         items: [
           {
             latex: '\\operatorname{weierstrass}\\left(2-2z^{-4},z\\right)',
@@ -3963,7 +3963,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST12 で足した例: 閉じた式の極小曲面と、比べるためのガウス曲率が負で一定の面 ----
       {
-        label: '同伴族を閉じた式で（a = 0 がカテノイド、a = π/2 がヘリコイド。ガウス曲率の色が、曲げている間も面の同じ点で変わらない = 長さを変えない曲げ。a を ▶）',
+        label: 'カテノイドの同伴族とガウス曲率（等長変形）',
         play: 'a',
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -3976,7 +3976,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ヘリコイド (v cos u, v sin u, u)（u を止めた格子の線はまっすぐな線分。直線を回しながら持ち上げた面）',
+        label: 'ヘリコイド（線織面としての極小曲面）',
         view: { dims: 3, half: 4 },
         items: [
           {
@@ -3986,7 +3986,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'エンネパー曲面をガウス曲率で塗る（原点がいちばん強く曲がり、外へ行くほど平らに近づく）',
+        label: 'エンネパー曲面のガウス曲率',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -3996,7 +3996,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ヘネベルク曲面を閉じた式で（|u| ≤ 0.9 の全体。自分と交わりながら広がる極小曲面）',
+        label: 'ヘネベルク曲面の媒介変数表示（自己交差）',
         view: { dims: 3, half: 6 },
         items: [
           {
@@ -4006,7 +4006,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'カタランの極小曲面（v = 0 の赤い線はサイクロイドで、面の上の測地線になっている）',
+        label: 'カタランの極小曲面（サイクロイドを含む曲面）',
         view: { dims: 3, half: 7 },
         items: [
           {
@@ -4017,7 +4017,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '擬球 (cos u / cosh v, sin u / cosh v, v − tanh v)（トラクトリクスを回した面。ガウス曲率がどこも −1 で、塗ると 1 色）',
+        label: '擬球（トラクトリクスの回転面）',
         view: { dims: 3, half: 2.5 },
         items: [
           {
@@ -4027,7 +4027,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ディニの曲面をガウス曲率で塗る（擬球をねじって伸ばしても、曲率は −1/(1 + 0.2²) で一定の 1 色）',
+        label: 'ディニの曲面のガウス曲率',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -4037,7 +4037,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'クエンの曲面（ガウス曲率が −1 で一定の面の 1 つ。花びらのように広がり、塗ると 1 色）',
+        label: 'クエンの曲面のガウス曲率',
         view: { dims: 3, half: 2.5 },
         items: [
           {
@@ -4053,7 +4053,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '位相幾何',
     samples: [
       {
-        label: '正方形 → 円柱 → トーラス（s で貼る。辺 a・b を同じ向きに）',
+        label: 'トーラスの展開図（正方形の辺の貼り合わせ）',
         play: 's',
         openFolder: true,
         items: [
@@ -4065,7 +4065,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: '正方形 → メビウスの帯（向かい合う辺を逆向きに貼る）',
+        label: 'メビウスの帯の展開図（向かい合う辺の逆向きの貼り合わせ）',
         play: 's',
         openFolder: true,
         items: [
@@ -4076,7 +4076,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: '商 ℝ/ℤ → 円周（x − y ∈ ℤ の類の縞。区間 [0, 1] の両端 0 ~ 1 を貼ると円。類を 1 点に潰す = 貼り合わせる。s で貼る）',
+        label: '商空間 ℝ/ℤ の同値類と円周',
         play: 's',
         openFolder: true,
         flat: true,
@@ -4092,7 +4092,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 2 },
       },
       {
-        label: '商 ℝ²/ℤ² → トーラス（(x, y) ~ (u, v) ⇔ x − u ∈ ℤ かつ y − v ∈ ℤ。左右の辺の点 2 つが同じ類で、貼ると 1 点。s で筒からトーラスへ）',
+        label: '商空間 ℝ²/ℤ² の辺の点とトーラスへの変形',
         play: 's',
         openFolder: true,
         items: [
@@ -4106,7 +4106,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: '商 メビウスの帯（(x, y) ~ (x + 1, −y)。帯の左右の辺の点 (0, b) と (1, −b) が同じ類で、半回転ねじって貼ると 1 点）',
+        label: '商空間としてのメビウスの帯（同値な 2 点）',
         play: 's',
         openFolder: true,
         items: [
@@ -4120,7 +4120,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: '正方形 → クラインの壺（4次元。b は同じ向き、a は逆向き）',
+        label: 'クラインの壺の展開図（4次元での貼り合わせ）',
         play: 's',
         openFolder: true,
         dims: 4,
@@ -4133,7 +4133,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [ZW]: 0, [YZ]: 25 }, perspective: 30, half: 5 },
       },
       {
-        label: '正方形 → 8 の字型のクラインの壺（3次元では自分と交わる）',
+        label: '8 の字型のクラインの壺の展開図（3次元へのはめ込み）',
         play: 's',
         openFolder: true,
         items: [
@@ -4145,7 +4145,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       },
       {
-        label: '正方形 → 球（左右の辺を貼り、上下の辺を 1 点に縮める）',
+        label: '球面の展開図（辺の貼り合わせと 1 点への収縮）',
         play: 's',
         openFolder: true,
         items: [
@@ -4158,12 +4158,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       ...(
         [
-          ['射影平面: ローマ曲面（シュタイナー）', ROMAN, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#2d70b3'],
-          ['射影平面: クロスキャップ', CROSS_CAP, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#6042a6'],
-          ['射影平面: ボーイ曲面（アペリーの式）', BOY, FLAT_BOY, { u: HALF_PI, v: HALF_PI }, '#c74440'],
+          ['射影平面の展開図（ローマ曲面）', ROMAN, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#2d70b3'],
+          ['射影平面の展開図（クロスキャップ）', CROSS_CAP, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#6042a6'],
+          ['射影平面の展開図（ボーイ曲面）', BOY, FLAT_BOY, { u: HALF_PI, v: HALF_PI }, '#c74440'],
         ] as [string, string[], string[], Record<string, [string, string]>, string][]
       ).map(([label, model, flat, ranges, color]) => ({
-        label: `${label}（左右の辺は 1 点に、上下の辺 a は逆向きに貼る）`,
+        label,
         play: 's',
         openFolder: true,
         items: [
@@ -4175,12 +4175,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 5 },
       })),
       {
-        label: '辺の貼り方の分類 surface(aba⁻¹b⁻¹cdc⁻¹d⁻¹)（穴 2 個のトーラス。標準の形も描く）',
+        label: '閉曲面の分類と辺の語（種数 2 の閉曲面）',
         items: [surfaceRow('aba^{-1}b^{-1}cdc^{-1}d^{-1}', true)],
         view: { dims: 3, half: 3.5 },
       },
       {
-        label: 'コーヒーカップ → トーラス（s を ▶。穴の数は変わらず χ = 0 のまま）',
+        label: 'コーヒーカップとトーラスの同相',
         play: 's',
         openFolder: true,
         items: [
@@ -4190,14 +4190,14 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 2.5 },
       },
       {
-        label: '球の裏返し（s を ▶。折り目も裂け目も無しに、青い表とオレンジの裏が入れ替わる）',
+        label: '球面の裏返し（スメールの定理）',
         play: 's',
         openFolder: true,
         items: sphereEversion(),
         view: { dims: 3, half: 2.9 },
       },
       {
-        label: '球 → トーラス（s = 0.4 で中心に穴が開き、χ が 2 → 0）',
+        label: '球面からトーラスへの変化（オイラー標数）',
         play: 's',
         openFolder: true,
         items: [
@@ -4211,7 +4211,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST12 で足した例: 高さの関数の停留点・特異点と、名前のある曲面を式で（結び目・絡み目は欄「結び目と絡み目」へ移した） ----
       {
-        label: '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0。crit は 3 次の項 r³ cos 3θ を見て、極値でないと答える）',
+        label: '猿の鞍（退化した臨界点の判定）',
         view: { dims: 3, half: 1 },
         items: [
           { latex: String.raw`z = x^3 - 3 x y^2`, options: { color: '#b5651d', opacity: 0.85 } },
@@ -4219,7 +4219,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'z = Re((x + iy)⁴)（谷が 4 つの鞍。高さ 0 の平面との交わりは原点で交わる 4 本の直線で、45° ごとに上と下が入れ替わる）',
+        label: '4 次の鞍点（複素関数 z⁴ の実部）',
         view: { dims: 3, half: 1 },
         items: [
           { latex: String.raw`z = \operatorname{Re}\left((x + iy)^4\right)`, options: { color: '#6042a6', opacity: 0.85 } },
@@ -4227,7 +4227,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '立てたトーラスの高さ z（平面 z = c を ▶ で動かす。c = ±2.6, ±1.4 の 4 回だけ切り口のつながり方が変わる = 停留点が 4 つ）',
+        label: 'モース理論（トーラスの高さ関数と臨界点）',
         play: 'c',
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -4238,7 +4238,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '立体射影の逆 — 平面の (u, v) を単位球へ送る（範囲 ±R を ▶ で広げると北極のまわりの穴が縮むが、ふさがらない。格子の線は ±5 の方眼の像で、北極に集まる）',
+        label: '立体射影の逆写像（平面から単位球面へ）',
         play: 'R',
         openFolder: true,
         view: { dims: 3, half: 1.5 },
@@ -4260,7 +4260,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '尖り y² − x³ = 0 と、まわりの等高線 y² − x³ = c（c ≠ 0 ならなめらかな曲線で、c = 0 のときだけ原点が尖る。c を ▶）',
+        label: '3次曲線の尖点（y² − x³ の等高線）',
         flat: true,
         play: 'c',
         openFolder: true,
@@ -4272,7 +4272,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '3 次の停留点 z = x³ + xy²（高さ 0 の平面との交わりは x = 0 の 1 本だけ）',
+        label: 'D₄⁺ 型の退化した臨界点（x³ + xy²）',
         view: { dims: 3, half: 2 },
         items: [
           { latex: String.raw`z = x^3 + x y^2`, options: { color: '#1a9ea0', opacity: 0.85 } },
@@ -4280,7 +4280,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '3 次の停留点 z = x³ − xy²（高さ 0 の平面との交わりが x = 0 と y = ±x の 3 本）',
+        label: 'D₄⁻ 型の退化した臨界点（x³ − xy²）',
         view: { dims: 3, half: 2 },
         items: [
           { latex: String.raw`z = x^3 - x y^2`, options: { color: '#2d70b3', opacity: 0.85 } },
@@ -4288,17 +4288,17 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'E₆ 型の特異点 x³ + y⁴ + z² = 0（原点で面がつままれて尖る。x ≤ 0 の側にだけ広がる）',
+        label: 'E₆ 型特異点（x³ + y⁴ + z² = 0）',
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`x^3 + y^4 + z^2 = 0`, options: { color: '#fa7e19' } }],
       },
       {
-        label: '穴 2 つの閉曲面を 1 本の多項式で ((x² + y²)² − x² + y²)² + z² = 0.04（⚙ 位相を調べると χ = −2）',
+        label: '種数 2 の閉曲面（多項式の陰関数）',
         view: { dims: 3, half: 1.5 },
         items: [{ latex: String.raw`\left((x^2 + y^2)^2 - x^2 + y^2\right)^2 + z^2 = 0.04`, options: { color: '#388c46', topology: true } }],
       },
       {
-        label: 'ベクトル場 F = (2xz, 2yz, z² − x² − y²) と単位球（球の上では F = 2z(x, y, z) − (0, 0, 1)。球に沿った成分は北極と南極だけで 0 になり、指数 1 ずつで和 2 = 球の χ）',
+        label: 'ポアンカレ–ホップの定理（球面上のベクトル場）',
         view: { dims: 3, half: 1.6 },
         items: [
           { latex: String.raw`\bm{F}(x, y, z) = (2xz, 2yz, z^2 - x^2 - y^2)`, options: { color: '#2d70b3', field: { count: 6, unit: true } } },
@@ -4306,7 +4306,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'メビウスの帯を式で（赤い縁をたどると 2 周で元に戻る 1 本の輪。⚙ 位相: χ = 0・縁 1 本・向き付け不可）',
+        label: 'メビウスの帯の媒介変数表示と縁',
         view: { dims: 3, half: 1.6 },
         items: [
           {
@@ -4320,7 +4320,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '8 の字型のクラインの壺を式で（断面の 8 の字を半回転ねじりながら 1 周させる。⚙ 位相: χ = 0・縁 0 本・向き付け不可）',
+        label: '8 の字型のクラインの壺の媒介変数表示',
         view: { dims: 3, half: 3.5 },
         items: [
           {
@@ -4330,7 +4330,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トーラスの中心の円の半径 a を縮める（a = 1 で真ん中の穴が 1 点に閉じ、a < 1 では内側が自分と交わる。a を ▶）',
+        label: 'トーラスの自己交差（中心の円の半径の変化）',
         play: 'a',
         openFolder: true,
         view: { dims: 3, half: 3.5 },
@@ -4340,7 +4340,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'S³ の上の平らなトーラス (cos u, sin u, cos v, sin v)/√2（2 つの円の半径が等しい。x–w の回転を ▶）',
+        label: 'クリフォードトーラス（S³ の中の平坦トーラス）',
         dims: 4,
         items: [
           {
@@ -4368,13 +4368,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '等角写像',
     samples: [
       {
-        label: 'z² — 方眼を 2 乗で移す（原点で角が 2 倍。移行 s を ▶ で動かす）',
+        label: '2 乗写像 z ↦ z² の格子の像',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [{ latex: 'z\\mapsto z^2', options: { color: '#2d70b3' } }],
       },
       {
-        label: 'eᶻ — 帯が円環になる（極の格子の log z と並べる）',
+        label: '指数関数と対数関数の写像（帯と円環）',
         flat: true,
         view: { dims: 3, half: 8 },
         items: [
@@ -4383,25 +4383,25 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '1/z — 反転（極 z = 0 は白丸。像は無限遠）',
+        label: '逆数の写像 1/z（極 z = 0）',
         flat: true,
         view: { dims: 3, half: 5 },
         items: [{ latex: 'z\\mapsto\\frac{1}{z}', options: { color: '#6042a6', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
       },
       {
-        label: 'sin z — 帯が平面になる',
+        label: '正弦関数 sin z による帯の像',
         flat: true,
         view: { dims: 3, half: 4 },
         items: [{ latex: 'z\\mapsto\\sin z', options: { color: '#1a9ea0', ranges: { re: ['-1.5', '1.5'], im: ['-2', '2'] } } }],
       },
       {
-        label: '√z — 負の実軸で枝が切れて線が切れる（切れずにつないだ形は、欄「リーマン面と複素数の曲線」）',
+        label: '平方根 √z の主値と分岐切断',
         flat: true,
         view: { dims: 3, half: 3 },
         items: [{ latex: 'z\\mapsto\\sqrt{z}', options: { color: '#b5651d', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
       },
       {
-        label: '円板の自己同型 (z − a)/(1 − āz)（a を複素平面で動かす。単位円は単位円のまま）',
+        label: '単位円板の自己同型（メビウス変換）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
@@ -4412,7 +4412,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジューコフスキー変換 z + 1/z — 円が翼の形になる（円は点 1 を通る）',
+        label: 'ジューコフスキー変換 z + 1/z による格子と円の像',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4 },
@@ -4423,7 +4423,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 23 の ST13
       {
-        label: '単位円での反転 z ↦ z/|z|² — 原点を通る円 (x − 1)² + y² = 1（青）は直線 x = 1/2（灰色）に、反転の式で写した像（赤）も同じ直線',
+        label: '反転による円の像（直線になる場合）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2.5 },
@@ -4442,7 +4442,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '双曲幾何',
     samples: [
       {
-        label: '円板の中の三角形（3 点をドラッグ。角の和は π より小さく、足りない分 π − (角の和) が面積）',
+        label: 'ポアンカレ円板の双曲三角形（内角の和と面積）',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
@@ -4461,7 +4461,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '自己同型で動かす — T(z) = (z + s)/(1 + s̄z) は原点を s へ運び、距離と角を変えない（点 s をドラッグすると測地線の格子が測地線のまま流れる）',
+        label: 'ポアンカレ円板の等長変換と測地線',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
@@ -4485,25 +4485,25 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           pointRow('s', '#000000'),
         ],
       },
-      tilingSample('敷き詰め {7, 3} — 正 7 角形が頂点に 3 枚（点 s をドラッグすると流れる）', 7, 3, '#2d70b3'),
-      tilingSample('敷き詰め {4, 5} — 正方形が頂点に 5 枚（平面では 4 枚）', 4, 5, '#388c46'),
-      tilingSample('敷き詰め {6, 4} — 正六角形が頂点に 4 枚（平面では 3 枚）', 6, 4, '#6042a6'),
+      tilingSample('双曲平面の正七角形による敷き詰め {7, 3}', 7, 3, '#2d70b3'),
+      tilingSample('双曲平面の正四角形による敷き詰め {4, 5}', 4, 5, '#388c46'),
+      tilingSample('双曲平面の正六角形による敷き詰め {6, 4}', 6, 4, '#6042a6'),
       {
-        label: '平面の敷き詰め {4, 4}（1/p + 1/q = 1/2。点 s で平行移動）',
+        label: 'ユークリッド平面の正方形による敷き詰め {4, 4}',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 2 },
         items: [...moveItems([-1, 1], false), { latex: `\\operatorname{tiling}\\left(4,4,${MOVE}\\right)`, options: { color: '#b5651d' } }, pointRow('s', '#000000')],
       },
       {
-        label: '球の敷き詰め {3, 5} — 正二十面体を立体射影で平面に（1/p + 1/q > 1/2。点 s で球を回す）',
+        label: '球面の敷き詰め {3, 5}（正二十面体の立体射影）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3 },
         items: [...moveItems([-2, 2], false), { latex: `\\operatorname{tiling}\\left(3,5,${MOVE}\\right)`, options: { color: '#1a9ea0' } }, pointRow('s', '#000000')],
       },
       {
-        label: '{8, 8} と穴 2 個のトーラス — 真ん中の正八角形の辺を aba⁻¹b⁻¹cdc⁻¹d⁻¹ と貼ると穴 2 個のトーラス（8 つの角が 1 点に集まり、角の和 2π・面積 4π = −2πχ）',
+        label: '種数 2 の閉曲面と敷き詰め {8, 8}',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
@@ -4520,7 +4520,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '上半平面の模型の三角形（測地線は実軸に直角な半円か縦の線。3 点をドラッグ）',
+        label: '上半平面モデルの双曲三角形（内角の和と面積）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3, xy: [-1.5, 3.5, -0.4, 2.8] },
@@ -4541,13 +4541,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '上半平面の {7, 3}（円板の {7, 3} をケイリー変換で写したもの。実軸に近いほど小さく見える）',
+        label: '上半平面モデルの敷き詰め {7, 3}（ケイリー変換）',
         flat: true,
         view: { dims: 3, half: 3, xy: [-3, 3, -0.3, 3.7] },
         items: [REAL_AXIS, { latex: '\\operatorname{tiling}\\left(7,3\\right)', options: { color: '#2d70b3', hyperbolicModel: 'upper' } }],
       },
       {
-        label: '{p, q} を変える（1/p + 1/q < 1/2 で双曲、= で平面、> で球）',
+        label: 'シュレーフリ記号 {p, q} と敷き詰めの分類',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
@@ -4559,7 +4559,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'アポロニウスのガスケット（外の円が単位円。n を上げると隙間に接する円が増える）',
+        label: 'アポロニウスのガスケット（互いに接する円の充填）',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
@@ -4567,41 +4567,41 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST13: 測地線とホロサイクルを式で・一定の曲率の回転面・上半空間 ----
       {
-        label: '円板の測地線を円の式で — 中心 (1.5, 1.5)、半径² 3.5 = 1.5² + 1.5² − 1 の円は単位円と直角に交わり、円板の中の弧が測地線',
+        label: 'ポアンカレ円板の測地線（単位円に直交する円弧）',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
         items: [RIM, { latex: String.raw`\begin{cases} (x - 1.5)^2 + (y - 1.5)^2 = 3.5 \\ x^2 + y^2 < 1 \end{cases}`, options: { color: '#2d70b3', lineWidth: 3 } }],
       },
       {
-        label: 'ホロサイクル (x − 1/2)² + y² = 1/4 — 縁の点 (1, 0) で単位円に内側から接する円（縁の 1 点へ向かう測地線の束に直角）',
+        label: 'ポアンカレ円板のホロサイクル（単位円に内接する円）',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
         items: [RIM, { latex: String.raw`\left(x - \frac{1}{2}\right)^2 + y^2 = \frac{1}{4}`, options: { color: '#c74440', lineWidth: 3 } }],
       },
       {
-        label: 'クラインの円板の測地線はただの弦 — 直線 y = x/2 + 0.2 を円板の中だけで切る（角は正しく見えないが、線はまっすぐ）',
+        label: 'クライン模型の測地線（円板の弦）',
         flat: true,
         openFolder: true,
         view: DISK_VIEW,
         items: [RIM, { latex: String.raw`\begin{cases} y = 0.5x + 0.2 \\ x^2 + y^2 < 1 \end{cases}`, options: { color: '#388c46', lineWidth: 3 } }],
       },
       {
-        label: '上半平面の測地線 (x − 1)² + y² = 4, y > 0 — 中心が実軸の上にある半円',
+        label: '上半平面モデルの測地線（実軸に直交する半円）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3, xy: [-2, 4, -0.5, 3.5] },
         items: [REAL_AXIS, { latex: String.raw`\begin{cases} (x - 1)^2 + y^2 = 4 \\ y > 0 \end{cases}`, options: { color: '#2d70b3', lineWidth: 3 } }],
       },
       {
-        label: '原点からの双曲の距離 z = 2 artanh √(x² + y²) — 円板の縁に近づくと高さが限りなく伸びる（高さ d の等高線は半径 tanh(d/2) の円）',
+        label: 'ポアンカレ円板の双曲距離（原点からの距離のグラフ）',
         view: { dims: 3, half: 2 },
         items: [{ latex: String.raw`z = 2\operatorname{artanh}\left(\sqrt{x^2 + y^2}\right)`, options: { color: '#6042a6' } }],
       },
       {
         // 2 行目は足した行（床の平面）
-        label: '上半空間の測地面 x² + y² + z² = 4, z > 0 — 床 z = 0（灰色）に直角に立つ半球',
+        label: '上半空間モデルの全測地的曲面（半球面）',
         openFolder: true,
         view: { dims: 3, half: 3 },
         items: [
@@ -4610,7 +4610,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '双曲放物面 (u + v, u − v, 4uv) — u 一定・v 一定の線はどちらも面に乗る直線で、曲率が負の面の漸近線になる',
+        label: '双曲放物面の直線と漸近線',
         view: { dims: 3, half: 3 },
         items: [
           {
@@ -4620,7 +4620,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ガウス曲率 +1 の紡錘形の回転面 — 球の半径を 0.7 倍に縮めて縦に伸ばした形で、曲率は球と同じまま両極がとがる',
+        label: 'ガウス曲率 1 の回転面（紡錘形）',
         view: { dims: 3, half: 2.8 },
         items: [
           {
@@ -4630,7 +4630,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ガウス曲率 −1 の回転面（輪の形）— 擬球とは別の形で、上下の縁で面が水平に寝て終わる',
+        label: 'ガウス曲率 −1 の回転面（双曲面型）',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -4640,7 +4640,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ガウス曲率 −1 の回転面（円錐の形）— 軸の上の点でとがり、外の縁で面が水平に寝る',
+        label: 'ガウス曲率 −1 の回転面（円錐型）',
         view: { dims: 3, half: 2 },
         items: [
           {
@@ -4651,7 +4651,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       ...FV16B_HYPERBOLIC,
       {
-        label: '半径 r の円の周の長さ — 平面で 2πr、単位球面の上で 2π sin r、双曲平面で 2π sinh r（r が小さいうちは 3 つとも同じ）',
+        label: '測地円の周の長さ（平面・球面・双曲平面の比較）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-0.5, 3.5, -0.5, 8] },
         items: [
@@ -4669,7 +4669,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: 'フーリエ',
     samples: [
       {
-        label: '矩形波 — 跳びの近くの約 9 % の行き過ぎ（ギブズ現象）は、N を増やしても消えない',
+        label: 'ギブズ現象（矩形波の部分和の行き過ぎ）',
         flat: true,
         openFolder: true,
         play: 'N',
@@ -4681,7 +4681,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'のこぎり波 x（周期 2π）— 係数 bₖ = 2(−1)ᵏ⁺¹/k',
+        label: 'のこぎり波のフーリエ級数（周期 2π の x）',
         flat: true,
         openFolder: true,
         play: 'N',
@@ -4693,7 +4693,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '三角波 |x| — 角があるだけなので、係数は 1/k² で減って速く近づく',
+        label: '三角波のフーリエ級数（|x| と係数の減り方）',
         flat: true,
         openFolder: true,
         play: 'N',
@@ -4705,7 +4705,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '周期 P を変える — fourier(f, N, P) は [−P/2, P/2) をくり返す（ここでは x²、P = 4）',
+        label: 'フーリエ級数の周期の指定（x² と周期 4）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4, xy: [-6, 6, -1, 5] },
@@ -4715,7 +4715,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '周転円 — 円 e^{it} と高調波 0.3e^{−4it}（τ を ▶ で動かすと、円が回りながら曲線をなぞる）',
+        label: '周転円で描く曲線（e^(it) + 0.3e^(−4it)）',
         flat: true,
         openFolder: true,
         play: 'tau',
@@ -4726,7 +4726,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '周転円 — 星形の折れ線（点のリスト。N で円の数を変える）',
+        label: '周転円による折れ線の近似（星形）',
         flat: true,
         openFolder: true,
         play: 'tau',
@@ -4742,7 +4742,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '周転円 — ハートの曲線 (16 sin³t, 13 cos t − 5 cos 2t − 2 cos 3t − cos 4t)',
+        label: '周転円で描く曲線（ハート形）',
         flat: true,
         openFolder: true,
         play: 'tau',
@@ -4757,7 +4757,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '周転円 — 手で描いた線（点のリスト P_1。⚙ の「✎ なぞって描く」で自分の線に描き直せる）',
+        label: '周転円による手描きの線の近似（点のリスト）',
         flat: true,
         openFolder: true,
         play: 'tau',
@@ -4775,7 +4775,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       ...FV17A_FOURIER,
       {
         // 3 行目は足した値の行（1 周の面積は N によらず 2π）
-        label: 'フェイェール核 (1/N)(sin(Nx/2)/sin(x/2))² — 0 より下に行かず、N を増やすと x = 0 に集まる（1 周の面積は 2π のまま）',
+        label: 'フェイェール核（負にならない核と 1 周期の面積）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4, xy: [-4, 4, -1, 11] },
@@ -4795,7 +4795,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: 'フラクタル',
     samples: [
       {
-        label: 'コッホ雪片（L システム。n を 0〜7 で動かす。1 歩の長さ 3⁻ⁿ で大きさをそろえる）',
+        label: 'コッホ雪片（L システムによる n 段目の折れ線）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.2, 1.2, -1, 0.45] },
         items: [
@@ -4804,7 +4804,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'シェルピンスキーの三角形（IFS の深さ n。3 つの頂点へ半分だけ近づく写像 S₁・S₂・S₃ を n 回当てた 3ⁿ 点）',
+        label: 'シェルピンスキーの三角形（反復関数系）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
         items: [
@@ -4814,7 +4814,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'シェルピンスキーの矢じり曲線（L システム。同じ三角形を 1 本の線で。角度 (−1)ⁿ · 60° で n の偶奇の向きをそろえる）',
+        label: 'シェルピンスキーの矢じり曲線（L システム）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
         items: [
@@ -4826,7 +4826,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'シェルピンスキーのカーペット（IFS の深さ n。1/3 に縮めて 8 か所へ。点を当てた写像の並びで配色に塗る）',
+        label: 'シェルピンスキーのカーペット（反復関数系）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
         items: [
@@ -4836,7 +4836,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'カントール集合（1 次元の IFS。x ↦ x/3 と x ↦ x/3 + 2/3 を n 回。2ⁿ 点が横の軸の上に並ぶ）',
+        label: '反復関数系によるカントール集合の近似',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.35, 0.35] },
         items: [
@@ -4847,7 +4847,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ドラゴン曲線（L システム。n を 0〜16。1 歩の長さ 2^(−n/2) で、両端の距離はいつも 1）',
+        label: 'ドラゴン曲線（紙の折り目と L システム）',
         flat: true,
         view: { dims: 3, half: 1.3, xy: [-1.3, 1.3, -1.3, 1.3] },
         items: [
@@ -4856,7 +4856,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ヒルベルト曲線（L システム。正方形を埋める曲線。n を 1〜8。n = 0 は線を引く文字が無く何も描かない）',
+        label: 'ヒルベルト曲線（L システムによる近似）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
         items: [
@@ -4865,7 +4865,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'バーンズリーのシダ（IFS のカオス・ゲーム。4 つのアフィン写像を、面積を何倍にするかに比例した確率で選ぶ。⚙ で点の数）',
+        label: 'バーンズリーのシダ（カオスゲーム）',
         flat: true,
         view: { dims: 3, half: 5, xy: [-3, 3.5, -0.5, 10.5] },
         items: [
@@ -4877,13 +4877,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合（脱出時間。回数 N を 50〜2000 で動かす）',
+        label: 'マンデルブロ集合（脱出時間による塗り分け）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [integerSlider('N', 200, 50, 2000), ...MANDELBROT_ROWS, { latex: String.raw`\operatorname{escape}\left(z_0,N\right)`, options: { color: '#2d70b3' } }],
       },
       {
-        label: 'ジュリア集合（c を平面でドラッグ。c がマンデルブロ集合の中ならつながった 1 つの形、外なら粉のようにばらばら）',
+        label: 'ジュリア集合（連結な場合とカントール集合の場合）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-1.8, 1.8, -1.2, 1.2] },
         items: [
@@ -4895,26 +4895,26 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合の点 c とジュリア集合（⚙ の「ジュリア集合の小窓」。カーソルの点 c の J_c を右下に。クリックで固定）',
+        label: 'マンデルブロ集合とジュリア集合の対応',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [...MANDELBROT_ROWS, { latex: String.raw`\operatorname{escape}\left(z_0,300\right)`, options: { color: '#2d70b3', fractal: { julia: true } } }],
       },
       {
-        label: 'ニュートン法 z³ − 1（始点ごとに、着いた根で色を分け、回数で明るさを変える。N を 10〜100）',
+        label: 'ニュートン法の吸引域（z³ − 1 の 3 つの根）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
         items: [CUBIC, integerSlider('N', 40, 10, 100), { latex: String.raw`\operatorname{newton}\left(f,N\right)`, options: { color: '#2d70b3' } }],
       },
       {
-        label: 'ニュートン法の点が根へ動く（⚙ の見せ方「動き」。正方形に並べた始点を z ↦ z − f/f′ で 1 回ずつ。▶ で再生）',
+        label: 'ニュートン法による点の移動（z³ − 1 の根への収束）',
         flat: true,
         playIterate: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
         items: [CUBIC, { latex: String.raw`\operatorname{newton}\left(f,20\right)`, options: { color: '#2d70b3', fractal: { motion: true, color: 'root' } } }],
       },
       {
-        label: '一般化ニュートン法 z − a f/f′（緩和係数 a。|1 − a| < 1 では 1 次の収束になり、着くまでの回数の段が縞になる。段の輪郭で暗く）',
+        label: '一般化ニュートン法（緩和係数 a と 1 次収束）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
         items: [
@@ -4924,7 +4924,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '2 変数のニュートン法 — 放物線 y = 1 − x² と x = y² の交点 2 つ（X + iY が正則でないので、左に筋のような乱れた境目が広がる）',
+        label: '2 変数のニュートン法（2 つの放物線の交点）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-4, 3, -3, 3] },
         items: [
@@ -4934,7 +4934,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'Nova z − (z³ − 1)/(3z²) − 0.4 を収束の回数・淡い青で（converge。境目が明るく光る銀色の絵）',
+        label: 'Nova フラクタル（定数を加えたニュートン法）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
         items: [
@@ -4944,7 +4944,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '割線法 z³ − 1（前の 2 項を使う漸化式。初項 z₀ と z₁ の 2 つ。converge で着いた根ごとに塗る）',
+        label: '割線法の吸引域（z³ − 1 の根）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
         items: [
@@ -4956,7 +4956,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'バーニング・シップ（実数の組 (u, v) の漸化式 2 本。|uv| の絶対値で複素数の式にならない形も、組の状態で描ける）',
+        label: 'バーニングシップ・フラクタル',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.3, 1.3, -1.1, 2] },
         items: [
@@ -4968,7 +4968,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ジュリア集合を軌道の罠で塗る（軌道 z₁, z₂, … が十字（実軸・虚軸）に最も近づいた距離。配色「海」）',
+        label: 'ジュリア集合の軌道トラップ（十字形）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-1.6, 1.6, -1.1, 1.1] },
         items: [
@@ -4979,7 +4979,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合を縞の平均で塗る（外は偏角の縞の平均・配色「夕焼け」、内側は周期（カージオイド 1・左の円 2・上の芽 3））',
+        label: 'マンデルブロ集合の彩色（縞平均と周期）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [
@@ -4991,13 +4991,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '次元を測る — シェルピンスキーの三角形のカオス・ゲーム 100 万点（ボックス計数と、相似次元 log 3 / log 2 ≈ 1.585）',
+        label: 'ボックス次元と相似次元（シェルピンスキーの三角形）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
         items: [...SIERPINSKI_MAPS, { latex: String.raw`\operatorname{ifs}\left(S_1,S_2,S_3\right)`, options: { color: '#c74440', ifsPoints: 1000000, dimension: true } }],
       },
       {
-        label: 'メンガーのスポンジ（3D。立方体を 27 個に分けて真ん中と面の中心の 7 個を抜く、を n 回。光線の歩数を配色で塗る）',
+        label: 'メンガーのスポンジ（n 段目の近似）',
         view: { dims: 3, half: 1.2 },
         items: [
           integerSlider('n', 3, 0, 5),
@@ -5005,7 +5005,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルバルブ（3D。マンデルブロ集合の z² を、3 次元の極座標で「角度を p 倍・長さを p 乗」に替えたもの。軌道の罠を配色で塗る）',
+        label: 'マンデルバルブ（球座標による 3 次元の反復）',
         view: { dims: 3, half: 1.5 },
         items: [
           { latex: 'p=8', param: 'p', options: { slider: { min: 2, max: 12, complex: false, stack: false } } },
@@ -5014,7 +5014,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // ---- 文書 23 の ST16: 集合の差で書いた有限の段（深い拡大の名所を最後に置く決まり（samples.test.ts）なので、その前に） ----
       {
-        label: 'シェルピンスキーのカーペットを集合の差で — 正方形から真ん中の穴を抜いた 1 段目（薄く）と、さらに 8 つの小さな穴を抜いた 2 段目を重ねる。小さな穴は 1 段目の薄い色だけが残る。残る面積は 8/9 と 64/81',
+        label: 'シェルピンスキーのカーペットの 2 段目（差集合）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
         items: [
@@ -5026,7 +5026,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'シェルピンスキーの三角形の 1 段目を集合の差で — 2 本の座標軸と直線 x + y = 1 で囲む直角三角形から、辺の中点を結ぶ真ん中の三角形を抜くと、角の 3 つが残る',
+        label: 'シェルピンスキーの三角形の 1 段目（差集合）',
         flat: true,
         view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
         items: [{ latex: String.raw`\{(x,y)\mid x\ge0,y\ge0,x+y\le1\}\setminus\{(x,y)\mid x<1/2,y<1/2,x+y>1/2\}`, options: { color: '#c74440' } }],
@@ -5034,7 +5034,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       // 集合の差で作る段（文書 23 の ST5）。差の否定は「または」のかたまりを掛け算で増やすが、矛盾するかたまり（y = 0 と y ≠ 0、
       // x ≤ 1/3 と x ≥ 2/3）を捨ててから数えるので、上限 64 に入る（3D の 1 段目は 64 → 20 個、2D の 2 段目は 27 → 4 個）
       {
-        label: 'スポンジの 1 段目を集合の差で書く（箱 [0, 1]³ から、2 つの座標が真ん中の 3 分の 1 の開区間に入る点を抜く。小さな立方体 20 個が残る）',
+        label: 'メンガーのスポンジの 1 段目（差集合）',
         view: { dims: 3, half: 1.2 },
         items: [
           {
@@ -5044,7 +5044,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'カントール集合を 2 回削った段（[0, 1] から開区間 (1/3, 2/3) を、残った 2 本から (1/9, 2/9)・(7/9, 8/9) を抜く。端の点は残り、長さの和は 4/9）',
+        label: 'カントール集合の 2 段目（開区間の差集合）',
         flat: true,
         view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.3, 0.3] },
         items: [
@@ -5055,7 +5055,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '削る幅を縮めたカントール集合の 2 回目（まず幅 1/4、次に幅 1/16 を 2 か所。幅を縮め続けると、穴だらけなのに長さ 1/2 が残る）',
+        label: 'スミス–ヴォルテラ–カントール集合（2 段目）',
         flat: true,
         view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.3, 0.3] },
         items: [
@@ -5068,7 +5068,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       ...FV16B_FRACTAL,
       // ---- 文書 33: 専用の命令を使わず、∀n・∃M で定義どおりに書いた集合 ----
       {
-        label: '「ずっと 2 以下にとどまる」と定義どおりに書いた集合（規則 z² + b z̄ + c の b を動かすと、マンデルブロ集合が崩れていく）',
+        label: 'マンデルブロ集合の定義と変形（z² + bz̄ + c）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.6, 1.8, -1.6, 1.6] },
         items: [
@@ -5079,7 +5079,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'エノン写像で、いつまでも遠くへ飛んでいかない初めの点の集合（ある M で全部の |uₙ| ≤ M。a を動かす）',
+        label: 'エノン写像の有界な軌道（初めの点の集合）',
         flat: true,
         view: { dims: 3, half: 2.5 },
         items: [
@@ -5093,13 +5093,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
       // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ
-      deepSample('深い拡大: ミシュレヴィッチ点 c = i の周りの渦（幅 10⁻⁵⁰・▶ で拡大）', '0', '1', 50, 50),
-      deepSample('深い拡大: 集合の左端 c = −2 の周り（幅 10⁻³⁰）', '-2', '0', 30, 30),
+      deepSample('マンデルブロ集合の拡大（ミシュレヴィッチ点 c = i）', '0', '1', 50, 50),
+      deepSample('マンデルブロ集合の拡大（左端 c = −2）', '-2', '0', 30, 30),
       // タツノオトシゴの谷: 指示書の −0.7436438870371587 + 0.1318259042053120 i（よく使われる座標）は、幅 10⁻²³ で回数が 5,000 ほどでは
       // どの画素も飛んでいかず真っ黒になる。そこから 6.8 × 10⁻⁴ の所にある前周期 24・周期 2 のミシュレヴィッチ点（f^{24}(c) = f^{26}(c)。
       // mpmath のニュートン法で 100 桁）にした。どの深さでも形が続き、10⁻³⁰ でも描ける
       deepSample(
-        '深い拡大: タツノオトシゴの谷（幅 10⁻¹⁰・▶ で 10⁻³⁰ まで）',
+        'マンデルブロ集合の拡大（タツノオトシゴの谷）',
         '-0.74329189085243020293162432597251075717634855812077658183',
         '0.13124055230879760477084590658147814307711415115858400673',
         10,
@@ -5114,7 +5114,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: 'パラメータの平面',
     samples: [
       {
-        label: '線形の系 x′ = y, y′ = −qx + py の相図（平面は (p, q) = (トレース, 行列式)。点を動かすと小窓の平衡点の種類が変わる）',
+        label: '線形系の平衡点の分類（トレースと行列式の平面）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 4, xy: [-4, 4, -3, 3] },
@@ -5132,7 +5132,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'ロジスティック写像: 分岐図の上で s を動かすと、小窓にくもの巣図（F(x, s) = sx(1 − x)。s = 3.2 は周期 2、3.5 は周期 4、3.8 はカオス）',
+        label: 'ロジスティック写像の分岐図とクモの巣図',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1, xy: [2.44, 4.06, -0.76, 1.54] },
@@ -5149,7 +5149,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '二次曲線 x² + bxy + cy² = 1: 平面 (b, c) の放物線 c = b²/4（判別式 b² − 4c = 0）の上下で、楕円・双曲線・平行な 2 直線が変わる',
+        label: '二次曲線の分類と判別式（係数 b, c の平面）',
         flat: true,
         view: { dims: 3, half: 4, xy: [-4, 4, -2, 4] },
         items: [
@@ -5161,7 +5161,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。p, q のスライダーで動かす',
+        label: 'パラメータ平面の点 p + qi とジュリア集合',
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
         items: [
@@ -5177,7 +5177,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 文書 14 の線形写像の行を小窓に（PP8）。行列は直に書く（定義の名前 A は群「線形写像」のサンプルとぶつかるため。#280）
       {
-        label: '行列 (1 a; b 1) の成分の平面: 点 (a, b) を動かすと小窓の格子の写り方が変わる（曲線 ab = 1 の上で det = 1 − ab = 0 に潰れ、その向こうで裏返る）',
+        label: '行列の成分平面と行列式（det = 1 − ab の符号）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 3, xy: [-3, 3, -3, 3] },

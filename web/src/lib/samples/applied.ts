@@ -14,7 +14,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 金融と経済 ----
     {
-      label: 'ブラック・ショールズ式のコールの価格（金利 0。行使価格 1）— 曲線はいつも満期の払い max(x − 1, 0)（灰色）の上にあり、τ か σ を小さくすると折れ線に近づく',
+      label: 'ブラック–ショールズ式とコールの価格（金利 0）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-0.2, 2.5, -0.3, 1.6] },
@@ -30,7 +30,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'コールの価格の面（x が株価、y が満期までの年数。行使価格 1・金利 5 %・σ = 0.3）— y → 0 の縁で折れ線 max(x − 1, 0) に近づき、満期が遠いほど高い',
+      label: 'コールオプションの価格曲面（株価と満期）',
       view: { dims: 3, half: 2, xy: [0.01, 4, 0.01, 4] },
       items: [
         {
@@ -40,7 +40,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '2 つの資産を x : 1 − x で持つときのばらつき（青）と見込みの利回り（灰色）— 相関 ρ が −1 に近いほど、混ぜるとばらつきが大きく下がり（−1 で 0 まで）、ρ を上げるほど下がり方が浅い',
+      label: '2 資産の分散投資と相関係数',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.05, 0.3] },
@@ -51,14 +51,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'コブ・ダグラス型の生産関数 z = x^0.3·y^0.7 — 両方を 2 倍にすると z もちょうど 2 倍（規模に対して収穫一定）。色の段の境目（同じ量を作れる組の線）は双曲線に似た形',
+      label: 'コブ–ダグラス型生産関数と規模の収穫',
       flat: true,
       view: { dims: 3, half: 4, xy: [0, 4, 0, 4] },
       items: [{ latex: String.raw`z = x^{0.3} y^{0.7}`, options: { color: '#388c46', heightColor: 'viridis', bands: 8 } }],
     },
     // ---- 生物 ----
     {
-      label: 'ロジスティック方程式 y′ = ay(1 − y/K) — 初めの値 0.2・1・3 の解は、どれも収容力 K へ向かう（K より上からは下りてくる）。灰色は 0.2 から出る解の式',
+      label: 'ロジスティック方程式と環境収容力 K',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-1, 8, -0.5, 3.5] },
@@ -70,7 +70,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ロジスティック曲線 10/(1 + 9e^{−x}) — 初めは指数関数のように増え、y = 5 の所（x = ln 9）で増え方がいちばん速く、その後は上限 10 に近づく（灰色）。途中まで測った点から曲線を当てはめ（緑）、上限（紫）を見積もる。最後に測った値 c を少し動かすだけで、見積もりが大きく変わる',
+      label: 'ロジスティック曲線の当てはめと上限の推定',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -85,7 +85,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ロジスティック写像 xₙ₊₁ = r xₙ(1 − xₙ) の数列（世代ごとの個体数のモデル）— r = 2.8 では 1 つの値に落ち着き、3.2 で 2 つ、3.5 で 4 つを交互に、3.9 では不規則に跳ぶ',
+      label: 'ロジスティック写像の数列（周期 2・周期 4・カオス）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.5, 12, -0.2, 1.1] },
@@ -96,7 +96,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'SIR モデルの相平面の軌道（R₀ = b。x が未感染の割合、y が感染者の割合）— ▶ で系を解いた点が、式で書いた曲線（灰色）の上を右下から進む。感染者は x = 1/b で最も多く（黒い点）、流行が終わっても x は 0 にならない。b を 1 に近づけると流行が起きない',
+      label: 'SIR モデルの相平面と基本再生産数',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -109,7 +109,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'フィッツヒュー・南雲モデルのヌルクライン — 3 次曲線 y = x − x³/3 + c（青）と直線 y = 1.25x + 0.8（緑）が交わる 1 点（黒）が平衡点。刺激 c が小さいと平衡点に戻って静かなまま、c = 0.5 では平衡点に落ち着けずに輪を回り続ける（赤。興奮のくり返し）',
+      label: 'フィッツヒュー–南雲モデルのヌルクラインと振動',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -123,7 +123,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ひまわりの種の並び — フェルマーの螺旋 r = √θ（灰色。内側だけ）の上で、θ を黄金角 2.39996… ずつ進めた点を取ると、右回りと左回りの螺旋の列が何本も見える',
+      label: 'ひまわりの種の配列（フェルマーの螺旋と黄金角）',
       flat: true,
       view: { dims: 3, half: 25 },
       items: [
@@ -143,7 +143,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 音と信号 ----
     {
-      label: '周波数変調（FM）の波 sin(10x + b sin 2x) — 振幅は変わらず、波の詰まり方だけが周期 π でゆっくり変わる。下の「聞く」で、同じ形を 138 倍速くした音（紫。小窓）になる（b = 0 は笛のような 1 つの音、b を上げると倍音が増えて鐘や金管のような音）',
+      label: '周波数変調（FM）と倍音',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-4, 4, -2.5, 2.5] },
@@ -154,7 +154,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ディリクレ核 sin((N + ½)x)/sin(x/2)（cos kx を k = −N〜N で足したもの）— N を増やすと x = 0 の山は高さ 2N + 1 に伸びて細くなるが、まわりの揺れは小さくならない',
+      label: 'ディリクレ核（中央の山と周囲の振動）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 12, xy: [-7, 7, -5, 23] },
@@ -165,7 +165,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 暗号 ----
     {
-      label: '楕円曲線 y² = x³ + 7（電子署名に使う曲線と同じ式）— 実数では x 軸について上下対称な 1 本の線（小窓）。署名の計算では p で割った余りの世界で解くので、同じ式が、上下対称な（灰色の線で折り返す）ばらばらの点になる。p を ▶ で変える（素数のときが署名の世界）',
+      label: '有限体の上の楕円曲線（y² = x³ + 7）',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -181,7 +181,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'エドワーズ曲線 x² + y² = 1 − c x²y²（電子署名の計算に使う形）— c = 0 の単位円（灰色）を、4 つの斜めの向きから押しへこませた閉じた線。点 P（赤）を足し算の規則で 2 倍した点が 2P（青）で、c = 0 なら上からの角度がちょうど 2 倍になる。▶ で P の向き a を回す',
+      label: 'エドワーズ曲線の加法（点の 2 倍）',
       flat: true,
       openFolder: true,
       play: 'a',

@@ -15,10 +15,10 @@ const swept = (color: string, lo: string, hi: string): SampleItem['options'] => 
 
 export const DECLARED: SampleGroup = {
   field: '高次元',
-  title: '変数を宣言して描く',
+  title: '変数の宣言と定義域',
   samples: [
     {
-      label: '複素数の円を丸ごと見る — (x, y) ∈ ℂ² と決めた x² + y² = c。切り口は線、Im y も動かした跡は 1 枚の面',
+      label: '複素数平面 ℂ² の円 x² + y² = c（曲面としての表示）',
       openFolder: true,
       items: [
         row(R`\left(x,y\right)\in\mathbb C^2`),
@@ -28,7 +28,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 4, half: 2.4, perspective: 0 },
     },
     {
-      label: '複素数の放物線を丸ごと見る — (x, y) ∈ ℂ² の y = x² + c は、実数の放物線と、下向きのもう 1 本を 1 枚の面でつなぐ',
+      label: '複素数の放物線 y = x² + c（実部のグラフ）',
       openFolder: true,
       items: [
         row(R`\left(x,y\right)\in\mathbb C^2`),
@@ -38,7 +38,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 4, half: 2.4, perspective: 0 },
     },
     {
-      label: '複素数の上に実数の高さ — (z, u) ∈ ℂ × ℝ の u = |z|² と、傾けた平面 u = 2a Re z + 1 の交わり',
+      label: 'ℂ × ℝ の回転放物面と平面の交線',
       openFolder: true,
       items: [
         row(R`\left(z,u\right)\in\mathbb C\times\mathbb R`),
@@ -50,7 +50,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 3, half: 3.2 },
     },
     {
-      label: '3 つの複素数の 2 乗の和 — Z ∈ ℂ³ の Σ Zⱼ² = c。はじめの切り口は、円と双曲線が 2 点で交わった形',
+      label: 'ℂ³ の二次曲面 Z₁² + Z₂² + Z₃² = c の断面',
       openFolder: true,
       items: [
         row(R`Z\in\mathbb C^3`),
@@ -60,7 +60,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 6, half: 2.4, perspective: 0 },
     },
     {
-      label: '5 つの文字を 3 行で縛る — (x, y, z, u, v) ∈ ℝ⁵ で x = u²・y = v²・z = u + kv。3 つとも成り立つ所を、u と v を動かして重ねると 1 枚の面',
+      label: 'ℝ⁵ の連立方程式の解集合（3 本の等式と曲面）',
       openFolder: true,
       items: [
         row(R`\left(x,y,z,u,v\right)\in\mathbb R^5`),
@@ -73,7 +73,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 5, half: 2.6, perspective: 0 },
     },
     {
-      label: '組だけを書いて描く曲面 — (a, b) ∈ ℝ² と決めれば、(a, b, kab) の 1 行が鞍の形になる',
+      label: '双曲放物面の媒介変数表示 (a, b, kab)',
       openFolder: true,
       items: [
         row(R`\left(a,b\right)\in\mathbb R^2`),
@@ -83,7 +83,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 3, half: 2.4 },
     },
     {
-      label: '番号の付いた媒介変数 — u ∈ [−1, 1]² と書けば、u₁ と u₂ が −1 から 1 まで動く。k で面がねじれる',
+      label: '成分 u₁, u₂ を媒介変数にした曲面',
       openFolder: true,
       items: [
         knob('k', 1, -2, 3, 0.05),
@@ -93,7 +93,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 3, half: 1.5 },
     },
     {
-      label: '4 つの球面が決める 1 点 — オレンジの球面の上に、ほかの 3 つの球面との交わりを円で描く。d = 0 のときだけ 3 つの円が 1 点（赤）で出会う',
+      label: '4 つの球面の共通点（面・円・2 点・1 点）',
       openFolder: true,
       items: [
         knob('p', 0.5, -0.8, 0.8, 0.05),
@@ -107,7 +107,7 @@ export const DECLARED: SampleGroup = {
       view: { dims: 3, half: 1.5 },
     },
     {
-      label: '片方だけ整数の組 — (n, x) ∈ ℤ × ℝ の x² = n + c。縦の n は整数の段にしか無いので、放物線は飛び飛びの点になる',
+      label: '整数と実数の組 ℤ × ℝ の放物線',
       flat: true,
       openFolder: true,
       items: [
@@ -122,10 +122,10 @@ export const DECLARED: SampleGroup = {
 
 export const BUILT: SampleGroup = {
   field: '式と計算',
-  title: '体・群・写像を作って調べる',
+  title: '体の拡大と群の構成',
   samples: [
     {
-      label: '√2 と √3 を足した数の世界 — ℚ(√2, √3) の次数は 4。√6 は入り、√5 は入らない',
+      label: '体の拡大 ℚ(√2, √3) と次数',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },
@@ -138,7 +138,7 @@ export const BUILT: SampleGroup = {
       ],
     },
     {
-      label: '2 つ足すのと、和を 1 つ足すのは同じ — ℚ(√2 + √3) = ℚ(√2, √3)。√2 だけでは半分の大きさ',
+      label: '単拡大と次数の連鎖律（ℚ(√2 + √3)）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },
@@ -151,7 +151,7 @@ export const BUILT: SampleGroup = {
       ],
     },
     {
-      label: '√2 の符号を替える写像 — σ(a + b√2) = a − b√2 は、和も積も保つ。横に元の数、縦に行き先を置くと、赤い点は双曲線 xy = p² − 2q² の上',
+      label: '体の自己同型（ℚ(√2) の共役写像）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },
@@ -166,7 +166,7 @@ export const BUILT: SampleGroup = {
       ],
     },
     {
-      label: '積を壊す写像 — √2 の係数を 2 倍するだけの τ は、和は保つのに積を保たない。2 乗してから写した緑と、写してから 2 乗した赤の高さが違う',
+      label: '加法を保ち乗法を保たない写像（√2 の係数の 2 倍）',
       flat: true,
       openFolder: true,
       items: [
@@ -181,7 +181,7 @@ export const BUILT: SampleGroup = {
       view: { dims: 3, half: 6, xy: [-3, 9, -1.5, 9] },
     },
     {
-      label: '回転と折り返しで作る群 — r と s を何回重ねても 8 通り。赤い点 p の行き先（軌道）は 8 点で、線の上では 4 点に減る',
+      label: '二面体群の作用と軌道・固定群定理（位数 8）',
       flat: true,
       openFolder: true,
       items: [
@@ -198,7 +198,7 @@ export const BUILT: SampleGroup = {
       view: { dims: 3, half: 3.6 },
     },
     {
-      label: '座標の入れかえと符号で作る 48 通り — 空間の 3 つの写像の群。点 p の行き先が、立方体の対称な形の角に並ぶ',
+      label: '立方体の対称群と軌道（位数 48）',
       openFolder: true,
       items: [
         knob('a', 2, 0, 3, 0.1),
@@ -215,7 +215,7 @@ export const BUILT: SampleGroup = {
       view: { dims: 3, half: 3 },
     },
     {
-      label: '写像を全部動かした値の組 — f: X → Y を選ぶことは、点 (f(1), f(2)) を選ぶこと。f(1) ≤ f(2) のもの（赤）は、対角線から上',
+      label: '有限集合の写像を表す点（f(1) と f(2) の組）',
       flat: true,
       openFolder: true,
       items: [
@@ -229,7 +229,7 @@ export const BUILT: SampleGroup = {
       view: { dims: 3, half: 7, xy: [-0.8, 7.2, -0.5, 6.7] },
     },
     {
-      label: '足し算と相性の良い開集合 — 余り 4 の群で {0, k} と残りの 2 つを開集合にする。k = 2 なら位相群、k = 1, 3 では足し算が連続でない',
+      label: '有限位相群の条件（ℤ/4ℤ の開集合）',
       flat: true,
       openFolder: true,
       items: [
@@ -241,7 +241,7 @@ export const BUILT: SampleGroup = {
       view: { dims: 3, half: 4 },
     },
     {
-      label: '行列式が同じ行列を仲間にする — A ∼ B ⟺ det A = det B。k を 1.5 にした所だけ、A と B が仲間',
+      label: '行列式による同値関係（行列の類別）',
       openFolder: true,
       flat: true,
       items: [
@@ -258,10 +258,10 @@ export const BUILT: SampleGroup = {
 
 export const PASSED: SampleGroup = {
   field: '解析',
-  title: '積分方程式・作用素・階段図',
+  title: '積分方程式・作用素・不動点反復',
   samples: [
     {
-      label: '積分で書いた、増え方の方程式 — u(t) = 1 + a∫₀ᵗ u(s) ds。今までの合計に比例して増えるので、答えは e^{at}（灰色）',
+      label: '第2種ボルテラ積分方程式（指数関数の解）',
       flat: true,
       openFolder: true,
       items: [
@@ -272,7 +272,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 3, xy: [-2.5, 2.5, -0.6, 4.4] },
     },
     {
-      label: '古いほど重い記憶 — u(t) = t − k∫₀ᵗ (t − s)u(s) ds は、行き過ぎては戻る波になる。k が大きいほど細かく揺れる',
+      label: 'ボルテラ積分方程式（核 t − s と正弦関数の解）',
       flat: true,
       openFolder: true,
       items: [
@@ -285,7 +285,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 7, xy: [-1, 15, -2.6, 2.6] },
     },
     {
-      label: 'グラフを右へずらす作用素 — (T_a f)(x) = f(x − a)。1 ずらして 2 ずらすと、3 ずらしたのと同じ',
+      label: '平行移動作用素とその合成',
       flat: true,
       openFolder: true,
       items: [
@@ -298,7 +298,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 5, xy: [-5, 5, -2.2, 3.8] },
     },
     {
-      label: 'ずらすのと縮めるのは、順番で変わる — ずらしてから横に縮めた赤と、縮めてからずらした青。a = 0 のときだけ重なる',
+      label: '作用素の非可換性（平行移動と横方向の縮小）',
       flat: true,
       openFolder: true,
       items: [
@@ -312,7 +312,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 4, xy: [-4, 4, -0.8, 3.8] },
     },
     {
-      label: '関数を渡して描く階段図 — f(x) = ax(1 − x) をくり返す。a が 3 をこえると 1 点に落ち着かず、3.4 くらいまでは 2 つの値を行き来する',
+      label: 'ロジスティック写像の階段図（不動点と周期 2 の軌道）',
       flat: true,
       openFolder: true,
       items: [
@@ -325,7 +325,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 1, xy: [-0.2, 1.3, -0.08, 1.06] },
     },
     {
-      label: 'cos を押し続けるとどこへ行くか — 始まりの値 s をどこに置いても、階段は y = x との交点へ巻きこまれる',
+      label: '余弦関数の反復と不動点（階段図）',
       flat: true,
       openFolder: true,
       items: [
@@ -337,7 +337,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 2, xy: [-1.7, 1.7, -1.2, 1.4] },
     },
     {
-      label: '有限の時間で限りなく大きくなる — u(t) = 1 + a∫₀ᵗ u(s)² ds。答えは 1/(1 − at) で、t = 1/a（灰色の線）を越えられない',
+      label: '解の有限時間爆発（2 乗を含む積分方程式）',
       flat: true,
       openFolder: true,
       items: [
@@ -349,7 +349,7 @@ export const PASSED: SampleGroup = {
       view: { dims: 3, half: 5, xy: [-3, 2.6, -0.8, 8] },
     },
     {
-      label: '平方根へ下りる階段 — x と a/x の真ん中をとる h をくり返すと、数段で √a に着く。a を動かすと着く先も動く',
+      label: 'ニュートン法による平方根の近似（階段図）',
       flat: true,
       openFolder: true,
       items: [

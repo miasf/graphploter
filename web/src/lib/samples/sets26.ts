@@ -18,7 +18,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
   field: '式と計算',
   samples: [
     {
-      label: '半開区間を 3 通りに書く — 条件（青）・二乗の像（赤）・「ある p で」（緑）。どれも左端は入り、右端 c は入らない（c を ▶）',
+      label: '半開区間の 3 通りの定義（条件・像・存在）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -36,7 +36,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '像の端は、入力の端とは限らない — 入力 (−1, b) を二乗すると、b が 0 を過ぎた所で 0 が入り、1 を過ぎた所で上の端が入れ替わる（b を ▶）',
+      label: '開区間の像と端点（x² による像）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -50,7 +50,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '円板の影と切り口 — 「ある y で入る」x を集めると影（緑）、高さ h で切ると切り口（赤）。影はいちばん長い切り口と同じ（h を ▶）',
+      label: '円板の射影と断面（存在条件と固定した y）',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -64,7 +64,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '傾きを動かした直線を全部集めると扇形 — 直線の族 {y = ax ∣ 1 ≤ a ≤ b} と、2 本の境目の直線（b を ▶）',
+      label: '直線の族の和集合（傾き 1 から b まで）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -77,7 +77,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: 'ふくらみながら進む円を全部集める — 中心 (a, 0)・半径 a/2 の円の族は、2 本の直線の間をちょうど埋める（b を ▶）',
+      label: '円の族の和集合（共通の接線）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -91,7 +91,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '「どれかに入る」と「全部に入る」— 3 枚の円板の和（青）と共通部分（赤）。間を h だけあけると、共通部分が先に消える（h を ▶）',
+      label: '存在と全称で表す和集合・共通部分（3 枚の円板）',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -103,7 +103,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '波が 0 になる所を 2 通りに書く — 条件 cos kx = 0（赤）と、番号 n で並べた点（緑）が同じ所に並ぶ（k を ▶）',
+      label: '余弦関数の零点の集合（条件と番号による表示）',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -116,7 +116,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '整数だけを拾う — 波が正の所（青い区間）と、そこにある整数（赤い点）。波を伸ばすと拾う整数がまとまって入れ替わる（a を ▶）',
+      label: '実数の解集合と整数の解集合（sin(x/a) > 0）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -129,7 +129,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '円の中の格子点 — 半径 R の円板と、その中に入る整数の組。R が √1, √2, 2, √5 を過ぎるたびに、まとまって増える（R を ▶）',
+      label: '円板の中の格子点の個数',
       flat: true,
       openFolder: true,
       play: 'R',
@@ -141,7 +141,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '二乗の余りは飛び飛び — m で割った余りの表（青）と、縦の軸に集めた値の集合（赤）。出てこない余りがいつもある（m を ▶）',
+      label: '平方剰余（k² を m で割った余り）',
       flat: true,
       openFolder: true,
       play: 'm',
@@ -153,7 +153,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: '回すたびに増える点 — 単位円の上に n 等分の点を、回した番号 k の像で並べる。n を増やすと円に近づく（n を ▶）',
+      label: '円周の n 等分点の集合',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -165,7 +165,7 @@ export const SET_WRITING_SAMPLES: SampleGroup = {
       ],
     },
     {
-      label: 'どの接線よりも上にある所 — 接点 p を −b から b まで動かした接線の全部より上の点（紫）。b を広げると放物線の内側だけが残る（b を ▶）',
+      label: '接線の上側の共通部分（放物線と半平面）',
       flat: true,
       openFolder: true,
       play: 'b',

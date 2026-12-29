@@ -230,7 +230,7 @@
   <canvas bind:this={picture} class="picture" style:height="{PICTURE_H}px" aria-label="極座標の図 g(r, θ) − L"></canvas>
   <p class="hint">
     横は円の上の向き θ、縦は円の半径（上が大きい円、下ほど点の近く）。色は f − {formatNumber(radial.limit)}（青が負、灰が 0、赤が正）。
-    黒い点は、その円でいちばん {formatNumber(radial.limit)} から離れた所（山の頂上）。
+    黒い点は、その円で {formatNumber(radial.limit)} との差が最大の点。
     {#if thin}山が図の 1 目盛り（{formatNumber(360 / radial.angles)}°）より細い段では、山が色に写りません（黒い点が、追って見つけた頂上の位置）。{/if}
     {#if radial.usable < radial.radii.length}点線より下は、丸めの雑音か計算の精度の下限なので判定に使いません。{/if}
   </p>

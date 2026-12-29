@@ -8,7 +8,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '2 枚の行列を混ぜると、ときどきぺしゃんこになる — 本体は、混ぜた行列 M = uA + vB で円を写した形。小窓の点 (u, v) をつかんで線の上に乗せると、形が線分につぶれる。線をまたぐと、表と裏が入れ替わる',
+      label: '行列の 1 次結合 uA + vB の行列式と退化',
       flat: true,
       view: { dims: 3, half: 4 },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '横 1 行に値段を掛けて足す — 3 つの店（縦）が 3 つの品（横）を何個売ったかの表。品ごとの値段を掛けて足すと、右の「和」の売り上げになる。和のマスを押すと、足している 3 つのマスが囲まれ、下の棒がその 3 つの項。p は 1 つ目の品の値段で、3 つ目は返品なので値段がマイナス',
+      label: '行列とベクトルの積（重み付きの行ごとの和）',
       flat: true,
       view: { dims: 3, half: 7, xy: [-1, 13, -7, 2] },
       play: 'p',
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '放物線が横の線にちょうど触れる (b, c) を全部並べる — 本体は y = x² + bx + c。小窓の曲線は、触れるときの条件 b² = 4c が成り立つ点 (b, c) の全部。点を曲線の上に乗せると放物線が横の線に触れ、上に外すと離れ、下に外すと 2 か所で交わる',
+      label: '2 次方程式の判別式と係数平面（重解の条件 b² = 4c）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [

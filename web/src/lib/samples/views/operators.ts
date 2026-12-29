@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '1 つ左へ詰めると、先頭が消える — ▶ で棒が 1 つずつ左へ引っ越して、a₁ だけ行き場を失う。右へずらしてから戻すと元どおり。順番を逆にすると、もう戻らない',
+      label: '数列空間のシフト作用素（左逆と右逆の違い）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.6, 9.4, -4.8, 4.8] },
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '微分と掛け算、どっちが先？ — 赤は「x を掛けてから微分」、青は「微分してから x を掛ける」。2 つのすき間は、いつも元の式（緑）とぴったり同じ。k で式を変えても崩れない',
+      label: '微分作用素と掛け算作用素の交換関係（DM − MD = I）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 5, xy: [-4, 4, -5, 5] },
@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '終わりの無い行列の、角をのぞく — 微分は「1 つ上へずらして、番号を掛ける」マス目だった。左上だけを切り取って計算すると、右下のすみに −3 というおつりが残る',
+      label: '交換関係 DM − MD = I の有限次元の打ち切り',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.8, 8.6, -8.2, 0.4] },
       items: [
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '丸い波だけで、まっすぐな線をまねる — n を増やすと、赤い波が斜めの線に寄っていく。どの波をどれだけ混ぜるかは、線に「影」を落として決めている（端の角だけは、いつまでも頑固）',
+      label: '直交射影としてのフーリエ部分和（y = x の正弦級数）',
       flat: true,
       play: 'n',
       view: { dims: 3, half: 5, xy: [-4, 4, -4, 4] },
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '終わりの無い棒を、全部つなぐと — c を下げると棒の減り方がゆるくなる。c が 1 まで下がると、つないだ長さが急に無限大に化ける。高さはどれも 0 に近づくのに',
+      label: '数列空間 ℓ¹・ℓ²・c₀ と p 級数（1/nᶜ の収束条件）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 5, xy: [-1, 11, -3, 5] },

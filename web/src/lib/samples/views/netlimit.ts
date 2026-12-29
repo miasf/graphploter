@@ -11,7 +11,7 @@ const PURPLE = '#6042a6'
 export const SAMPLES: ViewSamples = {
   '極限': [
     {
-      label: '原点へ向かう向きで値が変わる — 輪 x² + y² = δ を縮めても、輪の上の値は −1/2 から 1 まで残る（直線 y = mx に沿えば 1 つの値。m を動かす）',
+      label: '2変数関数の極限と方向（円周上の値の範囲）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '正と負を行き来しながら 0 に近づく数列で e を作る — 点 (aₙ, 値) が両側から e^c の高さに集まる（c を動かす）',
+      label: 'eᶜ の極限表示（正負を交互にとる数列）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '値の広がりの帯が閉じる・閉じない — 分母の y⁴ を y⁶ に変えただけで、曲線 x = y³ に沿った値 1/2 がいつまでも消えない',
+      label: '2変数関数の極限の有無（分母の y⁴ と y⁶）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '限りなく遠くでの値 — 原点から離れるほど 1/(x² + y²) は消えるが、横と縦の重みが違うと向きの差が残る（c = 1 のときだけ 1 つの値に決まる）',
+      label: '2変数関数の無限遠での極限（方向による違い）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -63,7 +63,7 @@ export const SAMPLES: ViewSamples = {
   // 分割の幅を 0 に近づける極限（RL6）
   'リーマン和とリーマン積分': [
     {
-      label: '【定積分・リーマン和の極限】でたらめに選んでも、行き着く先は同じ — 幅のそろわない分割と乱数の代表点。▶ で細かくすると、選び方で動ける帯がつぶれて 1 つの面積になる（山の高さ c・分割の点を動かす）',
+      label: 'リーマン和の極限（不等分割と任意の代表点）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -77,7 +77,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【リーマン積分できない】いくら刻んでも選び方が残る — 有理数の所だけ h だけ高い坂。代表点は任意なので、短冊の高さは下の坂から上の坂まで動ける。帯が閉じるのは h を 0 にしたときだけ',
+      label: '代表点によって極限が決まらないリーマン和',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -92,7 +92,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【定積分・リーマン和の極限】個数は増えるのに、幅は縮まない — 左の半分を割らず、右の半分だけを n 等分した分割。n → ∞ でも左の半分は幅 1/2・高さ 0 の短冊 1 枚のままで、幅 → 0 の極限より小さい値になる',
+      label: '最大の幅が 0 に近づかない分割のリーマン和',
       flat: true,
       openFolder: true,
       playFrames: false,

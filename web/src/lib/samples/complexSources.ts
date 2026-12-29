@@ -14,7 +14,7 @@ const slider = (name: string, value: number, min: number, max: number): SampleIt
 
 export const COMPLEX_SOURCES: Sample[] = [
   {
-    label: '平方根の 2 枚は、1 枚の面 — 複素数 σ を動かして (σ², b σ) を描く。横と奥が σ²、縦が σ の実部。同じ σ² の上に σ と −σ の 2 枚があり、4 次元の中で回すと、交わって見える線がほどける（b で縦に伸び縮み）',
+    label: '平方根のリーマン面（複素数の媒介変数表示）',
     openFolder: true,
     items: [
       { latex: F`\sigma\in\mathbb{C}` },
@@ -25,7 +25,7 @@ export const COMPLEX_SOURCES: Sample[] = [
     view: { dims: 4, rotation: {}, perspective: 0, half: 2.4, play: ZW },
   },
   {
-    label: '複素数の曲線の、実部だけを見る — 成分 3 つの複素数の写像 F に e^{ia} を掛けて、実部を取った面。a を動かすと、長さも曲がり具合も変えないまま、エンネパーの曲面が回りながら自分に重なっていく',
+    label: 'エンネパー曲面の等長変形（複素写像の実部）',
     openFolder: true,
     items: [
       { latex: F`\tau\in\mathbb{C}` },
@@ -38,7 +38,7 @@ export const COMPLEX_SOURCES: Sample[] = [
     play: 'a',
   },
   {
-    label: '1/σ のグラフに残る穴 — 4 つの実の座標の中の曲面 (σ, b/σ)。σ = 0 では値がいくらでも大きくなるので、面はそこを避けて外へ伸びる。b を 0 に近づけると、穴の口が細くなる',
+    label: '1/σ の4次元のグラフと極',
     openFolder: true,
     items: [
       { latex: F`\sigma\in\mathbb{C}` },

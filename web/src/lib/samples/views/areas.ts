@@ -16,7 +16,7 @@ const world = (pick: number) => ({ view: { extpic: 'world', extpick: pick } })
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '4 次元の板の面積を、6 枚の影から出す — 矢印 2 本が張る板は、2 つの座標だけを残した影を 6 枚もつ。棒をたたくと、その影が板の下に落ちる。a を動かすと棒が伸び縮みして、2 乗の和の平方根がいつも板の面積になる',
+      label: 'グラムの行列式と平行四辺形の面積（4次元）',
       openFolder: true,
       view: { dims: 4, half: 3.5, perspective: 0 },
       items: [
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '影が 1 枚消えても、2 乗の和は減らない — 4 次元の板を、2 枚の座標面の向きに b だけ回す。b を動かすと 4 本の棒が伸び縮みして、どれにも 0 になる瞬間があるのに、消えた分をほかの影が受け取って、面積は同じまま',
+      label: '直交変換と外積の大きさの保存（4次元の回転）',
       openFolder: true,
       view: { dims: 4, half: 3.5, perspective: 0 },
       items: [
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '5 次元の箱の体積は、10 個の影で決まる — 矢印 3 本を列に並べた 5 行 3 列の表は、立方体の体積を何倍にするか。行を 3 つずつ選んだ 10 個の行列式を 2 乗して足す。c を 0 にすると 3 本目が前の 2 本の和になり、棒が全部つぶれる',
+      label: '5次元の平行六面体の体積（10 個の小行列式）',
       openFolder: true,
       view: { dims: 5, half: 5.5, perspective: 0 },
       items: [
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '丸めた正方形の面積を、4 つの向きで山分けする — 2 つの円を掛けた 4 次元の輪は、伸び縮みなしに丸めた正方形。色は、選んだ座標面が面積をどれだけ受け持つか。棒は 4 本が同じ高さで、2 本はいつも 0',
+      label: 'クリフォードトーラスの面積と接平面の外積',
       openFolder: true,
       view: { dims: 4, half: 2.2, perspective: 40 },
       items: [

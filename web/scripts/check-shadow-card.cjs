@@ -1,4 +1,4 @@
-// 4 次元以上の行の、影と断面の並べ見（src/lib/shadowSection.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。
+// 4 次元以上の行の、射影と断面の並べ見（src/lib/shadowSection.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。
 //
 //   node scripts/check-shadow-card.cjs [--base http://localhost:5191] [--shots 絵を置く所]
 //
@@ -94,7 +94,7 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     await press(page, '.shadow-open', '', 3000)
     check('開いても一覧の位置は同じ', await places(page), at)
     check('座標の一覧', await text(page, '.shadow-card .coords'), 'x 横 y 奥 z 縦 w = 0')
-    check('題', await titles(page), ['影: w の向きにつぶす', '断面: w = 0'])
+    check('題', await titles(page), ['射影: w の向きにつぶす', '断面: w = 0'])
     const card = await inCard(page)
     await pick(page, 0.5, 0.5)
     const v = await values(page)
@@ -113,7 +113,7 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     check('並べた断面は 8 枚で、同じ間隔・図形のある範囲', [cuts.length, cuts.every((c, k) => k === 0 || Math.abs(c - cuts[k - 1] - (cuts[1] - cuts[0])) < 0.03), Math.abs(cuts[0]) > 2.4 && Math.abs(cuts[0]) < 4], [8, true, true])
     check('並べても札の中の位置は同じ', await inCard(page), card)
     if (shots) await page.screenshot({ path: `${shots}/shadow-many.png` })
-    await press(page, '.shadow-card button', '影と断面')
+    await press(page, '.shadow-card button', '射影と断面')
     await press(page, '.shadow-card button', '図へ', 2500)
     const normal = () => page.evaluate(() => { const v = [...document.querySelectorAll('.shadow-card .normal .numbers math-field')].map((e) => Number(e.value.replace('−', '-'))); return v.map((x) => Math.round((x / Math.hypot(...v)) * 100) / 100) })
     check('図へ: 本体の図が切る向きに回り、断面の値も移る', [await normal(), await text(page, '.shadow-open'), await page.evaluate(() => [...document.querySelectorAll('.shadow-card button')].some((b) => b.innerText === '斜めに切る'))], [[0.5, 0.5, 0.5, 0.5], '断面 w = 0', true])
@@ -154,7 +154,7 @@ const near = (a, b, eps) => { const d = ((((a - b) % 360) + 540) % 360) - 180; r
     await type(page, '\\left(\\left(2+\\cos v\\right)\\cos u,\\left(2+\\cos v\\right)\\sin u,\\sin v\\cos\\frac{u}{2},\\sin v\\sin\\frac{u}{2}\\right)')
     const at = await places(page)
     await press(page, '.shadow-open', '', 3000)
-    check('影の図形: 座標の一覧', await text(page, '.shadow-card .coords'), 'x 横 y 奥 z 縦 w 影')
+    check('影の図形: 座標の一覧', await text(page, '.shadow-card .coords'), 'x 横 y 奥 z 縦 w 射影')
     check('影の図形: 位置', await places(page), at)
     await pick(page, 0.3, 0.55)
     const v = await values(page)

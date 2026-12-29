@@ -1,4 +1,4 @@
-// 影と断面の並べ見（shadowSection.ts）のテスト。実行: npm test -- shadowSection
+// 射影と断面の並べ見（shadowSection.ts）のテスト。実行: npm test -- shadowSection
 import { rotationMatrix } from './flatTilt.ts'
 import type { MeshData } from './types.ts'
 import { blankOf, coordStates, currentNormal, cutShape, distinct, evenCuts, normalText, raysHit, turnTo, unturn, valuesOver, shapeOf, type Shape } from './shadowSection.ts'
@@ -15,8 +15,8 @@ function check(name: string, got: unknown, want: unknown) {
 const base = { dims: 5, axes: [0, 1, 2], slice: [0, 0, 0, 0.6, -1], ranged: [] }
 const list = (v: Parameters<typeof coordStates>[0]) => coordStates(v).map((c) => `${c.name} ${c.text}`)
 check('断面の一覧', list({ ...base, placed: false }), ['x 横', 'y 奥', 'z 縦', 'w = 0.6', 'w₂ = −1'])
-check('影の一覧（1 つ目は色）', list({ ...base, placed: true, color: 'w' }), ['x 横', 'y 奥', 'z 縦', 'w 色', 'w₂ 影'])
-check('範囲で重ねた座標は影', list({ ...base, placed: false, ranged: [3], axes: [0, 4, 2] }), ['x 横', 'y = 0', 'z 縦', 'w 影', 'w₂ 奥'])
+check('影の一覧（1 つ目は色）', list({ ...base, placed: true, color: 'w' }), ['x 横', 'y 奥', 'z 縦', 'w 色', 'w₂ 射影'])
+check('範囲で重ねた座標は影', list({ ...base, placed: false, ranged: [3], axes: [0, 4, 2] }), ['x 横', 'y = 0', 'z 縦', 'w 射影', 'w₂ 奥'])
 
 check('図の無いわけ', ['不等式の領域（この断面は、表示範囲の外にあります。(4, 0, 0) の近く）', '陰関数（表示範囲の外にあります。(9, 0, 0) の近く）', '不等式の領域（この断面は空です）', '不等式の領域（この断面は、表示範囲の中では空です）', '不等式の領域（この断面は、全部の点が入ります。塗っていません）', '不等式の領域（表示範囲では、調べた点が全部入ります。境の面が見つからないので、塗っていません）', '陰関数（この断面の点は見つかりません。空とは言い切れません）', '陰関数'].map(blankOf), ['outside', 'outside', 'empty', 'empty', 'whole', 'likely', null, null])
 

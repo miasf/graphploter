@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: '円が原点の渦を囲むと 2π、離れると 0 — a で円を左右に動かす。値は、円が渦の中心をまたいだときにだけ跳ぶ',
+      label: '渦の場の循環（原点を囲む円と囲まない円）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4, xy: [-4, 4, -2.6, 2.6] },
@@ -25,7 +25,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '縁をひと回りした和と、中の全部の和が同じになる — 微分形式 ω と dω。R で円板を広げても、2 つの積分はいつもそろう',
+      label: '微分形式によるグリーンの定理（円板と縁）',
       flat: true,
       play: 'R',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '連立方程式・不等式': [
     {
-      label: 'だ円の上でいちばん遠くまで行く点 — f の等高線がだ円に触れる所で、2 つの勾配が平行になる。a で f の向きを回す',
+      label: 'ラグランジュの未定乗数法（楕円上の 1 次関数の極値）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4, xy: [-4, 4, -2.8, 2.8] },
@@ -55,7 +55,7 @@ export const SAMPLES: ViewSamples = {
   ],
   偏微分方程式の解: [
     {
-      label: 'この式は熱の方程式を満たすか — s で時間を進めると山が低くなる。k を 1 から動かすと、等式が偽に変わり、外れる点が出る',
+      label: '熱方程式の解の検算（減衰率 k の条件）',
       flat: true,
       play: 's',
       view: { dims: 3, half: 4, xy: [-0.4, 6.7, -1.6, 1.6] },
@@ -70,7 +70,7 @@ export const SAMPLES: ViewSamples = {
   ],
   常微分方程式: [
     {
-      label: '両端を留めた綱のたわみ — 右ほど堅い綱（a を大きく）にすると、いちばん低くなる所が左へ寄る',
+      label: 'スツルム–リウビル型の境界値問題（係数 1 + ax）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 0.7, xy: [-0.15, 1.15, -0.62, 0.15] },

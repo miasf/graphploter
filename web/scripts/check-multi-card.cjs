@@ -82,7 +82,7 @@ const label = (page) => page.evaluate(() => [...document.querySelectorAll('main 
     check('ヤコビ行列（式）', await matrix(page), 'y01xz00y2')
     check('札の中の位置は同じ', await inCard(page), card)
     await press(page, '.multi-card button', '等値面', 3000)
-    check('|F| の等値面', [await text(page, '.multi-strip .read'), (await text(page, 'aside li.item .status')).split(' · ')[0]], ['|F| = c の点の全部（逆像）', '陰関数'])
+    check('|F| の等値面', [await text(page, '.multi-strip .read'), (await text(page, 'aside li.item .status')).split(' · ')[0]], ['|F| = c の点の集合（逆像）', '陰関数'])
     check('|F| の図でも一覧の位置は同じ', await places(page), at)
     if (shots) await page.screenshot({ path: `${shots}/card-norm.png` })
     // 面の上を押す: 値の大きさが c と同じ

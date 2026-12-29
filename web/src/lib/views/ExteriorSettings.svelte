@@ -33,8 +33,8 @@
   {/if}
   {#if choices.includes('world')}
     <div class="sliders" class:off={show !== 'world'}>
-      <span class="label">影を落とす座標面</span>
-      <select value={String(picked)} disabled={show !== 'world'} aria-label="影を落とす座標面" onchange={(e) => onView({ extpick: Number(e.currentTarget.value) })}>
+      <span class="label">射影する座標平面</span>
+      <select value={String(picked)} disabled={show !== 'world'} aria-label="射影する座標平面" onchange={(e) => onView({ extpick: Number(e.currentTarget.value) })}>
         {#each shadows.length > 0 ? shadows : ['—'] as name, k (k)}
           <option value={String(k)}>{name}</option>
         {/each}
@@ -54,7 +54,7 @@
   <div class="sliders">
     <button type="button" class="again" disabled={!placed} onclick={() => onView(Object.fromEntries(EXTERIOR_PLACE.map((k) => [k, undefined])))}>図の置き場所を、今の表示範囲に合わせ直す</button>
   </div>
-  <p class="hint">図の丸い点は、つかんで動かせます（数で書いた成分か、スライダーの成分）。升や影は、たたくと選べます</p>
+  <p class="hint">図の丸い点は、つかんで動かせます（数で書いた成分か、スライダーの成分）。升や射影は、押すと選べます</p>
 {/if}
 
 <style>

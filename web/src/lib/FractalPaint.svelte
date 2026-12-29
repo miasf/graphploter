@@ -147,7 +147,7 @@
           <option value="solid">単色（内側の色）</option>
           <option value="modulus">最後の |z_N|</option>
           <option value="arg">偏角 arg z_N</option>
-          <option value="period">吸い込まれる周期軌道の周期</option>
+          <option value="period">収束先の周期軌道の周期</option>
         </select>
       </div>
       {#if inner !== 'solid'}

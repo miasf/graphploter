@@ -5,7 +5,7 @@ import type { ViewSamples } from './index.ts'
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '0・1 の写像をくり返すと、どの状態も固定点か周期に入る — 係数 a, b, c, k を 0 と 1 で切り替えると、矢印のつながり方が変わる。(a∧k)⊕(b∧c) が 1 のときだけ 1 対 1 で、○（二度と戻らない状態）が無い。点を押すと、▶ はそこから',
+      label: '有限集合の写像の反復（固定点と周期軌道）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.2, xy: [-0.6, 1.7, -0.6, 1.7] },
@@ -18,7 +18,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '合図が来るたびに裏返る素子は、合図の 2 倍の周期で元に戻る — 点は今の値 Q、矢印の字は入力 T。T は n が q の倍数のときだけ 1。q を変えると、1 の矢印を通る間隔が変わる。▶ で時間を進める',
+      label: 'T フリップフロップの状態遷移',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.7, 1.7, -1, 1] },
@@ -33,14 +33,14 @@ export const SAMPLES: ViewSamples = {
   ],
   '離散数学': [
     {
-      label: '立方体の角を 1 辺ずつ歩く輪 — 最後の値を裏返して頭に入れる。8 つの角のうち 6 つは 1 回に 1 文字だけが変わる輪になり、残りの 2 つは立方体を貫いて往復する',
+      label: '3 ビットのブール写像の状態遷移図（長さ 6 と 2 の周期）',
       flat: false,
       openFolder: true,
       view: { dims: 3, half: 1.1, xy: [-0.6, 1.6, -0.6, 1.6] },
       items: [{ latex: String.raw`\left(a,b,c\right)\mapsto\left(\lnot c,a,b\right)`, options: { color: GREEN } }],
     },
     {
-      label: 'ずらすたびに 1 つを混ぜると、輪がつながる — 5 個の値を 1 つずつ右へずらし、端の値を頭へ戻す。s=0 なら長さ 5 の短い輪がばらばら、s=1 で 2 つ目の値も混ぜると、00000 のほかの 31 個が 1 本の輪になる',
+      label: '線形帰還シフトレジスタ（5 ビットと周期 31）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 6, xy: [-5.6, 5.6, -5.4, 5.6] },
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '⊕ だけの規則と、∨ を混ぜた規則 — 1 点から、左の升と自分で次の段を決める。s=0 は入れ子の三角形、s=1 で右の升も ∨ で混ぜると、でたらめに見える模様になる',
+      label: '1 次元セル・オートマトン（規則 60 と規則 30）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 26, xy: [-33, 33, -33, 2] },

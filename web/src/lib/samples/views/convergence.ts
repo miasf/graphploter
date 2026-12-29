@@ -10,7 +10,7 @@ const ORANGE = '#fa7e19'
 export const SAMPLES: ViewSamples = {
   '数値計算と信号': [
     {
-      label: '刻みは小さいほど良いとは限らない — 割線の傾きで接線の傾きを測る 2 通り。片側の差は h に、両側の差は h² に比べて減るが、小さくしすぎると丸めの誤差が増えて戻ってくる',
+      label: '前進差分と中心差分の誤差',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'リーマン和とリーマン積分': [
     {
-      label: '【定積分・近似の速さ】区間を 2 倍に分けると、誤差は何分の 1 か — 左端の和は 1/2、真ん中の和と台形則は 1/4、シンプソン則は 1/16。下の図の傾きがその速さ（次数）',
+      label: '数値積分の誤差の次数（台形則・シンプソン則など）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -45,7 +45,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '極限': [
     {
-      label: 'e へ近づく 2 つの道 — 毎年の利息をこまかく足す (1 + 1/n)ⁿ は 1000 回でも 3 桁ほど、1/k! を足す和は 17 項ほどで計算の限界まで届く',
+      label: 'ネイピア数 e への収束の速さ（極限と級数）',
       flat: true,
       openFolder: true,
       play: 'n',

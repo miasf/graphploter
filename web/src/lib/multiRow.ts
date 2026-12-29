@@ -108,18 +108,18 @@ export function multiChoices(s: MultiSource): MultiChoice[] {
   const one = (view: MultiView, label: string, title: string, part = 0): MultiChoice => ({ view, part, label, title })
   if (s.args.length === 1)
     return Array.from({ length: s.outs - 3 }, (_, k) => one('path', s.outs === 4 ? '残りを色に' : `色 = 成分 ${k + 4}`, `${k + 4} つ目の成分の値で、曲線に色を付ける`, k + 3))
-  if (s.args.length === 2) return [one('surface', '曲面', '(x, y) を動かしたときの値の点の全部（像）')]
+  if (s.args.length === 2) return [one('surface', '曲面', '(x, y) を動かしたときの値の点の集合（像）')]
   if (s.outs === 1)
     return [
-      one('shells', '透かし', '切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）'),
+      one('shells', '透かし', '値の目盛りごとの等値面を半透明で重ね、内部まで表示する（色 = 値）'),
       one('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'),
-      one('level', '等値面', '値が c になる点の全部（逆像）'),
+      one('level', '等値面', '値が c になる点の集合（逆像）'),
       one('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'),
       one('slices', '3 断面', '1 点を通る 3 枚の面を、値の色で塗る。点は小窓の十字で動かす（色 = 値）'),
       one('fog', '霧', '空間の各点の値を、色と濃さで'),
     ]
-  const parts = Array.from({ length: s.outs }, (_, k) => one('level', `成分 ${k + 1}`, `${k + 1} つ目の成分が c になる点の全部`, k))
-  if (s.outs === 2) return [one('curve', '交線', '2 つの成分が、どちらも決めた値になる点の全部（逆像）'), ...parts]
+  const parts = Array.from({ length: s.outs }, (_, k) => one('level', `成分 ${k + 1}`, `${k + 1} つ目の成分が c になる点の集合`, k))
+  if (s.outs === 2) return [one('curve', '交線', '2 つの成分が、どちらも決めた値になる点の集合（逆像）'), ...parts]
   if (s.outs === 3 && s.args.length > 3) return [one('field', '場', '残りの引数を決めたときの、点ごとの矢印'), ...parts]
   return parts
 }
@@ -201,23 +201,23 @@ export function levelsFrom(values: readonly number[]): { c: number; lo: number; 
 export function multiText(s: MultiSource, r: MultiRow | undefined, hidden?: string): string {
   if (s.args.length === 1) {
     if (!r) return '見方を選ぶと図が出ます'
-    const shape = hidden ? '影の曲線' : '成分 1〜3 の曲線（影）'
+    const shape = hidden ? '射影の曲線' : '成分 1〜3 の曲線（射影）'
     return r.view === 'path' ? `${shape}、色 = ${hidden ?? `成分 ${Math.max(r.part, 3) + 1}`}` : shape
   }
   if (!r || r.view === 'off') return s.outs > 1 && s.args.length <= 3 ? '今は矢印（ベクトル場）' : '見方を選ぶと図が出ます'
   const cut = s.args.length > 3 ? `（${s.args.slice(3).join(', ')} を決めた断面）` : ''
   const f = s.latexName.replace(/[\\{}]/g, '')
-  if (r.norm && s.outs > 1) return (s.args.length === 2 ? `高さ = |${f}|` : r.view === 'fog' || r.view === 'shells' || r.view === 'cut' || r.view === 'grains' ? `領域の各点の |${f}|` : `|${f}| = c の点の全部（逆像）`) + cut
+  if (r.norm && s.outs > 1) return (s.args.length === 2 ? `高さ = |${f}|` : r.view === 'fog' || r.view === 'shells' || r.view === 'cut' || r.view === 'grains' ? `領域の各点の |${f}|` : `|${f}| = c の点の集合（逆像）`) + cut
   const what = {
-    level: s.outs > 1 ? `成分 ${r.part + 1} = c の点の全部` : 'f = c の点の全部（逆像）',
+    level: s.outs > 1 ? `成分 ${r.part + 1} = c の点の全部` : 'f = c の点の集合（逆像）',
     shells: '領域の各点の値',
     cut: '領域の各点の値',
     grains: '領域の各点の値',
     fog: '領域の各点の値',
     slices: '領域の各点の値',
     field: '点ごとの矢印',
-    surface: '値の点の全部（像）',
-    curve: '2 つの成分を決めた点の全部（逆像）',
+    surface: '値の点の集合（像）',
+    curve: '2 つの成分を決めた点の集合（逆像）',
     path: '',
   }[r.view]
   return what.replace(/^f /, `${f} `) + cut

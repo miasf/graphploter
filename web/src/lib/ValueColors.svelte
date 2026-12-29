@@ -51,7 +51,7 @@
   <ValueBar {name} scale={full} {at} />
 </button>
 {#if lift}
-  <button type="button" class="flat" aria-pressed={lift.value < 0.5} title={lift.value < 0.5 ? '元の高さに戻す' : '色を付けたまま、面を平面へ押しつぶす'} onmousedown={(e) => e.preventDefault()} onclick={lift.flip}>平面へ</button>
+  <button type="button" class="flat" aria-pressed={lift.value < 0.5} title={lift.value < 0.5 ? '元の高さに戻す' : '色を付けたまま、面を平面へ射影する'} onmousedown={(e) => e.preventDefault()} onclick={lift.flip}>平面へ</button>
 {/if}
 {#if cut}
   <input class="depth" type="range" min="0" max="0.98" step="0.01" value={cut.value} title="切り口の深さ" aria-label="切り口の深さ（0 で開かない）" oninput={(e) => cut.set(e.currentTarget.valueAsNumber)} ondblclick={() => cut.set(cut.home)} />

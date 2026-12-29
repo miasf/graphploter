@@ -20,7 +20,7 @@
     /** 「座標を複素数にする」の今の値（出さない行は undefined） */
     complex?: boolean
     onComplex?: (on: boolean) => void
-    /** 複素数の解の影の今の値（出さない行は undefined） */
+    /** 複素数の解の射影の今の値（出さない行は undefined） */
     shadow?: boolean
     onShadow?: (on: boolean) => void
     onPick: (id: string) => void
@@ -57,7 +57,7 @@
       <button type="button" class="field" aria-pressed={complex} aria-label="座標を複素数にする" title={complex ? '実数の座標に戻す' : '座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃）。実数の図の外にある解も見える'} onmousedown={(e) => e.preventDefault()} onclick={() => onComplex?.(!complex)}>ℂ</button>
     {/if}
     {#if shadow !== undefined}
-      <button type="button" class="field shade" aria-pressed={shadow} aria-label="複素数の解の影" title={shadow ? '複素数の解の影を消す' : '複素数の解を、実部だけ見た影で重ねる。影の 1 点を選ぶと、その上にある虚部の解が全部出る'} onmousedown={(e) => e.preventDefault()} onclick={() => onShadow?.(!shadow)}>影</button>
+      <button type="button" class="field shade" aria-pressed={shadow} aria-label="複素数の解の射影" title={shadow ? '複素数の解の射影を消す' : '複素数の解を、実部への射影で重ねる。射影の点を選ぶと、対応する虚部をすべて表示する'} onmousedown={(e) => e.preventDefault()} onclick={() => onShadow?.(!shadow)}>影</button>
     {/if}
     {#each group?.choices ?? [] as v (v.id)}
       <button type="button" disabled={group?.idle} aria-pressed={group?.value === v.id} title={group?.idle ? '変数を範囲で重ねている間は選べません' : v.title} onmousedown={(e) => e.preventDefault()} onclick={() => onPick(v.id)}>{v.label}</button>

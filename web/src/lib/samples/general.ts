@@ -20,7 +20,7 @@ export const GROUP: SampleGroup = {
   title: '関数や集合を渡す定義',
   samples: [
     {
-      label: '距離を渡すと、円の形が変わる — B(d, c, r) は「c から距離 r より近い点」。いつもの距離なら円、縦と横に歩く距離ならひし形、大きいほうだけを見る距離なら正方形（s を ▶）',
+      label: '距離と開球の形（円板・ひし形・正方形）',
       flat: true,
       openFolder: true,
       play: 's',
@@ -37,7 +37,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '2 つの点から同じ距離の線 — 同じ定義 L(d, a, b) に、いつもの距離（青）と、縦と横に歩く距離（赤）を渡す。青はまっすぐ、赤は折れ曲がる（h を ▶）',
+      label: '2 点から等距離の点の集合（距離による違い）',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -53,7 +53,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '関数を渡すと関数が返る D(f)(x) — 幅 h の傾き。sin を渡すと cos（灰色）に、もう一度かけると −sin に近づく（h を小さく）',
+      label: '差分商の作用素（関数を関数に写す D）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-6.5, 6.5, -2.2, 2.2] },
@@ -66,7 +66,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ニュートン法を 1 つの定義に — N(f)(x) は、f の接線が 0 になる所。g(x) = x² − 2 を渡して 1 から始めると、3 回で √2 と小数 5 桁まで合う（N のグラフは y = x と √2 で交わる）',
+      label: 'ニュートン法の作用素（√2 の近似）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-1, 5, -1, 5] },
@@ -80,7 +80,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '動かない点を集める P(f) = {x | f(x) = x} — g を渡すと 2 個、2 回かける g∘g を渡すと、入れ替わる 2 点が増えて 4 個（c を ▶。−3/4 で増える）',
+      label: '不動点の集合と周期 2 の点（x² + c）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -96,7 +96,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '逆像を取る P(f, S) — 値が S に入る x の全部。y = x² と S = [1, a] なら、左右 2 本の区間になる（a を ▶）',
+      label: '逆像を求める写像 P(f, S)',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -110,7 +110,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '集合の縁だけを取り出す F(S) = S の閉包 ∖ S — 縁の無い円板からは円が、片側だけ縁のある輪からは、欠けているほうの円が出る',
+      label: '閉包と集合の差（集合に属さない境界点）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-6, 6, -3, 3] },
@@ -123,7 +123,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'グラフをならす M(f)(x) — まわりの幅 h の平均。とがった |x| の角が丸くなり、h を大きくするほどなだらかになる（h を ▶）',
+      label: '移動平均の作用素（絶対値関数の平滑化）',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -137,7 +137,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'かける順番の差 K(a, b)(x) = a(b(x)) − b(a(x)) — 2 乗と「1 を足す」では 2x が残る。順番を替えても同じなら 0（「1 を足す」と「2 を足す」は 0）',
+      label: '写像の合成の非可換性（合成の差 K）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },
@@ -151,7 +151,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '数列を渡す — 和 S(a, N) と、となりとの差 D(a)(n)。平方数の差は奇数で、その差はいつも 2。奇数を足すと平方数に戻る',
+      label: '数列の差分と和（平方数と奇数）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-0.8, 7.2, -4, 54] },
@@ -168,7 +168,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '空間の球も、距離しだい — 同じ B(d, c, r) に空間の点を渡すと立体に。いつもの距離なら球、3 方向に歩く距離なら正八面体',
+      label: '空間の閉球（ユークリッド距離とマンハッタン距離）',
       openFolder: true,
       view: { dims: 3, half: 4 },
       items: [

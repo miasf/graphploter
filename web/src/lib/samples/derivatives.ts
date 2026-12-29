@@ -6,7 +6,7 @@ const R = String.raw
 
 export const DERIVATIVE_SAMPLES: Sample[] = [
   {
-    label: 'とがった点を、下から支える直線は何本ある？ — 傾き s の直線が折れ線を突き抜けなければ「真」。支えられる傾きの全部が、劣微分 [−1, 2]（s を ▶）',
+    label: '劣微分と支持直線（折れ線関数の原点）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -21,7 +21,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
-    label: '四角い谷の底を、1 枚の板で支える — 板の縁の点をつかんで傾ける。どちらの向きの傾きも −1 から 1 までなら谷の下に収まり、越えると谷を突き抜ける（p と q を動かす）',
+    label: '劣微分と支持平面（|x| + |y| の原点）',
     openFolder: true,
     play: 'p',
     view: { dims: 3, half: 3 },
@@ -34,7 +34,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
-    label: 'X³ の微分は 3X²H にならない — X が行列だと、掛ける順が残って X²H + XHX + HX²。h を 0 に近づけると、青い矢印（差の商）は緑に重なり、灰色の 3X²H には重ならない（h を ▶）',
+    label: '行列の3乗のフレシェ微分（X³ の微分と 3X²H の比較）',
     flat: true,
     openFolder: true,
     play: 'h',
@@ -51,7 +51,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
-    label: '曲がった写像も、拡大すればただの行列 — 点 p のまわりの小さな格子を写して n 倍に拡大すると、青い網が橙の平行四辺形（1 次の写像 DF(p)）にぴったり重なっていく（n を ▶）',
+    label: '平面の写像の微分（ヤコビ行列による1次近似）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -68,7 +68,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
     ],
   },
   {
-    label: '微分も積分も、自分で決めてみる — L は「差を h で割って h → 0」、J は「0 から x まで足す」。この 2 行だけで、L が J を打ち消すことが確かめられる（h を ▶ で小さく）',
+    label: '微分積分学の基本定理（微分と積分を作用素として定義）',
     flat: true,
     openFolder: true,
     play: 'h',
@@ -86,7 +86,7 @@ export const DERIVATIVE_SAMPLES: Sample[] = [
   },
   // 2 変数の関数の汎関数（文書 41 の CG9）
   {
-    label: '張った膜は、いちばんむだの無い形で落ち着く — ふくらみ s を付けると、傾きの 2 乗を集めた J が増える。J がいちばん小さい s = 0 でだけ、δJ/δu が 0 になる（s を ▶）',
+    label: '変分法とディリクレエネルギーの最小化',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 1.3, xy: [-0.3, 1.3, -0.3, 1.3] },

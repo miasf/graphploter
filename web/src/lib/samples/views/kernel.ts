@@ -10,9 +10,9 @@ const GRAY = '#8a8f98'
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, complex: false, stack: false, step, stepExpr: String(step) } })
 
 export const SAMPLES: ViewSamples = {
-  '積分方程式・作用素・階段図': [
+  '積分方程式・作用素・不動点反復': [
     {
-      label: '自分の合計から決まる直線 — u(x) = x + λ∫₀¹(1 + xy)u(y)dy の答えはいつも直線。λ が 0.79 に近づくと無限に傾き、通りすぎると下から戻る。λ = 1 では水平な −2',
+      label: 'フレドホルム積分方程式（分離核 1 + xy と直線の解）',
       flat: true,
       play: 'lambda',
       view: { dims: 3, half: 4, xy: [-1.6, 2.6, -5, 5] },
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '数値で解いた曲線と、式の答えが重なる — 核 min(x, y) は掛け算の和に分かれないので、点を増やしながら近似で解く。灰色は、同じ問題を微分方程式に直した答え',
+      label: 'フレドホルム積分方程式の数値解（核 min(x, y)）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 1.5, xy: [-0.4, 1.4, -0.5, 4.5] },
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '積分は、行列の 1 行をなめらかにしたもの — 棒の高さは K(x₀, yⱼ)u(yⱼ)、幅は重み wⱼ。青と赤で正と負。x₀ の点をつかんで動かす。⚙ で棒の数と、点の取り方を替えられる',
+      label: 'フレドホルム積分方程式の離散化（核と重みの積和）',
       flat: true,
       view: { dims: 3, half: 1.5, xy: [-0.3, 3.5, -2.2, 2.6] },
       items: [
@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '山の尾根を、掛け算の面だけで積み上げる — 離れるほど弱まる核 e^{−2|x−y|} を、大きい順に n 個の σu(x)v(y) の和でまねる。⚙ で「選んだ 1 項」「元との差」に替えても、場所と色はそのまま',
+      label: '積分核の特異値展開（e^(−2|x − y|) の低階数近似）',
       play: 'n',
       view: { dims: 3, half: 1.1 },
       items: [

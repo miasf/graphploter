@@ -5,7 +5,7 @@ import type { ViewSamples } from './index.ts'
 export const SAMPLES: ViewSamples = {
   数値計算と信号: [
     {
-      label: '遅れて追いかける応答 — 2 回のパルス f を、一度にもらった刺激が時定数 c で薄れる系 k に入れた出力は f ∗ k（▶ で裏返した k が動き、塗った面積が出力の高さ。c を大きくすると、なまって尾が残る）',
+      label: '一次遅れ系の応答（パルス入力の畳み込み）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 11, -0.4, 1.6] },
       items: [
@@ -16,7 +16,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分の関数をならす — f を幅 b の移動平均の窓 g と畳み込むと、細かい揺れが消えて大きな動きが残る（f の式を自分のものに替えて、b を動かす）',
+      label: '移動平均による平滑化（窓関数との畳み込み）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-6, 6, -2.5, 2.5] },
       items: [
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '標本が粗いと別の周波数に見える — 5 の波を 1 あたり 8 個だけ取ると、山が 8 − 5 = 3 に立つ（⚙ の標本の数を 0（自動）にすると 5 に戻る）',
+      label: '標本数の不足によるスペクトルの誤り',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.5, 8, -0.2, 1.3] },
       items: [
@@ -38,7 +38,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: '一様な分布を足すと鐘の形へ — 0〜1 の一様な密度 f を 2 回・3 回重ねた密度は、三角、なめらかな山になり、3 回でもう同じ平均・分散の正規分布（灰色）に近い',
+      label: '密度関数の畳み込み（一様分布の 3 つの和）',
       flat: true,
       view: { dims: 3, half: 2, xy: [-0.5, 3.5, -0.3, 1.3] },
       items: [
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
   ],
   フーリエ: [
     {
-      label: '近い 2 つの音が 1 つの山になる — 周波数 5 と 5.5 の波。区間 8 では 2 本の山に分かれるが、⚙ で区間を 0〜1 に短くすると 1 つの山にまとまる',
+      label: 'スペクトルの周波数分解能と区間の長さ',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.5, 9, -0.2, 1.3] },
       items: [
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'だんだん高くなる音の、時間ごとのスペクトル — 横が時刻、縦が周波数の色の図。sin(2πx²) の瞬間の周波数 2x（直線）に沿って明るくなる',
+      label: 'スペクトログラム（振動数が増える波）',
       flat: true,
       view: { dims: 3, half: 5, xy: [0, 10, 0, 20] },
       items: [

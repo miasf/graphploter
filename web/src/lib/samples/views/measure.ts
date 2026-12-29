@@ -14,7 +14,7 @@ const slider = (min: number, max: number, step?: number) => ({
 export const SAMPLES: ViewSamples = {
   '測度とルベーグ積分': [
     {
-      label: '広がった重さと、1 点の重さを合わせて量る — 区間 [0, c] の重さは少しずつ増え、c が 1 を越えた所で、点に置いた 1/2 だけ跳び上がる（c を ▶）',
+      label: '密度と点の質量をもつ測度（ディラック測度）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 乗で写すと、重さはどこへ集まるか — [0, 1] にむらなく置いた重さを x² で運ぶと 0 の近くが濃くなる。[0, c] の重さは、戻した区間の長さ √c と同じ（c を ▶）',
+      label: '像測度（x² による押し出し）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '有理数の集まりの大きさは 1 か 0 か — 同じ幅の有限個で覆うと（上）、どんなに細かくしても合計は 1。無限個使ってよければ（下）、合計はいくらでも小さくなる（▶ で段を進める）',
+      label: '有理数の測度（ジョルダン外測度とルベーグ外測度）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 0.7, xy: [-0.2, 1.2, -0.4, 0.4] },
@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '波が線より上にある所の長さ — 高さ c を上げると、sin x > c となる x の集まりが縮む。c = 1/2 でちょうど 2π/3（c を ▶）',
+      label: '優位集合の長さ（sin x > c となる x）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -66,7 +66,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ルベーグ積分（RL5）
     {
-      label: '【ルベーグ積分】短冊では決まらないのに、量れば 0（リーマン積分できないが、ルベーグ積分は 0） — 有理数の所だけ x、ほかは 0 の関数。上の和は三角形の面積から下がらないが、有理数は全部集めても長さが 0 なので、積分は 0（右の端 c を ▶）',
+      label: 'リーマン積分できないがルベーグ積分できる関数',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -80,7 +80,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分・いろいろな測度】同じ山を、長さ・濃さ・点で量りくらべる — 右ほど重さの薄い測度では左の側が効き、点 c に置いた重さは、そこの高さの 2 倍を足す。c が範囲を出ると、その分が消える（c を ▶）',
+      label: '測度による積分の違い（長さ・密度・点の質量）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -95,7 +95,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【広義積分とルベーグ積分】打ち消し合いに頼る積分（広義積分では収束・ルベーグ積分では不可） — 波を右へ足していくと差は落ち着くが、上の側と下の側の合計は、1/x の波なら（青い線）どこまでも増え、1/x² の波なら（緑の線）止まる。両方が ∞ になる関数は、ルベーグ積分できない（b を ▶）',
+      label: '条件収束する広義積分とルベーグ積分（sin x / x）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -109,7 +109,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'ならした高さは、いちばん高い所へ近づく — p を大きくすると、低い所の分が薄れて、赤い線（p 乗の平均の p 乗根）が山の頂上へ上がる。x = 1/2 に 1 点だけある高い点は、幅が無いので数えない（p を ▶）',
+      label: 'Lᵖ ノルムと本質的上限（p → ∞ の極限）',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -124,7 +124,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 値域を刻む和・層の積み重ね・収束の種類（RL7） ----
     {
-      label: '【リーマン積分とルベーグ積分】縦に切るか、横に切るか — 同じ丘の広さを、左は x を刻んだ短冊で、右は高さを刻んで「同じ高さの所の長さ」で足す。同じ色の x の集まりが、離れた 2 か所でも 1 つの項になる（n を増やすと、どちらも同じ値へ）',
+      label: 'リーマン積分とルベーグ積分（定義域と値域の分割）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -138,7 +138,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分】高さごとの長さを積み上げる — 右の丘で「高さ c より上にある所」の長さを測り、左にその長さのグラフを描く。左の曲線の下の広さは、丘の広さと同じ（c を ▶）',
+      label: '関数の分布関数と積分（f > c となる長さ）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -155,7 +155,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分・列の収束】近づき方が食い違う 3 つの列 — 細く高くなる柱・右端だけ残る x のべき・何度でも戻ってくるこぶ。どれも 0 に近づくように見えるが、点ごと・一様・測度・面積のどれで見るかで答えが変わる（▶ で n を進める）',
+      label: '関数列の収束の比較（概収束・測度収束・L¹ 収束）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-0.3, 3.8, -0.4, 2.4] },
@@ -169,7 +169,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分・いろいろな測度】重い点も、同じ高さの仲間に — 長さのほかに、x = 1 に 1、x = 2 に 1/2 の重さを置いた量り方で足す。値の刻み（左の色の目盛りの ●）を上下に引くと、色の組み分けと和が変わる',
+      label: '点の質量を含む測度でのルベーグ積分',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -182,7 +182,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 増分で積む（文書 41 の CG1） ----
     {
-      label: '【いろいろな測度・増分で積む】段を持ち上げると、積分が増える — 坂道の途中に高さ h の段。坂の所は傾き 1/2 で、段の所は「段の高さ × そこでの値」で足す（h と、段の場所 a を動かす）',
+      label: 'ルベーグ–スティルチェス測度（傾き 1/2 と段）',
       flat: true,
       openFolder: true,
       play: 'h',
@@ -198,7 +198,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 図（文書 41 の CG7） ----
     {
-      label: '【いろいろな測度・増分で積む】段をつかんで引き上げると、柱が伸びる — オレンジの坂 F の段の上の点をつかんで動かす。段の高さ × そこでの f が柱の高さで、面積と柱を足したものが積分の値（h と段の場所 c を動かす）',
+      label: 'ルベーグ–スティルチェス積分（傾きと跳び）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -213,7 +213,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分・収束定理】低く広がって、地面に溶ける山 — どこの高さもそろって 0 に沈むのに、面積は 12 のまま右へ逃げていく。先に積分すれば 12、先に行き先を取れば 0（▶ で n を進める）',
+      label: '一様収束と無限区間の積分（面積が保たれる例）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 6, xy: [-1, 14, -1.6, 5.4] },
@@ -222,7 +222,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【いろいろな測度・増分で積む】端の 1 点を入れるだけで、答えが変わる — 1 ずつ上がる階段で積むと、足すのは段のある点だけ。b が整数なら、0 と b を範囲に入れるかどうかで、同じ区間の積分が 4 通りになる（b を動かす）',
+      label: 'ルベーグ–スティルチェス積分と端点（床関数）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -237,7 +237,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【いろいろな測度・カントール関数】平らな所ばかりなのに、0 から 1 へ上がる — 増えるのは長さ 0 の点の集まりの上だけ。密度も点の重みも無い測り方で、x(1−x) を積む（残す割合 s を 1/2 にすると、ただの坂になる）',
+      label: 'カントール関数によるスティルチェス積分',
       flat: true,
       openFolder: true,
       play: 's',
@@ -252,7 +252,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 平面の密度と点の重み（文書 41 の CG9） ----
     {
-      label: '【いろいろな測度・平面】四角を広げると、角の 1 点で重さが跳ねる — 右上ほど濃い板の (1, 1) に、おもり m を 1 つ。1 辺 a の四角がおもりに届いたとたん、a³ だった重さに m が加わる（a を ▶）',
+      label: '平面の測度（密度 x + y と点 (1, 1) の質量）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -269,7 +269,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 足し算でない積分（文書 41 の CG8） ----
     {
-      label: '【いろいろな測度・足し算でない積分】幅の数え方を曲げると、同じ山の量が変わる — 山を横に切り、層の幅 λ を λᵖ に替えて帯に並べ直す。p = 1 なら普通の面積、p を下げると細いてっぺんの層まで長くなる（p を動かす。▶ で上から切る）',
+      label: 'ショケ積分（長さの p 乗で測る面積）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -283,7 +283,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【いろいろな測度・足し算でない積分】2 人そろうと、1 人ずつの和より大きい — 1 番の仕事量 2 と 2 番の仕事量 5 を、組の力の表で足す。そろったときの力 c が 0.7 なら、ただの重みつきの和。そこから上げるほど、2 人で働く下の層だけが太る（c を動かす）',
+      label: '非加法的な測度とショケ積分（2 人の協力）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -297,7 +297,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【いろいろな測度・足し算でない積分】帯に入る、いちばん大きい正方形 — 高さ a/x の棒 8 本を横に切って、高さごとの本数を帯にする。その中の正方形の 1 辺が「h 回以上のものが h 本ある」の h（a を動かす）',
+      label: '菅野積分と h 指数（棒 a/x の高さと本数）',
       flat: true,
       openFolder: true,
       playFrames: false,

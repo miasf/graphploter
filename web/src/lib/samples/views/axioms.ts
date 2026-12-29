@@ -15,7 +15,7 @@ const SWAP = R`D\left(u,v\right)=-D\left(v,u\right)`
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '行列式の式は、書かなくても決まる — 決めたのは 3 つの約束だけ。▶ で、4 つに分けた平行四辺形のうち 2 つがつぶれ、残りが u₁v₂ − u₂v₁ にまとまる。u・v の先はつかんで動かせる',
+      label: '行列式の公理的な定義（多重線形性・交代性・正規化）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-2, 6, -2, 5] },
       items: [
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '最後の 1 つを決めないと、目盛りだけが決まらない — 線型と入れ替えの約束だけなら、答えは「面積の c 倍」。c を動かすと値は変わるのに、「つぶれたら 0」は変わらない',
+      label: '交代双線形形式と行列式の定数倍（正規化の役割）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 5, xy: [-2, 6, -2, 5] },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの矢印の行き先だけで、平面の全部の行き先が決まる — e₁ と e₂ がどこへ行くかを書くと、残りは線型の約束が決める。k を動かすと、方眼が丸ごと傾く',
+      label: '線形写像と基底の像（e₁ と e₂ の行き先）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 5, xy: [-4, 6, -3, 5] },
@@ -54,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '回る 3 つの約束から、直角に立つ矢印が出てくる — e₁, e₂, e₃ を順に回す約束と線型だけで、外積の 6 つの項が全部決まる。s を動かしても、赤い矢印（C(P, Q) の半分）は P にも Q にも垂直',
+      label: '外積の公理的な定義（双線形性と交代性）',
       flat: false,
       play: 's',
       view: { dims: 3, half: 4 },

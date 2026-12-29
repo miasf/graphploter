@@ -22,8 +22,8 @@
   let { index, shadow, summary, over, problem, width, height, onSide, onPoint, onClose }: Props = $props()
 
   const SIDES: { side: ShadowSide; label: string; title: string }[] = [
-    { side: 're', label: '実部の影', title: '解 Z = p + iq の実部 p の全体。実数の図は、このうち q = 0 の所だけ' },
-    { side: 'im', label: '虚部の影', title: '解 Z = p + iq の虚部 q の全体' },
+    { side: 're', label: '実部への射影', title: '解 Z = p + iq の実部 p の全体。実数の図は、このうち q = 0 の所だけ' },
+    { side: 'im', label: '虚部への射影', title: '解 Z = p + iq の虚部 q の全体' },
   ]
   const real = $derived(shadow.side === 're')
   const vars = $derived(summary?.vars ?? [])
@@ -68,18 +68,18 @@
     el.addEventListener('pointercancel', up)
   }
   const told = $derived(
-    problem || (over === null ? '計算中…' : over.state === 'empty' ? `この点の上に解はありません（影の外）` : over.state === 'undecided' ? (over.why ?? '') : readable(over.words ?? '')),
+    problem || (over === null ? '計算中…' : over.state === 'empty' ? `この点に対応する解はありません（射影の外）` : over.state === 'undecided' ? (over.why ?? '') : readable(over.words ?? '')),
   )
 </script>
 
-<div class="shadow-card" style:max-width="{width - 16}px" role="group" aria-label="式 {index} の複素数の影">
+<div class="shadow-card" style:max-width="{width - 16}px" role="group" aria-label="式 {index} の複素数の解の射影">
   <div class="bar">
     <span class="which">式 {index}</span>
     {#each SIDES as s (s.side)}
       <button type="button" aria-pressed={shadow.side === s.side} title={s.title} onclick={() => onSide(s.side)}>{s.label}</button>
     {/each}
     <span class="gap"></span>
-    <button type="button" class="close" title="影を消す" aria-label="影を消す" onclick={onClose}>×</button>
+    <button type="button" class="close" title="射影を消す" aria-label="射影を消す" onclick={onClose}>×</button>
   </div>
   <p class="words" title={summary ? shadowWords(summary[shadow.side], shadow.side) : ''}>{summary ? shadowWords(summary[shadow.side], shadow.side) : problem ? '' : '計算中…'}</p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->

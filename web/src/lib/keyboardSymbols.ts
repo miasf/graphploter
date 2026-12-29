@@ -97,8 +97,8 @@ const NAMES: Record<string, string> = {
   '\\prime': 'プライム', '\\ldots': '点々（下）', '\\cdots': '点々（中央）', '\\vdots': '点々（縦）', '\\ddots': '点々（斜め）',
   '\\complement': '補集合',
   // 文書 21 の RD14 で意味を付けた記号
-  '\\Box': 'ダランベール演算子（□u = (1/c²)∂²u/∂t² − ∇²u）。集合の前では「行き先が全部 P に入る点」□P（関係 R の行が要る）',
-  '\\Diamond': '行き先のどれかが P に入る点の集合 ◇P（関係 R の行が要る）', '\\rightrightarrows': '一様収束（f_n ⇉ f。sup|f_n − f| → 0）',
+  '\\Box': 'ダランベール演算子（□u = (1/c²)∂²u/∂t² − ∇²u）。集合の前では「R で移る先がすべて P に入る点」□P（関係 R の行が要る）',
+  '\\Diamond': 'R で移る先のどれかが P に入る点の集合 ◇P（関係 R の行が要る）', '\\rightrightarrows': '一様収束（f_n ⇉ f。sup|f_n − f| → 0）',
   '\\veebar': '排他的論理和（XOR）', '\\barwedge': '否定論理積（NAND）', '\\uparrow': '否定論理積（NAND。シェファーの棒）・極限の下で左から近づく（x ↑ 1）',
   '\\downarrow': '否定論理和（NOR。パースの矢印）・極限の下で右から近づく（x ↓ 0）', '\\triangle': '対称差（集合の XOR）・三角形 △ABC',
   // 記号の関係（文書 13 の RL1）。x ∼ y ⇔ … の行で定義してから使う
@@ -280,12 +280,12 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\nabla\\times #?', '回転 ∇×F（rot）', '∇×'),
       tpl('\\nabla^{2}#?', 'ラプラシアン ∇²f', '∇²'),
       tpl('J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（関数 F の偏微分を並べた行列。行列式は det J_F(u, v)）', 'J_F'),
-      tpl('D#?\\left(#?\\right)', '写像の微分 DF(p)（フレシェ微分。点のそばで F にいちばん近い 1 次の写像。DF(p)v で向き v の変化）', 'DF(p)'),
+      tpl('D#?\\left(#?\\right)', '写像の微分 DF(p)（フレシェ微分。点の近くで F を最もよく近似する 1 次の写像。DF(p)v で向き v の変化）', 'DF(p)'),
       tpl('\\frac{D#?}{Dt}', '物質微分 DT/Dt = ∂T/∂t + (u·∇)T（流れ u に乗った点から見た変わり方。速度の行 u(x, y, t) = (…) も書く）', 'D/Dt'),
       tpl('\\left(#?\\cdot\\nabla\\right)#?', '(u·∇)T（流れ u の向きの変わり方。T はベクトルの場でもよい）', '(u·∇)'),
       // 計量の行 g = … か ds² = … と使う（core/src/derivatives/covariant.rs）と、フーリエの記号の作用素（spectral.rs）
       tpl('\\Gamma^{#?}_{#?}', 'クリストッフェル記号 Γ^r_{θθ}（計量の行 g = … か ds² = … から計算。添字は座標の名前か番号）', 'Γᵏᵢⱼ'),
-      tpl('\\nabla_{X}Y', '共変微分 ∇_X Y（X(x, y) = (−y, x) のように決めたベクトル場。計量の行が無ければ、ふつうの平面）', '∇_X Y'),
+      tpl('\\nabla_{X}Y', '共変微分 ∇_X Y（X(x, y) = (−y, x) のように決めたベクトル場。計量の行が無ければ、ユークリッド平面）', '∇_X Y'),
       tpl('\\frac{D}{dt}#?', '曲線に沿った共変微分 D/dt（(D/dt)c′(t) = 0 なら測地線。計量の行と、その座標の曲線 c(t) = (…) も書く）', 'D/dt'),
       tpl('\\left|D\\right|#?', '擬微分作用素 |D|（フーリエの記号 |ξ| を掛ける。|D| cos(3x) = 3 cos(3x)）', '|D|'),
       tpl('\\left(-\\Delta\\right)^{#?}#?', '分数べきのラプラシアン (−Δ)^s（フーリエの記号 |ξ|^{2s} を掛ける）', '(−Δ)ˢ'),

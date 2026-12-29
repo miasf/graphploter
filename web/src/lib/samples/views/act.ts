@@ -16,7 +16,7 @@ const HIDDEN = { visible: false }
 export const SAMPLES: ViewSamples = {
   '対称性と群': [
     {
-      label: '1 枚の葉から花を作る — 360°/n 回す r と裏返す s を何回でも使うと、2n 枚で閉じる（n を変える。葉をたたくと、写した道が出る）',
+      label: '二面体群の軌道（1 枚の葉から作る花）',
       flat: true,
       view: { dims: 3, half: 2.2, xy: [-2.8, 2.8, -2.2, 2.2] },
       items: [
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '壁紙の模様 — 横へずらす p と、裏返しながら上へずらす q だけで、1 つの形が面を埋めていく（▶ で写す回数が増える）',
+      label: '壁紙群 pg（平行移動と映進）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-3.8, 3.8, -3, 3] },
       items: [
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '立方体を回す 24 通り — 90° の回転 2 つ（a は x 軸、b は z 軸のまわり）だけで全部の向きに届く。角の近くの玉が 24 個になる',
+      label: '立方体の回転群（24 個の回転）',
       view: { dims: 3, half: 3.4 },
       items: [
         { latex: String.raw`S=\left\{\left(x,y,z\right)\mid\left(x-2.6\right)^2+\left(y-0.8\right)^2+\left(z-1.7\right)^2\le0.25\right\}`, options: HIDDEN },
@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分の写像で写す — 曲げてから回す h とその逆で、小さな円板が伸びながら輪に並ぶ（c で回る角が変わる。h は 1 次でなくてもよい）',
+      label: '面積を保つエノン写像の反復（非線形写像の群）',
       flat: true,
       view: { dims: 3, half: 1.3, xy: [-1.6, 1.6, -1.3, 1.3] },
       items: [
@@ -65,7 +65,7 @@ export const SAMPLES: ViewSamples = {
   ],
   双曲幾何: [
     {
-      label: '1 枚のタイルで上半平面を埋める — z + 1 と −1/z で写すと、下へ行くほど小さくなって隙間なく並ぶ（▶ で写す回数が増える）',
+      label: 'モジュラー群による上半平面の敷き詰め',
       flat: true,
       view: { dims: 3, half: 1.5, xy: [-1.9, 1.9, -0.2, 2.4] },
       items: [
@@ -77,7 +77,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 枚の丸い鏡に映す — 互いに接する 3 つの円での反転をくり返すと、真ん中の円板の像が、だんだん小さくなって大きな円の縁へ集まる（▶）',
+      label: '円に関する反転の合成と軌道（互いに接する 3 円）',
       flat: true,
       view: { dims: 3, half: 1.25, xy: [-1.5, 1.5, -1.25, 1.25] },
       items: [

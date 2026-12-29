@@ -8,7 +8,7 @@ const BLUE = '#2d70b3'
 export const SAMPLES: ViewSamples = {
   '代数曲線と特異点': [
     {
-      label: '円錐の先をほどく — ε を 0 から動かすと、先のとがった所が首の輪になるか、2 枚に離れる。消える輪の長さと、つながり方の変化を式の下に書く',
+      label: '円錐の変形と消滅サイクル（x² + y² − z² = q）',
       openFolder: true,
       play: 'q',
       view: { dims: 3, half: 2.5 },
@@ -19,7 +19,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '尖った点のまわりの三つ葉 — 複素数の曲線 z² + w³ = 0 を、原点を囲む球面で切った輪。立体射影で見ると結ばれている。指数を 2 と 2 にすると、1 回絡んだ 2 本になる',
+      label: '特異点の絡み目（z² + w³ = 0 と三葉結び目）',
       openFolder: true,
       view: { dims: 3, half: 2.5 },
       items: [

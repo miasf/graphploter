@@ -12,7 +12,7 @@ const paths = (...list: [text: string, latex: string][]) => ({ paths: list.map((
 export const SAMPLES: ViewSamples = {
   '極限': [
     {
-      label: 'どの直線で近づいても 0 なのに、極限は無い — x²y/(x⁴ + y²) に自分で道を置く。▶ で点を歩かせると、放物線 y = x² の上だけ 1/2 のまま（傾き m を変えても、直線の行き先は 0）',
+      label: '経路による極限の違い（直線と放物線）',
       openFolder: true,
       view: { dims: 3, half: 1 },
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どんなに薄い帯でも、円板を選べば中に収まる — x² + y² を 0 ± ε の帯に入れる円板。半径を δ = √ε と決めておけば、ε をいくら小さくしても間に合う（⚙ の「選ぶ δ」を 2√ε にすると外れる点が出る）',
+      label: '2変数の ε–δ 論法（x² + y² の極限と円板）',
       openFolder: true,
       play: 'varepsilon',
       view: { dims: 3, half: 1.6 },

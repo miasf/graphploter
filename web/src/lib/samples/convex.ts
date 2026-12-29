@@ -16,7 +16,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 凸な集合 ----
     {
-      label: 'Lᵖ の単位球 |x|ᵖ + |y|ᵖ + |z|ᵖ = 1 — p = 1 で正八面体、p = 2 で球、p を上げると立方体へ、p < 1 では面がへこむ',
+      label: 'p ノルムの単位球面（正八面体・球面・立方体）',
       openFolder: true,
       view: { dims: 3, half: 1.3 },
       items: [
@@ -25,14 +25,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ゲージ（ミンコフスキー汎関数）が 1 の面 max(|x| + |y|/2, |y| + |z|/2, |z| + |x|/2) = 1 — 3 本の菱形の柱が重なる所の凸な多面体',
+      label: 'ミンコフスキー汎関数の等値面（凸多面体）',
       view: { dims: 3, half: 1.2 },
       items: [{ latex: String.raw`\max\left(|x| + 0.5|y|, |y| + 0.5|z|, |z| + 0.5|x|\right) = 1`, options: { color: '#388c46' } }],
     },
 
     // ---- 凸な関数 ----
     {
-      label: 'なめらかな最大 τ ln(e^{x/τ} + e^{y/τ}) — τ を 0 に近づけると、折れ目のある max(x, y) に上から張りつく',
+      label: '最大値の滑らかな近似（log-sum-exp）',
       openFolder: true,
       view: { dims: 3, half: 3 },
       items: [
@@ -43,7 +43,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2 行目は足した行（もとの凸な関数 x²/2）
-      label: '放物線 y = x²/2 に p の傾きで触れる直線 y = px − p²/2 — 切片はルジャンドル変換 p²/2 に負号を付けたもの（p を動かす）',
+      label: 'ルジャンドル変換（放物線 x²/2 の接線）',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -55,7 +55,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'バーンスタイン多項式（n 次）で |x − 1/2| に近づける — 凸な関数を上から包み、角の x = 1/2 で一番離れる。次数 n を ▶ で上げると、全体が灰色の折れ線へ下りていくが、角の所だけはゆっくり',
+      label: 'バーンスタイン多項式による一様近似',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -69,7 +69,7 @@ export const GROUP: SampleGroup = {
 
     // ---- 不等式を「差 ≥ 0」で見る ----
     {
-      label: 'イェンセンの不等式を eˣ で — t eˣ + (1 − t) e⁻ˣ − e^{(2t−1)x} は 0 ≤ t ≤ 1 のどこでも 0 以上（t = 0・1 では 0 の線）',
+      label: 'イェンセンの不等式（指数関数と 2 点の平均）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-3, 3, -0.5, 4] },
@@ -80,7 +80,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2 行目は足した行（等号の所。y = x|x| の上で差が 0）
-      label: 'ヤングの不等式 xy ≤ |x|³/3 + |y|^{3/2}/(3/2) の差の曲面 — いつも 0 以上で、y = x|x| の曲線の上だけ 0',
+      label: 'ヤングの不等式（p = 3, q = 3/2 の差の曲面）',
       view: { dims: 3, half: 2 },
       items: [
         { latex: String.raw`z = \frac{|x|^3}{3} + \frac{|y|^{3/2}}{3/2} - x y`, options: { color: '#2d70b3', opacity: 0.6 } },
@@ -88,13 +88,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ヘルダーの不等式（p = 4, q = 4/3）の差 ‖(x, y)‖₄ ‖(1, x)‖₄/₃ − (x + xy) — 内積が上から押さえられるので面は 0 より下に行かない',
+      label: 'ヘルダーの不等式（p = 4, q = 4/3 の差の曲面）',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`z = \left(x^4 + y^4\right)^{\frac{1}{4}} \left(1 + |x|^{4/3}\right)^{\frac{3}{4}} - (x + x y)`, options: { color: '#6042a6' } }],
     },
     {
       // 自分たちの式: 関数 x と xᵃ のヘルダーの不等式を数だけで書いた行（パラメータが無いので真偽の行になる）
-      label: 'ヘルダーの不等式を数で確かめる ∫₀¹ x · xᵃ dx ≤ (∫₀¹ xᵖ dx)^{1/p} (∫₀¹ x^{aq} dx)^{1/q} — a = p − 1 のとき等号',
+      label: 'ヘルダーの不等式の積分形（等号の成立）',
       flat: true,
       view: { dims: 3, half: 2 },
       items: [
@@ -107,7 +107,7 @@ export const GROUP: SampleGroup = {
     // ---- Lᵖ のノルム ----
     {
       // 3 行目は足した点（横軸を p と見たときの、今の p の所）
-      label: '[0, 1] の上の x の Lᵖ ノルム (∫₀¹ xᵖ dx)^{1/p} = (p + 1)^{−1/p} — 横軸を p と読んだ曲線の上を、値の点が動く',
+      label: '関数 x の Lᵖ ノルム（p による変化）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-0.5, 10, -0.2, 1.2] },
@@ -120,7 +120,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 3・4 行目は足した行（並べる 2 つの関数）
-      label: '並べ替えてもノルムは同じ — |2x − 1| と x は [0, 1] で値の散らばり方が同じなので、Lᵖ ノルムはどちらも (p + 1)^{−1/p}',
+      label: '同じ分布をもつ関数の Lᵖ ノルム',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.5, xy: [-0.2, 1.2, -0.2, 1.2] },
@@ -135,14 +135,14 @@ export const GROUP: SampleGroup = {
 
     // ---- 最大値の原理 ----
     {
-      label: '調和な曲面 z = x⁴ − 6x²y² + y⁴（(x + iy)⁴ の実部）— 4 つの向きに上り下りする鞍で、山も谷も無く、大きさの端は縁に来る',
+      label: '4 次の調和多項式（(x + iy)⁴ の実部）',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`z = x^4 - 6 x^2 y^2 + y^4`, options: { color: '#fa7e19' } }],
     },
 
     // ---- 凸な図形の幾何（文書 23 の ST13） ----
     {
-      label: '点と凸な集合を分ける直線 — 単位円板と外の点 (p, 0) の間に縦の線 x = c を引くと、1 < c < p ならどれも両者を分ける（p = 1 では接線 x = 1 だけ）',
+      label: '凸集合の分離定理（円板と外部の点）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-1.5, 3.5, -2, 2] },
@@ -155,7 +155,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '三角形 x ≥ −1, y ≥ −1, x + y ≤ 1 のゲージ max(−x, −y, x + y) — 値が 1 以下の所がもとの三角形で、点 (1, 1) では値 2（三角形を 2 倍にすると届く）',
+      label: 'ミンコフスキー汎関数（三角形のゲージ）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3 },
@@ -166,7 +166,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '等周不等式 — 面積 1 の長方形 a × 1/a の周 2(a + 1/a) は a = 1 の正方形で最小の 4、同じ面積の円の周 2√π ≈ 3.545 はそれより短い',
+      label: '等周不等式（面積 1 の長方形と円）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.5 },
@@ -180,13 +180,13 @@ export const GROUP: SampleGroup = {
     },
     // ---- 文書 23 の ST16: 円板・球の共通部分 ----
     {
-      label: 'ヴェシカ・パイシス — 中心が 1 だけ離れた半径 1 の円板 2 枚の共通部分。上下のとがった角は (0, ±√3/2)、横の幅は 1',
+      label: 'ヴェシカ・パイシス（2 つの円板の共通部分）',
       flat: true,
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`\{(x,y)\mid (x-1/2)^2+y^2\le1,(x+1/2)^2+y^2\le1\}`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'ルーローの三角形 — 1 辺 1 の正三角形の頂点を中心にした半径 1 の円板 3 枚の共通部分。円でないのに、どの向きに平行な 2 本の線（青）で挟んでも幅は 1（▶ で向き a を回す）',
+      label: 'ルーローの三角形（平行線ではさんだ幅）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -202,7 +202,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ルーローの四面体 — 1 辺 1 の正四面体の頂点を中心にした単位球 4 つの共通部分。ふくらんだ 4 枚の面と 6 本の曲がった辺（3 次元では幅は向きで少し変わる）',
+      label: 'ルーローの四面体（4 つの球の共通部分）',
       view: { dims: 3, half: 1 },
       items: [
         {
@@ -214,7 +214,7 @@ export const GROUP: SampleGroup = {
     // ---- 文書 26 の SN13: 開いた端の最小・最大 ----
     {
       label:
-        '範囲を広げると現れる最小値、消える最大値 — −3/2 < x < a の x³ − 3x。細い線は上限と下限（いつもある）、太い線は最大値と最小値。a ≤ 1 では谷に届かず最小値が無く、a > 2 では右の端が山を越えて最大値が無くなる（a を動かす）',
+        '上限・下限と最大値・最小値（開区間の三次関数）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -231,7 +231,7 @@ export const GROUP: SampleGroup = {
     },
     {
       label:
-        '端の点の無い線分から距離 r 以下の所 — 線分 0 < t < a の点までの距離の 2 乗の最小が r² 以下。上下の辺は実線、両端の半円は破線（いちばん近い点になるはずの端が線分に無い）。a と r を動かす',
+        '線分の r 近傍（端点を除いた線分からの距離）',
       flat: true,
       openFolder: true,
       play: 'a',

@@ -13,7 +13,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '1 つの数の箱を、3 通りに切る — 数を縦・横・奥行きに並べた箱は、どの向きに切るかで、違う行列に見える。切る場所 s を動かすと、3 枚の行列が別々に変わるのに、もとの箱は 1 つ',
+      label: '3 階テンソルのスライス（3 方向の行列）',
       openFolder: true,
       view: { dims: 3, half: 4, xy: [0, 4, 0, 4] },
       items: [
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 本の矢印をかけ合わせた箱 — 箱の数は、3 つの矢印の成分を 1 つずつ選んだ積。a を動かすと 1 つの面だけが大きくなる。箱に 3 本の矢印を戻すと、長さの 2 乗をかけ合わせた 1 つの数になる',
+      label: '3 本のベクトルのテンソル積（階数 1 のテンソル）',
       openFolder: true,
       view: { dims: 3, half: 3, xy: [0, 3, 0, 3] },
       items: [
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '行列のかけ算も外積も、同じ番号をそろえて足すだけ — 青い 2 行は、書き方が違うだけの行列の積。c を動かしても、緑の行はいつも正しい。下の行は、並べ替えの符号の箱 E に 2 本の矢印を入れたもので、答えは外積',
+      label: 'アインシュタインの縮約（行列の積とベクトル積）',
       openFolder: true,
       flat: true,
       view: { dims: 3, half: 6 },
@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '決めていない断面は、0 ではなく「未定」 — 箱を、2 枚の行列を重ねて作る。間の 2 枚目は決めていないので ○ のまま。名前の順番を入れ替えて平均すると、裏返しても同じ箱になる',
+      label: 'テンソルの対称化と未定義のスライス',
       openFolder: true,
       view: { dims: 3, half: 4, xy: [0, 3, 0, 3] },
       items: [

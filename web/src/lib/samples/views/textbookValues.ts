@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step?: number) => ({ slider: { min, ma
 export const SAMPLES: ViewSamples = {
   '数列': [
     {
-      label: 'どこまで足しても越えない高さ — 青い点は 1/(k(k+1)) を n 個足した和（横は n/10）。赤い線の高さ c を動かすと、「どの n でも c より小さい」が真か偽かと、初めて越える n が変わる（c = 1 からは、無限に足しても真）',
+      label: '級数の部分和と上界（望遠鏡和 Σ1/(k(k + 1))）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 10, xy: [-0.25, 2.25, -0.35, 1.45] },
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数学の記法': [
     {
-      label: '複素数 z に、文字のまま計算させる — 赤い点が z、緑が共役、青が z²。灰色の円の半径は |z|。a と b を動かすと、|z| と z に共役を掛けた値（いつも |z| の 2 乗）がついてくる',
+      label: '複素数の絶対値と共役（z z̄ = |z|²）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 6, xy: [-6.5, 6.5, -5, 5] },
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '放物線を直線で切った面積と、三角形の垂心を、分数で — c を動かすと、切り取った形 D の面積 S が変わる（c = 2 で 9/2）。黒い点をつかむと、3 本の垂線の交わる赤い点が動き、右下に正確な座標が出る',
+      label: '放物線と直線が囲む面積と、三角形の垂心',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 6, xy: [-3, 9, -1.5, 6.5] },

@@ -16,7 +16,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   関係と写像: [
     {
-      label: '名前だけの 3 人に番号札を配る — a, b, c は数ではなく、互いに違う 3 つの元。a の札 k が 2 や 3 になると、ほかの人と同じ札になって 1 対 1 でなくなり、1 の札が余る（k を ▶）',
+      label: '文字を元とする集合の写像（単射と全射）',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
   ],
   等角写像: [
     {
-      label: '上半平面を、円板に押し込める — 高さ c より上の点（虚部が c より大きい複素数）は、c = 0 なら単位円板の全部に、c を上げると 1 に触れたまま縮む円板に写る（c を ▶）。下の 2 行は Log の話: 負の実数が切れ目なので、積の Log は Log の和とは限らない',
+      label: 'ケイリー変換による半平面の像（単位円板）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -55,7 +55,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'ベクトル・行列': [
     {
-      label: '床に垂直なのは、まっすぐ立てた線だけ — 床 A と直線 B の内積がいつも 0 になるのは、傾き k が 0 のときだけ。傾けると、下の行に 0 でない組が反例として出る（k を ▶）',
+      label: '直交補空間（平面と直線の直交条件）',
       openFolder: true,
       play: 'k',
       view: { dims: 3, half: 3 },

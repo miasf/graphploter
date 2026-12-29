@@ -133,7 +133,7 @@
     {#if data?.totalKind === 'volume'}
       <p class="hint">{name} が長さではないので、A({name}) を積分しても体積になりません（右上は 3 重積分）</p>
     {:else if data?.totalKind}
-      <p class="hint">A は曲面の上の本当の面積で積分した値です（2D の図の見た目の広さとは違います）</p>
+      <p class="hint">A は曲面の上の面積で積分した値です（2D の図での見た目の面積とは異なります）</p>
     {/if}
     {#if data && stage < last}
       <p class="hint">細かくしています（{stage} / {last} 点）</p>

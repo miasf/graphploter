@@ -1087,10 +1087,10 @@
         if (view && /^\s*@newton\b/.test(view.source)) {
           const w = newtonPick(view, pt[0], pt[1], run)
           if (w === null) return
-          if (w === 'none') return show('行き先を計算できません')
-          if (w.k < 0) return show(`${w.max} 回では根に着かない`)
+          if (w === 'none') return show('収束先を計算できません')
+          if (w.k < 0) return show(`${w.max} 回では根に収束しない`)
           const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
-          return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で着く${nu}`)
+          return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で到達${nu}`)
         }
         // 敷き詰め（文書 3 の Y1）: 点を含む多角形の中心が、原点の多角形の中心からどれだけ離れているかと、三角形の偶奇
         if (view && /^\s*@tiling\b/.test(view.source)) {
@@ -1107,11 +1107,11 @@
         if (view && /^\s*@converge\b/.test(view.source)) {
           const w = convergePick(view, pt[0], pt[1], run)
           if (w === null) return
-          if (w === 'none') return show('行き先を計算できません')
+          if (w === 'none') return show('収束先を計算できません')
           if (w.k < 0) return show(`${w.max} 回では収束しない`)
           const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
           const where = w.p > 1 ? `周期 ${w.p} の軌道（${formatApprox(w.re, w.im, 6)} を通る）` : `点 ${formatApprox(w.re, w.im, 6)}`
-          return show(`${where} に ${w.k} 回で着く${nu}`)
+          return show(`${where} に ${w.k} 回で到達${nu}`)
         }
         // 深い拡大の間（文書 3 の K1）は、押した点を中心 + ずれの f64 の座標に直して数える（10⁻¹³ ほどより細かいと粗い）
         const ap = deepFrame ? deepAbs(deepFrame, [pt[0], pt[1]]) : [pt[0], pt[1]]
@@ -2538,7 +2538,7 @@
     undoNoteTimer = setTimeout(() => (undoNote = ''), 3500)
   }
 
-  /** 札の中だけで動いている ▶（影と断面・複素数の行・方向微分）の、止めるボタン */
+  /** 札の中だけで動いている ▶（射影と断面・複素数の行・方向微分）の、止めるボタン */
   const cardStops = () => [...document.querySelectorAll<HTMLButtonElement>('.viewer button.play[aria-label$="止める"], .lesson button.play[aria-label$="止める"], .nd-tour button.play[aria-label$="止める"]')]
   const anyPlaying = () =>
     shadowMoving || anyRotPlaying() || playingFlat || playingTilt || Object.keys(playingStory).length > 0 ||
@@ -3942,7 +3942,7 @@
   }
 
   /**
-   * 「再描画」: 全部の式を計算し直して描き直す。
+   * 「再描画」: すべての式を計算し直して描き直す。
    * `restart` なら計算担当（Worker）も作り直す（返事が来ないまま「計算中」で止まった式も、計算し直せるように）
    */
   async function redrawAll(restart = true) {
@@ -5564,7 +5564,7 @@
       scheduleExact(item, '', true)
       item.info = owner
         ? odeLine(item.latex)
-          ? '連立の微分方程式の 1 つ（絵は、連立のいちばん上の式の行）'
+          ? '連立の微分方程式の 1 つ（図は、連立のいちばん上の式の行）'
           : '微分方程式の条件（いちばん近い方程式の行の解に使っています）'
         : `微分方程式の条件（使う方程式の行がありません。${loose!.join(', ')} の方程式で、この条件をまだ書いていない行に付きます）`
       noteDefinition(item, null, '')
@@ -6556,8 +6556,8 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(sweptName(res.kind, !!item.complexCoords), source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標に写した影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
-    if (!res.mesh.transformOnly && res.regionError) item.info += ' · 表示範囲の式が読めないので、形で切っていません（⚙ 設定の「表示範囲」にわけ）'
+    } else item.info = [withoutEmptyNote(withoutSectionNote(shownKind(sweptName(res.kind, !!item.complexCoords), source, !!res.value).replace('の値で断面を塗り分け', 'で塗り分け'))), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), joint?.told, lifted ? `前の 3 つの座標への射影（ほかの向きから見るには、次元を ${joint.dims} にしてください）` : undefined, spanUse?.told ?? spanned.lost.get(item.id), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    if (!res.mesh.transformOnly && res.regionError) item.info += ' · 表示範囲の式が読めないので、形で切っていません（理由は ⚙ 設定の「表示範囲」に表示）'
     if (!res.mesh.transformOnly && res.regionMissed) item.info += ` · ${res.regionMissed}`
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
@@ -10596,7 +10596,7 @@
     flatPos: [0, 0, 0],
     flatTilt: [0, 0],
   })
-  /** 断面の値の範囲の欄（次元の設定と、影と断面の札） */
+  /** 断面の値の範囲の欄（次元の設定と、射影と断面の札） */
   const sliceEnds = $derived<SliceEndsHost>({
     range: [space.sliceMin, space.sliceMax],
     note: sliceRangeNote,
@@ -12157,7 +12157,7 @@
       }
     }
     if (view || sample.slice) finishSampleSlice(sample.slice, keep === 'no')
-    // 影と断面の札を開いて見る例（options.shadow）
+    // 射影と断面の札を開いて見る例（options.shadow）
     const carded = [...added.values()].find((it) => it.shadow?.open)
     if (carded) openShadow(carded)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
@@ -12914,7 +12914,7 @@
     viewerFor(item.id)?.setCap(item.id, s.cap && placeCap(at, box, s.cap), item)
     return true
   }
-  /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、影と断面の札の状態 */
+  /** 押した点に重なっている元の点（lib/ndFiber.ts・OriginList.svelte）。before は、断面へ移る前の断面の値か、射影と断面の札の状態 */
   let ndOrigin = $state.raw<{ item: PlotItem; o: NdOrigins; told: Told | null } | null>(null)
   let ndBefore = $state.raw<{ slices: { k: number; v: number }[]; shadow?: { state: ShadowState | undefined; open: number | null } } | null>(null)
   function dropOrigins() {
@@ -12970,7 +12970,7 @@
     }
     work()
   }
-  /** 断面へ移れるか: 等式・不等式は本体の断面の値、点の座標で決まる図形は影と断面の札の切る値 */
+  /** 断面へ移れるか: 等式・不等式は本体の断面の値、点の座標で決まる図形は射影と断面の札の切る値 */
   const ndMove = $derived.by(() => {
     const as = ndOrigin && space.dims >= 4 ? shownAs(ndOrigin.item.kind, ndOrigin.item.params.length) : null
     return as === 'placed' && space.dims > 4 ? null : as
@@ -13829,7 +13829,7 @@
     }))
   }
 
-  // ---- 影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
+  // ---- 射影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
 
   /** 並べ見の札が、断面の値を動かしている間 */
   let shadowMoving = false
@@ -14130,7 +14130,7 @@
 
   /** 図を押した: 複素数の行の所なら、そこに点を置く（ほかの行の曲線・面なら今までどおり） */
   function pressComplex(r: PickResult | null, x: number, y: number): boolean {
-    // 複素数の解の影: 押した所を、影の点にする（2D）
+    // 複素数の解の射影: 押した所を、影の点にする（2D）
     if (flat && !complexItem && shadeItem?.complexShadow?.side === 're' && (!r || r.id === shadeItem.id) && viewer) {
       const p = viewer.levelPoint(x, y, 0)
       if (p) dragShade(shadeItem, p, viewer.viewSpan())
@@ -15517,7 +15517,7 @@
         <!-- 押せるのは「中心を写す」だけ（いちばん下の行。上の行が増えても、枠の下端からの位置は変わらない） -->
         <div class="deep-foot">
           <span class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</span>
-          <button class="deep-copy" title="中心の座標を全部の桁で写す（再生の中心や、ほかの道具に貼る）" onclick={copyDeepCenter}>{deepCopied ? '写しました' : '中心を写す'}</button>
+          <button class="deep-copy" title="中心の座標をすべての桁でコピーする（再生の中心の欄などに貼り付けられます）" onclick={copyDeepCenter}>{deepCopied ? '写しました' : '中心を写す'}</button>
         </div>
       </div>
     {/if}
@@ -15814,8 +15814,8 @@
     <div class="tool-row">
       <button class="settings-toggle" onclick={() => viewer?.resetCamera()} title="視点を最初の位置に戻す"
         aria-label="視点を最初の位置に戻す"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8a7 7 0 1 1 1 6M3 3v5h5" /></svg>視点</button>
-      <button class="settings-toggle" onclick={() => redrawAll()} title="全部の式を計算し直して描き直す（式が表示されないときに）"
-        aria-label="全部の式を計算し直して描き直す"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8a7 7 0 0 1 13-2l1 2M17 4v4h-4M17 12a7 7 0 0 1-13 2l-1-2M3 16v-4h4" /></svg>再描画</button>
+      <button class="settings-toggle" onclick={() => redrawAll()} title="すべての式を計算し直して描き直す（式が表示されないときに）"
+        aria-label="すべての式を計算し直して描き直す"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8a7 7 0 0 1 13-2l1 2M17 4v4h-4M17 12a7 7 0 0 1-13 2l-1-2M3 16v-4h4" /></svg>再描画</button>
       <button
         class="settings-toggle"
         class:on={settingsOpen}
@@ -16046,7 +16046,7 @@
                     <span class="axis">{k === 0 ? '横' : '縦'}の軸</span>
                     {#each [false, true] as on (on)}
                       <button class="secondary small" aria-pressed={log2d[k] === on} disabled={!logOk}
-                        title={logOk ? (on ? '1・10・100 が同じ間隔に並ぶ目盛りにする（範囲の欄は本当の値のまま）' : 'ふつうの目盛りにする') : '対数の軸は、xy 平面の 2D 表示で使えます'}
+                        title={logOk ? (on ? '1・10・100 が同じ間隔に並ぶ目盛りにする（範囲の欄は本当の値のまま）' : '等間隔の目盛りにする') : '対数の軸は、xy 平面の 2D 表示で使えます'}
                         onclick={() => setLogAxis(k, on)}>{on ? '対数' : 'ふつう'}</button>
                     {/each}
                   </div>
@@ -16319,7 +16319,7 @@
           {:else if settingsCat === 'save'}
             <p class="note">
               式と設定は、グラフごとにこのブラウザに自動で保存されます。次にサイトを開くと、最後に開いたグラフが開きます。
-              共有リンクには、グラフの中身がまるごと入ります（サーバーには送りません）。リンクを開いた人の一覧には、新しいグラフとして入ります。
+              共有リンクには、グラフのすべての式と設定が入ります（サーバーには送りません）。リンクを開いた人の一覧には、新しいグラフとして入ります。
             </p>
             <div class="buttons">
               <button class="secondary" onclick={() => { closeSettings(); openGraphs() }}>グラフの一覧</button>
@@ -16395,7 +16395,7 @@
               <li>2D 表示: グラフ右上の「3D」を押すと 2D になり、真上から見た平面に描きます（もう一度押すと 3D）（z = f(x, y) は値の塗り分け）</li>
               <li>
                 見せ方: 式のすぐ下のボタンで替えます。<code>w = x^2 + y^2 - z^2</code> は［透かし］［切り欠き］［粒］で値を色に、<code>x^2 + y^2 + z^2 + w^2 = 4</code> は［断面］［通過範囲］［両方］。
-                ［ℂ］は座標を複素数にします（実数の図の外にある解も見えます）。［影］は、複素数の解の実部が動ける所を薄く重ね、選んだ 1 点の上の虚部を全部出します
+                ［ℂ］は座標を複素数にします（実数の図の外にある解も見えます）。［射影］は、複素数の解の実部がとりうる範囲を薄く重ね、選んだ点に対応する虚部をすべて表示します
               </li>
               <li>媒介変数は t（曲線）、u と v（曲面）、または t₁ と t₂。組 (…) の外では t, u, v もパラメータにできます</li>
               <li>
@@ -16431,7 +16431,7 @@
   {#if flat}
     <div class="flat-mode" role="radiogroup" aria-label="2D 表示の描き方">
       <button role="radio" aria-checked={!flatSlice} class:selected={!flatSlice}
-        title="3次元の図形を、真上から平面に押しつぶした形（影）で描く。z = f(x, y) は値で塗り分ける"
+        title="3次元の図形を、真上から平面へ射影して描く。z = f(x, y) は値で塗り分ける"
         onclick={() => setFlatSlice(false)}>投影</button>
       <button role="radio" aria-checked={flatSlice} class:selected={flatSlice}
         title="縦の座標 = 一定の平面で切って、図形と交わる線を描く（z = f(x, y) なら等高線 f = c。平面と位置は下で選ぶ）"

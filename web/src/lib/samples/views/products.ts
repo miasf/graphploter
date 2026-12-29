@@ -14,7 +14,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '「2 乗すると s になる数」を 1 つ足す — 青は、掛けて 0 になってしまう数の並ぶ線。s が負なら原点だけで、どの数でも割れる（複素数）。0 で 1 本の線が現れ、正にすると 2 本に分かれる。矢印の先を線に乗せると、赤い積が 0 になる',
+      label: '2 次元の代数の零因子（複素数・二重数・分解型複素数）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -3.2, 3.2] },
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '掛け算の表を、番号の式 1 つで作る — 6 つの元を、番号を足して 6 で割った余りで掛ける。c を 1 から変えると、囲んだ所で「左右を入れ替えても同じ」が壊れる。それでも c が 3 と 4 のときは、3 つを掛けるまとめ方だけは変えてよい',
+      label: '多元環の構造定数（結合法則と交換法則の条件）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2.5, 8, -7, 1.5] },
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 つの部分は、回しても混ざらない — 表 T を、対角の平均・裏返すと符号の変わる分・残りの対称な分に分けた。s で座標を回すと、数はそれぞれの中だけで動き、部分ごとの大きさ（2 乗の和）は変わらない',
+      label: '2 階テンソルの分解（対角の平均・反対称・対称）',
       flat: true,
       openFolder: true,
       play: 's',
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '量子ビットの行列は、4 つの行列の混ぜ具合 — どの 2 次の行列も、I, X, Y, Z を何倍かして足したものにちょうど 1 通りで書ける。矢印は X, Y, Z の倍率。b を 0 にすると、虚数の要る Y の分だけが消える',
+      label: 'パウリ行列による 2 次の行列の展開',
       openFolder: true,
       view: { dims: 3, half: 3 },
       items: [
@@ -75,7 +75,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '何度も掛けると、伸びながらずれていく — 表 A を、同じ倍率 k の伸びと、横へずらす N に分けた。四角を A で 0〜5 回写すと、伸びは k のべきで、ずれは回数に比例して効く。N² が 0 なので、式は 2 項で終わる',
+      label: 'ジョルダン細胞のべき乗（A = kI + N, N² = O）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-1, 9, -1, 5] },
@@ -89,7 +89,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 乗を何個足せば、この式になるか — 青は式が 1 になる曲線。s が正だと実数の 3 乗は 3 個要るのに、複素数を許せば 2 個で足りる。s を負にすると、実数でも 2 個で書けるようになる',
+      label: '3 次形式のウェアリング階数（1 次式の 3 乗の和）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -3, 3] },

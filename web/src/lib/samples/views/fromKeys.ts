@@ -14,7 +14,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   数学の記法: [
     {
-      label: '穴のあいた波でも、広さは 0 から測れる — sin t / t は t = 0 で 0 ÷ 0。それでも 0 から x までの広さ（赤）は、とぎれずに 0 から始まる。a を ▶ で右へ動かすと、波を越えるたびに増えて減って、π/2 に落ち着く',
+      label: '正弦積分（原点で未定義の関数を積分する）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 8, xy: [-7, 13, -2.6, 2.8] },
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
   ],
   積分定理: [
     {
-      label: '外の輪から、内の輪を 2 回引く — 向きのついた輪どうしを足し引きした K に沿って回る。▶ で内の輪の広さ b を増やすと、b = 2 で合計がちょうど 0 になる',
+      label: '鎖に沿う積分（整数係数を付けた円の和）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 歩で 1 周したのに、出発点に戻らない — 横・縦・横の逆・縦の逆と、同じ幅 k で 4 回ずらす。どちらの向きも 1 つずつなら戻るのに、混ぜるとずれる。ずれの素は A ∧ A（k を ▶）',
+      label: '接続形式と曲率（dA + A ∧ A）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 3, xy: [-1.2, 4.2, -1.2, 2.4] },
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
   ],
   極限: [
     {
-      label: '横線が 2 回当たったら、1 対 1 ではない — 1 対 1 の定義を自分で書いて、文で判定させる。a が 0 を越えると曲線に山と谷ができ、答えが「偽」に変わって、同じ高さになる 2 つの点が出る',
+      label: '単射の定義（3次関数と水平線）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3, xy: [-3, 3, -3, 3] },

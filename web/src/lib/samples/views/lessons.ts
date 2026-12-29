@@ -10,7 +10,7 @@ const GREEN = '#388c46'
 export const SAMPLES: ViewSamples = {
   'リーマン和とリーマン積分': [
     {
-      label: '塗った面積の増え方が、そのまま接線の傾きになる — 右の端 a を動かすと、波の下の面積と、面積のグラフの点が一緒に動く。波が高い所では急に増え、波が軸より下に入ると減り始める。a を負にすると、右から左へ進むので足し引きが入れ替わる',
+      label: '微分積分学の基本定理（面積の変化率と接線）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '積分定理': [
     {
-      label: '穴のあいた円板を、縁で足しても中で足しても同じ — 外の縁は左回り、穴の縁は右回り。a で穴を広げると、2 つの値は一緒に減る。⚙ で向きを裏返すと、両方の符号が変わる',
+      label: 'グリーンの定理（穴のある円板と縁の向き）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'おわんをかぶせても、縁を回る量は変わらない — 半球の面を抜ける渦の量と、縁の円に沿って回った量。面はふくらんでいるのに、どちらも平らな円板と同じ 2π',
+      label: 'ストークスの定理（半球の縁での循環）',
       flat: false,
       openFolder: true,
       view: { dims: 3, half: 1.8 },
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '極限': [
     {
-      label: '左の端には着くのに、右の端には着かない — 帯の中だけで落ち着く足し算。N を増やすと、帯の外の曲線は暴れるだけ。左の端 −1 では足し引きが打ち消し合って −ln 2 に着き、右の端 1 ではどこまでも増える',
+      label: 'べき級数の収束域と端点（Σxⁿ/n）',
       flat: true,
       openFolder: true,
       play: 'N',

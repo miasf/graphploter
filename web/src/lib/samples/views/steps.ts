@@ -5,7 +5,7 @@ import type { ViewSamples } from './index.ts'
 export const SAMPLES: ViewSamples = {
   数値計算と信号: [
     {
-      label: '細長い谷の勾配降下と慣性つき — 歩幅 h = 0.18 では谷を横切ってジグザグに下りる。h が 0.2 を超えると発散する（h のスライダーと、f の式を自分のものに替えて試せる）',
+      label: '勾配降下法と慣性項をもつ方法の比較',
       flat: true,
       view: { dims: 3, half: 5, xy: [-5, 5, -2.5, 2.5] },
       items: [
@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '着かないニュートン法 — x³ − 5x の根を 1 から探すと、1 と −1 を行き来し続ける（初めの点をつかんで動かすと、根に着く）',
+      label: 'ニュートン法が収束しない初期値（x³ − 5x）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -5, 5] },
       items: [
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '連立方程式・不等式': [
     {
-      label: '2 つの曲線の交点へ跳ぶ歩み（2 変数のニュートン法）— (2, 1.2) から 5 歩ほどで円と双曲線の交点に着く。F に自分の連立方程式を入れてもよい',
+      label: '2 変数のニュートン法（円と双曲線の交点）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [
@@ -40,7 +40,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'ベクトル・行列': [
     {
-      label: '固有方向へ向く歩み — 行列で写しては長さを 1 に戻すと、いちばん大きい固有値の向き（灰色の線）へ寄っていく',
+      label: 'べき乗法による固有ベクトルの近似',
       flat: true,
       view: { dims: 3, half: 1.5 },
       items: [
@@ -53,7 +53,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数列: [
     {
-      label: 'エノン写像の歩み — 初めの点から先が、折り重なった曲線の上を飛び回る（収束も周期も発散も見つからない）',
+      label: 'エノン写像の軌道（ストレンジアトラクター）',
       flat: true,
       view: { dims: 3, half: 1.5, xy: [-1.5, 1.5, -0.6, 0.6] },
       items: [
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: '直線を当てはめる学習の歩み — 3 点 (1, 1), (2, 3), (3, 4) とのずれの 2 乗の和 L(a, b) を下りて、傾き a と切片 b の決まる所（横が a、縦が b）へ着く',
+      label: '勾配降下法（直線の当てはめの損失関数）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-1, 3, -2, 2] },
       items: [
@@ -73,7 +73,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '四角い箱が鐘の形になるまで — 幅 1 の窓の中で平均をとるたびに、角が取れて広がる。下のグラフで、段ごとの動きが小さくなる',
+      label: '移動平均の反復（矩形関数から正規分布の形へ）',
       flat: true,
       view: { dims: 3, half: 1.5, xy: [-2.2, 2.2, -0.5, 1.3] },
       items: [
@@ -85,7 +85,7 @@ export const SAMPLES: ViewSamples = {
   ],
   常微分方程式: [
     {
-      label: 'y′ = y の解を、まちがった曲線 y = 1 から作る — 積分しては入れ直すたびに、灰色の eˣ に重なる範囲が広がる（▶ で段を進める。右辺を自分の式に替えてよい）',
+      label: 'ピカールの逐次近似（指数関数への収束）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-6, 6, -3, 7] },
       items: [
@@ -97,7 +97,7 @@ export const SAMPLES: ViewSamples = {
   ],
   極限: [
     {
-      label: '半分に縮めた山を足し続ける曲線 — 段を進めるほど細かくなる。a = 0.5 で切れ目なくぎざぎざ、a = 0.25 ではちょうど放物線になる',
+      label: '高木関数と放物線（関数の漸化式）',
       flat: true,
       view: { dims: 3, half: 0.8, xy: [-0.3, 1.3, -0.3, 1] },
       items: [

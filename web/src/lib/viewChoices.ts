@@ -80,7 +80,7 @@ const c = (id: string, label: string, title: string): ViewChoice => ({ id, label
 /** 等式 F = 0 の、F の値を色で読む見せ方。3 次元の等式と、隠れた座標を使う等式（今の断面の上の値）で同じもの */
 const FIELD_LOOKS: Partial<Record<VolumeLook, string>> = { shells: 'fieldshells', cut: 'fieldcut', grains: 'fieldgrains', fog: 'field' }
 const FIELD_CHOICES = [
-  c('fieldshells', '値の透かし', '切らずに、F の値の目盛りごとの面を薄い殻で重ねる（色 = 値）'),
+  c('fieldshells', '値の透かし', 'F の値の目盛りごとの等値面を半透明で重ねる（色 = 値）'),
   c('fieldcut', '値の切り欠き', '箱の中を F の値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）'),
   c('fieldgrains', '値の粒', '小さな球を並べる。色 = F の値、球の体積 ∝ |F|'),
   c('field', '値の霧', 'F の値を、色と濃さで箱の全体に'),
@@ -114,10 +114,10 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
   if (r.hidden.length > 0) {
     const w = r.hidden.join('・')
     const list = [c('slice', '断面', `${w} を今の値で止めた切り口`)]
-    if (r.relation) list.push(c('stack', '通過範囲', `${r.hidden[0]} を動かしたとき通る範囲の全体（その向きにつぶした影）`))
+    if (r.relation) list.push(c('stack', '通過範囲', `${r.hidden[0]} を動かしたとき通る範囲の全体（その向きの射影）`))
     if (r.relation && !r.flat) list.push(c('both', '両方', `切り口に、${r.hidden[0]} を動かしたとき通る範囲の全体を薄く重ねる`))
     if (!r.flat) list.push(c('layers', '重ね描き', `${r.hidden[0]} の値を等分した切り口を何枚も。色が値`))
-    if (r.solved && !r.flat) list.push(c('shells', '透かし', `切らずに、${w} の値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）`), c('cut', '切り欠き', `箱の中を ${w} の値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）`), c('grains', '粒', `小さな球を並べる。色 = ${w} の値、球の体積 ∝ |値|`))
+    if (r.solved && !r.flat) list.push(c('shells', '透かし', `${w} の値の目盛りごとの面を半透明で重ね、内部まで表示する（色 = 値）`), c('cut', '切り欠き', `箱の中を ${w} の値の色で塗り、手前の角を切り開いて中を見せる（色 = 値）`), c('grains', '粒', `小さな球を並べる。色 = ${w} の値、球の体積 ∝ |値|`))
     // 2D では、どの値の見せ方も断面の塗り
     if (r.solved) list.push(c('planes', '塗り分け', '平面の上を値の色で塗る'), ...(r.flat ? [] : [c('volume', '霧', '値に色と濃さを付けて重ねる')]))
     else if (r.region && !r.flat) list.push(c('fog', '霧', '領域の中身を薄く塗る'))
@@ -138,7 +138,7 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
   if (r.motion !== undefined) return { name: '反復の見せ方', value: r.motion ? 'motion' : 'fixed', choices: [c('fixed', '塗り', '反復の結果で平面を塗る'), c('motion', '点の動き', '点を反復で動かす')] }
   if (r.params >= 3 && r.drawMode) {
     const list = [c('sheets', '面', r.params === 3 ? '範囲の直方体の 6 つの面の像' : '媒介変数を 2 つずつ動かした面'), c('edges', '辺', '辺の像だけ')]
-    if (r.params <= 4) list.push(c('outline', '外側', '影のいちばん外側の境界'))
+    if (r.params <= 4) list.push(c('outline', '外側', '射影の外側の境界'))
     if (r.params <= 4 && r.section) list.push(c('section', '断面', `${r.section} の値で切る`))
     return { name: '図形の見せ方', value: r.drawMode, choices: list }
   }
@@ -147,7 +147,7 @@ export function viewGroup(r: ViewRow): ViewGroup | null {
   if (r.complex === 'plane' && !r.flat)
     return { name: '縦の軸', value: r.complexMode ?? 'off', choices: [c('off', '平面', '縦は 0'), ...(r.curve ? [c('param', '媒介変数', '縦を媒介変数に')] : []), c('abs', '|f|', '縦を絶対値に'), c('arg', 'arg f', '縦を偏角に'), c('re', 'Re f', '縦を実部に'), c('im', 'Im f', '縦を虚部に')] }
   if (r.region && !r.flat) return { name: '領域の見せ方', value: r.style.mode === 'fog' ? 'fog' : 'slice', choices: [c('slice', '面', '境目の面'), c('fog', '霧', '領域の中身を薄く塗る')] }
-  if (r.scalar && !r.flat) return { name: '値の見せ方', value: r.look ?? 'shells', choices: [c('shells', '透かし', '切らずに、値の目盛りごとの面を薄い殻で重ねて中まで見せる（色 = 値）'), c('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'), c('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'), c('slices', '3 断面', '1 点を通る 3 枚の面を、値の色で塗る。点は小窓の十字で動かす（色 = 値）'), c('fog', '霧', '値に色と濃さを付けて重ねる')] }
+  if (r.scalar && !r.flat) return { name: '値の見せ方', value: r.look ?? 'shells', choices: [c('shells', '透かし', '値の目盛りごとの等値面を半透明で重ね、内部まで表示する（色 = 値）'), c('cut', '切り欠き', '箱の中の値を色で塗り、手前の角を切り開いて中を見せる（色 = 値）'), c('grains', '粒', '小さな球を並べる。色 = 値、球の体積 ∝ |値|'), c('slices', '3 断面', '1 点を通る 3 枚の面を、値の色で塗る。点は小窓の十字で動かす（色 = 値）'), c('fog', '霧', '値に色と濃さを付けて重ねる')] }
   if (r.implicit && !r.flat) {
     const s = r.surface
     const bends = s?.curvature ? CURVATURES : []

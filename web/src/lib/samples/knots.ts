@@ -89,28 +89,28 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 欄「位相幾何」から移した 7 個（題名と設定は変えない） ----
     {
-      label: '三葉結び目（ほどけない輪。管で描く）',
+      label: '三葉結び目（管による表示）',
       items: [tubeRow(TREFOIL, 0.3, '#c74440')],
       view: { dims: 3, half: 4 },
     },
     {
-      label: '8 の字結び目',
+      label: '8 の字結び目（管による表示）',
       items: [tubeRow(FIGURE_EIGHT, 0.25, '#388c46')],
       view: { dims: 3, half: 4 },
     },
     {
-      label: 'トーラス結び目 (p, q)（p, q が互いに素なら結び目。(2, 3) は三葉結び目）',
+      label: 'トーラス結び目 T(p, q)',
       openFolder: true,
       items: [integerSlider('p', 2, 1, 7), integerSlider('q', 3, 1, 9), tubeRow(TORUS_KNOT, 0.2, '#6042a6')],
       view: { dims: 3, half: 4 },
     },
     {
-      label: 'ホップ絡み目（2 つの輪が 1 回からまる。絡み数 lk = 1）',
+      label: 'ホップ絡み目の絡み数（管による表示）',
       items: [tubeRow(HOPF[0], 0.15, '#c74440'), tubeRow(HOPF[1], 0.15, '#2d70b3'), lkRow(HOPF[0], HOPF[1])],
       view: { dims: 3, half: 2.5 },
     },
     {
-      label: '(2, 2k) トーラス絡み目（絡み数 lk = k。k を変える）',
+      label: 'トーラス絡み目 T(2, 2k) の絡み数',
       openFolder: true,
       items: [
         integerSlider('k', 2, 1, 5),
@@ -121,12 +121,12 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 4 },
     },
     {
-      label: 'ホワイトヘッド絡み目（絡み数 lk = 0 なのに、ほどけない）',
+      label: 'ホワイトヘッド絡み目（絡み数 0 で分離できない例）',
       items: [tubeRow(WHITEHEAD[0], 0.12, '#c74440'), tubeRow(WHITEHEAD[1], 0.12, '#2d70b3'), lkRow(WHITEHEAD[0], WHITEHEAD[1])],
       view: { dims: 3, half: 2.5 },
     },
     {
-      label: 'ボロミアン環（どの 2 本も lk = 0 で、1 本を外すと残りはほどける。3 本ではほどけない）',
+      label: 'ボロミアン環（管による表示と絡み数）',
       items: [
         tubeRow(BORROMEAN[0], 0.15, '#c74440'),
         tubeRow(BORROMEAN[1], 0.15, '#2d70b3'),
@@ -140,7 +140,7 @@ export const GROUP: SampleGroup = {
 
     // ---- 文書 23 の ST12 で足した例 ----
     {
-      label: 'トーラスの面に乗せた三葉結び目 ((2 + cos 3t) cos 2t, (2 + cos 3t) sin 2t, sin 3t)（穴の周りを 2 周する間に、管の周りを 3 周）',
+      label: 'トーラス結び目としての三葉結び目',
       view: { dims: 3, half: 3.5 },
       items: [
         {
@@ -151,13 +151,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'T(2, 4) の絡み目を真上から見る（2D。2 本の輪の影が 4 か所で交わる。絡み数 lk = −2）',
+      label: 'トーラス絡み目 T(2, 4) の射影図',
       flat: true,
       view: { dims: 3, half: 3.5 },
       items: [curveRow(T24[0], '#c74440'), curveRow(T24[1], '#2d70b3'), lkRow(T24[0], T24[1])],
     },
     {
-      label: 'T(3, 3) の絡み目 — 3 本の輪のどの 2 本も 1 回からまる（lk = −1 が 3 組）',
+      label: 'トーラス絡み目 T(3, 3)（3 成分の絡み数）',
       view: { dims: 3, half: 3.5 },
       items: [
         curveRow(T33[0], '#c74440'),
@@ -169,17 +169,17 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'いちばん素直なホップ絡み目 (cos t, sin t, 0) と (1 + cos t, 0, sin t)（直交する 2 つの円が、たがいの中心を通る。lk = −1）',
+      label: 'ホップ絡み目（互いの中心を通る直交する円）',
       view: { dims: 3, half: 2.2 },
       items: [curveRow(HOPF_PLAIN[0], '#c74440'), curveRow(HOPF_PLAIN[1], '#2d70b3'), lkRow(HOPF_PLAIN[0], HOPF_PLAIN[1])],
     },
     {
-      label: '離れた 2 つの円 (cos t, sin t, 0) と (3 + cos t, sin t, 0)（からまない組。lk = 0 で、そのまま引き離せる）',
+      label: '自明な絡み目（離れた 2 つの円）',
       view: { dims: 3, half: 4.5 },
       items: [curveRow(APART[0], '#c74440'), curveRow(APART[1], '#2d70b3'), lkRow(APART[0], APART[1])],
     },
     {
-      label: 'ボロミアン環を座標面の楕円 3 つで（どの楕円も、隣の楕円が囲む板を逆向きに 2 回突き抜ける。lk = 0 が 3 組）',
+      label: 'ボロミアン環（座標平面上の 3 つの楕円）',
       view: { dims: 3, half: 2.5 },
       items: [
         curveRow(ELLIPSES[0], '#c74440'),
@@ -195,7 +195,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // a = 0 では x, y が t の偶関数なので、t と −t の点（z が等しい t = kπ/7）が重なる
-      label: 'リサージュ結び目の位相 a を動かす (cos 3t, cos(5t + a), cos(7t + 0.2))（a = 0 では自分と交わる。a を ▶ でずらすと交わりが解ける）',
+      label: 'リサージュ結び目の位相と自己交差',
       play: 'a',
       openFolder: true,
       view: { dims: 3, half: 1.5 },
@@ -205,7 +205,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ねじれ三次曲線 (t, t², t³)（端のある曲線。どの 4 点も 1 つの平面に乗らない。灰色の影は放物線・3 次曲線・尖った曲線）',
+      label: 'ねじれ三次曲線 (t, t², t³) と 4 点の共面性',
       view: { dims: 3, half: 3.5 },
       items: [
         curveRow(String.raw`(t,t^2,t^3)`, '#c74440', ['-1.5', '1.5']),
@@ -215,7 +215,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '円錐のらせん (t cos t / 4, t sin t / 4, t)（半径が高さに比例して広がる。原点を通って、上下 2 つの円錐の面に巻きつく）',
+      label: '円錐面に巻き付くらせん',
       view: { dims: 3, half: 10 },
       items: [
         curveRow(String.raw`(t\cos t/4,t\sin t/4,t)`, '#2d70b3', ['-3\\pi', '3\\pi']),

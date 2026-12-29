@@ -24,7 +24,7 @@
 
 <div class="preimage-limit" aria-label="→ の左が式の極限の数値判定" aria-live="polite">
   <p class="headline" class:exists={!result.reason}>{preimageLimitHeadline(result)}</p>
-  <p class="caption">→ の左の式が {preimageTargetText(result)} に近づく近づき方（行き先）ごとの極限</p>
+  <p class="caption">→ の左の式が {preimageTargetText(result)} に近づく点ごとの極限</p>
   <dl>
     {#each result.branches as branch, i (i)}
       <dt><span class="formula">{branch.text}</span></dt>

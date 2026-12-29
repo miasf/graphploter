@@ -14,7 +14,7 @@ const slider = (min: number, max: number, step?: number) => ({ slider: { min, ma
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '8 つの条件が、いっせいに倒れる — 行列の 2 本の矢印が作る平行四辺形。a がちょうど 4 になると 2 本が重なり、「逆行列がある」「行列式が 0 でない」「答えがいつもある」など、別々に計算した 8 つが同時に ✗ になる。矢印の先はつかめる',
+      label: '正方行列の可逆性と同値な条件',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -25,7 +25,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '長方形になると、仲間割れする — 矢印が 3 本で、行き先は平面。必ず 1 本は余るので「核が 0 だけ」はいつも ✗。それでも「どの b にも答えがある」は ✓。a を 0.5 にすると 3 本が一直線に並び、そちらも倒れる',
+      label: '長方行列の階数・核・全射性（2×3 行列）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '逆行列まで整数になるのは、点が余らないときだけ — 灰色は整数の点の全部、赤は行列 N で行ける点。k が 3 か 5 のとき（行列式が 1 か −1）だけ、赤が灰色を全部おおい、逆行列の成分も整数になる',
+      label: 'ユニモジュラー行列と整数格子（|det N| = 1）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -48,7 +48,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '点の雲が、いちばん伸びている向きを当てる — 赤い矢印の向きに点を投げた影の、散らばりの大きさが q。b を回して q をいちばん大きくすると、緑の直線に重なる。この直線が、表 S のいちばん大きい固有値の向き',
+      label: '主成分分析と分散共分散行列の固有ベクトル',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 4.5 },
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '行と列を 1 つ消すと、固有値は間にはさまる — 青は 3 次の表 H の固有値、赤は H の最後の行と列を消した J の固有値。a を動かすと青は逃げ回るのに、赤い線をまたいで追い越すことは 1 度も無い',
+      label: 'コーシーの交錯定理（対称行列の固有値）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 5, xy: [-2.5, 7.5, -3, 3] },

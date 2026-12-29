@@ -15,7 +15,7 @@ const GRAY = '#9a9aa2'
 
 export const FV16A_MEASURE: Sample[] = [
   {
-    label: '【ルベーグ積分】高さの目盛りで仕分けて足す — 高さを m 段に分け、同じ段に入る x の長さに、その段の下の高さを掛けて足す。段を細かくすると、下から本当の広さ 1/3 に近づく（m を ▶）',
+    label: 'ルベーグ積分の近似（値の範囲の分割）',
     flat: true,
     openFolder: true,
     play: 'm',
@@ -30,7 +30,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '円を升で内と外から挟む — 中に全部入る升と触れる升の面積が、n を増やすと両側から π に近づく（n を ▶）',
+    label: 'ジョルダン測度（円の内側と外側からの近似）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -57,7 +57,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '無限個の点を、わずかな長さで覆う — 1, 1/2, 1/3, … の k 番目に長さ c/2ᵏ の区間をかぶせる。何個覆っても長さの合計は c より小さく、c はいくらでも小さくできるので、点の集まりの長さは 0（N を ▶）',
+    label: '可算集合のルベーグ測度（点 1/k の被覆）',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -72,7 +72,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '分母ごとの点の高さ 1/q — 高さ 1/(N+1) より上には有限個しか無い（N を ▶ で増やすと下の段から埋まる）',
+    label: 'トマエ関数の点（分母 N 以下の既約分数）',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -87,7 +87,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '走り続ける箱 — 横 8 を 2ᵐ 等分した箱が下から順に左から右へ走り、幅は縮んでもどの x にも何度でも戻ってくる（段の数 n を ▶）',
+    label: '測度収束と各点収束の違い（幅の縮む箱の列）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -101,7 +101,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '3 種類の分布を混ぜた累積 — なめらかな分 a・1 点の跳び b・悪魔の階段の分 1 − a − b の割合を動かして比べる（a を ▶。a + b ≤ 1 で）',
+    label: '分布関数の分解（絶対連続・離散・特異連続）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -123,7 +123,7 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '悪魔の階段を段ごとに組む — 真ん中の 3 分の 1 を平らにする操作を n 回くり返した形（n を ▶ で 0 → 5）',
+    label: 'カントール関数の構成（中央の 3 分の 1 の反復）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -142,7 +142,7 @@ export const FV16A_MEASURE: Sample[] = [
 
 export const FV16A_LIMIT: Sample[] = [
   {
-    label: 'どの向きから近づいても高さは半径の半分以下 — 円 r の上の高さは ±r/2 の 2 つの輪に触れ、r を縮めると 0 へ（r を ▶）',
+    label: 'はさみうちによる2変数関数の極限',
     openFolder: true,
     play: 'r',
     view: { dims: 3, half: 2 },
@@ -155,7 +155,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: '端を δ だけ捨てれば一様に 0 へ — xⁿ の端 1 に近い所を除くと、残りの最大 (1 − δ)ⁿ は n で縮む（n を ▶）',
+    label: '関数列 xⁿ の一様収束（端点の近くを除く区間）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -170,7 +170,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: 'ζ の部分和は s > 1 でだけ ζ に着く — 項数 N の和 Σ n⁻ˢ を ζ(s) に重ねる（N を ▶。s ≤ 1 では和は伸びるだけ）',
+    label: 'ゼータ関数の級数の収束（項数 N と部分和）',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -182,7 +182,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: 'ε を決めると番号 N が決まる — aₙ = 4/n が帯 |y| < ε に入ったままになる最初の番号は ⌊4/ε⌋ + 1（ε を ▶ で細くする）',
+    label: 'ε–N 論法（4/n の最小の番号 N と床関数）',
     flat: true,
     openFolder: true,
     play: 'varepsilon',
@@ -195,7 +195,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: '【広義積分・主値】0 の左右をどう切るかで 1/x の積分が変わる — 右を ε・左を δ で切ると差は ln(δ/ε)（ε・δ を動かす。δ = ε で主値 0）',
+    label: 'コーシーの主値（1/x の積分と 0 の除き方）',
     flat: true,
     openFolder: true,
     play: 'delta',
@@ -211,7 +211,7 @@ export const FV16A_LIMIT: Sample[] = [
     ],
   },
   {
-    label: '【回転体・広義積分】打ち切りを延ばす — y = 1/x を x 軸のまわりに回した角笛は、体積が π に落ち着くのに表面積は上がり続ける（R を ▶）',
+    label: 'ガブリエルのラッパ（有限の体積と無限の表面積）',
     flat: true,
     openFolder: true,
     play: 'R',
@@ -229,7 +229,7 @@ export const FV16A_LIMIT: Sample[] = [
 
 export const FV16A_TOPOLOGY: Sample[] = [
   {
-    label: '線 1 本を抜いた円板は 2 つに分かれる — 幅 2g の帯を抜くと、点 (p, 0.5) が左右どちらかの板に入る間だけ「成り立つ」（p を ▶）',
+    label: '非連結な集合（中央の帯を除いた円板）',
     flat: true,
     openFolder: true,
     play: 'p',
@@ -247,7 +247,7 @@ export const FV16A_TOPOLOGY: Sample[] = [
 /** 「座標系」 */
 export const FV16A_COORDS: Sample[] = [
   {
-    label: '球の上の同じ大きさの円を緯度経度の地図で見る — 極に近いほど横に伸び、a を動かすと日付変更線をまたぐ（a を ▶）',
+    label: '正距円筒図法での球面上の円のゆがみ',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -275,7 +275,7 @@ export const FV16A_COORDS: Sample[] = [
 /** 「論理」（影 = ∃ で 1 つの座標を消す） */
 export const FV16A_LOGIC: Sample[] = [
   {
-    label: '空洞のある球は影では穴が見えない — 殻 1 ≤ r ≤ 2 を c の高さで切ると穴が見え、c > 1 で消える（c を ▶）',
+    label: '球殻の射影と断面（内側の空洞）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -291,7 +291,7 @@ export const FV16A_LOGIC: Sample[] = [
 /** 「数値計算と信号」 */
 export const FV16A_NUMERICS: Sample[] = [
   {
-    label: '箱を滑らせた重なりの面積 — 裏返した箱 𝟏[0,1](a − x) を a だけ動かすと、重なった面積が三角の高さになる（a を ▶）',
+    label: '畳み込みの面積による説明（2 つの箱型関数）',
     flat: true,
     openFolder: true,
     play: 'a',

@@ -17,7 +17,7 @@ const DRAWN = { view: { formpic: 'none' } }
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: '引き戻すと、面積の倍率が出る — 青い小さな四角を写すと赤い四角。黒い点 (a, b) をつかんで原点から離すと、赤だけが大きくなる',
+      label: '微分形式の引き戻し（面積の拡大率）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-4.5, 6.5, -2.2, 5.2] },
       items: [
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 本のベクトルを入れると、面積に符号が付く — 赤と青の矢先をつかんで動かす。青が赤の左から右へ回ると、値の符号が変わる',
+      label: '2 次微分形式 dx ∧ dy と符号付き面積',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4, 4, -2.8, 2.8] },
       items: [
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '流れに乗せた四角は、いつ広がる？ — ▶ で青い四角が赤まで流される。k を −1 にすると、細長くなっても面積は変わらない',
+      label: 'リー微分と流れによる面積の変化',
       flat: true,
       play: 's',
       view: { dims: 3, half: 4, xy: [-1.6, 5.6, -0.8, 4] },
@@ -67,7 +67,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '長さの測り方を変えると、いちばん急な向きも変わる — b を動かすと緑の「等距離の輪」がゆがみ、赤い矢印が等高線に直角でなくなる',
+      label: 'リーマン計量と勾配（♯ で定まるベクトル）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 4, xy: [-4.2, 4.2, -2.8, 2.8] },
@@ -85,7 +85,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '星 ⋆ は、矢印を「直角な面」に替える — ▶ で矢印を回すと、面も直角のまま付いてくる。h で矢印を伸ばすと、円板の面積も同じだけ増える',
+      label: 'ホッジ作用素 ⋆（1 次と 2 次の微分形式）',
       play: 'm',
       view: { dims: 3, half: 2 },
       items: [
@@ -100,7 +100,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '穴のあいた円板には、縁が 2 本ある — a を動かすと、赤い内の縁の分だけが変わり、縁の合計と中の合計はいつも同じ。a を 0 にすると、内の縁は消える',
+      label: 'ストークスの定理（穴のある円板と 2 本の縁）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -115,7 +115,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 次元の箱には、立方体の面が 8 つある — s を ▶ で、赤い立方体が 7 つめの面から 8 つめの面へ動く。c を 1 にすると、2 つの面の分が打ち消し合って合計 0',
+      label: '一般のストークスの定理（4次元の立方体の境界）',
       flat: false,
       play: 's',
       view: { dims: 3, half: 1.9 },
@@ -131,7 +131,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '面をふくらませても、通り抜ける量は縁だけで決まる — h を動かすと青いドームがふくらむが、同じ縁を持つ平らな円板と、いつも同じ値',
+      label: 'ストークスの定理（同じ縁をもつドームと円板）',
       flat: false,
       play: 'h',
       view: { dims: 3, half: 1.8 },
@@ -149,7 +149,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '関数や集合を渡す定義': [
     {
-      label: '自分で決めた「渦の強さ」K — 矢印の場の 2 つの成分を渡すと、回る強さが返る。k を −1 にすると渦が消え、縁をひと回りした和も 0 になる',
+      label: 'ベクトル場の回転とグリーンの定理',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },

@@ -7,13 +7,13 @@ export const EXTERIOR_SHOW = 'extpic'
 
 export const EXTERIOR_PICTURES: Record<string, string> = {
   area: '向きつきの平行四辺形',
-  table: '展開の表（升ごとの行き先）',
+  table: '展開の表（升ごとの写り先）',
   quotient: '間隔で割った平行四辺形',
-  shadows: '3 枚の壁に落ちる影',
+  shadows: '3 つの座標平面への射影',
   solid: '平行六面体と高さ',
   terms: '残る 6 つの項',
-  cards: '座標平面ごとの影のカード',
-  solids: '座標 3 つずつの影の体積',
+  cards: '座標平面ごとの射影のカード',
+  solids: '座標 3 つずつの射影の体積',
   world: '空間の中の形と、成分の棒',
   minors: '小行列式が使う行と列',
   none: '図を出さない（値だけ）',
@@ -34,7 +34,7 @@ export function exteriorShow(item: Row): string {
   return choices.includes(chosen) ? chosen : (choices[0] ?? '')
 }
 
-/** 影を落とす座標面の名前（見せ方が「空間の中の形」の行。ほかは空） */
+/** 射影する座標平面の名前（見せ方が「空間の中の形」の行。ほかは空） */
 export function exteriorShadows(item: Row): string[] {
   const names = item.scene?.feature === 'exterior' ? item.scene.knobs?.find((k) => k.key === 'extkeys')?.name : undefined
   return names ? names.split(',') : []

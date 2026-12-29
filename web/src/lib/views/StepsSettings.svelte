@@ -17,9 +17,9 @@
 
   const METHODS = [
     ['gradient', '勾配降下', true],
-    ['momentum', '慣性つき（前の 1 歩の向きを残す）', false],
+    ['momentum', '慣性つき（前の更新の向きを残す）', false],
     ['newton', 'ニュートン法（2 階の微分も使う）', false],
-    ['coordinate', '座標ごと（1 歩に 1 つの座標だけ）', false],
+    ['coordinate', '座標ごと（1 回に 1 つの座標だけ）', false],
   ] as const
   const beta = $derived(Number(item.view?.beta ?? 0.9))
   const graph = $derived(String(item.view?.graph ?? 'auto'))
@@ -64,7 +64,7 @@
     </label>
   {/if}
   {@render check('links', '点を線で結ぶ（切ると、点の集まる形が見える）', true)}
-  {@render check('numbers', '歩みの番号', true)}
+  {@render check('numbers', '反復の番号', true)}
   <label class="line">
     <span class="label">小さなグラフ</span>
     <select value={graph} onchange={(e) => onView({ graph: e.currentTarget.value === 'auto' ? undefined : e.currentTarget.value })}>

@@ -42,7 +42,7 @@ check('片方の解だけが、もう片方も満たす', text([rule('=', (x, _y
 check('両方満たす', text([rule('=', (x, _y, _z, w) => w * w - x), rule('=', (_x, y, _z, w) => w ** 4 - y)], [1.004, 0.996, 0]), 'w = −1 1（2 点）')
 check('等式 3 本の線', text([sum, unit, rule('=', (_x, _y, z) => z)], [0.6, 0.804, 0.004]), 'w = 7/5（1 点）')
 check('不等式も連ねる', [text([sum, unit, rule('≥', (_x, _y, _z, w) => w)], [0.6, 0.8, 0]), text([sum, unit, rule('≤', (_x, _y, _z, w) => w)], [0.6, 0.8, 0])], ['w = 7/5（1 点）', '−5 〜 5 の中には無い'])
-check('w の無い等式 2 本', text([unit, rule('=', (_x, _y, z) => z)], [0.6, 0.801, 0]), 'w は調べた範囲 −5 〜 5 の全部')
+check('w の無い等式 2 本', text([unit, rule('=', (_x, _y, z) => z)], [0.6, 0.801, 0]), 'w は調べた範囲 −5 〜 5 の全体')
 // 決められない: w = sin の逆（解が無数にある）と、同じ値が続く式
 check('候補が全部と言えない', text([rule('=', (_x, _y, _z, w) => Math.max(0, Math.abs(w) - 1)), rule('=', (x, _y, _z, w) => Math.min(0, w) - x)], [0, 0, 0]), null)
 
@@ -62,7 +62,7 @@ check('点で決まる整数', text([rule('ℤ', (x, _y, _z, w) => x + w), rule(
 const third = rule('=', (x, _y, _z, w) => w - 3 * x)
 check('w = 3x と整数', text([third, whole], [1 / 3 + 1e-3, 0.2, 0]), 'w = 1（1 点）')
 check('w = 3x と整数、間の点', text([third, whole], [0.5, 0.2, 0]), null)
-check('見える座標が整数', [text([ball, rule('ℤ', (x) => 3 * x)], [1 / 3 + 1e-3, 0.2, 0]), text([ball, rule('ℤ', (x) => 3 * x)], [0.5, 0.2, 0])], ['w は調べた範囲 −5 〜 5 の全部', null])
+check('見える座標が整数', [text([ball, rule('ℤ', (x) => 3 * x)], [1 / 3 + 1e-3, 0.2, 0]), text([ball, rule('ℤ', (x) => 3 * x)], [0.5, 0.2, 0])], ['w は調べた範囲 −5 〜 5 の全体', null])
 check('1 次式でない整数の条件は、断る', text([rule('ℤ', (_x, _y, _z, w) => w * w)], [0, 0, 0]), null)
 check('1 本の直線の上', [solveRules([ball, whole], [0, 0, 0], 0.2, 0.8)?.none, solveRules([ball, whole], [0, 0, 0], 0.5, 1)?.points.length], ['range', 1])
 

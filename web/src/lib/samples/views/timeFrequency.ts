@@ -7,7 +7,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   フーリエ: [
     {
-      label: '高くなる音と、途中で鳴る短い音を見分ける — 横が時刻、縦が周波数の色の図。だんだん速くなる波は斜めの線、時刻 m の短い音は縦に伸びたしみになる。⚙ の窓の幅を広げると、しみは横にぼやけ、狭くすると斜めの線が縦に太る（四角が窓 1 つ分の細かさ）',
+      label: 'スペクトログラムの窓の幅と時間・周波数分解能',
       flat: true,
       view: { dims: 3, half: 5, xy: [0, 12, -1.5, 8] },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '大きなうねりと細かいさざ波を、1 枚の尺度の図で — 縦は波の長さの目安（log₂ 尺度）。上の帯がゆっくりしたうねり、下の帯がさざ波で、さざ波は時刻 c のあたりにしか無い。下ほど時刻が、上ほど周波数が細かく分かる',
+      label: 'ウェーブレット変換による 2 つの波の分離',
       flat: true,
       view: { dims: 3, half: 5, xy: [0, 16, -4, 4] },
       items: [
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: '前の値をどれだけ覚えているか — 乱数に、前の値の b 倍を足していく列。縦の棒は k だけずらした自分との似かた（自己相関）で、曲線 b^x に沿って消える。b を 0 にすると、k = 1 から先はほとんど、細い線の間（関係の無い乱数ならほぼ収まる幅）に入る',
+      label: 'AR(1) 過程の自己相関関数（係数 b）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.5, 10, -3, 3] },
       items: [

@@ -16,6 +16,7 @@ import { NOTES as COMPLEX } from './complex.ts'
 import { NOTES as DIMENSIONS } from './dimensions.ts'
 import { NOTES as DECLARED } from './declared.ts'
 import { NOTES as PLAIN } from './plain.ts'
+import { NOTES as TITLED } from './titled.ts'
 
 /** 1 つの例の説明: サンプルの題・一番上の文・式の間の文（何番目の式（items の 0 から）の前に置くか → 文） */
 export type NoteEntry = readonly [label: string, top: string, before?: Readonly<Record<number, string>>]
@@ -32,6 +33,7 @@ export const NOTE_FIELDS: Readonly<Record<string, readonly NoteEntry[]>> = {
   高次元: DIMENSIONS,
   新しい書き方: DECLARED,
   やさしい説明: PLAIN,
+  題の説明: TITLED,
 }
 
 const table = new Map(Object.values(NOTE_FIELDS).flatMap((list) => list.map((e) => [e[0], e] as const)))

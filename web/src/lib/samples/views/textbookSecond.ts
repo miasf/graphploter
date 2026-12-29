@@ -15,7 +15,7 @@ const slider = (min: number, max: number, step?: number) => ({ slider: { min, ma
 export const SAMPLES: ViewSamples = {
   数列: [
     {
-      label: '上がる列と下がる列が、e をはさむ — (1 + 1/n)ⁿ の上限（青）と (1 + 1/n)ⁿ⁺¹ の下限は、同じ e。どちらの列にも e そのものは無い（○）。ε を狭めると、e に近い項の番号が大きくなる',
+      label: 'ネイピア数 e をはさむ 2 つの単調数列',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
   ],
   集合の書き方: [
     {
-      label: '上下にゆれ続ける端 — 区間 [0, 2 + sin n] の右の端（青が k 番目）は、1 と 3 の間を埋めつくすように動き、同じ所へは戻らない。何度でも届くのは 3 の手前まで（オレンジ。3 は入らない）、いつも入っているのは 1 まで（緑。1 は入る）。k を ▶',
+      label: '区間列 [0, 2 + sin n] の上極限と下極限',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 2.4, xy: [-0.6, 3.8, -1.3, 1.3] },
@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '関数・Σ': [
     {
-      label: '条件に合ういちばん大きい数が、急に飛ぶ — 灰色は x = t³ − at の曲線。x を決めたとき、t³ − at ≤ x となる t の最大が青。曲線の折り返しの所で、青は下の枝から上の枝へ飛び移る（a を ▶。a ≤ 0 なら飛ばない）',
+      label: '条件を満たす最大値の不連続性（3 次方程式の根）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3.4, xy: [-3.4, 3.4, -2.6, 2.6] },
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
   ],
   常微分方程式: [
     {
-      label: '決めた区間だけで解く — y′ = x − y を、0 ≤ x ≤ b の間だけ。b を動かすと、解はその先へ伸びていくが、もう描いた所は変わらない（b を ▶）',
+      label: '初期値問題の解と定義域（0 ≤ x ≤ b）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 5, xy: [-1, 7, -1.4, 5] },

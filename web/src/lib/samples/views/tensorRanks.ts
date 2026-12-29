@@ -13,7 +13,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '数の種類で、階数が変わる — 2 枚の表 A と B を混ぜた行列がつぶれる向きを、直線で描いた。s が正なら直線が 2 本で、テンソルは 2 項で書ける。0 で 1 本に重なって 3 項。負にすると直線が消え、実数では 3 項、複素数なら 2 項のまま',
+      label: 'ケーリーの超行列式とテンソルの階数（実数と複素数）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -3, 3] },
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 項のテンソルに、2 項でいくらでも近づける — h を 0 へ動かすと、青い誤差は 0 に向かうのに、赤い係数は限りなく大きくなる。だから 2 項のまま着くことはできず、階数は 3、境界階数は 2',
+      label: 'テンソルの境界階数（階数 3 と階数 2 の極限）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-0.3, 2.5, -0.6, 6] },
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 次の式の根が減ると、テンソルの項も減る — 対称なテンソルは、3 次の式 1 つと同じもの。s が正だと式が 0 になる直線は 3 本で、実数の階数は 3。負にすると直線が 1 本になり、階数は 2 に下がる',
+      label: '対称テンソルの階数と 2 変数の 3 次形式',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -3, 3] },

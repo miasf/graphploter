@@ -16,7 +16,7 @@ const BLACKISH = '#333333'
 
 export const FV17B_NUMBER: Sample[] = [
   {
-    label: '3 と 5 で割った余りの組 — 1 ずつ数えると 15 個の点を全部 1 回ずつ通る。q = 6 にすると 18 個のうち 6 個だけ（N を ▶）',
+    label: '中国の剰余定理（3 と 5 で割った余りの組）',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -37,7 +37,7 @@ export const FV17B_NUMBER: Sample[] = [
     ],
   },
   {
-    label: '13 で割った余りの上で g を掛け続ける — g = 2 は 12 個を全部めぐり、g = 3 は 3 個、g = 12 は 2 個で戻る（g を ▶）',
+    label: '13 を法とする累乗と原始根',
     flat: true,
     openFolder: true,
     play: 'g',
@@ -55,7 +55,7 @@ export const FV17B_NUMBER: Sample[] = [
     ],
   },
   {
-    label: '同じ角ずつ円を回る点 — 1 歩が 1 周の 3/8 や 2/5 なら 8 個・5 個で戻り、半端な割合だと円が埋まる（右は歩数ごとの位置。a を ▶）',
+    label: '円周の回転の軌道（有理数と無理数の回転角）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -77,7 +77,7 @@ export const FV17B_NUMBER: Sample[] = [
 
 export const FV17B_PROBABILITY: Sample[] = [
   {
-    label: '情報を粗くすると組ごとの平均にならされる — 棒の高さが 2 と 6 にそろっても、全体の平均 4（線）は動かない（s を ▶）',
+    label: '条件付き期待値（2 区間ごとの平均と全体の平均）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -92,7 +92,7 @@ export const FV17B_PROBABILITY: Sample[] = [
     ],
   },
   {
-    label: '思い込みはデータで薄まる — 白紙からの見積もり（赤）と「五分五分のはず」（青）が、回数 n を増やすと同じ 0.7 へ（n を ▶）',
+    label: 'ベイズ推定（事前分布の違いと事後分布）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -111,7 +111,7 @@ export const FV17B_PROBABILITY: Sample[] = [
     ],
   },
   {
-    label: '当たりの回数の確率は釣鐘に近づく — 当たりやすさが p = 0.2 と偏っていても、n を増やすと点が曲線に乗る（n を ▶）',
+    label: 'ド・モアブル–ラプラスの定理（二項分布の標準化）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -127,7 +127,7 @@ export const FV17B_PROBABILITY: Sample[] = [
     ],
   },
   {
-    label: '分布を「運ぶ」と「混ぜる」— 運ぶ（赤）と 1 つの山のまま滑り、混ぜる（青）と左の山が沈んで右の山が育つ（s を ▶）',
+    label: '2 つの正規分布の補間（輸送と混合）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -140,7 +140,7 @@ export const FV17B_PROBABILITY: Sample[] = [
     ],
   },
   {
-    label: '2 倍して 1 で割った余り — 高さが帯に入る x は半分の幅の 2 本に分かれ、幅の合計は帯と同じ 0.3 のまま（c を ▶）',
+    label: '2 倍写像の逆像と長さの保存（mod(2x, 1)）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -157,7 +157,7 @@ export const FV17B_PROBABILITY: Sample[] = [
 
 export const FV17B_ODE: Sample[] = [
   {
-    label: '止まる点から回り続ける輪が生まれる — m < 0 では原点へ落ち、m > 0 では半径 √m の輪に内と外から巻き付く（m を ▶）',
+    label: '超臨界ホップ分岐（安定なリミットサイクルの出現）',
     flat: true,
     openFolder: true,
     play: 'm',
@@ -176,7 +176,7 @@ export const FV17B_ODE: Sample[] = [
     ],
   },
   {
-    label: '落ち着き先が突然消える — y′ = c − y² の高さ √c（緑）と −√c（赤）は c = 0 で合わさって消え、解は全部下へ落ちる（c を ▶）',
+    label: 'サドルノード分岐（平衡点の合体と消滅）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -195,7 +195,7 @@ export const FV17B_ODE: Sample[] = [
 
 export const FV17B_PHYSICS: Sample[] = [
   {
-    label: '動く人の時間と場所の目盛り — 速さ β を上げると格子はつぶれるが、光の線（灰色）と双曲線（緑）は変わらない（縦が時間。β を ▶）',
+    label: 'ミンコフスキー図とローレンツ変換',
     flat: true,
     openFolder: true,
     play: 'beta',
@@ -210,7 +210,7 @@ export const FV17B_PHYSICS: Sample[] = [
     ],
   },
   {
-    label: '2 つの状態を混ぜると粒子が揺れる — 1 つずつの分布（灰色）は止まったまま、混ぜた分布（青）は左右に動く（赤は平均。s を ▶）',
+    label: '量子状態の重ね合わせと確率密度（無限井戸）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -225,7 +225,7 @@ export const FV17B_PHYSICS: Sample[] = [
     ],
   },
   {
-    label: '量子ビットを測る — 矢印の先の高さで軸を切ると、下の長さ（赤）が 0、上の長さ（青）が 1 の出る確率の割合になる（a を ▶）',
+    label: '量子ビットの測定確率（ブロッホ球）',
     openFolder: true,
     play: 'a',
     view: { dims: 3, half: 1.3 },
@@ -239,7 +239,7 @@ export const FV17B_PHYSICS: Sample[] = [
     ],
   },
   {
-    label: '光は鏡でいちばん短い道を通る — 道のり（下の赤い曲線）が底になる a = 1 で、入る角と出る角が等しい（a を ▶）',
+    label: 'フェルマーの原理と光の反射',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -258,7 +258,7 @@ export const FV17B_PHYSICS: Sample[] = [
 
 export const FV17B_APPLIED: Sample[] = [
   {
-    label: '獲るほど餌の魚が増える — 餌 x と捕食者 y を同じ割合 h で獲ると、輪の中心（平均）が右下の (1 + h, 1 − h) へ動く（h を ▶）',
+    label: 'ロトカ–ヴォルテラ方程式と捕獲の影響',
     flat: true,
     openFolder: true,
     play: 'h',
@@ -281,7 +281,7 @@ export const FV17B_APPLIED: Sample[] = [
 
 export const FV17B_NUMERICS: Sample[] = [
   {
-    label: '回しながら撮った影 — 上の 2 つの円板を真下へ写した影の濃さが、下の絵の 1 行（赤い線）。円板 1 つが波 1 本になる（s を ▶）',
+    label: 'ラドン変換とサイノグラム（2 つの円板の射影）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -307,7 +307,7 @@ export const FV17B_NUMERICS: Sample[] = [
 
 export const FV17B_DISCRETE: Sample[] = [
   {
-    label: '読まれても損をしない混ぜ方 — 手 A の割合 p に、相手は青と橙の低いほうで応じる。最善の頂上（緑）は、A の利得 a を上げると左へ動く（p を ▶）',
+    label: '混合戦略とマクシミン戦略（零和ゲーム）',
     flat: true,
     openFolder: true,
     play: 'p',
@@ -323,7 +323,7 @@ export const FV17B_DISCRETE: Sample[] = [
     ],
   },
   {
-    label: '無限に広がる表を 1 列に数える — 横へ進むだけ（青）では 2 行目に着かないが、斜めに折り返せば（赤）全部の点に着く（N を ▶）',
+    label: '可算無限集合の番号付け（カントールの対関数）',
     flat: true,
     openFolder: true,
     play: 'N',

@@ -15,7 +15,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   離散数学: [
     {
-      label: '要素を 1 つ増やすと、部分集合は 2 倍 — 1 から n までの数の部分集合を全部並べ、含まれるものどうしを線で結ぶ。新しい要素を「入れない」と「入れる」の 2 枚の写しになる（n を ▶。上へ行くほど要素が多い）',
+      label: 'べき集合の元の個数（2ⁿ 個）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
   ],
   集合の書き方: [
     {
-      label: '条件で選んだ部分集合 — {1, 2, 3, 4} の部分集合のうち、要素が k 個以下のものだけを残す。k = 1 では {1} から {4} が横に並び、k を増やすと上へ段が増えて、最後は全部そろう。下の行は {1, 2, 3} が残っているか（k を ▶）',
+      label: '元の個数で選ぶ部分集合の族',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'ベクトル・行列': [
     {
-      label: '対称な行列を空間の点に — [[a, b], [b, d]] を点 (a, b, d) と見ると、行列式が s のもの（青）は 2 枚の皿か、つながった筒。s = 0 で、逆行列の無い行列の円錐になる。赤は対角の和が 0 のもの（s を ▶）',
+      label: '2 次の対称行列の行列式と 2 次曲面（ad − b² = s）',
       openFolder: true,
       play: 's',
       view: { dims: 3, half: 2.5 },

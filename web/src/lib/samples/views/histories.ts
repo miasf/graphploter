@@ -7,7 +7,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '着く所は同じでも、通る順で変わる数 — 青は、始点と終点をまっすぐ結んだ線と道が囲む、符号つきの面積。初めの角 (a, b) を動かすと、増え（1 次）は変わらずに、2 次の値だけが変わる。▶ で道を進む',
+      label: '経路のシグネチャ（2 次の反復積分）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-0.8, 1.8, -0.6, 1.6] },
@@ -19,7 +19,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '時刻の順を忘れると、違う所に着く — 回しながら伸び縮みさせる行列 A(s) を、時刻の順に積む。⚙ の項の番号を上げると、足した所まで（濃い線）が本当の道すじに近づく。薄い線は、順を忘れて先に足した行列の指数',
+      label: '時間順序指数とダイソン級数',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2.5, xy: [-2.6, 2.6, -1.6, 2.2] },
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '足しても近づかないのに、逆行列はある — 点は I + λK + λ²K² + … を途中まで足した行列の行き先、矢印の先が逆行列の行き先。λ を √2 より大きくすると、点は離れていくが、逆行列は残る',
+      label: 'ノイマン級数と逆行列 (I − λK)⁻¹',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-2.6, 3.4, -1.6, 2.8] },
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '今の出力に、昔のどの 2 つの組が効いたか — マスの (i, j) は、i 歩前と j 歩前の入力を掛けた項。⚙ で時刻と、1 次・2 次を選ぶ。h を変えると (1, 2) と (2, 1) の係数の片方だけが変わる',
+      label: 'ボルテラ級数による非線形系の応答（2 次まで）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-0.6, 4.6, -0.6, 3.6] },
@@ -57,7 +57,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: '離れて見ると、電荷の集まりは単純になる — 2 つの電荷の作る値を、単極・双極・四重極の順に足す。⚙ の項の番号を上げると、赤い円の外では元の値に近づき、中では離れる。q を −1 にすると、単極が消えて双極から始まる',
+      label: '電荷の多重極展開（単極子・双極子・四重極子）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2.2, 2.2, -1.8, 1.8] },

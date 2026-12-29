@@ -104,7 +104,7 @@ const run = async (name, f) => { try { await f() } catch (e) { check(name, false
     check('重なる曲線の 2 点と t', c?.head === '重なっている元の点を 2 つ見つけた' && c.labels.join() === 'w = 1,w = −1' && c.text.includes('t = 1.571') && c.text.includes('t = 4.712'), c)
     await go(page, 1)
     const d = await card(page)
-    check('影と断面の札が w = −1 で開く', await page.evaluate(() => !!document.querySelector('.shadow-card')) && d?.pressed[1], d)
+    check('射影と断面の札が w = −1 で開く', await page.evaluate(() => !!document.querySelector('.shadow-card')) && d?.pressed[1], d)
     await shot(page, 'curve')
     await page.locator('.origins .back').click()
     await page.waitForTimeout(600)

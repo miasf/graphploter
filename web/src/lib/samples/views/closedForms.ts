@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: '輪が穴をまたいだ瞬間だけ、値が跳ぶ — 緑の輪をつかんで動かすか、▶ で左から右へ。形を変えても値は同じで、変わるのは穴を囲んだときだけ',
+      label: '完全形式でない閉形式（2 つの穴のある平面）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どこで輪を回しても 0 になる、たった 1 つの k — k を 1 に合わせると、輪の大きさにも場所にも関係なく合計が 0 になり、元の「坂」の式が見つかる',
+      label: '完全形式の条件（ω = dη となる η の存在）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの穴がくっつくと、穴の数え方が 1 減る — c を ▶ で動かすと円板どうしが近づき、触れた瞬間に 2 が 1 に変わる',
+      label: 'ド・ラームコホモロジーと穴の数（2 つの円板）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 3.5, xy: [-4.2, 4.2, -2.8, 2.8] },

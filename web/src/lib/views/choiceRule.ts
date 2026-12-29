@@ -19,10 +19,10 @@ export const MAIN_RULES: ChoiceRule[] = [
   { key: 'left', label: '左端', now: (each) => `${each}左の端` },
   { key: 'middle', label: '真ん中', now: (each) => `${each}真ん中` },
   { key: 'right', label: '右端', now: (each) => `${each}右の端` },
-  { key: 'random', label: '乱数', now: () => 'でたらめな所（もう一度押すと引き直す）' },
+  { key: 'random', label: '乱数', now: () => 'ランダムな点（もう一度押すと選び直す）' },
   { key: 'hand', label: '手で動かす', now: () => '図の点をつかんで動かせます（初めは真ん中）' },
   { key: 'own', label: '自分で決める', now: () => '別の行に書いた式のとおり（まだ書いていなければ、上の説明のように書いてください）' },
-  { key: 'any', label: '任意', now: () => '1 つに決めず、全部の取り方の範囲を見る' },
+  { key: 'any', label: '任意', now: () => '1 つに決めず、すべての取り方の範囲を見る' },
 ]
 
 /** 「ほか」にまとめる取り方 */

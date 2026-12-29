@@ -15,7 +15,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 反復と近似 ----
     {
-      label: 'ニュートン法で √2 を求める数列 a_{n+1} = (a_n + 2/a_n)/2（数回で 1.41421… に着く。初めの値 a₁ を動かしても同じ所へ）',
+      label: 'ニュートン法による √2 の近似（漸化式）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-0.5, 10, -0.5, 3.5] },
@@ -26,7 +26,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'パデ近似 [2/2] — 分子・分母が 2 次の有理関数で eˣ（灰色）をまねる。原点の近くでよく合い、遠くでは離れる',
+      label: 'パデ近似 [2/2]（指数関数の有理関数近似）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-6, 4, -1, 8] },
       items: [
@@ -36,7 +36,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 偏微分方程式の解（y を時間として見る） ----
     {
-      label: '熱方程式の解（フーリエ級数の 6 項。y が時間）— 初めの四角い波の角が、時間とともに丸く低くなる',
+      label: '熱方程式のフーリエ級数解（矩形波の平滑化）',
       view: { dims: 3, half: 1.5, xy: [0, 3.2, 0, 1.6] },
       items: [
         {
@@ -46,7 +46,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '波動方程式の解 — 初めに重なった山が、左右に同じ速さで分かれて進む。▶ は方程式 uₜₜ = uₓₓ を初めの形から解いた動き。灰色は、同じ解を式 e^{−(x − s)²} + e^{−(x + s)²} で書いた時刻 s の形で、▶ がそこを通るとき重なる',
+      label: 'ダランベールの公式（左右に進む 2 つの波）',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -58,7 +58,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'バーガース方程式の進む段（tanh の形）— 2 から 0 へ下りる急な段が、形を保って速さ 1 で進む。▶ は方程式 uₜ + u uₓ = uₓₓ/4 を解いた動き、灰色は式 1 − tanh 2(x − s) の時刻 s の形で、▶ がそこを通るとき重なる',
+      label: '粘性バーガース方程式の進行波（tanh の形）',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -70,18 +70,18 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ブリーザー解 — サイン・ゴルドン方程式（y が時間）。その場で膨らんだりへこんだりを繰り返し、広がらない',
+      label: 'サイン・ゴルドン方程式のブリーザー解',
       view: { dims: 3, half: 3, xy: [-6, 6, -6, 6] },
       items: [{ latex: String.raw`z = 4\arctan\left(\frac{0.75 \sin(0.8 y)}{\cosh(0.6 x)}\right)`, options: { color: '#6042a6', heightColor: 'viridis' } }],
     },
     {
-      label: '調和関数 r⁴cos 4θ（ラプラス方程式の解。原点から 4 つの向きに上り、その間の 4 つの向きに下る。原点の近くは平ら）',
+      label: '調和関数 r⁴cos 4θ（極座標の変数分離解）',
       view: { dims: 3, half: 1.2 },
       items: [{ latex: String.raw`z = r^4 \cos(4\theta)`, options: { color: '#388c46', heightColor: 'viridis' } }],
     },
     // ---- 信号とフィルタ ----
     {
-      label: 'バターワースの低域フィルタ（n 次）の振幅 1/√(1 + x²ⁿ) — 次数 n を ▶ で上げると、通す帯域は平らなまま、x = 1 から先が崖になる。どの次数も x = 1 で 1/√2（黒い点）を通る',
+      label: 'バターワースフィルタの次数と遮断特性',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -95,7 +95,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'チェビシェフのフィルタ（4 次）の振幅 — |x| ≤ 1 では 1 と 0.95 の間を波打ち、その外でバターワースより速く落ちる',
+      label: 'チェビシェフフィルタとバターワースフィルタの比較',
       flat: true,
       view: { dims: 3, half: 2, xy: [-0.3, 3, -0.2, 1.3] },
       items: [
@@ -104,7 +104,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ハン窓 (1 − cos 2πx)/2 とハミング窓（灰色）— 区間 [0, 1] の両端へなめらかに 0 へ下げる（ハミングは端に 0.08 を残す。小窓）。周波数 b の波をそのまま切り取ると、遠くの周波数までもれる（赤）。ハン窓を掛けると、山は太るが、もれは速く消える（青）。縦は大きさの常用対数',
+      label: 'ハン窓とハミング窓によるスペクトルの漏れの抑制',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -119,7 +119,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '単位円の上の周波数応答 |H(eˣⁱ)|（零点 0.5、極 a e^{0.5i}）— 周波数 x が極の向き 0.5（灰色の縦線）に来ると山になる。▶ で極（小窓の赤い点）を単位円に近づけると、山が鋭く高くなる',
+      label: '離散時間系の周波数応答と極の位置',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -135,7 +135,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'メキシカンハットのウェーブレット (1 − x²)e^{−x²/2}（ガウス関数の 2 階微分の符号を変えた形。中央の山と両側の浅い谷。小窓）— ▶ で段のある信号 f（灰色）の上をすべらせて重ねると、平らな所では 0 になり、段の所だけが揺れて残る（赤）。幅は s',
+      label: 'メキシカンハット・ウェーブレットによる段差の検出',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -149,7 +149,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'モルレーのウェーブレット（実部）e^{−x²/2c²}cos 5x — ガウス関数の包み（灰色）の中で振れる波の束。c を ▶ で広げると波の数が増え、周波数の山（小窓）は 5 に細く集まる。時刻と周波数の両方は細くできない',
+      label: 'モルレー・ウェーブレットの時間幅と周波数幅',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -162,14 +162,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'べき乗の法則 y = x^{−5/3}（乱流のエネルギーの分布の傾き。x を 2 倍にすると y は約 0.31 倍）',
+      label: 'べき乗則 y = x⁻⁵ᐟ³（乱流のエネルギースペクトル）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-0.5, 6, -0.5, 3] },
       items: [{ latex: String.raw`y = x^{-5/3}`, options: { color: '#6042a6' } }],
     },
     // ---- 常微分方程式 ----
     {
-      label: '1 階線形の常微分方程式 y′ + P(x)y = Q(x)（P(x) = 2x, Q(x) = x。どの解も y = 1/2 に近づく）',
+      label: '1 階線形微分方程式（y′ + P(x)y = Q(x)）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [
@@ -179,7 +179,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '減衰振動 y″ + 2ζω₀y′ + ω₀²y = 0（減衰の割合 ζ が 1 未満で振れながら、1 以上で振れずに 0 へ）',
+      label: '減衰振動と臨界減衰（減衰比 ζ）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-1, 10, -2, 2] },
@@ -191,7 +191,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 勾配・発散・回転 ----
     {
-      label: '基本の場 ∇(xy)・(x, y)・(−y, x)（湧き出す場の発散は 2、回る場の回転は (0, 0, 2)）',
+      label: 'ベクトル場の発散と回転（3 つの基本の場）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [
@@ -203,7 +203,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '−2t cos(ax) とその導関数 2ta sin(ax)（1 周期 |x| ≤ π/a の所だけ。a を上げると周期が縮み、傾きの振れが大きくなる）',
+      label: '余弦関数 −2t cos(ax) とその導関数',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },
@@ -217,7 +217,7 @@ export const GROUP: SampleGroup = {
 
     // ---- 補間・制御・画像（文書 23 の ST13） ----
     {
-      label: 'ルンゲの関数 1/(1 + 25x²) — [−1, 1] の 11 個の点を通る 10 次の多項式（赤）は、点が等間隔（s = 0）だと両端で 2 近くまで振れる。s を ▶ で 1 に近づけて点を両端に寄せると（チェビシェフの点）、振れが消える',
+      label: 'ルンゲ現象とチェビシェフ点',
       flat: true,
       openFolder: true,
       play: 's',
@@ -236,7 +236,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '2 次遅れの系のナイキスト線図 1/((iω)² + c iω + 1)（ω を媒介変数 t に）— ω = 0 の点 1 から出て、原点へ巻き込む。▶ で周波数 b を上げると、線の上を進む点の長さと向きが、小窓の出力の波（赤）の大きさと遅れになる（灰色が入力の波）',
+      label: '二次遅れ系のナイキスト線図',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -252,7 +252,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '同じ 2 次の系のボーデ線図（ゲイン）— 横は log₁₀ω、縦は dB の 1/10。減衰 c を ▶ で小さくすると x = 0 の共振の山が伸び、大きくすると消える。遠くではどの c でも同じ 2 本の直線（灰色。1 桁ごとに 40 dB）に沿う',
+      label: '二次系のボード線図（ゲインと減衰）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -265,7 +265,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '根軌跡を実軸で — x³ + 4x² + 5x + y = 0 の y をゲイン K と読むと、横線 y = K との交点が s³ + 4s² + 5s + K = 0 の実根（小窓）。複素平面では K を ▶ で上げると 3 つの根（赤）が灰色の道を動き、K = 20 で 2 つが虚軸を右へ越えて不安定になる',
+      label: '根軌跡と安定限界（K = 20）',
       flat: true,
       openFolder: true,
       play: 'K',
@@ -280,7 +280,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ガボールフィルタ e^{−(x² + y²)/2} cos(4x + 2y) — ガウスの山に縞を掛けた形（縞は (4, 2) の向きに並ぶ。遠くでは平ら）',
+      label: 'ガボールフィルタ（ガウス関数と平面波の積）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = e^{-(x^2 + y^2)/2} \cos(4x + 2y)`, options: { color: '#1a9ea0' } }],
     },

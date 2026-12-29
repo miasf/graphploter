@@ -92,8 +92,8 @@
   <div class="sliders">
     <span class="label">▶ で</span>
     <select value={path ? 'path' : 'spread'} aria-label="▶ で動かすもの" onchange={(e) => onView({ mcplay: e.currentTarget.value === 'path' ? 'path' : undefined })}>
-      <option value="spread">分布を 1 歩ずつ進める</option>
-      <option value="path">1 本の道すじを歩く</option>
+      <option value="spread">分布を 1 ステップずつ進める</option>
+      <option value="path">1 本の標本経路を描く</option>
     </select>
   </div>
   <div class="chain-row">

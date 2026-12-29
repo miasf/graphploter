@@ -15,7 +15,7 @@ const ORANGE = '#fa7e19'
 export const SAMPLES: ViewSamples = {
   代数曲線と特異点: [
     {
-      label: '4 次元の直線を、大きさだけで見る — 複素数の等式 az + w = 1 の解の全部を、(ln|z|, ln|w|) の平面に写した領域。3 本の脚は、z・w・1 のうち 2 つが釣り合う向き。丸い点をつかんで動かすと、その大きさの解が 2 個・1 個・0 個のどれかを言う',
+      label: '複素直線のアメーバ（az + w = 1）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4 },
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '真ん中の穴が開く瞬間 — z + 1/z + w + 1/w = c の像。c が 4 を超えると、真ん中に解の無い穴が開く。橙の折れ線は、いちばん大きい項が 2 つ並ぶ所（像とは別の、骨組みの線）',
+      label: 'ローラン多項式のアメーバと穴',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 4 },
@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '向きだけを見る — 1 + z + w + bzw = 0 の解の偏角の組。左右・上下の端はつながっていて、図はトーラスの上にある。b を 1 に近づけると、式が (1 + z)(1 + w) に分かれて、面が線につぶれる',
+      label: 'コアメーバ（複素数解の偏角の組）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 3.6 },
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '足し算が 0 になるとは、多角形が閉じること — 1 + z + w + 3zw の 4 つの項を、頭と尾でつないだ矢印。残った隙間の矢印が f の値で、s と q を動かして閉じた所が f = 0 の解',
+      label: '多項式の値とベクトルの和（閉じる多角形）',
       flat: true,
       play: 's',
       view: { dims: 3, half: 4 },

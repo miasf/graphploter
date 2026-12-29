@@ -4,7 +4,7 @@
 //
 // 1 つの操作ごとに、段が 1 つ増えること・戻すと、保存する状態（共有リンクと同じ中身）と行の答えと図の頂点が前と同じこと・
 // やり直すと後と同じことを見る。段にならない操作（視点・画面の移動・札や設定を開く）も見る。
-// 断面・回転・次元・切る向き・影と断面の札、スライダー（つまみ・▶・範囲・刻み）、色・濃さ・行の消す・足す・並べ替え、サンプル、キー、幅 390。
+// 断面・回転・次元・切る向き・射影と断面の札、スライダー（つまみ・▶・範囲・刻み）、色・濃さ・行の消す・足す・並べ替え、サンプル、キー、幅 390。
 // 開発サーバーは別に立てておく。画面の無い所では xvfb-run -a を前に付ける。
 const { chromium } = require('playwright-core')
 const args = process.argv.slice(2)
@@ -224,7 +224,7 @@ const TESTS = {
     await undo(page)
     await page.waitForTimeout(1200)
     check('戻すと、札の題も前と同じ', await titles(), first)
-    await one(page, '斜めに切る', () => click(page, '.shadow-card button', '斜めに切る'), /影と断面の札を戻しました/)
+    await one(page, '斜めに切る', () => click(page, '.shadow-card button', '斜めに切る'), /射影と断面の札を戻しました/)
     const leaning = await titles()
     await undo(page)
     await page.waitForTimeout(1200)

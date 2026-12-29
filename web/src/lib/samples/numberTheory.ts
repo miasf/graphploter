@@ -17,7 +17,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- ゼータ関数 ----
     {
-      label: 'ゼータ関数 ζ(x)（青）と、和を 10 項で止めた Σ n^{−x}（赤）— x が大きい所では重なるが、ζ は x = 1 に極があり、和は x を下げると大きく伸びて別物になる',
+      label: 'ゼータ関数と 10 項の部分和',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-3, 6, -2, 6] },
@@ -27,7 +27,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '臨界線の上の |ζ(½ + iy)| — 高さ y = b を ▶ で上っていくと、ζ の値は複素平面で輪を描き、原点を通るたびに零点になる（y ≈ 14.13, 21.02, 25.01）。小窓は大きさ |ζ| のグラフ',
+      label: '臨界線上のゼータ関数の値と零点',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -44,7 +44,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2 行目は足した行（臨界線 x = ½）
-      label: 'ζ(s) = 0 の点 — 実軸の負の偶数に並ぶ「自明な零点」と、臨界線 x = ½（灰色）の上の零点 y ≈ 14.13, 21.02, 25.01',
+      label: 'ゼータ関数の自明な零点と非自明な零点',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 14, xy: [-8, 4, -1, 26] },
@@ -55,21 +55,21 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ディリクレのイータ関数 |η(x + iy)| — 符号を交互にした和 Σ(−1)^{n−1}n^{−s} なので、ζ と違って s = 1 に極が無い（値は ln 2）',
+      label: 'ディリクレのイータ関数の絶対値',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = |\eta(x + iy)|`, options: { color: '#6042a6' } }],
     },
 
     // ---- 素数の個数 ----
     {
-      label: '対数積分 li(x) と x/ln x の差 — どちらも素数の個数の近似で、差は x とともにゆっくり増える（li の方が実際の数に近い）',
+      label: '対数積分 li(x) と x/ln x の差',
       flat: true,
       view: { dims: 3, half: 10, xy: [0, 100, -2, 12] },
       items: [{ latex: String.raw`y = \operatorname{li}(x) - \frac{x}{\ln x}`, options: { color: '#c74440' } }],
     },
     {
       // 3 行目以降は足した行（スライダー X までの素数の個数の点と、近似 X/ln X）
-      label: '素数の個数 π(X)（赤い点。X のスライダー）と、リーマンの近似 li(x) − ½li(√x) − ⅓li(∛x)（青）・x/ln x（灰色）— X を動かすと、赤い点は青い線のすぐそばを動く（X = 30 で 10）',
+      label: '素数の個数 π(x) とリーマンの近似式',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 10, xy: [0, 60, -2, 20] },
@@ -89,7 +89,7 @@ export const GROUP: SampleGroup = {
     // ---- 約数の和 ----
     {
       // 4・5 行目は足した行（点 (n, 和) が直線 y = x に乗る）
-      label: '約数にわたるオイラー関数の和 Σ_{d|n} φ(d) = n — 12 の約数 1, 2, 3, 4, 6, 12 で 1 + 1 + 2 + 2 + 2 + 4 = 12。n のスライダーを動かしても、点 (n, 和) は直線 y = x（灰色）に乗ったまま',
+      label: 'オイラー関数の約数にわたる和（Σ φ(d) = n）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 20, xy: [-2, 42, -2, 42] },
@@ -104,7 +104,7 @@ export const GROUP: SampleGroup = {
 
     // ---- 分数と円 ----
     {
-      label: 'フォードの円 — 分数 p/q の上に半径 1/(2q²) の円を置くと、隣り合う分数の円はちょうど接し、どの 2 つも重ならない。分母の上限 n を ▶ で増やすと、すき間に次の分数の円が入る（赤は 1/2 と 1/3）',
+      label: 'フォードの円（既約分数と円の接触）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -122,7 +122,7 @@ export const GROUP: SampleGroup = {
 
     // ---- ディオファントス方程式と曲線 ----
     {
-      label: 'ペル方程式 x² − 2y² = N の双曲線の上の整数の点（赤）— N = 1 では (1, 0)・(3, ±2)・(17, ±12)（17/12 は √2 に近い）。N を ▶ で変えると、整数の点がたくさん乗る N と、1 つも乗らない N（3 や 5 など）がある',
+      label: 'ペル方程式 x² − 2y² = N の整数解',
       flat: true,
       openFolder: true,
       play: 'N',
@@ -135,7 +135,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'フェルマーの 4 次曲線 x⁴ + y⁴ = 1 とその仲間 |x|ⁿ + |y|ⁿ = 1 — n を ▶ で上げると、単位円（灰色。n = 2）が角へ張り出して正方形に近づく。円の上には (3/5, 4/5) など有理数の点が限りなくあるのに、n ≥ 3 では (±1, 0)・(0, ±1) だけになる',
+      label: 'フェルマー曲線 |x|ⁿ + |y|ⁿ = 1 の有理点',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -149,7 +149,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '楕円曲線 y² = x³ − x + b — b = 0.1 では x³ − x + b の実の根が 3 つあるので、離れた輪と右へ伸びる枝の 2 つに分かれる。b を ▶ で上げると、b ≈ 0.385 で輪と枝がくっついて 1 本になる（下げると、輪が 1 点に縮んで消える）',
+      label: '楕円曲線の連結成分と 3 次式の根（実数の範囲）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -161,7 +161,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '楕円曲線 y² = x³ + 7 — x³ + 7 の実の根が 1 つ（x = −∛7）だけなので、1 本につながった枝。曲線の点 P と Q（赤）を結ぶ直線は必ずもう 1 点で曲線と交わり、それを上下に折り返した点が和 P + Q（青）。▶ で P を動かしても、和は曲線を離れない',
+      label: '楕円曲線 y² = x³ + 7 の点の加法',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -181,7 +181,7 @@ export const GROUP: SampleGroup = {
 
     // ---- 保型形式に近いもの・指数和 ----
     {
-      label: 'ヤコビのテータ関数 θ₃ の大きさ |Σ e^{iπn²τ}|（n = −10〜10）— 横に周期 2、上へ行くと 1 に近づき、実軸に近い所で激しく揺れる',
+      label: 'ヤコビのテータ関数 θ₃ の絶対値（部分和）',
       view: { dims: 3, half: 3, xy: [-2, 2, 0.2, 2] },
       items: [
         {
@@ -191,7 +191,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'デデキントのイータ関数 |η(τ)|（積を 15 項で止めたもの）— 上半平面で横に周期 1、実軸に近づくと 0 に潰れる',
+      label: 'デデキントのイータ関数の絶対値（積の近似）',
       view: { dims: 3, half: 1, xy: [-1, 1, 0.05, 2] },
       items: [
         {
@@ -201,13 +201,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '|1728z/(z³ − 1)| の塗り分け — 1 の 3 乗根に極が 3 つ、原点に零点。120° 回しても同じ模様',
+      label: '有理関数 1728z/(z³ − 1) の絶対値と回転対称性',
       flat: true,
       view: { dims: 3, half: 3000, xy: [-2, 2, -2, 2] },
       items: [{ latex: String.raw`z = \left| 1728 \frac{x+iy}{(x+iy)^3 - 1} \right|`, options: { color: '#6042a6', heightColor: 'viridis', bands: 10 } }],
     },
     {
-      label: '2 次のガウス和 |Σ e^{2πin²x}|（n = 0〜10）— 11 本の長さ 1 の矢印を順につなぐと、x = a の決め方で、まっすぐ伸びたり丸まったりする。▶ で a を動かすと、端までの長さ（赤）が小窓のグラフの高さ（長さ/11）になり、0・1/2・1/3 など簡単な分数で大きい',
+      label: '2 次のガウス和（単位ベクトルの合成）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -226,7 +226,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 母関数の係数 [q^n]（文書 44）----
     {
-      label: '母関数の係数で数える分割数 — n = 1 + 1 + ⋯ と足し算に分ける方法の数は、積 ∏ 1/(1 − qᵏ) を展開した qⁿ の係数（点）。灰色は大きい n での近似 e^{π√(2n/3)}/(4n√3)',
+      label: '分割数の母関数と漸近公式',
       flat: true,
       view: { dims: 3, half: 10, xy: [-1, 16, -20, 250] },
       items: [
@@ -236,7 +236,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '円 x² + y² = n の上の格子点の数は、(Σ q^{k²})² の qⁿ の係数 — ▶ で n を動かすと、点が 0 個・4 個・8 個・12 個と変わり、下の行の係数といつも同じ',
+      label: '2 つの平方数の和の個数と母関数',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -249,7 +249,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '半径 R の円に入る格子点の数 N(R) = Σ_{a²+b²≤R²} 1 は、円の面積 πR²（灰色の線）のまわりを段になって上がる — R を ▶',
+      label: 'ガウスの円問題（格子点の個数 N(R) と面積）',
       flat: true,
       openFolder: true,
       play: 'R',

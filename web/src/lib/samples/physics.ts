@@ -13,7 +13,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 力学と流体 ----
     {
-      label: '円柱のまわりの流れの流線 ψ = C（Γ は循環）— 色の段の境目が流線。C を ▶ で動かすと赤い流線が順に移り、Γ を上げると円柱の上と下で流線の詰まり方が変わる',
+      label: '円柱まわりのポテンシャル流（循環 Γ と流線）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3 },
@@ -30,7 +30,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '制限三体問題 — 質量比 0.8 : 0.2 の 2 つの星と一緒に回る座標で見たポテンシャル。高さの段で塗ると、2 つの星の間の鞍（L₁）・外側の鞍（L₂・L₃）と、正三角形の頂点の山（L₄・L₅）が見える',
+      label: '制限三体問題の有効ポテンシャルとラグランジュ点',
       flat: true,
       view: { dims: 3, half: 2.2, xy: [-1.8, 1.8, -1.5, 1.5] },
       items: [
@@ -41,7 +41,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '円のインボリュート — 円（灰色）に巻いた糸をぴんと張ったままほどく先端の跡。a を ▶ で動かすと糸（赤）がほどける。歯車の歯の形に使う曲線',
+      label: '円のインボリュートと糸の動き',
       openFolder: true,
       view: { dims: 3, half: 8 },
       play: 'a',
@@ -54,7 +54,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 電磁気 ----
     {
-      label: '2 つの点電荷 ±1（点）の電位の等電位面 — 電位 +c（青）は正の電荷を、−c（赤）は負の電荷を包む閉じた面で、x = 0 の平面について鏡写し。c を ▶ で下げると、電荷のまわりの小さな球がふくらみ、間の平面に向かってつぶれていく',
+      label: '正負の点電荷の等電位面',
       openFolder: true,
       play: 'c',
       view: { dims: 3, half: 2.5 },
@@ -66,13 +66,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '電位 1/√(r² + 0.1) のラプラシアン — 値は原点の近くにだけ集まった負の値（ポアソン方程式 ∇²φ = −ρ の、ならした点電荷の分布）',
+      label: 'ポアソン方程式と電位のラプラシアン',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`\nabla^2 \left(\frac{1}{\sqrt{x^2 + y^2 + z^2 + 0.1}}\right)`, options: { color: '#c74440' } }],
     },
     // ---- 光と波 ----
     {
-      label: '2 つの波源（x = ±1）の干渉の強さ — 強め合う縞と打ち消し合う縞が、2 点を焦点とする双曲線に沿って並ぶ',
+      label: '2 つの波源による干渉模様',
       flat: true,
       view: { dims: 3, half: 4 },
       items: [
@@ -84,7 +84,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '二重スリットの回折の強さ sinc²(0.8x) cos²(4x) — 細かい干渉の縞の高さを、1 つのスリットの回折の山 sinc²(0.8x)（灰色）が包む。光の粒は 1 つずつでたらめな所に当たるのに、▶ で数がたまると縞が現れる',
+      label: '二重スリットの干渉縞と回折',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -97,7 +97,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '円い穴の回折像（エアリー円盤）(2J₁(r)/r)² — 中央の明るい円板のまわりに、暗い輪と薄い明るい輪がかわるがわる並ぶ（縦の表示範囲を ±0.02 に絞って、高さ 0.02 ほどの薄い輪まで色で見せる。中央は色の上限を超えて 1 色）',
+      label: 'エアリーディスク（円形開口の回折像）',
       flat: true,
       view: { dims: 3, half: 0.02, xy: [-12, 12, -12, 12] },
       items: [
@@ -109,7 +109,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 量子と物性 ----
     {
-      label: 'ブロッホ球の上のスピンの歳差運動 — z 軸から a だけ傾いた向き（赤い矢印）が軸のまわりを回り、球（薄い灰色）の上に円を描く。小窓は、横から見た x 成分の時間の波。傾き a を大きくすると、円も波も大きくなる（▶ で時刻 s）',
+      label: 'ブロッホ球とスピンの歳差運動',
       openFolder: true,
       play: 's',
       view: { dims: 3, half: 1.3 },
@@ -126,18 +126,18 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '2p_z 軌道の向きの形 r = cos²φ — z 軸に沿った 2 つのこぶで、xy 平面の向きでは 0（節）',
+      label: '2p_z 軌道の角度分布 r = cos²φ',
       view: { dims: 3, half: 1.1 },
       items: [{ latex: String.raw`r = \cos^2\phi`, options: { color: '#6042a6' } }],
     },
     {
-      label: 'トンネル効果: 高さ 2 の障壁を通り抜ける確率（x がエネルギー）— 障壁より低いエネルギーでも 0 にならず、x が 2 に近づくと 1/3 まで上がる（両端の x = 0 と 2 は式の中に 0 の割り算があるので白い丸）',
+      label: 'トンネル効果の透過確率（高さ 2 の障壁）',
       flat: true,
       view: { dims: 3, half: 1.2, xy: [-0.1, 2.3, -0.1, 0.45] },
       items: [{ latex: String.raw`y = \frac{1}{1 + \frac{4\sinh^2\left(2\sqrt{2 - x}\right)}{4 x (2 - x)}}`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'ファノ共鳴の形 (1.5 + x)²/(1 + x²) — 山のすぐ左に値が 0 になる谷（点）があり、左右が対称でない',
+      label: 'ファノ共鳴の左右非対称な曲線',
       flat: true,
       view: { dims: 3, half: 4, xy: [-6, 6, -0.5, 4] },
       items: [
@@ -146,7 +146,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'グラフェンの電子のエネルギー帯 ±√(…)（下の帯は灰色）— 2 枚の面が六角形に並んだ点でだけ触れ、そこで円錐の形になる（ディラック錐）',
+      label: 'グラフェンのエネルギーバンドとディラック錐',
       view: { dims: 3, half: 3.2, xy: [-6, 6, -6, 6] },
       items: [
         {
@@ -160,7 +160,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'メキシカンハットのポテンシャル (x² + y² − 1)² — 真ん中の山は対称だが不安定で、谷底の円（赤）のどこに落ちても同じ深さ（対称性の自発的な破れ）',
+      label: '対称性の自発的な破れ（メキシカンハット型ポテンシャル）',
       view: { dims: 3, half: 1.3 },
       items: [
         { latex: String.raw`z = (x^2 + y^2 - 1)^2`, options: { color: '#2d70b3', heightColor: 'viridis', opacity: 0.7 } },
@@ -168,7 +168,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'レナード＝ジョーンズのポテンシャル 4(1/x¹² − 1/x⁶) — 近いと急に反発し、x = 2^{1/6} で谷の底 −1（点）、遠くでは 0 へ。距離 a で手を離した 2 つの原子の間隔が、▶ で谷の中を行き来する（赤は横が間隔・縦が速さ）。a を大きくすると、伸びすぎてゆっくり戻る',
+      label: 'レナード–ジョーンズ・ポテンシャルと原子の振動',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -185,7 +185,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 統計力学 ----
     {
-      label: 'マクスウェル・ボルツマンの速さの分布（T が温度）— T を上げると山が右へ寄って低く広がるが、下の面積はいつも 1',
+      label: 'マクスウェル–ボルツマン分布と温度',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-0.3, 5, -0.2, 1] },
@@ -197,7 +197,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 相対論 ----
     {
-      label: 'フラムの放物面 z = 2√(r − 1)（シュワルツシルト半径 1 の外の空間の曲がりを、次元を 1 つ落として描く）— 下に鏡写し（灰色）を足すと、r = 1 でつながる喉の形',
+      label: 'フラムの放物面（シュワルツシルト時空の空間）',
       view: { dims: 3, half: 5 },
       items: [
         { latex: String.raw`z = 2\sqrt{\sqrt{x^2 + y^2} - 1}`, options: { color: '#2d70b3', heightColor: 'viridis' } },
@@ -205,7 +205,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '回転するブラックホール — エルゴ球 r = 1 + √(1 − a²cos²φ)（青）は、中の地平面 r = 1 + √(1 − a²)（橙）に両極で触れ、赤道では外へふくらむ。回る速さ a を ▶ で上げると、同じ球だった 2 つの面が離れていく',
+      label: 'カー・ブラックホールのエルゴ球と事象の地平面',
       openFolder: true,
       play: 'a',
       view: { dims: 3, half: 2.2 },

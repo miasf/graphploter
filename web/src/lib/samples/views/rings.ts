@@ -7,7 +7,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   対称性と群: [
     {
-      label: '掛け続けると、0 のほかの全部を 1 周する — 3 で割った余りを係数にした 1 次式 9 個は、t² = −1 と約束すると体になる。0 でない 8 個は、どれも t + 1 を何回か掛けたもの（▶ で 1 回ずつ掛ける）',
+      label: '有限体 F₉ と乗法群の生成元',
       flat: true,
       view: { dims: 3, half: 9, xy: [-13, 13, -9, 9] },
       items: [
@@ -18,7 +18,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'n で割った余りの環のイデアルは、n の約数の図になる — 点の 1 つ 1 つが、和と、何を掛けることでも外へ出ない集まり。上ほど大きく、素イデアルは別の色。n を素数にすると、(0) と (1) だけになる（▶ で、選んだイデアルを含むものが光る）',
+      label: '剰余環のイデアルのハッセ図（n の約数との対応）',
       flat: true,
       view: { dims: 3, half: 9, xy: [-13, 13, -9, 9] },
       items: [
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '整数の点は、行列式の数だけの種類に分かれる — 色の付いた平行四辺形の中の点が、種類ごとの代表。つかんだ点 v は、矢印の先の代表と同じ種類。a と b を動かして平行四辺形をつぶすと、種類は無限個になる',
+      label: '整数行列の剰余群と行列式（ℤ²/Aℤ²）',
       flat: true,
       view: { dims: 3, half: 7, xy: [-6, 10, -4, 8] },
       items: [
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数論と保型形式: [
     {
-      label: '余りの世界の 3 次曲線は、とびとびの点 — 13 で割った余りだけで y² = x³ + ax + b を解いた組の全部。上下の対称は残っている（y と −y）。a と b を動かすと、点の数が 13 の前後で変わる',
+      label: '有限体の上の 3 次曲線（F₁₃ の解の集合）',
       flat: true,
       view: { dims: 3, half: 8, xy: [-4, 16, -1, 13] },
       items: [
@@ -54,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '同じ方程式でも、数の世界を変えると解の数が変わる — x² + c = 0 の解を、分数・実数・複素数・p で割った余りの 4 つの世界に並べた図（▶ で素数 p を 29 まで変える）。c を −4 にすると、どの世界にも解がある',
+      label: '方程式 x² + c = 0 の解と数の範囲',
       flat: true,
       view: { dims: 3, half: 10, xy: [-14, 14, -10, 10] },
       items: [
@@ -63,7 +63,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '√2 の符号を変えても、変わらない数 — a + b√2 を点 (a, b) に描くと、共役は上下の折り返し。2 つの積 a² − 2b²（ノルム）が同じ数の全部が、1 本の双曲線に並ぶ',
+      label: '2 次体 ℚ(√2) の共役とノルム',
       flat: true,
       view: { dims: 3, half: 6, xy: [-9, 9, -6, 6] },
       items: [

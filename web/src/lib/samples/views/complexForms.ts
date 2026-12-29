@@ -14,7 +14,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   '複素数・特殊関数': [
     {
-      label: 'ふちを 1 周するだけで、囲んだ広さが分かる — z̄ をふちに沿って足すと、いつも面積の 2i 倍になる（a・b で形を変える。▶ で横に伸びる）',
+      label: '複素線積分による面積の計算（∮ z̄ dz）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4, xy: [-4.5, 4.5, -3, 3] },
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの輪がくっつくと、値が跳ぶ — 1 と −1 への距離の積が c の曲線に沿った積分。c が 1 をこえると、間にあった点 a が中に入る（c を ▶）',
+      label: 'カッシーニの卵形線に沿う複素線積分',
       flat: true,
       play: 'c',
       integral: 1,
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'まん中の高さは、まわりの平均と同じか — 鞍の上に輪をのせる。c を 1 にすると、輪の高さの平均（赤）がまん中の点（黒）にぴったり重なる（▶ で c が動く）',
+      label: '調和関数の平均値の性質（円周の上の平均）',
       play: 'c',
       view: { dims: 3, half: 3 },
       items: [
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
   ],
   等角写像: [
     {
-      label: '小さな円が円のまま写るなら、正則 — z̄ をまぜる量 k が 0 のときだけ、写した先も円になる。k を増やすと、どこでも楕円につぶれる（▶ で k が動く）',
+      label: '正則関数と等角性（z̄ の項による円のゆがみ）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 4, xy: [-4.5, 4.5, -3.2, 3.2] },

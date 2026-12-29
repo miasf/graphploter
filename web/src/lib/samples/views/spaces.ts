@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '違う点なのに、同じところへ行く — v を斜めの線に沿って動かしても、右の行き先はぴくりとも動かない（▶）。左の線 1 本が、右の点 1 つに化ける。v はつかめる',
+      label: '線形写像の準同型定理（ℝ²/ker T ≅ Im T）',
       flat: true,
       view: { dims: 3, half: 7, xy: [-9, 9, -5, 5] },
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 本の矢印をつなぐと、いつも出発点に戻る — 下の棒で倍率を変えても、三角形は閉じたまま。閉じる倍率の組は、まっすぐな 1 本の線に並んでいる',
+      label: '3 本のベクトルの一次関係',
       flat: true,
       view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
       items: [
@@ -35,7 +35,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 枚の紙が交わるところ — 平面と平面は、たいてい 1 本の線で交わる。k を 1 にした瞬間だけ 2 枚が重なって、線が面に化ける（次元が 1 から 2 へ）',
+      label: '部分空間の和と共通部分の次元公式',
       flat: false,
       play: 'k',
       view: { dims: 3, half: 4 },
@@ -48,7 +48,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '矢印でなく「線」を 1 つの数と思う — 平行な線の 1 本 1 本が、1 つの元。v をつかんで動かすと、乗り移る線が選ばれる。線どうしも、ちゃんと足せる',
+      label: '商空間 ℝ²/U の元（平行な直線）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-6, 6, -5, 5] },
       items: [
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '微分も、行列だった — 多項式を「係数の並び」と見れば、微分はマス目の掛け算。3 回掛けると、どんな 2 次式も消えてなくなる',
+      label: '微分作用素の表現行列（2 次以下の多項式）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-4, 4, -3, 5] },
       items: [
@@ -73,7 +73,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '掛け算を「足し算」と呼んでみる — 2 ⊕ 3 = 6、2 ⊙ 3 = 9。それでも足し算の約束は全部守られていて、0 の役は 1 がする。約束を 1 つ壊すと、どこが破れたかが出る',
+      label: '正の実数のベクトル空間（和を積で定める）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-2, 8, -2, 6] },
       items: [

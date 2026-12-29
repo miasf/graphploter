@@ -13,7 +13,7 @@ const BLUE = '#2d70b3'
 export const SAMPLES: ViewSamples = {
   '連立方程式・不等式': [
     {
-      label: '丸い棒を 2 本、直角に重ねた所の形 — zx の切り口は、どこで切っても正方形。1 辺は 2√(1 − s²) で、s を ±1 に近づけると小さくなって消える。xy と yz の切り口は円の両側を切り落とした形。小窓の十字を引くと、ほかの 2 つと立体の中の 3 枚の面が一緒に動く',
+      label: 'シュタインメッツの立体の 3 方向の断面',
       view: { dims: 3, half: 1.4 },
       items: [
         { latex: 's=0.4', param: 's', options: slider(-1, 1) },
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: '2 つの電子の雲が重なる所 — a は 2 つの中心の、真ん中からの距離。離れていれば xy の切り口の明るい所は 2 つ、a を 0.7 より小さくすると 1 つの山にまとまる。十字を真ん中に置くと、その点の濃さ（下の数）は 2e^(−a²)',
+      label: '2 つの電子密度の和（中心の間隔と極大点）',
       view: { dims: 3, half: 3 },
       items: [
         { latex: 'a=1.2', param: 'a', options: slider(0, 2) },
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
   ],
   名前のある曲面: [
     {
-      label: '同じ形がくり返す面を、3 つの向きから切る — 3 つの切り口は、x・y・z を入れ替えても同じ式なので、十字を同じ値にすれば同じ模様になる。c を 0 から動かして 1 を越えると、つながっていた管が切れて、離れた玉になる',
+      label: 'cos x + cos y + cos z = c の等値面と 3 方向の断面',
       view: { dims: 3, half: 6.3 },
       items: [
         { latex: 'c=0', param: 'c', options: slider(-2.5, 2.5) },

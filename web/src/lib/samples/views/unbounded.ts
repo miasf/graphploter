@@ -15,7 +15,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   集合の書き方: [
     {
-      label: '最後まで抜かれずに残る数はどれか — 長さ 9 の棒の真ん中 1/3 を抜くことを、終わりなくくり返す（青。上から 1 段ずつ）。赤い線の c は、4.5 ならすぐ抜かれるのに、2.25・2.7・6.3・6.75 はどの段でも残る。残ったもの K の長さは 0、それでも K の数を 2 つ足すと [0, 18] が全部できる（c を ▶）',
+      label: 'カントール集合の元と測度',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '近いとは、長く同じ枝を通ること — 整数を 2 で割った余り、4 で割った余り、…で枝分かれさせた木。1 と 5 は途中まで同じ枝なので近く、1 と 2 はすぐ分かれるので遠い（▶ で上から順にたどる。葉の 2 つの点はつかんで動かせる）',
+      label: '2 進距離と超距離不等式',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どの座標も少しずつ狭める — 左は 1 つ目と k 番目の座標の影、右は座標ごとの幅の棒。どの棒も開いた区間なので「箱の位相」では開いた集合、でも狭めた棒が限りなくあるので「積の位相」では開いていない。x ↦ (x, x, x, …) で引き戻すと、残るのは 0 だけ（▶ で k を進める）',
+      label: '箱位相と積位相の違い（可算個の区間の直積）',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '限りない列の、前に 1 つ足すか、後ろに 1 つ足すか — 前に足した 1 + ω（上）は、番号を付け直せば元の列と同じ。後ろに足した ω + 1（下）には、手前が限りなくある「最後の 1 本」ができるので、別の並びになる（▶ で 1 本ずつ）',
+      label: '順序数の和 1 + ω と ω + 1',
       flat: true,
       openFolder: true,
       playFrames: true,

@@ -26,7 +26,7 @@ const DRAWN = { view: { formpic: 'none' } }
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: 'ぴったり沿って一周したのに、元の高さに戻らない — 赤い板の傾きに合わせて歩く。s を ▶ で 1 周させると、足もとが円の面積の分だけ上がっている',
+      label: '接触形式 dz − x dy（積分曲面のない平面場）',
       play: 's',
       view: { dims: 3, half: 3 },
       items: [
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '渦に巻かれても、面積は変わらない — 青い四角が s の ▶ で赤いらせんに伸びる。k を 0 より大きくすると流れが縮み、等式が「偽」に変わる',
+      label: '面積を保つ写像（dx ∧ dy の引き戻し）',
       flat: true,
       play: 's',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -67,7 +67,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '輪が何を囲んだか、数だけで当てる — 緑の輪の中心をつかんで動かす。黒い穴を囲めば 1、紫の穴なら 2、両方で 3、どちらも外なら 0',
+      label: '閉形式の積分と回転数（2 つの特異点）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
       items: [
@@ -84,7 +84,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '一周して 0 にならない段差は、どんな坂にも作れない — 青い三角を a・b で傾けても、一周の合計はいつも 0。k で赤い道に段差を足すと、道が閉じなくなる',
+      label: '余境界作用素 d₁d₀ = O（辺の差と一周の和）',
       view: { dims: 3, half: 2.4 },
       items: [
         { latex: 'a=0.8', param: 'a', options: slider(-1.5, 1.5, 0.1) },

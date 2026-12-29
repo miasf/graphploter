@@ -77,7 +77,7 @@ export const COORD_PRESETS: Record<
     map: ['\\cosh\\mu\\cos\\nu\\cos\\varphi', '\\cosh\\mu\\cos\\nu\\sin\\varphi', '\\sinh\\mu\\sin\\nu'],
     ranges: [['0', '1.5'], ['-\\frac{\\pi}{2}', '\\frac{\\pi}{2}'], ['0', '2\\pi']],
     names: ['mu', 'nu', 'phi'],
-    note: 'μ = 一定はみかん形につぶれた回転楕円体、ν = 一定は 1 枚の双曲面（焦点は半径 1 の円）',
+    note: 'μ = 一定は扁平な回転楕円体、ν = 一定は 1 枚の双曲面（焦点は半径 1 の円）',
   },
   toroidal: {
     name: 'トーラス座標',

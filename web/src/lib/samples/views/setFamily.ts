@@ -15,7 +15,7 @@ const slider = (min: number, max: number, step?: number) => ({
 export const SAMPLES: ViewSamples = {
   '集合の書き方': [
     {
-      label: '1 つの式で、器を何枚も決める — F_a は「深さ a の器」。F_{1/4} の中に F_b がすっぽり入り、b を大きくするほど細くなる（b を ▶）',
+      label: '添字つきの集合族（放物線の内側）',
       flat: true,
       play: 'b',
       view: { dims: 3, half: 4, xy: [-4.4, 4.4, -0.8, 5] },
@@ -28,7 +28,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '図形を縦に切った、切り口の長さ — S_c（赤）は c での切り口。その長さを高さにした点（オレンジ）は、縁の差のグラフ（緑）の上を動き、いちばん長い所で頂上に来る（c を ▶）',
+      label: '図形の断面の長さ（断面の族 S_c）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 4, xy: [-3.2, 3.2, -2.2, 4.4] },
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '点ごとに区間を決めて、並べると帯になる — F(x) は x の上に立てた区間。赤が c の上の 1 本、青が全部を並べたグラフ（c を ▶、幅は h）',
+      label: '集合値写像のグラフ（x ごとの区間）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 4, xy: [-4.2, 4.2, -2.6, 2.6] },

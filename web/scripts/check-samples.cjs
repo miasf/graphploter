@@ -47,7 +47,7 @@ const ok = (name, pass, more = '') => { if (!pass) bad++; console.log(pass ? 'ok
     ok(name, Math.abs(before.y - after.y) < 0.6 && Math.abs(before.x - after.x) < 0.6, `${before.y.toFixed(1)} → ${after.y.toFixed(1)}`)
   }
   for (const t of ['グラフと曲線・曲面', '線型代数', '応用（物理・信号・数値計算）', '幾何と位相']) await press(sum(t), `分野を開く ${t}`)
-  for (const t of ['らせんと転がる円の曲線', '行列式', '数で解く・つなぐ・誤差を見る', '曲面の曲がり方と、まっすぐな線']) await press(sum(t), `欄を開く ${t}`)
+  for (const t of ['螺旋とサイクロイド', '行列式', '数値解法・補間・誤差', '曲面の曲率と測地線']) await press(sum(t), `欄を開く ${t}`)
   if (dir) await page.screenshot({ path: `${dir}/samples-${w}-open.png` })
   for (const t of ['行列式', '線型代数', 'グラフと曲線・曲面', '幾何と位相']) await press(sum(t), `閉じる ${t}`)
 
@@ -89,7 +89,7 @@ const ok = (name, pass, more = '') => { if (!pass) bad++; console.log(pass ? 'ok
     if (v === '目印:音') if (dir) await page.screenshot({ path: `${dir}/samples-${w}-sound.png` })
   }
   // サンプルを押して、行が入る
-  await search.fill('ジャイロイド')
+  await search.fill('ジャイロイドの近似曲面')
   await page.waitForTimeout(600)
   const rows0 = await page.locator('li[data-item-id]').count()
   await page.locator('.samples button.chip').first()[phone ? 'tap' : 'click']()

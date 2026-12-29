@@ -48,7 +48,7 @@
         <button type="button" class="add" class:on={adding} aria-pressed={adding} disabled={!addable} onclick={onAddPoints}>点を足す</button>
       </div>
       <!-- 文の長さが変わっても、上の項目・ボタンは動かない（下に項目があるので、行の数はどちらも 1 段落） -->
-      <p class="hint">{!addable ? 'xy 平面の 2D 表示にすると、図をたたいて並びに点を足せます' : adding ? `図をたたいた所が${cut ? '分割の点に' : '並びの終わりに'}加わります。もう一度押すと終わります` : `押してから図をたたくと、その所が${cut ? '分割の点に' : '並びの終わりに'}加わります`}</p>
+      <p class="hint">{!addable ? 'xy 平面の 2D 表示にすると、図を押して並びに点を追加できます' : adding ? `図を押した位置が${cut ? '分割の点に' : '並びの終わりに'}加わります。もう一度押すと終わります` : `押した後に図の点を選ぶと、その位置が${cut ? '分割の点に' : '並びの終わりに'}加わります`}</p>
     {/if}
     {#if !top && canHear}
       <label class="check">

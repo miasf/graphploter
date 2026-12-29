@@ -73,24 +73,24 @@ for (const [name, got, want] of [
 // ---- 2. 本物のサンプル。開いた絵を見て決めた答え（題の初めの字で引く） ----
 const all = SAMPLE_GROUPS.flatMap((g) => g.samples)
 for (const [start, want] of [
-  ['正八胞体（4次元の立方体）の回転', '4次元 3D 動く'],
-  ['超球の断面（w を動かす）', '4次元 3D'],
-  ['ジャイロイドの F をぼやけた面で', '3D'],
-  ['3変数の関数 w = sin x + sin y + sin z', '4次元 3D'],
-  ['点の並び [(0, 0, 0), (1, 0, 1)', '3D'],
-  ['零空間 ker (1 1 1)（平面）', '3D'],
-  ['複素平面の eⁱᵗ（単位円）と、t で持ち上げたらせん', '3D'],
-  ['複素平面の等角写像 (u + iv)²', ''],
-  ['傾きの場 y′ = x − y と解曲線', ''],
-  ['0.999… = 1', ''],
-  ['ウォリスの積を 3 通りで', ''],
-  ['矩形波のフーリエ級数（N を再生）', '動く'],
-  ['行列のせん断で円を変形（a を再生）', '動く'],
-  ['うなりを聞く', '音'],
-  ['周期から乱れへ、を聞く', '音'],
-  ['近い 2 つの音が 1 つの山になる', ''],
-  ['つまんで離した弦（▶ で時間）', '動く'],
-  ['円板はいつまでひし形に収まるか', ''],
+  ['正八胞体（4次元の立方体）の頂点と辺の投影', '4次元 3D 動く'],
+  ['4次元の超球の断面（w を固定）', '4次元 3D'],
+  ['ジャイロイドの式の値の分布', '3D'],
+  ['sin x + sin y + sin z の等値面', '4次元 3D'],
+  ['点の座標のリスト（3次元の 4 点）', '3D'],
+  ['行列 (1 1 1) の核（原点を通る平面）', '3D'],
+  ['オイラーの公式と単位円・らせん', '3D'],
+  ['2 乗写像による右半平面の格子の像（放物線）', ''],
+  ['方向場と解曲線（y′ = x − y）', ''],
+  ['循環小数と分数（0.999… = 1）', ''],
+  ['ウォリスの積の 3 つの表示', ''],
+  ['矩形波のフーリエ級数（奇数次の正弦の部分和）', '動く'],
+  ['せん断変換による単位円の像（面積の保存）', '動く'],
+  ['うなり（441 Hz', '音'],
+  ['ロジスティック写像の可聴化（周期とカオス）', '音'],
+  ['スペクトルの周波数分解能', ''],
+  ['固定端をもつ弦の振動（三角形の初期波形）', '動く'],
+  ['集合の包含と反例（円板とひし形）', ''],
 ] as const) {
   const found = all.filter((s) => s.label.startsWith(start))
   check(start, found.map((s) => marksOf(s).filter((m) => MARKS.includes(m)).join(' ')), [want])
@@ -105,8 +105,8 @@ const words = ['4次元', '四次元', '4D', '４次元', '3D', '3次元', '３�
 const norm = (w: string) => w.normalize('NFKC').toLowerCase()
 check('言葉', words.map((w) => markOf(norm(w)) ?? null), ['4次元', '4次元', '4次元', '4次元', '3D', '3D', '3D', '動く', '音', null, null, null, null, null, null, null])
 {
-  const beat = all.find((s) => s.label.startsWith('うなりを聞く'))!
-  const gyroid = all.find((s) => s.label === 'ジャイロイド')!
+  const beat = all.find((s) => s.label.startsWith('うなり（441 Hz'))!
+  const gyroid = all.find((s) => s.label === 'ジャイロイドの近似曲面')!
   const cube = all.find((s) => s.label.startsWith('正八胞体（4次元'))!
   const hit = (q: string, s: Sample) => matches(q, s.label, '', s.items, () => marksOf(s))
   check('音の例', ['音', '音 うなり', '3D', '動く'].map((q) => hit(q, beat)), [true, true, false, false])

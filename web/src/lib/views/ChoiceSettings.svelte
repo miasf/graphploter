@@ -35,7 +35,7 @@
       <option value="min">関数が最小の所</option>
       <option value="rational" disabled={plane}>有理数から</option>
       <option value="irrational" disabled={plane}>無理数から</option>
-      <option value="any">任意（全部の選び方を一度に）</option>
+      <option value="any">任意（すべての選び方をまとめて）</option>
     </select>
   </label>
   <div class="row" class:off={pick !== 'share'}>

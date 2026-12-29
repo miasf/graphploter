@@ -14,7 +14,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   数論と保型形式: [
     {
-      label: '円周の点を、番号が m 倍の点と結ぶ — 弦の束がハート形の線を包む（m = 2 で 1 つ、3 で 2 つのくぼみ。m を ▶）',
+      label: '円周の点の倍数写像と包絡線（カージオイド）',
       flat: true,
       openFolder: true,
       play: 'm',
@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'ベクトル・行列': [
     {
-      label: '同じ行列を 20 回掛け続けた矢印 — M の累乗で (1, 0) が回りながら縮む（a を変えると、うずの巻き方が変わる）',
+      label: '行列のべき乗による減衰回転（ベクトル列 Mᵏ(1, 0)）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: '丸い鏡に平行な光を当てる — 反射した光線の束が、コーヒーカップの底の明るい線（火線）を作る（光線の数 n を ▶）',
+      label: '円の内側での反射と火線（ネフロイド）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
   ],
   位相幾何: [
     {
-      label: 'トーラスは「円の点ごとに円を 1 つ付けたもの」— 底の円の k 番目の点に立つ輪を並べる（輪の数 n を ▶ で増やすと面が見えてくる）',
+      label: 'トーラスのファイバー束（円周上の円周）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 3 },
@@ -80,7 +80,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '名前のある曲線（媒介変数・極）': [
     {
-      label: '自分の曲線を番号で並べる — f と g を書き換えると、k 番目の曲線 (f(t), g(t) + k/4) が n 本できる',
+      label: '媒介変数表示の曲線族（k ごとの平行移動）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4 },

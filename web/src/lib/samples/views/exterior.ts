@@ -16,7 +16,7 @@ const DRAWN = { view: { extpic: 'none' } }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '行列式は、外積 1 行で書ける — 2 本の矢印が囲む形は、灰色の正方形の何枚分か。▶ で 4 枚に分けると、2 枚がつぶれ、1 枚が裏返り、残りが 1 枚にまとまる。矢印の先はつかんで動かせる',
+      label: '線形写像の行列式の外積による定義（2次元）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2, 6.5, -2.2, 4.6] },
@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 本の外積から、3 次の行列式の 6 つの項が出る — 27 個に分けたうち 21 個はつぶれて 0。▶ で、残る 6 つの箱を 1 つずつ足し引きする。s を −1 にすると、斜めの箱がぺしゃんこになって 0',
+      label: '3 本のベクトルの外積と 3 次の行列式',
       openFolder: true,
       view: { dims: 3, half: 4 },
       items: [
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '入れ替えると符号が変わる約束だけから、外積で行列式が出る — 決めたのは上の 3 行だけ。k を動かしても、その約束で測った値と行列式はいつも同じ。内積（赤）は約束を破るので、外積からは測れない',
+      label: '外積の普遍性（交代双線形写像と行列式）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2, 6, -2.2, 5] },
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 + 1 = 0 の世界の外積 — 0 と 1 だけの体では、入れ替えても同じ値なのに、同じものどうしは 0。マス目は、矢印どうしの外積を全部並べた表。p を 3 にすると、斜めの線の両側で色が変わる',
+      label: '有限体 𝔽ₚ 上の外積（標数 2 の対称性と交代性）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 6, xy: [-1, 12, -9.8, 1] },
@@ -75,7 +75,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '斜めの板の面積は、3 枚の壁に落ちる影でわかる — 影の面積を 2 乗して足すと、板の面積の 2 乗。a・b・c を動かして板を立てると、床の影がやせて、壁の影が太る',
+      label: 'コーシー–ビネの公式と平行四辺形の面積（3次元）',
       openFolder: true,
       view: { dims: 3, half: 4.5 },
       items: [
@@ -92,7 +92,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 枚の平面に戻せる組み合わせは、曲線の上だけ — 4 次元の 2 つの面を足したものが、2 本の矢印の外積 1 つに戻るのは、点が赤い曲線に乗ったときだけ。点をつかんで曲線に乗せると、下の行が真に変わる',
+      label: '分解可能な 2 次の元（4次元の ξ ∧ ξ = 0 の条件）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5 },
@@ -108,7 +108,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '行列式のグラフが、横軸を決して突き抜けない — 折り返すと符号が変わる 4 × 4 の表では、行列式はいつも、ある数の 2 乗。緑の直線を 2 乗したのが青い放物線。k を動かすと、触れる場所だけがすべる',
+      label: '交代行列のパフィアンと行列式（Pf² = det）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5 },

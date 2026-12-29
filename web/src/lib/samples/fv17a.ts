@@ -16,7 +16,7 @@ const BLACKISH = '#333333'
 
 export const FV17A_COMPLEX: Sample[] = [
   {
-    label: '円を回る点の角度 — 主値 arg は π で −π へ跳び、巻き戻さない角は上がり続ける（s を ▶ で 2 周まで回す）',
+    label: '偏角の主値と連続な偏角',
     flat: true,
     openFolder: true,
     play: 's',
@@ -32,7 +32,7 @@ export const FV17A_COMPLEX: Sample[] = [
     ],
   },
   {
-    label: '円を広げると像の巻く数が変わる — (z − 1)²/(z + 2) を半径 q の円に沿って写すと、零点 1（2 位）を囲むと 2、極 −2 も囲むと 1 回転（q を ▶）',
+    label: '偏角の原理と 2 位の零点',
     flat: true,
     openFolder: true,
     play: 'q',
@@ -46,7 +46,7 @@ export const FV17A_COMPLEX: Sample[] = [
     ],
   },
   {
-    label: 'log(1 + z) の部分和の零点 — 項数 N を増やすと、色の集まる点（零点）が単位円のまわりに輪のように並ぶ（N を ▶）',
+    label: 'log(1 + z) の部分和の零点と単位円',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -58,7 +58,7 @@ export const FV17A_COMPLEX: Sample[] = [
     ],
   },
   {
-    label: '曲線 w² = z³ − z + c のリーマン面 — c = 0 では 2 枚が 4 点でつながるドーナツ。c を ±0.385 に近づけると枝の点が合わさり穴がつぶれる（c を ▶）',
+    label: '楕円曲線 w² = z³ − z + c のリーマン面',
     openFolder: true,
     play: 'c',
     view: { dims: 3, half: 2.5 },
@@ -68,7 +68,7 @@ export const FV17A_COMPLEX: Sample[] = [
     ],
   },
   {
-    label: '円の像 — z + a/z は、半径 √a の円を線分につぶし、ほかの円を楕円に写す（下の札で半径を ▶、円の中心もつかめる）',
+    label: 'ジューコフスキー型の写像 z + a/z（円の像）',
     flat: true,
     openFolder: true,
     view: { dims: 3, half: 3 },
@@ -86,7 +86,7 @@ export const FV17A_COMPLEX: Sample[] = [
     ],
   },
   {
-    label: '零点は谷、極は山 — |f| を圧縮した高さで見る。a を 0 へ近づけると虚軸の山 2 つが原点で出会い、負にすると実軸へ分かれる',
+    label: '有理関数の零点と極（絶対値のグラフ）',
     openFolder: true,
     view: { dims: 3, half: 3 },
     items: [
@@ -108,7 +108,7 @@ export const FV17A_COMPLEX: Sample[] = [
 
 export const FV17A_FOURIER: Sample[] = [
   {
-    label: '角の行き過ぎと平均の足し方 — 矩形波の部分和（青）は N を増やしても (2/π)Si(π) ≈ 1.18 まで跳ねるが、フェイェールの平均（赤）は 1 を超えない（N を ▶）',
+    label: 'フェイェール平均とギブズ現象（矩形波）',
     flat: true,
     openFolder: true,
     play: 'N',
@@ -122,7 +122,7 @@ export const FV17A_FOURIER: Sample[] = [
     ],
   },
   {
-    label: 'ガウスの釣鐘は自分自身のフーリエ変換 — 波 cos 2πax を掛けて足した値（点）を a ごとに横へ並べると、同じ釣鐘 e^{−πa²} になる（a を ▶）',
+    label: 'ガウス関数のフーリエ変換（変換で変わらない形）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -135,7 +135,7 @@ export const FV17A_FOURIER: Sample[] = [
     ],
   },
   {
-    label: '速く振れる波は積分を 0 に押し込む — ゆるやかな g と sin nx の積の面積は n を増やすと 0 へ行くが、波そのものの大きさ √π は変わらない（n を ▶）',
+    label: 'リーマン–ルベーグの補題（sin nx との積の積分）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -150,7 +150,7 @@ export const FV17A_FOURIER: Sample[] = [
     ],
   },
   {
-    label: 'sin mx と sin nx は直交する — 0 から π で積分すると m ≠ n では正負が消え、m = n のときだけ π/2 が残る（m = 2 のまま n を ▶）',
+    label: '三角関数の直交性（sin mx と sin nx）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -166,7 +166,7 @@ export const FV17A_FOURIER: Sample[] = [
 
 export const FV17A_CONVEX: Sample[] = [
   {
-    label: '1 次式 x + yt の大きさの測り方 — 平均 ∫₀¹|x + yt|dt（青。積分を符号で場合分けして閉じた式にした）・2 乗平均（赤）・最大（緑）が 1 になる点 (x, y) は、測り方ごとに違う輪になる（点 (a, b) を動かす）',
+    label: 'L¹・L²・L∞ ノルムの比較（1次式 x + yt）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -185,7 +185,7 @@ export const FV17A_CONVEX: Sample[] = [
 
 export const FV17A_SPECIAL: Sample[] = [
   {
-    label: '射影を引くと直交多項式が残る — x² − a が 1 と直交するのは a = 1/3 のときだけ、x³ − bx が x と直交するのは b = 3/5 のとき（a・b を動かして内積の値を見る）',
+    label: '多項式の直交条件（ルジャンドル多項式の構成）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -203,7 +203,7 @@ export const FV17A_SPECIAL: Sample[] = [
 
 export const FV17A_PDE: Sample[] = [
   {
-    label: '端の扱いで熱の行き先が変わる — 初めの形 y = x を、端を 0 に保つ（青）と断熱（赤）で比べる。青は逃げて 0 へ、赤は平均 ½ の平らへ（t を ▶）',
+    label: '熱方程式の境界条件（ディリクレとノイマン）',
     flat: true,
     openFolder: true,
     play: 't',
@@ -223,7 +223,7 @@ export const FV17A_PDE: Sample[] = [
     ],
   },
   {
-    label: '前進差分の熱の計算は刻みで暴れる — いちばん細かい揺れは 1 段ごとに (1 − 4s) 倍。s が ½ を超えると絶対値が 1 を超え、揺れが段ごとに育つ（s を ▶）',
+    label: '差分法の安定性（熱方程式の陽解法）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -236,7 +236,7 @@ export const FV17A_PDE: Sample[] = [
     ],
   },
   {
-    label: '膨らんだ波の扇 — 左が 0・右が 1 の境から特性線が扇のように広がり、間は u = x/t で埋まる（色が u。水平線の時刻 t を ▶ で上げる）',
+    label: '希薄波（バーガース方程式の扇形の特性線）',
     flat: true,
     openFolder: true,
     play: 't',
@@ -250,7 +250,7 @@ export const FV17A_PDE: Sample[] = [
     ],
   },
   {
-    label: '粗い升で解いたポアソン方程式 — 5 点の差分の解（赤い点）は、升を細かくすると本当の山 sin πx sin πy（青）に近づく。頂上の誤差の割合 π²/(4N² sin²(π/2N)) − 1 は N を倍にすると約 1/4（N を ▶）',
+    label: 'ポアソン方程式の 5 点差分近似',
     openFolder: true,
     play: 'N',
     view: { dims: 3, half: 1.2 },
@@ -271,7 +271,7 @@ export const FV17A_PDE: Sample[] = [
 
 export const FV17A_NUMERICS: Sample[] = [
   {
-    label: '刻みを小さくしても誤差は減り続けない — 対称差分の誤差の対数は、刻み h = 10⁻ˣ を縮めると直線 −2x − log₁₀6（青）に沿って下がり、h が約 10⁻⁵ を過ぎると丸めの雲になって上がる（灰色の線 x − 16 が雲の上端）',
+    label: '数値微分の打ち切り誤差と丸め誤差',
     flat: true,
     openFolder: true,
     view: { dims: 3, half: 8, xy: [0, 16, -13, 1] },
@@ -282,7 +282,7 @@ export const FV17A_NUMERICS: Sample[] = [
     ],
   },
   {
-    label: '展開した式で (x − 1)⁷ を計算すると雑音の雲になる — 1 の近くを幅 d の窓で拡大すると、d が小さいほど丸めの雑音が x⁷ の形を隠す（d を ▶ で 0.008 → 0.2）',
+    label: '桁落ち（展開した (x − 1)⁷ の計算）',
     flat: true,
     openFolder: true,
     play: 'd',
@@ -295,7 +295,7 @@ export const FV17A_NUMERICS: Sample[] = [
     ],
   },
   {
-    label: 'ニュートン法が根に着かない — f = x³ − 2x + 2 で a₀ = 0 から始めると 0 → 1 → 0 と往復する。a₀ を少しずらしただけでは往復に引き戻され、0.2 までずらすと根 −1.77 へ着く（a₀ を ▶）',
+    label: 'ニュートン法の周期 2 の軌道（x³ − 2x + 2）',
     flat: true,
     openFolder: true,
     play: 'a0',
@@ -310,7 +310,7 @@ export const FV17A_NUMERICS: Sample[] = [
     ],
   },
   {
-    label: '細長い谷の勾配法 — f = (x² + 10y²)/2 を刻み s で下る点列。s を 0.2 に近づけるとジグザグが大きくなり、0.2 を超えると外へ飛ぶ（s を ▶）',
+    label: '勾配降下法の歩幅と収束（細長い二次関数）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -330,7 +330,7 @@ export const FV17A_NUMERICS: Sample[] = [
     ],
   },
   {
-    label: '違う周波数の波が標本では同じ値になる — 1 秒に 4 回測ると、周波数 f の波と 4 − f の波は点（丸）で完全に重なる（f を ▶ で 0 → 4）',
+    label: 'エイリアシング（標本で一致する 2 つの余弦波）',
     flat: true,
     openFolder: true,
     play: 'f',
@@ -344,7 +344,7 @@ export const FV17A_NUMERICS: Sample[] = [
     ],
   },
   {
-    label: '逆行列は誤差を引き伸ばす — 行列 diag(1, ε) の逆で、半径 0.5 の誤差の円（青）が縦に 1/ε 倍の細長い楕円（赤）になる（ε を ▶ で小さく）',
+    label: '逆行列による誤差の拡大（条件数）',
     flat: true,
     openFolder: true,
     play: 'varepsilon',

@@ -14,7 +14,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '大きな表の行列式を、小さな割り算で片づける — 右下のマスだけを x にした 3 × 3 の表。行列式（灰色）は x のまっすぐな式で、左上の 2 × 2 を先に片づけた式の値（赤い点）が、ぴったり乗る。0 になる所（青）が、右下から引かれる数',
+      label: 'シューア補行列とブロック行列の行列式',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 6, xy: [-4, 8, -6, 6] },
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '正しい向きを選ばないと、組み立て直せない — 青は行列 A で写した円。赤は、2 つの矢印の向きに 3 倍と 1 倍だけして組み立てた形 PDP⁻¹。k を −1 に合わせた瞬間だけ重なって、下の等式が真に変わる',
+      label: '行列の対角化 A = PDP⁻¹（固有ベクトルの行列 P）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-5, 5, -4, 4] },
       items: [
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '同じ 2 本でも、使える倍率で広さが変わる — i を掛けるのは、直角に回すこと。v と iv は別の矢印なのに、複素数の倍率を許すと「同じ 1 本」に数える。だから次元は、実数の倍率なら 2、複素数の倍率なら 1',
+      label: '実ベクトル空間と複素ベクトル空間の次元',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3, xy: [-3.5, 3.5, -3, 3] },
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '線 1 本に、数を 1 つずつ配る — 斜めの線の上なら、どの点から計算しても x − y は同じ。だから「点の関数」が、そのまま「線の関数」になる。▶ で点を線に沿って動かすと、右の値は止まったまま',
+      label: '商空間 ℝ²/W 上の線形写像',
       flat: true,
       view: { dims: 3, half: 5, xy: [-8, 8, -5, 5] },
       items: [
@@ -70,7 +70,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '端のマス 1 つで、行列式の育ち方が決まる — 2 と −1 の表の、左上だけを a に替えた。a = 1 なら、どれだけ大きくしても行列式はずっと 1。a を動かすと、大きさに合わせてまっすぐ増えたり減ったりする',
+      label: '三重対角行列の行列式と左上の成分（1 次式の増加）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 9, -3, 7] },
       items: [
@@ -83,7 +83,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '九九の表は、1 行分の中身しか無い — どの行も 1 行目の何倍か。だから m 行 n 列にどれだけ広げても、独立な行は 1 本だけ。足し算の表なら 2 本。どちらも、大きさを決めないまま言い切れる',
+      label: '成分が積 ij と和 i + j の行列の階数',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1.5, 12, -1, 11] },
       items: [

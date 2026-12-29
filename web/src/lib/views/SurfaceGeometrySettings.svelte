@@ -68,7 +68,7 @@
 
 <div class="surface-geometry">
   {@render check(NORMALS, '法線の写す先（小窓の単位球に、選んだ範囲の法線の像）')}
-  {@render check(PRINCIPAL, '主方向の線（いちばん曲がる向きと、それに直交する向き）')}
+  {@render check(PRINCIPAL, '主方向の線（曲率が最大の向きと最小の向き）')}
   {@render check(CARRY, '曲線に沿って矢印を運ぶ（一周の角度のずれ）')}
 
   {#if on(NORMALS) || on(PRINCIPAL)}

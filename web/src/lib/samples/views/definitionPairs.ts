@@ -36,7 +36,7 @@ const steps = opened(R`\operatorname{descent}\left(f,\left(a,b\right),h,20\right
 export const SAMPLES: ViewSamples = {
   '数値計算と信号': [
     {
-      label: '短い名前と、教科書の定義が重なる — 細い赤は interp(P)（4 点を全部通る）と fit(P, mx+c)（ずれがいちばん小さい直線）、青い玉と太い青の線は、定義だけで書いた式。黒い点をつかんで動かしても離れない',
+      label: 'ラグランジュ補間と回帰直線（関数と定義の式の比較）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 4, xy: [-5, 5, -3, 4] },
@@ -55,7 +55,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '下り坂を 20 歩 — 青の道は descent、赤い点は p から勾配の h 倍を引くことを定義どおりにくり返した列。出発点をつかむか h を動かすと、2 つがいっしょに変わる（h が 1 を超えると谷から飛び出す）',
+      label: '勾配降下法の定義と漸化式',
       flat: true,
       play: 'h',
       view: { dims: 3, half: 4, xy: [-5, 5, -3, 3.5] },
@@ -73,7 +73,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '関数・Σ': [
     {
-      label: '何回も微分した値だけで、曲線をまねる — 細い赤は taylor(f, x, a, N)、青い玉は、k 回微分した値 f⁽ᵏ⁾(a) を k! で割って足す定義の Σ の値。a を動かすとまねる場所が、N を増やすとまねる幅が変わる',
+      label: 'テイラー多項式の定義（展開の中心と次数）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 4, xy: [-6, 6, -3, 3] },

@@ -17,7 +17,7 @@ const square = (r: number, steps: number, more = {}) => ({ view: { i0: -r, i1: r
 export const SAMPLES: ViewSamples = {
   '離散数学': [
     {
-      label: '両隣と自分の 3 つの升だけで決まる模様 — 1 段ごとに下へ積む。規則の番号 R を 90・30・110・184 と変えると、入れ子・でたらめ・組み合う筋と様子ががらりと変わる',
+      label: '1 次元セル・オートマトン（ウルフラムの規則番号）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 32, xy: [-50, 50, -52, 3] },
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '通れない角のある町の道の数 — 右か下へだけ進むとき、左上から各升までの道の数。工事中の角 (p, 3) を ▶ で動かすと、その先の数だけが減る',
+      label: '格子路の数え上げ（通れない升がある場合）',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '斜めに歩く 5 つの升 — まわりの 8 つを数えて、3 つなら生まれ、2 つか 3 つなら残る。4 段ごとに同じ形で 1 つ斜めへ進み、端から反対側へ出る',
+      label: 'ライフゲーム（グライダーの周期 4 の移動）',
       flat: true,
       view: { dims: 3, half: 9, xy: [-9, 9, -9, 9] },
       items: [
@@ -64,7 +64,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '物理': [
     {
-      label: '崩れていく砂山 — 1 つの升に 4 粒たまるたび、4 つの隣へ 1 粒ずつ落ちる。真ん中の N 粒から四角い模様が広がり、どの升も 3 粒以下になって止まる',
+      label: '砂山モデル（4 粒で崩れる格子の規則）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 14, xy: [-14, 14, -14, 14] },
@@ -80,7 +80,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: 'かたよった酔歩の広がり — 1 段ごとに確率 q で右、1 − q で左へ動く。色は、その升にいる確率。平均の位置の線は q で傾き、広がりは段の平方根で伸びる（q を ▶）',
+      label: '非対称ランダムウォーク（位置の確率分布）',
       flat: true,
       openFolder: true,
       play: 'q',
@@ -98,7 +98,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '隣へうつる病気 — 0 はまだの人、1 はうつす人、2 は治ってもううつらない人。うつる確率 p が小さいとすぐ消え、ある所を超えると全体へ広がる（p を変えて ▶）',
+      label: '格子上の感染モデル（確率つきセルオートマトン）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 21, xy: [-21, 21, -21, 21] },
@@ -113,7 +113,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの文字の並びの違い — 1 文字を消す・足す・替える回数の少ない数え方を、左上から順に埋める。右下の升が答え（並び s と c を自分のものに替える）',
+      label: '編集距離（動的計画法の表）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1.6, 8.6, -7.6, 1.6] },
       items: [

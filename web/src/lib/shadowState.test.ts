@@ -1,4 +1,4 @@
-// 影と断面の札の、保存する状態（shadowState.ts）のテスト。実行: npm test -- shadowState
+// 射影と断面の札の、保存する状態（shadowState.ts）のテスト。実行: npm test -- shadowState
 import { savedShadow, type ShadowState } from './shadowState.ts'
 
 let failed = 0

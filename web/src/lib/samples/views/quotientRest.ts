@@ -7,7 +7,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   集合の書き方: [
     {
-      label: '組分けを決めると関係が決まり、関係から組分けに戻る — 同じ組に入ることを x ∼ y と決めると、X/∼ はもとの P と同じ。点を押すと、関係のある相手だけに線が出る。P の組を { a, b }, { b, c } のように重ねると、∼ が同値関係でなくなり、どこが壊れたかを言って断る',
+      label: '集合の分割と同値関係の対応',
       flat: true,
       view: { dims: 3, half: 3, xy: [-5, 5, -2.6, 2.6] },
       items: [
@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
   ],
   位相幾何: [
     {
-      label: 'はり合わせの決まりを 1 行ずつ書く — 左の辺の点 (0, t) と右の辺の点 (1, 1 − t) を同じ点にすると、メビウスの帯。下の 2 行は、高さ a の左の点が、高さ 1 − a と高さ a の右の点と同じ点かの問い。a を動かすと、a = 1/2 のときだけ両方とも真（▶ で貼る）',
+      label: 'メビウスの帯の同値関係（辺の 2 点の判定）',
       view: { dims: 3, half: 3 },
       items: [
         { latex: R`X=\left[0,1\right]\times\left[0,1\right]`, options: { visible: false, relation: { judge: 'off' } } },
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
   ],
   対称性と群: [
     {
-      label: '仲間の代表を取り替えても、値は同じか — n で割った余りが同じ数を 1 つの類にまとめ、類 [x] に「x² を 4 で割った余り」を割り当てる。n が偶数なら、どの類からも線は 1 本だけ。n が奇数だと、1 つの類から破線が 2 本に分かれ、値の違う 2 つの代表が見つかる（n を動かす）',
+      label: '商集合の上の写像が定まる条件（代表によらない値）',
       flat: true,
       view: { dims: 3, half: 4.4, xy: [-1.5, 8.5, -4.4, 1.6] },
       items: [

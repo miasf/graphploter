@@ -56,7 +56,7 @@
       </div>
       <label class="line">
         <input type="checkbox" checked={view.spread !== false} onchange={(e) => onView({ spread: e.currentTarget.checked ? undefined : false })} />
-        この時刻の分布（1 つの量の道すじで、縦のヒストグラムを出す）
+        この時刻の分布（1 つの量の標本経路に、縦のヒストグラムを添える）
       </label>
     {/if}
   {:else}

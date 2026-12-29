@@ -13,7 +13,7 @@ const EPS = { 'view.supeps': String.raw`\varepsilon` }
 export const SAMPLES: ViewSamples = {
   '数列': [
     {
-      label: 'どんなに 1 へ寄せても、まだ超える項がある — 1 − 1/n の上限 1 は、どの項とも等しくない（○）。ε を狭めると、1 − ε を超える初めの番号 n が大きくなる',
+      label: '数列の値の上限（1 − 1/n と ε による条件）',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'ゆっくりでも、壁は無い — √n の伸びはだんだん遅くなるが、どこに b を置いても、それを超える項が見つかる（上界が 1 つも無い）',
+      label: '上に有界でない数列（√n と上界）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '点集合位相': [
     {
-      label: '上限を、言葉の定義だけで書く — 2 行目が命令、3 行目が「上界の中の最小」、4 行目が「上界で、しかも少しでも下げると超えられる」。b を 1 から外すと、4 行目のどちらが崩れたかが見える',
+      label: '上限 sup S と同値な 2 つの条件',
       flat: true,
       openFolder: true,
       play: 'b',

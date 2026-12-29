@@ -15,7 +15,7 @@ const BLUE = '#2d70b3'
 export const SAMPLES: ViewSamples = {
   '離散数学': [
     {
-      label: '掛け算の余りの表 — p で割った余りを 12 × 12 のマスに（p を ▶。p が素数なら、p の倍数でない行にはどの余りも出る）',
+      label: 'p を法とする乗法の表',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '約数の関係の表 — 60 の約数どうしで「割り切る」マスだけが塗られる（集合 A と条件を自分のものに替える）',
+      label: '整除関係の表（60 の約数）',
       flat: true,
       view: { dims: 3, half: 7, xy: [-1, 14, -13.5, 0.5] },
       items: [
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '二項係数の余り — C(i, j) を m で割ると三角形が入れ子になる（m を ▶。m = 2 は偶奇、素数ごとに大きさの違う入れ子）',
+      label: '二項係数の剰余（パスカルの三角形の模様）',
       flat: true,
       openFolder: true,
       play: 'm',
@@ -51,13 +51,13 @@ export const SAMPLES: ViewSamples = {
   ],
   '数論と保型形式': [
     {
-      label: '素数を四角のらせんに並べる — 1 から 2000 を真ん中から巻くと、素数が斜めの筋に集まる',
+      label: 'ウラムの螺旋（2000 以下の素数の配置）',
       flat: true,
       view: { dims: 3, half: 23, xy: [-23, 23, -23, 23] },
       items: [{ latex: String.raw`\operatorname{table}\left(\operatorname{isprime},2000\right)`, options: { view: { layout: 'spiral', numbers: false } } }],
     },
     {
-      label: '素数を幅 m で折り返す — m が 6 や 30 の倍数のとき、素数が縦の縞にそろう（m を ▶）',
+      label: '素数の表と剰余類（幅 m で折り返す配置）',
       flat: true,
       openFolder: true,
       play: 'm',
@@ -68,7 +68,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '円の上の整数の点 — x² + y² = N を満たす点は、N によって 0 個から 12 個以上まで変わる（N を動かす。25・50・65 が多い）',
+      label: '円周の上の格子点（x² + y² = N の整数解）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 10, xy: [-10.5, 10.5, -10.5, 10.5] },
@@ -79,7 +79,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '原点から見える格子の点 — 最大公約数が 1 の点だけ。割合は 6/π² ≈ 0.61（条件を自分の式に替える）',
+      label: '原点から見える格子点（互いに素な座標）',
       flat: true,
       view: { dims: 3, half: 10, xy: [-15.5, 15.5, -15.5, 15.5] },
       items: [{ latex: String.raw`\left\{\left(x,y\right)\in\mathbb{Z}^2\mid\gcd\left(x,y\right)=1\right\}`, options: { color: BLUE } }],
@@ -87,7 +87,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: 'ひまわりの種の並び — 黄金角ずつ回して置いた 500 個。番号を m で割った余りで塗ると腕が見える（m = 21 と 34 は続いた腕、20 はばらける）',
+      label: 'ひまわりの種の配列とフィボナッチ数',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 14, xy: [-14, 14, -14, 14] },
@@ -99,7 +99,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '点集合位相': [
     {
-      label: '真ん中を抜き続ける集合の段 — n 段目は 3 進の小数の n 桁目までに 1 が出ない数。帯は 2ⁿ 本、長さの和は (2/3)ⁿ',
+      label: 'カントール集合と 3 進展開（6 段目までの近似）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-0.08, 1.08, -7, 0] },
       items: [
@@ -113,7 +113,7 @@ export const SAMPLES: ViewSamples = {
   ],
   'ベクトル・行列': [
     {
-      label: '行列の成分の大きさを色で見る — 1/(i + j − 1) の表は左上に大きさが偏る（c を自分の式に替える）',
+      label: 'ヒルベルト行列 1/(i + j − 1) の成分の大きさ',
       flat: true,
       view: { dims: 3, half: 5, xy: [-1, 10, -9, 0.5] },
       items: [

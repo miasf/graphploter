@@ -85,7 +85,7 @@
     <div class="sliders">
       <span class="label">本当の値</span>
       <select value={own ? 'own' : ''} aria-label="本当の値の決め方" onchange={(e) => setOwn(e.currentTarget.value === 'own')}>
-        <option value="">自動（極限・積分・行き着く点）</option>
+        <option value="">自動（極限・積分・収束先）</option>
         <option value="own">自分で書く</option>
       </select>
     </div>

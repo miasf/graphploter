@@ -172,14 +172,14 @@
     {#if features.exact}
       {#if features.max && features.min}
         <p class="marks">
-          <button type="button" class="mark max" onclick={() => onTheta(features.max!.theta)}>いちばん急（勾配の向き）θ ≈ {angleText(features.max.theta)}、傾き ‖∇{name}(a)‖ ≈ {num(features.max.value)}</button>
+          <button type="button" class="mark max" onclick={() => onTheta(features.max!.theta)}>傾き最大（勾配の向き）θ ≈ {angleText(features.max.theta)}、傾き ‖∇{name}(a)‖ ≈ {num(features.max.value)}</button>
           {#each features.zeros as z, k (k)}
             <button type="button" class="mark zero" onclick={() => onTheta(z)}>傾き 0（等高線の向き）θ ≈ {angleText(z)}</button>
           {/each}
         </p>
         <p class="hint">
           傾きは ∇{name}(a)·û = A cos θ + B sin θ（∇{name}(a) ≈ ({num(data.gradient![0])}, {num(data.gradient![1])})）で、グラフは正弦波の形です。
-          勾配 ∇{name}(a) の向きでいちばん急（値 ‖∇{name}(a)‖）、反対の向きでいちばん下り、それと直角な等高線の向きで 0 になります。
+          勾配 ∇{name}(a) の向きで傾きが最大（値 ‖∇{name}(a)‖）、反対の向きで最小、それと直角な等高線の向きで 0 になります。
         </p>
       {:else}
         <p class="hint">∇{name}(a) = 0 なので、どの向きでも傾きは 0 です（切り口の曲線はどれも a で水平）。</p>

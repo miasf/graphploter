@@ -23,7 +23,7 @@
 </script>
 
 {#if item.view?.[IMAGE_ON] === true && item.visible}
-  <p class="line two">{info?.problem ?? info?.cursor ?? '図の上を指すと、その点の行き先が小窓に出ます'}</p>
+  <p class="line two">{info?.problem ?? info?.cursor ?? '図の上を指すと、その点の像を小窓に表示します'}</p>
   {#if item.view?.[IMAGE_AREA] === true}<p class="line two">{info?.area ?? ''}</p>{/if}
   {#if checking}
     <!-- 説明は、いつも同じ数の行。数が変わっても、下の式が動かない -->

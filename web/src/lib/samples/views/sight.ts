@@ -7,7 +7,7 @@ export const SAMPLES: ViewSamples = {
   '多次元の図形・関数': [
     {
       label:
-        '重なった 2 つの玉を、視線の上の合計で見分ける — p は 2 つを結ぶ線の向き。p を 1.57 に近づけると押した視線の上に山が 2 つ並び、合計は √π/2 ≈ 0.886 からその 2 倍へ増える。⚙ の「奥行きの読み方」を「一番大きい値」にすると、重なっていても 1 つのときと同じ色',
+        '視線方向の積分値と最大値投影の比較',
       view: { dims: 3, half: 2.5 },
       items: [
         { latex: 'p=1.57', param: 'p', options: { slider: { min: 0, max: 3.14, complex: false, stack: false, step: 0.01, stepExpr: '0.01' } } },

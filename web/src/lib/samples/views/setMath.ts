@@ -16,7 +16,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   集合の書き方: [
     {
-      label: 'ずらした写しがつながる瞬間 — 長さ a の区間 A（青）を、B の 3 点（緑）の分だけずらして集めたのが A + B（赤）。a が 2 になった所ですき間が消える（右の端はいつも入らない。a を ▶）',
+      label: 'ミンコフスキー和（区間と 3 点の集合）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -34,7 +34,7 @@ export const SAMPLES: ViewSamples = {
   ],
   凸と不等式: [
     {
-      label: '円板の幅だけ太らせる — 四角形 K（橙）の点の 1 つずつに半径 r の円板を置いて集めると、角の丸い K + D（青）。その縁は、K からの距離がちょうど r の線（赤）と重なる（r を ▶。頂点は P を書き換える）',
+      label: 'ミンコフスキー和（四角形と円板）',
       flat: true,
       openFolder: true,
       play: 'r0',
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '長さの測り方を変えると、丸の形が変わる — 原点からの p ノルムが 1 以下の点（青）。p = 1 でひし形（緑）、p = 2 で円、大きくすると正方形（灰）へふくらむ（p を ▶、s で縁の点を回す）',
+      label: 'p ノルムの単位閉球（ひし形・円板・正方形）',
       flat: true,
       openFolder: true,
       play: 'p',

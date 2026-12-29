@@ -138,7 +138,7 @@ const TEXT: [string, Flat, Flat][] = [
   ['行 2 の濃さを 100% に戻しました', base, flat(second({ opacity: 0.4 }))],
   ['行 2 を表示に戻しました', base, flat(second({ visible: false }))],
   ['行 2 の式を戻しました', base, flat([[1, row('a=3')], [2, row('y=x')]])],
-  ['行 2 の影と断面の札を戻しました', base, YES[5][1]],
+  ['行 2 の射影と断面の札を戻しました', base, YES[5][1]],
   ['行 2 の見せ方を戻しました', base, flat(second({ edges: true }))],
   ['回転 xw = 0° に戻しました', base, YES[1][1]],
   ['4次元の遠近感を 40% に戻しました', base, YES[2][1]],

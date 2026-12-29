@@ -15,12 +15,12 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 誤差関数・フレネル積分・ベッセル関数 ----
     {
-      label: 'erf x · erfc y の面 — x の向きには −1 から 1 へ、y の向きには 2 から 0 へ、なめらかな段が 2 つ掛け合わさる',
+      label: '誤差関数と相補誤差関数の積',
       view: { dims: 3, half: 2.5, xy: [-3, 3, -3, 3] },
       items: [{ latex: String.raw`z = \operatorname{erf}(x)\operatorname{erfc}(y)`, options: { color: '#2d70b3', heightColor: 'signed' } }],
     },
     {
-      label: 'クロソイド (C(t), S(t)) を高さ 0.1t で持ち上げた曲線 — 曲率が t に比例して増え、両端は (±½, ±½) のまわりを巻きながら近づく',
+      label: 'クロソイド曲線（フレネル積分）',
       view: { dims: 3, half: 1 },
       items: [
         {
@@ -30,7 +30,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ベッセル関数を混ぜた同心の波 J₀(r) − ½Y₁(r + ½) — 中心で盛り上がり、外へ行くほど振れ幅が 1/√r で小さくなる',
+      label: 'ベッセル関数 J₀ と Y₁ を合わせた同心円状の波',
       view: { dims: 3, half: 2, xy: [-12, 12, -12, 12] },
       items: [
         {
@@ -42,25 +42,25 @@ export const GROUP: SampleGroup = {
 
     // ---- 球面調和関数と原子の軌道 ----
     {
-      label: '|Y₃²| を半径にした面 — 大きさだけを取ると φ による回り方が消え、z 軸のまわりの回転体（上下 2 つの輪）になる',
+      label: '球面調和関数 Y₃² の絶対値（回転体）',
       view: { dims: 3, half: 0.5 },
       items: [{ latex: String.raw`r = \left| Y_3^2(\phi, \theta) \right|`, options: { color: '#6042a6' } }],
     },
     {
-      label: '水素原子の 3d_{z²} の形 (3z² − r²)e^{−r/3} = 0.05 — 値が正の側の等値面は、z 軸に沿った上下 2 つの細長い房（節の円錐 3z² = r² の内側。腰の輪の側は負の値）',
+      label: '水素原子の 3d 軌道の等値面（3z² − r²）',
       view: { dims: 3, half: 35 },
       items: [{ latex: String.raw`(3z^2 - (x^2+y^2+z^2)) e^{-\sqrt{x^2+y^2+z^2}/3} = 0.05`, options: { color: '#fa7e19' } }],
     },
 
     // ---- 直交多項式 ----
     {
-      label: 'エルミート関数 H₄(x)e^{−x²/2} — 零点が 4 つの振動を、ガウスの包みが外側で 0 に押さえる（調和振動子の 4 番目の励起状態）',
+      label: 'エルミート関数（調和振動子の固有関数）',
       flat: true,
       view: { dims: 3, half: 14, xy: [-6, 6, -14, 14] },
       items: [{ latex: String.raw`y = H_4(x) e^{-x^2 / 2}`, options: { color: '#c74440' } }],
     },
     {
-      label: 'チェビシェフ多項式 T₇ — [−1, 1] では零点が 7 つ、±1（灰色）に 8 回同じ振れ幅で触れ、その外では急に伸びる',
+      label: 'チェビシェフ多項式 T₇',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.5 },
@@ -71,13 +71,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ルジャンドル多項式 P₅ = (63x⁵ − 70x³ + 15x)/8 — [−1, 1] に零点が 5 つ、端では P₅(±1) = ±1',
+      label: 'ルジャンドル多項式 P₅',
       flat: true,
       view: { dims: 3, half: 1.3 },
       items: [{ latex: String.raw`y = \frac{1}{8}(63x^5 - 70x^3 + 15x)`, options: { color: '#388c46' } }],
     },
     {
-      label: 'ラゲール多項式 L₃ に e^{−x/2} を掛けた関数 — x > 0 に零点が 3 つ（約 0.42・2.29・6.29）あり、その後ゆっくり 0 へ',
+      label: 'ラゲール多項式 L₃ と指数関数の積',
       flat: true,
       view: { dims: 3, half: 2, xy: [-1, 16, -2, 2] },
       items: [{ latex: String.raw`y = \frac{1}{6}(6 - 18x + 9x^2 - x^3)e^{-x/2}`, options: { color: '#6042a6' } }],
@@ -85,19 +85,19 @@ export const GROUP: SampleGroup = {
 
     // ---- 楕円関数・楕円積分・超幾何関数 ----
     {
-      label: 'ヤコビの楕円関数の積 sn(x, 0.7)·cn(y, 0.7) — sin x cos y に似た、縦横に周期的な山と谷の並び',
+      label: 'ヤコビの楕円関数 sn と cn の積',
       view: { dims: 3, half: 3, xy: [-8, 8, -8, 8] },
       items: [{ latex: String.raw`z = \operatorname{sn}(x, 0.7) \operatorname{cn}(y, 0.7)`, options: { color: '#2d70b3', heightColor: 'signed' } }],
     },
     {
-      label: '超幾何関数 ₂F₁(½, ½; 1; x) — x = 0 で 1、x → 1 で対数のようにゆっくり無限大へ（x < 1 の所だけ）',
+      label: '超幾何関数 ₂F₁(½, ½; 1; x)',
       flat: true,
       view: { dims: 3, half: 2, xy: [-3, 1.5, -0.5, 3] },
       items: [{ latex: String.raw`y = {}_2F_1\left(\frac{1}{2}, \frac{1}{2}; 1; x\right)`, options: { color: '#c74440' } }],
     },
     {
       // 2 行目は足した行（同じ級数を超幾何関数で閉じた形）
-      label: '完全楕円積分 K の級数を 11 項で止めたもの — |x| < 0.9 ほどでは本当の値（灰色。(π/2)₂F₁(½, ½; 1; x²)）と重なるが、本当の値が無限大になる x = ±1 では有限のまま',
+      label: '完全楕円積分 K の級数の部分和（11 項）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-1.3, 1.3, 0, 4] },
@@ -112,12 +112,12 @@ export const GROUP: SampleGroup = {
 
     // ---- ガンマ・ベータ・ディガンマ ----
     {
-      label: 'ベータ関数 B(x, y) = Γ(x)Γ(y)/Γ(x + y) — 正の所では軸に近づくと無限大、x と y を入れ替えても同じ（y = x の面で鏡映し）',
+      label: 'ベータ関数（ガンマ関数による表示）',
       view: { dims: 3, half: 4, xy: [0.05, 4, 0.05, 4] },
       items: [{ latex: String.raw`z = \frac{\Gamma(x)\Gamma(y)}{\Gamma(x+y)}`, options: { color: '#fa7e19' } }],
     },
     {
-      label: 'ディガンマ関数 ψ = Γ′/Γ — 0, −1, −2, … に極があり、極の間に零点が 1 つずつ（正の零点は Γ の最小の所 x ≈ 1.46）',
+      label: 'ディガンマ関数（ガンマ関数の対数微分）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`y = \frac{\Gamma'(x)}{\Gamma(x)}`, options: { color: '#2d70b3' } }],
@@ -125,25 +125,25 @@ export const GROUP: SampleGroup = {
 
     // ---- 複素数の特殊関数 ----
     {
-      label: 'ランベルトの W 関数（主枝）の実部 Re W(x + iy) — 負の実軸の −1/e より左が枝の切れ目。実部は続くが面に折れ目ができる（虚部は跳ぶ）',
+      label: 'ランベルトの W 関数（主枝の実部）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = \operatorname{Re}\left(W(x + iy)\right)`, options: { color: '#388c46' } }],
     },
     {
-      label: '二重対数 Li₂(x + iy) の虚部 — 実軸の 1 より右に枝の切れ目があり、上下で値が ±π ln x ずつ食い違う',
+      label: '二重対数関数 Li₂ の虚部と分岐切断',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = \operatorname{Im}\left(\operatorname{Li}_2(x + iy)\right)`, options: { color: '#6042a6' } }],
     },
 
     // ---- 板の振動・波 ----
     {
-      label: '正方形の板の節線（クラドニ図形）— 振動の型 (3, 5) と (5, 3) の差が 0 になる線。対角線 y = x も必ず節線になる',
+      label: 'クラドニ図形（正方形板の節線の近似）',
       flat: true,
       view: { dims: 3, half: 1 },
       items: [{ latex: String.raw`\cos(3\pi x)\cos(5\pi y) - \cos(5\pi x)\cos(3\pi y) = 0`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'KdV 方程式の 2 つのソリトン（t を ▶）— 高く速い波が低い波に追いつき、重なった後も形を保って抜ける（抜けた後、高い波は少し前へ、低い波は少し後ろへずれる）',
+      label: 'KdV 方程式の 2 ソリトン解（追い越しと位相のずれ）',
       play: 't',
       openFolder: true,
       view: { dims: 3, half: 2.5, xy: [-12, 12, -2, 2] },
@@ -158,13 +158,13 @@ export const GROUP: SampleGroup = {
 
     // ---- 統計力学の分布の形 ----
     {
-      label: 'プランクの放射の形 x³/(eˣ − 1) — 山は x ≈ 2.82（ウィーンの変位則）、遠くでは eˣ に負けて 0 へ',
+      label: 'プランク分布 x³/(eˣ − 1) とウィーンの変位則',
       flat: true,
       view: { dims: 3, half: 1, xy: [-1, 12, -0.3, 1.6] },
       items: [{ latex: String.raw`y = \frac{x^3}{e^x - 1}`, options: { color: '#c74440' } }],
     },
     {
-      label: 'フェルミ・ディラック分布 1/(e^{(x − 1)/T} + 1) — 温度 T を 0 に近づけると x = 1 での段に、上げるとなだらかに（どの T でも x = 1 で ½）',
+      label: 'フェルミ–ディラック分布と温度',
       flat: true,
       openFolder: true,
       play: 'T',
@@ -175,13 +175,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ボース・アインシュタイン分布 1/(e^{x − 1} − 1) — x = 1 に近づくと無限大（x < 1 の側は負の値の枝）',
+      label: 'ボース–アインシュタイン分布と発散',
       flat: true,
       view: { dims: 3, half: 3, xy: [-2, 6, -3, 3] },
       items: [{ latex: String.raw`y = \frac{1}{e^{x - 1} - 1}`, options: { color: '#388c46' } }],
     },
     {
-      label: 'ルジャンドル多項式を母関数から — 1/√(1 − 2xt + t²) を t で展開した tⁿ の係数が Pₙ(x)。n を動かしても、いつも (1, 1) を通り、[−1, 1] では −1 と 1 の間に収まる',
+      label: 'ルジャンドル多項式の母関数',
       flat: true,
       openFolder: true,
       play: 'n',

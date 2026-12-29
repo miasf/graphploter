@@ -31,7 +31,7 @@ const ROW_KEYS: [RegExp, string][] = [
   [/^(rotation|center|rotGroup|rotRates)$/, '回転'],
   [/^(coordSys|mapCoord)$/, '座標系'],
   [/^folder$/, 'フォルダ'],
-  [/^shadow$/, '影と断面の札'],
+  [/^shadow$/, '射影と断面の札'],
   [/^(complexRow|complexMode|complexZ)$/, '複素数の見方'],
   [/^multiRow$/, '多変数の見方'],
   [/^(riemann|integral\w*)$/, '積分の図'],

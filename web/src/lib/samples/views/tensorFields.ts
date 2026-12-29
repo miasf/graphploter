@@ -14,7 +14,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: 'ものさしを替えたのに、目盛りを直し忘れると — 青い矢印は動かないのに、基底を a・b で変えると成分（赤）は変わる。長さは、目盛りの表 G も一緒に変えたときだけ元のまま',
+      label: '基底変換と計量テンソル（G = PᵀP）',
       openFolder: true,
       flat: true,
       view: { dims: 3, half: 4 },
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 周しても、向きは半分しか回らない — 点ごとに、いちばん伸びる向きに棒を引いた。真ん中の ○ のまわりを 1 周すると、棒は半回転だけ。c を大きくすると、破線（縮んで裏返る向き）が消えて楕円になる',
+      label: '対称テンソル場の特異点（主方向の指数 1/2）',
       openFolder: true,
       flat: true,
       view: { dims: 3, half: 4 },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '輪が閉じないものさし — 長さの 2 乗が負にもなる計量では、「長さ 1 の輪」は双曲線になる。うすい線は長さが 0 の向き。k を動かすと、右と左で円錐が逆に傾く',
+      label: '不定計量の単位曲線とヌル方向（双曲線）',
       openFolder: true,
       flat: true,
       view: { dims: 3, half: 4 },
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '曲がり具合は、面の中だけで測れる — ドーナツの面の上の長さの表 g だけから、曲率 K が出る。外側は丸く（正）、内側はくらの形（負）。b で太さの比を変えても、緑の式はいつも正しい',
+      label: 'ガウスの驚異の定理（トーラスの計量とガウス曲率）',
       openFolder: true,
       view: { dims: 3, half: 4 },
       items: [

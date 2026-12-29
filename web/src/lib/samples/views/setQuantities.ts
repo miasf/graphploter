@@ -17,7 +17,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   集合の書き方: [
     {
-      label: '重なりを写すと、像の重なりより小さい — x² で、A（青）と B（緑）の重なりだけを写したのが左の橙、別々に写して重なりを取ったのが右の赤。左右の符号違いが同じ値になるので右のほうが長く、b が左の端に着いて B が A を全部含んだときだけ等しい（b を ▶）',
+      label: '共通部分の像と像の共通部分',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '余りが同じものを 1 つにまとめる — 0 から 11 までを、差が n で割り切れるものどうしで類に分けた商。同じ類は同じ色の弧でつながり、類の数はちょうど n 個（n を ▶。∼ の決まりを書き換えると、同値関係でない所を指して断る）',
+      label: 'n を法とする合同と商集合',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
   ],
   凸と不等式: [
     {
-      label: 'いちばん離れた 2 点が、縦から横へ乗り換える — 横の半径 a、縦の半径 1 の楕円板の直径（太い線と、両端の赤い点）。a が 1 より小さい間は縦の 2 で変わらず、1 を越えると横へ移って 2a になる（a を ▶）',
+      label: '集合の直径（楕円板の最も離れた 2 点）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -66,7 +66,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '測度とルベーグ積分': [
     {
-      label: '正と負が打ち消し合う前の大きさ — 符号の変わる重さ ν（青）と、負の所を折り返した |ν|（橙）。区間の全体の ν は正と負が相殺し、|ν| は両方をそのまま足す。下の 2 行は、正の部分 ν⁺ と負の部分 ν⁻ の和と差で、|ν| と ν の全体に合う（c で符号の変わる所を動かす。▶）',
+      label: '符号付き測度と全変動（ジョルダン分解）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -80,7 +80,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '波どうしの直交 — sin(kx) と sin(2x) の積（灰）を 1 周期で足した内積（赤い高さ）。k が 2 のときだけ大きく残り、ほかの整数では、積の山と谷がちょうど打ち消し合って 0 になる（k を ▶）',
+      label: 'L² 内積と直交性（sin kx と sin 2x）',
       flat: true,
       openFolder: true,
       play: 'k',

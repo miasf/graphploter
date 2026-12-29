@@ -8,7 +8,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '矢印の先が「全部」P に入る点 — ● は、出ている矢印の行き先がどれも P（m と n）に入る点。点をたたくと、入る・入らない理由の矢印が光る。5 は出口が無いので、P をどう選んでもいつも ●。隠してある行は「どれかが P に入る」のほうで、5 はそちらには入らない',
+      label: '様相論理の □ と ◇（矢印の行き先の条件）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2, 2, -1.8, 1.8] },
@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '「近い」は、つなぐと遠くなる — 差が k 以下の数どうしを矢印で結ぶ。k = 1 だと 0 → 1 → 2 と行けるのに 0 → 2 は無い。その穴を突く集合 P が ● で、□P に入るのに □□P に入らない点が図に出る。k を 0 か 4 にすると穴が無くなり、式はどの P でも成り立つ',
+      label: '様相論理の公理 4 と推移的な関係',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2, 2, -1.8, 1.8] },
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '「p でない、または p でなくはない」が破れる枝分かれ — 根 0 から m 本の枝が出る。上の点で決まったことは、その先でも変わらない。枝が 1 本なら成り立ち、2 本からは、片方の枝だけで p が決まるので、分かれる前の 0（○）ではどちらとも言えない',
+      label: '弱い排中律 ¬p ∨ ¬¬p（クリプキモデル）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-2.4, 2.4, -1.4, 1.6] },
@@ -50,7 +50,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 回否定すると、点の穴だけが埋まる — 高さ 2 が、−1 から 0 までと 0 から a までの 2 つの区間 U。高さ 1 が U の外の内側（¬U）、高さ 0 がもう 1 回（¬¬U）。0 の 1 点の穴は ¬¬U で埋まるので、U には戻らない。a を動かすと右の端がそろって動く',
+      label: '開集合の二重否定（閉包の内部）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-3, 3, -1, 3] },
@@ -67,7 +67,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 本の直線で、かっこを外すと答えが変わる — 左の円は「a と、b と c の張る平面」の交わりで、直線 a が残る。右の円は「a と b の交わり」と「a と c の交わり」を張ったもので、真ん中の 1 点だけ。p で c を回すと、a か b に重なった瞬間（p = 0、1/4、1）だけ両方が同じになる',
+      label: '部分空間の束と分配法則（平面の 3 直線）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5.4, xy: [-5.4, 5.4, -3, 2.8] },

@@ -17,7 +17,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   関係と写像: [
     {
-      label: '行き先からはみ出したら、写像ではない — 1 から 6 を n で割った余りへ写す。n = 3 なら 3 に届かず、n = 4 でちょうど全部に届き、n = 5 では 4 が行き先の集合の外へ出る（n を ▶。点を押すと、そこへ来る元が光る）',
+      label: '余りの写像と終域（x mod n）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '定義域を切り詰めると、1 対 1 になる — 同じ x² でも、入口を [a, 2] にすると性質が変わる。a < 0 では同じ高さに 2 回届き、a = 0 で 1 対 1 で全部に届き、a > 0 では 0 に届かなくなる（a を ▶。横の線はつかんで動かせる）',
+      label: '定義域の制限と全単射（x²）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '続けて写すと、どこへ着くか — 1 から 4 を k だけずらしてから、偶数か奇数かで分ける。1 つずらすだけで、0 に着く元と 1 に着く元がそっくり入れ替わる（k を ▶。右の点を押すと、道をさかのぼる）',
+      label: '有限集合の写像の合成（偶奇への対応）',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -61,7 +61,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '写像を全部並べて、数える — {1, 2, 3} から 0, …, n−1 への写像は n³ 個。そのうち行き先の全部に届くものは、n = 2 なら 6 個、n = 3 なら 6 個（n を ▶）',
+      label: '有限集合の間の写像の個数（全射の個数）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -76,7 +76,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '行って戻ると、増えるか減るか — 区間 A = [p, 2] を x² で写して引き戻す（赤）と、もとの A（青）より広がる。p が −2 のときだけ、ちょうど戻る（p を ▶）',
+      label: '像の逆像 f⁻¹(f(A)) と元の集合',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -95,7 +95,7 @@ export const SAMPLES: ViewSamples = {
   ],
   集合の書き方: [
     {
-      label: 'どの 2 つも重ならないか — 3 本の区間 A₁, A₂, A₃ は、左の端が 1 ずつ進む。長さ h が 1 を超えると、隣どうしが重なり始めて、「互いに素」が偽になる（h を ▶。下の行に、重なる 2 つの番号が出る）',
+      label: '互いに素な集合族とド・モルガンの法則',
       flat: true,
       openFolder: true,
       play: 'h',

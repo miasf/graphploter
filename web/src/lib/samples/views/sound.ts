@@ -10,7 +10,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   '金融・生物・音・暗号': [
     {
-      label: 'うなりを聞く — 441 Hz と 444 Hz を重ねると、式の下の「聞く」で 1 秒に 3 回、音が大きくなったり消えたりする（x = 1/6 で消える）。灰色は大きさの変わり方（b を 441 に近づけると、うなりが遅くなる）',
+      label: 'うなり（441 Hz と 444 Hz の波の和）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 0.4, xy: [0, 0.4, -0.15, 0.15] },
@@ -22,7 +22,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分の式を聞く — f(x) を好きな式に書き換えて「聞く」を押す（x が時刻。1 秒に 20 回から 20,000 回揺れる式が聞こえる）。初めは、はじいた弦のように減っていく音。大きさは自動でそろうので、1/100 倍でも同じに聞こえる',
+      label: '関数の音による再生（倍音と減衰）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 0.04, xy: [0, 0.04, -0.02, 0.02] },
@@ -34,7 +34,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数列: [
     {
-      label: '周期から乱れへ、を聞く — ロジスティック写像の値を音の高さにする。r = 3.2 では 2 つの高さをくり返し、3.5 で 4 つ、3.9 ではくり返しの無い旋律になる（r を変えて「聞く」）',
+      label: 'ロジスティック写像の可聴化（周期とカオス）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.5, 33, -0.1, 1.1] },
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
   ],
   フーリエ: [
     {
-      label: '倍音を足して、のこぎり波の音にする — N = 1 は笛のような音、N を増やすと弦や管のような明るい音に近づく（灰色が、限りなく足した形）',
+      label: '倍音の合成（220 Hz ののこぎり波）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 0.015, xy: [0, 0.015, -0.006, 0.006] },
@@ -60,7 +60,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数論と保型形式: [
     {
-      label: '3 のべき乗を 17 で割った余りの旋律 — 16 個の音がすべて違い、17 個目から同じ旋律をくり返す（3 は 17 の原始根）。3 を 2 に変えると、8 個でくり返す',
+      label: '3 の累乗の余りの可聴化（17 の原始根）',
       flat: true,
       view: { dims: 3, half: 1, xy: [-0.5, 33, -1, 18] },
       items: [{ latex: String.raw`p_n=\operatorname{mod}\left(3^n,17\right)`, options: { color: '#6042a6', view: { 'panel.sound': true, soundSeconds: 5 } } }],

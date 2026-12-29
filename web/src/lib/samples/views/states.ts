@@ -8,7 +8,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   物理: [
     {
-      label: 'エネルギーの式 H(q, p) から動かす振り子 — H を位置 q と勢い p で微分すると動きが決まる。H のグラフは平らなまま（H を自分の式に替えて試せる。初めの点もつかめる）',
+      label: '振り子のハミルトン方程式とエネルギー保存',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4, 4, -3, 3] },
       items: [
@@ -17,7 +17,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '回り合う 2 つの星 — 引き合う力だけを書いた系。大きい星 m = 3 と小さい星 1 が、重心のまわりを同じ周期で回る（m のスライダーを動かすと、軌道の形が変わる）',
+      label: '二体問題（重心のまわりを回る 2 つの星）',
       flat: true,
       view: { dims: 3, half: 4 },
       items: [
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '感染の広がり S・I・R — うつる速さ β と治る速さ γ で、感染している人 I の山の高さと時期が変わる。3 つの和は変わらない',
+      label: 'SIR モデルの時間変化（感染率と回復率）',
       flat: true,
       view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.8] },
       items: [
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '頭打ちになる増え方 — 初めは倍々に増え、上限 K の半分を過ぎると鈍る（初めの点をつかんで動かせる。縦は 1000 まであるので、縦の倍率を 0.013 にしてある）',
+      label: 'ロジスティック方程式と環境収容力',
       flat: true,
       view: { dims: 3, half: 10, xy: [-1, 15, -60, 1160] },
       aspect: 0.013,
@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '刻みの粗い計算を比べる — ばねの動き q″ = −q を h = 0.1 で解く。オイラーは外へ広がり、半陰的オイラーは輪のそばを行き来する（式も見張る量も自分のものに替えて試せる）',
+      label: 'オイラー法と半陰的オイラー法の比較（ばねの振動）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -70,7 +70,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '刻みを大きくすると暴れるオイラー法 — 番号 i の成分は e^{−it} で 0 へ近づくのに、h i > 2 になった番号から、1 歩ごとに符号を変えて大きくなる（h を 0.5 の前後で動かす）',
+      label: 'オイラー法の安定性と刻み幅',
       flat: true,
       view: { dims: 3, half: 3, xy: [-0.4, 6.4, -3, 3] },
       items: [
@@ -83,7 +83,7 @@ export const SAMPLES: ViewSamples = {
   ],
   常微分方程式: [
     {
-      label: '順に進む反応 A → B → C — 途中の物質 B の濃さは、いったん増えてから減る。k と m のどちらが大きいかで、山の高さが変わる',
+      label: '逐次反応 A → B → C の濃度変化',
       flat: true,
       view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1] },
       items: [
@@ -96,7 +96,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '端を止めたばねの列 — n 個のおもりが、両隣との差に引かれて動く。初めの形が sin なら、形を保ったまま、どれも同じ周期で揺れる（k を変えると、山の数と周期が変わる）',
+      label: '両端を固定したばねの連成振動（固有モード）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.8, 20.8, -1.6, 1.6] },
       aspect: 5,
@@ -110,7 +110,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '輪につないだ連立 — 隣どうしの差で動き、端の番号は反対側の端につながる。1 つ目だけ 1 で始めても、2 乗の和（赤の線）はずっと 1 のまま',
+      label: '交代行列の線形微分方程式（2 乗和の保存）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.4, 10.4, -1.1, 1.3] },
       aspect: 3,

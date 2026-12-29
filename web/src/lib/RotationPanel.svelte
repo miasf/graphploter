@@ -21,7 +21,7 @@
     onRotate: (rotation: number[], center: number[]) => void
     /** 再生中（角度を自動で動かしている）回転の番号 */
     playing: number[]
-    /** 再生の速さの比（座標の組 '0.3' → 比。無ければ 1。決めるのは［影と断面］の札の［回す］） */
+    /** 再生の速さの比（座標の組 '0.3' → 比。無ければ 1。決めるのは［射影と断面］の札の［回す］） */
     rates?: Record<string, number>
     onPlay: (k: number) => void
     /** 再生を止める（リセットしたとき） */

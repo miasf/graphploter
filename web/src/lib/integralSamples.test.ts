@@ -42,18 +42,18 @@ const view = (s: (typeof samples)[number]) => integralDisplay(s.items[0].latex, 
   check('半円は曲面の濃さ 0.6・帯', by(/半円/).integralView?.surface === 0.6 && by(/半円/).integralView?.bands === 8)
 }
 {
-  const t = by(/複数の積分/)
+  const t = by(/2 つの定積分の和/)
   check('対象は 2 つ目', integralTargets(t.items[0].latex).length === 2 && t.integralView?.target === 1)
 }
 {
-  const v = view(by(/薄切り/))
-  check('薄切りは断面を出す', !!v && !('error' in v) && v.section !== undefined && by(/薄切り/).integral === 0.5)
+  const v = view(by(/累次積分と断面積/))
+  check('薄切りは断面を出す', !!v && !('error' in v) && v.section !== undefined && by(/累次積分と断面積/).integral === 0.5)
 }
 {
-  const v = view(by(/平らに広げる/))
+  const v = view(by(/角度の平面に広げる/))
   check('球は平らに広げられる・色は f · J', !!v && !('error' in v) && v.flatten?.kind === 'both')
 }
-for (const re of [/F = \(−y, x\)/, /F = \(1, 0\)/, /折れ線/]) {
+for (const re of [/単位円と回転する場/, /単位円と一様な場/, /折れ線/]) {
   const v = view(by(re))
   check(`${re} は幕を広げられる`, !!v && !('error' in v) && !!v.curtain)
 }
@@ -61,7 +61,7 @@ for (const re of [/sin t dt/, /1\/t dt/, /cos\(t²\)/]) {
   const v = view(by(re))
   check(`${re} は累積関数`, !!v && !('error' in v) && v.accum !== undefined)
 }
-check('持ち上げは z = f を再生', by(/持ち上げる/).playLift === true && by(/持ち上げる/).items[0].options?.heightColor === 'viridis')
+check('持ち上げは z = f を再生', by(/sin x cos y の色分け/).playLift === true && by(/sin x cos y の色分け/).items[0].options?.heightColor === 'viridis')
 
 if (failed > 0) throw new Error(`integralSamples.test.ts: ${failed} 件 NG`)
 console.log('integralSamples.test.ts: ok')

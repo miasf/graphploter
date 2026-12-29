@@ -136,7 +136,7 @@ const touch = async (page, k, x, y, dx = 0, dy = 0) => {
     check('console の誤り', page.errors, [])
     await page.context().close()
   }
-  for (const [latex, want] of [['e^z', 'z → ∞ のとき f(z) の行き先は、1 つに決まりません'], ['z^2', 'z → ∞ のとき f(z) → ∞'], ['\\sqrt{z}', 'z → ∞ のとき f(z) → ∞']]) {
+  for (const [latex, want] of [['e^z', 'z → ∞ のとき f(z) の像は、1 つに決まりません'], ['z^2', 'z → ∞ のとき f(z) → ∞'], ['\\sqrt{z}', 'z → ∞ のとき f(z) → ∞']]) {
     const page = await open(browser)
     await start(page, latex)
     await press(page, '.complex-more button', 'リーマン球')

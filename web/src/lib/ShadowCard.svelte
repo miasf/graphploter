@@ -74,9 +74,9 @@
   const high = $derived(dims >= 5)
   const hiddenAxes = $derived(Array.from({ length: dims }, (_, k) => k).filter((k) => !axes.includes(k)))
   const nameOf = (k: number) => prettyName(coordName(k))
-  /** 影と断面・断面を並べる・断面の表・2 座標ずつ・回す */
+  /** 射影と断面・断面を並べる・断面の表・2 座標ずつ・回す */
   let view = $state<'cut' | 'many' | 'table' | 'pairs' | 'turn'>('cut')
-  const VIEWS = [['cut', '影と断面'], ['many', '断面を並べる'], ['table', '断面の表'], ['pairs', '2 座標ずつ'], ['turn', '回す']] as const
+  const VIEWS = [['cut', '射影と断面'], ['many', '断面を並べる'], ['table', '断面の表'], ['pairs', '2 座標ずつ'], ['turn', '回す']] as const
   const many = $derived(view === 'many')
 
   // ---- 回す: 2 つの座標平面の同時の回転（本体の図の回転角をそのまま動かす。中身は rotationPlay.ts） ----
@@ -451,7 +451,7 @@
     }
     return r.plane(at([0, 0, 0, 0]), at([1, 0, 0, 0]), at([0, 1, 0, 0]), [[0, 0]]) ? f : null
   }
-  /** 影の図が無いわけ。見えている座標で値の変わらない式（w² = 1 など）なら、1 点の上に値があれば、調べた点は全部入る */
+  /** 影の図が無いわけ。見えている座標で値の変わらない式（w² = 1 など）なら、1 点の上に値があれば、調べた点はすべて含む */
   const shadowBlank = $derived.by(() => {
     if (!shadow || shadow.shape || shadow.blank || placed || squash.length > 1 || !relation?.ready) return shadow?.blank ?? null
     const fields = fieldsOn(squash[0])
@@ -469,7 +469,7 @@
   })
   const CANNOT = 'この式では調べられません'
   const SEARCH = '隠れた座標の組を探しています'
-  const EARLY = '影を計算中です。出たら、もう一度押してください'
+  const EARLY = '射影を計算中です。表示されてから、もう一度押してください'
   $effect(() => {
     if (shadow) untrack(() => { if (picked?.note === EARLY) picked = null })
   })
@@ -486,7 +486,7 @@
       // 影の図が無いときは、空と分かっているのでなければ「重なっていない」とは言わない
       // 等式が 2 本以上なら、押した所の近くに図形の点が無いだけで「調べられません」になる。影の図があれば、当たっていない
       if (picked?.note === CANNOT && shadow.shape && hard) picked = null
-      const note = shadow.shape || shadowBlank === 'empty' ? 'ここには重なっていない' : '影の図が無いので、重なるかどうかは分かりません'
+      const note = shadow.shape || shadowBlank === 'empty' ? 'ここには重なっていない' : '射影の図が無いので、重なるかどうかは判定できません'
       if (placed || !relation || !(picked?.some || picked?.note)) picked = { ...empty, point: null, key: pickKey, note }
       return
     }
@@ -990,14 +990,14 @@
   }
 </script>
 
-<!-- ［影と断面］の「範囲」の行のぶん。見方を替えても、札の高さと位置が変わらないように -->
+<!-- ［射影と断面］の「範囲」の行のぶん。見方を替えても、札の高さと位置が変わらないように -->
 {#snippet spare()}
   <div class="bar" aria-hidden="true"></div>
 {/snippet}
 
 <svelte:window onpointerdowncapture={forget} onkeydowncapture={forget} />
 
-<div class="shadow-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - 52}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の影と断面">
+<div class="shadow-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - 52}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の射影と断面">
   {#if narrow}
     <button type="button" class="size" aria-label={opened ? '小さくする' : '大きくする'} title={opened ? '小さくする' : '大きくする'} onclick={() => (opened = !opened)}>{opened ? '⤡' : '⤢'}</button>
   {/if}
@@ -1009,7 +1009,7 @@
           {#each VIEWS.filter(([id]) => high || (id !== 'table' && id !== 'pairs')) as [id, name] (id)}<option value={id}>{name}</option>{/each}
         </select>
       {:else}
-      <button type="button" aria-pressed={view === 'cut'} onclick={() => show('cut')}>影と断面</button>
+      <button type="button" aria-pressed={view === 'cut'} onclick={() => show('cut')}>射影と断面</button>
       <button type="button" aria-pressed={many} title="同じ間隔の値で切った断面を並べる" onclick={() => show('many')}>断面を並べる</button>
       <button type="button" aria-pressed={view === 'turn'} title="本体の図を、2 つの座標平面で同時に回す" onclick={() => show('turn')}>回す</button>
       {/if}
@@ -1023,7 +1023,7 @@
     <div class="coords" aria-label="座標の一覧">
       {#each states as c, k (c.name)}
         {#if high && !placed && !oblique && c.state !== 'axis'}
-          <button type="button" class="coord {c.state}" aria-pressed={squash.includes(k)} title={squash.includes(k) ? '影で、この座標をつぶしています。押すと、今の値で止めます' : '影で、この座標を今の値で止めています。押すと、つぶします'} onclick={() => toggleSquash(k)}><i>{c.name}</i> {c.text}</button>
+          <button type="button" class="coord {c.state}" aria-pressed={squash.includes(k)} title={squash.includes(k) ? '射影で、この座標を消しています。押すと、今の値に固定します' : '射影で、この座標を今の値に固定しています。押すと、射影で消します'} onclick={() => toggleSquash(k)}><i>{c.name}</i> {c.text}</button>
         {:else}<span class="coord {c.state}"><i>{c.name}</i> {c.text}</span>{/if}
       {/each}
     </div>
@@ -1066,8 +1066,8 @@
   {:else}
     <div class="panes">
       <div>
-        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '影を計算できません' : !placed && relation && !relation.ready ? '計算中' : '見つからない'} was={shadowOld ? '計算中。前の影' : ''} stale={shadowOld} onTurn={turn} onPick={pick} />
-        <p class="title" class:two={high}>影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
+        <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={shadowShape} section={cutShown} mark={over?.point ?? null} {names} {yaw} {pitch} hollow={!onCut} label="射影" note={!shadow ? '計算中' : shadow.shape ? '' : shadowBlank ? BLANK_TEXT[shadowBlank] : shadow.error ? '射影を計算できません' : !placed && relation && !relation.ready ? '計算中' : '見つからない'} was={shadowOld ? '計算中。前の射影' : ''} stale={shadowOld} onTurn={turn} onPick={pick} />
+        <p class="title" class:two={high}>射影: {view === 'turn' ? angles : high ? `${placed ? hiddenAxes.map(nameOf).join('・') : squash.map((k) => (k === h ? left : nameOf(k))).join('・')} をつぶす` : `${left} の向きにつぶす`}{#if high && !mini}<br />{shadowNote}{/if}</p>
       </div>
       <div>
         <ShadowPane width={side} height={side} center={box.center} half={box.half} shadow={null} section={cutShown} mark={onCut ? (over?.point ?? null) : null} {names} {yaw} {pitch} label="断面" note={cutNote} was={cutOld && `${moving ? '' : '計算中。'}図は ${cutOld}`} stale={!moving && cutOld !== ''} filled={region} onTurn={turn} onPickSection={pickSection} />
@@ -1091,7 +1091,7 @@
           {stopAt >= 0 ? changeText(known.changes[stopAt], open) : known.cut ? '多いので、途中まで' : 'ほかにもあるかもしれない'}
         {/if}
       {:else if !over}
-        {view === 'pairs' ? '選んだ点の、全部の座標を出します' : `影の点を押すと、その上にある ${high ? (placed ? hiddenAxes : squash).map((k) => (k === h ? left : nameOf(k))).join('・') : left} の値を出します`}
+        {view === 'pairs' ? '選んだ点の、すべての座標を表示します' : `射影の点を押すと、対応する ${high ? (placed ? hiddenAxes : squash).map((k) => (k === h ? left : nameOf(k))).join('・') : left} の値を表示します`}
       {:else if over.note}
         {over.note}
       {:else if over.head !== undefined}
@@ -1135,7 +1135,7 @@
     <div class="bar note">{unmatched ? '媒介変数 3 つ以上の図形の、断面の表はまだ出せません' : placed ? (shadow?.shape && shadow.shape.triangles.length === 0 ? '曲線と点の集合は、2 つの座標で切ると、ほとんど空です' : '面を 2 つの座標の値で切った点') : '図を押すと、その 2 つの値で本体も切ります'}</div>
     {@render spare()}
   {:else if !mini && view === 'pairs'}
-    <div class="bar note">{unmatched ? 'ほかの座標をつぶした影。この図形では、点は選べません' : placed ? '点を押すと、全部の図で同じ点が光ります' : 'ほかの座標をつぶした影。点は［影と断面］の影を押して選びます'}</div>
+    <div class="bar note">{unmatched ? 'ほかの座標を消した射影。この図形では、点は選べません' : placed ? '点を押すと、すべての図で同じ点を強調します' : 'ほかの座標を消した射影。点は［射影と断面］の射影を押して選びます'}</div>
     <div class="bar note">{letters ? `左から ${letters.join('・')} の平面。` : ''}どの図も同じ縮尺{placed ? '' : `・${samplingText(dims - 3)}`}</div>
     {@render spare()}
   {:else if !mini}
@@ -1155,12 +1155,12 @@
       <EditableValue value={+sliderValue.toPrecision(6)} chars={6} label="断面の値" onChange={slideTo} />
       <button type="button" class="play" disabled={sliding === h && !linked ? ownCut === null : sliderValue === 0} aria-label="断面の値を初めに戻す" title="{num(sliding === h && !linked ? first : 0)} に戻す" onclick={() => { if (sliding === h && !linked) { halt(); ownCut = null } else slideTo(0) }}>⟲</button>
     </div>
-    <div class="bar" title={linked ? '断面の値のスライダーの両端。影の点の上の値も、この範囲で調べます' : undefined}>
+    <div class="bar" title={linked ? '断面の値のスライダーの両端。射影の点に対応する値も、この範囲で調べます' : undefined}>
       <span class="lead">範囲</span>
       <SliceEnds host={ends} shown={linked ? null : span} chars={cardW < 440 ? 6 : 9} />
     </div>
     <div class="bar normal">
-      <span class="lead" title="切る面 ax + by + … = c の係数。影もこの向きにつぶす">切る向き</span>
+      <span class="lead" title="切る面 ax + by + … = c の係数。射影もこの向きに行う">切る向き</span>
       <span class="numbers">
         {#each normal as v, k (k)}<EditableValue value={+v.toPrecision(3)} chars={4} label="切る向きの {coordName(k)} の成分" onChange={(x) => setNormal(k, x)} />{/each}
       </span>
@@ -1168,7 +1168,7 @@
         <button type="button" disabled={!oblique} title="本体の図も、この向きに回す" onclick={() => { const c = cut / size; onRotation(turned.rotation); own = null; if (placed) ownCut = c; else onSlice(h, c) }}>図へ</button>
         <button type="button" onclick={() => { own = null; ownCut = null }}>戻す</button>
       {:else}
-        <button type="button" class="wide" title="全部の座標を同じだけ使う向き（1, 1, …, 1）で切る" onclick={() => { own = normal.map(() => 1); ownCut = null }}>斜めに切る</button>
+        <button type="button" class="wide" title="すべての座標の係数が等しい向き（1, 1, …, 1）で切る" onclick={() => { own = normal.map(() => 1); ownCut = null }}>斜めに切る</button>
       {/if}
     </div>
   {/if}

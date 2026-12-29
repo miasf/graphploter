@@ -8,7 +8,7 @@ const TREE: [number, number, number, number] = [-3.4, 3.4, -3.2, 3.2]
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: 'ほんの少しの遅れで、値が一瞬だけ落ちる — いちばん下の h は「x が 1 なら 1、x が 0 でも 1」なので、ずっと 1 のはず。ところが ¬x の信号が d だけ遅れると、その間だけ 0 になる（赤い帯）。d を 0 にすると消え、c を 1 にすると（重なりを埋める 1 項を足すと）遅れても落ちない。▶ で時刻を進める',
+      label: '静的ハザードと冗長項',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-3, 7, -1, 6.4] },
@@ -20,7 +20,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '同じ質問のしかたでも、聞く順番で手間が変わる — 上から 1 つずつ変数を見て、実線（1）か破線（0）へ進み、下の箱の値に着く図。x と p、y と q、z と r の「両方が 1」のどれかがあれば 1。下のボタンの「いちばん少ない順」を押すと、丸が 14 個から 6 個に減る。▶ で上の段から 1 段ずつ、同じ部分をまとめる',
+      label: '二分決定図（BDD）と変数の順序',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5.6, xy: [-6.6, 6, -4.6, 4.6] },
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの式が同じ関数か、図の形で見分ける — 変数の順をそろえると、決定図は 1 通りに決まる。青は 3 人の多数決を「2 人ずつの組」で書いた式、紫は「x が賛成なら残りのどちらか、反対なら残りの両方」と書いた式で、図はぴったり重なる。a を 1 にすると別の関数になり、図がずれる',
+      label: '二分決定図による論理式の同値判定',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: TREE },

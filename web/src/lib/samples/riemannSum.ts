@@ -17,7 +17,7 @@ export const GROUP: SampleGroup = {
   title: 'リーマン和とリーマン積分',
   samples: [
     {
-      label: '【定積分・リーマン和】真ん中を選べば、最初からぴったり — まっすぐな線では、どんなに粗い分割でも、真ん中の高さの短冊の和が本当の値 3/2 と同じになる。Δ の点を動かしても値は変わらない（代表点を左端に替えるとずれる）',
+      label: '中点のリーマン和（1次関数の定積分との一致）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2.5, xy: [-1.5, 2.5, -1.5, 2.5] },
@@ -29,7 +29,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【定積分・リーマン和】略した書き方と、開いた書き方 — R(f, Δ) と、それを Σ で書き下した行は、同じ短冊で同じ値になる。Δ の点を動かしても、いつも一緒に変わる。下の行は、幅を 0 に近づけた行き先',
+      label: 'リーマン和の記法（R(f, Δ) と Σ による表示）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.25, xy: [-0.25, 1.25, -0.25, 1.25] },
@@ -42,7 +42,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【回転体・円板法】山を高さで輪切りにして円板を積む — 段の数 m を増やすと、段の体積の和 (π/m)Σ(1 − k/m) が山の体積 π/2 に近づく（m を ▶）',
+      label: '回転放物面の下の体積（水平な円板の和）',
       openFolder: true,
       play: 'm',
       view: { dims: 3, half: 1.2 },
@@ -53,7 +53,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【定積分・積分関数】−1 からの積み上げは、線が 0 を横切る所で折り返す — 下にある間は減り続け、上に出ると増えに変わる。端 b を 1 まで進めると、ちょうど 0 に戻る（b を ▶）',
+      label: '積分関数の増減（y = x を −1 から積分する）',
       flat: true,
       openFolder: true,
       play: 'b',
@@ -67,7 +67,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【広義積分】どこまでも足して、止まるものと止まらないもの — 右の端を伸ばすと、速く減る青い山の合計は 1 で止まり、ゆっくり減る赤い山の合計は限りなく増える（c を ▶）',
+      label: '広義積分の収束と発散（e⁻ˣ と 1/(1 + x)）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -82,7 +82,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【線積分】向きと速さを変えた円 — ∮(−y, x)·dr は逆回りで −2π、速さの違う (cos t², sin t²) で測っても長さは 2π',
+      label: '線積分と曲線の向き（逆回りと速さの変更）',
       flat: true,
       integral: 1,
       view: { dims: 3, half: 2 },
@@ -93,7 +93,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【複素数の値の積分】長さ 1 の向きを足し続けると円を描く — ∫₀ᵀ e^{ix} dx は複素数の点で、T = 2π で出発点に戻り合計 0（T を ▶）',
+      label: '複素数値関数の積分（e^(ix) と円の軌跡）',
       flat: true,
       openFolder: true,
       play: 'T',
@@ -105,7 +105,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【ヤコビアン・極座標への変換】長方形を円の座標で巻いて円板に — 外側の升ほど横に伸ばされるので面積に r が掛かる（s を ▶ で長方形から円板へ）',
+      label: '極座標変換（長方形から円板への変形）',
       flat: true,
       openFolder: true,
       play: 's',
@@ -120,7 +120,7 @@ export const GROUP: SampleGroup = {
     },
     // ---- 値の状態と、順番の入れ替え（文書 41 の CG3） ----
     {
-      label: '【極限と積分の順番】山は細く高くなって消えるのに、面積 1 だけが残る — n を増やすと、どの x でも高さは 0 に近づくのに、塗った面積はいつも 1。先に面積を足すか、先に極限を取るかで答えが違う（n を ▶）',
+      label: '極限と積分の順序交換ができない例（n²xe⁻ⁿˣ）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -134,7 +134,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【累次積分】縦から足すと 1/2、横から足すと −1/2 — 正方形の角 (0, 0) で限りなく高く・深くなる面は、足す順番で答えが変わる。角を a だけ切り取ると、どちらから足しても 0（a を ▶）',
+      label: '累次積分の順序交換ができない例',
       openFolder: true,
       play: 'a',
       view: { dims: 3, half: 1.2, xy: [-0.2, 1.2, -0.2, 1.2] },
@@ -147,7 +147,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【広義積分】減り方をほんの少し遅くすると、面積が急に無限大になる — 1/xᵖ の右へ続く面積は、p > 1 なら 1/(p − 1)、p が 1 になったとたんに +∞（p を ▶）',
+      label: '広義積分の収束条件（1/xᵖ の 1 から ∞ まで）',
       flat: true,
       openFolder: true,
       play: 'p',
@@ -163,7 +163,7 @@ export const GROUP: SampleGroup = {
     },
     // 文書 41 の CG9（波の掛かった広義積分）
     {
-      label: '【広義積分】山がずっと続くと、合計は無限大 — |sin x| の山を、先へ行くほど e⁻ᵃˣ 倍に低くする。a が少しでもあれば合計は決まり、0 にしたとたんに +∞（a を ▶）',
+      label: '減衰する |sin x| の広義積分',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -179,7 +179,7 @@ export const GROUP: SampleGroup = {
     },
     // 文書 41 の CG4（とびとびの積分・分数階の微分）
     {
-      label: '【とびとびの積分】点を詰めると、階段の面積がふつうの積分に近づく — 間が 1/m の点だけで足すと m = 1 で 7、詰めるほど本当の面積 16/3 へ下がっていく（m を ▶）',
+      label: '時間尺度上の積分（離散点の和と通常の積分）',
       flat: true,
       openFolder: true,
       play: 'm',
@@ -194,7 +194,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【分数階の微分】0.5 回だけ微分してみる — 回数 α を 0 から 1 へ動かすと、sin がなめらかに cos へ変わっていく（α を ▶）',
+      label: '分数階微分（sin x の 0 階から 1 階まで）',
       flat: true,
       openFolder: true,
       play: 'alpha',
@@ -208,7 +208,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '【分数階の微分】定数を半分だけ微分すると、約束によって答えが違う — 先に積分する約束（赤）では 0 にならず、先に微分する約束（青）では 0（α を ▶）',
+      label: '定数の分数階微分（リーマン–リウヴィルとカプート）',
       flat: true,
       openFolder: true,
       play: 'alpha',

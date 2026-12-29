@@ -12,7 +12,7 @@ const slider = (name: string, value: number, min: number, max: number, step: num
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: 'さいころ 2 つの和だけを教わったら、1 つ目の目はいくつと思えばよいか — 和 S の値ごとの平均は、いつも S の半分',
+      label: '条件付き期待値（さいころ 2 個の和と 1 個目の目）',
       flat: true,
       view: { dims: 3, half: 7, xy: [-1, 13, -1, 7.5] },
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '背の高い親の子は、親ほどは高くない — 似ている度合い a を動かすと、平均の線が灰色の y = x から横に倒れていく',
+      label: '平均への回帰（相関係数 a の正規分布）',
       flat: true,
       view: { dims: 3, half: 3.6 },
       items: [
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'もう n 回もはずれたのだから、次こそ当たる？ — くじは覚えていないので、あと何回で当たるかの平均（青）はずっと同じ。8 分ほどで来るバスなら、待った分だけ残り（赤）が減る',
+      label: '幾何分布の無記憶性（ポアソン分布との比較）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1.5, 14.5, -1, 9.5] },
       items: [
@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
     },
     // 道に沿った積分（文書 41 の CG5）
     {
-      label: '左の端で測るか、両端の平均で測るか — 同じふらふらの道を足し合わせるのに、答えがいつも T だけずれる（▶ で柱を細くしていくと、ずれが T に近づく）',
+      label: '伊藤積分とストラトノヴィッチ積分（∫ 2W dW）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-0.4, 4.4, -3.2, 3.2] },
       items: [
@@ -63,7 +63,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '勝っても負けても平均 0 の賭け — その時の持ち高を賭け続けた儲けの道（青）は、平均の線（赤）が 0 のまま広がる。∘ を付けた足し方（下の行）だと、平均が上がっていく',
+      label: '伊藤積分のマルチンゲール性（∫ W dW の平均）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-0.8, 8.6, -7, 16] },
       items: [
@@ -75,7 +75,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'だんだん賭け金を上げると、儲けはどう散らばるか — 時刻 t に t 円ずつ賭ける。止める時刻 a を動かすと、釣り鐘の幅が a³/3 の平方根で広がる',
+      label: 'ウィーナー積分の分布（∫₀ᵃ t dW）',
       flat: true,
       view: { dims: 3, half: 2.4, xy: [-2.6, 2.6, -0.5, 2.1] },
       items: [
@@ -89,7 +89,7 @@ export const SAMPLES: ViewSamples = {
     },
     // 相関のある 2 つのブラウン運動（文書 41 の CG9）
     {
-      label: '2 つのふらつきは、どれくらい似ている？ — 横が W、縦が B の道。似ている度合い c を 1 にすると斜めの線に、−1 にすると逆向きの線につぶれる。かけた値の平均は c × 時刻（c を動かす）',
+      label: '相関のあるブラウン運動の積の公式（補正項 cT）',
       flat: true,
       view: { dims: 3, half: 3.4 },
       items: [
@@ -103,7 +103,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '金融・生物・音・暗号': [
     {
-      label: '平均は増えるのに、たいていの人は減っていく値段 — 揺れ b を大きくすると、真ん中の人の線（緑）が下がり、一握りの大当たりが平均（赤）を支える',
+      label: '幾何ブラウン運動の平均と中央値',
       flat: true,
       view: { dims: 3, half: 6, xy: [-0.8, 11, -0.6, 6] },
       items: [
@@ -118,7 +118,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '物理': [
     {
-      label: 'うずを巻いて止まるはずの粒が、揺さぶられて回り続ける — 揺れ b を 0 にすると、きれいなうずになって真ん中で止まる',
+      label: '確率微分方程式の軌道（らせんとノイズ）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [

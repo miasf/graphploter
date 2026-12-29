@@ -1,6 +1,6 @@
 <script lang="ts">
   // 有限和の展開の、式の下の欄（core/src/views/partial_sums.rs）: 本体に描くものを選ぶ欄 1 つと、係数（か重み）の図。
-  // 番号 2 つはマス、1 つは棒。たたくと、その項が選ばれる（exK・exL）。本体の図は計算エンジンが行の文を書き直して描く。
+  // 番号 2 つはマス、1 つは棒。押すと、その項が選ばれる（exK・exL）。本体の図は計算エンジンが行の文を書き直して描く。
   // 欄・図・読み取りの行の高さは、選び方や値によらず同じ（docs/ui-layout.md）
   import type { ViewPanelProps } from './panels'
   import { shortNumber } from './sceneGeometry'

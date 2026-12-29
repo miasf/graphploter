@@ -14,7 +14,7 @@ const slider = (name: string, value: number, min: number, max: number, step: num
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: '平均も散らばりも同じなのに、片側だけへ伸びる — p を動かしても平均 0・分散 1 のまま、3 つ目の数 κ₃ だけが変わる。⚙「展開」の項の数を 2 にすると、灰色の放物線と重なる',
+      label: 'ベルヌーイ分布のキュムラント母関数（標準化と κ₃）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-3, 3, -1, 4] },
       items: [
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 つの積の平均は、2 つずつ組ませる 3 通りだけで決まる — 平均 0 の正規分布の組で、X と Y の共分散 a を動かすと、a の入る組だけが変わる',
+      label: 'イッセルリスの定理（4 変量正規分布の積の期待値）',
       flat: true,
       view: { dims: 3, half: 5.5 },
       items: [
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '掛け算の中に、足し算で書ける分はどれだけある？ — a = 0 なら 1 つずつの効き目は無く、全部が 2 つの組み合わせの効き目。a を大きくして中心をずらすと、1 つずつの効き目（主効果）が現れる',
+      label: '分散分析分解（積の主効果と交互作用）',
       flat: true,
       view: { dims: 3, half: 1.3 },
       items: [
@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '鐘の形にゆれる X の e 乗を、まっすぐな分・曲がる分・…に分ける — n 項までの多項式（赤）。式の下に、元のゆれの大きさの何 % まで届いたかが出る',
+      label: 'エルミート多項式による展開（eˣ と正規分布）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-3.2, 3.2, -1.5, 9] },
       items: [
@@ -56,7 +56,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'その時どきで一番ありそうな場所をつないでも、一番ありそうな道にはならない — 家から出ると行き先が散らばる。q（家にとどまる割合）を 0.95 まで上げると、道（線）は「ずっと家」に変わるが、点の並び「家・駅・駅」とは、やはりそろわない',
+      label: '隠れマルコフモデル（ビタビ経路と時刻ごとの確率）',
       flat: true,
       view: { dims: 3, half: 4.6 },
       items: [

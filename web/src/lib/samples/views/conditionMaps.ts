@@ -14,7 +14,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   '関係と写像': [
     {
-      label: '式に書けなくても、関数は決まる — 「3 乗と自分を足すと x になる数」。縦線をつかんで動かすと、曲線と交わる点はいつも 1 つ。だから g(10) も、傾き g′ も、ふつうの関数と同じに使える',
+      label: '条件で定める関数（y³ + y = x）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 6, xy: [-12, 12, -4, 4] },
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '縦線が 2 回ぶつかったら、関数ではない — 「2 乗すると x になる数」は、x = 4 で −2 と 2 の 2 つ。ボタンで条件を 1 つ足すと、枝が 1 本だけ残って √x になる',
+      label: '関数にならない条件と枝の選択（y² = x）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 6, xy: [-3, 10, -4, 4] },
@@ -38,7 +38,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '惑星は、いつどこにいるか — 時刻 s から角度 E を出す式は無く、「E − a sin E = s」という条件だけがある。▶ で惑星が回り、太陽に近い所ほど速い。a を 0 にすると、円の上を同じ速さで回る',
+      label: 'ケプラーの方程式（惑星の位置と時刻）',
       flat: true,
       play: 's',
       view: { dims: 3, half: 2, xy: [-2.2, 1.4, -1.3, 1.3] },
@@ -52,7 +52,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 つの点から同じ距離にある点は、1 つだけ — 「A, B, C までの長さが全部等しい」という条件が、外側の円の中心を決める。黒い点をつかむと、赤い中心と円がついてくる',
+      label: '三角形の外心（3 点から等距離にある点）',
       flat: true,
       playFrames: false,
       view: { dims: 3, half: 6, xy: [-5, 7, -4, 6] },
@@ -73,7 +73,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '関数や集合を渡す定義': [
     {
-      label: '最大公約数を、割り切りの言葉だけで決める — 「両方を割り切り、ほかの公約数より小さくない数」。計算のしかたは 1 つも書いていないのに、短い名前 gcd と同じ値になる。点の高さは、n と q の最大公約数。q を動かすと、割り切れる所だけが高くなる',
+      label: '最大公約数の定義（公約数の最大のもの）',
       flat: true,
       play: 'q',
       view: { dims: 3, half: 8, xy: [-1, 25, -2, 14] },

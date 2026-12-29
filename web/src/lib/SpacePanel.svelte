@@ -180,7 +180,7 @@
     </div>
   {/each}
   {#if space.dims > 3}
-    <div class="ends-row" title="「固定」の座標のスライダーの両端。影の点の上の値も、この範囲で調べます">
+    <div class="ends-row" title="「固定」の座標のスライダーの両端。射影の点に対応する値も、この範囲で調べます">
       <span class="label">固定の値の範囲</span>
       <SliceEnds host={ends} chars={7} />
       <button

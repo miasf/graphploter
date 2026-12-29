@@ -14,7 +14,7 @@ const PURPLE = '#6042a6'
 export const SAMPLES: ViewSamples = {
   関係と写像: [
     {
-      label: '足すと 0 でも、2 つ来ている — −3 から 3 の 7 つの数を (x − c)² − 1 へ写す。c が整数なら左右の 2 つが同じ点に重なり、c が半端なら重なる相手が変わる。重み x の和は 0 になることがあるが、来る点が無いわけではない（c を ▶。像の点をたたくと、来る元が全部光る）',
+      label: '写像のファイバー（同じ値に写る元の集合）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どこを通って着いたか — 1 から n までの数で、x < y と y < z をつなぐ。組 (x, z) が成り立つ理由になる途中の y は 1 つとは限らず、離れた組ほど多い（n を ▶。平面の点をたたくと、その組の途中の点が全部光る）',
+      label: '関係の合成と中間の元（x < y < z）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -40,7 +40,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '枝分かれした道が、また出会う — 1 から始めて「1 を足す」か「1 を引く」を n 回。行き先は n + 1 個しかないのに道は 2ⁿ 本あり、まん中ほどたくさんの道が合流する（n を ▶。いちばん上の点をたたくと、そこへ来る道が全部光る）',
+      label: '経路の数と二項係数（1 を足すか引くか）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -55,7 +55,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: '個数だけでは、濃さは決まらない — 区間 [−a, 3] から同じ割合で選んだ数を 2 乗する。0 に近い所へは左右から 2 つ来て、遠い所へは 1 つしか来ないが、来る個数が同じでも、傾きのゆるい 0 の近くほど濃い（横の線の点をつかむと、そこへ来る元と、太い所の長さの割合が出る。a を ▶）',
+      label: '確率変数の変換（一様分布に従う X の 2 乗）',
       flat: true,
       openFolder: true,
       play: 'a',

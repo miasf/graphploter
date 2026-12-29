@@ -12,7 +12,7 @@ const GREEN = '#388c46'
 export const SAMPLES: ViewSamples = {
   '数学の記法': [
     {
-      label: '弧の端の ○ はいつ消えるか — 両端の入らない弧を a まで伸ばす。1 周を過ぎると、端の点を弧の途中が通るので ○ が無くなる',
+      label: '両端を含まない円弧（端点が弧に含まれる条件）',
       flat: true,
       view: { dims: 3, half: 1.4, xy: [-1.8, 1.8, -1.4, 1.4] },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '8 の字と、まん中の点 — 出発点は入らないので ○。a が π をこえると、曲線が同じ点を通って ○ が消える',
+      label: '自己交差する曲線の端点（リサジュー曲線）',
       flat: true,
       view: { dims: 3, half: 1.3, xy: [-1.6, 1.6, -1.3, 1.3] },
       items: [
@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '点を 1 つ足して端をうめる — 両端の入らない放物線と、その上の点の和。点が端（a = −1, 1）に来たときだけ ○ が 1 つ減る',
+      label: '端点を含まない放物線と 1 点の合併',
       flat: true,
       view: { dims: 3, half: 1, xy: [-1.5, 1.5, -0.4, 1.5] },
       items: [

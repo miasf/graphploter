@@ -31,7 +31,7 @@
       {#each names as name, k (k)}
         <option value={String(k + 1)}>{name} を反転して変わる辺</option>
       {/each}
-      <option value="all">値が変わる辺の全部</option>
+      <option value="all">値が変わるすべての辺</option>
     </select>
   </div>
   <label class="check">

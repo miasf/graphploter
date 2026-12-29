@@ -24,9 +24,9 @@
 {/if}
 {#if bars > 0}
   <div class="line">
-    <span class="label">影に使う座標</span>
-    <NumberInput label="影の横の座標" value={Number(view.ubi ?? 1)} onChange={whole('ubi', 1)} />
-    <NumberInput label="影の縦の座標" value={Number(view.ubj ?? 2)} onChange={whole('ubj', 1)} />
+    <span class="label">射影に使う座標</span>
+    <NumberInput label="射影の横の座標" value={Number(view.ubi ?? 1)} onChange={whole('ubi', 1)} />
+    <NumberInput label="射影の縦の座標" value={Number(view.ubj ?? 2)} onChange={whole('ubj', 1)} />
   </div>
   <div class="line">
     <span class="label">棒の数</span>

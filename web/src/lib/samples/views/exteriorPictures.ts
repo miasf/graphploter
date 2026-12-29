@@ -14,7 +14,7 @@ const hidden = { visible: false }
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: 'つまんで裏返すと、面積が負になる — 矢印の先をつかんで、もう 1 本の向こう側まで回す。ぺしゃんこになる瞬間に 0 になり、回る矢印と ± が逆になる。▶ で、4 枚に分かれてから 1 枚に戻る',
+      label: 'ベクトルの外積 u ∧ v と符号付き面積（反対称性）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2.5, 6, -2.4, 4.4] },
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 枚の板が、3 枚の壁に影を落とす — 矢印の先をつかんで板を傾けると、影がやせたり裏返ったりして、3 つの数が変わる。▶ で、板の写しが壁へ 1 枚ずつ落ちる。影をたたくと、どの成分を使うかが分かる',
+      label: '3次元のベクトルの外積と座標平面への射影',
       openFolder: true,
       view: { dims: 3, half: 4.5 },
       items: [
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 つの升のうち、2 つは消え、1 つは裏返る — 矢印どうしのかけ算を、升に分けた表。升をたたくと元の項が光る。▶ で、残った 2 つが重なって 1 つの数になる',
+      label: '外積の展開と 2 次の行列式（ad − bc）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [0.4, 10.4, 0.3, 8.3] },
@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '0 になるはずの面積が、割ると残る — 青い曲線の上の近い 2 点と、横向きの矢印で作った平行四辺形。間隔 h を 0 へ近づけるとつぶれるのに、h で割ったほうは、薄い線の形に落ち着く',
+      label: '差分商の外積の極限（放物線の接ベクトル）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4, xy: [-2.2, 3.8, -1.4, 3.4] },
@@ -66,7 +66,7 @@ export const SAMPLES: ViewSamples = {
     },
     // 断っていた所（文書 40 の EX7）: 条件つきの ∃・いくつかの外積の和・4 次元の 3 次の元・組を動かす和・文字の大きさ
     {
-      label: '足した 3 枚の面が、いつも 1 枚に戻る — 空間では、向きつきの面を何枚足しても、2 本の矢印が張る板 1 枚で書ける。s を動かすと板が回り、緑の行が、その板を張る直角な 2 本を答える。4 次元の赤い行では、もう 1 枚に戻せない',
+      label: '2 次の外積の元の分解（3次元と4次元の違い）',
       openFolder: true,
       view: { dims: 3, half: 4.5 },
       items: [
@@ -79,7 +79,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 次元の箱を、4 枚の影で見る — 矢印 3 本が張る箱は、4 次元の中では描けない。座標を 3 つずつ選んだ影の体積を、札 1 枚ずつの立方体にした。a と b を動かすと、影がふくらんだり、裏返って色が変わったりする',
+      label: '4次元の 3 本のベクトルの外積（座標空間への射影）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-5, 5, -4, 4] },
@@ -93,7 +93,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '掛けた後の行列式は、列を 2 本ずつ選んだ積の和 — 横長の表と縦長の表を掛けた行列式を、2 通りに計算する。s を動かすと両方の数が変わるのに、いつも同じ。升は、選んだ 2 列の小さな行列式',
+      label: 'コーシー–ビネの公式（2 × 3 行列と 3 × 2 行列の積）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-1, 9, -0.6, 6.4] },
@@ -107,7 +107,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どの大きさでも、同じ式で書ける — 対角だけが 2 で、ほかは全部 1 の表。大きさ n も、選ぶ行と列の数 k も文字のまま、小さな行列式の和が答えになる。係数を 1 つ変えた赤い行は、合わない大きさまで言い当てる',
+      label: '複合行列のトレース（k 次の主小行列式の和）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 6, xy: [-1.5, 12, -1, 11] },

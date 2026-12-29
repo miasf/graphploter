@@ -16,7 +16,7 @@ const DRAWN = { view: { formpic: 'none' } }
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: '重なった 2 つの円のまわりを、1 筆で回る — c を動かすと縁がくびれ、離すと 2 本に分かれる。どこでも、縁の合計と中の合計は同じ',
+      label: 'ストークスの定理（2 つの円板の和集合と境界）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 3, xy: [-1.6, 4.6, -2.2, 2.2] },
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '輪をななめにつぶしても、囲んだ角度は 2π のまま — a を動かすと青い輪の面積は変わるのに、原点をひと回りした角は変わらない',
+      label: '偏角の微分形式（楕円を一周した積分）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3, xy: [-3.3, 3.3, -2.2, 2.2] },
@@ -45,7 +45,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '穴をふさぐと、2πi だけが残る — a を 0 にすると赤い内の縁が消え、つり合っていた外の縁の 2πi が取り残される',
+      label: 'コーシーの積分定理と 1/z の特異点',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '何回ひねって貼ると、裏と表がつながる？ — k を動かして帯をひねる。奇数回なら、2 枚の向きをどう選んでも合わない',
+      label: '曲面の向き付け可能性（メビウスの帯）',
       flat: false,
       play: 'k',
       view: { dims: 3, half: 3 },

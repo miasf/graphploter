@@ -68,20 +68,20 @@
     />
     <EditableValue chars={6} value={width} label="窓の幅" onChange={(v) => v > 0 && onView({ tfWidth: v })} {...field('view.tfWidth')} />
   </div>
-  {@render choice('tfWindow', '窓の種類', [['hann', 'ハン（ふつうはこれ）'], ['gauss', 'ガウス（四角がいちばん小さい）'], ['rect', '四角（切り取るだけ。裾が広がる）']], !stft)}
+  {@render choice('tfWindow', '窓の種類', [['hann', 'ハン（ふつうはこれ）'], ['gauss', 'ガウス（時間と周波数の広がりの積が最小）'], ['rect', '四角（切り取るだけ。裾が広がる）']], !stft)}
   {@render value('tfUnit', '縦の 1 の周波数', 1, !stft, '速い波（音など）は、大きくすると図に収まります')}
   {@render choice('tfWave', '当てる波', [['morlet', 'モルレー（波の数が決まる）'], ['mexican', 'メキシカンハット（山 1 つ）']], !cwt)}
   {@render value('tfCycles', '波の速さ ω₀', 6, !cwt || text('tfWave', 'morlet') !== 'morlet', 'モルレーだけ。大きいほど周波数が、小さいほど時間が細かい')}
   <label class="row" class:off={!stft && !cwt}>
     <span class="name">色の目盛り</span>
     <select value={color} onchange={(e) => setColor(e.currentTarget.value)}>
-      <option value="max">dB（0 = 図のいちばん強い所）</option>
+      <option value="max">dB（0 = 図の中の最大値）</option>
       <option value="one">dB（0 = 大きさ 1）</option>
       <option value="linear">そのままの大きさ</option>
     </select>
   </label>
   {@render value('tfFloor', '見せる幅（dB）', 60, (!stft && !cwt) || color === 'linear')}
-  <p class="hint">図の点をつかむか図をたたくと、その時の窓とスペクトルが式の下に出ます</p>
+  <p class="hint">図の点を動かすか図を押すと、その時刻の窓とスペクトルを式の下に表示します</p>
   <label class="row">
     <input type="checkbox" checked={acf} onchange={(e) => onView({ tfAcf: e.currentTarget.checked || undefined })} />
     自己相関（式の下のグラフ）

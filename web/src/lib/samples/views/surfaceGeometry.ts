@@ -13,7 +13,7 @@ const BLUE = '#2d70b3'
 export const SAMPLES: ViewSamples = {
   '曲面・曲線': [
     {
-      label: '卵の上の、いちばん曲がる向きの線 — 2 組の線はどこでも直角に交わるが、赤い印の点（臍点）のまわりだけは、線が交わらずに折り返す。a を 2 に近づけると卵が回転面になり、印が 2 つずつ寄って、とがった先で 1 つになる',
+      label: '楕円体の曲率線と臍点',
       view: { dims: 3, half: 3.3 },
       items: [
         { latex: 'a=1.4', param: 'a', options: slider(0.6, 2) },
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
   ],
   名前のある曲面: [
     {
-      label: 'ドーナツの法線を球に写す — 外側の丸は、球の上でも同じ向きに回る。図の点をつまんで内側へ動かすと、像が裏返って回る向きが逆になる。境目は、てっぺんと底の円（球の上では 1 点ずつにつぶれる）',
+      label: 'ガウス写像（トーラスの法線と向きの反転）',
       view: { dims: 3, half: 3.2 },
       items: [
         { latex: 'b=2', param: 'b', options: slider(1.2, 2.2) },
@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: '長い振り子の振れる向きが、1 日でずれるわけ — 緯度 p の町は、1 日で緯線を一周する。振れる向きは曲がらずに運ばれるだけなのに、戻ると向きが違う。ずれは、緯線が囲む丸い地面の曲がりの合計と同じ。赤道（p = 0）ではずれない',
+      label: 'フーコーの振り子（緯線に沿う平行移動）',
       view: { dims: 3, half: 1.35 },
       items: [
         { latex: 'p=0.6', param: 'p', options: slider(0, 1.4) },

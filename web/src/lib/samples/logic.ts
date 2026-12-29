@@ -11,13 +11,13 @@ export const GROUP: SampleGroup = {
   title: '論理',
   samples: [
     {
-      label: '4 変数の最小項の和 Σm(0–2, 5, 8–10)（「詳しく」のカルノー図で、四隅が 1 つの項にまとまる）',
+      label: 'カルノー図による簡約（4 変数の最小項の和）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`\sum m(0,1,2,5,8,9,10)` }],
     },
     {
-      label: '合意項 BC を足しても関数は同じ AB + ĀC（⚙ ブール代数として読む）',
+      label: '合意の定理（AB + ĀC と冗長な項 BC）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -26,25 +26,25 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'OR の最小項 minterms(A + B) = Σm(1, 2, 3)',
+      label: '論理和 A + B の最小項',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`\operatorname{minterms}\left(A+B\right)` }],
     },
     {
-      label: '最小項の番号を出す minterms(x₁ ∧ ¬x₂ ∨ x₃)（∧・∨・¬ の記号で書いた式）',
+      label: '論理記号で書いた式の最小項（∧・∨・¬）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)` }],
     },
     {
-      label: 'ドントケアのある関数 F(A, B) = Σm(0) + Σd(1, 2)（d の番号は 0 でも 1 でもよい）',
+      label: 'ドントケアのある論理関数',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`F\left(A,B\right)=\sum m\left(0\right)+\sum d\left(1,2\right)` }],
     },
     {
-      label: '3 入力の多数決 AB + BC + CA と、NAND の上線 AB の最小項',
+      label: '多数決関数と NAND の最小項',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -53,7 +53,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'AB + C と BC̄ の最小項（番号は式に出てくる変数だけで振る）',
+      label: '論理式の最小項と変数の個数（AB + C と BC̄）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -62,7 +62,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '全加算器の和 A ⊕ B ⊕ C と桁上がり AB + BC + CA の最小項',
+      label: '全加算器の和と桁上がりの最小項',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -71,13 +71,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ブール方程式 A + B = 1, AB̄ = 0 を解く（⚙ ブール代数として読む）',
+      label: 'ブール方程式の解（A + B = 1, AB̄ = 0）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`A+B=1,\ A\overline{B}=0`, options: { boolean: true } }],
     },
     {
-      label: '含意 A ⇒ B は ¬A ∨ B と同値（恒真）、逆 B ⇒ A とは同値でない',
+      label: '含意と逆の真理値（A ⇒ B と ¬A ∨ B）',
       flat: true,
       view: { dims: 3, half: 5 },
       items: [
@@ -86,14 +86,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '論理式で書いた領域 (x > 0 ∧ y > 0) ∨ (x > 0 ∧ y ≤ 0)（まとめると右半分 x > 0）',
+      label: '論理式で表す領域（分配法則による簡約）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`(x > 0 \land y > 0) \lor (x > 0 \land y \le 0)`, options: { color: '#2d70b3' } }],
     },
     // 集合の包含と等しさ（文書 26 の SN12）
     {
-      label: '影が [0, 4] とちょうど重なるのはいつ — y = t² の弧を t = a まで描いた影（赤）と [0, 4]（灰）。上の行の真偽は a = 2 だけ真（a を動かす）',
+      label: '集合の相等と像（t² による区間の像）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-3.2, 4.2, -0.6, 6.8] },
       items: [
@@ -105,7 +105,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '円板はいつまでひし形に収まるか — 半径 r が √2 を超えると、上の行の包含が偽になり、はみ出した点が出る（r を動かす）',
+      label: '集合の包含と反例（円板とひし形）',
       flat: true,
       view: { dims: 3, half: 2.5 },
       items: [

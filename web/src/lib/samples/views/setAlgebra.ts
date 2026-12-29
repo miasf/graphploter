@@ -7,7 +7,7 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '「小さい」とみなす集まりを、全部見つける — a, b, c の部分集合 8 個の図の上に、合わせても小さく、減らしても小さい集まり（イデアル）を ● で 1 つずつ塗る。▶ で 8 通りを順に。元をたたくと、その下の全部が 1 つの集まりになる',
+      label: 'ブール代数のイデアル（べき集合の 8 個）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-5, 5, -5, 5] },
@@ -19,7 +19,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '違いを b だけなら見逃すと、8 個が 4 個にまとまる — b が入るかどうかだけ違う部分集合を、同じものとみなす（商）。左の元から右の点への線が、まとまる相手。▶ で 1 点に集まる。元をたたくと、その仲間が ● になる',
+      label: 'ブール代数の商（イデアルによる同一視）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-6.5, 6.5, -5, 5] },
@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '約数の代数は、素数の集まりの代数と同じ形か — 左が n の約数、右がその素因数の部分集合で、x を「x を割る素数の集まり」に写す。30 や 42 は 1 対 1 でぴったり重なる。12 のように同じ素数で 2 回割れると、違う約数が同じ集まりに落ちる。n を動かす',
+      label: '有限ブール代数の表現（素因数の集合との同型）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-6.5, 6.5, -5, 5] },
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '最大公約数をとる写し方は、いつ計算の順番を気にしなくてよいか — 30 の約数 x を gcd(x, m) に写す。「演算してから写す」と「写してから演算する」が同じになるのは、m が 30 の約数のときだけ。m = 4 では、いちばん上の 30 がいちばん上の 4 に行かず、食い違う元を図が見せる',
+      label: 'ブール代数の準同型（gcd(x, m) による写像）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-6.5, 6.5, -5, 5] },

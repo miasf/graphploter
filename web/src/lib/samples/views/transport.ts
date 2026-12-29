@@ -7,7 +7,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   常微分方程式: [
     {
-      label: '揺すられる振り子の、3 つの線 — 場が時刻で変わると、今の矢印に沿う線（破線）・1 つの粒子が通った道（実線）・同じ点から出し続けた粒子の線（点つき）は、別の曲線になる。揺する強さ a を 0 にすると、3 つがぴったり重なる（出す点はつまんで動かせる）',
+      label: '流線・流跡線・流脈線（周期外力のある振り子）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4, 4, -3, 3] },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
   ],
   物理: [
     {
-      label: '向きの変わる風と、煙突の煙 — 風は東へ吹きながら、北と南へ振れる。煙（点つきの線）は、煙の粒 1 つが飛んだ道（実線）とも、今の風の向き（破線）とも違う形になる。振れの速さ k と強さ b を動かして比べる',
+      label: '流線・流跡線・流脈線（向きが振動する一様流）',
       flat: true,
       view: { dims: 3, half: 6, xy: [-1, 11, -4, 4] },
       items: [
@@ -34,7 +34,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '形は崩れても、面積は同じ — 振り子の（角, 速さ）の平面で、四角い範囲 A から始まる動きを全部いっしょに流す。細い渦に巻かれても面積は変わらない。摩擦 c を入れると、面積は e の −ct 乗で縮んでいく（c は 0 から動かす）',
+      label: 'リウヴィルの定理（位相平面の面積の保存）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4, 4, -3, 3] },
       items: [

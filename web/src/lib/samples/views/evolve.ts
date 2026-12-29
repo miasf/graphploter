@@ -14,7 +14,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   '偏微分方程式の解': [
     {
-      label: '両端を冷やした棒の温度（▶ で時間）— 細かい山 sin 5x は 25 倍の速さで消え、大きな山 sin x だけが残って低くなる',
+      label: '熱方程式のディリクレ問題（固有関数ごとの減衰）',
       flat: true,
       view: { dims: 3, half: 1.8, xy: [-0.2, 3.4, -0.4, 1.6] },
       items: [
@@ -22,7 +22,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'つまんで離した弦（▶ で時間）— 三角の山が左右へ分かれて進み、端で裏返って戻り、2π ごとに元の形になる',
+      label: '固定端をもつ弦の振動（三角形の初期波形）',
       flat: true,
       view: { dims: 3, half: 1.8, xy: [-0.2, 3.4, -1.3, 1.3] },
       items: [
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '増えながら広がる生き物（▶ で時間）— 中は満杯の 3 まで増えて止まり、両側の先端はほぼ一定の速さで進む',
+      label: 'フィッシャー方程式（増殖と拡散による進行波）',
       flat: true,
       view: { dims: 3, half: 8, xy: [-8, 8, -1, 4] },
       items: [
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '車の流れと渋滞（▶ で時間）— 車の濃さ ρ が濃い所ほど遅いので、なだらかな濃い所の後ろ側が切り立って段（渋滞の尻尾）になる',
+      label: '交通流の保存則と衝撃波（渋滞の後尾）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-5, 5, -1, 4] },
       items: [
@@ -53,7 +53,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '壁に当たる量子の波（▶ で時間）— 右へ進む波の束が高さ 9 の薄い壁 V で分かれ、一部は跳ね返り、一部は通り抜ける（太い線が見つけやすさ |ψ|²）',
+      label: 'トンネル効果（シュレーディンガー方程式の波束）',
       flat: true,
       view: { dims: 3, half: 9, xy: [-9, 9, -4, 5] },
       items: [
@@ -65,7 +65,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分の熱源 f(x) を入れる — f を好きな式に書き換えると、棒の温度が落ち着く形が変わる（今は a sin 3x。a = 9 なら、最後は sin 3x に）',
+      label: '熱源のある熱方程式（定常解への収束）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.8, xy: [-0.2, 3.4, -1.6, 1.6] },

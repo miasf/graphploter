@@ -13,7 +13,7 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   '陽関数のグラフと特異点': [
     {
-      label: '惑星の 1 年の長さ — 太陽までの距離（横）と 1 年（縦）を両方とも対数にすると、水星から海王星までが 1 本の直線に並ぶ（k が傾き。どこで全部の点に乗る？）',
+      label: 'ケプラーの第 3 法則（両対数グラフの直線）',
       flat: true,
       log: [true, true],
       view: { dims: 3, half: 10, xy: [0.2, 60, 0.1, 400] },
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '混ざった 2 つの減り方 — 速く減るものと遅く減るものの和は、縦だけ対数にすると、2 本の直線を乗り換える折れ線に見える（a は速いほうの初めの量）',
+      label: '2 つの指数関数の和（片対数グラフ）',
       flat: true,
       log: [false, true],
       aspect: 5,
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数値計算と信号': [
     {
-      label: '高い音を落とすフィルタ — 横は周波数、縦は通る割合。両対数では、c までは平ら、その先は傾き −n の坂になる（1 桁上がるごとに 10ⁿ 分の 1）',
+      label: 'バターワースフィルタの両対数グラフ',
       flat: true,
       log: [true, true],
       view: { dims: 3, half: 10, xy: [10, 100000, 0.0001, 5] },

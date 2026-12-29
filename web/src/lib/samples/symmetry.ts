@@ -14,13 +14,13 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 平面の鏡と回転 ----
     {
-      label: '正三角形の格子 sin 2πx · sin π(x + √3y) · sin π(x − √3y) = 0 — 60° ずつ向きの違う 3 組の鏡の線（A₂ のワイル群）',
+      label: '正三角形の格子と鏡映（アフィンワイル群）',
       flat: true,
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`\sin(2\pi x)\sin\left(\pi(x+\sqrt{3}y)\right)\sin\left(\pi(x-\sqrt{3}y)\right) = 0`, options: { color: '#388c46' } }],
     },
     {
-      label: '正三角形の格子に横の線 sin 2πy を掛ける — 縦・横・±30° の 4 方向の線で、三角形が細かく割れる',
+      label: '正三角形の格子と水平線の重なり（4 方向の直線）',
       flat: true,
       view: { dims: 3, half: 2 },
       items: [
@@ -28,13 +28,13 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '6 回の対称をもつ曲線 r = 1 + cos(6θ)/4 — 60° 回しても、6 本の鏡で折り返しても重なる（二面体群 D₆）',
+      label: '正六角形と同じ対称性をもつ曲線（二面体群 D₆）',
       flat: true,
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`r = 1 + 0.25 \cos(6\theta)`, options: { color: '#c74440' } }],
     },
     {
-      label: 'モジュラー群の基本領域 |z| ≥ 1, |x| ≤ 1/2, y > 0 — z ↦ z + 1 と z ↦ −1/z で写した写しが上半平面を隙間なく埋める（下の縁は単位円の弧）',
+      label: 'モジュラー群の基本領域',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.6, xy: [-1.6, 1.6, -0.4, 2.6] },
@@ -46,12 +46,12 @@ export const GROUP: SampleGroup = {
 
     // ---- 立体の対称 ----
     {
-      label: 'T₄(x) + T₄(y) + T₄(z) = 0（チェビシェフ多項式）— 立方体と同じ 48 通りの対称をもつ穴あきの箱',
+      label: '立方体と同じ対称性の代数曲面（チェビシェフ多項式）',
       view: { dims: 3, half: 1.3 },
       items: [{ latex: String.raw`T_4(x) + T_4(y) + T_4(z) = 0`, options: { color: '#2d70b3' } }],
     },
     {
-      label: '正二十面体の対称をもつ 6 次曲面 (φ²x² − y²)(φ²y² − z²)(φ²z² − x²) = 0.05（φ は黄金比）— 原点を通る 6 枚の平面がわずかに離れる',
+      label: '正二十面体と同じ対称性の 6 次曲面',
       view: { dims: 3, half: 2 },
       items: [
         {
@@ -63,12 +63,12 @@ export const GROUP: SampleGroup = {
 
     // ---- 連続な群 ----
     {
-      label: 'SL(2, ℝ) を c = 1 で切る — 行列 (a b; 1 d) の行列式が 1 の所は、x = a, y = b, z = d として鞍の面 xz − y = 1',
+      label: '特殊線形群 SL(2, ℝ) の断面（c = 1）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`x z - y = 1`, options: { color: '#b5651d' } }],
     },
     {
-      label: 'トーラスの上の傾き √2 の線 — 傾きが無理数なので閉じずに巻き続け、面をむらなく埋めていく（t の終わり T を ▶）',
+      label: 'トーラスを稠密に巻く曲線（傾き √2）',
       openFolder: true,
       play: 'T',
       view: { dims: 3, half: 3.2 },

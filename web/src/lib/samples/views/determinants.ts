@@ -17,7 +17,7 @@ const chain = (n: number) =>
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: 'かける順を変えると形は変わるのに、面積は同じ — 青は AB、赤は BA の列が張る平行四辺形。a を動かすと別々に傾くが、行列式はいつもそろう。下の 2 行は、行列の全部での答え（面積のほうは真、AB = BA は反例つきで偽）',
+      label: '行列式の乗法性（det(AB) = det(BA)）',
       flat: true,
       play: 'a',
       view: { dims: 3, half: 5, xy: [-3, 7, -3, 5] },
@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'ずらしても、面積は変わらない — 2 本目の列 q に 1 本目の列 p の k 倍を足すと、平行四辺形は上の辺が灰色の直線の上をすべるだけ。k を動かしても行列式は 5 のまま',
+      label: '行列式の列基本変形による不変性（面積とせん断）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 5, xy: [-5.5, 8.5, -2.5, 5.5] },
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '3 点を通る円は、行列式 1 つで書ける — 黒い点 (a, b) をつかんで動かすと、4 次の行列式 = 0 の曲線が、いつも 3 点を通る円になる。3 点を一直線に並べると、円は直線に変わる',
+      label: '3 点を通る円の方程式（4 次の行列式）',
       flat: true,
       view: { dims: 3, half: 5, xy: [-6, 6, -4.5, 4.5] },
       items: [
@@ -59,7 +59,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '大きくなる行列の行列式が、波に乗る — 対角が c、隣が −1 の n 次の行列。赤い点は n = 1〜6 の行列式をそのまま計算した値、青い線は公式 sin((n+1)θ)/sin θ（c = 2cos θ）。c を 2 に近づけると波が伸びて、灰色の直線 n + 1 に重なっていく',
+      label: '三重対角行列の行列式（第 2 種チェビシェフ多項式）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 7, xy: [-0.8, 7.5, -3, 8] },

@@ -1,4 +1,4 @@
-// 影と断面を行き来する（src/lib/shadowWalk.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。値は手計算と比べる。
+// 射影と断面を行き来する（src/lib/shadowWalk.ts・ShadowCard.svelte）を、手元の Chrome で実際に操作して確かめる。値は手計算と比べる。
 //
 //   node scripts/check-shadow-walk.cjs [--base http://localhost:5191] [--only 関係|広い|点|再生|つながり|斜め|連立|整数|範囲|保存|戻る|前の図|鍵盤|幅] [--shots 絵を置く所]
 //
@@ -160,9 +160,9 @@ const parts = {
     const notes = (p) => p.evaluate(() => [...document.querySelectorAll('.shadow-card canvas')].map((c) => c.getAttribute('aria-description') ?? ''))
     const tail = async (p) => (await over(p)).replace(/^\([^)]*\) の上: /, '').replace(/ (?=[（、])/g, '')
     for (const [tex, blank, says, one, two] of [
-      ['w^2<1', ['全部の点が入る', '全部の点が入る'], '−1 < w < 1（区間・端を含まない）', 'この範囲では空', 'この範囲では空'],
-      ['w^2\\le1', ['全部の点が入る', '全部の点が入る'], '−1 ≤ w ≤ 1（区間・端を含む）', '全部の点が入る', 'この範囲では空'],
-      ['x^2+y^2+z^2+w^2\\ge1', ['全部の点が入る', ''], 'w ≤ −1、 1 ≤ w（2 つの区間・端を含む。−5 〜 5 で調べた）', '全部の点が入る', '全部の点が入る'],
+      ['w^2<1', ['すべての点を含む', 'すべての点を含む'], '−1 < w < 1（区間・端を含まない）', 'この範囲では空', 'この範囲では空'],
+      ['w^2\\le1', ['すべての点を含む', 'すべての点を含む'], '−1 ≤ w ≤ 1（区間・端を含む）', 'すべての点を含む', 'この範囲では空'],
+      ['x^2+y^2+z^2+w^2\\ge1', ['すべての点を含む', ''], 'w ≤ −1、 1 ≤ w（2 つの区間・端を含む。−5 〜 5 で調べた）', 'すべての点を含む', 'すべての点を含む'],
     ]) {
       const p = await open(browser, tex)
       const at = await places(p)
@@ -199,12 +199,12 @@ const parts = {
     await eq.waitForFunction(() => document.querySelectorAll('.shadow-open').length === 2, null, { timeout: 30000 })
     await eq.evaluate(() => [...document.querySelectorAll('.shadow-open')][1].click())
     await still(eq)
-    check('w² = 1: 開いたとき', await notes(eq), ['調べた点は全部入る', 'この範囲では空'])
+    check('w² = 1: 開いたとき', await notes(eq), ['調べた点はすべて含む', 'この範囲では空'])
     await hit(eq, 0, 0.5, 0.5)
     check('w² = 1: 真ん中の上', await tail(eq), 'w = −1 1（2 点）')
     await press(eq, '.shadow-card .over .value', 1)
     await still(eq)
-    check('w² = 1: w = 1 へ動かすと全部、印も断面に乗る', [await note(eq), await marks(eq)], ['全部の点が入る', [true, true]])
+    check('w² = 1: w = 1 へ動かすと全部、印も断面に乗る', [await note(eq), await marks(eq)], ['すべての点を含む', [true, true]])
     check('w² = 1: 誤り', eq.errors, [])
     await eq.context().close()
   },
@@ -422,7 +422,7 @@ const parts = {
     // 消せない連立: 影は断る。重なっていないとは言わない
     const t = await open(browser, 'x=\\sin w, y=\\cos(2w)')
     await hit(t, 0, 0.5, 0.5)
-    check('消せない連立', [/重なっていない|空/.test(await over(t)), await shadowText(t)], [false, '影を計算できません'])
+    check('消せない連立', [/重なっていない|空/.test(await over(t)), await shadowText(t)], [false, '射影を計算できません'])
     await t.context().close()
   },
   範囲: async (browser) => {
@@ -574,7 +574,7 @@ const parts = {
     await type(1, '7+1')
     check('式で書いた端', await state(), ['', '-5', '8'])
     await type(1, '3')
-    for (const [name, want] of [['単位の 3 次元球面', ['', '-1.2', '1.2']], ['4次元の立方体の断面（w を動かす）', null]]) {
+    for (const [name, want] of [['3次元球面 S³ の断面', ['', '-1.2', '1.2']], ['正八胞体の断面（45° 回転した立方体を w で切る）', null]]) {
       await q.locator('input[placeholder*="検索"]').fill(name)
       await q.waitForTimeout(900)
       await q.evaluate((name) => [...document.querySelectorAll('aside button')].find((b) => b.innerText.trim().startsWith(name))?.click(), name)

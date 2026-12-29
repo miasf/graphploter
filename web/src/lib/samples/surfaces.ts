@@ -11,17 +11,17 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- トーラスの仲間 ----
     {
-      label: 'トーラスを陰関数で — 中心の円からの距離が一定の面（√ の形）',
+      label: 'トーラスの陰関数表示（中心の円からの距離）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`\left(\sqrt{x^2 + y^2} - 2\right)^2 + z^2 = 0.6^2`, options: { color: '#6042a6' } }],
     },
     {
-      label: 'ホーントーラス — 真ん中の穴が 1 点に閉じたトーラス',
+      label: 'ホーントーラス（穴が 1 点になる場合）',
       view: { dims: 3, half: 2.5 },
       items: [{ latex: String.raw`(x^2+y^2+z^2)^2=4(x^2+y^2)`, options: { color: '#2d70b3' } }],
     },
     {
-      label: '紡錘形のトーラス（管の太さが中心の円より大きい。y = 0 で切ると内側のレモン形が見える）',
+      label: 'スピンドルトーラス（自分と交わる場合）',
       view: { dims: 3, half: 2 },
       // 視点は y < 0 の側にあるので、y ≥ 0 の側を残して切り口を手前に向ける
       cut: { axis: 1, pos: 0, flip: true },
@@ -29,7 +29,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 一覧の形は X・Y・Z を値の定義で置いていたが、座標の式を値にできないので関数の定義に書き換えた
-      label: 'デュパンのサイクライド — トーラスを原点で反転した面（反転を関数 P・Q・R に）',
+      label: 'デュパンのサイクライド（トーラスの反転）',
       view: { dims: 3, half: 2 },
       items: [
         { latex: String.raw`P\left(x,y,z\right)=\frac{x}{x^2+y^2+z^2}` },
@@ -44,33 +44,33 @@ export const GROUP: SampleGroup = {
 
     // ---- 特異点のある代数曲面 ----
     {
-      label: 'スタイナーのローマ曲面 — 自分と交わりながら閉じた 4 次曲面',
+      label: 'シュタイナーのローマ曲面（4 次式の陰関数）',
       view: { dims: 3, half: 0.6 },
       items: [{ latex: String.raw`x^2 y^2 + y^2 z^2 + z^2 x^2 - x y z = 0`, options: { color: '#c74440' } }],
     },
     {
-      label: 'ローマ曲面を z = 0.1 で切る — 切り口は原点で触れ合う 2 枚の葉の形',
+      label: 'ローマ曲面の断面（z = 0.1）',
       view: { dims: 3, half: 0.6 },
       cut: { axis: 2, pos: 0.1 },
       items: [{ latex: String.raw`x^2y^2+y^2z^2+z^2x^2=xyz`, options: { color: '#c74440' } }],
     },
     {
-      label: 'ケーリーの 3 次曲面（1/x + 1/y + 1/z + 1 = 0 の分母を払った形。原点で円錐のようにとがる）',
+      label: 'ケーリーの三次曲面（原点が特異点の形）',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`x y z + x y + y z + z x = 0`, options: { color: '#388c46' } }],
     },
     {
-      label: 'ケーリーの 3 次曲面 — 正四面体の 4 つの頂点でとがる形（x² + y² + z² + 2xyz = 1）',
+      label: 'ケーリーの三次曲面（4 つの特異点が見える形）',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`x^2+y^2+z^2+2xyz=1`, options: { color: '#388c46' } }],
     },
     {
-      label: 'ホイットニーの傘 x² = y²z — 面が z 軸の上で折り返す',
+      label: 'ホイットニーの傘 x² = y²z',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`x^2 - y^2 z = 0`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'ホイットニーの傘に、媒介変数 (uv, u, v²) の格子を重ねる',
+      label: 'ホイットニーの傘の媒介変数表示 (uv, u, v²)',
       view: { dims: 3, half: 2 },
       items: [
         { latex: String.raw`x^2=y^2z`, options: { color: '#2d70b3', opacity: 0.6 } },
@@ -86,7 +86,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'クレブシュの 3 次曲面（展開した形）— 27 本の直線が全部この面の上にある',
+      label: 'クレブシュの三次曲面（展開した式）',
       view: { dims: 3, half: 2 },
       items: [
         {
@@ -96,12 +96,12 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'クレブシュの 3 次曲面を対称な式で x³ + y³ + z³ + 1 = (x + y + z + 1)³',
+      label: 'クレブシュの三次曲面（対称な式）',
       view: { dims: 3, half: 4 },
       items: [{ latex: String.raw`x^3+y^3+z^3+1-(x+y+z+1)^3=0`, options: { color: '#fa7e19' } }],
     },
     {
-      label: 'バルトの 6 次曲面（φ は黄金比。正二十面体の対称でとがった点が並ぶ）',
+      label: 'バルトの六次曲面（正二十面体の対称性）',
       view: { dims: 3, half: 2 },
       items: [
         { latex: String.raw`\phi=(1+\sqrt5)/2` },
@@ -109,12 +109,12 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'クンマー曲面（右辺の係数 1.5 の形）— 4 次曲面でとがった点の数が最多になる仲間',
+      label: 'クンマー曲面の係数を変えた四次曲面',
       view: { dims: 3, half: 2.5 },
       items: [{ latex: String.raw`(x^2 + y^2 + z^2 - 1)^2 - 1.5\left((z-1)^2 - 2x^2\right)\left((z+1)^2 - 2y^2\right) = 0`, options: { color: '#c74440' } }],
     },
     {
-      label: 'クンマー曲面の仲間を a で変える（a = 1.3 から。とがった点を保ったまま形が変わる）',
+      label: 'クンマー曲面の族（スライダー a）',
       view: { dims: 3, half: 2.5 },
       items: [
         { latex: String.raw`a=1.3`, param: 'a', options: slider(0.6, 1.7) },
@@ -122,7 +122,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ツバメの尾 — t⁴ + xt² + yt + z が重根 t = u を持つ (x, y, z) の面（媒介変数 u, v）',
+      label: 'ツバメの尾（4次多項式が重根をもつ係数の曲面）',
       view: { dims: 3, half: 5 },
       items: [
         {
@@ -134,49 +134,49 @@ export const GROUP: SampleGroup = {
 
     // ---- 回転面・2 次曲面・ねじれた面 ----
     {
-      label: '二葉双曲面 z² − x² − y² = 1 — 上と下の 2 枚に分かれる',
+      label: '二葉双曲面 z² − x² − y² = 1',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z^2-x^2-y^2=1`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'カテノイド x² + y² = cosh² z — 懸垂線を回した極小曲面',
+      label: 'カテノイド（懸垂線の回転面）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`x^2+y^2=\cosh^2 z`, options: { color: '#388c46' } }],
     },
     {
-      label: 'プリュッカーのコノイド z(x² + y²) = 2xy — 高さが向きだけで決まる（z = sin 2θ）',
+      label: 'プリュッカーのコノイド z(x² + y²) = 2xy',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`z(x^2+y^2)=2xy`, options: { color: '#fa7e19' } }],
     },
     {
-      label: 'シェルクの第 1 曲面 eᶻ cos x = cos y — 鞍が市松模様にくり返す極小曲面',
+      label: 'シェルクの第1曲面（陰関数による周期的な表示）',
       view: { dims: 3, half: 5 },
       items: [{ latex: String.raw`e^z \cos(x) - \cos(y) = 0`, options: { color: '#6042a6' } }],
     },
     {
-      label: 'シェルクの第 1 曲面を 1 区画だけ（|x|, |y| < π/2 の条件つき）',
+      label: 'シェルクの第1曲面の 1 区画（範囲の制限）',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`e^z\cos x=\cos y,-\pi/2<x<\pi/2,-\pi/2<y<\pi/2`, options: { color: '#6042a6' } }],
     },
 
     // ---- 立体と、穴のある面 ----
     {
-      label: 'シュタインメッツ立体 — 直交する 2 本の円柱の重なり',
+      label: 'シュタインメッツの立体（集合の内包的記法・半径 1）',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`\{(x,y,z)\mid x^2+y^2\le1,x^2+z^2\le1\}`, options: { color: '#1a9ea0' } }],
     },
     {
-      label: '3 本の円柱の重なり — 丸みのある立方体のような立体',
+      label: '3 本の円柱の共通部分',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`\{(x,y,z)\mid x^2+y^2\le1,y^2+z^2\le1,z^2+x^2\le1\}`, options: { color: '#1a9ea0' } }],
     },
     {
-      label: 'ハート形の 6 次曲面 (x² + 9y²/4 + z² − 1)³ = z³(x² + 9y²/80)',
+      label: 'ハート形の六次曲面',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`(x^2+(9/4)y^2+z^2-1)^3=z^3(x^2+(9/80)y^2)`, options: { color: '#c74440' } }],
     },
     {
-      label: 'プレッツェル形の面 — 2 つの円の式の積の 2 乗 + z² = c（a で輪の大きさ、c で管の太さ）',
+      label: '2 つの円を太らせた曲面（種数の変化）',
       view: { dims: 3, half: 2.5 },
       items: [
         { latex: String.raw`a=0.9`, param: 'a', options: slider(0.5, 1.5) },
@@ -185,12 +185,12 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '穴の 2 つある面 — 8 の字の曲線を太らせる（右辺の 0.025 が太さ）',
+      label: '種数 2 の閉曲面（8 の字曲線のまわり）',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`(x^2(1-x^2)-y^2)^2+0.5z^2=0.025(1+x^2+y^2+z^2)`, options: { color: '#388c46' } }],
     },
     {
-      label: '直交する 3 つの円を太らせる（f = 0 で円だけ、f を上げると管がつながる）',
+      label: '直交する 3 つの円を太らせた曲面',
       view: { dims: 3, half: 1.6 },
       items: [
         { latex: String.raw`f=0.05`, param: 'f', options: slider(0, 0.3) },

@@ -16,7 +16,7 @@ const PALE = { color: BLUE, opacity: 0.55 }
 export const SAMPLES: ViewSamples = {
   フーリエ: [
     {
-      label: '平面のしま模様を足して、段と波の積 sgn(sin x) sin y を作る — 係数 c(k, l) は定義の重積分のまま。式の下のマスをたたくと、その 1 項のしま模様・元の式・元との差を、同じ場所で見比べられる（N を増やしても、段の近くの行き過ぎは消えない）',
+      label: '2変数のフーリエ級数（矩形波と正弦波の積）',
       view: { dims: 3, half: 4 },
       items: [
         { latex: 'N=3', param: 'N', options: slider(1, 7, 1) },
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '大まかな形と細かい直しに分ける（ハール）— 区間を半分ずつに割り、左右の平均の差だけを段ごとに足す。J を増やすと階段が細かくなり、曲線に近づく（式の下のマスは、縦が場所の番号 k・横が段 j）',
+      label: 'ハールウェーブレット展開（x² の階段近似）',
       flat: true,
       view: { dims: 3, half: 1, xy: [-0.3, 1.3, -0.5, 1.3] },
       items: [
@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
   ],
   特殊関数と直交多項式: [
     {
-      label: '角のある |x| を、ルジャンドル多項式の有限和で近づける — 区間は [−1, 1]、重みは 1。式の下の棒が係数 cₙ（奇数番は 0）。正規直交にそろえた係数 aₙ の 2 乗の和は、f² の積分 2/3 を下から超えない',
+      label: 'フーリエ–ルジャンドル級数とベッセルの不等式',
       flat: true,
       view: { dims: 3, half: 1.4, xy: [-1.5, 1.5, -0.6, 1.6] },
       items: [
@@ -57,7 +57,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '円柱の上の模様を、角度は波・高さは多項式で展開する — 2 つの番号 m（角度のしま）と n（高さの節）の有限和 S を、円柱のふくらみにした。M・N を増やすと、|v| の折れ目が出てくる',
+      label: '円柱面の上の関数の直交展開（フーリエとルジャンドル）',
       view: { dims: 3, half: 1.8 },
       items: [
         { latex: 'M=2', param: 'M', options: slider(0, 4, 1) },
@@ -69,7 +69,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '丸い太鼓の揺れ方 J_m(j_{m,k} r) cos mθ — m は中心を通る節の線の本数、k は縁も数えた節の円の個数。j_{m,k} は J_m の k 番目の正の零点なので、縁 r = 1 はいつも動かない',
+      label: '円形膜の振動モード（ベッセル関数 Jₘ の零点）',
       view: { dims: 3, half: 1.2 },
       items: [
         { latex: 'm=2', param: 'm', options: slider(0, 5, 1) },
@@ -81,7 +81,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '球面の波を回すと、同じ ℓ = 2 の中だけで混ざる — 角 a だけ傾けた波 F の係数 c_m は m ごとに変わるが、大きさの 2 乗の和は 1 のまま（赤い線は、波が 0 になる節）',
+      label: '球面調和関数の回転（ℓ = 2 の中の展開）',
       view: { dims: 3, half: 1.3 },
       items: [
         { latex: 'a=0.6', param: 'a', options: slider(0, 3.1, 0.1) },
@@ -99,7 +99,7 @@ export const SAMPLES: ViewSamples = {
   ],
   数値計算と信号: [
     {
-      label: '制御点を 1 つ動かしたとき、どこまで動くか — 同じ 8 つの点から、ベジエ曲線は全体が、B スプラインは近くだけが動く（効く所が太い線）。点 P₂ をつまむか、式の下の棒（選んだ点での重み。和は 1）をたたいて比べる',
+      label: 'ベジェ曲線と B スプライン曲線の局所性',
       flat: true,
       view: { dims: 3, half: 4, xy: [-0.6, 7.8, -2.4, 3.6] },
       items: [
@@ -114,7 +114,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '4 つの制御点で張る曲面は (u, v, auv) と同じ — 上げた角は 1 つだけなのに、面は平らでなくねじれる。u と v のどちらの向きにも、まっすぐな線でできている（a を動かすか、角の点をつまむ）',
+      label: '双線形のベジェ曲面と双曲放物面',
       view: { dims: 3, half: 1.6 },
       items: [
         { latex: 'a=1', param: 'a', options: slider(-1.5, 1.5, 0.1) },

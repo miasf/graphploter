@@ -1,4 +1,4 @@
-// 影と断面の札（ShadowCard.svelte）の、行と一緒に保存する状態（PlotItem.shadow）。共有リンクは外から来るので、形を確かめる
+// 射影と断面の札（ShadowCard.svelte）の、行と一緒に保存する状態（PlotItem.shadow）。共有リンクは外から来るので、形を確かめる
 
 import type { P3 } from './shadowSection'
 

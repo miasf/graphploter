@@ -20,7 +20,7 @@ const UNIT: [string, string] = ['0', '1']
 // ---- ベクトル・行列 ----
 export const FV16C_MATRIX: Sample[] = [
   {
-    label: '行列式は符号のついた面積 — 矢印 v を 1 周させると、平行四辺形が潰れる所で行列式が 0 を横切り、青（正）と赤（負）が入れ替わる（s を ▶）',
+    label: '行列式と符号付き面積（ベクトルの回転と符号の変化）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -43,7 +43,7 @@ export const FV16C_MATRIX: Sample[] = [
     ],
   },
   {
-    label: '固有の向きが 2 本から 1 本へ — 行列 (−1 1; 0 −c) の c を 1 に近づけると、2 本の直線が重なり、流れがその 1 本に沿って曲がり込む（c を ▶）',
+    label: '線形系の退化結節点（2 つの固有方向の一致）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -56,7 +56,7 @@ export const FV16C_MATRIX: Sample[] = [
     ],
   },
   {
-    label: 'ほとんど潰れた方程式に「小さい解がよい」という罰を足す — 罰 s を上げると、遠くへ飛んだ解が原点へ戻る道は、誤差の楕円と円が接する点の跡（s を ▶）',
+    label: 'リッジ回帰と解の軌跡（ティホノフ正則化）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -73,7 +73,7 @@ export const FV16C_MATRIX: Sample[] = [
     ],
   },
   {
-    label: '横にずらすと法線は別の写り方をする — 円の法線をそのまま写した針（橙）は斜めに倒れ、逆行列の転置で写した針（緑）は縁に直角のまま（k を ▶）',
+    label: '法線ベクトルの変換（逆行列の転置とせん断）',
     flat: true,
     openFolder: true,
     play: 'k',
@@ -95,7 +95,7 @@ export const FV16C_MATRIX: Sample[] = [
     ],
   },
   {
-    label: '行列の指数は「少しずつ掛ける」の行き先 — 時間 3 を n 回に分けて 1 + 3A/n を掛けた折れ線が、n を増やすとなめらかな渦に近づく（n を ▶）',
+    label: '行列の指数関数とオイラー法（(I + 3A/n)ⁿ の極限）',
     flat: true,
     openFolder: true,
     play: 'n',
@@ -113,7 +113,7 @@ export const FV16C_MATRIX: Sample[] = [
 // ---- 対称性と群 ----
 export const FV16C_SYMMETRY: Sample[] = [
   {
-    label: '12 の目盛りを k ずつ進む — 0 時から出た赤い輪は、k = 5 なら全部を回り、k = 4 なら 3 つだけで戻る。残りも同じ形の輪に分かれる（k を ▶）',
+    label: '12 点の星形多角形と最大公約数',
     flat: true,
     openFolder: true,
     play: 'k',
@@ -137,7 +137,7 @@ export const FV16C_SYMMETRY: Sample[] = [
     ],
   },
   {
-    label: '2 枚の鏡に続けて映すと回転になる — 灰色の形を横の鏡（青）、角 c の鏡（赤）の順に映すと、鏡の角の 2 倍だけ回した形になる（c を ▶）',
+    label: '2 回の鏡映の合成（鏡の角の 2 倍の回転）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -160,7 +160,7 @@ export const FV16C_SYMMETRY: Sample[] = [
 // ---- 代数曲線と特異点 ----
 export const FV16C_ALGEBRAIC: Sample[] = [
   {
-    label: '2 つの楕円を混ぜる — 混ぜ方 s を変えると、楕円 → 円 → 平行な 2 直線 → 双曲線と形が変わっても、4 つの交点（赤）はいつも曲線の上（s を ▶）',
+    label: '二次曲線束（2 つの楕円の 4 交点を通る曲線）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -177,7 +177,7 @@ export const FV16C_ALGEBRAIC: Sample[] = [
     ],
   },
   {
-    label: '直線を対数の目盛りで見る — 1 + x + y = 0 の複素数の点は 3 本足の太った形で、目盛りの倍率 h を上げると 3 本の半直線（赤）に細る（h を ▶）',
+    label: 'アメーバのトロピカル極限（直線 1 + x + y = 0）',
     flat: true,
     openFolder: true,
     play: 'h',
@@ -191,7 +191,7 @@ export const FV16C_ALGEBRAIC: Sample[] = [
     ],
   },
   {
-    label: '曲線の上で点を足す — P（青）と Q（緑）を通る直線がぶつかる 3 つ目の点を、上下に折り返すと P + Q（赤）。Q が P に重なると接線（c を ▶）',
+    label: '楕円曲線の点の和 P + Q の作図',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -217,7 +217,7 @@ export const FV16C_ALGEBRAIC: Sample[] = [
 // ---- 位相幾何 ----
 export const FV16C_TOPOLOGY: Sample[] = [
   {
-    label: '3 枚重ねの輪を上っていく — 下の円を 1 周しても上の輪では違う場所に着き、3 周（s = 6π）で元に戻る。出発点は 3 か所（s を ▶）',
+    label: '円周の 3 重被覆（道の持ち上げ）',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 1.7 },
@@ -233,7 +233,7 @@ export const FV16C_TOPOLOGY: Sample[] = [
     ],
   },
   {
-    label: '帯の上で矢印を 1 周運ぶ — 筒（右）では同じ向きで戻るが、半回転ねじった帯（左）では裏返しになって戻る（s を ▶）',
+    label: 'メビウスの帯の向き付け不可能性（法ベクトル）',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 3.1 },
@@ -257,7 +257,7 @@ export const FV16C_TOPOLOGY: Sample[] = [
     ],
   },
   {
-    label: '点を太らせて穴を見つける — 半径 q を上げると、円板が触れて辺ができ（0.59）、輪の穴が生まれ、q = 1 で真ん中がふさがって穴が消える（q を ▶）',
+    label: 'パーシステントホモロジー（円板の半径と穴）',
     flat: true,
     openFolder: true,
     play: 'q',
@@ -280,7 +280,7 @@ export const FV16C_TOPOLOGY: Sample[] = [
     ],
   },
   {
-    label: '縮む輪と縮まない輪 — 球の上の輪はずらしていくと 1 点に縮むが、ドーナツの穴を回る輪はどこへずらしても穴より小さくならない（s を ▶）',
+    label: '単連結性（球面とトーラスの閉曲線の比較）',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 2.8 },
@@ -309,7 +309,7 @@ export const FV16C_TOPOLOGY: Sample[] = [
 // ---- 関係と写像 ----
 export const FV16C_RELATION: Sample[] = [
   {
-    label: '6 で割った余りを k 倍する — 左の x と右の kx を結ぶと、k = 1, 5 なら 1 対 1 で全部に届き、ほかの k では重なって届かない数が残る（k を ▶）',
+    label: '6 を法とする掛け算と全単射（x ↦ kx）',
     flat: true,
     openFolder: true,
     play: 'k',
@@ -326,7 +326,7 @@ export const FV16C_RELATION: Sample[] = [
     ],
   },
   {
-    label: '交わらない区間の像が重なる — y = x² で写すと、A（青）と B（緑）が離れていても像は重なり、f[A ∩ B]（赤）とは違う（b を ▶）',
+    label: '交わらない区間の像の重なり（x² による像）',
     flat: true,
     openFolder: true,
     play: 'b',
@@ -350,7 +350,7 @@ export const FV16C_RELATION: Sample[] = [
 // ---- 論理 ----
 export const FV16C_LOGIC: Sample[] = [
   {
-    label: '「すべての」は共通部分、「ある」は和 — 少しずつずらした 5 枚の円板の、どれかに入る所（青）は広がり、全部に入る所（赤）は s > 2 で消える（s を ▶）',
+    label: '集合族の和集合と共通部分（5 枚の円板）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -369,7 +369,7 @@ export const FV16C_LOGIC: Sample[] = [
     ],
   },
   {
-    label: '「P ならば Q」は包含のこと — 円板 P（橙の縁）が円板 Q（灰色の縁）からはみ出した所だけが偽。P が Q に入りきると、平面の全部で成り立つ（c を ▶）',
+    label: '含意と包含関係（P ⇒ Q と P ⊆ Q）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -385,7 +385,7 @@ export const FV16C_LOGIC: Sample[] = [
     ],
   },
   {
-    label: 'いつも 1 の「A または A でない」が一瞬 0 に落ちる — 否定が d だけ遅れて届くから（上から A・遅れた否定・その「または」。d を ▶）',
+    label: '信号の遅延と排中律（A ∨ ¬A の値）',
     flat: true,
     openFolder: true,
     play: 'd',
@@ -399,7 +399,7 @@ export const FV16C_LOGIC: Sample[] = [
     ],
   },
   {
-    label: '1 本の直線が「または」にも「かつ」にもなる — x + y ≥ c が真になる角（赤）は、c ≤ 1 なら 3 つ、1 を超えると (1, 1) だけ（c を ▶）',
+    label: 'しきい値関数（直線で表す論理和と論理積）',
     flat: true,
     openFolder: true,
     play: 'c',

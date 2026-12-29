@@ -12,7 +12,7 @@ const BOARD = { dims: 3 as const, half: 6, xy: [-1.5, 12, -1, 11] as [number, nu
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '大きさを決めないまま、行列式を求める — (i, j) のマスに、i と j の大きいほうを書いた表。▶ で 1 次、2 次、3 次、… と広げると、行列式は 1, −2, 3, −4, … と符号を替えながら進む。何次でも成り立つ式が 1 つある',
+      label: '成分が max(i, j) の行列の行列式',
       flat: true,
       view: BOARD,
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '足し算の表は、3 次からいつも平ら — マスに i + j を書いた表。n を 3 以上にすると、1 行目 − 2 × 2 行目 + 3 行目がどの列でも 0。行の向きが足りないので、行列式は大きさによらず 0 で、独立な行は 2 本だけ',
+      label: '成分が i + j の行列の階数と行列式',
       flat: true,
       view: BOARD,
       items: [
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '離れるほど似なくなる表 — となりのマスへ 1 つ動くたびに a 倍になる表。a を 1 に近づけると全部の行が同じになり、行列式は 0 へ。▶ で a を動かすと、答えの (1 − a²) が何回も掛かっているのが、消えていく速さで分かる',
+      label: '成分が a^|i − j| のテプリッツ行列の行列式',
       flat: true,
       play: 'a',
       view: BOARD,
@@ -50,7 +50,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '対角とそのとなりだけの表が、ばねの列を表す — 2 と −1 が並ぶ表 T は、一直線につないだばねの式。どの大きさでも行列式は n + 1 で、逆行列には「小さい番号 × 反対の端からの番号」がきれいに並ぶ',
+      label: '三重対角行列の行列式と逆行列（対角 2・隣 −1）',
       flat: true,
       view: BOARD,
       items: [
@@ -62,7 +62,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '約数の集まりが、行列式にひそむ — マスに i と j の最大公約数を書くと、斜めの筋が見える表になる。その行列式は、1 から n までの φ（自分と互いに素な数の個数）を全部掛けたもの。▶ で広げて、増え方を見る',
+      label: '最大公約数行列とスミスの行列式（オイラー関数の積）',
       flat: true,
       view: BOARD,
       items: [
@@ -72,7 +72,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '全部同じ数の表の、対角だけを変える — 全部 b の表の対角を x に替え、その行列式を灰色の線で描いた。x = b では行が全部同じになって 0。もう 1 か所の 0 は x = −(n − 1)b で、行を全部足すと消える所。赤い点がその 2 か所。どの大きさでも成り立つ式は、下の行',
+      label: '対角成分だけが異なる行列の行列式と零点',
       flat: true,
       view: { dims: 3, half: 6, xy: [-9, 7, -8, 8] },
       play: 'b',

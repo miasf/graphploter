@@ -12,7 +12,7 @@ const slider = (min: number, max: number, step?: number) => ({ slider: { min, ma
 export const SAMPLES: ViewSamples = {
   '極限': [
     {
-      label: '曲面を、次数ごとの部品に分ける — 1/(1 − x − y) を点 (a, b) のまわりの多項式でまねる。⚙ の「見せるもの」で、元の式・選んだ 1 項・足した所まで・差を切り替える。赤い点をつかむと中心が動く。線の外では、N を増やしても近づかない',
+      label: '2変数のテイラー多項式と収束域（1/(1 − x − y)）',
       openFolder: true,
       flat: false,
       view: { dims: 3, half: 1.5 },
@@ -28,7 +28,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どの直線で切っても谷底なのに、谷底ではない — (y − x²)(y − 3x²) の原点。直線 y = mx の上ではいつも正（傾き m を動かす）。ところが赤い曲線 y = cx² の上は、c が 1 と 3 の間だけ負になる',
+      label: '停留点と極小点の違い（どの直線上でも極小になる例）',
       openFolder: true,
       view: { dims: 3, half: 1 },
       items: [
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'x ではなく eˣ − 1 で割り出す目盛り — 直線 y = x を、u = eˣ − 1 の冪 u − u²/2 + u³/3 − ⋯ でまねる。N を ▶ で増やすと、緑の範囲（x < ln 2）の中だけ直線に重なる。⚙ の「横の軸」を u にすると、同じ範囲が −1 < u < 1 になる',
+      label: 'eˣ − 1 のべきによる x の級数展開',
       flat: true,
       openFolder: true,
       play: 'N',
@@ -54,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '関数を動かしても、行列を動かしても、同じ形に展開できる — 青は、線 u(t) = t を x だけ持ち上げたときの J。赤は N 次の項まで足したもので、3 次でちょうど重なる。行列の (X + H)³ も同じだが、掛ける順が残るので 3X²H とは書けない',
+      label: '汎関数のテイラー展開（3 次の項までのフレシェ微分）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3 },

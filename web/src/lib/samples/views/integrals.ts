@@ -28,7 +28,7 @@ const middle = (letter = 'u') => hidden(String.raw`\sigma_i\in\left[${letter}_{i
 export const SAMPLES: ViewSamples = {
   'リーマン和とリーマン積分': [
     {
-      label: '【断面積の積分】四角すいを、正方形の板で積む — 場所 x の切り口の面積 A(x) = (2 − x)² に、厚さ Δx を掛けて足す。n を増やすと、段がならされて 8/3 に近づく（n を ▶）',
+      label: '断面積の積分（四角錐の体積）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 2 },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【回転体・円板法】球を、円板で積む — 半円 y = √(4 − x²) を x 軸のまわりに回す。円板 1 枚は π y² Δx で、合計は球の体積 32π/3 に近づく（n を ▶）',
+      label: '回転体の体積（円板法と球）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 2.4 },
@@ -54,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【回転体・ワッシャー法】2 つの曲線にはさまれた所を、輪で積む — 外の半径 √x、内の半径 x²。輪 1 枚は π(外² − 内²)Δx で、合計は 3π/10 に近づく（n を ▶）',
+      label: '回転体の体積（ワッシャー法と 2 つの曲線）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.2 },
@@ -68,7 +68,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【回転体・バームクーヘン積分】筒を重ねる — 山 y = 2x² − x³ を y 軸のまわりに回す。筒 1 枚を切り開くと、横 2πx・縦 f(x)・厚さ Δx の板。x を y で解かなくても 16π/5 が出る（n を ▶）',
+      label: '回転体の体積（バームクーヘン積分）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 2.2 },
@@ -81,7 +81,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【回転体・2 通りの足し方】同じ山を、筒でも円板でも — 山 y = 1 − x² を y 軸のまわりに回した立体。筒は x を、円板は高さ y を刻む。途中の数は違っても、行き先は同じ π/2（n を ▶）',
+      label: '回転体の体積（円筒の和と円板の和の比較）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.3 },
@@ -94,7 +94,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【回転体・パップス＝ギュルダン】ドーナツの体積は、円の面積 × 真ん中の動く道のり — 輪を足した合計が 2πc × π に近づく。c を動かしても、いつも一致する（n を ▶）',
+      label: 'パップス＝ギュルダンの定理（トーラスの体積）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 3.2 },
@@ -109,7 +109,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【極座標の面積】ハート形を、扇形で足す — 半径 r、角 Δθ の扇形の面積は ½ r²Δθ。r = 1 + cos θ を 1 周すると 3π/2（n を ▶）',
+      label: '極座標の面積（カージオイドと扇形の和）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -123,7 +123,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【媒介変数の面積】転がる円の跡の下を、横の進み Δx で足す — 高さ 1 − cos t に、t が進むあいだの横の動きを掛ける。合計は転がした円 3 つ分の 3π に近づく（n を ▶）',
+      label: 'サイクロイドの面積（媒介変数表示の積分）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -137,7 +137,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【線積分・曲線の長さ】転がる円の跡の長さを、弦で測る — 1 を足すだけの線積分が長さになる。n を増やすと、円の直径のちょうど 4 倍の 8 に近づく（n を ▶）',
+      label: 'サイクロイドの長さ（弦の長さの和）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -151,7 +151,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【面積分】球の上に置いた重さを、板ごとに足す — 小さな板の面積に、その場所の重さ z² を掛ける。色の濃い所ほど重く、合計は 4π/3 に近づく（n を ▶）',
+      label: '面積分による質量（面密度 z² の球面）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.4 },
@@ -166,7 +166,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【面積分・流束】おわんを通り抜ける流れの量 — 板ごとに、流れ (x, y, z) の板に垂直な分だけを面積に掛けて足す。合計は 3π/2 に近づく（n を ▶）',
+      label: '流束の面積分（回転放物面を通る流れ）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.6 },
@@ -181,7 +181,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【三重積分】場所で濃さの違う箱の重さ — 箱を n × n × n の小箱に分け、小箱ごとに濃さ × 体積を足す。色が濃さ x² + y² で、合計は 2/3 に近づく（n を ▶）',
+      label: '三重積分のリーマン和（密度 x² + y² の立方体）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.1 },
@@ -195,7 +195,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【四重積分】描けない 4 次元の箱でも、足し方は同じ — 辺 1 の箱を n⁴ 個の小箱に分け、中心からでなく角からの距離の 2 乗を足す。合計は 4/3 に近づく（n を ▶。箱の色は、4 つ目の向きに足した値）',
+      label: '四重積分のリーマン和（4次元の立方体）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.5 },
@@ -209,7 +209,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【曲空間積分】4 次元の中の球の表面（曲がった 3 次元の空間）の体積 — 曲線の長さ・曲面の面積と同じ足し方を、もう 1 次元上で。体積は 2π²、その上の x² の合計は π²/2 に近づく（n を ▶）',
+      label: '3次元球面の体積（4次元の媒介変数表示）',
       openFolder: true,
       play: 'n',
       view: { dims: 3, half: 1.5 },
@@ -226,7 +226,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ヤコビアン・変数変換】正方形の升目を写すと、升の大きさが場所で変わる — 写した升 1 つの面積は |det J| × もとの升。足すと、写した先の広さ 8/3 に近づく（n を ▶）',
+      label: 'ヤコビアンと像の面積（写像 (u² − v², 2uv)）',
       flat: true,
       openFolder: true,
       play: 'n',
@@ -242,7 +242,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ヤコビアン・極座標への変換】円板の上の山を、輪と角で刻んで足す — 升 1 つは r Δr Δθ。外側の升ほど大きいぶんを ∂(x, y)/∂(u, v) = u が受け持ち、合計は π(1 − e⁻⁴) に近づく（n を ▶）',
+      label: '極座標による二重積分（ガウス関数と円板）',
       flat: true,
       openFolder: true,
       play: 'n',

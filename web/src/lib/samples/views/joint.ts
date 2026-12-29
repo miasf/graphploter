@@ -14,7 +14,7 @@ const slider = (name: string, value: number, min: number, max: number, step: num
 export const SAMPLES: ViewSamples = {
   '確率・統計・情報': [
     {
-      label: '片方を知ると、もう片方はどれだけ分かるか — オレンジの帯（端をつかんで動かせる）に入った点だけの Y の分布を右に重ねる。k を 0 にすると、帯をどこへ動かしても全体と同じ形。1 に近づけると細くなり、平均は直線 y = kx に乗る',
+      label: '条件付き分布（相関のある正規分布と X の範囲）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 4.4, xy: [-4, 6, -4, 5] },
@@ -29,7 +29,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '物理': [
     {
-      label: '投げ上げる速さがばらつくと、高さはどこまで読めるか — 横は時間、縦は高さ。初めの速さ 10 に標準偏差 s のばらつきがあると、帯（時間ごとの高さの 5〜95 %）は時間に比例して広がる。s = 0 では 1 本の放物線',
+      label: '投げ上げ運動の不確かさ（初速度のばらつき）',
       flat: true,
       play: 's',
       view: { dims: 3, half: 4, xy: [-0.4, 3, -3, 8] },
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数値計算と信号': [
     {
-      label: '円板に点をむらなくまくには — 半径を U^p、向きを 2πV で決める。p = 1（半径を一様に選ぶ）では真ん中に集まり、p = 1/2 でどの六角のマスもほぼ同じ数。p を 0 に近づけると縁に集まる。上と右は、横と縦の値の分布',
+      label: '円板上の一様分布（半径 U^p の選び方）',
       flat: true,
       play: 'p',
       view: { dims: 3, half: 1.5, xy: [-1.3, 1.7, -1.3, 1.7] },

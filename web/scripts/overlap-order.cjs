@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core')
 const at = process.argv.indexOf('--base')
 const base = at > 0 ? process.argv[at + 1] : 'http://localhost:5173'
 /** sample: 開くと ▶ が動くサンプル。pair: 重なる 2 本の線の色。clip: 重なっている所（図の左上からの画素） */
-const CASES = [{ name: '積分の集合の線', sample: 'どこまでも足して', pair: ['e8590c', '0b7285'], clip: { x: 100, y: 505, width: 60, height: 16 } }]
+const CASES = [{ name: '積分の集合の線', sample: '広義積分の収束と発散', pair: ['e8590c', '0b7285'], clip: { x: 100, y: 505, width: 60, height: 16 } }]
 
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--window-size=1400,900'] })

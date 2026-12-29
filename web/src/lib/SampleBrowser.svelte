@@ -160,7 +160,7 @@
       ontoggle={e => remember(personal, e.currentTarget.open)}>
       <summary>{personal}<span>{mine.length}</span></summary>
       <div class="manage">
-        <button onclick={onRegisterAll}>＋ 今の式を全部</button>
+        <button onclick={onRegisterAll}>＋ 今の式をすべて登録</button>
         <button aria-pressed={editing} onclick={() => editing = !editing}>{editing ? '完了' : '✎ 編集'}</button>
       </div>
       {#if editing}

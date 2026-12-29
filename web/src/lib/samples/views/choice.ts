@@ -11,7 +11,7 @@ const ORANGE = '#fa7e19'
 export const SAMPLES: ViewSamples = {
   'リーマン和とリーマン積分': [
     {
-      label: 'どれを選んでも、この幅の中 — 0 から 2 のどこを選んでも、c³ − 3c は縦の帯（−2 から 2）を出ない。曲線の上の太い線は、選べる点の全部',
+      label: '閉区間での関数の値域と上限（x³ − 3x）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数値計算と信号': [
     {
-      label: '標本点の取り方で、つなぐ曲線が変わる — 5 つの小区間から 1 つずつ選んだ点を通る多項式。点を端へ寄せると大きく波打ち、真ん中なら山の形に近い',
+      label: '標本点の位置と補間多項式',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '点集合位相': [
     {
-      label: '輪から離れられない点 — 点 P をつかんで引っぱっても円の上だけを動き、P での接線と、P の座標の和が一緒に変わる',
+      label: '円の接線（円周上の点 P の移動）',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -57,7 +57,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '関数・Σ': [
     {
-      label: '平らな傾きがどこかにある — 両端を結ぶ直線と同じ傾きになる場所 c を条件から選ぶ。緑の接線は、いつもその直線と平行（右の端 b をスライダーで動かす）',
+      label: '平均値の定理（割線と平行な接線）',
       flat: true,
       openFolder: true,
       playFrames: false,

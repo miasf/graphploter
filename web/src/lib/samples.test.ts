@@ -56,7 +56,7 @@ if (!fractal) throw new Error('群「フラクタル」が無い')
 check(fractal.samples.length - viewSampleCount(fractal.title), 35, 'フラクタルの数')
 check(new Set(fractal.samples.map((s) => s.label)).size, fractal.samples.length, 'フラクタルの名前')
 // 見方のサンプル（samples/views/）はその後ろに付く
-check(fractal.samples.slice(0, fractal.samples.length - viewSampleCount(fractal.title)).slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
+check(fractal.samples.slice(0, fractal.samples.length - viewSampleCount(fractal.title)).slice(-3).every((s) => s.label.startsWith('マンデルブロ集合の拡大')), true, '深い拡大は最後')
 check(fractal.samples.filter((s) => s.items.some((si) => si.latex.includes(String.raw`\setminus`))).length, 5, '集合の差で作る段')
 const made = fractal.samples.slice(0, 23)
 check(made.every((s) => s.view !== undefined), true, '表示範囲')
@@ -117,7 +117,7 @@ check(relOptions.some((o) => o?.classPaint === true), true, '類ごとに塗る'
 check(relOptions.filter((o) => o?.convex === true).length, 2, '凸か調べる')
 // 商の 3 つ（貼り合わせの 3D）は群「位相幾何」に残す
 const topo = OLD_SAMPLE_GROUPS.find((g) => g.title === '位相幾何')
-check(topo?.samples.filter((s) => s.label.startsWith('商 ')).length, 3, '商の 3 つ')
+check(['商空間 ℝ/ℤ の同値類と円周', '商空間 ℝ²/ℤ² の辺の点とトーラスへの変形', '商空間としてのメビウスの帯（同値な 2 点）'].filter((l) => !topo?.samples.some((s) => s.label === l)), [], '商の 3 つ')
 // 群「… の略記」（文書 19 の EL9。「式と計算」の欄）: 10 個、名前は群の中でもほかの群とも重ならない。どの行も … を含む（読み方を出す）
 const ellipsisGroup = OLD_SAMPLE_GROUPS.find((g) => g.title === '… の略記')
 if (!ellipsisGroup) throw new Error('群「… の略記」が無い')

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 影と断面の並べ見（ShadowCard.svelte）の小さな 3D の図 1 枚。向き（yaw・pitch）は札の中の全部の図で同じにする。
+  // 射影と断面の並べ見（ShadowCard.svelte）の小さな 3D の図 1 枚。向き（yaw・pitch）は札の中の全部の図で同じにする。
   // 影は値の色か灰色で薄く、断面は橙で重ねる
   import * as THREE from 'three'
   import { raysHit, type Hit, type P3, type Shape } from './shadowSection'

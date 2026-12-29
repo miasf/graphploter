@@ -101,7 +101,7 @@ const R = String.raw
   await shot(page, '2-open')
   const hit = await tap(page, 4, 3)
   t = await text(page, 2)
-  check('答えの升をたたくと、その成分', t.includes(' = 6 + 16 = 22'), { hit, t })
+  check('答えの升を押すと、その成分', t.includes(' = 6 + 16 = 22'), { hit, t })
   await shot(page, '3-cell')
 
   // 2. ⚙: k を止める

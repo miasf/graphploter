@@ -93,8 +93,8 @@ export function tell(o: NdOrigins, axes: readonly number[]): Told | null {
   const n = items.length
   const sure = o.how !== 'grid'
   const note = {
-    points: '点の座標を直接くらべた',
-    roots: `直線の上の多項式の実根の全部（数値計算）${eye}`,
+    points: '点の座標を直接比べた',
+    roots: `直線の上の多項式のすべての実根（数値計算）${eye}`,
     single: '元の点の候補は 1 点だけ',
     grid: `${o.names.map(prettyName).join(', ')} の範囲を ${o.cells} 等分した所から探した。もっと細かい所は見落とすことがある`,
   }[o.how]
@@ -153,7 +153,7 @@ export function* search(o: NdOrigins, axes: readonly number[], ranges: (k: numbe
       const sign = (closed: boolean | null) => (closed === null ? '≤?' : closed ? '≤' : '<')
       const parts = f.spans.map(({ from, to }) => `${from.cut ? '' : `${spell(from.t)} ${sign(from.closed)} `}${names[0]}${to.cut ? '' : ` ${sign(to.closed)} ${spell(to.t)}`}`)
       const whole = f.spans.some((s) => s.from.cut && s.to.cut)
-      return { head: whole ? `${names[0]} は探した範囲の全部` : `重なっている元の点は ${parts.join('、')}${f.points.length > 0 ? ' と、離れた点' : ''}`, items: itemsOf(o, axes, [...inside, ...f.points.map((p) => one(along(o, [p.t])))].slice(0, 12)).map((i, k) => (k < inside.length ? { ...i, label: `${i.label}（中の例）` } : i)), note }
+      return { head: whole ? `${names[0]} は探した範囲の全体` : `重なっている元の点は ${parts.join('、')}${f.points.length > 0 ? ' と、離れた点' : ''}`, items: itemsOf(o, axes, [...inside, ...f.points.map((p) => one(along(o, [p.t])))].slice(0, 12)).map((i, k) => (k < inside.length ? { ...i, label: `${i.label}（中の例）` } : i)), note }
     }
     const items = itemsOf(o, axes, f.points.map((p) => one(along(o, [p.t]), p.order % 2 === 0)).reverse())
     return { head: `見つかった元の点は ${items.length} つ`, items, note }

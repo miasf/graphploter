@@ -12,7 +12,7 @@ const GREEN = '#388c46'
 export const SAMPLES: ViewSamples = {
   '偏微分方程式の解': [
     {
-      label: '四角い板の冷え方（▶ で時間）— 左右と上の縁は 0 度、下の縁は熱が逃げない。熱い所を a で縁に寄せると、冷えるのが早くなる',
+      label: '長方形板の熱方程式（2 種類の境界条件）',
       flat: true,
       view: { dims: 3, half: 1.8, xy: [-0.3, 3.3, -0.3, 2.3] },
       items: [
@@ -24,7 +24,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '四角い膜をつついた波（▶ で時間）— 輪が広がり、止めた縁で裏返って跳ね返り、重なり合う。a はつつく場所、c は波の速さ',
+      label: '正方形の膜の波動方程式（固定端での反射）',
       flat: false,
       view: { dims: 3, half: 2.4 },
       items: [
@@ -37,7 +37,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '2 つの物質が作るまだら模様（▶ で時間）— 自分を増やす u はゆっくり、それを抑える v は D 倍の速さで広がる。ほぼ一様な所から斑点が育ち、D を下げると消える',
+      label: 'チューリングパターン（反応拡散方程式の斑点）',
       flat: true,
       view: { dims: 3, half: 26, xy: [-26, 26, -26, 26] },
       items: [

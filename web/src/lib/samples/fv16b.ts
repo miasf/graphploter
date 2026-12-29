@@ -19,7 +19,7 @@ const TWO_PI: [string, string] = ['0', String.raw`2\pi`]
 // ---- 座標系 ----
 export const FV16B_COORD: Sample[] = [
   {
-    label: '球座標の小さな箱を平らな箱で近似する — 幅 h を縮めると、微分で作った平行六面体が曲がった箱にぴったり重なる（h を ▶）',
+    label: '球座標の体積要素（平行六面体による近似）',
     openFolder: true,
     play: 'h',
     view: { dims: 3, half: 1.3 },
@@ -40,7 +40,7 @@ export const FV16B_COORD: Sample[] = [
     ],
   },
   {
-    label: '指数写像で長方形を写す — 横 L・縦 1 の長方形に濃さ e²ˣ を掛けて足した値は、写した先の扇形の帯の面積に等しい（L を ▶）',
+    label: '指数写像のヤコビアン（長方形と扇形の帯）',
     flat: true,
     openFolder: true,
     play: 'L',
@@ -53,7 +53,7 @@ export const FV16B_COORD: Sample[] = [
     ],
   },
   {
-    label: '球の上の同じ大きさの円を地図に写す — 正積円筒（s = 0）では横に伸びて縦に潰れ、メルカトル（s = 1）では全部が円に戻って極に向かって大きくなる（s を ▶）',
+    label: 'ティソーの指示楕円（正積円筒図法とメルカトル図法）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -76,7 +76,7 @@ export const FV16B_COORD: Sample[] = [
 // ---- 名前のある曲面 ----
 export const FV16B_NAMED: Sample[] = [
   {
-    label: '円錐を傾けた平面で切る — 傾き a が 0 → 1 → 2 で切り口は円 → 放物線 → 双曲線になり、真上から見た影（床）も同じ型になる（a を ▶）',
+    label: '円錐と平面の交線（正射影と離心率）',
     openFolder: true,
     play: 'a',
     view: { dims: 3, half: 4 },
@@ -93,7 +93,7 @@ export const FV16B_NAMED: Sample[] = [
 // ---- 曲面・曲線 ----
 export const FV16B_SURFACE: Sample[] = [
   {
-    label: '平らな紙を円柱に巻く — 曲がり具合 s を上げても、紙に描いた線の長さと円の大きさは変わらない（s を ▶）',
+    label: '平面から円柱面への等長変形',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 3.2 },
@@ -114,7 +114,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '鞍を縦の平面で切って回す — 切り口は上に開く放物線から平らな線を経て下に開く放物線に変わり、ぴったり合う円の大きさも変わる（角 c を ▶）',
+    label: '双曲放物面の法曲率と曲率円',
     openFolder: true,
     play: 'c',
     view: { dims: 3, half: 1.6 },
@@ -130,7 +130,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '円柱の上の 2 点を結ぶまっすぐな線 — 巻く回数ごとに 1 本ずつあり、終点の角 b を回すと一番短い線（太線）が b = π で入れ替わる（b を ▶）',
+    label: '円柱面の測地線（2 点を結ぶらせん）',
     openFolder: true,
     play: 'b',
     view: { dims: 3, half: 2.4 },
@@ -149,7 +149,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '球面の三角形に沿って矢印を運ぶ — 向きを変えないように 1 周すると、戻った矢印は 90° 回っている（道のり s を ▶）',
+    label: '球面上の平行移動（球面三角形とホロノミー）',
     openFolder: true,
     play: 's',
     view: { dims: 3, half: 1.5 },
@@ -192,7 +192,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '紙を折って放物線を作る — 縁の点 (s, 0) を焦点 (0, 2) に重ねる折り目を s で動かすと、折り目の束が放物線 y = x²/4 + 1 を包む（s を ▶）',
+    label: '放物線の折り紙作図（折り目の包絡線）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -207,7 +207,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '3 つの点から曲線を作る — 線分を同じ割合 s で分け続けると、最後の点が放物線の弧をなぞる（s を ▶。真ん中の点の高さ h で弧の高さが変わる）',
+    label: '2次ベジェ曲線（線分の内分による作図）',
     flat: true,
     openFolder: true,
     play: 's',
@@ -225,7 +225,7 @@ export const FV16B_SURFACE: Sample[] = [
     ],
   },
   {
-    label: '平らな紙の平行線が球面で出会う — 紙を原点から球面へ写すと、平行線は大円になって赤道の同じ 2 点を通る（傾き m を ▶ で変えるとその 2 点が赤道を動く）',
+    label: '中心射影による平行線の像（球面上の大円）',
     openFolder: true,
     play: 'm',
     view: { dims: 3, half: 1.5 },
@@ -255,7 +255,7 @@ export const FV16B_SURFACE: Sample[] = [
 // ---- 凸と不等式 ----
 export const FV16B_CONVEX: Sample[] = [
   {
-    label: '菱形の支持直線と極の点 — 向き a を回すと、菱形に接する直線の向きに対応する点が、極の正方形の縁をなぞる（a を ▶）',
+    label: '菱形の極集合と支持直線',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -275,7 +275,7 @@ export const FV16B_CONVEX: Sample[] = [
     ],
   },
   {
-    label: '3 つの半平面はどの 2 つも重なるのに全部は重ならない — c を下げて 0 を通ると共通部分が三角形として生まれる（c を ▶）',
+    label: 'ヘリーの定理（3 つの半平面の共通部分）',
     flat: true,
     openFolder: true,
     play: 'c',
@@ -292,7 +292,7 @@ export const FV16B_CONVEX: Sample[] = [
     ],
   },
   {
-    label: '正方形に半径 r の円板を足す — 角の丸い正方形の面積の平方根は、元の平方根と円板の平方根の和より大きい（ブルン・ミンコフスキー。r を ▶）',
+    label: 'ブルン–ミンコフスキーの不等式（正方形と円板）',
     flat: true,
     openFolder: true,
     play: 'r',
@@ -306,7 +306,7 @@ export const FV16B_CONVEX: Sample[] = [
     ],
   },
   {
-    label: '円の外の点から引く 2 本の接線 — 点 (p, q) から円へ接線を引くと、接点を結ぶ直線（極線）が見え、点が円の中へ入ると接線が消える（p を ▶）',
+    label: '円の極線と接線（円外の点から引く 2 本の接線）',
     flat: true,
     openFolder: true,
     play: 'p',
@@ -332,7 +332,7 @@ export const FV16B_CONVEX: Sample[] = [
 // ---- 双曲幾何 ----
 export const FV16B_HYPERBOLIC: Sample[] = [
   {
-    label: '単位円での反転で円を写す — 円 C の中心 a を動かすと、像の円も動き、C が原点を通る a = 1 では直線になる（a を ▶）',
+    label: '円に関する反転（単位円と、像が直線になる円）',
     flat: true,
     openFolder: true,
     play: 'a',
@@ -348,7 +348,7 @@ export const FV16B_HYPERBOLIC: Sample[] = [
     ],
   },
   {
-    label: '射影で長さも比も変わるのに複比は変わらない — 直線上の 4 点を点 (p, q) から別の直線へ写し、2 つの長さの比は動いても複比は 4/3 のまま（m を ▶）',
+    label: '複比の不変性（点を中心とする射影）',
     flat: true,
     openFolder: true,
     play: 'm',
@@ -382,7 +382,7 @@ export const FV16B_HYPERBOLIC: Sample[] = [
 // ---- フラクタル（と敷き詰め） ----
 export const FV16B_FRACTAL: Sample[] = [
   {
-    label: '縮める率 q の区間をくり返す — q < 1/2 では区間の間にすき間が広がって次元が 1 より小さくなり、q = 1/2 でぴたりと [0, 1] を埋める（q を ▶。上から 1・2・3 段目の区間と、7 段目の点）',
+    label: '自己相似集合の相似次元（縮小率 q の区間）',
     flat: true,
     openFolder: true,
     play: 'q',
@@ -405,7 +405,7 @@ export const FV16B_FRACTAL: Sample[] = [
     ],
   },
   {
-    label: '2 枚の鏡の間の万華鏡 — 鏡の角 π/n の n を増やすと像が 2n 個に増え、点 (p, q) をつかむと全部が一緒に動く（n を ▶）',
+    label: '万華鏡と二面体群（角 π/n の 2 枚の鏡）',
     flat: true,
     openFolder: true,
     play: 'n',

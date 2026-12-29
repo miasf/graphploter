@@ -5,7 +5,7 @@ import type { ViewSamples } from './index.ts'
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '「x か、x でない」は、どの世界でも正しいか — 同じ式を、2 値・3 値・0 から 1 の数の 3 つの代数で調べる。曲線は x ∨ ¬x の値で、a を動かすと、真ん中で 1 から離れるのが見える',
+      label: '排中律と多値論理（2 値・3 値・区間 [0, 1]）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1, xy: [-0.25, 1.25, -0.2, 1.3] },
@@ -23,7 +23,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '約数がつくる代数 — n の約数の「かつ」は最大公約数、「または」は最小公倍数、「でない」は n/x。30 や 42 ならブール代数、12 や 36 のように同じ素数で 2 回割れると、2 の補元が無くなる。n を動かすと表も答えも変わる',
+      label: '約数の束とブール代数（補元の有無）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 5, xy: [-2, 10.5, -10.5, 2] },
@@ -36,7 +36,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分で決める 3 値の「かつ」 — 偽 0・分からない 1・真 2 の表のうち、「分からない かつ 分からない」の答えを k で選ぶ。k = 1 なら x ∧ x = x、k = 0 なら崩れる。結合や分配がどうなるかは、代数の行の下に出る',
+      label: '3 値論理の論理積（べき等律の成否）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3, xy: [-1.5, 4, -4, 1.5] },

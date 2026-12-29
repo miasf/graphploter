@@ -11,7 +11,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
-      label: '矢印は何本の線を横切る？ — 矢先をつかんで動かすと、横切った本数が値になる。k を 1 にすると、ばらばらの線がひと続きに並ぶ',
+      label: '1 次微分形式と平行線の束（ベクトルへの作用）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-4.2, 4.2, -2.8, 2.8] },
       items: [
@@ -21,7 +21,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'となりどうしの縁は、くっつけると消える — ▶ で小さい四角を寄せると、中の辺は打ち消し合い、外の縁だけが残る。a で上の辺を傾けても同じ',
+      label: 'ストークスの定理（小さな四角形の縁の打ち消し）',
       flat: true,
       view: { dims: 3, half: 4, xy: [-0.6, 6.8, -1.4, 3.4] },
       items: [
@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '描けない 4 次元の箱の縁を、8 枚のカードで見る — ▶ で面を 1 枚ずつ足すと、合計が中の積分と同じになる。c を動かすと、右上のカードの色が変わる',
+      label: '一般のストークスの定理（4次元の立方体の 8 つの面）',
       flat: true,
       view: { dims: 3, half: 8, xy: [-8.4, 8.4, -5.4, 5.4] },
       items: [

@@ -14,7 +14,7 @@ export const SET_TEXT_NOTE = '（表示範囲の中で・数値で判定）'
 const OPEN_CLOSED = [
   '開かつ閉（境界が無い）',
   '開集合（境界を含まない）',
-  '閉集合（境界を全部含む）',
+  '閉集合（境界をすべて含む）',
   '開でも閉でもない（境界の一部だけ含む: 実線の部分）',
 ]
 
@@ -180,7 +180,7 @@ export function accumulationText(info: ArrayLike<number> | undefined): string[] 
   const count = `描いた項 ${terms} 個${capped ? '（範囲のうち初めの分。⚙ の「項の数」で増やせます）' : ''}`
   const lines: string[] = []
   if (status === 0) {
-    lines.push(`${capped ? `${count}。` : ''}有限集合なので、集積点は無く、全部の点が孤立点（閉集合）`)
+    lines.push(`${capped ? `${count}。` : ''}有限集合なので、集積点は無く、すべての点が孤立点（閉集合）`)
     return lines
   }
   if (kind === 2) {
@@ -193,7 +193,7 @@ export function accumulationText(info: ArrayLike<number> | undefined): string[] 
         lines.push(`閉包 = 項 ${terms} 個 ＋ 集積点 ${list}（塗った丸）。ほかに足す点があるかは求められません`)
         break
       case 4:
-        lines.push(`閉包に足す集積点を求められません（後ろの項のまとまりが縮みません）`)
+        lines.push(`閉包に加える集積点を求められません（番号を増やしても、項の範囲が狭まりません）`)
         break
       default:
         lines.push(`集積点は無いので、閉包は集合そのもの（項 ${terms} 個）`)
@@ -208,20 +208,20 @@ export function accumulationText(info: ArrayLike<number> | undefined): string[] 
       const where = points.length === 1 ? (outside ? '集合に入らない' : '集合に入る') : outside === 0 ? '全部集合に入る' : outside === points.length ? 'どれも集合に入らない' : '一部は集合に入らない'
       const closed = outside > 0 ? ' → 閉集合でない' : status === 1 ? ' → 閉集合' : ''
       lines.push(`集積点: ${list}（${where}${closed}）${status === 5 ? '。ほかにもあるかは求められません' : ''}`)
-      if (status === 1) lines.push(outside === points.length ? '孤立点: 全部の項' : '孤立点: 集積点のほかの全部の項')
+      if (status === 1) lines.push(outside === points.length ? '孤立点: すべての項' : '孤立点: 集積点以外のすべての項')
       break
     }
     case 2:
-      lines.push('集積点はありません（項は限りなく遠くへ行きます）', '孤立点: 全部の項（閉集合）')
+      lines.push('集積点はありません（項は限りなく遠くへ行きます）', '孤立点: すべての項（閉集合）')
       break
     case 3:
-      lines.push('項は有限個の点を繰り返すので、集積点はありません', '孤立点: 全部の点（閉集合）')
+      lines.push('項は有限個の点を繰り返すので、集積点はありません', '孤立点: すべての点（閉集合）')
       break
     case 6:
-      lines.push('集積点はありません', '孤立点: 全部の項（閉集合）')
+      lines.push('集積点はありません', '孤立点: すべての項（閉集合）')
       break
     default:
-      lines.push('集積点・孤立点を求められません（後ろの項のまとまりが縮みません）')
+      lines.push('集積点・孤立点を求められません（番号を増やしても、項の範囲が狭まりません）')
   }
   lines.unshift(count)
   lines[lines.length - 1] += ACCUMULATION_NOTE
@@ -256,7 +256,7 @@ function curveClosureText(info: ArrayLike<number>, dims: number, e: number): str
         lines.push('閉包に加わる部分を求められません（開いた端で、曲線が 1 点にも線分にも縮みません）')
     }
   }
-  if (lines.length === 0) lines.push('曲線の端は全部集合に入るので、閉包は曲線そのもの')
+  if (lines.length === 0) lines.push('曲線の端はすべて集合に入るので、閉包は曲線そのもの')
   lines[lines.length - 1] += ACCUMULATION_NOTE
   return lines
 }

@@ -16,7 +16,7 @@ export const GROUP: SampleGroup = {
   samples: [
     // ---- 平面曲線の特異点 ----
     {
-      label: '結節点と孤立点 — y² = x²(x + 1)（青）は原点で 2 本の枝が交わり、y² = x²(x − 1)（赤）は原点が曲線から離れた 1 点になる',
+      label: '3 次曲線の特異点（結節点と孤立点）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2 },
@@ -26,14 +26,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '原点の 3 重点 (x² + y²)² + 3x²y − y³ = 0 — 極座標では r = −sin 3θ の 3 枚の花びらで、3 本の枝が原点で出会う',
+      label: '通常三重点をもつ 4 次曲線（三つ葉形）',
       flat: true,
       view: { dims: 3, half: 1.3 },
       items: [{ latex: String.raw`(x^2 + y^2)^2 + 3 x^2 y - y^3 = 0`, options: { color: '#6042a6' } }],
     },
     {
       // 2 行目は足した行（遠くで沿う直線）
-      label: 'フェルマーの 3 次曲線 x³ + y³ + 1 = 0 — 射影平面の X³ + Y³ + Z³ = 0 を Z = 1 で見た形。遠くで直線 y = −x（灰色）に沿う',
+      label: 'フェルマーの 3 次曲線と漸近線（実数の範囲）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3 },
@@ -45,18 +45,18 @@ export const GROUP: SampleGroup = {
 
     // ---- 曲面の特異点 ----
     {
-      label: '円錐 x² + y² − z² = 0 — 頂点の 1 点だけがとがる、いちばん簡単な曲面の特異点（A₁）',
+      label: 'A₁ 型特異点（円錐の頂点）',
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`x^2 + y^2 - z^2 = 0`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'A₃ の特異点 xy = z⁴ — z を 4 乗にすると、原点のとがりが円錐より平たくなる（xy = z² なら円錐と同じ A₁）',
+      label: 'A₃ 型特異点（xy = z⁴）',
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`x y - z^4 = 0`, options: { color: '#1a9ea0' } }],
     },
     {
       // 2・3 行目は足した行（結節点の曲線を持ち上げたものと、その影）
-      label: '原点のブローアップ (u, uv, v) — 結節点の曲線 y² = x²(x + 1)（黒）を持ち上げると（赤）、原点で交わる 2 本の枝が高さ ±1 に分かれる（高さは傾き y/x）',
+      label: 'ブローアップによる結節点の解消',
       openFolder: true,
       view: { dims: 3, half: 2 },
       items: [
@@ -69,7 +69,7 @@ export const GROUP: SampleGroup = {
     // ---- 交わりと零点 ----
     {
       // 2・3 行目は足した行（2 つの曲線そのもの）
-      label: '楕円と放物線の交点（ベズーの定理）— 2 次と 2 次なので重複を数えて 4 つ。見える点は 3 つで、(0, −1) は接点なので 2 つ分',
+      label: 'ベズーの定理（楕円と放物線の交点の重複度）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2.5 },
@@ -81,7 +81,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2・3 行目は足した行（曲線と直線そのもの）
-      label: '楕円曲線 y² = x³ − x + 1 と直線 y = x/2 + 1 の 3 つの交点 — 楕円曲線の足し算では、この 3 点の和が 0（P + Q + R = O）',
+      label: '楕円曲線の加法（一直線上の 3 点の和）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 3 },
@@ -93,7 +93,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2・3 行目は足した行（2 つの多項式のそれぞれの零点の面）
-      label: 'イデアルの零点 V(x² + y² − 1, z − xy) — 円柱と鞍の面 z = xy の両方に乗る点で、鞍の上を上下しながら 1 周する曲線',
+      label: 'イデアルの零点集合 V(x² + y² − 1, z − xy)',
       openFolder: true,
       view: { dims: 3, half: 1.5 },
       items: [
@@ -104,7 +104,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2〜4 行目は足した行（壁への影。yz の影は尖点の曲線 y³ = z²）
-      label: 'ねじれた 3 次曲線 (t, t², t³) — どの平面とも交点は 3 つまで。壁への影は放物線・3 次曲線・原点がとがった曲線 y³ = z²（灰色）',
+      label: 'ねじれ三次曲線と平面との交点・3 方向の射影',
       openFolder: true,
       view: { dims: 3, half: 2 },
       items: [
@@ -115,7 +115,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '平面の反転に高さ uv を付けた面 (u/(u² + v²), v/(u² + v²), uv) — 原点の近くの (u, v) が遠くへ、遠くが原点の近くへ移る',
+      label: '反転と高さ uv で作る媒介変数曲面',
       view: { dims: 3, half: 3 },
       items: [
         {
@@ -127,25 +127,25 @@ export const GROUP: SampleGroup = {
 
     // ---- 代数曲面 ----
     {
-      label: 'デュパンのサイクライドを 4 次の式で (x² + y² + z² + 3)² − 4(2x + 1)² − 12y² = 0 — 片側のへこんだ豆の形の閉じた面（z = 0 の切り口も豆の形）',
+      label: 'デュパンのサイクライドの四次式',
       view: { dims: 3, half: 4 },
       cut: { axis: 2, pos: 0 },
       items: [{ latex: String.raw`(x^2 + y^2 + z^2 + 3)^2 - 4(2x + 1)^2 - 12 y^2 = 0`, options: { color: '#b5651d' } }],
     },
     {
-      label: 'スーパー 2 次曲面 √(x⁴ + y⁴) + z² = 1 — 水平に切ると角の丸い正方形、縦に軸を通して切ると円',
+      label: '超二次曲面 √(x⁴ + y⁴) + z² = 1',
       view: { dims: 3, half: 1.3 },
       items: [{ latex: String.raw`\left(|x|^4 + |y|^4\right)^{\frac{1}{2}} + |z|^2 = 1`, options: { color: '#2d70b3' } }],
     },
 
     // ---- カタストロフィー ----
     {
-      label: 'カスプ・カタストロフィーの平衡の面 z³ + xz + y = 0 — x < 0 の側で面が 3 枚に折れ重なり、真上から見た折り目の影は尖点の曲線',
+      label: 'カスプ・カタストロフィーの平衡曲面',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z^3 + x z + y = 0`, options: { color: '#388c46' } }],
     },
     {
-      label: 'ツバメの尾の重根の面 (3u⁴ + vu², −4u³ − 2vu, u) — t⁴ + vt² + bt + c が t = u で重根をもつ (c, b) に、重根 u を高さとして添えた面',
+      label: '4次多項式の重根の条件（重根を高さとする曲面）',
       view: { dims: 3, half: 3 },
       items: [
         {
@@ -155,7 +155,7 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '蝶のカタストロフィーの断面 6z⁵ + 4xz³ + 3yz² + 2z + 0.5 = 0 — 6 次の山と谷の多項式の平衡の面。重なる枚数が場所で 1・3・5 と変わる',
+      label: 'バタフライ・カタストロフィーの平衡曲面の断面',
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`6z^5 + 4 x z^3 + 3 y z^2 + 2 z + 0.5 = 0`, options: { color: '#fa7e19' } }],
     },
@@ -163,7 +163,7 @@ export const GROUP: SampleGroup = {
     // ---- 尖点のある曲線・包絡線 ----
     {
       // 2〜4 行目は足した行（回る線分・中点の通る内接円）
-      label: 'デルトイドの中で長さ 4 の線分を回す — 線分はいつも曲線に接し、両端は曲線の上、中点は内接円の上（a を ▶。掛谷の問題の例）',
+      label: 'デルトイドに接する線分（長さ 4）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -180,7 +180,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2〜4 行目は足した行（鏡の半円・入る光・はね返った光）
-      label: 'ネフロイドはコップの中の光の集まり — 左から来た平行な光が半径 4 の円の内側ではね返り、その光線が包む曲線（a を ▶ で光を動かす）',
+      label: 'ネフロイドと円の反射光の包絡線（火線）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -198,7 +198,7 @@ export const GROUP: SampleGroup = {
     },
     {
       // 2〜4 行目は足した行（制御点を結ぶ折れ線）
-      label: '3 次ベジェ曲線 — 制御点 (0, 0), (1, 2), (2, −1), (3, 1) の折れ線（灰色）の両端を通り、途中の 2 点に引き寄せられる',
+      label: '3次ベジェ曲線の媒介変数表示',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 2, xy: [-0.5, 3.5, -1.6, 2.4] },
@@ -215,13 +215,13 @@ export const GROUP: SampleGroup = {
 
     // ---- トロピカルな式 ----
     {
-      label: 'トロピカルな直線のような図 max(0, x, y, x + y − 1) = max(2x − 1, 2y − 1) — 横・縦・斜めの 3 本の半直線が点 (1, 1) で出会う',
+      label: 'トロピカル直線（3 本の半直線）',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`\max(0, x, y, x + y - 1) = \max(2x - 1, 2y - 1)`, options: { color: '#c74440' } }],
     },
     {
-      label: 'max だけの等式 max(0, x, y, 2x − 1, x + y − 0.5, 2y − 1) = max(x + 0.2, y + 0.2) — 両辺の折れた面がぶつかる所は縦と横の線だけの階段',
+      label: 'max の等式が表す階段状の図形',
       flat: true,
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`\max(0, x, y, 2x-1, x+y-0.5, 2y-1) = \max(x+0.2, y+0.2)`, options: { color: '#fa7e19' } }],

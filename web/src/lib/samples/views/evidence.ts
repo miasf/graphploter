@@ -14,7 +14,7 @@ const EPS = { 'view.eveps': String.raw`\varepsilon` }
 export const SAMPLES: ViewSamples = {
   '極限': [
     {
-      label: '定義の文を、そのまま図に — 「どんな ε にも δ がある」の ε を動かすと、使える最大の δ が付いてくる。文の答え（真）は、ε を動かしても変わらない',
+      label: 'ε–δ 論法（論理式の真偽と δ の存在）',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -28,7 +28,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'δ を当てる遊び — 相手が ε を出し、自分が δ を答える。外れると、帯からはみ出す x が 1 つ赤く出る（1/x では、ε = 0.5 に効く δ は 1/3 まで）',
+      label: 'ε–δ 論法（1/x の極限と選んだ δ の判定）',
       flat: true,
       openFolder: true,
       play: 'delta',
@@ -43,7 +43,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '自分で名付けた「連続」— Cont(f, a) を定義の文で書き、段のある関数の a を動かす。段の上でだけ「成り立たない」に変わり、どんな δ でも残る点が出る',
+      label: '床関数の不連続点（連続の定義による判定）',
       flat: true,
       openFolder: true,
       play: 'a',
@@ -61,7 +61,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '数列': [
     {
-      label: 'いつから先は帯の中か — 行ったり来たりしながら 4 へ寄る列。ε を狭めるほど、答えの N は右へ逃げる',
+      label: 'ε–N 論法（振動しながら 4 に収束する数列）',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
@@ -77,7 +77,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '点集合位相': [
     {
-      label: '1 点足すと、開集合でなくなる — 区間 (0, 2) に点 c を足す。c が中にあれば何も変わらず、外に出た瞬間に「まわりが入らない点」c が反例になる',
+      label: '開集合の判定と反例（開区間に 1 点を加える）',
       flat: true,
       openFolder: true,
       play: 'c',
@@ -91,7 +91,7 @@ export const SAMPLES: ViewSamples = {
   ],
   '連立方程式・不等式': [
     {
-      label: '直線がいつ放物線を追い越すか — x² + 1 ≥ kx が全部の x で成り立つのは k が 2 まで。超えると、反例の x が 2 つの曲線の間に出る',
+      label: '全称命題と反例（x² + 1 ≥ kx）',
       flat: true,
       openFolder: true,
       play: 'k',
@@ -102,7 +102,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '円板は、どの半平面に入るか — 「円の中なら x + y ≤ k」が真になるのは k が √2 を超えてから。それまでは、円の中に反例の点が残る',
+      label: '円板と半平面の包含（全称と含意）',
       flat: true,
       openFolder: true,
       play: 'k',

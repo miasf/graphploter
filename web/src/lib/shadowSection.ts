@@ -1,4 +1,4 @@
-// 4 次元以上の行の、影と断面の並べ見（文書 44 の CN10・CN9。ShadowCard.svelte）の、画面に依らない中身。
+// 4 次元以上の行の、射影と断面の並べ見（文書 44 の CN10・CN9。ShadowCard.svelte）の、画面に依らない中身。
 //   影  { p | 隠れた座標 h をどう取っても、(p, h) が図形にある h がある }（つぶした形）
 //   断面 { p | (p, c) が図形にある }（h = c で切った口）
 // 切る向き n を変えると、h は n の向きの座標 n·p になる（計算エンジンから見ると、回転が増えただけ）。
@@ -45,7 +45,7 @@ export function coordStates(v: {
     if (at >= 0) return { name, state: 'axis', text: ['横', '奥', '縦'][at] }
     if (v.placed && v.color === name) return { name, state: 'color', text: '色' }
     if (v.squashed && !v.placed) return v.squashed.includes(k) ? { name, state: 'shadow', text: 'つぶす' } : { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
-    if (v.placed || v.ranged.includes(k)) return { name, state: 'shadow', text: '影' }
+    if (v.placed || v.ranged.includes(k)) return { name, state: 'shadow', text: '射影' }
     return { name, state: 'fixed', text: `= ${show(v.slice[k] ?? 0)}` }
   })
 }
@@ -265,13 +265,13 @@ export function evenCuts(lo: number, hi: number, n: number): number[] {
 /** 小さな図の依頼の番号（本体・隅の図・3 つの断面の小窓とぶつからない所） */
 export const SHADOW_ID_BASE = 2 ** 30 + 2 ** 29
 
-/** 図の無いときに、計算エンジンが言ったこと（core/src/section_point.rs）。空と確かめた・表示範囲の外にある・全部の点が入る（塗っていない）・調べた点は全部入る。分からなければ null */
+/** 図の無いときに、計算エンジンが言ったこと（core/src/section_point.rs）。空と確かめた・表示範囲の外にある・すべての点を含む（塗っていない）・調べた点はすべて含む。分からなければ null */
 export function blankOf(kind: string): 'empty' | 'outside' | 'whole' | 'likely' | null {
   if (/表示範囲の外にあります/.test(kind)) return 'outside'
   if (/（(?:この断面は、表示範囲の中では空です|この断面は空です|集合が空です|表示範囲の中にはありません)/.test(kind)) return 'empty'
   return /全部の点が入ります。塗っていません/.test(kind) ? 'whole' : /調べた点が全部入ります/.test(kind) ? 'likely' : null
 }
-export const BLANK_TEXT = { empty: '空', outside: '表示範囲の外', whole: '全部の点が入る', likely: '調べた点は全部入る' } as const
+export const BLANK_TEXT = { empty: '空', outside: '表示範囲の外', whole: 'すべての点を含む', likely: '調べた点はすべて含む' } as const
 
 /** 小さな図 1 枚の依頼。cut が null なら影、数なら隠れた座標 h = cut の断面（等式・不等式の行） */
 export function shadowRequest(base: PlotRequest, v: { h: number; axes: readonly [number, number, number]; rotation: Row; cut: number | null; placed: boolean; range: readonly [number, number]; slot: number

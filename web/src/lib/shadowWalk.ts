@@ -1,4 +1,4 @@
-// 影と断面を行き来する（ShadowCard.svelte）の、画面に依らない中身（文書 44 の CN13）:
+// 射影と断面を行き来する（ShadowCard.svelte）の、画面に依らない中身（文書 44 の CN13）:
 //   - 影の 1 点の上にある、隠れた座標の値の全部（解くのは fiber.ts。ここは、押した所の画素の粗さの面倒を見る）
 //   - 値の書き方（3/5・√3/2 など、ちょうどの数に合うときだけその字）
 //   - 断面の形が変わる値（1 点につぶれて消える・つながり方が変わる）を探す
@@ -269,7 +269,7 @@ export function fiberParts({ fiber: s, rim, beyond }: Spot, op: Op | 'ℤ', name
   for (const { from, to } of s.spans) {
     if (out.length > 0) out.push('、')
     if (from.cut && to.cut) {
-      out.push(`${name} は調べた範囲 ${scope} の全部`)
+      out.push(`${name} は調べた範囲 ${scope} の全体`)
       continue
     }
     const sign = (closed: boolean | null) => (closed === null ? '≤?' : closed ? '≤' : '<')
@@ -301,7 +301,7 @@ export interface Change {
   sharp: boolean
   /** point: 1 点になって消える、end: つぶれて消える、join: つながり方が変わる */
   kind: 'point' | 'end' | 'join'
-  /** 全部の点が入る断面と、空の断面が入れ替わる */
+  /** すべての点を含む断面と、空の断面が入れ替わる */
   whole?: boolean
   /** t のすぐ下・すぐ上の、つながっている部分の数（空なら 0） */
   pieces: [number, number]
@@ -310,7 +310,7 @@ export interface Change {
 }
 /** 断面の形の目印: つながっている部分の数と、穴の数で変わる数。空なら null */
 export type Sign = { pieces: number; euler: number } | null
-/** 全部の点が入る断面（w だけの不等式など） */
+/** すべての点を含む断面（w だけの不等式など） */
 export const WHOLE: Sign = { pieces: 1, euler: -1e9 }
 export const sameSign = (a: Sign, b: Sign) => a?.pieces === b?.pieces && a?.euler === b?.euler
 

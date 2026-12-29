@@ -1,4 +1,4 @@
-// 影と断面を行き来する（shadowWalk.ts）のテスト。実行: npm test -- shadowWalk
+// 射影と断面を行き来する（shadowWalk.ts）のテスト。実行: npm test -- shadowWalk
 import { solveFiber, type Op } from './fiber.ts'
 import { changeText, cutText, exactName, fiberAt, fiberParts, findChanges, levelSigns, meshSign, onSection, partsText, sameSign, spotAt, stations, valueText, walkOn, WHOLE, within, type Field, type Sign, type Spot } from './shadowWalk.ts'
 import type { P3, Shape } from './shadowSection.ts'
@@ -46,7 +46,7 @@ check('縁のすぐ内側は、まだ 2 つ', at(sphere, [Math.sqrt(1 - 1e-8), 0
 check('隙間が小さくても、無いものは無い', say(at(field((x, y, z, w) => x * x + y * y + z * z + (w - 0.3) ** 2 + 1e-11), O), '='), 'ここには重なっていない（空）')
 check('区間の外側', say(at(field((x, y, z, w) => 1 - w * w - x * x), O, '≤'), '≤'), 'w ≤ −1、1 ≤ w（2 つの区間・端を含む。−5 〜 5 で調べた）')
 check('値の無い所', [say(at(field((x, _y, _z, w) => 1 / (w - 0.3) + x), O), '='), say(at(field((x, _y, _z, w) => 1 / (w - 0.3) + x), O, '<'), '<')], ['見つからなかった（無いとは限らない）w = 3/10 では値が無い（無限大）'.replace('）w', '） w'), 'w < 3/10（区間・端を含まない。−5 〜 5 で調べた） w = 3/10 では値が無い（無限大）'])
-check('範囲の中に無い・調べた範囲の全部', [say(at(field((x, _y, _z, w) => w - 7 + x), O), '='), say(at(field((x, _y, _z, w) => w - 7 + x), O, '<'), '<')], ['−5 〜 5 の中には無い', 'w は調べた範囲 −5 〜 5 の全部'])
+check('範囲の中に無い・調べた範囲の全部', [say(at(field((x, _y, _z, w) => w - 7 + x), O), '='), say(at(field((x, _y, _z, w) => w - 7 + x), O, '<'), '<')], ['−5 〜 5 の中には無い', 'w は調べた範囲 −5 〜 5 の全体'])
 check('斜めの向き（長さ 2）', partsText(fiberParts(at(sphere, O), '=', 'x + y + z + w', 2, -5, 5)), 'x + y + z + w = −2 2（2 点）')
 check('今の値が解の中か', [[-1, 0, 1, 1.001].map((t) => within(at(sphere, O, '≤').fiber, t, 10)), [-1, 0, 1].map((t) => within(at(sphere, O, '<').fiber, t, 10)), [0, 1].map((t) => within(at(sphere, O).fiber, t, 10))], [[true, true, true, false], [false, true, false], [false, true]])
 

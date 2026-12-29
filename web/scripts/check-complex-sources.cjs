@@ -75,7 +75,7 @@ async function main() {
   await shot(page, 'real-part')
   await page.close()
 
-  for (const name of ['平方根の 2 枚は', '複素数の曲線の、実部だけ', '1/σ のグラフに残る穴']) {
+  for (const name of ['平方根のリーマン面', 'エンネパー曲面の等長変形', '1/σ の4次元のグラフと極']) {
     page = await open(browser)
     await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /サンプル/.test(b.textContent))?.click())
     await page.waitForTimeout(600)

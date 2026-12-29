@@ -5,7 +5,7 @@ import type { ViewSamples } from './index.ts'
 export const SAMPLES: ViewSamples = {
   '論理': [
     {
-      label: '4 つの角の値を決めると、0・1 の関数が 1 つ決まる — a は左下、b は左上、c は右下、k は右上の角の値。● が 1、○ が 0。0 と 1 を入れ替えると、16 通りの全部が作れる',
+      label: '2 変数の論理関数と最小項展開（16 通り）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.2, xy: [-0.6, 1.6, -0.6, 1.6] },
@@ -19,7 +19,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '0・1 の関数の微分を 3 通りに書く — ∂f/∂x は「x を反転すると値が変わる所」。記号でも、0 と 1 を入れた 2 つの値の ⊕ でも、反転した点との ⊕ でも、同じ点に重なる。a で関数を替える',
+      label: 'ブール微分の 3 通りの表し方',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 1.2, xy: [-0.6, 1.6, -0.6, 1.6] },
