@@ -197,7 +197,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     let found = kept(&FOUND, key, || crate::expand::isolated(|| read::find(&lines, params)));
     for r in rows.iter_mut() {
         let Some(k) = lines.iter().position(|l| l == r.trim()) else { continue };
-        if let Some((_, why, missing)) = found.errors.iter().find(|e| e.0 == k) {
+        // 方程式の行か、その解を使う行
+        let uses = |names: &[String]| Scan::new(&lines[k]).is_some_and(|s| names.iter().any(|n| s.uses(n).next().is_some()));
+        let own = found.errors.iter().find(|e| e.0 == k);
+        let used = || found.errors.iter().zip(&found.waiting).find(|(_, n)| !found.idle.contains(&k) && uses(n)).map(|x| x.0);
+        if let Some((_, why, missing)) = own.or_else(used) {
             if let Some(first) = missing.first() {
                 crate::eval::note_more_unknown(first, missing.clone(), params);
             }
@@ -254,7 +258,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             }
             let s = solved(g, params);
             let names = g.unknowns().iter().map(|u| shown(&u.name)).collect::<Vec<_>>().join(", ");
-            let known = !matches!(s.known, Known::Open { .. });
+            let known = !matches!(s.known, Known::Open { .. } | Known::Numeric { sure: false, .. });
             let said = known.then(|| format!("{names} は、微分方程式の行の、条件で 1 つに決まる解です"));
             match claims::read(&lines[k], &s, params)? {
                 claims::Read::Told { kind, latex, defines } => {
@@ -324,7 +328,18 @@ fn numbered(src: &str, rows: &mut [String]) -> Option<String> {
             let whole = format!("{{vec_{name}}}");
             let bare = |l: &&str| l.match_indices(&whole).any(|(p, _)| !l[p + whole.len()..].starts_with('_'));
             let to = format!("{{vec_{name}{k}}}");
-            if moving && !names.iter().any(|n| n.1 == to) && !all.iter().any(bare) {
+            // ただし、条件 r_1(0)=(1,0) の値がベクトルなら、成分ではない
+            let given = |l: &&str| {
+                subscripts(l).iter().filter(|x| x.0 == name && x.1 == k).any(|x| {
+                    let rest = l[x.3..].trim_start().trim_start_matches(['\'', '′']).trim_start();
+                    let value = crate::views::set_of_sets::matching(rest).filter(|_| rest.starts_with('(')).and_then(|e| rest[e + 1..].trim_start().strip_prefix('='));
+                    value.is_some_and(|v| {
+                        let v = v.trim_start().trim_start_matches('-');
+                        v.starts_with('⟦') || v.starts_with('(') && crate::views::set_of_sets::matching(v).is_some_and(|e| crate::views::split_args(&v[1..e]).is_some_and(|a| a.len() > 1))
+                    })
+                })
+            };
+            if moving && !names.iter().any(|n| n.1 == to) && (!all.iter().any(bare) || all.iter().any(given)) {
                 names.push((format!("{{vec_{name}}}_{k}"), to.clone()));
                 names.push((format!("{{vec_{name}}}_({k})"), to));
             }

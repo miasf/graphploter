@@ -32,8 +32,8 @@ pub(crate) enum Known {
     /// 式で書ける解: 状態の成分ごとの式（文字は [`TIME`]）
     /// （`circular` は、初期条件が合ったときだけの等速円運動の形）
     Exact { states: Vec<Term>, at: Term, circular: bool },
-    /// 数値解: 初めの時刻と値
-    Numeric { flow: Flow, at: Term, start: Vec<Term> },
+    /// 数値解: 初めの時刻と値。`sure` でなければ、解が 1 つに決まるとは限らない（右辺が初めの点で滑らかでない）
+    Numeric { flow: Flow, at: Term, start: Vec<Term>, sure: bool },
     /// 条件が足りない
     Open { missing: String },
 }
@@ -68,6 +68,29 @@ impl Flow {
 
     pub(super) fn from(&self) -> f64 {
         self.t0
+    }
+
+    /// 右辺の傾きが、初めの点の近くで限りなく大きくならないか（$\sqrt{|\mathbf r|}$・$|\mathbf r|^{2/3}$ の $\mathbf r=\mathbf 0$ では大きくなり、解が 2 つ以上ありうる）
+    fn smooth(&self) -> bool {
+        let n = self.y0.len();
+        let mut rate = crate::ode_rhs(&self.programs);
+        let mut at = |y: &[f64]| {
+            let mut out = vec![0.0; n];
+            rate(self.t0, y, &mut out);
+            out
+        };
+        let first = at(&self.y0);
+        let size = self.y0.iter().fold(1.0f64, |m, v| m.max(v.abs()));
+        // 点を少しずらしたときの、右辺の変わる割合
+        let mut slope = |e: f64| {
+            (0..n).flat_map(|k| [e, -e].map(|d| (k, d))).fold(0.0f64, |m, (k, d)| {
+                let mut y = self.y0.clone();
+                y[k] += d;
+                at(&y).iter().zip(&first).map(|(a, b)| (a - b).abs() / e).filter(|v| v.is_finite()).fold(m, f64::max)
+            })
+        };
+        let (a, b, c) = (slope(1e-3 * size), slope(1e-5 * size), slope(1e-7 * size));
+        !(b > 3.0 * a.max(1.0) && c > 3.0 * b)
     }
 
     /// 時刻 `t` での状態（そこまで続かなければ None）
@@ -145,8 +168,8 @@ pub(super) fn solved(g: &Group, params: &Params) -> Solved {
             };
             (0..g.unknowns().len()).map(one).collect::<Vec<_>>().join(",\\quad ")
         }
-        Known::Numeric { .. } => {
-            notes.push(format!("{names} の解を表す式は見つからないので、数値で解いています（値は近似）"));
+        Known::Numeric { sure, .. } => {
+            notes.push(if *sure { format!("{names} の解を表す式は見つからないので、数値で解いています（値は近似）") } else { format!("{}。図は、数値計算が見つけた 1 つの解です", branching(&names)) });
             String::new()
         }
         Known::Open { missing } => {
@@ -160,6 +183,11 @@ pub(super) fn solved(g: &Group, params: &Params) -> Solved {
         }
     };
     Solved { group: g.clone(), known, latex, notes }
+}
+
+/// 解が 1 つに決まるとは限らないときの文
+pub(super) fn branching(names: &str) -> String {
+    format!("右辺が初めの点で滑らかでない（傾きが限りなく大きくなる）ので、{names} の解が 1 つに決まるとは限りません")
 }
 
 fn letter(g: &Group) -> String {
@@ -197,7 +225,10 @@ fn known(g: &Group, params: &Params) -> Known {
     }
     let flow = (|| Flow::new(s, number(&at)?.re, start.iter().map(|v| number(v).map(|v| v.re)).collect::<Option<Vec<_>>>()?))();
     match flow {
-        Some(flow) => Known::Numeric { flow, at, start },
+        Some(flow) => {
+            let sure = flow.smooth();
+            Known::Numeric { flow, at, start, sure }
+        }
         None => Known::Open { missing: "（数で書いた初期値）".into() },
     }
 }
@@ -303,12 +334,29 @@ fn integrated(s: &System, tops: &[Term], at: &Term, start: &[Term]) -> Option<Ve
             for j in (0..unknown.order).rev() {
                 let whole = integrate::antiderivative(&f, T).ok()??;
                 let from = diff::subst_checked(&whole, T, at).ok()?;
-                f = commands::expand(&add(vec![whole, neg(from), start[s.slot(u, i, j)].clone()]));
+                f = commands::expand(&add(vec![signed(&whole, at), neg(from), start[s.slot(u, i, j)].clone()]));
             }
             out.push(neat_sum(&f));
         }
     }
     Some(out)
+}
+
+/// 原始関数の $\ln|u|$ を、初めの時刻を含む区間での $\ln u$ か $\ln(-u)$ に（$u=0$ では途切れるので、区間の中で $u$ の符号は変わらない）
+fn signed(t: &Term, at: &Term) -> Term {
+    let all = |v: &[Term]| v.iter().map(|t| signed(t, at)).collect::<Vec<_>>();
+    match t {
+        Term::Fn(Func::Ln, v) => match v.as_slice() {
+            [Term::Fn(Func::Abs, u)] if u.len() == 1 => match number(&diff::subst(&u[0], T, at)).filter(|z| z.im == 0.0 && z.re != 0.0) {
+                Some(z) => call(Func::Ln, vec![if z.re > 0.0 { u[0].clone() } else { commands::expand(&neg(u[0].clone())) }]),
+                None => t.clone(),
+            },
+            _ => t.clone(),
+        },
+        Term::Add(v) => add(all(v)),
+        Term::Mul(v) => mul(all(v)),
+        t => t.clone(),
+    }
 }
 
 /// 項ごとに整えた和（項の多い式を、1 つの分数にまとめない）
@@ -530,11 +578,14 @@ impl Solved {
                 }
                 Err(format!("{names} の解は、初期条件の時刻 {} から {} まで続きません（途中で発散するか、右辺の値がなくなります）", words(from), words(at)))
             }
-            Known::Numeric { flow, at: from, start } => {
+            Known::Numeric { flow, at: from, start, sure } => {
                 if at == from {
                     return Ok(start.clone());
                 }
-                let t = number(at).filter(|z| z.im == 0.0).ok_or("時刻には、実数を書いてください")?.re;
+                if !sure {
+                    return Err(branching(&names));
+                }
+                let t = number(at).filter(|z| z.im == 0.0).ok_or_else(|| format!("{names} の解を表す式が見つからないので、文字の入った時刻での値は計算できません（{names}(1) のように、数の時刻で書いてください）"))?.re;
                 let (v, _) = flow.at(t).ok_or_else(|| format!("{names} の解の、時刻 {} での値は決められません（途中で発散するか、右辺の値がなくなるか、計算の誤差が大きく育ちます）", words(at)))?;
                 rough.set(true);
                 Ok(v.into_iter().map(|v| crate::exact::num::rat_of_literal(v).map_or(Term::zero(), Term::Num)).collect())

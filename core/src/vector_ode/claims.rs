@@ -193,7 +193,9 @@ fn compare(pairs: &[(Term, Term)], rel: Rel, s: &Solved, rough: [bool; 2], var: 
     let show = |l: Vec<f64>, r: Vec<f64>| {
         let many = |v: Vec<f64>| if v.len() == 1 { Value::One(v[0]) } else { Value::Many(v) };
         let word = |near: bool| if near { "約 " } else { "" };
-        format!("左辺 {}{}・右辺 {}{}", word(near[0]), words(&many(l)), word(near[1]), words(&many(r)))
+        let (a, b) = (words(&many(l)), words(&many(r)));
+        let tail = if a == b { "。近い値ですが、等しくありません" } else { "" };
+        format!("左辺 {}{a}・右辺 {}{b}{tail}", word(near[0]), word(near[1]))
     };
     let always = if moving { format!("。どの {var} でも等しい") } else { String::new() };
     if rel == Rel::Eq && !rough && gaps.iter().all(Term::is_zero) {
@@ -222,7 +224,7 @@ fn compare(pairs: &[(Term, Term)], rel: Rel, s: &Solved, rough: [bool; 2], var: 
         if rel != Rel::Eq && apart {
             return Truth::Yes(format!("（{}）", show(l, r)));
         }
-        return Truth::Maybe(format!("（{}。数値計算の誤差の中で一致しますが、等しいとは示せません）", show(l, r)));
+        return Truth::Maybe(format!("（{}。数値計算の誤差の中で一致しますが、等しいとは示せません）", show(l, r).replace("。近い値ですが、等しくありません", "")));
     }
     if matches!(rel, Rel::Eq) {
         if gaps.iter().all(|g| vanishes(g, n)) {
@@ -231,6 +233,9 @@ fn compare(pairs: &[(Term, Term)], rel: Rel, s: &Solved, rough: [bool; 2], var: 
         if s.states().is_none() && gaps.iter().all(|g| steady(g, s)) {
             return Truth::Yes(format!("。初めの値で等しく、差の時間の微分が方程式から 0 になるので、どの {var} でも等しい"));
         }
+    }
+    if let Known::Numeric { sure: false, .. } = &s.known {
+        return Truth::Maybe(format!("（{}）", super::solve::branching(&list(s))));
     }
     // 時刻ごとの値
     let all = super::solve::letters(n);

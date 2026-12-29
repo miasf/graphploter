@@ -69,7 +69,9 @@ impl System {
         for (u, unknown) in self.unknowns.iter().enumerate() {
             for i in 0..self.size {
                 for j in 0..unknown.order {
-                    out[self.slot(u, i, j)] = if j + 1 < unknown.order { sym(&slot(self.slot(u, i, j + 1))) } else { self.tops[u * self.size + i].clone() };
+                    let k = u * self.size + i;
+                    // 方程式を読む間は、最高階の導関数はまだ文字
+                    out[self.slot(u, i, j)] = if j + 1 < unknown.order { sym(&slot(self.slot(u, i, j + 1))) } else { self.tops.get(k).cloned().unwrap_or_else(|| sym(&top(k))) };
                 }
             }
         }
@@ -78,6 +80,9 @@ impl System {
 
     /// 解に沿った時間の微分
     pub(crate) fn total(&self, t: &Term) -> Result<Term, String> {
+        if self.tops.is_empty() && (0..self.unknowns.len() * self.size).any(|k| solve::contains(t, &format!("{{{}}}", top(k)))) {
+            return Err("階数が合いません".into());
+        }
         let part = |name: &str| diff::diff(t, &format!("{{{name}}}")).map_err(crate::complex_rows::why);
         let mut sum = vec![part(TIME)?];
         for (k, r) in self.rates().iter().enumerate() {
@@ -167,6 +172,8 @@ pub(crate) struct Found {
     pub errors: Vec<(usize, String, Vec<String>)>,
     /// 読めない方程式の、条件の行
     pub idle: Vec<usize>,
+    /// 読めない方程式の、未知のベクトルの名前（誤りの順）
+    pub waiting: Vec<Vec<String>>,
 }
 
 /// 微分のある等式かもしれない行か（字の並びだけを見る）
@@ -493,6 +500,7 @@ pub(super) fn find(lines: &[String], params: &Params) -> Found {
             let wait = conditions.iter().map(|c| (&c.1, parts[c.0].line)).filter(|(n, l)| names.contains(n) && *l != line && !own.contains(l));
             out.idle.extend(wait.map(|x| x.1));
             out.errors.push((line, why, missing));
+            out.waiting.push(names.clone());
         }
     }
     out
