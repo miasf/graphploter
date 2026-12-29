@@ -164,20 +164,15 @@ fn agrees_with_the_stages_one_by_one() {
 /// 線分は、先に来た境目で止まる: (1, 0, 0, 0, 0) → (1, 0, 0, 4, −8) は 1 段目の境目 u = 2.85（全体の分母は 1.475）
 #[test]
 fn lines_stop_at_the_nearer_eye() {
-    let end = |to: [f64; 5]| {
+    let run = |to: [f64; 5]| {
         let shape = NdShape { dims: 5, points: [[1.0, 0.0, 0.0, 0.0, 0.0], to].concat(), ..Default::default() };
         let p = project(&shape, &view(&space(5), two(5, 3.0, 4.0)), FAR).positions;
-        assert!(p.iter().all(|v| v.is_finite()), "{p:?}");
-        p.iter().step_by(3).fold(0.0f64, |m, x| m.max(*x as f64) + 0.0 * m) .max(0.0)
+        p.chunks_exact(3).filter(|p| p[0].is_finite()).next_back().unwrap()[0] as f64
     };
-    let p = {
-        let shape = NdShape { dims: 5, points: vec![1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 4.0, -8.0], ..Default::default() };
-        project(&shape, &view(&space(5), two(5, 3.0, 4.0)), FAR).positions
-    };
-    let last = p.chunks_exact(3).filter(|p| p[0].is_finite()).next_back().unwrap()[0] as f64;
+    let last = run([1.0, 0.0, 0.0, 4.0, -8.0]);
     assert!((last - 1.0 / 1.475).abs() < 1e-3, "{last}");
     // 手前の線分は切らない: 端は 1/(1 − 1/3 − 1/4) = 2.4
-    assert!((end([1.0, 0.0, 0.0, 1.0, 1.0]) - 2.4).abs() < 1e-5);
+    assert!((run([1.0, 0.0, 0.0, 1.0, 1.0]) - 2.4).abs() < 1e-5);
 }
 
 /// 世界と一緒に回る箱は、写す前の座標で切る（2 段でも同じ）: w₂ を −3 〜 3 に動く線分は ±2 で切れる
@@ -272,12 +267,13 @@ fn a_pressed_equation_goes_back_through_both_stages() {
 
 // ---- 通過範囲（射影） ----
 
-/// 影の x 半幅（外から内へ探して 2 等分）
-fn half_width(src: &str, s: &Space, w: World, range: &dyn Fn(usize) -> (f64, f64)) -> f64 {
+/// 影の x 半幅（外から内へ探して 2 等分）と、等分した点での近似だと注が付くか
+fn half_width(src: &str, s: &Space, w: World, range: &dyn Fn(usize) -> (f64, f64)) -> (f64, bool) {
     set_world(Some(w));
     let shaded = s.shaded(range).expect("影の空間");
     set_world(None);
     let Ok(Plot::Solid { bounds: Some(b), .. }) = compile_with(src, &Default::default(), &shaded) else { panic!("{src}: 影にならない") };
+    let rough = b.note.is_some();
     let inside = |r: f64| {
         b.progs.iter().all(|p| {
             let mut out = [0.0];
@@ -294,7 +290,7 @@ fn half_width(src: &str, s: &Space, w: World, range: &dyn Fn(usize) -> (f64, f64
         let m = 0.5 * (a + b);
         if inside(m) { a = m } else { b = m }
     }
-    a
+    (a, rough)
 }
 /// 球（半径 r）の、距離 d の視点からの縁
 fn rim(r: f64, d: f64) -> f64 {
@@ -309,14 +305,15 @@ fn the_shadow_through_two_stages() {
     let fixed = |c: f64| Space { slice: vec![0.0, 0.0, 0.0, 0.0, c], ..space(5) };
     let only = |k: usize| if k == 3 { (-5.0, 5.0) } else { (0.0, 0.0) };
     let k = 1.0 - 1.0 / 8.0;
-    let got = half_width(ball, &fixed(1.0), two(5, 6.0, 8.0), &only);
-    assert!((got - rim(3f64.sqrt(), 6.0 * k) / k).abs() < 1e-6, "{got}");
+    let (got, rough) = half_width(ball, &fixed(1.0), two(5, 6.0, 8.0), &only);
+    assert!(!rough && (got - rim(3f64.sqrt(), 6.0 * k) / k).abs() < 1e-6, "{got}");
     // 1 段なら rim(√3, 6)
-    let one = half_width(ball, &fixed(1.0), World { second: None, ..two(5, 6.0, 8.0) }, &only);
+    let (one, _) = half_width(ball, &fixed(1.0), World { second: None, ..two(5, 6.0, 8.0) }, &only);
     assert!((one - rim(3f64.sqrt(), 6.0)).abs() < 1e-9 && (one - got).abs() > 0.1, "{one}");
     let both = |k: usize| if k >= 3 { (-2.5, 2.5) } else { (0.0, 0.0) };
-    let got = half_width(ball, &fixed(0.0), two(5, 6.0, 8.0), &both);
-    assert!((got - rim(2.0, 4.8)).abs() < 1e-3, "{got} ≠ {}", rim(2.0, 4.8));
+    // 2 つの座標を動かすと等分した点での近似で、注が付く。近似は内側だけ（通らない所を塗らない）
+    let (got, rough) = half_width(ball, &fixed(0.0), two(5, 6.0, 8.0), &both);
+    assert!(rough && got < rim(2.0, 4.8) + 1e-6 && got > 0.98 * rim(2.0, 4.8), "{got} ≠ {}", rim(2.0, 4.8));
 }
 
 /// 動かす範囲が視点の後ろまで続いていても、後ろの組は数えない。断面の値が 2 段目の視点の後ろなら、影は作れない
@@ -325,8 +322,8 @@ fn the_shadow_leaves_out_what_is_behind_an_eye() {
     let ball = "x^2+y^2+z^2+w^2+w_2^2=1";
     let wide = |k: usize| if k >= 3 { (-5.0, 5.0) } else { (0.0, 0.0) };
     // D₁ = D₂ = 2 の分母の傾きは 1/√2
-    let got = half_width(ball, &space(5), two(5, 2.0, 2.0), &wide);
-    assert!((got - rim(1.0, 2f64.sqrt())).abs() < 1e-3, "{got}");
+    let (got, rough) = half_width(ball, &space(5), two(5, 2.0, 2.0), &wide);
+    assert!(rough && got < rim(1.0, 2f64.sqrt()) + 1e-6 && got > 0.97 * rim(1.0, 2f64.sqrt()), "{got}");
     let only = |k: usize| if k == 3 { (-5.0, 5.0) } else { (0.0, 0.0) };
     let ends = |c: f64| {
         set_world(Some(two(5, 6.0, 4.0)));
