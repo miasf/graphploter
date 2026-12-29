@@ -25,6 +25,7 @@ import { SAMPLES as PRODUCTS } from './views/products.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as TENSOR_RANKS } from './views/tensorRanks.ts'
+import { SAMPLES as TENSORS } from './views/tensors.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
@@ -32,7 +33,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensorRanks: TENSOR_RANKS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensorRanks: TENSOR_RANKS, tensors: TENSORS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -52,9 +53,10 @@ export const NEW_FIELDS = [
   '微分方程式と力学系', '幾何と位相', '確率・統計・離散', '応用（物理・信号・数値計算）',
 ]
 
-/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など）。今は 1 つも無い */
+/** 8 個に届かない欄と、それでも作る理由（これから足す分の行き先など） */
 export const SMALL_GROUPS: Record<string, string> = {
   '確率を項に分ける': '「確率の分布」が 25 個で一杯。題材（量を項の和に分ける・見えない状態の列）がほかの欄と違う',
+  'テンソル': '縮約の順・テンソル場・応用のサンプルが、これから入る',
 }
 
 /** 規則が指す題（rest は、ほかの規則が取らなかったものなので、ここでは空） */
@@ -1329,7 +1331,6 @@ export const PLACEMENT: readonly Placement[] = [
         '1 枚の板が、3 枚の壁に影を落とす — 矢印の先をつかんで板を傾けると、影がやせたり裏返ったりして、3 つの数が変わる。▶ で、板の写しが壁へ 1 枚ずつ落ちる。影をたたくと、どの成分を使うかが分かる',
       ] },
       { old: 'ベクトル・行列', file: 'exterior' },
-      { old: 'ベクトル・行列', file: 'tensorRanks' },
       { old: 'ベクトル・行列', labels: [
         '0 になるはずの面積が、割ると残る — 青い曲線の上の近い 2 点と、横向きの矢印で作った平行四辺形。間隔 h を 0 へ近づけるとつぶれるのに、h で割ったほうは、薄い線の形に落ち着く',
         '足した 3 枚の面が、いつも 1 枚に戻る — 空間では、向きつきの面を何枚足しても、2 本の矢印が張る板 1 枚で書ける。s を動かすと板が回り、緑の行が、その板を張る直角な 2 本を答える。4 次元の赤い行では、もう 1 枚に戻せない',
@@ -1339,6 +1340,11 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: 'ベクトル・行列', file: 'clifford' },
     ],
+  },
+  {
+    field: '線型代数', title: 'テンソル',
+    // 番号の付いた数の箱: 切り口・3 本の矢印の積・縮約・未定の断面、階数と分解
+    from: [{ old: 'ベクトル・行列', file: 'tensors' }, { old: 'ベクトル・行列', file: 'tensorRanks' }],
   },
   {
     field: '線型代数', title: '線形性と作用素',

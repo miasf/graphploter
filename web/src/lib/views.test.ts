@@ -139,6 +139,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$/.test(it.latex)) return false
     // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と点 P_{0,1}=…（core/src/textbook/two_indices.rs）も、名前が正しい
     if (/^(?:[A-Zc]|\\psi)_(?:\{\w,\w\}|i\^n)(?:\\left\(\w\\right\))?=/.test(it.latex) && !/_\{1\\le/.test(it.latex)) return false
+    // 番号の付いたテンソル T_{ijk}=…（samples/views/tensors.ts）の名前 T も正しい
+    if (/^[A-Z]_\{ijk\}=/.test(it.latex)) return false
     // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい
     if (/^(?:Z\\in\\mathbb C\^3|s\\in\\mathbb C|K=\\mathbb Q\\left\(\\sqrt2\\right\)|G=\\mathbb Z\/4\\mathbb Z|\\left\([A-Z]_[a-z]f\\right\)\\left\(x\\right\)=f.*)$/.test(it.latex)) return false
     // 群の言葉で決めた名前 H=⟨4⟩・G=D_4 と宣言 H ⊴ G（文書 42 の ST5）は、名前が正しい（groupText.test.ts が見る）

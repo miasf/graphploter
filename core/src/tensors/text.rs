@@ -14,6 +14,8 @@ pub(super) const ALL: &str = "tnall";
 /// $\delta_{ij}$・$\varepsilon_{ijk}$ の名前
 pub(super) const DELTA: &str = "tndelta";
 pub(super) const SIGN: &str = "tnsign";
+/// 式の成分 $(A^2)_{ik}$ の命令
+pub(super) const ENTRY: &str = "tnentry";
 
 /// 行の中だけの名前
 pub(super) fn own(v: &str) -> String {
@@ -54,7 +56,17 @@ pub(super) fn marked(line: &str) -> String {
                 };
                 let colons = inner.iter().any(|x| *x == ':') || (0..inner.len()).any(|j| inner[j] == '*' && free(j));
                 out.push('(');
+                // `klij` の li を、対数積分の名前と読まないように、1 字ずつ離す（ギリシャ文字の名前・関数 max(…) は、そのまま）
+                let plain = inner.iter().all(|x| x.is_ascii_alphanumeric() || *x == ' ');
+                let word = |j: usize| {
+                    let a = (0..=j).rev().take_while(|&k| inner[k].is_ascii_alphabetic()).last().unwrap_or(j);
+                    let run: String = inner[a..].iter().take_while(|x| x.is_ascii_alphabetic()).collect();
+                    crate::parser::is_greek_letter(&run) || matches!(run.as_str(), "max" | "min" | "tot" | "op")
+                };
                 for (j, x) in inner.iter().enumerate() {
+                    if plain && j > 0 && x.is_ascii_alphabetic() && inner[j - 1].is_ascii_alphabetic() && !word(j) {
+                        out.push(' ');
+                    }
                     if colons && matches!(x, ':' | '*') {
                         out.push_str(&format!("{{{ALL}}}"));
                     } else {
@@ -146,6 +158,14 @@ pub(super) fn spread(text: &str, axes: &dyn Fn(&str) -> Option<usize>) -> Result
     let mut at = 0;
     let mut k = 0;
     while k < s.len_tokens() {
+        // $(A^2)_{ik}$・$(u\otimes v\otimes w)_{121}$ は下降階乗の形 `@falling(式,番号)` で届く。式がベクトル・行列なら、成分
+        if let Some((base, list, end)) = entry_of_expression(&s, k, axes) {
+            out += &s.chars(at, s.start(k));
+            out += &format!("{{{ENTRY}}}({},({}))", spread(&base, axes)?, list.join(","));
+            at = s.end(end);
+            k = end + 1;
+            continue;
+        }
         let Some(Tok::Var(v)) = s.tok(k) else {
             k += 1;
             continue;
@@ -180,6 +200,18 @@ pub(super) fn spread(text: &str, axes: &dyn Fn(&str) -> Option<usize>) -> Result
         k += 1;
     }
     Ok(out + &s.chars(at, s.len()))
+}
+
+/// 字句 `k` が、ベクトル・行列の式の成分 `@falling(p×q,i)` なら、式・番号の並び・閉じ括弧の字句
+pub(super) fn entry_of_expression(s: &Scan, k: usize, axes: &dyn Fn(&str) -> Option<usize>) -> Option<(String, Vec<String>, usize)> {
+    if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "falling") || s.tok(k + 1) != Some(&Tok::LParen) {
+        return None;
+    }
+    let end = s.close(k + 1)?;
+    let comma = (k + 2..end).rev().find(|&j| s.tok(j) == Some(&Tok::Comma) && s.around(j).len() == s.around(k).len() + 1)?;
+    let sized = (k + 2..comma).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if axes(v).is_some_and(|n| n > 0)));
+    let list = plain_indices(s, comma + 1, end)?;
+    sized.then(|| (s.chars(s.start(k + 2), s.start(comma)), list, end))
 }
 
 /// 対称化 $T_{(ij)k}$・交代化 $T_{[ij]k}$ の、かっこの範囲（始まり・終わり・交代か）

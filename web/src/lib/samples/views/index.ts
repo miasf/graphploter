@@ -86,6 +86,7 @@ import { SAMPLES as DETERMINANTS } from './determinants.ts'
 import { SAMPLES as AXIOMS } from './axioms.ts'
 import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as TENSOR_RANKS } from './tensorRanks.ts'
+import { SAMPLES as TENSORS } from './tensors.ts'
 import { SAMPLES as EXTERIOR_PICTURES } from './exteriorPictures.ts'
 import { SAMPLES as CLIFFORD } from './clifford.ts'
 import { SAMPLES as PRODUCTS } from './products.ts'
@@ -141,6 +142,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, AM
   EXTERIOR, EXTERIOR_PICTURES,
   // テンソルの階数と分解
   TENSOR_RANKS,
+  // 添字つきのテンソル（core/src/tensors.rs）
+  TENSORS,
   // クリフォード代数の積（文書 40 の EA6）
   CLIFFORD,
   // 構造定数で決める積・対称性での分け方
