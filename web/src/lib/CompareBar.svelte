@@ -1,7 +1,6 @@
 <script lang="ts">
   // 2 つの見方を比べている間の、仕切りと操作の帯（中身は compareView.ts）。グラフの上に重ねるだけで、ほかの欄の位置は動かさない
-  import { coordName, prettyName } from './params'
-  import { axisName } from './manyAxes'
+  import { edgeAt, paneLayout } from './comparePane'
   import { shownWith, swapPair, type CompareView, type CompareWith } from './compareView'
   import type { NamedTurn } from './ndTourSave'
   import type { NdView } from './ndView'
@@ -11,11 +10,15 @@
     compare: CompareView
     view: NdView | undefined
     space: Space
+    /** 軸の名前（枠に書くものと同じ） */
+    nameOf: (k: number) => string
     /** 左の窓が、遠近感を全部外した見方か */
     parallel: boolean
     /** グラフの見えている所の大きさ */
     width: number
     height: number
+    /** 上下に並べるときに空ける高さ（comparePane.ts） */
+    spare: [number, number]
     /** 名前を付けて覚えた向き */
     turns: readonly NamedTurn[]
     onChange: (next: CompareView) => void
@@ -24,14 +27,13 @@
     onPicture: () => void
     onClose: () => void
   }
-  let { compare, view, space, parallel, width, height, turns, onChange, onBefore, onPicture, onClose }: Props = $props()
+  let { compare, view, space, nameOf, parallel, width, height, spare, turns, onChange, onBefore, onPicture, onClose }: Props = $props()
 
   const stacked = $derived(height > width)
   const what = $derived(shownWith(compare, view))
-  const at = $derived(compare.wipe ? (compare.at ?? 0.5) : 0.5)
+  const at = $derived(compare.wipe ? (compare.at ?? 0.5) : edgeAt(paneLayout(width, height, false, 0.5, spare), width, height))
   const pair = $derived(view ? swapPair(compare, space, view) : [0, 1])
   const axes = $derived(view ? Array.from({ length: Math.max(view.n, 1 + Math.max(...space.axes)) }, (_, k) => k).filter((k) => k < view!.n || space.axes.includes(k)) : [])
-  const nameOf = (k: number) => (view && view.n > 10 ? axisName(k) : prettyName(coordName(k)))
   /** 選びの値: 覚えた向きは saved:番号 */
   const value = $derived(what === 'saved' ? `saved:${turns.findIndex((t) => t.name === compare.name)}` : what)
   function choose(v: string) {
@@ -78,16 +80,26 @@
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }} onpointermove={drag} onkeydown={keys}><i></i></div>
     </div>
   {:else}
-    <div class="edge" style:--at="50%"></div>
+    <div class="edge" style:--at="{at * 100}%"></div>
   {/if}
-  <div class="bar" role="group" aria-label="見方を比べる">
+  {#if view && what === 'swap'}
+    <div class="pair" role="group" aria-label="入れ替える 2 本の軸">
+      {#each [0, 1] as const as side (side)}
+        {#if side}<span>⇄</span>{/if}
+        <select value={pair[side]} onchange={(e) => setSwap(side, Number(e.currentTarget.value))} aria-label="入れ替える軸（{side + 1} 本目）">
+          {#each axes as k (k)}<option value={k}>{nameOf(k)}</option>{/each}
+        </select>
+      {/each}
+    </div>
+  {/if}
+  <div class="compare-bar" role="group" aria-label="見方を比べる">
     <span class="side">{stacked ? '下' : '右'}</span>
     <select {value} onchange={(e) => choose(e.currentTarget.value)} aria-label="{stacked ? '下' : '右'}の図の見方">
       <option value="flat">{parallel ? '遠近感あり' : view ? '遠近感をすべて外す' : '遠近感なし'}</option>
       {#if view}
-        <option value="look">{!parallel && view.look === 'lens' ? '透視なし（座標を保つ）' : '透視あり'}</option>
+        <option value="look">{!parallel && view.look === 'lens' ? '透視なし' : '透視あり'}</option>
         <option value="before">前の回転</option>
-        <option value="swap">軸を入れ替える</option>
+        <option value="swap">軸の入れ替え</option>
         {#each turns as t, k (k)}<option value="saved:{k}">覚えた向き: {t.name}</option>{/each}
         {#if value === 'saved:-1'}<option value="saved:-1">覚えた向き: {compare.name ?? ''}</option>{/if}
       {/if}
@@ -95,16 +107,6 @@
       <option value="front">正面から</option>
       <option value="side">横から</option>
     </select>
-    {#if view && what === 'swap'}
-      <span class="pair">
-        {#each [0, 1] as const as side (side)}
-          {#if side}⇄{/if}
-          <select value={pair[side]} onchange={(e) => setSwap(side, Number(e.currentTarget.value))} aria-label="入れ替える軸（{side + 1} 本目）">
-            {#each axes as k (k)}<option value={k}>{nameOf(k)}</option>{/each}
-          </select>
-        {/each}
-      </span>
-    {/if}
     <div class="two" role="radiogroup" aria-label="並べ方">
       <button role="radio" aria-checked={!compare.wipe} class:selected={!compare.wipe} title="同じ図を 2 枚に並べる" onclick={() => setStyle(false)}>2 枚</button>
       <button role="radio" aria-checked={!!compare.wipe} class:selected={!!compare.wipe} title="1 枚の図を仕切りで分ける。仕切りを動かすと、境目で見方が替わる" onclick={() => setStyle(true)}>仕切り</button>
@@ -124,13 +126,15 @@
   .stacked .grip i { width: 40px; height: 14px }
   .grip:focus-visible { outline: none }
   .grip:focus-visible i { outline: 2px solid var(--ink) }
-  .bar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; max-width: calc(100% - 16px); box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); font-size: 13px; pointer-events: auto; overflow: hidden }
+  .compare-bar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; width: min(400px, calc(100% - 16px)); box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); font-size: 13px; pointer-events: auto; overflow: hidden }
   .side { padding: 0 2px 0 10px; color: var(--muted); flex: none }
   button, select { font: inherit; color: var(--text); background: none; border: none; min-height: 36px; cursor: pointer }
   select { background: var(--panel); min-width: 0; padding: 0 4px }
-  .bar > select { flex: 1 1 130px; width: 150px; text-overflow: ellipsis }
-  .pair { display: flex; align-items: center; flex: none; color: var(--muted) }
-  .pair select { width: 44px }
+  .compare-bar > select { flex: 1; width: 0; text-overflow: ellipsis }
+  /* 選びで出入りする欄は、帯の外（上）に出す: 帯の中の位置が動かない */
+  .pair { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); font-size: 13px; color: var(--muted); pointer-events: auto; overflow: hidden }
+  .pair select { min-width: 58px; min-height: 34px; padding: 0 6px }
+  .pair span { padding: 0 3px }
   .two { display: flex; flex: none; border: solid var(--border); border-width: 0 1px }
   button { padding: 0 9px; flex: none; color: var(--muted); white-space: nowrap }
   button.selected { color: var(--text); font-weight: 600; background: var(--hover) }

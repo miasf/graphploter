@@ -22,6 +22,8 @@ export interface CompareSpec {
   frame: NdFrame | null
   /** 右の窓の図形を、写しで描く */
   twins: boolean
+  /** 上下に並べるとき、上の欄・下の帯に隠れるので空ける高さ（画素） */
+  spare: [number, number]
 }
 /** 右の窓の図形の番号 = TWIN + 行の番号（Viewer の CUT_ID の倍数で、それより大きい） */
 export const TWIN = 2 ** 42
@@ -34,12 +36,12 @@ export interface PaneLayout {
   /** 窓ごとの、図の写る長方形と、実際に描く所 */
   view: [PaneRect, PaneRect]
   clip: [PaneRect, PaneRect]
-  /** 図の全体が収まるように、視野を広げる割合（1 以上。カメラの位置は動かさない） */
+  /** 図の全体が窓に収まるように、視野を広げる・狭める割合（カメラの位置は動かさない） */
   widen: number
 }
 
 /** 見えている所 W × H の分け方 */
-export function paneLayout(W: number, H: number, wipe: boolean, at: number): PaneLayout {
+export function paneLayout(W: number, H: number, wipe: boolean, at: number, spare: readonly [number, number] = [0, 0]): PaneLayout {
   const stacked = H > W
   if (wipe) {
     const all = { x: 0, y: 0, w: W, h: H }
@@ -49,15 +51,19 @@ export function paneLayout(W: number, H: number, wipe: boolean, at: number): Pan
       : [{ ...all, w: cut }, { ...all, x: cut, w: W - cut }]
     return { stacked, view: [all, all], clip, widen: 1 }
   }
-  const [w, h] = stacked ? [W, Math.floor((H - PANE_GAP) / 2)] : [Math.floor((W - PANE_GAP) / 2), H]
-  const both: [PaneRect, PaneRect] = [{ x: 0, y: 0, w, h }, { x: W - w, y: H - h, w, h }]
-  // 「図の全体が収まる距離」は、縦横比の 1 より小さい分だけ遠い（Viewer.resetCamera）。同じ割合だけ視野を広げる
-  const widen = w > 0 && h > 0 ? Math.max(1, Math.min(1, W / H) / Math.min(1, w / h)) : 1
+  // 上下に並べるときは、上の欄と下の帯の分を空ける（低い画面では空けない: 半分ずつの高さが 100 画素より小さくなるなら）
+  const [top, bottom] = stacked && H - spare[0] - spare[1] >= 200 ? spare : [0, 0]
+  const [w, h] = stacked ? [W, Math.floor((H - top - bottom - PANE_GAP) / 2)] : [Math.floor((W - PANE_GAP) / 2), H]
+  const both: [PaneRect, PaneRect] = [{ x: 0, y: top, w, h }, { x: W - w, y: H - bottom - h, w, h }]
+  // 「図の全体が収まる距離」は、縦横比の 1 より小さい分だけ遠い（Viewer.resetCamera）。窓でも同じだけ収まるように、同じ割合だけ視野を変える
+  const widen = w > 0 && h > 0 ? Math.min(1, W / H) / Math.min(1, w / h) : 1
   return { stacked, view: both, clip: both, widen }
 }
 
 /** 点（画面の左上から）のある窓 */
 export const paneAt = (l: PaneLayout, x: number, y: number): 0 | 1 => ((l.stacked ? y >= l.clip[1].y : x >= l.clip[1].x) ? 1 : 0)
+/** 仕切りの線の場所（0〜1。W × H の中で） */
+export const edgeAt = (l: PaneLayout, W: number, H: number): number => (l.stacked ? (l.clip[0].y + l.clip[0].h + l.clip[1].y) / 2 / H : (l.clip[0].x + l.clip[0].w + l.clip[1].x) / 2 / W)
 
 /** 決まった向きの、画面の右・上・手前 */
 const LOOKS: Record<CompareFrom, [THREE.Vector3, THREE.Vector3, THREE.Vector3]> = {
@@ -114,7 +120,11 @@ export class ComparePane {
   /** 選んだ点の、右の窓での印 */
   readonly picks = new THREE.Group()
 
-  constructor(spec: CompareSpec, shared: Shared) {
+  /** 開く前の、左の数字の置き方（前の置き方を引き継いで決めるので、閉じたときに同じ絵に戻すために覚える） */
+  readonly labels: Map<{ placement: number | null }, number | null>
+
+  constructor(spec: CompareSpec, shared: Shared, labels: readonly { placement: number | null }[]) {
+    this.labels = new Map(labels.map((l) => [l, l.placement]))
     this.root.add(this.picks)
     this.spec = spec
     this.state = { frame: new THREE.Group(), ...shared, labels: [], positionedLabels: [], lastLabelView: new THREE.Matrix4(), labelLayoutWidth: 0, labelLayoutHeight: 0, ndFrame: null, perspective: 1 }

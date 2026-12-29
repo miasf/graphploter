@@ -2167,7 +2167,9 @@ export class Viewer {
     const h = l.offsetHeight
     let { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, shown, pad)
     // 押すものの入った札は、右上の操作（世界を回す欄まで 140 px）に隠れないように、入るなら点の下に置く
-    if (this.pickExtra && l === this.pickLabel && y < 140 && q.y + 12 + h <= shown - pad) y = q.y + 12
+    const top = this.compare?.layout.view[0].y ?? 0 // 比べている間は左（上）の窓だけに出す
+    if (this.pickExtra && l === this.pickLabel && y + top < 140 && q.y + 12 + h <= shown - pad) y = q.y + 12
+    y += top
     l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 
@@ -2225,8 +2227,8 @@ export class Viewer {
     if (clientX === undefined || clientY === undefined) {
       const r = this.renderer.domElement.getBoundingClientRect()
       const v = this.compare?.layout.view[0]
-      clientX = r.left + (v ? v.w : r.width) / 2
-      clientY = r.top + (v ? v.h : r.height) / 2
+      clientX = r.left + (v?.x ?? 0) + (v ? v.w : r.width) / 2
+      clientY = r.top + (v?.y ?? 0) + (v ? v.h : r.height) / 2
     }
     const p = this.pickContent(clientX, clientY)
     if (!p) return
@@ -2960,8 +2962,9 @@ export class Viewer {
       if (this.viewH > 0) this.camera.aspect = this.viewW / this.viewH
       this.controls.panSpeed = 1
       this.labelLayoutWidth = 0
+      for (const l of this.labels) l.placement = c!.labels.get(l) ?? null
     } else if (!c) {
-      c = this.compare = new ComparePane(spec, shared)
+      c = this.compare = new ComparePane(spec, shared, this.labels)
       for (const o of [c.state.frame, c.root, c.marks]) o.visible = false
       this.scene.add(c.state.frame, c.root, c.marks)
       this.holdPanes()
@@ -2991,7 +2994,7 @@ export class Viewer {
     const c = this.compare
     if (!c || !this.canvasW || !this.canvasH) return
     const H = this.wholeH()
-    c.layout = paneLayout(this.canvasW, H, c.spec.wipe, c.spec.at)
+    c.layout = paneLayout(this.canvasW, H, c.spec.wipe, c.spec.at, c.spec.spare)
     c.aspect = this.canvasW / H
     this.viewW = c.layout.view[0].w
     this.viewH = c.layout.view[0].h

@@ -2,6 +2,7 @@
 // 窓の分け方は comparePane.ts、描くのは Viewer.ts、操作の欄は CompareBar.svelte。
 // 左の窓はいつも今の見方。右の窓は、左の見方の 1 か所だけを替えたもの。だから 3D の視点・スライダー・選んだ点は、替えた所のほかは同じになる
 
+import { depthAxis, isMany, wideAxes } from './manyAxes.ts'
 import { projectNd, type NdLens } from './ndFrame.ts'
 import { savedTurn, type Turn } from './ndTourSave.ts'
 import { observedAxes, type NdView } from './ndView.ts'
@@ -59,10 +60,9 @@ export function shownWith(c: CompareView, view: NdView | undefined): CompareWith
 
 /** 入れ替える 2 本の軸（選んだものが見ている空間に無ければ、画面の横と奥行き） */
 export function swapPair(c: CompareView, space: Pick<Space, 'axes'>, view: NdView): [number, number] {
-  const ok = (k: number) => k < view.n || space.axes.includes(k)
+  const ok = (k: number) => k < view.n || (!isMany(view) && space.axes.includes(k))
   if (c.swap && ok(c.swap[0]) && ok(c.swap[1])) return c.swap
-  const seen = view.n > 10 ? [0, 1, 2, 3] : observedAxes(space, view.n, view.depth)
-  return [seen[0], seen[3]]
+  return isMany(view) ? [wideAxes(space, view)[0], depthAxis(space, view)] : [space.axes[0], observedAxes(space, view.n, view.depth)[3]]
 }
 
 /** 右の窓の、4 次元以上の見方（変換の元。軸の入れ替えは swapped で） */

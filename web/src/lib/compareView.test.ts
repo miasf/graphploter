@@ -1,7 +1,8 @@
 // 2 つの見方を並べて比べる（compareView.ts・comparePane.ts）。期待値は手計算。正しいものと、違うものを対で確かめる。実行: npm test -- compareView
 import * as THREE from 'three'
-import { aimRight, paneAt, paneLayout } from './comparePane.ts'
+import { aimRight, edgeAt, paneAt, paneLayout } from './comparePane.ts'
 import { images, PoseMemory, rightFrom, rightPerspective, rightView, savedCompare, shownWith, swapPair, swapped, type CompareView, type CompareWith } from './compareView.ts'
+import { wideLens } from './manyAxes.ts'
 import { projectNd, type NdLens } from './ndFrame.ts'
 import { placement, placePoint } from './ndPlace.ts'
 import { enter, observedAxes, worldMatrix, type NdView } from './ndView.ts'
@@ -22,11 +23,20 @@ const lens = (view: NdView, distance: number, size = view.n): NdLens => ({ world
   same('左の窓', wide.view[0], { x: 0, y: 0, w: 500, h: 600 })
   same('右の窓', wide.view[1], { x: 502, y: 0, w: 500, h: 600 })
   // 全体の縦横比 1.67 → 窓 500/600: 縦長なので、その分だけ視野を広げる
+  same('左右の仕切りの線', edgeAt(wide, 1002, 600), 0.5)
   check('横に切れない分だけ広げる', Math.abs(wide.widen - 600 / 500) < 1e-12, wide.widen)
   const tall = paneLayout(390, 502, false, 0.5)
   same('縦長は上下', tall.stacked, true)
   same('下の窓', tall.view[1], { x: 0, y: 252, w: 390, h: 250 })
-  same('上下に並べると横は切れないので、広げない', tall.widen, 1)
+  // 全体 390/502 = 0.777 の分だけ遠くから見ている。窓は横長なので、その分だけ視野を狭める（図が窓いっぱいになる）
+  check('上下に並べると、視野を狭める', Math.abs(tall.widen - 390 / 502) < 1e-12, tall.widen)
+  // 上の欄 140 と下の帯 52 を空ける: (540 − 140 − 52 − 2) / 2 = 173
+  const spared = paneLayout(390, 540, false, 0.5, [140, 52])
+  same('上の欄を空けた上の窓', spared.view[0], { x: 0, y: 140, w: 390, h: 173 })
+  same('下の帯を空けた下の窓', spared.view[1], { x: 0, y: 315, w: 390, h: 173 })
+  same('仕切りの線は 2 つの間', edgeAt(spared, 390, 540), 314 / 540)
+  same('低い画面では空けない', paneLayout(300, 380, false, 0.5, [140, 52]).view[0].y, 0)
+  same('左右に並べるときは空けない', paneLayout(1002, 600, false, 0.5, [140, 52]).view, wide.view)
   // 仕切り: 図の写る所はどちらも全体（同じ視点のまま境目で替わる）
   const cut = paneLayout(1000, 600, true, 0.3)
   same('仕切りの左右は同じ所に写る', cut.view[0], cut.view[1])
@@ -122,6 +132,13 @@ const p = [1, 2, -1, 2]
   same('入れ替えの既定は、画面の横と奥行き', swapPair(c('swap'), space, enter(4)), [0, 3])
   same('奥行きを替えていれば、その軸', swapPair(c('swap'), space, { ...enter(5), depth: 4 }), [0, 4])
   same('見ている空間に無い軸は使わない', swapPair(c('swap', { swap: [1, 6] }), space, enter(5)), [0, 3])
+  // 100 次元: 画面の軸・奥行きを替えていれば、それを使う。変換の行は使う 4 本だけでも、入れ替えは同じ
+  const many = { ...enter(100), many: { axes: [4, 9, 2] as [number, number, number], depth: 50 } } as NdView
+  same('100 次元の既定', swapPair(c('swap'), space, many), [4, 50])
+  const M = wideLens(space, { ...many, turn: { '4.50': 25 } }, 20)
+  const far100 = Array.from({ length: 100 }, (_, k) => Math.sin(k + 1))
+  near('100 次元の入れ替え', projectNd(swapped(M, 4, 50), far100), projectNd(M, trade(far100, 4, 50))!)
+  near('100 次元: 画面に出ていない軸と', projectNd(swapped(M, 9, 77), far100), projectNd(M, trade(far100, 9, 77))!)
   same('選んだ軸', swapPair(c('swap', { swap: [1, 2] }), space, enter(5)), [1, 2])
 }
 
@@ -168,5 +185,5 @@ same('向き', [rightFrom(c('front')), rightFrom(c('swap'))], ['front', undefine
   same('壊れた項目だけ落とす', savedCompare({ v: 1, with: 'top', at: 3, swap: [1, 1], turn: { x: 3, '0.1': 'a' }, eye: 4, wipe: 'yes' }), { v: 1, with: 'top' })
 }
 
-if (bad) { console.error(`${bad} 個の不合格`); process.exit(1) }
+if (bad) throw new Error(`${bad} 個の不合格`)
 console.log('compareView: すべて成功')

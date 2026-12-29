@@ -196,7 +196,7 @@
   button { font: inherit; color: var(--text); background: none; border: none; cursor: pointer }
   .arrow { width: 28px; height: 36px; padding: 0; border: 1px solid var(--border-strong); border-left: none; border-radius: 0 6px 6px 0; background: var(--panel); box-shadow: 0 2px 5px rgb(0 0 0 / 0.06) }
   .arrow:hover, .item:hover, .step:hover:not(:disabled), .selected { background: var(--hover) }
-  .menu { position: absolute; top: 42px; right: 0; width: min(290px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 28px rgb(0 0 0 / 0.2) }
+  .menu { position: absolute; top: 42px; right: 0; width: min(290px, calc(100vw - 24px)); max-height: calc(100dvh - 66px); overflow-y: auto; box-sizing: border-box; padding: 4px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 28px rgb(0 0 0 / 0.2) }
   .line { display: flex; border-radius: 6px }
   .item { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 8px; text-align: left }
   .item b { width: 30px; flex: none; font-size: 13px }

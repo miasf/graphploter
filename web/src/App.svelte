@@ -119,6 +119,7 @@
     ParamValue,
     PlotItem,
     PlotRequest,
+    PlotResponse,
     PoiPartner,
     RotationGroup,
     SliderStyle,
@@ -12392,11 +12393,12 @@
   }
   const ndShown = $derived(ndLens && ndView ? frameFor(ndLens, ndView) : null)
   $effect(() => viewer?.setNdFrame(ndShown))
-  /** 軸・目盛り・格子・外枠 */
-  function frameFor(lens: NdLens, v: NdView) {
+  const ndName = (k: number) => (isMany(ndView) ? axisName(k) : axisText(coordName(k)))
+  /** 軸・目盛り・格子・外枠。trade は入れ替えた 2 本の軸（格子は、入れ替えた後の床に敷く） */
+  function frameFor(lens: NdLens, v: NdView, trade: readonly number[] = []) {
     const wide = isMany(v)
     const seen = wide ? activeAxes(space, v) : observedAxes(space, v.n)
-    const f = ndFrame(lens, { observed: seen, ranges: ndRanges, names: (k) => (wide ? axisName(k) : axisText(coordName(k))), grids: wide ? [[seen[0], seen[1]]] : ndGrids(seen), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
+    const f = ndFrame(lens, { observed: seen, ranges: ndRanges, names: ndName, grids: (wide ? [[seen[0], seen[1]] as [number, number]] : ndGrids(seen)).map((p) => p.map((k) => (k === trade[0] ? trade[1] : k === trade[1] ? trade[0] : k)) as [number, number]), ...(shapeNow && !wide ? { clip: { cut: shapeNow.cut, screen: regionFixed } } : {}) })
     if (wide) f.box = cubeLines(lens, space, v, ndRanges)
     const fixed = v.range === 'screen'
     if (fixed) f.box = boxLines(shownBox())
@@ -12417,14 +12419,17 @@
     if (!ndView || !ndLens) return { ...own, lens: null, view: undefined, frame: null, twins: false }
     const r = rightView(c, ndView, measured)
     const plain = lensFor(r.view, r.look)
-    const lens = shownWith(c, ndView) === 'swap' ? swapped(plain, ...swapPair(c, space, ndView)) : plain
+    const trade = shownWith(c, ndView) === 'swap' ? swapPair(c, space, ndView) : null
+    const lens = trade ? swapped(plain, ...trade) : plain
     const twins = JSON.stringify(lens) !== JSON.stringify(ndLens)
-    return { ...own, lens, view: r.view, frame: twins ? frameFor(lens, r.view) : ndShown, twins }
+    return { ...own, lens, view: r.view, frame: twins ? frameFor(lens, r.view, trade ?? []) : ndShown, twins }
   })
   $effect(() => {
     if (!viewer) return
-    viewer.setCompare(right && compare ? { wipe: !!compare.wipe, at: compare.at ?? 0.5, perspective: right.perspective, from: right.from, frame: right.frame, twins: right.twins } : null)
+    viewer.setCompare(right && compare ? { wipe: !!compare.wipe, at: compare.at ?? 0.5, perspective: right.perspective, from: right.from, frame: right.frame, twins: right.twins, spare: compareSpare } : null)
   })
+  /** 上下に並べるときに空ける高さ: 右上の欄（世界の回転の行まで。NdMode.svelte の位置）と、下の帯 */
+  const compareSpare = $derived<[number, number]>([ndView ? 140 : measuring ? 98 : 52, 52])
   /** 右の窓の変換が変わったときだけ、写しを置き直す */
   const rightKey = $derived(right?.twins ? JSON.stringify([right.lens, right.view?.range]) : '')
   $effect(() => {
@@ -12497,9 +12502,10 @@
     compare = { ...rest, with: 'before', ...poses.before }
   }
   function savePicture() {
-    if (!viewer) return
+    const url = viewer?.picture()
+    if (!url) return
     const a = document.createElement('a')
-    a.href = viewer.picture()
+    a.href = url
     a.download = `${graphTitle || UNTITLED}.png`
     a.click()
   }
@@ -15437,7 +15443,7 @@
     {/snippet}
     <!-- 複素数の行の［高さ］［写像］［断面］（complexRow.ts）。図の左下に重ねるので、式の一覧は動かない -->
     {#if compare && right && !viewerError}
-      <CompareBar {compare} view={ndView} {space} parallel={measured || (perspective === 0 && ndView?.look !== 'lens')} width={viewerW} height={viewerH} turns={ndView?.turns ?? []} onChange={(c) => (compare = c)} onBefore={compareBefore} onPicture={savePicture} onClose={() => (compare = undefined)} />
+      <CompareBar {compare} view={ndView} {space} nameOf={ndName} parallel={measured || (perspective === 0 && ndView?.look !== 'lens')} width={viewerW} height={viewerH} spare={compareSpare} turns={ndView?.turns ?? []} onChange={(c) => (compare = c)} onBefore={compareBefore} onPicture={savePicture} onClose={() => (compare = undefined)} />
     {/if}
     {#if ndSix && ndLens && ndView && !isMany(ndView) && !viewerError}
       <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
