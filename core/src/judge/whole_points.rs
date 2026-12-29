@@ -56,7 +56,7 @@ fn peeled(f: &Formula, some: bool, vars: &mut Vec<String>, conds: &mut Vec<Formu
 }
 
 /// 整数だけを動かし、動く文字の式で数を割り切る条件 $k\mid40$ のある文か
-pub(super) fn divides(f: &Formula) -> bool {
+pub(crate) fn divides(f: &Formula) -> bool {
     let (mut vars, mut conds) = (Vec::new(), Vec::new());
     let Formula::Quant { exists, .. } = f else { return false };
     let Some(body) = peeled(f, *exists, &mut vars, &mut conds) else { return false };

@@ -148,7 +148,7 @@ impl<'a> World<'a> {
                     out.push(ops[k - 1].1);
                 }
                 match &parts[k] {
-                    Some(c) if c.n == n => out.push_str(&c.text),
+                    Some(c) if c.n == n => out.push_str(&valued(c.clone()).text),
                     Some(c) => return Err(two(&n, &c.n)),
                     // G∖{0} の {0} は、類 [0]
                     None => out.push_str(&self.listed(p, &n)?),
@@ -223,6 +223,26 @@ impl<'a> World<'a> {
         let (Some(()), [g]) = (map, groups.as_slice()) else { return None };
         let c = self.set(g, &Vec::new()).ok()??;
         Some(format!("⦃x∣(x∈{})∧({f}(x)=0)⦄", c.text))
+    }
+
+    /// 類の集合と比べる相手: 番号で動く整数の集合 `⦃3^(k)∣k∈ℕ⦄` は、その類（余りの周期 1 つ分で全部）
+    fn turned(&mut self, text: &str, n: &str) -> Result<String, String> {
+        let sides = braced(bare(text)).map(|i| split(i, |c| c == '∣')).unwrap_or_default();
+        if let ([head, cond], Ok(_)) = (sides.as_slice(), n.parse::<u64>()) {
+            // 法と互いに素な数のべき 2^k は、k が負でも、正のときと同じ類
+            let unit = |v: &str| head.replace(' ', "").strip_suffix(&format!("^({v})")).is_some_and(|b| {
+                matches!((b.parse::<i128>(), n.parse::<i128>()), (Ok(b), Ok(n)) if crate::rings::numbers::gcd(b, n) == 1)
+            });
+            let runs = match bare(cond).split_once('∈') {
+                Some((v, over)) if over.trim() == "ℤ" && unit(v.trim()) => format!("{}∈ℕ", v.trim()),
+                _ => cond.to_string(),
+            };
+            if let Some((list, _, used)) = super::number_theory::periodic(&format!("mod({head},{n})"), &runs, self.sheet.params) {
+                self.used.extend(used);
+                return Ok(format!("⦃{}⦄", list.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")));
+            }
+        }
+        self.listed(text, n)
     }
 
     /// 並べた集合 `⦃[0],2⦄` の元を、代表元に
@@ -358,8 +378,8 @@ impl<'a> World<'a> {
                 _ => match (self.set(a, env)?.map(valued), self.set(b, env)?.map(valued)) {
                     (Some(p), Some(q)) if p.n != q.n => return Err(two(&p.n, &q.n)),
                     (Some(p), Some(q)) => format!("{}{c}{}", p.text, q.text),
-                    (Some(p), None) => format!("{}{c}{}", p.text, self.listed(b, &p.n)?),
-                    (None, Some(q)) => format!("{}{c}{}", self.listed(a, &q.n)?, q.text),
+                    (Some(p), None) => format!("{}{c}{}", p.text, self.turned(b, &p.n)?),
+                    (None, Some(q)) => format!("{}{c}{}", self.turned(a, &q.n)?, q.text),
                     (None, None) => format!("{}{c}{}", self.sized(a, env)?, self.sized(b, env)?),
                 },
             };

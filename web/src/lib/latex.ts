@@ -7816,6 +7816,11 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       // 体の拡大 ℚ(√2)・ℚ(√2,√3) と、添加した環 ℤ[i]（続けて書いた括弧。関係のある文の括弧は、量化の中身）
       const adjoined = t === '\\mathbb' && /^[QZ]$/.test(letter) ? bracketSpan(toks, at, letter === 'Q' ? ['(', '['] : ['[']) : null
       if (adjoined && !isStatement(adjoined.inner)) at = adjoined.next
+      // 有限体の上の多項式の環 𝔽_3[x]
+      if (letter === 'F' && toks[at] === '_') {
+        const ring = bracketSpan(toks, group(at + 1), ['['])
+        if (ring && /^[A-Za-z]$/.test(ring.inner.filter((x) => !SPACES.has(x)).join(''))) at = ring.next
+      }
     } else if (t === '\\mathcal') {
       // 冪集合 𝒫(X) は引数まで。集合の族 \forall U\in\mathcal O\ (U\cup V\in\mathcal O) の括弧（関係のある文か、後ろに何も無い括弧）は中身
       special = true
@@ -8043,8 +8048,8 @@ function polynomialHead(toks: Token[], from: number): Token[] {
   if (!head || !/^[A-Za-z]$/.test(head.letter)) return toks
   let next = head.end
   while (SPACES.has(toks[next] ?? '')) next++
-  const range = toks.slice(next).filter((t) => !SPACES.has(t)).slice(0, 12).join('')
-  if (!new RegExp(`^\\\\in\\\\mathbb\\{?[QZRC]\\}?(?:\\\\left)?\\[${head.letter}(?:\\\\right)?\\]`).test(range)) return toks
+  const range = toks.slice(next).filter((t) => !SPACES.has(t)).slice(0, 18).join('')
+  if (!new RegExp(`^\\\\in\\\\mathbb\\{?(?:[QZRC]\\}?|F\\}?_\\{?[0-9a-z]+\\}?)(?:\\\\left)?\\[${head.letter}(?:\\\\right)?\\]`).test(range)) return toks
   const out = toks.slice(0, at)
   for (let k = at; k < toks.length; k++) {
     out.push(toks[k])

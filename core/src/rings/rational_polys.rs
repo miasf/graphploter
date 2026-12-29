@@ -410,47 +410,47 @@ impl Sheet<'_> {
         }
     }
 
-    /// 割り切ることの定義 $\exists q\in\mathbb Q[x],\ f=gq$。等式が q の 1 次式 $\alpha q+\beta=0$ になるときだけ（q があるのは $\alpha\mid\beta$ のとき）
+    /// 多項式を動かす ∃ の文（[`super::factor_claims`]）
     fn some_factor(&self, line: &str) -> Res<Option<Answer>> {
-        const HEAD: &str = "@exists";
-        let t = line.trim();
-        let (not, t) = t.strip_prefix('¬').map_or((false, t), |r| (true, r.trim_start()));
-        let Some(rest) = t.strip_prefix(HEAD).filter(|r| r.starts_with('(')) else { return Ok(None) };
-        let Some(end) = matching(rest) else { return Ok(None) };
-        let Some((q, home)) = rest[1..end].split_once('∈') else { return Ok(None) };
-        let (q, Some((base, letter))) = (crate::views::unwritten(q.trim()), ring(home)) else { return Ok(None) };
-        let body = rest[end + 1..].trim();
+        let Some(c) = super::factor_claims::read(line) else { return Ok(None) };
+        let Some((base, letter)) = ring(&c.place) else { return Ok(None) };
         let named = self.rational_names();
-        let Some(Node::Rel(sides, signs)) = parse(body) else { return Ok(None) };
-        let ([l, r], ['=']) = (sides.as_slice(), signs.as_slice()) else { return Ok(None) };
-        if q == letter || named.iter().any(|n| n.name == q) || self.page.params.contains_key(&q) {
+        if c.names.iter().any(|q| *q == letter || named.iter().any(|n| n.name == *q) || self.page.params.contains_key(q)) || base == 'ℤ' && c.names.len() > 1 {
             return Ok(None);
         }
-        // q に定数 0・1・2 と x を入れて、q の 1 次式か確かめる
-        let gap = |with: &str| -> Res<Poly> {
-            let mut all: Vec<Named> = named.iter().map(|n| Named { name: n.name.clone(), letter: n.letter.clone(), body: n.body.clone() }).collect();
-            all.push(Named { name: q.clone(), letter: letter.clone(), body: with.into() });
+        let gap = |with: &[String]| -> Res<Poly> {
+            let own = c.names.iter().zip(with).map(|(q, v)| Named { name: q.clone(), letter: letter.clone(), body: v.clone() });
+            let all: Vec<Named> = named.iter().map(|n| Named { name: n.name.clone(), letter: n.letter.clone(), body: n.body.clone() }).chain(own).collect();
             let k = Place { base, letter: letter.clone(), named: &all, sheet: self };
-            minus(&k.poly(l, all.len() + 1)?, &k.poly(r, all.len() + 1)?)
+            minus(&k.poly(&c.left, all.len() + 1)?, &k.poly(&c.right, all.len() + 1)?)
         };
         let x = if letter.chars().count() == 1 { letter.clone() } else { format!("{{{letter}}}") };
-        let rest = gap("0")?;
-        let slope = minus(&gap("1")?, &rest)?;
-        let twice = minus(&gap("2")?, &rest)? == times(&slope, &[Q(2, 1)])?;
-        let moved = minus(&gap(&x)?, &rest)? == times(&slope, &[Q::ZERO, Q::ONE])?;
-        if !twice || !moved {
-            return Ok(None);
+        let trials = super::factor_claims::trials(c.names.len(), &x);
+        let count = c.names.len();
+        let got = trials.iter().map(|t| gap(t)).collect::<Res<Vec<_>>>()?;
+        let rest = got[0].clone();
+        let slopes = got[1..=count].iter().map(|g| minus(g, &rest)).collect::<Res<Vec<_>>>()?;
+        let total = slopes.iter().try_fold(Vec::new(), |s: Poly, a| over(add(&s, a)))?;
+        for (g, by) in got[count + 1..].iter().zip([vec![Q::ONE], vec![Q(2, 1)], vec![Q::ZERO, Q::ONE]]) {
+            if minus(g, &rest)? != times(&total, &by)? {
+                return Ok(None);
+            }
         }
         let k = Place { base, letter, named: &named, sheet: self };
-        let holds = if slope.is_empty() { rest.is_empty() } else { k.divides(&slope, &rest)? };
+        let common = if count == 1 { slopes[0].clone() } else { slopes.iter().try_fold(Vec::new(), |g: Poly, a| if g.is_empty() { monic(a) } else { gcd(&g, a) })? };
+        let holds = if common.is_empty() { rest.is_empty() } else { k.divides(&common, &rest)? };
         let mut notes = Vec::new();
-        if !slope.is_empty() {
-            let (found, left) = over(divrem(&rest, &slope))?;
-            let found = over(found.iter().map(|c| c.mul(Q(-1, 1))).collect::<Option<Poly>>())?;
-            let name = crate::expand::screen_name(&q);
-            notes.push(if holds { format!("例: {name} = {}", k.show(&found)) } else if left.is_empty() { format!("{name} = {} は、{} の元ではありません", k.show(&found), k.name()) } else { format!("{} で割った余りが {} なので、ありません", k.show(&slope), k.show(&left)) });
+        if !common.is_empty() {
+            let (found, left) = over(divrem(&rest, &common))?;
+            if count > 1 {
+                notes.push(format!("係数の最大公約数は {}{}", k.show(&common), if holds { "。これで割り切れるので、あります" } else { "。これで割り切れないので、ありません" }));
+            } else {
+                let found = over(found.iter().map(|c| c.mul(Q(-1, 1))).collect::<Option<Poly>>())?;
+                let name = crate::expand::screen_name(&c.names[0]);
+                notes.push(if holds { format!("例: {name} = {}", k.show(&found)) } else if left.is_empty() { format!("{name} = {} は、{} の元ではありません", k.show(&found), k.name()) } else { format!("{} で割った余りが {} なので、ありません", k.show(&common), k.show(&left)) });
+            }
         }
-        let kind = if holds != not { "成り立つ（真）" } else { "成り立たない（偽）" };
+        let kind = if holds != c.not { "成り立つ（真）" } else { "成り立たない（偽）" };
         Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes, defines: None, uses: Vec::new(), picture: None })))
     }
 

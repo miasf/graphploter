@@ -275,12 +275,52 @@ impl Field<'_> {
 }
 
 impl Sheet<'_> {
+    /// $\mathbb F_p[x]$ の多項式を動かす ∃ の文（[`super::factor_claims`]）
+    fn some_factor_modulo(&self, line: &str, named: &[Named]) -> Res<Option<Answer>> {
+        let Some(c) = super::factor_claims::read(line).filter(|c| c.place.contains("{vec_F}_")) else { return Ok(None) };
+        let Some((_, p, letter)) = ringed(&format!("0 in {}", c.place), self) else { return Ok(None) };
+        if c.names.iter().any(|q| *q == letter || named.iter().any(|n| n.name == *q) || self.page.params.contains_key(q)) {
+            return Ok(None);
+        }
+        let copy = |n: &Named| Named { name: n.name.clone(), body: n.body.clone(), p: n.p, letter: n.letter.clone() };
+        let gap = |with: &[String]| -> Res<Poly> {
+            let own = c.names.iter().zip(with).map(|(q, v)| Named { name: q.clone(), body: v.clone(), p, letter: letter.clone() });
+            let all: Vec<Named> = named.iter().map(copy).chain(own).collect();
+            let k = Field { p, letter: &letter, named: &all, sheet: self, slopes: Default::default(), lost: Default::default() };
+            Ok(padd(&k.poly(&c.left, all.len() + 1)?, &pneg(&k.poly(&c.right, all.len() + 1)?, p), p))
+        };
+        let x = if letter.chars().count() == 1 { letter.clone() } else { format!("{{{letter}}}") };
+        let count = c.names.len();
+        let got = super::factor_claims::trials(count, &x).iter().map(|t| gap(t)).collect::<Res<Vec<_>>>()?;
+        let less = |a: &[u64], b: &[u64]| padd(a, &pneg(b, p), p);
+        let rest = got[0].clone();
+        let slopes: Vec<Poly> = got[1..=count].iter().map(|g| less(g, &rest)).collect();
+        let total = slopes.iter().fold(Vec::new(), |s: Poly, a| padd(&s, a, p));
+        // x を入れた値で、q² と q（𝔽₂ では 0・1 で同じ値）を見分ける
+        let two = if p == 2 { Vec::new() } else { vec![2] };
+        for (g, by) in got[count + 1..].iter().zip([vec![1], two, vec![0, 1]]) {
+            if less(g, &rest) != pmul(&total, &by, p) {
+                return Ok(None);
+            }
+        }
+        let common = slopes.iter().fold(Vec::new(), |g: Poly, a| pgcd(&g, a, p));
+        let left = if common.is_empty() { rest.clone() } else { pdivrem(&rest, &common, p).1 };
+        let show = |a: &[u64]| poly_text(a, &letter);
+        let field = format!("{}[{letter}]", ring::field_name(p));
+        let note = if common.is_empty() { format!("{field} の中で計算しました") } else if left.is_empty() { format!("{field} の中で、係数の最大公約数 {} で割り切れるので、あります", show(&common)) } else { format!("{field} の中で、係数の最大公約数 {} で割った余りが {} なので、ありません", show(&common), show(&left)) };
+        let kind = if left.is_empty() != c.not { "成り立つ（真）" } else { "成り立たない（偽）" };
+        Ok(Some(Answer::Shown(Shown { kind: kind.into(), notes: vec![note], defines: None, uses: Vec::new(), picture: None })))
+    }
+
     /// $\mathbb F_p[x]$ の中の等式・値・名前を付ける行。そうでない行は None
     pub(super) fn polynomials(&self, line: &str) -> Res<Option<Answer>> {
         if !line.contains("{vec_F}_") && !self.lines.iter().any(|l| l.contains("{vec_F}_") && l.contains("@gauss(")) {
             return Ok(None);
         }
         let named = table(self);
+        if let Some(a) = self.some_factor_modulo(line, &named)? {
+            return Ok(Some(a));
+        }
         let head = headed(line).filter(|h| named.iter().any(|n| n.name == h.0 && ringed(h.2, self).is_some_and(|r| r.0 == n.body)));
         let text = head.as_ref().map_or(line, |h| h.2);
         let (body, p, letter) = match ringed(text, self) {

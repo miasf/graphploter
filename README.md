@@ -5006,8 +5006,15 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     添字が素数でない $\operatorname{ord}_{35}(8)=4$（法 35 の位数。素数の添字は、今までどおり割り切れる回数）・$\lvert GL_2(\mathbb F_5)\rvert=480$・$\lvert\mathbb F_{25}\rvert$・初めから循環する連分数 $[\overline{1,2}]=\frac{1+\sqrt3}2$・3 つ以上の $\gcd$・$\operatorname{lcm}$。
     ルジャンドルの記号は、剰余の全部を動く和 $\sum_{a=1}^{16}\left(\frac a{17}\right)$ と、記号の積の等式 $\left(\frac67\right)=\left(\frac27\right)\left(\frac37\right)$ でも印なしで読む（分数として正しい等式は分数のまま。そう読んだと書く）。
     法や指数がスライダー・引数のべきの余り（$f(n)=3^{100}\bmod n$）も、余りを取りながら計算する
+    置換の名前には $\pi$ も使える（$\pi=(1\ 3)$ の行があるとき・$\sum_{\pi\in S_n}$・$\forall\pi\in S_n$。$2\pi$・$\sin\pi$ は円周率のまま。そう読んだと書く。`core/src/own_letters/permuted.rs`）。
+    同じことを、短い書き方と教科書の定義の式そのままの両方で書いた対は `core/tests/data/qa_algebra_ways.tsv`
   - **整数だけの理由で有限個の点**（検算 qa9。`core/src/integer_bounds.rs`・`core/src/judge/whole_points.rs`）: $\lvert\{(x,y)\in\mathbb Z^2\mid xy=12\}\rvert=12$・$\exists x,y,z\in\mathbb Z,\ x^2+y^2+z^2=28$（偽）・$\exists x,y\in\mathbb N,\ x^2-16y^2=1$（偽）・$\min\{x\in\mathbb N\mid x>1,\ \exists y\in\mathbb N,\ x^2-11y^2=1\}=10$。
     $x^2-2y^2=1$ の個数のように限りなくあるかもしれないものは、今までどおり断る
+    数を割り切る条件も有限個: $\exists d\in\mathbb N\,(d>1\land d^2\mid87)$（偽）・$\forall p\in\mathbb P,\ p^2\nmid87$・$\{d\in\mathbb N\mid d\mid45\}=\{1,3,5,9,15\}$（偽。見えている範囲の外の 45 も数える）。
+    1 次の等式と合同の連立 $\exists x,k,l\in\mathbb Z\,(x=2+6k\land x=1+9l)$（偽）は、点の数によらず解く（`core/src/judge/linear_systems.rs`）。$\min\{18x+26y\mid x,y\in\mathbb Z,\ 18x+26y>0\}=2$（最大公約数の定義）
+  - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
+  - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
+    円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`
@@ -5324,6 +5331,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     既約 `x^4+1\ \text{は}\ \mathbb Q[x]\ \text{で既約}`（$\mathbb R$・$\mathbb C$ の上では偽。$2x^2+4$ は $\mathbb Q[x]$ で既約、$\mathbb Z[x]$ では可約）。環を書かない割り切る・既約の行は $\mathbb Q[x]$ と読む。割り切る・余りは $\mathbb F_p[x]$ でも書ける。
     数の最小多項式 `\operatorname{minpoly}(\sqrt2+\sqrt3)=x^4-10x^2+1`、根の全部を動く和と積 `\sum_{x\in\{z\in\mathbb C\mid z^2-2z+5=0\}}x^2` $=-6$（根を求めずに分数のまま。`rings/root_sums.rs`）、円分多項式 `\Phi_{12}(x)`・`\Phi_{12}(2)` $=13$、
     $\mathbb Z[i]$・$\mathbb Z[\sqrt{-5}]$ の中の割り切る `2+i\mid 5\text{ in }\mathbb Z[i]`
+    割り切ること・互いに素なことの定義の式 $\exists q(x)\in\mathbb Q[x],\ x^5-1=(x-1)q(x)$・$\exists f,g\in\mathbb F_3[x],\ (x^2+1)f+(x+1)g=1$ も、そのまま読む（`rings/factor_claims.rs`）。
+    有限体の元の番号 $\min\{k\in\mathbb N\mid\theta^k=1\}$ と、元の名前の $\theta$・$\sigma$ なども
   - **範囲に引数や座標の入る和・積**: $f(n)=\sum_{d\mid n}d$・$\prod_{p\mid n}(1-\frac1p)$・$\sum_{1\le k\le n,\ \gcd(k,n)=1}k$ は、関数の定義の中で使える。グラフは引数が整数の点。
     $\sum_{p\le x}\ln p$・$\sum_{n\le x}\frac1n$・$\sum_{n=1}^{\lfloor x\rfloor}\mu(n)$ は $x$ の階段（跳ぶ所に ○●。縦線は引かない）。上の端だけの $\sum_{n\le x}$ の $n$ は 1 からと読む。
     階段は 1 回のふるいで前から足した表を引くので、広い範囲でも速い（`core/src/pointwise/ranged.rs`。1 点の項は $2^{26}$ 個まで）

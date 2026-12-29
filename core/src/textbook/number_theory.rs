@@ -274,7 +274,7 @@ fn multiples(head: &str, cond: &str, values: &mut Values) -> Option<(i128, bool)
 }
 
 /// 番号だけの式の像。値の並び・周期・使ったスライダー
-fn periodic(head: &str, cond: &str, params: &Params) -> Option<(Vec<i128>, i128, Vec<String>)> {
+pub(super) fn periodic(head: &str, cond: &str, params: &Params) -> Option<(Vec<i128>, i128, Vec<String>)> {
     if !(head.contains("%%") || head.contains("mod(") || head.contains("gcd") || head.contains("(-1)^")) || head.contains(['⦃', '@']) {
         return None;
     }
@@ -331,10 +331,10 @@ fn powers(head: &str, cond: &str, values: &mut Values) -> Option<String> {
 }
 
 /// 法が素数でない $\operatorname{ord}_n(a)$: $a^k\equiv1\pmod n$ となるいちばん小さい $k\ge1$
-fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<String>, String> {
     const HEAD: &str = "{ord}_";
     if !line.contains(HEAD) || decided(sheet, &["ord"]) {
-        return None;
+        return Ok(None);
     }
     let mut out = line.to_string();
     let mut from = 0;
@@ -356,7 +356,13 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> 
         if n < 2 || n > 1 << 40 || i64::try_from(n).is_ok_and(crate::functions::is_prime) {
             continue;
         }
-        let Some(order) = order(a, n) else { continue };
+        let Some(order) = order(a, n) else {
+            // 互いに素でなければ、どのべきも 1 にならない
+            if crate::rings::numbers::gcd(a, n) != 1 {
+                return Err(format!("{a} と {n} は互いに素でないので、{a}ᵏ ≡ 1 (mod {n}) となる k はありません（法 {n} の位数は決まりません）"));
+            }
+            continue;
+        };
         notes.push(format!("ord_{n}(a) は、{n} を法とする位数（aᵏ ≡ 1 となるいちばん小さい k）と読みました"));
         let new = order.to_string();
         out.replace_range(k..next + gap + close + 1, &new);
@@ -366,7 +372,7 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> 
     if hit {
         super::depends(&out, values.used);
     }
-    hit.then_some(out)
+    Ok(hit.then_some(out))
 }
 
 /// $a$ の法 $n$ の位数（互いに素でなければ None）。$\varphi(n)$ の約数を、素因数で割りながら小さくする
@@ -683,7 +689,12 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             hit = true;
         }
     }
-    for step in [periodic_fractions, primes, sizes, orders, symbols, cyclotomics, builders] {
+    if let Some(t) = orders(&now, sheet, notes)? {
+        super::carry(&now, &t);
+        now = t;
+        hit = true;
+    }
+    for step in [periodic_fractions, primes, sizes, symbols, cyclotomics, builders] {
         if let Some(t) = step(&now, sheet, notes) {
             if t != now {
                 super::carry(&now, &t);
@@ -741,7 +752,10 @@ mod tests {
         // 8² = 64 ≡ 29、8⁴ ≡ 841 = 1 (mod 35)
         assert_eq!(opened("{ord}_35(8)"), "4");
         assert_eq!(opened("{ord}_(28)(3)=6"), "6=6");
-        for l in ["{ord}_7(2)", "{ord}_35(7)"] {
+        let params = Params::new();
+        let e = read("{ord}_35(7)", &Sheet::new(&params, &[], &["{ord}_35(7)".to_string()]), &mut Vec::new()).unwrap_err();
+        assert!(e.contains("互いに素でない"), "{e}");
+        for l in ["{ord}_7(2)"] {
             assert_eq!(opened(l), l);
         }
     }

@@ -2598,6 +2598,7 @@ for (const [src, want] of [
   [String.raw`\prod_{f(\alpha)=0}(2-\alpha)`, '@prodset({alpha};f({alpha})=0)(2-{alpha})'],
   [String.raw`f(n)=\begin{cases}1&n=1\\-\sum_{\substack{d\mid n\\d<n}}f(d)&n>1\end{cases}`, 'f(n)=@cases(1,n=1;-@sumset(d;d∣n,d<n)f(d),n>1)'],
   [String.raw`\exists q(x)\in\mathbb Q[x],\ x^3-1=(x-1)q(x)`, '@exists(q∈ℚ@gauss(x))x^(3)-1=(x-1)q'],
+  [String.raw`\exists q\in\mathbb F_3[x],\ x^3+1=(x+1)q`, '@exists(q∈{vec_F}_3@gauss(x))x^(3)+1=(x+1)q'],
   [String.raw`\exists h\left(t\right)\in\mathbb{Z}\left[t\right],\ t^2=th(t)`, '@exists(h∈ℤ@gauss(t))t^(2)=th'],
 ]) check(`根と多項式 ${src}`, latexToSetText(src).replace(/ /g, ''), want)
 for (const src of [String.raw`\sum_{x^2=4}x`, String.raw`\sum_{a_1+a_2=3}1`]) check(`決めつけない ${src}`, (() => { try { latexToText(src); return '読めた' } catch { return '誤り' } })(), '誤り')

@@ -946,7 +946,12 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     const MOST: usize = 50_000;
     const TIME: f64 = 1500.0;
     let point = if let [v] = vars { Expr::Var(v.clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
-    let (natural, mut rest) = integer_conditions(cond, vars)?;
+    let (natural, rest) = integer_conditions(cond, vars)?;
+    // ∃・∀ のある条件は、ほかの条件で並べた点を入れて、1 つずつ決める
+    let (hard, mut rest): (Vec<Formula>, Vec<Formula>) = rest.into_iter().partition(crate::judge::quantified);
+    if !hard.is_empty() && rest.is_empty() {
+        return None;
+    }
     // ℕ は 1 から（式の条件に足し、調べる箱も 1 から始める）
     let at_least_one = |v: &String| Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(v.clone()), Expr::Num(1.0)], rels: vec![crate::parser::Rel::Ge], pos: vec![0, 0] });
     rest.extend(vars.iter().zip(&natural).filter(|p| *p.1).map(|p| at_least_one(p.0)));
@@ -1047,7 +1052,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                     c[k] = far;
                     all(&c)
                 });
-                if endless {
+                if endless && hard.is_empty() {
                     return Some(Whole::Infinite);
                 }
                 unknown = true;
@@ -1104,7 +1109,12 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                 }
             }
         };
-        if inside {
+        let mut kept = inside;
+        for f in hard.iter().filter(|_| inside) {
+            let at = crate::logic::substitute(f, &|n: &str| vars.iter().position(|m| m == n).map(|k| Expr::Num(v[k])));
+            kept &= crate::expand::isolated(|| crate::judge::truth(&at, &params))?;
+        }
+        if kept {
             found.push(v);
         }
     }

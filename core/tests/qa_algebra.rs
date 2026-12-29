@@ -13,6 +13,8 @@ use num_complex::Complex64;
 use sets::Sets;
 
 const TABLE: &str = include_str!("data/qa_algebra.tsv");
+/// 同じことを、短い書き方と、教科書の定義の式そのまま（∀・∃・Σ・場合分けのまま）の両方で書いた行
+const WAYS: &str = include_str!("data/qa_algebra_ways.tsv");
 
 /// 行の値（数の行だけ。無い・決められないは None）
 fn value(rows: &[&str], sliders: &[(String, f64)], row: &str) -> Option<f64> {
@@ -65,6 +67,7 @@ fn wrong(want: &str, line: &str) -> Option<String> {
 fn check(group: &str) {
     let rows: Vec<(&str, &str)> = TABLE
         .lines()
+        .chain(WAYS.lines())
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .filter_map(|l| {
             let [g, want, line] = l.split('\t').collect::<Vec<_>>()[..] else { panic!("表の形が違う: {l}") };
@@ -104,4 +107,16 @@ groups! {
     identities_over_the_complex_numbers "複素数の恒等式"
     several_arguments "3つ以上の最大公約数"
     kept_as_before "今までどおり"
+    divisors_as_defined "約数の定義"
+    primes_as_defined "素数の定義"
+    congruences_as_defined "合同の定義"
+    fractions_and_pell_as_defined "連分数とペル方程式の定義"
+    permutations_as_defined "置換の定義"
+    subgroups_as_defined "部分群の定義"
+    nonabelian_groups_as_defined "非可換群の定義"
+    homomorphisms_as_defined "準同型の定義"
+    rings_as_defined "環の定義"
+    polynomials_as_defined "多項式の定義"
+    finite_fields_as_defined "有限体の定義"
+    worked_by_hand "手計算の数論"
 }

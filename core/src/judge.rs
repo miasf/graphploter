@@ -127,7 +127,8 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
     // Σ_{d∣n} の d は、和が束縛する文字
-    let summed = summed(&f);
+    // （∀・∃ の無い、名前を付けた文 Perfect(12) は、左右の値を書く今までの道で）
+    let summed = if quantified(&f) { summed(&f) } else { Vec::new() };
     free.retain(|v| !summed.contains(v));
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;

@@ -37,7 +37,7 @@ pub(crate) enum E {
     Quant(char, String, Box<E>, Box<E>),
     /// $\sum_{g\in G}$
     Sum(String, Box<E>, Box<E>),
-    /// $\mathbb Z/n\mathbb Z$
+    /// $\mathbb Z/n\mathbb Z$（`Integers` は ℤ と ℕ。べき・倍の番号の範囲）
     Residues(Box<E>),
     /// 言葉 `{Orb_G}` の添字は文字のまま
     Integers,
@@ -148,7 +148,7 @@ fn lex(src: &str) -> Option<Vec<T>> {
                 '⊲' | '◁' => '⊴',
                 '⊊' => '⊊',
                 '⊂' => '⊆',
-                '+' | '-' | '*' | '×' | '/' | '^' | '(' | ')' | '[' | ']' | ',' | ';' | ':' | '=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊴' | '⋬' | '≅' | '≇' | '⦃' | '⦄' | '∣' | '⟦' | '⟧' | '∪' | '∩' | '∖' | '∧' | '∨' | '¬' | '⇒' | '⇔' | 'ℤ' | '→'
+                '+' | '-' | '*' | '×' | '/' | '^' | '(' | ')' | '[' | ']' | ',' | ';' | ':' | '=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊴' | '⋬' | '≅' | '≇' | '⦃' | '⦄' | '∣' | '∤' | '⟦' | '⟧' | '∪' | '∩' | '∖' | '∧' | '∨' | '¬' | '⇒' | '⇔' | 'ℤ' | 'ℕ' | '→'
                 | '↦' | '↷' | '∅' | '±' => c,
                 _ => return None,
             }));
@@ -269,6 +269,13 @@ impl P {
     fn relation(&mut self) -> R {
         let mut left = self.sets()?;
         let mut out = Vec::new();
+        // ord(g)∣|G|（集合の {… ∣ …} の縦の棒は、頭を `sets` で読むので、ここへ来ない）
+        if self.at('∣') || self.at('∤') {
+            let not = self.at('∤');
+            self.i += 1;
+            let e = E::Rel('∣', bx(left), bx(self.sets()?));
+            return Some(if not { E::Not(bx(e)) } else { e });
+        }
         while let Some(T::C(c @ ('=' | '≠' | '≤' | '≥' | '<' | '>' | '∈' | '∉' | '⊆' | '⊈' | '⊊' | '⊴' | '⋬' | '≅' | '≇'))) = self.peek().cloned() {
             self.i += 1;
             let right = self.sets()?;
@@ -515,6 +522,7 @@ impl P {
                 return Some(E::List(v));
             }
             T::C('∅') => return Some(E::List(Vec::new())),
+            T::C('ℕ') => return Some(E::Integers),
             T::C('ℤ') => {
                 if !self.eat('/') {
                     return Some(E::Integers);

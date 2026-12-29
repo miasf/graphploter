@@ -2528,7 +2528,8 @@ impl Eliminator<'_> {
             let mut used = Vec::new();
             body.collect_vars(&mut used);
             let new = format!("{var}′");
-            if used.contains(&new) || range.is_some_and(|r| { let mut v = Vec::new(); r.collect_vars(&mut v); v.iter().any(|n| n == var) }) {
+            // 整数を動く y だけ（区間を動く文は、この誤りを受けて、別の消去の道が読む）
+            if !matches!(range, Some(SetE::Numbers('ℕ' | 'ℤ'))) || used.contains(&new) || range.is_some_and(|r| { let mut v = Vec::new(); r.collect_vars(&mut v); v.iter().any(|n| n == var) }) {
                 return Err(format!("{sym} の変数に座標 {var} は使えません"));
             }
             let body = substitute(body, &|n: &str| (n == var).then(|| Expr::Var(new.clone())));

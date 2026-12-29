@@ -58,6 +58,11 @@ fn equation(head: &str, sheet: &Sheet) -> Option<(String, String, String)> {
         return None;
     }
     let [(at, '=')] = outside(cond, |c| "=≠<>≤≥∈∧∨,∣".contains(c))[..] else { return None };
+    // \sum_{z^n=1} の n がスライダーなら、番号の道（`discrete/complex_index.rs`）が「n ∣ k なら n、ほかは 0」と答える
+    let power = cond[..at].trim().strip_prefix(v).and_then(|r| r.trim().strip_prefix("^(")?.strip_suffix(')'));
+    if power.is_some_and(|n| sheet.params.contains_key(n.trim())) {
+        return None;
+    }
     // 決めた関数の値 f(x) だけの辺は、その式
     let side = |t: &str| {
         let t = t.trim();
@@ -82,10 +87,22 @@ pub(crate) fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Resu
         from = open;
         let Some(end) = matching(&out[open..]).map(|e| open + e) else { break };
         let head = &out[open + 1..end];
+        let mut without: Vec<Q> = Vec::new();
         let listed = head.split_once(';').and_then(|(v, r)| Some((v.trim(), r.trim().strip_prefix(v.trim())?.trim_start().strip_prefix('∈')?)));
         let (v, z, field, left, right) = match listed {
             Some((v, range)) => {
-                let Some((z, field, left, right)) = root_set(range) else { continue };
+                // 1 を除いた 1 の 5 乗根 {z ∣ z^5=1}∖{1}
+                let (set, less) = match outside(bare(range), |c| c == '∖')[..] {
+                    [(at, _)] => {
+                        let t = bare(range);
+                        let less = braced(bare(&t[at + '∖'.len_utf8()..])).and_then(|l| l.split(',').map(|v| v.trim().replace('−', "-").parse::<i128>().ok().map(|v| Q(v, 1))).collect::<Option<Vec<_>>>());
+                        let Some(less) = less else { continue };
+                        (&t[..at], less)
+                    }
+                    _ => (range, Vec::new()),
+                };
+                let Some((z, field, left, right)) = root_set(set) else { continue };
+                without = less;
                 (v.to_string(), z, field, left, right)
             }
             None => {
@@ -96,7 +113,7 @@ pub(crate) fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Resu
         // 中身は、1 つの積まで（和なら括弧が要る）
         let rest = &out[end + 1..];
         let stop = outside(rest, |c| "=≠<>≤≥+-,∧∨⇒⇔".contains(c)).into_iter().find(|(k, c)| !(matches!(c, '-' | '+') && rest[..*k].trim().is_empty())).map_or(rest.len(), |p| p.0);
-        let value = value(&reader, &z, field, (&left, &right), &crate::views::unwritten(&v), rest[..stop].trim(), sum);
+        let value = value(&reader, &z, field, (&left, &right), &crate::views::unwritten(&v), rest[..stop].trim(), sum, &without);
         match value {
             Ok(q) => {
                 notes.push("複素数の根の全部を動かして、根と係数の関係から正確に計算しました（同じ根は 1 度だけ）".into());
@@ -113,7 +130,7 @@ pub(crate) fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Resu
     Ok(hit.then(|| (out, reader.used.take())))
 }
 
-fn value(r: &Reader, z: &str, field: char, sides: (&str, &str), v: &str, body: &str, sum: bool) -> Result<Q, Stop> {
+fn value(r: &Reader, z: &str, field: char, sides: (&str, &str), v: &str, body: &str, sum: bool, without: &[Q]) -> Result<Q, Stop> {
     let none = || Stop::Not;
     let (a, b) = (r.coefficients(sides.0, z)?, r.coefficients(sides.1, z)?);
     let minus: Poly = b.iter().map(|c| c.neg()).collect();
@@ -121,7 +138,17 @@ fn value(r: &Reader, z: &str, field: char, sides: (&str, &str), v: &str, body: &
     if p.len() < 2 {
         return Err(Stop::Not);
     }
-    let g = simple(&p).ok_or_else(none)?;
+    let mut g = simple(&p).ok_or_else(none)?;
+    for a in without {
+        let (q, r) = divrem(&g, &[a.neg(), Q(1, 1)]).ok_or_else(none)?;
+        // 根でない数は、除いても同じ
+        if r.is_empty() {
+            g = q;
+        }
+    }
+    if g.len() < 2 {
+        return Err(Stop::Not);
+    }
     let n = g.len() - 1;
     if field != 'ℂ' {
         let roots = Roots::new(&g, String::new(), 'ℂ', 13).map_err(Stop::Say)?;

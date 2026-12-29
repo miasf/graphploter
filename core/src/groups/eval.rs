@@ -1239,6 +1239,35 @@ impl<'a> World<'a> {
         if let Some(k) = conds.iter().position(|c| ranged(c).is_some()) {
             let Some((v, s)) = ranged(&conds[k]) else { return Ok(()) };
             let rest: Vec<E> = conds.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, c)| c.clone()).collect();
+            // {σ^k ∣ k∈ℤ}・{3^k ∣ k∈ℕ}: 番号がべき・倍だけなら、群の元はどれも `exponent` 乗で戻るので、そこまでで全部
+            if s == E::Integers {
+                if rest.iter().any(|c| mentions(c, &v)) || !steps(head, &v) {
+                    return Err("ℤ・ℕ を動く番号は、群の元のべき gᵏ か倍 k·g だけで使えます".into());
+                }
+                let at = |j: i64| {
+                    let mut inner = env.clone();
+                    inner.push((v.clone(), num(j)));
+                    inner
+                };
+                let first = self.eval(head, &at(1))?;
+                let u = match &first {
+                    V::El(u, _) => u.clone(),
+                    V::Perm(p) => Group::symmetric(p.len().max(1))?,
+                    _ => self.only().ok_or("べきを、どの群の中で計算するかが決まりません（群の行 G = … を足してください）")?,
+                };
+                for j in 1..=exponent(&u) {
+                    let inner = at(j);
+                    let before = out.len();
+                    self.such(head, &rest, &inner, out)?;
+                    for x in &mut out[before..] {
+                        if matches!(x, V::Num(..)) {
+                            *x = element(&u, index(&u, x)?);
+                        }
+                    }
+                }
+                out.dedup();
+                return Ok(());
+            }
             for x in self.items(&self.eval(&s, env)?)? {
                 let mut inner = env.clone();
                 inner.push((v.clone(), x));
@@ -1770,6 +1799,11 @@ impl<'a> World<'a> {
                 self.step(g.len())?;
                 Ok(g.isomorphism(&h)?.is_some() == (c == '≅'))
             }
+            '∣' => match (&x, &y) {
+                (V::Num(a, 1), V::Num(b, 1)) if *a != 0 => Ok(b % a == 0),
+                (V::Num(0, 1), V::Num(b, 1)) => Ok(*b == 0),
+                _ => Err(format!("{} ∣ {} は、整数だけで調べます", text(&x), text(&y))),
+            },
             '≤' | '≥' | '<' | '>' if matches!((&x, &y), (V::Num(..), V::Num(..))) => {
                 let (V::Num(a, b), V::Num(c2, d)) = (&x, &y) else { return Ok(false) };
                 let (l, r) = (a.checked_mul(*d).ok_or(BIG)?, c2.checked_mul(*b).ok_or(BIG)?);
@@ -1807,6 +1841,31 @@ impl<'a> World<'a> {
                 })
             }
         }
+    }
+}
+
+/// 式に名前 `v` が出てくるか
+fn mentions(e: &E, v: &str) -> bool {
+    match e {
+        E::Name(n) => n == v,
+        E::Num(_) | E::Perm(_) | E::Integers => false,
+        E::Tuple(l) | E::List(l) | E::And(l) | E::Or(l) | E::Gen(l, _) => l.iter().any(|e| mentions(e, v)),
+        E::Bin(_, a, b) | E::Sub(a, b) | E::Index(a, b) | E::Bracket(a, b) | E::Rel(_, a, b) | E::Imp(a, b) | E::Iff(a, b) => mentions(a, v) || mentions(b, v),
+        E::Neg(a) | E::Not(a) | E::Residues(a) => mentions(a, v),
+        E::Call(a, l) | E::Such(a, l) => mentions(a, v) || l.iter().any(|e| mentions(e, v)),
+        E::Word(_, a, l) => a.as_ref().is_some_and(|a| mentions(a, v)) || l.iter().any(|e| mentions(e, v)),
+        E::Quant(_, _, a, b) | E::Sum(_, a, b) => mentions(a, v) || mentions(b, v),
+    }
+}
+
+/// 番号 `v` が、べき $g^{k}$ の指数か、倍 $k\cdot g$ の数だけに出るか
+fn steps(e: &E, v: &str) -> bool {
+    let plain = |e: &E| *e == E::Name(v.into()) || *e == E::Neg(Box::new(E::Name(v.into())));
+    match e {
+        E::Bin('^', a, k) => steps(a, v) && (plain(k) || !mentions(k, v)),
+        E::Bin('*', a, b) => (plain(a) && !mentions(b, v)) || (plain(b) && !mentions(a, v)) || steps(a, v) && steps(b, v),
+        E::Bin('+' | '-', a, b) => steps(a, v) && steps(b, v),
+        e => !mentions(e, v),
     }
 }
 

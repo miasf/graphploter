@@ -5,7 +5,7 @@
 //! だから、割った余りで「0 か」「有理数か」がちょうど決まる:
 //! $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$。
 //!
-//! ほかの数（$\sqrt2$・$e^{1/2}$・小数）が 1 つでもあれば None（何も言わない）
+//! ほかの数（$\sqrt[3]2$・$e^{1/2}$・小数）が 1 つでもあれば None（何も言わない）
 
 use std::collections::BTreeMap;
 
@@ -69,6 +69,41 @@ fn inverse(a: &Sum) -> Option<Sum> {
 /// 複素共役
 fn mirrored(z: &Sum) -> Sum {
     z.iter().map(|((n, d), c)| (turned(Q(-n, *d)), *c)).collect()
+}
+
+/// 有理数の平方根（負の数は $i\sqrt{\lvert q\rvert}$）。奇素数 p は、ガウスの和 $\sum_k\left(\frac kp\right)\zeta_p^k=\sqrt p$（$p\equiv1$）・$i\sqrt p$（$p\equiv3\pmod4$）から。
+/// $\sqrt2=\zeta_8+\zeta_8^{-1}$
+fn root(q: Q) -> Option<Sum> {
+    // √(a/b) = √(ab)/b
+    let mut n = q.0.checked_mul(q.1)?.abs();
+    let mut out = one(if q.0 < 0 { Q(1, 4) } else { Q::ZERO }, Q(1, q.1));
+    // 平方因子を除いた残りが大きい数は、角の分母が大きすぎる
+    let mut p = 2;
+    while n > 1 {
+        if p > ORDER {
+            return None;
+        }
+        let mut k = 0;
+        while n % p == 0 {
+            n /= p;
+            k += 1;
+        }
+        if k > 0 {
+            out = times(&out, &one(Q::ZERO, Q(p.checked_pow(k / 2)?, 1)))?;
+        }
+        if k % 2 == 1 {
+            let g = if p == 2 {
+                plus(&one(Q(1, 8), Q::ONE), &one(Q(7, 8), Q::ONE), 1)?
+            } else {
+                let turn = if p % 4 == 3 { Q(-1, 4) } else { Q::ZERO };
+                let squares: std::collections::BTreeSet<i128> = (1..p).map(|x| x * x % p).collect();
+                (1..p).try_fold(Sum::new(), |s, k| plus(&s, &one(Q::new(k, p).add(turn)?, Q(if squares.contains(&k) { 1 } else { -1 }, 1)), 1))?
+            };
+            out = times(&out, &g)?;
+        }
+        p += 1;
+    }
+    Some(out)
 }
 
 /// 指数・角の式 $a+b\pi+ci+d\pi i$ の係数
@@ -180,6 +215,21 @@ fn read(e: &Expr) -> Option<Sum> {
                 _ => times(&plus(&z, &bar, -1)?, &one(Q(-1, 4), Q(1, 2)))?,
             }
         }
+        Expr::Call(Func::Sqrt, a) if a.len() == 1 => {
+            let z = read(&a[0])?;
+            // 有理数の平方根だけ
+            let c = match z.iter().next() {
+                None => return Some(Sum::new()),
+                Some(((0, 1), c)) if z.len() == 1 => *c,
+                _ => return None,
+            };
+            root(c)?
+        }
+        Expr::Call(Func::LegendreSymbol, a) if a.len() == 2 => {
+            let n = |e: &Expr| angle(e).filter(|v| v[0].1 == 1 && v[1..].iter().all(|q| q.0 == 0)).map(|v| num_complex::Complex64::new(v[0].0 as f64, 0.0));
+            let v = Func::LegendreSymbol.call(&[n(&a[0])?, n(&a[1])?]);
+            one(Q::ZERO, whole(v.re)?)
+        }
         Expr::Call(Func::Cos, a) if a.len() == 1 => {
             let r = turns(&a[0])?;
             plus(&one(r, Q(1, 2)), &one(r.neg(), Q(1, 2)), 1)?
@@ -271,7 +321,7 @@ mod tests {
 
     #[test]
     fn sums_that_are_not() {
-        for t in ["cos(2pi/7)", "cos(2pi/7)+cos(4pi/7)", "e^(2pi*i/5)", "sin(pi/7)", "cos(1)", "sqrt(2)*cos(pi/4)", "e^(1/2)", "3"] {
+        for t in ["cos(2pi/7)", "cos(2pi/7)+cos(4pi/7)", "e^(2pi*i/5)", "sin(pi/7)", "cos(1)", "sqrt(2)*cos(pi/5)", "e^(1/2)", "3"] {
             assert_eq!(rational(&parsed(t)), None, "{t}");
         }
     }
@@ -293,7 +343,18 @@ mod tests {
         assert_eq!(equal(&parsed(&format!("abs({gauss})^(2)")), &parsed("7")), Some(true));
         assert_eq!(equal(&parsed(&format!("abs({gauss})^(2)")), &parsed("6")), Some(false));
         assert_eq!(equal(&parsed("conj(e^(2pi*i/5))"), &parsed("e^(8pi*i/5)")), Some(true));
-        assert_eq!(equal(&parsed("sqrt(2)"), &parsed("2cos(pi/4)")), None);
+        for (a, b, t) in [
+            ("2*cos(pi/4)", "sqrt(2)", true),
+            ("cos(pi/5)", "(1+sqrt(5))/4", true),
+            ("cos(pi/5)", "(1-sqrt(5))/4", false),
+            ("cos(pi/12)", "(sqrt(6)+sqrt(2))/4", true),
+            ("sin(pi/7)*sin(2pi/7)*sin(3pi/7)", "sqrt(7)/8", true),
+            ("e^(2pi*i/3)", "(-1+sqrt(-3))/2", true),
+            ("4*sin(pi/3)^(2)", "sqrt(9)", true),
+            ("cos(pi/6)", "sqrt(3/4)", true),
+        ] {
+            assert_eq!(equal(&parsed(a), &parsed(b)), Some(t), "{a} = {b}");
+        }
         assert_eq!(equal(&parsed("1"), &parsed("1")), None);
     }
 }

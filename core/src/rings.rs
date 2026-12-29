@@ -22,6 +22,7 @@ use std::rc::Rc;
 use crate::eval::Params;
 
 mod eval;
+mod factor_claims;
 mod folds;
 pub(crate) mod grid;
 pub(crate) mod numbers;
