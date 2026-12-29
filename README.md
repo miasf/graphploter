@@ -2607,6 +2607,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | $\gamma_0=\begin{pmatrix}\cdots\end{pmatrix}$ などを行で決めた一覧の `\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}I` | 決まりではなく、行列の積を番号の組ごとに計算して確かめる |
   - **行列式の定義式**（文書 35 の DT1。`core/src/permutation.rs`・`core/src/textbook/permutations.rs`・`core/src/textbook/entries.rs`・`core/src/views/permutation.rs`）
     - 置換: $\sigma=\begin{pmatrix}1&2&3\\2&1&3\end{pmatrix}$・$\sigma=(1\ 2\ 3)$（番号の間は空白 `\ `。巡回の書き方は $s=(1\ 2)$ のようにどの名前でもよく、名前の無い $(1\ 2)(2\ 3)$ も置換の積）・場合分けの $\sigma(k)=\dots$。
+      2 行の書き方は行列と同じ形なので、使い方で決める: $\sigma v$・$v\cdot\sigma v$（$v$ はベクトル）・$\det\sigma$・$\sigma^\top$・$\sigma+I$ と使っていれば行列、$\sigma(1)$・$\operatorname{sgn}(\sigma)$・$\sigma\circ\tau$ なら置換。
+      $\begin{pmatrix}2&1\\1&2\end{pmatrix}$ のように 2×2 で上の行が 1, 2 の順でないものは、番号を入れていなければ行列。置換とベクトルの積は、理由を書いて断る（`core/src/textbook/permutations/tables.rs`）
       $\sigma(i)$・$\sigma\circ\tau$（先に $\tau$）・$\sigma^{-1}$・$\sigma^k$・$\operatorname{sgn}(\sigma)$・転倒の数 $\ell(\sigma)$。行は、上の番号から行き先への矢印の図（交わりが転倒）
     - 対称群 $S_n$（$\mathfrak S_n$ も。n はスライダーでよい）は、$\sigma\in S_n$・$\#S_n$・それだけの行で読む: $\sum_{\sigma\in S_n}$・$\forall\sigma,\tau\in S_3$・
       $\{\sigma\in S_4\mid\operatorname{sgn}(\sigma)=1\}$。反例は「σ = (2 3)、τ = (1 2)」のように置換で書く。全部を足す・調べるのは n = 8 まで。

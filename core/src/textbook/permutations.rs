@@ -12,8 +12,11 @@
 //!
 //! - 新しい読みにするのは、行の形で決まるときだけ: 対称群は `σ∈S_n`・`#S_n`・それだけの行で、同じ名前の数列・集合・値の行が無いとき。
 //!   置換の文字は、その ∈ の範囲の中か、置換の値を決めた行（[`constant`]）の名前
+//!   （2 行の書き方は行列と同じ形なので、行列として使っている名前 $v\cdot\sigma v$・$\det\sigma$ は行列のまま。[`tables`]）
 //! - 名前を付けた置換は、使う行に番号を直に入れる（その行が変われば計算し直す。[`super::depends`]）
 //! - 行の絵のために、置換を決めた行（[`constant_of`]）と、置換の集合の行（[`set_of`]）を覚える（描くのは `views/permutation.rs`）
+
+mod tables;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,6 +53,8 @@ pub(crate) struct Names {
     constants: BTreeMap<String, Named>,
     /// 置換の集合の名前と、n
     sets: BTreeMap<String, usize>,
+    /// ベクトル・行列の値を決めた名前
+    things: BTreeSet<String>,
     /// この行に関わる書き方が、一覧に 1 つも無い
     idle: bool,
 }
@@ -227,6 +232,7 @@ impl Names {
         }
         let wide: Vec<String> = scans.iter().filter_map(|s| head(s).filter(|h| !h.1 && two_rows(s, 2).is_some_and(|p| p.0.len() > 2 && p.1 + 1 == s.len_tokens())).map(|h| h.0)).collect();
         let used = |name: &str| scans.iter().any(|s| used_as_permutation(s, name, &wide));
+        let things = tables::things(&scans, &used);
         // 置換を決めた行。ほかの置換で決めた行 ρ = σ∘τ もあるので、増えなくなるまで
         loop {
             let before = out.constants.len();
@@ -245,6 +251,12 @@ impl Names {
                 // 巡回の書き方は、どの名前でも（座標は除く）。2 行の書き方は、ふつうの行列と同じ形なので名前と使い方で
                 let ring = cycle(s, 2).is_some() && !["x", "y", "z"].contains(&name.as_str());
                 let named = ring || LETTERS.iter().any(|l| name.trim_end_matches(|c: char| c.is_ascii_digit()) == *l);
+                // 2 行の書き方だけの行は、行列として使っていれば行列。2×2 で上の行が 1, 2 の順でないものも
+                let table = two_rows(s, 2).is_some_and(|t| t.1 + 1 == s.len_tokens());
+                let turned = p.len() == 2 && int(s.tok(3)) != Some(1);
+                if table && !used(&name) && (turned || scans.iter().any(|s| tables::used_as_matrix(s, &name, &things, false))) {
+                    continue;
+                }
                 if end == s.len_tokens() && (!written || named || used(&name)) {
                     let ring = line.free(2, end);
                     out.constants.insert(name, Named { images: p, function: false, ring, line: text.to_string() });
@@ -267,6 +279,7 @@ impl Names {
                 break;
             }
         }
+        out.things = things;
         out.idle = out.constants.is_empty() && !scans.iter().any(|s| cyclic(s) || (0..s.len_tokens()).any(|k| out.group(s, k, sheet).is_some() || s.tok(k) == Some(&Tok::Func(Func::Sign))));
         out
     }
@@ -388,6 +401,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             CONSTANTS.with(|v| v.borrow_mut().push((line.into(), name, c.images.clone())));
         }
         return Ok(None);
+    }
+    // 置換は番号の値で持つので、ベクトル・行列と掛けると番号の倍になってしまう
+    if let Some(name) = names.constants.keys().find(|n| tables::used_as_matrix(&s, n, &names.things, true)) {
+        let name = crate::expand::screen_name(name);
+        return Err(format!("{name} は置換（番号の並べ替え）なので、ベクトル・行列との積や、行列式・トレースは計算できません（行列として使うときは、置換とは別の名前にしてください）"));
     }
     let end = s.len_tokens();
     let ring = cyclic(&s);
