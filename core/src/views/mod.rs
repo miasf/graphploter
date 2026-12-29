@@ -348,6 +348,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("nth_derivatives", nth_derivatives::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // テンソルの階数と分解の行 `@tensorrank(番号)`（`tensor_ranks::rows::open` が作る。無ければすぐ帰る）
+    ("tensor_ranks", crate::tensor_ranks::rows::row),
     // 添字つきのテンソルの行 `@tensor(番号)`（`tensors::open` が作る。無ければすぐ帰る）
     ("tensors", tensors::row),
     // 回数が文字の行列の累乗 A^n と、その等式。大文字か括弧で始まる「…^(n)」でなければすぐ帰る

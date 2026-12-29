@@ -33,7 +33,7 @@ mod points;
 pub(crate) mod related;
 mod statements;
 
-pub(crate) use body::Scan;
+pub(crate) use body::{written, Scan};
 use kinds::{Kind, Taken, KINDS};
 
 /// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）
@@ -740,6 +740,16 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 
 /// [`install`] の、宣言のほか
 fn install_opened(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // テンソルの階数・展開・超行列式の行（tensors/ranks/）。値の決まる命令は、数・行列の文に。テンソルの行が書き換わる前に
+    let Some(read) = crate::tensor_ranks::rows::open(src, rows, params)? else { return install_tensors(src, rows, params) };
+    let out = install_tensors(&read.src, rows, params)?;
+    also(Vec::new(), read.uses);
+    read.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
+    Ok(out)
+}
+
+/// [`install_opened`] の、階数の行を開いた後
+fn install_tensors(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 構造定数で決めた積 e_ie_j=Σ C^k_{ij} e_k の行（e_i を単位ベクトルと、番号の i を虚数単位と読む前に）
     let tabled = crate::products::open(src, rows, params)?;
     let src = tabled.as_deref().unwrap_or(src);

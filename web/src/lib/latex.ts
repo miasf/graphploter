@@ -23,6 +23,7 @@ import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { groupMapRow } from './groupText.ts'
 import { alikeRow, projective, quotientMapRow, quotientNotation } from './numberQuotients.ts'
 import { exteriorRow } from './exteriorLatex.ts'
+import { tensorRankNames } from './tensorRanksLatex.ts'
 import { tensorNotation } from './tensorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { parityConditions } from './parityWords.ts'
@@ -12597,7 +12598,7 @@ function trailingQuantifier(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(tensorNotation(bareQuantifiers(trailingQuantifier(statementSpellings(normalizeExternalLatex(latex))))))
+  latex = derivativeSpellings(tensorNotation(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

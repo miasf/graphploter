@@ -467,6 +467,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::stochastic::report(source, params) {
         return rep;
     }
+    // テンソルの階数の行
+    if let Some(rep) = crate::tensor_ranks::rows::report(source, params) {
+        return rep;
+    }
     // 添字つきのテンソルの行
     if let Some(rep) = crate::views::tensors::report(source, params) {
         return rep;

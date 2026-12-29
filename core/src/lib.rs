@@ -64,6 +64,9 @@ pub mod ifs;
 pub mod functions;
 pub mod generic;
 mod groups;
+/// テンソルの階数と分解（CP 階数・展開・超行列式・HOSVD・TT）
+#[path = "tensors/ranks/mod.rs"]
+mod tensor_ranks;
 /// 教科書の定義の書き方（終わりの無い列挙・商の構成など。文書 34 の NS6・NS7）
 mod textbook;
 pub mod tensors;

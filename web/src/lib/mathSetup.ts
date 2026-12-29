@@ -3,7 +3,7 @@
 import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
-import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, TENSOR_KEYS, fn, quickFunctions } from './calcKeys'
+import { CALC_PAGES, CALC_VIEW_PAGES, EXTERIOR_KEYS, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, TENSOR_KEYS, TENSOR_RANK_KEYS, fn, quickFunctions } from './calcKeys'
 import { FUNCTION_SHORTCUTS } from './autoNames'
 import { placeTip, shortTip } from './keyTip.ts'
 
@@ -157,6 +157,7 @@ const MATRIX_LAYOUT = pagedLayout('matrix', '行列', [
   ...matrixPages, { title: '線形代数', rows: LINEAR_KEYS, arguments: argumentKeys('ABuv') },
   { title: '外積代数', rows: EXTERIOR_KEYS, arguments: argumentKeys('ABuv') },
   { title: 'テンソル', rows: TENSOR_KEYS, arguments: argumentKeys('ABuv') },
+  { title: 'テンソルの階数', rows: TENSOR_RANK_KEYS, arguments: argumentKeys('TSab') },
   ...MATRIX_VIEW_PAGES.map((p) => ({ ...p, arguments: argumentKeys('ABuv') })),
 ])
 
