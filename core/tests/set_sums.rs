@@ -77,3 +77,19 @@ fn places_of_the_extremes() {
 fn a_prime_is_the_transpose_of_a_matrix() {
     check("A= ⟦1,2;3,4⟧", &[("A'=⟦1,3;2,4⟧", true), ("A'=⟦1,2;3,4⟧", false), ("AA'=⟦5,11;11,25⟧", true), ("{Tr} (A)=5", true), ("{Tr} (AA)=5", false)]);
 }
+
+/// 区間 1 つの 1 次式だけの行 C=2A・-A+1 は、区間と長さを言う
+#[test]
+fn moved_intervals_say_what_they_are() {
+    let a = "A=⦃x∣x∈([0,1])⦄";
+    for (row, want) in [("C=2A", "長さ 2"), ("C=A+2", "長さ 1"), ("C=1-3A", "長さ 3"), ("2A", "長さ 2"), ("-A", "長さ 1")] {
+        let k = kind(&format!("{a};;{row}"));
+        assert!(k.contains(want), "{row}: {k}");
+    }
+    check(&format!("{a};;C=-2A+1"), &[("-1∈C", true), ("1.5∈C", false), ("0.5∈C", true), ("[-1,1]=C", true), ("[-1,2]=C", false)]);
+    // 点の集合・整数の全体は今までどおり
+    assert!(kind("A=(⦃1,2⦄);;C=2A").contains("2, 4"));
+    // スライダーの倍
+    let k = Sheet::new(&[a, "C=kA"]).set("line", true).param("k", 3.0).kind(1);
+    assert!(k.contains("長さ 3"), "{k}");
+}

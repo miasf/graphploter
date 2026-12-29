@@ -9,6 +9,7 @@
 //! | $3A=\{3,6,9\}$ | $\{3a\mid a\in A\}=\{3,6,9\}$（3A という名前の定義ではない） |
 //! | $A+A=2A$ | 右辺も $\{2a\mid a\in A\}$ |
 //! | $\operatorname{argmin}_{x\in\mathbb R}(x-2)^2=2$ | $\operatorname{argmin}_{x\in\mathbb R}(x-2)^2=\{2\}$ |
+//! | $C=2A$・$C=kA+1$・$-A$（$A$ は区間などの、条件で決めた数直線の集合） | $C=\{2a\mid a\in A\}$（区間と長さを言えるように） |
 //! | $A\cdot B=\{1,2,4\}$ | $\{ab\mid a\in A,\ b\in B\}=\{1,2,4\}$ |
 
 use super::abbreviations::{is_set, say};
@@ -51,6 +52,11 @@ fn term(text: &str, sheet: &Sheet) -> Term {
     let rest = t[digits..].trim_start().trim_start_matches('*').trim_start();
     if digits > 0 && named(rest, sheet) {
         return Term::Set(t[..digits].into(), rest.into());
+    }
+    // スライダーの倍 kA
+    let by = sheet.params.keys().find(|k| t.strip_prefix(k.as_str()).is_some_and(|r| named(r.trim_start().trim_start_matches('*'), sheet)));
+    if let Some(k) = by {
+        return Term::Set(k.clone(), t[k.len()..].trim_start().trim_start_matches('*').trim_start().into());
     }
     Term::Value(t.into())
 }
@@ -231,6 +237,33 @@ fn equation(line: &str, sheet: &Sheet) -> Option<String> {
     product(&right, line, sheet).filter(|_| set(&left) && name_of(&left).is_none()).map(|p| format!("{}={p}", left.trim()))
 }
 
+/// 数直線の集合 1 つの 1 次式だけの行 `C=2A`・`-A+1`
+fn moved(line: &str, sheet: &Sheet) -> Option<String> {
+    let (head, body) = match line.split_once('=') {
+        Some((h, b)) if name_of(h).is_some() && !b.contains('=') => (Some(h), b),
+        Some(_) => return None,
+        None => (None, line),
+    };
+    if !outside(body, |c| "<>≤≥≠∈∉⊆⊂∪∩∖△×∧∨⇒⇔,;∣".contains(c)).is_empty() {
+        return None;
+    }
+    let terms = sum(body, sheet)?;
+    let sets: Vec<&(char, Term)> = terms.iter().filter(|t| matches!(t.1, Term::Set(..))).collect();
+    let [(sign, Term::Set(by, name))] = sets.as_slice() else { return None };
+    if terms.len() == 1 && *sign == '+' && by.is_empty() {
+        return None;
+    }
+    // 書き並べた点の集合は、今までの道が点を言う
+    let row = crate::views::set_of_sets::bare(row_of(name, sheet)?);
+    let ranged = row.starts_with('[') || row.starts_with('⦃') && row.contains('∣') && flat(&terms, sheet);
+    let number = |t: &str| t.parse::<f64>().is_ok() || sheet.params.contains_key(t);
+    if !ranged || row.contains(['ℚ', 'ℤ', 'ℕ', 'ℂ', '×']) || terms.iter().any(|t| matches!(&t.1, Term::Value(v) if !number(v))) {
+        return None;
+    }
+    let set = described(&terms, line, sheet)?;
+    Some(head.map_or(set.clone(), |h| format!("{h}={set}")))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut text = line.to_string();
     if text.contains("n(") {
@@ -250,6 +283,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     if text.contains("{argm") {
         if let Some(new) = places(&text) {
+            text = new;
+        }
+    }
+    if text == line {
+        if let Some(new) = moved(line, sheet) {
             text = new;
         }
     }
