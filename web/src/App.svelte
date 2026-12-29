@@ -41,7 +41,7 @@
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
-  import { primitiveName, primitiveRowsFor, sliderConditions } from './lib/views/primitiveRows'
+  import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { complexRowsFor, isComplexRow } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
@@ -3877,7 +3877,7 @@
     // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）。
     // 被積分関数の曲面の行（IV6）は、濃さ 0 で隠している間も計算しておく（濃さを上げたときに作り直さない）
     // 値だけの行（定積分・和・極限・数の式）は、描く図が無いか軽く、値は行の右下に出るので、非表示でも計算する（lib/valueRow.ts）
-    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow && !valueOnlyRow(item) && !needsNameProbe(item)) {
+    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow && !valueOnlyRow(item) && !needsNameProbe(item) && !primitiveClaims.has(item.id)) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = lastDefSource.has(item.id)
@@ -4327,10 +4327,10 @@
    * 数列の行（a_1 = 1 と a_{n+1} = 2a_n）は同じ名前で何行も書くので入れない。パラメータは別に誤りにしている
    */
   /** 不定積分 F の条件の行 F(a)=b（a はスライダー。F の 2 つ目の定義ではない） */
-  const pointConditions = $derived.by(() => {
-    const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-    return new Set(sliderConditions(rows, sliderNames).map((k) => items[k].id))
-  })
+  const primitiveTexts = $derived(items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view))))
+  const pointConditions = $derived(new Set(sliderConditions(primitiveTexts, sliderNames).map((k) => items[k].id)))
+  /** 不定積分 F の値の等式の行（真偽だけの行） */
+  const primitiveClaims = $derived(new Set(valueRowsOf(primitiveTexts, sliderNames).map((k) => items[k].id)))
   const shadowedDefs = $derived.by(() => {
     const out: Record<number, { name: string; row: number }> = {}
     const tables = valueTables

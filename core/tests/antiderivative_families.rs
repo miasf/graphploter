@@ -268,6 +268,17 @@ fn special_slider_values() {
     holds("$a=2 ; F(x)= @int(x)(x^(a)) ; F(2)-F(1)=((7)/(3))");
 }
 
+/// 曲線は、極のそばで片方へ伸びるだけ（端の点の桁落ちで、逆へ跳ぶ線を引かない）
+#[test]
+fn curves_do_not_jump_back_at_poles() {
+    // ln|sec x + tan x| は (−π/2, π/2) で増える: 線の中で、高さが下がらない
+    let a = look("@int(x)(sec x)", true, "");
+    let thick = scene(&a).lines.iter().find(|l| l.role == graph_core::scene::Role::Main).unwrap();
+    let inner: Vec<[f64; 2]> = thick.points.chunks(3).map(|p| [p[0], p[1]]).filter(|p| p[0].abs() < std::f64::consts::FRAC_PI_2).collect();
+    assert!(inner.len() > 40);
+    assert!(inner.windows(2).all(|w| w[1][1] >= w[0][1] - 1e-6), "{inner:?}");
+}
+
 /// 行の答えか注記に `words` があるか
 fn noted(line: &str, words: &str) -> bool {
     see(line).kind.contains(words)

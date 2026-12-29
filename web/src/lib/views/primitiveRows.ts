@@ -86,6 +86,12 @@ export function primitiveRowsFor(rows: (string | null)[], at: number, params: Re
   return out
 }
 
+/** 不定積分 F の値の等式の行（条件か、確かめる主張）の番号。図は無く、真偽と定数だけなので、非表示でも計算する */
+export function valueRowsOf(rows: (string | null)[], params: ReadonlySet<string>): number[] {
+  const names = rows.map(primitiveName).filter((n) => n !== null).map((n) => n.name)
+  return names.length === 0 ? [] : rows.flatMap((r, k) => (names.some((n) => isConditionRow(r, n, params)) ? [k] : []))
+}
+
 /** スライダーの点での条件 F(a)=b の行の番号（名前と文字だけを見ると F(a)=… は F の定義の形なので、定義として扱わない） */
 export function sliderConditions(rows: (string | null)[], params: ReadonlySet<string>): number[] {
   const names = rows.map(primitiveName).filter((n) => n !== null).map((n) => n.name)

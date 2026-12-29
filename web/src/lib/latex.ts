@@ -10289,6 +10289,11 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   const complex = classifyComplex(head.sub === null ? head : { ...head, sub: regionOrientation(head.sub).sub }, span, regions, multi)
   if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
+    // P dx + Q dy: 続く ± の項にも、微分の印がある
+    const rest = toks.slice(span.next)
+    const stop = rest.findIndex((t) => t === '=' || t === '\\int')
+    const more = /^[+-]/.test(rest[0] ?? '') && (stop < 0 ? rest : rest.slice(0, stop)).some((t, k, v) => t === 'd' && /^([A-Za-z]|\\[a-z]+)$/.test(v[k + 1] ?? ''))
+    if (more) return { kind: '不定積分（1 次形式）', region: '範囲なし', formula: '∫ ω = {F ∣ dF = ω}（全微分すると ω になる関数の全部）', undrawn: UNDRAWN_RANGELESS }
     return {
       kind: '不定積分',
       region: '範囲なし',

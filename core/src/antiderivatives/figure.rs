@@ -37,17 +37,35 @@ fn along(row: &Row, e: &Expr, var: &str, xs: &[f64]) -> Result<Vec<f64>, String>
     Ok(out)
 }
 
+/// 区間の端のそばに足す点の数
+const NEAR: usize = 17;
+
 /// 区間の中の点（端のそばは細かく: ln|x| の縦の線）
 fn samples(lo: f64, hi: f64, n: usize) -> Vec<f64> {
     let w = hi - lo;
     let mut xs: Vec<f64> = (0..=n).map(|k| lo + w * k as f64 / n as f64).collect();
-    for k in 1..18 {
+    for k in 1..=NEAR as i32 {
         let d = w / n as f64 * 0.5f64.powi(k);
         xs.extend([lo + d, hi - d]);
     }
     xs.sort_by(f64::total_cmp);
     xs.dedup();
     xs
+}
+
+/// 端のそばの細かい点（[`samples`] で足した [`NEAR`] 個。画面の 1 点より狭い所）で、端へ向かう動きが逆へ戻れば、桁落ちした値なので、そこから端までを除く
+/// （$\ln\left|\frac1{\cos x}+\tan x\right|$ の $\infty-\infty$）
+fn astray(ys: &mut [f64]) {
+    let n = ys.len();
+    let mut cut = |at: &dyn Fn(usize) -> usize| {
+        if let Some(k) = (0..=NEAR.min(n.saturating_sub(3))).rev().find(|k| (ys[at(*k)] - ys[at(k + 1)]) * (ys[at(k + 1)] - ys[at(k + 2)]) < 0.0) {
+            (0..=k).for_each(|k| ys[at(k)] = f64::NAN);
+        }
+    };
+    if n >= 3 {
+        cut(&|k| k);
+        cut(&|k| n - 1 - k);
+    }
 }
 
 /// 曲線を、縦の窓 `low`〜`high` で切った線
@@ -140,10 +158,11 @@ pub(super) fn scene(row: &Row, c: &Curves) -> Result<Option<Scene>, String> {
     for ((lo, hi), known) in spans.into_iter().zip(&here) {
         let n = ((n as f64 * (hi - lo) / (x1 - x0)).ceil() as usize).clamp(24, n);
         let xs = samples(lo, hi, n);
-        let ys = match &primitive {
+        let mut ys = match &primitive {
             Some(p) => along(row, p, &c.var, &xs)?,
             None => piled(row, c, body, &xs)?,
         };
+        astray(&mut ys);
         traces.push((xs, ys, value(known)?));
     }
     let real = traces.iter().flat_map(|t| &t.1).copied().filter(|y| y.is_finite());
