@@ -158,7 +158,15 @@ fn built(set: &str) -> Option<String> {
 
 /// 条件を「かつ」と、いちばん外のカンマで分ける（∃ の文は、そこから後ろの全部で 1 つ）
 fn conditions(text: &str, out: &mut Vec<String>) {
-    let t = outer(text);
+    let mut t = outer(text);
+    // カンマで並べた条件の括弧 (0≤Re z≤1, 0≤Im z≤1)
+    while let Some(s) = Scan::new(t) {
+        let whole = s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1);
+        if !whole || !s.arguments(0, s.len_tokens() - 1).iter().all(|a| a.contains(['<', '>', '=', '≤', '≥', '≠', '∈'])) {
+            break;
+        }
+        t = t[1..t.len() - 1].trim();
+    }
     let Some(s) = Scan::new(t) else { return out.push(t.into()) };
     let mut from = 0;
     for k in 0..s.len_tokens() {

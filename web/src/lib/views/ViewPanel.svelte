@@ -81,7 +81,7 @@
   /** コマの文の、いちばん長いもの（見えない写しで高さを取る。▶ の間に行の高さが変わらないように） */
   const written = $derived((scene?.frames?.texts ?? []).reduce((a, b) => (b.length > a.length ? b : a), ''))
   /** 外積の図（文書 40 の EA5）は、つかんでいる間に数の桁が変わるので、数を長い形にした高さ */
-  const longest = $derived(scene?.feature === 'exterior' ? wideNumbers(written, true) : written)
+  const longest = $derived(scene?.feature === 'exterior' || scene?.feature === 'complex_map' ? wideNumbers(written, true) : written)
   const logOf = (g: number): [boolean, boolean] => {
     const own = item.view?.[`${GRAPH_LOG}${g}`]
     const start = scene!.graphs[g].log

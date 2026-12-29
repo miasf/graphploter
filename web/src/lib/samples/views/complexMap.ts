@@ -5,6 +5,7 @@ import type { ViewSamples } from './index.ts'
 const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GRAY = '#9a9aa2'
+const PURPLE = '#6042a6'
 
 const slider = (min: number, max: number) => ({ slider: { min, max, complex: false, stack: false } })
 const R = String.raw
@@ -54,7 +55,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=0.8', param: 'c', options: slider(0, 1.6) },
         { latex: R`f\left(z\right)=z^2+c\bar z`, options: { visible: false } },
         { latex: R`D=\left\{z\in\mathbb{C}\mid0\le\operatorname{Re}z\le1.2,\ 0\le\operatorname{Im}z\le1.2\right\}`, options: { visible: false } },
-        { latex: R`f\left(D\right)`, options: { color: RED, view: { cm: 'checker', 'panel.cm': 'checker', cms: 0.2 } } },
+        { latex: R`f\left(D\right)`, options: { color: PURPLE, view: { cm: 'checker', 'panel.cm': 'checker', cms: 0.2 } } },
       ],
     },
   ],

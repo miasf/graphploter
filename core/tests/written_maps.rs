@@ -145,6 +145,11 @@ fn counting_by_search() {
     let k = kind(&["f(z)=e^z", s, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
     assert!(!k.starts_with("≈"), "{k}");
     says("≈ 2（", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
+    // 原点から離れた円板: ln 2 + 2πi は 6i から 0.75
+    says("≈ 1（", &["abs(⦃z∣(z∈ℂ)∧(abs(z-6i)<=2)∧(e^z=2)⦄)"]);
+    says("≈ 1（", &["abs(⦃z∣(z∈ℂ)∧(abs(z)<=2)∧(sin(z)=1/2)⦄)"]);
+    // z² = z̄ は 0 と 1 の 3 乗根
+    says("≈ 4（", &["abs(⦃z∣(z∈ℂ)∧(abs(z)<=2)∧(z^2=conj(z))⦄)"]);
     says("近似では一致します", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=2"]);
     judged(false, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=1"]);
     judged(true, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)>=2"]);
@@ -177,6 +182,9 @@ fn areas() {
     judged(true, &sq("@intset((x,y),(x,y)∈D; {d_x},{d_y})(abs(f')^(2)) =2 pi"));
     judged(true, &sq("@intset((x,y),(x,y)∈D; {d_A})(( abs(f_(z))^(2)- abs(f_(conj(z)))^(2)))=2 pi"));
     judged(false, &sq("@intset((x,y),(x,y)∈D; {d_A})(( abs(f_(z))^(2)- abs(f_(conj(z)))^(2)))=3 pi"));
+    // 原点から離れた円板 |z − 6i| ≤ 1: 1 対 1 で、∬4|z|² = 4π(36 + 1/2) = 146π
+    let k = kind(&["f(z)=z^2", "B=⦃z∣(z∈ℂ)∧(abs(z-6i)<=1)⦄", "{Area} (f(B))"]);
+    assert!(k.starts_with("≈ 458."), "{k}");
     // 1 次の写像 z + z̄/2 は、面積が |1 − 1/4| 倍
     let li = |last: &'static str| ["g(z)=z+1/2*conj(z)", DISC, last];
     judged(true, &li("{Area} (g(D))=3 pi/4"));

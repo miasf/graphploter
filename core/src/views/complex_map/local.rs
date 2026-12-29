@@ -210,13 +210,14 @@ pub fn scene(row: &Row, map: &PlaneMap) -> Result<Scene, String> {
     let radians: Vec<f64> = angles.iter().map(|t| t.to_radians()).collect();
     let quotient = quotients(map, z, f, h, &radians);
     let speed: Vec<P> = radians.iter().map(|t| known.map_or([f64::NAN; 2], |(a, b)| velocity(a, b, *t))).collect();
-    let mut arrows = vec![(Plane::From, Role::Main, FROM_TONE, "e^iθ")];
+    let mut arrows = vec![(Plane::From, Role::Main, FROM_TONE, "θ")];
     if known.is_some() {
-        arrows.push((Plane::To, Role::Aux, 4, "f_z e^iθ"));
-        arrows.push((Plane::To, Role::Aux, 5, "f_z̄ e^−iθ"));
+        arrows.push((Plane::To, Role::Aux, 4, "f_z"));
+        arrows.push((Plane::To, Role::Aux, 5, "f_z̄"));
         arrows.push((Plane::To, Role::Result, 0, "速度"));
     }
-    arrows.push((Plane::To, Role::Main, 1, "差分"));
+    // 差分の先は、本当の像の線の上（速度の先と近いので、札は付けない）
+    arrows.push((Plane::To, Role::Main, 1, ""));
     let ends = |k: usize| -> Vec<(P, P)> {
         let t = radians[k];
         let mut out = vec![(z, add(z, scale(unit(t), h)))];

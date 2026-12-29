@@ -46,9 +46,18 @@ pub(in crate::views) fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String>
         Ok((b[0] < b[1] && b[2] < b[3]).then_some(b))
     };
     let mut best: Option<[f64; 4]> = None;
+    let mut missed = None;
     // 大きい範囲では小さい領域を見落とすので、いろいろな大きさで見て、全部を合わせる
     for r in [0.1, 1.07, 10.3, 101.0, 1003.0] {
-        let Some(b) = look(r)? else { continue };
+        // 小さい範囲では、領域がまだ見えない
+        let b = match look(r) {
+            Ok(Some(b)) => b,
+            Ok(None) => continue,
+            Err(e) => {
+                missed = Some(e);
+                continue;
+            }
+        };
         let near = 1e-9 * r;
         let cut = [b[0] + r, r - b[1], b[2] + r, r - b[3]].iter().any(|v| *v <= near);
         if cut && r > 1e3 {
@@ -56,7 +65,7 @@ pub(in crate::views) fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String>
         }
         best = Some(best.map_or(b, |a| [a[0].min(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].max(b[3])]));
     }
-    best.ok_or_else(|| "領域 D に、面積がありません（見つかりません）".into())
+    best.ok_or_else(|| missed.unwrap_or_else(|| "領域 D に、面積がありません（見つかりません）".into()))
 }
 
 /// 余白 `margin` を付けた範囲で読んだ領域

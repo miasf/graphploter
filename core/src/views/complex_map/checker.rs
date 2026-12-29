@@ -74,9 +74,13 @@ fn inside(cells: &[[P; 3]], q: P) -> bool {
 
 pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
     let view = [row.view[0], row.view[1], row.view[2], row.view[3]];
+    // 関数の行では、見えている範囲の真ん中から右上の正方形（真ん中を囲むと、z² でも像が 2 重になって模様が読めない）
+    let side = round(0.15 * super::width(row));
+    let corner = [0.5 * (view[0] + view[1]), 0.5 * (view[2] + view[3])];
+    let square = [corner[0], corner[0] + side, corner[1], corner[1] + side];
     let region = super::with_row(row, row.source, |r| {
         let text = if set.is_empty() { String::new() } else { map_checks::measures::set_text(set) };
-        let area = if set.is_empty() { view } else { map_checks::measures::bounds(r, &text).map_or(view, |b| map_checks::roomy(&b)) };
+        let area = if set.is_empty() { square } else { map_checks::measures::bounds(r, &text).map_or(view, |b| map_checks::roomy(&b)) };
         map_checks::region(r, "", &text, &area)
     })?;
     let size = map_checks::diagonal(&region.cells.iter().flatten().copied().collect::<Vec<_>>());
@@ -90,7 +94,7 @@ pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
     if (size / s).powi(2) > 4e5 {
         return Err("枡が細かすぎて、1 つが画素より小さくなります。幅を大きくしてください".into());
     }
-    let mut out = Scene::new(if set.is_empty() { "市松模様を写した先（見えている範囲から）".to_string() } else { "市松模様を写した先".into() });
+    let mut out = Scene::new(if set.is_empty() { format!("市松模様を写した先（元は {} ≤ Re z ≤ {}・{} ≤ Im z ≤ {}）", figure(square[0], 0.0), figure(square[1], 0.0), figure(square[2], 0.0), figure(square[3], 0.0)) } else { "市松模様を写した先".into() });
     out.knobs = knobs(&[("cms", s)]);
     // 濃い枡と薄い枡を、表と裏に分ける
     let (mut front, mut back, mut lost) = (0.0, 0.0, false);
@@ -99,10 +103,15 @@ pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
     for (dark, list) in boards(&region.cells, s).into_iter().enumerate() {
         let Some(sheet) = Sheet::whole_or_within(map, &list, &view) else { continue };
         lost |= !sheet.sure;
-        for (from, to) in sheet.pairs() {
-            let (a, b) = (area(&from), area(&to));
-            let flip = (a > 0.0) != (b > 0.0);
-            if b == 0.0 {
+        let pairs = sheet.pairs();
+        // 表か裏かは、三角形の真ん中の行列式の符号で（つぶれかけた三角形の向きは、丸めで決まってしまう）
+        let mid: Vec<P> = pairs.iter().map(|(t, _)| [0, 1].map(|j| (t[0][j] + t[1][j] + t[2][j]) / 3.0)).collect();
+        let det: Vec<f64> = map.bend(&mid).iter().map(|b| b.det()).collect();
+        let tiny = sheet.tiny();
+        for ((from, to), det) in pairs.into_iter().zip(det) {
+            let a = area(&from);
+            let flip = det < -tiny;
+            if area(&to) == 0.0 {
                 continue;
             }
             *(if flip { &mut back } else { &mut front }) += a.abs();
@@ -183,12 +192,11 @@ pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
     };
     let whole = front + back;
     let percent = |v: f64| format!("{}%", figure(100.0 * v / whole, 0.0));
-    let slight = 1e-3 * whole;
     let sides = if whole == 0.0 {
         "表と裏: 像に面積がありません（線か点につぶれます）".to_string()
-    } else if back <= slight {
+    } else if back == 0.0 {
         "表と裏: どの枡も表のまま（向きを保つ）".into()
-    } else if front <= slight {
+    } else if front == 0.0 {
         "表と裏: どの枡も裏返し（向きが逆になる）".into()
     } else {
         format!("表と裏: 元の面積の {} が表のまま、{} が裏返し", percent(front), percent(back))

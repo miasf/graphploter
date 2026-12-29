@@ -265,6 +265,12 @@ fn checkers() {
     // z + z̄²/2 は |z| = 1 で裏返る: |z| ≤ 2 の面積の 1/4 が表
     let s = checker(&["f(z)=z+1/2*conj(z)^2", "K=⦃z∣(z∈ℂ)∧(abs(z)<=2)⦄", "f(K)"]);
     close(number(&s, "表と裏: 元の面積の"), 25.0, 0.02);
+    // 関数の行だけなら、右上の正方形 [0, 2]²（幅 20 の 0.15 倍に近い数）から
+    let s = checker(&["f(z)=z^2+0.4*conj(z)"]);
+    assert!(s.kind.contains("0 ≤ Re z ≤ 2"), "{}", s.kind);
+    // |z| < 0.2 だけ裏返る: 四分円の面積 π/100 は 4 の 0.785%
+    has(&s, &["が裏返し"]);
+    close(number(&s, "表と裏: 元の面積の"), 99.215, 1e-3);
     // 市松の面積は、濃い枡と薄い枡を合わせて像の全体
     let s = checker(&["f(z)=2z", "Q=⦃z∣(z∈ℂ)∧(0<=Re z<=1, 0<=Im z<=1)⦄", "f(Q)"]);
     let area = |l: &graph_core::scene::Layer| l.points.chunks_exact(9).map(|t| 0.5 * ((t[3] - t[0]) * (t[7] - t[1]) - (t[4] - t[1]) * (t[6] - t[0])).abs()).sum::<f64>();
