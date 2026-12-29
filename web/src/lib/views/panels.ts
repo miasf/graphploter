@@ -84,6 +84,8 @@ import FibresSettings from './FibresSettings.svelte'
 import UnboundedSettings from './UnboundedSettings.svelte'
 import TaylorTermsSettings from './TaylorTermsSettings.svelte'
 import OpenedSettings from './OpenedSettings.svelte'
+import TruthFormsPanel from './TruthFormsPanel.svelte'
+import TruthFormsSettings from './TruthFormsSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -125,6 +127,7 @@ export const PANELS: readonly ViewPanels[] = [
   // 見せるものを替えると行の種類が変わりうるので、上に
   { feature: 'taylor_terms', settings: TaylorTermsSettings, top: true },
   { feature: 'opened', settings: OpenedSettings, top: true },
+  { feature: 'truth_forms', settings: TruthFormsSettings, panel: TruthFormsPanel, top: true, above: true },
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'approach', settings: ApproachSettings },
   { feature: 'histories', settings: HistoriesSettings },

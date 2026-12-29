@@ -250,6 +250,8 @@ pub(crate) struct Names {
 /// 書き直しが要るかもしれない文か（文字を見るだけ）
 fn candidate(line: &str) -> bool {
     line.contains(['∧', '∨', '⊕', '⊙', '⊼', '⊽', '¬', '⇒', '⇔']) || line.contains("⦄^(") || line.contains("max ⦃") || line.contains("min ⦃") || line.contains("@bigoplus") || line.contains("D_(") || line.contains("@diff(") || line.contains("{anf}")
+        // 0・1 を動く文字の上線は否定
+        || line.contains("conj(") && line.contains("∈⦃0,1⦄")
 }
 
 /// 定義の行を書き直す（どの行も変わらなければ None）

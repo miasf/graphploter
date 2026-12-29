@@ -1450,6 +1450,7 @@ graphploter/
             ├── samples/numberTheory.ts 欄「数論と保型形式」
             ├── samples/views/kernel.ts 両端の決まった積分方程式と積分核のサンプル 4 個（旧い欄「積分方程式・作用素・階段図」の終わりへ）
             ├── samples/views/partialSums.ts 波・直交多項式・ハール・円板と球面の波・制御点での展開のサンプル 8 個（旧い欄「フーリエ」「特殊関数と直交多項式」「数値計算と信号」の終わりへ）
+            ├── samples/views/truthForms.ts 0・1 の関数の 4 つの展開のサンプル 2 個（旧い欄「論理」の終わりへ。画面では「0 と 1 の関数の性質」）
             ├── samples/views/linearRest.ts 線型代数の続きのサンプル 6 個（文書 37 の LN9。旧い欄「ベクトル・行列」の終わりへ。画面では「行列式」など 4 つの欄に分かれる）
             ├── samples/views/         分野ごとの見方のサンプル（機能ごと。欄の題名を書くと、その旧い欄の終わりに足される）
             ├── views/                 分野ごとの見方（名前とキーの表・⚙ の項目・図の層 sceneLayer.ts・式の下の ▶ と小さなグラフ・つかめる点の書き戻し）
@@ -7347,6 +7348,29 @@ $f(x,y,z)=(x\land\lnot y)\lor z$ のような 0・1 の関数の行は、頂点�
 - 係数が 1024 個を超えると（11 変数から）、隣どうしの棒をまとめて、いちばん大きい正と負だけを描く。模様を重ねる立方体は 10 変数まで
 - 音や関数の周波数のスペクトル $\operatorname{spectrum}(f)$ とは別のもの
 - 計算の芯は `core/fieldnum/src/walsh.rs`、読みと絵は `core/src/views/walsh.rs`・`walsh/draw.rs`
+
+#### 論理式の 4 つの展開を並べて見る
+
+0・1 の関数の行（$f(x,y,z)=\dots$・$\operatorname{cube}(f)$・$\operatorname{anf}(f)$・$\operatorname{walsh}(f)$・$\operatorname{mle}(f)$）の下のボタン「4 つの展開」で、立方体の右に、真理値表と 4 つの係数の表が並ぶ。
+立方体は、押す前と同じ場所のまま。サンプルは欄「0 と 1 の関数の性質」の 2 個。
+
+| 列 | 展開 | $x\lor y$ では |
+|---|---|---|
+| 割る | $(\lnot x\land f_0)\lor(x\land f_1)$（$f_0,f_1$ は $x$ に 0・1 を入れた関数）。係数は $f$ の値そのもの | $f_0=y$、$f_1=1$ |
+| ⊕ | 排他的論理和の多項式 $\bigoplus_Sa_S\prod_{i\in S}x_i$、$a_S=\bigoplus_{b\le S}f(b)$ | $x\oplus y\oplus xy$ |
+| 実数 | 0・1 の頂点で一致する実数の多項式 $\sum_Sc_S\prod_{i\in S}x_i$、$c_S=\sum_{b\le S}(-1)^{\lvert S\rvert-\lvert b\rvert}f(b)$ | $x+y-xy$ |
+| 波 | $\pm1$ の波 $(-1)^{S\cdot x}$ の和 | $(-1)^f=-\frac12+\frac12(-1)^x+\frac12(-1)^y+\frac12(-1)^{x+y}$ |
+
+- **同じ順**: 行の番号は、頂点の番号と変数の組 $S$ の番号を兼ねる（101 は、頂点 $(1,0,1)$ と組 $xz$）。係数のマスをたたくと、その項が 0 でない頂点が、立方体と真理値表の両方で囲まれる（足す所は丸、引く所は四角）
+- **図の値**: 元の関数・選んだ項だけ・選んだ項まで足す・選んだ項を除く・元との差を、1 つの欄で切り替える。同じ立方体の同じ頂点に出る。差は、割る・⊕ の列では ⊕、実数・波の列では引き算。違いの大きさは **0・1 の頂点だけで見た値**
+- **1 つの変数**: 割る変数を選ぶと、$f=f_0\oplus x(f_0\oplus f_1)=f_1\oplus\bar x(f_0\oplus f_1)$ が下に出る。「微分を重ねる」は、$x$ を 0 から 1 にして $0\to1$ になる辺と $1\to0$ になる辺に、逆向きの矢印と $\frac{\partial p}{\partial x}$ の値 $+1$・$-1$ を付ける（$p$ は実数の多項式）。
+  頂点では $\lvert\frac{\partial p}{\partial x}\rvert=f_0\oplus f_1$。中の点では別の量（$x\oplus y$ の真ん中で 0 と 1）。「0 に止める」「1 に止める」は、止めた後の表と、前後の式
+- **波の 2 つの読み方**: 値を $(-1)^f$ と見る（始めの設定。$\operatorname{walsh}(f)$ と同じ係数）か、0・1 のまま見るか（⚙）で、係数が違う。どちらかは種類の文に書く
+- **決めていない行**: 場合分け $\begin{cases}1&x+y=2\\0&x+y=0\end{cases}$ の、どの条件にも入らない組は × で、0 と区別する。その値が要る係数は「?」（決まらない）: ⊕ と実数の係数 $S$ は $S$ の中の頂点だけ、波はどの係数も全部の頂点が要る
+- **有限個**: 項は 2 個か $2^n$ 個で終わり、全部足すとちょうど元に戻る。無限級数の収束とは別のこと。変数は 10 個まで
+- **定義の式のまま**: $\forall x,y\in\{0,1\}\ f(x,y)=(\lnot x\land f(0,y))\lor(x\land f(1,y))$・$a(s)=\bigoplus_{b\in\{0,1\}^2,\,b\le s}f(b)$（$b\le s$ は成分ごと）などの行は、真偽と値で答える。
+  0・1 を動く文字と、$\land,\lor,\oplus$ の式の中の上線は否定（$\bar x\,y\oplus x$ の $\bar x$ は $\lnot x$）
+- 仕組み: 計算の芯は `core/fieldnum/src/truth_forms.rs`（係数は `cube.rs`・`walsh.rs` のもの）、絵は `core/src/views/truth_forms.rs`・`truth_forms/draw.rs`、式の下の欄は `web/src/lib/views/TruthFormsPanel.svelte`
 
 #### 集合の代数と商
 

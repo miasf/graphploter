@@ -786,8 +786,8 @@ class SceneView {
     const color = (role: SceneRole): Rgb => (role === 'result' || role === 'warn' ? roleColor(role, 0, row, bg) : ink)
     // 表・格子の見出しの番号は、画面で重なるときに間引く
     const thin = this.cells ? evenRuns(this.scene.labels) : []
-    // 群の図（文書 42 の ST5）の札は箱・升の真ん中、推移の格子の図（core/src/views/chain/hidden.rs）の札は丸とそろえて置く
-    const middle = this.scene.feature === 'groups' || this.scene.feature === 'chain'
+    // 群の図（文書 42 の ST5）の札は箱・升の真ん中、推移の格子の図（core/src/views/chain/hidden.rs）の札は丸とそろえて、4 つの展開の表（truth_forms.rs）の数はマスの真ん中に置く
+    const middle = this.scene.feature === 'groups' || this.scene.feature === 'chain' || this.scene.feature === 'truth_forms'
     // 番号ごとの項の図（opened）: 番号・表の名前は置いた所の真ん中、棒の文は棒の高さで右へ
     const level = this.scene.feature === 'opened'
     this.text.set(

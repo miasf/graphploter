@@ -74,6 +74,7 @@ import { SAMPLES as STRUCTURES } from './structures.ts'
 import { SAMPLES as GROUPS } from './groups.ts'
 import { SAMPLES as CUBE } from './cube.ts'
 import { SAMPLES as WALSH } from './walsh.ts'
+import { SAMPLES as TRUTH_FORMS } from './truthForms.ts'
 import { SAMPLES as ORDER } from './order.ts'
 import { SAMPLES as SET_ALGEBRA } from './setAlgebra.ts'
 import { SAMPLES as FUZZY } from './fuzzy.ts'
@@ -170,6 +171,8 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   MATRIX_INTEGRAL,
   // 順序と履歴を忘れない展開（道の反復積分・遅れの積・順番のある指数・遠くから見た電荷）
   HISTORIES,
+  // 0・1 の関数の 4 つの展開
+  TRUTH_FORMS,
   // 大きさが文字 n の行列（文書 37 の LN2）
   MATRIX_FAMILY,
   // 空間と写像（文書 37 の LN5）

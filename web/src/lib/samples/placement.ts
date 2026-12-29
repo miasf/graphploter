@@ -27,12 +27,13 @@ import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
 import { SAMPLES as SHORTHAND } from './views/shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
+import { SAMPLES as TRUTH_FORMS } from './views/truthForms.ts'
 import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, areas: AREAS, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -743,6 +744,7 @@ export const PLACEMENT: readonly Placement[] = [
         '1 つの部品だけで、どこまで作れるか — 点は 2 つの入力の関数 16 個の全部で、● が部品 f をつないで作れるもの。▶ で 1 段ずつ増える。a = 1 の f は「両方 1 でなければ 1」で、全部が作れる。a = 0 の f はただの「かつ」で、3 個で止まる',
       ] },
       { old: '論理', file: 'walsh' },
+      { old: '論理', file: 'truthForms' },
       { old: '論理', labels: [
         '0・1 の写像をくり返すと、どの状態も固定点か周期に入る — 係数 a, b, c, k を 0 と 1 で切り替えると、矢印のつながり方が変わる。(a∧k)⊕(b∧c) が 1 のときだけ 1 対 1 で、○（二度と戻らない状態）が無い。点を押すと、▶ はそこから',
       ] },
