@@ -46,7 +46,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '関数的完全性（NAND と AND で作れる関数）',
+      label: '論理関数の完備性（NAND と AND で作れる関数）',
       flat: true,
       openFolder: true,
       view: { dims: 3, half: 4.4, xy: [-4.4, 5, -2, 6] },

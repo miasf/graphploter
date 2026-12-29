@@ -31,7 +31,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '壁紙群 pg（平行移動と映進）',
+      label: '壁紙群 pg（平行移動とすべり鏡映）',
       flat: true,
       view: { dims: 3, half: 3, xy: [-3.8, 3.8, -3, 3] },
       items: [

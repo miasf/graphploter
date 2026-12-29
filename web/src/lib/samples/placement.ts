@@ -749,7 +749,7 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: '論理', file: 'cube' },
       { old: '論理', labels: [
-        '関数的完全性（NAND と AND で作れる関数）',
+        '論理関数の完備性（NAND と AND で作れる関数）',
       ] },
       { old: '論理', file: 'walsh' },
       { old: '論理', file: 'truthForms' },
