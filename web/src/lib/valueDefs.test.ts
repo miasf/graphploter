@@ -1,6 +1,6 @@
 // 引数の無い定義の行（行列・ベクトルなど）の見分け（#384）。実行: npm test
 import { latexToText } from './latex.ts'
-import { dependentParamNames, letterValueName, valueDefinitionNames } from './valueDefs.ts'
+import { dependentParamNames, letterValueName, mayDefineName, valueDefinitionNames } from './valueDefs.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -76,6 +76,12 @@ check('番号の付いたギリシャ文字', vectors([raw`\sigma_1=\begin{pmatr
 check('標準基底', vectors(['v=e_1+e_2', 'w=ae_1', raw`M=e_1\otimes e_2`, raw`\psi=\cos(a)e_1\otimes e_1+\sin(a)e_2\otimes e_2`, raw`\sigma=e_{12}`, 'b=2v']), ['v', 'w', 'M', 'psi', 'sigma', 'b'])
 check('スライダー e_1 の倍', dependent(['w=2e_1'], ['e1']), [null])
 check('e_1 がスライダー', valueDefinitionNames(['q=2e_1', 'p=e^2', 'r=2e_n'].map((r) => latexToText(r)), [], ['e1']), [null, null, null])
+// 四元数の単位を使っているシート
+const units = (rows: string[]) => valueDefinitionNames(rows.map((r) => latexToText(r)), [], [], true)
+check('四元数の定義', units(['p=1+2i+3j', raw`\alpha=2-k`, 's=2', raw`r=p\alpha`]), ['p', 'alpha', null, 'r'])
+check('単位と読んでいないとき', vectors(['p=1+2i', 'q=2-k']), [null, null])
+check('定義かもしれない行', ['p=1+2i+3j', raw`X\sim B(4,\frac13)`, raw`\mu(n)=2n`, 'I=e_1x', raw`\sigma=u+1`, "U'(t)=AU(t)", "y''+y=0"].map((r) => mayDefineName(latexToText(r))), Array(7).fill(true))
+check('定義でない行', ['y=x^2', 'x^2+y^2=1', 'z=xy', 'x=3', 'a<2', raw`2p=3`].map((r) => mayDefineName(latexToText(r))), Array(6).fill(false))
 check('角を使う曲線', vectors([raw`\rho=(\cos\theta,1)`, raw`\theta=(x,1)`]), [null, null])
 check('スライダーを使う μ', dependent([raw`\mu=2a`, raw`\sigma=\mu+1`], ['a']), ['mu', 'sigma'])
 

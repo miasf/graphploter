@@ -1461,7 +1461,7 @@ export function isLawRow(source: string | null): boolean {
 
 /** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
 const DISTRIBUTION =
-  /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
+  /^(?:\{?(?:N|U|B|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:Cauchy|LogNormal|Lognormal|LN)\}?|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
 
 const CHAIN_TERM = String.raw`(?:\d+\s*\*?\s*)?(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_\d+)?(?!\w)`
 /** 名前の整数倍の和と差だけの式（2 項以上） */

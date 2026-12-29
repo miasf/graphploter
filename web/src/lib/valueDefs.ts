@@ -22,6 +22,14 @@ function plainEquation(source: string): { name: string; rhs: string } | null {
   return NOT_DEFINABLE.test(name) && !letterVector(name, m[5]) ? null : { name, rhs: m[5] }
 }
 
+/** 計算エンジンの文 `名前 = …`・`X ∼ …` で、定義かもしれない行か（座標 x, y, z の式・関係の無い式は除く） */
+export function mayDefineName(source: string): boolean {
+  // 解の決まる微分方程式 U'(t)=AU(t)・y''+y=0, y(0)=0, …（解の値 y(2) を使う行がある）
+  if (/[A-Za-z}]'/.test(source) && source.includes('=')) return true
+  const m = /^\s*(?:\{(\w+)\}|(theta|phi|rho|sigma|tau|mu|nu|psi|[A-Za-z]))(?:_\d+|_\([^()]*\))?\s*(?:\([^()]*\)\s*)?(?:=(?!=)|∼)/.exec(source)
+  return !!m && !/^[xyz]$/.test(m[2] ?? '')
+}
+
 /** 媒介変数・座標の角と同じ字のベクトルと行列 `u=(1,1,1)^(T)`・`v=⟦1;2⟧`・`rho=⟦1,0;0,1⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
 function letterVector(name: string, rhs: string): boolean {
   return /^(?:[uvw]|theta|phi|rho)$/.test(name) && (hasVectorOrMatrix(rhs) || rhs.search(BASIS_WORD) >= 0) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
@@ -155,9 +163,9 @@ function differentiatesMap(text: string, maps: ReadonlySet<string>, taken: Reado
 
 /**
  * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
- * `defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
+ * `units` は i, j, k を四元数の単位と読んでいるか（`p=1+2i+3j` は定義）。`defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
  */
-export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
+export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = [], units = false): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
   const elements = sources.map((s) => (s === null ? null : (ringElement(s) ?? classElement(s))))
@@ -166,7 +174,8 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
   const known = new Set(defined)
   // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
   const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
-  const out = rows.map((r, k) => elements[k] ?? (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
+  const quaternion = (k: number) => units && ['i', 'j', 'k'].some((n) => uses[k].has(n))
+  const out = rows.map((r, k) => elements[k] ?? (r && (quaternion(k) || hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken) || integratesVector(r.rhs, vectors) || differentiatesMap(r.rhs, maps, taken)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false

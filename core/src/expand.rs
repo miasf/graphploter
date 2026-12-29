@@ -3037,8 +3037,8 @@ pub fn def_line_label() -> Option<String> {
             let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
             // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
-            // zeta の定義 → ζ の定義（数字の付かないギリシャ文字だけ）
-            let name = if name.contains('_') || name.ends_with(|c: char| c.is_ascii_digit()) { name } else { crate::views::choice::greek(&name) };
+            // zeta の定義 → ζ の定義、sigma_x・psi1 → σ_x・ψ₁（hat_x・vec_e のような飾りの名前はそのまま）
+            let name = greek_face(&name);
             let name = crate::own_letters::face(&name).unwrap_or(name);
             // 筆記体の cal_C は C、C_infty は C_∞
             let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
@@ -3049,6 +3049,18 @@ pub fn def_line_label() -> Option<String> {
             }
         })
     })
+}
+
+/// ギリシャ文字の名前（添字つきも）を、文字そのもので
+fn greek_face(name: &str) -> String {
+    use crate::views::choice::greek;
+    if let Some((head, sub)) = name.split_once('_') {
+        let face = greek(head);
+        return if face != head || head.len() == 1 { format!("{face}_{}", greek(sub)) } else { name.into() };
+    }
+    // 英字の a1 はそのまま
+    let head = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    if greek(head) == head { name.into() } else { greek(name) }
 }
 
 /// コンパイルした行が定義の行だったことを記録する（`equation.rs`）。`drawn` は描いたものの説明

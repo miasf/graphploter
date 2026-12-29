@@ -8,7 +8,8 @@
   import { requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
-  import { definesStar, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { namedSubscripts } from './lib/namedSubscripts'
+  import { definesStar, setNamedSubscripts, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -140,7 +141,7 @@
   import { productNames, productRules } from './lib/productRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
   import { lawNames } from './lib/lawRows'
-  import { dependentParamNames, letterValueName, valueDefinitionNames } from './lib/valueDefs'
+  import { dependentParamNames, letterValueName, mayDefineName, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
   import { blendOf, DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, volumeLookOf, VOLUME_LOOKS, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
@@ -3128,6 +3129,7 @@
     soonTimers.delete(id)
     paneHandles.delete(id)
     pendingPlot.delete(id)
+    probedNames.delete(id)
     sentParams.delete(id)
     derivedCost.delete(id)
     latest.delete(id)
@@ -3852,6 +3854,20 @@
     return text !== null && isValueText(text, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
   }
 
+  /** 名前を調べるために計算した、隠した行の文と、そのとき渡した定義（番号 → 文。q=2-k が四元数かは、ほかの行で変わる） */
+  const probedNames = new Map<number, string>()
+  /**
+   * 隠した行 `名前 = …`・`X ∼ …` で、文の形だけでは定義か分からないものか。定義かどうかは計算エンジンが知っているので、計算して覚える（渡す定義が同じ間は 1 度だけ）
+   * （計算しないと、使う行は名前を「どの数でも」の文字と読み、四元数の αβ = βα を真と答えた）。誤りのあった行は、直ったかもしれないので次の機会にも
+   */
+  function needsNameProbe(item: PlotItem): boolean {
+    if (item.visible || isAux(item) || item.param || item.boolean) return false
+    const source = engineTextOf(item.latex, item.view)
+    if (source === null || !mayDefineName(source) || sourceDefinitionName(source) || valueDefs.has(item.id)) return false
+    return !(item.def && lastDefSource.get(item.id) === source) && probedNames.get(item.id) !== probeKey(item, source)
+  }
+  const probeKey = (item: PlotItem, source: string) => `${source}\n${currentDefinitions(item)}`
+
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
     pendingPlot.delete(item.id)
@@ -3860,7 +3876,7 @@
     // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）。
     // 被積分関数の曲面の行（IV6）は、濃さ 0 で隠している間も計算しておく（濃さを上げたときに作り直さない）
     // 値だけの行（定積分・和・極限・数の式）は、描く図が無いか軽く、値は行の右下に出るので、非表示でも計算する（lib/valueRow.ts）
-    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow && !valueOnlyRow(item)) {
+    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow && !valueOnlyRow(item) && !needsNameProbe(item)) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = lastDefSource.has(item.id)
@@ -3868,7 +3884,8 @@
       // 計算の誤りは分からないので、表示したときに計算し直すまで出さない
       try {
         const source = rowText(item.latex, item.view)
-        const definition = sourceDefinitionName(source) ?? valueDefs.get(item.id) ?? null
+        // 表示していたとき・1 度の計算で分かった名前は、文が同じなら忘れない
+        const definition = sourceDefinitionName(source) ?? valueDefs.get(item.id) ?? (lastDefSource.get(item.id) === source ? item.def : null) ?? null
         if (definition || previous) noteDefinition(item, definition, source)
         item.error = undefined
       } catch (e) {
@@ -3889,8 +3906,10 @@
     }
     running.add(item.id)
     lastPlotActivity = performance.now()
+    const probing = needsNameProbe(item) ? probeKey(item, engineTextOf(item.latex, item.view) ?? '') : null
     try {
       await replotNow(item, full)
+      if (probing !== null && !item.error) probedNames.set(item.id, probing)
     } finally {
       running.delete(item.id)
       lastPlotActivity = performance.now()
@@ -4007,10 +4026,22 @@
     starRead = starOperation
     untrack(() => { for (const it of items) if (it.latex.includes('*')) schedule(it, 0) })
   })
+  /** 一覧の行で決めた、座標の字の添字つきの名前 \sigma_x・v_x（lib/namedSubscripts.ts）。スライダーの行は、値でなく名前だけを見る */
+  const ownSubscripts = $derived(namedSubscripts(items.filter((it) => !isAux(it)).map((it) => it.latex)).join(','))
+  let ownSubscriptsRead = ''
+  $effect.pre(() => {
+    const names = ownSubscripts
+    setNamedSubscripts(names ? names.split(',') : [])
+    if (ownSubscriptsRead === names) return
+    const bases = new Set([...ownSubscriptsRead.split(','), ...names.split(',')].filter(Boolean).map((n) => n.split(' ')[0]))
+    ownSubscriptsRead = names
+    untrack(() => { for (const it of items) if ([...bases].some((b) => it.latex.includes(b)) && it.latex.includes('_')) schedule(it, 0) })
+  })
   function engineTextOf(latex: string, view?: ViewSettings): string | null {
     setStarOperation(starOperation)
+    setNamedSubscripts(ownSubscripts ? ownSubscripts.split(',') : [])
     // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
-    const key = `${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    const key = `${ownSubscripts}${starOperation ? '*' : ''}${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
     let t = engineText.get(key)
     if (t === undefined) {
       try {
@@ -4035,7 +4066,7 @@
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
     const functions = [...heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')])), ...sources.flatMap((s) => (s === null ? [] : definedNames(s)))]
     const sliders = items.flatMap((it) => (it.param ? [it.param.name] : []))
-    return new Map(valueDefinitionNames(plain, functions, sliders).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+    return new Map(valueDefinitionNames(plain, functions, sliders, cliffordContext === UNITS_RULE).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
   /**

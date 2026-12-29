@@ -497,6 +497,24 @@ function nameSubscript(raw: Token[]): { kind: 'digits' | 'name'; text: string } 
   return g ? { kind: 'name', text: g } : null
 }
 
+/** 一覧の行 `\\sigma_x=…` で決めた、座標の字の添字つきの名前（`sigma x`。[`namedSubscripts`]）。この名前の添字は偏微分と読まない */
+let NAMED_SUBSCRIPTS: ReadonlySet<string> = new Set()
+/** 座標の字の添字つきの名前（namedSubscripts.ts の `\\sigma x` の形）を知らせる */
+export function setNamedSubscripts(names: readonly string[]) {
+  if (names.length === NAMED_SUBSCRIPTS.size && names.every((n) => NAMED_SUBSCRIPTS.has(enginePair(n)))) return
+  NAMED_SUBSCRIPTS = new Set(names.map(enginePair))
+  forgetTexts()
+}
+function enginePair(name: string): string {
+  const [base, sub] = name.split(' ')
+  return `${greekEngineName(base) ?? base} ${sub}`
+}
+/** 添字の字の並び（`xx`・`theta`）。座標の字だけのとき */
+function coordinateLetters(raw: Token[]): string | null {
+  const ts = raw.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}').map((t) => (/^[xyzrt]$/.test(t) ? t : greekEngineName(t)))
+  return ts.length > 0 && ts.every((t) => t !== null) ? ts.join('') : null
+}
+
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
 function closingBrace(toks: Token[], open: number): number {
   let depth = 0
@@ -2382,6 +2400,7 @@ class Converter {
    * 添字の付いた名前（文書 21 の RD3。`_` は読んだ後）。名前にしたら true、ほかは何も読まずに false。
    * - ギリシャ文字 + 数字 `\omega_0`・`\varphi_1` → `{omega}_0`・`{phi}_1`（計算エンジンの字句が 1 つの名前 omega0・phi1 にする。a_1 → a1 と同じ）
    * - 名前 + 大文字 1 字・ギリシャ文字の添字 `k_B`・`\omega_\varepsilon` → 1 つの名前 `{k_B}`・`{omega_varepsilon}`
+   * - 一覧の行で決めた、座標の字の添字つきの名前 `\\sigma_x`・`v_x` → `{sigma_x}`・`{v_x}`（namedSubscripts.ts）
    * 文字 1 つ + 数字（a_1）・小文字の添字（数列の項 a_n・行列の成分）・文字 1 つ + 括弧の続く添字（特殊関数 J_\nu(x)。RD2）は、今までどおり
    */
   private subscriptName(): boolean {
@@ -2390,12 +2409,15 @@ class Converter {
     const latin = greek ? null : /(?:^|[^A-Za-z{\\])([A-Za-z])$/.exec(this.out)
     if (!greek && !latin) return false
     const save = this.i
-    const sub = nameSubscript(this.rawTokens())
+    const raw = this.rawTokens()
+    const letters = NAMED_SUBSCRIPTS.size > 0 ? coordinateLetters(raw) : null
+    const own = letters !== null && NAMED_SUBSCRIPTS.has(`${(greek ?? latin)![1]} ${letters}`)
+    const sub = own ? { kind: 'name' as const, text: letters } : nameSubscript(raw)
     let k = this.i
     while (SPACES.has(this.toks[k] ?? '')) k++
     const call = this.toks[k] === '(' || this.toks[k] === '\\left'
     // 挿入 i_X(dx\wedge dy)（文書 39 の WF4）だけは、括弧が続いても名前 {i_X}
-    if (!sub || (latin && (sub.kind === 'digits' || (call && latin[1] !== 'i')))) {
+    if (!sub || (latin && (sub.kind === 'digits' || (call && latin[1] !== 'i' && !own)))) {
       this.i = save
       return false
     }
