@@ -751,6 +751,10 @@ fn lines(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let nameless = named.is_none();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
+        // 変数の違う作用素が並ぶ一覧の X=∂_x（ベクトル場）は、矢印の図の道に
+        if nameless && definition(line).is_some() && page.lines.iter().any(|l| l == line) {
+            continue;
+        }
         let own;
         let b = match &named {
             Some(b) => b,

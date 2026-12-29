@@ -83,5 +83,12 @@ for (const latex of [R`\int_{[0,1]^n}f(x)\,dx`, R`\int_{[0,1]^3}x_1x_2\,dx`]) {
   const view = integralDisplay(latex)
   if (!view || !('error' in view) || !integralKinds(latex)[0].undrawn) throw new Error(`${latex} の図`)
 }
+// 複素数の領域の上の面積・体積の積分は、区間の定積分や面積分と言わない
+for (const latex of [R`\int_{\mathbb C}e^{-|z|^2}\,dA`, R`\int_{\mathbb{C}}e^{-\left|z\right|^2}\,dA=\pi`, R`\int_{\left\{z\in\mathbb C\mid\left|z\right|<1\right\}}dA`]) same(latex, kindOf(latex), '2 重積分（複素平面の領域の上の積分）')
+for (const latex of [R`\int_{\mathbb C^2}e^{-|z|^2-|w|^2}\,dV`, R`\int_{\left\{\left(z,w\right)\in\mathbb C^2\mid\left|z\right|^2+\left|w\right|^2<1\right\}}dV`]) {
+  same(latex, kindOf(latex), '4 重積分（ℂ^2 の領域の上の積分）')
+  if (!integralKinds(latex)[0].undrawn) throw new Error(`${latex} の図`)
+}
+same('円周の上は線積分', String(kindOf(R`\int_{|z|=1}\frac{dz}z`).includes('重積分')), 'false')
 same('1 次元', kindOf(R`\int_{[0,1]}x\,dx`), '定積分')
 same('変数ごと', kindOf(R`\int_{[0,1]^2}xy\,dx\,dy`), kindOf(R`\iint_{[0,1]^2}xy\,dx\,dy`))

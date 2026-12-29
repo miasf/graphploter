@@ -88,6 +88,10 @@ pub(super) fn families(lines: &[&str], own: &str, params: &Params) -> Vec<Family
         if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && !line.trim().starts_with(&format!("d{name}")) && !lines.iter().chain([&own]).any(|l| l.trim() != line.trim() && calls(l)) {
             continue;
         }
+        // 複素数の時間や、経路に沿った値 w(i)・w(C(2π)) を聞く行では、微分方程式の行のまま（complex_rows/time.rs が経路に沿って続ける）
+        if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') && imaginary(own, lines, &name, true) {
+            continue;
+        }
         // 未知の関数の残る q'(t)=p(t) は、連立の微分方程式
         if !super::read::has_indefinite(line) && !line.contains("@int(") && !line.contains('⦃') {
             let known = functions(&side).is_some_and(|(v, body)| Scan::new(body).is_some_and(|s| s.names().iter().all(|n| n == v || !ctx.open(n) || s.bound(&|_| false).contains(n))));
@@ -389,6 +393,38 @@ pub(super) fn reaches(text: &str, lines: &[&str], names: &[String]) -> bool {
                 for l in lines.iter().filter(|l| crate::generic::left_name(l).as_deref() == Some(n.as_str())) {
                     todo.extend(l.split_once('=').map(|(_, r)| r.to_string()));
                 }
+                seen.push(n);
+            }
+        }
+    }
+    false
+}
+
+/// 行 `text` が、`name` を虚数の点で呼んでいるか。`paths` なら、範囲のある曲線の点 $C(b)$ も数える
+pub(super) fn imaginary(text: &str, lines: &[&str], name: &str, paths: bool) -> bool {
+    use crate::parser::{Constant, Tok};
+    let Some(s) = Scan::new(text) else { return false };
+    if paths && text.contains("に沿") && s.uses(name).next().is_some() {
+        return true;
+    }
+    let mut todo: Vec<String> = s
+        .uses(name)
+        .filter_map(|k| {
+            let open = s.after_primes(k);
+            let end = (s.tok(open) == Some(&Tok::LParen)).then(|| s.close(open)).flatten()?;
+            Some(s.chars(s.end(open), s.start(end)))
+        })
+        .collect();
+    let mut seen: Vec<String> = Vec::new();
+    while let Some(t) = todo.pop() {
+        let Some(s) = Scan::new(&t) else { continue };
+        if (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Const(Constant::I)))) || paths && t.contains("@cases(") {
+            return true;
+        }
+        for n in s.names().into_iter().filter(|n| n != name) {
+            if !seen.contains(&n) {
+                let right = |l: &&str| l.split_once('=').filter(|(h, _)| h.split('(').next().is_some_and(|h| crate::views::unwritten(h.trim()) == n)).map(|(_, r)| r.to_string());
+                todo.extend(lines.iter().filter_map(right));
                 seen.push(n);
             }
         }

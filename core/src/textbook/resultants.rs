@@ -455,8 +455,8 @@ fn settled(now: &str, whole: Option<String>, sheet: &Sheet) -> Option<String> {
         return None;
     }
     // 展開して同じになる式は、文字が座標でも恒等式（グラフではない）
-    let same = || Some(read.first()?.over(&names).sub(&read.get(1)?.over(&names)).ok()?.is_zero()).unwrap_or(false);
-    if free.iter().any(known) && !(read.len() == 2 && crate::views::set_of_sets::name_of(sides[0]).is_none() && same()) {
+    let same = || matches!(read.as_slice(), [a, b] if a.over(&names).sub(&b.over(&names)).is_ok_and(|d| d.is_zero()));
+    if free.iter().any(known) && !(crate::views::set_of_sets::name_of(sides[0]).is_none() && same()) {
         return None;
     }
     match read.as_slice() {

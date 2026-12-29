@@ -12,6 +12,7 @@
   import { frameCount, part, type SceneData } from './scene'
   import { playInterval, shortNumber } from './sceneGeometry'
   import { nearestFrame } from './graphShapes'
+  import { holdHeight } from '../holdHeight'
   import { GRAPH_LOG, PANEL_HIDDEN, SOUND_SHOWN } from './settings'
   import ViewGraph from './ViewGraph.svelte'
 
@@ -81,7 +82,7 @@
   /** コマの文の、いちばん長いもの（見えない写しで高さを取る。▶ の間に行の高さが変わらないように） */
   const written = $derived((scene?.frames?.texts ?? []).reduce((a, b) => (b.length > a.length ? b : a), ''))
   /** 外積の図（文書 40 の EA5）は、つかんでいる間に数の桁が変わるので、数を長い形にした高さ */
-  const longest = $derived(scene?.feature === 'exterior' ? wideNumbers(written, true) : written)
+  const longest = $derived(scene?.feature === 'exterior' || scene?.feature === 'complex_map' ? wideNumbers(written, true) : written)
   const logOf = (g: number): [boolean, boolean] => {
     const own = item.view?.[`${GRAPH_LOG}${g}`]
     const start = scene!.graphs[g].log
@@ -98,7 +99,7 @@
 
 {#snippet frames(scene: SceneData)}
   {#if longest}
-    <p class="frame-text"><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
+    <p class="frame-text" use:holdHeight={scene.feature === 'complex_map' ? item.latex : ''}><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
   {/if}
   {#if count > 1}
     <div class="frames">
@@ -150,7 +151,12 @@
     {@render frames(scene)}
   {/if}
   {#each scene.graphs as g, n (n)}
-    <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
+    {#if scene.feature === 'complex_map'}
+      <!-- 速さが 0 になる向きのある写像では「縦 log」のボタンが出入りする（views/complex_map.rs） -->
+      <div class="kept" use:keepTallest={item.latex}><ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} /></div>
+    {:else}
+      <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
+    {/if}
   {/each}
 {/if}
 {#each extras as p (p.feature)}

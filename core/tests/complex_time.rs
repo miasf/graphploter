@@ -109,6 +109,25 @@ fn other_equations() {
     judged(false, &["w'(t)=((1)/(1+t)), w(0)=0", TURN, "w(C(2pi))=0"]);
 }
 
+/// $w'=f(t)$ の形は不定積分とも読めるが、複素数の時間・経路の値を聞く行では、初期条件つきの微分方程式
+#[test]
+fn equations_without_the_unknown() {
+    for rows in [&["w'(t)=((1)/(1+t)), w(0)=0"][..], &["w'(t)=((1)/(1+t))", "w(0)=0"]] {
+        let with = |r: &[&'static str]| [rows, r].concat();
+        judged(true, &with(&["w(i)=ln(1+i)"]));
+        judged(false, &with(&["w(i)=ln(1-i)"]));
+        judged(false, &with(&["w(i)=((ln(2))/(2))"]));
+        judged(true, &with(&["C(s)=@cases(-1+e^(is),0<=s<=pi/2)", "w(C(pi/2))=pi i/2"]));
+        // 実数の時間の値は、今までどおり
+        judged(true, &with(&["w(1)=ln(2)"]));
+        judged(false, &with(&["w(1)=ln(3)"]));
+    }
+    // ∫ で書いた原始関数: 整式なら虚数でも同じ式、ln|1+x| は実数の区間だけ
+    judged(true, &["F(x)=@int(x)(x^(2))", "F(0)=0", "F(i)=-i/3"]);
+    judged(false, &["F(x)=@int(x)(x^(2))", "F(0)=0", "F(i)=i/3"]);
+    has(&["F(x)=@int(x)(((1)/(1+x)))", "F(0)=0", "F(i)=ln(1+i)"], "決められません");
+}
+
 /// 値の無い所・決まらない所は、理由を言う
 #[test]
 fn refusals() {

@@ -15,6 +15,7 @@
 //! | [`deform`] | 下付きがスライダーの経路 $\gamma_s$・経路の和 $(1-s)\gamma_0+s\gamma_1$・範囲つきの組の曲線・動く経路の上の積分の等式 |
 //! | [`coords`] | $\bar z$ を書いていない $\frac\partial{\partial z_1}(z_1z_2)$・$\partial_z\lvert z\rvert^2$ |
 //! | [`plane_maps`] | 平面の写像の $F_{\bar z}$・戻る点の集合と個数・$\iint_D\lvert\det DF\rvert\,du\,dv$・像の面積と縁 |
+//! | [`written_maps`] | 像・戻る点・微分の 2 つの成分の、定義の式のままの行 |
 //! | [`letters`] | 決めていない文字の残る極限（[`crate::limits_state`] が呼ぶ） |
 //!
 //! - どれも、書いた形から**集合・式を計算して**直す。答えは [`crate::exact`] の値で、近似しか出せないものは近似と書く
@@ -41,7 +42,8 @@ mod elliptic;
 mod flow;
 mod jacobian;
 mod laurent;
-mod plane_maps;
+pub(crate) mod plane_maps;
+pub(crate) mod written_maps;
 pub(crate) mod letters;
 mod radius;
 mod sphere;
@@ -131,7 +133,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {

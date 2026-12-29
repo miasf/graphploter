@@ -32,6 +32,7 @@ import { lessonOf } from './lessonRow.ts'
 import { polynomialOf } from './polynomialRow.ts'
 import { motionOf } from './motionRow.ts'
 import { zerosOf } from './zerosRow.ts'
+import { isComplexMapRow } from './complexMapRow.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
@@ -115,6 +116,8 @@ export const VIEW_FEATURES = [
   'motion',
   // 複素数の零点の集合を実部と虚部に分けて見る（core/src/views/complex_zeros.rs）
   'complex_zeros',
+  // 複素関数の写し方（core/src/views/complex_map.rs）
+  'complex_map',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -213,6 +216,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     case 'partial_sums':
       return isPartialSum(item)
     // 0・1 の関数の 4 つの展開: ボタンを入れる前から出す
+    // 複素関数の写し方: ボタンを入れる前から出す
+    case 'complex_map':
+      return isComplexMapRow(item)
     case 'truth_forms':
       return hasTruthForms(item)
     // 教材の図: ボタンを入れる前から出す

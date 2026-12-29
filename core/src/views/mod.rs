@@ -96,6 +96,7 @@ pub(crate) mod general;
 pub mod grid;
 pub(crate) mod groups;
 pub(crate) mod grips;
+pub(crate) mod complex_map;
 pub mod complex_row;
 mod complex_zeros;
 pub mod image_pane;
@@ -1614,6 +1615,10 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         }
         shaped = partial_sums::attach(&row, shaped);
     }
+    // 複素関数の写し方を見る（views/complex_map.rs）: ⚙ で入れた行だけ、その行の絵に替える
+    if complex_map::wanted(&row) {
+        (feature, shaped) = complex_map::attach(&row, feature, shaped);
+    }
     // 像の 1 点に来る元の点（views/fibres.rs）: ボタンと、⚙ で入れた行の矢印の図
     (feature, shaped) = fibres::attach(&row, feature, shaped);
     // 特異点・判別式・ほどき・絡み目の文と図（views/singular.rs）
@@ -1836,6 +1841,23 @@ pub struct Figure {
 /// （範囲を自分で決めるときは [`figure_in`]）。媒介変数の範囲は、その行の範囲の欄（画面が送ったもの）、無ければ $0 \le t \le 2\pi$
 pub fn figure(name: &str, row: &Row) -> Result<Figure, String> {
     figure_in(name, row, &row.view)
+}
+
+/// 今の行の ⚙・重ねる絵を置いておいて、ほかの行を 1 つ読む（[`figure_in`] と同じ片付け方。⚙ は空）
+pub(crate) fn plainly<T>(f: impl FnOnce() -> T) -> T {
+    let saved = CONTEXT.with(|c| c.borrow_mut().as_mut().map(|c| (std::mem::take(&mut c.settings), c.over.take())));
+    let passed = PASSED.with(|p| p.replace(false));
+    DEPTH.with(|d| d.set(d.get() + 1));
+    let out = crate::expand::isolated(f);
+    DEPTH.with(|d| d.set(d.get() - 1));
+    PASSED.with(|p| p.set(passed));
+    CONTEXT.with(|c| {
+        if let (Some(c), Some((settings, over))) = (c.borrow_mut().as_mut(), saved) {
+            c.settings = settings;
+            c.over = over;
+        }
+    });
+    out
 }
 
 /// [`figure`] を、範囲 `area`（横・奥・縦の下端・上端）で作る。写した先に合わせて画面を動かしても、もとの図形が欠けないようにするときなど

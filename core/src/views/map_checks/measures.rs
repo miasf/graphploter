@@ -30,13 +30,13 @@ fn with_row<T>(source: &str, params: &Params, f: impl FnOnce(&Row, &PlaneMap) ->
 }
 
 /// 領域の文（名前か、集合の書き方）
-fn set_text(set: &str) -> String {
+pub(in crate::views) fn set_text(set: &str) -> String {
     let t = set.trim();
     if t.contains('⦃') || crate::views::set_of_sets::name_of(t).is_some() { t.into() } else { format!("⦃(x,y)∣(x,y)∈{t}⦄") }
 }
 
 /// 領域を囲む長方形
-fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
+pub(in crate::views) fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
     let look = |r: f64| -> Result<Option<[f64; 4]>, String> {
         let s = Shape::read(row, set, "", &[-r, r, -r, r])?;
         let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
@@ -46,9 +46,18 @@ fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
         Ok((b[0] < b[1] && b[2] < b[3]).then_some(b))
     };
     let mut best: Option<[f64; 4]> = None;
+    let mut missed = None;
     // 大きい範囲では小さい領域を見落とすので、いろいろな大きさで見て、全部を合わせる
     for r in [0.1, 1.07, 10.3, 101.0, 1003.0] {
-        let Some(b) = look(r)? else { continue };
+        // 小さい範囲では、領域がまだ見えない
+        let b = match look(r) {
+            Ok(Some(b)) => b,
+            Ok(None) => continue,
+            Err(e) => {
+                missed = Some(e);
+                continue;
+            }
+        };
         let near = 1e-9 * r;
         let cut = [b[0] + r, r - b[1], b[2] + r, r - b[3]].iter().any(|v| *v <= near);
         if cut && r > 1e3 {
@@ -56,7 +65,7 @@ fn bounds(row: &Row, set: &str) -> Result<[f64; 4], String> {
         }
         best = Some(best.map_or(b, |a| [a[0].min(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].max(b[3])]));
     }
-    best.ok_or_else(|| "領域 D に、面積がありません（見つかりません）".into())
+    best.ok_or_else(|| missed.unwrap_or_else(|| "領域 D に、面積がありません（見つかりません）".into()))
 }
 
 /// 余白 `margin` を付けた範囲で読んだ領域
@@ -118,6 +127,23 @@ pub(crate) fn image(source: &str, set: &str, g: &str, params: &Params) -> Result
         let (value, simple) = go(0.031, 1601)?;
         let (other, _) = go(0.137, 1117)?;
         Ok(Image { value, error: 3.0 * (value - other).abs() + 2e-5 * value.abs(), simple, affine: affine.get() })
+    })
+}
+
+/// 領域 `set` の中の、写像 `source` が 0 になる点（異なる点。数値で探した）の数。縁の上にあれば、数を言わない
+pub(crate) fn zeros(source: &str, set: &str, params: &Params) -> Result<usize, String> {
+    with_row(source, params, |row, map| {
+        let set = set_text(set);
+        let b = bounds(row, &set)?;
+        let s = shape(row, &set, &b, 0.031)?;
+        let sheet = Sheet::new(map, &s.fills).ok_or("領域に面積がありません")?;
+        let lines: Vec<Vec<P>> = outline_of(s).iter().map(|r| r.at(&fine(r))).collect();
+        match super::roots::back(map, &sheet, &lines, [0.0; 2]) {
+            super::Back::Points(list) if list.iter().all(|r| !r.edge) => Ok(list.len()),
+            super::Back::Points(_) => Err("解が領域の縁の上にあるので、数値では個数を決められません".into()),
+            super::Back::Many => Err("解が線か面になって並ぶので、数えられません".into()),
+            super::Back::Unknown => Err("数値では個数を決められません".into()),
+        }
     })
 }
 

@@ -26,6 +26,10 @@ pub struct Sheet {
     pub reach: f64,
     /// 値の無い所か、像が果てしなく伸びる所（極）があるか
     pub broken: bool,
+    /// 値が跳ぶ所（枝の切れ目）をまたぐ三角形か。写した先がすき間を埋めてしまうので、枚数には数えない
+    pub torn: Vec<bool>,
+    /// 値の無い所のまわりまで調べきれたか（[`Sheet::within`]。ほかはいつも真）
+    pub sure: bool,
 }
 
 /// 点の並びを囲む長方形の対角線（有限な点だけ）
@@ -41,8 +45,30 @@ fn finite(p: &P) -> bool {
     p[0].is_finite() && p[1].is_finite()
 }
 
+/// 極のまわりで、見る範囲の大きさの何倍より遠い像を捨てるか
+const FAR: f64 = 4.0;
+/// 見る範囲だけを調べるときの、曲がりの許し
+const NEAR_BEND: f64 = 1e-4;
+
 impl Sheet {
+    /// 領域の全体。極か値の無い所があれば、像の `window` の範囲に写る所だけ
+    pub fn whole_or_within(map: &PlaneMap, list: &[[P; 3]], window: &[f64; 4]) -> Option<Sheet> {
+        match Sheet::new(map, list)? {
+            s if s.broken => Sheet::within(map, list, window),
+            s => Some(s),
+        }
+    }
+
     pub fn new(map: &PlaneMap, list: &[[P; 3]]) -> Option<Sheet> {
+        Self::build(map, list, None)
+    }
+
+    /// 像の `window` の範囲に写る所だけ。極のまわりの、像の遠い三角形は捨てる
+    pub fn within(map: &PlaneMap, list: &[[P; 3]], window: &[f64; 4]) -> Option<Sheet> {
+        Self::build(map, list, Some(window))
+    }
+
+    fn build(map: &PlaneMap, list: &[[P; 3]], window: Option<&[f64; 4]>) -> Option<Sheet> {
         // 同じ場所の頂点は 1 つの番号に
         let mut number: HashMap<[u64; 2], u32> = HashMap::new();
         let mut from: Vec<P> = Vec::new();
@@ -64,11 +90,19 @@ impl Sheet {
             return None;
         }
         let mut to = map.at(&from);
-        for _ in 0..ROUNDS {
-            if cells.len() >= ENOUGH {
+        let (rounds, enough, least) = if window.is_some() { (26, 200_000, 1e-7) } else { (ROUNDS, ENOUGH, 1.0 / 2000.0) };
+        let frame = window.map(|w| ([0.5 * (w[0] + w[1]), 0.5 * (w[2] + w[3])], (w[1] - w[0]).hypot(w[3] - w[2])));
+        let away = |p: &P| frame.is_some_and(|(c, d)| finite(p) && distance(*p, c) > FAR * d);
+        let mut settled = false;
+        for _ in 0..rounds {
+            if cells.len() >= enough {
                 break;
             }
-            let reach = diagonal(&to);
+            // 捨てた所のまわりは、もう分けない
+            if frame.is_some() {
+                cells.retain(|c| !c.iter().all(|k| away(&to[*k as usize])) || c.iter().any(|k| distance(from[*k as usize], from[c[0] as usize]) > 1.01 * size / GRAIN));
+            }
+            let reach = frame.map_or_else(|| diagonal(&to), |f| f.1);
             let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
             let mut order: Vec<(u32, u32)> = Vec::new();
             for c in &cells {
@@ -86,7 +120,22 @@ impl Sheet {
             for (e, (m, s)) in order.iter().zip(mids.iter().zip(&seen)) {
                 let (a, b) = (e.0 as usize, e.1 as usize);
                 let long = distance(from[a], from[b]) > size / GRAIN;
-                let bent = [&to[a], &to[b], s].into_iter().all(finite) && distance(*s, middle(to[a], to[b])) > BEND * reach && distance(from[a], from[b]) > size / 2000.0;
+                let ends = [&to[a], &to[b], s];
+                // 跳び（枝の切れ目）は、まわりの傾きに比べて長い弦。それ以上寄せても同じ
+                let gap = distance(from[a], from[b]);
+                let off = distance(*s, middle(to[a], to[b]));
+                let known = ends.into_iter().all(finite);
+                let bent = match frame {
+                    None => known && off > BEND * reach && gap > least * size,
+                    Some(_) if !known => !(finite(s) && away(s) && (away(&to[a]) || away(&to[b]))) && gap > least * size,
+                    Some((c, d)) => {
+                        // 見る範囲から離れた所は、三角形が範囲へ掛からないだけの粗さでよい
+                        let far = ends.into_iter().all(|p| distance(*p, c) > 1.2 * d);
+                        let rough = off > if far { 0.1 * distance(to[a], to[b]) } else { NEAR_BEND * reach };
+                        let any = ends.into_iter().any(|p| away(p));
+                        rough && !ends.into_iter().all(|p| away(p)) && gap > if any { least * size } else { size / 8000.0 }
+                    }
+                };
                 if long || bent {
                     edges.insert(*e, from.len() as u32);
                     from.push(*m);
@@ -95,9 +144,39 @@ impl Sheet {
                 }
             }
             if !any {
+                settled = true;
                 break;
             }
             cells = cells.iter().flat_map(|c| cut(*c, [0, 1, 2].map(|k| edges[&edge(c[k], c[(k + 1) % 3])]))).collect();
+        }
+        let mut sure = true;
+        if frame.is_some() {
+            // 値の無い頂点のまわりが遠くへ行ききっていれば極。そうでなければ、調べきれていない
+            cells.retain(|c| {
+                let far = c.iter().filter(|k| away(&to[**k as usize])).count();
+                let none = c.iter().filter(|k| !finite(&to[**k as usize])).count();
+                if none > 0 && far + none < 3 {
+                    sure = false;
+                }
+                none == 0 && far < 3
+            });
+            sure &= settled;
+            // 使う頂点だけにする
+            let mut now = vec![u32::MAX; from.len()];
+            let (mut kept, mut seen) = (Vec::new(), Vec::new());
+            for k in cells.iter_mut().flatten() {
+                let old = *k as usize;
+                if now[old] == u32::MAX {
+                    now[old] = kept.len() as u32;
+                    kept.push(from[old]);
+                    seen.push(to[old]);
+                }
+                *k = now[old];
+            }
+            (from, to) = (kept, seen);
+            if cells.is_empty() {
+                return None;
+            }
         }
         let bend = map.bend(&from);
         // 極: 像の大きさが、ふつうの点の像の広がりから桁違いに外れる
@@ -110,13 +189,38 @@ impl Sheet {
             let usual = *far.select_nth_unstable_by(n * 9 / 10, f64::total_cmp).1;
             broken |= top > 1e3 * usual && top > 1e-300;
         }
-        let reach = diagonal(&to);
-        Some(Sheet { from, to, bend, cells, size, reach, broken })
+        let reach = frame.map_or_else(|| diagonal(&to), |f| f.1);
+        let torn = cells
+            .iter()
+            .map(|c| {
+                (0..3).any(|k| {
+                    let (a, b) = (c[k] as usize, c[(k + 1) % 3] as usize);
+                    let (jump, step) = (distance(to[a], to[b]), distance(from[a], from[b]));
+                    let steep = bend[a].axes()[0].max(bend[b].axes()[0]);
+                    jump > 1e-3 * reach && step <= size / 200.0 && steep.is_finite() && steep * step < 0.1 * jump
+                })
+            })
+            .collect::<Vec<bool>>();
+        if frame.is_some() && sure {
+            // いちばん細かい辺でもまだ曲がっている所（e^{1/z} の 0 のまわりのように、果てしなく細かく振れる）は、調べきれていない
+            let short: Vec<(usize, usize)> = cells
+                .iter()
+                .zip(&torn)
+                .filter(|c| !c.1)
+                .flat_map(|(c, _)| [0, 1, 2].map(|k| (c[k] as usize, c[(k + 1) % 3] as usize)))
+                .filter(|(a, b)| a < b && distance(from[*a], from[*b]) <= size / 1000.0 && distance(to[*a], to[*b]) > 1e-3 * reach)
+                // 極のそばの、見る範囲から遠い所の粗さは、範囲の中の枚数に効かない
+                .filter(|(a, b)| frame.is_some_and(|(c, d)| distance(to[*a], c).min(distance(to[*b], c)) < d))
+                .collect();
+            let mids = map.at(&short.iter().map(|(a, b)| middle(from[*a], from[*b])).collect::<Vec<_>>());
+            sure = short.iter().zip(&mids).all(|((a, b), m)| finite(m) && distance(*m, middle(to[*a], to[*b])) <= 0.2 * distance(to[*a], to[*b]));
+        }
+        Some(Sheet { from, to, bend, cells, size, reach, broken, torn, sure })
     }
 
     /// 値のある三角形の (写す前, 写した後)
     pub fn pairs(&self) -> Vec<([P; 3], [P; 3])> {
-        self.cells.iter().map(|c| (c.map(|k| self.from[k as usize]), c.map(|k| self.to[k as usize]))).filter(|c| c.1.iter().all(finite)).collect()
+        self.cells.iter().zip(&self.torn).filter(|c| !c.1).map(|(c, _)| (c.map(|k| self.from[k as usize]), c.map(|k| self.to[k as usize]))).filter(|c| c.1.iter().all(finite)).collect()
     }
 
     /// $\det DF$ の、丸めの誤差と言える大きさ
@@ -221,7 +325,13 @@ impl Sheet {
     /// $\lvert\det DF\rvert$ がまわりの頂点より小さい頂点から、だんだん狭く探す
     pub fn touches(&self, map: &PlaneMap) -> Vec<(P, Bend)> {
         let det: Vec<f64> = self.bend.iter().map(|b| b.det()).collect();
-        let top = det.iter().map(|v| v.abs()).filter(|v| v.is_finite()).fold(0.0, f64::max);
+        // ふつうの大きさ（小さい順の 9 割の所）。値の無い点のまわりだけ桁違いに大きい（log z の 0）と、いちばん大きい値では 0 と見る基準が緩くなる
+        let mut sizes: Vec<f64> = det.iter().map(|v| v.abs()).filter(|v| v.is_finite()).collect();
+        if sizes.is_empty() {
+            return Vec::new();
+        }
+        let at = sizes.len() * 9 / 10;
+        let top = *sizes.select_nth_unstable_by(at, f64::total_cmp).1;
         let mut least: Vec<bool> = det.iter().map(|v| v.is_finite()).collect();
         for c in &self.cells {
             let v = c.map(|k| det[k as usize]);

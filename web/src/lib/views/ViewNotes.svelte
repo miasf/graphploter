@@ -62,9 +62,9 @@
   const mixRow = $derived((scene?.feature === 'tensor_picture' || (scene?.feature === 'subspaces' && /の混ぜ方（|の成分の格子（/.test(item.kind ?? ''))) && item.usedParams.length > 0)
 
   /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
-   * 展開の行（core/src/views/expansion.rs・truth_forms.rs）は、見せるものと項の番号で文の長さが変わる。
+   * 展開の行（core/src/views/expansion.rs・truth_forms.rs・complex_map.rs）は、見せるものと項の番号で文の長さが変わる。
    * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' || scene?.feature === 'motion' ? item.latex : '')
+  const heldRow = $derived(conditionRow ? 'condition' : ((scene?.feature === 'subspaces' || scene?.feature === 'groups' || scene?.feature === 'tensor_picture') && item.usedParams.length > 0) || edgeRow || wedgeRow || scene?.feature === 'closed_forms' || scene?.feature === 'expansion' || scene?.feature === 'truth_forms' || scene?.feature === 'motion' || scene?.feature === 'complex_map' ? item.latex : '')
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {

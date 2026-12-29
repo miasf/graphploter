@@ -125,6 +125,6 @@ fn products_of_circles() {
     pairs(&rows.iter().map(|(a, b, c)| (a.as_str(), *b, *c)).collect::<Vec<_>>());
     let k = kind(&format!("{}=-4pi^(2)", nest(one, two, "(1)/(zw)")));
     assert!(!k.contains("実数として") && k.contains("留数"), "{k}");
-    assert!(error(&nest(one, two, "(1)/(z(w-z))")).contains("経路の上に極"));
+    assert!(error(&nest(one, two, "(1)/(z(w-z))")).contains("経路の上に特異点"));
     assert!(error(&nest(one, two, "(1)/(w-z-1)")).contains("横切る"));
 }

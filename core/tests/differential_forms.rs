@@ -595,6 +595,12 @@ fn brackets_of_vector_fields() {
         (&["f(x,y)=x^(2)y", "X=x @diff(x)+y @diff(y)", "X(f)=3f"], true),
         (&["f(x,y)=x^(2)y", "X=x @diff(x)+y @diff(y)", "X(f)=2f"], false),
     ]);
+    // 画面のように定義の行だけを渡しても、X=∂_x の行はベクトル場（前は「X = (1, 0)、∂(x) = d/dx で偽」）
+    for rows in [&[y, x][..], &["f(x,y)=x^(2)y", "B=@diff(y)", x]] {
+        let k = kind(rows);
+        assert!(!k.contains("成り立") && k.contains("ベクトル"), "{rows:?}: {k}");
+    }
+    assert!(kind(&[x]).contains("微分の作用素"));
     // 偏微分の等式・微分方程式は、そのまま
     assert!(kind(&["@diff(x) @diff(y) f = @diff(y) @diff(x) f"]).starts_with(TRUE));
 }

@@ -170,6 +170,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         MEMORY.with(|m| *m.borrow_mut() = Some(Kept { row: own.clone(), action, notes: vec![hint], names: several, texts: vec![own.clone()] }));
         return None;
     }
+    // ln|x| のように実数の区間でだけ使える原始関数の、虚数での値は決まらない
+    if let Some(s) = solved.iter().filter(|s| !defines && s.base.text.contains("abs(")).find(|s| named::imaginary(&own, &others, &s.family.name, false)) {
+        let kind = format!("虚数での {} の値は決められません（求めた原始関数は、実数の区間でだけ使える式です）", crate::expand::screen_name(&s.family.name));
+        let hint = "複素数の経路に沿った積分は、∫ の下に経路を書いてください".to_string();
+        MEMORY.with(|m| *m.borrow_mut() = Some(Kept { row: own.clone(), action: Action::Told { kind, latex: None }, notes: vec![hint], names: vec![s.family.name.clone()], texts: vec![own.clone()] }));
+        return None;
+    }
     let plain: Vec<&str> = all.iter().filter(|l| !solved.iter().any(|s| s.family.line == l.trim())).copied().collect();
     let mut kept = if dummy { None } else { decide(&asked, shape, &plain, &solved, params) };
     if let Some((Kept { action: Action::Claim { denied, .. }, .. }, _)) = &mut kept {

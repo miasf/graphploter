@@ -1699,6 +1699,9 @@ class Converter {
     // 座標があれば、動くのは座標だけ（ax + by = 1 の a・b はスライダー）
     const coords = [...names].filter((n) => ['x', 'y', 'z'].includes(n))
     const moving = coords.length > 0 ? coords : [...names]
+    // 角度の文字を数で挟んだ範囲 0\le\theta\le2\pi（θ・φ は極座標の名前なので、動く名前の並びには入らない）
+    const sides = clauses.length === 1 ? splitTop(clauses[0], relation) : []
+    if (moving.length === 0 && sides.length === 3 && sides[1].length === 1 && /^\\(?:theta|phi)$/.test(sides[1][0])) moving.push(new Converter(sides[1]).run().trim())
     if (moving.length === 0) throw new LatexError(`\\${name} の下の条件に、動かす文字がありません（\\${name}_{0\\le t\\le1} のように書いてください）`)
     const range = clauses.length === 1 && moving.length === 1 ? comparedInterval(clauses[0], relation, moving[0]) : null
     if (range === null) return ` @${name}(${moving.join(',')}; ${new Converter(sub).run().trim()}) `
@@ -10371,6 +10374,16 @@ export function isRangeless(latex: string): boolean {
 const UNDRAWN_BOX = '図はありません（成分 x_i で書いた積分は、値だけを求めます）'
 const undrawnText = (k: number) => `図はありません（${k} 次元の範囲は、画面の 3 次元に描けません）`
 
+/** 複素数の領域 ℂ・ℂ^n・\{z\in\mathbb C\mid 不等式\} の、ℂ の個数。等式のある集合（曲線など）・ほかの範囲なら null */
+function complexDomain(sub: Token[]): { power: string; whole: boolean } | null {
+  const text = sub.join('').replace(/\s+/g, '').replace(/\\left|\\right|\\[,;:! ]/g, '')
+  const room = String.raw`\\mathbb(?:\{C\}|C)(?:\^(?:\{(\w+)\}|(\w)))?`
+  const whole = new RegExp(`^${room}$`).exec(text)
+  if (whole) return { power: whole[1] ?? whole[2] ?? '1', whole: true }
+  const set = new RegExp(String.raw`^\\\{[^=]*?\\in${room}(?:\\mid|\\vert|\||:|\\colon)([^=]*)\\\}$`).exec(text)
+  return set ? { power: set[1] ?? set[2] ?? '1', whole: false } : null
+}
+
 /** 2 つの複素数の経路の上の ∬ f |dz||dw|・∬ f dz dw（範囲は \\{(z,w)\\mid |z|=1,|w|=2\\} か、括弧の無い条件）の分類。ほかの形なら null */
 function twoPaths(sub: Token[], toks: Token[], from: number, span: { vars: string[] }): IntegralKind | null {
   const arcs = doubleArcs(toks, from)
@@ -10462,6 +10475,20 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
       return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
     sub = tokenize(def)
+  }
+  // ℂ・ℂⁿ の領域の上の、面積・体積での積分（dz・dz̄ の線積分は classifyComplex）
+  const plane = span.vector || !ds.every((v) => /^(?:A|V|m|x|y|\\mu|\\lambda)$/.test(v)) ? null : complexDomain(sub)
+  if (plane !== null) {
+    const one = plane.power === '1'
+    // 実の次元（ℂⁿ なら 2n）
+    const real = /^\d+$/.test(plane.power) ? String(2 * Number(plane.power)) : `2${plane.power}`
+    const space = one ? '複素平面' : `ℂ^${plane.power}（実 ${real} 次元）`
+    return {
+      kind: one ? '2 重積分（複素平面の領域の上の積分）' : `${real} 重積分（ℂ^${plane.power} の領域の上の積分）`,
+      region: plane.whole ? `${space}の全体` : `集合の書き方で書いた、${space}の領域`,
+      formula: one ? `z = x + iy と置いた ∬ f dx dy（f = 1 なら領域の面積）${ring}` : `変数をそれぞれ z = x + iy と置いた、${real} 個の実変数についての重積分（f = 1 なら領域の ${real} 次元の体積）${ring}`,
+      ...(one ? {} : { undrawn: `図はありません（実 ${real} 次元の範囲は、画面の 3 次元に描けません）` }),
+    }
   }
   const pair = multi === 2 && !span.vector ? twoPaths(sub, toks, head.k, span) : null
   if (pair !== null) return pair

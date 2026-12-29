@@ -23,20 +23,20 @@ const DY: &str = "Dyop";
 const ORDER: usize = 6;
 
 /// 平面の写像
-struct Map {
-    name: String,
-    args: Vec<String>,
+pub(super) struct Map {
+    pub(super) name: String,
+    pub(super) args: Vec<String>,
     body: String,
 }
 
 impl Map {
     /// 複素数 1 つの引数か
-    fn complex(&self) -> bool {
+    pub(super) fn complex(&self) -> bool {
         self.args.len() == 1
     }
 }
 
-fn map_of(page: &Page, name: &str) -> Option<Map> {
+pub(super) fn map_of(page: &Page, name: &str) -> Option<Map> {
     let (args, body) = page.function(name)?;
     let plane = match args.len() {
         1 => matches!(args[0].as_str(), "z" | "w" | "zeta"),
@@ -99,7 +99,7 @@ fn z_bar_latex(t: &Term) -> String {
 }
 
 /// $z,\bar z$ を $x+iy,x-iy$ に
-fn real_form(t: &Term) -> Term {
+pub(super) fn real_form(t: &Term) -> Term {
     let (x, y) = (sym("x"), sym("y"));
     let turn = mul(vec![i(), y]);
     commands::expand(&diff::subst(&diff::subst(t, Z, &add(vec![x.clone(), turn.clone()])), BAR, &add(vec![x, neg(turn)])))
@@ -108,7 +108,7 @@ fn real_form(t: &Term) -> Term {
 const LETTERS: [&str; 2] = ["x", "y"];
 
 /// 式の文を、z は複素数・x, y は実数として読む
-fn read_term(page: &Page, t: &str) -> Result<Term, String> {
+pub(super) fn read_term(page: &Page, t: &str) -> Result<Term, String> {
     let z = |n: &'static str| (n, sym(Z), Props::NONE);
     let mut letters = vec![("x", sym("x"), Props::REAL), ("y", sym("y"), Props::REAL)];
     if !page.taken("z") {
@@ -118,7 +118,7 @@ fn read_term(page: &Page, t: &str) -> Result<Term, String> {
 }
 
 /// 両辺の式が、どの点でも等しいか
-fn verdict(page: &Page, left: &Term, right: &Term, about: &str) -> Result<String, String> {
+pub(super) fn verdict(page: &Page, left: &Term, right: &Term, about: &str) -> Result<String, String> {
     let real = crate::exact::assume::Assumptions::new().with("x", Props::REAL).with("y", Props::REAL);
     let d = commands::expand(&add(vec![real_form(left), neg(real_form(right))]));
     page.with("0", |_| {
@@ -148,7 +148,7 @@ fn apart(d: &Term) -> Option<(i64, i64)> {
 }
 
 /// 計算した式だけの行
-fn value_row(t: &Term) -> String {
+pub(super) fn value_row(t: &Term) -> String {
     match t.is_number() {
         true => text(t),
         false => said(format!("式のまま計算すると: {}", z_bar_words(t)), z_bar_latex(t)),
@@ -286,7 +286,7 @@ fn operators(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> 
 }
 
 /// 計算エンジンの文（z, z̄ のまま）
-fn engine(t: &Term) -> String {
+pub(super) fn engine(t: &Term) -> String {
     text(t).replace(BAR, "conj(z)").replace(Z, "z")
 }
 
@@ -306,7 +306,7 @@ fn function_term(page: &Page, m: &Map) -> Result<Term, String> {
 // ---- F_z と F_z̄ ----
 
 /// $F_z$（`bar` なら $F_{\bar z}$）の式
-fn slope(page: &Page, m: &Map, bar: bool) -> Result<Term, String> {
+pub(super) fn slope(page: &Page, m: &Map, bar: bool) -> Result<Term, String> {
     let f = function_term(page, m)?;
     let by = |v: &str| diff::diff(&f, v).map_err(|_| "この式の微分は、まだ計算できません".to_string());
     let t = if m.complex() {
@@ -320,7 +320,7 @@ fn slope(page: &Page, m: &Map, bar: bool) -> Result<Term, String> {
 }
 
 /// 字句 k から始まる $F_z$・$F_{\bar z}$・$\partial F/\partial z$・$\partial F/\partial\bar z$ の、名前・z̄ か・終わりの字句・添字の書き方か
-fn named_slope(s: &Scan, k: usize) -> Option<(String, bool, usize, bool)> {
+pub(super) fn named_slope(s: &Scan, k: usize) -> Option<(String, bool, usize, bool)> {
     let same = |a: usize, b: usize, want: &str| tight(&s.chars(s.start(a), s.end(b))) == want;
     let bar_of = |a: usize, b: usize| [("z", false), ("conj(z)", true)].iter().find(|w| same(a, b, w.0)).map(|w| w.1);
     match s.tok(k)? {
@@ -472,7 +472,7 @@ fn slopes(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
 // ---- 戻る点 ----
 
 /// `F^(-1)(…)` の 1 つ: 始まり・終わりの字句・集合の文
-fn fibre(s: &Scan, page: &Page, k: usize, counted: bool) -> Option<(usize, String)> {
+pub(super) fn fibre(s: &Scan, page: &Page, k: usize, counted: bool) -> Option<(usize, String)> {
     // # の後では (F)^(-1)(1,0) と届く
     let (name, k) = match (s.tok(k)?, s.tok(k + 1)?) {
         (Tok::Var(f), Tok::Caret) => (f, k + 1),
@@ -793,7 +793,7 @@ fn pointed(page: &Page, t: &str) -> Option<String> {
 // ---- 像の面積と縁 ----
 
 /// 文が $F(D)$ か（`E=F(D)` の名前でもよい）
-fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
+pub(super) fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
     let mut t = bare(t);
     for _ in 0..4 {
         match crate::views::set_of_sets::name_of(&t).and_then(|n| page.value(&n)) {
@@ -815,7 +815,7 @@ fn image_of(page: &Page, t: &str) -> Option<(Map, String)> {
 }
 
 /// 大小か等号 1 つの、両辺
-fn compared(line: &str) -> Option<(&str, &'static str, &str)> {
+pub(super) fn compared(line: &str) -> Option<(&str, &'static str, &str)> {
     let s = Scan::new(line)?;
     let k: Vec<usize> = (0..s.len_tokens()).filter(|&k| matches!(s.tok(k), Some(Tok::Rel(_))) && s.around(k).is_empty()).collect();
     let [k] = k[..] else { return None };
@@ -838,7 +838,7 @@ fn holds(x: f64, op: &str, y: f64, tol: f64) -> bool {
 }
 
 /// 数だけの文の値
-fn plain_number(page: &Page, t: &str) -> Result<f64, String> {
+pub(super) fn plain_number(page: &Page, t: &str) -> Result<f64, String> {
     page.with(t, |t| crate::equation::eval_constant_with(t, page.params).map(|v| v.0))
 }
 
@@ -911,6 +911,16 @@ fn areas(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
         let (mut out, mut from) = (String::new(), 0);
         for p in &spots {
             out.push_str(&s.chars(from, s.start(p.0)));
+            // 正則でない 1 次の複素関数 az+bz̄+c は、行列式の大きさ × D の面積
+            if p.2.complex() && !vanish::vanishes(&slope(page, &p.2, true)?) {
+                let det = neat(&commands::expand(&super::jacobian::determinant(page, &p.2.name)?));
+                if !det.is_number() {
+                    return Ok(None);
+                }
+                out.push_str(&format!("(abs({})*{{area}} ({}))", text(&det), p.3));
+                from = s.end(p.1);
+                continue;
+            }
             let args = if p.2.complex() || crate::views::set_of_sets::name_of(&p.3).is_some() { p.3.clone() } else { format!("⦃(x,y)∣(x,y)∈{}⦄", p.3) };
             let args = if p.3.contains('⦃') { p.3.clone() } else { args };
             out.push_str(&format!("{{area}} ({}({args}))", crate::views::written(&p.2.name)));
@@ -1035,4 +1045,82 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
 fn image_name(page: &Page, line: &str) -> Option<String> {
     let (a, _) = line.split_once('=')?;
     image_of(page, a).filter(|_| crate::views::set_of_sets::name_of(a).is_none()).map(|m| m.0.name)
+}
+
+/// 像だけの行 $F(D)$・$E=F(D)$・$\{f(z)\mid z\in D\}$・$\{w\mid\exists z\in D,\ f(z)=w\}$ の、写像の行の文と領域の文（写し方の図 [`crate::views::complex_map`]）
+pub(crate) fn image_row(line: &str, params: &crate::eval::Params) -> Option<(String, String)> {
+    image_in(&Page { lines: crate::expand::current_defs().views.lines().iter().map(|l| l.trim().to_string()).collect(), params }, line)
+}
+
+/// [`image_row`] を、一覧 `page` の中で
+pub(super) fn image_in(page: &Page, line: &str) -> Option<(String, String)> {
+    let line = line.trim();
+    // E=F(D) の E は、集合の名前だけ
+    let body = match line.split_once('=') {
+        Some((l, r)) if crate::views::set_of_sets::name_of(l).is_some() => r.trim(),
+        _ => line,
+    };
+    let page = Page { lines: page.lines.iter().filter(|l| l.as_str() != line).cloned().collect(), params: page.params };
+    if let Some((m, set)) = image_of(&page, body) {
+        return Some((format!("{}({})={}", crate::views::written(&m.name), m.args.join(","), m.body), set));
+    }
+    let inside = body.strip_prefix('⦃')?.strip_suffix('⦄')?;
+    let (left, cond) = inside.split_once('∣')?;
+    let (left, cond) = (left.trim(), bare(cond));
+    if cond.contains('∣') && !cond.contains('⦃') {
+        return None;
+    }
+    match crate::views::set_of_sets::name_of(left) {
+        // {w ∣ (w∈ℂ) ∧ ∃z∈D f(z)=w}
+        Some(w) => {
+            let s = Scan::new(&cond)?;
+            let k = (0..s.len_tokens()).find(|&k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "exists"))?;
+            let e = s.close(k + 1)?;
+            // 前に書けるのは w∈ℂ だけ
+            let before = tight(&s.until(k)).replace(['(', ')', '∧', ','], "");
+            if !before.is_empty() && before != format!("{w}∈ℂ") {
+                return None;
+            }
+            let range = s.chars(s.end(k + 1), s.start(e));
+            let (z, set) = range.split_once('∈')?;
+            let end = if before.is_empty() && s.tok(0) != Some(&Tok::LParen) { s.len() } else { s.chars(0, s.len()).trim_end().chars().count() };
+            let rest = s.chars(s.end(e), end);
+            let mut rest = rest.trim().to_string();
+            // 外側の (… ∧ (∃… f(z)=w)) の閉じ括弧
+            while rest.ends_with(')') && Scan::new(&rest).is_none_or(|r| (0..r.len_tokens()).filter(|&k| r.tok(k) == Some(&Tok::RParen)).count() > (0..r.len_tokens()).filter(|&k| r.tok(k) == Some(&Tok::LParen)).count()) {
+                rest.pop();
+            }
+            let (a, b) = sides(&rest)?;
+            let value = if tight(b) == w { a } else if tight(a) == w { b } else { return None };
+            unnamed(z.trim(), value, set.trim().to_string())
+        }
+        // {f(z) ∣ z∈D}・{z^2 ∣ z∈ℂ, |z|≤1}
+        None => {
+            let flat = tight(&cond);
+            let z = ["z", "w", "zeta"].into_iter().find(|z| flat.trim_start_matches('(').starts_with(&format!("{z}∈")))?;
+            let set = match flat.strip_prefix(&format!("{z}∈")).filter(|n| crate::views::set_of_sets::name_of(n).is_some()) {
+                Some(name) => name.to_string(),
+                None => format!("⦃{z}∣{cond}⦄"),
+            };
+            unnamed(z, left, set)
+        }
+    }
+}
+
+/// 名前の無い写像 $z\mapsto$ `value` の行の文（変数は z に直す）
+fn unnamed(z: &str, value: &str, set: String) -> Option<(String, String)> {
+    let s = Scan::new(value)?;
+    let mut out = String::new();
+    let mut from = 0;
+    let mut any = false;
+    for k in 0..s.len_tokens() {
+        if s.tok(k) == Some(&Tok::Var(z.into())) {
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push('z');
+            from = s.end(k);
+            any = true;
+        }
+    }
+    out.push_str(&s.chars(from, s.len()));
+    any.then(|| (format!("@conformal({})", out.trim()), set))
 }
