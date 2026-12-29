@@ -200,3 +200,49 @@
 文恒等式としては偽	@div (x^(2),xy)=2x
 真	@diff(x) (x^(2))+ @diff(y) (xy)=3x
 文恒等式としては偽	@diff(x) (x^(2))+ @diff(y) (xy)=2x
+# 27. 名高い等式・不等式（微積・確率・複素数・三角形）
+真	@forall(n∈ℕ) @int(x,0, pi)(sin (nx) sin (nx))=((pi)/(2))
+真	@forall(n∈ℕ) @int(x,0,2 pi)(cos (nx))=0
+真	f(x)=x^(2) ; @exists(c∈(0,2)) f'(c)=((f(2)-f(0))/(2))
+偽	f(x)=x^(2) ; @exists(c∈(0,2)) f'(c)=5
+非（真）	f(x)= abs(x) ; @exists(c∈(-1,2)) f'(c)=((f(2)-f(-1))/(3))
+真	@forall(x∈(0,∞)) ln x<=x-1
+偽	@forall(x∈(0,∞)) ln x<=x-2
+真	@forall(x∈ℝ) e^(x)>=1+x
+偽	@forall(x∈ℝ) e^(x)>=1+2x
+真	@forall(a∈(0,∞)) @forall(b∈(0,∞)) sqrt(ab)<=((a+b)/(2))
+偽	@forall(a∈(0,∞)) @forall(b∈(0,∞)) sqrt(ab)>=((a+b)/(2))
+真	@lim(n,∞) (1+((1)/(n)))^(n)=e
+偽	@lim(n,∞) (1+((2)/(n)))^(n)=e
+真	@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(6))
+偽	@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(8))
+真	@sum(k,0,∞) (((-1)^(k))/(2k+1))=((pi)/(4))
+真	@int(x,-∞,∞)(e^(-x^(2)))= sqrt(pi)
+真	@int(x,-∞,∞)(((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=1
+真	@int(x,-∞,∞)(x^(2)((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=1
+偽	@int(x,-∞,∞)(x^(2)((1)/(sqrt(2 pi)))e^(-((x^(2))/(2))))=2
+真	@int(x,0,∞)(x*2e^(-2x))=((1)/(2))
+真	@sum(k,0,∞) k ((2^(k)e^(-2))/(k!))=2
+偽	@sum(k,0,∞) k ((2^(k)e^(-2))/(k!))=1
+真	@sum(k,1,∞) k(1/3)(2/3)^(k-1)=3
+偽	@sum(k,1,∞) k(1/3)(2/3)^(k-1)=2
+真	z=3+4i ; z conj(z)= abs(z)^(2)
+真	@forall(z∈ℂ) z conj(z)= abs(z)^(2)
+真	@forall(z∈ℂ) z+ conj(z)=2 Re (z)
+偽	@forall(z∈ℂ) z+ conj(z)=2 Im (z)
+真	@forall(z∈ℂ) @forall(w∈ℂ) abs(zw)= abs(z) abs(w)
+偽	@forall(z∈ℂ) @forall(w∈ℂ) abs(z+w)= abs(z)+ abs(w)
+真	@forall(z∈ℂ) @forall(w∈ℂ) abs(z+w)<= abs(z)+ abs(w)
+真	@forall(t∈ℝ) e^(it)= cos t+i sin t
+偽	@forall(t∈ℝ) e^(it)= cos t-i sin t
+真	@sum(k,0,∞) ((i pi )^(k)/(k!))=-1
+真	@int(t,0,2 pi)(((1)/(2 pi))((e^(it))^(2)))=0
+真	A=(0,0) ; B=(4,0) ; C=(0,3) ; abs(A-B)^(2)+ abs(A-C)^(2)= abs(B-C)^(2)
+偽	A=(0,0) ; B=(4,0) ; C=(1,3) ; abs(A-B)^(2)+ abs(A-C)^(2)= abs(B-C)^(2)
+真	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) abs(p+q)^(2)+ abs(p-q)^(2)=2 abs(p)^(2)+2 abs(q)^(2)
+偽	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) abs(p+q)^(2)= abs(p)^(2)+ abs(q)^(2)
+真	@forall(p∈ℝ^(2)) @forall(q∈ℝ^(2)) (p*q)^(2)<=(p*p)(q*q)
+真	@int(t,0,1)(sqrt(1+(2t)^(2)))=((sqrt(5))/(2))+((ln (2+ sqrt(5)))/(4))
+真	@int(x,-2,2)(pi (4-x^(2)))=((32 pi)/(3))
+真	@int(z,0,1)( pi (1-z)^(2))=((pi)/(3))
+真	@int(u,0, pi)(@int(v,0,2 pi)(sin u))=4 pi
