@@ -24,7 +24,7 @@ function plainEquation(source: string): { name: string; rhs: string } | null {
 
 /** 媒介変数・座標の角と同じ字のベクトルと行列 `u=(1,1,1)^(T)`・`v=⟦1;2⟧`・`rho=⟦1,0;0,1⟧`（右辺に座標・媒介変数が無い。計算エンジンも定義と読む） */
 function letterVector(name: string, rhs: string): boolean {
-  return /^(?:[uvw]|theta|phi|rho)$/.test(name) && hasVectorOrMatrix(rhs) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
+  return /^(?:[uvw]|theta|phi|rho)$/.test(name) && (hasVectorOrMatrix(rhs) || rhs.search(BASIS_WORD) >= 0) && ![...namesUsed(rhs)].some((n) => /^(?:[xyzwtuv]|theta|phi)$/.test(n))
 }
 
 /** 環を書いて決めた元 `q=1+2i∈ {vec_H}`・`q=e^(…) in {vec_H}`・`p=1+3ε in ℝ[ε]/(ε^2)`（計算エンジンの textbook/hypercomplex.rs と同じ形）の名前 */
@@ -60,9 +60,13 @@ function hasVectorOrMatrix(text: string): boolean {
 /** 大きさか番号を書いた単位行列 `I_2`・零行列 `O_(2×3)`・行列単位 `E_12`（後ろに括弧が続く `I_2(x)` は特殊関数） */
 const MATRIX_WORD = /(?<![A-Za-z{@_])(?:([IO]_?[2-9])(?![\d(])(?!\s*\()|(E_?[1-9][1-9])(?!\d)(?!\s*\()|(O)_\()/g
 
-/** 式が、大きさを書いた単位行列・零行列・行列単位か、全部 1 のベクトル `{ones}` を使うか（同じ名前の定義・スライダー `taken` があれば、そちら） */
+/** 標準基底 `e_1`・その積 `e_12`（`ae_1` は a と e_1 の積。`{name_e_1}` のような名前の中は除く） */
+const BASIS_WORD = /(?<![{@_])e_([1-9]{1,6})(?![\w(}])/g
+
+/** 式が、大きさを書いた単位行列・零行列・行列単位か、全部 1 のベクトル `{ones}`・標準基底 `e_1` を使うか（同じ名前の定義・スライダー `taken` があれば、そちら） */
 function hasMatrixWord(text: string, taken: ReadonlySet<string>): boolean {
   if (text.includes('{ones}')) return true
+  if (!taken.has('e') && [...text.matchAll(BASIS_WORD)].some((m) => !taken.has(`e${m[1]}`))) return true
   return [...text.matchAll(MATRIX_WORD)].some((m) => {
     const name = (m[1] ?? m[2] ?? m[3]).replace('_', '')
     return !taken.has(name) && !taken.has(name[0])
@@ -182,7 +186,7 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
  */
 export function dependentParamNames(sources: readonly (string | null)[], known: Iterable<string>): (string | null)[] {
   const names = new Set(known)
-  const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
+  const rows = sources.map((s) => (s === null ? null : plainEquation(s))).map((r) => (r && NOT_DEFINABLE.test(r.name) ? null : r))
   const uses = rows.map((r) => (r ? [...namesUsed(r.rhs)].filter((n) => !/^(?:e|i|pi)$/.test(n)) : []))
   const out: (string | null)[] = rows.map(() => null)
   for (let more = true; more; ) {

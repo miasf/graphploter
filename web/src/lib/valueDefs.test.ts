@@ -72,6 +72,10 @@ for (const g of GREEK) {
   check(`数の ${g} は定義でない`, vectors(['\\' + g + raw`=\frac12`, 'B=2\\' + g]), [null, null])
 }
 check('番号の付いたギリシャ文字', vectors([raw`\sigma_1=\begin{pmatrix}0&1\\1&0\end{pmatrix}`, raw`\alpha_2=(1,2)`, raw`M=2\sigma_1`, raw`b=3\alpha_2`, raw`c=3\alpha_3`]), ['sigma1', 'alpha2', 'M', 'b', null])
+// 標準基底だけで書いた行
+check('標準基底', vectors(['v=e_1+e_2', 'w=ae_1', raw`M=e_1\otimes e_2`, raw`\psi=\cos(a)e_1\otimes e_1+\sin(a)e_2\otimes e_2`, raw`\sigma=e_{12}`, 'b=2v']), ['v', 'w', 'M', 'psi', 'sigma', 'b'])
+check('スライダー e_1 の倍', dependent(['w=2e_1'], ['e1']), [null])
+check('e_1 がスライダー', valueDefinitionNames(['q=2e_1', 'p=e^2', 'r=2e_n'].map((r) => latexToText(r)), [], ['e1']), [null, null, null])
 check('角を使う曲線', vectors([raw`\rho=(\cos\theta,1)`, raw`\theta=(x,1)`]), [null, null])
 check('スライダーを使う μ', dependent([raw`\mu=2a`, raw`\sigma=\mu+1`], ['a']), ['mu', 'sigma'])
 
