@@ -525,3 +525,18 @@ fn neighbours_stay_right() {
     values(&texts(&with(set, &[("{count} (T)", "8"), ("T_(2,2,1)", "4")])));
     values(&texts(&with("A=⟦1,2;3,4⟧ ; T=A⊗A", &[("T_23", "6"), ("T_(2,3)", "6"), ("T_(4,4)", "16")])));
 }
+
+/// 教科書の定義 $u\otimes v=uv^{\mathsf T}$: ⊗ で作った成分を、相手が同じ大きさの行列のときだけ行列の形に並べて比べる
+#[test]
+fn the_product_of_two_vectors_is_the_matrix_u_v_transposed() {
+    let (a, b) = ("u=(1,2) ; v=(3,1)", "p=(1,0,2) ; q=(5,-1)");
+    let kind = |t: String| whole(&t).split(' ').next().unwrap_or_default().to_string();
+    for t in [format!("{a} ; u⊗v=uv^(T)"), format!("{a} ; uv^(T)=u⊗v"), format!("{a} ; u⊗v=⟦3,1;6,2⟧"), format!("{a} ; A=u⊗v ; A=uv^(T)"), format!("{b} ; p⊗q=pq^(T)"), format!("{a} ; u⊗v-v⊗u=uv^(T)-vu^(T)"), format!("{a} ; 2u⊗v=2uv^(T)")] {
+        assert_eq!(kind(t.clone()), "成り立つ（真）", "{t}");
+    }
+    for t in [format!("{a} ; u⊗v=vu^(T)"), format!("{a} ; u⊗v=⟦3,6;1,2⟧"), format!("{b} ; p⊗q=2pq^(T)"), format!("{a} ; u⊗v+v⊗u=uv^(T)")] {
+        assert!(kind(t.clone()).starts_with("成り立たない（偽）"), "{t}: {}", whole(&t));
+    }
+    // 大きさの合わない行列・ただの 4 つ組とは、今までどおり比べない
+    assert!(whole(&format!("{b} ; p⊗q=qp^(T)")).starts_with("誤り") && whole("(3,1,6,2)=⟦3,1;6,2⟧").starts_with("誤り"));
+}

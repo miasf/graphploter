@@ -14380,7 +14380,7 @@ impl<'a> Expander<'a> {
     pub(crate) fn bin(&mut self, op: BinOp, a: Val, b: Val, whole: &Expr) -> Result<Val, String> {
         let mk = |a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
         Ok(match (a, b) {
-            (Val::S(a), Val::S(b)) => match linalg::binary(op, &a, &b)? {
+            (Val::S(a), Val::S(b)) => match self.tensor_sides(op, whole, &a, &b).map_or_else(|| linalg::binary(op, &a, &b), |(a, b)| linalg::binary(op, &a, &b))? {
                 Some(v) => Val::S(v),
                 // e^{1000}/(e^{1000}+e^{1001}) は、∞/∞ にならない形に
                 None if op == BinOp::Div => Val::S(crate::views::tensor_uses::weights::steady(self, &a, &b).unwrap_or_else(|| mk(a, b))),
