@@ -77,6 +77,10 @@ fn operator(s: &Scan, k: usize) -> Option<usize> {
         return None;
     }
     let close = s.close(k)?;
+    // 括弧をくくり直しただけの ((∂_x + y)) は、中の括弧だけを見る（1 段ごとに中を 2 回ずつ調べると、30 段で終わらない）
+    if s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1) == Some(close.wrapping_sub(1)) {
+        return operator(s, k + 1).map(|_| power(s, close + 1).0);
+    }
     terms(s, k, close).iter().any(|t| tail(s, t.1, t.2).is_some()).then(|| power(s, close + 1).0)
 }
 

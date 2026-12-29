@@ -207,3 +207,11 @@ fn a_brownian_path_does_not_depend_on_what_was_asked_before() {
     assert_ne!(first, value(1.01));
     assert_eq!(first.to_bits(), value(1.0).to_bits());
 }
+
+/// 括弧を何重にもくくった微分（前は、段の数だけ時間が 2 倍になった）と、何千倍にも引き伸ばす写像の群の図（前は、分け続けてメモリがあふれた）
+#[test]
+fn nested_operators_and_stretching_maps_finish() {
+    let deep = format!("{}@diff(r) x{}", "(".repeat(200), ")".repeat(200));
+    let _ = roomy(move || row(&deep));
+    let _ = roomy(|| row("$c=10 ; S= ⦃(x,y)∣(x-0.5)^(2)+y^(2)<=0.015⦄ ; h(x,y)=(y,-x+2cy+y^(2)) ; {act} (S,h)"));
+}
