@@ -45,10 +45,13 @@
     onTour: () => void
     /** 超立方体を 6 つの向きで比べる札（NdSix.svelte）を開く */
     onSix: () => void
+    /** 2 つの見方を並べて比べているか（CompareBar.svelte） */
+    comparing: boolean
+    onCompare: () => void
     /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
     covered: boolean
   }
-  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onEye, onHome, onMany, onSliceAt, onTour, onSix, covered }: Props = $props()
+  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onEye, onHome, onMany, onSliceAt, onTour, onSix, comparing, onCompare, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -137,6 +140,7 @@
       {/if}
       {#if view && !isMany(view) && !flat}<button class="item" role="menuitem" onclick={() => { open = false; onTour() }}>向きを巡る・探す・覚える…</button>{/if}
       {#if !view && !flat}<button class="item six" role="menuitemcheckbox" aria-checked={measuring} title="奥にある物も手前の物も同じ長さに描く平行投影。遠近感の強さは覚えたまま" onclick={() => { onMeasure(!measuring); open = false; button?.focus() }}>{measuring ? '計測を終わる（遠近感を戻す）' : '計測（遠近感を外す）'}</button>{/if}
+      {#if !flat}<button class="item six" role="menuitemcheckbox" aria-checked={comparing} title="図を 2 枚に並べる。右は、遠近感なし・上から・横から{view ? '・前の回転・軸の入れ替え・覚えた向き' : ''}から選ぶ" onclick={() => { onCompare(); open = false; button?.focus() }}>{comparing ? '見方を比べるのを終わる' : '見方を比べる'}</button>{/if}
       <p>見方だけが変わります。式・回転・断面の値は、そのまま残ります</p>
     </div>
   {/if}

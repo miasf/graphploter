@@ -1,6 +1,7 @@
 // サンプル（タップすると式が一覧に追加される例）
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
+import type { CompareView } from './compareView.ts'
 // 文書 23 の新しい欄（1 欄 1 ファイル。D6）
 import { COMPLEX_SOURCES } from './samples/complexSources.ts'
 import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
@@ -81,6 +82,8 @@ export interface Sample {
   playFrames?: boolean
   /** 2D 表示にする */
   flat?: boolean
+  /** 4D 以上の空間から見て、2 つの見方を並べて開く例（ndView.ts・compareView.ts）。n は見る次元 */
+  beside?: { n: number; compare: CompareView }
   /**
    * 座標系で描く例（計画 9 章）。追加する式を、この座標系（用意した座標系。同じものがあれば使い回す）で描く。
    * morph は移行のスライダーの値、play なら移行を再生する、flat なら 2D 表示にする
@@ -3565,6 +3568,16 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
             latex: String.raw`(\cos t_1, \sin t_1, \cos t_2, \sin t_2)`,
             options: { color: '#6042a6', opacity: 0.7, grid: { enabled: true, x: 1, y: 1, z: 0, u: 16, v: 16, w: 16, width: 1 }, ranges: { t1: TWO_PI, t2: TWO_PI } },
           },
+        ],
+      },
+      {
+        label: '重なって見える 2 つの輪 — w だけが a と −a で違う。左の透視では大きさが分かれ、右の「透視なし」ではぴったり重なる（a を動かす）',
+        view: { dims: 4, half: 3 },
+        beside: { n: 4, compare: { v: 1, with: 'look' } },
+        items: [
+          { latex: 'a=2', param: 'a', options: { slider: { min: 0, max: 3, step: 0.1, stepExpr: '0.1', complex: false, stack: false } } },
+          { latex: String.raw`\left(2\cos t,2\sin t,\sin 2t,a\right)`, options: { color: '#c74440', lineWidth: 4, ranges: { t: TWO_PI } } },
+          { latex: String.raw`\left(2\cos t,2\sin t,\sin 2t,-a\right)`, options: { color: '#2d70b3', lineWidth: 4, ranges: { t: TWO_PI } } },
         ],
       },
     ],
