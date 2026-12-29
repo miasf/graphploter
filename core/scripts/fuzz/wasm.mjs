@@ -83,7 +83,14 @@ async function main() {
   // Chrome のスタックは 1 MB ほど（Node の Worker の既定は 4 MB）
   const start = async () => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { module }, resourceLimits: { stackSizeMb: 1 } })
-    await new Promise((ok, no) => (w.once('message', ok), w.once('error', no)))
+    // 受け取る関数は 1 度だけ付け、1 行ごとに中身を替える（removeAllListeners は、Worker の中の受け口まで外してしまう）
+    w.answer = () => {}
+    await new Promise((ok) => {
+      w.answer = ok
+      w.on('message', (x) => w.answer(x))
+      w.on('error', (e) => w.answer({ kind: 'died', text: e.message }))
+      w.on('exit', () => w.answer({ kind: 'died', text: '' }))
+    })
     return w
   }
   const lane = async () => {
@@ -91,11 +98,9 @@ async function main() {
     for (let k; (k = next++) < lines.length; ) {
       const t = performance.now()
       const r = await new Promise((done) => {
-        const end = (x) => (clearTimeout(timer), w.removeAllListeners(), done(x))
+        const end = (x) => (clearTimeout(timer), done(x))
         const timer = setTimeout(() => end({ kind: 'time', text: '' }), secs * 1000)
-        w.once('message', end)
-        w.once('error', (e) => end({ kind: 'died', text: e.message }))
-        w.once('exit', () => end({ kind: 'died', text: '' }))
+        w.answer = end
         w.postMessage(lines[k])
       })
       if (r.bytes > mem * 1e6 && ['ok', 'err'].includes(r.kind)) r.kind = 'memory'
