@@ -125,6 +125,10 @@ const names: [string, string | null][] = [
   [String.raw`N_{i,0}(t)=1`, 'N'],
   [String.raw`P_{0,1}=(0,1,0)`, 'P'],
   [String.raw`B_2^3(t)>0`, null],
+  // 写像から決まる計量（core/src/derivatives/induced.rs）
+  [String.raw`g=(DS)^\top DS`, 'g'],
+  [String.raw`g_{ij}=\partial_iS\cdot\partial_jS`, 'g'],
+  [String.raw`G=A^\top A`, null],
   // 番号の座標の宣言（core/src/numbered.rs）
   [String.raw`x\in\mathbb{R}^5`, 'x'],
   [String.raw`(x_1,\dots,x_n)\in\mathbb R^n`, 'x'],
@@ -147,6 +151,8 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     if (/^[A-Za-z]_(?:[a-z]|\{[a-z]{2,}\})=.*,\\quad |^[fg]_(?:n|\{n\+1\})\(x\)=|^p\\in D$|^C_\{ij\}=\\sum_k/.test(it.latex)) return false
     // 番号の付いたテンソル T_{ijk}=…（samples/views/tensors.ts）の名前 T も正しい
     if (/^[A-Z]_\{ijk\}=/.test(it.latex) || /^T=.*\\otimes.*\\otimes/.test(it.latex)) return false
+    // 曲面から決まる計量 g_{ij}=∂_iS·∂_jS（samples/views/tensorFields.ts）の名前 g も正しい
+    if (it.latex.startsWith('g_{ij}=')) return false
     // 番号 2 つの関数 ψ_{j,k}(x)=…・B_i^n(t)=… と点 P_{0,1}=…（core/src/textbook/two_indices.rs）も、名前が正しい
     if (/^(?:[A-Zc]|\\psi)_(?:\{\w,\w\}|i\^n)(?:\\left\(\w\\right\))?=/.test(it.latex) && !/_\{1\\le/.test(it.latex)) return false
     // 宣言 Z∈ℂ³・s∈ℂ、体 K=ℚ(√2)、群の台 G=ℤ/4ℤ、番号の付いた作用素 (T_af)(x)=…（samples/declared.ts）も、名前が正しい

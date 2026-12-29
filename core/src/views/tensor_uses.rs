@@ -118,6 +118,12 @@ pub(crate) fn spectral(e: &crate::parser::Expr, v: &str) -> bool {
     found.get()
 }
 
+/// 計量の行 `ds^(2)=…`・`g_(ij)=…`・`g=⟦…⟧`・`g=dx^(2)+…`・`g=J^(T)J` か（重力の g=9.8 は違う）
+fn metric(line: &str) -> bool {
+    let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    t.starts_with("ds^(2)=") || t.starts_with("g_(") && t.contains(")=") || t.strip_prefix("g=").is_some_and(|r| ["⟦", "^(2)", "^(T)", "@bdiff("].iter().any(|w| r.contains(w)))
+}
+
 /// 式の一覧の行 `src` とこれから読む行 `rows` の、添字と偏微分の書き方をそろえる（`generic::install` の頭。変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(String, Told)> {
     let all = |f: &dyn Fn(&str) -> bool| src.lines().chain(rows.iter().map(String::as_str)).any(f);
@@ -196,8 +202,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
     }
     // ∂u_i/∂x_j・∇u
     let whole: Vec<String> = lines.iter().chain(own.iter().filter(|r| !lines.contains(r))).cloned().collect();
+    // 計量の行がある一覧の ∂_iw_j・g_{ij}V^iV^j は、接続と曲率の側（derivatives/covariant）が読む
+    let curved = whole.iter().any(|l| metric(l));
     let last = lines.len();
-    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
+    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate().filter(|_| !curved) {
         if let Some(c) = strain::change(l, &whole, params) {
             *l = c.text;
             hit = true;
@@ -206,7 +214,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
     }
     // 番号 3 つ以上の成分の縮約 σ_{ij}=C_{ijkl}ε_{kl}・τ_{nm}=σ_{ij}n_im_j・∂u_k/∂x_i ∂u_k/∂x_j
     let last = lines.len();
-    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate() {
+    for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate().filter(|_| !curved) {
         if let Some((t, v)) = crate::textbook::entries::open_sums(l, params) {
             *l = t;
             hit = true;

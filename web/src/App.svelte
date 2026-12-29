@@ -88,7 +88,7 @@
   import { clashNotice, nameClashes, savePendingSample, sliderKey, takePendingSample, type RowNames } from './lib/sampleClash'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
-  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
+  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, metricRow, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
@@ -10888,8 +10888,17 @@
     const head = /^\s*(rho|phi)\s*=|^\s*\{?(rho|phi|theta)\}?_\([^()]*\)\s*=/.exec(text)
     if (head && (head[2] || valueDefs.get(item.id) === head[1])) defined.add(head[1] ?? head[2])
     const nonCoord = new Set<string>()
+    let metric = false
     for (const it of items) {
       if (it === item) continue
+      // 計量の行がある一覧の g_{ij}V^iV^j=1+4r²・K=1/r² の r は、計量の座標（曲線の式でない）
+      if (!metric && /^\s*(?:ds|g)/.test(it.latex)) {
+        try {
+          metric = metricRow(rowText(it.latex, it.view))
+        } catch {
+          // 変換できない行は使わない
+        }
+      }
       const d = defNameOf(it)
       if (d) defined.add(d)
       if (it.param) defined.add(it.param.name)
@@ -10902,7 +10911,7 @@
         }
       }
     }
-    return autoCoord(text, flat, defined, nonCoord, !!item.slider.added)
+    return autoCoord(text, flat, defined, nonCoord, !!item.slider.added, metric)
   }
 
   /** パラメータになっていても座標系の自動の判定を決め直す名前（座標の名前の定数の行。D14） */

@@ -387,6 +387,27 @@ export function nonCoordUses(text: string): Set<string> {
   return out
 }
 
+/** 計量を決める行（計算エンジン用の式）か: `ds²=dr²+…`・`g=⟦…⟧`・`g=dx²+…`・`g_{ij}=∂_iS·∂_jS`・`g=J^⊤J` */
+export function metricRow(text: string): boolean {
+  const t = text.trim()
+  if (/^ds\^\(2\)\s*=/.test(t)) return true
+  const body = /^g\s*(?:\([^()]*\)|_\([a-z ]+\))?\s*=(.*)$/.exec(t)?.[1]
+  return body !== undefined && !/∫|@int/.test(body) && /⟦|@diff\(|\^\(T\)|(?:^|[^A-Za-z{_])d\s*(?:[a-z]\b|[a-z]\^|theta|phi|rho)/.test(body)
+}
+
+/**
+ * 計量の行がある一覧の、計量から決まる量の主張（番号の付いた量 `g_{ij}V^iV^j`・∇・Δ・Γ・曲率 `K=…`・`R=…`）か。
+ * 中の r・θ は計量の座標の名前で、極座標の曲線の式ではない（`r=1+cos θ` は今までどおり曲線）
+ */
+function metricClaim(t: string): boolean {
+  if (/[<>≤≥]/.test(t) || /^(?:r|theta|z)\s*=/.test(t)) return false
+  if (/@bdiff\(|@backdiff\(|@lap\b|@det\b|\{Gamma\}|\{Ric\}|\{Riem\}|\{(?:tilde|bar|hat)_g\}|\^\(T\)|^⟦\s*\w\s*;/.test(t)) return true
+  if (/\bg\s*(?:_\d\d|[_^]\([^()]*\))|\bR\s*(?:_\d\d|_\([^()]*\))/.test(t)) return true
+  // V_i V^i: 番号の文字が、名前の上と下に 1 回ずつ
+  if ([...t.matchAll(/[A-Za-z}]_\(([a-z])\)/g)].some((m) => t.includes(`^(${m[1]})`))) return true
+  return /^[KR]\s*=/.test(t) || /=\s*[KR]$/.test(t)
+}
+
 /** 自動の座標系: 座標の名前（計算エンジン用）・写像（変数は x, y, z）・範囲を書く角度 */
 export interface AutoCoord {
   kind: AutoCoordKind
@@ -493,10 +514,11 @@ function withoutTotient(t: string): string {
  * `defined` は、パラメータ・定義の名前（同じ名前があれば自動にしない）。
  * 関係（=・<・≤ など）の無い式・組 (…) の式・関数の定義 f(θ) = … と、
  * 集合の書き方の中で r・θ などが束縛されている（範囲の条件に出る）式（媒介変数の領域。#282）は対象外。
+ * `metric` は、一覧に計量の行があるか（[`metricRow`]。計量から決まる量の主張は対象外）。
  * 座標の名前を左辺にした定数の行（r = 0.5）は、ほかの見えている行がその名前を座標でない意味で使っている（`nonCoord`。[`nonCoordUses`]）か、
  * 「スライダーを追加」で足した行（`addedSlider`）ならパラメータ（対象外。文書 21 の D14）
  */
-export function autoCoord(text: string, flat: boolean, defined: Set<string>, nonCoord: ReadonlySet<string> = new Set(), addedSlider = false): AutoCoord | null {
+export function autoCoord(text: string, flat: boolean, defined: Set<string>, nonCoord: ReadonlySet<string> = new Set(), addedSlider = false, metric = false): AutoCoord | null {
   const t = text.trim()
   // 文の定義 P(r) :⇔ r > 0（文書 31 の LF4）の r も座標ではない
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
@@ -508,6 +530,9 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (!defined.has('d') && /(?:^|[^A-Za-z{_])d\s*(?:[A-Za-z(⟦]|\{)/.test(t) && /∧|⟦|\^\(-1\)|^(?:theta|phi)\s*=/.test(t)) return null
   // 計量の行 ds²=… と、クリストッフェル記号・共変微分の等式の r・θ は、計量の座標の名前（core/src/derivatives/covariant.rs が真偽を答える）
   if (/^ds\^\(2\)\s*=|\{Gamma\}\s*(?:_\d+)?\s*[_^]\(|@bdiff\((?:\{?\w+\}?\s*'|[A-Zijk])|@bdiff\((?:r|theta|phi)\)\s*[A-Zg](?![a-z])/.test(t)) return null
+  if (metric && metricClaim(t)) return null
+  // 引き戻した計量の行列 J^⊤J=⟦1,0;0,r²⟧ は、行列の等式
+  if (/\^\(T\)/.test(t) && t.includes('⟦')) return null
   // r・θ で偏微分した式の等式（ヤコビアン ∂x/∂r ∂y/∂θ − … = r、極座標のラプラシアン = 0）は、曲線の式でなく主張（z = ∂f/∂r・r = … は図）
   if (/@diff\((?:r|theta|phi|rho)\b/.test(t) && !/^\{?\w+\}?\s*=/.test(t) && !/[<>≤≥]/.test(t) && !/@diff\((?:theta|phi)\)\s*(?:r|rho)\b/.test(t)) return null
   const own = coordConstantName(t)

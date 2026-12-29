@@ -841,7 +841,14 @@ impl Book<'_> {
             };
             let Some((f, mut end)) = one else {
                 // 係数の括弧は、中を見ずに写す
-                let end = if t.tok(k) == Some(&Tok::LParen) { t.close(k).filter(|e| *e < b)? + 1 } else { k + 1 };
+                // f(r)^2 の f(r) は、ひと続きで（f だけを写すと、引数を書かない名前と見て f(r)·(r)^2 になる）
+                let end = if t.tok(k) == Some(&Tok::LParen) {
+                    t.close(k).filter(|e| *e < b)? + 1
+                } else if t.tok(k + 1) == Some(&Tok::LParen) && k + 1 < b && t.var(k).is_some() && self.calls(t, k) {
+                    t.close(k + 1).filter(|e| *e < b)? + 1
+                } else {
+                    k + 1
+                };
                 if after && !matches!(t.tok(k), Some(Tok::Star | Tok::Slash)) {
                     coef.push('*');
                 }

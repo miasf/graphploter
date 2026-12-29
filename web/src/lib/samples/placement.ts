@@ -30,6 +30,7 @@ import { SAMPLES as TENSOR_RANKS } from './views/tensorRanks.ts'
 import { SAMPLES as TENSOR_PICTURE } from './views/tensorPicture.ts'
 import { SAMPLES as TENSORS } from './views/tensors.ts'
 import { SAMPLES as TENSOR_USES } from './views/tensorUses.ts'
+import { SAMPLES as TENSOR_FIELDS } from './views/tensorFields.ts'
 import { SAMPLES as UNBOUNDED } from './views/unbounded.ts'
 import { SAMPLES as WALSH } from './views/walsh.ts'
 import { SAMPLES as TRUTH_FORMS } from './views/truthForms.ts'
@@ -38,7 +39,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
   act: ACT, areas: AREAS, chanceExpansions: CHANCE_EXPANSIONS, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, fibres: FIBRES, modal: MODAL, partialSums: PARTIAL_SUMS,
-  mappings: MAPPINGS, networks: NETWORKS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensorPicture: TENSOR_PICTURE, tensorRanks: TENSOR_RANKS, tensors: TENSORS, tensorUses: TENSOR_USES, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
+  mappings: MAPPINGS, networks: NETWORKS, permutation: PERMUTATION, products: PRODUCTS, setAlgebra: SET_ALGEBRA, shorthand: SHORTHAND, tensorFields: TENSOR_FIELDS, tensorPicture: TENSOR_PICTURE, tensorRanks: TENSOR_RANKS, tensors: TENSORS, tensorUses: TENSOR_USES, truthForms: TRUTH_FORMS, unbounded: UNBOUNDED, walsh: WALSH, waveform: WAVEFORM,
 }
 
 export type Rule =
@@ -1363,6 +1364,8 @@ export const PLACEMENT: readonly Placement[] = [
       // 2 枚の行列を混ぜる図・足す軸の内訳（views/tensorPicture.ts）
       { old: 'ベクトル・行列', file: 'tensorPicture' },
       { old: '確率・統計・情報', file: 'tensorUses' }, { old: '数値計算と信号', file: 'tensorUses' },
+      // 点ごとの行列（テンソル場）: 基底と長さ・主軸・光円錐・曲面の曲率
+      { old: 'ベクトル・行列', file: 'tensorFields' },
     ],
   },
   {

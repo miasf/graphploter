@@ -48,8 +48,22 @@ pub(crate) fn raised(s: &str) -> Option<String> {
 
 /// 分数の上下・根号の中を、要るときだけ括弧で囲む
 fn wrapped(s: &str, tight: bool) -> String {
-    let one = s.chars().all(|c| c.is_alphanumeric() || "′πφδεψ⁰¹²³⁴⁵⁶⁷⁸⁹".contains(c)) && (!tight || s.chars().filter(|c| c.is_alphabetic()).count() <= 1);
+    // 分母の 4M は、3/4M だと (3/4)M とも読めるので囲む
+    let product = s.chars().filter(|c| c.is_alphabetic()).count() > 1 || (s.starts_with(|c: char| c.is_ascii_digit()) && s.chars().any(char::is_alphabetic));
+    let one = s.chars().all(|c| c.is_alphanumeric() || "′πφδεψ⁰¹²³⁴⁵⁶⁷⁸⁹".contains(c)) && !(tight && product);
     if one { s.into() } else { format!("({s})") }
+}
+
+/// 座標の θ・φ の文字を、命令の形の名前に
+pub(super) fn greek(t: &Term) -> Term {
+    let mut names = Vec::new();
+    crate::exact::solve::collect_syms(t, &mut names);
+    names.sort();
+    names.dedup();
+    names.iter().fold(t.clone(), |t, n| {
+        let l = crate::exact::boolean::name_latex(n);
+        if l == *n { t } else { crate::exact::diff::subst(&t, n, &Term::Sym(format!("{{{l}}}"))) }
+    })
 }
 
 /// LaTeX の式を、地の文の形に（分数・根号・指数・積分・ギリシャ文字）。知らない命令があれば None

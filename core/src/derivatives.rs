@@ -25,6 +25,7 @@
 //! | [`repeated`] | 階数が文字の $D^kf(a)[h,\dots,h]$ と、多重指数の和 $\sum_{\lvert\alpha\rvert\le N}$（[`crate::textbook::open`] が先に呼ぶ） |
 //! | [`ratio`] | 文字でないもので微分する $\frac{df}{dg}$・$\frac{d\ln f}{d\ln x}$、シュワルツ微分 $\{f,x\}$、差分商 $f[a,b,c]$、$f_{xy}(1,2)$ |
 //! | [`covariant`] | 計量から決まる $\Gamma^k_{ij}$・$\nabla_XY$・$\nabla_iV^j$・$\frac D{dt}\dot\gamma$、ベクトル場を関数に掛ける $X(f)$、流れの引き戻しの極限 |
+//! | [`induced`] | 写像から決まる計量 $g=J^\top J$・$g_{ij}=\partial_iS\cdot\partial_jS$・$g=S^*h$ を、成分の行に |
 //! | [`fields`] | 微分作用素で書いたベクトル場 $X=-y\,\partial_x+x\,\partial_y$ |
 //! | [`spectral`] | 擬微分作用素 $|D|u$・$(-\Delta)^su$・$(1-\Delta)^{-1}u$・$[D,x]u$ と、$\int\dots\,d\xi$ の文字 |
 //! | [`measures`] | 密度の比 $\frac{d\nu}{d\lambda}=\frac{d\nu}{d\mu}\frac{d\mu}{d\lambda}$・動く端の区間の測度 $\nu((x-r,x+r))$・$\nu'(x)$ |
@@ -76,6 +77,7 @@ mod formal;
 mod formula;
 mod functional;
 mod held;
+pub(crate) mod induced;
 mod letters;
 mod matrix;
 pub(crate) mod measures;
@@ -166,7 +168,8 @@ pub(crate) fn argument_names(src: &str, rows: &mut [String], params: &crate::eva
 
 /// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
 pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if (maybe(line) || line.contains("_(")) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+    // K=1/a^2（計量の行から決まる曲率の主張）は、その行を読むときに
+    if (maybe(line) || line.contains("_(")) && definition(line, sheet).is_some() && !covariant::asserts(line, sheet) { read(line, sheet, notes) } else { Ok(None) }
 }
 
 /// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
@@ -292,11 +295,12 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 
 /// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
 fn maybe(line: &str) -> bool {
-    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
+    line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || covariant::hinted_by_metric(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
 pub(crate) use ahead::{open as ahead, told};
 pub(crate) use names::open as names;
+pub(crate) use covariant::places::told as places;
 use subgradient::not_above;
 
 thread_local! {

@@ -3732,6 +3732,11 @@ class Converter {
           this.out += ' {vol}'
           return
         }
+        // リッチ・リーマンの曲率 \mathrm{Ric}_{ij} は、\operatorname{Ric}_{ij} と同じ
+        if (name === 'mathrm' && (s === 'Ric' || s === 'Riem')) {
+          this.out += ` {${s}}`
+          return
+        }
         // 縦棒 1 本の条件 \operatorname{Var}(X|Y)（文書 36 の RG1）
         if (s === 'Var') this.conditionBar(this.i)
         // 指示関数 \mathbf{1}_A(x)（文書 21 の RD3）
@@ -4247,7 +4252,11 @@ class Converter {
           if (this.toks[this.i++] === '_') sub = this.arg()
           else sup = this.arg()
         }
-        // クロネッカーの \delta^i_j（文書 39 の WF1）は \delta_{ij} と同じ
+        // クロネッカーの \delta^i_j（文書 39 の WF1）は \delta_{ij} と同じ。\delta^i{}_j も
+        if (name === 'delta' && sub === null && sup !== null && this.peek() === '{' && this.toks[this.i + 1] === '}' && this.toks[this.i + 2] === '_') {
+          this.i += 3
+          sub = this.arg()
+        }
         if (name === 'delta' && sub !== null && sup !== null && /^[a-z]$/.test(sub.trim()) && /^[a-z]$/.test(sup.trim())) {
           this.out += ` @cdiff(${sup.trim()}${sub.trim()}) `
           return
@@ -4303,6 +4312,12 @@ class Converter {
         const v = (cut < 0 ? sub : sub.slice(0, cut)).trim()
         const h = cut < 0 ? '' : sub.slice(cut + 1).trim()
         // 曲線の速度に沿った共変微分 \nabla_{\dot\gamma}\dot\gamma・\nabla_{c'}c'
+        // 番号と座標の微分に沿った共変微分 \nabla_1V^2・\nabla_{\partial_r}V
+        const basis = name === 'nabla' && cut < 0 && sup === null ? /^@diff\((\w+)\)$/.exec(v)?.[1] : undefined
+        if (basis || (name === 'nabla' && cut < 0 && sup === null && /^[1-9]$/.test(v))) {
+          this.out += ` @bdiff(${basis ?? v}) `
+          return
+        }
         const speed = name === 'nabla' && cut < 0 && sup === null && /^(?:\{\w+\}|[A-Za-z])\s*'(?:\(\w\))?$/.test(v)
         if (!speed && !/^[A-Za-z]\w*$/.test(v)) throw new LatexError(`${t} の下には、差分をとる変数を書いてください（例: ${t}_{x}、幅を変えるなら ${t}_{x, h}）`)
         const order = sup?.trim() ?? ''

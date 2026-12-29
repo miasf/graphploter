@@ -104,6 +104,7 @@ pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
 pub(crate) mod matrix_claims;
+pub(crate) mod matrix_field;
 pub(crate) mod matrix_functions;
 pub(crate) mod matrix_language;
 pub(crate) mod matrix_open;
@@ -341,6 +342,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("hulls", hulls::row),
     // 縮約の順とテンソルネットワークの図 `@tensornet(番号)`（`tensors/networks.rs` が作る。無ければすぐ帰る）
     ("networks", networks::row),
+    // 対称行列の場 S(x,y)=⟦a,b;b,c⟧ の主軸と楕円。成分に座標のある 2×2 の対称な行列だけ
+    ("forms", matrix_field::row),
     // 道の反復積分（`@iterint(…)`・`sig(X)`）と、入力が並びの遅れの積（`@pastof(…)`）。命令が無ければすぐ帰る
     ("histories", histories::row),
     // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る

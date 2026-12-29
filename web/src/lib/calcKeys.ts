@@ -725,6 +725,11 @@ export const TENSOR_KEYS: CalcKey[][] = [
     { ...key('‖T‖_F', '\\lVert T\\rVert_F', '成分の 2 乗の和の平方根。長押しで内積 ⟨T, S⟩'), variants: ['\\left\\langle T,S\\right\\rangle'] },
     { ...key('Sym', '\\operatorname{Sym}\\left(#?\\right)', '全部の軸の入れ替えの平均（対称化）。長押しで、交代化 Alt・番号で書く T_{(ij)k}・T_{[ij]k}'), variants: ['\\operatorname{Alt}\\left(#?\\right)', 'T_{(ij)k}', 'T_{[ij]k}'] },
   ],
+  [
+    { ...key('Γᵏᵢⱼ', '\\Gamma^k_{ij}', '接続（クリストッフェル記号）の、0 でない成分を全部。計量の行 ds² = … か g = … が要る。長押しで、逆の計量・リッチ・リーマン・共変微分・測地線の方程式'), variants: ['g^{ij}', 'R_{ij}', 'R^i{}_{jkl}', '\\nabla_iV^j', '\\ddot x^k+\\Gamma^k_{ij}\\dot x^i\\dot x^j=0'] },
+    { ...key('g=JᵀJ', 'g_{ij}=\\partial_iS\\cdot\\partial_jS', '曲面 S(u,v) = (…) から決まる計量。長押しで、計量の行 ds²・行列で書く形・曲率 g^{ij}R_{ij}'), variants: ['ds^2=dr^2+r^2d\\theta^2', 'g=\\left(DS\\right)^{\\top}DS', 'g^{ij}R_{ij}', '\\operatorname{Ric}'] },
+    { ...key('S(x,y)', 'S\\left(x,y\\right)=\\begin{pmatrix}x & y\\\\ y & -x\\end{pmatrix}', '対称行列の場。点ごとに主軸の十字（正は実線・負は破線）と楕円を描く。長押しで、座標を変えた計量 g̃ᵢⱼ'), variants: ['\\tilde g_{ij}=\\frac{\\partial x^a}{\\partial\\tilde x^i}\\frac{\\partial x^b}{\\partial\\tilde x^j}g_{ab}'] },
+  ],
 ]
 
 // 名前で呼ぶ関数には引数の数だけ欄を用意し、選んだ式を第 1 引数にする。

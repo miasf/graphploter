@@ -92,6 +92,7 @@ import { SAMPLES as AXIOMS } from './axioms.ts'
 import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as TENSOR_RANKS } from './tensorRanks.ts'
 import { SAMPLES as TENSORS } from './tensors.ts'
+import { SAMPLES as TENSOR_FIELDS } from './tensorFields.ts'
 import { SAMPLES as EXTERIOR_PICTURES } from './exteriorPictures.ts'
 import { SAMPLES as AREAS } from './areas.ts'
 import { SAMPLES as CLIFFORD } from './clifford.ts'
@@ -152,7 +153,7 @@ const ALL: readonly ViewSamples[] = [TAYLOR_TERMS, RANDOM, DATA, EVOLVE, STEPS, 
   // テンソルの階数と分解
   TENSOR_RANKS,
   // 添字つきのテンソル（core/src/tensors.rs）
-  TENSORS,
+  TENSORS, TENSOR_FIELDS,
   // クリフォード代数の積（文書 40 の EA6）
   CLIFFORD,
   // 構造定数で決める積・対称性での分け方
