@@ -31,6 +31,7 @@ mod divisors;
 mod formulas;
 mod monotone;
 mod primes;
+mod pulled;
 mod recurring;
 mod multiples;
 mod near;

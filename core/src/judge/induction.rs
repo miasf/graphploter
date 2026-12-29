@@ -322,7 +322,8 @@ pub(super) fn by_induction(f: &Formula, params: &Params) -> Option<Formula> {
         Formula::Quant { exists: false, var, range, body } => {
             if let Some(from) = first(range.as_deref()) {
                 // n ≥ 5 ⇒ … は、5 から始める
-                let (from, body) = later(var, body, from);
+                let body = super::pulled::pulled(body, var);
+                let (from, body) = later(var, &body, from);
                 if let Some(g) = steps(var, range, &body, from, params) {
                     return Some(g);
                 }

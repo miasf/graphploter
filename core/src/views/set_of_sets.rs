@@ -1098,11 +1098,20 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, &params);
     let mut found = Vec::new();
+    let put = |f: &Formula, v: &[f64]| crate::logic::substitute(f, &|n: &str| vars.iter().position(|m| m == n).map(|k| Expr::Num(v[k])));
+    let folds = std::cell::Cell::new(false);
+    let _ = rest.rewrite_exprs(&|e| {
+        folds.set(folds.get() || matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "sum" | "prod")) || matches!(e, Expr::Index { name, .. } if crate::expand::seq_def(name).is_some()));
+        None
+    });
+    let summed = folds.get();
     for (k, v) in near.into_iter().enumerate() {
         if k % 256 == 255 && crate::timing::now_ms() - start > 2.0 * TIME {
             return Some(Whole::Unknown);
         }
         let inside = match x.satisfies(vars, &rest, &v) {
+            // 和・漸化式の項は f64 で足すと最後の桁がずれる（Σ 9!/j! = 986410.000000004）ので、番号を入れた文を正確に
+            Ok(_) if summed => crate::expand::isolated(|| crate::judge::truth(&put(&rest, &v), &params))?,
             Ok(b) => b,
             // 値の無い条件（mod(10, 0) など）のある点は、所属の判定で
             Err(_) => {
@@ -1116,8 +1125,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         };
         let mut kept = inside;
         for f in hard.iter().filter(|_| inside) {
-            let at = crate::logic::substitute(f, &|n: &str| vars.iter().position(|m| m == n).map(|k| Expr::Num(v[k])));
-            kept &= crate::expand::isolated(|| crate::judge::truth(&at, &params))?;
+            kept &= crate::expand::isolated(|| crate::judge::truth(&put(f, &v), &params))?;
         }
         if kept {
             found.push(v);

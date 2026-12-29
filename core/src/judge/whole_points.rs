@@ -193,9 +193,33 @@ pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
     }
 }
 
+/// 展開で、書いていない小数・大きい整数が出てきたか（f64 で足した和・漸化式の項。丸めが入っているかもしれない）
+fn folded(written: &Expr, open: &Expr) -> bool {
+    let numbers = |e: &Expr| {
+        let all = std::cell::RefCell::new(Vec::new());
+        e.rewrite(&|x| {
+            if let Expr::Num(v) = x {
+                all.borrow_mut().push(v.abs());
+            }
+            None
+        });
+        all.into_inner()
+    };
+    let own = numbers(written);
+    numbers(open).iter().any(|v| (v.fract() != 0.0 || *v >= 9_007_199_254_740_992.0) && !own.contains(v))
+}
+
 /// 文字の無い条件の真偽を、展開して分数のまま
 fn holds(f: &Formula, params: &Params) -> Option<bool> {
-    let value = |e: &Expr| super::residues::exact(&crate::expand::expand(e, params).ok()?, params);
+    let value = |e: &Expr| {
+        let open = crate::expand::expand(e, params).ok()?;
+        if !folded(e, &open) {
+            return super::residues::exact(&open, params);
+        }
+        // 和や項が、丸めた小数にたたまれた（Σ 9!/j! = 986410.000000004）。その桁を値と読まずに、分数で計算し直す
+        let v = super::build::Builder::new(params).rational(e)?;
+        Some((v.numerator().to_string().parse().ok()?, v.denominator().to_string().parse().ok()?))
+    };
     let gap = |a: &Expr, b: &Expr| {
         let (p, q) = (value(a)?, value(b)?);
         Some(p.0.checked_mul(q.1)?.cmp(&q.0.checked_mul(p.1)?))
