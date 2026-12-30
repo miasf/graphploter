@@ -57,6 +57,17 @@ fn differentiated(source: &str, params: &Params) -> Option<(String, String)> {
     free.sort();
     free.dedup();
     let [x] = free.as_slice() else { return None };
+    // 周回積分 ∮ f(z) dz の z は、積分の中だけの文字
+    let inner = std::cell::Cell::new(false);
+    let _ = f.rewrite_exprs(&|e| {
+        if let Expr::Op { op, args } = e {
+            inner.set(inner.get() || op == "intset" && args.first().is_some_and(|a| a.uses_var(x)));
+        }
+        None
+    });
+    if inner.get() {
+        return None;
+    }
     let by = std::cell::Cell::new(false);
     let defs = crate::expand::current_defs();
     let _ = f.rewrite_exprs(&|e| {

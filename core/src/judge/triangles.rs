@@ -11,6 +11,7 @@ use crate::exact::assume::Props;
 use crate::exact::term::{add, sub, Term};
 use crate::functions::Func;
 use crate::parser::{Chain, Expr, Formula, Rel, SetE};
+use std::cell::Cell;
 
 /// いちばん外の ∀（範囲は ℝ）の文字と、残りの文
 fn opened(f: &Formula) -> Option<(Vec<(String, Option<SetE>)>, &Formula)> {
@@ -180,21 +181,51 @@ fn both(a: Seen, b: Seen) -> Seen {
     }
 }
 
+/// 狭い不等号 <・> があるか
+fn tight(f: &Formula, hit: &Cell<bool>) {
+    match f {
+        Formula::Chain(c) => hit.set(hit.get() || c.rels.iter().any(|r| matches!(r, Rel::Lt | Rel::Gt))),
+        Formula::And(v) | Formula::Or(v) => v.iter().for_each(|g| tight(g, hit)),
+        Formula::Not(a) => tight(a, hit),
+        Formula::Implies(_, b) => tight(b, hit),
+        _ => {}
+    }
+}
+
 /// 簡単な点での反例。近似ではっきり外れ、正確な計算でも偽と言えたものだけ
 pub(super) fn missed(f: &Formula, params: &Params) -> Option<Vec<(String, String)>> {
     const TRIED: usize = 6;
     let f = &super::induction::unfolded(f);
     let (vars, body) = opened(f)?;
-    if vars.len() > 4 || !vars.iter().all(|(_, r)| whole(r) || matches!(r, Some(SetE::Interval { .. }))) {
+    if vars.len() > 8 || !vars.iter().all(|(_, r)| whole(r) || matches!(r, Some(SetE::Interval { .. }))) {
         return None;
     }
     let names: Vec<&str> = vars.iter().map(|v| v.0.as_str()).collect();
     let rough = Rough::read(body, &names, params)?;
-    let grid: &[f64] = if vars.len() <= 2 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, -3.0, 4.0, 9.0, 0.25] } else if vars.len() == 3 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, 4.0] } else { &[0.0, 1.0, -1.0, 2.0] };
+    let grid: &[f64] = if vars.len() <= 2 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, -3.0, 4.0, 9.0, 0.25, -0.25] } else if vars.len() == 3 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, 4.0] } else if vars.len() <= 4 { &[0.0, 1.0, -1.0, 2.0] } else if vars.len() <= 5 { &[0.0, 1.0, 2.0, 0.5, 3.0] } else if vars.len() <= 6 { &[0.0, 1.0, 2.0, 0.5] } else { &[0.0, 1.0, 2.0] };
+    // 範囲の外の点は、はじめから数えない（端の開閉は、後で正確に見る）
+    let ends: Vec<Option<(f64, f64)>> = vars
+        .iter()
+        .map(|(_, r)| match r {
+            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
+                let end = |e: &Expr| crate::logic::end_value(e, params).or(e.infinity_sign().map(|s| f64::from(s) * f64::INFINITY));
+                let (a, b) = (end(lo)?, end(hi)?);
+                Some((if *lo_open { a.next_up() } else { a }, if *hi_open { b.next_down() } else { b }))
+            }
+            _ => None,
+        })
+        .collect();
+    let strict = Cell::new(false);
+    tight(body, &strict);
+    let strict = strict.get();
     let mut found: Vec<(f64, Vec<f64>)> = Vec::new();
     for k in 0..grid.len().pow(vars.len() as u32) {
         let p: Vec<f64> = (0..vars.len()).map(|j| grid[k / grid.len().pow(j as u32) % grid.len()]).collect();
-        if let Some((false, gap)) = rough.at(&p).filter(|s| s.1 > 1e-6) {
+        if !p.iter().zip(&ends).all(|(v, e)| e.is_none_or(|(a, b)| a <= *v && *v <= b)) {
+            continue;
+        }
+        // はっきり外れる点と、ちょうど等しいために狭い不等号の外れる点
+        if let Some((false, gap)) = rough.at(&p).filter(|s| s.1 > 1e-6 || strict && s.1 < 1e-12) {
             // 0 と 1 の多い点を先に
             found.push((p.iter().map(|v| v.abs() + if v.fract() == 0.0 { 0.0 } else { 4.0 } + if *v < 0.0 { 0.5 } else { 0.0 }).sum::<f64>() - gap * 1e-3, p));
         }

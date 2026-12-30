@@ -484,6 +484,8 @@ impl Reader<'_> {
 
     /// $L$ が $d$ の倍数（$d=0$ なら $L=0$）か。`yes` でなければ、その否定
     fn multiple(&self, d: i128, l: &Lin, yes: bool) -> Option<Cond> {
+        // L と −L は同じ条件。外側の文字の係数を正にそろえる（y − x ∈ ℤ も x − y ∈ ℤ と同じ道に）
+        let l = &if l.of.values().next().is_some_and(|k| *k < 0) { l.times(-1)? } else { l.clone() };
         let (a, b) = self.parts(l);
         let whole = |a: Lin| if d == 0 { Cond::zero(a, yes) } else { Cond::div(d, a, yes) };
         if b.of.is_empty() {

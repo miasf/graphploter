@@ -413,6 +413,13 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
                             return diff(&pow(u, b), var);
                         }
                     }
+                    // 複素数の値の |u|²ᵏ = (ū u)ᵏ も、原点で微分できる: (|u|²ᵏ)' = 2k |u|²ᵏ⁻² Re(ū u')
+                    if let (Expr::Call(Func::Abs, v), Some(n)) = (&a, as_num(&b)) {
+                        if n > 0.0 && n % 2.0 == 0.0 && v.len() == 1 && has_i(&v[0]) {
+                            let turned = c1(Func::Re, &mul(c1(Func::Conj, &v[0]), diff(&v[0], var)?));
+                            return Ok(mul(num(n), if n == 2.0 { turned } else { mul(pow(a.clone(), num(n - 2.0)), turned) }));
+                        }
+                    }
                     if !b.uses_var(var) {
                         // (u^c)' = c u^(c−1) u'
                         mul(mul(b.clone(), pow(a, sub(b, num(1.0)))), da)

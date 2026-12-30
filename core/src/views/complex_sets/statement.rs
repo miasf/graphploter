@@ -7,6 +7,7 @@
 //! どれでも決まらなければ「決められない」と、足りないものを言う。点を入れて調べただけの答えを「全部で成り立つ」とは言わない。
 
 use super::condition::and;
+use std::cell::Cell;
 use super::region::{self, lower, not, number};
 use super::{im_name, is_complex, re_name};
 use crate::equation::Plot;
@@ -489,7 +490,7 @@ fn search(f: &Formula, params: &Params) -> Option<Seen> {
 }
 
 /// 複素数の値の文: −i・1/2+(√3/2)i
-pub(super) fn text((re, im): &(Expr, Expr)) -> String {
+pub(crate) fn text((re, im): &(Expr, Expr)) -> String {
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     if zero(im) {
         return written(re);
@@ -621,6 +622,10 @@ fn decided(f: &Formula, params: &Params) -> Option<Found> {
     if let Some(found) = by_parts(f, params) {
         return Some(found);
     }
+    // ∞ までの和の部分和・数値の積分では、真とも偽とも言えない
+    if estimated(f, params) {
+        return None;
+    }
     let real = lower(f)?;
     let head = heads(f);
     let ready = match &real {
@@ -653,6 +658,24 @@ fn decided(f: &Formula, params: &Params) -> Option<Found> {
     })
 }
 
+/// 開くと近似の値になる、∞ までの和・積・極限・積分の入った文か
+fn estimated(f: &Formula, params: &Params) -> bool {
+    let hit = Cell::new(false);
+    f.rewrite_exprs(&|e| {
+        if hit.get() {
+            return None;
+        }
+        let endless = match e {
+            Expr::Binder { op, args, .. } => matches!(op.as_str(), "lim" | "seqlim" | "int") || args.iter().any(|a| a.infinity_sign().is_some()),
+            Expr::Op { op, .. } => op == "intset",
+            _ => false,
+        };
+        hit.set(endless && crate::expand::isolated(|| crate::expand::expand_exactly(e, params)).1);
+        None
+    });
+    hit.get()
+}
+
 /// 決められない理由
 fn doubt(f: &Formula) -> &'static str {
     match f {
@@ -677,6 +700,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = spread(&super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?);
+    // u = Re f(x + iy) の偏微分 u_x は、微分した後の値
+    let f = judge::unfolds::partials(&f, params);
     // 決めた関数の中の虚数単位（$f(x)=e^{ix}$ の $f(x+y)=f(x)f(y)$）
     let inside = f.rewrite_exprs(&|e| matches!(e, Expr::Apply { primes: 0, .. }).then(|| crate::expand::expand(e, params).ok()).flatten().filter(crate::parser::uses_i));
     let f = if judge::quantified(&f) && !mentions(&f) && !region::mentions_i(&f) && region::mentions_i(&inside) { inside } else { f };
@@ -687,6 +712,12 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     }
     // 行列・ベクトルの式（単位行列 I・転置の印もここで無くなる）は成分に開く
     let f = super::homogeneous::opened(&f, params);
+    // |u/v| は |u|/|v| の分母を払って・|P(z)| ≤ M は係数の絶対値の和で
+    let f = super::moduli::cleared(&f, params).unwrap_or(f);
+    if super::moduli::bounded(&f, params) {
+        crate::expand::add_note("三角不等式で、係数の絶対値の和から上を押さえました");
+        return judge::report(Answer::Known(true, Vec::new()), &crate::expand::reached_by(&f, params), params);
+    }
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     if free.iter().any(|v| !params.contains_key(v) && !judge::settled(v, params)) {

@@ -91,6 +91,11 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
     last
 }
 
+/// 動く文字の数
+pub(crate) fn letters(point: &Expr, cond: &Formula, params: &Params) -> usize {
+    ball::moving(point, cond, params).map_or(0, |m| m.0.len())
+}
+
 /// 動く文字と、成分の数の組み合わせ（ベクトルの成分の数は 2 から順に）
 fn kind_sizes(point: &Expr, cond: &Formula, params: &Params) -> Option<Vec<(Vec<String>, Vec<usize>)>> {
     let (names, kinds) = ball::moving(point, cond, params)?;

@@ -229,6 +229,8 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
             return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
         }
     }
+    // 集合の上の最大 max_D f
+    crate::textbook::best_over::named(src, rows, params);
     // 行列を添字に付けた写像の名前 T_A(x)=Ax、数列の名前 e=(1,0,0,…)（作用素の行が T・e を読む前に）
     if let Some(read) = crate::textbook::named_subscripts::open(src, rows).or_else(|| columns::sequence_e(src, rows)) {
         return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));

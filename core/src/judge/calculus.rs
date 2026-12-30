@@ -143,7 +143,10 @@ enum Sign {
 /// `d` の、範囲の内側での符号
 fn sign_of(d: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> Option<Sign> {
     let inner = inside(range);
-    let ask = |r: Rel| told(&quant(v, inner.as_ref(), chain(d.clone(), r, zero())), params);
+    let ask = |r: Rel| {
+        let f = quant(v, inner.as_ref(), chain(d.clone(), r, zero()));
+        told(&f, params).or_else(|| super::truth(&f, params))
+    };
     let up = ask(Rel::Ge);
     let sign = match up {
         Some(true) => Sign::Up,

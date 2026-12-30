@@ -183,7 +183,9 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     let braces = marked && text.contains('⦃');
     let Some((name, body)) = sides(text) else {
         // 関係のある行（y = {1,2,3}x）・関数の定義（f(x) = {1,2}）の中の波括弧の並び
-        let misplaced = braces && !counted(text).is_empty();
+        // ∀a∈ℤ (A ∩ B = {a}) は文
+        let stated = || ["@forall(", "@exists(", "@unique("].iter().any(|q| text.trim_start().starts_with(q)) && crate::parser::parse_formula(text, &crate::expand::names()).is_ok();
+        let misplaced = braces && !counted(text).is_empty() && !stated();
         return if misplaced { Err(GUIDE.into()) } else { Ok(Shaped::No) };
     };
     if body.contains("{cal_P}") {

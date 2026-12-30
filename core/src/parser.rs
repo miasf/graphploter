@@ -4579,6 +4579,10 @@ impl Parser<'_> {
         // (集合と分かるか, ∅ だけか, 何かあるか)
         let mut side = (false, false, false);
         let mut left: Option<(bool, bool)> = None;
+        // 区間 [c, c+1] だけの側（括弧 1 組・コンマ 1 つ）。もう片方がはっきり集合なら、集合
+        let mut span = (0usize, 0usize, 0usize);
+        let interval = |s: (usize, usize, usize)| s == (1, 1, 0);
+        let mut left_span = false;
         let mut depth = 0i32;
         for (k, t) in self.toks.iter().enumerate().skip(self.i) {
             let tok = &t.tok;
@@ -4597,7 +4601,9 @@ impl Parser<'_> {
                         return false;
                     }
                     left = Some((side.0, side.1));
+                    left_span = interval(span);
                     side = (false, false, false);
+                    span = (0, 0, 0);
                     continue;
                 }
                 Tok::Sym('∈' | '∉' | '∋') | Tok::Rel(_) | Tok::Op(_) if depth == 0 => return false,
@@ -4607,6 +4613,16 @@ impl Parser<'_> {
                 let named = matches!(tok, Tok::Var(n) if !side.2 && crate::expand::is_set_name(n) && !(crate::expand::arrow_defined(n) && self.takes_a_number(k + 1)));
                 let sign = matches!(tok, Tok::Sym('∩' | '∪' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | '⦃' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ'));
                 side = (side.0 || named || sign, !side.2 && matches!(tok, Tok::Sym('∅')), true);
+                match tok {
+                    Tok::LParen | Tok::LBracket => span.0 += 1,
+                    _ => span.2 += 1,
+                }
+            } else if depth == 1 {
+                match tok {
+                    Tok::Comma => span.1 += 1,
+                    Tok::Semi | Tok::Sym('∣') | Tok::Rel(_) => span.2 += 1,
+                    _ => {}
+                }
             }
             match tok {
                 Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
@@ -4614,7 +4630,7 @@ impl Parser<'_> {
                 _ => {}
             }
         }
-        left.is_some_and(|(set, empty)| side.2 && (empty || side.1 || (set && side.0)))
+        left.is_some_and(|(set, empty)| side.2 && (empty || side.1 || (set && side.0) || set && interval(span) || side.0 && left_span))
     }
 
     /// 字句 `k` の括弧の中が、集合の名前・記号・区間の無い式か（矢印で書いた写像 f の f(a)・f(x + y) は数で、f(A)・f([0, 1]) は像）

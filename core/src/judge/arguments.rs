@@ -35,6 +35,64 @@ pub(super) fn filled(source: &str) -> Option<String> {
     (out != source).then_some(out)
 }
 
+/// 関数どうしの和・差・積・商・数の倍に引数を渡した $(f+g)(x)$・$(2f)(x)$ を、点ごとの値 $(f(x)+g(x))$ に直した文。無ければ None
+pub(super) fn pointwise(source: &str) -> Option<String> {
+    if !source.contains(")(") && !source.contains(") (") {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let arity = |n: &str| match defs.get(n) {
+        Some(Def::Function { args, .. }) => Some(args.len()),
+        _ => None,
+    };
+    let s = Scan::new(source)?;
+    for k in 0..s.len_tokens() {
+        if s.tok(k) != Some(&Tok::LParen) || matches!(k.checked_sub(1).and_then(|p| s.tok(p)), Some(Tok::Op(_) | Tok::Func(_) | Tok::Caret | Tok::Sub)) {
+            continue;
+        }
+        // f(x)(…) の (x) は、引数
+        if matches!(k.checked_sub(1).and_then(|p| s.tok(p)), Some(Tok::Var(v)) if arity(v).is_some()) {
+            continue;
+        }
+        let Some(end) = s.close(k) else { continue };
+        if s.tok(end + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        let Some(last) = s.close(end + 1) else { continue };
+        let count = s.arguments(end + 1, last).len();
+        let mut names = Vec::new();
+        // 中身は、引数の数が同じ関数の裸の名前と、数と、四則だけ
+        let plain = (k + 1..end).all(|j| match s.tok(j) {
+            Some(Tok::Var(v)) => match arity(v) {
+                Some(n) => {
+                    names.push(j);
+                    n == count && !matches!(s.tok(j + 1), Some(Tok::LParen | Tok::Prime | Tok::Caret | Tok::Sub))
+                }
+                None => false,
+            },
+            Some(Tok::Num(_) | Tok::Plus | Tok::Star | Tok::Slash | Tok::LParen | Tok::RParen) => true,
+            Some(_) => matches!(s.chars(s.start(j), s.end(j)).trim(), "-" | "−"),
+            None => false,
+        });
+        // 名前 1 つだけの (f)(x) は、今までの読みで
+        if !plain || names.is_empty() || end == k + 2 {
+            continue;
+        }
+        let at = s.chars(s.start(end + 1), s.end(last));
+        let (mut out, mut from) = (String::new(), 0);
+        for j in names {
+            let Some(Tok::Var(v)) = s.tok(j) else { continue };
+            out.push_str(&s.chars(from, s.start(j)));
+            out.push_str(&format!(" {}{at}", crate::generic::body::written(v)));
+            from = s.end(j);
+        }
+        out.push_str(&s.chars(from, s.end(end)));
+        out.push_str(&s.chars(s.end(last), s.len()));
+        return Some(pointwise(&out).unwrap_or(out));
+    }
+    None
+}
+
 /// 関数 `name` の裸の所に、引数 `at` を付けた文。引数の無い微分が無ければ None
 fn with(source: &str, name: &str, at: &str) -> Option<String> {
     let s = Scan::new(source)?;

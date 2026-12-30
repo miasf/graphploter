@@ -194,3 +194,31 @@ fn moments_of_the_binomial_theorem() {
     // n = −1 では、和は 0 で右辺は 0 でない
     judged(false, &[&format!("@forall(n∈ℤ) @forall(x) {slope}=n x (1+x)^(n-1)")]);
 }
+
+/// 関数どうしの計算 $(f+g)(x)$ は、点ごとの値
+#[test]
+fn operations_between_functions() {
+    let maps = ["f(x)=x+1", "g(x)=x-1"];
+    for (truth, row) in [
+        (true, "@forall(x) (f+g)(x)=2x"),
+        (false, "@forall(x) (f+g)(x)=2x*x"),
+        (true, "@forall(t) (f*g)(t)=t^(2)-1"),
+        (false, "@forall(t) (f*g)(t)=t^(2)+1"),
+        (true, "@forall(x) (2f-g)(x)=x+3"),
+        (true, "@forall(x∈ℝ∖⦃1⦄) ((f)/(g))(x)=(f(x))/(g(x))"),
+        (false, "@forall(x∈ℝ∖⦃1⦄) ((f)/(g))(x)=(g(x))/(f(x))"),
+    ] {
+        judged(truth, &[maps[0], maps[1], row]);
+    }
+}
+
+/// $\cot$・$\sec$・$\csc$ は $\cos$ と $\sin$ の比
+#[test]
+fn reciprocal_trigonometric_functions() {
+    judged(true, &["@forall(t∈(0,π)) cot(t)=(cos(t))/(sin(t))"]);
+    judged(false, &["@forall(t∈(0,π)) cot(t)=(sin(t))/(cos(t))"]);
+    judged(true, &["@forall(t∈(0,π)) (cos(t))/(-sin(t))=-cot(t)"]);
+    judged(true, &["@forall(t∈(-π/2,π/2)) sec(t)^(2)=1+tan(t)^(2)"]);
+    judged(false, &["@forall(t∈(-π/2,π/2)) sec(t)^(2)=tan(t)^(2)"]);
+    judged(true, &["@forall(t∈(0,π)) csc(t)^(2)=1+cot(t)^(2)"]);
+}

@@ -407,6 +407,9 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
                 None if why.contains("′'") => format!("{} の上の端・下の端は決められません（{}）", set_name(s), "範囲の文字の値ごとに、数が決まりません"),
                 None => why,
             };
+            if let Some(e) = found.as_ref().ok().filter(|_| sure && !LATE.get()).and_then(|e| outdone(e, s, order, params, up)) {
+                return Ok(e);
+            }
             match if sure { None } else { over_condition(s, order, params, up, false) } {
                 // 時間が切れた後に点を探した値は、判定の見当と同じときだけ。違えば、どちらも答えにしない
                 Some(Ok(e)) if LATE.get() => {
@@ -796,6 +799,24 @@ impl Drop for RowScope {
     fn drop(&mut self) {
         ROW.with(|r| *r.borrow_mut() = None);
     }
+}
+
+/// 動く文字が 2 つ以上の値の集合 $\{xy\mid x^2+y^2\le1\}$ で、条件の上の点を探して見つけた値が、`found` の上限より上（下限より下）にあるとき、
+/// その値の答え。値だけを並べて調べる道は、点を見落として小さい値を上限と答えることがある（$xy$ で 0）。点のある値は、上限を必ず超えない
+fn outdone(found: &Extent, s: &SetE, order: &Order, params: &Params, up: bool) -> Option<Extent> {
+    let mut at = s.clone();
+    for _ in 0..8 {
+        let SetE::Named(n) = &at else { break };
+        at = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &at else { return None };
+    if matches!(point, Expr::Var(_) | Expr::Tuple(_)) || found.dim != 1 || !found.bounded() || super::optimum::letters(point, cond, params) < 2 {
+        return None;
+    }
+    let Order::Natural { flip } = order else { return None };
+    let seen = over_condition(&at, order, params, up, false)?.ok().filter(|e| !e.unsure && e.bounded())?;
+    let sign = if up != *flip { 1.0 } else { -1.0 };
+    (sign * (seen.bound[0] - found.bound[0]) > 1e-7 * (1.0 + found.bound[0].abs())).then_some(seen)
 }
 
 /// 影と読んだ集合（影でなければ、そのまま。[`shadow`]）

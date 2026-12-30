@@ -25,6 +25,11 @@ pub(crate) mod matrix_entries;
 pub(crate) mod periodic;
 pub(crate) mod real_zeros;
 mod wide;
+mod angles;
+mod convexity;
+mod dense;
+mod numbered_letters;
+pub(crate) mod unfolds;
 pub(crate) mod regions;
 pub(crate) mod residues;
 mod calculus;
@@ -74,7 +79,9 @@ mod turns;
 mod instances;
 mod signs;
 mod unique;
+mod values;
 mod waves;
+mod weighted;
 pub(crate) mod whole;
 mod limit_forms;
 mod linear_forms;
@@ -118,6 +125,10 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         }
         return out;
     }
+    // 関数どうしの計算 (f+g)(x) は、点ごとの値 f(x)+g(x)
+    if let Some(full) = arguments::pointwise(source) {
+        return statement_row(&full, params);
+    }
     // ∀x, y, z ∇·E = 0 の、省いた引数
     if let Some(full) = arguments::filled(source) {
         let before = crate::expand::kind_label();
@@ -137,6 +148,10 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             crate::expand::add_note("x は、両辺に値のあるどの値でもと読みました");
             return out;
         }
+    }
+    // 文字の残る周回積分・留数・級数の等式は、文字を残した式で
+    if let Some(out) = apart(|| crate::complex_rows::analytic::row(source, params)) {
+        return Some(out);
     }
     // 命題変数を動く文 ∀p, q ¬(p ∧ q) ⇔ ¬p ∨ ¬q は、真理値を全部入れて
     if let Some((truth, shown)) = crate::logic::quantified_propositional(source, &crate::expand::names(), &crate::expand::set_def) {
@@ -168,6 +183,9 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     }
     // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
     if let Some(p) = apart(|| crate::views::complex_sets::statement::row(source, params)) {
+        return Some(p);
+    }
+    if let Some(p) = crate::complex_rows::analytic::undecided(source, params) {
         return Some(p);
     }
     // S ≠ ∅ も、∃ の文（文書 33 の TI2）
@@ -277,6 +295,9 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
     if !stated && !quantified(&f) {
         return None;
     }
+    // ∀a_1, a_2 の中の Σ a_i b_i
+    let f = numbered_letters::opened(&f).unwrap_or(f);
+    let f = unfolds::partials(&f, params);
     let f = components(&literal::restored(source, &f), params).rewrite_exprs(&|e| numbered_function(e, params));
     // det DF(x,y)・H_f(x,y) は、成分の式の行列に
     let tables = std::cell::Cell::new(false);
@@ -347,6 +368,18 @@ pub(crate) fn endless_row(source: &str, params: &Params) -> Option<Result<Plot, 
     let used = crate::parser::parse_formula(source, &crate::expand::names()).map(|f| crate::expand::reached_by(&f, params)).unwrap_or_default();
     crate::expand::add_note(why);
     report(Answer::Known(t, Vec::new()), &used, params)
+}
+
+/// 分数の係数の多項式として読んだ式（文字は `names`）
+pub(crate) fn polynomial_of(e: &Expr, names: &[String]) -> Option<crate::exact::mpoly::MPoly> {
+    let f = weighted::fraction(&crate::expand::expand(e, &Params::new()).ok()?, names)?;
+    let c = f.den.as_constant().filter(|c| !c.is_zero())?;
+    Some(f.num.scale(&(Rat::ONE / c)))
+}
+
+/// 中の関数が積分で決まる値どうしの等式（[`values`]）。ほかの道が決められなかった行だけに使う。決められなければ None
+pub(crate) fn value_row(source: &str, params: &Params, early: bool) -> Option<Result<Plot, String>> {
+    values::row(source, params, early)
 }
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
@@ -574,16 +607,48 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // u = Re f(x + iy) の偏微分 u_x は、値の形に
+    let g = unfolds::partials(f, params);
+    if g != *f {
+        return decide(&g, params);
+    }
+    // 文字を残した最大・最小の値は、定義の文で。点を並べた近似の値の違いだけでは、偽と言わない
+    if let Some(g) = unfolds::extremes(f, params) {
+        let known = decide(&g, params).filter(|a| matches!(a.0, Answer::Known(..)));
+        return known.or_else(|| {
+            let found = decided(f, params)?;
+            let rough = matches!(found.0, Answer::Known(false, _)) && crate::expand::noted(&|n| n == crate::expand::SAMPLED_EXTREMUM);
+            (!rough).then_some(found)
+        });
+    }
+    // 外の文字の入った像の形の集合 {x + n ∣ n ∈ ℤ} への所属は、∃ の文で
+    if let Some(g) = memberships::drawn(f) {
+        return decide(&g, params);
+    }
     // φ(15)・C(5, 2) のような数は、先に値にする（指数の a^φ(15) が、数の指数になる）
     if let Some(g) = identities::numbers(f, params) {
         if let Some((a @ Answer::Known(..), _)) = decided(&g, params) {
             return Some((a, crate::expand::reached_by(f, params)));
         }
     }
+    // 差が整数という条件は、三角・指数関数の周期の文では先に
+    if calculus::transcendental(f) {
+        if let Some((a @ Answer::Known(..), _)) = unfolds::shifted(f, params).and_then(|g| decided(&g, params)) {
+            crate::expand::add_note(unfolds::SHIFTED);
+            return Some((a, crate::expand::reached_by(f, params)));
+        }
+    }
+    let before = crate::expand::notes();
     let first = decided(f, params);
     if matches!(first, Some((Answer::Known(..), _))) {
         return first;
     }
+    // 直した文で決まったら、決まらなかった道の注（近似の点の数など）は残さない
+    let tried = crate::expand::notes();
+    let put = |v: &[String]| {
+        crate::expand::clear_notes();
+        v.iter().for_each(|n| crate::expand::add_note(n));
+    };
     // 同じ真偽の、もっと簡単な文に直してから（多項式の恒等式 → 係数の等式・根号の入った ℚ の等式 → 根号ごとの係数）
     let sure = !rounded_numbers(f) && literal::faithful_formula(f);
     let mut own = Vec::new();
@@ -594,6 +659,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             continue;
         }
         let Some(g) = crate::expand::isolated(|| how(f, params)) else { continue };
+        put(&before);
         let known = decided(&g, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)));
         let whole = || crate::expand::isolated(|| identities::whole_system(&g, params)).map(|(t, shown)| (Answer::Known(t, shown), identities::WHOLE));
         if let Some((a, more)) = known.map(|a| (a, "")).or_else(whole) {
@@ -606,6 +672,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((a, crate::expand::reached_by(f, params)));
         }
     }
+    put(&tried);
     if sure && crate::expand::isolated(|| total::equal(f, params)) {
         crate::expand::add_note(total::WHY);
         return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
@@ -614,7 +681,42 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         crate::expand::add_note(rolle::WHY);
         return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
     }
+    // 積分の中の |x − y| は、x の符号で分けて
+    if let Some(parts) = unfolds::signs(f) {
+        let each: Vec<Option<(bool, Vec<(String, String)>)>> = parts.iter().map(|g| crate::expand::isolated(|| if quantified(g) { known(g, params) } else { crate::belongs::holds(g, params).map(|t| (t, Vec::new())) })).collect();
+        let truth = if let Some(Some((_, shown))) = each.iter().find(|r| matches!(r, Some((false, _)))) { Some((false, shown.clone())) } else { each.iter().all(Option::is_some).then(|| (true, Vec::new())) };
+        if let Some((t, shown)) = truth {
+            crate::expand::add_note("文字が正・0・負のときに分けて調べました");
+            return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+        }
+    }
+    if let Some(t) = crate::expand::isolated(|| dense::decide(f, params)) {
+        crate::expand::add_note("有理数・無理数は、どちらも数直線にある（稠密な）ことを使いました");
+        return Some((Answer::Known(t, Vec::new()), crate::expand::reached_by(f, params)));
+    }
     first
+}
+
+/// $\cot u$・$\sec u$・$\csc u$ を $\frac{\cos u}{\sin u}$・$\frac1{\cos u}$・$\frac1{\sin u}$ に直した文（値の無い点も同じ）
+fn reciprocals(f: &Formula, _: &Params) -> Option<Formula> {
+    let hit = std::cell::Cell::new(false);
+    fn open(e: &Expr, hit: &std::cell::Cell<bool>) -> Expr {
+        e.rewrite(&|x| {
+            let Expr::Call(g @ (crate::functions::Func::Cot | crate::functions::Func::Sec | crate::functions::Func::Csc), v) = x else { return None };
+            let [u] = v.as_slice() else { return None };
+            hit.set(true);
+            let u = open(u, hit);
+            let call = |g: crate::functions::Func| Expr::Call(g, vec![u.clone()]);
+            let (a, b) = match g {
+                crate::functions::Func::Cot => (call(crate::functions::Func::Cos), call(crate::functions::Func::Sin)),
+                crate::functions::Func::Sec => (Expr::Num(1.0), call(crate::functions::Func::Cos)),
+                _ => (Expr::Num(1.0), call(crate::functions::Func::Sin)),
+            };
+            Some(Expr::Bin(BinOp::Div, Box::new(a), Box::new(b)))
+        })
+    }
+    let g = f.rewrite_exprs(&|e| Some(open(e, &hit)));
+    hit.get().then_some(g)
 }
 
 /// 元の文のままの答え
@@ -636,6 +738,11 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
             }
             return Some((Answer::Known(t, shown), reached()));
         }
+    }
+    // 三角形の角の文は、三角関数の無い条件で
+    if let Some((t, shown, why)) = crate::expand::isolated(|| angles::decide(f, params)) {
+        crate::expand::add_note(why);
+        return Some((Answer::Known(t, shown), reached()));
     }
     if let Some((t, shown, why)) = crate::expand::isolated(|| real_zeros::follows(f, params)) {
         crate::expand::add_note(why);
@@ -672,13 +779,23 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 6] = [
+const SIMPLER: [(Simpler, &str, bool); 16] = [
+    (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),
     (exponents::substituted, exponents::WHY, true),
     (field_basis::rational, field_basis::WHY, false),
     (identities::coefficients, identities::WHY, false),
+    (unfolds::lattice, "", true),
+    (unfolds::apart, unfolds::APART, true),
+    (memberships::plain, "", true),
+    (unfolds::sides, unfolds::SIDES, true),
+    (unfolds::conclusions, "", true),
+    (unfolds::functions, unfolds::FUNCTIONS, true),
+    (unfolds::shifted, unfolds::SHIFTED, true),
+    (dense::widened, dense::WHY, true),
+    (weighted::eliminated, "条件の等式を 1 つの文字について解いて、代入した文で確かめました", true),
 ];
 
 /// 書き直さない文の真偽
@@ -722,6 +839,21 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     if crate::expand::isolated(|| orthant::shown(f, params)) {
         crate::expand::add_note("文字の大小の順ごとに、差を 0 以上の文字で書き直すと、どの項の係数も 0 以上になることを確かめました");
         return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 相加相乗平均・ヘルダー・ミンコフスキーの形は、指数の文字を残したまま
+    if let Some(why) = crate::expand::isolated(|| weighted::shown(f, params)) {
+        crate::expand::add_note(why);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 指数の文字などで長くなる文は、簡単な点の反例を先に
+    if weighted::read(f).is_some_and(|p| p.letters.len() >= 5) && calculus::transcendental(f) {
+        if let Some(at) = crate::expand::isolated(|| triangles::missed(f, params)) {
+            return Some((Answer::Known(false, at), reached()));
+        }
+    }
+    if crate::expand::isolated(|| weighted::out_of_reach(f, params)) {
+        crate::expand::add_note("相加相乗平均の不等式から、その値には届きません");
+        return Some((Answer::Known(false, Vec::new()), reached()));
     }
     // 0 以上の 2 つの数の、指数・対数・逆正接の不等式は、縁と導関数で
     if crate::expand::isolated(|| quadrant::shown(f, params)) {

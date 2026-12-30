@@ -123,6 +123,8 @@ fn maybe(line: &str) -> bool {
         || at_the_end(line)
         || analysis::maybe(line)
         || line.contains("B(")
+        // 近くの点で書いた、平面の内部・閉包・閉集合の定義
+        || line.contains("@exists") && line.contains("@forall") && line.contains("×[-∞,∞]")
         || ["{chi}", "{partial}_", "{pi}_", "H_", "H^(", "_H}_", "b_", "{beta}_", "Im ", "im ", "{Im}", "連結", "可縮", "コンパクト", "向き付け", "多様体", "connected", "contractible", "{Sigma}", "∪_", "D^(", "T^(", "T^( ", "CS^", "C(S^", "S^(", "ℝ^(", "×_(", "@sequence(", "@adic(", "_(n+1)", "∈ℤ/"].iter().any(|w| line.contains(w))
 }
 

@@ -184,6 +184,7 @@ impl Page<'_> {
 
     /// 積分・無限和・番号までの和の、母数の文字を残した閉じた形（[`super::families`]）
     fn families(&self, e: &Expr) -> Option<Expr> {
+        let e = &super::induction::opened(e);
         let hit = std::cell::Cell::new(false);
         e.rewrite(&|x| {
             hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if op == "int" || op == "sum"));
@@ -193,14 +194,13 @@ impl Page<'_> {
         if !hit.get() || self.fixed(e) {
             return None;
         }
-        let e = super::induction::opened(e);
         let counts = |e: &Expr| match e {
             Expr::Num(v) => v.fract() == 0.0 && *v >= 0.0,
             Expr::Var(n) => self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0),
             _ => false,
         };
         let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), real: &|e| self.real(e), same: &|a, b| self.equal(a, b), counts: &counts };
-        super::families::closed(&e, &ask)
+        super::families::closed(e, &ask)
     }
 
     /// 式の計算で同じか（文字の正・整数を使う）

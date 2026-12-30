@@ -3,6 +3,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`laurent`] | $f(z)=\sum_nc_n(z-a)^n$ の行で決まる係数 $c_{-1}$（留数・円環の上の積分の定義で計算する） |
+//! | [`analytic`] | 文字の残る周回積分・留数・極限・級数の等式の文 $\forall a\in\mathbb C\ \oint_{\lvert z-a\rvert=r}\cdots=f(a)$（[`crate::judge`] が呼ぶ） |
 //! | [`analysis_words`] | 「$z=a$ は $f$ の $k$ 位の極」・「Σ が絶対収束・条件収束」・ベータ関数 $B(p,q)$ |
 //! | [`radius`] | $\sum a_n(z-a)^n$ の収束半径 |
 //! | [`conjugate`] | $u+iv$ が正則・コーシー・リーマンの方程式の行で決まる調和共役 $v$。「$f$ は正則」の真偽 |
@@ -36,6 +37,7 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 
 mod algebraic_sets;
+pub(crate) mod analytic;
 mod analysis_words;
 mod carried;
 pub(crate) mod circles;

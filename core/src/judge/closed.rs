@@ -73,6 +73,13 @@ pub(crate) fn expr(t: &Term) -> Option<Expr> {
     })
 }
 
+/// 文字の無い式の、正確な値の式（$\cos\frac\pi3=\frac12$）
+pub(super) fn exact_number(e: &Expr, params: &Params) -> Option<Expr> {
+    let defs = crate::expand::current_defs();
+    let t = crate::exact::with_work_limit(SUM_WORK, || Converter::new(&defs, params).term(e).ok()).0?;
+    real(&t)
+}
+
 /// 実数の値の式だけを
 fn real(t: &Term) -> Option<Expr> {
     let b = ball::value(t, 64).ok()?;
@@ -190,7 +197,7 @@ pub(super) fn values(f: &Formula, params: &Params) -> (Formula, Vec<String>) {
 }
 
 /// 整数の範囲の、分かっている下の端（ℤ は None を返さず、下の端の無い `None`）。整数の範囲でなければ外側が None
-pub(super) fn whole_from(s: Option<&SetE>) -> Option<Option<i64>> {
+pub(crate) fn whole_from(s: Option<&SetE>) -> Option<Option<i64>> {
     match s? {
         SetE::Numbers('ℕ') => Some(Some(1)),
         SetE::Numbers('ℤ') => Some(None),

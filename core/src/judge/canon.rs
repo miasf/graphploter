@@ -17,13 +17,13 @@ use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 
 /// 文字の数の上限（[`super::creative`] の割り算と同じ）
-const DIM: usize = 10;
+pub(super) const DIM: usize = 10;
 const TERMS: usize = 60;
 /// $\Gamma$ のずれ・べきの上限
 const FAR: i64 = 40;
 
 #[derive(Clone, Debug)]
-enum Base {
+pub(super) enum Base {
     Pi,
     Prime(Int),
     /// 正の多項式（先頭の係数が 1）
@@ -36,8 +36,8 @@ enum Base {
 }
 
 #[derive(Clone, Debug)]
-struct Mono {
-    r: Frac,
+pub(super) struct Mono {
+    pub(super) r: Frac,
     up: Frac,
     of: Vec<(Base, Frac)>,
 }
@@ -59,7 +59,7 @@ fn one() -> Frac {
 }
 
 /// 約分した分数
-fn lowest(f: Frac) -> Frac {
+pub(super) fn lowest(f: Frac) -> Frac {
     if f.num.is_zero() {
         return zero();
     }
@@ -82,19 +82,19 @@ fn lowest(f: Frac) -> Frac {
     }
 }
 
-fn plus(a: &Frac, b: &Frac) -> Option<Frac> {
+pub(super) fn plus(a: &Frac, b: &Frac) -> Option<Frac> {
     a.add(b).ok().map(lowest)
 }
 
-fn times(a: &Frac, b: &Frac) -> Option<Frac> {
+pub(super) fn times(a: &Frac, b: &Frac) -> Option<Frac> {
     a.mul(b).ok().map(lowest)
 }
 
-fn minus(a: &Frac) -> Frac {
+pub(super) fn minus(a: &Frac) -> Frac {
     Frac { num: a.num.neg(), den: a.den.clone() }
 }
 
-fn same(a: &Frac, b: &Frac) -> bool {
+pub(super) fn same(a: &Frac, b: &Frac) -> bool {
     match (a.num.mul(&b.den), b.num.mul(&a.den)) {
         (Ok(x), Ok(y)) => x.sub(&y).is_ok_and(|d| d.is_zero()),
         _ => false,
@@ -134,7 +134,7 @@ fn alike(a: &Mono, b: &Mono) -> bool {
     a.of.len() == b.of.len() && same(&a.up, &b.up) && a.of.iter().all(|(x, e)| b.of.iter().any(|(y, f)| same_base(x, y) && same(e, f)))
 }
 
-fn gathered(v: Vec<Mono>) -> Option<Vec<Mono>> {
+pub(super) fn gathered(v: Vec<Mono>) -> Option<Vec<Mono>> {
     let mut out: Vec<Mono> = Vec::new();
     for m in v {
         match out.iter_mut().find(|o| alike(o, &m)) {
@@ -147,11 +147,11 @@ fn gathered(v: Vec<Mono>) -> Option<Vec<Mono>> {
 }
 
 impl Mono {
-    fn of(r: Frac) -> Mono {
+    pub(super) fn of(r: Frac) -> Mono {
         Mono { r, up: zero(), of: Vec::new() }
     }
 
-    fn times(&self, o: &Mono) -> Option<Mono> {
+    pub(super) fn times(&self, o: &Mono) -> Option<Mono> {
         let mut out = Mono { r: times(&self.r, &o.r)?, up: plus(&self.up, &o.up)?, of: self.of.clone() };
         for (b, e) in &o.of {
             out.raise(b.clone(), e.clone())?;
@@ -190,7 +190,7 @@ impl Mono {
     }
 
     /// 正の項の `e` 乗
-    fn power(&self, e: &Frac) -> Option<Mono> {
+    pub(super) fn power(&self, e: &Frac) -> Option<Mono> {
         let mut out = Mono { r: one(), up: times(&self.up, e)?, of: Vec::new() };
         for (b, k) in &self.of {
             out.raise(b.clone(), times(k, e)?)?;
@@ -269,8 +269,13 @@ impl Canon<'_> {
         if q.is_zero() { Vec::new() } else { vec![Mono::of(Frac::constant(DIM, q))] }
     }
 
+    /// 式を開いた項の和
+    pub(super) fn terms(&self, e: &Expr) -> Option<Vec<Mono>> {
+        (self.names.len() <= DIM).then(|| self.sum(e))?
+    }
+
     /// 有理式だけの式
-    fn plain(&self, e: &Expr) -> Option<Frac> {
+    pub(super) fn plain(&self, e: &Expr) -> Option<Frac> {
         let v = self.sum(e)?;
         v.iter().try_fold(zero(), |s, m| if m.of.is_empty() && m.up.num.is_zero() { plus(&s, &m.r) } else { None })
     }
@@ -385,6 +390,139 @@ impl Canon<'_> {
             _ => m.of.push((Base::Gamma(base), one())),
         }
         Some(vec![m])
+    }
+}
+
+/// 文字 `i` の 1 文字だけの底か
+fn letter_of(b: &Base) -> Option<usize> {
+    let Base::Poly(p) = b else { return None };
+    (0..DIM).find(|i| *p == MPoly::var(DIM, *i))
+}
+
+fn uses(f: &Frac, i: usize) -> bool {
+    f.num.deg_in(i) > 0 || f.den.deg_in(i) > 0
+}
+
+/// 相加相乗平均の道（[`super::weighted`]）のための、項の読み
+impl Mono {
+    pub(super) fn negated(&self) -> Mono {
+        Mono { r: minus(&self.r), ..self.clone() }
+    }
+
+    /// 係数のほかの因子が、どれも正の数と分かるか（$\sin x$ などの関数が無い）
+    pub(super) fn positive_bases(&self) -> bool {
+        !self.of.iter().any(|(b, _)| matches!(b, Base::Other(..)))
+    }
+
+    /// 係数（有理式）だけなら、その式
+    pub(super) fn plain(&self) -> Option<Frac> {
+        (self.of.is_empty() && self.up.num.is_zero()).then(|| self.r.clone())
+    }
+
+    /// 文字が、べきの底（係数を含む）・e の指数・べきの指数のどこに出るか
+    pub(super) fn places(&self, below: &mut [bool], above: &mut [bool], inside: &mut [bool]) {
+        for i in 0..below.len() {
+            below[i] |= uses(&self.r, i);
+            above[i] |= uses(&self.up, i);
+            for (b, e) in &self.of {
+                inside[i] |= uses(e, i);
+                match (letter_of(b), b) {
+                    (Some(j), _) => below[i] |= i == j,
+                    (None, Base::Poly(p)) => inside[i] |= p.deg_in(i) > 0,
+                    (None, Base::Pi | Base::Prime(_)) => {}
+                    // ほかの部分は、文字を見分けない
+                    _ => inside[i] = true,
+                }
+            }
+        }
+    }
+
+    /// 係数の分子を、`bases` の文字の単項式ごとに分けた項（分母は、その文字の単項式だけのとき）
+    pub(super) fn by_letters(&self, bases: &[usize]) -> Option<Vec<Mono>> {
+        let mut groups: Vec<(Vec<u32>, MPoly)> = Vec::new();
+        for (e, c) in &self.r.num.t {
+            let key: Vec<u32> = bases.iter().map(|&i| e[i]).collect();
+            match groups.iter_mut().find(|g| g.0 == key) {
+                Some(g) => {
+                    g.1.t.insert(e.clone(), c.clone());
+                }
+                None => {
+                    let mut p = MPoly::zero(DIM);
+                    p.t.insert(e.clone(), c.clone());
+                    groups.push((key, p));
+                }
+            }
+        }
+        let plain = bases.iter().all(|&i| self.r.den.t.keys().all(|e| e[i] == self.r.den.deg_in(i)));
+        (plain || groups.len() == 1).then(|| groups.into_iter().map(|(_, num)| Mono { r: lowest(Frac { num, den: self.r.den.clone() }), ..self.clone() }).collect())
+    }
+
+    /// `bases` の文字の指数・`ups` の文字の、e の指数での 1 次の係数と、残りの項
+    pub(super) fn split(&self, bases: &[usize], ups: &[usize]) -> Option<(Vec<Frac>, Mono)> {
+        let mut out = Vec::new();
+        let mut rest = self.clone();
+        for &i in bases {
+            let mut k = zero();
+            if let Some(at) = rest.of.iter().position(|(b, _)| letter_of(b) == Some(i)) {
+                k = rest.of.remove(at).1;
+            }
+            // 係数の分子・分母は、どの項も文字の同じべきを持つときだけ
+            for (up, sign) in [(true, 1i64), (false, -1)] {
+                let p = if up { &mut rest.r.num } else { &mut rest.r.den };
+                let d = p.deg_in(i);
+                if p.t.keys().any(|e| e[i] != d) {
+                    return None;
+                }
+                p.t = std::mem::take(&mut p.t).into_iter().map(|(mut e, c)| {
+                    e[i] = 0;
+                    (e, c)
+                }).collect();
+                k = plus(&k, &Frac::constant(DIM, Rat::from(sign * i64::from(d))))?;
+            }
+            out.push(k);
+        }
+        rest.r = lowest(rest.r);
+        for &i in ups {
+            if rest.up.den.deg_in(i) > 0 {
+                return None;
+            }
+            let mut c = MPoly::zero(DIM);
+            for (e, v) in &rest.up.num.t {
+                match e[i] {
+                    0 => {}
+                    1 if ups.iter().all(|&j| j == i || e[j] == 0) => {
+                        let mut e = e.clone();
+                        e[i] = 0;
+                        c.t.insert(e, v.clone());
+                    }
+                    _ => return None,
+                }
+            }
+            out.push(lowest(Frac { num: c, den: rest.up.den.clone() }));
+        }
+        rest.up.num.t.retain(|e, _| ups.iter().all(|&i| e[i] == 0));
+        rest.up = lowest(rest.up);
+        Some((out, rest))
+    }
+
+    /// 式に戻したもの（Γ などの底は戻さない）
+    pub(super) fn expr(&self, name: &dyn Fn(&Frac) -> Expr) -> Option<Expr> {
+        use crate::diff::mul;
+        let power = |a: Expr, k: &Frac| Expr::Bin(BinOp::Pow, Box::new(a), Box::new(name(k)));
+        let mut out = name(&self.r);
+        if !self.up.num.is_zero() {
+            out = mul(out, power(Expr::Const(Constant::E), &self.up));
+        }
+        for (b, e) in &self.of {
+            let b = match b {
+                Base::Pi => Expr::Const(Constant::Pi),
+                Base::Prime(p) => name(&Frac::constant(DIM, Rat::from(p.clone()))),
+                Base::Poly(p) => name(&Frac::of(p.clone())),
+                _ => return None,
+            };
+            out = mul(out, power(b, e));
+        }
+        Some(out)
     }
 }
 
