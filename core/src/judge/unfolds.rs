@@ -167,6 +167,37 @@ pub(super) fn extremes(f: &Formula, _: &Params) -> Option<Formula> {
     super::memberships::plain(&g, &Params::new()).or(Some(g))
 }
 
+/// $\exists n\in\mathbb Z\,(x=y+cn)$ は $\frac{x-y}c\in\mathbb Z$ と同じ（$c$ は 0 でない分数）。「かつ」のほかの条件に $n$ が無ければ、そのまま残す
+pub(super) fn lattice(f: &Formula, _: &Params) -> Option<Formula> {
+    let one = |f: &Formula| {
+        let Formula::Quant { exists: true, var: n, range: Some(z), body } = f else { return None };
+        if !matches!(**z, SetE::Numbers('ℤ')) {
+            return None;
+        }
+        let parts: Vec<Formula> = crate::logic::conjuncts(body).into_iter().cloned().collect();
+        let uses = |f: &Formula| {
+            let mut v = Vec::new();
+            f.collect_vars(&mut v);
+            v.contains(n)
+        };
+        let [k] = (0..parts.len()).filter(|k| uses(&parts[*k])).collect::<Vec<_>>()[..] else { return None };
+        let Formula::Chain(crate::parser::Chain { exprs, rels, .. }) = &parts[k] else { return None };
+        let ([l, r], [crate::parser::Rel::Eq]) = (&exprs[..], &rels[..]) else { return None };
+        let gap = crate::diff::sub(l.clone(), r.clone());
+        let c = super::rational(&crate::expand::expand(&crate::diff::diff(&gap, n).ok()?, &Params::new()).ok()?).filter(|c| !c.is_zero())?;
+        let rest = gap.substitute(&|m: &str| (m == n).then_some(Expr::Num(0.0)));
+        // 1 次式は、項をまとめた形に
+        let rest = crate::diff::div(rest, super::literal::written(&c));
+        let mut names = Vec::new();
+        rest.collect_vars(&mut names);
+        let rest = super::polynomial_of(&rest, &names).map_or(rest, |p| super::weighted::poly_expr(&p, &names));
+        let whole = Formula::In(rest, SetE::Numbers('ℤ'));
+        let mut out: Vec<Formula> = parts.into_iter().enumerate().map(|(j, p)| if j == k { whole.clone() } else { p }).collect();
+        Some(if out.len() == 1 { out.remove(0) } else { Formula::And(out) })
+    };
+    mapped(f, &one)
+}
+
 pub(super) const APART: &str = "整数の並びは間が空いているので、入らない点からは離れていることを使いました";
 
 /// $\forall x\,(A\Rightarrow B\land C)$ を $\forall x\,(A\Rightarrow B)\land\forall x\,(A\Rightarrow C)$ に（∃! は「ある」と「2 つ無い」の「かつ」）

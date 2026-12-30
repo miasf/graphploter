@@ -61,6 +61,8 @@ struct Page<'a> {
     params: &'a Params,
     /// 0 でないと言えないといけない式
     nonzero: RefCell<Vec<Expr>>,
+    /// 0 でないと言えなかった式
+    unsure: RefCell<Vec<Expr>>,
 }
 
 fn i() -> Term {
@@ -162,7 +164,7 @@ pub(crate) fn equal(l: &Expr, r: &Expr, params: &Params) -> Option<bool> {
     if !has.get() {
         return None;
     }
-    let page = Page { letters: Vec::new(), given: Vec::new(), params, nonzero: RefCell::default() };
+    let page = Page { letters: Vec::new(), given: Vec::new(), params, nonzero: RefCell::default(), unsure: RefCell::default() };
     let (a, b) = (page.value(l)?, page.value(r)?);
     if !page.nonzero.borrow().iter().all(|x| page.sure(x)) {
         return None;
@@ -225,7 +227,7 @@ fn decide(f: &Formula, params: &Params, depth: usize) -> Option<(bool, Vec<(Stri
     if shadowed.get() {
         return None;
     }
-    let page = Page { letters, given, params, nonzero: RefCell::default() };
+    let page = Page { letters, given, params, nonzero: RefCell::default(), unsure: RefCell::default() };
     let sides: Vec<(Expr, Expr)> = match &core {
         Formula::And(v) => v.iter().map(equation).collect::<Option<_>>()?,
         f => vec![equation(f)?],
@@ -233,28 +235,40 @@ fn decide(f: &Formula, params: &Params, depth: usize) -> Option<(bool, Vec<(Stri
     if sides.iter().all(|(l, r)| page.same(l, r) == Some(true)) {
         return Some((true, Vec::new()));
     }
+    // 途中で止まった計算が控えた式も
+    let unsure: Vec<Expr> = page.unsure.borrow().iter().chain(page.nonzero.borrow().iter()).cloned().collect();
     if let Some(at) = page.missed(&sides) {
         return Some((false, at));
     }
-    // 文字 a = 0 で分母が消えるだけなら、a = 0 の文と a ≠ 0 の文に分ける
+    // 0 と分からない式 a・a − b で割っただけなら、それが 0 の文と 0 でない文に分ける
     if depth >= 2 {
         return None;
     }
     let (letters, given, core) = read(f)?;
     let zero = Expr::Num(0.0);
-    letters.iter().filter(|l| matches!(l.kind, Kind::Real | Kind::Complex) && !props(l).has(Props::NONZERO)).find_map(|l| {
-        let apart = Formula::Ne(Expr::Var(l.name.clone()), zero.clone());
-        if given.contains(&apart) || !core.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if *n == l.name).then(|| Expr::Num(1.0))).ne(&core) {
-            return None;
-        }
-        let mut more = given.clone();
-        more.push(apart);
-        let off = quantified(&letters, &more, core.clone());
-        let rest: Vec<Letter> = letters.iter().filter(|m| m.name != l.name).cloned().collect();
-        let put = |g: &Formula| judge::fill(g, &l.name, &zero);
-        let on = quantified(&rest, &given.iter().map(put).collect::<Vec<_>>(), put(&core));
-        let known = |g: &Formula| if rest.is_empty() { crate::belongs::holds(g, params).or_else(|| decide(g, params, depth + 1).map(|r| r.0)) } else { decide(g, params, depth + 1).map(|r| r.0) };
-        (decide(&off, params, depth + 1)?.0 && known(&on) == Some(true)).then(|| (true, Vec::new()))
+    unsure.iter().find_map(|x| {
+        letters.iter().filter(|l| matches!(l.kind, Kind::Real | Kind::Complex) && x.uses_var(&l.name)).find_map(|l| {
+            // x = c·(l − w)
+            let c = judge::rational(&crate::expand::expand(&crate::diff::diff(x, &l.name).ok()?, params).ok()?).filter(|c| !c.is_zero())?;
+            let rest = x.substitute(&|n: &str| (n == l.name).then(|| zero.clone()));
+            let place = plain_expr(&expand(&mul(vec![Term::int(-1), page.term(&rest, &[], &[])?, inv(Term::Num(c))])))?;
+            let apart = Formula::Ne(Expr::Var(l.name.clone()), place.clone());
+            if given.contains(&apart) {
+                return None;
+            }
+            let mut more = given.clone();
+            more.push(apart);
+            let off = quantified(&letters, &more, core.clone());
+            let left: Vec<Letter> = letters.iter().filter(|m| m.name != l.name).cloned().collect();
+            let put = |g: &Formula| judge::fill(g, &l.name, &place);
+            let mut held: Vec<Formula> = given.iter().map(put).collect();
+            if let Some(s) = l.range.as_ref().filter(|s| !matches!(s, SetE::Numbers(_))) {
+                held.push(Formula::In(place.clone(), s.clone()));
+            }
+            let on = quantified(&left, &held, put(&core));
+            let known = |g: &Formula| if left.is_empty() { crate::belongs::holds(g, params).or_else(|| decide(g, params, depth + 1).map(|r| r.0)) } else { decide(g, params, depth + 1).map(|r| r.0) };
+            (decide(&off, params, depth + 1)?.0 && known(&on) == Some(true)).then(|| (true, Vec::new()))
+        })
     })
 }
 
@@ -593,7 +607,10 @@ impl Page<'_> {
             return None;
         }
         let nonzero = std::mem::take(&mut *self.nonzero.borrow_mut());
-        nonzero.iter().all(|x| self.sure(x)).then_some(true)
+        let left: Vec<Expr> = nonzero.into_iter().filter(|x| !self.sure(x)).collect();
+        let sure = left.is_empty();
+        self.unsure.borrow_mut().extend(left);
+        sure.then_some(true)
     }
 
     /// 式が、いつも 0 でないと言えるか（積・べきは因子ごと）
@@ -606,8 +623,24 @@ impl Page<'_> {
             Expr::Bin(BinOp::Pow, a, _) if matches!(**a, Expr::Const(Constant::E)) => true,
             Expr::Bin(BinOp::Pow, a, _) => self.sure(a),
             Expr::Call(Func::Exp | Func::Gamma, _) => true,
-            x => self.ask(Formula::Ne(x.clone(), Expr::Num(0.0))),
+            x => self.told_apart(x) || self.ask(Formula::Ne(x.clone(), Expr::Num(0.0))),
         }
+    }
+
+    /// 条件に書いてある $a\ne b$ から、式が 0 でないか（$a-b$ の、0 でない数の倍）
+    fn told_apart(&self, x: &Expr) -> bool {
+        let Some(t) = self.term(x, &[], &[]).map(|t| expand(&t)) else { return false };
+        self.given.iter().any(|g| {
+            let Formula::Ne(a, b) = g else { return false };
+            let Some(d) = self.term(&crate::diff::sub(a.clone(), b.clone()), &[], &[]).map(|d| expand(&d)) else { return false };
+            // 文字に数を入れた比が、差の倍か
+            let mut names = Vec::new();
+            collect_syms(&d, &mut names);
+            let Some(v) = names.first() else { return false };
+            let (Some(p), Some(q)) = (poly_in(&t, v), poly_in(&d, v)) else { return false };
+            let ([_, p], [_, q]) = (&p[..], &q[..]) else { return false };
+            q.is_number() && p.is_number() && zero(&sub(t.clone(), mul(vec![p.clone(), inv(q.clone()), d.clone()])))
+        })
     }
 
     /// 0 でないといけない式を控える
@@ -1293,7 +1326,7 @@ impl Page<'_> {
         let mut c = body.clone();
         // θ は実数
         c = c.rewrite(&|x| matches!(x, Expr::Var(n) if n == theta).then(|| Expr::Var("#θ".into())));
-        let mut page = Page { letters: self.letters.clone(), given: self.given.clone(), params: self.params, nonzero: RefCell::default() };
+        let mut page = Page { letters: self.letters.clone(), given: self.given.clone(), params: self.params, nonzero: RefCell::default(), unsure: RefCell::default() };
         page.letters.push(Letter { name: "#θ".into(), kind: Kind::Real, range: None });
         let g = page.polar(&page.closed(&c, &["#θ"])?)?;
         let w = "#ω";
@@ -1363,7 +1396,7 @@ impl Page<'_> {
             if !ranged || !self.given.iter().all(|g| crate::belongs::holds(&place(g), self.params) == Some(true)) {
                 continue;
             }
-            let bare = Page { letters: Vec::new(), given: Vec::new(), params: self.params, nonzero: RefCell::default() };
+            let bare = Page { letters: Vec::new(), given: Vec::new(), params: self.params, nonzero: RefCell::default(), unsure: RefCell::default() };
             for (l, r) in sides {
                 let (Some(a), Some(b)) = (bare.value(&put(l)), bare.value(&put(r))) else { continue };
                 if !bare.nonzero.borrow().iter().all(|x| bare.sure(x)) {
@@ -1388,6 +1421,24 @@ fn unfolded(x: &Expr) -> Expr {
         Expr::Op { op, .. } if op == crate::parser::ORDERED_DERIVATIVE => Some(x.clone()),
         Expr::Apply { .. } => Some(judge::induction::opened(x)),
         _ => None,
+    })
+}
+
+/// 複素数の文字の残る周回積分・留数の等式で、ここでも、実部と虚部に直す道でも決まらなかったときの答え
+pub(crate) fn undecided(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if !source.trim_start().starts_with("@forall(") || !source.contains('ℂ') || !(source.contains("@intset(") || source.contains("@res(")) {
+        return None;
+    }
+    let f = crate::views::complex_sets::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?;
+    let has = Cell::new(false);
+    let _ = f.rewrite_exprs(&|x| {
+        has.set(has.get() || special(x));
+        None
+    });
+    has.get().then(|| {
+        crate::expand::set_kind("真か偽か、この方法では決められません（積分・留数を、文字を残した式に直せませんでした。極が積分路の中か外かが条件から決まらない・円の上に来る値があるなど）".into());
+        crate::expand::note_reached(&f, params);
+        Ok(Plot::Multi(Vec::new()))
     })
 }
 

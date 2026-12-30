@@ -47,7 +47,8 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
         .filter(|n| {
             let used = in_cond.contains(n);
             given.contains(n)
-                || (coordinate(n) && !slider(n))
+                // 外の文字と分かっている座標は、条件で宣言した名前がほかにあり、条件に出てこなければ外の名前（{y+n ∣ n ∈ ℤ} の y）
+                || (coordinate(n) && !slider(n) && !(index(n) && !given.is_empty() && !used))
                 || (is_param_var(n) && !slider(n) && !(index(n) && (any_coordinate || !given.is_empty() || !used)))
                 || (whole_tuple && used && !(index(n) && !given.is_empty()))
                 || (used && lone(n))

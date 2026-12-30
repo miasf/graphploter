@@ -162,6 +162,9 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     if let Some(p) = apart(|| crate::views::complex_sets::statement::row(source, params)) {
         return Some(p);
     }
+    if let Some(p) = crate::complex_rows::analytic::undecided(source, params) {
+        return Some(p);
+    }
     // S ≠ ∅ も、∃ の文（文書 33 の TI2）
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return apart(|| matrices::row(source, params, false));
@@ -586,6 +589,15 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if g != *f {
         return decide(&g, params);
     }
+    // 文字を残した最大・最小の値は、定義の文で。点を並べた近似の値の違いだけでは、偽と言わない
+    if let Some(g) = unfolds::extremes(f, params) {
+        let known = decide(&g, params).filter(|a| matches!(a.0, Answer::Known(..)));
+        return known.or_else(|| {
+            let found = decided(f, params)?;
+            let rough = matches!(found.0, Answer::Known(false, _)) && crate::expand::noted(&|n| n == crate::expand::SAMPLED_EXTREMUM);
+            (!rough).then_some(found)
+        });
+    }
     // 外の文字の入った像の形の集合 {x + n ∣ n ∈ ℤ} への所属は、∃ の文で
     if let Some(g) = memberships::drawn(f) {
         return decide(&g, params);
@@ -686,7 +698,7 @@ type Simpler = fn(&Formula, &Params) -> Option<Formula>;
 
 /// 書き直しと、それで決まったときの注
 const SIMPLER: [(Simpler, &str); 11] = [
-    (unfolds::extremes, ""),
+    (unfolds::lattice, ""),
     (unfolds::apart, unfolds::APART),
     (memberships::plain, ""),
     (unfolds::sides, unfolds::SIDES),

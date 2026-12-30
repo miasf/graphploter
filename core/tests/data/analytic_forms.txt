@@ -87,6 +87,20 @@ x+y=1⇒xy<=((1)/(5))
 @forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=2⇒x^(3)+y^(3)<=2
 @forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=2⇒ sqrt(x)+ sqrt(y)<=2
 @forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=2⇒ sqrt(x)+ sqrt(y)>=2
+@forall(x) @forall(y) x^(2)+y^(2)=1⇒x^(3)+y^(3)<=1
+@forall(x) @forall(y) x^(2)+y^(2)=1⇒x^(3)+y^(3)>=((1)/(sqrt(2)))
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) x^(2)+y^(2)=1⇒x^(3)+y^(3)>=((1)/(sqrt(2)))
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) xy=1⇒x+y>=2
+@forall(x) @forall(y) xy=1⇒x+y>=2
+@forall(x) @forall(y) xy=1⇒ abs(x+y)>=2
+@forall(x) @forall(y) x-y=1⇒xy>=-((1)/(4))
+@forall(x) @forall(y) x-y=1⇒xy>=0
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) x+y+z=1⇒((1)/(x))+((1)/(y))+((1)/(z))>=9
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) x+y+z=1⇒((1)/(x))+((1)/(y))+((1)/(z))>9
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) x+y+z=1⇒((1)/(x))+((4)/(y))+((9)/(z))>=36
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) x+y+z=1⇒((1)/(x))+((4)/(y))+((9)/(z))>=37
+@forall(p∈(1,∞)) @forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=1⇒x^(p)+y^(p)>=1
+@forall(p∈(0,∞)) @forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=1⇒x^(p)+y^(p)>=2^(1-p)
 @forall(a∈[0,∞)) @forall(b∈[0,∞)) ab<=((a^(2))/(2))+((b^(2))/(2))
 @forall(a∈[0,∞)) @forall(b∈[0,∞)) ab<=((a^(3))/(3))+((b^(3/2))/(3/2))
 @forall(a∈[0,∞)) @forall(b∈[0,∞)) ab<=((a^(3))/(3))+((2b^(((3)/(2))))/(3))
@@ -230,6 +244,45 @@ f(x,y)=x^(2)y ; D= ⦃(x,y)∣x^(2)+y^(2)=3⦄ ; @choicemax(D) f=3
 @sup(x∈(0,1)) x^(2)=((1)/(2))
 @forall(a∈(0,∞)) @max(x,0,a) x(a-x)=((a^(2))/(4))
 @forall(a∈(0,∞)) @max(x,0,a) x(a-x)=((a^(2))/(2))
+@max(x,0,pi) ( sin x+ cos x)= sqrt(2)
+@max(x,((pi)/(2)),pi) ( sin x+ cos x)= sqrt(2)
+@forall(a∈[0,∞)) @max(x,0,a) x(a-x)=((a^(2))/(4))
+@forall(a∈(0,∞)) @min(x,0,a) (x^(2)-2x)=-1
+@forall(a∈(1,∞)) @min(x,0,a) (x^(2)-2x)=-1
+@forall(a) @max(x,-1,1) ax= abs(a)
+@forall(a) @max(x,-1,1) ax=a
+@max(x,y; x^(2)+y^(2)<=1) xy=((1)/(2))
+@max(x,y; x^(2)+y^(2)<1) xy=((1)/(2))
+@sup(x,y; x^(2)+y^(2)<1) xy=((1)/(2))
+@max(x,y; x^(2)+y^(2)<=1) (xy+x)=((3 sqrt(3))/(4))
+@max(x,y; x^(2)+y^(2)<=1) (xy+x)=1
+@max(x,y; x^(2)+y^(2)<=4) x^(2)y=((16)/(3 sqrt(3)))
+@max(x,y; x^(2)+y^(2)<=1) (x^(2)-y^(2))=1
+@min(x,y; x^(2)+y^(2)<=1) (x^(2)-y^(2))=-1
+@max(x,y; x^(2)+4y^(2)<=4) xy=1
+@min(x,y; x^(2)+4y^(2)<=4) xy=-1
+@max(x,y; x^(2)+4y^(2)<=4) xy=2
+@max(x,y; x>=0,y>=0,x+y<=1) xy=((1)/(4))
+@max(x,y; x>=0,y>=0,x+y<=1) xy=((1)/(2))
+@min(x,y; xy=1,x>0) (x+y)=1
+@min(x,y; x+y=1) (x^(2)+y^(2))=1
+@min(x,y; x+2y=5) (x^(2)+y^(2))=5
+@max(x,y; abs(x)+ abs(y)<=1) (x+2y)=2
+@max(x,y; abs(x)+ abs(y)<=1) xy=((1)/(4))
+@max(x,y; abs(x)+ abs(y)<=1) (x^(2)+y^(2))=1
+@min(x,y; x^(2)+y^(2)=1) (x^(3)+y^(3))=-1
+@sup(x∈(0,∞)) ((x)/(1+x^(2)))=((1)/(2))
+@inf(x∈(0,∞)) (x+((1)/(x)))=2
+@inf(x∈(0,∞)) (x+((1)/(x)))=1
+@sup(x∈ℝ) ((x^(2))/(1+x^(2)))=1
+@max(x,y,z; x^(2)+y^(2)+z^(2)<=1) (xy+yz+zx)=1
+@min(x,y,z; x^(2)+y^(2)+z^(2)<=1) (xy+yz+zx)=-((1)/(2))
+D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; f(x,y)=xy ; @choicemax(D) f=((1)/(2))
+D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; f(x,y)=xy ; @choicemin(D) f=-((1)/(2))
+D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; f(x,y)=xy ; @choicemax(D) f=0
+D= ⦃(x,y)∣0<=x<=1∧0<=y<=1⦄ ; f(x,y)=x+y-xy ; @choicemax(D) f=1
+D= ⦃(x,y)∣0<=x<=1∧0<=y<=1⦄ ; f(x,y)=x+y-2xy ; @choicemax(D) f=1
+D= ⦃(x,y)∣0<=x<=1∧0<=y<=1⦄ ; f(x,y)=x+y-2xy ; @choicemax(D) f=((1)/(2))
 ((1)/(2 pi i)) @intset((z),abs(z-1)=2; {d_z})(((e^(z))/(z-1))) =e
 ((1)/(2 pi i)) @intset((z),abs(z-1)=2; {d_z})(((e^(z))/(z-1))) =1
 ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((e^(z))/(z^(3)))) =((1)/(2))
@@ -290,6 +343,17 @@ P(z)=z^(3)-1 ; ((1)/(2 pi i)) @intset((z),abs(z)=((1)/(2)); {d_z})(((P'(z))/(P(z
 @forall(a∈(0,∞)) @forall(b∈(0,∞)) @int(t,0,2 pi)(((1)/(a^(2) cos ^(2)t+b^(2) sin ^(2)t))) =((2 pi)/(ab))
 @forall(a∈(0,∞)) @forall(b∈(0,∞)) @int(t,0,2 pi)(((1)/(a^(2) cos ^(2)t+b^(2) sin ^(2)t))) =((pi)/(ab))
 @forall(a∈(0,∞)) @int(t,- pi,pi)(((1)/(a+2+ cos t))) =((2 pi)/(sqrt((a+2)^(2)-1)))
+@forall(a) @int(t,0,2 pi)(((1)/(a^(2)+1+ cos t))) =((2 pi)/(sqrt((a^(2)+1)^(2)-1)))
+@forall(a) @int(t,0,2 pi)(((1)/(a^(2)+2+ cos t))) =((2 pi)/(sqrt((a^(2)+2)^(2)-1)))
+@forall(a∈(-∞,-1)) @int(t,0,2 pi)(((1)/(a+ cos t))) =((2 pi)/(sqrt(a^(2)-1)))
+@forall(a∈(-∞,-1)) @int(t,0,2 pi)(((1)/(a+ cos t))) =-((2 pi)/(sqrt(a^(2)-1)))
+@forall(a∈ℂ) abs(a)<=1⇒ @intset((z),abs(z)=1; {d_z})(((1)/(z-a))) =2 pi i
+@forall(a∈ℂ) abs(a)<1⇒ @intset((z),abs(z)=1; {d_z})(((conj(z))/(z-a))) =0
+@forall(a∈ℂ) abs(a)>1⇒ @intset((z),abs(z)=1; {d_z})(((conj(z))/(z-a))) =0
+@forall(a∈ℂ) abs(a)>1⇒ @intset((z),abs(z)=1; {d_z})(((conj(z))/(z-a))) =-((2 pi i)/(a))
+@forall(a∈ℂ) @forall(b∈ℂ) abs(a)<1∧ abs(b)<1⇒ @intset((z),abs(z)=1; {d_z})(((1)/((z-a)(z-b)))) =0
+@forall(a∈ℂ) @forall(b∈ℂ) abs(a)<1∧ abs(b)>1⇒ @intset((z),abs(z)=1; {d_z})(((1)/((z-a)(z-b)))) =((2 pi i)/(a-b))
+@forall(a∈ℂ) @forall(b∈ℂ) abs(a)<1∧ abs(b)>1⇒ @intset((z),abs(z)=1; {d_z})(((1)/((z-a)(z-b)))) =((2 pi i)/(b-a))
 @res(z,0) ((e^(z))/(z^(2)))=1
 @res(z,0) ((e^(z))/(z^(2)))=2
 f(z)=((e^(z))/(z-1)) ; (@res(z,1) (f)) = @lim(z,1) (z-1)f(z)
@@ -357,6 +421,8 @@ f(z)=z^(2)+ conj(z) ; u(x,y)= Re f(x+iy) ; v(x,y)= Im f(x+iy) ; @forall(x) @fora
 f(z)=z^(2)+ conj(z) ; u(x,y)= Re f(x+iy) ; v(x,y)= Im f(x+iy) ; @forall(x) @forall(y) u_(y)=-v_(x)
 f(z)=z^(3) ; u(x,y)= Re f(x+iy) ; @forall(x) @forall(y) u_(xx)+u_(yy)=0
 f(z)=z abs(z)^(2) ; u(x,y)= Re f(x+iy) ; @forall(x) @forall(y) u_(xx)+u_(yy)=0
+f(z)= Re z ; u(x,y)= Re f(x+iy) ; v(x,y)= Im f(x+iy) ; @forall(x) @forall(y) u_(x)=v_(y)∧u_(y)=-v_(x)
+f(z)=e^(conj(z)) ; u(x,y)= Re f(x+iy) ; v(x,y)= Im f(x+iy) ; @forall(x) @forall(y) u_(x)=v_(y)∧u_(y)=-v_(x)
 u(x,y)=x^(3)-3xy^(2) ; @forall(x) @forall(y) u_(xx)+u_(yy)=0
 u(x,y)=x^(3)-2xy^(2) ; @forall(x) @forall(y) u_(xx)+u_(yy)=0
 u(x,y)= ln (x^(2)+y^(2)) ; @forall(x) @forall(y) (x,y)≠(0,0)⇒ @diff(x,2) u + @diff(y,2) u =0
@@ -468,6 +534,8 @@ f(x)=x ; b_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) sin (nx)) ; @int(x,- pi,pi)(f(x)^
 f(x)=e^(-2 abs(x)) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-i {xi} x)) ; @int(x,-∞,∞)(abs(f(x))^(2)) =((1)/(2 pi)) @int({auto},-∞,∞)(abs( {hat_f} ( {xi} ))^(2)d {xi})
 f(x)=e^(-x^(2)) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-i {xi} x)) ; @int(x,-∞,∞)(abs(f(x))^(2)) =((1)/(2 pi)) @int({auto},-∞,∞)(abs( {hat_f} ( {xi} ))^(2)d {xi})
 f(x)=e^(-x^(2)) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-i {xi} x)) ; @int(x,-∞,∞)(abs(f(x))^(2)) = @int({auto},-∞,∞)(abs( {hat_f} ( {xi} ))^(2)d {xi})
+f(x)=((1)/(1+x^(2))) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-i {xi} x)) ; @int(x,-∞,∞)(abs(f(x))^(2)) =((1)/(2 pi)) @int({auto},-∞,∞)(abs( {hat_f} ( {xi} ))^(2)d {xi})
+f(x)=((1)/(1+x^(2))) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-i {xi} x)) ; @int(x,-∞,∞)(abs(f(x))^(2)) =((1)/(pi)) @int({auto},-∞,∞)(abs( {hat_f} ( {xi} ))^(2)d {xi})
 @forall(t∈[0,∞)) @int(tau,0,t)((t- tau ) tau) =((t^(3))/(6))
 @forall(t∈[0,∞)) @int(tau,0,t)((t- tau ) tau) =((t^(3))/(3))
 f(t)=e^(-t) ; g(t)=t ; @forall(t∈[0,∞)) @int(tau,0,t)(f( tau )g(t- tau )) =t-1+e^(-t)
@@ -527,6 +595,11 @@ a=5 ; b=6 ; c=7 ; s=9 ; sqrt(s(s-a)(s-b)(s-c))=15
 @forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ cos A+ cos B+ cos C=1+4 sin ((A)/(2)) sin ((B)/(2)) sin ((C)/(2))
 @forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ cos A+ cos B+ cos C=1+2 sin ((A)/(2)) sin ((B)/(2)) sin ((C)/(2))
 @forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ tan ((A)/(2)) tan ((B)/(2))+ tan ((B)/(2)) tan ((C)/(2))+ tan ((C)/(2)) tan ((A)/(2))=1
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(c∈(0,∞)) a^(2)+b^(2)+c^(2)<2(ab+bc+ca)⇒a+b>c
+@forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ cos A+ cos B+ cos C>1
+@forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ cos A+ cos B+ cos C>=((5)/(4))
+@forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ sin A+ sin B> sin C
+@forall(A∈(0,∞)) @forall(B∈(0,∞)) @forall(C∈(0,∞)) A+B+C= pi ⇒ tan A+ tan B+ tan C>0
 A=(0,0) ; B=(4,0) ; C=(1,3) ; G=((A+B+C)/(3)) ; G=(((5)/(3)),1)
 A=(0,0) ; B=(4,0) ; C=(1,3) ; G=((A+B+C)/(3)) ; G=(2,1)
 A=(0,0) ; B=(4,0) ; C=(1,3) ; G=((A+B+C)/(3)) ; (G-A)+(G-B)+(G-C)=(0,0)
@@ -614,6 +687,10 @@ F= ⦃(x,y)∣y>x^(2)⦄ ; @forall(p∈[-∞,∞]×[-∞,∞]) p∉F⇒ @exists(
 @forall(x) ( @exists({varepsilon}∈(0,∞)) @forall(n∈ℤ) ( abs(x-n)>= {varepsilon} ))⇒x∉ℤ
 @forall(x) x≠0⇒ @exists({varepsilon}∈(0,∞)) @forall(n∈ℕ) abs(x-((1)/(n)))>= {varepsilon}
 @exists({varepsilon}∈(0,∞)) @forall(n∈ℕ) abs(0-((1)/(n)))>= {varepsilon}
+@forall(x) @exists({varepsilon}∈(0,∞)) @forall(n∈ℕ) abs(x-n)>= {varepsilon}
+@forall(x∈(-∞,1)) @exists({varepsilon}∈(0,∞)) @forall(n∈ℕ) abs(x-n)>= {varepsilon}
+@forall(x) @exists(n∈ℤ) abs(x-n)<=((1)/(2))
+@forall(x) @exists(n∈ℤ) abs(x-n)<((1)/(2))
 K=⦃x∣x∈([0,∞))⦄ ; @exists(M∈(0,∞)) @forall(x∈K) abs(x)<=M
 K= ⦃(x,y)∣x^(2)+4y^(2)<=4⦄ ; K はコンパクト
 K= ⦃(x,y)∣x^(2)-4y^(2)<=4⦄ ; K はコンパクト
@@ -700,6 +777,34 @@ f(x)=e^(x) ; @forall(y) y>0⇔ @exists(x) f(x)=y
 @forall(n∈ℤ) ⦃n+k∣k∈ℤ⦄=ℤ
 @forall(n∈ℤ) ⦃nk∣k∈ℤ⦄=ℤ
 @forall(n∈ℤ) ⦃2n+k∣k∈ℕ⦄=ℤ
+@forall(r) ⦃x∣(x∈ℝ)∧(abs(x)<r)⦄=(-r,r)
+@forall(a) @forall(b) ⦃(1-t)a+tb∣t∈[0,1]⦄=[a,b]
+@forall(c) ⦃cx∣x∈[0,1]⦄=[0,c]
+@forall(c∈[0,∞)) ⦃cx∣x∈[0,1]⦄=[0,c]
+@forall(c∈[0,∞)) ⦃cx∣x∈(0,1)⦄=(0,c)
+@forall(x) ⦃x+y∣y∈ℝ⦄=ℝ
+@forall(x) ⦃xy∣y∈ℝ⦄=ℝ
+@forall(x) @exists(y) x∈ ⦃y+n∣n∈ℤ⦄ ∧0<=y<1
+@forall(x) @unique(y∈[0,1)) x∈ ⦃y+n∣n∈ℤ⦄
+@forall(x) @unique(y,0,1) x∈ ⦃y+n∣n∈ℤ⦄
+@exists(x) ⦃x+n∣n∈ℤ⦄ = ⦃n∣n∈ℤ⦄ ∧x≠0
+@exists(x∈(0,1)) ⦃x+n∣n∈ℤ⦄=ℤ
+@forall(a) @forall(b) ⦃ax+b∣x∈ℝ⦄ =ℝ⇔a≠0
+@forall(a) @forall(b) ⦃ax+b∣x∈ℝ⦄ =ℝ⇔b≠0
+@forall(x) @unique(n∈ℤ) x-n∈[0,1)
+@forall(x) @unique(n∈ℤ) x-n∈[0,1]
+⦃xy∣x^(2)+y^(2)<=1⦄=[-((1)/(2)),((1)/(2))]
+⦃xy∣x^(2)+y^(2)<=1⦄=[-1,1]
+⦃x+y∣x^(2)+y^(2)<=1⦄=[- sqrt(2), sqrt(2)]
+⦃x+y∣x^(2)+y^(2)<1⦄=[- sqrt(2), sqrt(2)]
+⦃x^(2)+y^(2)∣x+y=1⦄=[((1)/(2)),∞)
+⦃x^(2)+y^(2)∣x+y=1⦄=[0,∞)
+⦃x+((1)/(x))∣x>0⦄=[2,∞)
+⦃x+((1)/(x))∣x≠0⦄=⦃y∣abs(y)>=2⦄
+⦃x+((1)/(x))∣x≠0⦄=[2,∞)
+f(x)=x^(2) ; f^(-1)([1,4])=[1,2]
+f(x)=x^(2) ; f(f^(-1)([-1,4]))=[0,4]
+f(x)=x^(2) ; f(f^(-1)([-1,4]))=[-1,4]
 @bigcup(n; 1<=n<=∞) [((1)/(n)),1]=(0,1]
 @bigcup(n; 1<=n<=∞) [((1)/(n)),1]=[0,1]
 @bigcap(n; 1<=n<=∞) (-((1)/(n)),((1)/(n)))=⦃0⦄
@@ -749,6 +854,10 @@ abs(ℤ/6ℤ)=6
 @forall(a∈ℤ) @forall(b∈ℤ) b∈ ⦃a+3k∣k∈ℤ⦄ ⇒a∈ ⦃b+3k∣k∈ℤ⦄
 @forall(a∈ℤ) @forall(b∈ℤ) @forall(c∈ℤ) b∈ ⦃a+3k∣k∈ℤ⦄ ∧c∈ ⦃b+3k∣k∈ℤ⦄ ⇒c∈ ⦃a+3k∣k∈ℤ⦄
 @forall(a∈ℤ) @forall(b∈ℤ) b∈ ⦃a+3k∣k∈ℕ⦄ ⇒a∈ ⦃b+3k∣k∈ℕ⦄
+@forall(a∈ℤ) @forall(m∈ℕ) ⦃a+mk∣k∈ℤ⦄=⦃x∣(x∈ℤ)∧(m∣(x-a))⦄
+@forall(a∈ℤ) @forall(b∈ℤ) ⦃a+3k∣k∈ℤ⦄ = ⦃b+3k∣k∈ℤ⦄ ⇔3∣(a+b)
+@forall(a∈ℤ) 0∈ ⦃a+3k∣k∈ℤ⦄ ∨1∈ ⦃a+3k∣k∈ℤ⦄ ∨2∈ ⦃a+3k∣k∈ℤ⦄
+@forall(a∈ℤ) 0∈ ⦃a+3k∣k∈ℤ⦄ ∨1∈ ⦃a+3k∣k∈ℤ⦄
 @forall(a) @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(x^(2)-a^(2))< {varepsilon}
 @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(a) @forall(x) abs(x-a)< {delta} ⇒ abs(x^(2)-a^(2))< {varepsilon}
 @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x,0,∞) @forall(y,0,∞) abs(x-y)< {delta} ⇒ abs( sqrt(x)- sqrt(y))< {varepsilon}

@@ -169,3 +169,48 @@ fn a_linear_form_under_a_sum_of_powers() {
         assert_eq!(truth(&[], row), want, "{row}");
     }
 }
+
+/// 値の集合 {xy ∣ x²+y² ≤ 1} の x は、値を置く数直線の x と別（前は x = xy と読んで、上限を 0 と答えた）
+#[test]
+fn the_values_of_a_formula_in_x_and_y() {
+    for (row, want) in [
+        ("@sup(x,y; x^(2)+y^(2)<=1) xy=((1)/(2))", true),
+        ("@sup(x,y; x^(2)+y^(2)<1) xy=((1)/(2))", true),
+        ("@inf(x,y; x^(2)+y^(2)<1) xy=-((1)/(2))", true),
+        ("@sup(x,y; x^(2)+y^(2)<=1) xy=0", false),
+        ("@sup(a,b; a^(2)+b^(2)<=1) ab=((1)/(2))", true),
+        ("@max(x,y; x^(2)+y^(2)<=1) xy=((1)/(2))", true),
+        ("@max(x,y; x^(2)+y^(2)<1) xy=((1)/(2))", false),
+    ] {
+        let k = truth(&[], row);
+        // 端の入らない集合の最大は、無いと断ってもよい
+        assert!(k == Some(want) || !want && k.is_none(), "{row}: {}", read(&[], row));
+    }
+}
+
+/// 範囲に文字のある最小は、64 等分の点の近似の値から偽と言わない（前は a = 3 を反例にした）
+#[test]
+fn a_least_value_on_a_moving_interval() {
+    assert_eq!(truth(&[], "@forall(a∈(1,∞)) @min(x,0,a) (x^(2)-2x)=-1"), Some(true));
+    assert_eq!(truth(&[], "@forall(a∈(0,∞)) @min(x,0,a) (x^(2)-2x)=-1"), Some(false));
+    assert_eq!(truth(&[], "@forall(a) @max(x,-1,1) (ax)=abs(a)"), Some(true));
+}
+
+/// 同値類の代表元（小数部分）は 1 つ
+#[test]
+fn one_representative_in_each_class() {
+    assert_eq!(truth(&[], "@forall(x) @unique(y∈[0,1)) x∈⦃y+n∣n∈ℤ⦄"), Some(true));
+    assert_eq!(truth(&[], "@forall(x) @unique(y∈[0,1]) x∈⦃y+n∣n∈ℤ⦄"), Some(false));
+    assert_eq!(truth(&[], "@forall(x) @exists(y∈[0,1)) @exists(n∈ℤ) x=y+n"), Some(true));
+}
+
+/// 2 つの極が重なる場合・円の上に来る場合
+#[test]
+fn two_poles_may_meet() {
+    let two = |given: &str, right: &str| format!("@forall(a∈ℂ) @forall(b∈ℂ) {given}⇒ @intset((z),abs(z)=1; {{d_z}})(((1)/((z-a)(z-b)))) ={right}");
+    assert_eq!(truth(&[], &two("abs(a)<1∧ abs(b)<1", "0")), Some(true));
+    assert_eq!(truth(&[], &two("abs(a)<1∧ abs(b)>1", "((2 pi i)/(a-b))")), Some(true));
+    let on_circle = "@forall(a∈ℂ) abs(a)<=1⇒ @intset((z),abs(z)=1; {d_z})(((1)/(z-a))) =2 pi i";
+    assert_ne!(truth(&[], on_circle), Some(true));
+    assert!(!read(&[], on_circle).starts_with("誤り"));
+}
