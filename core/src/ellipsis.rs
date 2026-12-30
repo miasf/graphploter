@@ -1662,10 +1662,10 @@ fn list_rule(before: &[f64]) -> Result<ListRule, String> {
     Ok(ListRule { family, k0 })
 }
 
-/// 等差でない並び `values` の規則を、番号 `k` の式（始めの番号と、エンジンの文）に。書いた項が 4 つ以上で、規則が 1 つに決まるときだけ。
+/// 等差でない並び `values` の規則を、番号 `k` の式（始めの番号・エンジンの文・見せる文）に。書いた項が 4 つ以上で、規則が 1 つに決まるときだけ。
 /// 決まらなければ、何が足りないか
 /// `start` を渡せば、始めの番号をその数にする
-pub(crate) fn rule_of(values: &[f64], k: &str, start: Option<i64>) -> Result<(i64, String), String> {
+pub(crate) fn rule_of(values: &[f64], k: &str, start: Option<i64>) -> Result<(i64, String, String), String> {
     let written = list_text(values);
     if values.len() < 4 {
         return Err(format!("{} 項だけでは、続きの規則が 1 つに決まりません（{written}）。{}4 項目からも書くか", values.len(), candidates(values)));
@@ -1677,7 +1677,7 @@ pub(crate) fn rule_of(values: &[f64], k: &str, start: Option<i64>) -> Result<(i6
             // 階乗なども書ける、厳密値の式の文で
             let letter = (k, crate::exact::term::Term::Sym(k.into()), crate::exact::assume::Props::NATURAL);
             let t = crate::complex_rows::term_of(&e, &[letter], &Default::default()).map(|t| crate::exact::latex::to_engine(&t)).map_err(|_| format!("{written} の規則の式を書けません。"))?;
-            Ok((k0, t))
+            Ok((k0, t, show::plain(&e)))
         }
         Err(_) => Err(format!("書いた {} 項（{written}）に合う型（等差・等比・べき・階乗・くり返し・2 次と 3 次の多項式）がないので、続きを決められません。", values.len())),
     }

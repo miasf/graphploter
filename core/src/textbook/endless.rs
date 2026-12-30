@@ -123,8 +123,8 @@ fn other(terms: &[Term], ends: Ends, shown: &str, k: &str, sheet: &Sheet, notes:
     if ends.0 {
         values.reverse();
     }
-    let (from, text) = crate::ellipsis::rule_of(&values, k, None).map_err(|e| if e.ends_with("書くか") { format!("{e}、{RULE}") } else { format!("{e}{RULE}") })?;
-    notes.push(format!("書いた {} 項に合う規則 {}（{k} = {from}, {}, …）で続く並びと読みました", values.len(), quoted(&text), from + 1));
+    let (from, text, shown) = crate::ellipsis::rule_of(&values, k, None).map_err(|e| if e.ends_with("書くか") { format!("{e}、{RULE}") } else { format!("{e}{RULE}") })?;
+    notes.push(format!("書いた {} 項に合う規則 {}（{k} = {from}, {}, …）で続く並びと読みました", values.len(), shown, from + 1));
     Ok(if from == 1 { format!("⦃{text}∣{k}∈ℕ⦄") } else { format!("⦃{text}∣({k}∈ℤ)∧({k}>={from})⦄") })
 }
 
@@ -153,8 +153,8 @@ fn numbered(line: &str, notes: &mut Vec<String>) -> Read {
         let Some(n) = head.strip_suffix(')').and_then(|h| h.rsplit_once("_(")).map(|h| h.1).filter(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_lowercase())) else { return Ok(None) };
         let Some(v) = right.trim().strip_prefix('[').and_then(|r| r.strip_suffix(']')).and_then(numbers) else { return Ok(None) };
         // 初めの項を n = 1 とする
-        let (_, text) = crate::ellipsis::rule_of(&v, n, Some(1)).map_err(finish)?;
-        notes.push(format!("初めの項を {n} = 1 として、書いた {} 項に合う規則 {} と読みました", v.len(), quoted(&text)));
+        let (_, text, shown) = crate::ellipsis::rule_of(&v, n, Some(1)).map_err(finish)?;
+        notes.push(format!("初めの項を {n} = 1 として、書いた {} 項に合う規則 {} と読みました", v.len(), shown));
         return Ok(Some(format!("{head}={text}")));
     }
     if t.starts_with(['(', '[', '⦃', '@']) {
@@ -211,11 +211,27 @@ pub(crate) fn sequences_first(src: &str, rows: &mut [String]) -> Result<Option<S
     }
     let mut lines = Vec::new();
     for l in src.lines() {
-        let t = read(l)?;
-        changed |= t.is_some();
-        lines.push(t.unwrap_or_else(|| l.to_string()));
+        match read(l) {
+            Ok(t) => {
+                changed |= t.is_some();
+                lines.push(t.unwrap_or_else(|| l.to_string()));
+            }
+            Err(e) => {
+                // 決まらない数列の行は、それを使わない行の答えを変えない（使う行だけ、同じ断りの文）
+                let name = l.split_once("_(").map_or("", |x| x.0).trim();
+                if rows.iter().any(|r| uses(r, name)) {
+                    return Err(e);
+                }
+                changed = true;
+            }
+        }
     }
     Ok(changed.then(|| lines.join("\n")))
+}
+
+/// 行 `row` に、番号の付いた名前 `name` があるか（`a_5`・`a_(n)`・スライダーの名前 `a5`）
+fn uses(row: &str, name: &str) -> bool {
+    crate::generic::Scan::new(row).is_none_or(|s| s.names().iter().any(|n| n.strip_prefix(name).is_some_and(|r| r.trim_start_matches('_').bytes().all(|b| b.is_ascii_digit()))))
 }
 
 /// [`sequences_first`] で直した行の注
