@@ -937,6 +937,11 @@ fn runs_face(m: &Meets, s: &str, t: &str, scale: Stretch) -> Option<String> {
 }
 
 fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
+    judged(page, c).map(|(t, why, told)| (super::verdict(t, &why), told))
+}
+
+/// 主張の真偽と理由
+fn judged(page: &Page, c: &Claim) -> Option<(bool, String, Told)> {
     if c.letters.iter().any(|v| page.params.contains_key(v)) {
         return None;
     }
@@ -963,7 +968,7 @@ fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
     if left.slope {
         // 片方だけの成分の重なりは要らない: 1 次式の成分が違う値をとる
         let same_text = Scan::new(&a)?.names().len() == Scan::new(&b)?.names().len();
-        return same_text.then(|| (super::verdict(!c.meets, &format!("{sn} の 1 次式の成分があるので、{sn} ≠ {tn} なら違う点です")), told));
+        return same_text.then(|| (!c.meets, format!("{sn} の 1 次式の成分があるので、{sn} ≠ {tn} なら違う点です"), told));
     }
     // 引き伸ばした媒介変数の範囲
     let span = Span { range: c.span.range.as_ref().map(|r| {
@@ -993,7 +998,7 @@ fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
         None if matches!(m, Meets::Found(_)) => return None,
         None => format!("{sn} ≠ {tn} で同じ点になる組は、範囲の中にありません（e^(i{sn})・e^(i{tn}) の方程式の解を全部求めました）"),
     };
-    Some((super::verdict(truth, &why), told))
+    Some((truth, why, told))
 }
 
 /// 実 4 次元の曲線の集合の注: 座標を 1 つ落とす射影ごとの重なり
@@ -1108,6 +1113,7 @@ fn gathered(page: &Page, line: &str) -> Option<(String, Told)> {
 
 /// 「$\gamma(0)=\gamma(1)$ かつ、単射」: 単射の部分が偽なら文は偽、真なら残りの条件だけの文に
 fn joined(page: &Page, line: &str) -> Option<(String, Told)> {
+    let read = |p: &str| if p.contains("単射") { worded(page, p) } else if p.contains('@') { claim(p) } else { None };
     let mut parts = split(line, |c| c == '∧').into_iter().map(str::to_string).collect::<Vec<_>>();
     // 括弧で囲んでいない ∀・∃ の作用域は、行の終わりまで
     if let Some(k) = parts.iter().position(|p| p.starts_with("@forall") || p.starts_with("@exists")) {
@@ -1119,10 +1125,9 @@ fn joined(page: &Page, line: &str) -> Option<(String, Told)> {
     }
     // 「c(0)=…」で始まるこの行を、定義の行と見ない
     let page = &Page { lines: page.lines.iter().filter(|l| l.trim() != line).cloned().collect(), params: page.params };
-    let (k, (text, mut told)) = parts.iter().enumerate().find_map(|(k, p)| Some((k, answer(page, bare(p))?)))?;
-    let truth = |t: &str| t.contains("（真）");
-    if !truth(&text) {
-        return text.contains("（偽）").then_some((text, told));
+    let (k, (truth, why, mut told)) = parts.iter().enumerate().find_map(|(k, p)| Some((k, judged(page, &read(bare(p))?)?)))?;
+    if !truth {
+        return Some((super::verdict(false, &why), told));
     }
     parts.remove(k);
     told.note("単射かどうかの部分は成り立つので、残りの条件を調べました");

@@ -1,7 +1,9 @@
 //! 終わりの無い列挙 $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\{5,4,3,\dots\}$・$\{0,\pm1,\pm2,\dots\}$（文書 34 の NS7 の A）を、
 //! 条件で書いた等差の集合に直す。`latex.ts` の `braceList` が `⦃1,2,3,…⦄` の形で渡す。
 //!
-//! 当て推量はしない: 書いた数が 3 つ以上並び、差がちょうど（分数・根号・スライダーの式のまま）同じときだけ読む
+//! 当て推量はしない: 書いた数が 3 つ以上並び、差がちょうど（分数・根号・スライダーの式のまま）同じときと、4 つ以上並び、
+//! 等比・べき・階乗・2 次式などの規則が 1 つに決まるとき（[`crate::ellipsis::rule_of`]）だけ読む。決まらなければ、何が足りないかを言う。
+//! 波括弧の無い並びの行 `1,3,6,10,…` と、数列の行 `a_(n)=[1,3,6,10,…]` も同じ
 
 use super::{Read, Sheet};
 use crate::exact::num::{as_int, Int, Rat};
@@ -17,8 +19,11 @@ fn dots(item: &str) -> bool {
 
 /// 行の中の、終わりの無い列挙を全部
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('⦃') || !line.contains('…') {
+    if !line.contains('…') {
         return Ok(None);
+    }
+    if !line.contains('⦃') {
+        return sequence(line, notes);
     }
     const OPEN: usize = '⦃'.len_utf8();
     let mut out = String::new();
@@ -80,7 +85,7 @@ fn progression(items: &[&str], line: &str, sheet: &Sheet, notes: &mut Vec<String
         return Err(format!("{shown} は同じ数が並んでいるので、続きを決められません。{RULE}"));
     }
     if !terms.windows(2).all(|w| zero(&gap(&step, &gap(&w[0].expr, &w[1].expr)))) {
-        return Err(format!("{shown} は等差（同じ数ずつ進む並び）ではないので、続きを決められません。{RULE}"));
+        return other(&terms, ends, &shown, &super::letter(sheet, line), sheet, notes);
     }
     let k = super::letter(sheet, line);
     let sign = terms.iter().any(|t| t.both);
@@ -109,6 +114,59 @@ fn progression(items: &[&str], line: &str, sheet: &Sheet, notes: &mut Vec<String
     };
     notes.push("同じ数ずつ進む並び（等差）と読みました".into());
     Ok(format!("⦃({first})+{k}*(({second})-({first}))∣({k}∈ℤ){range}⦄", first = terms[0].text, second = terms[1].text))
+}
+
+/// 等差でない並び: 数が 4 つ以上あって、等比・べき・階乗・2 次式などの規則が 1 つに決まれば、番号の式の集合に
+fn other(terms: &[Term], ends: Ends, shown: &str, k: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<String, String> {
+    let values: Option<Vec<f64>> = terms.iter().map(|t| crate::belongs::exact_rational(&t.expr, sheet.params).filter(|_| !t.both).map(|q| q.to_f64().value())).collect();
+    let Some(mut values) = values.filter(|_| ends.0 != ends.1) else {
+        return Err(format!("{shown} は等差（同じ数ずつ進む並び）ではないので、続きを決められません。{RULE}"));
+    };
+    // 左へ続く並びは、右の端から数える
+    if ends.0 {
+        values.reverse();
+    }
+    let (from, text) = crate::ellipsis::rule_of(&values, k).map_err(|e| if e.ends_with("書くか") { format!("{e}、{RULE}") } else { format!("{e}{RULE}") })?;
+    notes.push(format!("書いた {} 項に合う規則 {}（{k} = {from}, {}, …）で続く並びと読みました", values.len(), quoted(&text), from + 1));
+    Ok(format!("⦃{text}∣({k}∈ℤ)∧({k}>={from})⦄"))
+}
+
+/// 終わりの無い並びだけの行 `1,3,6,10,…` と、数列の行 `a_(n)=[1,3,6,10,…]`
+fn sequence(line: &str, notes: &mut Vec<String>) -> Read {
+    let numbers = |t: &str| -> Option<Vec<f64>> {
+        let items = split(t, |c| c == ',');
+        let (last, own) = items.split_last()?;
+        (dots(last) && own.len() > 1).then_some(())?;
+        own.iter().map(|t| {
+            let e = crate::parser::parse_with(t, &[]).ok()?;
+            crate::belongs::exact_rational(&e, &Default::default()).map(|q| q.to_f64().value())
+        }).collect()
+    };
+    let finish = |e: String| if e.ends_with("書くか") { format!("{e}、一般項を a_n = … の行で決めてください") } else { format!("{e}一般項を a_n = … の行で決めてください") };
+    let t = line.trim();
+    if let Some((head, right)) = t.split_once('=') {
+        let head = head.trim();
+        let Some(n) = head.strip_suffix(')').and_then(|h| h.rsplit_once("_(")).map(|h| h.1).filter(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_lowercase())) else { return Ok(None) };
+        let Some(v) = right.trim().strip_prefix('[').and_then(|r| r.strip_suffix(']')).and_then(numbers) else { return Ok(None) };
+        let (from, text) = crate::ellipsis::rule_of(&v, n).map_err(finish)?;
+        // 初めの項を n = 1 とする
+        let text = if from == 1 { text } else { crate::ellipsis::rule_of(&v, &format!("({n}-{})", 1 - from)).map_err(finish)?.1 };
+        notes.push(format!("初めの項を {n} = 1 として、書いた {} 項に合う規則 {} と読みました", v.len(), quoted(&text)));
+        return Ok(Some(format!("{head}={text}")));
+    }
+    if t.starts_with(['(', '[', '⦃', '@']) {
+        return Ok(None);
+    }
+    let Some(v) = numbers(t) else { return Ok(None) };
+    // 等差（1,2,3,…）は 3 項で決まる
+    let even = v.len() >= 3 && v.windows(3).all(|w| (w[2] - 2.0 * w[1] + w[0]).abs() < 1e-12 * (1.0 + w[2].abs()));
+    if !even {
+        crate::ellipsis::rule_of(&v, "k").map_err(finish)?;
+    }
+    if v.len() < 3 {
+        return Err(finish(format!("{} 項だけでは、続きの規則が決まりません。", v.len())));
+    }
+    Ok(Some(format!("[{t}]")))
 }
 
 /// 端の数 `a`・差 `d` の等差の集合の文

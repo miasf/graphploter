@@ -83,6 +83,11 @@ impl Reader<'_> {
             let Expr::Index { name, index } = x else { return None };
             let def = crate::expand::seq_def(name)?;
             let (v, body) = def.explicit()?;
+            // 定義の和の番号が、入れる番号の文字と同じ名前のことがある（B_k の中の Σ_k）
+            let body = body.rewrite(&|x| match x {
+                Expr::Binder { op, var, args, body } if op == "sum" => Some(Expr::Binder { op: op.clone(), var: ROW.into(), args: args.clone(), body: Box::new(renamed(body, var, ROW)) }),
+                _ => None,
+            });
             Some(body.substitute(&|n| (n == v).then(|| (**index).clone())))
         })
     }
@@ -134,7 +139,10 @@ impl Reader<'_> {
 
     /// 項が、どの番号でも同じ式か
     fn alike(&self, a: &Term, b: &Term, least: i64, from: i64) -> bool {
-        let text = |t: &Term| crate::parser::parse_with(&crate::complex_rows::text(t).replace(ROW, "k").replace(self.n, "n"), &crate::expand::names()).ok();
+        let text = |t: &Term| {
+            let t = diff::subst(&diff::subst(t, ROW, &Term::Sym("k".into())), self.n, &Term::Sym("n".into()));
+            crate::parser::parse_with(&crate::complex_rows::text(&t), &crate::expand::names()).ok()
+        };
         // 共通の定数（1/e）は約しておく
         let (mut p, mut q) = (factors(a), factors(b));
         p.retain(|f| match q.iter().position(|g| g == f) {

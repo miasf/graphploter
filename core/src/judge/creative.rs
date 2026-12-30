@@ -687,14 +687,16 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     let up = here.plus_number(1).poly();
 
     // q X(k+1) − r X(k) − D a + C b = 0
+    // T(k) = r(k) X(k) E(k) で X が多項式に無ければ、T(k) = X(k) E(k) と置き直す（q と r のずれた共通因子があるとき。Σ C(2k,k) C(2n−2k,n−k)）
     let (mut x, mut c, mut d) = (None, None, None);
-    for degree in 0..=DEGREE {
+    let mut head = back.clone();
+    for (degree, plain) in (0..=DEGREE).map(|k| (k, false)).chain((0..=DEGREE).map(|k| (k, true))) {
         let mut columns: Vec<MPoly> = Vec::new();
         for j in 0..=degree as u32 {
-            columns.push(q.mul(&up.pow(j).ok()?).ok()?.sub(&back.mul(&kv.pow(j).ok()?).ok()?).ok()?);
+            columns.push(q.mul(&up.pow(j).ok()?).ok()?.sub(&(if plain { &w } else { &back }).mul(&kv.pow(j).ok()?).ok()?).ok()?);
         }
-        columns.push(b.clone());
-        columns.push(a.neg());
+        columns.push(if plain { b.mul(&w).ok()? } else { b.clone() });
+        columns.push(if plain { a.mul(&w).ok()?.neg() } else { a.neg() });
         let high = columns.iter().map(|p| p.deg_in(s.k)).max()? as usize;
         let table: Vec<Vec<MPoly>> = columns.iter().map(|p| parts(p, s.k)).collect();
         let rows = (0..=high).map(|i| table.iter().map(|c| c.get(i).cloned().unwrap_or_else(|| MPoly::zero(DIM))).collect()).collect();
@@ -708,13 +710,15 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
         for (j, p) in v[..=degree].iter().enumerate() {
             poly = poly.add(&p.mul(&kv.pow(j as u32).ok()?).ok()?).ok()?;
         }
+        if plain {
+            head = MPoly::one(DIM);
+        }
         (x, c, d) = (Some(poly), Some(v[degree + 1].clone()), Some(v[degree + 2].clone()));
         break;
     }
     let (x, c, d) = (x?, c?, d?);
 
-    // T(k) = r(k) X(k) E(k)
-    let mut t = Piece::of(Frac::of(back.mul(&x).ok()?));
+    let mut t = Piece::of(Frac::of(head.mul(&x).ok()?));
     e.up.iter().for_each(|l| *t.gammas.entry(l.clone()).or_default() += 1);
     e.down.iter().for_each(|l| *t.gammas.entry(l.clone()).or_default() -= 1);
     t.gammas.retain(|_, m| *m != 0);

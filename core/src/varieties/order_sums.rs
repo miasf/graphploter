@@ -26,7 +26,7 @@ fn byte(t: &str, k: usize) -> usize {
 }
 
 /// `text` の中の文字 `v` を、値の文に
-fn put(text: &str, v: &str, value: &str) -> Option<String> {
+pub(crate) fn put(text: &str, v: &str, value: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -42,8 +42,13 @@ fn put(text: &str, v: &str, value: &str) -> Option<String> {
     Some(out)
 }
 
+/// 文が文字 `v` を使うか
+pub(crate) fn mentions(text: &str, v: &str) -> bool {
+    Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| s.chars(s.start(k), s.end(k)).trim_matches(['{', '}']) == v))
+}
+
 /// 和・積の項の終わり（`text` の頭から。同じ深さの + − ・関係・区切りまで）
-fn term_end(text: &str) -> Option<usize> {
+pub(crate) fn term_end(text: &str) -> Option<usize> {
     let s = Scan::new(text)?;
     let mut k = 0;
     while k < s.len_tokens() {
@@ -59,7 +64,7 @@ fn term_end(text: &str) -> Option<usize> {
 }
 
 /// ∀・∃ の作用域の終わり（囲む括弧の終わりか、文の終わり）
-fn scope_end(text: &str) -> usize {
+pub(crate) fn scope_end(text: &str) -> usize {
     let mut depth = 0i32;
     text.char_indices().find_map(|(k, c)| {
         depth += i32::from(matches!(c, '(' | '[' | '⦃' | '{')) - i32::from(matches!(c, ')' | ']' | '⦄' | '}'));
@@ -67,12 +72,12 @@ fn scope_end(text: &str) -> usize {
     }).unwrap_or(text.len())
 }
 
-fn whole(page: &Page, t: &str) -> Option<i64> {
+pub(crate) fn whole(page: &Page, t: &str) -> Option<i64> {
     i64::try_from(&num::as_int(commands::expand(&page.term(t, &[]).ok()?).as_rat()?)?).ok()
 }
 
 /// 数を並べた集合・整数の範囲の、要素の文
-fn members(page: &Page, set: &str) -> Option<Vec<String>> {
+pub(crate) fn members(page: &Page, set: &str) -> Option<Vec<String>> {
     let t = bare(set.trim());
     if let Some(inner) = braced(t) {
         if inner.contains(['∣', '…']) {
@@ -97,7 +102,7 @@ fn members(page: &Page, set: &str) -> Option<Vec<String>> {
     (bare(&own) != t).then(|| members(page, &own)).flatten()
 }
 
-fn run(lo: i64, hi: i64) -> Option<Vec<String>> {
+pub(crate) fn run(lo: i64, hi: i64) -> Option<Vec<String>> {
     (hi - lo < TERMS).then(|| (lo..=hi).map(|k| k.to_string()).collect())
 }
 
@@ -202,7 +207,7 @@ fn one(page: &Page, line: &str) -> Option<Result<String, String>> {
             }))
         };
         let (v, values) = match read() { Some(Ok(x)) => x, Some(Err(e)) => return Some(Err(e)), None => continue };
-        if !Scan::new(body).is_some_and(|s| (0..s.len_tokens()).any(|k| s.chars(s.start(k), s.end(k)).trim_matches(['{', '}']) == v)) {
+        if !mentions(body, &v) {
             continue;
         }
         let Some(parts) = values.iter().map(|x| put(body, &v, x).map(|t| format!("({})", t.trim()))).collect::<Option<Vec<_>>>() else { continue };

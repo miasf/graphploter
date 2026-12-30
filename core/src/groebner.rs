@@ -487,6 +487,11 @@ pub(crate) fn follows(ps: &[Expr], q: &Expr, names: &[&str], params: &Params) ->
     a.is_some() && a == b
 }
 
+/// 分数の係数の多項式と読める式か
+pub(crate) fn polynomial(e: &Expr, names: &[&str], params: &Params) -> bool {
+    names.len() <= 6 && from_expr::<6>(e, names, params).is_some()
+}
+
 /// 式を多項式にする（変数は names の順に 0, 1, 2）。多項式でない・係数が分数にならないときは None
 fn from_expr<const N: usize>(e: &Expr, names: &[&str], params: &Params) -> Option<Poly<N>> {
     match e {

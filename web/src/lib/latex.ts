@@ -4879,7 +4879,7 @@ class Converter {
     for (const t of outsideTokens(inner)) t === ',' ? parts.push([]) : parts[parts.length - 1].push(t)
     if (!parts.every((p) => p.some((t) => RANGE_SIGNS.has(t) || t === '=' || t === '\\ne' || t === '\\neq')) || inner.some((t) => t === ':' || t === '\\colon' || t === '\\in' || ELLIPSIS.has(t))) return false
     const before = this.out.replace(/\s+/g, '')
-    if (FINITE_SET_PLACE.test(before) || TOPOLOGY_PLACE.test(before) || AFTER_SET_EQUAL.test(before)) return true
+    if (FINITE_SET_PLACE.test(before) || TOPOLOGY_PLACE.test(before) || AFTER_SET_EQUAL.test(before) || /[⦄∅][=≠]$/.test(before)) return true
     const next = this.toks[this.skipSpaces(after)]
     // 名前を付ける行 Z=\{f=0\}（座標の文字だけの条件 A=\{x>0\} は今までの読み方）
     if (next === undefined && /^[A-Z](?:_\(?\w+\)?)?=$/.test(before)) return !inner.some((t) => /^[xyzwtuv]$/.test(t))
@@ -8056,7 +8056,9 @@ function subsetsAsMembers(toks: Token[], at: number): Token[] {
   const range = ['\\subset', '\\subseteq', '\\subseteqq'].includes(toks[k]) ? setRangeEnd(toks, k + 1, true) : null
   const after = range ? toks.slice(range.end).findIndex((t) => !SPACES.has(t) && t !== '~') : -1
   const note = range && after >= 0 ? bracketSpan(toks, range.end + after, ['(']) : null
-  if (!range || note?.inner.includes('\\text')) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
+  // 言葉だけの括弧 (\text{chain}) は、読めない条件。中身の (U\text{ は開集合}\land …) は、計算エンジンが読む
+  const words = note !== null && /^(?:\\text\{[^{}]*\})+$/.test(note.inner.filter((t) => !SPACES.has(t) && t !== '~').join(''))
+  if (!range || words) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
   return [...toks.slice(0, k), '\\in', '\\mathcal', 'P', '(', ...toks.slice(k + 1, range.end), ')', ...toks.slice(range.end)]
 }
 

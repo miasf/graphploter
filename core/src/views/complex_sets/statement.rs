@@ -838,6 +838,7 @@ pub(crate) fn subset_of_tuples(a: &SetE, b: &SetE, params: &Params) -> Tuples {
             let point = names.iter().map(value).collect::<Option<Vec<_>>>();
             Tuples::Known(t, point.map(|v| format!("({})", v.join(", "))))
         }
+        _ if axes.iter().all(|c| *c) && super::ideals::covers(a, b, axes.len(), params) => Tuples::Known(true, None),
         _ => Tuples::Open,
     }
 }

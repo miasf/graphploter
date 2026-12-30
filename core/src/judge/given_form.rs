@@ -110,7 +110,10 @@ fn read(f: &Formula, params: &Params) -> Option<bool> {
     let equal = |a: Expr, b: Expr| Formula::Chain(Chain { exprs: vec![a, b], rels: vec![Rel::Eq], pos: vec![0; 2] });
     for (k, v) in &starts {
         exact(*v)?;
-        if super::holds(&equal(at(&Expr::Num(*k as f64)), Expr::Num(*v)), params) != Some(true) {
+        // 終わりの無い和の値（1/e Σ 1/k! = 1）も、式の計算で
+        let gap = Expr::Bin(BinOp::Sub, Box::new(at(&Expr::Num(*k as f64))), Box::new(Expr::Num(*v)));
+        let zero = crate::complex_rows::term_of(&gap, &[], params).is_ok_and(|t| crate::exact::vanish::vanishes(&crate::exact::commands::expand(&t)));
+        if !zero && super::holds(&equal(at(&Expr::Num(*k as f64)), Expr::Num(*v)), params) != Some(true) {
             return None;
         }
     }
