@@ -34,6 +34,7 @@ use crate::exact::Stop;
 use crate::generic::Scan;
 use crate::parser::Tok;
 
+mod algebraic_sets;
 mod analysis_words;
 mod carried;
 pub(crate) mod circles;
@@ -136,7 +137,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[analysis_words::read, limit_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[algebraic_sets::read, analysis_words::read, limit_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
@@ -212,6 +213,7 @@ impl Page<'_> {
         }
         BUSY.with(|b| b.set(true));
         let _open = Open;
+        let _kept = crate::views::singular::kept();
         crate::expand::isolated(|| {
             let mut own = [text.to_string()];
             // この段が読む行は、まだ文のままなので、定義の行だけ

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // 複素数の零点の集合の見せ方（core/src/views/complex_zeros.rs）の ⚙: 虚部の上限・点・接ベクトルの角・無限遠の窓。
+  // 複素数の零点の集合の見せ方（core/src/views/complex_zeros.rs）の ⚙: 虚部の上限・点・接ベクトルの角・接錐の拡大・無限遠の窓。
   // 今の見せ方で使わない項目は、消さずに薄くする（項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
-  import { ZEROS_ANGLE, ZEROS_LIMIT, ZEROS_POINT, ZEROS_WINDOW, windowName, zeroView, zerosOf } from './zerosRow.ts'
+  import { ZEROS_ANGLE, ZEROS_LIMIT, ZEROS_POINT, ZEROS_SHRINK, ZEROS_WINDOW, windowName, zeroView, zerosOf } from './zerosRow.ts'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
@@ -11,17 +11,18 @@
   const mode = $derived(zeroView(item.view))
   const names = $derived(row?.names ?? ['z', 'w'])
   /** 決めていないときの点（draw.rs と同じ） */
-  const START = $derived(mode === 'way' ? [1, 0.5, 0.5, 1, 0.3, 0.7] : [mode === 'size' ? 2 : 0, 0, 0, 0, 0, 0])
+  const START = $derived(mode === 'way' || mode === 'normal' ? [1, 0.5, 0.5, 1, 0.3, 0.7] : [mode === 'size' ? 2 : 0, 0, 0, 0, 0, 0])
   const value = (key: string, start: number) => {
     const v = Number(item.view?.[key] ?? start)
     return Number.isFinite(v) ? v : start
   }
   const bars = $derived([
     { key: ZEROS_LIMIT, name: '虚部の上限 L', title: '解の虚部の大きさ √(u² + v²) がこれ以下の所を調べる・塗る', to: 6, start: 3, used: mode === 'size' || mode === 're' || mode === 'im' },
-    { key: ZEROS_ANGLE, name: 't の向きの角', title: '接ベクトルの中で t を回す。0 は it がいちばん接ベクトル、π/2 はいちばん外れる向き', to: 2 * Math.PI, start: 0, used: mode === 'way' },
+    { key: ZEROS_ANGLE, name: 't の向きの角', title: '接ベクトルの中で t を回す。0 は it がいちばん接ベクトル、π/2 はいちばん外れる向き', to: 2 * Math.PI, start: 0, used: mode === 'way' || mode === 'normal' },
+    { key: ZEROS_SHRINK, name: '拡大の ε', title: '原点の近くを 1/ε 倍に拡大する。0 に近づけると、接錐に近づく', to: 1, start: 0.3, used: mode === 'cone' },
   ])
   /** 点の実部を使う見せ方・虚部も使う見せ方 */
-  const spot = $derived(mode === 'way' ? 2 : mode === 'size' || ((mode === 're' || mode === 'im') && names.length > 2) ? 1 : 0)
+  const spot = $derived(mode === 'way' || mode === 'normal' ? 2 : mode === 'size' || ((mode === 're' || mode === 'im') && names.length > 2) ? 1 : 0)
 </script>
 
 {#each bars as b (b.key)}

@@ -4,12 +4,13 @@ import type { PlotItem } from '../types'
 import type { ViewChoice, ViewGroup } from '../viewChoices'
 import type { ViewSettings } from './settings'
 
-/** 計算エンジンへ送る鍵: 見せ方・虚部の上限・点・向きの角・窓 */
+/** 計算エンジンへ送る鍵: 見せ方・虚部の上限・点・向きの角・窓・接錐の拡大の ε */
 export const ZEROS = 'cz'
 export const ZEROS_LIMIT = 'czl'
 export const ZEROS_POINT = ['czx', 'czy', 'czu', 'czv', 'czs', 'czt'] as const
 export const ZEROS_ANGLE = 'cza'
 export const ZEROS_WINDOW = 'czw'
+export const ZEROS_SHRINK = 'cze'
 /** 見せ方を選ぶ前に画面に出していた軸（「0,1,2」。画面だけが使うが、行と一緒に保存する） */
 export const ZEROS_AXES = 'panel.czaxes'
 
@@ -22,8 +23,11 @@ export const ZERO_VIEWS: readonly ViewChoice[] = [
   c('way', '接ベクトル', '点での接ベクトル t と、i を掛けた it。両方とも接するかを見る'),
   c('solve', '局所座標', 'w を z で書ける所と z を w で書ける所の色分けと、両方の座標の網'),
   c('far', '無限遠', '[z : w : 1] の別の座標の窓で、無限遠の点のまわりを見る'),
+  c('parts', '既約な成分', 'ℂ の上の既約な因子ごとに色を変えて、因数分解した式といっしょに見る'),
+  c('normal', '法線', '点での ∇Re F・∇Im F と、それが張る法平面・接平面'),
+  c('cone', '接錐', '原点の近くを 1/ε 倍に拡大した面と、一番低い次数の部分 = 0 の面を重ねる'),
 ]
-export type ZeroView = 'cut' | 're' | 'im' | 'size' | 'way' | 'solve' | 'far'
+export type ZeroView = 'cut' | 're' | 'im' | 'size' | 'way' | 'solve' | 'far' | 'parts' | 'normal' | 'cone'
 
 type Row = Pick<PlotItem, 'scene' | 'param'> & { view?: ViewSettings }
 
@@ -59,7 +63,7 @@ export function zerosPatch(id: string, view: ViewSettings | undefined): { patch:
  * 足りない座標だけを、要らない軸と入れ替える（出ていれば、そのまま）。2D の画面では、横と縦に出す
  */
 export function zeroAxes(view: ZeroView, count: number, axes: readonly [number, number, number], flat: boolean): [number, number, number] {
-  if (view === 'way' || view === 'solve') return [...axes]
+  if (view === 'way' || view === 'solve' || view === 'parts' || view === 'normal' || view === 'cone') return [...axes]
   const wanted = Array.from({ length: count }, (_, k) => 2 * k + (view === 'im' ? 1 : 0))
   const out: number[] = [...axes]
   const slots = flat ? 2 : 3

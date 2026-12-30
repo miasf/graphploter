@@ -3,7 +3,7 @@
 //! 成分の数・軸のまわりを回る回数・絡み数は、たどった曲線から数える（[`fieldnum::links`]）。
 //! 全部の項の重みがそろう式（$z^p+w^q$・同次の式）では、どの成分も円の作用の軌道なので見落としが無い。ほかの式では、見つけた分だと書く
 
-use fieldnum::links::{link, linking, pole, windings, Loop, Point, Poly2, C};
+use fieldnum::links::{link_with, linking, pole, windings, Loop, Point, Poly2, C};
 use num_complex::Complex64;
 use std::collections::BTreeMap;
 
@@ -159,10 +159,49 @@ pub(super) fn scene(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option<Sc
         s.note("成分の数: 球面の半径が正でないので、交わりの曲線はありません");
         s.note("絡み数: 曲線が無いので、ありません");
         s.note("立体射影: 曲線が無いので、していません");
+        // 半径を動かしても注の数が変わらないように
+        if let Some(f) = rational(&t) {
+            s.note(crate::varieties::shells::note(crate::varieties::shells::table(&f).as_ref(), "ρ"));
+        }
         return Some(s);
     };
     let lens = super::around::Lens::new(row);
-    Some(picture(&t, r, vars, &|p, n| lens.stereo(p, n, r)).0)
+    let place = |p: Point, n: Point| lens.stereo(p, n, r);
+    let exact = rational(&t);
+    let more = if exact.is_some() { crate::varieties::shells::seeds(r) } else { Vec::new() };
+    let mut s = picture(&t, r, vars, &place, &more).0;
+    // 本数の変わる半径の表（係数が有理数の式だけ）
+    if let Some(f) = exact {
+        shells(&mut s, &f, r, &place);
+    }
+    Some(s)
+}
+
+/// 球面の半径と本数の表を注に足し、今の半径が境目にあるときの文と図を直す
+fn shells(s: &mut Scene, f: &crate::exact::mpoly::MPoly, r: f64, place: &dyn Fn(Point, Point) -> P3) {
+    use crate::varieties::shells::{note, table, Place, Table};
+    let t = table(f);
+    let own = match t.as_ref().map(|t| t.place(r)) {
+        Some(Place::Between(0)) => Some("成分の数: 0 本。球面は曲線と交わりません（厳密）".to_string()),
+        Some(Place::On(l, a, b)) => {
+            if let Some([p, q]) = l.circle {
+                let ring: Loop = (0..=180).map(|k| {
+                    let (c, d) = (std::f64::consts::TAU * f64::from(k) / 180.0).sin_cos();
+                    let x = [0, 1, 2, 3].map(|i| p[i] * d + q[i] * c);
+                    [[x[0], x[1]], [x[2], x[3]]]
+                }).collect();
+                let way = pole(std::slice::from_ref(&ring), r);
+                let line: Vec<P3> = ring.iter().map(|x| place(*x, way)).collect();
+                s.lines = vec![Layer::new(Role::Main, &line)];
+            }
+            Some(format!("成分の数: {}。半径が境目の値 {} なので、球面が曲線に接しています", Table::at(l, a, b), l.text))
+        }
+        _ => None,
+    };
+    if let (Some(own), Some(first)) = (own, s.notes.first_mut()) {
+        *first = own;
+    }
+    s.note(note(t.as_ref(), "ρ"));
 }
 
 const KIND: &str = "絡み目（複素数の曲線と球面の交わりの立体射影）";
@@ -171,13 +210,13 @@ const KIND: &str = "絡み目（複素数の曲線と球面の交わりの立体
 type Loops = (Vec<Loop>, Vec<Vec<[f64; 3]>>);
 
 /// 半径 r の球面で切った絵。`place` は、球面の点と極の向きから画面の点。たどれなければ、輪は None
-pub(super) fn picture(t: &Terms, r: f64, vars: &[String; 2], place: &dyn Fn(Point, Point) -> P3) -> (Scene, Option<Loops>) {
+pub(super) fn picture(t: &Terms, r: f64, vars: &[String; 2], place: &dyn Fn(Point, Point) -> P3, more: &[Point]) -> (Scene, Option<Loops>) {
     let [z, w] = [&vars[0], &vars[1]].map(|v| crate::expand::screen_name(v));
     let mut s = Scene::new(KIND);
     // 重なった成分は、1 つにしてからたどる
     let list: Vec<(usize, usize, C)> = simple(t).iter().map(|(k, c)| (k.0, k.1, [c.re, c.im])).collect();
     let job = crate::timing::job();
-    let Some(loops) = link(&Poly2::new(&list), r, &|| job.out_of_time()) else {
+    let Some(loops) = link_with(&Poly2::new(&list), r, more, &|| job.out_of_time()) else {
         s.note("成分の数: 決められませんでした（球面が曲線に接しているか、特異点を通っています。半径を変えてください）");
         s.note("絡み数: 曲線をたどれなかったので、決められません");
         s.note("立体射影: 曲線をたどれなかったので、していません");
@@ -236,17 +275,22 @@ pub(super) fn picture(t: &Terms, r: f64, vars: &[String; 2], place: &dyn Fn(Poin
     (s, Some((loops, flat)))
 }
 
+/// 係数が有理数で書ける式
+fn rational(t: &Terms) -> Option<crate::exact::mpoly::MPoly> {
+    let mut p = crate::exact::mpoly::MPoly::zero(2);
+    for (k, c) in t {
+        if c.im != 0.0 {
+            return None;
+        }
+        p.t.insert(vec![k.0 as u32, k.1 as u32], crate::exact::num::rat_of_literal(c.re)?);
+    }
+    Some(p)
+}
+
 /// 重なった因数を 1 つにした式（係数が有理数で書けるときだけ。ほかは、そのまま）
 fn simple(t: &Terms) -> Terms {
     let exact = || -> Option<Terms> {
-        let mut p = crate::exact::mpoly::MPoly::zero(2);
-        for (k, c) in t {
-            if c.im != 0.0 {
-                return None;
-            }
-            p.t.insert(vec![k.0 as u32, k.1 as u32], crate::exact::num::rat_of_literal(c.re)?);
-        }
-        let q = super::zeros::squarefree(&p)?;
+        let q = super::zeros::squarefree(&rational(t)?)?;
         Some(q.t.iter().map(|(e, c)| ((e[0] as usize, e[1] as usize), Complex64::new(c.to_f64().value(), 0.0))).collect())
     };
     exact().unwrap_or_else(|| t.clone())

@@ -8,6 +8,7 @@
 //! | `size` 虚部の大きさ | $p$ の上の解の $\lVert q\rVert$ の一番小さい値を、色で |
 //! | `way` 接ベクトル | 点での接ベクトル $t$ と $it$ |
 //! | `solve` 局所座標 | $\lvert F_w\rvert\ge\lvert F_z\rvert$ と反対の所の色分けと、両方の座標の網（曲線だけ） |
+//! | `parts` 既約な成分・`normal` 法線・`cone` 接錐 | [`local`]（曲線だけ） |
 //! | `far` 無限遠 | $[z:w:1]$ の、ほかの座標を 1 にした窓 |
 //!
 //! - 計算は `fieldnum::complex_zeros`。影と断面の式は [`crate::complex_shadow`]（厳密）、式にできない影は標本から探し、そう書く
@@ -16,6 +17,7 @@
 
 mod draw;
 mod field;
+mod local;
 
 use std::cell::RefCell;
 
@@ -36,7 +38,9 @@ const LIMIT: &str = "czl";
 const POINT: [&str; 6] = ["czx", "czy", "czu", "czv", "czs", "czt"];
 const ANGLE: &str = "cza";
 const WINDOW: &str = "czw";
-const MODES: [&str; 7] = ["cut", "re", "im", "size", "way", "solve", "far"];
+/// 接錐の見せ方の、拡大の ε
+const SHRINK: &str = "cze";
+const MODES: [&str; 10] = ["cut", "re", "im", "size", "way", "solve", "far", "parts", "normal", "cone"];
 /// 虚部の上限の初めの値
 const LIMIT_AT: f64 = 3.0;
 

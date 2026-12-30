@@ -15,7 +15,7 @@ use crate::exact::Budget;
 
 /// 平方根の数を実部・虚部にもつ複素数
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Cx {
+pub(crate) struct Cx {
     pub re: QRad,
     pub im: QRad,
 }

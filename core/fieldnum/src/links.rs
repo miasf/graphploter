@@ -162,6 +162,11 @@ const TURN: f64 = 0.04;
 
 /// 交わりの輪の全部。`stop` が真を返せばやめる（None）。球面が曲線に接している・特異点を通るときも None
 pub fn link(f: &Poly2, r: f64, stop: &dyn Fn() -> bool) -> Option<Vec<Loop>> {
+    link_with(f, r, &[], stop)
+}
+
+/// [`link`] に、始めの点の候補を足したもの（半直線の間に入る小さい輪を探す。交わりまで動かせない候補は捨てる）
+pub fn link_with(f: &Poly2, r: f64, more: &[Point], stop: &dyn Fn() -> bool) -> Option<Vec<Loop>> {
     let d = f.degree();
     if d == 0 || !(r > 0.0) {
         return Some(Vec::new());
@@ -218,6 +223,15 @@ pub fn link(f: &Poly2, r: f64, stop: &dyn Fn() -> bool) -> Option<Vec<Loop>> {
             continue;
         }
         out.push(trace(f, r, p, stop)?);
+    }
+    for s in more {
+        let Some(p) = onto(f, r, *s) else { continue };
+        if !out.iter().any(|l| near(l, p, 1e-3 * r)) {
+            out.push(trace(f, r, p, stop)?);
+        }
+        if stop() {
+            return None;
+        }
     }
     Some(out)
 }
