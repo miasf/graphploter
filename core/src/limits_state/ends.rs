@@ -45,6 +45,9 @@ pub(crate) fn limit_state(t: &Term, x: &str, p: &Point, side: i32, sequence: boo
         Err(e) => e,
     };
     if sequence {
+        if crate::exact::dense::wanders(t, x) {
+            return Ok(State::Oscillates);
+        }
         return classes(t, x).ok_or(match whole {
             Stop::NotExist(_) => nf("関数の極限は無いが、番号の列の極限は分かりません"),
             e => e,

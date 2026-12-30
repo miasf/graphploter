@@ -1060,16 +1060,18 @@ fn numbers(f: &Formula, params: &Params) -> Option<bool> {
         }
         _ => return None,
     };
-    let (sides, rounded): (Vec<Expr>, Vec<bool>) = c
-        .exprs
-        .iter()
-        .map(|e| {
+    let (read, doubts) = crate::claim::doubt::within(|| {
+        let one = |e: &Expr| {
             let (e, rounded) = crate::expand::expand_exactly(e, params);
             e.ok().map(|e| (e, rounded))
-        })
-        .collect::<Option<Vec<_>>>()?
-        .into_iter()
-        .unzip();
+        };
+        c.exprs.iter().map(one).collect::<Option<Vec<_>>>()
+    });
+    let (sides, rounded): (Vec<Expr>, Vec<bool>) = read?.into_iter().unzip();
+    // 探した最大・見積もった極限の値からは、差が大きく見えても決めない
+    if !doubts.is_empty() {
+        return None;
+    }
     // 極限・∞ までの和・積分が、近似の数になった。その数を正確な値として比べない（正しい Σ(2x)ⁿ/n! = e^{2x} が偽になっていた）
     if rounded.contains(&true) {
         return near::decide(&c.rels, &sides, params);

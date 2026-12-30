@@ -72,8 +72,12 @@ pub(super) fn answer(source: &str, params: &Params) -> Option<String> {
     if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "∞"].iter().any(|m| source.contains(m)) {
         return None;
     }
-    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
-    let Formula::Quant { exists: false, var, range: Some(set), body } = &f else { return None };
+    judged(&crate::parser::parse_formula(source, &crate::expand::names()).ok()?, params)
+}
+
+/// [`answer`] の、読んだ文から
+pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
+    let Formula::Quant { exists: false, var, range: Some(set), body } = f else { return None };
     let Formula::Chain(chain) = &**body else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
     let defs = crate::expand::current_defs();

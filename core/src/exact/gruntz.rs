@@ -146,6 +146,17 @@ fn nonreal_const(t: &Term, x: &str) -> bool {
     }
 }
 
+/// 中身が ±∞ へ行くとき、値が一定に近づくか、べき・対数の速さでしか動かない関数か（指数関数の速さで増える・減る関数を、
+/// 中身と同じ速さとして扱うと、$e^x$ との比べを間違える）
+fn gentle(f: Func) -> bool {
+    use Func::*;
+    matches!(
+        f,
+        Sin | Cos | Tan | Sec | Csc | Cot | Asin | Acos | Atan | Asinh | Acosh | Atanh | Ln | Log10 | Sqrt | Cbrt | Surd | Abs | Sinc | Floor | Ceil | Round | Sign | Heaviside | Mod | Min | Max
+            | Re | Im | Conj | Arg | LogGamma | Digamma | Erf | LambertW | Exp | Sinh | Cosh | Tanh
+    )
+}
+
 fn internal(t: &Term) -> bool {
     match t {
         Term::Sym(s) => s.contains('‿'),
@@ -208,11 +219,40 @@ impl G<'_> {
                         mul(vec![add(vec![e2.clone(), Term::int(-1)]), pow(add(vec![e2, Term::one()]), Term::int(-1))])
                     }
                     (Func::Gamma, [z]) if self.limitinf(z)? == Lim::PlusInf => exp(call(Func::LogGamma, vec![z.clone()])),
+                    // C(n, k)・P(n, k) は階乗の比。中身のまま残すと、$4^{-n}$ などと比べた増え方を取り違える（$\binom{2n}n/4^n$ の √n 倍が 0 になっていた）
+                    (Func::NCr, [n, k]) => {
+                        let (n, k) = (n.clone(), k.clone());
+                        let rest = add(vec![n.clone(), neg(k.clone())]);
+                        exp(add(vec![self.log_factorial(n)?, neg(self.log_factorial(k)?), neg(self.log_factorial(rest)?)]))
+                    }
+                    (Func::NPr, [n, k]) => {
+                        let (n, k) = (n.clone(), k.clone());
+                        let rest = add(vec![n.clone(), neg(k)]);
+                        exp(add(vec![self.log_factorial(n)?, neg(self.log_factorial(rest)?)]))
+                    }
+                    (f, a) if !gentle(*f) && a.iter().any(|u| has(u, x) && matches!(self.limitinf(u), Ok(Lim::PlusInf | Lim::MinusInf))) => {
+                        return Err(nf("この関数の遠くでの増え方は、まだ使えません"));
+                    }
                     _ => call(*f, a),
                 }
             }
             _ => return Err(nf("この式の極限はまだ求められません")),
         })
+    }
+
+    /// $\ln u!$（$u\to+\infty$ か、正の数）
+    fn log_factorial(&mut self, u: Term) -> Result<Term, Stop> {
+        let z = super::commands::expand(&add(vec![u, Term::one()]));
+        if !has(&z, self.x) {
+            return match super::values::real_sign(&z) {
+                Some(1) => Ok(call(Func::Ln, vec![call(Func::Gamma, vec![z])])),
+                _ => Err(nf("階乗の中身の符号が決まりません")),
+            };
+        }
+        match self.limitinf(&z)? {
+            Lim::PlusInf => Ok(call(Func::LogGamma, vec![z])),
+            _ => Err(nf("階乗の中身が +∞ に行きません")),
+        }
     }
 
     /// $\lim_{x\to+\infty} e$

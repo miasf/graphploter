@@ -4,13 +4,13 @@
 //! - 有限集合・区間・数の集合（ℕ ⊆ ℤ ⊆ ℚ ⊆ ℝ ⊆ ℂ。ℕ は 1 から）・空集合は正確に、条件の集合は表示範囲の格子
 //!   （1 次元は 1001 点、2 次元は 101 × 101、3 次元は 41³）と、条件の境目・角・孤立した点（[`points`]。#387）で確かめる
 //! - 数直線の集合（文書 26 の SN12。[`line`]）は、点と区間の並びにして端の開閉まで比べる。数直線の全体で解けたら何も付けず、端が √2 のような
-//!   丸めた数なら「（端は数値で確かめました）」、見えている範囲だけなら「（見えている範囲で確かめました）」。整数・有理数・像の点は所属の判定
+//!   丸めた数なら「（端は数値で確かめました）」、見えている範囲だけなら真と言わず「見えている範囲では成り立つ」。整数・有理数・像の点は所属の判定
 //!   （[`crate::belongs`]）で確かめ、決まらなければ「真偽は決められません（理由）」
 //! - 行の全体が「集合 = 集合」（[`equality_row`]）なら、2 つの包含で確かめる。「集合 ≠ 集合」はその反対（決められなければ、決められないまま）
 //! - 式の形だけで分かる包含（$A \subseteq A \cup B$・$A \cap B \subseteq A$・$A \setminus B \subseteq A$・$A \subseteq A$）は正確。左の和集合は 1 つずつ調べる
 //!   （$A \cup \{(2, 0)\} \subseteq A$ の孤立した点は、有限集合として正確に調べる）
 //! - 文の使い分け: 正確に確かめた「成り立つ（真）」には何も付けない。標本に反例が無かっただけの「成り立つ（真）」には
-//!   「（表示範囲の格子で確かめました。反例は見つからなかったが、証明ではない）」。偽なら説明に反例「4 は左にあって右にありません」と、
+//!   真と言わず「調べた点では成り立つ（表示範囲の格子で確かめました。反例は見つからなかったが、…）」。偽なら説明に反例「4 は左にあって右にありません」と、
 //!   格子の点なら「（表示範囲の格子で確かめました）」、境目・角・孤立した点なら「（条件の境目の点で確かめました）」
 //! - 定義の無い名前（$\mathcal O_X$・$P$・$I_1$）が片側にあれば確かめず、誤り「集合 O_X の定義がありません」
 
@@ -76,7 +76,7 @@ enum How {
 }
 
 impl How {
-    /// 標本に反例が無かっただけ（真のときに「証明ではない」と書く）
+    /// 標本に反例が無かっただけ（真とは言わない）
     fn sampled(self) -> bool {
         matches!(self, How::Grid | How::Edge)
     }
@@ -424,7 +424,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             How::Numeric => "端は数値で確かめました",
             _ => return String::new(),
         };
-        let doubt = if unproven { "。反例は見つからなかったが、証明ではない" } else { "" };
+        let doubt = if unproven { "。反例は見つからなかったが、すべての点で成り立つかは決められません" } else { "" };
         let part = if skipped { "。左の集合の一部は、表示範囲に点が見つからず調べていません" } else { "" };
         format!("（{base}{doubt}{part}）")
     };
@@ -481,6 +481,9 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         Some(why) => format!("真偽は決められません（{why}）"),
         None => match reason.filter(|_| how == How::Exact && !grid && !unproven) {
             Some(why) => format!("成り立つ（真）（{why}）"),
+            // 反例が見つからなかっただけ・見えている範囲だけの答えは、真とは言わない
+            None if unproven => format!("調べた点では成り立つ{}", note(if grid { How::Grid } else { how }, grid, unproven, skipped)),
+            None if how == How::Seen => "見えている範囲では成り立つ（範囲の外は決められません）".to_string(),
             None => format!("成り立つ（真）{}", note(if grid { How::Grid } else { how }, grid, unproven, skipped)),
         },
     });
@@ -524,6 +527,17 @@ fn squared(s: &SetE) -> Option<SetE> {
         SetE::SymDiff(a, b) => two(a, b).map(|(a, b)| SetE::SymDiff(a, b))?,
         s => s.clone(),
     })
+}
+
+/// 「左のどの点も右に入る」を、文の判定（[`crate::judge`]）で。決められなければ None
+fn everywhere(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
+    use crate::parser::Formula as F;
+    let dim = crate::logic::arity(x, &crate::expand::set_def).ok().filter(|d| (1..=3).contains(d))?;
+    let names: Vec<String> = ["x′", "y′", "z′"][..dim].iter().map(|n| n.to_string()).collect();
+    let point = if dim == 1 { Expr::Var(names[0].clone()) } else { Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect()) };
+    let inside = F::Implies(Box::new(F::In(point.clone(), x.clone())), Box::new(F::In(point, y.clone())));
+    let all = names.iter().rev().fold(inside, |body, n| F::Quant { exists: false, var: n.clone(), range: None, body: Box::new(body) });
+    crate::expand::isolated(|| crate::judge::truth(&all, params))
 }
 
 /// 左が整数の点の有限集合 $\{d\in\mathbb N\mid d\mid45\}$ と分かるときの、包含（点を 1 つずつ、右に入るか）
@@ -594,6 +608,12 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 return Ok(exact);
             }
         }
+        // 標本・見えている範囲だけの「含まれる」と、点の見つからない集合は、「どの点も」の文で全部を覆えないか
+        if c.unsure.is_none() && (c.empty || c.holds && matches!(c.how, How::Seen | How::Grid | How::Edge)) {
+            if let Some(t) = everywhere(x, y, params) {
+                return Ok(Check::exact(t, None));
+            }
+        }
         if c.empty {
             return Err("左の集合に表示範囲の格子の点が無く、包含を確かめられません".into());
         }
@@ -603,6 +623,8 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
     let right_not_left = |c: &Check| c.witness.as_ref().map(|w| format!("{w} は右にあって左にありません"));
     // 「含まれる」という答え c を使った判定（標本だけなら証明ではない）
     let by = |holds: bool, why: Option<String>, c: &Check| Verdict { holds, why, how: c.how, unproven: c.holds && c.how.sampled(), skipped: c.skipped, unsure: c.unsure.clone(), reason: None };
+    // 反例が見つからなかっただけの「含まれる」からは、⊄・⊊ が偽とは言えない
+    let missed = |c: &Check| (c.holds && c.unsure.is_none() && (c.how.sampled() || c.how == How::Seen)).then(|| "調べた範囲では、含まれない点が見つかりません".to_string());
     Ok(match rel {
         SetRel::SubEq => {
             let c = sub(a, b)?;
@@ -624,18 +646,21 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 return Ok(by(true, None, &c.both(back)));
             }
             if back.holds {
-                let both = c.both(back);
+                let mut both = c.both(back);
+                both.unsure = missed(&both);
                 return Ok(by(false, Some("左と右が等しい集合です（真部分集合ではありません）".to_string()), &both));
             }
             let sampled = c.how.sampled() || back.how == How::Grid;
             Verdict { how: if sampled { How::Grid } else { c.how }, ..by(true, None, &c) }
         }
         SetRel::NotSub => {
-            let c = sub(a, b)?;
+            let mut c = sub(a, b)?;
+            c.unsure = c.unsure.take().or(missed(&c));
             by(!c.holds, c.holds.then(|| "左は右に含まれます".to_string()), &c)
         }
         SetRel::NotSup => {
-            let c = sub(b, a)?;
+            let mut c = sub(b, a)?;
+            c.unsure = c.unsure.take().or(missed(&c));
             by(!c.holds, c.holds.then(|| "右は左に含まれます".to_string()), &c)
         }
         SetRel::Equal => {

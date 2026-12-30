@@ -62,7 +62,8 @@ fn varies(t: &Term, x: &str) -> bool {
 }
 
 /// 記法 `@max`・`@min`・`@sup`・`@inf`（開いた端の最大・最小が取られないときは、数値の道が先に断っている）
-pub(super) fn handler(c: &mut Converter, max: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+/// `attained` は、取られる値だけ（最大・最小）か
+pub(super) fn handler(c: &mut Converter, max: bool, attained: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     if !c.as_written {
         return Err(stop("最大・最小は、まだ厳密に計算できません"));
     }
@@ -76,6 +77,22 @@ pub(super) fn handler(c: &mut Converter, max: bool, var: &str, args: &[Expr], bo
         return Err(stop("範囲が空か、1 点です"));
     }
     let f = c.symbols(&[var.to_string()], |c| c.term(body))?;
+    // 周期の比が無理数の波の和は、上限・下限だけ（取られるかは分からない）
+    if let (false, true, Term::Add(v)) = (attained, span.iter().any(|e| matches!(e, Far(_))), &super::commands::expand(&f)) {
+        if let Some(t) = super::torus::bound(v, var, max) {
+            return Ok(t);
+        }
+    }
+    // 取られなくてよい上限は、端の極限と停留点の値から（$x^{100}e^{-x}$）
+    if !attained && max {
+        let end = |e: &End| match e {
+            At(t) => super::uniform::End::At(t.clone()),
+            Far(s) => super::uniform::End::Far(*s),
+        };
+        if let Some(Ok(t)) = super::uniform::sup_limit(&f, var, "#none", [end(&span[0]), end(&span[1])]) {
+            return Ok(t);
+        }
+    }
     match peak(&f, var, &span, max)? {
         At(t) => Ok(t),
         Far(_) => Err(stop("最大・最小は有限の値ではありません")),

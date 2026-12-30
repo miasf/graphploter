@@ -265,6 +265,7 @@ impl Expander<'_> {
     fn limsup_value(&mut self, sup: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         use crate::limit;
         super::mark_numeric();
+        crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::TAIL);
         let what = if sup { "上極限" } else { "下極限" };
         let (target, side) = match args {
             [target] => (target, 0i8),

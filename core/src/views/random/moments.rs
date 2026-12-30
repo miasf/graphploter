@@ -847,7 +847,8 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
             constant(&all.substitute(&at), row.params)
         };
         let text = if found.is_empty() { value.map_or("値なし".into(), short) } else { value_scene(&Row { draw: false, ..*row }, &all, &vars, &found)?.kind };
-        out.push((text, value, exact));
+        let integral = found.iter().any(|f| matches!(f.exact, Some((_, How::Integral))));
+        out.push((text, value, exact, integral));
     }
     if !points.is_empty() {
         let [Some(a), Some(b)] = points.as_slice() else { return Ok(None) };
@@ -864,14 +865,15 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         Some(crate::exact::vanish::simple(&gap, &Default::default()).is_zero())
     };
     let (word, same) = match (&out[0], &out[1]) {
-        ((_, Some(a), true), (_, Some(b), true)) => {
-            let near = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3);
+        ((_, Some(a), true, i), (_, Some(b), true, j)) => {
+            // 密度の積分の値は、求積の誤差の分までは違うと言わない
+            let near = (a - b).abs() <= if *i || *j { 1e-6 } else { 1e-9 } * a.abs().max(b.abs()).max(1e-3);
             if !near {
                 ("成り立たない（偽）。", "両辺は違う値です")
             } else if proved() == Some(true) {
                 ("成り立つ（真）。", "両辺は同じ値です（厳密値で確かめました）")
             } else {
-                ("", "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）")
+                ("", "両辺の差は計算の丸めの範囲です（ちょうど等しいかは確かめていません）")
             }
         }
         _ => ("", "標本からの値が入っているので、等しいかは決められません"),

@@ -13,7 +13,7 @@ use crate::parser::{Expr, Rel};
 use std::cell::RefCell;
 
 /// 記法の頭（文字の並びを見ただけで早く帰る）
-const HEADS: [&str; 7] = ["@int(", "@pvint(", "@fpint(", "@lebint(", "@sum(", "@lim(", "@seqlim("];
+const HEADS: [&str; 9] = ["@int(", "@pvint(", "@fpint(", "@lebint(", "@sum(", "@lim(", "@seqlim(", "@limsup(", "@liminf("];
 
 /// 覚えておく条件つきの答えの数
 const KEPT: usize = 24;

@@ -16,7 +16,7 @@ fn kind(src: &str) -> Result<String, String> {
 const PROVED: &str = "成り立つ（真）";
 /// 成り立つが、式のままの判定（多項式）では決められない主張
 const WAVES: &str = "⦃(x,y)∣sin(x)+y^2≤0.4,0≤x≤1⦄⊆⦃(x,y)∣x≤0.5⦄";
-const SAMPLED: &str = "成り立つ（真）（表示範囲の格子で確かめました。反例は見つからなかったが、証明ではない）";
+const SAMPLED: &str = "調べた点では成り立つ（表示範囲の格子で確かめました。反例は見つからなかったが、すべての点で成り立つかは決められません）";
 
 fn all(rows: &[(&str, &str)], test: fn(&str, &str) -> bool) {
     let wrong: Vec<String> = rows
@@ -146,17 +146,17 @@ fn nothing_to_check() {
     assert_eq!(kind("⦃(x,y)∣x^2+y^2=1.9⦄⊆R").unwrap(), PROVED);
     // 和集合の一部だけ見つからないときは、その事を書く
     let k = kind("O∪⦃(x,y)∣x*ln(x)≥100⦄⊆⦃(x,y)∣x^2+y^2≤1∨x>29⦄").unwrap();
-    assert!(k.contains("左の集合の一部は、表示範囲に点が見つからず調べていません") && k.contains("証明ではない"), "{k}");
+    assert!(k.contains("左の集合の一部は、表示範囲に点が見つからず調べていません") && k.starts_with("調べた点では成り立つ"), "{k}");
 }
 
-/// ⊄・⊊ の文: 反例が見つかって真なら「証明ではない」と書かない。標本だけで偽なら書く
+/// ⊄・⊊ の文: 反例が見つかって真なら「証明ではない」と書かない。標本だけでは偽と言わない
 #[test]
 fn negated_relations() {
     let k = kind("A⊄O").unwrap();
     assert!(k.starts_with("成り立つ（真）") && !k.contains("証明ではない"), "{k}");
     assert_eq!(kind("O⊄A").unwrap(), "成り立たない（偽）: 左は右に含まれます");
     let k = kind(&WAVES.replace('⊆', "⊄")).unwrap();
-    assert!(k.starts_with("成り立たない（偽）: 左は右に含まれます") && k.contains("証明ではない"), "{k}");
+    assert!(k.starts_with("真偽は決められません"), "{k}");
     let k = kind("A⊊A∪⦃(2.03,0)⦄").unwrap();
     assert_eq!(k, PROVED);
     let k = kind("A⊊A").unwrap();

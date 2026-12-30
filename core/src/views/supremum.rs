@@ -8,7 +8,7 @@
 //!
 //! ⚙（画面は `SupremumSettings.svelte`）: `supev`（入り切り）・`supeps`（ε）・`supb`（上限が無いときに試す b）
 
-mod ends;
+pub(crate) mod ends;
 mod read;
 mod search;
 

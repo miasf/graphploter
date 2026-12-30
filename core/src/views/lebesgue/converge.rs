@@ -99,12 +99,31 @@ pub(in crate::views) struct Run {
 }
 
 impl Run {
+    /// 列の名前の文 `text`（定義の式に開く）か番号の文字 `n` の式 `f` と、行き先
+    pub(super) fn written(text: &str, f: Option<&Expr>, n: &str, goal: &Expr, on: &SetE) -> Option<Run> {
+        let f = body_of(text).or_else(|| f.map(|e| exprs::put(e, n, &var(INDEX))))?;
+        Some(Run { f, goal: goal.clone(), on: on.clone() })
+    }
+
     /// 番号 n での差 $f_n-f$ の頼み
     fn at(&self, x: &mut Expander, n: f64) -> Result<Ask, String> {
         Ask::of(x, &sub(exprs::put(&self.f, INDEX, &num(n)), self.goal.clone()), "x", &self.on, Measure::lebesgue())
     }
 
     /// 番号と x の計算
+    /// 式の計算で決まる、収束の真偽と理由
+    pub(super) fn by_formula(&self, uniform: bool, params: &crate::eval::Params) -> Option<(bool, String)> {
+        let SetE::Interval { lo, hi, .. } = &self.on else { return None };
+        let end = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().and_then(|e| crate::views::measure::number(&e, params)).filter(|v| v.is_finite());
+        let span = [end(lo)?, end(hi)?];
+        crate::claim::convergence_by_formula(&exprs::put(&self.f, INDEX, &var("n")), &self.goal, "x", span, uniform, params)
+    }
+
+    /// 範囲の端のほかの、どの点でも近づくと分かるか
+    pub(super) fn inside(&self, span: [f64; 2], params: &crate::eval::Params) -> bool {
+        crate::claim::inside_convergence(&exprs::put(&self.f, INDEX, &var("n")), &self.goal, "x", span, params)
+    }
+
     fn program(&self, x: &mut Expander) -> Result<Program, String> {
         let d = almost(x, &sub(self.f.clone(), self.goal.clone()), 1)?;
         let d = x.scalar(&d)?;
@@ -328,11 +347,18 @@ fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
     if !row.draw {
         return Ok(Scene::new("収束の主張"));
     }
-    if row.source.starts_with("@unif(") {
+    let uniform = row.source.starts_with("@unif(");
+    if let Some((t, why)) = run.by_formula(uniform, row.params) {
+        return Ok(Scene::new(format!("{}: {why}", if t { "成り立つ（真）" } else { "成り立たない（偽）" })));
+    }
+    // 場合分け・大きい数のある列は、調べた番号の先で変わるかもしれない
+    let steady = crate::claim::steady_sequence(&run.f);
+    if uniform {
         let (found, done) = gathered(row, x, run, EPS, 1.0)?;
         let sup: Vec<f64> = found.iter().map(|v| v[0]).collect();
         return match if done { decide(&NUMBERS, &sup) } else { Says::Unknown } {
-            Says::Yes => Ok(Scene::new("成り立つ（真）: sup|f_n − f| → 0（数値判定）")),
+            Says::Yes => Ok(Scene::new("調べた番号では成り立つ: sup|f_n − f| が 0 に近づいて見えます（数値判定。真か偽かは決められません）")),
+            Says::No if !steady => Err(format!("{UNKNOWN}（sup|f_n − f| の極限）")),
             Says::No => Ok(Scene::new(format!("成り立たない（偽）: sup|f_n − f| が 0 に近づきません（n = {} で {}。数値判定）", short(NUMBERS[found.len() - 1]), short(sup[sup.len() - 1])))),
             Says::Unknown => Err(format!("{UNKNOWN}（sup|f_n − f| の極限）")),
         };
@@ -340,13 +366,13 @@ fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
     let prog = run.program(x)?;
     let at = places(row, &run.on)?;
     let says = pointwise(&prog, &at.xs, if row.coarse { FULL - 2 } else { FULL });
-    if let Some(k) = says.iter().position(|s| *s == Says::No) {
+    if let Some(k) = says.iter().position(|s| *s == Says::No).filter(|_| steady) {
         return Ok(Scene::new(format!("成り立たない（偽）: x = {} で近づきません（数値判定）", short(at.xs[k]))));
     }
-    if let Some(k) = says.iter().position(|s| *s == Says::Unknown) {
+    if let Some(k) = says.iter().position(|s| *s != Says::Yes) {
         return Err(format!("{UNKNOWN}（x = {} で近づくかどうか）", short(at.xs[k])));
     }
-    Ok(Scene::new(format!("成り立つ（真）: 範囲の {} 点で近づきます（数値判定）", at.xs.len())))
+    Ok(Scene::new(format!("調べた点では成り立つ: 範囲の {} 点で近づいて見えます（数値判定。真か偽かは決められません）", at.xs.len())))
 }
 
 /// 番号ごとの数（時間で区切って続きから）と、最後まで済んだか

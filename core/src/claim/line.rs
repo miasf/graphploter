@@ -540,7 +540,34 @@ pub(super) fn subset(a: &SetE, b: &SetE, params: &Params) -> Option<Outcome> {
         Some(l) => Some(cut(l)),
         None => near.set(s, 0).map(cut).filter(Line::complete),
     };
-    Some(compare(&seen(a, left)?, &seen(b, right)?, a, b, params, false, Reach::Seen))
+    let inside = left.as_ref().is_some_and(|l| l.complete() && l.whole.spans.iter().chain(&l.rest.spans).all(|s| x0 < s.lo && s.hi < x1));
+    // 両方の条件が同じ周期でくり返し、見えている範囲に 1 周期が入れば、残りも同じ
+    let repeats = || {
+        let (p, q) = (period(&na, params)?, period(&nb, params)?);
+        let whole = crate::expand::extremum::common(p, q)?;
+        (whole > 0.0 && 2.0 * whole <= x1 - x0).then_some(())
+    };
+    let reach = if inside || repeats().is_some() { Reach::Numeric } else { Reach::Seen };
+    Some(compare(&seen(a, left)?, &seen(b, right)?, a, b, params, false, reach))
+}
+
+/// 内包の条件の周期（条件の式がどれも、同じ周期の公倍数でくり返すとき）
+fn period(s: &SetE, params: &Params) -> Option<f64> {
+    fn of(f: &Formula, x: &str, params: &Params) -> Option<f64> {
+        let all = |v: &[Formula]| v.iter().try_fold(0.0, |p, f| crate::expand::extremum::common(p, of(f, x, params)?));
+        match f {
+            Formula::Chain(c) => c.exprs.iter().try_fold(0.0, |p, e| {
+                let e = crate::expand::expand(e, params).ok()?;
+                crate::expand::extremum::common(p, crate::expand::extremum::period(&e, x, params)?)
+            }),
+            Formula::And(v) | Formula::Or(v) => all(v),
+            Formula::Not(f) => of(f, x, params),
+            Formula::In(Expr::Var(v), SetE::Numbers('ℝ')) if v == x => Some(0.0),
+            _ => None,
+        }
+    }
+    let SetE::Builder { point: Expr::Var(x), cond } = s else { return None };
+    crate::expand::isolated(|| of(cond, x, params))
 }
 
 fn point_by_point(l: &Line, a: &SetE, b: &SetE, params: &Params) -> Outcome {

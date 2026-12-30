@@ -6,8 +6,9 @@
 //!   $\sup_x \lvert f_n(x) - f(x)\rvert \to 0$（$n \to \infty$）か。x の範囲が無ければ表示範囲（説明に書く）
 //! - 収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`（`\lim` の外の `a_n \to a`）: $n \to \infty$ の極限か。座標を使えば範囲の格子の各点で
 //!
-//! 答えは 3 通り（[`Seen`]）: 一様収束は、x の点の見本（山を細かく追う。`limits/peaks.rs`）でしか調べていないので、0 に近づいても「真」でなく
-//! 「調べた点では成り立つ」と言う。
+//! 答えは 4 通り（[`Seen`]）: 式の計算（[`crate::exact`]・[`crate::limits_state`]）で極限が決まれば真・偽。番号や x の点の見本（一様収束の山は細かく追う。
+//! `limits/peaks.rs`）でしか調べていないときは、近づいても「真」でなく「調べた点では成り立つ」、違う値に見えても「決められません」と言う
+//! （$\lfloor n/10^6\rfloor$ は、調べた番号で全部 0）。
 //!
 //! 2 つを `⇔` で結んだ行は、両方の真偽が同じなら真。極限は今の `@lim` の道（`limit.rs`）で求める
 
@@ -15,7 +16,7 @@ mod peaks;
 
 use crate::equation::Plot;
 use crate::eval::{Params, Program};
-use crate::parser::{parse_system_with, Expr};
+use crate::parser::{parse_system_with, BinOp, Expr};
 use num_complex::Complex64 as C;
 
 const HEADS: [&str; 3] = ["@asymp(", "@unif(", "@tends("];
@@ -165,12 +166,17 @@ fn asymptotic(args: &[Expr], params: &Params) -> Result<(Seen, String), String> 
         Some(Err(why)) => return Ok((Seen::Unknown, why)),
         None => {}
     }
-    let ratio = Expr::Bin(crate::parser::BinOp::Div, Box::new(f.clone()), Box::new(g.clone()));
+    let ratio = Expr::Bin(BinOp::Div, Box::new(f.clone()), Box::new(g.clone()));
     let lim = Expr::Binder { op: "lim".into(), var: var.clone(), args: largs, body: Box::new(ratio) };
     match crate::expand::expand(&lim, params).and_then(|e| value(&e, params)) {
         Ok(v) => {
-            let t = super::sign_between(&lim, &Expr::Num(1.0)).map_or(same(v, 1.0), |o| o.is_eq());
-            Ok((t.into(), format!("f/g → {}", target_text(v, 1.0, t))))
+            let one = Expr::Num(1.0);
+            if let Some(o) = super::sign_between(&lim, &one) {
+                return Ok((o.is_eq().into(), format!("f/g → {}", target_text(v, 1.0, o.is_eq()))));
+            }
+            let toward = side.map_or(0, |s| if s.is_minus_one() { -1 } else { 1 });
+            let Expr::Binder { body, .. } = &lim else { return Err(ONE_ROW.into()) };
+            Ok(settled(body, var, target, toward, &one, 1.0, v, "f/g →", params))
         }
         Err(e) if no_limit(&e) => Ok((Seen::False, format!("f/g の極限がありません（{e}）"))),
         // 数値では決まらない比（∞/∞ になる $n!/(\sqrt{2\pi n}(\frac ne)^n)$）は、厳密の道で（文書 36 の RG3）
@@ -235,6 +241,12 @@ fn compiled(e: &Expr, vars: &[&str], params: &Params) -> Result<Program, String>
 fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("⇉ の左右に式を書いてください".into()) };
     let (x, a, b, note) = range(rest, params)?;
+    // 端と停留点の値の極限が式で決まれば、それで
+    match crate::expand::uniform_gap(l, r, &x, [a, b], params) {
+        Some(0.0) => return Ok((Seen::True, format!("sup|f_n − f| → 0{note}"))),
+        Some(v) => return Ok((Seen::False, format!("sup|f_n − f| → {}{note}", value_text(v)))),
+        None => {}
+    }
     let fl = compiled(&at_integers(l), &["n", &x], params)?;
     let fr = compiled(r, &[&x], params)?;
     // 番号 n での |f_n − f|
@@ -250,7 +262,7 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     // 格子の上の sup が n ごとに揺れる列（sin(nx)/n）は、`@lim` の $\sin n / n$ と同じく遠くの添字も見て決める（#361）
     match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
         Ok(v) if v.abs() <= 1e-6 => Ok((Seen::Sampled, format!("sup|f_n − f| → 0（x の標本点で調べた。すべての点で成り立つかは決められません）{note}"))),
-        Ok(v) => Ok((Seen::False, format!("sup|f_n − f| → {}{note}", value_text(v)))),
+        Ok(v) => Ok((if steady(l) && steady(r) { Seen::False } else { Seen::Unknown }, format!("sup|f_n − f| → {}{note}", value_text(v)))),
         Err(e) if no_limit(&e) => Ok((Seen::False, format!("sup|f_n − f| が 0 に近づきません（{e}）{note}"))),
         Err(e) => Err(e),
     }
@@ -275,14 +287,13 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
                     let shown = if order.is_eq() { target } else { v };
                     return Ok((order.is_eq().into(), format!("極限 {}", target_text(shown, target, order.is_eq()))));
                 }
-                let t = same(v, target);
-                // 有限の値に近づくはずの列が、調べた番号までで大きくなり続けた（n/(n + 10⁸)）のかもしれない
-                if !t && v.is_infinite() && target.is_finite() && settles(l, params) {
-                    return Ok((Seen::Unknown, "番号が小さいうちの増え方からは、極限が分かりません".into()));
-                }
-                Ok((t.into(), format!("極限 {}", target_text(v, target, t))))
+                Ok(settled(l, "n", &Expr::Num(f64::INFINITY), 0, r, target, v, "極限", params))
             }
             Err(e) if no_limit(&e) => {
+                // 大きい数・場合分けのある列の揺れは、調べた番号の間だけのことかもしれない（$\sin(n)e^{-n/10^8}$）
+                if !steady(l) {
+                    return Ok((Seen::Unknown, "調べた番号では揺れていて、その先の動きは分かりません".into()));
+                }
                 let Ok(p) = compiled(l, &["n"], params) else { return Ok((Seen::False, format!("極限がありません（{e}）"))) };
                 let stays = stays_at(target, &|ns: &[f64]| {
                     let mut out = vec![C::new(0.0, 0.0); ns.len()];
@@ -295,6 +306,10 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
         };
     }
     let (x, a, b, note) = range(rest, params)?;
+    // 文字 x の範囲ごとの極限が式で決まれば、それで
+    if let Some(answer) = pointwise(l, r, &x, [a, b], false, params) {
+        return Ok((answer.0, format!("{}{note}", answer.1)));
+    }
     let fl = compiled(l, &["n", &x], params)?;
     let fr = compiled(r, &[&x], params)?;
     // 収束を確かめられない点があっても、近づかない点が別にあれば偽（近づかない点を先に言う）
@@ -326,13 +341,84 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
             }
         };
         if !ok {
-            return Ok((Seen::False, format!("x = {} で近づきません{note}", crate::limit::number_text(at))));
+            let seen = if steady(l) { Seen::False } else { Seen::Unknown };
+            return Ok((seen, format!("x = {} で近づきません{note}", crate::limit::number_text(at))));
         }
     }
     if let Some(e) = unsure {
         return Err(e);
     }
-    Ok((Seen::True, format!("範囲の {POINTWISE_POINTS} 点で近づきます{note}")))
+    Ok((Seen::Sampled, format!("範囲の {POINTWISE_POINTS} 点で近づきます（すべての点で成り立つかは決められません）{note}")))
+}
+
+/// 端を除いたどの点でも `l` が `r` に近づくと、式の計算で分かるか（端は測度 0 なので、ほとんど至る所の収束にはこれで足りる）
+pub(crate) fn inside_by_formula(l: &Expr, r: &Expr, x: &str, span: [f64; 2], params: &Params) -> bool {
+    pointwise(l, r, x, span, true, params).is_some_and(|a| a.0 == Seen::True) || settles_on(l, r, x, span, params)
+}
+
+/// $a<x<b$ のどの点でも、ある番号から先はずっと $l=r$（幅の縮む区間の上の関数 $n\,1_{(0,1/n)}$）
+fn settles_on(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params: &Params) -> bool {
+    use crate::parser::{Chain, Formula, Rel, SetE};
+    let point = |e: &Expr| e.substitute(&|v| (v == x).then(|| Expr::Var("x′".into())));
+    let same = Formula::Chain(Chain { exprs: vec![point(l), point(r)], rels: vec![Rel::Eq], pos: vec![0, 0] });
+    let quant = |exists: bool, var: &str, range: SetE, body: Formula| Formula::Quant { exists, var: var.into(), range: Some(Box::new(range)), body: Box::new(body) };
+    let tail = SetE::Interval { lo: Expr::Var("N′".into()), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true };
+    let far = quant(false, "n", SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(tail)), same);
+    let all = quant(false, "x′", SetE::Interval { lo: Expr::Num(a), hi: Expr::Num(b), lo_open: true, hi_open: true }, quant(true, "N′", SetE::Numbers('ℕ'), far));
+    crate::expand::isolated(|| crate::judge::truth(&all, params)) == Some(true)
+}
+
+/// 関数の列（番号 `n` と `x` の式）の一様収束・各点の収束の、式の計算での答えと理由（`views/lebesgue/converge.rs` から）
+pub(crate) fn by_formula(l: &Expr, r: &Expr, x: &str, span: [f64; 2], uniform: bool, params: &Params) -> Option<(bool, String)> {
+    if uniform {
+        let v = crate::expand::uniform_gap(l, r, x, span, params)?;
+        return Some((v == 0.0, format!("sup|f_n − f| → {}", value_text(v))));
+    }
+    pointwise(l, r, x, span, false, params).map(|(s, why)| (s == Seen::True, why))
+}
+
+/// 点ごとの収束 $\forall x\in[a,b],\ \lim l=r$ の、式の計算での答え
+fn pointwise(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], open: bool, params: &Params) -> Option<(Seen, String)> {
+    use crate::parser::{Chain, Formula, Rel, SetE};
+    // 一様に近づけば、どの点でも近づく
+    if crate::expand::uniform_gap(l, r, x, [a, b], params) == Some(0.0) {
+        return Some((Seen::True, "範囲の全部で、一様に近づきます".into()));
+    }
+    let lim = Expr::Binder { op: "lim".into(), var: "n".into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(l.clone()) };
+    let body = Formula::Chain(Chain { exprs: vec![lim, r.clone()], rels: vec![Rel::Eq], pos: vec![0, 0] });
+    let range = SetE::Interval { lo: Expr::Num(a), hi: Expr::Num(b), lo_open: open, hi_open: open };
+    let whole = Formula::Quant { exists: false, var: x.into(), range: Some(Box::new(range)), body: Box::new(body) };
+    let told = crate::exact::with_work_limit(crate::limits_state::eval::WORK, || crate::expand::isolated(|| crate::limits_state::pointwise::judged(&whole, params))).0?;
+    let rest = |head: &str| told.strip_prefix(head).map(|t| t.trim_start_matches('。').to_string());
+    rest("成り立つ（真）").map(|t| (Seen::True, format!("{t}近づきます"))).or_else(|| rest("成り立たない（偽）").map(|t| (Seen::False, t)))
+}
+
+/// 数で見た値 `v` の極限を、式の計算で確かめた答え。決まらなければ、近い値は「調べた点では」、違う値は「決められない」
+#[allow(clippy::too_many_arguments)]
+fn settled(body: &Expr, var: &str, to: &Expr, side: i8, r: &Expr, target: f64, v: f64, head: &str, params: &Params) -> (Seen, String) {
+    use crate::views::landau::{exact_limit, Limit};
+    let gap = Expr::Bin(BinOp::Sub, Box::new(body.clone()), Box::new(r.clone()));
+    let text = |t: bool| format!("{head} {}", target_text(if t { target } else { v }, target, t));
+    if target.is_infinite() {
+        return match exact_limit(body, var, to, side, params) {
+            Limit::Infinite(up) => (((target > 0.0) == up).into(), format!("{head} {}", if up { "+∞" } else { "−∞" })),
+            Limit::Value(w) => (Seen::False, format!("{head} {}", value_text(w))),
+            _ if v == target => (Seen::Sampled, text(true)),
+            _ => (Seen::Unknown, format!("調べた点までの値からは、{head} {} に見えます", value_text(v))),
+        };
+    }
+    match exact_limit(&gap, var, to, side, params) {
+        Limit::Value(w) if w == 0.0 => (Seen::True, text(true)),
+        Limit::Value(w) => (Seen::False, format!("{head} {}", target_text(target + w, target, false))),
+        Limit::Infinite(up) => (Seen::False, format!("{head} {}", if up { "+∞" } else { "−∞" })),
+        _ if same(v, target) => (Seen::Sampled, format!("{}（見積もり。ちょうど等しいかは決められません）", text(true))),
+        _ => (Seen::Unknown, format!("調べた点までの値からは、{head} {} に見えます", value_text(v))),
+    }
+}
+
+/// 調べた番号の先でも同じ動きをすると見てよい式か（場合分け・$\lfloor\ \rfloor$・とても大きい数・小さい数が無い）
+pub(crate) fn steady(e: &Expr) -> bool {
+    !super::doubt::broken(e) && super::doubt::ordinary(e, 1e4)
 }
 
 /// 数値で求めた極限 `a` が `b` と言えるか（±∞ は、同じ ±∞ だけ）
@@ -352,21 +438,11 @@ fn stays_at(target: f64, terms: &dyn Fn(&[f64]) -> Vec<C>) -> bool {
     target.is_finite() && terms(&ns).iter().all(|v| (v - target).norm() <= 1e-14 * (1.0 + target.abs()))
 }
 
-/// 遠い番号（$2^{50}$〜$2^{200}$）では、数列の値が動かなくなるか
-fn settles(l: &Expr, params: &Params) -> bool {
-    let Ok(p) = compiled(l, &["n"], params) else { return false };
-    let ns: Vec<f64> = (50..=200).step_by(10).map(|k| 2f64.powi(k)).collect();
-    let mut out = vec![C::new(0.0, 0.0); ns.len()];
-    p.eval_batch(&[&ns], &mut out);
-    let first = out[0];
-    out.iter().all(|v| v.re.is_finite() && (v - first).norm() <= 1e-3 * (1.0 + first.norm()))
-}
-
 /// 番号 $n$ は整数なので、$\sin$・$\cos$・$\tan$ の中の $\frac pqn\pi$ を $\frac{pn\bmod2q}q\pi$ に直した式。
 /// そのまま計算すると、大きい $n$ で丸めが育って $\sin n\pi$ が 0 から離れる
 pub(crate) fn at_integers(e: &Expr) -> Expr {
     use crate::functions::Func;
-    use crate::parser::{BinOp, Constant};
+    use crate::parser::Constant;
     /// 和の項（真なら符号が逆）
     fn terms<'a>(e: &'a Expr, minus: bool, out: &mut Vec<(&'a Expr, bool)>) {
         match e {

@@ -470,6 +470,8 @@ fn integral(source: &Source, parts: &[Expr], var: &str, params: &Params) -> Foun
         // 折れ目・特異点
         cuts.extend(crate::breakpoints::find(p, var, params, lo.max(mean - 40.0 * sd), hi.min(mean + 40.0 * sd)).points);
         cuts.extend(edges(p, var, params, &spots));
+        // 分布の幅に比べて細い山
+        cuts.extend(crate::breakpoints::peak_cuts(p, var, params, lo, hi));
     }
     if let Source::Own(t) = source {
         if let Table::Density(_, own) = &**t {

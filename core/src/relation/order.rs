@@ -634,11 +634,13 @@ fn exact_bound(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<N
         return Some(n);
     }
     // 端が小数でしか分からなければ、下の候補を試す
-    if let Some((n, _)) = crate::views::topology::exact_end(&s, up).filter(|e| near(&e.0)) {
-        return Some(n);
-    }
     let op = if up { "supof" } else { "infof" };
     let sure = |e: &Expr| crate::judge::is_extreme(op, &s, e, params) == Some(true);
+    // 点を並べて探した集合は、描いた形の端も細い山を落とすので、定義の文でも確かめる
+    let searched = e.note.as_ref().is_some_and(|n| !n.contains(crate::views::supremum::ends::SURE));
+    if let Some((n, _)) = crate::views::topology::exact_end(&s, up).filter(|e| near(&e.0)).filter(|e| !searched || sure(&e.0.expr())) {
+        return Some(n);
+    }
     let found = crate::expand::trial(|| simple_forms(v).into_iter().find(sure))?;
     let q = crate::linalg::rational_value(&found, params);
     Some(Num::new(found, v, q))
@@ -1476,6 +1478,10 @@ pub fn value(op: &str, args: &[Expr], params: &Params) -> Result<Expr, String> {
     let e = analyze(s, &order, params, up, None)?;
     if let Some(n) = &e.note {
         crate::expand::add_note(n);
+        // 初めの項・探した点から決めた値は、片側だけ確か
+        if !n.contains(crate::views::supremum::ends::SURE) {
+            crate::claim::doubt::mark(crate::claim::doubt::Side::of(up), crate::claim::doubt::SEARCHED);
+        }
     }
     if let Some(k) = comp {
         // ub(S) の所属の中の成分（空なら全部が上界、上に有界でなければ上界は無い）

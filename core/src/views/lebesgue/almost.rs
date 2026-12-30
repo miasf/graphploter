@@ -322,7 +322,10 @@ fn tends(row: &Row, inner: &str) -> Result<Shaped, String> {
         s.note(format!("たとえば x = {} の近くで、番号を大きくしても何度も離れます", short(at)));
         return Ok(Shaped::Scene(s));
     }
-    let mut s = Scene::new("ほとんど至る所で近づく（真。標本で確かめました）");
+    // どの点でも近づくと、式の計算で分かれば真
+    let run = super::converge::Run::written(&bare(&from.text), body.as_ref().ok(), &n, &g.f, &g.on);
+    let proved = matches!(spans.as_slice(), [s] if whole.irrational.spans.len() == 1 && whole.irrational.spans[0].lo == s.lo && whole.irrational.spans[0].hi == s.hi && run.is_some_and(|r| r.inside([s.lo, s.hi], row.params)));
+    let mut s = Scene::new(if proved { "ほとんど至る所で近づく（真。端のほかの、どの点でも近づく）" } else { "調べた点では、ほとんど至る所で近づく（標本で確かめました。真か偽かは決められません）" });
     let mut out: Vec<f64> = few.iter().enumerate().filter(|(_, g)| **g == Goes::Away).map(|(k, _)| xs[generic_count + k]).collect();
     out.sort_by(f64::total_cmp);
     out.dedup();
