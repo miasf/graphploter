@@ -373,3 +373,45 @@ fn integrals_with_letters_in_closed_form() {
         ],
     );
 }
+
+/// ベキ級数の展開を、微分方程式と x = 0 での値から。収束する範囲の端は、交代級数のときだけ
+#[test]
+fn power_series_for_every_x() {
+    check(
+        &[
+            "@forall(x) @sum(n,0,∞) ((-1)^(n)x^(2n+1))/((2n+1)!)=sin(x)",
+            "@forall(x) @sum(n,0,∞) (x^(2n))/((2n)!)=cosh(x)",
+            "@forall(x) @sum(n,1,∞) (x^(n))/(n!)=e^(x)-1",
+            "@forall(x∈(-1,1]) @sum(n,1,∞) ((-1)^(n+1)x^(n))/(n)=ln(1+x)",
+            "@forall(x∈[-1,1)) @sum(n,1,∞) (x^(n))/(n)=-ln(1-x)",
+            "@forall(x∈[-1,1]) @sum(n,0,∞) ((-1)^(n)x^(2n+1))/(2n+1)=arctan(x)",
+            "@forall(s∈(1,∞)) @sum(n,1,∞) 1/(n^(s))=zeta(s)",
+        ],
+        &[
+            "@forall(x) @sum(n,0,∞) ((-1)^(n)x^(2n+1))/((2n+1)!)=cos(x)",
+            "@forall(x) @sum(n,1,∞) (x^(n))/(n!)=e^(x)",
+            "@forall(x∈[-1,1]) @sum(n,1,∞) ((-1)^(n+1)x^(n))/(n)=ln(1+x)",
+            "@forall(x∈[-1,1]) @sum(n,1,∞) (x^(n))/(n)=-ln(1-x)",
+        ],
+    );
+}
+
+/// 振動のある積分・ウォリスの積分と、番号の残る導関数の公式
+#[test]
+fn waves_wallis_and_derivative_rules() {
+    check(
+        &[
+            "@forall(k) @int(x,-∞,∞)((cos(k x))/(x^2+1))=pi e^(-abs(k))",
+            "@forall(a∈(0,∞)) @int(x,-∞,∞)((cos(x))/(x^2+a^2))=(pi e^(-a))/a",
+            "@forall(n∈ℕ) @int(x,0,((pi)/(2)))(sin(x)^(2n))=(((2n)!)/(4^(n)(n!)^(2)))*(pi/2)",
+            "@forall(n∈ℕ) @diff(x) x^(n)=n x^(n-1)",
+            "@forall(a∈(0,∞)) @diff(x) a^(x)=a^(x)ln(a)",
+        ],
+        &[
+            "@forall(k) @int(x,-∞,∞)((cos(k x))/(x^2+1))=pi e^(-k)",
+            "@forall(n∈ℕ) @int(x,0,((pi)/(2)))(sin(x)^(2n))=((2n)!)/(4^(n)(n!)^(2))",
+            "@forall(n∈ℕ) @diff(x) x^(n)=n x^(n+1)",
+            "@forall(a∈(0,∞)) @diff(x) a^(x)=a^(x)",
+        ],
+    );
+}

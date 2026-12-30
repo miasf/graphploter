@@ -199,6 +199,9 @@ export function definitionKey(name: string, source: string): string {
   // 番号 2 つの ψ_{j,k}(x) と ψ(x)、漸化式の N_{i,0}(t) と N_{i,p}(t)、点 P_{0,0} と P_{0,1} は、どれも別の行（core/src/textbook/two_indices.rs）
   const twice = /^\s*(?:[A-Za-z]|\{\w+\})(_(?:\(-?\d+,-?\d+\)|\([^(),]+,[^(),]+\)(?=\s*\()|(?:\d+|\([^(),]+\))\^\([^(),]+\)(?=\s*\())).*=/.exec(source)
   if (twice) return name + twice[1]
+  // 関数の列 f_n(x)=… と、行き先の f(x)=… は別の行（教科書の f_n ⇉ f）。偏微分 f_x(x, y)=… は今までどおり f について
+  const family = /^\s*(?:[A-Za-z]|\{\w+\})_\(?([i-nNM])\)?\s*\(([^()=]*)\)\s*=/.exec(source)
+  if (family && !family[2].split(',').some((v) => v.trim() === family[1])) return `${name}_${family[1]}`
   // テンソルの断面 T_{::1}=A と T_{::2}=B は、どちらも T を決める別の行（core/src/tensors.rs）
   const slice = /^\s*(?:[A-Za-z]|\{\w+\})_\((?=[^()]*[:*])(?=[^()]*\d)([:*,\s\d]+)\)\s*=/.exec(source)
   if (slice) return `${name}_${slice[1].replace(/\s/g, '').replace(/\*/g, ':')}`

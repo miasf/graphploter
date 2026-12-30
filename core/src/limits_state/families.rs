@@ -3,6 +3,8 @@
 //! - **ガンマ**: $\int_0^\infty Cx^{p}e^{-cx^r}dx=\frac Crc^{-\frac{p+1}r}\Gamma\left(\frac{p+1}r\right)$（$c>0$、$p+1>0$）
 //! - **ベータ**: $\int_0^1Cx^p(1-x)^qdx=C\frac{\Gamma(p+1)\Gamma(q+1)}{\Gamma(p+q+2)}$（$p+1>0$、$q+1>0$）
 //! - **累乗**: $\int_\alpha^\beta Cx^pdx=C\frac{\beta^{p+1}-\alpha^{p+1}}{p+1}$（$p+1\ne0$。端が 0・∞ なら $p+1$ の符号も見る）
+//! - **三角関数の累乗**: $\int_0^{\pi/2}C\sin^px\cos^qx\,dx=\frac C2\cdot\frac{\Gamma(\frac{p+1}2)\Gamma(\frac{q+1}2)}{\Gamma(\frac{p+q}2+1)}$（$p+1>0$、$q+1>0$）
+//! - **有理関数と振動**: $\int_{-\infty}^\infty\frac{C\cos kx}{x^2+c}dx=\frac{C\pi}{\sqrt c}e^{-\lvert k\rvert\sqrt c}$（$c>0$、$k$ はどの実数でも。$(0,\infty)$ は半分）
 //! - **相似変換**: $x=a^ku$ と置くと $a$ が $a^m$ だけになるもの。$\int_{-\infty}^\infty\frac{dx}{x^2+a^2}=a^{-1}\int_{-\infty}^\infty\frac{du}{u^2+1}$
 //!
 //! 条件（$p+1>0$ など）は、文字の範囲の**どこでも**成り立つと分かるときだけ使う。
@@ -128,6 +130,12 @@ pub(super) fn closed(e: &Expr, letters: &[Letter], props: &[Props], params: &Par
         }
         c.term(e).ok()
     };
+    if let Some(v) = waved(&read(body, true)?, var, (lo.infinity_sign(), read(lo, false), hi.infinity_sign()), letters, props) {
+        return Some(v);
+    }
+    if read(lo, false).is_some_and(|t| t.is_zero()) && read(hi, false) == Some(mul(vec![Term::rat(1, 2), Term::Atom(Atom::Pi)])) {
+        return turned(&read(body, true)?, var, letters);
+    }
     // 下の端は 0 以上の数、上の端はそれより大きい数か ∞
     let a = read(lo, false)?.as_rat()?.clone();
     let b = if hi.infinity_sign() == Some(1) { None } else { Some(read(hi, false)?.as_rat()?.clone()) };
@@ -169,6 +177,68 @@ fn one_part(t: &Term, x: &str, a: &Rat, b: Option<&Rat>, letters: &[Letter], pro
     let top = b.map_or(Term::zero(), at);
     let bottom = if from_zero { Term::zero() } else { at(a) };
     Some(mul(vec![p.front, add(vec![top, neg(bottom)]), pow(up, Term::int(-1))]))
+}
+
+/// $\int_0^{\pi/2}C\sin^px\cos^qx\,dx$
+fn turned(t: &Term, x: &str, letters: &[Letter]) -> Option<Term> {
+    let own = Term::Sym(x.into());
+    let (mut front, mut p, mut q) = (Vec::new(), Vec::new(), Vec::new());
+    for f in if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] } {
+        let (base, index) = if let Term::Pow(b, e) = &f { ((**b).clone(), (**e).clone()) } else { (f.clone(), Term::one()) };
+        if !uses(&f, x) {
+            front.push(f);
+        } else if !uses(&index, x) && base == call(Func::Sin, vec![own.clone()]) {
+            p.push(index);
+        } else if !uses(&index, x) && base == call(Func::Cos, vec![own.clone()]) {
+            q.push(index);
+        } else {
+            return None;
+        }
+    }
+    let half = |v: Vec<Term>| mul(vec![Term::rat(1, 2), add(v.into_iter().chain([Term::one()]).collect())]);
+    let (a, b) = (half(p), half(q));
+    if [&a, &b].iter().any(|t| sign_everywhere(t, letters) != Some(1)) {
+        return None;
+    }
+    let gamma = |t: Term| call(Func::Gamma, vec![crate::exact::commands::expand(&t)]);
+    front.extend([Term::rat(1, 2), gamma(a.clone()), gamma(b.clone()), pow(gamma(add(vec![a, b])), Term::int(-1))]);
+    Some(mul(front))
+}
+
+/// $\int\frac{C\cos kx}{x^2+c}dx$（実数全体か、$x\ge0$）
+fn waved(t: &Term, x: &str, (down, lo, up): (Option<i32>, Option<Term>, Option<i32>), letters: &[Letter], props: &[Props]) -> Option<Term> {
+    let half = lo.is_some_and(|t| t.is_zero());
+    if up != Some(1) || !half && down != Some(-1) {
+        return None;
+    }
+    let own = Term::Sym(x.into());
+    let (mut front, mut rate, mut below) = (Vec::new(), None, None);
+    for f in if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] } {
+        match &f {
+            f if !uses(f, x) => front.push(f.clone()),
+            Term::Fn(Func::Cos, u) if rate.is_none() => {
+                let k = mul(vec![u.first()?.clone(), pow(own.clone(), Term::int(-1))]);
+                rate = Some(Some(k).filter(|k| !uses(k, x))?);
+            }
+            Term::Pow(b, e) if **e == Term::int(-1) && below.is_none() => {
+                let c = add(vec![(**b).clone(), neg(pow(own.clone(), Term::int(2)))]);
+                below = Some(Some(c).filter(|c| !uses(c, x))?);
+            }
+            _ => return None,
+        }
+    }
+    let known = assumed(letters, props);
+    let (k, c) = (rate?, below?);
+    if sign(&c, &known) != Sign::Pos || !crate::exact::assume::is_real(&k, &known) {
+        return None;
+    }
+    let root = crate::exact::assume::refine(&pow(c, Term::rat(1, 2)), &known);
+    let size = crate::exact::assume::refine(&call(Func::Abs, vec![k]), &known);
+    front.extend([Term::Atom(Atom::Pi), pow(root.clone(), Term::int(-1)), pow(Term::Atom(Atom::E), neg(mul(vec![size, root])))]);
+    if half {
+        front.push(Term::rat(1, 2));
+    }
+    Some(mul(front))
 }
 
 /// 相似変換 $x=a^ku$ で、正の文字 `a` を積分の外へ
@@ -261,7 +331,8 @@ fn pulled(t: &Term) -> Term {
     }
 }
 
-/// 引数の差が整数のガンマ関数を、いちばん小さい引数のものにそろえる: $\Gamma(a+1)=a\,\Gamma(a)$
+/// 引数の差が整数のガンマ関数を、いちばん小さい引数のものにそろえる: $\Gamma(a+1)=a\,\Gamma(a)$。
+/// 数の累乗は底を素数に（$4^n=2^{2n}$）。引数が 2 倍の仲間は、先に $\Gamma(2z)=\frac{2^{2z-1}}{\sqrt\pi}\Gamma(z)\Gamma(z+\frac12)$ で開く
 pub(super) fn level(t: &Term) -> Term {
     /// 引数を、数でない部分と数に
     fn split(u: &Term) -> (Term, Rat) {
@@ -281,13 +352,57 @@ pub(super) fn level(t: &Term) -> Term {
             t => t.clone(),
         }
     }
-    let mut seen: Vec<(Term, Rat)> = Vec::new();
-    walk(t, &mut |t| {
-        if let Term::Fn(Func::Gamma, a) = t {
-            seen.push(split(a.first()?));
+    let t = &walk(t, &mut |t| {
+        let Term::Pow(b, e) = t else { return None };
+        let q = b.as_rat().filter(|q| num::sign(q) > 0 && !q.is_int() || **q > Rat::ONE)?;
+        if e.is_number() {
+            return None;
         }
-        None
+        let mut out = Vec::new();
+        for (part, up) in [(q.numerator().to_string(), 1), (q.denominator().to_string(), -1)] {
+            let mut rest: u64 = part.parse().ok().filter(|k| *k < 1 << 30)?;
+            let mut d = 2;
+            while rest > 1 {
+                if d * d > rest {
+                    d = rest;
+                }
+                let mut k = 0;
+                while rest % d == 0 {
+                    rest /= d;
+                    k += up;
+                }
+                if k != 0 {
+                    out.push(pow(Term::int(d as i64), crate::exact::commands::expand(&mul(vec![Term::int(k), (**e).clone()]))));
+                }
+                d += 1;
+            }
+        }
+        Some(mul(out))
     });
+    let gammas = |t: &Term| {
+        let mut seen: Vec<(Term, Rat)> = Vec::new();
+        walk(t, &mut |t| {
+            if let Term::Fn(Func::Gamma, a) = t {
+                seen.push(split(a.first()?));
+            }
+            None
+        });
+        seen
+    };
+    let seen = gammas(t);
+    let t = &walk(t, &mut |t| {
+        let Term::Fn(Func::Gamma, a) = t else { return None };
+        let (rest, c) = split(a.first()?);
+        let half = crate::exact::commands::expand(&mul(vec![Term::rat(1, 2), rest.clone()]));
+        if rest.is_zero() || !seen.iter().any(|(r, _)| *r == half) {
+            return None;
+        }
+        let z = add(vec![half, Term::Num(c / Rat::from(2))]);
+        let two = pow(Term::int(2), add(vec![mul(vec![Term::int(2), z.clone()]), Term::int(-1)]));
+        let next = add(vec![z.clone(), Term::rat(1, 2)]);
+        Some(mul(vec![two, pow(Term::Atom(Atom::Pi), Term::rat(-1, 2)), call(Func::Gamma, vec![z]), call(Func::Gamma, vec![next])]))
+    });
+    let seen = gammas(t);
     walk(t, &mut |t| {
         let Term::Fn(Func::Gamma, a) = t else { return None };
         let (rest, c) = split(a.first()?);

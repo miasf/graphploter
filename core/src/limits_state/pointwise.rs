@@ -212,6 +212,10 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
     let holds = format!("成り立つ（真）。{}どの {x} でも", if range.is_some() { "範囲の" } else { "" });
     let (lo, hi) = interval(set, params, 0)?;
     let letter = [LETTER.to_string()];
+    // ベキ級数の展開は、微分方程式と 0 での値で
+    if super::taylor::shown(whole, other, &lo, &hi, params) {
+        return Some(holds);
+    }
     // 範囲に分けなくても、式のままの計算ではどの x でも等しい（文字は実数）
     let everywhere = || crate::discrete::letters::proved(whole, other, &letter, &[], params) || squeezed(whole, other, params);
     let g = crate::exact::convert::Converter::new(&defs, params).with_letters(&letter, &[], other).ok();

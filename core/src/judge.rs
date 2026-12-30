@@ -100,6 +100,14 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         }
         return out;
     }
+    // ∀n ∈ ℕ (xⁿ)′ = n xⁿ⁻¹ の x は、どの値でも（導関数の公式は、x の関数どうしの等式）
+    if let Some(full) = derivative_rule(source, params) {
+        let out = apart(|| statement(&full, params, false));
+        if matches!(out, Some(Ok(_))) && crate::expand::kind_label().is_some_and(|k| k.contains("（真）") || k.contains("（偽）")) {
+            crate::expand::add_note("x は、両辺に値のあるどの値でもと読みました");
+            return out;
+        }
+    }
     // 命題変数を動く文 ∀p, q ¬(p ∧ q) ⇔ ¬p ∨ ¬q は、真理値を全部入れて
     if let Some((truth, shown)) = crate::logic::quantified_propositional(source, &crate::expand::names(), &crate::expand::set_def) {
         let shown = shown.iter().map(|(n, v)| (n.clone(), if *v { "⊤" } else { "⊥" }.to_string())).collect();
@@ -163,6 +171,20 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         }
     }
     out
+}
+
+/// `@forall(n∈ℕ) @diff(x) x^(n)=…` のように、x で微分した式の等式を ∀ の中に書き、x を動かす範囲を書いていない文に、∀x を補ったもの
+fn derivative_rule(source: &str, params: &Params) -> Option<String> {
+    if !source.trim_start().starts_with("@forall(") || !source.contains("@diff(x") || params.contains_key("x") {
+        return None;
+    }
+    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    if free.iter().any(|v| v == "y" || v == "z") || !free.iter().any(|v| v == "x") {
+        return None;
+    }
+    Some(format!("@forall(x) {source}"))
 }
 
 /// ほかの道で試したときの注（積分の近似など）を、この道の答えには付けずに調べる。受けなければ、注を戻す

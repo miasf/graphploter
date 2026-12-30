@@ -1,7 +1,7 @@
 //! 指数法則 $a^ma^n=a^{m+n}$・$(a^m)^n=a^{mn}$・$(ab)^n=a^nb^n$ の形の等式を、底ごとの指数を比べて。
 //!
 //! 両辺を「底の累乗の積」に直し、底ごとの指数が式として等しければ真。法則が使えるのは
-//! - 指数が全部 1 以上の整数（底は 0 や負でもよい）
+//! - 指数が全部 0 以上の整数（底は 0 や負でもよい。$0^0=1$）。$n\in\mathbb N$ の $x^{n-1}$ も
 //! - 底が正（指数は実数でよい）
 //!
 //! のときだけ。割り算と、整数でない指数は、底が正と分かるときに限る。等しくなければ、偽とは言わずに「この道では言えない」
@@ -32,12 +32,23 @@ impl Laws<'_> {
         self.letters.iter().find(|l| l.0 == v).map(|l| l.1)
     }
 
+    /// 0 以上の整数か
     fn natural(&self, e: &Expr) -> bool {
+        self.least(e).is_some_and(|k| k >= 0.0)
+    }
+
+    /// 整数の値の式の、下からの評価
+    fn least(&self, e: &Expr) -> Option<f64> {
         match e {
-            Expr::Num(n) => *n >= 1.0 && n.fract() == 0.0,
-            Expr::Var(v) => self.kind(v) == Some(Kind::Natural),
-            Expr::Bin(BinOp::Add | BinOp::Mul, a, b) => self.natural(a) && self.natural(b),
-            _ => false,
+            Expr::Num(n) => (n.fract() == 0.0 && n.abs() < 1e9).then_some(*n),
+            Expr::Var(v) => (self.kind(v) == Some(Kind::Natural)).then_some(1.0),
+            Expr::Bin(BinOp::Add, a, b) => Some(self.least(a)? + self.least(b)?),
+            Expr::Bin(BinOp::Sub, a, b) => match &**b {
+                Expr::Num(k) if k.fract() == 0.0 && k.abs() < 1e9 => Some(self.least(a)? - k),
+                _ => None,
+            },
+            Expr::Bin(BinOp::Mul, a, b) => Some(self.least(a)? * self.least(b)?).filter(|_| self.natural(a) && self.natural(b)),
+            _ => None,
         }
     }
 
@@ -133,6 +144,14 @@ impl Laws<'_> {
     }
 }
 
+/// 1 階の導関数 $(x^n)'$ を $n\,x^{n-1}$ に開く
+fn derived(e: &Expr) -> Expr {
+    e.rewrite(&|x| match x {
+        Expr::Binder { op, var, args, body } if op == "diff" && args.is_empty() => crate::diff::diff(&derived(body), var).ok(),
+        _ => None,
+    })
+}
+
 /// 累乗を含む式か（指数に文字があるもの）
 fn raised(e: &Expr, names: &[(String, Kind)]) -> bool {
     let found = std::cell::Cell::new(false);
@@ -168,7 +187,7 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
             return None;
         }
         let laws = Laws { letters, params };
-        let sides: Vec<Expr> = exprs.iter().map(super::induction::opened).collect();
+        let sides: Vec<Expr> = exprs.iter().map(|e| derived(&super::induction::opened(e))).collect();
         Some(sides.windows(2).all(|w| laws.same(&w[0], &w[1]) == Some(true)))
     };
     go() == Some(true)
@@ -190,12 +209,17 @@ mod tests {
             "@forall(a∈(0,∞)) @forall(x) @forall(y) (a^(x))/(a^(y))=a^(x-y)",
             "@forall(n∈ℕ) @forall(x) (e^(x))^(n)=e^(n x)",
             "@forall(a∈(0,∞)) @forall(n∈ℕ) sqrt(a)^(n)=a^(n/2)",
+            "@forall(x) @forall(n∈ℕ) x^(n)=x*x^(n-1)",
+            "@forall(x) @forall(n∈ℕ) @diff(x) x^(n)=n*x^(n-1)",
         ] {
             assert!(told(s), "{s}");
         }
         for s in [
             "@forall(m∈ℕ) @forall(n∈ℕ) @forall(a) a^(m)*a^(n)=a^(m n)",
             "@forall(n∈ℕ) 2^(n)*3^(n)=5^(n)",
+            "@forall(x) @forall(n∈ℕ) @diff(x) x^(n)=n*x^(n)",
+            "@forall(x) @forall(n∈ℕ) x^(n)=x^(2)*x^(n-2)",
+            "@forall(x) @forall(n∈ℕ) @forall(m∈ℕ) x^(n)=x^(m)*x^(n-m)",
             // 底が負なら (a²)^{1/2} = |a|、指数が負なら a = 0 で値が無い
             "@forall(a) @forall(x) @forall(y) (a^(x))^(y)=a^(x y)",
             "@forall(m∈ℤ) @forall(n∈ℤ) @forall(a) a^(m)*a^(n)=a^(m+n)",
