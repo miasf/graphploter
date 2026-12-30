@@ -498,6 +498,10 @@ fn singular_system(row: &Row, parts: &[String], given: &str) -> Option<Found> {
     let names: &[&str] = if given.contains('z') { &["x", "y", "z"] } else { &["x", "y"] };
     let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
     let ps: Vec<MPoly> = sys.iter().map(|e| words::with_values(e, &names, row.params)).collect::<Option<_>>()?;
+    // 座標の無い文 2+2=4 ∧ 1+1=3 ∧ … は、図形の連立でない
+    if ps.iter().all(|p| p.as_constant().is_some()) {
+        return None;
+    }
     let notes = whose(&ps, names.len()).and_then(|f| report(row, &f, &names, true, true)).map(quiet);
     crowded(row, &names, &ps, notes.clone().unwrap_or_default(), None).or(notes.map(Found::Over))
 }

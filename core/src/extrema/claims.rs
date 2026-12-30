@@ -496,7 +496,17 @@ fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
                 Rel::Le | Rel::Lt => (term::sub(of(r)?, of(l)?), rel == Rel::Lt),
                 _ => return None,
             };
-            let Some(s) = crate::exact::with_work_limit(60_000_000, || study(&t, &letters, &here)).0 else {
+            let studied = crate::exact::with_work_limit(60_000_000, || study(&t, &letters, &here)).0;
+            let vague = studied.as_ref().is_none_or(|s| matches!(s.kind(), Kind::Unknown(_)));
+            if let (true, [x], [a], false) = (vague, letters.as_slice(), here.as_slice(), strict || open) {
+                if let Some((k, up, value)) = by_slopes(&t, x, a) {
+                    let left = if matches!(rel, Rel::Ge | Rel::Gt) { "左辺 − 右辺" } else { "右辺 − 左辺" };
+                    why.push(format!("{left} は {} で 0。0 でない最初の微分係数は {k} 階の {}", super::point_words(&here), crate::critical::num_text(value)));
+                    all = if up { all } else { Some(false) };
+                    continue;
+                }
+            }
+            let Some(s) = studied else {
                 // 展開できなくても、点で連続で 0 でなければ、近くでも同じ符号
                 let v = sign_by_continuity(&t, &letters, &here)?;
                 let left = if matches!(rel, Rel::Ge | Rel::Gt) { "左辺 − 右辺" } else { "右辺 − 左辺" };
@@ -549,9 +559,73 @@ fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
     })
 }
 
+/// $f(1)=-2\land\exists\delta>0\ \forall x\ (\dots)$: 近くの点の文だけを先に決める。成り立てば残りの文、成り立たなければ全部が偽
+fn with_values(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    use crate::views::set_of_sets::{bare, outside, split};
+    if !line.contains('∧') || !line.contains("@exists(") || !line.contains("@forall(") || !line.contains("abs(") && !line.contains("sqrt(") && !line.contains("^(2)") {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for p in split(line, |c| c == '∧') {
+        // 括弧の無い量化は、行の終わりまで掛かる
+        match parts.last_mut() {
+            Some(q) if q.starts_with('@') && (q.starts_with("@exists(") || q.starts_with("@forall(")) => *q = format!("{q}∧{p}"),
+            _ => parts.push(p.to_string()),
+        }
+    }
+    let quantified = |p: &str| p.starts_with("@exists(") || p.starts_with("@forall(");
+    if parts.len() < 2 || parts.iter().any(|p| !quantified(p) && !outside(p, |c| matches!(c, '⇒' | '⇔' | '∨')).is_empty()) {
+        return None;
+    }
+    let (mut left, mut why) = (Vec::new(), Vec::new());
+    for p in &parts {
+        match near_point(bare(p), sheet) {
+            Some(k) if k.starts_with(FALSE) => return Some(k),
+            Some(k) if k.starts_with(TRUE) => why.push(k[TRUE.len()..].to_string()),
+            Some(_) => return None,
+            None => left.push(bare(p).to_string()),
+        }
+    }
+    if why.is_empty() {
+        return None;
+    }
+    if left.is_empty() {
+        return Some(format!("{TRUE}{}", why.join("。")));
+    }
+    notes.push(why.join("。"));
+    Some(if left.len() == 1 { left.remove(0) } else { left.iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("∧") })
+}
+
+/// 点 `a` での値が 0 の式の、0 でない最初の微分係数（何階か・近くで 0 以上か・近似値）
+fn by_slopes(t: &Term, x: &str, a: &Term) -> Option<(u32, bool, f64)> {
+    let at = |t: &Term| {
+        let v = crate::exact::diff::subst_checked(t, x, a).ok()?;
+        (v.is_number() && !v.has_division_by_zero()).then_some(v)
+    };
+    let zero = |v: &Term| crate::exact::ball::is_zero(v, &mut Vec::new());
+    zero(&at(t)?)?.then_some(())?;
+    let mut d = t.clone();
+    for k in 1..=8 {
+        d = crate::exact::diff::diff(&d, x).ok()?;
+        let v = at(&d)?;
+        if zero(&v)? {
+            continue;
+        }
+        let (re, im) = crate::exact::ball::value(&v, 64).ok()?.to_f64();
+        (im.abs() < 1e-12 * re.abs()).then_some(())?;
+        // 奇数階なら、片側で負になる
+        return Some((k, k % 2 == 0 && re > 0.0, re));
+    }
+    None
+}
+
 /// 停留点の言葉の行と、極小・極大の定義の式の行（[`crate::derivatives::ahead`] の段）
-pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    let Some(kind) = words(line, sheet).or_else(|| near_point(line, sheet)) else { return Ok(None) };
+pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let Some(kind) = words(line, sheet).or_else(|| near_point(line, sheet)).or_else(|| with_values(line, sheet, notes)) else { return Ok(None) };
+    // 残りの文（値の主張）は、今までの道で
+    if !kind.starts_with(TRUE) && !kind.starts_with(FALSE) && !kind.starts_with(OPEN) && !kind.contains("@exists(") {
+        return Ok(Some(kind));
+    }
     if kind.contains("@exists(") {
         return Ok(Some(kind));
     }

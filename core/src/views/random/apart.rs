@@ -22,6 +22,17 @@ enum Verdict {
 }
 
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
+    // ¬(X ⟂ Y)
+    let denied = row.source.trim().strip_prefix("¬(").and_then(|s| s.strip_suffix(')')).filter(|s| !s.contains(['¬', '∧', '∨', '⇒']));
+    if let Some(source) = denied {
+        return Ok(match self::row(&Row { source, ..*row })? {
+            Shaped::Scene(mut s) => {
+                s.kind = if s.kind.contains("独立です（真）") { s.kind.replacen("独立です（真）", "独立なので、独立でないという文は成り立たない（偽）", 1) } else { s.kind.replacen("独立ではありません（偽）", "独立ではありません。独立でないという文は成り立つ（真）", 1) };
+                Shaped::Scene(s)
+            }
+            other => other,
+        });
+    }
     let defs = current_defs();
     if !row.source.split(['⟂', '∣']).any(|s| mentions(s, &defs.views)) {
         return Ok(Shaped::No);

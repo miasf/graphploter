@@ -12809,7 +12809,10 @@ function boundPrimes(latex: string): string | null {
   const primed = "([A-Za-z])((?:'|\\s*\\^\\s*\\{?\\s*(?:\\\\prime\\s*)+\\}?)+)"
   const names = new Map<string, string>()
   for (const m of latex.matchAll(/\\(?:forall|exists|nexists)(?![A-Za-z])((?:\s|\\[ ,;!]|\\left|\\right|\\prime|[A-Za-z(),'^{}!])*)/g)) {
-    for (const [, letter, marks] of m[1].matchAll(new RegExp(primed, 'g'))) {
+    for (const found of m[1].matchAll(new RegExp(primed, 'g'))) {
+      const [whole, letter, marks] = found
+      // ∀x f''(x) の f'' は、関数の微分
+      if (/^(?:\s|\\left)*\(/.test(m[1].slice(found.index + whole.length) + latex.slice(m.index + m[0].length))) continue
       const count = marks.replace(/\\prime/g, "'").replace(/[^']/g, '').length
       const key = letter + "'".repeat(count)
       if (names.has(key)) continue

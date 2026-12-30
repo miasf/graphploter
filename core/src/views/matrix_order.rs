@@ -38,7 +38,11 @@ fn conjugate(t: &Term) -> Term {
 
 /// 式 `d` の値の行列が正定値（`strict`）・半正定値か。成分に決まらない文字があれば None
 pub(crate) fn exact(d: &Expr, strict: bool, params: &Params) -> Option<Order> {
-    let m = EMat::of_term(&term_of(d, params)?)?;
+    definite(EMat::of_term(&term_of(d, params)?)?, strict)
+}
+
+/// 数の行列が正定値（`strict`）・半正定値か
+pub(crate) fn definite(m: EMat, strict: bool) -> Option<Order> {
     let n = m.rows;
     if n != m.cols || n < 2 || !m.a.iter().all(Term::is_number) {
         return None;

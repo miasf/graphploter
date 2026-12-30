@@ -156,6 +156,7 @@ pub mod polytope;
 mod near;
 pub mod product;
 mod products;
+mod property_words;
 pub mod primes;
 pub mod directional;
 mod discrete;

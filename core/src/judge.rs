@@ -44,6 +44,7 @@ mod tails;
 mod waves;
 pub(crate) mod whole;
 mod limit_forms;
+mod linear_forms;
 mod linear_systems;
 pub(crate) mod whole_points;
 
@@ -496,6 +497,8 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                 Some(t) => Answer::Known(t, Vec::new()),
                 // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
                 None => multiples::decide(f, params)
+                    // 2 次形式の符号・関数の一次独立
+                    .or_else(|| crate::expand::isolated(|| linear_forms::decide(f, params)).map(|t| Answer::Known(t, Vec::new())))
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
