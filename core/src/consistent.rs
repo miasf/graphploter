@@ -237,8 +237,9 @@ mod tests {
         assert_eq!(plan("a=1∧b=2∨c=3"), Some(Plan::Or(vec![s("a=1∧b=2"), s("c=3")])));
         assert_eq!(plan("a=1∧b=2⇒c=3"), Some(Plan::Then(s("a=1∧b=2"), s("c=3"))));
         assert_eq!(plan("¬(a=1)∧b=2"), Some(Plan::And(vec![s("¬(a=1)"), s("b=2")])));
+        assert_eq!(plan("¬a∧b=1"), Some(Plan::And(vec![s("¬a"), s("b=1")])));
         // 量化の範囲・並べた条件・外積・鎖は見ない
-        for t in ["B⊭x∨¬x", "@forall(x∈ℝ) x=1∧x=2", "a=1, b≠2", "dx∧dy≠0", "a≠b≠c", "a=b≠c", "R(x):⇔x≠1", "a=b", "¬(a=b", "¬a∧b=1", "⇒a=1"] {
+        for t in ["B⊭x∨¬x", "@forall(x∈ℝ) x=1∧x=2", "a=1, b≠2", "dx∧dy≠0", "a≠b≠c", "a=b≠c", "R(x):⇔x≠1", "a=b", "¬(a=b", "⇒a=1"] {
             assert_eq!(plan(t), None, "{t}");
         }
     }
