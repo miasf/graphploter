@@ -59,6 +59,7 @@ mod families;
 mod arguments;
 mod exponents;
 mod larger;
+mod rolle;
 mod scaled;
 mod total;
 mod field_basis;
@@ -609,6 +610,10 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         crate::expand::add_note(total::WHY);
         return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
     }
+    if sure && crate::expand::isolated(|| rolle::shown(f, params)) {
+        crate::expand::add_note(rolle::WHY);
+        return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+    }
     first
 }
 
@@ -667,7 +672,8 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 5] = [
+const SIMPLER: [(Simpler, &str, bool); 6] = [
+    (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),
     (exponents::substituted, exponents::WHY, true),

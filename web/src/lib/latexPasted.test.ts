@@ -92,6 +92,10 @@ check('自分の関数は変えない', typed(raw`h(x)=x^3`), 'h(x)=x^(3)')
 check("y'(x)・y(x)", typed(raw`y''(x)+4y(x)=0,\ y(0)=1`), "y''+4y=0,y(0)=1")
 check('dy/dx と y(x)', typed(raw`\frac{dy}{dx}=1-y(x)`), typed(raw`\frac{dy}{dx}=1-y`))
 check("x'(t)・y(t)", typed(raw`x'(t)=-y(t),\ y'(t)=x(t),\ x(0)=1`), "x'=-y,y'=x,x(0)=1")
+// y(t)(1-y(t)) を y(1-y)（y に 1-y を入れる）と読ませない
+check("y(t)(1-y(t)) は積", typed(raw`y'(t)=y(t)(1-y(t)),\ y(0)=0.5`), "y'=y*(1-y),y(0)=0.5")
+check("y(x)(2-y(x)) は積", typed(raw`y'(x)=y(x)(2-y(x))`), "y'=y*(2-y)")
+check("∀ の中の y'(t) は、決めた関数の導関数", typed(raw`\forall t\in\mathbb R\ y'(t)=y(t)(1-y(t))`), "@forall(t)y'(t)=y(t)(1-y(t))")
 
 // 打った行には印が付き、印の文で送られる。保存した行（印なし）は今までの文
 const view = withLineMark(undefined, '', raw`y(x)=x^3`)

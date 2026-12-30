@@ -12840,10 +12840,14 @@ function functionNotation(text: string): string {
   if (curve && curve.length > 1 && curve.every((m) => m !== null && !/[xyz]'*\s*\(\s*t\s*\)/.test(m[2]))) return curve.map((m) => `${m![1]}=${m![2].trim()}`).join(', ')
   // 等式でない式と、t の積分の中の x'(t) は、微分方程式ではない（x(t)=… の行の関数。書いたまま渡す）
   if (/@int\(t,/.test(text) || !splitOutside(text, (c) => c === '=')?.[1]) return text
+  // ∀t y'(t)=y(t)(1-y(t)) は、決めた関数 y の主張。書いたまま渡す
+  if (/^\s*(?:¬\s*\(?\s*)?@(?:forall|exists|unique)\(/.test(text)) return text
+  // y(t)(1-y(t)) を y(1-y) に縮めると「y に 1-y を入れる」と読めるので、後ろの括弧との間に積の記号を
+  const short = (own: RegExp) => text.replace(own, (_, name: string, primes: string, open: string | undefined) => `${name}${primes}${open ? '*(' : ''}`)
   // 時刻の微分方程式の x(t)・y'(t)
-  if (/[xyz]'+\s*\(\s*t\s*\)|@diff\(t\)\s*[xyz]\b/.test(text)) return text.replace(/(?<![A-Za-z_{@])([xyz])('*)\s*\(\s*t\s*\)/g, '$1$2')
+  if (/[xyz]'+\s*\(\s*t\s*\)|@diff\(t\)\s*[xyz]\b/.test(text)) return short(/(?<![A-Za-z_{@])([xyz])('*)\s*\(\s*t\s*\)(\s*\()?/g)
   // 微分方程式の中の y(x)・y'(x)（独立変数は x）
-  if (/y'+\s*\(\s*x\s*\)|@diff\(x\)\s*y\b/.test(text)) return text.replace(/(?<![A-Za-z_{@])y('*)\s*\(\s*x\s*\)/g, 'y$1')
+  if (/y'+\s*\(\s*x\s*\)|@diff\(x\)\s*y\b/.test(text)) return short(/(?<![A-Za-z_{@])(y)('*)\s*\(\s*x\s*\)(\s*\()?/g)
   return text
 }
 

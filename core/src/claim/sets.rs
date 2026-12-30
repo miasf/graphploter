@@ -611,11 +611,20 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
             }
         }
         // 条件の中に個数（`Expr::Cond` を持つ節）のある数直線の集合は、反例を点 1 つの所属でも確かめる（値を入れないと個数が決まらず、食い違うことがある）
+        // 整数の反例も（$\{n\in\mathbb Z\mid n\mid6\}$ の境目の点 0。0 で割る余りは値が無いので、数値では「含まれる」になっていた）
+        // 境目は二分法の値なので、−1.3e−13 のような整数のすぐそばの点は、その整数で
         let counted = || format!("{x:?}{y:?}").contains("Cond(");
-        if let (false, [v], true) = (c.holds, &c.point[..], counted()) {
-            let at = Expr::Num(*v);
+        let whole = |v: f64| (v.abs() < 1e9 && (v - v.round()).abs() < 1e-11).then(|| v.round() + 0.0);
+        if let (false, [v], true) = (c.holds, &c.point[..], c.point.first().is_some_and(|v| whole(*v).is_some()) || counted()) {
+            let at = Expr::Num(whole(*v).unwrap_or(*v));
             let says = |s: &SetE| line::belongs(&at, s, params).map(|a| a.0);
             if says(x) == Some(crate::belongs::Answer::No) || says(y) == Some(crate::belongs::Answer::Yes) {
+                if let Some(exact) = by_integer_points(x, y, params) {
+                    return Ok(exact);
+                }
+                if let Some(true) = super::covered::everywhere(x, y, params) {
+                    return Ok(Check::exact(true, None));
+                }
                 return Ok(Check::unsure("集合の条件を、点を入れない形では決められません".into()));
             }
         }

@@ -304,15 +304,15 @@ A=(0,-4) ; B=(0,4) ; ⦃Q∣(Q∈[-∞,∞]×[-∞,∞])∧(abs(Q-A)+ abs(Q-B)=1
 A=(0,-4) ; B=(0,4) ; ⦃Q∣(Q∈[-∞,∞]×[-∞,∞])∧(abs(Q-A)+ abs(Q-B)=10)⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(((x^(2))/(25))+((y^(2))/(9))=1)⦄
 F=(2,0) ; ⦃Q∣(Q∈[-∞,∞]×[-∞,∞])∧(abs(Q-F)=((1)/(2))d(Q, ⦃(x,y)∣x=8⦄ ))⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(((x^(2))/(16))+((y^(2))/(12))=1)⦄
 ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(sqrt((x-2)^(2)+y^(2))=((1)/(2)) abs(x-8))⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(((x^(2))/(16))+((y^(2))/(12))=1)⦄
-y=e^(2x) ; @forall(x) y''-3y'+2y=0
-y=e^(3x) ; @forall(x) y''-3y'+2y=0
-y=e^(-x) cos ( sqrt(2)x) ; @forall(x) y''+2y'+3y=0
-y=e^(-x) cos ( sqrt(2)x) ; @forall(x) y''+2y'+2y=0
+y=e^(2x) ; @forall(x) y''(x)-3y'(x)+2y(x)=0
+y=e^(3x) ; @forall(x) y''(x)-3y'(x)+2y(x)=0
+y=e^(-x) cos ( sqrt(2)x) ; @forall(x) y''(x)+2y'(x)+3y(x)=0
+y=e^(-x) cos ( sqrt(2)x) ; @forall(x) y''(x)+2y'(x)+2y(x)=0
 @forall(a) @forall(b) @diff(x,2) (a cos 2x+b sin 2x)+4(a cos 2x+b sin 2x)=0
-y=((1)/(1-x)) ; @forall(x∈(-∞,1)) (y'=y^(2))∧y(0)=1
-y=((1)/(1-x)) ; @forall(x∈(-∞,1)) (y'=y)∧y(0)=1
-y=x^(2) ln x ; @forall(x∈(0,∞)) x^(2)y''-3xy'(x)+4y=0
-y=x^(2) ln x ; @forall(x∈(0,∞)) x^(2)y''-3xy'(x)+3y=0
+y=((1)/(1-x)) ; @forall(x∈(-∞,1)) (y'(x)=y(x)^(2))∧y(0)=1
+y=((1)/(1-x)) ; @forall(x∈(-∞,1)) (y'(x)=y(x))∧y(0)=1
+y=x^(2) ln x ; @forall(x∈(0,∞)) x^(2)y''(x)-3xy'(x)+4y(x)=0
+y=x^(2) ln x ; @forall(x∈(0,∞)) x^(2)y''(x)-3xy'(x)+3y(x)=0
 y=e^(x) ; y は y'=y の解
 y=e^(2x) ; y は y'=y の解
 @forall(a) @forall(b) @forall(x) @diff(x,2) (e^(-((x)/(2)))(a cos ((sqrt(3)x)/(2))+b sin ((sqrt(3)x)/(2))))+ @diff(x) (e^(-((x)/(2)))(a cos ((sqrt(3)x)/(2))+b sin ((sqrt(3)x)/(2))))+e^(-((x)/(2)))(a cos ((sqrt(3)x)/(2))+b sin ((sqrt(3)x)/(2)))=0
@@ -325,7 +325,7 @@ A= ⟦1,2;0,3⟧ ; @diff(t) e^(tA)=Ae^(tA)
 x(t)= cos t ; E(a,b)=((1)/(2))b^(2)+((1)/(2))a^(2) ; @diff( t) E(x,x')=0
 x(t)= cos 2t ; E(a,b)=((1)/(2))b^(2)+((1)/(2))a^(2) ; @diff( t) E(x,x')=0
 x(t)= cos 2t ; E(a,b)=((1)/(2))b^(2)+2a^(2) ; @diff( t) E(x,x')=0
-x(t)= cos 2t ; E(a,b)=((1)/(2))b^(2)+2a^(2) ; @forall(t) E(x,x')=E(x(0),x'(0))
+x(t)= cos 2t ; E(a,b)=((1)/(2))b^(2)+2a^(2) ; @forall(t) E(x(t),x'(t))=E(x(0),x'(0))
 x(t)=3 cos ( sqrt(2)t)+ sin ( sqrt(2)t) ; @diff( t) (((1)/(2))x'^(2)+x^(2))=0
 H(q,p)=((p^(2))/(2))+((q^(4))/(4)) ; @forall(q) @forall(p) H_(q)(q,p)H_(p)(q,p)-H_(p)(q,p)H_(q)(q,p)=0
 A= ⟦-1,2;0,-3⟧ ; @forall({lambda}∈ℂ) @det (A- {lambda} I)=0⇒ Re {lambda} <0
@@ -383,12 +383,12 @@ u(t)=e^(-3t)(2+t) ; @forall(t) (u''(t)+6u'(t)+9u(t)=0)∧u(0)=2
 u(t)=e^(-3t)(2+t) ; @forall(t) (u''(t)+6u'(t)+9u(t)=0)∧u'(0)=5
 g(x)= tan x ; @forall(x∈(-((pi)/(2)),((pi)/(2)))) g'(x)=1+g(x)^(2)
 g(x)= tan x ; @forall(x∈(-((pi)/(2)),((pi)/(2)))) g'(x)=1-g(x)^(2)
-y=sqrt(1-x^(2)) ; @forall(x∈(-1,1)) yy'=-x
-y=sqrt(1-x^(2)) ; @forall(x∈(-1,1)) yy'=x
-y=x^(3) ; @forall(x∈(0,∞)) x^(2)y''=6y
-y=sinh ( sqrt(3)x) ; @forall(x) y''=3y
-y=sinh ( sqrt(3)x) ; @forall(x) y''= sqrt(3)y
-y=cos ( pi x)+ sin ( pi x) ; @forall(x) y''=- pi ^(2)y
+y=sqrt(1-x^(2)) ; @forall(x∈(-1,1)) y(x)y'(x)=-x
+y=sqrt(1-x^(2)) ; @forall(x∈(-1,1)) y(x)y'(x)=x
+y=x^(3) ; @forall(x∈(0,∞)) x^(2)y''(x)=6y(x)
+y=sinh ( sqrt(3)x) ; @forall(x) y''(x)=3y(x)
+y=sinh ( sqrt(3)x) ; @forall(x) y''(x)= sqrt(3)y(x)
+y=cos ( pi x)+ sin ( pi x) ; @forall(x) y''(x)=- pi ^(2)y(x)
 @forall(p) @forall(q) @forall(x) @diff(x,2) (pe^(3x)+qe^(-x))-2 @diff(x) (pe^(3x)+qe^(-x))-3(pe^(3x)+qe^(-x))=0
 @forall(p) @forall(q) @forall(x) @diff(x,2) (pe^(3x)+qe^(-x))+2 @diff(x) (pe^(3x)+qe^(-x))-3(pe^(3x)+qe^(-x))=0
 p(t)=e^(2t) cos t ; q(t)=e^(2t) sin t ; @forall(t) p'(t)=2p(t)-q(t)∧q'(t)=p(t)+2q(t)
@@ -852,7 +852,7 @@ S(u,v)=(u cos v,u sin v,v) ; H_(S)(u,v)=0
 S(u,v)=(u cos v,u sin v,v) ; K_(S)(u,v)=0
 y=e^(-x^(2)/2) ; y'+xy(x)=0∧y(0)=1
 y=e^(-x^(2)/2) ; y'+xy(x)=0∧y(0)=2
-y=e^(-x^(2)/2) ; @forall(x) y''=(x^(2)-1)y
+y=e^(-x^(2)/2) ; @forall(x) y''(x)=(x^(2)-1)y(x)
 @forall(C) @diff(x) (Ce^(2x))=2Ce^(2x)
 @forall(C) @diff(x) (Ce^(2x)+1)=2(Ce^(2x)+1)
 x(t)=( cos t,- sin t) ; A= ⟦0,1;-1,0⟧ ; x'=Ax(t)

@@ -80,8 +80,71 @@ fn renamed(line: &str, known: &dyn Fn(&str) -> bool, points: &dyn Fn(&str) -> bo
     (!used.is_empty()).then_some((out, used))
 }
 
+/// 同じ逆関数の別の書き方を `f^(-1)(…)` にそろえた行: 括弧つき `(f^(-1))(3)`・名前だけの定義 `g=f^(-1)`・合成の逆 `(g∘f)^(-1)(x)`。
+/// 合成は、足した定義 `gₒf(x)=g(f(x))`（`made` に入れる）の逆で
+fn plain(line: &str, known: &dyn Fn(&str) -> bool, made: &mut Vec<String>) -> String {
+    let Some(s) = Scan::new(line) else { return line.to_string() };
+    let var = |k: usize| match s.tok(k) {
+        Some(Tok::Var(v)) if known(v) => Some(v.as_str()),
+        _ => None,
+    };
+    let n = s.len_tokens();
+    // g=f^(-1)
+    if let (Some(Tok::Var(g)), Some(Tok::Rel(crate::parser::Rel::Eq)), Some(f)) = (s.tok(0), s.tok(1), var(2)) {
+        if power(&s, 2) == Some(n) && !matches!(g.as_str(), "x" | "y" | "z") {
+            return format!("{}(x)= {{{f}}}^(-1)(x)", s.chars(0, s.end(0)));
+        }
+    }
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 1..n {
+        if s.tok(k - 1) != Some(&Tok::LParen) || s.start(k - 1) < from {
+            continue;
+        }
+        let Some(f) = var(k) else { continue };
+        // (f^(-1))(3)
+        if power(&s, k).is_some_and(|e| s.tok(e) == Some(&Tok::RParen) && s.tok(e + 1) == Some(&Tok::LParen)) {
+            out.push_str(&s.chars(from, s.start(k - 1)));
+            out.push_str(&format!(" {{{f}}}^(-1)"));
+            from = s.end(power(&s, k).unwrap_or(k));
+            continue;
+        }
+        // (g∘f)^(-1)
+        let Some(end) = s.close(k - 1) else { continue };
+        let ring = |j: usize| s.chars(s.start(j), s.end(j)).trim() == "∘";
+        let names: Vec<&str> = (k..end).step_by(2).map_while(&var).collect();
+        if names.len() < 2 || (end - k) % 2 == 0 || names.len() != (end - k) / 2 + 1 || !(k + 1..end).step_by(2).all(ring) {
+            continue;
+        }
+        let tail: String = s.chars(s.end(end), s.len()).chars().filter(|c| !c.is_whitespace()).take(5).collect();
+        if tail != "^(-1)" {
+            continue;
+        }
+        let name = names.join("ₒ");
+        let body = names.iter().rev().fold("x".to_string(), |x, f| format!(" {{{f}}}({x})"));
+        let rule = format!("{{{name}}}(x)={body}");
+        if !made.contains(&rule) {
+            made.push(rule);
+        }
+        out.push_str(&s.chars(from, s.start(k - 1)));
+        out.push_str(&format!(" {{{name}}}"));
+        from = s.end(end);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    out
+}
+
 /// 一覧の行 `src` と、これから読む行 `rows` の逆関数を名前に替え、その名前を決める条件の行を足す。無ければ None
 pub(super) fn written(src: &str, rows: &[String], params: &Params) -> Option<(String, Vec<String>)> {
+    let functions: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).filter_map(|l| crate::parser::definition_head(l.trim())).filter(|h| h.1.len() == 1).map(|h| h.0).collect();
+    let mut made = Vec::new();
+    let mut each = |l: &str| if maybe(l) { plain(l, &|f| functions.iter().any(|g| g == f), &mut made) } else { l.to_string() };
+    let mut lines: Vec<String> = src.lines().map(&mut each).collect();
+    let rows: Vec<String> = rows.iter().map(|r| each(r)).collect();
+    lines.extend(made);
+    renamed_all(&lines.join("\n"), &rows, params)
+}
+
+fn renamed_all(src: &str, rows: &[String], params: &Params) -> Option<(String, Vec<String>)> {
     let lines: Vec<&str> = src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).collect();
     // 関数の名前 → 逆の条件の行
     let rule = |f: &str| -> Option<String> {

@@ -390,7 +390,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     // 二項係数の和などは、番号の漸化式で（反例の無かった式だけ）
     let mut climbed = None;
     if undecided && kind.is_empty() && tried > 0 && !whole.is_empty() {
-        climbed = by_recurrence(&chain.exprs, &free, &whole, row.params);
+        climbed = by_recurrence(&chain.exprs, &free, &whole, row.params).or_else(|| from_the_first(&chain.exprs, &free, &whole, row.params).then_some(true));
         undecided = climbed.is_none();
     }
     // 約数の和・乗法的関数は、素数べきでの値で
@@ -446,6 +446,45 @@ fn by_recurrence(sides: &[Expr], free: &[String], whole: &[String], params: &Par
         clear &= crate::judge::creative::proved(&pair[0], &pair[1], free, whole, false, &sure, params)?.needs.is_empty();
     }
     Some(clear)
+}
+
+/// 和の上の端が番号 n そのもので、下の端が数 a のとき: n = a は直に、その先は「どの番号でも」の文で
+/// （$\sum_{k=0}^nk\binom nkp^k(1-p)^{n-k}=np$ は、漸化式の比 $\frac{n+1}n$ が n = 0 では使えない）
+fn from_the_first(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> bool {
+    use crate::parser::{Formula, Rel, SetE};
+    let [n] = whole else { return false };
+    let first = std::cell::Cell::new(None::<f64>);
+    let same = std::cell::Cell::new(true);
+    for e in sides {
+        let _ = e.rewrite(&|x| {
+            if let Expr::Binder { op, args, .. } = x {
+                match args.as_slice() {
+                    [Expr::Num(a), Expr::Var(v)] if matches!(op.as_str(), "sum" | "prod") && v == n && first.get().is_none_or(|b| b == *a) => first.set(Some(*a)),
+                    _ => same.set(false),
+                }
+            }
+            None
+        });
+    }
+    let Some(a) = first.get().filter(|a| same.get() && a.fract() == 0.0 && a.abs() < 1e6) else { return false };
+    let reals: Vec<String> = free.iter().filter(|v| *v != n).cloned().collect();
+    // 下の端だけの和は、その 1 項
+    let one = |e: &Expr| {
+        e.rewrite(&|x| match x {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 => Some(body.substitute(&|v| (v == var).then_some(Expr::Num(a)))),
+            _ => None,
+        })
+    };
+    let at = |e: &Expr| one(e).substitute(&|v| (v == n).then_some(Expr::Num(a)));
+    if !sides.windows(2).all(|p| proved(&at(&p[0]), &at(&p[1]), &reals, &[], params)) {
+        return false;
+    }
+    let equal = Formula::Chain(crate::parser::Chain { exprs: sides.to_vec(), rels: vec![Rel::Eq; sides.len() - 1], pos: vec![0; sides.len()] });
+    let quant = |v: &String, range, body| Formula::Quant { exists: false, var: v.clone(), range: Some(Box::new(range)), body: Box::new(body) };
+    let body = reals.iter().rev().fold(equal, |f, v| quant(v, SetE::Numbers('ℝ'), f));
+    let later = SetE::Interval { lo: Expr::Num(a + 1.0), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true };
+    let all = quant(n, SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(later)), body);
+    crate::expand::isolated(|| crate::judge::truth(&all, params)) == Some(true)
 }
 
 /// 数を入れる文字 $t$ で微分している式 $\frac d{dt}\lvert\gamma(t)\rvert^2$ は、微分してから数を入れる形 `@at(式, t, 数)` に

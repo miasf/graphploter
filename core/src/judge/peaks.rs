@@ -23,6 +23,13 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
         Some(SetE::Interval { lo, hi, .. }) => lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1),
         _ => false,
     };
+    // a sin(kx+c) + b cos(kx+c) + d の最大・最小は d ± √(a²+b²)
+    if whole {
+        if let Some((level, size)) = harmonic(f, var, params) {
+            let top = Expr::Bin(if up { BinOp::Add } else { BinOp::Sub }, Box::new(level), Box::new(size));
+            return Some((order(&top, c, params)?, true));
+        }
+    }
     // 周期のある関数は、実数の全体でなく 1 周期で
     let turn = if whole { period(f, var, params) } else { None };
     let (lo, hi, shut) = match range {
@@ -84,6 +91,44 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
     }
     let order = if up { best } else { best.reverse() };
     Some((order, taken))
+}
+
+/// 1 つの波 $a\sin\theta+b\cos\theta+d$（$\theta=kx+c$、$k\ne0$、a・b・d は数）の、$d$ と振幅 $\sqrt{a^2+b^2}$
+fn harmonic(f: &Expr, var: &str, params: &Params) -> Option<(Expr, Expr)> {
+    let f = opened(f, var, params)?;
+    let angle = std::cell::RefCell::new(None::<Expr>);
+    let same = std::cell::Cell::new(true);
+    let (s, c) = ("sin′", "cos′");
+    let flat = f.rewrite(&|e| match e {
+        Expr::Call(g @ (Func::Sin | Func::Cos), v) if v.len() == 1 && v[0].uses_var(var) => {
+            let mut known = angle.borrow_mut();
+            same.set(same.get() && known.as_ref().is_none_or(|a| *a == v[0]));
+            *known = Some(v[0].clone());
+            Some(Expr::Var(if *g == Func::Sin { s } else { c }.into()))
+        }
+        _ => None,
+    });
+    // 四則だけの式か（$x-\lfloor x\rfloor$ は微分が 1 でも、1 次式ではない）
+    fn plain(e: &Expr, names: &[&str]) -> bool {
+        match e {
+            e if !names.iter().any(|n| e.uses_var(n)) => true,
+            Expr::Var(_) => true,
+            Expr::Neg(a) => plain(a, names),
+            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => plain(a, names) && plain(b, names),
+            Expr::Bin(BinOp::Div, a, b) => plain(a, names) && !names.iter().any(|n| b.uses_var(n)),
+            _ => false,
+        }
+    }
+    let angle = angle.into_inner().filter(|a| same.get() && !flat.uses_var(var) && plain(a, &[var]) && plain(&flat, &[s, c]))?;
+    let turn = crate::diff::diff(&angle, var).ok().filter(|k| !k.uses_var(var))?;
+    if crate::claim::sign_of_difference(&turn, &Expr::Num(0.0), params)? == Ordering::Equal {
+        return None;
+    }
+    let slope = |v: &str| crate::diff::diff(&flat, v).ok().filter(|k| !k.uses_var(s) && !k.uses_var(c));
+    let (a, b) = (slope(s)?, slope(c)?);
+    let level = flat.substitute(&|v| (v == s || v == c).then_some(Expr::Num(0.0)));
+    let square = |e: Expr| Expr::Bin(BinOp::Pow, Box::new(e), Box::new(Expr::Num(2.0)));
+    Some((level, Expr::Call(Func::Sqrt, vec![Expr::Bin(BinOp::Add, Box::new(square(a)), Box::new(square(b)))])))
 }
 
 /// 変数が $\sin(kx+c)$・$\cos(kx+c)$（k は分数）の中だけにある式の、周期の 1 つ $2\pi L$（L は k の分母の最小公倍数）

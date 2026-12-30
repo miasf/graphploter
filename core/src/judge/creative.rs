@@ -20,7 +20,7 @@ use crate::exact::num::{self, Int, Rat};
 use crate::exact::infinite_sum::linear_in;
 use crate::exact::term::{sub as minus, Term};
 use crate::functions::Func;
-use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
 
 /// 文字の数の上限（番号・実数の文字・ほかの値の合計）
 const DIM: usize = 10;
@@ -961,8 +961,14 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], orde
     // どの値でも、と言うときは、実数の文字の分母が 0 にならず、0 になりうる底の指数が 0 以上のとき（$0^0=1$）だけ
     if ordered {
         let zero = |p: &MPoly| -> Option<Formula> { Some(chain(poly_expr(p, &names)?, Rel::Eq, Expr::Num(0.0))) };
+        // 実数の文字だけの分母が 0 になる所（$nx(1+x)^{n-1}$ の x = −1）は、両辺が続いていれば、まわりの値の極限で等しい
+        let reals: Vec<&String> = free.iter().filter(|v| !whole.contains(v)).collect();
+        let joined = std::cell::OnceCell::new();
+        let continues = |den: &MPoly| {
+            (1..=whole.len()).all(|i| den.deg_in(i) == 0) && *joined.get_or_init(|| [a, b].iter().all(|e| continuous(e, &reals, &mut Vec::new(), &sure)))
+        };
         for p in s.f.iter().chain(&s.g) {
-            if p.r.den.as_constant().is_none() && !sure(Formula::Not(Box::new(zero(&p.r.den)?))) {
+            if p.r.den.as_constant().is_none() && !continues(&p.r.den) && !sure(Formula::Not(Box::new(zero(&p.r.den)?))) {
                 return None;
             }
             for (b, v) in p.powers.iter().filter(|(b, _)| base_of(b).as_constant().is_none()) {
@@ -998,6 +1004,40 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], orde
         }
     }
     Some(Proof { needs })
+}
+
+/// 実数の文字 `reals` について、どこでも続いている式か（四則・指数が 0 以上の累乗・指数関数と三角関数と、その有限の和）。`sums` は、外側の和の番号と端
+fn continuous(e: &Expr, reals: &[&String], sums: &mut Vec<(String, Expr, Expr)>, sure: &dyn Fn(Formula) -> bool) -> bool {
+    if !reals.iter().any(|v| e.uses_var(v)) {
+        return true;
+    }
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => continuous(a, reals, sums, sure),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => continuous(a, reals, sums, sure) && continuous(b, reals, sums, sure),
+        Expr::Bin(BinOp::Div, a, b) => !reals.iter().any(|v| b.uses_var(v)) && continuous(a, reals, sums, sure),
+        Expr::Bin(BinOp::Pow, a, k) => {
+            if reals.iter().any(|v| k.uses_var(v)) || !continuous(a, reals, sums, sure) {
+                return false;
+            }
+            let need = Formula::Chain(Chain { exprs: vec![(**k).clone(), Expr::Num(0.0)], rels: vec![Rel::Ge], pos: vec![0; 2] });
+            sure(sums.iter().rev().fold(need, |f, (v, lo, hi)| {
+                let ends = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: false, hi_open: false };
+                Formula::Quant { exists: false, var: v.clone(), range: Some(Box::new(SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(ends)))), body: Box::new(f) }
+            }))
+        }
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos, v) => v.iter().all(|e| continuous(e, reals, sums, sure)),
+        Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && args[1].infinity_sign().is_none() => {
+            if args.iter().any(|e| reals.iter().any(|v| e.uses_var(v))) || reals.contains(&var) {
+                return false;
+            }
+            sums.push((var.clone(), args[0].clone(), args[1].clone()));
+            let all = continuous(body, reals, sums, sure);
+            sums.pop();
+            all
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

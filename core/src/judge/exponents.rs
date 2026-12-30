@@ -223,7 +223,7 @@ impl Put<'_> {
 }
 
 /// $x\in A\cap\{t\mid\dots\}$ を、集合の決め方で開いた文。区間・有限集合・$\mathbb R$ への所属は残す
-fn opened(f: &Formula, x: &str, depth: usize) -> Option<Formula> {
+pub(super) fn opened(f: &Formula, x: &str, depth: usize) -> Option<Formula> {
     let go = |f: &Formula| opened(f, x, depth + 1);
     let bx = |f: &Formula| go(f).map(Box::new);
     if depth > 24 {
@@ -249,6 +249,122 @@ fn opened(f: &Formula, x: &str, depth: usize) -> Option<Formula> {
         }
         f => f.clone(),
     })
+}
+
+/// 対数だけの文の答えの注
+pub(super) const LOGS: &str = "対数を 1 つの文字 u に置き換えて調べました（x ↦ ln x は、正の数の全体から実数の全体への増加する 1 対 1）";
+
+/// $\ln x$・$\log_bx$ だけでできた文 $\forall x>0\ (\ln x>1\Leftrightarrow x>e)$ を、$u=\ln x$ の文に（$x$ が対数の外にある所は、$x$ と数だけの比べ）
+pub(super) fn logarithm(f: &Formula, _: &Params) -> Option<Formula> {
+    let Formula::Quant { exists, var, range, body } = f else { return None };
+    let body = &opened(body, var, 0)?;
+    let mut names = Vec::new();
+    body.collect_vars(&mut names);
+    if names.iter().any(|n| n != var) {
+        return None;
+    }
+    let own = |e: &Expr| matches!(e, Expr::Var(v) if v == var);
+    let is_log = |e: &Expr| matches!(e, Expr::Call(Func::Ln, v) if v.len() == 1 && own(&v[0]));
+    // 底のある対数 ln x/ln b の底と、底の無い ln x
+    let (bases, plain) = (std::cell::RefCell::new(Vec::new()), std::cell::Cell::new(false));
+    let _ = body.rewrite_exprs(&|e| match e {
+        Expr::Bin(BinOp::Div, a, b) if is_log(a) => match &**b {
+            Expr::Call(Func::Ln, q) if q.len() == 1 && !q[0].uses_var(var) => {
+                bases.borrow_mut().push(super::rational(&q[0]).as_ref().and_then(primitive));
+                Some(Expr::Num(0.0))
+            }
+            _ => None,
+        },
+        e if is_log(e) => {
+            plain.set(true);
+            None
+        }
+        _ => None,
+    });
+    let bases: Vec<(Rat, i64)> = bases.into_inner().into_iter().collect::<Option<_>>()?;
+    let base = match (bases.first(), plain.get()) {
+        (None, true) => Base::E,
+        (Some((b, _)), false) if bases.iter().all(|c| c.0 == *b) => Base::Number(b.clone()),
+        _ => return None,
+    };
+    let new = if var == "u" { "v" } else { "u" };
+    let u = || Expr::Var(new.into());
+    // 数 c > 0 の対数
+    let image = |c: &Expr| -> Option<Expr> {
+        let by_e = |c: &Expr| match c {
+            Expr::Const(Constant::E) => Some(Expr::Num(1.0)),
+            Expr::Call(Func::Exp, v) if v.len() == 1 => Some(v[0].clone()),
+            Expr::Bin(BinOp::Pow, a, k) if **a == Expr::Const(Constant::E) => Some((**k).clone()),
+            _ => None,
+        };
+        let q = super::rational(c);
+        if q.as_ref().is_some_and(|q| *q == Rat::ONE) {
+            return Some(Expr::Num(0.0));
+        }
+        match &base {
+            Base::E => by_e(c).or_else(|| q.filter(|q| *q > Rat::ZERO).map(|_| Expr::Call(Func::Ln, vec![c.clone()]))),
+            Base::Number(b) => {
+                let q = q.filter(|q| *q > Rat::ZERO)?;
+                match primitive(&q) {
+                    Some((p, k)) if p == *b => Some(Expr::Num(k as f64)),
+                    _ => {
+                        let ln = |e: Expr| Expr::Call(Func::Ln, vec![e]);
+                        Some(Expr::Bin(BinOp::Div, Box::new(ln(c.clone())), Box::new(ln(super::closed::expr(&Term::Num(b.clone()))?))))
+                    }
+                }
+            }
+        }
+    };
+    let side = |exprs: &[Expr]| -> Option<Vec<Expr>> {
+        if exprs.iter().any(own) && exprs.iter().all(|e| own(e) || !e.uses_var(var)) {
+            return exprs.iter().map(|e| if own(e) { Some(u()) } else { image(e) }).collect();
+        }
+        exprs
+            .iter()
+            .map(|e| {
+                let out = e.rewrite(&|e| match e {
+                    Expr::Bin(BinOp::Div, a, b) if is_log(a) => match &**b {
+                        Expr::Call(Func::Ln, q) if q.len() == 1 && !q[0].uses_var(var) => {
+                            let (_, m) = primitive(&super::rational(&q[0])?)?;
+                            Some(if m == 1 { u() } else { Expr::Bin(BinOp::Div, Box::new(u()), Box::new(Expr::Num(m as f64))) })
+                        }
+                        _ => None,
+                    },
+                    e if is_log(e) => Some(u()),
+                    _ => None,
+                });
+                (!out.uses_var(var)).then_some(out)
+            })
+            .collect()
+    };
+    fn walk(f: &Formula, side: &dyn Fn(&[Expr]) -> Option<Vec<Expr>>) -> Option<Formula> {
+        let go = |f: &Formula| walk(f, side);
+        let bx = |f: &Formula| go(f).map(Box::new);
+        Some(match f {
+            Formula::True | Formula::False => f.clone(),
+            Formula::Chain(c) => Formula::Chain(Chain { exprs: side(&c.exprs)?, rels: c.rels.clone(), pos: c.pos.clone() }),
+            Formula::Ne(a, b) => {
+                let [a, b] = <[Expr; 2]>::try_from(side(&[a.clone(), b.clone()])?).ok()?;
+                Formula::Ne(a, b)
+            }
+            Formula::Not(a) => Formula::Not(bx(a)?),
+            Formula::And(v) => Formula::And(v.iter().map(go).collect::<Option<_>>()?),
+            Formula::Or(v) => Formula::Or(v.iter().map(go).collect::<Option<_>>()?),
+            Formula::Iff(a, b) => Formula::Iff(bx(a)?, bx(b)?),
+            Formula::Implies(a, b) => Formula::Implies(bx(a)?, bx(b)?),
+            _ => return None,
+        })
+    }
+    // 範囲は正の数の中だけ
+    let Some(SetE::Interval { lo, hi, lo_open, hi_open }) = range.as_deref() else { return None };
+    let zero = super::rational(lo).is_some_and(|q| q.is_zero());
+    if zero && !lo_open {
+        return None;
+    }
+    let low = if zero { Expr::Num(f64::NEG_INFINITY) } else { image(lo)? };
+    let high = if hi.infinity_sign() == Some(1) { Expr::Num(f64::INFINITY) } else { image(hi)? };
+    let range = SetE::Interval { lo: low, hi: high, lo_open: zero || *lo_open, hi_open: hi.infinity_sign().is_some() || *hi_open };
+    Some(Formula::Quant { exists: *exists, var: new.into(), range: Some(Box::new(range)), body: Box::new(walk(body, &side)?) })
 }
 
 /// 累乗を 1 文字に置き換えた文。当てはまらなければ None

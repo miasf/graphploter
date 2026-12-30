@@ -21,6 +21,13 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     if let Some(truth) = claim.and_then(|c| cauchy(&c, params)).map(|t| t != refuted) {
         return Some(Answer::Known(truth, Vec::new()));
     }
+    // 収束しない $\neg\exists L\,\forall\varepsilon\,\exists N\,\forall n\ge N\dots$（$\forall L\,\exists\varepsilon\,\forall N\,\exists n\ge N\dots$）は、「∃L」の文にして調べ、逆にする
+    if let Some(d) = denied(&opened).filter(converges) {
+        return match judged(&d, params)?.0 {
+            Answer::Known(t, _) => Some(Answer::Known(!t, Vec::new())),
+            Answer::Open { .. } => None,
+        };
+    }
     let (split, changed) = by_parity(&opened)?;
     if !changed {
         return None;
@@ -79,10 +86,23 @@ fn cauchy(f: &Formula, params: &Params) -> Option<bool> {
     Some(true)
 }
 
+/// 量化が $\exists\,\forall\,\exists\,\forall$ の順に並ぶ文か（「ある値に収束する」の形）
+fn converges(f: &Formula) -> bool {
+    let mut inner = f;
+    for want in [true, false, true, false] {
+        match inner {
+            Formula::Quant { exists, body, .. } if *exists == want => inner = body,
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// 量化を並べた文の否定。中身は、不等式 1 つか、番号の条件と不等式の「かつ」
 fn denied(f: &Formula) -> Option<Formula> {
     Some(match f {
         Formula::Quant { exists, var, range, body } => Formula::Quant { exists: !exists, var: var.clone(), range: range.clone(), body: Box::new(denied(body)?) },
+        Formula::Not(a) => (**a).clone(),
         Formula::And(parts) => {
             let (claim, given) = parts.split_last()?;
             Formula::Implies(Box::new(Formula::And(given.to_vec())), Box::new(denied(claim)?))

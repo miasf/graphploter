@@ -110,3 +110,87 @@ fn initial_values_and_letters() {
     judged(true, &["{alpha}+{beta}=3∧{alpha}{beta}=2⇒{alpha}^(2)+{beta}^(2)=5"]);
     judged(false, &["{alpha}+{beta}=3∧{alpha}{beta}=2⇒{alpha}^(2)+{beta}^(2)=9"]);
 }
+
+/// 対数だけの文は $u=\ln x$ の文に
+#[test]
+fn logarithms_as_one_letter() {
+    judged(true, &["@forall(x∈(0,∞)) (ln(x)>1⇔x>e)"]);
+    judged(false, &["@forall(x∈(0,∞)) (ln(x)>1⇔x>2)"]);
+    judged(true, &["@forall(x∈(0,∞)) (ln(x)^(2)-3ln(x)+2=0⇔x=e∨x=e^(2))"]);
+    judged(false, &["@forall(x∈(0,∞)) (ln(x)^(2)-3ln(x)+2=0⇔x=1∨x=2)"]);
+    judged(true, &["@forall(x∈(0,∞)) (@logbase(2) x+@logbase(4) x=3⇔x=4)"]);
+    judged(false, &["@forall(x∈(0,∞)) (@logbase(2) x+@logbase(4) x=3⇔x=8)"]);
+    // 底が 1 より小さいと、大小が逆
+    judged(true, &["@forall(x∈(0,∞)) (@logbase(1/2) x>3⇔x<1/8)"]);
+    judged(false, &["@forall(x∈(0,∞)) (@logbase(1/2) x>3⇔x>1/8)"]);
+}
+
+/// 書いた解のほかに解が無いこと（ロルの定理）。重解と、書き漏らした解
+#[test]
+fn no_other_solutions() {
+    judged(true, &["@forall(x∈(0,∞)) (2ln(x)=ln(x+2)⇔x=2)"]);
+    judged(false, &["@forall(x∈(0,∞)) (2ln(x)=ln(x+2)⇔x=3)"]);
+    judged(true, &["@forall(x) (e^(x)=1+x⇔x=0)"]);
+    judged(true, &["@forall(x) (x e^(x)=e⇔x=1)"]);
+    judged(true, &["@forall(x) (e^(x)=1+(e-1)x⇔x=0∨x=1)"]);
+    for row in ["@forall(x) (e^(x)=1+(e-1)x⇔x=0)", "@forall(x) (e^(x)=1+2x⇔x=0)"] {
+        assert!(!kind(&[row]).starts_with("成り立つ（真）"), "{row}");
+    }
+}
+
+/// $a\sin\theta+b\cos\theta+d$ の最大・最小は $d\pm\sqrt{a^2+b^2}$
+#[test]
+fn one_wave_extrema() {
+    judged(true, &["@max(x∈ℝ) (3sin(x)+4cos(x))=5"]);
+    judged(false, &["@max(x∈ℝ) (3sin(x)+4cos(x))=7"]);
+    judged(true, &["@min(x∈ℝ) (3sin(2x)+4cos(2x)+1)=-4"]);
+    judged(false, &["@min(x∈ℝ) (3sin(2x)+4cos(2x)+1)=-5"]);
+    // 角の違う波は、この公式では言わない
+    judged(false, &["@max(x∈ℝ) (3sin(x)+4cos(2x))=5"]);
+}
+
+/// $n\mid6$ の $n$ に 0 は入らない（0 で割る余りは、値が無い）
+#[test]
+fn zero_divides_only_zero() {
+    judged(true, &["⦃n∣n∈ℤ∧n∣6⦄=⦃-6,-3,-2,-1,1,2,3,6⦄"]);
+    judged(false, &["⦃n∣n∈ℤ∧n∣6⦄=⦃0,-6,-3,-2,-1,1,2,3,6⦄"]);
+    judged(false, &["⦃n∣n∈ℤ∧n∣6⦄=⦃-6,-3,-2,-1,1,2,3⦄"]);
+    judged(true, &["⦃n∣n∈ℤ∧n∣12∧n∣18⦄=⦃-6,-3,-2,-1,1,2,3,6⦄"]);
+}
+
+/// 収束しないことの、定義の文 $\neg\exists L\,\forall\varepsilon\,\exists N\,\forall n\ge N$
+#[test]
+fn not_convergent_by_definition() {
+    let tail = "@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)<{varepsilon}";
+    for (seq, truth) in [("a_(n)=(-1)^(n)", true), ("a_(n)=1/n", false), ("a_(n)=n^(2)", true)] {
+        judged(truth, &[seq, &format!("¬(@exists(L∈ℝ) {tail})")]);
+        judged(!truth, &[seq, &format!("@exists(L∈ℝ) {tail}")]);
+    }
+    judged(true, &["a_(n)=(-1)^(n)", "@forall(L∈ℝ) @exists({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs(a_(n)-L)>={varepsilon}"]);
+}
+
+/// 逆関数の別の書き方: 括弧つき・名前を付ける・合成の逆
+#[test]
+fn ways_to_write_an_inverse() {
+    judged(true, &["f(x)=x^(3)", "@forall(x) (f^(-1))(f(x))=x"]);
+    judged(false, &["f(x)=x^(3)", "@forall(x) (f^(-1))(f(x))=2x"]);
+    judged(true, &["f(x)=x^(3)", "g=f^(-1)", "g(8)=2"]);
+    judged(false, &["f(x)=x^(3)", "g=f^(-1)", "g(8)=3"]);
+    let maps = ["f(x)=2x+1", "g(x)=x+3"];
+    judged(true, &[maps[0], maps[1], "@forall(x) (g∘f)^(-1)(x)=f^(-1)(g^(-1)(x))"]);
+    judged(false, &[maps[0], maps[1], "@forall(x) (g∘f)^(-1)(x)=g^(-1)(f^(-1)(x))"]);
+}
+
+/// 二項分布の期待値・分散と、微分した二項定理（∀ の有無のどちらでも。$x=-1$ でも両辺は続いている）
+#[test]
+fn moments_of_the_binomial_theorem() {
+    let mean = "@sum(k,0,n) k nCr(n,k) p^(k)(1-p)^(n-k)";
+    let slope = "@sum(k,0,n) k nCr(n,k) x^(k)";
+    judged(true, &[&format!("{mean}=n p")]);
+    judged(false, &[&format!("{mean}=n(1-p)")]);
+    judged(false, &[&format!("{mean}=n p+0^(n)")]);
+    judged(true, &[&format!("@forall(n∈ℕ) @forall(x) {slope}=n x (1+x)^(n-1)")]);
+    judged(false, &[&format!("@forall(n∈ℕ) @forall(x) {slope}=n (1+x)^(n-1)")]);
+    // n = −1 では、和は 0 で右辺は 0 でない
+    judged(false, &[&format!("@forall(n∈ℤ) @forall(x) {slope}=n x (1+x)^(n-1)")]);
+}
