@@ -74,7 +74,7 @@ fn bare(text: &str) -> &str {
     loop {
         let c: Vec<char> = t.chars().collect();
         match grouped(&c, 0).filter(|_| c.first() == Some(&'(')) {
-            Some((end, _)) if end == c.len() => t = t[1..t.len() - 1].trim(),
+            Some((end, _)) if end == c.len() && t.ends_with(')') => t = t[1..t.len() - 1].trim(),
             _ => return t,
         }
     }

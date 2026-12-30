@@ -47,7 +47,8 @@ impl Line {
     /// 字句 a から b の前までの文
     fn text(&self, a: usize, b: usize) -> String {
         let end = |k: usize| self.toks.get(k).map_or(self.chars.len(), |t| t.pos.min(self.chars.len()));
-        self.chars[end(a)..end(b)].iter().collect::<String>().trim().to_string()
+        // 中身の無い命令 `@choicemax()` では、始まりが終わりより後ろになる
+        self.chars.get(end(a)..end(b)).map_or(String::new(), |c| c.iter().collect::<String>().trim().to_string())
     }
 
     /// 開き括弧の字句に合う閉じ括弧

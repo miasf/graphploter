@@ -68,6 +68,10 @@ fn torn_rows_are_refused_without_a_crash() {
         "@forall(x) @rnd(df(X)+1) * @rnd(mu,nu,x) =2",
         "@rnd(nu) = @rnd(nu,mu)",
         "(@iterintin(0,1,X,1,2))=((2)/(3))",
+        "f()=2x ; f_(X)(x)= @cases()",
+        "R=⟦0.4,0.9;0.7,0.2⟧ ; S=⟦0.6,0.3;0.5,0.8⟧ ; Q_(ij)=@choicemax() min(R_(ik),S_(kj))",
+        "(x∣@forall(n∈ℕ) @exists(k∈ℤ∩(n,∞)) x∈A_(k)⦄",
+        "$q=3 ; $Q0=0 ; Q_(n+1)=Q_(n)⊕T_(n) ; T_(n)=0^(mod (n,q)) ; f(x)=f(f(x-1)) ; f(0)=1 ; f(1)=1 ; f(0)",
         "X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} +f {cal_L}_(é) {alpha}",
     ] {
         let got = row(line);
