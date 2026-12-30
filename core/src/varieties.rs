@@ -50,6 +50,10 @@ pub(crate) fn definition(page: &Page, line: &str) -> Option<String> {
 /// 行を、答えの印か、今までの道が読める文に。注と、使った名前を添える
 pub(crate) fn row(page: &Page, line: &str) -> Result<Option<(String, Told)>, String> {
     let line = line.trim();
+    // ∃ s ≠ t ∈ I（今までは読めなかった）
+    if let Some(t) = crossings::distinct(line) {
+        return Ok(Some(row(page, &t)?.unwrap_or((t, Told::default()))));
+    }
     if let Some(r) = irreducible::claim(page, line) {
         return r.map(Some);
     }

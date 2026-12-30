@@ -37,6 +37,7 @@ import { SAMPLES as DISC } from './disc.ts'
 import { SAMPLES as SINGULAR } from './singular.ts'
 import { SAMPLES as GERM } from './germ.ts'
 import { SAMPLES as VARIETIES } from './varieties.ts'
+import { SAMPLES as AROUND_ZEROS } from './aroundZeros.ts'
 import { SAMPLES as ZEROS } from './zeros.ts'
 import { SAMPLES as ND_STAGES } from './ndStages.ts'
 import { SAMPLES as APPROACH } from './approach.ts'
@@ -220,6 +221,7 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   // 特異点のほどき・絡み目
   SINGULAR, GERM, SIGHT,
   VARIETIES,
+  AROUND_ZEROS,
   ZEROS,
   // 5 次元から 2 段で透視する
   ND_STAGES,

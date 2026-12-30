@@ -7,7 +7,7 @@
 //! - 網の三角形の真ん中での $\lvert F\rvert$ と $\varepsilon$ の差を測り、$\varepsilon$ に近ければ、管と $F=0$ を見分けられないと書く
 //! - 文の数は、$\varepsilon$ の値で変わらない
 
-use super::draw::{faces, meshed, Board};
+use super::draw::{faces, meshed, runs, Board};
 use super::field::{solved, Written};
 use super::local::SHRINK_AT;
 use super::{decimal, number, ports, tuple, Target, AGAIN, SHRINK};
@@ -18,7 +18,7 @@ use crate::views::set_of_sets::{bare, matching, split};
 use crate::views::singular::numbers;
 use crate::views::Row;
 use fieldnum::complex_zeros::poly::Poly;
-use fieldnum::complex_zeros::sheets::{Point, Solve};
+use fieldnum::complex_zeros::sheets::{self, Point, Solve};
 use fieldnum::complex_zeros::{settled, z, Field, Slopes, Z};
 
 /// 偏角ごとの面の枚数（スライダーを動かしている間は半分）
@@ -45,8 +45,11 @@ pub(super) fn parts(text: &str) -> Option<(String, String, bool, bool)> {
         return None;
     }
     let sign = |s: &str| match s { "=" => Some((false, false, false)), "<=" | "≤" => Some((true, false, false)), "<" => Some((true, true, false)), ">=" | "≥" => Some((true, false, true)), ">" => Some((true, true, true)), _ => None };
+    // |F|² = c は、|F| = √c
+    let squared = ["^(2)", "^2"].iter().any(|p| t.contains(&format!("){p}")));
     let whole = |s: &str| {
         let s = bare(s.trim()).trim();
+        let s = if squared { s.strip_suffix("^(2)").or_else(|| s.strip_suffix("^2"))?.trim() } else { s };
         let inner = s.strip_prefix("abs")?.trim_start();
         (inner.starts_with('(') && matching(inner) == Some(inner.len() - 1)).then(|| inner[1..inner.len() - 1].trim().to_string())
     };
@@ -60,7 +63,8 @@ pub(super) fn parts(text: &str) -> Option<(String, String, bool, bool)> {
         (None, Some(f)) if flipped || !filled => (f, a),
         _ => return None,
     };
-    Some((f, e.trim().to_string(), filled, strict))
+    let e = e.trim();
+    Some((f, if squared { format!("sqrt({e})") } else { e.to_string() }, filled, strict))
 }
 
 impl Tube {
@@ -181,7 +185,15 @@ pub(super) fn scene(b: &Board, t: &Target) -> Scene {
     // F = 0 の面
     let zero = leaf(b, poly, written, Z::ZERO);
     let core = eps == 0.0 || filled || t.tube.is_none();
-    out.fill(Layer::new(Role::Main, &faces(b, &zero)).sheets(4).named(if core { "F = 0" } else { "F = 0（比べるための面。集合には入らない）" }));
+    let name = if core { "F = 0" } else { "F = 0（比べるための面。集合には入らない）" };
+    if eps > 0.0 {
+        // 偏角の色が見えるように、面を塗らずに Re z・Im z・Re w・Im w の網で
+        let ways: [fn(&Point) -> f64; 4] = [|p| p[0].re, |p| p[0].im, |p| p[1].re, |p| p[1].im];
+        let net = ways.iter().flat_map(|f| sheets::lines(&zero, f, b.step())).map(|[p, q]| [b.at(&p), b.at(&q)]);
+        out.line(Layer::new(Role::Main, &runs(net)).named(name));
+    } else {
+        out.fill(Layer::new(Role::Main, &faces(b, &zero)).sheets(4).named(name));
+    }
     let leaves = if b.row.coarse || poly.is_none() { LEAVES / 2 } else { LEAVES };
     let again = b.row.settings.on(AGAIN, false);
     let (mut off, mut count, mut most) = (0.0f64, 0usize, 0.0f64);
@@ -220,17 +232,17 @@ pub(super) fn scene(b: &Board, t: &Target) -> Scene {
             points.extend(faces(b, &made));
             values.resize(points.len(), turn as f32);
         }
-        let mut layer = Layer::new(Role::Main, &points).colored(values, Palette::Phase).sheets(leaves).named("F = εe^{iφ} の面（色は F の偏角 φ）");
+        let mut layer = Layer::new(Role::Main, &points).colored(values, Palette::Phase).sheets(leaves / 2).named("F = εe^{iφ} の面（色は F の偏角 φ）");
         layer.range = Some((0.0, 1.0));
         out.fill(layer);
     }
     let shown = decimal(eps);
     out.note(match (filled, eps > 0.0) {
         (_, false) => "管: ε = 0 なので、|F| = 0、つまり F = 0 の面そのものです".to_string(),
-        (true, _) => format!("管: |F| {} {shown} は実 4 次元の厚みのある集合。その縁 |F| = {shown} を、偏角ごとの面 F = {shown}·e^{{iφ}} で描き、中の F = 0 の面を重ねました", if strict { "<" } else { "≤" }),
+        (true, _) => format!("管: |F| {} {shown} は実 4 次元の厚みのある集合。その縁 |F| = {shown} を、偏角ごとの面 F = {shown}·e^{{iφ}} で描き、中の F = 0 の面を網で重ねました", if strict { "<" } else { "≤" }),
         (false, _) => format!("管: |F| = {shown} は実 3 次元の集合。偏角ごとの面 F = {shown}·e^{{iφ}}（実 2 次元）を等間隔に重ねて描きました。間の偏角の面も集合に入ります"),
     });
-    out.note(format!("色: F の偏角 φ = 0, π/{0}, …（{leaves} 枚。1 周で同じ色に戻ります）。行の色の面は F = 0", leaves / 2));
+    out.note(format!("色: F の偏角 φ = 0, π/{0}, …（{leaves} 枚。1 周で同じ色に戻ります）。行の色の網は F = 0", leaves / 2));
     // 臨界値
     let points = exact.and_then(critical);
     out.note(match &points {
@@ -275,6 +287,7 @@ mod tests {
         assert_eq!(p("(abs(F(z,w))= {varepsilon})"), Some(("F(z,w)".into(), "{varepsilon}".into(), false, false)));
         assert_eq!(p("abs(zw-1)<=0.3"), Some(("zw-1".into(), "0.3".into(), true, false)));
         assert_eq!(p("0.3>abs(zw-1)"), Some(("zw-1".into(), "0.3".into(), true, true)));
+        assert_eq!(p("abs(zw-1)^(2)=0.09"), Some(("zw-1".into(), "sqrt(0.09)".into(), false, false)));
         // 外側と、和の中の絶対値は、管でない
         assert_eq!(p("abs(z)>=1"), None);
         assert_eq!(p("abs(z)+abs(w)=1"), None);

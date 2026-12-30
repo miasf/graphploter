@@ -73,7 +73,7 @@ impl Angle {
     }
 
     /// $2k\pi$ を足した計算エンジンの文
-    fn text(&self, k: i64) -> String {
+    pub(super) fn text(&self, k: i64) -> String {
         match self {
             Angle::Turn(q) => turns(&(q.clone() + Rat::from(2 * k))),
             Angle::Arc { c, low } => {

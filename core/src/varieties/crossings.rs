@@ -26,7 +26,7 @@ use crate::exact::vanish::vanishes;
 use crate::expand::screen_name;
 use crate::generic::Scan;
 use crate::parser::Expr;
-use crate::views::set_of_sets::{bare, braced, name_of, split};
+use crate::views::set_of_sets::{bare, braced, matching, name_of, split};
 use crate::views::singular::numbers::{self, Cx};
 use num_complex::Complex64 as C;
 
@@ -394,6 +394,39 @@ impl Span {
         match &self.range { None => Some(vec![0]), Some(r) => r.hits(a, page.params) }
     }
 
+    /// 動く組 $s-t\equiv\varphi$（`minus`）か $s+t\equiv\varphi$ が、範囲の中に $s\ne t$ の組をもつか。端のすぐ近くで決まらなければ None
+    fn reaches(&self, minus: bool, phi: &Rat, page: &Page) -> Option<bool> {
+        let Some(r) = &self.range else { return Some(true) };
+        let (lo, hi) = (super::angles::end(&r.lo, page.params)?, super::angles::end(&r.hi, page.params)?);
+        // π の倍数と、有理数の部分に分けた差（ちょうど 0 かを、丸めずに見る）
+        let size = |a: Rat, b: Rat| -> f64 { a.to_f64().value() * std::f64::consts::PI + b.to_f64().value() };
+        let sign = |a: Rat, b: Rat| -> Option<i32> {
+            if a.is_zero() && b.is_zero() { return Some(0) }
+            let v = size(a, b);
+            if v > 1e-12 { Some(1) } else if v < -1e-12 { Some(-1) } else { None }
+        };
+        let two = Rat::from(2);
+        let long = size(hi.0.clone() - lo.0.clone(), hi.1.clone() - lo.1.clone());
+        let most = (long / std::f64::consts::TAU).abs().ceil() as i64 + 2;
+        let base = if minus { 0 } else { (size(lo.0.clone(), lo.1.clone()) / std::f64::consts::PI).floor() as i64 };
+        for k in base - most..=base + 2 * most {
+            let turn = phi.clone() + Rat::from(2 * k);
+            if minus {
+                // 0 < φ + 2kπ < 長さ（等しいときは、両端を含むとき）
+                if sign(turn.clone(), Rat::ZERO)? <= 0 { continue }
+                match sign(hi.0.clone() - lo.0.clone() - turn, hi.1.clone() - lo.1.clone())? {
+                    1 => return Some(true),
+                    0 if !r.lo_open && !r.hi_open => return Some(true),
+                    _ => {}
+                }
+            } else if sign(turn.clone() - lo.0.clone() * two.clone(), -(lo.1.clone() * two.clone()))? > 0 && sign(hi.0.clone() * two.clone() - turn, hi.1.clone() * two.clone())? > 0 {
+                // 真ん中 (φ + 2kπ)/2 が範囲の内側なら、その両側の 2 点
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+
     /// 同じ角（2π の違い）の、範囲の中の 2 つの値
     fn twice(&self, page: &Page) -> Option<Option<(Angle, i64, i64)>> {
         let Some(r) = &self.range else { return Some(Some((Angle::Turn(Rat::ZERO), 0, 1))) };
@@ -439,24 +472,31 @@ fn hits(m: &Meets, span: &Span, page: &Page) -> Option<Vec<Hit>> {
     };
     match m {
         Meets::Every => {
-            for (a, b) in [(1, 3), (1, 2), (3, 4)] {
-                if pair(&Angle::Turn(Rat::from(a) / Rat::from(8)), &Angle::Turn(Rat::from(b) / Rat::from(8)))? {
-                    break;
-                }
-            }
+            // 範囲の中の 2 点を、刻みを細かくしながら探す（1 点だけの範囲なら、決めない）
+            let spots = |den: i64| (0..2 * den).map(move |j| Angle::Turn(Rat::from(j) / Rat::from(den)));
+            let two = [8i64, 48, 480].into_iter().find_map(|den| {
+                let v: Vec<Angle> = spots(den).filter(|a| span.hits(a, page).is_some_and(|k| !k.is_empty())).take(2).collect();
+                <[Angle; 2]>::try_from(v).ok()
+            })?;
+            pair(&two[0], &two[1])?;
         }
         Meets::Pairs(v) | Meets::Found(v) => for (s, t) in v { pair(s, t)?; },
         Meets::Clear => {}
         Meets::Runs(r, v) => {
             for (s, t) in v { pair(s, t)?; }
             for (minus, phi) in r {
-                for j in 1..48 {
-                    let s = Rat::from(j) / Rat::from(24);
+                if !span.reaches(*minus, phi, page)? {
+                    continue;
+                }
+                // 組があると分かっているので、見つかるまで刻みを細かくする
+                let found = [24i64, 120, 960].into_iter().any(|den| (1..2 * den).any(|j| {
+                    let s = Rat::from(j) / Rat::from(den);
                     let t = if *minus { s.clone() - phi.clone() } else { phi.clone() - s.clone() };
                     let (s, t) = (turned(s), turned(t));
-                    if s != t && pair(&s, &t)? {
-                        break;
-                    }
+                    s != t && pair(&s, &t) == Some(true)
+                }));
+                if !found {
+                    return None;
                 }
             }
         }
@@ -511,6 +551,30 @@ struct Claim {
     meets: bool,
 }
 
+/// $\exists s\ne t\in I$（変換の後の文では `@exists(s∈ℝ∖⦃t∈I⦄) …`）を、2 つの文字と $s\ne t$ に
+pub(super) fn distinct(line: &str) -> Option<String> {
+    let at = line.find("∈ℝ∖⦃")?;
+    let (head, exists) = [("@exists(", true), ("@forall(", false)].into_iter().find(|h| line[..at].rfind(h.0).is_some_and(|k| name_of(&line[k + h.0.len()..at]).is_some()))?;
+    let start = line[..at].rfind(head)?;
+    let s = name_of(&line[start + head.len()..at])?;
+    let inner = &line[at + "∈ℝ∖⦃".len()..];
+    let end = inner.find("⦄)")?;
+    let (t, range) = inner[..end].split_once('∈')?;
+    let t = name_of(t)?;
+    let (s, t, body) = (crate::views::written(&s), crate::views::written(&t), inner[end + "⦄)".len()..].trim());
+    Some(format!("{}{head}{s}∈{range}) {head}{t}∈{range}) {s}≠{t}{}({body})", &line[..start], if exists { "∧" } else { "⇒" }))
+}
+
+/// $0\le s<t<2\pi$ の、文字の順・範囲
+fn chained(part: &str) -> Option<(String, String, String)> {
+    let t = bare(part.trim()).replace("<=", "≤");
+    let v = split(&t, |c| matches!(c, '<' | '≤'));
+    let [lo, a, b, hi] = v[..] else { return None };
+    let ops: Vec<char> = t.chars().filter(|c| matches!(c, '<' | '≤')).collect();
+    let [p, '<', q] = ops[..] else { return None };
+    Some((name_of(a)?, name_of(b)?, format!("{}{},{}{}", if p == '≤' { '[' } else { '(' }, lo.trim(), hi.trim(), if q == '≤' { ']' } else { ')' })))
+}
+
 fn claim(line: &str) -> Option<Claim> {
     let mut t = bare(line.trim()).trim();
     let mut turn = false;
@@ -520,7 +584,7 @@ fn claim(line: &str) -> Option<Claim> {
     let (mut vs, mut spans, mut exists) = (Vec::new(), Vec::new(), None);
     loop {
         let e = t.starts_with("@exists");
-        let Some(rest) = t.strip_prefix("@exists").or_else(|| t.strip_prefix("@forall")).map(str::trim_start) else { break };
+        let Some(rest) = t.strip_prefix("@exists").or_else(|| t.strip_prefix("@forall")).map(str::trim_start).filter(|r| r.starts_with('(')) else { break };
         if exists.is_some_and(|x| x != e) {
             return None;
         }
@@ -553,6 +617,13 @@ fn claim(line: &str) -> Option<Claim> {
     let sides = if exists {
         let v = split(t, |c| matches!(c, '∧' | ','));
         let [a, b] = v[..] else { return None };
+        // 範囲を条件に書いた形
+        if let Some(((x, y, range), eq)) = chained(a).map(|c| (c, b)).or_else(|| chained(b).map(|c| (c, a))) {
+            if spans[0] != "ℝ" || !(x == s && y == r || x == r && y == s) {
+                return None;
+            }
+            return Some(Claim { span: Span::read(&range)?, sides: equal(eq, '=')?, letters: [s, r], meets: !turn });
+        }
         if differ(a) { equal(b, '=')? } else if differ(b) { equal(a, '=')? } else { return None }
     } else {
         let [a, b] = split(t, |c| c == '⇒')[..] else { return None };
@@ -749,10 +820,71 @@ fn picture(page: &Page, line: &str) -> Option<(String, Told)> {
     Some((line.to_string(), told))
 }
 
+/// 重なる組の集合 $\{(s,t)\in[0,2\pi)^2\mid s\ne t,\ \gamma(s)=\gamma(t)\}$ を、点の並びに（$s<t$ なら片方だけ）
+fn gathered(page: &Page, line: &str) -> Option<(String, Told)> {
+    let (point, cond) = braced(line)?.split_once('∣')?;
+    let [s, t] = split(point.trim().strip_prefix('(')?.strip_suffix(')')?, |c| c == ',')[..] else { return None };
+    let (s, t) = (name_of(s)?, name_of(t)?);
+    fn parts(t: &str) -> Vec<&str> {
+        let t = bare(t.trim());
+        let v = split(t, |c| matches!(c, '∧' | ','));
+        // 条件を括弧でまとめた (s≠t, γ(s)=γ(t))（点の組 (s,t) は、そのまま）
+        let boxed = t.starts_with('(') && matching(t) == Some(t.len() - 1) && t.contains(['=', '≠', '<', '>', '∈']);
+        if boxed { parts(&t[1..t.len() - 1]) } else if v.len() == 1 { v } else { v.into_iter().flat_map(parts).collect() }
+    }
+    let (mut range, mut order, mut sides) = (None, None, None);
+    for p in parts(cond) {
+        if let Some((x, r)) = p.split_once('∈') {
+            let own = split(x.trim().trim_start_matches('(').trim_end_matches(')'), |c| c == ',').into_iter().map(name_of).collect::<Option<Vec<_>>>()?;
+            let v = split(r, |c| c == '×');
+            let r = match v[..] { [a, b] if a.trim() == b.trim() => a.trim().to_string(), [a] => a.trim().strip_suffix("^(2)").or_else(|| a.trim().strip_suffix("^2"))?.to_string(), _ => return None };
+            if own != [s.clone(), t.clone()] { return None }
+            range = Some(r);
+        } else if p.contains('≠') || p.contains('<') || p.contains('>') {
+            let c = p.chars().find(|c| matches!(c, '≠' | '<' | '>'))?;
+            let v = split(p, |k| k == c);
+            let [a, b] = v[..] else { return None };
+            let (a, b) = (name_of(a)?, name_of(b)?);
+            if !(a == s && b == t || a == t && b == s) { return None }
+            order = Some(match c { '≠' => None, '<' => Some(a == s), _ => Some(a == t) });
+        } else {
+            let v = split(p, |c| c == '=');
+            let [a, b] = v[..] else { return None };
+            sides = Some([a.trim().to_string(), b.trim().to_string()]);
+        }
+    }
+    let (order, sides, span) = (order?, sides?, Span::read(&range?)?);
+    let waves = |t: &str, v: &str| curve(page, t, v, 1).filter(|c| !c.slope)?.parts.iter().map(laurent).collect::<Option<Vec<_>>>();
+    let x = waves(&sides[0], &s)?;
+    if !same(&x, &waves(&sides[1], &t)?) || span.range.is_none() || span.twice(page)?.is_some() {
+        return None;
+    }
+    let Meets::Pairs(found) = meets(&x)? else { return None };
+    let mut list: Vec<(f64, f64, String)> = Vec::new();
+    for (a, b) in &found {
+        for (a, b) in [(a, b), (b, a)] {
+            for (j, k) in span.hits(a, page)?.into_iter().flat_map(|j| span.hits(b, page).unwrap_or_default().into_iter().map(move |k| (j, k))) {
+                let (x, y) = (a.value() + std::f64::consts::TAU * j as f64, b.value() + std::f64::consts::TAU * k as f64);
+                if order.is_none_or(|up| (x < y) == up) {
+                    list.push((x, y, format!("({},{})", a.text(j), b.text(k))));
+                }
+            }
+        }
+    }
+    if list.is_empty() {
+        return None;
+    }
+    list.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let mut told = Told::default();
+    told.note(format!("解は {} 点（e^(i{})・e^(i{}) の方程式の解を全部求めました）", list.len(), screen_name(&s), screen_name(&t)));
+    told.uses(Scan::new(line)?.names().into_iter().filter(|n| page.taken(n)));
+    Some((format!("⦃{}⦄", list.into_iter().map(|x| x.2).collect::<Vec<_>>().join(",")), told))
+}
+
 pub(super) fn answer(page: &Page, line: &str) -> Option<(String, Told)> {
     let line = line.trim();
     if line.starts_with('⦃') {
-        return picture(page, line);
+        return picture(page, line).or_else(|| gathered(page, line));
     }
     let c = if line.contains("単射") { worded(page, line)? } else if line.contains("@exists") || line.contains("@forall") { claim(line)? } else { return None };
     statement(page, &c)

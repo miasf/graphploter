@@ -157,6 +157,9 @@ fn argument_principle() {
     yes(&["f(z)=1- cos z", "0<r<1", &row("r", "2")]);
     let t = said(&["f(z)=z sin z", &row("r", "2")]);
     assert!(t.starts_with("0 < r < π のときだけ成り立つ（真）") && t.contains("r < 10 の範囲だけ"), "{t}");
+    // ∮ df/f
+    yes(&["f(z)=z sin z", "((1)/(2 pi i)) @intset((f),abs(z)=1; {d_f})(((1)/(f))) =2"]);
+    no(&["f(z)=z sin z", "((1)/(2 pi i)) @intset((f),abs(z)=1; {d_f})(((1)/(f))) =1"]);
     // 積分の文字が λ
     let g = ["F(z,w)=w^(2)-z^(3)", "p=(0,0)", "v=(1,0)", "g( {lambda} )=F(p+ {lambda} v)"];
     let c = "((1)/(2 pi i)) @intset((x,y),abs( {lambda} )=1; {form})(((g'( {lambda} ))/(g( {lambda} ))) d {lambda})";
@@ -191,6 +194,7 @@ fn factored_by_a_power() {
     yes(&["f(z)=z sin z", "@exists(g) f(z)=z^(2)g(z)∧g(0)≠0"]);
     no(&["f(z)=z sin z", "@exists(g) f(z)=zg(z)∧g(0)≠0"]);
     yes(&["f(z)=(z-2)^(2) cos z", "f(z)=(z-2)^(2)g(z)∧g(2)≠0"]);
+    yes(&["f(z)=z sin z", "@forall(z∈ℂ) (f(z)=z^(2)g(z))∧g(0)≠0"]);
     // g を決めた行があれば、その g（除去可能特異点は埋める）
     yes(&["f(z)=z sin z", "g(z)=(( sin z)/(z))", "f(z)=z^(2)g(z)∧g(0)≠0"]);
     no(&["f(z)=z sin z", "g(z)=(( sin z)/(z))", "f(z)=z^(3)g(z)∧g(0)≠0"]);
@@ -211,6 +215,11 @@ fn directions_that_keep_the_value() {
     yes(&[f, p, &format!("{v} = {{scalars}} (ℂ) @span((0,1))")]);
     no(&[f, p, &format!("{v} = {{scalars}} (ℂ) @span((1,0))")]);
     yes(&[f, "@ker dF_((1,0))= {scalars} (ℂ) @span((0,1))"]);
+    // ∇F(p)·v・DF(p)v・次元
+    yes(&[f, p, "⦃v∣(v∈ℂ^(2))∧(@grad F(p)*v=0)⦄ = @span((0,1))"]);
+    yes(&[f, p, "⦃v∣(v∈ℂ^(2))∧(DF(p)v=0)⦄ = @span((0,1))"]);
+    yes(&[f, p, "@dim {scalars} (ℂ) @ker dF_(p)=1"]);
+    no(&[f, p, "@dim {scalars} (ℂ) @ker dF_(p)=2"]);
     let t = said(&[f, p, v]);
     assert!(t.contains("span_ℂ{(0, 1)}") && t.contains("複素 1 次元"), "{t}");
     // 特異点では、全部の向き
@@ -257,6 +266,11 @@ fn the_farthest_direction() {
     yes(&["M= ⟦1,2;2,1⟧", "@max(v; abs(v)=1) abs(Mv)=3"]);
     no(&["M= ⟦1,2;2,1⟧", "@max(v; abs(v)=1) abs(Mv)=2"]);
     value(&["A= ⟦1,2,0;2,1,0;0,0,1⟧", "@max(v; abs(v)=1) abs(Av)"], "3");
+    // 最小（前は「偽」）と、範囲・上限で書いた形
+    yes(&["M= ⟦1,2;2,1⟧", "@min(v; abs(v)=1) abs(Mv)=1"]);
+    no(&["M= ⟦1,2;2,1⟧", "@min(v; abs(v)=1) abs(Mv)=0"]);
+    yes(&["M= ⟦1,2;2,1⟧", "@sup(v; abs(v)=1) abs(Mv)=3"]);
+    yes(&["M= ⟦1,2;2,1⟧", "@max(v; v∈[-∞,∞]×[-∞,∞], abs(v)=1) abs(Mv)=3"]);
     // 複素数の成分があれば、向きも複素数から: |v₁ + iv₂| ≤ √2
     value(&["M= ⟦1,i⟧", "@max(v; abs(v)=1) abs(Mv)"], "\\sqrt{2}");
     assert!(said(&["M= ⟦3,0;0,3⟧", "{argmax}_(abs(v)=1) abs(Mv)"]).contains("どの単位ベクトルでも"));
@@ -315,6 +329,14 @@ fn ends_of_the_range() {
     no(&[c, "c は [0,2 pi ] で単射"]);
     yes(&["c(t)=( cos t, cos 2t)", "c は [0, pi ] で単射"]);
     no(&["c(t)=( cos t, cos 2t)", "c は [0,2 pi ) で単射"]);
+    // π を少し超えた範囲では、π の両側の 2 点（s + t = 2π）が重なる
+    yes(&["c(t)=( cos t, cos 2t)", "c は [0,3] で単射"]);
+    no(&["c(t)=( cos t, cos 2t)", "c は [0,3.15] で単射"]);
+    // 2 周する円: 差が π の組
+    yes(&["c(t)=( cos 2t, sin 2t)", "c は [0, pi ) で単射"]);
+    no(&["c(t)=( cos 2t, sin 2t)", "c は [0, pi ] で単射"]);
+    yes(&["c(t)=( cos 2t, sin 2t)", "c は [1,4] で単射"]);
+    no(&["c(t)=( cos 2t, sin 2t)", "c は [1,4.2] で単射"]);
     // 半分の速さの角
     yes(&["c(t)=( cos ((t)/(2)), sin ((t)/(2)))", "c は [0,2 pi ) で単射"]);
     yes(&["c(t)=( cos ((t)/(2)), sin t)", "@exists(s∈[0,4 pi)) @exists(t∈[0,4 pi)) s≠t∧c(s)=c(t)"]);
@@ -336,6 +358,25 @@ fn polynomial_curves_right() {
     no(&["c(t)=(t^(2)-1,t(t^(2)-1),t)", "@exists(s) @exists(t) s≠t∧c(s)=c(t)"]);
 }
 
+/// 同じ主張の、ほかの書き方
+#[test]
+fn other_ways_to_write_the_crossing() {
+    let c = "c(t)=( sin t, sin 2t)";
+    let d = "c(t)=(e^(it),e^(2it))";
+    // ∃ s ≠ t ∈ [0, 2π)（latexToText の文）・範囲を条件に書いた形
+    yes(&[c, "@exists(s∈ℝ∖⦃t∈[0,2 pi )⦄) c(s)=c(t)"]);
+    no(&[d, "@exists(s∈ℝ∖⦃t∈[0,2 pi )⦄) c(s)=c(t)"]);
+    yes(&[c, "@exists(s) @exists(t) 0<=s<t<2 pi ∧c(s)=c(t)"]);
+    no(&[d, "@exists(s) @exists(t) 0<=s<t<2 pi ∧c(s)=c(t)"]);
+    no(&[c, "@forall(s∈[0,2 pi)) @forall(t∈[0,2 pi)) s≠t⇒c(s)≠c(t)"]);
+    // 重なる組の集合: (0, π) と (π, 0)
+    let set = "⦃(s,t)∣((s,t)∈[0,2 pi )×[0,2 pi ))∧(s≠t,c(s)=c(t))⦄";
+    let t = said(&[c, set]);
+    assert!(t.contains("解は 2 点"), "{t}");
+    let t = said(&[c, &set.replace("s≠t", "s<t")]);
+    assert!(t.contains("解は 1 点"), "{t}");
+}
+
 // ---------------------------------------------------------------- 管
 
 fn tube(rows: &[&str], settings: &str) -> Said {
@@ -348,10 +389,9 @@ fn tubes_are_coloured_by_the_argument() {
         for sign in ["=", "<="] {
             let l = tube(&[f, "$varepsilon=0.3", &format!("⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(F(z,w)){sign} {{varepsilon}})⦄")], "");
             assert!(l.kind.starts_with("零点の集合のまわりの管"), "{f}: {}", l.kind);
-            // F = 0 の面（値なし）と、偏角の値の付いた面
-            assert_eq!(l.layers.len(), 2);
-            assert!(l.layers[0].0 == 0 && l.layers[0].1 > 0);
-            assert!(l.layers[1].0 == l.layers[1].1 && l.layers[1].1 > 0);
+            // 塗るのは、偏角の値の付いた面だけ（F = 0 は網）
+            assert_eq!(l.layers.len(), 1);
+            assert!(l.layers[0].0 == l.layers[0].1 && l.layers[0].1 > 0);
             assert_eq!(l.notes.len(), 5, "{:?}", l.notes);
         }
     }
@@ -383,7 +423,26 @@ fn only_the_loose_parts_are_refined() {
     assert!(b.notes[4].contains("だけを 2 倍の細かさにし"), "{:?}", b.notes);
     // 増えるのは、その三角形の分（1 枚が 4 枚に）だけ
     let n: usize = a.notes[4].split(" 枚").next().unwrap().rsplit(' ').next().unwrap().parse().unwrap();
-    assert_eq!(b.layers[1].1 - a.layers[1].1, 9 * n);
+    assert_eq!(b.layers[0].1 - a.layers[0].1, 9 * n);
+}
+
+/// ε → 0 で零点の集合: ⋂ は ε を実数として読む（前は番号 1, 2, … と読んで、(0, 0) が入ると答えていた）
+#[test]
+fn tubes_shrink_to_the_zero_set() {
+    let tube = "@bigcap({varepsilon}; {varepsilon} >0) ⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(zw-1)<= {varepsilon})⦄";
+    let wrong = |t: String| t.starts_with("成り立たない（偽）");
+    assert!(!wrong(said(&[&format!("{tube} = ⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw-1=0)⦄")])));
+    // 番号の ⋂ も、点の成分は複素数のまま（前は (i, −i) が左に無いと答えていた）
+    assert!(!wrong(said(&["@bigcap(n;n>=1) ⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(zw-1)<=1/n)⦄ = ⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw=1)⦄"])));
+    yes(&["@bigcap({varepsilon}; {varepsilon} >0) ⦃z∣(z∈ℂ)∧(abs(z-1)<= {varepsilon})⦄ = ⦃1⦄"]);
+    assert!(!said(&[&format!("(0,0)∈{tube}")]).starts_with("成り立つ"));
+    let disc = "@bigcap({varepsilon}; {varepsilon} >0) ⦃(x,y)∣x^(2)+y^(2)<= {varepsilon} ⦄";
+    assert!(!wrong(said(&[&format!("{disc} = ⦃(0,0)⦄")])));
+    assert!(!said(&[&format!("(0.5,0)∈{disc}")]).starts_with("成り立つ"));
+    // 包含は、式で
+    let set = |e: &str| format!("⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(zw-1)<={e})⦄");
+    yes(&[&format!("{} ⊂ {}", set("0.3"), set("0.5"))]);
+    no(&[&format!("{} ⊂ {}", set("0.5"), set("0.3"))]);
 }
 
 /// F = 0 の行では、見せ方として選ぶ。絶対値の和などの行は、管と読まない
@@ -391,8 +450,24 @@ fn only_the_loose_parts_are_refined() {
 fn tubes_are_chosen_for_equations() {
     let l = tube(&["⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw-1=0)⦄"], "cz=tube\ncze=0.2");
     assert!(l.notes[0].contains("|F| = 0.2"), "{:?}", l.notes);
+    // |F|² = ε² も同じ管
+    let l = tube(&["⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(zw-1)^(2)=0.09)⦄"], "");
+    assert!(l.notes[0].contains("|F| = 0.3"), "{:?}", l.notes);
     let l = tube(&["⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(zw-1)=0.3)⦄"], "cz=plain");
     assert!(!l.kind.contains("管"), "{}", l.kind);
     let l = tube(&["⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs(z)^(2)+abs(w)^(2)=1)⦄"], "");
     assert!(!l.kind.contains("管"), "{}", l.kind);
+}
+
+/// 書きかけの行・括弧の種類の違う行で止まらない
+#[test]
+fn broken_rows_do_not_stop() {
+    for row in [
+        "@forall⦃n∈ℕ⦄ n>0", "@forall⟦n∈ℕ⟧ n>0", "@exists⦃e,(1 2)⦄ x^2=1/9", "@exists(", "@forall(s", "@exists(s∈", "@exists(s∈[0,1)) @exists(t∈", "{argmax}_⦃v⦄ abs(v)",
+        "{argmax}_", "@max(", "@max(v;", "@max(v; abs(v)=1) abs(", "{ord}_", "{ord}_(", "{ord}_(z=", "{ord}_(z=0)", "{ord}_0", "{mult}_(⦃)f", "min ⦃k∣", "min ⦃k∣k⦄", "@ker d", "@ker dF_", "@dim", "@dim @ker dF_(",
+        "⦃v∣⦄ = dF", "⦃(s,t)∣⦄", "⦃(e^(it),e^(2it))∣t∈⦄", "⦃(e^(it),e^(2it))∣t∈[⦄", "は単射", "c は で単射", "V は ℂ^ の部分空間", "abs(⦃)=1", "⦃(z,w)∣((z,w)∈ℂ^(2))∧(abs()=1)⦄", "@intset((f),;{d_f})(", "@exists(s∈ℝ∖⦃", "@exists(s∈ℝ∖⦃t∈⦄)",
+    ] {
+        said(&["F(z,w)=zw", "c(t)=( cos t, sin t)", "f(z)=z", row]);
+        let _ = look(&["F(z,w)=zw", row], 4, "");
+    }
 }

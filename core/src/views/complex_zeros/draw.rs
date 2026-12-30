@@ -64,7 +64,7 @@ impl Board<'_, '_> {
         self.put(&p.iter().flat_map(|x| if side == 0 { [*x, 0.0] } else { [0.0, *x] }).collect::<Vec<_>>())
     }
 
-    fn step(&self) -> f64 {
+    pub(super) fn step(&self) -> f64 {
         // 半幅が 2〜5 個に分かれる 1・2・5 × 10ⁿ
         let raw = self.half / 4.0;
         let p = 10f64.powf(raw.log10().floor());
@@ -87,7 +87,7 @@ impl Board<'_, '_> {
     }
 }
 
-fn runs(list: impl IntoIterator<Item = [P3; 2]>) -> Vec<P3> {
+pub(super) fn runs(list: impl IntoIterator<Item = [P3; 2]>) -> Vec<P3> {
     list.into_iter().flat_map(|[a, b]| [a, b, BREAK]).collect()
 }
 

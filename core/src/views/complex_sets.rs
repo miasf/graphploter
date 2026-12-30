@@ -563,8 +563,24 @@ fn has_image(s: &SetE, depth: usize) -> bool {
 /// 終わりの無い ⋃・⋂ を極限の条件に直した平面の集合 `s` に、もとが複素数の集合 `each` なら印を付ける
 pub(crate) fn marked(s: SetE, each: &SetE) -> SetE {
     match s {
+        // ℂ² の集合なら、点の成分は複素数（書かないと、実数の点だけの集合になる）
+        SetE::Builder { point, cond } if tuples(each).is_some() => {
+            let own = tuples(each).map(|s| Formula::In(point.clone(), s));
+            let cond = match own { Some(o) if !conjuncts(&cond).contains(&&o) => condition::and(vec![o, *cond]), _ => *cond };
+            SetE::Builder { point, cond: Box::new(cond) }
+        }
         SetE::Builder { point, cond } if is_complex(each) && !conjuncts(&cond).contains(&&mark()) => SetE::Builder { point, cond: Box::new(condition::and(vec![mark(), *cond])) },
         s => s,
+    }
+}
+
+/// 条件に $(z,w)\in\mathbb C^2$ のある集合なら、その $\mathbb C^2$
+fn tuples(s: &SetE) -> Option<SetE> {
+    let whole = |s: &SetE| matches!(s, SetE::Product(v) if v.len() > 1 && v.iter().all(|x| *x == SetE::Numbers('ℂ')));
+    match s {
+        SetE::Builder { point: point @ Expr::Tuple(_), cond } => conjuncts(cond).into_iter().find_map(|f| match f { Formula::In(p, d) if p == point && whole(d) => Some(d.clone()), _ => None }),
+        SetE::Named(n) => tuples(&crate::expand::set_def_written(n).filter(|d| !matches!(d, SetE::Named(_)))?),
+        _ => None,
     }
 }
 

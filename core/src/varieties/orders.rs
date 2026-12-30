@@ -274,7 +274,7 @@ struct Split {
 /// 行の頭の `@exists(g)`・`@forall(z∈ℂ)` を外す
 fn heads(line: &str) -> (Vec<String>, &str) {
     let (mut names, mut t) = (Vec::new(), bare(line.trim()).trim());
-    while let Some(rest) = t.strip_prefix("@exists").or_else(|| t.strip_prefix("@forall")).map(str::trim_start) {
+    while let Some(rest) = t.strip_prefix("@exists").or_else(|| t.strip_prefix("@forall")).map(str::trim_start).filter(|r| r.starts_with('(')) {
         let Some(e) = matching(rest) else { break };
         let own = rest[1..e].split(['∈', ':']).next().unwrap_or("").trim();
         if t.starts_with("@exists") {
@@ -294,6 +294,7 @@ fn factored(line: &str) -> Option<Split> {
     let (_, t) = heads(line);
     let parts: Vec<&str> = split(t, |c| matches!(c, '∧' | ',')).into_iter().map(str::trim).filter(|p| !p.is_empty()).collect();
     let [a, b] = parts[..] else { return None };
+    let (a, b) = (bare(a), bare(b));
     let (eq, ne) = if b.contains('≠') { (a, b) } else { (b, a) };
     let (h, zero) = ne.split_once('≠')?;
     if zero.trim() != "0" {
@@ -481,9 +482,28 @@ fn contour(page: &Page, line: &str) -> Option<String> {
     Some(format!("{}@intset(({to}),{}; {{d_{to}}}){}{}", &line[..start], turn(cond, false)?.trim(), turn(inside, mode == "{form}")?, &line[end + 1..]))
 }
 
+/// $\oint_C\frac{df}f$: 積分の文字が関数の名前なら、$df=f'(z)\,dz$
+fn along_function(page: &Page, line: &str) -> Option<String> {
+    let start = line.find("@intset((")?;
+    let open = start + "@intset".len();
+    let close = open + matching(&line[open..])?;
+    let (cond, mode) = line[open + 1..close].rsplit_once(';')?;
+    let f = mode.trim().strip_prefix("{d_")?.strip_suffix('}')?;
+    let z = single(page, f)?;
+    let (head, cond) = cond.split_once("),")?;
+    if name_of(head.trim_start_matches('(')).as_deref() != Some(f) || !matches!(z.as_str(), "z" | "w") {
+        return None;
+    }
+    let gap = line[close + 1..].len() - line[close + 1..].trim_start().len();
+    let body = close + 1 + gap;
+    let end = body + line[body..].starts_with('(').then(|| matching(&line[body..])).flatten()?;
+    let (inside, _) = with_argument(page, &line[body..=end], Some(&z))?;
+    Some(format!("{}@intset(({z}),{cond}; {{d_{z}}})({inside}*{}'({z})){}", &line[..start], crate::views::written(f), &line[end + 1..]))
+}
+
 /// 行の答え（読めない行は None）
 pub(super) fn answer(page: &Page, line: &str) -> Option<Result<(String, Told), String>> {
-    if let Some(t) = contour(page, line) {
+    if let Some(t) = along_function(page, line).or_else(|| contour(page, line)) {
         return Some(Ok((t, Told::default())));
     }
     replaced(page, line).or_else(|| split_claim(page, line)).or_else(|| least(page, line))

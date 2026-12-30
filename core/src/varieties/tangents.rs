@@ -5,7 +5,7 @@
 //! | $\{v\in\mathbb C^2\mid dF_p(v)=0\}$・$\ker dF_p$（文字が複素数）だけの行 | 今までの図に、基底・次元・$dF_p=0$ かの注を足す |
 //! | それと $\operatorname{span}\{\dots\}$・$\mathbb C^n$・$\{0\}$・もう 1 つの核の $=$・$\ne$・$\subseteq$・$\supseteq$ | 複素数の連立 1 次方程式で |
 //! | $V=\dots$ の後の $\forall v\in V\ (iv\in V)$・「$V$ は $\mathbb C^2$ の部分空間」 | 基底の倍と和で |
-//! | $\max_{\lvert v\rvert=1}\lvert Av\rvert$・$\operatorname{argmax}$ | $A^*A$ の最大の固有値と固有ベクトル |
+//! | $\max_{\lvert v\rvert=1}\lvert Av\rvert$・$\min$・$\operatorname{argmax}$ | $A^*A$ の最大・最小の固有値と固有ベクトル |
 //!
 //! 計算は平方根の数の複素数で、丸めない。微分の値がその形で書けなければ None（今までの道のまま）
 
@@ -68,7 +68,9 @@ fn applied(t: &str, v: &str) -> Option<String> {
     let last = matches!(s.tok(n.checked_sub(1)?), Some(Tok::Var(x)) if x == v);
     let boxed = n > 3 && s.tok(n - 1) == Some(&Tok::RParen) && matches!(s.tok(n - 2), Some(Tok::Var(x)) if x == v) && s.tok(n - 3) == Some(&Tok::LParen);
     let head = if last { s.until(n - 1) } else if boxed { s.until(n - 3) } else { return None };
-    let head = head.trim().trim_end_matches(['*', '·']).trim().to_string();
+    let head = head.trim().trim_end_matches(['*', '·']).trim();
+    // ∇F(p)·v は DF(p)v
+    let head = match head.strip_prefix("@grad") { Some(f) => format!("D{}", f.trim_start()), None => head.to_string() };
     let bodied = Scan::new(&head).is_some_and(|h| !h.names().contains(&v.to_string()));
     (!head.is_empty() && bodied).then_some(head)
 }
@@ -263,6 +265,23 @@ fn term(c: &Cx) -> Term {
     neat(&add(vec![c.re.to_term(), mul(vec![c.im.to_term(), Term::Atom(Atom::I)])]))
 }
 
+/// $\dim_{\mathbb C}\ker dF_p$・$\dim\{v\in\mathbb C^2\mid dF_p(v)=0\}$ を、複素の次元の数に（$\dim_{\mathbb R}$ なら 2 倍）
+fn dimension(page: &Page, line: &str) -> Option<(String, Told)> {
+    let at = line.find("@dim")?;
+    let rest = &line[at + "@dim".len()..];
+    let end = split(rest, |c| matches!(c, '=' | '≠' | '<' | '>' | '+' | '∧' | '∨' | ',')).first().map(|p| p.as_ptr() as usize - rest.as_ptr() as usize + p.len())?;
+    let (own, real) = match rest[..end].trim().strip_prefix("{scalars}").map(str::trim_start) {
+        Some(r) => (r.strip_prefix("(ℂ)").or_else(|| r.strip_prefix("(ℝ)"))?, r.starts_with("(ℝ)")),
+        None => (rest[..end].trim(), false),
+    };
+    let s = space(page, own, 0).filter(|s| s.own)?;
+    let mut told = Told::default();
+    told.uses(s.used.clone());
+    told.note(note_of(&s));
+    let n = along(&s.piece).len() * if real { 2 } else { 1 };
+    Some((format!("{}{n}{}", &line[..at], &rest[end..]), told))
+}
+
 /// 式 `e` が、ベクトルの文字 `vs` の 1 次結合か。係数に虚数・複素数の文字があるかも
 fn combination(e: &Expr, vs: &[String], scalars: &[(String, bool)]) -> Option<bool> {
     fn number(e: &Expr, scalars: &[(String, bool)]) -> Option<bool> {
@@ -295,7 +314,7 @@ fn combination(e: &Expr, vs: &[String], scalars: &[(String, bool)]) -> Option<bo
 /// $\forall v\in V\ (iv\in V)$・$\forall v,w\in V\ \forall c\in\mathbb C\ (cv+w\in V)$
 fn closed(page: &Page, line: &str) -> Option<(String, Told)> {
     let (mut t, mut vs, mut scalars, mut set) = (bare(line.trim()).trim(), Vec::new(), Vec::new(), None::<String>);
-    while let Some(rest) = t.strip_prefix("@forall").map(str::trim_start) {
+    while let Some(rest) = t.strip_prefix("@forall").map(str::trim_start).filter(|r| r.starts_with('(')) {
         let e = matching(rest)?;
         let (v, s) = rest[1..e].split_once('∈')?;
         let v = name_of(v)?;
@@ -387,7 +406,7 @@ struct Most {
     complex: bool,
 }
 
-fn most((rows, cols, a): &(usize, usize, Vec<Cx>), complex: bool) -> Option<Most> {
+fn most((rows, cols, a): &(usize, usize, Vec<Cx>), complex: bool, low: bool) -> Option<Most> {
     let q = |x: &QRad| Cx { re: x.clone(), im: zero() }.as_rational();
     // 複素数の行列は、[[Re, −Im], [Im, Re]] の実数の行列に
     let real: Vec<Vec<Rat>> = if complex {
@@ -408,7 +427,7 @@ fn most((rows, cols, a): &(usize, usize, Vec<Cx>), complex: bool) -> Option<Most
     let gram: Vec<Term> = (0..n * n).map(|k| Term::Num(real.iter().fold(Rat::ZERO, |s, r| s + r[k / n].clone() * &r[k % n]))).collect();
     let e = eigen::eigen(&EMat { rows: n, cols: n, a: gram }, eigen::MAX_EIG, &Budget::new(200_000)).ok()?;
     let spaces = eigen::spaces(&e)?;
-    let (root, ways) = spaces.into_iter().max_by(|a, b| { let v = |t: &Term| crate::complex_rows::number(t).map_or(f64::NAN, |v| v.re); v(&a.0).total_cmp(&v(&b.0)) })?;
+    let (root, ways) = spaces.into_iter().max_by(|a, b| { let v = |t: &Term| crate::complex_rows::number(t).map_or(f64::NAN, |v| v.re); let o = v(&a.0).total_cmp(&v(&b.0)); if low { o.reverse() } else { o } })?;
     Some(Most { size: neat(&pow(root, Term::rat(1, 2))), all: ways.len() == n, ways, complex })
 }
 
@@ -441,16 +460,26 @@ impl Most {
 /// $\max_{\lvert v\rvert=1}\lvert Av\rvert$ と $\operatorname{argmax}$
 fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
     let line = line.trim();
-    let least = line.starts_with("@max(");
-    let (cond, body) = if least {
-        let e = "@max".len() + matching(&line["@max".len()..])?;
-        let (_, c) = line["@max(".len()..e].split_once(';')?;
+    // 値の行（max・sup・min・inf）か、向きの行（argmax・argmin）か
+    let head = ["@max", "@sup", "@min", "@inf"].into_iter().find(|h| line.starts_with(&format!("{h}(")));
+    let (low, valued) = (matches!(head, Some("@min" | "@inf")) || line.starts_with("{argmin}"), head.is_some());
+    let (cond, body) = if let Some(h) = head {
+        let e = h.len() + matching(&line[h.len()..])?;
+        let (_, c) = line[h.len() + 1..e].split_once(';')?;
         (c.to_string(), &line[e + 1..])
     } else {
-        let t = line.strip_prefix("{argmax}_")?;
+        let t = line.strip_prefix("{argmax}_").or_else(|| line.strip_prefix("{argmin}_")).filter(|r| r.starts_with('('))?;
         let e = matching(t)?;
         (t[1..e].to_string(), &t[e + 1..])
     };
+    // 範囲 v∈ℝ²（文では [-∞,∞]×[-∞,∞]）・v∈ℂ² を分ける
+    let conds: Vec<&str> = split(&cond, |c| matches!(c, ',' | '∧')).into_iter().map(str::trim).collect();
+    let (over, conds): (Vec<&str>, Vec<&str>) = conds.into_iter().partition(|c| c.contains('∈'));
+    let over = match over[..] { [] => None, [o] => Some(o.contains('ℂ')), _ => return None };
+    if over == Some(false) && !cond.contains("ℝ^") && !cond.contains("[-∞,∞]×[-∞,∞]") {
+        return None;
+    }
+    let [cond] = conds[..] else { return None };
     let sized = |t: &str| -> Option<(String, usize)> {
         let gap = t.len() - t.trim_start().len();
         let u = t.trim_start();
@@ -459,34 +488,35 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
         Some((u[head + 1..e].trim().to_string(), gap + e + 1))
     };
     // |v| = 1
-    let (v, end) = sized(&cond)?;
+    let (v, end) = sized(cond)?;
     let v = name_of(&v)?;
     let one: String = cond[end..].chars().filter(|c| !c.is_whitespace()).collect();
-    if one != "=1" && one != "<=1" || page.params.contains_key(&v) {
+    if one != "=1" && (one != "<=1" || low) || page.params.contains_key(&v) {
         return None;
     }
     let (inside, end) = sized(body)?;
     let tail = body[end..].trim();
-    if !(tail.is_empty() || least && tail.starts_with(['=', '<', '>', '≠'])) {
+    if !(tail.is_empty() || valued && tail.starts_with(['=', '<', '>', '≠'])) {
         return None;
     }
     let m = applied(&inside, &v)?;
     let a = matrix(page, &m)?;
     // 向きは、写像の文字が複素数なら ℂⁿ から
-    let complex = differential(page, &m) == Some(true) || a.2.iter().any(|c| !c.is_real());
-    let big = most(&a, complex)?;
+    let complex = over.unwrap_or_else(|| differential(page, &m) == Some(true) || a.2.iter().any(|c| !c.is_real()));
+    let big = most(&a, complex, low)?;
+    let (end, value) = if low { ("最小", "最小値") } else { ("最大", "最大値") };
     let mut told = Told::default();
     told.uses(names_in(page, &m));
     let (ways, tex) = big.ways()?;
-    told.note(format!("{}{} の最大の固有値の固有ベクトルが最大になる向きで、最大値はその固有値の平方根 {} です", if least { format!("最大になる向き: {v} = {ways}。") } else { String::new() }, if complex { "A*A" } else { "AᵀA" }, crate::complex_rows::words(&big.size)));
+    told.note(format!("{}{} の{end}の固有値の固有ベクトルが{end}になる向きで、{value}はその固有値の平方根 {} です", if valued { format!("{end}になる向き: {v} = {ways}。") } else { String::new() }, if complex { "A*A" } else { "AᵀA" }, crate::complex_rows::words(&big.size)));
     if complex {
         told.note("向き v は、ℂⁿ の長さ 1 のベクトルから選びました");
     }
-    if !least {
+    if !valued {
         if one != "=1" && big.size.is_zero() {
             return None;
         }
-        return Some((said(format!("最大にする向き {v} = {ways}"), tex), told));
+        return Some((said(format!("{end}にする向き {v} = {ways}"), tex), told));
     }
     // 厳密な最大値にしてから、今までの道へ（数値で探した最大値では、等号の真偽を言えない）
     let out = format!("{} {tail}", text(&big.size)).trim().to_string();
@@ -494,7 +524,7 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
 }
 
 pub(super) fn answer(page: &Page, line: &str) -> Option<(String, Told)> {
-    if line.contains("argmax") || line.trim_start().starts_with("@max(") {
+    if ["{argmax}", "{argmin}", "@max(", "@min(", "@sup(", "@inf("].iter().any(|h| line.trim_start().starts_with(h)) {
         return largest(page, line);
     }
     if line.contains("部分") && line.contains('は') {
@@ -504,10 +534,13 @@ pub(super) fn answer(page: &Page, line: &str) -> Option<(String, Told)> {
         return closed(page, line);
     }
     // 微分のある行だけ（名前で書いた集合も）
-    let d = |t: &str| t.contains("dF") || t.contains("@ker") || Scan::new(t).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(x)) if x == "d" || x == "D") && matches!(s.tok(k + 1), Some(Tok::Var(_)))));
+    let d = |t: &str| t.contains("dF") || t.contains("@ker") || t.contains("@grad") || Scan::new(t).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(x)) if x == "d" || x == "D") && matches!(s.tok(k + 1), Some(Tok::Var(_)))));
     let named = |t: &str| split(t, |c| matches!(c, '=' | '≠' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋' | '⊄' | '⊈')).into_iter().filter_map(name_of).filter_map(|n| page.value(&n)).any(|v| d(&v));
     if !d(line) && !named(line) {
         return None;
+    }
+    if line.contains("@dim") {
+        return dimension(page, line);
     }
     relation(page, line)
 }
@@ -524,7 +557,7 @@ mod tests {
     #[test]
     fn complex_directions_reach_further() {
         let a = (1, 2, cxs(&[(1, 0), (0, 1)]));
-        assert_eq!(crate::complex_rows::words(&most(&a, true).unwrap().size), "√2");
+        assert_eq!(crate::complex_rows::words(&most(&a, true, false).unwrap().size), "√2");
         assert!(super::super::pieces::real_form(&spanned(vec![cxs(&[(1, 0), (0, 1)])]).unwrap()).is_some());
     }
 }
