@@ -33,13 +33,16 @@ mod crossing;
 mod divisors;
 mod formulas;
 mod fractions;
-mod holes;
+pub(crate) mod holes;
 mod monotone;
 mod presburger;
+mod pierced;
+mod powers;
 mod primes;
 mod quadrant;
 mod pulled;
 mod orbits;
+mod orthant;
 mod recurring;
 mod multiples;
 mod near;
@@ -496,6 +499,18 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     }
     if crate::expand::isolated(|| signs::constant(f, params)) {
         crate::expand::add_note(signs::LEVEL);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| powers::shown(f, params)) {
+        crate::expand::add_note("両辺を底の累乗の積に直すと、底ごとの指数が等しくなることを確かめました");
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if let Some(found) = crate::expand::isolated(|| pierced::decide(f, params)) {
+        crate::expand::add_note("抜いた点の両側の区間に分けて確かめました");
+        return Some((found, reached()));
+    }
+    if crate::expand::isolated(|| orthant::shown(f, params)) {
+        crate::expand::add_note("文字の大小の順ごとに、差を 0 以上の文字で書き直すと、どの項の係数も 0 以上になることを確かめました");
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 0 以上の 2 つの数の、指数・対数・逆正接の不等式は、縁と導関数で

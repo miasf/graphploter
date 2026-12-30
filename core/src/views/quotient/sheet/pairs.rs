@@ -642,5 +642,11 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<Answer>, String> {
         let kind = if same { format!("成り立つ（真）: どの {} でも、類を {} と見た値が等しくなります", free.join(", "), p.name()) } else { format!("成り立たない（偽）: 類を {} と見た値は、{} によっては違います", p.name(), free.join(", ")) };
         return Ok(Some(Answer::Own(Rc::new(move |_| Ok(Scene::new(kind.clone()))))));
     }
+    // 比 a/b と見た文に、b = 0 の組が入りうるときは、値の無い点を「反例」と言わない（類そのものはある）
+    let hollow = crate::parser::parse_formula(&new, &crate::expand::names()).is_ok_and(|f| crate::expand::isolated(|| crate::judge::holes::decide(&f, page.params)).is_some());
+    if hollow {
+        let kind = format!("真か偽か、この方法では決められません（類を {} と見ると、値の無い組があります）", p.name());
+        return Ok(Some(Answer::Own(Rc::new(move |_| Ok(Scene::new(kind.clone()))))));
+    }
     Ok(Some(Answer::Text(new, vec![format!("[ ] は、関係 {sign} の類。類を {} と見て計算しました", p.name())])))
 }

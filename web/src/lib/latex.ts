@@ -713,7 +713,7 @@ function normalizeStyles(toks: Token[]): Token[] {
 /**
  * 集合の書き方の `\bm{x} \in \mathbb{R}^3`（文書 21 の RD3）: 行に「太字の文字 ∈ ℝ^n」（n = 2, 3。太字は \boldsymbol・\bm・\mathbf・\vec）があれば、
  * その太字の文字を全部、座標の組 (x, y, z)（n = 2 なら (x, y)）に、太字の 0 を同じ大きさの 0 の組にする（`\|\bm{x}\|` はそのノルム）。
- * 無ければ何も変えない（太字の文字はベクトルの名前 {vec_x}）。行の全体がベクトルの宣言 `\vec{u}, \vec{v} \in \mathbb{R}^3` なら、名前のまま渡す
+ * 無ければ何も変えない（太字の文字はベクトルの名前 {vec_x}）。∀・∃ の文に太字の文字が 2 つ以上あるときと、行の全体がベクトルの宣言 `\vec{u}, \vec{v} \in \mathbb{R}^3` なら、名前のまま渡す
  * （ほかの行の \vec{u} と同じベクトル。計算エンジンの matrix_letters/vectors.rs）
  */
 function boldCoordinates(toks: Token[]): Token[] {
@@ -754,6 +754,9 @@ function boldCoordinates(toks: Token[]): Token[] {
     }
   }
   if (!letter) return toks
+  // ∀・∃ で動く太字の文字が 2 つ以上ある文 ∀\mathbf u,\mathbf v∈ℝ^3 は、ベクトルの名前のまま（1 つだけ座標にすると、ほかと区別がつかない）
+  const letters = new Set(toks.flatMap((_, k) => bold(k)?.c ?? []).filter((c) => /[A-Za-z]/.test(c)))
+  if (letters.size > 1 && toks.some((t) => t === '\\forall' || t === '\\exists' || t === '\\nexists')) return toks
   const tuple = (items: string[]) => ['\\left', '(', ...items.flatMap((c, i) => (i ? [',', c] : [c])), '\\right', ')']
   const out: Token[] = []
   for (let k = 0; k < toks.length; k++) {

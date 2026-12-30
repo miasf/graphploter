@@ -67,7 +67,9 @@ fn symmetry_needs_a_value_everywhere() {
         let k = said(row, "", &[]);
         assert!(k.contains("発散"), "{row}: {k}");
     }
-    all(None, &["@forall(a∈ℝ) @int(x,-1,1)(x/a)=0"]);
+    // a = 0 では、積分の中身に値が無い
+    all(Some(false), &["@forall(a∈ℝ) @int(x,-1,1)(x/a)=0"]);
+    all(Some(true), &["@forall(a∈(0,∞)) @int(x,-1,1)(x/a)=0", "@forall(a) @int(x,0,1)(x/(a^2+1))=1/(2(a^2+1))"]);
 }
 
 /// 数値でしか求まらない値は、差が許しの中でも、等しいとも大きいとも言わない

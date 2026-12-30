@@ -696,6 +696,7 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], para
     let work = crate::exact::DEFAULT_WORK / 5;
     crate::exact::with_work_limit(work, || {
         let side = |e: &Expr| {
+            let e = &whole_powers(e, whole);
             let mut c = crate::exact::convert::Converter::new(&defs, params);
             c.with_letters(free, whole, e).ok().filter(|t| !t.has_division_by_zero())
         };
@@ -712,6 +713,64 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], para
         !whole.is_empty() && vanishes(&crate::exact::assume::refine(&crate::exact::commands::expand(&gap), &ints), free)
     })
     .0
+}
+
+/// 整数の文字の累乗 $(\cos u+i\sin u)^n$・$(e^w)^n$ を $e^{inu}$・$e^{nw}$ に。積の累乗は、因子ごとに分ける
+pub(crate) fn whole_powers(e: &Expr, whole: &[String]) -> Expr {
+    use crate::functions::Func;
+    use crate::parser::Constant;
+    fn integer(k: &Expr, whole: &[String]) -> bool {
+        match k {
+            Expr::Num(n) => n.fract() == 0.0,
+            Expr::Var(v) => whole.contains(v),
+            Expr::Neg(a) => integer(a, whole),
+            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => integer(a, whole) && integer(b, whole),
+            _ => false,
+        }
+    }
+    let imaginary = |e: &Expr| matches!(e, Expr::Const(Constant::I));
+    // i sin u・sin u · i・−i sin u の u と符号
+    let sine = |e: &Expr| -> Option<(Expr, bool)> {
+        let (e, minus) = if let Expr::Neg(a) = e { (&**a, true) } else { (e, false) };
+        let Expr::Bin(BinOp::Mul, a, b) = e else { return None };
+        match (&**a, &**b) {
+            (i, Expr::Call(Func::Sin, u)) | (Expr::Call(Func::Sin, u), i) if imaginary(i) => Some((u[0].clone(), minus)),
+            _ => None,
+        }
+    };
+    let turned = |a: &Expr| -> Option<Expr> {
+        let (a, b, minus) = match a {
+            Expr::Bin(BinOp::Add, a, b) => (a, b, false),
+            Expr::Bin(BinOp::Sub, a, b) => (a, b, true),
+            _ => return None,
+        };
+        let (u, less) = match (&**a, &**b) {
+            (Expr::Call(Func::Cos, u), s) => sine(s).filter(|s| s.0 == u[0])?,
+            (s, Expr::Call(Func::Cos, u)) if !minus => sine(s).filter(|s| s.0 == u[0])?,
+            _ => return None,
+        };
+        let w = crate::diff::mul(Expr::Const(Constant::I), u);
+        Some(if less != minus { crate::diff::neg(w) } else { w })
+    };
+    if whole.is_empty() {
+        return e.clone();
+    }
+    e.rewrite(&|x| {
+        let Expr::Bin(BinOp::Pow, a, k) = x else { return None };
+        if matches!(**k, Expr::Num(_)) || !integer(k, whole) {
+            return None;
+        }
+        let raise = |a: &Expr| Expr::Bin(BinOp::Pow, Box::new(a.clone()), k.clone());
+        let to_e = |w: Expr| Expr::Bin(BinOp::Pow, Box::new(Expr::Const(Constant::E)), Box::new(crate::diff::mul(whole_powers(&w, whole), (**k).clone())));
+        match &**a {
+            Expr::Bin(BinOp::Pow, b, w) if matches!(**b, Expr::Const(Constant::E)) => Some(to_e((**w).clone())),
+            Expr::Call(Func::Exp, w) => Some(to_e(w[0].clone())),
+            Expr::Bin(op @ (BinOp::Mul | BinOp::Div), p, q) if turned(p).is_some() || turned(q).is_some() => {
+                Some(Expr::Bin(*op, Box::new(whole_powers(&raise(p), whole)), Box::new(whole_powers(&raise(q), whole))))
+            }
+            a => turned(a).map(to_e),
+        }
+    })
 }
 
 /// $\cos$・$\sin$ を $e^{\pm i\theta}$ に開いて比べる（$e^{ik}-e^{-ik}=2i\sin k$）。どちらの辺も絶対値・根号で負にならなければ、2 乗どうしで

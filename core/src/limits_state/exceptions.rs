@@ -56,6 +56,56 @@ pub(super) fn points(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Ex
     zeros(w.needs, set, params)
 }
 
+/// 定積分 `whole` の値が無くなりうる x の値を、範囲 `set` の中で全部。積分の中の分母が 0 になる所
+pub(super) fn inside(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Expr>> {
+    fn walk(e: &Expr, ends: &mut Vec<(String, SetE)>, set: &SetE, params: &Params, needs: &mut Vec<Need>) -> Option<()> {
+        if !e.uses_var(LETTER) {
+            return Some(());
+        }
+        // 割る式が、どの x・どの積分の文字でも 0 にならないか
+        let mut apart = |b: &Expr, ends: &[(String, SetE)]| -> Option<()> {
+            let used: Vec<&(String, SetE)> = ends.iter().filter(|r| b.uses_var(&r.0)).collect();
+            if !b.uses_var(LETTER) {
+                return Some(());
+            }
+            if used.is_empty() {
+                needs.push(Need::Nonzero(b.clone()));
+                return Some(());
+            }
+            [Rel::Gt, Rel::Lt]
+                .into_iter()
+                .any(|r| {
+                    let row = Formula::Chain(Chain { exprs: vec![b.clone(), Expr::Num(0.0)], rels: vec![r], pos: vec![0; 2] });
+                    let row = used.iter().fold(row, |f, (v, s)| Formula::Quant { exists: false, var: v.clone(), range: Some(Box::new(s.clone())), body: Box::new(f) });
+                    crate::judge::told_on(LETTER, set, row, params) == Some(true)
+                })
+                .then_some(())
+        };
+        match e {
+            Expr::Bin(op, a, b) => {
+                if *op == BinOp::Div || *op == BinOp::Pow && matches!(&**b, Expr::Num(k) if *k < 0.0) || *op == BinOp::Pow && matches!(&**b, Expr::Neg(k) if matches!(**k, Expr::Num(_))) {
+                    apart(if *op == BinOp::Div { b } else { a }, ends)?;
+                }
+                walk(a, ends, set, params, needs)?;
+                walk(b, ends, set, params, needs)
+            }
+            Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 => {
+                ends.push((var.clone(), SetE::Interval { lo: args[0].clone(), hi: args[1].clone(), lo_open: args[0].infinity_sign().is_some(), hi_open: args[1].infinity_sign().is_some() }));
+                walk(body, ends, set, params, needs)?;
+                ends.pop();
+                Some(())
+            }
+            Expr::Neg(a) => walk(a, ends, set, params, needs),
+            Expr::Call(_, args) => args.iter().try_for_each(|a| walk(a, ends, set, params, needs)),
+            Expr::Var(_) => Some(()),
+            _ => None,
+        }
+    }
+    let mut needs = Vec::new();
+    walk(&crate::judge::induction::opened(whole), &mut Vec::new(), set, params, &mut needs)?;
+    zeros(needs, set, params)
+}
+
 /// 式 `e`（[`LETTER`] の式）に値が無いかもしれない x の値を、範囲 `set` の中で全部
 pub(super) fn gaps(e: &Expr, set: &SetE, params: &Params) -> Option<Vec<Expr>> {
     let mut w = Walk { params, to: Point::PlusInf, whole: false, needs: Vec::new() };

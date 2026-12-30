@@ -206,3 +206,43 @@ fn constant_gaps_quadrants_poles_and_prime_letters() {
         assert!(kind.starts_with("成り立たない（偽）"), "{row}: {kind}");
     }
 }
+
+/// 指数法則・ド・モアブルの定理・正の数の平均の不等式・1 点を抜いた対数の底・極限の後ろに残った文字
+#[test]
+fn laws_every_textbook_starts_with() {
+    let positive = |v: &str, s: &str| v.chars().map(|c| format!("@forall({c}∈(0,∞)) ")).collect::<String>() + s;
+    let mut good: Vec<String> = [
+        "@forall(m∈ℕ) @forall(n∈ℕ) @forall(a) a^(m)*a^(n)=a^(m+n)",
+        "@forall(n∈ℕ) @forall(a) @forall(b) (a b)^(n)=a^(n)*b^(n)",
+        "@forall(n∈ℤ) @forall(x) (cos(x)+i*sin(x))^(n)=cos(n x)+i*sin(n x)",
+        "@forall(n∈ℕ) @forall(x) (e^(i x))^(n)=e^(i n x)",
+        "@lim(n,∞) sqrt(n^2+n)-n=1/2",
+        "@lim(n,∞) n-sqrt(n^2+n)=-1/2",
+        "@lim(n,∞) 1/n+@lim(n,∞) n/(n+1)=1",
+    ]
+    .map(String::from)
+    .into();
+    good.extend([
+        positive("abc", "(a+b+c)/3≥surd(abc,3)"),
+        positive("abc", "a/(b+c)+b/(c+a)+c/(a+b)≥3/2"),
+        positive("abc", "(a+b+c)*(1/a+1/b+1/c)≥9"),
+        positive("abc", "((a≠1)∧(b≠1))⇒ @logbase(a) b * @logbase(b) c = @logbase(a) c"),
+    ]);
+    for row in &good {
+        let kind = Sheet::new(&[row]).set("line", true).kind(0);
+        assert!(kind.starts_with("成り立つ（真）"), "{row}: {kind}");
+    }
+    let mut bad: Vec<String> = [
+        "@forall(m∈ℕ) @forall(n∈ℕ) @forall(a) a^(m)*a^(n)=a^(m n)",
+        "@forall(n∈ℕ) @forall(a) @forall(b) (a+b)^(n)=a^(n)+b^(n)",
+        "@forall(n∈ℕ) @forall(x) (cos(x)+i*sin(x))^(n)=cos(n x)-i*sin(n x)",
+        "@lim(n,∞) sqrt(n^2+n)-n=0",
+    ]
+    .map(String::from)
+    .into();
+    bad.extend([positive("abc", "a/(b+c)+b/(c+a)+c/(a+b)≥8/5"), positive("ab", "((a≠1)∧(b≠1))⇒ @logbase(a) b = @logbase(b) a")]);
+    for row in &bad {
+        let kind = Sheet::new(&[row]).set("line", true).kind(0);
+        assert!(kind.starts_with("成り立たない（偽）"), "{row}: {kind}");
+    }
+}

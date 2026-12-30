@@ -718,11 +718,13 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
 /// 式の計算だけで示せるか。どこでも値のある式（分母・根号・対数の無いもの）だけ。
 /// 文字は実数として計算するが、$\lvert z\rvert$・$\bar z$ の無い式は整関数なので、実数で等しければ複素数でも等しい
 fn formal(f: &Formula, params: &Params) -> bool {
-    let (mut names, mut f, mut complex) = (Vec::new(), f, false);
+    let (mut names, mut f, mut complex, mut ints) = (Vec::new(), f, false, Vec::new());
     while let Formula::Quant { exists: false, var, range, body } = f {
         match range.as_deref() {
             None | Some(SetE::Numbers('ℝ')) => {}
             Some(SetE::Numbers('ℂ')) => complex = true,
+            // 番号の文字 (cos x + i sin x)ⁿ = cos nx + i sin nx
+            Some(SetE::Numbers('ℕ' | 'ℤ')) => ints.push(var.clone()),
             _ => return false,
         }
         if names.contains(var) {
@@ -736,7 +738,7 @@ fn formal(f: &Formula, params: &Params) -> bool {
         return false;
     }
     crate::expand::isolated(|| {
-        let sides: Option<Vec<Expr>> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok().filter(|e| everywhere(e, &names, complex))).collect();
+        let sides: Option<Vec<Expr>> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok().map(|e| crate::discrete::letters::whole_powers(&e, &ints)).filter(|e| everywhere(e, &names, complex))).collect();
         // 名前から正の数・整数と読まれない文字に替えてから
         let free: Vec<String> = (0..names.len()).map(|k| format!("ϑ{k}")).collect();
         let put = |e: &Expr| e.substitute(&|n: &str| names.iter().position(|m| m == n).map(|k| Expr::Var(free[k].clone())));

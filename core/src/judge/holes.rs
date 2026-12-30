@@ -18,7 +18,7 @@ fn var(v: &str) -> Expr {
 }
 
 /// 値の無い点（∀ の文字の値の全部）と、値の無い辺の番号
-pub(super) fn decide(f: &Formula, params: &Params) -> Option<(Vec<(String, Expr)>, usize)> {
+pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Vec<(String, Expr)>, usize)> {
     let f = &super::induction::unfolded(f);
     // 複素数の文では、負の数の対数・根号にも値がある
     if format!("{f:?}").contains("Const(I)") {
@@ -131,6 +131,13 @@ fn parts(e: &Expr, v: &[&str], out: &mut Vec<(Expr, Rel)>) {
                 Func::Cot | Func::Csc => out.push((Expr::Call(Func::Sin, vec![u.clone()]), Rel::Eq)),
                 _ => {}
             }
+        }
+        // 積分の中の、積分の文字を含まない分母（$\int_{-1}^1\frac xa\,dx$ の a = 0）
+        Expr::Binder { op, var, args, body } if op == "int" && !v.contains(&var.as_str()) => {
+            args.iter().for_each(|a| parts(a, v, out));
+            let mut inner = Vec::new();
+            parts(body, v, &mut inner);
+            out.extend(inner.into_iter().filter(|(e, r)| *r == Rel::Eq && !e.uses_var(var)));
         }
         _ => {}
     }

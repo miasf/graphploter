@@ -5452,6 +5452,11 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **0 以上の 2 つの数の不等式**（`core/src/judge/quadrant.rs`）: $\ln(1+s+t)\le\ln(1+s)+\ln(1+t)$ などを、片方が 0 の所での値と導関数の符号で確かめる。$d=\ln(1+|x-y|)$・$1-e^{-|x-y|}$ の三角不等式もこの形に分ける
   - **逆三角関数の等式**: $2\arctan e^x-\frac\pi2=\arctan(\sinh x)$ は、差の導関数がどこでも 0 で、1 点で等しいことから真とする
   - $\forall p\,(p\text{ は素数}\Rightarrow\dots)$・$\exists p\,(p\text{ は素数}\land\dots)$ は、$p\in\mathbb P$ と同じ文として読む
+  - **指数法則**（`core/src/judge/powers.rs`）: $\forall m,n\in\mathbb N\ \forall a\in\mathbb R\ a^ma^n=a^{m+n}$・$(ab)^n=a^nb^n$・$2^n3^n=6^n$ は、底ごとの指数を比べて真とする。底が負や 0 でもよいのは、指数が 1 以上の整数のときだけ。
+    $(\cos x+i\sin x)^n=\cos nx+i\sin nx$ も、$n\in\mathbb Z$ の全部で言う
+  - **正の数の平均の不等式**（`core/src/judge/orthant.rs`）: $\frac{a+b+c}3\ge\sqrt[3]{abc}$・$\frac a{b+c}+\frac b{c+a}+\frac c{a+b}\ge\frac32$ は、大小の順に分けて差を 0 以上の文字で書き直し、係数が全部 0 以上になることから真とする
+  - $\forall a>0\ (a\ne1\Rightarrow\dots)$ の対数の文は、抜いた点の両側の区間に分ける（`core/src/judge/pierced.rs`）
+  - 太字のベクトルを並べた $\forall\mathbf u,\mathbf v\in\mathbb R^3\ \mathbf u\times\mathbf v=-\mathbf v\times\mathbf u$ も読む。$\lim_{n\to\infty}\sqrt{n^2+n}-n$ は、極限の文字が残る項まで極限の中と読む
   - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
   - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
     円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数

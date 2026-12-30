@@ -2662,5 +2662,10 @@ for (const [src, want] of [
 check('指示関数の畳み込み', latexToText(String.raw`(\mathbf1_{[0,1]}*f)(x)`).replace(/ /g, ''), latexToText(String.raw`\int_{-\infty}^{\infty}\mathbf1_{[0,1]}(\tau)f(x-\tau)d\tau`).replace(/ /g, ''))
 check('名前の関数の畳み込み', latexToText(String.raw`(f*g)(x)`).replace(/ /g, ''), '(f⊛g)(x)')
 
+// 太字のベクトルを並べた量化は、名前のまま（最後の 1 つだけを座標の組にしない）。1 つだけなら今までどおり座標の組
+for (const bold of ['\\mathbf', '\\vec', '\\boldsymbol'])
+  check(`並べた太字の ∀ ${bold}`, latexToText(`\\forall${bold} u,${bold} v\\in\\mathbb R^2\\ ${bold} u\\cdot${bold} v=${bold} v\\cdot${bold} u`).replace(/ /g, ''), '@forall({vec_u}∈[-∞,∞]×[-∞,∞])@forall({vec_v}∈[-∞,∞]×[-∞,∞]){vec_u}*{vec_v}={vec_v}*{vec_u}')
+check('1 つだけの太字の ∀', latexToText(String.raw`\forall\mathbf u\in\mathbb R^2\ \left|\mathbf u\right|\ge0`).replace(/ /g, ''), '@forall((x,y)∈[-∞,∞]×[-∞,∞])abs((x,y))>=0')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

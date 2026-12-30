@@ -445,6 +445,29 @@ pub enum OpKind {
     Directed,
 }
 
+/// $\lim_{n\to\infty}\sqrt{n^2+n}-n$ の $-n$ のように、極限の後ろの項に極限の文字が残っていれば、最後のその項まで極限の中に入れる
+/// （極限の外では、その文字に意味が無い）。$\lim a_n+\lim b_n$・$\lim a_n+c$ は、別々の項のまま
+fn wide_limits(parts: Vec<(BinOp, Expr)>) -> Expr {
+    let mut parts: std::collections::VecDeque<(BinOp, Expr)> = parts.into();
+    let mut sum: Option<Expr> = None;
+    while let Some((op, mut e)) = parts.pop_front() {
+        if let Expr::Binder { op: name, var, body, .. } = &mut e {
+            if name == "lim" || name == "seqlim" {
+                if let Some(last) = parts.iter().rposition(|p| p.1.uses_var(var)) {
+                    for (o, x) in parts.drain(..=last) {
+                        **body = Expr::Bin(o, Box::new((**body).clone()), Box::new(x));
+                    }
+                }
+            }
+        }
+        sum = Some(match sum {
+            None => e,
+            Some(s) => Expr::Bin(op, Box::new(s), Box::new(e)),
+        });
+    }
+    sum.unwrap_or(Expr::Num(0.0))
+}
+
 /// 多変数の極限の節の名前（`Expr::Binder { op: MLIM, var: 1 つ目の変数, args: 近づく先の成分, body: 2 つ目以降の変数の [`MLIM_INNER`] の節 }`。
 /// 変数ごとに入れ子にした束縛にするので、中身の中だけで変数が外の同じ名前を隠す。文書 2 の X0）
 pub const MLIM: &str = "mlim";
@@ -1651,6 +1674,10 @@ impl Parser<'_> {
 
     fn expr(&mut self) -> Result<Expr, ParseError> {
         let mut lhs = self.term()?;
+        // 極限の項が出てからの項の並び（極限の無い式では、写しを作らない）
+        let limit = |e: &Expr| matches!(e, Expr::Binder { op, .. } if op == "lim" || op == "seqlim");
+        let mut parts = if limit(&lhs) { vec![(BinOp::Add, lhs.clone())] } else { Vec::new() };
+        let mut plain = true;
         loop {
             let op = match self.peek() {
                 Tok::Plus => BinOp::Add,
@@ -1660,6 +1687,7 @@ impl Parser<'_> {
                     self.next();
                     let rhs = self.term()?;
                     lhs = Expr::Op { op: op.into(), args: vec![lhs, rhs] };
+                    plain = false;
                     continue;
                 }
                 // 行列の直和 A ⊕ B（ブロック対角。文書 21 の RD14・D21）: 左が行列（行列の括弧・行列の名前・⊗・⊕ の結果）のときだけ。
@@ -1668,12 +1696,20 @@ impl Parser<'_> {
                     self.next();
                     let rhs = self.term()?;
                     lhs = Expr::Op { op: DIRECT_SUM.into(), args: vec![lhs, rhs] };
+                    plain = false;
                     continue;
                 }
+                _ if plain && parts.len() > 1 => return Ok(wide_limits(parts)),
                 _ => return Ok(lhs),
             };
             self.next();
             let rhs = self.term()?;
+            if parts.is_empty() && limit(&rhs) {
+                parts.push((BinOp::Add, lhs.clone()));
+            }
+            if !parts.is_empty() {
+                parts.push((op, rhs.clone()));
+            }
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
         }
     }

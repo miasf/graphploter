@@ -139,12 +139,11 @@ fn span(lo: &End, hi: &End) -> Option<SetE> {
 
 /// 文字のままの計算では見落とす、例外の値（$\frac{nx^2}{nx^2+1}$ の $x=0$）を、1 点の範囲に分ける。挙げきれなければ None
 fn refined(whole: &Expr, list: Vec<Range>, lo: &End, hi: &End, params: &Params) -> Option<Vec<Range>> {
-    if !matches!(whole, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim")) {
-        return Some(list);
-    }
+    let limit = matches!(whole, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim"));
     let defs = crate::expand::current_defs();
     let mut list = list;
-    for at in exceptions::points(whole, &span(lo, hi)?, params)? {
+    let set = span(lo, hi)?;
+    for at in if limit { exceptions::points(whole, &set, params)? } else { exceptions::inside(whole, &set, params)? } {
         let p = crate::exact::convert::Converter::new(&defs, params).with_letters(&[], &[], &at).ok()?;
         let state = exceptions::state_at(whole, &at, params);
         let here = Some((p.clone(), true));
