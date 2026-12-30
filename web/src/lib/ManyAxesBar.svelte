@@ -13,8 +13,10 @@
     onEqual: () => void
     onMany: (change: Partial<ManyAxes>) => void
     onSliceAt: (k: number, v: number) => void
+    /** 奥行きの向き（ndMix.ts）に座標 k を混ぜる角（度。0 なら外す） */
+    onMix: (k: number, deg: number) => void
   }
-  let { view, space, half, onTurn, onEqual, onMany, onSliceAt }: Props = $props()
+  let { view, space, half, onTurn, onEqual, onMany, onSliceAt, onMix }: Props = $props()
 
   let open = $state<'plane' | 'axes' | null>(null)
   let root = $state<HTMLElement>()
@@ -24,6 +26,8 @@
   let wanted = $state('')
   const shown = $derived(wideAxes(space, view))
   const depth = $derived(depthAxis(space, view))
+  /** 奥行きの向きに混ぜている座標（この欄で変えるのは、番号の一番若いもの） */
+  const mixed = $derived(Object.keys(view.mix?.at ?? {}).map(Number).find((k) => k < view.n && k !== depth && !shown.includes(k)))
   const first = $derived([shown[0], depth].sort((a, b) => a - b).join('.'))
   const plane = $derived(chosen && Number(chosen.split('.')[1]) < view.n ? chosen : first)
   const angle = $derived(view.turn?.[plane] ?? 0)
@@ -108,6 +112,7 @@
         {@render axisField('奥', shown[1], (k) => setShown(1, k))}
         {@render axisField('縦', shown[2], (k) => setShown(2, k))}
         {@render axisField('奥行き', depth, (k) => onMany({ depth: k }))}
+        {@render axisField('混ぜる軸', mixed, (k) => { if (!shown.includes(k) && k !== depth) onMix(k, 45) }, () => mixed !== undefined && onMix(mixed, 0))}
         {@render axisField('色', view.many?.color, (k) => onMany({ color: k }), () => onMany({ color: undefined }))}
         <button class="equal" title="画面の 3 本・奥行き・回している軸を、画面の中で同じ長さに見せる" onclick={onEqual}>等長</button>
       </div>

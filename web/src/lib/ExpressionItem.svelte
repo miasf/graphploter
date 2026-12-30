@@ -239,6 +239,9 @@
     /** 射影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
     shadowOpen?: boolean
     onShadow?: () => void
+    /** 写像の行の、定義域に描いた線の像の札（lineImage.ts）が開いているか・開け閉め */
+    linesOpen?: boolean
+    onLines?: () => void
     /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
     onCut?: (k: number, v: number) => void
     /** 隠れた座標を自動で動かす・0 に戻す（式の下の帯） */
@@ -626,6 +629,8 @@
     multiView,
     shadowOpen = false,
     onShadow,
+    linesOpen = false,
+    onLines,
     onCut,
     playingCuts,
     onPlayCut,
@@ -4800,6 +4805,9 @@
               x, y, z の虚部を Im x, Im y, Im z という座標にしています。表示する座標に実部と虚部を混ぜて選ぶと、
               実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
             </p>
+          {/if}
+          {#if onLines}
+            <button type="button" class="link lines-open" aria-pressed={linesOpen} title="定義域に線を描くと、写した先の線を成分ごとの図に出す" onclick={onLines}>定義域に線を描いて像を見る札を{linesOpen ? '閉じる' : '開く'}</button>
           {/if}
           {#if hiddenView && onShadow}
             <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、射影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>

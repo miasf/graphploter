@@ -41,6 +41,7 @@ import { SAMPLES as CUTS } from './cuts.ts'
 import { SAMPLES as AROUND_ZEROS } from './aroundZeros.ts'
 import { SAMPLES as ZEROS } from './zeros.ts'
 import { SAMPLES as ND_STAGES } from './ndStages.ts'
+import { SAMPLES as LINE_IMAGES } from './lineImages.ts'
 import { SAMPLES as APPROACH } from './approach.ts'
 import { SAMPLES as PATHS_AND_EDGES } from './pathsAndEdges.ts'
 import { SAMPLES as EXPANSION } from './expansion.ts'
@@ -230,7 +231,7 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   AROUND_ZEROS,
   ZEROS,
   // 5 次元から 2 段で透視する
-  ND_STAGES,
+  ND_STAGES, LINE_IMAGES,
   // 足した番号を開いて見る
   OPENED,
   // テンソルを使う題材: 状態の分割・応力・ひずみ・注意の重み

@@ -6,6 +6,7 @@
   import { axisShare, lensDistance, ndAxisColor, type NdLens } from './ndFrame'
   import { axisName, DENSE_AXES, isMany, type ManyAxes } from './manyAxes'
   import ManyAxesBar from './ManyAxesBar.svelte'
+  import { depthText, isMixed, type DepthMix } from './ndMix'
   import { holdPeek } from './holdPeek'
   import type { Space } from './types'
 
@@ -36,6 +37,8 @@
     /** 2 段目の透視の奥行きにする座標（undefined なら 1 段だけ）と、段ごとの透視の強さ（%） */
     onSecond: (k: number | undefined) => void
     onStrength: (stage: 1 | 2, v: number) => void
+    /** 奥行きの向き（見えない座標の 1 次結合。ndMix.ts）。undefined ならもとの射影に戻す */
+    onMix: (mix: DepthMix | undefined) => void
     /** 視点の移動（世界の座標の番号 → 量） */
     onEye: (eye: Record<string, number>) => void
     /** 世界の回転と視点を、初めの姿勢に戻す */
@@ -55,7 +58,7 @@
     /** 狭い画面で、その札が［座標を保つ｜透視］・世界の回転の欄に重なっている（閉じるまで出さない） */
     covered: boolean
   }
-  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onSecond, onStrength, onEye, onHome, onMany, onSliceAt, onTour, onSix, comparing, onCompare, covered }: Props = $props()
+  let { flat, view, space, onDims, onLook, measuring, onMeasure, onPeek, onRange, onTurn, onEqual, lens, half, onPlane, onDepth, onSecond, onStrength, onMix, onEye, onHome, onMany, onSliceAt, onTour, onSix, comparing, onCompare, covered }: Props = $props()
 
   let open = $state(false)
   let root = $state<HTMLElement>()
@@ -81,9 +84,28 @@
   const second = $derived(view && secondDepth(space, view))
   /** 透視の強さを動かしているときの段 */
   const stage = $derived(behind.length === 0 ? 0 : chosen === 'k1' ? 1 : chosen === 'k2' && second !== undefined ? 2 : 0)
-  const plane = $derived(stage || planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
+  /** 奥行きの向きに混ぜる座標の角を動かしているとき、その座標 */
+  const hidden = $derived(view && !isMany(view) ? [depth, ...observedAxes(space, view.n).slice(3).filter((k) => k !== depth)] : [])
+  const mixing = $derived(chosen[0] === 'm' && hidden.slice(1).includes(Number(chosen.slice(1))) ? chosen.slice(1) : null)
+  const mixed = $derived(isMany(view) ? !!view?.mix : isMixed(view, hidden))
+  const coordText = (k: number) => (isMany(view) ? axisName(k) : prettyName(coordName(k)))
+  /** 向きの式と、倍率 */
+  const mixText = $derived(lens && (mixed || mixing) ? `${depthText(lens.world[lens.depth], coordText, lens.at)}` : '')
+  const setMix = (k: number, deg: number) => onMix({ ...view?.mix, at: { ...view?.mix?.at, [k]: deg } })
+  /** 軸が多いとき: 0 にした座標は外し、無くなればもとの射影 */
+  const mixMany = (k: number, deg: number) => {
+    const all: Record<string, number> = { ...view?.mix?.at, [k]: deg }
+    const at = Object.fromEntries(Object.entries(all).filter(([, a]) => a !== 0))
+    onMix(Object.keys(at).length > 0 ? { at } : undefined)
+  }
+  const factorText = $derived.by(() => {
+    if (!lens || !(lens.distance > 0)) return '1（遠近感なし）'
+    const two = lens.second && ` − ${coordText(lens.second.depth)}′/${+lens.second.distance.toPrecision(3)}`
+    return `1/(1 − d/${+lens.distance.toPrecision(3)}${two ?? ''})`
+  })
+  const plane = $derived(stage || mixing || planes.some((p) => p.key === chosen) || (!chosen.includes('.') && view && observedAxes(space, view.n).includes(Number(chosen))) ? chosen : (planes[2]?.key ?? ''))
   /** 動かしている物: 座標の組（回す面）か、1 つの座標（視点を動かす向き） */
-  const eye = $derived(stage || plane.includes('.') ? null : plane)
+  const eye = $derived(stage || mixing || plane.includes('.') ? null : plane)
   const angle = $derived(eye ? (view?.eye?.[eye] ?? 0) : (view?.turn?.[plane] ?? 0))
   const turned = $derived(!!view?.turn || !!view?.eye)
   const lines = $derived(view && !isMany(view) ? observedAxes(space, view.n).map((k) => ({ key: `${k}`, name: prettyName(coordName(k)) })) : [])
@@ -97,6 +119,13 @@
       onSecond(k)
       e.currentTarget.value = chosen
       onPlane(chosen.includes('.') ? chosen : null)
+      return
+    }
+    if (v === 'flip') {
+      // 見えない座標が 1 つだけの 4 次元: 選べる向きは正と負の 2 つ
+      if (view?.mix?.at[depth] === 180) onMix(undefined)
+      else setMix(depth, 180)
+      e.currentTarget.value = chosen = plane
       return
     }
     if (v.startsWith('d')) {
@@ -177,7 +206,7 @@
     </div>
   </div>
   {#if isMany(view)}
-    <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} />
+    <ManyAxesBar {view} {space} {half} {onTurn} {onEqual} {onMany} {onSliceAt} onMix={mixMany} />
   {:else}
   <div class="nd-look nd-turn" title="世界全体を回すか、視点を動かす。式の点は動かない">
     <select value={plane} onchange={pick} aria-label="世界を回す面・視点を動かす向き{behind.length > 0 ? '・奥行きにする座標・2 段目の透視' : ''}">
@@ -185,12 +214,18 @@
       <optgroup label="視点を動かす">{#each lines as p (p.key)}<option value={p.key}>視点 {p.name}{view.eye?.[p.key] ? ' ●' : ''}</option>{/each}</optgroup>
       {#if behind.length > 0}<optgroup label="奥行きにする座標（透視の向き）">{#each behind as k (k)}<option value="d{k}">奥行き {prettyName(coordName(k))}{k === depth ? ' ✓' : ''}</option>{/each}</optgroup>
         <optgroup label="2 段目の透視（1 段目の像をもう一度写す）"><option value="s">2 段目 なし{second === undefined ? ' ✓' : ''}</option>{#each behind.filter((k) => k !== depth) as k (k)}<option value="s{k}">2 段目 {prettyName(coordName(k))}{k === second ? ' ✓' : ''}</option>{/each}</optgroup>
-        <optgroup label="透視の強さ"><option value="k1">強さ 1 段目</option>{#if second !== undefined}<option value="k2">強さ 2 段目</option>{/if}</optgroup>{/if}
+        <optgroup label="奥行きの向き（見えない座標を混ぜる）">{#each hidden.slice(1) as k (k)}<option value="m{k}">向き {prettyName(coordName(k))}{view.mix?.at[k] ? ' ●' : ''}</option>{/each}</optgroup>
+        <optgroup label="透視の強さ"><option value="k1">強さ 1 段目</option>{#if second !== undefined}<option value="k2">強さ 2 段目</option>{/if}</optgroup>
+      {:else}<optgroup label="奥行きの向き"><option value="flip">向きを逆に{mixed ? ' ●' : ''}</option></optgroup>{/if}
     </select>
     {#if stage}
       {@const strength = stage === 1 ? strengthOf(view) : strength2Of(view)}
       <input type="range" min="0" max="100" step="1" value={strength} aria-label="{stage} 段目の透視の強さ" title={strength > 0 ? `視点までの距離 D = ${+lensDistance(strength, half).toPrecision(3)}` : '透視なし'} oninput={(e) => onStrength(stage, e.currentTarget.valueAsNumber)} />
       <output>{Math.round(strength)}%</output>
+    {:else if mixing}
+      {@const deg = view.mix?.at[mixing] ?? 0}
+      <input type="range" min="-180" max="180" step="1" value={deg} aria-label="奥行きの向きに {prettyName(coordName(Number(mixing)))} を混ぜる角" title="0° なら混ぜない。90° なら {prettyName(coordName(Number(mixing)))} だけ。長さはいつも 1" oninput={(e) => setMix(Number(mixing), e.currentTarget.valueAsNumber)} />
+      <output>{Math.round(deg)}°</output>
     {:else if eye}
       <input type="range" min={-half} max={half} step={half / 100} value={angle} aria-label="視点の位置" oninput={(e) => onEye({ ...view.eye, [eye]: e.currentTarget.valueAsNumber })} />
       <output>{+angle.toPrecision(3)}</output>
@@ -199,7 +234,8 @@
       <output>{Math.round(angle)}°</output>
     {/if}
     <button class="tool" title="見ている {view.n} 本の軸を、画面の中で同じ長さに見せる" onclick={onEqual}>等長</button>
-    <button class="tool" title="世界の回転と視点を戻す" aria-label="世界の回転と視点を戻す" disabled={!turned} onclick={onHome}>⟲</button>
+    {#if mixing}<button class="tool" title="もとの射影に戻す" aria-label="奥行きの向きをもとの射影に戻す" disabled={!view.mix} onclick={() => onMix(undefined)}>⟲</button>
+    {:else}<button class="tool" title="世界の回転と視点を戻す" aria-label="世界の回転と視点を戻す" disabled={!turned} onclick={onHome}>⟲</button>{/if}
   </div>
   {#if lens}
     <ul class="nd-look nd-share" aria-label="軸ごとの、画面に見えている割合">
@@ -211,6 +247,11 @@
       {/each}
     </ul>
   {/if}
+  {/if}
+  {#if mixText}
+    <!-- 欄のいちばん下に足すので、出入りしても、上の欄の位置は変わらない -->
+    <p class="nd-look nd-mix" title="見えない座標の 1 次結合 d を奥行きにした射影。係数の 2 乗の和は 1。点の座標の値は変わらず、像の倍率だけが変わる"><span><b>奥行き {mixText}</b><small>像 = 画面の座標 × {factorText}</small></span>
+      <button class="tool" onclick={() => onMix(undefined)} disabled={!view.mix}>もとの射影</button></p>
   {/if}
 {/if}
 
@@ -247,6 +288,11 @@
   .nd-share li { width: 24px; text-align: center }
   /* 薄い所も軸の色にする（画面に出ていない軸も、どの色の座標か分かる） */
   .nd-share i { display: block; height: 5px; border-radius: 2px; background: linear-gradient(currentColor, currentColor) 0 0 / calc(var(--share) * 100%) 100% no-repeat, color-mix(in srgb, currentColor 28%, transparent) }
+  .nd-mix { top: 180px; gap: 6px; margin: 0; padding: 2px 4px 2px 10px; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box; font-variant-numeric: tabular-nums }
+  .nd-mix span { min-width: 0 }
+  .nd-mix b, .nd-mix small { display: block; overflow-wrap: anywhere }
+  .nd-mix small { font-size: 12px; font-weight: 400; color: var(--muted) }
+  .nd-mix .tool { flex: none }
   .tool { height: 32px; min-width: 32px; padding: 0 6px }
   .tool:disabled { opacity: 0.35; cursor: default }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px }

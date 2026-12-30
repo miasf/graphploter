@@ -187,6 +187,9 @@
   import ComplexMore from './lib/ComplexMore.svelte'
   import { newMore } from './lib/complexMore'
   import MultiCard from './lib/MultiCard.svelte'
+  import LineImageCard from './lib/LineImageCard.svelte'
+  import { savedLines, type Point as LinePoint, type Stroke } from './lib/lineImage'
+  import { joinValues, lineMapOf, type LineMap } from './lib/lineImageSource'
   import { firstPoint, pointText, valueAsk } from './lib/multiPoint'
   import BranchCard from './lib/BranchCard.svelte'
   import PreimageCard from './lib/PreimageCard.svelte'
@@ -225,7 +228,7 @@
   import { worldPoints } from './lib/ndSamples'
   import NdSix from './lib/NdSix.svelte'
   import { NARROW_SIX } from './lib/ndSix'
-  import { DEPTH_4D, strengthOf, enter, observed, observedAxes, parseView, worldMatrix, type NdView } from './lib/ndView'
+  import { DEPTH_4D, strengthOf, enter, observed, observedAxes, parseView, lensMatrix, type NdView } from './lib/ndView'
   import { activeAxes, axisName, cubeLines, equalTurn, isMany, manySettings, wideAxes, wideLens, wideWorld, type ManyAxes } from './lib/manyAxes'
   import { boxLines, equalAxes, lensDistance, ndFrame, type NdLens } from './lib/ndFrame'
   import { regionBounds, regionLines, screenText } from './lib/regionFrame'
@@ -237,6 +240,7 @@
   import { ownSpace, search as searchOrigins, sectionOf as sectionOfOrigin, tell as tellOrigins, worldOf, type NdOrigins, type Told } from './lib/ndFiber'
   import OriginList from './lib/OriginList.svelte'
   import { secondLens, stageLines, stagesOf } from './lib/ndStages'
+  import { isMixed, type DepthMix } from './lib/ndMix'
   import { DRAG_SLOP, dropPosition, folderSpan, orderOf, placeBlock, placeItem, restoreOrder, sameOrder, stepFolder, stepItem, type DropRow, type Order } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -2052,6 +2056,7 @@
       // 自動で決めた等値面の値も書く（表示範囲を変えてから保存しても、同じ面が開く）
       multiRow: it.multiRow && { ...it.multiRow, c: multiLevelCache.get(it.id)?.levels.map((l, k) => it.multiRow!.c[k] ?? l.c) ?? it.multiRow.c },
       shadow: it.shadow,
+      lines: it.lines,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -2362,6 +2367,7 @@
       complexShadow: readShadow(si.complexShadow),
       multiRow: savedMultiRow(si.multiRow),
       shadow: savedShadow(si.shadow),
+      lines: savedLines(si.lines),
       declared: restoredBound(si.declared),
       spanned: restoredSpanBound(si.spanned),
       joined: si.joined === true ? true : undefined,
@@ -2731,7 +2737,7 @@
     }
     if (changed.includes('rotation') || changed.includes('rotGroup')) viewerFor(it.id)?.clearRotationTrail(it.id)
     // 色・濃さ・太さだけなら、計算し直さない
-    const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'valueColors', 'volumeLook', 'cutDepth', 'bands', 'visible', 'folder', 'rotRates', 'shadow']
+    const look = ['color', 'backColor', 'opacity', 'lineWidth', 'paintRange', 'valueColors', 'volumeLook', 'cutDepth', 'bands', 'visible', 'folder', 'rotRates', 'shadow', 'lines']
     if (changed.some((k) => !look.includes(k)) || (it.visible && it.stale)) schedule(it, 0)
     if (integralItem(it)) updateIntegral(it, 0)
   }
@@ -6867,7 +6873,7 @@
   function duplicateItem(item: PlotItem) {
     // 積分の図は写さない（図のために隠した印・進み具合も要らない）
     const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, mapCoordRow: _row, inlineRegionsShown: _inline, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
-    const copy = newItem(saved.latex, { ...structuredClone(saved), shadow: savedShadow({ ...saved.shadow, open: undefined }), mapCoord: mapOf(item)?.id })
+    const copy = newItem(saved.latex, { ...structuredClone(saved), shadow: savedShadow({ ...saved.shadow, open: undefined }), lines: savedLines({ ...saved.lines, open: undefined }), mapCoord: mapOf(item)?.id })
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
     // 数の欄の式（文書 20 の PF2）も写すので、写した行の結果を作る
@@ -12638,7 +12644,7 @@
     const size = rotDims(Math.max(space.dims, v.n, 1 + Math.max(...space.axes)))
     const seen = observedAxes(space, v.n, v.depth)
     const second = secondLens(space, v, look, ndHalf)
-    return { world: worldMatrix(space, v, size), axes: space.axes, depth: seen[3], distance, ...(second ? { second } : {}), at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (v.eye?.[k] ?? 0) : 0)) }
+    return { world: lensMatrix(space, v, size), axes: space.axes, depth: seen[3], distance, ...(second ? { second } : {}), at: Array.from({ length: size }, (_, k) => (seen.includes(k) ? (v.eye?.[k] ?? 0) : 0)) }
   }
   /** 座標の番号 → 範囲（画面の 3 座標は表示範囲、隠れた座標は ±ndHalf）。見ていない座標は無し */
   const ndRanges = $derived.by((): Record<number, readonly [number, number]> => {
@@ -13127,7 +13133,13 @@
     viewer?.setPickExtra(null)
   }
   /** 札の、段ごとの像と倍率（押した窓の見方で） */
-  const originStages = (p: readonly number[]) => (ndOrigin ? stageLines(p, stagesOf(ndOrigin.lens, worldOf(ndOrigin.o, p), ndOrigin.seen), ndName) : [])
+  const originStages = (p: readonly number[]) => (ndOrigin ? stageLines(p, stagesOf(ndOrigin.lens, worldOf(ndOrigin.o, p), ndOrigin.seen), originName) : [])
+  /** 札での座標の名前。奥行きの向きを変えていれば、奥行きは d、ほかの見えない座標は w′（向きに垂直な座標） */
+  function originName(k: number): string {
+    const o = ndOrigin!
+    const hidden = [o.lens.depth, ...o.seen.filter((j) => !o.lens.axes.includes(j) && j !== o.lens.depth)]
+    return !hidden.includes(k) || !isMixed(ndView, hidden) ? ndName(k) : k === o.lens.depth ? 'd' : `${ndName(k)}′`
+  }
   const placeOrigins = (el: HTMLElement) => viewer?.setPickExtra(el)
   function pickOrigins(item: PlotItem, seq: number, pt: [number, number, number], show: () => void, say: (note: string) => void, fromRight = false) {
     dropOrigins()
@@ -13235,11 +13247,20 @@
     if (!next.eye || Object.keys(next.eye).length === 0) delete next.eye
     if (!next.range) delete next.range
     if (next.second === undefined) delete next.second
+    if (!next.mix) delete next.mix
     ndView = next
     redrawWorld()
   }
   /** 世界全体を回す（度）。全部の行・軸・格子・外枠が一緒に回る。行の回転角は変えない */
   const setWorldTurn = (turn: Record<string, number>) => changeNdView({ turn: Object.fromEntries(Object.entries(turn).filter(([, a]) => a !== 0)) })
+  /** 奥行きの向き（見えない座標の 1 次結合。ndMix.ts）。選ぶと透視にし、もとに戻すと、選ぶ前の見方（隠れた座標を落とすだけなら、それ）に戻す */
+  function changeDepthMix(mix: DepthMix | undefined) {
+    if (!ndView) return
+    if (!mix) return changeNdView({ mix: undefined, ...(ndView.mix?.from === 'keep' ? { look: 'keep' as const } : {}) })
+    setMeasuring(false)
+    const from = ndView.mix ? ndView.mix.from : ndView.look === 'keep' ? ('keep' as const) : undefined
+    changeNdView({ mix: { at: { ...mix.at }, ...(from ? { from } : {}) }, look: 'lens' })
+  }
   /** 軸が多いとき（manyAxes.ts）の項目を変える。画面の軸・色・影は、図を作り直す */
   function changeMany(change: Partial<ManyAxes>) {
     if (!ndView) return
@@ -14036,6 +14057,62 @@
       }
       return null
     }))
+  }
+
+  // ---- 定義域に描いた線の像（lib/lineImage.ts・lineImageSource.ts・LineImageCard.svelte） ----
+
+  /** 「s ∈ ℂ」の行で複素数と決めた文字 */
+  const complexNamed = $derived.by(() => {
+    const rows = items.flatMap((it) => (!isAux(it) && /\\in\b/.test(it.latex) && /C/.test(it.latex) ? [it.latex] : []))
+    return rows.length === 0 ? [] : [...'abcdghkmnpqrstuvxyz'].filter((a) => declaresComplex(rows, a))
+  })
+  /** 線を描ける写像の行なら、その読み方 */
+  function lineMap(item: PlotItem): LineMap | null {
+    if (item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
+    return lineMapOf(item.latex, (letter) => complexNamed.includes(letter))
+  }
+  /** 札を開いている行 */
+  const lineCard = $derived.by(() => {
+    const item = items.find((it) => it.lines?.open && it.visible)
+    const map = item && lineMap(item)
+    return item?.lines && map ? { item, map, lines: item.lines } : null
+  })
+  let lineReady = $state(0)
+  function openLines(item: PlotItem | null) {
+    for (const it of items) if (it.lines?.open && it !== item) it.lines = savedLines({ ...$state.snapshot(it.lines), open: undefined })
+    if (!item) return
+    if (multiCardId !== null) closeMultiCard()
+    openShadow(null)
+    item.lines = { strokes: item.lines?.strokes ?? [], open: true }
+  }
+  const setStrokes = (item: PlotItem, strokes: Stroke[]) => (item.lines = { ...item.lines, strokes })
+  const lineDefs = (item: PlotItem, map: LineMap) => `${currentDefinitions(item, false)}${map.own ? `\n${map.own}` : ''}`
+  /** 値の決まる物の全部。同じなら、像は計算し直さない（使わないスライダーは入れない） */
+  function lineStamp(item: PlotItem, map: LineMap): string {
+    const used = Object.entries(currentParams()).filter(([n]) => item.usedParams.includes(n) || item.params.includes(n))
+    return JSON.stringify([lineReady, map.asks, lineDefs(item, map), used])
+  }
+  /** 点ごとの、全部の成分の値 */
+  function lineValues(item: PlotItem, map: LineMap, points: LinePoint[]) {
+    const [defs, params] = [lineDefs(item, map), currentParams()]
+    const got: ([number, number] | null)[][] = []
+    for (const source of map.asks) {
+      const one = planeValues({ source, defs, params }, points, () => lineReady++)
+      if (!one || 'error' in one) return one
+      got.push(one.ok)
+    }
+    return joinValues(got)
+  }
+  /** 定義域の図の範囲: ℂ・(x, y) は見えている範囲、媒介変数 (u, v) は行の範囲 */
+  function lineRect(item: PlotItem, map: LineMap): readonly [number, number, number, number] {
+    if (map.complex || (map.args[0] === 'x' && map.args[1] === 'y')) return complexRect
+    const ends = map.args.map((a, k) => {
+      const r = rangesOf(item)[a] ?? rangesOf(item)[k === 0 ? 'u' : 'v']
+      const b = r && evalBounds(r, currentParams(), () => lineReady++, currentDefinitions(item))
+      return b && 'min' in b ? [b.min, b.max] : null
+    })
+    const [u, v] = [ends[0] ?? [complexRect[0], complexRect[1]], ends[1] ?? [complexRect[2], complexRect[3]]]
+    return [u[0], u[1], v[0], v[1]]
   }
 
   // ---- 射影と断面の並べ見（文書 44 の CN9・CN10。lib/shadowSection.ts・ShadowCard.svelte） ----
@@ -15442,6 +15519,8 @@
             }}
             cutRange={[space.sliceMin, space.sliceMax]}
             onSpan={(k, span) => setSpan(item, k, span)}
+            linesOpen={!!item.lines?.open}
+            onLines={lineMap(item) ? () => openLines(item.lines?.open ? null : item) : undefined}
             onShadow={() => { if (multiCardId !== null) closeMultiCard(); openShadow(shadowId === item.id ? null : item) }}
             onComplexRow={(on) => setComplexRow(item, on)}
             onComplexView={(view) => setComplexView(item, { view })}
@@ -15764,7 +15843,27 @@
     {#if ndSix && ndLens && ndView && !isMany(ndView) && !viewerError}
       <NdSix lens={ndLens} half={ndHalf} view={ndView} {space} width={viewerW} height={viewerH} onTurn={setWorldTurn} onClose={() => (ndSix = false)} />
     {/if}
-    {#if shadowView && !viewerError}
+    {#if lineCard && !viewerError}
+      {@const { item: lItem, map: lMap, lines: lLines } = lineCard}
+      {#key lItem.id}
+        <LineImageCard
+          index={items.indexOf(lItem) + 1}
+          map={lMap}
+          lines={lLines}
+          rect={lineRect(lItem, lMap)}
+          equal={lMap.complex || (lMap.args[0] === 'x' && lMap.args[1] === 'y')}
+          stamp={lineStamp(lItem, lMap)}
+          width={viewerW}
+          height={viewerH}
+          values={(points) => lineValues(lItem, lMap, points)}
+          {dark}
+          onStrokes={(strokes) => setStrokes(lItem, strokes)}
+          undo={undoInfo}
+          onUndo={undoStep}
+          onClose={() => openLines(null)}
+        />
+      {/key}
+    {:else if shadowView && !viewerError}
       {@const { item: sItem, base: sBase, placed: sPlaced } = shadowView}
       {#key sItem.id}
         <ShadowCard
@@ -16705,7 +16804,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} stages={originStages} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth, ...(ndView?.second === depth ? { second: observedAxes(space, ndView.n, ndView.depth)[3] } : {}) })} onSecond={(second) => { if (second !== undefined) setMeasuring(false); changeNdView({ second, ...(second !== undefined ? { look: 'lens' as const } : {}) }) }} onStrength={(stage, v) => { setMeasuring(false); changeNdView(stage === 1 ? { strength: v } : { strength2: v }) }} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth, ...(ndView?.second === depth ? { second: observedAxes(space, ndView.n, ndView.depth)[3] } : {}) })} onSecond={(second) => { if (second !== undefined) setMeasuring(false); changeNdView({ second, ...(second !== undefined ? { look: 'lens' as const } : {}) }) }} onStrength={(stage, v) => { setMeasuring(false); changeNdView(stage === 1 ? { strength: v } : { strength2: v }) }} onMix={changeDepthMix} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} second={ndLens?.second} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}

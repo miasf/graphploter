@@ -17,7 +17,7 @@ export interface Snap {
 /** 番号のついた組の並び（グループ・座標系・フォルダ） */
 const LISTS = ['groups', 'coordSystems', 'folders'] as const
 /** 中の項目ごとに分けて比べる物（行の札の、開いているかだけの変化などを見分ける） */
-const NESTED = new Set(['shadow', 'complexRow', 'multiRow', 'looks'])
+const NESTED = new Set(['shadow', 'lines', 'complexRow', 'multiRow', 'looks'])
 /** 覚えない項目（グラフの名前・マウスの操作・保存の形の印） */
 const SKIP = new Set(['title', 'version', 'rotOwn', 'odeT0', 'controlMode'])
 
@@ -110,7 +110,7 @@ const lookOnly = (path: string) => {
 }
 /** 開いている・畳んでいるだけの項目（値ではないので、それだけでは段にしない。行・フォルダごと消えた・戻ったときは一緒に戻す） */
 const openOnly = (path: string) =>
-  path === 'g/sliceInset' || /^folders\/\d+\/collapsed$/.test(path) || /^row\/\d+\/(showSequenceTable|shadow\/open|complexRow\/more)$/.test(path) || lookOnly(path)
+  path === 'g/sliceInset' || /^folders\/\d+\/collapsed$/.test(path) || /^row\/\d+\/(showSequenceTable|shadow\/open|lines\/open|complexRow\/more)$/.test(path) || lookOnly(path)
 /** 2D で動かした画面（3D の視点と同じく、それだけでは段にしない） */
 const screenPath = (path: string) => path === 'g/view2d' || path === 'g/deep'
 /** これが変わると画面が合わせ直される（前の画面も一緒に覚える） */

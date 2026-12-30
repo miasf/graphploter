@@ -33,6 +33,7 @@ const ROW_KEYS: [RegExp, string][] = [
   [/^folder$/, 'フォルダ'],
   [/^shadow$/, '射影と断面の札'],
   [/^(complexRow|complexMode|complexZ)$/, '複素数の見方'],
+  [/^lines$/, '定義域に描いた線'],
   [/^multiRow$/, '多変数の見方'],
   [/^(riemann|integral\w*)$/, '積分の図'],
   [/^(pane|place)$/, '小窓'],

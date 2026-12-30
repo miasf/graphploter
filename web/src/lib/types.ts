@@ -704,6 +704,8 @@ export interface PlotItem extends PlotStyle {
   multiRow?: import('./multiRow').MultiRow
   /** 射影と断面の札（ShadowCard.svelte）の、開いているか・選んだ点・切る向き（shadowState.ts）。保存する */
   shadow?: import('./shadowState').ShadowState
+  /** 定義域に描いた線（lineImage.ts。写像の行の ⚙「定義域に線を描く」）と、札を開いているか。保存する */
+  lines?: import('./lineImage').Lines
   /** この式だけの断面の値（座標の名前 → 値）。無い座標は次元の設定の断面の値を使う */
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */

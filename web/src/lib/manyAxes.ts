@@ -6,6 +6,7 @@
 
 import { givensAngles } from './flatTilt.ts'
 import { equalAxes, projectSegment, type NdLens } from './ndFrame.ts'
+import { mixRow } from './ndMix.ts'
 import type { NdView } from './ndView.ts'
 import type { Space } from './types.ts'
 
@@ -83,6 +84,7 @@ export function turnsOf(view: NdView): [number, number, number][] {
 export function activeAxes(space: Shown, view: NdView): number[] {
   const out = [...wideAxes(space, view), depthAxis(space, view)]
   for (const [i, j] of turnsOf(view)) for (const k of [i, j]) if (!out.includes(k)) out.push(k)
+  mixRow(view.n, depthAxis(space, view), wideAxes(space, view), view.mix).forEach((c, k) => { if (c !== 0 && !out.includes(k)) out.push(k) })
   return out
 }
 
@@ -93,8 +95,8 @@ export function wideLens(space: Shown, view: NdView, distance: number): NdLens {
   const turns = turnsOf(view).map(([i, j, a]) => [i, j, Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)])
   const world: number[][] = Array.from({ length: view.n }, () => [])
   for (const a of [...axes, depth]) {
-    const row = Array<number>(view.n).fill(0)
-    row[a] = 1
+    // 奥行きの行は、向き（ndMix.ts）から始める
+    const row = a === depth ? mixRow(view.n, depth, axes, view.mix) : Array.from({ length: view.n }, (_, k) => (k === a ? 1 : 0))
     // 行 eₐᵀ G_K … G_1 を、最後の回転から順に掛ける
     for (let k = turns.length - 1; k >= 0; k--) {
       const [i, j, c, s] = turns[k]
