@@ -11,7 +11,9 @@
 //! 根の番号は [`track`] が、刻みごとに確かめて続ける。行は、宣言の書き直し（`declare.rs`）より先に [`find`] が見つけ、`@braids(0)` に替える
 //! （[`crate::generic::install`]）。描くのは [`row`]。画面は、使う行（係数・道・範囲の行）を一緒に渡す（web/src/lib/views/braidRows.ts）
 
+pub(crate) mod circuits;
 mod enclosed;
+pub(crate) mod lifts;
 mod track;
 
 use std::cell::RefCell;
@@ -127,10 +129,19 @@ struct Given {
     line: String,
 }
 
+/// 右辺が、道の名前 γ₁, γ₂, … だけの積か（$z=\gamma_1*\gamma_2$。ほかの $z=\dots$ は面・値の行）
+fn looped(body: &str) -> bool {
+    Scan::new(body).is_some_and(|s| {
+        let n = s.names();
+        !n.is_empty() && n.iter().all(|n| n.trim_end_matches(|c: char| c.is_ascii_digit()) == "gamma") && !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Rel(_) | Tok::Comma)))
+    })
+}
+
 fn given(line: &str, params: &Params) -> Option<Given> {
     let parts = parts_of(line);
     let (first, rest) = parts.split_first()?;
-    let (left, body) = equation(first)?;
+    // 範囲つきの道 γ(t)=e^{it}, 0≤t≤2π は、範囲の入った場合分けの文で届く
+    let (left, body) = equation(first).or_else(|| first.split_once('=').filter(|(_, b)| b.trim().starts_with("@cases(")))?;
     let s = Scan::new(left)?;
     let Tok::Var(name) = s.tok(0)? else { return None };
     let arg = match s.len_tokens() {
@@ -141,8 +152,13 @@ fn given(line: &str, params: &Params) -> Option<Given> {
         },
         _ => return None,
     };
-    if params.contains_key(name) || coord_index(name).is_some() {
+    if params.contains_key(name) || coord_index(name).is_some() && !looped(body) {
         return None;
+    }
+    let cased = body.trim().strip_prefix("@cases(").and_then(|b| b.strip_suffix(')')).map(parts_of).filter(|v| v.len() == 2 && arg.is_some());
+    let cased = cased.and_then(|v| Some((v[0].clone(), range(&v[1], params).filter(|r| Some(&r.0) == arg.as_ref())?)));
+    if let Some((own, span)) = cased.filter(|_| rest.is_empty()) {
+        return Some(Given { name: name.clone(), arg, body: own, span: Some(span), line: line.into() });
     }
     let spans: Vec<_> = rest.iter().map(|r| range(r, params)).collect::<Option<_>>()?;
     (spans.len() < 2).then(|| Given { name: name.clone(), arg, body: body.trim().into(), span: spans.into_iter().next(), line: line.into() })

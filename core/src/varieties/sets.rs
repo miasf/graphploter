@@ -135,7 +135,7 @@ fn spelled(point: &str) -> Option<String> {
 }
 
 /// 文の中の $\{t(1,i)\mid t\in\mathbb C\}$ を $\{(t\cdot1,t\cdot i)\mid\dots\}$ に（所属の行・定義の行。前は t の呼び出しと読んで、$(1,i)$ が入らないと答えていた）
-pub(super) fn opened(line: &str) -> Option<String> {
+pub(crate) fn opened(line: &str) -> Option<String> {
     let mut now = line.to_string();
     let (mut from, mut any) = (0, false);
     while let Some(a) = now[from..].find('⦃').map(|k| from + k) {

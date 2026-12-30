@@ -12,6 +12,7 @@
 //! | [`circles`] | 半径が文字の円 $\lvert z\rvert=\varepsilon$ の上の積分（$0<\varepsilon<1$ などの行を使い、無ければ場合に分ける） |
 //! | [`carried`] | 経路に沿って続けた $\sqrt z$・$\log z$ の終わりの値 |
 //! | [`flow`] | 係数・初めの値が複素数の、線形の微分方程式の解の値 |
+//! | [`cuts`] | 零点の集合を回した平面・複素の直線で切る行、閉路の置換、入力ごとの値の個数、引き戻した計量（[`crate::views::complex_cuts`]） |
 //! | [`time`] | 複素の時間の微分方程式の解の値 $w(i)$・経路 $C$ に沿って続けた $w(C(2\pi))$ |
 //! | [`deform`] | 下付きがスライダーの経路 $\gamma_s$・経路の和 $(1-s)\gamma_0+s\gamma_1$・範囲つきの組の曲線・動く経路の上の積分の等式 |
 //! | [`coords`] | $\bar z$ を書いていない $\frac\partial{\partial z_1}(z_1z_2)$・$\partial_z\lvert z\rvert^2$ |
@@ -39,6 +40,7 @@ mod analysis_words;
 mod carried;
 pub(crate) mod circles;
 mod conjugate;
+mod cuts;
 mod coords;
 mod deform;
 mod elliptic;
@@ -138,7 +140,7 @@ struct Edit {
 }
 
 type Step = fn(&Page, &[String]) -> Result<Edit, String>;
-const STEPS: &[Step] = &[algebraic_sets::read, analysis_words::read, limit_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
+const STEPS: &[Step] = &[cuts::read, algebraic_sets::read, analysis_words::read, limit_words::read, written_maps::read, deform::read_names, deform::read_paths, deform::read_parts, deform::read_values, deform::read_always, laurent::read, radius::read, conjugate::read, sphere::read, elliptic::read, jacobian::read, circles::read, time::read, carried::read, flow::read, coords::read, plane_maps::read];
 
 /// 行 `src`（改行区切り）とこれから読む行 `rows` を直す。返すのは直した `src`（どこも変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {

@@ -130,12 +130,14 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
     // 画面が、見せ方の並びと ⚙ に使う: 今の見せ方と、文字の数・上限と文字の名前
     let knobs = vec![Knob { key: MODE, name: mode.into(), value: t.n() as f64, slider: None }, Knob { key: LIMIT, name: t.faces().join(","), value: limit(row), slider: None }];
     if mode.is_empty() {
+        // 入力と出力を入れ替えたときの値の個数（w² = z・w = e^z）
+        let ways = crate::expand::isolated(|| super::complex_cuts::both_ways(&t.gap, &t.vars, row.params));
         return match shaped {
-            Shaped::No => ("complex_zeros", Shaped::Over(Scene { knobs, ..Scene::default() })),
-            Shaped::Over(s) => (feature, Shaped::Over(with(s, knobs))),
-            Shaped::Scene(s) => (feature, Shaped::Scene(with(s, knobs))),
-            Shaped::Recast(x, s) => (feature, Shaped::Recast(x, with(s, knobs))),
-            Shaped::Rewrite(x) => (feature, Shaped::Recast(x, Scene { knobs, ..Scene::default() })),
+            Shaped::No => ("complex_zeros", Shaped::Over(Scene { knobs, notes: ways.into_iter().collect(), ..Scene::default() })),
+            Shaped::Over(s) => (feature, Shaped::Over(with(told(s, ways), knobs))),
+            Shaped::Scene(s) => (feature, Shaped::Scene(with(told(s, ways), knobs))),
+            Shaped::Recast(x, s) => (feature, Shaped::Recast(x, with(told(s, ways), knobs))),
+            Shaped::Rewrite(x) => (feature, Shaped::Recast(x, Scene { knobs, notes: ways.into_iter().collect(), ..Scene::default() })),
             other => (feature, other),
         };
     }
@@ -159,6 +161,11 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
             ("complex_zeros", Shaped::Scene(s))
         }
     }
+}
+
+fn told(mut s: Scene, note: Option<String>) -> Scene {
+    note.into_iter().for_each(|n| s.note(n));
+    s
 }
 
 fn with(mut s: Scene, knobs: Vec<Knob>) -> Scene {
