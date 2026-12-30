@@ -3296,16 +3296,17 @@ class Converter {
       const setEnd = compared || bare !== null ? null : setRangeEnd(this.toks, inAt + 1, pair)
       if (bare !== null) {
         // n・k などの番号の文字は整数（∀n≥1 と同じ決まり）
-        if (vs.every((v) => /^[i-nN]$/.test(v))) span = '∈ℤ'
+        // 数列の番号 ∀n a_n>0 は、範囲を書かずに渡す（計算エンジンが、数列の初めの番号から読む）
+        if (vs.every((v) => /^[i-nN]$/.test(v))) span = vs.length === 1 && inSubscript(this.toks.slice(bare), vs[0]) ? '' : '∈ℤ'
         this.i = bare
       } else if (compared) {
         // 範囲を不等式で書いた ∀ε>0・∃N≥1・∀h≠0（文書 31 の LF1）
-        if (pair) throw usage()
+        if (pair && compared.rel !== '≠') throw usage()
         const edge = new Converter(this.toks.slice(inAt + 1, compared.end)).run().trim()
         // 「正の数 k があって DE = k AB」の k は、番号でなく比例の定数（∃k≠0 と同じく実数）
         const constant = name !== 'forall' && edge === '0' && vs.every((v) => /^[klm]$/.test(v) && !countsWith(this.toks.slice(compared.end), v))
         const whole = vs.every((v) => /^[i-nN]$/.test(v)) && !constant ? 'ℤ∩' : ''
-        span = compared.rel === '≠' ? `∈ℝ∖⦃${edge}⦄` : `∈${whole}${{ '>': `(${edge},∞)`, '≥': `[${edge},∞)`, '<': `(-∞,${edge})`, '≤': `(-∞,${edge}]` }[compared.rel]}`
+        span = pair ? `∈${vs.map(() => '[-∞,∞]').join('×')}∖⦃${edge}⦄` : compared.rel === '≠' ? `∈ℝ∖⦃${edge}⦄` : `∈${whole}${{ '>': `(${edge},∞)`, '≥': `[${edge},∞)`, '<': `(-∞,${edge})`, '≤': `(-∞,${edge}]` }[compared.rel]}`
         this.i = compared.end
       } else if (setEnd !== null) {
         // 項ごとに、所属 k ∈ S の右と同じ書き方で（× の右の {0, 1} を組 (0, 1) と読まない）
@@ -7808,6 +7809,16 @@ function comparedInterval(clause: Token[], relation: (t: Token) => boolean, v: s
   return range
 }
 
+/** 文字 v が、名前の下付き a_n・a_{n+1} の中に出てくるか */
+function inSubscript(toks: Token[], v: string): boolean {
+  return toks.some((t, k) => {
+    if (t !== '_' || !/^[A-Za-z]$/.test(toks[k - 1] ?? '')) return false
+    if (toks[k + 1] !== '{') return toks[k + 1] === v
+    const end = toks.indexOf('}', k + 1)
+    return toks.slice(k + 2, end).includes(v)
+  })
+}
+
 /**
  * 範囲を書かない量化の頭 `\forall x,`・`\exists y (…)`・`\forall x,y:` なら、変数の並びの終わりの位置（文書 33 の TI14）。
  * 並びの続きか本文の始まりかは、名前の次の字句で決める: `\exists y, x=y^2` の x は、次が = なので本文。
@@ -7913,6 +7924,16 @@ function countsWith(toks: Token[], v: string): boolean {
 const MEMBER_SIGNS = new Set(['\\in', '\\notin', '\\ni', '\\subset', '\\subseteq', '\\subsetneq', '\\supset', '\\supseteq', '\\nsubseteq'])
 function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '≥' | '<' | '≤' | '≠'; end: number } | null {
   let at = from
+  // 組 ∀(x,y)≠(0,0): 右も組
+  const group = bracketSpan(toks, from)
+  if (group) {
+    let sign = group.next
+    while (SPACES.has(toks[sign] ?? '')) sign++
+    let start = sign + 1
+    while (SPACES.has(toks[start] ?? '')) start++
+    const right = COMPARISONS[toks[sign]] === '≠' ? bracketSpan(toks, start) : null
+    return right && right.inner.includes(',') ? { at: sign, rel: '≠', end: right.next } : null
+  }
   while (at < toks.length && !COMPARISONS[toks[at]]) {
     if (toks[at] === '\\in' || QUANTIFIERS.has(toks[at]) || toks[at] === '\\left' || toks[at] === '(') return null
     at++

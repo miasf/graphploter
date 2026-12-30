@@ -11,9 +11,63 @@ use crate::parser::{Expr, Formula, Rel, SetE};
 use std::cmp::Ordering;
 
 /// 範囲の文字の、計算の中での名前（x は座標なので、そのままでは文字として残らない）
-const LETTER: &str = "#p";
+pub(crate) const LETTER: &str = "#p";
 
 type End = Option<(Term, bool)>;
+/// 区間の下と上の端（None は無限大。印は端が入るか）
+pub(crate) type Ends = (End, End);
+
+/// 範囲 1 つでの、各点の極限
+pub(crate) struct Piece {
+    pub lo: End,
+    pub hi: End,
+    /// 極限の式（文字は [`LETTER`]）。値が無ければ None
+    pub value: Option<Term>,
+    pub told: String,
+}
+
+impl Piece {
+    pub(crate) fn is_point(&self) -> bool {
+        matches!((&self.lo, &self.hi), (Some(a), Some(b)) if a.0 == b.0)
+    }
+}
+
+/// 集合の内側の点と、入っている端
+pub(crate) fn samples(s: &SetE, params: &Params) -> Vec<Term> {
+    let Some((lo, hi)) = interval(s, params, 0) else { return Vec::new() };
+    let mut out = between(lo.as_ref().map(|e| &e.0), hi.as_ref().map(|e| &e.0)).map_or_else(|_| Vec::new(), Vec::from);
+    out.extend([lo, hi].into_iter().flatten().filter(|e| e.1).map(|e| e.0));
+    out
+}
+
+/// 数直線の区間 1 つの集合か
+pub(crate) fn on_line(s: &SetE, params: &Params) -> bool {
+    interval(s, params, 0).is_some()
+}
+
+pub(crate) fn ends(s: &SetE, params: &Params) -> Option<Ends> {
+    interval(s, params, 0)
+}
+
+/// $\lim_{n\to\infty}f_n(x)$ の、集合 `set` の中の x の範囲ごとの答え（小さい順）。決まらない所があれば None
+pub(crate) fn pieces(limit: &str, var: &str, set: &SetE, params: &Params) -> Option<Vec<Piece>> {
+    let e = crate::parser::parse_with(limit, &crate::expand::names()).ok()?;
+    let e = crate::views::with_members(&crate::expand::current_defs(), params, &e).substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())));
+    let (lo, hi) = interval(set, params, 0)?;
+    let mut out = Vec::new();
+    for part in super::row::of_letter(&e, LETTER, params)? {
+        if meeting(&part, &lo, &hi).ok()?.is_none() {
+            continue;
+        }
+        let (value, told) = match &part.state {
+            Some(State::Value(v)) => (Some(v.clone()), String::new()),
+            Some(s @ (State::Infinite(_) | State::Oscillates | State::Cancels)) => (None, s.told()),
+            _ => return None,
+        };
+        out.push(Piece { lo: inner(&part.lo, &lo, true)?, hi: inner(&part.hi, &hi, false)?, value, told });
+    }
+    (!out.is_empty()).then_some(out)
+}
 
 /// 集合を、区間 1 つに（名前は定義をたどる）
 fn interval(s: &SetE, params: &Params, depth: usize) -> Option<(End, End)> {
@@ -68,7 +122,7 @@ fn meeting(r: &Range, lo: &End, hi: &End) -> Result<Option<Term>, ()> {
 }
 
 /// 行の答えの文。この形でないか、決まらなければ None
-pub(super) fn answer(source: &str, params: &Params) -> Option<String> {
+pub(crate) fn answer(source: &str, params: &Params) -> Option<String> {
     if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "∞"].iter().any(|m| source.contains(m)) {
         return None;
     }

@@ -14,14 +14,14 @@ use crate::exact::{evaluate, without_guess, Outcome};
 use crate::views::set_of_sets::matching;
 
 /// 極限の様子
-enum Found {
+pub(super) enum Found {
     Value(Term),
     /// 無い（理由）
     Nothing(String),
 }
 
 /// 式の文の値か、無いことか
-fn value(page: &Page, text: &str) -> Option<Found> {
+pub(super) fn value(page: &Page, text: &str) -> Option<Found> {
     page.with(text, |t| {
         Ok(match without_guess(|| evaluate(t, page.params)).outcome {
             Outcome::Found(v) => Some(Found::Value(v)),
@@ -44,7 +44,7 @@ fn tail(page: &Page, body: &str, n: &str) -> Option<Found> {
 }
 
 /// 「数列 {a_n}」の中身
-fn inside(subject: &str) -> &str {
+pub(super) fn inside(subject: &str) -> &str {
     let mut s = subject.trim();
     for w in ["数列", "点列", "関数", "級数"] {
         s = s.strip_prefix(w).unwrap_or(s).trim_start();
@@ -60,13 +60,13 @@ fn inside(subject: &str) -> &str {
 }
 
 /// 動く番号の文字
-fn index(body: &str) -> Option<String> {
+pub(super) fn index(body: &str) -> Option<String> {
     let mut found = names(body).into_iter().filter(|v| matches!(v.as_str(), "n" | "m" | "k" | "j" | "l"));
     let n = found.next()?;
     found.next().is_none().then_some(n)
 }
 
-fn verdict(truth: bool, why: String) -> String {
+pub(super) fn verdict(truth: bool, why: String) -> String {
     said(format!("{}（{why}）", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), String::new())
 }
 
@@ -78,6 +78,10 @@ fn sequence(page: &Page, line: &str) -> Option<String> {
     let (rest, converges) = TAILS.iter().find_map(|(w, c)| Some((said.strip_suffix(w)?.trim(), *c)))?;
     let body = inside(subject);
     if body.is_empty() || body.contains(['=', '<', '>', '∀', '∃', '⇒', '⇔', '∧', '∨']) || body.contains("@forall") || body.contains("@exists") {
+        return None;
+    }
+    // 座標の文字が残るもの（列の列 $x^{(n)}$・関数の列 $x^n$）は、数列ではない
+    if crate::parser::parse(body).is_ok_and(|e| ["x", "y", "z"].iter().any(|v| e.uses_var(v))) {
         return None;
     }
     if let Some(to) = rest.strip_suffix('に') {
@@ -97,7 +101,13 @@ fn sequence(page: &Page, line: &str) -> Option<String> {
     }
     let n = index(body)?;
     let shown = if let Some(name) = body.strip_suffix(&format!("_({n})")).filter(|s| s.chars().all(char::is_alphanumeric)) { format!("{name}_{n}") } else { "この数列".into() };
-    Some(match tail(page, body, &n)? {
+    let Some(found) = tail(page, body, &n) else {
+        // 前の項だけで決まる数列は、漸化式の右辺の傾きで
+        let name = body.strip_suffix(&format!("_({n})"))?;
+        let fate = page.with(&format!("{body}=0"), |_| Ok(crate::judge::settling::fate(name, page.params))).ok()??;
+        return Some(verdict(fate.converges()? == converges, fate.why(&crate::expand::screen_name(name))));
+    };
+    Some(match found {
         Found::Value(v) => verdict(converges, format!("{shown} の極限は {} です", words(&neat(&v)))),
         Found::Nothing(why) => verdict(!converges, format!("{shown} の極限はありません。{why}")),
     })
@@ -152,8 +162,8 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
-        let text = if line.contains("収束") || line.contains("発散") {
-            sequence(page, line)
+        let text = if line.contains("収束") || line.contains("発散") || line.contains("converges") {
+            sequence(page, line).or_else(|| function_limits::read(page, line))
         } else if line.contains("連続") || line.contains("微分") {
             local(page, line)?
         } else {

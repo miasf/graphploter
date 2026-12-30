@@ -9,11 +9,12 @@
 
 use crate::eval::{Params, Program};
 use crate::interval::{Interval, Range};
-use crate::parser::{Chain, Expr, Formula, Rel};
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
 
 pub(super) const WHY: &str = "項の動く範囲で漸化式の右辺が増加し、範囲の外へ出ないことから、どの番号でも成り立つ";
 
-const X: &str = "ξ";
+/// 前の項を置く文字
+pub(super) const X: &str = "ξ";
 
 struct Orbit<'a> {
     params: &'a Params,
@@ -22,7 +23,7 @@ struct Orbit<'a> {
     start: Expr,
 }
 
-fn value(e: &Expr, params: &Params) -> Option<f64> {
+pub(super) fn value(e: &Expr, params: &Params) -> Option<f64> {
     let mut out = [num_complex::Complex64::default()];
     Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
     (out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
@@ -66,8 +67,43 @@ impl Orbit<'_> {
             }
             now = out[0].re;
         }
+        // 傾きが 1 の行き先（$a-a^2$ の 0）は、少し先へ進むと離れていくので、行き先そのものを限りに
+        let whole = (1..=12).map(|q| Expr::Bin(BinOp::Div, Box::new(Expr::Num((now * f64::from(q)).round())), Box::new(Expr::Num(f64::from(q)))));
+        if whole.filter(|c| value(c, self.params).is_some_and(|v| (v - now).abs() < 0.01 * (1.0 + v.abs()))).any(|c| self.trapped(&c, way)) {
+            return true;
+        }
         [1e-3, 1e-2, 0.1, 1.0].iter().any(|room| self.trapped(&Expr::Num(now + way * room * (1.0 + now.abs())), way))
     }
+}
+
+/// 漸化式 1 行 $a_{n+1}=f(a_n)$ の `f`（前の項は [`X`]）と、番号 `at`（無ければ、分かっているいちばん後の初項）の項の式
+pub(super) fn step(name: &str, at: Option<i64>, params: &Params) -> Option<(Expr, Expr)> {
+    let defs = crate::expand::current_defs();
+    let (v, left, rule) = defs.seq(name)?.single_step()?;
+    let odd = std::cell::Cell::new(false);
+    let g = rule.rewrite(&|x| {
+        let Expr::Index { name: m, index } = x else { return None };
+        odd.set(odd.get() || *m != name || super::induction::linear(index, v) != Some((1, left - 1)));
+        Some(Expr::Var(X.into()))
+    });
+    if odd.get() || g.uses_var(v) || !g.uses_var(X) {
+        return None;
+    }
+    // 初めの番号の項は、項の値そのもの（スライダーか、同じ行の初項）
+    let first = params.keys().filter_map(|p| crate::expand::split_subscript(p).filter(|(h, _)| *h == name)?.1.parse::<i64>().ok()).max()?;
+    let at = at.unwrap_or(first);
+    if first > at {
+        return None;
+    }
+    let start = (first..at).fold(Expr::Var(format!("{name}{first}")), |e, _| g.substitute(&|v| (v == X).then(|| e.clone())));
+    Some((g, start))
+}
+
+/// 項が、限りを越えずに単調に動くか
+pub(super) fn monotone(f: &Expr, start: &Expr, params: &Params) -> bool {
+    let Some(slope) = crate::diff::diff(f, X).ok().and_then(|d| Program::compile_with(&d, &[X], params).ok()) else { return false };
+    let o = Orbit { params, f: f.clone(), slope, start: start.clone() };
+    o.moves(1.0) || o.moves(-1.0)
 }
 
 /// $\forall n$ の文が真と示せるか（偽とは言わない）
@@ -96,23 +132,7 @@ fn shown(f: &Formula, params: &Params) -> Option<bool> {
         };
         let (name, _) = term(l).or_else(|| term(r))?;
         if found.is_none() {
-            let defs = crate::expand::current_defs();
-            let (v, left, rule) = defs.seq(&name)?.single_step()?;
-            let odd = std::cell::Cell::new(false);
-            let g = rule.rewrite(&|x| {
-                let Expr::Index { name: m, index } = x else { return None };
-                odd.set(odd.get() || *m != name || super::induction::linear(index, v) != Some((1, left - 1)));
-                Some(Expr::Var(X.into()))
-            });
-            if odd.get() || g.uses_var(v) || !g.uses_var(X) {
-                return None;
-            }
-            // 初めの番号の項は、項の値そのもの（スライダーか、同じ行の初項）
-            let first = params.keys().filter_map(|p| crate::expand::split_subscript(p).filter(|(h, _)| *h == name)?.1.parse::<i64>().ok()).max()?;
-            if first > from + shift {
-                return None;
-            }
-            let start = (first..from + shift).fold(Expr::Var(format!("{name}{first}")), |e, _| g.substitute(&|v| (v == X).then(|| e.clone())));
+            let (g, start) = step(&name, Some(from + shift), params)?;
             let slope = Program::compile_with(&crate::diff::diff(&g, X).ok()?, &[X], params).ok()?;
             found = Some((name.clone(), Orbit { params, f: g, slope, start }));
         }

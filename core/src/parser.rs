@@ -4017,6 +4017,18 @@ fn unique_formula(var: &str, range: Option<Box<SetE>>, body: Formula) -> Formula
     Formula::And(vec![Formula::Quant { exists: true, var: var.into(), range: range.clone(), body: Box::new(body) }, all])
 }
 
+/// ∃!(x, y) ∈ S, φ を、∃x ∃y φ と、φ を満たす 2 つの点はどの成分も等しい、の 2 つに
+fn unique_point(vars: &[String], ranges: &[Option<Box<SetE>>], body: Formula) -> Formula {
+    let second = crate::logic::substitute(&body, &|v| vars.iter().any(|w| w == v).then(|| Expr::Var(other_name(v))));
+    let same = vars.iter().map(|v| Formula::Chain(Chain { exprs: vec![Expr::Var(v.clone()), Expr::Var(other_name(v))], rels: vec![Rel::Eq], pos: vec![0, 0] })).collect();
+    let quant = |exists: bool, names: Vec<String>, f: Formula| {
+        names.into_iter().zip(ranges.iter().cloned()).rev().fold(f, |f, (var, range)| Formula::Quant { exists, var, range, body: Box::new(f) })
+    };
+    let inner = Formula::Implies(Box::new(Formula::And(vec![body.clone(), second])), Box::new(Formula::And(same)));
+    let others = vars.iter().map(|v| other_name(v)).collect();
+    Formula::And(vec![quant(true, vars.to_vec(), body), quant(false, vars.to_vec(), quant(false, others, inner))])
+}
+
 /// 集合の包含の記号（文書 21 の RD14・D20）: ⊂ は ⊆ と同じ（等しくてもよい）、⊊ は真部分集合、⊄・⊈ は否定。⊃ の仲間は左右を入れ替えて読む
 pub const SUBSET_CHARS: &str = "⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
 
@@ -4877,19 +4889,22 @@ impl Parser<'_> {
             return err(format!("{sym}{var} の後に、条件を書いてください"), self.pos());
         }
         let mut body = self.formula()?;
-        if unique {
-            return if tuple { err("∃! の変数は 1 つずつ書いてください", pos) } else { Ok(unique_formula(&var, range.map(Box::new), body)) };
+        if unique && !tuple {
+            return Ok(unique_formula(&var, range.map(Box::new), body));
         }
         let ranges: Vec<Option<Box<SetE>>> = match range {
             range if vars.len() == 1 => vec![range.map(Box::new)],
             Some(SetE::Product(parts)) if parts.len() == vars.len() => parts.into_iter().map(|s| Some(Box::new(s))).collect(),
             Some(set) => {
                 let inside = Formula::In(Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()), set);
-                body = if exists { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
+                body = if exists || unique { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
                 vec![None; vars.len()]
             }
             None => return err(shape(), pos),
         };
+        if unique {
+            return Ok(unique_point(&vars, &ranges, body));
+        }
         Ok(vars.into_iter().zip(ranges).rev().fold(body, |body, (var, range)| Formula::Quant { exists, var, range, body: Box::new(body) }))
     }
 

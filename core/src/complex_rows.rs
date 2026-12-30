@@ -44,6 +44,7 @@ mod elliptic;
 mod flow;
 mod jacobian;
 mod laurent;
+mod function_limits;
 mod limit_words;
 pub(crate) mod plane_maps;
 pub(crate) mod written_maps;

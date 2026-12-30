@@ -272,7 +272,8 @@ pub(crate) fn renamed(text: &str, v: &str, to: &str) -> Option<String> {
     replaced(text, v, &format!(" {{{to}}} "))
 }
 
-fn replaced(text: &str, v: &str, by: &str) -> Option<String> {
+/// 文 `text` の文字 `v` を、文 `by` に替えた文
+pub(crate) fn replaced(text: &str, v: &str, by: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {

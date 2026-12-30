@@ -135,7 +135,7 @@ fn near_whole(v: C, eps: f64) -> bool {
     v.im.abs() <= eps && (v.re - v.re.round()).abs() <= eps
 }
 
-struct Wave<'a> {
+pub(super) struct Wave<'a> {
     z: &'a str,
     d: Expr,
     real: bool,
@@ -149,6 +149,13 @@ struct Wave<'a> {
 }
 
 impl<'a> Wave<'a> {
+    /// 指数・三角関数の分数式の方程式 $d(z)=0$ の、1 周期の中の解と周期
+    pub(super) fn of(z: &str, d: Expr, params: &Params) -> Option<(Vec<C>, C)> {
+        let s = Zeros { z: z.to_string(), d, real: false };
+        let w = Wave::new(&s, params)?;
+        Some((w.roots, w.period))
+    }
+
     fn new(s: &'a Zeros, params: &'a Params) -> Option<Wave<'a>> {
         let d = crate::expand::expand(&s.d, params).ok()?;
         let mut w = Wave { z: &s.z, d, real: s.real, inner: Vec::new(), base: ZERO, roots: Vec::new(), period: ZERO, params };

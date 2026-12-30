@@ -145,10 +145,25 @@ pub(crate) fn elements(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
         })
         .or_else(|| match dims {
             // 方程式 1 本の解の全体（文書 33）
-            1 => solutions::words(set, params).filter(|w| !w.1.is_empty() || w.0 == "空集合").map(|w| w.1),
+            1 => solutions::words(set, params).filter(|w| !w.1.is_empty() || w.0 == "空集合").map(|w| w.1).or_else(|| counted(set, params)),
             2 | 3 => shadows(set, params),
             _ => None,
         })
+}
+
+/// 式では解けない方程式 $\{x\mid e^x=x+2\}$ の解の全部。漏れが無いことを区間の計算で示せたときだけ
+pub(super) fn counted(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
+    let SetE::Builder { point: Expr::Var(x), cond } = set else { return None };
+    let (mut range, mut rest) = (None, Vec::new());
+    for f in crate::logic::conjuncts(cond) {
+        match f {
+            Formula::In(Expr::Var(v), s @ (SetE::Numbers('ℝ') | SetE::Interval { .. })) if v == x && range.is_none() => range = Some(s.clone()),
+            f @ Formula::Chain(_) => rest.push(f.clone()),
+            _ => return None,
+        }
+    }
+    let roots = crate::judge::real_zeros::solutions(x, range.as_ref(), &Formula::And(rest), params)?;
+    Some(roots.into_iter().map(|r| vec![r.exact.as_ref().and_then(super::setmath::number).unwrap_or_else(|| Num::new(Expr::Num(r.at), r.at, None))]).collect())
 }
 
 /// 点の条件で書いた集合の交わり $A\cap B$ を、条件を並べた 1 つの集合 $\{(x,y)\mid\varphi,\ \psi\}$ にする（名前は開く）。ほかの形は None

@@ -173,6 +173,26 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
 /// 個数が決まらないとき
 const UNCOUNTED: &str = "集合の個数を決められません（要素を全部は並べられません）";
 
+/// 条件に $e^x$・$\sin x$・$2^x$ のような、式では解けないことの多い関数があるか
+fn unsolvable(s: &SetE) -> bool {
+    use crate::functions::Func::*;
+    let SetE::Builder { point: Expr::Var(v), cond } = s else { return false };
+    let found = std::cell::Cell::new(false);
+    cond.rewrite_exprs(&|e| {
+        e.rewrite(&|x| {
+            let hard = match x {
+                Expr::Call(Exp | Ln | Log10 | Sin | Cos | Sinh | Cosh | Tanh | Atan, a) => a.iter().any(|a| a.uses_var(v)),
+                Expr::Bin(crate::parser::BinOp::Pow, _, n) => n.uses_var(v),
+                _ => false,
+            };
+            found.set(found.get() || hard);
+            None
+        });
+        None
+    });
+    found.get()
+}
+
 /// 集合の条件・端に残った、値の決まっていない文字（定義の引数 `a(n)=|{k ∣ k ≤ n}|` の n など）
 fn unsettled(s: &SetE, params: &Params) -> Option<String> {
     let mut vars = Vec::new();
@@ -337,7 +357,10 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
             }
             let m = measure_value(x, &args[0])?;
             // 式に直せない集合の、定義の引数 μ([0,t] ∪ [2,3]) の t は、値を入れてから
-            let mut out = measure_of(x, &m, &set).map_err(|e| match unsettled(&set, x.params).filter(|_| e.starts_with(sets::UNKNOWN)) {
+            // 解けない方程式の解は、漏れなく数えられれば、その個数
+            let whole = if counts && unsolvable(&set) && unsettled(&set, x.params).is_none() { super::set_size::counted(&set, x.params) } else { None };
+            let whole = whole.map(|v| Mass { expr: Expr::Num(v.len() as f64), value: v.len() as f64, exact: true, notes: vec!["範囲を細かく分けて、解を漏れなく数えました".into()] });
+            let mut out = whole.map_or_else(|| measure_of(x, &m, &set), Ok).map_err(|e| match unsettled(&set, x.params).filter(|_| e.starts_with(sets::UNKNOWN)) {
                 Some(v) => format!("変数 '{v}' の値が決まらないので、集合の測度を決められません"),
                 None => e,
             })?;

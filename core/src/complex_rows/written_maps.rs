@@ -395,6 +395,11 @@ fn searched(page: &Page, line: &str) -> Result<Option<String>, String> {
         let empty = both.is_some() && super::plane_maps::plain_number(page, left).is_ok_and(|n| n == 0.0);
         return Ok(both.filter(|_| empty).map(|(_, op, b)| format!("0{op}{b}")));
     }
+    // 範囲の中の解を全部求められるもの（e^z = 1 のように周期で並ぶ解など）は、今までの道が数える
+    let whole = page.with(set, |t| Ok(crate::parser::parse_set(t, &crate::expand::names()).is_ok_and(|s| crate::views::set_size::elements(&s, page.params).is_some())));
+    if whole == Ok(true) {
+        return Ok(None);
+    }
     let map = format!("@conformal(({})-({}))", renamed(a, z, "z"), renamed(b, z, "z"));
     let region = format!("⦃{z}∣{}⦄", all.iter().map(|c| format!("({c})")).collect::<Vec<_>>().join("∧"));
     // 有界でない・決められないときは、今までの答え

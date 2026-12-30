@@ -19,7 +19,7 @@ const HALVES: usize = 60;
 pub(super) struct Found {
     pub truth: bool,
     pub why: String,
-    pub shown: Vec<(String, f64)>,
+    pub shown: Vec<(String, super::Given)>,
 }
 
 /// 文 `f` が「範囲のどこかで等式が成り立つ」か「…ただ 1 つの値で成り立つ」で、決められれば、その答え
@@ -28,7 +28,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Found> {
     if let Formula::Quant { exists: true, var, range, body } = f {
         let at = *roots(var, range.as_deref(), body, params, 1)?.first()?;
         let why = format!("両端で符号が逆の連続な関数なので、間に解があります（中間値の定理。{sure}）");
-        return Some(Found { truth: true, why, shown: vec![(var.clone(), at)] });
+        return Some(Found { truth: true, why, shown: vec![(var.clone(), super::Given::Near(at))] });
     }
     single(f, params)
 }
@@ -42,9 +42,18 @@ pub(super) fn single(f: &Formula, params: &Params) -> Option<Found> {
     match found.as_slice() {
         [a, b] => Some(Found { truth: false, why: format!("解が 2 つ以上あります（{0} {1} と {0} {2}。中間値の定理。{sure}）", crate::expand::screen_name(var), near(*a), near(*b)), shown: Vec::new() }),
         [a] if strict(var, range, body, params) => {
-            Some(Found { truth: true, why: format!("解は、中間値の定理で 1 つあり、両辺の差が単調なので（導関数の符号が変わらない）、ほかにありません。{sure}"), shown: vec![(var.clone(), *a)] })
+            Some(Found { truth: true, why: format!("解は、中間値の定理で 1 つあり、両辺の差が単調なので（導関数の符号が変わらない）、ほかにありません。{sure}"), shown: vec![(var.clone(), super::Given::Near(*a))] })
         }
-        _ => None,
+        // 漏れなく数えられれば、その個数で
+        _ => {
+            let all = super::real_zeros::solutions(var, range, body, params)?;
+            let name = crate::expand::screen_name(var);
+            Some(match all.as_slice() {
+                [one] => Found { truth: true, why: format!("範囲を細かく分けて、ほかに解が無いことを確かめました。{sure}"), shown: vec![(var.clone(), one.given())] },
+                [] => Found { truth: false, why: format!("解がありません。{sure}"), shown: Vec::new() },
+                v => Found { truth: false, why: format!("解は {} 個あります（{name} {}）。{sure}", v.len(), v.iter().take(4).map(|r| near(r.at)).collect::<Vec<_>>().join("、")), shown: Vec::new() },
+            })
+        }
     }
 }
 
@@ -138,7 +147,7 @@ fn enclosed(mut p: f64, was: i32, mut q: f64, sign: &dyn Fn(f64) -> i32, equatio
 }
 
 /// 範囲の端と、端が入るか
-fn ends(range: Option<&SetE>, params: &Params) -> Option<(f64, f64, [bool; 2])> {
+pub(super) fn ends(range: Option<&SetE>, params: &Params) -> Option<(f64, f64, [bool; 2])> {
     match range {
         None | Some(SetE::Numbers('ℝ')) => Some((f64::NEG_INFINITY, f64::INFINITY, [false; 2])),
         Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
@@ -176,7 +185,7 @@ fn places(lo: f64, hi: f64, closed: [bool; 2]) -> Vec<f64> {
 }
 
 /// 「かつ」で並べた等式・不等式を、両辺の差（不等式は正のとき成り立つ向き。印は等式か）に
-fn margins(f: &Formula, out: &mut Vec<(Expr, bool)>) -> Option<()> {
+pub(super) fn margins(f: &Formula, out: &mut Vec<(Expr, bool)>) -> Option<()> {
     match f {
         Formula::And(v) => v.iter().try_for_each(|g| margins(g, out)),
         Formula::Chain(Chain { exprs, rels, .. }) => {
@@ -196,7 +205,7 @@ fn margins(f: &Formula, out: &mut Vec<(Expr, bool)>) -> Option<()> {
 }
 
 /// 決めた関数を開いた、変数 `var` だけの式
-fn opened(e: &Expr, var: &str, params: &Params) -> Option<Expr> {
+pub(super) fn opened(e: &Expr, var: &str, params: &Params) -> Option<Expr> {
     let mut near = params.clone();
     near.remove(var);
     let e = crate::expand::isolated(|| crate::expand::expand(e, &near)).ok()?;

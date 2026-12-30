@@ -21,6 +21,8 @@ pub(crate) mod many;
 pub(crate) mod matrices;
 pub(crate) mod matrix_entries;
 pub(crate) mod periodic;
+pub(crate) mod real_zeros;
+mod wide;
 pub(crate) mod regions;
 pub(crate) mod residues;
 mod calculus;
@@ -38,9 +40,11 @@ mod recurring;
 mod multiples;
 mod near;
 mod sandwich;
+pub(crate) mod settling;
 mod simplify;
 mod subgroups;
 mod tails;
+mod unique;
 mod waves;
 pub(crate) mod whole;
 mod limit_forms;
@@ -429,6 +433,32 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
     let reached = || crate::expand::reached_by(f, params);
+    // 幅が 1 の範囲の整数・代入で消える文字
+    if let Some(g) = unique::simpler(f, params) {
+        if g == Formula::True {
+            return Some((Answer::Known(true, Vec::new()), reached()));
+        }
+        // 書き直した文で決まらなければ、元の文のまま
+        if let Some((Answer::Known(t, shown), _)) = decide(&g, params) {
+            // 分けた文が偽なら、元の文の反例を探す
+            if !t && shown.is_empty() {
+                if let found @ Some((Answer::Known(false, _), _)) = as_written(f, params) {
+                    return found;
+                }
+            }
+            return Some((Answer::Known(t, shown), reached()));
+        }
+    }
+    if let Some((t, shown, why)) = crate::expand::isolated(|| real_zeros::follows(f, params)) {
+        crate::expand::add_note(why);
+        return Some((Answer::Known(t, shown), reached()));
+    }
+    as_written(f, params)
+}
+
+/// 書き直さない文の真偽
+fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    let reached = || crate::expand::reached_by(f, params);
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
         return Some((Answer::Known(t, Vec::new()), reached()));
@@ -457,6 +487,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         crate::expand::add_note(orbits::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
+    // 同じ形の数列の有界
+    if let Some((t, why)) = crate::expand::isolated(|| settling::bounded(f, params)) {
+        crate::expand::add_note(&why);
+        return Some((Answer::Known(t, Vec::new()), reached()));
+    }
     // 範囲つきの恒等式も、反例を探す前に
     let ahead = formulas::decide(f, params);
     if let Some(Answer::Known(true, shown)) = ahead {
@@ -474,7 +509,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if transcendental {
         if let Some(r) = crossing::single(f, params) {
             crate::expand::add_note(&r.why);
-            return Some((Answer::Known(r.truth, r.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()), reached()));
+            return Some((Answer::Known(r.truth, r.shown.into_iter().map(|(v, at)| (v, told(&at))).collect()), reached()));
         }
         let shown = crate::expand::isolated(|| calculus::decide(f, params)).filter(|r| r.truth || !r.shown.is_empty());
         if let Some(r) = shown {
@@ -526,7 +561,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| {
                         let found = crossing::decide(f, params)?;
                         crate::expand::add_note(&found.why);
-                        Some(Answer::Known(found.truth, found.shown.into_iter().map(|(v, at)| (v, told(&Given::Near(at)))).collect()))
+                        Some(Answer::Known(found.truth, found.shown.into_iter().map(|(v, at)| (v, told(&at))).collect()))
                     })
                     // 商・位数の定義のままの文（E ∈ ℤ・1 次式の整数倍の和）
                     .or_else(|| crate::expand::isolated(|| whole::decide(f, params)))

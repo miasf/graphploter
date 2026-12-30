@@ -3503,7 +3503,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   **複素数の集合**（文書 26 の SN19。`core/src/views/complex_sets.rs`。サンプルは「複素数平面」の 3 個。キーは「集合」の頁の `{(x,y)|…}` と `{f(p)|…}` の長押し）:
   - `\{z\in\mathbb{C}\mid\text{条件}\}` は、複素平面（横が実部・縦が虚部）の点の集合。名前は $w$・$\zeta$ などでもよい。条件には `\left|z-1\right|`・`\operatorname{Re}z`・`\operatorname{Im}z`・
     `\arg z`（値は $(-\pi,\pi]$、$\arg 0$ は値が無い）・`\overline{z}`・定義した関数 `f(z)` が使える。`\left|z-1\right|<\left|z+1\right|` は右半平面、`0<\arg z<\frac{\pi}{4}` は扇、`z=\overline{z}` は実軸
-  - 方程式の集合は解の点: 多項式・分数式 `z^4=1` は全部の解（重なった解は 1 点、値は説明に `1, i, −1, −i` のように出る）、`e^z=1` のようなほかの式は見えている範囲の解
+  - 方程式の集合は解の点: 多項式・分数式 `z^4=1` は全部の解（重なった解は 1 点、値は説明に `1, i, −1, −i` のように出る）、`e^z=1` のようなほかの式は見えている範囲の解。ほかの条件が範囲を決めるとき（`e^z=1,\ |z|<50`・`e^z=z+2,\ |z|\le20`・`|\operatorname{Im}z|\le10`）は、表示範囲に関係なく全部の解で、個数の主張 `\#\{\dots\}=15` も決める（周期で並ぶ解は番号で全部、そうでない正則な式は縁を回る偏角から数えた個数と合うとき。`core/src/views/complex_sets/zeros/enclosed.rs`）
   - 大小 `z^2<1` は、両辺が実数になる点だけで比べる（注記が出る）
   - 平面の集合なので、∂・閉包・∪・∩・∖・⊆・面積、番号つき `D_n=\{z\in\mathbb{C}\mid\left|z-n\right|<1\}` がそのまま使える。`1+i\in A`・`2\in A` は点 $(1,1)$・$(2,0)$ の所属。
     数の集合と混ぜると、数は実軸の上の点: `A\setminus\{0\}`・`\mathbb{C}\setminus\mathbb{R}`・`A\cup\{1+i\}`
@@ -7780,7 +7780,12 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | 「任意の実数 $x$ に対して $x^2\ge0$」・「$x^2=2$ を満たす有理数 $x$ は存在しない」・「$x>1$ ならば $x^2>1$」・「for all … there exists … such that …」 | 言葉で書いた文は、記号（$\forall$・$\exists$・$\nexists$・$\Rightarrow$・$\iff$）の文と同じ読み。`\text{…}` に入れても、そのまま打ってもよい。読むのは決まった言葉だけ（`web/src/lib/quantifierWords.ts`） |
 | $\forall\varepsilon>0\ \exists\delta>0\ (\lvert x\rvert<\delta\Rightarrow\lvert x^2\rvert<\varepsilon)$・$\forall\varepsilon>0\ \exists N\in\mathbb N\ (n\ge N\Rightarrow\frac1n<\varepsilon)$ | $\forall$ で始まり $\exists$ で終わる列の後の $A\Rightarrow B$ で、$A$ にある決めていない $x$・$n$ には $\forall$ が省かれていると読む（注に書く）。$a$・$x_0$ のような点の文字には補わない（`judge/implied.rs`） |
 | $\forall\varepsilon>0\ \exists\delta>0\ \forall x\ (0<\lvert x\rvert<\delta\Rightarrow\lvert\frac{\sin x}x-1\rvert<\varepsilon)$・$\forall\varepsilon>0\ \exists N\ \forall n\ge N\ \lvert(1+\frac1n)^n-e\rvert<\varepsilon$ | 大小の評価で決まらない極限の定義の文は、極限の正確な値で決める（片側・$x\to\pm\infty$・$\infty$ に発散する文も。`judge/limit_forms.rs`）。$\lvert x\rvert<\delta$ のように点そのものが入り、そこで式の値が無ければ答えない |
-| 「$a_n$ は収束する」・「$a_n$ は $0$ に収束する」・「数列 $\{a_n\}$ は単調増加」（狭義・減少・有界・$\infty$ に発散） | 数列の文は番号の上で決める（$a_0$ の行があれば 0 から、無ければ 1 から）。収束・発散は極限の正確な値か、無いことの証明で。どちらも示せなければ「決められません」 |
+| 「$a_n$ は収束する」・「$a_n$ は $0$ に収束する」・「数列 $\{a_n\}$ は単調増加」（狭義・減少・有界・$\infty$ に発散） | 数列の文は番号の上で決める（$a_0$ の行があれば 0 から、無ければ 1 から）。収束・発散は極限の正確な値か、無いことの証明で。漸化式 $a_{n+1}=f(a_n)$ だけで決まる数列（$\sqrt{a_n+2}$・$\cos a_n$・$3.2a_n(1-a_n)$）は、$f$ の傾きの範囲から収束・有界・何個かの値を回る・$\pm\infty$ へ、を示す（`core/src/judge/settling.rs`）。どちらも示せなければ「決められません」 |
+| $a_n=\frac1n$ の行の後の $\forall n\ (a_n>0)$・$\exists n\ (a_n=4)$ | 範囲を書かない $n$ が数列の番号なら、番号の範囲の整数と読む（注に書く） |
+| 「$f_n$ は $[0,1)$ で一様収束する」・「$f_n$ は $D$ で $g$ に各点収束する」・「…しない」（「[0,5] で $f_n$ は…」・$0\le x<1$ で・関数列 $\{f_n\}$・`converges uniformly to … on …` も） | 定義の式 $\lim_{n\to\infty}\sup_{x\in D}\lvert f_n(x)-g(x)\rvert=0$・$\forall x\in D,\ \lim_{n\to\infty}f_n(x)=g(x)$ と同じ答え。$g$ を書かなければ、各点での極限を $x$ の範囲ごとに求めて説明に書く。範囲を書かなければ実数全体。$\cos nx$・$\arctan nx$ のように極限の関数を求められないものは「決められません」（`core/src/complex_rows/function_limits.rs`） |
+| $\#\{x\in\mathbb R\mid e^x=x+2\}=2$・$\exists!\,x\in\mathbb R\ e^x=x+1$・$\forall x\in\mathbb R\ (e^x=x+1\Rightarrow x=0)$ | 式では解けない方程式の実数解を、区間の計算で漏れなく数える。限りの無い側は導関数の符号で解が無いことを示し、接する解は、そこで何階まで 0 かを正確に確かめる。1 か所でも決まらなければ個数を言わない（`core/src/judge/real_zeros.rs`・`wide.rs`） |
+| $\forall x\in\mathbb R\ \exists!\,n\in\mathbb Z\ n\le x<n+1$・$\forall x\ \exists!\,y\ y^3=x$・$\exists!\,(x,y)\in\mathbb R^2\ (x+y=3\land x-y=1)$ | 「ただ 1 つ」は「ある」と「2 つ無い」に分けて調べる。幅の決まった範囲の整数は、幅だけで決める（`core/src/judge/unique.rs`） |
+| $\forall(x,y)\ne(0,0)\ \dots$ | 組の「等しくない」は、範囲を平面全体として、条件「どれかの成分が違う」を付けた文 |
 | 「$f$ は $x=0$ で連続」・「$x=0$ で微分可能」・「$f$ は一様連続」・「$f$ は周期 $2\pi$ の周期関数」・「$A$ は有界」 | 定義の極限・$\forall$ の文で。周期の文は、$T$ が最小かは問わない |
 | 「$\sqrt2$ は無理数」・「$12$ は $4$ の倍数」・「$8$ と $15$ は互いに素」・「$x\to0$ のとき $\frac{\sin x}x\to1$」 | $\sqrt2\notin\mathbb Q$・$4\mid12$・$\gcd(8,15)=1$・$\frac{\sin x}x\to1\ (x\to0)$ と同じ。$\forall n\in\mathbb Z\ (\dots)$ の中でも使える |
 | $\pi=3.141592654$・$\pi\approx3.141592654$ | 小数は、書いてある桁で終わる数として比べる。左は偽、右は真。$\frac18=0.125$・$0.1+0.2=0.3$ は真 |

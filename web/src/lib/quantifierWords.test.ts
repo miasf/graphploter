@@ -79,5 +79,12 @@ for (const row of [
 check('範囲の行でない', JSON.stringify(paramConditions(R`\text{任意の }\varepsilon>0\text{ に対して、ある }\delta>0\text{ が存在して、}0<|x|<\delta\text{ ならば }|x^2|<\varepsilon`)), 'null')
 check('範囲の行', String(paramConditions(R`\varepsilon>0`)?.length), '1')
 
+// 記号の ∀ の範囲: 組の ≠、数列の番号
+const sent = (latex: string, want: string) => check(latex, latexToSetText(latex), want)
+sent(R`\forall(x,y)\ne(0,0)\ x^2+y^2>0`, '@forall((x,y)∈[-∞,∞]×[-∞,∞]∖⦃(0,0)⦄) x^(2)+y^(2)>0')
+sent(R`\forall n\ (a_n>0)`, '@forall(n) a_(n)>0')
+sent(R`\forall n\ (a_{n+1}>a_n)`, '@forall(n) a_(n+1)>a_(n)')
+sent(R`\forall n\ (n^2\ge n)`, '@forall(n∈ℤ) n^(2)>=n')
+
 if (failed) throw new Error(`quantifierWords: ${failed} 件が違います`)
 console.log('quantifierWords: ok')

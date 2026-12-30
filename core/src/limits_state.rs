@@ -20,7 +20,7 @@ pub(crate) mod ends;
 pub(crate) mod eval;
 mod loops;
 pub(crate) mod parts;
-mod pointwise;
+pub(crate) mod pointwise;
 mod root_sums;
 pub(crate) mod row;
 pub(crate) mod say;

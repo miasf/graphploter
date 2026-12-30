@@ -5,6 +5,7 @@
 //!   偏角の増え方（偏角の原理）で数え漏れを確かめる
 //! - 解の正確な値（$-\frac12+\frac{\sqrt3}2i$・$2^{1/3}e^{2\pi i/3}$）は、候補を作って元の方程式に入れ、厳密値の道で 0 になったものだけを書く
 
+mod enclosed;
 pub(crate) mod waves;
 
 use std::f64::consts::{PI, TAU};
@@ -45,19 +46,18 @@ pub(crate) fn roots(s: &SetE, params: &Params) -> Option<SetE> {
         let go = |a: &SetE| whole(a, params, depth);
         match s {
             SetE::Named(n) if set_has_root(s, 0) => depth < super::DEPTH && crate::expand::set_def(n).is_some_and(|d| whole(&d, params, depth + 1)),
-            SetE::Builder { cond, .. } => all_solved(&opened(cond, 0), params),
+            SetE::Builder { cond, .. } => branches(&opened(cond, 0)).is_some_and(|v| v.iter().all(|b| all_solved(b, params))),
             SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) && go(b),
             _ => true,
         }
     }
-    fn all_solved(f: &Formula, params: &Params) -> bool {
-        match f {
-            Formula::In(Expr::Op { op, args }, _) if op == ROOT => args.first().is_some_and(|d| {
-                names_of(d).is_some_and(|(re, im)| Unknown { re, im }.fraction(d, params).is_some())
-            }),
-            Formula::And(v) | Formula::Or(v) => v.iter().all(|g| all_solved(g, params)),
-            _ => true,
-        }
+    // 方程式が z の分数式か、ほかの条件が囲む範囲の中の解を全部求められたか
+    fn all_solved(branch: &[Formula], params: &Params) -> bool {
+        let Some(d) = equation(branch) else { return !branch.iter().any(has_root) };
+        names_of(d).is_some_and(|(re, im)| {
+            let z = Unknown { re, im };
+            z.fraction(d, params).is_some() || z.enclosed(d, z.frame(&others(branch), params), params).is_some()
+        })
     }
     if !set_has_root(s, 0) || !whole(s, params, 0) {
         return None;
@@ -170,24 +170,38 @@ fn opened(f: &Formula, depth: usize) -> Formula {
     }
 }
 
+/// 条件の中の、方程式（左辺 − 右辺）
+fn equation(branch: &[Formula]) -> Option<&Expr> {
+    branch.iter().find_map(|f| match f {
+        Formula::In(Expr::Op { op, args }, _) if op == ROOT => args.first(),
+        _ => None,
+    })
+}
+
+/// 方程式のほかの条件
+fn others(branch: &[Formula]) -> Vec<&Formula> {
+    branch.iter().filter(|f| !matches!(f, Formula::In(p, _) if is_root(p))).collect()
+}
+
 /// 解を求められた集合。求められない形なら None（今までの道が描く）
 fn solved(point: &Expr, cond: &Formula, params: &Params) -> Option<SetE> {
     let mut found: Vec<Root> = Vec::new();
     let mut solved = false;
     let mut rest: Vec<Formula> = Vec::new();
     for branch in branches(&opened(cond, 0))? {
-        let Some(d) = branch.iter().find_map(|f| match f {
-            Formula::In(Expr::Op { op, args }, _) if op == ROOT => args.first(),
-            _ => None,
-        }) else {
+        let Some(d) = equation(&branch) else {
             rest.push(Formula::And(branch));
             continue;
         };
         let (re, im) = names_of(d)?;
         let z = Unknown { re, im };
-        let roots = z.solve(d, params)?;
+        let others = others(&branch);
+        let inside = if z.fraction(d, params).is_some() { None } else { z.enclosed(d, z.frame(&others, params), params) };
+        let roots = match inside {
+            Some(v) => v,
+            None => z.solve(d, params)?,
+        };
         solved = true;
-        let others: Vec<&Formula> = branch.iter().filter(|f| !matches!(f, Formula::In(p, _) if is_root(p))).collect();
         for r in roots {
             if z.keeps(&others, r.at, params)? {
                 let at = z.image(point, r.at, params)?;
@@ -535,14 +549,21 @@ impl Unknown {
 
     /// 見えている範囲の解
     fn search(&self, d: &Expr, params: &Params) -> Option<Vec<Root>> {
-        let program = self.program(d, params)?;
         let b = crate::expand::view_box();
         let (w, h) = (b[1] - b[0], b[3] - b[2]);
         if !(w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite()) {
             return None;
         }
         // 縁のちょうど上の解も拾うように、少し広く
-        let view = [b[0] - 1e-3 * w, b[1] + 1e-3 * w, b[2] - 1e-3 * h, b[3] + 1e-3 * h];
+        let (roots, whole) = self.hunt(d, [b[0] - 1e-3 * w, b[1] + 1e-3 * w, b[2] - 1e-3 * h, b[3] + 1e-3 * h], params)?;
+        crate::expand::add_note(if whole { "見えている範囲の解" } else { "見えている範囲で見つけた解（数値）" });
+        Some(roots.into_iter().map(|z| self.exact(d, z, params).unwrap_or(Root { at: tidy(z), text: None, exact: None })).collect())
+    }
+
+    /// 長方形の中の解と、正則な式で、縁を 1 周した偏角から数えた個数と合ったか
+    fn hunt(&self, d: &Expr, view: [f64; 4], params: &Params) -> Option<(Vec<C>, bool)> {
+        let program = self.program(d, params)?;
+        let (w, h) = (view[1] - view[0], view[3] - view[2]);
         let analytic = self.analytic(d);
         let mut roots = Vec::new();
         let mut full = false;
@@ -562,8 +583,7 @@ impl Unknown {
                 break;
             }
         }
-        crate::expand::add_note(if analytic && full { "見えている範囲の解" } else { "見えている範囲で見つけた解（数値）" });
-        Some(roots.into_iter().map(|z| self.exact(d, z, params).unwrap_or(Root { at: tidy(z), text: None, exact: None })).collect())
+        Some((roots, analytic && full))
     }
 
     /// 正則な関数だけの式か（極・枝は、あってもよい）

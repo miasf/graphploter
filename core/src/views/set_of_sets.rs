@@ -1374,6 +1374,9 @@ fn plain(s: &SetE) -> Result<Set, String> {
     }
     // 複素数の方程式の解 {z ∈ ℂ ∣ z³ = 1}（文書 26 の SN19）
     if let Some(found) = super::complex_sets::roots(s, &params) {
+        if found == SetE::Empty {
+            return Ok(Set::of(Vec::new()));
+        }
         if let Some(p) = super::setmath::points(&found) {
             return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
         }
