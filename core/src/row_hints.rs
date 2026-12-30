@@ -114,6 +114,10 @@ pub(crate) fn remark(source: &str, params: &Params, plot: &crate::equation::Plot
     if !source.contains('@') || source.contains(['∀', '∃']) || source.contains("@forall") || source.contains("@exists") || !crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()).starts_with("成り立") {
         return;
     }
+    // 条件で書いた和 Σ_{d∣n} の番号は、集めた文字の中に残るので見分けられない
+    if source.contains("@sumset(") || source.contains("@prodset(") {
+        return;
+    }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return };
     let mut free = Vec::new();
     chains.iter().flat_map(|c| &c.exprs).for_each(|e| e.collect_vars(&mut free));

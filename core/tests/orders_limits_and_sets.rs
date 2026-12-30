@@ -183,6 +183,13 @@ fn a_letter_left_outside_the_sum_is_noted() {
     assert!(k.contains("（真）") && !k.contains("括弧で囲んで"), "{k}");
 }
 
+/// 条件で書いた和 Σ_{d∣n} の番号は、外に残っていない
+#[test]
+fn letters_of_conditional_sums_are_inside() {
+    let (.., k) = drawn("", "@sumset(d; d∣6) d=12", &Params::new()).unwrap();
+    assert!(k.contains("（真）") && !k.contains("外に残って"), "{k}");
+}
+
 /// 3 項で決まらない並びは、続きの候補を 2 つ挙げて断る。4 項あれば、読んだ規則で答える
 #[test]
 fn three_terms_do_not_decide_a_rule() {
