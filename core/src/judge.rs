@@ -206,6 +206,14 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     let f = components(&literal::restored(source, &f), params).rewrite_exprs(&|e| numbered_function(e, params));
+    // det DF(x,y)・H_f(x,y) は、成分の式の行列に
+    let tables = std::cell::Cell::new(false);
+    let f = f.rewrite_exprs(&|e| {
+        let new = derivative_table(e, params);
+        tables.set(tables.get() || new.is_some());
+        new
+    });
+    let f = if tables.get() { crate::logic::vectors::split(&f, params).unwrap_or(f) } else { f };
     if wedged(&f, &mut Vec::new()) {
         return None;
     }
@@ -220,6 +228,19 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     Some(f)
+}
+
+/// 決めた写像・関数の、ヤコビ行列 $J_F(p)$・ヘッセ行列 $H_f(p)$ と、その行列式・跡の、成分を計算した式
+pub(crate) fn derivative_table(e: &Expr, params: &Params) -> Option<Expr> {
+    let table = |e: &Expr| matches!(e, Expr::Op { op, args } if matches!(op.as_str(), "jacobian" | "hessian") && args.len() > 1);
+    match e {
+        Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr") && args.len() == 1 && table(&args[0]) => crate::logic::vectors::exactly(e, params),
+        e if table(e) => match crate::logic::vectors::exactly(e, params)? {
+            m @ Expr::Matrix { .. } => Some(m),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// 番号つきの関数の値 $f_n(x)$（$f_n(x)=x^n$）を、番号の文字を残したまま、式に開く

@@ -209,7 +209,9 @@ fn defined(row: &Row) -> Result<Shaped, String> {
     if let Some(scene) = vector_identity(row.source, row.params) {
         return Ok(Shaped::Scene(scene));
     }
-    let source = row.source;
+    // u_x=v_y ∧ u_y=-v_x は、カンマで並べた等式と同じ
+    let joined = Some(row.source).filter(|t| t.contains('∧') && !t.contains(['∨', '¬', '⇒', ',']) && !["@forall", "@exists"].iter().any(|w| t.contains(w))).map(|t| t.replace('∧', ", "));
+    let source = joined.as_deref().unwrap_or(row.source);
     if !source.contains('=') || !["_(", "@diff(", "@lap"].iter().any(|k| source.contains(k)) || source.contains(['∣', '⦃', '⇔', '<', '>', '≠', '∈']) {
         return Ok(Shaped::No);
     }

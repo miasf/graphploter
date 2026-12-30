@@ -1377,10 +1377,16 @@ fn shows_matrix(e: &Expr, depth: usize) -> bool {
 
 /// 行列の文の行。`first` なら行列の全体を動く量化のある文だけ、そうでなければ、今までの判定が答えられなかった行列の文。ほかの行は None
 pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<Plot, String>> {
-    if first && !source.contains(SPACE) && !source.contains("M_") {
+    // 範囲を書かない ∃B・∀B
+    let bare = ["@exists(", "@forall(", "@unique("].iter().any(|q| source.match_indices(q).any(|(k, _)| matches!(source[k + q.len()..].as_bytes(), [b'A'..=b'Z', b')', ..])));
+    if first && !bare && !source.contains(SPACE) && !source.contains("M_") {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    let f = match if bare { typed(&f, params) } else { Ok(None) } {
+        Ok(t) => t.unwrap_or(f),
+        Err(e) => return Some(Err(e)),
+    };
     let over = over_matrices(&f);
     if first != over || !first && !((super::quantified(&f) || joined(&f)) && about_matrices(&f) || over_points(&f)) {
         return None;
@@ -1408,8 +1414,137 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, 
     Some((found.truth?, found.at))
 }
 
+/// 範囲を書かない $\exists B\,(AB=I)$・$\forall B\,(AB=BA)$ の B は、一覧で決めた行列 A と掛けるか、行列の等式にしか合わないときは、
+/// 大きさの合う行列の全体を動く（数と読むと、別の文になる）。変える所が無ければ `None`、大きさが 1 つに決まらなければ誤り
+fn typed(f: &Formula, params: &Params) -> Result<Option<Formula>, String> {
+    let letters = |f: &Formula| {
+        let mut out: Vec<String> = Vec::new();
+        parts(f, &mut |g| {
+            if let Formula::Quant { var, range: None, .. } = g {
+                if var.trim_end_matches('′').len() == 1 && var.starts_with(|c: char| c.is_ascii_uppercase()) && !out.contains(var) {
+                    out.push(var.clone());
+                }
+            }
+        });
+        out
+    };
+    let names = letters(f);
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    // 一覧で決めた行列の大きさ
+    let shape = |e: &Expr| crate::expand::units::shape_of(e, params).filter(|(r, c)| *r > 1 && *c > 1);
+    let mut sizes: Vec<(usize, usize)> = Vec::new();
+    for (r, c) in free.iter().filter(|n| !names.contains(n) && !notation(n, params)).filter_map(|n| shape(&var(n))) {
+        for s in [(c, r), (r, c), (r, r), (c, c)] {
+            if !sizes.contains(&s) {
+                sizes.push(s);
+            }
+        }
+    }
+    if sizes.is_empty() {
+        return Ok(None);
+    }
+    // 名前を、同じ名前の定義と混ざらない文字 1 つか、行列に
+    let put = |f: &Formula, name: &str, (r, c): (usize, usize)| fill(f, name, (r, c), &built(r, c, (0..r * c).map(|k| var(&format!("{name}″{k}"))).collect()));
+    let bare = |f: &Formula, names: &[String], s: (usize, usize)| {
+        let mut out = f.clone();
+        parts_mut(&mut out, &mut |g| {
+            if let Formula::Quant { var: v, range: None, body, .. } = g {
+                if names.contains(v) {
+                    *body = Box::new(put(body, v, s));
+                }
+            }
+        });
+        out
+    };
+    let as_numbers = bare(f, &names, (1, 1));
+    let alone = !readable(&as_numbers, params);
+    let mut matrices = Vec::new();
+    for n in &names {
+        let own = |e: &Expr| {
+            let mut e = e;
+            loop {
+                match e {
+                    Expr::Var(v) => return *v == format!("{n}″0"),
+                    Expr::Bin(BinOp::Pow, a, _) => e = a,
+                    _ => return false,
+                }
+            }
+        };
+        let unit = |e: &Expr| matches!(e, Expr::Var(v) if notation(v, params));
+        let found = std::cell::Cell::new(false);
+        let _ = as_numbers.rewrite_exprs(&|e| {
+            if let Expr::Bin(BinOp::Mul, a, b) = e {
+                found.set(found.get() || own(a) && !unit(b) && shape(b).is_some() || own(b) && !unit(a) && shape(a).is_some());
+            }
+            None
+        });
+        if found.get() || alone {
+            matrices.push(n.clone());
+        }
+    }
+    if matrices.is_empty() {
+        return Ok(None);
+    }
+    let fits: Vec<(usize, usize)> = sizes.into_iter().filter(|s| readable(&bare(f, &matrices, *s), params)).collect();
+    let (r, c) = match fits[..] {
+        [one] => one,
+        // 数としても行列としても読めない文の誤りは、ほかの所で言う
+        _ if alone => return Ok(None),
+        _ => return Err(format!("{0} の範囲を書いてください（{0}∈M_2(ℝ) のように、行列の大きさを付けます）", matrices[0])),
+    };
+    crate::expand::add_note(&format!("{} は {r}×{c} の行列と読みました", matrices.join("・")));
+    let mut out = f.clone();
+    parts_mut(&mut out, &mut |g| {
+        if let Formula::Quant { var, range, .. } = g {
+            if range.is_none() && matrices.contains(var) {
+                *range = Some(Box::new(SetE::Named(format!("{SPACE}{r}×{c})"))));
+            }
+        }
+    });
+    Ok(Some(out))
+}
+
+/// 文の中の文を、外から順に見る
+fn parts(f: &Formula, see: &mut dyn FnMut(&Formula)) {
+    see(f);
+    match f {
+        Formula::Quant { body, .. } => parts(body, see),
+        Formula::Not(a) => parts(a, see),
+        Formula::And(v) | Formula::Or(v) => v.iter().for_each(|g| parts(g, see)),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
+            parts(a, see);
+            parts(b, see);
+        }
+        _ => {}
+    }
+}
+
+/// [`parts`] の、書き直すもの（中から順に）
+fn parts_mut(f: &mut Formula, put: &mut dyn FnMut(&mut Formula)) {
+    match f {
+        Formula::Quant { body, .. } => parts_mut(body, put),
+        Formula::Not(a) => parts_mut(a, put),
+        Formula::And(v) | Formula::Or(v) => v.iter_mut().for_each(|g| parts_mut(g, put)),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
+            parts_mut(a, put);
+            parts_mut(b, put);
+        }
+        _ => {}
+    }
+    put(f);
+}
+
 /// 名前の決まった文 f の行
 pub(crate) fn formula_row(f: &Formula, params: &Params) -> Option<Result<Plot, String>> {
+    let typed = match typed(f, params) {
+        Ok(t) => t,
+        Err(e) => return Some(Err(e)),
+    };
+    let f = typed.as_ref().unwrap_or(f);
     let over = over_matrices(f);
     let f = &if over { super::matrix_entries::unrolled(f) } else { f.clone() };
     if let Some(done) = asked(f, over, params) {

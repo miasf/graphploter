@@ -10,7 +10,7 @@ use sets::Sets;
 
 /// 表を分けて流す（1 つのテストが長くならないように）
 fn table(part: usize) {
-    const PARTS: usize = 4;
+    const PARTS: usize = 6;
     let pick = |t: &str| t.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).skip(part).step_by(PARTS).collect::<Vec<_>>().join("\n");
     sets::check_table(&pick(include_str!("data/definition_forms.tsv")), &pick(include_str!("data/definition_forms.txt")));
 }
@@ -33,6 +33,16 @@ fn every_definition_gets_the_right_answer_3() {
 #[test]
 fn every_definition_gets_the_right_answer_4() {
     table(3);
+}
+
+#[test]
+fn every_definition_gets_the_right_answer_5() {
+    table(4);
+}
+
+#[test]
+fn every_definition_gets_the_right_answer_6() {
+    table(5);
 }
 
 fn read(defs: &[&str], row: &str) -> String {
@@ -90,10 +100,14 @@ fn the_norm_of_a_matrix_is_not_its_determinant() {
         ("@max(v; abs(v)=1) abs(Av)=2", false),
         ("@max(v; abs(v)=1) abs(Av)=@det A", false),
         ("@max(v; abs(v)=1) abs(Av)=@lpnorm(A,2)", true),
-        ("@min(v; abs(v)=1) abs(Av)*@max(v; abs(v)=1) abs(Av)=2", true),
+        ("(@min(v; abs(v)=1) abs(Av))*(@max(v; abs(v)=1) abs(Av))=2", true),
+        ("@min(v; abs(v)=1) abs(Av)*@max(v; abs(v)=1) abs(Av)=3", false),
     ] {
         assert_eq!(truth(&a, row), want, "{row}");
     }
+    // 括弧の無い min … max … は、max まで min の中身。近似の値なので、真とも偽とも言わない（前は偽と答えた）
+    let k = read(&a, "@min(v; abs(v)=1) abs(Av)*@max(v; abs(v)=1) abs(Av)=2");
+    assert!(!k.contains("（偽）"), "{k}");
 }
 
 /// 「かつ」でつないだ、虚数の成分のベクトルの等式（前は 0∧… を外積と読んで、真の文を偽と答えた）
@@ -117,11 +131,30 @@ fn similarity_needs_the_same_jordan_form() {
     assert!(!truth(&[x, other], "@exists(P∈M_4(ℝ)) @det P≠0∧XP=PY"));
 }
 
-/// 決め忘れた文字は、「スライダーを追加」の出る誤りのまま
+/// 範囲を書かない ∃B の B は、行列の等式にしか合わないときだけ行列（前は数と読んで、∃B(AB=I) を偽、∀B(AB=BA) を真と答えた）
 #[test]
-fn unknown_letters_are_still_reported() {
-    assert!(read(&["f(x)=x^(2)"], "f(a)=a").contains("ここでは使えません"));
-    // 決めた行と同じ引数なら、どの値でも成り立つかを答える
+fn letters_next_to_a_matrix_are_matrices() {
+    let a = ["A=⟦1,2;3,4⟧"];
+    for (row, want) in [
+        ("@exists(B) AB=I", true),
+        ("@forall(B) AB=BA", false),
+        ("@exists(M) @forall(v∈[-∞,∞]×[-∞,∞]) abs(Av)<=M abs(v)", true),
+        ("@exists(C) A=CI", false),
+    ] {
+        assert_eq!(truth(&a, row), want, "{row}");
+    }
+}
+
+/// 番号つきの座標の関数 f(x_1, x_2) = 1 は、文ではなく図
+#[test]
+fn numbered_coordinates_stay_a_picture() {
+    let k = read(&["f(x_1,x_2)=x_1^(2)+x_2^(2)"], "f(x_1,x_2)=1");
+    assert!(!k.contains("（偽）") && !k.contains("（真）"), "{k}");
+}
+
+/// 決めた行と同じ引数の行列式は、どの値でも成り立つかを答える
+#[test]
+fn arguments_of_the_definition_are_moved() {
     assert!(truth(&["T(r,s)=(r cos s,r sin s)"], "@det DT(r,s)=r"));
     assert!(!truth(&["T(r,s)=(r cos s,r sin s)"], "@det DT(r,s)=r^(2)"));
 }

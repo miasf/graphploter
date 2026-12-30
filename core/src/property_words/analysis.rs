@@ -555,6 +555,89 @@ fn put(e: &str, y: &str, x: &str, f: &Func, g: &str) -> Option<(String, bool)> {
     Some((out, at))
 }
 
+/// 座標の名前の関数 $x(r,\theta)=r\cos\theta$ の偏導関数 $x_r$・$x_{r\theta}$ を、決めた右辺の微分に。同じ行の x・$x(r,\theta)$ も右辺に
+pub(super) fn coordinates(sheet: &mut Sheet, t: &str) -> Text {
+    if t.contains(JAPANESE) {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(t) else { return Ok(None) };
+    let rule = |v: &str| crate::views::coordinate_functions::written(&sheet.page.lines, v).map(|(a, r)| (a, r.to_string()));
+    let (mut out, mut from, mut changed, mut letters) = (String::new(), 0, false, Vec::<String>::new());
+    let mut k = 0;
+    while k < s.len_tokens() {
+        let here = k;
+        k += 1;
+        let Some(Tok::Var(v)) = s.tok(here) else { continue };
+        // x_θ は、字句では 1 つの名前 x_theta
+        let (v, by) = match v.split_once('_') {
+            Some((h, by)) if rule(h).is_some_and(|r| r.0.iter().any(|a| a == by)) => (h, Some(by)),
+            _ => (v.as_str(), None),
+        };
+        let Some((args, right)) = rule(v).filter(|_| sheet.bound(v).is_none()) else { continue };
+        let mut text = match by {
+            Some(by) => format!("(@diff({}) ({right}))", crate::views::written(by)),
+            None => format!("({right})"),
+        };
+        // ∂x/∂θ は @diff(theta) x
+        changed |= by.is_some() || here > 0 && s.tok(here - 1) == Some(&Tok::RParen) && t[..].contains("@diff(") && s.chars(0, s.start(here)).trim_end().rsplit_once("@diff(").is_some_and(|(_, a)| args.iter().any(|x| a.trim_end().strip_suffix(')').is_some_and(|a| crate::views::unwritten(a.trim()) == *x)));
+        if s.tok(k) == Some(&Tok::Sub) {
+            let Some(end) = Some(k + 1).filter(|j| s.tok(*j) == Some(&Tok::LParen)).and_then(|j| s.close(j)) else { return Ok(None) };
+            for j in k + 2..end {
+                let Some(Tok::Var(by)) = s.tok(j).filter(|b| matches!(b, Tok::Var(by) if args.contains(by))) else { return Ok(None) };
+                text = format!("(@diff({}) {text})", crate::views::written(by));
+            }
+            k = end + 1;
+            changed = true;
+        }
+        if s.tok(k) == Some(&Tok::LParen) {
+            // 決めた行と同じ引数だけ（x_r(2,0) は、値を入れる段が読む）
+            let Some(end) = s.close(k) else { return Ok(None) };
+            let same = s.arguments(k, end).iter().map(|a| crate::views::unwritten(a.trim())).eq(args.iter().cloned());
+            if !same {
+                return Ok(None);
+            }
+            changed = true;
+            k = end + 1;
+        }
+        args.iter().for_each(|a| if !letters.contains(a) { letters.push(a.clone()) });
+        out += &s.chars(from, s.start(here));
+        out += &text;
+        from = s.end(k - 1);
+    }
+    if !changed {
+        return Ok(None);
+    }
+    out += &s.chars(from, s.len());
+    let alone = !out.contains(['⇒', '⇔', '∨', '¬', '<', '>', '≠', '≤', '≥']) && !["@forall(", "@exists("].iter().any(|q| out.contains(q));
+    let pairs: Option<Vec<(String, String)>> = split(&out, |c| matches!(c, '∧' | ',')).iter().map(|p| p.split_once('=').filter(|(_, r)| !r.contains('=')).map(|(l, r)| (l.trim().to_string(), r.trim().to_string()))).collect();
+    match pairs.filter(|_| alone && letters.iter().all(|l| sheet.page.free(l))) {
+        Some(p) => everywhere(sheet, &p, &letters, &[]),
+        None => Ok(Some(out)),
+    }
+}
+
+/// 微分方程式として解く形（$x'=\dots$ か、最も高い階の導関数の 1 次式）でない等式 $\frac{y'}{x'}=2t$・$x'^2+x^2=1$ か
+fn not_solvable(t: &str) -> bool {
+    if t.contains('@') || !outside(t, |c| c == ',').is_empty() {
+        return false;
+    }
+    let Some((l, r)) = t.split_once('=').filter(|(l, r)| !r.contains('=') && !t.contains(['<', '>', '≠', '∈']) && !l.trim().is_empty()) else { return false };
+    let (Ok(l), Ok(r)) = (crate::parser::parse(l), crate::parser::parse(r)) else { return false };
+    if matches!(l, Expr::Prime { .. }) {
+        return false;
+    }
+    let f = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l), Box::new(r));
+    let primes = f.primes();
+    let Some((u, _)) = primes.first() else { return false };
+    if primes.iter().any(|(n, _)| n != u) {
+        return true;
+    }
+    let top = primes.iter().map(|p| p.1).max().unwrap_or(0);
+    let mark = "top_derivative";
+    let f = f.rewrite(&|e| matches!(e, Expr::Prime { name, order } if name == u && *order == top).then(|| Expr::Var(mark.into())));
+    crate::diff::diff(&f, mark).is_ok_and(|d| d.uses_var(mark))
+}
+
 /// 決めた関数 `y=e^(2x)`・`x(t)=cos t` の、引数を書かない導関数 $y''$・$x'$ の入った文。
 ///
 /// ∀・∧・⇒ などのある文は、決めた関数の値の文に直す（$\forall x\ (y''-3y'+2y=0)$・$x'=y\land y'=x$）。
@@ -606,7 +689,7 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
         sheet.note(told);
         return Ok(Some(t.to_string()));
     }
-    let Some((_, arg)) = functions.first().cloned().filter(|_| logic) else { return Ok(None) };
+    let Some((_, arg)) = functions.first().cloned().filter(|_| logic || not_solvable(t)) else { return Ok(None) };
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
@@ -619,6 +702,12 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
         from = s.end(next - 1);
     }
     out += &s.chars(from, s.len());
+    if !logic {
+        // 両辺の値のある所で比べる（y'/x' は、x' = 0 の点では値が無い）
+        let Some((l, r)) = out.split_once('=') else { return Ok(None) };
+        let pair = [(l.trim().to_string(), r.trim().to_string())];
+        return everywhere(sheet, &pair, &[arg], &[]);
+    }
     let bound = [format!("@forall({arg}"), format!("@exists({arg}")].iter().any(|h| out.contains(h));
     Ok(Some(if bound { out } else { format!("@forall({arg}) ({out})") }))
 }

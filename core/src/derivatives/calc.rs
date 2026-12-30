@@ -441,7 +441,9 @@ impl<'a> Calc<'a> {
         };
         let (kept, free): (Vec<Term>, Vec<Term>) = items.into_iter().partition(|t| self.marks_in(t).any(|(s, _)| self.moves(&Term::Sym(s), v)));
         let (kept, free) = (add(kept), add(free));
-        if !free.is_zero() {
+        // 動かないベクトルの微分は、零ベクトル
+        let nothing = |t: &Term| t.is_zero() || matches!(t, Term::Tuple(v) if v.iter().all(Term::is_zero));
+        if !nothing(&free) {
             out.push(self.settled(&free, v, a, b)?);
         }
         if !kept.is_zero() {

@@ -730,6 +730,11 @@ impl Judge<'_> {
         Ok(match f {
             Formula::True => Answer::Yes,
             Formula::False => Answer::No,
+            // 値がベクトルの ∇f(3,2) = (6,12) は、成分ごとに（数として比べると「値が無い」になる）
+            Formula::Chain(_) | Formula::Ne(..) if depth <= MAX_DEPTH && crate::logic::vectors::split(f, self.params).is_some() => {
+                let split = crate::logic::vectors::split(f, self.params).unwrap_or(Formula::False);
+                self.formula(&split, depth + 1)?
+            }
             Formula::Chain(c) => self.chain(c)?,
             Formula::Ne(a, b) => self.differ(a, b)?,
             Formula::Not(a) => go(a)?.not(),

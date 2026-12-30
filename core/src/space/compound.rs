@@ -82,7 +82,7 @@ impl World<'_> {
     /// 直した文。直す所が無ければ None
     pub(super) fn compound(&self, line: &str) -> Option<String> {
         let joined = line.contains(JOINS) || line.contains("@forall(") || line.contains("@exists(");
-        let ours = ["@ker", "Im", "@span", "{polys}"].iter().any(|w| line.contains(w)) || integral(line) || line.contains("{invertible}");
+        let ours = ["@ker", "Im", "@span", "{polys}"].iter().any(|w| line.contains(w)) || integral(line) || line.contains("{invertible}") || super::sums(line, &self.lines.join("\n"));
         if !joined || !ours || line.contains(":⇔") || line.contains("⊕_(") || super::definition(line).is_some() {
             return None;
         }
@@ -203,7 +203,7 @@ impl World<'_> {
         }
         // ほかの空間の文: 量化の変数が無ければ、真偽が決まる
         let used = super::words(t);
-        if bound.iter().any(|b| used.contains(&b.0)) || !(self.strict(t) || l.starts_with("Im") || r.starts_with("Im")) {
+        if bound.iter().any(|b| used.contains(&b.0)) || !(self.strict(t) || self.summed(&l) || self.summed(&r) || l.starts_with("Im") || r.starts_with("Im")) {
             return None;
         }
         let kind = self.row(t).ok()??.kind;

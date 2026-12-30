@@ -494,6 +494,9 @@ impl<'a> Sheet<'a> {
             if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
                 return Ok(Some(self.walk(&x)?.unwrap_or(x)));
             }
+            if let Some(x) = analysis::coordinates(self, t)? {
+                return Ok(Some(x));
+            }
             if let Some(x) = analysis::unknowns(self, t)? {
                 return Ok(Some(x));
             }
@@ -524,6 +527,9 @@ impl<'a> Sheet<'a> {
         if self.whole && self.scope.is_empty() {
             if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
                 return Ok(Some(self.walk(&x)?.unwrap_or(x)));
+            }
+            if let Some(x) = analysis::coordinates(self, t)? {
+                return Ok(Some(x));
             }
             if let Some(x) = analysis::unknowns(self, t)? {
                 return Ok(Some(x));
@@ -600,6 +606,9 @@ fn about(l: &str) -> bool {
 
 /// 一覧 `src`（改行区切り）とこれから読む行 `rows` を書き直す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Opened>, String> {
+    // 座標の名前の関数 x(r,θ)=… がある一覧では、座標の名前のある行も
+    let moved = src.lines().any(|l| l.trim_start().starts_with(['x', 'y', 'z']) && l.split_once('=').is_some_and(|(h, _)| h.contains('(') && h.contains(',')));
+    let about = |l: &str| about(l) || moved && l.contains(['x', 'y', 'z']);
     if crate::complex_rows::busy() || !rows.iter().any(|r| about(r)) {
         return Ok(None);
     }

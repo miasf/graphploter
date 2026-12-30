@@ -72,7 +72,7 @@ pub(crate) fn opened(f: &Formula, params: &Params) -> Option<Formula> {
         let hit = std::cell::Cell::new(false);
         e.rewrite(&|x| {
             let derived = match x {
-                Expr::Op { op, .. } => op == crate::parser::INDEXED || matches!(op.as_str(), "grad" | "lap" | "div" | "rot" | "curl" | "at"),
+                Expr::Op { op, .. } => op == crate::parser::INDEXED || matches!(op.as_str(), "grad" | "lap" | "div" | "rot" | "curl" | "at" | "jacobian" | "hessian"),
                 Expr::Apply { primes, .. } => *primes > 0,
                 Expr::Binder { op, .. } => op == "diff",
                 _ => false,
@@ -105,6 +105,7 @@ fn sides(f: &Formula, put: &dyn Fn(&Expr) -> Option<Expr>) -> Formula {
         Formula::Iff(a, b) => Formula::Iff(bx(a), bx(b)),
         Formula::Xor(a, b) => Formula::Xor(bx(a), bx(b)),
         Formula::Quant { exists, var, range, body } => Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: bx(body) },
+        Formula::Set(SetE::Builder { point, cond }) => Formula::Set(SetE::Builder { point: point.clone(), cond: bx(cond) }),
         f => f.clone(),
     }
 }

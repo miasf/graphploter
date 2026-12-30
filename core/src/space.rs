@@ -463,6 +463,15 @@ fn hinted(line: &str) -> bool {
     line.contains('⟂') || ["@class", "{relations}", ")∧(", "⊕", "⊙", "@det", "@tr", "@rank", "∈M_", "∉M_"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || bracketed(line) || line.contains("∈ℝ^(") && !line.contains("^(×)") && line.contains('×') && !line.contains(['⦃', '@']) || line.contains("^(∗)") || line.contains("{extend}") || line.starts_with("@forall(") && line.contains('ℂ') || line.contains("@rank") && line.contains('i') || line.replace("ℂ^(×)", "").contains("∈ℂ^(") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
 }
 
+/// 条件で書いた集合の名前を足した辺 $U+V=\mathbb R^3$ があるか（部分空間の和）
+fn sums(line: &str, src: &str) -> bool {
+    let named = |n: &str| src.lines().any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().strip_prefix('=').is_some_and(|r| r.trim_start().starts_with('⦃'))));
+    line.contains('+') && line.contains(['=', '≠', '⊆', '⊂', '⊇']) && line.split(['=', '≠', '⊆', '⊂', '⊇', '∧', '∨', '⇒', '⇔']).any(|s| {
+        let s = s.trim().trim_start_matches('(').trim_end_matches(')');
+        s.contains('+') && s.split('+').all(|n| n.trim().len() == 1 && n.trim().starts_with(|c: char| c.is_ascii_uppercase()) && named(n.trim()))
+    })
+}
+
 /// 標準の基底での行列 `[T]`・`[S∘T]`（大文字で始まり、コンマの無い角括弧）
 fn bracketed(line: &str) -> bool {
     line.split('[').skip(1).any(|t| t.split_once(']').is_some_and(|(i, _)| i.trim_start().starts_with(|c: char| c.is_ascii_uppercase()) && !i.contains([',', '∣', '='])))
@@ -747,7 +756,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         READING.with(|u| u.borrow_mut().extend(d.notes.iter().cloned()));
     }
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
-    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l) || compound::integral(l) || l.contains("{invertible}")) {
+    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l) || compound::integral(l) || l.contains("{invertible}") || sums(l, src)) {
         return Ok(turned);
     }
     let mut lines: Vec<String> = Vec::new();

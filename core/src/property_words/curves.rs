@@ -34,7 +34,7 @@ fn quantity(name: &str) -> Option<(Quantity, &'static str)> {
 
 /// この段が見る字の並びがあるか
 pub(super) fn about(l: &str) -> bool {
-    ["{tau}", "H_(", "{kappa}_", "{kappa} (", "{kappa}(", "tau_(", "tau (", "tau(", "K_(", "K(", "H("].iter().any(|h| l.contains(h))
+    ["{tau}", "{kappa_", "{tau_", "H_(", "{kappa}_", "{kappa} (", "{kappa}(", "tau_(", "tau (", "tau(", "K_(", "K(", "H("].iter().any(|h| l.contains(h))
 }
 
 /// 名前の付いた曲線・曲面の、量の式。引数 `at` が無ければ、決めた行の文字で
@@ -108,7 +108,7 @@ pub(super) fn read(sheet: &mut Sheet, t: &str) -> Option<String> {
             continue;
         }
         let call = |k: usize| s.close(k).filter(|_| s.tok(k) == Some(&Tok::LParen)).map(|c| (s.arguments(k, c), c + 1));
-        let own = |n: &str| name_of(n).filter(|n| sheet.page.function(n).is_some());
+        let own = |n: &str| name_of(n).or_else(|| Some(n.trim().to_string())).filter(|n| sheet.page.function(n).is_some());
         // 添字の κ_(c)(t)・κ_c(t)・κ_c と、κ(c)
         let sub = match (joined, s.tok(here + 1)) {
             (Some(c), _) => Some((c, here + 1)),

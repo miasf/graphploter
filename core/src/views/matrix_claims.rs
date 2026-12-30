@@ -375,7 +375,7 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
 /// $f(x)=x^2$ の下の $f(a)$ の a は、決め忘れた文字かもしれないので、ここでは読まない（「スライダーを追加」の誤りのまま）
 fn arguments_only(chain: &Chain, params: &Params) -> bool {
     let free = letters(chain, params);
-    if chain.rels.is_empty() || free.is_empty() || free.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) {
+    if chain.rels.is_empty() || free.is_empty() || free.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") || n.strip_prefix('x').is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))) {
         return false;
     }
     let seen = std::cell::RefCell::new(Vec::new());

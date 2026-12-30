@@ -2665,6 +2665,9 @@ class Converter {
     const range = over ? null : bracketSpan(sub, k, ['['])
     if (range && range.next >= sub.length) return { p, set: lineSetText(sub.slice(k), false), measure: null }
     if (!over) return { p, set: null, measure: null }
+    // 2 つ組だけの L^2(0,1) は、測度ではなく開いた区間
+    const pair = splitTop(over.inner, (t) => t === ',')
+    if (pair.length === 2) return { p, set: `(${pair.map((t) => new Converter(t).run()).join(',')})`, measure: null }
     // 平面の L^2([0,1]×[0,1]) は、区間の直積
     const set = lineSetText(over.inner, false) ?? (over.inner.includes('\\times') && over.inner.includes('[') ? setText(over.inner) : null)
     return { p, set, measure: set === null ? new Converter(over.inner).run() : null }

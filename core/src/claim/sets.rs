@@ -384,6 +384,11 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
                 let s = crate::views::point_letters::in_components(s);
                 // 番号で成分を引く集合 {k ∈ I ∣ u_k = 1} は、要素を並べた集合に
                 let s = crate::views::picked::listed(&s, params).unwrap_or(s);
+                // 条件が勾配の等式 {(x,y) ∣ ∇f(x,y) = (6,12)} なら、成分ごとの条件に
+                let s = match crate::logic::vectors::opened(&crate::parser::Formula::Set(s.clone()), params) {
+                    Some(crate::parser::Formula::Set(s)) => s,
+                    _ => s,
+                };
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
             };
             let set = parse_set(text, &names).map_err(|e| e.message.clone()).and_then(|s| crate::views::topology::underived(&s)).map(open);
