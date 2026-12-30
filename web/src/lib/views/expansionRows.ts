@@ -4,6 +4,7 @@
 // - 一緒に渡す行（expansionRowsFor）: y''=f'f の行には y'=f(y) の行、Q の入った等式には QᵀQ=I・Q∈O(n)・Sᵀ=S の行。
 //   定義と読まれない行なので、ここで渡す（complexRows.ts の complexRowsFor から呼ぶ）
 import type { PlotItem } from '../types'
+import { perText } from '../perText.ts'
 
 export type ExpansionKind = 'symmetric' | 'product' | 'ordered' | 'tree' | 'flow'
 
@@ -139,8 +140,8 @@ const SPECIAL = [
   new RegExp(String.raw`^\s*(${NAME})\s*=\s*\1\s*\^\(T\)\s*$`),
   new RegExp(String.raw`^\s*(${NAME})\s*∈\s*\{?(?:SO|O|Sym)\}?\s*\(\d+\)\s*$`),
 ]
-const special = (r: string) => SPECIAL.map((p) => p.exec(r)?.[1]).find((n) => n !== undefined)
-const first = (r: string) => { const m = FIRST.exec(r); return m ? (m[1] ?? m[2]) : undefined }
+const special = perText((r) => SPECIAL.map((p) => p.exec(r)?.[1]).find((n) => n !== undefined))
+const first = perText((r) => { const m = FIRST.exec(r); return m ? (m[1] ?? m[2]) : undefined })
 const has = (r: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@])${name.replace(/[{}]/g, (b) => `\\${b}`)}|(?<=[A-Z])${name.replace(/[{}]/g, (b) => `\\${b}`)}`).test(r)
 
 /** 行 `at` に渡す行の番号 */

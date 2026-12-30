@@ -185,6 +185,9 @@ thread_local! {
     static DEPTH: Cell<usize> = const { Cell::new(0) };
 }
 
+/// 途中で止めた頼みの点の値。0 では、陰関数 F = 0 のどの点も解に見えて、面の解を探し始める
+const PAUSED_VALUE: f64 = 1234.5;
+
 impl PointwiseLimit {
     /// `body` は [座標…, 極限の変数]、`target` は [座標…] の式。座標の数はどちらも同じ
     pub(crate) fn new(body: Program, target: Program, side: i8, sequence: bool, start: f64) -> PointwiseLimit {
@@ -309,6 +312,11 @@ impl PointwiseLimit {
 
     /// `coords[k]` は k 番目の座標の値の列（全部 `out` と同じ長さ）。結果は極限の値（有限でなければ NaN）
     pub(crate) fn eval(&self, coords: &[&[f64]], out: &mut [f64]) {
+        // この頼みの図は使われない（[`crate::timing::pause`]）。同じ値だけを返して、図を作る側に早く終えてもらう
+        if self.ranged.is_some() && crate::timing::is_paused() {
+            out.fill(PAUSED_VALUE);
+            return;
+        }
         let n = out.len();
         let memo_on = coords.len() <= MEMO_ARGS;
         let key = |i: usize| {
@@ -360,7 +368,8 @@ impl PointwiseLimit {
             let deep = self.nest.is_some() && DEEP.with(Cell::get);
             for (&i, p) in missing.iter().zip(found) {
                 points[i] = Some(p);
-                if memo_on {
+                // 途中で止めた頼みの仮の値は覚えない
+                if memo_on && !(self.ranged.is_some() && crate::timing::is_paused()) {
                     memo.insert(key(i), (p, deep));
                 }
             }

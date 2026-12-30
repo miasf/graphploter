@@ -5,6 +5,8 @@
 // - 座標と同じ字の並び x=(0,1,0,0)（x_1・x_n・dft(x) を使う行と、そういう行 \hat x_k=Σx_n… で決めた名前を使う行へ）
 // - 曲線の上の積分 ∮_C dz/(z-a) の a の条件 |a|<1（同じ文字の積分の行へ）
 
+import { perText } from '../perText.ts'
+
 const NAME = String.raw`(?:[A-Za-z]|\{\w+\})`
 /** 番号 1 つ: 0・i・n+1 */
 const INDEX = String.raw`\s*(?:\d+|[a-z]\s*(?:[+-]\s*\d+)?)\s*`
@@ -47,7 +49,7 @@ const escaped = (name: string) => name.replace(/[{}]/g, (c) => `\\${c}`)
 const term = (name: string) => new RegExp(String.raw`(?<![A-Za-z_@{])${escaped(name)}\s*_?\(`)
 
 /** 番号 2 つの項の等式の行なら、その名前 */
-function table(row: string): string | null {
+const table = perText((row: string): string | null => {
   const source = row.replace(EVERY, '')
   const m = TWO.exec(source)
   if (!m || /[⦃∣⇒⇔∈→]/.test(source)) return null
@@ -55,37 +57,43 @@ function table(row: string): string | null {
   const [head] = /^[^=]*/.exec(source)!
   const right = source.slice(head.length)
   return m[2] === '_' || /\(\s*\d+\s*,|,\s*\d+\s*\)/.test(head) || term(m[1]).test(right) ? m[1] : null
-}
+})
 
 /** ほかの行の読み方を決める行か */
 export function isShortRow(source: string | null): boolean {
   return source !== null && !source.includes('\n') && (table(source) !== null || PRODUCT.test(source) || SIZE.test(source) || LIST.test(source))
 }
 
+const listOf = perText((r) => LIST.exec(r)?.[1])
+const pairOf = perText((r) => PRODUCT.exec(r))
+const sizeOf = perText((r) => SIZE.exec(r)?.[1])
+/** 右辺が自分を使う行なら、その名前 */
+const recurs = perText((r) => {
+  const n = r.includes('\n') ? null : table(r)
+  const plain = r.replace(EVERY, '')
+  return n !== null && term(n).test(plain.slice(plain.indexOf('='))) ? n : null
+})
+
 /** 行 `at` に渡す行の番号（rows は計算エンジンの式の文。使わない行は null） */
 export function shortRowsFor(rows: readonly (string | null)[], at: number): number[] {
   const own = rows[at] ?? null
   if (own === null) return []
   const out: number[] = []
-  const wanted = rows.some((r) => r !== null && LIST.test(r)) ? chain(rows, own) : ''
+  const wanted = rows.some((r) => r !== null && listOf(r) !== undefined) ? chain(rows, own) : ''
   const sized = SIZE.exec(own)?.[1]
   // 漸化式（右辺が自分を使う行）のある名前だけ
-  const recurring = new Set(rows.flatMap((r) => {
-    const n = r === null || r.includes('\n') ? null : table(r)
-    const plain = r?.replace(EVERY, '') ?? ''
-    return n !== null && term(n).test(plain.slice(plain.indexOf('='))) ? [n] : []
-  }))
+  const recurring = new Set(rows.flatMap((r) => (r === null ? [] : recurs(r) ?? [])))
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return
     const name = table(r)
     if (name !== null && recurring.has(name) && term(name).test(own)) out.push(k)
-    const list = LIST.exec(r)?.[1]
+    const list = listOf(r)
     if (list !== undefined && !LIST.test(own) && usesList(wanted, list)) out.push(k)
     // 条件の行 |a|<1 には、その文字を使う積分の行（使われているかを言うため）
     if (sized !== undefined && r.includes('@intset(') && new RegExp(String.raw`(?<![A-Za-z_@{])${escaped(sized)}(?![A-Za-z}])`).test(r)) out.push(k)
-    const pair = PRODUCT.exec(r)
+    const pair = pairOf(r)
     if (pair && new RegExp(String.raw`${escaped(pair[1])}\s*[*⊛]\s*${escaped(pair[2])}`).test(own)) out.push(k)
-    const letter = SIZE.exec(r)?.[1]
+    const letter = sizeOf(r)
     if (letter !== undefined && own.includes('@intset(') && new RegExp(String.raw`(?<![A-Za-z_@{])${escaped(letter)}(?![A-Za-z}])`).test(own)) out.push(k)
   })
   return out

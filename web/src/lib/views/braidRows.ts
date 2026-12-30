@@ -6,6 +6,8 @@
 //
 // 関数の定義 c(t)=… は、もう定義として渡っている。ここで渡すのは、定義と読まれない行
 
+import { perText } from '../perText.ts'
+
 const NAME = String.raw`(?:[A-Za-z](?:_?\d+)?|\{\w+\}(?:_\d+)?|theta|phi|tau|sigma|rho|mu|nu|psi)`
 /** 名前を決める行 c=…・c(t)=… */
 const GIVEN = new RegExp(String.raw`^\s*(${NAME})\s*(?:\(\s*(${NAME})\s*\)\s*)?=([^=]+)$`)
@@ -36,14 +38,15 @@ function letters(text: string): Set<string> {
 }
 
 /** 名前を決める行 c=…・c(t)=… の読み（座標・値の行 z=2+3i・y=x^2 は係数の行でない） */
-function decides(source: string): RegExpExecArray | null {
+const decides = perText((source: string): RegExpExecArray | null => {
   const m = OTHER.test(source) ? null : GIVEN.exec(source.split(/,(?![^()]*\))/)[0])
   return m && !/^(?:[xyzwtei]|w\d+)$/.test(plain(m[1])) ? m : null
-}
+})
 
 /** 方程式の行 P(z,t)=0 の形か（累乗か掛け算のある等式で、座標 x・y を使わない。名前を決める行は除く） */
-function equation(source: string | null): string | null {
-  if (source === null || OTHER.test(source) || !source.includes('=')) return null
+const equation = (source: string | null) => (source === null ? null : moving(source))
+const moving = perText((source: string): string | null => {
+  if (OTHER.test(source) || !source.includes('=')) return null
   const first = source.split(/,(?![^()]*\))/)[0]
   if ((first.match(/=/g) ?? []).length !== 1 || /[<>]/.test(first)) return null
   const head = GIVEN.exec(first)
@@ -52,7 +55,10 @@ function equation(source: string | null): string | null {
   const used = letters(first)
   if (used.has('x') || used.has('y') || !/\^\(|\w\s*\(/.test(first)) return null
   return source
-}
+})
+
+/** 係数の動く方程式の行かもしれないか */
+export const isMovingEquation = (source: string | null): boolean => equation(source) !== null
 
 /** 方程式の行 `at` が使う行の番号。根を追う行でなければ空 */
 function helpers(rows: readonly (string | null)[], at: number): number[] {
@@ -97,6 +103,5 @@ export function braidRowsFor(rows: readonly (string | null)[], at: number): numb
 }
 
 /** 根を追う計算に関わりうる行か（変わったら、使う行を計算し直す） */
-export function isBraidRow(source: string | null): boolean {
-  return source !== null && !OTHER.test(source) && (equation(source) !== null || decides(source) !== null || RANGE.test(source))
-}
+export const isBraidRow = (source: string | null): boolean => source !== null && braid(source)
+const braid = perText((source) => !OTHER.test(source) && (equation(source) !== null || decides(source) !== null || RANGE.test(source)))

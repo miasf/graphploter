@@ -1493,17 +1493,23 @@ fn contradicts(p: &Lit, q: &Lit) -> bool {
     }
 }
 
-/// かたまり `c` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
-fn join(mut c: Vec<Lit>, b: &[Lit]) -> Option<Vec<Lit>> {
+/// かたまり `a` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
+fn join(a: &[Lit], b: &[Lit]) -> Option<Vec<Lit>> {
+    let mut c = a.to_vec();
+    join_into(&mut c, b).then_some(c)
+}
+
+/// [`join`] を、`c` に直接。矛盾すれば偽（`c` は使わない）
+fn join_into(c: &mut Vec<Lit>, b: &[Lit]) -> bool {
     for l in b {
         if c.iter().any(|m| contradicts(m, l)) {
-            return None;
+            return false;
         }
         if !c.contains(l) {
             c.push(l.clone());
         }
     }
-    Some(c)
+    true
 }
 
 /// 長いかたまりに原子を足すときの、比べる相手の表。矛盾する原子・同じ原子は、同じ式の組か、同じ式を数と比べるものだけなので
@@ -1533,11 +1539,7 @@ impl Nearby {
     /// かたまり `c` に `b` の原子を足す（[`join`] と同じ答え）。矛盾すれば false
     fn add(&mut self, c: &mut Vec<Lit>, b: &[Lit]) -> bool {
         if c.len() + b.len() < 64 {
-            match join(std::mem::take(c), b) {
-                Some(d) => *c = d,
-                None => return false,
-            }
-            return true;
+            return join_into(c, b);
         }
         for (k, l) in c.iter().enumerate().skip(self.known) {
             self.at.entry(Self::key(l)).or_default().push(k);
@@ -1602,7 +1604,7 @@ fn dnf(f: &Nnf, cap: usize) -> Option<Vec<Vec<Lit>>> {
                 near = Nearby::default();
                 for a in &acc {
                     for b in &d {
-                        if let Some(c) = join(a.clone(), b) {
+                        if let Some(c) = join(a, b) {
                             push_clause(&mut next, c);
                             if next.len() > cap {
                                 return None;

@@ -154,6 +154,7 @@ pub(crate) mod value_logic;
 pub mod pointwise;
 pub mod polytope;
 mod near;
+pub mod needed_rows;
 pub mod product;
 mod products;
 pub mod primes;
@@ -2261,6 +2262,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
         params.insert(name.to_string(), num_complex::Complex64::new(re, im));
     }
     let mut rows = [source.to_string()];
+    needed_rows::mention(written);
     let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
     exact::convert::set_written(written);
@@ -2968,7 +2970,10 @@ pub fn plot(
     let outer_key = timing::set_request_key(Some(key));
     let out = plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags);
     timing::set_request_key(outer_key);
+    let paused = timing::take_paused();
     let unfinished = timing::take_unfinished();
+    // 値の決まっていない計算を使った図・文・誤りは、答えでない（timing::pause）
+    let out = if paused { Ok(MeshResult { kind: format!("計算中（{unfinished}）"), ..MeshResult::blank(flat) }) } else { out };
     out.map(|mut r| {
         r.unfinished = unfinished;
         r
@@ -4537,6 +4542,7 @@ thread_local! {
 /// ベクトル場・写像の行・ほかの座標系の式は描かない（図形なしで、説明に「座標面の断面では描きません」）
 #[wasm_bindgen]
 pub fn flat_surface(map: &str, names: &str, order: &[u32]) {
+    needed_rows::mention(map);
     let v = (!map.trim().is_empty()).then(|| (map.to_string(), names.to_string(), order.to_vec()));
     FLAT_SURFACE.with(|s| *s.borrow_mut() = v);
 }
@@ -4697,6 +4703,7 @@ fn proxied_plot(plot: &equation::Plot, ctx: &Ctx) -> Option<equation::Plot> {
 /// （同じ名前のパラメータより優先する）。空なら名前なし。ギリシャ文字は解析器が `theta`・`phi`・`rho` と読む
 #[wasm_bindgen]
 pub fn coord_system(map: &str, names: &str) {
+    needed_rows::mention(map);
     COORD_MAP.with(|c| *c.borrow_mut() = (map.to_string(), names.to_string()));
 }
 
@@ -4710,6 +4717,7 @@ thread_local! {
 /// 空の行は既定の値。空の文字列なら描かない）。どの欄もリスト `[a, b, …]` にでき、組み合わせの数だけ描く（64 本まで）
 #[wasm_bindgen]
 pub fn geodesic_spec(src: &str) {
+    needed_rows::mention(src);
     GEODESIC_SRC.with(|s| *s.borrow_mut() = src.to_string());
 }
 
@@ -4723,6 +4731,7 @@ thread_local! {
 /// 機能が増えても、この関数の形は変わらない（読む側は [`views::Settings`]）
 #[wasm_bindgen]
 pub fn view_settings(text: &str) {
+    needed_rows::mention(text);
     VIEW_SETTINGS.with(|s| *s.borrow_mut() = text.to_string());
 }
 
@@ -4974,6 +4983,7 @@ thread_local! {
 /// LIC（B3）・FTLE（B4。向きと点のかたまりは [`ftle_style`]）・吸引域（B5）を作る
 #[wasm_bindgen]
 pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str, px_w: u32, px_h: u32) {
+    needed_rows::mention(targets);
     let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string(), px: (px_w, px_h) });
     FLOW_STYLE.with(|s| *s.borrow_mut() = v);
 }
@@ -5008,6 +5018,7 @@ thread_local! {
 /// 画面は 1,024〜4,096 を渡す。小さい数はテスト用）。`blobs` が偽なら `sheet` は見ない
 #[wasm_bindgen]
 pub fn ftle_style(dir: u32, blobs: bool, centers: &str, sheet: u32) {
+    needed_rows::mention(centers);
     let sheet = if sheet == 0 { 0 } else { sheet.clamp(64, 4096) };
     FTLE_STYLE.with(|s| *s.borrow_mut() = FtleStyle { dir: if (1..=3).contains(&dir) { dir } else { 1 }, blobs, centers: centers.to_string(), sheet });
 }
@@ -5279,6 +5290,7 @@ pub fn boundary_style(paint: bool, components: bool, probe: &str, terms: u32) {
     BOUNDARY_PAINT.with(|s| s.set(paint));
     BOUNDARY_COMPONENTS.with(|s| s.set(components));
     BOUNDARY_TERMS.with(|s| s.set(terms));
+    needed_rows::mention(probe);
     BOUNDARY_PROBE.with(|s| *s.borrow_mut() = probe.to_string());
 }
 
@@ -5493,6 +5505,7 @@ thread_local! {
 /// 数値解と表示範囲の中で合わない・式が途中で定義されない解曲線は、数値解のまま（偽の線を描かない）
 #[wasm_bindgen]
 pub fn ode_exact(src: &str) {
+    needed_rows::mention(src);
     ODE_EXACT_SRC.with(|s| *s.borrow_mut() = src.to_string());
 }
 
@@ -5590,6 +5603,7 @@ fn ode_exact_points(progs: &[eval::Program], seq: &[(f64, Vec<f64>)], t0: f64, d
 /// `curves` なら解曲線も一緒に描く。式の欄はスライダーの文字を使ってよい
 #[wasm_bindgen]
 pub fn section_style(kind: u32, coord: &str, value: &str, both: bool, period: &str, skip: &str, curves: bool) {
+    [coord, value, period, skip].into_iter().for_each(needed_rows::mention);
     let v = (kind == 1 || kind == 2).then(|| section::SectionSrc {
         kind,
         coord: coord.to_string(),
@@ -5606,12 +5620,14 @@ pub fn section_style(kind: u32, coord: &str, value: &str, both: bool, period: &s
 /// 欄が空なら前の規則（範囲に 0 があれば 0、無ければ範囲の始まり）で決める（#131）
 #[wasm_bindgen]
 pub fn ode_start(src: &str, legacy: bool) {
+    needed_rows::mention(src);
     ODE_START_SRC.with(|s| *s.borrow_mut() = (src.to_string(), legacy));
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式の初期値の欄（状態の成分ごとの式を `\n` でつないだもの。空の行は既定の値）
 #[wasm_bindgen]
 pub fn ode_init(src: &str) {
+    needed_rows::mention(src);
     ODE_INIT_SRC.with(|s| *s.borrow_mut() = src.to_string());
 }
 
@@ -5854,6 +5870,7 @@ thread_local! {
 /// 曲線・面がフラクタルの図を覆うので描かない。どの行が使うかは画面が知っている（定義の一覧には定義の行しか来ない）ので、画面が決めて渡す
 #[wasm_bindgen]
 pub fn fractal_defs(names: &str) {
+    needed_rows::mention(names);
     FRACTAL_DEFS.with(|c| *c.borrow_mut() = names.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect());
 }
 
@@ -11265,6 +11282,9 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
 /// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む。
 /// すぐ隣の値がどちらも f(x*) から離れていれば、1 点だけの値なので差し込まない（曲線とその点が縦線でつながる）
 fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params, dom: mesh::Domain, tol: f64) {
+    if timing::is_paused() {
+        return;
+    }
     let free = usize::from(axis == 0);
     let var = &names[free];
     let section = expr.substitute(&|name| (name == names[2]).then_some(parser::Expr::Num(0.0)));

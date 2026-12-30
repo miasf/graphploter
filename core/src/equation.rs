@@ -2779,6 +2779,13 @@ fn eigen_number(v: f64, digits: usize) -> String {
     if s == "-0" { "0".into() } else { s.replace('-', "−") }
 }
 
+/// 0 と計算された固有値が `mult` 個あることが、三角行列の対角か、分数で求めた階数から分かるか
+fn zeros_are_sure(m: &crate::linalg::Matrix, mult: usize) -> bool {
+    let n = m.rows;
+    let one_sided = |low: bool| (0..n).all(|i| (0..n).all(|j| (if low { j >= i } else { j <= i }) || m.at(i, j) == 0.0));
+    one_sided(true) || one_sided(false) || m.reduce_exact().is_some_and(|r| n - r.pivots.len() >= mult)
+}
+
 /// 固有値と固有空間（`@eig(A)` だけの行）。説明に固有値ごとの重複度・固有空間の式を出し、図には実数の固有値の固有ベクトル
 /// （固有空間の基底。長さは表示範囲の 1/3）を矢印で描く。実数でない固有値は説明だけ
 fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space) -> Result<Plot, String> {
@@ -2814,6 +2821,11 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
         }
         // 大きい行列は、値と重複度だけ（固有空間の式が長すぎる）
         if n > crate::linalg::ROOTS {
+            // 丸めの誤差に埋もれた固有値を 0 と言ってよいのは、階数が正確に分かるときだけ（1/(i+j) の 100×100 は、どの固有値も正）
+            if number(ev.re) == "0" && !(ev.re == 0.0 && zeros_are_sure(m, ev.mult)) {
+                parts.push(format!("λ ≈ 0（{} 個。丸めの誤差より小さいので、0 かどうかは数値では決められません）", ev.mult));
+                continue;
+            }
             parts.push(format!("λ = {}{mult}", number(ev.re)));
             continue;
         }

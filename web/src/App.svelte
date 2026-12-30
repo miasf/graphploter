@@ -43,7 +43,7 @@
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
-  import { complexRowsFor, isComplexRow, unitPoints } from './lib/views/complexRows'
+  import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
   import { argumentOfRange, definedPaths, isCompanionRow, isRangeRow, pathOfRange, readsCompanions, readsRanges } from './lib/views/quotientRows'
@@ -1312,10 +1312,11 @@
     // 類の点に自分の取っ手があるときも（NQ4）
     const glued = item.scene?.feature === 'quotient' && (!!item.scene.frames || item.scene.handles.length > 0)
     if (req && !item.param && !isAux(item) && !glued && HANDLE_ROW.test(req.source)) {
-      const view = pickView(item, () => refreshHandles(item))
-      if (view === 'wait') return
       const sliders = dragSliders()
-      if (view && sliders.length > 0) {
+      // 取っ手は、行の使うスライダーに書き戻す点。スライダーを使わない行（番号の付いた点が並ぶ一覧）では、画面のスレッドの計算エンジンに聞かない
+      const view = sliders.some((s) => LOCUS_ROW.test(req.source) || item.usedParams.includes(s.name)) ? pickView(item, () => refreshHandles(item)) : null
+      if (view === 'wait') return
+      if (view) {
         const data = dragHandleData(view, sliders, () => refreshHandles(item))
         if (data === null) return
         list.push(...decodeHandles(data, sliders.map((s) => s.name)))
@@ -3166,8 +3167,14 @@
    * keepVolume: 鍵（式・パラメータ・設定の箱など。SL5）を変えない頼み直し（断面の位置・画面の範囲・止まったときの細かい描き直し）。
    * それ以外は、依頼を作るまで、ためた格子の層を出さない（次のコマに古い格子の絵が出ないように）
    */
+  /** 行の文が今の形になったのを見た順番と、行を頼んだ順番（どちらも同じ番号の並び。[`defsChanged`] の since） */
+  let turn = 0
+  const textSeen = new Map<number, { latex: string; at: number }>()
+  const askedAt = new Map<number, number>()
+
   function schedule(item: PlotItem, delay = 200, keepVolume = false) {
     lastPlotActivity = performance.now()
+    if (textSeen.get(item.id)?.latex !== item.latex) textSeen.set(item.id, { latex: item.latex, at: ++turn })
     if (!keepVolume && volumes.has(item.id)) {
       volumeSuspect.add(item.id)
       viewerFor(item.id)?.showSliceVolume(item.id, false)
@@ -3212,6 +3219,8 @@
     pendingPlot.delete(id)
     probedNames.delete(id)
     sentParams.delete(id)
+    textSeen.delete(id)
+    askedAt.delete(id)
     derivedCost.delete(id)
     latest.delete(id)
     again.delete(id)
@@ -4075,7 +4084,7 @@
     if (name === undefined) {
       name = readDefinitionName(source)
       // スライダーの行 a=1.23 は値ごとに違う文なので、溜まり続けないように
-      if (sourceNames.size >= 4000) sourceNames.clear()
+      if (sourceNames.size >= KEEP_TEXTS) sourceNames.clear()
       sourceNames.set(source, name)
     }
     return name
@@ -4098,6 +4107,8 @@
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
   const engineText = new Map<string, string | null>()
+  /** 覚えておく文の数。一覧の行の数より少ないと、毎回全部の行を変換し直す */
+  const KEEP_TEXTS = 20_000
   /** a*b=a-b の行があれば、シートの * はその演算（文書 43） */
   const starOperation = $derived(definesStar(items.filter((it) => !isAux(it) && !it.param).map((it) => it.latex)))
   /** 一覧で決めてある大文字の名前（点の書き方 A(1,2) と、関数の値 A(1,2) を分ける） */
@@ -4141,7 +4152,7 @@
       } catch {
         t = null
       }
-      if (engineText.size > 2000) engineText.clear()
+      if (engineText.size > KEEP_TEXTS) engineText.clear()
       engineText.set(key, t)
     }
     return t
@@ -4518,10 +4529,9 @@
     const ranged = readsRanges(except.latex)
     const joints = new Map([...jointed.joints.values()].flatMap((j) => j.rows.map((id) => [id, j.owner] as const)))
     const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
-    const companion = (it: PlotItem) => {
-      const text = engineTextOf(it.latex, it.view)
-      return isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
-    }
+    // 行ごとの文（1 回の呼び出しの中では変わらないので、1 度だけ引く）
+    const texts = items.map((it) => (isAux(it) ? null : engineTextOf(it.latex, it.view)))
+    const companion = (text: string | null) => isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
     if (cliffordContext === UNITS_RULE && !isAux(except) && !except.param) out.push(UNITS_RULE)
@@ -4530,24 +4540,24 @@
     if (!except.complexZ) out.push(...(declarations.get(except.id) ?? []))
     if (covectors !== null && !isAux(except) && usesDual(engineTextOf(except.latex, except.view), covectors)) out.push(DUAL_RULE)
     for (const f of usedFamilies.split(' ')) if (f !== '') out.push(`@interval(${f})`)
-    for (const it of items) {
+    for (const [k, it] of items.entries()) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
-      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(it)))) continue
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(texts[k])))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない
       if (joints.has(it.id) && (joints.get(it.id) === joints.get(except.id) || declares)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))
+        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : texts[k] ?? rowText(it.latex, it.view))
       } catch {
         // 変換できない行は使わない
       }
     }
     // dy/dx・y'(2) の行には、y を決める曲線の行 y=x^3 も（views/curveRows.ts）
     if (!isAux(except) && !except.param && (readsCurve(engineTextOf(except.latex, except.view)) || equationOfMotion(engineTextOf(except.latex, except.view)))) {
-      const rows = items.map((it) => (isAux(it) || it.param || it.boolean || shadowedDefs[it.id] ? null : engineTextOf(it.latex, it.view)))
+      const rows = items.map((it, k) => (it.param || it.boolean || shadowedDefs[it.id] ? null : texts[k]))
       for (const k of curveRowsFor(rows, items.indexOf(except))) {
         if (!out.includes(rows[k]!)) out.push(rows[k]!)
         // y(x)=… と名前を付けて決めた行は、解でないことも言えるように、書いた形も渡す
@@ -4557,14 +4567,14 @@
     }
     // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）
     if (!isAux(except) && !except.param) {
-      const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      const rows = items.map((it, k) => (it.param || it.boolean ? null : texts[k]))
       for (const k of primitiveRowsFor(rows, items.indexOf(except), sliderNames)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 複素解析の行の読み方を決める行（views/complexRows.ts。展開・正則・文字の範囲）
     if (!isAux(except) && !except.param) {
       // 上の行の T の成分を確かめる行 T_{ijk}=…（shadowedDefs）は、読み方を決める行ではない
       const checked = (it: PlotItem) => shadowedDefs[it.id] && it !== except && tensorHead(engineTextOf(it.latex, it.view) ?? '') !== null
-      const rows = items.map((it) => (isAux(it) || it.param || it.boolean || checked(it) ? null : engineTextOf(it.latex, it.view)))
+      const rows = items.map((it, k) => (it.param || it.boolean || checked(it) ? null : texts[k]))
       for (const k of complexRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 解の値 y(2) の行には、その解を決める方程式の行も
@@ -4584,8 +4594,12 @@
   /** names のうち、増えた・消えた名前。値だけ変わった名前（スライダーを動かす間は毎コマ）では、文字を書いているだけの行を計算し直さない */
   const cameOrWent = (names: string[], before: Set<string>, now: Set<string>) => names.filter((n) => !before.has(n) || !now.has(n))
 
-  /** 定義 names が変わった・増えた・消えたとき、それを使う式と、エラーの式（未定義だった関数が定義されたかもしれない）を計算し直す */
-  function defsChanged(names: string[], except?: PlotItem) {
+  /**
+   * 定義 names が変わった・増えた・消えたとき、それを使う式と、エラーの式（未定義だった関数が定義されたかもしれない）を計算し直す。
+   * `since` は、定義の行の文が今の形になった順番（初めての答えで、文だけで定義と分かる行のとき）: それより後に頼んだ行は、もうこの定義を
+   * 渡してあるので頼み直さない（一覧を開いたとき、返事が 1 つ届くたびに計算中の全部の行を頼み直していた）
+   */
+  function defsChanged(names: string[], except?: PlotItem, since = Infinity) {
     // 数の欄の式（文書 20 の PF0）: 使った定義の名前は分からないので全部（定義を書き換えるのは打つときだけ）
     updateFieldExprs()
     // スライダーの範囲・刻み、座標の範囲の式も定義を使える（#191 #208）
@@ -4595,7 +4609,7 @@
     const fresh = cameOrWent(names, knownDefs, defined)
     knownDefs = defined
     for (const it of items) {
-      if (it === except) continue
+      if (it === except || (!it.error && (askedAt.get(it.id) ?? -1) > since)) continue
       // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）。x ∈ ℝ^n の行が出入りすると、|x| = 1 の x の読みが変わる（core/src/numbered.rs）。
       // z = 2 + 3i の行ができる前に計算した zw = 1 は、z を座標と読んでいて、使った定義に z が無い（文字で見分ける。lib/staleReply.ts）
       const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex)) || fresh.some((n) => writesName(it.latex, n))
@@ -4753,6 +4767,7 @@
     // 複素解析の行を使う行（消えた・替わった行を使っていた行も）
     if (complex || isComplexRow(before)) {
       const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
+      if (!mayReach(rows, source) && !mayReach(rows, before)) return
       // 消した行は、もう並びに無い: 使っていた行を探すため、前の文を終わりに置く
       const own = items.includes(item) ? items.indexOf(item) : rows.length
       const old = [...rows.slice(0, own), before, ...rows.slice(own + 1)]
@@ -4766,13 +4781,15 @@
   function noteDefinition(item: PlotItem, name: string | null, source: string) {
     noteCompanion(item, isAux(item) ? null : engineTextOf(item.latex, item.view))
     const prev = item.def ?? null
+    const seen = textSeen.get(item.id)
+    const told = prev === null && !lastDefSource.has(item.id) && seen?.latex === item.latex && name !== null && sourceDefinitionName(source) === name
     item.def = name ?? undefined
     const changed = prev !== name || (name !== null && lastDefSource.get(item.id) !== source)
     // 1 行に並べた漸化式は、名前がいくつもある
     const more = [lastDefSource.get(item.id) ?? '', source].flatMap(systemNames)
     if (name) lastDefSource.set(item.id, source)
     else lastDefSource.delete(item.id)
-    if (changed) defsChanged([...new Set([prev, name, ...more])].filter((n): n is string => n !== null), item)
+    if (changed) defsChanged([...new Set([prev, name, ...more])].filter((n): n is string => n !== null), item, told ? seen.at : Infinity)
   }
 
   /** 範囲で重ねるパラメータ → [最小, 最大]。at なら、値を動かしていて、通る領域を薄い層で重ねるもの（syncShell） */
@@ -4909,13 +4926,19 @@
     const all = currentParams()
     const changed: string[] = []
     for (const it of items) {
+      const stepExpr = it.slider.stepExpr?.trim() ?? ''
+      // 式で決めた範囲・刻みの無い行（ほとんどの行）では、定義の一覧を作らない（1 つ作るのに行の数だけかかり、スライダーの 1 歩ごとに全部の行で作っていた）
+      if (stepExpr === '' && !it.slider.bounds) {
+        if (it.slider.step !== undefined) it.slider.step = undefined
+        if (it.sliderError !== undefined) it.sliderError = undefined
+        continue
+      }
       // 自分自身は使えない（c の範囲を c で決めることはできない）
       const params = { ...all }
       if (it.param) delete params[it.param.name]
       // ほかの行の定義（範囲・刻みに f(a) を書ける。#191）。f が自分を使えば、自分は params に無いので誤りになる
       const defs = currentDefinitions(it)
       // 刻み（Step）
-      const stepExpr = it.slider.stepExpr?.trim() ?? ''
       let stepError: string | undefined
       if (stepExpr === '') it.slider.step = undefined
       else {
@@ -5571,6 +5594,11 @@
   let spaceRangeErrors = $state<Record<number, string>>({})
 
   function updateSpaceRangeErrors() {
+    // 範囲を式で書いた座標が無ければ、定義の一覧を作らない（定義の返事ごとに呼ばれる）
+    if (!space.ranges.some((r, k) => r && !space.axes.includes(k))) {
+      if (Object.keys(spaceRangeErrors).length > 0) spaceRangeErrors = {}
+      return
+    }
     const params = currentParams()
     // 断面・範囲で重ねる座標の範囲にも、定義した関数を書ける（#208）
     const defs = currentDefinitions({} as PlotItem)
@@ -5901,6 +5929,7 @@
       if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
       if (viewMoving && coarse) coarseRequestsMoving++
     }
+    askedAt.set(item.id, ++turn)
     const req = buildPlotRequest(
       item.id,
       source,
@@ -6199,6 +6228,13 @@
     }
 
     item.error = undefined
+    // 値の決まらないまま止めた頼み（漸化式の遠い項・多い点の入れ子の和）: 前の図と値を残したまま、続きを頼む
+    if (res.paused) {
+      item.unfinished = res.unfinished
+      item.info = res.kind
+      fineNext.add(item.id)
+      return
+    }
     item.limit = item.latex === inputLatex ? res.limit : undefined
     item.multiLimit = item.latex === inputLatex ? res.multiLimit : undefined
     item.vectorLimit = item.latex === inputLatex ? res.vectorLimit : undefined
@@ -7856,7 +7892,13 @@
 
   // ---- 積分を描く（被積分関数を、積分する範囲の上に描く）----
   /** 式 item の積分を描くための行（描いていなければ undefined） */
-  const integralItem = (item: PlotItem) => items.find((it) => it.integralOf === item.id && it.integralRole === undefined)
+  /** もとの行の番号 → その積分の行（最初の 1 つ）。行ごとに一覧を探すと 行の数 × 行の数 回になる（docs/perf/load.md） */
+  const integralViewOf = $derived.by(() => {
+    const views = new Map<number, PlotItem>()
+    for (const it of items) if (it.integralOf !== undefined && it.integralRole === undefined && !views.has(it.integralOf)) views.set(it.integralOf, it)
+    return views
+  })
+  const integralItem = (item: PlotItem) => integralViewOf.get(item.id)
   /** 式 item の積分の図に添えて描いている行（矢印・点） */
   const integralExtras = (item: PlotItem) => items.filter((it) => it.integralOf === item.id && it.integralRole !== undefined)
 

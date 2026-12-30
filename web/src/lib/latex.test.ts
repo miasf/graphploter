@@ -2329,7 +2329,7 @@ setRegions({})
   check('FN0 終わりに届かない', message(String.raw`A=\{1,\dots,3.5\}`).includes('終わりの 3.5 に届きません'), true)
   check('FN0 … が 2 つ', message(String.raw`A=\{1,\dots,5,\dots,9\}`).includes('1 つだけ'), true)
   check('FN0 数でない', message(String.raw`A=\{a,\dots,9\}`).includes('数で書いて'), true)
-  check('FN0 4096 個まで', message(String.raw`A=\{1,\dots,5000\}`).includes('4096 個まで'), true)
+  check('FN0 4096 個より多い並びは … のまま渡す', latexToText(String.raw`A=\{1,\dots,5000\}`), 'A=⦃1,…,5000⦄')
   check('FN0 4096 個はよい', latexToText(String.raw`A=\{1,\dots,4096\}`).split(',').length, 4096)
 }
 

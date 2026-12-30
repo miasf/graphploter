@@ -113,8 +113,9 @@ fn matrices_given_by_index_beyond_six() {
     let g = "G= @matrixof(i,1,n;j,1,n)(@int(t,0,1)(t^(i+j)))";
     let gram = |n: f64| with(g).slider("n", n).read("G");
     assert!(gram(3.0).is_ok_and(|k| k.contains("列ベクトル")) && gram(12.0).is_ok_and(|k| k.contains("12×12")), "{:?} {:?}", gram(3.0), gram(12.0));
-    let said = with("s_(j)=2^(j)+3^(j)").slider("n", 65.0).error("H= @matrixof(i,0,n-1;j,0,n-1)(s_(i+j))");
-    assert!(said.contains("64×64 まで"), "{said}");
+    // 65×65 も断らない（64×64 までだった）
+    let said = with(g).slider("n", 65.0).read("G");
+    assert!(said.as_ref().is_ok_and(|k| k.contains("65×65")), "{said:?}");
 }
 
 /// 頂点の集合が分かる辺の集合の行は、それだけで辺の図（辺の無い頂点 4 も描く）

@@ -687,6 +687,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
     let src = shallow.as_deref().unwrap_or(src);
+    // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
+    let needed = crate::needed_rows::kept(src, rows);
+    let src = needed.as_deref().unwrap_or(src);
     // ベクトルの微分方程式 r''=-r/|r|^3 と、その条件・解を使う行（vector_ode.rs）
     let moving = crate::vector_ode::open(src, rows, params)?;
     let src = moving.src.as_deref().unwrap_or(src);

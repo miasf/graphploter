@@ -140,6 +140,8 @@ struct Stored {
 }
 
 thread_local! {
+    /// 今の頼みで、値の決まらないまま止めた計算があるか（[`pause`]）
+    static PAUSED: Cell<bool> = const { Cell::new(false) };
     static WORK_SLICE_MS: Cell<f64> = const { Cell::new(DEFAULT_WORK_SLICE_MS) };
     /// 今の頼みの (番号, 締め切りの時刻 [ms])
     static SLICE: Cell<Option<(u64, f64)>> = const { Cell::new(None) };
@@ -183,6 +185,7 @@ pub fn begin_slice() -> Slice {
         });
         SLICE.with(|s| s.set(Some((id, now_ms() + work_slice()))));
         UNFINISHED.with(|u| u.borrow_mut().clear());
+        PAUSED.with(|p| p.set(false));
     }
     Slice { prev }
 }
@@ -249,6 +252,11 @@ pub fn job() -> Job {
     Job { deadline }
 }
 
+/// [`job`] の締め切りを、少なくとも今から区切りの `times` 倍まで延ばしたもの（途中の図を出せず、頼み直す手間の大きい仕事）
+pub fn job_of(times: f64) -> Job {
+    Job { deadline: job().deadline.max(now_ms() + times * work_slice()) }
+}
+
 impl Job {
     /// この仕事の締め切りを過ぎたか（区切らないときはいつも false）
     pub fn out_of_time(&self) -> bool {
@@ -264,6 +272,29 @@ pub fn note_unfinished(what: &str) {
             u.push(what.to_string());
         }
     });
+}
+
+/// 式の中の値 1 つ（漸化式の遠い項・多重の和）が、時間の中で終わらなかった。途中の値は答えに使えない（真偽・図が変わる）ので、
+/// 仮の値を返して先を続け、頼みの入口（`plot`）が、この頼みの図を捨てて「計算中」だけを返す。続きは [`resume`] で進める
+pub(crate) fn pause(what: &str) -> crate::parser::Expr {
+    note_unfinished(what);
+    PAUSED.with(|p| p.set(true));
+    crate::parser::Expr::Num(f64::NAN)
+}
+
+/// 今の頼みで [`pause`] したか。この頼みの図は使われないので、図を作る側は残りの仕事をやめてよい
+pub(crate) fn is_paused() -> bool {
+    PAUSED.with(Cell::get)
+}
+
+/// 今の頼みの全部の入力の指紋（[`request_key`] の、呼んだ回数を付けないもの）
+pub(crate) fn request() -> Option<String> {
+    REQUEST_KEY.with(|k| k.borrow().clone())
+}
+
+/// 今の頼みで [`pause`] したか（読むと消える）
+pub(crate) fn take_paused() -> bool {
+    PAUSED.with(|p| p.replace(false))
 }
 
 /// 今の頼みで途中で返した知らせ（「、」でつなぐ。空なら全部終わった）。取り出すと空になる

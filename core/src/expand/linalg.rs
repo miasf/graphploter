@@ -9,8 +9,8 @@ use crate::parser::{BinOp, Expr};
 
 /// 成分に文字のある行列の大きさの上限（6 × 6。行列式・逆行列の式が、大きさの指数で大きくなる）
 pub const MAX_SIZE: usize = 6;
-/// 成分が全部数の行列の大きさの上限
-pub const MAX_NUMBERS: usize = 64;
+/// 成分が全部数の行列の、成分の数の限り。大きさに上限は無いが、これを超えると記憶に入らない（1 つの成分に 100 バイトほど使う）
+pub const MOST_ENTRIES: usize = 1 << 22;
 
 /// 行列（成分は展開した後の式。行の順）
 #[derive(Debug, Clone)]
@@ -92,6 +92,16 @@ impl Mat {
         if self.cols != o.rows {
             return Err(format!("{}と {}は掛けられません", self.describe(), o.describe()));
         }
+        if let Some(m) = self.times_numbers(o) {
+            return Ok(m);
+        }
+        // 1/(i+j) のような式のままの成分は、積の式が大きくなりすぎるときだけ、値を小数にしてから掛ける
+        let size = self.node_count().saturating_mul(o.cols).saturating_add(o.node_count().saturating_mul(self.rows));
+        if size > super::MAX_NODES / 4 && self.rows.max(self.cols).max(o.cols) > MAX_SIZE {
+            if let Some(m) = self.decimals().zip(o.decimals()).and_then(|(a, b)| a.times_numbers(&b)) {
+                return Ok(m);
+            }
+        }
         let mut items = Vec::with_capacity(self.rows * o.cols);
         for i in 0..self.rows {
             for j in 0..o.cols {
@@ -103,6 +113,33 @@ impl Mat {
             }
         }
         Ok(Mat { rows: self.rows, cols: o.cols, items })
+    }
+
+    /// 成分が全部数の積（[`Mat::times`] と同じ足す順・同じ 0 と 1 の扱い）。その場で数にならない所（[`crate::diff::clean`]）があれば None
+    fn times_numbers(&self, o: &Mat) -> Option<Mat> {
+        let numbers = |m: &Mat| m.items.iter().map(|e| if let Expr::Num(v) = e { Some(*v) } else { None }).collect::<Option<Vec<f64>>>();
+        let (a, b) = (numbers(self)?, numbers(&o.transpose())?);
+        let mut items = Vec::with_capacity(self.rows * o.cols);
+        for u in a.chunks(self.cols) {
+            for v in b.chunks(o.rows) {
+                let mut s = 0.0;
+                for (&x, &y) in u.iter().zip(v) {
+                    let t = x * y;
+                    if !crate::diff::clean(x, y, t) || !crate::diff::clean(s, t, s + t) {
+                        return None;
+                    }
+                    s += t;
+                }
+                items.push(Expr::Num(s));
+            }
+        }
+        Some(Mat { rows: self.rows, cols: o.cols, items })
+    }
+
+    /// 文字の無い成分を小数の値に。実数の値にならない成分があれば None
+    fn decimals(&self) -> Option<Mat> {
+        let none = crate::eval::Params::new();
+        Some(Mat { rows: self.rows, cols: self.cols, items: self.items.iter().map(|e| settled_number(e, &none)).collect::<Option<_>>()? })
     }
 
     fn square(&self, what: &str) -> Result<usize, String> {
@@ -121,7 +158,7 @@ impl Mat {
             return Ok(Expr::Num(v));
         }
         if n > MAX_SIZE {
-            return self.numbers(&[], n)?.det().map(Expr::Num).ok_or_else(|| "行列式の計算が大きすぎます".into());
+            return self.numbers(&[], n)?.sure_det().map(Expr::Num);
         }
         Ok(minors(self, &(0..n).collect::<Vec<_>>(), &(0..n).collect::<Vec<_>>()))
     }
@@ -134,22 +171,15 @@ impl Mat {
     /// 逆行列（余因子行列の転置を行列式で割る）
     pub fn inverse(&self) -> Result<Mat, String> {
         let n = self.square("逆行列")?;
+        if n > MAX_SIZE {
+            return self.inverse_numbers(n);
+        }
         let d = self.det()?;
         if matches!(d, Expr::Num(v) if v.abs() < 1e-300) {
             return Err("行列式が 0 なので、逆行列はありません".into());
         }
         if n == 1 {
             return Ok(Mat { rows: 1, cols: 1, items: vec![div(Expr::Num(1.0), d)] });
-        }
-        if n > MAX_SIZE {
-            let wide = self.numbers(&Mat::identity(n).items, 2 * n)?;
-            let exact = wide.reduce_exact();
-            let sure = exact.is_some();
-            let red = exact.unwrap_or_else(|| wide.reduce(n));
-            if red.pivots.iter().filter(|p| **p < n).count() < n {
-                return Err(if sure { "行列式が 0 なので、逆行列はありません" } else { "行列式が 0 に近すぎて、逆行列を数値では決められません" }.into());
-            }
-            return Ok(Mat { rows: n, cols: n, items: (0..n * n).map(|k| Expr::Num(red.rref.at(k / n, n + k % n))).collect() });
         }
         let all: Vec<usize> = (0..n).collect();
         let without = |k: usize| all.iter().copied().filter(|&x| x != k).collect::<Vec<_>>();
@@ -163,6 +193,18 @@ impl Mat {
             }
         }
         Ok(Mat { rows: n, cols: n, items })
+    }
+
+    /// 大きい数の行列の逆行列（掃き出し）
+    fn inverse_numbers(&self, n: usize) -> Result<Mat, String> {
+        let wide = self.numbers(&Mat::identity(n).items, 2 * n)?;
+        let exact = wide.reduce_exact();
+        let sure = exact.is_some();
+        let red = exact.unwrap_or_else(|| wide.reduce(n));
+        if red.pivots.iter().filter(|p| **p < n).count() < n {
+            return Err(if sure { "行列式が 0 なので、逆行列はありません" } else { "行列式が 0 に近すぎて、逆行列を数値では決められません" }.into());
+        }
+        Ok(Mat { rows: n, cols: n, items: (0..n * n).map(|k| Expr::Num(red.rref.at(k / n, n + k % n))).collect() })
     }
 
     /// 余因子行列の転置 adj（$A\operatorname{adj}(A)=\det(A)I$。$\det A=0$ でもある）
@@ -210,16 +252,34 @@ impl Mat {
         names.is_empty()
     }
 
-    /// 大きさの上限（文字のある行列と、数の行列で別）を確かめる
-    pub fn checked(self) -> Result<Mat, String> {
+    /// 大きさの上限（文字のある行列と、数の行列で別）を確かめる。大きい行列の成分のスライダーは、今の値を入れて数にする
+    pub fn checked(mut self) -> Result<Mat, String> {
         if self.rows.max(self.cols) > MAX_SIZE {
-            if self.plain() {
-                check_numbers(self.rows, self.cols)?;
-            } else {
+            check_numbers(self.rows, self.cols)?;
+            if !self.plain() {
+                self.put_sliders();
+            }
+            if !self.plain() {
                 return Err(format!("成分に文字のある行列は {MAX_SIZE}×{MAX_SIZE} までにしてください（{}×{} です）", self.rows, self.cols));
             }
         }
         Ok(self)
+    }
+
+    /// 成分がスライダーだけで決まるなら、今の値での数に（座標・決めていない文字が残る成分があれば、何もしない）
+    fn put_sliders(&mut self) {
+        let sliders = super::sliders();
+        let mut names = Vec::new();
+        self.items.iter().for_each(|e| e.collect_vars(&mut names));
+        names.sort_unstable();
+        names.dedup();
+        if !names.iter().all(|n| sliders.contains_key(n)) {
+            return;
+        }
+        if let Some(items) = self.items.iter().map(|e| settled_number(e, &sliders)).collect() {
+            self.items = items;
+            super::note_params(&names);
+        }
     }
 
     /// 大きい数の行列（[`MAX_SIZE`] を超えるもの）を、小数と（分かれば）分数の行列に
@@ -231,6 +291,17 @@ impl Mat {
     pub fn node_count(&self) -> usize {
         self.items.iter().map(Expr::node_count).sum()
     }
+}
+
+/// スライダー `sliders` の今の値での、式の実数の値
+fn settled_number(e: &Expr, sliders: &crate::eval::Params) -> Option<Expr> {
+    if matches!(e, Expr::Num(_)) {
+        return Some(e.clone());
+    }
+    let p = crate::eval::Program::compile_with(e, &[], sliders).ok()?;
+    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut out);
+    (out[0].im == 0.0 && out[0].re.is_finite()).then_some(Expr::Num(out[0].re))
 }
 
 /// 行 `rows`・列 `cols` を残した小行列式（余因子展開）
@@ -421,10 +492,10 @@ fn with_diagonal(m: &Mat, f: impl Fn(&Expr) -> Expr) -> Expr {
     Mat { rows: m.rows, cols: m.cols, items }.into_expr()
 }
 
-/// 数の行列の大きさの上限を確かめる
+/// 数の行列が記憶に入るか
 pub fn check_numbers(rows: usize, cols: usize) -> Result<(), String> {
-    if rows > MAX_NUMBERS || cols > MAX_NUMBERS {
-        return Err(format!("行列は {MAX_NUMBERS}×{MAX_NUMBERS} までにしてください（{rows}×{cols} です）"));
+    if rows.saturating_mul(cols) > MOST_ENTRIES {
+        return Err(format!("行列が大きすぎて、記憶に入りません（{rows}×{cols}。成分は {} 個までです）", crate::primes::grouped(MOST_ENTRIES as u64)));
     }
     Ok(())
 }

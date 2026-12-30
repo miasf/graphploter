@@ -7,6 +7,7 @@ use num_complex::Complex64 as C;
 // 見かけの境界（`crate::apparent`）が接平面の QEF（`crease::qef`）を使う
 pub(crate) mod crease;
 mod pieces;
+mod scan;
 mod singular;
 pub use pieces::in_inscribed_ball;
 
@@ -8946,7 +8947,7 @@ fn curve_nd_ts_passes(
     let mut todo = vec![true; ts.len() - 1];
 
     for _ in 0..passes {
-        if budget.is_finite() && !fixed_timing() && crate::timing::now_ms() - start > budget {
+        if crate::timing::is_paused() || budget.is_finite() && !fixed_timing() && crate::timing::now_ms() - start > budget {
             break;
         }
         // 分け直す候補の区間の中点をまとめて計算する
@@ -9683,6 +9684,9 @@ pub fn reveal_hidden(prog: &Program, axis: usize, dom: Domain, positions: &mut V
     const LIGHT_OPS: usize = 40 * WORK;
     /// 半分に分ける回数の上限
     const LEVELS: usize = 44;
+    if crate::timing::is_paused() {
+        return;
+    }
     let work = if light { (LIGHT_OPS / prog.op_count().max(1)).clamp(2 * COLUMNS, WORK) } else { WORK };
     let free = if axis == 0 { 1 } else { 0 };
     let (lo, hi) = (dom.lo[free], dom.hi[free]);
@@ -10974,14 +10978,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let n = n.max(2);
     let scale = ((dom.hi[0] - dom.lo[0]) + (dom.hi[1] - dom.lo[1])) as f32;
     let m = n + 1;
-    let mut xs = Vec::with_capacity(m * m);
-    let mut ys = Vec::with_capacity(m * m);
-    for j in 0..m {
-        for i in 0..m {
-            xs.push(dom.at(0, i as f64, n));
-            ys.push(dom.at(1, j as f64, n));
-        }
-    }
+    let (xs, ys) = scan::nodes(m, |i| dom.at(0, i as f64, n), |j| dom.at(1, j as f64, n));
     let f = eval_2d(prog, &xs, &ys);
     // 小さい輪の中に、格子点が 1 つだけ入った所（その点だけ符号が逆で、値がまわりよりずっと小さい）。
     // 辺の上の点を直線で求めると、輪の大きさが何桁も違って出る（(x − 1)² + y² = 10⁻⁷）ので、下で輪の大きさの格子で作り直す
@@ -10999,17 +10996,11 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let not_zero: crate::adaptive::HashSet<usize> = {
         let mut ids = Vec::new();
         let mut edges = Vec::new();
-        for k in 0..m * m {
-            let (i, j) = (k % m, k / m);
-            for (dir, k1) in [(0, (i + 1 < m).then_some(k + 1)), (1, (j + 1 < m).then_some(k + m))] {
-                let Some(k1) = k1 else { continue };
-                let (f0, f1) = (f[k], f[k1]);
-                if (f0 < 0.0) != (f1 < 0.0) && f0.is_finite() && f1.is_finite() {
-                    edges.push(SignEdge { p0: [xs[k], ys[k], 0.0], p1: [xs[k1], ys[k1], 0.0], f0, f1 });
-                    ids.push(2 * k + dir);
-                }
-            }
-        }
+        scan::sign_edges(&f, m, |k, dir| {
+            let k1 = k + if dir == 0 { 1 } else { m };
+            edges.push(SignEdge { p0: [xs[k], ys[k], 0.0], p1: [xs[k1], ys[k1], 0.0], f0: f[k], f1: f[k1] });
+            ids.push(2 * k + dir);
+        });
         let two = prog.vars().len() == 2;
         let mut eval = |[x, y, z]: [&[f64]; 3]| {
             let mut buf = vec![0.0; x.len()];
@@ -11336,19 +11327,17 @@ fn touches_2d(
     // 候補: (辺の番号, 始点, 向き（0: 横, 1: 縦）, 符号, 外側の |F| の平均)
     let mut cands: Vec<(usize, usize, usize, f64, f64)> = Vec::new();
     let same_sign = |ks: &[usize], s: f64| ks.iter().all(|&k| f[k].is_finite() && f[k] * s >= 0.0);
-    'outer: for dir in 0..2 {
+    for dir in 0..2 {
         let step = if dir == 0 { 1 } else { m };
-        let inner = 1..m - 2;
-        let (rows, cols) = if dir == 0 { (0..m, inner) } else { (inner, 0..m) };
-        for (j, i) in rows.flat_map(|j| cols.clone().map(move |i| (j, i))) {
-            let k = j * m + i;
+        let room = scan::valley_edges(f, m, dir, |k| {
+            let (i, j) = (k % m, k / m);
             // 2D の格子値を f32 に落とすと、式全体の定数倍だけで接点が消える。
             let [a, b, c, d] = [f[k - step], f[k], f[k + step], f[k + 2 * step]];
-            if !(b.abs() < a.abs() && c.abs() < d.abs() && a.is_finite() && d.is_finite()) { continue; }
+            if !(b.abs() < a.abs() && c.abs() < d.abs() && a.is_finite() && d.is_finite()) { return true; }
             let s = a.signum();
-            if d * s <= 0.0 || b * s < 0.0 || c * s < 0.0 { continue; }
+            if d * s <= 0.0 || b * s < 0.0 || c * s < 0.0 { return true; }
             let outer = 0.5 * a.abs() + 0.5 * d.abs();
-            if b.abs() + c.abs() >= 0.5 * outer { continue; }
+            if b.abs() + c.abs() >= 0.5 * outer { return true; }
             let across = if dir == 0 { m } else { 1 };
             let side = if dir == 0 { j } else { i };
             let around = || {
@@ -11358,10 +11347,11 @@ fn touches_2d(
             };
             if around() {
                 cands.push((2 * k + dir, k, dir, s, outer));
-                if cands.len() >= TOUCH_2D_MAX.max(m * m / 16) {
-                    break 'outer;
-                }
             }
+            cands.len() < TOUCH_2D_MAX.max(m * m / 16)
+        });
+        if !room {
+            break;
         }
     }
     let mut out = crate::adaptive::HashMap::default();
@@ -11424,26 +11414,22 @@ fn touches_2d(
 fn touch_points_2d(prog: &Program, f: &[f64], xs: &[f64], ys: &[f64], m: usize, skip: impl Fn(usize, usize) -> bool) -> (Vec<[f64; 2]>, Vec<([f64; 2], f64)>) {
     // 候補: (格子点, 符号, 周りの |F| の平均)
     let mut cands: Vec<(usize, f64, f64)> = Vec::new();
-    'outer: for j in 1..m.saturating_sub(1) {
-        for i in 1..m - 1 {
-            let k = j * m + i;
-            let c = f[k];
-            if !c.is_finite() {
-                continue;
-            }
-            let around = [k - m - 1, k - m, k - m + 1, k - 1, k + 1, k + m - 1, k + m, k + m + 1];
-            let s = if c != 0.0 { c.signum() } else { f[k + 1].signum() };
-            if !around.iter().all(|&q| f[q].is_finite() && f[q] * s > 0.0 && f[q].abs() > c.abs()) || skip(i, j) {
-                continue;
-            }
-            let sum = around.iter().map(|&q| f[q].abs()).sum::<f64>();
-            let mean = if sum.is_finite() { sum / 8.0 } else { around.iter().map(|&q| f[q].abs() / 8.0).sum() };
-            cands.push((k, s, mean));
-            if cands.len() >= TOUCH_2D_MAX / 10 {
-                break 'outer;
-            }
+    scan::valley_nodes(f, m, |i, j| {
+        let k = j * m + i;
+        let c = f[k];
+        if !c.is_finite() {
+            return true;
         }
-    }
+        let around = [k - m - 1, k - m, k - m + 1, k - 1, k + 1, k + m - 1, k + m, k + m + 1];
+        let s = if c != 0.0 { c.signum() } else { f[k + 1].signum() };
+        if !around.iter().all(|&q| f[q].is_finite() && f[q] * s > 0.0 && f[q].abs() > c.abs()) || skip(i, j) {
+            return true;
+        }
+        let sum = around.iter().map(|&q| f[q].abs()).sum::<f64>();
+        let mean = if sum.is_finite() { sum / 8.0 } else { around.iter().map(|&q| f[q].abs() / 8.0).sum() };
+        cands.push((k, s, mean));
+        cands.len() < TOUCH_2D_MAX / 10
+    });
     if cands.is_empty() {
         return (Vec::new(), Vec::new());
     }
