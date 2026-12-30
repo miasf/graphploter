@@ -23,7 +23,7 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
 /// 答えと、偽のときの反例
 pub(super) type Found = (bool, Option<f64>);
 
-const LEVEL: &str = "両辺の差の微分がどこでも 0 で、1 点での差が 0 であることを確かめました";
+pub(super) const LEVEL: &str = "両辺の差の微分がどこでも 0 で、1 点での差が 0 であることを確かめました";
 const COUNTED: &str = "両辺の差が 0 になる点を漏れなく求め、その間の符号を、丸めを入れた区間の計算で確かめました";
 const SETTLED: &str = "両辺の差（累乗なら対数の差）が範囲全体で単調で、端での極限が 0 以上であることを確かめました";
 
@@ -41,6 +41,20 @@ impl Row {
     fn gap(&self) -> Expr {
         bin(BinOp::Sub, self.high.clone(), self.low.clone())
     }
+}
+
+/// 逆三角関数を含む等式だけ、反例を探す長い道より先に見る
+pub(super) fn constant(f: &Formula, params: &Params) -> bool {
+    let Formula::Quant { exists: false, var, range, body } = f else { return false };
+    let Formula::Chain(Chain { exprs, .. }) = &**body else { return false };
+    let turned = std::cell::Cell::new(false);
+    for e in exprs {
+        let _ = e.rewrite(&|x| {
+            turned.set(turned.get() || matches!(x, Expr::Call(Func::Atan | Func::Asin | Func::Acos, _)));
+            None
+        });
+    }
+    turned.get() && level(body, var, range.as_deref(), params)
 }
 
 /// 変数の名前・答え・確かめ方
@@ -86,7 +100,7 @@ fn level(body: &Formula, var: &str, range: Option<&SetE>, params: &Params) -> bo
     let go = || -> Option<bool> {
         let Formula::Chain(Chain { exprs, rels, .. }) = body else { return None };
         let ([l, r], [Rel::Eq]) = (exprs.as_slice(), rels.as_slice()) else { return None };
-        let gap = opened(&bin(BinOp::Sub, l.clone(), r.clone()), var, params)?;
+        let gap = exponentials(&opened(&bin(BinOp::Sub, l.clone(), r.clone()), var, params)?);
         let (inside, at, ends) = match range {
             None | Some(SetE::Numbers('ℝ')) => (None, Expr::Num(0.0), Vec::new()),
             Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
@@ -107,10 +121,44 @@ fn level(body: &Formula, var: &str, range: Option<&SetE>, params: &Params) -> bo
             return Some(false);
         }
         let slope = crate::diff::diff(&gap, var).ok()?;
-        // 双曲線関数は、指数関数に開いてからも
-        Some([slope.clone(), exponentials(&slope)].iter().any(|s| crate::discrete::letters::proved(s, &Expr::Num(0.0), &[var.to_string()], &[], params)))
+        // 双曲線関数は、指数関数に開いてからも。e^{kx} だけの式は、e^x を 1 つの文字と見る
+        let same = |s: &Expr, v: &str| crate::discrete::letters::proved(s, &Expr::Num(0.0), &[v.to_string()], &[], params);
+        Some(same(&slope, var) || same(&exponentials(&slope), var) || powers(&exponentials(&slope), var, params).is_some_and(|s| same(&s, "w")))
     };
     go() == Some(true)
+}
+
+/// $e^{kx}$（k は整数）と双曲線関数だけで書かれた式を、$w=e^x$ の分数式に。ほかの形で x が出れば None
+fn powers(e: &Expr, var: &str, params: &Params) -> Option<Expr> {
+    if e.uses_var("w") {
+        return None;
+    }
+    let fine = std::cell::Cell::new(true);
+    let put = |u: &Expr| -> Option<Expr> {
+        let zero = u.substitute(&|v| (v == var).then_some(Expr::Num(0.0)));
+        let k = super::rational(&crate::diff::diff(u, var).ok()?)?;
+        let n = k.is_int().then(|| k.to_f64().value()).filter(|n| n.abs() <= 64.0)?;
+        crate::belongs::is_exact_zero(&zero, params).then(|| bin(BinOp::Pow, Expr::Var("w".into()), Expr::Num(n)))
+    };
+    let turned = e.rewrite(&|x| {
+        let Expr::Call(f @ (Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh), a) = x else { return None };
+        if !a[0].uses_var(var) {
+            return None;
+        }
+        let Some(w) = put(&a[0]) else {
+            fine.set(false);
+            return None;
+        };
+        let back = bin(BinOp::Div, Expr::Num(1.0), w.clone());
+        let half = |op: BinOp| bin(BinOp::Div, bin(op, w.clone(), back.clone()), Expr::Num(2.0));
+        Some(match f {
+            Func::Exp => w,
+            Func::Sinh => half(BinOp::Sub),
+            Func::Cosh => half(BinOp::Add),
+            _ => bin(BinOp::Div, half(BinOp::Sub), half(BinOp::Add)),
+        })
+    });
+    (fine.get() && !turned.uses_var(var)).then_some(turned)
 }
 
 /// $[a,\infty)$

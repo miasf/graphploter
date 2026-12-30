@@ -32,10 +32,12 @@ pub(crate) mod creative;
 mod crossing;
 mod divisors;
 mod formulas;
+mod fractions;
 mod holes;
 mod monotone;
 mod presburger;
 mod primes;
+mod quadrant;
 mod pulled;
 mod orbits;
 mod recurring;
@@ -491,6 +493,15 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 減衰する振動 e^{αt}(b cos ωt + c sin ωt) の符号は、振幅と平均を比べて
     if let Some(t) = crate::expand::isolated(|| waves::decide(f, params)) {
         return Some((Answer::Known(t, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| signs::constant(f, params)) {
+        crate::expand::add_note(signs::LEVEL);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 0 以上の 2 つの数の、指数・対数・逆正接の不等式は、縁と導関数で
+    if crate::expand::isolated(|| quadrant::shown(f, params)) {
+        crate::expand::add_note("片方が 0 の所での値と、導関数の符号から確かめました");
+        return Some((Answer::Known(true, Vec::new()), reached()));
     }
     if multiples::shown(f, params) {
         return Some((Answer::Known(true, Vec::new()), reached()));

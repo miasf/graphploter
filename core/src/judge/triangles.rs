@@ -111,7 +111,7 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
             }
             let range = SetE::Interval { lo: Expr::Num(0.0), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true };
             let whole = letters[..triples.len()].iter().flatten().rev().fold(put, |body, v| Formula::Quant { exists: false, var: (*v).into(), range: Some(Box::new(range.clone())), body: Box::new(body) });
-            if !matches!(super::decide(&whole, params)?.0, super::Answer::Known(true, _)) {
+            if !matches!(super::decide(&whole, params).map(|a| a.0), Some(super::Answer::Known(true, _))) {
                 return None;
             }
         }

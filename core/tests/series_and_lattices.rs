@@ -287,8 +287,15 @@ fn products_of_long_vectors() {
             assert!((at(0) - t).abs() < 1e-12 && (at(1) - f(t)).abs() < 1e-12, "{row} t = {t}");
         }
     }
-    // 点の出てこない式は今までの図。成分の数が違えば断る
-    assert!(sheet(&["t+cos t"]).kind().starts_with("複素平面の曲線"));
+    // 点の出てこない実数の式も同じグラフ。値が複素数になる式は複素平面の曲線。成分の数が違えば断る
+    for rows in [&["t+cos t"][..], &["t^2"], &["g(t)=t^2", "g'(t)"], &["g(t)=@int(x,0,t)(x^2)", "g'(t)"], &["2^t"]] {
+        let kind = sheet(rows).kind();
+        assert!(kind.contains("横が t、縦が値のグラフ"), "{rows:?}: {kind}");
+    }
+    for rows in [&["e^(i t)"][..], &["t^2+it"], &["(-1)^t"], &["g(t)=e^(i t)", "g'(t)"], &["sqrt(-t)"]] {
+        let kind = sheet(rows).kind();
+        assert!(kind.starts_with("複素平面の曲線"), "{rows:?}: {kind}");
+    }
     assert!(sheet(&[P, "p(t)*(1,0,1)"]).kind().starts_with("誤り"));
 }
 

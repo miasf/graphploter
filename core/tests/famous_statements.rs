@@ -167,3 +167,42 @@ fn constant_differences() {
         &["@forall(x∈(-∞,0)) atan(x)+atan(1/x)=π/2", "@forall(x) atan((1-x)/(1+x))=π/4-atan(x)", "@forall(x∈[-1,1]) asin(x)+acos(x)=π"],
     );
 }
+
+/// 逆三角関数の等式（差の導関数が 0）・0 以上の 2 つの数の不等式・分母の 0 で切れる方程式・「p は素数」を仮定に書いた文
+#[test]
+fn constant_gaps_quadrants_poles_and_prime_letters() {
+    for row in [
+        "@forall(x) 2atan(e^x)-pi/2=atan(sinh(x))",
+        "@forall(x) atan(e^x)+atan(e^(-x))=pi/2",
+        "@forall(t) 2atan(tanh(t/2))=atan(sinh(t))",
+        "@forall(x) @forall(y) @forall(z) ln(1+abs(x-z))≤ln(1+abs(x-y))+ln(1+abs(y-z))",
+        "@forall(x) @forall(y) @forall(z) 1-e^(-abs(x-z))≤1-e^(-abs(x-y))+1-e^(-abs(y-z))",
+        "@forall(s∈[0,∞)) @forall(t∈[0,∞)) e^(s+t)≥e^s+e^t-1",
+        "@forall(s∈[0,∞)) @forall(t∈[0,∞)) ln(1+s+t)≤ln(1+s)+t",
+        "@exists(x) (x^2+1)/x=2",
+        "@exists(x) (x^2-1)/(x-1)=3",
+        "@exists(x) (e^x)/x=3",
+        "@forall(p) (isprime (p)=1⇒p≥2)",
+        "@exists(p) (isprime (p)=1∧p<3)",
+    ] {
+        let kind = Sheet::new(&[row]).set("line", true).kind(0);
+        assert!(kind.starts_with("成り立つ（真）"), "{row}: {kind}");
+    }
+    for row in [
+        "@forall(x) 2atan(e^x)-pi/2=atan(sinh(2x))",
+        "@forall(x) atan(e^x)+atan(e^(-x))=pi/3",
+        "@forall(x) @forall(y) @forall(z) ln(1+abs(x-z)^2)≤ln(1+abs(x-y)^2)+ln(1+abs(y-z)^2)",
+        "@forall(s∈[0,∞)) @forall(t∈[0,∞)) e^(s+t)≥e^s+e^t",
+        "@forall(s∈[0,∞)) @forall(t∈[0,∞)) ln(1+s+t)≤ln(1+s)+t/2",
+        "@exists(x) 1/x=0",
+        "@exists(x) (x^2+1)/x=1",
+        // 分子の解 x = 1 では、分母も 0
+        "@exists(x) (x^2-1)/(x-1)=2",
+        "@exists(x) (e^x)/x=1",
+        "@forall(p) (isprime (p)=1⇒p≥3)",
+        "@exists(p) (isprime (p)=1∧p<2)",
+    ] {
+        let kind = Sheet::new(&[row]).set("line", true).kind(0);
+        assert!(kind.starts_with("成り立たない（偽）"), "{row}: {kind}");
+    }
+}

@@ -5235,6 +5235,9 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
                 }
                 return Err(format!("{rows}×{cols} の行列だけの行は描けません（A = … と名前を付けるか、ベクトルに掛けてください）"));
             }
+            if let Some(p) = real_graph(&e, params, space)? {
+                return Ok(p);
+            }
             if let Some(p) = complex_plane(&e, params, space)? {
                 return Ok(p);
             }
@@ -8893,6 +8896,47 @@ fn parametric_variants(mut items: Vec<Expr>, variants: Option<Vec<Vec<Expr>>>, p
         3 => Plot::Volume { sets, vars },
         _ => Plot::Sheets { sets, vars },
     })
+}
+
+/// 媒介変数 1 つの実数の式 $t^2$・$g'(t)$ のグラフ $(t, f(t))$。
+///
+/// 複素平面の曲線と読むと、値が実数の式は実軸の上の線分につぶれて、値の変わり方が見えない。i も複素数のパラメータも使わず、
+/// 調べた $t$ のどこでも値が実数ならグラフにする。$(-1)^t$ のように値が複素数になる式、「縦」を選んだ行は、複素平面のまま
+fn real_graph(e: &Expr, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    let free: Vec<&String> = used.iter().filter(|v| !params.contains_key(*v)).collect();
+    let [t] = free.as_slice() else { return Ok(None) };
+    if !is_param_var(t)
+        || uses_i(e)
+        || space.lift_param
+        || space.complex_height.is_some()
+        || first_list(e).is_some()
+        || used.iter().any(|v| space.complex_params.contains(v) || params.get(v).is_some_and(|c| c.im != 0.0) || space.param_ranges.iter().any(|r| r.0 == *v))
+    {
+        return Ok(None);
+    }
+    let Ok(prog) = Program::compile_with(e, &[t.as_str()], params) else { return Ok(None) };
+    let (lo, hi) = crate::expand::param_range(t).unwrap_or((0.0, std::f64::consts::TAU));
+    // 整数や有理数の t だけで実数になる式 (−1)^t を実数と見ないように、半端な所で見る
+    let at = [0.0573, 0.2719, 0.4337, 0.6181, 0.7911, 0.9483].map(|k| lo + (hi - lo) * k);
+    let mut values = [C::new(0.0, 0.0); 6];
+    prog.eval_batch(&[&at], &mut values);
+    let mut real = 0;
+    for v in values {
+        if !v.re.is_finite() || !v.im.is_finite() {
+            continue;
+        }
+        if v.im.abs() > 1e-12 * v.re.abs().max(1.0) {
+            return Ok(None);
+        }
+        real += 1;
+    }
+    if real == 0 {
+        return Ok(None);
+    }
+    crate::expand::add_note(&format!("横が {}、縦が値のグラフ", crate::expand::screen_name(t)));
+    Ok(Some(parametric(vec![Expr::Var((*t).clone()), e.clone()], params, space)?))
 }
 
 /// 複素平面の図形。`=` の無い式 f が、座標（x, y, z, …）を使わず、媒介変数（t / u, v / t₁, t₂, …）だけを

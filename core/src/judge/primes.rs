@@ -14,6 +14,9 @@ const MOST: i128 = 3000;
 
 /// 決められれば真偽
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
+    // 「p は素数」を仮定に書いた ∀p (p は素数 ⇒ φ)・∃p (p は素数 ∧ φ) も、素数を動く文
+    let named = prime_letter(f);
+    let f = named.as_ref().unwrap_or(f);
     let Formula::Quant { exists, var, range: Some(range), body } = f else { return None };
     if !matches!(&**range, SetE::Named(n) if matches!(n.as_str(), "vec_P" | "bb_P") && crate::expand::set_def(n).is_none()) {
         return None;
@@ -25,6 +28,33 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
         return Some(*exists);
     }
     every(&body, var, params).then_some(!exists)
+}
+
+/// $\forall p\,(p\text{ は素数}\Rightarrow\varphi)$ を $\forall p\in\mathbb P\ \varphi$ に
+fn prime_letter(f: &Formula) -> Option<Formula> {
+    let Formula::Quant { exists, var, range, body } = f else { return None };
+    if !matches!(range.as_deref(), None | Some(SetE::Numbers('ℝ' | 'ℚ' | 'ℤ' | 'ℕ'))) || crate::expand::set_def("bb_P").is_some() {
+        return None;
+    }
+    let prime = |g: &Formula| {
+        let Formula::Chain(Chain { exprs, rels, .. }) = g else { return false };
+        matches!((exprs.as_slice(), rels.as_slice()), ([Expr::Call(crate::functions::Func::IsPrime, a), Expr::Num(n)], [Rel::Eq]) if *n == 1.0 && matches!(a.as_slice(), [Expr::Var(v)] if v == var))
+    };
+    let (given, rest) = match (&**body, exists) {
+        (Formula::Implies(a, b), false) => (crate::logic::conjuncts(a), vec![(**b).clone()]),
+        (Formula::And(v), true) => (v.iter().collect(), Vec::new()),
+        _ => return None,
+    };
+    let at = given.iter().position(|g| prime(g))?;
+    let mut others: Vec<Formula> = given.iter().enumerate().filter(|(k, _)| *k != at).map(|(_, g)| (*g).clone()).collect();
+    let body = match (others.len(), rest.into_iter().next()) {
+        (0, Some(b)) => b,
+        (_, Some(b)) => Formula::Implies(Box::new(if others.len() == 1 { others.remove(0) } else { Formula::And(others) }), Box::new(b)),
+        (0, None) => Formula::True,
+        (1, None) => others.remove(0),
+        _ => Formula::And(others),
+    };
+    Some(Formula::Quant { exists: *exists, var: var.clone(), range: Some(Box::new(SetE::Named("bb_P".into()))), body: Box::new(body) })
 }
 
 fn num(n: i128) -> Expr {

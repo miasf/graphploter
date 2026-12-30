@@ -101,23 +101,41 @@ pub(crate) fn solutions(var: &str, range: Option<&SetE>, body: &Formula, params:
     }
     let mut near = params.clone();
     near.remove(var);
-    let mut c = Curve { var, params, exprs: vec![gap], f: Vec::new() };
-    for k in 0..=FAR {
-        if k > ORDER && size(&c.exprs[k]) > SHORT {
-            break;
+    let whole = Curve::new(var, gap.clone(), &near, params).and_then(|c| c.all(lo, hi, closed));
+    let mut roots = match whole {
+        Some(roots) => roots,
+        // 分母が 0 になる点で切れる式は、分子の解のうち、どの分母も 0 でないもの
+        None => {
+            let f = super::fractions::split(&gap, var)?;
+            let found = if f.up.uses_var(var) {
+                Curve::new(var, f.up, &near, params)?.all(lo, hi, closed)?
+            } else if crate::belongs::holds(&super::monotone::chain(f.up, Rel::Eq, Expr::Num(0.0)), params) == Some(false) {
+                Vec::new()
+            } else {
+                return None;
+            };
+            let mut out = Vec::new();
+            for r in found {
+                let mut fine = true;
+                for hole in &f.holes {
+                    match &r.exact {
+                        Some(at) => fine &= !crate::belongs::is_exact_zero(&hole.substitute(&|v| (v == var).then(|| at.clone())), params),
+                        None => {
+                            let w = 1e-11 * (1.0 + r.at.abs());
+                            let v = Slope::new(hole, var, &near)?.over(r.at - w, r.at + w);
+                            if v.is_empty() || v.lo <= 0.0 && v.hi >= 0.0 {
+                                return None;
+                            }
+                        }
+                    }
+                }
+                if fine {
+                    out.push(r);
+                }
+            }
+            out
         }
-        let p = Slope::new(&c.exprs[k], var, &near);
-        match p {
-            Some(p) => c.f.push(p),
-            None if k == 0 => return None,
-            None => break,
-        }
-        match crate::diff::diff(&c.exprs[k], var) {
-            Ok(d) => c.exprs.push(whole_constants(&d)),
-            Err(_) => break,
-        }
-    }
-    let mut roots = c.all(lo, hi, closed)?;
+    };
     // ほかの条件: 解のところで、はっきり成り立つか成り立たないか
     let others: Vec<(Expr, Slope)> = rows
         .iter()
@@ -221,7 +239,27 @@ fn sign(v: DecInterval) -> i32 {
     i32::from(v.lo > 0.0) - i32::from(v.hi < 0.0)
 }
 
-impl Curve<'_> {
+impl<'a> Curve<'a> {
+    /// 導関数を、式が長くなりすぎない所まで用意する。関数そのものを計算できなければ None
+    fn new(var: &'a str, gap: Expr, near: &Params, params: &'a Params) -> Option<Curve<'a>> {
+        let mut c = Curve { var, params, exprs: vec![gap], f: Vec::new() };
+        for k in 0..=FAR {
+            if k > ORDER && size(&c.exprs[k]) > SHORT {
+                break;
+            }
+            match Slope::new(&c.exprs[k], var, near) {
+                Some(p) => c.f.push(p),
+                None if k == 0 => return None,
+                None => break,
+            }
+            match crate::diff::diff(&c.exprs[k], var) {
+                Ok(d) => c.exprs.push(whole_constants(&d)),
+                Err(_) => break,
+            }
+        }
+        Some(c)
+    }
+
     fn over(&self, k: usize, a: f64, b: f64) -> DecInterval {
         self.f[k].over(a, b)
     }

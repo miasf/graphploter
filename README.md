@@ -895,6 +895,8 @@
 - **複素平面の図形**: `=` の無い式が座標（x, y, z, …）を使わず、媒介変数（t / u, v / t₁, t₂, …）だけを変数に使っていれば、
   値 f を複素平面の点として描く。複素平面は x 座標 = 実部・y 座標 = 虚部の平面で、ほかの3次元の図形と同じ空間に置く
   （複素平面の「モード」に切り替えるのではない）。2D 表示にすると、そのまま複素平面の図になる
+  - 媒介変数が 1 つで、値がどこでも実数の式（`t^2`・`\sin t`・`g'\left(t\right)`）は、横が t・縦が値のグラフにする
+    （複素平面では実軸の上の線分につぶれるため）。i や複素数のパラメータを使う式と、$(-1)^t$ のように値が複素数になる式は複素平面の曲線
   - `e^{it}` → 単位円、`2e^{it} + e^{-3it}` → 外サイクロイドのような曲線、`[1, 2, 3] e^{it}` → リストで3つの円
   - `(u + iv)^2` → 媒介変数の長方形の像（曲面）。u, v の格子線が等角写像の像になる
   - 縦（z 座標）には「+α」として、⚙ の「縦の軸」で 0（平面の上）・媒介変数 t・|f|・arg f・Re f・Im f を選べる。
@@ -5446,6 +5448,10 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     辺に値の無い点のある $\forall$ の文は偽で、その点を反例に書く（`core/src/judge/holes.rs`）: $\forall x\in\mathbb R\ \frac{x^2-1}{x-1}=x+1$（反例 $x=1$）・$\forall x,y\in\mathbb R\ \ln(xy)=\ln x+\ln y$。$x>1$・$x,y>0$ なら真
     差の微分が $0$ の等式は、1 点での値で決める: $\forall x>0\ \arctan x+\arctan\frac1x=\frac\pi2$（真）、$x<0$ なら偽
     三角不等式は、距離やノルムの定義の式のまま（$d(x,y)=\frac{|x-y|}{1+|x-y|}$、$d(x,y)=\sqrt{|x-y|}$ など）決める（`core/src/judge/triangles.rs`）。$|x-z|,|x-y|,|y-z|$ は、どれか 1 つが残り 2 つの和なので、$s,t\ge0$ の文 3 つに直して確かめる。$d(x,y)=|x-y|^2$ のように成り立たないものは反例を書く
+  - **分母の 0 で切れる方程式**（`core/src/judge/fractions.rs`）: $\exists x\in\mathbb R\ \frac1x=0$ は偽、$\frac{x^2-1}{x-1}=2$ も解なし（分子の解 $x=1$ では分母も 0）。分子の解を漏れなく並べ、どの分母も 0 でないものだけを数える
+  - **0 以上の 2 つの数の不等式**（`core/src/judge/quadrant.rs`）: $\ln(1+s+t)\le\ln(1+s)+\ln(1+t)$ などを、片方が 0 の所での値と導関数の符号で確かめる。$d=\ln(1+|x-y|)$・$1-e^{-|x-y|}$ の三角不等式もこの形に分ける
+  - **逆三角関数の等式**: $2\arctan e^x-\frac\pi2=\arctan(\sinh x)$ は、差の導関数がどこでも 0 で、1 点で等しいことから真とする
+  - $\forall p\,(p\text{ は素数}\Rightarrow\dots)$・$\exists p\,(p\text{ は素数}\land\dots)$ は、$p\in\mathbb P$ と同じ文として読む
   - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
   - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
     円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数
