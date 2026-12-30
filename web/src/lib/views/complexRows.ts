@@ -5,6 +5,7 @@
 // - 文字の範囲の行 0<ε<1・r>1（半径が ε の円の上の積分の行へ）
 // - 確率微分方程式の初めの値 X(0)=1（方程式の行と、X を使う行へ。X_0=1 はスライダーなので、もう渡っている）
 // - 係数の動く方程式 z^4+cz+1=0 の根を追う行と、係数・道・範囲の行（braidRows.ts）
+// - 閉路に沿った根の置換の行と方程式・道、複素数の集合に残る文字の値の行 z=4（cutRows.ts）
 // - y''=f'f の行と y'=f(y) の行、Q の入った行列の等式と QᵀQ=I の行（expansionRows.ts）
 // - 座標だけの多項式の等式 x^2+y^2=0（同じ文字の、ほかの文字も入った等式 x^2+y^2=ε の行へ。ほどき。core/src/views/singular/smoothing.rs）
 // - 2 つの番号の漸化式・たたみ込みの決まり・積分の中の文字の条件（shortRows.ts）
@@ -14,6 +15,7 @@
 import { braidRowsFor, isBraidRow, isMovingEquation } from './braidRows.ts'
 import { isShortRow, shortRowsFor } from './shortRows.ts'
 import { expansionRowsFor, isExpansionRow } from './expansionRows.ts'
+import { cutRowsFor, isCutRow } from './cutRows.ts'
 import { perText } from '../perText.ts'
 
 const LETTER = String.raw`(?:[A-Za-z]|\{\w+\})`
@@ -114,7 +116,7 @@ function smooths(own: string, other: string): boolean {
 }
 
 /** ほかの行の読み方を決める行か */
-export const isComplexRow = (source: string | null): boolean => source !== null && (settles(source) || isBraidRow(source))
+export const isComplexRow = (source: string | null): boolean => source !== null && (settles(source) || isBraidRow(source) || isCutRow(source))
 /** 根を追う行（braidRows.ts）のほかの理由で、読み方を決める行か */
 const settles = perText((source) => !source.includes('\n') && (coordinateCurve(source) !== '' || coefficients(source).length > 0 || RING.test(source) && /[<>]/.test(source) || HOLOMORPHIC.test(source) || RIEMANN.test(source) || rangeLetter(source) !== null || unknown(source) !== null || INITIAL.test(source) || START.test(source) || isExpansionRow(source) || isShortRow(source)))
 
@@ -122,7 +124,7 @@ const settles = perText((source) => !source.includes('\n') && (coordinateCurve(s
  * 行 `text` が、一覧 `rows` のどれかの行に渡るかもしれないか。係数や点の定義 `c=2`・`p_1=(1,2)` は、係数の動く方程式の行が 1 つも無ければ、
  * どの行にも渡らない（番号の付いた定義が並ぶ一覧で、全部の行の組を調べない）
  */
-export const mayReach = (rows: readonly (string | null)[], text: string | null): boolean => text !== null && (settles(text) || isMovingEquation(text) || (isBraidRow(text) && rows.some(isMovingEquation)))
+export const mayReach = (rows: readonly (string | null)[], text: string | null): boolean => text !== null && (settles(text) || isMovingEquation(text) || (isBraidRow(text) && rows.some(isMovingEquation)) || (isCutRow(text) && rows.some((_, k) => cutRowsFor(rows, k).length > 0)))
 
 /** 決めていない関数についての行か（正則・コーシー・リーマンの方程式） */
 const unnamed = perText((r) => HOLOMORPHIC.test(r) || RIEMANN.test(r))
@@ -133,8 +135,9 @@ export function complexRowsFor(rows: (string | null)[], at: number): number[] {
   if (own === null) return []
   // 読み方を決める行が 1 つも無ければ（ふつうの一覧）、組を調べない
   const moving = isBraidRow(own) && rows.some(isMovingEquation)
-  if (!moving && !settles(own) && !rows.some((r, k) => r !== null && k !== at && settles(r))) return []
-  const out = new Set<number>([...braidRowsFor(rows, at), ...expansionRowsFor(rows, at), ...shortRowsFor(rows, at)])
+  const cuts = cutRowsFor(rows, at)
+  if (!moving && !settles(own) && !rows.some((r, k) => r !== null && k !== at && settles(r))) return cuts
+  const out = new Set<number>([...cuts, ...braidRowsFor(rows, at), ...expansionRowsFor(rows, at), ...shortRowsFor(rows, at)])
   rows.forEach((r, k) => {
     if (r === null || k === at || r.includes('\n')) return
     if (smooths(own, r)) out.add(k)

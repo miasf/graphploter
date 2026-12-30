@@ -4431,6 +4431,10 @@ fn plot_body(
             if matches!(&plot, equation::Plot::Scene(s) if s.feature == "quotient") {
                 ellipsis::forget_readings("ガウス記号");
             }
+            // 道に沿って続けた根 W(t) の行の W は、ランベルトの W 関数でない
+            if views::braids::lifts::names_root(&written_text, "W") {
+                ellipsis::forget_readings("ランベルト");
+            }
             ellipsis::reading_line(&ellipsis::take_readings())
         },
         // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）・媒介変数を使わない点 (p, q) は、範囲の欄を出さない

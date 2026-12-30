@@ -55,6 +55,7 @@ pub mod cells;
 pub mod chain;
 pub(crate) mod conditions;
 pub mod choice;
+pub(crate) mod complex_cuts;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
 pub(crate) mod coordinate_functions;
@@ -343,6 +344,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("infinite_topology", infinite_topology::row),
     // 複素数の等式の、対数・偏角の平面での像の行 `@amoeba(番号)`（`amoebas::open` が作る。無ければすぐ帰る）
     ("amoebas", amoebas::row),
+    // 零点の集合を回した平面で切った図・閉路の置換・測地線の行 `@complexcut(番号)`（`complex_rows` の段が作る。無ければすぐ帰る）
+    ("complex_cuts", complex_cuts::row),
     // 解の行にできない積分方程式・積分核の固有値の行 `@inteq(番号)`（`textbook/fredholm.rs` が作る。無ければすぐ帰る）
     ("kernel", kernel::row),
     // 番号 2 つの関数の定義 ψ_{j,k}(x)=…（`textbook/two_indices.rs`。形が違えばすぐ帰る）

@@ -29,7 +29,7 @@ fn sqrt(n: u32) -> QRad {
 }
 
 /// $e^{i\pi q}$（15° の倍数だけ）
-fn unit(q: &Rat) -> Option<Cx> {
+pub(crate) fn unit(q: &Rat) -> Option<Cx> {
     let k = q.clone() * Rat::from(12);
     let k: i64 = k.denominator().is_one().then(|| i64::try_from(k.numerator().clone()).ok()).flatten()?.rem_euclid(24);
     let quarter = Rat::ONE / Rat::from(4);
@@ -108,7 +108,7 @@ fn turns(q: &Rat) -> String {
     if d == "1" { top } else { format!("(({top})/({d}))") }
 }
 
-fn turn_face(q: &Rat) -> String {
+pub(crate) fn turn_face(q: &Rat) -> String {
     if q.is_zero() {
         return "0".into();
     }

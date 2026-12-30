@@ -16,6 +16,9 @@ const RANGE = new RegExp(String.raw`^\s*[^<>=∈∣;⦃,]+[<>]=?\s*(${NAME})\s*[
 /** 等式でも、別のものと決まっている行（印の行・集合・論理・微分方程式・行列） */
 const OTHER = /[⦃⟦'∀∃⇒⇔∧∨≠∼↦\n]|^\s*[@[]/
 
+/** 道の名前だけの積 */
+const LOOPS = /^(?:\s*[(]*\s*\{gamma\}(?:_\d+)?\s*[)]*(?:\^\(?-?\d+\)?)?\s*\*?)+$/
+
 const plain = (name: string) => name.replace(/[{}_]/g, '')
 
 /** 文の中の文字（続けて書いた cz は c と z。sin・pi などの組み込みの名前は数えない） */
@@ -40,7 +43,8 @@ function letters(text: string): Set<string> {
 /** 名前を決める行 c=…・c(t)=… の読み（座標・値の行 z=2+3i・y=x^2 は係数の行でない） */
 const decides = perText((source: string): RegExpExecArray | null => {
   const m = OTHER.test(source) ? null : GIVEN.exec(source.split(/,(?![^()]*\))/)[0])
-  return m && !/^(?:[xyzwtei]|w\d+)$/.test(plain(m[1])) ? m : null
+  // z=\gamma_1*\gamma_2 は、道の並び
+  return m && (!/^(?:[xyzwtei]|w\d+)$/.test(plain(m[1])) || /^[zw]$/.test(plain(m[1])) && m[2] === undefined && LOOPS.test(m[3])) ? m : null
 })
 
 /** 方程式の行 P(z,t)=0 の形か（累乗か掛け算のある等式で、座標 x・y を使わない。名前を決める行は除く） */

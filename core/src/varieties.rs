@@ -14,7 +14,7 @@
 //! - 読めない行は None で返し、今までの道のまま
 //! - 計算の数は有理数か、平方根の数の複素数（[`field`]）
 
-mod angles;
+pub(crate) mod angles;
 pub(crate) mod factor;
 pub(crate) mod field;
 mod folds;
@@ -22,7 +22,7 @@ mod irreducible;
 mod kernels;
 mod normals;
 pub(crate) mod pieces;
-mod sets;
+pub(crate) mod sets;
 pub(crate) mod shells;
 
 use crate::complex_rows::{said, Page, Told};
