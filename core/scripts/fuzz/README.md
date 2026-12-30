@@ -8,6 +8,7 @@
 core/scripts/fuzz/run.sh          # 種 1・5 万行（4 個の CPU で 1 時間ほど）
 core/scripts/fuzz/run.sh 7 5000   # 種 7・5 千行
 FUZZ_WASM=1 core/scripts/fuzz/run.sh 7 5000   # 同じ行を WASM でも流す（先に web/ で npm run wasm -- --fast）
+FUZZ_ONLY='complex_time|written_maps' core/scripts/fuzz/run.sh 7 5000   # そのテストの行だけを材料に（新しい段を多めに壊す）
 ```
 
 結果は `$FUZZ_OUT`（無ければ一時の置き場。始めに場所を出す）。`rows.tsv.small` が、落ち方ごとの最小の再現。
@@ -16,10 +17,12 @@ FUZZ_WASM=1 core/scripts/fuzz/run.sh 7 5000   # 同じ行を WASM でも流す�
 
 | ファイル | すること |
 |---|---|
-| `gen.mjs` | 行を作る。`mix`（正しい行の部品を取り替える・つなぐ）・`break`（字を消す・入れ替える・途中で切る）・`wild`（とても大きい数、深い入れ子、同じ名前、めぐり合う定義）・`slider`（スライダーの端の値）・`back`（動かして戻す） |
+| `test-rows.mjs` | 材料: core のテスト（`tests/*.rs` の行の並び・`tests/data` と `tests/exact_cases` の表）に書いてある行を、前の行ごと取り出す |
+| `gen.mjs` | 行を作る。`mix`（正しい行の部品を取り替える・つなぐ）・`break`（字を消す・入れ替える・途中で切る）・`bracket`（括弧の種類を変える・中身を記号 1 字にする）・`args`（命令の引数を抜く・重ねる・入れ替える）・`wild`（とても大きい数、深い入れ子、同じ名前、めぐり合う定義）・`slider`（スライダーの端の値）・`back`（動かして戻す） |
 | `core/examples/fuzz_rows.rs` | 行を、メモリ 3 GB・スタック 4 MB・1 行 10 秒の別のプロセスで流す。落ちた行は 1 行だけで流し直して確かめ、`--small` で縮める |
 | `wasm.mjs` | 同じ行を、画面と同じ WASM と同じ口（`definitions` → `plot`、`exact_eval`）で流す。スタックの大きさ・32 ビットの大きさが違うので、手元で落ちない行が落ちることがある |
 | `props.mjs` | 書き方を変えた行（空白・括弧・ほかの行の順・文字の名前・$A=B$ と $B=A$）を 2 行 1 組で作り、答えを比べる |
+| `truth.mjs` | 答えの分かる形で決まる行（$A=B$ と $A\ne B$・文と $\lnot$(文)・∀ と ∃¬・両辺に 3 を足す・2 倍する・式に 1 を足す）を 2 行 1 組で作り、真偽と値のつじつまを見る。**間違った答えを見つけるのは、これがいちばん効く** |
 | `web/scripts/fuzz-screen.cjs` | 画面を乱数で操作する（使い方はファイルの頭） |
 
 ## 分類の見方
