@@ -114,11 +114,11 @@ impl Map {
     }
 
     /// [lo, hi] を含み、$f$ が自分の中へ写す区間があるか。像がはみ出した側へ少しずつ広げて探す
-    fn trapped(&self, mut lo: f64, mut hi: f64) -> bool {
+    fn trapped(&self, mut lo: f64, mut hi: f64) -> Option<(f64, f64)> {
         for _ in 0..GROW {
-            let Some((p, q)) = self.image(lo, hi) else { return false };
+            let (p, q) = self.image(lo, hi)?;
             if lo <= p && q <= hi {
-                return true;
+                return Some((lo, hi));
             }
             let more = 0.01 * (hi - lo) + 1e-9 * (1.0 + hi.abs());
             if p < lo {
@@ -128,7 +128,7 @@ impl Map {
                 hi = q + more;
             }
         }
-        false
+        None
     }
 }
 
@@ -178,7 +178,42 @@ pub(crate) fn fate(name: &str, params: &Params) -> Option<Fate> {
         }
         from = f.substitute(&|v: &str| (v == X).then(|| from.clone()));
     }
-    map.trapped(low, high).then_some(Fate::Stays)
+    map.trapped(low, high).map(|_| Fate::Stays)
+}
+
+/// $\forall n\ a_n>c$（$c$ は数）: 項の全部が入る区間を見つけて、その区間が $c$ の片側にあれば真（偽とは言わない）
+pub(super) fn beside(f: &Formula, params: &Params) -> bool {
+    let read = || {
+        let Formula::Quant { exists: false, var: n, range, body } = f else { return None };
+        super::recurring::first(range.as_deref())?;
+        let Formula::Chain(Chain { exprs, rels, .. }) = &**body else { return None };
+        let ([l, r], [rel]) = (exprs.as_slice(), rels.as_slice()) else { return None };
+        let up = match rel {
+            Rel::Gt | Rel::Ge => true,
+            Rel::Lt | Rel::Le => false,
+            Rel::Eq => return None,
+        };
+        let (name, index, c, up) = match (l, r) {
+            (Expr::Index { name, index }, c) => (name, index, c, up),
+            (c, Expr::Index { name, index }) => (name, index, c, !up),
+            _ => return None,
+        };
+        if c.uses_var(n) || super::induction::linear(index, n).is_none_or(|(k, _)| k != 1) {
+            return None;
+        }
+        let c = orbits::value(c, params)?;
+        let (g, start) = orbits::step(name, None, params)?;
+        let first = orbits::value(&start, params)?;
+        let map = Map { f: Program::compile_with(&g, &[X], params).ok()?, slope: Program::compile_with(&Expr::Num(0.0), &[X], params).ok()? };
+        let (mut now, mut low, mut high) = (first, first, first);
+        for _ in 0..200 {
+            now = map.at(now)?;
+            (low, high) = (low.min(now), high.max(now));
+        }
+        let (lo, hi) = map.trapped(low, high)?;
+        Some(if up { lo > c } else { hi < c })
+    };
+    read() == Some(true)
 }
 
 /// 何回か写すと初めの項へちょうど戻るなら、その 1 回りの値（$a_{n+1}=1-a_n$・$1-1/a_n$。戻ることは厳密値で確かめる）

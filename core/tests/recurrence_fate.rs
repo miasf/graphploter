@@ -70,3 +70,20 @@ fn a_bare_index_runs_over_whole_numbers() {
         assert!(kind.contains("n は 1 から"), "{kind}");
     }
 }
+
+/// 項の全部が入る区間から決まる大小
+#[test]
+fn all_terms_on_one_side() {
+    for (rule, first, row, truth) in [
+        ("cos(a_(n))", 1.0, "@forall(n) a_(n)>0", true),
+        ("cos(a_(n))", 1.0, "@forall(n) 1/2<a_(n)", true),
+        ("cos(a_(n))", 1.0, "@forall(n) a_(n)<9/10", false),
+        ("3.9a_(n)(1-a_(n))", 0.3, "@forall(n) a_(n)<1", true),
+        ("3.9a_(n)(1-a_(n))", 0.3, "@forall(n) a_(n)>1/2", false),
+        ("1/(1+a_(n))", 1.0, "@forall(n) a_(n)>=2/5", true),
+    ] {
+        let rule = format!("a_(n+1)={rule}");
+        let kind = Sheet::new(&[&rule, row]).set("line", true).param("a1", first).kind(1);
+        assert!(kind.contains(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rule}: {row}\n  {kind}");
+    }
+}
