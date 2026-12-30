@@ -690,6 +690,9 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);
+    // 数学の性質を言葉で書いた行を、定義の式に（property_words.rs）。定義の式を打った行と同じ道を通すため、いちばん先に
+    let worded = crate::property_words::open(src, rows, params)?;
+    let src = worded.as_ref().map_or(src, |w| w.src.as_str());
     // 基本群・ホモロジー群・同相などの、代数的位相の行（homotopy.rs）
     crate::homotopy::forget();
     let spaces = crate::homotopy::open(src, rows, params)?;
@@ -783,6 +786,11 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         also(Vec::new(), defs);
         told.notes.iter().for_each(|n| crate::expand::add_note(n));
     }
+    if let Some(w) = &worded {
+        let (sliders, defs): (Vec<String>, Vec<String>) = w.uses.iter().cloned().partition(|n| params.contains_key(n));
+        crate::expand::note_params(&sliders);
+        also(Vec::new(), defs);
+    }
     if induced.is_some() || rows.iter().any(|r| r.starts_with("g(")) {
         crate::derivatives::induced::used().iter().for_each(|n| crate::expand::note_used(n));
     }
@@ -799,6 +807,10 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     crate::views::shared_index::close(rows, held);
     crate::antiderivatives::remember(rows);
     moving.explain();
+    // 言葉の行の定義の注（∀ の文は、答えるときにそれまでの注を消すので、行の注として覚える）
+    if let Some(w) = &worded {
+        w.notes.iter().for_each(|(k, n)| crate::textbook::tell(&rows[*k], n));
+    }
     Ok(out)
 }
 

@@ -49,6 +49,8 @@ mod unique;
 mod waves;
 pub(crate) mod whole;
 mod limit_forms;
+mod linear_forms;
+mod memberships;
 mod linear_systems;
 pub(crate) mod whole_points;
 
@@ -542,6 +544,8 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                 Some(t) => Answer::Known(t, Vec::new()),
                 // 最後に、書き並べた集合の元を 1 つずつ入れて、厳密値の道で
                 None => multiples::decide(f, params)
+                    // 2 次形式の符号・関数の一次独立
+                    .or_else(|| crate::expand::isolated(|| linear_forms::decide(f, params)).map(|t| Answer::Known(t, Vec::new())))
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
@@ -584,6 +588,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
                     // 極限の定義の文は、極限の正確な値で
                     .or_else(|| limit_forms::decide(f, params))
+                    // 条件で書いた関係 (x,y)∈R は、条件に開いてから
+                    .or_else(|| {
+                        let open = memberships::unfolded(f)?;
+                        decide(&open, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)))
+                    })
                     .or(ahead)
                     .unwrap_or(found.answer),
             },

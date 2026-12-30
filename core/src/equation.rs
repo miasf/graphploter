@@ -2034,7 +2034,30 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         return p;
     }
     if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) && !set_value_row(source) && !crate::views::measure::value_row(source) {
-        return compile_logic(source, params, space);
+        let out = compile_logic(source, params, space);
+        // 座標の無い文（1+1=2 ∧ 2+2=4 ∧ 3+3=7）が成り立たないときは、空集合でなく偽
+        if source.contains('∧') && matches!(&out, Ok(Plot::Multi(v)) if v.is_empty()) && crate::expand::notes().iter().any(|n| n == "空集合") {
+            let plain = crate::parser::parse_formula(source, &crate::expand::names()).is_ok_and(|f| {
+                let mut free = Vec::new();
+                f.collect_vars(&mut free);
+                // 式に開いても座標が出てこないか（集合の名前 A だけの部分は、図形）
+                let fixed = |v: &String| {
+                    let mut inner = vec![v.clone()];
+                    if let Ok(e) = crate::expand::expand(&Expr::Var(v.clone()), params) {
+                        e.collect_vars(&mut inner);
+                    }
+                    inner.iter().all(|v| params.contains_key(v) || coord_index(v).is_none())
+                };
+                matches!(&f, crate::parser::Formula::And(p) if !p.iter().any(|p| matches!(p, crate::parser::Formula::Set(_)))) && free.iter().all(fixed)
+            });
+            if plain {
+                let kept: Vec<String> = crate::expand::notes().into_iter().filter(|n| n != "空集合").collect();
+                crate::expand::clear_notes();
+                kept.iter().for_each(|n| crate::expand::add_note(n));
+                crate::expand::set_kind("成り立たない（偽）".into());
+            }
+        }
+        return out;
     }
     // 逆関係・合成・像・逆像の行 R^(-1)・S ∘ R・f[A]・T = S ∘ R（文書 13 の RL4）
     if let Some(p) = derived_set_line(source, params, space)? {

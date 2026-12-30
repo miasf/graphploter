@@ -158,6 +158,7 @@ mod near;
 pub mod needed_rows;
 pub mod product;
 mod products;
+mod property_words;
 pub mod primes;
 pub mod directional;
 mod discrete;

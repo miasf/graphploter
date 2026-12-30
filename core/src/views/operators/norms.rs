@@ -471,7 +471,7 @@ impl World<'_> {
             Zero,
             Few,
         }
-        let room = if space.starts_with("{ell}") {
+        let room = if space.starts_with("{ell}") && !self.knows("ell") && !self.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.trim() == "{ell}")) {
             match self.power(space) {
                 _ if space.contains(['∩', '∪', '∖']) => return Err("数列の空間は、1 行に 1 つずつ書いてください（a ∈ ℓ² と a ∈ c₀ の 2 行に）".into()),
                 Some(p) => Room::Ell(p),
