@@ -95,6 +95,7 @@ pub(crate) mod uniform;
 mod unit_series;
 pub mod values;
 pub mod vanish;
+pub(crate) mod winding;
 pub(crate) mod zassenhaus;
 pub mod zero_test;
 

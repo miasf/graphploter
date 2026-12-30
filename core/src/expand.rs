@@ -2976,6 +2976,11 @@ pub(crate) fn clear_notes() {
 }
 
 /// 式の説明に足す注意
+/// 条件に合う注を消す（後の段が、行の図を別の図に替えたとき）
+pub(crate) fn drop_notes(gone: impl Fn(&str) -> bool) {
+    NOTES.with(|n| n.borrow_mut().retain(|x| !gone(x)));
+}
+
 pub fn notes() -> Vec<String> {
     let all = NOTES.with(|n| n.borrow().clone());
     // 剰余の集合は、数直線の集合としての開閉・長さを言わない
@@ -11924,6 +11929,30 @@ impl<'a> Expander<'a> {
                 if !found.iter().any(|f| (f.z - s.z).norm() <= 1e-9 * scale) {
                     found.push(s);
                 }
+            }
+        }
+        // 円の中心と原点は、数値で見落としやすい（f'/f の、f の 2 重の零点。打ち消し合いで桁が落ちる）ので、展開で確かめる
+        if closed {
+            for z in [C::new(0.0, 0.0), 0.5 * (path.iter().fold(path[0], |a, z| C::new(a.re.min(z.re), a.im.min(z.im))) + path.iter().fold(path[0], |a, z| C::new(a.re.max(z.re), a.im.max(z.im))))] {
+                let known = |found: &[Singularity], z: C| found.iter().any(|f| (f.z - z).norm() <= 1e-3 * scale.min(1.0));
+                if known(&found, z) || !contour::winding(c, z, self.params).is_ok_and(|k| k != 0) {
+                    continue;
+                }
+                if let Some((z, k)) = crate::exact::winding::pole_near(g, zvar, z, self.params).filter(|x| !known(&found, x.0) && (x.0 - z).norm() < 1e-9 * scale) {
+                    found.push(Singularity { z, kind: SingularKind::Pole(k) });
+                }
+            }
+        }
+        // 数値では極と決まらなかった点を、展開で確かめる（f'/f の、f の 2 重の零点など）
+        for s in found.iter_mut().filter(|s| s.kind == SingularKind::Other) {
+            if let Some((z, k)) = crate::exact::winding::pole_near(g, zvar, s.z, self.params) {
+                *s = Singularity { z, kind: SingularKind::Pole(k) };
+            }
+        }
+        let all = std::mem::take(&mut found);
+        for s in all {
+            if !found.iter().any(|f: &Singularity| (f.z - s.z).norm() <= 1e-9 * scale) {
+                found.push(s);
             }
         }
         // 印を付けるのは、経路を囲む長方形を縦横に半分ずつ広げた所の中だけ（ニュートン法が遠くの極へ行くことがある）

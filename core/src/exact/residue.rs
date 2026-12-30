@@ -301,6 +301,10 @@ pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Ter
     if !meromorphic(f, z) && !cut_outside(f, z, center, rad) {
         return Err(nf("中身が正則な関数の組み合わせではありません"));
     }
+    // g'/g の形は、零点を式で書かずに個数だけで決まる（5 次以上の g や、根号の重なる g）
+    if let Some(m) = super::winding::logarithmic(f, z, center, rad) {
+        return Ok(mul(vec![two_pi_i(), m]));
+    }
     let Some(cands) = pole_candidates(f, z, center, rad, &budget)? else {
         // D'/D の形なら、極が式で書けなくても、円の中の零点の個数で（偏角の原理。検算 q11）
         let place = |t: &Term| ball::value(t, 64).ok().map(|b| b.to_f64());
@@ -308,7 +312,11 @@ pub(super) fn around(f: &Term, z: &str, center: &Term, rad: &Term) -> Result<Ter
             let ((n, d), (x, y), (r, _)) = (gfrac(f, z)?, place(center)?, place(rad)?);
             super::gaussian_roots::logarithmic(&n.list(), &d.list(), num_complex::Complex64::new(x, y), r)
         };
-        return count().map(|m| mul(vec![two_pi_i(), m])).ok_or_else(|| nf("中身の極が求められません"));
+        return match count() {
+            Some(m) => Ok(mul(vec![two_pi_i(), m])),
+            None if super::winding::on_circle(&super::winding::denominator(f), z, center, rad).is_some() => Err(nf(ON_CIRCLE)),
+            None => Err(nf("中身の極が求められません")),
+        };
     };
     let mut sum = Vec::new();
     for p in cands {
@@ -502,6 +510,8 @@ fn zeros(b: &Term, z: &str, center: &Term, rad: &Term, budget: &Budget, out: &mu
                 // 係数がガウス有理数の多項式（展開して書いた (z−1−i)²(z+2) など。検算 q11）
                 _ => {
                     let found = gfrac(b, z).filter(|(_, d)| d.deg() == 0).and_then(|(n, _)| super::gaussian_roots::roots(&n.list()));
+                    // 展開しても多項式にならない整関数（1 − cos z・e^z − 1 − z）は、厳密な零点と、偏角の原理の個数が合うとき
+                    let found = found.or_else(|| super::winding::complete(b, z, center, rad));
                     Ok(found.map(|rs| out.extend(rs)).is_some())
                 }
             }

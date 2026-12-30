@@ -1,0 +1,792 @@
+//! 三角多項式の曲線 $\gamma(t)$ が同じ点を 2 度通るか。射影 $\pi\circ\gamma$ だけで重なる「見かけの交差」と、元の空間でも重なる「本当の交差」を分ける。
+//!
+//! | 書き方 | 読み |
+//! |---|---|
+//! | $\exists s,t\in[0,2\pi)\,(s\ne t\land\gamma(s)=\gamma(t))$・$\forall s,t\,(\gamma(s)=\gamma(t)\Rightarrow s=t)$・「$\gamma$ は $[0,2\pi)$ で単射」 | 重なる $(s,t)$ の全部から、真偽と例 |
+//! | $\pi(\gamma(s))=\pi(\gamma(t))$・$(\pi\circ\gamma)(s)=\dots$ | 同じ。重なる組ごとに、元の点の距離 $\lvert\gamma(s)-\gamma(t)\rvert$ を注に |
+//! | 実 4 次元の曲線の集合 $\{\gamma(t)\mid t\in[0,2\pi]\}$ | 座標を 1 つ落とす射影ごとに、重なる組を注に |
+//!
+//! 成分を $u=e^{it}$ のローラン多項式 $\sum c_nu^n$ にする。
+//! 1. 周波数が 1 つだけの成分 $c_0+Au^k+Bu^{-k}$ では、$g(s)=g(t)$ は $k(s-t)\in2\pi\mathbb Z$ か、$\lvert A\rvert=\lvert B\rvert$ のときの $k(s+t)\equiv\arg\frac BA$。
+//!    成分ごとにどちらかを選び、差と和の両方が決まれば有限個の組、片方だけなら 1 つの文字で動く組になる
+//! 2. 残りの成分は、その組を入れて確かめる（動く組なら、1 つの文字の方程式として解く）
+//! 3. 周波数が 1 つだけの成分が無ければ、$g(s)-g(t)$ を $u-v$ で割った連立を [`super::angles`] で解く
+//! 4. どれでも解けなければ、$(s,t)$ の範囲を分け、傾きの上限から「重ならない」部分を除く（[`bounded`]）。全部を除ければ重なりは無い
+//!
+//! 解けなければ None（今までの道のまま）。標本の点だけで「重ならない」と言わない
+
+use super::angles::{conj, linear, solve, stripped, turn_face, wave, Angle, Range, Solved};
+use super::field::Poly;
+use super::pieces::{Frac, Pc};
+use crate::complex_rows::{neat, number, words, Page, Told};
+use crate::exact::algebraic::QRad;
+use crate::exact::num::Rat;
+use crate::exact::term::{add, mul, neg, pow, Atom, Term};
+use crate::exact::vanish::vanishes;
+use crate::expand::screen_name;
+use crate::generic::Scan;
+use crate::parser::Expr;
+use crate::views::set_of_sets::{bare, braced, name_of, split};
+use crate::views::singular::numbers::{self, Cx};
+use num_complex::Complex64 as C;
+
+/// $\sum c_nu^n$（次数の順。0 の項は無い）
+type Wave = Vec<(i64, Cx)>;
+
+/// 角 `var` の式を、$u=e^{i\,var}$ のローラン多項式に
+fn laurent(f: &Frac) -> Option<Wave> {
+    let mut low = f.under.t.iter();
+    let (Some((e, c)), None) = (low.next(), low.next()) else { return None };
+    let inv = c.inverse()?;
+    let mut v: Wave = f.top.t.iter().map(|(k, x)| (i64::from(k[0]) - i64::from(e[0]), x.mul(&inv))).filter(|x| !x.1.is_zero()).collect();
+    v.sort_by_key(|x| x.0);
+    Some(v)
+}
+
+fn half(f: &Frac, minus: bool) -> Option<Wave> {
+    // (f ± f̄)/2（虚部は i で割る）
+    let two = Rat::ONE / Rat::from(2);
+    let c = if minus { Cx { re: QRad::rational(Rat::ZERO), im: QRad::rational(-two) } } else { Cx::rational(two) };
+    let bar = conj(f);
+    let sum = f.add(&if minus { bar.neg() } else { bar });
+    laurent(&Frac { top: sum.top.scale(&c), under: sum.under })
+}
+
+/// 重なる組（$2\pi$ の整数倍を除いて、$s\ne t$）
+#[derive(Debug, Clone, PartialEq)]
+enum Meets {
+    /// 有限個
+    Pairs(Vec<(Angle, Angle)>),
+    /// 1 つの文字で動く組（$s-t=\varphi$ か $s+t=\varphi$ の、$\varphi$ の値と、差か）。端数の点もあれば一緒に
+    Runs(Vec<(bool, Rat)>, Vec<(Angle, Angle)>),
+    /// どの組でも（動かない曲線）
+    Every,
+    /// 幅つきの評価で範囲を分けて探し、厳密に確かめた組（ほかに無いとは言わない）
+    Found(Vec<(Angle, Angle)>),
+    /// 幅つきの評価で、1 つも無いと確かめた
+    Clear,
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a.abs() } else { gcd(b, a % b) }
+}
+
+fn turned(q: Rat) -> Angle {
+    // [0, 2) に
+    let two = Rat::from(2);
+    let k = (q.clone() / two.clone()).floor();
+    Angle::Turn(q - Rat::from(k) * two)
+}
+
+/// $e^{i\pi q}$ の式
+fn circle(q: &Rat) -> Term {
+    pow(Term::Atom(Atom::E), mul(vec![Term::Num(q.clone()), Term::Atom(Atom::Pi), Term::Atom(Atom::I)]))
+}
+
+fn term(c: &Cx) -> Term {
+    add(vec![c.re.to_term(), mul(vec![c.im.to_term(), Term::Atom(Atom::I)])])
+}
+
+/// $u^n$ の式
+fn power(a: &Angle, n: i64) -> Option<Term> {
+    match a {
+        Angle::Turn(q) => Some(neat(&circle(&(q.clone() * Rat::from(n))))),
+        // arccos の角は、数そのもののべき
+        Angle::Arc { c, low } => {
+            let c = c.to_term();
+            let up = pow(add(vec![Term::one(), neg(mul(vec![c.clone(), c.clone()]))]), Term::rat(1, 2));
+            Some(pow(add(vec![c, mul(vec![Term::int(if *low { -1 } else { 1 }), up, Term::Atom(Atom::I)])]), Term::int(n)))
+        }
+    }
+}
+
+/// $g(s)-g(t)$ の値
+fn gap(g: &Wave, s: &Angle, t: &Angle) -> Option<Term> {
+    let v: Vec<Term> = g.iter().filter(|x| x.0 != 0).map(|(n, c)| Some(mul(vec![term(c), add(vec![power(s, *n)?, neg(power(t, *n)?)])]))).collect::<Option<_>>()?;
+    Some(neat(&crate::exact::commands::expand(&add(v))))
+}
+
+fn ordered(s: Angle, t: Angle) -> (Angle, Angle) {
+    if s.value() <= t.value() { (s, t) } else { (t, s) }
+}
+
+/// 周波数が 1 つだけの成分なら、その $k>0$ と、和の側の $\arg\frac BA$（無ければ None）。偏角が $\pi$ の有理数倍でなければ外側が None
+fn single(g: &Wave) -> Option<Option<(i64, Option<Rat>)>> {
+    let own: Vec<&(i64, Cx)> = g.iter().filter(|x| x.0 != 0).collect();
+    match own[..] {
+        [a] => Some(Some((a.0.abs(), None))),
+        [b, a] if a.0 == -b.0 => match Angle::of(&b.1.mul(&a.1.inverse()?)) {
+            None => Some(Some((a.0, None))),
+            Some(Angle::Turn(q)) => Some(Some((a.0, Some(q)))),
+            Some(_) => None,
+        },
+        _ => Some(None),
+    }
+}
+
+/// 残りの成分 `rest` を、動く組 $t=\pm s+\varphi$ の上で解く。いつも成り立てば外側だけ Some
+fn along(rest: &[&Wave], minus: bool, phi: &Rat) -> Option<Option<Vec<Angle>>> {
+    // どの成分にも共通の根なので、公約式にしてから解く
+    let mut common: Option<Vec<Cx>> = None;
+    for g in rest {
+        // t = s − φ（差が φ）か t = φ − s
+        let mut c: Vec<(i64, Cx)> = Vec::new();
+        let mut put = |n: i64, x: Cx| match c.iter_mut().find(|y| y.0 == n) { Some(y) => y.1 = y.1.add(&x), None => c.push((n, x)) };
+        for (n, x) in g.iter().filter(|x| x.0 != 0) {
+            put(*n, x.clone());
+            let turn = super::angles::unit(&(phi.clone() * Rat::from(if minus { -*n } else { *n })))?;
+            put(if minus { *n } else { -*n }, x.mul(&turn).neg());
+        }
+        c.retain(|x| !x.1.is_zero());
+        if c.is_empty() {
+            continue;
+        }
+        let low = c.iter().map(|x| x.0).min()?;
+        let high = c.iter().map(|x| x.0).max()?;
+        let mut line = vec![Cx::zero(); (high - low) as usize + 1];
+        c.into_iter().for_each(|(n, x)| line[(n - low) as usize] = x);
+        common = Some(match common { None => line, Some(c) => super::field::shared(&c, &line)? });
+    }
+    let Some(line) = common else { return Some(None) };
+    Some(Some(if line.len() < 2 { Vec::new() } else { numbers::all_roots(&line)?.iter().filter_map(Angle::of).collect() }))
+}
+
+/// $2\pi$ の整数倍を除いた、重なる組
+fn meets(all: &[Wave]) -> Option<Meets> {
+    algebraic(all).or_else(|| bounded(all))
+}
+
+/// 小数の成分での $\frac{\gamma(a+d)-\gamma(a-d)}{2i\sin d}=\sum_nc_ne^{ina}\frac{\sin nd}{\sin d}$ の値
+fn divided(g: &[(i64, C)], a: f64, d: f64) -> C {
+    g.iter().map(|(n, c)| {
+        let m = n.unsigned_abs() as i64;
+        // sin(md)/sin d = Σ cos((m−1−2k)d)
+        let q: f64 = (0..m).map(|k| ((m - 1 - 2 * k) as f64 * d).cos()).sum();
+        c * C::from_polar(q * n.signum() as f64, *n as f64 * a)
+    }).sum()
+}
+
+/// $s=a+d$, $t=a-d$ の範囲（$0\le a<\pi$, $0\le d\le\pi$ で全部の組）を、傾きの上限で除けるまで分ける。
+/// 全部を除ければ重なりは無い。残れば、そこから $\pi$ の有理数倍の組を探して、厳密に確かめる
+fn bounded(all: &[Wave]) -> Option<Meets> {
+    const SMALL: f64 = 2e-3;
+    const MOST: usize = 400_000;
+    let near: Vec<Vec<(i64, C)>> = all.iter().map(|g| g.iter().filter(|x| x.0 != 0).map(|(n, c)| { let (a, b) = c.approx(); (*n, C::new(a, b)) }).collect::<Vec<_>>()).filter(|g| !g.is_empty()).collect();
+    if near.is_empty() || near.iter().flatten().any(|x| x.0.abs() > 40) {
+        return None;
+    }
+    // e^{ina} の係数は |n| 倍まで、sin(nd)/sin d は |n| まで・傾きは n²/2 まで
+    let steep: Vec<(f64, f64)> = near.iter().map(|g| g.iter().fold((0.0, 0.0), |s, (n, c)| { let m = n.abs() as f64; (s.0 + c.norm() * m * m, s.1 + 0.5 * c.norm() * m * m) })).collect();
+    let pi = std::f64::consts::PI;
+    const FIRST: usize = 48;
+    let h = 0.5 * pi / FIRST as f64;
+    let mut open: Vec<(f64, f64, f64)> = (0..FIRST * FIRST).map(|k| ((2 * (k % FIRST) + 1) as f64 * h, (2 * (k / FIRST) + 1) as f64 * h, h)).collect();
+    let (mut left, mut seen) = (Vec::new(), 0);
+    while let Some((a, d, h)) = open.pop() {
+        seen += 1;
+        if seen > MOST {
+            return None;
+        }
+        if near.iter().zip(&steep).any(|(g, (x, y))| divided(g, a, d).norm() > (x + y) * h * (1.0 + 1e-9) + 1e-11 * (1.0 + x)) {
+            continue;
+        }
+        if h < SMALL {
+            left.push((a, d));
+            if left.len() > 4000 {
+                return None;
+            }
+            continue;
+        }
+        let q = 0.5 * h;
+        open.extend([(a - q, d - q, q), (a - q, d + q, q), (a + q, d - q, q), (a + q, d + q, q)]);
+    }
+    if left.is_empty() {
+        return Some(Meets::Clear);
+    }
+    // 残った所の近くの、2π/60 と 2π/48・2π/28・2π/44 刻みの角の組（端数の大きい角は探さない）
+    let mut found: Vec<(Angle, Angle)> = Vec::new();
+    for (a, d) in left {
+        for den in [30i64, 24, 14, 22, 36] {
+            let round = |x: f64| { let k = (x / pi * den as f64).round(); ((k * pi / den as f64 - x).abs() < 4.0 * SMALL).then(|| Rat::from(k as i64) / Rat::from(den)) };
+            let (Some(s), Some(t)) = (round(a + d), round(a - d)) else { continue };
+            let p = ordered(turned(s), turned(t));
+            if p.0 != p.1 && !found.contains(&p) && all.iter().all(|g| gap(g, &p.0, &p.1).is_some_and(|v| vanishes(&v))) {
+                found.push(p);
+            }
+        }
+    }
+    if found.is_empty() {
+        return None;
+    }
+    found.sort_by(|a, b| a.0.value().total_cmp(&b.0.value()));
+    Some(Meets::Found(found))
+}
+
+/// 代数で決める、重なる組の全部
+fn algebraic(all: &[Wave]) -> Option<Meets> {
+    let moving: Vec<&Wave> = all.iter().filter(|g| g.iter().any(|x| x.0 != 0)).collect();
+    if moving.is_empty() {
+        return Some(Meets::Every);
+    }
+    let kinds: Vec<Option<Option<(i64, Option<Rat>)>>> = moving.iter().map(|g| single(g)).collect();
+    let (mut plain, mut rest) = (Vec::new(), Vec::new());
+    for (g, k) in moving.iter().zip(&kinds) {
+        match k { Some(Some(x)) => plain.push((x.clone(), *g)), _ => rest.push(*g) }
+    }
+    if plain.is_empty() {
+        return general(&moving);
+    }
+    let mut pairs: Vec<(Angle, Angle)> = Vec::new();
+    let mut runs: Vec<(bool, Rat)> = Vec::new();
+    let mut keep = |s: Angle, t: Angle| -> Option<()> {
+        if s == t {
+            return Some(());
+        }
+        let p = ordered(s, t);
+        if pairs.contains(&p) {
+            return Some(());
+        }
+        for g in &rest {
+            if !vanishes(&gap(g, &p.0, &p.1)?) {
+                return Some(());
+            }
+        }
+        pairs.push(p);
+        Some(())
+    };
+    if plain.len() > 16 {
+        return None;
+    }
+    let mut lines: Vec<(bool, Rat)> = Vec::new();
+    for choice in 0..1u32 << plain.len() {
+        let sums: Vec<&(i64, Option<Rat>)> = plain.iter().enumerate().filter(|(k, _)| choice >> k & 1 == 1).map(|(_, x)| &x.0).collect();
+        if sums.iter().any(|x| x.1.is_none()) {
+            continue;
+        }
+        let g = plain.iter().enumerate().filter(|(k, _)| choice >> k & 1 == 0).fold(0, |g, (_, x)| gcd(g, x.0 .0));
+        // 差 = 2j/g・π（j = 1, …, g−1）
+        let steps: Vec<Rat> = (1..g.max(1)).map(|j| Rat::from(2 * j) / Rat::from(g)).collect();
+        // 和 = (φ + 2j)/k・π の共通部分（[0, 2) で）
+        let mut totals: Option<Vec<Rat>> = None;
+        for (k, phi) in sums.iter().map(|x| (x.0, x.1.clone())) {
+            let phi = phi?;
+            let own: Vec<Rat> = (0..k).map(|j| (phi.clone() + Rat::from(2 * j)) / Rat::from(k)).collect();
+            totals = Some(match totals { None => own, Some(v) => v.into_iter().filter(|x| own.contains(x)).collect() });
+        }
+        match (g > 0, totals) {
+            (true, None) => lines.extend(steps.into_iter().map(|d| (true, d))),
+            (false, Some(v)) => lines.extend(v.into_iter().map(|t| (false, t))),
+            (true, Some(v)) => {
+                let two = Rat::from(2);
+                for t in &v {
+                    for d in &steps {
+                        for m in 0..2 {
+                            let (s, r) = ((t.clone() + d) / two.clone() + Rat::from(m), (t.clone() - d) / two.clone() + Rat::from(m));
+                            keep(turned(s), turned(r))?;
+                        }
+                    }
+                }
+            }
+            (false, None) => {}
+        }
+    }
+    for (minus, phi) in lines {
+        match along(&rest, minus, &phi)? {
+            None => {
+                // 差 φ と 2π − φ は、s と t を入れ替えた同じ組
+                let twin = (minus, Rat::from(2) - phi.clone());
+                if !runs.contains(&(minus, phi.clone())) && !(minus && runs.contains(&twin)) {
+                    runs.push((minus, phi));
+                }
+            }
+            Some(v) => {
+                for s in v {
+                    let Angle::Turn(q) = &s else { return None };
+                    let t = turned(if minus { q.clone() - phi.clone() } else { phi.clone() - q.clone() });
+                    keep(s, t)?;
+                }
+            }
+        }
+    }
+    let mut pairs = pairs;
+    // 動く組に入る点は、除く
+    pairs.retain(|(s, t)| !runs.iter().any(|(minus, phi)| {
+        let (Angle::Turn(a), Angle::Turn(b)) = (s, t) else { return false };
+        let same = |x: Rat| turned(x) == Angle::Turn(phi.clone());
+        if *minus { same(a.clone() - b.clone()) || same(b.clone() - a.clone()) } else { same(a.clone() + b.clone()) }
+    }));
+    pairs.sort_by(|a, b| a.0.value().total_cmp(&b.0.value()).then(a.1.value().total_cmp(&b.1.value())));
+    runs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    Some(if runs.is_empty() { Meets::Pairs(pairs) } else { Meets::Runs(runs, pairs) })
+}
+
+/// 周波数が 2 つ以上の成分だけのとき: $\frac{g(u)-g(v)}{u-v}$ と共役の連立
+fn general(moving: &[&Wave]) -> Option<Meets> {
+    let mut sys: Vec<Pc> = Vec::new();
+    let by = Poly::var(2, 0).sub(&Poly::var(2, 1));
+    for g in moving {
+        let bar: Wave = g.iter().map(|(n, c)| (-n, Cx { re: c.re.clone(), im: c.im.neg() })).collect();
+        for w in [(*g).clone(), bar] {
+            let low = -w.iter().map(|x| x.0).min()?.min(0);
+            let mut p = Poly::zero(2);
+            for (n, c) in w.iter().filter(|x| x.0 != 0) {
+                // u^n − v^n に (uv)^low を掛ける
+                p.put(vec![(n + low) as u32, low as u32], c.clone());
+                p.put(vec![low as u32, (n + low) as u32], c.neg());
+            }
+            let q = stripped(&p.over(&by)?);
+            if !q.is_zero() && !sys.iter().any(|x| x.monic() == q.monic()) {
+                sys.push(q);
+            }
+        }
+    }
+    match solve(&sys, 2)? {
+        Solved::Points(v) => {
+            let mut out: Vec<(Angle, Angle)> = Vec::new();
+            for p in v {
+                let [s, t] = <[Angle; 2]>::try_from(p).ok()?;
+                let p = ordered(s, t);
+                if p.0 != p.1 && !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+            out.sort_by(|a, b| a.0.value().total_cmp(&b.0.value()));
+            Some(Meets::Pairs(out))
+        }
+        Solved::Lines(v) => {
+            let mut runs = Vec::new();
+            for l in v {
+                let [(a, phi)] = &l[..] else { return None };
+                let Angle::Turn(q) = phi else { return None };
+                match a[..] {
+                    [k, m] if k == -m && k != 0 => runs.extend((0..k.abs()).map(|j| (true, (q.clone() * Rat::from(k.signum()) + Rat::from(2 * j)) / Rat::from(k.abs()))).filter(|r| !turned(r.1.clone()).value().eq(&0.0))),
+                    [k, m] if k == m && k != 0 => runs.extend((0..k.abs()).map(|j| (false, (q.clone() * Rat::from(k.signum()) + Rat::from(2 * j)) / Rat::from(k.abs())))),
+                    _ => return None,
+                }
+            }
+            Some(if runs.is_empty() { Meets::Pairs(Vec::new()) } else { Meets::Runs(runs, Vec::new()) })
+        }
+    }
+}
+
+/// 媒介変数の範囲（None は実数の全体）
+struct Span {
+    range: Option<Range>,
+}
+
+impl Span {
+    fn read(text: &str) -> Option<Span> {
+        let t = bare(text.trim()).trim();
+        if t == "ℝ" {
+            return Some(Span { range: None });
+        }
+        let (a, b) = (t.chars().next()?, t.chars().last()?);
+        if !matches!(a, '[' | '(') || !matches!(b, ']' | ')') {
+            return None;
+        }
+        let [lo, hi] = split(&t[1..t.len() - 1], |c| c == ',')[..] else { return None };
+        let e = |t: &str| crate::parser::parse(t.trim()).ok();
+        Some(Span { range: Some(Range { lo: e(lo)?, hi: e(hi)?, lo_open: a == '(', hi_open: b == ')' }) })
+    }
+
+    /// 範囲の中の、角 a + 2kπ の k
+    fn hits(&self, a: &Angle, page: &Page) -> Option<Vec<i64>> {
+        match &self.range { None => Some(vec![0]), Some(r) => r.hits(a, page.params) }
+    }
+
+    /// 同じ角（2π の違い）の、範囲の中の 2 つの値
+    fn twice(&self, page: &Page) -> Option<Option<(Angle, i64, i64)>> {
+        let Some(r) = &self.range else { return Some(Some((Angle::Turn(Rat::ZERO), 0, 1))) };
+        let (lo, hi) = (super::angles::end(&r.lo, page.params)?, super::angles::end(&r.hi, page.params)?);
+        let start = if lo.1.is_zero() { turned(lo.0.clone()) } else { Angle::Turn(Rat::ZERO) };
+        for a in [start, Angle::Turn(Rat::ONE / Rat::from(2)), Angle::Turn(Rat::ONE)] {
+            let v = self.hits(&a, page)?;
+            if let [j, k, ..] = v[..] {
+                return Some(Some((a, j, k)));
+            }
+        }
+        // 長さが 2π より短いか、等しくて片方が開いている
+        let near = |e: &(Rat, Rat)| e.0.to_f64().value() * std::f64::consts::PI + e.1.to_f64().value();
+        (near(&hi) - near(&lo) <= std::f64::consts::TAU + 1e-12).then_some(None)
+    }
+}
+
+/// 範囲の中で重なる 2 つの値
+struct Hit {
+    s: (Angle, i64),
+    t: (Angle, i64),
+}
+
+impl Hit {
+    fn face(&self, scale: i64) -> (String, String) {
+        let one = |x: &(Angle, i64)| match &x.0 {
+            Angle::Turn(q) => turn_face(&((q.clone() + Rat::from(2 * x.1)) * Rat::from(scale))),
+            a if scale == 1 => a.face(x.1),
+            a => format!("{scale}({})", a.face(x.1)),
+        };
+        (one(&self.s), one(&self.t))
+    }
+}
+
+/// 重なりの、範囲の中の例
+fn hits(m: &Meets, span: &Span, page: &Page) -> Option<Vec<Hit>> {
+    let mut out = Vec::new();
+    let mut pair = |s: &Angle, t: &Angle| -> Option<bool> {
+        let (a, b) = (span.hits(s, page)?, span.hits(t, page)?);
+        let (Some(j), Some(k)) = (a.first(), b.first()) else { return Some(false) };
+        out.push(Hit { s: (s.clone(), *j), t: (t.clone(), *k) });
+        Some(true)
+    };
+    match m {
+        Meets::Every => {
+            for (a, b) in [(1, 3), (1, 2), (3, 4)] {
+                if pair(&Angle::Turn(Rat::from(a) / Rat::from(8)), &Angle::Turn(Rat::from(b) / Rat::from(8)))? {
+                    break;
+                }
+            }
+        }
+        Meets::Pairs(v) | Meets::Found(v) => for (s, t) in v { pair(s, t)?; },
+        Meets::Clear => {}
+        Meets::Runs(r, v) => {
+            for (s, t) in v { pair(s, t)?; }
+            for (minus, phi) in r {
+                for j in 1..48 {
+                    let s = Rat::from(j) / Rat::from(24);
+                    let t = if *minus { s.clone() - phi.clone() } else { phi.clone() - s.clone() };
+                    let (s, t) = (turned(s), turned(t));
+                    if s != t && pair(&s, &t)? {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// 曲線の成分
+struct Curve {
+    parts: Vec<Frac>,
+    /// 成分に、傾きのある 1 次式がある（どの 2 点も重ならない）
+    slope: bool,
+}
+
+/// 組の式を、`var` の曲線に。`stretch` は媒介変数を何倍にして読むか（$\cos\frac t2$ を $\cos t$ に）
+fn curve(page: &Page, text: &str, var: &str, stretch: i64) -> Option<Curve> {
+    let parts = page.with(text, |t| {
+        let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
+        let e = crate::expand::expand(&e, page.params)?;
+        Ok(match e { Expr::Tuple(v) => v, e => vec![e] })
+    }).ok()?;
+    let names = [var.to_string()];
+    let (mut out, mut slope) = (Vec::new(), false);
+    for e in &parts {
+        let e = if stretch == 1 { e.clone() } else { e.substitute(&|n| (n == var).then(|| Expr::Bin(crate::parser::BinOp::Mul, Box::new(Expr::Num(stretch as f64)), Box::new(Expr::Var(var.into()))))) };
+        match wave(&e, &names, page.params) {
+            Some(f) => out.push(f),
+            None => {
+                let v = linear(&e, &names, page.params)?;
+                if v[0].is_zero() { return None } else { slope = true }
+            }
+        }
+    }
+    Some(Curve { parts: out, slope })
+}
+
+/// 括弧の種類を見ずに、始めの括弧に合う終わり（`(s∈[0,2π))` の半開区間のため）
+fn closing(t: &str) -> Option<usize> {
+    let mut depth = 0;
+    t.char_indices().find_map(|(k, c)| {
+        depth += i32::from(matches!(c, '(' | '[' | '⦃')) - i32::from(matches!(c, ')' | ']' | '⦄'));
+        (depth == 0).then_some(k)
+    })
+}
+
+/// 主張の読み
+struct Claim {
+    letters: [String; 2],
+    span: Span,
+    sides: [String; 2],
+    /// 重なりがあるときに真か
+    meets: bool,
+}
+
+fn claim(line: &str) -> Option<Claim> {
+    let mut t = bare(line.trim()).trim();
+    let mut turn = false;
+    if let Some(r) = t.strip_prefix('¬') {
+        (turn, t) = (true, bare(r.trim()).trim());
+    }
+    let (mut vs, mut spans, mut exists) = (Vec::new(), Vec::new(), None);
+    loop {
+        let e = t.starts_with("@exists");
+        let Some(rest) = t.strip_prefix("@exists").or_else(|| t.strip_prefix("@forall")).map(str::trim_start) else { break };
+        if exists.is_some_and(|x| x != e) {
+            return None;
+        }
+        exists = Some(e);
+        let end = closing(rest)?;
+        // (s∈[0,2π))・(s,0,2π)（閉じた範囲）・(s)
+        let inner = &rest[1..end];
+        let (v, r) = match (inner.split_once('∈'), &split(inner, |c| c == ',')[..]) {
+            (Some((v, r)), _) => (v, r.trim().to_string()),
+            (None, [v, lo, hi]) => (*v, format!("[{},{}]", lo.trim(), hi.trim())),
+            (None, [v]) => (*v, "ℝ".to_string()),
+            _ => return None,
+        };
+        vs.push(name_of(v)?);
+        spans.push(r);
+        t = bare(rest[end + 1..].trim().trim_start_matches(':').trim()).trim();
+    }
+    let [s, r]: [String; 2] = vs.try_into().ok()?;
+    if spans[0] != spans[1] || s == r {
+        return None;
+    }
+    let exists = exists?;
+    let order = |x: &str, signs: &[char]| {
+        let x = bare(x.trim());
+        let v = split(x, |c| signs.contains(&c));
+        matches!(&v[..], [a, b] if { let (a, b) = (name_of(a), name_of(b)); a.as_deref() == Some(&s) && b.as_deref() == Some(&r) || a.as_deref() == Some(&r) && b.as_deref() == Some(&s) })
+    };
+    let differ = |x: &str| order(x, &['≠', '<', '>']) && !x.contains("<=") && !x.contains(">=");
+    let equal = |x: &str, c: char| { let v = split(bare(x.trim()), |k| k == c); if let [a, b] = v[..] { Some([a.trim().to_string(), b.trim().to_string()]) } else { None } };
+    let sides = if exists {
+        let v = split(t, |c| matches!(c, '∧' | ','));
+        let [a, b] = v[..] else { return None };
+        if differ(a) { equal(b, '=')? } else if differ(b) { equal(a, '=')? } else { return None }
+    } else {
+        let [a, b] = split(t, |c| c == '⇒')[..] else { return None };
+        if order(b, &['=']) { equal(a, '=')? } else if differ(a) { equal(b, '≠')? } else { return None }
+    };
+    Some(Claim { letters: [s, r], span: Span::read(&spans[0])?, sides, meets: exists != turn })
+}
+
+/// 「γ は [0,2π) で単射」
+fn worded(page: &Page, line: &str) -> Option<Claim> {
+    let (head, tail) = line.split_once('は')?;
+    let name = name_of(head)?;
+    let (args, _) = page.function(&name)?;
+    let [_] = args.as_slice() else { return None };
+    let tail = tail.trim().trim_end_matches("である").trim_end_matches("です");
+    let (tail, not) = match ["でない", "ではない", "でありません", "ではありません"].iter().find_map(|w| tail.strip_suffix(w)) { Some(t) => (t, true), None => (tail, false) };
+    let r = tail.trim().strip_suffix("単射")?.trim();
+    let r = ["の上で", "上で", "で"].iter().find_map(|w| r.strip_suffix(w)).unwrap_or(r).trim();
+    if r.is_empty() {
+        return None;
+    }
+    let f = crate::views::written(&name);
+    Some(Claim { letters: ["s".into(), "t".into()], span: Span::read(r)?, sides: [format!("{f}(s)"), format!("{f}(t)")], meets: not })
+}
+
+fn same(a: &[Wave], b: &[Wave]) -> bool {
+    a == b
+}
+
+/// 射影する前の曲線 γ(s) の文（γ そのものなら None）
+fn source(page: &Page, side: &str, var: &str) -> Option<String> {
+    let s = Scan::new(side)?;
+    let names = s.names();
+    let g = names.iter().filter(|n| page.function(n).is_some_and(|f| f.0.len() == 1 && f.1.trim_start().starts_with('('))).collect::<Vec<_>>();
+    let [g] = g[..] else { return None };
+    let own = format!("{}({})", crate::views::written(g), crate::views::written(var));
+    let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    (tight(side) != tight(&own)).then_some(own)
+}
+
+/// 元の点の距離
+fn distance(c: &[Wave], h: &Hit) -> Option<Term> {
+    let mut sum = Vec::new();
+    for g in c {
+        let d = gap(g, &h.s.0, &h.t.0)?;
+        if vanishes(&d) {
+            continue;
+        }
+        let (re, im) = crate::exact::term::re_im(&d)?;
+        sum.extend([mul(vec![re.clone(), re]), mul(vec![im.clone(), im])]);
+    }
+    Some(neat(&pow(neat(&crate::exact::commands::expand(&add(sum))), Term::rat(1, 2))))
+}
+
+fn shown(d: &Term) -> String {
+    let w = words(d);
+    if w.chars().count() <= 24 { return w }
+    number(d).map_or(w, |v| format!("約 {}", crate::complex_rows::short(v)))
+}
+
+/// 重なる組の注（多ければ、始めの 8 組と個数）
+fn listed(v: &[Hit], var: &str, scale: i64, from: Option<&[Wave]>) -> String {
+    let v0 = screen_name(var);
+    let mut out: Vec<String> = v.iter().take(8).map(|h| {
+        let (a, b) = h.face(scale);
+        let d = from.and_then(|c| distance(c, h));
+        let tail = match d {
+            Some(d) if d.is_zero() => "（元の点も同じ。本当の交差）".to_string(),
+            Some(d) => format!("（元の点の距離 {}。見かけの交差）", shown(&d)),
+            None => String::new(),
+        };
+        format!("{v0} = {a} と {v0} = {b}{tail}")
+    }).collect();
+    if v.len() > 8 {
+        out.push(format!("ほか {} 組", v.len() - 8));
+    }
+    out.join("、")
+}
+
+fn runs_face(m: &Meets, s: &str, t: &str, scale: i64) -> Option<String> {
+    let Meets::Runs(r, _) = m else { return None };
+    let (s, t) = (screen_name(s), screen_name(t));
+    let two = turn_face(&Rat::from(2 * scale));
+    Some(r.iter().take(6).map(|(minus, phi)| format!("{s} {} {t} = {}（{two} の整数倍の違いも同じ）", if *minus { "−" } else { "+" }, turn_face(&(phi.clone() * Rat::from(scale))))).collect::<Vec<_>>().join("、"))
+}
+
+fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
+    if c.letters.iter().any(|v| page.params.contains_key(v)) {
+        return None;
+    }
+    // 両辺を、それぞれの文字の曲線に（逆に書いてあってもよい）
+    let names = |t: &str| Scan::new(t).map_or(Vec::new(), |s| s.names());
+    let [mut a, mut b] = c.sides.clone();
+    if !names(&a).contains(&c.letters[0]) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let (s, t) = (&c.letters[0], &c.letters[1]);
+    if names(&a).contains(t) || names(&b).contains(s) || !names(&b).contains(t) {
+        return None;
+    }
+    let (scale, left) = [1, 2, 3, 4, 5, 6, 8, 10, 12].into_iter().find_map(|k| Some((k, curve(page, &a, s, k)?)))?;
+    let right = curve(page, &b, t, scale)?;
+    let waves = |c: &Curve| c.parts.iter().map(laurent).collect::<Option<Vec<_>>>();
+    let (x, y) = (waves(&left)?, waves(&right)?);
+    if !same(&x, &y) || left.slope != right.slope || x.is_empty() && !left.slope {
+        return None;
+    }
+    let mut told = Told::default();
+    told.uses(names(&format!("{a} , {b}")).into_iter().filter(|n| page.taken(n)));
+    let (sn, tn) = (screen_name(s), screen_name(t));
+    if left.slope {
+        // 片方だけの成分の重なりは要らない: 1 次式の成分が違う値をとる
+        let same_text = Scan::new(&a)?.names().len() == Scan::new(&b)?.names().len();
+        return same_text.then(|| (super::verdict(!c.meets, &format!("{sn} の 1 次式の成分があるので、{sn} ≠ {tn} なら違う点です")), told));
+    }
+    // 引き伸ばした媒介変数の範囲
+    let span = Span { range: c.span.range.as_ref().map(|r| {
+        let cut = |e: &Expr| if scale == 1 { e.clone() } else { Expr::Bin(crate::parser::BinOp::Div, Box::new(e.clone()), Box::new(Expr::Num(scale as f64))) };
+        Range { lo: cut(&r.lo), hi: cut(&r.hi), lo_open: r.lo_open, hi_open: r.hi_open }
+    }) };
+    let m = meets(&x)?;
+    let mut found = hits(&m, &span, page)?;
+    let whole = match span.twice(page)? {
+        Some((a, j, k)) => { found.push(Hit { s: (a.clone(), j), t: (a, k) }); true }
+        None => false,
+    };
+    let from = source(page, &a, s).and_then(|g| waves(&curve(page, &g, s, scale)?));
+    // 射影する前に戻れたときの、組ごとの距離
+    if !found.is_empty() {
+        let inner = found.len() - usize::from(whole);
+        if inner > 0 {
+            let head = match runs_face(&m, s, t, scale) { Some(r) => format!("同じ点になる組は 1 つの文字で動きます: {r}。例: "), None if matches!(m, Meets::Found(_)) => format!("同じ点になる 2 つの {tn}（見つけた {inner} 組）: "), None => format!("同じ点になる 2 つの {tn}（{inner} 組）: ") };
+            told.note(format!("{head}{}", listed(&found[..inner], t, scale, from.as_deref())));
+        }
+    } else if from.is_some() {
+        told.note("写した先でも、どの 2 点も重なりません");
+    }
+    let truth = found.is_empty() != c.meets;
+    let why = match found.first() {
+        Some(h) => { let (p, q) = h.face(scale); format!("{}: {sn} = {p}、{tn} = {q} で同じ点になります", if truth { "例" } else { "反例" }) }
+        None if m == Meets::Clear => format!("{sn} ≠ {tn} で同じ点になる組はありません（{sn}, {tn} の範囲を細かく分け、どの部分でも 2 点の差が 0 にならないことを、傾きの上限から確かめました）"),
+        None if matches!(m, Meets::Found(_)) => return None,
+        None => format!("{sn} ≠ {tn} で同じ点になる組は、範囲の中にありません（e^(i{sn})・e^(i{tn}) の方程式の解を全部求めました）"),
+    };
+    Some((super::verdict(truth, &why), told))
+}
+
+/// 実 4 次元の曲線の集合の注: 座標を 1 つ落とす射影ごとの重なり
+fn picture(page: &Page, line: &str) -> Option<(String, Told)> {
+    let inner = braced(line)?;
+    let (point, cond) = inner.split_once('∣')?;
+    let (v, range) = cond.split_once('∈')?;
+    let v = name_of(v)?;
+    if range.contains(['∧', '=', '<', '>', '≠']) || page.params.contains_key(&v) {
+        return None;
+    }
+    let span = Span::read(range)?;
+    let c = curve(page, point, &v, 1).filter(|c| !c.slope)?;
+    // 実数の座標の並びと名前
+    let real = |f: &Frac| laurent(f).zip(laurent(&conj(f))).is_some_and(|(a, b)| a == b);
+    let kinds: Vec<bool> = c.parts.iter().map(real).collect();
+    let letters = ["z", "w"];
+    let mut axes: Vec<(String, Wave)> = Vec::new();
+    for (k, f) in c.parts.iter().enumerate() {
+        if kinds[k] {
+            axes.push((format!("第 {} 座標", k + 1), laurent(f)?));
+        } else {
+            let n = letters.get(k)?;
+            axes.push((format!("Re {n} "), half(f, false)?));
+            axes.push((format!("Im {n} "), half(f, true)?));
+        }
+    }
+    if axes.len() != 4 {
+        return None;
+    }
+    let whole: Vec<Wave> = axes.iter().map(|a| a.1.clone()).collect();
+    let mut parts = Vec::new();
+    for k in 0..4 {
+        let rest: Vec<Wave> = axes.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, a)| a.1.clone()).collect();
+        let m = meets(&rest)?;
+        let found = hits(&m, &span, page)?;
+        let name = &axes[k].0;
+        parts.push(match (&m, found.is_empty()) {
+            (Meets::Found(_), true) => return None,
+            (_, true) => format!("{name}を落とすと、重なりはありません"),
+            (Meets::Every, _) => format!("{name}を落とすと、1 点になります"),
+            (Meets::Runs(..), _) => format!("{name}を落とすと、曲線の一部か全部が重なります（{}）", runs_face(&m, "s", &v, 1)?),
+            _ => format!("{name}を落とすと、{}", listed(&found, &v, 1, Some(&whole))),
+        });
+    }
+    let mut told = Told::default();
+    told.note(format!("4 次元の曲線を 3 次元へ写したときの重なり: {}", parts.join(" ／ ")));
+    told.uses(Scan::new(line)?.names().into_iter().filter(|n| page.taken(n)));
+    Some((line.to_string(), told))
+}
+
+pub(super) fn answer(page: &Page, line: &str) -> Option<(String, Told)> {
+    let line = line.trim();
+    if line.starts_with('⦃') {
+        return picture(page, line);
+    }
+    let c = if line.contains("単射") { worded(page, line)? } else if line.contains("@exists") || line.contains("@forall") { claim(line)? } else { return None };
+    statement(page, &c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wave_of(v: &[(i64, i64, i64)]) -> Wave {
+        v.iter().map(|(n, a, b)| (*n, Cx { re: QRad::rational(Rat::from(*a)), im: QRad::rational(Rat::from(*b)) })).collect()
+    }
+
+    /// (cos t, cos 2t, sin 2t)（2 倍したもの）は、t = π/2 と 3π/2 だけで重なる
+    #[test]
+    fn a_projection_meets_once() {
+        let g = [wave_of(&[(-1, 1, 0), (1, 1, 0)]), wave_of(&[(-2, 1, 0), (2, 1, 0)]), wave_of(&[(-2, 0, 1), (2, 0, -1)])];
+        let half = |a: i64| Angle::Turn(Rat::from(a) / Rat::from(2));
+        assert_eq!(meets(&g), Some(Meets::Pairs(vec![(half(1), half(3))])));
+    }
+
+    /// 三つ葉結び目は重ならず、上から見た図は 3 か所で重なる
+    #[test]
+    fn a_trefoil_is_apart_in_space() {
+        // (2 + cos 3t)e^{2it} = 2u² + (u⁵ + u⁻¹)/2、sin 3t（2 倍したもの）
+        let (flat, up) = (wave_of(&[(-1, 1, 0), (2, 4, 0), (5, 1, 0)]), wave_of(&[(-3, 0, 1), (3, 0, -1)]));
+        assert_eq!(meets(&[flat.clone(), up]), Some(Meets::Clear));
+        assert!(matches!(bounded(&[flat]), Some(Meets::Found(v)) if v.len() == 3));
+    }
+
+    /// (e^{2it}, e^{4it}) は、s − t = π の組がどれも重なる
+    #[test]
+    fn a_double_circle_runs() {
+        let g = [wave_of(&[(2, 1, 0)]), wave_of(&[(4, 1, 0)])];
+        assert_eq!(meets(&g), Some(Meets::Runs(vec![(true, Rat::ONE)], vec![])));
+    }
+}

@@ -3,13 +3,15 @@
   // 今の見せ方で使わない項目は、消さずに薄くする（項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
-  import { ZEROS_ANGLE, ZEROS_LIMIT, ZEROS_POINT, ZEROS_SHRINK, ZEROS_WINDOW, windowName, zeroView, zerosOf } from './zerosRow.ts'
+  import { ZEROS_AGAIN, ZEROS_ANGLE, ZEROS_LIMIT, ZEROS_POINT, ZEROS_SHRINK, ZEROS_WINDOW, tubeRow, windowName, zeroView, zerosOf } from './zerosRow.ts'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
   const row = $derived(zerosOf(item))
   const mode = $derived(zeroView(item.view))
   const names = $derived(row?.names ?? ['z', 'w'])
+  /** 決まらない所を調べ直せる見せ方（標本から探す射影・大きさと、管） */
+  const again = $derived(mode === 're' || mode === 'im' || mode === 'size' || mode === 'tube' || (mode === null && tubeRow(item) > 0 && item.view?.cz === undefined))
   /** 決めていないときの点（draw.rs と同じ） */
   const START = $derived(mode === 'way' || mode === 'normal' ? [1, 0.5, 0.5, 1, 0.3, 0.7] : [mode === 'size' ? 2 : 0, 0, 0, 0, 0, 0])
   const value = (key: string, start: number) => {
@@ -19,7 +21,7 @@
   const bars = $derived([
     { key: ZEROS_LIMIT, name: '虚部の上限 L', title: '解の虚部の大きさ √(u² + v²) がこれ以下の所を調べる・塗る', to: 6, start: 3, used: mode === 'size' || mode === 're' || mode === 'im' },
     { key: ZEROS_ANGLE, name: 't の向きの角', title: '接ベクトルの中で t を回す。0 は it がいちばん接ベクトル、π/2 はいちばん外れる向き', to: 2 * Math.PI, start: 0, used: mode === 'way' || mode === 'normal' },
-    { key: ZEROS_SHRINK, name: '拡大の ε', title: '原点の近くを 1/ε 倍に拡大する。0 に近づけると、接錐に近づく', to: 1, start: 0.3, used: mode === 'cone' },
+    { key: ZEROS_SHRINK, name: mode === 'tube' ? '管の ε' : '拡大の ε', title: mode === 'tube' ? '|F| = ε の ε。0 に近づけると、F = 0 の面に近づく（|F| = ε と書いた行では、式の ε を使う）' : '原点の近くを 1/ε 倍に拡大する。0 に近づけると、接錐に近づく', to: 1, start: 0.3, used: mode === 'cone' || mode === 'tube' },
   ])
   /** 点の実部を使う見せ方・虚部も使う見せ方 */
   const spot = $derived(mode === 'way' || mode === 'normal' ? 2 : mode === 'size' || ((mode === 're' || mode === 'im') && names.length > 2) ? 1 : 0)
@@ -44,6 +46,10 @@
     {/each}
   </div>
 {/each}
+<label class="row" class:off={!again} title="解が見つからなかった点・太さの決まらない三角形だけを、今の 2 倍の細かさで調べ直す。変わった所は式の下の注に出る">
+  <span class="name">決まらない所を調べ直す</span>
+  <input type="checkbox" checked={item.view?.[ZEROS_AGAIN] === true || item.view?.[ZEROS_AGAIN] === 'true'} disabled={!again} onchange={(e) => onView({ [ZEROS_AGAIN]: e.currentTarget.checked || undefined })} />
+</label>
 <label class="row" class:off={mode !== 'far'}>
   <span class="name">無限遠の窓</span>
   <select value={String(item.view?.[ZEROS_WINDOW] ?? '')} disabled={mode !== 'far'} onchange={(e) => onView({ [ZEROS_WINDOW]: e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value) })}>

@@ -11,6 +11,8 @@ export const ZEROS_POINT = ['czx', 'czy', 'czu', 'czv', 'czs', 'czt'] as const
 export const ZEROS_ANGLE = 'cza'
 export const ZEROS_WINDOW = 'czw'
 export const ZEROS_SHRINK = 'cze'
+/** 決まらない所だけを 2 倍の細かさで調べ直す */
+export const ZEROS_AGAIN = 'czf'
 /** 見せ方を選ぶ前に画面に出していた軸（「0,1,2」。画面だけが使うが、行と一緒に保存する） */
 export const ZEROS_AXES = 'panel.czaxes'
 
@@ -26,8 +28,9 @@ export const ZERO_VIEWS: readonly ViewChoice[] = [
   c('parts', '既約な成分', 'ℂ の上の既約な因子ごとに色を変えて、因数分解した式といっしょに見る'),
   c('normal', '法線', '点での ∇Re F・∇Im F と、それが張る法平面・接平面'),
   c('cone', '接錐', '原点の近くを 1/ε 倍に拡大した面と、一番低い次数の部分 = 0 の面を重ねる'),
+  c('tube', '管', '|F| = ε の集合を、F の偏角ごとの面に分けて、偏角の色で描く。ε → 0 で F = 0 の面に近づく'),
 ]
-export type ZeroView = 'cut' | 're' | 'im' | 'size' | 'way' | 'solve' | 'far' | 'parts' | 'normal' | 'cone'
+export type ZeroView = 'cut' | 're' | 'im' | 'size' | 'way' | 'solve' | 'far' | 'parts' | 'normal' | 'cone' | 'tube'
 
 type Row = Pick<PlotItem, 'scene' | 'param'> & { view?: ViewSettings }
 
@@ -39,6 +42,10 @@ export function zerosOf(item: Row): { count: number; names: string[]; limit: num
   return mode && limit ? { count: mode.value, names: limit.name.split(','), limit: limit.value } : null
 }
 
+/** |F| = ε（1）・|F| ≤ ε（2）と書いた集合の行か。初めから［管］の図で、[`ZEROS_PLAIN`] で今までの図に戻す */
+export const tubeRow = (item: Row): 0 | 1 | 2 => (item.scene?.knobs ?? []).find((k) => k.key === 'czo')?.value === 2 ? 2 : (item.scene?.knobs ?? []).some((k) => k.key === 'czo') ? 1 : 0
+export const ZEROS_PLAIN = 'plain'
+
 export const zeroView = (view: ViewSettings | undefined): ZeroView | null => (ZERO_VIEWS.find((v) => v.id === view?.[ZEROS])?.id as ZeroView | undefined) ?? null
 export const isZeroView = (id: string): boolean => ZERO_VIEWS.some((v) => v.id === id)
 
@@ -46,15 +53,18 @@ export const isZeroView = (id: string): boolean => ZERO_VIEWS.some((v) => v.id =
 const HEAD = 'zeros:'
 /** 今ある見せ方の並び（［断面］［通過範囲］…）の後ろに足す */
 export function withZeros(group: ViewGroup | null, item: Row): ViewGroup | null {
-  const now = zeroView(item.view)
   if (!zerosOf(item)) return group
+  const tube = tubeRow(item)
+  const now = zeroView(item.view) ?? (tube && item.view?.[ZEROS] !== ZEROS_PLAIN ? 'tube' : null)
   const base = group ?? { name: '零点の集合の見せ方', value: 'plain', choices: [c('plain', '断面', '今の座標の値で止めた切り口')] }
-  return { ...base, value: now ? HEAD + now : base.value, choices: [...base.choices, ...ZERO_VIEWS.map((v) => ({ ...v, id: HEAD + v.id }))] }
+  const views = tube === 2 ? ZERO_VIEWS.filter((v) => v.id === 'tube') : ZERO_VIEWS
+  return { ...base, value: now ? HEAD + now : base.value, choices: [...base.choices, ...views.map((v) => ({ ...v, id: HEAD + v.id }))] }
 }
 
-/** 押したボタンの、⚙ の値の書き換え。自分のボタンでなければ、選んでいた見せ方を外す（外すものが無ければ null） */
-export function zerosPatch(id: string, view: ViewSettings | undefined): { patch: Record<string, string | undefined>; own: boolean } | null {
+/** 押したボタンの、⚙ の値の書き換え。自分のボタンでなければ、選んでいた見せ方を外す（外すものが無ければ null）。`tube` は [`tubeRow`] */
+export function zerosPatch(id: string, view: ViewSettings | undefined, tube: 0 | 1 | 2 = 0): { patch: Record<string, string | undefined>; own: boolean } | null {
   if (id.startsWith(HEAD)) return { patch: { [ZEROS]: id.slice(HEAD.length) }, own: true }
+  if (tube) return view?.[ZEROS] === ZEROS_PLAIN ? null : { patch: { [ZEROS]: ZEROS_PLAIN }, own: false }
   return view?.[ZEROS] === undefined ? null : { patch: { [ZEROS]: undefined }, own: false }
 }
 
@@ -63,7 +73,7 @@ export function zerosPatch(id: string, view: ViewSettings | undefined): { patch:
  * 足りない座標だけを、要らない軸と入れ替える（出ていれば、そのまま）。2D の画面では、横と縦に出す
  */
 export function zeroAxes(view: ZeroView, count: number, axes: readonly [number, number, number], flat: boolean): [number, number, number] {
-  if (view === 'way' || view === 'solve' || view === 'parts' || view === 'normal' || view === 'cone') return [...axes]
+  if (view === 'way' || view === 'solve' || view === 'parts' || view === 'normal' || view === 'cone' || view === 'tube') return [...axes]
   const wanted = Array.from({ length: count }, (_, k) => 2 * k + (view === 'im' ? 1 : 0))
   const out: number[] = [...axes]
   const slots = flat ? 2 : 3

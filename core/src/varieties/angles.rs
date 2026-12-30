@@ -29,7 +29,7 @@ fn sqrt(n: u32) -> QRad {
 }
 
 /// $e^{i\pi q}$（15° の倍数だけ）
-fn unit(q: &Rat) -> Option<Cx> {
+pub(super) fn unit(q: &Rat) -> Option<Cx> {
     let k = q.clone() * Rat::from(12);
     let k: i64 = k.denominator().is_one().then(|| i64::try_from(k.numerator().clone()).ok()).flatten()?.rem_euclid(24);
     let quarter = Rat::ONE / Rat::from(4);
@@ -40,7 +40,7 @@ fn unit(q: &Rat) -> Option<Cx> {
 
 /// 角 1 つの正確な値
 #[derive(Debug, Clone, PartialEq)]
-enum Angle {
+pub(super) enum Angle {
     /// $\pi$ の有理数倍
     Turn(Rat),
     /// $\arccos c$（`low` なら $2\pi-\arccos c$）
@@ -49,7 +49,7 @@ enum Angle {
 
 impl Angle {
     /// $\lvert u\rvert=1$ の数の偏角（$[0,2\pi)$）。大きさが 1 でなければ None
-    fn of(u: &Cx) -> Option<Angle> {
+    pub(super) fn of(u: &Cx) -> Option<Angle> {
         if !u.re.mul(&u.re).add(&u.im.mul(&u.im)).sub(&QRad::rational(Rat::ONE)).is_zero() {
             return None;
         }
@@ -65,7 +65,7 @@ impl Angle {
         Some(Angle::Arc { c: u.re.clone(), low: u.im.sign() < 0 })
     }
 
-    fn value(&self) -> f64 {
+    pub(super) fn value(&self) -> f64 {
         match self {
             Angle::Turn(q) => q.to_f64().value() * std::f64::consts::PI,
             Angle::Arc { c, low } => { let a = c.approx().acos(); if *low { std::f64::consts::TAU - a } else { a } }
@@ -85,7 +85,7 @@ impl Angle {
         }
     }
 
-    fn face(&self, k: i64) -> String {
+    pub(super) fn face(&self, k: i64) -> String {
         match self {
             Angle::Turn(q) => turn_face(&(q.clone() + Rat::from(2 * k))),
             Angle::Arc { c, low } => {
@@ -108,7 +108,7 @@ fn turns(q: &Rat) -> String {
     if d == "1" { top } else { format!("(({top})/({d}))") }
 }
 
-fn turn_face(q: &Rat) -> String {
+pub(super) fn turn_face(q: &Rat) -> String {
     if q.is_zero() {
         return "0".into();
     }
@@ -118,7 +118,7 @@ fn turn_face(q: &Rat) -> String {
 }
 
 /// 文字・$\pi$・1 の 1 次式の係数
-fn linear(e: &Expr, names: &[String], params: &Params) -> Option<Vec<Cx>> {
+pub(super) fn linear(e: &Expr, names: &[String], params: &Params) -> Option<Vec<Cx>> {
     let n = names.len();
     let one = |k: usize, c: Cx| { let mut v = vec![Cx::zero(); n + 2]; v[k] = c; Some(v) };
     let sub = |e: &Expr| linear(e, names, params);
@@ -169,7 +169,7 @@ fn power(v: &[Cx], n: usize) -> Option<Frac> {
 }
 
 /// 角 `names` の式を、$u_k=e^{i\theta_k}$ の分数式に
-fn wave(e: &Expr, names: &[String], params: &Params) -> Option<Frac> {
+pub(super) fn wave(e: &Expr, names: &[String], params: &Params) -> Option<Frac> {
     let n = names.len();
     let sub = |e: &Expr| wave(e, names, params);
     let pair = |k: &Expr, minus: bool| -> Option<Frac> {
@@ -186,6 +186,13 @@ fn wave(e: &Expr, names: &[String], params: &Params) -> Option<Frac> {
         Expr::Bin(BinOp::Pow, b, k) if matches!(**b, Expr::Const(Constant::E)) => power(&linear(k, names, params)?, n),
         Expr::Call(Func::Cos, v) if v.len() == 1 => pair(&v[0], false),
         Expr::Call(Func::Sin, v) if v.len() == 1 => pair(&v[0], true),
+        // 角は実数なので、共役は係数の共役と u → 1/u
+        Expr::Call(Func::Conj, v) if v.len() == 1 => Some(conj(&sub(&v[0])?)),
+        Expr::Call(Func::Re, v) if v.len() == 1 => { let x = sub(&v[0])?; Some(x.add(&conj(&x)).mul(&constant(n, real(Rat::ONE / Rat::from(2))))) }
+        Expr::Call(Func::Im, v) if v.len() == 1 => {
+            let x = sub(&v[0])?;
+            Some(x.add(&conj(&x).neg()).mul(&constant(n, Cx { re: QRad::rational(Rat::ZERO), im: QRad::rational(-(Rat::ONE / Rat::from(2))) })))
+        }
         Expr::Bin(BinOp::Pow, a, k) => {
             let Expr::Num(k) = **k else { return None };
             if k.fract() != 0.0 || !(0.0..=12.0).contains(&k) {
@@ -214,7 +221,7 @@ fn wave(e: &Expr, names: &[String], params: &Params) -> Option<Frac> {
 }
 
 /// 角が実数のときの共役（係数を共役に、$u_k$ を $u_k^{-1}$ に）
-fn conj(f: &Frac) -> Frac {
+pub(super) fn conj(f: &Frac) -> Frac {
     let n = f.top.n;
     let turned = |p: &Pc| {
         let most: Vec<u32> = (0..n).map(|k| p.t.keys().map(|e| e[k]).max().unwrap_or(0)).collect();
@@ -228,7 +235,7 @@ fn conj(f: &Frac) -> Frac {
 }
 
 /// 単項式の因子を除いた式（$u_k\ne0$）
-fn stripped(p: &Pc) -> Pc {
+pub(super) fn stripped(p: &Pc) -> Pc {
     let low: Vec<u32> = (0..p.n).map(|k| p.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
     Poly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect() }
 }
@@ -277,22 +284,22 @@ fn system(c: &Formula, names: &[String], params: &Params) -> Option<Vec<Pc>> {
 
 /// 角 1 つの範囲
 #[derive(Clone)]
-struct Range {
-    lo: Expr,
-    hi: Expr,
-    lo_open: bool,
-    hi_open: bool,
+pub(super) struct Range {
+    pub(super) lo: Expr,
+    pub(super) hi: Expr,
+    pub(super) lo_open: bool,
+    pub(super) hi_open: bool,
 }
 
 /// 範囲の端（$\pi$ の有理数倍か、有理数）
-fn end(e: &Expr, params: &Params) -> Option<(Rat, Rat)> {
+pub(super) fn end(e: &Expr, params: &Params) -> Option<(Rat, Rat)> {
     let v = linear(&crate::expand::expand(e, params).ok()?, &[], params)?;
     Some((v[0].as_rational()?, v[1].as_rational()?))
 }
 
 impl Range {
     /// 角 a + 2kπ が範囲に入る k の全部。端との一致が決められなければ None
-    fn hits(&self, a: &Angle, params: &Params) -> Option<Vec<i64>> {
+    pub(super) fn hits(&self, a: &Angle, params: &Params) -> Option<Vec<i64>> {
         let (lo, hi) = (end(&self.lo, params)?, end(&self.hi, params)?);
         let near = |e: &(Rat, Rat)| e.0.to_f64().value() * std::f64::consts::PI + e.1.to_f64().value();
         let (l, h) = (near(&lo), near(&hi));
@@ -321,7 +328,7 @@ impl Range {
 }
 
 /// 解の集合
-enum Solved {
+pub(super) enum Solved {
     /// 有限個（角の組）
     Points(Vec<Vec<Angle>>),
     /// $\sum a_k\theta_k=\varphi$（$2\pi$ の整数倍の違いを除いて）の連立の並び
@@ -368,7 +375,7 @@ fn straight(p: &Pc) -> Option<Vec<(Vec<i64>, Angle)>> {
     Some(out)
 }
 
-fn solve(sys: &[Pc], n: usize) -> Option<Solved> {
+pub(super) fn solve(sys: &[Pc], n: usize) -> Option<Solved> {
     if sys.iter().any(|p| p.t.len() == 1) {
         return Some(Solved::Points(Vec::new()));
     }

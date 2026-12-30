@@ -143,7 +143,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some((f, t, negated)) = period(line) {
         let known = sheet.lines.iter().any(|l| l.split_once('=').and_then(|(h, _)| name_of(h.trim().strip_suffix(')')?.split_once('(')?.0)).as_deref() == Some(&f));
         let Some(a) = ["a", "b", "s", "u", "v", "c"].into_iter().find(|v| *v != f && !sheet.params.contains_key(*v)).filter(|_| known) else { return Ok(None) };
-        let text = format!("@forall({a}) {f}({a}+({t}))={f}({a})");
+        let text = format!("@forall({a}) {0}({a}+({t}))={0}({a})", crate::views::written(&f));
         super::depends(&text, vec![f.clone()]);
         notes.push(format!("定義 ∀{a} {f}({a} + T) = {f}({a}) で答えます（T が最小の周期かは調べていません）"));
         return Ok(Some(if negated { format!("¬({text})") } else { text }));
@@ -164,7 +164,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if word == Word::Bounded && args.is_none() && range.is_none() {
         let set = sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| name_of(h.trim()).as_deref() == Some(&f) && r.trim_start().starts_with(['⦃', '[', '(', 'ℝ', 'ℕ', 'ℤ', 'ℚ'])));
         if set {
-            let text = format!("@exists(t) @forall(a∈{f}) abs(a)<=t");
+            let text = format!("@exists(t) @forall(a∈{}) abs(a)<=t", crate::views::written(&f));
             super::depends(&text, vec![f.clone()]);
             notes.push(format!("定義 ∃t ∀a ∈ {f} |a| ≦ t で答えます"));
             return Ok(Some(if negated { format!("¬({text})") } else { text }));
@@ -176,11 +176,14 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         Some(_) => return Ok(None),
     }
     let given = declared(&f, sheet);
+    // 文に書く名前（γ は `{gamma}`。`gamma(a)` と書くと、ガンマ関数になる）と、注に書く名前
+    let name = f;
+    let (f, face) = (crate::views::written(&name), crate::expand::screen_name(&name));
     let x = match (range, &given) {
         (Some(r), _) => r,
         (None, Some((x, _))) => x.clone(),
         (None, None) => {
-            notes.push(format!("{f} の始域は ℝ と読みました（{f}: X → Y の行を足すと、その X・Y で答えます）"));
+            notes.push(format!("{face} の始域は ℝ と読みました（{face}: X → Y の行を足すと、その X・Y で答えます）"));
             "ℝ".into()
         }
     };
@@ -188,12 +191,12 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let all = |v: &str| if x == "ℝ" { format!("@forall({v}) ") } else { format!("@forall({v}∈{x}) ") };
     let some = |v: &str| if x == "ℝ" { format!("@exists({v}) ") } else { format!("@exists({v}∈{x}) ") };
     // 動かす文字（名前の決まっていないもの）
-    let busy = |v: &str| v == f || sheet.params.contains_key(v) || sheet.lines.iter().any(|l| l.split_once('=').and_then(|(h, _)| name_of(h)).as_deref() == Some(v));
+    let busy = |v: &str| v == name || sheet.params.contains_key(v) || sheet.lines.iter().any(|l| l.split_once('=').and_then(|(h, _)| name_of(h)).as_deref() == Some(v));
     let free: Vec<&str> = ["a", "b", "s", "t", "u", "v", "c", "d", "p", "q", "h", "k"].into_iter().filter(|v| !busy(v)).collect();
     let [a, b, t, ..] = free[..] else { return Ok(None) };
     let injective = || format!("{}{}({f}({a})={f}({b})⇒{a}={b})", all(a), all(b));
     let surjective = || {
-        let Some((_, y)) = &given else { return Err(format!("全射かどうかは、終域で変わります。{f}: X → Y の行を足してください")) };
+        let Some((_, y)) = &given else { return Err(format!("全射かどうかは、終域で変わります。{face}: X → Y の行を足してください")) };
         let y = bare(y);
         let whole = if y == "ℝ" { format!("@forall({b}) ") } else { format!("@forall({b}∈{y}) ") };
         Ok(format!("{whole}{}{f}({a})={b}", some(a)))
@@ -237,19 +240,19 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             format!("{}{}@forall({t}{}) {inner}", all(a), all(b), if strict { "∈(0,1)" } else { ",0,1" })
         }
     };
-    super::depends(&text, vec![f.clone()]);
+    super::depends(&text, vec![name]);
     let by = match word {
-        Word::Injective => format!("∀{a}, {b} ({f}({a}) = {f}({b}) ⇒ {a} = {b})"),
-        Word::Surjective => format!("∀{b} ∃{a} {f}({a}) = {b}"),
-        Word::Bijective => format!("単射 ∀{a}, {b} ({f}({a}) = {f}({b}) ⇒ {a} = {b}) かつ全射 ∀{b} ∃{a} {f}({a}) = {b}"),
-        Word::Even => format!("∀{a} {f}(−{a}) = {f}({a})"),
-        Word::Odd => format!("∀{a} {f}(−{a}) = −{f}({a})"),
-        Word::Periodic => format!("∃{t} > 0 ∀{a} {f}({a} + {t}) = {f}({a})"),
-        Word::Bounded => format!("∃{t} ∀{a} |{f}({a})| ≦ {t}"),
-        Word::Continuous => format!("∀{a} lim({t} → {a}) {f}({t}) = {f}({a})"),
-        Word::Uniform => format!("∀ε > 0 ∃δ > 0 ∀{a}, {b} (|{a} − {b}| < δ ⇒ |{f}({a}) − {f}({b})| < ε)"),
-        Word::Monotone(up, strict) => format!("∀{a}, {b} ({a} < {b} ⇒ {f}({a}) {} {f}({b}))", ["＞", "≧", "＜", "≦"][usize::from(up) * 2 + usize::from(!strict)]),
-        Word::Convex(down, strict) => format!("∀{a}, {b} ∀{t} {f}({t}{a} + (1 − {t}){b}) {} {t}{f}({a}) + (1 − {t}){f}({b})", ["＞", "≧", "＜", "≦"][usize::from(down) * 2 + usize::from(!strict)]),
+        Word::Injective => format!("∀{a}, {b} ({face}({a}) = {face}({b}) ⇒ {a} = {b})"),
+        Word::Surjective => format!("∀{b} ∃{a} {face}({a}) = {b}"),
+        Word::Bijective => format!("単射 ∀{a}, {b} ({face}({a}) = {face}({b}) ⇒ {a} = {b}) かつ全射 ∀{b} ∃{a} {face}({a}) = {b}"),
+        Word::Even => format!("∀{a} {face}(−{a}) = {face}({a})"),
+        Word::Odd => format!("∀{a} {face}(−{a}) = −{face}({a})"),
+        Word::Periodic => format!("∃{t} > 0 ∀{a} {face}({a} + {t}) = {face}({a})"),
+        Word::Bounded => format!("∃{t} ∀{a} |{face}({a})| ≦ {t}"),
+        Word::Continuous => format!("∀{a} lim({t} → {a}) {face}({t}) = {face}({a})"),
+        Word::Uniform => format!("∀ε > 0 ∃δ > 0 ∀{a}, {b} (|{a} − {b}| < δ ⇒ |{face}({a}) − {face}({b})| < ε)"),
+        Word::Monotone(up, strict) => format!("∀{a}, {b} ({a} < {b} ⇒ {face}({a}) {} {face}({b}))", ["＞", "≧", "＜", "≦"][usize::from(up) * 2 + usize::from(!strict)]),
+        Word::Convex(down, strict) => format!("∀{a}, {b} ∀{t} {face}({t}{a} + (1 − {t}){b}) {} {t}{face}({a}) + (1 − {t}){face}({b})", ["＞", "≧", "＜", "≦"][usize::from(down) * 2 + usize::from(!strict)]),
     };
     notes.push(format!("定義 {by} で答えます"));
     Ok(Some(if negated { format!("¬({text})") } else { text }))
