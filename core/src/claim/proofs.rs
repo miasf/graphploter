@@ -7,6 +7,8 @@
 //! | 〃 | 単調: 初項と $L$ の間で $f(x)$ が $x$ と $L$ の間にあり $f(L)=L$ なら $L$ に、$x\ge a_k$ で $f(x)>x$ なら $+\infty$ に |
 //! | 多変数の極限 | 1 本の道 $(t,0)$・$(t,t)$・$(t,t^2)$ の極限が違えば偽（真とは言わない） |
 //!
+//! | 差の商 $\lim_{x\to a}\frac{N}{D}$（$N(a)=D(a)=0$） | 滑らかな式なら $\frac{N'(a)}{D'(a)}$ |
+//!
 //! どれも決まらなければ None（「決められません」のまま）
 
 use super::Rel;
@@ -20,6 +22,45 @@ const POINT: &str = "x′";
 const TERM: &str = "u′";
 /// 縮小写像の区間に入るまで追う項の数
 const FOLLOW: usize = 400;
+
+/// 極限・上限の値が数値で求まらなかった行「左 関係 右」の、種類の文（決まらなければ None）
+pub(crate) fn settle(source: &str, params: &Params) -> Option<String> {
+    if !["@lim(", "@mlim(", "@sup(", "@inf(", "@max(", "@min(", "@supof(", "@infof(", "@maxof(", "@minof("].iter().any(|h| source.contains(h)) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let ([l, r], [rel]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
+    use crate::parser::Rel as R;
+    let rel = match (source.contains('≠'), rel) {
+        (true, R::Eq) => return None,
+        (_, R::Eq) => Rel::Eq,
+        (_, R::Lt) => Rel::Lt,
+        (_, R::Le) => Rel::Le,
+        (_, R::Gt) => Rel::Gt,
+        (_, R::Ge) => Rel::Ge,
+    };
+    // 座標・決めていない文字の残る行は、ほかの道
+    let mut used = Vec::new();
+    for n in [l, r].into_iter().flat_map(crate::limits_state::row::free) {
+        if params.contains_key(&n) {
+            used.push(n);
+        } else if !crate::expand::is_defined(&n) {
+            return None;
+        }
+    }
+    // 漸化式の初項
+    for n in crate::expand::isolated(|| [l, r].into_iter().filter_map(|e| step(e, params)).filter_map(|s| if let Expr::Var(v) = s.1 { Some(v) } else { None }).collect::<Vec<_>>()) {
+        if !used.contains(&n) {
+            used.push(n);
+        }
+    }
+    let number = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().and_then(|e| crate::views::measure::number(&e, params)).unwrap_or(f64::NAN);
+    let plain = |e: &Expr| if matches!(e, Expr::Binder { .. } | Expr::Op { .. }) { f64::NAN } else { e.infinity_sign().map_or_else(|| number(e), |s| f64::from(s) * f64::INFINITY) };
+    let t = verdict(rel, [l, r], [plain(l), plain(r)], params)?;
+    crate::expand::note_params(&used);
+    Some(format!("{}{}", if t { "成り立つ（真）" } else { "成り立たない（偽）" }, super::when_text(&used, params)))
+}
 
 /// 「左 `rel` 右」の真偽
 pub(super) fn verdict(rel: Rel, [l, r]: [&Expr; 2], values: [f64; 2], params: &Params) -> Option<bool> {
@@ -36,7 +77,7 @@ pub(super) fn verdict(rel: Rel, [l, r]: [&Expr; 2], values: [f64; 2], params: &P
 }
 
 fn one(rel: Rel, e: &Expr, other: &Expr, value: f64, params: &Params) -> Option<bool> {
-    extreme(rel, e, other, params).or_else(|| orbit(rel, e, other, value, params)).or_else(|| paths(rel, e, other, params))
+    extreme(rel, e, other, params).or_else(|| orbit(rel, e, other, value, params)).or_else(|| quotient(rel, e, other, params)).or_else(|| paths(rel, e, other, params))
 }
 
 fn relation(a: Expr, rel: crate::parser::Rel, b: Expr) -> Formula {
@@ -83,12 +124,59 @@ fn searched(e: &Expr) -> Option<(bool, SetE, Expr)> {
     }
 }
 
+/// 集合の上限 $\sup\{f(x)\mid x\in I\}$ は、式の計算（稠密な角・端の極限）の値と比べる
+fn supremum(rel: Rel, e: &Expr, up: bool, range: &SetE, f: &Expr, c: &Expr, params: &Params) -> Option<bool> {
+    let Expr::Op { op, .. } = e else { return None };
+    if !matches!(op.as_str(), "supof" | "infof") {
+        return None;
+    }
+    let far = |s: f64| Expr::Num(s * f64::INFINITY);
+    let args = match range {
+        SetE::Numbers('ℝ') => vec![far(-1.0), far(1.0)],
+        SetE::Interval { lo, hi, lo_open, hi_open } => {
+            let ends = u8::from(*lo_open && lo.infinity_sign().is_none()) | u8::from(*hi_open && hi.infinity_sign().is_none()) << 1;
+            let mut v = vec![lo.clone(), hi.clone()];
+            if ends != 0 {
+                v.push(Expr::Num(f64::from(ends)));
+            }
+            v
+        }
+        _ => return None,
+    };
+    let same = Expr::Binder { op: if up { "sup" } else { "inf" }.into(), var: POINT.into(), args, body: Box::new(f.clone()) };
+    let defs = crate::expand::current_defs();
+    let (found, _) = crate::exact::with_work_limit(crate::limits_state::eval::LIGHT_WORK, || {
+        let mut made = crate::exact::convert::Converter::new(&defs, params);
+        made.as_written = true;
+        let mut read = |e: &Expr| made.with_letters(&[], &[], e).ok();
+        sign(&read(&same)?, &read(c)?)
+    });
+    found.map(|o| rel.accepts(o))
+}
+
+/// 2 つの厳密な数の大小（示せなければ None）
+fn sign(a: &crate::exact::term::Term, b: &crate::exact::term::Term) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    if !a.is_number() || !b.is_number() {
+        return None;
+    }
+    let gap = crate::exact::commands::expand(&crate::exact::term::sub(a.clone(), b.clone()));
+    if crate::limits_state::shown_zero(&gap) {
+        return Some(Ordering::Equal);
+    }
+    crate::exact::term::is_real_number(&gap).then_some(())?;
+    crate::limits_state::apart(&gap).map(|up| if up { Ordering::Greater } else { Ordering::Less })
+}
+
 fn extreme(rel: Rel, e: &Expr, c: &Expr, params: &Params) -> Option<bool> {
     use crate::parser::Rel as R;
     let (up, range, f) = searched(e)?;
+    if let Some(t) = supremum(rel, e, up, &range, &f, c, params) {
+        return Some(t);
+    }
     let says = |exists: bool, r: R| {
         let f = every(exists, POINT, range.clone(), relation(f.clone(), r, c.clone()));
-        crate::judge::truth(&f, params)
+        crate::judge::tried(&f, params)
     };
     let (past, within) = if up { (R::Gt, R::Le) } else { (R::Lt, R::Ge) };
     // c を超える値があるか（上限 > c）
@@ -110,7 +198,7 @@ fn extreme(rel: Rel, e: &Expr, c: &Expr, params: &Params) -> Option<bool> {
         (_, false) => {
             let op = if up { "supof" } else { "infof" };
             let set = if f == Expr::Var(POINT.into()) { range } else { SetE::Builder { point: f, cond: Box::new(Formula::In(Expr::Var(POINT.into()), range)) } };
-            let same = crate::judge::is_extreme(op, &set, c, params)?;
+            let same = crate::judge::extreme_tried(op, &set, c, params)?;
             Some(match rel {
                 Rel::Eq | Rel::Ge => same,
                 _ => !same,
@@ -212,7 +300,10 @@ fn contraction(f: &Expr, start: &Expr, params: &Params) -> Option<(f64, f64)> {
                 break;
             }
         }
-        x = over(&f, x)?;
+        // f(x) = f(c) + f′(ξ)(x − c)。x をそのまま入れるより、同じ文字の重なりで広がらない
+        let (at, d) = (over(&f, Interval::new(c, c))?, over(&slope, x)?);
+        let wide = d.lo.abs().max(d.hi.abs()) * half * (1.0 + 1e-12);
+        x = Interval::new(at.lo - wide, at.hi + wide);
         if x.hi - x.lo > 1.0 + c.abs() {
             return None;
         }
@@ -231,7 +322,7 @@ enum Goes {
 fn monotone(f: &Expr, start: &Expr, goal: &Expr, params: &Params) -> Option<Goes> {
     use crate::parser::Rel as R;
     let me = || Expr::Var(TERM.into());
-    let truth = |f: Formula| crate::judge::truth(&f, params) == Some(true);
+    let truth = |f: Formula| crate::judge::tried(&f, params) == Some(true);
     let mut from = start.clone();
     for _ in 0..2 {
         // f(x) > x が先の全部で成り立てば、上がり続けて、止まる所（不動点）も無い
@@ -260,6 +351,50 @@ fn monotone(f: &Expr, start: &Expr, goal: &Expr, params: &Params) -> Option<Goes
 // ---------------------------------------------------------------------------
 // 多変数の極限
 // ---------------------------------------------------------------------------
+
+/// $\frac{N(x)}{D(x)}$（$N(a)=D(a)=0$、$D'(a)\ne0$、どちらも $a$ のまわりで滑らか）の極限は $\frac{N'(a)}{D'(a)}$
+fn quotient(rel: Rel, e: &Expr, other: &Expr, params: &Params) -> Option<bool> {
+    use crate::exact::{commands::expand, diff::{diff, subst_checked}, term::{div, Term}};
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    let Expr::Bin(BinOp::Div, top, bottom) = &**body else { return None };
+    if op != "lim" || args.is_empty() || args[0].infinity_sign().is_some() {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let letter = [TERM.to_string()];
+    let (found, _) = crate::exact::with_work_limit(crate::limits_state::eval::LIGHT_WORK, || {
+        let mut c = crate::exact::convert::Converter::new(&defs, params);
+        let mut read = |e: &Expr| c.with_letters(&letter, &[], &e.substitute(&|v| (v == var).then(|| Expr::Var(TERM.into())))).ok();
+        let (n, d, a, w) = (read(top)?, read(bottom)?, read(&args[0])?, read(other)?);
+        if !smooth(&n) || !smooth(&d) || !a.is_number() || !w.is_number() {
+            return None;
+        }
+        let at = |t: &Term| subst_checked(t, TERM, &a).ok().map(|t| expand(&t));
+        let slope = |t: &Term| diff(t, TERM).ok().and_then(|t| at(&t));
+        let zero = crate::limits_state::shown_zero;
+        let (dn, dd) = (slope(&n)?, slope(&d)?);
+        if !zero(&at(&n)?) || !zero(&at(&d)?) || crate::limits_state::apart(&dd).is_none() {
+            return None;
+        }
+        sign(&div(dn, dd), &w)
+    });
+    found.map(|o| rel.accepts(o))
+}
+
+/// どこでも滑らかな関数だけの式か（多項式・指数関数・三角関数と、その和・積・合成）
+fn smooth(t: &crate::exact::term::Term) -> bool {
+    use crate::exact::term::{Atom, Term};
+    use crate::functions::Func;
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+        t if t.is_number() => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(smooth),
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => smooth(e),
+        Term::Pow(b, e) => smooth(b) && e.as_rat().and_then(crate::exact::num::as_int).is_some_and(|k| k >= crate::exact::num::Int::ZERO),
+        Term::Fn(Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Erf, v) => v.iter().all(smooth),
+        _ => false,
+    }
+}
 
 /// 1 本の道での極限が主張と合わなければ偽
 fn paths(rel: Rel, e: &Expr, other: &Expr, params: &Params) -> Option<bool> {

@@ -64,7 +64,7 @@ fn numbered(set: &SetE, params: &Params, up: bool) -> Option<End> {
         far.complete && far.spans.iter().all(|s| side * if up { s.hi } else { s.lo } <= top.max(best) + near)
     });
     let rest = if covered { SURE } else { "番号 → ∞ の極限" };
-    let note = |what: &str| Some(format!("{} ≤ {FIRST} の項と、{rest}から決めた{what}", crate::expand::screen_name(t.name())));
+    let note = |what: &str| Some(format!("{} ≤ {FIRST} の項と、{rest}から{}{what}", crate::expand::screen_name(t.name()), if covered { "決めた" } else { "見積もった近似の" }));
     if best > top + near {
         return Some(End { at: snap(side * best), attained: Tri::In, note: note("値") });
     }

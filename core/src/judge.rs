@@ -666,7 +666,7 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
     let mut names = Vec::new();
     f.collect_vars(&mut names);
     let written: Vec<Option<Expr>> = names.iter().filter(|n| params.contains_key(*n)).map(|n| closed::slider(n, params)).collect();
-    let key = crate::timing::digest(&[&"judge", f, params, &written, &slid, &crate::expand::current_defs()]);
+    let key = crate::timing::digest(&[&"judge", &algebra::cap(), f, params, &written, &slid, &crate::expand::current_defs()]);
     let old = SETTLED.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, s)| s.clone()));
     if let Some(old) = old {
         if let Some(s) = &old {
@@ -835,6 +835,11 @@ pub(crate) fn is_extreme(op: &str, set: &SetE, value: &Expr, params: &Params) ->
     }
 }
 
+/// [`is_extreme`] を、1 回の仕事を [`TRY_WORK`] までにして
+pub(crate) fn extreme_tried(op: &str, set: &SetE, value: &Expr, params: &Params) -> Option<bool> {
+    algebra::capped(TRY_WORK, || is_extreme(op, set, value, params))
+}
+
 /// 数の式の値（分数に決まるとき）
 pub(crate) fn rational(e: &Expr) -> Option<Rat> {
     algebra::within(QUICK_WORK, || Ok(Builder::new(&Params::default()).rational(e))).ok().flatten()
@@ -862,6 +867,11 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,
     }
+}
+
+/// [`truth`] を、1 回の仕事を [`TRY_WORK`] までにして。ほかの道で決まらなかった行の、最後の試し（長く待たせない）
+pub(crate) fn tried(f: &Formula, params: &Params) -> Option<bool> {
+    algebra::capped(TRY_WORK, || truth(f, params))
 }
 
 /// 文の真偽と、例・反例（名前と「= 値」）。決められなければ None

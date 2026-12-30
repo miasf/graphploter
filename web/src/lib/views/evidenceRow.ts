@@ -5,7 +5,7 @@ import type { SceneKnob } from './scene.ts'
 import { supremumKind } from './supremumRow.ts'
 
 /** 文を調べた行（文書 31）の答え */
-export const STATEMENT_KIND = /^(成り立つ（真）|成り立たない（偽）|真か偽か、|調べた \d+ 個の値では|調べた点では)/
+export const STATEMENT_KIND = /^(成り立つ（真）|成り立たない（偽）|真か偽か、|調べた \d+ 個の値では|調べた点では|見えている範囲では成り立つ)/
 
 type Row = Pick<PlotItem, 'latex' | 'kind' | 'error' | 'param'>
 

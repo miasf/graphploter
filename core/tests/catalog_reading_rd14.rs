@@ -216,8 +216,9 @@ fn asymptotic_equivalence() {
 /// 一様収束 ⇉・収束 →（D23）: sup|f_n − f| → 0、a_n → a。抽象の f_n は定義が無い（907）
 #[test]
 fn uniform_convergence_and_tends() {
-    // x は点の見本でしか調べていないので、0 に近づいても「真」とは言わない（文書 33 の誤った真偽の直し 1）
-    on_samples("@unif((x^(n)),(0),x,0,0.5)");
+    // 端と停留点の値の極限から決まるものは真。決まらない形は、x の点の見本だけで「真」とは言わない
+    is_true("@unif((x^(n)),(0),x,0,0.5)", "");
+    on_samples("@unif((sqrt(x^(2)+1/n)-x),(0),x,0,1)");
     let k = is_false("@unif((x^(n)),(0),x,0,1)", "");
     assert!(k.contains("sup|f_n − f| → 1.000"), "{k}");
     is_true("@tends((((1)/(n))),(0))", "");
@@ -225,12 +226,12 @@ fn uniform_convergence_and_tends() {
     // 点ごとの収束（範囲の格子の各点）
     is_true("@tends((x^(n)),(0),x,0,0.5)", "");
     let k = is_false("@tends((x^(n)),(0),x,0,1)", "");
-    assert!(k.contains("x = 1 で近づきません"), "{k}");
+    assert!(k.contains("x = 1"), "{k}");
     // 範囲が無ければ表示範囲（説明に書く）。sup|x/n| = 10/n
-    let k = on_samples("@unif((((x)/(n))),(0))");
+    let k = is_true("@unif((((x)/(n))),(0))", "");
     assert!(k.contains("表示範囲"), "{k}");
     // sup が n ごとに揺れる sin(nx)/n も、数列の極限が遠くの添字を見るようになって（#361）0 に近づくと言える（sup ≤ 1/n）
-    on_samples("@unif((((sin (n x))/(n))),(0))");
+    is_true("@unif((((sin (n x))/(n))),(0))", "");
     // sin(nx) は、山の頂上を追えば sup が 1 のままと分かる
     is_false("@unif((sin (n x)),(0))", "");
     // ⇔ で結んだ行

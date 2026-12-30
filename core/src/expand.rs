@@ -13814,7 +13814,10 @@ impl<'a> Expander<'a> {
             })(),
             r => r.map(Expr::Num),
         };
-        numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e))
+        numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e)).map_err(|e| match e.contains("発散します") && !steady_terms(&g) {
+            true => "Σ が収束するかを確かめられません（項が大きい番号で変わる式なので、調べた番号までの値からは決められません）".into(),
+            false => e,
+        })
     }
 
     /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
@@ -14811,9 +14814,14 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
 /// 項が 8 つ続けて小さければ足すのをやめるので、$2^{-n}+e^{-(n-10^5)^2}$ の遠い山は入らない
 fn doubt_terms(g: &Expr) {
     use crate::claim::doubt;
-    if doubt::broken(g) || !doubt::ordinary(g, 1e4) {
+    if !steady_terms(g) {
         doubt::mark(doubt::Side::Loose, doubt::SERIES);
     }
+}
+
+/// 項が、調べた番号の先でも同じように動くと見てよい式か
+fn steady_terms(g: &Expr) -> bool {
+    !crate::claim::doubt::broken(g) && crate::claim::doubt::ordinary(g, 1e4)
 }
 
 /// `Σ_{k=a}^{∞} f(k)`（計画 `docs/plan-render-algorithms.md` の P1-1。A33）。次の順に試し、2 通りの計算が合ったものを返す:

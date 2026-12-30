@@ -65,13 +65,19 @@ export function groupGhosts(info: string | undefined, sliders: string[]): string
 }
 
 /** 真偽の行の説明（core/src/judge.rs の `report`） */
-const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か偽か、この方法では決められません|調べた \d+ 個の値では成り立つ)/
+const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か偽か、|真偽は決められません|調べた \d+ 個の値では成り立つ|調べた点では成り立つ|見えている範囲では成り立つ)/
+
+/** 値を近似で求めることのある記法。スライダーの値で「成り立つ（真）」⇄「…決められません」が替わる */
+const APPROXIMATED = /\\(?:sup|inf|max|min|lim|limsup|liminf|sum|prod|i{1,3}nt|subseteq?|supseteq?)(?![a-zA-Z])|\\operatorname\{(?:sup|inf|max|min)\}/
+/** 決められないときの、いちばん長い理由（core/src/claim/doubt.rs・claim/sets.rs） */
+const UNDECIDED = '真か偽か、和・積の項が途中で変わる式で、足した番号までの値からの見積もりなので決められません'
+const UNCOVERED = '調べた点では成り立つ（表示範囲の格子で確かめました。反例は見つからなかったが、すべての点で成り立つかは決められません）'
 
 /**
  * スライダー `sliders` を使う真偽の行の、説明の高さを取る写し（文書 31 の LF8）。真と偽・例と反例の有る無しで、説明が 1 行 ⇄ 2 行に変わって
  * 下の行（動かしているスライダーも）が動くので、値と反例を長く書いた文の高さにする。真偽の行でないか、スライダーを使わなければ undefined
  */
-export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
+export function truthGhosts(info: string | undefined, sliders: string[], latex = ''): string[] | undefined {
   if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
   const closed = closedGhosts(info, sliders, ms)
@@ -85,7 +91,8 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   const cases = /（[^（）]* のとき [^（）]*、[^（）]* のとき [^（）]*）/.exec(info)?.[0]
   if (cases) return [`成り立たない（偽）（左 −1.234…、右 −1.234…）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）${cases}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
-  return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
+  const open = !APPROXIMATED.test(latex) ? [] : /\\su[bp]set/.test(latex) ? [`${UNCOVERED}${ms}`] : [`${UNDECIDED}${head.slice(9, -5)}${ms}`]
+  return [`${head}ε = 1/2、n = −1${ms}`, ...open, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
 }
 
 /** 閉形式・完全形式の行（core/src/views/closed_forms.rs。文書 39 の WF8）: 真（η の式）・閉じていない・穴を回る積分の、どの答えでも同じ高さにする写し */

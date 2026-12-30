@@ -129,7 +129,33 @@ pub(crate) fn peaked(e: &Expr, far: f64) -> bool {
 
 /// 書いてある数の大きさが、どれも 1/`far`〜`far` か（0 は数えない）。山や段のある場所・幅が、ふつうの標本の届く所に収まる目安
 pub(crate) fn ordinary(e: &Expr, far: f64) -> bool {
-    !any(e, &|x| matches!(x, Expr::Num(v) if v.is_finite() && *v != 0.0 && !(1.0 / far..=far).contains(&v.abs())))
+    let number = |e: &Expr| match e {
+        Expr::Num(v) => Some(*v),
+        Expr::Neg(a) => if let Expr::Num(v) = **a { Some(-v) } else { None },
+        _ => None,
+    };
+    // $10^6$・$10^{-6}$ と書いた数も
+    let size = |e: &Expr| match e {
+        Expr::Bin(BinOp::Pow, a, k) => Some(number(a)?.powf(number(k)?)),
+        e => number(e),
+    };
+    !any(e, &|x| size(x).is_some_and(|v| v.is_finite() && v != 0.0 && !(1.0 / far..=far).contains(&v.abs())))
+}
+
+/// 中身が細かく動く・狭い所で変わる積分や和が入っているか。計算の丸めで出た小さい数（$10^{-17}$ など）は数えない
+pub(crate) fn fine(e: &Expr) -> bool {
+    let size = |v: f64| v.is_finite() && (v.abs() > 1e2 || (1e-9..1e-2).contains(&v.abs()));
+    let sized = |x: &Expr| match x {
+        Expr::Num(v) => size(*v),
+        Expr::Bin(BinOp::Pow, a, k) => matches!((&**a, &**k), (Expr::Num(a), Expr::Num(k)) if size(a.powf(*k))),
+        _ => false,
+    };
+    let inner = |e: &Expr| any(e, &|x| matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Mod | Func::Gcd | Func::Lcm, _))) || any(e, &sized) && peaked(e, 1e2);
+    any(e, &|x| match x {
+        Expr::Binder { body, .. } => inner(body),
+        Expr::Op { op, args } => op == "intset" && args.iter().any(inner),
+        _ => false,
+    })
 }
 
 fn any(e: &Expr, hit: &dyn Fn(&Expr) -> bool) -> bool {

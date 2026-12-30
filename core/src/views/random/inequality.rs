@@ -55,7 +55,56 @@ struct Side {
     value: f64,
     /// 標本でない値か
     exact: bool,
+    /// 狭い所で値の飛ぶ式の、密度の積分か（飛ぶ所を落としているかもしれない）
+    odd: bool,
+    /// 確率 1 つで、狭い所を落としていても、本当の値はこの値以上か
+    low: bool,
     text: String,
+}
+
+/// 場合分け・段のある式で、ふつうでない大きさの数を書いているか
+pub(super) fn jumpy(e: &Expr) -> bool {
+    let cases = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        cases.set(cases.get() || matches!(x, Expr::Op { op, .. } if op == "cases" || op == "indicator"));
+        None
+    });
+    let wide = {
+        let text = std::cell::Cell::new(false);
+        let _ = e.rewrite(&|x| {
+            let far = |e: &Expr| !crate::claim::doubt::ordinary(e, 1e3);
+            let hit = match x {
+                Expr::Cond(f) => {
+                    let found = std::cell::Cell::new(false);
+                    let _ = f.rewrite_exprs(&|e| {
+                        found.set(found.get() || far(e) || powers(e));
+                        None
+                    });
+                    found.get()
+                }
+                x => far(x) || powers(x),
+            };
+            text.set(text.get() || hit);
+            None
+        });
+        text.get()
+    };
+    (cases.get() || crate::claim::doubt::broken(e)) && wide
+}
+
+/// 式の全体が確率 $P(\cdots)$ 1 つか（積む中身が負にならない）
+pub(super) fn one_chance(e: &Expr) -> bool {
+    matches!(e, Expr::Op { op, args } if op == "prob" && args.len() == 1)
+}
+
+/// $10^{6}$・$10^{-6}$ と書いた数か
+fn powers(e: &Expr) -> bool {
+    let number = |e: &Expr| match e {
+        Expr::Num(v) => Some(*v),
+        Expr::Neg(a) => if let Expr::Num(v) = **a { Some(-v) } else { None },
+        _ => None,
+    };
+    matches!(e, Expr::Bin(BinOp::Pow, a, k) if number(a).zip(number(k)).is_some_and(|(a, k)| !(1e-3..=1e3).contains(&a.powf(k).abs())))
 }
 
 /// いつも 0 以上と、形から分かるか
@@ -87,15 +136,17 @@ fn side(row: &Row, text: &str) -> Result<Option<Side>, String> {
         let inside = |e: &Expr| -> Option<Expr> { if let Expr::Op { op, args } = e { (op == "mean" && args.len() == 1).then(|| args[0].clone()) } else { None } };
         let positive = inside(&e).and_then(|g| inner(&mut Expander::new(&current_defs(), row.params), &[&g]).ok()).is_some_and(|g| never_negative(&g[0]));
         return Ok(Some(if positive {
-            Side { value: f64::INFINITY, exact: true, text: "+∞（積分が収束しない）".into() }
+            Side { value: f64::INFINITY, exact: true, odd: false, low: false, text: "+∞（積分が収束しない）".into() }
         } else {
-            Side { value: f64::NAN, exact: false, text: "有限になりません".into() }
+            Side { value: f64::NAN, exact: false, odd: false, low: false, text: "有限になりません".into() }
         }));
     }
     let at = |v: &str| vars.iter().position(|n| n == v).map(|k| num(found[k].exact.map_or_else(|| statistic(found[k].what, &found[k].columns), |e| e.0)));
     let Some(value) = constant(&all.substitute(&at), row.params) else { return Ok(None) };
     let text = if found.is_empty() { short(value) } else { value_scene(&Row { draw: false, ..*row }, &all, &vars, &found)?.kind.trim_start_matches("値 ").to_string() };
-    Ok(Some(Side { value, exact: found.iter().all(|f| f.exact.is_some()), text }))
+    let odd = found.iter().any(|f| matches!(f.exact, Some((_, How::Integral)))) && jumpy(&e);
+    let low = odd && one_chance(&e);
+    Ok(Some(Side { value, exact: found.iter().all(|f| f.exact.is_some()), odd, low, text }))
 }
 
 /// 値の不等式の行。形が違えば None
@@ -146,6 +197,9 @@ fn holds(a: f64, rel: Rel, b: f64) -> Option<bool> {
 fn told(a: &Side, rel: Rel, b: &Side) -> String {
     let both = format!("左辺 {}、右辺 {}", a.text, b.text);
     match holds(a.value, rel, b.value) {
+        // 確率の積分は、狭い所を落としても小さくなるだけなので、見つけた値より大きい側だけ確か
+        Some(t) if a.odd != b.odd && a.exact && b.exact && a.low == a.odd && b.low == b.odd && (a.odd == (a.value > b.value)) => format!("{}: {both}", if t { "成り立つ（真）" } else { "成り立たない（偽）" }),
+        Some(_) if a.odd || b.odd => format!("決められません: {both}（狭い所で値の飛ぶ式の、積分の近似の値です）"),
         Some(t) if a.exact && b.exact => format!("{}: {both}", if t { "成り立つ（真）" } else { "成り立たない（偽）" }),
         Some(t) if !(a.value.is_nan() || b.value.is_nan()) => format!("標本からは{}: {both}（標本の値なので、真とも偽とも言えません）", if t { "成り立ちます" } else { "成り立ちません" }),
         _ if a.value.is_nan() || b.value.is_nan() => format!("比べられません: {both}"),

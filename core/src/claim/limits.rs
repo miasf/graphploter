@@ -271,6 +271,8 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
 /// 収束 a_n → a（座標を使えば、範囲の格子の各点で）
 fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("→ の左右に式を書いてください".into()) };
+    // 書いたままの式（`at_integers` は余りの関数を入れる）
+    let written = l;
     let l = &at_integers(l);
     let mut free = Vec::new();
     // 番号の付いた数列 a_n は、番号の決まらないまま開けない（極限の中で開く）
@@ -287,11 +289,11 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
                     let shown = if order.is_eq() { target } else { v };
                     return Ok((order.is_eq().into(), format!("極限 {}", target_text(shown, target, order.is_eq()))));
                 }
-                Ok(settled(l, "n", &Expr::Num(f64::INFINITY), 0, r, target, v, "極限", params))
+                Ok(settled(written, "n", &Expr::Num(f64::INFINITY), 0, r, target, v, "極限", params))
             }
             Err(e) if no_limit(&e) => {
                 // 大きい数・場合分けのある列の揺れは、調べた番号の間だけのことかもしれない（$\sin(n)e^{-n/10^8}$）
-                if !steady(l) {
+                if !steady(written) {
                     return Ok((Seen::Unknown, "調べた番号では揺れていて、その先の動きは分かりません".into()));
                 }
                 let Ok(p) = compiled(l, &["n"], params) else { return Ok((Seen::False, format!("極限がありません（{e}）"))) };
@@ -341,7 +343,7 @@ fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
             }
         };
         if !ok {
-            let seen = if steady(l) { Seen::False } else { Seen::Unknown };
+            let seen = if steady(written) { Seen::False } else { Seen::Unknown };
             return Ok((seen, format!("x = {} で近づきません{note}", crate::limit::number_text(at))));
         }
     }

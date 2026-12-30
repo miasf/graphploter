@@ -2841,8 +2841,33 @@ fn settled_remainders(body: &Expr, var: &str, p: i64, r: i64) -> Expr {
         if q.fract() != 0.0 || !(1.0..1e6).contains(q) || !u.uses_var(var) {
             return None;
         }
-        let ((c, d), q) = (crate::judge::index_form(u, var)?, *q as i64);
-        (c * p % q == 0).then(|| Expr::Num((c * r + d).rem_euclid(q) as f64))
+        let q = *q as i64;
+        if let Some((c, d)) = crate::judge::index_form(u, var) {
+            return (c * p % q == 0).then(|| Expr::Num((c * r + d).rem_euclid(q) as f64));
+        }
+        // 整数の係数の多項式は、q が p を割り切れば、番号の余りだけで決まる
+        if p % q == 0 { remainder(u, var, r, q).map(|v| Expr::Num(v as f64)) } else { None }
+    })
+}
+
+/// 整数の係数の多項式 `u` の、番号 `r` での値を `q` で割った余り
+fn remainder(u: &Expr, var: &str, r: i64, q: i64) -> Option<i64> {
+    let go = |e: &Expr| remainder(e, var, r, q);
+    Some(match u {
+        Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e9 => (*v as i64).rem_euclid(q),
+        Expr::Var(v) if v == var => r.rem_euclid(q),
+        Expr::Neg(a) => (-go(a)?).rem_euclid(q),
+        Expr::Bin(BinOp::Add, a, b) => (go(a)? + go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Sub, a, b) => (go(a)? - go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Mul, a, b) => (go(a)? * go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let (a, k) = (go(a)?, if let Expr::Num(k) = **k { k } else { return None });
+            if k.fract() != 0.0 || !(0.0..=64.0).contains(&k) {
+                return None;
+            }
+            (0..k as i64).fold(1 % q, |v, _| v * a % q)
+        }
+        _ => return None,
     })
 }
 
@@ -2869,7 +2894,12 @@ fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr
                 let t = c.with_bound(var, index, |c| c.term(body))?;
                 Ok(assume::refine(&t, &c.assume))
             })?;
-            match limit(&t, var, &Point::PlusInf, 0) {
+            let whole = limit(&t, var, &Point::PlusInf, 0).or_else(|e| {
+                // 角 $\frac{2\pi(5m+r)}5$ は、開くと $2\pi m$ が消える
+                let open = assume::refine(&super::commands::expand(&t), &assume::Assumptions::new().with(var, Props::NATURAL));
+                if open == t { Err(e) } else { limit(&open, var, &Point::PlusInf, 0) }
+            });
+            match whole {
                 Ok(Lim::Value(v)) => {
                     best = Some(match best {
                         Some(b) if larger(&v, &b)? != up => b,

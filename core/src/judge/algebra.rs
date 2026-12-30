@@ -185,15 +185,31 @@ thread_local! {
     /// 残りの仕事の量（原子を作るたびに、項の数だけ減る）
     static LEFT: std::cell::Cell<i64> = const { std::cell::Cell::new(i64::MAX) };
     static USED: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+    /// [`within`] 1 回の上限（[`capped`]）
+    static CAP: std::cell::Cell<i64> = const { std::cell::Cell::new(i64::MAX) };
 }
 
 /// 仕事の量の上限を決めて `f` を計算する。超えたら [`Stop::Big`]
 pub(crate) fn within<T>(work: i64, f: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
+    let work = work.min(cap());
     let before = LEFT.with(|l| l.replace(work));
     let out = f();
     let used = work - LEFT.with(|l| l.get());
     LEFT.with(|l| l.set(before.saturating_sub(used)));
     out
+}
+
+/// `f` の間、[`within`] 1 回の仕事の量を `work` までにする
+pub(crate) fn capped<T>(work: i64, f: impl FnOnce() -> T) -> T {
+    let before = CAP.replace(work.min(cap()));
+    let out = f();
+    CAP.set(before);
+    out
+}
+
+/// 今の、[`within`] 1 回の上限
+pub(crate) fn cap() -> i64 {
+    CAP.get()
 }
 
 /// 今までに使った仕事の量
@@ -963,6 +979,10 @@ pub(crate) fn divide(p: &MPoly, q: &MPoly) -> R<Option<MPoly>> {
     while let Some((e, c)) = rest.t.iter().next_back() {
         if e.iter().zip(qe).any(|(a, b)| a < b) {
             return Ok(None);
+        }
+        // 上限を決めた試し（[`capped`]）では、割り算の 1 歩ずつも数える（項の多い式では、原子を作らずに長くかかる）
+        if cap() != i64::MAX {
+            charge(((rest.t.len() + out.t.len() + q.t.len()) / 8) as u64)?;
         }
         let mut t = MPoly::zero(p.n);
         t.t.insert(e.iter().zip(qe).map(|(a, b)| a - b).collect(), c.clone() / qc);

@@ -529,21 +529,31 @@ fn squared(s: &SetE) -> Option<SetE> {
     })
 }
 
-/// 「左のどの点も右に入る」を、文の判定（[`crate::judge`]）で。決められなければ None
-fn everywhere(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
-    use crate::parser::Formula as F;
-    let dim = crate::logic::arity(x, &crate::expand::set_def).ok().filter(|d| (1..=3).contains(d))?;
-    let names: Vec<String> = ["x′", "y′", "z′"][..dim].iter().map(|n| n.to_string()).collect();
-    let point = if dim == 1 { Expr::Var(names[0].clone()) } else { Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect()) };
-    let inside = F::Implies(Box::new(F::In(point.clone(), x.clone())), Box::new(F::In(point, y.clone())));
-    let all = names.iter().rev().fold(inside, |body, n| F::Quant { exists: false, var: n.clone(), range: None, body: Box::new(body) });
-    crate::expand::isolated(|| crate::judge::truth(&all, params))
+/// 有限個の整数の点を並べられる集合の、点の候補（真なら、その集合の点と分かっている）。共通部分・差は、並べられる側の点
+fn candidates(s: &SetE) -> Option<Vec<(Vec<f64>, bool)>> {
+    if let Some(v) = crate::views::set_of_sets::integer_members(s) {
+        return Some(v.into_iter().map(|p| (p, true)).collect());
+    }
+    let unsure = |v: Vec<(Vec<f64>, bool)>| v.into_iter().map(|p| (p.0, false)).collect::<Vec<_>>();
+    match super::sets::open(s) {
+        SetE::Inter(a, b) => candidates(&a).or_else(|| candidates(&b)).map(unsure),
+        SetE::Diff(a, _) => candidates(&a).map(unsure),
+        SetE::Union(a, b) => Some([candidates(&a)?, candidates(&b)?].concat()),
+        _ => None,
+    }
 }
 
 /// 左が整数の点の有限集合 $\{d\in\mathbb N\mid d\mid45\}$ と分かるときの、包含（点を 1 つずつ、右に入るか）
 fn by_integer_points(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
-    for p in crate::expand::isolated(|| crate::views::set_of_sets::integer_members(x))? {
+    for (p, sure) in crate::expand::isolated(|| candidates(x))? {
         let at = if let [v] = p.as_slice() { Expr::Num(*v) } else { Expr::Tuple(p.iter().map(|v| Expr::Num(*v)).collect()) };
+        if !sure {
+            match super::line::belongs(&at, x, params)? {
+                (crate::belongs::Answer::Yes, false) => {}
+                (crate::belongs::Answer::No, false) => continue,
+                _ => return None,
+            }
+        }
         match super::line::belongs(&at, y, params)? {
             (crate::belongs::Answer::Yes, false) => {}
             (crate::belongs::Answer::No, false) => return Some(Check::exact(false, Some(point_text(&p)))),
@@ -610,7 +620,7 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
         }
         // 標本・見えている範囲だけの「含まれる」と、点の見つからない集合は、「どの点も」の文で全部を覆えないか
         if c.unsure.is_none() && (c.empty || c.holds && matches!(c.how, How::Seen | How::Grid | How::Edge)) {
-            if let Some(t) = everywhere(x, y, params) {
+            if let Some(t) = super::covered::everywhere(x, y, params) {
                 return Ok(Check::exact(t, None));
             }
         }

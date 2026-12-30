@@ -66,6 +66,17 @@ for (const t of ['成り立つ（真）（a = 1 のとき） · 8 ms', '成り�
   check(`真偽の行の写し: ${t}`, [ghost?.length, ghost?.[0].endsWith(' · 8 ms'), width(ghost?.[0] ?? '') >= width(t) || t.startsWith('調べた')], [1, true, true])
   check(`スライダーを使わない: ${t}`, truthGhosts(t, []), undefined)
 }
+// 上限・極限の入った文は、値によって「決められません」と長い理由になるので、その高さも取る。真でも同じ写し
+{
+  const latex = '\\sup_{x\\in\\mathbb{R}}f(x)=a'
+  const yes = truthGhosts('成り立つ（真）（a = 1 のとき） · 8 ms', ['a'], latex)
+  const open = truthGhosts('真か偽か、最大・最小が、点を並べて探した近似の値なので決められません（a = 2 のとき） · 8 ms', ['a'], latex)
+  check('近似のある文の写し', [yes?.length, JSON.stringify(yes) === JSON.stringify(open)], [2, true])
+  check('理由の長さ', width(yes?.[1] ?? '') >= width('真か偽か、最大・最小が、点を並べて探した近似の値なので決められません（a = 2 のとき） · 8 ms'), true)
+  check('値の付く所', yes?.[1].endsWith('決められません（a = −1.25 のとき） · 8 ms'), true)
+  const inside = truthGhosts('見えている範囲では成り立つ（範囲の外は決められません） · 8 ms', ['a'], 'A\\subseteq B')
+  check('包含の写し', inside?.length, 2)
+}
 // 行列を動く文: 真（文字の数）でも偽（行列の反例）でも、同じ高さの写し
 const matrix = [
   '成り立つ（真）（n = 3 のとき）（成分の文字 18 個の式の計算で決まった） · 12 ms',

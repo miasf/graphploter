@@ -1569,7 +1569,7 @@
     if (item.unfinished && info && (busyInfo?.latex !== item.latex || busyInfo.info.length < info.length)) busyInfo = { latex: item.latex, info }
   })
   const infoGhosts = $derived(
-    kindGhosts(item.info, kindSeenLatex === item.latex) ?? (item.scene?.feature === 'groups' ? groupGhosts(item.info, item.usedParams) : undefined) ?? truthGhosts(item.info, item.usedParams) ?? conditionGhosts(item.id, item.info, item.usedParams) ?? spaceGhosts(item.info, item.usedParams) ?? chainGhosts(item.info, item.usedParams) ?? (item.scene?.feature === 'exterior' ? exteriorGhosts(item.info) : undefined) ?? edgeValueGhosts(item.id, item.latex, item.info, item.usedParams) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined)
+    kindGhosts(item.info, kindSeenLatex === item.latex) ?? (item.scene?.feature === 'groups' ? groupGhosts(item.info, item.usedParams) : undefined) ?? truthGhosts(item.info, item.usedParams, item.latex) ?? conditionGhosts(item.id, item.info, item.usedParams) ?? spaceGhosts(item.info, item.usedParams) ?? chainGhosts(item.info, item.usedParams) ?? (item.scene?.feature === 'exterior' ? exteriorGhosts(item.info) : undefined) ?? edgeValueGhosts(item.id, item.latex, item.info, item.usedParams) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined)
     // 「図に合わせて拡大」を押す前の説明の高さを保つ（下のボタンが動かないように）
     ?? (item.zoomed?.note && item.zoomed.info && item.zoomed.info !== item.info ? [item.zoomed.info] : undefined),
   )
