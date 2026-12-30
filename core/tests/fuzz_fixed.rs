@@ -229,6 +229,13 @@ fn joined_statements_agree_with_their_parts() {
         let got = row(&format!("I_(n)=(n,n^2) ; {text}")).unwrap();
         assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
     }
+    // ⇔ の行を、左の述語の定義と読まない
+    for (s, truth) in [("⟦2,4;1,2⟧", false), ("⟦2,4;1,3⟧", false)] {
+        let got = row(&format!("S={s} ; {{invertible}}(S)⇔@det S=0")).unwrap();
+        assert_eq!(got.contains("（真）"), truth, "{s}: {got}");
+        let got = row(&format!("S={s} ; {{invertible}}(S)⇔@det S≠0")).unwrap();
+        assert!(got.contains("（真）"), "{s}: {got}");
+    }
     // 文字の残る文: 「いつも成り立つ」の否定も、「いつもは成り立たない」の否定も、真と言わない
     for line in ["(x+1)^(2)≠x^(2)+2x+1", "¬((x+1)^(2)=x^(2)+2x+1)", "¬((x+1)^(2)=x^(2)+1)"] {
         let got = row(line);
@@ -291,6 +298,20 @@ fn turned_equations_have_the_same_solutions() {
         ("x^(2)-5x", "-6", "x=2,\\ 3"),
     ] {
         assert_eq!((exact(&format!("{l}={r}")).as_str(), exact(&format!("{r}={l}")).as_str()), (x, x), "{l}={r}");
+    }
+}
+
+/// 最大公約数・最小公倍数は整数の値。虚数単位 i を 0 と読んで、gcd(n,i)=n をどの n でも成り立つと言わない
+#[test]
+fn common_divisors_of_the_imaginary_unit_have_no_value() {
+    let value = |s: &str| graph_core::equation::eval_constant(s);
+    assert_eq!((value("gcd(6,4)").unwrap(), value("lcm(6,4)").unwrap(), value("gcd(6,0)").unwrap()), (2.0, 12.0, 6.0));
+    for s in ["gcd(6,i)", "gcd(6,2+i)", "lcm(6,i)"] {
+        assert!(!value(s).is_ok_and(f64::is_finite), "{s}: {:?}", value(s));
+    }
+    for (line, truth) in [("@forall(n∈ℕ) gcd(n,0)=n", true), ("gcd(12,18)=6", true), ("gcd(12,18)=4", false), ("@forall(n∈ℕ) gcd(n,i)=n", false), ("gcd(6,i)=6", false)] {
+        let got = row(line);
+        assert_eq!(got.as_ref().is_ok_and(|k| k.contains("（真）") || k.contains("どの点も解")), truth, "{line}: {got:?}");
     }
 }
 

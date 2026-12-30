@@ -195,11 +195,17 @@ pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params,
     };
     let Some(given) = GIVEN.with(|g| g.borrow_mut().take().filter(|g| g.read == source)) else { return read };
     INSIDE.with(|i| i.set(true));
-    // 一覧に、つないだままの行も入れておく: (|I_2|=2)∧(3∈I_2) の I_2 が集合だと分かるのは、同じ行の後ろの文から
-    let src = if given.src.lines().any(|l| l.trim() == given.row.trim()) { given.src.clone() } else { format!("{}\n{}", given.src, given.row) };
+    let shape = plan(&given.row);
+    // 一覧に、つないだままの行も入れておく: (|I_2|=2)∧(3∈I_2) の I_2 が集合だと分かるのは、同じ行の後ろの文から。
+    // ⇔ の行は入れない: `invertible(S) ⇔ det S=0` が、左の述語の定義になってしまう
+    let mut lines: Vec<&str> = given.src.lines().filter(|l| l.trim() != given.row.trim()).collect();
+    if !given.row.contains('⇔') {
+        lines.push(&given.row);
+    }
+    let src = lines.join("\n");
     // 使った定義・スライダーの記録は、部分を読む間に消える
     let (found, ..) = crate::expand::recorded(|| {
-        let found = plan(&given.row).and_then(|p| derived(&p, &mut |t| part(t, &src, params, space, 0)));
+        let found = shape.and_then(|p| derived(&p, &mut |t| part(t, &src, params, space, 0)));
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
