@@ -34,9 +34,10 @@ fn prefix(source: &str) -> Option<(usize, bool)> {
     }
 }
 
-/// 恒等式としての微分の式 $\forall a,b\ \left(\frac{d^2}{dx^2}(a\cos2x+b\sin2x)+\dots=0\right)$ の x に、省いた ∀
+/// 恒等式としての微分の式 $\forall a,b\ \left(\frac{d^2}{dx^2}(a\cos2x+b\sin2x)+\dots=0\right)$ の x と、決めた行と同じ引数の
+/// $\forall v\ \lvert R(t)v\rvert=\lvert v\rvert$（$R(t)=\dots$）の t に、省いた ∀
 fn differentiated(source: &str, params: &Params) -> Option<(String, String)> {
-    if !source.contains("@diff(") || source.contains(['∈', '⇒', '⇔', '∨']) && source.contains('⦃') {
+    if source.contains(['∈', '⇒', '⇔', '∨']) && source.contains('⦃') {
         return None;
     }
     let (end, _) = prefix(source)?;
@@ -57,8 +58,16 @@ fn differentiated(source: &str, params: &Params) -> Option<(String, String)> {
     free.dedup();
     let [x] = free.as_slice() else { return None };
     let by = std::cell::Cell::new(false);
+    let defs = crate::expand::current_defs();
     let _ = f.rewrite_exprs(&|e| {
-        by.set(by.get() || matches!(e, Expr::Binder { op, var, .. } if op == "diff" && var == x));
+        by.set(by.get() || match e {
+            Expr::Binder { op, var, .. } => op == "diff" && var == x,
+            Expr::Apply { name, args, .. } => match defs.get(name) {
+                Some(crate::expand::Def::Function { args: own, .. }) => own.iter().zip(args).any(|(o, a)| o == x && matches!(a, Expr::Var(v) if v == x)),
+                _ => false,
+            },
+            _ => false,
+        });
         None
     });
     (by.get() && MOVING.contains(&x.as_str())).then(|| {

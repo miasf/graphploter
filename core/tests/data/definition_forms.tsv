@@ -944,3 +944,83 @@
 942	幾何	x(u,v)=\cos u\cos v;;y(u,v)=\sin u\cos v;;z(u,v)=\sin v;;x_u^2+y_u^2+z_u^2=\cos^2v	真	第一基本量 E
 943	幾何	x(u,v)=\cos u\cos v;;y(u,v)=\sin u\cos v;;z(u,v)=\sin v;;x_ux_v+y_uy_v+z_uz_v=0	真	F=0
 944	幾何	x(u,v)=\cos u\cos v;;y(u,v)=\sin u\cos v;;z(u,v)=\sin v;;x_u^2+y_u^2+z_u^2=1	偽	
+945	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists C\left(AC=CA\land C\ne O\right)	真	
+946	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall X\left(AX=O\Rightarrow X=O\right)	真	
+947	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\forall X\left(AX=O\Rightarrow X=O\right)	偽	
+948	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall X\left(\operatorname{tr}(AX)=\operatorname{tr}(XA)\right)	真	
+949	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall X\left(\det(AX)=\det A\det X\right)	真	
+950	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall X\left((AX)^T=A^TX^T\right)	偽	
+951	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall X\left((AX)^T=X^TA^T\right)	真	
+952	線型	\forall A,B\in M_2(\mathbb R)\left(\operatorname{tr}(AB)=\operatorname{tr}(BA)\right)	真	
+953	線型	\forall A,B\in M_2(\mathbb R)\left((A+B)^2=A^2+2AB+B^2\right)	偽	
+954	線型	\forall A\in M_2(\mathbb R)\left(A^2=O\Rightarrow A=O\right)	偽	
+955	線型	\forall A\in M_2(\mathbb R)\left(A^TA=O\Rightarrow A=O\right)	真	
+956	線型	\forall A\in M_2(\mathbb R)\left(A^TA=I\Rightarrow\det A=1\lor\det A=-1\right)	真	
+957	線型	\forall A\in M_2(\mathbb R)\left(A^TA=I\Rightarrow\det A=1\right)	偽	
+958	線型	v_1=(1,2);;v_2=(3,4);;\forall c_1,c_2\in\mathbb R\left(c_1v_1+c_2v_2=0\Rightarrow c_1=0\land c_2=0\right)	真	
+959	線型	v_1=(1,2);;v_2=(2,4);;\forall c_1,c_2\in\mathbb R\left(c_1v_1+c_2v_2=0\Rightarrow c_1=0\land c_2=0\right)	偽	
+960	線型	v_1=(1,2);;v_2=(3,4);;\forall w\in\mathbb R^2\,\exists!(a,b)\in\mathbb R^2\left(w=av_1+bv_2\right)	真	
+961	線型	v_1=(1,2);;v_2=(2,4);;\forall w\in\mathbb R^2\,\exists!(a,b)\in\mathbb R^2\left(w=av_1+bv_2\right)	偽	
+962	線型	e_1=\frac{1}{\sqrt2}(1,1);;e_2=\frac1{\sqrt2}(1,-1);;\forall v\in\mathbb R^2\left(v=(v\cdot e_1)e_1+(v\cdot e_2)e_2\right)	真	
+963	線型	e_1=\frac{1}{\sqrt2}(1,1);;e_2=(1,-1);;\forall v\in\mathbb R^2\left(v=(v\cdot e_1)e_1+(v\cdot e_2)e_2\right)	偽	
+964	線型	e_1=\frac{1}{\sqrt2}(1,1);;e_2=\frac1{\sqrt2}(1,-1);;\forall v\in\mathbb R^2\left(|v|^2=(v\cdot e_1)^2+(v\cdot e_2)^2\right)	真	
+965	線型	u=(1,1,0);;P(v)=\frac{v\cdot u}{u\cdot u}u;;\forall v\in\mathbb R^3\left(P(P(v))=P(v)\right)	真	
+966	線型	u=(1,1,0);;P(v)=\frac{v\cdot u}{u\cdot u}u;;\forall v\in\mathbb R^3\left((v-P(v))\cdot u=0\right)	真	
+967	線型	u=(1,1,0);;P(v)=(v\cdot u)u;;\forall v\in\mathbb R^3\left(P(P(v))=P(v)\right)	偽	
+968	線型	A=\begin{pmatrix}5&4\\1&2\end{pmatrix};;P=\begin{pmatrix}4&1\\1&-1\end{pmatrix};;P^{-1}AP=\begin{pmatrix}6&0\\0&1\end{pmatrix}	真	
+969	線型	A=\begin{pmatrix}5&4\\1&2\end{pmatrix};;P=\begin{pmatrix}4&1\\1&-1\end{pmatrix};;P^{-1}AP=\begin{pmatrix}1&0\\0&6\end{pmatrix}	偽	
+970	線型	L=\begin{pmatrix}1&0\\2&1\end{pmatrix};;U=\begin{pmatrix}2&1\\0&3\end{pmatrix};;LU=\begin{pmatrix}2&1\\4&5\end{pmatrix}	真	
+971	多変数	f(x,y)=xy;;g(x,y)=x+y-2;;\max_{g(x,y)=0}f(x,y)=1	真	
+972	多変数	f(x,y)=xy;;g(x,y)=x+y-2;;\max_{g(x,y)=0}f(x,y)=2	偽	
+973	多変数	f(x,y)=x+y;;\max_{x^2+y^2=1}f(x,y)=\sqrt2	真	
+974	多変数	f(x,y)=x+y;;\forall x,y\in\mathbb R\left(x^2+y^2=1\Rightarrow f(x,y)\le\sqrt2\right)\land f(\frac1{\sqrt2},\frac1{\sqrt2})=\sqrt2	真	
+975	多変数	f(x,y)=x+y;;D=\{(x,y)\mid x^2+y^2\le1\};;\sup_{(x,y)\in D}f(x,y)=\sqrt2	真	
+976	多変数	f(x,y)=x+y;;D=\{(x,y)\mid x^2+y^2\le1\};;\sup_{(x,y)\in D}f(x,y)=1	偽	
+977	多変数	D=\{(x,y)\mid x^2+y^2\le1\};;\iint_D1\,dx\,dy=\pi	真	
+978	多変数	D=\{(x,y)\mid0\le y\le x\le1\};;\frac{\iint_Dx\,dx\,dy}{\iint_D1\,dx\,dy}=\frac23	真	
+979	多変数	D=\{(x,y)\mid0\le y\le x\le1\};;\frac{\iint_Dx\,dx\,dy}{\iint_D1\,dx\,dy}=\frac13	偽	
+980	多変数	r(x,y)=\sqrt{x^2+y^2};;\nabla r(x,y)=\frac{1}{r(x,y)}(x,y)	真	
+981	多変数	r(x,y)=\sqrt{x^2+y^2};;|\nabla r(x,y)|=1	真	
+982	多変数	F(x,y,z)=(x,y,z);;r(x,y,z)=\sqrt{x^2+y^2+z^2};;\nabla\cdot\frac{F(x,y,z)}{r(x,y,z)^3}=0	真	
+983	幾何	c(t)=(e^t\cos t,e^t\sin t);;\frac{c(t)\cdot c'(t)}{|c(t)||c'(t)|}=\frac1{\sqrt2}	真	対数螺旋は等角
+984	幾何	c(t)=(e^t\cos t,e^t\sin t);;\frac{c(t)\cdot c'(t)}{|c(t)||c'(t)|}=\frac12	偽	
+985	幾何	\forall a,b,c\in\mathbb R^2\left(|a-c|\le|a-b|+|b-c|\right)	真	
+986	幾何	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;R(s)R(t)=R(s+t)	真	
+987	幾何	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;R(s)R(t)=R(st)	偽	
+988	幾何	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;R(t)^TR(t)=I\land\det R(t)=1	真	
+989	幾何	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;\forall v\in\mathbb R^2\left(|R(t)v|=|v|\right)	真	
+990	微分方程式	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;x(t)=e^{tA}(1,1);;x'(t)=Ax(t)	真	
+991	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;x(t)=e^{tA}(1,0);;x(0)=(1,0)\land x'(0)=A(1,0)	真	
+992	微分方程式	y_1(x)=e^x;;y_2(x)=e^{-x};;y_1(x)y_2'(x)-y_1'(x)y_2(x)=-2	真	ロンスキアン
+993	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\exists P\left(\det P\ne0\land AP=P\begin{pmatrix}3&0\\0&3\end{pmatrix}\right)	偽	
+994	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;N=A-3I;;N^2=O\land N\ne O	真	
+995	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\{v\in\mathbb R^2\mid(A-3I)^2v=(0,0)\}=\mathbb R^2	真	広義固有空間
+996	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\{v\in\mathbb R^2\mid(A-3I)v=(0,0)\}=\mathbb R^2	偽	
+997	線型	A=\begin{pmatrix}2&0\\0&5\end{pmatrix};;\forall n\in\mathbb N\left(A^n=\begin{pmatrix}2^n&0\\0&5^n\end{pmatrix}\right)	真	
+998	線型	A=\begin{pmatrix}2&0\\0&5\end{pmatrix};;\forall n\in\mathbb N\left(A^n=\begin{pmatrix}2^n&0\\0&5n\end{pmatrix}\right)	偽	
+999	線型	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\forall n\in\mathbb N\left(A^n=\begin{pmatrix}1&n\\0&1\end{pmatrix}\right)	真	
+1000	線型	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\forall n\in\mathbb N\left(A^n=\begin{pmatrix}1&n^2\\0&1\end{pmatrix}\right)	偽	
+1001	線型	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;\forall v\in\mathbb R^2\left(R(t)v\cdot v=0\right)	偽	
+1002	線型	S(t)=\begin{pmatrix}1&t\\0&1\end{pmatrix};;\forall v\in\mathbb R^2\left(|S(t)v|=|v|\right)	偽	
+1003	線型	U=\{(x,y,z)\mid x+y+z=0\};;V=\{(x,y,z)\mid x=y\};;U\cap V=\{t(1,1,-2)\mid t\in\mathbb R\}	真	
+1004	線型	U=\{(x,y,z)\mid x+y+z=0\};;V=\{(x,y,z)\mid x=y\};;U\cap V=\{t(1,1,2)\mid t\in\mathbb R\}	偽	
+1005	線型	U=\{(x,y,z)\mid x+y+z=0\};;V=\{(x,y,z)\mid x=y\};;U+V=\mathbb R^3\land U\cap V\ne\{(0,0,0)\}	真	
+1006	線型	U=\{(x,y,z)\mid x+y+z=0\};;\forall u\in U\,\forall c\in\mathbb R\left(cu\in U\right)	真	
+1007	線型	U=\{(x,y,z)\mid x+y+z=1\};;\forall u\in U\,\forall c\in\mathbb R\left(cu\in U\right)	偽	
+1008	線型	U=\{(x,y,z)\mid x+y+z=1\};;(0,0,0)\in U	偽	
+1009	線型	T(x,y)=(x+y,x-y);;\exists S\in M_2(\mathbb R)\,\forall v\in\mathbb R^2\left(T(v)=Sv\right)	真	
+1010	多変数	f(x,y)=x^2+y^4;;\{(x,y)\mid\det H_f(x,y)=0\}=\{(x,0)\mid x\in\mathbb R\}	真	
+1011	多変数	f(x,y)=x^2+y^4;;\{(x,y)\mid\det H_f(x,y)=0\}=\{(0,0)\}	偽	
+1012	多変数	f(x,y)=x^3-3x+y^2;;\{(x,y)\mid\nabla f(x,y)=(0,0)\land\det H_f(x,y)>0\}=\{(1,0)\}	真	極小の点
+1013	多変数	f(x,y)=x^3-3x+y^2;;\{(x,y)\mid\nabla f(x,y)=(0,0)\land\det H_f(x,y)>0\}=\{(1,0),(-1,0)\}	偽	
+1014	多変数	f(x,y)=x^3-3x+y^2;;\{(x,y)\mid\nabla f(x,y)=(0,0)\land\det H_f(x,y)<0\}=\{(-1,0)\}	真	鞍点
+1015	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;\iint_{x^2+y^2\le1}(x^2+y^2)\,dx\,dy=\int_0^{2\pi}\int_0^1r^2\cdot r\,dr\,d\theta	真	
+1016	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;\iint_{x^2+y^2\le1}(x^2+y^2)\,dx\,dy=\int_0^{2\pi}\int_0^1r^2\,dr\,d\theta	偽	
+1017	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;x(2,0)=2\land y(2,\frac\pi2)=2	真	
+1018	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;x_{rr}+y_{rr}=0	真	
+1019	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;x_{\theta\theta}=-x(r,\theta)	真	
+1020	多変数	x(r,\theta)=r\cos\theta;;y(r,\theta)=r\sin\theta;;x_{\theta\theta}=x(r,\theta)	偽	
+1021	幾何	x(t)=\frac{1-t^2}{1+t^2};;y(t)=\frac{2t}{1+t^2};;x(t)^2+y(t)^2=1	真	円の有理媒介変数表示
+1022	幾何	x(t)=2\cos t;;y(t)=\sin t;;\frac{x(t)^2}{4}+y(t)^2=1	真	
+1023	幾何	x(t)=2\cos t;;y(t)=\sin t;;x'(t)^2+y'(t)^2=1+3\sin^2t	真	
+1024	幾何	x(t)=2\cos t;;y(t)=\sin t;;x'(t)^2+y'(t)^2=1	偽	

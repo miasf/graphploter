@@ -590,11 +590,28 @@ pub(super) fn coordinates(sheet: &mut Sheet, t: &str) -> Text {
             changed = true;
         }
         if s.tok(k) == Some(&Tok::LParen) {
-            // 決めた行と同じ引数だけ（x_r(2,0) は、値を入れる段が読む）
             let Some(end) = s.close(k) else { return Ok(None) };
-            let same = s.arguments(k, end).iter().map(|a| crate::views::unwritten(a.trim())).eq(args.iter().cloned());
+            let given = s.arguments(k, end);
+            let same = given.iter().map(|a| crate::views::unwritten(a.trim())).eq(args.iter().cloned());
             if !same {
-                return Ok(None);
+                // x(2,0)=2 ∧ y(2,π/2)=2 は、右辺に値を入れる。1 つだけの等式と x_r(2,0) は、値を入れる段が読む
+                let plain = text == format!("({right})") && given.len() == args.len() && t.contains('∧');
+                let Some(b) = Scan::new(&right).filter(|_| plain) else { return Ok(None) };
+                let (mut value, mut at) = (String::new(), 0);
+                for j in 0..b.len_tokens() {
+                    let Some(Tok::Var(a)) = b.tok(j) else { continue };
+                    let Some(i) = args.iter().position(|x| x == a) else { continue };
+                    value += &b.chars(at, b.start(j));
+                    value += &format!("({})", given[i].trim());
+                    at = b.end(j);
+                }
+                value += &b.chars(at, b.len());
+                out += &s.chars(from, s.start(here));
+                out += &format!("({value})");
+                from = s.end(end);
+                k = end + 1;
+                changed = true;
+                continue;
             }
             changed = true;
             k = end + 1;
@@ -610,7 +627,7 @@ pub(super) fn coordinates(sheet: &mut Sheet, t: &str) -> Text {
     out += &s.chars(from, s.len());
     let alone = !out.contains(['⇒', '⇔', '∨', '¬', '<', '>', '≠', '≤', '≥']) && !["@forall(", "@exists("].iter().any(|q| out.contains(q));
     let pairs: Option<Vec<(String, String)>> = split(&out, |c| matches!(c, '∧' | ',')).iter().map(|p| p.split_once('=').filter(|(_, r)| !r.contains('=')).map(|(l, r)| (l.trim().to_string(), r.trim().to_string()))).collect();
-    match pairs.filter(|_| alone && letters.iter().all(|l| sheet.page.free(l))) {
+    match pairs.filter(|_| alone && !letters.is_empty() && letters.iter().all(|l| sheet.page.free(l))) {
         Some(p) => everywhere(sheet, &p, &letters, &[]),
         None => Ok(Some(out)),
     }
