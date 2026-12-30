@@ -58,10 +58,10 @@ const WORDS: &[(&[&str], Word)] = &[
     (&["正則", "可逆", "regular", "invertible", "nonsingular"], Word::Regular),
     (&["非正則", "特異", "singular"], Word::Singular),
     (&["回転", "rotation"], Word::Rotation),
-    (&["正定値", "正値", "正定値対称", "positivedefinite", "positive-definite"], Word::Definite(true, false)),
-    (&["半正定値", "非負定値", "半正定値対称", "positivesemidefinite", "positive-semidefinite"], Word::Definite(true, true)),
-    (&["負定値", "負定値対称", "negativedefinite", "negative-definite"], Word::Definite(false, false)),
-    (&["半負定値", "非正定値", "半負定値対称", "negativesemidefinite"], Word::Definite(false, true)),
+    (&["正定値", "正値", "positivedefinite", "positive-definite"], Word::Definite(true, false)),
+    (&["半正定値", "非負定値", "positivesemidefinite", "positive-semidefinite"], Word::Definite(true, true)),
+    (&["負定値", "negativedefinite", "negative-definite"], Word::Definite(false, false)),
+    (&["半負定値", "非正定値", "negativesemidefinite"], Word::Definite(false, true)),
 ];
 
 /// 「…行列」の「行列」「な行列」を外した言葉と、行列と書いてあったか
@@ -166,7 +166,7 @@ fn diagonalizable(sheet: &mut Sheet, s: &Said) -> Text {
         "複素数の範囲で" | "ℂ上で" | "複素数上で" | "ℂの上で" | "複素数体上で" => Some(false),
         _ => return Ok(None),
     };
-    let m = unlabelled(s.subject);
+    let m = stated(s.subject);
     let Some(n) = square(sheet, m, true, "対角化可能")? else { return Ok(None) };
     if !sheet.whole {
         // ほかの文の中では、定義の式で
@@ -184,6 +184,13 @@ fn diagonalizable(sheet: &mut Sheet, s: &Said) -> Text {
         let budget = crate::exact::Budget::new(20_000_000);
         let known = (|| {
             let m = crate::exact::matrix::EMat::of_term(&crate::exact::term_of(&e, sheet.page.params)?)?;
+            // 実数の対称行列は、いつも直交行列で対角化できる
+            let n = m.rows;
+            let same = |a: &crate::exact::term::Term, b: &crate::exact::term::Term| crate::exact::ball::is_zero(&crate::exact::term::add(vec![a.clone(), crate::exact::term::neg(b.clone())]), &mut Vec::new()) == Some(true);
+            let real = m.a.iter().all(|t| crate::complex_rows::number(t).is_some_and(|v| v.im == 0.0));
+            if real && (0..n).all(|i| (0..i).all(|j| same(m.at(i, j), m.at(j, i)))) {
+                return Some((true, true));
+            }
             let e = crate::exact::eigen::eigen(&m, 12, &budget).ok()?;
             let full = e.groups.iter().all(|g| g.vectors.len() == g.mult);
             let real: Option<Vec<bool>> = e.groups.iter().map(|g| crate::exact::roots::real_roots_f64(&g.factor, &budget).ok().map(|r| r.len() as i64 == g.factor.deg())).collect();
@@ -224,7 +231,7 @@ fn eigen(sheet: &mut Sheet, s: &Said) -> Text {
         return vector(sheet, unlabelled(s.subject), unlabelled(m), Some(l.trim().to_string()));
     }
     if let Some(m) = cut(&s.rest, &["の固有値"]).or_else(|| s.rest.trim_start_matches("an").strip_prefix("eigenvalueof")) {
-        let (m, l) = (unlabelled(m), s.subject.trim().trim_start_matches("数"));
+        let (m, l) = (unlabelled(m), stated(s.subject));
         let values = listed(l);
         if values.is_empty() || !values.iter().all(|v| clean(v)) || square(sheet, m, true, "固有値")?.is_none() {
             return Ok(None);
@@ -288,6 +295,9 @@ fn pair(sheet: &mut Sheet, s: &Said) -> Text {
     if n != m || (n, m) != (p, q) {
         return sheet.verdict(false, "大きさの違う行列です").map(Some);
     }
+    if sheet.complex(a) || sheet.complex(b) {
+        return Err("成分に虚数単位のある行列の相似・合同は、まだ調べられません（実数の行列だけです）".into());
+    }
     let x = sheet.fresh(&["P", "Q", "S", "T"], 1, &[a, b])?.remove(0);
     if congruent {
         sheet.by(format!("∃{x} (det {x} ≠ 0 かつ {x}^T {} {x} = {})", show(a), show(b)));
@@ -314,7 +324,12 @@ fn quantity(sheet: &mut Sheet, s: &Said) -> Text {
         (&["の最大公約数"], |c, m| listed(m).iter().all(|x| c.kind(x) == Kind::Number).then(|| format!("gcd({})", listed(m).join(",")))),
         (&["の最小公倍数"], |c, m| listed(m).iter().all(|x| c.kind(x) == Kind::Number).then(|| format!("lcm({})", listed(m).join(",")))),
     ];
-    let Some((names, make)) = NAMES.iter().find(|(names, _)| cut(s.subject, names).is_some()) else { return Ok(None) };
+    let Some((names, make)) = NAMES.iter().find(|(names, _)| cut(s.subject, names).is_some()) else {
+        // 「det A は 0」のように、値の式を主語にした文
+        let x = s.subject.trim();
+        let value = clean(x) && name_of(x).is_none() && outside(x, |c| matches!(c, ',' | '=' | '<' | '>' | '∈')).is_empty() && sheet.kind(x) == Kind::Number;
+        return Ok(if value { claimed(&s.rest).map(|c| format!("{x}{c}")) } else { None });
+    };
     let Some(of) = cut(s.subject, names).map(unlabelled) else { return Ok(None) };
     if !clean(&of.replace('と', ",")) {
         return Ok(None);
@@ -347,10 +362,16 @@ pub(super) fn read(sheet: &mut Sheet, s: &Said) -> Text {
             return Ok(Some(x));
         }
     }
+    // 「正定値対称行列」は、対称で正定値
+    if let Some(w) = stem(&s.word).0.strip_suffix("対称").filter(|w| w.ends_with("定値")) {
+        let part = |word: &str| Said { subject: s.subject, rest: word.into(), word: word.into(), no: false };
+        let (a, b) = (read(sheet, &part("対称行列"))?, read(sheet, &part(&format!("{w}行列")))?);
+        return Ok(a.zip(b).map(|(a, b)| format!("({a})∧({b})")));
+    }
     let Some((w, matrix)) = vocabulary(&s.word) else { return Ok(None) };
     // 「A と B は対称行列」は、どちらも
     let mut parts = Vec::new();
-    for m in listed(s.subject) {
+    for m in listed(stated(s.subject)) {
         let Some(n) = square(sheet, &m, matrix, &s.word)? else { return Ok(None) };
         parts.push(property(sheet, w, &m, n)?);
     }

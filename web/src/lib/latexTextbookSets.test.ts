@@ -39,6 +39,9 @@ for (const [latex, saved, typed] of [
   [R`M\left(\left(1,3\right),\left(2,5\right)\right)`, 'M((1,3),(2,5))'],
   [R`\forall a,b,a',b'\in\mathbb N,\ a+b'=b+a'`, '@forall(a∈ℕ)@forall(b∈ℕ)@forall({aʹ}∈ℕ)@forall({bʹ}∈ℕ)a+{bʹ}=b+{aʹ}'],
   [R`\forall a,a^{\prime}\in\mathbb N,\ a=a^\prime`, '@forall(a∈ℕ)@forall({aʹ}∈ℕ)a={aʹ}'],
+  // f'' は関数の微分で、∀ で動かす文字 f'' ではない
+  [R`\forall x\ f''(x)=-f(x)`, `@forall(x)f''(x)=-f(x)`],
+  [R`\forall t\ g'\left(t\right)=0`, `@forall(t)g'(t)=0`],
   [R`\exists x'\in A,\ x'>x_1`, '@exists({xʹ}∈A){xʹ}>x_1'],
   [R`\forall x\in\mathbb R,\ f'(x)>0`, "@forall(x)f'(x)>0"],
   // 括弧で囲った量化の頭

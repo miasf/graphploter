@@ -41,7 +41,7 @@ fn members(sheet: &Sheet, t: &str) -> Option<Vec<String>> {
 }
 
 fn graph(sheet: &Sheet, t: &str) -> Option<Result<Graph, String>> {
-    let t = unlabelled(t);
+    let t = stated(t);
     let text = name_of(t).and_then(|n| sheet.page.value(&n)).unwrap_or_else(|| t.to_string());
     let text = text.trim();
     let inner = text.strip_prefix('(').filter(|_| matching(text) == Some(text.len() - 1))?.strip_suffix(')')?;

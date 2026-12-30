@@ -1470,6 +1470,10 @@ pub(crate) fn entries_written(e: &Expr, params: &Params, letters: &std::cell::Re
 /// 答え・文字・反例。文字が行列の定義の中に無い文・座標の入った文・決められない文は None（文書 37 の LN8）
 #[allow(clippy::type_complexity)]
 pub(crate) fn general(source: &str, params: &Params) -> Option<(bool, Vec<String>, Vec<(String, String)>)> {
+    // 読めなかった言葉「は良い行列」を、文字の積と読まない
+    if source.contains(|c: char| matches!(c, '\u{3040}'..='\u{309f}')) {
+        return None;
+    }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
     if matches!(&f, Formula::Chain(c) if c.rels.is_empty() || matches!(c.exprs[0], Expr::Var(_))) || matches!(f, Formula::Set(_)) || !about_matrices(&f) {
         return None;

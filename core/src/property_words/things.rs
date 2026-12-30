@@ -93,7 +93,16 @@ pub(super) fn lines(sheet: &mut Sheet, items: &[String], parallel: bool) -> Text
 
 /// 点が図形の上にあるか・一直線・同じ平面
 fn on(sheet: &mut Sheet, s: &Said) -> Text {
-    let points = || listed(s.subject);
+    let placed: Vec<String> = listed(s.subject).iter().map(|p| sheet.placed(p)).collect();
+    let points = || placed.clone();
+    // 集合の包含
+    if let Some((b, sign)) = [("の真部分集合", "⊊"), ("の部分集合", "⊆"), ("に含まれる", "⊆")].iter().find_map(|(w, sign)| Some((unlabelled(cut(&s.rest, &[w])?), *sign))) {
+        let a = unlabelled(s.subject);
+        let number = tight(b).chars().all(|c| "ℝℚℤℕℂ".contains(c));
+        if clean(a) && clean(b) && sheet.kind(a) == Kind::Set && (number || sheet.kind(b) == Kind::Set) {
+            return Ok(Some(format!("{}{sign}{}", wrap(a), wrap(b))));
+        }
+    }
     if ["一直線上にある", "同一直線上にある", "同じ直線上にある", "一直線上", "同一直線上", "共線", "collinear"].contains(&s.word.as_str()) {
         let v = points();
         v.iter().try_for_each(|p| sheet.known(p, "(1, 2)"))?;
@@ -264,10 +273,15 @@ fn relation(sheet: &Sheet, subject: &str) -> Option<Relation> {
             return Some(Relation { holds: Box::new(move |a, b| format!("({a},{b})∈{w}")), ground: ground.flatten().filter(|g| !g.is_empty() && !g.contains('=')), name: crate::expand::screen_name(&n) });
         }
     }
-    // 行 `a∼b⇔…`・`xRy⇔…`。主語は ∼・R・x∼y
+    // 行 `a∼b⇔…`・`xRy⇔…`・`(a,b)∼(c,d)⇔…`。主語は ∼・R・x∼y
     let line = |l: &String| -> Option<(String, String)> {
         let (h, r) = l.split_once('⇔')?;
         let h = tight(h);
+        if h.starts_with('(') {
+            let k = matching(&h)? + 1;
+            let mid = h[k..].split_once('(')?.0.to_string();
+            return (!mid.is_empty() && !mid.contains(['=', '∈'])).then(|| (mid, r.to_string()));
+        }
         let first = h.chars().next()?;
         let last = h.chars().last()?;
         let mid: String = h[first.len_utf8()..h.len() - last.len_utf8()].to_string();
@@ -298,9 +312,10 @@ fn orders(sheet: &mut Sheet, s: &Said) -> Text {
         (&["対称的", "対称律を満たす", "対称律をみたす", "対称", "symmetric"], &[Symmetric]),
         (&["推移的", "推移律を満たす", "推移律をみたす", "transitive"], &[Transitive]),
     ];
+    let word = ["な二項関係", "な関係"].iter().find_map(|w| s.word.strip_suffix(w)).unwrap_or(&s.word);
     let found = WORDS.iter().find_map(|(names, laws)| {
         names.iter().find_map(|n| {
-            let rest = s.word.strip_suffix(n).or_else(|| s.word.strip_prefix('a').or_else(|| s.word.strip_prefix("an")).unwrap_or(&s.word).strip_prefix(n))?;
+            let rest = word.strip_suffix(n).or_else(|| word.strip_prefix("an").or_else(|| word.strip_prefix('a')).unwrap_or(word).strip_prefix(n))?;
             let place = rest.trim_end_matches('な').trim_end_matches("の上の").trim_end_matches("上の").trim_end_matches("における").trim_end_matches("の上で").trim_end_matches("上で").trim_end_matches("関係").trim_start_matches("on").trim_start_matches("n");
             (place.is_empty() || clean(place)).then(|| (place.to_string(), *laws))
         })

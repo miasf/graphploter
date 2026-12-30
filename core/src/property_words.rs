@@ -102,6 +102,15 @@ fn wrap(t: &str) -> String {
     if whole || name_of(t).is_some() || t.chars().all(|c| c.is_ascii_digit()) { t.to_string() } else { format!("({t})") }
 }
 
+/// 「A=(…)」「λ=3」と、値を添えて書いた主語の、値
+fn stated(t: &str) -> &str {
+    let t = unlabelled(t);
+    match outside(t, |c| matches!(c, '=' | '<' | '>' | '≠' | '∈')).as_slice() {
+        [(k, '=')] if name_of(&t[..*k]).is_some() => t[k + 1..].trim(),
+        _ => t,
+    }
+}
+
 /// 注に書く形
 fn show(t: &str) -> String {
     let t = t.trim();
@@ -110,8 +119,8 @@ fn show(t: &str) -> String {
 
 /// 頭にある種類の言葉（「行列 A」「2 つのベクトル a, b」）を外す
 fn unlabelled(t: &str) -> &str {
-    const LABELS: [&str; 47] = [
-        "連立方程式", "連立不等式",
+    const LABELS: [&str; 48] = [
+        "連立方程式", "連立不等式", "不等式",
         "正方行列", "列ベクトル", "行ベクトル", "ベクトルの組", "ベクトル場", "ベクトル", "行列", "関数", "写像", "変換", "作用素", "集合", "点", "直線", "平面", "円周", "円", "楕円", "放物線", "双曲線", "曲線", "曲面", "球面",
         "事象", "確率変数", "二項関係", "関係", "グラフ", "微分形式", "形式", "数列", "部分集合", "空間", "実数", "整数", "自然数", "有理数", "複素数", "方程式", "微分方程式", "数", "組", "2つの", "3つの", "4つの",
     ];
@@ -200,6 +209,10 @@ fn listed(t: &str) -> Vec<String> {
         parts.extend(p.split(" and").map(|q| unlabelled(q).to_string()));
     }
     parts.retain(|p| !p.is_empty());
+    // 言葉の混ざった部分があれば、並びではない（「b は直交する⇒b」）
+    if parts.iter().any(|p| !clean(cut(p, &["のグラフ"]).unwrap_or(p)) && !matches!(p.as_str(), "…" | "⋯" | "..." | "@dots")) {
+        return Vec::new();
+    }
     let mut out: Vec<String> = Vec::new();
     for (k, p) in parts.iter().enumerate() {
         if !matches!(p.as_str(), "…" | "⋯" | "..." | "@dots") {
@@ -227,6 +240,15 @@ impl<'a> Sheet<'a> {
     /// 「定義 … で答えます」
     fn by(&mut self, t: impl AsRef<str>) {
         self.note(format!("定義 {} で答えます", t.as_ref()));
+    }
+
+    /// 点の行 `P(3,4)` で決めた名前なら、その組
+    fn placed(&self, t: &str) -> String {
+        let point = name_of(t).filter(|n| self.page.free(n) && self.bound(n).is_none()).and_then(|_| {
+            let head = format!("{}(", tight(t));
+            self.page.lines.iter().map(|l| tight(l)).find(|l| l.starts_with(&head) && matching(&l[head.len() - 1..]) == Some(l.len() - head.len()) && l.contains(','))
+        });
+        point.map_or_else(|| t.trim().to_string(), |l| l[tight(t).len()..].to_string())
     }
 
     /// 名前の行の右辺
@@ -283,7 +305,7 @@ impl<'a> Sheet<'a> {
         if let Some(r) = name_of(t).and_then(|n| self.bound(&n).map(str::to_string)) {
             return Self::kind_in(&r);
         }
-        let set = |t: &str| braced(t).is_some() || ["@span", "@ker", "@im", "{ker}", "{im}"].iter().any(|h| t.starts_with(h));
+        let set = |t: &str| braced(t).is_some() || matches!(tight(t).as_str(), "∅" | "ℝ" | "ℚ" | "ℤ" | "ℕ" | "ℂ") || ["@span", "@ker", "@im", "{ker}", "{im}"].iter().any(|h| t.starts_with(h));
         let row = name_of(t).and_then(|n| self.row(&n));
         if set(t) || row.is_some_and(|r| set(&r)) {
             return Kind::Set;
@@ -346,17 +368,18 @@ impl<'a> Sheet<'a> {
         type Family = fn(&mut Sheet, &Said) -> Text;
         const FAMILIES: [Family; 5] = [matrices::read, vectors::read, graphs::read, things::read, analysis::read];
         for s in sentences(t) {
-            // 「A は対称かつ正則」
-            let both: Vec<&str> = s.word.split("かつ").collect();
+            // 「A は対称かつ正則」「A は対称行列だが、直交行列でない」
+            let joined = ["であるが、", "であるが", "だが、", "だが", "であり、", "であり", "で、"].iter().fold(s.word.clone(), |t, w| t.replace(w, "かつ"));
+            let both: Vec<&str> = joined.split("かつ").filter(|w| !w.is_empty()).collect();
             if both.len() > 1 && both.iter().all(|w| w.chars().all(|c| JAPANESE(c) || c.is_ascii_alphanumeric())) {
                 let mut parts = Vec::new();
                 let whole = std::mem::replace(&mut self.whole, false);
                 for w in &both {
-                    let w = w.trim_end_matches('で').to_string();
-                    let one = Said { subject: s.subject, rest: w.clone(), word: w, no: false };
+                    let (w, no) = ending(w.trim_end_matches('で'));
+                    let one = Said { subject: s.subject, rest: w.clone(), word: w, no };
                     let found = FAMILIES.iter().find_map(|f| f(self, &one).transpose());
                     match found {
-                        Some(Ok(p)) => parts.push(format!("({p})")),
+                        Some(Ok(p)) => parts.push(format!("({})", denied(p, no))),
                         Some(Err(e)) => {
                             self.whole = whole;
                             return Err(e);
@@ -387,7 +410,7 @@ impl<'a> Sheet<'a> {
         }
         if let Some(rest) = t.strip_prefix('¬') {
             let whole = std::mem::replace(&mut self.whole, false);
-            let out = self.walk(rest)?.map(|x| format!("¬({x})"));
+            let out = self.walk(rest)?.map(|x| denied(bare(&x).to_string(), true));
             self.whole = whole;
             return Ok(out);
         }

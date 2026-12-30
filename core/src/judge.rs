@@ -45,6 +45,7 @@ mod waves;
 pub(crate) mod whole;
 mod limit_forms;
 mod linear_forms;
+mod memberships;
 mod linear_systems;
 pub(crate) mod whole_points;
 
@@ -541,6 +542,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
                     .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
                     // 極限の定義の文は、極限の正確な値で
                     .or_else(|| limit_forms::decide(f, params))
+                    // 条件で書いた関係 (x,y)∈R は、条件に開いてから
+                    .or_else(|| {
+                        let open = memberships::unfolded(f)?;
+                        decide(&open, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)))
+                    })
                     .or(ahead)
                     .unwrap_or(found.answer),
             },

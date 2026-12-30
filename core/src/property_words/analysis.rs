@@ -31,6 +31,13 @@ impl Func {
             if let Some((args, body)) = sheet.page.function(&n) {
                 return Some(Func { args, name: Some(crate::views::written(&n)), body });
             }
+            // y=x^2 の行の y
+            if let Some(body) = sheet.row(&n) {
+                return match sheet.kind(&body) {
+                    Kind::Function(args) => Some(Func { args, name: None, body }),
+                    _ => None,
+                };
+            }
         }
         // y=x^2-1 と書いた関数
         let body = t.split_once('=').filter(|(y, _)| name_of(y).is_some()).map_or(t, |(_, r)| r.trim());
@@ -89,6 +96,24 @@ fn point(f: &Func, t: &str) -> Option<Vec<String>> {
         _ => return None,
     };
     (at.len() == f.args.len() && at.iter().all(|x| clean(x) && !x.contains(['∞', '[', ']', '⦃', '∈']))).then_some(at)
+}
+
+/// 「x=±1」「x=-1,1」の、1 つずつの点
+fn points(f: &Func, t: &str) -> Option<Vec<Vec<String>>> {
+    if f.args.len() > 1 {
+        return point(f, t).map(|p| vec![p]);
+    }
+    let t = unlabelled(t);
+    let values = match t.split_once('=') {
+        Some((x, v)) if name_of(x).as_ref() == f.args.first() => v,
+        Some(_) => return None,
+        None => t,
+    };
+    if values.contains(['∞', '[', ']', '⦃', '∈']) {
+        return None;
+    }
+    let all: Vec<Vec<String>> = split(values, |c| c == ',').iter().flat_map(|v| if let Some(a) = v.strip_prefix('±') { vec![vec![a.to_string()], vec![format!("-{a}")]] } else { vec![vec![v.to_string()]] }).collect();
+    (!all.is_empty() && all.iter().all(|v| parts(&v[0]).len() == 1 && clean(&v[0]) && !v[0].contains('±'))).then_some(all)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -180,9 +205,13 @@ fn extremes(sheet: &mut Sheet, s: &Said) -> Text {
         sheet.by(format!("{} の値が {m} になる点があり、どの点でも値は {m} {by}", f.shown()));
         return Ok(Some(format!("({some}{here}={m})∧({all}{here}{sign}{m})")));
     }
-    // 「f は（[0,3] で）x=1 で極小値 -2 をとる」
-    let Some(f) = Func::read(sheet, s.subject) else { return Ok(None) };
-    let pieces: Vec<&str> = split(&s.rest, |c| matches!(c, 'で' | '、')).into_iter().filter(|p| !p.is_empty()).collect();
+    // 「f は（[0,3] で）x=1 で極小値 -2 をとる」「x=1 で f は極小値 -2 をとる」
+    let (head, rest) = match s.subject.rsplit_once('で') {
+        Some((p, f)) => (f.trim(), format!("{p}で{}", s.rest)),
+        None => (s.subject, s.rest.clone()),
+    };
+    let Some(f) = Func::read(sheet, head) else { return Ok(None) };
+    let pieces: Vec<&str> = split(&rest, |c| matches!(c, 'で' | '、')).into_iter().filter(|p| !p.is_empty()).collect();
     let Some((last, places)) = pieces.split_last() else { return Ok(None) };
     // 「において」
     let places: Vec<&str> = places.iter().map(|p| cut(p, &["において", "の上", "上"]).unwrap_or(p)).collect();
@@ -195,19 +224,23 @@ fn extremes(sheet: &mut Sheet, s: &Said) -> Text {
     if value.is_none() && !matches!(kind, Extreme::Highest | Extreme::Lowest) {
         return Ok(None);
     }
-    let (mut at, mut on) = (None, None);
+    let (mut at, mut on) = (Vec::new(), None);
     for p in places {
-        match point(&f, p) {
-            Some(x) if at.is_none() => at = Some(x),
+        match points(&f, p) {
+            Some(x) if at.is_empty() => at = x,
             _ if on.is_none() && clean(p) => on = Some(p.to_string()),
             _ => return Ok(None),
         }
     }
-    let Some(at) = at else { return Ok(None) };
-    if on.is_some() && !matches!(kind, Extreme::Highest | Extreme::Lowest) {
+    if at.is_empty() || on.is_some() && !matches!(kind, Extreme::Highest | Extreme::Lowest) {
         return Ok(None);
     }
-    attained(sheet, &f, &at, kind, value.as_deref(), on.as_deref())
+    let mut parts = Vec::new();
+    for a in &at {
+        let Some(t) = attained(sheet, &f, a, kind, value.as_deref(), on.as_deref())? else { return Ok(None) };
+        parts.push(t);
+    }
+    Ok(Some(if parts.len() == 1 { parts.remove(0) } else { parts.iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("∧") }))
 }
 
 /// 等式 `l=r` の並びが、`guard` の値の決まるどの点でも成り立つか
@@ -337,7 +370,7 @@ fn solution(sheet: &mut Sheet, s: &Said) -> Text {
         return Ok(None);
     }
     let head = unlabelled(s.subject);
-    if !clean(head) {
+    if !clean(&head.replace('と', ",")) {
         return Ok(None);
     }
     let differential = equations.iter().any(|e| e.contains('\'') || e.contains("@diff(") || e.contains("{dot_") || e.contains("{ddot_"));
@@ -350,9 +383,14 @@ fn solution(sheet: &mut Sheet, s: &Said) -> Text {
             let mut free: Vec<String> = equations.iter().filter_map(|e| Scan::new(e)).flat_map(|s| s.names()).filter(|n| sheet.page.free(n) && n != "i").collect();
             free.sort();
             free.dedup();
-            (free, parts(head))
+            let each = listed(head);
+            (free, if each.len() > 1 { each } else { parts(head) })
         }
-        [(k, _)] => (parts(&head[..*k]), parts(&head[k + 1..])),
+        [(k, _)] => {
+            let v = &head[k + 1..];
+            let each = split(v, |c| c == ',');
+            (parts(&head[..*k]), if each.len() > 1 { each.iter().map(|x| x.to_string()).collect() } else { parts(v) })
+        }
         _ => {
             // x=1, y=2
             let each: Option<Vec<(String, String)>> = split(head, |c| c == ',').iter().map(|p| p.split_once('=').map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))).collect();
@@ -362,6 +400,16 @@ fn solution(sheet: &mut Sheet, s: &Said) -> Text {
             }
         }
     };
+    // 「1 と 2 は … の解」「x=1,2 は … の解」: 1 つずつ
+    if names.len() == 1 && values.len() > 1 {
+        let mut parts = Vec::new();
+        for v in &values {
+            let one = format!("{}={v}", names[0]);
+            let Some(t) = solution(sheet, &Said { subject: &one, rest: s.rest.clone(), word: s.word.clone(), no: false })? else { return Ok(None) };
+            parts.push(format!("({t})"));
+        }
+        return Ok(Some(parts.join("∧")));
+    }
     if names.len() != values.len() || names.is_empty() || !names.iter().all(|n| name_of(n).is_some()) {
         return Ok(None);
     }
@@ -414,9 +462,14 @@ fn ode(sheet: &mut Sheet, head: &str, equations: &[String]) -> Text {
         }
         _ => return Ok(None),
     };
-    let [x] = f.args.as_slice() else { return Ok(None) };
+    // 独立変数は x か t。ほかの文字 C は、どんな定数でもよい
+    let constants: Vec<String> = f.args.iter().filter(|v| f.name.is_none() && f.args.len() > 1 && !matches!(v.as_str(), "x" | "t")).cloned().collect();
+    let own: Vec<&String> = f.args.iter().filter(|v| !constants.contains(v)).collect();
+    let [x] = own[..] else { return Ok(None) };
     let x = x.clone();
+    let f = Func { args: vec![x.clone()], ..f };
     let g = f.here();
+    let letters: Vec<String> = std::iter::once(x.clone()).chain(constants).collect();
     let mut always = Vec::new();
     let mut fixed = Vec::new();
     for e in equations {
@@ -433,10 +486,10 @@ fn ode(sheet: &mut Sheet, head: &str, equations: &[String]) -> Text {
         return Ok(None);
     }
     if fixed.is_empty() {
-        return everywhere(sheet, &always, &[x], &[g]);
+        return everywhere(sheet, &always, &letters, &[g]);
     }
     let whole = std::mem::replace(&mut sheet.whole, false);
-    let text = everywhere(sheet, &always, &[x], &[g]);
+    let text = everywhere(sheet, &always, &letters, &[g]);
     sheet.whole = whole;
     Ok(text?.map(|t| format!("({t})∧{}", fixed.iter().map(|e| format!("({e})")).collect::<Vec<_>>().join("∧"))))
 }

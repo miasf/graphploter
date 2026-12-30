@@ -46,6 +46,12 @@ fn items(sheet: &Sheet, subject: &str) -> Items {
             texts = v;
         }
     }
+    // 座標と同じ名前 x=(1,2) は、式の中では座標と読まれるので、行の組に
+    let own = |t: &String| match t.as_str() {
+        "x" | "y" | "z" if sheet.bound(t).is_none() => sheet.row(t).unwrap_or_else(|| t.clone()),
+        _ => sheet.placed(t),
+    };
+    let texts: Vec<String> = texts.iter().map(own).collect();
     let kinds = texts.iter().map(|t| sheet.kind(t)).collect();
     Items { texts, kinds }
 }
@@ -116,6 +122,17 @@ fn v_named(sheet: &Sheet, v: &str) -> bool {
 fn independence(sheet: &mut Sheet, v: &Items, yes: bool) -> Result<String, String> {
     let c = sheet.coefficients(v.texts.len(), &v.refs())?;
     let complex = v.texts.iter().any(|t| sheet.complex(t));
+    // 複素数の成分があれば、係数も複素数。並べた行列の階数で
+    if complex && v.vectors() {
+        let rows: Option<Vec<String>> = v.texts.iter().map(|t| {
+            let r = name_of(t).and_then(|n| sheet.row(&n)).unwrap_or_else(|| t.clone());
+            r.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::to_string)
+        }).collect();
+        let Some(rows) = rows else { return Err("複素数の成分をもつベクトルは、(1, i) のように成分を並べた行で決めてください".into()) };
+        let n = rows.len();
+        sheet.by(format!("すべては 0 でない複素数の係数で一次結合が 0 になるものが{}（並べた行列の階数が {n}{} と同じ）", if yes { "無い" } else { "ある" }, if yes { "" } else { " より小さいこと" }));
+        return Ok(format!("@rank ⟦{}⟧{}{n}", rows.join(";"), if yes { "=" } else { "<" }));
+    }
     let range = if complex { "∈ℂ" } else { "" };
     let (sum, said) = match functions(sheet, v) {
         Some((texts, free)) => (format!("({}{}=0)", quantified(false, &free, ""), combination(&c, &texts)), format!("どの {} でも ", free.join(", "))),
@@ -164,7 +181,10 @@ fn joined(parts: Vec<String>) -> String {
 }
 
 fn basis(sheet: &mut Sheet, s: &Said, word: &str) -> Text {
-    let Some(rest) = cut(&s.rest, &[word]) else { return Ok(None) };
+    // 「ℝ^2 の基底」・is a basis of ℝ^2
+    let english = s.rest.trim_start_matches(['a', ' ']).strip_prefix("basis").map(|r| r.trim().strip_prefix("of").or_else(|| r.trim().strip_prefix("for")).unwrap_or(r).trim());
+    let of_space = english.filter(|r| !r.is_empty()).map(|r| format!("{r} の"));
+    let Some(rest) = of_space.as_deref().or_else(|| cut(&s.rest, &[word])) else { return Ok(None) };
     let orthonormal = cut(rest, &["正規直交"]);
     let rest = orthonormal.unwrap_or(rest);
     let v = items(sheet, s.subject);
@@ -189,6 +209,9 @@ fn basis(sheet: &mut Sheet, s: &Said, word: &str) -> Text {
     // 成分の数が違えば、そもそも元でない
     if let (Some(n), Some(Kind::Vector(m))) = (place.1, v.kinds.iter().find(|k| **k != Kind::Vector(place.1.unwrap_or(0)))) {
         return sheet.verdict(false, &format!("成分が {m} 個のベクトルは、ℝ^{n} の元ではありません")).map(Some);
+    }
+    if orthonormal.is_some() {
+        real(sheet, &v)?;
     }
     let notes = sheet.notes.len();
     let mut parts = if orthonormal.is_some() { let mut p = pairwise(&v); p.extend(v.texts.iter().map(|t| format!("{0}*{0}=1", wrap(t)))); p } else { vec![independence(sheet, &v, true)?] };
@@ -350,7 +373,7 @@ pub(super) fn read(sheet: &mut Sheet, s: &Said) -> Text {
         return if v.kinds.iter().any(|k| matches!(k, Kind::Set | Kind::Unknown)) { Ok(None) } else { independence(sheet, &v, is(word, &INDEPENDENT)).map(Some) };
     }
     for w in ["基底をなす", "基底", "basis"] {
-        if s.word.ends_with(w) {
+        if s.word.ends_with(w) || w == "basis" && s.word.trim_start_matches('a').starts_with(w) {
             if let Some(x) = basis(sheet, s, w)? {
                 return Ok(Some(x));
             }
