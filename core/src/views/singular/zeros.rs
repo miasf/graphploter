@@ -71,7 +71,7 @@ pub(crate) fn partial(p: &MPoly, k: usize) -> MPoly {
 }
 
 /// 係数を、公約数の無い整数にして、先頭を正に
-fn tidy(p: &MPoly) -> MPoly {
+pub(super) fn tidy(p: &MPoly) -> MPoly {
     let Some(lead) = p.t.values().last() else { return p.clone() };
     let l = p.t.values().fold(Int::ONE, |l, c| lcm(&l, &Int::from(c.denominator().clone())));
     let whole = p.scale(&Rat::from(l));

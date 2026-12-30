@@ -23,7 +23,8 @@ mod blowup;
 mod family;
 mod germ;
 mod link;
-pub(super) mod ports;
+pub(crate) mod numbers;
+pub(crate) mod ports;
 mod smoothing;
 mod words;
 mod zeros;
@@ -62,6 +63,22 @@ struct Memory {
 thread_local! {
     static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
     static SOLVED: RefCell<Vec<(MPoly, bool, Zeros)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 覚えている行。落とすと、[`kept`] を呼んだときの中身に戻る
+pub(crate) struct Kept(Option<Memory>);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        if let Some(m) = self.0.take() {
+            MEMORY.with(|x| *x.borrow_mut() = m);
+        }
+    }
+}
+
+/// 一覧をもう一度開く間（[`crate::complex_rows::Page::with`]）、今の一覧の行をよけておく
+pub(crate) fn kept() -> Kept {
+    Kept(Some(MEMORY.with(|m| std::mem::take(&mut *m.borrow_mut()))))
 }
 
 /// 一覧 `src` とこれから読む行 `rows` の、名前だけで書いた関数・特異点の集合を開く。返すのは書き直した `src`（変わらなければ None）

@@ -235,7 +235,9 @@ fn rank_wording_matches_rank_line() {
             assert!(note.starts_with("数値の階数。特異値 "), "{line}");
             assert!(t.contains("階数 ≈ 1: ") && t.contains(&format!("（単射でも全射でもない。{note}）")), "{t}");
         } else {
-            assert_eq!(line, "rank = 1（高さがこの値の平面）");
+            // 小数で決めた階数には、値は「=」のまま、使った境目を書く
+            let basis = if how == "rounding" { "階数は小数で決めた。最大の特異値の 10⁻⁹ 倍以下の特異値を 0 とみなす。" } else { "" };
+            assert_eq!(line, format!("rank = 1（{basis}高さがこの値の平面）"));
             assert!(t.contains("階数 1: ") && t.contains("（単射でも全射でもない）") && !t.contains("≈ 1"), "{t}");
         }
     }

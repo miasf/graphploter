@@ -374,7 +374,7 @@ fn cut(row: &Row, t: &Target) -> Scene {
         None => chosen(row).unwrap_or_else(|| small(t, &f, branches, &stop)),
     };
     let lens = Lens::new(row);
-    let (mut s, loops) = link::picture(&t.terms, r, &t.vars, &|p, n| lens.stereo(p, n, r));
+    let (mut s, loops) = link::picture(&t.terms, r, &t.vars, &|p, n| lens.stereo(p, n, r), &[]);
     let Some((loops, flat)) = loops else {
         s.note("絡み数の積分: 曲線を追跡できなかったので、計算していません");
         return s;

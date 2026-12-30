@@ -220,7 +220,7 @@ thread_local! {
 }
 
 /// 注の頭に付ける印: ほかの段が行をさらに書き直しても、引き継ぐ注（画面には出さない）
-const OWN: char = '\u{2060}';
+pub(crate) const OWN: char = '\u{2060}';
 
 /// 書き直した行 `from` を、後の段が `to` に替えたとき、印のある注と、使った名前・商の上の写像を引き継ぐ
 pub(crate) fn follow(from: &[String], to: &[String]) {

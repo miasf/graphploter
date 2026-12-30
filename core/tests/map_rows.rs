@@ -144,7 +144,7 @@ fn integrals_over_a_named_region() {
     check(&table);
 }
 
-/// 像そのものの面積: 近似の一致は「真」と言わず、離れていれば偽
+/// 像そのものの面積: 正確に求まらなければ、近似の一致は「真」と言わず、離れていれば偽
 #[test]
 fn areas_of_images() {
     let area = |defs: &[&str], row: &str| defs.iter().fold(Sets::new(), |s, d| s.def(d)).read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
@@ -152,14 +152,15 @@ fn areas_of_images() {
     let cube = ["f(z)=z^(3)", "D= ⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄"];
     let uneven = ["F(u,v)=(u^(2),v)", "D=⦃(x,y)∣(x,y)∈[-1,2]×[0,1]⦄"];
     for (defs, row, want) in [
-        (&fold, "{Area} (F(D))", "≈ 1（近似）"),
-        (&fold, "{lambda} (F(D))", "≈ 1（近似）"),
+        // 成分がそれぞれ 1 つの文字だけの写像は、像が長方形なので正確に（varieties/folds.rs）
+        (&fold, "{Area} (F(D))", "面積 1"),
+        (&fold, "{lambda} (F(D))", "面積 1"),
         (&fold, "@intset((x,y),(x,y)∈F(D); {d_A})(1)", "≈ 1（近似）"),
         (&uneven, "@intset((x,y),(x,y)∈F(D); {d_A})(1)", "≈ 4（近似）"),
         // ∬x = [0,4] で 8
         (&uneven, "@intset((x,y),(x,y)∈F(D); {d_A})(x)", "≈ 8（近似）"),
         (&cube, "{Area} (f(D))", "≈ 3.141"),
-        (&fold, "{Area} (F(D))=1", "近似では一致します"),
+        (&fold, "{Area} (F(D))=1", "成り立つ（真）"),
         (&fold, "{Area} (F(D))=2", "成り立たない（偽）"),
         (&cube, "{Area} (f(D))= pi", "近似では一致します"),
         (&cube, "{Area} (f(D))=3 pi", "成り立たない（偽）"),

@@ -2587,6 +2587,7 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                     ("det", Ok(Some(m))) => det_text(&m, v),
                     _ => match inner.map(|e| numeric(e)) {
                         Some(Ok(Some(m))) if !rank_note(&m).is_empty() => (format!("≈ {}", format_number(v)), format!("{}。", rank_note(&m))),
+                        Some(Ok(Some(m))) if !rank_basis(&m).is_empty() => (format!("= {}", format_number(v)), format!("{}。", rank_basis(&m))),
                         _ => (format!("= {}", format_number(v)), String::new()),
                     },
                 };
@@ -2994,6 +2995,16 @@ pub(crate) fn rank_note(m: &crate::linalg::Matrix) -> String {
     }
 }
 
+/// 階数を小数で決めたときの、使ったしきい値の文。[`rank_note`] が出るときはその文（しきい値も書いてある）。
+/// 分数で正確に決めたとき・行か列が 1 つだけ（0 かどうかだけ）のときは空
+fn rank_basis(m: &crate::linalg::Matrix) -> String {
+    let note = rank_note(m);
+    if !note.is_empty() || m.rows.min(m.cols) < 2 || matches!(m.reduce_judged().1, crate::linalg::RankHow::Exact) {
+        return note;
+    }
+    "階数は小数で決めた。最大の特異値の 10⁻⁹ 倍以下の特異値を 0 とみなす".into()
+}
+
 /// 部分空間の式: 張るベクトル basis・方程式の係数 eqs（どちらも見やすくして出す）
 fn span_formula(name: &str, ambient: usize, basis: &[Vec<f64>], eqs: &[Vec<f64>]) -> String {
     let names: Vec<String> = (0..ambient).map(coord_name).collect();
@@ -3046,7 +3057,7 @@ fn subspace(name: &str, m: &crate::linalg::Matrix, ker: bool, params: &Params, s
     let mut basis = crate::linalg::orthonormalize(if ker { m.null_basis_of(&red) } else { m.pivot_columns_of(&red) });
     basis.iter_mut().for_each(|b| b.resize(n, 0.0));
     let k = basis.len();
-    let note = rank_note(m);
+    let note = if ker { rank_basis(m) } else { rank_note(m) };
     crate::expand::set_kind(format!("{formula}（{}{}）", dim_word(k), if note.is_empty() { String::new() } else { format!("。{note}") }));
     let reach = crate::expand::reach();
     let names = ["u", "v", "t"];

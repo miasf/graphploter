@@ -203,6 +203,7 @@ mod injective;
 mod saturated;
 mod specks;
 mod touching;
+mod varieties;
 mod unit_roots;
 mod unresolved;
 mod perfect_square;

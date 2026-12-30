@@ -26,12 +26,12 @@ pub(super) type Made = (usize, Vec<Table>);
 const KEPT: usize = 6;
 
 /// 写す道具と、表示範囲
-struct Board<'a, 'b> {
-    row: &'a Row<'b>,
+pub(super) struct Board<'a, 'b> {
+    pub(super) row: &'a Row<'b>,
     view: crate::mesh::View,
     lo: f64,
     hi: f64,
-    half: f64,
+    pub(super) half: f64,
 }
 
 impl Board<'_, '_> {
@@ -43,7 +43,7 @@ impl Board<'_, '_> {
     }
 
     /// 実の座標の点の像
-    fn put(&self, q: &[f64]) -> P3 {
+    pub(super) fn put(&self, q: &[f64]) -> P3 {
         let own: Vec<f64> = (0..self.row.space.dims).map(|k| q.get(k).copied().unwrap_or(0.0)).collect();
         let mut p = self.view.apply(&own);
         if self.row.flat {
@@ -52,7 +52,7 @@ impl Board<'_, '_> {
         p
     }
 
-    fn at(&self, p: &[Z]) -> P3 {
+    pub(super) fn at(&self, p: &[Z]) -> P3 {
         self.put(&flat(p))
     }
 
@@ -74,7 +74,7 @@ impl Board<'_, '_> {
     }
 
     /// 画面の軸が元の座標そのもののとき、点をつかんで ⚙ の値を書き換える
-    fn handle(&self, at: P3, keys: &dyn Fn(usize) -> Option<usize>) -> Option<InputPoint> {
+    pub(super) fn handle(&self, at: P3, keys: &dyn Fn(usize) -> Option<usize>) -> Option<InputPoint> {
         let write = self.view.rows.each_ref().map(|(c, r)| {
             let on: Vec<usize> = (0..r.len()).filter(|k| r[*k].abs() > 1e-12).collect();
             if self.view.hidden.is_empty() && *c == 0.0 && on.len() == 1 && r[on[0]] == 1.0 { keys(on[0]).map_or(Write::None, |k| Write::Setting(POINT[k].into())) } else { Write::None }
@@ -89,7 +89,7 @@ fn runs(list: impl IntoIterator<Item = [P3; 2]>) -> Vec<P3> {
 }
 
 /// 網の面の三角形
-fn faces(b: &Board, list: &[[Point; 3]]) -> Vec<P3> {
+pub(super) fn faces(b: &Board, list: &[[Point; 3]]) -> Vec<P3> {
     list.iter().flatten().map(|p| b.at(p)).collect()
 }
 
@@ -103,6 +103,9 @@ pub(super) fn scene(row: &Row, t: &Target, mode: &str) -> Drawn {
         "size" => own(size(&b, t)),
         "way" => way(&b, t),
         "solve" => own(solve(&b, t)),
+        "parts" => own(super::local::parts(&b, t)),
+        "normal" => own(super::local::normal(&b, t)),
+        "cone" => own(super::local::cone(&b, t)),
         _ => own(infinity(&b, t)),
     }
 }
@@ -112,7 +115,7 @@ fn split_text(t: &Target) -> String {
     t.faces().iter().enumerate().map(|(k, f)| format!("{f} = {} + i{}", t.names[0][k], t.names[1][k])).collect::<Vec<_>>().join(", ")
 }
 
-fn solver(t: &Target) -> &dyn Solve {
+pub(super) fn solver(t: &Target) -> &dyn Solve {
     match &t.poly {
         Some(p) => p,
         None => &t.written,
@@ -227,7 +230,7 @@ fn example(b: &Board, t: &Target) -> Option<Vec<Z>> {
     })
 }
 
-fn named_point(t: &Target, p: &[Z]) -> String {
+pub(super) fn named_point(t: &Target, p: &[Z]) -> String {
     let names = t.faces();
     format!("({}) = {}", names.join(", "), tuple(p.iter().map(|c| number(*c))))
 }
@@ -267,7 +270,7 @@ enum Source<'a> {
     Samples(&'a dyn Field),
 }
 
-fn length(q: &[f64]) -> f64 {
+pub(super) fn length(q: &[f64]) -> f64 {
     q.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
@@ -483,8 +486,14 @@ fn size(b: &Board, t: &Target) -> Scene {
 // 接ベクトル
 // ---------------------------------------------------------------------------
 
-fn curve_sheets(b: &Board, f: &dyn Solve) -> sheets::Sheets {
+pub(super) fn curve_sheets(b: &Board, f: &dyn Solve) -> sheets::Sheets {
     sheets::sheets(f, b.half, if b.row.coarse { 30 } else { 64 }, &mut || false).unwrap_or_default()
+}
+
+/// ⚙ の点（決めていなければ、初めの点）
+pub(super) fn guess_at(b: &Board, n: usize) -> Vec<Z> {
+    let start = [1.0, 0.5, 0.5, 1.0, 0.3, 0.7];
+    (0..n).map(|k| z(b.setting(2 * k, start[2 * k]), b.setting(2 * k + 1, start[2 * k + 1]))).collect()
 }
 
 fn way(b: &Board, t: &Target) -> Drawn {
@@ -496,8 +505,7 @@ fn way(b: &Board, t: &Target) -> Drawn {
         let s = curve_sheets(b, solver(t));
         out.fill(Layer::new(Role::Main, &faces(b, &s.parts.concat())).sheets(4).named("零点の集合"));
     }
-    let start = [1.0, 0.5, 0.5, 1.0, 0.3, 0.7];
-    let guess: Vec<Z> = (0..n).map(|k| z(b.setting(2 * k, start[2 * k]), b.setting(2 * k + 1, start[2 * k + 1]))).collect();
+    let guess = guess_at(b, n);
     let drawn = |scene| Drawn { scene, under: !own };
     let Some(p) = settled(f, &guess) else {
         out.note("点: ⚙ の点の近くに、零点を見つけられなかった");

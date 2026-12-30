@@ -22,6 +22,11 @@ pub(crate) fn with_values(e: &Expr, vars: &[String], params: &Params) -> Option<
     words::with_values(e, vars, params)
 }
 
+/// 「左 − 右」が球面の式なら、その半径（正でなければ中が None）
+pub(crate) fn sphere(e: &Expr, vars: &[String; 2], params: &Params) -> Option<Option<f64>> {
+    link::radius(e, vars, params)
+}
+
 pub(crate) fn decimal(v: f64) -> String {
     words::decimal(v)
 }
