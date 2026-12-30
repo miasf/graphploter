@@ -156,3 +156,20 @@ fn vectors_between_points() {
     // ほかの段の英語の言葉を、数の主張と読まない
     says(&["[0,1]×[0,1] iscompact"], &["成り立つ（真）"]);
 }
+
+/// 定義の中だけにあるスライダーも、行が使ったスライダーに数える（数えないと、動かしても前の値の答えが画面に残る）
+#[test]
+fn sliders_inside_definitions_are_counted() {
+    for rows in [
+        &["A=⟦1,1;0,a⟧", "A は対角化可能"][..],
+        &["A=⟦1,1;0,a⟧", "A は対称行列"],
+        &["f(x)= sin (ax)", "f は y''=-4y の解"],
+        &["u(x,y)=x^(2)-ay^(2)", "u は調和関数"],
+        &["B=⟦1,1;0,a⟧", "A=B+B", "A は対角化可能"],
+        &["v_1=(1,a)", "v_2=(1,2)", "v_1,v_2 は一次独立"],
+    ] {
+        let s = Sheet::new(rows).set("line", true).param("a", 2.0).param("b", 3.0);
+        let used = s.mesh(rows.len() - 1).used_params();
+        assert_eq!(used, "a", "{rows:?}");
+    }
+}

@@ -519,8 +519,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && *l != old).collect();
         let mut sheet = Sheet { page: Page { lines, params }, scope: Vec::new(), notes: Vec::new(), whole: true };
         let Some(new) = sheet.walk(&old)? else { continue };
-        let names: Vec<String> = Scan::new(&old).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| sheet.page.taken(n)).collect();
-        out.uses.extend(names);
+        // 定義の中だけにあるスライダーも（計算した答えの行には式が残らないので、数えないと、動かしても前の値の答えが残る）
+        out.uses.extend(sheet.reached(&old).into_iter().filter(|n| sheet.page.taken(n)));
         out.notes.extend(sheet.notes.iter().map(|n| (k, n.clone())));
         // 計算した答えには、使ったスライダーの値を書く
         let new = match new.strip_prefix(VERDICT) {
@@ -535,8 +535,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
 }
 
 impl Sheet<'_> {
-    /// 行と、行が使う定義の中のスライダー「（k = 2 のとき）」
-    fn sliders(&self, line: &str) -> String {
+    /// 行の名前と、その定義をたどって出てくる名前
+    fn reached(&self, line: &str) -> Vec<String> {
         let mut names = Scan::new(line).map(|s| s.names()).unwrap_or_default();
         let mut k = 0;
         while k < names.len() {
@@ -545,7 +545,12 @@ impl Sheet<'_> {
             found.into_iter().for_each(|n| if !names.contains(&n) { names.push(n) });
             k += 1;
         }
-        let when: Vec<String> = names.iter().filter_map(|n| self.page.params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
+        names
+    }
+
+    /// 行と、行が使う定義の中のスライダー「（k = 2 のとき）」
+    fn sliders(&self, line: &str) -> String {
+        let when: Vec<String> = self.reached(line).iter().filter_map(|n| self.page.params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
         if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) }
     }
 }

@@ -25,6 +25,10 @@ fn members(sheet: &Sheet, t: &str) -> Option<Vec<String>> {
     if text == "∅" {
         return Some(Vec::new());
     }
+    // 1 つだけの波括弧 {1} は、小数部分の記号で届く
+    if let Some(one) = text.strip_prefix("@fracpart(").and_then(|t| t.strip_suffix(')')) {
+        return Some(vec![tight(one)]);
+    }
     let inner = braced(&text)?;
     if !outside(inner, |c| c == '∣').is_empty() {
         return None;
