@@ -49,6 +49,8 @@ pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>) {
 /// つないだ文の形
 #[derive(Debug, PartialEq)]
 enum Plan {
+    /// 中の文と同じ（全体を括弧でくくった文）
+    Whole(String),
     /// 中の文が真なら偽
     Not(String),
     And(Vec<String>),
@@ -60,6 +62,7 @@ enum Plan {
 /// 文の、いちばん外の形。量化・並べた文・定義のあるものは、どこまでが 1 つの文かが決まらないので見ない
 fn plan(text: &str) -> Option<Plan> {
     let t = crate::views::set_of_sets::bare(text);
+    let wrapped = t.len() < text.trim().len();
     if let Some(inner) = t.strip_prefix('¬').map(str::trim_start).filter(|r| r.starts_with('(') && crate::views::set_of_sets::round(r) == Some(r.len() - 1)) {
         return Some(Plan::Not(inner[1..inner.len() - 1].trim().into()));
     }
@@ -108,6 +111,7 @@ fn plan(text: &str) -> Option<Plan> {
     }
     match at.as_slice() {
         [(_, '≠')] => two('≠').map(|[a, b]| Plan::Not(format!("{a}={b}"))),
+        [_, ..] if wrapped => Some(Plan::Whole(t.into())),
         _ => None,
     }
 }
@@ -130,6 +134,7 @@ fn verdict(kind: &str) -> Option<bool> {
 /// 部分の答えから言える真偽と、その理由
 fn derived(p: &Plan, of: &mut dyn FnMut(&str) -> Option<bool>) -> Option<(bool, &'static str)> {
     match p {
+        Plan::Whole(a) => of(a).map(|v| (v, "括弧の中の文と同じ")),
         Plan::Not(a) => (of(a) == Some(true)).then_some((false, "否定する前の文が真")),
         Plan::And(v) => {
             let mut all = true;
@@ -158,6 +163,8 @@ fn derived(p: &Plan, of: &mut dyn FnMut(&str) -> Option<bool>) -> Option<(bool, 
 
 /// 部分 1 つを、1 つだけの行として読んだ真偽
 fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> Option<bool> {
+    // `(文)` は、括弧の無い文と同じ（括弧の付いたままでは、行として読めない）
+    let text = crate::views::set_of_sets::bare(text);
     if depth < DEPTH {
         if let Some((v, _)) = plan(text).and_then(|p| derived(&p, &mut |t| part(t, src, params, space, depth + 1))) {
             return Some(v);
@@ -208,6 +215,7 @@ mod tests {
         let s = String::from;
         assert_eq!(plan("¬(a=b)"), Some(Plan::Not(s("a=b"))));
         assert_eq!(plan("(a≠b)"), Some(Plan::Not(s("a=b"))));
+        assert_eq!(plan("(a=b)"), Some(Plan::Whole(s("a=b"))));
         assert_eq!(plan("a=1∧b=2∨c=3"), Some(Plan::Or(vec![s("a=1∧b=2"), s("c=3")])));
         assert_eq!(plan("a=1∧b=2⇒c=3"), Some(Plan::Then(s("a=1∧b=2"), s("c=3"))));
         assert_eq!(plan("¬(a=1)∧b=2"), Some(Plan::And(vec![s("¬(a=1)"), s("b=2")])));

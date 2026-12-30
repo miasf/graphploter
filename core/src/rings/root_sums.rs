@@ -110,8 +110,13 @@ pub(crate) fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Resu
                 (v.clone(), crate::views::unwritten(&v), 'ℂ', left, right)
             }
         };
-        // 中身は、1 つの積まで（和なら括弧が要る）
+        // 中身は、1 つの積まで（和なら括弧が要る）。和の全体を包む括弧 `(Σ x)+1` の閉じ括弧も越えない
         let rest = &out[end + 1..];
+        let mut depth = 0i32;
+        let rest = &rest[..rest.char_indices().find(|(_, c)| {
+            depth += i32::from("([⦃⟦{".contains(*c)) - i32::from(")]⦄⟧}".contains(*c));
+            depth < 0
+        }).map_or(rest.len(), |p| p.0)];
         let stop = outside(rest, |c| "=≠<>≤≥+-,∧∨⇒⇔".contains(c)).into_iter().find(|(k, c)| !(matches!(c, '-' | '+') && rest[..*k].trim().is_empty())).map_or(rest.len(), |p| p.0);
         let value = value(&reader, &z, field, (&left, &right), &crate::views::unwritten(&v), rest[..stop].trim(), sum, &without);
         match value {
@@ -180,6 +185,10 @@ mod tests {
         // 根の 2 乗の和 1² − 2·(−1)
         assert_eq!(read("@sumset((f,x); f(x)=0) x^(2)"), "(3)");
         assert_eq!(read("@sumset(x; f(x)=0) x"), "(1)");
+        // 括弧で包んだ和（前は中身を読めずに、整数の番号の和 0 になった）
+        assert_eq!(read("(@sumset(x; x^(2)-x-1=0) x)+1"), "((1))+1");
+        assert_eq!(read("((@sumset(x; x^(2)-2=0) x^(2))/(2))=2"), "(((4))/(2))=2");
+        assert_eq!(read("abs(@prodset(x; x^(2)-x-1=0) x)"), "abs((-1))");
         // 整数の番号・不等式・合同は、今までどおり
         for l in ["@sumset(k; k^(2)=2) k^(2)", "@sumset(x; x^(2)<=2) x^(2)", "@sumset(x; mod((x)-(1),3)=0,1<=x<=9) x", "@sumset(n; 2n=6) n"] {
             assert_eq!(read(l), l);

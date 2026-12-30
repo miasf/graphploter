@@ -783,6 +783,10 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
                 Func::Digamma => memo(&|| super::consts::digamma(q, p)),
                 _ => {
                     let n = super::num::as_int(q).and_then(|n| i64::try_from(&n).ok()).filter(|n| *n >= 2).ok_or_else(|| Undecided::Domain("ζ の引数".into()))?;
+                    // ζ(n) − 1 ≈ 2^{−n} が、この精度では見えない。1 と答えると、厳密値の推定が「1」になる
+                    if n > p as i64 {
+                        return Err(Undecided::Precision);
+                    }
                     memo(&|| super::consts::zeta(n as u64, p))
                 }
             };

@@ -1014,6 +1014,12 @@ impl Defs {
         let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
+        // 表の中身も「たどれない集合」にする。`set_def` を通らずに表をたどる段が、輪を枝分かれしながら何億回も回らないように
+        for (n, reason) in &out.broken {
+            if let Some(Def::Set(s)) = out.map.get_mut(n) {
+                *s = cycles::broken(reason);
+            }
+        }
         out
     }
 
