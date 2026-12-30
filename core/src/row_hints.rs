@@ -28,11 +28,17 @@ fn undefined_family(source: &str, v: &str, params: &Params) -> Option<String> {
             return None;
         }
         let end = s.close(k + 2)?;
+        // 組合せ・順列の C_n^r・P_n^r・A_n^r
+        if matches!(a.as_str(), "C" | "P" | "A") && s.tok(end + 1) == Some(&Tok::Caret) {
+            return None;
+        }
         let index = s.chars(s.end(k + 2), s.start(end));
         let own = Scan::new(&index)?.names().iter().any(|n| n == v);
+        // 番号を数で書いた行 a_1 = (1,2)・P_0 = (0,0) があれば、足りないのは n の値
+        let listed = known.iter().any(|p| p.strip_prefix(a.as_str()).is_some_and(|r| { let r = r.trim_start_matches(['_', '(', '{']); !r.is_empty() && r.trim_end_matches([')', '}']).bytes().all(|b| b.is_ascii_digit()) }));
         // 番号の付いた数だけがある（初項だけの漸化式）なら、足りないのは別の行
         let starts = params.keys().any(|p| p.strip_prefix(a.as_str()).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit())));
-        (own && !starts && !known.contains(a) && !params.contains_key(a) && crate::expand::seq_def(a).is_none() && !crate::expand::is_defined(a) && !crate::views::families::is_family(a)).then(|| a.clone())
+        (own && !starts && !listed && !known.contains(a) && !params.contains_key(a) && crate::expand::seq_def(a).is_none() && !crate::expand::is_defined(a) && !crate::views::families::is_family(a)).then(|| a.clone())
     })
 }
 
@@ -61,7 +67,8 @@ pub(crate) fn explain(source: &str, params: &Params, err: String) -> String {
         }
         if let Some(a) = undefined_family(source, v, params) {
             let (a, v) = (screen_name(&a), screen_name(v));
-            return format!("{a}_{v} が決まっていません。数の列なら {a}_{v} = … の行を、集合の列なら {a}_{v} = {{…}} の行を足してください");
+            // 頭の文は、画面がスライダーのボタンに使う
+            return format!("{err}。{a}_{v} が決まっていません。数の列なら {a}_{v} = … の行を、集合の列なら {a}_{v} = {{…}} の行を足してください");
         }
         if let Some(sign) = bound_by(source, v) {
             // 頭の文は、画面がスライダーのボタンに使う

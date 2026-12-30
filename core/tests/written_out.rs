@@ -257,9 +257,8 @@ fn letters_used_only_as_complex_numbers() {
         ("⦃Re(z)∣abs(z)=1⦄=[-1,1]", true),
         ("⦃Re(z)∣abs(z)=1⦄=[0,1]", false),
     ]);
-    // 答えは決められなくてもよいが、z を実数と読んで「偽」と言わない
-    let log = kind(&["⦃{Log} z∣abs(z)=1⦄=⦃i y∣-pi<y<=pi⦄"]);
-    assert!(log.contains("複素数") && !log.contains("（偽）"), "{log}");
+    // 主値の対数の像（z を実数と読んで「偽」と言わない）
+    all_judged(&[("⦃{Log} z∣abs(z)=1⦄=⦃i y∣-pi<y<=pi⦄", true), ("⦃{Log} z∣abs(z)=1⦄=⦃i y∣-pi<y<pi⦄", false)]);
     // 印の無い集合と、大小を書いた文字は、実数のまま
     assert!(!kind(&["⦃z∣abs(z)<2⦄"]).contains("複素"), "{}", kind(&["⦃z∣abs(z)<2⦄"]));
     assert!(!kind(&["⦃e^(i z)∣0<=z<=pi⦄"]).contains("複素数（z"), "{}", kind(&["⦃e^(i z)∣0<=z<=pi⦄"]));

@@ -58,6 +58,17 @@ fn interval(r: &str) -> String {
     format!("⦃x∣x∈({r})⦄")
 }
 
+/// 中身の `A_(v)` が、集合の個数・長さ $\lvert A_v\rvert$・$\lambda(A_v)$ としてだけ使われているか
+fn measured(body: &str, a: &str, v: &str, sheet: &Sheet) -> bool {
+    let vectors = sheet.others.iter().filter_map(|l| l.split_once('=')).any(|(h, r)| name_of(h).and_then(|n| Some(n.strip_prefix(a)?.parse::<i64>().is_ok())) == Some(true) && pair(r.trim()));
+    let tight: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+    let name = format!("{}_({})", crate::views::written(a).trim(), crate::views::written(v).trim());
+    let norm = format!("abs({name})");
+    let sized = [format!("{{lambda}}({name})"), format!("{{mu}}({name})")];
+    let uses = |t: &str| tight.matches(t).count();
+    uses(&name) == sized.iter().map(|t| uses(t)).sum::<usize>() + if vectors { 0 } else { uses(&norm) }
+}
+
 /// 番号の動く値の並び
 fn values(head: &str, inner: &str, page: &Page) -> Option<(String, Vec<String>)> {
     let letter = |t: &str| name_of(t).or_else(|| (t.trim() == "i").then(|| "i".to_string()));
@@ -102,6 +113,10 @@ fn one(line: &str, sheet: &Sheet) -> Result<Option<String>, String> {
         let Some((v, list)) = values(head, &line[open + 1..close], &page) else { continue };
         let own = families(body, &v, sheet);
         if own.is_empty() || !mentions(body, &v) {
+            continue;
+        }
+        // 和と積の中で開くのは、集合の大きさ |A_k|・λ(A_k)。a_1=(1,2) などのベクトルの和 Σ a_k は、今までの道で
+        if matches!(sign, "+" | "*") && !own.iter().all(|a| measured(body, a, &v, sheet)) {
             continue;
         }
         for a in &own {

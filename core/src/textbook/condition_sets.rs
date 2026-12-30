@@ -7,7 +7,7 @@
 use super::{Read, Sheet};
 use crate::generic::Scan;
 use crate::parser::Tok;
-use crate::views::set_of_sets::{matching, outside, split};
+use crate::views::set_of_sets::{matching, name_of, outside, split};
 use crate::views::written;
 
 /// 条件だけの波括弧の、中身の（始め, 終わり）
@@ -49,6 +49,16 @@ fn applied(inner: &str, sheet: &Sheet, letters: &mut Option<Vec<String>>) -> Opt
     Some(out)
 }
 
+/// グラフの行 $y=\dots$・$z=\dots$・$F(x)=\dots$ の、外で動く文字
+fn moving(line: &str) -> Vec<String> {
+    let Some((head, _)) = line.split_once('=') else { return Vec::new() };
+    match head.trim() {
+        "y" => vec!["x".into()],
+        "z" => vec!["x".into(), "y".into()],
+        h => h.strip_suffix(')').and_then(|h| h.split_once('(')).filter(|(n, _)| name_of(n).is_some()).map_or(Vec::new(), |(_, a)| split(a, |c| c == ',').into_iter().filter_map(name_of).collect()),
+    }
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let found = conditions(line);
     if found.is_empty() {
@@ -66,6 +76,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let n = if used("z") { 3 } else if used("y") { 2 } else { 1 };
         ["x", "y", "z"][..n].iter().map(|c| c.to_string()).collect()
     });
+    // y = μ({f > x}) の x は、外で動く文字。点の文字を x にすると f(x) > x になってしまうので、読まない
+    let outer = moving(line);
+    if found.iter().any(|(a, b)| Scan::new(&line[*a..*b]).is_some_and(|s| s.names().iter().any(|n| outer.contains(n) && letters.contains(n)))) {
+        return Ok(None);
+    }
     // 条件が点の文字を 1 つも使わない集合・スライダーと同じ名前は、読まない
     if letters.iter().any(|l| sheet.params.contains_key(l)) || texts.iter().any(|t| !Scan::new(t).is_some_and(|s| s.names().iter().any(|n| letters.contains(n)))) {
         return Ok(None);

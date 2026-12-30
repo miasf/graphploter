@@ -223,6 +223,13 @@ fn uniform_limits_on_one_side_of_a_fold() {
     assert!(read(&f, "f_(n) は x<=0 で abs(x) に一様収束する").contains("（偽）"));
 }
 
+/// 点を書いていない集合の測度（グラフの行 y = μ({f > x}) の x は `view_layers.rs`）
+#[test]
+fn measures_of_sets_without_a_point() {
+    assert!(read(&["f(x)=x^(2)", "mu = @restrict({lambda},[0,1])"], "mu (⦃f>1/4⦄)=1/2").contains("（真）"));
+    assert!(read(&["f(x)=x^(2)", "mu = @restrict({lambda},[0,1])"], "mu (⦃f>1/4⦄)=0").contains("（偽）"));
+}
+
 /// f(z) = z^k g(z) の g を決める行が無いとき、g(0) を数の文字と読んで反例を答えない
 #[test]
 fn a_factor_without_a_row_is_not_a_number() {
