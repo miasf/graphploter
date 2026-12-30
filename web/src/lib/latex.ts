@@ -4870,6 +4870,27 @@ class Converter {
   }
 
   /**
+   * 今の位置から `close` までの波括弧が、条件だけを書いた集合 \{f=0\}・\{f=0,\ g>0\} か: どの並びにも関係の記号があり、隣が集合の記号
+   * （⊂・∩・\bigcap の番号・`\{…\}=\varnothing` など）。点と引数は計算エンジンが補う（textbook/condition_sets.rs）
+   */
+  private conditionSet(close: number, after: number): boolean {
+    const inner = this.toks.slice(this.i, close)
+    const parts: Token[][] = [[]]
+    for (const t of outsideTokens(inner)) t === ',' ? parts.push([]) : parts[parts.length - 1].push(t)
+    if (!parts.every((p) => p.some((t) => RANGE_SIGNS.has(t) || t === '=' || t === '\\ne' || t === '\\neq')) || inner.some((t) => t === ':' || t === '\\colon' || t === '\\in' || ELLIPSIS.has(t))) return false
+    const before = this.out.replace(/\s+/g, '')
+    if (FINITE_SET_PLACE.test(before) || TOPOLOGY_PLACE.test(before) || AFTER_SET_EQUAL.test(before)) return true
+    const next = this.toks[this.skipSpaces(after)]
+    // 名前を付ける行 Z=\{f=0\}（座標の文字だけの条件 A=\{x>0\} は今までの読み方）
+    if (next === undefined && /^[A-Z](?:_\(?\w+\)?)?=$/.test(before)) return !inner.some((t) => /^[xyzwtuv]$/.test(t))
+    if (before !== '' && !/[⇒⇔∧∨¬(]$|@(?:forall|exists)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)$/.test(before)) return false
+    if (next === undefined) return false
+    if (WEAK_SET_OPS.has(next) || (SET_CLAIM.has(next) && next !== '\\in' && next !== '\\notin')) return true
+    const right = this.toks[this.skipSpaces(this.skipSpaces(after) + 1)]
+    return ['=', '\\ne', '\\neq'].includes(next) && ['\\{', '\\lbrace', '\\left', '\\varnothing', '\\emptyset', '\\mathbb', '[', '('].includes(right ?? '')
+  }
+
+  /**
    * 波括弧の並び（縦線が無く、深さ 0 にカンマがある `\{1,2,3\}`。文書 13 の FN0・D2）。中身（`{` の後）を見て、次のときだけ出力して true:
    * - `\dots`・`\ldots`・`\cdots` がある: 前の 2 つの差で等差に広げる（`\{1,\dots,12\}` は差 1、`\{1,3,\dots,11\}` は差 2）。終わりに届かなければ誤り
    * - 定義の行の右辺全体 `A=\{1,2,3\}`、または ∪・∩・∖・△ の左: 有限集合の印 ⦃…⦄ を付ける（計算エンジンが、式の位置ではベクトル、
@@ -4902,6 +4923,15 @@ class Converter {
     const after = close + (end === '\\right' ? 2 : 1)
     // 集合の集合の行（文書 26 の SN21）: 中に波括弧があってもなくても、波括弧はどれも集合
     if (setsOfSets && !outsideTokens(this.toks.slice(this.i, close)).some((t) => BRACE_CONDITION.has(t) || ELLIPSIS.has(t))) {
+      const saved = this.out
+      this.out = ''
+      this.seq(end)
+      this.i = after
+      this.out = `${saved}⦃${this.out.trim()}⦄`
+      return true
+    }
+    // 点を書かない、条件だけの集合 \{f=0\}\subset\{|f|\le0.3\}
+    if (bracesAreSets && this.conditionSet(close, after)) {
       const saved = this.out
       this.out = ''
       this.seq(end)
@@ -9247,8 +9277,9 @@ function limitClaimOf(part: Token[]): string | null {
     let depth = 0
     let open = -1
     for (let k = end; k >= 0; k--) {
-      if (body[k] === ')') depth++
-      else if (body[k] === '(') {
+      // 半開区間 [0,1) は、両端の種類が違う
+      if (body[k] === ')' || body[k] === ']') depth++
+      else if (body[k] === '(' || body[k] === '[') {
         depth--
         if (depth === 0) {
           open = k
@@ -9268,12 +9299,19 @@ function limitClaimOf(part: Token[]): string | null {
     } else if (inner.some((t, k) => innerTop[k] && t === '\\in')) {
       const at = inner.indexOf('\\in')
       const x = new Converter(inner.slice(0, at)).run().replace(/\s+/g, '')
-      const sized = inner[at + 1] === '\\left'
-      const span = bracketSpan(inner, at + (sized ? 2 : 1))
-      if (!/^[A-Za-z]$/.test(x) || !span) return null
-      const ends = splitTop(sized && span.inner.at(-1) === '\\right' ? span.inner.slice(0, -1) : span.inner, (t) => t === ',')
-      if (ends.length !== 2) return null
-      range = `,${x},${ends.map((e) => new Converter(e).run()).join(',')}`
+      if (!/^[A-Za-z]$/.test(x)) return null
+      const set = inner.slice(at + 1).filter((t) => t !== '\\left' && t !== '\\right')
+      if (['\\mathbb R', '\\mathbb { R }', '\\R'].includes(set.join(' '))) range = `,${x},-∞,∞`
+      else {
+        // 両端の括弧の種類が違ってよい [0,1)・[0,\infty)
+        if (!['[', '(', '\\lbrack'].includes(set[0]) || ![']', ')', '\\rbrack'].includes(set.at(-1) ?? '')) return null
+        const ends = splitTop(set.slice(1, -1), (t) => t === ',').map((e) => new Converter(e).run().trim())
+        if (ends.length !== 2) return null
+        // 開いた有限の端は、不等式の範囲と同じ道で残す（計算エンジンの文の形は「f_n は 0<=x<1 で g に一様収束する」）
+        const [loOpen, hiOpen] = [set[0] === '(' && !ends[0].includes('∞'), set.at(-1) === ')' && !ends[1].includes('∞')]
+        if (loOpen !== hiOpen && !ends.some((e) => e.includes('∞'))) between = `${ends[0]}${loOpen ? '<' : '<='}${x}${hiOpen ? '<' : '<='}${ends[1]}`
+        else range = `,${x},${ends.join(',')}`
+      }
     } else if (!between && inner.some((t, k) => innerTop[k] && RANGE_SIGNS.has(t)) && !inner.includes('=')) {
       between = new Converter(inner).run()
     } else if (inner.some((t) => t === '\\text' || t === '\\mathrm' || t === '\\textrm') && UNIFORM_WORDS.has(words)) {

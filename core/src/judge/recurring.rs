@@ -262,6 +262,37 @@ impl<'a> System<'a> {
         Some((depth.values().sum::<i64>() as usize + forced, most))
     }
 
+    /// 数列 1 つの項の、定数係数の 1 次結合 `u`（番号の文字 `n`）が満たす $u_{n+m}=\sum_ip_iu_{n+m-i}$ の $p_1,\dots,p_m$（どれも 0 以上で、足される数列が無いとき）
+    pub(super) fn weights(&self, u: &Expr, n: &str) -> Option<Vec<Rat>> {
+        let (name, rule) = self.rules.iter().next().filter(|_| self.rules.len() == 1)?;
+        let read = |e: &Expr, n: &str| -> Option<Vec<(i64, Rat)>> {
+            let mut parts = Vec::new();
+            addends(e, &mut parts);
+            parts.iter().map(|p| {
+                let at = RefCell::new(Vec::new());
+                let hole = p.rewrite(&|x| {
+                    let Expr::Index { name: own, index: i } = x else { return None };
+                    at.borrow_mut().push(index(i, n).filter(|(c, _)| own == name && *c == 1).map(|i| i.1));
+                    Some(Expr::Var("#term".into()))
+                });
+                let [Some(d)] = at.into_inner()[..] else { return None };
+                self.scale(&hole, n)?;
+                let one = hole.substitute(&|v| (v == "#term").then_some(Expr::Num(1.0)));
+                Some((d, self.fixed(&one, n)?))
+            }).collect()
+        };
+        read(u, n)?.iter().all(|(d, _)| d.abs() <= STEP).then_some(())?;
+        let steps = read(&rule.body, &rule.var)?;
+        let m = steps.iter().map(|(d, _)| rule.left - d).max().filter(|m| (1..=STEP).contains(m))?;
+        let mut out = vec![Rat::ZERO; m as usize];
+        for (d, q) in steps {
+            let i = rule.left - d;
+            (i >= 1).then_some(())?;
+            out[i as usize - 1] += q;
+        }
+        out.iter().all(|q| crate::exact::num::sign(q) >= 0).then_some(out)
+    }
+
     /// 式が `#term` の定数倍か
     fn scale(&self, e: &Expr, n: &str) -> Option<()> {
         match e {

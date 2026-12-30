@@ -55,7 +55,10 @@ mod sequences;
 mod stirling;
 
 mod families;
+mod endless_swap;
 mod field_basis;
+mod given_form;
+mod growth_bounds;
 mod identities;
 mod pell;
 pub(crate) mod settling;
@@ -694,6 +697,20 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 前の項だけで決まる数列の限り・単調（√(2 + a_n) < 2。値を追うと、丸めで 2 になる）
     if crate::expand::isolated(|| orbits::holds(f, params)) {
         crate::expand::add_note(orbits::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 係数が 0 以上の漸化式の数列と、等比の数列の比べ（公比は無理数でもよい）
+    if let Some((t, at)) = crate::expand::isolated(|| growth_bounds::decide(f, params)) {
+        crate::expand::add_note(if t { growth_bounds::WHY } else { "項と等比の数列の値を、番号の順に比べました" });
+        return Some((Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()), reached()));
+    }
+    // 漸化式の数列が、書いた式と同じこと
+    if crate::expand::isolated(|| given_form::shown(f, params)) {
+        crate::expand::add_note(given_form::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| endless_swap::shown(f, params)) {
+        crate::expand::add_note(endless_swap::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 項の全部が、限りの片側の区間に入る

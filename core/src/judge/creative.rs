@@ -744,7 +744,20 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
         total(l)?.den.mul(&total(r)?.den).ok()?
     };
     gap = gap.iter().map(|p| scaled(p, &den, 1)).collect::<Option<_>>()?;
-    gap.push(scaled(&at(&t, s.k, &s.hi.plus_number(1))?, &one, -1)?);
+    match at(&t, s.k, &s.hi.plus_number(1)) {
+        Some(p) => gap.push(scaled(&p, &one, -1)?),
+        // T(h+1) に値が無い（$\Gamma(2(n-k)+1)$ の $k=n+1$）。k ≤ h−1 だけをたたみ込んで T(h) とし、k = h の項はそのまま足す
+        None => {
+            gap.push(scaled(&at(&t, s.k, &s.hi)?, &one, -1)?);
+            let (up, down) = (d.mul(&den).ok()?, c.mul(&den).ok()?);
+            for p in &shifted {
+                gap.push(scaled(&at(p, s.k, &s.hi)?, &up, -1)?);
+            }
+            for p in &s.f {
+                gap.push(scaled(&at(p, s.k, &s.hi)?, &down, 1)?);
+            }
+        }
+    }
     gap.push(at(&t, s.k, &s.lo)?);
     let whole = d.mul(&den).ok()?;
     for p in &shifted {

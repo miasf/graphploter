@@ -88,7 +88,7 @@ pub(crate) fn endless(e: &Expr) -> bool {
         let hit = match x {
             Expr::Binder { op, args, .. } => way(op).is_some() && args.len() == 2
                 || matches!(op.as_str(), "lim" | "seqlim" | "lebint" | "limsup" | "liminf")
-                || op == "sum" && args.get(1).is_some_and(|h| h.infinity_sign() == Some(1)),
+                || matches!(op.as_str(), "sum" | "prod") && args.get(1).is_some_and(|h| h.infinity_sign() == Some(1)),
             _ => false,
         };
         found.set(found.get() || hit);
@@ -168,6 +168,10 @@ impl<'a> Reader<'a> {
             Expr::Binder { op, var, args, body } if op == "lebint" => self.over_set(var, args, body),
             Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 => self.series(var, &args[0], body),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => self.limit(op == "seqlim", var, args, body),
+            Expr::Binder { op, var, args, body } if op == "prod" && args.len() == 2 => match self.c.term(e) {
+                Ok(t) => Ok(State::Value(t)),
+                Err(why) => self.product_tail(var, &args[0], body)?.ok_or(why),
+            },
             // 上極限・下極限は、限りが無ければ ±∞
             Expr::Binder { op, .. } if matches!(op.as_str(), "limsup" | "liminf") => match self.c.term(e) {
                 Err(Stop::NotExist(why)) if why.starts_with("+∞") => Ok(State::Infinite(true)),
@@ -356,7 +360,10 @@ impl<'a> Reader<'a> {
         }
         let sequence = sequence || (var == "n" && matches!(p, Point::PlusInf));
         let t = match self.limit_body(var, &p, side, sequence, body) {
-            Err(e @ Stop::NotFound(_)) => self.near_formula(var, &p, side, body).ok_or(e)?,
+            Err(e @ Stop::NotFound(_)) => match self.near_formula(var, &p, side, body) {
+                Some(t) => t,
+                None => return if matches!(p, Point::PlusInf) { self.partial_product(var, body)?.ok_or(e) } else { Err(e) },
+            },
             t => t?,
         };
         if endless(body) {
@@ -368,6 +375,45 @@ impl<'a> Reader<'a> {
             self.formula_holds(var, &near, body, &t)?;
         }
         ends::limit_state(&t, var, &p, side, sequence)
+    }
+
+    /// 部分積 $\prod_{k=a}^{n+c}t(k)$ の、$n\to\infty$ の状態（当てはまらなければ None）
+    fn partial_product(&mut self, n: &str, body: &Expr) -> Result<Option<State>, Stop> {
+        let Expr::Binder { op, var, args, body } = body else { return Ok(None) };
+        let [lo, hi] = args.as_slice() else { return Ok(None) };
+        let last = match hi {
+            Expr::Var(v) => v == n,
+            Expr::Bin(BinOp::Add | BinOp::Sub, v, c) => matches!((&**v, &**c), (Expr::Var(v), Expr::Num(_)) if v == n),
+            _ => false,
+        };
+        if op != "prod" || !last || var == n || lo.uses_var(n) || body.uses_var(n) {
+            return Ok(None);
+        }
+        self.product_tail(var, lo, body)
+    }
+
+    /// 終わりの無い積 $\prod_{k\ge a}(1+c_k)$ の状態を、$\sum c_k$ から。因子が全部正で $c_k$ の符号が先のほうで決まっているとき、
+    /// $c_k\ge0$ で $\sum c_k$ が発散すれば $+\infty$（$\prod(1+c_k)\ge1+\sum c_k$）、$c_k\le0$ で発散すれば 0（$1-c\le e^{-c}$）、収束すれば有限の値
+    fn product_tail(&mut self, var: &str, lo: &Expr, body: &Expr) -> Result<Option<State>, Stop> {
+        let a = self.c.integer(lo, "Π の下端")?;
+        let Ok(t) = self.c.under(var, assume::index_props(&a), |c| c.symbol_body(var, body)) else { return Ok(None) };
+        let c = crate::exact::commands::expand(&crate::exact::term::add(vec![t, Term::int(-1)]));
+        let Ok(sign @ (1 | -1)) = crate::exact::gruntz::sign_at_infinity(&c, var) else { return Ok(None) };
+        // 因子が 1 つでも 0 や負なら、この決め方は使えない
+        let positive = crate::parser::Formula::Quant {
+            exists: false,
+            var: var.into(),
+            range: Some(Box::new(crate::parser::SetE::Inter(Box::new(crate::parser::SetE::Numbers('ℤ')), Box::new(crate::parser::SetE::Interval { lo: lo.clone(), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true })))),
+            body: Box::new(crate::parser::Formula::Chain(crate::parser::Chain { exprs: vec![body.clone(), Expr::Num(0.0)], rels: vec![crate::parser::Rel::Gt], pos: vec![0; 2] })),
+        };
+        if crate::expand::isolated(|| crate::judge::truth(&positive, self.c.params)) != Some(true) {
+            return Ok(None);
+        }
+        Ok(Some(match ends::converges(&ends::far_terms(&c, var), var)? {
+            ends::Tail::Converges => State::Finite,
+            ends::Tail::Diverges(up) if up == (sign > 0) => if up { State::Infinite(true) } else { State::Value(Term::zero()) },
+            ends::Tail::Diverges(_) => return Ok(None),
+        }))
     }
 
     /// 中身（前に掛かる因子と、積分・級数 1 つ）の、文字 `var` の条件つきの答えのうち、`p` のそばで成り立つ式

@@ -93,7 +93,7 @@ pub(crate) fn sup_limit(g: &Term, x: &str, n: &str, span: [End; 2]) -> Option<Re
         Err(_) => match super::uniform_gap::fate(g, x, n, &work.span)? {
             Fate::Zero => Some(Ok(Term::zero())),
             Fate::Away { limit: Lim::PlusInf | Lim::MinusInf, .. } => Some(Err("+∞ に発散します".into())),
-            Fate::Away { .. } => None,
+            Fate::Away { .. } | Fate::Spread { .. } => None,
         },
     }
 }

@@ -9,6 +9,9 @@
 //!   $\cos u=1+(\cos u-1)$ も、定数と、大きさが $\frac1{|u|}$・$2e^{-2|u|}$ ・$|u|$ 以下の残りに分ける
 //! - 絶対値の中が 0 になる点で、区間を分ける
 //!
+//! 終わりの無い区間の、角の速さの違う波の和 $\sum_ic_i\sin(\omega_ix+\varphi_i)$ は、2 乗の平均が $\frac12\sum_ic_i^2$ なので、上限はその平方根以上
+//! （$\sin(x+\frac xn)-\sin x$。[`energy`]）。
+//!
 //! 近づかないことは、番号ごとに区間の点 $x_n$（$n$・$\sqrt n$・端 $+\frac1n$ など）を選び、$g(x_n,n)$ が 0 でない値に近づくことで示す
 
 use super::commands::expand;
@@ -28,6 +31,8 @@ pub(crate) enum Fate {
     Zero,
     /// 点 $x_n$ での差が、0 でない値に近づく
     Away { at: Term, limit: Lim },
+    /// 差の 2 乗の平均が、この正の数に近づく（上限は、その平方根より小さくならない）
+    Spread { mean: Term },
 }
 
 /// 上からの評価を重ねる深さの目安
@@ -46,7 +51,46 @@ pub(crate) fn fate(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<Fate> 
     if vanishes(inside, x, n, span, DEPTH) {
         return Some(Fate::Zero);
     }
+    if let Some(mean) = energy(inside, x, n, span) {
+        return Some(Fate::Spread { mean });
+    }
     witness(inside, x, n, span)
+}
+
+/// 終わりの無い区間の、角の速さの違う波の和の、2 乗の平均の極限（正のときだけ）。波の和でなければ None
+fn energy(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<Term> {
+    if !span.iter().any(|e| matches!(e, End::Far(_))) {
+        return None;
+    }
+    let g = expand(g);
+    let parts = if let Term::Add(v) = &g { v.clone() } else { vec![g.clone()] };
+    let (mut level, mut mean, mut speeds) = (Vec::new(), Vec::new(), Vec::<Term>::new());
+    for p in parts {
+        if !has(&p, x) {
+            level.push(p);
+            continue;
+        }
+        let factors = if let Term::Mul(v) = &p { v.clone() } else { vec![p.clone()] };
+        let (moving, still): (Vec<Term>, Vec<Term>) = factors.into_iter().partition(|f| has(f, x));
+        let [Term::Fn(Func::Sin | Func::Cos, u)] = &moving[..] else { return None };
+        let line = super::solve::poly_in(&expand(&u[0]), x)?;
+        let [_, speed] = line.as_slice() else { return None };
+        // 速さの大きさが、番号の十分先でどれも違い、0 でない
+        let square = expand(&mul(vec![speed.clone(), speed.clone()]));
+        if positive(&square, n) != Some(true) || speeds.iter().any(|s| { let d = expand(&sub(s.clone(), square.clone())); d.is_zero() || positive(&d, n).is_none() }) {
+            return None;
+        }
+        speeds.push(square);
+        mean.push(mul(vec![Term::rat(1, 2), mul(still.clone()), mul(still)]));
+    }
+    let level = add(level);
+    mean.push(mul(vec![level.clone(), level]));
+    let mean = expand(&add(mean));
+    let limit = if has(&mean, n) { limit_inf(&mean, n).ok()? } else { Lim::Value(mean) };
+    match limit {
+        Lim::Value(v) if super::values::real_sign(&v) == Some(1) => Some(v),
+        _ => None,
+    }
 }
 
 fn positive(t: &Term, n: &str) -> Option<bool> {
@@ -115,7 +159,49 @@ fn vanishes(g: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     // 絶対値の中が 0 になる点で分ける
     let Some((at, left, right)) = folded(&g, x, n, span) else { return false };
     let [a, b] = span.clone();
-    vanishes(&left, x, n, &[a, End::At(at.clone())], depth - 1) && vanishes(&right, x, n, &[End::At(at), b], depth - 1)
+    if vanishes(&left, x, n, &[a.clone(), End::At(at.clone())], depth - 1) && vanishes(&right, x, n, &[End::At(at.clone()), b.clone()], depth - 1) {
+        return true;
+    }
+    // 絶対値の中の大きさ y を文字にして（$\lvert x\rvert^{1+\frac1n}$ の左側は $(-x)^{1+\frac1n}$ のままでは、底が文字でない）
+    [(1, b), (-1, a)].into_iter().all(|(side, end)| {
+        let Some(h) = unfolded(&g, x, side) else { return false };
+        let far = match end {
+            End::Far(_) => End::Far(1),
+            End::At(e) => {
+                let Some(far) = unfolded_end(&g, x, &e) else { return false };
+                End::At(far)
+            }
+        };
+        vanishes(&h, x, n, &[End::At(Term::zero()), far], depth - 1)
+    })
+}
+
+/// 絶対値 $\lvert u\rvert$（$u=c_0+c_1x$）を持つ式の、$u$ と係数
+fn bend(g: &Term, x: &str) -> Option<(Term, Term, Term)> {
+    let u = find_abs(g, x)?;
+    let v = super::solve::poly_in(&u, x)?;
+    let [c0, c1] = v.as_slice() else { return None };
+    Some((u.clone(), c0.clone(), c1.clone()))
+}
+
+/// 折れ目の右（`side` = 1）か左（−1）を、折れ目からの $\lvert u\rvert=y$ の式に（文字は `x` のまま）
+fn unfolded(g: &Term, x: &str, side: i64) -> Option<Term> {
+    let (u, c0, c1) = bend(g, x)?;
+    let y = Term::Sym(x.into());
+    let up = i64::from(super::values::real_sign(&c1).filter(|s| *s != 0)?);
+    // u = ±y となる x = (±y − c₀)/c₁
+    let at = expand(&mul(vec![add(vec![mul(vec![Term::int(side * up), y.clone()]), neg(c0)]), pow(c1, Term::int(-1))]));
+    let hidden = "#y";
+    let h = put_abs(g, &u, &Term::Sym(hidden.into()));
+    let h = subst_checked(&h, x, &at).ok()?;
+    Some(expand(&subst_checked(&h, hidden, &y).ok()?))
+}
+
+/// 区間の端での $\lvert u\rvert$
+fn unfolded_end(g: &Term, x: &str, end: &Term) -> Option<Term> {
+    let (u, ..) = bend(g, x)?;
+    let v = expand(&subst_checked(&u, x, end).ok()?);
+    Some(if super::values::real_sign(&v)? < 0 { expand(&neg(v)) } else { v })
 }
 
 /// $n\to\infty$ で行き先の決まる $\arctan u$・$\tanh u$ を、行き先と残りの大きさに分ける
@@ -181,27 +267,33 @@ fn coefficient(t: &Term) -> (Term, Term) {
     (Term::Num(q), rest)
 }
 
+/// 式の中の絶対値の、中身
+fn find_abs(t: &Term, x: &str) -> Option<Term> {
+    match t {
+        Term::Fn(Func::Abs, v) if v.len() == 1 && has(&v[0], x) => Some(v[0].clone()),
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().find_map(|t| find_abs(t, x)),
+        Term::Pow(b, e) => find_abs(b, x).or_else(|| find_abs(e, x)),
+        _ => None,
+    }
+}
+
+/// $\lvert u\rvert$ を `by` に
+fn put_abs(t: &Term, u: &Term, by: &Term) -> Term {
+    let put = |t: &Term| put_abs(t, u, by);
+    match t {
+        Term::Fn(Func::Abs, v) if v.len() == 1 && v[0] == *u => by.clone(),
+        Term::Add(v) => add(v.iter().map(put).collect()),
+        Term::Mul(v) => mul(v.iter().map(put).collect()),
+        Term::Fn(f, v) => super::term::call(*f, v.iter().map(put).collect()),
+        Term::Pow(b, e) => pow(put(b), put(e)),
+        t => t.clone(),
+    }
+}
+
 /// 絶対値の中が 1 次式なら、0 になる点と、その左右での式
 fn folded(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<(Term, Term, Term)> {
-    fn find(t: &Term, x: &str) -> Option<Term> {
-        match t {
-            Term::Fn(Func::Abs, v) if v.len() == 1 && has(&v[0], x) => Some(v[0].clone()),
-            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().find_map(|t| find(t, x)),
-            Term::Pow(b, e) => find(b, x).or_else(|| find(e, x)),
-            _ => None,
-        }
-    }
-    fn put(t: &Term, u: &Term, by: &Term) -> Term {
-        match t {
-            Term::Fn(Func::Abs, v) if v.len() == 1 && v[0] == *u => by.clone(),
-            Term::Add(v) => add(v.iter().map(|t| put(t, u, by)).collect()),
-            Term::Mul(v) => mul(v.iter().map(|t| put(t, u, by)).collect()),
-            Term::Fn(f, v) => super::term::call(*f, v.iter().map(|t| put(t, u, by)).collect()),
-            Term::Pow(b, e) => pow(put(b, u, by), put(e, u, by)),
-            t => t.clone(),
-        }
-    }
-    let u = find(g, x)?;
+    let put = put_abs;
+    let u = find_abs(g, x)?;
     let v = super::solve::poly_in(&u, x)?;
     let [c0, c1] = v.as_slice() else { return None };
     if has(&u, n) {

@@ -25,6 +25,7 @@ mod folds;
 mod irreducible;
 mod kernels;
 mod normals;
+mod order_sums;
 mod orders;
 pub(crate) mod pieces;
 pub(crate) mod sets;

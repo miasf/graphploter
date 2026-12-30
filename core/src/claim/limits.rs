@@ -226,6 +226,17 @@ fn range(args: &[Expr], params: &Params) -> Result<(String, f64, f64, String), S
     }
 }
 
+/// 終わりの無い範囲 $x\in\mathbb R$・$x\in[0,\infty)$（書いたときだけ）
+fn endless_range(args: &[Expr], params: &Params) -> Option<(String, f64, f64, String)> {
+    let [Expr::Var(x), a, b] = args else { return None };
+    let end = |e: &Expr| match e.infinity_sign() {
+        Some(s) => Some(f64::from(s) * f64::INFINITY),
+        None => crate::expand::expand(e, params).and_then(|e| value(&e, params)).ok(),
+    };
+    let (a, b) = (end(a)?, end(b)?);
+    (a < b && !(a.is_finite() && b.is_finite())).then(|| (x.clone(), a, b, String::new()))
+}
+
 /// 範囲の端の文（整数ならそのまま）
 fn value_text0(v: f64) -> String {
     crate::limit::number_text(v)
@@ -240,7 +251,7 @@ fn compiled(e: &Expr, vars: &[&str], params: &Params) -> Result<Program, String>
 /// 一様収束 f_n ⇉ f
 fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("⇉ の左右に式を書いてください".into()) };
-    let (x, a, b, note) = range(rest, params)?;
+    let (x, a, b, note) = match endless_range(rest, params) { Some(r) => r, None => range(rest, params)? };
     // 端と停留点の値の極限が式で決まれば、それで
     match crate::expand::uniform_gap(l, r, &x, [a, b], params) {
         Some(0.0) => return Ok((Seen::True, format!("sup|f_n − f| → 0{note}"))),
@@ -249,6 +260,10 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     }
     if let Some(why) = crate::expand::uniform_away(l, r, &x, [a, b], params) {
         return Ok((Seen::False, format!("{why}{note}")));
+    }
+    // 終わりの無い範囲は、点を並べて調べきれない
+    if !(a.is_finite() && b.is_finite()) {
+        return Ok((Seen::Unknown, "x の範囲に終わりが無く、sup|f_n − f| の極限を式の計算で求められません".into()));
     }
     let fl = compiled(&at_integers(l), &["n", &x], params)?;
     let fr = compiled(r, &[&x], params)?;
