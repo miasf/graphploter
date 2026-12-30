@@ -209,6 +209,16 @@ fn steps(e: &Expr) -> bool {
     found.get()
 }
 
+/// 積分・極限・微分などが入っているか（有限の Σ・Π は、分数のまま計算できる）
+fn analytic(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Binder { op, .. } if !matches!(op.as_str(), "sum" | "prod" | "max" | "min")));
+        None
+    });
+    found.get()
+}
+
 /// 値が分数にならない関数（√・ln・sin など）を使う漸化式の項があるか
 fn rounds(e: &Expr) -> bool {
     use crate::functions::Func as F;
@@ -255,6 +265,13 @@ fn holds(f: &Formula, params: &Params) -> Option<bool> {
         // √ や ln のある漸化式の項は、f64 の値（1.999…96 が 2 になる）しか分からない
         if rounds(e) {
             return None;
+        }
+        // 積分・極限を f64 で求めた値は、2⁵² の近くでは整数に見える（∫₁² 52x⁵¹dx が 1 小さい）。厳密値の道の分数だけ
+        if analytic(e) {
+            let defs = crate::expand::current_defs();
+            let work = || crate::exact::convert::Converter::new(&defs, params).with_letters(&[], &[], e).ok()?.as_rat().cloned();
+            let v = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, work).0?;
+            return Some((v.numerator().to_string().parse().ok()?, v.denominator().to_string().parse().ok()?));
         }
         let open = crate::expand::expand(e, params).ok()?;
         // 漸化式の項は、整数に見えても（2 − 2⁻⁵³ が 2 になる）f64 の値なので、分数で

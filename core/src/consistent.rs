@@ -102,7 +102,13 @@ fn plan(text: &str) -> Option<Plan> {
         return two('⇒').map(|[a, b]| Plan::Then(a, b));
     }
     if !of('∨').is_empty() {
-        return whole(cut('∨')).map(Plan::Or);
+        // 空間の ∨ は一点和（S¹ ∨ S¹ ≅ S¹）: 同相・同値の行で、比べの記号の無い部分があれば、論理の「または」ではない
+        let space = |c: char| matches!(c, '≅' | '≃' | '≄' | '≇');
+        let parts = whole(cut('∨'))?;
+        if t.contains(space) && !parts.iter().all(|p| p.contains(space) || p.contains(['=', '≠', '<', '>', '≤', '≥', '∈', '∉', '⊆', '⊂', '¬'])) {
+            return None;
+        }
+        return Some(Plan::Or(parts));
     }
     if !of('∧').is_empty() {
         // 成分のある所の ∧ は外積: 部分のどれかに比べの記号が無ければ、論理の「かつ」ではない

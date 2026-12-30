@@ -128,3 +128,42 @@ fn midpoints_outside_a_set() {
     let k = judge("C=⦃(x,y)∣y>=x^(2)⦄");
     assert!(k.starts_with("成り立つ（真）"), "{k}");
 }
+
+/// 番号の入った積分の等式。倍精度の丸めで、大きい番号の偽の反例（n = 52 など）を出さない
+#[test]
+fn integrals_with_an_index() {
+    check(
+        &[
+            "@forall(n∈ℕ) @int(x,0,1)(x^(n))=1/(n+1)",
+            "@forall(n∈ℕ) @int(x,0,3)(x^(n))=(3^(n+1))/(n+1)",
+            "@forall(n∈ℕ) @int(x,1,2)(n x^(n-1))=2^(n)-1",
+        ],
+        &["@forall(n∈ℕ) @int(x,0,1)(x^(n))=1/(n+2)", "@forall(n∈ℕ) @int(x,1,2)(x^(n))=(2^(n+1))/(n+1)", "@forall(n∈ℤ) @int(x,1,2)(x^(n))=(2^(n+1)-1)/(n+1)"],
+    );
+    let k = kind("@forall(n∈ℕ) @int(x,1,2)(x^(n))=(2^(n+1)-1)/(n+1)");
+    assert!(!k.starts_with("成り立たない"), "{k}");
+}
+
+/// 辺に値の無い点があれば、その点を反例に
+#[test]
+fn sides_without_a_value() {
+    check(
+        &["@forall(x∈(1,∞)) (x^(2)-1)/(x-1)=x+1", "@forall(x∈(0,∞)) ln(x^(2))=2ln(x)", "@forall(r∈(1,∞)) @sum(k,0,5) r^(k)=(1-r^(6))/(1-r)"],
+        &["@forall(x) x/x=1", "@forall(x) (x^(2)-1)/(x-1)=x+1", "@forall(x) ln(x^(2))=2ln(x)", "@forall(x) tan(x)cos(x)=sin(x)", "@forall(r) @sum(k,0,5) r^(k)=(1-r^(6))/(1-r)"],
+    );
+    check(
+        &["@forall(x∈ℝ) @forall(y∈(0,∞)) (x/y) y=x", "@forall(n∈ℕ) nCr(n,2)=(n(n-1))/2", "@forall(n∈ℕ) nCr(n+1,2)=nCr(n,2)+n"],
+        &["@forall(x) @forall(y) (x/y) y=x", "@forall(x) @forall(y) ln(x y)=ln(x)+ln(y)", "@forall(v∈[-∞,∞]×[-∞,∞]) abs(((v)/(abs(v))))=1", "@forall(n∈ℕ) nCr(n+1,2)=nCr(n,2)+n+1"],
+    );
+    let k = kind("@forall(x) (x^(2)-1)/(x-1)=x+1");
+    assert!(k.contains("x = 1") && k.contains("値がありません"), "{k}");
+}
+
+/// 差の微分が 0 で 1 点で等しければ、区間の全部で等しい。区間がつながっていなければ使えない
+#[test]
+fn constant_differences() {
+    check(
+        &["@forall(x∈(0,∞)) atan(x)+atan(1/x)=π/2", "@forall(x∈(-∞,0)) atan(x)+atan(1/x)=-π/2", "@forall(x∈[-1,1]) asin(x)+acos(x)=π/2", "@forall(x∈(-1,∞)) atan((1-x)/(1+x))=π/4-atan(x)"],
+        &["@forall(x∈(-∞,0)) atan(x)+atan(1/x)=π/2", "@forall(x) atan((1-x)/(1+x))=π/4-atan(x)", "@forall(x∈[-1,1]) asin(x)+acos(x)=π"],
+    );
+}

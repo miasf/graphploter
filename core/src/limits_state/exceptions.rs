@@ -48,7 +48,8 @@ pub(super) fn points(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Ex
         Some(_) => (Expr::Neg(Box::new(step)), Point::PlusInf),
         None => (Expr::Bin(BinOp::Add, Box::new(to.clone()), Box::new(step)), Point::Finite(Term::int(0))),
     };
-    let body = body.substitute(&|v| (v == var).then(|| at.clone()));
+    // 定義した関数 g(1+te^{iθ}) は、式に開いてから
+    let body = crate::judge::induction::opened(body).substitute(&|v| (v == var).then(|| at.clone()));
     let whole = endless == Some(1) && matches!(var.as_str(), "n" | "k" | "m" | "j" | "l" | "N" | "M");
     let mut w = Walk { params, to: point, whole, needs: Vec::new() };
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || w.walk(&body)).0?;
@@ -58,7 +59,7 @@ pub(super) fn points(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Ex
 /// 式 `e`（[`LETTER`] の式）に値が無いかもしれない x の値を、範囲 `set` の中で全部
 pub(super) fn gaps(e: &Expr, set: &SetE, params: &Params) -> Option<Vec<Expr>> {
     let mut w = Walk { params, to: Point::PlusInf, whole: false, needs: Vec::new() };
-    w.walk(e)?;
+    w.walk(&crate::judge::induction::opened(e))?;
     zeros(w.needs, set, params)
 }
 
@@ -120,7 +121,7 @@ impl Walk<'_> {
                 let [u] = args.as_slice() else { return None };
                 self.walk(u)?;
                 match f {
-                    Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs => self.unbounded(u),
+                    Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs | Func::Conj | Func::Re | Func::Im => self.unbounded(u),
                     Func::Ln | Func::Log10 | Func::Sqrt => self.positive(u),
                     _ => None,
                 }

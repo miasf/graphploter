@@ -175,7 +175,7 @@ fn refined(whole: &Expr, list: Vec<Range>, lo: &End, hi: &End, params: &Params) 
 
 /// 行の答えの文。この形でないか、決まらなければ None
 pub(crate) fn answer(source: &str, params: &Params) -> Option<String> {
-    if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "∞"].iter().any(|m| source.contains(m)) {
+    if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "@int(", "∞"].iter().any(|m| source.contains(m)) {
         return None;
     }
     judged(&crate::parser::parse_formula(source, &crate::expand::names()).ok()?, params)
@@ -186,6 +186,12 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
     // 範囲の無い ∀x は、どの実数でも
     let set = range.as_deref().unwrap_or(&SetE::Numbers('ℝ'));
+    // 番号の文は、実数の x ≥ 1 で真なら真
+    if matches!(set, SetE::Numbers('ℕ')) {
+        let up = SetE::Interval { lo: Expr::Num(1.0), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true };
+        let wide = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(up)), body: body.clone() };
+        return judged(&wide, params).filter(|t| t.starts_with("成り立つ（真）"));
+    }
     let Formula::Chain(chain) = &**body else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
     let defs = crate::expand::current_defs();

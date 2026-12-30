@@ -1797,6 +1797,15 @@ impl Builder {
                     [(Cond::True, x)] => x.constant().and_then(|x| num::as_int(&x)),
                     _ => None,
                 };
+                // 下の数が決まっていれば、上が文字でも多項式 x(x−1)…(x−k+1)/k!
+                if let (None, Some(k)) = (get(&v[0]), get(&v[1]).filter(|k| *k >= Int::ZERO && *k <= Int::from(8))) {
+                    let mut out = Self::one(Fr::int(1));
+                    for j in 0..i64::try_from(k).map_err(|_| No::Big)? {
+                        let step = v[0].iter().map(|(g, x)| Ok((g.clone(), x.sub(&Fr::int(j))?.mul(&Fr::rat(Rat::from_parts_signed(1.into(), (j + 1).into())))?))).collect::<R<Cases>>()?;
+                        out = Self::pairs(out, step, &mut |a, b| a.mul(b))?;
+                    }
+                    return Ok(out);
+                }
                 let (n, k) = (get(&v[0]).ok_or(No::Unknown)?, get(&v[1]).ok_or(No::Unknown)?);
                 if n < Int::ZERO || n > Int::from(2000) {
                     return Err(No::Unknown);

@@ -32,6 +32,7 @@ pub(crate) mod creative;
 mod crossing;
 mod divisors;
 mod formulas;
+mod holes;
 mod monotone;
 mod presburger;
 mod primes;
@@ -173,6 +174,17 @@ fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Pl
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = written(source, params, stated)?;
     let (answer, used) = decide(&f, params)?;
+    // 辺に値の無い点のある ∀ の文（行列の文を成分に直したものは、逆行列のある所の公式として読むので、ここだけで）
+    let answer = match answer {
+        Answer::Open { .. } => match crate::expand::isolated(|| holes::decide(&f, params)) {
+            Some((at, side)) => {
+                crate::expand::add_note(&format!("この値では、{} つ目の辺に値がありません", side + 1));
+                return report(Answer::Known(false, at.into_iter().map(|(v, x)| (v, told(&Given::Exact(x)))).collect()), &used, params);
+            }
+            None => answer,
+        },
+        known => known,
+    };
     // 動くベクトルの一部だけの例・反例（v が要るのに u だけ）は、成分に直して、全部そろった組を探す
     if let Answer::Known(_, w) = &answer {
         if !w.is_empty() && w.len() < matrices::moving_points(&f) {

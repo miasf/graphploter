@@ -23,6 +23,7 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
 /// 答えと、偽のときの反例
 pub(super) type Found = (bool, Option<f64>);
 
+const LEVEL: &str = "両辺の差の微分がどこでも 0 で、1 点での差が 0 であることを確かめました";
 const COUNTED: &str = "両辺の差が 0 になる点を漏れなく求め、その間の符号を、丸めを入れた区間の計算で確かめました";
 const SETTLED: &str = "両辺の差（累乗なら対数の差）が範囲全体で単調で、端での極限が 0 以上であることを確かめました";
 
@@ -46,6 +47,9 @@ impl Row {
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found, &'static str)> {
     let f = &super::induction::unfolded(f);
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
+    if level(body, var, range.as_deref(), params) {
+        return Some((var.clone(), (true, None), LEVEL));
+    }
     let mut rows = Vec::new();
     read(body, &mut rows)?;
     if rows.is_empty() || !rows.iter().any(|r| r.gap().uses_var(var)) {
@@ -75,6 +79,38 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found, &'s
         }
     }
     Some((var.clone(), (true, None), why))
+}
+
+/// 等式 $F=G$ の差が、1 つの区間で定数 0 か（$\arctan x+\arctan\frac1x=\frac\pi2$、$x>0$）。閉じた端では、値を別に確かめる
+fn level(body: &Formula, var: &str, range: Option<&SetE>, params: &Params) -> bool {
+    let go = || -> Option<bool> {
+        let Formula::Chain(Chain { exprs, rels, .. }) = body else { return None };
+        let ([l, r], [Rel::Eq]) = (exprs.as_slice(), rels.as_slice()) else { return None };
+        let gap = opened(&bin(BinOp::Sub, l.clone(), r.clone()), var, params)?;
+        let (inside, at, ends) = match range {
+            None | Some(SetE::Numbers('ℝ')) => (None, Expr::Num(0.0), Vec::new()),
+            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
+                let two = |a: Expr| bin(BinOp::Div, a, Expr::Num(2.0));
+                let at = match (lo.infinity_sign(), hi.infinity_sign()) {
+                    (None, None) => two(bin(BinOp::Add, lo.clone(), hi.clone())),
+                    (None, _) => bin(BinOp::Add, lo.clone(), Expr::Num(1.0)),
+                    (_, None) => bin(BinOp::Sub, hi.clone(), Expr::Num(1.0)),
+                    _ => Expr::Num(0.0),
+                };
+                let ends = [(lo, lo_open), (hi, hi_open)].into_iter().filter(|e| !e.1).map(|e| e.0.clone()).collect();
+                (Some(SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: true, hi_open: true }), at, ends)
+            }
+            _ => return None,
+        };
+        let zero = |x: &Expr| crate::belongs::is_exact_zero(&gap.substitute(&|v| (v == var).then(|| x.clone())), params);
+        if !zero(&at) || !ends.iter().all(zero) || !smooth(&gap, var, inside.as_ref(), params) {
+            return Some(false);
+        }
+        let slope = crate::diff::diff(&gap, var).ok()?;
+        // 双曲線関数は、指数関数に開いてからも
+        Some([slope.clone(), exponentials(&slope)].iter().any(|s| crate::discrete::letters::proved(s, &Expr::Num(0.0), &[var.to_string()], &[], params)))
+    };
+    go() == Some(true)
 }
 
 /// $[a,\infty)$
