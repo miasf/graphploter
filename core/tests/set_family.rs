@@ -319,10 +319,10 @@ fn a_letter_without_a_range() {
     // 一部の文字だけに範囲が無い
     let e = s.error("⦃y=a x+b∣a∈[0,1]⦄");
     assert!(e.contains('b'), "{e}");
-    // 有限集合・区切りの無い波括弧の文は今のまま
-    for row in ["⦃y=x⦄", "⦃0<x<1⦄"] {
-        let e = s.error(row);
-        assert!(e.contains("集合は {(x, y) | 条件} か {1, 2, 3} の形で書いてください") && !e.contains("範囲を"), "{row}: {e}");
+    // 条件だけの波括弧は族でなく、条件を満たす点の集合
+    for (row, points) in [("⦃y=x⦄", "点 (x, y) の全体"), ("⦃0<x<1⦄", "実数 x の全体")] {
+        let k = s.mesh(row).kind();
+        assert!(k.contains(points) && !k.contains("範囲を"), "{row}: {k}");
     }
 }
 

@@ -32,7 +32,7 @@ fn undefined_family(source: &str, v: &str, params: &Params) -> Option<String> {
         let own = Scan::new(&index)?.names().iter().any(|n| n == v);
         // 番号の付いた数だけがある（初項だけの漸化式）なら、足りないのは別の行
         let starts = params.keys().any(|p| p.strip_prefix(a.as_str()).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit())));
-        (own && !starts && !known.contains(a) && !params.contains_key(a) && crate::expand::seq_def(a).is_none() && !crate::expand::is_defined(a)).then(|| a.clone())
+        (own && !starts && !known.contains(a) && !params.contains_key(a) && crate::expand::seq_def(a).is_none() && !crate::expand::is_defined(a) && !crate::views::families::is_family(a)).then(|| a.clone())
     })
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn explain(source: &str, params: &Params, err: String) -> String {
     err
 }
 
-/// f(z) を 2 度書いた 2 つ目の行 `f(z)=z^k g(z)` にだけ出てくる g を、調べる行が使っているか。
+/// f(z) を 2 度書いた 2 つ目の行 `f(z)=z^k g(z)` にだけ出てくる g を、ほかの行（$g(0)=1$ など）を調べるときに使っているか。
 /// g を決める行が無いので、g(0) を数の文字 g と 0 の積に読んで反例を答えないよう、足す行を言う
 pub(crate) fn factor_without_a_row(src: &str, rows: &[String]) -> Result<(), String> {
     let lines: Vec<(String, &str)> = src.lines().filter_map(|l| l.split_once('=')).map(|(h, r)| (h.chars().filter(|c| !c.is_whitespace()).collect(), r)).collect();
@@ -97,7 +97,9 @@ pub(crate) fn factor_without_a_row(src: &str, rows: &[String]) -> Result<(), Str
             let own = crate::views::written(g);
             let own = own.trim();
             let given = |h: &String| h == own || h.starts_with(&format!("{own}("));
-            let used = rows.iter().any(|r| Scan::new(r).is_some_and(|s| (0..s.len_tokens()).any(|i| s.tok(i) == Some(&Tok::Var(g.clone())) && s.tok(i + 1) == Some(&Tok::LParen))));
+            // 2 つ目の行そのもの（g(0)≠0 を添えた形も）は、g を正則な関数と読む今までの道で
+            let other = |r: &&String| r.split_once('=').is_none_or(|(h, _)| h.chars().filter(|c| !c.is_whitespace()).ne(head.chars()));
+            let used = rows.iter().filter(other).any(|r| Scan::new(r).is_some_and(|s| (0..s.len_tokens()).any(|i| s.tok(i) == Some(&Tok::Var(g.clone())) && s.tok(i + 1) == Some(&Tok::LParen))));
             if used && !lines.iter().any(|(h, _)| given(h)) && !rows.iter().filter_map(|r| r.split_once('=')).any(|(h, _)| h.trim() == format!("{own}({z})")) {
                 let (g, f, z) = (screen_name(g), screen_name(f), screen_name(z));
                 return Err(format!("{g} を決める行がありません。{f}({z}) は前の行で決まっているので、{g}({z}) を {f}({z}) の割り算の形 {g}({z}) = … の行で足すか、値は lim で書いてください"));
@@ -108,8 +110,8 @@ pub(crate) fn factor_without_a_row(src: &str, rows: &[String]) -> Result<(), Str
 }
 
 /// 真偽を答えた行で、和の番号と同じ文字が和の外にも残っていれば、その注を足す
-pub(crate) fn remark(source: &str, params: &Params) {
-    if !source.contains('@') || source.contains(['∀', '∃']) || source.contains("@forall") || source.contains("@exists") || !crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立")) {
+pub(crate) fn remark(source: &str, params: &Params, plot: &crate::equation::Plot) {
+    if !source.contains('@') || source.contains(['∀', '∃']) || source.contains("@forall") || source.contains("@exists") || !crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()).starts_with("成り立") {
         return;
     }
     let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return };

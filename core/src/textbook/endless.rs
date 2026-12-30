@@ -179,12 +179,48 @@ fn numbered(line: &str, notes: &mut Vec<String>) -> Read {
     Ok(Some(format!("[{t}]")))
 }
 
-/// 規則が 1 つに決まらない並び（`a_n=1,2,4,…`）の断りの文。ほかの段が「…」を読む前に聞く
-pub(crate) fn undecided(src: &str, rows: &[String]) -> Result<(), String> {
-    for l in src.lines().chain(rows.iter().map(String::as_str)).filter(|l| l.contains('…') && l.contains("_(")) {
-        numbered(l, &mut Vec::new())?;
+thread_local! {
+    /// 先に規則の式へ直した行 `a_(n)=…` の、直した後の文と注
+    static TOLD: std::cell::RefCell<Vec<(String, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 新しい一覧を読み始める（前の一覧の、同じ文の行の注を消す）
+pub(crate) fn forget() {
+    TOLD.with(|t| t.borrow_mut().clear());
+}
+
+/// 数列の行 `a_(n)=[1,2,4,8,…]` を、ほかの段が「…」を読む前に規則の式に。3 項などで決まらなければ、断りの文
+pub(crate) fn sequences_first(src: &str, rows: &mut [String]) -> Result<Option<String>, String> {
+    let read = |l: &str| -> Result<Option<String>, String> {
+        if !l.contains('…') || !l.contains("_(") {
+            return Ok(None);
+        }
+        let mut notes = Vec::new();
+        let out = numbered(l, &mut notes)?;
+        if let Some(t) = &out {
+            TOLD.with(|x| x.borrow_mut().push((t.trim().to_string(), notes)));
+        }
+        Ok(out)
+    };
+    let mut changed = false;
+    for r in rows.iter_mut() {
+        if let Some(t) = read(r)? {
+            *r = t;
+            changed = true;
+        }
     }
-    Ok(())
+    let mut lines = Vec::new();
+    for l in src.lines() {
+        let t = read(l)?;
+        changed |= t.is_some();
+        lines.push(t.unwrap_or_else(|| l.to_string()));
+    }
+    Ok(changed.then(|| lines.join("\n")))
+}
+
+/// [`sequences_first`] で直した行の注
+pub(super) fn told(row: &str) -> Vec<String> {
+    TOLD.with(|t| t.borrow().iter().find(|x| x.0 == row.trim()).map(|x| x.1.clone()).unwrap_or_default())
 }
 
 /// 端の数 `a`・差 `d` の等差の集合の文

@@ -216,6 +216,10 @@ fn vanishes(g: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     if v.iter().all(|t| matches!(sup_limit_plain(t, x, n, span), Some(Ok(s)) if s.is_zero())) {
         return true;
     }
+    // 絶対値の中が 0 になる点が、区間の端か外にある
+    if let Some((h, span)) = one_sided(&g, x, span) {
+        return vanishes(&h, x, n, &span, depth - 1);
+    }
     // 絶対値の中が 0 になる点で分ける
     let Some((at, left, right)) = folded(&g, x, n, span) else { return false };
     let [a, b] = span.clone();
@@ -262,6 +266,29 @@ fn unfolded_end(g: &Term, x: &str, end: &Term) -> Option<Term> {
     let (u, ..) = bend(g, x)?;
     let v = expand(&subst_checked(&u, x, end).ok()?);
     Some(if super::values::real_sign(&v)? < 0 { expand(&neg(v)) } else { v })
+}
+
+/// 絶対値の中の符号が区間の全体で変わらないとき、絶対値の中の大きさを文字にした式と、その区間
+fn one_sided(g: &Term, x: &str, span: &[End; 2]) -> Option<(Term, [End; 2])> {
+    let (u, _, c1) = bend(g, x)?;
+    let up = i64::from(super::values::real_sign(&c1).filter(|s| *s != 0)?);
+    // 折れ目から見た端の向き（1 は右、−1 は左、0 は折れ目）
+    let at = |e: &End| match e {
+        End::Far(s) => Some(i64::from(*s)),
+        End::At(t) => Some(up * i64::from(super::values::real_sign(&expand(&subst_checked(&u, x, t).ok()?))?)),
+    };
+    let far = |e: &End| match e {
+        End::Far(_) => Some(End::Far(1)),
+        End::At(t) => unfolded_end(g, x, t).map(End::At),
+    };
+    let [a, b] = span;
+    if at(a)? >= 0 {
+        Some((unfolded(g, x, 1)?, [far(a)?, far(b)?]))
+    } else if at(b)? <= 0 {
+        Some((unfolded(g, x, -1)?, [far(b)?, far(a)?]))
+    } else {
+        None
+    }
 }
 
 /// 和を、有界な $x$ だけの式 $h_j(x)$ の、番号だけの係数の和 $\sum_jc_j(n)h_j(x)$ と見て、どの $c_j$ も 0 に近づくか

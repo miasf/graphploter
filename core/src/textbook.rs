@@ -304,6 +304,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             depends(r, t.names);
         }
     }
+    // 規則の式に直した数列の行 a_n=1,2,4,8,… の注
+    for r in rows.iter() {
+        let notes = endless::told(r);
+        if !notes.is_empty() {
+            NOTES.with(|n| n.borrow_mut().push((r.trim().into(), notes)));
+        }
+    }
     principal::remember(src.lines().chain(rows.iter().map(String::as_str)), params);
     let mut now: Option<Vec<String>> = None;
     // 大きさが文字の行列（文書 37 の LN2）

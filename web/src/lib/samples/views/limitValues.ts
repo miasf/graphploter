@@ -63,7 +63,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=1', param: 'c', options: slider(0.5, 2, 0.01) },
         { latex: String.raw`x^4+y^4\le1`, options: { color: BLUE } },
         { latex: String.raw`x^2+y^2=c`, options: { color: RED } },
-        { latex: String.raw`\left\{\left(x,y\right)\mid x^4+y^4\le1\right\}\subseteq\left\{\left(x,y\right)\mid x^2+y^2\le\sqrt2\right\}` },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x^4+y^4\le1\right\}\subseteq\left\{\left(x,y\right)\mid x^2+y^2\le\frac32\right\}` },
         { latex: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}\subseteq\left\{\left(x,y\right)\mid x^4+y^4\le1\right\}` },
       ],
     },

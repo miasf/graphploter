@@ -215,7 +215,9 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 直し続けても終わらない書き間違いは、そこまでの形で読む（読めない理由は、行を読む所が言う）
     let Some(_rewriting) = crate::depth::Rewriting::enter() else { return Ok(None) };
-    crate::textbook::endless::undecided(src, rows)?;
+    if let Some(read) = crate::textbook::endless::sequences_first(src, rows)? {
+        return Ok(Some(open(&read, rows, params)?.unwrap_or(read)));
+    }
     crate::row_hints::factor_without_a_row(src, rows)?;
     // 場合分けの条件 (x,y)≠(0,0) を、成分の条件に
     let conditions = crate::textbook::tuple_conditions::opened;
@@ -738,6 +740,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     crate::matrix_letters::scalars::open(src, rows, params);
     // 1 行に並べた定義は 1 つずつの行に。組み込みの記号と同じ字の関数 π(x,y)=x は、ふつうの名前に
     crate::complex_rows::forget();
+    if !crate::complex_rows::busy() {
+        crate::textbook::endless::forget();
+    }
     // 縮約の順とテンソルネットワークの行（tensors/networks.rs）。自分で答える行は番号に替える
     // （形の宣言 A∈ℝ^(50×3) も読むので、宣言の行を外す前の一覧で）
     let offer = crate::tensors::networks::open(declared, rows, params)?;

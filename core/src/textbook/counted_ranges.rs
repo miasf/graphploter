@@ -12,8 +12,8 @@ fn tight(t: &str) -> String {
     t.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// 定義の行 `T_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄` の（番号の文字, 下の端の数, 上の端のずれ c）
-fn range(name: &str, sheet: &Sheet) -> Option<(String, i64, i64)> {
+/// 定義の行 `T_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄` の（下の端の数, 上の端 $an+c$ の a と c）
+fn range(name: &str, sheet: &Sheet) -> Option<(i64, i64, i64)> {
     sheet.others.iter().find_map(|l| {
         let (head, right) = l.split_once('=')?;
         let head = tight(head);
@@ -25,9 +25,11 @@ fn range(name: &str, sheet: &Sheet) -> Option<(String, i64, i64)> {
         let ends = if a == format!("{j}∈ℤ") { b } else if b == format!("{j}∈ℤ") { a } else { return None };
         let [lo, mid, hi] = <[&str; 3]>::try_from(ends.split("<=").collect::<Vec<_>>()).ok()?;
         (mid == j && name_of(&n).is_some()).then_some(())?;
-        let c = hi.strip_prefix(&n)?;
+        let digits = hi.len() - hi.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let times = if digits == 0 { 1 } else { hi[..digits].parse::<i64>().ok().filter(|a| *a > 0)? };
+        let c = hi[digits..].strip_prefix(&n)?;
         let c = if c.is_empty() { 0 } else { c.parse::<i64>().ok()? };
-        Some((n, lo.parse().ok()?, c))
+        Some((lo.parse().ok()?, times, c))
     })
 }
 
@@ -65,18 +67,19 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         if !bound(&tight(&out), &tight(&crate::views::written(v))) {
             continue;
         }
-        let Some((_, lo, c)) = range(&s.chars(s.start(0), s.end(0)), sheet) else { continue };
+        let Some((lo, times, c)) = range(&s.chars(s.start(0), s.end(0)), sheet) else { continue };
         let _ = a;
         let plus = c - lo + 1;
+        let main = if times == 1 { format!("({index})") } else { format!("{times}({index})") };
         let count = match plus {
-            0 => format!("({index})"),
-            p if p > 0 => format!("(({index})+{p})"),
-            p => format!("(({index})-{})", -p),
+            0 => format!("({main})"),
+            p if p > 0 => format!("({main}+{p})"),
+            p => format!("({main}-{})", -p),
         };
         // 番号がどれでも 0 以上か: v そのものが番号で、動く範囲の初めから分かるとき
         let w = crate::views::written(v);
         let first = [("∈ℕ)", 1i64), ("∈(ℤ∩[0,∞)))", 0), ("∈ℤ∩[0,∞))", 0), ("∈ℤ∩[1,∞))", 1)].into_iter().find(|(t, _)| tight(&out[..k]).contains(&format!("({}{t}", w.trim()))).map(|x| x.1);
-        let sure = tight(&index) == tight(&w) && first.is_some_and(|f| f + plus >= 0);
+        let sure = tight(&index) == tight(&w) && first.is_some_and(|f| times * f + plus >= 0);
         let text = if sure { count } else { format!("max(0,{count})") };
         out.replace_range(k..=end, &text);
         from = k + text.len();

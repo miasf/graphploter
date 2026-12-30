@@ -261,6 +261,11 @@ pub(super) fn any_recursion() -> bool {
     with_claims(|c| c.iter().filter_map(held).any(|f| f.step.is_some()))
 }
 
+/// 番号の付いた集合の行（族・集合の漸化式）で決めた名前か
+pub(crate) fn is_family(name: &str) -> bool {
+    with_claims(|c| c.iter().filter_map(held).any(|f| f.name == name))
+}
+
 /// 名前の漸化式
 pub(super) fn recursion(name: &str) -> Option<Rc<Recursion>> {
     with_claims(|c| c.iter().filter_map(held).find(|f| f.name == name && f.step.is_some()).and_then(|f| f.step.clone()))

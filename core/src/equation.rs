@@ -1480,8 +1480,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
-    if read.is_ok() {
-        crate::row_hints::remark(source, params);
+    if let Ok(plot) = &read {
+        crate::row_hints::remark(source, params, plot);
     }
     read.map_err(|e| crate::row_hints::explain(source, params, e))
 }
