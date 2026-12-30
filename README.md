@@ -577,9 +577,10 @@
       半径の範囲を書いていない等式は、「$0<r<\pi$ のときだけ成り立つ」のように、$r<10$ までの範囲ごとに答える。積分の文字は $\lambda,s,t$ でもよい
     - **1 次で値の変わらない向き**: $\{v\in\mathbb C^2\mid dF_p(v)=0\}$・$\ker dF_p$ を、複素の部分空間として $\operatorname{span}\{\dots\}$・$\mathbb C^2$ と比べる（体を書いていない span は $\mathbb C$ の上）。$F=z^2+w^2-1$ の $(1,0)$ では $\operatorname{span}\{(0,1)\}$、
       $dF_p=0$ の点では全部の向き。$V=\dots$ と名前を付けて $\forall v\in V\ (iv\in V)$・「$V$ は $\mathbb C^2$ の部分空間」も（実数の係数で張る集合なら偽になる）
-    - **最も動く向き**: $\max_{\lvert v\rvert=1}\lvert D\varphi(p)v\rvert$ と `\operatorname{argmax}` は、$A^*A$ の最大の固有値の平方根と固有ベクトル（厳密）。成分に虚数があるか写像の文字が複素数なら、$v$ も $\mathbb C^n$ から選ぶ
+    - **最も動く向き**: $\max_{\lvert v\rvert=1}\lvert D\varphi(p)v\rvert$ と `\operatorname{argmax}` は、$A^*A$ の最大の固有値の平方根と固有ベクトル（厳密）。$\min$・$\lvert v\rvert=r$ も。成分に虚数があるか写像の文字が複素数なら、$v$ も $\mathbb C^n$ から選ぶ
     - **見かけの交差**: 三角関数・$e^{ikt}$ で書いた曲線の $\exists s,t\in[0,2\pi)\,(s\ne t\land\gamma(s)=\gamma(t))$・$\forall s,t\,(\gamma(s)=\gamma(t)\Rightarrow s=t)$・「$\gamma$ は $[0,2\pi)$ で単射」を、$u=e^{is},v=e^{it}$ の方程式で決める。
       $\pi\circ\gamma$ の同じ文では、重なる $(s,t)$ ごとに元の点の距離を書き、正なら見かけの交差、0 なら本当の交差と言う。$(e^{it},e^{2it})$ は重ならず、$\operatorname{Im}z$ を落とすと $t=\frac\pi2,\frac{3\pi}2$（距離 2）が重なる。
+      尖点のある曲線（アステロイド $3e^{it}+e^{-3it}$）は、連立から 1 文字を消した式の実根が無いことから「重ならない」と決める。
       方程式で解けなければ、範囲を分けて傾きの上限から「重ならない」部分を除く（三つ葉結び目）。残った所からは $\pi$ の有理数倍の組だけを探すので、「見つけた 3 組」と書く。
       4 次元の曲線の集合の行には、座標を 1 つ落とす射影ごとの重なりを注に書く。多項式の曲線は今までの道、三角関数と多項式の混ざった曲線は、1 次式の成分があるときだけ
   - **複素数を媒介変数にした図形**（`core/src/declare/source.rs`・`domain.rs`・`web/src/lib/complexSpans.ts`）: $\sigma\in\mathbb C$ の行と $Q(\sigma)=(\sigma,\sigma^2)$ の行で、

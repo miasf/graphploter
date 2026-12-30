@@ -386,7 +386,6 @@ fn again_note(b: &Board, count: [usize; 2]) -> String {
     }
 }
 
-
 /// 塗る平面: 文字 2 つなら 1 枚、3 つなら点 `at` を通る 3 枚
 fn planes(n: usize, at: &[f64]) -> Vec<Plane> {
     if n == 2 {
@@ -446,10 +445,10 @@ fn shadow(b: &Board, t: &Target, side: usize) -> Scene {
         Some(s) => format!("{what}の射影: {}（{other}を消した式で決めた。{other}の大きさに上限は無い）", s.words),
         None => format!("{what}の射影: {other}の大きさ ≤ {} の中で、標本から見つけた所だけを塗った（近似。塗っていない所に解が無いとは言えない）", decimal(reach)),
     });
+    out.note(format!("{plane}{what}の点の上に、{other}をうまく選べば解がある所（{}）。{}", split_text(t), if side == 0 { "目立つ色の線は、虚部 0 の実の断面" } else { "図は実部を 0 にした面に置いた" }));
     if known.is_none() {
         out.note(again_note(b, count));
     }
-    out.note(format!("{plane}{what}の点の上に、{other}をうまく選べば解がある所（{}）。{}", split_text(t), if side == 0 { "目立つ色の線は、虚部 0 の実の断面" } else { "図は実部を 0 にした面に置いた" }));
     out
 }
 
@@ -507,9 +506,6 @@ fn size(b: &Board, t: &Target) -> Scene {
         (Some(_), None) => format!("{q} の大きさの最小値は、点ごとに式で解いた値（2 次以下の式なので、q の方程式がちょうど解ける。{}）", split_text(t)),
         _ => format!("{q} の大きさの最小値は、標本から探して見つけた中での値（近似。もっと小さい解を見落としている所はありうる。{}）", split_text(t)),
     });
-    if rule.is_none() {
-        out.note(again_note(b, count));
-    }
     // 選んだ点の値
     let here = match &rule {
         Some(r) => r.least(&at),
@@ -522,6 +518,9 @@ fn size(b: &Board, t: &Target) -> Scene {
         None => format!("{place}: 上限 {} までの標本では見つからない（無いとは言えない）", decimal(reach)),
     });
     out.note(format!("塗るのは、大きさ ≤ {}（虚部の上限 L。⚙）の所。塗っていない所は、解が無いか、L より大きい", decimal(reach)));
+    if rule.is_none() {
+        out.note(again_note(b, count));
+    }
     let spot = b.part(&at, 0);
     out.point(Layer::new(Role::Closed, &[spot]));
     out.labels.push(Label { at: spot, text: here.map_or("解なし".into(), |q| decimal(length(&q))), role: Role::Result });

@@ -533,6 +533,10 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
         }
         return Some((said(format!("{end}にする向き {v} = {ways}"), tex), told));
     }
+    // 実行列の値だけの行は、文を変えない（単位円と像の楕円の図を選べる）。厳密な値は注に
+    if tail.is_empty() && !complex && differential(page, &m).is_none() {
+        return Some((line.to_string(), told));
+    }
     // 厳密な最大値にしてから、今までの道へ（数値で探した最大値では、等号の真偽を言えない）
     let out = format!("{} {tail}", text(&big.size)).trim().to_string();
     Some((out, told))
