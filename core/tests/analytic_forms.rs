@@ -214,3 +214,13 @@ fn two_poles_may_meet() {
     assert_ne!(truth(&[], on_circle), Some(true));
     assert!(!read(&[], on_circle).starts_with("誤り"));
 }
+
+/// 向き e^{iθ} を書いた極限の t は実数、h は複素数（正則でない関数で、読みの違いが答えに出る）
+#[test]
+fn the_direction_of_a_limit() {
+    let g = ["g(z)=z+2*conj(z)"];
+    let along = |right: &str| format!("@forall(theta,0,2 pi) @lim(t,0) ((g(1+te^(i theta))-g(1))/(t))={right}");
+    assert_eq!(truth(&g, &along("e^(i theta)+2e^(-i theta)")), Some(true));
+    assert_eq!(truth(&g, &along("e^(i theta)-2e^(-i theta)")), Some(false));
+    assert_ne!(truth(&g, "@forall(z∈ℂ) @lim(h,0) ((g(z+h)-g(z))/(h))=3"), Some(true));
+}

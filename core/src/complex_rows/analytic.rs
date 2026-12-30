@@ -1172,7 +1172,12 @@ impl Page<'_> {
         let g = self.polar(&self.closed(body, &[h])?)?;
         let bar = format!("{BAR}{h}");
         let t = "#t";
-        let (g, turned) = if contains(&g, &bar) {
+        // 向き e^{iθ} を式に書いた極限 (f(1+te^{iθ})−f(1))/t の t は、実数（正則でない関数でも、向きごとに値がある）
+        let along = matches!(h, "t" | "s" | "r" | "u" | "v" | "x" | "y");
+        let (g, turned) = if along {
+            let to = add(vec![a.clone(), sym(t)]);
+            (subst(&subst(&g, &bar, &add(vec![self.bar(&a)?, sym(t)])), h, &to), false)
+        } else if contains(&g, &bar) {
             let g = subst(&g, &bar, &add(vec![self.bar(&a)?, mul(vec![sym(t), inv(sym(TURN))])]));
             (subst(&g, h, &add(vec![a, mul(vec![sym(t), sym(TURN)])])), true)
         } else {
