@@ -56,6 +56,12 @@ check('引数だけの文字', orbit, ['p'], [])
 check('演算子・集合・環境の名前の中の文字', [{ latex: R`\operatorname{rank}\left(\begin{pmatrix}1&2\end{pmatrix}\right)\in\mathbb{N}\text{ in }\mathbb{R}` }], ['r', 'a', 'N', 'i', 'R', 'x'], [])
 check('演算子の引数の文字', [{ latex: R`\operatorname{rank}\left(M+rN\right)` }], ['r'], [0])
 
+// ⚙ の値に書いた名前
+const group = [{ latex: R`G=\left(\mathbb{Z}/12\mathbb{Z},+\right)`, def: 'G', view: { draw: 'graph', gens: 'g', size: 3 } }]
+check('⚙ の値の文字', group, ['g'], [0])
+check('⚙ の値の語の中の文字', group, ['r'], [])
+check('⚙ の値の 2 つ目の文字', [{ latex: 'G=H', def: 'G', view: { gens: '3, k' } }], ['k'], [0])
+
 // 互いを使う定義でも止まる
 check('輪になった定義', [
   { latex: 'p=q+k', def: 'p', usedDefs: ['q'] },

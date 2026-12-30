@@ -13,6 +13,8 @@ export interface ReadingRow {
   usedParams: readonly string[]
   /** 計算エンジンが使った定義の名前（自分の名前も入ることがある） */
   usedDefs?: readonly string[]
+  /** ⚙ の値。文字で書いた値（群の図の生成元 gens = 'g' など）は、スライダーの名前を読む */
+  view?: Readonly<Record<string, unknown>>
 }
 
 /** 定義の左辺 f\left(a, b\right)= に書いた引数の文。引数の文字は、同じ名前のスライダーではない */
@@ -25,6 +27,10 @@ const writes = (latex: string, name: string): boolean => {
 }
 /** 引数の文字を除いて、名前を書いているか */
 const writesFree = (latex: string, name: string): boolean => writes(latex, name) && !writes(argumentsOf(latex), name)
+
+/** ⚙ の値の文に、名前が語として書いてあるか（'graph' の中の g は数えない） */
+const inSettings = (view: ReadingRow['view'], name: string): boolean =>
+  Object.values(view ?? {}).some((v) => typeof v === 'string' && v.split(/[^A-Za-z0-9_]+/).includes(name))
 
 /** 行がそのまま使う定義の名前。計算エンジンの返事に無ければ（まだ計算していない隠した行など）、書いた文字から広めに拾う */
 function definitionsOf(row: ReadingRow, defined: ReadonlyMap<string, ReadingRow[]>): string[] {
@@ -50,6 +56,6 @@ export function readersThrough(rows: readonly ReadingRow[], names: readonly stri
     before = moved.size
     for (const [name, defs] of defined) if (defs.some((d) => uses.get(d.id)!.some((n) => moved.has(n)))) moved.add(name)
   }
-  for (const r of rows) if (names.some((n) => writesFree(r.latex, n)) || uses.get(r.id)!.some((n) => moved.has(n))) out.add(r.id)
+  for (const r of rows) if (names.some((n) => writesFree(r.latex, n) || inSettings(r.view, n)) || uses.get(r.id)!.some((n) => moved.has(n))) out.add(r.id)
   return out
 }
