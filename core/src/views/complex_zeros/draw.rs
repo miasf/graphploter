@@ -8,7 +8,7 @@ use fieldnum::complex_zeros::sheets::{self, Point, Solve};
 use fieldnum::complex_zeros::tangent::{self, turned};
 use fieldnum::complex_zeros::{flat, settled, z, Field, Turned, Z};
 
-use super::{decimal, limit, number, ports, tuple, Target, ANGLE, POINT, TABLES, WINDOW};
+use super::{decimal, limit, number, ports, tuple, Target, AGAIN, ANGLE, POINT, TABLES, WINDOW};
 use crate::complex_shadow::seen::{Seen, State};
 use crate::scene::{Arrow, InputPoint, Label, Layer, Palette, Role, Scene, Write, BREAK, P3};
 use crate::views::Row;
@@ -19,8 +19,11 @@ pub(super) struct Drawn {
     pub under: bool,
 }
 
-/// 終わった細かさと、平面ごとの表
-pub(super) type Made = (usize, Vec<Table>);
+/// 終わった細かさと、平面ごとの表、調べ直した点の数とそのうち解の見つかった数
+pub(super) type Made = (usize, Vec<Table>, [usize; 2]);
+
+/// 塗りと、標本からの塗りなら調べ直した点の数・解の見つかった数
+type Filled = (Vec<Fill>, [usize; 2]);
 
 /// 覚えておく表の数
 const KEPT: usize = 6;
@@ -61,7 +64,7 @@ impl Board<'_, '_> {
         self.put(&p.iter().flat_map(|x| if side == 0 { [*x, 0.0] } else { [0.0, *x] }).collect::<Vec<_>>())
     }
 
-    fn step(&self) -> f64 {
+    pub(super) fn step(&self) -> f64 {
         // 半幅が 2〜5 個に分かれる 1・2・5 × 10ⁿ
         let raw = self.half / 4.0;
         let p = 10f64.powf(raw.log10().floor());
@@ -84,7 +87,7 @@ impl Board<'_, '_> {
     }
 }
 
-fn runs(list: impl IntoIterator<Item = [P3; 2]>) -> Vec<P3> {
+pub(super) fn runs(list: impl IntoIterator<Item = [P3; 2]>) -> Vec<P3> {
     list.into_iter().flat_map(|[a, b]| [a, b, BREAK]).collect()
 }
 
@@ -106,6 +109,7 @@ pub(super) fn scene(row: &Row, t: &Target, mode: &str) -> Drawn {
         "parts" => own(super::local::parts(&b, t)),
         "normal" => own(super::local::normal(&b, t)),
         "cone" => own(super::local::cone(&b, t)),
+        "tube" => own(super::tube::scene(&b, t)),
         _ => own(infinity(&b, t)),
     }
 }
@@ -278,7 +282,7 @@ pub(super) fn length(q: &[f64]) -> f64 {
 type Plane = Box<dyn Fn([f64; 2]) -> Vec<f64>>;
 
 /// 平面ごとの塗り
-fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what: &str) -> Vec<Fill> {
+fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what: &str) -> Filled {
     let grid = |m: usize| Grid { from: [b.lo; 2], to: [b.hi; 2], across: m, up: m };
     let exact = |p: &[f64]| match from {
         Source::Shade(s) => s.holds(p).then_some(0.0),
@@ -288,14 +292,16 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
     let Source::Samples(f) = from else {
         let m = match (b.row.coarse, n) { (false, 2) => 129, (true, 2) => 65, (false, _) => 65, _ => 33 };
         let g = grid(m);
-        return planes
+        let fills = planes
             .iter()
             .map(|to| {
                 let v: Vec<Option<f64>> = (0..m * m).map(|k| exact(&to(g.at(k % m, k / m)))).collect();
                 shapes::fill(&g, &v, &mut |p, _| exact(&to(p)))
             })
             .collect();
+        return (fills, [0; 2]);
     };
+    let again = b.row.settings.on(AGAIN, false);
     // 粗い表から始めて、時間の中で倍ずつ細かくする。次の頼みは、覚えた表から続ける
     // 実の等式 1 つ（|z|² + |w|² = 4 など）は、点の上の解が曲線に並び、その中を滑って一番小さいものを探すので 1 点が重い。
     // 着く先はほとんど同じなので、粗い表と少ない出発の点から始める
@@ -308,8 +314,8 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
         (false, _) => &[9, 17, 33, 65],
         _ => &[9, 17],
     };
-    let key = b.row.key(&format!("complex_zeros {what} {reach} {}", sizes.len()));
-    let mut made = TABLES.with(|t| t.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())).unwrap_or((0, Vec::new()));
+    let key = b.row.key(&format!("complex_zeros {what} {reach} {} {again}", sizes.len()));
+    let mut made = TABLES.with(|t| t.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())).unwrap_or((0, Vec::new(), [0; 2]));
     let job = crate::timing::job();
     while made.0 < sizes.len() {
         if made.0 > 0 && job.out_of_time() {
@@ -318,15 +324,35 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
         }
         let g = grid(sizes[made.0]);
         let level = made.0;
+        let mut count = made.2;
         let next = planes
             .iter()
             .enumerate()
             .map(|(k, to)| {
                 let at = |i: usize, j: usize| to(g.at(i, j));
-                if level == 0 { above::table(*f, &at, g.across, g.up, reach, if n == 2 && !sliding { 4 } else { 2 }) } else { above::finer(*f, &at, &made.1[k], reach) }
+                if level > 0 {
+                    return above::finer(*f, &at, &made.1[k], reach);
+                }
+                let dense = if n == 2 && !sliding { 4 } else { 2 };
+                let mut t = above::table(*f, &at, g.across, g.up, reach, dense);
+                // 解の見つからなかった点だけを、出発の点の間隔を半分にして調べ直す。見つかった解は、細かい表へ広がる
+                if again {
+                    let from = above::starts(n, reach, 2 * dense);
+                    for j in 0..g.up {
+                        for i in 0..g.across {
+                            let spot = &mut t.best[j * g.across + i];
+                            if spot.is_none() {
+                                *spot = above::found(*f, &at(i, j), &from, reach);
+                                count[0] += 1;
+                                count[1] += usize::from(spot.is_some());
+                            }
+                        }
+                    }
+                }
+                t
             })
             .collect();
-        made = (level + 1, next);
+        made = (level + 1, next, count);
     }
     TABLES.with(|t| {
         let mut t = t.borrow_mut();
@@ -337,14 +363,27 @@ fn filled(b: &Board, n: usize, planes: &[Plane], from: &Source, reach: f64, what
         t.push((key, made.clone()));
     });
     let g = grid(sizes[made.0 - 1]);
-    planes
+    let fills = planes
         .iter()
         .zip(&made.1)
         .map(|(to, table)| {
             let v: Vec<Option<f64>> = table.best.iter().map(|q| q.as_ref().map(|q| length(q))).collect();
             shapes::fill(&g, &v, &mut |p, k| above::found(*f, &to(p), table.best[k].as_slice(), reach).map(|q| length(&q)))
         })
-        .collect()
+        .collect();
+    (fills, made.2)
+}
+
+/// 標本で決めた塗りの、調べ直しの注（いつも 1 行）
+fn again_note(b: &Board, count: [usize; 2]) -> String {
+    if !b.row.settings.on(AGAIN, false) {
+        return "調べ直し: ⚙ の「決まらない所を調べ直す」を入れると、解が見つからなかった点だけを、出発の点を 2 倍の細かさにして調べます".into();
+    }
+    match count {
+        [0, _] => "調べ直し: 解が見つからなかった点はありません".into(),
+        [n, 0] => format!("調べ直し: 解が見つからなかった格子の {n} 点を 2 倍の細かさで調べ直しても、前の答えと変わりませんでした（解が無いとは言えません）"),
+        [n, m] => format!("調べ直し: 解が見つからなかった格子の {n} 点を 2 倍の細かさで調べ直し、{m} 点で解が見つかりました（前は塗っていなかった所です）"),
+    }
 }
 
 /// 塗る平面: 文字 2 つなら 1 枚、3 つなら点 `at` を通る 3 枚
@@ -379,7 +418,7 @@ fn shadow(b: &Board, t: &Target, side: usize) -> Scene {
     let at = if n == 3 { probe(b, 3, 0.0) } else { vec![0.0; 2] };
     let list = planes(n, &at);
     let from = known.as_ref().map_or(Source::Samples(f), Source::Shade);
-    let fills = filled(b, n, &list, &from, reach, what);
+    let (fills, count) = filled(b, n, &list, &from, reach, what);
     for (to, f) in list.iter().zip(&fills) {
         let put = |p: [f64; 2]| b.part(&to(p), side);
         out.fill(Layer::new(Role::Main, &f.corners.iter().map(|c| put(c.0)).collect::<Vec<_>>()).sheets(3).named(&format!("{what}の射影")));
@@ -407,6 +446,9 @@ fn shadow(b: &Board, t: &Target, side: usize) -> Scene {
         None => format!("{what}の射影: {other}の大きさ ≤ {} の中で、標本から見つけた所だけを塗った（近似。塗っていない所に解が無いとは言えない）", decimal(reach)),
     });
     out.note(format!("{plane}{what}の点の上に、{other}をうまく選べば解がある所（{}）。{}", split_text(t), if side == 0 { "目立つ色の線は、虚部 0 の実の断面" } else { "図は実部を 0 にした面に置いた" }));
+    if known.is_none() {
+        out.note(again_note(b, count));
+    }
     out
 }
 
@@ -448,7 +490,8 @@ fn size(b: &Board, t: &Target) -> Scene {
     let list = planes(n, &at);
     let from = rule.as_ref().map_or(Source::Samples(f), Source::Rule);
     let mut out = Scene::new("実部の点の上にある解の、虚部の大きさの一番小さい値（色）");
-    for (to, f) in list.iter().zip(&filled(b, n, &list, &from, reach, "大きさ")) {
+    let (fills, count) = filled(b, n, &list, &from, reach, "大きさ");
+    for (to, f) in list.iter().zip(&fills) {
         let mut layer = Layer::new(Role::Main, &f.corners.iter().map(|c| b.part(&to(c.0), 0)).collect::<Vec<_>>()).colored(f.corners.iter().map(|c| c.1 as f32).collect(), Palette::Value).named("虚部の大きさ");
         layer.range = Some((0.0, reach));
         out.fill(layer);
@@ -475,6 +518,9 @@ fn size(b: &Board, t: &Target) -> Scene {
         None => format!("{place}: 上限 {} までの標本では見つからない（無いとは言えない）", decimal(reach)),
     });
     out.note(format!("塗るのは、大きさ ≤ {}（虚部の上限 L。⚙）の所。塗っていない所は、解が無いか、L より大きい", decimal(reach)));
+    if rule.is_none() {
+        out.note(again_note(b, count));
+    }
     let spot = b.part(&at, 0);
     out.point(Layer::new(Role::Closed, &[spot]));
     out.labels.push(Label { at: spot, text: here.map_or("解なし".into(), |q| decimal(length(&q))), role: Role::Result });
@@ -487,7 +533,12 @@ fn size(b: &Board, t: &Target) -> Scene {
 // ---------------------------------------------------------------------------
 
 pub(super) fn curve_sheets(b: &Board, f: &dyn Solve) -> sheets::Sheets {
-    sheets::sheets(f, b.half, if b.row.coarse { 30 } else { 64 }, &mut || false).unwrap_or_default()
+    meshed(b, f, if b.row.coarse { 30 } else { 64 })
+}
+
+/// 網の目の数を決めた面
+pub(super) fn meshed(b: &Board, f: &dyn Solve, n: usize) -> sheets::Sheets {
+    sheets::sheets(f, b.half, n, &mut || false).unwrap_or_default()
 }
 
 /// ⚙ の点（決めていなければ、初めの点）

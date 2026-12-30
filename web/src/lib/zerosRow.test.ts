@@ -1,5 +1,5 @@
 // 複素数の零点の集合を実部と虚部に分けて見る、見せ方の並び・軸の入れ替え・窓の名前（views/zerosRow.ts）
-import { ZERO_VIEWS, axesText, savedAxes, windowName, withZeros, zeroAxes, zeroView, zerosOf, zerosPatch, type ZeroView } from './views/zerosRow.ts'
+import { tubeRow, ZERO_VIEWS, axesText, savedAxes, windowName, withZeros, zeroAxes, zeroView, zerosOf, zerosPatch, type ZeroView } from './views/zerosRow.ts'
 import { patchView, savedViewSettings, viewRequest } from './views/settings.ts'
 import { hasFeature } from './views/features.ts'
 import type { PlotItem } from './types.ts'
@@ -50,3 +50,12 @@ check('保存', savedViewSettings(JSON.parse(JSON.stringify(view))), view)
 check('送る文', viewRequest(view, []), 'cz=re\nczl=2.5')
 
 check('窓の名前', [0, 1, 2].map((k) => windowName(['z', 'w'], k)), ['[1 : w/z : 1/z]', '[z/w : 1 : 1/w]', '[z : w : 1]'])
+
+// |F| = ε と書いた集合の行: 初めから［管］。［断面］で今までの図に戻し、もう一度［管］を押せる
+const tubeKnobs = (kind: number, view?: Record<string, string>) => ({ latex: 'x', scene: { feature: 'complex_zeros', knobs: [...knobs, { key: 'czo', name: '', value: kind }] }, view }) as unknown as PlotItem
+check('管の行', [tubeRow(row()), tubeRow(tubeKnobs(1)), tubeRow(tubeKnobs(2))], [0, 1, 2])
+check('管が初めの図', withZeros(base, tubeKnobs(1))!.value, 'zeros:tube')
+check('断面に戻した後', withZeros(base, tubeKnobs(1, { cz: 'plain' }))!.value, 'slice')
+check('断面を押す', zerosPatch('slice', undefined, 1), { patch: { cz: 'plain' }, own: false })
+check('もう断面なら何もしない', zerosPatch('slice', { cz: 'plain' }, 1), null)
+check('≤ の行は管だけを足す', withZeros(base, tubeKnobs(2))!.choices.map((c) => c.id), ['slice', 'stack', 'zeros:tube'])

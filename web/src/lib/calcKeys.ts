@@ -797,7 +797,7 @@ export const FUNCTION_PAGES = [
       [call('factor', '式', '因数分解'), call('expand', '式', '展開'), call('apart', '式', '部分分数分解')],
       [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式。後ろに (2) と書くと s = 2 での値）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
         key('H', '\\operatorname{H}\\left(#0\\right)', 'ヘヴィサイドの階段関数'), key('δ', '\\delta\\left(#0\\right)', 'ディラックのデルタ関数')],
-      [{ ...key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式。長押しで、係数 c_n を決める展開の行 f(z)=Σcₙ(z−a)ⁿ・「〜は正則」）'), variants: ['f\\left(z\\right)=\\sum_{n=-\\infty}^{\\infty}c_{n}\\left(z-#?\\right)^{n}', '#?\\text{ は正則}'] },
+      [{ ...key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式。長押しで、係数 c_n を決める展開の行 f(z)=Σcₙ(z−a)ⁿ・「〜は正則」・零点の重複度 ord）'), variants: ['\\operatorname{ord}_{z=#?}#0', 'f\\left(z\\right)=\\sum_{n=-\\infty}^{\\infty}c_{n}\\left(z-#?\\right)^{n}', '#?\\text{ は正則}'] },
         { ...key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例。長押しで、経路 γ に沿って続けた値）'), variants: ['#?\\text{ の }\\gamma\\text{ に沿った解析接続}'] },
         { ...key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分（長押しで、アダマールの有限部分 f.p. ∫）'), variants: ['\\operatorname{f.p.}\\int_{#?}^{#?}#0\\,dt'] }],
     ],

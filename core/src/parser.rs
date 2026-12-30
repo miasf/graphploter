@@ -4811,6 +4811,8 @@ impl Parser<'_> {
         // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
         let family = real || crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
         if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
+            // 複素数の集合の ⋃・⋂ は、複素数の集合
+            let set = crate::logic::as_set(&body).map_or(set.clone(), |b| crate::views::complex_sets::marked(set, &b));
             return Ok(Formula::Set(set));
         }
         return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });

@@ -657,6 +657,10 @@ fn read(f: &Formula, params: &Params) -> Option<Endless> {
 pub(crate) fn endless(union: bool, vars: &Expr, cond: &Formula, body: &Formula) -> Option<SetE> {
     let Expr::Var(n) = vars else { return None };
     let set = crate::logic::as_set(body)?;
+    // ⋂_{ε>0} の ε は実数（番号 1, 2, 3, … と読むと、ε = 1 の集合になってしまう）
+    if super::nets::real_range(vars, cond).is_some() {
+        return None;
+    }
     let params = crate::expand::sliders();
     let size = crate::logic::arity(&set, &crate::expand::set_def).ok().filter(|k| (2..=3).contains(k))?;
     tail::endless_count(n, cond, &params)?;

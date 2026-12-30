@@ -235,6 +235,10 @@ fn subspace(sheet: &mut Sheet, s: &Said) -> Text {
     }
     sheet.known(w, "{(x, y) ∣ …}")?;
     let text = name_of(w).and_then(|n| sheet.row(&n)).unwrap_or_else(|| bare(w).to_string());
+    // ℂⁿ の部分空間は、複素の零点の集合の行（[`crate::varieties`]）が答える
+    if of_space.trim_start().starts_with("ℂ^") && space(sheet, of_space).is_none() {
+        return Ok(None);
+    }
     let place = if of_space.is_empty() { None } else { Some(space(sheet, of_space).ok_or_else(|| format!("{} がどんな空間かを読めません（ℝ^2 のように書くか、集合の行で決めてください）", show(of_space)))?) };
     // 核は、かけて 0 になるベクトルの全部
     if let Some(m) = text.strip_prefix("@ker").map(str::trim) {

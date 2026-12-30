@@ -201,6 +201,8 @@ struct Cases {
     cells: Vec<Cell>,
     /// 特異点が円の上に乗る文字の値
     edges: Vec<Term>,
+    /// ここまでの値だけを調べた
+    upto: Option<Term>,
 }
 
 /// 範囲の中の、有理数の点
@@ -216,7 +218,7 @@ fn inner(s: &Span) -> Option<Term> {
 }
 
 /// 積分の値を、文字 `e` の範囲ごとに
-fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -> Result<Option<Cases>, String> {
+fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>, claim: bool) -> Result<Option<Cases>, String> {
     page.with(whole, |t| {
         let expr = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
         let Expr::Op { op, args } = &expr else { return Ok(None) };
@@ -240,7 +242,11 @@ fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -
         }
         // 特異点を探す範囲: 文字の上の端での円（端が無ければ、広く）
         let hi = given.as_ref().and_then(|g| g.0.hi.clone());
+        // 特異点が限り無く続く式の、調べる大きさ（文字がそのまま半径のとき）
+        let low = given.as_ref().and_then(|g| g.0.lo.as_ref().and_then(real_value)).unwrap_or(0.0);
+        let far = (claim && hi.is_none() && rad == sym(e)).then(|| Term::int((low.max(0.0) + 10.0).ceil() as i64));
         let trig = !free_of(&f, "z") || rational(&f);
+        let far = far.filter(|_| !trig);
         let reach = match &hi {
             Some(h) => diff::subst_checked(&rad, e, h).ok().filter(|t| real_value(t).is_some()),
             None => None,
@@ -248,6 +254,8 @@ fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -
         let reach = match reach {
             Some(r) => add(vec![r, Term::one()]),
             None if trig => Term::int(1000),
+            // 等式の行は、始めの方の範囲だけを答える（[`Cases::upto`] で、そこまでと言う）
+            None if far.is_some() => far.clone().unwrap_or_else(Term::one),
             None => return Err(format!("{} に上の端が無いと、円の中の特異点が限り無く増えるので、値を 1 つの式で書けません（0 < {} < 1 のような行を足してください）", crate::expand::screen_name(e), crate::expand::screen_name(e))),
         };
         let at = if center.is_number() { center.clone() } else { Term::zero() };
@@ -277,6 +285,12 @@ fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -
             }
             for p in s.points {
                 let Some(v) = real_value(&p) else { return Ok(None) };
+                // 半径が文字そのものなら、境目は中心と特異点の距離（√(4π²) でなく 2π）
+                let p = if edge && rad == sym(e) {
+                    points.iter().map(|q| neat(&call(Func::Abs, vec![sub(q.clone(), center.clone())]))).find(|d| real_value(d).is_some_and(|d| (d - v).abs() <= 1e-12 * (1.0 + v.abs()))).unwrap_or(p)
+                } else {
+                    p
+                };
                 match cuts.iter_mut().find(|c| (c.0 - v).abs() <= 1e-12 * (1.0 + v.abs())) {
                     Some(c) => c.2 |= edge,
                     None => cuts.push((v, p, edge)),
@@ -284,7 +298,10 @@ fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -
             }
         }
         cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (whole, shut) = given.clone().unwrap_or((Span { lo: None, hi: None }, [false; 2]));
+        let (mut whole, shut) = given.clone().unwrap_or((Span { lo: None, hi: None }, [false; 2]));
+        if far.is_some() {
+            whole.hi = far.clone();
+        }
         let (lo, hi) = (whole.lo.as_ref().and_then(real_value).unwrap_or(f64::NEG_INFINITY), whole.hi.as_ref().and_then(real_value).unwrap_or(f64::INFINITY));
         if lo >= hi {
             return Err("文字の条件に合う値がありません".into());
@@ -331,7 +348,7 @@ fn cases(page: &Page, whole: &str, e: &str, given: &Option<(Span, [bool; 2])>) -
         if cells.is_empty() {
             return Err("条件に合う円（半径が正）がありません".into());
         }
-        Ok(Some(Cases { cells, edges }))
+        Ok(Some(Cases { cells, edges, upto: far }))
     })
 }
 
@@ -366,7 +383,7 @@ fn joined(c: Cases) -> Cases {
             _ => out.push(cell),
         }
     }
-    Cases { cells: out, edges: c.edges }
+    Cases { cells: out, edges: c.edges, upto: c.upto }
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
@@ -390,7 +407,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         if given.is_none() && (sides(line).is_none() || line.contains("@cases(")) {
             continue;
         }
-        let Some(c) = cases(page, whole, e, &given)? else { continue };
+        let Some(c) = cases(page, whole, e, &given, sides(line).is_some() && !line.contains("@cases("))? else { continue };
         let c = joined(c);
         let screen = crate::expand::screen_name(e);
         let mut told = Told::default();
@@ -400,7 +417,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         told.uses(names(whole).into_iter().filter(|n| page.taken(n)));
         let edges = if c.edges.is_empty() { String::new() } else { format!("{screen} = {} では、特異点が円の上にあるので決まりません", c.edges.iter().map(words).collect::<Vec<_>>().join(", ")) };
         // 1 つに決まる: 値に直す
-        if let ([one], true, true) = (c.cells.as_slice(), c.edges.is_empty(), given.is_some() || c.cells.len() == 1) {
+        if let ([one], true, true) = (c.cells.as_slice(), c.edges.is_empty() && c.upto.is_none(), given.is_some() || c.cells.len() == 1) {
             let of = place(&one.span, e);
             told.note(match &given {
                 Some(_) => format!("{of} のどの {screen} でも同じ計算です（円の中の特異点の留数の和）"),
@@ -430,7 +447,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
                     return Err("真偽を決められません".into());
                 }
             }
-            let tail = if edges.is_empty() { String::new() } else { format!("。{edges}") };
+            let mut tail = if edges.is_empty() { String::new() } else { format!("。{edges}") };
+            if let Some(t) = &c.upto {
+                tail.push_str(&format!("。円の中の特異点は限り無く増えるので、{screen} < {} の範囲だけを調べました", words(t)));
+            }
             let kind = match (good.is_empty(), bad.is_empty()) {
                 (true, _) => format!("成り立たない（偽）。{}{tail}", bad.join("、")),
                 (false, true) => format!("{} のとき成り立つ（真）{tail}", good.join("、")),

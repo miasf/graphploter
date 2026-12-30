@@ -15,7 +15,7 @@ use crate::views::set_of_sets::{matching, name_of, split};
 use crate::views::singular::numbers::{self, Cx};
 
 /// 多項式の関数の定義 $F(z,w)=\dots$（文字が 2 つ以上）
-fn function(page: &Page, name: &str) -> Option<(Vec<String>, Pc)> {
+pub(super) fn function(page: &Page, name: &str) -> Option<(Vec<String>, Pc)> {
     let (args, body) = page.function(name)?;
     if args.len() < 2 {
         return None;
@@ -28,7 +28,7 @@ fn function(page: &Page, name: &str) -> Option<(Vec<String>, Pc)> {
 }
 
 /// 文字が複素数か（z・w・ζ と番号つきの z₁・ℂ の宣言）。ほかの文字の関数は、実数の文字の、値が複素数の関数
-fn complex(page: &Page, args: &[String]) -> bool {
+pub(super) fn complex(page: &Page, args: &[String]) -> bool {
     let usual = |a: &String| matches!(a.split('_').next().unwrap_or(a), "z" | "w" | "zeta");
     args.iter().all(usual) || page.lines.iter().any(|l| l.split_once('∈').is_some_and(|(n, s)| s.contains('ℂ') && !n.contains(['⦃', '=']) && Scan::new(n).is_some_and(|s| args.iter().all(|a| s.names().contains(a)))))
 }

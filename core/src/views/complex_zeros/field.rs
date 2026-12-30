@@ -115,15 +115,20 @@ impl Field for Written {
 
 impl Solve for Written {
     fn solve(&self, k: usize, at: Z, reach: f64) -> Vec<Z> {
-        // 文字 k の 1 次式（w = e^z など）なら、そのまま解ける
-        let put = |x: Z| if k == 0 { [x, at] } else { [at, x] };
-        let v = [0.0, 1.0, 2.0, -1.5].map(|x| self.value(&put(z(x, 0.0))));
-        let slope = v[1] - v[0];
-        let size = v.iter().map(|c| c.abs()).fold(0.0, f64::max);
-        let line = |x: f64| v[0] + slope.scale(x);
-        if slope.abs() > 1e-9 * size && (line(2.0) - v[2]).abs() < 1e-11 * size && (line(-1.5) - v[3]).abs() < 1e-11 * size {
-            return vec![-(v[0] / slope)];
-        }
-        hunted(self, k, at, reach)
+        solved(self, k, at, reach)
     }
+}
+
+/// 多項式でない式の、1 つの文字の解
+pub(super) fn solved(f: &dyn Field, k: usize, at: Z, reach: f64) -> Vec<Z> {
+    // 文字 k の 1 次式（w = e^z など）なら、そのまま解ける
+    let put = |x: Z| if k == 0 { [x, at] } else { [at, x] };
+    let v = [0.0, 1.0, 2.0, -1.5].map(|x| f.value(&put(z(x, 0.0))));
+    let slope = v[1] - v[0];
+    let size = v.iter().map(|c| c.abs()).fold(0.0, f64::max);
+    let line = |x: f64| v[0] + slope.scale(x);
+    if slope.abs() > 1e-9 * size && (line(2.0) - v[2]).abs() < 1e-11 * size && (line(-1.5) - v[3]).abs() < 1e-11 * size {
+        return vec![-(v[0] / slope)];
+    }
+    hunted(f, k, at, reach)
 }

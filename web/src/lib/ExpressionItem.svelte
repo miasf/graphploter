@@ -94,7 +94,7 @@
   import ComplexStrip from './ComplexStrip.svelte'
   import ViewStrip from './ViewStrip.svelte'
   import { fieldLook, hiddenChoice, hiddenPatch, paintsValues, solvedFor, viewGroup, type ViewGroup } from './viewChoices'
-  import { withZeros, zeroView, zerosOf, zerosPatch } from './views/zerosRow'
+  import { tubeRow, withZeros, zeroView, zerosOf, zerosPatch } from './views/zerosRow'
   import MultiStrip from './MultiStrip.svelte'
   import { multiSourceOf, type MultiChoice } from './multiRow'
   import { complexSourceOf, viewOf, type ComplexView } from './complexRow'
@@ -1406,7 +1406,7 @@
   const textNumber = (t: string) => Number(t.replace(/−/g, '-'))
   function pickView(id: string) {
     // 複素数の零点の集合の見せ方（実の断面・影・無限遠など）
-    const zeros = zerosPatch(id, item.view)
+    const zeros = zerosPatch(id, item.view, tubeRow(item))
     if (zeros) onView(zeros.patch)
     if (zeros?.own || id === 'plain') return
     if (viewCoords.length > 0) {
