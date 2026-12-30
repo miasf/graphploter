@@ -69,13 +69,11 @@ fn other_ways_of_writing() {
     }
 }
 
-/// 求められないときは、決められないと言う
+/// 上限が限りなく大きい列は、点の列 x = 1/n で偽
 #[test]
-fn unknown_limits_are_not_guessed() {
-    for rows in [["f_(n)(x)=1/(nx)", "f_(n) は (0,1) で一様収束する"]] {
-        let k = kind(&rows);
-        assert!(k.contains("決められません"), "{rows:?}\n  {k}");
-    }
+fn unbounded_gaps_are_not_uniform() {
+    let k = kind(&["f_(n)(x)=1/(nx)", "f_(n) は (0,1) で一様収束する"]);
+    assert!(k.starts_with("成り立たない（偽）") && k.contains("1/n"), "{k}");
 }
 
 /// 矢印の式に言葉で範囲を付けた書き方。範囲を読み落とすと、範囲の外の点（x = −2）で偽になっていた

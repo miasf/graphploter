@@ -111,6 +111,15 @@ fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Resu
             return Ok(Plot::Multi(Vec::new()));
         }
     }
+    // 図にできないと言われた ∀ の文も、積分の等式なら文字の式で
+    if old.is_err() {
+        if let Some(kind) = super::each_letter::answer(source, params) {
+            crate::value::remember(Vec::new());
+            crate::expand::clear_notes();
+            crate::expand::set_kind(kind);
+            return Ok(Plot::Multi(Vec::new()));
+        }
+    }
     let old = super::undefined::explain(source, params, old);
     let out = settle_state(source, params, old);
     // 決めていない文字の残る極限の等式は、文字の値で答える

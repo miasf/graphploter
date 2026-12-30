@@ -28,7 +28,7 @@ const LARGE: &str = "#n";
 const CHECKED: i64 = 12;
 
 /// 上の形の極限なら、その値
-pub(super) fn limit_of(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Term, Stop>> {
+pub(crate) fn limit_of(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Term, Stop>> {
     let (to, side) = match args {
         [t] => (t, 0),
         [t, s] => (t, if s.is_minus_one() { -1 } else { 1 }),
@@ -469,7 +469,7 @@ pub(crate) fn with_general_terms(c: &mut Converter, var: &str, body: &Expr) -> O
 /// 一般項の番号の文字
 pub(crate) const INDEX: &str = "#m";
 
-/// $a_{m}=R(m)a_{m-1}+S(m)$（R か S が番号を含む）で決まる数列の一般項（文字は [`INDEX`]）と、初めの番号
+/// $a_{m}=R(m)a_{m-1}+S(m)$（R か S が番号を含む）で決まる数列の一般項（文字は [`INDEX`]）と、その式の正しい初めの番号
 pub(crate) fn general_term(defs: &crate::expand::Defs, params: &crate::eval::Params, name: &str) -> Option<(Term, i64)> {
     let (n, shift, rule) = defs.seq(name)?.plain_step()?;
     let before = "#prev";
@@ -504,10 +504,13 @@ pub(crate) fn general_term(defs: &crate::expand::Defs, params: &crate::eval::Par
     let at = |t: &Term, k: i64| diff::subst_checked(t, INDEX, &Term::int(k)).ok().filter(|v| v.is_number() && !v.has_division_by_zero());
     if let Some((top, low)) = super::poly::to_rational(&r, INDEX) {
         let budget = Budget::new(400_000);
-        for p in [&top, &low] {
-            if super::infinite_prod::integer_root_from(p, &Int::from(from + 1), &budget).ok()?.is_some() {
-                return None;
-            }
+        let zero = |p| super::infinite_prod::integer_root_from(p, &Int::from(from + 1), &budget).ok();
+        if zero(&low)?.is_some() {
+            return None;
+        }
+        // 掛ける数が 0 になる番号から先は、ずっと 0
+        if let Some(k) = zero(&top)? {
+            return s.is_zero().then(|| i64::try_from(&k).ok().map(|k| (Term::zero(), k)))?;
         }
     } else {
         return None;

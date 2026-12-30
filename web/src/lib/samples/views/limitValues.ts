@@ -1,0 +1,58 @@
+// 極限・級数の値を厳密に決める行（core/src/exact/uniform_gap.rs・limit_methods.rs・series_methods.rs）のサンプル。
+// 図は番号を動かすと近づく様子を、下の行は極限の等式の真偽を出す。
+// スライダーの名前に w・x・y・z・t・r を使わない
+import type { ViewSamples } from './index.ts'
+
+const RED = '#c74440'
+const BLUE = '#2d70b3'
+
+const slider = (min: number, max: number, step: number) => ({ slider: { min, max, complex: false, stack: false, step, stepExpr: String(step) } })
+
+export const SAMPLES: ViewSamples = {
+  '極限': [
+    {
+      label: '一様収束の判定（√(x² + 1/n²) と |x|）',
+      flat: true,
+      openFolder: true,
+      play: 'm',
+      view: { dims: 3, half: 2, xy: [-1.5, 1.5, -0.3, 1.8] },
+      items: [
+        { latex: 'm=2', param: 'm', options: slider(1, 20, 1) },
+        { latex: String.raw`f_n\left(x\right)=\sqrt{x^2+\frac{1}{n^2}}` },
+        { latex: String.raw`y=f_m\left(x\right)`, options: { color: BLUE } },
+        { latex: String.raw`y=\left|x\right|`, options: { color: RED } },
+        { latex: String.raw`\lim_{n\to\infty}\sup_{x\in\mathbb R}\left|f_n\left(x\right)-\left|x\right|\right|=0` },
+      ],
+    },
+    {
+      label: '近似単位元（1 点に集中するガウス核の積分）',
+      flat: true,
+      openFolder: true,
+      play: 'm',
+      view: { dims: 3, half: 4, xy: [-1.2, 1.2, -1, 9] },
+      items: [
+        { latex: 'm=3', param: 'm', options: slider(1, 8, 0.5) },
+        { latex: String.raw`y=me^{-m^2\left(x-\frac13\right)^2}\left\{-1\le x\le1\right\}`, options: { color: BLUE } },
+        { latex: String.raw`x=\frac13`, options: { color: RED } },
+        { latex: String.raw`\lim_{n\to\infty}\int_{-1}^1ne^{-n^2\left(x-\frac13\right)^2}dx=\sqrt\pi` },
+        { latex: String.raw`\lim_{n\to\infty}\int_{-1}^1ne^{-n^2\left(x-\frac13\right)^2}\cos\left(\pi x\right)dx=\frac{\sqrt\pi}2` },
+      ],
+    },
+  ],
+  '数列': [
+    {
+      label: '望遠鏡和（arctan 1/(n² + n + 1) の級数）',
+      flat: true,
+      openFolder: true,
+      play: 'N',
+      view: { dims: 3, half: 4, xy: [-1, 21, -0.2, 1.1] },
+      items: [
+        { latex: 'N=5', param: 'N', options: slider(1, 20, 1) },
+        { latex: String.raw`\left(N,\sum_{n=1}^N\arctan\frac1{n^2+n+1}\right)`, options: { color: BLUE } },
+        { latex: String.raw`y=\arctan\left(x+1\right)-\frac\pi4`, options: { color: BLUE } },
+        { latex: String.raw`y=\frac\pi4`, options: { color: RED } },
+        { latex: String.raw`\sum_{n=1}^\infty\arctan\frac1{n^2+n+1}=\frac\pi4` },
+      ],
+    },
+  ],
+}

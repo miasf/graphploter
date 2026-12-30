@@ -67,6 +67,13 @@ pub(super) fn limit_of(c: &mut Converter, n: &str, body: &Expr) -> Option<Result
     }
 }
 
+/// `u` が、$n$ が十分大きいとき区間の内側で 0 にならなければ、その符号
+pub(super) fn keeps_sign(u: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<i32> {
+    let work = Work { x, n, span: span.clone() };
+    work.smooth(u).ok()?;
+    work.kept(u).ok().filter(|s| *s != 0)
+}
+
 /// $\sup_{x\in I}\lvert g\rvert$ の極限。端と停留点の値で決まるときだけ
 pub(super) fn sup_limit_plain(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<Result<Term, String>> {
     let whole = Term::Fn(Func::Abs, vec![g.clone()]);

@@ -5,6 +5,8 @@
 //! - $\lvert h(u)-h(v)\rvert\le\lvert u-v\rvert$（$h=\sin,\cos,\arctan,\tanh,\lvert\ \rvert$）・$\lvert\sqrt u-\sqrt v\rvert\le\sqrt{\lvert u-v\rvert}$
 //!   （$\lvert x\rvert=\sqrt{x^2}$。$\sqrt{x^2+\frac1{n^2}}-\lvert x\rvert$）
 //! - $\lvert u-v\rvert=v\left\lvert\frac uv-1\right\rvert$: $v$ が有界で $\frac uv\to1$ が一様（$\left(1+\frac xn\right)^n-e^x$）
+//! - 符号の変わらない $u$ の $\arctan u=\pm\frac\pi2-\arctan\frac1u$・$\tanh u=\pm\left(1-\frac2{e^{2|u|}+1}\right)$ は、
+//!   定数と、大きさが $\frac1{|u|}$・$2e^{-2|u|}$ 以下の残りに分ける
 //! - 絶対値の中が 0 になる点で、区間を分ける
 //!
 //! 近づかないことは、番号ごとに区間の点 $x_n$（$n$・$\sqrt n$・端 $+\frac1n$ など）を選び、$g(x_n,n)$ が 0 でない値に近づくことで示す
@@ -84,6 +86,15 @@ fn vanishes(g: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     if depth == 0 {
         return false;
     }
+    if let Some((main, rest)) = saturated(&g, x, n, span) {
+        if rest.iter().all(|t| vanishes(t, x, n, span, depth - 1)) && vanishes(&main, x, n, span, depth - 1) {
+            return true;
+        }
+    }
+    // $\lvert h(u)\rvert\le\lvert u\rvert$
+    if let (_, Term::Fn(Func::Sin | Func::Atan | Func::Tanh | Func::Abs, u)) = coefficient(&g) {
+        return u.len() == 1 && vanishes(&u[0], x, n, span, depth - 1);
+    }
     let Term::Add(v) = &g else { return false };
     // 2 つずつ組にして、残りは残りで
     for i in 0..v.len() {
@@ -107,18 +118,44 @@ fn vanishes(g: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     vanishes(&left, x, n, &[a, End::At(at.clone())], depth - 1) && vanishes(&right, x, n, &[End::At(at), b], depth - 1)
 }
 
+/// $n\to\infty$ で行き先の決まる $\arctan u$・$\tanh u$ を、行き先と残りの大きさに分ける
+fn saturated(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<(Term, Vec<Term>)> {
+    let parts = if let Term::Add(v) = g { v.clone() } else { vec![g.clone()] };
+    let (mut main, mut rest) = (Vec::new(), Vec::new());
+    for p in parts {
+        let (c, h) = coefficient(&p);
+        match &h {
+            Term::Fn(f @ (Func::Atan | Func::Tanh), u) if u.len() == 1 && has(&u[0], n) => {
+                let Some(s) = super::uniform::keeps_sign(&u[0], x, n, span).map(i64::from) else {
+                    main.push(p);
+                    continue;
+                };
+                if *f == Func::Atan {
+                    main.push(mul(vec![c.clone(), Term::rat(s, 2), Term::Atom(Atom::Pi)]));
+                    rest.push(mul(vec![c, pow(u[0].clone(), Term::int(-1))]));
+                } else {
+                    main.push(mul(vec![c.clone(), Term::int(s)]));
+                    rest.push(mul(vec![c, Term::int(2), pow(Term::Atom(Atom::E), expand(&mul(vec![Term::int(-2 * s), u[0].clone()])))]));
+                }
+            }
+            _ => main.push(p),
+        }
+    }
+    (!rest.is_empty()).then(|| (add(main), rest))
+}
+
 /// $\lvert u-v\rvert$ の上限が 0 に近づくと示せるか
 fn pair(u: &Term, v: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     let (c, p) = coefficient(u);
     let (d, q) = coefficient(v);
     if expand(&sub(c, d)).is_zero() {
         let root = |t: &Term| match t {
-            Term::Pow(b, e) if *e.as_ref() == Term::rat(1, 2) => Some((**b).clone()),
+            // 中が負になる所のある根号は、もとの式に値が無い
+            Term::Pow(b, e) if *e.as_ref() == Term::rat(1, 2) && super::uniform::keeps_sign(b, x, n, span) == Some(1) => Some((**b).clone()),
             Term::Fn(Func::Abs, a) if a.len() == 1 => Some(pow(a[0].clone(), Term::int(2))),
             _ => None,
         };
         if let (Some(a), Some(b)) = (root(&p), root(&q)) {
-            // √ の中が負になる所は、もとの式に値が無い
             if vanishes(&sub(a, b), x, n, span, depth) {
                 return true;
             }

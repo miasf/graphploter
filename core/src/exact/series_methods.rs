@@ -4,7 +4,7 @@
 //!   $\tan$ の加法定理から $g(k+s)-g(k)=tN$、$1+g(k)g(k+s)=tD$（$t$ は数）なので、$t^2N^2+4tD-4=(2g+tN)^2$。右辺が平方になる $g$ を求め、
 //!   多項式の等式として確かめ直す。$tD(k)<0$ の番号では $\pi$ ずれるので、その番号（有限個）を数えて直す
 //! - **中央二項係数の逆数**（[`central`]）: $\sum_{k\ge1}\frac{z^k}{k^2\binom{2k}k}=2\arcsin^2\frac{\sqrt z}2$（$z<0$ なら $-2\operatorname{arsinh}^2\frac{\sqrt{-z}}2$）。
-//!   $z\frac d{dz}$ を掛けるごとに、項の $k$ のべきが 1 つ上がる
+//!   $z\frac d{dz}$ を掛けるごとに、項の $k$ のべきが 1 つ上がる。分母に $2k+1$ のあるもの（$\sum\frac{(k!)^2}{(2k+1)!}$）は $\frac{\arcsin u}{u\sqrt{1-u^2}}$ から
 //! - **ゼータ関数の値の級数**（[`zetas`]）: $\zeta(ak+b)=\sum_{m\ge1}m^{-ak-b}$ を入れて、和の順を交換する。絶対収束する範囲だけ。
 //!   $\sum_k P(k)y^k$ は $y$ の有理関数なので、$m$ の有理関数の級数になる。$\sum\frac{\zeta(k)}kr^k$ は $\ln\Gamma$ のテイラー展開
 
@@ -147,6 +147,11 @@ fn applied(p: &[Rat], g: &Term, z: &str) -> Option<Term> {
     Some(add(out))
 }
 
+/// $\binom{2m}m$
+fn choose_middle(m: i64) -> Rat {
+    (1..=m).fold(Rat::ONE, |b, i| b * int(2 * (2 * i - 1)) / int(i))
+}
+
 fn central(r: &Term, rest: &Term, k: &str, lo: i64) -> Option<Term> {
     let me = Term::Sym(k.into());
     let twice = mul(vec![Term::int(2), me.clone()]);
@@ -161,6 +166,11 @@ fn central(r: &Term, rest: &Term, k: &str, lo: i64) -> Option<Term> {
             (Term::Fn(Func::NCr, v), Some(e)) if *v == [twice.clone(), me.clone()] => choose += e,
             (Term::Fn(Func::Gamma, v), Some(e)) if v[..] == [next(&me)] => single += e,
             (Term::Fn(Func::Gamma, v), Some(e)) if v[..] == [next(&twice)] => double += e,
+            // $(2k+1)!=(2k+1)(2k)!$
+            (Term::Fn(Func::Gamma, v), Some(e)) if v[..] == [add(vec![twice.clone(), Term::int(2)])] => {
+                double += e;
+                others.push(pow(next(&twice), Term::int(e)));
+            }
             _ => others.push(f),
         }
     }
@@ -169,6 +179,23 @@ fn central(r: &Term, rest: &Term, k: &str, lo: i64) -> Option<Term> {
     }
     let z = r.as_rat()?.clone();
     let (p, d) = reduced(&mul(others), k)?;
+    // 分母が 2k + 1 なら、もとの級数が替わる
+    let halves = d.deg() == 1 && d.0[1] == int(2) * d.0[0].clone();
+    if halves {
+        if !(0..=400).contains(&lo) || num::sign(&(int(4) - z.clone())) <= 0 || num::sign(&(int(4) + z.clone())) <= 0 || z.is_zero() {
+            return None;
+        }
+        // $\sum_{k\ge0}\frac{z^k}{(2k+1)\binom{2k}k}=\frac{\arcsin u}{u\sqrt{1-u^2}}$、$u=\frac{\sqrt z}2$
+        let up = num::sign(&z) > 0;
+        let zs = Term::Sym("#z".into());
+        let u = mul(vec![Term::rat(1, 2), pow(if up { zs.clone() } else { neg(zs.clone()) }, Term::rat(1, 2))]);
+        let under = add(vec![Term::one(), mul(vec![Term::rat(-1, 4), zs])]);
+        let g = mul(vec![call(if up { Func::Asin } else { Func::Asinh }, vec![u.clone()]), pow(u, Term::int(-1)), pow(under, Term::rat(-1, 2))]);
+        let c: Vec<Rat> = p.0.iter().map(|v| v.clone() / d.0[0].clone()).collect();
+        let whole_sum = super::diff::subst_checked(&applied(&c, &g, "#z")?, "#z", &Term::Num(z.clone())).ok()?;
+        let head = (0..lo).map(|m| p.eval(&int(m)) / d.eval(&int(m)) * z.pow(m as isize) / choose_middle(m)).fold(Rat::ZERO, |a, b| a - b);
+        return Some(super::commands::expand(&add(vec![whole_sum, Term::Num(head)])));
+    }
     // 分母は 1・k・k² の数倍
     let j = usize::try_from(d.deg()).ok().filter(|j| *j <= 2)?;
     if d.0[..j].iter().any(|c| !c.is_zero()) || !(0..=CHECKED).contains(&lo) || lo == 0 && j > 0 {
@@ -190,13 +217,7 @@ fn central(r: &Term, rest: &Term, k: &str, lo: i64) -> Option<Term> {
     let mut c: Vec<Rat> = vec![Rat::ZERO; 2 - j];
     c.extend(p.0.iter().map(|v| v.clone() / d.lc()));
     let whole_sum = super::diff::subst_checked(&applied(&c, &g, var)?, var, &Term::Num(z.clone())).ok()?;
-    let term = |m: i64| {
-        let mut b = Rat::ONE;
-        for i in 1..=m {
-            b = b * int(2 * (2 * i - 1)) / int(i);
-        }
-        p.eval(&int(m)) / d.eval(&int(m)) * z.pow(m as isize) / b
-    };
+    let term = |m: i64| p.eval(&int(m)) / d.eval(&int(m)) * z.pow(m as isize) / choose_middle(m);
     let head = if lo == 0 { term(0) } else { (1..lo.min(400)).map(term).fold(Rat::ZERO, |a, b| a - b) };
     (lo <= 400).then(|| super::commands::expand(&add(vec![whole_sum, Term::Num(head)])))
 }

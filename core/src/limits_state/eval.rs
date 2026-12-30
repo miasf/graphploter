@@ -337,6 +337,12 @@ impl<'a> Reader<'a> {
     }
 
     fn limit(&mut self, sequence: bool, var: &str, args: &[Expr], body: &Expr) -> Result<State, Stop> {
+        // 番号を使う漸化式の項は、一般項に。集中する核・相似変換の極限
+        let general = if args.first().is_some_and(|t| t.infinity_sign() == Some(1)) { crate::exact::limit_methods::with_general_terms(&mut self.c, var, body) } else { None };
+        let body = general.as_ref().unwrap_or(body);
+        if let Some(Ok(v)) = crate::exact::limit_methods::limit_of(&mut self.c, var, args, body) {
+            return Ok(State::Value(v));
+        }
         let main = crate::views::landau::theorems::main_part(var, args, body, self.c.params);
         let body = main.as_ref().unwrap_or(body);
         let (to, side) = match args {

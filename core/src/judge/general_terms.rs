@@ -7,7 +7,7 @@
 //! 2. ほかの項の大きさの和が $c\,n^J\rho^n$ を下回り、その先でも割合が減る一方になる番号 $N$ を、誤差の範囲つきの計算で求める
 //! 3. $N$ より前の番号は、1 つずつ分数で調べる
 //!
-//! 根の大きさが並ぶとき（$F_n$ と $(-1)^n$ の符号など）は決めない
+//! 同じ値をくり返す数列（$G_{n+2}=G_{n+1}-G_n$）は、1 回りを調べる。それ以外で根の大きさが並ぶときは決めない
 
 use super::induction::opened;
 use super::recurring::{first, System};
@@ -19,10 +19,12 @@ use crate::exact::Budget;
 use crate::parser::{Expr, Formula, Rel};
 
 /// 答えの注
-pub(super) const WHY: &str = "両辺の差の一般項で、いちばん大きい項がほかの項の和を上回る番号を求め、それより前の番号は 1 つずつ確かめた";
+pub(super) const WHY: &str = "両辺の差の一般項で、いちばん大きい項がほかの項の和を上回る番号（くり返す数列なら 1 回り）を求め、それより前の番号は 1 つずつ確かめた";
 /// 階数・調べる番号の数の目安（時間の守り。超えれば決めない）
 const ORDER: usize = 12;
 const MOST: i64 = 3_000;
+/// くり返しを探す長さの目安
+const PERIOD: i64 = 60;
 /// 計算の桁（ビット）
 const BITS: usize = 256;
 
@@ -104,6 +106,15 @@ fn above(big: &Expr, small: &Expr, strict: bool, n: &str, from: i64, params: &Pa
     if rule.is_empty() {
         // 差はずっと 0
         return (!strict).then_some(None);
+    }
+    // 続いた項（階数の個数）が同じ値に戻れば、その先はくり返し
+    if let Some(p) = (1..=PERIOD).find(|p| (0..rule.len() as i64).all(|i| d(begin + i).is_some_and(|a| d(begin + i + p) == Some(a)))) {
+        for k in from + 40..begin + p {
+            if fails(&d(k)?) {
+                return Some(Some(k));
+            }
+        }
+        return Some(None);
     }
     let last = begin + settles(&rule, &terms)?;
     if last - from > MOST {

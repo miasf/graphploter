@@ -7352,6 +7352,18 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   （$f_n(x)=\frac{nx}{1+n^2x^2}$ の $[0,1]$ での値は $\frac12$）。$M_n=\sup_{x\in I}|f_n(x)|$ と名前を付けた形、$\forall\varepsilon>0\ \exists N\ \forall n\ge N\ \forall x\in I$ と書いた文も同じ答えになり、
   $\forall x$ を外に出した各点収束とは区別する。$(-1)^n$ のある数列の収束・コーシー列の文は、番号を偶数と奇数に分けて決める。
   式で求まらない最大・最小の、等分した点での近似の値からは、真とも偽とも言わない
+  - 上限を式で書けないとき（`exact/uniform_gap.rs`）: 上からの評価（$|\sqrt u-\sqrt v|\le\sqrt{|u-v|}$・$|\arctan u-\arctan v|\le|u-v|$・$|u-v|=v|\frac uv-1|$・三角不等式）で
+    0 に近づくことを、番号ごとの点 $x_n$（$n$・$\sqrt n$・端 $+\frac1n$ など）での差で 0 に近づかないことを示す。$\sqrt{x^2+\frac1{n^2}}\rightrightarrows|x|$（$\mathbb R$ で真）・
+    $(1+\frac xn)^n\rightrightarrows e^x$（$[0,1]$ で真、$\mathbb R$ で偽）・$\frac1{nx}$（$(0,1)$ で偽）
+  - 符号で行き先の変わる各点の極限 $\lim_{n\to\infty}\arctan nx$ は、$x<0$・$x=0$・$x>0$ に分けて、右辺の場合分け・$\operatorname{sgn}$・$|x|$ と比べる（`limits_state/each_letter.rs`）
+- **広義積分・級数・極限の値**: 原始関数や型どおりの和が無くても、次の方法で厳密な値にする。係数や文字を変えた式も同じ方法で決まる
+  - $\int_0^1x^p(\ln x)^m\frac{N(x)}{1\pm x^q}dx$・$\int_0^1\ln x\ln(1-x)dx$ はベキ級数の項別積分、$\int_0^\infty\cos x^2dx$・$\int_0^\infty\frac{\sin^2x}{x^2}dx$・$\int_0^\infty\frac{\cos ax-\cos bx}xdx$ はメリン変換（`exact/mellin.rs`）。
+    $\forall a>0$ の付いた等式は、$a$ の符号だけを使った文字の式で比べる
+  - $\sum\arctan\frac1{n^2+n+1}$ は望遠鏡の形 $\arctan g(n+s)-\arctan g(n)$ を探して、$\sum\frac{z^n}{n^2\binom{2n}n}$ は $2\arcsin^2\frac{\sqrt z}2$ とその微分で、
+    $\sum(\zeta(n)-1)$ は和の順の交換で（`exact/series_methods.rs`）。部分和・部分積の極限は、無限級数・無限積と同じ値
+  - $\lim_{n\to\infty}\int g(x)K_n(x)dx$ は、1 点に集中する核（ガウス型・有理型・指数型）なら $g(c)$ と核の積分で。$\iint_{x^2+y^2\le r^2}f\,dx\,dy$ は $x=ru$ の相似変換で $r$ の式に（`exact/limit_methods.rs`）
+- **漸化式で決まる数列**: 番号を直に使う $a_{n+1}=\frac n{n+1}a_n$ の極限は、一般項を積と和の閉じた形で求めて（`exact/limit_methods.rs`）。
+  線形の漸化式の不等式 $F_n\ge n-1$ は、差の一般項のいちばん大きい項がほかを上回る番号を求め、その前は 1 つずつ確かめる（`judge/general_terms.rs`）。大きさの並ぶ根が残れば決めない
 - **長さの不等式**: $|u+v+w|\le|u|+|v|+|w|$ のような 4 つの長さまでの三角不等式を、どのベクトルでも真と示す。偽なら、全部のベクトルの値を書いた反例を出す
 - **$\mathbb C$・$\mathbb C^n$ の上の積分**（`core/src/textbook/complex_volumes.rs`・`web/src/lib/complexVolume.ts`）: $\int_{\mathbb C}e^{-|z|^2}\,dA=\pi$・$\int_{\mathbb C^2}e^{-|z|^2-|w|^2}\,dV=\pi^2$・$\int_{|z|<1}|z|^2\,dA=\frac\pi2$・
   $\int_{\{(z,w)\in\mathbb C^2\mid|z|^2+|w|^2<1\}}dV=\frac{\pi^2}2$。
