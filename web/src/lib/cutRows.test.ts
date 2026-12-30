@@ -30,6 +30,10 @@ check('グラフは値でない', to(0, R`\{w\in\mathbb C\mid w^2=z\}`, R`z=x^2+
 
 check('スライダーで書いた値', to(0, R`\{z\in\mathbb C\mid e^z=w\}`, R`w=a+bi`), [1])
 
+const TURNED = [R`V=\{(z,w)\in\mathbb C^2\mid z^2+w^2=1\}`, R`P=\{(e^{i\theta}s,e^{i\theta}t)\mid s,t\in\mathbb R\}`, R`\theta=\frac\pi2`]
+check('θ の値の行', to(3, ...TURNED, R`V\cap P=\emptyset`), [2])
+check('θ を使わない一覧', to(2, TURNED[0], TURNED[2], R`V\cap V`), [])
+
 const LIFT = [R`\gamma(t)=e^{it}`, R`W(t)^2=\gamma(t)`, R`W(0)=1`]
 check('続けた根の値', to(3, ...LIFT, R`W(2\pi)=-1`), [1, 2])
 check('続けた根の方程式', to(1, ...LIFT, R`W(2\pi)=-1`), [0, 2, 3])

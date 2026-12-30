@@ -15,6 +15,8 @@ use crate::views::set_of_sets::{matching, split};
 /// 方程式の中の $W(t)$ に替えて置く文字
 const HELD: &str = "{liftedroot}";
 const NAME: &str = "liftedroot";
+/// ほかの機能の行の字
+const FOREIGN: [char; 9] = ['@', '⦃', '∈', '\'', '⟦', '<', '>', '≠', '∣'];
 
 struct Lift {
     line: String,
@@ -24,7 +26,6 @@ struct Lift {
     /// 始めの t と値
     start: (f64, C),
     lines: Vec<String>,
-    names: Vec<String>,
 }
 
 /// 文の中の `W(引数)` の、文字の位置と引数
@@ -62,7 +63,7 @@ fn condition(page: &Page, text: &str, name: &str) -> Option<(f64, C)> {
 
 /// 行が、続けた根を決める方程式なら
 fn lift(page: &Page, world: &World, line: &str) -> Option<Lift> {
-    if line.contains(['@', '⦃', '∈', '\'', '⟦', '<', '>', '≠', '∣']) || !line.contains('(') {
+    if line.contains(FOREIGN) || !line.contains('(') {
         return None;
     }
     let parts = parts_of(line);
@@ -95,7 +96,7 @@ fn lift(page: &Page, world: &World, line: &str) -> Option<Lift> {
     let near = rest.iter().find_map(|t| condition(page, t, &name)).map(|c| (c, None));
     // 値の行が 2 つ以上なら、始めの値は t = 0 にいちばん近い行（ほかは、続けた値の主張）
     let (start, from) = near.or_else(|| page.lines.iter().filter(|l| *l != line).filter_map(|l| condition(page, l, &name).map(|c| (c, Some(l.clone())))).min_by(|a, b| a.0.0.abs().total_cmp(&b.0.0.abs())))?;
-    Some(Lift { line: line.into(), name, time, whole, start, lines: from.into_iter().collect(), names: filled.names })
+    Some(Lift { line: line.into(), name, time, whole, start, lines: from.into_iter().collect() })
 }
 
 impl Lift {
@@ -139,10 +140,30 @@ impl Lift {
     }
 }
 
+/// `W(t)^(2)=…` の形の等式の、`W`
+fn power_of(line: &str) -> Option<String> {
+    if !line.contains('=') || line.contains(FOREIGN) {
+        return None;
+    }
+    let s = crate::generic::Scan::new(line)?;
+    (0..s.len_tokens()).find_map(|k| match (s.tok(k)?, s.tok(k + 1)?, s.tok(k + 2)?, s.tok(k + 3)?, s.tok(k + 4)) {
+        (Tok::Var(n), Tok::LParen, Tok::Var(_), Tok::RParen, Some(Tok::Caret)) if n.chars().count() == 1 => Some(n.clone()),
+        _ => None,
+    })
+}
+
+/// 行のどこかの項が、数での値の条件 `W(0)=…` か
+fn starts(line: &str, name: &str) -> bool {
+    !line.contains(FOREIGN) && parts_of(line).iter().any(|p| {
+        let Some((l, _)) = p.split_once('=') else { return false };
+        matches!(&calls(l.trim(), name)[..], [(r, a)] if *r == (0..l.trim().len()) && crate::generic::Scan::new(a).is_some_and(|s| s.names().is_empty()))
+    })
+}
+
 /// 続けた根の行の答え
 pub(crate) fn row(page: &Page, line: &str) -> Option<Result<(String, Told), String>> {
-    // 早い帰り道: 条件 W(0)=… の形が、どこにも無い
-    let shaped = |l: &String| l.contains(")^(") && l.contains('=') && !l.starts_with(['@', '⦃']);
+    // 早い帰り道: W(t)^2=… と W(0)=… の形が、どこにも無い（一覧の定義を開き直すのは、ほかの段の覚え書きも消すので、要るときだけ）
+    let shaped = |l: &String| power_of(l).is_some_and(|n| page.lines.iter().chain([&line.to_string()]).any(|m| starts(m, &n)));
     if line.contains(['⦃', '∣', '\n']) || !line.contains('(') || !page.lines.iter().any(shaped) {
         return None;
     }
@@ -158,10 +179,7 @@ fn answer(page: &Page, line: &str, shaped: &dyn Fn(&String) -> bool) -> Option<R
         let found: Vec<Lift> = page.lines.iter().filter(|l| shaped(l)).filter_map(|l| lift(page, &world, l)).collect();
         let mut told = Told::default();
         let sliders = |l: &Lift, told: &mut Told| {
-            told.uses(l.names.iter().cloned());
-            let lines = l.lines.iter().chain([&l.line]).cloned().chain(l.names.iter().filter_map(|n| page.function(n).map(|f| f.1)));
-            let names: Vec<String> = lines.filter_map(|l| crate::generic::Scan::new(&l).map(|s| s.names())).flatten().filter(|n| page.params.contains_key(n)).collect();
-            told.uses(names);
+            l.lines.iter().chain([&l.line]).for_each(|t| told.uses(crate::views::complex_cuts::uses(page, t)));
         };
         let from = |l: &Lift| format!("{}({}) = {}", shown(&l.name), super::number(l.start.0), complex(l.start.1, 1.0 + l.start.1.norm()));
         // 方程式の行そのもの

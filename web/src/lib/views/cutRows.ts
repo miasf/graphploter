@@ -22,8 +22,8 @@ const DECLARED = /^\s*(\{\w+\}|[a-z]+)\s*:\s*\{pi\}_1\(.*→\s*S_/
 const RANGE = /^[^=∈⦃∣]*<=?\s*(?:[A-Za-z]|\{\w+\}|theta|phi|tau)\s*<=?[^=∈⦃∣]*$|^\s*(?:[A-Za-z]|\{\w+\}|theta|phi|tau)\s*∈\s*\[[^⦃∣]*\]\s*$/
 /** 文字 2 つの多項式の方程式（命令・集合・論理の無い、累乗か積のある等式） */
 const RELATION = /^[a-z\d\s.+\-*^()/]+=[a-z\d\s.+\-*^()/]+$/
-/** 値の行 z=4・w=1+i・w=a+bi（座標の文字は使わない） */
-const VALUE = /^\s*([xyzwuvts])\s*=([^=<>≠∈∉⦃⦄∣,;@⟦∧∨'\n]+)$/
+/** 値の行 z=4・w=1+i・w=a+bi・θ=π/2（座標の文字は使わない。θ=π/2 は、図としては偏角の半直線） */
+const VALUE = /^\s*([xyzwuvts]|theta|phi)\s*=([^=<>≠∈∉⦃⦄∣,;@⟦∧∨'\n]+)$/
 /** 続けた根の方程式 W(t)^2=γ(t) の、根の名前 */
 const LIFTED = /(?<![A-Za-z{@_])([A-Za-z])\([a-z]\)\^\(\d+\)/
 /** 値の条件 W(0)=1 の名前 */
@@ -80,6 +80,13 @@ export function cutRowsFor(rows: readonly (string | null)[], at: number): number
       if (r === null || k === at) return
       const v = valueOf(r)
       if (v !== null && free.has(v) && !out.includes(k)) out.push(k)
+    })
+  }
+  // 複素数の集合・交わりの行に、θ の値の行（θ は、P={(e^{iθ}s,e^{iθ}t)} のような別の行の中でもよい）
+  if (/[ℂ∩]|⦃.*i (?:theta|phi)/.test(own)) {
+    rows.forEach((r, k) => {
+      const v = r === null || k === at ? null : valueOf(r)
+      if (v !== null && v.length > 1 && !out.includes(k) && rows.some((s, j) => s !== null && j !== k && /[⦃(]/.test(s) && new RegExp(`(?<![A-Za-z{])${v}(?![A-Za-z}])`).test(s))) out.push(k)
     })
   }
   // 続けた根: 方程式と始めの値

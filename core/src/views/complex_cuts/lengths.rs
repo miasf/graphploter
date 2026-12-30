@@ -32,7 +32,7 @@ fn parts(t: &str) -> Option<Vec<String>> {
 }
 
 /// 文の中の文字 `from` を、式の文に（同時に）
-fn put(text: &str, from: &[(String, String)]) -> Option<String> {
+pub(crate) fn put(text: &str, from: &[(String, String)]) -> Option<String> {
     let s = crate::generic::Scan::new(text)?;
     let mut out = String::new();
     for k in 0..s.len_tokens() {

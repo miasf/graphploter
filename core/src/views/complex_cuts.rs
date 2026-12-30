@@ -18,6 +18,8 @@ mod phase;
 mod planes;
 
 pub(super) use inputs::both_ways;
+pub(crate) use lengths::put;
+pub(super) use planes::uses;
 
 use std::cell::RefCell;
 
@@ -132,7 +134,10 @@ pub(crate) fn read(page: &Page, line: &str) -> Result<Option<(String, Told)>, St
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(k) = row.source.strip_prefix(HEAD).and_then(|r| r.strip_suffix(')')).and_then(|k| k.parse::<usize>().ok()) else { return Ok(Shaped::No) };
     let Some(d) = KEPT.with(|v| v.borrow().get(k).cloned()) else { return Err("内部エラー: 切り口の行の読みがありません".into()) };
-    d.uses.iter().for_each(|n| crate::expand::note_used(n));
+    // 使ったスライダーと定義（値が変わったら計算し直す）
+    let (sliders, defs): (Vec<String>, Vec<String>) = d.uses.iter().cloned().partition(|n| row.params.contains_key(n));
+    crate::expand::note_params(&sliders);
+    defs.iter().for_each(|n| crate::expand::note_used(n));
     let mut s = Scene::new(d.kind.clone());
     d.notes.iter().for_each(|n| s.note(n.clone()));
     if row.draw {

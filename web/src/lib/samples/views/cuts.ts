@@ -7,12 +7,12 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   '複素曲線の実部への射影': [
     {
-      label: '複素曲線と回した実平面の交わり（z² − w² = 1 と e^{iθ} を掛けた平面）',
+      label: '複素曲線と回した実平面の交わり（z² − w² = 1 と e^{iπq} を掛けた平面）',
       openFolder: true,
       items: [
-        { latex: R`\theta=0`, param: 'theta', options: { slider: { min: 0, max: 3.141592653589793, step: 0.2617993877991494, stepExpr: R`\frac{\pi}{12}`, complex: false, stack: false } } },
+        knob('q', 0, 0, 1, 0.05),
         { latex: R`V=\left\{\left(z,w\right)\in\mathbb C^2\mid z^2-w^2=1\right\}`, options: hidden },
-        { latex: R`P=\left\{\left(e^{i\theta}s,e^{i\theta}t\right)\mid s,t\in\mathbb R\right\}`, options: hidden },
+        { latex: R`P=\left\{\left(e^{i\pi q}s,e^{i\pi q}t\right)\mid s,t\in\mathbb R\right\}`, options: hidden },
         { latex: R`V\cap P`, options: { color: RED, lineWidth: 5 } },
         { latex: R`V\cap P=\emptyset` },
       ],
@@ -62,7 +62,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\left\{z\in\mathbb C\mid z^2=w\right\}`, options: { color: GREEN } },
         { latex: R`\left\{z\in\mathbb C\mid e^z=w\right\}`, options: { color: PURPLE } },
       ],
-      view: { dims: 3, half: 14 },
+      view: { dims: 3, half: 10 },
     },
   ],
   '曲面・曲線': [
@@ -71,7 +71,7 @@ export const SAMPLES: ViewSamples = {
       openFolder: true,
       items: [
         knob('a', 1, 0.2, 1.5, 0.05),
-        { latex: R`S\left(u,v\right)=\left(u,v,u^2+v^2\right)`, options: { color: BLUE } },
+        { latex: R`S\left(u,v\right)=\left(u,v,u^2+v^2\right)`, options: { color: BLUE, opacity: 0.5, ranges: { u: ['-1.4', '1.4'], v: ['-1.4', '1.4'] } } },
         { latex: R`\operatorname{geodesic}\left(S,\left(a,0\right),\left(0,1\right)\right)`, options: { color: RED, lineWidth: 6 } },
         { latex: R`c\left(t\right)=\left(a-at,t\right)`, options: hidden },
         { latex: R`\int_0^1\sqrt{\sum_{i,j}g_{ij}\dot c^i\dot c^j}\,dt`, options: hidden },

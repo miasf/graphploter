@@ -431,7 +431,7 @@ fn pulled_text(cut: &Cut, names: &[String]) -> Option<String> {
 const TURNED: &str = "切る平面のほうを回した交わりです。方程式の図形は回していません";
 
 /// 使った名前（スライダー・定義）
-pub(super) fn uses(page: &Page, line: &str) -> Vec<String> {
+pub(in crate::views) fn uses(page: &Page, line: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut queue = vec![line.to_string()];
     while let Some(t) = queue.pop() {
@@ -645,7 +645,8 @@ fn real_met(p: &Plane, g: &[Pw]) -> Option<Met> {
         Cut::Several(v) => {
             picture.several = v.iter().map(|f| f.map(&near)).collect();
             // 1 本の式が正の値も負の値も取れば、点がある
-            (None, false, v.len() == 1 && changes(&v[0]), "交わりの点（近似。図は、表示範囲の中で見つかった点）".to_string())
+            let some = v.len() == 1 && changes(&v[0]);
+            (None, false, some, format!("交わりの点{}（近似。図は、表示範囲の中で見つかった点）", if some { "があります" } else { "" }))
         }
         Cut::Rough(v) => {
             picture.several = v;
@@ -830,7 +831,9 @@ fn pulled_row(page: &Page, line: &str) -> Option<(String, Told)> {
     while let Some(a) = now[from..].find('⦃').map(|k| from + k) {
         let end = a + matching(&now[a..])? + '⦄'.len_utf8();
         let set = now[a..end].to_string();
-        let real = set.contains("[-∞,∞]") || set.contains('ℝ');
+        // 虚数単位を書いた集合だけ（一覧の定義を開き直すので、要るときだけ）
+        let imaginary = || crate::parser::tokenize(&set).is_ok_and(|t| t.iter().any(|t| matches!(t.tok, crate::parser::Tok::Const(crate::parser::Constant::I))));
+        let real = (set.contains("[-∞,∞]") || set.contains('ℝ')) && imaginary();
         let found = if real && set.contains('=') { page.with(&set, |t| Ok(pulled(t, page.params))).ok().flatten() } else { None };
         match found {
             Some(Pulled { text: Some(t), note, turned, .. }) => {

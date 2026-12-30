@@ -150,8 +150,8 @@ fn by_polynomial(p: &Pc) -> Option<Count> {
     Some(Count { usual, special: special.into_iter().filter(|x| x.1 != usual).collect() })
 }
 
-/// 1 次式 $au+b$（$a\ne0$。係数は π なども可なので、定数かどうかだけを見る）
-fn slanted(e: &Expr, u: &str) -> bool {
+/// 1 次式 $au+b$ で、$a$ が 0 でないか（係数は π なども可。スライダーの値で $a=0$ になることもある）
+fn slanted(e: &Expr, u: &str, params: &Params) -> bool {
     fn degree(e: &Expr, u: &str) -> Option<u32> {
         if !e.uses_var(u) {
             return Some(0);
@@ -168,7 +168,13 @@ fn slanted(e: &Expr, u: &str) -> bool {
             _ => None,
         }
     }
-    degree(e, u) == Some(1)
+    let at = |v: f64| {
+        let mut out = [C::new(0.0, 0.0)];
+        let own = e.substitute(&|n| (n == u).then_some(Expr::Num(v)));
+        crate::eval::Program::compile_with(&own, &[], params).ok()?.eval_batch(&[], &mut out);
+        out[0].is_finite().then_some(out[0])
+    };
+    degree(e, u) == Some(1) && at(1.0).zip(at(0.0)).is_some_and(|(a, b)| (a - b).norm() > 1e-12 * (1.0 + a.norm()))
 }
 
 /// 指数・三角関数の形
@@ -184,9 +190,9 @@ fn wide(e: &Expr, u: &str, params: &Params) -> Option<Wide> {
     let scaled = |w: Wide, c: Cx| if c.is_zero() { None } else { Some(match w { Wide::Exp { times, plus } => Wide::Exp { times: times.mul(&c), plus: plus.mul(&c) }, w => w }) };
     let moved = |w: Wide, c: Cx| match w { Wide::Exp { times, plus } => Wide::Exp { times, plus: plus.add(&c) }, w => w };
     match e {
-        Expr::Bin(BinOp::Pow, a, k) if matches!(**a, Expr::Const(Constant::E)) && slanted(k, u) => Some(Wide::Exp { times: Cx::one(), plus: Cx::zero() }),
-        Expr::Call(Func::Exp, v) if v.len() == 1 && slanted(&v[0], u) => Some(Wide::Exp { times: Cx::one(), plus: Cx::zero() }),
-        Expr::Call(Func::Sin | Func::Cos, v) if v.len() == 1 && slanted(&v[0], u) => Some(Wide::Round),
+        Expr::Bin(BinOp::Pow, a, k) if matches!(**a, Expr::Const(Constant::E)) && slanted(k, u, params) => Some(Wide::Exp { times: Cx::one(), plus: Cx::zero() }),
+        Expr::Call(Func::Exp, v) if v.len() == 1 && slanted(&v[0], u, params) => Some(Wide::Exp { times: Cx::one(), plus: Cx::zero() }),
+        Expr::Call(Func::Sin | Func::Cos, v) if v.len() == 1 && slanted(&v[0], u, params) => Some(Wide::Round),
         Expr::Neg(a) => scaled(wide(a, u, params)?, Cx::one().neg()),
         Expr::Bin(BinOp::Mul, a, b) => match constant(a) {
             Some(c) => scaled(wide(b, u, params)?, c),
@@ -404,7 +410,8 @@ fn every(page: &Page, line: &str) -> Option<(String, Told)> {
         None => (false, line.strip_prefix("@exists")?),
     };
     let end = matching(rest).filter(|_| rest.starts_with('('))?;
-    let (v, home) = rest[1..end].split_once('∈')?;
+    // 範囲を書かない ∀w は、∀w ∈ ℝ と同じ
+    let (v, home) = rest[1..end].split_once('∈').unwrap_or((&rest[1..end], "ℝ"));
     let v = name_of(v)?;
     // ℝ を動く w では、個数の違う実数の w だけを見る
     let home = home.trim();

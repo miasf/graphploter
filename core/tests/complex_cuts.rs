@@ -78,6 +78,8 @@ fn turned_real_planes() {
             "⦃(x,y,z)∣((x,y,z)∈ℂ^(3))∧(x^(2)+y^(2)+z^(2)=1)⦄∩⦃(is,it,iu)∣s,t,u∈ℝ⦄=∅",
             "$theta=0.7 ; ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)+z=1)⦄∩⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄=∅",
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄∩⦃(s,0)∣s∈ℝ⦄=⦃(1,0)⦄",
+            "theta =((pi)/(2)) ; ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄=∅",
+            "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; P= ⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄ ; theta =((pi)/(2)) ; V∩P=∅",
         ],
         &[
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩⦃(s,t)∣s,t∈ℝ⦄=∅",
@@ -93,6 +95,7 @@ fn turned_real_planes() {
             "$theta=0.7 ; ⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw=1)⦄∩⦃(e^(i theta)s,e^(-i theta)t)∣s,t∈ℝ⦄=∅",
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw=1)⦄∩⦃(e^(i theta)s,e^(-i theta)t)∣s,t∈ℝ⦄=∅",
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)=2)⦄∩⦃(s,0)∣s∈ℝ⦄=∅",
+            "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; P= ⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄ ; theta = pi ; V∩P=∅",
         ],
     );
 }
@@ -131,6 +134,7 @@ fn complex_lines() {
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; L= ⦃(1,0)+ {lambda} (0,1)∣{lambda} ∈ℂ⦄ ; V∩L=⦃(1,0)⦄",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄ ; L= ⦃{lambda} (1,1)∣{lambda} ∈ℂ⦄ ; abs(V∩L)=3",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄ ; L= ⦃{lambda} (1,-1)∣{lambda} ∈ℂ⦄ ; V∩L=∅",
+            "F(z,w)=z^(2)+w^(2)-1 ; p=(2,0) ; v=( cos theta , sin theta ) ; theta =((pi)/(6)) ; abs( ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄ )=1",
         ],
         &[
             "F(z,w)=z^(2)+w^(2)-1 ; p=(1,1) ; v=(1,i) ; ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄=∅",
@@ -138,6 +142,7 @@ fn complex_lines() {
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩⦃{lambda} (1,2i)∣{lambda} ∈ℂ⦄=∅",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; L= ⦃(1,1)+ {lambda} (1,i)∣{lambda} ∈ℂ⦄ ; abs(V∩L)=2",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; L= ⦃(1,0)+ {lambda} (0,1)∣{lambda} ∈ℂ⦄ ; V∩L=⦃(0,1)⦄",
+            "F(z,w)=z^(2)+w^(2)-1 ; p=(2,0) ; v=( cos theta , sin theta ) ; theta =((pi)/(4)) ; abs( ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄ )=1",
         ],
     );
 }
@@ -158,6 +163,8 @@ fn inputs_and_outputs() {
             "w=1+i ; abs( ⦃z∣(z∈ℂ)∧(z^(2)=w)⦄ )=2",
             "@forall(w) abs( ⦃z∣(z∈ℂ)∧(z^(2)=w)⦄ )>=1",
             "@forall(w) abs( ⦃z∣(z∈ℂ)∧(z^(2)+1=iw)⦄ )=2",
+            "$a=2 ; @forall(w∈ℂ∖⦃0⦄) abs( ⦃z∣(z∈ℂ)∧(e^(az)=w)⦄ )>=5",
+            "@forall(w∈ℂ∖⦃0⦄) abs( ⦃z∣(z∈ℂ)∧(e^(2 pi iz)=w)⦄ )>=5",
         ],
         &[
             "@forall(w∈ℂ) abs( ⦃z∣(z∈ℂ)∧(z^(2)=w)⦄ )=2",
@@ -310,6 +317,9 @@ fn counts_for_each_input() {
         ],
     );
     assert!(!read(&format!("{both} ; z^(2)+w^(2)=1"), 4).0.contains("入力にすると"));
+    // a = 0 なら、z に依らない式
+    let flat = read("$a=0 ; @forall(w∈ℂ∖⦃0⦄) abs( ⦃z∣(z∈ℂ)∧(e^(az)=w)⦄ )>=5", 3).0;
+    assert!(!flat.starts_with("成り立つ（真）"), "{flat}");
 }
 
 const LOOPS: &str = "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it)";
@@ -384,4 +394,29 @@ fn geodesics_between_two_points() {
     assert_eq!(command, long(&format!("{bowl} ; @bdiff(c') c'=0,c(0)=(1,0),c(1)=(0,1)")));
     assert_eq!(command, long(&format!("{bowl} ; c''^(k)+ {{Gamma}}_(ij)^(k)c'^(i)c'^(j)=0,c(0)=(1,0),c(1)=(0,1)")));
     tells(3, &[(&format!("{bowl} ; {{geodesic}} ( phi ,(1,0),(0,1))"), &["局所的な解かもしれない", "最短とは言い切れません"])]);
+}
+
+/// 使ったスライダーを覚える（動かしたときに計算し直すため）。向き・道・点の行を通して使った分も
+#[test]
+fn sliders_are_remembered() {
+    let used = |line: &str| -> Vec<String> {
+        let (sliders, mut rows): (Vec<&str>, Vec<&str>) = line.split(" ; ").partition(|r| r.starts_with('$'));
+        let params: Params = sliders.iter().map(|s| s[1..].split_once('=').unwrap()).map(|(n, v)| (n.to_string(), Complex64::new(v.parse().unwrap(), 0.0))).collect();
+        let mut own = [rows.pop().unwrap().to_string()];
+        let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
+        graph_core::views::look(&own[0], &params, &Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], false, "line=true").unwrap().used_params
+    };
+    let v = "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; P= ⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄";
+    for (line, name) in [
+        (format!("$theta=0 ; {v} ; V∩P"), "theta"),
+        (format!("$theta=0.7 ; {v} ; V∩P=∅"), "theta"),
+        ("$q=1 ; F(z,w)=z^(2)+w^(2)-1 ; p=(2,0) ; v=(1,qi) ; ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄".into(), "q"),
+        ("$r=2 ; w^(2)=z(z-1) ; {gamma} (t)=re^(it) ; {Mon} ( {gamma} )".into(), "r"),
+        ("$r=2 ; w^(2)=z(z-1) ; {gamma} (t)=re^(it) ; {sigma_gamma} =(1 2)".into(), "r"),
+        ("$a=1 ; phi (u,v)=(u,v,u^(2)+v^(2)) ; {geodesic} ( phi ,(a,0),(0,1))".into(), "a"),
+        ("$b=2 ; phi (u,v)=(u,v,b*u*v) ; {geodesic} ( phi ,(1,0),(0,1))".into(), "b"),
+        ("$r=1 ; {gamma} (t)=re^(it) ; W(t)^(2)= {gamma} (t) ; W(0)=1 ; W(2 pi )=-1".into(), "r"),
+    ] {
+        assert!(used(&line).iter().any(|n| n == name), "{line}: {:?}", used(&line));
+    }
 }
