@@ -652,7 +652,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         return None;
     }
     let mut r = Reader { params, names: Vec::new(), scope: Vec::new(), depth: 0 };
-    let c = r.formula(f)?;
+    let c = r.formula(&super::induction::unfolded(f))?;
     let judged = |c: &Cond, left: usize| match (Work { left }).plain(c)? {
         Cond::True => Some(true),
         Cond::False => Some(false),

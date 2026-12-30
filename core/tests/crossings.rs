@@ -43,10 +43,11 @@ fn no_root_is_claimed_without_one() {
     }
 }
 
-/// ただ 1 つという文: 離れた 2 つの解があれば偽、差が単調なら真、どちらとも示せなければ決めない
+/// ただ 1 つという文: 離れた 2 つの解があれば偽、差が単調か、範囲を細かく分けて 1 つと分かれば真
+/// （$x^3-3x+3$ の極小値は 1 なので、$\frac{\sin x}{10}$ とは負の側でだけ交わる）
 #[test]
 fn a_single_root() {
-    for row in ["@unique(x) cos x=x", "@unique(x∈(0,∞)) ln x=1", "@unique(x) x+e^(x)=0", "@unique(x) x+ sin x=1", "@unique(x) atan(x)=((1)/(2))"] {
+    for row in ["@unique(x) cos x=x", "@unique(x∈(0,∞)) ln x=1", "@unique(x) x+e^(x)=0", "@unique(x) x+ sin x=1", "@unique(x) atan(x)=((1)/(2))", "@unique(x) x^(3)-3x+3= sin(x)/10"] {
         let k = kind(row);
         assert!(k.starts_with("成り立つ（真）") , "{row}: {k}");
     }
@@ -54,8 +55,8 @@ fn a_single_root() {
         let k = kind(row);
         assert!(k.starts_with("成り立たない（偽）") && k.contains("2 つ以上"), "{row}: {k}");
     }
-    // 差が単調でない・全部で定義されていない
-    for row in ["@unique(x) x^(3)-3x+3= sin(x)/10", "@unique(x) tan x=1"] {
+    // 全部で定義されていない（解は限りなくある）
+    for row in ["@unique(x) tan x=1"] {
         assert!(!kind(row).starts_with("成り立つ（真）"), "{row}: {}", kind(row));
     }
 }

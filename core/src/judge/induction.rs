@@ -81,6 +81,11 @@ pub(crate) fn opened(e: &Expr) -> Expr {
     now
 }
 
+/// 文の中の、自作の関数の呼び出しと数列の項を開く
+pub(super) fn unfolded(f: &Formula) -> Formula {
+    f.rewrite_exprs(&|e| matches!(e, Expr::Apply { .. } | Expr::Index { .. }).then(|| opened(e)))
+}
+
 /// $cn+d$ の $c$ と $d$（整数）
 pub(super) fn linear(e: &Expr, n: &str) -> Option<(i64, i64)> {
     Some(match e {

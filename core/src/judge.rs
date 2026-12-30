@@ -45,6 +45,7 @@ pub(crate) mod settling;
 mod simplify;
 mod subgroups;
 mod tails;
+mod triangles;
 mod unique;
 mod waves;
 pub(crate) mod whole;
@@ -559,6 +560,14 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                         crate::expand::add_note(why);
                         Some(Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()))
                     })
+                    // 三角不等式の形は、絶対値を 2 つの和に分けて。根号のある式の反例は、簡単な点で
+                    .or_else(|| {
+                        crate::expand::isolated(|| triangles::shown(f, params)).then(|| {
+                            crate::expand::add_note("3 つの絶対値のうち 1 つは、残り 2 つの和なので、その 3 通りの、0 以上の数の不等式を確かめました");
+                            Answer::Known(true, Vec::new())
+                        })
+                    })
+                    .or_else(|| crate::expand::isolated(|| triangles::missed(f, params)).map(|at| Answer::Known(false, at)))
                     // 限られた区間の不等式は、区間を分けて
                     .or_else(|| {
                         crate::expand::isolated(|| compact::holds(f, params)).then(|| {
