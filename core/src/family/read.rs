@@ -546,6 +546,9 @@ impl<'a> Book<'a> {
             if f.sizes.len() == 2 {
                 entry = entry.put(ROWS, &num(rows as i128)).put(COLS, &num(cols as i128));
             }
+            if rows.max(cols) > crate::expand::linalg::MAX_SIZE as i64 {
+                entry = self.settled(entry);
+            }
             used.push(f.name.clone());
             used.extend(sliders.iter().cloned());
             used.extend(self.names_in(&f.line).into_iter().filter(|n| !f.sizes.contains(n)));
@@ -587,6 +590,16 @@ impl<'a> Book<'a> {
             now = format!("{}({value}){}", s.chars(0, s.start(x - 1)), s.chars(if y < s.len_tokens() { s.start(y) } else { s.len() }, s.len()));
         }
         Ok((now != text).then_some(Numbered::Text(now)))
+    }
+
+    /// 成分の文字のスライダーに、今の値を入れた式。文字のままの行列は 6×6 までしか計算できないので、それより大きいときに使う
+    fn settled(&self, entry: T) -> T {
+        let mut names = Vec::new();
+        entry.letters(&mut names);
+        names.iter().fold(entry, |e, v| {
+            let value = self.params.get(v).filter(|x| x.im == 0.0).and_then(|x| Rat::decimal(&format!("{}", x.re.abs())).map(|r| (if x.re < 0.0 { -r.n } else { r.n }, r.d)));
+            value.map_or_else(|| e.clone(), |(n, d)| e.put(v, &T::Num(n, d)))
+        })
     }
 
     pub fn table(&self) -> Table {

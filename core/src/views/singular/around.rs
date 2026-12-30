@@ -54,6 +54,8 @@ pub(super) struct Target {
     pub ball: Option<Option<f64>>,
     /// スライダーを使うか
     pub sliding: bool,
+    /// 行が f(z,w) = c の形で、c がスライダーで決まるか。c がちょうど 0 のときは定数の項が消えるので、値を動かした式で見分ける
+    pub valued: bool,
 }
 
 thread_local! {
@@ -69,7 +71,9 @@ pub(super) fn remember(row: &Row, vars: &[String; 2], e: &Expr, complex: bool, b
     let read = || {
         let terms = link::polynomial(e, vars, row.params)?;
         let poly = words::with_values(e, vars, row.params);
-        let t = Target { vars: vars.clone(), terms, poly, complex, ball, sliding: super::sliding(row, e, vars) };
+        let sliding = super::sliding(row, e, vars);
+        let valued = sliding && link::polynomial(e, vars, &shifted(row)).is_some_and(|m| m.contains_key(&(0, 0)));
+        let t = Target { vars: vars.clone(), terms, poly, complex, ball, sliding, valued };
         offered(row, &t, e).then_some(t)
     };
     let found = read();
@@ -78,6 +82,13 @@ pub(super) fn remember(row: &Row, vars: &[String; 2], e: &Expr, complex: bool, b
 
 pub(super) fn forget() {
     TARGET.with(|t| t.borrow_mut().take());
+}
+
+/// スライダーの値を全部、同じだけ動かした組（今の値でたまたま消えた項を見分ける）
+fn shifted(row: &Row) -> crate::eval::Params {
+    let mut moved = row.params.clone();
+    moved.values_mut().for_each(|v| *v += 0.37);
+    moved
 }
 
 fn low(t: &Terms) -> bool {
@@ -96,9 +107,7 @@ fn offered(row: &Row, t: &Target, e: &Expr) -> bool {
     if t.terms.is_empty() || low(&t.terms) {
         return false;
     }
-    let mut moved = row.params.clone();
-    moved.values_mut().for_each(|v| *v += 0.37);
-    !t.sliding || link::polynomial(e, &t.vars, &moved).is_some_and(|m| !low(&m))
+    !t.sliding || link::polynomial(e, &t.vars, &shifted(row)).is_some_and(|m| !low(&m))
 }
 
 fn mode(row: &Row, t: &Target) -> &'static str {
@@ -439,12 +448,13 @@ fn shrinking(t: &Terms, c: Complex64, stop: &dyn Fn() -> bool) -> Result<Vanishi
 /// 値をずらした曲線 f = c の消滅サイクル
 fn loops(row: &Row, t: &Target) -> Scene {
     // 行が f(z,w) = c の形なら、その c
-    let own = t.terms.get(&(0, 0)).copied();
+    let own = t.terms.get(&(0, 0)).copied().or(t.valued.then_some(Complex64::new(0.0, 0.0)));
     let mut base = t.clone();
     base.terms.remove(&(0, 0));
     base.poly = t.poly.as_ref().map(|p| MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).map(|(e, c)| (e.clone(), c.clone())).collect() });
     let c = match own {
-        Some(c) => -c,
+        // −0 を作らない（「今は c = -0」と書かない）
+        Some(c) => Complex64::new(0.0, 0.0) - c,
         None => Complex64::from_polar(row.settings.number(SIZE, 1.0).abs(), row.settings.number(TURN, 0.0)),
     };
     let lens = Lens::new(row);
@@ -701,7 +711,7 @@ pub(super) fn page_row(row: &Row, eqs: &[Expr; 2], vars: &[String; 2]) -> Option
         Some(out[0]).filter(|v| v.is_finite())?
     };
     let terms = link::polynomial(p, vars, row.params)?;
-    let t = Target { vars: vars.clone(), poly: words::with_values(p, vars, row.params), terms, complex: true, ball: None, sliding: false };
+    let t = Target { vars: vars.clone(), poly: words::with_values(p, vars, row.params), terms, complex: true, ball: None, sliding: false, valued: false };
     let kind = "ミルナーファイバー（球面上の arg f = θ の立体射影）";
     let heads = ["面", "面の形", "境界", "立体射影"];
     let no = |why: &str| Some(refusal(kind, heads, why));

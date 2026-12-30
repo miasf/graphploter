@@ -166,6 +166,26 @@ fn shifted_values_in_every_writing() {
     same(&t, &["2 本とも特異点の 1 点に縮んでいます"], &[], "c = 0");
 }
 
+/// 行に書いた c がちょうど 0 のとき: 定数の項が消えても、⚙ の既定の値 1 でなく、この行の値 0 で描く
+#[test]
+fn a_written_value_of_zero_is_zero() {
+    for (rows, params) in [
+        (vec![PAIR, "w^(2)-z^(3)=c"], vec![("c", 0.0)]),
+        (vec![PAIR, "w^(2)=z^(3)+c"], vec![("c", 0.0)]),
+        (vec![PAIR, "w^(2)-z^(3)-(k-1)=0"], vec![("k", 1.0)]),
+        (vec!["(p,q)∈ℂ^(2)", "p^(2)-q^(3)=2a"], vec![("a", 0.0)]),
+    ] {
+        let (s, t) = told(&rows, 4, &params, "germ=true\ngermv=loops");
+        assert!(s.lines.is_empty() && !s.points.is_empty(), "{rows:?}: {t}");
+        same(&t, &["今は c = 0（この行の値）", "2 本とも特異点の 1 点に縮んでいます"], &["⚙ の値", "消滅サイクル: 2 本（"], &format!("{rows:?}"));
+    }
+    // c の無い行と、係数だけがスライダーの行は、⚙ の値のまま
+    for (row, params) in [("w^(2)-z^(3)=0", vec![]), ("w^(2)-a*z^(3)=0", vec![("a", 1.0)])] {
+        let t = told(&[PAIR, row], 4, &params, "germ=true\ngermv=loops").1;
+        same(&t, &["消滅サイクル: 2 本", "今の c = 1 は⚙ の値"], &["1 点に縮んでいます"], row);
+    }
+}
+
 /// 方向で開く: ⚙ と、w = uz を自分で入れた行
 #[test]
 fn openings_in_every_writing() {

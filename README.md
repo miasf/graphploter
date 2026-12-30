@@ -382,6 +382,8 @@
       陽関数（`y = 10^{20} + x^2 - 10^{20}`・`x = f(y)`・3D の `z = f(x, y)`）の右辺の打ち消しも同じ物差しで見つけ、右辺をまとめた式 $y = x^2$ で描く
       （読み方の行は「… y = x² として描きました」。文書 22 の RC16）。まとめられず丸めが画面で見える大きさ（描く尺度の $10^{-3}$ 倍）なら、黙って $y = 0$ の線を描かずに
       「値が桁落ちして形を描けません」の誤りにする
+      スライダーの今の値で差がどこでもちょうど 0 になるだけの式（$k=1$ の $f'(1)-1$・$\sin k-\sin1$・$z=kx-x$）は、200 ビットの値でも 0 なら桁落ちと言わず、0 として出す
+      （検算 sv2。`core/src/claim.rs` の `vanishes_now`）
   - 連立方程式・不等式の 2D の追加（#119・#206）: 接するだけの交点（`y = \cos x, y = 1` の (0, 1)）は、曲線に沿って |F₂| の極小を詰め、
     区間演算で 0 になりうるときだけ点にする（`y = 1 + 10^{-6}` は 0 個）。等号つきの不等式の境目に接するだけの点
     （`x^2 + y^2 = 1, x ≥ 1` の (1, 0)）も、切り取ると消えていたので点として足す。
@@ -1589,6 +1591,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | 場所 | コマンド | 内容 |
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
+| `web/` | `xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 --base http://localhost:ポート` | サンプルを順に開き、スライダーを決めた値にして撮り、30 個ずつ 1 枚の絵にまとめる。重い例は `--hold ミリ秒` で待ち、`--wide 1` で左の行も入れる（説明と図を見比べる検算。`docs/record-sample-facts-sets.md`）。行の誤りと console の誤りも出す |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
@@ -4297,7 +4300,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     絡み数の積分 $\frac1{4\pi}\oint\oint\frac{(p-q)\cdot(dp\times dq)}{\lvert p-q\rvert^3}$ と、図の交わりから数えた絡み数を並べる。$\varepsilon$ が大きすぎて、特異点のすぐそばと本数が違えば、そう書く。
     球面も書いた連立の行は、4 次元の図のまま、ボタンで立体射影に切り替わる（集合の行は、はじめから立体射影）。
     所属を書いていない集合 $\{(z,w)\mid z^2=w^3,\ \lvert z\rvert^2+\lvert w\rvert^2=1\}$ も、文字が z, w で絶対値の 2 乗で書いてあれば（か、一覧に宣言があれば）複素数として読み、そう書く
-  - **消滅サイクル**: 曲面 $f=c$ と、その上の $c\to0$ で 1 点に消滅サイクル（$z^2+w^2=c$ は実の円 1 本、$z^2-w^3=c$ は 2 本）。式を $f(z,w)=c$ と書いた行では、その $c$（スライダーでも）を使う。
+  - **消滅サイクル**: 曲面 $f=c$ と、その上の $c\to0$ で 1 点に消滅サイクル（$z^2+w^2=c$ は実の円 1 本、$z^2-w^3=c$ は 2 本）。式を $f(z,w)=c$ と書いた行では、その $c$（スライダーでも）を使う（$c$ がちょうど 0 なら、1 点に縮んだ図）。
     曲面を葉に分け、葉の出会う所から輪の基を作る。$c$ を大きくしていく途中で、$f$ がほかの特異な値に当たるときは断って、その大きさを書く
   - **ブローアップ**: $w=uz$・$z=vw$ を入れて、例外因子（例外の線。原点が広がったもの）と固有変換を色で分ける。なめらかになるまでの回数（$z^2=w^2+w^3$・$z^2=w^3$ は 1 回、$w^2=z^4$ は 2 回）と、
     開く点での重なりの並び。何回目かと、2 枚のどちらかは ⚙。原点が特異点の実数の曲線 $f(x,y)=0$ でも使える。自分で $w=uz$ を入れた行 $(uz)^2=z^2+z^3$ にも、くくり出した形（$z^2$ と残りの因子）を書く
@@ -5387,6 +5390,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **特殊関数の値の等式は、恒等式だけで示す**（検算 q11。`core/src/exact/special_zero.rs`）: $\Gamma\left(\frac{10}3\right)=\frac{28}{27}\Gamma\left(\frac13\right)$・$\lvert\Gamma(1+2i)\rvert^2=\frac{2\pi}{\sinh2\pi}$・ベッセル関数の漸化式と
     $J_1Y_0-J_0Y_1=\frac2{\pi x}$・ルジャンドルの関係式・$\operatorname{Li}_2$ の反転・$\operatorname{arsinh}2=\ln(2+\sqrt5)$・$(-i)^{3i}=e^{3\pi/2}$。示せないときは、数値が合っていても「決められません」のまま
     （$\int_0^{\pi/2}\frac{d\theta}{\sqrt{1-m\sin^2\theta}}=K(m)$・$\int_0^be^{-ct^2}dt$・$\sum\frac{(-1)^m}{m!(m+n)!}\left(\frac x2\right)^{2m+n}=J_n(x)$ のように、積分・級数で書いた定義の式も。`special_integrals.rs`）
+  - **成分にスライダーのある行列族**（検算 sv2。`core/src/family/read.rs` の `settled`）: $(S_n)_{ij}=a^{\lvert i-j\rvert}$ の $\det S_n$・$\operatorname{rank}S_n$・$\operatorname{tr}S_n$ は、7 次からはスライダーの今の値を分数で入れて計算する
+    （文字のまま開くのは 6 次まで）。$\mathbf 1_{[a,b]}(x)=\dots$ のように行の頭で関数と決めた $\mathbf 1_{\dots}$ は、1 を並べたベクトル $\mathbf 1_n$ と読まない（`core/src/textbook/fills.rs`）
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`

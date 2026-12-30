@@ -36,9 +36,10 @@ const numbered: Sample[] = [
   },
   {
     // M_ij(a) は i = j ≤ a だけ 1
+    // 隠した T の表の場所を空けるので、M の表は x = 9 から右に出る
     label: '3 つの添字をもつ配列の部分和（単位行列になる和）',
     openFolder: true, play: 'a', flat: true,
-    view: { dims: 3, half: 5, xy: [-1.5, 8, -8, 1.5] },
+    view: { dims: 3, half: 5, xy: [7.5, 17, -8, 1.5] },
     items: [
       knob('a', 2, 1, 7, 1),
       { latex: F`T_{ijk}=\mathbf{1}_{i=j=k},\quad 1\le i,j,k\le7`, options: { ...hidden } },
@@ -206,9 +207,10 @@ const numbered: Sample[] = [
   },
   {
     // t = 0 の 1 行目は 1111, 1112, …, 1117、t = 1 では 1111, 2111, …, 7111。t = 2 で t = 0 と同じ表
+    // 隠した T の表の場所を空けるので、M の表は x = 9 から右に出る
     label: '配列の添字の入れ替え（1 番目と 4 番目）',
     openFolder: true, play: 't', flat: true,
-    view: { dims: 3, half: 3, xy: [-0.8, 8.4, -8.2, 0.8] },
+    view: { dims: 3, half: 3, xy: [8, 17.2, -8.2, 0.8] },
     items: [
       knob('t', 0, 0, 2, 1),
       { latex: F`T_{ijkl}=1000i+100j+10k+l,\quad 1\le i,j,k,l\le7`, options: { ...hidden } },

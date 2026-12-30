@@ -97,6 +97,7 @@
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
+  import { readersThrough } from './lib/readsThrough'
   import { computedDefinition } from './lib/exactRows'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
@@ -4813,6 +4814,8 @@
     const fresh = cameOrWent(names, knownParams, given)
     knownParams = given
     if (fresh.length > 0) notePrimitives()
+    // 計算エンジンが使った名前に入れない行（A = kI + N の下の A^n・軌道 O((a,b,c))）
+    const through = readersThrough(items.filter((it) => !it.param), names)
     for (const it of items) {
       if (it === except || skip.includes(it)) continue
       // はり合わせの行 (0,a) ∼ (1,a) は、a がスライダーかどうかで、宣言か問いかが変わる（宣言と読んだときは、a を使った印が付かない）
@@ -4820,7 +4823,7 @@
       // 決めていない文字をどの値でもよいと読んだ行には、使った印が付かない（同じ値のスライダーを足したときに、偽のまま残る）
       // 不定積分の行は、渡している条件の行 F(a)=b の文字も見る
       const free = fresh.some((n) => writesName(it.latex, n) || writesName(lastPrimitive.get(it.id) ?? '', n))
-      const uses = glued || free || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
+      const uses = glued || free || through.has(it.id) || it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
       // 定理の相手側（BD7）は、行の値が出直すまで薄くする
       // 積分の図を出して隠した行は計算し直さない（値も出直さない）ので、相手側の計算をここで予定する
       if (uses && partners[it.id]) {

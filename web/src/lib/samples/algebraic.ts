@@ -128,9 +128,10 @@ export const GROUP: SampleGroup = {
     // ---- 代数曲面 ----
     {
       label: 'デュパンのサイクライドの四次式',
-      view: { dims: 3, half: 4 },
+      view: { dims: 3, half: 5 },
       cut: { axis: 2, pos: 0 },
-      items: [{ latex: String.raw`(x^2 + y^2 + z^2 + 3)^2 - 4(2x + 1)^2 - 12 y^2 = 0`, options: { color: '#b5651d' } }],
+      // (|x|² + b² − d²)² = 4(ax − cd)² + 4b²y² の a = 2, b² = 3, c = 1, d = −3/2
+      items: [{ latex: String.raw`\left(x^2 + y^2 + z^2 + \frac{3}{4}\right)^2 - (4x + 3)^2 - 12 y^2 = 0`, options: { color: '#b5651d' } }],
     },
     {
       label: '超二次曲面 √(x⁴ + y⁴) + z² = 1',
@@ -218,7 +219,11 @@ export const GROUP: SampleGroup = {
       label: 'トロピカル直線（3 本の半直線）',
       flat: true,
       view: { dims: 3, half: 3 },
-      items: [{ latex: String.raw`\max(0, x, y, x + y - 1) = \max(2x - 1, 2y - 1)`, options: { color: '#c74440' } }],
+      items: [
+        { latex: String.raw`\max(0, x, y, x + y - 1) = \max(2x - 1, 2y - 1)`, options: { color: '#c74440' } },
+        // 斜めの半直線では両辺の大小が入れ替わらず、数値の図は点が並ぶだけになるので、同じ集合の一部を重ねる
+        { latex: String.raw`y=x\left\{x\ge1\right\}`, options: { color: '#c74440' } },
+      ],
     },
     {
       label: 'max の等式が表す階段状の図形',

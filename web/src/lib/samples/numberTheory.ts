@@ -65,6 +65,7 @@ export const GROUP: SampleGroup = {
       label: '対数積分 li(x) と x/ln x の差',
       flat: true,
       view: { dims: 3, half: 10, xy: [0, 100, -2, 12] },
+      aspect: 5,
       items: [{ latex: String.raw`y = \operatorname{li}(x) - \frac{x}{\ln x}`, options: { color: '#c74440' } }],
     },
     {
@@ -229,6 +230,7 @@ export const GROUP: SampleGroup = {
       label: '分割数の母関数と漸近公式',
       flat: true,
       view: { dims: 3, half: 10, xy: [-1, 16, -20, 250] },
+      aspect: 0.05,
       items: [
         { latex: String.raw`\left\{\left(n,\left[q^n\right]\prod_{k=1}^{\infty}\frac{1}{1-q^k}\right)\mid n\in\left\{0,\dots,15\right\}\right\}`, options: { color: BLUE, lineWidth: 5 } },
         { latex: String.raw`y=\frac{e^{\pi\sqrt{2x/3}}}{4x\sqrt{3}}\left\{x>0.5\right\}`, options: { color: GRAY } },

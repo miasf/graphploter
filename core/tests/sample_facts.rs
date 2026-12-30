@@ -14,6 +14,8 @@ use sets::Sets;
 const TABLE: &str = include_str!("data/sample_facts.tsv");
 /// 同じ主張を、短い書き方・教科書の定義のまま・名前や数を変えた例の 3 通りで書いた表（読み方は同じ）
 const WAYS: &str = include_str!("data/sample_facts_ways.tsv");
+/// 曲線と曲面・論理と集合・代数と数論・線型代数・離散の説明が言っていること（検算 sv2。読み方は同じ）
+const SETS: &str = include_str!("data/sample_facts_sets.tsv");
 
 fn wrong(want: &str, line: &str) -> Option<String> {
     let mut rows: Vec<&str> = line.split(" ; ").collect();
@@ -58,4 +60,9 @@ fn facts_told_in_sample_notes() {
 #[test]
 fn the_same_facts_written_three_ways() {
     all_right(WAYS, (60, 60));
+}
+
+#[test]
+fn facts_of_sets_numbers_and_matrices() {
+    all_right(SETS, (35, 35));
 }

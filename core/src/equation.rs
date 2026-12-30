@@ -8197,6 +8197,7 @@ const VISIBLE_ROUNDING: f64 = 1e-3;
 /// - 桁落ちしなければ Ok(None)（今の道。f の足し引きの項が 1 つなら格子も計算しない）
 /// - まとめた値が 0（(10²⁰ + x) − 10²⁰ − x。f64 では −x）なら、式 0
 /// - f がどこでも定義されると形から分からなければ、まとめた式に 0·f を足して、f の定義される所で切る（RC4 と同じ）
+/// - スライダーの今の値で、高い精度（200 ビット）でもどこでも 0 なら、桁落ちではない（[`crate::claim::vanishes_now`]）
 /// - まとめられない（厳密の道に無い関数・仕事が多すぎる）・まとめた式にも桁落ちが残る・f の値がある所でまとめた式に値が無いときは、
 ///   丸めが [`VISIBLE_ROUNDING`] を超えれば Err（形を描けません。黙って違う形を描かない）、超えなければ Ok(None)（今の式のまま）
 fn combine_explicit(
@@ -8212,7 +8213,15 @@ fn combine_explicit(
         explicit_rounding(axis, &c.expr, shown_refs, consts) <= CANCEL_RATIO && crate::claim::defined_wherever(&c.expr, f, &zero, shown_refs, consts)
     });
     let Some(c) = combined else {
-        return if ratio > VISIBLE_ROUNDING { Err(EXPLICIT_CANCELLED.into()) } else { Ok(None) };
+        if ratio <= VISIBLE_ROUNDING {
+            return Ok(None);
+        }
+        // スライダーの今の値でどこでも 0 の差（k = 1 の f'(1) − 1・sin k − sin 1）は、桁が足りないのではない
+        return match crate::claim::vanishes_now(f, shown_refs, consts) {
+            Some(true) => Ok(None),
+            Some(false) => Ok(Some((Expr::Bin(BinOp::Mul, Box::new(zero), Box::new(f.clone())), cancelled_note(&[], &format!("{}=0", crate::ellipsis::tex_of(&Expr::Var(shown[axis].clone()))))))),
+            None => Err(EXPLICIT_CANCELLED.into()),
+        };
     };
     let b = |e: Expr| Box::new(e);
     let expr = if crate::claim::defined_everywhere(f) {

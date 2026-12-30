@@ -202,7 +202,7 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 2 },
       items: [
         { latex: 'p=3', param: 'p', options: slider(1, 8) },
-        { latex: String.raw`y^2=x^3(1-x)^p` },
+        { latex: String.raw`y^2=x^3(1-x)^p,\ 0\le x\le1` },
       ],
     },
     {

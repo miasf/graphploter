@@ -570,7 +570,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '曲面・曲線',
     samples: [
       {
-        label: 'ガウス関数のグラフ（スライダー a と高さ）',
+        label: 'ガウス関数のグラフ（スライダー a と高さ）', view: { dims: 3, half: 5 },
         items: [
           { latex: 'a=1', param: 'a' },
           {
@@ -614,7 +614,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トーラスの描画範囲（0 ≤ u ≤ c）',
+        label: 'トーラスの描画範囲（0 ≤ u ≤ c）', view: { dims: 3, half: 5 },
         play: 'c',
         items: [
           { latex: 'c=0.1', param: 'c', options: { slider: { min: 0, max: 6.3, complex: false, stack: false } } },
@@ -625,7 +625,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '中身のあるトーラス（媒介変数 3 つの立体）',
+        label: '中身のあるトーラス（媒介変数 3 つの立体）', view: { dims: 3, half: 5 },
         items: [
           {
             latex:
@@ -639,7 +639,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'トーラスの媒介変数表示',
+        label: 'トーラスの媒介変数表示', view: { dims: 3, half: 5 },
         items: [
           {
             latex: '\\left(\\left(3+\\cos v\\right)\\cos u,\\left(3+\\cos v\\right)\\sin u,\\sin v\\right)',
@@ -857,9 +857,9 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     field: 'グラフと座標',
     title: '陰関数',
     samples: [
-      { label: '球面 x² + y² + z² = 4', items: [{ latex: 'x^2+y^2+z^2=4' }] },
+      { label: '球面 x² + y² + z² = 4', view: { dims: 3, half: 3 }, items: [{ latex: 'x^2+y^2+z^2=4' }] },
       {
-        label: 'リストを使った同心球面 x² + y² + z² = [1, 4, 9]',
+        label: 'リストを使った同心球面 x² + y² + z² = [1, 4, 9]', view: { dims: 3, half: 4 },
         items: [
           {
             latex: 'x^2+y^2+z^2=\\left[1,4,9\\right]',
@@ -868,7 +868,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '積の零点集合（円柱面と平面の合併）',
+        label: '積の零点集合（円柱面と平面の合併）', view: { dims: 3, half: 4 },
         items: [{ latex: '\\left(x^2+y^2-4\\right)^2\\left(z-1\\right)^2=0', options: { color: '#6042a6' } }],
       },
       {
@@ -881,7 +881,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: '\\tan\\left(x\\right)=zy', options: { color: '#388c46' } }],
       },
       {
-        label: '管の細いトーラス（半径 0.01）',
+        label: '管の細いトーラス（半径 0.01）', view: { dims: 3, half: 4 },
         items: [{ latex: '\\left(\\sqrt{x^2+y^2}-3\\right)^2+z^2=0.01^2', options: { color: '#fa7e19' } }],
       },
       {
@@ -1283,11 +1283,13 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         label: 'オイラー積（素数にわたる積とゼータ関数）',
         play: 's',
         flat: true,
-        view: { dims: 3, half: 6 },
+        view: { dims: 3, half: 6, xy: [-0.5, 10.5, -0.5, 4] },
         items: [
           { latex: 's=2', param: 's', options: { slider: { min: 2, max: 10, complex: false, stack: false, stepExpr: '0.5', step: 0.5 } } },
           { latex: '\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}', options: { color: '#c74440' } },
           { latex: '\\zeta\\left(s\\right)', options: { color: '#2d70b3' } },
+          { latex: 'y=\\zeta\\left(x\\right)\\left\\{x>1\\right\\}', options: { color: '#2d70b3', lineWidth: 3 } },
+          { latex: '\\left(s,\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}\\right)', options: { color: '#c74440', lineWidth: 8 } },
         ],
       },
       {
@@ -1381,11 +1383,11 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: '集合の内包的記法による立体',
+        label: '集合の内包的記法による立体', view: { dims: 3, half: 3 },
         items: [{ latex: '\\left\\{\\left(x,y,z\\right)\\mid x^2+y^2\\le4,0\\le z\\le x\\right\\}', options: { color: '#388c46', opacity: 0.6 } }],
       },
       {
-        label: '存在量化と和集合（動く球が通る領域）',
+        label: '存在量化と和集合（動く球が通る領域）', view: { dims: 3, half: 4.5 },
         items: [{ latex: '\\exists a\\in\\left[0,3\\right],x^2+y^2+\\left(z-a\\right)^2\\le1', options: { color: '#6042a6', opacity: 0.6 } }],
       },
       {
@@ -2052,7 +2054,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'せん断変換による単位円の像（面積の保存）',
+        label: 'せん断変換による単位円の像（面積の保存）', view: { dims: 3, half: 3 },
         play: 'a',
         items: [
           { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
@@ -2859,16 +2861,16 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       { label: '連続する不等式の領域 x ≤ y ≤ z', items: [{ latex: 'x\\le y\\le z', options: { color: '#c74440' } }] },
       {
-        label: 'シュタインメッツの立体（連立不等式・半径 3）',
+        label: 'シュタインメッツの立体（連立不等式・半径 3）', view: { dims: 3, half: 4 },
         items: [{ latex: 'x^2+y^2\\le9,x^2+z^2\\le9', options: { color: '#fa7e19' } }],
       },
       {
         label: '不等式の領域 0 ≤ z ≤ sin x cos y',
         items: [{ latex: '0\\le z\\le\\sin x\\cos y', options: { color: '#2d70b3' } }],
       },
-      { label: '半球面 x² + y² + z² = 4, z ≥ 0', items: [{ latex: 'x^2+y^2+z^2=4,z\\ge0', options: { color: '#388c46' } }] },
+      { label: '半球面 x² + y² + z² = 4, z ≥ 0', view: { dims: 3, half: 3 }, items: [{ latex: 'x^2+y^2+z^2=4,z\\ge0', options: { color: '#388c46' } }] },
       {
-        label: '連立した条件による線分と点',
+        label: '連立した条件による線分と点', view: { dims: 3, half: 1.5 },
         items: [
           { latex: 'y=x,z=0,0\\le x\\le1', options: { color: '#c74440', lineWidth: 5 } },
           { latex: 'x=y=z=1', options: { color: '#2d70b3', lineWidth: 6 } },
@@ -2926,12 +2928,12 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '注目する点',
     samples: [
       {
-        label: '三次関数の極大・極小と零点（y = x³ − 3x）',
+        label: '三次関数の極大・極小と零点（y = x³ − 3x）', view: { dims: 3, half: 3.5 },
         flat: true,
         items: [{ latex: 'y=x^3-3x', options: { color: '#2d70b3', lineWidth: 3 } }],
       },
       {
-        label: '円と直線の交点（x² + y² = 4 と y = x）',
+        label: '円と直線の交点（x² + y² = 4 と y = x）', view: { dims: 3, half: 3 },
         flat: true,
         items: [
           { latex: 'x^2+y^2=4', options: { color: '#c74440', lineWidth: 3 } },
@@ -2939,27 +2941,27 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'リサジュー図形 1:2（極値と自己交点）',
+        label: 'リサジュー図形 1:2（極値と自己交点）', view: { dims: 3, half: 1.5 },
         flat: true,
         items: [{ latex: '\\left(\\cos t,\\sin 2t\\right)', options: { color: '#6042a6', lineWidth: 3, ranges: { t: TWO_PI } } }],
       },
       {
-        label: 'パスカルの蝸牛形 r = 1 + 0.5 cos θ の極値',
+        label: 'パスカルの蝸牛形 r = 1 + 0.5 cos θ の極値', view: { dims: 3, half: 2 },
         flat: true,
         items: [{ latex: 'r=1+0.5\\cos\\theta', options: { color: '#388c46', lineWidth: 3 } }],
       },
       {
-        label: '定義域を制限した放物線（端点の ○ と ●）',
+        label: '定義域を制限した放物線（端点の ○ と ●）', view: { dims: 3, half: 1.5 },
         flat: true,
         items: [{ latex: 'y=x^2\\left\\{0<x\\le1\\right\\}', options: { color: '#c74440', lineWidth: 3 } }],
       },
       {
-        label: '連立不等式の領域（境界を含む）',
+        label: '連立不等式の領域（境界を含む）', view: { dims: 3, half: 1.5 },
         flat: true,
         items: [{ latex: 'y\\le x,y\\ge x^2', options: { color: '#2d70b3' } }],
       },
       {
-        label: '連立不等式の領域（境界を含まない）',
+        label: '連立不等式の領域（境界を含まない）', view: { dims: 3, half: 1.5 },
         flat: true,
         items: [{ latex: 'y<x,y>x^2', options: { color: '#fa7e19' } }],
       },
@@ -2983,7 +2985,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         flat: true,
       },
       {
-        label: '球座標の曲面 r = 1 + (sin 3θ sin 4φ)/3',
+        label: '球座標の曲面 r = 1 + (sin 3θ sin 4φ)/3', view: { dims: 3, half: 2 },
         items: [{ latex: 'r=1+\\frac{\\sin\\left(3\\theta\\right)\\sin\\left(4\\phi\\right)}{3}', options: { color: '#2d70b3' } }],
       },
       {
@@ -2992,28 +2994,28 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         coord: { preset: 'sphere', morph: 0, play: true },
       },
       {
-        label: '球座標の座標曲面 r = 2（球面）',
+        label: '球座標の座標曲面 r = 2（球面）', view: { dims: 3, half: 3 },
         items: [{ latex: 'x=2', options: { color: '#2d70b3' } }],
         coord: { preset: 'sphere', morph: 1 },
       },
       {
-        label: '円柱座標の曲面 r = 1 + cos 3θ',
+        label: '円柱座標の曲面 r = 1 + cos 3θ', view: { dims: 3, half: 3 },
         items: [{ latex: 'x=1+\\cos\\left(3y\\right)', options: { color: '#388c46' } }],
         coord: { preset: 'cylinder', morph: 1 },
       },
       {
-        label: '四葉のバラ曲線（極座標の r = cos 2θ）',
+        label: '四葉のバラ曲線（極座標の r = cos 2θ）', view: { dims: 3, half: 1.5 },
         items: [{ latex: 'x=\\cos\\left(2y\\right)', options: { color: '#6042a6', lineWidth: 4 } }],
         // 半径の負の側も描く（r < 0 の所が残りの 2 枚の花びら）
         coord: { preset: 'cylinder', morph: 0, play: true, flat: true, ranges: [['-5', '5'], ['0', '2\\pi'], ['-5', '5']] },
       },
       {
-        label: 'トーラス座標の座標曲面 τ = 1',
+        label: 'トーラス座標の座標曲面 τ = 1', view: { dims: 3, half: 3 },
         items: [{ latex: '\\tau=1', options: { color: '#fa7e19' } }],
         coord: { preset: 'toroidal', morph: 0, play: true },
       },
       {
-        label: '楕円座標の座標曲線 μ = 1',
+        label: '楕円座標の座標曲線 μ = 1', view: { dims: 3, half: 3 },
         items: [{ latex: '\\mu=1', options: { color: '#c74440', lineWidth: 4 } }],
         coord: { preset: 'ellipticCylinder', morph: 0, play: true, flat: true },
       },
@@ -3422,7 +3424,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '4次元',
     samples: [
       {
-        label: '4次元の超球の断面（w を固定）',
+        label: '4次元の超球の断面（w を固定）', view: { dims: 4, half: 3 },
         dims: 4,
         items: [{ latex: 'x^2+y^2+z^2+w^2=4', options: { color: '#2d70b3' } }],
       },
@@ -3518,7 +3520,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
-        label: 'クリフォードトーラス（円の直積）の4次元回転',
+        label: 'クリフォードトーラス（円の直積）の4次元回転', view: { dims: 4, half: 3 },
         dims: 4,
         items: [
           {
@@ -3679,7 +3681,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: 'w=\\sin x+\\sin y+\\sin z', options: { color: '#fa7e19' } }],
       },
       {
-        label: '5次元の超球の断面（w と w₂ を固定）',
+        label: '5次元の超球の断面（w と w₂ を固定）', view: { dims: 5, half: 4 },
         dims: 5,
         items: [{ latex: 'x^2+y^2+z^2+w^2+w_2^2=9', options: { color: '#2d70b3' } }],
       },
@@ -3875,7 +3877,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 4, rotation: { [XW]: 30, [YZ]: 25 }, perspective: 50, half: 2, play: XW },
       },
       {
-        label: '4次元の球の極座標表示（半径と 3 つの角度）',
+        label: '4次元の球の極座標表示（半径と 3 つの角度）', view: { dims: 4, half: 3 },
         dims: 4,
         items: [
           {

@@ -310,10 +310,10 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 26, xy: [-26, 26, -17, 17] },
       items: [
         { latex: 'a=6', param: 'a', options: slider(1, 12, 1) },
-        // 重なった点は、上の行が手前に出る
-        { latex: String.raw`a\mathbb{Z}\cap4\mathbb{Z}`, options: { color: RED, view: { line: true } } },
+        // 重なった点は、下の行が手前に出る
         { latex: String.raw`a\mathbb{Z}`, options: { color: BLUE } },
         { latex: String.raw`4\mathbb{Z}`, options: { color: GREEN } },
+        { latex: String.raw`a\mathbb{Z}\cap4\mathbb{Z}`, options: { color: RED, view: { line: true } } },
       ],
     },
     {
