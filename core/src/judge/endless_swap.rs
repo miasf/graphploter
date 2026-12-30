@@ -69,6 +69,43 @@ fn fast(t: &Term) -> bool {
     fine && falls
 }
 
+/// 二項定理 $\sum_{j=0}^N\binom Njb^{\,j}=(1+b)^N$（$b$ は $j$ によらない式。$b=0$ でも $0^0=1$ で正しい）
+fn binomial(own: &[Term], lo: &Term, hi: &Term) -> Option<Term> {
+    if !lo.is_zero() {
+        return None;
+    }
+    let (mut chosen, mut base) = (false, Term::one());
+    for f in own {
+        match f {
+            Term::Fn(Func::NCr, v) if v.len() == 2 && !chosen && commands::expand(&crate::exact::term::sub(v[0].clone(), hi.clone())).is_zero() && v[1] == Term::Sym(COLUMN.into()) => chosen = true,
+            Term::Pow(b, e) if !has(b, COLUMN) && **e == Term::Sym(COLUMN.into()) => base = mul(vec![base, (**b).clone()]),
+            _ => return None,
+        }
+    }
+    chosen.then(|| pow(commands::expand(&crate::exact::term::add(vec![Term::one(), base])), hi.clone()))
+}
+
+/// $\frac1{\Gamma(k+c)}$ を $\frac1{\Gamma(k)}$ と $k$ の 1 次式の積に（$k\ge1$ で使う）
+fn level(t: &Term) -> Term {
+    let me = Term::Sym(ROW.into());
+    mul(factors(t).into_iter().map(|f| {
+        let Term::Pow(b, e) = &f else { return f };
+        let (Term::Fn(Func::Gamma, v), Some(power)) = (&**b, e.as_rat().cloned()) else { return f };
+        let shift = v.first().map(|a| commands::expand(&crate::exact::term::sub(a.clone(), me.clone()))).and_then(|s| s.as_rat().and_then(num::as_int)).and_then(|s| i64::try_from(&s).ok()).filter(|s| s.abs() <= 64);
+        let Some(c) = shift else { return f };
+        let power = Term::Num(power);
+        // Γ(k+c) = Γ(k)·k(k+1)…(k+c−1)、Γ(k−m) = Γ(k)/((k−1)…(k−m))
+        let mut out = vec![pow(crate::exact::term::call(Func::Gamma, vec![me.clone()]), power.clone())];
+        for i in 0..c.max(0) {
+            out.push(pow(crate::exact::term::add(vec![me.clone(), Term::int(i)]), power.clone()));
+        }
+        for i in 1..=(-c).max(0) {
+            out.push(pow(crate::exact::term::add(vec![me.clone(), Term::int(-i)]), crate::exact::term::neg(power.clone())));
+        }
+        mul(out)
+    }).collect())
+}
+
 impl Reader<'_> {
     fn term(&self, e: &Expr) -> Option<Term> {
         let own = |v: &str| (Term::Sym(v.into()), Props::NATURAL);
@@ -105,7 +142,10 @@ impl Reader<'_> {
                 let budget = crate::exact::Budget::new(crate::exact::DEFAULT_WORK / 5);
                 // 番号によらない因子は外に
                 let (own, rest): (Vec<Term>, Vec<Term>) = factors(&inner.term).into_iter().partition(|f| has(f, COLUMN));
-                let closed = crate::exact::finite_sum::closed_form(&mul(own), COLUMN, &lo, &hi, &budget).ok()??;
+                let closed = match binomial(&own, &lo, &hi) {
+                    Some(t) => t,
+                    None => crate::exact::finite_sum::closed_form(&mul(own), COLUMN, &lo, &hi, &budget).ok()??,
+                };
                 Some(Endless { from: inner.from, term: mul([rest, vec![closed]].concat()) })
             }
             Expr::Bin(BinOp::Mul, a, b) => {
@@ -143,6 +183,10 @@ impl Reader<'_> {
             let t = diff::subst(&diff::subst(t, ROW, &Term::Sym("k".into())), self.n, &Term::Sym("n".into()));
             crate::parser::parse_with(&crate::complex_rows::text(&t), &crate::expand::names()).ok()
         };
+        // 階乗のずれをそろえて、同じ式か
+        if from >= 1 && commands::expand(&crate::exact::term::sub(level(a), level(b))).is_zero() {
+            return true;
+        }
         // 共通の定数（1/e）は約しておく
         let (mut p, mut q) = (factors(a), factors(b));
         p.retain(|f| match q.iter().position(|g| g == f) {

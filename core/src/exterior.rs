@@ -1151,8 +1151,22 @@ fn wedges(line: &str) -> bool {
         let head = &line[k + m.len() - 1..];
         let Some(body) = matching(head).map(|e| head[e + 1..].trim_start()) else { return true };
         let interval = body.starts_with('(') && matching(body).is_some_and(|e| outside(&body[1..e], |c| c == ',').len() == 1 && !body[1..e].contains('_'));
-        !interval
+        !interval && !beside_pair(body)
     })
+}
+
+/// `B_(k)=(1,2)`・`B_(k)⊆(0,3)` のように、番号の付いた名前 1 つを重ねたものを区間（2 つの数の組）と比べる文か。
+/// 2 つ以上のベクトルの ⋀ の値は組にならないので、組との比べは集合の共通部分のほう
+fn beside_pair(body: &str) -> bool {
+    use crate::views::set_of_sets::{matching, outside};
+    let Some(s) = Scan::new(body) else { return false };
+    if !matches!(s.tok(0), Some(Tok::Var(_))) || s.tok(1) != Some(&Tok::Sub) || s.tok(2) != Some(&Tok::LParen) {
+        return false;
+    }
+    let Some(end) = s.close(2) else { return false };
+    let rest = s.chars(s.end(end), s.end(s.len_tokens() - 1));
+    let Some(right) = rest.trim().strip_prefix(['=', '⊆', '⊂', '⊇', '⊃', '≠']).map(str::trim) else { return false };
+    right.starts_with('(') && matching(right) == Some(right.len() - 1) && outside(&right[1..right.len() - 1], |c| c == ',').len() == 1
 }
 
 #[cfg(test)]

@@ -215,6 +215,8 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 直し続けても終わらない書き間違いは、そこまでの形で読む（読めない理由は、行を読む所が言う）
     let Some(_rewriting) = crate::depth::Rewriting::enter() else { return Ok(None) };
+    crate::textbook::endless::undecided(src, rows)?;
+    crate::row_hints::factor_without_a_row(src, rows)?;
     // 場合分けの条件 (x,y)≠(0,0) を、成分の条件に
     let conditions = crate::textbook::tuple_conditions::opened;
     if src.contains("@cases(") || rows.iter().any(|r| r.contains("@cases(")) {

@@ -56,6 +56,11 @@ pub(super) fn limit_of(c: &mut Converter, n: &str, body: &Expr) -> Option<Result
     };
     let span = [end(lo)?, end(hi)?];
     let g = c.term_with(vec![own(x), own(n)], inside).ok()?;
+    match super::uniform_gap::quick(&g, x, n, &span) {
+        Some(Fate::Zero) => return Some(Ok(Term::zero())),
+        Some(_) => return None,
+        None => {}
+    }
     let work = Work { x, n, span };
     match work.run(&g) {
         Err(Stop::NotFound(_)) => match super::uniform_gap::fate(&g, x, n, &work.span) {
@@ -86,6 +91,11 @@ pub(super) fn sup_limit_plain(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Op
 
 /// 展開の済んだ中身 `g`（文字 `x`・`n`）の、区間 `span` での大きさの上限の、$n\to\infty$ の極限。決まらなければ None、限りなく大きくなれば Err
 pub(crate) fn sup_limit(g: &Term, x: &str, n: &str, span: [End; 2]) -> Option<Result<Term, String>> {
+    match super::uniform_gap::quick(g, x, n, &span) {
+        Some(Fate::Zero) => return Some(Ok(Term::zero())),
+        Some(_) => return None,
+        None => {}
+    }
     let work = Work { x, n, span };
     match work.run(g) {
         Ok(t) => Some(Ok(t)),

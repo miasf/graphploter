@@ -128,6 +128,6 @@ fn read(f: &Formula, params: &Params) -> Option<bool> {
         range: Some(Box::new(SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(SetE::Interval { lo: Expr::Num((next - left) as f64), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true })))),
         body: Box::new(equal(at(&head), put(rule))),
     };
-        let known = || crate::expand::isolated(|| super::decide(&step, params)).is_some_and(|a| matches!(a.0, super::Answer::Known(true, _)));
+    let known = || crate::expand::isolated(|| super::decide(&step, params)).is_some_and(|a| matches!(a.0, super::Answer::Known(true, _)));
     Some(super::endless_swap::shown(&step, params) || known())
 }

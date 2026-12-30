@@ -155,6 +155,19 @@ fn inside(at: &Term, n: &str, span: &[End; 2]) -> bool {
     })
 }
 
+/// 軽い見分けだけで決まる行き先: 波の和の 2 乗の平均と、番号だけの係数でのくくり（端と停留点を調べる長い計算の前に）
+pub(super) fn quick(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<Fate> {
+    let Term::Fn(Func::Abs, v) = g else { return None };
+    let [inside] = v.as_slice() else { return None };
+    if !has(inside, n) {
+        return None;
+    }
+    if let Some(mean) = energy(inside, x, n, span) {
+        return Some(Fate::Spread { mean });
+    }
+    matches!(expand(inside), Term::Add(v) if grouped(&v, x, n)).then_some(Fate::Zero)
+}
+
 /// 0 に近づくと示せるか
 fn vanishes(g: &Term, x: &str, n: &str, span: &[End; 2], depth: usize) -> bool {
     if super::exhausted() {

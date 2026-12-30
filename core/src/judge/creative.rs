@@ -1010,6 +1010,8 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], orde
             let h = quotient(&q, &g)?;
             numbers.iter().all(|i| h.deg_in(*i) == 0).then_some(g)
         })?;
+        // 消去で掛かった大きい数の倍は、0 になるかに関係しない
+        let free_part = primitive(free_part, true);
         if free_part.as_constant().is_none() && !sure(Formula::Implies(Box::new(Formula::And(inside.clone())), Box::new(Formula::Not(Box::new(chain(poly_expr(&free_part, &names)?, Rel::Eq, Expr::Num(0.0))))))) {
             return None;
         }

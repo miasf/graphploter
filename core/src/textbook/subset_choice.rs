@@ -19,7 +19,7 @@
 
 use super::{Read, Sheet};
 use crate::generic::Scan;
-use crate::views::set_of_sets::{bare, matching, name_of, split};
+use crate::views::set_of_sets::{bare, matching, name_of, outside, split};
 
 /// 位相の条件
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -88,11 +88,13 @@ fn atom(text: &str, u: &str, whole: &str) -> Option<Atom> {
                 }
             })
         });
-        ok && !t.contains(['⦃', '∣']) || !uses(t)
+        // 内包の条件の中の U は、点ごとに決まらない
+        let inside = s.uses(u).any(|k| s.chars(0, s.start(k)).matches('⦃').count() != s.chars(0, s.start(k)).matches('⦄').count());
+        ok && !inside || !uses(t)
     };
     for sign in ['=', '⊆', '⊂', '⊇', '⊃'] {
         let [l, r] = split(t, |x| x == sign)[..] else { continue };
-        if l.is_empty() || r.is_empty() || t.contains(['⇒', '⇔', '∨', '≠', '<', '>', '×']) || !(uses(l) || uses(r)) || !plain(l) || !plain(r) {
+        if l.is_empty() || r.is_empty() || !outside(t, |c| matches!(c, '⇒' | '⇔' | '∨' | '≠' | '<' | '>' | '×')).is_empty() || !(uses(l) || uses(r)) || !plain(l) || !plain(r) {
             return None;
         }
         let bad = |by: &str| -> Option<String> {

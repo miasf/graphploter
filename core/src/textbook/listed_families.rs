@@ -48,6 +48,16 @@ fn listed<'a>(name: &'a str, sheet: &'a Sheet) -> impl Iterator<Item = i64> + 'a
     })
 }
 
+/// 点の組とも区間とも読める `(0,2)` か
+fn pair(r: &str) -> bool {
+    r.starts_with('(') && !r.contains(['⦃', '∪', '∩', '∖']) && matching(r) == Some(r.len() - 1) && split(&r[1..r.len() - 1], |c| c == ',').len() == 2
+}
+
+/// 開いた区間の集合の文
+fn interval(r: &str) -> String {
+    format!("⦃x∣x∈({r})⦄")
+}
+
 /// 番号の動く値の並び
 fn values(head: &str, inner: &str, page: &Page) -> Option<(String, Vec<String>)> {
     let letter = |t: &str| name_of(t).or_else(|| (t.trim() == "i").then(|| "i".to_string()));
@@ -101,10 +111,20 @@ fn one(line: &str, sheet: &Sheet) -> Result<Option<String>, String> {
                 return Err(format!("{} が決まっていません。{} のように、番号ごとの集合の行をそろえるか、番号の文字で {a}_n = … と決めてください", shown(k), have.first().map_or(String::new(), |k| format!("{} = …", shown(&k.to_string())))));
             }
         }
+        // 数 2 つの組 B_1=(0,2) は点の定義と同じ形なので、集合の記号の中では区間をそのまま書く
+        let literal = |a: &str, k: &str| -> Option<String> {
+            let name = format!("{a}{k}");
+            let r = page.lines.iter().chain(&sheet.others).find_map(|l| l.split_once('=').filter(|(h, _)| name_of(h).as_deref() == Some(&*name)).map(|(_, r)| r.trim().to_string()))?;
+            pair(&r).then_some(r)
+        };
+        let sets = matches!(sign, "∪" | "∩");
         let Some(parts) = list.iter().map(|x| {
             // 族の番号は、名前の番号に（A_(1) を A_1 に）
             let t = put(body, &v, x)?;
-            Some(own.iter().fold(t, |t, a| t.replace(&format!("{}_({x})", crate::views::written(a)), &format!("{}_{x}", crate::views::written(a)))))
+            Some(own.iter().fold(t, |t, a| {
+                let to = if sets { literal(a, x) } else { None }.map_or_else(|| format!("{}_{x}", crate::views::written(a)), |r| interval(&r));
+                t.replace(&format!("{}_({x})", crate::views::written(a)), &to)
+            }))
         }).collect::<Option<Vec<_>>>() else { continue };
         // 空の番号の和・合併は、別の段（空の添字）が読む
         if parts.is_empty() {
@@ -112,8 +132,18 @@ fn one(line: &str, sheet: &Sheet) -> Result<Option<String>, String> {
         }
         let logic = matches!(sign, "∧" | "∨");
         let parts: Vec<String> = parts.iter().map(|p| if logic || matches!(sign, "+" | "*") { format!("({})", p.trim()) } else { p.trim().to_string() }).collect();
+        // 行の全体が ∀ で、中身が集合の関係 1 つなら、主張を並べた行に（「かつ」の記号は、数の条件をつなぐ）
+        let related = body.contains(['⊆', '⊂', '⊇', '⊃']) && !body.contains(['∧', '∨', '⇒', '⇔', '¬']);
+        if sign == "∧" && line[..at].trim().is_empty() && rest[end..].trim().is_empty() && related {
+            return Ok(Some(parts.iter().map(|p| bare(p).to_string()).collect::<Vec<_>>().join(", ")));
+        }
         let joined = if parts.len() == 1 { parts[0].clone() } else { format!("({})", parts.join(sign)) };
-        return Ok(Some(format!("{}{joined}{}", &line[..at], &rest[end..])));
+        let mut tail = rest[end..].to_string();
+        // 相手の辺の (1,2) も区間
+        if let Some(other) = tail.trim().strip_prefix('=').map(str::trim).filter(|t| sets && joined.contains("⦃x∣x∈((") && pair(t)) {
+            tail = format!("={}", interval(other));
+        }
+        return Ok(Some(format!("{}{joined}{tail}", &line[..at])));
     }
     Ok(None)
 }

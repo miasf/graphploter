@@ -19,11 +19,8 @@ fn dots(item: &str) -> bool {
 
 /// 行の中の、終わりの無い列挙を全部
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('…') {
+    if !line.contains('…') || !line.contains('⦃') {
         return Ok(None);
-    }
-    if !line.contains('⦃') {
-        return sequence(line, notes);
     }
     const OPEN: usize = '⦃'.len_utf8();
     let mut out = String::new();
@@ -126,13 +123,20 @@ fn other(terms: &[Term], ends: Ends, shown: &str, k: &str, sheet: &Sheet, notes:
     if ends.0 {
         values.reverse();
     }
-    let (from, text) = crate::ellipsis::rule_of(&values, k).map_err(|e| if e.ends_with("書くか") { format!("{e}、{RULE}") } else { format!("{e}{RULE}") })?;
+    let (from, text) = crate::ellipsis::rule_of(&values, k, None).map_err(|e| if e.ends_with("書くか") { format!("{e}、{RULE}") } else { format!("{e}{RULE}") })?;
     notes.push(format!("書いた {} 項に合う規則 {}（{k} = {from}, {}, …）で続く並びと読みました", values.len(), quoted(&text), from + 1));
-    Ok(format!("⦃{text}∣({k}∈ℤ)∧({k}>={from})⦄"))
+    Ok(if from == 1 { format!("⦃{text}∣{k}∈ℕ⦄") } else { format!("⦃{text}∣({k}∈ℤ)∧({k}>={from})⦄") })
 }
 
 /// 終わりの無い並びだけの行 `1,3,6,10,…` と、数列の行 `a_(n)=[1,3,6,10,…]`
-fn sequence(line: &str, notes: &mut Vec<String>) -> Read {
+pub(super) fn sequence(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Read {
+    numbered(line, notes)
+}
+
+fn numbered(line: &str, notes: &mut Vec<String>) -> Read {
+    if !line.contains('…') || line.contains('⦃') {
+        return Ok(None);
+    }
     let numbers = |t: &str| -> Option<Vec<f64>> {
         let items = split(t, |c| c == ',');
         let (last, own) = items.split_last()?;
@@ -148,25 +152,39 @@ fn sequence(line: &str, notes: &mut Vec<String>) -> Read {
         let head = head.trim();
         let Some(n) = head.strip_suffix(')').and_then(|h| h.rsplit_once("_(")).map(|h| h.1).filter(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_lowercase())) else { return Ok(None) };
         let Some(v) = right.trim().strip_prefix('[').and_then(|r| r.strip_suffix(']')).and_then(numbers) else { return Ok(None) };
-        let (from, text) = crate::ellipsis::rule_of(&v, n).map_err(finish)?;
         // 初めの項を n = 1 とする
-        let text = if from == 1 { text } else { crate::ellipsis::rule_of(&v, &format!("({n}-{})", 1 - from)).map_err(finish)?.1 };
+        let (_, text) = crate::ellipsis::rule_of(&v, n, Some(1)).map_err(finish)?;
         notes.push(format!("初めの項を {n} = 1 として、書いた {} 項に合う規則 {} と読みました", v.len(), quoted(&text)));
         return Ok(Some(format!("{head}={text}")));
     }
     if t.starts_with(['(', '[', '⦃', '@']) {
         return Ok(None);
     }
+    // 終わりのある並び 2,4,8,…,64 はリスト
+    let ended = split(t, |c| c == ',');
+    if let [before @ .., d, last] = ended.as_slice() {
+        if dots(d) && before.len() >= 2 && numbers(&format!("{},{last},…", before.join(","))).is_some() {
+            return Ok(Some(format!("[{t}]")));
+        }
+    }
     let Some(v) = numbers(t) else { return Ok(None) };
     // 等差（1,2,3,…）は 3 項で決まる
     let even = v.len() >= 3 && v.windows(3).all(|w| (w[2] - 2.0 * w[1] + w[0]).abs() < 1e-12 * (1.0 + w[2].abs()));
     if !even {
-        crate::ellipsis::rule_of(&v, "k").map_err(finish)?;
+        crate::ellipsis::rule_of(&v, "k", None).map_err(finish)?;
     }
     if v.len() < 3 {
         return Err(finish(format!("{} 項だけでは、続きの規則が決まりません。", v.len())));
     }
     Ok(Some(format!("[{t}]")))
+}
+
+/// 規則が 1 つに決まらない並び（`a_n=1,2,4,…`）の断りの文。ほかの段が「…」を読む前に聞く
+pub(crate) fn undecided(src: &str, rows: &[String]) -> Result<(), String> {
+    for l in src.lines().chain(rows.iter().map(String::as_str)).filter(|l| l.contains('…') && l.contains("_(")) {
+        numbered(l, &mut Vec::new())?;
+    }
+    Ok(())
 }
 
 /// 端の数 `a`・差 `d` の等差の集合の文
