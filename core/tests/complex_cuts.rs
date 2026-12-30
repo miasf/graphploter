@@ -2,6 +2,10 @@
 //!
 //! 文は `latexToSetText` の出力。答えは手計算。真の行には、角・式・向き・順番を変えた偽の行を置く
 
+#[path = "common/view.rs"]
+#[allow(dead_code)]
+mod view;
+
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
 use graph_core::scene::Scene;
@@ -431,4 +435,14 @@ fn sliders_are_remembered() {
     ] {
         assert!(used(&line).iter().any(|n| n == name), "{line}: {:?}", used(&line));
     }
+}
+
+/// 続けた根 W(t) の行に「ランベルトの W 関数と読みました」を出さない。ほんとうに W 関数の行には出す
+#[test]
+fn a_continued_root_is_not_the_lambert_function() {
+    let sheet = view::Sheet::new(&["{gamma} (t)=e^(it)", "W(t)^(2)= {gamma} (t)", "W(0)=1", "W(2 pi )=-1", "y=W(x)"]);
+    for k in 1..4 {
+        assert_eq!(sheet.mesh(k).ellipsis_reading(), "", "{k}");
+    }
+    assert!(sheet.mesh(4).ellipsis_reading().contains("ランベルト"));
 }

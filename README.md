@@ -566,16 +566,17 @@
     テストは `core/tests/complex_cuts.rs`。サンプルは、回した実平面・複素の直線・置換の表・出力を決めた入力の集合・放物面の測地線の 5 個）
     - **実平面で切る**（`planes.rs`・`phase.rs`）: `\{(z,w)\in\mathbb C^2\mid z^2+w^2=1\}\cap\{(e^{i\theta}s,e^{i\theta}t)\mid s,t\in\mathbb R\}` は $\theta=0$ で円、$\theta=\frac\pi2$ で空、途中も空。
       回すのは切る平面で、方程式の図形は回さない。実部と虚部の 2 つの式を整理して注に書く。引き戻した `\{(s,t)\in\mathbb R^2\mid(e^{i\theta}s)^2+(e^{i\theta}t)^2=1\}`・$F(e^{i\theta}s,e^{i\theta}t)=0$ も同じ答え。
-      平面は $(s,it)$・$(s,s+it)$ など実数の文字の 1 次式なら何でもよく、名前の集合 $V\cap P$、$=\emptyset$・$=\{(0,0)\}$・$\lvert V\cap P\rvert$ も。
-      係数の 0 は丸めずに決める: $\pi$ の有理数倍の角は根号の数、ほかの有理数の角（スライダーの 0.7）は $e^{ir}$ の 1 次独立から。$\theta$ を決めない行は、$\theta$ の場合分けを文で答える。
+      平面は $(s,it)$・$(s,s+it)$ など実数の文字の 1 次式・$e^{i\theta}\mathbb R^2$・$i\mathbb R^2$ でもよく、名前の集合 $V\cap P$、$=\emptyset$・$=\{(0,0)\}$・$\lvert V\cap P\rvert$ も。
+      係数の 0 は丸めずに決める: $\pi$ の有理数倍の角は根号の数、ほかの有理数の角（スライダーの 0.7）は $e^{ir}$ の 1 次独立から。$\theta$ を決めない行は、$\theta$ の場合分けを文で答える。$\theta=\frac\pi2$ の行（図は偏角の半直線）があれば、その値。
+      `\exists s,t\in\mathbb R\ (e^{i\theta}s)^2+(e^{i\theta}t)^2=1` も同じ計算。
       係数の比が根号で書けない連立は、図は近似の点、真偽は答えない
     - **複素の直線で切る**（`planes.rs`・`directions.rs`）: `\{\lambda\in\mathbb C\mid F(p+\lambda v)=0\}` に、次数・重複を込めた個数・次数の落ちる向き（$F$ の最高次の部分が 0 になる $v$。$z^2+w^2=1$ なら $(1,\pm i)$）・
       重根になる向き（2 つの座標・3 次まで）を添える。$p,v$ は点の行でも成分でもよい。`V\cap\{p+\lambda v\mid\lambda\in\mathbb C\}` は交点
     - **閉路に沿った根の置換**（`circuits.rs`）: $w^3-3w=z$ と `\gamma_1(t)=2-2e^{it}` の行の下で、`\operatorname{Mon}(\gamma_1)`・`\sigma_{\gamma_1}` は巡回表示 $(1\ 3)$ と閉路の図、`\operatorname{Mon}(\gamma_1,\gamma_2)` は
-      逆向き・2 つの順を並べた表（2D）。`\sigma_{\gamma_1}\sigma_{\gamma_2}=\sigma_{\gamma_2}\sigma_{\gamma_1}`（偽）・`|\langle\sigma_{\gamma_1},\sigma_{\gamma_2}\rangle|=6`（真）も。`\rho:\pi_1(\mathbb C\setminus\{\pm2\},0)\to S_3` の行があれば $\rho(\gamma_1)$。
+      逆向き・2 つの順を並べた表（2D）。`\sigma_{\gamma_1}\sigma_{\gamma_2}=\sigma_{\gamma_2}\sigma_{\gamma_1}`（偽）・`|\langle\sigma_{\gamma_1},\sigma_{\gamma_2}\rangle|=6`（真）・`=S_3` も。方程式は $V=\{(z,w)\in\mathbb C^2\mid w^3-3w=z\}$ の行でもよい。`\rho:\pi_1(\mathbb C\setminus\{\pm2\},0)\to S_3` の行があれば $\rho(\gamma_1)$。
       積は右を先に当てるので、$\gamma_1$ の後に $\gamma_2$ を回る道の置換は $\sigma_{\gamma_2}\sigma_{\gamma_1}$。根は区間の計算で確かめて続け、分岐点を通る・閉じていない・始めの点の違う道は、理由を書いて断る
     - **続けた根**（`lifts.rs`）: `W(t)^2=\gamma(t),\ W(0)=1` の下の `W(2\pi)=-1`（真）。同じ追跡なので、置換と食い違わない
-    - **引き戻した計量**（`lengths.rs`）: $F(z)=(z,z^2)$ の下の `|dF|^2=(1+4|z|^2)|dz|^2`・`F^*g=\dots`・`ds^2=\dots`（真。$1+2\lvert z\rvert^2$ なら偽）。`\int_0^1\sqrt{\sum_{i,j}g_{ij}\dot x^i\dot x^j}\,dt` は
+    - **引き戻した計量**（`lengths.rs`）: $F(z)=(z,z^2)$ の下の `|dF|^2=(1+4|z|^2)|dz|^2`・`F^*g=\dots`・`ds^2=\dots`・`ds=\sqrt{1+4|z|^2}|dz|`（真。$1+2\lvert z\rvert^2$ なら偽）。`\int_0^1\sqrt{\sum_{i,j}g_{ij}\dot x^i\dot x^j}\,dt` は
       $\varphi$・$f(x,y)$ のグラフ・$g$ の行と曲線 $x(t)$ から厳密に。`\operatorname{geodesic}(\varphi,(1,0),(0,1))`・`\nabla_{\dot c}\dot c=0,\ c(0)=(1,0),\ c(1)=(0,1)` は両端を結ぶ測地線と、媒介平面の線分の長さ。
       測地線は線分から始めた数値の解（近似）で、最短とは言わない
     - **入力と出力の入れ替え**（`inputs.rs`）: `\{z\in\mathbb C\mid e^z=w\}` は、$w$ が決まっていなければ「限りなく多い（$w=0$ では無し）」、別の行の $w=1+i$（上でも下でも）があればその値の集合。$z=4$ の行も値として使う。

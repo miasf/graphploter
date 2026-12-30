@@ -160,6 +160,17 @@ fn starts(line: &str, name: &str) -> bool {
     })
 }
 
+/// 1 行目が、続けた根 `name` の行（方程式の行か、値の行 `W(2π)=-1`）か。`text` は、行と一覧の定義
+pub(crate) fn names_root(text: &str, name: &str) -> bool {
+    let Some(line) = text.lines().next().filter(|l| l.contains(name)) else { return false };
+    let shaped = |l: &str| power_of(l).is_some_and(|n| n == name) && text.lines().any(|m| starts(m, name));
+    if !text.lines().any(shaped) {
+        return false;
+    }
+    let left = line.split(['=', '≠']).next().unwrap_or(line).trim();
+    shaped(line) || matches!(&calls(left, name)[..], [(r, _)] if *r == (0..left.len()))
+}
+
 /// 続けた根の行の答え
 pub(crate) fn row(page: &Page, line: &str) -> Option<Result<(String, Told), String>> {
     // 早い帰り道: W(t)^2=… と W(0)=… の形が、どこにも無い（一覧の定義を開き直すのは、ほかの段の覚え書きも消すので、要るときだけ）
