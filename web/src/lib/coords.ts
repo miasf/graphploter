@@ -536,6 +536,11 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (/\^\(T\)/.test(t) && t.includes('⟦')) return null
   // r・θ で偏微分した式の等式（ヤコビアン ∂x/∂r ∂y/∂θ − … = r、極座標のラプラシアン = 0）は、曲線の式でなく主張（z = ∂f/∂r・r = … は図）
   if (/@diff\((?:r|theta|phi|rho)\b/.test(t) && !/^\{?\w+\}?\s*=/.test(t) && !/[<>≤≥]/.test(t) && !/@diff\((?:theta|phi)\)\s*(?:r|rho)\b/.test(t)) return null
+  // 短い書き方 x_r y_θ − x_θ y_r = r・x(r,θ)²+y(r,θ)² = r² も同じ（x・y・z か、決めた名前の偏微分・2 つ以上の引数の x(…)・det DT(r,θ)）
+  if (!/^\{?\w+\}?\s*=/.test(t) && !/[<>≤≥]/.test(t)) {
+    const slopes = [...t.matchAll(/(?<![A-Za-z_])\{?([A-Za-z])_(?:\(\s*(?:r|theta|phi|rho)(?:\s*(?:r|theta|phi|rho))*\s*\)|(?:r|theta|phi|rho)\b)/g)].map((m) => m[1])
+    if (/@(?:det|tr)\s*\(?\s*(?:D\s*[A-Z]|[JH]_\()/.test(t) || slopes.some((n) => /^[xyz]$/.test(n) || defined.has(n)) || /(?<![A-Za-z_])[xyz]\s*\([^()]*,[^()]*\)/.test(t)) return null
+  }
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）

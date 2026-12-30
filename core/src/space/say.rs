@@ -242,7 +242,10 @@ impl World<'_> {
                 return self.definition_row(line, &name, &right);
             }
         }
-        self.relation(line, &sides)
+        super::COMPARED.with(|c| c.set(true));
+        let out = self.relation(line, &sides);
+        super::COMPARED.with(|c| c.set(false));
+        out
     }
 
     fn definition_row(&self, line: &str, name: &str, right: &str) -> Result<Option<Shown>, String> {

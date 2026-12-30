@@ -627,7 +627,10 @@ impl World<'_> {
             let over = if matches!(range.trim(), "ℝ" | "[-∞,∞]" | "(-∞,∞)") {
                 None
             } else {
-                // u∈U の U は、数の組の部分空間
+                // u∈U の U は、数の組の部分空間。{u+v | u∈U, v∈V} だけの行は、今までの集合の行（図も）が答える
+                if !super::COMPARED.with(|c| c.get()) {
+                    return Ok(None);
+                }
                 match self.space(range.trim()).ok().flatten().filter(|s| s.plain() && s.field.0.is_none() && matches!(s.kind, Kind::Tuple(n) if n > 1)) {
                     Some(s) => Some(s),
                     None => return Ok(None),

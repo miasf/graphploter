@@ -681,6 +681,8 @@ pub(crate) fn linear_of(lines: &[String], params: &Params, text: &str) -> Result
 }
 
 thread_local! {
+    /// 両辺を空間として比べる行を読んでいるか（[`World::relation`]）
+    static COMPARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
     /// 数・行列に書き直した行が、書き直した所で使った名前
     static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };

@@ -482,6 +482,11 @@ pub struct Knob {
 }
 
 impl Scene {
+    /// 真偽の文だけで、描くものの無い行か
+    pub fn only_says_truth(&self) -> bool {
+        ["成り立つ（真）", "成り立たない（偽）", "真か偽か"].iter().any(|h| self.kind.starts_with(h)) && self.lines.is_empty() && self.points.is_empty() && self.fills.is_empty() && self.arrows.is_empty() && self.cells.is_none() && self.images.is_empty() && self.graphs.is_empty() && self.frames.is_none()
+    }
+
     /// 種類の文だけの絵（計算しない頼み [`crate::views::Row::draw`] の答えにも使う）
     pub fn new(kind: impl Into<String>) -> Scene {
         Scene { kind: kind.into(), ..Default::default() }

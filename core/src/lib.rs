@@ -3486,6 +3486,14 @@ fn plot_body(
     if !coord_src.trim().is_empty() && overlay.as_ref().is_some_and(|s| s.feature == "evidence") {
         overlay = None;
     }
+    // 真偽の文だけで、描くもの（面・線・点）の無い行も
+    if let equation::Plot::Scene(s) = &plot {
+        if !coord_src.trim().is_empty() && s.problem.is_none() && s.only_says_truth() {
+            expand::set_kind(s.kind.clone());
+            s.notes.iter().for_each(|n| expand::add_note(n));
+            plot = equation::Plot::Multi(Vec::new());
+        }
+    }
     if !coord_src.trim().is_empty() && (overlay.is_some() || matches!(plot, equation::Plot::Scene(_))) {
         return Err(err("この行には座標系を選べません（⚙ の座標系を直交座標に戻してください）"));
     }
