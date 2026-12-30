@@ -140,14 +140,15 @@ fn pairs(line: &str) -> Option<Vec<&str>> {
 
 /// 宣言の組すべて。動かす文字のある組が 1 つも無ければ、数だけの組 $0\sim1$ も（区間の両端の同一視。スライダーの組は、今の値の問い）
 fn declared(sheet: &Sheet) -> Vec<String> {
-    let some = declared_by(sheet, |(free, _)| *free);
-    if some.is_empty() { declared_by(sheet, |(_, sliders)| sliders.is_empty()) } else { some }
+    let some = declared_by(sheet, |_, (free, _)| *free);
+    // 長方形の 1 組の点どうし (0,1/3)∼(1,2/3) は、辺の貼り合わせにならない
+    if some.is_empty() { declared_by(sheet, |t, (_, sliders)| sliders.is_empty() && !t.contains(',')) } else { some }
 }
 
-fn declared_by(sheet: &Sheet, usable: impl Fn(&(bool, Vec<String>)) -> bool) -> Vec<String> {
+fn declared_by(sheet: &Sheet, usable: impl Fn(&str, &(bool, Vec<String>)) -> bool) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for l in &sheet.lines {
-        for t in pairs(l).unwrap_or_default().iter().filter(|t| usable(&letters(t, sheet))) {
+        for t in pairs(l).unwrap_or_default().iter().filter(|t| usable(t, &letters(t, sheet))) {
             if !out.iter().any(|o| o == t) {
                 out.push(t.to_string());
             }
