@@ -45,19 +45,20 @@ jobs:
           R="$GITHUB_REPOSITORY"
           # core/ と web/ の中身の指紋。読めなければ空（空は、何とも同じと見ない）
           trees() { gh api "repos/$R/git/trees/$1" --jq '[.tree[] | select(.path == "core" or .path == "web") | .sha] | join(" ")' 2>/dev/null | grep -E '^[0-9a-f]{40} [0-9a-f]{40}$' || true; }
-          runs() { gh api "repos/$R/actions/workflows/$1/runs?event=push&per_page=40$2" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' || true; }
+          # 合格で絞る `status=success` の一覧は、終わってから 15 分以上たっても出ないことがある（2026-12-31）。全部取って、結論で選ぶ
+          runs() { gh api "repos/$R/actions/workflows/$1/runs?event=push&per_page=100" --jq ".workflow_runs[] | select($2) | \"\(.id) \(.head_sha)\"" || true; }
           want=$(trees "$GITHUB_SHA"); tested=''; site=''
           if [ -n "$want" ]; then
             while read -r id sha; do
               if [ "$(trees "$sha")" = "$want" ]; then tested=$id; break; fi
-            done < <(runs test.yml '&status=success')
+            done < <(runs test.yml '.conclusion == "success"')
           fi
           if [ -n "$tested" ]; then
             while read -r id sha; do
               [ "$(trees "$sha")" = "$want" ] || continue
               n=$(gh api "repos/$R/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length' || echo 0)
               if [ "$n" -gt 0 ]; then site=$id; break; fi
-            done < <(runs deploy.yml '')
+            done < <(runs deploy.yml 'true')
           fi
           echo "テストに合格した記録: ${tested:-無し（全部流す）}・組み立て済みのサイト: ${site:-無し（組み立てる）}"
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
