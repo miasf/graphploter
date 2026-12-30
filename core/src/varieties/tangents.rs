@@ -113,6 +113,13 @@ fn space(page: &Page, t: &str, deep: usize) -> Option<Space> {
         let along = (0..n).map(|k| (0..n).map(|j| if j == k { Cx::one() } else { Cx::zero() }).collect()).collect();
         return Some(Space { piece: spanned(along)?, own: false, flat: false, used: Vec::new() });
     }
+    // {(0,0)}・{0}（波括弧は、文では丸括弧になっていることがある）
+    let zeros = |p: &str| p.split(',').all(|x| x.trim() == "0") && p.contains(',');
+    let inner = braced(t).map(bare).or_else(|| t.strip_prefix('(').and_then(|t| t.strip_suffix(')')));
+    if let Some(p) = inner.map(|p| p.trim().trim_start_matches('(').trim_end_matches(')')).filter(|p| zeros(p)) {
+        let n = p.split(',').count();
+        return Some(Space { piece: Piece::Flat { from: vec![Cx::zero(); n], along: Vec::new() }, own: false, flat: false, used: Vec::new() });
+    }
     if let Some(m) = t.strip_prefix("@ker") {
         let m = bare(m.trim()).trim();
         let own = differential(page, m)?;
@@ -491,7 +498,10 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
     let (v, end) = sized(cond)?;
     let v = name_of(&v)?;
     let one: String = cond[end..].chars().filter(|c| !c.is_whitespace()).collect();
-    if one != "=1" && (one != "<=1" || low) || page.params.contains_key(&v) {
+    // |v| = r・|v| ≤ r
+    let (upto, radius) = match one.strip_prefix("<=") { Some(r) => (true, r), None => (false, one.strip_prefix('=')?) };
+    let radius = neat(&page.term(radius, &[]).ok()?);
+    if upto && low || page.params.contains_key(&v) || !crate::complex_rows::number(&radius).is_some_and(|r| r.im == 0.0 && r.re > 0.0) {
         return None;
     }
     let (inside, end) = sized(body)?;
@@ -503,17 +513,22 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
     let a = matrix(page, &m)?;
     // 向きは、写像の文字が複素数なら ℂⁿ から
     let complex = over.unwrap_or_else(|| differential(page, &m) == Some(true) || a.2.iter().any(|c| !c.is_real()));
-    let big = most(&a, complex, low)?;
+    let mut big = most(&a, complex, low)?;
+    let unit = radius.is_one();
+    if !unit {
+        big.size = neat(&mul(vec![big.size.clone(), radius.clone()]));
+    }
     let (end, value) = if low { ("最小", "最小値") } else { ("最大", "最大値") };
     let mut told = Told::default();
     told.uses(names_in(page, &m));
     let (ways, tex) = big.ways()?;
-    told.note(format!("{}{} の{end}の固有値の固有ベクトルが{end}になる向きで、{value}はその固有値の平方根 {} です", if valued { format!("{end}になる向き: {v} = {ways}。") } else { String::new() }, if complex { "A*A" } else { "AᵀA" }, crate::complex_rows::words(&big.size)));
+    told.note(format!("{}{} の{end}の固有値の固有ベクトルが{end}になる向きで、{value}はその固有値の平方根{} {} です", if valued { format!("{end}になる向き: {v} = {ways}。") } else { String::new() }, if complex { "A*A" } else { "AᵀA" }, if unit { String::new() } else { format!("の {} 倍、", crate::complex_rows::words(&radius)) }, crate::complex_rows::words(&big.size)));
     if complex {
         told.note("向き v は、ℂⁿ の長さ 1 のベクトルから選びました");
     }
     if !valued {
-        if one != "=1" && big.size.is_zero() {
+        // 長さが 1 でない向き・A = 0 で |v| ≤ r のときは、ここでは言わない
+        if !unit || upto && big.size.is_zero() {
             return None;
         }
         return Some((said(format!("{end}にする向き {v} = {ways}"), tex), told));

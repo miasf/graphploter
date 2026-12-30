@@ -17,7 +17,7 @@ use super::pieces::{fraction, Pc};
 use crate::complex_rows::{sym, term_of, words, Page, Told};
 use crate::exact::assume::Props;
 use crate::exact::laurent_value::{at, At};
-use crate::exact::term::{sub, Term};
+use crate::exact::term::{add, mul, pow, sub, Term};
 use crate::exact::{commands, solve, vanish, winding};
 use crate::generic::Scan;
 use crate::parser::{Rel, Tok};
@@ -115,6 +115,38 @@ fn read(s: &Scan, k: usize) -> Option<Found> {
     (j > first).then(|| Found { start: s.start(k), end: s.end(j - 1), letter, at, body: s.chars(s.start(first), s.end(j - 1)) })
 }
 
+/// 点 $a$ のまわりの、先頭の次数と係数。積とべきは因子ごとに、多項式は係数の並びで（展開を打ち切らない）
+fn first(t: &Term, var: &str, a: &Term) -> Option<(i64, Term)> {
+    match t {
+        t if !solve::contains(t, var) => (!vanish::vanishes(t)).then(|| (0, t.clone())),
+        Term::Mul(v) => v.iter().try_fold((0, Term::one()), |s, f| { let (k, c) = first(f, var, a)?; Some((s.0 + k, mul(vec![s.1, c]))) }),
+        Term::Pow(b, e) if e.as_rat().is_some_and(|q| q.is_int()) => {
+            let n = i64::try_from(crate::exact::num::as_int(e.as_rat()?)?).ok()?;
+            let (k, c) = first(b, var, a)?;
+            Some((k.checked_mul(n)?, pow(c, Term::int(n))))
+        }
+        t => {
+            let near = || crate::exact::diff::subst(t, var, &add(vec![a.clone(), sym(var)]));
+            if let Some(c) = solve::poly_in(t, var).and_then(|_| solve::poly_in(&commands::expand(&near()), var)) {
+                // 係数に文字が残れば、0 かどうかは文字の値で変わる（先頭の候補を返し、呼ぶ側が言う）
+                return c.into_iter().enumerate().find(|(_, c)| !vanish::vanishes(c)).map(|(k, c)| (k as i64, c));
+            }
+            // 和: 次数がいちばん低い項の係数の和が 0 でなければ、それが先頭
+            if let Term::Add(v) = t {
+                if let Some(parts) = v.iter().map(|x| first(x, var, a)).collect::<Option<Vec<_>>>() {
+                    let k = parts.iter().map(|p| p.0).min()?;
+                    let c = add(parts.into_iter().filter(|p| p.0 == k).map(|p| p.1).collect());
+                    if !vanish::vanishes(&c) {
+                        return Some((k, c));
+                    }
+                }
+            }
+            let k = match at(t, var, a)? { At::Regular(_, k) => k, At::Pole(k) => -k };
+            winding::order(t, var, a).filter(|l| l.0 == k)
+        }
+    }
+}
+
 /// 位数と、説明の文
 fn order(page: &Page, f: &Found) -> Option<Result<(i64, String, Vec<String>), String>> {
     let body = bare(f.body.trim()).trim().to_string();
@@ -151,12 +183,8 @@ fn order(page: &Page, f: &Found) -> Option<Result<(i64, String, Vec<String>), St
     } else {
         format!("{}の {place} での位数を決められません（√ や log の分岐点のように、まわりで整数のべきの級数に展開できない形か、先頭の係数が 0 か決まりません）", of(&var))
     };
-    let k = match at(&term, &var, &point) {
-        Some(At::Regular(_, k)) => k,
-        Some(At::Pole(k)) => -k,
-        None => return Some(Err(undecided())),
-    };
-    let lead = winding::order(&term, &var, &point).filter(|l| l.0 == k).map(|l| crate::complex_rows::neat(&l.1));
+    let Some((k, lead)) = first(&term, &var, &point) else { return Some(Err(undecided())) };
+    let lead = Some(crate::complex_rows::neat(&lead));
     if let Some(c) = lead.as_ref().filter(|c| !c.is_number()) {
         return Some(Err(format!("{place} での位数は、{} ≠ 0 なら {k} ですが、0 になる文字の値では変わります", words(c))));
     }
@@ -344,14 +372,14 @@ fn split_claim(page: &Page, line: &str) -> Option<Result<(String, Told), String>
     if !vanish::vanishes(&zero) || vanish::vanishes(&one) {
         return None;
     }
-    let of = |t: &Term| match at(t, &x.var, &point) { Some(At::Regular(_, k)) => Some(k), Some(At::Pole(k)) => Some(-k), None => None };
+    let of = |t: &Term| first(t, &x.var, &point).filter(|f| f.1.is_number()).map(|f| f.0);
     let (g, var, place) = (screen(&x.g), screen(&x.var), format!("{} = {}", screen(&x.var), words(&point)));
     let mut told = Told::default();
     told.uses(Scan::new(line).map_or(Vec::new(), |s| s.names()).into_iter().filter(|n| page.taken(n)));
     let undecided = || format!("{place} のまわりの展開の先頭が決まらないので、真偽を決められません");
     if given {
         let own = page.term(&format!("{}({})", crate::views::written(&x.g), crate::views::written(&x.var)), &letters).ok()?;
-        let gap = commands::expand(&sub(f, crate::exact::term::mul(vec![one, own.clone()])));
+        let gap = commands::expand(&sub(f, mul(vec![one, own.clone()])));
         let Some(k) = of(&own) else { return Some(Err(undecided())) };
         if !vanish::vanishes(&gap) {
             let sample = crate::exact::num::rat_of_literal(0.73).map(Term::Num).and_then(|p| crate::exact::diff::subst_checked(&gap, &x.var, &p).ok()).and_then(|v| crate::complex_rows::number(&v)).is_some_and(|v| v.norm() > 1e-9);
@@ -417,7 +445,7 @@ fn least(page: &Page, line: &str) -> Option<Result<(String, Told), String>> {
 }
 
 fn at_order(t: &Term, var: &str, a: &Term) -> Option<i64> {
-    match at(t, var, a)? { At::Regular(_, k) => Some(k), At::Pole(k) => Some(-k) }
+    first(t, var, a).filter(|f| f.1.is_number()).map(|f| f.0)
 }
 
 /// 積分の文字が z・w でない、円の上の周回積分の文字を替える

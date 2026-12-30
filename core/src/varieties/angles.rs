@@ -235,7 +235,7 @@ pub(super) fn conj(f: &Frac) -> Frac {
 }
 
 /// 単項式の因子を除いた式（$u_k\ne0$）
-pub(super) fn stripped(p: &Pc) -> Pc {
+fn stripped(p: &Pc) -> Pc {
     let low: Vec<u32> = (0..p.n).map(|k| p.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
     Poly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect() }
 }
@@ -328,7 +328,7 @@ impl Range {
 }
 
 /// 解の集合
-pub(super) enum Solved {
+enum Solved {
     /// 有限個（角の組）
     Points(Vec<Vec<Angle>>),
     /// $\sum a_k\theta_k=\varphi$（$2\pi$ の整数倍の違いを除いて）の連立の並び
@@ -375,7 +375,7 @@ fn straight(p: &Pc) -> Option<Vec<(Vec<i64>, Angle)>> {
     Some(out)
 }
 
-pub(super) fn solve(sys: &[Pc], n: usize) -> Option<Solved> {
+fn solve(sys: &[Pc], n: usize) -> Option<Solved> {
     if sys.iter().any(|p| p.t.len() == 1) {
         return Some(Solved::Points(Vec::new()));
     }

@@ -87,6 +87,12 @@ fn order_of_a_zero() {
     // 零点でない点は 0、極は負の数
     yes(&["h(z)=(z-1)^(3)e^(z)", "{ord}_0h=0"]);
     yes(&["f(z)=(( cos z-1)/(z^(4)))", "{ord}_0f=-2"]);
+    // 主値の枝の上でも、展開できる点なら
+    yes(&["f(z)= sqrt(1+z)-1-((z)/(2))", "{ord}_0f=2"]);
+    // 次数が大きくても打ち切らない
+    yes(&["f(z)=z^(50)-z^(49)", "{ord}_0f=49"]);
+    no(&["f(z)=z^(50)-z^(49)", "{ord}_0f=50"]);
+    yes(&["f(z)=( sin z)^(45)", "{ord}_0f=45"]);
     // 積の位数は和
     yes(&["f(z)= sin z", "g(z)=z^(2)", "{ord}_0(fg)= {ord}_0f+ {ord}_0g"]);
     no(&["f(z)= sin z", "g(z)=z^(2)", "{ord}_0(fg)= {ord}_0f"]);
@@ -231,6 +237,10 @@ fn directions_that_keep_the_value() {
     no(&["F(z,w)=w^(2)-z^(3)", "p=(1,1)", "@ker dF_(p)= @span((3,2))"]);
     yes(&["F(z,w)=z^(2)+iw", p, "@ker dF_(p)= {scalars} (ℂ) @span((1,2i))"]);
     yes(&["F(z,w)=e^(z)-w", "p=(0,1)", &format!("{v} = @span((1,1))")]);
+    // 値が組の写像
+    yes(&["F(z,w)=(z^(2),w)", "p=(0,0)", "@ker dF_(p)= @span((1,0))"]);
+    yes(&["F(z,w)=(z^(2),w)", "p=(1,0)", "@ker dF_(p)=((0,0))"]);
+    no(&["F(z,w)=(z^(2),w)", "p=(0,0)", "@ker dF_(p)=((0,0))"]);
     let g = ["G(z,w,u)=zwu-1", "p=(1,1,1)"];
     yes(&[g[0], g[1], "⦃v∣(v∈ℂ^(3))∧(dG_(p)(v)=0)⦄ = @span((1,-1,0),(0,1,-1))"]);
     no(&[g[0], g[1], "⦃v∣(v∈ℂ^(3))∧(dG_(p)(v)=0)⦄ = @span((1,-1,0))"]);
@@ -271,6 +281,10 @@ fn the_farthest_direction() {
     no(&["M= ⟦1,2;2,1⟧", "@min(v; abs(v)=1) abs(Mv)=0"]);
     yes(&["M= ⟦1,2;2,1⟧", "@sup(v; abs(v)=1) abs(Mv)=3"]);
     yes(&["M= ⟦1,2;2,1⟧", "@max(v; v∈[-∞,∞]×[-∞,∞], abs(v)=1) abs(Mv)=3"]);
+    // 長さ 2 の向き（前は「偽」）・横長の行列
+    yes(&["A= ⟦2,0;0,1⟧", "@max(v; abs(v)=2) abs(Av)=4"]);
+    no(&["A= ⟦2,0;0,1⟧", "@min(v; abs(v)<=1) abs(Av)=1"]);
+    yes(&["A= ⟦1,0,2;0,3,0⟧", "@min(v; abs(v)=1) abs(Av)=0"]);
     // 複素数の成分があれば、向きも複素数から: |v₁ + iv₂| ≤ √2
     value(&["M= ⟦1,i⟧", "@max(v; abs(v)=1) abs(Mv)"], "\\sqrt{2}");
     assert!(said(&["M= ⟦3,0;0,3⟧", "{argmax}_(abs(v)=1) abs(Mv)"]).contains("どの単位ベクトルでも"));
@@ -313,6 +327,11 @@ fn curves_that_really_cross() {
     let t = said(&["c(t)=(e^(2it),e^(4it))", &format!("{EXISTS}c(s)=c(t)")]);
     assert!(t.starts_with("成り立つ（真）") && t.contains("s − t = π"), "{t}");
     no(&["c(t)=(e^(2it),e^(3it))", &format!("{EXISTS}c(s)=c(t)")]);
+    // e^{it} + 2e^{−2it} は t = arccos(1/4) などの 3 か所。尖点のある星芒形・三尖点の曲線は重ならない
+    let t = said(&["c(t)=( cos t+2 cos 2t, sin t-2 sin 2t)", &format!("{EXISTS}c(s)=c(t)")]);
+    assert!(t.contains("3 組") && t.contains("arccos"), "{t}");
+    no(&["c(t)=(3 cos t+ cos 3t,3 sin t- sin 3t)", &format!("{EXISTS}c(s)=c(t)")]);
+    no(&["c(t)=(2 cos t+ cos 2t,2 sin t- sin 2t)", &format!("{EXISTS}c(s)=c(t)")]);
     // 三つ葉結び目と、上から見た図
     let (x, y) = ("(2+ cos 3t) cos 2t", "(2+ cos 3t) sin 2t");
     no(&[&format!("c(t)=({x},{y}, sin 3t)"), &format!("{EXISTS}c(s)=c(t)")]);

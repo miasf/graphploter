@@ -10,12 +10,12 @@
 //! 1. 周波数が 1 つだけの成分 $c_0+Au^k+Bu^{-k}$ では、$g(s)=g(t)$ は $k(s-t)\in2\pi\mathbb Z$ か、$\lvert A\rvert=\lvert B\rvert$ のときの $k(s+t)\equiv\arg\frac BA$。
 //!    成分ごとにどちらかを選び、差と和の両方が決まれば有限個の組、片方だけなら 1 つの文字で動く組になる
 //! 2. 残りの成分は、その組を入れて確かめる（動く組なら、1 つの文字の方程式として解く）
-//! 3. 周波数が 1 つだけの成分が無ければ、$g(s)-g(t)$ を $u-v$ で割った連立を [`super::angles`] で解く
+//! 3. 周波数が 1 つだけの成分が無ければ、$g(s)-g(t)$ を $u-v$ で割った連立を、$u=we^{id},v=we^{-id}$ の $\cos d$ と $w$ について解く（[`general`]）
 //! 4. どれでも解けなければ、$(s,t)$ の範囲を分け、傾きの上限から「重ならない」部分を除く（[`bounded`]）。全部を除ければ重なりは無い
 //!
 //! 解けなければ None（今までの道のまま）。標本の点だけで「重ならない」と言わない
 
-use super::angles::{conj, linear, solve, stripped, turn_face, wave, Angle, Range, Solved};
+use super::angles::{conj, linear, turn_face, wave, Angle, Range};
 use super::field::Poly;
 use super::pieces::{Frac, Pc};
 use crate::complex_rows::{neat, number, words, Page, Told};
@@ -320,53 +320,164 @@ fn algebraic(all: &[Wave]) -> Option<Meets> {
     Some(if runs.is_empty() { Meets::Pairs(pairs) } else { Meets::Runs(runs, pairs) })
 }
 
-/// 周波数が 2 つ以上の成分だけのとき: $\frac{g(u)-g(v)}{u-v}$ と共役の連立
+/// $u=we^{id}$, $v=we^{-id}$, $c=\cos d$ と置いた $\frac{g(u)-g(v)}{u-v}=\sum_nc_nw^{n-1}U_{n-1}(c)$ を、$(c,w)$ の多項式に（$w$ のべきを掛けて分母を払う）
+fn divided_wave(g: &Wave) -> Pc {
+    // 第 2 種チェビシェフ多項式 U_0 = 1、U_1 = 2c、U_k = 2c U_{k−1} − U_{k−2}
+    let two = Cx::rational(Rat::from(2));
+    let c = Poly::var(2, 0).scale(&two);
+    let most = g.iter().map(|x| x.0.unsigned_abs()).max().unwrap_or(0) as usize;
+    let mut u: Vec<Pc> = vec![Poly::constant(2, Cx::one()), c.clone()];
+    for k in 2..most.max(2) {
+        u.push(c.mul(&u[k - 1]).sub(&u[k - 2]));
+    }
+    let low = g.iter().map(|x| 1 - x.0).max().unwrap_or(0).max(0);
+    let mut out = Poly::zero(2);
+    for (n, x) in g.iter().filter(|x| x.0 != 0) {
+        // U_{−m−1} = −U_{m−1}
+        let x = if *n > 0 { x.clone() } else { x.neg() };
+        out = out.add(&u[n.unsigned_abs() as usize - 1].mul(&Poly::var(2, 1).pow((n - 1 + low) as u32)).scale(&x));
+    }
+    stripped_of(&out, 1)
+}
+
+/// 文字 `k` の因子を除いた式
+fn stripped_of(p: &Pc, k: usize) -> Pc {
+    let low = p.t.keys().map(|e| e[k]).min().unwrap_or(0);
+    Poly { n: p.n, t: p.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= low; (e, c.clone()) }).collect() }
+}
+
+/// 連立から $w$ を消した終結式が、$-1<c<1$ に根をもたない（重なる組は無い）。終結式が 0 なら決まらないので偽
+fn no_cosine(sys: &[crate::exact::mpoly::MPoly]) -> bool {
+    use crate::exact::mpoly::MPoly;
+    use crate::exact::{poly, rational_int::resultant, roots, Budget};
+    let [a, b, ..] = sys else { return false };
+    let top = |p: &MPoly, k: usize| p.t.keys().map(|e| e[k]).max().unwrap_or(0);
+    // c = x での、w の多項式
+    let at = |p: &MPoly, x: &Rat| {
+        let mut v = vec![Rat::ZERO; top(p, 1) as usize + 1];
+        for (e, c) in &p.t {
+            v[e[1] as usize] += (0..e[0]).fold(c.clone(), |s, _| s * x.clone());
+        }
+        poly::Poly::new(v)
+    };
+    let most = (top(a, 0) * top(b, 1) + top(b, 0) * top(a, 1)) as usize;
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    let mut k = 0;
+    while xs.len() <= most {
+        let x = Rat::from(k);
+        k = if k > 0 { -k } else { 1 - k };
+        let (p, q) = (at(a, &x), at(b, &x));
+        // w の先頭の係数が 0 になる所では、終結式の値にならない
+        if p.deg() == top(a, 1) as i64 && q.deg() == top(b, 1) as i64 {
+            ys.push(resultant(&p, &q));
+            xs.push(x);
+        }
+    }
+    let mut r = poly::interpolate(&xs, &ys);
+    if r.is_zero() {
+        return false;
+    }
+    // c = ±1（u = ±v）は、重なる組でない
+    for e in [Rat::ONE, -Rat::ONE] {
+        while r.deg() > 0 && r.eval(&e).is_zero() {
+            r = r.divrem(&poly::Poly::new(vec![-e.clone(), Rat::ONE])).0;
+        }
+    }
+    let budget = Budget::new(5_000_000);
+    let thin = Rat::ONE / Rat::from(1i64 << 40);
+    roots::isolate(&r, &budget).is_ok_and(|v| v.iter().all(|i| roots::refine(&r, i, &thin, &budget).is_ok_and(|i| i.lo >= Rat::ONE || i.hi <= -Rat::ONE)))
+}
+
+/// 周波数が 2 つ以上の成分だけのとき: $\frac{g(u)-g(v)}{u-v}$ と共役の連立を、[`divided_wave`] の $c$（実数）と $w$（$\lvert w\rvert=1$）について解く
 fn general(moving: &[&Wave]) -> Option<Meets> {
+    let bar = |g: &Wave| -> Wave { let mut v: Wave = g.iter().map(|(n, c)| (-n, Cx { re: c.re.clone(), im: c.im.neg() })).collect(); v.sort_by_key(|x| x.0); v };
+    // 実数の成分は 2 つずつ x + iy にまとめると、式が短くなる
+    let (real, mut all): (Vec<Wave>, Vec<Wave>) = moving.iter().map(|g| (*g).clone()).partition(|g| bar(g) == *g);
+    let i = Cx { re: QRad::rational(Rat::ZERO), im: QRad::rational(Rat::ONE) };
+    for two in real.chunks(2) {
+        let mut z = two[0].clone();
+        for (n, c) in two.get(1).into_iter().flatten() {
+            let c = c.mul(&i);
+            match z.iter_mut().find(|x| x.0 == *n) { Some(x) => x.1 = x.1.add(&c), None => z.push((*n, c)) }
+        }
+        z.retain(|x| !x.1.is_zero());
+        z.sort_by_key(|x| x.0);
+        all.push(z);
+    }
     let mut sys: Vec<Pc> = Vec::new();
-    let by = Poly::var(2, 0).sub(&Poly::var(2, 1));
-    for g in moving {
-        let bar: Wave = g.iter().map(|(n, c)| (-n, Cx { re: c.re.clone(), im: c.im.neg() })).collect();
-        for w in [(*g).clone(), bar] {
-            let low = -w.iter().map(|x| x.0).min()?.min(0);
-            let mut p = Poly::zero(2);
-            for (n, c) in w.iter().filter(|x| x.0 != 0) {
-                // u^n − v^n に (uv)^low を掛ける
-                p.put(vec![(n + low) as u32, low as u32], c.clone());
-                p.put(vec![low as u32, (n + low) as u32], c.neg());
-            }
-            let q = stripped(&p.over(&by)?);
+    for g in &all {
+        for w in [g.clone(), bar(g)] {
+            let q = divided_wave(&w);
             if !q.is_zero() && !sys.iter().any(|x| x.monic() == q.monic()) {
                 sys.push(q);
             }
         }
     }
-    match solve(&sys, 2)? {
-        Solved::Points(v) => {
-            let mut out: Vec<(Angle, Angle)> = Vec::new();
-            for p in v {
-                let [s, t] = <[Angle; 2]>::try_from(p).ok()?;
-                let p = ordered(s, t);
-                if p.0 != p.1 && !out.contains(&p) {
-                    out.push(p);
+    // 次数の高い連立は、解の全部を書く計算が長いので、範囲を分ける道（[`bounded`]）へ
+    let high = sys.iter().map(Poly::degree).max()? > 9;
+    let sys: Vec<_> = sys.iter().map(super::pieces::rational).collect::<Option<_>>()?;
+    let g = sys.iter().skip(1).try_fold(sys[0].clone(), |g, p| numbers::common(&g, p))?;
+    let rest: Vec<_> = sys.iter().map(|p| numbers::divided(p, &g)).collect::<Option<_>>()?;
+    let mut runs: Vec<(bool, Rat)> = Vec::new();
+    if g.as_constant().is_none() {
+        // 共通の因子: c = c₀ なら s − t = 2 arccos c₀、w = w₀ なら s + t = 2 arg w₀
+        for r in super::factor::factors(&g)? {
+            let f = super::factor::from_exact(&r.poly).map(&|q: &Rat| Cx::rational(q.clone()));
+            let k = usize::from(f.t.keys().all(|e| e[0] == 0));
+            if f.t.keys().any(|e| e[1 - k] != 0) {
+                return None;
+            }
+            let mut line = vec![Cx::zero(); f.degree() as usize + 1];
+            f.t.iter().for_each(|(e, c)| line[e[k] as usize] = c.clone());
+            for p in numbers::all_roots(&line)? {
+                let turn = if k == 1 { Angle::of(&p) } else if p.is_real() {
+                    let left = QRad::rational(Rat::ONE).sub(&p.re.mul(&p.re));
+                    if left.sign() <= 0 { None } else { Angle::of(&Cx { re: p.re.clone(), im: QRad::sqrt_rational(&Cx { re: left, im: QRad::rational(Rat::ZERO) }.as_rational()?)? }) }
+                } else {
+                    None
+                };
+                match turn {
+                    None => {}
+                    Some(Angle::Turn(q)) => {
+                        let Angle::Turn(q) = turned(q * Rat::from(2)) else { return None };
+                        // 差 φ と 2π − φ、w と −w は同じ組
+                        let twin = if k == 0 { Rat::from(2) - q.clone() } else { q.clone() };
+                        if !runs.contains(&(k == 0, q.clone())) && !runs.contains(&(k == 0, twin)) {
+                            runs.push((k == 0, q));
+                        }
+                    }
+                    Some(_) => return None,
                 }
             }
-            out.sort_by(|a, b| a.0.value().total_cmp(&b.0.value()));
-            Some(Meets::Pairs(out))
-        }
-        Solved::Lines(v) => {
-            let mut runs = Vec::new();
-            for l in v {
-                let [(a, phi)] = &l[..] else { return None };
-                let Angle::Turn(q) = phi else { return None };
-                match a[..] {
-                    [k, m] if k == -m && k != 0 => runs.extend((0..k.abs()).map(|j| (true, (q.clone() * Rat::from(k.signum()) + Rat::from(2 * j)) / Rat::from(k.abs()))).filter(|r| !turned(r.1.clone()).value().eq(&0.0))),
-                    [k, m] if k == m && k != 0 => runs.extend((0..k.abs()).map(|j| (false, (q.clone() * Rat::from(k.signum()) + Rat::from(2 * j)) / Rat::from(k.abs())))),
-                    _ => return None,
-                }
-            }
-            Some(if runs.is_empty() { Meets::Pairs(Vec::new()) } else { Meets::Runs(runs, Vec::new()) })
         }
     }
+    let points = if rest.iter().any(|p| p.as_constant().is_some()) || no_cosine(&rest) {
+        Vec::new()
+    } else if high {
+        return None;
+    } else {
+        numbers::finite_points(&rest, 2)?
+    };
+    let mut pairs: Vec<(Angle, Angle)> = Vec::new();
+    for at in points {
+        // c は実数で大きさが 1 より小さく、w は単位円の上（(c, w) と (−c, −w) は同じ組）
+        let [c, w] = <[Cx; 2]>::try_from(at).ok()?;
+        if !c.is_real() || Angle::of(&w).is_none() {
+            continue;
+        }
+        let left = QRad::rational(Rat::ONE).sub(&c.re.mul(&c.re));
+        if left.sign() <= 0 {
+            continue;
+        }
+        let up = QRad::sqrt_rational(&Cx { re: left, im: QRad::rational(Rat::ZERO) }.as_rational()?)?;
+        let turn = |up: QRad| Angle::of(&w.mul(&Cx { re: c.re.clone(), im: up }));
+        let p = ordered(turn(up.clone())?, turn(up.neg())?);
+        if !pairs.contains(&p) {
+            pairs.push(p);
+        }
+    }
+    pairs.sort_by(|a, b| a.0.value().total_cmp(&b.0.value()));
+    Some(if runs.is_empty() { Meets::Pairs(pairs) } else { Meets::Runs(runs, pairs) })
 }
 
 /// 媒介変数の範囲（None は実数の全体）
@@ -913,6 +1024,17 @@ mod tests {
         let (flat, up) = (wave_of(&[(-1, 1, 0), (2, 4, 0), (5, 1, 0)]), wave_of(&[(-3, 0, 1), (3, 0, -1)]));
         assert_eq!(meets(&[flat.clone(), up]), Some(Meets::Clear));
         assert!(matches!(bounded(&[flat]), Some(Meets::Found(v)) if v.len() == 3));
+    }
+
+    /// e^{it} + 2e^{−2it} は 3 か所で重なる（t = ± arccos(1/4) と、その 2π/3 ずつの回転）。尖点だけの 3e^{it} + e^{−3it} は重ならない
+    #[test]
+    fn symmetric_equations() {
+        let g = wave_of(&[(1, 1, 0), (-2, 2, 0)]);
+        assert!(matches!(general(&[&g]), Some(Meets::Pairs(v)) if v.len() == 3));
+        let star = wave_of(&[(1, 3, 0), (-3, 1, 0)]);
+        assert_eq!(general(&[&star]), Some(Meets::Pairs(vec![])));
+        // 尖点が 7 個の 6e^{it} + e^{−6it}
+        assert_eq!(general(&[&wave_of(&[(1, 6, 0), (-6, 1, 0)])]), Some(Meets::Pairs(vec![])));
     }
 
     /// (e^{2it}, e^{4it}) は、s − t = π の組がどれも重なる
