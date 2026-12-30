@@ -80,6 +80,10 @@ fn sequence(page: &Page, line: &str) -> Option<String> {
     if body.is_empty() || body.contains(['=', '<', '>', '∀', '∃', '⇒', '⇔', '∧', '∨']) || body.contains("@forall") || body.contains("@exists") {
         return None;
     }
+    // 座標の文字が残るもの（列の列 $x^{(n)}$・関数の列 $x^n$）は、数列ではない
+    if crate::parser::parse(body).is_ok_and(|e| ["x", "y", "z"].iter().any(|v| e.uses_var(v))) {
+        return None;
+    }
     if let Some(to) = rest.strip_suffix('に') {
         let to = to.trim().trim_start_matches('+');
         // 「収束しない」「発散しない」に行き先があれば、読みが分かれる
