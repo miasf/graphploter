@@ -76,6 +76,8 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
   const closed = closedGhosts(info, sliders, ms)
   if (closed) return closed
+  const worded = wordedGhosts(info, sliders)
+  if (worded) return worded
   const both = stokesGhosts(info, sliders, ms)
   if (both) return both
   // 行列の等式 p(A) = O（文書 37 の LN4）: 違う成分と、多項式に入れたという注
@@ -86,6 +88,21 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   if (cases) return [`成り立たない（偽）（左 −1.234…、右 −1.234…）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）${cases}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
   return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
+}
+
+/**
+ * 性質を言葉で書いた行（core/src/property_words.rs）: 「（定義 … で答えます）」はどの値でも同じなので、その前の反例・外れる点を長く書いた文にする。
+ * 反例の文字は、定義の ∀ の文字（直線の平行・垂直は点 3 つ・4 つ）
+ */
+function wordedGhosts(info: string, sliders: string[]): string[] | undefined {
+  const tail = /（定義 .* で答えます）.*$/s.exec(info)?.[0]
+  if (!tail) return undefined
+  const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）`
+  if (tail.includes('値の決まるどの')) return [`${head}（x = 1 で 左 − 右 = −12.345678）${tail}`]
+  // 計算した答えの行は、いちばん長いわけの文で
+  if (/^[^（]*（真）|^[^（]*（偽）/.test(info) && /（(?:固有|実数でない|複素数の範囲)/.test(info)) return [`${head}（固有値がすべて実数で、固有ベクトルが一次独立に次数の数だけあります）${tail}`]
+  const letters = tail.includes('一方の 2 点の差') ? (tail.includes('内積') ? 'pqrs' : 'pqr').split('').map((v) => [v, '(−1/2, −1/2)']) : (/∀([^(（∈∃]*)/.exec(tail)?.[1] ?? 'x').split(',').map((v) => [v.trim(), '−1/2'])
+  return [`${head}。反例: ${letters.map(([v, at]) => `${v} = ${at}`).join('、')}${tail}`]
 }
 
 /** 閉形式・完全形式の行（core/src/views/closed_forms.rs。文書 39 の WF8）: 真（η の式）・閉じていない・穴を回る積分の、どの答えでも同じ高さにする写し */
