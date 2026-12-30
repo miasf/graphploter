@@ -469,6 +469,10 @@ const WORK: u64 = 400_000;
 
 /// 式が恒等的に 0 と示せるか（文字は実数）
 pub(crate) fn zero(t: &Term) -> bool {
+    // 作るときに約分されて、もう 0 になっている式
+    if t.is_zero() {
+        return true;
+    }
     let mut vars = Vec::new();
     super::solve::collect_syms(t, &mut vars);
     if vars.is_empty() || vars.len() > 8 {
@@ -556,9 +560,10 @@ mod tests {
         assert!(!zero(&add(vec![root(add(vec![Term::int(-1), sq(ch)])), neg(sh)])));
         // √(x²) は x でない
         assert!(!zero(&add(vec![root(sq(u())), neg(u())])));
-        // 1/√(1+u²) · (1+u²) = √(1+u²)
+        // 1/√(1+u²) + u²/√(1+u²) = √(1+u²)（くくった形は、作るときに約分されてただの 0 になる）
         let r = add(vec![Term::one(), sq(u())]);
-        assert!(zero(&add(vec![mul(vec![r.clone(), pow(r.clone(), Term::rat(-1, 2))]), neg(root(r.clone()))])));
+        let over = pow(r.clone(), Term::rat(-1, 2));
+        assert!(zero(&add(vec![over.clone(), mul(vec![sq(u()), over]), neg(root(r.clone()))])));
         assert!(!zero(&add(vec![root(r), neg(Term::one())])));
         // √8 = 2√2
         assert!(zero(&add(vec![mul(vec![root(Term::int(8)), u()]), neg(mul(vec![Term::int(2), root(Term::int(2)), u()]))])));

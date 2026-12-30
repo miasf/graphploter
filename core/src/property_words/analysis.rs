@@ -635,7 +635,9 @@ pub(super) fn coordinates(sheet: &mut Sheet, t: &str) -> Text {
 
 /// 微分方程式として解く形（$x'=\dots$ か、最も高い階の導関数の 1 次式）でない等式 $\frac{y'}{x'}=2t$・$x'^2+x^2=1$ か
 fn not_solvable(t: &str) -> bool {
-    if t.contains('@') || !outside(t, |c| c == ',').is_empty() {
+    // 添字の付いた c'^(i)c'^(j)・g_(ij) は、テンソルの式
+    let index = |c: char| c.is_ascii_alphabetic() || c == '{';
+    if t.contains('@') || t.contains("_(") || t.split("'^(").skip(1).any(|r| r.trim_start().starts_with(index)) || !outside(t, |c| c == ',').is_empty() {
         return false;
     }
     let Some((l, r)) = t.split_once('=').filter(|(l, r)| !r.contains('=') && !t.contains(['<', '>', '≠', '∈']) && !l.trim().is_empty()) else { return false };
