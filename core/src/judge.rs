@@ -46,6 +46,8 @@ mod simplify;
 mod subgroups;
 mod tails;
 mod triangles;
+mod instances;
+mod signs;
 mod unique;
 mod waves;
 pub(crate) mod whole;
@@ -457,6 +459,13 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         crate::expand::add_note(why);
         return Some((Answer::Known(t, shown), reached()));
     }
+    // 「ある T で、どの x でも等しい」は、片方の文字に数を入れて
+    if calculus::transcendental(f) {
+        if let Some(found) = crate::expand::isolated(|| instances::decide(f, params)) {
+            crate::expand::add_note(&found.why);
+            return Some((Answer::Known(found.truth, found.shown), reached()));
+        }
+    }
     as_written(f, params)
 }
 
@@ -529,7 +538,7 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
     let linear = || {
         let known = crate::expand::isolated(|| presburger::decide(f, params))?;
-        crate::expand::add_note("整数の 1 次式と合同式だけの文なので、変数を 1 つずつ消して決めました");
+        crate::expand::add_note("1 次式と整数の条件（床・余りも）だけの文なので、変数を 1 つずつ消して決めました");
         Some(known)
     };
     let Some(found) = remembered(f, params) else {
@@ -581,11 +590,25 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                         crate::expand::add_note(found.why);
                         Some(Answer::Known(found.truth, found.shown))
                     })
+                    // 1 変数の不等式は、差の零点を漏れなく出して、間の符号で
+                    .or_else(|| {
+                        let (var, (truth, at)) = crate::expand::isolated(|| signs::decide(f, params))?;
+                        crate::expand::add_note("両辺の差が 0 になる点を漏れなく求め、その間の符号を、丸めを入れた区間の計算で確かめました");
+                        Some(Answer::Known(truth, at.map(|x| (var, told(&Given::Near(x)))).into_iter().collect()))
+                    })
                     // 解を式で書けない方程式は、中間値の定理で
                     .or_else(|| {
                         let found = crossing::decide(f, params)?;
                         crate::expand::add_note(&found.why);
                         Some(Answer::Known(found.truth, found.shown.into_iter().map(|(v, at)| (v, told(&at))).collect()))
+                    })
+                    .or_else(|| {
+                        if calculus::transcendental(f) {
+                            return None;
+                        }
+                        let found = crate::expand::isolated(|| instances::decide(f, params))?;
+                        crate::expand::add_note(&found.why);
+                        Some(Answer::Known(found.truth, found.shown))
                     })
                     // 商・位数の定義のままの文（E ∈ ℤ・1 次式の整数倍の和）
                     .or_else(|| crate::expand::isolated(|| whole::decide(f, params)))

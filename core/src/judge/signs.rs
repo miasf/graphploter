@@ -1,0 +1,177 @@
+//! 1 変数の不等式 $\forall x\in I\ F(x)\ge0$（$>0$）を、$F$ の零点を漏れなく出して決める。
+//!
+//! 連続な $F$ の符号は、隣り合う零点の間で変わらない。[`super::real_zeros`] で零点の全部を出し、間ごとに 1 点の符号を
+//! 丸めを入れた計算で見れば、範囲の全部で決まる。$x-\frac{x^3}6\le\sin x$（$x\ge0$）のように、端で高い次数まで接するものも
+//!
+//! - $|A|\le B$ は $-B\le A\le B$ に開く
+//! - $|x|$ は、$x\ge0$ の側と $x\le0$ の側（$x$ を $-x$ に替えて $x\ge0$ へ）に分ける
+//! - $F$ が範囲のどこでも微分できると形から分かるときだけ使う（飛びや切れ目では、零点が無くても符号が変わる）
+
+use super::crossing::{ends, opened};
+use super::monotone::{exponentials, smooth};
+use crate::eval::{Params, Program};
+use crate::functions::Func;
+use crate::interval::{Dec, Interval};
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
+
+/// 答えと、偽のときの反例
+pub(super) type Found = (bool, Option<f64>);
+
+/// $F\ge0$（`strict` なら $F>0$）
+struct Row {
+    f: Expr,
+    strict: bool,
+}
+
+pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found)> {
+    let f = &super::induction::unfolded(f);
+    let Formula::Quant { exists: false, var, range, body } = f else { return None };
+    let mut rows = Vec::new();
+    read(body, &mut rows)?;
+    if rows.is_empty() || !rows.iter().any(|r| r.f.uses_var(var)) {
+        return None;
+    }
+    let mut truth = true;
+    for r in &rows {
+        for (f, range, back) in halves(&r.f, var, range.as_deref(), params)? {
+            let (t, at) = one(&f, r.strict, var, range.as_ref(), params).or_else(|| apart(&f, r.strict, var, range.as_ref(), params))?;
+            if !t {
+                return Some((var.clone(), (false, at.map(|x| if back { -x } else { x }))));
+            }
+            truth &= t;
+        }
+    }
+    Some((var.clone(), (truth, None)))
+}
+
+fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
+    Expr::Bin(op, Box::new(a), Box::new(b))
+}
+
+fn read(f: &Formula, out: &mut Vec<Row>) -> Option<()> {
+    match f {
+        Formula::And(v) => v.iter().try_for_each(|g| read(g, out)),
+        Formula::Chain(Chain { exprs, rels, .. }) => exprs.windows(2).zip(rels).try_for_each(|(w, r)| {
+            let (low, high, strict) = match r {
+                Rel::Lt => (&w[0], &w[1], true),
+                Rel::Le => (&w[0], &w[1], false),
+                Rel::Gt => (&w[1], &w[0], true),
+                Rel::Ge => (&w[1], &w[0], false),
+                Rel::Eq => return None,
+            };
+            let gap = |low: Expr| Row { f: bin(BinOp::Sub, high.clone(), low), strict };
+            match low {
+                Expr::Call(Func::Abs, a) if !matches!(a[0], Expr::Var(_)) => {
+                    out.push(gap(a[0].clone()));
+                    out.push(gap(Expr::Neg(Box::new(a[0].clone()))));
+                }
+                low => out.push(gap(low.clone())),
+            }
+            Some(())
+        }),
+        _ => None,
+    }
+}
+
+/// $|x|$ の無い式と、その範囲。最後は、$x$ を $-x$ に替えたか
+fn halves(f: &Expr, var: &str, range: Option<&SetE>, params: &Params) -> Option<Vec<(Expr, Option<SetE>, bool)>> {
+    let f = opened(f, var, params)?;
+    let own = |e: &Expr| matches!(e, Expr::Var(v) if v == var);
+    let found = std::cell::Cell::new(false);
+    let at = |inside: Expr| {
+        f.rewrite(&|e| match e {
+            Expr::Call(Func::Abs, a) if own(&a[0]) || matches!(&a[0], Expr::Neg(b) if own(b)) => {
+                found.set(true);
+                Some(inside.clone())
+            }
+            _ => None,
+        })
+    };
+    let right = at(Expr::Var(var.into()));
+    if !found.get() {
+        return Some(vec![(f, range.cloned(), false)]);
+    }
+    let (lo, hi, _) = ends(range, params)?;
+    if lo >= 0.0 {
+        return Some(vec![(right, range.cloned(), false)]);
+    }
+    if lo != f64::NEG_INFINITY || hi != f64::INFINITY {
+        return None;
+    }
+    let half = SetE::Interval { lo: Expr::Num(0.0), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true };
+    // 左の側: |x| を先に印に替えてから、x を −x に
+    let left = at(Expr::Var("#size".into())).substitute(&|v| match v {
+        "#size" => Some(Expr::Var(var.into())),
+        v if v == var => Some(Expr::Neg(Box::new(Expr::Var(var.into())))),
+        _ => None,
+    });
+    Some(vec![(right, Some(half.clone()), false), (left, Some(half), true)])
+}
+
+/// 実数全体を、0 の右と左に分けて。0 で高い次数まで接する式（$\cos x-1+\frac{x^2}2$）は、0 が範囲の端にあるほうが調べやすい
+fn apart(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Params) -> Option<Found> {
+    if !matches!(range, None | Some(SetE::Numbers('ℝ'))) {
+        return None;
+    }
+    let far = crate::parser::parse("∞").ok()?;
+    let right = SetE::Interval { lo: Expr::Num(0.0), hi: far.clone(), lo_open: false, hi_open: true };
+    let left = SetE::Interval { lo: Expr::Neg(Box::new(far)), hi: Expr::Num(0.0), lo_open: true, hi_open: false };
+    for half in [right, left] {
+        let found = one(f, strict, var, Some(&half), params)?;
+        if !found.0 {
+            return Some(found);
+        }
+    }
+    Some((true, None))
+}
+
+fn one(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Params) -> Option<Found> {
+    let f = exponentials(f);
+    let (lo, hi, closed) = ends(range, params)?;
+    // 端が範囲に入るのに、端の値が丸めた数のときは、端で 0 になるかを言えない
+    if let Some(SetE::Interval { lo_open, hi_open, .. }) = range {
+        if strict && (!lo_open && !closed[0] || !hi_open && !closed[1]) {
+            return None;
+        }
+    }
+    if !smooth(&f, var, range, params) {
+        return None;
+    }
+    let mut near = params.clone();
+    near.remove(var);
+    let prog = Program::compile_with(&f, &[var], &near).ok().filter(Program::supports_interval)?;
+    let zero = Formula::Chain(Chain { exprs: vec![f, Expr::Num(0.0)], rels: vec![Rel::Eq], pos: vec![0; 2] });
+    let roots = super::real_zeros::solutions(var, range, &zero, params)?;
+    // 零点の間（と外側）の 1 点ずつ
+    let mut cuts: Vec<f64> = roots.iter().map(|r| r.at).collect();
+    for end in [lo, hi] {
+        if end.is_finite() && !cuts.contains(&end) {
+            cuts.push(end);
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    let mut points: Vec<f64> = cuts.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+    if cuts.windows(2).any(|w| w[1] - w[0] < 1e-7 * (1.0 + w[0].abs())) {
+        return None;
+    }
+    if lo == f64::NEG_INFINITY {
+        points.push(cuts.first().map_or(0.0, |v| v - 1.0));
+    }
+    if hi == f64::INFINITY {
+        points.push(cuts.last().map_or(0.0, |v| v + 1.0));
+    }
+    for x in points {
+        let v = prog.eval_interval_dec(&[Interval::new(x, x)]);
+        if v.is_empty() || v.dec < Dec::Def || v.may_contain_zero() {
+            return None;
+        }
+        if v.hi < 0.0 {
+            return Some((false, Some(x)));
+        }
+    }
+    match roots.first() {
+        // 0 になる点があるので、> は成り立たない
+        Some(r) if strict => Some((false, Some(r.at))),
+        _ => Some((true, None)),
+    }
+}
