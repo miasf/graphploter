@@ -344,11 +344,18 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
         return Ok(Plot::Multi(Vec::new()));
     }
     // e^{t(A+B)+t^2[A,B]} のように、文字のままでは指数の値を書けない行も、数を入れて比べる
-    if !why.contains(crate::equation::MATRIX_EQUATION) && !why.contains(super::matrix_functions::NO_LETTERS) {
+    // 決めた関数の引数だけが残る等式 det DT(r,s)=r²・L(u,v)N(u,v)−M(u,v)²=…
+    let named = why.contains("ここでは使えません") || why.contains(crate::equation::NO_COORDINATE);
+    if !named && !why.contains(crate::equation::MATRIX_EQUATION) && !why.contains(super::matrix_functions::NO_LETTERS) {
         return Err(why);
     }
-    let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return Err(why) };
-    let [chain] = chains.as_slice() else { return Err(why) };
+    let Ok(mut chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return Err(why) };
+    let [chain] = chains.as_mut_slice() else { return Err(why) };
+    if named && !arguments_only(chain, params) {
+        return Err(why);
+    }
+    hessians(chain, params);
+    let chain = &*chain;
     // 名前・関数の値だけの左辺は、定義の行
     if matches!(chain.exprs[0], Expr::Var(_)) {
         return Err(why);
@@ -362,6 +369,62 @@ pub(crate) fn settle(source: &str, params: &Params, why: String) -> Result<Plot,
     crate::expand::set_kind(kind);
     super::note_sliders(source, params);
     Ok(Plot::Multi(Vec::new()))
+}
+
+/// 等式に残る文字が全部、決めた関数の行と同じ引数（$T(r,s)=\dots$ の行の下の $T(r,s)$ の r と s）か。座標の文字があれば、図の行。
+/// $f(x)=x^2$ の下の $f(a)$ の a は、決め忘れた文字かもしれないので、ここでは読まない（「スライダーを追加」の誤りのまま）
+fn arguments_only(chain: &Chain, params: &Params) -> bool {
+    let free = letters(chain, params);
+    if chain.rels.is_empty() || free.is_empty() || free.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) {
+        return false;
+    }
+    let seen = std::cell::RefCell::new(Vec::new());
+    let defs = crate::expand::current_defs();
+    for e in &chain.exprs {
+        e.rewrite(&|x| {
+            let (name, args) = match x {
+                Expr::Apply { name, args, .. } => (name, args.as_slice()),
+                Expr::Op { op, args } if op == crate::parser::INDEXED || matches!(op.as_str(), "jacobian" | "hessian") => match args.as_slice() {
+                    [Expr::Var(f), _, rest @ ..] if op == crate::parser::INDEXED => (f, rest),
+                    [Expr::Var(f), rest @ ..] => (f, rest),
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            if let Some(crate::expand::Def::Function { args: own, .. }) = defs.get(name) {
+                own.iter().zip(args).for_each(|(o, a)| if matches!(a, Expr::Var(n) if n == o) { seen.borrow_mut().push(o.clone()) });
+            }
+            None
+        });
+    }
+    let seen = seen.into_inner();
+    free.iter().all(|n| seen.contains(n))
+}
+
+/// 行列と比べた $\nabla^2f(x,y)$ は、ラプラシアンでなくヘッセ行列
+fn hessians(chain: &mut Chain, params: &Params) {
+    let table = |e: &Expr| matches!(crate::expand::matrix_value(e, params), Ok(Some((r, c, _))) if r == c && r > 1);
+    let lap = |e: &Expr| if let Expr::Op { op, args } = e { (op == "lap" && args.len() == 1).then(|| args[0].clone()) } else { None };
+    if !chain.exprs.iter().any(table) || !chain.exprs.iter().any(|e| lap(e).is_some()) {
+        return;
+    }
+    let mut changed = false;
+    for e in &mut chain.exprs {
+        let Some(f) = lap(e) else { continue };
+        let Ok(body) = crate::expand::isolated(|| crate::expand::expand(&f, params)) else { continue };
+        let names: Vec<String> = match &f {
+            Expr::Apply { args, .. } => args.iter().filter_map(|a| if let Expr::Var(n) = a { Some(n.clone()) } else { None }).collect(),
+            _ => ["x", "y", "z"].iter().filter(|n| body.uses_var(n)).map(|n| n.to_string()).collect(),
+        };
+        let items: Result<Vec<Expr>, String> = names.iter().flat_map(|a| names.iter().map(|b| (a.clone(), b.clone()))).map(|(a, b)| crate::diff::diff(&body, &a).and_then(|d| crate::diff::diff(&d, &b))).collect();
+        if let (Ok(items), 2..) = (items, names.len()) {
+            *e = Expr::Matrix { rows: names.len(), cols: names.len(), items };
+            changed = true;
+        }
+    }
+    if changed {
+        crate::expand::add_note("行列と比べた ∇²f は、ヘッセ行列（2 階の偏導関数を並べた行列）と読みました");
+    }
 }
 
 /// 値がベクトル・行列の積分の入った、文字の等式 $\int_0^t(\cos s,\sin s)\,ds=(\sin t,1-\cos t)$（どの t でも成り立つか）。

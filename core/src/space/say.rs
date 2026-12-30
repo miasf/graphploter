@@ -901,6 +901,10 @@ impl World<'_> {
             odd |= s.kind.is_complex() && s.kind.shape().dim() > 1 || s.field.0.is_some() || matches!(s.kind, Kind::Poly(..));
             out.extend([tidy(names), range]);
         }
+        // ℂⁿ を動く不等式 z†Hz > 0 は、実部と虚部の文で（views/complex_sets）
+        if (rest.contains(['<', '>', '≤', '≥']) || rest.contains("abs(")) && out.iter().skip(1).step_by(2).all(|r| r.starts_with('ℂ')) {
+            return None;
+        }
         (odd && !out.is_empty()).then(|| {
             out.push(rest);
             out

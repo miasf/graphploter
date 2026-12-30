@@ -217,6 +217,9 @@ pub fn antiderivative_traced(f: &Term, x: &str, asm: &Assumptions) -> Result<Opt
     if super::laplace::has_step(f) {
         return step_antiderivative(f, x, asm);
     }
+    // √(1+sinh²x) は cosh x
+    let opened = super::radical_identity::opened(f);
+    let f = opened.as_ref().unwrap_or(f);
     match by_rules(f, x, asm)? {
         // 絶対値の折れ目・積の微分の逆
         None => super::reversed_parts::search(&normalize(f), x, asm),

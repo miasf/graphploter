@@ -67,6 +67,19 @@ fn point_value(of: Expr, letters: &[String], point: &[Expr]) -> Expr {
     Expr::Op { op: "at".into(), args: std::iter::once(of).chain(pairs).collect() }
 }
 
+/// 数の値の関数の微分か（$\frac{\partial f}{\partial y}(x,y)$・$\Delta f$）。ベクトルの値の $\gamma'(t)$ は点になる
+fn scalar_derivative(e: &Expr) -> bool {
+    let inner = match e {
+        Expr::Binder { op, body, .. } if op == "diff" => body,
+        Expr::Op { op, .. } if op == "lap" || op == "div" => return true,
+        _ => return false,
+    };
+    match &**inner {
+        Expr::Apply { name, .. } => matches!(crate::expand::current_defs().get(name), Some(Def::Function { body, .. }) if !matches!(body, Expr::Tuple(_) | Expr::Matrix { .. })),
+        _ => false,
+    }
+}
+
 /// 関数 `name` の、点の成分の並び。点の名前 1 つ（$\nabla f(P)$）は、成分 $P_1, P_2$ に分ける
 fn point_of(name: &str, args: &[Expr]) -> Vec<Expr> {
     if let [one] = args {
@@ -83,6 +96,8 @@ fn point_of(name: &str, args: &[Expr]) -> Vec<Expr> {
             // 数・座標・スライダー 1 つ（引数の数が合わない）は、今までどおり誤りにする
             Expr::Num(_) | Expr::Tuple(_) => {}
             Expr::Var(p) if MOVING.contains(&p.as_str()) || crate::expand::is_slider(p) => {}
+            // (∂f/∂x)(∂f/∂y) は、点での値でなく積
+            _ if scalar_derivative(one) => {}
             // 式で書いた点（∇f(2P)・∇f(p_n)・∇f(γ(t))）は、単位ベクトルとの内積で成分に分ける。分けないと、点を先に入れてから微分して、黙って 0 になる
             _ if arity == 2 || arity == 3 => {
                 let unit = |k: usize| Expr::Tuple((0..arity).map(|j| Expr::Num(f64::from(u8::from(j == k)))).collect());

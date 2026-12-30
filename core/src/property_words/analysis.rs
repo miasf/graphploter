@@ -540,10 +540,12 @@ fn put(e: &str, y: &str, x: &str, f: &Func, g: &str) -> Option<(String, bool)> {
                 at = true;
                 f.at(&[a])?
             }
-            // 導関数の初期値は、決めた関数の名前があるときだけ
             (n, Some(a)) => {
                 at = true;
-                format!("{}{}({a})", f.name.as_ref()?, "'".repeat(n))
+                match &f.name {
+                    Some(name) => format!("{name}{}({a})", "'".repeat(n)),
+                    None => format!("@at(@diff({x},{n}) {g},{x},{a})"),
+                }
             }
         };
         from = s.end(end - 1);
@@ -553,6 +555,74 @@ fn put(e: &str, y: &str, x: &str, f: &Func, g: &str) -> Option<(String, bool)> {
     Some((out, at))
 }
 
+/// 決めた関数 `y=e^(2x)`・`x(t)=cos t` の、引数を書かない導関数 $y''$・$x'$ の入った文。
+///
+/// ∀・∧・⇒ などのある文は、決めた関数の値の文に直す（$\forall x\ (y''-3y'+2y=0)$・$x'=y\land y'=x$）。
+/// 等式 1 つだけの行は微分方程式の解の図のままで、決めた $y$ がその解かを注に書く
+pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
+    if !t.contains('\'') || t.contains(JAPANESE) {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(t) else { return Ok(None) };
+    let logic = ["@forall(", "@exists("].iter().any(|h| t.contains(h)) || !outside(t, |c| matches!(c, '∧' | '⇒' | '⇔' | '∨' | '¬')).is_empty();
+    // 括弧の付かない f' のある、決めた関数
+    let mut functions: Vec<(String, String)> = Vec::new();
+    let mut graph: Option<(String, Func)> = None;
+    for k in 0..s.len_tokens() {
+        let (Some(Tok::Var(v)), Some(Tok::Prime)) = (s.tok(k), s.tok(k + 1)) else { continue };
+        if let Some((args, _)) = sheet.page.function(v) {
+            if let ([a], false) = (args.as_slice(), s.tok(s.after_primes(k)) == Some(&Tok::LParen)) {
+                functions.push((v.clone(), a.clone()));
+            }
+        } else if graph.is_none() {
+            let body = sheet.row(v).filter(|b| clean(b) && !Scan::new(b).is_some_and(|b| b.uses(v).next().is_some()));
+            if let Some(Kind::Function(args)) = body.as_ref().map(|b| sheet.kind(b)) {
+                let own: Vec<&String> = args.iter().filter(|a| matches!(a.as_str(), "x" | "t" | "s")).collect();
+                if let ([x], Some(body)) = (own.as_slice(), body) {
+                    graph = Some((v.clone(), Func { args: vec![x.to_string()], name: None, body }));
+                }
+            }
+        }
+    }
+    if let Some((y, f)) = graph {
+        let (x, g) = (f.args[0].clone(), f.here());
+        let Some((text, at)) = put(t, &y, &x, &f, &g) else { return Ok(None) };
+        if logic {
+            let bound = [format!("@forall({x}"), format!("@exists({x}")].iter().any(|h| text.contains(h));
+            sheet.note(format!("{0} は、一覧の {0} = {1} としました", crate::expand::screen_name(&y), show(&f.body)));
+            return Ok(Some(if bound { text } else { format!("@forall({x}) ({text})") }));
+        }
+        let Some((l, r)) = text.split_once('=').filter(|(_, r)| !r.contains('=') && !at) else { return Ok(None) };
+        // ほかの文字の残る式は、解の図だけ
+        let constants: Vec<String> = Scan::new(&f.body).map(|b| b.names()).unwrap_or_default().into_iter().filter(|n| *n != x && sheet.page.free(n) && n != "e" && n != "i").collect();
+        let letters: Vec<String> = std::iter::once(x).chain(constants).collect();
+        let answer = everywhere(sheet, &[(l.trim().to_string(), r.trim().to_string())], &letters, &[g])?;
+        let name = crate::expand::screen_name(&y);
+        let told = match answer.as_deref().and_then(|a| a.strip_prefix(VERDICT)) {
+            Some(a) if a.starts_with('T') => format!("一覧の {name} = {} は、この方程式の解です", show(&f.body)),
+            Some(a) => format!("一覧の {name} = {} は、この方程式の解ではありません。{}", show(&f.body), &a[1..]),
+            None => return Ok(None),
+        };
+        sheet.note(told);
+        return Ok(Some(t.to_string()));
+    }
+    let Some((_, arg)) = functions.first().cloned().filter(|_| logic) else { return Ok(None) };
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        let next = s.after_primes(k);
+        if s.tok(next) == Some(&Tok::LParen) || sheet.bound(v).is_some() || sheet.page.function(v).is_none_or(|(a, _)| a != [arg.clone()]) {
+            continue;
+        }
+        out += &s.chars(from, s.end(next - 1));
+        out += &format!("({arg})");
+        from = s.end(next - 1);
+    }
+    out += &s.chars(from, s.len());
+    let bound = [format!("@forall({arg}"), format!("@exists({arg}")].iter().any(|h| out.contains(h));
+    Ok(Some(if bound { out } else { format!("@forall({arg}) ({out})") }))
+}
+
 /// 「x=1 は f の臨界点・不動点・変曲点」（停留点・極小点は extrema/claims.rs が読む）
 fn special(sheet: &mut Sheet, s: &Said) -> Text {
     let Some((f, w)) = s.rest.rsplit_once('の') else { return Ok(None) };
@@ -560,8 +630,15 @@ fn special(sheet: &mut Sheet, s: &Said) -> Text {
     if !["臨界点", "不動点", "変曲点"].contains(&w.as_str()) {
         return Ok(None);
     }
-    let Some(f) = Func::read(sheet, f).filter(|f| f.args.len() == 1) else { return Ok(None) };
+    let Some(f) = Func::read(sheet, f) else { return Ok(None) };
     let (Some(at), Some(name)) = (point(&f, s.subject), f.name.clone()) else { return Ok(None) };
+    if f.args.len() > 1 {
+        if w != "臨界点" {
+            return Ok(None);
+        }
+        sheet.by(format!("∇{}(a) = 0（どの偏導関数も 0）", f.shown()));
+        return Ok(Some(f.args.iter().map(|v| format!("({name}_({})({})=0)", crate::views::written(v), at.join(","))).collect::<Vec<_>>().join("∧")));
+    }
     let a = &at[0];
     let shown = f.shown();
     Ok(Some(match w.as_str() {

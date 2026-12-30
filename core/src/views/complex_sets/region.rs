@@ -84,7 +84,7 @@ fn sign(e: &Expr) -> Option<i32> {
 }
 
 /// 数だけの式で、値が整数なら、その数に
-fn fold(e: Expr) -> Expr {
+pub(super) fn fold(e: Expr) -> Expr {
     if matches!(e, Expr::Num(_) | Expr::Var(_)) || uses_i(&e) {
         return e;
     }
@@ -1437,7 +1437,7 @@ fn one_input(f: &Expr, z: &str, s: &SetE, rest: &[Formula], u: &Expr, v: &Expr) 
 }
 
 /// 数の式が 0 か
-fn zero(e: &Expr) -> Option<bool> {
+pub(super) fn zero(e: &Expr) -> Option<bool> {
     let (a, b) = split(e);
     Some(sign(&fold(a))? == 0 && sign(&fold(b))? == 0)
 }

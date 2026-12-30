@@ -284,6 +284,15 @@ pub(super) fn claim(r: &Reader, t: &Scan, a: usize, b: usize, env: &Env, names: 
     if marks.is_empty() {
         return Err(Halt::Not);
     }
+    if let Some(p) = conjunction(r, t, a, b, &marks, &env) {
+        // 外積も基底も無ければ、ふつうの文（i は虚数単位）。論理の道で
+        if !r.basis.get() && !(a..b).any(|k| k != p && t.tok(k) == Some(&Tok::Sym('∧'))) {
+            return Err(Halt::Not);
+        }
+        let mut out = claim(r, t, a, p, &env, names)?;
+        out.extend(claim(r, t, p + 1, b, &env, names)?);
+        return Ok(out);
+    }
     let mut out = Vec::new();
     let mut from = a;
     let mut left = r.range(t, from, marks[0], &env)?;
@@ -323,6 +332,37 @@ pub(super) fn claim(r: &Reader, t: &Scan, a: usize, b: usize, env: &Env, names: 
         left = right;
     }
     Ok(out)
+}
+
+/// 2 つの関係にはさまれた式 $\mathbf u=\mathbf v\land\mathbf w=0$ の ∧ が、外積でなく「かつ」なら、その位置。
+/// 外積と読むと 0 や数との積になるか、左の辺と次数が合わないのに、切った左側なら合うとき
+fn conjunction(r: &Reader, t: &Scan, a: usize, b: usize, marks: &[usize], env: &Env) -> Option<usize> {
+    let read = |x: usize, y: usize| r.range(t, x, y, env).ok();
+    let degree = |v: &Value| v.element(&r.s).and_then(|e| e.x.degree()).flatten();
+    let nothing = |v: &Value| v.element(&r.s).is_some_and(|e| e.x.terms.values().all(|c| r.s.ring.is_zero(c)));
+    for (i, w) in marks.windows(2).enumerate() {
+        let (from, to) = (w[0] + 1, w[1]);
+        let cuts: Vec<usize> = (from..to).filter(|k| t.tok(*k) == Some(&Tok::Sym('∧')) && t.around(*k).iter().all(|o| *o < a)).collect();
+        if cuts.is_empty() {
+            continue;
+        }
+        let left = read(if i == 0 { a } else { marks[i - 1] + 1 }, w[0]);
+        let whole = read(from, to);
+        for p in cuts {
+            let (Some(x), Some(y)) = (read(from, p), read(p + 1, to)) else { continue };
+            let numbers = degree(&x) == Some(0) && degree(&y) == Some(0);
+            let next = read(to + 1, marks.get(i + 2).copied().unwrap_or(b)).and_then(|v| degree(&v));
+            let fits = |v: Option<&Value>| match (left.as_ref().and_then(&degree), v.and_then(&degree)) {
+                (Some(m), Some(n)) => m == n,
+                _ => true,
+            };
+            let apart = !fits(whole.as_ref()) && fits(Some(&x)) || next.is_some_and(|n| whole.as_ref().and_then(&degree).is_some_and(|w| w != n) && degree(&y) == Some(n));
+            if nothing(&x) || nothing(&y) || numbers || degree(&x) == Some(0) && left.as_ref().and_then(&degree) == Some(0) || apart {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 /// 文字の条件「t = 0 のとき」と、文字のとる値で決まる答え

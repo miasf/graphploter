@@ -5,7 +5,7 @@
 
 use super::{decide as judged, Answer};
 use crate::eval::Params;
-use crate::parser::{BinOp, Expr, Formula, SetE};
+use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
 
 /// 偶奇に分ける番号の数の上限
 const LETTERS: usize = 2;
@@ -13,6 +13,9 @@ const LETTERS: usize = 2;
 /// 真偽と、例・反例の値
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     let opened = f.rewrite_exprs(&sequence);
+    if let Some(truth) = cauchy(&opened, params) {
+        return Some(Answer::Known(truth, Vec::new()));
+    }
     let (split, changed) = by_parity(&opened)?;
     if !changed {
         return None;
@@ -20,6 +23,43 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     match judged(&split, params)?.0 {
         known @ Answer::Known(..) => Some(known),
         Answer::Open { .. } => None,
+    }
+}
+
+/// コーシー列の定義 $\forall\varepsilon>0\,\exists N\,\forall m,n\ge N\ \lvert a_m-a_n\rvert<\varepsilon$。実数の数列では、収束することと同じ。
+/// 一般項の極限が有限の値なら真、±∞ なら偽。極限が分からなければ None（振動する数列は、ほかの調べ方で）
+fn cauchy(f: &Formula, params: &Params) -> Option<bool> {
+    let Formula::Quant { exists: false, var: eps, range, body } = f else { return None };
+    let Formula::Quant { exists: true, var: start, range: Some(whole), body } = &**body else { return None };
+    if !super::limit_forms::positive(range.as_deref(), false) || !matches!(**whole, SetE::Numbers('ℕ' | 'ℤ')) {
+        return None;
+    }
+    let moved = ranged(body, start);
+    let mut inner = moved.as_ref().unwrap_or(body);
+    let mut letters = Vec::new();
+    while let Formula::Quant { exists: false, var, range: Some(r), body } = inner {
+        from(r, start).then_some(())?;
+        letters.push(var.clone());
+        inner = body;
+    }
+    let ([m, n], Formula::Chain(c)) = (letters.as_slice(), inner) else { return None };
+    let (gap, edge) = match (c.exprs.as_slice(), c.rels.as_slice()) {
+        ([a, b], [Rel::Lt | Rel::Le]) => (a, b),
+        ([b, a], [Rel::Gt | Rel::Ge]) => (a, b),
+        _ => return None,
+    };
+    let (Expr::Call(crate::functions::Func::Abs, v), Expr::Var(e)) = (gap, edge) else { return None };
+    let [Expr::Bin(BinOp::Sub, a, b)] = v.as_slice() else { return None };
+    let swapped = a.substitute(&|v| if v == m { Some(Expr::Var(n.clone())) } else { None });
+    if e != eps || a.uses_var(n) || b.uses_var(m) || !a.uses_var(m) || swapped != **b {
+        return None;
+    }
+    let term = crate::exact::term_in(a, params, std::slice::from_ref(m))?;
+    use crate::exact::limit::{limit, Lim, Point};
+    match crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || limit(&term, m, &Point::PlusInf, 0)).0 {
+        Ok(Lim::Value(v)) if crate::complex_rows::number(&v).is_some_and(|v| v.im == 0.0 && v.re.is_finite()) => Some(true),
+        Ok(Lim::PlusInf | Lim::MinusInf) => Some(false),
+        _ => None,
     }
 }
 
@@ -38,7 +78,10 @@ fn by_parity(f: &Formula) -> Option<(Formula, bool)> {
         Formula::Quant { exists: true, var, range, body } => {
             let whole = matches!(range.as_deref(), Some(SetE::Numbers('ℕ' | 'ℤ')));
             let mut letters = Vec::new();
-            let mut inner = &**body;
+            // ∀m, n ∈ ℕ (m ≥ N ∧ n ≥ N ⇒ …) は ∀m, n ≥ N (…) と同じ
+            let moved = ranged(body, var);
+            let body = moved.as_ref().unwrap_or(body);
+            let mut inner = body;
             while let Formula::Quant { exists: false, var: n, range: Some(r), body } = inner {
                 if !whole || !from(r, var) {
                     break;
@@ -74,6 +117,47 @@ fn by_parity(f: &Formula) -> Option<(Formula, bool)> {
         }
         f => Some((f.clone(), false)),
     }
+}
+
+/// 条件に書いた n ≥ N を、範囲に移した文。どの番号にも条件があるときだけ
+fn ranged(f: &Formula, start: &str) -> Option<Formula> {
+    let mut heads = Vec::new();
+    let mut inner = f;
+    while let Formula::Quant { exists: false, var, range: Some(r), body } = inner {
+        if !matches!(**r, SetE::Numbers('ℕ' | 'ℤ')) {
+            return None;
+        }
+        heads.push((var.clone(), (**r).clone()));
+        inner = body;
+    }
+    let Formula::Implies(given, claim) = inner else { return None };
+    let mut rest: Vec<Formula> = crate::logic::conjuncts(given).into_iter().cloned().collect();
+    let mut out = Vec::new();
+    for (n, r) in heads {
+        let open = |c: &Formula| -> Option<bool> {
+            let Formula::Chain(c) = c else { return None };
+            let ([a, b], [rel]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
+            let is = |e: &Expr, v: &str| matches!(e, Expr::Var(w) if w == v);
+            match rel {
+                Rel::Ge | Rel::Gt if is(a, &n) && is(b, start) => Some(*rel == Rel::Gt),
+                Rel::Le | Rel::Lt if is(b, &n) && is(a, start) => Some(*rel == Rel::Lt),
+                _ => None,
+            }
+        };
+        let k = rest.iter().position(|c| open(c).is_some())?;
+        let lo_open = open(&rest.remove(k))?;
+        let tail = SetE::Interval { lo: Expr::Var(start.into()), hi: Expr::Num(f64::INFINITY), lo_open, hi_open: true };
+        out.push((n, SetE::Inter(Box::new(r), Box::new(tail))));
+    }
+    if out.is_empty() {
+        return None;
+    }
+    let body = match rest.len() {
+        0 => (**claim).clone(),
+        1 => Formula::Implies(Box::new(rest.remove(0)), claim.clone()),
+        _ => Formula::Implies(Box::new(Formula::And(rest)), claim.clone()),
+    };
+    Some(out.into_iter().rev().fold(body, |g, (n, r)| Formula::Quant { exists: false, var: n, range: Some(Box::new(r)), body: Box::new(g) }))
 }
 
 /// $n\ge N$・$n>N$ の整数の範囲か

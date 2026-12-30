@@ -22,9 +22,11 @@ use crate::parser::Expr;
 use crate::views::set_of_sets::{bare, braced, matching, outside, split};
 
 mod analysis;
+mod curves;
 mod formulas;
 mod graphs;
 mod matrices;
+mod regions;
 mod things;
 mod vectors;
 
@@ -145,7 +147,7 @@ fn ending(rest: &str) -> (String, bool) {
     let mut no = false;
     for (tail, put, not) in [
         ("である", "", false), ("です", "", false), ("ではありません", "", true), ("でありません", "", true), ("ではない", "", true), ("でない", "", true), ("じゃない", "", true),
-        ("しない", "する", true), ("しません", "する", true), ("します", "する", false), ("している", "する", false), ("とらない", "とる", true), ("もたない", "もつ", true), ("持たない", "もつ", true), ("持つ", "もつ", false),
+        ("できない", "できる", true), ("できません", "できる", true), ("しない", "する", true), ("しません", "する", true), ("します", "する", false), ("している", "する", false), ("とらない", "とる", true), ("もたない", "もつ", true), ("持たない", "もつ", true), ("持つ", "もつ", false),
         ("上にない", "上にある", true), ("上にはない", "上にある", true), ("上にあります", "上にある", false), ("なさない", "なす", true), ("張らない", "張る", true), ("含まれない", "含まれる", true), ("属さない", "属する", true), ("交わらない", "交わる", true),
     ] {
         // 「0 でない」は値の主張なので、値の側で読む
@@ -166,7 +168,7 @@ fn ending(rest: &str) -> (String, bool) {
 /// 文を分ける。`は` が先、無ければ `が`、英語の is・are
 fn sentences(t: &str) -> Vec<Said<'_>> {
     let mut out = Vec::new();
-    for by in ['は', 'が'] {
+    for by in ['は', 'が', 'も'] {
         for (k, c) in outside(t, |c| c == by) {
             let (rest, no) = ending(&t[k + c.len_utf8()..]);
             out.push(Said { subject: t[..k].trim(), word: tight(&rest), rest, no });
@@ -268,6 +270,15 @@ impl<'a> Sheet<'a> {
         self.scope.iter().rev().find(|(n, _)| n == name).map(|x| x.1.as_str())
     }
 
+    /// 宣言の行 `A,B∈M_2(ℝ)` の、その名前の範囲（行列・ベクトルの空間だけ）
+    fn declared(&self, name: &str) -> Option<String> {
+        self.page.lines.iter().find_map(|l| {
+            let (names, range) = l.split_once('∈')?;
+            let space = range.trim_start().starts_with(['M', 'ℝ', 'ℂ']) && matches!(Self::kind_in(range), Kind::Matrix(..) | Kind::Vector(_));
+            (space && split(names, |c| c == ',').iter().any(|n| name_of(n).as_deref() == Some(name))).then(|| range.trim().to_string())
+        })
+    }
+
     /// 決めていない文字を `n` 個（`avoid` の式にも出てこないもの）
     fn fresh(&self, from: &[&str], n: usize, avoid: &[&str]) -> Result<Vec<String>, String> {
         let used: Vec<String> = avoid.iter().filter_map(|t| Scan::new(t)).flat_map(|s| s.names()).collect();
@@ -312,14 +323,18 @@ impl<'a> Sheet<'a> {
         if let Some(r) = name_of(t).and_then(|n| self.bound(&n).map(str::to_string)) {
             return Self::kind_in(&r);
         }
+        if let Some(r) = name_of(t).filter(|n| self.page.free(n)).and_then(|n| self.declared(&n)) {
+            return Self::kind_in(&r);
+        }
         let set = |t: &str| braced(t).is_some() || matches!(tight(t).as_str(), "∅" | "ℝ" | "ℚ" | "ℤ" | "ℕ" | "ℂ") || ["@span", "@ker", "@im", "{ker}", "{im}"].iter().any(|h| t.starts_with(h));
         let row = name_of(t).and_then(|n| self.row(&n));
         if set(t) || row.is_some_and(|r| set(&r)) {
             return Kind::Set;
         }
         let names = Scan::new(t).map(|s| s.names()).unwrap_or_default();
-        // 動く文字を含む式: 種類の分かる文字から
-        let moving: Vec<Kind> = names.iter().filter_map(|n| self.bound(n)).map(Self::kind_in).collect();
+        // 動く文字・宣言した文字を含む式: 種類の分かる文字から
+        let ranges: Vec<String> = names.iter().filter_map(|n| self.bound(n).map(str::to_string).or_else(|| self.declared(n).filter(|_| self.page.free(n)))).collect();
+        let moving: Vec<Kind> = ranges.iter().map(|r| Self::kind_in(r)).collect();
         if !moving.is_empty() {
             let pick = |f: fn(&Kind) -> bool| moving.iter().find(|k| f(k)).cloned();
             return pick(|k| matches!(k, Kind::Vector(_))).or_else(|| pick(|k| matches!(k, Kind::Matrix(..)))).unwrap_or(Kind::Number);
@@ -375,6 +390,31 @@ impl<'a> Sheet<'a> {
         type Family = fn(&mut Sheet, &Said) -> Text;
         const FAMILIES: [Family; 5] = [matrices::read, vectors::read, graphs::read, things::read, analysis::read];
         for s in sentences(t) {
+            // 「A は正定値でも負定値でもない」「A は正定値と負定値のどちらでもない」は、どの言葉も当てはまらない
+            let none = s.word.strip_suffix("でもない").map(|w| match w.strip_suffix("のどちら").or_else(|| w.strip_suffix("のいずれ")) {
+                Some(w) => w.split(['と', '、', ',']).map(str::to_string).collect::<Vec<_>>(),
+                None => w.split("でも").map(|w| w.trim_matches(['、', ',']).to_string()).collect(),
+            });
+            if let Some(words) = none.filter(|v| v.len() > 1 && v.iter().all(|w| !w.is_empty())) {
+                let whole = std::mem::replace(&mut self.whole, false);
+                let mut parts = Vec::new();
+                for w in &words {
+                    let one = Said { subject: s.subject, rest: w.clone(), word: w.clone(), no: false };
+                    match FAMILIES.iter().find_map(|f| f(self, &one).transpose()) {
+                        Some(Ok(p)) => parts.push(format!("(¬({p}))")),
+                        Some(Err(e)) => {
+                            self.whole = whole;
+                            return Err(e);
+                        }
+                        None => break,
+                    }
+                }
+                self.whole = whole;
+                if parts.len() == words.len() {
+                    return Ok(Some(parts.join("∧")));
+                }
+                continue;
+            }
             // 「A は対称かつ正則」「A は対称行列だが、直交行列でない」
             let joined = ["であるが、", "であるが", "だが、", "だが", "であり、", "であり", "で、"].iter().fold(s.word.clone(), |t, w| t.replace(w, "かつ"));
             let both: Vec<&str> = joined.split("かつ").filter(|w| !w.is_empty()).collect();
@@ -409,11 +449,54 @@ impl<'a> Sheet<'a> {
         Ok(None)
     }
 
+    /// 「A が対称行列ならば A^2 も（対称行列）」「AB=BA のとき …」を ⇒ に。「も」で終わる文の述語は、前の文と同じ
+    fn implied(&mut self, t: &str) -> Text {
+        const WORDS: [&str; 8] = ["であるならば", "ならば", "であれば", "であるとき", "のとき", "なら", " implies ", " then "];
+        let Some((k, w)) = WORDS.iter().filter_map(|w| t.find(w).map(|k| (k, *w))).min_by_key(|(k, w)| (*k, usize::MAX - w.len())) else { return Ok(None) };
+        // 言葉が括弧の中なら、中の文で読む
+        if t[..k].matches(['(', '⦃', '⟦', '[']).count() != t[..k].matches([')', '⦄', '⟧', ']']).count() {
+            return Ok(None);
+        }
+        let first = t[..k].trim().trim_start_matches("if ").trim();
+        let second = t[k + w.len()..].trim().trim_start_matches(['、', ',']).trim();
+        if first.is_empty() || second.is_empty() {
+            return Ok(None);
+        }
+        let second = match cut(second, &["も", "もそう", "もそうである"]) {
+            Some(subject) => match sentences(first).into_iter().next() {
+                Some(s) => format!("{subject} は {}{}", s.rest, if s.no { "ではない" } else { "" }),
+                None => return Ok(None),
+            },
+            None => second.to_string(),
+        };
+        let whole = std::mem::replace(&mut self.whole, false);
+        let parts = self.walk(first).and_then(|a| Ok((a, self.walk(&second)?)));
+        self.whole = whole;
+        let (a, b) = parts?;
+        if a.is_none() && b.is_none() {
+            return Ok(None);
+        }
+        // どちらかに読めない言葉が残れば、ほかの段で
+        let (a, b) = (a.unwrap_or_else(|| first.to_string()), b.unwrap_or(second));
+        if [&a, &b].iter().any(|p| p.contains(JAPANESE)) {
+            return Ok(None);
+        }
+        Ok(Some(format!("({a})⇒({b})")))
+    }
+
     /// 文の中の、言葉の所を書き直す
     fn walk(&mut self, text: &str) -> Text {
         let t = text.trim();
         if t.starts_with('(') && matching(t) == Some(t.len() - 1) {
             return Ok(self.walk(&t[1..t.len() - 1])?.map(|x| format!("({x})")));
+        }
+        if self.whole && self.scope.is_empty() && (t.starts_with('@') || t.starts_with('¬')) {
+            if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
+                return Ok(Some(self.walk(&x)?.unwrap_or(x)));
+            }
+            if let Some(x) = analysis::unknowns(self, t)? {
+                return Ok(Some(x));
+            }
         }
         if let Some(rest) = t.strip_prefix('¬') {
             let whole = std::mem::replace(&mut self.whole, false);
@@ -437,6 +520,17 @@ impl<'a> Sheet<'a> {
                 self.scope.pop();
                 return Ok(out?.map(|x| format!("{} {x}", &t[..=end])));
             }
+        }
+        if self.whole && self.scope.is_empty() {
+            if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
+                return Ok(Some(self.walk(&x)?.unwrap_or(x)));
+            }
+            if let Some(x) = analysis::unknowns(self, t)? {
+                return Ok(Some(x));
+            }
+        }
+        if let Some(x) = self.implied(t)? {
+            return Ok(Some(x));
         }
         if let Some(x) = self.sentence(t)? {
             return Ok(Some(x));
@@ -501,7 +595,7 @@ fn denied(text: String, no: bool) -> String {
 
 /// 言葉か、直す形の記号があるかを、字の並びだけで見る
 fn about(l: &str) -> bool {
-    l.contains(['は', 'が', '∥']) || l.contains(" is") || l.contains(" are") || formulas::about(l)
+    l.contains(['は', 'が', '∥', '∼']) || l.contains("なら") || l.contains(" is") || l.contains(" are") || l.contains('\'') || curves::about(l) || l.contains("@intset((") || formulas::about(l)
 }
 
 /// 一覧 `src`（改行区切り）とこれから読む行 `rows` を書き直す

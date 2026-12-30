@@ -116,6 +116,9 @@ pub(crate) fn vanishes(t: &Term, letters: &[&str]) -> bool {
     if t.is_number() {
         return ball::is_zero(t, &mut Vec::new()) == Some(true);
     }
+    if crate::exact::radical_identity::zero(t) {
+        return true;
+    }
     let shown = |t: &Term| t.is_zero() || letters.iter().any(|v| zero_test::is_zero(t, v) == Verdict::Zero);
     let t = commands::expand(t);
     shown(&t) || {

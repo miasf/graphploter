@@ -129,7 +129,10 @@ fn local(page: &Page, line: &str) -> Result<Option<String>, String> {
     };
     let head = inside(head);
     let Some(name) = crate::views::set_of_sets::name_of(head.split_once('(').map_or(head, |(f, _)| f)) else { return Ok(None) };
-    let Some((args, _)) = page.function(&name).filter(|(a, _)| a.len() == 1) else { return Ok(None) };
+    let Some((args, _)) = page.function(&name) else { return Ok(None) };
+    if args.len() > 1 {
+        return Ok(plane(page, &name, &args, place, smooth, negated));
+    }
     let at = match place.split_once('=') {
         Some((x, a)) if x.trim() == args[0] => a.trim(),
         Some(_) => return Ok(None),
@@ -156,6 +159,60 @@ fn local(page: &Page, line: &str) -> Result<Option<String>, String> {
         _ => return Ok(None),
     };
     Ok(Some(verdict(truth != negated, why)))
+}
+
+/// 2 変数・3 変数の関数の、1 点での連続と（全）微分可能:
+/// $\lim_{h\to0}\frac{\lvert f(a+h)-f(a)-\nabla f(a)\cdot h\rvert}{\lvert h\rvert}=0$
+fn plane(page: &Page, name: &str, args: &[String], place: &str, smooth: bool, negated: bool) -> Option<String> {
+    let place = match place.split_once('=') {
+        Some((v, a)) => {
+            let same = v.trim().strip_prefix('(')?.strip_suffix(')')?.split(',').map(str::trim).eq(args.iter().map(String::as_str));
+            if !same {
+                return None;
+            }
+            a.trim()
+        }
+        None => place.trim_start_matches('点').trim(),
+    };
+    let inner = place.strip_prefix('(')?.strip_suffix(')')?;
+    let at = crate::views::set_of_sets::split(inner, |c| c == ',');
+    if at.len() != args.len() || args.len() > 3 || inner.contains(['∈', '∞', '⦃', '[']) {
+        return None;
+    }
+    let taken: Vec<String> = at.iter().flat_map(|a| names(a)).collect();
+    let steps: Vec<&str> = ["h", "k", "s", "t", "u", "v"].into_iter().filter(|v| page.free(v) && *v != name && !taken.iter().any(|n| n == v)).take(args.len()).collect();
+    if steps.len() < args.len() {
+        return None;
+    }
+    let f = crate::views::written(name);
+    let shown = crate::expand::screen_name(name);
+    let here = format!("{f}({})", at.join(","));
+    let moved = |on: &dyn Fn(usize) -> bool| format!("{f}({})", at.iter().zip(&steps).enumerate().map(|(k, (a, h))| if on(k) { format!("({a})+{h}") } else { a.to_string() }).collect::<Vec<_>>().join(","));
+    let all = format!("({}),({})", steps.join(","), vec!["0"; steps.len()].join(","));
+    let Some(Found::Value(own)) = value(page, &here) else { return None };
+    if !smooth {
+        let (truth, why) = match value(page, &format!("@mlim({all}) ({}-{here})", moved(&|_| true)))? {
+            Found::Value(v) => (crate::exact::values::real_sign(&v)? == 0, format!("極限と値の差は {} です", words(&neat(&v)))),
+            Found::Nothing(why) => (false, format!("極限がありません。{why}")),
+        };
+        return Some(verdict(truth != negated, why));
+    }
+    let mut slopes = Vec::new();
+    for (k, h) in steps.iter().enumerate() {
+        match value(page, &format!("@lim({h},0) (({}-{here})/({h}))", moved(&|j| j == k)))? {
+            Found::Value(v) => slopes.push(neat(&v)),
+            Found::Nothing(why) => return Some(verdict(negated, format!("{} についての偏微分係数がありません。{why}", crate::expand::screen_name(&args[k])))),
+        }
+    }
+    let _ = own;
+    let linear: String = slopes.iter().zip(&steps).map(|(p, h)| format!("-({})*{h}", text(p))).collect();
+    let size = steps.iter().map(|h| format!("{h}^(2)")).collect::<Vec<_>>().join("+");
+    let slope = slopes.iter().map(words).collect::<Vec<_>>().join(", ");
+    let (truth, why) = match value(page, &format!("@mlim({all}) ((abs({}-{here}{linear}))/(sqrt({size})))", moved(&|_| true)))? {
+        Found::Value(v) => (crate::exact::values::real_sign(&v)? == 0, format!("偏微分係数は ({slope})、一次近似との差を |h| で割った極限は {} です", words(&neat(&v)))),
+        Found::Nothing(why) => (false, format!("偏微分係数は ({slope}) ですが、一次近似との差を |h| で割ったものは 0 に近づきません（{shown} の極限: {why}）")),
+    };
+    Some(verdict(truth != negated, why))
 }
 
 pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {

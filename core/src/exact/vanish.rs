@@ -106,8 +106,14 @@ pub(crate) fn vanishes(t: &Term) -> bool {
     vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero)) || super::exp_poly::zero(t)
 }
 
-fn zero(t: &Term, a: &Assumptions) -> bool {
-    vanishes(t) || !t.is_number() && simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term.is_zero()
+/// 式の計算だけで（簡約の段の前に）0 と示せるか
+fn plainly(t: &Term) -> bool {
+    vanishes(t) || super::radical_identity::zero(t)
+}
+
+/// 簡約して 0 になるか
+fn reduces(t: &Term, a: &Assumptions) -> bool {
+    !t.is_number() && simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term.is_zero()
 }
 
 /// スライダーの今の値を入れた式。値が実数の有限の数でなければ None
@@ -125,17 +131,29 @@ pub(crate) fn at_sliders(t: &Term, params: &Params) -> Option<Term> {
 
 /// 式 `t` が恒等的に 0 か。`guard` は、外れる点で実数の値を持っていてほしい式（元の関数。定義域の外の点を反例にしない）
 pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zero {
-    if zero(t, a) {
+    if plainly(t) {
         return Zero::Always(false);
     }
-    let Some(now) = at_sliders(t, params) else { return Zero::Unknown };
-    if now != *t && zero(&now, a) {
-        return Zero::Always(true);
+    let Some(now) = at_sliders(t, params) else { return if reduces(t, a) { Zero::Always(false) } else { Zero::Unknown } };
+    if now != *t && plainly(&now) {
+        return if reduces(t, a) { Zero::Always(false) } else { Zero::Always(true) };
     }
-    let guard: Option<Vec<Term>> = guard.iter().map(|g| at_sliders(g, params)).collect();
-    let Some(guard) = guard else { return Zero::Unknown };
+    // 外れる点は、時間のかかる簡約より先に探す（簡約が仕事の量を使い切ると、点の値も計算できない）
+    if let Some(guard) = guard.iter().map(|g| at_sliders(g, params)).collect::<Option<Vec<Term>>>() {
+        if let Some(found) = outside(&now, a, &guard) {
+            return found;
+        }
+    }
+    if reduces(t, a) {
+        return Zero::Always(false);
+    }
+    if now != *t && reduces(&now, a) { Zero::Always(true) } else { Zero::Unknown }
+}
+
+/// 0 でない点
+fn outside(now: &Term, a: &Assumptions, guard: &[Term]) -> Option<Zero> {
     let mut vars = Vec::new();
-    std::iter::once(&now).chain(&guard).for_each(|t| super::solve::collect_syms(t, &mut vars));
+    std::iter::once(now).chain(guard).for_each(|t| super::solve::collect_syms(t, &mut vars));
     vars.sort();
     vars.dedup();
     // 読みやすい小さな整数の点を先に
@@ -157,12 +175,12 @@ pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zer
         if !guard.iter().all(|g| at(g).is_some_and(|b| b.to_f64().1.abs() < 1e-30)) {
             continue;
         }
-        let Some(v) = at(&now) else { continue };
+        let Some(v) = at(now) else { continue };
         if !v.contains_zero() && v.to_f64().1.abs() < 1e-30 {
-            return Zero::Never(point, v.to_f64().0);
+            return Some(Zero::Never(point, v.to_f64().0));
         }
     }
-    Zero::Unknown
+    None
 }
 
 /// 外れる点の文「(x, t) = (1, 2)」

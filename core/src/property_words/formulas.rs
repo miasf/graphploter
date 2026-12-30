@@ -13,7 +13,7 @@ use super::*;
 
 /// この段が見る記号があるか（字の並びだけ）
 pub(super) fn about(l: &str) -> bool {
-    l.contains(['∥', '∦']) || l.contains("P(") || l.contains("gcd(") || l.contains('_') && l.contains('∧') || l.contains("@exists(") && (l.contains("^(") || l.contains('⊆')) || l.contains("@forall(") && l.contains('⊆') || l.contains('≠') && l.contains('∧')
+    l.contains(['∥', '∦']) || l.contains("@dim") || l.contains("{null}") || l.contains("P(") || l.contains("gcd(") || l.contains('_') && l.contains('∧') || l.contains("@exists(") && (l.contains("^(") || l.contains('⊆')) || l.contains("@forall(") && l.contains('⊆') || l.contains('≠') && l.contains('∧')
 }
 
 /// ∀・∃ で始まる文
@@ -29,6 +29,11 @@ pub(super) fn quantified(sheet: &mut Sheet, t: &str) -> Text {
     if !some || !inside.contains('∈') {
         return Ok(None);
     }
+    if sheet.whole && sheet.scope.is_empty() {
+        if let Some(x) = matrices::conjugate(sheet, t)? {
+            return Ok(Some(x));
+        }
+    }
     let Some((k, range)) = inside.split_once('∈') else { return Ok(None) };
     let Some(k) = name_of(k).filter(|_| tight(range) == "ℕ") else { return Ok(None) };
     let Some((l, r)) = bare(body).split_once('=').filter(|(_, r)| matches!(tight(r).as_str(), "O" | "0")) else { return Ok(None) };
@@ -42,6 +47,46 @@ pub(super) fn quantified(sheet: &mut Sheet, t: &str) -> Text {
     }
     sheet.note(format!("{n} 次の行列では、{0}^{k} = O となる {k} があることは {0}^{n} = O と同じです", show(m)));
     Ok(Some(format!("{}^({n})=O", wrap(m))))
+}
+
+/// `@dim ⦃Ax∣x∈ℝ^(n)⦄` は像の次元、`{null} A` は退化次数
+fn images(sheet: &mut Sheet, t: &str) -> Option<String> {
+    if let Some(k) = t.find("{null}") {
+        let rest = t[k + "{null}".len()..].trim_start();
+        let end = rest.find(|c: char| matches!(c, '=' | '+' | '<' | '>' | '≠' | '≤' | '≥' | '∧' | ')')).unwrap_or(rest.len());
+        let (m, after) = rest.split_at(end);
+        if !t.contains('⦃') && !after.contains("@ker") && clean(m) && matches!(sheet.kind(m), Kind::Matrix(..)) && !sheet.page.taken("null") {
+            sheet.note(format!("null {0} は、退化次数 dim ker {0} と読みました", show(m)));
+            return Some(format!("{}@dim (@ker {}){after}", &t[..k], wrap(m)));
+        }
+    }
+    let k = t.find("@dim")? + "@dim".len();
+    let rest = t[k..].trim_start();
+    let at = t.len() - rest.len();
+    // @dim ⦃…⦄ と、⦃…⦄ で決めた名前
+    let (set, end) = if rest.starts_with('⦃') {
+        let end = matching(rest)? + '⦄'.len_utf8();
+        (rest[..end].to_string(), end)
+    } else {
+        let end = rest.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        (sheet.row(&name_of(&rest[..end])?)?, end)
+    };
+    let inner = braced(set.trim())?;
+    let written = |x: String| Some(format!("{}{x}{}", &t[..at], &rest[end..]));
+    let [point, cond] = split(inner, |c| c == '∣')[..] else { return None };
+    let (v, range) = cond.split_once('∈').filter(|(_, r)| clean(r) && !r.contains(['=', '<', '>']))?;
+    let v = name_of(v)?;
+    let whole = tight(range).split('×').all(|p| p == "[-∞,∞]" || p == "ℝ") || tight(range).starts_with("ℝ^(");
+    let Kind::Vector(n) = Sheet::kind_in(range) else { return None };
+    let s = Scan::new(point)?;
+    let last = s.len_tokens().checked_sub(1)?;
+    let alone = s.uses(&v).collect::<Vec<_>>() == [last];
+    let m = s.chars(0, s.start(last)).trim().trim_end_matches('*').trim().to_string();
+    if !whole || !alone || m.is_empty() || !matches!(sheet.kind(&m), Kind::Matrix(_, c) if c == n) {
+        return None;
+    }
+    sheet.note(format!("{{{0}{1} ∣ {1} ∈ ℝ^{n}}} は、{0} の像です", show(&m), show(&v)));
+    written(format!("(Im {})", wrap(&m)))
 }
 
 /// 決めていない確率 `P(…)`（中身は、行で決めた有限集合とその演算）
@@ -92,6 +137,17 @@ pub(super) fn read(sheet: &mut Sheet, t: &str) -> Text {
         let pair = format!("{a},{b}");
         let said = Said { subject: &pair, rest: "平行".into(), word: "平行".into(), no: false };
         return Ok(vectors::read(sheet, &said)?.map(|x| denied(x, no)));
+    }
+    if let Some(x) = images(sheet, t) {
+        return Ok(Some(x));
+    }
+    // 決めた行列どうしの A ∼ B は相似（∼ を関係・分布として決めた一覧では、そちら）
+    if let ([(k, _)], true) = (outside(t, |c| c == '∼').as_slice(), !sheet.page.lines.iter().any(|l| l.contains('∼'))) {
+        let (a, b) = (t[..*k].trim(), t[k + '∼'.len_utf8()..].trim());
+        if clean(a) && clean(b) && [a, b].iter().all(|m| matches!(sheet.kind(m), Kind::Matrix(r, c) if r == c && r > 1)) {
+            let items = format!("{a},{b}");
+            return matrices::read(sheet, &Said { subject: &items, rest: "相似".into(), word: "相似".into(), no: false });
+        }
     }
     // 「A と B は互いに素」は、画面から gcd(A,B)=1 で届く。集合なら、共通部分が空
     if let Some((a, b, sign)) = coprime(t) {
@@ -153,7 +209,7 @@ fn coprime(t: &str) -> Option<(String, String, &'static str)> {
 /// 行列の成分の等式だけを「かつ」でつないだ文
 fn entry_claims(sheet: &Sheet, t: &str) -> Option<String> {
     let parts = split(t, |c| c == '∧');
-    if parts.len() < 2 || !t.contains('_') || !sheet.whole {
+    if parts.len() < 2 || !t.contains('_') || !sheet.whole || !outside(t, |c| matches!(c, '⇒' | '⇔' | '∨')).is_empty() {
         return None;
     }
     let entry = |p: &&str| {

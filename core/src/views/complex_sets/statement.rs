@@ -38,7 +38,7 @@ impl Found {
 }
 
 /// 点の名前と、座標の番号の間の印（[`spread`]）
-const AXIS: char = '‿';
+pub(super) const AXIS: char = '‿';
 
 /// 点の集合を動く ∀p ∈ A・∃p ∈ A（A は複素数の座標のある点の集合）を、座標の並びの量化に開く
 fn spread(f: &Formula) -> Formula {
@@ -685,12 +685,23 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     if !(judge::quantified(&f) && (mentions(&f) || region::mentions_i(&f)) || deep) {
         return None;
     }
+    // 行列・ベクトルの式（単位行列 I・転置の印もここで無くなる）は成分に開く
+    let f = super::homogeneous::opened(&f, params);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     if free.iter().any(|v| !params.contains_key(v) && !judge::settled(v, params)) {
         return None;
     }
     crate::views::note_sliders(source, params);
+    // 「0 でない v で Mv = 0」は行列式の条件に
+    let mut f = f;
+    if let Some(g) = super::homogeneous::solved(&f) {
+        crate::expand::add_note("連立一次方程式 Mv = 0 に 0 でない解 v があることは、det M = 0 と同じです");
+        f = g;
+    }
+    if std::env::var_os("DF2").is_some() {
+        eprintln!("{f:?}");
+    }
     if formal(&f, params) {
         return judge::report(Answer::Known(true, Vec::new()), &[], params);
     }

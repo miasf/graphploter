@@ -70,6 +70,16 @@ pub(crate) fn multiplied(point: &Expr, cond: &Formula, params: &Params) -> bool 
     })
 }
 
+/// 集合 {点 ∣ 条件} の動く文字に、ベクトルがあるか（名前なら、その定義）
+pub(crate) fn moves_vectors(s: &SetE, params: &Params) -> bool {
+    match s {
+        SetE::Named(n) => crate::expand::set_def(n).is_some_and(|d| !matches!(d, SetE::Named(_)) && moves_vectors(&d, params)),
+        SetE::Builder { point, cond } => moving(point, cond, params).is_some_and(|(_, kinds)| kinds.contains(&Kind::Vector)),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) => moves_vectors(a, params) || moves_vectors(b, params),
+        _ => false,
+    }
+}
+
 /// 自作の関数を開いた式（動く文字がベクトルかどうかを、中の使われ方で見るため）
 fn opened(e: &Expr, depth: usize) -> Expr {
     e.rewrite(&|x| match x {

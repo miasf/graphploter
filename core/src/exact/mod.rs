@@ -10,6 +10,7 @@
 
 pub mod algebraic;
 pub(crate) mod radical_field;
+pub(crate) mod radical_identity;
 pub mod angles;
 pub mod assume;
 pub mod ball;
