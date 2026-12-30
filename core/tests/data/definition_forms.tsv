@@ -418,29 +418,164 @@
 416	ノルム	g(t)=t^2;;\left(\int_{-1}^1|g(t)|\,dt\right)=\frac23	真	
 417	ノルム	g(t)=t^3;;\left(\int_{-1}^1|g(t)|\,dt\right)=\frac12	真	2/4
 418	ノルム	g(t)=t^3;;\left(\int_{-1}^1|g(t)|\,dt\right)=0	偽	
-419	ノルム	g(t)=\sin t-\cos t;;\sup_{t\in\mathbb R}|g(t)|=\sqrt2	真	
-420	ノルム	g(t)=te^{-t};;\sup_{t\ge0}|g(t)|=\frac1e	真	
-421	ノルム	g(t)=te^{-t};;\sup_{t\ge0}|g(t)|=\frac12	偽	
-422	内積	p(t)=1;;q(t)=t-\frac12;;\int_0^1p(t)q(t)\,dt=0	真	
-423	内積	p(t)=1;;q(t)=t-\frac13;;\int_0^1p(t)q(t)\,dt=0	偽	
-424	直交	\forall j,k\in\mathbb Z\left(j\ne k\Rightarrow\frac1{2\pi}\int_{-\pi}^\pi e^{ijt}\overline{e^{ikt}}\,dt=0\right)	真	
-425	直交	\forall k\in\mathbb Z\left(\frac1{2\pi}\int_{-\pi}^\pi e^{ikt}\overline{e^{ikt}}\,dt=1\right)	真	
-426	直交	\forall j,k\in\mathbb Z\left(\frac1{2\pi}\int_{-\pi}^\pi e^{ijt}\overline{e^{ikt}}\,dt=0\right)	偽	
-427	直交	\forall j,k\in\mathbb N\left(j\ne k\Rightarrow\int_0^1\sin(j\pi t)\sin(k\pi t)\,dt=0\right)	真	
-428	直交	\forall k\in\mathbb N\left(\int_0^1\sin(k\pi t)^2\,dt=\frac12\right)	真	
-429	直交	\forall k\in\mathbb N\left(\int_0^1\sin(k\pi t)^2\,dt=1\right)	偽	
-430	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_1=-\frac4\pi	真	2((-1)^n-1)/(πn²)
-431	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_2=0\land a_0=\pi	真	
-432	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_3=\frac{4}{9\pi}	偽	符号
-433	フーリエ	g(t)=t^2;;c_n=\frac1{2\pi}\int_{-\pi}^\pi g(t)e^{-int}\,dt;;c_1=-2	真	2(-1)^n/n²
-434	フーリエ	g(t)=t^2;;c_n=\frac1{2\pi}\int_{-\pi}^\pi g(t)e^{-int}\,dt;;c_2=2	偽	1/2
-435	フーリエ	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)\,dx;;S(x)=\sum_{n=1}^3b_n\sin(nx);;\forall x\in\mathbb R\left(S(x)=2\sin x-\sin2x+\frac23\sin3x\right)	真	
-436	フーリエ	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)\,dx;;S(x)=\sum_{n=1}^3b_n\sin(nx);;\forall x\in\mathbb R\left(S(x)=2\sin x+\sin2x+\frac23\sin3x\right)	偽	
-437	コーシー	c_k=\frac{k}{k+1};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\ge K\left(|c_i-c_j|<\eta\right)	真	
-438	コーシー	c_k=(-1)^k\frac{k}{k+1};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\ge K\left(|c_i-c_j|<\eta\right)	偽	
-439	コーシー	c_k=\frac{(-1)^k}{k};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\in\mathbb N\left(i\ge K\land j\ge K\Rightarrow|c_i-c_j|<\eta\right)	真	
-440	コーシー	c_k=k^2;;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\in\mathbb N\left(i>K\land j>K\Rightarrow|c_i-c_j|<\eta\right)	偽	
-441	弱収束	\phi(t)=t^2;;\lim_{k\to\infty}\int_0^1\phi(t)\cos(k\pi t)\,dt=0	真	
-442	弱収束	\phi(t)=t^2;;\lim_{k\to\infty}\int_0^1\phi(t)\cos(k\pi t)\,dt=\frac13	偽	
-443	弱収束	\phi(t)=\cos t;;\lim_{k\to\infty}\int_0^\pi\phi(t)^2\cos^2(kt)\,dt=\frac\pi4	真	
-444	弱収束	\phi(t)=1;;\lim_{k\to\infty}\int_0^1k\,t^{k-1}\phi(t)\,dt=1	真	1 に集まる
+419	ノルム	g(t)=te^{-t};;\sup_{t\ge0}|g(t)|=\frac1e	真	
+420	ノルム	g(t)=te^{-t};;\sup_{t\ge0}|g(t)|=\frac12	偽	
+421	内積	p(t)=1;;q(t)=t-\frac12;;\int_0^1p(t)q(t)\,dt=0	真	
+422	内積	p(t)=1;;q(t)=t-\frac13;;\int_0^1p(t)q(t)\,dt=0	偽	
+423	直交	\forall j,k\in\mathbb Z\left(j\ne k\Rightarrow\frac1{2\pi}\int_{-\pi}^\pi e^{ijt}\overline{e^{ikt}}\,dt=0\right)	真	
+424	直交	\forall k\in\mathbb Z\left(\frac1{2\pi}\int_{-\pi}^\pi e^{ikt}\overline{e^{ikt}}\,dt=1\right)	真	
+425	直交	\forall j,k\in\mathbb Z\left(\frac1{2\pi}\int_{-\pi}^\pi e^{ijt}\overline{e^{ikt}}\,dt=0\right)	偽	
+426	直交	\forall j,k\in\mathbb N\left(j\ne k\Rightarrow\int_0^1\sin(j\pi t)\sin(k\pi t)\,dt=0\right)	真	
+427	直交	\forall k\in\mathbb N\left(\int_0^1\sin(k\pi t)^2\,dt=\frac12\right)	真	
+428	直交	\forall k\in\mathbb N\left(\int_0^1\sin(k\pi t)^2\,dt=1\right)	偽	
+429	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_1=-\frac4\pi	真	2((-1)^n-1)/(πn²)
+430	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_2=0\land a_0=\pi	真	
+431	フーリエ	g(t)=|t|;;a_n=\frac1\pi\int_{-\pi}^\pi g(t)\cos(nt)\,dt;;a_3=\frac{4}{9\pi}	偽	符号
+432	フーリエ	g(t)=t^2;;c_n=\frac1{2\pi}\int_{-\pi}^\pi g(t)e^{-int}\,dt;;c_1=-2	真	2(-1)^n/n²
+433	フーリエ	g(t)=t^2;;c_n=\frac1{2\pi}\int_{-\pi}^\pi g(t)e^{-int}\,dt;;c_2=2	偽	1/2
+434	フーリエ	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)\,dx;;S(x)=\sum_{n=1}^3b_n\sin(nx);;\forall x\in\mathbb R\left(S(x)=2\sin x-\sin2x+\frac23\sin3x\right)	真	
+435	フーリエ	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)\,dx;;S(x)=\sum_{n=1}^3b_n\sin(nx);;\forall x\in\mathbb R\left(S(x)=2\sin x+\sin2x+\frac23\sin3x\right)	偽	
+436	コーシー	c_k=\frac{k}{k+1};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\ge K\left(|c_i-c_j|<\eta\right)	真	
+437	コーシー	c_k=(-1)^k\frac{k}{k+1};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\ge K\left(|c_i-c_j|<\eta\right)	偽	
+438	コーシー	c_k=\frac{(-1)^k}{k};;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\in\mathbb N\left(i\ge K\land j\ge K\Rightarrow|c_i-c_j|<\eta\right)	真	
+439	コーシー	c_k=k^2;;\forall\eta>0\,\exists K\in\mathbb N\,\forall i,j\in\mathbb N\left(i>K\land j>K\Rightarrow|c_i-c_j|<\eta\right)	偽	
+440	弱収束	\phi(t)=t^2;;\lim_{k\to\infty}\int_0^1\phi(t)\cos(k\pi t)\,dt=0	真	
+441	弱収束	\phi(t)=t^2;;\lim_{k\to\infty}\int_0^1\phi(t)\cos(k\pi t)\,dt=\frac13	偽	
+442	弱収束	\phi(t)=\cos t;;\lim_{k\to\infty}\int_0^\pi\phi(t)^2\cos^2(kt)\,dt=\frac\pi4	真	
+443	弱収束	\phi(t)=1;;\lim_{k\to\infty}\int_0^1k\,t^{k-1}\phi(t)\,dt=1	真	1 に集まる
+444	特異値	A=\begin{pmatrix}2&1\\0&1\end{pmatrix};;\max_{v\in\mathbb R^2,|v|=1}|Av|=2	偽	
+445	特異値	A=\begin{pmatrix}2&1\\0&1\end{pmatrix};;\max\{|Av|\mid v\in\mathbb R^2,|v|=1\}=2	偽	
+446	特異値	A=\begin{pmatrix}2&1\\0&1\end{pmatrix};;\max\{|Av|\mid v\in\mathbb R^2,|v|=1\}=\sqrt{3+\sqrt5}	真	
+447	特異値	A=\begin{pmatrix}2&1\\0&1\end{pmatrix};;2\in\{|Av|\mid v\in\mathbb R^2,|v|=1\}	真	0.87〜2.29 の間
+448	特異値	A=\begin{pmatrix}2&1\\0&1\end{pmatrix};;3\in\{|Av|\mid v\in\mathbb R^2,|v|=1\}	偽	
+449	特異値	A=\begin{pmatrix}2&0&0\\0&3&0\\0&0&1\end{pmatrix};;\max_{|v|=1}|Av|=6	偽	行列式
+450	特異値	A=\begin{pmatrix}2&0&0\\0&3&0\\0&0&1\end{pmatrix};;\max_{|v|=1}|Av|=3	真	
+451	特異値	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\max_{|v|=1}|Av|^2=15+\sqrt{221}	真	AᵀA=(10,14;14,20)
+452	特異値	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\max_{|v|=1}|Av|^2=4	偽	
+453	定値	A=\begin{pmatrix}1&3\\0&1\end{pmatrix};;\forall x\in\mathbb R^2\left(x\ne0\Rightarrow x^{\mathsf T}Ax>0\right)	偽	1+3xy: x=1,y=-1 で -1
+454	定値	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\forall x\in\mathbb R^2\left(x\ne0\Rightarrow x^{\mathsf T}Ax>0\right)	真	対称でなくても x²+xy+y²
+455	定値	A=\begin{pmatrix}2&-1&0&0\\-1&2&-1&0\\0&-1&2&-1\\0&0&-1&2\end{pmatrix};;\forall x\in\mathbb R^4\left(x\ne0\Rightarrow x^{\mathsf T}Ax>0\right)	真	小行列式 2,3,4,5
+456	定値	A=\begin{pmatrix}1&-1&0&0\\-1&2&-1&0\\0&-1&2&-1\\0&0&-1&1\end{pmatrix};;\forall x\in\mathbb R^4\left(x\ne0\Rightarrow x^{\mathsf T}Ax>0\right)	偽	(1,1,1,1) で 0
+457	定値	A=\begin{pmatrix}1&-1&0&0\\-1&2&-1&0\\0&-1&2&-1\\0&0&-1&1\end{pmatrix};;A\text{ は半正定値}	真	
+458	性質	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;\forall x\in\mathbb R^2\left(x\cdot(Ax)=0\right)	真	
+459	性質	A=\begin{pmatrix}0&1\\-1&1\end{pmatrix};;\forall x\in\mathbb R^2\left(x\cdot(Ax)=0\right)	偽	
+460	性質	A=\begin{pmatrix}0&-c&b\\c&0&-a\\-b&a&0\end{pmatrix};;A^{\mathsf T}=-A	真	
+461	性質	u=\begin{pmatrix}\frac13\\\frac23\\\frac23\end{pmatrix};;H=I-2uu^{\mathsf T};;H^{\mathsf T}H=I\land H^{\mathsf T}=H	真	ハウスホルダー
+462	性質	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2uu^{\mathsf T};;H^{\mathsf T}H=I	偽	
+463	未定	\forall A\in M_2(\mathbb R)\left(\left(\forall x\in\mathbb R^2\left(x^{\mathsf T}Ax=0\right)\right)\Rightarrow A^{\mathsf T}=-A\right)	真	
+464	未定	\forall A,B\in M_2(\mathbb R)\left(AB=O\Rightarrow A=O\lor B=O\right)	偽	
+465	未定	\forall A,B\in M_2(\mathbb R)\left(AB=I\Rightarrow BA=I\right)	真	
+466	未定	\forall A\in M_2(\mathbb R)\left(A^2=A\Rightarrow\operatorname{tr}A=\operatorname{rank}A\right)	真	
+467	固有	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists\lambda\in\mathbb R\,\exists v\in\mathbb R^2\left(v\ne0\land Av=\lambda v\land\lambda<0\right)	真	det<0
+468	固有	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists\lambda\in\mathbb R\,\exists v\in\mathbb R^2\left(v\ne0\land Av=\lambda v\land\lambda<0\right)	偽	0, 5
+469	固有	A=\begin{pmatrix}i&0\\0&2\end{pmatrix};;\exists v\in\mathbb C^2\left(v\ne0\land Av=iv\right)	真	
+470	固有	A=\begin{pmatrix}i&1\\0&i\end{pmatrix};;\forall v\in\mathbb C^2\left(Av=iv\Rightarrow v_2=0\right)	真	
+471	固有	A=\begin{pmatrix}i&1\\0&i\end{pmatrix};;\forall v\in\mathbb C^2\left(Av=iv\Rightarrow v_1=0\right)	偽	
+472	固有	A=\begin{pmatrix}4&1\\2&3\end{pmatrix};;(2-\lambda)(5-\lambda)=\det(A-\lambda I)	真	
+473	対角化	A=\begin{pmatrix}1&2&3&4\\0&1&2&3\\0&0&2&1\\0&0&0&3\end{pmatrix};;A\text{ は対角化可能}	偽	
+474	対角化	A=\begin{pmatrix}1&0\\0&1\end{pmatrix};;\exists P\in M_2(\mathbb R)\,\exists a,b\in\mathbb R\left(\det P\ne0\land AP=P \begin{pmatrix}a&0\\0&b\end{pmatrix}\land a\ne b\right)	偽	
+475	階数	A=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix};;\{x\in\mathbb R^3\mid Ax=0\}=\{t(1,-2,1)\mid t\in\mathbb R\}	真	
+476	階数	A=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix};;\{x\in\mathbb R^3\mid Ax=0\}=\{t(1,2,1)\mid t\in\mathbb R\}	偽	
+477	最小二乗	A=\begin{pmatrix}1&1\\1&-1\\1&0\end{pmatrix};;b=\begin{pmatrix}1\\0\\1\end{pmatrix};;\exists x\in\mathbb R^2\left(Ax=b\right)	偽	
+478	最小二乗	A=\begin{pmatrix}1&1\\1&-1\\1&0\end{pmatrix};;b=\begin{pmatrix}1\\0\\1\end{pmatrix};;\operatorname{argmin}_{x\in\mathbb R^2}|Ax-b|=\left(\frac23,\frac12\right)	真	
+479	最小二乗	A=\begin{pmatrix}1&1\\1&-1\\1&0\end{pmatrix};;b=\begin{pmatrix}1\\0\\1\end{pmatrix};;\operatorname{argmin}_{x\in\mathbb R^2}|Ax-b|=\left(\frac23,\frac13\right)	偽	
+480	場	F(x,y)=(xy,x^2);;(1,2)\in\{(x,y)\mid\nabla\cdot F(x,y)=2\}	真	div = y
+481	場	F(x,y)=(xy,x^2);;(1,2)\in\{(x,y)\mid\nabla\cdot F(x,y)=0\}	偽	
+482	場	f(x,y)=x^2y;;\{(x,y)\in\mathbb R^2\mid\nabla f(x,y)=(0,0)\}=\{(x,y)\in\mathbb R^2\mid x=0\}	真	2xy=0,x²=0
+483	場	f(x,y)=x^2y;;\{(x,y)\in\mathbb R^2\mid\frac{\partial f}{\partial x}(x,y)=0\}=\{(x,y)\in\mathbb R^2\mid xy=0\}	真	
+484	場	f(x,y)=x^2y;;\{(x,y)\in\mathbb R^2\mid\frac{\partial f}{\partial x}(x,y)=0\}=\{(x,y)\in\mathbb R^2\mid x=0\}	偽	
+485	場	f(x)=x^3-3x;;\{x\in\mathbb R\mid f'(x)=0\}=\{-1,1\}	真	
+486	場	f(x)=x^3-3x;;\{x\in\mathbb R\mid f'(x)=0\land f''(x)>0\}=\{1\}	真	
+487	場	f(x)=x^3-3x;;\{x\in\mathbb R\mid f'(x)=0\land f''(x)>0\}=\{-1\}	偽	
+488	場	f(x)=x^3-3x;;2\in\{x\in\mathbb R\mid\frac{d}{dx}f(x)=9\}	真	
+489	場	f(x)=x^3-3x;;2\in\{x\in\mathbb R\mid\frac{d}{dx}f(x)=0\}	偽	
+490	極値	f(x,y)=x^2+y^4;;f\text{ は }(0,0)\text{ で極小}	真	
+491	極値	f(x,y)=x^2-y^4;;f\text{ は }(0,0)\text{ で極小}	偽	
+492	極値	f(x,y)=(y-x^2)(y-2x^2);;\exists\delta>0\,\forall x,y\in\mathbb R\left(x^2+y^2<\delta^2\Rightarrow f(x,y)\ge f(0,0)\right)	偽	ペアノの例
+493	未定乗数	f(x,y)=x^2+y^2;;g(x,y)=xy-1;;\min_{g(x,y)=0}f(x,y)=2	真	
+494	未定乗数	f(x,y)=x^2+y^2;;g(x,y)=xy-1;;\max_{g(x,y)=0}f(x,y)=2	偽	
+495	未定乗数	f(x,y,z)=xyz;;\forall x,y,z>0\left(x+y+z=3\Rightarrow f(x,y,z)\le1\right)	真	
+496	連鎖律	f(x,y)=e^{xy};;r(s,t)=(s+t,s-t);;\forall s,t\in\mathbb R\left(\frac{\partial}{\partial s}f(s+t,s-t)=2se^{s^2-t^2}\right)	真	
+497	連鎖律	f(x,y)=e^{xy};;\forall s,t\in\mathbb R\left(\frac{\partial}{\partial t}f(s+t,s-t)=2te^{s^2-t^2}\right)	偽	
+498	一次近似	f(x,y)=x^2+xy;;\lim_{(x,y)\to(1,2)}\frac{f(x,y)-3-4(x-1)-(y-2)}{\sqrt{(x-1)^2+(y-2)^2}}=0	真	
+499	一次近似	f(x,y,z)=xyz;;a=(1,1,1);;\lim_{h\to0}\frac{|f(a+h)-f(a)-\nabla f(a)\cdot h|}{|h|}=0	真	
+500	一次近似	f(x)=x^2;;\lim_{h\to0}\frac{|f(3+h)-f(3)-6h|}{|h|}=0	真	
+501	一次近似	f(x)=x^2;;\lim_{h\to0}\frac{|f(3+h)-f(3)-5h|}{|h|}=0	偽	
+502	変数変換	T(r,\theta)=(2r\cos\theta,3r\sin\theta);;\det DT(r,\theta)=6r	真	
+503	変数変換	\int_0^{2\pi}\int_0^1 6r\,dr\,d\theta=6\pi	真	
+504	変数変換	\int_{-\infty}^\infty\int_{-\infty}^\infty e^{-x^2-y^2}\,dx\,dy=\int_0^{2\pi}\int_0^\infty e^{-r^2}r\,dr\,d\theta	真	
+505	変数変換	D=\{(2u+v,u-v)\mid0\le u\le1,0\le v\le2\};;\iint_D(x+y)\,dx\,dy=9	真	|det|=3、∫∫3u=3 → 3·3
+506	曲率	c(t)=(t,\cosh t);;\frac{|c'(t)\times c''(t)|}{|c'(t)|^3}=\frac{1}{\cosh^2t}	真	
+507	曲率	c(t)=(t,\cosh t);;\frac{|c'(t)\times c''(t)|}{|c'(t)|^3}=\frac{1}{\cosh t}	偽	
+508	曲率	c(t)=(t,\cosh t);;\kappa_c(0)=1	真	
+509	曲率	c(t)=(e^t\cos t,e^t\sin t);;\kappa_c(t)=\frac{1}{\sqrt2e^t}	真	
+510	曲率	c(t)=(e^t\cos t,e^t\sin t);;\kappa_c(t)=\frac{1}{2e^t}	偽	
+511	弧長	c(t)=(e^t\cos t,e^t\sin t);;\int_0^1|c'(t)|\,dt=\sqrt2(e-1)	真	
+512	曲面	S(u,v)=(u\cos v,u\sin v,v);;K_S(u,v)=-\frac{1}{(1+u^2)^2}	真	常螺旋面
+513	曲面	S(u,v)=(u\cos v,u\sin v,v);;H(S)=0	真	
+514	曲面	S(u,v)=(u\cos v,u\sin v,v);;K(S)=0	偽	
+515	定値	A=\begin{pmatrix}5&2\\2&1\end{pmatrix};;\forall x,y\in\mathbb R\left((x,y)\ne(0,0)\Rightarrow \begin{pmatrix}x&y\end{pmatrix}A \begin{pmatrix}x\\y\end{pmatrix}>0\right)	真	
+516	定値	A=\begin{pmatrix}4&2\\2&1\end{pmatrix};;\forall x,y\in\mathbb R\left((x,y)\ne(0,0)\Rightarrow \begin{pmatrix}x&y\end{pmatrix}A \begin{pmatrix}x\\y\end{pmatrix}>0\right)	偽	
+517	定値	A=\begin{pmatrix}4&2\\2&1\end{pmatrix};;\exists v\in\mathbb R^2\left(v\ne0\land v^{\mathsf T}Av=0\right)	真	
+518	定値	A=\begin{pmatrix}5&2\\2&1\end{pmatrix};;\exists v\in\mathbb R^2\left(v\ne0\land v^{\mathsf T}Av=0\right)	偽	
+519	定値	A=\begin{pmatrix}5&2\\2&1\end{pmatrix};;\forall\lambda\in\mathbb R\left(\det(A-\lambda I)=0\Rightarrow\lambda>0\right)	真	
+520	定値	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall\lambda\in\mathbb R\left(\det(A-\lambda I)=0\Rightarrow\lambda>0\right)	偽	
+521	性質	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;A\text{ は対称行列でも交代行列でもない}	真	
+522	性質	A=\begin{pmatrix}0&2\\-2&0\end{pmatrix};;A\text{ は対称行列でも交代行列でもない}	偽	
+523	性質	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists S,K\in M_2(\mathbb R)\left(S^{\mathsf T}=S\land K^{\mathsf T}=-K\land A=S+K\right)	真	
+524	性質	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;S=\frac12(A+A^{\mathsf T});;S^{\mathsf T}=S\land S=\begin{pmatrix}1&\frac52\\\frac52&4\end{pmatrix}	真	
+525	性質	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;A\ne O\land A^2=O	真	
+526	性質	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A\ne O\land A^2=O	偽	
+527	性質	a=(1,2,2);;P=\frac{aa^{\mathsf T}}{a^{\mathsf T}a};;P^2=P	真	
+528	固有	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\dim\ker(A-3I)=1	真	
+529	固有	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\dim\ker(A-3I)=2	偽	
+530	固有	A=\begin{pmatrix}2&0&1\\0&2&0\\0&0&3\end{pmatrix};;\dim\{v\in\mathbb R^3\mid Av=2v\}=2	真	
+531	固有	A=\begin{pmatrix}2&0&1\\0&2&0\\0&0&3\end{pmatrix};;\{v\in\mathbb R^3\mid Av=2v\}=\{(a,b,0)\mid a,b\in\mathbb R\}	真	
+532	固有	A=\begin{pmatrix}2&0&1\\0&2&0\\0&0&3\end{pmatrix};;\{v\in\mathbb R^3\mid Av=2v\}=\{(a,0,b)\mid a,b\in\mathbb R\}	偽	
+533	固有	A=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\exists v\in\mathbb R^2\left(v\ne0\land A^2v=v\right)	偽	φ² と φ^-2
+534	固有	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;\exists v\in\mathbb R^2\left(v\ne0\land A^4v=v\right)	真	
+535	場	F(x,y,z)=(yz,zx,xy);;\forall x,y,z\in\mathbb R\left(\nabla\times F(x,y,z)=0\right)	真	
+536	場	F(x,y,z)=(yz,zx,2xy);;\forall x,y,z\in\mathbb R\left(\nabla\times F(x,y,z)=0\right)	偽	
+537	場	f(x,y)=\ln(x^2+y^2);;\Delta f(x,y)=0	真	
+538	場	f(x,y)=x^2-y^2;;\forall x,y\in\mathbb R\left(\Delta f(x,y)=0\right)	真	
+539	場	f(x,y)=x^2+y^2;;\forall x,y\in\mathbb R\left(\nabla f(x,y)=(2x,2y)\right)	真	
+540	場	f(x,y)=x^2+y^2;;\forall x,y\in\mathbb R\left(\nabla f(x,y)=(2x,3y)\right)	偽	
+541	場	f(x,y)=x^2+y^2;;\exists x,y\in\mathbb R\left(\nabla f(x,y)=(4,6)\right)	真	
+542	場	f(x,y)=x^2+y^2;;\forall x,y\in\mathbb R\left(\nabla f(x,y)\ne0\right)	偽	
+543	場	f(x,y)=x^3+y^3-3xy;;\{(x,y)\in\mathbb R^2\mid\nabla f(x,y)=0\}=\{(0,0),(1,1)\}	真	
+544	場	f(x,y)=x^3+y^3-3xy;;(0,0)\text{ は }f\text{ の鞍点}	真	
+545	極値	f(x,y)=x^3+y^3-3xy;;f_{xx}(1,1)f_{yy}(1,1)-f_{xy}(1,1)^2>0\land f_{xx}(1,1)>0	真	
+546	極値	f(x,y)=x^3+y^3-3xy;;\exists\varepsilon>0\,\forall(x,y)\in\mathbb R^2\left(\sqrt{(x-1)^2+(y-1)^2}<\varepsilon\Rightarrow f(1,1)\le f(x,y)\right)	真	
+547	極値	f(x,y)=x^3+y^3-3xy;;\exists\varepsilon>0\,\forall(x,y)\in\mathbb R^2\left(\sqrt{x^2+y^2}<\varepsilon\Rightarrow f(0,0)\le f(x,y)\right)	偽	
+548	陰関数	F(x,y)=x^3+y^3-6xy;;-\frac{F_x(3,3)}{F_y(3,3)}=-1	真	デカルトの葉線
+549	陰関数	F(x,y,z)=x^2+y^2+z^2-9;;-\frac{F_x(1,2,2)}{F_z(1,2,2)}=-\frac12	真	
+550	陰関数	F(x,y,z)=x^2+y^2+z^2-9;;-\frac{F_x(1,2,2)}{F_z(1,2,2)}=-1	偽	
+551	一次近似	G(x,y)=(xy,x+y,x^2);;a=(1,1);;\lim_{h\to0}\frac{|G(a+h)-G(a)-DG(a)h|}{|h|}=0	真	
+552	一次近似	G(x,y)=(xy,x+y,x^2);;a=(1,1);;B=\begin{pmatrix}1&1\\1&1\\1&0\end{pmatrix};;\lim_{h\to0}\frac{|G(a+h)-G(a)-Bh|}{|h|}=0	偽	3 行目は (2,0)
+553	フレネ	c(t)=(\cos t,\sin t,t);;T(t)=\frac{c'(t)}{|c'(t)|};;N(t)=\frac{T'(t)}{|T'(t)|};;B(t)=T(t)\times N(t);;|B(t)|=1	真	
+554	フレネ	c(t)=(\cos t,\sin t,t);;T(t)=\frac{c'(t)}{|c'(t)|};;N(t)=\frac{T'(t)}{|T'(t)|};;T(t)\cdot N(t)=0	真	
+555	フレネ	c(t)=(\cos t,\sin t,t);;T(t)=\frac{c'(t)}{|c'(t)|};;N(t)=\frac{T'(t)}{|T'(t)|};;N(t)=(-\cos t,-\sin t,0)	真	
+556	フレネ	c(t)=(\cos t,\sin t,t);;T(t)=\frac{c'(t)}{|c'(t)|};;N(t)=\frac{T'(t)}{|T'(t)|};;N(t)=(\cos t,\sin t,0)	偽	
+557	フレネ	c(t)=(t,t^2,0);;\tau_c(t)=0	真	
+558	曲面	S(u,v)=(\cos u,\sin u,v);;K(S)=0	真	
+559	曲面	S(u,v)=(\cos u,\sin u,v);;H(S)=0	偽	
+560	曲面	f(x,y)=\sqrt{4-x^2-y^2};;K(f)=\frac14	真	
+561	曲面	S(u,v)=(3\cos u\cos v,3\sin u\cos v,3\sin v);;K(S)=\frac19	真	
+562	曲面	S(u,v)=(3\cos u\cos v,3\sin u\cos v,3\sin v);;K(S)=\frac13	偽	
+563	2次曲線	\forall x,y\in\mathbb R\left(y^2=8x\Leftrightarrow\sqrt{(x-2)^2+y^2}=|x+2|\right)	真	
+564	2次曲線	\forall x,y\in\mathbb R\left(y^2=8x\Leftrightarrow\sqrt{(x-4)^2+y^2}=|x+4|\right)	偽	
+565	2次曲線	\{P\in\mathbb R^2\mid|P-(1,0)|=2|P-(4,0)|\}=\{(x,y)\in\mathbb R^2\mid(x-5)^2+y^2=4\}	真	アポロニウスの円
+566	2次曲線	\{P\in\mathbb R^2\mid|P-(1,0)|=2|P-(4,0)|\}=\{(x,y)\in\mathbb R^2\mid(x-5)^2+y^2=9\}	偽	
+567	ノルム	f(x)=x^2-x;;\sup_{x\in[0,2]}|f(x)|=2	真	
+568	ノルム	f(x)=x^2-x;;g(x)=x;;\sup_{x\in[0,2]}|f(x)-g(x)|=1	真	x²-2x の最小 -1
+569	ノルム	f(x)=x^2-x;;g(x)=x;;\int_0^1|f(x)-g(x)|\,dx=\frac23	真	
+570	内積	f(x)=\sin x;;g(x)=\cos x;;\int_0^{2\pi}f(x)g(x)\,dx=0\land\int_0^{2\pi}f(x)^2\,dx=\pi	真	
+571	内積	f(x)=\sin x;;g(x)=\cos x;;\int_0^{\frac\pi2}f(x)g(x)\,dx=0	偽	
+572	直交	L_2(x)=\frac{3x^2-1}2;;L_3(x)=\frac{5x^3-3x}2;;\int_{-1}^1L_2(x)L_3(x)\,dx=0	真	
+573	直交	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_0^\pi\cos(mt)\cos(nt)\,dt=0\right)\land\forall n\in\mathbb N\left(\int_0^\pi\cos^2(nt)\,dt=\frac\pi2\right)	真	
+574	弱収束	\lim_{n\to\infty}\int_0^1x\cos^2(2\pi nx)\,dx=\frac14	真	
+575	弱収束	\lim_{n\to\infty}\int_0^1x\cos^2(2\pi nx)\,dx=\frac12	偽	
+576	代入	u(x,t)=e^{-4t}\sin2x;;\forall x,t\in\mathbb R\left(u_t(x,t)=u_{xx}(x,t)\right)	真	熱方程式
+577	代入	u(x,t)=e^{-2t}\sin2x;;\forall x,t\in\mathbb R\left(u_t(x,t)=u_{xx}(x,t)\right)	偽	
+578	代入	u(x,t)=\sin(x-3t);;\forall x,t\in\mathbb R\left(\frac{\partial^2u}{\partial t^2}(x,t)=9\frac{\partial^2u}{\partial x^2}(x,t)\right)	真	
+579	代入	u(x,t)=\sin(x-3t);;\forall x,t\in\mathbb R\left(\frac{\partial^2u}{\partial t^2}(x,t)=3\frac{\partial^2u}{\partial x^2}(x,t)\right)	偽	

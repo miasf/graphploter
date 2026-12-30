@@ -1497,7 +1497,7 @@ pub(super) fn polynomial(e: &Expr, z: &str) -> Option<Vec<Expr>> {
 }
 
 /// z の多項式の係数（低い次から。0 の係数が残ることもある）。係数には、どこでも値のある、ほかの文字の式も入る
-fn coefficients(e: &Expr, z: &str) -> Option<Vec<Expr>> {
+pub(super) fn coefficients(e: &Expr, z: &str) -> Option<Vec<Expr>> {
     const DEGREE: usize = 24;
     let go = |e: &Expr| coefficients(e, z);
     let times = |a: &[Expr], b: &[Expr]| {

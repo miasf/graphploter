@@ -699,9 +699,6 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         crate::expand::add_note("連立一次方程式 Mv = 0 に 0 でない解 v があることは、det M = 0 と同じです");
         f = g;
     }
-    if std::env::var_os("DF2").is_some() {
-        eprintln!("{f:?}");
-    }
     if formal(&f, params) {
         return judge::report(Answer::Known(true, Vec::new()), &[], params);
     }

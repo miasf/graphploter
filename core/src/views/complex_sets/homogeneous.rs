@@ -283,10 +283,12 @@ fn coefficients(e: &Expr, names: &[String]) -> Option<Vec<Expr>> {
     let mut rest = e.clone();
     let mut out = Vec::with_capacity(names.len());
     for n in names {
-        let mut c = region::polynomial(&rest, n)?;
-        if c.len() > 2 {
+        // 係数には μ などの文字が残るので、0 と分かる高い次だけを落とす
+        let mut c = region::coefficients(&rest, n)?;
+        if c.iter().skip(2).any(|c| !nothing(c)) {
             return None;
         }
+        c.truncate(2);
         let slope = if c.len() == 2 { c.pop()? } else { Expr::Num(0.0) };
         if !free(&slope) {
             return None;
@@ -295,7 +297,18 @@ fn coefficients(e: &Expr, names: &[String]) -> Option<Vec<Expr>> {
         rest = c.pop()?;
     }
     // 定数の項は 0
-    (free(&rest) && region::zero(&rest) == Some(true)).then_some(out)
+    (free(&rest) && nothing(&rest)).then_some(out)
+}
+
+/// 式が 0 の多項式か
+fn nothing(e: &Expr) -> bool {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    names.retain(|n| !crate::expand::is_slider(n));
+    match names.first() {
+        None => region::zero(e) == Some(true),
+        Some(n) => region::coefficients(e, n).is_some_and(|c| c.iter().all(nothing)),
+    }
 }
 
 /// 0 … m−1 から n 個を選ぶ選び方の全部（多すぎれば None）

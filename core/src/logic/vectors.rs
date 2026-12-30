@@ -47,16 +47,20 @@ fn parts(e: &Expr, params: &Params) -> Option<Vec<Expr>> {
     exactly(e, params).and_then(of)
 }
 
-/// 分けた後の、成分の組。大きさの違うベクトルどうしなら `Some(None)`、数の等式なら None
-type Pairs = Option<Option<Vec<(Expr, Expr)>>>;
+/// 分けた後の、成分の組。数の等式なら None
+type Pairs = Option<Vec<(Expr, Expr)>>;
 
 fn pairs(l: &Expr, r: &Expr, params: &Params) -> Pairs {
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     match (parts(l, params), parts(r, params)) {
-        (Some(a), Some(b)) => Some((a.len() == b.len()).then(|| a.into_iter().zip(b).collect())),
+        // 平面の関数の ∇f は、空間の (2x, 2y, 0) と書いてあることがある。余りの成分が 0 でなければ、分けない（ほかの段の誤りで知らせる）
+        (Some(a), Some(b)) => {
+            let n = a.len().min(b.len());
+            a[n..].iter().chain(&b[n..]).all(zero).then(|| a.into_iter().zip(b).collect())
+        }
         // v = 0 の 0 は零ベクトル
-        (Some(a), None) if zero(r) => Some(Some(a.into_iter().map(|x| (x, Expr::Num(0.0))).collect())),
-        (None, Some(b)) if zero(l) => Some(Some(b.into_iter().map(|x| (Expr::Num(0.0), x)).collect())),
+        (Some(a), None) if zero(r) => Some(a.into_iter().map(|x| (x, Expr::Num(0.0))).collect()),
+        (None, Some(b)) if zero(l) => Some(b.into_iter().map(|x| (Expr::Num(0.0), x)).collect()),
         _ => None,
     }
 }
@@ -130,16 +134,12 @@ pub(crate) fn split(f: &Formula, params: &Params) -> Option<Formula> {
             for (w, s) in c.exprs.windows(2).zip(split) {
                 match s {
                     None => out.push(equation(w[0].clone(), w[1].clone())),
-                    Some(None) => return Some(Formula::False),
-                    Some(Some(v)) => out.extend(v.into_iter().map(|(a, b)| equation(a, b))),
+                    Some(v) => out.extend(v.into_iter().map(|(a, b)| equation(a, b))),
                 }
             }
             Some(if out.len() == 1 { out.remove(0) } else { Formula::And(out) })
         }
-        Formula::Ne(a, b) => pairs(a, b, params).map(|p| match p {
-            None => Formula::True,
-            Some(v) => Formula::Or(v.into_iter().map(|(a, b)| Formula::Ne(a, b)).collect()),
-        }),
+        Formula::Ne(a, b) => pairs(a, b, params).map(|v| Formula::Or(v.into_iter().map(|(a, b)| Formula::Ne(a, b)).collect())),
         Formula::Not(a) => go(a).map(|a| Formula::Not(Box::new(a))),
         Formula::And(v) => all(v).map(Formula::And),
         Formula::Or(v) => all(v).map(Formula::Or),

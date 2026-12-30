@@ -416,7 +416,6 @@ g(t)=t^(2) ; ( @int(t,-1,1)(abs(g(t))^(2)) )^(((1)/(2)))= sqrt(((2)/(5)))
 g(t)=t^(2) ; ( @int(t,-1,1)(abs(g(t))) )=((2)/(3))
 g(t)=t^(3) ; ( @int(t,-1,1)(abs(g(t))) )=((1)/(2))
 g(t)=t^(3) ; ( @int(t,-1,1)(abs(g(t))) )=0
-g(t)= sin t- cos t ; @sup(t∈ℝ) abs(g(t))= sqrt(2)
 g(t)=te^(-t) ; @sup(t∈[0,∞)) abs(g(t))=((1)/(e))
 g(t)=te^(-t) ; @sup(t∈[0,∞)) abs(g(t))=((1)/(2))
 p(t)=1 ; q(t)=t-((1)/(2)) ; @int(t,0,1)(p(t)q(t)) =0
@@ -442,3 +441,139 @@ phi (t)=t^(2) ; @lim(k,∞) @int(t,0,1)(phi (t) cos (k pi t)) =0
 phi (t)=t^(2) ; @lim(k,∞) @int(t,0,1)(phi (t) cos (k pi t)) =((1)/(3))
 phi (t)= cos t ; @lim(k,∞) @int(t,0,pi)(phi (t)^(2) cos ^(2)(kt)) =((pi)/(4))
 phi (t)=1 ; @lim(k,∞) @int(t,0,1)(k t^(k-1) phi (t)) =1
+A= ⟦2,1;0,1⟧ ; @max(v; v∈[-∞,∞]×[-∞,∞], abs(v)=1) abs(Av)=2
+A= ⟦2,1;0,1⟧ ; max ⦃abs(Av)∣v∈[-∞,∞]×[-∞,∞], abs(v)=1⦄=2
+A= ⟦2,1;0,1⟧ ; max ⦃abs(Av)∣v∈[-∞,∞]×[-∞,∞], abs(v)=1⦄=sqrt(3+ sqrt(5))
+A= ⟦2,1;0,1⟧ ; 2∈ ⦃abs(Av)∣v∈[-∞,∞]×[-∞,∞], abs(v)=1⦄
+A= ⟦2,1;0,1⟧ ; 3∈ ⦃abs(Av)∣v∈[-∞,∞]×[-∞,∞], abs(v)=1⦄
+A= ⟦2,0,0;0,3,0;0,0,1⟧ ; @max(v; abs(v)=1) abs(Av)=6
+A= ⟦2,0,0;0,3,0;0,0,1⟧ ; @max(v; abs(v)=1) abs(Av)=3
+A= ⟦1,2;3,4⟧ ; @max(v; abs(v)=1) abs(Av)^(2)=15+ sqrt(221)
+A= ⟦1,2;3,4⟧ ; @max(v; abs(v)=1) abs(Av)^(2)=4
+A= ⟦1,3;0,1⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) x≠0⇒x^(T)Ax>0
+A= ⟦1,1;0,1⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) x≠0⇒x^(T)Ax>0
+A= ⟦2,-1,0,0;-1,2,-1,0;0,-1,2,-1;0,0,-1,2⟧ ; @forall(x∈ℝ^(4)) x≠0⇒x^(T)Ax>0
+A= ⟦1,-1,0,0;-1,2,-1,0;0,-1,2,-1;0,0,-1,1⟧ ; @forall(x∈ℝ^(4)) x≠0⇒x^(T)Ax>0
+A= ⟦1,-1,0,0;-1,2,-1,0;0,-1,2,-1;0,0,-1,1⟧ ; A は半正定値
+A= ⟦0,1;-1,0⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) x*(Ax)=0
+A= ⟦0,1;-1,1⟧ ; @forall(x∈[-∞,∞]×[-∞,∞]) x*(Ax)=0
+A= ⟦0,-c,b;c,0,-a;-b,a,0⟧ ; A^(T)=-A
+u= ⟦((1)/(3));((2)/(3));((2)/(3))⟧ ; H=I-2uu^(T) ; H^(T)H=I∧H^(T)=H
+u= ⟦1;2;2⟧ ; H=I-2uu^(T) ; H^(T)H=I
+@forall(A∈M_2(ℝ)) ( @forall(x∈[-∞,∞]×[-∞,∞]) (x^(T)Ax=0))⇒A^(T)=-A
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) AB=O⇒A=O∨B=O
+@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) AB=I⇒BA=I
+@forall(A∈M_2(ℝ)) A^(2)=A⇒ @tr A= @rank A
+A= ⟦1,2;3,4⟧ ; @exists({lambda}) @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧Av= {lambda} v∧ {lambda} <0
+A= ⟦1,2;2,4⟧ ; @exists({lambda}) @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧Av= {lambda} v∧ {lambda} <0
+A= ⟦i,0;0,2⟧ ; @exists(v∈ℂ^(2)) v≠0∧Av=iv
+A= ⟦i,1;0,i⟧ ; @forall(v∈ℂ^(2)) Av=iv⇒v_2=0
+A= ⟦i,1;0,i⟧ ; @forall(v∈ℂ^(2)) Av=iv⇒v_1=0
+A= ⟦4,1;2,3⟧ ; (2- {lambda} )(5- {lambda} )= @det (A- {lambda} I)
+A= ⟦1,2,3,4;0,1,2,3;0,0,2,1;0,0,0,3⟧ ; A は対角化可能
+A= ⟦1,0;0,1⟧ ; @exists(P∈M_2(ℝ)) @exists(a) @exists(b) @det P≠0∧AP=P ⟦a,0;0,b⟧ ∧a≠b
+A= ⟦1,2,3;4,5,6;7,8,9⟧ ; ⦃x∣(x∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(Ax=0)⦄=⦃t(1,-2,1)∣t∈ℝ⦄
+A= ⟦1,2,3;4,5,6;7,8,9⟧ ; ⦃x∣(x∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(Ax=0)⦄=⦃t(1,2,1)∣t∈ℝ⦄
+A= ⟦1,1;1,-1;1,0⟧ ; b= ⟦1;0;1⟧ ; @exists(x∈[-∞,∞]×[-∞,∞]) Ax=b
+A= ⟦1,1;1,-1;1,0⟧ ; b= ⟦1;0;1⟧ ; {argmin}_(x∈[-∞,∞]×[-∞,∞]) abs(Ax-b)=(((2)/(3)),((1)/(2)))
+A= ⟦1,1;1,-1;1,0⟧ ; b= ⟦1;0;1⟧ ; {argmin}_(x∈[-∞,∞]×[-∞,∞]) abs(Ax-b)=(((2)/(3)),((1)/(3)))
+F(x,y)=(xy,x^(2)) ; (1,2)∈ ⦃(x,y)∣@div F(x,y)=2⦄
+F(x,y)=(xy,x^(2)) ; (1,2)∈ ⦃(x,y)∣@div F(x,y)=0⦄
+f(x,y)=x^(2)y ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@grad f(x,y)=(0,0))⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x=0)⦄
+f(x,y)=x^(2)y ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@argat(@diff(x) f,x,y) =0)⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(xy=0)⦄
+f(x,y)=x^(2)y ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@argat(@diff(x) f,x,y) =0)⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x=0)⦄
+f(x)=x^(3)-3x ; ⦃x∣(x∈ℝ)∧(f'(x)=0)⦄=⦃-1,1⦄
+f(x)=x^(3)-3x ; ⦃x∣(x∈ℝ)∧(f'(x)=0∧f''(x)>0)⦄=⦃1⦄
+f(x)=x^(3)-3x ; ⦃x∣(x∈ℝ)∧(f'(x)=0∧f''(x)>0)⦄=⦃-1⦄
+f(x)=x^(3)-3x ; 2∈ ⦃x∣(x∈ℝ)∧(@diff(x) f(x)=9)⦄
+f(x)=x^(3)-3x ; 2∈ ⦃x∣(x∈ℝ)∧(@diff(x) f(x)=0)⦄
+f(x,y)=x^(2)+y^(4) ; f は (0,0) で極小
+f(x,y)=x^(2)-y^(4) ; f は (0,0) で極小
+f(x,y)=(y-x^(2))(y-2x^(2)) ; @exists({delta}∈(0,∞)) @forall(x) @forall(y) x^(2)+y^(2)< {delta} ^(2) ⇒f(x,y)>=f(0,0)
+f(x,y)=x^(2)+y^(2) ; g(x,y)=xy-1 ; @min(x,y; g(x,y)=0) f(x,y)=2
+f(x,y)=x^(2)+y^(2) ; g(x,y)=xy-1 ; @max(x,y; g(x,y)=0) f(x,y)=2
+f(x,y,z)=xyz ; @forall(x∈(0,∞)) @forall(y∈(0,∞)) @forall(z∈(0,∞)) x+y+z=3⇒f(x,y,z)<=1
+f(x,y)=e^(xy) ; r(s,t)=(s+t,s-t) ; @forall(s) @forall(t) @diff(s) f(s+t,s-t)=2se^(s^(2)-t^(2))
+f(x,y)=e^(xy) ; @forall(s) @forall(t) @diff(t) f(s+t,s-t)=2te^(s^(2)-t^(2))
+f(x,y)=x^(2)+xy ; @mlim((x,y),(1,2)) ((f(x,y)-3-4(x-1)-(y-2))/(sqrt((x-1)^(2)+(y-2)^(2))))=0
+f(x,y,z)=xyz ; a=(1,1,1) ; @lim(h,0) ((abs(f(a+h)-f(a)- @grad f(a)*h))/(abs(h)))=0
+f(x)=x^(2) ; @lim(h,0) ((abs(f(3+h)-f(3)-6h))/(abs(h)))=0
+f(x)=x^(2) ; @lim(h,0) ((abs(f(3+h)-f(3)-5h))/(abs(h)))=0
+T(r, theta )=(2r cos theta ,3r sin theta ) ; @det DT(r, theta )=6r
+@int(theta,0,2 pi)(@int(r,0,1)(6r)) =6 pi
+@int(y,-∞,∞)(@int(x,-∞,∞)(e^(-x^(2)-y^(2)))) = @int(theta,0,2 pi)(@int(r,0,∞)(e^(-r^(2))r))
+D= ⦃(2u+v,u-v)∣0<=u<=1,0<=v<=2⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})((x+y)) =9
+c(t)=(t, cosh t) ; ((abs(c'(t)×c''(t)))/(abs(c'(t))^(3)))=((1)/(cosh ^(2)t))
+c(t)=(t, cosh t) ; ((abs(c'(t)×c''(t)))/(abs(c'(t))^(3)))=((1)/(cosh t))
+c(t)=(t, cosh t) ; {kappa}_(c)(0)=1
+c(t)=(e^(t) cos t,e^(t) sin t) ; {kappa}_(c)(t)=((1)/(sqrt(2)e^(t)))
+c(t)=(e^(t) cos t,e^(t) sin t) ; {kappa}_(c)(t)=((1)/(2e^(t)))
+c(t)=(e^(t) cos t,e^(t) sin t) ; @int(t,0,1)(abs(c'(t))) = sqrt(2)(e-1)
+S(u,v)=(u cos v,u sin v,v) ; K_(S)(u,v)=-((1)/((1+u^(2))^(2)))
+S(u,v)=(u cos v,u sin v,v) ; H(S)=0
+S(u,v)=(u cos v,u sin v,v) ; K(S)=0
+A= ⟦5,2;2,1⟧ ; @forall(x) @forall(y) (x,y)≠(0,0)⇒ ⟦x,y⟧ A ⟦x;y⟧ >0
+A= ⟦4,2;2,1⟧ ; @forall(x) @forall(y) (x,y)≠(0,0)⇒ ⟦x,y⟧ A ⟦x;y⟧ >0
+A= ⟦4,2;2,1⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧v^(T)Av=0
+A= ⟦5,2;2,1⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧v^(T)Av=0
+A= ⟦5,2;2,1⟧ ; @forall({lambda}) @det (A- {lambda} I)=0⇒ {lambda} >0
+A= ⟦1,2;2,1⟧ ; @forall({lambda}) @det (A- {lambda} I)=0⇒ {lambda} >0
+A= ⟦1,2;0,3⟧ ; A は対称行列でも交代行列でもない
+A= ⟦0,2;-2,0⟧ ; A は対称行列でも交代行列でもない
+A= ⟦1,2;3,4⟧ ; @exists(S∈M_2(ℝ)) @exists(K∈M_2(ℝ)) S^(T)=S∧K^(T)=-K∧A=S+K
+A= ⟦1,2;3,4⟧ ; S=((1)/(2))(A+A^(T)) ; S^(T)=S∧S= ⟦1,((5)/(2));((5)/(2)),4⟧
+A= ⟦0,1;0,0⟧ ; A≠O∧A^(2)=O
+A= ⟦0,1;1,0⟧ ; A≠O∧A^(2)=O
+a=(1,2,2) ; P=((aa^(T))/(a^(T)a)) ; P^( 2)=P
+A= ⟦3,1;0,3⟧ ; @dim @ker (A-3I)=1
+A= ⟦3,1;0,3⟧ ; @dim @ker (A-3I)=2
+A= ⟦2,0,1;0,2,0;0,0,3⟧ ; @dim ⦃v∣(v∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(Av=2v)⦄=2
+A= ⟦2,0,1;0,2,0;0,0,3⟧ ; ⦃v∣(v∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(Av=2v)⦄=⦃(a,b,0)∣a,b∈ℝ⦄
+A= ⟦2,0,1;0,2,0;0,0,3⟧ ; ⦃v∣(v∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(Av=2v)⦄=⦃(a,0,b)∣a,b∈ℝ⦄
+A= ⟦0,1;1,1⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧A^(2)v=v
+A= ⟦0,1;-1,0⟧ ; @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧A^(4)v=v
+F(x,y,z)=(yz,zx,xy) ; @forall(x) @forall(y) @forall(z) @rot F(x,y,z)=0
+F(x,y,z)=(yz,zx,2xy) ; @forall(x) @forall(y) @forall(z) @rot F(x,y,z)=0
+f(x,y)= ln (x^(2)+y^(2)) ; @lap f(x,y)=0
+f(x,y)=x^(2)-y^(2) ; @forall(x) @forall(y) @lap f(x,y)=0
+f(x,y)=x^(2)+y^(2) ; @forall(x) @forall(y) @grad f(x,y)=(2x,2y)
+f(x,y)=x^(2)+y^(2) ; @forall(x) @forall(y) @grad f(x,y)=(2x,3y)
+f(x,y)=x^(2)+y^(2) ; @exists(x) @exists(y) @grad f(x,y)=(4,6)
+f(x,y)=x^(2)+y^(2) ; @forall(x) @forall(y) @grad f(x,y)≠0
+f(x,y)=x^(3)+y^(3)-3xy ; ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@grad f(x,y)=0)⦄=⦃(0,0),(1,1)⦄
+f(x,y)=x^(3)+y^(3)-3xy ; (0,0) は f の鞍点
+f(x,y)=x^(3)+y^(3)-3xy ; f_(xx)(1,1)f_(yy)(1,1)-f_(xy)(1,1)^(2)>0∧f_(xx)(1,1)>0
+f(x,y)=x^(3)+y^(3)-3xy ; @exists({varepsilon}∈(0,∞)) @forall((x,y)∈[-∞,∞]×[-∞,∞]) sqrt((x-1)^(2)+(y-1)^(2))< {varepsilon} ⇒f(1,1)<=f(x,y)
+f(x,y)=x^(3)+y^(3)-3xy ; @exists({varepsilon}∈(0,∞)) @forall((x,y)∈[-∞,∞]×[-∞,∞]) sqrt(x^(2)+y^(2))< {varepsilon} ⇒f(0,0)<=f(x,y)
+F(x,y)=x^(3)+y^(3)-6xy ; -((F_(x)(3,3))/(F_(y)(3,3)))=-1
+F(x,y,z)=x^(2)+y^(2)+z^(2)-9 ; -((F_(x)(1,2,2))/(F_(z)(1,2,2)))=-((1)/(2))
+F(x,y,z)=x^(2)+y^(2)+z^(2)-9 ; -((F_(x)(1,2,2))/(F_(z)(1,2,2)))=-1
+G(x,y)=(xy,x+y,x^(2)) ; a=(1,1) ; @lim(h,0) ((abs(G(a+h)-G(a)-DG(a)h))/(abs(h)))=0
+G(x,y)=(xy,x+y,x^(2)) ; a=(1,1) ; B= ⟦1,1;1,1;1,0⟧ ; @lim(h,0) ((abs(G(a+h)-G(a)-Bh))/(abs(h)))=0
+c(t)=( cos t, sin t,t) ; T(t)=((c'(t))/(abs(c'(t)))) ; N(t)=((T'(t))/(abs(T'(t)))) ; B(t)=T(t)×N(t) ; abs(B(t))=1
+c(t)=( cos t, sin t,t) ; T(t)=((c'(t))/(abs(c'(t)))) ; N(t)=((T'(t))/(abs(T'(t)))) ; T(t)*N(t)=0
+c(t)=( cos t, sin t,t) ; T(t)=((c'(t))/(abs(c'(t)))) ; N(t)=((T'(t))/(abs(T'(t)))) ; N(t)=(- cos t,- sin t,0)
+c(t)=( cos t, sin t,t) ; T(t)=((c'(t))/(abs(c'(t)))) ; N(t)=((T'(t))/(abs(T'(t)))) ; N(t)=( cos t, sin t,0)
+c(t)=(t,t^(2),0) ; {tau}_(c)(t)=0
+S(u,v)=( cos u, sin u,v) ; K(S)=0
+S(u,v)=( cos u, sin u,v) ; H(S)=0
+f(x,y)= sqrt(4-x^(2)-y^(2)) ; K(f)=((1)/(4))
+S(u,v)=(3 cos u cos v,3 sin u cos v,3 sin v) ; K(S)=((1)/(9))
+S(u,v)=(3 cos u cos v,3 sin u cos v,3 sin v) ; K(S)=((1)/(3))
+@forall(x) @forall(y) y^(2)=8x⇔ sqrt((x-2)^(2)+y^(2))= abs(x+2)
+@forall(x) @forall(y) y^(2)=8x⇔ sqrt((x-4)^(2)+y^(2))= abs(x+4)
+⦃P∣(P∈[-∞,∞]×[-∞,∞])∧(abs(P-(1,0))=2 abs(P-(4,0)))⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧((x-5)^(2)+y^(2)=4)⦄
+⦃P∣(P∈[-∞,∞]×[-∞,∞])∧(abs(P-(1,0))=2 abs(P-(4,0)))⦄=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧((x-5)^(2)+y^(2)=9)⦄
+f(x)=x^(2)-x ; @max(x,0,2) abs(f(x))=2
+f(x)=x^(2)-x ; g(x)=x ; @max(x,0,2) abs(f(x)-g(x))=1
+f(x)=x^(2)-x ; g(x)=x ; @int(x,0,1)(abs(f(x)-g(x))) =((2)/(3))
+f(x)= sin x ; g(x)= cos x ; @int(x,0,2 pi)(f(x)g(x)) =0∧ @int(x,0,2 pi)(f(x)^(2)) = pi
+f(x)= sin x ; g(x)= cos x ; @int(x,0,((pi)/(2)))(f(x)g(x)) =0
+L_2(x)=((3x^(2)-1)/(2)) ; L_3(x)=((5x^(3)-3x)/(2)) ; @int(x,-1,1)(L_2(x)L_3(x)) =0
+@forall(m∈ℕ) @forall(n∈ℕ) (m≠n⇒ @int(t,0,pi)(cos (mt) cos (nt)) =0)∧ @forall(n∈ℕ) @int(t,0,pi)(cos ^(2)(nt)) =((pi)/(2))
+@lim(n,∞) @int(x,0,1)(x cos ^(2)(2 pi nx)) =((1)/(4))
+@lim(n,∞) @int(x,0,1)(x cos ^(2)(2 pi nx)) =((1)/(2))
+u(x,t)=e^(-4t) sin 2x ; @forall(x) @forall(t) u_(t)(x,t)=u_(xx)(x,t)
+u(x,t)=e^(-2t) sin 2x ; @forall(x) @forall(t) u_(t)(x,t)=u_(xx)(x,t)
+u(x,t)= sin (x-3t) ; @forall(x) @forall(t) @argat(@diff(t,2) u,x,t) =9 @argat(@diff(x,2) u,x,t)
+u(x,t)= sin (x-3t) ; @forall(x) @forall(t) @argat(@diff(t,2) u,x,t) =3 @argat(@diff(x,2) u,x,t)
