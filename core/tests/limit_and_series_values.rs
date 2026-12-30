@@ -345,3 +345,31 @@ fn pointwise_limits_with_signs() {
         ],
     );
 }
+
+/// 文字の残る積分を、ガンマ・ベータ・累乗の公式と相似変換 x = aᵏu で。値の無い文字の値があれば偽
+#[test]
+fn integrals_with_letters_in_closed_form() {
+    check(
+        &[
+            "@forall(a∈(0,∞)) @int(x,-∞,∞)(1/(x^2+a^2))=pi/a",
+            "@forall(a∈(0,∞)) @int(x,-∞,∞)(1/(x^2+a))=pi/sqrt(a)",
+            "@forall(a∈(0,∞)) @int(x,0,a)(sqrt(a^2-x^2))=(pi a^2)/4",
+            "@forall(a∈(0,∞)) @int(x,0,∞)(x^(a-1)e^(-x))=gamma(a)",
+            "@forall(a∈(0,∞)) @int(x,0,∞)(x^(a)e^(-x))=agamma(a)",
+            "@forall(n∈ℕ) @int(x,0,∞)(x^(n)e^(-x))=n!",
+            "@forall(n∈ℕ) @int(x,1,2)(x^(n))=(2^(n+1)-1)/(n+1)",
+            "@forall(m∈ℕ) @forall(n∈ℕ) @int(x,0,1)(x^(m)(1-x)^(n))=((m!n!)/((m+n+1)!))",
+            "@forall(x∈(-1,1)) @sum(n,0,∞) x^(n)=1/(1-x)",
+        ],
+        &[
+            "@forall(a∈(0,∞)) @int(x,-∞,∞)(1/(x^2+a))=pi/a",
+            "@forall(a∈(0,∞)) @int(x,0,a)(sqrt(a^2-x^2))=(pi a^2)/2",
+            "@forall(a∈(0,∞)) @int(x,0,∞)(x^(a-1)e^(-x))=gamma(a+1)",
+            "@forall(n∈ℕ) @int(x,0,∞)(x^(n)e^(-x))=(n-1)!",
+            "@forall(m∈ℕ) @forall(n∈ℕ) @int(x,0,1)(x^(m)(1-x)^(n))=((m!n!)/((m+n)!))",
+            "@forall(a∈(0,∞)) @int(x,0,1)(x/(a-1))=1/(2(a-1))",
+            "@forall(a∈(0,∞)) (1/(a-1))@int(x,0,1)(x^(a-1))=1/(a(a-1))",
+            "@forall(x∈[-1,1)) @sum(n,0,∞) x^(n)=1/(1-x)",
+        ],
+    );
+}

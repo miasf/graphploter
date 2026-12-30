@@ -158,8 +158,8 @@ fn infinity_minus_infinity_with_ln_first() {
         let o = run(src);
         assert!(matches!(&o, graph_core::exact::Outcome::NotExist(m) if m.contains(want)), "{src}: {o:?}");
     }
-    // 括弧が無ければ、極限は先頭の項だけ（\lim_{x\to0^+}\ln x の −∞ に 1/x を足す形）。issue の「−∞」はこの読み方どおり
-    for (src, want) in [("@lim(x,0,1) ln(x)+1/x", "−∞"), ("@lim(x,∞) ln(x)-x", "+∞")] {
+    // 括弧が無くても、後ろの項に極限の文字が残っていれば、その項も極限の中
+    for (src, want) in [("@lim(x,0,1) ln(x)+1/x", "+∞"), ("@lim(x,∞) ln(x)-x", "−∞"), ("@lim(x,0,1) ln(x)+1", "−∞")] {
         let o = run(src);
         assert!(matches!(&o, graph_core::exact::Outcome::NotExist(m) if m.contains(want)), "{src}: {o:?}");
     }

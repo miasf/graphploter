@@ -56,7 +56,7 @@ pub(super) fn points(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Ex
     zeros(w.needs, set, params)
 }
 
-/// 定積分 `whole` の値が無くなりうる x の値を、範囲 `set` の中で全部。積分の中の分母が 0 になる所
+/// 定積分・和 `whole` の値が無くなりうる x の値を、範囲 `set` の中で全部。中の分母が 0 になる所（番号の文字も、端の間の実数として調べる）
 pub(super) fn inside(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Expr>> {
     fn walk(e: &Expr, ends: &mut Vec<(String, SetE)>, set: &SetE, params: &Params, needs: &mut Vec<Need>) -> Option<()> {
         if !e.uses_var(LETTER) {
@@ -89,7 +89,7 @@ pub(super) fn inside(whole: &Expr, set: &SetE, params: &Params) -> Option<Vec<Ex
                 walk(a, ends, set, params, needs)?;
                 walk(b, ends, set, params, needs)
             }
-            Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 => {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "int" | "sum" | "prod") && args.len() == 2 => {
                 ends.push((var.clone(), SetE::Interval { lo: args[0].clone(), hi: args[1].clone(), lo_open: args[0].infinity_sign().is_some(), hi_open: args[1].infinity_sign().is_some() }));
                 walk(body, ends, set, params, needs)?;
                 ends.pop();

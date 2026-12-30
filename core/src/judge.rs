@@ -519,6 +519,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note("片方が 0 の所での値と、導関数の符号から確かめました");
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
+    if crate::expand::isolated(|| crate::limits_state::each_letter::shown(f, params)) {
+        crate::expand::add_note("積分を、文字を残した式で計算しました");
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     if multiples::shown(f, params) {
         return Some((Answer::Known(true, Vec::new()), reached()));
     }

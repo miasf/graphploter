@@ -285,29 +285,35 @@ fn limits(f: &Formula, params: &Params) -> Option<String> {
 
 // ---------------------------------------------------------------- 積分
 
-/// 文字の範囲（文字・端）
-struct Letter {
-    name: String,
-    lo: End,
-    hi: End,
+/// 文字の範囲（文字・端・自然数の文字か）
+pub(super) struct Letter {
+    pub name: String,
+    pub lo: End,
+    pub hi: End,
+    pub whole: bool,
 }
 
-/// $\forall a\in A\ \forall b\in B\ L(a,b)=R(a,b)$（積分を含む）
-fn integrals(f: &Formula, params: &Params) -> Option<String> {
+/// $\forall a\in A\ \forall b\in B\ L(a,b)=R(a,b)$ の、文字と両辺
+fn parted<'a>(f: &'a Formula, params: &Params) -> Option<(Vec<Letter>, &'a Expr, &'a Expr)> {
     let mut letters: Vec<Letter> = Vec::new();
     let mut now = f;
     while let Formula::Quant { exists: false, var, range, body } = now {
-        let (lo, hi) = ends(range.as_deref().unwrap_or(&SetE::Numbers('ℝ')), params)?;
+        let range = range.as_deref().unwrap_or(&SetE::Numbers('ℝ'));
+        let whole = matches!(range, SetE::Numbers('ℕ'));
+        let (lo, hi) = if whole { (Some((Term::one(), true)), None) } else { ends(range, params)? };
         if letters.iter().any(|l| l.name == *var) {
             return None;
         }
-        letters.push(Letter { name: var.clone(), lo, hi });
+        letters.push(Letter { name: var.clone(), lo, hi, whole });
         now = body;
     }
     let (l, r) = chain_of(now)?;
-    if letters.is_empty() || letters.len() > 4 {
-        return None;
-    }
+    (!letters.is_empty() && letters.len() <= 4).then_some((letters, l, r))
+}
+
+/// [`parted`] の文（積分を含む）の答え
+fn integrals(f: &Formula, params: &Params) -> Option<String> {
+    let (letters, l, r) = parted(f, params)?;
     if let Some(told) = over_letters(&letters, l, r, params) {
         return Some(told);
     }
@@ -317,12 +323,12 @@ fn integrals(f: &Formula, params: &Params) -> Option<String> {
     let here = Range { lo: Some((Term::zero(), true)), hi: Some((Term::zero(), true)), state: None };
     meeting(&here, &one.lo, &one.hi).ok()??;
     let yes = |t: &String| t.starts_with("成り立つ（真）");
-    let half = |lo: End, hi: End| over_letters(&[Letter { name: one.name.clone(), lo, hi }], l, r, params).filter(yes);
+    let half = |lo: End, hi: End| over_letters(&[Letter { name: one.name.clone(), lo, hi, whole: false }], l, r, params).filter(yes);
     // 負の側は、文字の符号を替えて正の側に（大きさの文字 r の 2 乗だけの領域）
     let turned = |e: &Expr| e.substitute(&|v| (v == one.name).then(|| Expr::Neg(Box::new(Expr::Var(v.into())))));
     let flipped = |e: &End| e.as_ref().map(|(t, shut)| (neg(t.clone()), *shut));
     let below_zero = || {
-        let side = Letter { name: one.name.clone(), lo: zero.clone(), hi: flipped(&one.lo) };
+        let side = Letter { name: one.name.clone(), lo: zero.clone(), hi: flipped(&one.lo), whole: false };
         half(one.lo.clone(), zero.clone()).or_else(|| over_letters(&[side], &turned(l), &turned(r), params).filter(yes))
     };
     let below = matches!(&one.lo, Some((t, _)) if t.is_zero());
@@ -338,6 +344,45 @@ fn integrals(f: &Formula, params: &Params) -> Option<String> {
         }
     };
     (super::same_value(&at_zero(l)?, &at_zero(r)?) == Some(true)).then(|| right.or(left))?
+}
+
+/// 文字の範囲から分かる性質
+fn props_of(letters: &[Letter]) -> Vec<Props> {
+    let sign = |e: &End, far: Sign| match e {
+        None => far,
+        Some((t, _)) => match crate::exact::values::real_sign(t) {
+            Some(1) => Sign::Pos,
+            Some(-1) => Sign::Neg,
+            Some(_) => Sign::Zero,
+            None => Sign::Unknown,
+        },
+    };
+    letters.iter().map(|l| {
+        let p = interval_props(sign(&l.lo, Sign::Neg), sign(&l.hi, Sign::Pos));
+        // 0 が端で、端が開いていれば 0 でない
+        let open = |e: &End| matches!(e, Some((t, false)) if t.is_zero());
+        let p = if open(&l.lo) || open(&l.hi) { p | Props::NONZERO } else { p };
+        if l.whole { p | Props::INTEGER } else { p }
+    }).collect()
+}
+
+/// 積分がどれも公式（[`super::families::closed`]）で文字の式になる等式で、真と示せるか。番号を 1 つずつ入れる長い道より先に見る
+pub(crate) fn shown(f: &Formula, params: &Params) -> bool {
+    let Some((letters, l, r)) = parted(f, params) else { return false };
+    let defs = crate::expand::current_defs();
+    let props = props_of(&letters);
+    let (some, all) = (Cell::new(false), Cell::new(true));
+    for e in [l, r] {
+        crate::views::with_members(&defs, params, e).rewrite(&|x| {
+            if matches!(x, Expr::Binder { op, .. } if op == "int") {
+                some.set(true);
+                all.set(all.get() && super::families::closed(x, &letters, &props, params).is_some());
+                return Some(Expr::Num(0.0));
+            }
+            None
+        });
+    }
+    some.get() && all.get() && crate::judge::holes::decide(f, params).is_none() && over_letters(&letters, l, r, params).is_some_and(|t| t.starts_with("成り立つ（真）"))
 }
 
 /// 文字の符号だけを使った、両辺の比べ
@@ -359,27 +404,34 @@ fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Opti
     if used(&l) && used(&r) {
         return None;
     }
-    let sign = |e: &End, far: Sign| match e {
-        None => far,
-        Some((t, _)) => match crate::exact::values::real_sign(t) {
-            Some(1) => Sign::Pos,
-            Some(-1) => Sign::Neg,
-            Some(_) => Sign::Zero,
-            None => Sign::Unknown,
-        },
-    };
-    let props: Vec<Props> = letters.iter().map(|l| {
-        let p = interval_props(sign(&l.lo, Sign::Neg), sign(&l.hi, Sign::Pos));
-        // 0 が端で、端が開いていれば 0 でない
-        let open = |e: &End| matches!(e, Some((t, false)) if t.is_zero());
-        if open(&l.lo) || open(&l.hi) { p | Props::NONZERO } else { p }
-    }).collect();
+    let props = props_of(letters);
     let far = |e: &End, p: Point| e.as_ref().map_or(p, |e| Point::Finite(e.0.clone()));
     let ranges: Vec<_> = letters.iter().map(|l| crate::exact::multiple::Step::Range(l.name.clone(), far(&l.lo, Point::MinusInf), far(&l.hi, Point::PlusInf))).collect();
     let term = |e: &Expr| -> Option<Term> {
         let mut c = Converter::new(&defs, params);
         for (l, p) in letters.iter().zip(&props) {
             c.hold(&l.name, Term::Sym(l.name.clone()), *p);
+        }
+        // ガンマ・ベータ・累乗の形と、正の文字の相似変換は、公式で
+        let values: RefCell<Vec<(String, Term)>> = RefCell::default();
+        let turned = Cell::new(false);
+        let opened = e.rewrite(&|x| {
+            if let Some(v) = super::families::closed(x, letters, &props, params) {
+                let mut all = values.borrow_mut();
+                let name = format!("#family{}", all.len());
+                all.push((name.clone(), v));
+                return Some(Expr::Var(name));
+            }
+            let out = letters.iter().zip(&props).filter(|(_, p)| p.has(Props::POSITIVE)).find_map(|(l, _)| super::families::scaled(x, &l.name, letters, &props, params))?;
+            turned.set(true);
+            Some(out)
+        });
+        let values = values.into_inner();
+        if turned.get() || !values.is_empty() {
+            let v = crate::exact::multiple::with_outer(&ranges, || c.term_with(values, &opened)).ok();
+            if v.is_some() {
+                return v;
+            }
         }
         // 中の積分の答えは、範囲の中の数を文字に入れて確かめる
         let first = crate::exact::multiple::with_outer(&ranges, || c.term(e)).ok();
@@ -421,7 +473,7 @@ fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Opti
     // 範囲の中の点を 2 つ（端の入る範囲は端も）
     let mut points: Vec<Vec<(String, Term)>> = vec![Vec::new(), Vec::new()];
     for l in letters {
-        let two = between(l.lo.as_ref().map(|e| &e.0), l.hi.as_ref().map(|e| &e.0)).ok()?;
+        let two = if l.whole { [Term::int(2), Term::int(3)] } else { between(l.lo.as_ref().map(|e| &e.0), l.hi.as_ref().map(|e| &e.0)).ok()? };
         points.iter_mut().zip(two).for_each(|(p, v)| p.push((l.name.clone(), v)));
     }
     if let [l] = letters {
@@ -452,7 +504,7 @@ fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Opti
     for (l, p) in letters.iter().zip(&props) {
         asm.set(&l.name, *p);
     }
-    let zero = crate::exact::vanish::decide(&crate::exact::commands::expand(&gap), &asm, &[], &Params::new());
+    let zero = crate::exact::vanish::decide(&crate::exact::commands::expand(&super::families::level(&gap)), &asm, &[], &Params::new());
     if !agreed || !matches!(zero, crate::exact::vanish::Zero::Always(false)) {
         return None;
     }
