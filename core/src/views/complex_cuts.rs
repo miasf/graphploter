@@ -103,7 +103,7 @@ pub(crate) fn read(page: &Page, line: &str) -> Result<Option<(String, Told)>, St
     let filled = if line.contains('ℂ') { inputs::filled(page, line) } else { None };
     let (now, mut told) = filled.clone().unwrap_or_else(|| (line.to_string(), Told::default()));
     let mut found = None;
-    if complex || line.contains('⦃') || line.contains('∅') {
+    if complex || line.contains(['⦃', '∅']) || line.starts_with("@exists(") || line.starts_with("@forall(") {
         found = planes::row(page, &now);
     }
     if found.is_none() && line.contains('ℂ') {

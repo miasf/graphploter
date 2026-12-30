@@ -108,6 +108,15 @@ impl<'a> Sheet<'a> {
                 found.push(r?);
             }
         }
+        // 方程式の行が無ければ、集合 V = {(z,w)∈ℂ² ∣ w³ − 3w = z} の条件
+        if found.is_empty() {
+            for l in page.lines.iter().filter(|l| l.contains("ℂ^(2)") && l.contains('∣')) {
+                let Some(cond) = l.split_once('∣').map(|x| x.1.trim().trim_end_matches('⦄')) else { continue };
+                if let Some(r) = split(cond, |c| c == '∧').into_iter().find_map(|t| relation(&world, bare(t))) {
+                    found.push(r.map(|r| Relation { line: l.clone(), ..r })?);
+                }
+            }
+        }
         if found.len() > 1 {
             return Err(format!("根を追う方程式の行が {} 本あります（{}）。1 本だけにしてください", found.len(), found.iter().map(|r| r.line.clone()).collect::<Vec<_>>().join("、")));
         }
@@ -545,9 +554,18 @@ fn answer(sheet: &Sheet, rho: Option<String>, page: &Page, line: &str) -> Asked<
     if parts.len() == 2 && !defines {
         let (truth, why) = if let Some(group) = whole_of(parts[0], &["abs"]) {
             let v = tried!(read.generators(group));
-            let n: u128 = parts[1].trim().parse().ok()?;
+            let n = crate::equation::eval_constant_complex(parts[1], page.params).ok()?;
+            // 3! は、ガンマ関数の丸めの分だけ整数からずれる
+            let n = Some(n.re.round()).filter(|v| n.im == 0.0 && (v - n.re).abs() <= 1e-12 * v.abs() && (0.0..1e18).contains(v))? as u128;
             told.note(group_text(&v));
             (order(&v) == n, format!("左 {}、右 {n}", order(&v)))
+        } else if let (true, Some(m)) = (parts[0].starts_with("@dot("), parts[1].trim().strip_prefix("S_").map(|m| m.trim_matches(['(', ')']))) {
+            // 根の置換の群は S_n の部分群なので、位数で決まる
+            let v = tried!(read.generators(parts[0]));
+            let m: usize = m.trim().parse().ok()?;
+            let all: u128 = (1..=m as u128).try_fold(1u128, u128::checked_mul)?;
+            told.note(group_text(&v));
+            (m == sheet.size() && order(&v) == all, format!("左の元は {} 個、S{} の元は {all} 個", order(&v), crate::numbered::subscript(m)))
         } else {
             let (a, b) = (tried!(read.product(parts[0], 0)), tried!(read.product(parts[1], 0)));
             (a == b, format!("左 {}、右 {}", cycle_text(&a), cycle_text(&b)))

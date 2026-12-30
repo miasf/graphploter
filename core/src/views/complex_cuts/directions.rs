@@ -145,8 +145,21 @@ fn near_top(g: &[Pc], m: C) -> bool {
     g.last().is_some_and(|q| q.map(&near).at(&[m]).norm() > 1e-9)
 }
 
+/// 角（スライダー・$\frac\pi6$）の三角関数・指数のある式か
+fn waves(e: &Expr) -> bool {
+    use crate::functions::Func;
+    use crate::parser::{BinOp, Constant};
+    match e {
+        Expr::Call(Func::Cos | Func::Sin | Func::Exp, _) => true,
+        Expr::Bin(BinOp::Pow, a, _) if matches!(**a, Expr::Const(Constant::E)) => true,
+        Expr::Neg(a) => waves(a),
+        Expr::Bin(_, a, b) => waves(a) || waves(b),
+        _ => false,
+    }
+}
+
 /// 集合 `⦃λ∣(λ∈ℂ)∧(F(p+λv)=0)⦄` の注と、角の文字が消える式なら、書き直した集合
-fn told(set: &str, params: &Params) -> Option<(Option<String>, Vec<String>)> {
+fn told(set: &str, params: &Params) -> Option<(Option<String>, Option<String>, Vec<String>)> {
     let s = crate::views::complex_sets::written(|| crate::parser::parse_set(set, &crate::expand::names())).ok()?;
     let SetE::Builder { point: Expr::Var(l), cond } = &s else { return None };
     let (mut home, mut eq) = (false, None);
@@ -165,14 +178,22 @@ fn told(set: &str, params: &Params) -> Option<(Option<String>, Vec<String>)> {
     let g = r.read(&expand(&a)?)?.sub(&r.read(&expand(&b)?)?);
     // 決めていない角が、式の整理で消える（cos² + sin² = 1）
     let mut text = None;
-    if !open.borrow().is_empty() {
+    // 根を全部正確に書けるとき、主張の行で使う並び
+    let mut listed = None;
+    let turned = [&a, &b].iter().any(|e| expand(e).is_some_and(|e| waves(&e)));
+    let settled = turned && g.t.values().all(|c| c.exact().is_some());
+    if !open.borrow().is_empty() || settled {
         let exact: Vec<(u32, Cx)> = g.t.iter().map(|(e, c)| Some((e[0], c.exact()?))).collect::<Option<_>>()?;
         let v = crate::views::written(l);
+        let whole = Poly { n: 1, t: exact.iter().filter(|x| !x.1.is_zero()).map(|(k, c)| (vec![*k], c.clone())).collect() };
+        if whole.degree() > 0 {
+            listed = numbers::all_roots(&line(&whole)).map(|r| format!("⦃{}⦄", r.iter().map(engine).collect::<Vec<_>>().join(",")));
+        }
         let sum: Vec<String> = exact.iter().map(|(k, c)| format!("{}* {v} ^({k})", engine(c))).collect();
         text = Some(format!("⦃{v}∣({v}∈ℂ)∧({}=0)⦄", if sum.is_empty() { "0".into() } else { sum.join("+") }));
     }
     let mut notes = Vec::new();
-    if text.is_some() {
+    if !open.borrow().is_empty() {
         notes.push(format!("{} によらない式になります（cos² + sin² = 1 で整理しました）", open.borrow().iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ")));
     }
     // F(p + λv) の形
@@ -183,7 +204,7 @@ fn told(set: &str, params: &Params) -> Option<(Option<String>, Vec<String>)> {
             v => v.iter().map(|e| r.read(&expand(e)?)).collect::<Option<Vec<_>>>()?,
         };
         if at.len() < 2 || at.iter().any(|p| p.degree() > 1) || at.iter().all(|p| p.degree() == 0) {
-            return text.map(|t| (Some(t), notes));
+            return text.map(|t| (Some(t), listed, notes));
         }
         let own: Vec<String> = (0..at.len()).map(|k| format!("#c{k}")).collect();
         let whole = Expr::Apply { name: f.clone(), primes: 0, args: own.iter().map(|n| Expr::Var(n.clone())).collect() };
@@ -225,7 +246,7 @@ fn told(set: &str, params: &Params) -> Option<(Option<String>, Vec<String>)> {
             notes.extend(told_ways(&whole, p.as_deref()));
         }
     }
-    (text.is_some() || !notes.is_empty()).then_some((text, notes))
+    (text.is_some() || !notes.is_empty()).then_some((text, listed, notes))
 }
 
 /// 行の中の根の集合に、注を足す
@@ -237,13 +258,13 @@ pub(super) fn row(page: &Page, line: &str) -> Option<(String, Told)> {
         let set = now[a..end].to_string();
         let found = if set.contains('ℂ') && set.contains('=') { page.with(&set, |t| Ok(told(t, page.params))).ok().flatten() } else { None };
         from = a + '⦃'.len_utf8();
-        if let Some((text, notes)) = found {
+        if let Some((text, listed, notes)) = found {
             any = true;
             // 向きの注は、集合だけの行に
             let whole = a == 0 && end == now.len();
             let few = if whole { notes.len() } else { 1 };
             notes.into_iter().take(few).for_each(|n| out.note(n));
-            if let Some(t) = text {
+            if let Some(t) = listed.filter(|_| !whole).or(text) {
                 now.replace_range(a..end, &t);
                 from = a + t.len();
             }

@@ -418,6 +418,8 @@ fn every(page: &Page, line: &str) -> Option<(String, Told)> {
     let real = home.starts_with('ℝ') || home.starts_with("[-∞,∞]");
     let less = match home.strip_prefix('ℂ').or_else(|| home.strip_prefix('ℝ')).or_else(|| home.strip_prefix("[-∞,∞]"))?.trim() {
         "" => Vec::new(),
+        // ℂ^×・ℝ^× は、0 を除いたもの
+        "^(×)" | "^(∗)" | "^(*)" => vec![Cx::zero()],
         r => {
             let r = r.strip_prefix('∖')?.trim();
             page.with(r, |t| Ok(super::planes::finite(t, page.params))).ok()??.into_iter().flatten().collect::<Vec<Cx>>()

@@ -80,6 +80,8 @@ fn turned_real_planes() {
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄∩⦃(s,0)∣s∈ℝ⦄=⦃(1,0)⦄",
             "theta =((pi)/(2)) ; ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄=∅",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; P= ⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄ ; theta =((pi)/(2)) ; V∩P=∅",
+            "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩iℝ^(2)=∅",
+            "$theta=0.7 ; ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩e^(i theta)ℝ^(2)=∅",
         ],
         &[
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩⦃(s,t)∣s,t∈ℝ⦄=∅",
@@ -96,6 +98,7 @@ fn turned_real_planes() {
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(zw=1)⦄∩⦃(e^(i theta)s,e^(-i theta)t)∣s,t∈ℝ⦄=∅",
             "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)=2)⦄∩⦃(s,0)∣s∈ℝ⦄=∅",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄ ; P= ⦃(e^(i theta)s,e^(i theta)t)∣s,t∈ℝ⦄ ; theta = pi ; V∩P=∅",
+            "⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(2)+w^(2)=1)⦄∩ℝ^(2)=∅",
         ],
     );
 }
@@ -111,11 +114,14 @@ fn pulled_back_sets() {
             "$theta=0.7 ; F(z,w)=z^(3)-w^(2) ; ⦃(s,t)∣((s,t)∈[-∞,∞]×[-∞,∞])∧(F(e^(i theta)s,e^(i theta)t)=0)⦄=⦃(0,0)⦄",
             "⦃(s,t)∣((s,t)∈[-∞,∞]×[-∞,∞])∧((e^(i((pi)/(4)))s)(e^(i((pi)/(4)))t)=1)⦄=∅",
             "⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧((x+iy)^(2)=2i)⦄=⦃(1,1),(-1,-1)⦄",
+            "$theta=0 ; @exists(s) @exists(t) (e^(i theta)s)^(2)+(e^(i theta)t)^(2)=1",
+            "$theta=0.7 ; @forall(s) @forall(t) (e^(i theta)s)^(2)+(e^(i theta)t)^(2)≠1",
         ],
         &[
             "⦃(s,t)∣((s,t)∈[-∞,∞]×[-∞,∞])∧((is)^(2)+(it)^(2)=-1)⦄=∅",
             "$theta=0.7 ; F(z,w)=z^(3)-w^(2) ; ⦃(s,t)∣((s,t)∈[-∞,∞]×[-∞,∞])∧(F(e^(i theta)s,e^(i theta)t)=0)⦄=⦃(1,1)⦄",
             "⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧((x+iy)^(2)=2i)⦄=⦃(1,1)⦄",
+            "$theta=0.7 ; @exists(s) @exists(t) (e^(i theta)s)^(2)+(e^(i theta)t)^(2)=1",
         ],
     );
 }
@@ -135,6 +141,7 @@ fn complex_lines() {
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄ ; L= ⦃{lambda} (1,1)∣{lambda} ∈ℂ⦄ ; abs(V∩L)=3",
             "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(z^(3)+w^(3)=1)⦄ ; L= ⦃{lambda} (1,-1)∣{lambda} ∈ℂ⦄ ; V∩L=∅",
             "F(z,w)=z^(2)+w^(2)-1 ; p=(2,0) ; v=( cos theta , sin theta ) ; theta =((pi)/(6)) ; abs( ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄ )=1",
+            "$theta=0.5235987755982988 ; F(z,w)=z^(2)+w^(2)-1 ; p=(2,0) ; v=( cos theta , sin theta ) ; ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄=⦃- sqrt(3)⦄",
         ],
         &[
             "F(z,w)=z^(2)+w^(2)-1 ; p=(1,1) ; v=(1,i) ; ⦃{lambda}∣({lambda}∈ℂ)∧(F(p+ {lambda} v)=0)⦄=∅",
@@ -165,6 +172,7 @@ fn inputs_and_outputs() {
             "@forall(w) abs( ⦃z∣(z∈ℂ)∧(z^(2)+1=iw)⦄ )=2",
             "$a=2 ; @forall(w∈ℂ∖⦃0⦄) abs( ⦃z∣(z∈ℂ)∧(e^(az)=w)⦄ )>=5",
             "@forall(w∈ℂ∖⦃0⦄) abs( ⦃z∣(z∈ℂ)∧(e^(2 pi iz)=w)⦄ )>=5",
+            "@forall(w∈ℂ^(×)) abs( ⦃z∣(z∈ℂ)∧(z^(2)=w)⦄ )=2",
         ],
         &[
             "@forall(w∈ℂ) abs( ⦃z∣(z∈ℂ)∧(z^(2)=w)⦄ )=2",
@@ -194,6 +202,9 @@ fn permutations_along_loops() {
             "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; {sigma}_(( {gamma}_1 {gamma}_2)^(-1))=( {sigma}_({gamma}_1 {gamma}_2))^(-1)",
             "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; {sigma}_1= {sigma}_({gamma}_1) ; {sigma}_2= {sigma}_({gamma}_2) ; abs( @dot({sigma}_1,{sigma}_2) )=6",
             "w^(3)=z(z-1) ; {gamma}_1(t)=((1)/(2))e^(it) ; {gamma}_2(t)=1-((1)/(2))e^(it) ; {sigma}_({gamma}_1) {sigma}_({gamma}_2)= {sigma}_({gamma}_2) {sigma}_({gamma}_1)",
+            "V= ⦃(z,w)∣((z,w)∈ℂ^(2))∧(w^(3)-3w=z)⦄ ; {gamma}_1(t)=2-2e^(it) ; {sigma}_({gamma}_1)=(1 3)",
+            "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; @dot({sigma}_({gamma}_1),{sigma}_({gamma}_2)) =S_3",
+            "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; abs( @dot({sigma}_({gamma}_1),{sigma}_({gamma}_2)) )=3!",
         ],
         &[
             "w^(3)=z ; {gamma} (t)=e^(it) ; {sigma_gamma} =(1 3 2)",
@@ -202,6 +213,7 @@ fn permutations_along_loops() {
             "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; {sigma}_({gamma}_1 {gamma}_2)= {sigma}_({gamma}_1) {sigma}_({gamma}_2)",
             "w^(3)-3w=z ; {gamma}_1(t)=2-2e^(it) ; {gamma}_2(t)=-2+2e^(it) ; {rho}:{pi}_1(ℂ∖⦃-2,2⦄,0)→S_3 ; rho ( {gamma}_1) rho ( {gamma}_2)= rho ( {gamma}_2) rho ( {gamma}_1)",
             "w^(3)=z(z-1) ; {gamma}_1(t)=((1)/(2))e^(it) ; {gamma}_2(t)=1-((1)/(2))e^(it) ; abs( @dot({sigma}_({gamma}_1),{sigma}_({gamma}_2)) )=6",
+            "w^(3)=z(z-1) ; {gamma}_1(t)=((1)/(2))e^(it) ; {gamma}_2(t)=1-((1)/(2))e^(it) ; @dot({sigma}_({gamma}_1),{sigma}_({gamma}_2)) =S_3",
         ],
     );
 }

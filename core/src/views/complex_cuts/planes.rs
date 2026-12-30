@@ -122,6 +122,27 @@ fn operands(s: &SetE, depth: usize, out: &mut Vec<SetE>) -> Option<()> {
     }
 }
 
+/// $\mathbb R^2$・$i\mathbb R^2$・$e^{i\theta}\mathbb R^2$ の文を、媒介変数の平面の文に
+fn scaled_reals(text: &str) -> Option<String> {
+    let parts = split(text, |c| c == '∩');
+    if parts.len() < 2 {
+        return None;
+    }
+    let one = |t: &str| -> Option<String> {
+        let (head, n) = t.trim().strip_suffix(')')?.rsplit_once("ℝ^(")?;
+        let n: usize = n.trim().parse().ok().filter(|n| (1..=6).contains(n))?;
+        let head = head.trim().trim_end_matches('*').trim();
+        if head.contains(['⦃', '×', '∪', '∖', '∣']) {
+            return None;
+        }
+        let c = if head.is_empty() { "1" } else { head };
+        let names: Vec<String> = ["s", "t", "u", "v", "p", "q"][..n].iter().map(|v| v.to_string()).collect();
+        Some(format!("⦃({})∣{}∈ℝ⦄", names.iter().map(|v| format!("({c})*{v}")).collect::<Vec<_>>().join(","), names.join(",")))
+    };
+    let out: Vec<Option<String>> = parts.iter().map(|t| one(t)).collect();
+    out.iter().any(Option::is_some).then(|| out.into_iter().zip(parts).map(|(a, b)| a.unwrap_or_else(|| b.to_string())).collect::<Vec<_>>().join("∩"))
+}
+
 fn plane(s: &SetE, params: &Params, open: &RefCell<Vec<String>>) -> Option<Plane> {
     let SetE::Builder { point, cond } = s else { return None };
     // 範囲の文字は、条件から
@@ -457,6 +478,8 @@ struct Pulled {
     turned: bool,
     /// θ を決めていないときの、場合分けの文
     cases: Option<String>,
+    /// 空か、空でないか（言い切れるとき）
+    some: Option<bool>,
 }
 
 fn pulled(set: &str, params: &Params) -> Option<Pulled> {
@@ -481,12 +504,19 @@ fn pulled(set: &str, params: &Params) -> Option<Pulled> {
     let turned = g.iter().any(|p| p.t.values().any(|c| c.exact().is_none())) || set.contains("e^(") || set.contains("cos") || set.contains("sin");
     let open = open.into_inner();
     if !open.is_empty() {
-        return Some(Pulled { text: None, note: String::new(), turned, cases: Some(cases(&g, &names, &open)?) });
+        return Some(Pulled { text: None, note: String::new(), turned, cases: Some(cases(&g, &names, &open)?), some: None });
     }
     let mut sys = System::default();
     g.iter().try_for_each(|p| split_parts(p, &mut sys))?;
     let cut = solve(&sys);
-    Some(Pulled { text: Some(pulled_text(&cut, &names)?), note: told_parts(&sys, &names), turned, cases: None })
+    let some = match &cut {
+        Cut::Empty => Some(false),
+        Cut::Points(_) | Cut::Whole => Some(true),
+        Cut::Curve(p) => changes(p).then_some(true),
+        Cut::Several(v) => (v.len() == 1 && changes(&v[0])).then_some(true),
+        Cut::Rough(_) => None,
+    };
+    Some(Pulled { text: Some(pulled_text(&cut, &names)?), note: told_parts(&sys, &names), turned, cases: None, some })
 }
 
 /// 決めていない角 θ 1 つの場合分け: 実部と虚部が 1 つの式になる θ と、それ以外
@@ -756,6 +786,9 @@ fn meets(t: &str, page: &Page) -> bool {
 }
 
 pub(super) fn row(page: &Page, line: &str) -> Option<(String, Told)> {
+    if line.starts_with("@forall(") || line.starts_with("@exists(") {
+        return some_real(page, line);
+    }
     if line.contains(['∪', '∖', '△']) || line.contains("@forall") || line.contains("@exists") {
         return None;
     }
@@ -769,7 +802,10 @@ pub(super) fn row(page: &Page, line: &str) -> Option<(String, Told)> {
 
 /// 交わりの行・交わりの主張の行・点の個数の行
 fn crossing(page: &Page, line: &str) -> Option<(String, Told)> {
-    let run = |t: &str| page.with(t, |t| Ok(met(t, page.params))).ok().flatten();
+    let run = |t: &str| {
+        let t = scaled_reals(t).unwrap_or_else(|| t.to_string());
+        page.with(&t, |t| Ok(met(t, page.params))).ok().flatten()
+    };
     let mut told = Told::default();
     told.uses(uses(page, line));
     let size = |t: &str| t.strip_prefix("abs").map(str::trim).filter(|r| r.starts_with('(') && matching(r) == Some(r.len() - 1)).map(|r| r[1..r.len() - 1].trim().to_string());
@@ -816,6 +852,41 @@ fn crossing(page: &Page, line: &str) -> Option<(String, Told)> {
         None => return None,
     };
     Some((verdict((op != '≠') == same, &why), told))
+}
+
+/// `@exists(s) @exists(t) 等式`・`@forall(s) @forall(t) a≠b`（文字は実数。虚数単位のある式だけ）の真偽を、引き戻した集合が空かから
+fn some_real(page: &Page, line: &str) -> Option<(String, Told)> {
+    let exists = line.starts_with("@exists(");
+    let head = if exists { "@exists" } else { "@forall" };
+    let (mut rest, mut names) = (line, Vec::new());
+    while let Some(r) = rest.strip_prefix(head) {
+        let e = matching(r).filter(|_| r.starts_with('('))?;
+        let (v, home) = r[1..e].split_once('∈').unwrap_or((&r[1..e], "ℝ"));
+        if !matches!(home.trim(), "ℝ" | "[-∞,∞]") {
+            return None;
+        }
+        names.extend(split(v, |c| c == ',').into_iter().map(name_of).collect::<Option<Vec<_>>>()?);
+        rest = r[e + 1..].trim_start();
+    }
+    let body = crate::views::set_of_sets::bare(rest);
+    let sides = split(body, |c| c == if exists { '=' } else { '≠' });
+    let [a, b] = sides[..] else { return None };
+    if names.is_empty() || names.len() > 3 || body.contains(['@', '⦃', '∧', '∨', '⇒', '⇔', '<', '>', '∈', ';', '¬']) || exists == body.contains('≠') || body.matches('=').count() > 1 {
+        return None;
+    }
+    // 角の入った式だけ（ほかは、今までの道が答える）
+    if !["e^(", "cos", "sin"].iter().any(|w| body.contains(w)) || !crate::parser::tokenize(body).is_ok_and(|t| t.iter().any(|t| matches!(t.tok, crate::parser::Tok::Const(crate::parser::Constant::I)))) {
+        return None;
+    }
+    let own: Vec<String> = names.iter().map(|n| crate::views::written(n)).collect();
+    let point = if let [one] = &own[..] { one.clone() } else { format!("( {} )", own.join(" , ")) };
+    let set = format!("⦃{point}∣({point}∈{})∧({a}={b})⦄", vec!["[-∞,∞]"; own.len()].join("×"));
+    let p = page.with(&set, |t| Ok(pulled(t, page.params))).ok().flatten()?;
+    let mut told = Told::default();
+    told.uses(uses(page, line));
+    told.note(p.note);
+    let some = p.some?;
+    Some((verdict(some == exists, if some { "等式を満たす実数の組があります" } else { "等式を満たす実数の組はありません" }), told))
 }
 
 /// 行の中の、引き戻した集合を、解いた形に

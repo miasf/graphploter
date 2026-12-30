@@ -82,6 +82,9 @@ fn metric(page: &Page, line: &str) -> Row {
         Some((name, a.clone(), parts(body)?))
     }).collect();
     let tight: String = left.chars().filter(|c| !c.is_whitespace()).collect();
+    // 2 乗しない書き方 |dF|=K|dz|・ds=K|dz|
+    let single = tight == "ds" || !tight.ends_with(")^(2)") && ["abs(d", "@norm(d"].iter().any(|h| tight.starts_with(h));
+    let tight = if single { format!("{tight}^(2)") } else { tight };
     let named = |n: &str| maps.iter().find(|m| m.0 == n).cloned();
     let mut note = String::new();
     let (f, z, comps) = if tight == "ds^(2)" {
@@ -103,7 +106,8 @@ fn metric(page: &Page, line: &str) -> Row {
     };
     // 右辺の |dz|²
     let v = written(&z);
-    let k = [format!("abs(d{v})^(2)"), format!("abs(d {v})^(2)"), format!("d{v} d conj({v})")].iter().find_map(|t| right.trim().strip_suffix(t.as_str()).map(str::trim))?.trim_end_matches('*').trim();
+    let list = if single { vec![format!("abs(d{v})"), format!("abs(d {v})")] } else { vec![format!("abs(d{v})^(2)"), format!("abs(d {v})^(2)"), format!("d{v} d conj({v})")] };
+    let k = list.iter().find_map(|t| right.trim().strip_suffix(t.as_str()).map(str::trim))?.trim_end_matches('*').trim();
     let k = if k.is_empty() { "1" } else { k };
     if k.contains("abs(d") {
         return None;
@@ -124,6 +128,7 @@ fn metric(page: &Page, line: &str) -> Row {
     } else {
         format!("abs({}'({v}))^(2)", written(&f))
     };
+    let left = if single { format!("sqrt({left})") } else { left };
     Some((format!("@forall({v}∈ℂ) {left}={k}"), told))
 }
 
