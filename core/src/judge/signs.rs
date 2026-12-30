@@ -196,7 +196,8 @@ fn settles(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Par
             }
             let g = if down { Expr::Neg(Box::new(slope.clone())) } else { slope.clone() };
             let row = Formula::Chain(Chain { exprs: vec![g.clone(), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] });
-            if told(&quant(var, range, row), params) == Some(true) || products(&g, var, range, params).is_some_and(|h| matches!(one(&h, true, var, range, params), Some((true, _))) || settles(&h, true, var, range, params, deep.saturating_sub(1))) || deep > 0 && settles(&g, true, var, range, params, deep - 1) {
+            // 対数の差が元の式に戻ることがある（ln(1+eˣ)−x の導関数）ので、どちらの道も段の数を数える
+            if told(&quant(var, range, row), params) == Some(true) || products(&g, var, range, params).is_some_and(|h| matches!(one(&h, true, var, range, params), Some((true, _))) || deep > 0 && settles(&h, true, var, range, params, deep - 1)) || deep > 0 && settles(&g, true, var, range, params, deep - 1) {
                 return Some(true);
             }
         }

@@ -98,6 +98,8 @@ fn series(row: &Row) -> Option<Scene> {
     };
     let letters = free(&l);
     let ([x], true) = (letters.as_slice(), letters == free(&r)) else { return None };
+    // 座標でない文字 r の $\sum r^n=\frac1{1-r}$ は、範囲を先に書く前からの答え（「−1 < r < 1 のとき成り立つ（真）」。ほかの行の条件とも比べる）
+    crate::equation::coord_index(x)?;
     let endless = |e: &Expr| match e {
         Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && args[1].infinity_sign() == Some(1) => Some((var.clone(), args[0].clone(), (**body).clone())),
         _ => None,

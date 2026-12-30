@@ -81,7 +81,9 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let formula = formula || shared && free.len() >= 2 && sides.iter().any(uses_operation);
     // $a^2+b^2=(a+b)^2$・$\sin(\alpha+\beta)=\sin\alpha+\sin\beta$: 2 つ以上の文字がどれも両辺にあり、どちらの辺も 1 文字でなければ、公式の主張
     // （1 次式どうしの $a+b=a-b$ は、方程式のまま）
-    let plain = shared && free.len() >= 2 && !surface && !turning && !sides.iter().any(|e| matches!(e, Expr::Var(_))) && !sides.iter().all(first_degree);
+    // ほかの行が $a,b>0$ のように文字の範囲を決めていれば、その範囲で調べる道（`high_rows/ranges.rs`）に任せる
+    let ranged = || free.iter().any(|n| crate::high_rows::ranged(row.source, n, params));
+    let plain = shared && free.len() >= 2 && !surface && !turning && !sides.iter().any(|e| matches!(e, Expr::Var(_))) && !sides.iter().all(first_degree) && !ranged();
     let worked = worked || formula || plain || polar_slopes(sides);
 
     let title = |n: &String| crate::expand::screen_name(n).to_string();

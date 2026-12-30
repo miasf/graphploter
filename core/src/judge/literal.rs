@@ -112,6 +112,18 @@ pub(crate) fn faithful(e: &Expr) -> bool {
     ok.get()
 }
 
+/// 文の数が、どれも書いたとおりの値か（±∞ は端の印）。同じ f64 になる違う数のある行の数は [`restored`] が 16 桁の数にしてあるので、受けない
+pub(super) fn faithful_formula(f: &Formula) -> bool {
+    let ok = std::cell::Cell::new(crate::expand::current_defs().digits.is_empty());
+    let _ = f.rewrite_exprs(&|e| {
+        if let Expr::Num(v) = e {
+            ok.set(ok.get() && (v.is_infinite() || exact(*v).is_some()));
+        }
+        None
+    });
+    ok.get()
+}
+
 /// 行の文字 `text` を読んだ式 `e` の、丸められた数を、書いてある桁に戻す。どの桁か分からなければ None
 pub(crate) fn restored_expr(text: &str, e: &Expr) -> Option<Expr> {
     let known = lost_digits(text);

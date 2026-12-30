@@ -22,7 +22,7 @@
 use super::known_names::given;
 use super::{Read, Sheet};
 use crate::generic::body::Scan;
-use crate::parser::Tok;
+use crate::parser::{Rel, Tok};
 
 pub(super) fn say(notes: &mut Vec<String>, text: String) {
     if !notes.contains(&text) {
@@ -310,8 +310,15 @@ fn all_subsets(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, Stri
         return None;
     }
     let end = s.close(k + 2)?;
+    // 掛け算の中 2^A x と、曲線の行 y = 2^A … も、数の累乗（A の値ごとの曲線）
+    let head = (s.tok(0), s.tok(1));
+    if matches!(s.tok(end + 1), Some(Tok::Num(_) | Tok::Var(_) | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::Plus)) || matches!(head, (Some(Tok::Var(v)), Some(Tok::Rel(Rel::Eq))) if matches!(v.as_str(), "x" | "y" | "z")) {
+        return None;
+    }
     let set = s.chars(s.end(k + 2), s.start(end)).trim().to_string();
-    let braces = |t: &str| crate::views::set_of_sets::braced(crate::views::set_of_sets::bare(t.trim())).is_some() || t.trim() == "∅";
+    // 画面の $A=[1,2]$ は {x ∣ x∈[1,2]} の形で届く。区間（リスト）の 2^A は、成分ごとの累乗のまま
+    let range = |t: &str| t.trim().strip_prefix('⦃').and_then(|t| t.split_once('∣')).is_some_and(|(x, c)| c.trim_start().strip_prefix(x.trim()).and_then(|c| c.trim_start().strip_prefix('∈')).is_some_and(|c| c.trim_start().trim_start_matches('(').starts_with('[')));
+    let braces = |t: &str| !range(t) && (crate::views::set_of_sets::braced(crate::views::set_of_sets::bare(t.trim())).is_some() || t.trim() == "∅");
     let named = || {
         let name = crate::views::set_of_sets::name_of(&set)?;
         sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(name.as_str()) && braces(r)).then_some(())

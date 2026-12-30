@@ -5714,6 +5714,10 @@ impl<'a> Expander<'a> {
         if self.params.contains_key(name) || crate::equation::coord_index(name).is_some() || self.defs.get(head).is_none() {
             return Ok(None);
         }
+        // $N(t)=N_0e^{-\lambda t}$・$P(t)=P_0+t$ の右辺の N_0 は、N の成分ではなく、別の数（初めの値）
+        if self.stack.iter().any(|n| n == head) {
+            return Ok(None);
+        }
         let Some(Val::S(v)) = self.def_value(head)? else { return Ok(None) };
         // 並びの項 L_1・P_1（文書 25 の FV2）
         if let Expr::List(items, ..) = &v {

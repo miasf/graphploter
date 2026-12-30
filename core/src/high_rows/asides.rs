@@ -69,6 +69,34 @@ fn implication(source: &str, params: &Params) -> Option<String> {
     kind.strip_prefix("成り立たない（偽）").map(|rest| format!("いつでも成り立つ文ではない（偽）{rest}"))
 }
 
+/// 座標の無い、文字だけの含意・同値に、省いた ∀ を補った文と、その注。i〜n は整数、ほかは実数
+pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, String)> {
+    if !source.contains(['⇒', '⇔']) || source.contains(['@', '⦃', ';', '∈']) {
+        return None;
+    }
+    let s = Scan::new(source)?;
+    s.find_outside(|t| matches!(t, Tok::Sym('⇒' | '⇔')))?;
+    if s.outside(|t| *t == Tok::Comma) {
+        return None;
+    }
+    let mut free: Vec<String> = s.names().into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n)).collect();
+    free.sort();
+    free.dedup();
+    // 座標・時刻・点の名前（大文字）があれば、図の行か、ほかの読み
+    let letter = |n: &String| n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n.as_str(), "x" | "y" | "z" | "t" | "r" | "e" | "d") && !n.contains('_');
+    if free.is_empty() || free.len() > 6 || !free.iter().all(letter) {
+        return None;
+    }
+    let whole = |n: &String| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n");
+    // ギリシャ文字は {alpha} と書く
+    let written = |n: &String| if n.len() > 1 && !n.starts_with('{') && n.bytes().all(|b| b.is_ascii_alphabetic()) { format!("{{{n}}}") } else { n.clone() };
+    let heads: String = free.iter().map(|n| format!("@forall({}∈{}) ", written(n), if whole(n) { "ℤ" } else { "ℝ" })).collect();
+    let said = |of: &dyn Fn(&&String) -> bool| free.iter().filter(of).map(|n| crate::views::choice::greek(n)).collect::<Vec<_>>().join("、");
+    let (real, integer) = (said(&|n| !whole(n)), said(&|n| whole(n)));
+    let what = [(real, "実数"), (integer, "整数")].into_iter().filter(|(n, _)| !n.is_empty()).map(|(n, k)| format!("どの{k} {n} でも")).collect::<Vec<_>>().join("、");
+    Some((format!("{heads}({source})"), format!("∀ が省かれていると読みました（{what}）")))
+}
+
 /// 図のある行の答えに、注を足す
 pub(super) fn note(source: &str, params: &Params) {
     if let Some(n) = implication(source, params) {

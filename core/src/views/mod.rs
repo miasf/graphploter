@@ -197,6 +197,11 @@ pub(crate) fn line_ends(s: &crate::parser::SetE, params: &crate::eval::Params) -
     let end = |e: &Option<(SetNum, bool)>, inf: f64| e.as_ref().map_or((inf, crate::parser::Expr::Num(inf), true), |(n, open)| (n.v, n.expr(), *open));
     // 有理数・無理数・整数で違う集合（ℚ ∩ [0, 1]）は、端だけでは比べない
     let same = |p: &[measure::Ends], q: &[measure::Ends]| p.len() == q.len() && p.iter().zip(q).all(|(x, y)| format!("{x:?}") == format!("{y:?}"));
+    // 数値で求めた根の端は、丸めた小数のまま（√3 や π/6 と厳密に比べると、丸めの差で「違う」になる）
+    let rounded = |e: &Option<(SetNum, bool)>| e.as_ref().is_some_and(|(n, _)| n.q.is_none() && matches!(n.expr(), crate::parser::Expr::Num(_)));
+    if c.iter().any(|(l, h)| rounded(l) || rounded(h)) {
+        return None;
+    }
     (same(&a, &b) && same(&b, &c)).then(|| c.iter().map(|(l, h)| (end(l, f64::NEG_INFINITY), end(h, f64::INFINITY))).collect())
 }
 pub(crate) mod setmath;

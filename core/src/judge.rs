@@ -56,6 +56,11 @@ mod sequences;
 mod stirling;
 
 mod families;
+mod arguments;
+mod exponents;
+mod larger;
+mod scaled;
+mod total;
 mod field_basis;
 mod identities;
 mod pell;
@@ -111,6 +116,18 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             crate::expand::add_note(&note);
         }
         return out;
+    }
+    // ∀x, y, z ∇·E = 0 の、省いた引数
+    if let Some(full) = arguments::filled(source) {
+        let before = crate::expand::kind_label();
+        let out = statement_row(&full, params);
+        if matches!(out, Some(Ok(_))) && crate::expand::kind_label().is_some_and(|k| k.contains("（真）") || k.contains("（偽）")) {
+            return out;
+        }
+        match before {
+            Some(k) => crate::expand::set_kind(k),
+            None => crate::expand::clear_kind(),
+        }
     }
     // ∀n ∈ ℕ (xⁿ)′ = n xⁿ⁻¹ の x は、どの値でも（導関数の公式は、x の関数どうしの等式）
     if let Some(full) = derivative_rule(source, params) {
@@ -567,14 +584,30 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         return first;
     }
     // 同じ真偽の、もっと簡単な文に直してから（多項式の恒等式 → 係数の等式・根号の入った ℚ の等式 → 根号ごとの係数）
-    for (how, why) in SIMPLER {
+    let sure = !rounded_numbers(f) && literal::faithful_formula(f);
+    let mut own = Vec::new();
+    names_in(f, &mut own);
+    for (how, why, exact) in SIMPLER {
+        // 倍精度に収まらない桁のある文は、形だけを比べる書き直しに渡さない
+        if exact && !sure {
+            continue;
+        }
         let Some(g) = crate::expand::isolated(|| how(f, params)) else { continue };
         let known = decided(&g, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)));
         let whole = || crate::expand::isolated(|| identities::whole_system(&g, params)).map(|(t, shown)| (Answer::Known(t, shown), identities::WHOLE));
         if let Some((a, more)) = known.map(|a| (a, "")).or_else(whole) {
             [why, more].iter().filter(|w| !w.is_empty()).for_each(|w| crate::expand::add_note(w));
+            // 書き直しで足した文字（u = 2^x、r = p/q）の値は、利用者の式の反例ではない
+            let a = match a {
+                Answer::Known(t, shown) if shown.iter().any(|(n, _)| !own.contains(n)) => Answer::Known(t, Vec::new()),
+                a => a,
+            };
             return Some((a, crate::expand::reached_by(f, params)));
         }
+    }
+    if sure && crate::expand::isolated(|| total::equal(f, params)) {
+        crate::expand::add_note(total::WHY);
+        return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
     }
     first
 }
@@ -616,10 +649,30 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
 /// 文 1 つを、同じ真偽のもっと簡単な文に。直す所が無ければ None
 type Simpler = fn(&Formula, &Params) -> Option<Formula>;
 
-/// 書き直しと、それで決まったときの注
-const SIMPLER: [(Simpler, &str); 2] = [
-    (field_basis::rational, field_basis::WHY),
-    (identities::coefficients, identities::WHY),
+/// 文に出る文字（動く文字も）
+fn names_in(f: &Formula, out: &mut Vec<String>) {
+    match f {
+        Formula::Quant { var, body, .. } => {
+            out.push(var.clone());
+            names_in(body, out);
+        }
+        Formula::Not(a) => names_in(a, out),
+        Formula::And(v) | Formula::Or(v) => v.iter().for_each(|f| names_in(f, out)),
+        Formula::Implies(a, b) | Formula::Iff(a, b) => {
+            names_in(a, out);
+            names_in(b, out);
+        }
+        f => f.collect_vars(out),
+    }
+}
+
+/// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
+const SIMPLER: [(Simpler, &str, bool); 5] = [
+    (scaled::ratio, scaled::WHY, true),
+    (larger::split, larger::WHY, true),
+    (exponents::substituted, exponents::WHY, true),
+    (field_basis::rational, field_basis::WHY, false),
+    (identities::coefficients, identities::WHY, false),
 ];
 
 /// 書き直さない文の真偽

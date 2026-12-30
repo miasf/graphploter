@@ -299,7 +299,8 @@ async function depth(browser, width, height, name) {
 }
 
 ;(async () => {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--no-sandbox'] })
+  // 画素を読むと、GPU で描いていたキャンバスが CPU の描き方に変わり、文字の縁の色が少し変わる。初めから CPU で描いて、前後を比べる
+  const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--no-sandbox', '--disable-accelerated-2d-canvas'] })
   await run('pc', () => lines(browser, 1300, 860, 'pc'))
   await run('phone', () => lines(browser, 390, 844, 'phone'))
   await run('depth', () => depth(browser, 1300, 860, 'depth'))

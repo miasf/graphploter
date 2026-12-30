@@ -68,7 +68,14 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     if let Some(p) = definite::row(source, params, old.is_err(), again) {
         return p;
     }
-    ranges::settle(source, params, old, again)
+    match ranges::settle(source, params, old, again) {
+        // 文字だけの「ならば」$\alpha+\beta=3\land\alpha\beta=2\Rightarrow\dots$ は、どの値でもの主張
+        Err(e) => match asides::letters_only(source, params) {
+            Some((text, note)) => again(&text).inspect(|_| crate::expand::add_note(&note)).map_err(|_| e),
+            None => Err(e),
+        },
+        done => done,
+    }
 }
 
 /// 種類の文だけの行（描く図形は無い）

@@ -690,7 +690,10 @@ fn power_sets_and_open_rays() {
     judged(false, &["(0,∞)=[0,∞)"]);
     judged(true, &["(0,1]=(0,1]"]);
     judged(false, &["(0,1]=(0,1)"]);
-    assert_eq!(kind(&["A=[1,2]", "y=2^(A)x"]), "y = f(x, z) × 2");
+    // 画面の A=[1,2] は、x∈[1,2] の集合の形で届く
+    for list in ["A=[1,2]", "A=⦃x∣x∈([1,2])⦄"] {
+        assert_eq!(kind(&[list, "y=2^(A)x"]), "y = f(x, z) × 2");
+    }
 }
 
 /// 2 値のエントロピーの最大（導関数が対数の 1 次式）

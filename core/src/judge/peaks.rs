@@ -18,7 +18,15 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
         return None;
     }
     let far = |s: f64| Expr::Num(s * f64::INFINITY);
+    let whole = match range {
+        None | Some(SetE::Numbers('ℝ')) => true,
+        Some(SetE::Interval { lo, hi, .. }) => lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1),
+        _ => false,
+    };
+    // 周期のある関数は、実数の全体でなく 1 周期で
+    let turn = if whole { period(f, var, params) } else { None };
     let (lo, hi, shut) = match range {
+        _ if turn.is_some() => (Expr::Num(0.0), turn?, [true; 2]),
         None | Some(SetE::Numbers('ℝ')) => (far(-1.0), far(1.0), [false; 2]),
         Some(SetE::Interval { lo, hi, lo_open, hi_open }) => (lo.clone(), hi.clone(), [!lo_open && lo.infinity_sign().is_none(), !hi_open && hi.infinity_sign().is_none()]),
         _ => return None,
@@ -76,6 +84,29 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
     }
     let order = if up { best } else { best.reverse() };
     Some((order, taken))
+}
+
+/// 変数が $\sin(kx+c)$・$\cos(kx+c)$（k は分数）の中だけにある式の、周期の 1 つ $2\pi L$（L は k の分母の最小公倍数）
+fn period(f: &Expr, var: &str, params: &Params) -> Option<Expr> {
+    let f = opened(f, var, params)?;
+    let turns = std::cell::RefCell::new(Vec::new());
+    let rest = f.rewrite(&|e| match e {
+        Expr::Call(Func::Sin | Func::Cos, v) if v.len() == 1 && v[0].uses_var(var) => {
+            turns.borrow_mut().push(crate::diff::diff(&v[0], var).ok().filter(|k| !k.uses_var(var)).and_then(|k| super::rational(&k)));
+            Some(Expr::Num(1.0))
+        }
+        _ => None,
+    });
+    let turns = turns.into_inner();
+    if rest.uses_var(var) || turns.is_empty() {
+        return None;
+    }
+    let mut common = crate::exact::num::Int::ONE;
+    for k in turns {
+        common = crate::exact::num::lcm(&common, &crate::exact::num::Int::from(k?.denominator().clone()));
+    }
+    let common: i64 = i64::try_from(&common).ok().filter(|l| *l <= 12)?;
+    Some(Expr::Bin(BinOp::Mul, Box::new(Expr::Num(2.0 * common as f64)), Box::new(Expr::Const(crate::parser::Constant::Pi))))
 }
 
 /// 対数の 1 次式 $\sum r_kc\ln u_k+d=0$（$r_k$ は小さい整数・$c$ と $d$ は定数）を、対数の無い式 $\prod u_k^{r_k}=e^{-d/c}$ に（分母を払った差）。

@@ -12,7 +12,7 @@ use super::*;
 const MOVING: [&str; 14] = ["x", "y", "z", "t", "s", "u", "v", "w", "n", "m", "k", "l", "i", "j"];
 
 /// 量化の列 `@forall(…) … @exists(…)` の終わり（バイトの位置）と、最後が ∃ か
-fn prefix(source: &str) -> Option<(usize, bool)> {
+pub(super) fn prefix(source: &str) -> Option<(usize, bool)> {
     let (mut at, mut exists) = (0, false);
     loop {
         let rest = &source[at..];
