@@ -435,11 +435,67 @@ fn listed(t: &str) -> Option<&str> {
     t.strip_prefix('⦃').and_then(|r| r.strip_suffix('⦄')).or_else(|| t.strip_prefix("@fracpart(").and_then(|r| r.strip_suffix(')'))).filter(|r| !r.contains('∣'))
 }
 
+/// 除く点のうち、図形 `left` に入っているものの個数。入っているかが分からない点があれば None
+///
+/// 座標を書いた点は、$\mathbb R^n$ と $S^n$ でだけ確かめる（円板 $x^2+y^2<4$ から遠くの点を除いても、形は変わらない）。
+/// 値を決めていない文字の点 $p$ は、図形の中の点とする
+fn removed(left: &str, inner: &str, world: &dyn World) -> Option<usize> {
+    let mut place = tight(bare(left));
+    for _ in 0..8 {
+        let Some(r) = name(&place).and_then(|n| world.named(&n)) else { break };
+        place = tight(bare(&r));
+    }
+    let flat = if place.starts_with("[-∞,∞]") && split(&place, |c| c == '×').iter().all(|f| *f == "[-∞,∞]") {
+        Some(split(&place, |c| c == '×').len())
+    } else {
+        place.strip_prefix('ℝ').and_then(|r| if r.is_empty() { Some(1) } else { whole(r.strip_prefix('^')?, world) })
+    };
+    let round = place.strip_prefix("S^").and_then(|r| whole(r, world)).filter(|_| world.named("S").is_none());
+    let mut seen: Vec<String> = Vec::new();
+    for p in split(inner, |c| c == ',') {
+        let mut p = tight(p);
+        if let Some(r) = name(&p).and_then(|n| world.named(&n)) {
+            p = tight(&r);
+        }
+        let tuple = p.strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|r| split(r, |c| c == ',').len() > 1);
+        let at: Option<Vec<f64>> = match tuple {
+            Some(r) => Some(split(r, |c| c == ',').into_iter().map(|c| world.number(c)).collect::<Option<_>>()?),
+            None => world.number(&p).map(|v| vec![v]),
+        };
+        let key = match at {
+            // 値の無い文字
+            None if name(&p).is_some() => p,
+            None => return None,
+            Some(v) => {
+                let origin = v == [0.0];
+                match (flat, round) {
+                    (Some(n), _) if v.len() == n => {}
+                    // ℝⁿ∖{0} の 0 は原点
+                    (Some(_), _) if origin => {}
+                    (_, Some(n)) if v.len() == n + 1 => {
+                        if (v.iter().map(|x| x * x).sum::<f64>() - 1.0).abs() > 1e-12 {
+                            continue;
+                        }
+                    }
+                    _ if place == "ℂ" && v.len() == 1 => {}
+                    _ => return None,
+                }
+                // 原点は、0 と書いても (0, 0) と書いても 1 つ
+                if v.iter().all(|x| *x == 0.0) { "0".into() } else { v.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(",") }
+            }
+        };
+        if !seen.contains(&key) {
+            seen.push(key);
+        }
+    }
+    Some(seen.len())
+}
+
 /// $X\setminus A$
 fn without(left: &str, right: &str, world: &dyn World, go: &dyn Fn(&str) -> Option<Space>) -> Option<Space> {
     let x = go(left)?.settled();
     if let Some(inner) = listed(right) {
-        let k = points(inner, world)?;
+        let k = removed(left, inner, world)?;
         return match x {
             Open(n) => Some(Minus(Box::new(Sphere(n)), k + 1)),
             Sphere(_) | Proj(_) | CProj(_) | Lens(..) | Surface(_, _, 0) => Some(Minus(Box::new(x), k)),

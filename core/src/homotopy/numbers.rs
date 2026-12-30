@@ -107,8 +107,17 @@ fn at(t: &str, k: usize, page: &Page) -> Option<Found> {
         return None;
     }
     let (inner, tail) = argument(r)?;
+    // 平面の集合の dim H^k(M) は、閉じた形式の道（views/closed_forms.rs）
+    if r_is_up(rest) && !super::claims::figured(inner, page) {
+        return None;
+    }
     let (text, note) = value(j, inner, page)?;
     done(tail, text, note)
+}
+
+/// `@dim H^(1)(M)` の、上付きか
+fn r_is_up(t: &str) -> bool {
+    t.find('H').is_some_and(|k| t[k + 1..].starts_with('^'))
 }
 
 /// `rank(H_1(X))`

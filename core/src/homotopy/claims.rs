@@ -472,6 +472,22 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
         }
         page.forget();
     }
+    // 集合の π₁(A)=[0,1]・π₁(A)=π₁(B) は、今までどおり x 成分への射影の等式
+    if !not_a_sign(sign) && (projected(l, page) && (projected(r, page) || !matches!(group(r, page, 0), Ok(Some(_)))) || projected(r, page) && !matches!(group(l, page, 0), Ok(Some(_)))) {
+        return Ok(None);
+    }
+    // 係数を書いていない H^k(M): 平面の集合なら、閉じた形式の道（ド・ラーム）。球面などなら、右辺の ℝ に合わせる
+    for (t, o) in [(l, r), (r, l)] {
+        if let Some((k, x)) = plain_cohomology(t) {
+            if !figured(x, page) {
+                return Ok(None);
+            }
+            if tight(o).starts_with('ℝ') && !tight(o).contains('/') {
+                let new = format!("H^({k})({x};ℝ)");
+                return read(&if t == l { format!("{new}{sign}{r}") } else { format!("{l}{sign}{new}") }, page);
+            }
+        }
+    }
     // 群どうし
     let left = group(l, page, 0)?;
     let right = group(r, page, 0)?;
@@ -517,13 +533,36 @@ fn quotient_text(t: &str) -> String {
     tight(t).replace("@ker", "ker ").replace("Im", "im ").replace("{partial}_", "∂_")
 }
 
+/// ≅・≃ の仲間か（等号でないか）
+fn not_a_sign(c: char) -> bool {
+    !matches!(c, '=' | '≠')
+}
+
+/// 図形の記号を使わない集合の $\pi_k(A)$（x 成分などへの射影とも読める）
+/// 図形の記号を使って書いた（か、そう決めた名前の）図形か
+pub(super) fn figured(t: &str, page: &Page) -> bool {
+    let first = split(t, |c| c == ',' || c == ';')[0];
+    drawn(&full(first, page))
+}
+
+/// 係数を書いていないコホモロジー群 `H^(k)(X)` の、次数と図形
+fn plain_cohomology(t: &str) -> Option<(&str, &str)> {
+    let (k, r) = bare(t).strip_prefix('H').filter(|r| r.starts_with('^')).and_then(index)?;
+    let x = only(r)?;
+    (split(x, |c| c == ',' || c == ';').len() == 1).then_some((k, x))
+}
+
+fn projected(t: &str, page: &Page) -> bool {
+    let Some(inner) = bare(t).strip_prefix("{pi}").and_then(index).and_then(|(_, r)| only(r)) else { return false };
+    let first = split(inner, |c| c == ',')[0];
+    !drawn(&full(first, page)) && !matches!(space(first, page), Some(Space::Minus(..)))
+}
+
 /// 群 1 つだけの行
 fn asked_alone(line: &str, page: &Page) -> Read<Shown> {
     // 並べた点・箱の π₁ は、今までどおり x 成分への射影
-    if let Some(inner) = line.trim().strip_prefix("{pi}").and_then(index).and_then(|(_, r)| only(r)) {
-        if !drawn(&full(split(inner, |c| c == ',')[0], page)) && !matches!(space(split(inner, |c| c == ',')[0], page), Some(Space::Minus(..))) {
-            return Ok(None);
-        }
+    if projected(line.trim(), page) || plain_cohomology(line).is_some_and(|(_, x)| !figured(x, page)) {
+        return Ok(None);
     }
     // ker A/Im B は、境界の行列 ∂ のときだけ（ほかの名前は、実数の商空間の行のまま）
     let ker = kernel(line, page)?;

@@ -146,9 +146,16 @@ fn room<'a>(line: &'a str, p: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
+/// 区間・並べた集合・∅ との等号か（$B(2,3)=\frac1{12}$ はベータ関数）
+fn equals_a_set(line: &str) -> bool {
+    let sides = split(line, |c| c == '=' || c == '≠');
+    let pair = |t: &str| t.strip_prefix(['[', '(']).and_then(|r| r.strip_suffix([']', ')'])).is_some_and(|r| split(r, |c| c == ',').len() == 2);
+    sides.len() == 2 && sides.iter().any(|t| *t == "∅" || t.starts_with('⦃') || pair(t))
+}
+
 /// 決めていない $B(c,r)$ を、区間・円板に開く
 fn opened(line: &str, page: &Page) -> Option<Answer> {
-    if page.defined("B") || page.function("B") || !line.contains(['⊆', '⊂', '∩', '∪', '∈', '=', '≠']) {
+    if page.defined("B") || page.function("B") || !(line.contains(['⊆', '⊂', '∩', '∪', '∈']) || equals_a_set(line)) {
         return None;
     }
     let mut out = String::new();
