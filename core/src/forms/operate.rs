@@ -726,11 +726,64 @@ impl Book<'_> {
 
     /// 極座標の関数 f(r,θ) の `@lap f` が文にあるか（今ある Δ は x, y, z の演算なので、計量から計算する）
     pub(super) fn polar_laplacian(&self, t: &Text) -> bool {
-        let n = t.toks.len();
-        (0..n).filter(|k| matches!(t.tok(*k), Some(Tok::Op(o)) if o == "lap")).any(|k| {
-            let round = |c: &Coord| matches!(c.name().as_str(), "r" | "theta" | "phi");
-            self.function(t, k + 1) && t.var(k + 1).and_then(|f| self.sides(f)).is_some_and(|(args, _)| args.len() > 1 && args.iter().any(|a| *a == "r") && args.iter().filter(|a| round(&Coord::named(&crate::views::unwritten(a)))).count() > 1)
-        })
+        (0..t.toks.len()).any(|k| self.polar_at(t, k).is_some() && self.function(t, k + 1))
+    }
+
+    /// 字句 k が、極座標の関数 f(r,θ) の `@lap f`・`@lap f(1,0)` なら、f の引数の文字
+    fn polar_at(&self, t: &Text, k: usize) -> Option<Vec<String>> {
+        matches!(t.tok(k), Some(Tok::Op(o)) if o == "lap").then_some(())?;
+        let (args, _) = self.sides(t.var(k + 1)?)?;
+        let round = |a: &&&str| matches!(Coord::named(&crate::views::unwritten(a)).name().as_str(), "r" | "theta" | "phi");
+        (args.len() > 1 && args.contains(&"r") && args.iter().filter(round).count() > 1).then(|| args.iter().map(|a| a.to_string()).collect())
+    }
+
+    /// 等式の道に載らない $\Delta f(1,0)$（点での値）・$\Delta f$ だけの行を、計量から計算した式に。x, y, z の演算のまま読むと、
+    /// $\partial_r^2+\partial_\theta^2$ の値になる
+    pub(super) fn laplacians(&self, source: &str) -> Result<Option<String>, String> {
+        let Some(t) = Text::read(source).filter(|_| source.contains("@lap")) else { return Ok(None) };
+        let n = t.toks.iter().filter(|x| x.tok != Tok::Eof).count();
+        let relation = !t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Rel(_) | Tok::Comma)).is_empty();
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..n {
+            let Some(args) = self.polar_at(&t, k) else { continue };
+            let call = (t.tok(k + 2) == Some(&Tok::LParen)).then(|| t.close(k + 2)).flatten();
+            let given: Vec<String> = match call {
+                Some(e) => t.split(k + 3, e, &Tok::Comma).into_iter().map(|(p, q)| t.slice(p, q).trim().to_string()).collect(),
+                // f のグラフと同じく、引数を画面の座標に
+                None if !relation && args.len() <= 3 => ["x", "y", "z"][..args.len()].iter().map(|s| s.to_string()).collect(),
+                None => return Ok(None),
+            };
+            if given.len() != args.len() {
+                return Ok(None);
+            }
+            let same = given.iter().zip(&args).all(|(a, b)| crate::views::unwritten(a) == crate::views::unwritten(b));
+            let text = if same {
+                // Δf(r,θ) は、引数を書かない Δf と同じ
+                format!("@lap {}", t.slice(k + 1, k + 2))
+            } else {
+                let mut value = self.laplacian(&format!("{}({})", t.slice(k + 1, k + 2).trim(), args.join(",")))?;
+                for (i, a) in args.iter().enumerate() {
+                    value = crate::exact::diff::subst(&value, &crate::views::unwritten(a), &crate::exact::term::Term::Sym(format!("#{i}")));
+                }
+                for (i, g) in given.iter().enumerate() {
+                    value = crate::exact::diff::subst(&value, &format!("#{i}"), &self.term(g)?.0);
+                }
+                format!("({})", self.written_term(&value)?)
+            };
+            glue(&mut out, &t.slice(from, k));
+            glue(&mut out, &text);
+            from = call.map_or(k + 2, |e| e + 1);
+        }
+        if from == 0 {
+            return Ok(None);
+        }
+        glue(&mut out, &t.slice(from, n));
+        Ok(Some(out.trim().to_string()))
+    }
+
+    /// 字句 a〜b の中に、計量の要る $\Delta f$ があるか（括弧でくくった `(Δf)/8` を、係数の文のまま渡さない）
+    pub(super) fn curved_laplacian(&self, t: &Text, a: usize, b: usize) -> bool {
+        (a..b).any(|k| matches!(t.tok(k), Some(Tok::Op(o)) if o == "lap") && self.operand(t, k + 1, b).is_some_and(|e| self.drifting(t, k + 1, e).iter().any(|c| c.axis().is_none())))
     }
 
     /// [`Book::unit`] の形式

@@ -184,6 +184,92 @@ fn congruences_of_fractions_mean_the_same_everywhere() {
     }
 }
 
+/// 論理でつないだ文・否定した文は、部分だけの行の答えと食い違わない。前は、左の文も、それを否定した文も「真」だった
+#[test]
+fn joined_statements_agree_with_their_parts() {
+    // (前の行, 真の文, 偽の文)
+    for (rows, yes, no) in [
+        ("", "[0, sqrt(8)]=[0,2 sqrt(2)]", "[0, sqrt(8)]=[0,3 sqrt(2)]"),
+        ("", "@exists(k∈ℤ) -4=(1+i)^(k)", "@exists(k∈ℤ) -3=(1+i)^(k)"),
+        ("", "(1 2)(2 3)=(1 2 3)", "(1 2)(2 3)=(1 3 2)"),
+        ("", "(12,18)=6", "(12,18)=4"),
+        ("", "mod((((1)/(3)))-(2),5)=0", "mod((((1)/(3)))-(3),5)=0"),
+        ("A=⟦1,2;3,4⟧ ; ", "A_(ij)A_(ji)=29", "A_(ij)A_(ji)=30"),
+        ("A=⟦1,2;3,4⟧ ; ", "A_(ij)A_(ij)=30", "A_(ij)A_(ij)=29"),
+        ("P= ⦃A∣(A∈ℝ^(2×2))∧(A=A^(T), x^(T)Ax>=0 @forall(x))⦄ ; ", "⟦1,2;2,5⟧∈P", "⟦1,2;2,1⟧∈P"),
+    ] {
+        let judged = |text: String, truth: bool| {
+            let got = row(&format!("{rows}{text}")).unwrap();
+            assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rows}{text}: {got}");
+        };
+        judged(yes.into(), true);
+        judged(format!("¬({yes})"), false);
+        judged(format!("({yes})∧(1=1)"), true);
+        judged(format!("({yes})∧(1=2)"), false);
+        judged(format!("({no})∨({yes})"), true);
+        judged(format!("({no})∧({yes})"), false);
+        judged(format!("(1=1)⇒({yes})"), true);
+        judged(format!("({yes})⇔(1=1)"), true);
+        judged(format!("({yes})⇔(1=2)"), false);
+        // 偽の文を真とは言わない（決められないことはある）
+        for text in [format!("({no})∧(1=1)"), format!("¬(¬({no}))"), format!("({no})⇔(1=1)")] {
+            let got = row(&format!("{rows}{text}"));
+            assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ（真）")), "{rows}{text}: {got:?}");
+        }
+    }
+    // 文字の残る文: 「いつも成り立つ」の否定は偽。「いつもは成り立たない」の否定は、真と言わない
+    for (line, truth) in [("(x+1)^(2)≠x^(2)+2x+1", Some(false)), ("¬((x+1)^(2)=x^(2)+2x+1)", Some(false)), ("¬((x+1)^(2)=x^(2)+1)", None)] {
+        let got = row(line);
+        let said = got.as_ref().is_ok_and(|k| k.contains("（真）"));
+        assert!(!said, "{line}: {got:?}");
+        if truth == Some(false) {
+            assert!(got.as_ref().is_ok_and(|k| k.contains("偽")), "{line}: {got:?}");
+        }
+    }
+}
+
+/// 極座標の関数の Δf は、括弧の中・点での値・1 つだけの行でも、計量で計算する（前は ∂²/∂r² + ∂²/∂θ² の値になり、正しい等式を「偽」と言った）
+#[test]
+fn polar_laplacians_use_the_metric_everywhere() {
+    let plane = "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(3) cos theta ; ";
+    for (text, truth) in [
+        ("@lap f=8r cos theta", true),
+        ("@lap f=5r cos theta", false),
+        ("(@lap f)=8r cos theta", true),
+        ("(@lap f)=5r cos theta", false),
+        ("(@lap f)/(8)=r cos theta", true),
+        ("((@lap f)/(8))=r cos theta", true),
+        ("2(@lap f)=16r cos theta", true),
+        ("2(@lap f)=10r cos theta", false),
+        ("(@lap f)+3=8r cos theta+3", true),
+        ("@lap f(r, theta )=8r cos theta", true),
+        ("@lap f(r, theta )=5r cos theta", false),
+        ("@lap f(1,0)=8", true),
+        ("@lap f(1,0)=5", false),
+        ("@lap f(2, pi )=-16", true),
+    ] {
+        let got = row(&format!("{plane}{text}")).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
+    // x, y の関数は、今までどおり
+    for (text, truth) in [("f(x,y)=x^(3)y ; @lap f=6x y", true), ("f(x,y)=x^(3)y ; (@lap f)=6x y", true), ("f(x,y)=x^(3)y ; @lap f(1,2)=12", true), ("f(x,y)=x^(3)y ; @lap f(1,2)=8", false)] {
+        let got = row(text).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
+}
+
+/// 漸化式の遠い項は f64 の値。2⁵² の近くの丸めを、反例と言わない
+#[test]
+fn rounding_of_far_terms_is_not_a_counterexample() {
+    let rule = "$u0=0 ; u_(n+1)=2u_(n)+((1)/(n+1)) ; ";
+    for text in ["¬(@forall(n∈ℕ) u_(n)= @sum(j,1,n) ((2^(n-j))/(j)))", "@exists(n∈ℕ) u_(n)≠@sum(j,1,n) ((2^(n-j))/(j))"] {
+        let got = row(&format!("{rule}{text}")).unwrap();
+        assert!(!got.starts_with("成り立つ（真）"), "{text}: {got}");
+    }
+    let got = row(&format!("{rule}@exists(n∈ℕ) u_(n)≠@sum(j,1,n) ((2^(n-j))/(j+1))")).unwrap();
+    assert!(got.starts_with("成り立つ（真）"), "{got}");
+}
+
 /// 等式の左右を入れ替えても、同じ厳密な解（前は、片方だけ解が出なかった）
 #[test]
 fn turned_equations_have_the_same_solutions() {

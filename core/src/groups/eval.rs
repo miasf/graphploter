@@ -1439,6 +1439,8 @@ impl<'a> World<'a> {
                     if vars.len() != v.len() {
                         return Err(format!("{n} の引数は {} 個です", vars.len()));
                     }
+                    // f(x)=f(f(x-1)) のような、自分を呼び続ける定義はスタックがあふれる
+                    let _call = crate::depth::Rewriting::enter().ok_or("自分を呼ぶ定義が終わりません")?;
                     return self.eval(body, &vars.iter().cloned().zip(v).collect());
                 }
                 // Z(G)

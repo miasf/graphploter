@@ -212,6 +212,9 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option
         if book.settled_row(source) {
             return Ok((None, Vec::new()));
         }
+        if let Some(text) = book.laplacians(source)? {
+            return Ok((Some(text), book.said()));
+        }
         // ベクトルの式を計算できなかった理由
         if let Some(e) = book.fault().filter(|_| source.contains('♯') || book.bracketed(source, 0)) {
             return Err(e);

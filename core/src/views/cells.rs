@@ -758,13 +758,14 @@ impl<'a> Painter<'a> {
                 let at = |x: f64| ((x - from) / s).clamp(0.0, n as f64) as u64;
                 if n <= MANY_LINES { 0..=n } else { at(v[2 * k] - wide)..=at(v[2 * k + 1] + wide) }
             };
-            for i in near(x0, 0) {
-                let x = x0 + i as f64 * s;
-                put([x, y0], [x, y1]);
-            }
-            if !self.line {
-                for i in near(y0, 1) {
-                    let y = y0 + i as f64 * s;
+            let (across, up) = (near(x0, 0), near(y0, 1));
+            for i in 0..(across.end() - across.start()).max(up.end() - up.start()) + 1 {
+                let x = x0 + (across.start() + i) as f64 * s;
+                if across.start() + i <= *across.end() {
+                    put([x, y0], [x, y1]);
+                }
+                if !self.line && up.start() + i <= *up.end() {
+                    let y = y0 + (up.start() + i) as f64 * s;
                     put([x0, y], [x1, y]);
                 }
             }
