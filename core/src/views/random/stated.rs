@@ -1030,7 +1030,14 @@ impl<'a> Page<'a> {
         }
         // 左右対称な分布の両側の裾は、同じ式の 2 倍に
         self.cases(list)?.iter().try_fold(num(0.0), |s, c| {
-            let one = self.each(c)?;
+            // $\frac{1+a-1}s$ と $\frac{1-(1-a)}s$ を、同じ形に
+            let one = self.each(c)?.rewrite(&|e| match e {
+                Expr::Call(Func::Erfc, u) => match &u[0] {
+                    Expr::Bin(BinOp::Div, a, s) => Some(call(Func::Erfc, vec![div(self.line(a)?.expr(), (**s).clone())])),
+                    _ => None,
+                },
+                _ => None,
+            });
             Some(if s == one && matches!(one, Expr::Bin(..)) { times(num(2.0), one) } else { plus(s, one) })
         })
     }

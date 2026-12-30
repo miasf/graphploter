@@ -28,15 +28,24 @@ struct Page<'a> {
 
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     // 積分などを開いたときの注を、行に残さない
-    crate::expand::isolated(|| judged(f, params, false))
+    crate::expand::isolated(|| judged(f, params, false, &std::cell::Cell::new(false)))
 }
 
 /// 番号を動く文字のある恒等式 $\forall m,n\in\mathbb N\ \frac{q^{m+n}}{q^m}=q^n$ も。ほかの道が決められなかったときだけ
 pub(super) fn counted(f: &Formula, params: &Params) -> bool {
-    crate::expand::isolated(|| judged(f, params, true)).is_some_and(|a| matches!(a, Answer::Known(true, _)))
+    crate::expand::isolated(|| judged(f, params, true, &std::cell::Cell::new(false))).is_some_and(|a| matches!(a, Answer::Known(true, _)))
 }
 
-fn judged(f: &Formula, params: &Params, any: bool) -> Option<Answer> {
+/// 積分・無限和が閉じた形になって、両辺の値のはっきり違う点が見つかった文の、その点。項を足していく道は長い
+pub(super) fn missed(f: &Formula, params: &Params) -> Option<Vec<(String, String)>> {
+    let hit = std::cell::Cell::new(false);
+    match crate::expand::isolated(|| judged(f, params, false, &hit)) {
+        Some(Answer::Known(false, at)) if hit.get() && !at.is_empty() => Some(at),
+        _ => None,
+    }
+}
+
+fn judged(f: &Formula, params: &Params, any: bool, hit: &std::cell::Cell<bool>) -> Option<Answer> {
     let (mut letters, mut at): (Vec<Letter>, _) = (Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         let end = |e: &Expr| value(e, params).filter(|v| v.im == 0.0).map(|v| v.re);
@@ -80,7 +89,6 @@ fn judged(f: &Formula, params: &Params, any: bool) -> Option<Answer> {
     }
     let page = Page { letters, params };
     // 母数の文字の残った積分・和は、閉じた形に。番号を動く文字は、この直しをした文だけで受ける
-    let hit = std::cell::Cell::new(false);
     let sides: Vec<Expr> = c.exprs.iter().map(|e| match page.families(e) {
         Some(e) => {
             hit.set(true);
@@ -89,6 +97,10 @@ fn judged(f: &Formula, params: &Params, any: bool) -> Option<Answer> {
         None => e.clone(),
     }).collect();
     if !any && !hit.get() && page.letters.iter().any(|l| l.whole || l.range.as_ref().is_some_and(|r| page.letters.iter().any(|m| uses(r, &m.name)))) {
+        return None;
+    }
+    // 終わりの無い和・積分が残れば、値は途中までの和なので、比べない
+    if !sides.iter().all(super::literal::faithful) {
         return None;
     }
     let sides: Vec<Expr> = sides.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
@@ -187,7 +199,7 @@ impl Page<'_> {
             Expr::Var(n) => self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0),
             _ => false,
         };
-        let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), same: &|a, b| self.equal(a, b), counts: &counts };
+        let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), real: &|e| self.real(e), same: &|a, b| self.equal(a, b), counts: &counts };
         super::families::closed(&e, &ask)
     }
 
@@ -304,6 +316,8 @@ impl Page<'_> {
             },
             Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs, v) => go(&v[0]),
             Expr::Call(Func::Erf | Func::Erfc, v) if v.len() == 1 => go(&v[0]),
+            // 上が 0 以上の整数の二項係数
+            Expr::Call(Func::NCr, v) if v.len() == 2 => v.iter().all(|e| matches!(e, Expr::Var(n) if self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0)) || matches!(e, Expr::Num(k) if k.fract() == 0.0 && *k >= 0.0)),
             Expr::Call(Func::Ln | Func::Log10 | Func::Gamma, v) if v.len() == 1 => self.positive(&v[0]),
             Expr::Call(Func::Sqrt, v) => self.sized(&v[0], false) || go(&v[0]) && self.everywhere(Expr::Num(0.0), Rel::Le, v[0].clone()),
             Expr::Call(Func::Tan, v) => go(&v[0]) && self.nonzero(&call(Func::Cos, v[0].clone())),

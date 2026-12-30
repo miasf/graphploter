@@ -30,6 +30,8 @@ const DEGREE: u32 = 8;
 pub(super) struct Ask<'a> {
     pub positive: &'a dyn Fn(&Expr) -> bool,
     pub nonzero: &'a dyn Fn(&Expr) -> bool,
+    /// どこでも実数の値があるか
+    pub real: &'a dyn Fn(&Expr) -> bool,
     /// 式の計算で同じか
     pub same: &'a dyn Fn(&Expr, &Expr) -> bool,
     /// いつも 0 以上の整数か
@@ -119,6 +121,22 @@ fn factorial(n: i64) -> f64 {
     (1..=n).map(|k| k as f64).product()
 }
 
+/// 変数 `x` を含まない部分のどれにも、いつも実数の値があるか（分母なら 0 でないことも）
+fn sound(e: &Expr, x: &str, ask: &Ask) -> bool {
+    if !e.uses_var(x) {
+        return (ask.real)(e);
+    }
+    let go = |e: &Expr| sound(e, x, ask);
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => go(a),
+        Expr::Bin(BinOp::Div, a, b) => go(a) && go(b) && (b.uses_var(x) || (ask.nonzero)(b)),
+        Expr::Bin(_, a, b) => go(a) && go(b),
+        Expr::Call(_, v) => v.iter().all(go),
+        _ => false,
+    }
+}
+
 /// 式の中の、開ける積分・和を全部閉じた形にした式。1 つも無ければ None
 pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
     let hit = std::cell::Cell::new(false);
@@ -127,6 +145,10 @@ pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
         let [lo, hi] = args.as_slice() else { return None };
         // 内側から
         let body = closed(body, ask).unwrap_or_else(|| (**body).clone());
+        // 係数・指数・端に、値の無い所があれば直さない（∫ x/a dx は、a = 0 では 0 でない）
+        if !(sound(&body, var, ask) && [lo, hi].iter().all(|e| e.infinity_sign().is_some() || (ask.real)(e))) {
+            return None;
+        }
         let found = match op.as_str() {
             "int" => integral(var, lo, hi, &body, ask)?,
             "sum" => sum(var, lo, hi, &body, ask)?,

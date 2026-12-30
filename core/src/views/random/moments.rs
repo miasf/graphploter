@@ -777,16 +777,22 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
     let Some((truth, at)) = super::stated::decided(row) else { return out };
     let head = if truth { "成り立つ（真）" } else { "成り立たない（偽）" };
     let head = if at.is_empty() { head.to_string() } else { format!("{head}。{}: {at}", if truth { "例" } else { "反例" }) };
+    let mut same = false;
     let mut s = match out {
         // 両辺の値・曲線の絵は、そのまま
         Ok(Shaped::Scene(mut s)) => {
+            same = s.notes.iter().any(|n| n.starts_with("両辺は同じ値です"));
             s.notes.retain(|n| !n.contains("証明ではありません") && !n.contains("確かめていません"));
-            s.kind = if s.kind.starts_with("左辺") { format!("{head}。{}", s.kind) } else { head };
+            // 標本の値は、正確に決まった後には要らない
+            let sampled = s.kind.contains("標本");
+            s.notes.retain(|n| !sampled || !n.contains("標本"));
+            s.kind = if s.kind.starts_with("左辺") && !sampled { format!("{head}。{}", s.kind) } else { head };
             s
         }
         _ => Scene::new(head),
     };
-    s.note("確率・平均・密度を分布の定義の式に直して、式の計算で確かめました（標本は使っていません）");
+    const HOW: &str = "確率・平均・密度を分布の定義の式に直して、式の計算で確かめました（標本は使っていません）";
+    s.note(if same { format!("両辺は同じ値です。{HOW}") } else { HOW.into() });
     Ok(Shaped::Scene(s))
 }
 

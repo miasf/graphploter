@@ -600,6 +600,9 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     if let Some(Answer::Known(true, shown)) = ahead {
         return Some((Answer::Known(true, shown), reached()));
     }
+    if let (Some(Answer::Known(false, _)), Some(at)) = (&ahead, formulas::missed(f, params)) {
+        return Some((Answer::Known(false, at), reached()));
+    }
     // 指数・三角関数を含む、関数の性質の文は、代数の道（決められないと分かるまで長い）より先に、微積分の定理で。
     // 偽は、反例を見せられる今までの道を先に
     let transcendental = calculus::transcendental(f);

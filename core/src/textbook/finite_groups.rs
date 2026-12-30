@@ -98,7 +98,9 @@ fn kernels(line: &str, maps: &[Map]) -> Option<String> {
 
 /// ⋃・⋂ の行の中の、元を並べて決めた集合の名前を、並べた集合に
 fn unions(line: &str, sheet: &Sheet) -> Option<String> {
-    if !(line.contains("@bigcup(") || line.contains("@bigcap(")) || !line.contains('=') {
+    // 中身をその場で書いた和だけ。番号のついた族 A_(i) の和は、族の行の段が「どの族でも」の文として読む
+    let own = |h: &str| line.split(h).skip(1).any(|r| r.split_once(';').and_then(|(_, r)| r.split_once(')')).is_some_and(|(over, body)| over.contains('∈') && body.trim_start().starts_with('⦃')));
+    if !(own("@bigcup(") || own("@bigcap(")) || !line.contains('=') {
         return None;
     }
     let listed = |name: &str| -> Option<String> {

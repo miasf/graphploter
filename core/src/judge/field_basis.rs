@@ -4,6 +4,7 @@
 //! 等式の両辺の差を、有理数を動く文字の多項式として開き、根号ごとに係数をまとめれば、差が 0 なのは、どの係数も 0 のときだけ:
 //!
 //! - $\forall a,b\in\mathbb Q\ (a+b\sqrt2=0\Rightarrow a=0\land b=0)$（1 次独立の定義）
+//! - $\exists u,v\in\mathbb Q\ (u+v\sqrt2)^2=3$: $u^2+2v^2=3\land2uv=0$ は、$u=0$ の場合と $v=0$ の場合に
 //! - $\exists a,b\in\mathbb Q\ (\sqrt2+\sqrt3)^2+a(\sqrt2+\sqrt3)+b=0$（2 次の多項式の根か）
 //!
 //! 直した文は、元の文とちょうど同じ真偽。1 つでも実数を動く文字の入った等式は、そのままにする
@@ -28,7 +29,43 @@ type Poly = BTreeMap<Vec<(String, u32)>, Rad>;
 pub(super) fn rational(f: &Formula, params: &Params) -> Option<Formula> {
     let hit = Cell::new(false);
     let g = walk(f, &mut Vec::new(), params, &hit);
-    hit.get().then_some(g)
+    hit.get().then(|| spread(g))
+}
+
+/// 「ある x で、A か B」を「ある x で A、か、ある x で B」に
+fn spread(f: Formula) -> Formula {
+    match f {
+        Formula::Quant { exists: true, var, range, body } => match spread(*body) {
+            Formula::Or(v) => Formula::Or(v.into_iter().map(|g| without(var.clone(), range.clone(), g)).collect()),
+            g => without(var, range, g),
+        },
+        Formula::Not(a) => Formula::Not(Box::new(spread(*a))),
+        f => f,
+    }
+}
+
+/// 「ある `var` で `g`」。0 と決まった文字・使わない文字は、範囲に値があるので消す
+fn without(var: String, range: Option<Box<SetE>>, g: Formula) -> Formula {
+    let whole = matches!(range.as_deref(), Some(SetE::Numbers('ℚ' | 'ℤ')));
+    let used = |g: &Formula| {
+        let mut names = Vec::new();
+        g.collect_vars(&mut names);
+        names.contains(&var)
+    };
+    // 「かつ」の中の $v=0$ を外す（内側の、ほかの文字の「ある」の中も）
+    fn dropped(f: &Formula, v: &str) -> Formula {
+        let nil = |f: &Formula| matches!(f, Formula::Chain(c) if c.rels == [Rel::Eq] && matches!(c.exprs.as_slice(), [Expr::Var(n), Expr::Num(z)] if n == v && *z == 0.0));
+        match f {
+            Formula::Quant { exists: true, var, range, body } if var != v => Formula::Quant { exists: true, var: var.clone(), range: range.clone(), body: Box::new(dropped(body, v)) },
+            Formula::And(all) if all.iter().any(nil) && !all.iter().all(nil) => {
+                let mut rest: Vec<Formula> = all.iter().filter(|f| !nil(f)).cloned().collect();
+                if rest.len() == 1 { rest.remove(0) } else { Formula::And(rest) }
+            }
+            f => f.clone(),
+        }
+    }
+    let left = dropped(&g, &var);
+    if whole && !used(&left) { left } else { Formula::Quant { exists: true, var, range, body: Box::new(g) } }
 }
 
 /// 有理数だけの範囲か
@@ -115,6 +152,17 @@ fn split(a: &Expr, b: &Expr, names: &[String], params: &Params) -> Option<Formul
         Formula::Chain(Chain { exprs: vec![sum, Expr::Num(0.0)], rels: vec![Rel::Eq], pos: vec![0; 2] })
     };
     let mut all: Vec<Formula> = by.values().map(zero).collect();
+    // 項 1 つの $cuv=0$ は、文字のどれかが 0。その文字を消した組の「または」に
+    if let Some(at) = by.values().position(|t| t.len() == 1 && t[0].0.len() > 1).filter(|_| all.len() > 1) {
+        let letters: Vec<String> = by.values().nth(at)?.first()?.0.iter().map(|m| m.0.clone()).collect();
+        all.remove(at);
+        let nil = |v: &String| {
+            let own = Formula::Chain(Chain { exprs: vec![Expr::Var(v.clone()), Expr::Num(0.0)], rels: vec![Rel::Eq], pos: vec![0; 2] });
+            let rest = all.iter().map(|g| crate::logic::substitute(g, &|n: &str| (n == v).then_some(Expr::Num(0.0))));
+            Formula::And([own].into_iter().chain(rest).collect())
+        };
+        return Some(Formula::Or(letters.iter().map(nil).collect()));
+    }
     Some(if all.len() == 1 { all.remove(0) } else { Formula::And(all) })
 }
 
@@ -172,5 +220,24 @@ fn read(e: &Expr, names: &[String], params: &Params) -> Option<Poly> {
             (1..k as u32).try_fold(p.clone(), |q, _| times(&q, &p))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_products_split_into_cases() {
+        let f = crate::parser::parse_formula("@exists(u∈ℚ) @exists(v∈ℚ) (u+v*sqrt(2))^2=3", &[]).unwrap();
+        let g = rational(&f, &Params::new()).unwrap();
+        // u = 0 の場合と v = 0 の場合。消えた文字の「ある」は残らない
+        let Formula::Or(v) = &g else { panic!("{g:?}") };
+        assert_eq!(v.len(), 2);
+        for one in v {
+            let Formula::Quant { exists: true, body, .. } = one else { panic!("{one:?}") };
+            assert!(matches!(**body, Formula::Chain(_)), "{one:?}");
+        }
+        assert_eq!(super::super::truth(&g, &Params::new()), Some(false));
     }
 }

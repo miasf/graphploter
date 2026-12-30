@@ -76,7 +76,7 @@
 75	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\int_0^1\int_0^1f_{X,Y}\left(x,y\right)\,dx\,dy=1	真	密度
 76	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_0^1f_{X,Y}\left(x,y\right)\,dy\right)	真	周辺
 77	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_{-\infty}^{\infty}f_{X,Y}\left(x,y\right)\,dy\right)	真	周辺
-78	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;f_X\left(x\right)=\int_{-\infty}^{\infty}f_{X,Y}\left(x,y\right)\,dx	偽?	右は数か y の式
+78	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=x+\frac{1}{2}\right)	真	周辺
 79	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=x+1\right)	偽	周辺
 80	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\operatorname{Cov}\left(X,Y\right)=E[XY]-E[X]E[Y]	真	公式
 81	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\operatorname{Cov}\left(X,Y\right)=E[\left(X-E[X]\right)\left(Y-E[Y]\right)]	真	定義
@@ -130,7 +130,7 @@
 129	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{k^2}\right)	真	チェビシェフ
 130	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{10k^2}\right)	偽	k = 1/2
 131	不等式	X\sim N\left(0,1\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{k^2}\right)	真	チェビシェフ
-132	不等式	X\sim N\left(0,1\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{5k^2}\right)	偽?	k = 1: 0.317
+132	不等式	X\sim N\left(0,1\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{5k^2}\right)	偽	k = 1: 0.317
 133	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall a>0\left(P\left(X\ge a\right)\le\frac{E[X]}{a}\right)	真	マルコフ
 134	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{k^2}\right)	真	チェビシェフ
 135	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall k\in\mathbb N\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{4k^2}\right)	偽	k = 1: 0.75 と 0.625

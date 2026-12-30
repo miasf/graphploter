@@ -50,7 +50,7 @@
 49	数論	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\left(a\sqrt3+b\sqrt{12}=0\Rightarrow a=0\right)	偽	√12 = 2√3
 50	数論	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\,\forall c\in\mathbb Q\left(a+b\sqrt2+c\sqrt3=0\Rightarrow\left(a=0\land b=0\land c=0\right)\right)	真	1 次独立
 51	数論	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=3+2\sqrt2\right)	真	1 + √2
-52	数論	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=3\right)	偽?	√3 は入らない
+52	数論	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=3\right)	偽	√3 は入らない
 53	数え上げ	M=\begin{pmatrix}1&1\\1&0\end{pmatrix};;\forall n\in\mathbb N\left(\left(M^{n+2}\right)_{11}=\left(M^{n+1}\right)_{11}+\left(M^n\right)_{11}\right)	真	フィボナッチ
 54	数え上げ	M=\begin{pmatrix}1&1\\1&0\end{pmatrix};;\forall n\in\mathbb N\left(\left(M^{n+2}\right)_{11}=\left(M^{n+1}\right)_{11}+\left(M^n\right)_{12}\right)	偽	フィボナッチ
 55	数え上げ	A=\begin{pmatrix}0&1&1&1\\1&0&1&1\\1&1&0&1\\1&1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{11}=\frac{3^k+3\left(-1\right)^k}{4}\right)	真	K4 の閉じた歩道
@@ -110,3 +110,5 @@
 109	不等式	X\sim N\left(0,1\right);;\forall a>0\left(P(\left|X\right|\ge a\right)\le\frac{1}{a^2}\right)	真	チェビシェフ（a は実数）
 110	不等式	X\sim N\left(1,4\right);;\forall a>0\left(P(\left|X-E[X]\right|\ge a\right)\le\frac{V[X]}{a^2}\right)	真	チェビシェフ（平均 1・分散 4）
 111	不等式	X\sim N\left(0,1\right);;\forall a>0\left(P(\left|X\right|\ge a\right)\le\frac{1}{4a^2}\right)	偽	a = 1 で 0.317 > 1/4
+112	数の体	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=18\right)	真	(3√2)²
+113	数の体	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt3\right)^2=5\right)	偽	√5 は ℚ(√3) に無い
