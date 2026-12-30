@@ -136,24 +136,23 @@ fn images_of_maps_with_z_bar() {
     says("不等式の領域", &["f(z)=conj(z)", DISC, "f(D)"]);
 }
 
-/// 帯の上の e^z = 2 は ln 2 と ln 2 + 2πi
+/// 帯の上の e^z = 2 は ln 2 + 2kπi。範囲の漏れない探し方（views/complex_sets/zeros/enclosed.rs）で、個数まで決まる
 #[test]
 fn counting_by_search() {
     let s = "S=⦃z∣(z∈ℂ)∧(0<= Re z<=1, 0<= Im z<=4 pi)⦄";
     let t = "S=⦃z∣(z∈ℂ)∧(0<= Re z<=1, 1<= Im z<=16)⦄";
-    // 実軸は縁なので、決めない
-    let k = kind(&["f(z)=e^z", s, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
-    assert!(!k.starts_with("≈"), "{k}");
-    says("≈ 2（", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
+    // 縁（実軸と Im z = 4π）の上の解も数える
+    says("点 3 個: ≈0.6931, ≈0.6931+6.2832i, ≈0.6931+12.5664i", &["f(z)=e^z", s, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
+    says("点 2 個: ≈0.6931+6.2832i, ≈0.6931+12.5664i", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)"]);
     // 原点から離れた円板: ln 2 + 2πi は 6i から 0.75
-    says("≈ 1（", &["abs(⦃z∣(z∈ℂ)∧(abs(z-6i)<=2)∧(e^z=2)⦄)"]);
-    says("≈ 1（", &["abs(⦃z∣(z∈ℂ)∧(abs(z)<=2)∧(sin(z)=1/2)⦄)"]);
+    says("点 1 個: ≈0.6931+6.2832i", &["abs(⦃z∣(z∈ℂ)∧(abs(z-6i)<=2)∧(e^z=2)⦄)"]);
+    says("点 1 個: π/6", &["abs(⦃z∣(z∈ℂ)∧(abs(z)<=2)∧(sin(z)=1/2)⦄)"]);
     // z² = z̄ は 0 と 1 の 3 乗根
     says("≈ 4（", &["abs(⦃z∣(z∈ℂ)∧(abs(z)<=2)∧(z^2=conj(z))⦄)"]);
-    says("近似では一致します", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=2"]);
+    judged(true, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=2"]);
     judged(false, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=1"]);
     judged(true, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)>=2"]);
-    says("真偽を決められません", &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=3"]);
+    judged(false, &["f(z)=e^z", t, "abs(⦃z∣(z∈S)∧(f(z)=2)⦄)=3"]);
 }
 
 /// 戻る点の数

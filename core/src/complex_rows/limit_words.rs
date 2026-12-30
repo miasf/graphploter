@@ -162,7 +162,8 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut edit = Edit::default();
     for (r, row) in rows.iter().enumerate() {
         let line = row.trim();
-        let text = if line.contains("収束") || line.contains("発散") || line.contains("converges") {
+        let told = ["収束", "発散", "converges", "一様", "各点", "uniformly", "pointwise"].iter().any(|w| line.contains(w)) || line.starts_with("@unif(") && line.contains(" on ");
+        let text = if told {
             sequence(page, line).or_else(|| function_limits::read(page, line))
         } else if line.contains("連続") || line.contains("微分") {
             local(page, line)?

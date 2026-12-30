@@ -72,7 +72,7 @@ pub(super) fn decide(ns: &[f64], v: &[f64]) -> Says {
     }
     // 大きくなりすぎて計算できなくなった
     if let Some(k) = v.iter().position(|g| g.is_nan()) {
-        return if k >= 2 && v[k - 1] > 1e6 && v[k - 1] > v[k - 2] { Says::No } else { Says::Unknown };
+        return if k >= 2 && v[k - 1] > 1e6 && (v[k - 1] > v[k - 2] || v[k - 1].is_infinite()) { Says::No } else { Says::Unknown };
     }
     let top = |w: &[f64]| w.iter().copied().fold(0.0, f64::max);
     let (before, last) = (&v[n - 6..n - 3], &v[n - 3..]);
@@ -96,6 +96,8 @@ pub(in crate::views) struct Run {
     pub(in crate::views) f: Expr,
     pub(in crate::views) goal: Expr,
     on: SetE,
+    /// 範囲を書かなかった（表示範囲で調べた）
+    bare: bool,
 }
 
 impl Run {
@@ -198,7 +200,7 @@ pub(super) fn returns(row: &Row, x: &mut Expander, f: &str, goal: &Expr, xs: &[f
         Some(e) => e,
         None => exprs::put(&crate::parser::parse_with(f, &crate::expand::names()).ok()?, "n", &var(INDEX)),
     };
-    let run = Run { f, goal: goal.clone(), on: SetE::Numbers('ℝ') };
+    let run = Run { f, goal: goal.clone(), on: SetE::Numbers('ℝ'), bare: false };
     let p = run.program(x).ok()?;
     let few: Vec<f64> = xs.iter().step_by(xs.len().div_ceil(if row.coarse { 32 } else { 128 })).copied().collect();
     let says = pointwise(&p, &few, FULL);
@@ -258,6 +260,10 @@ pub(in crate::views) fn read(row: &Row, x: &mut Expander) -> Result<Option<Run>,
         }
         _ => return Ok(None),
     };
+    // 行き先に言葉が残っていれば、0 を掛けた積などとして計算しない
+    if goal.chars().any(|c| matches!(c, 'ぁ'..='ヿ' | '一'..='鿿')) {
+        return Err(format!("{UNKNOWN}（行き先「{goal}」の言葉を読めません）"));
+    }
     let parsed = |t: &str| crate::parser::parse_with(t, &names).map_err(|e| e.to_string());
     let left = bare(&from.text);
     let f = match body_of(&left) {
@@ -276,7 +282,7 @@ pub(in crate::views) fn read(row: &Row, x: &mut Expander) -> Result<Option<Run>,
     if goal.dim != 1 {
         return Err("収束の種類は、1 変数の関数だけ見比べられます".into());
     }
-    Ok(Some(Run { f, goal: goal.f, on: goal.on }))
+    Ok(Some(Run { f, goal: goal.f, on: goal.on, bare: claimed.is_none() && rest.is_empty() }))
 }
 
 /// 番号 1 つでの数: sup・ε を超える所の大きさ・ノルム・ε/100 を超える所の大きさ
@@ -286,7 +292,11 @@ fn numbers(x: &mut Expander, run: &Run, n: f64, eps: f64, p: f64) -> Result<Numb
     let q = run.at(x, n)?;
     let mut quiet = |f: &mut dyn FnMut(&mut Expander) -> Result<f64, String>| crate::expand::isolated(|| f(x)).unwrap_or(f64::NAN);
     let over = |x: &mut Expander, e: f64| Ok(super::layers::level(x, &q, Rel::Gt, &num(e))?.value + super::layers::level(x, &q, Rel::Lt, &num(-e))?.value);
-    let sup = quiet(&mut |x| Ok(reach_over(x, &Expr::Call(Func::Abs, vec![q.f.clone()]), "x", &q.on)?.hi.max(0.0)));
+    // 計算できない値（あふれ）を 0 にしない（f64::max は NaN を捨てる）
+    let sup = quiet(&mut |x| {
+        let hi = reach_over(x, &Expr::Call(Func::Abs, vec![q.f.clone()]), "x", &q.on)?.hi;
+        Ok(if hi.is_nan() { hi } else { hi.max(0.0) })
+    });
     let size = quiet(&mut |x| over(x, eps));
     let fine = quiet(&mut |x| over(x, 0.01 * eps));
     let norm = quiet(&mut |x| Ok(norms::norm(x, &q, &num(p))?.value));
@@ -327,6 +337,10 @@ pub(in crate::views::measure) fn row(row: &Row) -> Option<Result<Shaped, String>
 fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
     if !row.draw {
         return Ok(Scene::new("収束の主張"));
+    }
+    if run.bare {
+        // 真偽は範囲で変わる（x/n は、ℝ 全体では一様に近づかない）
+        crate::expand::add_note(&format!("範囲を書いていないので、表示範囲 [{}, {}] で調べた。実数全体なら「ℝ で一様」のように書く", short(row.view[0]), short(row.view[1])));
     }
     if row.source.starts_with("@unif(") {
         let (found, done) = gathered(row, x, run, EPS, 1.0)?;

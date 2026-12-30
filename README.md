@@ -3207,7 +3207,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     名前を並べた `\max_{s,t\in[0,1]}(s-t)` は入れ子 `\max_{s\in[0,1]}\max_{t\in[0,1]}(s-t)` と同じ
     値が定数になるもの（範囲と中身が $t$ とパラメータだけ。`\max_{t\in[0,1]} e^{-10^4(t-0.3123)^2}`）は、分枝限定法で保証つきにする:
     区間演算で区間ごとの上限を出し、上限の大きい順に半分に分けて、上限が今までの最大 + 10⁻¹² 倍以下の区間を捨てる（ヒープで選ぶ）。
-    区間演算が使えない式（特殊関数）は、4,097 点で探して、いちばん良い点の周りを黄金分割で詰める（近似。説明に出す）
+    区間演算が使えない式（特殊関数）は、4,097 点で探して、いちばん良い点の周りを黄金分割で詰める（近似。説明に出す）。値があふれる点や、限りなく大きくなる点があれば、値を言わずに断る
     - 範囲の端が開いているか無限のとき（`\min_{t\in\left(0,1\right)}t`・`\max_{t\in\left[0,\infty\right)}te^{-t}`・`\min_{t\in\mathbb{R}}\left(t^2-2t\right)`。文書 26 の SN13）: 最小・最大が内側か閉じた端で取られるかを決め、
       取られなければ値を出さずに「最小値は無い（下限は 0。取られない）」と言う。`\inf`・`\sup` は、取られなくてもその値（限りが無ければ「上限は ∞。上に限りが無い」）。
       中身がほかの文字も含むときは、$t$ の項だけに分けられれば同じように決め、分けられなければ下限・上限を描いて「どこがそうかは確かめられていません」と注記する。
@@ -7796,7 +7796,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\forall\varepsilon>0\ \exists\delta>0\ \forall x\ (0<\lvert x\rvert<\delta\Rightarrow\lvert\frac{\sin x}x-1\rvert<\varepsilon)$・$\forall\varepsilon>0\ \exists N\ \forall n\ge N\ \lvert(1+\frac1n)^n-e\rvert<\varepsilon$ | 大小の評価で決まらない極限の定義の文は、極限の正確な値で決める（片側・$x\to\pm\infty$・$\infty$ に発散する文も。`judge/limit_forms.rs`）。$\lvert x\rvert<\delta$ のように点そのものが入り、そこで式の値が無ければ答えない |
 | 「$a_n$ は収束する」・「$a_n$ は $0$ に収束する」・「数列 $\{a_n\}$ は単調増加」（狭義・減少・有界・$\infty$ に発散） | 数列の文は番号の上で決める（$a_0$ の行があれば 0 から、無ければ 1 から）。収束・発散は極限の正確な値か、無いことの証明で。漸化式 $a_{n+1}=f(a_n)$ だけで決まる数列（$\sqrt{a_n+2}$・$\cos a_n$・$3.2a_n(1-a_n)$）は、$f$ の傾きの範囲から収束・有界・何個かの値を回る・$\pm\infty$ へ、を示す（`core/src/judge/settling.rs`）。どちらも示せなければ「決められません」 |
 | $a_n=\frac1n$ の行の後の $\forall n\ (a_n>0)$・$\exists n\ (a_n=4)$ | 範囲を書かない $n$ が数列の番号なら、番号の範囲の整数と読む（注に書く） |
-| 「$f_n$ は $[0,1)$ で一様収束する」・「$f_n$ は $D$ で $g$ に各点収束する」・「…しない」（「[0,5] で $f_n$ は…」・$0\le x<1$ で・関数列 $\{f_n\}$・`converges uniformly to … on …` も） | 定義の式 $\lim_{n\to\infty}\sup_{x\in D}\lvert f_n(x)-g(x)\rvert=0$・$\forall x\in D,\ \lim_{n\to\infty}f_n(x)=g(x)$ と同じ答え。$g$ を書かなければ、各点での極限を $x$ の範囲ごとに求めて説明に書く。範囲を書かなければ実数全体。$\cos nx$・$\arctan nx$ のように極限の関数を求められないものは「決められません」（`core/src/complex_rows/function_limits.rs`） |
+| 「$f_n$ は $[0,1)$ で一様収束する」・「$f_n$ は $D$ で $g$ に各点収束する」・「…しない」（「[0,5] で $f_n$ は…」・$0\le x<1$ で・関数列 $\{f_n\}$・`converges uniformly to … on …` も。矢印の式に範囲を言葉で付けた「$f_n\to g$ は $D$ で一様」・「$D$ で一様に $f_n\to g$」・$f_n\to g$（$D$ 上一様）・`f_n\rightrightarrows g\text{ on }D` も同じ。読めない言葉が残れば、真偽を言わない） | 定義の式 $\lim_{n\to\infty}\sup_{x\in D}\lvert f_n(x)-g(x)\rvert=0$・$\forall x\in D,\ \lim_{n\to\infty}f_n(x)=g(x)$ と同じ答え。$g$ を書かなければ、各点での極限を $x$ の範囲ごとに求めて説明に書く。範囲を書かなければ実数全体。$\cos nx$・$\arctan nx$ のように極限の関数を求められないものは「決められません」（`core/src/complex_rows/function_limits.rs`） |
 | $\#\{x\in\mathbb R\mid e^x=x+2\}=2$・$\exists!\,x\in\mathbb R\ e^x=x+1$・$\forall x\in\mathbb R\ (e^x=x+1\Rightarrow x=0)$ | 式では解けない方程式の実数解を、区間の計算で漏れなく数える。限りの無い側は導関数の符号で解が無いことを示し、接する解は、そこで何階まで 0 かを正確に確かめる。1 か所でも決まらなければ個数を言わない（`core/src/judge/real_zeros.rs`・`wide.rs`） |
 | $\forall x\in\mathbb R\ \exists!\,n\in\mathbb Z\ n\le x<n+1$・$\forall x\ \exists!\,y\ y^3=x$・$\exists!\,(x,y)\in\mathbb R^2\ (x+y=3\land x-y=1)$ | 「ただ 1 つ」は「ある」と「2 つ無い」に分けて調べる。幅の決まった範囲の整数は、幅だけで決める（`core/src/judge/unique.rs`） |
 | $\forall(x,y)\ne(0,0)\ \dots$ | 組の「等しくない」は、範囲を平面全体として、条件「どれかの成分が違う」を付けた文 |

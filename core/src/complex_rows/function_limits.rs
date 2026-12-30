@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $f_n\text{ は }D\text{ で }g\text{ に各点収束する}$ | $\forall x\in D,\ \lim_{n\to\infty}f_n(x)=g(x)$ |
 //! | $f_n\text{ は }D\text{ で }g\text{ に一様収束する}$ | $\lim_{n\to\infty}\sup_{x\in D}\lvert f_n(x)-g(x)\rvert=0$ |
+//! | $f_n\to g\text{ は }D\text{ で一様}$・$D\text{ で一様に }f_n\to g$・$f_n\rightrightarrows g\text{ on }D$ | 上の文と同じ（[`arrow`]） |
 //! | 行き先 $g$ を書かない | 各点での極限を、$x$ の範囲ごとに求めて $g$ とする（[`pointwise::pieces`]） |
 //!
 //! $g$ が範囲ごとに違う式なら、範囲ごとの上限を見る。1 点だけの範囲は、各点で収束すれば一様収束に響かない。
@@ -35,12 +36,90 @@ fn places(rest: &str) -> Option<(Option<&str>, Option<&str>)> {
         return Some((None, None));
     }
     if let Some(r) = rest.strip_suffix('に') {
-        let (d, g) = r.rsplit_once('で').unwrap_or(("", r));
+        // 「D で g に」「D 上 g に」「D において g に」
+        let (d, g) = r.rsplit_once('で').or_else(|| r.rsplit_once("において")).or_else(|| r.rsplit_once('上')).unwrap_or(("", r));
         return some(g).then(|| (Some(d).filter(|d| some(d)), Some(g)));
     }
     let r = rest.strip_suffix('で')?;
     let (g, d) = r.rsplit_once('に').unwrap_or(("", r));
     some(d).then(|| (Some(d), Some(g).filter(|g| some(g))))
+}
+
+/// 日本語の文字が残っているか
+fn worded(t: &str) -> bool {
+    t.chars().any(|c| matches!(c, 'ぁ'..='ヿ' | '一'..='鿿'))
+}
+
+/// 範囲の後ろの「で」「上」など
+fn bare(d: &str) -> &str {
+    let mut d = d.trim();
+    while let Some(r) = ["において", "では", "で", "上", "、", ","].iter().find_map(|w| d.strip_suffix(w)) {
+        d = r.trim_end();
+    }
+    d
+}
+
+/// 矢印で書いた収束 `@tends((f_n),(g は D で一様))` を「f_n は D で g に一様収束する」の文に。読めない言葉があれば `Some(None)`
+fn arrow(line: &str) -> Option<Option<String>> {
+    let (inner, mut uniform) = [("@tends((", None), ("@unif((", Some(true))].iter().find_map(|(h, u)| Some((line.trim().strip_prefix(h)?.strip_suffix("))")?, *u)))?;
+    // 区間 [0,1) の括弧は合わないので、2 つの間の区切りで分ける
+    let (a, b) = inner.split_once("),(")?;
+    let modes = [("一様", true), ("uniformly", true), ("各点", false), ("pointwise", false)];
+    // 全角の括弧も
+    let (a, b) = (a.replace('（', " (").replace('）', ")"), b.replace('（', " (").replace('）', ")"));
+    let (a, b) = (a.as_str(), b.as_str());
+    let split = |t: &str| modes.iter().find_map(|(w, u)| t.split_once(w).map(|(p, q)| (p.trim().to_string(), q.trim().to_string(), *u)));
+    if split(a).is_none() && split(b).is_none() && (uniform.is_none() || !b.contains(" on ") && !worded(b)) {
+        return None;
+    }
+    let mut read = || {
+        let (mut term, mut goal, mut on) = (a.trim().to_string(), b.trim().to_string(), String::new());
+        if let Some((d, rest, u)) = split(a) {
+            // 「D で一様に f_n → g」
+            on = bare(&d).to_string();
+            term = rest.trim_start_matches(['に', 'で', '、', ',']).trim().to_string();
+            uniform = Some(u);
+        }
+        if let Some((head, tail, u)) = split(b) {
+            // 「g は D で一様」「g (D 上一様)」「g uniformly on D」
+            // 「(D 上一様)」の閉じ括弧（区間 [0,1) の括弧ではない）
+            let extra = tail.matches([')', ']']).count() > tail.matches(['(', '[']).count();
+            let closed = tail.strip_suffix(')').filter(|_| extra).map(|t| t.trim().to_string());
+            let mut tail = closed.clone().unwrap_or(tail);
+            for w in ["する", "収束", "に", "で"] {
+                tail = tail.strip_suffix(w).unwrap_or(&tail).trim().to_string();
+            }
+            let head = bare(&head).to_string();
+            let (g, d) = if let Some((g, d)) = head.split_once('は') {
+                (g.to_string(), d.to_string())
+            } else if closed.is_some() {
+                let (g, d) = head.rsplit_once(" (").or_else(|| head.strip_suffix('(').map(|g| (g, "")))?;
+                (g.to_string(), d.to_string())
+            } else {
+                (head, String::new())
+            };
+            let d = match tail.strip_prefix("on") {
+                Some(t) if d.trim().is_empty() => t.trim().to_string(),
+                None if tail.is_empty() => d,
+                _ => return None,
+            };
+            if !d.trim().is_empty() && !on.is_empty() {
+                return None;
+            }
+            (goal, on, uniform) = (g.trim().to_string(), if d.trim().is_empty() { on } else { bare(&d).to_string() }, Some(u));
+        } else if let Some((g, d)) = b.split_once(" on ") {
+            if !on.is_empty() {
+                return None;
+            }
+            (goal, on) = (g.trim().to_string(), d.trim().to_string());
+        }
+        if term.is_empty() || goal.is_empty() || [&term, &goal, &on].iter().any(|t| worded(t)) {
+            return None;
+        }
+        let place = if on.is_empty() { String::new() } else { format!("{on} で ") };
+        Some(format!("{term} は {place}{goal} に{}収束する", if uniform? { "一様" } else { "各点" }))
+    };
+    Some(read())
 }
 
 fn claim(page: &Page, line: &str) -> Option<Claim> {
@@ -172,11 +251,28 @@ fn closes(page: &Page, c: &Claim, on: &str, g: &str) -> Option<(bool, String)> {
 }
 
 pub(super) fn read(page: &Page, line: &str) -> Option<String> {
+    let unread = || undecided("収束の文の言葉を読めませんでした。「関数列は、範囲で、行き先に一様収束する」の形で書いてください");
+    let turned = match arrow(line) {
+        Some(None) => return Some(unread()),
+        Some(t) => t,
+        None => None,
+    };
+    let line = turned.as_deref().unwrap_or(line);
     if !["一様", "各点", "convergesuniformly", "convergespointwise"].iter().any(|w| line.contains(w)) {
         return None;
     }
-    let c = claim(page, line)?;
-    let on = set(page, &c)?;
+    let c = match claim(page, line) {
+        None if turned.is_some() => return Some(unread()),
+        c => c?,
+    };
+    // 行き先や範囲に言葉が残っていれば、式の一部として計算しない
+    if worded(&c.on) || c.to.as_deref().is_some_and(worded) {
+        return Some(unread());
+    }
+    let on = match set(page, &c) {
+        None if turned.is_some() => return Some(unread()),
+        s => s?,
+    };
     let limit = format!("@lim({},∞) {}", c.n, c.term);
     if let Some(g) = &c.to {
         // 集合の文に直した範囲

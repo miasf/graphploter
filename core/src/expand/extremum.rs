@@ -376,6 +376,9 @@ impl Expander<'_> {
             None if image.complete => Err(format!("{} の範囲に、値が実数になる点がありません", shown(var))),
             _ => {
                 let closed = (span.lo.is_finite() && span.hi.is_finite()).then(|| self.closed_extremum(max, var, &Expr::Num(span.lo), &Expr::Num(span.hi), h)).flatten();
+                if let Some(v) = closed {
+                    reached(v, max)?;
+                }
                 let better = |a: f64, b: f64| if (a > b) == max { a } else { b };
                 // 像の計算は時間で区切るので、重いときは 1 つも見つからないまま終わる。それを「無い」と言わず、登って見つけた値を使う
                 let all = [closed, found.map(|b| b.0), climbed(h, var, &span, self.params, max)];
@@ -386,6 +389,15 @@ impl Expander<'_> {
             }
         }
     }
+}
+
+/// 数で探した最大・最小。計算できない大きさになった所があれば、値を言わない
+pub(super) fn reached(v: f64, max: bool) -> Result<f64, String> {
+    if v.is_finite() {
+        return Ok(v);
+    }
+    let way = if max { "大きく" } else { "小さく" };
+    Err(format!("範囲の中に、値が限りなく{way}なるか、{way}なりすぎて計算できない所があります。{}の値を決められません", words(max).0))
 }
 
 const ENDLESS: &str = "範囲の端が無限で、中身がほかの文字によって変わる最大・最小は、範囲の文字の 2 次式だけ計算できます。[-10, 10] のような有限の範囲で書いてください";

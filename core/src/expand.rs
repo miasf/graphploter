@@ -9429,7 +9429,8 @@ impl<'a> Expander<'a> {
     /// 区間演算が使える式は分枝限定法: 区間の上限（最大なら）の大きい順に半分に分け、真ん中の値で今までの最大を更新し、
     /// 上限が今までの最大 + 許容（1e-12 倍）以下の区間は捨てる。残りが無くなれば、その値は 1e-12 の精度で保証つき。
     /// 区間演算が使えない式（特殊関数）は、4,097 点で探して、いちばん良い点の周りを黄金分割で詰める（近似。説明に注意を出す）。
-    /// 定数にならなければ None（今までの 65 点の近似の式にする）
+    /// 定数にならなければ None（今までの 65 点の近似の式にする）。値があふれる点か、限りなく大きくなる点があれば ±∞
+    /// （捨てて残りだけで選ぶと、$\max_{[-10,10]}\lvert x^{500}\rvert$ が $10^{308}$ ほどの、間違った有限の数になる）
     fn closed_extremum(&mut self, max: bool, var: &str, lo: &Expr, hi: &Expr, g: &Expr) -> Option<f64> {
         use crate::eval::Program;
         use crate::interval::{Interval, Range};
@@ -9460,7 +9461,11 @@ impl<'a> Expander<'a> {
         };
         let pick = |ts: &[f64], vs: &[f64]| ts.iter().zip(vs).filter(|(_, v)| v.is_finite()).fold((f64::NAN, f64::NEG_INFINITY), |m, (&t, &v)| if v > m.1 { (t, v) } else { m });
         let ts: Vec<f64> = (0..=4096).map(|k| a + (b - a) * k as f64 / 4096.0).collect();
-        let (mut best_t, mut best) = pick(&ts, &vals(&ts));
+        let first = vals(&ts);
+        if first.contains(&f64::INFINITY) {
+            return Some(sign * f64::INFINITY);
+        }
+        let (mut best_t, mut best) = pick(&ts, &first);
         if best == f64::NEG_INFINITY {
             return None; // どこでも値が実数にならない
         }
@@ -9494,6 +9499,9 @@ impl<'a> Expander<'a> {
                     continue; // 浮動小数点の幅の下限（この区間の値は端の点で見ている）
                 }
                 let v = vals(&[m])[0];
+                if v == f64::INFINITY {
+                    return Some(sign * v);
+                }
                 if v.is_finite() && v > best {
                     (best_t, best) = (m, v);
                 }
@@ -9512,15 +9520,30 @@ impl<'a> Expander<'a> {
         let step = (b - a) / 4096.0;
         let (mut lo_t, mut hi_t) = ((best_t - step).max(a), (best_t + step).min(b));
         let r = 0.618_033_988_749_895;
-        for _ in 0..80 {
+        // 隣に、値の無い点か、符号が逆の大きい値があったか（1/|x| の 0・tan の極・あふれ）
+        let odd = |v: f64| v.is_nan() || v < -1e12;
+        let mut torn = vals(&[lo_t, hi_t]).into_iter().any(odd);
+        // 詰めるほど伸び続けるか（極をわずかに外して登っている）
+        let mut half = best;
+        for k in 0..80 {
+            if k == 40 {
+                half = best;
+            }
             let (c, d) = (hi_t - r * (hi_t - lo_t), lo_t + r * (hi_t - lo_t));
             let v = vals(&[c, d]);
+            if v.contains(&f64::INFINITY) {
+                return Some(sign * f64::INFINITY);
+            }
+            torn |= v.iter().copied().any(odd);
             if v[0] >= v[1] { hi_t = d } else { lo_t = c }
             for vv in v {
                 if vv.is_finite() && vv > best {
                     best = vv;
                 }
             }
+        }
+        if best > 1e12 && (torn || best > 100.0 * half.max(1.0)) {
+            return Some(sign * f64::INFINITY);
         }
         add_note("max・min は 4,097 点と黄金分割での近似（区間演算が使えない式）");
         Some(sign * best)
@@ -9531,13 +9554,13 @@ impl<'a> Expander<'a> {
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
         if !self.whole_tails && self.endless_within(body, &[var.to_string()]) {
             if let Some(v) = self.with_whole_tails(|x| x.scalar(body)).ok().and_then(|g| self.closed_extremum(max, var, &lo, &hi, &g)) {
-                return Ok(Expr::Num(v));
+                return extremum::reached(v, max).map(Expr::Num);
             }
         }
         let g = self.scalar(body)?;
         // 値が定数になるもの（範囲と中身が t とパラメータだけ）は、分枝限定法で保証つきの最大・最小にする
         if let Some(v) = self.closed_extremum(max, var, &lo, &hi, &g) {
-            return Ok(Expr::Num(v));
+            return extremum::reached(v, max).map(Expr::Num);
         }
         // 線分までの距離 min_{t ∈ [0, 1]} √(t の 2 次式) は、頂点を範囲に収めた閉じた形で（文書 26 の SN18）
         if let Some(e) = crate::views::setmath::clamped_minimum(&g, var, &lo, &hi).filter(|_| !max) {

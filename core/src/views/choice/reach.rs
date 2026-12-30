@@ -479,6 +479,18 @@ impl Solver<'_> {
         (!set.spans.is_empty()).then_some(Img { set, sure: (sure, sure) })
     }
 
+    /// 範囲の点での値が、数の大きさの限りを超えるか
+    fn bursts(&self, e: &Expr, var: &str, on: &LineSet) -> bool {
+        const N: usize = 256;
+        let Ok(prog) = Program::compile_with(e, &[var], self.params) else { return false };
+        on.spans.iter().filter(|s| s.lo.is_finite() && s.hi.is_finite()).any(|s| {
+            let ts: Vec<f64> = (0..=N).map(|k| s.lo + (s.hi - s.lo) * k as f64 / N as f64).filter(|t| s.contains(*t)).collect();
+            let mut out = vec![0.0; ts.len()];
+            prog.eval_batch_real(&[&ts], &mut out);
+            out.iter().any(|v| v.is_infinite())
+        })
+    }
+
     /// 数直線の元 1 つの式
     fn on_line(&self, e: &Expr, var: &str, pieces: &[Piece], class: Class) -> Option<Img> {
         Program::compile_with(e, &[var], self.params).ok()?;
@@ -501,6 +513,10 @@ impl Solver<'_> {
         let whole = LineSet { spans: pieces.iter().map(|p| p.span).collect(), complete: true };
         let Some(want) = want else {
             let set = whole.map(e, var, self.params);
+            // 調べ切れない所の値があふれていれば、見えている分だけの範囲にしない（標本の道が ±∞ と答える）
+            if !set.complete && self.bursts(e, var, &whole) {
+                return None;
+            }
             return (!set.spans.is_empty()).then_some(Img { set, sure: (true, true) });
         };
         // 有理数だけ・無理数だけ: 入らない端を開く
@@ -561,7 +577,7 @@ impl Solver<'_> {
         };
         let places: Vec<&Place> = groups.iter().map(|&g| &*self.mode.groups[g].place).collect();
         let start = |i: u64| -> Vec<Vec<f64>> { places.iter().enumerate().map(|(d, p)| draw(p, i, d as i64)).collect() };
-        let mut seen: Vec<(f64, Vec<Vec<f64>>)> = (0..3000).map(start).map(|p| (at(&p), p)).filter(|v| v.0.is_finite()).collect();
+        let mut seen: Vec<(f64, Vec<Vec<f64>>)> = (0..3000).map(start).map(|p| (at(&p), p)).filter(|v| !v.0.is_nan()).collect();
         seen.sort_by(|a, b| a.0.total_cmp(&b.0));
         if seen.is_empty() {
             return None;

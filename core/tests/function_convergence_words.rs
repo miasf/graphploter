@@ -75,3 +75,30 @@ fn unknown_limits_are_not_guessed() {
         assert!(k.contains("決められません"), "{rows:?}\n  {k}");
     }
 }
+
+/// 矢印の式に言葉で範囲を付けた書き方。範囲を読み落とすと、範囲の外の点（x = −2）で偽になっていた
+#[test]
+fn arrows_with_a_place_in_words() {
+    for (rule, row, truth) in [
+        ("x^n", "@tends((f_(n)),(0 は [0,1) で一様))", false),
+        ("x^n", "@tends((f_(n)),(0 は [0,1/2] で一様))", true),
+        ("x^n", "@tends((f_(n)),(0 は [0,1) で各点))", true),
+        ("x^n", "@tends((f_(n)),(0 ([0,1) 上一様 )))", false),
+        ("x/n", "@tends((f_(n)),(0 （ [0,1] で一様収束）))", true),
+        ("x^n", "@tends(([0,1/2] 上で一様に f_(n)),(0))", true),
+        ("x^n", "@tends((f_(n)),(0 uniformlyon [0,1/2]))", true),
+        ("x^n", "@tends((f_(n)),(0 pointwiseon [0,1)))", true),
+        ("x/n", "@unif((f_(n)),(0 on [0,1)))", true),
+        ("x^n", "f_(n) は [0,1) 上 0 に各点収束する", true),
+        ("x^n", "f_(n) は [0,1] 上 0 に各点収束する", false),
+        ("x/n", "f_(n) は [0,1] において 0 に一様収束する", true),
+    ] {
+        let k = kind(&[&format!("f_(n)(x)={rule}"), row]);
+        assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "f_n = {rule}: {row}\n  {k}");
+    }
+    // 読めない言葉が残れば、真偽を言わない
+    for row in ["f_(n) は [0,1] のどこかで 0 に一様収束する", "@tends((f_(n)),(0 は [0,1] で速い))"] {
+        let k = kind(&["f_(n)(x)=x/n", row]);
+        assert!(!k.contains("（真）") && !k.contains("（偽）"), "{row}: {k}");
+    }
+}
