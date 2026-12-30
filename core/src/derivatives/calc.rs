@@ -62,6 +62,7 @@ fn stop(s: Stop) -> String {
     }
 }
 
+
 /// 文字 `v` を含む有理式でない所（1/v・√・ln など、途中で切れるかもしれない所）が無いか
 fn tame(t: &Term, v: &str) -> bool {
     use crate::functions::Func;
@@ -439,11 +440,14 @@ impl<'a> Calc<'a> {
             Term::Add(v) => v,
             t => vec![t],
         };
+        // 零ベクトルと、零ベクトルとの内積は 0
+        fn nothing(t: &Term) -> bool {
+            t.is_zero() || matches!(t, Term::Tuple(v) if v.iter().all(Term::is_zero)) || matches!(t, Term::Mul(v) if v.iter().any(nothing))
+        }
+        let items: Vec<Term> = items.into_iter().filter(|t| !nothing(t)).collect();
         let (kept, free): (Vec<Term>, Vec<Term>) = items.into_iter().partition(|t| self.marks_in(t).any(|(s, _)| self.moves(&Term::Sym(s), v)));
         let (kept, free) = (add(kept), add(free));
-        // 動かないベクトルの微分は、零ベクトル
-        let nothing = |t: &Term| t.is_zero() || matches!(t, Term::Tuple(v) if v.iter().all(Term::is_zero));
-        if !nothing(&free) {
+        if !free.is_zero() {
             out.push(self.settled(&free, v, a, b)?);
         }
         if !kept.is_zero() {

@@ -719,6 +719,25 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
         from = s.end(next - 1);
     }
     out += &s.chars(from, s.len());
+    // |γ'|(t) は |γ'(t)|。引数を入れた括弧のすぐ後ろの (t) は、積でなく値の引数
+    let value = format!("({arg})");
+    let mut at = 0;
+    while let Some(k) = out[at..].find(&value).map(|k| k + at) {
+        let before = out[..k].trim_end();
+        let closed = before.ends_with(')') && {
+            let mut depth = 0i32;
+            let open = before.char_indices().rev().find_map(|(j, c)| {
+                depth += i32::from(c == ')') - i32::from(c == '(');
+                (depth == 0).then_some(j)
+            });
+            open.is_some_and(|j| before[j..].contains(&format!("'{value}")))
+        };
+        if closed {
+            out.replace_range(k..k + value.len(), "");
+        } else {
+            at = k + value.len();
+        }
+    }
     if !logic {
         // 両辺の値のある所で比べる（y'/x' は、x' = 0 の点では値が無い）
         let Some((l, r)) = out.split_once('=') else { return Ok(None) };
