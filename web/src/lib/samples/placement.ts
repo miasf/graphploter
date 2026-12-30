@@ -1540,6 +1540,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '数列', labels: [
         '調和級数の発散と Σ1/n² の収束',
         '級数の部分和と上界（望遠鏡和 Σ1/(k(k + 1))）',
+        '望遠鏡和（arctan 1/(n² + n + 1) の級数）',
       ] },
       { old: '… の略記', labels: [
         'ライプニッツの級数（円周率 π の交代級数）',
@@ -1608,6 +1609,10 @@ export const PLACEMENT: readonly Placement[] = [
       ] },
       { old: '数列', labels: [
         '一様収束の定義（xⁿ と区間の選び方）',
+      ] },
+      { old: '極限', labels: [
+        '一様収束の判定（√(x² + 1/n²) と |x|）',
+        '近似単位元（1 点に集中するガウス核の積分）',
       ] },
       { old: '極限', rest: true },
     ],

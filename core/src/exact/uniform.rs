@@ -10,6 +10,7 @@ use super::diff::{diff, subst, subst_checked};
 use super::gruntz::{limit_inf, sign_at_infinity};
 use super::limit::Lim;
 use super::term::{add, mul, neg, pow, sub, Atom, Term};
+use super::uniform_gap::Fate;
 use super::Stop;
 use crate::functions::Func;
 use crate::parser::Expr;
@@ -23,6 +24,7 @@ fn has(t: &Term, x: &str) -> bool {
 }
 
 /// 区間の端
+#[derive(Clone, Debug)]
 pub(crate) enum End {
     At(Term),
     Far(i32),
@@ -56,18 +58,66 @@ pub(super) fn limit_of(c: &mut Converter, n: &str, body: &Expr) -> Option<Result
     let g = c.term_with(vec![own(x), own(n)], inside).ok()?;
     let work = Work { x, n, span };
     match work.run(&g) {
-        Err(Stop::NotFound(_)) => None,
+        Err(Stop::NotFound(_)) => match super::uniform_gap::fate(&g, x, n, &work.span) {
+            Some(Fate::Zero) => Some(Ok(Term::zero())),
+            Some(Fate::Away { limit: Lim::PlusInf | Lim::MinusInf, .. }) => Some(Err(Stop::NotExist("+∞ に発散します".into()))),
+            _ => None,
+        },
         r => Some(r),
+    }
+}
+
+/// `u` が、$n$ が十分大きいとき区間の内側で 0 にならなければ、その符号
+pub(super) fn keeps_sign(u: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<i32> {
+    let work = Work { x, n, span: span.clone() };
+    work.smooth(u).ok()?;
+    work.kept(u).ok().filter(|s| *s != 0)
+}
+
+/// $\sup_{x\in I}\lvert g\rvert$ の極限。端と停留点の値で決まるときだけ
+pub(super) fn sup_limit_plain(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<Result<Term, String>> {
+    let whole = Term::Fn(Func::Abs, vec![g.clone()]);
+    match (Work { x, n, span: span.clone() }).run(&whole) {
+        Ok(t) => Some(Ok(t)),
+        Err(Stop::NotExist(why)) => Some(Err(why)),
+        Err(_) => None,
     }
 }
 
 /// 展開の済んだ中身 `g`（文字 `x`・`n`）の、区間 `span` での大きさの上限の、$n\to\infty$ の極限。決まらなければ None、限りなく大きくなれば Err
 pub(crate) fn sup_limit(g: &Term, x: &str, n: &str, span: [End; 2]) -> Option<Result<Term, String>> {
-    match (Work { x, n, span }).run(g) {
+    let work = Work { x, n, span };
+    match work.run(g) {
         Ok(t) => Some(Ok(t)),
         Err(Stop::NotExist(why)) => Some(Err(why)),
-        Err(_) => None,
+        Err(_) => match super::uniform_gap::fate(g, x, n, &work.span)? {
+            Fate::Zero => Some(Ok(Term::zero())),
+            Fate::Away { limit: Lim::PlusInf | Lim::MinusInf, .. } => Some(Err("+∞ に発散します".into())),
+            Fate::Away { .. } => None,
+        },
     }
+}
+
+/// $u/v$（$u$・$v$ は積の形で、区間で正）の、区間の全部での極限が 1 で、$v$ が番号によらず有界か。
+/// $\lvert u-v\rvert=v\left\lvert\frac uv-1\right\rvert$ なので、差の上限は 0 に近づく
+pub(super) fn ratio_settles(u: &Term, v: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<bool> {
+    let work = Work { x, n, span: span.clone() };
+    let mut p = Product { parts: Vec::new(), lift: Term::zero() };
+    work.split(u, &Term::one(), &mut p).ok()?;
+    work.split(v, &Term::int(-1), &mut p).ok()?;
+    p.lift = expand(&p.lift);
+    for (b, _) in &p.parts {
+        if work.kept(b).ok()? <= 0 {
+            return None;
+        }
+    }
+    let one = |l: &Lim| matches!(l, Lim::Value(v) if v.is_one() || sub(v.clone(), Term::one()).is_zero());
+    if !work.candidates(&p).ok()?.iter().all(one) {
+        return Some(false);
+    }
+    let mut q = Product { parts: Vec::new(), lift: Term::zero() };
+    work.split(v, &Term::one(), &mut q).ok()?;
+    work.largest(&q).ok().map(|_| true)
 }
 
 impl Work<'_> {
@@ -121,6 +171,22 @@ impl Work<'_> {
 
     /// 端の極限と停留点の値の、極限の最大
     fn largest(&self, p: &Product) -> Result<Term, Stop> {
+        let mut best = Term::zero();
+        for v in self.candidates(p)? {
+            match v {
+                Lim::Value(v) => {
+                    if self.sign(&sub(v.clone(), best.clone()))? > 0 {
+                        best = v;
+                    }
+                }
+                _ => return Err(Stop::NotExist("+∞ に発散します".into())),
+            }
+        }
+        Ok(best)
+    }
+
+    /// 端と停留点での大きさの、番号についての極限
+    fn candidates(&self, p: &Product) -> Result<Vec<Lim>, Stop> {
         for (b, e) in &p.parts {
             self.smooth(b)?;
             // 分母の零点が区間の中にあれば、上限は有限でない（ここでは言い切らない）
@@ -145,18 +211,7 @@ impl Work<'_> {
                 all.push(self.value(p, &r)?);
             }
         }
-        let mut best = Term::zero();
-        for v in all {
-            match v {
-                Lim::Value(v) => {
-                    if self.sign(&sub(v.clone(), best.clone()))? > 0 {
-                        best = v;
-                    }
-                }
-                _ => return Err(Stop::NotExist("+∞ に発散します".into())),
-            }
-        }
-        Ok(best)
+        Ok(all)
     }
 
     /// 積に分ける。`power` は外の肩
@@ -263,7 +318,7 @@ impl Work<'_> {
         if matches!(&t, Term::Pow(b, _) if **b == Term::Atom(Atom::E)) || matches!(&t, Term::Fn(Func::Exp | Func::Cosh, _)) {
             return Ok(Vec::new());
         }
-        let all = self.monomials(&t).ok_or_else(stop)?;
+        let Some(all) = self.monomials(&t) else { return self.squared(&t) };
         // いちばん低い肩でくくる（x = 0 は別に見る）
         let mut low = all.first().ok_or_else(stop)?.1.clone();
         for (_, e) in &all {
@@ -291,6 +346,40 @@ impl Work<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// $A+Br^{h}=0$（$r^h$ は根号）の解の候補: $A^2=B^2r^{2h}$ の解の全部
+    fn squared(&self, t: &Term) -> Result<Vec<Term>, Stop> {
+        let half = |e: &Term| e.as_rat().is_some_and(|q| !q.is_int() && (q.clone() + q.clone()).is_int());
+        let parts = if let Term::Add(v) = t { v.clone() } else { vec![t.clone()] };
+        let mut radical: Option<Term> = None;
+        let (mut plain, mut under) = (Vec::new(), Vec::new());
+        for p in parts {
+            let factors = if let Term::Mul(v) = &p { v.clone() } else { vec![p.clone()] };
+            let roots: Vec<&Term> = factors.iter().filter(|f| matches!(f, Term::Pow(b, e) if half(e) && has(b, self.x) && !matches!(&**b, Term::Sym(_)))).collect();
+            match roots.as_slice() {
+                [] => plain.push(p),
+                [r] if radical.as_ref().is_none_or(|q| q == *r) => {
+                    radical = Some((*r).clone());
+                    under.push(mul(factors.iter().filter(|f| f != r).cloned().collect()));
+                }
+                _ => return Err(stop()),
+            }
+        }
+        let Some(Term::Pow(b, e)) = radical else { return Err(stop()) };
+        let (a, c) = (add(plain), add(under));
+        let twice = mul(vec![Term::int(2), (*e).clone()]);
+        let power = twice.as_rat().and_then(super::num::as_int).ok_or_else(stop)?;
+        // 分母にある根号は、払ってから
+        let up = super::num::sign(&power.into()) > 0;
+        let other = pow((*b).clone(), if up { twice } else { neg(twice) });
+        let square = |t: Term| pow(t, Term::int(2));
+        let h = if up { sub(square(a), mul(vec![square(c), other])) } else { sub(mul(vec![square(a), other]), square(c)) };
+        let h = expand(&h);
+        if h.is_zero() || self.monomials(&h).is_none() {
+            return Err(stop());
+        }
+        self.zeros(&h)
     }
 
     /// 0 でない解。`all` には肩 0 の項がある

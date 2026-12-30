@@ -392,6 +392,9 @@ pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
         let next = lo + Int::ONE;
         return Ok(add(vec![first, infinite_sum(t, k, &next)?]));
     }
+    if let Some(v) = super::series_methods::closed(t, k, lo) {
+        return v;
+    }
     if let Some(v) = factorial_series(t, k, lo)? {
         return Ok(v);
     }

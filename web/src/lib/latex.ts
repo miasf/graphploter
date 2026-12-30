@@ -9208,6 +9208,9 @@ function balanced(text: string): boolean {
   return depth === 0
 }
 
+/** 主張の後ろの範囲の不等号 */
+const RANGE_SIGNS = new Set(['<', '>', '\\lt', '\\gt', '\\le', '\\ge', '\\leq', '\\geq', '\\leqq', '\\geqq', '\\leqslant', '\\geqslant'])
+
 /** 主張 1 つ（[`limitClaimRow`]）。当てはまらなければ null */
 function limitClaimOf(part: Token[]): string | null {
   let body = part.slice()
@@ -9218,6 +9221,8 @@ function limitClaimOf(part: Token[]): string | null {
   trim()
   let approach: { variable: string; target: string; side: number } | null = null
   let range = ''
+  // 不等式で書いた範囲 (0 < x \le 1)
+  let between = ''
   let uniform = false
   // 後ろの注釈の括弧を外す（空白の後の ( … ) だけ）
   for (;;) {
@@ -9255,6 +9260,8 @@ function limitClaimOf(part: Token[]): string | null {
       const ends = splitTop(sized && span.inner.at(-1) === '\\right' ? span.inner.slice(0, -1) : span.inner, (t) => t === ',')
       if (ends.length !== 2) return null
       range = `,${x},${ends.map((e) => new Converter(e).run()).join(',')}`
+    } else if (!between && inner.some((t, k) => innerTop[k] && RANGE_SIGNS.has(t)) && !inner.includes('=')) {
+      between = new Converter(inner).run()
     } else if (inner.some((t) => t === '\\text' || t === '\\mathrm' || t === '\\textrm') && UNIFORM_WORDS.has(words)) {
       uniform = true
     } else break
@@ -9271,7 +9278,7 @@ function limitClaimOf(part: Token[]): string | null {
   const left = body.slice(0, at)
   const right = body.slice(at + 1)
   if (left.length === 0 || right.length === 0) return null
-  if (op === '\\sim' && (!approach || range || uniform)) return null
+  if (op === '\\sim' && (!approach || range || between || uniform)) return null
   if (op === '\\to' && !uniform && !left.includes('n')) return null
   const l = new Converter(left).run()
   const r = new Converter(right).run()
@@ -9280,6 +9287,8 @@ function limitClaimOf(part: Token[]): string | null {
   }
   // ⇉・→ の注釈の (n → ∞) は、書かなくても同じ
   if (approach && !(approach.variable === 'n' && approach.target === '∞')) return null
+  // 端の開閉が残るように、言葉の文「f_n は 0 < x ≤ 1 で g に一様収束する」と同じ形で渡す
+  if (between) return range ? null : `${l} は ${between} で ${r} に${op === '\\rightrightarrows' || uniform ? '一様' : '各点'}収束する`
   if (op === '\\rightrightarrows' || uniform) return `@unif((${l}),(${r})${range})`
   return `@tends((${l}),(${r})${range})`
 }

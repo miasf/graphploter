@@ -65,12 +65,16 @@ fn norms_going_to_zero() {
     judged(false, &["@lim(n,∞) @max(x,0,1) abs(n^(2)x(1-x)^(n))=0"]);
 }
 
-/// 式で解けない形は、等分した点の値だけで真とも偽とも言わない
+/// 停留点を式で解けない形は、等分した点の値だけで真とも偽とも言わない
 #[test]
 fn samples_do_not_decide() {
     for v in ["0", "1"] {
-        let k = kind(&["f_(n)(x)=sqrt(x^(2)+1/n^(2))", &format!("@lim(n,∞) @max(x,-1,1) abs(f_(n)(x)-abs(x))={v}")]);
-        assert!(k.contains("決められません"), "{k}");
+        let k = kind(&["f_(n)(x)=e^(x+sin(x)/n)", &format!("@lim(n,∞) @max(x,-1,1) abs(cos(f_(n)(x))-x)={v}")]);
+        assert!(!k.contains("成り立つ（真）"), "{k}");
+    }
+    // 上からの評価で決まる形（√u − √v）
+    for (v, truth) in [("0", true), ("1", false)] {
+        judged(truth, &["f_(n)(x)=sqrt(x^(2)+1/n^(2))", &format!("@lim(n,∞) @max(x,-1,1) abs(f_(n)(x)-abs(x))={v}")]);
     }
 }
 

@@ -13,7 +13,7 @@ use std::cmp::Ordering;
 /// 範囲の文字の、計算の中での名前（x は座標なので、そのままでは文字として残らない）
 pub(crate) const LETTER: &str = "#p";
 
-type End = Option<(Term, bool)>;
+pub(super) type End = Option<(Term, bool)>;
 /// 区間の下と上の端（None は無限大。印は端が入るか）
 pub(crate) type Ends = (End, End);
 
@@ -55,7 +55,9 @@ pub(crate) fn pieces(limit: &str, var: &str, set: &SetE, params: &Params) -> Opt
     let e = crate::views::with_members(&crate::expand::current_defs(), params, &e).substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())));
     let (lo, hi) = interval(set, params, 0)?;
     let mut out = Vec::new();
-    for part in refined(&e, super::row::of_letter(&e, LETTER, params)?, &lo, &hi, params)? {
+    let known = |r: &Range| matches!(&r.state, Some(State::Value(_))) || r.state.as_ref().is_some_and(valueless);
+    let list = super::row::of_letter(&e, LETTER, params).and_then(|l| refined(&e, l, &lo, &hi, params)).filter(|l| l.iter().all(known));
+    for part in list.or_else(|| super::each_letter::by_signs(&e, &lo, &hi, params))? {
         if meeting(&part, &lo, &hi).ok()?.is_none() {
             continue;
         }
@@ -94,12 +96,12 @@ fn interval(s: &SetE, params: &Params, depth: usize) -> Option<(End, End)> {
     }
 }
 
-fn order(a: &Term, b: &Term) -> Option<Ordering> {
+pub(super) fn order(a: &Term, b: &Term) -> Option<Ordering> {
     cmp_points(&Point::Finite(a.clone()), &Point::Finite(b.clone()))
 }
 
 /// 2 つの端の、内側のほう（`up` は下の端どうし）
-fn inner(a: &End, b: &End, up: bool) -> Option<End> {
+pub(super) fn inner(a: &End, b: &End, up: bool) -> Option<End> {
     let (Some(p), Some(q)) = (a, b) else { return Some(a.clone().or_else(|| b.clone())) };
     Some(Some(match order(&p.0, &q.0)? {
         Ordering::Equal => (p.0.clone(), p.1 && q.1),
@@ -109,7 +111,7 @@ fn inner(a: &End, b: &End, up: bool) -> Option<End> {
 }
 
 /// 範囲と区間の重なりの中の、試す点（空なら None）。大小が決まらなければ Err
-fn meeting(r: &Range, lo: &End, hi: &End) -> Result<Option<Term>, ()> {
+pub(super) fn meeting(r: &Range, lo: &End, hi: &End) -> Result<Option<Term>, ()> {
     let (a, b) = (inner(&r.lo, lo, true).ok_or(())?, inner(&r.hi, hi, false).ok_or(())?);
     if let (Some((p, c)), Some((q, d))) = (&a, &b) {
         match order(p, q).ok_or(())? {
@@ -127,7 +129,7 @@ fn valueless(s: &State) -> bool {
 }
 
 /// 端から、区間の式
-fn span(lo: &End, hi: &End) -> Option<SetE> {
+pub(super) fn span(lo: &End, hi: &End) -> Option<SetE> {
     let far = |up: bool| crate::parser::parse("∞").ok().map(|e| if up { e } else { Expr::Neg(Box::new(e)) });
     let end = |e: &End, up: bool| match e {
         Some((t, _)) => crate::judge::closed::expr(t),

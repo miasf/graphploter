@@ -33,6 +33,7 @@ mod crossing;
 mod divisors;
 mod formulas;
 mod fractions;
+mod general_terms;
 pub(crate) mod holes;
 mod monotone;
 mod presburger;
@@ -605,6 +606,12 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     .or_else(|| {
                         let (t, at, why) = crate::expand::isolated(|| recurring::decide(f, params))?;
                         crate::expand::add_note(why);
+                        Some(Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()))
+                    })
+                    // 線形の漸化式の数列の不等式は、一般項のいちばん大きい項で
+                    .or_else(|| {
+                        let (t, at) = crate::expand::isolated(|| general_terms::decide(f, params))?;
+                        crate::expand::add_note(general_terms::WHY);
                         Some(Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()))
                     })
                     // 三角不等式の形は、絶対値を 2 つの和に分けて。根号のある式の反例は、簡単な点で

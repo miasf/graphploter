@@ -247,6 +247,9 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
         Some(v) => return Ok((Seen::False, format!("sup|f_n − f| → {}{note}", value_text(v)))),
         None => {}
     }
+    if let Some(why) = crate::expand::uniform_away(l, r, &x, [a, b], params) {
+        return Ok((Seen::False, format!("{why}{note}")));
+    }
     let fl = compiled(&at_integers(l), &["n", &x], params)?;
     let fr = compiled(r, &[&x], params)?;
     // 番号 n での |f_n − f|
@@ -373,8 +376,10 @@ fn settles_on(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params: &Params) ->
 /// 関数の列（番号 `n` と `x` の式）の一様収束・各点の収束の、式の計算での答えと理由（`views/lebesgue/converge.rs` から）
 pub(crate) fn by_formula(l: &Expr, r: &Expr, x: &str, span: [f64; 2], uniform: bool, params: &Params) -> Option<(bool, String)> {
     if uniform {
-        let v = crate::expand::uniform_gap(l, r, x, span, params)?;
-        return Some((v == 0.0, format!("sup|f_n − f| → {}", value_text(v))));
+        return match crate::expand::uniform_gap(l, r, x, span, params) {
+            Some(v) => Some((v == 0.0, format!("sup|f_n − f| → {}", value_text(v)))),
+            None => crate::expand::uniform_away(l, r, x, span, params).map(|why| (false, why)),
+        };
     }
     pointwise(l, r, x, span, false, params).map(|(s, why)| (s == Seen::True, why))
 }

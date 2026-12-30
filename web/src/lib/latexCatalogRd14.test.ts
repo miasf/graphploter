@@ -66,6 +66,9 @@ const cases: [string, string][] = [
   [String.raw`x^n\rightrightarrows0\quad(x\in[0,0.5])`, '@unif((x^(n)),(0),x,0,0.5)'],
   [String.raw`x^n\rightrightarrows0\quad(x\in[0,1])`, '@unif((x^(n)),(0),x,0,1)'],
   [String.raw`x^n\rightrightarrows 0\quad\left(x\in\left[0,0.5\right]\right)`, '@unif((x^(n)),(0),x,0,0.5)'],
+  // 不等式で書いた範囲は、端の開閉が残るように言葉の文で
+  [String.raw`f_n\rightrightarrows0\quad(0<x\le1)`, 'f_(n) は 0<x<=1 で 0 に一様収束する'],
+  [String.raw`x^n\to0\quad(0\le x<1)`, 'x^(n) は 0<=x<1 で 0 に各点収束する'],
   [String.raw`\frac1n\to0`, '@tends((((1)/(n))),(0))'],
   [String.raw`a_n \to 0 \quad (n\to\infty)`, '@tends((a_(n)),(0))'],
   [String.raw`f_n \rightrightarrows f \iff f_n \to f \; (\text{unif.})`, '@unif((f_(n)),(f)) ⇔ @unif((f_(n)),(f))'],

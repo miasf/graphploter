@@ -65,7 +65,7 @@ struct Rule {
     body: Expr,
 }
 
-struct System<'a> {
+pub(super) struct System<'a> {
     params: &'a Params,
     defs: std::rc::Rc<Defs>,
     rules: BTreeMap<String, Rule>,
@@ -74,7 +74,7 @@ struct System<'a> {
 
 impl<'a> System<'a> {
     /// 式に出てくる数列と、その右辺が使う数列
-    fn new(sides: &[&Expr], params: &'a Params) -> Option<System<'a>> {
+    pub(super) fn new(sides: &[&Expr], params: &'a Params) -> Option<System<'a>> {
         let mut out = System { params, defs: current_defs(), rules: BTreeMap::new(), terms: RefCell::default() };
         let mut todo: Vec<Expr> = sides.iter().map(|e| (*e).clone()).collect();
         while let Some(e) = todo.pop() {
@@ -99,7 +99,7 @@ impl<'a> System<'a> {
     }
 
     /// 項を別に決めてある番号の、いちばん大きいもの
-    fn pinned(&self) -> i64 {
+    pub(super) fn pinned(&self) -> i64 {
         self.params.keys().filter_map(|p| {
             let (head, digits) = crate::expand::split_subscript(p)?;
             self.rules.contains_key(head).then(|| digits.parse::<i64>().ok())?
@@ -128,7 +128,7 @@ impl<'a> System<'a> {
     }
 
     /// 番号の文字 `n` に `k` を入れた、分数の値
-    fn value(&self, e: &Expr, n: &str, k: i64) -> Option<Rat> {
+    pub(super) fn value(&self, e: &Expr, n: &str, k: i64) -> Option<Rat> {
         Some(match e {
             Expr::Num(v) => exact(*v)?,
             Expr::Var(v) if v == n => Rat::from(k),
@@ -193,7 +193,7 @@ impl<'a> System<'a> {
     }
 
     /// 番号の文字 `n` の数列としての、線形の漸化式の階数の上限。そういう数列と分からなければ `None`。`states` は、漸化式の状態の数
-    fn order(&self, e: &Expr, n: &str, states: usize) -> Option<usize> {
+    pub(super) fn order(&self, e: &Expr, n: &str, states: usize) -> Option<usize> {
         if let Some(v) = self.fixed(e, n) {
             return Some(usize::from(!v.is_zero()));
         }
@@ -227,7 +227,7 @@ impl<'a> System<'a> {
     }
 
     /// 定数係数の線形の漸化式の組なら、状態の数（前の項の数の和と、足される数列の階数の和）と、いちばん長い前の項の数
-    fn states(&self) -> Option<(usize, i64)> {
+    pub(super) fn states(&self) -> Option<(usize, i64)> {
         let mut depth: BTreeMap<&str, i64> = self.rules.keys().map(|k| (k.as_str(), 1)).collect();
         let mut forced = 0;
         for r in self.rules.values() {

@@ -77,7 +77,18 @@ pub(super) fn verdict(rel: Rel, [l, r]: [&Expr; 2], values: [f64; 2], params: &P
 }
 
 fn one(rel: Rel, e: &Expr, other: &Expr, value: f64, params: &Params) -> Option<bool> {
-    extreme(rel, e, other, params).or_else(|| orbit(rel, e, other, value, params)).or_else(|| quotient(rel, e, other, params)).or_else(|| paths(rel, e, other, params))
+    extreme(rel, e, other, params).or_else(|| missed(rel, e, other, params)).or_else(|| orbit(rel, e, other, value, params)).or_else(|| quotient(rel, e, other, params)).or_else(|| paths(rel, e, other, params))
+}
+
+/// 上限の極限 $\lim\sup_x\lvert g\rvert=c$ は、差が $c$ より大きい値に近づく点の列があれば偽
+fn missed(rel: Rel, e: &Expr, other: &Expr, params: &Params) -> Option<bool> {
+    if rel != Rel::Eq || other.infinity_sign().is_some() || !matches!(e, Expr::Binder { body, .. } if matches!(&**body, Expr::Binder { op, .. } if matches!(op.as_str(), "sup" | "max")) || matches!(&**body, Expr::Index { .. })) {
+        return None;
+    }
+    let c = crate::exact::term_of(other, params)?;
+    let Some(v) = crate::expand::uniform_miss(e, params)?.1 else { return Some(false) };
+    let size = if crate::limits_state::apart(&v)? { v } else { crate::exact::term::neg(v) };
+    (crate::limits_state::apart(&crate::exact::term::sub(size, c)) == Some(true)).then_some(false)
 }
 
 fn relation(a: Expr, rel: crate::parser::Rel, b: Expr) -> Formula {

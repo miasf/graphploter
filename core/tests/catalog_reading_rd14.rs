@@ -218,7 +218,9 @@ fn asymptotic_equivalence() {
 fn uniform_convergence_and_tends() {
     // 端と停留点の値の極限から決まるものは真。決まらない形は、x の点の見本だけで「真」とは言わない
     is_true("@unif((x^(n)),(0),x,0,0.5)", "");
-    on_samples("@unif((sqrt(x^(2)+1/n)-x),(0),x,0,1)");
+    on_samples("@unif((ln(1+x^(2)/n)),(0),x,0,1)");
+    // 根号の差は √u − √v ≤ √(u − v) と停留点で
+    is_true("@unif((sqrt(x^(2)+1/n)-x),(0),x,0,1)", "");
     let k = is_false("@unif((x^(n)),(0),x,0,1)", "");
     assert!(k.contains("sup|f_n − f| → 1.000"), "{k}");
     is_true("@tends((((1)/(n))),(0))", "");
