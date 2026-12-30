@@ -72,6 +72,45 @@ fn mentions(e: &Expr, name: &str) -> bool {
     hit.get()
 }
 
+/// 式の中の和・積・積分の番号を、`taken` に無い文字に付け替える（番号の付いた項 $C_k$ に $g(k)$ を入れるとき、$g$ の中の $\sum_k$ と混ざらないように）
+fn apart(e: &Expr, taken: &mut Vec<String>) -> Option<Expr> {
+    let failed = std::cell::Cell::new(false);
+    let names = std::cell::RefCell::new(std::mem::take(taken));
+    let out = e.rewrite(&|x| {
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        let free = ["m", "j", "l", "q", "p", "s", "u", "v", "h"].into_iter().find(|c| !names.borrow().iter().any(|n| n == c));
+        let Some(new) = free else {
+            failed.set(true);
+            return None;
+        };
+        names.borrow_mut().push(new.to_string());
+        let renamed = body.substitute(&|v| (v == var).then(|| Expr::Var(new.into())));
+        let mut inner = names.borrow().clone();
+        let body = apart(&renamed, &mut inner);
+        *names.borrow_mut() = inner;
+        failed.set(failed.get() || body.is_none());
+        Some(Expr::Binder { op: op.clone(), var: new.into(), args: args.clone(), body: Box::new(body?) })
+    });
+    *taken = names.into_inner();
+    (!failed.get()).then_some(out)
+}
+
+/// 式の中の番号の文字の全部（束縛した文字も）
+fn letters(e: &Expr, out: &mut Vec<String>) {
+    let bound = std::cell::RefCell::new(Vec::new());
+    e.rewrite(&|x| {
+        if let Expr::Binder { var, args, body, .. } = x {
+            bound.borrow_mut().push(var.clone());
+            let mut inner = Vec::new();
+            args.iter().chain(std::iter::once(&**body)).for_each(|a| letters(a, &mut inner));
+            bound.borrow_mut().extend(inner);
+        }
+        None
+    });
+    out.extend(bound.into_inner());
+    e.collect_vars(out);
+}
+
 /// 示せたか（偽とは言わない）
 pub(super) fn shown(f: &Formula, params: &Params) -> bool {
     read(f, params).unwrap_or(false)
@@ -101,6 +140,10 @@ fn read(f: &Formula, params: &Params) -> Option<bool> {
     if starts.len() as i64 != next - low || !inside(rule, &name, n, left, low, &mut Vec::new()) {
         return None;
     }
+    let mut taken: Vec<String> = params.keys().cloned().chain(crate::expand::names()).chain([var.clone(), n.to_string()]).collect();
+    letters(g, &mut taken);
+    letters(rule, &mut taken);
+    let g = &apart(g, &mut taken)?;
     // a_{m} = g(m − d)
     let at = |m: &Expr| g.substitute(&|v| (v == var).then(|| if d == 0 { m.clone() } else { Expr::Bin(BinOp::Sub, Box::new(m.clone()), Box::new(Expr::Num(d as f64))) }));
     // 決めた番号より前の項は、値が無い

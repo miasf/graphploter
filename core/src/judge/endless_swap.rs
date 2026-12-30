@@ -48,6 +48,16 @@ fn renamed(e: &Expr, old: &str, new: &str) -> Expr {
     e.substitute(&|v| (v == old).then(|| Expr::Var(new.into())))
 }
 
+/// 中に和があるか
+fn summed(e: &Expr) -> bool {
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Binder { .. }));
+        None
+    });
+    hit.get()
+}
+
 /// $k$ についての和が絶対収束する形か
 fn fast(t: &Term) -> bool {
     let mut falls = false;
@@ -133,6 +143,10 @@ impl Reader<'_> {
         match e {
             Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 => {
                 if args[1].infinity_sign() == Some(1) {
+                    // 終わりの無い和の中の和は、番号の名前が混ざるので読まない
+                    if summed(body) {
+                        return None;
+                    }
                     let term = self.term(&renamed(body, var, ROW))?;
                     return fast(&term).then_some(Endless { from: whole(&args[0])?, term });
                 }

@@ -223,6 +223,19 @@ fn uniform_limits_on_one_side_of_a_fold() {
     assert!(read(&f, "f_(n) は x<=0 で abs(x) に一様収束する").contains("（偽）"));
 }
 
+/// 漸化式の和の番号と、書いた式の和の番号が同じ文字でも混ざらない
+#[test]
+fn sums_with_the_same_letter_stay_apart() {
+    let b = ["B_0=1", "B_(n+1)=@sum(k,0,n) nCr(n,k) B_(k)"];
+    assert!(read(&b, "@forall(n∈ℕ) B_(n)=1/e @sum(k,0,∞) k^(n)/k!").contains("（真）"));
+    assert!(!read(&b, "@forall(n∈ℕ) B_(n)=1/e @sum(k,0,∞) k^(n+1)/k!").contains("（真）"));
+    // a_n = 2^n。1 + n(n+1)/2 とは n = 3 で違う
+    let a = ["a_0=1", "a_(n+1)=1+@sum(k,0,n) a_(k)"];
+    assert!(read(&a, "@forall(n∈ℕ) a_(n)=2^(n)").contains("（真）"));
+    assert!(!read(&a, "@forall(n∈ℕ) a_(n)=1+@sum(k,0,n-1) 2^(k)").contains("（偽）"));
+    assert!(!read(&a, "@forall(n∈ℕ) a_(n)=1+@sum(k,1,n) k").contains("（真）"));
+}
+
 /// 点を書いていない集合の測度（グラフの行 y = μ({f > x}) の x は `view_layers.rs`）
 #[test]
 fn measures_of_sets_without_a_point() {

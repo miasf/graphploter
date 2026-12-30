@@ -401,3 +401,87 @@
 399	一巡	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^n\cos x\,dx=\sqrt\pi	真	
 400	一巡	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^n\cos x\,dx=1	偽	
 401	一巡	\lim_{n\to\infty}\int_0^1\sqrt n(1-x^2)^n\cos x\,dx=\frac{\sqrt\pi}2	真	
+402	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;\forall n\in\mathbb N\left(B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!}\right)	真	ドビンスキーの式
+403	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le1.68\}	偽	
+404	4 乗の領域	\{(x,y)\mid x^2y^2\le1\}\subseteq\{(x,y)\mid x^2+y^2\le100\}	偽	
+405	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid xy\le\frac12\}	偽	
+406	連続の番号	\bigcap_{a\in(0,\infty)}[-a,1+a)=[0,1]	真	
+407	連続の番号	\bigcap_{a\in(0,\infty)}[-a,1+a)=[0,1)	偽	
+408	連続の番号	\bigcup_{a\in(0,1)}(a,a+1)=(0,2)	真	
+409	連続の番号	\bigcap_{a\in(0,1)}(a-1,a+1)=[0,1]	真	
+410	連続の番号	\bigcap_{a\in(0,1)}(a-1,a+1)=(0,1)	偽	
+411	連続の番号	\bigcap_{a\in[0,1]}(a-1,a+1)=(0,1)	真	
+412	連続の番号	\bigcap_{a\in\mathbb R}\{(x,y)\mid y\ge ax\}=\{(0,y)\mid y\ge0\}	真	
+413	連続の番号	\bigcup_{a\in\mathbb R}\{(x,y)\mid y=ax\}=\mathbb R^2	偽	
+414	一様収束	f_n(x)=\sin\left(x+\frac{x^2}n\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	偽	
+415	一様収束	f_n(x)=\sin\left(x+\frac{\arctan x}n\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	真	
+416	一様収束	f_n(x)=\frac{x}{n};;f_n\rightrightarrows0\ (x\in[0,\infty))	偽	
+417	一様収束	f_n(x)=xe^{-nx};;f_n\rightrightarrows0\ (x\in[0,\infty))	真	
+418	一様収束	f_n(x)=nxe^{-nx};;f_n\rightrightarrows0\ (x\in[0,\infty))	偽	
+419	一様収束	f_n(x)=nxe^{-nx};;f_n\rightrightarrows0\ (x\in[1,\infty))	真	
+420	一様収束	f_n(x)=e^{-x/n};;f_n\rightrightarrows1\ (x\in[0,5])	真	
+421	一様収束	f_n(x)=e^{-x/n};;f_n\rightrightarrows1\ (x\in[0,\infty))	偽	
+422	一様収束	f_n(x)=\cos\frac xn;;f_n\rightrightarrows1\ (x\in\mathbb R)	偽	
+423	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in[0,1))	真	
+424	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge1\left(a_n\le\left(\frac{1+\sqrt5}2\right)^n\right)	偽	
+425	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge1\left(a_n\le2^n\right)	真	
+426	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge2\left(a_n>\left(\frac{1+\sqrt5}2\right)^n\right)	偽	
+427	等比との比べ	a_1=1;;a_2=1;;a_{n+2}=a_{n+1}-a_n;;\forall n\ge1\left(a_n\le1\right)	真	
+428	等比との比べ	a_1=0;;a_2=1;;a_{n+2}=3a_{n+1}-a_n;;\forall n\ge1\left(a_n\le\left(\frac{3+\sqrt5}2\right)^{n-2}\right)	偽	
+429	核	\lim_{n\to\infty}\int_0^1nx^n\cos xdx=\cos1	真	
+430	核	\lim_{n\to\infty}\int_0^1nx^{2n}\cos xdx=\cos1	偽	
+431	核	\lim_{n\to\infty}\int_0^1nx^{2n}\cos xdx=\frac{\cos1}2	真	
+432	核	\lim_{n\to\infty}\int_0^2(n+1)x^ndx=1	偽	
+433	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{k^2}\right)=1	偽	
+434	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1{k^2}\right)=\infty	偽	
+435	重複度	f(z)=\frac{\sin z}{z^3};;\operatorname{ord}_0f=-2	真	
+436	重複度	f(z)=\frac{\sin z}{z^3};;\operatorname{ord}_0f=2	偽	
+437	重複度	f(z)=(z^2+1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=6	真	
+438	重複度	f(z)=(z^2+1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=2	偽	
+439	重複度	f(z)=z^2-1;;z_1=1;;z_2=2;;\sum_{k=1}^2\operatorname{ord}_{z_k}f=1	真	
+440	部分集合の存在	\forall U\subseteq\mathbb R\left(U\cap[0,1]\subseteq U\right)	真	
+441	部分集合の存在	\forall U\subseteq\mathbb R\left(U\cap[0,1]=U\right)	偽	
+442	部分集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land U\text{ は閉集合}\land1\in U\right)	真	
+443	閉曲線	\gamma(t)=(\cos t,\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+444	閉曲線	\gamma(t)=(\cos t,2\sin t);;\forall s,t\in[0,2\pi]\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+445	閉曲線	\gamma(t)=(2\cos t+\cos2t,2\sin t-\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	真	
+446	閉曲線	\gamma(t)=(\cos t+\cos2t,\sin t+\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+447	対数の像	\{\operatorname{Log}z\mid|z|<1,z\ne0\}=\{x+iy\mid x<0,-\pi<y\le\pi\}	真	
+448	対数の像	\{\operatorname{Log}z\mid1\le|z|\le e\}=\{x+iy\mid0\le x\le1,-\pi<y\le\pi\}	真	
+449	対数の像	\{\operatorname{Log}z\mid1\le|z|\le e\}=\{x+iy\mid0\le x\le1,-\pi\le y\le\pi\}	偽	
+450	規則	T_n=\{0,1,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n\right)	偽	
+451	規則	T_n=\{0,1,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n+1\right)	真	
+452	規則	T_n=\{2,3,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n-1\right)	真	
+453	規則	T_n=\{3,4,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n-2\right)	偽	
+454	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in[-1,0])	真	
+455	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in(-\infty,0])	偽	
+456	一様収束	f_n(x)=|x-1|^{1+1/n};;f_n\rightrightarrows|x-1|\ (x\in[1,3])	真	
+457	一様収束	f_n(x)=|2-x|^{1+1/n};;f_n\rightrightarrows|2-x|\ (x\in[0,2])	真	
+458	一様収束	f_n(x)=|x-1|^{1+1/n};;f_n\rightrightarrows|x-1|\ (x\in[2,\infty))	偽	
+459	一様収束	f_n(x)=|x|^{1/n};;f_n\rightrightarrows1\ (x\in[1,2])	真	
+460	規則	a_n=2,6,12,20,\dots;;a_{10}=110	真	
+461	規則	a_n=2,6,12,20,\dots;;a_{10}=100	偽	
+462	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\sum_{n=1}^\infty b_n=2	真	
+463	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\sum_{n=1}^\infty b_n=1	偽	
+464	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\lim_{n\to\infty}b_n=0	真	
+465	規則	c_n=1,-1,1,-1,\dots;;c_{100}=-1	真	
+466	規則	c_n=1,-1,1,-1,\dots;;c_{100}=1	偽	
+467	規則	A_n=\{1,2,\dots,2n\};;\forall n\in\mathbb N\left(|A_n|=2n\right)	真	
+468	規則	A_n=\{1,2,\dots,2n\};;\forall n\in\mathbb N\left(|A_n|=n\right)	偽	
+469	規則	\sum_{k=1}^5(k^2+2k)=85	真	
+470	規則	\sum_{k=1}^5(k^2+2k)=84	偽	
+471	規則	|S_4|=24	真	
+472	規則	|S_4|=16	偽	
+473	規則	n=4;;|S_n|=n^2	偽	
+474	規則	\forall n\in\mathbb N\left(|S_n|=n!\right)	真	
+475	規則	\forall n\in\mathbb N\left(|S_n|=n^2\right)	偽	
+476	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcup_{k=1}^2B_k=(0,3)	真	
+477	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcup_{k=1}^2B_k=(0,2)	偽	
+478	有限の族	B_1=(0,2);;B_2=(1,3);;B_3=(-1,4);;\bigcap_{k=1}^3B_k=(1,2)	真	
+479	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k\subseteq(1,2)	真	
+480	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k\subseteq(0,1)	偽	
+481	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k=\varnothing	偽	
+482	有限の族	B_1=(0,1);;B_2=(1,3);;\bigcap_{k=1}^2B_k=\varnothing	真	
+483	有限の族	B_1=(0,1);;B_2=(1,3);;\forall k\in\{1,2\}\left(1\notin B_k\right)	真	
+484	有限の族	B_1=(0,1);;B_2=(1,3);;1\in\bigcup_{k=1}^2B_k	偽	
+485	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\lim_{z\to0}\frac{f(z)}{z^k}=1	真	

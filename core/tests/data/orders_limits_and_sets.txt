@@ -399,3 +399,87 @@ U_1= ⦃(x,y)∣x>0⦄ ; U_2= ⦃(x,y)∣x<0⦄ ; U_1∪U_2=⦃(x,y)∣x≠0⦄
 @lim(n,∞) @int(x,-1,1)(sqrt(n)(1-x^(2))^(n) cos x) = sqrt(pi)
 @lim(n,∞) @int(x,-1,1)(sqrt(n)(1-x^(2))^(n) cos x) =1
 @lim(n,∞) @int(x,0,1)(sqrt(n)(1-x^(2))^(n) cos x) =((sqrt(pi))/(2))
+B_0=1 ; B_(n+1)= @sum(k,0,n) nCr(n,k) B_(k) ; @forall(n∈ℕ) B_(n)=((1)/(e)) @sum(k,0,∞) ((k^(n))/(k!))
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x+y<=1.68⦄
+⦃(x,y)∣x^(2)y^(2)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=100⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣xy<=((1)/(2))⦄
+@bigcap(a; a∈(0,∞)) [-a,1+a)=[0,1]
+@bigcap(a; a∈(0,∞)) [-a,1+a)=[0,1)
+@bigcup(a; a∈(0,1)) (a,a+1)=(0,2)
+@bigcap(a; a∈(0,1)) (a-1,a+1)=[0,1]
+@bigcap(a; a∈(0,1)) (a-1,a+1)=(0,1)
+@bigcap(a; a∈[0,1]) (a-1,a+1)=(0,1)
+@bigcap(a; a∈ℝ) ⦃(x,y)∣y>=ax⦄=⦃(0,y)∣y>=0⦄
+@bigcup(a; a∈ℝ) ⦃(x,y)∣y=ax⦄=ℝ^(2)
+f_(n)(x)= sin (x+((x^(2))/(n))) ; @unif((f_(n)),(sin x),x,-∞,∞)
+f_(n)(x)= sin (x+((arctan x)/(n))) ; @unif((f_(n)),(sin x),x,-∞,∞)
+f_(n)(x)=((x)/(n)) ; @unif((f_(n)),(0),x,0,∞)
+f_(n)(x)=xe^(-nx) ; @unif((f_(n)),(0),x,0,∞)
+f_(n)(x)=nxe^(-nx) ; @unif((f_(n)),(0),x,0,∞)
+f_(n)(x)=nxe^(-nx) ; @unif((f_(n)),(0),x,1,∞)
+f_(n)(x)=e^(-x/n) ; @unif((f_(n)),(1),x,0,5)
+f_(n)(x)=e^(-x/n) ; @unif((f_(n)),(1),x,0,∞)
+f_(n)(x)= cos ((x)/(n)) ; @unif((f_(n)),(1),x,-∞,∞)
+f_(n)(x)= abs(x)^(1+1/n) ; f_(n) は 0<=x<1 で abs(x) に一様収束する
+a_1=1 ; a_2=3 ; a_(n+2)=a_(n+1)+a_(n) ; @forall(n∈ℤ∩[1,∞)) a_(n)<=(((1+ sqrt(5))/(2)))^(n)
+a_1=1 ; a_2=3 ; a_(n+2)=a_(n+1)+a_(n) ; @forall(n∈ℤ∩[1,∞)) a_(n)<=2^(n)
+a_1=1 ; a_2=3 ; a_(n+2)=a_(n+1)+a_(n) ; @forall(n∈ℤ∩[2,∞)) a_(n)>(((1+ sqrt(5))/(2)))^(n)
+a_1=1 ; a_2=1 ; a_(n+2)=a_(n+1)-a_(n) ; @forall(n∈ℤ∩[1,∞)) a_(n)<=1
+a_1=0 ; a_2=1 ; a_(n+2)=3a_(n+1)-a_(n) ; @forall(n∈ℤ∩[1,∞)) a_(n)<=(((3+ sqrt(5))/(2)))^(n-2)
+@lim(n,∞) @int(x,0,1)(nx^(n) cos x) = cos 1
+@lim(n,∞) @int(x,0,1)(nx^(2n) cos x) = cos 1
+@lim(n,∞) @int(x,0,1)(nx^(2n) cos x) =((cos 1)/(2))
+@lim(n,∞) @int(x,0,2)((n+1)x^(n)) =1
+@lim(n,∞) @prod(k,2,n) (1-((1)/(k^(2))))=1
+@lim(n,∞) @prod(k,1,n) (1+((1)/(k^(2))))=∞
+f(z)=((sin z)/(z^(3))) ; {ord}_0f=-2
+f(z)=((sin z)/(z^(3))) ; {ord}_0f=2
+f(z)=(z^(2)+1)^(3) ; @sumset((f,a); f(a)=0) {ord}_(a)f=6
+f(z)=(z^(2)+1)^(3) ; @sumset((f,a); f(a)=0) {ord}_(a)f=2
+f(z)=z^(2)-1 ; z_1=1 ; z_2=2 ; @sum(k,1,2) {ord}_(z_(k))f=1
+@forall(U∈{cal_P} (ℝ)) U∩[0,1]⊆U
+@forall(U∈{cal_P} (ℝ)) U∩[0,1]=U
+@exists(U∈{cal_P} (ℝ)) U は開集合 ∧U は閉集合 ∧1∈U
+{gamma} (t)=( cos t, sin 2t) ; @forall(s∈[0,2 pi)) @forall(t∈[0,2 pi)) {gamma} (s)= {gamma} (t)⇒s=t
+{gamma} (t)=( cos t,2 sin t) ; @forall(s,0,2 pi) @forall(t,0,2 pi) {gamma} (s)= {gamma} (t)⇒s=t
+{gamma} (t)=(2 cos t+ cos 2t,2 sin t- sin 2t) ; @forall(s∈[0,2 pi)) @forall(t∈[0,2 pi)) {gamma} (s)= {gamma} (t)⇒s=t
+{gamma} (t)=( cos t+ cos 2t, sin t+ sin 2t) ; @forall(s∈[0,2 pi)) @forall(t∈[0,2 pi)) {gamma} (s)= {gamma} (t)⇒s=t
+⦃{Log} z∣abs(z)<1,z≠0⦄=⦃x+iy∣x<0,- pi <y<= pi⦄
+⦃{Log} z∣1<= abs(z)<=e⦄=⦃x+iy∣0<=x<=1,- pi <y<= pi⦄
+⦃{Log} z∣1<= abs(z)<=e⦄=⦃x+iy∣0<=x<=1,- pi <=y<= pi⦄
+T_(n)=⦃j∣(j∈ℤ)∧(0<=j<=n)⦄ ; @forall(n∈ℕ) abs(T_(n))=n
+T_(n)=⦃j∣(j∈ℤ)∧(0<=j<=n)⦄ ; @forall(n∈ℕ) abs(T_(n))=n+1
+T_(n)=⦃j∣(j∈ℤ)∧(2<=j<=n)⦄ ; @forall(n∈ℕ) abs(T_(n))=n-1
+T_(n)=⦃j∣(j∈ℤ)∧(3<=j<=n)⦄ ; @forall(n∈ℕ) abs(T_(n))=n-2
+f_(n)(x)= abs(x)^(1+1/n) ; @unif((f_(n)),(abs(x)),x,-1,0)
+f_(n)(x)= abs(x)^(1+1/n) ; @unif((f_(n)),(abs(x)),x,-∞,0)
+f_(n)(x)= abs(x-1)^(1+1/n) ; @unif((f_(n)),(abs(x-1)),x,1,3)
+f_(n)(x)= abs(2-x)^(1+1/n) ; @unif((f_(n)),(abs(2-x)),x,0,2)
+f_(n)(x)= abs(x-1)^(1+1/n) ; @unif((f_(n)),(abs(x-1)),x,2,∞)
+f_(n)(x)= abs(x)^(1/n) ; @unif((f_(n)),(1),x,1,2)
+a_(n)=[2,6,12,20,…] ; a_10=110
+a_(n)=[2,6,12,20,…] ; a_10=100
+b_(n)=[1,((1)/(2)),((1)/(4)),((1)/(8)),…] ; @sum(n,1,∞) b_(n)=2
+b_(n)=[1,((1)/(2)),((1)/(4)),((1)/(8)),…] ; @sum(n,1,∞) b_(n)=1
+b_(n)=[1,((1)/(2)),((1)/(4)),((1)/(8)),…] ; @lim(n,∞) b_(n)=0
+c_(n)=[1,-1,1,-1,…] ; c_100=-1
+c_(n)=[1,-1,1,-1,…] ; c_100=1
+A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=2n)⦄ ; @forall(n∈ℕ) abs(A_(n))=2n
+A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=2n)⦄ ; @forall(n∈ℕ) abs(A_(n))=n
+@sum(k,1,5) (k^(2)+2k)=85
+@sum(k,1,5) (k^(2)+2k)=84
+abs(S_4)=24
+abs(S_4)=16
+n=4 ; abs(S_(n))=n^(2)
+@forall(n∈ℕ) abs(S_(n))=n!
+@forall(n∈ℕ) abs(S_(n))=n^(2)
+B_1=(0,2) ; B_2=(1,3) ; @bigcup(k; 1<=k<=2) B_(k)=(0,3)
+B_1=(0,2) ; B_2=(1,3) ; @bigcup(k; 1<=k<=2) B_(k)=(0,2)
+B_1=(0,2) ; B_2=(1,3) ; B_3=(-1,4) ; @bigcap(k; 1<=k<=3) B_(k)=(1,2)
+B_1=(0,2) ; B_2=(1,3) ; @bigcap(k; 1<=k<=2) B_(k)⊆(1,2)
+B_1=(0,2) ; B_2=(1,3) ; @bigcap(k; 1<=k<=2) B_(k)⊆(0,1)
+B_1=(0,2) ; B_2=(1,3) ; @bigcap(k; 1<=k<=2) B_(k)=∅
+B_1=(0,1) ; B_2=(1,3) ; @bigcap(k; 1<=k<=2) B_(k)=∅
+B_1=(0,1) ; B_2=(1,3) ; @forall(k∈⦃1,2⦄) 1∉B_(k)
+B_1=(0,1) ; B_2=(1,3) ; 1∈ @bigcup(k; 1<=k<=2) B_(k)
+f(z)=z^(4) cos z ; k= {ord}_0f ; @lim(z,0) ((f(z))/(z^(k)))=1

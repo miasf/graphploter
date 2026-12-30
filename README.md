@@ -1747,7 +1747,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - $|\{(a,b,c)\in\mathbb N_0^3\mid a+2b+3c=6\}|=7$ は、動く範囲を右辺までに縮めて数える（`core/src/textbook/bounded_solutions.rs`）。写像 $f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z,\ f(x)=2x$ の行の下の
     $\ker f=\{0,3\}$・$|\ker f||\operatorname{Im}f|=6$ は、元を並べた集合に（`finite_groups.rs`）
   - 第 2 種スターリング数は $\left\{{n\atop k}\right\}$・`{n\brace k}`・`Bmatrix` のどれでも（`web/src/lib/stirlingBraces.ts`）
-- **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 401 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）
+- **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 485 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）
   - 底が無理数の等比との比べ $\forall n\ge1\ F_n\le\left(\frac{1+\sqrt5}2\right)^{n-1}$ は、漸化式の係数が 0 以上なことを使う強い帰納法で（`core/src/judge/growth_bounds.rs`）。
     カタラン数のたたみ込み $C_{n+1}=\sum_{k=0}^nC_kC_{n-k}$ は、書いた一般項が同じ漸化式と初項を満たすことから（`given_form.rs`・`creative.rs`）、
     ドビンスキーの式 $B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!}$ は、和の順を替えて漸化式に直して（`endless_swap.rs`）
