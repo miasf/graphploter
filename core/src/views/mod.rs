@@ -1755,13 +1755,25 @@ pub(crate) fn matching(chars: &[char], open: usize) -> Option<usize> {
             ')' | ']' | '⟧' | '⦄' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(k);
+                    return paired(chars[open], *c).then_some(k);
                 }
             }
             _ => {}
         }
     }
     None
+}
+
+/// 開き括弧と閉じ括弧が組か。丸と角は、半開区間 `(0,1]` で混ざる。`(…⦄` は組でない（「全体を包む丸括弧」と読んで中身 `[1..len - 1]` を取り出すと、
+/// `⦄` の途中で切れて落ちる）
+pub(crate) fn paired(open: char, close: char) -> bool {
+    match open {
+        '(' | '[' => matches!(close, ')' | ']'),
+        '⟦' => close == '⟧',
+        '⦃' => close == '⦄',
+        // 括弧でない字から数え始める呼び方は、今までどおり
+        _ => true,
+    }
 }
 
 /// 括弧の外の区切り `,` で分けた文と位置（前後の空白は除く。括弧が合わなければ `None`、空の文なら空の並び）

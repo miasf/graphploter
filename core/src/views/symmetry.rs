@@ -32,9 +32,9 @@ pub(crate) fn open(line: &str) -> Option<String> {
 fn symmetric_dimension(line: &str) -> Option<String> {
     let at = line.find("@dim {Sym}")?;
     let power = line[at + "@dim {Sym}".len()..].trim_start().strip_prefix('^')?;
-    let end = super::set_of_sets::matching(power)?;
+    let end = super::set_of_sets::round(power)?;
     let (k, rest) = (&power[1..end], power[end + 1..].trim_start());
-    let close = super::set_of_sets::matching(rest)?;
+    let close = super::set_of_sets::round(rest)?;
     let inner = rest[1..close].trim().strip_prefix(['ℝ', 'ℂ', 'ℚ'])?.strip_prefix("^(")?.strip_suffix(')')?;
     let tail = &rest[close + 1..];
     let next = format!("{} nCr(({inner})+({k})-1,{k}) {tail}", &line[..at]);

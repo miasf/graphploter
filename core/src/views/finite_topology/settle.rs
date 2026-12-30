@@ -389,7 +389,7 @@ impl Page {
         if rest.starts_with("{top") && !crate::expand::is_defined("top") {
             let found = match (rest.strip_prefix("{top_").and_then(|r| r.split_once('}')), rest.strip_prefix("{top}_")) {
                 (Some((x, r)), _) => Some((if x.contains('_') { format!("{{{x}}}") } else { x.to_string() }, r)),
-                (_, Some(r)) => matching(r).map(|e| (r[1..e].to_string(), &r[e + 1..])),
+                (_, Some(r)) => crate::views::set_of_sets::round(r).map(|e| (r[1..e].to_string(), &r[e + 1..])),
                 _ => None,
             };
             if let Some((x, r)) = found {

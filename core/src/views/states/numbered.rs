@@ -721,7 +721,7 @@ fn deltas(text: &str, letter: &str) -> String {
             depth == 0
         });
         let inner: String = c[..end.unwrap_or(0)].iter().filter(|x| !x.is_whitespace()).collect();
-        let pair = inner.split_once(['*', ',']).map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| (inner.chars().count() == 2).then(|| (inner[..1].to_string(), inner[1..].to_string())));
+        let pair = inner.split_once(['*', ',']).map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| (inner.chars().count() == 2).then(|| inner.chars().map(String::from).collect::<Vec<_>>()).map(|v| (v[0].clone(), v[1].clone())));
         out.push_str(before);
         match (pair, end) {
             (Some((a, b)), Some(end)) if a == letter || b == letter => {

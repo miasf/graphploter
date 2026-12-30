@@ -209,6 +209,9 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option
         if let Some(text) = book.plainly(source)? {
             return Ok((Some(text), book.said()));
         }
+        if let Some(text) = book.laplacians(source)? {
+            return Ok((Some(text), book.said()));
+        }
         if book.settled_row(source) {
             return Ok((None, Vec::new()));
         }

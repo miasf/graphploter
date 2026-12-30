@@ -31,6 +31,8 @@ struct Signs {
     /// f64 の l − r と、|l| + |r|
     diff: Program,
     size: Program,
+    /// 高い精度の計算に使ってよい時間の区切り
+    job: crate::timing::Job,
 }
 
 impl Signs {
@@ -51,6 +53,7 @@ impl Signs {
             vars: vars.iter().map(|v| v.to_string()).collect(),
             diff: Program::compile_with(&bin(BinOp::Sub, l.clone(), r.clone()), vars, params).ok()?,
             size: Program::compile_with(&bin(BinOp::Add, abs(l), abs(r)), vars, params).ok()?,
+            job: crate::timing::job(),
         })
     }
 
@@ -64,7 +67,11 @@ impl Signs {
     }
 
     fn careful(&self, p: P3) -> i8 {
-        for bits in BITS {
+        for (k, bits) in BITS.into_iter().enumerate() {
+            // 1536・6144 ビットの対数は 1 点に何十 ms もかかる。持ち時間を過ぎたら、残りの点は低い精度だけで見る（決まらない所は 0 で、「決められません」と書く）
+            if k > 1 && self.job.out_of_time() {
+                return 0;
+            }
             let values: Option<Vec<(String, Ball)>> =
                 self.vars.iter().zip(p).map(|(v, x)| Some((v.clone(), Ball::rat(&crate::exact::num::rat_of_literal(x)?, bits + 32)))).collect();
             let Some(values) = values else { return 0 };

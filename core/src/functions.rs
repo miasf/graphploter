@@ -499,6 +499,10 @@ impl Func {
             (Func::Beta, 2) => sp::beta(x[0], x[1]),
             (Func::Gcd, 2) | (Func::Lcm, 2) => {
                 let (a, b) = (x[0].re.round().abs(), x[1].re.round().abs());
+                // gcd(6, i) の i（虚数単位）を 0 と読んで 6 と答えない
+                if x.iter().any(|z| crate::eval::as_real(*z).is_nan()) {
+                    return C::new(f64::NAN, 0.0);
+                }
                 if !a.is_finite() || !b.is_finite() || a > 9.0e15 || b > 9.0e15 {
                     return C::new(f64::NAN, 0.0);
                 }

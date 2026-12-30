@@ -69,6 +69,8 @@ async function main() {
     const items = sort(JSON.parse(raw ?? 'null'))?.items ?? []
     // 計算が終わってから付く、決めた名前（行の式から作り直される）
     for (const it of items) delete it.viewDef
+    // ▶ の棒の今のコマは、開いているかと同じ「見た目だけ」の項目で、元に戻す段に入らない（src/lib/history.ts の lookOnly）
+    for (const it of items) if (it.looks) { delete it.looks.frame; if (!Object.keys(it.looks).length) delete it.looks }
     for (const it of items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
     return items
   })

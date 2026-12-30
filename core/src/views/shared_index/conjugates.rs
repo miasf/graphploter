@@ -436,7 +436,7 @@ fn recurrence(c: &[Rat]) -> String {
 /// 冪の和がいつも整数か。行の全体が $\forall n\in\mathbb N\ \dots\in\mathbb Z$ のときだけ。決められなければ None（今までの道へ）
 pub(super) fn whole_numbers(line: &str, sheet: &Sheet) -> Result<Option<(String, String)>, String> {
     let Some(rest) = line.trim().strip_prefix("@forall") else { return Ok(None) };
-    let Some(end) = matching(rest) else { return Ok(None) };
+    let Some(end) = crate::views::set_of_sets::round(rest) else { return Ok(None) };
     let Some((n, set)) = rest[1..end].split_once('∈') else { return Ok(None) };
     let n = n.trim();
     // 調べる番号の始まり

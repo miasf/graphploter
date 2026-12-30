@@ -526,7 +526,11 @@ pub(crate) fn explain(s: &mut Scene) {
     }
     let list = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
     s.note(if names.len() == 1 { format!("{list} は値を決めていないので、数でない元と読みました") } else { format!("{list} は値を決めていないので、互いに違う、数でない元と読みました") });
-    let rows = names.iter().enumerate().map(|(k, n)| format!("{}={}", n.split_at(1).0.to_string() + &(if n.len() > 1 { format!("_{{{}}}", &n[1..]) } else { String::new() }), k + 1)).collect();
+    let written = |n: &String| {
+        let (head, low) = n.split_at(n.chars().next().map_or(0, char::len_utf8));
+        if low.is_empty() { head.to_string() } else { format!("{head}_{{{low}}}") }
+    };
+    let rows = names.iter().enumerate().map(|(k, n)| format!("{}={}", written(n), k + 1)).collect();
     s.actions.push(Action { label: format!("{list} を数にする"), what: Act::AddRows(rows) });
 }
 

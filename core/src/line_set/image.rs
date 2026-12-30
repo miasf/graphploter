@@ -98,6 +98,11 @@ impl Work<'_, '_> {
         self.regions(f, t.lo, t.hi, &mut regions);
         let inside = |x: f64| x.abs() < FAR && t.contains(x);
         for (lo, hi, e) in regions {
+            // 枝がとても多い関数（$\sqrt[n]n$ の n を動かしたもの）は、ここで時間を使い切る。残りは、決まらない所にする
+            if crate::timing::overtime() {
+                self.pending.push((lo, hi, e));
+                continue;
+            }
             let dom = self.s.domain(&e, lo, hi);
             for (k, &g) in dom.gaps.iter().enumerate() {
                 let (p, q) = (dom.xs[k], dom.xs[k + 1]);
@@ -132,6 +137,10 @@ impl Work<'_, '_> {
         let mut open: [Option<f64>; 2] = [None, None];
         for (k, &g) in cut.gaps.iter().enumerate() {
             let (a, b) = (cut.xs[k], cut.xs[k + 1]);
+            if crate::timing::overtime() {
+                self.pending.push((a, b, e.clone()));
+                continue;
+            }
             let from = |s: &Self| s.side(e, &prog, a, 1.0, k > 0 || p.1);
             let to = |s: &Self| s.side(e, &prog, b, -1.0, k + 1 < n || q.1);
             match g {

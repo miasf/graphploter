@@ -353,7 +353,7 @@ impl Prover<'_> {
             _ => None,
         };
         match e {
-            Expr::Op { op, args } if op == "padicabs" => self.norm(&args[1]).map(Side::One),
+            Expr::Op { op, args } if op == "padicabs" && args.len() == 2 => self.norm(&args[1]).map(Side::One),
             Expr::Bin(BinOp::Mul, a, b) => Self::times(&one(a)?, &one(b)?, 1).map(Side::One),
             Expr::Bin(BinOp::Div, a, b) => Self::times(&one(a)?, &one(b)?, -1).map(Side::One),
             Expr::Bin(BinOp::Add, a, b) => Some(Side::Sum(vec![self.side(a)?, self.side(b)?])),
@@ -391,7 +391,7 @@ impl Prover<'_> {
         };
         let unit = Self::constant(Rat::ONE);
         match e {
-            Expr::Op { op, args } if op == "valuation" => self.norm(&args[1]).map(Side::One),
+            Expr::Op { op, args } if op == "valuation" && args.len() == 2 => self.norm(&args[1]).map(Side::One),
             Expr::Neg(a) => Self::times(&unit, &one(a)?, -1).map(Side::One),
             Expr::Bin(BinOp::Add, a, b) => Self::times(&one(a)?, &one(b)?, 1).map(Side::One),
             Expr::Bin(BinOp::Sub, a, b) => Self::times(&one(a)?, &one(b)?, -1).map(Side::One),

@@ -571,6 +571,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 // 番号のべき |2^n|_2 = 2^(−n)
                 None => {
                     let Expr::Op { op, args } = &e else { break };
+                    // 素数か中身の書き落とし `@padicabs(x)`
+                    let [_, _] = args.as_slice() else { break };
                     let power = bound.iter().find_map(|n| {
                         let (c, r) = exponential(&args[1], n, &of).filter(|x| x.1 != Rat::ONE)?;
                         let p = padic::prime(&value(&args[0], &of).ok()??.number()?).ok()?;

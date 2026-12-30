@@ -183,6 +183,16 @@ impl Scan {
             depth += i32::from(opens(&self.toks[j].tok)) - i32::from(closes(&self.toks[j].tok));
             depth == 0
         })
+        .filter(|&j| {
+            // 種類の違う括弧 `(…⦄` は組でない（丸と角は、半開区間で混ざる）
+            let end = &self.toks[j].tok;
+            match &self.toks[k].tok {
+                Tok::LParen | Tok::LBracket => matches!(end, Tok::RParen | Tok::RBracket),
+                Tok::LMat => *end == Tok::RMat,
+                Tok::Sym('⦃') => *end == Tok::Sym('⦄'),
+                _ => true,
+            }
+        })
     }
 
     /// 括弧 `open`〜`close` の中の、コンマで分けた引数の文

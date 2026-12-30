@@ -1015,6 +1015,12 @@ impl Defs {
         let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
+        // 表の中身も「たどれない集合」にする。`set_def` を通らずに表をたどる段が、輪を枝分かれしながら何億回も回らないように
+        for (n, reason) in &out.broken {
+            if let Some(Def::Set(s)) = out.map.get_mut(n) {
+                *s = cycles::broken(reason);
+            }
+        }
         out
     }
 
@@ -4652,7 +4658,11 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.component_value(a)).collect::<Result<_, _>>()?)),
-            Expr::List(items, ..) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
+            // 書いたリストの出どころの印は、並べた後も残す（積分の中で写されたもの同士をそろえる。expand/list_copies.rs）
+            Expr::List(items, from) if items.iter().any(is_ellipsis) => Val::S(match self.arithmetic_list(items)? {
+                Expr::List(v, None) => Expr::List(v, from.clone()),
+                e => e,
+            }),
             Expr::List(items, from) => {
                 let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
                 Val::S(match crate::views::matrix_language::commutator(&items) {
@@ -4906,6 +4916,9 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Op { op, args } if op == "cross" => {
+                if args.len() != 2 {
+                    return Err("外積 × の両側に 1 つずつ書いてください".into());
+                }
                 // 外積: 両方がベクトル（3 成分ならベクトル、2 成分ならスカラー）。スカラーどうしは掛け算
                 match (self.val(&args[0])?, self.val(&args[1])?) {
                     (Val::S(Expr::Tuple(u)), Val::S(Expr::Tuple(v))) => Val::S(cross(&u, &v)?),
@@ -5036,6 +5049,9 @@ impl<'a> Expander<'a> {
                 Val::S(apply_body(&d, &at))
             }
             Expr::Op { op, args } if op == "compose" => {
+                if args.len() != 2 {
+                    return Err("合成 ∘ の両側に 1 つずつ書いてください".into());
+                }
                 let (f, g) = (self.val(&args[0])?, self.val(&args[1])?);
                 match (f, g) {
                     (Val::Fn { arity: 1, body: fb }, Val::Fn { arity, body: gb }) => {

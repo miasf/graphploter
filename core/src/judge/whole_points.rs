@@ -119,6 +119,9 @@ pub(super) fn near_zero(f: &Formula, params: &Params) -> Option<(bool, Vec<(Stri
     let mut best: Option<(f64, Vec<f64>)> = None;
     let mut pick = vec![0usize; vars.len()];
     loop {
+        if crate::timing::overtime() {
+            return None;
+        }
         let at: Vec<f64> = pick.iter().zip(&runs).map(|(k, r)| r[*k]).collect();
         let far = at.iter().fold(0.0f64, |m, v| m.max(v.abs()));
         if best.as_ref().is_none_or(|b| far < b.0) {
@@ -181,6 +184,9 @@ pub(super) fn listed(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         return Some((!exists, Vec::new()));
     }
     loop {
+        if crate::timing::overtime() {
+            return None;
+        }
         let here = |m: &str| runs.iter().zip(&pick).find(|(r, _)| r.0 == m).map(|(r, k)| Expr::Num(r.1[*k]));
         let t = holds(&crate::logic::substitute(at, &here), params)?;
         if t == *exists {
@@ -244,6 +250,7 @@ fn folded(written: &Expr, open: &Expr) -> bool {
 
 /// 文字の無い条件の真偽を、展開して分数のまま
 fn holds(f: &Formula, params: &Params) -> Option<bool> {
+    const WHOLE: f64 = (1u64 << 48) as f64;
     let value = |e: &Expr| {
         // √ や ln のある漸化式の項は、f64 の値（1.999…96 が 2 になる）しか分からない
         if rounds(e) {
@@ -256,6 +263,10 @@ fn holds(f: &Formula, params: &Params) -> Option<bool> {
         }
         // 和や項が、丸めた小数にたたまれた（Σ 9!/j! = 986410.000000004）。その桁を値と読まずに、分数で計算し直す
         let v = super::build::Builder::new(params).rational(e)?;
+        // f64 で進めた漸化式の項は、2⁵² の近くでは小数の分が消えて、違う整数に見える（u_53 = 6243314768165357 と …359）
+        if steps(e) && v.to_f64().value().abs() >= WHOLE {
+            return None;
+        }
         Some((v.numerator().to_string().parse().ok()?, v.denominator().to_string().parse().ok()?))
     };
     let gap = |a: &Expr, b: &Expr| {

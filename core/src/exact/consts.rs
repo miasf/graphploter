@@ -103,6 +103,10 @@ fn three_eighths(w: usize) -> F {
 /// $\zeta(n)$（$n \ge 2$ の整数）。Borwein の方法（係数は整数で正確に作る）
 pub fn zeta(n: u64, p: usize) -> F {
     let w = guard(p);
+    // 1 < ζ(n) < 1 + 2^{1−n}: とても大きい n では、p ビットに丸めると 1（分母の k^n をそのまま作ると、n = 2³¹ でメモリがあふれる）
+    if n > w as u64 + 2 {
+        return fl_int(&Int::ONE, p);
+    }
     // 誤差 ≤ 3 / (3+√8)^m < 2^{−w}: m > (w + 2) / log2(5.828)
     let m = ((w as f64 + 4.0) / (3.0 + 8f64.sqrt()).log2()).ceil() as u64 + 1;
     // d_k = m Σ_{i=0}^{k} (m+i−1)! 4^i / ((m−i)! (2i)!)（整数）

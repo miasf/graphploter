@@ -92,7 +92,7 @@ pub(in crate::views) fn product_of(text: &str) -> Option<Product> {
     }
     let t = bare(text);
     let (letter, from, end) = if let Some(r) = t.strip_prefix("@prodsets") {
-        let e = matching(r)?;
+        let e = crate::views::set_of_sets::round(r)?;
         let (n, a) = r[1..e].split_once(';')?;
         (n.trim().to_string(), a.trim().parse().ok()?, "@prodsets".len() + e + 1)
     } else {

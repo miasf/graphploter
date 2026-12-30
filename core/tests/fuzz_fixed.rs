@@ -41,6 +41,38 @@ fn torn_rows_are_refused_without_a_crash() {
         "@bigoplus(x∧y;D_(v)f(x,y))",
         "⦃((a)/(b))∣a∈ℕ, bmℤ, b≠0⦄=ℚ∖⦃0⦄",
         "y=@infof(⦃n∣(n∈ℤ)∧⦃(1+i)t∣0<=t<=1⦄⦄)",
+        // 2 巡目: 丸括弧の相手が ⦄・⟧、命令の後ろが ⦃
+        "⦃F∣(F:ℝ→ℝ)∧(F'(x)=x⦄⦄",
+        "E= ⦃1/n∣n∈ℕ⦄ ; ⦃x∣(x∈ℝ⟧∧(x∈ @cl(E∖⦃x⦄))⦄",
+        "( @intset((x,y),(x,y)∈∂(D⟧; {d_x})(P) + @intset((x,y),(x,y)∈∂(D); {d_y})(Q) )",
+        "@dim {Sym}^⦃2⦄ (ℝ^(3))=6",
+        "@dim {Sym}^(2)⦃ℝ^(3)⦄=6",
+        "⦃1⦄∈{top}_⦃X⦄",
+        "X=⦃1,2⦄ ; {top}_⦃X⦄=⦃∅,X⦄ ; A⊂X",
+        "@forall⦃n∈ℕ⦄ (1+sqrt(2))^n+(1-sqrt(2))^n∈ℤ",
+        "A=@prodsets⦃n;1⦄ [0,1]",
+        "@diff(éx) @diff(y) f(1,2)",
+        "⦃∁Ax∣(x∈{vec_F}_9)∧(x=0⦄⦄",
+        "@cvol(abs(z-i)<2;⦄(z^(2))",
+        "@forall⟦n∈ℕ⟧ N_(K/ℚ)((3+ sqrt(7))^(n)⟩∈ℤ",
+        "@eig(⟦1,2,3;4,5,6;7,8,10⟧⦄",
+        "⦃z∣(∅z∈ℂ)∧(abs(z)<=1⟧⦄",
+        "D=⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; E=⦃(x,y)∣(x-1)^(2)+y^(2)<=1⦄ ; ∂(D∪E⟧=0",
+        "P=(⦃⦄,∣)",
+        // 引数の数が足りない命令
+        "@residue([0,∞)+(1,2))",
+        "@cross(1+cos(theta))",
+        "@compose(f)",
+        "@padicabs(@cases(1,@sum(k,1,3) X_(k)>=8;0)) =2^(-v_3(x))",
+        "@padicabs(2,x) ≠ @padicabs(2,y) ⇒ @padicabs(2,x+y) = max ( @padicabs(2,x) , @padicabs(2) )",
+        "@forall(x) @rnd(df(X)+1) * @rnd(mu,nu,x) =2",
+        "@rnd(nu) = @rnd(nu,mu)",
+        "(@iterintin(0,1,X,1,2))=((2)/(3))",
+        "f()=2x ; f_(X)(x)= @cases()",
+        "R=⟦0.4,0.9;0.7,0.2⟧ ; S=⟦0.6,0.3;0.5,0.8⟧ ; Q_(ij)=@choicemax() min(R_(ik),S_(kj))",
+        "(x∣@forall(n∈ℕ) @exists(k∈ℤ∩(n,∞)) x∈A_(k)⦄",
+        "$q=3 ; $Q0=0 ; Q_(n+1)=Q_(n)⊕T_(n) ; T_(n)=0^(mod (n,q)) ; f(x)=f(f(x-1)) ; f(0)=1 ; f(1)=1 ; f(0)",
+        "X(x,y)=(y,x) ; f(x,y)=x^(2) ; {alpha} =y dx ; {cal_L}_(X)(f {alpha} )=(Xf) {alpha} +f {cal_L}_(é) {alpha}",
     ] {
         let got = row(line);
         assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ")), "{line}: {got:?}");
@@ -55,9 +87,243 @@ fn whole_rows_still_answer_right() {
         ("@forall(i∈⦃1,2,3⦄) @exists(j∈⦃1,2,3⦄) i<j", "成り立たない（偽）"),
         ("@exists(x∈ℝ) x^2=1/9", "成り立つ（真）"),
         ("@exists(x∈ℤ) x^2=1/9", "成り立たない（偽）"),
+        // 2 巡目で直した所を通る行
+        ("@dim {Sym}^(2)(ℝ^(3))=6", "成り立つ（真）"),
+        ("@dim {Sym}^(3)(ℝ^(2))=6", "成り立たない（偽）"),
+        ("@dim {Sym}^(4)(ℝ^(2))=5", "成り立つ（真）"),
+        ("@residue(10;3;7)", "成り立つ（真）"),
+        ("@residue(10;4;7)", "成り立たない（偽）"),
+        ("@forall(n∈ℕ) (1+sqrt(3))^(n)+(1-sqrt(3))^(n)∈ℤ", "成り立つ（真）"),
+        ("(1,2,3)×(4,5,6)=(-3,6,-3)", "成り立つ（真）"),
+        ("@cross((1,2,3),(4,5,6))=(3,6,-3)", "成り立たない（偽）"),
+        ("A=⦃1,2⦄ ; B=A∪⦃3⦄ ; 3∈B", "成り立つ（真）"),
+        ("A=⦃1,2⦄ ; B=A∪⦃3⦄ ; 4∈B", "成り立たない（偽）"),
     ] {
         let got = row(line).unwrap();
         assert!(got.contains(want), "{line}: {got}");
+    }
+}
+
+/// 書いたリストを積分の端・中身に置いた行。リストの 1 つずつに 1 本（前は、… で書いたリストが積分の点の数だけ写されて、5^30 通りになった）
+#[test]
+fn a_list_with_dots_moves_as_one_list() {
+    for (line, n) in [
+        ("@int(x,0,([-2,…,2]))(e^(x))", 5),
+        ("@int(x,0,([-2,-1,0,1,2]))(e^(x))", 5),
+        ("@int(x,0,[1,…,4])(x^(2))", 4),
+        ("@int(x,0,[1,3,…,7])(x)", 4),
+        ("@int(x,0,2)([1,…,3]x)", 3),
+        ("y=[1,…,3]x", 3),
+    ] {
+        let got = row(line).unwrap();
+        assert!(got.contains(&format!("× {n}")), "{line}: {got}");
+    }
+}
+
+/// 自分を使う定義。前は、行が何本かあると、凸包の段が枝を何億回もたどって終わらなかった
+#[test]
+fn sets_that_use_themselves_are_refused_at_once() {
+    for line in [
+        "A=A∪A ; A=A∪A ; A=A∪A ; 1∈A",
+        "A=A∪A ; A=A∪A ; A=A∪A ; A=B∪⦃1⦄ ; B=A ; 1∈A",
+        "A=B∪B ; B=C∪C ; C=A∪A ; 1∈A",
+    ] {
+        let line = line.to_string();
+        let got = roomy(move || row(&line));
+        assert!(got.as_ref().is_err_and(|e| e.contains("自分")), "{got:?}");
+    }
+    for line in ["K=[0,1]∪K∪K∪K ; K", "d(p,q)=t ; A = A∪A ; A", "A = (A∪A)∖(A∩A) ; @cl(A)"] {
+        let line = line.to_string();
+        assert!(roomy(move || row(&line)).is_err());
+    }
+}
+
+/// 値をとても大きくしたときの絵。前は、マスの線・曲率円の点を、画面の外まで全部並べてメモリがあふれた
+#[test]
+fn huge_figures_keep_only_the_lines_near_the_view() {
+    let size = |line: &str| {
+        graph_core::mesh::set_fixed_timing(true);
+        let mut rows: Vec<&str> = line.split(" ; ").collect();
+        let (name, value) = rows.remove(0)[1..].split_once('=').unwrap();
+        let params: Params = [(name.to_string(), Complex64::new(value.parse().unwrap(), 0.0))].into_iter().collect();
+        let mut own = [rows.pop().unwrap().to_string()];
+        let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap();
+        let look = graph_core::views::look(&own[0], &params, &Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").unwrap();
+        let Plot::Scene(s) = &look.plot else { panic!("{line}") };
+        s.lines.iter().map(|l| l.points.len()).sum::<usize>()
+    };
+    // 曲率円は、どの大きさの円でも画面での速さで刻む
+    for c in ["1", "1000000", "2147483648"] {
+        let n = size(&format!("$c={c} ; {{gamma}} (t)=(cos t, sin t,c(((t)/(2 pi))-1)) ; {{frame}} ({{gamma}} ,3)"));
+        assert!((1..200_000).contains(&n), "{c}: {n}");
+    }
+}
+
+/// 分数の合同式は、文の中のどこにあっても、1 つだけの行と同じ読み。前は 1/2 ≡ 3 (mod 5) も 1/2 ≢ 3 (mod 5) も「真」だった
+#[test]
+fn congruences_of_fractions_mean_the_same_everywhere() {
+    for (line, truth) in [
+        // 2⁻¹ = 3 (mod 5)・3⁻¹ = 2 (mod 5)・3⁻¹ = 5 (mod 7)
+        ("mod((((1)/(2)))-(3),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)≠0", false),
+        ("mod((((1)/(2)))-(2),5)≠0", true),
+        ("¬(mod((((1)/(2)))-(3),5)=0)", false),
+        ("¬(mod((((1)/(2)))-(4),5)=0)", true),
+        ("mod((((1)/(2)))-(3),5)=0∧mod((((1)/(3)))-(2),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)=0∧mod((((1)/(3)))-(3),5)=0", false),
+        ("mod((((1)/(2)))-(3),5)=0⇔1=1", true),
+        ("mod((((1)/(2)))-(3),5)=0⇒mod((2*3)-(1),5)=0", true),
+        ("mod((((1)/(2)))-(3),5)=0⇒mod((2*3)-(2),5)=0", false),
+        ("mod((((1)/(3)))-(5),7)=0∨1=2", true),
+        ("mod((((2)/(3)))-(((3)/(4))),11)≠0", true),
+        ("$m=7 ; mod((((1)/(3)))-(5),m)≠0", false),
+        ("$m=5 ; mod((((1)/(3)))-(5),m)≠0", true),
+        ("mod((7)-(2),5)≠0", false),
+        ("mod((7)-(3),5)≠0", true),
+    ] {
+        let got = row(line).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{line}: {got}");
+    }
+    // 分母が法と互いに素でなければ、どこにあっても意味が決まらない
+    for line in ["mod((((1)/(2)))-(3),4)=0", "mod((((1)/(2)))-(3),4)≠0", "mod((((1)/(2)))-(3),4)=0∨1=1"] {
+        let got = row(line).unwrap();
+        assert!(got.starts_with("意味が決まりません"), "{line}: {got}");
+    }
+}
+
+/// 論理でつないだ文・否定した文は、部分だけの行の答えと食い違わない。前は、左の文も、それを否定した文も「真」だった
+#[test]
+fn joined_statements_agree_with_their_parts() {
+    // (前の行, 真の文, 偽の文)
+    for (rows, yes, no) in [
+        ("", "[0, sqrt(8)]=[0,2 sqrt(2)]", "[0, sqrt(8)]=[0,3 sqrt(2)]"),
+        ("", "@exists(k∈ℤ) -4=(1+i)^(k)", "@exists(k∈ℤ) -3=(1+i)^(k)"),
+        ("", "(1 2)(2 3)=(1 2 3)", "(1 2)(2 3)=(1 3 2)"),
+        ("", "(12,18)=6", "(12,18)=4"),
+        ("", "mod((((1)/(3)))-(2),5)=0", "mod((((1)/(3)))-(3),5)=0"),
+        ("A=⟦1,2;3,4⟧ ; ", "A_(ij)A_(ji)=29", "A_(ij)A_(ji)=30"),
+        ("A=⟦1,2;3,4⟧ ; ", "A_(ij)A_(ij)=30", "A_(ij)A_(ij)=29"),
+        ("P= ⦃A∣(A∈ℝ^(2×2))∧(A=A^(T), x^(T)Ax>=0 @forall(x))⦄ ; ", "⟦1,2;2,5⟧∈P", "⟦1,2;2,1⟧∈P"),
+    ] {
+        let judged = |text: String, truth: bool| {
+            let got = row(&format!("{rows}{text}")).unwrap();
+            assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rows}{text}: {got}");
+        };
+        judged(yes.into(), true);
+        judged(format!("¬({yes})"), false);
+        judged(format!("({yes})∧(1=1)"), true);
+        judged(format!("({yes})∧(1=2)"), false);
+        judged(format!("({no})∨({yes})"), true);
+        judged(format!("({no})∧({yes})"), false);
+        judged(format!("(1=1)⇒({yes})"), true);
+        judged(format!("({yes})⇔(1=1)"), true);
+        judged(format!("({yes})⇔(1=2)"), false);
+        // 偽の文を真とは言わない（決められないことはある）
+        for text in [format!("({no})∧(1=1)"), format!("¬(¬({no}))"), format!("({no})⇔(1=1)")] {
+            let got = row(&format!("{rows}{text}"));
+            assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ（真）")), "{rows}{text}: {got:?}");
+        }
+    }
+    // 同じ行のほかの文から読みが決まる名前: I_2 は区間 (2,4) で、点ではない
+    for (text, truth) in [("(abs(I_2)=2)∧(3∈I_2)", true), ("(abs(I_2)=3)∧(3∈I_2)", false), ("¬((abs(I_2)=2)∧(3∈I_2))", false)] {
+        let got = row(&format!("I_(n)=(n,n^2) ; {text}")).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
+    // ⇔ の行を、左の述語の定義と読まない
+    for (s, truth) in [("⟦2,4;1,2⟧", false), ("⟦2,4;1,3⟧", false)] {
+        let got = row(&format!("S={s} ; {{invertible}}(S)⇔@det S=0")).unwrap();
+        assert_eq!(got.contains("（真）"), truth, "{s}: {got}");
+        let got = row(&format!("S={s} ; {{invertible}}(S)⇔@det S≠0")).unwrap();
+        assert!(got.contains("（真）"), "{s}: {got}");
+    }
+    // 文字の残る文: 「いつも成り立つ」の否定も、「いつもは成り立たない」の否定も、真と言わない
+    for line in ["(x+1)^(2)≠x^(2)+2x+1", "¬((x+1)^(2)=x^(2)+2x+1)", "¬((x+1)^(2)=x^(2)+1)"] {
+        let got = row(line);
+        assert!(!got.as_ref().is_ok_and(|k| k.contains("（真）")), "{line}: {got:?}");
+    }
+}
+
+/// 極座標の関数の Δf は、括弧の中・点での値・1 つだけの行でも、計量で計算する（前は ∂²/∂r² + ∂²/∂θ² の値になり、正しい等式を「偽」と言った）
+#[test]
+fn polar_laplacians_use_the_metric_everywhere() {
+    let plane = "ds^(2)=dr^(2)+r^(2)d theta ^(2) ; f(r, theta )=r^(3) cos theta ; ";
+    for (text, truth) in [
+        ("@lap f=8r cos theta", true),
+        ("@lap f=5r cos theta", false),
+        ("(@lap f)=8r cos theta", true),
+        ("(@lap f)=5r cos theta", false),
+        ("(@lap f)/(8)=r cos theta", true),
+        ("((@lap f)/(8))=r cos theta", true),
+        ("2(@lap f)=16r cos theta", true),
+        ("2(@lap f)=10r cos theta", false),
+        ("(@lap f)+3=8r cos theta+3", true),
+        ("@lap f(r, theta )=8r cos theta", true),
+        ("@lap f(r, theta )=5r cos theta", false),
+        ("@lap f(1,0)=8", true),
+        ("@lap f(1,0)=5", false),
+        ("@lap f(2, pi )=-16", true),
+    ] {
+        let got = row(&format!("{plane}{text}")).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
+    // x, y の関数は、今までどおり
+    for (text, truth) in [("f(x,y)=x^(3)y ; @lap f=6x y", true), ("f(x,y)=x^(3)y ; (@lap f)=6x y", true), ("f(x,y)=x^(3)y ; @lap f(1,2)=12", true), ("f(x,y)=x^(3)y ; @lap f(1,2)=8", false)] {
+        let got = row(text).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
+}
+
+/// 漸化式の遠い項は f64 の値。2⁵² の近くの丸めを、反例と言わない
+#[test]
+fn rounding_of_far_terms_is_not_a_counterexample() {
+    let rule = "$u0=0 ; u_(n+1)=2u_(n)+((1)/(n+1)) ; ";
+    for text in ["¬(@forall(n∈ℕ) u_(n)= @sum(j,1,n) ((2^(n-j))/(j)))", "@exists(n∈ℕ) u_(n)≠@sum(j,1,n) ((2^(n-j))/(j))"] {
+        let got = row(&format!("{rule}{text}")).unwrap();
+        assert!(!got.starts_with("成り立つ（真）"), "{text}: {got}");
+    }
+    let got = row(&format!("{rule}@exists(n∈ℕ) u_(n)≠@sum(j,1,n) ((2^(n-j))/(j+1))")).unwrap();
+    assert!(got.starts_with("成り立つ（真）"), "{got}");
+}
+
+/// 等式の左右を入れ替えても、同じ厳密な解（前は、片方だけ解が出なかった）
+#[test]
+fn turned_equations_have_the_same_solutions() {
+    let exact = |s: &str| graph_core::exact::evaluate(s, &Params::new()).latex;
+    for (l, r, x) in [
+        ("log(x)+log(x-3)", "1", "x=5"),
+        ("log(x)+log(x-9)", "1", "x=10"),
+        ("ln(x)+ln(x-1)", "ln(2)", "x=2"),
+        ("sqrt(x)+sqrt(x-1)", "1", "x=1"),
+        ("abs(x-1)", "3", "x=-2,\\ 4"),
+        ("x^(2)-5x", "-6", "x=2,\\ 3"),
+    ] {
+        assert_eq!((exact(&format!("{l}={r}")).as_str(), exact(&format!("{r}={l}")).as_str()), (x, x), "{l}={r}");
+    }
+}
+
+/// 最大公約数・最小公倍数は整数の値。虚数単位 i を 0 と読んで、gcd(n,i)=n をどの n でも成り立つと言わない
+#[test]
+fn common_divisors_of_the_imaginary_unit_have_no_value() {
+    let value = |s: &str| graph_core::equation::eval_constant(s);
+    assert_eq!((value("gcd(6,4)").unwrap(), value("lcm(6,4)").unwrap(), value("gcd(6,0)").unwrap()), (2.0, 12.0, 6.0));
+    for s in ["gcd(6,i)", "gcd(6,2+i)", "lcm(6,i)"] {
+        assert!(!value(s).is_ok_and(f64::is_finite), "{s}: {:?}", value(s));
+    }
+    for (line, truth) in [("@forall(n∈ℕ) gcd(n,0)=n", true), ("gcd(12,18)=6", true), ("gcd(12,18)=4", false), ("@forall(n∈ℕ) gcd(n,i)=n", false), ("gcd(6,i)=6", false)] {
+        let got = row(line);
+        assert_eq!(got.as_ref().is_ok_and(|k| k.contains("（真）") || k.contains("どの点も解")), truth, "{line}: {got:?}");
+    }
+}
+
+/// ζ(n) の n がとても大きい行。前は、分母の k^n をそのまま作ってメモリがあふれた
+#[test]
+fn zeta_far_out_is_almost_one() {
+    for (n, off) in [("2147483648", 0.0), ("100000", 0.0), ("60", 2f64.powi(-60)), ("20", 9.5396203387279e-7), ("4", 0.082323233711138)] {
+        let v = graph_core::equation::eval_constant(&format!("zeta({n})")).unwrap();
+        assert!((v - 1.0 - off).abs() < 1e-15, "{n}: {v}");
+        // 厳密値は、π のべきの分数か「見つからない」。「1」とは言わない
+        let r = graph_core::exact::evaluate(&format!("zeta({n})"), &Params::new());
+        assert_ne!(r.latex, "1", "{n}: {:?}", r.outcome);
     }
 }
 

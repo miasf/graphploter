@@ -683,6 +683,13 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    let given = rows.first().cloned();
+    let out = install_rows(src, rows, params)?;
+    crate::consistent::remember(src, given, rows.first());
+    Ok(out)
+}
+
+fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // スタックに入らない深さの行は読まない。ほかの行がそうなら、その行だけを外す（その行の誤りは、その行を描くときに出る）
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));

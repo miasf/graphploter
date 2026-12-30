@@ -570,7 +570,7 @@ impl<'a> Book<'a> {
             if t.toks[k].tok == Tok::LParen {
                 let end = t.close(k).filter(|j| *j < b).ok_or("括弧が閉じていません")?;
                 // 0 次の式でも、演算 G^*h のある括弧は形式の式として読む
-                let worked = (k + 1..end).any(|j| self.operator_end(t, j, end).is_some() || self.acting(t, j, end).is_some()) && (k == a || !self.calls(t, k - 1));
+                let worked = ((k + 1..end).any(|j| self.operator_end(t, j, end).is_some() || self.acting(t, j, end).is_some()) || self.curved_laplacian(t, k + 1, end)) && (k == a || !self.calls(t, k - 1));
                 if !worked && !self.formal_in(t, k + 1, end, depth) {
                     k = end + 1;
                     continue;

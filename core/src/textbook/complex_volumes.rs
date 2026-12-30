@@ -71,10 +71,12 @@ impl Letters<'_> {
 
 fn matching(text: &str, open: usize) -> Option<usize> {
     let mut depth = 0i32;
-    text[open..].char_indices().find_map(|(k, c)| {
+    let first = text[open..].chars().next()?;
+    let (k, close) = text[open..].char_indices().find(|(_, c)| {
         depth += match c { '(' | '[' | '⦃' | '⟦' => 1, ')' | ']' | '⦄' | '⟧' => -1, _ => 0 };
-        (depth == 0).then_some(open + k)
-    })
+        depth == 0
+    })?;
+    crate::views::paired(first, close).then_some(open + k)
 }
 
 /// 範囲: 次元（文字で書いた次元なら Err(文字)）・文字・条件

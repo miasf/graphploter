@@ -783,6 +783,10 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
                 Func::Digamma => memo(&|| super::consts::digamma(q, p)),
                 _ => {
                     let n = super::num::as_int(q).and_then(|n| i64::try_from(&n).ok()).filter(|n| *n >= 2).ok_or_else(|| Undecided::Domain("ζ の引数".into()))?;
+                    // ζ(n) − 1 ≈ 2^{−n} が、この精度では見えない。1 と答えると、厳密値の推定が「1」になる
+                    if n > p as i64 {
+                        return Err(Undecided::Precision);
+                    }
                     memo(&|| super::consts::zeta(n as u64, p))
                 }
             };
@@ -889,6 +893,19 @@ pub fn is_zero(t: &Term, rules: &mut Vec<&'static str>) -> Option<bool> {
 
 /// 10 進の文字列（有効 `digits` 桁）
 pub fn to_decimal(x: &F, digits: usize) -> String {
+    // (10¹⁰)! のような値は、10 進に直すのに 10¹¹ 桁の 2 のべきが要る。対数で 10 のべきを求めて d.dd…e… と書く
+    const HUGE: usize = 1 << 24;
+    let (s, e) = (x.repr().significand(), x.repr().exponent());
+    if x.repr().is_finite() && *s != Int::ZERO && e.unsigned_abs() > HUGE {
+        let p = 4 * digits + 128;
+        let int = |v: &Int| fl_int(v, p);
+        let ten = int(&Int::from(10)).ln();
+        let size = if s.sign() == Sign::Negative { -s.clone() } else { s.clone() };
+        let log = (int(&size).ln() + int(&Int::from(e)) * int(&Int::from(2)).ln()) / &ten;
+        let whole = log.floor();
+        let lead = ((log - &whole) * ten).exp().with_base_and_precision::<10>(digits).value();
+        return format!("{}{lead}e{}", if s.sign() == Sign::Negative { "-" } else { "" }, whole.to_int().value());
+    }
     let d = x.clone().with_base_and_precision::<10>(digits).value();
     format!("{d}")
 }

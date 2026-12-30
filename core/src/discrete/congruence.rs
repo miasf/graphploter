@@ -93,10 +93,18 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     if let Some(inside) = s.strip_prefix("@residue(").and_then(|s| s.strip_suffix(')')) {
         let parts = split(inside, ';');
         let (m, sides) = parts.split_last()?;
+        let left = *sides.first()?;
         let r = sides.get(1).copied();
-        return judged(row, sides[0], r, &modulus(m)?).or_else(|| Some(Shaped::Rewrite(r.map_or(sides[0].to_string(), |r| format!("{}={r}", sides[0])))));
+        return judged(row, left, r, &modulus(m)?).or_else(|| Some(Shaped::Rewrite(r.map_or(left.to_string(), |r| format!("{left}={r}")))));
     }
-    let inside = s.strip_prefix("mod(")?.strip_suffix(")=0")?;
+    if let Some((l, r, m)) = s.strip_prefix("mod(").and_then(|s| s.strip_suffix(")=0")).and_then(|inside| congruent(row, inside)) {
+        return judged(row, l, Some(r), &m);
+    }
+    within(row)
+}
+
+/// 合同式の中身 `(L)-(R),m` の両辺と法。差が整数でない分数で、法が 2 以上の整数のときだけ
+fn congruent<'a>(row: &Row, inside: &'a str) -> Option<(&'a str, &'a str, Int)> {
     let [d, m] = split(inside, ',')[..] else { return None };
     let sides = split(d.trim(), '-');
     let (l, r) = (sides.first()?.trim(), sides.get(1)?.trim());
@@ -108,5 +116,41 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     if num::as_int(&v).is_some() {
         return None;
     }
-    judged(row, l, Some(r), &modulus(m)?)
+    Some((l, r, fraction(row, m).and_then(|m| num::as_int(&m)).filter(|m| *m > Int::ONE)?))
+}
+
+/// 文の中の合同式（$\frac12\not\equiv3\pmod5$・$\frac12\equiv3\pmod5\land\cdots$・$\lnot(\cdots)$）。1 つだけの行と同じ読みになるように、
+/// 分数の両辺を余りに替えてから、ふつうの文として読む（小数の余りを比べると、真偽が逆になる）
+fn within(row: &Row) -> Option<Shaped> {
+    const HEAD: &str = "mod(";
+    let s = row.source.trim();
+    let (mut out, mut rest, mut changed) = (String::new(), s, false);
+    while let Some(k) = rest.find(HEAD) {
+        let open = k + HEAD.len() - 1;
+        let end = open + crate::views::set_of_sets::round(&rest[open..])?;
+        let after = rest[end + 1..].trim_start();
+        let zero = after.strip_prefix(['=', '≠']).map(str::trim_start).and_then(|t| t.strip_prefix('0'));
+        let own = !rest[..k].ends_with(|c: char| c.is_alphanumeric() || c == '_') && zero.is_some_and(|t| !t.starts_with(|c: char| c.is_alphanumeric() || "._^!+-*/(".contains(c)));
+        match congruent(row, &rest[open + 1..end]).filter(|_| own) {
+            Some((l, r, m)) => {
+                let (a, b) = (fraction(row, l)?, fraction(row, r)?);
+                let (Some(p), Some(q)) = (residue(&a, &m), residue(&b, &m)) else {
+                    let v = if residue(&a, &m).is_none() { a } else { b };
+                    return Some(told(row, format!("意味が決まりません（{v} の分母が、法 {m} と互いに素でないので、逆元がありません）")));
+                };
+                out.push_str(&format!("{}{HEAD}({p})-({q}),{m})", &rest[..k]));
+                rest = &rest[end + 1..];
+                changed = true;
+            }
+            None => {
+                out.push_str(&rest[..=open]);
+                rest = &rest[open + 1..];
+            }
+        }
+    }
+    if !changed {
+        return None;
+    }
+    crate::expand::add_note("分数 p/q の合同は、法の中の逆元で p·q⁻¹ と読みました");
+    Some(Shaped::Rewrite(out + rest))
 }

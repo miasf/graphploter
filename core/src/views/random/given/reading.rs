@@ -253,7 +253,7 @@ fn read(line: &str) -> Option<Given> {
     let mut several = false;
     if let Some(cases) = inner(&value).filter(|_| parts.is_empty()) {
         let cases = list(&cases, ';')?;
-        let own = list(&cases[0], ',')?;
+        let own = list(cases.first()?, ',')?;
         if own.len() > 1 && (cases.len() == 1 || cases.len() == 2 && cases[1] == "0") {
             value = own[0].clone();
             parts = own[1..].to_vec();

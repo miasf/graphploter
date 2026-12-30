@@ -22,8 +22,7 @@ fn marked(side: &str, page: &Page) -> Option<String> {
     let (by, from) = chain(&s, 0)?;
     let letters = s.names();
     let complex = |v: &String| {
-        let (head, digits) = v.split_at(1);
-        matches!(head, "z" | "w") && digits.bytes().all(|b| b.is_ascii_digit()) && !page.taken(v)
+        v.strip_prefix(['z', 'w']).is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit())) && !page.taken(v)
     };
     if !letters.iter().all(complex) {
         return None;
@@ -34,7 +33,7 @@ fn marked(side: &str, page: &Page) -> Option<String> {
     if !numbered && !sized {
         return None;
     }
-    let bar = by.iter().map(|v| if v.len() == 1 { format!("0*{{bar_{v}}}") } else { format!("0*{{bar_{}{}}}", &v[..1], &v[1..]) }).next()?;
+    let bar = by.first().map(|v| format!("0*{{bar_{v}}}"))?;
     // 相手: 括弧 1 つか、足し算の無い積の終わりまで
     let last = s.len_tokens() - 1;
     let end = if s.tok(from) == Some(&Tok::LParen) && s.close(from)? < last {

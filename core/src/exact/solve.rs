@@ -1137,7 +1137,13 @@ pub fn solve(lhs: &Term, rhs: &Term, x: &str, budget: &Budget) -> Result<Solutio
 /// [`solve`] と同じ。`domain` は、書いた式から読んだ定義域の条件（正規化で消えたものも入る。[`super::spans::needs_of_expr`]）
 pub fn solve_on(lhs: &Term, rhs: &Term, x: &str, domain: &[super::spans::Need], budget: &Budget) -> Result<Solutions, Stop> {
     let mut h = log10_to_ln(&add(vec![lhs.clone(), neg(rhs.clone())]), x);
-    let found = match solve_zero(&h, x, budget, 0) {
+    let mut first = solve_zero(&h, x, budget, 0);
+    // 左辺と右辺を入れ替えた形でも試す（1 = log x + log(x − 3) は、係数の符号のために解けないことがある）
+    if matches!(first, Err(Stop::NotFound(_))) {
+        let turned = log10_to_ln(&add(vec![rhs.clone(), neg(lhs.clone())]), x);
+        first = solve_zero(&turned, x, budget, 0).or(first);
+    }
+    let found = match first {
         // どこでも滑らかな式は、まとめても定義域が変わらない。$e^x(1-(x+1)e^{-x})-e^x+x+1$ は 0 で、恒等式
         Err(Stop::NotFound(why)) if super::ode::entire(&h) => {
             let short = super::vanish::simple(&h, &Default::default());

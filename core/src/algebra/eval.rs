@@ -396,6 +396,10 @@ impl<'a> Build<'a> {
         let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp), ordered: s.order.is_some(), made: None };
         let mut b = Build { s, flavor, params, key, a, at: BTreeMap::new(), base: None };
         b.elements()?;
+        // 台が空（$P=(\{\},\mid)$）なら、元を 1 つも取れない
+        if b.a.elems.is_empty() && s.carrier.as_ref().is_some_and(|c| matches!(c.form, Form::Listed(_) | Form::Family) || matches!(c.form, Form::Set { .. }) && b.flavor != Flavor::Rule) {
+            return Err(format!("{} の台が空なので、演算の表を作れません（元を 1 つ以上書いてください）", b.name()));
+        }
         b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
         Ok(b)
     }
