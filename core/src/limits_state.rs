@@ -16,6 +16,7 @@
 
 pub(crate) mod cases;
 mod complex_ends;
+mod each_letter;
 pub(crate) mod ends;
 pub(crate) mod eval;
 mod exceptions;

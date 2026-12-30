@@ -1,0 +1,406 @@
+//! $\forall a\in A$ の付いた等式で、文字を残したままの値の要るもの。
+//!
+//! - **極限**（[`limits`]）: $\lim_{n\to\infty}\arctan nx$ のように、主な項の符号で値が変わるもの。値の変わりうる x（[`exceptions::points`]）で
+//!   範囲を分け、その間では $\arctan u$（$u\to\pm\infty$）を $\pm\frac\pi2$ に近づく有界な量として扱う。右辺の場合分け・$\operatorname{sgn}$ の境目でも分ける
+//! - **積分**（[`integrals`]）: $\forall a>0\ \int_0^\infty\frac{\sin ax}xdx=\frac\pi2$・$\forall r>0\ \iint_{x^2+y^2\le r^2}f=\cdots$。
+//!   文字の符号だけを使って両辺を文字の式にし、差が恒等的に 0 なら真。範囲の中の点で、値を入れて計算した両辺が違えば偽
+
+use super::cases::{between, Range};
+use super::pointwise::{ends, inner, meeting, order, span, End, LETTER};
+use super::{exceptions, State};
+use crate::eval::Params;
+use crate::exact::assume::{interval_props, Props, Sign};
+use crate::exact::convert::Converter;
+use crate::exact::diff::subst_checked;
+use crate::exact::limit::{limit, Lim, Point};
+use crate::exact::term::{add, mul, neg, pow, sub, Atom, Term};
+use crate::functions::Func;
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+
+/// 行の答えの文。この形でないか、決まらなければ None
+pub(super) fn answer(source: &str, params: &Params) -> Option<String> {
+    if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "@int(", "@intset("].iter().any(|m| source.contains(m)) {
+        return None;
+    }
+    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    crate::expand::isolated(|| limits(&f, params).or_else(|| integrals(&f, params)))
+}
+
+fn chain_of(f: &Formula) -> Option<(&Expr, &Expr)> {
+    let Formula::Chain(c) = f else { return None };
+    match (c.exprs.as_slice(), c.rels.as_slice()) {
+        ([l, r], [Rel::Eq]) => Some((l, r)),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------- 極限
+
+/// $n\to\infty$ の極限 `whole`（[`LETTER`] を含む）の、集合の中の値の範囲。間の値は文字の式
+pub(super) fn by_signs(whole: &Expr, lo: &End, hi: &End, params: &Params) -> Option<Vec<Range>> {
+    let Expr::Binder { op, args, .. } = whole else { return None };
+    if !matches!(op.as_str(), "lim" | "seqlim") || !matches!(args.as_slice(), [to] if to.infinity_sign() == Some(1)) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut at = Vec::new();
+    for p in exceptions::points(whole, &span(lo, hi)?, params)? {
+        at.push(Converter::new(&defs, params).with_letters(&[], &[], &p).ok()?);
+    }
+    crate::exact::definite::sort_exact(&mut at).ok()?;
+    let mut out = Vec::new();
+    let mut left = lo.clone();
+    let gap = |a: &End, b: &End, out: &mut Vec<Range>| -> Option<()> {
+        let open = |e: &End| e.as_ref().map(|e| (e.0.clone(), false));
+        let samples = between(a.as_ref().map(|e| &e.0), b.as_ref().map(|e| &e.0)).ok()?;
+        let v = between_values(whole, &samples, params)?;
+        out.push(Range { lo: if a == lo { a.clone() } else { open(a) }, hi: if b == hi { b.clone() } else { open(b) }, state: Some(State::Value(v)) });
+        Some(())
+    };
+    for p in &at {
+        let here = Some((p.clone(), true));
+        // 端と重なる点
+        let first = left.as_ref().map(|e| order(&e.0, p)).map_or(Some(Ordering::Less), |o| o)?;
+        if first == Ordering::Greater {
+            continue;
+        }
+        if first == Ordering::Less {
+            gap(&left, &Some((p.clone(), false)), &mut out)?;
+        }
+        out.push(Range { lo: here.clone(), hi: here.clone(), state: Some(exceptions::state_at(whole, &crate::judge::closed::expr(p)?, params)?) });
+        left = Some((p.clone(), false));
+    }
+    let done = match (&left, hi) {
+        (Some(a), Some(b)) => order(&a.0, &b.0)? != Ordering::Less,
+        _ => false,
+    };
+    if !done {
+        gap(&left, hi, &mut out)?;
+    }
+    Some(out)
+}
+
+/// 例外の点の無い範囲での、文字の式のままの極限。範囲の 2 点で、値を入れて求めた極限と同じことも確かめる
+fn between_values(whole: &Expr, samples: &[Term; 2], params: &Params) -> Option<Term> {
+    let Expr::Binder { var, body, .. } = whole else { return None };
+    let defs = crate::expand::current_defs();
+    let work = || -> Option<Term> {
+        let t = Converter::new(&defs, params).with_letters(&[LETTER.to_string(), var.clone()], &[], body).ok()?;
+        // 限りなく大きくなる u の arctan u・tanh u・erf u は、行き先の決まった有界な量
+        let goals: RefCell<Vec<Term>> = RefCell::default();
+        let held = replaced(&t, &|f| {
+            let Term::Fn(g @ (Func::Atan | Func::Tanh | Func::Erf), u) = f else { return None };
+            let at = subst_checked(u.first()?, LETTER, &samples[0]).ok()?;
+            let up = match limit(&at, var, &Point::PlusInf, 0).ok()? {
+                Lim::PlusInf => 1,
+                Lim::MinusInf => -1,
+                Lim::Value(_) => return None,
+            };
+            let goal = if *g == Func::Atan { mul(vec![Term::rat(up, 2), Term::Atom(Atom::Pi)]) } else { Term::int(up) };
+            let mut goals = goals.borrow_mut();
+            goals.push(goal);
+            Some(Term::Sym(format!("#f{}", goals.len() - 1)))
+        });
+        let goals = goals.into_inner();
+        let opened = crate::exact::commands::expand(&held);
+        let parts = if let Term::Add(v) = opened { v } else { vec![opened] };
+        let mut out = Vec::new();
+        for p in parts {
+            let factors = if let Term::Mul(v) = p { v } else { vec![p] };
+            let (mut known, mut rest) = (Vec::new(), Vec::new());
+            for f in factors {
+                let own = |t: &Term| if let Term::Sym(s) = t { s.strip_prefix("#f").and_then(|k| k.parse::<usize>().ok()).and_then(|k| goals.get(k)).cloned() } else { None };
+                match &f {
+                    Term::Pow(b, e) if own(b).is_some() && e.as_rat().is_some_and(|q| q.is_int() && crate::exact::num::sign(q) > 0) => known.push(pow(own(b)?, (**e).clone())),
+                    f => match own(f) {
+                        Some(g) => known.push(g),
+                        None => rest.push(f.clone()),
+                    },
+                }
+            }
+            let rest = mul(rest);
+            // 残りも有限の値に近づくときだけ、極限の積（0 × ∞ の形は断る）
+            if (0..goals.len()).any(|k| crate::exact::circle::uses(&rest, &format!("#f{k}"))) {
+                return None;
+            }
+            let Lim::Value(v) = limit(&rest, var, &Point::PlusInf, 0).ok()? else { return None };
+            known.push(v);
+            out.push(mul(known));
+        }
+        Some(crate::exact::commands::expand(&add(out)))
+    };
+    let v = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, work).0?;
+    let same = |at: &Term| -> Option<bool> {
+        let State::Value(w) = exceptions::state_at(whole, &crate::judge::closed::expr(at)?, params)? else { return None };
+        super::same_value(&subst_checked(&v, LETTER, at).ok()?, &w)
+    };
+    samples.iter().all(|at| same(at) == Some(true)).then_some(v)
+}
+
+fn replaced(t: &Term, f: &dyn Fn(&Term) -> Option<Term>) -> Term {
+    if let Some(n) = f(t) {
+        return n;
+    }
+    match t {
+        Term::Add(v) => add(v.iter().map(|t| replaced(t, f)).collect()),
+        Term::Mul(v) => mul(v.iter().map(|t| replaced(t, f)).collect()),
+        Term::Pow(b, e) => pow(replaced(b, f), replaced(e, f)),
+        t => t.clone(),
+    }
+}
+
+/// 場合分けの辺の（条件, 値）。$\operatorname{sgn}u$ を含む式は、$u$ の符号で 3 つに
+fn branches(e: &Expr) -> Option<Vec<(Vec<Expr>, Expr)>> {
+    if let Expr::Op { op, args } = e {
+        if op == "cases" {
+            return args.iter().map(|a| match a {
+                Expr::Op { op, args } if op == "case" => args.split_first().map(|(v, c)| (c.to_vec(), v.clone())),
+                _ => None,
+            }).collect();
+        }
+    }
+    let inside = RefCell::new(None);
+    e.rewrite(&|x| {
+        if let Expr::Call(Func::Sign, v) = x {
+            inside.borrow_mut().get_or_insert_with(|| v[0].clone());
+        }
+        None
+    });
+    let Some(u) = inside.into_inner() else { return Some(vec![(Vec::new(), e.clone())]) };
+    let with = |s: f64, rel: Rel| {
+        let v = e.rewrite(&|x| matches!(x, Expr::Call(Func::Sign, v) if v[0] == u).then_some(Expr::Num(s)));
+        let cond = crate::parser::rel_of_chain(Chain { exprs: vec![u.clone(), Expr::Num(0.0)], rels: vec![rel], pos: vec![0; 2] });
+        (vec![cond], v)
+    };
+    Some(vec![with(1.0, Rel::Gt), with(0.0, Rel::Eq), with(-1.0, Rel::Lt)])
+}
+
+/// $\forall x\in X,\ \lim_{n\to\infty}f_n(x)=g(x)$
+fn limits(f: &Formula, params: &Params) -> Option<String> {
+    let Formula::Quant { exists: false, var, range, body } = f else { return None };
+    let (l, r) = chain_of(body)?;
+    let set = range.as_deref().unwrap_or(&SetE::Numbers('ℝ'));
+    let (lo, hi) = ends(set, params)?;
+    let defs = crate::expand::current_defs();
+    let opened = |e: &Expr| crate::views::with_members(&defs, params, e).substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())));
+    let (l, r) = (opened(l), opened(r));
+    let is_limit = |e: &Expr| matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim"));
+    let (whole, other, swapped) = match (is_limit(&l), is_limit(&r)) {
+        (true, false) if !super::eval::endless(&r) => (&l, &r, false),
+        (false, true) if !super::eval::endless(&l) => (&r, &l, true),
+        _ => return None,
+    };
+    let list = by_signs(whole, &lo, &hi, params)?;
+    let sides = branches(other)?;
+    let letter = [LETTER.to_string()];
+    // 右辺の場合の境目
+    let mut cuts: Vec<Term> = list.iter().flat_map(|r| [&r.lo, &r.hi]).flatten().map(|e| e.0.clone()).collect();
+    for cond in sides.iter().flat_map(|b| &b.0) {
+        let Expr::Op { op, args } = cond else { return None };
+        op.strip_prefix("rel:")?;
+        for w in args.windows(2) {
+            let gap = Expr::Bin(BinOp::Sub, Box::new(w[0].clone()), Box::new(w[1].clone()));
+            let d = Converter::new(&defs, params).with_letters(&letter, &[], &gap).ok()?;
+            super::cases::roots(&crate::exact::commands::expand(&d), 0, LETTER, &mut cuts).ok()?;
+        }
+    }
+    crate::exact::definite::sort_exact(&mut cuts).ok()?;
+    cuts.dedup();
+    // 境目の点と、その間
+    let mut cells: Vec<(End, End)> = Vec::new();
+    for k in 0..=cuts.len() {
+        let before = k.checked_sub(1).map(|i| (cuts[i].clone(), false));
+        if let Some((p, _)) = &before {
+            cells.push((Some((p.clone(), true)), Some((p.clone(), true))));
+        }
+        cells.push((before, cuts.get(k).map(|t| (t.clone(), false))));
+    }
+    let name = crate::expand::screen_name(var);
+    for (a, b) in cells {
+        let point = matches!((&a, &b), (Some(p), Some(q)) if p.1 && q.1);
+        let cell = Range { lo: a.clone(), hi: b.clone(), state: None };
+        let Some(at) = meeting(&cell, &lo, &hi).ok()? else { continue };
+        let range = list.iter().find(|r| r.contains(&at))?;
+        let mut chosen = None;
+        for (conds, v) in &sides {
+            let mut c = Converter::new(&defs, params);
+            let old = c.hold(LETTER, at.clone(), Props::NONE);
+            let all = conds.iter().map(|x| c.condition(x).ok().flatten()).collect::<Option<Vec<_>>>();
+            c.release(LETTER, old);
+            if all?.into_iter().all(|t| t) {
+                chosen = Some(v);
+                break;
+            }
+        }
+        let told = |v: String, right: String| {
+            let [a, b] = if swapped { [right, v] } else { [v, right] };
+            Some(format!("成り立たない（偽）。反例: {name} = {}（左 {a}、右 {b}）", super::number(&at)))
+        };
+        let state = range.state.as_ref()?;
+        let g = chosen?;
+        let right = exceptions::state_at(g, &crate::judge::closed::expr(&at)?, params);
+        let Some(State::Value(right)) = right else { return None };
+        let State::Value(v) = state else {
+            return matches!(state, State::Infinite(_) | State::Oscillates | State::Cancels | State::Sides(..)).then(|| told(state.told(), super::number(&right)))?;
+        };
+        let here = subst_checked(v, LETTER, &at).ok()?;
+        if super::same_value(&here, &right)? {
+            if !point {
+                // 1 点だけでなく、間の全部で同じ式で、右辺に値の無い所が無いこと
+                let (a, b) = (inner(&a, &lo, true)?, inner(&b, &hi, false)?);
+                let g_term = Converter::new(&defs, params).with_letters(&letter, &[], g).ok()?;
+                let gap = sub(v.clone(), g_term);
+                if !gap.is_zero() && !crate::exact::vanish::vanishes(&gap) {
+                    return None;
+                }
+                if !exceptions::gaps(g, &span(&a, &b)?, params)?.is_empty() {
+                    return None;
+                }
+            }
+            continue;
+        }
+        return told(super::number(&here), super::number(&right));
+    }
+    Some(format!("成り立つ（真）。{}どの {name} でも", if range.is_some() { "範囲の" } else { "" }))
+}
+
+// ---------------------------------------------------------------- 積分
+
+/// 文字の範囲（文字・端）
+struct Letter {
+    name: String,
+    lo: End,
+    hi: End,
+}
+
+/// $\forall a\in A\ \forall b\in B\ L(a,b)=R(a,b)$（積分を含む）
+fn integrals(f: &Formula, params: &Params) -> Option<String> {
+    let mut letters: Vec<Letter> = Vec::new();
+    let mut now = f;
+    while let Formula::Quant { exists: false, var, range, body } = now {
+        let (lo, hi) = ends(range.as_deref().unwrap_or(&SetE::Numbers('ℝ')), params)?;
+        if letters.iter().any(|l| l.name == *var) {
+            return None;
+        }
+        letters.push(Letter { name: var.clone(), lo, hi });
+        now = body;
+    }
+    let (l, r) = chain_of(now)?;
+    if letters.is_empty() || letters.len() > 4 {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let [l, r] = [l, r].map(|e| crate::views::with_members(&defs, params, e));
+    let holds = |e: &Expr| {
+        let found = Cell::new(false);
+        e.rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Binder { op, .. } if op == "int") || matches!(x, Expr::Op { op, .. } if op == "intset"));
+            None
+        });
+        found.get()
+    };
+    if !holds(&l) && !holds(&r) {
+        return None;
+    }
+    let used = |e: &Expr| letters.iter().all(|l| !e.uses_var(&l.name));
+    if used(&l) && used(&r) {
+        return None;
+    }
+    let sign = |e: &End, far: Sign| match e {
+        None => far,
+        Some((t, _)) => match crate::exact::values::real_sign(t) {
+            Some(1) => Sign::Pos,
+            Some(-1) => Sign::Neg,
+            Some(_) => Sign::Zero,
+            None => Sign::Unknown,
+        },
+    };
+    let props: Vec<Props> = letters.iter().map(|l| {
+        let p = interval_props(sign(&l.lo, Sign::Neg), sign(&l.hi, Sign::Pos));
+        // 0 が端で、端が開いていれば 0 でない
+        let open = |e: &End| matches!(e, Some((t, false)) if t.is_zero());
+        if open(&l.lo) || open(&l.hi) { p | Props::NONZERO } else { p }
+    }).collect();
+    let term = |e: &Expr| -> Option<Term> {
+        let mut c = Converter::new(&defs, params);
+        for (l, p) in letters.iter().zip(&props) {
+            c.hold(&l.name, Term::Sym(l.name.clone()), *p);
+        }
+        let first = c.term(e).ok();
+        if first.is_some() {
+            return first;
+        }
+        // 大きさの文字のある領域は、相似変換で
+        let regions: RefCell<Vec<(String, Term)>> = RefCell::default();
+        let failed = Cell::new(false);
+        let c = RefCell::new(c);
+        let rest = e.rewrite(&|x| {
+            if !matches!(x, Expr::Op { op, .. } if op == "intset") {
+                return None;
+            }
+            let value = letters.iter().zip(&props).filter(|(l, p)| p.has(Props::POSITIVE) && x.uses_var(&l.name)).find_map(|(l, _)| crate::exact::limit_methods::by_scaling(&mut c.borrow_mut(), &l.name, x)?.exact);
+            let Some(v) = value else {
+                failed.set(true);
+                return None;
+            };
+            let mut all = regions.borrow_mut();
+            let name = format!("#region{}", all.len());
+            all.push((name.clone(), v));
+            Some(Expr::Var(name))
+        });
+        let regions = regions.into_inner();
+        if failed.get() || regions.is_empty() {
+            return None;
+        }
+        c.into_inner().term_with(regions, &rest).ok()
+    };
+    let numbers = |e: &Expr, at: &[(String, Term)]| -> Option<Term> {
+        let e = at.iter().try_fold(e.clone(), |e, (n, v)| crate::judge::closed::expr(v).map(|p| e.substitute(&|w| (w == n).then(|| p.clone()))))?;
+        match super::eval::of_expr(&e, params, super::eval::WORK).0 {
+            Ok(State::Value(v)) if v.is_number() => Some(v),
+            _ => None,
+        }
+    };
+    // 範囲の中の点を 2 つ（端の入る範囲は端も）
+    let mut points: Vec<Vec<(String, Term)>> = vec![Vec::new(), Vec::new()];
+    for l in &letters {
+        let two = between(l.lo.as_ref().map(|e| &e.0), l.hi.as_ref().map(|e| &e.0)).ok()?;
+        points.iter_mut().zip(two).for_each(|(p, v)| p.push((l.name.clone(), v)));
+    }
+    if let [l] = letters.as_slice() {
+        points.extend([&l.lo, &l.hi].into_iter().flatten().filter(|e| e.1).map(|e| vec![(l.name.clone(), e.0.clone())]));
+        // 範囲の中の 0
+        let zero = Term::zero();
+        let here = Range { lo: Some((zero.clone(), true)), hi: Some((zero.clone(), true)), state: None };
+        if matches!(meeting(&here, &l.lo, &l.hi), Ok(Some(_))) {
+            points.push(vec![(l.name.clone(), zero)]);
+        }
+    }
+    let mut agreed = true;
+    for at in &points {
+        let (Some(a), Some(b)) = (numbers(&l, at), numbers(&r, at)) else {
+            agreed = false;
+            continue;
+        };
+        if super::apart(&sub(a.clone(), b.clone())).is_some() {
+            let told = at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), super::number(v))).collect::<Vec<_>>().join("、");
+            return Some(format!("成り立たない（偽）。反例: {told}（左 {}、右 {}）", super::number(&a), super::number(&b)));
+        }
+        agreed &= super::same_value(&a, &b) == Some(true);
+    }
+    // 文字の符号だけから、文字の式で。符号の決まらない範囲（0 をまたぐ）は、点の確かめだけでは言わない
+    let (p, q) = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || Some((term(&l)?, term(&r)?))).0?;
+    let gap = add(vec![p, neg(q)]);
+    let mut asm = crate::exact::assume::Assumptions::new();
+    for (l, p) in letters.iter().zip(&props) {
+        asm.set(&l.name, *p);
+    }
+    let zero = crate::exact::vanish::decide(&crate::exact::commands::expand(&gap), &asm, &[], &Params::new());
+    if !agreed || !matches!(zero, crate::exact::vanish::Zero::Always(false)) {
+        return None;
+    }
+    let names = letters.iter().map(|l| crate::expand::screen_name(&l.name)).collect::<Vec<_>>().join("、");
+    Some(format!("成り立つ（真）。範囲のどの {names} でも（積分を、{names} を残した式で計算した）"))
+}

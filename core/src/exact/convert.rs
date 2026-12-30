@@ -2586,7 +2586,7 @@ pub(crate) fn endless_sums(defs: &crate::expand::Defs, var: &str, body: &Expr) -
     let out = opened.rewrite(&|e| {
         let Expr::Binder { op, var: n, args, body } = e else { return None };
         let [lo, hi] = args.as_slice() else { return None };
-        let partial = op == "sum" && n != var && !lo.uses_var(var) && matches!(hi, Expr::Var(h) if h == var) && !body.uses_var(var);
+        let partial = matches!(op.as_str(), "sum" | "prod") && n != var && !lo.uses_var(var) && matches!(hi, Expr::Var(h) if h == var) && !body.uses_var(var);
         partial.then(|| Expr::Binder { op: op.clone(), var: n.clone(), args: vec![lo.clone(), Expr::Num(f64::INFINITY)], body: body.clone() })
     });
     (out != opened && !out.uses_var(var)).then_some(out)
@@ -2619,6 +2619,10 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
     // 複素数と決めた変数: 共役・絶対値などがあれば、近づく向きで値が変わる（実軸の向きだけの計算では分からない）
     if var.starts_with(crate::derivatives::along::COMPLEX) && !crate::expand::analytic(body, var) {
         return Err(Stop::NotFound("複素数の変数の極限は、右下にはまだ書けません".into()));
+    }
+    // 集中する核・相似変換・番号を使う漸化式
+    if let Some(Ok(v)) = super::limit_methods::limit_of(c, var, args, body) {
+        return Ok(v);
     }
     match limit_plain(c, var, args, body, sequence) {
         // 場合分けの関数は、片側ずつ、近づく先のそばで当てはまる場合の式で（文書 41 の CG2）

@@ -241,7 +241,12 @@ fn place(p: &Piece, x: &str) -> String {
 /// $\lim_{n\to\infty}\sup_{x\in S}\lvert f_n-g\rvert$ が 0 か、とその理由
 fn closes(page: &Page, c: &Claim, on: &str, g: &str) -> Option<(bool, String)> {
     let sup = format!("@lim({},∞) @sup({}∈{on}) abs({}-({g}))", c.n, c.x, c.term);
-    Some(match value(page, &sup)? {
+    let Some(found) = value(page, &sup) else {
+        // 上限の値が書けなくても、差が 0 に近づかない点の列があれば
+        let miss = page.with(&sup, |t| Ok(crate::parser::parse_with(t, &crate::expand::names()).ok().and_then(|e| crate::expand::uniform_miss(&e, page.params)))).ok().flatten()?;
+        return Some((false, crate::expand::away_text(&c.x, &c.n, &miss)));
+    };
+    Some(match found {
         Found::Value(v) => {
             let zero = crate::exact::values::real_sign(&neat(&v))? == 0;
             (zero, format!("差の絶対値の上限は、{} → ∞ で {} に近づきます", c.n, words(&neat(&v))))

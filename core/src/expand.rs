@@ -3072,6 +3072,41 @@ pub(crate) fn uniform_gap(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params:
     (out[0].im == 0.0 && !out[0].re.is_nan()).then_some(out[0].re)
 }
 
+/// 上限の極限の計算の中での、番号と x の文字
+const UNIFORM: [&str; 2] = ["#limit", "#sup"];
+
+/// 上限の極限 $\lim_{n\to\infty}\sup_{x\in I}\lvert g\rvert$ が 0 でないと示せるなら、選んだ点 $x_n$ と、そこでの差の極限（$\infty$ なら None）
+pub(crate) fn uniform_miss(limit: &Expr, params: &Params) -> Option<(String, Option<crate::exact::term::Term>)> {
+    use crate::exact::uniform_gap::{fate, Fate};
+    let Expr::Binder { op, var, args, body } = limit else { return None };
+    if !matches!(op.as_str(), "lim" | "seqlim") {
+        return None;
+    }
+    let defs = current();
+    let (found, _) = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK, || {
+        let (g, span) = isolated(|| Expander::new(&defs, params).uniform_parts(var, args, body))?;
+        fate(&g, UNIFORM[1], UNIFORM[0], &span)
+    });
+    let Fate::Away { at, limit } = found? else { return None };
+    let named = crate::exact::diff::subst(&at, UNIFORM[0], &crate::exact::term::Term::Sym(var.clone()));
+    let at = crate::exact::plain::text(&named)?;
+    Some((at, if let crate::exact::limit::Lim::Value(v) = limit { Some(v) } else { None }))
+}
+
+/// 差 $l-r$ の上限が 0 に近づかないと示せるなら、その理由
+pub(crate) fn uniform_away(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params: &Params) -> Option<String> {
+    let gap = Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))]);
+    let sup = Expr::Binder { op: "sup".into(), var: x.into(), args: vec![Expr::Num(a), Expr::Num(b), Expr::Num(0.0)], body: Box::new(gap) };
+    let limit = Expr::Binder { op: "lim".into(), var: "n".into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(sup) };
+    uniform_miss(&limit, params).map(|m| away_text(x, "n", &m))
+}
+
+/// 「x = 1/n での差は 1 に近づくので、上限は 0 に近づきません」
+pub(crate) fn away_text(x: &str, n: &str, (at, limit): &(String, Option<crate::exact::term::Term>)) -> String {
+    let to = limit.as_ref().map_or_else(|| "限りなく大きくなるので".to_string(), |v| format!("{} に近づくので", crate::limits_state::number(v)));
+    format!("{x} = {at} での差は、{n} → ∞ で {to}、差の絶対値の上限は 0 に近づきません")
+}
+
 /// 式の説明の注記と近似・数値の印（[`notes`]・[`approximate`]・[`numeric_used`]）を取っておき、空にする。
 /// 戻すのは [`end_watch`]（文書 13 の RL5: 関係の判定が、原子の式ごとに近似を使ったかを見る。行の説明は変えない）
 pub(crate) fn begin_watch() -> (Vec<String>, bool, bool) {
@@ -6633,7 +6668,16 @@ impl<'a> Expander<'a> {
     /// 一様なノルムの極限 $\lim_{n\to\infty}\sup_{x\in I}|g(x,n)|$（一様収束の定義）を、式の計算で（[`crate::exact::uniform`]）。
     /// 番号を大きくすると山が動いて細くなる $\frac{nx}{1+n^2x^2}$ は、区間を等分した点の値では追えない
     fn uniform_limit(&mut self, var: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
-        use crate::exact::uniform::{sup_limit, End};
+        let (g, span) = self.uniform_parts(var, args, body)?;
+        match crate::exact::uniform::sup_limit(&g, UNIFORM[1], UNIFORM[0], span)? {
+            Ok(t) => crate::judge::closed::expr(&t).map(Ok),
+            Err(_) => Some(Ok(Expr::Num(f64::INFINITY))),
+        }
+    }
+
+    /// 上限の極限の、中身の式（番号と x は [`UNIFORM`] の文字）と区間
+    fn uniform_parts(&mut self, var: &str, args: &[Expr], body: &Expr) -> Option<(crate::exact::term::Term, [crate::exact::uniform::End; 2])> {
+        use crate::exact::uniform::End;
         let [target] = args else { return None };
         // 名前を付けたノルム $M_n:=\sup_x|f_n(x)|$ は開いて
         let named = match body {
@@ -6648,7 +6692,7 @@ impl<'a> Expander<'a> {
         if !matches!(op.as_str(), "sup" | "max") || target.infinity_sign() != Some(1) || x == var {
             return None;
         }
-        let letters = ["#limit", "#sup"];
+        let letters = UNIFORM;
         let put = |e: &Expr| e.substitute(&|v| if v == var { Some(Expr::Var(letters[0].into())) } else if v == x { Some(Expr::Var(letters[1].into())) } else { None });
         let mut term = |e: &Expr| -> Option<crate::exact::term::Term> {
             let e = isolated(|| self.limit_body(&put(e))).ok()?;
@@ -6660,11 +6704,7 @@ impl<'a> Expander<'a> {
             None => term(e).map(End::At),
         };
         let span = [end(lo)?, end(hi)?];
-        let g = term(inside)?;
-        match sup_limit(&g, letters[1], letters[0], span)? {
-            Ok(t) => crate::judge::closed::expr(&t).map(Ok),
-            Err(_) => Some(Ok(Expr::Num(f64::INFINITY))),
-        }
+        Some((term(inside)?, span))
     }
 
     /// $\frac{\lfloor u\rfloor}v$（$\frac1v\to0$）の極限を、同じ極限を持つ $\frac uv$ に（$\lvert\lfloor u\rfloor-u\rvert\le1$）。和・差と、定数との積の中だけ

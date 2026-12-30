@@ -85,7 +85,7 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     let out = settle_line(source, params, old);
     let out = super::root_sums::settle(source, params, super::loops::settle(source, params, out));
     // 漸化式の極限・1 本の道・上限の文など、値を使わない決め方（[`crate::claim::proofs`]）
-    let stuck = open(&out) || matches!(&out, Err(e) if e.contains("判定できません"));
+    let stuck = open(&out) || matches!(&out, Err(e) if e.contains("判定できません") || e.contains("範囲の端が無限で"));
     match if stuck { crate::claim::proofs::settle(source, params) } else { None } {
         Some(kind) => {
             crate::value::remember(Vec::new());
@@ -104,7 +104,7 @@ fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Resu
     }
     // 各点での極限の主張 ∀x∈X, lim f_n(x) = 0
     if open(&old) || matches!(&old, Err(e) if e.contains("作用域の中の等式")) {
-        if let Some(kind) = super::pointwise::answer(source, params) {
+        if let Some(kind) = super::pointwise::answer(source, params).or_else(|| super::each_letter::answer(source, params)) {
             crate::value::remember(Vec::new());
             crate::expand::clear_notes();
             crate::expand::set_kind(kind);
