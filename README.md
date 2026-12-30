@@ -5390,6 +5390,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     $x^2-2y^2=1$ の個数のように限りなくあるかもしれないものは、今までどおり断る
     数を割り切る条件も有限個: $\exists d\in\mathbb N\,(d>1\land d^2\mid87)$（偽）・$\forall p\in\mathbb P,\ p^2\nmid87$・$\{d\in\mathbb N\mid d\mid45\}=\{1,3,5,9,15\}$（偽。見えている範囲の外の 45 も数える）。
     1 次の等式と合同の連立 $\exists x,k,l\in\mathbb Z\,(x=2+6k\land x=1+9l)$（偽）は、点の数によらず解く（`core/src/judge/linear_systems.rs`）。$\min\{18x+26y\mid x,y\in\mathbb Z,\ 18x+26y>0\}=2$（最大公約数の定義）
+    量化が何重でも、整数を動く変数と数の係数だけの 1 次の文（$=,<,\le,\ne$・合同・$\bmod$・床・絶対値・最大・最小・有限集合）は、変数を 1 つずつ消して必ず決める（プレスバーガー算術。`core/src/judge/presburger.rs`）:
+    $\forall n\in\mathbb N\ \exists!\,q\in\mathbb Z\ \exists!\,r\in\{0,1,2\}\ n=3q+r$（真）、$\forall n\in\mathbb N\,(n\ge7\Rightarrow\exists a,b\in\mathbb Z\,(a\ge0\land b\ge0\land n=3a+5b))$（偽。反例 $n=7$）。場合が増えすぎるときは決めない
   - **素数を動かす文**（`core/src/judge/residues.rs` の `over_primes`）: $\forall p\in\mathbb P\,(p>3\Rightarrow24\mid p^2-1)$・$\exists p\in\mathbb P,\ p\equiv7\pmod{10}$。余りの周期までの素数を 1 つずつ見て、その先は周期と互いに素な余りの類だけを見る（どの類にも素数が限りなくある）
   - **1 のべき根の和は、近似を使わずに比べる**（検算 qa9。`core/src/unit_roots.rs`）: $\cos\frac{2\pi}7+\cos\frac{4\pi}7+\cos\frac{6\pi}7=-\frac12$・$\sum_{\gcd(k,15)=1}e^{\frac{2\pi ik}{15}}=1$・$\prod_{k=1}^6(1-e^{\frac{2\pi ik}7})=7$・$\left|\sum_{k=0}^6e^{\frac{2\pi ik^2}7}\right|^2=7$・$\cos\frac\pi5=\frac{1+\sqrt5}4$。
     円分多項式で割った余りで決める（$\sqrt n$ はガウスの和で 1 のべき根に直す）。値が有理数になる和は、厳密値もその数

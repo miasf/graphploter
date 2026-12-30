@@ -33,6 +33,7 @@ mod crossing;
 mod divisors;
 mod formulas;
 mod monotone;
+mod presburger;
 mod primes;
 mod pulled;
 mod orbits;
@@ -523,14 +524,19 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         }
     }
     // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
+    let linear = || {
+        let known = crate::expand::isolated(|| presburger::decide(f, params))?;
+        crate::expand::add_note("整数の 1 次式と合同式だけの文なので、変数を 1 つずつ消して決めました");
+        Some(known)
+    };
     let Some(found) = remembered(f, params) else {
-        let (t, shown) = whole_points::listed(f, params)?;
+        let (t, shown) = linear().or_else(|| whole_points::listed(f, params))?;
         return Some((Answer::Known(t, shown), reached()));
     };
     let settled = matches!(found.answer, Answer::Known(..));
     // 整数の文の最大公約数・余りは、互除法と周期で（文書 36 の RG9）
     let answer = match found.answer {
-        Answer::Open { .. } => match residues::decide(f, params) {
+        Answer::Open { .. } => match residues::decide(f, params).or_else(linear) {
             Some((t, shown)) => Answer::Known(t, shown),
             None => match periodic::decide(f, params).or_else(|| subgroups::decide(f, params)).or_else(|| nowhere(f, params)).or_else(|| convex::decide(f, params)) {
                 Some(t) => Answer::Known(t, Vec::new()),

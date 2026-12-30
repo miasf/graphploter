@@ -397,7 +397,7 @@ pub(super) fn reached(v: f64, max: bool) -> Result<f64, String> {
         return Ok(v);
     }
     let way = if max { "大きく" } else { "小さく" };
-    Err(format!("範囲の中に、値が限りなく{way}なるか、{way}なりすぎて計算できない所があります。{}の値を決められません", words(max).0))
+    Err(format!("範囲の中に、値が限りなく{way}なるか、{way}なりすぎて計算できない所があります。{}を決められません", words(max).0))
 }
 
 const ENDLESS: &str = "範囲の端が無限で、中身がほかの文字によって変わる最大・最小は、範囲の文字の 2 次式だけ計算できます。[-10, 10] のような有限の範囲で書いてください";

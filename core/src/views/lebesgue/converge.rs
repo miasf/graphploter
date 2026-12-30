@@ -288,7 +288,9 @@ pub(in crate::views) fn read(row: &Row, x: &mut Expander) -> Result<Option<Run>,
 /// 番号 1 つでの数: sup・ε を超える所の大きさ・ノルム・ε/100 を超える所の大きさ
 type Numbers = [f64; 4];
 
-fn numbers(x: &mut Expander, run: &Run, n: f64, eps: f64, p: f64) -> Result<Numbers, String> {
+///
+/// `p` が無ければ sup だけ（一様収束の主張）
+fn numbers(x: &mut Expander, run: &Run, n: f64, eps: f64, p: Option<f64>) -> Result<Numbers, String> {
     let q = run.at(x, n)?;
     let mut quiet = |f: &mut dyn FnMut(&mut Expander) -> Result<f64, String>| crate::expand::isolated(|| f(x)).unwrap_or(f64::NAN);
     let over = |x: &mut Expander, e: f64| Ok(super::layers::level(x, &q, Rel::Gt, &num(e))?.value + super::layers::level(x, &q, Rel::Lt, &num(-e))?.value);
@@ -297,6 +299,7 @@ fn numbers(x: &mut Expander, run: &Run, n: f64, eps: f64, p: f64) -> Result<Numb
         let hi = reach_over(x, &Expr::Call(Func::Abs, vec![q.f.clone()]), "x", &q.on)?.hi;
         Ok(if hi.is_nan() { hi } else { hi.max(0.0) })
     });
+    let Some(p) = p else { return Ok([sup, f64::NAN, f64::NAN, f64::NAN]) };
     let size = quiet(&mut |x| over(x, eps));
     let fine = quiet(&mut |x| over(x, 0.01 * eps));
     let norm = quiet(&mut |x| Ok(norms::norm(x, &q, &num(p))?.value));
@@ -343,9 +346,13 @@ fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
         crate::expand::add_note(&format!("範囲を書いていないので、表示範囲 [{}, {}] で調べた。実数全体なら「ℝ で一様」のように書く", short(row.view[0]), short(row.view[1])));
     }
     if row.source.starts_with("@unif(") {
-        let (found, done) = gathered(row, x, run, EPS, 1.0)?;
+        let (found, done) = gathered(row, x, run, EPS, None)?;
+        if !done {
+            // 時間で区切った途中。続きは次の描画で
+            return Ok(Scene::new("一様収束を調べています"));
+        }
         let sup: Vec<f64> = found.iter().map(|v| v[0]).collect();
-        return match if done { decide(&NUMBERS, &sup) } else { Says::Unknown } {
+        return match decide(&NUMBERS, &sup) {
             Says::Yes => Ok(Scene::new("成り立つ（真）: sup|f_n − f| → 0（数値判定）")),
             Says::No => Ok(Scene::new(format!("成り立たない（偽）: sup|f_n − f| が 0 に近づきません（n = {} で {}。数値判定）", short(NUMBERS[found.len() - 1]), short(sup[sup.len() - 1])))),
             Says::Unknown => Err(format!("{UNKNOWN}（sup|f_n − f| の極限）")),
@@ -364,8 +371,8 @@ fn claim(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
 }
 
 /// 番号ごとの数（時間で区切って続きから）と、最後まで済んだか
-fn gathered(row: &Row, x: &mut Expander, run: &Run, eps: f64, p: f64) -> Result<(Vec<Numbers>, bool), String> {
-    let key = crate::timing::digest(&[&"modes", &run.f, &run.goal, &run.on, &eps.to_bits(), &p.to_bits(), row.params, &crate::expand::current_defs()]);
+fn gathered(row: &Row, x: &mut Expander, run: &Run, eps: f64, p: Option<f64>) -> Result<(Vec<Numbers>, bool), String> {
+    let key = crate::timing::digest(&[&"modes", &run.f, &run.goal, &run.on, &eps.to_bits(), &p.map(f64::to_bits), row.params, &crate::expand::current_defs()]);
     let (mut found, go) = match resume::<Vec<Numbers>>(&key) {
         Resumed::Done(v) | Resumed::Paused(v) => (v, false),
         Resumed::Continue(v) => (v.unwrap_or_default(), true),
@@ -392,7 +399,7 @@ fn compare(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
     }
     let eps = Some(row.settings.number("modeseps", EPS)).filter(|v| *v > 0.0).unwrap_or(EPS);
     let p = Some(row.settings.number("modesp", 1.0)).filter(|v| *v >= 1.0).unwrap_or(1.0);
-    let (found, done) = gathered(row, x, run, eps, p)?;
+    let (found, done) = gathered(row, x, run, eps, Some(p))?;
     let column = |k: usize| -> Vec<f64> { found.iter().map(|v| v[k]).collect() };
     let far = |k: usize| if done { decide(&NUMBERS, &column(k)) } else { Says::Unknown };
     let mut uniform = far(0);

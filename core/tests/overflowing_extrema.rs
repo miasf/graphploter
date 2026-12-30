@@ -46,3 +46,20 @@ fn uniform_convergence_is_not_claimed_from_overflow() {
         assert!(kind.contains(&format!("（{truth}）")), "{rule}: {kind}");
     }
 }
+
+/// 計算が時間で途中になっても、「決められません」で終わらない（続きを描くと、答えが出る）
+#[test]
+fn an_unfinished_slice_is_not_an_answer() {
+    let sheet = Sheet::new(&["f_(n)(x)=x^n", "@unif((f_(n)),(0))"]).set("line", true);
+    let mut told = Vec::new();
+    for _ in 0..60 {
+        let kind = graph_core::timing::with_test_clock(5.0, || sheet.read(1)).map(|l| l.kind).unwrap_or_else(|e| format!("誤り: {e}"));
+        assert!(!kind.contains("決められません"), "{kind}");
+        let done = kind.contains("（偽）");
+        told.push(kind);
+        if done {
+            break;
+        }
+    }
+    assert!(told.last().is_some_and(|k| k.contains("（偽）")), "{told:?}");
+}
