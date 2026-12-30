@@ -182,6 +182,10 @@ fn sign(a: &crate::exact::term::Term, b: &crate::exact::term::Term) -> Option<st
 fn extreme(rel: Rel, e: &Expr, c: &Expr, params: &Params) -> Option<bool> {
     use crate::parser::Rel as R;
     let (up, range, f) = searched(e)?;
+    // min_{|v|=1} |Av| の v はベクトル。数として調べると、|Av| が行列式になる
+    if crate::relation::optimum::ball::moves_vectors(&range, params) {
+        return None;
+    }
     if let Some(t) = supremum(rel, e, up, &range, &f, c, params) {
         return Some(t);
     }

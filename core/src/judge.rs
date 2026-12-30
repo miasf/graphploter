@@ -226,7 +226,10 @@ fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Pl
 
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = written(source, params, stated)?;
-    let (answer, used) = decide(&f, params)?;
+    let first = decide(&f, params);
+    // 決まらなければ、∇f(x,y)=(2x,2y)・f_x f_y=4xy の辺を開いた文でも
+    let again = if matches!(first, Some((Answer::Known(..), _))) { None } else { crate::logic::vectors::opened(&f, params).and_then(|g| decide(&g, params)).filter(|(a, _)| matches!(a, Answer::Known(..))) };
+    let (answer, used) = again.or(first)?;
     // 辺に値の無い点のある ∀ の文（行列の文を成分に直したものは、逆行列のある所の公式として読むので、ここだけで）
     let answer = match answer {
         Answer::Open { .. } => match crate::expand::isolated(|| holes::decide(&f, params)) {
@@ -256,6 +259,14 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     let f = components(&literal::restored(source, &f), params).rewrite_exprs(&|e| numbered_function(e, params));
+    // det DF(x,y)・H_f(x,y) は、成分の式の行列に
+    let tables = std::cell::Cell::new(false);
+    let f = f.rewrite_exprs(&|e| {
+        let new = derivative_table(e, params);
+        tables.set(tables.get() || new.is_some());
+        new
+    });
+    let f = if tables.get() { crate::logic::vectors::split(&f, params).unwrap_or(f) } else { f };
     if wedged(&f, &mut Vec::new()) {
         return None;
     }
@@ -270,6 +281,19 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     Some(f)
+}
+
+/// 決めた写像・関数の、ヤコビ行列 $J_F(p)$・ヘッセ行列 $H_f(p)$ と、その行列式・跡の、成分を計算した式
+pub(crate) fn derivative_table(e: &Expr, params: &Params) -> Option<Expr> {
+    let table = |e: &Expr| matches!(e, Expr::Op { op, args } if matches!(op.as_str(), "jacobian" | "hessian") && args.len() > 1);
+    match e {
+        Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr") && args.len() == 1 && table(&args[0]) => crate::logic::vectors::exactly(e, params),
+        e if table(e) => match crate::logic::vectors::exactly(e, params)? {
+            m @ Expr::Matrix { .. } => Some(m),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// 番号つきの関数の値 $f_n(x)$（$f_n(x)=x^n$）を、番号の文字を残したまま、式に開く
@@ -308,14 +332,20 @@ pub(crate) fn endless_row(source: &str, params: &Params) -> Option<Result<Plot, 
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
 pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    if !["∧", "∨", "¬", "⇒", "⇔", "⊕", "⊼", "⊽", "⇐"].iter().any(|c| source.contains(c)) {
+    if !["∧", "∨", "¬", "⇒", "⇔", "⊕", "⊼", "⊽", "⇐", "≠"].iter().any(|c| source.contains(c)) {
         return None;
     }
     apart(|| {
         let f = written(source, params, true)?;
-        if quantified(&f) || !closed::joined(&f) {
+        if quantified(&f) {
             return None;
         }
+        // 値がベクトルの等式は、成分ごとに（v ≠ 0 の 0 は零ベクトル）
+        let split = crate::logic::vectors::split(&f, params);
+        if split.is_none() && !closed::joined(&f) {
+            return None;
+        }
+        let f = split.unwrap_or(f);
         let known = match decide(&f, params) {
             Some((Answer::Known(t, _), used)) => Some((t, used)),
             _ => None,
@@ -445,6 +475,10 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
         }
     }
     if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
+        return None;
+    }
+    // max_{|v|=1} |Av| の v はベクトル。数として調べると、|Av| が行列式になる
+    if crate::relation::optimum::ball::moves_vectors(&set, params) {
         return None;
     }
     let f = literal::restored(source, &extreme(&op, &set, &value));

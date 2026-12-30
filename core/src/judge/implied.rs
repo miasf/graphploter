@@ -34,8 +34,52 @@ fn prefix(source: &str) -> Option<(usize, bool)> {
     }
 }
 
+/// 恒等式としての微分の式 $\forall a,b\ \left(\frac{d^2}{dx^2}(a\cos2x+b\sin2x)+\dots=0\right)$ の x と、決めた行と同じ引数の
+/// $\forall v\ \lvert R(t)v\rvert=\lvert v\rvert$（$R(t)=\dots$）の t に、省いた ∀
+fn differentiated(source: &str, params: &Params) -> Option<(String, String)> {
+    if source.contains(['∈', '⇒', '⇔', '∨']) && source.contains('⦃') {
+        return None;
+    }
+    let (end, _) = prefix(source)?;
+    let mut f = &crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    let mut bound = Vec::new();
+    while let Formula::Quant { var, body, .. } = f {
+        bound.push(var.clone());
+        f = body;
+    }
+    let equations = |f: &Formula| matches!(f, Formula::Chain(c) if !c.rels.is_empty() && c.rels.iter().all(|r| *r == Rel::Eq));
+    if !(equations(f) || matches!(f, Formula::And(v) if v.iter().all(equations))) {
+        return None;
+    }
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    free.retain(|n| !bound.contains(n) && !params.contains_key(n) && !settled(n, params));
+    free.sort();
+    free.dedup();
+    let [x] = free.as_slice() else { return None };
+    let by = std::cell::Cell::new(false);
+    let defs = crate::expand::current_defs();
+    let _ = f.rewrite_exprs(&|e| {
+        by.set(by.get() || match e {
+            Expr::Binder { op, var, .. } => op == "diff" && var == x,
+            Expr::Apply { name, args, .. } => match defs.get(name) {
+                Some(crate::expand::Def::Function { args: own, .. }) => own.iter().zip(args).any(|(o, a)| o == x && matches!(a, Expr::Var(v) if v == x)),
+                _ => false,
+            },
+            _ => false,
+        });
+        None
+    });
+    (by.get() && MOVING.contains(&x.as_str())).then(|| {
+        (format!("{} @forall({x}) ({})", &source[..end], source[end..].trim()), format!("{x} には ∀ が省かれていると読みました（どの実数 {x} でも）"))
+    })
+}
+
 /// 補った文と、注。補うところが無ければ None
 pub(super) fn read(source: &str, params: &Params) -> Option<(String, String)> {
+    if let Some(found) = differentiated(source, params) {
+        return Some(found);
+    }
     if !source.trim_start().starts_with("@forall(") || !source.contains("@exists(") || !source.contains('⇒') {
         return None;
     }

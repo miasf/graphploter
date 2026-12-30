@@ -7,6 +7,7 @@
 //! | 冪零・冪等・対合 | $\exists k\ A^k=O$（$n$ 次なら $A^n=O$ と同じ）・$A^2=A$・$A^2=I$ |
 //! | 対角・上三角・下三角 | $i\ne j$・$i>j$・$i<j$ の成分が 0 |
 //! | 正定値・半正定値・負定値・半負定値 | $\forall x\ne0\ x^{\mathsf T}Ax>0$ など（複素数の成分があれば $A\succ0$） |
+//! | 不定値 | $\exists x\ x^{\mathsf T}Ax>0\land\exists y\ y^{\mathsf T}Ay<0$ |
 //! | $A$ と $B$ は可換・相似 | $AB=BA$・$\exists P\ (\det P\ne0\land P^{-1}AP=B)$ |
 //! | $\lambda$ は $A$ の固有値・$v$ は $A$ の固有ベクトル | $\det(A-\lambda I)=0$・$v\ne0\land\exists\lambda\ Av=\lambda v$ |
 //! | 対角化可能 | $\exists P\ \exists a,b\ (\det P\ne0\land AP=P\operatorname{diag}(a,b))$。3 次からは、固有値と固有空間の次元の計算で |
@@ -36,6 +37,7 @@ enum Word {
     Rotation,
     /// 正か・0 を許すか
     Definite(bool, bool),
+    Indefinite,
 }
 
 /// 言葉（「行列」を付けた形も読む）
@@ -58,10 +60,11 @@ const WORDS: &[(&[&str], Word)] = &[
     (&["正則", "可逆", "regular", "invertible", "nonsingular"], Word::Regular),
     (&["非正則", "特異", "singular"], Word::Singular),
     (&["回転", "rotation"], Word::Rotation),
-    (&["正定値", "正値", "positivedefinite", "positive-definite"], Word::Definite(true, false)),
+    (&["正定値", "正値", "正定符号", "positivedefinite", "positive-definite"], Word::Definite(true, false)),
     (&["半正定値", "非負定値", "positivesemidefinite", "positive-semidefinite"], Word::Definite(true, true)),
-    (&["負定値", "negativedefinite", "negative-definite"], Word::Definite(false, false)),
-    (&["半負定値", "非正定値", "negativesemidefinite"], Word::Definite(false, true)),
+    (&["負定値", "負定符号", "negativedefinite", "negative-definite"], Word::Definite(false, false)),
+    (&["半負定値", "非正定値", "negativesemidefinite", "negative-semidefinite"], Word::Definite(false, true)),
+    (&["不定値", "不定符号", "不定", "indefinite"], Word::Indefinite),
 ];
 
 /// 「…行列」の「行列」「な行列」を外した言葉と、行列と書いてあったか
@@ -134,6 +137,11 @@ fn property(sheet: &mut Sheet, w: Word, m: &str, n: usize) -> Result<String, Str
         Word::Regular => (format!("@det {a}≠0"), format!("逆行列がある（det {s} ≠ 0 と同じ）")),
         Word::Singular => (format!("@det {a}=0"), format!("逆行列がない（det {s} = 0 と同じ）")),
         Word::Rotation => (format!("({a}^(T)*{a}=I)∧(@det {a}=1)"), format!("{s}^T {s} = I かつ det {s} = 1")),
+        Word::Indefinite if sheet.complex(m) => (format!("({a}^(†)={a})∧¬({a}⪰0)∧¬({a}⪯0)"), format!("エルミート行列で、x^† {s} x が正になるベクトル x も、負になるベクトル x もある")),
+        Word::Indefinite => {
+            let l = sheet.fresh(&["x", "v", "u", "y", "w"], 1, &[m])?.remove(0);
+            (format!("(@exists({l}∈ℝ^({n})) {l}^(T){a}{l}>0)∧(@exists({l}∈ℝ^({n})) {l}^(T){a}{l}<0)"), format!("{l}^T {s} {l} が正になるベクトル {l} も、負になるベクトル {l} もある"))
+        }
         Word::Definite(up, weak) => {
             let sign = match (up, weak) {
                 (true, false) => (">", "＞", "≻"),
@@ -272,6 +280,173 @@ fn vector(sheet: &mut Sheet, v: &str, m: &str, value: Option<String>) -> Text {
     Ok(Some(format!("({}≠0)∧(@exists({l}{range}) {}*{}={l}*{})", wrap(v), wrap(m), wrap(v), wrap(v))))
 }
 
+/// 式の値の、分数だけの行列
+pub(super) fn rational(sheet: &Sheet, m: &str) -> Option<Vec<Vec<crate::exact::num::Rat>>> {
+    sheet
+        .page
+        .with(m, |t| {
+            let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
+            let e = crate::expand::expand(&e, sheet.page.params)?;
+            Ok(crate::exact::term_of(&e, sheet.page.params).and_then(|t| crate::exact::matrix::EMat::of_term(&t)))
+        })
+        .ok()
+        .flatten()
+        .and_then(|m| (0..m.rows).map(|i| (0..m.cols).map(|j| m.at(i, j).as_rat().cloned()).collect()).collect())
+}
+
+/// 分数の行列の階数
+fn rational_rank(mut m: Vec<Vec<crate::exact::num::Rat>>) -> usize {
+    let cols = m.first().map_or(0, Vec::len);
+    let mut rank = 0;
+    for c in 0..cols {
+        let Some(k) = (rank..m.len()).find(|&k| !m[k][c].is_zero()) else { continue };
+        m.swap(rank, k);
+        let top = m[rank].clone();
+        for row in m.iter_mut().skip(rank + 1) {
+            if row[c].is_zero() {
+                continue;
+            }
+            let q = &row[c] / &top[c];
+            for j in c..cols {
+                if !top[j].is_zero() {
+                    row[j] = &row[j] - &(&q * &top[j]);
+                }
+            }
+        }
+        rank += 1;
+    }
+    rank
+}
+
+/// 分数の行列 A・B が相似か。写像 $X\mapsto AX-XB$・$AX-XA$・$BX-XB$ の階数が 3 つとも同じことと同値
+/// （体を広げても変わらないので、実数の P でも複素数の P でも同じ答え）
+fn similarity(sheet: &mut Sheet, a: &str, b: &str) -> Text {
+    let (Some(x), Some(y)) = (rational(sheet, a), rational(sheet, b)) else { return Ok(None) };
+    let n = x.len();
+    if n == 0 || n > 6 || y.len() != n || x.iter().chain(&y).any(|r| r.len() != n) {
+        return Ok(None);
+    }
+    let zero = crate::exact::num::Rat::ZERO;
+    // (A ⊗ I − I ⊗ Bᵀ) の行
+    let rank = |p: &[Vec<crate::exact::num::Rat>], q: &[Vec<crate::exact::num::Rat>]| {
+        let rows = (0..n * n)
+            .map(|r| {
+                let (i, j) = (r / n, r % n);
+                (0..n * n)
+                    .map(|c| {
+                        let (k, l) = (c / n, c % n);
+                        let left = if j == l { p[i][k].clone() } else { zero.clone() };
+                        let right = if i == k { q[l][j].clone() } else { zero.clone() };
+                        &left - &right
+                    })
+                    .collect()
+            })
+            .collect();
+        rational_rank(rows)
+    };
+    let (ab, aa, bb) = (rank(&x, &y), rank(&x, &x), rank(&y, &y));
+    let (s, t) = (show(a), show(b));
+    sheet.by(format!("正則な行列 P で、P^(−1) {s} P = {t} となるものがある"));
+    let dims = [ab, aa, bb].map(|r| n * n - r);
+    let why = format!("{s}X = X{t}、{s}X = X{s}、{t}X = X{t} の解 X の空間の次元は {}、{}、{} で、3 つが同じときだけ相似です", dims[0], dims[1], dims[2]);
+    sheet.verdict(ab == aa && aa == bb, &why).map(Some)
+}
+
+/// 相似・対角化の定義の文 $\exists P\ (\det P\ne0\land P^{-1}AP=B)$・$\exists P\,\exists a,b\ (\dots=\begin{pmatrix}a&0\\0&b\end{pmatrix})$。
+/// $AP=PB$・$A=PBP^{-1}$・$P\in GL_n$ の書き方も
+pub(super) fn conjugate(sheet: &mut Sheet, t: &str) -> Text {
+    let mut rest = t.trim();
+    let (mut size, mut numbers) = (None, Vec::new());
+    let mut regular = false;
+    while let Some(r) = rest.strip_prefix("@exists") {
+        let Some(end) = matching(r) else { return Ok(None) };
+        let (name, range) = r[1..end].split_once('∈').unwrap_or((&r[1..end], ""));
+        let Some(name) = name_of(name) else { return Ok(None) };
+        let space = tight(range);
+        match (Sheet::kind_in(range), &size) {
+            (Kind::Matrix(n, m), None) if n == m && (space.contains("(ℝ)") || space.starts_with("ℝ^")) => {
+                regular = space.contains("GL_");
+                size = Some((name, n));
+            }
+            (Kind::Number, _) if matches!(space.as_str(), "" | "ℝ" | "[-∞,∞]") => numbers.push(name),
+            _ => return Ok(None),
+        }
+        rest = r[end + 1..].trim();
+    }
+    let Some((p, n)) = size else { return Ok(None) };
+    let mut equation = None;
+    for part in split(bare(rest), |c| c == '∧') {
+        let part = bare(part);
+        let word = tight(part);
+        if [format!("@det{p}≠0"), format!("@det({p})≠0"), format!("{{invertible}}({p})")].contains(&word) {
+            regular = true;
+        } else if equation.is_none() {
+            equation = Some(part);
+        } else {
+            return Ok(None);
+        }
+    }
+    let Some((l, r)) = equation.filter(|_| regular).and_then(|e| e.split_once('=')).filter(|(_, r)| !r.contains('=')) else { return Ok(None) };
+    let (Some((l, lf, lt)), Some((r, rf, rt))) = (peeled(l, &p), peeled(r, &p)) else { return Ok(None) };
+    // P⁻¹AP = B・A = PBP⁻¹・AP = PB（左右は入れ替えてよい）
+    let (a, b) = match ((lf, lt), (rf, rt)) {
+        ((-1, 1), (0, 0)) | ((0, 1), (1, 0)) | ((0, 0), (1, -1)) => (l, r),
+        ((0, 0), (-1, 1)) | ((1, 0), (0, 1)) | ((1, -1), (0, 0)) => (r, l),
+        _ => return Ok(None),
+    };
+    if numbers.is_empty() {
+        if ![&a, &b].iter().all(|m| sheet.kind(m) == Kind::Matrix(n, n)) {
+            return Ok(None);
+        }
+        return similarity(sheet, &a, &b);
+    }
+    // 対角成分が別々の動く文字の、対角行列
+    let Some(cells) = bare(&b).strip_prefix('⟦').and_then(|b| b.strip_suffix('⟧')) else { return Ok(None) };
+    let rows: Vec<Vec<&str>> = split(cells, |c| c == ';').into_iter().map(|r| split(r, |c| c == ',')).collect();
+    let mut seen: Vec<String> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        for (j, x) in row.iter().enumerate() {
+            match name_of(x) {
+                Some(v) if i == j && numbers.contains(&v) && !seen.contains(&v) => seen.push(v),
+                None if i != j && x.trim() == "0" => {}
+                _ => return Ok(None),
+            }
+        }
+    }
+    if rows.len() != n || rows.iter().any(|r| r.len() != n) || seen.len() != n || seen.len() != numbers.len() || sheet.kind(&a) != Kind::Matrix(n, n) {
+        return Ok(None);
+    }
+    diagonalizable(sheet, &Said { subject: &a, rest: "実数の範囲で対角化可能".into(), word: "実数の範囲で対角化可能".into(), no: false })
+}
+
+/// 積の辺の、両端の P・P⁻¹ を外した中身と、外した指数（無ければ 0）
+fn peeled(t: &str, p: &str) -> Option<(String, i32, i32)> {
+    let s = Scan::new(t.trim())?;
+    let is_p = |k: usize| matches!(s.tok(k), Some(crate::parser::Tok::Var(v)) if v == p);
+    let n = s.len_tokens();
+    let inverse = |k: usize| is_p(k) && tight(&s.chars(s.end(k), s.end(k + 5))) == "^(-1)";
+    let (mut from, mut to, mut head, mut tail) = (0, n, 0, 0);
+    if inverse(0) {
+        (from, head) = (6.min(n), -1);
+        // `^ ( - 1 )` の字句の数は、書き方で変わらない
+        while from > 0 && !matches!(s.tok(from - 1), Some(crate::parser::Tok::RParen)) {
+            from -= 1;
+        }
+    } else if is_p(0) {
+        (from, head) = (1, 1);
+    }
+    if n > from && is_p(n - 1) {
+        (to, tail) = (n - 1, 1);
+    } else if let Some(k) = (from..n).rev().find(|&k| is_p(k)).filter(|&k| tight(&s.from(k)[p.len()..]) == "^(-1)") {
+        (to, tail) = (k, -1);
+    }
+    if from >= to || (from..to).any(is_p) {
+        return None;
+    }
+    let inner = s.chars(s.start(from), s.end(to - 1));
+    Some((inner.trim().trim_matches('*').trim().to_string(), head, tail)).filter(|x| !x.0.is_empty())
+}
+
 /// 2 つの行列の可換・相似
 fn pair(sheet: &mut Sheet, s: &Said) -> Text {
     let commute = is(&s.word, &["可換", "交換可能", "交換する", "可換な行列", "commute", "commutative"]);
@@ -297,6 +472,11 @@ fn pair(sheet: &mut Sheet, s: &Said) -> Text {
     }
     if sheet.complex(a) || sheet.complex(b) {
         return Err("成分に虚数単位のある行列の相似・合同は、まだ調べられません（実数の行列だけです）".into());
+    }
+    if similar && sheet.whole {
+        if let Some(t) = similarity(sheet, a, b)? {
+            return Ok(Some(t));
+        }
     }
     let x = sheet.fresh(&["P", "Q", "S", "T"], 1, &[a, b])?.remove(0);
     if congruent {

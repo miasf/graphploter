@@ -379,6 +379,28 @@ fn in_ball(line: &str, sheet: &Sheet) -> Option<String> {
     Some(format!("{}{quantifiers} {}<{}{}({rest})", s.until(head), near[0], crate::views::written(size), if all { "⇒" } else { "∧" }))
 }
 
+/// 点を動く量化 $\forall p\in\mathbb R^2$ を、成分の量化に（$f(p)$ は $f(p_1,p_2)$、$\lvert p-a\rvert$ は組の長さ）
+fn by_components(f: &Formula) -> Formula {
+    let Formula::Quant { exists, var, range, body } = f else { return f.clone() };
+    let n = match range.as_deref() {
+        Some(SetE::Product(v)) if v.iter().all(|s| whole(&Some(Box::new(s.clone())))) => v.len(),
+        _ => 0,
+    };
+    if n < 2 {
+        return Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: Box::new(by_components(body)) };
+    }
+    let names: Vec<String> = (1..=n).map(|k| format!("{var}ˈ{k}")).collect();
+    let point = Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect());
+    let body = crate::judge::fill(body, var, &point).rewrite_exprs(&|e| match e {
+        Expr::Apply { name, primes, args } => match args.as_slice() {
+            [Expr::Tuple(v)] => Some(Expr::Apply { name: name.clone(), primes: *primes, args: v.clone() }),
+            _ => None,
+        },
+        _ => None,
+    });
+    names.into_iter().rev().fold(by_components(&body), |g, n| Formula::Quant { exists: *exists, var: n, range: None, body: Box::new(g) })
+}
+
 /// 「∃δ>0 ∀x (x が点の近く ⇒ 左 R 右)」の真偽と、わけ
 fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
     let ball = in_ball(line, sheet);
@@ -388,7 +410,7 @@ fn near_point(line: &str, sheet: &Sheet) -> Option<String> {
         return None;
     }
     with_definitions(sheet, || {
-        let f = crate::parser::parse_formula(line.trim(), &crate::expand::names()).ok()?;
+        let f = by_components(&crate::parser::parse_formula(line.trim(), &crate::expand::names()).ok()?);
         let Formula::Quant { exists: first, var: d, range, body: rest } = &f else { return None };
         let mut rest: &Formula = rest;
         // δ>0 を条件に書いた形

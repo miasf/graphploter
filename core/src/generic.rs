@@ -700,6 +700,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // 数学の性質を言葉で書いた行を、定義の式に（property_words.rs）。定義の式を打った行と同じ道を通すため、いちばん先に
     let worded = crate::property_words::open(src, rows, params)?;
     let src = worded.as_ref().map_or(src, |w| w.src.as_str());
+    // 集合の条件の中の ∂f/∂x(x,y) は、条件の式を整理する段より先に開く
+    let placed = if rows.iter().any(|r| r.contains('⦃') && r.contains("@argat(")) { crate::derivatives::argument_names(src, rows, params)? } else { None };
+    let src = placed.as_deref().unwrap_or(src);
     // 基本群・ホモロジー群・同相などの、代数的位相の行（homotopy.rs）
     crate::homotopy::forget();
     let spaces = crate::homotopy::open(src, rows, params)?;

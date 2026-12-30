@@ -226,10 +226,24 @@ pub(super) fn claim(page: &Page, line: &str) -> Option<(String, Told)> {
     if !set(left) && !set(right) {
         return None;
     }
-    let (a, b) = page.with(line, |_| {
+    let (mut a, mut b) = page.with(line, |_| {
         let mut n = None;
         Ok(read(page, left, &mut n).and_then(|a| Some((a, read(page, right, &mut n)?))).filter(|_| n.is_some_and(|n| n >= 2)))
     }).ok()??;
+    // 成分が実数の行列の Im A・ker A は、実数の文字で動く集合 {t(1,2) | t∈ℝ} と比べるとき、ℝⁿ の部分空間
+    let (was_a, was_b) = (a.clone(), b.clone());
+    for (text, own, other) in [(left, &mut a, &was_b), (right, &mut b, &was_a)] {
+        if !(text.starts_with("Im") || text.starts_with("@ker")) || !other.iter().any(|p| matches!(p, Piece::Real { .. })) {
+            continue;
+        }
+        for p in own.iter_mut() {
+            if let Piece::Flat { from, along } = p {
+                if from.iter().chain(along.iter().flatten()).all(Cx::is_real) {
+                    *p = Piece::Real { from: std::mem::take(from), along: std::mem::take(along) };
+                }
+            }
+        }
+    }
     // どちらも有限個の点なら、今までの道（∩ のある行は、像の共通部分を取り違えることがあるので、ここで）
     if !line.contains('∩') && a.iter().chain(&b).all(|p| matches!(p, Piece::Flat { along, .. } if along.is_empty())) {
         return None;

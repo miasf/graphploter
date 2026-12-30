@@ -26,7 +26,7 @@ struct Way {
 }
 
 /// 正の数の全部 $(0,\infty)$ か（$K$ には実数の全部・$(c,\infty)$ も）
-fn positive(range: Option<&SetE>, unbounded: bool) -> bool {
+pub(super) fn positive(range: Option<&SetE>, unbounded: bool) -> bool {
     match range {
         None | Some(SetE::Numbers('ℝ' | 'ℕ' | 'ℤ')) => unbounded,
         Some(SetE::Interval { lo, hi, lo_open, .. }) => hi.infinity_sign() == Some(1) && (unbounded || (*lo_open && matches!(lo, Expr::Num(v) if *v == 0.0))),

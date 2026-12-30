@@ -2221,6 +2221,12 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         [c] if !is_def && c.rels.is_empty() && c.exprs.len() == 1 => Some(c.exprs[0].clone()),
         _ => None,
     };
+    // 数だけの等式の並び（成分に分けたベクトルの等式 Av = iv も）は、図でなく真偽
+    if !is_def {
+        if let Some(p) = constant_equations(source, &chains, params) {
+            return Ok(p);
+        }
+    }
     // ± があれば、符号を +1 と −1 にした 2 つの図形（全部の ± がそろって動く）
     let pm = crate::expand::PM_SIGN;
     if chains.iter().any(|c| c.exprs.iter().any(|e| e.uses_var(pm))) {
@@ -2274,6 +2280,40 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)
+}
+
+/// 座標の無い等式 2 本以上（ベクトルの等式を成分に分けたもの・カンマで並べた等式）の真偽。1 つでも決められなければ None
+fn constant_equations(source: &str, chains: &[crate::parser::Chain], params: &Params) -> Option<Plot> {
+    let mut pairs: Vec<(&Expr, &Expr)> = Vec::new();
+    for w in chains.iter().flat_map(|c| c.exprs.windows(2)) {
+        match (&w[0], &w[1]) {
+            (Expr::Tuple(a), Expr::Tuple(b)) if a.len() == b.len() => pairs.extend(a.iter().zip(b)),
+            (a, b) => pairs.push((a, b)),
+        }
+    }
+    if pairs.len() < 2 || source.contains("@cases") || !chains.iter().all(|c| !c.rels.is_empty() && c.rels.iter().all(|r| *r == Rel::Eq)) {
+        return None;
+    }
+    let mut used = Vec::new();
+    chains.iter().flat_map(|c| &c.exprs).for_each(|e| e.collect_vars(&mut used));
+    // スライダーだけの辺 a = 2, b = 3 は、値を決める行
+    if used.iter().any(|v| !params.contains_key(v)) || pairs.iter().any(|(l, r)| matches!(l, Expr::Var(_) | Expr::Tuple(_) | Expr::Matrix { .. }) || matches!(r, Expr::Tuple(_) | Expr::Matrix { .. })) {
+        return None;
+    }
+    let mut wrong = None;
+    for (k, (l, r)) in pairs.iter().enumerate() {
+        if !crate::belongs::equal(l, r, params)? && wrong.is_none() {
+            wrong = Some(k + 1);
+        }
+    }
+    crate::expand::note_params(&used);
+    let when = crate::claim::when_text(&crate::expand::used_params(), params);
+    crate::expand::set_kind(match wrong {
+        None => format!("成り立つ（真）{when}"),
+        Some(k) if chains.len() == 1 || source.matches('=').count() == 1 => format!("成り立たない（偽）{when}。{k} つ目の成分が違います"),
+        Some(k) => format!("成り立たない（偽）{when}。{k} つ目の等式が成り立ちません"),
+    });
+    Some(Plot::Multi(Vec::new()))
 }
 
 /// 行が「名前 = ⦃…⦄」の後ろに、括弧の外のカンマで式を並べた形か（文書 21 の RD3）
@@ -7532,6 +7572,9 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
     }
     Ok(out)
 }
+
+/// 座標の無い式を図にできない誤りの、決まった部分
+pub(crate) const NO_COORDINATE: &str = "のどれかを使った式にしてください";
 
 const CONTRADICTION: &str = "解がありません（連立一次方程式が矛盾しています）";
 

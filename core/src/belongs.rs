@@ -152,6 +152,19 @@ pub(crate) fn order(a: &Expr, b: &Expr, params: &Params) -> Option<i32> {
     (!judge.numeric.get() && a.value?.im == 0.0 && b.value?.im == 0.0).then_some(sign)
 }
 
+/// 数とスライダーだけの式 a と b（複素数でもよい）が等しいか。丸めた値の近さでしか分からなければ None
+pub(crate) fn equal(a: &Expr, b: &Expr, params: &Params) -> Option<bool> {
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), close: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let (x, y) = (judge.number(a).ok()?, judge.number(b).ok()?);
+    let (p, q) = (x.value?, y.value?);
+    // 離れていれば、違う
+    if (p - q).norm() > 1e-6 * (1.0 + p.norm().max(q.norm())) {
+        return Some(false);
+    }
+    let sign = judge.compare(&x, &y);
+    (!judge.numeric.get()).then_some(sign == Some(0))
+}
+
 /// 数の式の値
 struct Number {
     /// 厳密値の道の式（作れなければ None）
@@ -717,6 +730,11 @@ impl Judge<'_> {
         Ok(match f {
             Formula::True => Answer::Yes,
             Formula::False => Answer::No,
+            // 値がベクトルの ∇f(3,2) = (6,12) は、成分ごとに（数として比べると「値が無い」になる）
+            Formula::Chain(_) | Formula::Ne(..) if depth <= MAX_DEPTH && crate::logic::vectors::split(f, self.params).is_some() => {
+                let split = crate::logic::vectors::split(f, self.params).unwrap_or(Formula::False);
+                self.formula(&split, depth + 1)?
+            }
             Formula::Chain(c) => self.chain(c)?,
             Formula::Ne(a, b) => self.differ(a, b)?,
             Formula::Not(a) => go(a)?.not(),
@@ -1091,6 +1109,10 @@ impl Judge<'_> {
 
     fn exists_in(&self, vars: &[String], mut terms: Vec<Formula>, depth: usize) -> Result<Answer, Stop> {
         let lookup = crate::expand::set_def;
+        // 値がベクトルの等式 ∇f = λ∇g は、成分ごとに
+        if let Some(split) = crate::logic::vectors::split(&Formula::And(terms.clone()), self.params) {
+            return self.exists(vars, &split, depth + 1);
+        }
         let vars: Vec<String> = vars.iter().filter(|v| terms.iter().any(|t| uses(t, v))).cloned().collect();
         let is_var = |e: &Expr| matches!(e, Expr::Var(n) if vars.contains(n));
         // 所属を条件に開く。数の集合・有限集合を動く変数はそのまま（下で使う）

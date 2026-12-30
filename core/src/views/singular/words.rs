@@ -161,7 +161,8 @@ pub(super) fn opened(text: &str, fs: &[Function], vars: &[&str]) -> Option<Strin
                     continue 'next;
                 }
             }
-            if before.is_none_or(|c| !wordy(c) || c.is_ascii_digit()) {
+            // 添字の f（H_f・K_f）は、関数の値ではない
+            if before.is_none_or(|c| !wordy(c) || c.is_ascii_digit()) && !text[..at].trim_end().ends_with("_(") {
                 if let Some(n) = own(rest) {
                     out.push_str(&f.value());
                     (at, hit) = (at + n, hit || n == f.name.len());

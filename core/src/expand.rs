@@ -573,6 +573,8 @@ fn factors_are_sets(s: &crate::parser::SetE, is_set: &dyn Fn(&str) -> bool) -> b
     match s {
         crate::parser::SetE::Named(n) => is_set(n),
         crate::parser::SetE::Product(v) => v.iter().all(|s| factors_are_sets(s, is_set)),
+        // T(s)×N(s) の T(s) は、集合の像とも読めるので、中が集合のときだけ
+        crate::parser::SetE::Image(_, a) => factors_are_sets(a, is_set),
         _ => true,
     }
 }

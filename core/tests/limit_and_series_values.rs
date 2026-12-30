@@ -529,3 +529,15 @@ fn normal_densities_with_letters() {
         &[&bad, &off, "@forall(t∈ℝ) @int(x,-∞,∞)(1/sqrt(2pi) e^(t x) e^(-(x^2)/2))=e^(t^2)"],
     );
 }
+
+/// 0 かどうかの検査は、文字の仮定に合う点だけで（b = 0 では ln 0 どうしが打ち消し合う）
+#[test]
+fn logarithms_of_quotients_after_integrals() {
+    check(
+        &[
+            "@forall(a∈(0,∞)) @forall(b∈(0,∞)) @int(x,a,b)(1/x)=ln(b/a)",
+            "@forall(k∈ℝ) (e^(k x))'=k e^(k x)",
+        ],
+        &["@forall(a∈(0,∞)) @forall(b∈(0,∞)) @int(x,a,b)(1/x)=ln(a/b)", "@forall(k∈ℝ) (sin(k x))'=cos(k x)"],
+    );
+}

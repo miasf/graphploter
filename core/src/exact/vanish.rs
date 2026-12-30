@@ -106,8 +106,15 @@ pub(crate) fn vanishes(t: &Term) -> bool {
     vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero)) || super::exp_poly::zero(t)
 }
 
-fn zero(t: &Term, a: &Assumptions) -> bool {
-    vanishes(t) || !t.is_number() && simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term.is_zero()
+/// 式の計算だけで（簡約の段の前に）0 と示せるか
+fn plainly(t: &Term) -> bool {
+    // 仕事の量は別に数える（この道が使い切ると、後の簡約が何も言えなくなる）
+    vanishes(t) || super::with_work_limit(super::DEFAULT_WORK / 5, || super::radical_identity::zero(t)).0
+}
+
+/// 簡約して 0 になるか
+fn reduces(t: &Term, a: &Assumptions) -> bool {
+    !t.is_number() && simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term.is_zero()
 }
 
 /// スライダーの今の値を入れた式。値が実数の有限の数でなければ None
@@ -125,30 +132,75 @@ pub(crate) fn at_sliders(t: &Term, params: &Params) -> Option<Term> {
 
 /// 式 `t` が恒等的に 0 か。`guard` は、外れる点で実数の値を持っていてほしい式（元の関数。定義域の外の点を反例にしない）
 pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zero {
-    if zero(t, a) {
+    if plainly(t) {
         return Zero::Always(false);
     }
-    let Some(now) = at_sliders(t, params) else { return Zero::Unknown };
-    if now != *t && zero(&now, a) {
-        return Zero::Always(true);
+    let Some(now) = at_sliders(t, params) else { return if reduces(t, a) { Zero::Always(false) } else { Zero::Unknown } };
+    if now != *t && plainly(&now) {
+        return if reduces(t, a) { Zero::Always(false) } else { Zero::Always(true) };
     }
-    let guard: Option<Vec<Term>> = guard.iter().map(|g| at_sliders(g, params)).collect();
-    let Some(guard) = guard else { return Zero::Unknown };
+    // 外れる点は、時間のかかる簡約より先に探す（簡約が仕事の量を使い切ると、点の値も計算できない）
+    if let Some(guard) = guard.iter().map(|g| at_sliders(g, params)).collect::<Option<Vec<Term>>>() {
+        if let Some(found) = super::with_work_limit(super::DEFAULT_WORK / 5, || outside(&now, a, &guard)).0 {
+            return found;
+        }
+    }
+    if reduces(t, a) {
+        return Zero::Always(false);
+    }
+    if now != *t && reduces(&now, a) { Zero::Always(true) } else { Zero::Unknown }
+}
+
+/// 小さい整数 `v` が、文字の仮定（正・0 以上・0 でない…）に合うか
+fn fits(p: assume::Props, v: &Term) -> bool {
+    use assume::Props as P;
+    let Some(q) = v.as_rat() else { return true };
+    let s = super::num::sign(q);
+    !(p.has(P::POSITIVE) && s <= 0 || p.has(P::NEGATIVE) && s >= 0 || p.has(P::NONZERO) && s == 0 || p.has(P::NONNEG) && s < 0 || p.has(P::NONPOS) && s > 0)
+}
+
+/// 対数の中身
+fn logs(t: &Term, out: &mut Vec<Term>) {
+    match t {
+        Term::Fn(f, v) => {
+            if *f == crate::functions::Func::Ln {
+                out.extend(v.first().cloned());
+            }
+            v.iter().for_each(|t| logs(t, out));
+        }
+        Term::Add(v) | Term::Mul(v) => v.iter().for_each(|t| logs(t, out)),
+        Term::Pow(b, e) => {
+            logs(b, out);
+            logs(e, out);
+        }
+        _ => {}
+    }
+}
+
+/// 0 でない点
+fn outside(now: &Term, a: &Assumptions, guard: &[Term]) -> Option<Zero> {
     let mut vars = Vec::new();
-    std::iter::once(&now).chain(&guard).for_each(|t| super::solve::collect_syms(t, &mut vars));
+    std::iter::once(now).chain(guard).for_each(|t| super::solve::collect_syms(t, &mut vars));
     vars.sort();
     vars.dedup();
+    let mut inside = Vec::new();
+    logs(now, &mut inside);
     // 読みやすい小さな整数の点を先に
     let small = (0..12).map(|k| vars.iter().enumerate().map(|(i, v)| (v.clone(), Term::int([1, 2, 0, 1, 3, 2, 1][(k * (i + 1) + k / 7) % 7]))).collect::<Vec<_>>());
     for point in small.chain(assume::sample_points(&vars, a, 16)) {
         if crate::timing::overtime() {
             break;
         }
+        if !point.iter().all(|(n, v)| fits(a.get(n), v)) {
+            continue;
+        }
+        let put = |t: &Term| -> Option<Term> { point.iter().try_fold(t.clone(), |t, (n, v)| super::diff::subst_checked(&t, n, v).ok()) };
+        // ln 0 どうしは式の上で打ち消し合うので、値の無い点を先に除く
+        if inside.iter().any(|u| put(u).is_none_or(|u| u.is_zero())) {
+            continue;
+        }
         let at = |t: &Term| -> Option<ball::Ball> {
-            let mut out = t.clone();
-            for (n, v) in &point {
-                out = super::diff::subst_checked(&out, n, v).ok()?;
-            }
+            let out = put(t)?;
             if !out.is_number() || out.has_division_by_zero() {
                 return None;
             }
@@ -157,12 +209,12 @@ pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zer
         if !guard.iter().all(|g| at(g).is_some_and(|b| b.to_f64().1.abs() < 1e-30)) {
             continue;
         }
-        let Some(v) = at(&now) else { continue };
+        let Some(v) = at(now) else { continue };
         if !v.contains_zero() && v.to_f64().1.abs() < 1e-30 {
-            return Zero::Never(point, v.to_f64().0);
+            return Some(Zero::Never(point, v.to_f64().0));
         }
     }
-    Zero::Unknown
+    None
 }
 
 /// 外れる点の文「(x, t) = (1, 2)」

@@ -30,6 +30,23 @@ pub(super) fn closed(e: &Expr, whole: &dyn Fn(&str) -> bool) -> Option<Expr> {
             let inner = closed(body, whole).unwrap_or_else(|| (**body).clone());
             let (lo, hi) = (closed(lo, whole).unwrap_or_else(|| lo.clone()), closed(hi, whole).unwrap_or_else(|| hi.clone()));
             let calc = crate::exact_zero::Calc::new(whole);
+            // ∫ c e^{iθ} = ∫ c cos θ + i ∫ c sin θ
+            if let Some((rest, angle)) = phase(&inner, var) {
+                if angle == num(0.0) {
+                    let whole_part = Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), hi.clone()], body: Box::new(rest) };
+                    let out = closed(&whole_part, whole)?;
+                    hit.set(true);
+                    return Some(out);
+                }
+                let part = |f: Func| {
+                    let body = bin(BinOp::Mul, rest.clone(), Expr::Call(f, vec![angle.clone()]));
+                    let whole_part = Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), hi.clone()], body: Box::new(if rest == num(1.0) { Expr::Call(f, vec![angle.clone()]) } else { body }) };
+                    closed(&whole_part, whole)
+                };
+                let (re, im) = (part(Func::Cos)?, part(Func::Sin)?);
+                hit.set(true);
+                return Some(if im == num(0.0) { re } else { bin(BinOp::Add, re, bin(BinOp::Mul, Expr::Const(Constant::I), im)) });
+            }
             // 区間の中点について奇関数の項は 0
             let inner = calc.even_part(var, &lo, &hi, &inner).unwrap_or(inner);
             if inner == num(0.0) {
@@ -48,6 +65,90 @@ pub(super) fn closed(e: &Expr, whole: &dyn Fn(&str) -> bool) -> Option<Expr> {
     };
     let out = open(e);
     hit.get().then_some(out)
+}
+
+/// 式が $c\,e^{i\theta_1}e^{i\theta_2}\cdots$（θ は t を含む実数の式、共役 $\overline{e^{i\theta}}$ も）なら、c と θ の和
+fn phase(e: &Expr, t: &str) -> Option<(Expr, Expr)> {
+    fn has_i(e: &Expr) -> bool {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Const(Constant::I)));
+            None
+        });
+        hit.get()
+    }
+    /// 純虚数の式 iθ の θ
+    fn over_i(e: &Expr) -> Option<Expr> {
+        match e {
+            Expr::Const(Constant::I) => Some(num(1.0)),
+            Expr::Neg(a) => Some(Expr::Neg(Box::new(over_i(a)?))),
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Some(bin(*op, over_i(a)?, over_i(b)?)),
+            Expr::Bin(BinOp::Mul, a, b) => match (has_i(a), has_i(b)) {
+                (true, false) => over_i(a).map(|a| if a == num(1.0) { (**b).clone() } else { bin(BinOp::Mul, a, (**b).clone()) }),
+                (false, true) => over_i(b).map(|b| if b == num(1.0) { (**a).clone() } else { bin(BinOp::Mul, (**a).clone(), b) }),
+                _ => None,
+            },
+            Expr::Bin(BinOp::Div, a, b) if !has_i(b) => Some(bin(BinOp::Div, over_i(a)?, (**b).clone())),
+            _ => None,
+        }
+    }
+    fn factors(e: &Expr, back: bool, rest: &mut Vec<Expr>, angles: &mut Vec<Expr>) -> Option<()> {
+        let mut turn = |u: &Expr| {
+            let u = over_i(u)?;
+            angles.push(if back { Expr::Neg(Box::new(u)) } else { u });
+            Some(())
+        };
+        match e {
+            Expr::Bin(BinOp::Pow, a, u) if matches!(**a, Expr::Const(Constant::E)) && has_i(u) => turn(u),
+            Expr::Call(Func::Exp, u) if u.len() == 1 && has_i(&u[0]) => turn(&u[0]),
+            Expr::Call(Func::Conj, v) if v.len() == 1 => factors(&v[0], !back, rest, angles),
+            Expr::Bin(BinOp::Mul, a, b) => {
+                factors(a, back, rest, angles)?;
+                factors(b, back, rest, angles)
+            }
+            e if has_i(e) => None,
+            e => {
+                rest.push(e.clone());
+                Some(())
+            }
+        }
+    }
+    let (mut rest, mut angles) = (Vec::new(), Vec::new());
+    factors(e, false, &mut rest, &mut angles)?;
+    if angles.is_empty() || !e.uses_var(t) {
+        return None;
+    }
+    // e^{ikt} とその共役の積は、角が打ち消し合う
+    let mut k = 0;
+    while k < angles.len() {
+        let back = if let Expr::Neg(a) = &angles[k] { (**a).clone() } else { Expr::Neg(Box::new(angles[k].clone())) };
+        match angles.iter().skip(k + 1).position(|a| *a == back) {
+            Some(j) => {
+                angles.remove(k + 1 + j);
+                angles.remove(k);
+            }
+            None => k += 1,
+        }
+    }
+    if angles.is_empty() {
+        angles.push(num(0.0));
+    }
+    let angle = angles.into_iter().reduce(|a, b| match b {
+        Expr::Neg(b) => bin(BinOp::Sub, a, *b),
+        b => bin(BinOp::Add, a, b),
+    })?;
+    Some((rest.into_iter().reduce(|a, b| bin(BinOp::Mul, a, b)).unwrap_or(num(1.0)), collected(&angle, t)))
+}
+
+/// $mt-nt$ を $(m-n)t$ に
+fn collected(e: &Expr, t: &str) -> Expr {
+    if *e == num(0.0) {
+        return e.clone();
+    }
+    match polynomial(e, t).as_deref() {
+        Some([z, a]) if *z == num(0.0) => bin(BinOp::Mul, a.clone(), Expr::Var(t.into())),
+        _ => e.clone(),
+    }
 }
 
 /// 変数 `t` の原始関数

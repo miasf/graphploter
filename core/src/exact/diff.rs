@@ -59,7 +59,8 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
     if super::exhausted() {
         return Err(Stop::TimeUp);
     }
-    if !has(t, x) {
+    // ベクトル・行列の微分は、動かないものでも零ベクトル（数の 0 にすると、内積 0·v がベクトルになる）
+    if !has(t, x) && !matches!(t, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
         return Ok(Term::zero());
     }
     Ok(match t {

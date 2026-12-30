@@ -242,7 +242,10 @@ impl World<'_> {
                 return self.definition_row(line, &name, &right);
             }
         }
-        self.relation(line, &sides)
+        super::COMPARED.with(|c| c.set(true));
+        let out = self.relation(line, &sides);
+        super::COMPARED.with(|c| c.set(false));
+        out
     }
 
     fn definition_row(&self, line: &str, name: &str, right: &str) -> Result<Option<Shown>, String> {
@@ -570,6 +573,13 @@ impl World<'_> {
     }
 
     /// 空間・元・数の等式と包含
+    /// 1 次の条件で書いた部分空間の名前どうしの和 $U+V$ か
+    pub(super) fn summed(&self, t: &str) -> bool {
+        let t = unwrapped(t).unwrap_or_else(|| t.to_string());
+        let parts = cuts(&t, &['+']);
+        parts.len() > 1 && parts.iter().all(|(_, p)| named_text(p).and_then(|n| self.constant(&n)).is_some_and(|c| c.starts_with('⦃')) && self.space(p).is_ok_and(|s| s.is_some_and(|s| s.plain())))
+    }
+
     fn relation(&self, line: &str, sides: &[(char, String)]) -> Result<Option<Shown>, String> {
         let truth = |yes: bool, why: String| { let head = if yes { "成り立つ（真）" } else { "成り立たない（偽）" }; self.answer(line, format!("{head}: {why}")) };
         if sides.len() > 2 {
@@ -585,7 +595,7 @@ impl World<'_> {
             s => (*s, left, right),
         };
         let image = |t: &str| t.starts_with("Im") && matches!(self.space(t), Ok(Some(_)) | Err(_));
-        let own = self.strict(left) || self.strict(right) || image(left) || image(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']) || t.contains("{Hom}") || matches!(sign, '∈' | '∉' | '=') && t.ends_with("^(∗)") && matches!(self.space(t), Ok(Some(_))));
+        let own = self.strict(left) || self.strict(right) || self.summed(left) || self.summed(right) || image(left) || image(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']) || t.contains("{Hom}") || matches!(sign, '∈' | '∉' | '=') && t.ends_with("^(∗)") && matches!(self.space(t), Ok(Some(_))));
         if !own && sign != '≃' {
             return self.numeric(line, sign, left, right);
         }
@@ -900,6 +910,10 @@ impl World<'_> {
             let s = self.space(&range).ok().flatten().filter(Space::plain)?;
             odd |= s.kind.is_complex() && s.kind.shape().dim() > 1 || s.field.0.is_some() || matches!(s.kind, Kind::Poly(..));
             out.extend([tidy(names), range]);
+        }
+        // ℂⁿ を動く不等式 z†Hz > 0 は、実部と虚部の文で（views/complex_sets）
+        if (rest.contains(['<', '>', '≤', '≥']) || rest.contains("abs(")) && out.iter().skip(1).step_by(2).all(|r| r.starts_with('ℂ')) {
+            return None;
         }
         (odd && !out.is_empty()).then(|| {
             out.push(rest);

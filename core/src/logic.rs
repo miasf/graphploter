@@ -14,6 +14,7 @@ pub(crate) mod corners;
 pub(crate) mod endless;
 pub(crate) mod inclusion;
 pub(crate) mod lattice;
+pub(crate) mod vectors;
 mod ranges;
 pub(crate) use ranges::{atoms_at_most, clauses_formula, limited, line_spans, many_clauses, single_point, spans_formula, PARTIAL_NOTE};
 
@@ -1166,13 +1167,52 @@ pub(crate) fn term_by_term(exists: bool, var: &str, range: &SetE, body: &Formula
     Some(if exists { Formula::Or(each) } else { Formula::And(each) })
 }
 
+/// 式に変数の置き換えをする。$\nabla f(x,y)$・$\frac{\partial}{\partial x}f$ の x に値を入れるのは、微分した後
+/// （先に入れると、定数 f(1, 2) の勾配 0 になる）
+fn put(e: &Expr, s: &dyn Fn(&str) -> Option<Expr>) -> Expr {
+    let kept = std::cell::RefCell::new(Vec::new());
+    let mark = |k: usize| format!(" d{k}");
+    let marked = e.rewrite(&|x| {
+        let own = match x {
+            Expr::Op { op, .. } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") => None,
+            Expr::Binder { op, var, .. } if op == "diff" && s(var).is_some_and(|v| !matches!(v, Expr::Var(_))) => Some(var.clone()),
+            _ => return None,
+        };
+        let mut vars = Vec::new();
+        x.collect_vars(&mut vars);
+        vars.extend(own);
+        vars.sort();
+        vars.dedup();
+        let mut args = vec![x.clone()];
+        for v in vars {
+            if let Some(value) = s(&v).filter(|e| *e != Expr::Var(v.clone())) {
+                args.extend([Expr::Var(v), value]);
+            }
+        }
+        if args.len() == 1 {
+            return None;
+        }
+        let mut kept = kept.borrow_mut();
+        kept.push(Expr::Op { op: "at".into(), args });
+        Some(Expr::Var(mark(kept.len() - 1)))
+    });
+    let kept = kept.into_inner();
+    if kept.is_empty() {
+        return e.substitute(s);
+    }
+    marked.substitute(&|v| match v.strip_prefix(" d").and_then(|k| k.parse::<usize>().ok()) {
+        Some(k) => kept.get(k).cloned(),
+        None => s(v),
+    })
+}
+
 /// 論理式の式に変数の置き換えをする（{点 | 条件} の点の変数は、中で外の同じ名前を隠す）
 pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
     let b = |g: &Formula| Box::new(substitute(g, s));
     match f {
         Formula::True | Formula::False => f.clone(),
-        Formula::Chain(c) => Formula::Chain(crate::parser::Chain { exprs: c.exprs.iter().map(|e| e.substitute(s)).collect(), ..c.clone() }),
-        Formula::Ne(a, c) => Formula::Ne(a.substitute(s), c.substitute(s)),
+        Formula::Chain(c) => Formula::Chain(crate::parser::Chain { exprs: c.exprs.iter().map(|e| put(e, s)).collect(), ..c.clone() }),
+        Formula::Ne(a, c) => Formula::Ne(put(a, s), put(c, s)),
         Formula::Not(a) => Formula::Not(b(a)),
         Formula::And(v) => Formula::And(v.iter().map(|g| substitute(g, s)).collect()),
         Formula::Or(v) => Formula::Or(v.iter().map(|g| substitute(g, s)).collect()),
@@ -2272,6 +2312,8 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     if !has_quantifier(f, sets) {
         return Ok((f.clone(), Vec::new()));
     }
+    let apart = vectors::split(f, params);
+    let f = apart.as_ref().unwrap_or(f);
     let near = approximated(f, params, opts, sets);
     // 「または」で分けると多すぎて描けない式になっていないか
     let heavy = |g: &Formula| resolve(g, &opts.coords, sets).is_ok_and(|g| opened_size(&g) > MOST_OPENED || dnf(&nnf(&g, false), MAX_CLAUSES).is_none());

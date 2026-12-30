@@ -128,9 +128,10 @@ fn verdict(kind: &str) -> Option<bool> {
     if ["調べた", "見積もり", "近似"].iter().any(|w| head.contains(w)) {
         return None;
     }
-    if head.starts_with("成り立つ（真）") {
+    // もう決めた数列の項・名前の行 a_0 = 1 は「式で決まる a_0 と同じ: 成り立つ（真）」
+    if head.starts_with("成り立つ（真）") || head.contains("と同じ: 成り立つ（真）") {
         Some(true)
-    } else if head.starts_with("成り立たない（偽）") || head.starts_with("いつでも成り立つ式ではありません（偽）") {
+    } else if head.starts_with("成り立たない（偽）") || head.starts_with("いつでも成り立つ式ではありません（偽）") || head.contains("なので、成り立たない（偽）") {
         Some(false)
     } else {
         None
@@ -183,7 +184,9 @@ fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> 
         let mut own = [text.to_string()];
         let _defs = crate::generic::install(src, &mut own, params).ok()?;
         let plot = crate::equation::compile_one(&own[0], params, space).ok()?;
-        verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()))
+        // もう決めた数列の項の行 a_0 = 1 の真偽は、注に書いてある
+        let told = crate::expand::notes().into_iter().find(|n| n.starts_with("式で決まる ")).and_then(|n| verdict(&n));
+        told.or_else(|| verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())))
     })
 }
 
