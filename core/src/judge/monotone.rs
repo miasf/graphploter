@@ -50,6 +50,11 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
         Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh, a) => a.iter().all(go),
         Expr::Call(Func::Tan, a) => a.iter().all(go) && always(&Expr::Call(Func::Cos, a.clone()), Rel::Gt),
         Expr::Call(Func::Ln | Func::Sqrt, a) => a.iter().all(go) && always(&a[0], Rel::Gt),
+        // −1 < u < 1
+        Expr::Call(Func::Asin | Func::Acos, a) => {
+            let from = |up: bool| Expr::Bin(if up { BinOp::Add } else { BinOp::Sub }, Box::new(Expr::Num(1.0)), Box::new(a[0].clone()));
+            a.iter().all(go) && always(&from(true), Rel::Gt) && always(&from(false), Rel::Gt)
+        }
         // 値がいつもちょうど 1 つの根で、縦の傾き F_y が 0 にならない（陰関数の定理）
         Expr::Binder { op, var, body, .. } if op == implicit::OP && var == implicit::SURE => {
             let Ok(slope) = crate::diff::diff(body, var) else { return false };

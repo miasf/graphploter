@@ -4,7 +4,8 @@
 //! - 指数が全部 0 以上の整数（底は 0 や負でもよい。$0^0=1$）。$n\in\mathbb N$ の $x^{n-1}$ も
 //! - 底が正（指数は実数でよい）
 //!
-//! のときだけ。割り算と、整数でない指数は、底が正と分かるときに限る。等しくなければ、偽とは言わずに「この道では言えない」
+//! のときだけ。$e^{i\pi w}$・$(-1)^w$・$i^w$・$\cos\pi w$（w は整数の文字の 1 次式）は、向きの角 $\pi w$ にまとめ、
+//! 角の差がいつも $2\pi$ の整数倍なら等しい。割り算と、整数でない指数は、底が正と分かるときに限る。等しくなければ、偽とは言わずに「この道では言えない」
 
 use crate::diff::{add, mul, neg};
 use crate::eval::Params;
@@ -15,6 +16,7 @@ use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Natural,
+    Whole,
     Positive,
     Real,
 }
@@ -22,6 +24,19 @@ enum Kind {
 struct Laws<'a> {
     letters: Vec<(String, Kind)>,
     params: &'a Params,
+}
+
+/// 向きの角（π を単位に）を指数に入れる、名前だけの底
+const TURN: &str = "#turn";
+
+/// ±1・±i
+fn unit(e: &Expr) -> bool {
+    match e {
+        Expr::Num(n) => n.abs() == 1.0,
+        Expr::Const(Constant::I) => true,
+        Expr::Neg(a) => unit(a),
+        _ => false,
+    }
 }
 
 /// 底と指数
@@ -52,12 +67,57 @@ impl Laws<'_> {
         }
     }
 
+    /// 整数の値の式か（負でもよい）
+    fn whole(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Num(n) => n.fract() == 0.0 && n.abs() < 1e9,
+            Expr::Var(v) => matches!(self.kind(v), Some(Kind::Natural | Kind::Whole)),
+            Expr::Neg(a) => self.whole(a),
+            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => self.whole(a) && self.whole(b),
+            _ => false,
+        }
+    }
+
+    /// $u=i\pi w$（`turned`）・$u=\pi w$ の $w$。$w$ が整数の文字の 1 次式（係数は分数）のときだけ
+    fn turns(&self, u: &Expr, turned: bool) -> Option<Expr> {
+        let named = u.rewrite(&|x| match x {
+            Expr::Const(Constant::I) => Some(Expr::Var("#i".into())),
+            Expr::Const(Constant::Pi) => Some(Expr::Var("#p".into())),
+            _ => None,
+        });
+        let mut w = crate::diff::diff(&named, "#p").ok()?;
+        if turned {
+            w = crate::diff::diff(&w, "#i").ok()?;
+        }
+        let unit = if turned { mul(Expr::Var("#p".into()), Expr::Var("#i".into())) } else { Expr::Var("#p".into()) };
+        let names: Vec<String> = self.letters.iter().map(|l| l.0.clone()).chain(["#p".into(), "#i".into()]).collect();
+        let plain = !w.uses_var("#p") && !w.uses_var("#i") && self.linear(&w).is_some();
+        (plain && crate::discrete::letters::proved(&named, &mul(unit, w.clone()), &names, &[], self.params)).then_some(w)
+    }
+
+    /// 整数の文字の 1 次式の、係数と定数項
+    fn linear(&self, w: &Expr) -> Option<Vec<Rat>> {
+        let mut out = Vec::new();
+        for (v, kind) in &self.letters {
+            if !w.uses_var(v) {
+                continue;
+            }
+            if !matches!(kind, Kind::Natural | Kind::Whole) {
+                return None;
+            }
+            out.push(super::rational(&crate::diff::diff(w, v).ok()?)?);
+        }
+        let zero = w.substitute(&|v| self.kind(v).map(|_| Expr::Num(0.0)));
+        out.push(super::rational(&zero)?);
+        Some(out)
+    }
+
     fn positive(&self, e: &Expr) -> bool {
         match e {
             Expr::Num(n) => *n > 0.0,
             Expr::Const(Constant::E | Constant::Pi) => true,
             Expr::Var(v) => match self.kind(v) {
-                Some(k) => k != Kind::Real,
+                Some(k) => matches!(k, Kind::Natural | Kind::Positive),
                 None => self.params.get(v).is_some_and(|c| c.im == 0.0 && c.re > 0.0),
             },
             Expr::Bin(BinOp::Add | BinOp::Mul | BinOp::Div, a, b) => self.positive(a) && self.positive(b),
@@ -83,6 +143,31 @@ impl Laws<'_> {
     /// $e^k$ を、底と指数の積に。法則が使えなければ None
     fn open(&self, e: &Expr, k: &Expr, out: &mut Factors) -> Option<()> {
         let whole = self.natural(k);
+        let turn = |w: Expr, out: &mut Factors| {
+            out.push((Expr::Var(TURN.into()), w));
+            Some(())
+        };
+        match e {
+            // 1・−1・i の整数乗は、指数が負でもよい
+            Expr::Bin(BinOp::Pow, a, p) if unit(a) && self.whole(p) && self.whole(k) => return self.open(a, &mul((**p).clone(), k.clone()), out),
+            Expr::Num(n) if *n == -1.0 && self.whole(k) => return turn(k.clone(), out),
+            Expr::Neg(a) if self.whole(k) => {
+                self.open(a, k, out)?;
+                return turn(k.clone(), out);
+            }
+            Expr::Const(Constant::I) if self.whole(k) => return turn(crate::diff::div(k.clone(), Expr::Num(2.0)), out),
+            Expr::Call(Func::Exp, u) if self.whole(k) => {
+                if let Some(w) = self.turns(&u[0], true) {
+                    return turn(mul(w, k.clone()), out);
+                }
+            }
+            Expr::Call(Func::Cos, u) if self.whole(k) => {
+                if let Some(w) = self.turns(&u[0], false).filter(|w| self.linear(w).is_some_and(|c| c.iter().all(Rat::is_int))) {
+                    return turn(mul(w, k.clone()), out);
+                }
+            }
+            _ => {}
+        }
         match e {
             Expr::Bin(BinOp::Mul, a, b) if whole || self.positive(a) && self.positive(b) => {
                 self.open(a, k, out)?;
@@ -119,7 +204,7 @@ impl Laws<'_> {
                 }
                 Some(())
             }
-            Expr::Num(_) | Expr::Neg(_) => None,
+            Expr::Num(_) => None,
             e if (whole && self.real(e)) || self.positive(e) => {
                 out.push((e.clone(), k.clone()));
                 Some(())
@@ -140,7 +225,12 @@ impl Laws<'_> {
             }
         }
         let names: Vec<String> = self.letters.iter().map(|l| l.0.clone()).collect();
-        Some(sums.iter().all(|(_, k)| crate::discrete::letters::proved(k, &Expr::Num(0.0), &names, &[], self.params)))
+        // 角の差は、係数がどれも偶数なら、いつも 2π の整数倍
+        let even = |k: &Expr| self.linear(k).is_some_and(|c| c.iter().all(|c| (c.clone() / Rat::from(2i64)).is_int()));
+        Some(sums.iter().all(|(b, k)| match b {
+            Expr::Var(v) if v == TURN => even(k),
+            _ => crate::discrete::letters::proved(k, &Expr::Num(0.0), &names, &[], self.params),
+        }))
     }
 }
 
@@ -156,7 +246,12 @@ fn derived(e: &Expr) -> Expr {
 fn raised(e: &Expr, names: &[(String, Kind)]) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
-        if let Expr::Bin(BinOp::Pow, _, k) = x {
+        let k = match x {
+            Expr::Bin(BinOp::Pow, _, k) => Some(&**k),
+            Expr::Call(Func::Exp, u) => u.first(),
+            _ => None,
+        };
+        if let Some(k) = k {
             found.set(found.get() || names.iter().any(|n| k.uses_var(&n.0)));
         }
         None
@@ -170,7 +265,8 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
         while let Formula::Quant { exists: false, var, range, body } = at {
             let above = |lo: &Expr, open: bool| super::rational(lo).is_some_and(|l| l > Rat::ZERO || l == Rat::ZERO && open);
             let kind = match range.as_deref() {
-                None | Some(SetE::Numbers('ℝ' | 'ℚ' | 'ℤ')) => Kind::Real,
+                None | Some(SetE::Numbers('ℤ')) => Kind::Whole,
+                Some(SetE::Numbers('ℝ' | 'ℚ')) => Kind::Real,
                 Some(SetE::Numbers('ℕ')) => Kind::Natural,
                 Some(SetE::Interval { lo, lo_open, .. }) if lo.infinity_sign().is_none() && above(lo, *lo_open) => Kind::Positive,
                 Some(SetE::Interval { .. }) => Kind::Real,
@@ -187,7 +283,7 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
             return None;
         }
         let laws = Laws { letters, params };
-        let sides: Vec<Expr> = exprs.iter().map(|e| derived(&super::induction::opened(e))).collect();
+        let sides: Vec<Expr> = exprs.iter().map(|e| super::monotone::exponentials(&derived(&super::induction::opened(e)))).collect();
         Some(sides.windows(2).all(|w| laws.same(&w[0], &w[1]) == Some(true)))
     };
     go() == Some(true)

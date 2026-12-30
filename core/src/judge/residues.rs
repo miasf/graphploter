@@ -170,8 +170,16 @@ impl<'a> Reader<'a> {
                 let c = a.iter().filter(|x| !x.uses_var(self.name)).try_fold(0, |g, x| Some(gcd(g, self.value(x, n)?.whole()?)))?;
                 Q(a.iter().filter(|x| x.uses_var(self.name)).try_fold(c, |g, x| Some(gcd(g, if c == 0 { self.value(x, n)?.whole()? } else { self.rest(x, n, c)? })))?, 1)
             }
+            Expr::Call(Func::NCr, a) if a.len() == 2 => {
+                let (n, k) = (self.value(&a[0], n)?.whole()?, self.value(&a[1], n)?.whole()?);
+                if k < 0 || n >= 0 && k > n {
+                    return Some(Q(0, 1));
+                }
+                let v = crate::special::whole_binomial(u64::try_from(n).ok()?, u64::try_from(k).ok().filter(|k| *k <= 2000)?)?;
+                Q(i128::try_from(v).ok().filter(|v| *v < 1 << 100)?, 1)
+            }
             // 整数の引数で整数になる関数（小数でちょうど表せる大きさだけ）
-            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol), a) => {
+            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::LegendreSymbol), a) => {
                 let x = a.iter().map(|x| Some(num_complex::Complex64::new(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as f64, 0.0))).collect::<Option<Vec<_>>>()?;
                 let v = f.call(&x);
                 (v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 9e15).then_some(Q(v.re as i128, 1))?

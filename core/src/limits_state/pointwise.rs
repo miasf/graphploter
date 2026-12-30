@@ -191,7 +191,7 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
     if matches!(set, SetE::Numbers('ℕ')) {
         let up = SetE::Interval { lo: Expr::Num(1.0), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true };
         let wide = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(up)), body: body.clone() };
-        return judged(&wide, params).filter(|t| t.starts_with("成り立つ（真）"));
+        return judged(&wide, params).filter(|t| t.starts_with("成り立つ（真）")).or_else(|| numbered_miss(var, body, params));
     }
     let Formula::Chain(chain) = &**body else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
@@ -212,6 +212,10 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
     let holds = format!("成り立つ（真）。{}どの {x} でも", if range.is_some() { "範囲の" } else { "" });
     let (lo, hi) = interval(set, params, 0)?;
     let letter = [LETTER.to_string()];
+    // 対数・累乗・指数・階乗の、増え方の順番で
+    if super::growth::is_zero(other, params) && super::growth::vanishes(whole, &lo, &hi, params) {
+        return Some(holds);
+    }
     // ベキ級数の展開は、微分方程式と 0 での値で
     if super::taylor::shown(whole, other, &lo, &hi, params) {
         return Some(holds);
@@ -232,8 +236,24 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
         // 範囲ごとの値が出なくても、1 点で違えば偽
         let ends = [&lo, &hi].map(|e| e.as_ref().filter(|e| e.1).map(|e| e.0.clone()));
         let inside = between(lo.as_ref().map(|e| &e.0), hi.as_ref().map(|e| &e.0)).map_or_else(|_| Vec::new(), Vec::from);
-        return inside.into_iter().chain(ends.into_iter().flatten()).find_map(|at| {
+        // 様子の変わりやすい 0・±1 と、その間の 1/2 も
+        let usual = [Term::zero(), Term::one(), Term::int(-1), Term::rat(1, 2)].into_iter().filter(|t| {
+            let here = Range { lo: Some((t.clone(), true)), hi: Some((t.clone(), true)), state: None };
+            matches!(meeting(&here, &lo, &hi), Ok(Some(_)))
+        });
+        return inside.into_iter().chain(ends.into_iter().flatten()).chain(usual).find_map(|at| {
             let here = |e: &Expr| crate::judge::closed::expr(&at).map(|p| e.substitute(&|v| (v == LETTER).then(|| p.clone())));
+            // 極限の値が無い点
+            if let (true, Some(s)) = (limit_of(whole), exceptions::state_at(whole, &crate::judge::closed::expr(&at)?, params)) {
+                if valueless(&s) {
+                    let right = match super::eval::of_expr(&here(other)?, params, super::eval::WORK).0 {
+                        Ok(State::Value(v)) if v.is_number() => super::number(&v),
+                        _ => return None,
+                    };
+                    let [a, b] = if swapped { [right, s.told()] } else { [s.told(), right] };
+                    return Some(format!("成り立たない（偽）。反例: {x} = {}（左 {a}、右 {b}）", super::number(&at)));
+                }
+            }
             let value = |e: &Expr| match super::eval::of_expr(&here(e)?, params, super::eval::WORK).0 {
                 Ok(State::Value(v)) if v.is_number() => Some(v),
                 _ => None,
@@ -280,6 +300,33 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
         }
     }
     (!unsettled).then_some(holds)
+}
+
+/// 番号の文 $\forall k\in\mathbb N\ \lim_{x\to\infty}\frac{e^x}{x^k}=0$ の反例を、小さい番号で
+fn numbered_miss(var: &str, body: &Formula, params: &Params) -> Option<String> {
+    let Formula::Chain(chain) = body else { return None };
+    let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
+    if !limit_of(l) && !limit_of(r) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let [l, r] = [l, r].map(|e| crate::views::with_members(&defs, params, e).substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into()))));
+    (1..=3).find_map(|k| {
+        let at = Expr::Num(f64::from(k));
+        let [a, b] = [exceptions::state_at(&l, &at, params)?, exceptions::state_at(&r, &at, params)?];
+        let miss = match (&a, &b) {
+            (State::Value(p), State::Value(q)) => super::apart(&sub(p.clone(), q.clone())).is_some(),
+            (State::Value(_), s) | (s, State::Value(_)) => valueless(s),
+            _ => false,
+        };
+        let told = |s: &State| if let State::Value(v) = s { super::number(v) } else { s.told() };
+        miss.then(|| format!("成り立たない（偽）。反例: {} = {k}（左 {}、右 {}）", crate::expand::screen_name(var), told(&a), told(&b)))
+    })
+}
+
+/// 1 つの極限の式か
+fn limit_of(e: &Expr) -> bool {
+    matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim"))
 }
 
 /// 有界な振動 $\sin u$・$\cos u$（u は実数）を掛けた項ばかりで、残りの因子が全部 0 に近づくか（$\frac{\sin nx}n\to0$。はさみうち）

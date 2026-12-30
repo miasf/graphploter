@@ -422,7 +422,28 @@ fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Opti
                 all.push((name.clone(), v));
                 return Some(Expr::Var(name));
             }
-            let out = letters.iter().zip(&props).filter(|(_, p)| p.has(Props::POSITIVE)).find_map(|(l, _)| super::families::scaled(x, &l.name, letters, &props, params))?;
+            // 領域の積分は、文字を 1 つずつ外へ（残らなければ、数の領域）
+            if matches!(x, Expr::Op { op, .. } if op == "intset") {
+                let mut now = x.clone();
+                let mut front: Vec<Expr> = Vec::new();
+                for (l, _) in letters.iter().zip(&props).filter(|(l, p)| p.has(Props::POSITIVE) && x.uses_var(&l.name)) {
+                    let Expr::Bin(BinOp::Mul, size, rest) = super::families::stretched(&now, &l.name, letters, &props, params)? else { return None };
+                    front.push(*size);
+                    now = *rest;
+                }
+                if front.is_empty() || letters.iter().any(|l| now.uses_var(&l.name)) {
+                    return None;
+                }
+                turned.set(true);
+                return Some(front.into_iter().fold(now, |e, f| Expr::Bin(BinOp::Mul, Box::new(f), Box::new(e))));
+            }
+            let mut now = x.clone();
+            for (l, _) in letters.iter().zip(&props).filter(|(_, p)| p.has(Props::REAL)) {
+                now = super::families::shifted(&now, &l.name, letters, &props, params).unwrap_or(now);
+            }
+            let moved = now != *x;
+            let out = letters.iter().zip(&props).filter(|(_, p)| p.has(Props::POSITIVE)).find_map(|(l, _)| super::families::scaled(&now, &l.name, letters, &props, params));
+            let out = out.or(moved.then_some(now))?;
             turned.set(true);
             Some(out)
         });

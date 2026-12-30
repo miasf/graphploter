@@ -1299,7 +1299,7 @@ fn tree(c: &mut Converter, bind: &[(String, Term)], f: &Formula, atoms: &mut Vec
 }
 
 /// 「かつ」と大小だけでできた条件を、関係の連鎖の並びに。集合 (x, y) ∈ D・D ∩ E・[0, 1] × [0, 2] は、定義の条件を開く。ほかの形（∪ など）は None
-pub(super) fn conditions(f: &Formula, depth: usize) -> Option<Vec<Expr>> {
+pub(crate) fn conditions(f: &Formula, depth: usize) -> Option<Vec<Expr>> {
     if depth > 16 {
         return None;
     }

@@ -8,6 +8,7 @@
 
 pub(crate) mod algebra;
 pub(crate) mod bounds;
+mod binomials;
 mod build;
 pub(crate) mod closed;
 mod each;
@@ -35,6 +36,7 @@ mod formulas;
 mod fractions;
 mod general_terms;
 pub(crate) mod holes;
+mod logarithms;
 mod monotone;
 mod presburger;
 mod pierced;
@@ -53,6 +55,7 @@ mod simplify;
 mod subgroups;
 mod tails;
 mod triangles;
+mod turns;
 mod instances;
 mod signs;
 mod unique;
@@ -524,9 +527,24 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note(signs::LEVEL);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
-    if crate::expand::isolated(|| powers::shown(f, params)) {
+    let sure = !rounded_numbers(f);
+    if sure && crate::expand::isolated(|| powers::shown(f, params)) {
         crate::expand::add_note("両辺を底の累乗の積に直すと、底ごとの指数が等しくなることを確かめました");
         return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if sure && crate::expand::isolated(|| binomials::shown(f, params)) {
+        crate::expand::add_note("二項係数を階乗に直した式が同じで、条件の下でどの二項係数も 0 ≤ 下の数 ≤ 上の数であることを確かめました");
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    // 円周を等分した点の和は 0
+    if let Some((t, shown)) = crate::expand::isolated(|| known(&turns::closed(f, params).filter(|_| sure)?, params)) {
+        crate::expand::add_note("公比が 1 でない等比の和で、ちょうど 1 周の整数倍を回るので、和は 0");
+        return Some((Answer::Known(t, shown), reached()));
+    }
+    // 対数の和と差だけの不等式は、対数の無い文で
+    if let Some((t, shown)) = crate::expand::isolated(|| known(&logarithms::cleared(f, params).filter(|_| sure)?, params)) {
+        crate::expand::add_note("対数の中がどれも正なので、対数の和を積の対数に直して比べました");
+        return Some((Answer::Known(t, shown), reached()));
     }
     if let Some(found) = crate::expand::isolated(|| pierced::decide(f, params)) {
         crate::expand::add_note("抜いた点の両側の区間に分けて確かめました");
@@ -892,6 +910,16 @@ fn integers_only(s: &SetE) -> bool {
     }
 }
 
+/// 書いた値そのものと言えない数（倍精度に収まらない整数など）が入っているか。式の形だけを比べる道は、この文を受けない
+fn rounded_numbers(f: &Formula) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = f.rewrite_exprs(&|e| {
+        found.set(found.get() || matches!(e, Expr::Num(v) if !v.is_infinite() && crate::expand::clipped_number(*v)));
+        None
+    });
+    found.get()
+}
+
 /// ∀ と条件の下の、いちばん中の文を `new` に替える
 fn with_core(f: &Formula, new: &Formula) -> Formula {
     match f {
@@ -1177,12 +1205,22 @@ impl Search<'_> {
                         return None;
                     }
                     let (h, exists, names) = put(f, at, &c)?;
+                    // 範囲の外の値（ℕ の 0・−1）は、調べた数に入れない
+                    if !exists && outside(f, at, &c, self.params) {
+                        continue;
+                    }
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
                     near::reset();
                     let got = match crate::expand::isolated(|| numbers(&h, self.params)) {
                         Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
                         None => attempt(&h, self.params, TRY_WORK, &[true, false]),
+                    };
+                    // 複素数の値の等式は、値の差の大きさで
+                    let got = match got {
+                        Some(Tried { truth: Some(_), .. }) => got,
+                        _ if !exists && at == 0 && names.len() == depth && crate::expand::isolated(|| near::apart(&h, self.params)) => Some(Tried { truth: Some(false), used: Vec::new() }),
+                        _ => got,
                     };
                     self.left -= algebra::used() - before + TRY_WORK / 60;
                     // その数では読めない（a_0 の無い数列の n = 0 など）なら、次の数へ
@@ -1342,6 +1380,28 @@ fn candidates(f: &Formula, at: usize, pair: bool, params: &Params) -> Vec<Vec<Ex
         return (0..=120).flat_map(|k| if k == 0 { vec![0.0] } else { vec![k as f64, -(k as f64)] }).map(|k| vec![num(k)]).collect();
     }
     reals.iter().map(|(a, b)| vec![part(*a, *b)]).collect()
+}
+
+/// at 番目からの変数に入れる値が、その範囲に入らないと分かるか
+fn outside(f: &Formula, at: usize, values: &[Expr], params: &Params) -> bool {
+    let mut g = f;
+    let mut k = 0;
+    while let Formula::Quant { range, body, .. } = g {
+        if k >= at {
+            let Some(v) = values.get(k - at) else { return false };
+            let gone = |s: &SetE| match (s, v) {
+                (SetE::Numbers('ℕ'), Expr::Num(v)) => *v < 1.0,
+                (SetE::Numbers(_), _) => false,
+                (s, v) => crate::expand::isolated(|| crate::belongs::holds(&Formula::In(v.clone(), s.clone()), params)) == Some(false),
+            };
+            if range.as_deref().is_some_and(gone) {
+                return true;
+            }
+        }
+        k += 1;
+        g = body;
+    }
+    false
 }
 
 /// 範囲の点の成分の数

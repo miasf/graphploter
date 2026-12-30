@@ -167,6 +167,13 @@ impl Walk<'_> {
                 self.walk(b)?;
                 self.power(a, b)
             }
+            // n 乗根 a^{1/n}
+            Expr::Call(Func::Surd, args) if args.len() == 2 => {
+                self.walk(&args[0])?;
+                self.walk(&args[1])?;
+                self.positive(&args[0])?;
+                self.unbounded(&Expr::Bin(BinOp::Div, Box::new(Expr::Call(Func::Ln, vec![args[0].clone()])), Box::new(args[1].clone())))
+            }
             Expr::Call(f, args) => {
                 let [u] = args.as_slice() else { return None };
                 self.walk(u)?;

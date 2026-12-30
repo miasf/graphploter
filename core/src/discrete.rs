@@ -31,7 +31,7 @@ pub(crate) mod complex_letters;
 pub(crate) mod complex_fractions;
 mod complex_points;
 mod congruence;
-mod counting;
+pub(crate) mod counting;
 pub(crate) use complex_letters::complex_text;
 pub(crate) mod delta;
 pub(crate) mod fractional;

@@ -26,6 +26,29 @@ pub(super) fn told() {
     }
 }
 
+/// 文字の残っていない等式が、複素数の値で見て、丸めでは説明できないほど違うか
+pub(super) fn apart(f: &crate::parser::Formula, params: &Params) -> bool {
+    use crate::parser::Formula;
+    let c = match f {
+        Formula::Chain(c) => c,
+        // 前提が真と分かるときだけ、結論を比べる
+        Formula::Implies(given, then) => return crate::belongs::holds(given, params) == Some(true) && apart(then, params),
+        _ => return false,
+    };
+    if c.rels.iter().any(|r| *r != Rel::Eq) {
+        return false;
+    }
+    let value = |e: &Expr| -> Option<num_complex::Complex64> {
+        // 極限・∞ までの和など、近似の値になる式は、ここでは見ない
+        let (Ok(e), false) = crate::expand::expand_exactly(e, params) else { return None };
+        let mut out = [num_complex::Complex64::default()];
+        Program::compile_with(&e, &[], params).ok()?.eval_batch(&[], &mut out);
+        out[0].is_finite().then_some(out[0])
+    };
+    let Some(v) = c.exprs.iter().map(value).collect::<Option<Vec<_>>>() else { return false };
+    v.windows(2).any(|w| (w[0] - w[1]).norm() > APART * (1.0 + w[0].norm() + w[1].norm()))
+}
+
 /// 並んだ関係の真偽。近い値が 1 つでもあって、それで決まるなら None
 pub(super) fn decide(rels: &[Rel], sides: &[Expr], params: &Params) -> Option<bool> {
     let value = |e: &Expr| -> Option<f64> {

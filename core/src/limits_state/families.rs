@@ -24,7 +24,7 @@ use crate::parser::{BinOp, Expr};
 const ROOT: &str = "#s";
 
 /// 1 次式 `t` の、文字の範囲での符号（どこでも正なら 1、どこでも負なら −1）
-fn sign_everywhere(t: &Term, letters: &[Letter]) -> Option<i32> {
+pub(super) fn sign_everywhere(t: &Term, letters: &[Letter]) -> Option<i32> {
     let t = crate::exact::commands::expand(t);
     let parts = if let Term::Add(v) = t { v } else { vec![t] };
     // 下限と上限（None は無限大）と、その値をとるか
@@ -120,16 +120,25 @@ pub(super) fn closed(e: &Expr, letters: &[Letter], props: &[Props], params: &Par
         return None;
     }
     let defs = crate::expand::current_defs();
+    let whole_line = lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1);
     let read = |e: &Expr, inner: bool| {
         let mut c = Converter::new(&defs, params);
         for (l, p) in letters.iter().zip(props) {
             c.hold(&l.name, Term::Sym(l.name.clone()), *p);
         }
-        if inner {
+        if inner && whole_line {
+            c.hold(var, Term::Sym(var.clone()), Props::REAL);
+        } else if inner {
             c.hold(var, Term::Sym(var.clone()), Props::POSITIVE);
         }
         c.term(e).ok()
     };
+    if whole_line {
+        let t = read(body, true)?;
+        if let Some(v) = bell(&t, var, letters, props) {
+            return Some(v);
+        }
+    }
     if let Some(v) = waved(&read(body, true)?, var, (lo.infinity_sign(), read(lo, false), hi.infinity_sign()), letters, props) {
         return Some(v);
     }
@@ -203,6 +212,99 @@ fn turned(t: &Term, x: &str, letters: &[Letter]) -> Option<Term> {
     let gamma = |t: Term| call(Func::Gamma, vec![crate::exact::commands::expand(&t)]);
     front.extend([Term::rat(1, 2), gamma(a.clone()), gamma(b.clone()), pow(gamma(add(vec![a, b])), Term::int(-1))]);
     Some(mul(front))
+}
+
+/// $\int_{-\infty}^\infty P(x)\,e^{-\alpha x^2+\beta x+\gamma}dx$（P は多項式、$\alpha>0$）。P が定数なら $\cos(kx+\varphi)$・$\sin(kx+\varphi)$ を掛けた形も。
+/// $x=u+\frac\beta{2\alpha}$ と平方完成して、$\int u^{2j}e^{-\alpha u^2}du=\Gamma(j+\frac12)\,\alpha^{-j-\frac12}$ の和にする
+fn bell(t: &Term, x: &str, letters: &[Letter], props: &[Props]) -> Option<Term> {
+    let expand = crate::exact::commands::expand;
+    let own = Term::Sym(x.into());
+    // x の多項式の、次数ごとの係数（4 次まで）
+    let graded = |t: &Term| -> Option<Vec<Term>> {
+        let mut out = vec![Vec::new(); 5];
+        let t = expand(t);
+        for piece in if let Term::Add(v) = t { v } else { vec![t] } {
+            let (with, without): (Vec<Term>, Vec<Term>) = if let Term::Mul(v) = piece { v } else { vec![piece] }.into_iter().partition(|f| uses(f, x));
+            let k = match with.as_slice() {
+                [] => 0,
+                [f] if *f == own => 1,
+                [Term::Pow(b, e)] if **b == own => (1..=4usize).find(|k| **e == Term::int(*k as i64))?,
+                _ => return None,
+            };
+            out[k].push(mul(without));
+        }
+        Some(out.into_iter().map(add).collect())
+    };
+    let known = assumed(letters, props);
+    let one = |t: &Term| -> Option<Term> {
+        let (mut front, mut index, mut wave) = (Vec::new(), Vec::new(), None);
+        for f in if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] } {
+            match &f {
+                Term::Pow(b, e) if **b == Term::Atom(Atom::E) => index.push((**e).clone()),
+                Term::Fn(g @ (Func::Cos | Func::Sin), u) if wave.is_none() && uses(&f, x) => wave = Some((*g, graded(u.first()?)?)),
+                _ => front.push(f),
+            }
+        }
+        let q = graded(&add(index))?;
+        let a = neg(q[2].clone());
+        if !q[3].is_zero() || !q[4].is_zero() || sign(&a, &known) != Sign::Pos {
+            return None;
+        }
+        let quarter = mul(vec![Term::rat(1, 4), pow(a.clone(), Term::int(-1))]);
+        let middle = mul(vec![Term::int(2), q[1].clone(), quarter.clone()]);
+        let raise = |t: Term| pow(Term::Atom(Atom::E), expand(&t));
+        let p = graded(&mul(front))?;
+        let square = |t: &Term| pow(t.clone(), Term::int(2));
+        let area = |j: i64| mul(vec![call(Func::Gamma, vec![Term::rat(j + 1, 2)]), pow(a.clone(), Term::rat(-(j + 1), 2))]);
+        if let Some((g, u)) = wave {
+            if p[1..].iter().chain(&u[2..]).any(|c| !c.is_zero()) || !crate::exact::assume::is_real(&u[1], &known) || !crate::exact::assume::is_real(&q[1], &known) {
+                return None;
+            }
+            let size = raise(add(vec![q[0].clone(), mul(vec![add(vec![square(&q[1]), neg(square(&u[1]))]), quarter])]));
+            let turn = call(g, vec![add(vec![mul(vec![u[1].clone(), middle]), u[0].clone()])]);
+            return Some(mul(vec![p[0].clone(), area(0), size, turn]));
+        }
+        let mut sum = Vec::new();
+        for (k, c) in p.iter().enumerate().filter(|(_, c)| !c.is_zero()) {
+            let mut choose = 1i64;
+            for j in 0..=k {
+                if j % 2 == 0 {
+                    let rest = if j == k { Term::one() } else { pow(middle.clone(), Term::int((k - j) as i64)) };
+                    sum.push(mul(vec![c.clone(), Term::int(choose), rest, area(j as i64)]));
+                }
+                choose = choose * (k - j) as i64 / (j as i64 + 1);
+            }
+        }
+        Some(mul(vec![raise(add(vec![q[0].clone(), mul(vec![square(&q[1]), quarter])])), add(sum)]))
+    };
+    one(t).or_else(|| if let Term::Add(v) = expand(t) { v.iter().map(one).collect::<Option<Vec<_>>>().map(add) } else { None })
+}
+
+/// 実数全体の積分の平行移動: $f(x-a)$ の形なら、文字 `a` を 0 にしてよい
+pub(super) fn shifted(e: &Expr, a: &str, letters: &[Letter], props: &[Props], params: &Params) -> Option<Expr> {
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    let [lo, hi] = args.as_slice() else { return None };
+    if op != "int" || lo.infinity_sign() != Some(-1) || hi.infinity_sign() != Some(1) || !body.uses_var(a) || letters.iter().any(|l| l.name == *var) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut known = assumed(letters, props);
+    known.set(var, Props::REAL);
+    let read = |e: &Expr| {
+        let mut c = Converter::new(&defs, params);
+        for (l, p) in letters.iter().zip(props) {
+            c.hold(&l.name, Term::Sym(l.name.clone()), *p);
+        }
+        c.hold(var, Term::Sym(var.clone()), Props::REAL);
+        c.term(e).ok().filter(|t| !t.has_division_by_zero())
+    };
+    let still = body.substitute(&|v| (v == a).then_some(Expr::Num(0.0)));
+    let g = read(&still)?;
+    let fits = [BinOp::Add, BinOp::Sub].into_iter().any(|way| {
+        let moved = body.substitute(&|v| (v == var).then(|| Expr::Bin(way, Box::new(Expr::Var(var.clone())), Box::new(Expr::Var(a.into())))));
+        read(&moved).is_some_and(|h| h == g || matches!(vanish::decide(&crate::exact::commands::expand(&add(vec![h, neg(g.clone())])), &known, &[], &Params::new()), vanish::Zero::Always(false)))
+    });
+    fits.then(|| Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(still) })
 }
 
 /// $\int\frac{C\cos kx}{x^2+c}dx$（実数全体か、$x\ge0$）
@@ -352,6 +454,13 @@ pub(super) fn level(t: &Term) -> Term {
             t => t.clone(),
         }
     }
+    // 正の定数の積の累乗は、因子ごとに: √(2π) = √2 √π
+    let t = &walk(t, &mut |t| {
+        let Term::Pow(b, e) = t else { return None };
+        let Term::Mul(v) = &**b else { return None };
+        let positive = |t: &Term| matches!(t, Term::Atom(Atom::Pi | Atom::E)) || t.as_rat().is_some_and(|q| num::sign(q) > 0);
+        v.iter().all(positive).then(|| mul(v.iter().map(|t| pow(t.clone(), (**e).clone())).collect()))
+    });
     let t = &walk(t, &mut |t| {
         let Term::Pow(b, e) = t else { return None };
         let q = b.as_rat().filter(|q| num::sign(q) > 0 && !q.is_int() || **q > Rat::ONE)?;
@@ -418,6 +527,87 @@ pub(super) fn level(t: &Term) -> Term {
         let at = |k: i64| add(vec![rest.clone(), Term::Num(low.clone() + Rat::from(k))]);
         Some(mul((0..steps).map(at).chain([call(Func::Gamma, vec![at(0)])]).collect()))
     })
+}
+
+/// 領域の積分の相似変換: 座標ごとに $x=a^ju$ と伸ばして、正の文字 `a` を積分の外へ
+/// （$\iint_{x^2/a^2+y^2/b^2\le1}dxdy=a\iint_{u^2+y^2/b^2\le1}du\,dy$）
+pub(super) fn stretched(e: &Expr, a: &str, letters: &[Letter], props: &[Props], params: &Params) -> Option<Expr> {
+    let Expr::Op { op, args } = e else { return None };
+    let (Expr::Tuple(point), Some(body)) = (args.first()?, args.last()) else { return None };
+    let names: Vec<String> = point.iter().map(|p| if let Expr::Var(v) = p { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
+    if op != "intset" || args.len() < 3 || names.len() > 3 || !e.uses_var(a) || letters.iter().any(|l| names.contains(&l.name)) {
+        return None;
+    }
+    // 条件を、0 と比べる式に
+    let mut gaps: Vec<Expr> = Vec::new();
+    for c in &args[1..args.len() - 1] {
+        let rows = match c {
+            Expr::Op { op, .. } if op.starts_with("mode:d_") => continue,
+            Expr::Op { op, .. } if op.starts_with("rel:") => vec![c.clone()],
+            Expr::Cond(f) => crate::exact::multiple::conditions(f, 0)?,
+            _ => return None,
+        };
+        for row in rows {
+            let Expr::Op { op, args } = row else { return None };
+            if !op.strip_prefix("rel:")?.chars().all(|r| matches!(r, '<' | '≤' | '>' | '≥')) {
+                return None;
+            }
+            gaps.extend(args.windows(2).map(|w| Expr::Bin(BinOp::Sub, Box::new(w[0].clone()), Box::new(w[1].clone()))));
+        }
+    }
+    let defs = crate::expand::current_defs();
+    let at_one = |e: &Expr| e.substitute(&|v| (v == a).then_some(Expr::Num(1.0)));
+    let read = |e: &Expr| {
+        let mut c = Converter::new(&defs, params);
+        for (l, p) in letters.iter().zip(props).filter(|(l, _)| l.name != a) {
+            c.hold(&l.name, Term::Sym(l.name.clone()), *p);
+        }
+        c.hold(ROOT, Term::Sym(ROOT.into()), Props::POSITIVE);
+        for n in &names {
+            c.hold(n, Term::Sym(n.clone()), Props::REAL);
+        }
+        c.term(e).ok().filter(|t| !t.has_division_by_zero())
+    };
+    let root = Term::Sym(ROOT.into());
+    // h = sᵐ g の m
+    let index = |h: &Term, g: &Term| -> Option<i64> {
+        if g.is_zero() {
+            return h.is_zero().then_some(0);
+        }
+        let put = |t: &Term, turn: i64| -> Option<f64> {
+            let mut t = subst_checked(t, ROOT, &Term::int(3)).ok()?;
+            for (n, k) in names.iter().zip(1i64..) {
+                t = subst_checked(&t, n, &Term::rat(k + turn, 2 * k.unsigned_abs() + 5)).ok()?;
+            }
+            for (l, k) in letters.iter().filter(|l| l.name != a).zip(1i64..) {
+                t = subst_checked(&t, &l.name, &Term::int(k)).ok()?;
+            }
+            Some(ball::value(&t, 64).ok()?.to_f64().0)
+        };
+        let m = (0..3).find_map(|turn| Some((put(h, turn)? / put(g, turn)?).abs().ln() / 3f64.ln()).filter(|m| m.is_finite()))?;
+        let k = m.round();
+        if (m - k).abs() > 1e-9 || k.abs() > 40.0 {
+            return None;
+        }
+        let gap = add(vec![h.clone(), neg(mul(vec![g.clone(), pow(root.clone(), Term::int(k as i64))]))]);
+        vanish::vanishes(&crate::exact::commands::expand(&gap)).then_some(k as i64)
+    };
+    let steps = [0i64, 2, 1, -2, -1];
+    let ones: Vec<Term> = gaps.iter().chain([body]).map(|e| read(&at_one(e))).collect::<Option<_>>()?;
+    for code in 0..steps.len().pow(names.len() as u32) {
+        let by: Vec<i64> = (0..names.len()).map(|k| steps[code / steps.len().pow(k as u32) % steps.len()]).collect();
+        let moved = |e: &Expr| {
+            let e = e.substitute(&|v| (v == a).then(|| power(Expr::Var(ROOT.into()), 2.0)));
+            let e = e.substitute(&|v| names.iter().position(|n| n == v).map(|k| Expr::Bin(BinOp::Mul, Box::new(power(Expr::Var(ROOT.into()), by[k] as f64)), Box::new(Expr::Var(v.into())))));
+            read(&e).map(|t| pulled(&t))
+        };
+        let Some(all) = gaps.iter().chain([body]).zip(&ones).map(|(e, g)| index(&moved(e)?, g)).collect::<Option<Vec<i64>>>() else { continue };
+        let m = all.last()? + by.iter().sum::<i64>();
+        let rest = Expr::Op { op: op.clone(), args: args.iter().map(|e| if let Expr::Cond(f) = e { Expr::Cond(Box::new(f.rewrite_exprs(&|e| matches!(e, Expr::Var(v) if v == a).then_some(Expr::Num(1.0))))) } else { at_one(e) }).collect() };
+        let half = Expr::Bin(BinOp::Div, Box::new(Expr::Num(m as f64)), Box::new(Expr::Num(2.0)));
+        return Some(Expr::Bin(BinOp::Mul, Box::new(Expr::Bin(BinOp::Pow, Box::new(Expr::Var(a.into())), Box::new(half))), Box::new(rest)));
+    }
+    None
 }
 
 fn power(b: Expr, k: f64) -> Expr {

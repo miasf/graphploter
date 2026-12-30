@@ -415,3 +415,116 @@ fn waves_wallis_and_derivative_rules() {
         ],
     );
 }
+
+/// 対数・累乗・指数・階乗の、増え方の順番（指数に文字が残る極限）
+#[test]
+fn orders_of_growth_with_letters() {
+    check(
+        &[
+            "@forall(a∈(0,∞)) @lim(x,∞) (ln(x))/(x^(a))=0",
+            "@forall(a∈(0,∞)) @lim(x,0,1) x^(a)ln(x)=0",
+            "@forall(a∈(1,∞)) @lim(n,∞) n/(a^(n))=0",
+            "@forall(a∈(0,1)) @lim(n,∞) n^(3)a^(n)=0",
+            "@forall(k∈ℕ) @lim(x,∞) (x^(k))/(e^(x))=0",
+        ],
+        &[
+            "@forall(a∈[0,∞)) @lim(x,∞) (ln(x))/(x^(a))=0",
+            "@forall(a) @lim(x,∞) x^(-a)=0",
+            "@forall(a∈(0,∞)) @lim(n,∞) n/(a^(n))=0",
+            "@forall(k∈ℕ) @lim(x,∞) (e^(x))/(x^(k))=0",
+            "@forall(x) @lim(n,∞) sin(n x)=0",
+        ],
+    );
+    not_true(&["@forall(a∈(0,∞)) @lim(x,∞) (x^(-a))/(a-1)=0"]);
+}
+
+/// 楕円・楕円体の上の積分を、座標ごとに伸ばして。n 乗根の極限も
+#[test]
+fn regions_stretched_by_letters() {
+    check(
+        &[
+            "@forall(a∈(0,∞)) @forall(b∈(0,∞)) @intset((x,y),(x^2)/(a^2)+(y^2)/(b^2)<=1; {d_x},{d_y})(1)=pi a b",
+            "@forall(a∈(0,∞)) @forall(b∈(0,∞)) @intset((x,y),(x^2)/(a^2)+(y^2)/(b^2)<=1; {d_x},{d_y})(x^2)=(pi a^(3) b)/4",
+            "@forall(a∈(0,∞)) @intset((x,y),x^2+y^2<=a; {d_x},{d_y})(1)=pi a",
+            "@forall(a∈(0,∞)) @lim(n,∞) surd(a,n)=1",
+        ],
+        &[
+            "@forall(a∈(0,∞)) @forall(b∈(0,∞)) @intset((x,y),(x^2)/(a^2)+(y^2)/(b^2)<=1; {d_x},{d_y})(1)=2pi a b",
+            "@forall(a∈(0,∞)) @intset((x,y),x^2+y^2<=a; {d_x},{d_y})(1)=pi a^2",
+            "@forall(a∈[0,∞)) @lim(n,∞) surd(a,n)=1",
+        ],
+    );
+}
+
+/// 大きい二項係数を、小数の丸めで違う値にしない（2^53 の近くで「偽」と言っていた）
+#[test]
+fn large_binomials_are_exact() {
+    check(
+        &[
+            "@forall(n∈ℕ) @forall(k∈ℕ) k<=n⇒ nCr(n+1,k) = nCr(n,k) + nCr(n,k-1)",
+            "@forall(n∈ℕ) @forall(k∈ℕ) k<=n⇒ nCr(n,k) = nCr(n,n-k)",
+            "@forall(n∈ℕ) @forall(k∈ℕ) k<=n⇒k nCr(n,k) =n nCr(n-1,k-1)",
+        ],
+        &["@forall(n∈ℕ) @forall(k∈ℕ) k<=n⇒ nCr(n+1,k) = nCr(n,k) + nCr(n,k+1)"],
+    );
+    not_true(&["@forall(n∈ℕ) nCr(n+1,20) = nCr(n,20) + nCr(n,19)+1"]);
+}
+
+/// 複素数の値の等式。範囲の外の番号を「調べた」と数えない
+#[test]
+fn complex_values_at_every_index() {
+    check(
+        &[
+            "@forall(n∈ℤ) e^(i pi n)=(-1)^(n)",
+            "@forall(n∈ℤ) e^(2 i pi n)=1",
+            "@forall(n∈ℕ) i^(2n)=(-1)^(n)",
+            "@forall(n∈ℤ) cos (pi n)=(-1)^(n)",
+            "@forall(n∈ℤ∩[2,∞)) @sum(k,0,n-1) e^((2pi i k)/(n))=0",
+            "@forall(n∈ℤ∩[2,∞)) @sum(k,1,n) cos((2pi k)/(n))=0",
+            // 「ならば」の前提が偽の組を、反例にしない
+            "@unique(x) (x-2)/x=0",
+        ],
+        &[
+            "@forall(n∈ℕ) @sum(k,1,n) e^(ik)=0",
+            "@forall(n∈ℕ) @sum(k,1,n) i^(k)=0",
+            "@forall(n∈ℕ) @sum(k,0,n-1) e^((2pi i k)/(n))=0",
+            "@forall(n∈ℤ) e^(i pi n)=1",
+            "@forall(n∈ℕ) i^(n)=(-1)^(n)",
+        ],
+    );
+}
+
+/// 対数の和を積の対数に直して。逆三角関数の恒等式も
+#[test]
+fn logarithms_and_inverse_functions() {
+    check(
+        &[
+            "@forall(x∈(0,∞)) @forall(y∈(0,∞)) ln((x+y)/2)>=(ln(x)+ln(y))/2",
+            "@forall(x∈(-1,1)) arctan(x/sqrt(1-x^2))=arcsin(x)",
+        ],
+        &[
+            "@forall(x∈(0,∞)) @forall(y∈(0,∞)) ln((x+y)/2)>(ln(x)+ln(y))/2",
+            "@forall(x∈(-1,1)) arctan(x/sqrt(1-x^2))=arccos(x)",
+        ],
+    );
+}
+
+/// 正規分布の密度の積分・平均・分散・積率母関数。実数全体の積分の平行移動も
+#[test]
+fn normal_densities_with_letters() {
+    let bell = "1/(sqrt(2pi) sigma) e^(-((x-mu)^2)/(2 sigma^2))";
+    let all = |body: &str, value: &str| format!("@forall(mu∈ℝ) @forall(sigma∈(0,∞)) @int(x,-∞,∞)({body})={value}");
+    let (one, mean, spread) = (all(bell, "1"), all(&format!("x {bell}"), "mu"), all(&format!("(x-mu)^2 {bell}"), "sigma^2"));
+    let (bad, off) = (all(bell, "sigma"), all(&format!("x {bell}"), "sigma"));
+    check(
+        &[
+            &one,
+            &mean,
+            &spread,
+            "@forall(t∈ℝ) @int(x,-∞,∞)(1/sqrt(2pi) e^(t x) e^(-(x^2)/2))=e^((t^2)/2)",
+            "@forall(t∈ℝ) @int(x,-∞,∞)(1/sqrt(2pi) cos(t x) e^(-(x^2)/2))=e^(-(t^2)/2)",
+            "@forall(a∈ℝ) @int(x,-∞,∞)(1/(1+(x-a)^2))=pi",
+        ],
+        &[&bad, &off, "@forall(t∈ℝ) @int(x,-∞,∞)(1/sqrt(2pi) e^(t x) e^(-(x^2)/2))=e^(t^2)"],
+    );
+}

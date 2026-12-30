@@ -2657,7 +2657,12 @@ fn settle(names: &BTreeSet<String>) {
 
 /// 式の中の数 `v` が、書いた値そのものと言えないか（倍精度で下の桁が落ちた字句・$2^{53}$ 以上の整数・計算の途中で丸めた小数）
 pub(crate) fn unsure_number(v: f64) -> bool {
-    !v.is_finite() || v.fract() == 0.0 && v.abs() >= 9007199254740992.0 || crate::belongs::is_rounded(v) || current().digits.contains_key(&v.abs().to_bits())
+    clipped_number(v) || crate::belongs::is_rounded(v)
+}
+
+/// そのうち、書いた字句が倍精度に収まらず、桁が落ちたもの（計算の途中で丸めた印は見ない）
+pub(crate) fn clipped_number(v: f64) -> bool {
+    !v.is_finite() || v.fract() == 0.0 && v.abs() >= 9007199254740992.0 || current().digits.contains_key(&v.abs().to_bits())
 }
 
 fn current() -> Rc<Defs> {

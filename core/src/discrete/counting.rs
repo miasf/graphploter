@@ -18,7 +18,7 @@ use crate::scene::Scene;
 use crate::views::{Row, Shaped};
 
 /// 文字の入った二項係数・順列の数があるか
-fn counts(e: &Expr) -> bool {
+pub(crate) fn counts(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|x| {
         if let Expr::Call(Func::NCr | Func::NPr, v) = x {
@@ -30,7 +30,7 @@ fn counts(e: &Expr) -> bool {
 }
 
 /// 0 以上でなければならない式（$\binom ab$ の $b$ と $a-b$、$\Gamma(a)$ の $a-1$）
-fn needs(e: &Expr) -> Vec<Expr> {
+pub(crate) fn needs(e: &Expr) -> Vec<Expr> {
     let out = std::cell::RefCell::new(Vec::new());
     let minus = |a: &Expr, b: Expr| Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b));
     let _ = e.rewrite(&|x| {
@@ -65,7 +65,7 @@ fn gammas(t: &Term) -> Term {
     }
 }
 
-fn proved(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
     let defs = crate::expand::current_defs();
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
         let side = |e: &Expr| {

@@ -136,6 +136,17 @@ fn falling_product(n: f64, k: f64, divide_by_factorial: bool) -> f64 {
     r
 }
 
+/// 整数 $0\le k\le n$ の二項係数を、整数の計算で正確に（`u128` に入る大きさだけ）
+pub(crate) fn whole_binomial(n: u64, k: u64) -> Option<u128> {
+    let k = k.min(n.checked_sub(k)?);
+    let mut r: u128 = 1;
+    for i in 1..=k {
+        // 続いた i 個の整数の積は i! で割り切れるので、割り算はいつもちょうど
+        r = r.checked_mul((n - k + i) as u128)? / i as u128;
+    }
+    Some(r)
+}
+
 /// 整数で直接掛け算する上限（これより大きいときはガンマ関数で計算する）
 const DIRECT_LIMIT: f64 = 2000.0;
 
@@ -151,7 +162,14 @@ pub fn binomial(n: C, r: C) -> C {
             }
             let k = ri.min(ni - ri);
             if k <= DIRECT_LIMIT {
-                return C::new(falling_product(ni, k, true).round(), 0.0);
+                let v = falling_product(ni, k, true).round();
+                // 掛け算の途中で 2^53 を超えうる大きさなら、小数の丸めで下の桁がずれるので、整数で
+                if v * ni >= 9007199254740992.0 && ni < 9007199254740992.0 {
+                    if let Some(v) = whole_binomial(ni as u64, k as u64) {
+                        return C::new(v as f64, 0.0);
+                    }
+                }
+                return C::new(v, 0.0);
             }
         } else {
             // n が負の整数: nCr = (−1)^r · (r−n−1)Cr

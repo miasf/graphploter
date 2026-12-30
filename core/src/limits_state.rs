@@ -18,6 +18,7 @@ pub(crate) mod cases;
 mod complex_ends;
 pub(crate) mod each_letter;
 mod families;
+mod growth;
 mod taylor;
 pub(crate) mod ends;
 pub(crate) mod eval;
