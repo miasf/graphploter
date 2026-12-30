@@ -113,7 +113,7 @@ fn sequence(a: &str, word: Word, sheet: &Sheet, notes: &mut Vec<String>) -> Opti
                 (false, true) => (">", "＞"),
                 (false, false) => (">=", "≧"),
             };
-            (format!("{all}{a}({n}){sign}{a}({n}+1)"), format!("∀{n} {name}_{n} {shown} {name}_({n}+1)"))
+            (format!("{all}{a}({n}){sign}{a}({n}+1)"), format!("∀{n} {name}_{n} {shown} {name}_{{{n}+1}}"))
         }
         Word::Bounded => {
             let t = ["t", "s", "u", "c"].into_iter().find(|v| !sheet.params.contains_key(*v))?;

@@ -15100,6 +15100,8 @@ export interface ParamCondition {
  */
 export function paramConditions(latex: string): ParamCondition[] | null {
   if (!/[<>]|\\(?:le|ge|lt|gt|leq|geq|leqslant|geqslant|leqq|geqq|in)(?![A-Za-z])/.test(latex)) return null
+  // 言葉で書いた文「任意の ε>0 に対して…」は、文字の範囲の行ではない
+  if (quantifierWords(latex) !== latex) return null
   let toks: Token[]
   try {
     toks = tokenize(latex)

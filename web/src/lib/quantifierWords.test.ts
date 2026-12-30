@@ -1,5 +1,5 @@
 // 言葉で書いた ∀・∃ の文（quantifierWords.ts）: 記号で書いた行と同じ式になること、ほかの文をそのまま残すこと
-import { latexToSetText } from './latex.ts'
+import { latexToSetText, paramConditions } from './latex.ts'
 import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 
 const R = String.raw
@@ -74,6 +74,10 @@ for (const row of [
   R`\{x\mid x>0\text{ かつ }x<3\}`,
   R`y=\sin x`,
 ]) kept(row)
+
+// 文は、文字の範囲の行と読まない
+check('範囲の行でない', JSON.stringify(paramConditions(R`\text{任意の }\varepsilon>0\text{ に対して、ある }\delta>0\text{ が存在して、}0<|x|<\delta\text{ ならば }|x^2|<\varepsilon`)), 'null')
+check('範囲の行', String(paramConditions(R`\varepsilon>0`)?.length), '1')
 
 if (failed) throw new Error(`quantifierWords: ${failed} 件が違います`)
 console.log('quantifierWords: ok')
