@@ -384,6 +384,8 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
                 let s = crate::views::point_letters::in_components(s);
                 // 番号で成分を引く集合 {k ∈ I ∣ u_k = 1} は、要素を並べた集合に
                 let s = crate::views::picked::listed(&s, params).unwrap_or(s);
+                // 余りの並び {3ᵏ mod 7 ∣ k ∈ ℕ} は、周期の 1 つ分の値を並べた集合に
+                let s = crate::judge::residues::listed_image(&s, params).unwrap_or(s);
                 crate::views::measure::open_endless(&s, params).unwrap_or(s)
             };
             let set = parse_set(text, &names).map_err(|e| e.message.clone()).and_then(|s| crate::views::topology::underived(&s)).map(open);

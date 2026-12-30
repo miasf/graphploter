@@ -83,8 +83,22 @@ fn conditional(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Str
         }
         let Some(end) = matching(&line[k + 1..]) else { continue };
         let sides = split(&line[k + 2..k + 1 + end], |c| c == '∣');
-        let [a, b] = sides.as_slice() else { continue };
         let names = |t: &str| Scan::new(t).map(|s| s.names()).filter(|v| !v.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c.is_whitespace() || "_(){}∩∪∖".contains(c)));
+        let own = sheet.others.iter().any(|l| l.trim() != line.trim() && l.trim_start().starts_with("P(") && !l.contains('∣'));
+        let [a, b] = sides.as_slice() else {
+            // 同じ行の、条件の無い P(A ∩ B)・P(B) も、同じ確からしさで（全体の集合 Ω の行があるとき）
+            let [a] = sides.as_slice() else { continue };
+            let Some(p) = names(a) else { continue };
+            let rows: Option<Vec<&str>> = p.iter().map(|n| set_row(sheet, n)).collect();
+            if own || sheet.params.contains_key("P") || !rows.is_some_and(|r| r.iter().all(|r| r.starts_with('⦃') && !r.contains('∣'))) || set_row(sheet, "Omega").is_none() {
+                continue;
+            }
+            out += &line[from..k];
+            out += &format!("(({{count}}({}))/({{count}}({{Omega}})))", a.trim());
+            uniform = true;
+            from = k + 2 + end;
+            continue;
+        };
         let (Some(p), Some(q)) = (names(a), names(b)) else { continue };
         let rows: Option<Vec<&str>> = p.iter().chain(&q).map(|n| set_row(sheet, n)).collect();
         let Some(rows) = rows else { continue };
@@ -92,7 +106,6 @@ fn conditional(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Str
         // 名前だけなら、括弧で包まない
         let set = |t: &str, joined: bool| if joined && t.contains(['∩', '∪', '∖']) { format!("({})", t.trim()) } else { t.trim().to_string() };
         let (both, b) = (format!("{}∩{}", set(a, true), set(b, true)), set(b, false));
-        let own = sheet.others.iter().any(|l| l.trim() != line.trim() && l.trim_start().starts_with("P(") && !l.contains('∣'));
         out += &if own || sheet.params.contains_key("P") {
             format!("((P({both}))/(P({b})))")
         } else if rows.iter().all(|r| r.starts_with('⦃') && !r.contains('∣')) {

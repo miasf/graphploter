@@ -293,7 +293,7 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
 }
 
 /// 独立な乱数の式を、項の和に: 項は、乱数の無い係数と、乱数 1 つずつの因子の積。分けられない式・項が多い式は `None`
-fn separated(g: &Expr) -> Option<Vec<(Expr, Vec<(Expr, Expr)>)>> {
+pub(super) fn separated(g: &Expr) -> Option<Vec<(Expr, Vec<(Expr, Expr)>)>> {
     type Terms = Vec<(Expr, Vec<(Expr, Expr)>)>;
     fn times(a: &Terms, b: &Terms) -> Option<Terms> {
         let mut out: Terms = Vec::new();

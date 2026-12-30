@@ -2027,6 +2027,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         note_statement(source, params);
         return p;
     }
+    // Σ F_n/2ⁿ = 2・lim (Pⁿ)₁₂ = 1/6 は、漸化式から分数で
+    if let Some(p) = crate::judge::endless_row(source, params) {
+        return p;
+    }
     // |ℕ| = 3 など、要素の数を比べられない等式（文書 33 の TI13）
     // 個数で決めた関数の行 f(n) = #{k ≤ n ∣ …} は、比べる文でない（n の値が無いので、有限かは分からない）
     if let Some(e) = crate::claim::size_refusal(source).filter(|_| crate::parser::definition_head(source).is_none()) {

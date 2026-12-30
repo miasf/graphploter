@@ -9,6 +9,7 @@
 pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
+mod canon;
 pub(crate) mod closed;
 mod each;
 pub(crate) mod arithmetic;
@@ -42,6 +43,13 @@ mod recurring;
 mod multiples;
 mod near;
 mod sandwich;
+mod sequences;
+mod stirling;
+
+mod families;
+mod field_basis;
+mod identities;
+mod pell;
 pub(crate) mod settling;
 mod simplify;
 mod subgroups;
@@ -105,6 +113,14 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         if let Some(p) = apart(|| crate::views::block_powers::row(source, params).map(|r| r.map(|()| Plot::Multi(Vec::new())))) {
             return Some(p);
         }
+    }
+    // 行列のべきの成分・母関数の係数の等式は、番号の文字のまま
+    if let Some(a) = sequences::row(source, params) {
+        let mut used = Vec::new();
+        if let Ok(f) = crate::parser::parse_formula(source, &crate::expand::names()) {
+            used = crate::expand::reached_by(&f, params);
+        }
+        return report(a, &used, params);
     }
     // ∀・∃ の中の、大きさを書かない I・O を並べたブロック行列
     if let Some(p) = apart(|| crate::views::block_quantified::row(source, params)) {
@@ -245,6 +261,14 @@ fn sum_letters(f: &Formula) -> Vec<String> {
     found.into_inner()
 }
 
+/// 漸化式の項・行列のべきの、終わりの無い和と極限の値の行（[`sequences::endless`]）。決められなければ None
+pub(crate) fn endless_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    let (t, why) = crate::expand::isolated(|| sequences::endless(source, params))?;
+    let used = crate::parser::parse_formula(source, &crate::expand::names()).map(|f| crate::expand::reached_by(&f, params)).unwrap_or_default();
+    crate::expand::add_note(why);
+    report(Answer::Known(t, Vec::new()), &used, params)
+}
+
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
 pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     if !["∧", "∨", "¬", "⇒", "⇔", "⊕", "⊼", "⊽", "⇐"].iter().any(|c| source.contains(c)) {
@@ -353,6 +377,10 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
     if !source.contains('=') || !crate::parser::ORDER_VALUES.iter().any(|n| source.contains(n)) && !source.contains("max") && !source.contains("min") {
         return None;
     }
+    // 行列の位数 min{k ∈ ℕ ∣ A^k = I} = 4
+    if let Some(t) = crate::expand::isolated(|| sequences::least(source, params)) {
+        return report(Answer::Known(t, Vec::new()), &[], params);
+    }
     let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
     let [c] = &chains[..] else { return None };
     let ([l, r], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) else { return None };
@@ -449,6 +477,31 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // φ(15)・C(5, 2) のような数は、先に値にする（指数の a^φ(15) が、数の指数になる）
+    if let Some(g) = identities::numbers(f, params) {
+        if let Some((a @ Answer::Known(..), _)) = decided(&g, params) {
+            return Some((a, crate::expand::reached_by(f, params)));
+        }
+    }
+    let first = decided(f, params);
+    if matches!(first, Some((Answer::Known(..), _))) {
+        return first;
+    }
+    // 同じ真偽の、もっと簡単な文に直してから（多項式の恒等式 → 係数の等式・根号の入った ℚ の等式 → 根号ごとの係数）
+    for (how, why) in SIMPLER {
+        let Some(g) = crate::expand::isolated(|| how(f, params)) else { continue };
+        let known = decided(&g, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)));
+        let whole = || crate::expand::isolated(|| identities::whole_system(&g, params)).map(|(t, shown)| (Answer::Known(t, shown), identities::WHOLE));
+        if let Some((a, more)) = known.map(|a| (a, "")).or_else(whole) {
+            [why, more].iter().filter(|w| !w.is_empty()).for_each(|w| crate::expand::add_note(w));
+            return Some((a, crate::expand::reached_by(f, params)));
+        }
+    }
+    first
+}
+
+/// 元の文のままの答え
+fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
     let reached = || crate::expand::reached_by(f, params);
     // 幅が 1 の範囲の整数・代入で消える文字
@@ -481,6 +534,15 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     as_written(f, params)
 }
 
+/// 文 1 つを、同じ真偽のもっと簡単な文に。直す所が無ければ None
+type Simpler = fn(&Formula, &Params) -> Option<Formula>;
+
+/// 書き直しと、それで決まったときの注
+const SIMPLER: [(Simpler, &str); 2] = [
+    (field_basis::rational, field_basis::WHY),
+    (identities::coefficients, identities::WHY),
+];
+
 /// 書き直さない文の真偽
 fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     let reached = || crate::expand::reached_by(f, params);
@@ -498,6 +560,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 約数の和と乗法的関数の等式は、素数べきでの値で（番号を 1 つずつ入れる道は長い）
     if arithmetic::holds(f, &|need| holds(&with_core(f, &need), params) == Some(true), params) {
         crate::expand::add_note(PRIME_POWERS);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if let Some(why) = arithmetic::power_one(f, params) {
+        crate::expand::add_note(why);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 飛び飛びの番号の数列の文（帰納法が読めない F_{2n}）は、番号を 1 つずつ入れる長い道より先に
@@ -554,7 +620,7 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         Some(known)
     };
     let Some(found) = remembered(f, params) else {
-        let (t, shown) = linear().or_else(|| whole_points::listed(f, params))?;
+        let (t, shown) = linear().or_else(|| whole_points::listed(f, params)).or_else(|| crate::expand::isolated(|| each::listed(f, params)))?;
         return Some((Answer::Known(t, shown), reached()));
     };
     let settled = matches!(found.answer, Answer::Known(..));
@@ -569,6 +635,13 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     // 2 次形式の符号・関数の一次独立
                     .or_else(|| crate::expand::isolated(|| linear_forms::decide(f, params)).map(|t| Answer::Known(t, Vec::new())))
                     .or_else(|| crate::expand::isolated(|| each::decide(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    .or_else(|| crate::expand::isolated(|| each::listed(f, params)).map(|(t, shown)| Answer::Known(t, shown)))
+                    // 平方でない d のペル方程式
+                    .or_else(|| {
+                        let (t, shown) = crate::expand::isolated(|| pell::decide(f, params))?;
+                        crate::expand::add_note(pell::WHY);
+                        Some(Answer::Known(t, shown))
+                    })
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;
@@ -822,6 +895,8 @@ pub(crate) const PRIME_POWERS: &str = "両辺とも乗法的関数（互いに�
 
 /// [`creative::proved`] で示したときの注
 pub(crate) const CLIMBED: &str = "番号を 1 増やしたときの、和の漸化式を見つけて確かめた（初めの番号で等しく、次の番号でも等しい）";
+/// [`creative::same`] で示したときの注
+const FACTORIALS: &str = "共通の階乗でくくると、残りが多項式の恒等式になることで確かめた";
 
 /// 整数だけの範囲か
 fn integers_only(s: &SetE) -> bool {
@@ -840,6 +915,16 @@ fn with_core(f: &Formula, new: &Formula) -> Formula {
         Formula::Implies(a, b) => Formula::Implies(a.clone(), Box::new(with_core(b, new))),
         _ => new.clone(),
     }
+}
+
+/// 和の記号があるか
+fn sums_in(f: &Formula) -> bool {
+    let hit = std::cell::Cell::new(false);
+    f.rewrite_exprs(&|e| {
+        hit.set(hit.get() || matches!(e, Expr::Binder { op, .. } if op == "sum"));
+        None
+    });
+    hit.get()
 }
 
 /// $\forall n\in\mathbb N\ \sum_{k=0}^n\binom nk=2^n$: 番号と実数を動く ∀ の中の、和の等式
@@ -864,11 +949,40 @@ fn summed(f: &Formula, params: &Params) -> bool {
             Formula::Chain(c) if c.exprs.len() >= 2 && c.rels.iter().all(|r| *r == Rel::Eq) => {
                 let sides: Vec<Expr> = c.exprs.iter().map(induction::opened).collect();
                 let sure = |need: Formula| holds(&with_core(f, &need), params) == Some(true);
-                return sides.windows(2).all(|p| creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty()));
+                return sides.windows(2).all(|p| {
+                    creative::same(&p[0], &p[1], &free, &whole, &sure, params)
+                        || creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty())
+                        || stirling::same(&p[0], &p[1], &whole, &sure, params)
+                        || past_the_end(f, &p[0], &p[1], &free, &whole, params)
+                });
             }
             _ => return false,
         }
     }
+}
+
+/// 下の端が上の端を越えることのある和の等式 $\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}$: 端の順のとおりの番号と、和が空の番号に分けて
+fn past_the_end(f: &Formula, a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+    let Some(sum) = creative::only_sum(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())), whole) else { return false };
+    let Expr::Binder { args, .. } = &sum else { return false };
+    let order = |rel| Formula::Chain(crate::parser::Chain { exprs: vec![args[0].clone(), args[1].clone()], rels: vec![rel], pos: vec![0; 2] });
+    let under = |given: Formula| move |need: Formula| holds(&with_core(f, &Formula::Implies(Box::new(given.clone()), Box::new(need))), params) == Some(true);
+    let (inside, outside) = (under(order(Rel::Le)), under(order(Rel::Gt)));
+    if !creative::proved(a, b, free, whole, true, &inside, params).is_some_and(|p| p.needs.is_empty()) {
+        return false;
+    }
+    // 空の和は 0。C(n, k) は、0 ≤ n < k なら 0
+    let empty = |e: &Expr| {
+        e.rewrite(&|x| match x {
+            x if *x == sum => Some(Expr::Num(0.0)),
+            Expr::Call(crate::functions::Func::NCr, v) => {
+                let below = |a: &Expr, rel, b: &Expr| outside(Formula::Chain(crate::parser::Chain { exprs: vec![a.clone(), b.clone()], rels: vec![rel], pos: vec![0; 2] }));
+                (below(&v[0], Rel::Lt, &v[1]) && below(&Expr::Num(0.0), Rel::Le, &v[0])).then_some(Expr::Num(0.0))
+            }
+            _ => None,
+        })
+    };
+    crate::discrete::letters::proved(&empty(a), &empty(b), free, whole, params)
 }
 
 fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
@@ -920,10 +1034,10 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
                 (true, Vec::new())
             })
         })
-        // 二項係数の和などの等式は、番号の漸化式で
+        // 二項係数の和などの等式は、番号の漸化式で。階乗だけの等式は、共通の階乗でくくって
         .or_else(|| {
             summed(f, params).then(|| {
-                crate::expand::add_note(CLIMBED);
+                crate::expand::add_note(if sums_in(f) { CLIMBED } else { FACTORIALS });
                 (true, Vec::new())
             })
         })

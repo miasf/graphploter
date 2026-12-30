@@ -214,12 +214,12 @@ fn parts(p: &MPoly, x: usize) -> Vec<MPoly> {
 }
 
 /// 商（割り切れるとき）
-fn quotient(p: &MPoly, q: &MPoly) -> Option<MPoly> {
+pub(super) fn quotient(p: &MPoly, q: &MPoly) -> Option<MPoly> {
     super::algebra::within(super::QUICK_WORK, || divide(p, q)).ok().flatten()
 }
 
 /// 最大公約数（数の倍は決めない）。大きくなりすぎたら 1
-fn gcd(a: &MPoly, b: &MPoly) -> MPoly {
+pub(super) fn gcd(a: &MPoly, b: &MPoly) -> MPoly {
     fn content(p: &MPoly, x: usize, depth: usize) -> MPoly {
         parts(p, x).iter().filter(|c| !c.is_zero()).fold(MPoly::zero(DIM), |g, c| go(&g, c, depth + 1))
     }
@@ -855,7 +855,7 @@ fn poly_expr(p: &MPoly, names: &[Term]) -> Option<Expr> {
 }
 
 /// 式の中の、端が番号の和を 1 つだけ探す
-fn only_sum(e: &Expr, whole: &[String]) -> Option<Expr> {
+pub(super) fn only_sum(e: &Expr, whole: &[String]) -> Option<Expr> {
     let found = RefCell::new(Vec::new());
     e.rewrite(&|x| {
         if let Expr::Binder { op, args, .. } = x {
@@ -869,6 +869,52 @@ fn only_sum(e: &Expr, whole: &[String]) -> Option<Expr> {
     let mut v = found.into_inner();
     v.dedup();
     (v.len() == 1).then(|| v.remove(0))
+}
+
+/// 和の無い等式 $\binom{n+1}k=\binom nk+\binom n{k-1}$・$(n+2)C_{n+1}=(4n+2)C_n$ が、番号（`whole`）のどの値でも成り立つと示せるか。
+/// 階乗を $\Gamma$ で書き、$\frac1{\Gamma(z)}=\frac z{\Gamma(z+1)}$（どの $z$ でも正しい）と $\Gamma(z+1)=z\Gamma(z)$（$z>0$）で共通の階乗にそろえると、
+/// 残りは多項式の恒等式。分子の $\Gamma$ の中が正かは `sure` に問う
+pub(crate) fn same(a: &Expr, b: &Expr, free: &[String], whole: &[String], sure: &dyn Fn(Formula) -> bool, params: &Params) -> bool {
+    let tried = || -> Option<bool> {
+        let gap = Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
+        let hit = std::cell::Cell::new(false);
+        gap.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Call(Func::NCr | Func::Gamma, v) if v.iter().any(|e| whole.iter().any(|n| e.uses_var(n)))));
+            None
+        });
+        hit.get().then_some(())?;
+        let defs = crate::expand::current_defs();
+        let t = crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
+            crate::exact::convert::Converter::new(&defs, params).with_letters(free, whole, &gap).ok().filter(|t| !t.has_division_by_zero())
+        })
+        .0?;
+        let reader = Reader { whole, names: RefCell::default() };
+        for n in whole {
+            reader.index(&Term::Sym(n.clone()))?;
+        }
+        let pieces = gathered(reader.read(&t)?)?;
+        if pieces.iter().any(|p| p.r.den.as_constant().is_none()) || vanishes(pieces.clone()) != Some(true) {
+            return None;
+        }
+        let names = reader.names.borrow();
+        let above = |l: &Lin, least: f64| -> Option<bool> {
+            Some(l.is_number() && l.c as f64 >= least || sure(Formula::Chain(Chain { exprs: vec![poly_expr(&l.poly(), &names)?, Expr::Num(least)], rels: vec![Rel::Ge], pos: vec![0; 2] })))
+        };
+        for p in &pieces {
+            for (l, m) in &p.gammas {
+                // 1/(k + 1) を Γ(k + 1)/Γ(k + 2) と書いたものも、k + 1 > 0 で正しい
+                if *m > 0 && !above(l, 1.0)? {
+                    return None;
+                }
+            }
+            // べきの底は 0 でない数で、指数は 0 以上でなくてよい
+            if p.powers.keys().any(|b| base_of(b).as_constant().is_none()) {
+                return None;
+            }
+        }
+        Some(true)
+    };
+    tried() == Some(true)
 }
 
 /// $a=b$ が、番号（`whole`）と実数のどの値でも成り立つと示せるか。

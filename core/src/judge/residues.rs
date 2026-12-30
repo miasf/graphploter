@@ -170,11 +170,11 @@ impl<'a> Reader<'a> {
                 let c = a.iter().filter(|x| !x.uses_var(self.name)).try_fold(0, |g, x| Some(gcd(g, self.value(x, n)?.whole()?)))?;
                 Q(a.iter().filter(|x| x.uses_var(self.name)).try_fold(c, |g, x| Some(gcd(g, if c == 0 { self.value(x, n)?.whole()? } else { self.rest(x, n, c)? })))?, 1)
             }
-            // 整数の引数で整数になる関数（小数でちょうど表せる大きさだけ）
-            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol), a) => {
-                let x = a.iter().map(|x| Some(num_complex::Complex64::new(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as f64, 0.0))).collect::<Option<Vec<_>>>()?;
-                let v = f.call(&x);
-                (v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 9e15).then_some(Q(v.re as i128, 1))?
+            // 整数の引数で整数になる関数。値は整数のまま計算する（二項係数を小数で計算すると、10¹⁵ のあたりで 1 ずれる）
+            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol | Func::Stirling2), a) => {
+                let x = a.iter().map(|x| Some(crate::exact::num::Rat::from(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as i64))).collect::<Option<Vec<_>>>()?;
+                let v = crate::exact::num::as_int(&crate::views::table::exact_call(*f, x)?)?;
+                Q(i128::try_from(v).ok()?, 1)
             }
             _ => return None,
         })
@@ -569,6 +569,36 @@ pub(crate) fn orbit(e: &Expr, name: &str, from: i128, both: bool, params: &Param
         period = t.period;
     }
     Some((found.into_iter().collect(), period))
+}
+
+/// 番号で並べた整数の集合 $\{3^k\bmod7\mid k\in\mathbb N\}$ を、値を書き並べた集合に。番号が限りなくあるときは、式が周期を持つと分かるものだけ
+pub(crate) fn listed_image(s: &SetE, params: &Params) -> Option<SetE> {
+    let SetE::Builder { point, cond } = s else { return None };
+    let Formula::In(Expr::Var(k), range) = &**cond else { return None };
+    if matches!(point, Expr::Var(_) | Expr::Tuple(_)) || !point.uses_var(k) {
+        return None;
+    }
+    let mut names = Vec::new();
+    point.collect_vars(&mut names);
+    if names.iter().any(|n| n != k && !params.contains_key(n)) {
+        return None;
+    }
+    let values: Vec<i128> = match super::recurring::first(Some(range)) {
+        Some(from) => orbit(point, k, i128::from(from), false, params)?.0,
+        None if *range == SetE::Numbers('ℤ') => orbit(point, k, 0, true, params)?.0,
+        None => {
+            let r = Reader { name: k, params, way: 1 };
+            let mut v = super::each::members(range, params)?.into_iter().map(|n| r.value(point, i128::from(n))?.whole()).collect::<Option<Vec<_>>>()?;
+            v.sort_unstable();
+            v.dedup();
+            v
+        }
+    };
+    if values.is_empty() || values.len() > 2_000 || values.iter().any(|v| v.abs() >= 1 << 53) {
+        return None;
+    }
+    crate::expand::note_params(&names.iter().filter(|n| *n != k).cloned().collect::<Vec<_>>());
+    Some(SetE::Finite(values.into_iter().map(|v| if v < 0 { Expr::Neg(Box::new(Expr::Num(-v as f64))) } else { Expr::Num(v as f64) }).collect()))
 }
 
 /// 素数の全体 ℙ（自分で決めた名前でなければ）

@@ -14,6 +14,8 @@ use num_complex::Complex64 as C;
 struct Letter {
     name: String,
     range: Option<SetE>,
+    /// 整数だけを動くか
+    whole: bool,
     /// 下の端の値と、そこが開いているか
     low: (f64, bool),
     high: (f64, bool),
@@ -33,15 +35,38 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
     let (mut letters, mut at): (Vec<Letter>, _) = (Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         let end = |e: &Expr| value(e, params).filter(|v| v.im == 0.0).map(|v| v.re);
+        // 端がほかの文字のとき（t < λ）は、数の範囲は決めない
+        let ends = |s: &SetE| -> Option<((f64, bool), (f64, bool))> {
+            let SetE::Interval { lo, hi, lo_open, hi_open } = s else { return None };
+            let moving = |e: &Expr| letters.iter().any(|l| e.uses_var(&l.name));
+            let one = |e: &Expr, far: f64| if moving(e) { Some(far) } else { edge(e).or_else(|| end(e)) };
+            Some(((one(lo, f64::NEG_INFINITY)?, *lo_open || moving(lo)), (one(hi, f64::INFINITY)?, *hi_open || moving(hi))))
+        };
+        let mut whole = true;
         let (low, high) = match range.as_deref() {
-            None | Some(SetE::Numbers('ℝ')) => ((f64::NEG_INFINITY, true), (f64::INFINITY, true)),
-            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => ((edge(lo).or_else(|| end(lo))?, *lo_open), (edge(hi).or_else(|| end(hi))?, *hi_open)),
+            None | Some(SetE::Numbers('ℝ')) => {
+                whole = false;
+                ((f64::NEG_INFINITY, true), (f64::INFINITY, true))
+            }
+            Some(s @ SetE::Interval { .. }) => {
+                whole = false;
+                ends(s)?
+            }
+            Some(SetE::Numbers('ℕ')) => ((1.0, false), (f64::INFINITY, true)),
+            Some(SetE::Numbers('ℤ')) => ((f64::NEG_INFINITY, true), (f64::INFINITY, true)),
+            Some(SetE::Inter(a, b)) => match (&**a, &**b) {
+                (SetE::Numbers(c @ ('ℤ' | 'ℕ')), s) | (s, SetE::Numbers(c @ ('ℤ' | 'ℕ'))) => {
+                    let (low, high) = ends(s)?;
+                    (if *c == 'ℕ' && low.0 < 1.0 { (1.0, false) } else { low }, high)
+                }
+                _ => return None,
+            },
             _ => return None,
         };
         if letters.iter().any(|l| l.name == *var) {
             return None;
         }
-        letters.push(Letter { name: var.clone(), range: range.as_deref().cloned(), low, high });
+        letters.push(Letter { name: var.clone(), range: range.as_deref().cloned(), whole, low, high });
         at = body;
     }
     let Formula::Chain(c) = at else { return None };
@@ -49,7 +74,19 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
         return None;
     }
     let page = Page { letters, params };
-    let sides: Vec<Expr> = c.exprs.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
+    // 母数の文字の残った積分・和は、閉じた形に。番号を動く文字は、この直しをした文だけで受ける
+    let hit = std::cell::Cell::new(false);
+    let sides: Vec<Expr> = c.exprs.iter().map(|e| match page.families(e) {
+        Some(e) => {
+            hit.set(true);
+            e
+        }
+        None => e.clone(),
+    }).collect();
+    if !hit.get() && page.letters.iter().any(|l| l.whole || l.range.as_ref().is_some_and(|r| page.letters.iter().any(|m| uses(r, &m.name)))) {
+        return None;
+    }
+    let sides: Vec<Expr> = sides.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
     let mut names = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut names));
     if !names.iter().all(|n| params.contains_key(n) || page.letters.iter().any(|l| l.name == *n)) {
@@ -66,6 +103,14 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
         Rel::Eq => false,
     });
     all.then(|| Answer::Known(true, Vec::new()))
+}
+
+fn uses(s: &SetE, name: &str) -> bool {
+    match s {
+        SetE::Interval { lo, hi, .. } => lo.uses_var(name) || hi.uses_var(name),
+        SetE::Inter(a, b) => uses(a, name) || uses(b, name),
+        _ => false,
+    }
 }
 
 fn edge(e: &Expr) -> Option<f64> {
@@ -100,6 +145,68 @@ fn is_e(e: &Expr) -> bool {
 impl Page<'_> {
     fn letter(&self, n: &str) -> Option<&Letter> {
         self.letters.iter().find(|l| l.name == n)
+    }
+
+    /// 積分・無限和・番号までの和の、母数の文字を残した閉じた形（[`super::families`]）
+    fn families(&self, e: &Expr) -> Option<Expr> {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if op == "int" || op == "sum"));
+            None
+        });
+        // 値の決まる積分・和だけの辺は、厳密値の道が求める
+        if !hit.get() || self.fixed(e) {
+            return None;
+        }
+        let e = super::induction::opened(e);
+        let counts = |e: &Expr| match e {
+            Expr::Num(v) => v.fract() == 0.0 && *v >= 0.0,
+            Expr::Var(n) => self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0),
+            _ => false,
+        };
+        let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), same: &|a, b| self.equal(a, b), counts: &counts };
+        super::families::closed(&e, &ask)
+    }
+
+    /// 式の計算で同じか（文字の正・整数を使う）
+    fn equal(&self, a: &Expr, b: &Expr) -> bool {
+        use crate::exact::assume::{self, Props};
+        use crate::exact::term::{add, neg};
+        if a == b {
+            return true;
+        }
+        let names: Vec<String> = self.letters.iter().map(|l| l.name.clone()).collect();
+        // 正の数のべき・e のべき・Γ を、1 通りの形にそろえて
+        let known = |n: &str| self.params.get(n).filter(|c| c.im == 0.0).and_then(|c| super::literal::exact(c.re));
+        let canon = super::canon::Canon { names: &names, value: &known, positive: &|e| self.positive(e) };
+        if canon.vanishes(&op(BinOp::Sub, a.clone(), b.clone())) {
+            return true;
+        }
+        let free: Vec<String> = (0..names.len()).map(|k| format!("ϑ{k}")).collect();
+        let put = |e: &Expr| e.substitute(&|n: &str| names.iter().position(|l| l == n).map(|k| Expr::Var(free[k].clone())));
+        let (a, b) = (put(a), put(b));
+        let defs = crate::expand::current_defs();
+        crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
+            let mut c = crate::exact::convert::Converter::new(&defs, self.params);
+            let whole: Vec<String> = free.iter().zip(&self.letters).filter(|(_, l)| l.whole).map(|(n, _)| n.clone()).collect();
+            for (n, l) in free.iter().zip(&self.letters) {
+                let mut p = if l.whole { Props::INTEGER } else { Props::REAL };
+                if l.low.0 > 0.0 || l.low == (0.0, true) {
+                    p = p | Props::POSITIVE;
+                } else if l.low.0 == 0.0 {
+                    p = p | Props::NONNEG;
+                }
+                c.assume.set(n, p);
+            }
+            let vars = || free.iter().map(|n| (n.clone(), crate::exact::term::Term::Sym(n.clone()))).collect();
+            let (Ok(p), Ok(q)) = (c.term_with(vars(), &a), c.term_with(vars(), &b)) else { return false };
+            if p.has_division_by_zero() || q.has_division_by_zero() {
+                return false;
+            }
+            let gap = assume::refine(&crate::exact::commands::expand(&assume::refine(&add(vec![p, neg(q)]), &c.assume)), &c.assume);
+            gap.is_zero() || crate::discrete::letters::vanishes(&gap, &free) || crate::exact::vanish::simple(&gap, &c.assume).is_zero() || crate::discrete::letters::proved(&a, &b, &free, &whole, self.params)
+        })
+        .0
     }
 
     /// 範囲の全部で成り立つか、ほかの道に問う
@@ -241,7 +348,8 @@ impl Page<'_> {
         let put = |e: &Expr| self.opened(e).substitute(&|n: &str| self.letters.iter().position(|l| l.name == n).map(|k| Expr::Var(free[k].clone())));
         let sides: Vec<Expr> = sides.iter().map(put).collect();
         let same = |a: &Expr, b: &Expr| crate::discrete::complex_letters::same(a, b, &free, self.params) || crate::discrete::letters::proved(a, b, &free, &[], self.params);
-        sides.windows(2).all(|p| same(&p[0], &p[1])).then(|| Answer::Known(true, Vec::new()))
+        let back: Vec<Expr> = sides.iter().map(|e| e.substitute(&|n: &str| free.iter().position(|f| f == n).map(|k| Expr::Var(self.letters[k].name.clone())))).collect();
+        sides.windows(2).zip(back.windows(2)).all(|(p, q)| same(&p[0], &p[1]) || self.equal(&q[0], &q[1])).then(|| Answer::Known(true, Vec::new()))
     }
 
     /// 両辺の値がはっきり違う、範囲の中の分数の点
@@ -250,7 +358,7 @@ impl Page<'_> {
         let own: Vec<Vec<f64>> = self
             .letters
             .iter()
-            .map(|l| POINTS.into_iter().filter(|v| (*v > l.low.0 || *v == l.low.0 && !l.low.1) && (*v < l.high.0 || *v == l.high.0 && !l.high.1)).collect())
+            .map(|l| POINTS.into_iter().filter(|v| (!l.whole || v.fract() == 0.0) && (*v > l.low.0 || *v == l.low.0 && !l.low.1) && (*v < l.high.0 || *v == l.high.0 && !l.high.1)).collect())
             .collect();
         if own.iter().any(Vec::is_empty) {
             return None;
@@ -264,6 +372,22 @@ impl Page<'_> {
                     Some(if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) })
                 })
             };
+            let inside = |l: &Letter, v: f64| match &l.range {
+                Some(s) => {
+                    let ok = |a: &Expr, up: bool, open: bool| match a.infinity_sign() {
+                        Some(_) => true,
+                        None => value(&put(a), self.params).is_some_and(|e| if up { v < e.re || !open && v == e.re } else { v > e.re || !open && v == e.re }),
+                    };
+                    match s {
+                        SetE::Interval { lo, hi, lo_open, hi_open } => ok(lo, false, *lo_open) && ok(hi, true, *hi_open),
+                        _ => !self.letters.iter().any(|m| uses(s, &m.name)),
+                    }
+                }
+                None => true,
+            };
+            if !self.letters.iter().zip(&at).all(|(l, v)| inside(l, *v)) {
+                continue;
+            }
             let Some(v) = sides.iter().map(|e| value(&put(e), self.params).filter(|v| v.im == 0.0)).collect::<Option<Vec<C>>>() else { continue };
             if v.windows(2).any(|p| (p[0] - p[1]).norm() > 1e-6 * (1.0 + p[0].norm() + p[1].norm())) {
                 return Some(self.letters.iter().zip(&at).map(|(l, v)| (l.name.clone(), format!("= {v}"))).collect());
