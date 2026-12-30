@@ -487,6 +487,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note(orbits::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
+    // 項の全部が、限りの片側の区間に入る
+    if crate::expand::isolated(|| settling::beside(f, params)) {
+        crate::expand::add_note("漸化式の右辺が中へ写す区間に、項が全部入ることから");
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     // 同じ形の数列の有界
     if let Some((t, why)) = crate::expand::isolated(|| settling::bounded(f, params)) {
         crate::expand::add_note(&why);
