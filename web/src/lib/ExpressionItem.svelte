@@ -239,6 +239,9 @@
     /** 射影と断面の並べ見（ShadowCard.svelte）が開いているか・開け閉め */
     shadowOpen?: boolean
     onShadow?: () => void
+    /** 写像の行の、定義域に描いた線の像の札（lineImage.ts）が開いているか・開け閉め */
+    linesOpen?: boolean
+    onLines?: () => void
     /** 式の下のスライダーで、隠れた座標の値を変えたとき（座標の番号） */
     onCut?: (k: number, v: number) => void
     /** 隠れた座標を自動で動かす・0 に戻す（式の下の帯） */
@@ -626,6 +629,8 @@
     multiView,
     shadowOpen = false,
     onShadow,
+    linesOpen = false,
+    onLines,
     onCut,
     playingCuts,
     onPlayCut,
@@ -3665,6 +3670,9 @@
         {#if onAsRange}
           <button class="add-slider" title="この式の内側を、すべての式の表示範囲にする（設定の「表示範囲」で直方体に戻せます）" onclick={onAsRange}>この中だけを表示</button>
         {/if}
+          {#if onLines}
+            <button type="button" class="link lines-open" aria-pressed={linesOpen} title="定義域に線を描くと、写した先の線を成分ごとの図に出す" onclick={onLines}>定義域に線を描いて像を見る札を{linesOpen ? '閉じる' : '開く'}</button>
+          {/if}
           <!-- 分野ごとの見方のうち、入れると行の種類が変わって下の項目が出入りするもの（べき級数の収束円。文書 33 の TS4） -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} top />
           <!-- 出す場所（小窓・本体。文書 18 の D2・文書 25 の FV14a）: 本体が 3D 表示だと、選ぶと曲面 ⇄ 2D の曲線で下の項目が入れ替わるので、

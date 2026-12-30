@@ -6,6 +6,7 @@
 import { rotationMatrix } from './flatTilt.ts'
 import { fitMany, isMany, MOST_AXES, parseMany, planeKey, wideSpace, type ManyAxes } from './manyAxes.ts'
 import { pairs, resizeSpace, rotDims } from './params.ts'
+import { mixWorld, savedMix, type DepthMix } from './ndMix.ts'
 import { savedTourParts, type NamedTurn, type TourState } from './ndTourSave.ts'
 import type { Space } from './types.ts'
 
@@ -33,6 +34,8 @@ export interface NdView {
   /** 2 段目の透視の奥行きにする座標（5〜10 次元。無ければ 1 段だけ）と、その強さ（%。無ければ標準） */
   second?: number
   strength2?: number
+  /** 奥行きの向き: 見えない座標の 1 次結合（ndMix.ts）。無ければ奥行きの座標そのもの */
+  mix?: DepthMix
   /** 11 次元からの項目（manyAxes.ts） */
   many?: ManyAxes
   /** 名前を付けた世界の向きと、巡りの続き（ndTour.ts） */
@@ -50,8 +53,9 @@ export const modeOf = (flat: boolean, view: NdView | undefined): NdMode => (flat
 export function enter(n: number, before?: NdView): NdView {
   const dims = Math.min(MAX_VIEW_DIMS, Math.max(4, Math.round(n)))
   const many = fitMany(before?.many, dims)
+  const mix = savedMix(before?.mix)
   const second = { ...(before?.second !== undefined && dims > 4 && before.second < dims ? { second: before.second } : {}), ...(before?.strength2 !== undefined ? { strength2: before.strength2 } : {}) }
-  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(before?.depth !== undefined && before.depth < dims ? { depth: before.depth } : {}), ...second, ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
+  return { v: VERSION, n: dims, look: before?.look ?? 'lens', ...(before?.strength !== undefined ? { strength: before.strength } : {}), ...(before?.turn ? { turn: before.turn } : {}), ...(before?.eye ? { eye: before.eye } : {}), ...(before?.range ? { range: before.range } : {}), ...(before?.depth !== undefined && before.depth < dims ? { depth: before.depth } : {}), ...second, ...(mix ? { mix } : {}), ...(many ? { many } : {}), ...savedTourParts(before ?? {}) }
 }
 
 /** 見る n 本の座標（番号）: 画面の 3 本・奥行き（depth。無い・画面の座標なら番号の若い座標）・番号の若い順に残りの座標 */
@@ -100,6 +104,11 @@ export function worldMatrix(space: Pick<Space, 'axes'>, view: NdView, size: numb
   return rotationMatrix(pairs(size).map(([i, j]) => (seen.includes(i) && seen.includes(j) ? ((view.turn?.[`${i}.${j}`] ?? 0) * Math.PI) / 180 : 0)), size)
 }
 
+/** 世界の回転に、奥行きの向き（ndMix.ts）を合わせた行列。写すとき（NdLens の world）はこちら。向きを変えていなければ worldMatrix と同じ */
+export function lensMatrix(space: Pick<Space, 'axes'>, view: NdView, size: number): number[][] {
+  return mixWorld(worldMatrix(space, view, size), observedAxes(space, view.n, view.depth).slice(3), view.mix)
+}
+
 /** 保存データ・共有リンクの見方。無い・読めない・知らない版なら undefined（今までの表示） */
 export function parseView(raw: unknown): NdView | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
@@ -111,5 +120,6 @@ export function parseView(raw: unknown): NdView | undefined {
   }
   const eye = 'eye' in raw && typeof raw.eye === 'object' && raw.eye !== null ? Object.fromEntries(Object.entries(raw.eye).filter(([k, a]) => /^\d$/.test(k) && typeof a === 'number' && Number.isFinite(a) && a !== 0)) : {}
   const many = 'many' in raw ? parseMany(raw.many, n) : undefined
-  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...('depth' in raw && typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 0 && raw.depth < n ? { depth: raw.depth } : {}), ...('second' in raw && typeof raw.second === 'number' && Number.isInteger(raw.second) && raw.second >= 0 && raw.second < n && n > 4 ? { second: raw.second } : {}), ...('strength2' in raw && typeof raw.strength2 === 'number' && raw.strength2 >= 0 && raw.strength2 <= 100 ? { strength2: raw.strength2 } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
+  const mix = 'mix' in raw ? savedMix(raw.mix) : undefined
+  return { v: VERSION, n, look: look === 'keep' ? 'keep' : 'lens', ...('strength' in raw && typeof raw.strength === 'number' && raw.strength >= 0 && raw.strength <= 100 ? { strength: raw.strength } : {}), ...(Object.keys(turn).length > 0 ? { turn } : {}), ...(Object.keys(eye).length > 0 ? { eye } : {}), ...('range' in raw && raw.range === 'screen' ? { range: 'screen' as const } : {}), ...('depth' in raw && typeof raw.depth === 'number' && Number.isInteger(raw.depth) && raw.depth >= 0 && raw.depth < n ? { depth: raw.depth } : {}), ...('second' in raw && typeof raw.second === 'number' && Number.isInteger(raw.second) && raw.second >= 0 && raw.second < n && n > 4 ? { second: raw.second } : {}), ...('strength2' in raw && typeof raw.strength2 === 'number' && raw.strength2 >= 0 && raw.strength2 <= 100 ? { strength2: raw.strength2 } : {}), ...(mix ? { mix } : {}), ...(many ? { many } : {}), ...savedTourParts(raw) }
 }

@@ -6,7 +6,7 @@
 
 import { rotationMatrix } from './flatTilt.ts'
 import { projectNd, projectSegment, type NdLens } from './ndFrame.ts'
-import { observed, observedAxes, worldMatrix, type NdView } from './ndView.ts'
+import { lensMatrix, observed, observedAxes, type NdView } from './ndView.ts'
 import { coordName, pairs, prettyName } from './params.ts'
 import type { Cell, Vec4 } from './complexSurface.ts'
 import type { Space } from './types.ts'
@@ -34,7 +34,7 @@ export function bodyView(space: Pick<Space, 'axes'>, view: NdView, v: { size: nu
   const count = pairs(v.row.center.length)
   const angles = pairs(n).map(([i, j]) => (seen.includes(i) && seen.includes(j) ? ((v.row.rotation[count.findIndex(([a, b]) => a === i && b === j)] ?? 0) * Math.PI) / 180 : 0))
   return {
-    lens: { world: worldMatrix(space, view, v.size), axes: space.axes, depth: seen[3], distance: v.distance, ...(v.second ? { second: v.second } : {}), at: Array.from({ length: v.size }, (_, k) => (seen.includes(k) ? (view.eye?.[k] ?? 0) : 0)) },
+    lens: { world: lensMatrix(space, view, v.size), axes: space.axes, depth: seen[3], distance: v.distance, ...(v.second ? { second: v.second } : {}), at: Array.from({ length: v.size }, (_, k) => (seen.includes(k) ? (view.eye?.[k] ?? 0) : 0)) },
     row: angles.some((a) => a !== 0) ? { matrix: rotationMatrix(angles, n), center: v.row.center } : null,
     ranges: v.ranges,
     ...(v.fixed ? { fixed: true } : {}),

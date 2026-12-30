@@ -7,6 +7,7 @@
 
 import { givensAngles } from './flatTilt.ts'
 import { determinant, equalAxes, projectNd, type NdLens } from './ndFrame.ts'
+import { mixWorld, type DepthMix } from './ndMix.ts'
 import { observedAxes, worldMatrix, type NdView } from './ndView.ts'
 import { pairs, rotDims } from './params.ts'
 import type { TourKind, Turn } from './ndTourSave.ts'
@@ -205,9 +206,9 @@ export function sampleRows(rows: readonly (readonly number[][])[], max: number, 
 /**
  * 点（見ている座標の並び）が一番広がって見える・一番重ならない向きを探す。比べるのは、今の向き・軸を入れ替えた向き・全部の軸が同じ長さの向き・
  * 広がりの大きい順に軸をとった向き（主成分）・種で決まる 300 の向きと、その中の一番よいもののまわり 160。
- * 数はどれも標本の上のもの。全部の向きを調べたわけではない
+ * 数はどれも標本の上のもの。全部の向きを調べたわけではない。mix（奥行きの向き。ndMix.ts）の鍵は、見ている座標の並びの番号
  */
-export function searchTurn(points: readonly (readonly number[])[], kind: SearchKind, o: { start: Matrix; distance: number; seed: number; second?: NdLens['second'] }): Found {
+export function searchTurn(points: readonly (readonly number[])[], kind: SearchKind, o: { start: Matrix; distance: number; seed: number; second?: NdLens['second']; mix?: DepthMix }): Found {
   const n = o.start.length
   const m = points.length
   const order = unit(n).map((_, k) => k)
@@ -216,7 +217,7 @@ export function searchTurn(points: readonly (readonly number[])[], kind: SearchK
   const far = pairs(m).filter(([i, j]) => points[i].reduce((s, v, k) => s + (v - points[j][k]) ** 2, 0) > APART ** 2 * size2)
   type Mark = Score & { lost: number }
   const score = (world: Matrix): Mark => {
-    const lens: NdLens = { world, axes: [0, 1, 2], depth: 3, distance: o.distance, ...(o.second ? { second: o.second } : {}) }
+    const lens: NdLens = { world: o.mix ? mixWorld(world, order.slice(3), o.mix) : world, axes: [0, 1, 2], depth: 3, distance: o.distance, ...(o.second ? { second: o.second } : {}) }
     const image = points.map((p) => projectNd(lens, p))
     const seen = image.filter((y) => y !== null)
     const many = Math.max(1, seen.length)

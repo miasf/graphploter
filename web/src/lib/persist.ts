@@ -54,6 +54,8 @@ export interface SavedItem {
   multiRow?: import('./multiRow').MultiRow
   /** 射影と断面の札の状態（shadowState.ts。古い保存データには無い） */
   shadow?: import('./shadowState').ShadowState
+  /** 定義域に描いた線（lineImage.ts。古い保存データには無い） */
+  lines?: import('./lineImage').Lines
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean
