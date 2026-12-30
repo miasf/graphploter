@@ -82,7 +82,7 @@ impl Table {
             let low = k.checked_sub(1).map(|k| &self.levels[k].text);
             let high = self.levels.get(k).map(|l| &l.text);
             out.push(match (low, high) {
-                (None, Some(h)) => format!("{rho} < {h} で{}", many(*n)),
+                (None, Some(h)) => format!("{rho} < {h} で{}{}", if *n == 0 { "" } else { " " }, many(*n)),
                 (Some(l), Some(h)) => format!("{l} < {rho} < {h} で {}", many(*n)),
                 (Some(l), None) => format!("{rho} > {l} で {}", many(*n)),
                 (None, None) => format!("どの {rho} > 0 でも {}", many(*n)),

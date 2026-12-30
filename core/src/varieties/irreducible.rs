@@ -7,7 +7,7 @@ use crate::complex_rows::{Page, Told};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::Rat;
 use crate::views::set_of_sets::name_of;
-use crate::views::singular::numbers::{self, Cx};
+use crate::views::singular::numbers::Cx;
 
 /// 主張の行: 式の文・体（書いていなければ None）・環の文字・既約だと言っているか
 struct Said<'a> {

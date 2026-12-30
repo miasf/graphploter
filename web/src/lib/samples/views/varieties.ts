@@ -48,13 +48,13 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 7, xy: [-0.8, 7.2, -0.8, 7.2] },
     },
   ],
-  '積分の見せ方': [
+  関係と写像: [
     {
       label: '折り返す写像 (u, sin v) のヤコビアンの積分と像の面積',
       flat: true,
       openFolder: true,
       items: [
-        { latex: R`\varphi\left(u,v\right)=\left(u,\sin v\right)` },
+        { latex: R`F\left(u,v\right)=\left(u,\sin v\right)`, options: { visible: false } },
         {
           latex: R`\left(x,y\right)\mapsto\left(x,\sin y\right)`,
           options: {
@@ -64,9 +64,9 @@ export const SAMPLES: ViewSamples = {
           },
         },
         { latex: R`0\le x\le1,0\le y\le\pi`, options: { color: GREEN } },
-        { latex: R`\iint_{\left[0,1\right]\times\left[0,\pi\right]}\det D\varphi\,du\,dv`, options: { visible: false } },
-        { latex: R`\iint_{\left[0,1\right]\times\left[0,\pi\right]}\left|\det D\varphi\right|\,du\,dv`, options: { visible: false } },
-        { latex: R`\operatorname{Area}\left(\varphi\left(\left[0,1\right]\times\left[0,\pi\right]\right)\right)` },
+        { latex: R`\iint_{\left[0,1\right]\times\left[0,\pi\right]}\det DF\,du\,dv`, options: { visible: false } },
+        { latex: R`\iint_{\left[0,1\right]\times\left[0,\pi\right]}\left|\det DF\right|\,du\,dv`, options: { visible: false } },
+        { latex: R`\operatorname{Area}\left(F\left(\left[0,1\right]\times\left[0,\pi\right]\right)\right)` },
       ],
       view: { dims: 3, half: 4, xy: [-1.5, 2.5, -0.5, 3.5] },
     },

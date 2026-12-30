@@ -2892,6 +2892,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     （`\begin{pmatrix}1&1\\1&1.000000000001\end{pmatrix}` の ker は $\{0\}$）。そうでない成分（$\sqrt 2$ など）は特異値（片側ヤコビ法）
     $\sigma_1 \ge \sigma_2 \ge \cdots$ で、$\sigma_k \le 10^{-9}\sigma_1$ を 0 とみなす。0 とみなした特異値が丸め誤差（$16\max(m, n)\,\varepsilon\,\sigma_1$）より大きければ
     「=」でなく「≈」にして判定基準を出す（`ker A ≈ span{…}（1 次元。直線。数値の階数。特異値 4.7×10⁻¹³ が最大（3）の 10⁻⁹ 倍以下なので 0 とみなした）`。
+    ほかの小数の成分の行でも、ker・`rank`・`dim` には使った境目を書く（「階数は小数で決めた。最大の特異値の 10⁻⁹ 倍以下の特異値を 0 とみなす」。有理数で決めた行には書かない）。
     `core/src/linalg.rs` の `reduce_judged`。計画 `docs/plan-stage3b-kernel.md`）。固有空間（$A - \lambda I$）と、連立 1 次方程式の掃き出しは今までどおり
 
     `\dim\ker A`・`\dim\operatorname{Im} A`・`\operatorname{rank} A`・`\dim\operatorname{span}\{\mathbf v_1, \ldots\}`（階数）は数になる（式の中で使える）

@@ -1849,7 +1849,7 @@ export const PLACEMENT: readonly Placement[] = [
         '複素平面全体のガウス積分（∫_ℂ e^(−a|z|²) dA = π/a）',
         'ℂ² の単位球の体積（断面の球と π²/2）',
       ] },
-      { old: '積分の見せ方', labels: [
+      { old: '関係と写像', labels: [
         '折り返す写像 (u, sin v) のヤコビアンの積分と像の面積',
       ] },
     ],

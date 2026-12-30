@@ -372,11 +372,6 @@ fn solve(sys: &[Pc], n: usize) -> Option<Solved> {
     if sys.iter().any(|p| p.t.len() == 1) {
         return Some(Solved::Points(Vec::new()));
     }
-    if n == 1 {
-        let line = |p: &Pc| { let mut v = vec![Cx::zero(); p.degree() as usize + 1]; p.t.iter().for_each(|(e, c)| v[e[0] as usize] = c.clone()); trimmed(v) };
-        let g: Line<Cx> = sys.iter().try_fold(Vec::new(), |g: Line<Cx>, p| if g.is_empty() { Some(line(p)) } else { shared(&g, &line(p)) })?;
-        return Some(Solved::Points(numbers::all_roots(&g)?.iter().filter_map(Angle::of).map(|a| vec![a]).collect()));
-    }
     match (sys, n) {
         ([p], 2) => {
             let v = straight(p)?;
@@ -566,10 +561,10 @@ fn solved(set: &str, params: &Params) -> Option<(String, Vec<String>)> {
     let SetE::Builder { point, cond } = s else { return None };
     let names: Vec<String> = match &point {
         Expr::Tuple(v) => v.iter().map(|e| if let Expr::Var(v) = e { Some(v.clone()) } else { None }).collect::<Option<_>>()?,
-        Expr::Var(v) => vec![v.clone()],
         _ => return None,
     };
-    if names.len() > 3 || names.iter().any(|n| params.contains_key(n)) {
+    // 文字 1 つの解の集合は、今までの道（textbook の solutions）が答える
+    if !(2..=3).contains(&names.len()) || names.iter().any(|n| params.contains_key(n)) {
         return None;
     }
     let mut ranges: Vec<Option<Range>> = vec![None; names.len()];
@@ -605,7 +600,7 @@ fn solved(set: &str, params: &Params) -> Option<(String, Vec<String>)> {
         return None;
     }
     let shown: Vec<String> = names.iter().map(|n| crate::expand::screen_name(n)).collect();
-    let tuple = |v: Vec<String>| if v.len() == 1 { v[0].clone() } else { format!("({})", v.join(", ")) };
+    let tuple = |v: Vec<String>| format!("({})", v.join(", "));
     match solve(&eqs, names.len())? {
         Solved::Points(mut list) => {
             list.sort_by(|a, b| a.iter().map(Angle::value).partial_cmp(b.iter().map(Angle::value)).unwrap_or(std::cmp::Ordering::Equal));
@@ -620,7 +615,7 @@ fn solved(set: &str, params: &Params) -> Option<(String, Vec<String>)> {
                 }
             }
             if texts.is_empty() {
-                return Some(("∅".into(), vec!["解はありません（u = e^{iθ} の多項式の連立にして、|u| = 1 の解が無いことを厳密に確かめました）".into()]));
+                return Some(("∅".into(), vec!["解はありません（u = exp(iθ) の多項式の連立にして、|u| = 1 の解が無いことを厳密に確かめました）".into()]));
             }
             let mut notes = vec![format!("解は {} = {} の {} 個です（厳密）", tuple(shown), faces.join(", "), faces.len())];
             if turns < faces.len() {
@@ -680,8 +675,8 @@ fn solved(set: &str, params: &Params) -> Option<(String, Vec<String>)> {
                 let t = |e: &Expr| { let (p, q) = end(e, params)?; Some(if q.is_zero() { turns(&p) } else { return None }) };
                 Some(format!("({}{} {n} {}{})", t(&r.lo)?, if r.lo_open { "<" } else { "<=" }, if r.hi_open { "<" } else { "<=" }, t(&r.hi)?))
             }).collect::<Option<Vec<_>>>()?;
-            let text = format!("⦃{}∣{}∧({})⦄", if names.len() == 1 { written[0].clone() } else { format!("( {} )", written.join(" , ")) }, own.join("∧"), conditions.join("∨"));
-            Some((text, vec![format!("解は、{}（u = e^{{iθ}} の多項式を因数分解した厳密な式。2π の整数倍だけ違う角は同じと見ます）", if faces.len() == 1 { format!("直線 {} です", faces[0]) } else { format!("{} の {} 個の直線の和です", faces.join(" ／ "), faces.len()) })]))
+            let text = format!("⦃{}∣{}∧({})⦄", format!("( {} )", written.join(" , ")), own.join("∧"), conditions.join("∨"));
+            Some((text, vec![format!("解は、{}（u = exp(iθ) の多項式を因数分解した厳密な式。2π の整数倍だけ違う角は同じと見ます）", if faces.len() == 1 { format!("直線 {} です", faces[0]) } else { format!("{} の {} 個の直線の和です", faces.join(" ／ "), faces.len()) })]))
         }
     }
 }

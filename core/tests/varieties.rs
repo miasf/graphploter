@@ -357,3 +357,17 @@ fn pictures_of_components_normals_and_cones() {
     assert!(s.notes[0].contains("d = 2") && s.notes[0].contains("z² − w²"), "{:?}", s.notes);
     assert!(row("z^(2)+w^(2)-1", "cz=cone").notes[0].contains("原点は零点の集合の点ではありません"));
 }
+
+/// 階数を小数で決めた行は、使ったしきい値を書く。分数で正確に決めた行には書かない
+#[test]
+fn ranks_by_decimals_state_the_threshold() {
+    let how = "最大の特異値の 10⁻⁹ 倍以下の特異値を 0 とみなす";
+    tells(&[
+        ("@ker(⟦pi,1;pi^(2),pi⟧)", &["ker A = span{", how]),
+        ("@rank(⟦pi,1;pi^(2),pi⟧)", &["rank = 1（", how]),
+        ("@rank(⟦sqrt(2),1;1,sqrt(3)⟧)", &["rank = 2（", how]),
+    ]);
+    for r in ["@ker(⟦2,1;1,0.5⟧)", "$a=2 ; @rank(⟦a,1;1,a⟧)", "$a=2 ; @ker(⟦a,1;4,a⟧)"] {
+        assert!(!said(r).contains("とみなす"), "{r}: {}", said(r));
+    }
+}
