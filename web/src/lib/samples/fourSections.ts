@@ -45,13 +45,19 @@ export const FOUR_CUT: SampleGroup = {
       label: '4次元の回転の合成（原点以外の点を中心とする）',
       openFolder: true,
       items: [
-        { latex: F`\alpha=0`, param: 'alpha', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false, step: 0.01, stepExpr: '0.01' } } },
-        { latex: F`\beta=0`, param: 'beta', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false, step: 0.01, stepExpr: '0.01' } } },
+        { latex: F`\alpha=0.8`, param: 'alpha', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false, step: 0.01, stepExpr: '0.01' } } },
+        { latex: F`\beta=0.5`, param: 'beta', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false, step: 0.01, stepExpr: '0.01' } } },
         { latex: 'c=(1,2,3,4)', options: { color: GREEN } },
         { latex: 'p=(2,2,3,4)', options: { color: BLUE } },
         { latex: F`q=c+R_{yw}(\beta)R_{xw}(\alpha)(p-c)`, options: { color: RED } },
+        // 定義の行には点の図が無いので、点を別に描く
+        { latex: '[c]', options: { color: GREEN, lineWidth: 6 } },
+        { latex: '[p]', options: { color: BLUE, lineWidth: 6 } },
+        { latex: '[q]', options: { color: RED, lineWidth: 6 } },
       ],
+      // w = 4 の近くの点なので、断面でなく射影で見る
       view: { dims: 4, half: 5 },
+      nd: { n: 4, turn: {}, strength: 0 },
     },
   ],
 }

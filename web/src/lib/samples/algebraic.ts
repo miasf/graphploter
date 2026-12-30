@@ -219,7 +219,11 @@ export const GROUP: SampleGroup = {
       label: 'トロピカル直線（3 本の半直線）',
       flat: true,
       view: { dims: 3, half: 3 },
-      items: [{ latex: String.raw`\max(0, x, y, x + y - 1) = \max(2x - 1, 2y - 1)`, options: { color: '#c74440' } }],
+      items: [
+        { latex: String.raw`\max(0, x, y, x + y - 1) = \max(2x - 1, 2y - 1)`, options: { color: '#c74440' } },
+        // 斜めの半直線では両辺の大小が入れ替わらず、数値の図は点が並ぶだけになるので、同じ集合の一部を重ねる
+        { latex: String.raw`y=x\left\{x\ge1\right\}`, options: { color: '#c74440' } },
+      ],
     },
     {
       label: 'max の等式が表す階段状の図形',
