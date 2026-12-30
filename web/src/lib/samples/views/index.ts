@@ -131,6 +131,7 @@ import { SAMPLES as MAPPINGS } from './mappings.ts'
 import { SAMPLES as FIBRES } from './fibres.ts'
 import { SAMPLES as SHORTHAND } from './shorthand.ts'
 import { SAMPLES as UNBOUNDED } from './unbounded.ts'
+import { SAMPLES as HOMOTOPY } from './homotopy.ts'
 import { SAMPLES as OPENED } from './opened.ts'
 import { SAMPLES as SHARED_INDEX } from './sharedIndex.ts'
 import { SAMPLES as LESSONS } from './lessons.ts'
@@ -154,6 +155,8 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   SHORTHAND,
   // 無限の側（文書 42 の ST9）
   UNBOUNDED,
+  // 基本群・ホモロジー群・弱収束
+  HOMOTOPY,
   // 添字の共有・素数ごとの大きさ・体の埋め込み
   SHARED_INDEX,
   // 定義の棚（文書 31 の LF8）

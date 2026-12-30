@@ -18,6 +18,10 @@ fn braced(t: &str) -> Option<&str> {
 
 /// 組の条件 $\{(x_n)\mid x_n\in\mathbb Z/p^n\mathbb Z,\ \pi_n(x_{n+1})=x_n\}$ の、番号と族
 fn threads(set: &str) -> Option<(String, String)> {
+    // 名前を付けた逆極限 Z=\varprojlim_n\mathbb Z/3^n\mathbb Z
+    if let Some((n, f)) = tight(bare(set)).strip_prefix("@invlim(").and_then(|t| t.split_once(')')) {
+        return (name(n).is_some() && f.starts_with("ℤ/") && f.ends_with(&format!("^({n})ℤ"))).then(|| (n.to_string(), f.to_string()));
+    }
     let [head, cond] = split(braced(set)?, |c| c == '∣')[..] else { return None };
     let head = tight(bare(head));
     let (x, n) = head.split_once("_(").map(|(x, n)| (x.to_string(), n.trim_end_matches(')').to_string()))?;
@@ -70,7 +74,7 @@ pub(super) fn rewritten(line: &str, page: &Page) -> Option<(String, Vec<String>)
     let (n, family) = threads(&set)?;
     let head = split(line, |c| c == '∈' || c == '∉')[0];
     let base = bare(&family).trim_start_matches("ℤ/").to_string();
-    let note = if base.starts_with(|c: char| c.is_alphanumeric()) && family.starts_with("ℤ/") { format!("{} は、逆極限 lim {} です（π は、余りを取り直す写像と読みました）", shown(right), family_text(&family, &n)) } else { String::new() };
+    let note = if base.starts_with(|c: char| c.is_alphanumeric()) && family.starts_with("ℤ/") { format!("{}は、逆極限 lim {} です（π は、余りを取り直す写像と読みました）", if name(right).is_some() { format!("{} ", shown(right)) } else { "右の集合".into() }, family_text(&family, &n)) } else { String::new() };
     Some((format!("{head}{sign} @invlim({n}) {family}"), if note.is_empty() { Vec::new() } else { vec![note] }))
 }
 
@@ -180,7 +184,7 @@ fn chain(rest: &str, page: &Page) -> Result<Shown, String> {
         depth += i32::from("([⦃⟦".contains(*c)) - i32::from(")]⦄⟧".contains(*c));
         depth == 0
     }).map(|x| x.0).ok_or("写像の列の括弧が閉じていません")?;
-    let words = tight(&rest[end + 1..]);
+    let words = tight(rest[end..].trim_start_matches([')', ']', '⦄', '⟧']));
     let parts = split(&rest[..end], |c| c == ';');
     let (objects, labels): (Vec<_>, Vec<_>) = (parts.iter().step_by(2).copied().collect(), parts.iter().skip(1).step_by(2).copied().collect());
     let t = words.strip_prefix('は').map_or(words.as_str(), |w| ["です", "である"].iter().find_map(|e| w.strip_suffix(e)).unwrap_or(w));

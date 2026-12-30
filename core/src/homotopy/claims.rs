@@ -142,7 +142,7 @@ pub(super) fn group(text: &str, page: &Page, depth: usize) -> Read<Group> {
     if parts.len() > 1 {
         return many(parts, G::product);
     }
-    if let Some(x) = asked(t, page, depth)? {
+    if let Some(x) = asked(t, page)? {
         return Ok(Some(x));
     }
     let s = tight(t);
@@ -194,8 +194,26 @@ pub(super) fn group(text: &str, page: &Page, depth: usize) -> Read<Group> {
     Ok(None)
 }
 
+/// 次数か次元が、値の決まっていない文字のもの。$\pi_n(S^n)$・$H_n(S^n)$ は、どの $n\ge1$ でも ℤ
+fn lettered(t: &str, page: &Page) -> Read<Group> {
+    let Some(r) = t.strip_prefix("{pi}").or_else(|| t.strip_prefix("{tilde_H}")).or_else(|| t.strip_prefix('H')).filter(|r| r.starts_with('_')) else { return Ok(None) };
+    let Some((k, r)) = index(r) else { return Ok(None) };
+    let Some(x) = only(r) else { return Ok(None) };
+    let letter = |t: &str| t.chars().count() == 1 && t.starts_with(char::is_lowercase) && page.number(t).is_none();
+    let dim = tight(x).strip_prefix("S^(").and_then(|r| r.strip_suffix(')')).map(str::to_string);
+    match dim {
+        Some(n) if letter(&n) && n == k && !page.defined("S") => Ok(Some(Group { g: G::Ab(Ab::free(1)), notes: vec![format!("どの {n} ≥ 1 でも、{} ≅ ℤ です", shown(t))], asked: true })),
+        Some(n) if letter(&n) && !page.defined("S") => Err(format!("S^{n} の次元 {n} の値が決まっていません。{n} のスライダーを足すか、数で書いてください（π_n(S^n) と H_n(S^n) は、文字のままで答えられます）")),
+        _ if letter(k) && k != "k" && space(x, page).is_some() => Err(format!("次数 {k} の値が決まっていません。{k} のスライダーを足すか、数で書いてください")),
+        _ => Ok(None),
+    }
+}
+
 /// $\pi_k(X)$・$H_k(X;R)$・$H^k(X)$・$\tilde H_k(X)$・$\ker A/\operatorname{im}B$
-fn asked(t: &str, page: &Page, depth: usize) -> Read<Group> {
+fn asked(t: &str, page: &Page) -> Read<Group> {
+    if let Some(g) = lettered(t, page)? {
+        return Ok(Some(g));
+    }
     if let Some(r) = kernel(t, page)? {
         return Ok(Some(r));
     }
@@ -247,7 +265,6 @@ fn asked(t: &str, page: &Page, depth: usize) -> Read<Group> {
         h[0].free -= 1;
     }
     let g = if k < 0.0 { G::trivial() } else { with(&h, k as usize, &coef, up) };
-    let _ = depth;
     let mut notes = vec![format!("{of} の{}整数係数のホモロジー: {}", if reduced { "約" } else { "" }, listed(&h))];
     if up || coef != Coef::Mod(Int::ZERO) {
         notes.push("係数を変えたもの・コホモロジーは、普遍係数定理で求めました".into());
@@ -390,7 +407,7 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
         return Ok(Some(s));
     }
     // 図形の名前の行 X=S^1∨S^1（ほかの機能が読まない形だけ）と、名前の無い図形の行
-    let whole = |t: &str| ours(t).then(|| space(t, page)).flatten();
+    let whole = |t: &str| (ours(t) && page.shaped(t)).then(|| space(t, page)).flatten();
     let about = |s: &Space, t: &str| -> Shown {
         let to = s.text();
         let head = if to == shown(t) { to } else { format!("{}（{to} と同じ形）", shown(t)) };
@@ -431,7 +448,7 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
         }
     }
     // 境界の行列の行 ∂_1=⟦…⟧・∂_2=0
-    if let Some(k) = tight(l).strip_prefix("{partial}_").filter(|_| sign == '=') {
+    if let Some(k) = tight(l).strip_prefix("{partial}_").filter(|k| sign == '=' && k.chars().all(|c| c.is_ascii_digit())) {
         if let Some(a) = page.arrow(r) {
             let k = lowered(k.parse().unwrap_or(0));
             let mut out = match (a.cols(), a.rows()) {
@@ -445,8 +462,8 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
     let not = matches!(sign, '≇' | '≄' | '≠');
     let told = |v: Option<bool>, why: &str| Shown::truth(v.map(|v| v != not), why);
     // 図形どうし
-    if !matches!(sign, '=' | '≠') {
-        let topological = drawn(&full(l, page)) || drawn(&full(r, page)) || matches!(sign, '≃' | '≄') || interval(l) || interval(r);
+    if !matches!(sign, '=' | '≠') && !(settled(l) && settled(r) && (tight(l).starts_with(['ℝ', 'ℂ']) || tight(r).starts_with(['ℝ', 'ℂ'])) && matches!(sign, '≅' | '≇')) {
+        let topological = drawn(&full(l, page)) || drawn(&full(r, page)) || matches!(sign, '≃' | '≄') || boxes(l) || boxes(r);
         if topological {
             if let (Some(a), Some(b)) = (space(l, page), space(r, page)) {
                 let (v, why) = if matches!(sign, '≅' | '≇') { homeomorphic(&a, &b) } else { equivalent(&a, &b) };
@@ -480,9 +497,20 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
     }
 }
 
+/// 商の行の道（`views/quotient/sheet/shapes.rs`）が前から比べている形か: ℝ・ℂ とその商・$S^1$・$S^2$ の積
+fn settled(t: &str) -> bool {
+    let t = tight(t);
+    t.starts_with(['ℝ', 'ℂ']) && !t.contains('∖') || t.replace("S^(1)", "").replace("S^(2)", "").replace('×', "").is_empty()
+}
+
+/// 区間と、区間の積
+fn boxes(t: &str) -> bool {
+    split(bare(t), |c| c == '×').into_iter().all(interval)
+}
+
 fn interval(t: &str) -> bool {
     let t = bare(t);
-    t.starts_with(['[', '(']) && t.ends_with([']', ')']) && split(&t[1..t.len() - 1], |c| c == ',').len() == 2 && !t.contains(['×', '/'])
+    t.len() > 2 && t.starts_with(['[', '(']) && t.ends_with([']', ')']) && split(&t[1..t.len() - 1], |c| c == ',').len() == 2 && !t.contains(['×', '/'])
 }
 
 fn quotient_text(t: &str) -> String {
@@ -502,7 +530,7 @@ fn asked_alone(line: &str, page: &Page) -> Read<Shown> {
     if ker.is_some() && !line.contains("{partial}") {
         return Ok(None);
     }
-    let Some(g) = asked(bare(line), page, 0)? else { return Ok(None) };
+    let Some(g) = asked(bare(line), page)? else { return Ok(None) };
     let head = if ker.is_some() { quotient_text(line) } else { shown(line) };
     let mut out = Shown::new(format!("{head} ≅ {}", g.g.text()));
     out.notes = g.notes;

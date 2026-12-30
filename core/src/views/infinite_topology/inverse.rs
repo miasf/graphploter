@@ -175,6 +175,17 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(unknown("ℤ/nℤ の逆極限は、n が割り切る順に写像を並べます。読めるのは ℤ/mⁿℤ の形だけです"));
     }
     let head = text[..from].trim();
+    // 逆極限と区間の等号: 包含の逆極限は、共通部分と同じ集まり
+    if let ("", [(k, sign @ ('=' | '≠' | '≅'))]) = (head, outside(body, |c| "=≠≅".contains(c)).as_slice()) {
+        let (family, right) = (bare(&body[..*k]), body[k + sign.len_utf8()..].trim());
+        return Ok(match common(family, n) {
+            Err(why) => unknown(&why),
+            Ok(_) => {
+                crate::expand::add_note("包含の逆極限の元は同じ値を並べた列 (x, x, x, …) なので、共通部分 ⋂ Xₙ と同じ集まりです（x と列を同じものと見ます）");
+                Shaped::Rewrite(format!("@bigcap({n}; 1<={n}<=∞) {family}{}{right}", if *sign == '≠' { '≠' } else { '=' }))
+            }
+        });
+    }
     let ends = match common(body, n) {
         Ok(e) => e,
         Err(why) => return Ok(unknown(&why)),

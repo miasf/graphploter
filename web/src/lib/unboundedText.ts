@@ -41,6 +41,9 @@ export function unboundedRow(latex: string, convert: (latex: string) => string):
     if (same && before.trim() === '') return ` ${text}=${convert(same[1]).trim()}`
     if (after.trim() !== '') return null
     if (before.trim() === '') return ` ${text}`
+    // 名前を付けた逆極限 Z=\varprojlim…
+    const name = /^\s*([A-Z](?:\s*_\s*\w)?)\s*=\s*$/.exec(before)
+    if (name) return `${convert(name[1]).trim()}= ${text}`
     const row = /^(.*?)\\(in|notin)(?![A-Za-z])\s*$/s.exec(before)
     if (!row) return null
     return `${sequence(row[1], convert)}${row[2] === 'in' ? '∈' : '∉'} ${text}`

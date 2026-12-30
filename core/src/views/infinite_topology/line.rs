@@ -132,7 +132,7 @@ fn wider(s: &SetE, row: &Row) -> Option<Traits> {
     Some(Traits {
         open: if open { Some(true) } else { proper.then_some(false) },
         closed: if closed { Some(true) } else { proper.then_some(false) },
-        bounded: ringed(cond, &vars).then_some(true),
+        bounded: if ringed(cond, &vars) { Some(true) } else if stretched(cond, &vars) { Some(false) } else { None },
         ..Traits::default()
     })
 }
@@ -167,6 +167,16 @@ fn ringed(f: &[Vec<Lit>], vars: &[String]) -> bool {
         })
     };
     !f.is_empty() && f.iter().all(|c| c.iter().any(one))
+}
+
+/// 条件が 2 次以下の式 1 つで、2 次の部分が正と負の両方の値を取る（双曲線）か、1 次式だけ（直線・半平面）なら、有界でない
+fn stretched(f: &[Vec<Lit>], vars: &[String]) -> bool {
+    let ([x, y], [one]) = (vars, f) else { return false };
+    let [l] = one.as_slice() else { return false };
+    shape::difference(l).and_then(|d| shape::poly(&d, [x, y])).is_some_and(|p| {
+        let (dx, dy, a, b, c) = (p[1].v, p[2].v, p[3].v, p[4].v, p[5].v);
+        b * b - 4.0 * a * c > 1e-9 * (a * a + b * b + c * c) || a == 0.0 && b == 0.0 && c == 0.0 && (dx != 0.0 || dy != 0.0)
+    })
 }
 
 /// 保存した行の、補集合だけの `ℝ∖((-∞,0)∪(1,∞))`: 数直線の集合の内包に（新しく打った行は `views/lines.rs` が読む）

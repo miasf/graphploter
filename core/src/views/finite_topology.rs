@@ -23,6 +23,7 @@ mod draw;
 mod groups;
 mod maps;
 mod settle;
+pub(crate) mod words;
 
 pub(crate) use count::{all as tops, alone as tops_of};
 pub(crate) use draw::{attach, spaces as figure};

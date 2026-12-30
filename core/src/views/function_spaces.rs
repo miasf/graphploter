@@ -19,6 +19,7 @@
 //! - `image`: 写した測度 $f_*\mu$ の密度と点の重み（式のまま）・$f_*\mu(A)=\mu(f^{-1}(A))$ の行
 
 mod bounds;
+mod compact;
 pub(super) mod image;
 mod rows;
 mod sheet;

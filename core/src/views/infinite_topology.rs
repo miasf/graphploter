@@ -8,6 +8,7 @@
 //! | [`sequences`] | 数列の列 $x^{(n)}=(\frac1n,\frac1n,\dots)$ が、直積の位相・箱の位相で収束するか |
 //! | [`quotients`] | 写像の値で決めた関係の商のうち、行が足りないもの |
 //! | [`inverse`] | 縮んでいく区間の逆極限 $\varprojlim X_n$ |
+//! | [`direct`] | 広がっていく区間・$\frac1{m^n}\mathbb Z$ の帰納極限 $\varinjlim X_n$ |
 //! | [`terms`] | 番号 $n$・座標 $k$ の一般項の読み（並べた項から決めるときは、読んだ式を行に書く） |
 //!
 //! 証明器ではない。決まる形だけを決め、ほかは [`open`] で理由を言う。自分の言葉・記号が文に無ければ、すぐ帰る
@@ -15,6 +16,7 @@
 use super::unbounded::{open, truth};
 use super::{Row, Shaped};
 
+mod direct;
 mod inverse;
 mod quotients;
 mod line;
@@ -64,6 +66,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     if text.starts_with(crate::textbook::KERNEL) {
         return quotients::row(row);
+    }
+    if text.contains("@colim(") {
+        return direct::row(row);
     }
     if text.contains("@invlim(") {
         return inverse::row(row);

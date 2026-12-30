@@ -180,15 +180,15 @@ fn regular(v: &[Int]) -> Option<(String, String)> {
     if r < Int::from(2) || !d.windows(2).all(|w| w[1] == &w[0] * &r) {
         return None;
     }
-    // a_1 = cr + d、差 d_1 = cr(r − 1)
+    // a_1 = cr + d、差 d_1 = cr(r − 1)。c・d は分数でもよい（1, 6, 31, 156 は (5ⁿ − 1)/4）
     let q = &r * (&r - Int::ONE);
-    if !(&d[0] % &q).is_zero() {
-        return None;
-    }
-    let c = &d[0] / &q;
-    let rest = &v[0] - &c * &r;
-    let text = format!("({c})*{r}^(n)+({rest})");
-    let show = format!("{}{r}ⁿ{}", if c == Int::ONE { String::new() } else { format!("{c}·") }, if rest.is_zero() { String::new() } else if rest > Int::ZERO { format!(" + {rest}") } else { format!(" − {}", -rest) });
+    let g = gcd(&d[0], &q);
+    let (top, under) = (&d[0] / &g, &q / &g);
+    // (top·rⁿ + rest)/under
+    let rest = &v[0] * &under - &top * &r;
+    let text = format!("(({top})/({under}))*{r}^(n)+(({rest})/({under}))");
+    let sum = format!("{}{r}ⁿ{}", if top == Int::ONE { String::new() } else { format!("{top}·") }, if rest.is_zero() { String::new() } else if rest > Int::ZERO { format!(" + {rest}") } else { format!(" − {}", -rest) });
+    let show = if under == Int::ONE { sum } else { format!("({sum})/{under}") };
     Some((text, show))
 }
 

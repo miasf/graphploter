@@ -40,6 +40,14 @@ impl<'a> Page<'a> {
         self.lines.iter().find_map(|l| l.split_once('=').filter(|(h, r)| tight(h) == head && !r.starts_with('=')).map(|p| p.1.trim().to_string()))
     }
 
+    /// 並べた集合の直和 ⦃1,2⦄⊔⦃5⦄ や論理の p∨q でなく、球面などの図形の式か（名前は、決めた行を見る）
+    pub fn shaped(&self, t: &str) -> bool {
+        const MARKS: [&str; 6] = ["S^(", "T^(", "D^(", "P^(", "{Sigma}", "L("];
+        let own = |t: &str| MARKS.iter().any(|m| t.contains(m)) || t.starts_with("ℝ^(");
+        let t = tight(t);
+        own(&t) || split(&t, |c| "∨⊔⨿⋕×".contains(c)).iter().filter_map(|p| name(bare(p))).any(|n| self.right(&n).is_some_and(|r| own(&tight(&r))))
+    }
+
     /// 関数 `名前(…)=…` の行があるか
     pub fn function(&self, head: &str) -> bool {
         let head = format!("{}(", tight(head));
@@ -137,7 +145,8 @@ pub(crate) fn drawn(t: &str) -> bool {
 /// 右辺が図形で、まだほかの機能が読まない形か（`X=S^1∨S^1`・`X=ΣS^1`・`X=S^2∖{p,q}`）
 pub(crate) fn ours(t: &str) -> bool {
     let t = tight(t);
-    if t.starts_with("CS^") || t.starts_with("C(S^") || t.contains("S^(") && t.contains("/(") && !t.contains('∼') {
+    // 数の 0 だけを除いた ℝⁿ（点の組 (0,0) を除いたものは、今までの道が描く）
+    if t.starts_with("ℝ^(") && (t.ends_with(")∖⦃0⦄") || t.ends_with(")∖@fracpart(0)")) || t.starts_with("CS^") || t.starts_with("C(S^") || t.contains("S^(") && t.contains("/(") && !t.contains('∼') {
         return true;
     }
     t.contains(['∨', '⊔', '⨿', '⋕']) || t.contains("{Sigma}") || t.contains("∪_") || t.starts_with("T^") || t.starts_with("L(") || t.contains("S^(") && (t.contains('∖') || t.contains("∼-") && t.contains('×')) || t.starts_with("D^") && t.contains('/') && !t.contains('∂')

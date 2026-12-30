@@ -107,7 +107,8 @@ fn japanese(tail: &str) -> Option<(Place, Trait, bool, Option<String>)> {
         "開かつ閉" | "閉かつ開" | "開閉" => Trait::Clopen,
         "有界" => Trait::Bounded,
         "有界閉" | "有界な閉" | "有界かつ閉" | "閉かつ有界" => Trait::Tight,
-        "連結" => Trait::Connected,
+        // 直積と数直線の集合だけを決めるので、弧状連結と連結は同じ
+        "連結" | "弧状連結" => Trait::Connected,
         _ => return None,
     };
     Some((place, tr, not, None))
@@ -143,6 +144,8 @@ fn english(tail: &str) -> Option<(Place, Trait, bool, Option<String>)> {
         ("open", Trait::Open),
         ("closed", Trait::Closed),
         ("bounded", Trait::Bounded),
+        ("pathconnected", Trait::Connected),
+        ("path-connected", Trait::Connected),
         ("connected", Trait::Connected),
     ]
     .into_iter()

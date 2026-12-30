@@ -91,7 +91,8 @@ fn matching(t: &str) -> Option<usize> {
         } else if CLOSE.contains(&c) {
             depth -= 1;
             if depth == 0 {
-                return Some(k);
+                // 丸括弧・角括弧で始まる文だけを見る。違う種類の括弧で閉じた文は読まない
+                return c.is_ascii().then_some(k);
             }
         }
     }
@@ -263,6 +264,13 @@ fn atom(t: &str, world: &dyn World, go: &dyn Fn(&str) -> Option<Space>) -> Optio
     if let Some(inner) = t.strip_prefix('⦃').and_then(|r| r.strip_suffix('⦄')) {
         return written(inner, world, go);
     }
+    if let Some(r) = t.strip_prefix('∂') {
+        return match go(r)?.settled() {
+            Ball(n) => Some(ball_edge(n - 1)),
+            Surface(_, _, b) if b > 0 => Some(Disjoint(vec![Sphere(1); b])),
+            _ => None,
+        };
+    }
     if let Some((b, e)) = powered(t) {
         let n = whole(e, world)?;
         // 名前 S・D・T・B は、自分で決めた行があれば、その冪
@@ -277,13 +285,6 @@ fn atom(t: &str, world: &dyn World, go: &dyn Fn(&str) -> Option<Space>) -> Optio
             "D" | "B" => Some(if n == 0 { Points(1) } else { Ball(n) }),
             "T" => (n > 0).then(|| Product(vec![Sphere(1); n])),
             _ if b.starts_with(['[', '(']) => go(b).filter(|_| n > 0).map(|s| Product(vec![s; n])),
-            _ => None,
-        };
-    }
-    if let Some(r) = t.strip_prefix('∂') {
-        return match go(r)?.settled() {
-            Ball(n) => Some(ball_edge(n - 1)),
-            Surface(_, _, b) if b > 0 => Some(Disjoint(vec![Sphere(1); b])),
             _ => None,
         };
     }
@@ -349,32 +350,66 @@ fn written(inner: &str, world: &dyn World, go: &dyn Fn(&str) -> Option<Space>) -
         None if vars.len() > 1 => vars.len(),
         _ => return None,
     };
-    let k = rule.find(['=', '<', '>', '≤', '≥', '≠'])?;
-    let (left, rest) = rule.split_at(k);
-    let sign: String = rest.chars().take_while(|c| "=<>≤≥≠".contains(*c)).collect();
-    let right = &rest[sign.len()..];
+    // 関係の字で分ける（1 < x²+y² < 4 は 3 つに）
+    let (mut pieces, mut signs): (Vec<String>, Vec<String>) = (vec![String::new()], Vec::new());
+    for c in rule.chars() {
+        if "=<>≤≥≠".contains(c) {
+            if pieces.last().is_some_and(String::is_empty) && !signs.is_empty() {
+                signs.last_mut()?.push(c);
+            } else {
+                signs.push(c.to_string());
+                pieces.push(String::new());
+            }
+        } else {
+            pieces.last_mut()?.push(c);
+        }
+    }
     // 長さか、長さの 2 乗。中心は、数だけずらしてもよい
     let square = |t: &str, v: &str| {
         let t = t.strip_suffix("^(2)")?;
         let t = bare(t);
         (t == v || t.strip_prefix(v).is_some_and(|c| c.starts_with(['+', '-']) && world.number(c.trim_start_matches('+')).is_some())).then_some(())
     };
-    let measured = if vars.len() == 1 {
+    let measured = |left: &str| if vars.len() == 1 {
         let v = &vars[0];
         dims > 1 && [format!("@norm({v})"), format!("abs({v})"), format!("@norm({v})^(2)"), format!("abs({v})^(2)")].contains(&left.to_string())
     } else {
         let terms = split(left, |c| c == '+');
         dims == vars.len() && terms.len() == dims && vars.iter().zip(&terms).all(|(v, t)| square(t, v).is_some())
     };
-    if !measured || !(world.number(right)? > 0.0) {
-        return None;
-    }
-    match sign.as_str() {
-        "=" => Some(ball_edge(dims - 1)),
-        "<=" | "≤" => Some(Ball(dims)),
-        "<" => Some(Open(dims)),
-        ">" => Some(Product(vec![ball_edge(dims - 1), Open(1)])),
-        ">=" | "≥" => Some(Product(vec![ball_edge(dims - 1), Half])),
+    let sphere = || ball_edge(dims - 1);
+    match (pieces.as_slice(), signs.as_slice()) {
+        ([left, right], [sign]) if measured(left) => {
+            let r = world.number(right)?;
+            match sign.as_str() {
+                // 原点だけを除いたもの
+                "≠" | ">" if r == 0.0 => Some(Product(vec![sphere(), Open(1)])),
+                _ if !(r > 0.0) => None,
+                "=" => Some(sphere()),
+                "<=" | "≤" => Some(Ball(dims)),
+                "<" => Some(Open(dims)),
+                ">" => Some(Product(vec![sphere(), Open(1)])),
+                ">=" | "≥" => Some(Product(vec![sphere(), Half])),
+                _ => None,
+            }
+        }
+        // 球殻・円環
+        ([low, left, high], [a, b]) if measured(left) => {
+            let (low, high) = (world.number(low)?, world.number(high)?);
+            if !(0.0 <= low && low < high) {
+                return None;
+            }
+            let open = |s: &str| match s {
+                "<" => Some(true),
+                "<=" | "≤" => Some(false),
+                _ => None,
+            };
+            let (a, b) = (open(a)?, open(b)?);
+            if low == 0.0 && !a {
+                return Some(if b { Open(dims) } else { Ball(dims) });
+            }
+            Some(Product(vec![sphere(), if a && b { Open(1) } else if a || b { Half } else { Ball(1) }]))
+        }
         _ => None,
     }
 }
@@ -783,7 +818,12 @@ fn projective(mut t: String) -> String {
 
 /// 計算エンジンの文を、説明に出す形に（`S^(2)∖⦃p,q⦄` は `S²∖{p, q}`）
 pub(crate) fn show(t: &str) -> String {
-    let t = tight(t).replace("{Sigma}", "Σ").replace("{pi}", "π").replace("{chi}", "χ").replace("{tilde_H}", "H̃").replace("@fracpart(", "⦃(").replace('⋕', " # ").replace("[-∞,∞]", "ℝ").replace("ℝ×ℝ×ℝ", "ℝ³").replace("ℝ×ℝ", "ℝ²").replace("/(∼)", "/∼").replace("ℤ×ℤ×ℤ", "ℤ^(3)").replace("ℤ×ℤ", "ℤ^(2)");
+    let t = tight(t).replace("{Sigma}", "Σ").replace("{pi}", "π").replace("{chi}", "χ").replace("{tilde_H}", "H̃").replace("@fracpart(", "⦃(").replace('⋕', " # ").replace("[-∞,∞]", "ℝ").replace("ℝ×ℝ×ℝ", "ℝ³").replace("ℝ×ℝ", "ℝ²").replace("/(∼)", "/∼").replace("/(∼)", "/∼");
+    // ℤ×ℤ は ℤ²（ℤ/2ℤ×ℤ/6ℤ の中の字は触らない）
+    let t = match split(&t, |c| c == '×').as_slice() {
+        v if v.len() > 1 && v.iter().all(|f| *f == "ℤ") => format!("ℤ^({})", v.len()),
+        _ => t.clone(),
+    };
     let t = projective(t);
     let mut out = String::new();
     let mut rest = t.as_str();

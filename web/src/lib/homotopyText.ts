@@ -6,6 +6,7 @@
 // - 弱収束 `x_n\rightharpoonup x` → `x_(n)⇀x`
 // - 帰納極限 `\varinjlim_nX_n` → `@colim(n) X_(n)`
 // - 写像の列 `0\to A\xrightarrow{2}B\to C\to0` → `@sequence(0;;A;2;B;;C;;0)`（後ろの言葉は、そのまま続ける）
+// - 空間を書いた収束 `f_k\to0\text{ in }L^2([0,1])` → `@tends((f_(k)),(0 in L^(2)([0,1])))`
 // 記号の無い行は null（ふつうの変換へ）。変換は、読める仮の記号に置き換えて 1 度だけ頼み、できた文の中の字を戻す
 
 const R = String.raw
@@ -31,7 +32,13 @@ function argument(t: string, from: number): [string, number] | null {
 const SPACES = /\\(?:pi|chi|tilde\s*\{?\s*H|cong|simeq|ncong|vee|Sigma)(?![A-Za-z])|H\s*[_^]|[SDT]\s*\^|\\mathbb\s*\{?\s*[RC]\s*\}?\s*(?:P|\\mathrm)|\\mathbb\s*\{\s*[RC]P/
 
 export function homotopyRow(latex: string, convert: (latex: string) => string): string | null {
+  // 自明な群 \pi_1(X)=\{e\}・H_1(X)\cong\{0\} は 0 と同じ
+  const trivial = /^(.*(?:\\pi|H\s*\}?)\s*_.*\)\s*(?:=|\\cong(?![A-Za-z])))\s*(?:\\left\s*)?\\\{\s*[e01]\s*(?:\\right\s*)?\\\}\s*$/s.exec(latex)
+  if (trivial) return homotopyRow(`${trivial[1]} 0`, convert) ?? convert(`${trivial[1]} 0`)
   if (!SIGNS.test(latex)) return null
+  // 空間を書いた収束 f_k\to0\text{ in }L^2([0,1])（番号の文字は何でもよい）
+  const placed = /^\s*([a-z]\s*_\s*(?:[a-z]|\{\s*[a-z]\s*\}))\s*\\(?:to|rightarrow)(?![A-Za-z])(.+?)\\text(?:rm)?\s*\{\s*in\s*\}(.+)$/s.exec(latex)
+  if (placed) return ` @tends((${convert(placed[1]).trim()}),(${convert(placed[2]).trim()} in ${convert(placed[3]).trim()})) `
   const chain = sequence(latex, convert)
   if (chain !== null) return chain
   let t = latex

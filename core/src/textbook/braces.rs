@@ -80,6 +80,16 @@ fn summed(text: &str, sheet: &[String]) -> bool {
     made && parts.iter().any(|p| own(p)) && parts.iter().all(|p| own(p) || digits(p) == p.len())
 }
 
+/// 集合の境界・内部・閉包か（$\partial A$・$\operatorname{int}A$・$\overline A$。∂ と int は、大文字の名前なら集合にしか付かない）
+fn operated(text: &str, sheet: &[String]) -> bool {
+    let t = text.trim();
+    let given = |n: &str| n.starts_with(char::is_uppercase) && sheet.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == n));
+    if let Some(r) = ["∂", "@interior", "@ext", "@boundary"].iter().find_map(|h| t.strip_prefix(h)) {
+        return given(bare(r.trim()));
+    }
+    ["conj", "@cl"].iter().find_map(|h| t.strip_prefix(h)).is_some_and(|r| r.trim().starts_with('(') && named(bare(r.trim()), sheet, false))
+}
+
 /// 集合を並べた集合か
 fn nested(t: &str) -> bool {
     t.strip_prefix('⦃').is_some_and(|i| i.contains(['⦃', '∅']))
@@ -108,7 +118,7 @@ fn position(line: &str, a: usize, b: usize, sheet: &[String]) -> bool {
     // ∅・波括弧の並びとの等号（数の等式 {2.5}=0.5・{a}={b} は小数部分のまま）
     let plain = |t: &str| t.trim_matches([' ', '(', ')']) == "∅" || bare(t.trim()).starts_with('⦃') && bare(t.trim()).ends_with('⦄');
     // B={1} の行があるときの {1}=B
-    let set = |t: &str| plain(t) || named(t.trim(), sheet, false) || summed(t, sheet);
+    let set = |t: &str| plain(t) || named(t.trim(), sheet, false) || summed(t, sheet) || operated(t, sheet);
     let whole = |side: &str| !side.contains(['=', '≠', '<', '>', '≤', '≥', ',']);
     if matches!(after, Some('=' | '≠')) && left.is_empty() {
         let other = &right[after.map_or(0, char::len_utf8)..];
@@ -118,7 +128,7 @@ fn position(line: &str, a: usize, b: usize, sheet: &[String]) -> bool {
     }
     if matches!(before, Some('=' | '≠')) && right.is_empty() {
         let other = &left[..left.len() - before.map_or(0, char::len_utf8)];
-        if whole(other) && (plain(other) || summed(other, sheet)) {
+        if whole(other) && (plain(other) || summed(other, sheet) || operated(other, sheet)) {
             return true;
         }
         // A_(n)={n}: 大文字の名前の番号つきの集合

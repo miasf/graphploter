@@ -1,4 +1,4 @@
-//! 代数的位相の行: 基本群・ホモロジー群・オイラー標数と、同相・ホモトピー同値・群の同型の主張。
+//! 位相と関数解析の、名前で呼ぶ図形・空間の行: 基本群・ホモロジー群・オイラー標数、同相・ホモトピー同値・群の同型の主張、完備・稠密・弱収束。
 //!
 //! | 書き方 | 部品 |
 //! |---|---|
@@ -6,6 +6,10 @@
 //! | $\chi(S^2)=2$・$\sum_k(-1)^k\operatorname{rank}H_k(X)$・$b_1(X)$ | 数に書き直して、今までの道に渡す（[`numbers`]） |
 //! | $X\cong Y$・$X\simeq Y$・$X\text{ は単連結}$ | [`claims`] |
 //! | $\partial_1=(\dots)$・$\partial_1\partial_2=0$・$\ker\partial_1/\operatorname{im}\partial_2$ | 境界の行列の名前にする（[`renamed`]）・[`complex`] |
+//! | $\{(x_n)\mid\pi_n(x_{n+1})=x_n\}$・$\mathbb Z/6\times_{\mathbb Z/2}\mathbb Z/4$・完全列 | [`limits`] |
+//! | $H(x,0)=f(x)$ | [`maps`] |
+//! | $\forall p\in U\,\exists r>0\,B(p,r)\subseteq U$ | [`balls`] |
+//! | $\ell^2\text{ は完備}$・$\ell^1\subseteq\ell^2$・$\mathbb Q\text{ は稠密}$・$e_n\rightharpoonup0$ | [`analysis`] |
 //!
 //! [`open`] は `generic::open` の頭で呼ばれ、受け持つ行を `@homotopy(番号)` に替える。図形と読めない行・自分の記号の無い行には触らない。
 //! テストは `core/tests/homotopy_rows.rs`
@@ -16,6 +20,8 @@ use crate::eval::Params;
 use crate::scene::Scene;
 use crate::views::{Row, Shaped};
 
+mod analysis;
+mod balls;
 mod claims;
 mod complex;
 mod groups;
@@ -59,6 +65,13 @@ impl Shown {
             None => Shown::new(format!("真偽は決められません（{why}）")),
         }
     }
+}
+
+/// 開く行の答え方
+enum Answer {
+    Own(Shown),
+    /// 今までの道が読む文と、行の注
+    Text(String, Vec<String>),
 }
 
 thread_local! {
@@ -108,7 +121,9 @@ fn maybe(line: &str) -> bool {
     line.contains(['≅', '≇', '≃', '≄', '∨', '⋕', '⊔', '⨿'])
         || line.contains(['∈', '∉']) && line.contains('…')
         || at_the_end(line)
-        || ["{chi}", "{pi}_", "H_", "H^(", "_H}_", "b_", "{beta}_", "Im ", "im ", "{Im}", "連結", "可縮", "コンパクト", "向き付け", "多様体", "connected", "contractible", "{Sigma}", "∪_", "D^(", "T^(", "T^( ", "CS^", "C(S^", "S^(", "×_(", "@sequence(", "@adic(", "_(n+1)", "∈ℤ/"].iter().any(|w| line.contains(w))
+        || analysis::maybe(line)
+        || line.contains("B(")
+        || ["{chi}", "{partial}_", "{pi}_", "H_", "H^(", "_H}_", "b_", "{beta}_", "Im ", "im ", "{Im}", "連結", "可縮", "コンパクト", "向き付け", "多様体", "connected", "contractible", "{Sigma}", "∪_", "D^(", "T^(", "T^( ", "CS^", "C(S^", "S^(", "ℝ^(", "×_(", "@sequence(", "@adic(", "_(n+1)", "∈ℤ/"].iter().any(|w| line.contains(w))
 }
 
 /// 式の一覧 `src`（改行区切り）と、これから読む行 `rows` の、代数的位相の行を開く。返すのは書き直した `src`（変わらなければ None）
@@ -122,31 +137,56 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             if !maybe(&t) || t.starts_with(HEAD) {
                 continue;
             }
-            page.forget();
-            if let Some(mut s) = claims::read(&t, &page)? {
-                s.uses = page.uses();
-                let n = t.bytes().chain(s.kind.bytes()).chain(s.notes.iter().flat_map(|n| n.bytes())).fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-                let key = format!("{HEAD}{})", n % 1_000_000_007);
-                SHOWN.with(|x| {
-                    let mut x = x.borrow_mut();
-                    x.retain(|l| l.0 != key);
-                    x.push((key.clone(), s));
-                });
-                *r = key;
-                continue;
+            let mut answer = None;
+            for step in [words as Step, group_rows, rewritten, number_rows] {
+                page.forget();
+                answer = step(&t, &page)?;
+                if answer.is_some() {
+                    break;
+                }
             }
-            page.forget();
-            let text = match limits::rewritten(&t, &page).or_else(|| maps::read(&t, &page)) {
-                Some(x) => Some(x),
-                None => numbers::read(&t, &page)?,
-            };
-            if let Some((new, notes)) = text {
-                TOLD.with(|x| *x.borrow_mut() = (notes, page.uses()));
-                *r = new;
+            match answer {
+                None => {}
+                Some(Answer::Text(new, notes)) => {
+                    TOLD.with(|x| *x.borrow_mut() = (notes, page.uses()));
+                    *r = new;
+                }
+                Some(Answer::Own(mut s)) => {
+                    s.uses = page.uses();
+                    let n = t.bytes().chain(s.kind.bytes()).chain(s.notes.iter().flat_map(|n| n.bytes())).fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+                    let key = format!("{HEAD}{})", n % 1_000_000_007);
+                    SHOWN.with(|x| {
+                        let mut x = x.borrow_mut();
+                        x.retain(|l| l.0 != key);
+                        x.push((key.clone(), s));
+                    });
+                    *r = key;
+                }
             }
         }
     }
     Ok(named)
+}
+
+type Step = fn(&str, &Page) -> Result<Option<Answer>, String>;
+
+fn words(t: &str, page: &Page) -> Result<Option<Answer>, String> {
+    Ok(analysis::read(t, page).or_else(|| {
+        page.forget();
+        balls::read(t, page)
+    }))
+}
+
+fn group_rows(t: &str, page: &Page) -> Result<Option<Answer>, String> {
+    Ok(claims::read(t, page)?.map(Answer::Own))
+}
+
+fn rewritten(t: &str, page: &Page) -> Result<Option<Answer>, String> {
+    Ok(limits::rewritten(t, page).or_else(|| maps::read(t, page)).map(|(t, n)| Answer::Text(t, n)))
+}
+
+fn number_rows(t: &str, page: &Page) -> Result<Option<Answer>, String> {
+    Ok(numbers::read(t, page)?.map(|(t, n)| Answer::Text(t, n)))
 }
 
 /// 前の行の答えを忘れる（`generic::install` の頭）

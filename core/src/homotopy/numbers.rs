@@ -16,7 +16,7 @@ fn closed(t: &str) -> Option<usize> {
             ')' | ']' | '⦄' | '⟧' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(k + c.len_utf8());
+                    return (c == ')').then_some(k + 1);
                 }
             }
             _ => {}
@@ -83,6 +83,7 @@ fn at(t: &str, k: usize, page: &Page) -> Option<Found> {
             // 図形 X の行が無く、χ(X)=V−E+F の行で値を決めている
             let head = tight(&format!("{{chi}}({x})"));
             let own = tight(t);
+            super::space::name(x)?;
             let given = page.lines.iter().find_map(|l| l.split_once('=').filter(|(h, r)| tight(h) == head && !r.contains("{chi}")).map(|p| (tight(l), p.1.trim().to_string())))?;
             return if given.0 == own { Some(Found { from: 0, to: t.len(), text: given.1, note: format!("χ({}) の値です", shown(x)) }) } else { done(tail, format!("({})", given.1), String::new()) };
         };
@@ -134,7 +135,7 @@ fn value(j: &str, inner: &str, page: &Page) -> Option<(String, String)> {
         G::Ab(a) => a.free + if coef == Coef::Mod(0.into()) { 0 } else { a.torsion.len() },
         _ => 0,
     };
-    let note = format!("{} の{}", shown(parts[0]), listed(&h));
+    let note = format!("{} では {}", shown(parts[0]), listed(&h));
     if let Some(k) = page.number(j) {
         let k = (k >= 0.0 && k.fract() == 0.0).then_some(k as usize)?;
         return Some((format!("({})", count(k)), note));
@@ -145,6 +146,71 @@ fn value(j: &str, inner: &str, page: &Page) -> Option<(String, String)> {
     }
     let terms: Vec<String> = (0..=h.len()).filter(|k| count(*k) > 0).map(|k| format!("{}* @cdiff({j},{k}) ", count(k))).collect();
     Some((format!("({})", terms.join("+")), note))
+}
+
+/// 形を決めていない図形の、文字のままのオイラー標数: 図形の名前ごとの整数の文字の多項式
+fn generic(t: &str, page: &Page, names: &mut Vec<String>) -> Option<String> {
+    let t = bare(t);
+    let each = |parts: Vec<&str>, names: &mut Vec<String>| parts.into_iter().map(|p| generic(p, page, names)).collect::<Option<Vec<_>>>();
+    for (sign, by, extra) in [("⊔⨿", "+", false), ("∨", "+", true), ("×", "*", false)] {
+        let parts = split(t, |c| sign.contains(c));
+        if parts.len() > 1 {
+            let n = parts.len() - 1;
+            let list = each(parts, names)?;
+            // 1 点の和は、つないだ点を数え過ぎた分だけ引く
+            return Some(format!("({}{})", list.join(by), if extra { format!("-{n}") } else { String::new() }));
+        }
+    }
+    let key = tight(t);
+    // 合併: χ(A) + χ(B) − χ(A∩B)
+    if let [a, b] = split(t, |c| c == '∪')[..] {
+        let meet = format!("{}∩{}", tight(a), tight(b));
+        return Some(format!("({}+{}-{})", generic(a, page, names)?, generic(b, page, names)?, letter(&meet, names)));
+    }
+    if let Some(x) = key.strip_prefix("{Sigma}") {
+        return Some(format!("(2-{})", generic(x, page, names)?));
+    }
+    let one = |t: &str| super::space::name(t).is_some_and(|n| n.starts_with(char::is_uppercase) && !page.defined(&n));
+    let meet = split(&key, |c| c == '∩');
+    if meet.iter().all(|p| one(p)) {
+        return Some(letter(&key, names));
+    }
+    // 決まった図形
+    space(t, page).and_then(|s| euler(&s)).map(|v| format!("({v})"))
+}
+
+fn letter(key: &str, names: &mut Vec<String>) -> String {
+    // B∩A は A∩B と同じ
+    let mut parts: Vec<&str> = key.split('∩').collect();
+    parts.sort_unstable();
+    let key = parts.join("∩");
+    let k = names.iter().position(|n| *n == key).unwrap_or_else(|| {
+        names.push(key);
+        names.len() - 1
+    });
+    ["u", "v", "w", "p", "q", "r", "s", "t"].get(k).map_or_else(|| format!("a_{k}"), |s| s.to_string())
+}
+
+/// 形を決めていない図形の χ の等式 $\chi(X\times Y)=\chi(X)\chi(Y)$ を、整数の文字の等式に
+fn identity(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
+    if page.defined("chi") || page.function("{chi}") || split(line, |c| c == '=').len() != 2 {
+        return None;
+    }
+    let (mut out, mut rest, mut names, mut drawn) = (String::new(), line, Vec::new(), false);
+    while let Some(k) = rest.find("{chi}") {
+        let (x, tail) = argument(&rest[k + 5..])?;
+        out.push_str(&rest[..k]);
+        out.push_str(&format!("({})", generic(x, page, &mut names)?));
+        drawn |= tight(x).contains(['×', '∨', '∪', '⊔', '⨿']) || x.contains("{Sigma}");
+        rest = tail;
+    }
+    out.push_str(rest);
+    if names.is_empty() || names.len() > 8 || !drawn || out.replace(' ', "").chars().any(|c| c.is_uppercase()) {
+        return None;
+    }
+    let heads: String = (0..names.len()).map(|k| format!("@forall({}∈ℤ) ", ["u", "v", "w", "p", "q", "r", "s", "t"][k])).collect();
+    let list: Vec<String> = names.iter().enumerate().map(|(k, n)| format!("{} = χ({n})", ["u", "v", "w", "p", "q", "r", "s", "t"][k])).collect();
+    Some((format!("{heads}{out}"), vec![format!("形を決めていない図形なので、有限個の胞体に分かれる図形（合併は、胞体の分け方がそろうもの）のどれでも成り立つかを、{} の整数の式で確かめました", list.join("、"))]))
 }
 
 /// 数を書き直した行の文と、注。書き直す所が無ければ None
@@ -172,6 +238,9 @@ pub(super) fn read(line: &str, page: &Page) -> Result<Option<(String, Vec<String
         }
     }
     if from == 0 {
+        if let Some(t) = identity(line, page) {
+            return Ok(Some(t));
+        }
         if let Some(x) = line.split_once("{chi}").and_then(|p| argument(p.1)).map(|p| p.0).filter(|_| !page.defined("chi") && !page.function("{chi}")) {
             return Err(format!("χ の中の「{}」を、図形と読めません。S^2・T^2・S^1 ∨ S^1・X/∼ のような形で書くか、図形の名前を決める行（X = S^1 × S^1 など）を足してください", shown(x)));
         }
