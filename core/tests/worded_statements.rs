@@ -72,8 +72,6 @@ fn uniform_and_periodic() {
     judged(true, &["A=⦃x∣x^(2)<2⦄", "A は有界"]);
     judged(false, &["A=⦃x∣x>0⦄", "A は有界"]);
 }
-    judged(false, &["A=⦃x∣x>0⦄", "A は有界"]);
-}
 
 /// 中身に座標が残る「収束する」は、数列の文と読まない（列の列 $x^{(n)}$・関数の列は、ほかの読み）
 #[test]
