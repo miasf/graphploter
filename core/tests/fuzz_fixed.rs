@@ -224,6 +224,11 @@ fn joined_statements_agree_with_their_parts() {
             assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ（真）")), "{rows}{text}: {got:?}");
         }
     }
+    // 同じ行のほかの文から読みが決まる名前: I_2 は区間 (2,4) で、点ではない
+    for (text, truth) in [("(abs(I_2)=2)∧(3∈I_2)", true), ("(abs(I_2)=3)∧(3∈I_2)", false), ("¬((abs(I_2)=2)∧(3∈I_2))", false)] {
+        let got = row(&format!("I_(n)=(n,n^2) ; {text}")).unwrap();
+        assert!(got.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{text}: {got}");
+    }
     // 文字の残る文: 「いつも成り立つ」の否定も、「いつもは成り立たない」の否定も、真と言わない
     for line in ["(x+1)^(2)≠x^(2)+2x+1", "¬((x+1)^(2)=x^(2)+2x+1)", "¬((x+1)^(2)=x^(2)+1)"] {
         let got = row(line);

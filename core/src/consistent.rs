@@ -73,7 +73,7 @@ fn plan(text: &str) -> Option<Plan> {
             '(' | '[' | '⦃' | '⟦' | '{' | '⟨' => depth += 1,
             ')' | ']' | '⦄' | '⟧' | '}' | '⟩' => depth -= 1,
             _ if depth != 0 => {}
-            ',' | ';' | ':' | '∣' | '→' | '↦' | '⇐' | '⊕' | '⊻' | '⊨' | '⊢' => return None,
+            ',' | ';' | ':' | '∣' | '→' | '↦' | '⇐' | '⊕' | '⊻' | '⊨' | '⊢' | '⊭' | '⊬' | '⊩' => return None,
             '@' if ["@forall", "@exists", "@unique"].iter().any(|q| t[k..].starts_with(q)) => return None,
             '⇔' | '⇒' | '∨' | '∧' | '≠' | '=' | '<' | '>' | '≤' | '≥' | '∈' | '∉' | '⊆' | '⊂' | '∼' | '≡' | '≈' => at.push((k, c)),
             _ => {}
@@ -181,26 +181,38 @@ fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> 
     })
 }
 
-/// 読み終わった行の真偽が、部分の答えと合わなければ決め直す
-pub(crate) fn settled(plot: Plot, source: &str, params: &Params, space: &Space) -> Plot {
+/// 読み終わった行の真偽が、部分の答えと合わなければ決め直す。つないだままでは読めない行も、部分から決まれば答える
+pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     if INSIDE.with(Cell::get) {
-        return plot;
+        return read;
     }
-    let Some(now) = verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())) else { return plot };
-    let Some(given) = GIVEN.with(|g| g.borrow_mut().take().filter(|g| g.read == source)) else { return plot };
+    let now = match &read {
+        Ok(plot) => match verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())) {
+            Some(v) => Some(v),
+            None => return read,
+        },
+        Err(_) => None,
+    };
+    let Some(given) = GIVEN.with(|g| g.borrow_mut().take().filter(|g| g.read == source)) else { return read };
     INSIDE.with(|i| i.set(true));
-    let found = plan(&given.row).and_then(|p| derived(&p, &mut |t| part(t, &given.src, params, space, 0)));
-    // 段ごとの「今の行」の記録を、この行のものに戻す
-    let mut own = [given.row.clone()];
-    crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
+    // 一覧に、つないだままの行も入れておく: (|I_2|=2)∧(3∈I_2) の I_2 が集合だと分かるのは、同じ行の後ろの文から
+    let src = if given.src.lines().any(|l| l.trim() == given.row.trim()) { given.src.clone() } else { format!("{}\n{}", given.src, given.row) };
+    // 使った定義・スライダーの記録は、部分を読む間に消える
+    let (found, ..) = crate::expand::recorded(|| {
+        let found = plan(&given.row).and_then(|p| derived(&p, &mut |t| part(t, &src, params, space, 0)));
+        // 段ごとの「今の行」の記録を、この行のものに戻す
+        let mut own = [given.row.clone()];
+        crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
+        found
+    });
     INSIDE.with(|i| i.set(false));
     let out = match found {
-        Some((v, why)) if v != now => {
+        Some((v, why)) if now != Some(v) => {
             crate::expand::clear_notes();
             crate::expand::set_kind(format!("{}（{why}）", if v { "成り立つ（真）" } else { "成り立たない（偽）" }));
-            Plot::Multi(Vec::new())
+            Ok(Plot::Multi(Vec::new()))
         }
-        _ => plot,
+        _ => read,
     };
     GIVEN.with(|g| *g.borrow_mut() = Some(given));
     out
@@ -220,7 +232,7 @@ mod tests {
         assert_eq!(plan("a=1∧b=2⇒c=3"), Some(Plan::Then(s("a=1∧b=2"), s("c=3"))));
         assert_eq!(plan("¬(a=1)∧b=2"), Some(Plan::And(vec![s("¬(a=1)"), s("b=2")])));
         // 量化の範囲・並べた条件・外積・鎖は見ない
-        for t in ["@forall(x∈ℝ) x=1∧x=2", "a=1, b≠2", "dx∧dy≠0", "a≠b≠c", "a=b≠c", "R(x):⇔x≠1", "a=b", "¬(a=b", "¬a∧b=1", "⇒a=1"] {
+        for t in ["B⊭x∨¬x", "@forall(x∈ℝ) x=1∧x=2", "a=1, b≠2", "dx∧dy≠0", "a≠b≠c", "a=b≠c", "R(x):⇔x≠1", "a=b", "¬(a=b", "¬a∧b=1", "⇒a=1"] {
             assert_eq!(plan(t), None, "{t}");
         }
     }

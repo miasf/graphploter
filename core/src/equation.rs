@@ -1478,7 +1478,8 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
-    compile_one(source, params, space).map(|p| crate::consistent::settled(p, source, params, space))
+    let read = compile_one(source, params, space);
+    crate::consistent::settled(read, source, params, space)
 }
 
 /// [`compile_with`] の、部分の答えとの見比べの前まで
