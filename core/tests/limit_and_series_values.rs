@@ -298,6 +298,8 @@ fn uniform_convergence_by_bounds() {
         ("g_(k)(t)=sqrt(t^(2)+4/k^(2))", "g_(k) は [-1,1] で abs(t) に一様収束する", true),
         ("f_(n)(x)=sin(x+1/n)", "f_(n) は ℝ で sin(x) に一様収束する", true),
         ("f_(n)(x)=sin(x+x/n)", "f_(n) は [0,2] で sin(x) に一様収束する", true),
+        ("f_(n)(x)=cos(x/n)", "f_(n) は [-3,3] で 1 に一様収束する", true),
+        ("f_(n)(x)=cos(x/n)", "f_(n) は ℝ で 1 に一様収束する", false),
         ("f_(n)(x)=1/(nx)", "f_(n) は (0,1) で一様収束する", false),
         ("f_(n)(x)=1/(nx)", "f_(n) は 0<x<1 で 0 に一様収束する", false),
         ("f_(n)(x)=1/(nx)", "f_(n) は [1/2,∞) で一様収束する", true),

@@ -5,6 +5,7 @@ import type { ViewSamples } from './index.ts'
 
 const RED = '#c74440'
 const BLUE = '#2d70b3'
+const GRAY = '#8a8a8a'
 
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, complex: false, stack: false, step, stepExpr: String(step) } })
 
@@ -18,7 +19,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2, xy: [-1.5, 1.5, -0.3, 1.8] },
       items: [
         { latex: 'm=2', param: 'm', options: slider(1, 20, 1) },
-        { latex: String.raw`f_n\left(x\right)=\sqrt{x^2+\frac{1}{n^2}}` },
+        { latex: String.raw`f_n\left(x\right)=\sqrt{x^2+\frac{1}{n^2}}`, options: { visible: false } },
         { latex: String.raw`y=f_m\left(x\right)`, options: { color: BLUE } },
         { latex: String.raw`y=\left|x\right|`, options: { color: RED } },
         { latex: String.raw`\lim_{n\to\infty}\sup_{x\in\mathbb R}\left|f_n\left(x\right)-\left|x\right|\right|=0` },
@@ -29,9 +30,9 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       play: 'm',
-      view: { dims: 3, half: 4, xy: [-1.2, 1.2, -1, 9] },
+      view: { dims: 3, half: 2.5, xy: [-2, 2.6, -0.5, 4.3] },
       items: [
-        { latex: 'm=3', param: 'm', options: slider(1, 8, 0.5) },
+        { latex: 'm=2', param: 'm', options: slider(1, 4, 0.25) },
         { latex: String.raw`y=me^{-m^2\left(x-\frac13\right)^2}\left\{-1\le x\le1\right\}`, options: { color: BLUE } },
         { latex: String.raw`x=\frac13`, options: { color: RED } },
         { latex: String.raw`\lim_{n\to\infty}\int_{-1}^1ne^{-n^2\left(x-\frac13\right)^2}dx=\sqrt\pi` },
@@ -45,12 +46,13 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       play: 'N',
-      view: { dims: 3, half: 4, xy: [-1, 21, -0.2, 1.1] },
+      view: { dims: 3, half: 0.7, xy: [-0.15, 1.15, -0.15, 1.05] },
       items: [
-        { latex: 'N=5', param: 'N', options: slider(1, 20, 1) },
-        { latex: String.raw`\left(N,\sum_{n=1}^N\arctan\frac1{n^2+n+1}\right)`, options: { color: BLUE } },
-        { latex: String.raw`y=\arctan\left(x+1\right)-\frac\pi4`, options: { color: BLUE } },
-        { latex: String.raw`y=\frac\pi4`, options: { color: RED } },
+        { latex: 'N=2', param: 'N', options: slider(1, 20, 1) },
+        { latex: String.raw`S=\sum_{n=1}^N\arctan\frac1{n^2+n+1}`, param: 'S' },
+        { latex: String.raw`x^2+y^2=1\left\{x\ge0,y\ge0\right\}`, options: { color: GRAY } },
+        { latex: String.raw`y=x\left\{0\le x\le\cos\frac\pi4\right\}`, options: { color: RED } },
+        { latex: String.raw`y=x\tan S\left\{0\le x\le\cos S\right\}`, options: { color: BLUE } },
         { latex: String.raw`\sum_{n=1}^\infty\arctan\frac1{n^2+n+1}=\frac\pi4` },
       ],
     },

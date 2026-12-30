@@ -6,7 +6,7 @@
 //!   （$\lvert x\rvert=\sqrt{x^2}$。$\sqrt{x^2+\frac1{n^2}}-\lvert x\rvert$）
 //! - $\lvert u-v\rvert=v\left\lvert\frac uv-1\right\rvert$: $v$ が有界で $\frac uv\to1$ が一様（$\left(1+\frac xn\right)^n-e^x$）
 //! - 符号の変わらない $u$ の $\arctan u=\pm\frac\pi2-\arctan\frac1u$・$\tanh u=\pm\left(1-\frac2{e^{2|u|}+1}\right)$ は、
-//!   定数と、大きさが $\frac1{|u|}$・$2e^{-2|u|}$ 以下の残りに分ける
+//!   $\cos u=1+(\cos u-1)$ も、定数と、大きさが $\frac1{|u|}$・$2e^{-2|u|}$ ・$|u|$ 以下の残りに分ける
 //! - 絶対値の中が 0 になる点で、区間を分ける
 //!
 //! 近づかないことは、番号ごとに区間の点 $x_n$（$n$・$\sqrt n$・端 $+\frac1n$ など）を選び、$g(x_n,n)$ が 0 でない値に近づくことで示す
@@ -137,6 +137,11 @@ fn saturated(g: &Term, x: &str, n: &str, span: &[End; 2]) -> Option<(Term, Vec<T
                     main.push(mul(vec![c.clone(), Term::int(s)]));
                     rest.push(mul(vec![c, Term::int(2), pow(Term::Atom(Atom::E), expand(&mul(vec![Term::int(-2 * s), u[0].clone()])))]));
                 }
+            }
+            // $\lvert\cos u-1\rvert\le\lvert u\rvert$
+            Term::Fn(Func::Cos, u) if u.len() == 1 && has(&u[0], n) => {
+                main.push(c.clone());
+                rest.push(mul(vec![c, u[0].clone()]));
             }
             _ => main.push(p),
         }
