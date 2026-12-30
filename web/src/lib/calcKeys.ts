@@ -409,6 +409,14 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∃f 全単射', '\\exists f\\colon#?\\to#?\\ \\text{全単射}', '全単射があるか（濃度が等しいことの定義。長押しで、単射・全射）'), variants: ['\\exists f\\colon#?\\to#?\\ \\text{単射}', '\\exists f\\colon#?\\to#?\\ \\text{全射}'] },
         { ...key('ω', '\\omega', '最小の無限順序数 ω（1 + ω = ω、ω + 1 ≠ ω。整数と ω だけの和・積・べき・比較の行で。ほかの行では、ふつうの文字。長押しで上限 sup）'), variants: ['\\sup_{n\\in\\mathbb{N}}\\omega\\cdot#?'] },
       ],
+      // 基本群・ホモロジー群・関数解析の言葉（core/src/homotopy.rs）
+      [
+        { ...key('π₁(X)', '\\pi_1\\left(#?\\right)', '基本群（図形は S^2・T^2・S^1∨S^1・商 X/∼ などの式か、X=… の名前。長押しで、群との同型の主張・高次のホモトピー群）'), variants: ['\\pi_1\\left(#?\\right)\\cong#?', '\\pi_{#?}\\left(#?\\right)'] },
+        { ...key('Hₙ(X)', 'H_{#?}\\left(#?\\right)', 'ホモロジー群（長押しで、係数を決めた群・コホモロジー群・オイラー標数 χ・階数の交代和・境界の行列からの ker/im）'), variants: ['H_{#?}\\left(#?;\\mathbb{Q}\\right)', 'H^{#?}\\left(#?;\\mathbb{Z}\\right)', '\\chi\\left(#?\\right)', '\\sum_{k=0}^{#?}\\left(-1\\right)^k\\operatorname{rank}H_k\\left(#?\\right)', '\\ker d_1/\\operatorname{im}d_2\\cong#?'] },
+        { ...key('X≅Y', '#@\\cong#?', '2 つの図形が同相か・2 つの群が同型か（長押しで、同相でない・ホモトピー同値・1 点の和 ∨・連結和 #・懸垂 Σ・貼り合わせ ∪_f）'), variants: ['#@\\not\\cong#?', '#@\\simeq#?', 'S^1\\vee S^1', 'T^2\\#T^2', '\\Sigma S^1', 'D^2\\cup_{f}S^1'] },
+        { ...key('0→A→B→C→0', '0\\to#?\\xrightarrow{#?}#?\\to#?\\to0\\text{ は完全}', '完全列か（矢印の上に、行列か掛ける数を書く。長押しで、鎖複体のホモロジー・帰納極限）'), variants: ['0\\to#?\\xrightarrow{#?}#?\\xrightarrow{#?}#?\\to0', '\\varinjlim_{n}\\frac{1}{2^n}\\mathbb{Z}'] },
+        { ...key('完備', '#@\\text{ は完備}', '集合・関数の空間・数列の空間が完備か（長押しで、ヒルベルト空間・稠密・コンパクト作用素・関数の列の弱収束と強収束）'), variants: ['#@\\text{ はヒルベルト空間}', '#@\\text{ は }\\mathbb{R}\\text{ で稠密}', '#@\\text{ はコンパクト作用素}', 'f_n\\rightharpoonup0\\text{ in }L^2\\left(\\left[0,#?\\right]\\right)', 'f_n\\to0\\text{ in }L^2\\left(\\left[0,#?\\right]\\right)'] },
+      ],
     ],
   },
   {

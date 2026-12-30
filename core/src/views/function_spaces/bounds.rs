@@ -33,7 +33,7 @@ pub(super) enum Size {
 }
 
 /// $f$ について 1 次の部品
-enum Piece {
+pub(super) enum Piece {
     /// $m\,f^{(k)}(u)$
     Point { m: Expr, k: u8, u: Expr },
     /// $\int_{lo}^{hi}K(x,t)f(t)\,dt$
@@ -61,7 +61,7 @@ fn times(a: &Expr, b: &Expr) -> Expr {
 }
 
 /// `e` を `c` 倍して、部品に分ける。`var` は、点の文字
-fn split(e: &Expr, f: &str, var: &str, c: &Expr, out: &mut Vec<Piece>) -> Result<(), String> {
+pub(super) fn split(e: &Expr, f: &str, var: &str, c: &Expr, out: &mut Vec<Piece>) -> Result<(), String> {
     let here = || Expr::Var(var.into());
     match e {
         e if !mentions(e, f) => match e {

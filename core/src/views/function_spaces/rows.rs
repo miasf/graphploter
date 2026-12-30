@@ -217,6 +217,9 @@ impl World<'_> {
         if let Some(out) = self.declaration(line) {
             return Ok(Some(out));
         }
+        if let Some(out) = self.worded(line)? {
+            return Ok(Some(out));
+        }
         if let Some(out) = self.sizes(line)? {
             return Ok(Some(out));
         }

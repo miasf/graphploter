@@ -110,6 +110,7 @@ pub mod series;
 mod cut_curve;
 mod hidden_cuts;
 mod holes;
+mod homotopy;
 mod limit;
 mod limits_state;
 pub mod solve;

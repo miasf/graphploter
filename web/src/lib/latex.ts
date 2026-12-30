@@ -14,6 +14,7 @@ import { statementSpellings } from './statementSpellings.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { keepsBraces, unboundedRow } from './unboundedText.ts'
+import { homotopyRow } from './homotopyText.ts'
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
 import { iteratedTokens } from './iteratedText.ts'
@@ -1323,7 +1324,8 @@ function nestsSets(latex: string): boolean {
 function convertRow(latex: string): string {
   const inside = inclusionRow(latex)
   if (inside !== null) return inside
-  const own = unboundedRow(latex, convertRow)
+  // 同相でない ≇・連結和・貼り合わせ・帰納極限・写像の列（homotopyText.ts）
+  const own = homotopyRow(latex, convertRow) ?? unboundedRow(latex, convertRow)
   if (own !== null) return own
   // 数の集合の商の間の写像（numberQuotients.ts）
   latex = projective(latex)

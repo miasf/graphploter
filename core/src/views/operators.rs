@@ -34,10 +34,12 @@ pub(super) fn function_text_in(t: &crate::exact::term::Term, var: &str) -> Strin
     say::function_text(t, var)
 }
 
+pub(super) use compact::words;
 pub(super) use fun::smooth;
 pub(super) use read::is_function_letter;
 
 mod coef;
+mod compact;
 mod draw;
 mod fun;
 mod norms;
@@ -299,6 +301,9 @@ impl World<'_> {
         }
         if let Some(t) = self.derived(line)? {
             return Ok(Some(Out::Text(t, Vec::new())));
+        }
+        if let Some(out) = self.worded(line)? {
+            return Ok(Some(out));
         }
         if let Some(out) = self.norm_row(line)? {
             return Ok(Some(out));

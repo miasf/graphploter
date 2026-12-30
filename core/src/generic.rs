@@ -690,6 +690,10 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);
+    // 基本群・ホモロジー群・同相などの、代数的位相の行（homotopy.rs）
+    crate::homotopy::forget();
+    let spaces = crate::homotopy::open(src, rows, params)?;
+    let src = spaces.as_deref().unwrap_or(src);
     // ベクトルの微分方程式 r''=-r/|r|^3 と、その条件・解を使う行（vector_ode.rs）
     let moving = crate::vector_ode::open(src, rows, params)?;
     let src = moving.src.as_deref().unwrap_or(src);

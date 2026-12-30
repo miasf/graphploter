@@ -392,6 +392,14 @@ impl<'a> Sheet<'a> {
     }
 }
 
+/// はり合わせの商 `X/(∼)` の、曲面の分類（円なら Some(None)）。同一視の行は一覧から探す。読めない・描けない商は None
+pub(crate) fn glued(text: &str, params: &Params, src: &str, lines: &[String]) -> Option<Option<crate::topology::Glued>> {
+    let others: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let rows: Vec<String> = lines.iter().filter(|l| !others.contains(l)).cloned().collect();
+    let opened = gluings::read(text, &Sheet::new(params, &others, &rows), &mut Vec::new()).ok()?;
+    crate::views::quotient::surface_of(opened.as_deref().unwrap_or(text), params)
+}
+
 fn step_rows(step: Step, sheet: &Sheet, rows: &mut [String]) -> Result<(), String> {
     for r in rows.iter_mut() {
         let mut notes = Vec::new();
