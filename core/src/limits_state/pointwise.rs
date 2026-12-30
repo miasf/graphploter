@@ -4,7 +4,7 @@
 //! 1 点でも値が違うか、値の無い所があれば偽（その点を反例に）。範囲が決まらない所が残れば、答えない。
 
 use super::cases::{between, Range};
-use super::State;
+use super::{exceptions, State};
 use crate::eval::Params;
 use crate::exact::{definite::cmp_points, diff::subst_checked, limit::Point, term::{sub, Term}, zero_test};
 use crate::parser::{Expr, Formula, Rel, SetE};
@@ -55,13 +55,13 @@ pub(crate) fn pieces(limit: &str, var: &str, set: &SetE, params: &Params) -> Opt
     let e = crate::views::with_members(&crate::expand::current_defs(), params, &e).substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())));
     let (lo, hi) = interval(set, params, 0)?;
     let mut out = Vec::new();
-    for part in super::row::of_letter(&e, LETTER, params)? {
+    for part in refined(&e, super::row::of_letter(&e, LETTER, params)?, &lo, &hi, params)? {
         if meeting(&part, &lo, &hi).ok()?.is_none() {
             continue;
         }
         let (value, told) = match &part.state {
             Some(State::Value(v)) => (Some(v.clone()), String::new()),
-            Some(s @ (State::Infinite(_) | State::Oscillates | State::Cancels)) => (None, s.told()),
+            Some(s) if valueless(s) => (None, s.told()),
             _ => return None,
         };
         out.push(Piece { lo: inner(&part.lo, &lo, true)?, hi: inner(&part.hi, &hi, false)?, value, told });
@@ -121,6 +121,58 @@ fn meeting(r: &Range, lo: &End, hi: &End) -> Result<Option<Term>, ()> {
     between(a.as_ref().map(|e| &e.0), b.as_ref().map(|e| &e.0)).map(|v| Some(v[0].clone())).map_err(|_| ())
 }
 
+/// 値が無いと決まっているか
+fn valueless(s: &State) -> bool {
+    matches!(s, State::Infinite(_) | State::Oscillates | State::Cancels | State::Sides(..))
+}
+
+/// 端から、区間の式
+fn span(lo: &End, hi: &End) -> Option<SetE> {
+    let far = |up: bool| crate::parser::parse("∞").ok().map(|e| if up { e } else { Expr::Neg(Box::new(e)) });
+    let end = |e: &End, up: bool| match e {
+        Some((t, _)) => crate::judge::closed::expr(t),
+        None => far(up),
+    };
+    let open = |e: &End| e.as_ref().is_none_or(|e| !e.1);
+    Some(SetE::Interval { lo: end(lo, false)?, hi: end(hi, true)?, lo_open: open(lo), hi_open: open(hi) })
+}
+
+/// 文字のままの計算では見落とす、例外の値（$\frac{nx^2}{nx^2+1}$ の $x=0$）を、1 点の範囲に分ける。挙げきれなければ None
+fn refined(whole: &Expr, list: Vec<Range>, lo: &End, hi: &End, params: &Params) -> Option<Vec<Range>> {
+    if !matches!(whole, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim")) {
+        return Some(list);
+    }
+    let defs = crate::expand::current_defs();
+    let mut list = list;
+    for at in exceptions::points(whole, &span(lo, hi)?, params)? {
+        let p = crate::exact::convert::Converter::new(&defs, params).with_letters(&[], &[], &at).ok()?;
+        let state = exceptions::state_at(whole, &at, params);
+        let here = Some((p.clone(), true));
+        let mut next = Vec::new();
+        for r in list {
+            if meeting(&r, &here, &here).ok()?.is_none() || matches!((&r.lo, &r.hi), (Some(a), Some(b)) if a.0 == b.0) {
+                next.push(r);
+                continue;
+            }
+            let same = matches!((&r.state, &state), (Some(State::Value(v)), Some(State::Value(w))) if subst_checked(v, LETTER, &p).is_ok_and(|v| super::shown_zero(&sub(v, w.clone()))));
+            if same {
+                next.push(r);
+                continue;
+            }
+            let end = |e: &End| e.as_ref().is_some_and(|e| order(&e.0, &p) == Some(Ordering::Equal));
+            if !end(&r.lo) {
+                next.push(Range { lo: r.lo.clone(), hi: Some((p.clone(), false)), state: r.state.clone() });
+            }
+            next.push(Range { lo: here.clone(), hi: here.clone(), state: state.clone() });
+            if !end(&r.hi) {
+                next.push(Range { lo: Some((p.clone(), false)), hi: r.hi.clone(), state: r.state.clone() });
+            }
+        }
+        list = next;
+    }
+    Some(list)
+}
+
 /// 行の答えの文。この形でないか、決まらなければ None
 pub(crate) fn answer(source: &str, params: &Params) -> Option<String> {
     if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "∞"].iter().any(|m| source.contains(m)) {
@@ -131,7 +183,9 @@ pub(crate) fn answer(source: &str, params: &Params) -> Option<String> {
 
 /// [`answer`] の、読んだ文から
 pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
-    let Formula::Quant { exists: false, var, range: Some(set), body } = f else { return None };
+    let Formula::Quant { exists: false, var, range, body } = f else { return None };
+    // 範囲の無い ∀x は、どの実数でも
+    let set = range.as_deref().unwrap_or(&SetE::Numbers('ℝ'));
     let Formula::Chain(chain) = &**body else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
     let defs = crate::expand::current_defs();
@@ -148,13 +202,22 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
         _ => return None,
     };
     let x = crate::expand::screen_name(var);
-    let holds = format!("成り立つ（真）。範囲のどの {x} でも");
+    let holds = format!("成り立つ（真）。{}どの {x} でも", if range.is_some() { "範囲の" } else { "" });
     let (lo, hi) = interval(set, params, 0)?;
     let letter = [LETTER.to_string()];
-    let Some(list) = super::row::of_letter(whole, LETTER, params) else {
-        if crate::discrete::letters::proved(whole, other, &letter, &[], params) {
-            return Some(holds);
-        }
+    // 範囲に分けなくても、式のままの計算ではどの x でも等しい（文字は実数）
+    let everywhere = || crate::discrete::letters::proved(whole, other, &letter, &[], params) || squeezed(whole, other, params);
+    let g = crate::exact::convert::Converter::new(&defs, params).with_letters(&letter, &[], other).ok();
+    let parts = super::row::of_letter(whole, LETTER, params);
+    // 値の決まった範囲だけなら、それで。そうでなければ、式のままの計算で
+    let plain = || everywhere().then(|| vec![Range { lo: None, hi: None, state: g.clone().map(State::Value) }]);
+    let settled = |r: &Range| match &r.state {
+        Some(State::Value(v)) => g.as_ref().is_some_and(|g| super::shown_zero(&sub(v.clone(), g.clone())) || super::apart(&sub(v.clone(), g.clone())).is_some()),
+        Some(s) => valueless(s),
+        None => false,
+    };
+    let found = if parts.as_ref().is_some_and(|l| l.iter().all(settled)) { parts } else { plain().or(parts) };
+    let Some(list) = found.and_then(|l| refined(whole, l, &lo, &hi, params)) else {
         // 範囲ごとの値が出なくても、1 点で違えば偽
         let ends = [&lo, &hi].map(|e| e.as_ref().filter(|e| e.1).map(|e| e.0.clone()));
         let inside = between(lo.as_ref().map(|e| &e.0), hi.as_ref().map(|e| &e.0)).map_or_else(|_| Vec::new(), Vec::from);
@@ -170,8 +233,12 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
             Some(format!("成り立たない（偽）。反例: {x} = {}（左 {}、右 {}）", super::number(&at), super::number(&a), super::number(&b)))
         });
     };
-    let g = crate::exact::convert::Converter::new(&defs, params).with_letters(&letter, &[], other).ok()?;
-    let mut unsettled = false;
+    let g = g?;
+    // 右辺に値の無い x があれば、真とは言わない
+    let mut unsettled = match exceptions::gaps(other, &span(&lo, &hi)?, params) {
+        Some(at) => at.iter().any(|at| !matches!(exceptions::state_at(other, at, params), Some(State::Value(_)))),
+        None => true,
+    };
     for part in &list {
         let Ok(at) = meeting(part, &lo, &hi) else {
             unsettled = true;
@@ -197,9 +264,49 @@ pub(crate) fn judged(f: &Formula, params: &Params) -> Option<String> {
                     None => unsettled = true,
                 }
             }
-            Some(s @ (State::Infinite(_) | State::Oscillates | State::Cancels)) => return Some(told(s.told())),
+            Some(s) if valueless(s) => return Some(told(s.told())),
             _ => unsettled = true,
         }
     }
     (!unsettled).then_some(holds)
+}
+
+/// 有界な振動 $\sin u$・$\cos u$（u は実数）を掛けた項ばかりで、残りの因子が全部 0 に近づくか（$\frac{\sin nx}n\to0$。はさみうち）
+fn squeezed(whole: &Expr, other: &Expr, params: &Params) -> bool {
+    use crate::functions::Func;
+    let Expr::Binder { op, var, args, body } = whole else { return false };
+    if !matches!(op.as_str(), "lim" | "seqlim") || args.len() != 1 || args[0].infinity_sign() != Some(1) || var == LETTER {
+        return false;
+    }
+    let defs = crate::expand::current_defs();
+    let work = || -> Option<bool> {
+        let term = |e: &Expr| crate::exact::convert::Converter::new(&defs, params).with_letters(&[LETTER.to_string(), var.clone()], &[], e).ok();
+        if !term(other)?.is_zero() {
+            return Some(false);
+        }
+        let t = crate::exact::commands::expand(&term(body)?);
+        // 実数の文字と実数の係数だけなら、sin・cos の値は −1 以上 1 以下
+        if crate::exact::term::has_i(&t) {
+            return Some(false);
+        }
+        let parts = if let Term::Add(v) = t { v } else { vec![t] };
+        Some(parts.into_iter().all(|p| {
+            let factors = if let Term::Mul(v) = p { v } else { vec![p] };
+            let plain = |f: &Term| matches!(f, Term::Fn(Func::Sin | Func::Cos, u) if u.len() == 1 && polynomial(&u[0]));
+            let bounded = |f: &Term| plain(f) || matches!(f, Term::Pow(b, e) if plain(b) && e.as_rat().is_some_and(|q| q.is_int() && crate::exact::num::sign(q) > 0));
+            let rest = crate::exact::term::mul(factors.into_iter().filter(|f| !bounded(f)).collect());
+            matches!(crate::exact::limit::limit(&rest, var, &Point::PlusInf, 0), Ok(crate::exact::limit::Lim::Value(z)) if z.is_zero())
+        }))
+    };
+    crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, work).0 == Some(true)
+}
+
+/// 文字の多項式か（文字が実数なら、値はいつも実数）
+fn polynomial(t: &Term) -> bool {
+    match t {
+        Term::Num(_) | Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(polynomial),
+        Term::Pow(b, e) => polynomial(b) && e.as_rat().is_some_and(|q| q.is_int() && crate::exact::num::sign(q) > 0),
+        _ => t.is_number() && crate::exact::ball::value(t, 64).is_ok_and(|b| b.is_real()),
+    }
 }

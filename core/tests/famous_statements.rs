@@ -1,0 +1,130 @@
+//! 名前のある 1 行の定理（$e$ への単調な近づき・立方数の和・$x^n/n!\to0$ など）を、画面が渡す形のまま、真と偽の対で確かめる
+#[path = "common/view.rs"]
+mod view;
+
+use view::Sheet;
+
+fn kind(row: &str) -> String {
+    Sheet::new(&[row]).set("line", true).read(0).map(|l| l.kind).unwrap_or_else(|e| format!("誤り: {e}"))
+}
+
+fn check(yes: &[&str], no: &[&str]) {
+    for row in yes {
+        let k = kind(row);
+        assert!(k.starts_with("成り立つ（真）"), "{row}: {k}");
+    }
+    for row in no {
+        let k = kind(row);
+        assert!(k.starts_with("成り立たない（偽）"), "{row}: {k}");
+    }
+}
+
+
+/// $(1+\frac1n)^n$ は増えながら $e$ に近づき、$(1+\frac1n)^{n+1}$ は減りながら近づく
+#[test]
+fn powers_that_tend_to_e() {
+    check(
+        &[
+            "@forall(n∈ℕ) (1+1/n)^(n)<e",
+            "@forall(n∈ℕ) (1+1/n)^(n+1)>e",
+            "@forall(n∈ℕ) (1+1/n)^(n)<(1+1/(n+1))^(n+1)",
+            "@forall(x∈(0,∞)) (1+1/x)^(x)<e",
+            "@forall(x∈(0,∞)) x ln(1+1/x)<1",
+            "@forall(x∈[1,∞)) ln(1+1/x)<1/x",
+        ],
+        &[
+            "@forall(n∈ℕ) (1+1/n)^(n)<2.7",
+            "@forall(n∈ℕ) (1+1/n)^(n)>e",
+            "@forall(n∈ℕ) (1+1/n)^(n)>(1+1/(n+1))^(n+1)",
+            "@forall(x∈(0,∞)) (1+1/x)^(x)>e",
+            "@forall(x∈(0,∞)) x ln(1+1/x)<0.9",
+        ],
+    );
+}
+
+/// 和の 2 乗は、帰納法の仮定だけでは決まらないので、和を閉じた形に直す
+#[test]
+fn squares_of_sums() {
+    check(
+        &[
+            "@forall(n∈ℕ) @sum(k,1,n) k^(3)=(@sum(k,1,n) k)^(2)",
+            "@forall(n∈ℕ) (@sum(k,1,n) k)^(2)=(n^(2)(n+1)^(2))/4",
+            "@forall(n∈ℕ) (@sum(k,1,n) k)^(2)>=@sum(k,1,n) k^(2)",
+        ],
+        &[
+            "@forall(n∈ℕ) @sum(k,1,n) k^(2)=(@sum(k,1,n) k)^(2)",
+            "@forall(n∈ℕ) (@sum(k,1,n) k)^(2)=(n^(2)(n+1)^(2))/4+n-1",
+            "@forall(n∈ℕ) (@sum(k,1,n) k)^(2)<=@sum(k,1,n) k^(2)",
+        ],
+    );
+}
+
+/// 範囲の無い ∀x は実数全体（画面の $\forall x\in\mathbb R$ は、この形で届く）
+#[test]
+fn limits_at_every_real_number() {
+    check(
+        &[
+            "@forall(x) @lim(n,∞) ((x^(n))/(n!))=0",
+            "@forall(x) @lim(n,∞) (1+x/n)^(n)=e^(x)",
+            "@forall(x) @lim(n,∞) (x/n)=0",
+            "@forall(x) @lim(n,∞) ((n x)/(n+1))=x",
+            "@forall(x) @lim(n,∞) (sin(n x)/n)=0",
+            "@forall(x∈(-1,1)) @lim(n,∞) x^(n)=0",
+        ],
+        &[
+            "@forall(x) @lim(n,∞) (1+x/n)^(n)=e^(-x)",
+            "@forall(x) @lim(n,∞) ((n x)/(n+1))=2x",
+            "@forall(x) @lim(n,∞) (sin(n x)/n)=1",
+            "@forall(x) @lim(n,∞) x^(n)=0",
+        ],
+    );
+    // 振れ幅が縮まない項を、0 に近づくとは言わない
+    for row in ["@forall(x) @lim(n,∞) sin(n x)=0", "@forall(x) @lim(n,∞) ((n sin(n x))/(n+1))=0"] {
+        let k = kind(row);
+        assert!(!k.starts_with("成り立つ（真）"), "{row}: {k}");
+    }
+}
+
+/// 文字のままの計算が成り立たない、例外の 1 点（主な項の係数が 0 になる所、値の無い所）を見落とさない
+#[test]
+fn exceptional_points_of_limits() {
+    check(
+        &[
+            "@forall(x∈(0,1]) @lim(n,∞) ((n x)/(1+n x))=1",
+            "@forall(x∈(0,∞)) @lim(n,∞) ((n+x)/(n x+1))=1/x",
+            "@forall(x) @lim(n,∞) ((n x+1)/(n+x^(2)))=x",
+            "@forall(x) @lim(n,∞) sqrt(x^(2)+1/n^(2))=abs(x)",
+            "@forall(a∈(0,∞)) @lim(x,a) (1/x)=1/a",
+        ],
+        &[
+            "@forall(x∈[0,1]) @lim(n,∞) ((n x)/(1+n x))=1",
+            "@forall(t) @lim(n,∞) ((n t^(2))/(n t^(2)+1))=1",
+            "@forall(t∈(-1,1)) @lim(n,∞) (n/(n t+1))=1/t",
+            "@forall(t) @lim(n,∞) e^(-n t^(2))=0",
+        ],
+    );
+    // 値の無い所のある等式を、真と言わない
+    for row in [
+        "@forall(a) @lim(x,a) (1/x)=1/a",
+        "@forall(a∈(-1,1)) @lim(x,a) (1/x)=1/a",
+        "@forall(t) @lim(n,∞) ((t+1/n)/t)=1",
+        "@forall(t) @lim(n,∞) (ln(t)+1/n)=ln(t)",
+        "@forall(t) @lim(n,∞) sqrt(t+1/n)=sqrt(t)",
+        "@forall(x) @lim(n,∞) ((n x^(2)-n)/(n x-n))=x+1",
+    ] {
+        let k = kind(row);
+        assert!(!k.starts_with("成り立つ（真）"), "{row}: {k}");
+    }
+}
+
+/// 凸でない集合の反例は、2 点とその中点を全部書く
+#[test]
+fn midpoints_outside_a_set() {
+    let judge = |set: &str| Sheet::new(&[set, "@forall(p∈C) @forall(q∈C) @forall(t∈[0,1]) (1-t)p+t q∈C"]).set("line", true).read(1).map(|l| l.kind).unwrap_or_else(|e| e);
+    for set in ["C=⦃(x,y)∣1<=x^(2)+y^(2)<=4⦄", "C=⦃(x,y)∣y<=x^(2)⦄"] {
+        let k = judge(set);
+        assert!(k.starts_with("成り立たない（偽）") && ["p =", "q =", "t ="].iter().all(|w| k.contains(w)), "{set}: {k}");
+    }
+    let k = judge("C=⦃(x,y)∣y>=x^(2)⦄");
+    assert!(k.starts_with("成り立つ（真）"), "{k}");
+}

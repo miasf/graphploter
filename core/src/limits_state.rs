@@ -18,6 +18,7 @@ pub(crate) mod cases;
 mod complex_ends;
 pub(crate) mod ends;
 pub(crate) mod eval;
+mod exceptions;
 mod loops;
 pub(crate) mod parts;
 pub(crate) mod pointwise;

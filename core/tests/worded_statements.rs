@@ -43,9 +43,9 @@ fn convergence() {
     judged(true, &["a_(n)=n^(2)", "a_(n) は ∞ に発散する"]);
     judged(true, &["(1+((1)/(n)))^(n) は e に収束する"]);
     judged(false, &["(1+((1)/(n)))^(n) は 2.718 に収束する"]);
-    // 実数の極限が無いだけでは、数列の発散と言わない
-    let k = kind(&["a_(n)=sin n", "a_(n) は収束する"]);
-    assert!(!k.starts_with("成り立"), "{k}");
+    // 整数の番号だけを動いても振動すると示せる（$\sin n$）。実数の極限が無いだけなら、発散と言わない
+    judged(false, &["a_(n)=sin n", "a_(n) は収束する"]);
+    judged(true, &["a_(n)=sin(π n)", "a_(n) は収束する"]);
 }
 
 #[test]

@@ -592,8 +592,8 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     })
                     // 1 変数の不等式は、差の零点を漏れなく出して、間の符号で
                     .or_else(|| {
-                        let (var, (truth, at)) = crate::expand::isolated(|| signs::decide(f, params))?;
-                        crate::expand::add_note("両辺の差が 0 になる点を漏れなく求め、その間の符号を、丸めを入れた区間の計算で確かめました");
+                        let (var, (truth, at), why) = crate::expand::isolated(|| signs::decide(f, params))?;
+                        crate::expand::add_note(why);
                         Some(Answer::Known(truth, at.map(|x| (var, told(&Given::Near(x)))).into_iter().collect()))
                     })
                     // 解を式で書けない方程式は、中間値の定理で
@@ -867,7 +867,7 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     free.into_iter().filter(|v| params.contains_key(v)).for_each(|v| if !used.contains(&v) { used.push(v) });
-    let sums = if first.truth.is_none() { closed::sums(f, params) } else { None };
+    let sums = if first.truth.is_none() { closed::sums(f, false, params) } else { None };
     // たたみ込めない和は、比べる和ではさむ。閉じた形になる和は、下の道で
     if first.truth.is_none() && sums.is_none() {
         if let Some(s) = sandwich::decide(f, params) {
@@ -900,6 +900,14 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
             })
         })
         .or_else(|| search.look(f))
+        // 和の 2 乗や積は、多項式の和も閉じた形にしてから
+        .or_else(|| {
+            let sure = attempt(&closed::sums(f, true, params)?, params, WORK, &[true, false])?.truth == Some(true);
+            sure.then(|| {
+                crate::expand::add_note("和を、端の番号の式に直して確かめた");
+                (true, Vec::new())
+            })
+        })
         // 二項係数の和などの等式は、番号の漸化式で
         .or_else(|| {
             summed(f, params).then(|| {
@@ -1122,7 +1130,7 @@ impl Search<'_> {
         None
     }
 
-    /// 2 つ以上のベクトルを動く ∀ の文に、全部の文字へ一度に小さい点（0・±e₁・e₂）を入れる（反例に全部の文字が出る）。
+    /// 2 つ以上のベクトルを動く ∀ の文に、全部の文字へ一度に小さい点（0・±e₁・e₂、平面なら (±1,1) も、数なら 0・±1・1/2）を入れる（反例に全部の文字が出る）。
     /// 1 つか 2 つに入れて残りを式で調べる道は、長さが 3 つ以上あると決まらない
     fn points_at_once(&mut self, f: &Formula, depth: usize) -> Option<(bool, Vec<(String, Given)>)> {
         let mut sizes = Vec::new();
@@ -1137,8 +1145,11 @@ impl Search<'_> {
         let small = |n: usize| -> Vec<Expr> {
             let along = |k: usize, v: f64| if n == 1 { Expr::Num(v) } else { Expr::Tuple((0..n).map(|i| Expr::Num(if i == k { v } else { 0.0 })).collect()) };
             let mut out = vec![along(0, 0.0), along(0, 1.0), along(0, -1.0)];
-            if n > 1 {
-                out.push(along(1, 1.0));
+            // 数には 1/2 も（凸でない集合の、2 点の中点）
+            out.push(if n > 1 { along(1, 1.0) } else { Expr::Num(0.5) });
+            // 平面の斜めの点（放物線の下側の凸性など）。文字が多いときは、組が増えすぎるので入れない
+            if n == 2 && depth <= 3 {
+                out.extend([1.0, -1.0].map(|x| Expr::Tuple(vec![Expr::Num(x), Expr::Num(1.0)])));
             }
             out
         };
@@ -1561,6 +1572,11 @@ pub(crate) fn text(e: &Expr) -> String {
         Expr::Var(v) => crate::expand::screen_name(v),
         _ => crate::expand::numbers(std::slice::from_ref(e), &Params::default()).map_or("（式の値）".into(), |v| format!("{}", v[0])),
     }
+}
+
+/// 範囲 `set` のどの `var` でも `body` か（決まらなければ None）
+pub(crate) fn told_on(var: &str, set: &SetE, body: Formula, params: &Params) -> Option<bool> {
+    monotone::told(&monotone::quant(var, Some(set), body), params)
 }
 
 #[cfg(test)]

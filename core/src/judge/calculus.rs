@@ -360,7 +360,7 @@ fn unbroken(f: &Formula, params: &Params) -> Option<Found> {
 }
 
 /// 端での極限
-fn toward(e: &Expr, v: &str, end: &Expr, side: i32, params: &Params) -> Option<Lim> {
+pub(super) fn toward(e: &Expr, v: &str, end: &Expr, side: i32, params: &Params) -> Option<Lim> {
     crate::exact::with_work_limit(200_000, || {
         let defs = crate::expand::current_defs();
         let mut c = crate::exact::convert::Converter::new(&defs, params);

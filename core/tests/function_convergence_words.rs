@@ -61,6 +61,8 @@ fn other_ways_of_writing() {
         (vec!["x^(n) は (0,1) で一様収束する"], false),
         (vec!["f_(n)(x)=x+x/n", "f(x)=x", "f_(n) は [0,3] で f に一様収束する"], true),
         (vec!["f_(n)(x)=x+x/n", "f(x)=2x", "f_(n) は [0,3] で f に一様収束する"], false),
+        // x = 1/2 で cos(n/2) は振動する
+        (vec!["f_(n)(x)=cos(nx)", "f_(n) は [0,1] で各点収束する"], false),
     ] {
         let k = kind(&rows);
         assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{rows:?}\n  {k}");
@@ -70,7 +72,7 @@ fn other_ways_of_writing() {
 /// 求められないときは、決められないと言う
 #[test]
 fn unknown_limits_are_not_guessed() {
-    for rows in [["f_(n)(x)=cos(nx)", "f_(n) は [0,1] で各点収束する"], ["f_(n)(x)=1/(nx)", "f_(n) は (0,1) で一様収束する"]] {
+    for rows in [["f_(n)(x)=1/(nx)", "f_(n) は (0,1) で一様収束する"]] {
         let k = kind(&rows);
         assert!(k.contains("決められません"), "{rows:?}\n  {k}");
     }

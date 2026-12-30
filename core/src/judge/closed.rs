@@ -212,33 +212,34 @@ pub(super) fn whole_from(s: Option<&SetE>) -> Option<Option<i64>> {
     }
 }
 
-/// 端が量化の変数の和を閉じた形にした文。1 つも直せなければ None
-pub(super) fn sums(f: &Formula, params: &Params) -> Option<Formula> {
+/// 端が量化の変数の和を閉じた形にした文。1 つも直せなければ None。
+/// `plain` なら多項式の和も（1 次に入るだけの和は帰納法で決まるが、$(\sum k)^2$ のように和の 2 乗があると決まらない）
+pub(super) fn sums(f: &Formula, plain: bool, params: &Params) -> Option<Formula> {
     let hit = Cell::new(false);
-    let out = with_sums(f, &mut Vec::new(), params, &hit);
+    let out = with_sums(f, &mut Vec::new(), plain, params, &hit);
     hit.get().then_some(out)
 }
 
 /// `whole` は、外側の整数の変数と、その下の端
-fn with_sums(f: &Formula, whole: &mut Vec<(String, Option<Option<i64>>)>, params: &Params, hit: &Cell<bool>) -> Formula {
+fn with_sums(f: &Formula, whole: &mut Vec<(String, Option<Option<i64>>)>, plain: bool, params: &Params, hit: &Cell<bool>) -> Formula {
     match f {
         Formula::Quant { exists, var, range, body } => {
             whole.push((var.clone(), whole_from(range.as_deref())));
-            let body = Box::new(with_sums(body, whole, params, hit));
+            let body = Box::new(with_sums(body, whole, plain, params, hit));
             whole.pop();
             Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body }
         }
-        Formula::Not(a) => Formula::Not(Box::new(with_sums(a, whole, params, hit))),
-        Formula::And(v) => Formula::And(v.iter().map(|g| with_sums(g, whole, params, hit)).collect()),
-        Formula::Or(v) => Formula::Or(v.iter().map(|g| with_sums(g, whole, params, hit)).collect()),
-        Formula::Implies(a, b) => Formula::Implies(Box::new(with_sums(a, whole, params, hit)), Box::new(with_sums(b, whole, params, hit))),
-        Formula::Iff(a, b) => Formula::Iff(Box::new(with_sums(a, whole, params, hit)), Box::new(with_sums(b, whole, params, hit))),
+        Formula::Not(a) => Formula::Not(Box::new(with_sums(a, whole, plain, params, hit))),
+        Formula::And(v) => Formula::And(v.iter().map(|g| with_sums(g, whole, plain, params, hit)).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(|g| with_sums(g, whole, plain, params, hit)).collect()),
+        Formula::Implies(a, b) => Formula::Implies(Box::new(with_sums(a, whole, plain, params, hit)), Box::new(with_sums(b, whole, plain, params, hit))),
+        Formula::Iff(a, b) => Formula::Iff(Box::new(with_sums(a, whole, plain, params, hit)), Box::new(with_sums(b, whole, plain, params, hit))),
         Formula::Chain(_) | Formula::Ne(..) => f.rewrite_exprs(&|e| {
             let open = super::induction::opened(e);
             let done = open.rewrite(&|x| {
                 let Expr::Binder { op, var, args, body } = x else { return None };
                 let ([lo, hi], "sum") = (&args[..], op.as_str()) else { return None };
-                let out = closed_sum(var, lo, hi, body, whole, params)?;
+                let out = closed_sum(var, lo, hi, body, whole, plain, params)?;
                 hit.set(true);
                 Some(out)
             });
@@ -249,7 +250,7 @@ fn with_sums(f: &Formula, whole: &mut Vec<(String, Option<Option<i64>>)>, params
 }
 
 /// $\sum_{k=lo}^{n+d}t(k)$（lo は整数、t は k だけの有理関数）の閉じた形。和が空の番号もあるなら、場合に分ける
-fn closed_sum(k: &str, lo: &Expr, hi: &Expr, body: &Expr, whole: &[(String, Option<Option<i64>>)], params: &Params) -> Option<Expr> {
+fn closed_sum(k: &str, lo: &Expr, hi: &Expr, body: &Expr, whole: &[(String, Option<Option<i64>>)], plain: bool, params: &Params) -> Option<Expr> {
     let from = match lo {
         Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e6 => *v as i64,
         _ => return None,
@@ -272,9 +273,9 @@ fn closed_sum(k: &str, lo: &Expr, hi: &Expr, body: &Expr, whole: &[(String, Opti
         let end = c.term_with(own(n), hi).ok()?;
         let shift = crate::exact::term::sub(end.clone(), Term::Sym(n.clone()));
         let shift = i64::try_from(num::as_int(shift.as_rat()?)?).ok()?;
-        // 分母のある有理関数だけ（多項式・階乗の和は、帰納法で決まる）
+        // `plain` でなければ、分母のある有理関数だけ（多項式・階乗の和は、帰納法で決まる）
         let (_, d) = to_rational(&t, k)?;
-        if d.deg() < 1 || !defined_from(body, k, from, &mut c) {
+        if d.deg() < 1 && !plain || !defined_from(body, k, from, &mut c) {
             return None;
         }
         let out = finite_sum::closed_form_traced(&t, k, &Term::int(from), &end, &budget).ok()?.ok()?;

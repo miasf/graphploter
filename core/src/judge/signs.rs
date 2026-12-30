@@ -5,11 +5,17 @@
 //!
 //! - $|A|\le B$ は $-B\le A\le B$ に開く
 //! - $|x|$ は、$x\ge0$ の側と $x\le0$ の側（$x$ を $-x$ に替えて $x\ge0$ へ）に分ける
+//! - 零点を数えられないとき（$1-x\ln(1+\frac1x)$ は $x\to\infty$ で 0 に近づく）は、$F$ が端へ向かって減っていき、その端での極限が
+//!   0 以上なら $F>0$（増えていくなら、もう一方の端で）。$F'$ の符号も、同じ方法で決める
+//! - $A^B<C$ で A が動くときは、両辺が正なら対数で比べる
+//! - $\forall n\in\mathbb N$ の文は、実数の $x\ge1$ で真なら真。実数で偽でも、何も言わない
 //! - $F$ が範囲のどこでも微分できると形から分かるときだけ使う（飛びや切れ目では、零点が無くても符号が変わる）
 
+use super::calculus::toward;
 use super::crossing::{ends, opened};
-use super::monotone::{exponentials, smooth};
+use super::monotone::{exponentials, quant, smooth, told};
 use crate::eval::{Params, Program};
+use crate::exact::limit::Lim;
 use crate::functions::Func;
 use crate::interval::{Dec, Interval};
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
@@ -17,31 +23,116 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
 /// 答えと、偽のときの反例
 pub(super) type Found = (bool, Option<f64>);
 
-/// $F\ge0$（`strict` なら $F>0$）
+const COUNTED: &str = "両辺の差が 0 になる点を漏れなく求め、その間の符号を、丸めを入れた区間の計算で確かめました";
+const SETTLED: &str = "両辺の差（累乗なら対数の差）が範囲全体で単調で、端での極限が 0 以上であることを確かめました";
+
+/// 導関数の符号を、端での極限で決めるときの、くり返しの深さ
+const DEEP: usize = 3;
+
+/// 小さい側 ≤ 大きい側（`strict` なら <）
 struct Row {
-    f: Expr,
+    low: Expr,
+    high: Expr,
     strict: bool,
 }
 
-pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found)> {
+impl Row {
+    fn gap(&self) -> Expr {
+        bin(BinOp::Sub, self.high.clone(), self.low.clone())
+    }
+}
+
+/// 変数の名前・答え・確かめ方
+pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found, &'static str)> {
     let f = &super::induction::unfolded(f);
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
     let mut rows = Vec::new();
     read(body, &mut rows)?;
-    if rows.is_empty() || !rows.iter().any(|r| r.f.uses_var(var)) {
+    if rows.is_empty() || !rows.iter().any(|r| r.gap().uses_var(var)) {
         return None;
     }
-    let mut truth = true;
+    // 番号の文は、実数の x ≥ 1 で
+    let natural = matches!(range.as_deref(), Some(SetE::Numbers('ℕ')));
+    let range = if natural { Some(from(1.0)?) } else { range.as_deref().cloned() };
+    let mut why = COUNTED;
     for r in &rows {
-        for (f, range, back) in halves(&r.f, var, range.as_deref(), params)? {
-            let (t, at) = one(&f, r.strict, var, range.as_ref(), params).or_else(|| apart(&f, r.strict, var, range.as_ref(), params))?;
+        for (f, range, back) in halves(&r.gap(), var, range.as_ref(), params)? {
+            let range = range.as_ref();
+            let (t, at) = one(&f, r.strict, var, range, params)
+                .or_else(|| apart(&f, r.strict, var, range, params))
+                .or_else(|| {
+                    let sure = settles(&f, r.strict, var, range, params, DEEP)
+                        // x を −x に置いた側では、元の両辺とは式が違う
+                        || !back && logs(r, var, range, params).is_some_and(|g| settles(&g, r.strict, var, range, params, DEEP));
+                    sure.then(|| {
+                        why = SETTLED;
+                        (true, None)
+                    })
+                })?;
             if !t {
-                return Some((var.clone(), (false, at.map(|x| if back { -x } else { x }))));
+                return (!natural).then(|| (var.clone(), (false, at.map(|x| if back { -x } else { x })), COUNTED));
             }
-            truth &= t;
         }
     }
-    Some((var.clone(), (truth, None)))
+    Some((var.clone(), (true, None), why))
+}
+
+/// $[a,\infty)$
+fn from(a: f64) -> Option<SetE> {
+    Some(SetE::Interval { lo: Expr::Num(a), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true })
+}
+
+/// $F$ が、減りながら 0 以上の極限へ近づくか、0 以上の極限から増えていくか
+fn settles(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Params, deep: usize) -> bool {
+    let far = |up: bool| crate::parser::parse("∞").ok().map(|e| if up { e } else { Expr::Neg(Box::new(e)) });
+    let go = || -> Option<bool> {
+        let f = exponentials(&opened(f, var, params)?);
+        let (lo, hi, lo_open, hi_open) = match range {
+            None | Some(SetE::Numbers('ℝ')) => (far(false)?, far(true)?, true, true),
+            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => (lo.clone(), hi.clone(), *lo_open, *hi_open),
+            _ => return None,
+        };
+        if !smooth(&f, var, range, params) {
+            return Some(false);
+        }
+        let slope = crate::diff::diff(&f, var).ok()?;
+        for (end, open, side, down) in [(hi, hi_open, -1, true), (lo, lo_open, 1, false)] {
+            let near = match toward(&f, var, &end, side, params) {
+                Some(Lim::Value(z)) => crate::exact::values::real_sign(&z).or_else(|| z.is_zero().then_some(0)),
+                Some(Lim::PlusInf) => Some(1),
+                _ => None,
+            };
+            if !near.is_some_and(|s| s > 0 || s == 0 && (!strict || open)) {
+                continue;
+            }
+            let g = if down { Expr::Neg(Box::new(slope.clone())) } else { slope.clone() };
+            let row = Formula::Chain(Chain { exprs: vec![g.clone(), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] });
+            if told(&quant(var, range, row), params) == Some(true) || deep > 0 && settles(&g, true, var, range, params, deep - 1) {
+                return Some(true);
+            }
+        }
+        Some(false)
+    };
+    go() == Some(true)
+}
+
+/// $A^B<C$ を、対数の差 $\ln C-B\ln A$ に（A が動くときだけ。両辺が正と言えなければ None）
+fn logs(r: &Row, var: &str, range: Option<&SetE>, params: &Params) -> Option<Expr> {
+    let moving = |e: &Expr| matches!(e, Expr::Bin(BinOp::Pow, a, b) if a.uses_var(var) && b.uses_var(var));
+    if !moving(&r.low) && !moving(&r.high) {
+        return None;
+    }
+    let one = |e: &Expr| -> Option<Expr> {
+        let ln = |a: &Expr| if matches!(a, Expr::Const(crate::parser::Constant::E)) { Expr::Num(1.0) } else { Expr::Call(Func::Ln, vec![a.clone()]) };
+        let (inside, out) = match e {
+            Expr::Bin(BinOp::Pow, a, b) => (&**a, bin(BinOp::Mul, (**b).clone(), ln(a))),
+            e => (e, ln(e)),
+        };
+        let row = Formula::Chain(Chain { exprs: vec![inside.clone(), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] });
+        let sure = if inside.uses_var(var) { told(&quant(var, range, row), params) } else { crate::belongs::holds(&row, params) };
+        (sure == Some(true)).then_some(out)
+    };
+    Some(bin(BinOp::Sub, one(&r.high)?, one(&r.low)?))
 }
 
 fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
@@ -59,7 +150,7 @@ fn read(f: &Formula, out: &mut Vec<Row>) -> Option<()> {
                 Rel::Ge => (&w[1], &w[0], false),
                 Rel::Eq => return None,
             };
-            let gap = |low: Expr| Row { f: bin(BinOp::Sub, high.clone(), low), strict };
+            let gap = |low: Expr| Row { low, high: high.clone(), strict };
             match low {
                 Expr::Call(Func::Abs, a) if !matches!(a[0], Expr::Var(_)) => {
                     out.push(gap(a[0].clone()));
