@@ -32,7 +32,7 @@ mod convex;
 pub(crate) mod creative;
 mod crossing;
 mod divisors;
-mod formulas;
+pub(crate) mod formulas;
 mod holes;
 mod monotone;
 mod presburger;
@@ -400,6 +400,13 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
         (None, Some(a)) => (a, l.clone()),
         _ => return None,
     };
+    // ペル方程式の最小の解
+    if op == "minof" {
+        if let Some(t) = crate::expand::isolated(|| pell::least(&set, &value, params)) {
+            crate::expand::add_note(pell::WHY);
+            return report(Answer::Known(t, Vec::new()), &crate::expand::reached_by(&Formula::Set(set), params), params);
+        }
+    }
     if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
         return None;
     }
@@ -642,6 +649,8 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                         crate::expand::add_note(pell::WHY);
                         Some(Answer::Known(t, shown))
                     })
+                    // 番号を動く文字のある、べきの恒等式
+                    .or_else(|| formulas::counted(f, params).then(|| Answer::Known(true, Vec::new())))
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;
@@ -954,11 +963,55 @@ fn summed(f: &Formula, params: &Params) -> bool {
                         || creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty())
                         || stirling::same(&p[0], &p[1], &whole, &sure, params)
                         || past_the_end(f, &p[0], &p[1], &free, &whole, params)
+                        || term_by_term(f, &p[0], &p[1], &free, &whole, params)
                 });
             }
             _ => return false,
         }
     }
+}
+
+/// 番号の範囲が同じ和どうしの等式 $\sum_{k=0}^n(-1)^k\binom nk(n-k)!=n!\sum_{k=0}^n\frac{(-1)^k}{k!}$: 外の因子を中に入れて、項ごとに同じか。
+/// 二項係数は、番号の範囲で $0\le k\le n$ なら階乗の比に
+fn term_by_term(f: &Formula, a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+    // 因子を掛けた和 1 つだけの辺
+    fn lone(e: &Expr) -> Option<(String, Vec<Expr>, Expr)> {
+        let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+        let with = |(v, args, body): (String, Vec<Expr>, Expr), c: &Expr, f: &dyn Fn(Expr) -> Expr| (!c.uses_var(&v)).then(|| (v, args, f(body)));
+        match e {
+            Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && args[1].infinity_sign().is_none() => Some((var.clone(), args.clone(), (**body).clone())),
+            Expr::Neg(a) => lone(a).map(|(v, args, b)| (v, args, Expr::Neg(Box::new(b)))),
+            Expr::Bin(BinOp::Mul, a, b) => match (lone(a), lone(b)) {
+                (Some(s), None) => with(s, b, &|t| bin(BinOp::Mul, t, (**b).clone())),
+                (None, Some(s)) => with(s, a, &|t| bin(BinOp::Mul, (**a).clone(), t)),
+                _ => None,
+            },
+            Expr::Bin(BinOp::Div, a, b) => with(lone(a)?, b, &|t| bin(BinOp::Div, t, (**b).clone())),
+            _ => None,
+        }
+    }
+    let (Some((k, ends, p)), Some((j, others, q))) = (lone(a), lone(b)) else { return false };
+    if ends != others || free.contains(&k) || crate::expand::is_defined(&k) {
+        return false;
+    }
+    let q = q.substitute(&|v| (v == j).then(|| Expr::Var(k.clone())));
+    let range = SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(SetE::Interval { lo: ends[0].clone(), hi: ends[1].clone(), lo_open: false, hi_open: false }));
+    let sure = |low: Expr, high: Expr| {
+        let need = Formula::Chain(crate::parser::Chain { exprs: vec![low, high], rels: vec![Rel::Le], pos: vec![0; 2] });
+        holds(&with_core(f, &Formula::Quant { exists: false, var: k.clone(), range: Some(Box::new(range.clone())), body: Box::new(need) }), params) == Some(true)
+    };
+    let factorial = |e: Expr| Expr::Call(crate::functions::Func::Gamma, vec![Expr::Bin(BinOp::Add, Box::new(e), Box::new(Expr::Num(1.0)))]);
+    let open = |e: &Expr| {
+        e.rewrite(&|x| match x {
+            Expr::Call(crate::functions::Func::NCr, v) if v[0].uses_var(&k) || v[1].uses_var(&k) => (sure(Expr::Num(0.0), v[1].clone()) && sure(v[1].clone(), v[0].clone())).then(|| {
+                let rest = factorial(Expr::Bin(BinOp::Sub, Box::new(v[0].clone()), Box::new(v[1].clone())));
+                Expr::Bin(BinOp::Div, Box::new(factorial(v[0].clone())), Box::new(Expr::Bin(BinOp::Mul, Box::new(factorial(v[1].clone())), Box::new(rest))))
+            }),
+            _ => None,
+        })
+    };
+    let with = |v: &[String]| v.iter().cloned().chain([k.clone()]).collect::<Vec<_>>();
+    crate::discrete::letters::proved(&open(&p), &open(&q), &with(free), &with(whole), params)
 }
 
 /// 下の端が上の端を越えることのある和の等式 $\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}$: 端の順のとおりの番号と、和が空の番号に分けて

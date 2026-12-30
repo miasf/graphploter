@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use super::{Read, Sheet};
 use crate::eval::{Params, Program};
 use crate::exact::num::{self, Rat};
+use crate::exact::poly::Poly;
 use crate::interval::{Interval, Range};
 use crate::judge::literal::exact;
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
@@ -43,7 +44,7 @@ fn step(name: &str, line: &str, sheet: &Sheet) -> Option<Step> {
     let (left, right) = first.split_once('=')?;
     let index = left.trim().strip_prefix(&head)?.strip_suffix(')')?;
     let var: String = index.chars().take_while(|c| c.is_alphabetic()).collect();
-    let left = shift(&crate::parser::parse(index).ok()?, &var).filter(|s| (1..=2).contains(s))?;
+    let left = shift(&crate::parser::parse(index).ok()?, &var).filter(|s| (0..=2).contains(s))?;
     Some(Step { body: crate::parser::parse(right.trim()).ok()?, var, left, starts })
 }
 
@@ -156,6 +157,22 @@ fn shared(names: &[String], line_of: &str, sheet: &Sheet) -> Option<Shared> {
             return Some((p, q, BTreeMap::from([(name.clone(), two)])));
         }
     }
+    // 同じ漸化式を満たす 2 本（連分数の近似分数の分子と分母）。同じ番号の続いた 2 項から
+    if let [x, y] = names {
+        let one = |name: &String| -> Option<(i64, Shared)> {
+            let s = step(name, line_of, sheet)?;
+            Some((*given(name, &s, sheet.params)?.keys().next_back()?, shared(std::slice::from_ref(name), line_of, sheet)?))
+        };
+        let own = |name: &String| step(name, line_of, sheet).is_some_and(|s| named(&s.body) == [name.clone()]);
+        if own(x) && own(y) {
+            let ((i, (p, q, mut u)), (j, (r, s, v))) = (one(x)?, one(y)?);
+            if i != j || p != r || q != s {
+                return None;
+            }
+            u.extend(v);
+            return Some((p, q, u));
+        }
+    }
     // x_{n+1} = ax_n + by_n, y_{n+1} = cx_n + dy_n: どちらも特性方程式 r² = (a + d)r − (ad − bc) の数列
     let mut all: Vec<(String, Step)> = names.iter().map(|n| Some((n.clone(), step(n, line_of, sheet)?))).collect::<Option<_>>()?;
     for n in all.iter().flat_map(|s| named(&s.1.body)).collect::<Vec<_>>() {
@@ -243,8 +260,8 @@ fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, 
     Some((if b.is_zero() { text(&a) } else { format!("({}+{}* sqrt({}))", text(&a), text(&b), text(&gap)) }, names[0].clone()))
 }
 
-/// 積・商の因子を、項の 1 次式・等比の底（番号が 1 増えるごとに掛かる数）・数に分ける
-fn split(e: &Expr, under: bool, name: &str, n: &str, params: &Params, out: &mut (Option<Line>, Rat, Rat)) -> Option<()> {
+/// 積・商の因子を、項の 1 次式・等比の底（番号が 1 増えるごとに掛かる数）・数・番号のべきの次数に分ける
+fn split(e: &Expr, under: bool, name: &str, n: &str, params: &Params, out: &mut (Option<Line>, Rat, Rat, u32)) -> Option<()> {
     let turned = |v: Rat, under: bool| if under { (!v.is_zero()).then(|| Rat::ONE / v) } else { Some(v) };
     let power = |v: &Rat, k: i64| -> Option<Rat> {
         let base = turned(v.clone(), k < 0)?;
@@ -256,6 +273,14 @@ fn split(e: &Expr, under: bool, name: &str, n: &str, params: &Params, out: &mut 
         Expr::Neg(a) => {
             out.2 = -out.2.clone();
             split(a, under, name, n, params, out)
+        }
+        Expr::Var(v) if v == n && !under => {
+            out.3 += 1;
+            Some(())
+        }
+        Expr::Bin(BinOp::Pow, base, p) if !under && matches!((&**base, &**p), (Expr::Var(v), Expr::Num(k)) if v == n && k.fract() == 0.0 && (0.0..=6.0).contains(k)) => {
+            out.3 += if let Expr::Num(k) = **p { k as u32 } else { 0 };
+            Some(())
         }
         Expr::Bin(BinOp::Pow, base, p) if p.uses_var(n) => {
             let base = line(base, name, n, params).filter(|l| l.0.is_empty())?.1;
@@ -301,12 +326,14 @@ fn series(body: &Expr, n: &str, from: i64, line_of: &str, sheet: &Sheet) -> Opti
     let mut terms = given(name, &s, sheet.params)?;
     let first = *terms.keys().next()?;
     // 初めの項だけが決めてあるとき（途中の項を決め直していれば、漸化式が切れる）
-    if terms.keys().copied().ne(first..first + s.left) {
+    let need = s.left.max(if q.is_zero() { 1 } else { 2 });
+    if terms.keys().copied().ne(first..first + need) {
         return None;
     }
-    let mut out = (None, Rat::ONE, Rat::ONE);
+    let mut out = (None, Rat::ONE, Rat::ONE, 0);
     split(body, false, name, n, sheet.params, &mut out)?;
-    let (Some(own), x, scale) = out else { return None };
+    let (Some(own), x, scale, degree) = out else { return None };
+    (degree <= 6).then_some(())?;
     if !own.1.is_zero() || from + own.0.keys().next()? < first || from + own.0.keys().next_back()? - first > 500 {
         return None;
     }
@@ -318,17 +345,27 @@ fn series(body: &Expr, n: &str, from: i64, line_of: &str, sheet: &Sheet) -> Opti
         return None;
     }
     let most = from + 1 + own.0.keys().next_back()?;
-    for k in first + s.left..=most {
+    for k in first + need..=most {
         let get = |k: i64| terms.get(&k).cloned().unwrap_or(Rat::ZERO);
         let v = &p * &get(k - 1) + &q * &get(k - 2);
         terms.insert(k, v);
     }
     let u = |k: i64| own.0.iter().try_fold(Rat::ZERO, |a, (d, c)| Some(a + c * terms.get(&(k + d))?));
     let (a, b) = (u(from)?, u(from + 1)?);
-    let start = (0..from).fold(Rat::ONE, |a, _| &a * &x);
-    let top = (&a + &(&(&b - &(&p * &a)) * &x)) * &start;
-    let bottom = Rat::ONE - &p * &x - &(&q * &x) * &x;
-    Some((text(&(top / bottom * &scale)), name.clone()))
+    // 母関数 f(t) = N/D。番号を掛けた和 Σ n u_n tⁿ は t f'(t)
+    let mut top = vec![Rat::ZERO; usize::try_from(from).ok()?];
+    top.extend([a.clone(), &b - &(&p * &a)]);
+    let (mut top, mut bottom) = (Poly::new(top), Poly::new(vec![Rat::ONE, -p.clone(), -q.clone()]));
+    for _ in 0..degree {
+        let up = top.deriv().mul(&bottom).add(&top.mul(&bottom.deriv()).scale(&-Rat::ONE));
+        (top, bottom) = (up.mul(&Poly::new(vec![Rat::ZERO, Rat::ONE])), bottom.mul(&bottom));
+    }
+    let at = |f: &Poly| f.0.iter().rev().fold(Rat::ZERO, |s, c| &(&s * &x) + c);
+    let below = at(&bottom);
+    if below.is_zero() {
+        return None;
+    }
+    Some((text(&(at(&top) / below * &scale)), name.clone()))
 }
 
 /// 不動点の極限の等式か

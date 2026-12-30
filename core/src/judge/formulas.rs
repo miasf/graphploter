@@ -28,10 +28,15 @@ struct Page<'a> {
 
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     // 積分などを開いたときの注を、行に残さない
-    crate::expand::isolated(|| judged(f, params))
+    crate::expand::isolated(|| judged(f, params, false))
 }
 
-fn judged(f: &Formula, params: &Params) -> Option<Answer> {
+/// 番号を動く文字のある恒等式 $\forall m,n\in\mathbb N\ \frac{q^{m+n}}{q^m}=q^n$ も。ほかの道が決められなかったときだけ
+pub(super) fn counted(f: &Formula, params: &Params) -> bool {
+    crate::expand::isolated(|| judged(f, params, true)).is_some_and(|a| matches!(a, Answer::Known(true, _)))
+}
+
+fn judged(f: &Formula, params: &Params, any: bool) -> Option<Answer> {
     let (mut letters, mut at): (Vec<Letter>, _) = (Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         let end = |e: &Expr| value(e, params).filter(|v| v.im == 0.0).map(|v| v.re);
@@ -70,7 +75,7 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
         at = body;
     }
     let Formula::Chain(c) = at else { return None };
-    if letters.is_empty() || letters.len() > 4 || !c.exprs.iter().all(super::literal::faithful) {
+    if letters.is_empty() || letters.len() > 4 || !c.exprs.iter().all(|e| super::literal::faithful(&endless(e))) {
         return None;
     }
     let page = Page { letters, params };
@@ -83,7 +88,7 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
         }
         None => e.clone(),
     }).collect();
-    if !hit.get() && page.letters.iter().any(|l| l.whole || l.range.as_ref().is_some_and(|r| page.letters.iter().any(|m| uses(r, &m.name)))) {
+    if !any && !hit.get() && page.letters.iter().any(|l| l.whole || l.range.as_ref().is_some_and(|r| page.letters.iter().any(|m| uses(r, &m.name)))) {
         return None;
     }
     let sides: Vec<Expr> = sides.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
@@ -103,6 +108,24 @@ fn judged(f: &Formula, params: &Params) -> Option<Answer> {
         Rel::Eq => false,
     });
     all.then(|| Answer::Known(true, Vec::new()))
+}
+
+/// 積分・和の端の ±∞ を外した式。端の ∞ は書いたとおりの値なので、数の桁を見るときに数えない
+fn endless(e: &Expr) -> Expr {
+    e.rewrite(&|e| matches!(e, Expr::Num(v) if v.is_infinite()).then_some(Expr::Num(0.0)))
+}
+
+/// 文字 `var` が区間 `range` を動くときの、無限和・積分の残らない形
+pub(crate) fn closed_near(e: &Expr, var: &str, range: (f64, f64), params: &Params) -> Option<Expr> {
+    let set = SetE::Interval { lo: Expr::Num(range.0), hi: Expr::Num(range.1), lo_open: true, hi_open: true };
+    let page = Page { letters: vec![Letter { name: var.into(), range: Some(set), whole: false, low: (range.0, true), high: (range.1, true) }], params };
+    let out = page.families(e).unwrap_or_else(|| e.clone());
+    let left = std::cell::Cell::new(false);
+    out.rewrite(&|x| {
+        left.set(left.get() || matches!(x, Expr::Binder { .. }));
+        None
+    });
+    (!left.get()).then_some(out)
 }
 
 fn uses(s: &SetE, name: &str) -> bool {
@@ -236,6 +259,8 @@ impl Page<'_> {
             Expr::Bin(BinOp::Div, a, b) => go(a) && self.sized(b, true),
             Expr::Bin(BinOp::Pow, a, p) => self.sized(a, true) && self.real(p) || !strict && matches!(&**p, Expr::Num(n) if n.rem_euclid(2.0) == 0.0) && self.real(a),
             Expr::Call(Func::Exp, v) => self.real(&v[0]),
+            // 正の数でのガンマ関数の値は正
+            Expr::Call(Func::Gamma, v) if v.len() == 1 => self.positive(&v[0]),
             Expr::Call(Func::Sqrt, v) => go(&v[0]),
             Expr::Call(Func::Abs, v) => !strict && self.real(&v[0]),
             _ => false,
@@ -278,7 +303,8 @@ impl Page<'_> {
                 p => go(a) && go(p) && self.positive(a),
             },
             Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs, v) => go(&v[0]),
-            Expr::Call(Func::Ln | Func::Log10, v) => self.positive(&v[0]),
+            Expr::Call(Func::Erf | Func::Erfc, v) if v.len() == 1 => go(&v[0]),
+            Expr::Call(Func::Ln | Func::Log10 | Func::Gamma, v) if v.len() == 1 => self.positive(&v[0]),
             Expr::Call(Func::Sqrt, v) => self.sized(&v[0], false) || go(&v[0]) && self.everywhere(Expr::Num(0.0), Rel::Le, v[0].clone()),
             Expr::Call(Func::Tan, v) => go(&v[0]) && self.nonzero(&call(Func::Cos, v[0].clone())),
             Expr::Call(Func::Asin | Func::Acos, v) => match &v[0] {

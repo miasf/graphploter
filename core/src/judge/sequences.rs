@@ -422,6 +422,68 @@ fn concerned(e: &Expr, names: &[String]) -> bool {
     hit.get()
 }
 
+/// `body` = $\sum_jc_je^{a_jx}$（$\cosh$・$\sinh$ も）の、$c_j$ と $a_j$
+fn exponentials(body: &Expr, x: &str) -> Option<Vec<(Expr, Expr)>> {
+    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+    let fixed = |e: &Expr| !e.uses_var(x);
+    let scaled = |v: Vec<(Expr, Expr)>, f: &dyn Fn(Expr) -> Expr| v.into_iter().map(|(c, a)| (f(c), a)).collect::<Vec<_>>();
+    let minus = |v| scaled(v, &|c| Expr::Neg(Box::new(c)));
+    let slope = |e: &Expr| {
+        let mut c = crate::expand::polynomial_coefficients(e, x).filter(|c| c.len() == 2)?;
+        Some((c.pop()?, c.pop()?))
+    };
+    let raised = |p: &Expr| {
+        let (a, b) = slope(p)?;
+        let lead = if b == Expr::Num(0.0) { Expr::Num(1.0) } else { bin(BinOp::Pow, Expr::Const(crate::parser::Constant::E), b) };
+        Some(vec![(lead, a)])
+    };
+    match body {
+        Expr::Neg(a) => Some(minus(exponentials(a, x)?)),
+        Expr::Bin(BinOp::Add, a, b) => Some([exponentials(a, x)?, exponentials(b, x)?].concat()),
+        Expr::Bin(BinOp::Sub, a, b) => Some([exponentials(a, x)?, minus(exponentials(b, x)?)].concat()),
+        Expr::Bin(BinOp::Mul, a, b) if fixed(a) => Some(scaled(exponentials(b, x)?, &|c| bin(BinOp::Mul, (**a).clone(), c))),
+        Expr::Bin(BinOp::Mul, a, b) if fixed(b) => Some(scaled(exponentials(a, x)?, &|c| bin(BinOp::Mul, (**b).clone(), c))),
+        Expr::Bin(BinOp::Div, a, b) if fixed(b) => Some(scaled(exponentials(a, x)?, &|c| bin(BinOp::Div, c, (**b).clone()))),
+        Expr::Bin(BinOp::Pow, a, p) if matches!(**a, Expr::Const(crate::parser::Constant::E)) => raised(p),
+        Expr::Call(Func::Exp, v) => raised(&v[0]),
+        Expr::Call(f @ (Func::Cosh | Func::Sinh), v) => {
+            let (a, b) = slope(&v[0])?;
+            (b == Expr::Num(0.0)).then_some(())?;
+            let half = || Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(Expr::Num(2.0)));
+            let other = if *f == Func::Cosh { half() } else { Expr::Neg(Box::new(half())) };
+            Some(vec![(half(), a.clone()), (other, Expr::Neg(Box::new(a)))])
+        }
+        _ => None,
+    }
+}
+
+/// 指数関数の 1 次結合の係数 $[x^n]\sum c_je^{a_jx}=\sum c_j\frac{a_j^n}{n!}$ に直した文（n は 0 以上の整数を動く文字）。直す所が無ければ None
+fn without_exponentials(f: &Formula, params: &Params) -> Option<Formula> {
+    let mut names = Vec::new();
+    let mut now = f;
+    while let Formula::Quant { exists: false, var, range, body } = now {
+        if matches!(run(range.as_deref(), params), Some(Run::From(k)) if k >= 0) {
+            names.push(var.clone());
+        }
+        now = body;
+    }
+    let hit = std::cell::Cell::new(false);
+    let g = f.rewrite_exprs(&|e| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let ("coef", [Expr::Var(n)]) = (op.as_str(), args.as_slice()) else { return None };
+        if !names.contains(n) || body.uses_var(n) {
+            return None;
+        }
+        let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+        let below = Expr::Call(Func::Gamma, vec![bin(BinOp::Add, Expr::Var(n.clone()), Expr::Num(1.0))]);
+        let all = exponentials(&super::induction::opened(body), var)?;
+        let sum = all.into_iter().map(|(c, a)| bin(BinOp::Mul, c, bin(BinOp::Pow, a, Expr::Var(n.clone())))).reduce(|a, b| bin(BinOp::Add, a, b))?;
+        hit.set(true);
+        Some(bin(BinOp::Div, sum, below))
+    });
+    hit.get().then_some(g)
+}
+
 /// $\forall k\in\mathbb N\ (A^k)_{12}=\frac{2^k-(-1)^k}3$ の真偽と、偽なら違う番号
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, i64)>)> {
     let mut runs: Vec<(String, Run)> = Vec::new();
@@ -496,7 +558,13 @@ pub(super) fn row(source: &str, params: &Params) -> Option<super::Answer> {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
-    let (truth, at) = crate::expand::isolated(|| decide(&super::literal::restored(source, &f), params))?;
+    let f = super::literal::restored(source, &f);
+    if let Some(g) = crate::expand::isolated(|| without_exponentials(&f, params)) {
+        let (super::Answer::Known(t, at), _) = super::decide(&g, params)? else { return None };
+        crate::expand::add_note("e^(ax) の x^n の係数 aⁿ/n! を入れて確かめた");
+        return Some(super::Answer::Known(t, at));
+    }
+    let (truth, at) = crate::expand::isolated(|| decide(&f, params))?;
     crate::expand::add_note(WHY);
     Some(super::Answer::Known(truth, at.into_iter().map(|(n, k)| (n, format!("= {}", k.to_string().replace('-', "−")))).collect()))
 }
@@ -676,14 +744,16 @@ pub(super) fn endless(source: &str, params: &Params) -> Option<(bool, &'static s
         let Expr::Binder { op, var, args, body } = x else { return None };
         let end = match (op.as_str(), args.as_slice()) {
             ("sum", [lo, hi]) if hi.infinity_sign() == Some(1) => {
-                let body = super::induction::opened(body);
+                // 一般項に開くと無理数の累乗になるので、漸化式の項のままで
+                let body = if follows(body, var) { (**body).clone() } else { super::induction::opened(body) };
                 if !follows(&body, var) {
                     return None;
                 }
                 r.series_value(&body, var, whole(&r.scalar(lo, &[])?)?)
             }
             ("lim" | "seqlim", [to]) if to.infinity_sign() == Some(1) => {
-                let body = super::induction::opened(body);
+                // 一般項に開くと無理数の累乗になるので、漸化式の項のままで
+                let body = if follows(body, var) { (**body).clone() } else { super::induction::opened(body) };
                 if !follows(&body, var) {
                     return None;
                 }

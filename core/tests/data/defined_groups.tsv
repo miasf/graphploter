@@ -1,0 +1,75 @@
+# 定義の式をそのまま書いた行（環・体・群）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	位数	G=\left(\mathbb Z/7\mathbb Z\right)^{\times};;\operatorname{ord}\left(3\right)=6	真	原始根
+2	位数	\min\left\{k\in\mathbb N\mid4k\equiv0\pmod{10}\right\}=5	真	加法の位数 10/gcd
+3	位数	\min\left\{k\in\mathbb N\mid4k\equiv0\pmod{10}\right\}=\frac{10}{\gcd\left(4,10\right)}	真	加法の位数
+4	位数	\min\left\{k\in\mathbb N\mid4k\equiv0\pmod{10}\right\}=4	偽	5
+5	位数	\forall a\in\left\{1,\dots,12\right\}\left(\min\left\{k\in\mathbb N\mid ak\equiv0\pmod{12}\right\}=\frac{12}{\gcd\left(a,12\right)}\right)	真	加法の位数
+6	位数	\forall a\in\left\{1,\dots,12\right\}\left(\min\left\{k\in\mathbb N\mid ak\equiv0\pmod{12}\right\}=\gcd\left(a,12\right)\right)	偽	加法の位数
+7	位数	\forall a\in\left\{1,\dots,6\right\}\left(\min\left\{k\in\mathbb N\mid a^k\equiv1\pmod7\right\}\mid6\right)	真	ラグランジュ
+8	位数	\forall a\in\left\{1,\dots,6\right\}\left(\min\left\{k\in\mathbb N\mid a^k\equiv1\pmod7\right\}\mid4\right)	偽	3 の位数 6
+9	位数	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\min\left\{k\in\mathbb N\mid A^k=I_2\right\}=4	真	90 度
+10	位数	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\min\left\{k\in\mathbb N\mid A^k=I_2\right\}=2	偽	4
+11	位数	\sigma=\left(1\,2\,3\right)\left(4\,5\right);;\operatorname{ord}\left(\sigma\right)=6	真	巡回
+12	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\left\{\operatorname{mod}\left(1+h,6\right)\mid h\in H\right\}=\left\{1,4\right\}	真	1 + H
+13	剰余類	H=\left\{0,3\right\};;\left\{\operatorname{mod}\left(1+h,6\right)\mid h\in H\right\}=\left\{1,3\right\}	偽	1 + H
+14	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\forall a\in G\,\forall b\in G\left(\operatorname{mod}\left(a-b,6\right)\in H\Leftrightarrow\left\{\operatorname{mod}\left(a+h,6\right)\mid h\in H\right\}=\left\{\operatorname{mod}\left(b+h,6\right)\mid h\in H\right\}\right)	真	同じ類
+15	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\forall a\in G\,\forall b\in G\left(\left\{\operatorname{mod}\left(a+h,6\right)\mid h\in H\right\}=\left\{\operatorname{mod}\left(b+h,6\right)\mid h\in H\right\}\right)	偽	0 と 1
+16	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\left|\left\{\left\{\operatorname{mod}\left(a+h,6\right)\mid h\in H\right\}\mid a\in G\right\}\right|=3	真	指数
+17	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\left|\left\{\left\{\operatorname{mod}\left(a+h,6\right)\mid h\in H\right\}\mid a\in G\right\}\right|=\frac{\left|G\right|}{\left|H\right|}	真	ラグランジュ
+18	剰余類	H=\left\{0,3\right\};;G=\left\{0,1,2,3,4,5\right\};;\bigcup_{a\in G}\left\{\operatorname{mod}\left(a+h,6\right)\mid h\in H\right\}=G	真	分割
+19	部分群	H=\left\{0,2,4\right\};;0\in H\land\forall a\in H\,\forall b\in H\left(\operatorname{mod}\left(a-b,6\right)\in H\right)	真	部分群
+20	部分群	H=\left\{0,1,3\right\};;0\in H\land\forall a\in H\,\forall b\in H\left(\operatorname{mod}\left(a-b,6\right)\in H\right)	偽	0 − 1 = 5
+21	部分群	H=\left\{1,2,4\right\};;\forall a\in H\,\forall b\in H\left(\operatorname{mod}\left(ab,7\right)\in H\right)	真	2 の生成する群
+22	部分群	H=\left\{1,2,3\right\};;\forall a\in H\,\forall b\in H\left(\operatorname{mod}\left(ab,7\right)\in H\right)	偽	6
+23	部分群	G=\left\{1,2,3,4,5,6\right\};;\forall a\in G\,\exists b\in G\left(\operatorname{mod}\left(ab,7\right)=1\right)	真	逆元
+24	部分群	G=\left\{1,2,3,4,5\right\};;\forall a\in G\,\exists b\in G\left(\operatorname{mod}\left(ab,6\right)=1\right)	偽	2
+25	部分群	G=\left\{1,2,3,4,5,6\right\};;\forall a\in G\,\exists!b\in G\left(\operatorname{mod}\left(ab,7\right)=1\right)	真	逆元
+26	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\forall x\in G\,\forall y\in G\left(f\left(\operatorname{mod}\left(x+y,6\right)\right)=\operatorname{mod}\left(f\left(x\right)+f\left(y\right),6\right)\right)	真	2 倍
+27	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(x^2,6\right);;\forall x\in G\,\forall y\in G\left(f\left(\operatorname{mod}\left(x+y,6\right)\right)=\operatorname{mod}\left(f\left(x\right)+f\left(y\right),6\right)\right)	偽	2 乗
+28	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\left\{x\in G\mid f\left(x\right)=0\right\}=\left\{0,3\right\}	真	核
+29	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\left\{f\left(x\right)\mid x\in G\right\}=\left\{0,2,4\right\}	真	像
+30	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\left\{f\left(x\right)\mid x\in G\right\}=\left\{0,2\right\}	偽	像
+31	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\left|G\right|=\left|\left\{x\in G\mid f\left(x\right)=0\right\}\right|\cdot\left|\left\{f\left(x\right)\mid x\in G\right\}\right|	真	第一同型
+32	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;\left|G\right|=\left|\left\{x\in G\mid f\left(x\right)=0\right\}\right|+\left|\left\{f\left(x\right)\mid x\in G\right\}\right|	偽	2 + 3
+33	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;K=\left\{x\in G\mid f\left(x\right)=0\right\};;\forall x\in G\,\forall y\in G\left(f\left(x\right)=f\left(y\right)\Leftrightarrow\operatorname{mod}\left(x-y,6\right)\in K\right)	真	第一同型
+34	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(3x,6\right);;K=\left\{0,3\right\};;\forall x\in G\,\forall y\in G\left(f\left(x\right)=f\left(y\right)\Leftrightarrow\operatorname{mod}\left(x-y,6\right)\in K\right)	偽	核は {0, 2, 4}
+35	準同型	G=\left\{0,1,2,3,4,5\right\};;f\left(x\right)=\operatorname{mod}\left(2x,6\right);;K=\left\{x\in G\mid f\left(x\right)=0\right\};;\left\{\left\{\operatorname{mod}\left(x+k,6\right)\mid k\in K\right\}\mid x\in G\right\}=\left\{\left\{0,3\right\},\left\{1,4\right\},\left\{2,5\right\}\right\}	真	G/K
+36	準同型	f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z,f\left(x\right)=2x;;\ker f=\left\{0,3\right\}	真	核の記号
+37	既約	x^2+x+1\text{ は }\mathbb F_2[x]\text{ で既約}	真	根が無い
+38	既約	x^2+1\text{ は }\mathbb F_2[x]\text{ で既約}	偽	(x+1)²
+39	既約	\forall a\in\left\{0,1\right\}\left(\operatorname{mod}\left(a^2+a+1,2\right)\ne0\right)	真	根が無い
+40	既約	\forall a\in\left\{0,1\right\}\left(a^2+a+1\not\equiv0\pmod2\right)	真	根が無い
+41	既約	\forall a\in\mathbb F_2\left(a^2+a+1\ne0\right)	真	根が無い
+42	既約	\forall a\in\mathbb F_3\left(a^2+a+1\ne0\right)	偽	a = 1
+43	既約	\exists a\in\mathbb F_5\left(a^2+1=0\right)	真	2
+44	既約	\exists a\in\mathbb F_7\left(a^2+1=0\right)	偽	−1 は非剰余
+45	既約	\forall a\in\mathbb F_3\left(a^2+1\ne0\right)	真	根が無い
+46	既約	x^3-2\text{ は }\mathbb Q[x]\text{ で既約}	真	アイゼンシュタイン
+47	既約	x^4+4\text{ は }\mathbb Q[x]\text{ で既約}	偽	ソフィー・ジェルマン
+48	既約	\forall r\in\mathbb Q\left(r^3-2\ne0\right)	真	根が無い
+49	既約	\forall r\in\mathbb Q\left(r^3-8\ne0\right)	偽	2
+50	既約	\exists a\in\mathbb Q\,\exists b\in\mathbb Q\,\forall x\in\mathbb R\left(x^2-2=\left(x-a\right)\left(x-b\right)\right)	偽	√2 は無理数
+51	既約	\exists a\in\mathbb Q\,\exists b\in\mathbb Q\,\forall x\in\mathbb R\left(x^2-x-2=\left(x-a\right)\left(x-b\right)\right)	真	2, −1
+52	既約	\exists a\in\mathbb Z\,\exists b\in\mathbb Z\,\exists c\in\mathbb Z\,\exists d\in\mathbb Z\,\forall x\in\mathbb R\left(x^4+4=\left(x^2+ax+b\right)\left(x^2+cx+d\right)\right)	真	ジェルマン
+53	既約	\exists a\in\mathbb Z\,\exists b\in\mathbb Z\,\exists c\in\mathbb Z\,\exists d\in\mathbb Z\,\forall x\in\mathbb R\left(x^4+1=\left(x^2+ax+b\right)\left(x^2+cx+d\right)\right)	偽	Q で既約
+54	既約	\exists a\in\mathbb R\,\exists b\in\mathbb R\,\exists c\in\mathbb R\,\exists d\in\mathbb R\,\forall x\in\mathbb R\left(x^4+1=\left(x^2+ax+b\right)\left(x^2+cx+d\right)\right)	真	√2
+55	既約	\forall p\in\left\{2,3,5,7\right\}\,\forall a\in\left\{0,\dots,p-1\right\}\left(a^p\equiv a\pmod p\right)	真	フェルマー
+56	最小多項式	\operatorname{minpoly}\left(\sqrt2+\sqrt3\right)=x^4-10x^2+1	真	最小多項式
+57	最小多項式	\operatorname{minpoly}\left(\sqrt2+\sqrt3\right)=x^4-10x^2-1	偽	最小多項式
+58	最小多項式	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\left(\left(\sqrt2\right)^2+a\sqrt2+b=0\Rightarrow\left(a=0\land b=-2\right)\right)	真	√2 の最小多項式
+59	最小多項式	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\left(\left(\sqrt2\right)^2+a\sqrt2+b=0\Rightarrow\left(a=1\land b=-2\right)\right)	偽	√2 の最小多項式
+60	最小多項式	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\left(a+b\sqrt2=0\Rightarrow\left(a=0\land b=0\right)\right)	真	1 次独立
+61	最小多項式	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(a+b\sqrt2=0\Rightarrow\left(a=0\land b=0\right)\right)	偽	実数なら従属
+62	最小多項式	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\,\forall c\in\mathbb Q\left(a+b\sqrt[3]2+c\sqrt[3]4=0\Rightarrow\left(a=0\land b=0\land c=0\right)\right)	真	1 次独立
+63	最小多項式	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\,\forall c\in\mathbb Q\left(a+b\sqrt2+c\sqrt8=0\Rightarrow\left(a=0\land b=0\land c=0\right)\right)	偽	√8 = 2√2
+64	最小多項式	\exists a\in\mathbb Q\,\exists b\in\mathbb Q\left(\left(\sqrt2+\sqrt3\right)^2+a\left(\sqrt2+\sqrt3\right)+b=0\right)	偽	次数 4
+65	最小多項式	\exists a\in\mathbb Q\,\exists b\in\mathbb Q\left(\left(1+\sqrt5\right)^2+a\left(1+\sqrt5\right)+b=0\right)	真	x² − 2x − 4
+66	最小多項式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\exists c\in\mathbb R\left(A-cI_2=O_2\right)	偽	1 次では消えない
+67	最小多項式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\left(A-2I_2\right)^2=O_2	真	2 次で消える
+68	最小多項式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\exists!b\in\mathbb R\,\exists!c\in\mathbb R\left(A^2+bA+cI_2=O_2\right)	真	ただ 1 組
+69	体	\forall a\in\mathbb F_7\left(a\ne0\Rightarrow\exists b\in\mathbb F_7\left(ab=1\right)\right)	真	体
+70	体	\forall a\in\mathbb Z/6\mathbb Z\left(a\ne0\Rightarrow\exists b\in\mathbb Z/6\mathbb Z\left(ab=1\right)\right)	偽	2
+71	体	\forall a\in\mathbb Z/6\mathbb Z\,\forall b\in\mathbb Z/6\mathbb Z\left(ab=0\Rightarrow\left(a=0\lor b=0\right)\right)	偽	2·3
+72	体	\forall a\in\mathbb Z/7\mathbb Z\,\forall b\in\mathbb Z/7\mathbb Z\left(ab=0\Rightarrow\left(a=0\lor b=0\right)\right)	真	整域
+73	体	\forall a\in\mathbb F_5\,\forall b\in\mathbb F_5\left(\left(a+b\right)^5=a^5+b^5\right)	真	フロベニウス
+74	体	\forall a\in\mathbb F_5\,\forall b\in\mathbb F_5\left(\left(a+b\right)^2=a^2+b^2\right)	偽	1, 1

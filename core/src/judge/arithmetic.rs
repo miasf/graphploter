@@ -272,13 +272,25 @@ impl Env {
             Expr::Call(Func::DivisorSigma, a) if a.len() == 2 => Some(vec![self.at(&self.argument(&a[1])?, &Part::of(self.len, Func::DivisorSigma, Some(whole(&a[0])?))?)]),
             // 1 のときだけ 1 で、ほかは 0（約数の和 Σμ(d)）
             Expr::Op { op, args } if op == "cases" => {
-                let (first, on, rest) = match args.as_slice() {
-                    [a, Expr::Cond(c), b] => (a, c, b),
-                    [a, Expr::Cond(c), b, Expr::Cond(d)] if self.only(d, false).is_some_and(|k| Some(k) == self.only(c, true)) => (a, c, b),
+                let case = |e: &Expr| -> Option<(Expr, Option<Formula>)> {
+                    let Expr::Op { args, .. } = e else { return None };
+                    match args.as_slice() {
+                        [v] => Some((v.clone(), None)),
+                        [v, c] => Some((v.clone(), Some(crate::expand::condition_formula(c).ok()?))),
+                        _ => None,
+                    }
+                };
+                let [first, rest] = args.as_slice() else { return None };
+                let ((a, c), (b, d)) = (case(first)?, case(rest)?);
+                let c = c?;
+                // n = 1 の値を先に
+                let (at, a, b, swapped) = match (self.only(&c, true), self.only(&c, false)) {
+                    (Some(k), _) => (k, a, b, false),
+                    (_, Some(k)) => (k, b, a, true),
                     _ => return None,
                 };
-                let at = self.only(on, true)?;
-                let (a, b) = (self.read(first)?, self.read(rest)?);
+                d.is_none_or(|d| self.only(&d, swapped) == Some(at)).then_some(())?;
+                let (a, b) = (self.read(&a)?, self.read(&b)?);
                 let mut unit = self.number(Rat::ONE);
                 unit.parts[at] = Part::unit(self.len);
                 // b + (a − b)·[n = 1]
@@ -377,8 +389,8 @@ fn same_past(a: &Expr, b: &Expr, names: &[String], coprime: bool, past: bool, pa
                 None => left.push(p),
             }
         }
-        // 1 だけで値を持つ項は、2 以上では 0
-        let one = |p: &Product| past && names.len() == 1 && p.parts[0].late <= 1 && p.parts[0].order == 0 && p.parts[0].v == Part::unit(len).v;
+        // 1 だけで値を持つ項は、2 以上では 0（比べる項の数 `len` は、その項の late + order 以上なので、並びの 0 は先まで続く）
+        let one = |p: &Product| past && names.len() == 1 && p.parts[0].late + p.parts[0].order <= len && p.parts[0].v == Part::unit(len).v;
         Some(left.iter().all(|p| p.c.is_zero() || one(p)))
     };
     zero() == Some(true)
@@ -415,6 +427,8 @@ pub(super) fn holds(f: &Formula, sure: &dyn Fn(Formula) -> bool, params: &Params
             Formula::Chain(c) if c.exprs.len() >= 2 && c.rels.iter().all(|r| *r == Rel::Eq) => {
                 let sides: Vec<Expr> = c.exprs.iter().map(super::induction::opened).collect();
                 let positive = |n: &String| sure(Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(n.clone()), Expr::Num(1.0)], rels: vec![Rel::Ge], pos: vec![0; 2] }));
+                // 範囲・条件から n ≥ 2 と言えれば（ℕ ∩ [2, ∞)）
+                past |= names.len() == 1 && sure(Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(names[0].clone()), Expr::Num(2.0)], rels: vec![Rel::Ge], pos: vec![0; 2] }));
                 return sides.windows(2).all(|p| same_past(&p[0], &p[1], &names, coprime, past, params)) && names.iter().all(positive);
             }
             _ => return false,

@@ -1,0 +1,112 @@
+# 定義の式をそのまま書いた行（名前・式・変数・次元を変えた行）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	確率	W\sim\operatorname{Exp}\left(5\right);;\forall w>0\left(F_W\left(w\right)=\int_0^wf_W\left(s\right)\,ds\right)	真	分布関数
+2	確率	W\sim\operatorname{Exp}\left(5\right);;\forall w>0\left(F_W\left(w\right)=\int_0^wf_W\left(s\right)\,ds+\frac{1}{100}\right)	偽	分布関数
+3	確率	U\sim U\left(0,3\right);;\forall u\in\left(0,3\right)\left(P\left(U\le u\right)=\frac{u}{3}\right)	真	一様
+4	確率	U\sim U\left(0,3\right);;\forall u\in\mathbb R\left(P\left(U\le u\right)=\frac{u}{3}\right)	偽	範囲の外
+5	確率	U\sim U\left(0,3\right);;E[U^2]=\int_0^3u^2f_U\left(u\right)\,du	真	2 次の積率
+6	確率	U\sim U\left(0,3\right);;V[U]=\frac{3}{4}	真	9/12
+7	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;\forall k\in\mathbb N\left(P\left(X>k\right)=\left(\frac{3}{4}\right)^k\right)	真	幾何の裾
+8	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;\forall k\in\mathbb N\left(P\left(X\ge k\right)=\left(\frac{3}{4}\right)^k\right)	偽	k = 1 で 1
+9	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;\forall m\in\mathbb N\,\forall n\in\mathbb N\left(P\left(X>m+n\mid X>m\right)=P\left(X>n\right)\right)	真	無記憶
+10	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;E[X]=\sum_{k=1}^{\infty}kP\left(X=k\right)	真	定義
+11	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;\sum_{k=1}^{\infty}P\left(X=k\right)=1	真	全体
+12	確率	X\sim\operatorname{Geom}\left(\frac{1}{4}\right);;\sum_{k=2}^{\infty}P\left(X=k\right)=1	偽	3/4
+13	確率	X\sim\operatorname{Bin}\left(7,\frac{2}{5}\right);;\sum_{j=0}^7P\left(X=j\right)=1	真	全体
+14	確率	X\sim\operatorname{Bin}\left(7,\frac{2}{5}\right);;\forall j\in\left\{0,\dots,7\right\}\left(P\left(X=j\right)=\binom{7}{j}\left(\frac{2}{5}\right)^j\left(\frac{3}{5}\right)^{7-j}\right)	真	確率関数
+15	確率	X\sim\operatorname{Bin}\left(7,\frac{2}{5}\right);;\forall j\in\left\{0,\dots,7\right\}\left(P\left(X=j\right)=\binom{7}{j}\left(\frac{3}{5}\right)^j\left(\frac{2}{5}\right)^{7-j}\right)	偽	逆
+16	確率	X\sim\operatorname{Bin}\left(7,\frac{2}{5}\right);;Y\sim\operatorname{Bin}\left(5,\frac{2}{5}\right);;\forall m\in\left\{0,\dots,12\right\}\left(P\left(X+Y=m\right)=\binom{12}{m}\left(\frac{2}{5}\right)^m\left(\frac{3}{5}\right)^{12-m}\right)	真	二項の和
+17	確率	X\sim N\left(0,1\right);;Y\sim N\left(0,1\right);;Z=X+Y;;\forall z\in\mathbb R\left(f_Z\left(z\right)=\frac{1}{\sqrt{4\pi}}e^{-\frac{z^2}{4}}\right)	真	正規の和
+18	確率	X\sim N\left(0,1\right);;Y\sim N\left(0,1\right);;Z=X+Y;;\forall z\in\mathbb R\left(f_Z\left(z\right)=\int_{-\infty}^{\infty}f_X\left(x\right)f_Y\left(z-x\right)\,dx\right)	真	畳み込み
+19	確率	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;P\left(X+Y\le1\right)=\int_0^1P\left(Y\le1-x\right)f_X\left(x\right)\,dx	真	全確率
+20	確率	f_{X,Y}\left(x,y\right)=6x,0\le x\le1,0\le y\le1-x;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_0^{1-x}f_{X,Y}\left(x,y\right)\,dy\right)	真	三角の密度
+21	確率	f_{X,Y}\left(x,y\right)=6x,0\le x\le1,0\le y\le1-x;;\forall y\in[0,1]\left(f_Y\left(y\right)=3\left(1-y\right)^2\right)	真	周辺
+22	確率	f_{X,Y}\left(x,y\right)=6x,0\le x\le1,0\le y\le1-x;;\forall y\in[0,1]\left(f_Y\left(y\right)=3\left(1-y\right)\right)	偽	周辺
+23	確率	f_{X,Y}\left(x,y\right)=6x,0\le x\le1,0\le y\le1-x;;E[X]=\int_0^1xf_X\left(x\right)\,dx	真	平均
+24	確率	f_{X,Y}\left(x,y\right)=e^{-x-y},x\ge0,y\ge0;;\forall x\ge0\,\forall y\ge0\left(f_{X,Y}\left(x,y\right)=f_X\left(x\right)f_Y\left(y\right)\right)	真	独立
+25	確率	X\sim U\left\{1,2,3,4\right\};;E[X^2]=\sum_{k=1}^4k^2P\left(X=k\right)	真	定義
+26	確率	X\sim U\left\{1,2,3,4\right\};;E[X^2]=\left(\sum_{k=1}^4kP\left(X=k\right)\right)^2	偽	7.5 と 6.25
+27	確率	X\sim U\left\{1,2,3,4\right\};;\forall a>0\left(P\left(X\ge a\right)\le\frac{E[X]}{a}\right)	真	マルコフ
+28	確率	X\sim U\left\{1,2,3,4\right\};;\forall a>0\left(P\left(X\ge a\right)<\frac{E[X]}{a}\right)	真	等号は無い（a = 4 で 1/4 < 5/8）
+29	確率	X\sim U\left\{1,2,3,4\right\};;\forall a>0\left(P\left(X\ge a\right)\le\frac{1}{a}\right)	偽	a = 2 で 3/4
+30	確率	\forall m\in\mathbb N\,\forall q\in[0,1]\left(\sum_{j=0}^mj\left(j-1\right)\binom{m}{j}q^j\left(1-q\right)^{m-j}=m\left(m-1\right)q^2\right)	真	階乗積率
+31	確率	\forall a>0\left(\int_0^{\infty}x^2ae^{-ax}\,dx=\frac{2}{a^2}\right)	真	2 次の積率
+32	確率	\forall a>0\left(\int_0^{\infty}x^2ae^{-ax}\,dx=\frac{1}{a^2}\right)	偽	2 倍
+33	確率	\forall m\in\mathbb R\left(\int_{-\infty}^{\infty}x^2\frac{1}{\sqrt{2\pi}}e^{-\frac{\left(x-m\right)^2}{2}}\,dx=m^2+1\right)	真	2 次の積率
+34	確率	\forall m\in\mathbb R\left(\int_{-\infty}^{\infty}x^2\frac{1}{\sqrt{2\pi}}e^{-\frac{\left(x-m\right)^2}{2}}\,dx=m^2\right)	偽	2 次の積率
+35	数論	\forall N\in\mathbb N\left(\sum_{d\mid N}\mu\left(d\right)=\left\lfloor\frac{1}{N}\right\rfloor\right)	真	メビウス
+36	数論	\forall n\in\mathbb N\left(n\ne1\Rightarrow\sum_{d\mid n}\mu\left(d\right)=0\right)	真	メビウス
+37	数論	\forall n\in\mathbb N\left(n\ge1\Rightarrow\sum_{d\mid n}\mu\left(d\right)=0\right)	偽	n = 1
+38	数論	\forall n\in\mathbb N\left(\sum_{d\mid n}\mu\left(d\right)^2=2^{\omega\left(n\right)}\right)	真	平方因子の無い約数
+39	数論	\forall b\in\mathbb Z\,\forall m\in\mathbb N\left(\gcd\left(b,m\right)=1\Rightarrow b^{2\varphi\left(m\right)}\equiv1\pmod m\right)	真	オイラー
+40	数論	\forall b\in\mathbb Z\,\forall m\in\mathbb N\left(\gcd\left(b,m\right)=1\Rightarrow b^{\varphi\left(m\right)}\equiv0\pmod m\right)	偽	m = 2, b = 1
+41	数論	\forall a\in\left\{1,\dots,12\right\}\,\exists k\in\mathbb N\left(2^k\equiv a\pmod{13}\right)	真	2 は 13 の原始根
+42	数論	\forall a\in\left\{1,\dots,16\right\}\,\exists k\in\mathbb N\left(2^k\equiv a\pmod{17}\right)	偽	2 の位数は 8
+43	数論	\left\{\operatorname{mod}\left(5n+2,8\right)\mid n\in\mathbb Z\right\}=\left\{0,1,2,3,4,5,6,7\right\}	真	5 は 8 と互いに素
+44	数論	\left\{\operatorname{mod}\left(4n+2,8\right)\mid n\in\mathbb Z\right\}=\left\{2,6\right\}	真	4 の倍数だけ動く
+45	数論	\left\{\operatorname{mod}\left(4n+2,8\right)\mid n\in\mathbb Z\right\}=\left\{2,4,6\right\}	偽	4 は無い
+46	数論	\exists a\in\mathbb N\,\exists b\in\mathbb N\left(a^2-29b^2=-1\right)	真	70, 13
+47	数論	\exists a\in\mathbb N\,\exists b\in\mathbb N\left(a^2-7b^2=-1\right)	偽	周期が偶数
+48	数論	\exists a\in\mathbb N\,\exists b\in\mathbb N\left(a^2-109b^2=1\right)	真	158070671986249
+49	数論	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\left(a\sqrt3+b\sqrt{12}=0\Rightarrow a=0\right)	偽	√12 = 2√3
+50	数論	\forall a\in\mathbb Q\,\forall b\in\mathbb Q\,\forall c\in\mathbb Q\left(a+b\sqrt2+c\sqrt3=0\Rightarrow\left(a=0\land b=0\land c=0\right)\right)	真	1 次独立
+51	数論	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=3+2\sqrt2\right)	真	1 + √2
+52	数論	\exists u\in\mathbb Q\,\exists v\in\mathbb Q\left(\left(u+v\sqrt2\right)^2=3\right)	偽?	√3 は入らない
+53	数え上げ	M=\begin{pmatrix}1&1\\1&0\end{pmatrix};;\forall n\in\mathbb N\left(\left(M^{n+2}\right)_{11}=\left(M^{n+1}\right)_{11}+\left(M^n\right)_{11}\right)	真	フィボナッチ
+54	数え上げ	M=\begin{pmatrix}1&1\\1&0\end{pmatrix};;\forall n\in\mathbb N\left(\left(M^{n+2}\right)_{11}=\left(M^{n+1}\right)_{11}+\left(M^n\right)_{12}\right)	偽	フィボナッチ
+55	数え上げ	A=\begin{pmatrix}0&1&1&1\\1&0&1&1\\1&1&0&1\\1&1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{11}=\frac{3^k+3\left(-1\right)^k}{4}\right)	真	K4 の閉じた歩道
+56	数え上げ	A=\begin{pmatrix}0&1&1&1\\1&0&1&1\\1&1&0&1\\1&1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{12}=\frac{3^k+3\left(-1\right)^k}{4}\right)	偽	K4
+57	数え上げ	\forall n\in\mathbb N_0\left([x^n]\frac{1}{1-2x}=2^n\right)	真	幾何級数
+58	数え上げ	\forall n\in\mathbb N_0\left([x^n]\frac{1}{1-2x}=3^n\right)	偽	幾何級数
+59	数え上げ	\forall n\in\mathbb N_0\left([x^n]\frac{x\left(1+x\right)}{\left(1-x\right)^3}=n^2\right)	真	平方数
+60	数え上げ	\forall n\in\mathbb N_0\left([x^n]\frac{x\left(1+x\right)}{\left(1-x\right)^3}=n^3\right)	偽	n = 2
+61	数え上げ	L_1=1;;L_2=3;;L_{n+2}=L_{n+1}+L_n;;\sum_{n=1}^{\infty}\frac{L_n}{3^n}=1	真	x = 1/3: (x+2x²)/(1−x−x²) = 1
+62	数え上げ	L_1=1;;L_2=3;;L_{n+2}=L_{n+1}+L_n;;\sum_{n=1}^{\infty}\frac{L_n}{3^n}=2	偽	1
+63	数え上げ	a_1=2;;a_{n+1}=\frac{1}{3}a_n+1;;\sum_{n=1}^{\infty}\left(a_n-\frac{3}{2}\right)=\frac{3}{4}	真	1/2 · 3/2
+64	数え上げ	T=\begin{pmatrix}\frac12&\frac12\\1&0\end{pmatrix};;\lim_{n\to\infty}\left(T^{n+1}\right)_{21}=\frac23	真	定常分布 (2/3, 1/3)
+65	数え上げ	T=\begin{pmatrix}\frac12&\frac12\\1&0\end{pmatrix};;\lim_{n\to\infty}\left(T^{n+1}\right)_{21}=\frac13	偽	2/3
+66	数え上げ	T=\begin{pmatrix}\frac12&\frac12\\1&0\end{pmatrix};;\sum_{n=0}^{\infty}\left(\left(T^n\right)_{11}-\frac23\right)=\frac{2}{9}	真	(1/3)·Σ(−1/2)ⁿ
+67	数え上げ	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(\binom{n}{k}\binom{k}{1}=n\binom{n-1}{k-1}\right)	真	選び方
+68	数え上げ	\forall n\in\mathbb N\left(\binom{2n+2}{n+1}\left(n+1\right)=2\left(2n+1\right)\binom{2n}{n}\right)	真	中央の二項係数
+69	数え上げ	\forall n\in\mathbb N\left(\binom{2n+2}{n+1}\left(n+1\right)=2\left(2n+3\right)\binom{2n}{n}\right)	偽	中央の二項係数
+70	数え上げ	\forall m\in\mathbb N\,\forall j\in\mathbb N\left(\operatorname{stirling}\left(m+2,j\right)=j\operatorname{stirling}\left(m+1,j\right)+\operatorname{stirling}\left(m+1,j-1\right)\right)	真	漸化式
+71	数え上げ	\forall m\in\mathbb N\,\forall j\in\mathbb N\left(\operatorname{stirling}\left(m+1,j\right)=j\operatorname{stirling}\left(m,j\right)+\operatorname{stirling}\left(m,j+1\right)\right)	偽	漸化式
+72	数え上げ	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(k!\operatorname{stirling}\left(n,k\right)=\sum_{j=0}^k\left(-1\right)^j\binom{k}{j}\left(k-j\right)^n\right)	真	全射
+73	代数	\forall a\in\left\{1,\dots,10\right\}\left(\min\left\{k\in\mathbb N\mid a^k\equiv1\pmod{11}\right\}\mid10\right)	真	ラグランジュ
+74	代数	R=\begin{pmatrix}0&-1\\1&1\end{pmatrix};;\min\left\{k\in\mathbb N\mid R^k=I_2\right\}=6	真	60 度
+75	代数	R=\begin{pmatrix}0&-1\\1&1\end{pmatrix};;\min\left\{k\in\mathbb N\mid R^k=I_2\right\}=3	偽	R³ = −I
+76	代数	\exists p\in\mathbb Z\,\exists q\in\mathbb Z\,\exists r\in\mathbb Z\,\exists s\in\mathbb Z\,\forall t\in\mathbb R\left(t^4+t^2+1=\left(t^2+pt+q\right)\left(t^2+rt+s\right)\right)	真	t⁴+t²+1
+77	代数	\exists p\in\mathbb Z\,\exists q\in\mathbb Z\,\exists r\in\mathbb Z\,\exists s\in\mathbb Z\,\forall t\in\mathbb R\left(t^4+t+1=\left(t^2+pt+q\right)\left(t^2+rt+s\right)\right)	偽	既約
+78	不等式	X\sim\operatorname{Exp}\left(2\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{k^2}\right)	真	チェビシェフ（λ = 2）
+79	不等式	X\sim N\left(0,4\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{4k^2}\right)	偽	k = 1 で 0.617 > 1/4
+80	一様分布の和	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;P\left(X+Y\le\frac32\right)=\frac78	真	1 − (1/2)²/2
+81	一様分布の和	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;P\left(X+Y\le\frac32\right)=\frac34	偽	7/8
+82	一様分布の和	X\sim U\left(0,2\right);;Y\sim U\left(0,1\right);;P\left(X\ge Y\right)=\frac34	真	1 − (1/2)/2
+83	一様分布の和	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;Z\sim U\left(0,1\right);;P\left(X+Y+Z\le1\right)=\frac16	真	3 次元の単体の体積
+84	一様分布の和	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;\forall t\in[0,1]\left(P\left(X+Y\le t\right)=\frac{t^2}{2}\right)	真	三角形の面積
+85	一様分布の和	X\sim U\left(0,1\right);;Y\sim U\left(0,1\right);;\forall t\in[0,1]\left(P\left(X+Y\le t\right)=t^2\right)	偽	t²/2
+86	積率母関数	X\sim\operatorname{Poisson}\left(2\right);;G\left(t\right)=\sum_{k=0}^{\infty}e^{tk}P\left(X=k\right);;G''\left(0\right)=6	真	λ + λ²
+87	積率母関数	X\sim\operatorname{Poisson}\left(2\right);;G\left(t\right)=\sum_{k=0}^{\infty}e^{tk}P\left(X=k\right);;G''\left(0\right)=4	偽	6
+88	密度	\forall p>0\,\forall q>0\left(\int_0^1u^{p-1}\left(1-u\right)^{q-1}\,du=\frac{\Gamma\left(p\right)\Gamma\left(q\right)}{\Gamma\left(p+q\right)}\right)	真	ベータ関数
+89	母関数	\forall n\in\mathbb N_0\left([x^n]e^{3x}=\frac{3^n}{n!}\right)	真	指数型母関数
+90	母関数	\forall n\in\mathbb N_0\left([x^n]e^{3x}=\frac{3^n}{\left(n+1\right)!}\right)	偽	n = 1
+91	母関数	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{nF_n}{3^n}=\frac{6}{5}	真	x(1 + x²)/(1 − x − x²)² の x = 1/3
+92	母関数	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{nF_n}{3^n}=1	偽	6/5
+93	二項係数	\forall n\in\mathbb N\left(\sum_{j=0}^{n}\binom nj\left(n-j\right)!=n!\sum_{j=0}^{n}\frac{1}{j!}\right)	真	並べ方の総数
+94	ペル方程式	\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-11y^2=1\right)\right\}=10	真	100 − 99
+95	ペル方程式	\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-11y^2=1\right)\right\}=8	偽	(10, 3)
+96	ペル方程式	\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-2y^2=7\right)\right\}=3	真	9 − 2
+97	分割	\left|\left\{\left(a,b\right)\in\mathbb N_0^2\mid2a+5b=20\right\}\right|=3	真	b = 0, 2, 4
+98	分割	\left|\left\{\left(a,b\right)\in\mathbb N^2\mid2a+5b=20\right\}\right|=3	偽	(5, 2) だけ
+99	分割	\left|\left\{\left(a,b,c\right)\in\mathbb N_0^3\mid a+b+c=4\right\}\right|=\binom{6}{2}	真	重複組合せ
+100	中国剰余	\forall a\in\left\{0,1\right\}\,\forall b\in\left\{0,1,2\right\}\,\exists!t\in\left\{0,1,2,3,4,5\right\},\operatorname{mod}\left(t-a,2\right)=0\land\operatorname{mod}\left(t-b,3\right)=0	真	法 2 と 3
+101	中国剰余	\forall a\in\left\{0,1\right\}\,\forall b\in\left\{0,1\right\}\,\exists!t\in\left\{0,1,2,3\right\},\operatorname{mod}\left(t-a,2\right)=0\land\operatorname{mod}\left(t-b,2\right)=0	偽	a ≠ b で解が無い
+102	準同型	g:\mathbb Z/12\mathbb Z\to\mathbb Z/12\mathbb Z,g\left(x\right)=4x;;\ker g=\left\{0,3,6,9\right\}	真	4x ≡ 0
+103	準同型	g:\mathbb Z/12\mathbb Z\to\mathbb Z/12\mathbb Z,g\left(x\right)=4x;;\operatorname{Im}g=\left\{0,4,6,8\right\}	偽	{0, 4, 8}
+104	準同型	g:\mathbb Z/12\mathbb Z\to\mathbb Z/12\mathbb Z,g\left(x\right)=4x;;\left|\ker g\right|\left|\operatorname{Im}g\right|=12	真	第一同型定理
+105	剰余類	K=\left\{0,4\right\};;G=\left\{0,1,2,3,4,5,6,7\right\};;\bigcup_{b\in G}\left\{\operatorname{mod}\left(b+h,8\right)\mid h\in K\right\}=G	真	剰余類の全部
+106	剰余類	K=\left\{0,4\right\};;G=\left\{0,1,2,3,4,5,6,7\right\};;\bigcup_{b\in K}\left\{\operatorname{mod}\left(b+h,8\right)\mid h\in K\right\}=G	偽	K だけ
+107	メビウス	\forall m\in\mathbb N\left(m\ge2\Rightarrow\sum_{d\mid m}\mu\left(d\right)=0\right)	真	(1 − 1)^ω
+108	メビウス	\forall m\in\mathbb N\left(m\ge2\Rightarrow\sum_{d\mid m}\left|\mu\left(d\right)\right|=0\right)	偽	2^ω
+109	不等式	X\sim N\left(0,1\right);;\forall a>0\left(P(\left|X\right|\ge a\right)\le\frac{1}{a^2}\right)	真	チェビシェフ（a は実数）
+110	不等式	X\sim N\left(1,4\right);;\forall a>0\left(P(\left|X-E[X]\right|\ge a\right)\le\frac{V[X]}{a^2}\right)	真	チェビシェフ（平均 1・分散 4）
+111	不等式	X\sim N\left(0,1\right);;\forall a>0\left(P(\left|X\right|\ge a\right)\le\frac{1}{4a^2}\right)	偽	a = 1 で 0.317 > 1/4

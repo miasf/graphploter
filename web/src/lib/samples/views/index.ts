@@ -88,6 +88,7 @@ import { SAMPLES as GROUPS } from './groups.ts'
 import { SAMPLES as CUBE } from './cube.ts'
 import { SAMPLES as WALSH } from './walsh.ts'
 import { SAMPLES as TRUTH_FORMS } from './truthForms.ts'
+import { SAMPLES as TAIL_BOUNDS } from './tailBounds.ts'
 import { SAMPLES as ORDER } from './order.ts'
 import { SAMPLES as SET_ALGEBRA } from './setAlgebra.ts'
 import { SAMPLES as FUZZY } from './fuzzy.ts'
@@ -193,6 +194,8 @@ const ALL: readonly ViewSamples[] = [CLIP_CAPS, TAYLOR_TERMS, RANDOM, DATA, EVOL
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
   CHANCE_EXPANSIONS,
+  // 確率の不等式
+  TAIL_BOUNDS,
   PROCESSES,
   // 条件で決める写像（文書 36 の RG5）
   CONDITION_MAPS,

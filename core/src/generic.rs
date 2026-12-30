@@ -768,6 +768,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let named = crate::derivatives::names(src, rows, params);
     let src = named.as_deref().unwrap_or(src);
     // 商の間の写像・位数・ℂ の商・組から作る数（views/quotient/sheet.rs）
+    // 剰余類の群の間の写像の核・像（textbook/finite_groups.rs）
+    let kernels = crate::textbook::finite_groups::open(src, rows);
+    let src = kernels.as_deref().unwrap_or(src);
     let divided = crate::views::quotient::sheet::open(src, rows, params)?;
     let src = divided.as_deref().unwrap_or(src);
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に

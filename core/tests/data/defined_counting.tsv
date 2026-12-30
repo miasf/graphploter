@@ -1,0 +1,102 @@
+# 定義の式をそのまま書いた行（離散数学と数え上げ）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	二項係数	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(\binom{n+1}{k}=\binom{n}{k}+\binom{n}{k-1}\right)	真	パスカル
+2	二項係数	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(\binom{n+1}{k}=\binom{n}{k}+\binom{n}{k+1}\right)	偽	パスカル
+3	二項係数	\forall n\in\mathbb N\,\forall k\in\left\{0,\dots,n\right\}\left(\binom{n}{k}=\frac{n!}{k!\left(n-k\right)!}\right)	真	定義
+4	二項係数	\forall n\in\mathbb N\,\forall k\in\left\{0,\dots,n\right\}\left(\binom{n}{k}=\binom{n}{n-k}\right)	真	対称
+5	二項係数	\forall n\in\mathbb N_0\left(\sum_{k=0}^n\binom{n}{k}=2^n\right)	真	和
+6	二項係数	\forall n\in\mathbb N_0\left(\sum_{k=0}^n\left(-1\right)^k\binom{n}{k}=0\right)	偽	n = 0
+7	二項係数	\forall n\in\mathbb N\left(\sum_{k=0}^n\left(-1\right)^k\binom{n}{k}=0\right)	真	交代和
+8	二項係数	\forall n\in\mathbb N\left(\sum_{k=0}^n\binom{n}{k}^2=\binom{2n}{n}\right)	真	ヴァンデルモンド
+9	二項係数	\forall n\in\mathbb N\left(\sum_{k=0}^n\binom{n}{k}^2=2^n\right)	偽	n = 2: 6
+10	二項係数	\forall n\in\mathbb N\left(\sum_{k=0}^nk\binom{n}{k}=n2^{n-1}\right)	真	微分
+11	二項係数	\forall m\in\mathbb N\,\forall n\in\mathbb N\,\forall r\in\mathbb N\left(\sum_{k=0}^r\binom{m}{k}\binom{n}{r-k}=\binom{m+n}{r}\right)	真	ヴァンデルモンド
+12	二項係数	\forall m\in\mathbb N\,\forall n\in\mathbb N\,\forall r\in\mathbb N\left(\sum_{k=0}^r\binom{m}{k}\binom{n}{r-k}=\binom{mn}{r}\right)	偽	m = n = r = 1: 2 と 1
+13	二項係数	\forall n\in\mathbb N\,\forall r\in\mathbb N_0\left(\sum_{k=r}^n\binom{k}{r}=\binom{n+1}{r+1}\right)	真	ホッケースティック
+14	二項係数	C\left(0,0\right)=1;;\left|\left\{S\subseteq\left\{1,2,3,4,5\right\}\mid\left|S\right|=2\right\}\right|=\binom{5}{2}	真	部分集合の個数
+15	二項係数	\left|\left\{S\subseteq\left\{1,2,3,4,5\right\}\mid\left|S\right|=2\right\}\right|=\binom{5}{2}	真	部分集合の個数
+16	二項係数	\left|\left\{S\subseteq\left\{1,2,3,4,5\right\}\mid\left|S\right|=2\right\}\right|=\binom{5}{1}	偽	10
+17	二項係数	\left|\left\{\left(a,b\right)\in\left\{1,2,3,4,5\right\}^2\mid a<b\right\}\right|=\binom{5}{2}	真	組の個数
+18	スターリング	\forall n\in\left\{1,\dots,8\right\}\,\forall k\in\left\{1,\dots,8\right\}\left(\operatorname{stirling}\left(n+1,k\right)=k\operatorname{stirling}\left(n,k\right)+\operatorname{stirling}\left(n,k-1\right)\right)	真	漸化式
+19	スターリング	\forall n\in\left\{1,\dots,8\right\}\,\forall k\in\left\{1,\dots,8\right\}\left(\operatorname{stirling}\left(n+1,k\right)=n\operatorname{stirling}\left(n,k\right)+\operatorname{stirling}\left(n,k-1\right)\right)	偽	第 1 種の式
+20	スターリング	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(\operatorname{stirling}\left(n+1,k\right)=k\operatorname{stirling}\left(n,k\right)+\operatorname{stirling}\left(n,k-1\right)\right)	真	漸化式
+21	スターリング	\forall n\in\mathbb N\,\forall k\in\mathbb N\left(\operatorname{stirling}\left(n,k\right)=\frac{1}{k!}\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n\right)	真	閉じた式
+22	スターリング	\forall n\in\left\{1,\dots,8\right\}\,\forall k\in\left\{1,\dots,8\right\}\left(\operatorname{stirling}\left(n,k\right)=\frac{1}{k!}\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n\right)	真	閉じた式
+23	スターリング	\forall n\in\left\{1,\dots,8\right\}\,\forall k\in\left\{1,\dots,8\right\}\left(\operatorname{stirling}\left(n,k\right)=\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n\right)	偽	k! が抜ける
+24	スターリング	S\left(n,k\right)=\frac{1}{k!}\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n;;S\left(5,2\right)=15	真	15
+25	スターリング	S\left(n,k\right)=\frac{1}{k!}\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n;;S\left(5,3\right)=15	偽	25
+26	スターリング	S\left(n,k\right)=\frac{1}{k!}\sum_{j=0}^k\left(-1\right)^{k-j}\binom{k}{j}j^n;;\forall n\in\left\{1,\dots,6\right\}\,\forall k\in\left\{1,\dots,6\right\}\left(S\left(n+1,k\right)=kS\left(n,k\right)+S\left(n,k-1\right)\right)	真	漸化式
+27	スターリング	\left\{{5\atop2}\right\}=15	真	記号
+28	スターリング	\begin{Bmatrix}5\\2\end{Bmatrix}=15	真	記号
+29	スターリング	\begin{Bmatrix}5\\2\end{Bmatrix}=10	偽	15
+30	スターリング	\forall x\in\mathbb R\left(x^4=\sum_{k=0}^4\operatorname{stirling}\left(4,k\right)\prod_{j=0}^{k-1}\left(x-j\right)\right)	真	階乗べき
+31	スターリング	\forall x\in\mathbb R\left(x^4=\sum_{k=0}^4\operatorname{stirling}\left(4,k\right)x^k\right)	偽	階乗べき
+32	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\mathbb N_0\left(C_{n+1}=\sum_{k=0}^nC_kC_{n-k}\right)	真?	漸化式
+33	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\left\{0,\dots,10\right\}\left(C_{n+1}=\sum_{k=0}^nC_kC_{n-k}\right)	真	漸化式
+34	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\left\{0,\dots,10\right\}\left(C_n=\sum_{k=0}^nC_kC_{n-k}\right)	偽	番号のずれ（n = 1: 1 と 2）
+35	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\mathbb N_0\left(C_n=\binom{2n}{n}-\binom{2n}{n+1}\right)	真	反射
+36	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\mathbb N_0\left(C_n=\binom{2n}{n}-\binom{2n}{n+2}\right)	偽	反射
+37	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\mathbb N_0\left(\left(n+2\right)C_{n+1}=\left(4n+2\right)C_n\right)	真	比
+38	カタラン	C_n=\frac{1}{n+1}\binom{2n}{n};;\forall n\in\mathbb N_0\left(\left(n+2\right)C_{n+1}=\left(4n+1\right)C_n\right)	偽	比
+39	カタラン	\forall n\in\mathbb N\left(\frac{1}{n+1}\binom{2n}{n}=\frac{\left(2n\right)!}{n!\left(n+1\right)!}\right)	真	階乗
+40	カタラン	c_0=1;;c_{n+1}=\sum_{k=0}^nc_kc_{n-k};;c_4=14	真	1, 1, 2, 5, 14
+41	カタラン	c_0=1;;c_{n+1}=\sum_{k=0}^nc_kc_{n-k};;c_4=15	偽	14
+42	カタラン	c_0=1;;c_{n+1}=\sum_{k=0}^nc_kc_{n-k};;\forall n\in\left\{0,\dots,8\right\}\left(c_n=\frac{1}{n+1}\binom{2n}{n}\right)	真	漸化式と閉じた式
+43	カタラン	\forall n\in\left\{0,\dots,6\right\}\left([x^n]\frac{1-\sqrt{1-4x}}{2x}=\frac{1}{n+1}\binom{2n}{n}\right)	真	母関数
+44	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom{n}{k}B_k;;B_5=52	真	1, 1, 2, 5, 15, 52
+45	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom{n}{k}B_k;;B_5=51	偽	52
+46	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom{n}{k}B_k;;\forall n\in\left\{0,\dots,7\right\}\left(B_n=\sum_{k=0}^n\operatorname{stirling}\left(n,k\right)\right)	真	スターリングの和
+47	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom{n}{k}B_k;;\forall n\in\left\{0,\dots,7\right\}\left(B_n=\frac{1}{e}\sum_{k=0}^{\infty}\frac{k^n}{k!}\right)	真?	ドビンスキー
+48	ベル数	\sum_{k=0}^{5}\operatorname{stirling}\left(5,k\right)=52	真	ベル
+49	ベル数	\frac{1}{e}\sum_{k=0}^{\infty}\frac{k^5}{k!}=52	真	ドビンスキー
+50	ベル数	\frac{1}{e}\sum_{k=0}^{\infty}\frac{k^5}{k!}=50	偽	ドビンスキー
+51	分割数	[x^{10}]\prod_{k=1}^{\infty}\frac{1}{1-x^k}=42	真	p(10)
+52	分割数	[x^{10}]\prod_{k=1}^{10}\frac{1}{1-x^k}=42	真	p(10)
+53	分割数	[x^{10}]\prod_{k=1}^{9}\frac{1}{1-x^k}=42	偽	41
+54	分割数	\left|\left\{\left(a,b,c\right)\in\mathbb N_0^3\mid a+2b+3c=6\right\}\right|=7	真	6 を 3 以下に: 7
+55	分割数	\left|\left\{\left(a,b,c\right)\in\mathbb N_0^3\mid a+2b+3c=6\right\}\right|=8	偽	7
+56	分割数	\forall n\in\left\{1,\dots,12\right\}\left([x^n]\prod_{k=1}^{\infty}\left(1+x^k\right)=[x^n]\prod_{k=1}^{\infty}\frac{1}{1-x^{2k-1}}\right)	真	オイラー
+57	分割数	\forall n\in\left\{1,\dots,12\right\}\left([x^n]\prod_{k=1}^{\infty}\left(1+x^k\right)=[x^n]\prod_{k=1}^{\infty}\frac{1}{1-x^{2k}}\right)	偽	オイラー
+58	分割数	p\left(n\right)=[x^n]\prod_{k=1}^{\infty}\frac{1}{1-x^k};;p\left(5\right)=p\left(4\right)+p\left(3\right)-p\left(0\right)	真	五角数: 7 = 5+3−1
+59	分割数	p\left(n\right)=[x^n]\prod_{k=1}^{\infty}\frac{1}{1-x^k};;p\left(5\right)=p\left(4\right)+p\left(3\right)	偽	7 と 8
+60	包除	A=\left\{1,2,3,4\right\};;B=\left\{3,4,5\right\};;\left|A\cup B\right|=\left|A\right|+\left|B\right|-\left|A\cap B\right|	真	包除
+61	包除	A=\left\{1,2,3,4\right\};;B=\left\{3,4,5\right\};;\left|A\cup B\right|=\left|A\right|+\left|B\right|	偽	重なり
+62	包除	A=\left\{1,2,3,4\right\};;B=\left\{3,4,5\right\};;C=\left\{1,4,6\right\};;\left|A\cup B\cup C\right|=\left|A\right|+\left|B\right|+\left|C\right|-\left|A\cap B\right|-\left|B\cap C\right|-\left|A\cap C\right|+\left|A\cap B\cap C\right|	真	包除
+63	包除	A=\left\{1,2,3,4\right\};;B=\left\{3,4,5\right\};;C=\left\{1,4,6\right\};;\left|A\cup B\cup C\right|=\left|A\right|+\left|B\right|+\left|C\right|-\left|A\cap B\right|-\left|B\cap C\right|-\left|A\cap C\right|	偽	3 重
+64	包除	\left|\left\{n\in\left\{1,\dots,100\right\}\mid2\mid n\lor3\mid n\right\}\right|=50+33-16	真	67
+65	包除	\left|\left\{n\in\left\{1,\dots,100\right\}\mid2\mid n\lor3\mid n\right\}\right|=50+33	偽	67
+66	包除	\left|\left\{n\in\left\{1,\dots,1000\right\}\mid2\mid n\lor3\mid n\lor5\mid n\right\}\right|=734	真	500+333+200−166−100−66+33
+67	包除	\left|\left\{n\in\mathbb N\mid n\le100\land\gcd\left(n,30\right)=1\right\}\right|=26	真	100 − 74
+68	包除	\forall n\in\mathbb N\left(\sum_{k=0}^n\left(-1\right)^k\binom{n}{k}\left(n-k\right)!=n!\sum_{k=0}^n\frac{\left(-1\right)^k}{k!}\right)	真	完全順列
+69	包除	\forall n\in\mathbb N\left(\sum_{k=0}^n\left(-1\right)^k\binom{n}{k}\left(n-k\right)!=n!\right)	偽	完全順列
+70	包除	\forall n\in\mathbb N\left(\sum_{k=0}^n\left(-1\right)^k\binom{n}{k}\left(n-k\right)^n=n!\right)	真	全射の数
+71	包除	D_0=1;;D_1=0;;D_{n+1}=n\left(D_n+D_{n-1}\right);;D_5=44	真	完全順列
+72	包除	D_0=1;;D_1=0;;D_{n+1}=n\left(D_n+D_{n-1}\right);;\forall n\in\mathbb N_0\left(D_n=n!\sum_{k=0}^n\frac{\left(-1\right)^k}{k!}\right)	真	閉じた式
+73	包除	D_0=1;;D_1=0;;D_{n+1}=n\left(D_n+D_{n-1}\right);;\forall n\in\mathbb N_0\left(D_n=\frac{n!}{e}\right)	偽	閉じた式
+74	母関数	[x^7]\frac{x}{1-x-x^2}=13	真	F_7
+75	母関数	[x^7]\frac{x}{1-x-x^2}=21	偽	13
+76	母関数	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\left\{0,\dots,15\right\}\left([x^n]\frac{x}{1-x-x^2}=F_n\right)	真	フィボナッチ
+77	母関数	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N_0\left([x^n]\frac{x}{1-x-x^2}=F_n\right)	真	フィボナッチ
+78	母関数	\forall n\in\mathbb N_0\left([x^n]\frac{1}{\left(1-x\right)^2}=n+1\right)	真	2 重の幾何級数
+79	母関数	\forall n\in\mathbb N_0\left([x^n]\frac{1}{\left(1-x\right)^2}=n\right)	偽	n + 1
+80	母関数	\forall n\in\mathbb N_0\left([x^n]\frac{1}{\left(1-x\right)^3}=\binom{n+2}{2}\right)	真	負の二項
+81	母関数	\forall n\in\mathbb N_0\left([x^n]e^{2x}=\frac{2^n}{n!}\right)	真	指数
+82	母関数	[x^3y^2]\left(x+y\right)^5=\binom{5}{2}	真	二項
+83	母関数	[x^{100}]\frac{1}{\left(1-x\right)\left(1-x^5\right)\left(1-x^{10}\right)\left(1-x^{25}\right)\left(1-x^{50}\right)}=292	真	両替
+84	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\left(A^3\right)_{11}=2	真	三角形
+85	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\left(A^3\right)_{11}=\sum_{i=1}^3\sum_{j=1}^3A_{1i}A_{ij}A_{j1}	真	歩道
+86	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\left(A^3\right)_{11}=\sum_{i=1}^3\sum_{j=1}^3A_{1i}A_{ij}	偽	4
+87	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\frac{\operatorname{tr}\left(A^3\right)}{6}=1	真	三角形の数
+88	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{12}=\frac{2^k-\left(-1\right)^k}{3}\right)	真	固有値 2, −1, −1
+89	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{12}=\frac{2^k+\left(-1\right)^k}{3}\right)	偽	固有値
+90	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^k\right)_{11}=\frac{2^k+2\left(-1\right)^k}{3}\right)	真	固有値
+91	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\forall k\in\mathbb N\,\forall i\in\left\{1,2,3\right\}\,\forall j\in\left\{1,2,3\right\}\left(\left(A^{k+1}\right)_{ij}=\sum_{l=1}^3\left(A^k\right)_{il}A_{lj}\right)	真	歩道の漸化式
+92	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;D=\begin{pmatrix}2&0&0\\0&2&0\\0&0&2\end{pmatrix};;L=D-A;;\det\left(L_{\hat1\hat1}\right)=3	真	全域木
+93	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;L=\operatorname{diag}\left(2,2,2\right)-A;;\det\begin{pmatrix}L_{22}&L_{23}\\L_{32}&L_{33}\end{pmatrix}=3	真	余因子
+94	隣接行列	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;L=\operatorname{diag}\left(2,2,2\right)-A;;\det\begin{pmatrix}L_{22}&L_{23}\\L_{32}&L_{33}\end{pmatrix}=4	偽	3
+95	隣接行列	L=\begin{pmatrix}3&-1&-1&-1\\-1&3&-1&-1\\-1&-1&3&-1\\-1&-1&-1&3\end{pmatrix};;\forall i\in\left\{1,2,3,4\right\}\left(\operatorname{adj}\left(L\right)_{ii}=16\right)	真	ケーリー 4²
+96	隣接行列	L=\begin{pmatrix}3&-1&-1&-1\\-1&3&-1&-1\\-1&-1&3&-1\\-1&-1&-1&3\end{pmatrix};;\forall i\in\left\{1,2,3,4\right\}\,\forall j\in\left\{1,2,3,4\right\}\left(\operatorname{adj}\left(L\right)_{ij}=16\right)	真	どの余因子も同じ
+97	隣接行列	L=\begin{pmatrix}3&-1&-1&-1\\-1&3&-1&-1\\-1&-1&3&-1\\-1&-1&-1&3\end{pmatrix};;\forall i\in\left\{1,2,3,4\right\}\left(\sum_{j=1}^4L_{ij}=0\right)	真	行の和
+98	隣接行列	L=\begin{pmatrix}3&-1&-1&-1\\-1&3&-1&-1\\-1&-1&3&-1\\-1&-1&-1&3\end{pmatrix};;\det\left(L\right)=16	偽	0
+99	隣接行列	A=\begin{pmatrix}0&1&0&1\\1&0&1&0\\0&1&0&1\\1&0&1&0\end{pmatrix};;L=\operatorname{diag}\left(\sum_{j=1}^4A_{1j},\sum_{j=1}^4A_{2j},\sum_{j=1}^4A_{3j},\sum_{j=1}^4A_{4j}\right)-A;;\operatorname{adj}\left(L\right)_{11}=4	真	4 角形の全域木
+100	隣接行列	A=\begin{pmatrix}0&1&0&1\\1&0&1&0\\0&1&0&1\\1&0&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^{2k}\right)_{12}=0\right)	真	2 部グラフ
+101	隣接行列	A=\begin{pmatrix}0&1&0&1\\1&0&1&0\\0&1&0&1\\1&0&1&0\end{pmatrix};;\forall k\in\mathbb N\left(\left(A^{k}\right)_{12}=0\right)	偽	k = 1

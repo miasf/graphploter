@@ -47,7 +47,7 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
             Expr::Num(k) if k >= 0.0 && k.fract() == 0.0 => go(a),
             _ => matches!(**a, Expr::Num(a) if a > 0.0) && go(k),
         },
-        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh, a) => a.iter().all(go),
+        Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Erf | Func::Erfc, a) => a.iter().all(go),
         Expr::Call(Func::Tan, a) => a.iter().all(go) && always(&Expr::Call(Func::Cos, a.clone()), Rel::Gt),
         Expr::Call(Func::Ln | Func::Sqrt, a) => a.iter().all(go) && always(&a[0], Rel::Gt),
         // 値がいつもちょうど 1 つの根で、縦の傾き F_y が 0 にならない（陰関数の定理）

@@ -14,6 +14,7 @@
 //!
 //! 和は、番号のべきを下降階乗で書き直して（$k^s=\sum_jS(s,j)k^{\underline j}$）
 //! $\sum_kk^{\underline j}\rho^k=\frac{j!\rho^j}{(1-\rho)^{j+1}}$（$|\rho|<1$）・$\sum_k\frac{k^{\underline j}\rho^k}{k!}=\rho^je^\rho$・
+//! $\frac1{k!(n-k)!}$ は $\frac1{n!}\binom nk$ に。
 //! $\sum_kk^{\underline j}\binom{k+r-1}k\rho^k=\frac{r^{\overline j}\rho^j}{(1-\rho)^{r+j}}$・$\sum_{k=0}^nk^{\underline j}\binom nka^kb^{n-k}=n^{\underline j}a^j(a+b)^{n-j}$。
 //!
 //! 条件は呼ぶ側に問い、言えなければ直さない（ほかの道に任せる）。どの公式も、条件のもとで絶対収束する
@@ -421,6 +422,8 @@ enum Kind {
     Back(Expr),
     /// C(n, k) の n
     Choose(Expr),
+    /// 1/(n − k)! の n。1/k! と掛け合わせると C(n, k)/n!
+    Left(Expr),
 }
 
 impl Term {
@@ -429,11 +432,16 @@ impl Term {
     }
 
     fn times(&self, o: &Term) -> Option<Term> {
+        let mut c = mul(self.c.clone(), o.c.clone());
         let kind = match (&self.kind, &o.kind) {
             (Kind::Plain, k) | (k, Kind::Plain) => k.clone(),
+            (Kind::Over, Kind::Left(n)) | (Kind::Left(n), Kind::Over) => {
+                c = div(c, Expr::Call(Func::Gamma, vec![add(n.clone(), num(1.0))]));
+                Kind::Choose(n.clone())
+            }
             _ => return None,
         };
-        (self.s + o.s <= DEGREE).then(|| Term { c: mul(self.c.clone(), o.c.clone()), s: self.s + o.s, ratio: [self.ratio.clone(), o.ratio.clone()].concat(), rest: [self.rest.clone(), o.rest.clone()].concat(), kind })
+        (self.s + o.s <= DEGREE).then(|| Term { c, s: self.s + o.s, ratio: [self.ratio.clone(), o.ratio.clone()].concat(), rest: [self.rest.clone(), o.rest.clone()].concat(), kind })
     }
 }
 
@@ -472,12 +480,15 @@ fn terms(e: &Expr, k: &str, last: &Expr, ask: &Ask) -> Option<Vec<Term>> {
             }
             // k! は Γ(k + 1)
             let factorial = |e: &Expr| matches!(e, Expr::Call(Func::Gamma, v) if linear(&v[0], k).is_some_and(|(c, d)| is(&c, 1.0) && is(&d, 1.0)));
+            // (n − k)! は Γ(n − k + 1)（n は和の端）
+            let left = |e: &Expr| matches!(e, Expr::Call(Func::Gamma, v) if last.infinity_sign().is_none() && linear(&v[0], k).is_some_and(|(c, d)| is(&c, -1.0) && (ask.same)(&d, &add(last.clone(), num(1.0)))));
             let mut parts = vec![(**b).clone()];
             let mut under = vec![Term::constant(num(1.0))];
             while let Some(p) = parts.pop() {
                 match p {
                     Expr::Bin(BinOp::Mul, a, b) => parts.extend([*a, *b]),
                     p if factorial(&p) => under = many(&under, &[Term { kind: Kind::Over, ..Term::constant(num(1.0)) }])?,
+                    p if left(&p) => under = many(&under, &[Term { kind: Kind::Left(last.clone()), ..Term::constant(num(1.0)) }])?,
                     p => {
                         let v = go(&p)?;
                         let [one] = v.as_slice() else { return None };

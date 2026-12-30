@@ -413,7 +413,11 @@ fn interval(lo: Expr, hi: Expr, a: bool, b: bool) -> SetE {
     SetE::Interval { lo, hi, lo_open: a, hi_open: b }
 }
 
-impl Page<'_> {
+impl<'a> Page<'a> {
+    fn new(params: &'a Params) -> Page<'a> {
+        Page { params, env: RefCell::default(), asked: RefCell::default(), kept: RefCell::default(), left: Cell::new(200_000) }
+    }
+
     // ---- 文字の範囲と符号 ----
 
     fn line(&self, e: &Expr) -> Option<Line> {
@@ -1024,7 +1028,65 @@ impl Page<'_> {
         if let Some(v) = self.counted(&num(1.0), list) {
             return Some(v);
         }
-        self.cases(list)?.iter().try_fold(num(0.0), |s, c| Some(plus(s, self.each(c)?)))
+        // 左右対称な分布の両側の裾は、同じ式の 2 倍に
+        self.cases(list)?.iter().try_fold(num(0.0), |s, c| {
+            let one = self.each(c)?;
+            Some(if s == one && matches!(one, Expr::Bin(..)) { times(num(2.0), one) } else { plus(s, one) })
+        })
+    }
+
+    /// 独立な一様分布の 1 次結合の、裾 $P(\sum c_iU_i>x)$ から。$[0,1]$ の一様分布 $n$ 個に直して、体積の包除
+    /// $P(\sum w_iV_i\le y)=\frac1{n!\prod w_i}\sum_S(-1)^{|S|}(y-\sum_Sw_i)_+^n$（$w_i>0$）
+    fn flat(&self, shape: &[(Expr, Rat)], ends: &[(Rat, Line, bool)]) -> Option<Expr> {
+        if shape.len() < 2 || shape.len() > 10 {
+            return None;
+        }
+        let (mut from, mut wide) = (Rat::ZERO, Vec::new());
+        for (n, c) in shape {
+            let Family::Uniform(a, b) = family(n)? else { return None };
+            let (a, b) = if sign(c) > 0 { (&a * c, &b * c) } else { (&b * c, &a * c) };
+            from += &a;
+            wide.push(b - a);
+        }
+        let n = wide.len();
+        let size = wide.iter().zip(1..).fold(Rat::ONE, |p, (w, k)| p * w * Rat::from(k));
+        // y での分布関数。(·)_+ の中の符号が範囲で決まらなければ、範囲を分ける
+        let below = |x: &Line| -> Option<Expr> {
+            let y = x.plus(&Line::number(from.clone()), &-Rat::ONE);
+            let top = Line::number(wide.iter().fold(Rat::ZERO, |s, w| s + w)).plus(&y, &-Rat::ONE);
+            if self.settle(&top, false)? {
+                let mut total = num(0.0);
+                for set in 0..1usize << n {
+                    let cut = wide.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1).fold(Rat::ZERO, |s, (_, w)| s + w);
+                    let l = y.plus(&Line::number(cut), &-Rat::ONE);
+                    if self.settle(&l, true)? {
+                        let one = if l.at.is_empty() { fraction(&l.c.pow(n as isize)) } else { power(l.expr(), num(n as f64)) };
+                        total = if set.count_ones() % 2 == 0 { plus(total, one) } else { sub(total, one) };
+                    }
+                }
+                return Some(over(total, fraction(&size)));
+            }
+            Some(num(1.0))
+        };
+        let (mut low, mut high): (Option<Line>, Option<Line>) = (None, None);
+        for (c, r, _) in ends {
+            let at = r.times(&(-Rat::ONE / c));
+            let side = if sign(c) > 0 { &mut low } else { &mut high };
+            *side = Some(match side.take() {
+                None => at,
+                Some(old) => if self.settle(&at.plus(&old, &-Rat::ONE), true)? == (sign(c) > 0) { at } else { old },
+            });
+        }
+        if let (Some(a), Some(b)) = (&low, &high) {
+            if !self.settle(&b.plus(a, &-Rat::ONE), true)? {
+                return Some(num(0.0));
+            }
+        }
+        let up = high.as_ref().map_or(Some(num(1.0)), &below)?;
+        Some(match &low {
+            None => up,
+            Some(l) => sub(up, below(l)?),
+        })
     }
 
     /// 1 次の条件の「かつ」の確率: 同じ 1 次式の範囲ごとに分けて、独立なものどうしの積
@@ -1051,7 +1113,12 @@ impl Page<'_> {
                 }
             }
         }
-        groups.iter().try_fold(num(1.0), |p, (shape, ends)| Some(times(p, self.between(&self.combined(shape)?, ends)?)))
+        groups.iter().try_fold(num(1.0), |p, (shape, ends)| {
+            Some(times(p, match self.combined(shape) {
+                Some(law) => self.between(&law, ends)?,
+                None => self.flat(shape, ends)?,
+            }))
+        })
     }
 
     /// 分布 1 つが、条件 $c L+r\ge0$ の全部を満たす確率
@@ -1175,7 +1242,7 @@ impl Page<'_> {
                     return Some(match (above(&from), above(&to)) {
                         (None, None) => num(1.0),
                         (Some(a), None) => a,
-                        (None, Some(b)) => sub(num(1.0), b),
+                        (None, Some(b)) => mirrored(&b).unwrap_or_else(|| sub(num(1.0), b)),
                         (Some(a), Some(b)) => sub(a, b),
                     });
                 }
@@ -1521,6 +1588,18 @@ impl Page<'_> {
     }
 }
 
+/// $1-\frac{\mathrm{erfc}(u)}2=\frac{\mathrm{erfc}(-u)}2$（正規分布の下側の確率）
+fn mirrored(tail: &Expr) -> Option<Expr> {
+    let Expr::Bin(BinOp::Div, top, two) = tail else { return None };
+    let Expr::Call(Func::Erfc, u) = &**top else { return None };
+    let Expr::Bin(BinOp::Div, a, s) = &u[0] else { return None };
+    let turned = match &**a {
+        Expr::Bin(BinOp::Sub, x, c) => sub((**c).clone(), (**x).clone()),
+        a => minus(a.clone()),
+    };
+    is(two, 2.0).then(|| div(call(Func::Erfc, vec![div(turned, (**s).clone())]), num(2.0)))
+}
+
 /// 範囲の端が、その文字を使っているか
 fn mentions_letter(s: &SetE, n: &str) -> bool {
     match s {
@@ -1540,19 +1619,20 @@ pub(super) fn decided(row: &Row) -> Option<(bool, String)> {
     }
     let taken = |n: &str| words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());
     let text = words::rewritten(row.source, &defs.views, &taken).unwrap_or_else(|| row.source.to_string());
-    if !text.contains('@') {
+    if !text.contains(['@', '\'']) {
         return None;
     }
     let f = crate::parser::parse_formula(&text, &crate::expand::names()).ok()?;
     // 名前を決める行 M = E[X] は、主張でない
     if let Formula::Chain(c) = &f {
-        if matches!(c.exprs.first(), Some(Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. })) {
+        if matches!(c.exprs.first(), Some(Expr::Var(_) | Expr::Apply { primes: 0, .. } | Expr::Index { .. })) {
             return None;
         }
     }
     // 乱数を使う関数 M(t) = E[e^{tX}] は、本体に
     let f = f.rewrite_exprs(&|e| matches!(e, Expr::Apply { .. }).then(|| crate::judge::induction::opened(e)));
-    if !touches(&f) {
+    let (f, sloped) = slopes(&f, row.params)?;
+    if !sloped && !touches(&f) {
         return None;
     }
     let mut free = Vec::new();
@@ -1566,9 +1646,48 @@ pub(super) fn decided(row: &Row) -> Option<(bool, String)> {
         }
         _ => return None,
     };
-    let page = Page { params: row.params, env: RefCell::default(), asked: RefCell::default(), kept: RefCell::default(), left: Cell::new(200_000) };
+    let page = Page::new(row.params);
     let g = crate::expand::isolated(|| page.formula(&f))?;
     crate::expand::isolated(|| settled_truth(&g, row.params))
+}
+
+/// 乱数を使う関数の、数の点での微分係数 $M'(0)$。点のまわりで和・積分を閉じた形にしてから微分する（項ごとの微分はしない）。
+/// 直した文と、直した所があったか。閉じた形にならなければ None
+fn slopes(f: &Formula, params: &Params) -> Option<(Formula, bool)> {
+    let (hit, failed) = (Cell::new(false), Cell::new(false));
+    let one = |name: &str, primes: u8, at: &Expr| -> Option<Option<Expr>> {
+        const T: &str = "τ";
+        let body = crate::judge::induction::opened(&Expr::Apply { name: name.into(), primes: 0, args: vec![Expr::Var(T.into())] });
+        if !touched(&body) {
+            return Some(None);
+        }
+        let page = Page::new(params);
+        let at = page.line(at).filter(|l| l.at.is_empty())?.c;
+        let near = Rat::ONE / Rat::from(16);
+        let (lo, hi) = (&at - &near, &at + &near);
+        let plain = page.within(T, interval(fraction(&lo), fraction(&hi), true, true), || page.expr(&body))?;
+        let ends = (lo.to_f64().value(), hi.to_f64().value());
+        let mut e = crate::judge::formulas::closed_near(&plain, T, ends, params)?;
+        for _ in 0..primes {
+            e = crate::diff::diff(&e, T).ok()?;
+        }
+        Some(Some(e.substitute(&|v| (v == T).then(|| fraction(&at)))))
+    };
+    let out = f.rewrite_exprs(&|e| {
+        let Expr::Apply { name, primes: primes @ 1..=4, args } = e else { return None };
+        let [at] = args.as_slice() else { return None };
+        match crate::expand::isolated(|| one(name, *primes, at)) {
+            Some(made) => {
+                hit.set(hit.get() || made.is_some());
+                made
+            }
+            None => {
+                failed.set(true);
+                None
+            }
+        }
+    });
+    (!failed.get()).then(|| (out, hit.get()))
 }
 
 /// 乱数の無くなった文の真偽。分けた範囲の「かつ」・「または」は、1 つずつ
