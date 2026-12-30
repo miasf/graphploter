@@ -135,7 +135,7 @@ impl Rough {
     fn read(f: &Formula, vars: &[&str], params: &Params) -> Option<Rough> {
         let all = |v: &[Formula]| v.iter().map(|g| Rough::read(g, vars, params)).collect::<Option<Vec<_>>>();
         Some(match f {
-            Formula::Chain(Chain { exprs, rels, .. }) if !rels.contains(&Rel::Eq) => {
+            Formula::Chain(Chain { exprs, rels, .. }) => {
                 Rough::Chain(exprs.iter().map(|e| Program::compile_with(e, vars, params).ok()).collect::<Option<Vec<_>>>()?, rels.clone())
             }
             Formula::And(v) => Rough::And(all(v)?),
@@ -155,10 +155,17 @@ impl Rough {
                 if v.iter().any(|v| !v.is_finite()) {
                     return None;
                 }
-                v.windows(2).zip(rels).map(|(w, r)| {
+                let each = v.windows(2).zip(rels).map(|(w, r)| {
                     let gap = if matches!(r, Rel::Lt | Rel::Le) { w[1] - w[0] } else { w[0] - w[1] };
-                    (gap > 0.0, gap.abs() / (1.0 + w[0].abs().max(w[1].abs())))
-                }).reduce(both)?
+                    let size = gap.abs() / (1.0 + w[0].abs().max(w[1].abs()));
+                    match r {
+                        // 等しいか、はっきり違うかの、どちらとも言えない点は使わない
+                        Rel::Eq if size < 1e-12 => Some((true, 1.0)),
+                        Rel::Eq => (size > 1e-6).then_some((false, size)),
+                        _ => Some((gap > 0.0, size)),
+                    }
+                });
+                each.collect::<Option<Vec<_>>>()?.into_iter().reduce(both)?
             }
             Rough::And(v) => v.iter().map(|g| g.at(p)).collect::<Option<Vec<_>>>()?.into_iter().reduce(both)?,
             Rough::Or(v) => {

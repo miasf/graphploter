@@ -43,6 +43,8 @@ fn total(e: &Expr) -> bool {
 
 /// ∀ だけの文の、どの等式も恒等式か。決まらなければ false（偽とは言わない）
 pub(super) fn equal(f: &Formula, params: &Params) -> bool {
+    // 決めた関数 x(t) は、中身に開いてから
+    let f = &super::induction::unfolded(f);
     let (mut names, mut body) = (Vec::new(), f);
     while let Formula::Quant { exists: false, var, range, body: b } = body {
         // どの範囲でも、実数の全体で等しければ真

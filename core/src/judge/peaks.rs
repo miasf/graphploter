@@ -14,22 +14,43 @@ use std::cmp::Ordering;
 
 /// 上限（`up` でなければ下限）と `c` の大小。`Equal` のときは、その値を取る点があるか
 pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &Expr, params: &Params) -> Option<(Ordering, bool)> {
-    if c.uses_var(var) || !f.uses_var(var) {
-        return None;
-    }
-    let far = |s: f64| Expr::Num(s * f64::INFINITY);
-    let whole = match range {
-        None | Some(SetE::Numbers('ℝ')) => true,
-        Some(SetE::Interval { lo, hi, .. }) => lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1),
-        _ => false,
-    };
-    // a sin(kx+c) + b cos(kx+c) + d の最大・最小は d ± √(a²+b²)
-    if whole {
-        if let Some((level, size)) = harmonic(f, var, params) {
+    // 1 つの波の最大・最小は、点を求めずに
+    if endless(range) {
+        if let Some((level, size)) = harmonic(f, var, params).filter(|_| !c.uses_var(var)) {
             let top = Expr::Bin(if up { BinOp::Add } else { BinOp::Sub }, Box::new(level), Box::new(size));
             return Some((order(&top, c, params)?, true));
         }
     }
+    located(up, var, range, f, c, params).map(|(o, at)| (o, at.is_some()))
+}
+
+/// 範囲が実数の全体か
+fn endless(range: Option<&SetE>) -> bool {
+    match range {
+        None | Some(SetE::Numbers('ℝ')) => true,
+        Some(SetE::Interval { lo, hi, .. }) => lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1),
+        _ => false,
+    }
+}
+
+/// 指数に文字のある累乗 $u^v$（$u>0$）を $e^{v\ln u}$ に
+fn by_logarithm(e: &Expr, var: &str, range: &SetE, params: &Params) -> Expr {
+    e.rewrite(&|x| match x {
+        Expr::Bin(BinOp::Pow, a, k) if k.uses_var(var) && a.uses_var(var) && super::monotone::told(&super::monotone::quant(var, Some(range), chain((**a).clone(), Rel::Gt, Expr::Num(0.0))), params) == Some(true) => {
+            let (a, k) = (by_logarithm(a, var, range, params), by_logarithm(k, var, range, params));
+            Some(Expr::Call(Func::Exp, vec![crate::diff::mul(k, Expr::Call(Func::Ln, vec![a]))]))
+        }
+        _ => None,
+    })
+}
+
+/// [`compare`] と同じ大小と、`c` と同じ値を取る点
+fn located(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &Expr, params: &Params) -> Option<(Ordering, Option<Expr>)> {
+    if c.uses_var(var) || !f.uses_var(var) {
+        return None;
+    }
+    let far = |s: f64| Expr::Num(s * f64::INFINITY);
+    let whole = endless(range);
     // 周期のある関数は、実数の全体でなく 1 周期で
     let turn = if whole { period(f, var, params) } else { None };
     let (lo, hi, shut) = match range {
@@ -42,8 +63,8 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
     if lo.infinity_sign().is_none() && hi.infinity_sign().is_none() && crate::claim::sign_of_difference(&lo, &hi, params) != Some(Ordering::Less) {
         return None;
     }
-    let f = exponentials(&opened(f, var, params)?);
     let inside = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: true, hi_open: true };
+    let f = by_logarithm(&exponentials(&opened(f, var, params)?), var, &inside, params);
     if !smooth(&f, var, Some(&inside), params) {
         return None;
     }
@@ -57,18 +78,19 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
     };
     let roots = roots.or_else(|| zeros(slope))?;
     let mut sure = true;
-    let (mut best, mut taken) = (Ordering::Less, false);
-    let mut see = |value: &Expr, own: bool| match order(value, c, params).map(|o| if up { o } else { o.reverse() }) {
+    let (mut best, mut taken) = (Ordering::Less, None::<Expr>);
+    let mut see = |value: &Expr, own: Option<&Expr>| match order(value, c, params).map(|o| if up { o } else { o.reverse() }) {
         Some(Ordering::Greater) => best = Ordering::Greater,
         Some(Ordering::Equal) => {
-            taken |= own;
+            taken = taken.take().or(own.cloned());
             best = best.max(Ordering::Equal);
         }
         Some(Ordering::Less) => {}
         None => sure = false,
     };
     for r in roots {
-        see(&at(&r.exact?), true);
+        let x = r.exact?;
+        see(&at(&x), Some(&x));
     }
     for (end, side, shut) in [(&lo, 1, shut[0]), (&hi, -1, shut[1])] {
         match toward(&f, var, end, side, params)? {
@@ -78,11 +100,11 @@ pub(crate) fn compare(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &E
                 if shut && order(&at(end), &v, params) != Some(Ordering::Equal) {
                     return None;
                 }
-                see(&v, shut);
+                see(&v, shut.then_some(end));
             }
             Lim::PlusInf | Lim::MinusInf if shut => return None,
-            Lim::PlusInf if up => return Some((Ordering::Greater, false)),
-            Lim::MinusInf if !up => return Some((Ordering::Less, false)),
+            Lim::PlusInf if up => return Some((Ordering::Greater, None)),
+            Lim::MinusInf if !up => return Some((Ordering::Less, None)),
             Lim::PlusInf | Lim::MinusInf => {}
         }
     }
@@ -165,17 +187,29 @@ fn one_logarithm(slope: &Expr, var: &str, params: &Params) -> Option<Expr> {
         let moving = |t: &Term| crate::exact::infinite_sum::has(t, var);
         let (mut logs, mut rest) = (Vec::new(), Vec::new());
         for t in if let Term::Add(v) = t { v } else { vec![t] } {
-            if !moving(&t) {
+            let parts = if let Term::Mul(v) = &t { v.clone() } else { vec![t.clone()] };
+            let (own, front): (Vec<Term>, Vec<Term>) = parts.into_iter().partition(|f| moving(f) && matches!(f, Term::Fn(Func::Ln, _)));
+            if own.is_empty() {
                 rest.push(t);
                 continue;
             }
-            let (own, front): (Vec<Term>, Vec<Term>) = if let Term::Mul(v) = t { v } else { vec![t] }.into_iter().partition(|f| moving(f));
             let [Term::Fn(Func::Ln, u)] = own.as_slice() else { return None };
             logs.push((mul(front), u.first()?.clone()));
         }
         let unit = logs.first()?.0.clone();
-        let over = |t: Term| mul(vec![t, pow(unit.clone(), Term::int(-1))]);
-        let (mut up, mut down) = (vec![pow(Term::Atom(Atom::E), Term::zero())], vec![pow(Term::Atom(Atom::E), neg(over(add(rest))))]);
+        // どの項にも掛かっている x の累乗は、ln x のある（x > 0 の）ときだけ割ってよい: $x^{-3}-2x^{-3}\ln x$
+        let x = Term::Sym(var.to_string());
+        let power = |f: &Term| *f == x || matches!(f, Term::Pow(b, k) if **b == x && !moving(k));
+        let fronts = if let Term::Mul(v) = &unit { v.clone() } else { vec![unit.clone()] };
+        if fronts.iter().any(|f| moving(f) && !power(f)) || moving(&unit) && !logs.iter().any(|l| l.1 == x) {
+            return None;
+        }
+        let over = |t: Term| crate::exact::commands::expand(&mul(vec![t, pow(unit.clone(), Term::int(-1))]));
+        let level = over(add(rest));
+        if moving(&level) {
+            return None;
+        }
+        let (mut up, mut down) = (vec![pow(Term::Atom(Atom::E), Term::zero())], vec![pow(Term::Atom(Atom::E), neg(level))]);
         for (k, u) in logs {
             let r = over(k).as_rat().and_then(crate::exact::num::as_int).and_then(|r| i64::try_from(&r).ok()).filter(|r| r.abs() <= 6)?;
             if r > 0 { &mut up } else { &mut down }.push(pow(u, Term::int(r.abs())));
@@ -268,4 +302,21 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
                 _ => false,
             }
         })
+}
+
+/// 狭い不等号の、ちょうど等しくなる点（$xe^{-x^2}<\frac1{\sqrt{2e}}$ の $x=\frac1{\sqrt2}$）。反例の文字と値
+pub(super) fn touched(f: &Formula, params: &Params) -> Option<(String, Expr)> {
+    let Formula::Quant { exists: false, var, range, body } = f else { return None };
+    let Formula::Chain(c) = &**body else { return None };
+    let ([a, b], [rel]) = (&c.exprs[..], &c.rels[..]) else { return None };
+    let (low, high) = match rel {
+        Rel::Lt => (a, b),
+        Rel::Gt => (b, a),
+        _ => return None,
+    };
+    let gap = Expr::Bin(BinOp::Sub, Box::new(high.clone()), Box::new(low.clone()));
+    match located(false, var, range.as_deref(), &gap, &Expr::Num(0.0), params)? {
+        (Ordering::Equal, Some(at)) => Some((var.clone(), at)),
+        _ => None,
+    }
 }

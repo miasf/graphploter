@@ -615,10 +615,13 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
         // 境目は二分法の値なので、−1.3e−13 のような整数のすぐそばの点は、その整数で
         let counted = || format!("{x:?}{y:?}").contains("Cond(");
         let whole = |v: f64| (v.abs() < 1e9 && (v - v.round()).abs() < 1e-11).then(|| v.round() + 0.0);
-        if let (false, [v], true) = (c.holds, &c.point[..], c.point.first().is_some_and(|v| whole(*v).is_some()) || counted()) {
-            let at = Expr::Num(whole(*v).unwrap_or(*v));
+        // 境目の整数は、左に本当に入るかだけを見る（右の所属は、丸めた点 1+10⁻²⁰ で食い違い、整数の組合せの集合では重い）
+        let edge = matches!(c.how, How::Edge) && c.point.first().is_some_and(|v| whole(*v).is_some());
+        let counted = counted();
+        if let (false, [v], true) = (c.holds, &c.point[..], edge || counted) {
+            let at = Expr::Num(if edge { whole(*v).unwrap_or(*v) } else { *v });
             let says = |s: &SetE| line::belongs(&at, s, params).map(|a| a.0);
-            if says(x) == Some(crate::belongs::Answer::No) || says(y) == Some(crate::belongs::Answer::Yes) {
+            if says(x) == Some(crate::belongs::Answer::No) || counted && says(y) == Some(crate::belongs::Answer::Yes) {
                 if let Some(exact) = by_integer_points(x, y, params) {
                     return Ok(exact);
                 }

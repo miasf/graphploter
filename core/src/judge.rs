@@ -798,6 +798,19 @@ const SIMPLER: [(Simpler, &str, bool); 16] = [
     (weighted::eliminated, "条件の等式を 1 つの文字について解いて、代入した文で確かめました", true),
 ];
 
+/// [`triangles::shown`] で示したときの注
+const THREE_LENGTHS: &str = "3 つの絶対値のうち 1 つは、残り 2 つの和なので、その 3 通りの、0 以上の数の不等式を確かめました";
+
+/// ∀ と条件の下が等式 1 つの文か
+fn equation(f: &Formula) -> bool {
+    match f {
+        Formula::Quant { exists: false, body, .. } => equation(body),
+        Formula::Implies(_, b) => equation(b),
+        Formula::Chain(c) => c.rels.iter().all(|r| *r == Rel::Eq),
+        _ => false,
+    }
+}
+
 /// 書き直さない文の真偽
 fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     let reached = || crate::expand::reached_by(f, params);
@@ -932,6 +945,16 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note("1 次式と整数の条件（床・余りも）だけの文なので、変数を 1 つずつ消して決めました");
         Some(known)
     };
+    // 指数・三角関数や絶対値のある 2 文字以上の文は、下の一般の道が長いので、簡単な点の反例と、絶対値の和の場合分けを先に
+    if calculus::transcendental(f) && matches!(f, Formula::Quant { exists: false, body, .. } if matches!(**body, Formula::Quant { exists: false, .. })) {
+        if let Some(at) = crate::expand::isolated(|| triangles::missed(f, params)) {
+            return Some((Answer::Known(false, at), reached()));
+        }
+        if crate::expand::isolated(|| triangles::shown(f, params)) {
+            crate::expand::add_note(THREE_LENGTHS);
+            return Some((Answer::Known(true, Vec::new()), reached()));
+        }
+    }
     let Some(found) = remembered(f, params) else {
         let (t, shown) = linear().or_else(|| whole_points::listed(f, params)).or_else(|| crate::expand::isolated(|| each::listed(f, params)))?;
         return Some((Answer::Known(t, shown), reached()));
@@ -964,6 +987,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                             Answer::Known(true, Vec::new())
                         })
                     })
+                    .or_else(|| {
+                        let (var, at) = crate::expand::isolated(|| peaks::touched(f, params))?;
+                        crate::expand::add_note("その点で両辺がちょうど等しくなります（差の下限を、導関数の零点と端での値から求めました）");
+                        Some(Answer::Known(false, vec![(var, told(&Given::Exact(at)))]))
+                    })
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;
@@ -985,7 +1013,7 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     // 三角不等式の形は、絶対値を 2 つの和に分けて。根号のある式の反例は、簡単な点で
                     .or_else(|| {
                         crate::expand::isolated(|| triangles::shown(f, params)).then(|| {
-                            crate::expand::add_note("3 つの絶対値のうち 1 つは、残り 2 つの和なので、その 3 通りの、0 以上の数の不等式を確かめました");
+                            crate::expand::add_note(THREE_LENGTHS);
                             Answer::Known(true, Vec::new())
                         })
                     })
@@ -1541,7 +1569,9 @@ struct Tried {
 fn attempt(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tried> {
     let mut used = Vec::new();
     // 長さが 2 つ以上あれば、三角不等式だけで先に調べる。三角関数・指数関数があれば、加法定理などで開いて先に調べる
-    for way in ["norms", "identities", "plain"] {
+    // 等式は、三角不等式では決まらないので、長さの道は最後に
+    let order = if equation(f) { ["identities", "plain", "norms"] } else { ["norms", "identities", "plain"] };
+    for way in order {
         let plain = way == "plain";
         let mut b = match way {
             "norms" => Builder::with_norms(params),

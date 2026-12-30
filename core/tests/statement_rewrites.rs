@@ -222,3 +222,23 @@ fn reciprocal_trigonometric_functions() {
     judged(false, &["@forall(t∈(-π/2,π/2)) sec(t)^(2)=tan(t)^(2)"]);
     judged(true, &["@forall(t∈(0,π)) csc(t)^(2)=1+cot(t)^(2)"]);
 }
+
+/// 臨界点が無理数の最大・最小と、狭い不等号のちょうど等しくなる点
+#[test]
+fn extrema_at_irrational_points() {
+    judged(true, &["@max(x∈(0,∞)) ln(x)/x^(2)=1/(2e)"]);
+    judged(false, &["@max(x∈(0,∞)) ln(x)/x^(2)=1/e"]);
+    judged(true, &["@min(x∈(0,∞)) x^(x)=e^(-1/e)"]);
+    judged(false, &["@min(x∈(0,∞)) x^(x)=1/e"]);
+    judged(true, &["@max(x∈(0,∞)) x^(1/x)=e^(1/e)"]);
+    judged(true, &["@forall(x) x e^(-x^(2))<=1/sqrt(2e)"]);
+    judged(false, &["@forall(x) x e^(-x^(2))<1/sqrt(2e)"]);
+}
+
+/// 決めた関数で書いたアステロイドの関係
+#[test]
+fn astroid_through_its_components() {
+    let curve = ["x(t)=cos(t)^(3)", "y(t)=sin(t)^(3)"];
+    judged(true, &[curve[0], curve[1], "@forall(t) abs(x(t))^(2/3)+abs(y(t))^(2/3)=1"]);
+    judged(false, &[curve[0], curve[1], "@forall(t) abs(x(t))+abs(y(t))=1"]);
+}
