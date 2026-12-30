@@ -196,6 +196,7 @@ fn polynomial(e: &Expr) -> bool {
         Expr::Const(c) => !matches!(c, crate::parser::Constant::I),
         Expr::Neg(a) => polynomial(a),
         Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => polynomial(a) && polynomial(b),
+        Expr::Bin(BinOp::Div, a, b) => polynomial(a) && matches!(**b, Expr::Num(n) if n != 0.0),
         Expr::Bin(BinOp::Pow, a, b) => matches!(**b, Expr::Num(n) if n.fract() == 0.0 && n >= 0.0) && polynomial(a) || matches!(**a, Expr::Const(crate::parser::Constant::E)) && polynomial(b),
         Expr::Call(Sin | Cos | Exp | Abs | Sinh | Cosh | Tanh, v) => v.iter().all(polynomial),
         _ => false,

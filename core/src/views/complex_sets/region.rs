@@ -138,7 +138,7 @@ pub(super) fn number(u: &Expr, v: &Expr) -> Expr {
 }
 
 /// 式の実部と虚部
-pub(super) fn split(e: &Expr) -> (Expr, Expr) {
+pub(crate) fn split(e: &Expr) -> (Expr, Expr) {
     // √2・√(x² + y²) のような、値が実数と分かる式の Re・Im は、書いたままの式と 0
     let real = |e: &Expr| {
         let mut names = Vec::new();

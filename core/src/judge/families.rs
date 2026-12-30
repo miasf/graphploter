@@ -139,6 +139,14 @@ fn sound(e: &Expr, x: &str, ask: &Ask) -> bool {
 
 /// 式の中の、開ける積分・和を全部閉じた形にした式。1 つも無ければ None
 pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
+    // 双曲線関数は、指数関数の和に
+    let e = &e.rewrite(&|x| match x {
+        Expr::Call(f @ (Func::Sinh | Func::Cosh), v) => {
+            let (a, b) = (exp(v[0].clone()), exp(neg(v[0].clone())));
+            Some(div(if *f == Func::Cosh { add(a, b) } else { bin(BinOp::Sub, a, b) }, num(2.0)))
+        }
+        _ => None,
+    });
     let hit = std::cell::Cell::new(false);
     let out = e.rewrite(&|x| {
         let Expr::Binder { op, var, args, body } = x else { return None };
@@ -304,6 +312,14 @@ fn integral(x: &str, lo: &Expr, hi: &Expr, body: &Expr, ask: &Ask) -> Option<Exp
     // |x − m| は、m で範囲を分ける（m が範囲の中か端のとき）
     if let Some(u) = absolute(body, x) {
         let (m, up) = root(&u, x, ask)?;
+        // 折れる点が範囲の外なら、片側の式だけ
+        let past = |a: &Expr, b: &Expr| a.infinity_sign().is_none() && b.infinity_sign().is_none() && ((ask.same)(a, b) || (ask.positive)(&bin(BinOp::Sub, b.clone(), a.clone())));
+        for (out, plus) in [(past(&m, lo), up), (past(hi, &m), !up)] {
+            if out {
+                let one = if plus { u.clone() } else { neg(u.clone()) };
+                return integral(x, lo, hi, &body.rewrite(&|n| (*n == call(Func::Abs, u.clone())).then(|| one.clone())), ask);
+            }
+        }
         let inside = |e: &Expr, a: &Expr, b: &Expr| e.infinity_sign().is_some() || (ask.same)(a, b) || (ask.positive)(&bin(BinOp::Sub, b.clone(), a.clone()));
         if !inside(lo, lo, &m) || !inside(hi, &m, hi) {
             return None;

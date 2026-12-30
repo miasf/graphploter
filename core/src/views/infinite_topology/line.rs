@@ -6,6 +6,7 @@
 
 use super::words::{Said, Trait};
 use super::{lines, told, unknown};
+use crate::functions::Func;
 use crate::logic::components;
 use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Expr, SetE};
@@ -81,6 +82,7 @@ fn smooth(e: &Expr) -> bool {
         Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => smooth(a) && smooth(b),
         Expr::Bin(BinOp::Div, a, b) => smooth(a) && matches!(**b, Expr::Num(v) if v != 0.0),
         Expr::Bin(BinOp::Pow, a, k) => smooth(a) && matches!(**k, Expr::Num(k) if k >= 0.0 && k.fract() == 0.0),
+        Expr::Call(Func::Abs | Func::Sin | Func::Cos | Func::Exp | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh, a) => a.iter().all(smooth),
         _ => false,
     }
 }
@@ -203,6 +205,12 @@ pub(super) fn said(row: &Row, s: &Said) -> Result<Shaped, String> {
         }
         return Ok(unknown(&format!("集合「{}」を読めません", crate::views::unbounded::tidy(&s.subject))));
     };
+    // 平面・空間の集合が連結かは、条件の形から
+    if s.trait_ == Trait::Connected {
+        if let Some((v, why)) = super::connected::judged(&set) {
+            return Ok(told(Some(v != s.not), &why));
+        }
+    }
     let found = match traits(&set) {
         _ if set == SetE::Empty => Traits { open: Some(true), closed: Some(true), bounded: Some(true), connected: Some(true), empty: true, ..Traits::default() },
         Ok(t) => t,
@@ -216,7 +224,7 @@ pub(super) fn said(row: &Row, s: &Said) -> Result<Shaped, String> {
     if !flat {
         why = why.replace("ℝ の部分集合が", "ℝⁿ の部分集合が");
         if s.trait_ == Trait::Connected && !found.empty && v.is_none() {
-            why = "平面・空間の集合がひと続きかは、直積のときだけ決めます".into();
+            why = "平面・空間の集合がひと続きかは、直積・2 次以下の式 1 つの条件・凸な条件のときだけ決めます".into();
         }
     }
     Ok(told(v.map(|v| v != s.not), &why))

@@ -1,0 +1,221 @@
+//! 文を、同じ真偽の、ほかの道が読める文に開く。
+//!
+//! - [`functions`]: 中身が積分・無限和・極限の関数の値 $F(s)$（$F(s)=\int_0^\infty e^{-st}f(t)dt$ の行）を、その記法に開く
+//! - [`shifted`]: 差が整数という条件 $x-y\in\mathbb Z\Rightarrow\dots$ を、整数の文字 $k$ で $x=y+k$ と置いた文に
+//! - [`signs`]: 積分の中の $\lvert x-y\rvert$ のように、$x$ の符号で場合の分かれる $\forall x\in\mathbb R$ を、$x>0$・$x=0$・$x<0$ の 3 つに
+//! - [`conclusions`]: 結論が「かつ」の文を、結論ごとの文に
+//! - [`sides`]: 三角不等式の成り立つ 3 辺 $a,b,c$ を、$a=y+z,\ b=z+x,\ c=x+y$（$x,y,z>0$）と置いた文に
+//! - [`partials`]: 量化した座標の偏微分 $u_x$ を、微分した式に（量化した文字に数を入れても、微分した後の値になる）
+
+use crate::eval::Params;
+use crate::expand::Def;
+use crate::functions::Func;
+use crate::parser::{Expr, Formula, SetE};
+
+pub(super) const FUNCTIONS: &str = "積分・和で決めた関数の値を、その積分・和に開いて調べました";
+pub(super) const SIDES: &str = "三角不等式の成り立つ 3 辺を a = y + z、b = z + x、c = x + y と置いて調べました";
+pub(super) const SHIFTED: &str = "差が整数という条件を、整数の文字を足した式に置き換えて調べました";
+
+fn hollow(e: &Expr) -> bool {
+    let hit = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if matches!(op.as_str(), "int" | "sum" | "prod" | "lim" | "seqlim")) || matches!(x, Expr::Op { op, .. } if op == "intset"));
+        None
+    });
+    hit.get()
+}
+
+/// 積分・無限和・極限で決めた関数の値を開いた文
+pub(crate) fn functions(f: &Formula, _: &Params) -> Option<Formula> {
+    let defs = crate::expand::current_defs();
+    let deep = |e: &Expr| matches!(e, Expr::Apply { name, primes: 0, .. } if matches!(defs.get(name), Some(Def::Function { body, .. }) if hollow(body)));
+    let hit = std::cell::Cell::new(false);
+    let out = f.rewrite_exprs(&|e| {
+        if !deep(e) {
+            return None;
+        }
+        hit.set(true);
+        Some(super::induction::opened(e))
+    });
+    // 積分の中の積分は、点ごとの近似が粗く、近似の値の差で偽と言えない
+    let nested = std::cell::Cell::new(false);
+    let _ = out.rewrite_exprs(&|e| {
+        if let Expr::Binder { op, body, .. } = e {
+            nested.set(nested.get() || op == "int" && hollow(body));
+        }
+        None
+    });
+    (hit.get() && !nested.get() && out != *f).then_some(out)
+}
+
+/// $\forall x\,(E\in\mathbb Z\land A\Rightarrow B)$ の $E=\pm x+r$ を、$x=\pm(k-r)$ と置いた $\forall k\in\mathbb Z\,(A\Rightarrow B)$ に
+pub(super) fn shifted(f: &Formula, _: &Params) -> Option<Formula> {
+    let mut heads: Vec<(String, Option<SetE>)> = Vec::new();
+    let mut at = f;
+    while let Formula::Quant { exists: false, var, range, body } = at {
+        heads.push((var.clone(), range.as_deref().cloned()));
+        at = body;
+    }
+    let Formula::Implies(p, q) = at else { return None };
+    let parts = crate::logic::conjuncts(p);
+    let real = |r: &Option<SetE>| matches!(r, None | Some(SetE::Numbers('ℝ')));
+    let (k, e, i) = parts.iter().enumerate().find_map(|(k, g)| {
+        let Formula::In(e, SetE::Numbers('ℤ')) = g else { return None };
+        heads.iter().enumerate().find_map(|(i, (v, r))| {
+            let slope = crate::diff::diff(e, v).ok()?;
+            let one = matches!(super::rational(&slope), Some(q) if q == crate::exact::num::Rat::ONE || q == -crate::exact::num::Rat::ONE);
+            (one && real(r) && linear(e, v)).then_some((k, e.clone(), i))
+        })
+    })?;
+    let (v, _) = heads[i].clone();
+    let up = super::rational(&crate::diff::diff(&e, &v).ok()?)? == crate::exact::num::Rat::ONE;
+    let rest = crate::expand::expand(&e.substitute(&|n: &str| (n == v).then_some(Expr::Num(0.0))), &Params::new()).ok()?;
+    let whole = format!("{v}'");
+    let gap = crate::diff::sub(Expr::Var(whole.clone()), rest);
+    let value = if up { gap } else { crate::diff::neg(gap) };
+    let put = |f: &Formula| crate::logic::substitute(f, &|n: &str| (n == v).then(|| value.clone()));
+    let mut given: Vec<Formula> = parts.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, f)| put(f)).collect();
+    let then = put(q);
+    let body = match given.len() {
+        0 => then,
+        1 => Formula::Implies(Box::new(given.remove(0)), Box::new(then)),
+        _ => Formula::Implies(Box::new(Formula::And(given)), Box::new(then)),
+    };
+    heads.remove(i);
+    heads.push((whole, Some(SetE::Numbers('ℤ'))));
+    Some(heads.into_iter().rev().fold(body, |b, (v, r)| Formula::Quant { exists: false, var: v, range: r.map(Box::new), body: Box::new(b) }))
+}
+
+/// $\forall x\,(A\Rightarrow B\land C)$ を $\forall x\,(A\Rightarrow B)\land\forall x\,(A\Rightarrow C)$ に（∃! は「ある」と「2 つ無い」の「かつ」）
+pub(super) fn conclusions(f: &Formula, _: &Params) -> Option<Formula> {
+    fn parts(f: &Formula) -> Vec<Formula> {
+        match f {
+            Formula::Quant { exists: false, var, range, body } => parts(body).into_iter().map(|b| Formula::Quant { exists: false, var: var.clone(), range: range.clone(), body: Box::new(b) }).collect(),
+            Formula::Implies(a, b) => parts(b).into_iter().map(|b| Formula::Implies(a.clone(), Box::new(b))).collect(),
+            Formula::And(v) => v.iter().flat_map(parts).collect(),
+            f => vec![f.clone()],
+        }
+    }
+    if !matches!(f, Formula::Quant { exists: false, .. }) {
+        return None;
+    }
+    let v = parts(f);
+    (v.len() > 1).then_some(Formula::And(v))
+}
+
+/// $\forall a,b,c>0\,(a+b>c\land b+c>a\land c+a>b\Rightarrow\varphi)$ の 3 辺を、正の数 3 つの和に。$x=\frac{b+c-a}2$ などは 1 対 1 なので、同じ真偽
+pub(super) fn sides(f: &Formula, _: &Params) -> Option<Formula> {
+    let page = super::weighted::read(f)?;
+    let positive = |r: &Option<SetE>| matches!(r, Some(SetE::Interval { lo: Expr::Num(lo), hi, lo_open: true, .. }) if *lo == 0.0 && hi.infinity_sign() == Some(1));
+    let names: Vec<String> = page.letters.iter().filter(|l| positive(&l.1)).map(|l| l.0.clone()).collect();
+    let all: Vec<String> = page.letters.iter().map(|l| l.0.clone()).collect();
+    // 条件が p + q > r か（順は問わない）。r の番号
+    let longest = |g: &Formula, t: &[&String; 3]| -> Option<usize> {
+        let Formula::Chain(c) = g else { return None };
+        let ([l, r], [rel]) = (&c.exprs[..], &c.rels[..]) else { return None };
+        let gap = match rel {
+            crate::parser::Rel::Gt => crate::diff::sub(l.clone(), r.clone()),
+            crate::parser::Rel::Lt => crate::diff::sub(r.clone(), l.clone()),
+            _ => return None,
+        };
+        let p = super::weighted::fraction(&gap, &all)?;
+        (0..3).find(|&k| {
+            let want = (0..3).fold(Expr::Num(0.0), |e, j| {
+                let v = Expr::Var(t[j].clone());
+                if j == k { crate::diff::sub(e, v) } else { crate::diff::add(e, v) }
+            });
+            super::weighted::fraction(&want, &all).is_some_and(|w| w.num == p.num && p.den.as_constant().is_some_and(|c| c == crate::exact::num::Rat::ONE))
+        })
+    };
+    let n = names.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                let t = [&names[i], &names[j], &names[k]];
+                let found: Vec<Option<usize>> = page.given.iter().map(|g| longest(g, &t)).collect();
+                if !(0..3).all(|v| found.contains(&Some(v))) {
+                    continue;
+                }
+                let new: Vec<String> = t.iter().map(|v| format!("{v}'")).collect();
+                let put = |f: &Formula| {
+                    crate::logic::substitute(f, &|v: &str| {
+                        let at = t.iter().position(|n| *n == v)?;
+                        let own: Vec<Expr> = (0..3).filter(|m| *m != at).map(|m| Expr::Var(new[m].clone())).collect();
+                        Some(crate::diff::add(own[0].clone(), own[1].clone()))
+                    })
+                };
+                let out = super::weighted::Page {
+                    letters: page.letters.iter().map(|(v, r)| (t.iter().position(|n| *n == v).map_or_else(|| v.clone(), |at| new[at].clone()), r.clone())).collect(),
+                    given: page.given.iter().zip(&found).filter(|(_, f)| f.is_none()).map(|(g, _)| put(g)).collect(),
+                    core: put(&page.core),
+                };
+                return Some(out.back());
+            }
+        }
+    }
+    None
+}
+
+/// 足し算・引き算・符号だけで `v` を含むか
+fn linear(e: &Expr, v: &str) -> bool {
+    use crate::parser::BinOp;
+    match e {
+        _ if !e.uses_var(v) => true,
+        Expr::Var(_) => true,
+        Expr::Neg(a) => linear(a, v),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => linear(a, v) && linear(b, v),
+        _ => false,
+    }
+}
+
+/// 実数の全体を動く文字を、符号ごとに分けた 3 つの文
+pub(super) fn signs(f: &Formula) -> Option<[Formula; 3]> {
+    let hit = std::cell::Cell::new((false, false));
+    let _ = f.rewrite_exprs(&|e| {
+        let (a, b) = hit.get();
+        hit.set((a || hollow(e), b || matches!(e, Expr::Call(Func::Abs, _))));
+        None
+    });
+    // 関数の行の中の絶対値も
+    let absolute = hit.get().1 || crate::expand::reaches(f, &|shown| shown.contains("Call(Abs,"));
+    if !hit.get().0 || !absolute {
+        return None;
+    }
+    fn split(f: &Formula, side: usize) -> Option<Formula> {
+        let Formula::Quant { exists: false, var, range, body } = f else { return None };
+        let free = matches!(range.as_deref(), None | Some(SetE::Numbers('ℝ')));
+        if !free {
+            return Some(Formula::Quant { exists: false, var: var.clone(), range: range.clone(), body: Box::new(split(body, side)?) });
+        }
+        let far = |v: f64| Expr::Num(v);
+        // 分けた側では、|x| は x か −x
+        let signed = |minus: bool| {
+            Box::new(super::induction::unfolded(body).rewrite_exprs(&|e| match e {
+                Expr::Call(Func::Abs, v) if v[0] == Expr::Var(var.clone()) => Some(if minus { crate::diff::neg(v[0].clone()) } else { v[0].clone() }),
+                _ => None,
+            }))
+        };
+        let part = |lo: Expr, hi: Expr| Some(Box::new(SetE::Interval { lo, hi, lo_open: true, hi_open: true }));
+        let again = |range| Formula::Quant { exists: false, var: var.clone(), range, body: signed(side == 1) };
+        Some(match side {
+            0 => again(part(far(0.0), far(f64::INFINITY))),
+            1 => again(part(Expr::Neg(Box::new(far(f64::INFINITY))), far(0.0))),
+            _ => super::fill(body, var, &far(0.0)),
+        })
+    }
+    Some([split(f, 0)?, split(f, 1)?, split(f, 2)?])
+}
+
+/// 量化した座標での偏微分 $u_x$（$u(x,y)$ の行があるとき）を、微分した式に
+pub(crate) fn partials(f: &Formula, params: &Params) -> Formula {
+    let defs = crate::expand::current_defs();
+    f.rewrite_exprs(&|e| {
+        let Expr::Index { name, index } = e else { return None };
+        let by = crate::expand::partial_subscript(index)?;
+        let Some(Def::Function { args, .. }) = defs.get(name) else { return None };
+        if !by.iter().all(|v| args.iter().any(|a| a == v)) {
+            return None;
+        }
+        crate::expand::expand(e, params).ok()
+    })
+}

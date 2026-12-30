@@ -21,10 +21,20 @@ use std::cmp::Ordering;
 
 /// 行の答えの文。この形でないか、決まらなければ None
 pub(super) fn answer(source: &str, params: &Params) -> Option<String> {
-    if !source.trim_start().starts_with("@forall(") || !["@lim(", "@seqlim(", "@int(", "@intset("].iter().any(|m| source.contains(m)) {
+    if !source.trim_start().starts_with("@forall(") {
+        return None;
+    }
+    let written = ["@lim(", "@seqlim(", "@int(", "@intset("].iter().any(|m| source.contains(m));
+    if !written && !source.contains('=') {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    // 積分で決めた関数の値 F(s) は、その積分に開いて
+    let f = match crate::judge::unfolds::functions(&f, params) {
+        Some(g) => g,
+        None if written => f,
+        None => return None,
+    };
     crate::expand::isolated(|| limits(&f, params).or_else(|| integrals(&f, params)))
 }
 

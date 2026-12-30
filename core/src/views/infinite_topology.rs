@@ -16,6 +16,7 @@
 use super::unbounded::{open, truth};
 use super::{Row, Shaped};
 
+mod connected;
 mod direct;
 mod inverse;
 mod quotients;

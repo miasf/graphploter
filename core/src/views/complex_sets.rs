@@ -16,7 +16,8 @@
 mod condition;
 pub(crate) mod counted;
 mod homogeneous;
-mod region;
+mod moduli;
+pub(crate) mod region;
 pub(crate) mod statement;
 pub(crate) mod zeros;
 
@@ -372,7 +373,7 @@ pub(crate) fn lift_set(s: &SetE) -> Option<SetE> {
 }
 
 /// 複素数の集合が出てくるか（ほかの行を遅くしないように、木を 1 度見るだけで決める）
-fn mentions(f: &Formula) -> bool {
+pub(crate) fn mentions(f: &Formula) -> bool {
     let two = |a: &Formula, b: &Formula| mentions(a) || mentions(b);
     match f {
         Formula::In(_, s) => is_complex(s) || inside(s),
