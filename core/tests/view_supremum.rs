@@ -196,7 +196,7 @@ fn ends_from_limits_and_closures() {
     let kind = Sheet::new(&["@supof(⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄)"]).kind(0);
     assert!(kind.contains("sup S は決められません"), "{kind}");
     // 途中までの項から決めた値には、注が付く
-    assert!(Sheet::new(&["@supof(⦃sin(n)/n∣n∈ℕ⦄)"]).kind(0).contains("の項と、番号 → ∞ の極限から"));
+    assert!(Sheet::new(&["@supof(⦃sin(n)/n∣n∈ℕ⦄)"]).kind(0).contains("の項と、その先の値の範囲から"));
     // 番号の全部について証明できた値には、付かない（文書 33 の残りの組 2）
     assert!(!Sheet::new(&["@supof(⦃ln(n)/n∣n∈ℕ⦄)"]).kind(0).contains("極限から"));
 }

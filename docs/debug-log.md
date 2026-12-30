@@ -5,7 +5,7 @@
 
 ## 2026-12-30 近似の値から真・偽を言い切る所の洗い出し（担当 ap1）
 
-正しい主張と少し違う主張の対 1,535 行（答えは手計算か別の方法）を流し、近似の値から間違った側を言い切った 57 行を直した（36 行は正しい真偽に、21 行は「決められません」か断りに。間違った側を言う行は 0）。表は `core/tests/data/from_samples.tsv`、テストは
+正しい主張と少し違う主張の対 1,535 行（答えは手計算か別の方法）を流し、近似の値から間違った側を言い切った 57 行を直した（35 行は正しい真偽に、22 行は「決められません」か断りに。間違った側を言う行は 0）。表は `core/tests/data/from_samples.tsv`、テストは
 `core/tests/from_samples.rs`。
 
 | 近似の出どころ | 標本の数 | 使い道 | 前の誤り | 今 |
@@ -37,8 +37,12 @@
   - 番号を直に使う漸化式 $a_{n+1}=a_n+\frac1{n(n+1)}$ の極限・$\lim_n\int_0^1ne^{-n^2(x-\frac13)^2}dx$・$\lim_n\prod_{k\le n}(1+\frac1{k^2})$・$\lim_n\sin^2(\pi\sqrt{n^2+n})$・$\binom n{\lfloor n/2\rfloor}/2^n$ の極限: 閉じた形を式の計算が持っていない
   - $\inf_{x>0}\Gamma(x)$ と小数の比べ: 停留点が閉じた形でなく、$\Gamma$ の区間演算が無い
   - $\{x\mid2^x=x^2\}\subseteq(-0.77,4]$・$\{x^4+y^4\le1\}\subseteq\{x^2+y^2\le1.4143\}$: 解・最大値を囲う道が無い
+  - 関係の合成と、その定義の式 $R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\,((x,y)\in S\land(y,z)\in R)\}$（$R$・$S$ が $\{(x,x+1)\mid x\in\mathbb Z\}$ のような点の列）・
+    整数の解の個数の集合 $\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=2\}=\{t^2+t\mid t\in\mathbb Z\}$ など 4 行: 前は格子・表示範囲だけで真。入れ子の ∃ と個数の文を、無限個の点について示す道が無い（`tests/data/set_writings_ways.tsv` の「真?」）
+  - $\min_{0\le\theta\le\pi/4}\lvert e^{i\theta}+2e^{-i\theta}\rvert=1$ が偽であること: 複素数を通る式の区間演算が無い
   - $\lim_{t\to0}\frac1t\left(\iint_{\lvert p\rvert\le1+t}dA-\pi\right)$: 領域の動く積分の微分
   - $\int_0^1\lvert\sin10^4\pi x\rvert dx=\frac2\pi$: 周期で分ければ正確に出るが、周期が $10^4$ 個ある式は数値だけ
+- **注の片付け**: 式の計算で決まった真・偽にも「上限は、調べた所までの値…」の注が残る（答えは正しい。直していない）
 - **前からの遅さ**: $\lim_n\frac{\cos n}{\ln\ln(n+20)}$ の行が 25 秒より長い（直していない）
 
 ## 2026-12-29 検算: 微分方程式・漸化式・確率・統計（担当 q10）

@@ -1,5 +1,5 @@
 # 集合の書き方（core/src/set_writings.rs・textbook/root_counts.rs）を、短い書き方・教科書の定義の式そのまま・名前や次元や数を変えた例の 3 通りで確かめる表
-# 1 行 = 番号 <TAB> 分野・書き方 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算
+# 1 行 = 番号 <TAB> 分野・書き方 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算。「真?」は、正しくは真だが、まだ証明できずに「決められない」と答える行
 1	補集合・短い	A=[0,1];;X=[0,3];;A^{c_X}=(1,3]	真	
 2	補集合・定義	A=[0,1];;X=[0,3];;\{x\in X\mid x\notin A\}=(1,3]	真	
 3	補集合・定義	A=[0,1];;X=[0,3];;\{x\in X\mid x\notin A\}=[1,3]	偽	1 は A に入る
@@ -82,7 +82,7 @@
 80	名前の無い写像・変	\operatorname{im}(s\mapsto\sqrt{9-4s^2})=\{\sqrt{9-4s^2}\mid s\in[-\frac32,\frac32]\}	真	
 81	名前の無い写像・変	\operatorname{im}(s\mapsto\sqrt{9-4s^2})=\{\sqrt{9-4s^2}\mid s\in[1,\frac32]\}	偽	3 が抜ける
 82	その場の合成・短い	\{(x,x+1)\mid x\in\mathbb Z\}\circ\{(x,2x)\mid x\in\mathbb Z\}=\{(x,2x+1)\mid x\in\mathbb Z\}	真	
-83	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in S\land(y,z)\in R)\}	真	
+83	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in S\land(y,z)\in R)\}	真?	
 84	その場の合成・定義	R=\{(x,x+1)\mid x\in\mathbb Z\};;S=\{(x,2x)\mid x\in\mathbb Z\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb Z\ ((x,y)\in R\land(y,z)\in S)\}	偽	順が逆
 85	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,2),(3,3)\}	真	
 86	その場の合成・定義	R=\{(1,2),(2,3)\};;S=\{(1,1),(3,2)\};;\{(x,z)\mid\exists y\ ((x,y)\in S\land(y,z)\in R)\}=\{(1,3)\}	偽	
@@ -137,12 +137,12 @@
 135	解の個数・変	\{y\mid\exists!t\in\mathbb R\ e^t=y\}=[0,\infty)	偽	
 136	解の個数・変	\{y\mid\exists!t\in\mathbb R\ \lvert t\rvert=y\}=\{0\}	真	
 137	解の個数・変	\{y\in[0,1]\mid\exists!t\in[0,\pi]\ \sin t=y\}=\{1\}	真	外の範囲つき
-138	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z,\ t\ne0\}	真	整数を動く t
+138	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z,\ t\ne0\}	真?	整数を動く t
 139	解の個数・変	9\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	真	
 140	解の個数・変	8\in\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}	偽	
 141	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=2\}=\{t^2\mid t\in\mathbb Z\}	偽	0 は t = 0 の 1 個だけ
 142	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2=y\}=1\}=\{0\}	真	
-143	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=2\}=\{t^2+t\mid t\in\mathbb Z\}	真	軸が −1/2 なので、どの値も 2 個
+143	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=2\}=\{t^2+t\mid t\in\mathbb Z\}	真?	軸が −1/2 なので、どの値も 2 個
 144	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid t^2+t=y\}=1\}=\varnothing	真	
 145	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid 3t-1=y\}=1\}=\{3t-1\mid t\in\mathbb Z\}	真	
 146	解の個数・変	\{y\mid\#\{t\in\mathbb Z\mid 3t-1=y\}=1\}=\mathbb Z	偽	0 は入らない
@@ -186,7 +186,7 @@
 184	多項式・変	V=\operatorname{span}\{1,x\};;W=\operatorname{span}\{x,x^2\};;\dim(V\cap W)=2	偽	
 185	解の個数・変	\{c\mid\exists!t\in\mathbb R\ te^t=c\}=[0,\infty)\cup\{-\frac1e\}	真	
 186	解の個数・変	\{c\mid\exists!t\in\mathbb R\ te^t=c\}=[0,\infty)	偽	最小の値も 1 回だけ
-187	解の個数・変	\{c\mid\#\{t\in\mathbb Z\mid 2t^2+t=c\}=1\}=\{2t^2+t\mid t\in\mathbb Z\}	真	折り返しが整数にならない
+187	解の個数・変	\{c\mid\#\{t\in\mathbb Z\mid 2t^2+t=c\}=1\}=\{2t^2+t\mid t\in\mathbb Z\}	真?	折り返しが整数にならない
 188	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,3)\in R\circ S	真	
 189	合成・変	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;(1,4)\in R\circ S	偽	
 190	組み合わせ・変	A=[0,1];;X=[0,3];;\lvert\{1,2,3\}\cap A^{c_X}\rvert=2	真	

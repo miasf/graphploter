@@ -301,7 +301,12 @@ pub fn check_table(table: &str, converted: &str) {
                         };
                     }
                     let got = format!("{:?}", ctx.read(row));
-                    if !got.contains(&format!("（{}）", w[3])) {
+                    // 「真?」: 正しくは真だが、まだ証明できない行。反対の答えを言わないことだけを見る
+                    let fine = match w[3].strip_suffix('?') {
+                        Some(t) => got.starts_with("Ok") && !got.contains(if t == "真" { "（偽）" } else { "（真）" }),
+                        None => got.contains(&format!("（{}）", w[3])),
+                    };
+                    if !fine {
                         wrong.lock().unwrap().push(format!("{} 番 {}\n    答え {}（{}）、判定 {got}", w[0], w[2], w[3], w[4]));
                     }
                 })
