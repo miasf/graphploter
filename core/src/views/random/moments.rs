@@ -777,6 +777,8 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
     let Some((truth, at)) = super::stated::decided(row) else { return out };
     let head = if truth { "成り立つ（真）" } else { "成り立たない（偽）" };
     let head = if at.is_empty() { head.to_string() } else { format!("{head}。{}: {at}", if truth { "例" } else { "反例" }) };
+    // ∀ の行の曲線の図: 真偽がスライダーで入れ替わっても、注の行の数を変えない（種類の文に「正確な値」とある）
+    let drawn = matches!(&out, Ok(Shaped::Scene(_))) && row.source.trim_start().starts_with("@forall");
     let mut same = false;
     let mut s = match out {
         // 両辺の値・曲線の絵は、そのまま
@@ -792,7 +794,9 @@ pub fn equality(row: &Row) -> Result<Shaped, String> {
         _ => Scene::new(head),
     };
     const HOW: &str = "確率・平均・密度を分布の定義の式に直して、式の計算で確かめました（標本は使っていません）";
-    s.note(if same { format!("両辺は同じ値です。{HOW}") } else { HOW.into() });
+    if !drawn {
+        s.note(if same { format!("両辺は同じ値です。{HOW}") } else { HOW.into() });
+    }
     Ok(Shaped::Scene(s))
 }
 

@@ -30,6 +30,19 @@ fn read(rows: &[&str]) -> String {
     }
 }
 
+/// スライダーで真偽が入れ替わっても、曲線の図の注の数は同じ（下の行が揺れない）
+#[test]
+fn a_slider_does_not_change_the_number_of_notes() {
+    let row = "@forall(a∈(0,∞)) @prob(@cases(1,abs(X)>=a;0)) <=((c)/(a^(2)))";
+    let look = |c: f64| {
+        let s = Sheet::new(&["X∼N(0,1)", row]).set("line", true).param("c", c);
+        (s.kind(1), s.scene(1).notes.len())
+    };
+    let ((no, few), (yes, many)) = (look(0.3), look(1.0));
+    assert!(no.contains("（偽）") && yes.contains("（真）"), "{no} / {yes}");
+    assert_eq!(few, many);
+}
+
 /// 決められない・値の無いものを、真とも偽とも言わない
 #[test]
 fn undecided_rows_do_not_claim_a_truth() {
