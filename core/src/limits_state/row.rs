@@ -13,7 +13,7 @@ use crate::parser::{Expr, Rel};
 use std::cell::RefCell;
 
 /// 記法の頭（文字の並びを見ただけで早く帰る）
-const HEADS: [&str; 7] = ["@int(", "@pvint(", "@fpint(", "@lebint(", "@sum(", "@lim(", "@seqlim("];
+const HEADS: [&str; 9] = ["@int(", "@pvint(", "@fpint(", "@lebint(", "@sum(", "@lim(", "@seqlim(", "@limsup(", "@liminf("];
 
 /// 覚えておく条件つきの答えの数
 const KEPT: usize = 24;
@@ -83,7 +83,18 @@ pub(super) fn open(old: &Result<Plot, String>) -> bool {
 /// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
     let out = settle_line(source, params, old);
-    super::root_sums::settle(source, params, super::loops::settle(source, params, out))
+    let out = super::root_sums::settle(source, params, super::loops::settle(source, params, out));
+    // 漸化式の極限・1 本の道・上限の文など、値を使わない決め方（[`crate::claim::proofs`]）
+    let stuck = open(&out) || matches!(&out, Err(e) if e.contains("判定できません"));
+    match if stuck { crate::claim::proofs::settle(source, params) } else { None } {
+        Some(kind) => {
+            crate::value::remember(Vec::new());
+            crate::expand::clear_notes();
+            crate::expand::set_kind(kind);
+            Ok(Plot::Multi(Vec::new()))
+        }
+        None => out,
+    }
 }
 
 fn settle_line(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {

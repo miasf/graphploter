@@ -2666,7 +2666,7 @@ pub(crate) fn isolated<T>(f: impl FnOnce() -> T) -> T {
     let (directional, orient, contour, trim) = (DIRECTIONAL.take(), ORIENT.take(), CONTOUR.take(), TRIM.take());
     let (init, states, start, section) = (ODE_INIT.take(), ODE_STATES.take(), ODE_START.take(), ODE_SECTION.take());
     let solved = ODE_SOLVED.replace((String::new(), f64::NAN));
-    let out = f();
+    let out = crate::claim::doubt::aside(f);
     KIND.set(kind);
     DEF_LINE.set(def);
     NOTES.set(notes);
@@ -3022,8 +3022,8 @@ pub(crate) fn numeric_in<T>(f: impl FnOnce() -> T) -> (T, bool) {
     let saved = (approximate(), numeric_used(), ROUNDED.with(|r| r.replace(false)));
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
-    let out = f();
-    let numeric = approximate() || numeric_used() || ROUNDED.with(|r| r.get());
+    let (out, doubts) = crate::claim::doubt::within(f);
+    let numeric = approximate() || numeric_used() || ROUNDED.with(|r| r.get()) || !doubts.is_empty();
     APPROX.with(|a| *a.borrow_mut() |= saved.0);
     NUMERIC.with(|n| n.set(n.get() || saved.1));
     ROUNDED.with(|r| r.set(r.get() || saved.2));
@@ -3036,8 +3036,8 @@ pub(crate) fn expand_exactly(e: &Expr, params: &Params) -> (Result<Expr, String>
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
     ROUNDED.with(|r| r.set(false));
-    let out = crate::diff::exactly(|| expand(e, params));
-    let rounded = approximate() || numeric_used() || ROUNDED.with(|r| r.get());
+    let (out, doubts) = crate::claim::doubt::within(|| crate::diff::exactly(|| expand(e, params)));
+    let rounded = approximate() || numeric_used() || ROUNDED.with(|r| r.get()) || !doubts.is_empty();
     APPROX.with(|a| *a.borrow_mut() |= saved.0);
     NUMERIC.with(|n| n.set(n.get() || saved.1));
     ROUNDED.with(|r| r.set(saved.2));
@@ -3052,6 +3052,18 @@ fn mark_series_stage() {
 /// 前に呼んでから、座標を含む ∞ の Σ・Π（⚙ の段 m で m 項の部分和・部分積にできるもの。文書 19 の D28）を展開したか。印は消す
 pub fn take_series_stage() -> bool {
     SERIES_STAGE.with(|n| n.replace(false))
+}
+
+/// $\lim_{n\to\infty}\sup_{x\in[a,b]}\lvert l-r\rvert$ の、式の計算で決まる値（一様収束 $l\rightrightarrows r$ の判定）。決まらなければ None
+pub(crate) fn uniform_gap(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params: &Params) -> Option<f64> {
+    let gap = Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))]);
+    let sup = Expr::Binder { op: "sup".into(), var: x.into(), args: vec![Expr::Num(a), Expr::Num(b), Expr::Num(0.0)], body: Box::new(gap) };
+    let defs = current();
+    let found = isolated(|| Expander::new(&defs, params).uniform_limit("n", &[Expr::Num(f64::INFINITY)], &sup))?.ok()?;
+    let p = crate::eval::Program::compile_with(&found, &[], params).ok()?;
+    let mut out = [num_complex::Complex64::default()];
+    p.eval_batch(&[], &mut out);
+    (out[0].im == 0.0 && !out[0].re.is_nan()).then_some(out[0].re)
 }
 
 /// 式の説明の注記と近似・数値の印（[`notes`]・[`approximate`]・[`numeric_used`]）を取っておき、空にする。
@@ -6587,7 +6599,10 @@ impl<'a> Expander<'a> {
         Ok(match self.limit_form(op, var, args, body, false)? {
             // 値が 0 や ∞ につぶれて数では決まらない |a_n/a_{n+1}|（a_n = 1/2ⁿ）は、約分した式で（文書 33 の TS4）
             LimitForm::Report(_, report) => match report.value() {
-                Ok(v) => Expr::Num(v),
+                Ok(v) => {
+                    crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::LIMIT);
+                    Expr::Num(v)
+                }
                 Err(why) => {
                     let found = crate::views::disc::read::tail_value(self, var, args, body);
                     // 桁落ちで決まらない (e^{A+tH} − e^A)/t の成分は、高い精度の値から（文書 41 の CG9）
@@ -6680,7 +6695,10 @@ impl<'a> Expander<'a> {
     /// 多変数の極限の値の式: 近づいて見えるならその値（そうでなければ理由の誤り）、座標を使う極限は点ごとの極限の節
     fn multi_limit_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         Ok(match self.multi_limit_form(var, args, body)? {
-            MultiForm::Report(panel) => Expr::Num(panel.report.value()?),
+            MultiForm::Report(panel) => {
+                crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::LIMIT);
+                Expr::Num(panel.report.value()?)
+            }
             MultiForm::Pointwise(node, _) => node,
             MultiForm::Vector(v) => vector_value(&v)?,
         })
@@ -9469,6 +9487,8 @@ impl<'a> Expander<'a> {
         if best == f64::NEG_INFINITY {
             return None; // どこでも値が実数にならない
         }
+        // 本当の最大までの離れの上界
+        let mut width = f64::INFINITY;
         if f.supports_interval() && a < b {
             // 分枝限定法（上限の大きい順。BinaryHeap は最大を先に出す）
             let upper = |lo: f64, hi: f64| -> f64 {
@@ -9492,6 +9512,7 @@ impl<'a> Expander<'a> {
                 }
                 steps += 1;
                 if steps > 20_000 {
+                    width = u;
                     break;
                 }
                 let m = 0.5 * (l + h);
@@ -9546,6 +9567,7 @@ impl<'a> Expander<'a> {
             return Some(sign * f64::INFINITY);
         }
         add_note("max・min は 4,097 点と黄金分割での近似（区間演算が使えない式）");
+        crate::claim::doubt::mark_within(crate::claim::doubt::Side::of(max), crate::claim::doubt::SEARCHED, (width - best).max(0.0));
         Some(sign * best)
     }
 
@@ -9610,6 +9632,7 @@ impl<'a> Expander<'a> {
             terms = next;
         }
         add_note(SAMPLED_EXTREMUM);
+        crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::SEARCHED);
         terms.pop().unwrap_or(Expr::Num(0.0))
     }
 
@@ -12175,6 +12198,28 @@ impl<'a> Expander<'a> {
 
     fn region_integral(&mut self, args: &[Expr]) -> Result<Expr, String> {
         use crate::functions::Func;
+        // 縁の曲がった領域の求積は、中身と条件の細い山を探さない
+        let peaked = |e: &Expr| crate::claim::doubt::peaked(e, 1e2);
+        let inside = |f: &crate::parser::Formula| {
+            let found = std::cell::Cell::new(false);
+            let _ = f.rewrite_exprs(&|e| {
+                found.set(found.get() || peaked(e));
+                None
+            });
+            found.get()
+        };
+        // 条件がどれも 1 つの変数だけ（箱）なら、1 変数ずつの積分が細い山を探す
+        let tangled = args.iter().skip(1).rev().skip(1).any(|a| {
+            let mut names = Vec::new();
+            match a {
+                Expr::Cond(f) => f.collect_vars(&mut names),
+                a => a.collect_vars(&mut names),
+            }
+            names.iter().filter(|n| args[0].uses_var(n)).count() > 1
+        });
+        if tangled && args.iter().any(|a| peaked(a) || matches!(a, Expr::Cond(f) if inside(f))) {
+            crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::REGION);
+        }
         let (Some(vars_e), Some(body)) = (args.first(), args.last()) else { return Err("内部エラー: 領域の積分の形".into()) };
         // 点が変数の組でなければ（媒介変数の式）、線積分・面積分・体積分。`; {vec}`・`; {d_s}` の印も、ここで取り出す
         let mut vec_mode = false;
@@ -13001,6 +13046,8 @@ impl<'a> Expander<'a> {
 
     fn general_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
         let n = vars.len();
+        // 値は求積の近似（求まった 0 を、ちょうどの 0 として比べない）
+        mark_rounded();
         // 名前の立体 (x, y, z) ∈ V の条件は 0 ≤ min(…) の 1 本で届く。条件ごとに分ければ、変数ごとの端が見えて、1 次元の積分に直せる
         // （円柱 x² + y² ≤ 1, 0 ≤ z ≤ 2 の上の積分が 18 秒かかっていた）
         let joined = |(l, _, r): &(Expr, bool, Expr)| *l == Expr::Num(0.0) && matches!(r, Expr::Call(crate::functions::Func::Min, _));
@@ -13790,6 +13837,7 @@ impl<'a> Expander<'a> {
         if let Some(v) = wide_sums::growing(body, var, &f, a) {
             return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
         }
+        doubt_terms(&g);
         let numeric = match sum_to_infinity(&f, a, Some((&g, self.params))) {
             Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => (|| {
                 use num_complex::Complex64 as C;
@@ -13811,7 +13859,10 @@ impl<'a> Expander<'a> {
             })(),
             r => r.map(Expr::Num),
         };
-        numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e))
+        numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e)).map_err(|e| match e.contains("発散します") && !steady_terms(&g) {
+            true => "Σ が収束するかを確かめられません（項が大きい番号で変わる式なので、調べた番号までの値からは決められません）".into(),
+            false => e,
+        })
     }
 
     /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
@@ -13844,6 +13895,7 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
+        doubt_terms(&g);
         let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
         let params = self.params;
         // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）
@@ -14801,6 +14853,20 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
         }
         _ => None,
     }
+}
+
+/// ∞ までの和・積の項 `g` が、遠くで変わりうる式（場合分け・⌊⌋・大きい数を書いた式）なら、和の値に印を付ける。
+/// 項が 8 つ続けて小さければ足すのをやめるので、$2^{-n}+e^{-(n-10^5)^2}$ の遠い山は入らない
+fn doubt_terms(g: &Expr) {
+    use crate::claim::doubt;
+    if !steady_terms(g) {
+        doubt::mark(doubt::Side::Loose, doubt::SERIES);
+    }
+}
+
+/// 項が、調べた番号の先でも同じように動くと見てよい式か
+fn steady_terms(g: &Expr) -> bool {
+    !crate::claim::doubt::broken(g) && crate::claim::doubt::ordinary(g, 1e4)
 }
 
 /// `Σ_{k=a}^{∞} f(k)`（計画 `docs/plan-render-algorithms.md` の P1-1。A33）。次の順に試し、2 通りの計算が合ったものを返す:

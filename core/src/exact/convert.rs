@@ -210,8 +210,10 @@ fn handler(op: &str) -> Option<Handler> {
         "liminf" => Some(|c, var, args, body| tail_limit(c, false, var, args, body)),
         "res" => Some(super::residue::res_handler),
         "coef" => Some(super::coefficient::handler),
-        "max" | "sup" => Some(|c, var, args, body| super::extremum::handler(c, true, var, args, body)),
-        "min" | "inf" => Some(|c, var, args, body| super::extremum::handler(c, false, var, args, body)),
+        "max" => Some(|c, var, args, body| super::extremum::handler(c, true, true, var, args, body)),
+        "min" => Some(|c, var, args, body| super::extremum::handler(c, false, true, var, args, body)),
+        "sup" => Some(|c, var, args, body| super::extremum::handler(c, true, false, var, args, body)),
+        "inf" => Some(|c, var, args, body| super::extremum::handler(c, false, false, var, args, body)),
         // 主値・有限部分（文書 41 の CG3）
         "pvint" => Some(|c, var, args, body| agreed_integral(c, "pvint", var, args, body)),
         crate::parser::FP_INT => Some(|c, var, args, body| agreed_integral(c, crate::parser::FP_INT, var, args, body)),
@@ -2807,6 +2809,68 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
 /// 上極限・下極限で調べる周期（番号を $n = pm + r$ の類に分ける）
 const TAIL_PERIODS: [i64; 7] = [1, 2, 3, 4, 6, 8, 12];
 
+/// 式に書いてある周期（$n\bmod7$ の 7・$\sin\frac{2\pi n}5$ の分母）の公倍数の 2 倍
+fn own_period(body: &Expr, var: &str) -> Option<i64> {
+    let found = std::cell::Cell::new(1i64);
+    let add = |v: f64| {
+        if v.fract() == 0.0 && (2.0..=30.0).contains(&v.abs()) {
+            let (a, b) = (found.get(), v.abs() as i64);
+            let (mut p, mut q) = (a, b);
+            while q != 0 {
+                (p, q) = (q, p % q);
+            }
+            found.set((a / p).saturating_mul(b));
+        }
+    };
+    body.rewrite(&|x| {
+        match x {
+            Expr::Call(crate::functions::Func::Mod, a) if a.len() == 2 && a[0].uses_var(var) => if let Expr::Num(v) = &a[1] { add(*v) },
+            Expr::Bin(BinOp::Div, a, b) if a.uses_var(var) => if let Expr::Num(v) = **b { add(v) },
+            _ => {}
+        }
+        None
+    });
+    Some(found.get()).filter(|p| (3..=60).contains(p))
+}
+
+/// 番号を $n=pm+r$ とした類で決まる余り $(cn+d)\bmod q$（$q\mid cp$）を、その数に
+fn settled_remainders(body: &Expr, var: &str, p: i64, r: i64) -> Expr {
+    body.rewrite(&|x| {
+        let Expr::Call(crate::functions::Func::Mod, a) = x else { return None };
+        let [u, Expr::Num(q)] = a.as_slice() else { return None };
+        if q.fract() != 0.0 || !(1.0..1e6).contains(q) || !u.uses_var(var) {
+            return None;
+        }
+        let q = *q as i64;
+        if let Some((c, d)) = crate::judge::index_form(u, var) {
+            return (c * p % q == 0).then(|| Expr::Num((c * r + d).rem_euclid(q) as f64));
+        }
+        // 整数の係数の多項式は、q が p を割り切れば、番号の余りだけで決まる
+        if p % q == 0 { remainder(u, var, r, q).map(|v| Expr::Num(v as f64)) } else { None }
+    })
+}
+
+/// 整数の係数の多項式 `u` の、番号 `r` での値を `q` で割った余り
+fn remainder(u: &Expr, var: &str, r: i64, q: i64) -> Option<i64> {
+    let go = |e: &Expr| remainder(e, var, r, q);
+    Some(match u {
+        Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e9 => (*v as i64).rem_euclid(q),
+        Expr::Var(v) if v == var => r.rem_euclid(q),
+        Expr::Neg(a) => (-go(a)?).rem_euclid(q),
+        Expr::Bin(BinOp::Add, a, b) => (go(a)? + go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Sub, a, b) => (go(a)? - go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Mul, a, b) => (go(a)? * go(b)?).rem_euclid(q),
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let (a, k) = (go(a)?, if let Expr::Num(k) = **k { k } else { return None });
+            if k.fract() != 0.0 || !(0.0..=64.0).contains(&k) {
+                return None;
+            }
+            (0..k as i64).fold(1 % q, |v, _| v * a % q)
+        }
+        _ => return None,
+    })
+}
+
 /// 上極限 `@limsup(n, ∞) 項`（`up`）・下極限 `@liminf`（#390）。
 ///
 /// 番号を $n = pm + r$（$0 \le r < p$）の類に分け、どの類にも極限があれば、そのうちいちばん大きい（小さい）もの。
@@ -2819,16 +2883,23 @@ fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr
     }
     c.analytic = true;
     let mut last = Stop::NotFound("上極限・下極限はまだ厳密に計算できません".into());
-    'period: for p in TAIL_PERIODS {
+    let own = own_period(body, var);
+    'period: for p in TAIL_PERIODS.into_iter().chain(own).chain(own.map(|p| 2 * p)) {
         let mut best: Option<Term> = None;
         let mut far = false;
         for r in 0..p {
             let index = add(vec![mul(vec![Term::int(p), Term::Sym(var.to_string())]), Term::int(r)]);
+            let body = &settled_remainders(body, var, p, r);
             let t = c.under(var, Props::NATURAL, |c| {
                 let t = c.with_bound(var, index, |c| c.term(body))?;
                 Ok(assume::refine(&t, &c.assume))
             })?;
-            match limit(&t, var, &Point::PlusInf, 0) {
+            let whole = limit(&t, var, &Point::PlusInf, 0).or_else(|e| {
+                // 角 $\frac{2\pi(5m+r)}5$ は、開くと $2\pi m$ が消える
+                let open = assume::refine(&super::commands::expand(&t), &assume::Assumptions::new().with(var, Props::NATURAL));
+                if open == t { Err(e) } else { limit(&open, var, &Point::PlusInf, 0) }
+            });
+            match whole {
                 Ok(Lim::Value(v)) => {
                     best = Some(match best {
                         Some(b) if larger(&v, &b)? != up => b,
@@ -2849,6 +2920,15 @@ fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr
             _ => Err(Stop::NotExist(if far == up { "+∞ です" } else { "−∞ です" }.into())),
         };
     }
+    // 角が円周の上で稠密な番号の列（$\sin n$・$\cos\sqrt n$）
+    let t = c.under(var, Props::NATURAL, |c| c.symbol_body(var, body));
+    if let Some((low, high)) = t.ok().and_then(|t| super::dense::ends(&t, var)) {
+        return match if up { high } else { low } {
+            Lim::Value(v) => Ok(v),
+            Lim::PlusInf => Err(Stop::NotExist("+∞ です".into())),
+            Lim::MinusInf => Err(Stop::NotExist("−∞ です".into())),
+        };
+    }
     Err(match last {
         Stop::NotExist(r) => Stop::NotFound(format!("極限は存在しません（{r}）が、上極限・下極限は分かりません")),
         e => e,
@@ -2864,7 +2944,11 @@ fn larger(a: &Term, b: &Term) -> Result<bool, Stop> {
     let unknown = || Stop::NotFound("極限の大小を見分けられません".into());
     let d = super::ball::value(&diff, 64).map_err(|_| unknown())?;
     let ((re, _), rad) = (d.to_f64(), d.rad.to_f64());
-    if d.is_real() && re.abs() > 2.0 * rad { Ok(re > 0.0) } else { Err(unknown()) }
+    if d.is_real() && re.abs() > 2.0 * rad {
+        return Ok(re > 0.0);
+    }
+    // 違う形の同じ値（$\sin\frac{4\pi}7$ と $\sin\frac{18\pi}7$）
+    if crate::limits_state::shown_zero(&diff) { Ok(false) } else { Err(unknown()) }
 }
 
 /// |u|′ = u u′/|u| を u が実数でない点で使うときの「見つからない」の文（#344）

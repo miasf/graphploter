@@ -452,9 +452,13 @@ fn same(a: &Lim, b: &Lim) -> bool {
 fn oscillates(t: &Term, x: &str, map: &Map) -> bool {
     if let Term::Fn(Func::Sin | Func::Cos, a) = t {
         if let [arg] = a.as_slice() {
-            if let Ok((p, _)) = leading(arg, x, map) {
-                return num::sign(&p) < 0;
+            if let Ok((p, c)) = leading(arg, x, map) {
+                if num::sign(&p) != 0 || !uses(&c, x) && !has_log(&c) {
+                    return num::sign(&p) < 0;
+                }
             }
+            // 対数の速さで遠くへ行く中身（$\sin\ln x$・$\sin\ln\ln x$）
+            return real_near(arg, x, map) && matches!(one_sided_at(arg, x, map, SQUEEZE_DEPTH), Ok(Lim::PlusInf | Lim::MinusInf));
         }
     }
     false

@@ -155,7 +155,9 @@ impl Work<'_, '_> {
                         let ends = [(a.abs() >= FAR || (k == 0 && !p.1), u), (b.abs() >= FAR || (k + 1 == n && !q.1), v)];
                         // 時間切れで符号が決まらなかっただけなら、標本の間の山を見落としているかもしれない（x¹⁰⁰ e⁻ˣ の標本は両端の 0 ばかり）。
                         // 両端が同じ値なら、単調なのは定数だけなので、これも同じ
-                        self.doubt |= self.s.hurried.get() || u == v || !ends.iter().any(|e| e.0);
+                        // 遠くや細かい所に山のありうる式（$\arctan t+5e^{-(t-12345)^2}$）も、標本の間に落としているかもしれない
+                        let far = if self.s.near.is_finite() { self.s.near } else { 32.0 };
+                        self.doubt |= self.s.hurried.get() || u == v || !ends.iter().any(|e| e.0) || !crate::claim::doubt::ordinary(e, far);
                         limits.extend(ends.iter().filter(|e| e.0 && e.1.is_finite()).map(|e| e.1));
                     }
                     _ => self.pending.push((a, b, e.clone())),

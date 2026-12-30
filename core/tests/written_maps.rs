@@ -98,8 +98,10 @@ fn half_axes_as_extrema() {
         judged(true, &[f, &format!("@min(theta,0,2 pi) {body}=abs(abs(f_(z)({p}))-abs(f_(conj(z))({p})))")]);
     }
     // 1 周しない区間・ほかの形は、書き直さない: 0 ≤ θ ≤ π/4 の |e^{iθ} + 2e^{−iθ}| の最小は √(1+4+4cos(π/2)) = √5
+    // 点を並べた最小は「本当の最小はこの値以下」としか分からないので、1 と違うとは言い切らない。真と言わないことだけを見る
     let k = look(&["@min(theta,0,pi/4) abs((1)e^(i theta)+(2)e^(-i theta))=1"]).unwrap().kind;
-    assert!(k.starts_with("成り立たない（偽）"), "{k}");
+    assert!(!k.contains("（真）"), "{k}");
+    judged(false, &["@min(theta,0,pi/4) abs((1)e^(i theta)+(2)e^(-i theta))=3"]);
     judged(true, &["f(z)=z+2*conj(z)", "@det Df(0)= abs(f_(z)(0))^(2)- abs(f_(conj(z))(0))^(2)"]);
     judged(false, &["f(z)=z+2*conj(z)", "@det Df(0)= abs(f_(z)(0))^(2)+ abs(f_(conj(z))(0))^(2)"]);
 }

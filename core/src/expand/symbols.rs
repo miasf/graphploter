@@ -307,6 +307,7 @@ impl Expander<'_> {
                     return Ok(Expr::Num(v));
                 }
             }
+            crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::TAIL);
             let ks: Vec<f64> = (1..=LIMSUP_LAST).map(|k| k as f64).collect();
             let values = match &prog {
                 Some(p) => limit::program_samples(p, &ks),
@@ -328,6 +329,7 @@ impl Expander<'_> {
             return Err(expanded.err().unwrap_or_else(|| format!("{what}は、値が数になる式で使えます")));
         };
         let f = |xs: &[f64]| -> Vec<f64> { limit::program_samples(&prog, xs).into_iter().map(|v| sign * v).collect() };
+        crate::claim::doubt::mark(crate::claim::doubt::Side::Loose, crate::claim::doubt::TAIL);
         let mut window = |xs: &[f64]| -> Result<Vec<f64>, String> {
             Ok(xs.iter().map(|&x| {
                 if !x.is_finite() {

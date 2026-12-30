@@ -87,7 +87,7 @@ pub(crate) fn endless(e: &Expr) -> bool {
     e.rewrite(&|x| {
         let hit = match x {
             Expr::Binder { op, args, .. } => way(op).is_some() && args.len() == 2
-                || matches!(op.as_str(), "lim" | "seqlim" | "lebint")
+                || matches!(op.as_str(), "lim" | "seqlim" | "lebint" | "limsup" | "liminf")
                 || op == "sum" && args.get(1).is_some_and(|h| h.infinity_sign() == Some(1)),
             _ => false,
         };
@@ -168,6 +168,12 @@ impl<'a> Reader<'a> {
             Expr::Binder { op, var, args, body } if op == "lebint" => self.over_set(var, args, body),
             Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 => self.series(var, &args[0], body),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => self.limit(op == "seqlim", var, args, body),
+            // 上極限・下極限は、限りが無ければ ±∞
+            Expr::Binder { op, .. } if matches!(op.as_str(), "limsup" | "liminf") => match self.c.term(e) {
+                Err(Stop::NotExist(why)) if why.starts_with("+∞") => Ok(State::Infinite(true)),
+                Err(Stop::NotExist(why)) if why.starts_with("−∞") => Ok(State::Infinite(false)),
+                t => t.map(State::Value),
+            },
             _ => self.c.term(e).map(State::Value),
         }
     }

@@ -15,18 +15,21 @@
 //! 主張の行でないもの（定義の行 `a = 2`・`f(x) = …`・数列・常微分方程式・ベクトル・行列・座標を使う不等式・座標を使う関係が 1 つだけの行・
 //! 論理・集合の記号のある行）は None で、今までの道に任せる。
 
+mod covered;
+pub(crate) mod doubt;
 mod finite_points;
 mod images;
 mod limits;
 pub(crate) mod line;
 mod points;
+pub(crate) mod proofs;
 pub(crate) mod principal;
 mod sets;
 mod shapes;
 pub(crate) mod vectors;
 
 pub(crate) use images::{unfold, unfold_formula};
-pub(crate) use limits::{at_integers, limit_claim_row, value_text as landau_value};
+pub(crate) use limits::{at_integers, by_formula as convergence_by_formula, inside_by_formula as inside_convergence, limit_claim_row, steady as steady_sequence, value_text as landau_value};
 pub(crate) use sets::{includes, is_set_equality, number_in, shaped, subset_row, undefined_name};
 
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
@@ -87,6 +90,8 @@ struct Link {
     exact: Option<[Expr; 2]>,
     /// 展開した両辺に、数値で求めた積分・極限・無限和の値が入っているか
     numeric: bool,
+    /// 展開した両辺に入っている、標本からの値の印（[`doubt`]）
+    doubts: [Vec<doubt::Doubt>; 2],
     /// 書いた両辺（計算エンジンの文字。≈ の許す差と「恒等式: …」の文）
     l_text: String,
     r_text: String,
@@ -355,7 +360,15 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
                 (_, crate::parser::Rel::Gt) => Rel::Gt,
                 (_, crate::parser::Rel::Ge) => Rel::Ge,
             };
-            let (pair, numeric) = crate::expand::numeric_in(|| Some([crate::expand::expand(&chain.exprs[k], params).ok()?, crate::expand::expand(&chain.exprs[k + 1], params).ok()?]));
+            let mut doubts = [Vec::new(), Vec::new()];
+            let (pair, numeric) = crate::expand::numeric_in(|| {
+                let mut side = |j: usize| {
+                    let (e, d) = doubt::within(|| crate::expand::expand(&chain.exprs[k + j], params).ok());
+                    doubts[j] = d;
+                    e
+                };
+                Some([side(0)?, side(1)?])
+            });
             let Some([l, r]) = pair else { return not_claim() };
             if !claim_shape(&l) || !claim_shape(&r) {
                 return not_claim();
@@ -374,7 +387,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
                 Some(crate::views::matrix_rows::opened(&e, params).unwrap_or(e))
             };
             let exact = written(&l_text, &chain.exprs[k]).zip(written(&r_text, &chain.exprs[k + 1])).map(|(l, r)| [l, r]);
-            links.push(Link { item: i, k, rel, l, r, exact, numeric, l_text, r_text, names });
+            links.push(Link { item: i, k, rel, l, r, exact, numeric, doubts, l_text, r_text, names });
         }
     }
     if links.is_empty() {
@@ -503,6 +516,9 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         let beyond = exact.is_none() && !finite && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) && [&link.l, &link.r].iter().any(|e| crate::belongs::overflows(e, params));
         let exact = exact.or_else(|| if beyond && whole { beyond_range(link, &used, params) } else { None });
         let exact = exact.or_else(|| if whole { by_values(link, params, *a, *b) } else { None });
+        // 標本からの値の入った側は、差が大きく見えても、書いた式のまま計算し直す
+        let doubted = link.rel != Rel::Approx && link.doubts.iter().any(|d| !d.is_empty());
+        let exact = exact.or_else(|| if doubted && whole { as_written(link, params) } else { None });
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             None if beyond => {
@@ -528,13 +544,26 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 crate::expand::set_kind(format!("真か偽か、標本からの値が入っているので決められません{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
+            // 探した最大・最小は片側だけ確か、見積もった極限はどちら側も確かでない
+            None if doubted && a.im == 0.0 && b.im == 0.0 && !a.re.is_nan() && !b.re.is_nan() => {
+                let written = |j: usize| link.exact.as_ref().map(|e| &e[j]);
+                let found = doubt::decide(link.rel, [a.re, b.re], [&link.doubts[0], &link.doubts[1]], [written(0), written(1)]);
+                // 値から決まらなければ、値を使わない定理・文の判定で
+                match found.or_else(|why| written(0).zip(written(1)).and_then(|(l, r)| proofs::verdict(link.rel, [l, r], [a.re, b.re], params)).ok_or(why)) {
+                    Ok(t) => Ok(t),
+                    Err(why) => {
+                        crate::expand::set_kind(format!("真か偽か、{why}ので決められません{when}"));
+                        return Ok(Plot::Multi(Vec::new()));
+                    }
+                }
+            }
             // 等分した点での最大・最小は、間の細い山を落とす。極限の中では、いくらでもずれる
             None if link.rel != Rel::Approx && crate::expand::noted(&|n| n == crate::expand::SAMPLED_EXTREMUM) => {
                 crate::expand::set_kind(format!("真か偽か、最大・最小が近似の値なので決められません{when}"));
                 return Ok(Plot::Multi(Vec::new()));
             }
-            // 積分の誤差の見積もりが目標に届いていないときの、見積もりより細かい差
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))) => {
+            // 数値で求めた積分・和の誤差かもしれない細かい差（なぞった縁の検算は相対 10⁻⁵ まで、$\int_0^1\lvert\sin10^4\pi x\rvert dx$ は 3·10⁻⁸ ずれる）
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || link.rough()) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }
@@ -593,6 +622,12 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
 }
 
 impl Link {
+    /// 数値で求めた値の誤差が、目標より大きいかもしれないか: 見積もりが届かなかった注があるか、細かく動く・狭い所で変わる式
+    fn rough(&self) -> bool {
+        crate::expand::noted(&|n| n.starts_with(ROUGH) || TRACED.iter().any(|t| n.starts_with(t)) || n.starts_with(crate::discrete::fractional::EXTRAPOLATED))
+            || self.exact.iter().flatten().any(doubt::fine)
+    }
+
     /// 小数を書いているか
     fn has_decimals(&self) -> bool {
         [&self.l_text, &self.r_text].iter().any(|t| !decimals(t).is_empty())
@@ -891,6 +926,38 @@ fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Orde
     if shown { equal } else { None }
 }
 
+/// 標本からの値の入った両辺（探した最大・見積もった極限）を、書いた式のまま、厳密の道だけで比べる
+fn as_written(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    let [l, r] = link.exact.as_ref()?;
+    // 書いた小数は桁のとおり。定義の中の丸めた値は使わない
+    let decimals = if link.only_written_decimals([l, r]) { Decimals::AsWritten } else { Decimals::Unknown };
+    if let Some((order, _)) = compare_terms(l, r, true, decimals, params) {
+        return Some((order, None));
+    }
+    // 印の無い側は、展開した式でもよい（$\partial f/\partial x$ の値と、差の商の極限）
+    if !link.numeric || link.doubts.iter().any(Vec::is_empty) {
+        for (l, r) in [(l, &link.r), (&link.l, r)].into_iter().zip(&link.doubts).filter(|(_, d)| !d.is_empty()).map(|(p, _)| p) {
+            if let Some((order, _)) = compare_terms(l, r, true, Decimals::Unknown, params) {
+                return Some((order, None));
+            }
+        }
+    }
+    // ±∞ へ行く極限・和も
+    use crate::limits_state::{eval, State};
+    let state = |e: &Expr| match e.infinity_sign() {
+        Some(s) => Some(State::Infinite(s > 0)),
+        None => crate::expand::isolated(|| eval::of_expr(e, params, eval::LIGHT_WORK)).0.ok(),
+    };
+    use std::cmp::Ordering::{Greater, Less};
+    let order = match (state(l)?, state(r)?) {
+        (State::Infinite(a), State::Infinite(b)) => a.cmp(&b),
+        (State::Infinite(a), State::Value(_)) => if a { Greater } else { Less },
+        (State::Value(_), State::Infinite(b)) => if b { Less } else { Greater },
+        _ => return None,
+    };
+    Some((order, None))
+}
+
 /// f64 の桁が足りない比べを、整数・分数のままか、誤差の範囲つきの計算で決める。小数の値があるときは、ごく小さい差は信じない
 fn by_terms(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     if link.numeric {
@@ -1056,6 +1123,7 @@ fn near(a: C, b: C) -> bool {
 
 /// 誤差の見積もりが目標に届かない積分の注の頭（`expand.rs` の `general_region` など）
 pub(crate) const ROUGH: &str = "積分の誤差の見積もりが目標";
+
 /// 集合からなぞって見つけた縁の上の積分の注の頭（「境界は 1 本の曲線…」。`expand.rs`）。縁の検算（`boundary::integral::self_check`）は
 /// 相対 10⁻⁵ までなので、それより細かい差は、なぞった縁の誤差かもしれない
 const TRACED: [&str; 2] = ["境界は ", "曲面の縁は "];

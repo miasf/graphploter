@@ -284,7 +284,8 @@ impl Expander<'_> {
         let (with, rest) = split(&g, var);
         if Program::compile_with(&with, &[var], params).is_ok() {
             note_params(&with, var, params);
-            let found = self.decide(&with, var, &span, max)?;
+            let (found, doubts) = crate::claim::doubt::collect(|| self.decide(&with, var, &span, max));
+            let found = found?;
             super::mark_rounded();
             let alone = rest.is_none();
             if !bound && found.taken == Some(false) {
@@ -293,6 +294,8 @@ impl Expander<'_> {
             if found.value.is_infinite() {
                 add_note(&format!("{side}は {}。{}に限りが無い", fmt(found.value), words(max).2));
             } else if found.taken.is_none() {
+                let width = doubts.iter().map(|d| d.width).fold(f64::INFINITY, f64::min);
+                crate::claim::doubt::mark_within(crate::claim::doubt::Side::of(max), crate::claim::doubt::SEARCHED, width);
                 add_note(&if bound {
                     format!("{side}は、調べた所までの値。ほかの所にもっと{}値があるかは確かめられていません", if max { "大きい" } else { "小さい" })
                 } else {
@@ -532,7 +535,7 @@ pub(crate) fn period(e: &Expr, var: &str, params: &Params) -> Option<f64> {
 }
 
 /// 2 つの周期の公倍数（比が、分母の小さい分数でなければ None）
-fn common(a: f64, b: f64) -> Option<f64> {
+pub(crate) fn common(a: f64, b: f64) -> Option<f64> {
     if a == 0.0 || b == 0.0 {
         return Some(a.max(b));
     }

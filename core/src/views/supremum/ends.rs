@@ -19,6 +19,9 @@ pub(crate) struct End {
     pub note: Option<String>,
 }
 
+/// 先の番号の値の範囲も覆ったときの注の言葉（無ければ、上限は見つけた値以上としか言えない）
+pub(crate) const SURE: &str = "その先の値の範囲";
+
 /// 極限と比べる項の数
 const FIRST: usize = 1 << 12;
 
@@ -55,7 +58,13 @@ fn numbered(set: &SetE, params: &Params, up: bool) -> Option<End> {
     }
     let best = values.iter().map(|v| side * v).fold(f64::NEG_INFINITY, f64::max);
     let near = 1e-11 * (1.0 + top.abs().min(best.abs()));
-    let note = |what: &str| Some(format!("{} ≤ {FIRST} の項と、番号 → ∞ の極限から決めた{what}", crate::expand::screen_name(t.name())));
+    // 先の番号を実数の全部に広げた値の範囲が、見つけた端を越えなければ、確か
+    let covered = t.tails().iter().all(|e| {
+        let far = crate::line_set::LineSet { spans: vec![crate::line_set::Span::new(FIRST as f64, f64::INFINITY, false, true)], complete: true }.map(e, t.name(), params);
+        far.complete && far.spans.iter().all(|s| side * if up { s.hi } else { s.lo } <= top.max(best) + near)
+    });
+    let rest = if covered { SURE } else { "番号 → ∞ の極限" };
+    let note = |what: &str| Some(format!("{} ≤ {FIRST} の項と、{rest}から{}{what}", crate::expand::screen_name(t.name()), if covered { "決めた" } else { "見積もった近似の" }));
     if best > top + near {
         return Some(End { at: snap(side * best), attained: Tri::In, note: note("値") });
     }

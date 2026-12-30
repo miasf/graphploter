@@ -469,7 +469,7 @@ fn claims_with_a_range_open_the_table() {
     assert!(says(&s.over(1))[4] == YES);
     // 関数の列の名前で書いた主張（今までは誤り）
     let k = |t: &str| sheet(&[POWER, t]).kind(1);
-    assert!(k("@tends((f_(n)(x)),(0),x,0,1)").contains("（偽）: x = 1 で"));
+    assert!(k("@tends((f_(n)(x)),(0),x,0,1)").contains("（偽）: 反例: x = 1（"));
     assert!(k("@tends((f_(n)(x)),(0),x,0,((1)/(2)))").contains("（真）"));
     assert!(k("@unif((f_(n)(x)),(0),x,0,1)").contains("（偽）"));
     assert!(k("@unif((f_(n)(x)),(0),x,0,((1)/(2)))").contains("（真）"));

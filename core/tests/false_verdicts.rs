@@ -236,8 +236,10 @@ fn a_moving_peak_is_not_uniform_convergence() {
          ≠偽 | @unif((sin(n*x)/n),(0),x,0,1)
          ≠偽 | @unif((x/n),(0),x,0,1)",
     );
-    // 点の見本なので、「真」とは言わない
-    let k = sets::Sets::new().read("@unif((x/n),(0),x,0,1)").unwrap();
+    // 端と停留点の値の極限で決まれば真。決まらない形は、点の見本だけで「真」とは言わない
+    let read = |row: &str| sets::Sets::new().read(row).unwrap();
+    assert!(read("@unif((x/n),(0),x,0,1)").starts_with("成り立つ（真）"));
+    let k = read("@unif((sqrt(x^2+1/n)-x),(0),x,0,1)");
     assert!(k.starts_with("調べた点では成り立つ") && !k.contains("（真）"), "{k}");
 }
 

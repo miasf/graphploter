@@ -24,7 +24,7 @@ fn read(src: &str, defs: &str, sliders: &[(&str, f64)]) -> Result<String, String
 const TRUE: &str = "成り立つ（真）";
 const FALSE: &str = "成り立たない（偽）";
 const NUMERIC: &str = "成り立つ（真）（端は数値で確かめました）";
-const SEEN: &str = "成り立つ（真）（見えている範囲で確かめました）";
+const SEEN: &str = "成り立つ（真）（端は数値で確かめました）";
 /// 等間隔の点は、見えている範囲でなく全部で（文書 34 の NS3）
 const WHOLE: &str = "成り立つ（真）（どちらも等間隔の点（間 1））";
 
@@ -240,8 +240,8 @@ fn plane() {
     ] {
         let k = read(&src, "", &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
         assert!(k.starts_with(want), "{src}: {k}");
-        // 標本だけの真は、証明でないと書く（放物線の弧は、多項式の条件なので式のまま決まる）
-        assert!(k != TRUE || src.starts_with("⦃(0,0)") || src.starts_with("⦃(t,t^2)"), "{src}: {k}");
+        // 真は、文字を動かした文で全部の点を覆ったときだけ
+        assert!(!want.starts_with(TRUE) || k == TRUE, "{src}: {k}");
     }
 }
 

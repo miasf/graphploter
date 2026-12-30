@@ -827,6 +827,8 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
     }
     let mut out = Vec::new();
     let mut points: Vec<Option<Vec<f64>>> = Vec::new();
+    // 確率 1 つで、狭い所を落としていても、本当の値は求めた値以上のもの
+    let mut low = Vec::new();
     for (_, e) in &parsed {
         ESTIMATES.with(|s| *s.borrow_mut() = Some(Vec::new()));
         let all = reading(Which::All, || crate::expand::expand(e, row.params)).map_err(explain);
@@ -847,7 +849,12 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
             constant(&all.substitute(&at), row.params)
         };
         let text = if found.is_empty() { value.map_or("値なし".into(), short) } else { value_scene(&Row { draw: false, ..*row }, &all, &vars, &found)?.kind };
-        out.push((text, value, exact));
+        let integral = found.iter().any(|f| matches!(f.exact, Some((_, How::Integral))));
+        // 狭い所で値の飛ぶ式は、飛ぶ所を落としているかもしれない
+        let odd = integral && super::inequality::jumpy(e);
+        low.push(odd && super::inequality::one_chance(e));
+        let exact = exact && !odd;
+        out.push((text, value, exact, integral));
     }
     if !points.is_empty() {
         let [Some(a), Some(b)] = points.as_slice() else { return Ok(None) };
@@ -864,16 +871,21 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         Some(crate::exact::vanish::simple(&gap, &Default::default()).is_zero())
     };
     let (word, same) = match (&out[0], &out[1]) {
-        ((_, Some(a), true), (_, Some(b), true)) => {
-            let near = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3);
+        ((_, Some(a), true, i), (_, Some(b), true, j)) => {
+            // 密度の積分の値は、求積の誤差の分までは違うと言わない
+            let near = (a - b).abs() <= if *i || *j { 1e-6 } else { 1e-9 } * a.abs().max(b.abs()).max(1e-3);
             if !near {
                 ("成り立たない（偽）。", "両辺は違う値です")
             } else if proved() == Some(true) {
                 ("成り立つ（真）。", "両辺は同じ値です（厳密値で確かめました）")
             } else {
-                ("", "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）")
+                // 片側だけがちょうど 0（$P(X>10)$ と 0）や、求積の誤差の分は、同じ値と言わない
+                let close = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-3) && (*a == 0.0) == (*b == 0.0);
+                ("", if close { "両辺は同じ値です（計算の丸めの範囲で。証明ではありません）" } else { "両辺の差は計算の誤差の範囲です（等しいかは確かめていません）" })
             }
         }
+        _ if low.as_slice() == [true, false] && out[1].2 && matches!((out[0].1, out[1].1), (Some(a), Some(b)) if a > b + 1e-6 * a) || low.as_slice() == [false, true] && out[0].2 && matches!((out[0].1, out[1].1), (Some(a), Some(b)) if b > a + 1e-6 * b) => ("成り立たない（偽）。", "両辺は違う値です"),
+        _ if out.iter().any(|o| !o.2 && o.3) => ("", "狭い所で値の飛ぶ式の、積分の近似の値なので、等しいかは決められません"),
         _ => ("", "標本からの値が入っているので、等しいかは決められません"),
     };
     let mut s = Scene::new(format!("{word}左辺: {}、右辺: {}", out[0].0, out[1].0));

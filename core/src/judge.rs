@@ -749,7 +749,7 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
     let mut names = Vec::new();
     f.collect_vars(&mut names);
     let written: Vec<Option<Expr>> = names.iter().filter(|n| params.contains_key(*n)).map(|n| closed::slider(n, params)).collect();
-    let key = crate::timing::digest(&[&"judge", f, params, &written, &slid, &crate::expand::current_defs()]);
+    let key = crate::timing::digest(&[&"judge", &algebra::cap(), f, params, &written, &slid, &crate::expand::current_defs()]);
     let old = SETTLED.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, s)| s.clone()));
     if let Some(old) = old {
         if let Some(s) = &old {
@@ -918,6 +918,11 @@ pub(crate) fn is_extreme(op: &str, set: &SetE, value: &Expr, params: &Params) ->
     }
 }
 
+/// [`is_extreme`] を、1 回の仕事を [`TRY_WORK`] までにして
+pub(crate) fn extreme_tried(op: &str, set: &SetE, value: &Expr, params: &Params) -> Option<bool> {
+    algebra::capped(TRY_WORK, || is_extreme(op, set, value, params))
+}
+
 /// 数の式の値（分数に決まるとき）
 pub(crate) fn rational(e: &Expr) -> Option<Rat> {
     algebra::within(QUICK_WORK, || Ok(Builder::new(&Params::default()).rational(e))).ok().flatten()
@@ -945,6 +950,11 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
         Answer::Known(t, _) => Some(t),
         Answer::Open { .. } => None,
     }
+}
+
+/// [`truth`] を、1 回の仕事を [`TRY_WORK`] までにして。ほかの道で決まらなかった行の、最後の試し（長く待たせない）
+pub(crate) fn tried(f: &Formula, params: &Params) -> Option<bool> {
+    algebra::capped(TRY_WORK, || truth(f, params))
 }
 
 /// 文の真偽と、例・反例（名前と「= 値」）。決められなければ None
@@ -1143,16 +1153,18 @@ fn numbers(f: &Formula, params: &Params) -> Option<bool> {
         }
         _ => return None,
     };
-    let (sides, rounded): (Vec<Expr>, Vec<bool>) = c
-        .exprs
-        .iter()
-        .map(|e| {
+    let (read, doubts) = crate::claim::doubt::within(|| {
+        let one = |e: &Expr| {
             let (e, rounded) = crate::expand::expand_exactly(e, params);
             e.ok().map(|e| (e, rounded))
-        })
-        .collect::<Option<Vec<_>>>()?
-        .into_iter()
-        .unzip();
+        };
+        c.exprs.iter().map(one).collect::<Option<Vec<_>>>()
+    });
+    let (sides, rounded): (Vec<Expr>, Vec<bool>) = read?.into_iter().unzip();
+    // 探した最大・見積もった極限の値からは、差が大きく見えても決めない
+    if !doubts.is_empty() {
+        return None;
+    }
     // 極限・∞ までの和・積分が、近似の数になった。その数を正確な値として比べない（正しい Σ(2x)ⁿ/n! = e^{2x} が偽になっていた）
     if rounded.contains(&true) {
         return near::decide(&c.rels, &sides, params);
