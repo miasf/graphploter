@@ -664,6 +664,10 @@ impl<'a> Reader<'a> {
                 let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
                 let args = t.arguments(*at, close);
                 let x = if args.len() == 1 { self.range(t, *at + 1, close, env)? } else { self.tuple(&args, env)? };
+                // 行列の積 B(A)^T の右肩は、括弧の行列だけに付く（(BA)^T ではない）
+                if matches!(x, Value::Map(_)) && close + 1 < end && t.tok(close + 1) == Some(&Tok::Caret) {
+                    break;
+                }
                 *at = close + 1;
                 // (Λ⁰T)(1)・(ΛT)(1) の 1 は、0 次の元
                 let whole = matches!(&v, Value::Map(m) if matches!(m.grade, Grade::K(0) | Grade::All));

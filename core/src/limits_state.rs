@@ -22,7 +22,7 @@ mod growth;
 mod taylor;
 pub(crate) mod ends;
 pub(crate) mod eval;
-mod exceptions;
+pub(crate) mod exceptions;
 mod loops;
 pub(crate) mod parts;
 pub(crate) mod pointwise;

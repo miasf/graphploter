@@ -13,6 +13,7 @@
 use super::crossing::{ends, margins, opened};
 use super::wide::Wide;
 use crate::eval::{Params, Program};
+use crate::functions::Func;
 use crate::interval::{Dec, DecInterval, Interval};
 use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
 
@@ -465,7 +466,7 @@ impl<'a> Curve<'a> {
         crate::belongs::is_exact_zero(&self.exprs[k].substitute(&|v| (v == self.var).then(|| at.clone())), self.params)
     }
 
-    /// x に近い、書きやすい数（分数・π の分数倍）
+    /// x に近い、書きやすい数（分数・π の分数倍・分数の平方根・e の分数乗・分数の対数）
     fn exact_at(&self, x: f64) -> Option<Expr> {
         let ratio = |x: f64| {
             (1..=48).find_map(|q| {
@@ -477,7 +478,13 @@ impl<'a> Curve<'a> {
                 })
             })
         };
-        ratio(x).or_else(|| ratio(x / std::f64::consts::PI).map(|e| Expr::Bin(BinOp::Mul, Box::new(e), Box::new(Expr::Const(Constant::Pi)))))
+        let of = |f: Func, e: Expr| Expr::Call(f, vec![e]);
+        ratio(x)
+            .or_else(|| ratio(x / std::f64::consts::PI).map(|e| Expr::Bin(BinOp::Mul, Box::new(e), Box::new(Expr::Const(Constant::Pi)))))
+            // 平方根・e のべき・対数（当てはまるかは、呼ぶ側が正確な式で確かめる）
+            .or_else(|| ratio(x * x).map(|e| if x < 0.0 { Expr::Neg(Box::new(of(Func::Sqrt, e))) } else { of(Func::Sqrt, e) }))
+            .or_else(|| (x > 0.0).then(|| ratio(x.ln())).flatten().map(|e| of(Func::Exp, e)))
+            .or_else(|| (x.abs() < 20.0).then(|| ratio(x.exp())).flatten().map(|e| of(Func::Ln, e)))
     }
 }
 

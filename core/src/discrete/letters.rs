@@ -483,6 +483,61 @@ fn differs_at(sides: &[Expr], free: &[String], k: usize, params: &Params) -> boo
     sides.windows(2).any(|p| value(&p[0], &at).zip(value(&p[1], &at)).is_some_and(|(p, q)| super::stray::differ(p, q)))
 }
 
+/// 1 段の漸化式 $a_{n+1}=f(n,a_n)$ の一般項 $a_n=g(n)$ を、数学的帰納法で: 初項が同じで、$f(n,g(n))=g(n+1)$ が式のまま示せて、
+/// 途中の式にどの番号でも値がある（$a_{n+1}=\frac{a_n}{a_n+1}$ の $\frac1n$）
+fn by_step(head: &crate::expand::SequenceHead, var: &str, shift: i64, rhs: &Expr, params: &Params) -> bool {
+    const AT: &str = "k";
+    let name = head.name.as_str();
+    let steps = || -> Option<bool> {
+        let defs = crate::expand::current_defs();
+        let (n, s, rule) = defs.seq(name)?.plain_step()?;
+        let first = crate::expand::sequence_start(head, params);
+        let shifted = |k: Expr, by: i64| match by {
+            0 => k,
+            by if by < 0 => Expr::Bin(BinOp::Sub, Box::new(k), Box::new(Expr::Num(-by as f64))),
+            by => Expr::Bin(BinOp::Add, Box::new(k), Box::new(Expr::Num(by as f64))),
+        };
+        // k 番の項の式
+        let general = |k: Expr| rhs.substitute(&|v| (v == var).then(|| shifted(k.clone(), -shift)));
+        if rhs.uses_var(AT) && var != AT || rule.uses_var(AT) && n != AT {
+            return None;
+        }
+        // 規則は、1 つ前の項 a_(n+s−1) だけを使う。k = n+s−1
+        let before = crate::exact::commands::expand(&index_term(&shifted(Expr::Var(n.into()), s - 1))?);
+        let odd = std::cell::Cell::new(false);
+        let step = rule.rewrite(&|x| {
+            let Expr::Index { name: a, index } = x else { return None };
+            if a == name && index_term(index).map(|t| crate::exact::commands::expand(&t)).as_ref() == Some(&before) {
+                return Some(Expr::Var("#before".into()));
+            }
+            odd.set(true);
+            None
+        });
+        if odd.get() {
+            return None;
+        }
+        let k = Expr::Var(AT.into());
+        let step = step.substitute(&|v| (v == n).then(|| shifted(k.clone(), 1 - s))).substitute(&|v| (v == "#before").then(|| general(k.clone())));
+        let (now, next) = (general(k.clone()), general(shifted(k.clone(), 1)));
+        let letters = [AT.to_string()];
+        let start = Expr::Index { name: name.into(), index: Box::new(Expr::Num(first as f64)) };
+        Some(
+            crate::claim::sign_of_difference(&start, &general(Expr::Num(first as f64)), params) == Some(std::cmp::Ordering::Equal)
+                && crate::limits_state::exceptions::defined_from(&now, AT, first, params)
+                && crate::limits_state::exceptions::defined_from(&step, AT, first, params)
+                && proved(&step, &next, &letters, &letters, params),
+        )
+    };
+    crate::expand::isolated(steps) == Some(true)
+}
+
+/// 番号の式の項
+fn index_term(e: &Expr) -> Option<Term> {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    crate::exact::convert::Converter::new(&crate::expand::current_defs(), &Params::new()).with_letters(&names, &names, e).ok()
+}
+
 /// 前の行で決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$（前は $S_n=\sum_{k=1}^nk$）が、同じ数列か。はじめて決める行は None
 pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, first: i64, params: &Params) -> Option<String> {
     let (var, shift) = crate::expand::sequence_twice(head, rhs)?;
@@ -526,7 +581,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         let all = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(range)), body: Box::new(same) };
         crate::expand::isolated(|| crate::judge::sequence_claim(&all, params)).filter(|t| *t)
     };
-    if good > 0 && all().is_some() {
+    if good > 0 && (all().is_some() || by_step(head, &var, shift, rhs, params)) {
         return Some(format!("ほかの行の {shown_name} と、どの番号でも同じ（真）"));
     }
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（すべてで同じかは決められません）"))
@@ -784,6 +839,15 @@ fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[Str
     if has_i(gap) && (vanishes(&opened(gap), free) || cleared(&opened(gap))) {
         return true;
     }
+    // $\tan(a+b)=\frac{\tan a+\tan b}{1-\tan a\tan b}$ は、正弦と余弦の分数にして、分子どうしで
+    if !has_i(gap) && crate::exact::radical_identity::zero(gap) {
+        return true;
+    }
+    if let Some((up, down)) = tangents(gap) {
+        if vanishes(&opened(&up), free) && !vanishes(&opened(&down), free) {
+            return true;
+        }
+    }
     // 負にならない積の 2 乗
     let square = |t: &Term| -> Option<Term> {
         let factors = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
@@ -800,6 +864,50 @@ fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[Str
     };
     let (Some(a), Some(b)) = (square(p), square(q)) else { return false };
     vanishes(&opened(&crate::exact::term::sub(a, b)), free)
+}
+
+/// 正接のある式を、正弦と余弦の分数 1 つ（分子・分母）に。正接が無い・大きくなりすぎるときは None
+fn tangents(t: &Term) -> Option<(Term, Term)> {
+    use crate::exact::term::{add, call, mul, pow};
+    use crate::functions::Func::{Cos, Sin, Tan};
+    fn fraction(t: &Term, seen: &mut bool) -> Option<(Term, Term)> {
+        Some(match t {
+            Term::Fn(Tan, u) if u.len() == 1 => {
+                *seen = true;
+                (call(Sin, u.clone()), call(Cos, u.clone()))
+            }
+            Term::Add(v) => {
+                let parts = v.iter().map(|t| fraction(t, seen)).collect::<Option<Vec<_>>>()?;
+                let mut dens: Vec<Term> = Vec::new();
+                for (_, d) in &parts {
+                    if !d.is_one() && !dens.contains(d) {
+                        dens.push(d.clone());
+                    }
+                }
+                if dens.len() > 4 {
+                    return None;
+                }
+                let up = parts.into_iter().map(|(u, d)| mul(dens.iter().filter(|x| **x != d).cloned().chain([u]).collect())).collect();
+                (add(up), mul(dens))
+            }
+            Term::Mul(v) => {
+                let (up, down): (Vec<_>, Vec<_>) = v.iter().map(|t| fraction(t, seen)).collect::<Option<Vec<_>>>()?.into_iter().unzip();
+                (mul(up), mul(down))
+            }
+            Term::Pow(b, e) => match e.as_rat().and_then(crate::exact::num::as_int).and_then(|k| i64::try_from(&k).ok()).filter(|k| k.abs() <= 6) {
+                Some(k) => {
+                    let (u, d) = fraction(b, seen)?;
+                    let (u, d) = if k < 0 { (d, u) } else { (u, d) };
+                    (pow(u, Term::int(k.abs())), pow(d, Term::int(k.abs())))
+                }
+                None => (t.clone(), Term::one()),
+            },
+            t => (t.clone(), Term::one()),
+        })
+    }
+    let mut seen = false;
+    let found = fraction(t, &mut seen)?;
+    seen.then_some(found)
 }
 
 /// 分母を払うと 0 になるか（$\frac1{1+ik}+\frac1{1-ik}=\frac2{1+k^2}$。$i^2=-1$ は展開が使う）
@@ -873,6 +981,7 @@ fn continuous(e: &Expr, var: &str) -> bool {
 fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)> {
     let mut step = 0;
     let mut real = 0;
+    let mut small = 0;
     free.iter()
         .map(|n| {
             let v = if whole.contains(n) {
@@ -881,7 +990,9 @@ fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)>
                 let at = if k < 6 { step } else { whole.len() + 1 - step };
                 (at * (k % 6 / 2 + 1) + k % 3) as f64
             } else if matches!(n.as_str(), "q" | "alpha" | "beta" | "gamma" | "nu") {
-                [0.5, 0.3, 0.7, 0.2, 0.9, 0.4][k % 6]
+                // α と β に同じ値を入れない（∫_α^β の両辺が、いつも 0 になる）
+                small += 1;
+                [0.5, 0.3, 0.7, 0.2, 0.9, 0.4][(k + small - 1) % 6]
             } else {
                 real += 1;
                 [0.7, 1.3, 2.1, 0.4, 3.2, 1.9][(k + real - 1) % 6] + 0.1 * real as f64

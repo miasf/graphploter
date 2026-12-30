@@ -285,6 +285,31 @@ impl Parser<'_> {
         Ok(Some(Expr::Op { op: "at".into(), args: vec![d, v, at] }))
     }
 
+    /// 決めた関数の合成の値 $(g\circ f)(x)$ は、$g(f(x))$ と同じ式に。集合の像 $(g\circ f)(A)$ と、関数でない名前（行列・関係・測度）の ∘ は、そのまま
+    pub(super) fn composed_at(&mut self, e: &Expr) -> Result<Option<Expr>, ParseError> {
+        fn only_functions(e: &Expr) -> bool {
+            match e {
+                Expr::Var(n) => crate::expand::function_arity(n).is_some(),
+                Expr::Op { op, args } if op == "compose" => args.iter().all(only_functions),
+                _ => false,
+            }
+        }
+        if *self.peek() != Tok::LParen || !matches!(e, Expr::Op { op, .. } if op == "compose") || !only_functions(e) {
+            return Ok(None);
+        }
+        let from = self.i;
+        self.next();
+        let at = self.expr()?;
+        let v = Expr::Var("#c".into());
+        let whole = self.group_at(e, &v).filter(|_| *self.peek() == Tok::RParen && !matches!(&at, Expr::Var(a) if crate::expand::is_set_name(a)));
+        let Some(whole) = whole else {
+            self.i = from;
+            return Ok(None);
+        };
+        self.next();
+        Ok(Some(whole.substitute(&|n| (n == "#c").then(|| at.clone()))))
+    }
+
     /// 関数の式 `e` に x を当てはめた式（関数の名前・合成・四則・数だけ）。ほかの形は None
     fn group_at(&self, e: &Expr, x: &Expr) -> Option<Expr> {
         Some(match e {

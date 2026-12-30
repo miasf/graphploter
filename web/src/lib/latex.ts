@@ -1199,11 +1199,71 @@ function boxPower(toks: Token[], k: number, before: Token[]): { toks: Token[]; n
   return { toks: outToks, next: j + (braced ? 4 : 2) }
 }
 
+/** 中身の無い集合の括弧 `\\{\\}`・`\\left\\{\\right\\}` は空集合 */
+function emptyBraces(toks: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const sized = toks[k] === '\\left'
+    let j = sized ? k + 1 : k
+    if (toks[j] === '\\{' || toks[j] === '\\lbrace') {
+      do j++
+      while (SPACES.has(toks[j]))
+      if (sized && toks[j] === '\\right') j++
+      if (toks[j] === '\\}' || toks[j] === '\\rbrace') {
+        out.push('\\emptyset')
+        k = j
+        continue
+      }
+    }
+    out.push(toks[k])
+  }
+  return out
+}
+
+/** つなげると、計算エンジンの別の文字の名前になる 2 文字（m と u の積は μ でない） */
+const PAIR_NAMES = new Set(['mu', 'nu', 'pi', 'xi'])
+/** 積の 2 文字の間に入れる印。文では空白になる（`\,` は関数の引数を切るので、使わない: $\sin mu$ は $\sin(mu)$） */
+const APART = '\uE000'
+
+/**
+ * `\` の無い 2 文字の並び `mu`・`nu`・`pi`・`xi` は、どちらかがその行の ∀・∃・Σ・Π・∫ の文字なら、2 つの文字の積（$\int_0^vmu\,du$・$\sum_{i=1}^npi$）。
+ * 間に印を入れて、計算エンジンの μ・π と分ける。どちらも行の外の文字なら、打ちかけの名前（`2pi`）のまま
+ */
+function boundPairs(toks: Token[]): Token[] {
+  const letter = (t: Token | undefined) => /^[a-zA-Z]$/.test(t ?? '')
+  // 2 文字だけの並び（後ろの微分 du は、並びに入れない）
+  const pair = (k: number) => {
+    if (!PAIR_NAMES.has((toks[k] ?? '') + (toks[k + 1] ?? '')) || (letter(toks[k - 1]) && !['^', '_', '\\mathrm'].includes(toks[k - 2] ?? ''))) return false
+    return !letter(toks[k + 2]) || (toks[k + 2] === 'd' && letter(toks[k + 3]) && !letter(toks[k + 4]))
+  }
+  if (!toks.some((_, k) => pair(k))) return toks
+  const bound = new Set<Token>()
+  const integral = toks.some((t) => /^\\(?:|i|ii|o)int$/.test(t))
+  toks.forEach((t, k) => {
+    if (t === '\\forall' || t === '\\exists') {
+      for (let j = k + 1; letter(toks[j]) || toks[j] === ',' || toks[j] === '!'; j++) if (letter(toks[j])) bound.add(toks[j])
+    } else if ((t === '\\sum' || t === '\\prod') && toks[k + 1] === '_' && toks[k + 2] === '{' && letter(toks[k + 3])) bound.add(toks[k + 3])
+    else if (integral && t === 'd') {
+      // dx・\\mathrm{d}x
+      const at = toks[k + 1] === '}' ? k + 2 : k + 1
+      if (letter(toks[at]) && !letter(toks[at + 1])) bound.add(toks[at])
+    }
+  })
+  const open: Token[] = []
+  return toks.flatMap((t, k) => {
+    if (t === '{') open.push(toks[k - 1] ?? '')
+    else if (t === '}') open.pop()
+    const named = open.some((o) => o === '_' || /^\\(?:operatorname|mathrm|text|textrm|mathbf|mathit)$/.test(o))
+    return pair(k) && !named && (bound.has(t) || bound.has(toks[k + 1])) ? [t, APART] : [t]
+  })
+}
+
 /**
  * `\` の無い `l` と `n` の並びは、番号の積 $l\cdot n$（$e^{-2\pi i(km+ln)/N}$）。計算エンジンの文では `ln` が対数の名前なので、間に · を入れる。
  * 対数の打ちかけ（後ろに引数がある `ln(x)`・`ln x`）と、立体の名前・添字の中（`\operatorname{ln}`・`a_{ln}`）は、そのまま
  */
-function letterProducts(toks: Token[]): Token[] {
+function letterProducts(src: Token[]): Token[] {
+  const toks = boundPairs(emptyBraces(src))
   if (!toks.some((t, k) => t === 'l' && toks[k + 1] === 'n')) return toks
   const open: Token[] = []
   return toks.flatMap((t, k) => {
@@ -1953,6 +2013,9 @@ class Converter {
     if (script === '_') {
       // ℕ₀（0 から始まる自然数。ℕ は 1 からなので、整数と [0, ∞) の共通部分）
       if (c === 'N' && sub.length === 1 && sub[0] === '0') return '(ℤ∩[0,∞))'
+      // ℝ_+・ℤ_+ は、上付きの ℝ⁺ と同じ正の数
+      if (c !== 'C' && sub.length === 1 && sub[0] === '+') return range('(', '0', '∞', ')')
+      if (c !== 'C' && sub.length === 1 && sub[0] === '-') return range('(', '-∞', '0', ')')
       const rel = SYMBOLS[sub[0]?.slice(1) ?? ''] ?? sub[0]
       const rest = sub.length > 1 && c !== 'C' ? new Converter(sub.slice(1)).run() : ''
       if (rest !== '' && ['<', '>', '<=', '>='].includes(rel)) {
@@ -2011,6 +2074,12 @@ class Converter {
       return ` nCr((${pre})+(${r})-1,${r}) `
     }
     if (!/^[tT⊤⊺]$/.test(pre)) return null
+    // 括弧の式の転置 {}^t(AB)
+    const group = bracketSpan(this.toks, this.i, ['('])
+    if (group) {
+      this.i = group.next
+      return ` (${new Converter(group.inner).run().trim()})^(T) `
+    }
     const saved = this.out
     this.out = ''
     try {
@@ -3202,6 +3271,10 @@ class Converter {
       return
     }
     // 貼り付けた LaTeX の (f*g)(x) は、教科書では畳み込み（掛け算は f(x)g(x)・(fg)(x) と書く）。打った * は \\cdot になる
+    if (t === APART) {
+      this.out += ' '
+      return
+    }
     if (t === '*' && /^[A-Za-z]$/.test(this.toks[this.i - 2] ?? '') && this.toks[this.i - 3] === '(' && /^[A-Za-z]$/.test(this.peek() ?? '') && this.toks[this.i + 1] === ')' && this.toks[this.i + 2] === '(') {
       this.out += ' ⊛ '
       return
@@ -3754,13 +3827,14 @@ class Converter {
         return
       case 'underbrace':
       case 'overbrace': {
-        // 中身だけ読む（下・上の注釈は捨てる）
+        // 中身だけ読む（下・上の注釈は捨てる）。同じ項を並べた 1+1+⋯+1・x⋅x⋯x・11⋯1 は、注釈の個数だけ
         const body = this.arg()
+        let copies: string | null = null
         if (this.peek() === '_' || this.peek() === '^') {
           this.i++
-          this.rawTokens()
+          copies = repeatedCopies(body, this.rawTokens())
         }
-        this.out += `(${body})`
+        this.out += copies ?? `(${body})`
         return
       }
       case 'operatorname':
@@ -14519,6 +14593,93 @@ function listedValues(toks: Token[], inSet: boolean): Token[] {
 }
 
 /**
+ * 個数つきの波括弧 \underbrace{1+1+\cdots+1}_{n}・\underbrace{x\cdot x\cdots x}_{n\text{ 個}}・\underbrace{11\cdots1}_{n}。
+ * 項がどれも同じなら n・t、tⁿ、同じ数字を n 個並べた数。注釈が個数の式でないとき・項が違うときは null（注釈は捨てる）
+ */
+function repeatedCopies(body: string, label: Token[]): string | null {
+  const flat = body.replace(/\s+/g, '')
+  if (flat.split('…').length !== 2) return null
+  const count: Token[] = []
+  for (let k = 0; k < label.length; k++) {
+    if (['\\text', '\\mathrm', '\\textrm'].includes(label[k]) && label[k + 1] === '{') k = closingBrace(label, k + 1)
+    else if (!SPACES.has(label[k])) count.push(label[k])
+  }
+  const n = count.join('')
+  if (!/^(?:\d*[a-zA-Z]|\d+)(?:[+-]\d+)?$/.test(n)) return null
+  const digits = /^(\d)\1*…\1+$/.exec(flat)
+  if (digits) return digits[1] === '0' ? null : `(${digits[1]}*(10^(${n})-1)/9)`
+  for (const sign of ['+', '*']) {
+    const terms: string[] = []
+    let depth = 0
+    let from = 0
+    // 「x*x…x」は「x*x*…*x」と同じ
+    const row = sign === '*' ? flat.replace(/\*?…\*?/, '*…*') : flat
+    for (let k = 0; k <= row.length; k++) {
+      if (/[([⦃]/.test(row[k] ?? '')) depth++
+      else if (/[)\]⦄]/.test(row[k] ?? '')) depth--
+      if (k === row.length || (depth === 0 && row[k] === sign)) {
+        terms.push(row.slice(from, k))
+        from = k + 1
+      }
+    }
+    const own = terms.filter((t) => t !== '…')
+    if (own.length + 1 !== terms.length || own.length < 2 || own[0] === '' || own.some((t) => t !== own[0])) continue
+    return sign === '+' ? `((${n})*(${own[0]}))` : `((${own[0]})^(${n}))`
+  }
+  return null
+}
+
+/** かっこの式の高階の導関数 (e^{2x})^{(3)}・(\sin x)^{(n)} を、(e^{2x}) に ' を 3 つ付けた形・\frac{d^n}{dx^n}(\sin x) に。文字を含まない括弧・組は今までどおり */
+function bracketDerivatives(toks: Token[]): Token[] {
+  for (let p = toks.indexOf('^'); p >= 0; p = toks.indexOf('^', p + 1)) {
+    if (toks[p - 1] !== ')' || toks[p + 1] !== '{' || toks[p + 2] !== '(') continue
+    const close = closingBrace(toks, p + 1)
+    if (close < 0 || toks[close - 1] !== ')') continue
+    const order = toks.slice(p + 3, close - 1).filter((t) => !SPACES.has(t)).join('')
+    if (!/^(?:[1-9]|[nkm](?:[+-]\d)?)$/.test(order)) continue
+    let depth = 0
+    let open = p - 1
+    for (; open >= 0; open--) {
+      if (toks[open] === ')') depth++
+      else if (toks[open] === '(' && --depth === 0) break
+    }
+    if (open < 0) continue
+    const inner = toks.slice(open + 1, p - 1)
+    if (inner.includes(',')) continue
+    const letter = ['x', 't', 'z', '\\theta'].find((v) => inner.includes(v))
+    const first = toks[open - 1] === '\\left' ? open - 1 : open
+    let before = first - 1
+    while (SPACES.has(toks[before] ?? '')) before--
+    // 関数の名前・括弧の後（f(x)^{(n)}・\sin(x)^{(n)}）は、別の書き方
+    if (letter === undefined || !/^(?:|[=<>+\-,;{(\d]|\\(?:cdot|times|ne|le|ge|quad|land|lor|Rightarrow|Leftrightarrow|iff|implies))$/.test(toks[before] ?? '')) continue
+    const group = toks.slice(first, p)
+    const made = /^\d$/.test(order) ? [...group, ...Array<Token>(Number(order)).fill("'")] : [...tokenize(`\\frac{d^{${order}}}{d${letter}^{${order}}}`), ...group]
+    toks = [...toks.slice(0, first), ...made, ...toks.slice(close + 1)]
+    p = first + made.length - 1
+  }
+  return toks
+}
+
+/** toks[start..eq) の、いちばん外の量化（∀x,y∈ℤ・∃x∈{0,1}・∀n≥1・∀x）の範囲の後。カンマの後から始まる「y∈ℤ …」も、範囲の後 */
+function afterQuantifiers(toks: Token[], start: number, eq: number): number {
+  let depth = 0
+  for (let k = start; k < eq; k++) {
+    const t = toks[k]
+    if (['(', '[', '{', '\\{'].includes(t)) depth++
+    else if ([')', ']', '}', '\\}'].includes(t)) depth--
+    if (depth !== 0) continue
+    let end: number | null = null
+    if (t === '\\in') end = setRangeEnd(toks, k + 1, true)?.end ?? null
+    else if (t === '\\forall' || t === '\\exists' || t === '\\nexists') end = comparedRange(toks, k + 1)?.end ?? bareHead(toks, k + 1)
+    if (end !== null && end > k && end < eq) {
+      start = end
+      k = end - 1
+    }
+  }
+  return start
+}
+
+/**
  * 合同式 `a\equiv b\pmod{n}` を、行の中・集合の条件の中のどこでも `mod((a)-(b),n)=0` にする（J13。集合の中で「括弧が閉じていません」だった）。
  * かたまりの始まりは、同じ深さの区切り（`,`・`\mid`・`\land`・`\lor`・開き括弧）の後
  */
@@ -14576,6 +14737,10 @@ function pmodItems(toks: Token[]): Token[] {
       end = q + 1
     }
     if (eq < 0 || n.length === 0) return toks
+    const body = afterQuantifiers(toks, start, eq)
+    // 範囲のすぐ後に書いた合同式は、区切りを足して範囲と分ける（\ge1 の後の m を、範囲の続きと読まない）
+    const cut = body > start && !toks.slice(body, eq).find((t) => !SPACES.has(t))?.match(/^[,:]$/)
+    start = body
     // 桁をそろえる & は ≡ の前に書く
     let a = toks.slice(start, eq).filter((t) => t !== '&')
     // 否定の付いた合同式（合同でない）は、割った余りが 0 でない
@@ -14583,7 +14748,7 @@ function pmodItems(toks: Token[]): Token[] {
     const denied = a.at(-1) === '\\not'
     if (denied) a = a.slice(0, -1)
     const b = toks.slice(eq + 1, p)
-    toks = [...toks.slice(0, start), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', denied ? '\\ne' : '=', '0', ...toks.slice(end)]
+    toks = [...toks.slice(0, start), ...(cut ? [','] : []), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', denied ? '\\ne' : '=', '0', ...toks.slice(end)]
     p = toks.indexOf('\\pmod')
   }
   return toks
@@ -14738,6 +14903,7 @@ function arithmeticSymbols(toks: Token[]): Token[] {
 function rowAbbreviations(toks: Token[]): Token[] {
   if (toks.includes('\\pi') || toks.includes(')')) toks = arithmeticSymbols(toks)
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
+  if (toks.includes(')')) toks = bracketDerivatives(toks)
   if (toks.includes('\\prod')) toks = productsOfSets(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）
   if (toks.includes(')') && !toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall')) {

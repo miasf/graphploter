@@ -15,6 +15,7 @@
 //! | $\overline{\mathbb Q\times\mathbb Z}$ | $\mathbb R\times\mathbb Z$（閉包の直積） |
 //! | $\{p/q\mid\dots,\gcd(p,q)=1\}$ | $p,q\in\mathbb Z$ を足す |
 //! | $\{(\cos t,\sin t)\mid\dots\}\setminus\{(1,0)\}$ | 条件に $(\cos t,\sin t)\ne(1,0)$ を足す |
+//! | $2^A$（$A$ は波括弧の集合） | 冪集合 $\mathcal P(A)$ |
 //! | $d(x,A)$（$A$ は集合） | 距離 $\operatorname{dist}(x,A)$ |
 //! | $X\sim B(10,0.3)$（1 つ目が自然数、2 つ目が 1 以下） | 二項分布 |
 
@@ -291,11 +292,41 @@ fn after_group(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, Stri
     }
 }
 
+/// 両辺が区間の等式 $(0,\infty)=(0,\infty)$・$(0,1]\ne(0,1)$ は、点の等式でなく集合の等式（左の丸括弧が点と読まれないよう、ℝ との共通部分に）
+fn equal_intervals(text: &str) -> Option<String> {
+    use crate::views::set_of_sets::{interval, outside};
+    let t = text.trim();
+    let signs = outside(t, |c| matches!(c, '=' | '≠'));
+    let [(at, sign)] = signs.as_slice() else { return None };
+    let (l, r) = (t[..*at].trim(), t[at + sign.len_utf8()..].trim());
+    (l.starts_with('(') && interval(l) && (interval(r) || crate::views::matching(&r.chars().collect::<Vec<_>>(), 0).is_some_and(|e| e + 1 == r.chars().count()) && r.starts_with('('))).then(|| format!("{l}∩ℝ{sign}{r}"))
+}
+
+/// 冪集合の $2^A$（$A$ は波括弧で書いた集合か、そう決めた名前。リスト $A=[1,2]$ の $2^A$ は、成分ごとの累乗のまま）
+fn all_subsets(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
+    let (Some(Tok::Num(two)), Some(Tok::Caret), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2)) else { return None };
+    // 積 3·2^A・x 2^A の中は、数の累乗のつもりかもしれない
+    if *two != 2.0 || matches!(k.checked_sub(1).and_then(|j| s.tok(j)), Some(Tok::Num(_) | Tok::Var(_) | Tok::Star | Tok::Slash | Tok::Caret | Tok::RParen)) {
+        return None;
+    }
+    let end = s.close(k + 2)?;
+    let set = s.chars(s.end(k + 2), s.start(end)).trim().to_string();
+    let braces = |t: &str| crate::views::set_of_sets::braced(crate::views::set_of_sets::bare(t.trim())).is_some() || t.trim() == "∅";
+    let named = || {
+        let name = crate::views::set_of_sets::name_of(&set)?;
+        sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(h, r)| crate::views::set_of_sets::name_of(h).as_deref() == Some(name.as_str()) && braces(r)).then_some(())
+    };
+    (braces(&set) || named().is_some()).then(|| (end + 1, format!(" {{cal_P}} ({set}) "), "集合 A の 2^A は、A の部分集合全部の集合（冪集合）".into()))
+}
+
 /// 字句 `k` からの略した 1 つ（終わりの字句の次と、文と、注）
 fn short(s: &Scan, k: usize, sheet: &Sheet) -> Option<(usize, String, String)> {
     let opened = matches!(s.tok(k), Some(Tok::Sym('⦃')));
     let found = after_group(s, k, sheet).or_else(|| extremum(s, k, sheet)).or_else(|| without_points(s, k, sheet)).or_else(|| if opened { whole(s, k, sheet).or_else(|| nested(s, k, sheet)) } else { None });
     if let Some(found) = found {
+        return Some(found);
+    }
+    if let Some(found) = all_subsets(s, k, sheet) {
         return Some(found);
     }
     let name = var(s.tok(k))?;
@@ -407,12 +438,15 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(inner) = wrapped.filter(|r| !crate::views::set_of_sets::outside(r, |c| c == '∣').is_empty() && crate::views::set_of_sets::outside(r, |c| c == ',').is_empty()) {
         text = inner.trim().to_string();
     }
+    if let Some(new) = equal_intervals(&text) {
+        return Ok(Some(new));
+    }
     if line.contains("@int") {
         if let Some(new) = integrands(&text, &[], sheet, notes) {
             text = new;
         }
     }
-    let marks = ["'", "D_(", "D^(", "{frak_", "{Ln}", "{frac}", "{Vol}", "{Tr}", "E[", "^(t)", "^(H)", "∼B(", "]^(", "⦄'", "⦄ '", ")^(", ") ^(", "d(", "supof(", "infof(", "maxof(", "minof(", "∖⦃", "∖ ⦃", "gcd", "@forall(", "conj(", "@cl("];
+    let marks = ["'", "D_(", "D^(", "{frak_", "{Ln}", "{frac}", "{Vol}", "{Tr}", "E[", "^(t)", "^(H)", "∼B(", "]^(", "⦄'", "⦄ '", "2^(", ")^(", ") ^(", "d(", "supof(", "infof(", "maxof(", "minof(", "∖⦃", "∖ ⦃", "gcd", "@forall(", "conj(", "@cl("];
     if marks.iter().any(|m| text.contains(m)) {
         if let Some(s) = Scan::new(&text) {
             let (mut out, mut from, mut k) = (String::new(), 0, 0);

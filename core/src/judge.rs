@@ -40,6 +40,7 @@ pub(crate) mod holes;
 mod logarithms;
 mod monotone;
 mod presburger;
+pub(crate) mod peaks;
 mod pierced;
 mod powers;
 mod primes;
@@ -765,6 +766,13 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     })
                     // 番号を動く文字のある、べきの恒等式
                     .or_else(|| formulas::counted(f, params).then(|| Answer::Known(true, Vec::new())))
+                    // 1 変数の不等式は、差の下限を臨界点と端で
+                    .or_else(|| {
+                        crate::expand::isolated(|| peaks::shown(f, params)).then(|| {
+                            crate::expand::add_note("両辺の差の下限を、導関数の零点と端での値から求めました");
+                            Answer::Known(true, Vec::new())
+                        })
+                    })
                     // 素数を動く文は、余りの類で
                     .or_else(|| {
                         let t = crate::expand::isolated(|| primes::decide(f, params))?;

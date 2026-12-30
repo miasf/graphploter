@@ -19,6 +19,7 @@ use crate::views::{matching, split_outside, unwritten};
 
 const RATIO: &str = "漸化式の特性方程式の、絶対値がいちばん大きい根から求めた極限です";
 const SERIES: &str = "漸化式から、和の満たす 1 次方程式（母関数）を解いた値です";
+const MOVED: &str = "極限が L なら L = f(L)（f は漸化式の右辺で、L で連続）のはずですが、書いた値 L（左辺）と f(L)（右辺）が違います";
 const FIXED: &str = "右辺は漸化式の不動点（L = f(L)）で、そのまわりで f の傾きの大きさが 1 より小さく、項がそこへ入るので、極限はこの値です";
 
 /// 漸化式 $a_{v+left}=$ 右辺（一覧に 1 行だけ）と、同じ行の初項
@@ -369,7 +370,7 @@ fn series(body: &Expr, n: &str, from: i64, line_of: &str, sheet: &Sheet) -> Opti
 }
 
 /// 不動点の極限の等式か
-fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Option<String> {
+fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Option<(String, String, &'static str)> {
     let Expr::Index { name, index } = body else { return None };
     shift(index, n)?;
     let s = step(name, line_of, sheet)?;
@@ -392,6 +393,12 @@ fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Opt
     };
     let to = value(&own(&limit)?, 0.0)?;
     let (go, slope) = (own(&f)?, own(&crate::diff::diff(&f, "ξ").ok()?)?);
+    // 極限が L なら、L で連続な f では L = f(L)。L のまわりで傾きが有限なら、f は L で連続
+    let near = 1e-3 * (1.0 + to.abs());
+    let steady = matches!(slope.eval_interval(&[Interval::new(to - near, to + near)]), Range::Known(i) if i.lo.is_finite() && i.hi.is_finite());
+    if let Some(next) = value(&go, to).filter(|v| steady && (v - to).abs() > 1e-6 * (1.0 + to.abs())) {
+        return Some((name.clone(), format!("({right})=({next:.12})"), MOVED));
+    }
     // L を囲み、傾きの大きさが 1 より小さい区間
     let room = [1.0, 0.3, 0.1, 0.03, 0.01, 1e-3].map(|w| w * (1.0 + to.abs())).into_iter().find(|w| match slope.eval_interval(&[Interval::new(to - w, to + w)]) {
         Range::Known(i) => i.lo > -0.999 && i.hi < 0.999,
@@ -406,7 +413,7 @@ fn fixed(body: &Expr, n: &str, right: &str, line_of: &str, sheet: &Sheet) -> Opt
         return None;
     }
     let same = Formula::Chain(Chain { exprs: vec![at, limit], rels: vec![Rel::Eq], pos: vec![0; 2] });
-    (crate::expand::isolated(|| crate::belongs::holds(&same, sheet.params)) == Some(true)).then(|| name.clone())
+    (crate::expand::isolated(|| crate::belongs::holds(&same, sheet.params)) == Some(true)).then(|| (name.clone(), format!("({right})=({right})"), FIXED))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -456,8 +463,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     } else if let Some((value, name)) = ratio(&body, n, line, sheet) {
         (name, format!("{value}{after}"), RATIO)
     } else if let Some(right) = after.strip_prefix('=').map(str::trim).filter(|r| !r.contains(['=', '<', '>', '≤', '≥', '≠', '@'])) {
-        let Some(name) = fixed(&body, n, right, line, sheet) else { return Ok(None) };
-        (name, format!("({right})=({right})"), FIXED)
+        let Some(found) = fixed(&body, n, right, line, sheet) else { return Ok(None) };
+        found
     } else {
         return Ok(None);
     };

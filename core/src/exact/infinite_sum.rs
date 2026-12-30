@@ -42,7 +42,7 @@ fn words(q: &Rat) -> u64 {
     ((q.numerator().unsigned_abs().bit_len() + q.denominator().bit_len()) / 64) as u64 + 1
 }
 
-pub(super) fn has(t: &Term, x: &str) -> bool {
+pub(crate) fn has(t: &Term, x: &str) -> bool {
     match t {
         Term::Sym(s) => s == x,
         Term::Num(_) | Term::Atom(_) => false,
@@ -381,6 +381,33 @@ fn starts_at_zero_power(t: &Term, k: &str, lo: &Int) -> bool {
     }
 }
 
+/// $\sum c\lfloor qr^k\rfloor$（$q\ge0$・$0<r<1$）は、$qr^k<1$ になった先が全部 0 の、有限個の和（$n!$ の素因数の数 $\sum\lfloor n/p^k\rfloor$）
+fn whole_parts(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
+    let (c, step) = match t {
+        Term::Mul(v) => {
+            let (own, front): (Vec<Term>, Vec<Term>) = v.iter().cloned().partition(|f| has(f, k));
+            let [step] = own.as_slice() else { return Ok(None) };
+            (mul(front), step.clone())
+        }
+        t => (Term::one(), t.clone()),
+    };
+    let Term::Fn(Func::Floor, u) = &step else { return Ok(None) };
+    let [u] = u.as_slice() else { return Ok(None) };
+    let (q, r, rest) = split_geometric(u, k);
+    let (Some(q), Some(r)) = (q.as_rat().cloned(), r.as_rat().cloned()) else { return Ok(None) };
+    if !rest.is_one() || q < Rat::ZERO || r <= Rat::ZERO || r >= Rat::ONE || *lo < Int::ZERO {
+        return Ok(None);
+    }
+    let Term::Num(mut now) = mul(vec![Term::Num(q), pow(Term::Num(r.clone()), Term::Num(Rat::from(lo.clone())))]) else { return Ok(None) };
+    let mut total = Int::ZERO;
+    while now >= Rat::ONE {
+        tick(words(&now))?;
+        total += now.floor();
+        now *= r.clone();
+    }
+    Ok(Some(mul(vec![c, Term::Num(Rat::from(total))])))
+}
+
 /// $\sum_{k \ge lo}^{\infty} t$
 pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     // 項が 0（Σ 0・Σ 0·k・スライダーが 0 の Σ a/k² など）なら和は 0（#261。係数 0 のまま残りの有理関数の和にすると「発散します」と言ってしまう）
@@ -391,6 +418,9 @@ pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
         let first = super::diff::subst_checked(t, k, &Term::Num(Rat::from(lo.clone()))).map_err(|()| nf("はじめの項の値が決まりません"))?;
         let next = lo + Int::ONE;
         return Ok(add(vec![first, infinite_sum(t, k, &next)?]));
+    }
+    if let Some(v) = whole_parts(t, k, lo)? {
+        return Ok(v);
     }
     if let Some(v) = super::series_methods::closed(t, k, lo) {
         return v;

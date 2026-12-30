@@ -105,9 +105,72 @@ fn one_sided_at(t: &Term, x: &str, map: &Map, depth: usize) -> Result<Lim, Stop>
         Err(Stop::NotFound(r)) => r,
         other => return other,
     };
+    if let Some(s) = leading_exponential(&to_infinity(t, x, map), x) {
+        if let Ok(l) = by_series(&s, x, &Map::Infinite(1)).or_else(|_| super::gruntz::limit_inf(&s, x)) {
+            return Ok(l);
+        }
+    }
     match squeeze(t, x, map, depth) {
         Some(r) => r,
         None => Err(Stop::NotFound(reason)),
+    }
+}
+
+/// 和 $2^x+3^x$ の、いちばん大きい指数をくくり出した式 $3^x\left(1+\left(\frac23\right)^x\right)$（$x\to+\infty$。$(2^x+3^x)^{1/x}\to3$）。底は正の分数だけ。くくる所が無ければ None
+fn leading_exponential(t: &Term, x: &str) -> Option<Term> {
+    use super::num::Rat;
+    let all = |v: &[Term]| {
+        let new: Vec<Option<Term>> = v.iter().map(|a| leading_exponential(a, x)).collect();
+        new.iter().any(Option::is_some).then(|| new.into_iter().zip(v).map(|(n, o)| n.unwrap_or_else(|| o.clone())).collect::<Vec<_>>())
+    };
+    // 項 = 残り × 底^x
+    let split = |t: &Term| -> Option<(Rat, Vec<Term>)> {
+        let factors = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
+        let (mut base, mut rest) = (Rat::ONE, Vec::new());
+        for f in factors {
+            let k = match &f {
+                Term::Pow(b, e) if matches!(&**b, Term::Num(q) if *q > Rat::ZERO) => match &**e {
+                    Term::Sym(s) if s == x => 1,
+                    Term::Mul(v) => match v.as_slice() {
+                        [Term::Num(k), Term::Sym(s)] if s == x => i64::try_from(super::num::as_int(k)?).ok().filter(|k| k.abs() <= 64)?,
+                        _ => return None,
+                    },
+                    _ => return None,
+                },
+                _ => 0,
+            };
+            match (&f, k) {
+                (Term::Pow(b, _), k) if k != 0 => {
+                    let Term::Num(q) = &**b else { return None };
+                    for _ in 0..k.abs() {
+                        base = if k > 0 { base * q.clone() } else { base / q.clone() };
+                    }
+                }
+                _ => rest.push(f),
+            }
+        }
+        Some((base, rest))
+    };
+    match t {
+        Term::Add(v) => {
+            let parts: Option<Vec<_>> = v.iter().map(split).collect();
+            if let Some(parts) = parts {
+                let top = parts.iter().map(|p| p.0.clone()).max()?;
+                if top != Rat::ONE {
+                    let power = |q: Rat| if q == Rat::ONE { Term::one() } else { pow(Term::Num(q), Term::Sym(x.into())) };
+                    let inner = parts.into_iter().map(|(b, rest)| mul(rest.into_iter().chain([power(b / top.clone())]).collect())).collect();
+                    return Some(mul(vec![power(top), add(inner)]));
+                }
+            }
+            all(v).map(add)
+        }
+        Term::Mul(v) => all(v).map(mul),
+        Term::Pow(b, e) => match (leading_exponential(b, x), leading_exponential(e, x)) {
+            (None, None) => None,
+            (p, q) => Some(pow(p.unwrap_or_else(|| (**b).clone()), q.unwrap_or_else(|| (**e).clone()))),
+        },
+        Term::Fn(f, v) => all(v).map(|v| super::term::call(*f, v)),
+        _ => None,
     }
 }
 

@@ -50,7 +50,7 @@ fn op(name: &str, args: Vec<Expr>) -> Expr {
 }
 
 impl Parser<'_> {
-    fn at(&self, k: usize) -> Option<&Tok> {
+    pub(super) fn at(&self, k: usize) -> Option<&Tok> {
         self.toks.get(k).map(|t| &t.tok)
     }
 
@@ -59,7 +59,7 @@ impl Parser<'_> {
     }
 
     /// 位置 k の `(` に合う閉じ括弧の位置
-    fn close_of(&self, k: usize) -> Option<usize> {
+    pub(super) fn close_of(&self, k: usize) -> Option<usize> {
         let mut depth = 0i32;
         for (j, t) in self.toks.iter().enumerate().skip(k) {
             match &t.tok {

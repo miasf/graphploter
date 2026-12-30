@@ -541,3 +541,165 @@ fn logarithms_of_quotients_after_integrals() {
         &["@forall(a∈(0,∞)) @forall(b∈(0,∞)) @int(x,a,b)(1/x)=ln(a/b)", "@forall(k∈ℝ) (sin(k x))'=cos(k x)"],
     );
 }
+
+/// 最大・最小と 1 変数の不等式は、臨界点と端での値で
+#[test]
+fn extremes_from_critical_points() {
+    check(
+        &[
+            "@max(x,0,∞) x e^(-x)=1/e",
+            "@max(x,-∞,∞) x e^(-x^2)=1/sqrt(2e)",
+            "@max(x,1,∞) ln(x)/x=1/e",
+            "@max(x,0,∞) x^2 e^(-x)=4/e^2",
+            "@min(x,-∞,∞) (e^x-2x)=2-2ln(2)",
+            "@forall(x∈[1,∞)) ln(x)/x<=1/e",
+            "@forall(x) x e^(-x^2)<=1/sqrt(2e)",
+            "@forall(x∈(0,∞)) ln(x)<=x-1",
+        ],
+        &["@max(x,-∞,∞) x e^(-x^2)=1/e", "@min(x,-∞,∞) (e^x-2x)=2", "@forall(x∈(0,∞)) ln(x)<=x-2", "@forall(x) x^3+1>=0"],
+    );
+    // 等号の成り立つ点がある不等式の < 。下限が −∞ の式
+    not_true(&["@forall(x) x e^(-x^2)<1/sqrt(2e)"]);
+    not_true(&["@forall(x∈[1,∞)) ln(x)/x<1/e"]);
+    not_true(&["@forall(x) x+3>=0"]);
+}
+
+/// ∀ を書かない級数の等式は、収束する範囲のどの x でも等しいか
+#[test]
+fn power_series_without_a_quantifier() {
+    for row in [
+        "sin(x)=@sum(n,0,∞) ((-1)^n x^(2n+1))/((2n+1)!)",
+        "@sum(n,0,∞) x^n=1/(1-x)",
+        "@sum(n,0,∞) (2x)^n=1/(1-2x)",
+        "@sum(n,0,∞) (-1)^n x^(2n)=1/(1+x^2)",
+        "ln(1+x)=@sum(n,1,∞) ((-1)^(n-1) x^n)/n",
+    ] {
+        judged(true, &[row]);
+    }
+    for row in ["sin(x)=@sum(n,0,∞) (x^(2n+1))/((2n+1)!)", "@sum(n,0,∞) x^n=1/(1+x)"] {
+        let k = kind(&[row]);
+        assert!(k.contains("恒等式としては偽"), "{row}\n  {k}");
+    }
+    // 片側が数だけの等式は、点を求める方程式
+    let k = kind(&["@sum(n,0,∞) x^n=2"]);
+    assert!(!k.contains("恒等式"), "{k}");
+}
+
+/// 行列の積 B(A)^T の右肩は、括弧の行列だけに付く。矢印で書いた写像の f(a)=f(b) は、数の等しさ
+#[test]
+fn transposed_factors_and_values_of_maps() {
+    let both = |s: &str| format!("@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) {s}");
+    let (yes, more, no) = (both("(AB)^(T)=(B)^(T) (A)^(T)"), both("(A+B)(A)^(T)=A A^(T)+B A^(T)"), both("(AB)^(T)=(A)^(T) (B)^(T)"));
+    check(&[&yes, &more, "@forall(A∈M_2(ℝ)) A(A)^(T)=A A^(T)"], &[&no]);
+    let map = |rule: &str| format!("@arrow f=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y={rule})⦄");
+    judged(true, &[&map("x^(3)"), "@forall(a) @forall(b) (f(a)=f(b)⇒a=b)"]);
+    judged(false, &[&map("x^(2)"), "@forall(a) @forall(b) (f(a)=f(b)⇒a=b)"]);
+    judged(true, &[&map("2x"), "@forall(x) @forall(y) f(x+y)=f(x)+f(y)"]);
+    judged(false, &[&map("2x+1"), "@forall(x) @forall(y) f(x+y)=f(x)+f(y)"]);
+    judged(true, &[&map("x^(2)"), "f([0,2])=[0,4]"]);
+}
+
+/// 解の並び x = 1, 2・複号と、∀ を書かない同値の答え
+#[test]
+fn lists_of_solutions_are_alternatives() {
+    for (good, bad) in [
+        ("@forall(x∈ℝ) (x^(2)-3x+2=0⇔x=1,2)", "@forall(x∈ℝ) (x^(2)-3x+2=0⇔x=1,3)"),
+        ("@forall(x∈ℝ) (x^(2)=4⇒x=±2)", "@forall(x∈ℝ) (x^(2)=4⇒x=±3)"),
+        ("x^(2)-3x+2=0⇔x=1,2", "x^(2)-3x+2=0⇔x=1,3"),
+        ("x+y=3∧x*y=2⇔(x,y)=(1,2),(2,1)", "x+y=3∧x*y=2⇔(x,y)=(1,2),(3,0)"),
+    ] {
+        assert!(kind(&[good]).contains("（真）"), "{good}: {}", kind(&[good]));
+        assert!(kind(&[bad]).contains("（偽）"), "{bad}: {}", kind(&[bad]));
+    }
+}
+
+/// 文字だけの公式。正しいものは式の計算で示し、偽の公式は別々の値の反例を出す
+#[test]
+fn formulas_in_letters_only() {
+    for (good, bad) in [
+        ("tan(a+b)=(tan(a)+tan(b))/(1-tan(a)tan(b))", "tan(a+b)=(tan(a)+tan(b))/(1+tan(a)tan(b))"),
+        ("1+(tan(theta))^(2)=1/(cos(theta))^(2)", "1+(tan(theta))^(2)=1/(sin(theta))^(2)"),
+        ("@int(x,{alpha},{beta})((x-{alpha})(x-{beta}))=-(({beta}-{alpha})^(3))/6", "@int(x,{alpha},{beta})((x-{alpha})(x-{beta}))=(({beta}-{alpha})^(3))/6"),
+        ("(a+b)^(2)=a^(2)+2a*b+b^(2)", "a^(2)+b^(2)=(a+b)^(2)"),
+    ] {
+        assert!(kind(&[good]).contains("成り立つ（真）"), "{good}: {}", kind(&[good]));
+        assert!(kind(&[bad]).contains("（偽）"), "{bad}: {}", kind(&[bad]));
+    }
+}
+
+/// 1 段の漸化式の一般項を、帰納法で。途中の番号で値が無くなる規則は「すべてで」と言わない
+#[test]
+fn general_terms_by_one_step() {
+    let told = |rule: &str, term: &str| kind(&[rule, term]);
+    for (rule, term) in [
+        ("a_(1)=1, a_(n+1)=(a_(n))/(a_(n)+1)", "a_(n)=1/n"),
+        ("a_(1)=2, a_(n+1)=2-1/(a_(n))", "a_(n)=(n+1)/n"),
+        ("a_(1)=1, a_(n+1)=(n)/(n+1)a_(n)", "a_(n)=1/n"),
+        ("a_(0)=1, a_(n+1)=2a_(n)+1", "a_(n)=2^(n+1)-1"),
+    ] {
+        assert!(told(rule, term).contains("どの番号でも同じ（真）"), "{rule} / {term}: {}", told(rule, term));
+    }
+    assert!(told("a_(1)=1, a_(n+1)=(a_(n))/(a_(n)+1)", "a_(n)=1/(n+1)").contains("違う数列"));
+    let hole = told("a_(1)=1, a_(n+1)=a_(n)(n-40)/(n-40)", "a_(n)=1");
+    assert!(!hole.contains("（真）"), "{hole}");
+}
+
+/// 合成の値 (g∘f)(x) は、∀・∃ の文の中でも g(f(x))
+#[test]
+fn composed_values_in_statements() {
+    let rows = |last: &'static str| ["f(x)=x+1", "g(x)=x^(2)", last];
+    judged(true, &rows("@forall(x∈ℝ) (g∘f)(x)=(x+1)^(2)"));
+    judged(false, &rows("@forall(x∈ℝ) (g∘f)(x)=(f∘g)(x)"));
+    judged(true, &rows("@exists(x∈ℝ) (g∘f)(x)=(f∘g)(x)"));
+    judged(false, &rows("@exists(x∈ℝ) (g∘f)(x)=-1"));
+}
+
+/// n 乗根の中の指数の和は、いちばん大きい底が決める。漸化式の極限は不動点だけ
+#[test]
+fn limits_by_the_largest_base_and_fixed_points() {
+    judged(true, &["@lim(n,∞) surd(2^(n)+3^(n),n)=3"]);
+    judged(false, &["@lim(n,∞) surd(2^(n)+3^(n),n)=5"]);
+    judged(true, &["@lim(x,∞) ln(2^(x)+5^(x))/x=ln(5)"]);
+    judged(true, &["@lim(x,-∞) (2^(x)+3^(x))^(1/x)=2"]);
+    judged(true, &["a_(1)=1, a_(n+1)=sqrt(2+a_(n))", "@lim(n,∞) a_(n)=2"]);
+    judged(false, &["a_(1)=1, a_(n+1)=sqrt(2+a_(n))", "@lim(n,∞) a_(n)=3"]);
+}
+
+/// 楕円の点から 2 つの焦点までの距離の和（根号の中が、正の式の完全平方）
+#[test]
+fn distances_to_the_foci() {
+    let curve = "P(t)=(5cos(t),3sin(t))";
+    judged(true, &[curve, "@forall(t∈ℝ) abs(P(t)-(-4,0))+abs(P(t)-(4,0))=10"]);
+    judged(false, &[curve, "@forall(t∈ℝ) abs(P(t)-(-4,0))+abs(P(t)-(4,0))=9"]);
+}
+
+/// 床関数の級数は有限個の和（100! の素因数 5 の数）
+#[test]
+fn whole_parts_of_a_geometric_sequence() {
+    judged(true, &["@sum(k,1,∞) floor((100)/(5^(k)))=24"]);
+    judged(false, &["@sum(k,1,∞) floor((100)/(5^(k)))=25"]);
+}
+
+/// 冪集合の 2^A と、両辺が区間の等式。リストの 2^A は成分ごとの累乗のまま
+#[test]
+fn power_sets_and_open_rays() {
+    judged(true, &["A=⦃1,2⦄", "2^(A)=⦃∅,⦃1⦄,⦃2⦄,⦃1,2⦄⦄"]);
+    judged(false, &["A=⦃1,2⦄", "2^(A)=⦃∅,⦃1⦄,⦃2⦄⦄"]);
+    judged(true, &["A=⦃1,2,3⦄", "abs(2^(A))=8"]);
+    judged(true, &["(0,∞)=(0,∞)"]);
+    judged(false, &["(0,∞)=[0,∞)"]);
+    judged(true, &["(0,1]=(0,1]"]);
+    judged(false, &["(0,1]=(0,1)"]);
+    assert_eq!(kind(&["A=[1,2]", "y=2^(A)x"]), "y = f(x, z) × 2");
+}
+
+/// 2 値のエントロピーの最大（導関数が対数の 1 次式）
+#[test]
+fn entropy_is_largest_at_one_half() {
+    let h = "H(p)=-p @logbase(2) p-(1-p)@logbase(2) (1-p)";
+    judged(true, &[h, "@forall(p∈(0,1)) H(p)<=1"]);
+    judged(true, &[h, "@max(p∈(0,1)) H(p)=1"]);
+    judged(false, &[h, "@max(p∈(0,1)) H(p)=2"]);
+    not_true(&[h, "@forall(p∈(0,1)) H(p)<1"]);
+    judged(true, &["@forall(x∈(0,∞)) x ln(x)>=-1/e"]);
+}

@@ -113,6 +113,14 @@ pub(super) fn gaps(e: &Expr, set: &SetE, params: &Params) -> Option<Vec<Expr>> {
     zeros(w.needs, set, params)
 }
 
+/// 文字 `var` の式が、`var` ≥ `from` のどの実数でも値を持つと示せるか
+pub(crate) fn defined_from(e: &Expr, var: &str, from: i64, params: &Params) -> bool {
+    let e = e.substitute(&|v| (v == var).then(|| Expr::Var(LETTER.into())));
+    let lo = if from < 0 { Expr::Neg(Box::new(Expr::Num(-from as f64))) } else { Expr::Num(from as f64) };
+    let set = SetE::Interval { lo, hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true };
+    gaps(&e, &set, params).is_some_and(|v| v.is_empty())
+}
+
 /// 数を入れた式の状態（決まらなければ None）
 pub(super) fn state_at(e: &Expr, at: &Expr, params: &Params) -> Option<State> {
     let e = e.substitute(&|v| (v == LETTER).then(|| at.clone()));

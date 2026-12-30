@@ -22,6 +22,7 @@ use std::fmt;
 
 mod lexed;
 
+mod answers;
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
 mod discrete;
@@ -2174,6 +2175,9 @@ impl Parser<'_> {
                 }
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 if let Some(value) = self.group_derivative(&e)? {
+                    return Ok(value);
+                }
+                if let Some(value) = self.composed_at(&e)? {
                     return Ok(value);
                 }
                 let e = self.derived(e)?;
@@ -4576,7 +4580,7 @@ impl Parser<'_> {
         let mut side = (false, false, false);
         let mut left: Option<(bool, bool)> = None;
         let mut depth = 0i32;
-        for t in &self.toks[self.i..] {
+        for (k, t) in self.toks.iter().enumerate().skip(self.i) {
             let tok = &t.tok;
             let ends = match tok {
                 Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') if depth == 0 => true,
@@ -4600,7 +4604,7 @@ impl Parser<'_> {
                 _ => {}
             }
             if depth == 0 {
-                let named = matches!(tok, Tok::Var(n) if !side.2 && crate::expand::is_set_name(n));
+                let named = matches!(tok, Tok::Var(n) if !side.2 && crate::expand::is_set_name(n) && !(crate::expand::arrow_defined(n) && self.takes_a_number(k + 1)));
                 let sign = matches!(tok, Tok::Sym('∩' | '∪' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | '⦃' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ'));
                 side = (side.0 || named || sign, !side.2 && matches!(tok, Tok::Sym('∅')), true);
             }
@@ -4611,6 +4615,16 @@ impl Parser<'_> {
             }
         }
         left.is_some_and(|(set, empty)| side.2 && (empty || side.1 || (set && side.0)))
+    }
+
+    /// 字句 `k` の括弧の中が、集合の名前・記号・区間の無い式か（矢印で書いた写像 f の f(a)・f(x + y) は数で、f(A)・f([0, 1]) は像）
+    fn takes_a_number(&self, k: usize) -> bool {
+        let Some(end) = self.close_of(k).filter(|_| self.at(k) == Some(&Tok::LParen)) else { return false };
+        self.toks[k + 1..end].iter().all(|t| match &t.tok {
+            Tok::Var(n) => !crate::expand::is_set_name(n) && !n.starts_with(|c: char| c.is_ascii_uppercase() || c == '{'),
+            Tok::LBracket | Tok::RBracket | Tok::Comma | Tok::Op(_) | Tok::Sym(_) => false,
+            _ => true,
+        })
     }
 
     /// 行の全体が「名前 = …」・「名前(…) = …」で、右辺の後に論理の記号が無いか
@@ -4845,7 +4859,7 @@ impl Parser<'_> {
                     };
                 }
                 // 端の開いた最小・最大を片側に持つ不等式は ∃・∀ に（文書 26 の SN13）
-                Ok(crate::expand::extremum::condition(&chain).unwrap_or(Formula::Chain(chain)))
+                self.answers(chain)
             }
             (_, Some('≠')) => {
                 self.next();

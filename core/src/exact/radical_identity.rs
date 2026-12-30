@@ -376,10 +376,23 @@ impl Field {
         out.mul(&Frac::of(self.var(Gen::Root(inner))?))
     }
 
-    /// 実数の文字のどの値でも正と、係数の符号だけで分かるか
+    /// 実数の文字のどの値でも正と、係数の符号と $\lvert\sin\rvert,\lvert\cos\rvert\le1$ だけで分かるか（$5+4\cos t$）
     fn positive(&self, p: &MPoly) -> bool {
         let mut sure = false;
+        // 定数の項から、符号の決まらない sin・cos の項の大きさを引いた残り
+        let mut spare = Rat::ZERO;
+        let waves = |e: &[u32]| e.iter().enumerate().all(|(k, d)| *d == 0 || matches!(self.gens[k], Gen::Sin(_) | Gen::Cos(_)));
         for (e, c) in &p.t {
+            if waves(e) {
+                if e.iter().all(|d| *d == 0) {
+                    spare = spare + c.clone();
+                } else if *c < Rat::ZERO {
+                    spare = spare + c.clone();
+                } else if e.iter().any(|d| d % 2 == 1) {
+                    spare = spare - c.clone();
+                }
+                continue;
+            }
             if *c <= Rat::ZERO {
                 return false;
             }
@@ -396,7 +409,7 @@ impl Field {
             }
             sure |= strict;
         }
-        sure
+        spare > Rat::ZERO || spare == Rat::ZERO && sure
     }
 
     fn term(&self, p: &MPoly) -> Term {
@@ -565,6 +578,12 @@ mod tests {
         let over = pow(r.clone(), Term::rat(-1, 2));
         assert!(zero(&add(vec![over.clone(), mul(vec![sq(u()), over]), neg(root(r.clone()))])));
         assert!(!zero(&add(vec![root(r), neg(Term::one())])));
+        // √((5cos t + 4)² + 9 sin²t) = 5 + 4cos t。4 + 5cos t は負にもなる
+        let c = call(Func::Cos, vec![u()]);
+        let line = |a: i64, b: i64| add(vec![Term::int(a), mul(vec![Term::int(b), c.clone()])]);
+        let far = add(vec![sq(line(4, 5)), mul(vec![Term::int(9), sq(call(Func::Sin, vec![u()]))])]);
+        assert!(zero(&add(vec![root(far), neg(line(5, 4))])));
+        assert!(!zero(&add(vec![root(sq(line(4, 5))), neg(line(4, 5))])));
         // √8 = 2√2
         assert!(zero(&add(vec![mul(vec![root(Term::int(8)), u()]), neg(mul(vec![Term::int(2), root(Term::int(2)), u()]))])));
     }

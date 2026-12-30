@@ -577,6 +577,14 @@ pub fn pow(b: Term, e: Term) -> Term {
             }
         }
         (Term::Pow(c, f), Term::Num(qe)) if num::as_int(qe).is_some() => return pow((**c).clone(), mul(vec![(**f).clone(), e.clone()])),
+        // (|u|³)^{2/3} = |u|²・|u³|^{2/3} = |u|²（底は負でない。どちらの指数も正の数）
+        (Term::Pow(c, f), Term::Num(qe)) if num::sign(qe) > 0 && matches!(&**c, Term::Fn(Func::Abs, _)) && matches!(&**f, Term::Num(q) if num::sign(q) > 0) => {
+            return pow((**c).clone(), mul(vec![(**f).clone(), e.clone()]));
+        }
+        (Term::Fn(Func::Abs, v), Term::Num(qe)) if num::sign(qe) > 0 && num::as_int(qe).is_none() && matches!(v.as_slice(), [Term::Pow(_, k)] if matches!(&**k, Term::Num(q) if num::sign(q) > 0 && num::as_int(q).is_some())) => {
+            let [Term::Pow(u, k)] = v.as_slice() else { unreachable!("上で形を確かめた") };
+            return pow(call(Func::Abs, vec![(**u).clone()]), mul(vec![(**k).clone(), e.clone()]));
+        }
         (Term::Pow(c, f), _) if is_positive_number(c) => return pow((**c).clone(), mul(vec![(**f).clone(), e.clone()])),
         (Term::Mul(v), Term::Num(qe)) if num::as_int(qe).is_some() => return mul(v.iter().map(|t| pow(t.clone(), e.clone())).collect()),
         (Term::Mul(v), _) => {

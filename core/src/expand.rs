@@ -15036,6 +15036,10 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
                     if nonzero.is_none() && k - a + j as i64 >= 256 {
                         return Ok(0.0);
                     }
+                    // 途中から 256 項以上ちょうど 0 が続いた後のあふれ（⌊100/5^k⌋ の 5^k）も、そこまでの和
+                    if nonzero.is_some_and(|n| k - a + j as i64 - n >= 256) {
+                        return Ok(s + comp);
+                    }
                     // 大きくなり続けて f64 であふれた（$\sum2^n$）
                     if t.is_infinite() && previous.abs() > 1e290 {
                         return Err("Σ の項が限りなく大きくなるので発散します".into());

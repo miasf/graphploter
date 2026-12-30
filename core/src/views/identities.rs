@@ -76,8 +76,79 @@ fn decided(e: &Expr, params: &crate::eval::Params) -> Zero {
     vanish::expr_with(e, params, &[]).map_or(Zero::Unknown, |(t, asm)| vanish::decide(&t, &asm, &[], params))
 }
 
+/// ∀ を書かない級数の等式 $\sin x=\sum_{n\ge0}\frac{(-1)^nx^{2n+1}}{(2n+1)!}$: Σ の収束する範囲のどの x でも等しいか。
+/// 範囲は項の比の極限から（[`crate::exact::power_series`]）、等しさは $\forall x\in I$ の文と同じ道で。数だけの側のある等式は、点を求める方程式
+fn series(row: &Row) -> Option<Scene> {
+    use crate::exact::term::{pow, split_coeff, Term};
+    use crate::parser::{Formula, Rel, SetE};
+    if !row.source.contains("@sum(") || !row.source.contains('∞') || row.source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈', '≡']) {
+        return None;
+    }
+    let (l, r) = row.source.split_once('=').filter(|(_, r)| !r.contains('='))?;
+    let names = crate::expand::names();
+    let [l, r] = [l, r].map(|s| crate::parser::parse_with(s.trim(), &names).ok());
+    let (l, r) = (l?, r?);
+    let free = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        v.retain(|v| !row.params.contains_key(v) && !crate::expand::is_defined(v));
+        v.sort();
+        v.dedup();
+        v
+    };
+    let letters = free(&l);
+    let ([x], true) = (letters.as_slice(), letters == free(&r)) else { return None };
+    let endless = |e: &Expr| match e {
+        Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && args[1].infinity_sign() == Some(1) => Some((var.clone(), args[0].clone(), (**body).clone())),
+        _ => None,
+    };
+    let (n, from, body) = match (endless(&l), endless(&r)) {
+        (Some(s), None) | (None, Some(s)) => s,
+        _ => return None,
+    };
+    let Expr::Num(from) = from else { return None };
+    let found = crate::exact::power_series::of_body(&body, &n, from as i64, x, row.params).filter(|f| !f.nowhere)?;
+    let e = |t: &Term| crate::judge::closed::expr(t);
+    let far = |s: f64| Expr::Num(s * f64::INFINITY);
+    let (range, said) = match &found.ratio {
+        None => (SetE::Interval { lo: far(-1.0), hi: far(1.0), lo_open: true, hi_open: true }, format!("どの {x} でも")),
+        Some(q) => {
+            // 比 q=c·x^m の端 |q|=1
+            let (c, rest) = split_coeff(q);
+            let m = match &rest {
+                t if *t == Term::Sym(x.clone()) => crate::exact::num::Rat::ONE,
+                Term::Pow(b, m) if **b == Term::Sym(x.clone()) => m.as_rat()?.clone(),
+                _ => return None,
+            };
+            let even = crate::exact::num::as_int(&m).and_then(|k| i64::try_from(k).ok()).filter(|k| *k > 0)? % 2 == 0;
+            let up = c.to_f64().value() > 0.0;
+            let size = if up { Term::Num(c) } else { crate::exact::term::neg(Term::Num(c)) };
+            let end = pow(size, crate::exact::term::neg(pow(Term::Num(m), Term::int(-1))));
+            let [plus, minus] = found.ends;
+            // q=1・q=−1 になる端
+            let [low, high] = if even { [if up { plus } else { minus }; 2] } else if up { [minus, plus] } else { [plus, minus] };
+            let range = SetE::Interval { lo: e(&crate::exact::term::neg(end.clone()))?, hi: e(&end)?, lo_open: !low, hi_open: !high };
+            (range, format!("Σ の収束する範囲（{}）のどの {x} でも", found.text))
+        }
+    };
+    let f = Formula::Quant { exists: false, var: x.clone(), range: Some(Box::new(range)), body: Box::new(Formula::Chain(crate::parser::Chain { exprs: vec![l, r], rels: vec![Rel::Eq], pos: vec![0; 2] })) };
+    let says = crate::expand::isolated(|| {
+        crate::limits_state::pointwise::judged(&f, row.params).or_else(|| (crate::judge::tried(&f, row.params) == Some(true)).then(|| "成り立つ（真）".to_string()))
+    })?;
+    if says.starts_with("成り立つ（真）") {
+        return Some(Scene::new(format!("成り立つ（真）。{said}等しい（恒等式）")));
+    }
+    if let Some(why) = says.strip_prefix("成り立たない（偽）。") {
+        crate::expand::add_note(&format!("恒等式としては偽: {}。図は、成り立つ点", why.trim_start_matches("反例: ")));
+    }
+    None
+}
+
 /// 真と示せた文。偽なら、注を足して None（図は今までの道が描く）
 pub(super) fn judged(row: &Row) -> Option<Scene> {
+    if let Some(s) = series(row) {
+        return Some(s);
+    }
     // d/dx ∫ f dx は、不定積分の定義から f
     let undone = |e: Expr| {
         e.rewrite(&|n| match n {

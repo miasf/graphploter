@@ -165,6 +165,18 @@ fn supremum(rel: Rel, e: &Expr, up: bool, range: &SetE, f: &Expr, c: &Expr, para
     found.map(|o| rel.accepts(o))
 }
 
+/// 2 つの数の式の大小を、式の計算で（$\ln e^{1/2}$・$\sqrt{1/2}\,e^{-1/2}=1/\sqrt{2e}$。示せなければ None）
+pub(crate) fn order_of_values(a: &Expr, b: &Expr, params: &Params) -> Option<std::cmp::Ordering> {
+    let defs = crate::expand::current_defs();
+    crate::exact::with_work_limit(crate::limits_state::eval::LIGHT_WORK, || {
+        let mut made = crate::exact::convert::Converter::new(&defs, params);
+        made.as_written = true;
+        let mut read = |e: &Expr| made.with_letters(&[], &[], e).ok();
+        sign(&read(a)?, &read(b)?)
+    })
+    .0
+}
+
 /// 2 つの厳密な数の大小（示せなければ None）
 fn sign(a: &crate::exact::term::Term, b: &crate::exact::term::Term) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering;
@@ -188,6 +200,16 @@ fn extreme(rel: Rel, e: &Expr, c: &Expr, params: &Params) -> Option<bool> {
     }
     if let Some(t) = supremum(rel, e, up, &range, &f, c, params) {
         return Some(t);
+    }
+    // 臨界点と端での値で。最大・最小は、その値を取る点があるときだけ
+    let named = match e {
+        Expr::Binder { op, .. } | Expr::Op { op, .. } => op.as_str(),
+        _ => "",
+    };
+    if let Some((order, taken)) = crate::expand::isolated(|| crate::judge::peaks::compare(up, POINT, Some(&range), &f, c, params)) {
+        if taken || matches!(named, "sup" | "inf" | "supof" | "infof") {
+            return Some(rel.accepts(order));
+        }
     }
     let says = |exists: bool, r: R| {
         let f = every(exists, POINT, range.clone(), relation(f.clone(), r, c.clone()));

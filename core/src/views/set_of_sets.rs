@@ -166,10 +166,18 @@ fn set_like(text: &str) -> bool {
     t == "∅" || braced(t).is_some() || interval(t) || !outside(t, |c| OPERATIONS.contains(&c) || "ℝℤℕℚℂᶜ".contains(c)).is_empty() || power(t).is_some() || super::families::alone(t).is_some()
 }
 
-/// 区間の書き方 [a, b]・[a, b)・(a, b]（丸括弧だけの組は点）
-fn interval(t: &str) -> bool {
-    let ends = matches!((t.chars().next(), t.chars().last()), (Some('['), Some(']' | ')')) | (Some('('), Some(']')));
-    ends && matching(t) == Some(t.len() - 1) && split(&t[1..t.len() - 1], |c| c == ',').len() == 2
+/// 区間の書き方 [a, b]・[a, b)・(a, b]（丸括弧だけの組は点。端が ∞ の (0, ∞) は区間）
+pub(crate) fn interval(t: &str) -> bool {
+    let ends = match (t.chars().next(), t.chars().last()) {
+        (Some('['), Some(']' | ')')) | (Some('('), Some(']')) => true,
+        (Some('('), Some(')')) => t.contains('∞'),
+        _ => false,
+    };
+    if !ends || matching(t) != Some(t.len() - 1) {
+        return false;
+    }
+    let parts = split(&t[1..t.len() - 1], |c| c == ',');
+    parts.len() == 2 && (!(t.starts_with('(') && t.ends_with(')')) || parts.iter().any(|p| matches!(p.trim(), "∞" | "+∞" | "-∞")))
 }
 
 /// 決めてある集合の名前か

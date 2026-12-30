@@ -38,6 +38,17 @@ fn coordinates(s: &Scan, params: &Params) -> Option<Vec<String>> {
     (out.len() == free.len() && !out.is_empty()).then_some(out)
 }
 
+/// 括弧の外のカンマで分けた部分
+fn outer(source: &str) -> Vec<&str> {
+    let mut depth = 0i32;
+    source
+        .split(|c: char| {
+            depth += i32::from(matches!(c, '(' | '[' | '⟦')) - i32::from(matches!(c, ')' | ']' | '⟧'));
+            c == ',' && depth == 0
+        })
+        .collect()
+}
+
 /// ∀ を書かない含意・同値
 fn implication(source: &str, params: &Params) -> Option<String> {
     if !source.contains(['⇒', '⇔']) || source.contains(['@', '⦃', ';', '∈']) {
@@ -45,7 +56,8 @@ fn implication(source: &str, params: &Params) -> Option<String> {
     }
     let s = Scan::new(source)?;
     s.find_outside(|t| matches!(t, Tok::Sym('⇒' | '⇔')))?;
-    if s.outside(|t| *t == Tok::Comma) {
+    // カンマは、解の並び x = 1, 2 のものだけ（x = 1, y = 2 は、行の条件の並び）
+    if s.outside(|t| *t == Tok::Comma) && outer(source).iter().skip(1).any(|p| p.split(['⇒', '⇔', '∧', '∨']).next().is_some_and(|v| v.contains(['=', '<', '>', '≤', '≥', '≠', '∣']))) {
         return None;
     }
     let at = coordinates(&s, params)?;

@@ -79,7 +79,10 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let formula = shared && free.len() >= 2 && sides.iter().any(has_matrix);
     // 決めた演算の法則 $(a\star b)\star c=a\star(b\star c)$ も、どの文字も両辺にあれば公式の主張
     let formula = formula || shared && free.len() >= 2 && sides.iter().any(uses_operation);
-    let worked = worked || formula || polar_slopes(sides);
+    // $a^2+b^2=(a+b)^2$・$\sin(\alpha+\beta)=\sin\alpha+\sin\beta$: 2 つ以上の文字がどれも両辺にあり、どちらの辺も 1 文字でなければ、公式の主張
+    // （1 次式どうしの $a+b=a-b$ は、方程式のまま）
+    let plain = shared && free.len() >= 2 && !surface && !turning && !sides.iter().any(|e| matches!(e, Expr::Var(_))) && !sides.iter().all(first_degree);
+    let worked = worked || formula || plain || polar_slopes(sides);
 
     let title = |n: &String| crate::expand::screen_name(n).to_string();
     let (mut good, mut broken) = (0, None);
@@ -173,6 +176,24 @@ pub(super) fn polar_slopes(sides: &[Expr]) -> bool {
         });
     });
     found.get() && !unknown.get() && names.iter().any(|n| ANGLES[1..].contains(&n.as_str()) || SIZES.contains(&n.as_str()))
+}
+
+/// 文字の 1 次式か
+fn first_degree(e: &Expr) -> bool {
+    use crate::parser::BinOp;
+    let number = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.is_empty()
+    };
+    match e {
+        Expr::Var(_) | Expr::Num(_) => true,
+        Expr::Neg(a) => first_degree(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => first_degree(a) && first_degree(b),
+        Expr::Bin(BinOp::Mul, a, b) => number(a) && first_degree(b) || number(b) && first_degree(a),
+        Expr::Bin(BinOp::Div, a, b) => number(b) && first_degree(a),
+        e => number(e),
+    }
 }
 
 /// 自分で決めた演算（`operations.rs`）を使った式か
