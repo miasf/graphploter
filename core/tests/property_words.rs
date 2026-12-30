@@ -145,3 +145,14 @@ fn eigenvector_formula() {
     assert_eq!(truth(&kind(&["A=⟦2,1;1,2⟧", "(1,-1)≠0∧A(1,-1)=(1)*(1,-1)"])), Some(true));
     assert_eq!(truth(&kind(&["A=⟦2,1;1,2⟧", "(1,-1)≠0∧A(1,-1)=(3)*(1,-1)"])), Some(false));
 }
+
+/// 点の名前からできたベクトル AB。3 つ以上を並べた「u は a, b と直交する」は、a と b のことを言わない
+#[test]
+fn vectors_between_points() {
+    let points = ["A=(0,0)", "B=(1,2)", "C=(3,0)", "D=(5,4)"];
+    assert_eq!(truth(&kind(&[&points[..], &["{vec_AB} と {vec_CD} は平行"]].concat())), Some(true));
+    assert_eq!(truth(&kind(&[&points[..], &["{vec_AB} と {vec_CD} は垂直"]].concat())), Some(false));
+    assert_eq!(truth(&kind(&["u=(1,1,1)", "u は (1,-1,0),(1,0,-1) と直交する"])), Some(true));
+    // ほかの段の英語の言葉を、数の主張と読まない
+    says(&["[0,1]×[0,1] iscompact"], &["成り立つ（真）"]);
+}

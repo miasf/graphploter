@@ -428,9 +428,15 @@ pub(super) fn read(sheet: &mut Sheet, s: &Said) -> Text {
     // 「a は b に平行」「ℓ は m に垂直」
     if let Some((b, w)) = split_once_any(&s.rest, &["に", "と"]) {
         let (across, along) = (is(&tight(w), &ORTHOGONAL), is(&tight(w), &PARALLEL));
-        if (across || along) && clean(unlabelled(b)) && clean(unlabelled(s.subject)) {
-            let pair = format!("{},{}", unlabelled(s.subject), unlabelled(b));
-            return read(sheet, &Said { subject: &pair, rest: w.trim().to_string(), word: tight(w), no: s.no });
+        if (across || along) && !listed(b).is_empty() && clean(unlabelled(s.subject)) {
+            // 「u は a, b と直交する」は、u と a・u と b（a と b のことは言っていない）
+            let mut parts = Vec::new();
+            for b in listed(b) {
+                let pair = format!("{},{b}", unlabelled(s.subject));
+                let Some(x) = read(sheet, &Said { subject: &pair, rest: w.trim().to_string(), word: tight(w), no: false })? else { return Ok(None) };
+                parts.push(x);
+            }
+            return Ok(if parts.is_empty() { None } else { Some(joined(parts)) });
         }
         if ["の一次結合", "の線形結合", "の線型結合", "の1次結合"].iter().any(|t| s.word.ends_with(t)) {
             return combined(sheet, s);

@@ -85,6 +85,10 @@ pub(super) fn read(sheet: &mut Sheet, t: &str) -> Text {
         if !clean(a) || !clean(b) || t.contains(['⇒', '∧', '∨', '⇔']) {
             continue;
         }
+        // 点の名前からできたベクトル \vec{AB}・決めていない名前は、今までの道（textbook/figures.rs）で
+        if ![a, b].iter().all(|t| matches!(sheet.kind(t), Kind::Vector(_) | Kind::Set)) {
+            return Ok(None);
+        }
         let pair = format!("{a},{b}");
         let said = Said { subject: &pair, rest: "平行".into(), word: "平行".into(), no: false };
         return Ok(vectors::read(sheet, &said)?.map(|x| denied(x, no)));

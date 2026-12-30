@@ -242,8 +242,15 @@ impl<'a> Sheet<'a> {
         self.note(format!("定義 {} で答えます", t.as_ref()));
     }
 
-    /// 点の行 `P(3,4)` で決めた名前なら、その組
+    /// 点の行 `P(3,4)` で決めた名前なら、その組。点 A・B からできたベクトル AB は B − A
     fn placed(&self, t: &str) -> String {
+        let ends: Vec<char> = t.trim().strip_prefix("{vec_").and_then(|x| x.strip_suffix('}')).unwrap_or("").chars().collect();
+        if let ([a, b], true) = (ends.as_slice(), name_of(t).is_some_and(|n| self.page.free(&n))) {
+            let points = [a, b].map(|p| self.placed(&p.to_string()));
+            if a.is_uppercase() && b.is_uppercase() && points.iter().all(|p| matches!(self.kind(p), Kind::Vector(_))) {
+                return format!("({}-{})", points[1], points[0]);
+            }
+        }
         let point = name_of(t).filter(|n| self.page.free(n) && self.bound(n).is_none()).and_then(|_| {
             let head = format!("{}(", tight(t));
             self.page.lines.iter().map(|l| tight(l)).find(|l| l.starts_with(&head) && matching(&l[head.len() - 1..]) == Some(l.len() - head.len()) && l.contains(','))

@@ -1465,6 +1465,7 @@ graphploter/
 │       ├── functions.rs  組み込み関数の一覧
 │       ├── special/      特殊関数（ガンマ・ゼータ・ベッセル・超幾何・楕円など）
 │       ├── expand.rs     数学の記法（関数の定義など）を今までの式に直す（展開の段）
+│       ├── property_words.rs 性質を言葉で書いた行（「A は対称行列」「v₁, v₂ は一次独立」）を定義の式に直す（言葉の表は property_words/）
 │       ├── discrete/     差分・時間尺度・q 解析・分数階の微積分（短い記号を定義の式に直す）
 │       ├── equation.rs   式の種類（陽関数・陰関数）の判定
 │       ├── mesh.rs       曲面のメッシュを作る（陽関数: 格子 / 陰関数: Surface Nets 法）

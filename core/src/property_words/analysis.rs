@@ -210,6 +210,17 @@ fn extremes(sheet: &mut Sheet, s: &Said) -> Text {
         Some((p, f)) => (f.trim(), format!("{p}で{}", s.rest)),
         None => (s.subject, s.rest.clone()),
     };
+    // 「x=2 で極小値 -16 をとり、x=-2 で極大値 16 をとる」
+    let both: Vec<&str> = rest.split("をとり、").flat_map(|p| p.split("をとり")).map(str::trim).filter(|p| !p.is_empty()).collect();
+    if both.len() > 1 {
+        let mut parts = Vec::new();
+        for p in both {
+            let Some(t) = extremes(sheet, &Said { subject: head, rest: p.to_string(), word: tight(p), no: false })? else { return Ok(None) };
+            parts.push(format!("({t})"));
+        }
+        return Ok(Some(parts.join("∧")));
+    }
+    let rest = rest.replace("において", "で");
     let Some(f) = Func::read(sheet, head) else { return Ok(None) };
     let pieces: Vec<&str> = split(&rest, |c| matches!(c, 'で' | '、')).into_iter().filter(|p| !p.is_empty()).collect();
     let Some((last, places)) = pieces.split_last() else { return Ok(None) };
@@ -433,7 +444,8 @@ fn ode(sheet: &mut Sheet, head: &str, equations: &[String]) -> Text {
     // y=e^x・y(x)=e^x か、決めた関数の名前
     let (unknown, f) = match outside(head, |c| c == '=').as_slice() {
         [] => {
-            let Some(f) = Func::read(sheet, head).filter(|f| f.name.is_some()) else { return Ok(None) };
+            // y=x^2 の行の y も、決めた関数
+            let Some(f) = Func::read(sheet, head).filter(|f| f.name.is_some() || name_of(head).is_some()) else { return Ok(None) };
             let own = name_of(head).unwrap_or_default();
             // 方程式の未知関数: 名前そのものか、微分の付いた文字
             let uses = |n: &str| equations.iter().any(|e| Scan::new(e).is_some_and(|s| s.uses(n).next().is_some()));

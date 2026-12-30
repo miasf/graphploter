@@ -327,16 +327,25 @@ fn quantity(sheet: &mut Sheet, s: &Said) -> Text {
     let Some((names, make)) = NAMES.iter().find(|(names, _)| cut(s.subject, names).is_some()) else {
         // 「det A は 0」のように、値の式を主語にした文
         let x = s.subject.trim();
-        let value = clean(x) && name_of(x).is_none() && outside(x, |c| matches!(c, ',' | '=' | '<' | '>' | '∈')).is_empty() && sheet.kind(x) == Kind::Number;
+        let value = clean(x) && name_of(x).is_none() && !x.contains(['[', '×', '⦃', '∪', '∩']) && outside(x, |c| matches!(c, ',' | '=' | '<' | '>' | '∈')).is_empty() && sheet.kind(x) == Kind::Number && known_value(sheet, &s.rest);
         return Ok(if value { claimed(&s.rest).map(|c| format!("{x}{c}")) } else { None });
     };
     let Some(of) = cut(s.subject, names).map(unlabelled) else { return Ok(None) };
     if !clean(&of.replace('と', ",")) {
         return Ok(None);
     }
-    let Some(claim) = claimed(&s.rest) else { return Ok(None) };
+    let Some(claim) = claimed(&s.rest).filter(|_| known_value(sheet, &s.rest)) else { return Ok(None) };
     listed(of).iter().try_for_each(|x| sheet.known(x, "…"))?;
     Ok(make(sheet, of).map(|q| format!("{q}{claim}")))
+}
+
+/// 言ってある値が、数と分かるか（`is compact` の compact を、文字の積と読まない）
+fn known_value(sheet: &Sheet, rest: &str) -> bool {
+    if ["正", "負", "非負", "正の数", "負の数", "positive", "negative"].contains(&tight(rest).as_str()) {
+        return true;
+    }
+    let v = ["ではない", "でない", "に等しくない", "に等しい", "と等しい", "以上", "以下", "より大きい", "より小さい", "未満"].iter().find_map(|t| cut(rest, &[t])).unwrap_or(rest);
+    sheet.kind(v) == Kind::Number
 }
 
 /// 値の主張 `2`・`0 でない`・`正`・`3 以上` を、`=2`・`≠0`・`>0`・`>=3` に
