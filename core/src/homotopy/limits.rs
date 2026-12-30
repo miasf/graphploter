@@ -69,6 +69,8 @@ pub(super) fn rewritten(line: &str, page: &Page) -> Option<(String, Vec<String>)
     }
     let set = match name(right) {
         Some(n) => page.named(&n)?,
+        // その場に書いた lim は、もう前からある道の文
+        None if right.starts_with("@invlim(") => return None,
         None => split(line, |c| c == '∈' || c == '∉').last()?.to_string(),
     };
     let (n, family) = threads(&set)?;

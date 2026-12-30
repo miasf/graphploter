@@ -500,7 +500,7 @@ pub(super) fn read(line: &str, page: &Page) -> Read<Shown> {
             let written = |g: &G, t: &str, asked: bool| if asked { String::new() } else { format!("{} は {}", shown(t), g.text()) };
             for (g, t, k) in [(&a.g, l, a.asked), (&b.g, r, b.asked)] {
                 let w = written(g, t, k);
-                if !w.is_empty() && tight(&g.text()) != tight(&shown(t)) {
+                if v != Some(true) && !w.is_empty() && tight(&g.text()) != tight(&shown(t)) {
                     out.notes.push(w);
                 }
             }
