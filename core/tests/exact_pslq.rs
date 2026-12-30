@@ -196,15 +196,15 @@ fn evaluate_guesses_when_not_found() {
     let p = params();
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &p));
     let t0 = Instant::now();
-    let r = graph_core::exact::evaluate("@sum(k,1,∞) 1/(k^2 nCr(2k,k))", &p);
-    println!("Σ 1/(k² C(2k,k)): {:?} {}（{:.0} ms、仕事 {}）", r.outcome, r.latex, t0.elapsed().as_secs_f64() * 1e3, r.work);
+    let r = graph_core::exact::evaluate("@sum(k,1,∞) (-1)^(k+1)/(k^3 nCr(2k,k))", &p);
+    println!("Σ (−1)^(k+1)/(k³ C(2k,k)): {:?} {}（{:.0} ms、仕事 {}）", r.outcome, r.latex, t0.elapsed().as_secs_f64() * 1e3, r.work);
     assert!(matches!(r.outcome, Outcome::Guess(_)), "{:?}", r.outcome);
-    assert_eq!(r.latex.replace(' ', ""), "\\frac{\\pi^{2}}{18}");
+    assert_eq!(r.latex.replace(' ', ""), "\\frac{2\\zeta(3)}{5}");
     let digits = r.digits.expect("50 桁が無い");
-    assert!(digits.starts_with("0.548311355616075478824138388882008396406316633735"), "{digits}");
+    assert!(digits.starts_with("0.4808227612638377141598952646045799963059945169"), "{digits}");
     assert!(r.rules.iter().any(|s| s.contains("推定")));
     // 見つかる問題は推定にならない（壊してはいけないもの）
-    for (src, want) in [("@sum(k,1,∞) 1/k^2", "\\frac{\\pi^{2}}{6}"), ("@int(x,0,1) arctan(x)/x", "G"), ("1/3+1/6", "\\frac{1}{2}")] {
+    for (src, want) in [("@sum(k,1,∞) 1/k^2", "\\frac{\\pi^{2}}{6}"), ("@sum(k,1,∞) 1/(k^2 nCr(2k,k))", "\\frac{\\pi^{2}}{18}"), ("@int(x,0,1) arctan(x)/x", "G"), ("1/3+1/6", "\\frac{1}{2}")] {
         let r = graph_core::exact::evaluate(src, &p);
         assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
         assert_eq!(r.latex.replace(' ', ""), want, "{src}");
