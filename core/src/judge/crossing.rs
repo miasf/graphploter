@@ -26,7 +26,13 @@ pub(super) struct Found {
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Found> {
     let sure = "符号と連続は、丸めを入れた区間の計算で確かめました";
     if let Formula::Quant { exists: true, var, range, body } = f {
-        let at = *roots(var, range.as_deref(), body, params, 1)?.first()?;
+        let Some(at) = roots(var, range.as_deref(), body, params, 1).and_then(|v| v.first().copied()) else {
+            // 漏れなく数えて、1 つも無ければ偽
+            let all = super::real_zeros::solutions(var, range.as_deref(), body, params)?;
+            let shown = all.first().map(|r| (var.clone(), r.given())).into_iter().collect();
+            let why = if all.is_empty() { format!("範囲を細かく分けて、解が無いことを確かめました。{sure}") } else { format!("範囲を細かく分けて、解を全部求めました。{sure}") };
+            return Some(Found { truth: !all.is_empty(), why, shown });
+        };
         let why = format!("両端で符号が逆の連続な関数なので、間に解があります（中間値の定理。{sure}）");
         return Some(Found { truth: true, why, shown: vec![(var.clone(), super::Given::Near(at))] });
     }

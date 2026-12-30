@@ -20,6 +20,10 @@ use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
 const CELLS: usize = 20_000;
 /// 見る導関数の階数の上限
 const ORDER: usize = 4;
+/// 短い式だけは、ここまで（$\sin x-x+\frac{x^3}6$ は 0 で 5 重の解）
+const FAR: usize = 8;
+/// 短い式の、部品の数
+const SHORT: usize = 60;
 
 /// 解 1 つ（正確に分かれば、その式も）
 #[derive(Debug, Clone)]
@@ -98,7 +102,10 @@ pub(crate) fn solutions(var: &str, range: Option<&SetE>, body: &Formula, params:
     let mut near = params.clone();
     near.remove(var);
     let mut c = Curve { var, params, exprs: vec![gap], f: Vec::new() };
-    for k in 0..=ORDER {
+    for k in 0..=FAR {
+        if k > ORDER && size(&c.exprs[k]) > SHORT {
+            break;
+        }
         let p = Slope::new(&c.exprs[k], var, &near);
         match p {
             Some(p) => c.f.push(p),
@@ -106,7 +113,7 @@ pub(crate) fn solutions(var: &str, range: Option<&SetE>, body: &Formula, params:
             None => break,
         }
         match crate::diff::diff(&c.exprs[k], var) {
-            Ok(d) => c.exprs.push(d),
+            Ok(d) => c.exprs.push(whole_constants(&d)),
             Err(_) => break,
         }
     }
@@ -188,6 +195,28 @@ fn at_root(var: &str, r: &Root, q: &Formula, params: &Params) -> Option<bool> {
     }
 }
 
+/// 値が整数の定数の式（$\frac{24}{24}$）を、その整数に。丸めを入れた割り算では 1 より少し小さい数も入り、$1-\cos x\ge0$ と言えない
+fn whole_constants(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        if !matches!(x, Expr::Bin(..)) {
+            return None;
+        }
+        let q = super::rational(x)?;
+        let v = q.to_f64().value();
+        let whole = v.abs() < 1e9 && v.fract() == 0.0 && crate::exact::num::Rat::from(v as i32) == q;
+        whole.then(|| if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) })
+    })
+}
+
+fn size(e: &Expr) -> usize {
+    let n = std::cell::Cell::new(0);
+    e.rewrite(&|_| {
+        n.set(n.get() + 1);
+        None
+    });
+    n.get()
+}
+
 fn sign(v: DecInterval) -> i32 {
     i32::from(v.lo > 0.0) - i32::from(v.hi < 0.0)
 }
@@ -206,6 +235,13 @@ impl Curve<'_> {
     /// `t` から先（`way` の向き）に解が無いと言えるか
     fn clear(&self, t: f64, way: f64) -> bool {
         let (a, b) = if way > 0.0 { (t, f64::INFINITY) } else { (f64::NEG_INFINITY, t) };
+        self.leaves(a, b, way)
+    }
+
+    /// 区間の端（`way` が正なら左の端 a、負なら右の端 b）から進むと、F が 0 から離れていくだけか: F⁽ᵏ⁾ の符号が 1 つで、
+    /// 端での F から F⁽ᵏ⁻¹⁾ までが、同じ向き
+    fn leaves(&self, a: f64, b: f64, way: f64) -> bool {
+        let t = if way > 0.0 { a } else { b };
         let first = self.over(0, a, b);
         if first.is_empty() || !first.may_contain_zero() {
             return true;
@@ -278,7 +314,14 @@ impl Curve<'_> {
             let step = (4..45).find(|k| {
                 let (a, b) = near(*k);
                 let v = self.over(0, a, b);
-                v.dec >= Dec::Dac && if root.is_some() { self.f.len() > 1 && sign(self.over(1, a, b)) != 0 } else { !v.is_empty() && !v.may_contain_zero() }
+                // 端が m 重の解（$\cos T=1$ の 0）なら、m 階の導関数の符号が 1 つの所まで（テイラーの定理）
+                let alone = |e: &Expr| {
+                    (1..self.f.len()).take_while(|m| *m == 1 || self.vanishes(*m - 1, e)).any(|m| {
+                        let v = self.over(m, a, b);
+                        v.dec >= Dec::Dac && sign(v) != 0
+                    })
+                };
+                v.dec >= Dec::Dac && root.as_ref().map_or_else(|| !v.is_empty() && !v.may_contain_zero(), alone)
             })?;
             let step = (right - left) * 0.5f64.powi(step);
             if way > 0.0 {
@@ -321,6 +364,9 @@ impl Curve<'_> {
                         continue;
                     }
                 }
+            }
+            if self.leaves(a, b, 1.0) || self.leaves(a, b, -1.0) {
+                continue;
             }
             if b - a <= 1e-12 * (1.0 + a.abs()) {
                 return None;

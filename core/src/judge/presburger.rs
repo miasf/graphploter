@@ -9,12 +9,22 @@
 //!    条件を満たす $y$ があることは、下の端 $b$ のどれかの $b+1,\dots,b+D$ の中にあることと同じ
 //! 3. 変数が無くなれば、真か偽
 //!
+//! # 実数の変数と床
+//!
+//! $\forall x\in\mathbb R\ \lfloor2x\rfloor=\lfloor x\rfloor+\lfloor x+\tfrac12\rfloor$、
+//! $\forall x\in\mathbb R\ \exists!\,n\in\mathbb Z\ n\le x<n+1$ のように、実数の変数が混ざっても決まる（ワイスプフェニングの方法）。
+//!
+//! 1. 実数の変数は $x=n+u$（$n\in\mathbb Z$、$0\le u<1$）と書く
+//! 2. $A$ を整数の側、$B$ を $u$ だけの側とすると、$A+B>0\Leftrightarrow A+\lceil B\rceil>0$。$\lceil B\rceil$ は有限個の値しか取らないので、
+//!    場合に分ければ、条件は「整数だけ」（[`Cond::Pos`] など）と「$u$ だけ」（[`Cond::Real`]）に離れる
+//! 3. $u$ は、下の端と上の端の組を全部比べて消す（フーリエ・モツキンの消去）。整数は上と同じ
+//!
 //! 整数の計算だけで、丸めは無い。桁があふれるか、場合が増えすぎれば決めない
 
 use crate::eval::Params;
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 場合の数・1 回に作る条件の数の限り
 const CASES: usize = 160;
@@ -92,6 +102,8 @@ enum Cond {
     Zero(Lin, bool),
     /// d ∣ L（偽なら割り切れない）
     Div(i128, Lin, bool),
+    /// 実数の端数 $u$ だけの条件 L > 0（偽なら L ≥ 0）
+    Real(Lin, bool),
     And(Vec<Cond>),
     Or(Vec<Cond>),
     /// 量化（真なら ∃）
@@ -126,6 +138,15 @@ impl Cond {
         }
         l = Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect(), c: l.c / g };
         if d == g { truth(true) } else { Cond::Div(d / g, l, yes) }
+    }
+
+    fn real(l: Lin, strict: bool) -> Cond {
+        let g = l.content();
+        if g == 0 {
+            return if l.c > 0 || !strict && l.c == 0 { Cond::True } else { Cond::False };
+        }
+        let g = gcd(g, l.c);
+        Cond::Real(Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect(), c: l.c / g }, strict)
     }
 
     fn and(v: impl IntoIterator<Item = Cond>) -> Cond {
@@ -170,6 +191,7 @@ impl Cond {
             Cond::Pos(l) => Cond::pos(l.times(-1)?.add(1)?),
             Cond::Zero(l, y) => Cond::Zero(l, !y),
             Cond::Div(d, l, y) => Cond::Div(d, l, !y),
+            Cond::Real(l, strict) => Cond::real(l.times(-1)?, !strict),
             Cond::And(v) => Cond::or(v.into_iter().map(Cond::not).collect::<Option<Vec<_>>>()?),
             Cond::Or(v) => Cond::and(v.into_iter().map(Cond::not).collect::<Option<Vec<_>>>()?),
             Cond::Quant(e, v, b) => Cond::Quant(!e, v, Box::new(b.not()?)),
@@ -179,7 +201,7 @@ impl Cond {
     fn uses(&self, v: usize) -> bool {
         match self {
             Cond::True | Cond::False => false,
-            Cond::Pos(l) | Cond::Zero(l, _) | Cond::Div(_, l, _) => l.of.contains_key(&v),
+            Cond::Pos(l) | Cond::Zero(l, _) | Cond::Div(_, l, _) | Cond::Real(l, _) => l.of.contains_key(&v),
             Cond::And(w) | Cond::Or(w) => w.iter().any(|c| c.uses(v)),
             Cond::Quant(_, _, b) => b.uses(v),
         }
@@ -199,6 +221,7 @@ impl Cond {
             Cond::True | Cond::False => self.clone(),
             Cond::Pos(l) => swap(l)?.map_or_else(|| self.clone(), Cond::pos),
             Cond::Zero(l, y) => swap(l)?.map_or_else(|| self.clone(), |l| Cond::zero(l, *y)),
+            Cond::Real(l, y) => swap(l)?.map_or_else(|| self.clone(), |l| Cond::real(l, *y)),
             Cond::Div(d, l, y) => match swap(l)? {
                 Some(l) => Cond::div(d.checked_mul(k)?, l, *y),
                 None => self.clone(),
@@ -311,8 +334,30 @@ impl Work {
             }
             return Some(Cond::and(free.into_iter().chain([Cond::or(out)])));
         }
-        let found = self.window(v, &with)?;
+        let found = if with.iter().all(|c| matches!(c, Cond::Real(..))) { self.between(v, &with)? } else { self.window(v, &with)? };
         Some(Cond::and(free.into_iter().chain([found])))
+    }
+
+    /// 「かつ」で並んだ $L>0$・$L\ge0$ を満たす実数 $v$ があるか: どの下の端も、どの上の端より下
+    fn between(&mut self, v: usize, conds: &[Cond]) -> Option<Cond> {
+        let (mut low, mut high) = (Vec::new(), Vec::new());
+        for c in conds {
+            let Cond::Real(l, strict) = c else { return None };
+            let a = l.coeff(v);
+            if a > 0 { &mut low } else { &mut high }.push((a.abs(), l.without(v), *strict));
+        }
+        self.spend(low.len() * high.len())?;
+        // a v + M > 0 と −b v + N > 0 から、b M + a N > 0
+        let mut all = Vec::new();
+        for (a, m, s) in &low {
+            for (b, n, t) in &high {
+                match Cond::real(m.times(*b)?.plus(&n.times(*a)?)?, *s || *t) {
+                    Cond::False => return Some(Cond::False),
+                    c => all.push(c),
+                }
+            }
+        }
+        Some(Cond::and(all))
     }
 
     /// 「かつ」で並んだ $L>0$・$L\ne0$・$d\mid L$ を満たす整数 $v$ があるか
@@ -390,12 +435,91 @@ struct Reader<'a> {
     params: &'a Params,
     /// 番号ごとの変数の名前
     names: Vec<String>,
-    /// 今の作用域
-    scope: Vec<(String, usize)>,
+    /// 今の作用域（実数の文字は、整数の部分と端数の和）
+    scope: Vec<(String, Lin)>,
+    /// 端数の番号
+    units: BTreeSet<usize>,
+    /// 実数の変数の種類（'ℝ' か 'ℚ'）
+    kind: Option<char>,
+    /// 床・余り・整数の変数など、整数に関わるものが出たか
+    whole: bool,
     depth: usize,
 }
 
 impl Reader<'_> {
+    /// 整数の側と、端数だけの側に分ける
+    fn parts(&self, l: &Lin) -> (Lin, Lin) {
+        let (b, a): (BTreeMap<_, _>, BTreeMap<_, _>) = l.of.iter().map(|(v, k)| (*v, *k)).partition(|(v, _)| self.units.contains(v));
+        (Lin { of: a, c: l.c }, Lin { of: b, c: 0 })
+    }
+
+    /// 端数だけの側 $B$ の、$m\,k\le r+B<m(k+1)$（$k=\lfloor\frac{r+B}m\rfloor$）の場合分け
+    fn steps(b: &Lin, r: i128, m: i128) -> Option<Vec<(Cond, i128)>> {
+        let low: i128 = b.of.values().filter(|k| **k < 0).sum();
+        let high: i128 = b.of.values().filter(|k| **k > 0).sum();
+        let (from, to) = ((r + low).div_euclid(m), (r + high).div_euclid(m));
+        if to - from >= CASES as i128 {
+            return None;
+        }
+        (from..=to).map(|k| Some((Cond::and([Cond::real(b.add(r - m * k)?, false), Cond::real(b.times(-1)?.add(m * (k + 1) - r)?, true)]), k))).collect()
+    }
+
+    /// $L>0$（`yes` でなければ $L\le0$）
+    fn over(&self, l: &Lin, yes: bool) -> Option<Cond> {
+        let (a, b) = self.parts(l);
+        if b.of.is_empty() {
+            let c = Cond::pos(a);
+            return if yes { Some(c) } else { c.not() };
+        }
+        if !yes {
+            // −A − B ≥ 0 ⇔ −A + ⌊−B⌋ ≥ 0
+            let (a, b) = (a.times(-1)?, b.times(-1)?);
+            let all = Self::steps(&b, 0, 1)?.into_iter().map(|(g, k)| Some(Cond::and([g, Cond::pos(a.add(k + 1)?)])));
+            return Some(Cond::or(all.collect::<Option<Vec<_>>>()?));
+        }
+        // A + B > 0 ⇔ A − ⌊−B⌋ > 0
+        let all = Self::steps(&b.times(-1)?, 0, 1)?.into_iter().map(|(g, k)| Some(Cond::and([g, Cond::pos(a.add(-k)?)])));
+        Some(Cond::or(all.collect::<Option<Vec<_>>>()?))
+    }
+
+    /// $L$ が $d$ の倍数（$d=0$ なら $L=0$）か。`yes` でなければ、その否定
+    fn multiple(&self, d: i128, l: &Lin, yes: bool) -> Option<Cond> {
+        let (a, b) = self.parts(l);
+        let whole = |a: Lin| if d == 0 { Cond::zero(a, yes) } else { Cond::div(d, a, yes) };
+        if b.of.is_empty() {
+            return Some(whole(a));
+        }
+        let mut all = Vec::new();
+        for (g, k) in Self::steps(&b, 0, 1)? {
+            let exact = Cond::real(b.times(-1)?.add(k)?, false);
+            if !yes {
+                all.push(Cond::and([g.clone(), exact.clone().not()?]));
+            }
+            all.push(Cond::and([g, exact, whole(a.add(k)?)]));
+        }
+        Some(Cond::or(all))
+    }
+
+    /// $\lfloor L/d\rfloor$ の場合分け
+    fn floor(&self, l: &Lin, d: i128) -> Option<Vec<(Cond, Lin)>> {
+        if d > CASES as i128 {
+            return None;
+        }
+        let (a, b) = self.parts(l);
+        let mut out = Vec::new();
+        for r in 0..d {
+            // A = d q + r。値は q + ⌊(r + B)/d⌋（分母 d のまま返す）
+            let rest = Cond::div(d, a.add(-r)?, true);
+            if rest == Cond::False {
+                continue;
+            }
+            for (g, k) in Self::steps(&b, r, d)? {
+                out.push((Cond::and([rest.clone(), g]), a.add(d * k - r)?));
+            }
+        }
+        Some(out)
+    }
+
     fn cases(&self, e: &Expr) -> Option<Cases> {
         let one = |l: Lin| Some(vec![(Cond::True, l, 1)]);
         match e {
@@ -406,8 +530,8 @@ impl Reader<'_> {
                 (n.abs() < 9e15).then(|| vec![(Cond::True, Lin::num(n as i128), i128::from(d))])
             }
             Expr::Var(n) => {
-                if let Some((_, k)) = self.scope.iter().rev().find(|s| s.0 == *n) {
-                    return one(Lin { of: [(*k, 1)].into_iter().collect(), c: 0 });
+                if let Some((_, l)) = self.scope.iter().rev().find(|s| s.0 == *n) {
+                    return one(l.clone());
                 }
                 let v = self.params.get(n).filter(|v| v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 9e15)?;
                 one(Lin::num(v.re as i128))
@@ -442,8 +566,13 @@ impl Reader<'_> {
                 let m = Some(m.c).filter(|c| m.of.is_empty() && *c > 0 && *c <= CASES as i128)?;
                 let mut out = Vec::new();
                 for (g, l, d) in self.cases(a)? {
-                    if d != 1 {
-                        return None;
+                    if d != 1 || !self.parts(&l).1.of.is_empty() {
+                        // a − m⌊a/m⌋
+                        for (h, q) in self.floor(&l, d.checked_mul(m)?)? {
+                            // q は分母 d m
+                            out.push((Cond::and([g.clone(), h]), l.plus(&q.times(-1)?)?, d));
+                        }
+                        continue;
                     }
                     for r in 0..m {
                         out.push((Cond::and([g.clone(), Cond::div(m, l.add(-r)?, true)]), Lin::num(r), 1));
@@ -453,15 +582,12 @@ impl Reader<'_> {
             }
             Expr::Call(f @ (Func::Floor | Func::Ceil), v) => {
                 let [a] = v.as_slice() else { return None };
+                // ⌈a⌉ = −⌊−a⌋
+                let s = if *f == Func::Floor { 1 } else { -1 };
                 let mut out = Vec::new();
                 for (g, l, d) in self.cases(a)? {
-                    if d > CASES as i128 {
-                        return None;
-                    }
-                    for r in 0..d {
-                        let r = if *f == Func::Floor { -r } else { r };
-                        let whole = l.add(r)?;
-                        out.push((Cond::and([g.clone(), Cond::div(d, whole.clone(), true)]), whole, d));
+                    for (h, q) in self.floor(&l.times(s)?, d)? {
+                        out.push((Cond::and([g.clone(), h]), q.times(s)?, d));
                     }
                 }
                 trimmed(out)
@@ -470,9 +596,9 @@ impl Reader<'_> {
                 let [a] = v.as_slice() else { return None };
                 let mut out = Vec::new();
                 for (g, l, d) in self.cases(a)? {
-                    let less = Cond::pos(l.times(-1)?);
-                    out.push((Cond::and([g.clone(), less.clone().not()?]), l.clone(), d));
-                    out.push((Cond::and([g, less]), l.times(-1)?, d));
+                    let back = l.times(-1)?;
+                    out.push((Cond::and([g.clone(), self.over(&back, false)?]), l.clone(), d));
+                    out.push((Cond::and([g, self.over(&back, true)?]), back, d));
                 }
                 trimmed(out)
             }
@@ -483,9 +609,9 @@ impl Reader<'_> {
                     for (g, l, d) in &out {
                         for (h, m, e) in self.cases(b)? {
                             // l/d > m/e
-                            let more = Cond::pos(l.times(e)?.plus(&m.times(-d)?)?);
+                            let gap = l.times(e)?.plus(&m.times(-d)?)?;
                             let both = Cond::and([g.clone(), h]);
-                            let (a, z) = if *f == Func::Max { (more.clone(), more.not()?) } else { (more.clone().not()?, more) };
+                            let (a, z) = (self.over(&gap, *f == Func::Max)?, self.over(&gap, *f != Func::Max)?);
                             next.push((Cond::and([both.clone(), a]), l.clone(), *d));
                             next.push((Cond::and([both, z]), m, e));
                         }
@@ -515,69 +641,92 @@ impl Reader<'_> {
         trimmed(out)
     }
 
-    fn compare(&self, a: &Expr, r: Rel, b: &Expr) -> Option<Cond> {
+    /// `yes` でなければ、否定（値の場合分けは重なりも漏れも無いので、場合ごとに否定すればよい）
+    fn compare(&self, a: &Expr, r: Rel, b: &Expr, yes: bool) -> Option<Cond> {
         let gap = self.cases(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())))?;
         let one = |(g, l, _): (Cond, Lin, i128)| {
             let c = match r {
-                Rel::Eq => Cond::zero(l, true),
-                Rel::Gt => Cond::pos(l),
-                Rel::Ge => Cond::pos(l.add(1)?),
-                Rel::Lt => Cond::pos(l.times(-1)?),
-                Rel::Le => Cond::pos(l.times(-1)?.add(1)?),
+                Rel::Eq => self.multiple(0, &l, yes)?,
+                Rel::Gt => self.over(&l, yes)?,
+                Rel::Le => self.over(&l, !yes)?,
+                Rel::Lt => self.over(&l.times(-1)?, yes)?,
+                Rel::Ge => self.over(&l.times(-1)?, !yes)?,
             };
             Some(Cond::and([g, c]))
         };
         Some(Cond::or(gap.into_iter().map(one).collect::<Option<Vec<_>>>()?))
     }
 
-    fn formula(&mut self, f: &Formula) -> Option<Cond> {
+    /// 文（`yes` でなければ、その否定）を条件に
+    fn formula(&mut self, f: &Formula, yes: bool) -> Option<Cond> {
+        let all = |v: Vec<Cond>, and: bool| if and == yes { Cond::and(v) } else { Cond::or(v) };
         Some(match f {
-            Formula::True => Cond::True,
-            Formula::False => Cond::False,
+            Formula::True | Formula::False => if (*f == Formula::True) == yes { Cond::True } else { Cond::False },
             Formula::Chain(c) => {
-                let one = |(w, r): (&[Expr], &Rel)| self.compare(&w[0], *r, &w[1]);
-                Cond::and(c.exprs.windows(2).zip(&c.rels).map(one).collect::<Option<Vec<_>>>()?)
+                let one = |(w, r): (&[Expr], &Rel)| self.compare(&w[0], *r, &w[1], yes);
+                all(c.exprs.windows(2).zip(&c.rels).map(one).collect::<Option<Vec<_>>>()?, true)
             }
-            Formula::Ne(a, b) => self.compare(a, Rel::Eq, b)?.not()?,
-            Formula::Not(a) => self.formula(a)?.not()?,
-            Formula::And(v) => Cond::and(v.iter().map(|g| self.formula(g)).collect::<Option<Vec<_>>>()?),
-            Formula::Or(v) => Cond::or(v.iter().map(|g| self.formula(g)).collect::<Option<Vec<_>>>()?),
-            Formula::Implies(a, b) => Cond::or([self.formula(a)?.not()?, self.formula(b)?]),
-            Formula::Iff(a, b) => self.same(a, b)?,
-            Formula::Xor(a, b) => self.same(a, b)?.not()?,
-            Formula::Nand(a, b) => Cond::and([self.formula(a)?, self.formula(b)?]).not()?,
-            Formula::Nor(a, b) => Cond::or([self.formula(a)?, self.formula(b)?]).not()?,
-            Formula::In(p, s) => self.member(p, s)?,
+            Formula::Ne(a, b) => self.compare(a, Rel::Eq, b, !yes)?,
+            Formula::Not(a) => self.formula(a, !yes)?,
+            Formula::And(v) => all(v.iter().map(|g| self.formula(g, yes)).collect::<Option<Vec<_>>>()?, true),
+            Formula::Or(v) => all(v.iter().map(|g| self.formula(g, yes)).collect::<Option<Vec<_>>>()?, false),
+            Formula::Implies(a, b) => all(vec![self.formula(a, !yes)?, self.formula(b, yes)?], false),
+            Formula::Iff(a, b) => self.same(a, b, yes)?,
+            Formula::Xor(a, b) => self.same(a, b, !yes)?,
+            Formula::Nand(a, b) => all(vec![self.formula(a, !yes)?, self.formula(b, !yes)?], false),
+            Formula::Nor(a, b) => all(vec![self.formula(a, !yes)?, self.formula(b, !yes)?], true),
+            Formula::In(p, s) => self.member(p, s, yes)?,
             Formula::Quant { exists, var, range, body } => {
-                let range = range.as_deref()?;
-                if !self.whole(range) {
-                    return None;
-                }
+                let real = SetE::Numbers('ℝ');
+                let range = range.as_deref().unwrap_or(&real);
                 let k = self.names.len();
                 self.names.push(var.clone());
+                let mut own = Lin { of: [(k, 1)].into_iter().collect(), c: 0 };
+                let whole = self.whole(range);
+                if whole {
+                    self.whole = true;
+                } else {
+                    let kind = dense(range, 0)?;
+                    if *self.kind.get_or_insert(kind) != kind {
+                        return None;
+                    }
+                    self.names.push(var.clone());
+                    self.units.insert(k + 1);
+                    own.of.insert(k + 1, 1);
+                }
                 // 範囲の中の名前は、この量化の外の名前
                 let hidden = format!("#{k}");
-                self.scope.push((hidden.clone(), k));
-                let inside = self.member(&Expr::Var(hidden), range);
+                self.scope.push((hidden.clone(), own.clone()));
+                let exists = *exists == yes;
+                let inside = self.member(&Expr::Var(hidden), range, exists);
                 self.scope.pop();
-                let inside = inside?;
-                self.scope.push((var.clone(), k));
-                let body = self.formula(body);
-                self.scope.pop();
-                let body = body?;
-                let body = if *exists { Cond::and([inside, body]) } else { Cond::or([inside.not()?, body]) };
-                match body {
-                    c @ (Cond::True | Cond::False) => c,
-                    c => Cond::Quant(*exists, k, Box::new(c)),
+                let mut inside = vec![inside?];
+                if !whole {
+                    // 0 ≤ u < 1
+                    let u = Lin { of: [(k + 1, 1)].into_iter().collect(), c: 0 };
+                    for c in [Cond::real(u.clone(), false), Cond::real(u.times(-1)?.add(1)?, true)] {
+                        inside.push(if exists { c } else { c.not()? });
+                    }
                 }
+                self.scope.push((var.clone(), own));
+                let body = self.formula(body, yes);
+                self.scope.pop();
+                inside.push(body?);
+                let mut out = if exists { Cond::and(inside) } else { Cond::or(inside) };
+                for v in if whole { k..k + 1 } else { k..k + 2 }.rev() {
+                    out = match out {
+                        c @ (Cond::True | Cond::False) => c,
+                        c => Cond::Quant(exists, v, Box::new(c)),
+                    };
+                }
+                out
             }
             _ => return None,
         })
     }
 
-    fn same(&mut self, a: &Formula, b: &Formula) -> Option<Cond> {
-        let (a, b) = (self.formula(a)?, self.formula(b)?);
-        Some(Cond::or([Cond::and([a.clone(), b.clone()]), Cond::and([a.not()?, b.not()?])]))
+    fn same(&mut self, a: &Formula, b: &Formula, yes: bool) -> Option<Cond> {
+        Some(Cond::or([Cond::and([self.formula(a, true)?, self.formula(b, yes)?]), Cond::and([self.formula(a, false)?, self.formula(b, !yes)?])]))
     }
 
     /// 集合の元が、いつも整数か
@@ -599,45 +748,77 @@ impl Reader<'_> {
         }
     }
 
-    fn member(&mut self, p: &Expr, s: &SetE) -> Option<Cond> {
+    fn member(&mut self, p: &Expr, s: &SetE, yes: bool) -> Option<Cond> {
+        let truth = |t: bool| if t == yes { Cond::True } else { Cond::False };
+        let all = |v: Vec<Cond>, and: bool| if and == yes { Cond::and(v) } else { Cond::or(v) };
         Some(match s {
-            SetE::Empty => Cond::False,
-            SetE::Numbers('ℝ' | 'ℚ') => {
-                self.cases(p)?;
-                Cond::True
+            SetE::Empty => truth(false),
+            // 端数の無い数は有理数。実数の変数が有理数かは、1 次式では書けない
+            SetE::Numbers(c @ ('ℝ' | 'ℚ')) => {
+                let v = self.cases(p)?;
+                if *c == 'ℚ' && !matches!(p, Expr::Var(n) if n.starts_with('#')) && v.iter().any(|(_, l, _)| !self.parts(l).1.of.is_empty()) {
+                    return None;
+                }
+                truth(true)
             }
             SetE::Numbers(c @ ('ℤ' | 'ℕ')) => {
-                let least = if *c == 'ℕ' { self.compare(p, Rel::Ge, &Expr::Num(1.0))? } else { Cond::True };
-                let whole = self.cases(p)?.into_iter().map(|(g, l, d)| Cond::and([g, Cond::div(d, l, true)]));
-                Cond::and([least, Cond::or(whole)])
+                self.whole = true;
+                let least = if *c == 'ℕ' { self.compare(p, Rel::Ge, &Expr::Num(1.0), yes)? } else { truth(true) };
+                let whole = self.cases(p)?.into_iter().map(|(g, l, d)| Some(Cond::and([g, self.multiple(d, &l, yes)?]))).collect::<Option<Vec<_>>>()?;
+                all(vec![least, Cond::or(whole)], true)
             }
-            SetE::Finite(v) => Cond::or(v.iter().map(|e| self.compare(p, Rel::Eq, e)).collect::<Option<Vec<_>>>()?),
+            SetE::Finite(v) => all(v.iter().map(|e| self.compare(p, Rel::Eq, e, yes)).collect::<Option<Vec<_>>>()?, false),
             SetE::Interval { lo, hi, lo_open, hi_open } => {
                 let low = match lo.infinity_sign() {
-                    Some(k) => if k < 0 { Cond::True } else { Cond::False },
-                    None => self.compare(p, if *lo_open { Rel::Gt } else { Rel::Ge }, lo)?,
+                    Some(k) => truth(k < 0),
+                    None => self.compare(p, if *lo_open { Rel::Gt } else { Rel::Ge }, lo, yes)?,
                 };
                 let high = match hi.infinity_sign() {
-                    Some(k) => if k > 0 { Cond::True } else { Cond::False },
-                    None => self.compare(p, if *hi_open { Rel::Lt } else { Rel::Le }, hi)?,
+                    Some(k) => truth(k > 0),
+                    None => self.compare(p, if *hi_open { Rel::Lt } else { Rel::Le }, hi, yes)?,
                 };
-                Cond::and([low, high])
+                all(vec![low, high], true)
             }
-            SetE::Inter(a, b) => Cond::and([self.member(p, a)?, self.member(p, b)?]),
-            SetE::Union(a, b) => Cond::or([self.member(p, a)?, self.member(p, b)?]),
-            SetE::Diff(a, b) => Cond::and([self.member(p, a)?, self.member(p, b)?.not()?]),
+            SetE::Inter(a, b) => all(vec![self.member(p, a, yes)?, self.member(p, b, yes)?], true),
+            SetE::Union(a, b) => all(vec![self.member(p, a, yes)?, self.member(p, b, yes)?], false),
+            SetE::Diff(a, b) => all(vec![self.member(p, a, yes)?, self.member(p, b, !yes)?], true),
             s => {
                 if self.depth > 6 {
                     return None;
                 }
                 let cond = crate::logic::member(p, s, &crate::expand::set_def).ok()?;
                 self.depth += 1;
-                let out = self.formula(&cond);
+                let out = self.formula(&cond, yes);
                 self.depth -= 1;
                 out?
             }
         })
     }
+}
+
+/// 区間でできた範囲なら、実数の範囲（'ℝ'）か有理数だけの範囲（'ℚ'）か。
+/// 1 次式の文では、全部が有理数の文と全部が実数の文は答えが同じ。混ざると違う（$\forall x\in\mathbb R\ \exists q\in\mathbb Q\ x=q$ は偽）ので、混ぜない
+fn dense(s: &SetE, depth: usize) -> Option<char> {
+    let go = |s: &SetE| dense(s, depth);
+    match s {
+        SetE::Numbers(c @ ('ℝ' | 'ℚ')) => Some(*c),
+        SetE::Interval { .. } => Some('ℝ'),
+        SetE::Union(a, b) => go(a).filter(|k| go(b) == Some(*k)),
+        SetE::Inter(a, b) => Some(if [go(a)?, go(b)?].contains(&'ℚ') { 'ℚ' } else { 'ℝ' }),
+        SetE::Diff(a, b) => go(a).filter(|_| go(b) == Some('ℝ') || matches!(&**b, SetE::Finite(_) | SetE::Numbers('ℤ' | 'ℕ'))),
+        SetE::Named(n) => dense(&crate::expand::set_def(n).filter(|_| depth < 6)?, depth + 1),
+        _ => None,
+    }
+}
+
+/// 床・天井・余りがあるか
+fn stepped(f: &Formula) -> bool {
+    let found = std::cell::Cell::new(false);
+    f.rewrite_exprs(&|e| {
+        found.set(found.get() || matches!(e, Expr::Call(Func::Floor | Func::Ceil | Func::Mod, _)));
+        None
+    });
+    found.get()
 }
 
 /// 起こらない場合を除く
@@ -648,39 +829,92 @@ fn trimmed(mut v: Cases) -> Option<Cases> {
 
 /// 文の真偽と、いちばん外の ∀ の反例・∃ の例
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
-    if !matches!(f, Formula::Quant { range: Some(_), .. }) {
+    let Formula::Quant { exists, .. } = f else { return None };
+    let f = super::induction::unfolded(f);
+    let mut r = Reader { params, names: Vec::new(), scope: Vec::new(), units: BTreeSet::new(), kind: None, whole: false, depth: 0 };
+    // ∀ の文は、否定（∃ の文）で。場合分けが「または」のまま、量化の外へ出る
+    let c = r.formula(&f, *exists)?;
+    // 実数の変数だけの 1 次の文は、ほかの道で
+    if !r.units.is_empty() && !r.whole && !stepped(&f) {
         return None;
     }
-    let mut r = Reader { params, names: Vec::new(), scope: Vec::new(), depth: 0 };
-    let c = r.formula(&super::induction::unfolded(f))?;
     let judged = |c: &Cond, left: usize| match (Work { left }).plain(c)? {
         Cond::True => Some(true),
         Cond::False => Some(false),
         _ => None,
     };
-    let truth = judged(&c, BUDGET)?;
+    let some = judged(&c, BUDGET)?;
     let mut shown = Vec::new();
     let mut at = c;
-    'next: while let Cond::Quant(exists, v, body) = &at {
-        if *exists != truth || shown.len() == 4 {
+    'next: while let Cond::Quant(true, v, body) = &at {
+        if !some || shown.len() == 4 {
             break;
         }
+        let real = r.units.contains(&(v + 1));
         for k in (0..=60).flat_map(|k| [k, -k]).skip(1) {
             let there = body.put(*v, 1, &Lin::num(k))?;
-            if judged(&there, BUDGET / 20) == Some(truth) {
-                shown.push((r.names[*v].clone(), format!("= {k}")));
-                at = there;
-                continue 'next;
+            // 実数の値は、小さいところでは端数も選ぶ
+            let parts: &[(i128, i128)] = if real && k.abs() <= 3 { &[(0, 1), (1, 2), (1, 3), (2, 3), (1, 4), (3, 4), (1, 5), (4, 5), (1, 10), (9, 10)] } else { &[(0, 1)] };
+            for &(p, q) in parts {
+                let there = match &there {
+                    Cond::Quant(true, u, b) if *u == v + 1 => b.put(*u, q, &Lin::num(p))?,
+                    c => c.clone(),
+                };
+                if judged(&there, BUDGET / 20) == Some(true) {
+                    let top = k * q + p;
+                    shown.push((r.names[*v].clone(), if q == 1 { format!("= {top}") } else { format!("= {top}/{q}") }));
+                    at = there;
+                    continue 'next;
+                }
             }
         }
         break;
     }
-    Some((truth, shown))
+    Some((some == *exists, shown))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 床のある実数の文: 真と言った文は、細かい点の全部で成り立ち、偽と言った文は、反例で本当に外れる
+    #[test]
+    fn floors_agree_with_points() {
+        let mut seed = 20261231u64;
+        let mut next = |n: i128| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            i128::from((seed >> 33) as u32) % n
+        };
+        let floor = |a: i128, c: i128, d: i128| format!("floor(({a}*x+({c}))/({d}))");
+        let mut told = [0, 0];
+        for k in 0..120 {
+            let (a, c, d) = (1 + next(3), next(5) - 2, 1 + next(3));
+            // 半分は、本当に成り立つ形（ずらした床・エルミートの恒等式）から作る
+            let row = match k % 4 {
+                0 => format!("{} = {} + {c}", floor(a, c * d, d), floor(a, 0, d)),
+                1 => format!("floor({a}*x+({c})) = floor(x+({c})) + {}", (1..a).map(|j| format!("floor(x+{j}/{a})")).chain(["0".to_string()]).collect::<Vec<_>>().join("+")),
+                2 => format!("{} <= {} + {}", floor(a, c, d), floor(next(4), next(3), 1 + next(2)), next(3)),
+                _ => format!("{} - {} >= {}", floor(a, 0, d), floor(next(3), c, 2), -next(3)),
+            };
+            let body = crate::parser::parse_formula(&row, &["x".to_string()]).unwrap();
+            let whole = Formula::Quant { exists: false, var: "x".into(), range: None, body: Box::new(body.clone()) };
+            let Some((truth, shown)) = decide(&whole, &Params::new()) else { panic!("決まらない: {row}") };
+            let at = |x: Expr| crate::belongs::holds(&super::super::fill(&body, "x", &x), &Params::new());
+            let part = |p: i128, q: i128| Expr::Bin(BinOp::Div, Box::new(if p < 0 { Expr::Neg(Box::new(Expr::Num(-p as f64))) } else { Expr::Num(p as f64) }), Box::new(Expr::Num(q as f64)));
+            if truth {
+                for p in -40..=40 {
+                    assert_ne!(at(part(p, 12)), Some(false), "{row}: x = {p}/12");
+                }
+            } else if let Some((_, v)) = shown.first() {
+                let (p, q) = v[2..].split_once('/').unwrap_or((&v[2..], "1"));
+                assert_eq!(at(part(p.parse().unwrap(), q.parse().unwrap())), Some(false), "{row}: x {v}");
+            } else {
+                assert!((-1200..=1200).any(|p| at(part(p, 12)) == Some(false)), "{row}");
+            }
+            told[usize::from(truth)] += 1;
+        }
+        assert!(told[0] > 20 && told[1] > 20, "{told:?}");
+    }
 
     /// 小さい範囲の総当たりと、消去の答えを比べる（$\exists x\ \forall y$ の閉じた文を、係数を変えながら）
     #[test]
