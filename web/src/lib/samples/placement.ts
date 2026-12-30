@@ -717,6 +717,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '集合の書き方', labels: [
         'ド・モルガンの法則のベン図（任意の集合 A, B）',
         '成り立たない集合の等式と反例（差集合の結合法則）',
+        '四次曲線の内部の包含（x⁴ + y⁴ ≤ 1 と円板）',
         '包除原理（3 つの有限集合の要素の数）',
       ] },
     ],
@@ -1614,6 +1615,7 @@ export const PLACEMENT: readonly Placement[] = [
       { old: '極限', labels: [
         '一様収束の判定（√(x² + 1/n²) と |x|）',
         '近似単位元（1 点に集中するガウス核の積分）',
+        '端点に集中する核の極限（(n+1)xⁿ f(x) の積分）',
       ] },
       { old: '極限', rest: true },
     ],
