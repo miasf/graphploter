@@ -532,7 +532,8 @@ impl Page {
             // 底が端で 0 になりうるなら指数は正の定まった数、指数が端まで動くなら底は端の無い正の数
             Expr::Bin(BinOp::Pow, a, k) => {
                 if uses(k) {
-                    go(a) && whole.positive(a, params) && go(k)
+                    // 底が 0 になりうるなら、指数は端まで正（$a^p$ は $a\ge0,\ p\ge1$ で連続）
+                    go(a) && go(k) && (whole.positive(a, params) || whole.positive(k, params) && whole.ask_sign(a, Rel::Ge, params))
                 } else {
                     go(a) && self.positive(k, params)
                 }
@@ -896,8 +897,47 @@ fn constrained(page: &Page, low: &Expr, high: &Expr, params: &Params) -> Option<
         Rel::Eq | Rel::Lt | Rel::Le => (l, r),
         Rel::Gt | Rel::Ge => (r, l),
     };
-    let most = supremum(page, sum, total, low, params)?;
+    let most = supremum(page, sum, total, low, params).or_else(|| dual(page, sum, total, low, params))?;
     Some(page.ask(chain(most, Rel::Le, high.clone()), params))
+}
+
+/// 条件 $\sum c_jx_j^k=C$（$\le C$。$c_j>0$）の下での $\sum d_jx_j^m$（$0<m<k$）の上限: ヘルダーの不等式から
+/// $C^{\frac mk}\left(\sum\lvert d_j\rvert^{\frac k{k-m}}c_j^{-\frac m{k-m}}\right)^{\frac{k-m}k}$。$x^2+y^2=25\Rightarrow3x+4y\le25$・$x^3+y^3=2\Rightarrow x+y\le2$
+fn dual(page: &Page, sum: &Expr, total: &Expr, term: &Expr, params: &Params) -> Option<Expr> {
+    let names: Vec<String> = page.letters.iter().map(|l| l.0.clone()).collect();
+    let poly = |e: &Expr| {
+        let f = fraction(&crate::expand::expand(e, params).ok()?, &names)?;
+        let c = f.den.as_constant().filter(|c| !c.is_zero())?;
+        Some(f.num.scale(&(Rat::ONE / c)))
+    };
+    let total = poly(total)?.as_constant().filter(|c| *c > Rat::ZERO)?;
+    // 文字ごとの、同じべきの係数
+    let pure = |p: &MPoly| -> Option<(u32, Vec<Rat>)> {
+        let (mut up, mut c) = (None, vec![Rat::ZERO; names.len()]);
+        for (e, a) in &p.t {
+            let i = e.iter().position(|k| *k > 0)?;
+            if e.iter().sum::<u32>() != e[i] || *up.get_or_insert(e[i]) != e[i] {
+                return None;
+            }
+            c[i] = a.clone();
+        }
+        Some((up?, c))
+    };
+    let ((k, c), (m, d)) = (pure(&poly(sum)?)?, pure(&poly(term)?)?);
+    let positive = |i: usize| matches!(&page.letters[i].1, Some(SetE::Interval { lo: Expr::Num(lo), .. }) if *lo >= 0.0);
+    if m >= k || (0..names.len()).any(|i| c[i] < Rat::ZERO || c[i].is_zero() && !d[i].is_zero() || !c[i].is_zero() && k % 2 == 1 && !positive(i)) {
+        return None;
+    }
+    let ratio = |a: u32, b: u32| rat_expr(&(Rat::from(a) / Rat::from(b)));
+    let raise = |q: &Rat, a: u32| (0..a).fold(Rat::ONE, |x, _| x * q);
+    let used: Vec<(Rat, &Rat)> = d.iter().zip(&c).filter(|(d, _)| !d.is_zero()).map(|(d, c)| (if *d < Rat::ZERO { -d.clone() } else { d.clone() }, c)).collect();
+    // 指数が整数か、係数がどれも 1 なら、1 つの根号に
+    if k - m == 1 || used.iter().all(|(d, c)| *d == Rat::ONE && **c == Rat::ONE) {
+        let all = used.iter().fold(Rat::ZERO, |s, (d, c)| s + raise(d, if k - m == 1 { k } else { 1 }) / raise(c, if k - m == 1 { m } else { 1 }));
+        return Some(pow(rat_expr(&(raise(&total, m) * raise(&all, k - m))), ratio(1, k)));
+    }
+    let all = used.iter().map(|(d, c)| div(pow(rat_expr(d), ratio(k, k - m)), pow(rat_expr(c), ratio(m, k - m)))).reduce(add)?;
+    Some(mul(pow(rat_expr(&total), ratio(m, k)), pow(all, ratio(k - m, k))))
 }
 
 fn supremum(page: &Page, sum: &Expr, total: &Expr, term: &Expr, params: &Params) -> Option<Expr> {

@@ -700,6 +700,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = spread(&super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?);
+    // u = Re f(x + iy) の偏微分 u_x は、微分した後の値
+    let f = judge::unfolds::partials(&f, params);
     // 決めた関数の中の虚数単位（$f(x)=e^{ix}$ の $f(x+y)=f(x)f(y)$）
     let inside = f.rewrite_exprs(&|e| matches!(e, Expr::Apply { primes: 0, .. }).then(|| crate::expand::expand(e, params).ok()).flatten().filter(crate::parser::uses_i));
     let f = if judge::quantified(&f) && !mentions(&f) && !region::mentions_i(&f) && region::mentions_i(&inside) { inside } else { f };
@@ -710,8 +712,6 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     }
     // 行列・ベクトルの式（単位行列 I・転置の印もここで無くなる）は成分に開く
     let f = super::homogeneous::opened(&f, params);
-    // u = Re f(x + iy) の偏微分 u_x は、微分した後の値
-    let f = judge::unfolds::partials(&f, params);
     // |u/v| は |u|/|v| の分母を払って・|P(z)| ≤ M は係数の絶対値の和で
     let f = super::moduli::cleared(&f, params).unwrap_or(f);
     if super::moduli::bounded(&f, params) {

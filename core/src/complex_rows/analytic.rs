@@ -98,7 +98,26 @@ fn summands(t: &Term) -> Vec<Term> {
 /// 文の中に、この道の記法があるか
 fn wanted(source: &str) -> bool {
     ["@intset(", "@res(", "@lim(", "@sum(", "@int("].iter().any(|m| source.contains(m))
-        && (source.contains('ℂ') || source.contains("{d_") || source.contains("@res(") || source.contains('i'))
+        && (source.contains('ℂ') || source.contains("{d_") || source.contains("@res(") || source.contains('i') || source.contains("cos"))
+}
+
+/// 1 周の積分 $\int_0^{2\pi}\frac{dt}{a+\cos t}$ で、分母に三角関数があるか（単位円の上の積分に直すと、有理式の留数になる）
+fn round(x: &Expr) -> bool {
+    let Expr::Binder { op, var, body, .. } = x else { return false };
+    let wave = |e: &Expr| {
+        let hit = Cell::new(false);
+        let _ = e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Call(Func::Cos | Func::Sin, a) if a[0].uses_var(var)));
+            None
+        });
+        hit.get()
+    };
+    let hit = Cell::new(false);
+    let _ = body.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Bin(BinOp::Div, _, b) if wave(b)));
+        None
+    });
+    op == "int" && hit.get()
 }
 
 /// この道で直す記法の節か
@@ -126,7 +145,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = crate::views::complex_sets::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?;
-    let (t, at) = crate::expand::isolated(|| decide(&f, params))?;
+    let (t, at) = crate::expand::isolated(|| decide(&f, params, 0))?;
     crate::expand::add_note(if t { "積分・留数・極限・級数を、文字を残した式に直して比べました" } else { "文字に数を入れて、両辺の値が違うことを確かめました" });
     judge::report(Answer::Known(t, at), &crate::expand::reached_by(&f, params), params)
 }
@@ -156,12 +175,12 @@ pub(crate) fn equal(l: &Expr, r: &Expr, params: &Params) -> Option<bool> {
 }
 
 /// 文の真偽と反例
-fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+fn decide(f: &Formula, params: &Params, depth: usize) -> Option<(bool, Vec<(String, String)>)> {
     // 書き並べた範囲の番号は、1 つずつ入れて
     if let Some(all) = listed(f, 0) {
         let mut sure = true;
         for (at, g) in all {
-            match decide(&g, params) {
+            match decide(&g, params, depth) {
                 Some((false, mut more)) => {
                     more.insert(0, at);
                     return Some((false, more));
@@ -177,7 +196,7 @@ fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)>
     let complex = Cell::new(letters.iter().any(|l| l.kind == Kind::Complex));
     let _ = core.rewrite_exprs(&|x| {
         has.set(has.get() || special(x));
-        complex.set(complex.get() || matches!(x, Expr::Const(Constant::I)) || matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res"));
+        complex.set(complex.get() || matches!(x, Expr::Const(Constant::I)) || matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res") || round(x));
         None
     });
     // 定義の中の i・複素の関数
@@ -214,7 +233,29 @@ fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)>
     if sides.iter().all(|(l, r)| page.same(l, r) == Some(true)) {
         return Some((true, Vec::new()));
     }
-    page.missed(&sides).map(|at| (false, at))
+    if let Some(at) = page.missed(&sides) {
+        return Some((false, at));
+    }
+    // 文字 a = 0 で分母が消えるだけなら、a = 0 の文と a ≠ 0 の文に分ける
+    if depth >= 2 {
+        return None;
+    }
+    let (letters, given, core) = read(f)?;
+    let zero = Expr::Num(0.0);
+    letters.iter().filter(|l| matches!(l.kind, Kind::Real | Kind::Complex) && !props(l).has(Props::NONZERO)).find_map(|l| {
+        let apart = Formula::Ne(Expr::Var(l.name.clone()), zero.clone());
+        if given.contains(&apart) || !core.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if *n == l.name).then(|| Expr::Num(1.0))).ne(&core) {
+            return None;
+        }
+        let mut more = given.clone();
+        more.push(apart);
+        let off = quantified(&letters, &more, core.clone());
+        let rest: Vec<Letter> = letters.iter().filter(|m| m.name != l.name).cloned().collect();
+        let put = |g: &Formula| judge::fill(g, &l.name, &zero);
+        let on = quantified(&rest, &given.iter().map(put).collect::<Vec<_>>(), put(&core));
+        let known = |g: &Formula| if rest.is_empty() { crate::belongs::holds(g, params).or_else(|| decide(g, params, depth + 1).map(|r| r.0)) } else { decide(g, params, depth + 1).map(|r| r.0) };
+        (decide(&off, params, depth + 1)?.0 && known(&on) == Some(true)).then(|| (true, Vec::new()))
+    })
 }
 
 fn equation(f: &Formula) -> Option<(Expr, Expr)> {
@@ -334,6 +375,12 @@ fn over(t: &Term) -> (Term, Term) {
     (up, mul(all.into_iter().map(|(b, k)| pow(b, Term::int(k))).collect()))
 }
 
+/// 分数の和を、1 つの分数に（分母は展開する）
+pub(crate) fn one_fraction(t: &Term) -> Term {
+    let (up, down) = over(t);
+    mul(vec![up, inv(expand(&down))])
+}
+
 /// 恒等的に 0 か（文字は、どの複素数でも）
 fn zero(t: &Term) -> bool {
     if t.is_zero() {
@@ -435,6 +482,10 @@ impl Page<'_> {
             let gap = u.norm() - r.re;
             return (gap.abs() > 1e-9).then_some(gap < 0.0);
         }
+        // |i·v| = |v|
+        let turned = expand(&mul(vec![neg(i()), u.clone()]));
+        let has_i = |t: &Term| plain_expr(t).is_some_and(|e| crate::parser::uses_i(&e));
+        let u = if has_i(u) && !has_i(&turned) { &turned } else { u };
         let (u, r) = (Expr::Call(Func::Abs, vec![plain_expr(u)?]), plain_expr(size)?);
         if self.ask(chain(u.clone(), Rel::Lt, r.clone())) {
             return Some(true);
@@ -742,12 +793,14 @@ impl Page<'_> {
             for (k, (p, up)) in s.powers.iter().enumerate() {
                 // 真性特異点には、べきが 0 以上でも留数がある
                 let plain = s.essential.as_ref().is_none_or(|(q, _)| !zero(&sub(q.clone(), p.clone())));
-                if !self.within(&expand(&sub(p.clone(), center.clone())), radius)? || plain && self.least(up).is_some_and(|k| k >= 0) {
+                let away = if center.is_zero() { p.clone() } else { expand(&sub(p.clone(), center.clone())) };
+                if !self.within(&away, radius)? || plain && self.least(up).is_some_and(|k| k >= 0) {
                     continue;
                 }
                 // ほかの特異点とは、違う点
-                for (j, (q, _)) in s.powers.iter().enumerate() {
-                    if j != k {
+                for (j, (q, up)) in s.powers.iter().enumerate() {
+                    // べきが 0 以上の点は、特異点でない
+                    if j != k && !self.least(up).is_some_and(|k| k >= 0) {
                         self.need(&expand(&sub(p.clone(), q.clone())))?;
                     }
                 }
@@ -866,12 +919,21 @@ impl Page<'_> {
             let r = crate::exact::complex::poly_roots(&p, &crate::exact::Budget::new(200_000)).ok()??;
             return (r.len() == c.len() - 1).then_some((lead, r));
         }
-        // z² − s（s は、文字の平方）
+        // 2 次式の根 (−m ± √(m²−4pq))/2p
         let [q, m, p] = c else { return None };
-        let half = expand(&mul(vec![Term::rat(-1, 2), m.clone(), inv(p.clone())]));
-        let square = expand(&sub(mul(vec![half.clone(), half.clone()]), mul(vec![q.clone(), inv(p.clone())])));
-        let root = root_of(&square)?;
-        Some((lead, vec![expand(&add(vec![half.clone(), root.clone()])), expand(&sub(half, root))]))
+        let square = expand(&sub(mul(vec![m.clone(), m.clone()]), mul(vec![Term::int(4), q.clone(), p.clone()])));
+        // 平方でなければ、正の数の根号に（負なら i を外へ）
+        let root = match (root_of(&square)?, plain_expr(&square)) {
+            (Term::Pow(b, k), Some(x)) if *b == square && *k == Term::rat(1, 2) && self.ask(chain(x.clone(), Rel::Lt, Expr::Num(0.0))) => mul(vec![i(), pow(expand(&neg(square.clone())), Term::rat(1, 2))]),
+            (root, _) => root,
+        };
+        let under = inv(mul(vec![Term::int(2), p.clone()]));
+        let at = |r: Term| {
+            let up = expand(&sub(r, m.clone()));
+            // 根号の無い根は、展開した式（点どうしを比べるため）
+            if contains_root(&up) { mul(vec![up, under.clone()]) } else { expand(&mul(vec![up, under.clone()])) }
+        };
+        Some((lead, vec![at(root.clone()), at(neg(root))]))
     }
 
     /// 点 `k` での留数
@@ -1353,8 +1415,44 @@ fn factorial(n: &Term) -> Term {
     call(Func::Gamma, vec![expand(&add(vec![n.clone(), Term::one()]))])
 }
 
+/// 1 文字の有理数係数の有理式が、数と平方の積なら、その平方根。平方でなければ、根号のまま
+fn square_root(t: &Term) -> Option<Term> {
+    let mut names = Vec::new();
+    collect_syms(t, &mut names);
+    let [v] = names.as_slice() else { return None };
+    if v.starts_with(BAR) {
+        return None;
+    }
+    let (up, down) = over(t);
+    let part = |t: &Term| -> Option<(num::Rat, Option<Term>)> {
+        let p = crate::exact::poly::to_poly(&expand(t), v)?;
+        let all = crate::exact::poly::squarefree(&p);
+        let root = all.iter().all(|(_, k)| k % 2 == 0).then(|| crate::exact::poly::from_poly(&all.iter().fold(crate::exact::poly::Poly::constant(num::Rat::ONE), |a, (g, k)| a.mul(&g.pow(k / 2))), v));
+        Some((p.lc(), root))
+    };
+    let half = num::Rat::from_parts(num::Int::ONE, 2u8.into());
+    let ((a, p), (b, q)) = (part(&up)?, part(&down)?);
+    match (p, q) {
+        (Some(p), Some(q)) => Some(mul(vec![crate::exact::term::rational_power(&(a / b), &half), p, inv(q)])),
+        _ => Some(pow(t.clone(), Term::rat(1, 2))),
+    }
+}
+
+/// 文字の入った根号があるか
+fn contains_root(t: &Term) -> bool {
+    match t {
+        Term::Pow(b, k) => k.is_number() && integer(k).is_none() && !b.is_number() || contains_root(b),
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(contains_root),
+        _ => false,
+    }
+}
+
 /// 平方の形の式の、平方根の 1 つ（$-a^2$ なら $ia$）
 fn root_of(t: &Term) -> Option<Term> {
+    // 1 文字の有理式の平方 $\frac{(1-r^2)^2}{4r^2}$
+    if let Some(root) = square_root(t) {
+        return Some(root);
+    }
     let mut out = Vec::new();
     for f in factors(t) {
         out.push(match &f {

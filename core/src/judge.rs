@@ -352,8 +352,8 @@ pub(crate) fn polynomial_of(e: &Expr, names: &[String]) -> Option<crate::exact::
 }
 
 /// 中の関数が積分で決まる値どうしの等式（[`values`]）。ほかの道が決められなかった行だけに使う。決められなければ None
-pub(crate) fn value_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    values::row(source, params)
+pub(crate) fn value_row(source: &str, params: &Params, early: bool) -> Option<Result<Plot, String>> {
+    values::row(source, params, early)
 }
 
 /// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
@@ -581,19 +581,43 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // u = Re f(x + iy) の偏微分 u_x は、値の形に
+    let g = unfolds::partials(f, params);
+    if g != *f {
+        return decide(&g, params);
+    }
+    // 外の文字の入った像の形の集合 {x + n ∣ n ∈ ℤ} への所属は、∃ の文で
+    if let Some(g) = memberships::drawn(f) {
+        return decide(&g, params);
+    }
     // φ(15)・C(5, 2) のような数は、先に値にする（指数の a^φ(15) が、数の指数になる）
     if let Some(g) = identities::numbers(f, params) {
         if let Some((a @ Answer::Known(..), _)) = decided(&g, params) {
             return Some((a, crate::expand::reached_by(f, params)));
         }
     }
+    // 差が整数という条件は、三角・指数関数の周期の文では先に
+    if calculus::transcendental(f) {
+        if let Some((a @ Answer::Known(..), _)) = unfolds::shifted(f, params).and_then(|g| decided(&g, params)) {
+            crate::expand::add_note(unfolds::SHIFTED);
+            return Some((a, crate::expand::reached_by(f, params)));
+        }
+    }
+    let before = crate::expand::notes();
     let first = decided(f, params);
     if matches!(first, Some((Answer::Known(..), _))) {
         return first;
     }
+    // 直した文で決まったら、決まらなかった道の注（近似の点の数など）は残さない
+    let tried = crate::expand::notes();
+    let put = |v: &[String]| {
+        crate::expand::clear_notes();
+        v.iter().for_each(|n| crate::expand::add_note(n));
+    };
     // 同じ真偽の、もっと簡単な文に直してから（多項式の恒等式 → 係数の等式・根号の入った ℚ の等式 → 根号ごとの係数）
     for (how, why) in SIMPLER {
         let Some(g) = crate::expand::isolated(|| how(f, params)) else { continue };
+        put(&before);
         let known = decided(&g, params).map(|a| a.0).filter(|a| matches!(a, Answer::Known(..)));
         let whole = || crate::expand::isolated(|| identities::whole_system(&g, params)).map(|(t, shown)| (Answer::Known(t, shown), identities::WHOLE));
         if let Some((a, more)) = known.map(|a| (a, "")).or_else(whole) {
@@ -601,6 +625,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((a, crate::expand::reached_by(f, params)));
         }
     }
+    put(&tried);
     // 積分の中の |x − y| は、x の符号で分けて
     if let Some(parts) = unfolds::signs(f) {
         let each: Vec<Option<(bool, Vec<(String, String)>)>> = parts.iter().map(|g| crate::expand::isolated(|| if quantified(g) { known(g, params) } else { crate::belongs::holds(g, params).map(|t| (t, Vec::new())) })).collect();
@@ -660,7 +685,10 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
 type Simpler = fn(&Formula, &Params) -> Option<Formula>;
 
 /// 書き直しと、それで決まったときの注
-const SIMPLER: [(Simpler, &str); 8] = [
+const SIMPLER: [(Simpler, &str); 11] = [
+    (unfolds::extremes, ""),
+    (unfolds::apart, unfolds::APART),
+    (memberships::plain, ""),
     (unfolds::sides, unfolds::SIDES),
     (unfolds::conclusions, ""),
     (unfolds::functions, unfolds::FUNCTIONS),

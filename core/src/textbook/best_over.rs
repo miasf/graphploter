@@ -66,6 +66,16 @@ fn over_named(line: &str, sheet: &Sheet) -> String {
             let set = set.trim();
             set_row(set, sheet)?;
             let body = body.trim_start();
+            // 名前を式に開いた後の形 @choicemax(D) (xy): 文字は、集合の行の点から
+            if body.starts_with('(') {
+                let end = matching(body)?;
+                let point = set_row(set, sheet)?.strip_prefix('⦃')?.split_once('∣')?.0.trim();
+                let vars = point.trim_start_matches('(').trim_end_matches(')');
+                if vars.split(',').any(|v| name_of(v.trim()).is_none()) {
+                    return None;
+                }
+                return Some((format!("{plain}{vars}; {point}∈{set}) {}", &body[..=end]), &body[end + 1..]));
+            }
             let end = body.char_indices().find(|(_, c)| !c.is_alphanumeric() && *c != '_').map_or(body.len(), |p| p.0);
             let (args, _) = sheet.functions().get(&body[..end])?;
             let after = &body[end..];

@@ -86,6 +86,89 @@ pub(super) fn shifted(f: &Formula, _: &Params) -> Option<Formula> {
     Some(heads.into_iter().rev().fold(body, |b, (v, r)| Formula::Quant { exists: false, var: v, range: r.map(Box::new), body: Box::new(b) }))
 }
 
+/// 整数の全体への距離: $\exists\varepsilon>0\ \forall n\in\mathbb Z\ \lvert cn+r\rvert\ge\varepsilon$ は $\frac rc\notin\mathbb Z$ と同じ
+/// （格子 $c\mathbb Z$ は間が空いているので、点が入らなければ離れている）。$c$ は 0 でない分数
+pub(super) fn apart(f: &Formula, _: &Params) -> Option<Formula> {
+    fn gap(f: &Formula) -> Option<Formula> {
+        let Formula::Quant { exists: true, var: e, range: Some(r), body } = f else { return None };
+        let SetE::Interval { lo: Expr::Num(lo), hi, lo_open: true, .. } = &**r else { return None };
+        if *lo != 0.0 || hi.infinity_sign() != Some(1) {
+            return None;
+        }
+        let Formula::Quant { exists: false, var: n, range: Some(z), body } = &**body else { return None };
+        let (SetE::Numbers('ℤ'), Formula::Chain(crate::parser::Chain { exprs, rels, .. })) = (&**z, &**body) else { return None };
+        use crate::parser::Rel;
+        let size = match (&exprs[..], &rels[..]) {
+            ([a, Expr::Var(b)], [Rel::Ge | Rel::Gt]) | ([Expr::Var(b), a], [Rel::Le | Rel::Lt]) if b == e => a,
+            _ => return None,
+        };
+        let Expr::Call(Func::Abs, inside) = size else { return None };
+        let inside = &inside[0];
+        if inside.uses_var(e) {
+            return None;
+        }
+        let c = super::rational(&crate::expand::expand(&crate::diff::diff(inside, n).ok()?, &Params::new()).ok()?).filter(|c| !c.is_zero())?;
+        let rest = inside.substitute(&|m: &str| (m == n).then_some(Expr::Num(0.0)));
+        Some(Formula::Not(Box::new(Formula::In(crate::diff::div(rest, super::literal::written(&c)), SetE::Numbers('ℤ')))))
+    }
+    mapped(f, &gap)
+}
+
+/// 文の中の部分の文を、`one` で書き直す（外から順に。書き直した所の中は見ない）。直す所が無ければ None
+fn mapped(f: &Formula, one: &dyn Fn(&Formula) -> Option<Formula>) -> Option<Formula> {
+    fn go(f: &Formula, one: &dyn Fn(&Formula) -> Option<Formula>, changed: &std::cell::Cell<bool>) -> Formula {
+        if let Some(g) = one(f) {
+            changed.set(true);
+            return g;
+        }
+        let b = |f: &Formula| Box::new(go(f, one, changed));
+        match f {
+            Formula::Quant { exists, var, range, body } => Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: b(body) },
+            Formula::Not(a) => Formula::Not(b(a)),
+            Formula::And(v) => Formula::And(v.iter().map(|f| go(f, one, changed)).collect()),
+            Formula::Or(v) => Formula::Or(v.iter().map(|f| go(f, one, changed)).collect()),
+            Formula::Implies(p, q) => Formula::Implies(b(p), b(q)),
+            Formula::Iff(p, q) => Formula::Iff(b(p), b(q)),
+            f => f.clone(),
+        }
+    }
+    let changed = std::cell::Cell::new(false);
+    let out = go(f, one, &changed);
+    changed.get().then_some(out)
+}
+
+/// 文字を残した最大・最小の値 $\forall a>0\,\left(\max_{x\in[0,a]}f(x)=c\right)$ を、定義の文「どの $x$ でも $f(x)\le c$、ある $x$ で $f(x)=c$」に
+pub(super) fn extremes(f: &Formula, _: &Params) -> Option<Formula> {
+    if !matches!(f, Formula::Quant { .. }) {
+        return None;
+    }
+    let read = |e: &Expr| match e {
+        Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min") => {
+            let [lo, hi] = args.as_slice() else { return None };
+            let range = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: false, hi_open: false };
+            Some((format!("{op}of"), SetE::Builder { point: (**body).clone(), cond: Box::new(Formula::In(Expr::Var(var.clone()), range)) }))
+        }
+        Expr::Op { op, args } if matches!(op.as_str(), "maxof" | "minof") => match args.as_slice() {
+            [Expr::Cond(g)] => if let Formula::Set(s) = &**g { Some((op.clone(), s.clone())) } else { None },
+            _ => None,
+        },
+        _ => None,
+    };
+    let one = |f: &Formula| {
+        let Formula::Chain(crate::parser::Chain { exprs, rels, .. }) = f else { return None };
+        let ([l, r], [crate::parser::Rel::Eq]) = (&exprs[..], &rels[..]) else { return None };
+        match (read(l), read(r)) {
+            (Some((op, s)), None) => Some(super::extreme(&op, &s, r)),
+            (None, Some((op, s))) => Some(super::extreme(&op, &s, l)),
+            _ => None,
+        }
+    };
+    let g = mapped(f, &one)?;
+    super::memberships::plain(&g, &Params::new()).or(Some(g))
+}
+
+pub(super) const APART: &str = "整数の並びは間が空いているので、入らない点からは離れていることを使いました";
+
 /// $\forall x\,(A\Rightarrow B\land C)$ を $\forall x\,(A\Rightarrow B)\land\forall x\,(A\Rightarrow C)$ に（∃! は「ある」と「2 つ無い」の「かつ」）
 pub(super) fn conclusions(f: &Formula, _: &Params) -> Option<Formula> {
     fn parts(f: &Formula) -> Vec<Formula> {
@@ -216,6 +299,11 @@ pub(crate) fn partials(f: &Formula, params: &Params) -> Formula {
         if !by.iter().all(|v| args.iter().any(|a| a == v)) {
             return None;
         }
-        crate::expand::expand(e, params).ok()
+        crate::expand::expand(e, params).ok().or_else(|| {
+            // 実部・虚部で決めた関数は、値の形 u_x(x,y) で
+            let [v] = by.as_slice() else { return None };
+            let own = args.iter().map(|a| Expr::Var(a.clone()));
+            Some(Expr::Op { op: crate::parser::INDEXED.into(), args: [Expr::Var(name.clone()), Expr::Var((*v).into())].into_iter().chain(own).collect() })
+        })
     })
 }

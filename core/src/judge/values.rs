@@ -7,7 +7,10 @@
 
 use crate::equation::Plot;
 use crate::eval::Params;
+use crate::exact::assume::Props;
 use crate::exact::convert::Converter;
+use crate::exact::multiple::{with_outer, Step};
+use crate::exact::limit::Point;
 use crate::exact::term::{neg, Term};
 use crate::expand::Def;
 use crate::parser::{BinOp, Chain, Expr, Rel};
@@ -35,16 +38,30 @@ fn closed(name: &str, params: &Params) -> Option<(String, Expr)> {
     let body = super::induction::opened(body);
     let letter = "ϑ";
     let put = |to: &Expr| body.substitute(&|n: &str| (n == v).then(|| to.clone()));
-    let term = |e: &Expr, letters: &[String]| {
+    let term = |e: &Expr, range: Option<(Point, Props)>| {
         crate::exact::with_work_limit(WORK, || {
             let mut c = Converter::new(&defs, params);
-            c.with_letters(letters, &[], e).ok().filter(|t| !t.has_division_by_zero())
+            let outer: Vec<Step> = range.iter().map(|(lo, _)| Step::Range(letter.into(), lo.clone(), Point::PlusInf)).collect();
+            if let Some((_, p)) = &range {
+                c.hold(letter, Term::Sym(letter.into()), *p);
+            }
+            with_outer(&outer, || c.term(e)).ok().filter(|t| !t.has_division_by_zero())
         })
         .0
     };
-    let t = term(&put(&Expr::Var(letter.into())), &[letter.to_string()])?;
+    let open = put(&Expr::Var(letter.into()));
+    let real = || term(&open, Some((Point::MinusInf, Props::REAL)));
+    // 符号で場合が分かれる積分は、正の側と負の側が同じ式になるときだけ
+    let sided = || {
+        let right = term(&open, Some((Point::Finite(Term::zero()), Props::POSITIVE)))?;
+        let turned = term(&put(&crate::diff::neg(Expr::Var(letter.into()))), Some((Point::Finite(Term::zero()), Props::POSITIVE)))?;
+        let gap = crate::exact::term::add(vec![turned, neg(crate::exact::diff::subst(&right, letter, &neg(Term::Sym(letter.into()))))]);
+        crate::exact::commands::expand(&gap).is_zero().then_some(right)
+    };
+    // 1/(1−iu) + 1/(1+iu) は、1 つの分数 2/(1+u²) に
+    let t = crate::complex_rows::analytic::one_fraction(&real().or_else(sided)?);
     let same = [Expr::Num(0.75), Expr::Neg(Box::new(Expr::Num(1.25)))].iter().all(|x| {
-        let (Some(a), Some(b)) = (term(&put(x), &[]), term(x, &[]).map(|x| crate::exact::diff::subst(&t, letter, &x))) else { return false };
+        let (Some(a), Some(b)) = (term(&put(x), None), term(x, None).map(|x| crate::exact::diff::subst(&t, letter, &x))) else { return false };
         matches!((crate::complex_rows::number(&a), crate::complex_rows::number(&b)), (Some(p), Some(q)) if (p - q).norm() <= 1e-9 * (1.0 + p.norm()))
     });
     same.then(|| super::closed::expr(&t)).flatten().map(|e| (letter.to_string(), e))
@@ -64,13 +81,33 @@ fn convolved(e: &Expr) -> Option<Expr> {
     Some(Expr::Binder { op: "int".into(), var: s.into(), args: vec![Expr::Neg(Box::new(far.clone())), far], body: Box::new(body) })
 }
 
-/// 行の答え。受けない・決まらない行は None
-pub(super) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+/// 積分の中に、積分で決めた関数の値があるか（点ごとの近似では、時間がかかって決まらない）
+fn nested(e: &Expr) -> bool {
+    let defs = crate::expand::current_defs();
+    let hit = Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        if let Expr::Binder { op, body, .. } = x {
+            let _ = body.rewrite(&|y| {
+                let own = matches!(y, Expr::Apply { name, primes: 0, .. } if matches!(defs.get(name), Some(Def::Function { body, .. }) if integral(body)));
+                hit.set(hit.get() || op == "int" && own);
+                None
+            });
+        }
+        None
+    });
+    hit.get()
+}
+
+/// 行の答え。受けない・決まらない行は None。`early` は、近似で試す前（積分で決めた関数の積分だけを受ける）
+pub(super) fn row(source: &str, params: &Params, early: bool) -> Option<Result<Plot, String>> {
     let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
     let [Chain { exprs, rels, .. }] = &chains[..] else { return None };
     let ([l, r], [Rel::Eq]) = (&exprs[..], &rels[..]) else { return None };
     // 名前の定義の行は、文でない
-    if matches!(l, Expr::Var(_)) {
+    if matches!(l, Expr::Var(_) | Expr::Index { .. }) {
+        return None;
+    }
+    if early && !nested(l) && !nested(r) {
         return None;
     }
     let mut free = Vec::new();

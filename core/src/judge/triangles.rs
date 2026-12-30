@@ -202,7 +202,7 @@ pub(super) fn missed(f: &Formula, params: &Params) -> Option<Vec<(String, String
     }
     let names: Vec<&str> = vars.iter().map(|v| v.0.as_str()).collect();
     let rough = Rough::read(body, &names, params)?;
-    let grid: &[f64] = if vars.len() <= 2 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, -3.0, 4.0, 9.0, 0.25] } else if vars.len() == 3 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, 4.0] } else if vars.len() <= 4 { &[0.0, 1.0, -1.0, 2.0] } else if vars.len() <= 5 { &[0.0, 1.0, 2.0, 0.5, 3.0] } else if vars.len() <= 6 { &[0.0, 1.0, 2.0, 0.5] } else { &[0.0, 1.0, 2.0] };
+    let grid: &[f64] = if vars.len() <= 2 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, -3.0, 4.0, 9.0, 0.25, -0.25] } else if vars.len() == 3 { &[0.0, 1.0, -1.0, 2.0, -2.0, 0.5, 4.0] } else if vars.len() <= 4 { &[0.0, 1.0, -1.0, 2.0] } else if vars.len() <= 5 { &[0.0, 1.0, 2.0, 0.5, 3.0] } else if vars.len() <= 6 { &[0.0, 1.0, 2.0, 0.5] } else { &[0.0, 1.0, 2.0] };
     // 範囲の外の点は、はじめから数えない（端の開閉は、後で正確に見る）
     let ends: Vec<Option<(f64, f64)>> = vars
         .iter()

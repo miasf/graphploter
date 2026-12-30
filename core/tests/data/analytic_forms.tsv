@@ -1,0 +1,826 @@
+# 教科書の定義の式をそのまま書いた行（条件つきの不等式と最大・最小、三角形と図形、複素解析、変換と畳み込み、集合と位相）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	条件つき	\forall x,y\in\mathbb R(x+y=1\Rightarrow xy\le\frac14)	真	xy=x(1-x)
+2	条件つき	\forall x,y\in\mathbb R(x+y=1\Rightarrow xy<\frac14)	偽	x=y=1/2
+3	条件つき	x+y=1\Rightarrow xy\le\frac14	真	量化なし
+4	条件つき	x+y=1\Rightarrow xy\le\frac15	偽	x=y=1/2
+5	条件つき	\forall a,b\in\mathbb R(a+b=3\Rightarrow ab\le\frac94)	真	
+6	条件つき	\forall a,b\in\mathbb R(a+b=3\Rightarrow ab\le2)	偽	a=b=3/2
+7	条件つき	\forall x,y,z>0(xyz=1\Rightarrow x+y+z\ge3)	真	相加相乗
+8	条件つき	\forall x,y,z>0(xyz=1\Rightarrow x+y+z>3)	偽	1,1,1
+9	条件つき	\forall x,y,z>0(xyz=8\Rightarrow x+y+z\ge6)	真	相加相乗
+10	条件つき	\forall x,y,z>0(xyz=8\Rightarrow x+y+z\ge7)	偽	2,2,2 で 6
+11	条件つき	\forall x,y,z\in\mathbb R(xyz=1\Rightarrow x+y+z\ge3)	偽	-1,-1,1
+12	条件つき	\forall x,y>0(xy=1\Rightarrow x+y\ge2)	真	
+13	条件つき	\forall x,y>0(xy=1\Rightarrow x+y\ge\frac{5}{2})	偽	1,1
+14	条件つき	\forall x,y>0(x^2y=4\Rightarrow x+y\ge3)	真	x/2+x/2+y≥3(x²y/4)^{1/3}=3
+15	条件つき	\forall x,y>0(x^2y=4\Rightarrow x+y>3)	偽	2,1
+16	条件つき	\forall x,y,z\in\mathbb R(x+y+z=1\Rightarrow x^2+y^2+z^2\ge\frac13)	真	コーシー
+17	条件つき	\forall x,y,z\in\mathbb R(x+y+z=1\Rightarrow x^2+y^2+z^2\ge\frac12)	偽	1/3 ずつ
+18	条件つき	\forall x,y,z\in\mathbb R(x^2+y^2+z^2=1\Rightarrow x+2y+2z\le3)	真	コーシー
+19	条件つき	\forall x,y,z\in\mathbb R(x^2+y^2+z^2=1\Rightarrow x+2y+2z<3)	偽	(1,2,2)/3
+20	条件つき	\forall x,y,z>0(x+y+z=1\Rightarrow\frac1x+\frac1y+\frac1z\ge9)	真	
+21	条件つき	\forall x,y,z>0(x+y+z=1\Rightarrow\frac1x+\frac1y+\frac1z\ge10)	偽	1/3
+22	条件つき	\forall x,y,z>0(x+y+z=1\Rightarrow xy+yz+zx\le\frac13)	真	
+23	条件つき	\forall x,y,z>0(x+y+z=1\Rightarrow xyz\le\frac1{27})	真	
+24	条件つき	\forall x,y,z>0(x+y+z=1\Rightarrow xyz\le\frac1{28})	偽	
+25	条件つき	\forall x,y\in\mathbb R(x^2+y^2=1\Rightarrow|x+y|\le\sqrt2)	真	
+26	条件つき	\forall x,y\in\mathbb R(x^2+y^2=1\Rightarrow|x+y|\le\frac{7}{5})	偽	√2>1.4
+27	条件つき	\forall x,y>0(x+y=1\Rightarrow(1+\frac1x)(1+\frac1y)\ge9)	真	
+28	条件つき	\forall x,y>0(x+y=1\Rightarrow\left(1+\frac1x\right)\left(1+\frac1y\right)>9)	偽	1/2
+29	条件つき	\forall a,b,c>0(abc=1\Rightarrow a^2+b^2+c^2\ge a+b+c)	真	
+30	条件つき	\forall a,b,c>0(abc=1\Rightarrow a^2+b^2+c^2\le a+b+c)	偽	
+31	条件つき	\forall x,y>0(x^2+y^2=1\Rightarrow x^3+y^3\ge\frac{1}{\sqrt2})	真	べき平均
+32	条件つき	\forall x,y>0(x^2+y^2=1\Rightarrow x^3+y^3\ge\frac{3}{4})	偽	0.707
+33	条件つき	\forall a,b,c,d>0(abcd=1\Rightarrow a+b+c+d\ge4)	真	
+34	条件つき	\forall a,b,c,d>0(abcd=1\Rightarrow a+b+c+d>4)	偽	
+35	条件つき	\forall a,b,c,d>0\left(\frac{a+b+c+d}4\ge\sqrt[4]{abcd}\right)	真	
+36	条件つき	\forall a,b,c>0\left(\frac{a+b+c}3\ge\sqrt[3]{abc}\right)	真	
+37	条件つき	\forall a,b,c>0\left(\frac{3}{\frac1a+\frac1b+\frac1c}\le\sqrt[3]{abc}\right)	真	調和≤相乗
+38	条件つき	\forall a,b,c>0\left(\frac{3}{\frac1a+\frac1b+\frac1c}\ge\sqrt[3]{abc}\right)	偽	
+39	条件つき	\forall a,b,c>0\left(\sqrt{\frac{a^2+b^2+c^2}3}\ge\frac{a+b+c}3\right)	真	
+40	条件つき	\forall a,b,c>0\left(\frac{a}{b+c}+\frac{b}{c+a}+\frac{c}{a+b}\ge\frac32\right)	真	ネスビット
+41	条件つき	\forall a,b,c>0\left(\frac{a}{b+c}+\frac{b}{c+a}+\frac{c}{a+b}\ge\frac85\right)	偽	
+42	条件つき	\forall s>0\forall x,y>0(x+y=s\Rightarrow xy\le\frac{s^2}4)	真	
+43	条件つき	\forall s>0\forall x,y>0(x+y=s\Rightarrow xy\le\frac{s^2}5)	偽	
+44	条件つき	\forall p>0\forall x,y>0(xy=p\Rightarrow x+y\ge2\sqrt p)	真	
+45	条件つき	\forall p>0\forall x,y>0(xy=p\Rightarrow x+y\ge3\sqrt p)	偽	
+46	条件つき	\forall a,b,c>0(a+b+c=3\Rightarrow a^2+b^2+c^2\ge3)	真	べき平均
+47	条件つき	\forall a,b,c>0(a+b+c=3\Rightarrow a^3+b^3+c^3\ge3)	真	べき平均
+48	条件つき	\forall a,b,c>0(a+b+c=3\Rightarrow a^3+b^3+c^3\ge4)	偽	1,1,1
+49	条件つき	\forall x,y>0(x^3+y^3=2\Rightarrow x+y\le2)	真	べき平均
+50	条件つき	\forall x,y>0(x^3+y^3=2\Rightarrow x+y\le1)	偽	1,1
+51	条件つき	\forall x,y\in\mathbb R(x^2+4y^2=4\Rightarrow xy\le1)	真	
+52	条件つき	\forall x,y\in\mathbb R(x^2+4y^2=4\Rightarrow xy<1)	偽	x=√2, y=1/√2
+53	条件つき	\forall x,y,z\in\mathbb R(x^2+y^2+z^2=3\Rightarrow xyz\le1)	真	相加相乗
+54	条件つき	\forall x,y,z\in\mathbb R(x^2+y^2+z^2=3\Rightarrow xyz<1)	偽	1,1,1
+55	条件つき	\forall x,y,z>0(x+2y+3z=6\Rightarrow xyz\le\frac43)	真	x=2,y=1,z=2/3
+56	条件つき	\forall x,y,z>0(x+2y+3z=6\Rightarrow xyz\le1)	偽	4/3
+57	条件つき	\forall x,y>0(xy\ge4\Rightarrow x+y\ge4)	真	
+58	条件つき	\forall x,y>0(xy\ge4\Rightarrow x+y>4)	偽	
+59	条件つき	\forall a,b>0\left(\frac{2ab}{a+b}\le\sqrt{ab}\le\frac{a+b}2\le\sqrt{\frac{a^2+b^2}2}\right)	真	4 つの平均
+60	条件つき	\forall a,b>0\left(\frac{2ab}{a+b}\le\sqrt{ab}\le\frac{a+b}2<\sqrt{\frac{a^2+b^2}2}\right)	偽	a=b
+61	条件つき	\forall a,b,x,y>0\left(\frac{a^2}x+\frac{b^2}y\ge\frac{(a+b)^2}{x+y}\right)	真	ティトゥの補題
+62	条件つき	\forall a,b,x,y>0\left(\frac{a^2}x+\frac{b^2}y\ge\frac{2(a+b)^2}{x+y}\right)	偽	
+63	条件つき	\forall a,b,c>0(a^3+b^3+c^3\ge3abc)	真	
+64	条件つき	\forall a,b,c\in\mathbb R(a^3+b^3+c^3\ge3abc)	偽	-1,-1,0? -2≥0 偽
+65	条件つき	\forall a,b\ge0\forall p\ge1\left(\left(\frac{a+b}2\right)^p\le\frac{a^p+b^p}2\right)	真	べき平均
+66	条件つき	\forall a,b\ge0\forall p\ge1\left(\left(\frac{a+b}2\right)^p\ge\frac{a^p+b^p}2\right)	偽	
+67	条件つき	\forall a,b>0\forall p\in(0,1)\left((a+b)^p\le a^p+b^p\right)	真	劣加法
+68	条件つき	\forall a,b>0\forall p\in(0,1)\left((a+b)^p\ge a^p+b^p\right)	偽	
+69	条件つき	\forall x,y\in\mathbb R\left(x^2+y^2=25\Rightarrow3x+4y\le24\right)	偽	
+70	条件つき	\forall x,y>0\left(x^3+y^3=2\Rightarrow x+y\le2\right)	真	
+71	条件つき	\forall x,y>0\left(x^3+y^3=2\Rightarrow x+y\le\frac{19}{10}\right)	偽	x = y = 1
+72	条件つき	\forall x,y,z\in\mathbb R\left(x^4+y^4+z^4=3\Rightarrow x+y+z\le3\right)	真	
+73	条件つき	\forall x,y,z\in\mathbb R\left(x^4+y^4+z^4=3\Rightarrow x^3+y^3+z^3\le3\right)	真	
+74	条件つき	\forall x,y,z\in\mathbb R\left(x^4+y^4+z^4=3\Rightarrow x+y+z\le2\right)	偽	
+75	条件つき	\forall x,y\in\mathbb R\left(2x^2+3y^2\le5\Rightarrow2x+3y\le5\right)	真	等号は x = y = 1
+76	条件つき	\forall x,y\in\mathbb R\left(2x^2+3y^2\le5\Rightarrow2x+3y<5\right)	偽	x = y = 1
+77	条件つき	\forall x,y\in\mathbb R\left(2x^2+3y^2\le5\Rightarrow2x+4y\le5\right)	偽	
+78	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2=1\Rightarrow x+2y+2z\le3\right)	真	コーシー
+79	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2=1\Rightarrow x+2y+2z\ge-3\right)	真	
+80	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2=1\Rightarrow x+2y+2z\ge-\frac{29}{10}\right)	偽	(-1/3,-2/3,-2/3)
+81	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2\le1\Rightarrow|x+2y+2z|\le3\right)	真	
+82	条件つき	\forall x,y\in\mathbb R\left(x^3+y^3=2\Rightarrow x+y\le2\right)	真?	実数の全体でも（s³−3sp=2）
+83	条件つき	\forall x,y\in\mathbb R\left(x^3+y^3=2\Rightarrow x^2+y^2\le2\right)	偽	x を大きく
+84	条件つき	\forall x,y>0\left(x^2+y^2=2\Rightarrow x+y\ge1\right)	真	x+y ≥ √2
+85	条件つき	\forall x,y>0\left(x^2+y^2=2\Rightarrow x+y>\frac32\right)	偽	端の近くは √2
+86	条件つき	\forall x,y>0\left(x+y=2\Rightarrow x^3+y^3\ge2\right)	真	
+87	条件つき	\forall x,y>0\left(x+y=2\Rightarrow x^3+y^3\le2\right)	偽	
+88	条件つき	\forall x,y>0\left(x+y=2\Rightarrow\sqrt x+\sqrt y\le2\right)	真	
+89	条件つき	\forall x,y>0\left(x+y=2\Rightarrow\sqrt x+\sqrt y\ge2\right)	偽	
+90	ヤング	\forall a,b\ge0\left(ab\le\frac{a^2}2+\frac{b^2}2\right)	真	
+91	ヤング	\forall a,b\ge0\left(ab\le\frac{a^3}3+\frac{b^{3/2}}{3/2}\right)	真	p=3
+92	ヤング	\forall a,b\ge0\left(ab\le\frac{a^3}3+\frac{2b^{\frac32}}{3}\right)	真	p=3
+93	ヤング	\forall a,b\ge0\left(ab\le\frac{a^3}3+\frac{b^{\frac32}}{3}\right)	偽	a=b=1: 1≤2/3
+94	ヤング	\forall a,b\ge0\left(ab\le\frac{a^4}4+\frac{3b^{\frac43}}4\right)	真	p=4
+95	ヤング	\forall a,b\ge0\left(ab<\frac{a^4}4+\frac{3b^{\frac43}}4\right)	偽	a=b=1
+96	ヤング	\forall p,q>1\forall a,b>0\left(\frac1p+\frac1q=1\Rightarrow ab\le\frac{a^p}p+\frac{b^q}q\right)	真	
+97	ヤング	\forall p>1\forall q>1\forall a>0\forall b>0\left(\frac1p+\frac1q=1\Rightarrow ab\le\frac{a^p}p+\frac{b^q}q\right)	真	
+98	ヤング	\forall p,q>1\forall a,b\ge0\left(\frac1p+\frac1q=1\Rightarrow ab\le\frac{a^p}p+\frac{b^q}q\right)	真	
+99	ヤング	\forall p,q>1\forall a,b>0\left(\frac1p+\frac1q=1\Rightarrow ab<\frac{a^p}p+\frac{b^q}q\right)	偽	等号 a=b=1
+100	ヤング	\forall p,q>1\forall a,b>0\left(\frac1p+\frac1q=1\Rightarrow ab\ge\frac{a^p}p+\frac{b^q}q\right)	偽	
+101	ヤング	\forall p,q>1\forall a,b>0\left(\frac1p+\frac1q=2\Rightarrow ab\le\frac{a^p}p+\frac{b^q}q\right)	真	条件を満たす p,q が無い（空）
+102	ヤング	\forall r,s>1\forall x,y>0\left(\frac1r+\frac1s=1\Rightarrow xy\le\frac{x^r}r+\frac{y^s}s\right)	真	名前を変えた
+103	ヤング	\forall p>1\forall a,b>0\left(ab\le\frac{a^p}p+\frac{b^{\frac p{p-1}}}{\frac p{p-1}}\right)	真	q を代入
+104	ヤング	\forall p>1\forall a,b>0\left(ab\le\frac{a^p}p+\frac{p-1}pb^{\frac p{p-1}}\right)	真	
+105	ヤング	\forall t\in(0,1)\forall a,b>0\left(a^tb^{1-t}\le ta+(1-t)b\right)	真	重みつき相加相乗
+106	ヤング	\forall t\in(0,1)\forall a,b>0\left(a^tb^{1-t}<ta+(1-t)b\right)	偽	a=b
+107	ヤング	\forall a,b>0\left(a^{\frac13}b^{\frac23}\le\frac{a+2b}3\right)	真	
+108	ヤング	\forall a,b>0\left(a^{\frac13}b^{\frac23}\le\frac{2a+b}3\right)	偽	a→0
+109	ヤング	\forall\varepsilon>0\forall a,b\in\mathbb R\left(ab\le\varepsilon a^2+\frac{b^2}{4\varepsilon}\right)	真	
+110	ヤング	\forall\varepsilon>0\forall a,b\in\mathbb R\left(ab\le\varepsilon a^2+\frac{b^2}{5\varepsilon}\right)	偽	
+111	ヘルダー	\forall a,b,c,d\in\mathbb R\left((ac+bd)^2\le(a^2+b^2)(c^2+d^2)\right)	真	
+112	ヘルダー	\forall a,b,c,d\ge0\left(ac+bd\le(a^3+b^3)^{\frac13}(c^{\frac32}+d^{\frac32})^{\frac23}\right)	真	p=3
+113	ヘルダー	\forall a,b,c,d\ge0\left(ac+bd\le(a^3+b^3)^{\frac13}(c^3+d^3)^{\frac13}\right)	偽	全部 1: 2≤2^{2/3}
+114	ヘルダー	\forall a,b,c,d>0\left(ac+bd\le(a^4+b^4)^{\frac14}(c^{\frac43}+d^{\frac43})^{\frac34}\right)	真	p=4
+115	ヘルダー	\forall a,b,c,x,y,z\in\mathbb R\left(|ax+by+cz|\le\sqrt{a^2+b^2+c^2}\sqrt{x^2+y^2+z^2}\right)	真	
+116	ヘルダー	\forall a,b,c,x,y,z\in\mathbb R\left(|ax+by+cz|\ge\sqrt{a^2+b^2+c^2}\sqrt{x^2+y^2+z^2}\right)	偽	
+117	ヘルダー	\forall a_1,a_2,b_1,b_2\in\mathbb R\left(\left|\sum_{i=1}^2a_ib_i\right|\le\left(\sum_{i=1}^2a_i^2\right)^{\frac12}\left(\sum_{i=1}^2b_i^2\right)^{\frac12}\right)	真	
+118	ヘルダー	\forall a_1,a_2,b_1,b_2\in\mathbb R\left(\sum_{i=1}^2|a_ib_i|\le\left(\sum_{i=1}^2|a_i|^3\right)^{\frac13}\left(\sum_{i=1}^2|b_i|^{\frac32}\right)^{\frac23}\right)	真	
+119	ヘルダー	\forall p,q>1\forall a,b,c,d>0\left(\frac1p+\frac1q=1\Rightarrow ac+bd\le(a^p+b^p)^{\frac1p}(c^q+d^q)^{\frac1q}\right)	真	
+120	ヘルダー	\forall p,q>1\forall a,b,c,d>0\left(\frac1p+\frac1q=1\Rightarrow ac+bd\ge(a^p+b^p)^{\frac1p}(c^q+d^q)^{\frac1q}\right)	偽	
+121	ミンコフスキー	\forall a,b,c,d\in\mathbb R\left(\sqrt{(a+c)^2+(b+d)^2}\le\sqrt{a^2+b^2}+\sqrt{c^2+d^2}\right)	真	
+122	ミンコフスキー	\forall a,b,c,d\in\mathbb R\left(\sqrt{(a+c)^2+(b+d)^2}<\sqrt{a^2+b^2}+\sqrt{c^2+d^2}\right)	偽	
+123	ミンコフスキー	\forall a,b,c,d\ge0\left(((a+c)^3+(b+d)^3)^{\frac13}\le(a^3+b^3)^{\frac13}+(c^3+d^3)^{\frac13}\right)	真	p=3
+124	ミンコフスキー	\forall a,b,c,d\ge0\left(((a+c)^3+(b+d)^3)^{\frac13}\ge(a^3+b^3)^{\frac13}+(c^3+d^3)^{\frac13}\right)	偽	
+125	ミンコフスキー	\forall a,b,c,d\ge0\left((\sqrt{a+c}+\sqrt{b+d})^2\le(\sqrt a+\sqrt b)^2+(\sqrt c+\sqrt d)^2\right)	偽	p=1/2 は逆
+126	ミンコフスキー	\forall a,b,c,d,e,f\in\mathbb R\left(\sqrt{(a+d)^2+(b+e)^2+(c+f)^2}\le\sqrt{a^2+b^2+c^2}+\sqrt{d^2+e^2+f^2}\right)	真	
+127	ミンコフスキー	\forall p\ge1\forall a,b,c,d>0\left(((a+c)^p+(b+d)^p)^{\frac1p}\le(a^p+b^p)^{\frac1p}+(c^p+d^p)^{\frac1p}\right)	真	
+128	凸	f(x)=x^2;;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	真	
+129	凸	f(x)=x^3;;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	偽	
+130	凸	f(x)=x^3;;\forall x,y\ge0\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	真	
+131	凸	f(x)=e^x;;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	真	
+132	凸	f(x)=e^x;;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f(tx+(1-t)y)\ge tf(x)+(1-t)f(y)\right)	偽	
+133	凸	f(x)=\ln x;;\forall x,y>0\forall t\in[0,1]\left(f(tx+(1-t)y)\ge tf(x)+(1-t)f(y)\right)	真	凹
+134	凸	f(x)=\ln x;;\forall x,y>0\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	偽	
+135	凸	g(u)=|u|;;\forall a,b\in\mathbb R\forall s\in[0,1]\left(g(sa+(1-s)b)\le sg(a)+(1-s)g(b)\right)	真	
+136	凸	f(x)=x^4-x^2;;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	偽	0 で上に凸
+137	凸	f(x)=x\ln x;;\forall x,y>0\forall t\in(0,1)\left(f(tx+(1-t)y)\le tf(x)+(1-t)f(y)\right)	真	
+138	凸	f(x)=\sin x;;\forall x,y\in[0,\pi]\forall t\in[0,1]\left(f(tx+(1-t)y)\ge tf(x)+(1-t)f(y)\right)	真	凹
+139	凸	f(x)=\sin x;;\forall x,y\in[0,2\pi]\forall t\in[0,1]\left(f(tx+(1-t)y)\ge tf(x)+(1-t)f(y)\right)	偽	
+140	凸	f(x)=\sqrt{1+x^2};;\forall x,y\in\mathbb R\forall t\in[0,1]\left(f((1-t)x+ty)\le(1-t)f(x)+tf(y)\right)	真	
+141	凸	f(x)=x^2;;\forall x,y\in\mathbb R\forall t\in(0,1)\left(x\ne y\Rightarrow f(tx+(1-t)y)<tf(x)+(1-t)f(y)\right)	真	狭義凸
+142	凸	f(x)=|x|;;\forall x,y\in\mathbb R\forall t\in(0,1)\left(x\ne y\Rightarrow f(tx+(1-t)y)<tf(x)+(1-t)f(y)\right)	偽	狭義でない
+143	凸	f(x,y)=x^2+y^2;;\forall a,b,c,d\in\mathbb R\forall t\in[0,1]\left(f(ta+(1-t)c,tb+(1-t)d)\le tf(a,b)+(1-t)f(c,d)\right)	真	
+144	凸	f(x,y)=xy;;\forall a,b,c,d\in\mathbb R\forall t\in[0,1]\left(f(ta+(1-t)c,tb+(1-t)d)\le tf(a,b)+(1-t)f(c,d)\right)	偽	
+145	イェンセン	\forall x,y\in\mathbb R\left(e^{\frac{x+y}2}\le\frac{e^x+e^y}2\right)	真	
+146	イェンセン	\forall x,y\in\mathbb R\left(e^{\frac{x+y}2}<\frac{e^x+e^y}2\right)	偽	x=y
+147	イェンセン	\forall x,y,z\in\mathbb R\left(e^{\frac{x+y+z}3}\le\frac{e^x+e^y+e^z}3\right)	真	
+148	イェンセン	\forall x,y,z>0\left(\ln\frac{x+y+z}3\ge\frac{\ln x+\ln y+\ln z}3\right)	真	
+149	イェンセン	\forall x,y,z>0\left(\ln\frac{x+y+z}3\le\frac{\ln x+\ln y+\ln z}3\right)	偽	
+150	イェンセン	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin A+\sin B+\sin C\le\frac{3\sqrt3}2\right)	真	
+151	イェンセン	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin A+\sin B+\sin C\le\frac52\right)	偽	2.598
+152	イェンセン	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\cos A+\cos B+\cos C\le\frac32\right)	真	
+153	イェンセン	f(x)=x^2;;\forall x,y,z\in\mathbb R\forall a,b,c\ge0\left(a+b+c=1\Rightarrow f(ax+by+cz)\le af(x)+bf(y)+cf(z)\right)	真	
+154	イェンセン	f(x)=e^x;;\forall x,y,z\in\mathbb R\forall a,b,c\ge0\left(a+b+c=1\Rightarrow f(ax+by+cz)\le af(x)+bf(y)+cf(z)\right)	真	
+155	イェンセン	f(x)=e^x;;\forall x,y,z\in\mathbb R\forall a,b,c\ge0\left(a+b+c=1\Rightarrow f(ax+by+cz)\ge af(x)+bf(y)+cf(z)\right)	偽	
+156	イェンセン	\left(\int_0^1x^2dx\right)^2\le\int_0^1x^4dx	真	1/9≤1/5
+157	イェンセン	e^{\int_0^1xdx}\le\int_0^1e^xdx	真	1.6487≤1.71828
+158	イェンセン	e^{\int_0^1xdx}\ge\int_0^1e^xdx	偽	
+159	イェンセン	\forall x,y>0\left(x\ln x+y\ln y\ge(x+y)\ln\frac{x+y}2\right)	真	x ln x は凸
+160	イェンセン	\forall x,y>0\left(x\ln x+y\ln y\le(x+y)\ln\frac{x+y}2\right)	偽	
+161	イェンセン	\forall x,y>0\forall t\in[0,1]\left(\ln(tx+(1-t)y)\ge t\ln x+(1-t)\ln y\right)	真	
+162	イェンセン	\forall x,y>0\forall t\in[0,1]\left(x^ty^{1-t}\le tx+(1-t)y\right)	真	
+163	イェンセン	\forall x,y\in\mathbb R\forall t\in[0,1]\left(e^{tx+(1-t)y}\le te^x+(1-t)e^y\right)	真	
+164	イェンセン	\forall x,y\in\mathbb R\forall t\in[0,1]\left(e^{tx+(1-t)y}\ge te^x+(1-t)e^y\right)	偽	
+165	イェンセン	\forall a,b\ge0\forall p\ge\frac12\left(\left(\frac{a+b}2\right)^p\le\frac{a^p+b^p}2\right)	偽	p = 1/2
+166	最大最小	\max_{x^2+y^2=1}(x+y)=\sqrt2	真	
+167	最大最小	\max_{x^2+y^2=1}(x+y)=2	偽	
+168	最大最小	\min_{x^2+y^2=1}(x+y)=-\sqrt2	真	
+169	最大最小	\max_{x^2+y^2\le1}(3x+4y)=5	真	
+170	最大最小	\max_{x^2+y^2\le1}(3x+4y)=6	偽	
+171	最大最小	\max_{x^2+y^2=1}xy=\frac12	真	
+172	最大最小	\min_{x+y=1}(x^2+y^2)=\frac12	真	
+173	最大最小	\min_{x+y=1}(x^2+y^2)=\frac13	偽	
+174	最大最小	f(x,y)=xy;;\max\{f(x,y)\mid x^2+y^2=1\}=\frac12	真	
+175	最大最小	f(x,y)=xy;;\max\{f(x,y)\mid x^2+y^2=1\}=1	偽	
+176	最大最小	f(x,y)=xy;;\max_{x^2+4y^2=4}f(x,y)=1	真	x=2cos,y=sin → sin2t
+177	最大最小	f(x,y)=xy;;\min_{x^2+4y^2=4}f(x,y)=-2	偽	-1
+178	最大最小	f(x,y)=x^2-y^2;;\max_{x^2+y^2\le4}f(x,y)=4	真	
+179	最大最小	f(x,y)=x^2-y^2;;\operatorname{argmax}_{x^2+y^2\le4}f(x,y)=\{(2,0),(-2,0)\}	真	
+180	最大最小	f(x,y)=x^2-y^2;;\operatorname{argmax}_{x^2+y^2\le4}f(x,y)=\{(0,2),(0,-2)\}	偽	最小の点
+181	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\max_{(x,y)\in D}f(x,y)=1	真	
+182	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\max_Df=1	真	
+183	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\{(x,y)\in D\mid f(x,y)=\max_Df\}=\{(1,1),(-1,-1)\}	真	
+184	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\{(x,y)\in D\mid f(x,y)=\max_Df\}=\{(1,1)\}	偽	2 点
+185	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\{(x,y)\in D\mid\forall(u,v)\in D(f(u,v)\le f(x,y))\}=\{(1,1),(-1,-1)\}	真	定義の式
+186	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\{(x,y)\in D\mid\forall(u,v)\in D(f(u,v)\ge f(x,y))\}=\{(1,-1),(-1,1)\}	真	最小の点
+187	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\forall(x,y)\in D(f(x,y)\le1)\land\exists(x,y)\in D(f(x,y)=1)	真	最大値の定義
+188	最大最小	f(x,y)=xy;;D=\{(x,y)\mid x^2+y^2=2\};;\forall(x,y)\in D(f(x,y)\le2)\land\exists(x,y)\in D(f(x,y)=2)	偽	届かない
+189	最大最小	f(x,y,z)=xyz;;S=\{(x,y,z)\mid x^2+y^2+z^2=3\};;\max_Sf=1	真	
+190	最大最小	f(x,y,z)=xyz;;S=\{(x,y,z)\mid x^2+y^2+z^2=3\};;\max_Sf=\frac32	偽	
+191	最大最小	f(x,y,z)=x+2y+3z;;S=\{(x,y,z)\mid x^2+y^2+z^2=14\};;\max_{(x,y,z)\in S}f(x,y,z)=14	真	
+192	最大最小	f(x,y)=x^2+y^2-2x;;D=\{(x,y)\mid x^2+y^2\le4\};;\min_Df=-1	真	(1,0)
+193	最大最小	f(x,y)=x^2+y^2-2x;;D=\{(x,y)\mid x^2+y^2\le4\};;\max_Df=8	真	(-2,0)
+194	最大最小	f(x,y)=x^2+y^2-2x;;D=\{(x,y)\mid x^2+y^2\le4\};;\max_Df=4	偽	
+195	最大最小	f(x,y)=x+y;;D=[0,1]\times[0,2];;\max_Df=3	真	
+196	最大最小	f(x)=x^3-3x;;\max_{x\in[-2,3]}f(x)=18	真	f(3)=18
+197	最大最小	f(x)=x^3-3x;;\max_{-2\le x\le3}f(x)=2	偽	
+198	最大最小	f(x)=x^3-3x;;\{x\in[-2,2]\mid f(x)=\max_{t\in[-2,2]}f(t)\}=\{-1,2\}	真	
+199	最大最小	f(x)=x^3-3x;;\operatorname{argmin}_{x\in[-2,2]}f(x)=\{-2,1\}	真	
+200	最大最小	\max_{x+y+z=6}xyz=8	偽	実数全体では上に有界でない
+201	最大最小	\max_{x+y+z=6,\,x,y,z\ge0}xyz=8	真	2,2,2
+202	最大最小	\min_{xy=1,\,x>0}(x+y)=2	真	
+203	最大最小	\min_{xy=1,\,x>0}(x+4y)=4	真	2√4
+204	最大最小	\min_{xy=1,\,x>0}(x+4y)=5	偽	
+205	最大最小	\sup_{x^2+y^2<1}(x+y)=\sqrt2	真	
+206	最大最小	\sup\{x+y\mid x^2+y^2<1\}=\sqrt2	真	
+207	最大最小	\sup\{x+y\mid x^2+y^2<1\}=1	偽	
+208	最大最小	f(x,y)=x^2+y^2;;D=\{(x,y)\mid x+y=2\};;\min_Df=2	真	(1,1)
+209	最大最小	f(x,y)=x^2+y^2;;D=\{(x,y)\mid x+y=2\};;\operatorname{argmin}_{(x,y)\in D}f(x,y)=\{(1,1)\}	真	
+210	最大最小	f(x,y)=x^2+y^2;;D=\{(x,y)\mid x+y=2\};;\operatorname{argmin}_{(x,y)\in D}f(x,y)=\{(0,2)\}	偽	
+211	最大最小	f(x,y)=x^2+y^2;;D=\{(x,y)\mid x+y=2\};;\{(x,y)\in D\mid\forall(u,v)\in D(f(x,y)\le f(u,v))\}=\{(1,1)\}	真	
+212	最大最小	f(x,y,z)=x+y+z;;S=\{(x,y,z)\mid x^2+y^2+z^2=3\};;\operatorname{argmax}_{(x,y,z)\in S}f(x,y,z)=\{(1,1,1)\}	真	
+213	最大最小	f(x,y,z)=x+y+z;;S=\{(x,y,z)\mid x^2+y^2+z^2=3\};;\operatorname{argmax}_{(x,y,z)\in S}f(x,y,z)=\{(1,1,1),(-1,-1,-1)\}	偽	最小の点が混ざる
+214	最大最小	f(x,y)=x^2y;;D=\{(x,y)\mid x^2+y^2=3\};;\max_Df=2	真	x²=2,y=1
+215	最大最小	f(x,y)=x^2y;;D=\{(x,y)\mid x^2+y^2=3\};;\max_Df=3	偽	2
+216	最大最小	\max_{x^2+y^2+z^2=3}xyz=1	真	
+217	最大最小	\max_{x^2+y^2+z^2=3}xyz=2	偽	
+218	最大最小	\max_{x^2+y^2=25}(3x+4y)=25	真	
+219	最大最小	\min_{x^2+y^2=25}(3x+4y)=-25	真	
+220	最大最小	\max_{x^2+y^2=25}(3x+4y)=24	偽	
+221	最大最小	\max_{x\in[0,2]}(x^3-3x)=2	真	x = 2
+222	最大最小	\min_{x\in[0,2]}(x^3-3x)=-2	真	x = 1
+223	最大最小	\max_{x\in[0,2]}(x^3-3x)=1	偽	
+224	最大最小	\max_{x^2+y^2+z^2=1}(x+2y+2z)=3	真	
+225	最大最小	\max_{x^2+y^2+z^2\le1}(x+2y+2z)=3	真	
+226	最大最小	\min_{x^2+y^2+z^2=1}(x+2y+2z)=3	偽	
+227	最大最小	\max_{x\in[0,1]}x(1-x)=\frac14	真	
+228	最大最小	\sup_{x\in(0,1)}x(1-x)=\frac14	真	
+229	最大最小	\sup_{x\in(0,1)}x=1	真	
+230	最大最小	\sup_{x\in(0,1)}x^2=\frac12	偽	
+231	最大最小	\forall a>0\left(\max_{x\in[0,a]}x(a-x)=\frac{a^2}4\right)	真	
+232	最大最小	\forall a>0\left(\max_{x\in[0,a]}x(a-x)=\frac{a^2}2\right)	偽	
+233	積分公式	\frac1{2\pi i}\oint_{|z-1|=2}\frac{e^z}{z-1}dz=e	真	f(1)=e
+234	積分公式	\frac1{2\pi i}\oint_{|z-1|=2}\frac{e^z}{z-1}dz=1	偽	
+235	積分公式	\frac1{2\pi i}\oint_{|z|=1}\frac{e^z}{z^3}dz=\frac12	真	f''(0)/2
+236	積分公式	\frac1{2\pi i}\oint_{|z|=1}\frac{e^z}{z^3}dz=1	偽	
+237	積分公式	f(z)=z^2+1;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=f(a)\right)	真	
+238	積分公式	f(z)=z^2+1;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=f(0)\right)	偽	a=1
+239	積分公式	f(z)=e^z;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=f(a)\right)	真	
+240	積分公式	f(z)=e^z;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=2f(a)\right)	偽	
+241	積分公式	f(z)=\sin z;;\forall c\in\mathbb C\forall R>0\left(f(c)=\frac1{2\pi i}\oint_{|z-c|=R}\frac{f(z)}{z-c}dz\right)	真	
+242	積分公式	f(z)=\sin z;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{(z-a)^2}dz=f'(a)\right)	真	
+243	積分公式	f(z)=\sin z;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{(z-a)^2}dz=f(a)\right)	偽	
+244	積分公式	f(z)=z^3;;\forall a\in\mathbb C\forall r>0\left(\frac{2!}{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{(z-a)^3}dz=f''(a)\right)	真	
+245	積分公式	f(z)=z^3;;\forall a\in\mathbb C\forall r>0\left(\frac{1}{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{(z-a)^3}dz=f''(a)\right)	偽	2! が足りない
+246	積分公式	f(z)=e^{2z};;\forall n\in\mathbb N\left(\frac{n!}{2\pi i}\oint_{|z|=1}\frac{f(z)}{z^{n+1}}dz=2^n\right)	真	f^{(n)}(0)
+247	積分公式	f(z)=e^{2z};;\forall n\in\mathbb N\left(\frac{1}{2\pi i}\oint_{|z|=1}\frac{f(z)}{z^{n+1}}dz=2^n\right)	偽	n=2 で 2
+248	積分公式	f(z)=e^{2z};;\forall n\in\mathbb N\left(\frac{1}{2\pi i}\oint_{|z|=1}\frac{f(z)}{z^{n+1}}dz=\frac{f^{(n)}(0)}{n!}\right)	真	
+249	積分公式	f(z)=e^{z};;\forall n\in\mathbb N\forall a\in\mathbb C\left(\frac{1}{2\pi i}\oint_{|z-a|=1}\frac{f(z)}{(z-a)^{n+1}}dz=\frac{f^{(n)}(a)}{n!}\right)	真	
+250	積分公式	f(z)=e^{z};;\forall n\in\mathbb N\forall a\in\mathbb C\left(\frac{1}{2\pi i}\oint_{|z-a|=1}\frac{f(z)}{(z-a)^{n+1}}dz=f^{(n)}(a)\right)	偽	n=2
+251	積分公式	f(z)=z^4;;\forall n\in\{0,1,2,3,4\}\left(\frac{1}{2\pi i}\oint_{|z-1|=1}\frac{f(z)}{(z-1)^{n+1}}dz=\binom4n\right)	真	
+252	積分公式	\forall a\in\mathbb C\left(|a|<1\Rightarrow\oint_{|z|=1}\frac{1}{z-a}dz=2\pi i\right)	真	
+253	積分公式	\forall a\in\mathbb C\left(|a|>1\Rightarrow\oint_{|z|=1}\frac{1}{z-a}dz=0\right)	真	
+254	積分公式	\forall a\in\mathbb C\left(|a|>1\Rightarrow\oint_{|z|=1}\frac{1}{z-a}dz=2\pi i\right)	偽	
+255	積分公式	\forall a\in\mathbb C\left(|a|<2\Rightarrow\frac1{2\pi i}\oint_{|z|=2}\frac{e^z}{z-a}dz=e^a\right)	真	
+256	積分公式	\forall a\in\mathbb C\left(|a|<2\Rightarrow\frac1{2\pi i}\oint_{|z|=2}\frac{e^z}{z-a}dz=1\right)	偽	
+257	積分公式	f(z)=\cos z;;\forall a\in\mathbb C\forall r>0\left(f(a)=\frac1{2\pi}\int_0^{2\pi}f(a+re^{i\theta})d\theta\right)	真	平均値の性質
+258	積分公式	f(z)=\overline z;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=f(a)\right)	真	∮ conj(z)/(z-a): conj a + r e^{-iθ} の平均 = conj a
+259	積分公式	f(z)=\overline z;;\forall r>0\left(\oint_{|z|=r}f(z)dz=0\right)	偽	2πi r²
+260	積分公式	f(z)=\overline z;;\forall r>0\left(\oint_{|z|=r}f(z)dz=2\pi ir^2\right)	真	
+261	積分公式	f(z)=|z|^2;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=f(a)\right)	偽	|a|²+r²
+262	積分公式	f(z)=|z|^2;;\forall a\in\mathbb C\forall r>0\left(\frac1{2\pi i}\oint_{|z-a|=r}\frac{f(z)}{z-a}dz=|a|^2+r^2\right)	真	
+263	積分公式	\forall n\in\mathbb Z\left(\oint_{|z|=1}z^ndz=0\right)	偽	n=-1
+264	積分公式	\forall n\in\mathbb Z\left(n\ne-1\Rightarrow\oint_{|z|=1}z^ndz=0\right)	真	
+265	積分公式	\int_0^{2\pi}\frac{e^{e^{it}}}{e^{it}}ie^{it}dt=2\pi i	真	∮e^z/z
+266	積分公式	\gamma(t)=2e^{it};;\int_0^{2\pi}\frac{\gamma'(t)}{\gamma(t)}dt=2\pi i	真	
+267	積分公式	f(z)=e^z;;\forall r>0\left(\oint_{|z|=r}f(z)dz=0\right)	真	コーシーの積分定理
+268	積分公式	f(z)=\overline z;;\forall r>0\left(\oint_{|z|=r}f(z)dz=\pi r^2\right)	偽	2πi r²
+269	積分公式	\forall a\in\mathbb C\forall r>0\left(\oint_{|z-a|=r}\overline zdz=2\pi ir^2\right)	真	面積の 2i 倍
+270	積分公式	\forall a\in\mathbb C\forall r>0\left(\oint_{|z-a|=r}\frac{dz}{z-a}=2\pi i\right)	真	
+271	積分公式	\forall a\in\mathbb C\forall r>0\forall n\in\mathbb Z\left(n\ne1\Rightarrow\oint_{|z-a|=r}\frac{dz}{(z-a)^n}=0\right)	真	
+272	積分公式	\forall a\in\mathbb C\forall r>0\forall n\in\mathbb Z\left(\oint_{|z-a|=r}\frac{dz}{(z-a)^n}=0\right)	偽	n=1
+273	積分公式	P(z)=z^3-1;;\frac1{2\pi i}\oint_{|z|=2}\frac{P'(z)}{P(z)}dz=3	真	偏角の原理
+274	積分公式	P(z)=z^3-1;;\frac1{2\pi i}\oint_{|z|=\frac12}\frac{P'(z)}{P(z)}dz=0	真	
+275	積分公式	\forall a\in\mathbb C\left(|a|<1\Rightarrow\frac1{2\pi}\int_0^{2\pi}\frac{1-|a|^2}{|e^{it}-a|^2}dt=1\right)	真	ポアソン核
+276	積分公式	\forall a\in\mathbb C\left(|a|<1\Rightarrow\frac1{2\pi}\int_0^{2\pi}\frac{1}{|e^{it}-a|^2}dt=1\right)	偽	1/(1-|a|²)
+277	積分公式	\forall r\in(0,1)\left(\frac1{2\pi}\int_0^{2\pi}\frac{1-r^2}{1-2r\cos t+r^2}dt=1\right)	真	ポアソン核
+278	積分公式	\forall a>1\left(\int_0^{2\pi}\frac{dt}{a+\cos t}=\frac{2\pi}{\sqrt{a^2-1}}\right)	真	
+279	積分公式	\forall a>1\left(\int_0^{2\pi}\frac{dt}{a+\cos t}=\frac{\pi}{\sqrt{a^2-1}}\right)	偽	
+280	積分公式	\forall a>1\left(\int_0^{2\pi}\frac{dt}{a+\sin t}=\frac{2\pi}{\sqrt{a^2-1}}\right)	真	
+281	積分公式	\forall r\in(0,1)\left(\int_0^{2\pi}\frac{dt}{1-2r\cos t+r^2}=\frac{2\pi}{1-r^2}\right)	真	
+282	積分公式	\forall r\in(0,1)\left(\int_0^{2\pi}\frac{dt}{1-2r\cos t+r^2}=\frac{2\pi}{1+r^2}\right)	偽	
+283	積分公式	\forall r\in(0,1)\left(\int_0^{2\pi}\frac{\cos t}{1-2r\cos t+r^2}dt=\frac{2\pi r}{1-r^2}\right)	真	
+284	積分公式	\forall r>1\left(\int_0^{2\pi}\frac{dt}{1-2r\cos t+r^2}=\frac{2\pi}{r^2-1}\right)	真	r の外側
+285	積分公式	\forall r>1\left(\int_0^{2\pi}\frac{dt}{1-2r\cos t+r^2}=\frac{2\pi}{1-r^2}\right)	偽	符号
+286	積分公式	\forall a\in\mathbb C\left(|a|>1\Rightarrow\frac1{2\pi}\int_0^{2\pi}\frac{1-|a|^2}{|e^{it}-a|^2}dt=1\right)	偽	-1
+287	積分公式	\forall a\in\mathbb R\left(|a|<1\Rightarrow\int_0^{2\pi}\frac{dt}{1+a\cos t}=\frac{2\pi}{\sqrt{1-a^2}}\right)	真	
+288	積分公式	\forall a\in\mathbb R\left(|a|<1\Rightarrow\int_0^{2\pi}\frac{dt}{1+a\cos t}=2\pi\sqrt{1-a^2}\right)	偽	
+289	積分公式	\forall a>1\left(\int_0^{2\pi}\frac{dt}{(a+\cos t)^2}=\frac{2\pi a}{(a^2-1)^{\frac32}}\right)	真	
+290	積分公式	\forall a,b>0\left(\int_0^{2\pi}\frac{dt}{a^2\cos^2t+b^2\sin^2t}=\frac{2\pi}{ab}\right)	真?	
+291	積分公式	\forall a,b>0\left(\int_0^{2\pi}\frac{dt}{a^2\cos^2t+b^2\sin^2t}=\frac{\pi}{ab}\right)	偽	
+292	積分公式	\forall a>0\left(\int_{-\pi}^\pi\frac{dt}{a+2+\cos t}=\frac{2\pi}{\sqrt{(a+2)^2-1}}\right)	真	
+293	留数	\operatorname{Res}_{z=0}\frac{e^z}{z^2}=1	真	
+294	留数	\operatorname{Res}_{z=0}\frac{e^z}{z^2}=2	偽	
+295	留数	f(z)=\frac{e^z}{z-1};;\operatorname{Res}(f,1)=\lim_{z\to1}(z-1)f(z)	真	
+296	留数	f(z)=\frac{e^z}{z-1};;\lim_{z\to1}(z-1)f(z)=e	真	
+297	留数	f(z)=\frac{e^z}{z-1};;\lim_{z\to1}(z-1)f(z)=1	偽	
+298	留数	f(z)=\frac{\cos z}{(z-\pi)^2};;\operatorname{Res}(f,\pi)=\lim_{z\to\pi}\frac{d}{dz}\left((z-\pi)^2f(z)\right)	真	-sin π = 0
+299	留数	f(z)=\frac{\sin z}{(z-\pi)^2};;\lim_{z\to\pi}\frac{d}{dz}\left((z-\pi)^2f(z)\right)=-1	真	cos π
+300	留数	f(z)=\frac{\sin z}{(z-\pi)^2};;\lim_{z\to\pi}\frac{d}{dz}\left((z-\pi)^2f(z)\right)=0	偽	
+301	留数	f(z)=\frac{e^{2z}}{z^3};;\operatorname{Res}(f,0)=\frac1{2!}\lim_{z\to0}\frac{d^2}{dz^2}\left(z^3f(z)\right)	真	2
+302	留数	f(z)=\frac{e^{2z}}{z^3};;\frac1{2!}\lim_{z\to0}\frac{d^2}{dz^2}\left(z^3f(z)\right)=2	真	
+303	留数	f(z)=\frac{e^{2z}}{z^3};;\frac1{2!}\lim_{z\to0}\frac{d^2}{dz^2}\left(z^3f(z)\right)=4	偽	
+304	留数	f(z)=\frac1{z^2+1};;\operatorname{Res}(f,i)=\frac1{2i}	真	
+305	留数	f(z)=\frac1{z^2+1};;\operatorname{Res}(f,i)=\frac1{2\pi i}\oint_{|z-i|=1}f(z)dz	真	
+306	留数	f(z)=\frac1{z^2+1};;\operatorname{Res}(f,-i)=\frac1{2i}	偽	-1/(2i)
+307	留数	f(z)=\frac1{z^2+1};;\frac1{2\pi i}\oint_{|z|=2}f(z)dz=\operatorname{Res}(f,i)+\operatorname{Res}(f,-i)	真	0
+308	留数	\forall a>0\left(\operatorname{Res}_{z=ia}\frac1{z^2+a^2}=\frac1{2ia}\right)	真	
+309	留数	\forall a>0\left(\operatorname{Res}_{z=ia}\frac1{z^2+a^2}=\frac1{2a}\right)	偽	
+310	留数	\forall a>0\left(\lim_{z\to ia}\frac{z-ia}{z^2+a^2}=\frac1{2ia}\right)	真	
+311	留数	\forall a\in\mathbb C\left(\operatorname{Res}_{z=a}\frac{e^z}{(z-a)^2}=e^a\right)	真	
+312	留数	p(z)=e^z;;q(z)=\sin z;;\operatorname{Res}_{z=0}\frac{p(z)}{q(z)}=\frac{p(0)}{q'(0)}	真	1
+313	ローラン	f(z)=e^{\frac1z};;\frac1{2\pi i}\oint_{|z|=1}f(z)dz=1	真	
+314	ローラン	f(z)=e^{\frac1z};;\forall n\in\mathbb N\left(\frac1{2\pi i}\oint_{|z|=1}f(z)z^{n-1}dz=\frac1{n!}\right)	真	c_{-n}=1/n!
+315	ローラン	f(z)=e^{\frac1z};;\forall n\in\mathbb N\left(\frac1{2\pi i}\oint_{|z|=1}f(z)z^{n-1}dz=\frac1{n}\right)	偽	n = 3 で 1/6
+316	ローラン	f(z)=\frac1{z(z-1)};;\frac1{2\pi i}\oint_{|z|=\frac12}\frac{f(z)}{z^{0+1}}dz=-1	真	0<|z|<1 で -Σz^{n-1}: c_0=-1
+317	ローラン	f(z)=\frac1{z(z-1)};;\forall n\in\mathbb N\left(\frac1{2\pi i}\oint_{|z|=\frac12}\frac{f(z)}{z^{n+1}}dz=-1\right)	真	
+318	ローラン	f(z)=\frac1{z(z-1)};;\forall n\in\mathbb N\left(\frac1{2\pi i}\oint_{|z|=2}\frac{f(z)}{z^{n+1}}dz=0\right)	真	|z|>1 では z^{-2}+… だけ
+319	ローラン	f(z)=\frac1{z(z-1)};;\forall n\in\mathbb N\left(\frac1{2\pi i}\oint_{|z|=2}\frac{f(z)}{z^{n+1}}dz=-1\right)	偽	
+320	ローラン	\forall z\in\mathbb C\left(0<|z|<1\Rightarrow\frac1{z(1-z)}=\sum_{n=-1}^\infty z^n\right)	真	
+321	ローラン	\forall z\in\mathbb C\left(|z|>1\Rightarrow\frac1{z-1}=\sum_{n=1}^\infty\frac1{z^n}\right)	真	
+322	ローラン	\forall z\in\mathbb C\left(|z|>1\Rightarrow\frac1{z-1}=\sum_{n=0}^\infty\frac1{z^n}\right)	偽	
+323	ローラン	\forall z\in\mathbb C\left(|z|<1\Rightarrow\frac1{(1-z)^2}=\sum_{n=0}^\infty(n+1)z^n\right)	真	
+324	ローラン	\forall z\in\mathbb C\left(e^z=\sum_{n=0}^\infty\frac{z^n}{n!}\right)	真	
+325	ローラン	\forall z\in\mathbb C\left(z\ne0\Rightarrow e^{\frac1z}=\sum_{n=0}^\infty\frac{1}{n!z^n}\right)	真	
+326	ローラン	\forall z\in\mathbb C\left(z\ne0\Rightarrow\frac{\sin z}z=\sum_{n=0}^\infty\frac{(-1)^nz^{2n}}{(2n+1)!}\right)	真	
+327	ローラン	\forall z\in\mathbb C\left(1<|z|<2\Rightarrow\frac1{(z-1)(z-2)}=-\sum_{n=1}^\infty\frac1{z^n}-\sum_{n=0}^\infty\frac{z^n}{2^{n+1}}\right)	真	円環のローラン展開
+328	ローラン	\forall z\in\mathbb C\left(1<|z|<2\Rightarrow\frac1{(z-1)(z-2)}=\sum_{n=1}^\infty\frac1{z^n}-\sum_{n=0}^\infty\frac{z^n}{2^{n+1}}\right)	偽	符号
+329	CR	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	真	z²
+330	CR	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\forall x,y\in\mathbb R\left(\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}\right)	真	
+331	CR	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\forall x,y\in\mathbb R\left(\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=\frac{\partial v}{\partial x}\right)	偽	符号
+332	CR	u(x,y)=x^2-y^2;;v(x,y)=-2xy;;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	偽	conj(z²)
+333	CR	u(x,y)=e^x\cos y;;v(x,y)=e^x\sin y;;\forall(x,y)\in\mathbb R^2(u_x(x,y)=v_y(x,y)\land u_y(x,y)=-v_x(x,y))	真	e^z
+334	CR	u(x,y)=e^x\cos y;;v(x,y)=e^x\sin y;;u_x=v_y\land u_y=-v_x	真	
+335	CR	u(x,y)=e^x\sin y;;v(x,y)=e^x\cos y;;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	偽	
+336	CR	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	真	
+337	CR	f(z)=e^z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	真	
+338	CR	f(z)=\overline z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	偽	
+339	CR	f(z)=|z|^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\{(x,y)\in\mathbb R^2\mid u_x(x,y)=v_y(x,y)\land u_y(x,y)=-v_x(x,y)\}=\{(0,0)\}	真?	原点だけ
+340	CR	f(z)=z^2;;\frac{\partial f}{\partial\overline z}=0	真	
+341	CR	f(z)=z\overline z;;\frac{\partial f}{\partial\overline z}=z	真	
+342	CR	f(z)=z\overline z;;\frac{\partial f}{\partial\overline z}=0	偽	
+343	CR	f(z)=\overline z;;\forall z\in\mathbb C\left(\lim_{h\to0}\frac{f(z+h)-f(z)}h=1\right)	偽	極限が無い
+344	CR	f(z)=z^2;;\forall z\in\mathbb C\left(\lim_{h\to0}\frac{f(z+h)-f(z)}h=2z\right)	真	
+345	CR	f(z)=z^3;;\forall a\in\mathbb C\left(\lim_{z\to a}\frac{f(z)-f(a)}{z-a}=3a^2\right)	真	
+346	CR	f(z)=z^3;;\forall a\in\mathbb C\left(\lim_{z\to a}\frac{f(z)-f(a)}{z-a}=2a^2\right)	偽	
+347	CR	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y-y^3;;\forall x,y\in\mathbb R(u(x,y)+iv(x,y)=(x+iy)^3)	真	
+348	CR	f(z)=z^2\overline z;;\{(x,y)\in\mathbb R^2\mid\frac{\partial f}{\partial\overline z}(x+iy)=0\}=\{(0,0)\}	真	z²=0
+349	CR	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\forall x,y\in\mathbb R(u_{xx}+u_{yy}=0\land v_{xx}+v_{yy}=0)	真	
+350	CR	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\forall x,y\in\mathbb R(u_xv_x+u_yv_y=0)	真	等高線の直交
+351	CR	u(x,y)=x^2-y^2;;v(x,y)=x^2+y^2;;\forall x,y\in\mathbb R(u_xv_x+u_yv_y=0)	偽	4x²-4y²
+352	CR	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	真	
+353	CR	f(z)=z|z|^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y\land u_y=-v_x)	偽	
+354	CR	u(x,y)=\ln\sqrt{x^2+y^2};;v(x,y)=\arctan\frac yx;;\forall x>0\forall y\in\mathbb R(u_x=v_y\land u_y=-v_x)	真	log z
+355	CR	f(z)=\frac1z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x>0\forall y>0(u_x=v_y\land u_y=-v_x)	真	
+356	CR	f(z)=z^2+\overline z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_x=v_y)	偽	
+357	CR	f(z)=z^2+\overline z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;\forall x,y\in\mathbb R(u_y=-v_x)	真	
+358	CR	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;\forall x,y\in\mathbb R(u_{xx}+u_{yy}=0)	真	調和関数
+359	CR	f(z)=z|z|^2;;u(x,y)=\operatorname{Re}f(x+iy);;\forall x,y\in\mathbb R(u_{xx}+u_{yy}=0)	偽	
+360	調和	u(x,y)=x^3-3xy^2;;\forall x,y\in\mathbb R(u_{xx}+u_{yy}=0)	真	
+361	調和	u(x,y)=x^3-2xy^2;;\forall x,y\in\mathbb R(u_{xx}+u_{yy}=0)	偽	6x-4x
+362	調和	u(x,y)=\ln(x^2+y^2);;\forall x,y\in\mathbb R\left((x,y)\ne(0,0)\Rightarrow\frac{\partial^2u}{\partial x^2}+\frac{\partial^2u}{\partial y^2}=0\right)	真	
+363	調和	u(x,y)=\frac12\ln(x^2+y^2);;v(x,y)=\arctan\frac yx;;\forall x,y>0(u_x=v_y\land u_y=-v_x)	真	log z
+364	調和	u(x,y)=\frac12\ln(x^2+y^2);;v(x,y)=\arctan\frac xy;;\forall x,y>0(u_x=v_y\land u_y=-v_x)	偽	
+365	調和	u(x,y)=x^2-y^2+x;;v(x,y)=2xy+y;;\Delta u=0\land\Delta v=0\land\nabla u\cdot\nabla v=0	真	
+366	調和	u(x,y)=e^x\cos y;;\forall x,y\in\mathbb R(\Delta u(x,y)=0)	真	
+367	調和	u(x,y)=x^2+y^2;;\forall x,y\in\mathbb R(\Delta u(x,y)=0)	偽	4
+368	調和	u(x,y)=x^2-y^2;;\forall a,b\in\mathbb R\forall r>0\left(\frac1{2\pi}\int_0^{2\pi}u(a+r\cos t,b+r\sin t)dt=u(a,b)\right)	真	平均値
+369	調和	u(x,y)=x^2+y^2;;\forall a,b\in\mathbb R\forall r>0\left(\frac1{2\pi}\int_0^{2\pi}u(a+r\cos t,b+r\sin t)dt=u(a,b)\right)	偽	+r²
+370	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=2	真	z=±1
+371	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=\max_{|z|=1}|f(z)|	真	
+372	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=1	偽	
+373	最大値の原理	f(z)=e^z;;\max_{|z|\le1}|f(z)|=e	真?	
+374	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|\le e)	真	
+375	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|<e)	偽	z=1
+376	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|<1\Rightarrow|f(z)|<e)	真	
+377	最大値の原理	f(z)=1-|z|^2;;\max_{|z|\le1}|f(z)|=\max_{|z|=1}|f(z)|	偽	正則でない。1 と 0
+378	最大値の原理	f(z)=z^2-z;;\max_{|z|\le1}|f(z)|=2	真	z=-1
+379	最大値の原理	f(z)=z^2+z+1;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|\le3)	真	
+380	最大値の原理	f(z)=z^2+z+1;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|\le2)	偽	
+381	最大値の原理	\forall z\in\mathbb C\left(|z|<1\Rightarrow\left|\frac{z-\frac12}{1-\frac12z}\right|<1\right)	真	ブラシュケ
+382	最大値の原理	\forall a,z\in\mathbb C\left(|a|<1\land|z|<1\Rightarrow\left|\frac{z-a}{1-\overline az}\right|<1\right)	真	
+383	最大値の原理	\forall a,z\in\mathbb C\left(|a|<1\land|z|=1\Rightarrow\left|\frac{z-a}{1-\overline az}\right|=1\right)	真	
+384	最大値の原理	\forall a,z\in\mathbb C\left(|a|<1\land|z|<1\Rightarrow\left|\frac{z-a}{1-az}\right|<1\right)	偽	共役が無い
+385	ラプラス	\forall s>0\left(\int_0^\infty e^{-st}dt=\frac1s\right)	真	
+386	ラプラス	\forall s>0\left(\int_0^\infty e^{-st}dt=\frac1{s^2}\right)	偽	
+387	ラプラス	\forall s>0\left(\int_0^\infty te^{-st}dt=\frac1{s^2}\right)	真	
+388	ラプラス	\forall s>0\left(\int_0^\infty e^{-st}\sin t\,dt=\frac1{s^2+1}\right)	真	
+389	ラプラス	\forall s>0\left(\int_0^\infty e^{-st}\cos t\,dt=\frac1{s^2+1}\right)	偽	s/(s²+1)
+390	ラプラス	\forall s>0\forall\omega\in\mathbb R\left(\int_0^\infty e^{-st}\cos(\omega t)dt=\frac s{s^2+\omega^2}\right)	真	
+391	ラプラス	\forall s>0\forall\omega\in\mathbb R\left(\int_0^\infty e^{-st}\sin(\omega t)dt=\frac s{s^2+\omega^2}\right)	偽	
+392	ラプラス	\forall s>0\forall n\in\mathbb N\left(\int_0^\infty t^ne^{-st}dt=\frac{n!}{s^{n+1}}\right)	真	
+393	ラプラス	\forall s>0\forall n\in\mathbb N\left(\int_0^\infty t^ne^{-st}dt=\frac{n!}{s^n}\right)	偽	
+394	ラプラス	\forall a\in\mathbb R\forall s>a\left(\int_0^\infty e^{at}e^{-st}dt=\frac1{s-a}\right)	真	
+395	ラプラス	\forall a\in\mathbb R\forall s>a\left(\int_0^\infty e^{at}e^{-st}dt=\frac1{s+a}\right)	偽	
+396	ラプラス	f(t)=te^{-2t};;F(s)=\int_0^\infty f(t)e^{-st}dt;;\forall s>0\left(F(s)=\frac1{(s+2)^2}\right)	真	
+397	ラプラス	f(t)=te^{-2t};;F(s)=\int_0^\infty f(t)e^{-st}dt;;\forall s>0\left(F(s)=\frac1{(s-2)^2}\right)	偽	
+398	ラプラス	f(t)=\sin3t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;\forall s>0\left(F(s)=\frac3{s^2+9}\right)	真	
+399	ラプラス	f(t)=\sin3t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;F(s)=\mathcal L[f](s)	真?	
+400	ラプラス	\mathcal L[\sin3t](s)=\frac3{s^2+9}	真	
+401	ラプラス	\mathcal L[t^2](s)=\frac2{s^3}	真	
+402	ラプラス	\mathcal L[t^2](s)=\frac1{s^3}	偽	
+403	ラプラス	\mathcal L\{e^{-t}\cos2t\}(s)=\frac{s+1}{(s+1)^2+4}	真	
+404	ラプラス	\mathcal L\{e^{-t}\cos2t\}(s)=\frac{s}{(s+1)^2+4}	偽	
+405	ラプラス	\forall a,b>0\forall s>0\left(\int_0^\infty e^{-st}e^{-at}\sin(bt)dt=\frac b{(s+a)^2+b^2}\right)	真	
+406	ラプラス	\forall a,b>0\forall s>0\left(\int_0^\infty e^{-st}e^{-at}\sin(bt)dt=\frac b{(s-a)^2+b^2}\right)	偽	
+407	ラプラス	\forall s>0\left(\int_0^\infty e^{-st}t\sin t\,dt=\frac{2s}{(s^2+1)^2}\right)	真	
+408	ラプラス	\forall s>0\forall c>0\left(\int_c^\infty e^{-st}dt=\frac{e^{-cs}}s\right)	真	段の関数
+409	ラプラス法則	f(t)=\cos t;;\forall s>0\left(\int_0^\infty e^{-st}f'(t)dt=s\int_0^\infty e^{-st}f(t)dt-f(0)\right)	真	微分の法則
+410	ラプラス法則	f(t)=\cos t;;\forall s>0\left(\int_0^\infty e^{-st}f'(t)dt=s\int_0^\infty e^{-st}f(t)dt\right)	偽	f(0) が抜けている
+411	ラプラス法則	f(t)=t^2;;\forall s>0\left(\int_0^\infty e^{-st}tf(t)dt=-\frac{d}{ds}\int_0^\infty e^{-st}f(t)dt\right)	真	6/s⁴
+412	ラプラス法則	f(t)=t^2;;\forall s>0\left(\int_0^\infty e^{-st}tf(t)dt=\frac{d}{ds}\int_0^\infty e^{-st}f(t)dt\right)	偽	符号
+413	ラプラス法則	f(t)=\sin t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;\forall s>0\forall a>0\left(\int_0^\infty e^{-st}e^{-at}f(t)dt=F(s+a)\right)	真	移動
+414	ラプラス法則	f(t)=\sin t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;\forall s>0\forall a>0\left(\int_0^\infty e^{-st}e^{-at}f(t)dt=F(s-a)\right)	偽	
+415	ラプラス法則	f(t)=\sin t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;\forall s>0\forall a>0\left(\int_0^\infty e^{-st}f(at)dt=\frac1aF\left(\frac sa\right)\right)	真	拡大
+416	ラプラス法則	f(t)=\sin t;;F(s)=\int_0^\infty e^{-st}f(t)dt;;\forall s>0\forall a>0\left(\int_0^\infty e^{-st}f(at)dt=aF(as)\right)	偽	
+417	ラプラス法則	f(t)=t;;\forall s>0\forall c>0\left(\int_c^\infty e^{-st}f(t-c)dt=e^{-cs}\int_0^\infty e^{-st}f(t)dt\right)	真	時間の移動
+418	ラプラス法則	f(t)=t;;\forall s>0\forall c>0\left(\int_c^\infty e^{-st}f(t-c)dt=e^{cs}\int_0^\infty e^{-st}f(t)dt\right)	偽	
+419	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-\pi x^2}e^{-2\pi ix\xi}dx=e^{-\pi\xi^2}\right)	真	
+420	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-\pi x^2}e^{-2\pi ix\xi}dx=e^{-\xi^2}\right)	偽	
+421	フーリエ	\forall\omega\in\mathbb R\left(\int_{-\infty}^\infty e^{-x^2}e^{-i\omega x}dx=\sqrt\pi e^{-\frac{\omega^2}4}\right)	真	
+422	フーリエ	\forall\omega\in\mathbb R\left(\int_{-\infty}^\infty e^{-x^2}e^{-i\omega x}dx=\sqrt\pi e^{-\frac{\omega^2}2}\right)	偽	
+423	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-|x|}e^{-i\xi x}dx=\frac2{1+\xi^2}\right)	真	
+424	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-|x|}e^{-i\xi x}dx=\frac1{1+\xi^2}\right)	偽	
+425	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-|x|}e^{-2\pi i\xi x}dx=\frac2{1+4\pi^2\xi^2}\right)	真	
+426	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty\frac1{1+x^2}e^{-i\xi x}dx=\pi e^{-|\xi|}\right)	真	
+427	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty\frac1{1+x^2}e^{-i\xi x}dx=\pi e^{-\xi}\right)	偽	ξ<0
+428	フーリエ	\forall\xi\in\mathbb R\left(\xi\ne0\Rightarrow\int_{-1}^1e^{-i\xi x}dx=\frac{2\sin\xi}\xi\right)	真	
+429	フーリエ	\forall\xi\in\mathbb R\left(\xi\ne0\Rightarrow\int_{-1}^1e^{-i\xi x}dx=\frac{\sin\xi}\xi\right)	偽	
+430	フーリエ	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall\xi\in\mathbb R\left(\hat f(\xi)=\sqrt\pi e^{-\frac{\xi^2}4}\right)	真	
+431	フーリエ	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\hat f(0)=\sqrt\pi	真	
+432	フーリエ	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\hat f(0)=\pi	偽	
+433	フーリエ	f(x)=e^{-2|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall\xi\in\mathbb R\left(\hat f(\xi)=\frac4{4+\xi^2}\right)	真	
+434	フーリエ	\forall a>0\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-a|x|}e^{-i\xi x}dx=\frac{2a}{a^2+\xi^2}\right)	真	
+435	フーリエ	\forall a>0\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-a|x|}e^{-i\xi x}dx=\frac{a}{a^2+\xi^2}\right)	偽	
+436	フーリエ	\forall a>0\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty e^{-ax^2}e^{-i\xi x}dx=\sqrt{\frac\pi a}e^{-\frac{\xi^2}{4a}}\right)	真	
+437	フーリエ	\forall a>0\forall\xi\in\mathbb R\left(\int_0^\infty e^{-ax}e^{-i\xi x}dx=\frac1{a+i\xi}\right)	真	
+438	フーリエ	\forall a>0\forall\xi\in\mathbb R\left(\int_0^\infty e^{-ax}e^{-i\xi x}dx=\frac1{a-i\xi}\right)	偽	
+439	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty xe^{-x^2}e^{-i\xi x}dx=-\frac{i\xi\sqrt\pi}2e^{-\frac{\xi^2}4}\right)	真	x を掛けると i d/dξ
+440	フーリエ	\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty xe^{-x^2}e^{-i\xi x}dx=\frac{i\xi\sqrt\pi}2e^{-\frac{\xi^2}4}\right)	偽	
+441	フーリエ	f(x)=e^{-|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\frac1{2\pi}\int_{-\infty}^\infty\hat f(\xi)d\xi=f(0)	真	反転公式
+442	フーリエ	f(x)=e^{-|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty\hat f(\xi)d\xi=f(0)	偽	2π 倍
+443	フーリエ法則	f(x)=e^{-x^2};;\forall a,\xi\in\mathbb R\left(\int_{-\infty}^\infty f(x-a)e^{-i\xi x}dx=e^{-ia\xi}\int_{-\infty}^\infty f(x)e^{-i\xi x}dx\right)	真	移動
+444	フーリエ法則	f(x)=e^{-x^2};;\forall a,\xi\in\mathbb R\left(\int_{-\infty}^\infty f(x-a)e^{-i\xi x}dx=e^{ia\xi}\int_{-\infty}^\infty f(x)e^{-i\xi x}dx\right)	偽	
+445	フーリエ法則	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall a>0\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty f(ax)e^{-i\xi x}dx=\frac1a\hat f\left(\frac\xi a\right)\right)	真	拡大
+446	フーリエ法則	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall a>0\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty f(ax)e^{-i\xi x}dx=a\hat f(a\xi)\right)	偽	
+447	フーリエ法則	f(x)=e^{-x^2};;\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty f'(x)e^{-i\xi x}dx=i\xi\int_{-\infty}^\infty f(x)e^{-i\xi x}dx\right)	真	微分
+448	フーリエ法則	f(x)=e^{-x^2};;\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty f'(x)e^{-i\xi x}dx=-i\xi\int_{-\infty}^\infty f(x)e^{-i\xi x}dx\right)	偽	
+449	フーリエ法則	f(x)=e^{-|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall a,\xi\in\mathbb R\left(\int_{-\infty}^\infty f(x)e^{iax}e^{-i\xi x}dx=\hat f(\xi-a)\right)	真	変調
+450	逆変換	\forall x\in\mathbb R\left(\frac1{2\pi}\int_{-\infty}^\infty\sqrt\pi e^{-\frac{\xi^2}4}e^{i\xi x}d\xi=e^{-x^2}\right)	真	
+451	逆変換	\forall x\in\mathbb R\left(\frac1{2\pi}\int_{-\infty}^\infty\sqrt\pi e^{-\frac{\xi^2}4}e^{i\xi x}d\xi=e^{-2x^2}\right)	偽	
+452	逆変換	\forall x\in\mathbb R\left(\frac1{2\pi}\int_{-\infty}^\infty\frac2{1+\xi^2}e^{i\xi x}d\xi=e^{-|x|}\right)	真	
+453	逆変換	\forall x\in\mathbb R\left(\frac1{2\pi}\int_{-\infty}^\infty\frac2{1+\xi^2}e^{i\xi x}d\xi=2e^{-|x|}\right)	偽	
+454	逆変換	f(x)=e^{-x^2};;g(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall x\in\mathbb R\left(\frac1{2\pi}\int_{-\infty}^\infty g(\xi)e^{i\xi x}d\xi=f(x)\right)	真	
+455	逆変換	f(x)=e^{-x^2};;g(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\forall x\in\mathbb R\left(\int_{-\infty}^\infty g(\xi)e^{i\xi x}d\xi=f(x)\right)	偽	2π が抜けている
+456	パーセバル	\int_{-\infty}^\infty\left|e^{-x^2}\right|^2dx=\frac1{2\pi}\int_{-\infty}^\infty\left|\sqrt\pi e^{-\frac{\xi^2}4}\right|^2d\xi	真	√(π/2)
+457	パーセバル	\int_{-\infty}^\infty\left|e^{-x^2}\right|^2dx=\int_{-\infty}^\infty\left|\sqrt\pi e^{-\frac{\xi^2}4}\right|^2d\xi	偽	
+458	パーセバル	\int_{-\infty}^\infty e^{-2|x|}dx=\frac1{2\pi}\int_{-\infty}^\infty\left(\frac2{1+\xi^2}\right)^2d\xi	真	1
+459	パーセバル	\int_{-\infty}^\infty\left(\frac{\sin x}x\right)^2dx=\pi	真	
+460	パーセバル	f(x)=e^{-|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty|f(x)|^2dx=\frac1{2\pi}\int_{-\infty}^\infty|\hat f(\xi)|^2d\xi	真	
+461	パーセバル	f(x)=e^{-|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty|f(x)|^2dx=\int_{-\infty}^\infty|\hat f(\xi)|^2d\xi	偽	
+462	パーセバル	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)dx;;\frac1\pi\int_{-\pi}^\pi f(x)^2dx=\sum_{n=1}^\infty b_n^2	真	2π²/3=Σ4/n²
+463	パーセバル	f(x)=x;;b_n=\frac1\pi\int_{-\pi}^\pi f(x)\sin(nx)dx;;\int_{-\pi}^\pi f(x)^2dx=\sum_{n=1}^\infty b_n^2	偽	
+464	パーセバル	\forall n\in\mathbb N\left(n\ge1\Rightarrow\frac1\pi\int_{-\pi}^\pi x\sin(nx)dx=\frac{2(-1)^{n+1}}n\right)	真	
+465	パーセバル	\forall n\in\mathbb N\left(n\ge1\Rightarrow\frac1\pi\int_{-\pi}^\pi x\sin(nx)dx=\frac{2(-1)^{n}}n\right)	偽	
+466	パーセバル	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_0^{2\pi}\cos(mx)\cos(nx)dx=0\right)	真	直交
+467	パーセバル	\forall m,n\in\mathbb Z\left(m\ne n\Rightarrow\int_0^{2\pi}\cos(mx)\cos(nx)dx=0\right)	偽	m=-n
+468	パーセバル	f(x)=e^{-2|x|};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty|f(x)|^2dx=\frac1{2\pi}\int_{-\infty}^\infty|\hat f(\xi)|^2d\xi	真	1/2
+469	パーセバル	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty|f(x)|^2dx=\frac1{2\pi}\int_{-\infty}^\infty|\hat f(\xi)|^2d\xi	真	
+470	パーセバル	f(x)=e^{-x^2};;\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-i\xi x}dx;;\int_{-\infty}^\infty|f(x)|^2dx=\int_{-\infty}^\infty|\hat f(\xi)|^2d\xi	偽	
+471	畳み込み	\forall t\ge0\left(\int_0^t(t-\tau)\tau d\tau=\frac{t^3}6\right)	真	
+472	畳み込み	\forall t\ge0\left(\int_0^t(t-\tau)\tau d\tau=\frac{t^3}3\right)	偽	
+473	畳み込み	f(t)=e^{-t};;g(t)=t;;\forall t\ge0\left(\int_0^tf(\tau)g(t-\tau)d\tau=t-1+e^{-t}\right)	真	
+474	畳み込み	f(t)=e^{-t};;g(t)=t;;\forall t\ge0\left(\int_0^tf(\tau)g(t-\tau)d\tau=t+1-e^{-t}\right)	偽	
+475	畳み込み	f(t)=e^{-t};;g(t)=t;;\forall t\ge0\left(\int_0^tf(\tau)g(t-\tau)d\tau=\int_0^tf(t-\tau)g(\tau)d\tau\right)	真	交換
+476	畳み込み	f(t)=e^{-t};;g(t)=t;;h(t)=\int_0^tf(\tau)g(t-\tau)d\tau;;\forall s>0\left(\int_0^\infty e^{-st}h(t)dt=\int_0^\infty e^{-st}f(t)dt\int_0^\infty e^{-st}g(t)dt\right)	真	変換の積
+477	畳み込み	f(t)=e^{-t};;g(t)=t;;h(t)=\int_0^tf(\tau)g(t-\tau)d\tau;;\forall s>0\left(\int_0^\infty e^{-st}h(t)dt=\int_0^\infty e^{-st}f(t)dt+\int_0^\infty e^{-st}g(t)dt\right)	偽	
+478	畳み込み	f(t)=\sin t;;g(t)=1;;h(t)=\int_0^tf(\tau)g(t-\tau)d\tau;;\forall s>0\left(\int_0^\infty e^{-st}h(t)dt=\frac1{s(s^2+1)}\right)	真	
+479	畳み込み	f(x)=e^{-x^2};;\forall x\in\mathbb R\left(\int_{-\infty}^\infty f(y)f(x-y)dy=\sqrt{\frac\pi2}e^{-\frac{x^2}2}\right)	真	
+480	畳み込み	f(x)=e^{-x^2};;\forall x\in\mathbb R\left(\int_{-\infty}^\infty f(y)f(x-y)dy=\sqrt{\frac\pi2}e^{-x^2}\right)	偽	
+481	畳み込み	f(x)=e^{-x^2};;(f*f)(0)=\sqrt{\frac\pi2}	真	
+482	畳み込み	f(x)=e^{-|x|};;\forall x\in\mathbb R\left(\int_{-\infty}^\infty f(y)f(x-y)dy=(1+|x|)e^{-|x|}\right)	真	
+483	畳み込み	f(x)=e^{-|x|};;\forall x\in\mathbb R\left(\int_{-\infty}^\infty f(y)f(x-y)dy=e^{-|x|}\right)	偽	
+484	畳み込み	f(x)=\begin{cases}1&0\le x\le1\\0&\text{otherwise}\end{cases};;h(x)=\int_{-\infty}^\infty f(y)f(x-y)dy;;h(1)=1	真	三角形
+485	畳み込み	f(x)=\begin{cases}1&0\le x\le1\\0&\text{otherwise}\end{cases};;h(x)=\int_{-\infty}^\infty f(y)f(x-y)dy;;h\left(\frac12\right)=1	偽	1/2
+486	畳み込み	f(x)=\begin{cases}1&0\le x\le1\\0&\text{otherwise}\end{cases};;h(x)=\int_{-\infty}^\infty f(y)f(x-y)dy;;h\left(\frac32\right)=\frac12	真	
+487	畳み込み	f(x)=e^{-x^2};;h(x)=\int_{-\infty}^\infty f(y)f(x-y)dy;;\forall\xi\in\mathbb R\left(\int_{-\infty}^\infty h(x)e^{-i\xi x}dx=\left(\int_{-\infty}^\infty f(x)e^{-i\xi x}dx\right)^2\right)	真	
+488	畳み込み	f(x)=e^{-x};;g(x)=e^{-2x};;\forall t\ge0\left(\int_0^tf(s)g(t-s)ds=e^{-t}-e^{-2t}\right)	真	
+489	畳み込み	f(x)=e^{-x};;g(x)=e^{-2x};;\forall t\ge0\left(\int_0^tf(s)g(t-s)ds=e^{-2t}-e^{-t}\right)	偽	
+490	畳み込み	\forall a,b>0\forall x\in\mathbb R\left(\int_{-\infty}^\infty\frac1{\sqrt{2\pi a}}e^{-\frac{y^2}{2a}}\frac1{\sqrt{2\pi b}}e^{-\frac{(x-y)^2}{2b}}dy=\frac1{\sqrt{2\pi(a+b)}}e^{-\frac{x^2}{2(a+b)}}\right)	真	正規分布の和
+491	畳み込み	\forall a,b>0\forall x\in\mathbb R\left(\int_{-\infty}^\infty\frac1{\sqrt{2\pi a}}e^{-\frac{y^2}{2a}}\frac1{\sqrt{2\pi b}}e^{-\frac{(x-y)^2}{2b}}dy=\frac1{\sqrt{2\pi ab}}e^{-\frac{x^2}{2ab}}\right)	偽	
+492	畳み込み	f(x)=e^{-x^2};;g(x)=\int_{-\infty}^\infty f(t)f(x-t)dt;;\int_{-\infty}^\infty g(x)dx=\pi	真	
+493	三角形	\forall a,b,c>0\left(a+b>c\land b+c>a\land c+a>b\Rightarrow-1<\frac{b^2+c^2-a^2}{2bc}<1\right)	真	余弦の値
+494	三角形	\forall a,b,c>0\left(-1<\frac{b^2+c^2-a^2}{2bc}<1\right)	偽	三角不等式が無い
+495	三角形	\forall a,b,c>0\left(a+b>c\land b+c>a\land c+a>b\Rightarrow(a+b+c)(-a+b+c)(a-b+c)(a+b-c)>0\right)	真	ヘロンの中身
+496	三角形	\forall a,b,c>0\left((a+b+c)(-a+b+c)(a-b+c)(a+b-c)>0\right)	偽	
+497	三角形	\forall a,b,c>0\left(a+b>c\land b+c>a\land c+a>b\Rightarrow a^2+b^2+c^2<2(ab+bc+ca)\right)	真	
+498	三角形	\forall a,b,c>0\left(a^2+b^2+c^2<2(ab+bc+ca)\right)	偽	
+499	三角形	\forall a,b>0\forall C\in(0,\pi)\left(|a-b|<\sqrt{a^2+b^2-2ab\cos C}<a+b\right)	真	余弦定理と三角不等式
+500	三角形	\forall a,b>0\forall C\in(0,\pi)\left(\sqrt{a^2+b^2-2ab\cos C}<a\right)	偽	
+501	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\Rightarrow a+b>c\right)	真	
+502	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\Rightarrow a>c\right)	偽	
+503	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\land C=\frac\pi2\Rightarrow c^2=a^2+b^2\right)	真	三平方
+504	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\land C=\frac\pi3\Rightarrow c^2=a^2+b^2-ab\right)	真	
+505	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\land C=\frac\pi3\Rightarrow c^2=a^2+b^2+ab\right)	偽	
+506	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\Rightarrow\frac12ab\sin C=\frac14\sqrt{(a+b+c)(-a+b+c)(a-b+c)(a+b-c)}\right)	真	ヘロン
+507	三角形	\forall a,b,c>0\forall C\in(0,\pi)\left(c^2=a^2+b^2-2ab\cos C\Rightarrow\frac12ab\sin C=\frac12\sqrt{(a+b+c)(-a+b+c)(a-b+c)(a+b-c)}\right)	偽	
+508	三角形	a=3;;b=4;;c=5;;s=6;;\sqrt{s(s-a)(s-b)(s-c)}=6	真	
+509	三角形	a=5;;b=6;;c=7;;s=9;;\sqrt{s(s-a)(s-b)(s-c)}=6\sqrt6	真	9·4·3·2=216
+510	三角形	a=5;;b=6;;c=7;;s=9;;\sqrt{s(s-a)(s-b)(s-c)}=15	偽	14.7
+511	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin(A+B)=\sin C\right)	真	
+512	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\cos(A+B)=\cos C\right)	偽	
+513	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin2A+\sin2B+\sin2C=4\sin A\sin B\sin C\right)	真	
+514	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin2A+\sin2B+\sin2C=2\sin A\sin B\sin C\right)	偽	
+515	三角形	\forall A,B,C\in\left(0,\frac\pi2\right)\left(A+B+C=\pi\Rightarrow\tan A+\tan B+\tan C=\tan A\tan B\tan C\right)	真	
+516	三角形	\forall R>0\forall A,B\in(0,\pi)\left(A+B<\pi\Rightarrow\frac{2R\sin A}{\sin A}=\frac{2R\sin B}{\sin B}\right)	真	正弦定理
+517	三角形	\forall a,b,R>0\forall A,B\in(0,\pi)\left(a=2R\sin A\land b=2R\sin B\Rightarrow\frac a{\sin A}=\frac b{\sin B}\right)	真	
+518	三角形	\forall a,b,R>0\forall A,B\in(0,\pi)\left(a=2R\sin A\land b=2R\sin B\Rightarrow\frac a{\cos A}=\frac b{\cos B}\right)	偽	
+519	三角形	\forall a,b,c,A,B,C>0\left(A+B+C=\pi\land\frac{a}{\sin A}=\frac{b}{\sin B}=\frac{c}{\sin C}\Rightarrow c^2=a^2+b^2-2ab\cos C\right)	真	正弦→余弦
+520	三角形	\forall a,b,c>0\left(a+b>c\land b+c>a\land c+a>b\Rightarrow\frac a{b+c}+\frac b{c+a}+\frac c{a+b}<2\right)	真	
+521	三角形	\forall a,b,c>0\left(\frac a{b+c}+\frac b{c+a}+\frac c{a+b}<2\right)	偽	三角不等式が無い
+522	三角形	\forall a,b>0\forall C\in(0,\pi)\left(\frac12ab\sin C\le\frac12ab\right)	真	面積
+523	三角形	\forall a,b>0\forall C\in(0,\pi)\left(\frac12ab\sin C\le\frac14ab\right)	偽	
+524	三角形	\forall A,B\in(0,\pi)\left(A+B<\pi\Rightarrow\sin A+\sin B>\sin(A+B)\right)	真	三角不等式
+525	三角形	\forall A,B\in(0,\pi)\left(A+B<\pi\Rightarrow\sin A+\sin B<\sin(A+B)\right)	偽	
+526	三角形	\forall\theta\in(0,\pi)\left(\sin\theta=2\sin\frac\theta2\cos\frac\theta2\right)	真	
+527	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\cos A+\cos B+\cos C=1+4\sin\frac A2\sin\frac B2\sin\frac C2\right)	真	半角
+528	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\cos A+\cos B+\cos C=1+2\sin\frac A2\sin\frac B2\sin\frac C2\right)	偽	
+529	三角形	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\tan\frac A2\tan\frac B2+\tan\frac B2\tan\frac C2+\tan\frac C2\tan\frac A2=1\right)	真	
+530	重心	A=(0,0);;B=(4,0);;C=(1,3);;G=\frac{A+B+C}3;;G=\left(\frac53,1\right)	真	
+531	重心	A=(0,0);;B=(4,0);;C=(1,3);;G=\frac{A+B+C}3;;G=(2,1)	偽	
+532	重心	A=(0,0);;B=(4,0);;C=(1,3);;G=\frac{A+B+C}3;;(G-A)+(G-B)+(G-C)=(0,0)	真	
+533	重心	A=(0,0);;B=(4,0);;C=(1,3);;G=\frac{A+B+C}3;;\vec{GA}+\vec{GB}+\vec{GC}=\vec0	真	
+534	重心	A=(0,0);;B=(4,0);;C=(1,3);;G=\frac{A+B+C}3;;\exists s\in[0,1]\left(G=A+s\left(\frac{B+C}2-A\right)\right)	真	中線の上
+535	重心	A=(0,0);;B=(4,0);;C=(1,3);;H=(1,1);;(H-A)\cdot(B-C)=0\land(H-B)\cdot(C-A)=0	真	(1,1)·(3,-3)=0; (-3,1)·(1,3)=0
+536	重心	A=(0,0);;B=(4,0);;C=(1,3);;H=(1,2);;(H-A)\cdot(B-C)=0\land(H-B)\cdot(C-A)=0	偽	
+537	重心	A=(0,0);;B=(4,0);;C=(1,3);;\{(x,y)\mid((x,y)-A)\cdot(B-C)=0\land((x,y)-B)\cdot(C-A)=0\}=\{(1,1)\}	真	垂心
+538	重心	A=(0,0);;B=(4,0);;C=(1,3);;O=(2,1);;|O-A|=|O-B|\land|O-B|=|O-C|	真	√5
+539	重心	A=(0,0);;B=(4,0);;C=(1,3);;O=(2,1);;|O-A|=|O-B|=|O-C|	真	
+540	重心	A=(0,0);;B=(4,0);;C=(1,3);;O=(2,2);;|O-A|=|O-B|=|O-C|	偽	
+541	重心	A=(0,0);;B=(4,0);;C=(1,3);;\{P\in\mathbb R^2\mid|P-A|=|P-B|=|P-C|\}=\{(2,1)\}	真	外心
+542	重心	A=(0,0);;B=(4,0);;C=(1,3);;\{(x,y)\mid|(x,y)-A|=|(x,y)-B|\land|(x,y)-B|=|(x,y)-C|\}=\{(2,1)\}	真	
+543	重心	A=(0,0);;B=(4,0);;C=(1,3);;O=(2,1);;H=(1,1);;G=\frac{A+B+C}3;;G=\frac{2O+H}3	真	オイラー線 (5/3,1)
+544	重心	A=(0,0);;B=(4,0);;C=(1,3);;O=(2,1);;H=(1,1);;G=\frac{A+B+C}3;;G=\frac{O+2H}3	偽	(4/3,1)
+545	重心	\forall a,b,c\in\mathbb R^2\left(\left(\frac{a+b+c}3-a\right)+\left(\frac{a+b+c}3-b\right)+\left(\frac{a+b+c}3-c\right)=0\right)	真	
+546	重心	\forall a,b,c,p\in\mathbb R^2\left(|p-a|^2+|p-b|^2+|p-c|^2=3\left|p-\frac{a+b+c}3\right|^2+\left|a-\frac{a+b+c}3\right|^2+\left|b-\frac{a+b+c}3\right|^2+\left|c-\frac{a+b+c}3\right|^2\right)	真	
+547	重心	\forall a,b,c,h\in\mathbb R^2\left((h-a)\cdot(b-c)=0\land(h-b)\cdot(c-a)=0\Rightarrow(h-c)\cdot(a-b)=0\right)	真	3 本の垂線
+548	重心	\forall a,b,c,h\in\mathbb R^2\left((h-a)\cdot(b-c)=0\Rightarrow(h-c)\cdot(a-b)=0\right)	偽	
+549	重心	\forall a,b,c,o\in\mathbb R^2\left(|o-a|=|o-b|\land|o-b|=|o-c|\Rightarrow|o-a|=|o-c|\right)	真	
+550	重心	\forall a,b\in\mathbb R^2\left(|a+b|^2+|a-b|^2=2|a|^2+2|b|^2\right)	真	中線定理
+551	重心	\forall a,b\in\mathbb R^2\left(|a+b|^2+|a-b|^2=|a|^2+|b|^2\right)	偽	
+552	重心	\forall x_1,y_1,x_2,y_2,x_3,y_3\in\mathbb R\left(\frac{x_1+x_2+x_3}3-x_1+\frac{x_1+x_2+x_3}3-x_2+\frac{x_1+x_2+x_3}3-x_3=0\right)	真	
+553	円	\forall x,y\in\mathbb R\left(x^2+y^2=25\Rightarrow3x+4y\le25\right)	真	接線 3x+4y=25
+554	円	\{(x,y)\mid x^2+y^2=25\land3x+4y=25\}=\{(3,4)\}	真	接点
+555	円	\{(x,y)\mid x^2+y^2=25\land3x+4y=25\}=\{(4,3)\}	偽	
+556	円	\exists!(x,y)\in\mathbb R^2(x^2+y^2=25\land3x+4y=25)	真	
+557	円	\exists!(x,y)\in\mathbb R^2(x^2+y^2=25\land3x+4y=20)	偽	2 点
+558	円	\forall a,b,r\in\mathbb R\forall x,y\in\mathbb R\left(r>0\land a^2+b^2=r^2\land x^2+y^2=r^2\land ax+by=r^2\Rightarrow x=a\land y=b\right)	真	
+559	円	\forall a,b,r\in\mathbb R\forall x,y\in\mathbb R\left(r>0\land a^2+b^2=r^2\land x^2+y^2=r^2\Rightarrow ax+by=r^2\right)	偽	
+560	円	\forall m,k\in\mathbb R\left((\exists!x\in\mathbb R(x^2+(mx+k)^2=1))\Leftrightarrow k^2=1+m^2\right)	真	接する条件
+561	円	\forall m,k\in\mathbb R\left((\exists!x\in\mathbb R(x^2+(mx+k)^2=1))\Leftrightarrow k^2=1-m^2\right)	偽	
+562	円	\frac{|3\cdot0+4\cdot0-25|}{\sqrt{3^2+4^2}}=5	真	中心からの距離
+563	円	\min_{3x+4y=25}\sqrt{x^2+y^2}=5	真	
+564	円	\forall t\in\mathbb R\forall s\in\mathbb R\left(\left(\cos t-s\sin t\right)^2+\left(\sin t+s\cos t\right)^2\ge1\right)	真	接線は円の外
+565	円	\forall t\in\mathbb R\forall s\in\mathbb R\left(\left(\cos t-s\sin t\right)^2+\left(\sin t+s\cos t\right)^2>1\right)	偽	s=0
+566	円	\forall a,b,r\in\mathbb R\left(r>0\Rightarrow\left((\exists!x\in\mathbb R((x-a)^2+b^2=r^2))\Leftrightarrow|b|=r\right)\right)	真	x 軸に接する条件
+567	円	\forall a,b,r\in\mathbb R\left(r>0\Rightarrow\left((\exists!x\in\mathbb R((x-a)^2+b^2=r^2))\Leftrightarrow|a|=r\right)\right)	偽	
+568	面積	A=(0,0);;B=(4,0);;C=(1,3);;\frac12\left|\det\begin{pmatrix}4&0\\1&3\end{pmatrix}\right|=6	真	
+569	面積	A=(0,0);;B=(4,0);;C=(1,3);;\frac12|\det(B-A,C-A)|=6	真	
+570	面積	A=(0,0);;B=(4,0);;C=(1,3);;\frac12|\det(B-A,C-A)|=12	偽	
+571	面積	\frac12\left|\begin{vmatrix}0&0&1\\4&0&1\\1&3&1\end{vmatrix}\right|=6	真	
+572	面積	\frac12\left|\begin{vmatrix}1&2&1\\4&1&1\\3&5&1\end{vmatrix}\right|=\frac{11}2	真	(3,-1),(2,3): 9+2=11
+573	面積	\frac12\left|\begin{vmatrix}1&2&1\\4&1&1\\3&5&1\end{vmatrix}\right|=11	偽	
+574	面積	\forall a,b,c,d\in\mathbb R\left(\begin{vmatrix}0&0&1\\a&b&1\\c&d&1\end{vmatrix}=ad-bc\right)	真	
+575	面積	\forall a,b,c,d\in\mathbb R\left(\begin{vmatrix}0&0&1\\a&b&1\\c&d&1\end{vmatrix}=ad+bc\right)	偽	
+576	面積	\forall p,q,r,s,t,u\in\mathbb R\left(\begin{vmatrix}p&q&1\\r&s&1\\t&u&1\end{vmatrix}=(r-p)(u-q)-(t-p)(s-q)\right)	真	
+577	面積	\forall a,b,c,d\in\mathbb R\left(\sqrt{(a^2+b^2)(c^2+d^2)-(ac+bd)^2}=|ad-bc|\right)	真	ラグランジュ
+578	面積	\forall a,b,c,d\in\mathbb R\left(\sqrt{(a^2+b^2)(c^2+d^2)-(ac+bd)^2}=ad-bc\right)	偽	符号
+579	面積	\forall a,b\in\mathbb R^2\left(|a|^2|b|^2-(a\cdot b)^2=(\det(a,b))^2\right)	真	
+580	面積	\forall u,v\in\mathbb R^3\left(|u\times v|^2=|u|^2|v|^2-(u\cdot v)^2\right)	真	
+581	面積	A=(1,0,0);;B=(0,2,0);;C=(0,0,3);;\frac12|(B-A)\times(C-A)|=\frac72	真	(6,3,2)
+582	面積	A=(1,0,0);;B=(0,2,0);;C=(0,0,3);;\frac12|(B-A)\times(C-A)|=3	偽	
+583	開集合	\forall x\in(0,1)\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\subset(0,1)\right)	真	
+584	開集合	\forall x\in[0,1)\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\subset[0,1)\right)	偽	0
+585	開集合	U=(0,1);;\forall x\in U\exists\varepsilon>0\forall y\in\mathbb R\left(|x-y|<\varepsilon\Rightarrow y\in U\right)	真	
+586	開集合	U=(0,1];;\forall x\in U\exists\varepsilon>0\forall y\in\mathbb R\left(|x-y|<\varepsilon\Rightarrow y\in U\right)	偽	1
+587	開集合	U=(0,1)\cup(2,3);;\forall x\in U\exists\delta>0\left((x-\delta,x+\delta)\subseteq U\right)	真	
+588	開集合	U=\{x\in\mathbb R\mid x^2>2\};;\forall x\in U\exists\varepsilon>0\forall y\in\mathbb R\left(|y-x|<\varepsilon\Rightarrow y\in U\right)	真	
+589	開集合	U=\{x\in\mathbb R\mid x^2\ge2\};;\forall x\in U\exists\varepsilon>0\forall y\in\mathbb R\left(|y-x|<\varepsilon\Rightarrow y\in U\right)	偽	
+590	開集合	U=\{(x,y)\mid x^2+y^2<1\};;\forall p\in U\exists\varepsilon>0\forall q\in\mathbb R^2\left(|p-q|<\varepsilon\Rightarrow q\in U\right)	真	
+591	開集合	U=\{(x,y)\mid x^2+y^2\le1\};;\forall p\in U\exists\varepsilon>0\forall q\in\mathbb R^2\left(|p-q|<\varepsilon\Rightarrow q\in U\right)	偽	
+592	開集合	U=\{(x,y)\mid x>0\};;\forall(a,b)\in U\exists r>0\forall(x,y)\in\mathbb R^2\left(\sqrt{(x-a)^2+(y-b)^2}<r\Rightarrow(x,y)\in U\right)	真	
+593	開集合	\forall x\in\mathbb Q\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\subset\mathbb Q\right)	偽	
+594	開集合	(0,1)\text{ は開集合}	真	
+595	開集合	[0,1)\text{ は開集合}	偽	
+596	開集合	U=\{(x,y)\mid|x|+|y|<1\};;\forall p\in U\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\in U)	真	
+597	開集合	U=\{(x,y)\mid|x|+|y|\le1\};;\forall p\in U\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\in U)	偽	
+598	閉集合	F=[0,1];;\forall x\in\mathbb R\left(x\notin F\Rightarrow\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\cap F=\emptyset\right)\right)	真	補集合が開
+599	閉集合	F=[0,1);;\forall x\in\mathbb R\left(x\notin F\Rightarrow\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\cap F=\emptyset\right)\right)	偽	1
+600	閉集合	F=[0,1];;\forall x\in\mathbb R\left(\left(\forall\varepsilon>0\exists y\in F(|x-y|<\varepsilon)\right)\Rightarrow x\in F\right)	真	触点を含む
+601	閉集合	F=(0,1];;\forall x\in\mathbb R\left(\left(\forall\varepsilon>0\exists y\in F(|x-y|<\varepsilon)\right)\Rightarrow x\in F\right)	偽	0
+602	閉集合	F=\left\{\frac1n\mid n\in\mathbb N,n\ge1\right\};;\forall\varepsilon>0\exists y\in F(|y-0|<\varepsilon)	真	0 は触点
+603	閉集合	F=\left\{\frac1n\mid n\in\mathbb N,n\ge1\right\};;\forall\varepsilon>0\exists y\in F(|y-2|<\varepsilon)	偽	
+604	閉集合	F=\left\{\frac1n\mid n\in\mathbb N,n\ge1\right\};;F\text{ は閉集合}	偽	
+605	閉集合	F=\left\{\frac1n\mid n\in\mathbb N,n\ge1\right\}\cup\{0\};;F\text{ は閉集合}	真	
+606	閉集合	\forall x\in\mathbb R\left(x\notin\mathbb Z\Rightarrow\exists\varepsilon>0\forall n\in\mathbb Z(|x-n|\ge\varepsilon)\right)	真	ℤ は閉
+607	閉集合	\forall x\in\mathbb R\left(x\notin\mathbb Q\Rightarrow\exists\varepsilon>0\forall q\in\mathbb Q(|x-q|\ge\varepsilon)\right)	偽	
+608	閉集合	F=\{(x,y)\mid y\ge x^2\};;\forall p\in\mathbb R^2\left(p\notin F\Rightarrow\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\notin F)\right)	真	
+609	閉集合	F=\{(x,y)\mid y>x^2\};;\forall p\in\mathbb R^2\left(p\notin F\Rightarrow\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\notin F)\right)	偽	
+610	閉集合	\forall x\in\mathbb R\exists\varepsilon>0\forall n\in\mathbb Z(|x-n|\ge\varepsilon)	偽	x = 0
+611	閉集合	\forall x\in\mathbb R\left(2x\notin\mathbb Z\Rightarrow\exists\varepsilon>0\forall n\in\mathbb Z(|2x-n|\ge\varepsilon)\right)	真	
+612	閉集合	\forall x\in\mathbb R\left(x\notin\mathbb Z\Rightarrow\exists\varepsilon>0\forall n\in\mathbb Z(|2x-n|\ge\varepsilon)\right)	偽	x = 1/2
+613	閉集合	\forall x\in\mathbb R\left(x\notin\mathbb Z\Rightarrow\exists\varepsilon>0\forall n\in\mathbb Z(|x-2n|\ge\varepsilon)\right)	真?	
+614	閉集合	\forall x\in\mathbb R\left((\exists\varepsilon>0\forall n\in\mathbb Z(|x-n|\ge\varepsilon))\Rightarrow x\notin\mathbb Z\right)	真	
+615	閉集合	\forall x\in\mathbb R\left(x\ne0\Rightarrow\exists\varepsilon>0\forall n\in\mathbb N\left(\left|x-\frac1n\right|\ge\varepsilon\right)\right)	偽	x = 1
+616	閉集合	\exists\varepsilon>0\forall n\in\mathbb N\left(\left|0-\frac1n\right|\ge\varepsilon\right)	偽	0 は集積点
+617	コンパクト	K=[0,\infty);;\exists M>0\forall x\in K(|x|\le M)	偽	
+618	コンパクト	K=\{(x,y)\mid x^2+4y^2\le4\};;K\text{ はコンパクト}	真	
+619	コンパクト	K=\{(x,y)\mid x^2-4y^2\le4\};;K\text{ はコンパクト}	偽	有界でない
+620	コンパクト	K=\{(x,y)\mid x^2+4y^2\le4\};;\exists M>0\forall(x,y)\in K\left(\sqrt{x^2+y^2}\le M\right)	真	
+621	コンパクト	K=\{(x,y)\mid x^2-4y^2\le4\};;\exists M>0\forall(x,y)\in K\left(\sqrt{x^2+y^2}\le M\right)	偽	
+622	コンパクト	(0,1)\subset\bigcup_{n=1}^\infty\left(\frac1n,1\right)	真	開被覆
+623	コンパクト	\forall N\in\mathbb N\left(N\ge1\Rightarrow(0,1)\not\subset\bigcup_{n=1}^N\left(\frac1n,1\right)\right)	真	有限部分被覆が無い
+624	コンパクト	\exists N\in\mathbb N\left(N\ge1\land(0,1)\subset\bigcup_{n=1}^N\left(\frac1n,1\right)\right)	偽	
+625	コンパクト	\exists N\in\mathbb N\left(N\ge1\land\left[\frac1{10},1\right)\subset\bigcup_{n=1}^N\left(\frac1n,1\right)\right)	真	N=11
+626	連結	S=[0,1]\cup[2,3];;S\text{ は連結}	偽	
+627	連結	S=[0,2]\cup[1,3];;S\text{ は連結}	真	
+628	連結	S=[0,1]\cup[2,3];;\forall a,b\in S\left([a,b]\subset S\right)	偽	0.5, 2.5
+629	連結	S=[0,2]\cup[1,3];;\forall a,b\in S\left(a<b\Rightarrow[a,b]\subset S\right)	真	
+630	連結	S=(0,1)\cup(1,2);;\forall a,b\in S\forall c\in\mathbb R\left(a<c<b\Rightarrow c\in S\right)	偽	1
+631	連結	S=(0,1]\cup(1,2);;\forall a,b\in S\forall c\in\mathbb R\left(a<c<b\Rightarrow c\in S\right)	真	
+632	連結	D=\{(x,y)\mid x^2-y^2>1\};;D\text{ は連結}	偽	
+633	連結	D=\{(x,y)\mid x^2-y^2<1\};;D\text{ は連結}	真	
+634	稠密	\forall x\in\mathbb R\forall\varepsilon>0\exists q\in\mathbb Q(|x-q|<\varepsilon)	真	
+635	稠密	\forall x\in\mathbb R\forall\varepsilon>0\exists n\in\mathbb Z(|x-n|<\varepsilon)	偽	
+636	稠密	\forall a,b\in\mathbb R\left(a<b\Rightarrow\exists q\in\mathbb Q(a<q<b)\right)	真	
+637	稠密	\forall a,b\in\mathbb R\left(a<b\Rightarrow\exists n\in\mathbb Z(a<n<b)\right)	偽	
+638	稠密	\forall a,b\in\mathbb R\left(a<b\Rightarrow\exists x\in\mathbb R\setminus\mathbb Q(a<x<b)\right)	真	無理数も稠密
+639	稠密	\forall x\in\mathbb R\forall\varepsilon>0\exists x'\in\mathbb R\setminus\mathbb Q(|x-x'|<\varepsilon)	真	
+640	稠密	\forall x\in\mathbb R\forall\varepsilon>0\exists m\in\mathbb Z\exists n\in\mathbb N\left(\left|x-\frac m{2^n}\right|<\varepsilon\right)	真	二進有理数
+641	稠密	\forall x\in\mathbb R\forall\varepsilon>0\exists m\in\mathbb Z\left(\left|x-\frac m{2}\right|<\varepsilon\right)	偽	
+642	稠密	\overline{\mathbb Q}=\mathbb R	真	閉包
+643	稠密	\overline{\mathbb Z}=\mathbb R	偽	
+644	境界	A=[0,1);;\partial A=\{0,1\}	真	
+645	境界	A=[0,1);;\partial A=\{0\}	偽	
+646	境界	A=[0,1);;\{x\in\mathbb R\mid\forall\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\cap A\ne\emptyset\land(x-\varepsilon,x+\varepsilon)\setminus A\ne\emptyset\right)\}=\{0,1\}	真	境界の定義
+647	境界	A=[0,1);;\{x\in\mathbb R\mid\forall\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\cap A\ne\emptyset\land(x-\varepsilon,x+\varepsilon)\setminus A\ne\emptyset\right)\}=[0,1]	偽	
+648	境界	A=[0,1);;\{x\in\mathbb R\mid\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\subset A\right)\}=(0,1)	真	内部
+649	境界	A=[0,1);;\{x\in\mathbb R\mid\exists\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\subset A\right)\}=[0,1)	偽	
+650	境界	A=[0,1);;\{x\in\mathbb R\mid\forall\varepsilon>0\left((x-\varepsilon,x+\varepsilon)\cap A\ne\emptyset\right)\}=[0,1]	真	閉包
+651	境界	A=[0,1);;\{x\in\mathbb R\mid\forall\varepsilon>0\exists y\in A(|x-y|<\varepsilon)\}=\overline A	真	
+652	境界	A=[0,1)\cup\{2\};;\{x\in\mathbb R\mid\forall\varepsilon>0\exists y\in A(0<|x-y|<\varepsilon)\}=[0,1]	真	集積点
+653	境界	A=[0,1)\cup\{2\};;\{x\in\mathbb R\mid\forall\varepsilon>0\exists y\in A(0<|x-y|<\varepsilon)\}=[0,1]\cup\{2\}	偽	孤立点
+654	境界	D=\{(x,y)\mid x^2+y^2<1\};;\partial D=\{(x,y)\mid x^2+y^2=1\}	真	
+655	境界	D=\{(x,y)\mid x^2+y^2<1\};;\overline D\setminus D=\{(x,y)\mid x^2+y^2=1\}	真	
+656	境界	A=\mathbb Q\cap[0,1];;\operatorname{int}A=\emptyset	真	
+657	境界	A=\mathbb Q\cap[0,1];;\overline A=[0,1]	真	
+658	境界	D=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\in D)\}=\{(x,y)\mid x^2+y^2<1\}	真	内部の定義
+659	境界	D=\{(x,y)\mid x^2+y^2\le1\};;\{p\in\mathbb R^2\mid\exists\varepsilon>0\forall q\in\mathbb R^2(|p-q|<\varepsilon\Rightarrow q\in D)\}=D	偽	
+660	像	f(x)=x^2;;f([-1,2])=[0,4]	真	
+661	像	f(x)=x^2;;f([-1,2])=[1,4]	偽	
+662	像	f(x)=x^2;;\{f(x)\mid x\in[-1,2]\}=[0,4]	真	
+663	像	f(x)=x^2;;\{y\in\mathbb R\mid\exists x\in[-1,2](f(x)=y)\}=[0,4]	真	
+664	像	f(x)=x^2;;\{y\in\mathbb R\mid\exists x\in(-1,2)(y=f(x))\}=(0,4)	偽	0 を含む
+665	像	f(x)=x^2;;f^{-1}([1,4])=[-2,-1]\cup[1,2]	真	
+666	像	f(x)=x^2;;\{x\in\mathbb R\mid f(x)\in[1,4]\}=[-2,-1]\cup[1,2]	真	
+667	像	f(x)=x^2;;\{x\in\mathbb R\mid f(x)\in[1,4]\}=[1,2]	偽	
+668	像	f(x)=x^2;;A=[-2,1];;B=[-1,3];;f(A\cap B)\subset f(A)\cap f(B)	真	[0,1]⊂[0,4]
+669	像	f(x)=x^2;;A=[-2,-1];;B=[1,2];;f(A\cap B)=f(A)\cap f(B)	偽	∅ と [1,4]
+670	像	f(x)=x^2;;A=[-2,-1];;B=[1,3];;f(A\cup B)=f(A)\cup f(B)	真	
+671	像	f(x)=x^2;;A=[0,1];;f^{-1}(f(A))=A	偽	[-1,1]
+672	像	f(x)=x^2;;B=[-1,4];;f(f^{-1}(B))=B	偽	[0,4]
+673	像	f(x)=x^2;;B=[-1,4];;f(f^{-1}(B))=B\cap f(\mathbb R)	真	
+674	像	f(x)=x^2;;A=[1,4];;B=[2,9];;f^{-1}(A\cap B)=f^{-1}(A)\cap f^{-1}(B)	真	
+675	像	f(x)=\sin x;;f(\mathbb R)=[-1,1]	真	
+676	像	f(x)=\sin x;;\{y\mid\exists x\in[0,\pi](y=f(x))\}=[0,1]	真	
+677	像	f(x,y)=(x+y,x-y);;D=[0,1]\times[0,1];;f(D)=\{(u,v)\mid0\le u+v\le2\land0\le u-v\le2\}	真	
+678	像	f(x,y)=(x+y,x-y);;D=[0,1]\times[0,1];;f(D)=\{(u,v)\mid0\le u\le2\land-1\le v\le1\}	偽	
+679	像	f(x)=x^3-3x;;\forall y\in\mathbb R\exists x\in\mathbb R(f(x)=y)	真	全射
+680	像	f(x)=x^3-3x;;\forall a,b\in\mathbb R(f(a)=f(b)\Rightarrow a=b)	偽	単射でない
+681	像	f(x)=\frac1{1+x^2};;f(\mathbb R)=(0,1]	真	
+682	像	f(x)=\frac1{1+x^2};;f(\mathbb R)=[0,1]	偽	0 は取らない
+683	像	f(x)=\frac1{1+x^2};;f^{-1}\left(\left[\frac12,1\right]\right)=[-1,1]	真	
+684	像	f(x)=e^x;;\forall y\in\mathbb R\left(y>0\Leftrightarrow\exists x\in\mathbb R(f(x)=y)\right)	真	
+685	像	\forall c\in\mathbb R\left(\{x+c\mid x\in[0,1]\}=[c,c+1]\right)	真	平行移動の像
+686	像	\forall c\in\mathbb R\left(\{x+c\mid x\in[0,1]\}=[0,c+1]\right)	偽	c = 1
+687	像	\forall r>0\left(\{rx\mid x\in(-1,1)\}=(-r,r)\right)	真	
+688	像	\forall r\in\mathbb R\left(\{rx\mid x\in(-1,1)\}=(-r,r)\right)	偽	r = 0 のとき {0}
+689	像	\forall a\in\mathbb R\left(\{x^2\mid x\in\mathbb R\}=[0,\infty)\right)	真	
+690	像	\forall a>0\left(\{ax^2\mid x\in\mathbb R\}=[0,\infty)\right)	真	
+691	像	\forall a\in\mathbb R\left(\{ax^2\mid x\in\mathbb R\}=[0,\infty)\right)	偽	a = 0
+692	像	\forall a,b\in\mathbb R\left(a<b\Rightarrow\{(1-t)a+tb\mid t\in[0,1]\}=[a,b]\right)	真	線分
+693	像	\forall a,b\in\mathbb R\left(a<b\Rightarrow\{(1-t)a+tb\mid t\in(0,1)\}=[a,b]\right)	偽	端が入らない
+694	像	\forall c\in\mathbb R\left(\{x\in\mathbb R\mid|x-c|<1\}=(c-1,c+1)\right)	真	
+695	像	\forall c\in\mathbb R\left(\{x\in\mathbb R\mid|x-c|\le1\}=(c-1,c+1)\right)	偽	
+696	像	\forall c\in\mathbb R\forall r>0\left(\{x\in\mathbb R\mid|x-c|<r\}=(c-r,c+r)\right)	真	開球
+697	像	\forall c\in\mathbb R\left(\{x\in\mathbb R\mid x>c\}\cap\{x\in\mathbb R\mid x<c+1\}=(c,c+1)\right)	真	
+698	像	\forall c\in\mathbb R\left(\{x\in\mathbb R\mid x>c\}\cup\{x\in\mathbb R\mid x<c\}=\mathbb R\right)	偽	x = c
+699	像	\forall c\in\mathbb R\left(\{x\in\mathbb R\mid x\ge c\}\cup\{x\in\mathbb R\mid x<c\}=\mathbb R\right)	真	
+700	像	\forall n\in\mathbb Z\left(\{n+k\mid k\in\mathbb Z\}=\mathbb Z\right)	真	
+701	像	\forall n\in\mathbb Z\left(\{nk\mid k\in\mathbb Z\}=\mathbb Z\right)	偽	n = 0
+702	像	\forall n\in\mathbb Z\left(\{2n+k\mid k\in\mathbb N\}=\mathbb Z\right)	偽	
+703	和と共通部分	\bigcup_{n=1}^\infty\left[\frac1n,1\right]=(0,1]	真	
+704	和と共通部分	\bigcup_{n=1}^\infty\left[\frac1n,1\right]=[0,1]	偽	
+705	和と共通部分	\bigcap_{n=1}^\infty\left(-\frac1n,\frac1n\right)=\{0\}	真	
+706	和と共通部分	\bigcap_{n=1}^\infty\left(-\frac1n,\frac1n\right)=\emptyset	偽	
+707	和と共通部分	\bigcap_{n=1}^\infty\left(0,\frac1n\right)=\emptyset	真	
+708	和と共通部分	\{x\in\mathbb R\mid\forall n\in\mathbb N\left(n\ge1\Rightarrow|x|<\frac1n\right)\}=\{0\}	真	
+709	和と共通部分	\{x\in\mathbb R\mid\exists n\in\mathbb N\left(n\ge1\land\frac1n\le x\le1\right)\}=(0,1]	真	
+710	和と共通部分	\{x\in\mathbb R\mid\exists n\in\mathbb N\left(n\ge1\land\frac1n\le x\le1\right)\}=[0,1]	偽	
+711	和と共通部分	A_n=\left[0,1-\frac1n\right];;\bigcup_{n=1}^\infty A_n=[0,1)	真	
+712	和と共通部分	A_n=\left[0,1+\frac1n\right);;\bigcap_{n=1}^\infty A_n=[0,1]	真	
+713	和と共通部分	A_n=\left[0,1+\frac1n\right);;\bigcap_{n=1}^\infty A_n=[0,1)	偽	
+714	和と共通部分	A_n=[n,n+1);;\bigcup_{n\in\mathbb Z}A_n=\mathbb R	真	
+715	和と共通部分	A_n=(n,n+1);;\bigcup_{n\in\mathbb Z}A_n=\mathbb R\setminus\mathbb Z	真?	
+716	和と共通部分	\bigcap_{n=1}^\infty[n,\infty)=\emptyset	真	
+717	和と共通部分	\left(\bigcup_{n=1}^\infty\left[\frac1n,1\right]\right)^c=\bigcap_{n=1}^\infty\left[\frac1n,1\right]^c	真	ド・モルガン
+718	和と共通部分	\bigcap_{n=1}^\infty\left[-\frac1n,1+\frac1n\right]=[0,1]	真	
+719	和と共通部分	\bigcup_{n=1}^\infty\left[-n,n\right]=\mathbb R	真	
+720	和と共通部分	\forall x>0\exists n\in\mathbb N\left(\frac1n<x\right)	真	アルキメデス
+721	同値類	\{n\in\mathbb Z\mid n\equiv2\pmod5\}=\{5k+2\mid k\in\mathbb Z\}	真	
+722	同値類	\{n\in\mathbb Z\mid n\equiv2\pmod5\}=\{5k+1\mid k\in\mathbb Z\}	偽	
+723	同値類	\{n\in\mathbb Z\mid5\mid(n-2)\}=\{5k-3\mid k\in\mathbb Z\}	真	
+724	同値類	\forall a,b,c\in\mathbb Z\left(7\mid(a-b)\land7\mid(b-c)\Rightarrow7\mid(a-c)\right)	真	推移律
+725	同値類	\forall a,b\in\mathbb Z\left(7\mid(a-b)\Rightarrow7\mid(a+b)\right)	偽	
+726	同値類	\{x\in\mathbb R\mid x-\frac12\in\mathbb Z\}=\left\{n+\frac12\mid n\in\mathbb Z\right\}	真	ℝ/ℤ の類
+727	同値類	\forall x\in\mathbb R\exists!y\in[0,1)(x-y\in\mathbb Z)	真	代表元
+728	同値類	\forall x\in\mathbb R\exists!y\in[0,1](x-y\in\mathbb Z)	偽	0 と 1
+729	同値類	\{(x,y)\in\mathbb R^2\mid x^2+y^2=1^2+2^2\}=\{(x,y)\in\mathbb R^2\mid x^2+y^2=5\}	真	|·| の類
+730	同値類	\forall a,b,c,d\in\mathbb Z\left(b\ne0\land d\ne0\Rightarrow\left(\frac ab=\frac cd\Leftrightarrow ad=bc\right)\right)	真	
+731	同値類	\forall x\in\mathbb R\forall y\in\mathbb R\left(x-y\in\mathbb Z\Rightarrow\sin(2\pi x)=\sin(2\pi y)\right)	真	well-defined
+732	同値類	\forall x\in\mathbb R\forall y\in\mathbb R\left(x-y\in\mathbb Z\Rightarrow\sin(\pi x)=\sin(\pi y)\right)	偽	
+733	同値類	|\mathbb Z/6\mathbb Z|=6	真	
+734	同値類	\forall x\in\mathbb R\left(\{y\in\mathbb R\mid x-y\in\mathbb Z\}=\{x+n\mid n\in\mathbb Z\}\right)	真	類の全体
+735	同値類	\forall a,b\in\mathbb Z\left(\{x\in\mathbb Z\mid5\mid(x-a)\}=\{x\in\mathbb Z\mid5\mid(x-b)\}\Leftrightarrow5\mid(a-b)\right)	真	類が等しい条件
+736	同値類	\{(x,y)\in\mathbb R^2\mid x-y=1-0\}=\{(1+t,t)\mid t\in\mathbb R\}	真	直線の類
+737	同値類	\forall x\in\mathbb R\left(\{y\in\mathbb R\mid x-y\in\mathbb Z\}=\{x+2n\mid n\in\mathbb Z\}\right)	偽	y = x+1
+738	同値類	\forall x,y\in\mathbb R\left(y\in\{x+n\mid n\in\mathbb Z\}\Leftrightarrow x-y\in\mathbb Z\right)	真	x の同値類
+739	同値類	\forall x,y\in\mathbb R\left(\{x+n\mid n\in\mathbb Z\}=\{y+n\mid n\in\mathbb Z\}\Leftrightarrow x-y\in\mathbb Z\right)	真	類が等しい条件
+740	同値類	\forall x,y\in\mathbb R\left(\{x+n\mid n\in\mathbb Z\}=\{y+n\mid n\in\mathbb Z\}\Leftrightarrow x=y\right)	偽	x = 0、y = 1
+741	同値類	\forall a,b\in\mathbb Z\left(\{x\in\mathbb Z\mid5\mid(x-a)\}=\{x\in\mathbb Z\mid5\mid(x+b)\}\Leftrightarrow5\mid(a-b)\right)	偽	a = 1、b = 4
+742	同値類	\forall a\in\mathbb Z\left(\{x\in\mathbb Z\mid3\mid(x-a)\}=\{a+3k\mid k\in\mathbb Z\}\right)	真	
+743	同値類	\forall a\in\mathbb Z\left(\{x\in\mathbb Z\mid3\mid(x-a)\}=\{a+6k\mid k\in\mathbb Z\}\right)	偽	x = a+3
+744	同値類	\forall a,b\in\mathbb Z\left(\{a+4k\mid k\in\mathbb Z\}\cap\{b+4k\mid k\in\mathbb Z\}=\emptyset\Leftrightarrow4\nmid(a-b)\right)	真	類は一致するか交わらない
+745	同値類	\forall a\in\mathbb Z\left(\{a+2k\mid k\in\mathbb Z\}\cup\{a+1+2k\mid k\in\mathbb Z\}=\mathbb Z\right)	真	2 つの類
+746	同値類	\forall a\in\mathbb Z\left(\{a+2k\mid k\in\mathbb Z\}\cap\{a+1+2k\mid k\in\mathbb Z\}=\emptyset\right)	真	
+747	同値類	\forall a\in\mathbb Z\left(\{a+2k\mid k\in\mathbb Z\}\cap\{a+3k\mid k\in\mathbb Z\}=\{a\}\right)	偽	a+6
+748	同値類	\forall a\in\mathbb Z\left(\{a+2k\mid k\in\mathbb Z\}\cap\{a+3k\mid k\in\mathbb Z\}=\{a+6k\mid k\in\mathbb Z\}\right)	真	
+749	同値類	\forall a,b\in\mathbb Z\left(b\in\{a+3k\mid k\in\mathbb Z\}\Rightarrow a\in\{b+3k\mid k\in\mathbb Z\}\right)	真	対称律
+750	同値類	\forall a,b,c\in\mathbb Z\left(b\in\{a+3k\mid k\in\mathbb Z\}\land c\in\{b+3k\mid k\in\mathbb Z\}\Rightarrow c\in\{a+3k\mid k\in\mathbb Z\}\right)	真	推移律
+751	同値類	\forall a,b\in\mathbb Z\left(b\in\{a+3k\mid k\in\mathbb N\}\Rightarrow a\in\{b+3k\mid k\in\mathbb N\}\right)	偽	
+752	連続	\forall a\in\mathbb R\forall\varepsilon>0\exists\delta>0\forall x\in\mathbb R\left(|x-a|<\delta\Rightarrow|x^2-a^2|<\varepsilon\right)	真	
+753	連続	\forall\varepsilon>0\exists\delta>0\forall a,x\in\mathbb R\left(|x-a|<\delta\Rightarrow|x^2-a^2|<\varepsilon\right)	偽	一様連続でない
+754	連続	\forall\varepsilon>0\exists\delta>0\forall x,y\in[0,\infty)\left(|x-y|<\delta\Rightarrow|\sqrt x-\sqrt y|<\varepsilon\right)	真	一様連続
+755	自分の例	\forall u,v>0(uv=9\Rightarrow u+v\ge6)	真	相加相乗
+756	自分の例	\forall u,v>0(uv=9\Rightarrow u+v\ge7)	偽	3+3
+757	自分の例	\forall p,q,r>0(pqr=27\Rightarrow p+q+r\ge9)	真	相加相乗
+758	自分の例	\forall p,q,r>0(pqr=27\Rightarrow p+q+r\ge10)	偽	3,3,3
+759	自分の例	\forall a,b,c,d,e>0(abcde=1\Rightarrow a+b+c+d+e\ge5)	真	5 つ
+760	自分の例	\forall a,b,c,d,e>0(abcde=1\Rightarrow a+b+c+d+e\ge6)	偽	
+761	自分の例	\forall\alpha,\beta>1\forall u,v>0\left(\frac1\alpha+\frac1\beta=1\Rightarrow uv\le\frac{u^\alpha}\alpha+\frac{v^\beta}\beta\right)	真	ヤング（ギリシャ文字）
+762	自分の例	\forall\alpha,\beta>1\forall u,v>0\left(\frac1\alpha+\frac1\beta=1\Rightarrow uv\le\frac{u^\alpha}\beta+\frac{v^\beta}\alpha\right)	偽	重みが入れ替わっている
+763	自分の例	\forall p,q,r>1\forall a,b,c>0\left(\frac1p+\frac1q+\frac1r=1\Rightarrow abc\le\frac{a^p}p+\frac{b^q}q+\frac{c^r}r\right)	真	3 つのヤング
+764	自分の例	\forall s\in(0,1)\forall a,b,c,d>0\left(a^sb^{1-s}+c^sd^{1-s}\le(a+c)^s(b+d)^{1-s}\right)	真	ヘルダー（重み s）
+765	自分の例	\forall s\in(0,1)\forall a,b,c,d>0\left(a^sb^{1-s}+c^sd^{1-s}\ge(a+c)^s(b+d)^{1-s}\right)	偽	
+766	自分の例	\forall a,b,c,x,y,z\ge0\left(ax+by+cz\le(a^3+b^3+c^3)^{\frac13}(x^{\frac32}+y^{\frac32}+z^{\frac32})^{\frac23}\right)	真	3 項
+767	自分の例	\forall p\ge1\forall a,b,c,x,y,z>0\left(((a+x)^p+(b+y)^p+(c+z)^p)^{\frac1p}\le(a^p+b^p+c^p)^{\frac1p}+(x^p+y^p+z^p)^{\frac1p}\right)	真	3 項
+768	自分の例	\forall x,y,z,w\in\mathbb R\left(\sqrt{(x-z)^2+(y-w)^2}\le\sqrt{x^2+y^2}+\sqrt{z^2+w^2}\right)	真	差の三角不等式
+769	自分の例	\forall u,v,w\in\mathbb R\left(e^{\frac u2+\frac v3+\frac w6}\le\frac{e^u}2+\frac{e^v}3+\frac{e^w}6\right)	真	重みの違うイェンセン
+770	自分の例	\forall u,v,w\in\mathbb R\left(e^{\frac u2+\frac v3+\frac w6}\le\frac{e^u}2+\frac{e^v}3+\frac{e^w}7\right)	偽	u=v=w=0
+771	自分の例	\forall A,B,C>0\left(A+B+C=\pi\Rightarrow\sin A\sin B\sin C\le\frac{3\sqrt3}8\right)	真	
+772	自分の例	\forall P,Q,R>0\left(P+Q+R=\pi\Rightarrow\cos^2P+\cos^2Q+\cos^2R+2\cos P\cos Q\cos R=1\right)	真	
+773	自分の例	\forall P,Q,R>0\left(P+Q+R=\pi\Rightarrow\cos^2P+\cos^2Q+\cos^2R=1\right)	偽	
+774	自分の例	\forall p,q>0\forall\theta\in(0,\pi)\left(\sqrt{p^2+q^2-2pq\cos\theta}<p+q\right)	真	
+775	自分の例	\forall p,q>0\forall\theta\in\left(0,\frac\pi2\right)\left(\sqrt{p^2+q^2-2pq\cos\theta}<\sqrt{p^2+q^2}\right)	真	鋭角
+776	自分の例	\forall p,q>0\forall\theta\in(0,\pi)\left(\sqrt{p^2+q^2-2pq\cos\theta}<\sqrt{p^2+q^2}\right)	偽	鈍角
+777	自分の例	g(w)=w^3-w;;\forall c\in\mathbb C\forall\rho>0\left(\frac1{2\pi i}\oint_{|w-c|=\rho}\frac{g(w)}{w-c}dw=g(c)\right)	真	
+778	自分の例	g(w)=w^3-w;;\forall c\in\mathbb C\forall\rho>0\left(\frac1{2\pi i}\oint_{|w-c|=\rho}\frac{g(w)}{(w-c)^2}dw=g(c)\right)	偽	g'(c)
+779	自分の例	g(w)=\cos2w;;\forall c\in\mathbb C\forall\rho>0\left(\frac1{\pi i}\oint_{|w-c|=\rho}\frac{g(w)}{(w-c)^3}dw=g''(c)\right)	真	2!/(2πi)
+780	自分の例	g(w)=\cosh w;;\forall c\in\mathbb C\forall\rho>0\left(g(c)=\frac1{2\pi}\int_0^{2\pi}g(c+\rho e^{it})dt\right)	真	平均値
+781	自分の例	g(w)=|w|^2;;\forall c\in\mathbb C\forall\rho>0\left(g(c)=\frac1{2\pi}\int_0^{2\pi}g(c+\rho e^{it})dt\right)	偽	+ρ²
+782	自分の例	\forall a,b\in\mathbb C\left(|a|<1\land|b|<1\land a\ne b\Rightarrow\oint_{|z|=1}\frac{dz}{(z-a)(z-b)}=0\right)	真	留数が打ち消し合う
+783	自分の例	\forall a,b\in\mathbb C\left(|a|<1\land|b|>1\Rightarrow\frac1{2\pi i}\oint_{|z|=1}\frac{dz}{(z-a)(z-b)}=\frac1{a-b}\right)	真	
+784	自分の例	\forall a,b\in\mathbb C\left(|a|<1\land|b|>1\Rightarrow\frac1{2\pi i}\oint_{|z|=1}\frac{dz}{(z-a)(z-b)}=\frac1{b-a}\right)	偽	
+785	自分の例	\forall b>0\left(\operatorname{Res}_{w=ib}\frac{w}{(w^2+b^2)^2}=0\right)	真	
+786	自分の例	\forall b>0\left(\operatorname{Res}_{w=ib}\frac{e^{iw}}{w^2+b^2}=\frac{e^{-b}}{2ib}\right)	真	
+787	自分の例	\forall b>0\left(\operatorname{Res}_{w=ib}\frac{e^{iw}}{w^2+b^2}=\frac{e^{b}}{2ib}\right)	偽	
+788	自分の例	\forall w\in\mathbb C\left(\sin w=\sum_{n=0}^\infty\frac{(-1)^nw^{2n+1}}{(2n+1)!}\right)	真	
+789	自分の例	\forall w\in\mathbb C\left(\cos w=\sum_{n=0}^\infty\frac{(-1)^nw^{2n}}{(2n)!}\right)	真	
+790	自分の例	\forall w\in\mathbb C\left(\cos w=\sum_{n=0}^\infty\frac{w^{2n}}{(2n)!}\right)	偽	cosh
+791	自分の例	\forall w\in\mathbb C\left(|w|<1\Rightarrow\frac w{(1-w)^2}=\sum_{n=1}^\infty nw^n\right)	真	
+792	自分の例	\forall w\in\mathbb C\left(|w|<1\Rightarrow\frac w{(1-w)^2}=\sum_{n=1}^\infty n^2w^n\right)	偽	
+793	自分の例	\forall w\in\mathbb C\left(|w|<2\Rightarrow\frac1{2-w}=\sum_{n=0}^\infty\frac{w^n}{2^{n+1}}\right)	真	
+794	自分の例	g(w)=w^2-2w;;\forall w\in\mathbb C\left(\lim_{h\to0}\frac{g(w+h)-g(w)}h=2w-2\right)	真	
+795	自分の例	g(w)=\operatorname{Re}w;;\forall w\in\mathbb C\left(\lim_{h\to0}\frac{g(w+h)-g(w)}h=1\right)	偽	極限が無い
+796	自分の例	\forall k>0\forall s>0\left(\int_0^\infty e^{-st}e^{-kt}dt=\frac1{s+k}\right)	真	
+797	自分の例	\forall k\in\mathbb R\forall s>|k|\left(\int_0^\infty e^{-st}\cosh(kt)dt=\frac s{s^2-k^2}\right)	真	
+798	自分の例	\forall k\in\mathbb R\forall s>|k|\left(\int_0^\infty e^{-st}\sinh(kt)dt=\frac s{s^2-k^2}\right)	偽	k/(s²-k²)
+799	自分の例	g(x)=e^{-3|x|};;G(\omega)=\int_{-\infty}^\infty g(x)e^{-i\omega x}dx;;\forall\omega\in\mathbb R\left(G(\omega)=\frac6{9+\omega^2}\right)	真	
+800	自分の例	g(x)=e^{-3|x|};;G(\omega)=\int_{-\infty}^\infty g(x)e^{-i\omega x}dx;;\forall\omega\in\mathbb R\left(G(\omega)=\frac3{9+\omega^2}\right)	偽	
+801	自分の例	g(x)=e^{-3|x|};;G(\omega)=\int_{-\infty}^\infty g(x)e^{-i\omega x}dx;;\int_{-\infty}^\infty g(x)^2dx=\frac1{2\pi}\int_{-\infty}^\infty|G(\omega)|^2d\omega	真	1/3
+802	自分の例	g(x)=e^{-3|x|};;G(\omega)=\int_{-\infty}^\infty g(x)e^{-i\omega x}dx;;\int_{-\infty}^\infty g(x)^2dx=\frac1{\pi}\int_{-\infty}^\infty|G(\omega)|^2d\omega	偽	
+803	自分の例	E=\{(u,v)\mid u^2-3v^2>2\};;E\text{ は連結}	偽	双曲線の外の 2 つ
+804	自分の例	E=\{(u,v)\mid uv<1\};;E\text{ は連結}	真	
+805	自分の例	E=\{(u,v)\mid uv=0\};;E\text{ は連結}	真	2 直線
+806	自分の例	E=\{(x,y,z)\mid x^2+y^2-z^2=1\};;E\text{ は連結}	真	一葉
+807	自分の例	E=\{(x,y,z)\mid x^2+y^2-z^2=-1\};;E\text{ は連結}	偽	二葉
+808	自分の例	E=\{(x,y)\mid x^2+y^2<4\land y>0\};;E\text{ は連結}	真	凸
+809	自分の例	\forall c\in\mathbb R\forall\eta>0\exists k\in\mathbb Z\exists n\in\mathbb N\left(\left|c-\frac k{3^n}\right|<\eta\right)	真	分母 3^n
+810	自分の例	\forall a,b\in\mathbb R(a<b\Rightarrow\exists x\in\mathbb R\setminus\mathbb Q(a<x\land x<b))	真	
+811	自分の例	\forall x\in\mathbb R\setminus\mathbb Q(x^2\ne2)	偽	√2
+812	自分の例	\forall s,t\in\mathbb R\left(s-t\in\mathbb Z\Rightarrow e^{2\pi is}=e^{2\pi it}\right)	真	
+813	自分の例	\forall s,t\in\mathbb R\left(s-t\in\mathbb Z\Rightarrow\cos(\pi s)=\cos(\pi t)\right)	偽	
+814	自分の例	h(x,y)=x^2+3y;;E=\{(x,y)\mid x^2+y^2\le1\};;\max_Eh=3	真	(0,1): 3; x²+3y ≤ 1-y²+3y, y=1
+815	自分の例	h(x,y)=x+y^2;;E=\{(x,y)\mid x^2+y^2\le1\};;\max_Eh=1	偽	5/4
+816	自分の例	h(x,y)=x+y^2;;E=\{(x,y)\mid x^2+y^2\le1\};;\operatorname{argmax}_{(x,y)\in E}h(x,y)=\left\{\left(\frac12,\frac{\sqrt3}2\right),\left(\frac12,-\frac{\sqrt3}2\right)\right\}	真	
+817	自分の例	h(x,y)=x+y^2;;E=\{(x,y)\mid x^2+y^2\le1\};;\operatorname{argmax}_{(x,y)\in E}h(x,y)=\{(1,0)\}	偽	
+818	自分の例	h(x,y)=x+y^2;;E=\{(x,y)\mid x^2+y^2\le1\};;\operatorname{argmin}_{(x,y)\in E}h(x,y)=\{(-1,0)\}	真	
+819	自分の例	\forall a,b\in\mathbb C\left(|a|<1\land|b|<1\Rightarrow\left|\frac{a+b}{1+\overline ab}\right|<1\right)	真	
+820	自分の例	\forall w\in\mathbb C\left(|w|\le2\Rightarrow|w^3-w+1|\le11\right)	真	8+2+1
+821	自分の例	\forall w\in\mathbb C\left(|w|\le2\Rightarrow|w^3-w+1|\le9\right)	偽	w=2i: |-8i-2i+1|=√101
+822	自分の例	\forall w\in\mathbb C\left(|w|\le1\Rightarrow|w^3-w+1|<3\right)	真?	w³-w の最大は 2 で w=±i、そのとき |1∓2i|=√5
+823	周期	\forall s,t\in\mathbb R\left(s-t\in\mathbb Z\Rightarrow e^{\pi is}=e^{\pi it}\right)	偽	s − t = 1
+824	周期	\forall s,t\in\mathbb R\left(s-t\in\mathbb Z\Rightarrow\cos2\pi s=\cos2\pi t\right)	真	
+825	周期	\forall s,t\in\mathbb R\left(\cos2\pi s=\cos2\pi t\Rightarrow s-t\in\mathbb Z\right)	偽?	s = 1/4、t = 3/4

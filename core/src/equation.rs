@@ -1785,6 +1785,12 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         }
     };
     // 積分・級数・極限の値の状態（文書 41 の CG3）: 上の道で決まらなかった行だけを受ける
+    // 積分で決めた関数の積分（反転公式・畳み込みの積分）は、点ごとの近似より先に
+    if source.contains("@int(") && source.contains('=') {
+        if let Some(p) = crate::judge::value_row(source, params, true) {
+            return p;
+        }
+    }
     let row = || match crate::views::row(source, params, space)? {
         crate::views::Next::No => rest(source),
         crate::views::Next::Done(plot) => Ok(plot),
@@ -2039,11 +2045,17 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = crate::claim::claim_row(source, params, space) {
         // 入れ子の積分は、内側を文字の式に直してから
         if p.is_err() || crate::expand::kind_label().is_some_and(|k| k.contains("決められません") || k.contains("すべてで成り立つかは")) {
-            if let Some(q) = crate::judge::value_row(source, params) {
+            if let Some(q) = crate::judge::value_row(source, params, false) {
                 return q;
             }
         }
         return p;
+    }
+    // 近似の積分が収束せず、値の決まらなかった等式も
+    if source.contains("@int(") && source.contains('=') {
+        if let Some(q) = crate::judge::value_row(source, params, false) {
+            return q;
+        }
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
