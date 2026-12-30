@@ -1,0 +1,114 @@
+# 定義の式をそのまま書いた行（数論）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	約数の和	\sum_{d\mid12}d=28	真	1+2+3+4+6+12
+2	約数の和	\sum_{d\mid12}d=27	偽	28
+3	約数の和	\sum_{d\in\left\{d\in\mathbb N\mid d\mid12\right\}}d=28	真	集合で
+4	約数の和	n=12;;\sum_{d\mid n}d=28	真	スライダー
+5	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\varphi\left(d\right)=n\right)	真	ガウス
+6	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\varphi\left(d\right)=n+1\right)	偽	n = 1
+7	約数の和	\forall m\in\mathbb N\left(\sum_{k\mid m}\varphi\left(k\right)=m\right)	真	名前違い
+8	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\varphi\left(\frac{n}{d}\right)=n\right)	真	ガウス
+9	約数の和	\forall n\in\left\{1,\dots,50\right\}\left(\sum_{d\mid n}\varphi\left(d\right)=n\right)	真	有限
+10	約数の和	\forall n\in\left\{2,\dots,50\right\}\left(\sum_{d\mid n}\mu\left(d\right)=0\right)	真	メビウス
+11	約数の和	\forall n\in\left\{1,\dots,50\right\}\left(\sum_{d\mid n}\mu\left(d\right)=0\right)	偽	n = 1 で 1
+12	約数の和	\forall n\in\mathbb N\left(n>1\Rightarrow\sum_{d\mid n}\mu\left(d\right)=0\right)	真	メビウス
+13	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\mu\left(d\right)=\begin{cases}1&n=1\\0&n>1\end{cases}\right)	真	メビウス
+14	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\mu\left(d\right)=0\right)	偽	n = 1
+15	約数の和	\forall n\in\mathbb N\left(\varphi\left(n\right)=\sum_{d\mid n}\mu\left(d\right)\frac{n}{d}\right)	真	反転
+16	約数の和	\forall n\in\mathbb N\left(\varphi\left(n\right)=\sum_{d\mid n}\mu\left(d\right)d\right)	偽	n = 2: 1 と −1
+17	約数の和	\forall n\in\mathbb N\left(n=\sum_{d\mid n}\mu\left(\frac{n}{d}\right)\sigma\left(d\right)\right)	真	σ の反転
+18	約数の和	\forall n\in\mathbb N\left(1=\sum_{d\mid n}\mu\left(\frac{n}{d}\right)\tau\left(d\right)\right)	真	τ の反転
+19	約数の和	\forall n\in\mathbb N\left(n=\sum_{d\mid n}\mu\left(\frac{n}{d}\right)\tau\left(d\right)\right)	偽	n = 2
+20	約数の和	\forall n\in\mathbb N\left(\sigma\left(n\right)=\sum_{d\mid n}d\right)	真	定義
+21	約数の和	\forall n\in\mathbb N\left(\tau\left(n\right)=\sum_{d\mid n}1\right)	真	定義
+22	約数の和	\forall n\in\mathbb N\left(\sigma\left(n\right)=\sum_{d\mid n}1\right)	偽	n = 2
+23	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\tau\left(d\right)^3=\left(\sum_{d\mid n}\tau\left(d\right)\right)^2\right)	真	リウヴィル
+24	約数の和	\forall n\in\mathbb N\left(\sum_{d\mid n}\tau\left(d\right)^2=\left(\sum_{d\mid n}\tau\left(d\right)\right)^2\right)	偽	n = 2: 5 と 9
+25	約数の和	\left\{n\in\mathbb N\mid n\mid12\right\}=\left\{1,2,3,4,6,12\right\}	真	約数の集合
+26	約数の和	\left|\left\{d\in\mathbb N\mid d\mid60\right\}\right|=12	真	個数
+27	約数の和	\sum_{d\mid28}d=2\cdot28	真	完全数
+28	約数の和	\sum_{d\mid27}d=2\cdot27	偽	40
+29	オイラー	\varphi\left(12\right)=\left|\left\{k\in\left\{1,\dots,12\right\}\mid\gcd\left(k,12\right)=1\right\}\right|	真	定義
+30	オイラー	\varphi\left(12\right)=\left|\left\{k\in\mathbb N\mid k\le12\land\gcd\left(k,12\right)=1\right\}\right|	真	定義
+31	オイラー	\varphi\left(12\right)=\left|\left\{k\in\mathbb N\mid k\le12\land\gcd\left(k,12\right)=2\right\}\right|	偽	4 と 2
+32	オイラー	\varphi\left(36\right)=36\prod_{p\mid36}\left(1-\frac{1}{p}\right)	真	36·(1/2)(2/3) = 12（p は素数）
+33	オイラー	\varphi\left(36\right)=36\left(1-\frac12\right)\left(1-\frac13\right)	真	12
+34	オイラー	\forall n\in\left\{1,\dots,30\right\}\left(\varphi\left(n\right)=\sum_{k=1}^n\begin{cases}1&\gcd\left(k,n\right)=1\\0&\text{otherwise}\end{cases}\right)	真	定義
+35	オイラー	\forall n\in\left\{1,\dots,30\right\}\left(\varphi\left(n\right)=\left|\left\{k\in\left\{1,\dots,n\right\}\mid\gcd\left(k,n\right)=1\right\}\right|\right)	真	定義
+36	オイラー	\forall n\in\left\{1,\dots,30\right\}\left(\varphi\left(n\right)=\left|\left\{k\in\left\{1,\dots,n\right\}\mid k\mid n\right\}\right|\right)	偽	n = 2 は φ=1, 2
+37	オイラー	\forall a\in\left\{1,\dots,14\right\}\left(\gcd\left(a,15\right)=1\Rightarrow a^{\varphi\left(15\right)}\equiv1\pmod{15}\right)	真	オイラー
+38	オイラー	\forall a\in\left\{1,\dots,14\right\}\left(a^{\varphi\left(15\right)}\equiv1\pmod{15}\right)	偽	a = 3
+39	オイラー	\forall a\in\mathbb Z\left(\gcd\left(a,15\right)=1\Rightarrow a^{\varphi\left(15\right)}\equiv1\pmod{15}\right)	真	オイラー
+40	オイラー	\forall a\in\mathbb Z\left(\gcd\left(a,15\right)=1\Rightarrow a^{4}\equiv1\pmod{15}\right)	真	指数 4
+41	オイラー	\forall a\in\mathbb Z\left(\gcd\left(a,15\right)=1\Rightarrow a^{2}\equiv1\pmod{15}\right)	偽	a = 2
+42	オイラー	\forall m\in\mathbb N\,\forall n\in\mathbb N\left(\gcd\left(m,n\right)=1\Rightarrow\varphi\left(mn\right)=\varphi\left(m\right)\varphi\left(n\right)\right)	真	乗法的
+43	オイラー	\forall m\in\mathbb N\,\forall n\in\mathbb N\left(\varphi\left(mn\right)=\varphi\left(m\right)\varphi\left(n\right)\right)	偽	m = n = 2
+44	オイラー	\forall a\in\mathbb Z\,\forall n\in\mathbb N\left(\gcd\left(a,n\right)=1\Rightarrow a^{\varphi\left(n\right)}\equiv1\pmod n\right)	真	オイラー
+45	オイラー	\forall a\in\mathbb Z\,\forall n\in\mathbb N\left(a^{\varphi\left(n\right)}\equiv1\pmod n\right)	偽	a = 0, n = 2
+46	オイラー	\forall a\in\mathbb Z\left(a^{7}\equiv a\pmod7\right)	真	フェルマー
+47	オイラー	\forall a\in\mathbb Z\left(a^{6}\equiv1\pmod7\right)	偽	a = 0
+48	中国剰余	\left\{x\in\mathbb Z\mid x\equiv2\pmod3\land x\equiv3\pmod5\land x\equiv2\pmod7\right\}=\left\{23+105k\mid k\in\mathbb Z\right\}	真	孫子
+49	中国剰余	\left\{x\in\mathbb Z\mid x\equiv2\pmod3\land x\equiv3\pmod5\land x\equiv2\pmod7\right\}=\left\{22+105k\mid k\in\mathbb Z\right\}	偽	23
+50	中国剰余	\forall x\in\mathbb Z\left(\left(x\equiv2\pmod3\land x\equiv3\pmod5\right)\Leftrightarrow x\equiv8\pmod{15}\right)	真	8
+51	中国剰余	\forall x\in\mathbb Z\left(\left(x\equiv2\pmod3\land x\equiv3\pmod5\right)\Leftrightarrow x\equiv7\pmod{15}\right)	偽	8
+52	中国剰余	\exists!x\in\left\{0,1,\dots,104\right\}\left(x\equiv2\pmod3\land x\equiv3\pmod5\land x\equiv2\pmod7\right)	真	ただ 1 つ
+53	中国剰余	\exists x\in\mathbb Z\left(x\equiv1\pmod4\land x\equiv2\pmod6\right)	偽	偶奇
+54	中国剰余	\exists x\in\mathbb Z\left(x\equiv1\pmod4\land x\equiv3\pmod6\right)	真	9
+55	中国剰余	\forall a\in\mathbb Z\,\forall b\in\mathbb Z\,\exists x\in\mathbb Z\left(x\equiv a\pmod3\land x\equiv b\pmod5\right)	真	中国剰余
+56	中国剰余	\forall a\in\mathbb Z\,\forall b\in\mathbb Z\,\exists x\in\mathbb Z\left(x\equiv a\pmod4\land x\equiv b\pmod6\right)	偽	偶奇
+57	中国剰余	\forall a\in\left\{0,1,2\right\}\,\forall b\in\left\{0,1,2,3,4\right\}\,\exists!x\in\left\{0,\dots,14\right\}\left(x\equiv a\pmod3\land x\equiv b\pmod5\right)	真	中国剰余
+58	原始根	\forall a\in\left\{1,\dots,6\right\}\,\exists k\in\left\{1,\dots,6\right\}\left(3^k\equiv a\pmod7\right)	真	3 は原始根
+59	原始根	\forall a\in\left\{1,\dots,6\right\}\,\exists k\in\left\{1,\dots,6\right\}\left(2^k\equiv a\pmod7\right)	偽	2 の位数は 3
+60	原始根	\forall a\in\left\{1,\dots,6\right\}\,\exists k\in\mathbb N\left(3^k\equiv a\pmod7\right)	真	3 は原始根
+61	原始根	\forall a\in\left\{1,\dots,6\right\}\,\exists k\in\mathbb N\left(2^k\equiv a\pmod7\right)	偽	2 の位数は 3
+62	原始根	\left\{\operatorname{mod}\left(3^k,7\right)\mid k\in\left\{1,\dots,6\right\}\right\}=\left\{1,2,3,4,5,6\right\}	真	原始根
+63	原始根	\left\{\operatorname{mod}\left(3^k,7\right)\mid k\in\mathbb N\right\}=\left\{1,2,3,4,5,6\right\}	真	原始根
+64	原始根	\left\{\operatorname{mod}\left(2^k,7\right)\mid k\in\mathbb N\right\}=\left\{1,2,3,4,5,6\right\}	偽	1, 2, 4
+65	原始根	\min\left\{k\in\mathbb N\mid2^k\equiv1\pmod7\right\}=3	真	位数
+66	原始根	\min\left\{k\in\mathbb N\mid3^k\equiv1\pmod7\right\}=3	偽	6
+67	原始根	g=2;;p=11;;\min\left\{k\in\mathbb N\mid g^k\equiv1\pmod p\right\}=p-1	真	2 は 11 の原始根
+68	原始根	g=3;;p=11;;\min\left\{k\in\mathbb N\mid g^k\equiv1\pmod p\right\}=p-1	偽	位数 5
+69	原始根	\exists g\in\left\{1,\dots,7\right\}\,\forall a\in\left\{1,3,5,7\right\}\,\exists k\in\mathbb N\left(g^k\equiv a\pmod8\right)	偽	8 に原始根は無い
+70	原始根	\exists g\in\left\{1,\dots,8\right\}\,\forall a\in\left\{1,2,4,5,7,8\right\}\,\exists k\in\mathbb N\left(g^k\equiv a\pmod9\right)	真	2
+71	原始根	\forall k\in\left\{1,\dots,9\right\}\left(2^k\not\equiv1\pmod{11}\right)	真	位数 10
+72	原始根	\forall k\in\left\{1,\dots,9\right\}\left(3^k\not\equiv1\pmod{11}\right)	偽	3^5 = 243 = 1
+73	平方剰余	\exists x\in\mathbb Z\left(x^2\equiv2\pmod7\right)	真	3
+74	平方剰余	\exists x\in\mathbb Z\left(x^2\equiv3\pmod7\right)	偽	1, 2, 4
+75	平方剰余	\left\{\operatorname{mod}\left(x^2,7\right)\mid x\in\left\{1,\dots,6\right\}\right\}=\left\{1,2,4\right\}	真	平方剰余
+76	平方剰余	\left\{\operatorname{mod}\left(x^2,7\right)\mid x\in\mathbb Z\right\}=\left\{0,1,2,4\right\}	真	平方
+77	平方剰余	\left\{a\in\left\{1,\dots,6\right\}\mid\exists x\in\mathbb Z\left(x^2\equiv a\pmod7\right)\right\}=\left\{1,2,4\right\}	真	平方剰余
+78	平方剰余	\left\{a\in\left\{1,\dots,6\right\}\mid\exists x\in\mathbb Z\left(x^2\equiv a\pmod7\right)\right\}=\left\{1,2,3\right\}	偽	平方剰余
+79	平方剰余	\forall a\in\left\{1,\dots,10\right\}\left(\left(\exists x\in\mathbb Z\left(x^2\equiv a\pmod{11}\right)\right)\Leftrightarrow a^5\equiv1\pmod{11}\right)	真	規準
+80	平方剰余	\forall a\in\left\{1,\dots,10\right\}\left(\left(\exists x\in\mathbb Z\left(x^2\equiv a\pmod{11}\right)\right)\Leftrightarrow a^5\equiv-1\pmod{11}\right)	偽	規準
+81	平方剰余	p=11;;\forall a\in\left\{1,\dots,10\right\}\left(\left(\exists x\in\left\{1,\dots,10\right\}\left(x^2\equiv a\pmod p\right)\right)\Leftrightarrow a^{\frac{p-1}{2}}\equiv1\pmod p\right)	真	規準
+82	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\,\forall a\in\left\{1,\dots,p-1\right\}\left(\left(\exists x\in\left\{1,\dots,p-1\right\}\left(x^2\equiv a\pmod p\right)\right)\Leftrightarrow a^{\frac{p-1}{2}}\equiv1\pmod p\right)	真	規準
+83	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\,\forall a\in\left\{1,\dots,p-1\right\}\left(a^{\frac{p-1}{2}}\equiv1\pmod p\right)	偽	2 mod 3
+84	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\,\forall q\in\left\{3,5,7,11,13\right\}\left(p\ne q\Rightarrow\left(\frac{p}{q}\right)_{\mathrm L}\left(\frac{q}{p}\right)_{\mathrm L}=\left(-1\right)^{\frac{p-1}{2}\cdot\frac{q-1}{2}}\right)	真	相互法則
+85	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\,\forall q\in\left\{3,5,7,11,13\right\}\left(p\ne q\Rightarrow\left(\frac{p}{q}\right)_{\mathrm L}\left(\frac{q}{p}\right)_{\mathrm L}=1\right)	偽	3, 7
+86	平方剰余	\left(\frac{3}{7}\right)_{\mathrm L}\left(\frac{7}{3}\right)_{\mathrm L}=\left(-1\right)^{\frac{3-1}{2}\cdot\frac{7-1}{2}}	真	−1
+87	平方剰余	\forall p\in\left\{3,5,7,11,13,17\right\}\left(\left(\frac{2}{p}\right)_{\mathrm L}=\left(-1\right)^{\frac{p^2-1}{8}}\right)	真	補充
+88	平方剰余	\forall p\in\left\{3,5,7,11,13,17\right\}\left(\left(\frac{2}{p}\right)_{\mathrm L}=\left(-1\right)^{\frac{p-1}{2}}\right)	偽	p = 5: −1 と 1
+89	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\left(\left(\exists x\in\mathbb Z\left(x^2\equiv-1\pmod p\right)\right)\Leftrightarrow p\equiv1\pmod4\right)	真	補充
+90	平方剰余	\forall p\in\left\{3,5,7,11,13\right\}\left(\left(\exists x\in\mathbb Z\left(x^2\equiv-1\pmod p\right)\right)\Leftrightarrow p\equiv1\pmod3\right)	偽	p = 5
+91	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;p_4=41	真	1, 3, 7, 17, 41
+92	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;p_4=40	偽	41
+93	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;q_0=1;;q_1=2;;q_{n+1}=2q_n+q_{n-1};;\forall n\in\mathbb N_0\left(p_n^2-2q_n^2=\left(-1\right)^{n+1}\right)	真	ペル
+94	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;q_0=1;;q_1=2;;q_{n+1}=2q_n+q_{n-1};;\forall n\in\mathbb N_0\left(p_n^2-2q_n^2=1\right)	偽	n = 0
+95	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;q_0=1;;q_1=2;;q_{n+1}=2q_n+q_{n-1};;\lim_{n\to\infty}\frac{p_n}{q_n}=\sqrt2	真	近似分数
+96	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;q_0=1;;q_1=2;;q_{n+1}=2q_n+q_{n-1};;\lim_{n\to\infty}\frac{p_n}{q_n}=\sqrt3	偽	√2
+97	連分数	p_0=1;;p_1=3;;p_{n+1}=2p_n+p_{n-1};;q_0=1;;q_1=2;;q_{n+1}=2q_n+q_{n-1};;\forall n\in\mathbb N\left(p_nq_{n-1}-p_{n-1}q_n=\left(-1\right)^{n-1}\right)	真	行列式
+98	連分数	[1;\overline{2}]=\sqrt2	真	√2
+99	連分数	[1;\overline{2}]=\sqrt3	偽	√2
+100	連分数	[1;2,2,2]=\frac{17}{12}	真	近似分数
+101	ペル	\left\{\left(x,y\right)\in\mathbb N^2\mid x^2-2y^2=1\land x\le20\right\}=\left\{\left(3,2\right),\left(17,12\right)\right\}	真	解
+102	ペル	\left\{\left(x,y\right)\in\mathbb N^2\mid x^2-2y^2=1\land x\le20\right\}=\left\{\left(3,2\right)\right\}	偽	(17,12)
+103	ペル	\min\left\{x\in\mathbb N\mid x>1\land\exists y\in\mathbb N\left(x^2-2y^2=1\right)\right\}=3	真	最小の解
+104	ペル	\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-7y^2=1\right)\right\}=8	真	8² − 7·3² = 1
+105	ペル	\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-7y^2=1\right)\right\}=9	偽	8
+106	ペル	\min\left\{y\in\mathbb N\mid\exists x\in\mathbb N\left(x^2-13y^2=1\right)\right\}=180	真	649, 180
+107	ペル	k=3;;\min\left\{x\in\mathbb N\mid\exists y\in\mathbb N\left(x^2-ky^2=1\right)\right\}=2	真	2, 1
+108	ペル	\exists x\in\mathbb N\,\exists y\in\mathbb N\left(x^2-61y^2=1\right)	真	1766319049
+109	ペル	\exists x\in\mathbb N\,\exists y\in\mathbb N\left(x^2-4y^2=1\right)	偽	平方の差
+110	ペル	\exists x\in\mathbb Z\,\exists y\in\mathbb Z\left(x^2-3y^2=-1\right)	偽	mod 3
+111	ペル	\exists x\in\mathbb Z\,\exists y\in\mathbb Z\left(x^2-5y^2=-1\right)	真	2, 1
+112	ペル	\forall x\in\mathbb N\,\forall y\in\mathbb N\left(x^2-2y^2=1\Rightarrow\left(3x+4y\right)^2-2\left(2x+3y\right)^2=1\right)	真	次の解
+113	ペル	\forall x\in\mathbb N\,\forall y\in\mathbb N\left(x^2-2y^2=1\Rightarrow\left(3x+4y\right)^2-2\left(2x+3y\right)^2=2\right)	偽	次の解

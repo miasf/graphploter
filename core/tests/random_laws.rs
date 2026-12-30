@@ -55,11 +55,13 @@ fn inequalities() {
 /// 標本の値・全部の a についての行は、真と言わない
 #[test]
 fn samples_are_not_proofs() {
-    let got = sheet(&["X,Y,Z∼U(0,1)"]).read("@prob(@cases(1,X+Y+Z>1;0)) >=((1)/(2))").unwrap();
+    let got = sheet(&["X,Y,Z∼U(0,1)"]).read("@prob(@cases(1,X^(2)+Y^(2)+Z^(2)>1;0)) >=((1)/(4))").unwrap();
     assert!(got.contains("標本からは") && !got.contains("（真）"), "{got}");
-    let got = sheet(&["X∼U(0,1)"]).read("@forall(a∈(0,∞)) @prob(@cases(1,X>=a;0)) <=((E[X])/(a))").unwrap();
+    let got = sheet(&["X,Y∼U(0,1)"]).read("@forall(a∈(0,∞)) @prob(@cases(1,XY>=a;0)) <=((1)/(a))").unwrap();
     assert!(got.contains("調べた") && got.contains("決められません"), "{got}");
-    truths(&["X∼U(0,1)"], &[("@forall(a∈(0,∞)) @prob(@cases(1,X>=a;0)) <=((E[X])/(3a))", false)]);
+    // 分布の式から正確に決まる行は、証明できた答え
+    truths(&["X,Y,Z∼U(0,1)"], &[("@prob(@cases(1,X+Y+Z>1;0)) >=((1)/(2))", true), ("@prob(@cases(1,X+Y+Z>1;0)) =((5)/(6))", true)]);
+    truths(&["X∼U(0,1)"], &[("@forall(a∈(0,∞)) @prob(@cases(1,X>=a;0)) <=((E[X])/(a))", true), ("@forall(a∈(0,∞)) @prob(@cases(1,X>=a;0)) <=((E[X])/(3a))", false)]);
     // 条件だけの行・座標の入った領域は、今までどおり
     assert!(sheet(&["X∼N(0,1)"]).error("X<=1").contains("P(X ≤ 1)"));
     assert!(sheet(&["X∼N(0,1)"]).read("y<= @prob(@cases(1,X<=x;0))").unwrap().contains("領域"));

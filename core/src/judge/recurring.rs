@@ -328,6 +328,14 @@ pub(super) fn term(name: &str, k: i64, params: &Params) -> Option<Rat> {
     s.term(name, k)
 }
 
+/// 線形の漸化式の数列なら、項 $a_{cn+d}$ の階数の上限と、漸化式だけで進み始める番号（[`super::sequences`]）
+pub(super) fn shape(name: &str, params: &Params) -> Option<(usize, i64)> {
+    let e = Expr::Index { name: name.into(), index: Box::new(Expr::Num(0.0)) };
+    let s = System::new(&[&e], params)?;
+    let (states, back) = s.states()?;
+    Some((states, (s.pinned() + 1).max(0) + back + STEP))
+}
+
 /// 番号に 2 以上の数が掛かった項 $F_{2n}$ のある文か
 pub(super) fn skips(f: &Formula) -> bool {
     let Formula::Quant { exists: false, var, body, .. } = f else { return false };

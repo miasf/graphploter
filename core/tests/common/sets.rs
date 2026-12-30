@@ -296,6 +296,8 @@ pub fn check_table(table: &str, converted: &str) {
                     for p in parts {
                         // 「d=0.2」はスライダー（`P(x):⇔x=1`・`F(x)=5`・`a_(n)=4` は定義）
                         ctx = match p.split_once('=').filter(|(n, _)| !n.contains(['⇔', '('])).and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
+                            // 数列の初項 F_0 のスライダーの名前は、画面と同じ F0
+                            Some((n, v)) if n.contains('_') => ctx.slider(&n.replace(['_', '{', '}', ' '], ""), v),
                             Some((n, v)) => ctx.slider(n, v),
                             None => ctx.def(p),
                         };

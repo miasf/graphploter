@@ -361,6 +361,7 @@ fn unbroken(f: &Formula, params: &Params) -> Option<Found> {
 
 /// 端での極限
 pub(super) fn toward(e: &Expr, v: &str, end: &Expr, side: i32, params: &Params) -> Option<Lim> {
+    let e = &tails(e, v, end, params);
     crate::exact::with_work_limit(200_000, || {
         let defs = crate::expand::current_defs();
         let mut c = crate::exact::convert::Converter::new(&defs, params);
@@ -373,6 +374,29 @@ pub(super) fn toward(e: &Expr, v: &str, end: &Expr, side: i32, params: &Params) 
         crate::exact::limit::limit(&t, v, &to, side).ok()
     })
     .0
+}
+
+/// ∞ へ向かう極限の式の、足した項 $c\,\mathrm{erfc}(u)$・$c\,\mathrm{erf}(u)$ を、極限の値に（$u\to\pm\infty$ のとき。c は定数）
+fn tails(e: &Expr, v: &str, end: &Expr, params: &Params) -> Expr {
+    let far = |e: &Expr| matches!(e, Expr::Num(x) if x.is_infinite());
+    if !(far(end) || matches!(end, Expr::Neg(x) if far(x))) {
+        return e.clone();
+    }
+    let go = |e: &Expr| Box::new(tails(e, v, end, params));
+    match e {
+        Expr::Neg(a) => Expr::Neg(go(a)),
+        Expr::Bin(o @ (BinOp::Add | BinOp::Sub), a, b) => Expr::Bin(*o, go(a), go(b)),
+        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(v) => Expr::Bin(BinOp::Mul, a.clone(), go(b)),
+        Expr::Bin(o @ (BinOp::Mul | BinOp::Div), a, b) if !b.uses_var(v) => Expr::Bin(*o, go(a), b.clone()),
+        Expr::Call(f @ (Func::Erf | Func::Erfc), u) if u.len() == 1 && u[0].uses_var(v) => match (toward(&u[0], v, end, 0, params), f) {
+            (Some(Lim::PlusInf), Func::Erf) => Expr::Num(1.0),
+            (Some(Lim::MinusInf), Func::Erf) => Expr::Neg(Box::new(Expr::Num(1.0))),
+            (Some(Lim::PlusInf), _) => Expr::Num(0.0),
+            (Some(Lim::MinusInf), _) => Expr::Num(2.0),
+            _ => e.clone(),
+        },
+        _ => e.clone(),
+    }
 }
 
 fn endless(e: &Expr) -> bool {

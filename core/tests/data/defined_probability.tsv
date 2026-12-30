@@ -1,0 +1,152 @@
+# 定義の式をそのまま書いた行（確率と統計）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	密度	\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}\,dx=1	真	標準正規
+2	密度	\sigma=2;;\mu=1;;\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi\sigma^2}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=1	真	正規
+3	密度	\sigma=2;;\mu=1;;\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi\sigma}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=1	偽	√2 になる
+4	密度	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi\sigma^2}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=1\right)	真	正規
+5	密度	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=1\right)	真	正規
+6	密度	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi\sigma}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=1\right)	偽	σ = 4 で 2
+7	密度	\forall s>0\,\forall m\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{s\sqrt{2\pi}}e^{-\frac{\left(t-m\right)^2}{2s^2}}\,dt=1\right)	真	名前を変えた正規
+8	密度	\forall\lambda>0\left(\int_0^{\infty}\lambda e^{-\lambda x}\,dx=1\right)	真	指数
+9	密度	\forall\lambda>0\left(\int_0^{\infty}e^{-\lambda x}\,dx=1\right)	偽	1/λ
+10	密度	\forall\lambda>0\left(\sum_{k=0}^{\infty}\frac{\lambda^k}{k!}e^{-\lambda}=1\right)	真	ポアソン
+11	密度	\forall\lambda>0\left(\sum_{k=0}^{\infty}\frac{\lambda^ke^{-\lambda}}{k!}=1\right)	真	ポアソン
+12	密度	\forall\lambda>0\left(\sum_{k=1}^{\infty}\frac{\lambda^ke^{-\lambda}}{k!}=1\right)	偽	1 − e^{−λ}
+13	密度	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^n\binom{n}{k}p^k\left(1-p\right)^{n-k}=1\right)	真	二項定理
+14	密度	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^n\binom{n}{k}p^k\left(1-p\right)^{n}=1\right)	偽	p = 1 で 0
+15	密度	\forall p\in\left(0,1\right)\left(\sum_{k=1}^{\infty}p\left(1-p\right)^{k-1}=1\right)	真	幾何
+16	密度	\forall p\in\left(0,1\right)\left(\sum_{k=0}^{\infty}p\left(1-p\right)^{k-1}=1\right)	偽	1/(1 − p)
+17	密度	\forall q\in\left(0,1\right)\left(\sum_{n=1}^{\infty}\left(1-q\right)q^{n-1}=1\right)	真	幾何の名前違い
+18	密度	\forall r\in\mathbb N\,\forall p\in\left(0,1\right)\left(\sum_{k=0}^{\infty}\binom{k+r-1}{k}p^r\left(1-p\right)^k=1\right)	真	負の二項
+19	密度	\forall r\in\mathbb N\,\forall p\in\left(0,1\right)\left(\sum_{k=0}^{\infty}\binom{k+r}{k}p^r\left(1-p\right)^k=1\right)	偽	1/p
+20	密度	\forall a>0\,\forall b>0\left(\int_0^1x^{a-1}\left(1-x\right)^{b-1}\,dx=\frac{\Gamma\left(a\right)\Gamma\left(b\right)}{\Gamma\left(a+b\right)}\right)	真	ベータ
+21	密度	\forall a>0\,\forall b>0\left(\int_0^1x^{a-1}\left(1-x\right)^{b-1}\,dx=\frac{\Gamma\left(a\right)\Gamma\left(b\right)}{\Gamma\left(a+b+1\right)}\right)	偽	a = b = 1 で 1 と 1/2
+22	密度	\forall a>0\,\forall\lambda>0\left(\int_0^{\infty}\frac{\lambda^a}{\Gamma\left(a\right)}x^{a-1}e^{-\lambda x}\,dx=1\right)	真	ガンマ
+23	密度	\forall a>0\,\forall\lambda>0\left(\int_0^{\infty}\frac{\lambda}{\Gamma\left(a\right)}x^{a-1}e^{-\lambda x}\,dx=1\right)	偽	λ^{1−a}
+24	密度	\sum_{k=0}^{4}\frac{\binom{5}{k}\binom{7}{4-k}}{\binom{12}{4}}=1	真	超幾何
+25	密度	\sum_{k=0}^{3}\frac{\binom{5}{k}\binom{7}{4-k}}{\binom{12}{4}}=1	偽	k = 4 が抜ける
+26	密度	\int_{-\infty}^{\infty}\frac{1}{\pi\left(1+x^2\right)}\,dx=1	真	コーシー
+27	密度	\forall g>0\left(\int_{-\infty}^{\infty}\frac{g}{\pi\left(g^2+x^2\right)}\,dx=1\right)	真	コーシー
+28	密度	\forall g>0\left(\int_{-\infty}^{\infty}\frac{1}{\pi\left(g^2+x^2\right)}\,dx=1\right)	偽	1/g
+29	密度	f\left(x\right)=\begin{cases}2x&0\le x\le1\\0&\text{otherwise}\end{cases};;\int_{-\infty}^{\infty}f\left(x\right)\,dx=1	真	三角
+30	密度	f\left(x\right)=\begin{cases}3x&0\le x\le1\\0&\text{otherwise}\end{cases};;\int_{-\infty}^{\infty}f\left(x\right)\,dx=1	偽	3/2
+31	密度	\forall b>0\left(\int_{-\infty}^{\infty}\frac{1}{2b}e^{-\frac{\left|x\right|}{b}}\,dx=1\right)	真	ラプラス
+32	密度	\forall b>0\left(\int_{-\infty}^{\infty}\frac{1}{b}e^{-\frac{\left|x\right|}{b}}\,dx=1\right)	偽	2
+33	平均の式	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^nk\binom{n}{k}p^k\left(1-p\right)^{n-k}=np\right)	真	二項の平均
+34	平均の式	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^nk\binom{n}{k}p^k\left(1-p\right)^{n-k}=np^2\right)	偽	n = 1
+35	平均の式	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^n\left(k-np\right)^2\binom{n}{k}p^k\left(1-p\right)^{n-k}=np\left(1-p\right)\right)	真	二項の分散
+36	平均の式	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^n\left(k-np\right)^2\binom{n}{k}p^k\left(1-p\right)^{n-k}=np\right)	偽	p = 1 で 0
+37	平均の式	\forall n\in\mathbb N\,\forall p\in[0,1]\left(\sum_{k=0}^nk^2\binom{n}{k}p^k\left(1-p\right)^{n-k}=np\left(1-p\right)+n^2p^2\right)	真	2 次の積率
+38	平均の式	\forall\lambda>0\left(\sum_{k=0}^{\infty}k\frac{\lambda^ke^{-\lambda}}{k!}=\lambda\right)	真	ポアソンの平均
+39	平均の式	\forall\lambda>0\left(\sum_{k=0}^{\infty}k^2\frac{\lambda^ke^{-\lambda}}{k!}=\lambda^2+\lambda\right)	真	ポアソンの 2 次
+40	平均の式	\forall\lambda>0\left(\sum_{k=0}^{\infty}k^2\frac{\lambda^ke^{-\lambda}}{k!}=\lambda^2\right)	偽	λ が抜ける
+41	平均の式	\forall\lambda>0\left(\int_0^{\infty}x\lambda e^{-\lambda x}\,dx=\frac{1}{\lambda}\right)	真	指数の平均
+42	平均の式	\forall\lambda>0\left(\int_0^{\infty}\left(x-\frac{1}{\lambda}\right)^2\lambda e^{-\lambda x}\,dx=\frac{1}{\lambda^2}\right)	真	指数の分散
+43	平均の式	\forall\lambda>0\left(\int_0^{\infty}\left(x-\frac{1}{\lambda}\right)^2\lambda e^{-\lambda x}\,dx=\frac{2}{\lambda^2}\right)	偽	2 倍
+44	平均の式	\forall p\in\left(0,1\right)\left(\sum_{k=1}^{\infty}kp\left(1-p\right)^{k-1}=\frac{1}{p}\right)	真	幾何の平均
+45	平均の式	\forall p\in\left(0,1\right)\left(\sum_{k=1}^{\infty}\left(k-\frac{1}{p}\right)^2p\left(1-p\right)^{k-1}=\frac{1-p}{p^2}\right)	真	幾何の分散
+46	平均の式	\forall p\in\left(0,1\right)\left(\sum_{k=1}^{\infty}\left(k-\frac{1}{p}\right)^2p\left(1-p\right)^{k-1}=\frac{1}{p^2}\right)	偽	1 − p が抜ける
+47	平均の式	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}x\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=\mu\right)	真	正規の平均
+48	平均の式	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}\left(x-\mu\right)^2\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=\sigma^2\right)	真	正規の分散
+49	平均の式	\forall\sigma>0\,\forall\mu\in\mathbb R\left(\int_{-\infty}^{\infty}\left(x-\mu\right)^2\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}}\,dx=\sigma\right)	偽	σ = 2
+50	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;E[X]=\sum_{k=0}^{10}kP\left(X=k\right)	真	定義
+51	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;V[X]=\sum_{k=0}^{10}\left(k-E[X]\right)^2P\left(X=k\right)	真	定義
+52	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;V[X]=\sum_{k=0}^{10}\left(k-E[X]\right)P\left(X=k\right)	偽	右は 0
+53	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;V[X]=E[X^2]-E[X]^2	真	公式
+54	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;V[X]=E[X^2]-E[X]	偽	2.1 と 8.1
+55	乱数の定義	X\sim\operatorname{Bin}\left(10,\frac{3}{10}\right);;V[X]=E[\left(X-E[X]\right)^2]	真	定義
+56	乱数の定義	N\sim\operatorname{Poisson}\left(3\right);;E[N]=\sum_{k=0}^{\infty}kP\left(N=k\right)	真	定義
+57	乱数の定義	N\sim\operatorname{Poisson}\left(3\right);;E[N]=\sum_{k=0}^{\infty}k^2P\left(N=k\right)	偽	12
+58	乱数の定義	N\sim\operatorname{Poisson}\left(3\right);;E[N]=\sum_{k=1}^{\infty}P\left(N\ge k\right)	真	裾の和
+59	乱数の定義	N\sim\operatorname{Poisson}\left(3\right);;E[N]=\sum_{k=0}^{\infty}P\left(N\ge k\right)	偽	1 多い
+60	乱数の定義	N\sim\operatorname{Poisson}\left(3\right);;V[N]=E[N^2]-\left(E[N]\right)^2	真	公式
+61	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;E[X]=\int_0^{\infty}xf_X\left(x\right)\,dx	真	定義
+62	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;E[X]=\int_{-\infty}^{\infty}xf_X\left(x\right)\,dx	真	定義
+63	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;E[X]=\int_0^{\infty}P\left(X>x\right)\,dx	真	裾の積分
+64	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;V[X]=\int_0^{\infty}\left(x-E[X]\right)^2f_X\left(x\right)\,dx	真	定義
+65	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;V[X]=\int_0^{\infty}x^2f_X\left(x\right)\,dx	偽	2 次の積率
+66	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;\int_{-\infty}^{\infty}f_X\left(x\right)\,dx=1	真	密度
+67	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;\forall x\in\mathbb R\left(F_X\left(x\right)=\int_{-\infty}^xf_X\left(t\right)\,dt\right)	真	分布関数
+68	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;\forall x\in\mathbb R\left(F_X\left(x\right)=1-e^{-2x}\right)	偽	x < 0
+69	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;\forall x>0\left(F_X\left(x\right)=1-e^{-2x}\right)	真	分布関数
+70	乱数の定義	X\sim\operatorname{Exp}\left(2\right);;\forall x>0\left(\frac{d}{dx}F_X\left(x\right)=f_X\left(x\right)\right)	真	微分
+71	乱数の定義	X\sim N\left(1,4\right);;\int_{-\infty}^{\infty}f_X\left(x\right)\,dx=1	真	密度
+72	乱数の定義	X\sim N\left(1,4\right);;E[X]=\int_{-\infty}^{\infty}xf_X\left(x\right)\,dx	真	定義
+73	乱数の定義	X\sim N\left(1,4\right);;V[X]=\int_{-\infty}^{\infty}\left(x-1\right)^2f_X\left(x\right)\,dx	真	定義
+74	乱数の定義	X\sim N\left(1,4\right);;V[X]=\int_{-\infty}^{\infty}x^2f_X\left(x\right)\,dx	偽	5
+75	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\int_0^1\int_0^1f_{X,Y}\left(x,y\right)\,dx\,dy=1	真	密度
+76	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_0^1f_{X,Y}\left(x,y\right)\,dy\right)	真	周辺
+77	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_{-\infty}^{\infty}f_{X,Y}\left(x,y\right)\,dy\right)	真	周辺
+78	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=x+\frac{1}{2}\right)	真	周辺
+79	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\left(f_X\left(x\right)=x+1\right)	偽	周辺
+80	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\operatorname{Cov}\left(X,Y\right)=E[XY]-E[X]E[Y]	真	公式
+81	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\operatorname{Cov}\left(X,Y\right)=E[\left(X-E[X]\right)\left(Y-E[Y]\right)]	真	定義
+82	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\operatorname{Cov}\left(X,Y\right)=E[XY]	偽	−1/144 と 1/3
+83	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\rho\left(X,Y\right)=\frac{\operatorname{Cov}\left(X,Y\right)}{\sqrt{V[X]V[Y]}}	真	定義
+84	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\rho\left(X,Y\right)=\frac{\operatorname{Cov}\left(X,Y\right)}{V[X]V[Y]}	偽	根号
+85	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;E[XY]=\int_0^1\int_0^1xyf_{X,Y}\left(x,y\right)\,dx\,dy	真	定義
+86	同時分布	f_{X,Y}\left(x,y\right)=x+y,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\,\forall y\in[0,1]\left(f_{X,Y}\left(x,y\right)=f_X\left(x\right)f_Y\left(y\right)\right)	偽	独立でない
+87	同時分布	f_{X,Y}\left(x,y\right)=4xy,0\le x\le1,0\le y\le1;;\forall x\in[0,1]\,\forall y\in[0,1]\left(f_{X,Y}\left(x,y\right)=f_X\left(x\right)f_Y\left(y\right)\right)	真	独立
+88	同時分布	f_{X,Y}\left(x,y\right)=4xy,0\le x\le1,0\le y\le1;;\forall x\in\mathbb R\,\forall y\in\mathbb R\left(f_{X,Y}\left(x,y\right)=f_X\left(x\right)f_Y\left(y\right)\right)	真	独立
+89	同時分布	f_{X,Y}\left(x,y\right)=4xy,0\le x\le1,0\le y\le1;;E[XY]=E[X]E[Y]	真	独立
+90	同時分布	f_{X,Y}\left(x,y\right)=2,0\le x\le1,0\le y\le x;;\forall x\in[0,1]\left(f_X\left(x\right)=\int_0^xf_{X,Y}\left(x,y\right)\,dy\right)	真	三角の一様
+91	同時分布	f_{X,Y}\left(x,y\right)=2,0\le x\le1,0\le y\le x;;\forall x\in[0,1]\,\forall y\in[0,1]\left(f_{X,Y}\left(x,y\right)=f_X\left(x\right)f_Y\left(y\right)\right)	偽	独立でない
+92	同時分布	f_{X,Y}\left(x,y\right)=2,0\le x\le1,0\le y\le x;;E[E[Y\mid X]]=E[Y]	真	全期待値
+93	同時分布	f_{X,Y}\left(x,y\right)=2,0\le x\le1,0\le y\le x;;E[Y]=\int_0^1E[Y\mid X=x]f_X\left(x\right)\,dx	真	全期待値
+94	同時分布	f_{X,Y}\left(x,y\right)=2,0\le x\le1,0\le y\le x;;E[Y]=\int_0^1E[Y\mid X=x]\,dx	偽	1/4
+95	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2\right\};;P\left(A\cap B\right)=P\left(A\right)P\left(B\right)	真	1/6
+96	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;P\left(A\cap B\right)=P\left(A\right)P\left(B\right)	偽	1/6 と 1/4
+97	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;P\left(A\cup B\right)=P\left(A\right)+P\left(B\right)-P\left(A\cap B\right)	真	加法
+98	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;P\left(A\cup B\right)=P\left(A\right)+P\left(B\right)	偽	排反でない
+99	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;P\left(A\mid B\right)=\frac{P\left(A\cap B\right)}{P\left(B\right)}	真	定義
+100	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;P\left(A\mid B\right)=\frac{P\left(B\mid A\right)P\left(A\right)}{P\left(B\right)}	真	ベイズ
+101	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2\right\};;P\left(A\mid B\right)=P\left(B\mid A\right)	偽	1/2 と 1/3
+102	事象	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2,3\right\};;\frac{\left|A\cap B\right|}{\left|\Omega\right|}=\frac{\left|A\right|}{\left|\Omega\right|}\cdot\frac{\left|B\right|}{\left|\Omega\right|}	偽	1/6 と 1/4
+103	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;P\left(X+Y=7\right)=\sum_{k=1}^6P\left(X=k\right)P\left(Y=7-k\right)	真	畳み込み
+104	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;P\left(X+Y=7\right)=\sum_{k=1}^5P\left(X=k\right)P\left(Y=7-k\right)	偽	5/36
+105	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;P\left(X=1,Y=2\right)=P\left(X=1\right)P\left(Y=2\right)	真	独立
+106	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;\forall i\in\left\{1,\dots,6\right\}\,\forall j\in\left\{1,\dots,6\right\}\left(P\left(X=i,Y=j\right)=P\left(X=i\right)P\left(Y=j\right)\right)	真	独立の定義
+107	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y=X^2;;\forall i\in\left\{1,\dots,6\right\}\,\forall j\in\left\{1,\dots,36\right\}\left(P\left(X=i,Y=j\right)=P\left(X=i\right)P\left(Y=j\right)\right)	偽	従属
+108	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;Z=X+Y;;E[Z]=\sum_{x=1}^6E[Z\mid X=x]P\left(X=x\right)	真	全期待値
+109	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;Z=X+Y;;P\left(Z=5\right)=\sum_{x=1}^6P\left(Z=5\mid X=x\right)P\left(X=x\right)	真	全確率
+110	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;Z=X+Y;;P\left(Z=5\right)=\sum_{x=1}^6P\left(Z=5\mid X=x\right)	偽	6 倍
+111	さいころ	X\sim U\left\{1,2,3,4,5,6\right\};;Y\sim U\left\{1,2,3,4,5,6\right\};;Z=X+Y;;V[Z]=V[E[Z\mid X]]+E[V[Z\mid X]]	真	全分散
+112	積率母関数	X\sim\operatorname{Exp}\left(2\right);;M\left(t\right)=E[e^{tX}];;M'\left(0\right)=E[X]	真	積率母関数
+113	積率母関数	X\sim\operatorname{Exp}\left(2\right);;M\left(t\right)=E[e^{tX}];;M''\left(0\right)=V[X]	偽	2 次の積率
+114	積率母関数	X\sim\operatorname{Exp}\left(2\right);;M\left(t\right)=E[e^{tX}];;M''\left(0\right)-M'\left(0\right)^2=V[X]	真	積率母関数
+115	積率母関数	X\sim\operatorname{Poisson}\left(3\right);;M\left(t\right)=E[e^{tX}];;M'\left(0\right)=E[X]	真	積率母関数
+116	積率母関数	X\sim\operatorname{Poisson}\left(3\right);;M\left(t\right)=\sum_{k=0}^{\infty}e^{tk}P\left(X=k\right);;M'\left(0\right)=3	真	積率母関数
+117	積率母関数	M\left(t\right)=\int_0^{\infty}e^{tx}2e^{-2x}\,dx;;M'\left(0\right)=\frac{1}{2}	真	指数
+118	積率母関数	M\left(t\right)=\int_0^{\infty}e^{tx}2e^{-2x}\,dx;;M'\left(0\right)=\frac{1}{4}	偽	指数
+119	積率母関数	M\left(t\right)=\sum_{k=0}^{\infty}e^{tk}\frac{3^ke^{-3}}{k!};;M'\left(0\right)=3	真	ポアソン
+120	積率母関数	M\left(t\right)=\sum_{k=0}^{\infty}e^{tk}\frac{3^ke^{-3}}{k!};;M''\left(0\right)=9	偽	12
+121	積率母関数	\forall t\in\mathbb R\left(\sum_{k=0}^{\infty}e^{tk}\frac{3^ke^{-3}}{k!}=e^{3\left(e^t-1\right)}\right)	真	ポアソン
+122	積率母関数	\forall\lambda>0\,\forall t<\lambda\left(\int_0^{\infty}e^{tx}\lambda e^{-\lambda x}\,dx=\frac{\lambda}{\lambda-t}\right)	真	指数
+123	積率母関数	\forall\lambda>0\,\forall t<\lambda\left(\int_0^{\infty}e^{tx}\lambda e^{-\lambda x}\,dx=\frac{1}{\lambda-t}\right)	偽	指数
+124	積率母関数	\forall t\in\mathbb R\left(\int_{-\infty}^{\infty}e^{tx}\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}\,dx=e^{\frac{t^2}{2}}\right)	真	正規
+125	積率母関数	\forall t\in\mathbb R\left(\int_{-\infty}^{\infty}e^{tx}\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}\,dx=e^{t^2}\right)	偽	正規
+126	積率母関数	\forall n\in\mathbb N\,\forall p\in[0,1]\,\forall t\in\mathbb R\left(\sum_{k=0}^ne^{tk}\binom{n}{k}p^k\left(1-p\right)^{n-k}=\left(1-p+pe^t\right)^n\right)	真	二項
+127	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall a>0\left(P\left(X\ge a\right)\le\frac{E[X]}{a}\right)	真	マルコフ
+128	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall a>0\left(P\left(X\ge a\right)\le\frac{E[X]}{4a}\right)	偽	a = 1
+129	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{k^2}\right)	真	チェビシェフ
+130	不等式	X\sim\operatorname{Exp}\left(1\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{10k^2}\right)	偽	k = 1/2
+131	不等式	X\sim N\left(0,1\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{k^2}\right)	真	チェビシェフ
+132	不等式	X\sim N\left(0,1\right);;\forall k>0\left(P(\left|X\right|\ge k\right)\le\frac{1}{5k^2}\right)	偽	k = 1: 0.317
+133	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall a>0\left(P\left(X\ge a\right)\le\frac{E[X]}{a}\right)	真	マルコフ
+134	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall k>0\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{k^2}\right)	真	チェビシェフ
+135	不等式	X\sim\operatorname{Bin}\left(10,\frac{1}{2}\right);;\forall k\in\mathbb N\left(P(\left|X-E[X]\right|\ge k\right)\le\frac{V[X]}{4k^2}\right)	偽	k = 1: 0.75 と 0.625
+136	不等式	X\sim\operatorname{Exp}\left(3\right);;\forall s>0\,\forall t>0\left(P\left(X>s+t\mid X>s\right)=P\left(X>t\right)\right)	真	無記憶
+137	不等式	X\sim\operatorname{Exp}\left(3\right);;\forall s>0\,\forall t>0\left(P\left(X>s+t\mid X>s\right)=P\left(X>s\right)\right)	偽	無記憶
+138	不等式	X\sim U\left(0,1\right);;\forall s\in\left(0,\frac{1}{2}\right)\,\forall t\in\left(0,\frac{1}{2}\right)\left(P\left(X>s+t\mid X>s\right)=P\left(X>t\right)\right)	偽	一様は記憶する
+139	畳み込み	\forall z>0\left(\int_0^z2e^{-2x}2e^{-2\left(z-x\right)}\,dx=4ze^{-2z}\right)	真	ガンマ
+140	畳み込み	\forall\lambda>0\,\forall z>0\left(\int_0^z\lambda e^{-\lambda x}\lambda e^{-\lambda\left(z-x\right)}\,dx=\lambda^2ze^{-\lambda z}\right)	真	ガンマ
+141	畳み込み	\forall\lambda>0\,\forall z>0\left(\int_0^z\lambda e^{-\lambda x}\lambda e^{-\lambda\left(z-x\right)}\,dx=\lambda ze^{-\lambda z}\right)	偽	λ
+142	畳み込み	\forall a>0\,\forall b>0\,\forall n\in\mathbb N\left(\sum_{k=0}^n\frac{a^ke^{-a}}{k!}\cdot\frac{b^{n-k}e^{-b}}{\left(n-k\right)!}=\frac{\left(a+b\right)^ne^{-\left(a+b\right)}}{n!}\right)	真	ポアソンの和
+143	畳み込み	\forall a>0\,\forall b>0\,\forall n\in\mathbb N\left(\sum_{k=0}^n\frac{a^ke^{-a}}{k!}\cdot\frac{b^{n-k}e^{-b}}{\left(n-k\right)!}=\frac{\left(ab\right)^ne^{-\left(a+b\right)}}{n!}\right)	偽	ポアソンの和
+144	畳み込み	\forall z\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}\frac{1}{\sqrt{2\pi}}e^{-\frac{\left(z-x\right)^2}{2}}\,dx=\frac{1}{\sqrt{4\pi}}e^{-\frac{z^2}{4}}\right)	真	正規の和
+145	畳み込み	\forall z\in\mathbb R\left(\int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}\frac{1}{\sqrt{2\pi}}e^{-\frac{\left(z-x\right)^2}{2}}\,dx=\frac{1}{\sqrt{2\pi}}e^{-\frac{z^2}{2}}\right)	偽	分散 2
+146	畳み込み	X\sim\operatorname{Exp}\left(2\right);;Y\sim\operatorname{Exp}\left(2\right);;Z=X+Y;;\forall z>0\left(f_Z\left(z\right)=\int_0^zf_X\left(x\right)f_Y\left(z-x\right)\,dx\right)	真	畳み込み
+147	畳み込み	X\sim\operatorname{Exp}\left(2\right);;Y\sim\operatorname{Exp}\left(2\right);;Z=X+Y;;\forall z>0\left(f_Z\left(z\right)=4ze^{-2z}\right)	真	ガンマ
+148	畳み込み	X\sim\operatorname{Exp}\left(2\right);;Y\sim\operatorname{Exp}\left(2\right);;Z=X+Y;;\forall z>0\left(f_Z\left(z\right)=2e^{-2z}\right)	偽	ガンマ
+149	畳み込み	X\sim\operatorname{Poisson}\left(2\right);;Y\sim\operatorname{Poisson}\left(3\right);;\forall n\in\mathbb N_0\left(P\left(X+Y=n\right)=\frac{5^ne^{-5}}{n!}\right)	真	ポアソンの和
+150	畳み込み	X\sim\operatorname{Poisson}\left(2\right);;Y\sim\operatorname{Poisson}\left(3\right);;\forall n\in\mathbb N_0\left(P\left(X+Y=n\right)=\frac{6^ne^{-6}}{n!}\right)	偽	ポアソンの和
+151	畳み込み	X\sim\operatorname{Poisson}\left(2\right);;Y\sim\operatorname{Poisson}\left(3\right);;\forall n\in\mathbb N_0\left(P\left(X+Y=n\right)=\sum_{k=0}^nP\left(X=k\right)P\left(Y=n-k\right)\right)	真	畳み込み

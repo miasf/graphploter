@@ -62,6 +62,7 @@ mod sums;
 mod data_forms;
 pub(super) mod ranks;
 mod same_law;
+mod stated;
 pub(crate) mod sheet;
 pub(crate) mod shorthand;
 mod truncated;

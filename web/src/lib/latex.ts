@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { derivativeSpellings } from './derivativeSpellings.ts'
@@ -353,7 +354,7 @@ function greekCommands(toks: Token[]): Token[] {
 }
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(turningGroup(plainLatex(src)))))))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(turningGroup(stirlingBraces(plainLatex(src))))))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(dividedDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(iteratedTokens(toks)))))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -2436,6 +2437,13 @@ class Converter {
     const [n, r] = [inner, sub].map((p) => new Converter(p).run().trim())
     // (q)_\infty は q-ポッホハマーの略記（文書 19 の EL16。今の誤りのまま）
     if (!n || !r || /^[+\-−*]$/.test(r) || r.includes('∞')) return false
+    // \operatorname{adj}(L)_{ii} は、L の成分でなく、余因子行列の成分
+    const named = /\{(?:adj|cof)\}\s*$/.exec(this.out)
+    if (named) {
+      this.out = `${this.out.slice(0, named.index)} @falling(${named[0].trim()} (${n}),${r}) `
+      this.i = next
+      return true
+    }
     this.out += ` @falling(${n},${r}) `
     this.i = next
     return true
@@ -3318,6 +3326,9 @@ class Converter {
         // 項ごとに、所属 k ∈ S の右と同じ書き方で（× の右の {0, 1} を組 (0, 1) と読まない）
         const text = (part: Token[]) => {
           const set = new Converter(['k', '\\in', ...part]).run()
+          // 終わりが文字の並び \{1,\dots,p-1\} は、整数の範囲 ℤ∩[1,p-1]
+          const run = /^\s*\(k∈ℤ\)∧\((.+?)<=k<=(.+)\)\s*$/.exec(set)
+          if (run) return `(ℤ∩[${run[1]},${run[2]}])`
           return set.slice(set.indexOf('∈') + 1).trim()
         }
         let from = inAt + 1

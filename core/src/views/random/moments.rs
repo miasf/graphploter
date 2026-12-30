@@ -767,8 +767,41 @@ fn curve(row: &Row, s: &mut Scene, (g, y): (&Expr, &Expr), spread: bool, (a, b):
 // 値の等式の行
 // ---------------------------------------------------------------------------
 
-/// [`equality_row`] と、乱数を引数に取る定義の行の口（`Var(X) = …` は関数の定義の形なので、ほかの機能より先に見る）
+/// 値を並べて比べる行の口。値だけでは真偽の決まらない行（値が等しい等式・∀ の文）は、定義の式に開いて文の判定に渡す（[`super::stated`]）
 pub fn equality(row: &Row) -> Result<Shaped, String> {
+    let known = |kind: &str| kind.contains("成り立つ（真）") || kind.contains("成り立たない（偽）");
+    let out = compared(row);
+    if matches!(&out, Ok(Shaped::Scene(s)) if known(&s.kind) || s.kind.contains("の定義")) || matches!(&out, Ok(Shaped::Rewrite(_))) {
+        return out;
+    }
+    let Some((truth, at)) = super::stated::decided(row) else { return out };
+    let head = if truth { "成り立つ（真）" } else { "成り立たない（偽）" };
+    let head = if at.is_empty() { head.to_string() } else { format!("{head}。{}: {at}", if truth { "例" } else { "反例" }) };
+    // ∀ の行の曲線の図: 真偽がスライダーで入れ替わっても、注の行の数を変えない（種類の文に「正確な値」とある）
+    let drawn = matches!(&out, Ok(Shaped::Scene(_))) && row.source.trim_start().starts_with("@forall");
+    let mut same = false;
+    let mut s = match out {
+        // 両辺の値・曲線の絵は、そのまま
+        Ok(Shaped::Scene(mut s)) => {
+            same = s.notes.iter().any(|n| n.starts_with("両辺は同じ値です"));
+            s.notes.retain(|n| !n.contains("証明ではありません") && !n.contains("確かめていません"));
+            // 標本の値は、正確に決まった後には要らない
+            let sampled = s.kind.contains("標本");
+            s.notes.retain(|n| !sampled || !n.contains("標本"));
+            s.kind = if s.kind.starts_with("左辺") && !sampled { format!("{head}。{}", s.kind) } else { head };
+            s
+        }
+        _ => Scene::new(head),
+    };
+    const HOW: &str = "確率・平均・密度を分布の定義の式に直して、式の計算で確かめました（標本は使っていません）";
+    if !drawn {
+        s.note(if same { format!("両辺は同じ値です。{HOW}") } else { HOW.into() });
+    }
+    Ok(Shaped::Scene(s))
+}
+
+/// [`equality_row`] と、乱数を引数に取る定義の行の口（`Var(X) = …` は関数の定義の形なので、ほかの機能より先に見る）
+fn compared(row: &Row) -> Result<Shaped, String> {
     let defs = current_defs();
     if let Some(Held::Rule(args, _)) = defs.views.iter().find(|c| c.line.trim() == row.source).and_then(held) {
         let name = crate::expand::pretty_name(&row.source[..row.source.find('(').unwrap_or(0)].trim().trim_matches(['{', '}']).to_string());
@@ -831,8 +864,11 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
     let mut low = Vec::new();
     for (_, e) in &parsed {
         ESTIMATES.with(|s| *s.borrow_mut() = Some(Vec::new()));
+        let before = crate::expand::notes();
         let all = reading(Which::All, || crate::expand::expand(e, row.params)).map_err(explain);
         let found = ESTIMATES.with(|s| s.borrow_mut().take()).unwrap_or_default();
+        // 和の番号ごとの確率 P(Z=5 ∣ X=x) は、標本の平均の式のまま入っていることがある
+        let sampled = crate::expand::notes().iter().any(|n| n.contains("標本 ") && !before.contains(n));
         let all = all?;
         let vars: Vec<String> = (0..found.len()).map(estimate_name).collect();
         if let Expr::Tuple(items) = &all {
@@ -853,7 +889,7 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
         // 狭い所で値の飛ぶ式は、飛ぶ所を落としているかもしれない
         let odd = integral && super::inequality::jumpy(e);
         low.push(odd && super::inequality::one_chance(e));
-        let exact = exact && !odd;
+        let exact = exact && !odd && !sampled;
         out.push((text, value, exact, integral));
     }
     if !points.is_empty() {
@@ -885,7 +921,7 @@ pub(super) fn equality_row(row: &Row, claims: &crate::views::Claims, taken: &dyn
             }
         }
         _ if low.as_slice() == [true, false] && out[1].2 && matches!((out[0].1, out[1].1), (Some(a), Some(b)) if a > b + 1e-6 * a) || low.as_slice() == [false, true] && out[0].2 && matches!((out[0].1, out[1].1), (Some(a), Some(b)) if b > a + 1e-6 * b) => ("成り立たない（偽）。", "両辺は違う値です"),
-        _ if out.iter().any(|o| !o.2 && o.3) => ("", "狭い所で値の飛ぶ式の、積分の近似の値なので、等しいかは決められません"),
+        _ if out.iter().any(|o| !o.2 && o.3) && !out.iter().any(|o| o.0.contains("標本 ")) => ("", "狭い所で値の飛ぶ式の、積分の近似の値なので、等しいかは決められません"),
         _ => ("", "標本からの値が入っているので、等しいかは決められません"),
     };
     let mut s = Scene::new(format!("{word}左辺: {}、右辺: {}", out[0].0, out[1].0));

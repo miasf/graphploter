@@ -68,7 +68,7 @@ pub(super) struct Row {
 
 /// 名前を呼び出す行かもしれないか（字の並びだけの、早い見分け）: 同じ字の後ろの `(` が 2 回以上か、同じ文字を 2 回渡している
 pub(super) fn maybe(line: &str) -> bool {
-    if !line.contains('=') {
+    if !line.contains('=') || arithmetic(line) {
         return false;
     }
     let mut seen: Vec<char> = Vec::new();
@@ -90,6 +90,17 @@ pub(super) fn maybe(line: &str) -> bool {
         }
     }
     false
+}
+
+/// 自然数だけを動く文の、積での値 $\varphi(mn)$・$\sigma(mn)$ は、数論の関数の文（決めていない準同型 $\varphi$ の性質は、$\varphi(m+n)$ か、群・ℤ の上で書く）
+fn arithmetic(line: &str) -> bool {
+    let mut heads = line.split("@forall(").skip(1).peekable();
+    if heads.peek().is_none() || !heads.all(|h| h.split_once(')').is_some_and(|(r, _)| r.trim_end().ends_with("∈ℕ"))) {
+        return false;
+    }
+    ["phi", "sigma", "tau", "mu"].iter().any(|n| {
+        line.split(n).skip(1).any(|t| t.trim_start().strip_prefix('(').and_then(|t| t.split_once(')')).is_some_and(|(v, _)| v.len() == 2 && v.bytes().all(|c| c.is_ascii_lowercase()) && v.as_bytes()[0] != v.as_bytes()[1]))
+    })
 }
 
 /// 写像の宣言 `@mapdecl(D;2,2;1)` の、名前・引数の大きさ・値の大きさ（大きさは `2` か `2x2`）

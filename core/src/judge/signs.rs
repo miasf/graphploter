@@ -8,6 +8,7 @@
 //! - 零点を数えられないとき（$1-x\ln(1+\frac1x)$ は $x\to\infty$ で 0 に近づく）は、$F$ が端へ向かって減っていき、その端での極限が
 //!   0 以上なら $F>0$（増えていくなら、もう一方の端で）。$F'$ の符号も、同じ方法で決める
 //! - $A^B<C$ で A が動くときは、両辺が正なら対数で比べる
+//! - $\frac1{x^2}-e^{-(x+1)}$ のように、正の積 2 つの差になる式は、対数の差 $x+1-2\ln x$ で（指数が消えて、零点を数えやすい）
 //! - $\forall n\in\mathbb N$ の文は、実数の $x\ge1$ で真なら真。実数で偽でも、何も言わない
 //! - $F$ が範囲のどこでも微分できると形から分かるときだけ使う（飛びや切れ目では、零点が無くても符号が変わる）
 
@@ -81,7 +82,11 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(String, Found, &'s
                 .or_else(|| {
                     let sure = settles(&f, r.strict, var, range, params, DEEP)
                         // x を −x に置いた側では、元の両辺とは式が違う
-                        || !back && logs(r, var, range, params).is_some_and(|g| settles(&g, r.strict, var, range, params, DEEP));
+                        || !back && logs(r, var, range, params).is_some_and(|g| settles(&g, r.strict, var, range, params, DEEP))
+                        // 正の積どうしは、対数の差で
+                        || products(&f, var, range, params).is_some_and(|g| {
+                            matches!(one(&g, r.strict, var, range, params), Some((true, _))) || settles(&g, r.strict, var, range, params, DEEP)
+                        });
                     sure.then(|| {
                         why = SETTLED;
                         (true, None)
@@ -179,7 +184,7 @@ fn settles(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Par
         if !smooth(&f, var, range, params) {
             return Some(false);
         }
-        let slope = crate::diff::diff(&f, var).ok()?;
+        let slope = written_slope(&f, var)?;
         for (end, open, side, down) in [(hi, hi_open, -1, true), (lo, lo_open, 1, false)] {
             let near = match toward(&f, var, &end, side, params) {
                 Some(Lim::Value(z)) => crate::exact::values::real_sign(&z).or_else(|| z.is_zero().then_some(0)),
@@ -191,7 +196,7 @@ fn settles(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Par
             }
             let g = if down { Expr::Neg(Box::new(slope.clone())) } else { slope.clone() };
             let row = Formula::Chain(Chain { exprs: vec![g.clone(), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] });
-            if told(&quant(var, range, row), params) == Some(true) || deep > 0 && settles(&g, true, var, range, params, deep - 1) {
+            if told(&quant(var, range, row), params) == Some(true) || products(&g, var, range, params).is_some_and(|h| matches!(one(&h, true, var, range, params), Some((true, _))) || settles(&h, true, var, range, params, deep.saturating_sub(1))) || deep > 0 && settles(&g, true, var, range, params, deep - 1) {
                 return Some(true);
             }
         }
@@ -217,6 +222,140 @@ fn logs(r: &Row, var: &str, range: Option<&SetE>, params: &Params) -> Option<Exp
         (sure == Some(true)).then_some(out)
     };
     Some(bin(BinOp::Sub, one(&r.high)?, one(&r.low)?))
+}
+
+/// 導関数。erf・erfc の微分の係数 $\frac2{\sqrt\pi}$（`diff` は丸めた数で持つ）は、式のままに
+fn written_slope(f: &Expr, var: &str) -> Option<Expr> {
+    let slope = crate::diff::diff(f, var).ok()?;
+    let error = std::cell::Cell::new(false);
+    f.rewrite(&|e| {
+        error.set(error.get() || matches!(e, Expr::Call(Func::Erf | Func::Erfc, _)));
+        None
+    });
+    if !error.get() {
+        return Some(slope);
+    }
+    let rounded = 2.0 / std::f64::consts::PI.sqrt();
+    let exact = || bin(BinOp::Div, Expr::Num(2.0), Expr::Call(Func::Sqrt, vec![Expr::Const(crate::parser::Constant::Pi)]));
+    Some(slope.rewrite(&|e| match e {
+        // 前に掛かった数と畳まれていれば、その 1/4 の整数倍まで
+        Expr::Num(v) if v.fract() != 0.0 => {
+            let times = (4.0 * v / rounded).round() / 4.0;
+            (times != 0.0 && (v - times * rounded).abs() < 1e-15 * v.abs()).then(|| bin(BinOp::Mul, Expr::Num(times), exact()))
+        }
+        _ => None,
+    }))
+}
+
+/// $F=A-B$（どちらも、範囲の上で正の数の積）の、対数の差 $\ln A-\ln B$。指数関数の無い式は、今までの道に任せる
+fn products(f: &Expr, var: &str, range: Option<&SetE>, params: &Params) -> Option<Expr> {
+    // 符号と、大きさ（変わる所は、文字の累乗・指数関数だけ）
+    fn signed(e: &Expr) -> (bool, Expr) {
+        match e {
+            Expr::Neg(a) => {
+                let (n, a) = signed(a);
+                (!n, a)
+            }
+            Expr::Num(v) if *v < 0.0 => (true, Expr::Num(-v)),
+            Expr::Bin(o @ (BinOp::Mul | BinOp::Div), a, b) => {
+                let ((m, a), (n, b)) = (signed(a), signed(b));
+                (m != n, bin(*o, a, b))
+            }
+            e => (false, e.clone()),
+        }
+    }
+    fn terms(e: &Expr, minus: bool, out: &mut Vec<(bool, Expr)>) {
+        match e {
+            Expr::Bin(o @ (BinOp::Add | BinOp::Sub), a, b) => {
+                terms(a, minus, out);
+                terms(b, minus != (*o == BinOp::Sub), out);
+            }
+            Expr::Neg(a) => terms(a, !minus, out),
+            Expr::Num(v) if *v == 0.0 => {}
+            e => {
+                let (n, size) = signed(e);
+                out.push((n != minus, size));
+            }
+        }
+    }
+    let mut all = Vec::new();
+    terms(&opened(f, var, params)?, false, &mut all);
+    let (high, low) = match all.as_slice() {
+        [(false, a), (true, b)] | [(true, b), (false, a)] => (a, b),
+        _ => return None,
+    };
+    let base = |e: &Expr| matches!(e, Expr::Const(crate::parser::Constant::E));
+    let growing = |e: &Expr| {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            let up = match x {
+                Expr::Bin(BinOp::Pow, _, p) => p.uses_var(var),
+                Expr::Call(Func::Exp, v) => v[0].uses_var(var),
+                _ => false,
+            };
+            hit.set(hit.get() || up);
+            None
+        });
+        hit.get()
+    };
+    if !growing(high) && !growing(low) {
+        return None;
+    }
+    let positive = |e: &Expr| {
+        let row = Formula::Chain(Chain { exprs: vec![e.clone(), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] });
+        (if e.uses_var(var) { told(&quant(var, range, row), params) } else { crate::belongs::holds(&row, params) }) == Some(true)
+    };
+    // 対数の和 $\sum c_i\ln a_i+$ 残り。同じ $a_i$ はまとめる（0 の近くで、$\infty-\infty$ の形を残さない）
+    struct Logs {
+        own: Vec<(Expr, f64)>,
+        rest: Expr,
+    }
+    impl Logs {
+        fn plain(&mut self, c: f64, t: Expr) {
+            let t = if c == 1.0 { t } else if c == -1.0 { Expr::Neg(Box::new(t)) } else { bin(BinOp::Mul, Expr::Num(c), t) };
+            self.rest = bin(BinOp::Add, self.rest.clone(), t);
+        }
+
+        fn sum(self) -> Expr {
+            self.own.into_iter().filter(|o| o.1 != 0.0).fold(self.rest, |s, (e, c)| bin(BinOp::Add, s, bin(BinOp::Mul, Expr::Num(c), Expr::Call(Func::Ln, vec![e]))))
+        }
+    }
+    fn log(e: &Expr, c: f64, base: &dyn Fn(&Expr) -> bool, positive: &dyn Fn(&Expr) -> bool, out: &mut Logs) -> Option<()> {
+        match e {
+            Expr::Bin(BinOp::Mul, a, b) => {
+                log(a, c, base, positive, out)?;
+                log(b, c, base, positive, out)?;
+            }
+            Expr::Bin(BinOp::Div, a, b) => {
+                log(a, c, base, positive, out)?;
+                log(b, -c, base, positive, out)?;
+            }
+            Expr::Bin(BinOp::Pow, a, p) if base(a) => out.plain(c, (**p).clone()),
+            Expr::Call(Func::Exp, v) => out.plain(c, v[0].clone()),
+            Expr::Bin(BinOp::Pow, a, p) => match &**p {
+                Expr::Num(p) if (p * c * 2.0).fract() == 0.0 => log(a, p * c, base, positive, out)?,
+                p => {
+                    let mut own = Logs { own: Vec::new(), rest: Expr::Num(0.0) };
+                    log(a, 1.0, base, positive, &mut own)?;
+                    out.plain(c, bin(BinOp::Mul, p.clone(), own.sum()));
+                }
+            },
+            Expr::Call(Func::Sqrt, v) => log(&v[0], c / 2.0, base, positive, out)?,
+            Expr::Num(v) if *v == 1.0 => {}
+            e => {
+                positive(e).then_some(())?;
+                match out.own.iter_mut().find(|o| o.0 == *e) {
+                    Some(o) => o.1 += c,
+                    None => out.own.push((e.clone(), c)),
+                }
+            }
+        }
+        Some(())
+    }
+    let mut all = Logs { own: Vec::new(), rest: Expr::Num(0.0) };
+    log(high, 1.0, &base, &positive, &mut all)?;
+    log(low, -1.0, &base, &positive, &mut all)?;
+    Some(all.sum())
 }
 
 fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {

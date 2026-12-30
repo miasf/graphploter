@@ -33,6 +33,9 @@ pub(crate) fn handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) 
     if n > MAX_DEGREE {
         return Err(nf("係数の番号が大きすぎます（400 まで）"));
     }
+    if let Some(v) = rational(c, var, body, n) {
+        return Ok(Term::Num(v));
+    }
     // 割る式の先頭が x^3 などなら、その分だけ先まで展開する
     let mut tried = Err(nf("この番号までの展開が求められません"));
     for more in [0, 8, 32] {
@@ -48,6 +51,37 @@ pub(crate) fn handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) 
         return Err(nf("0 のまわりで整数のべきの級数に展開できません"));
     }
     Ok(s.terms.iter().find(|(e, _)| *e == r(n)).map_or_else(Term::zero, |(_, k)| super::commands::expand(k)))
+}
+
+/// 分数式 $\frac{P(x)}{Q(x)}$（$Q(0)\ne0$）の係数。分母を払った $Q\sum a_nx^n=P$ の漸化式で
+fn rational(c: &mut Converter, var: &str, body: &Expr, n: i64) -> Option<Rat> {
+    // 和・積の記号・関数の入った式は、級数の道へ
+    fn plain(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) => true,
+            Expr::Neg(a) => plain(a),
+            Expr::Bin(_, a, b) => plain(a) && plain(b),
+            _ => false,
+        }
+    }
+    if !plain(body) || !body.uses_var(var) {
+        return None;
+    }
+    let t = c.term_with(vec![(var.to_string(), Term::Sym(var.to_string()))], body).ok()?;
+    let (p, q) = super::poly::to_rational(&t, var)?;
+    let lead = q.0.first().filter(|q| !q.is_zero())?.clone();
+    if n < 0 {
+        return Some(Rat::ZERO);
+    }
+    let mut known: Vec<Rat> = Vec::new();
+    for k in 0..=usize::try_from(n).ok()? {
+        let mut v = p.0.get(k).cloned().unwrap_or(Rat::ZERO);
+        for (j, q) in q.0.iter().enumerate().skip(1).take(k) {
+            v -= q * &known[k - j];
+        }
+        known.push(v / &lead);
+    }
+    known.pop()
 }
 
 fn whole(t: &Term) -> Option<i64> {

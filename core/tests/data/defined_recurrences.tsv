@@ -1,0 +1,63 @@
+# 定義の式をそのまま書いた行（マルコフ連鎖と漸化式）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、まだ決められない行
+1	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\left(\frac{5}{6},\frac{1}{6}\right)P=\left(\frac{5}{6},\frac{1}{6}\right)	真	定常
+2	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\left(\frac{1}{2},\frac{1}{2}\right)P=\left(\frac{1}{2},\frac{1}{2}\right)	偽	定常でない
+3	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\pi=\left(\frac{5}{6},\frac{1}{6}\right);;\pi P=\pi	真	名前つき
+4	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\pi=\left(\frac{5}{6},\frac{1}{6}\right);;\pi P=\pi\land\sum_{i=1}^2\pi_i=1	真	名前つき
+5	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\pi=\left(5,1\right);;\pi P=\pi\land\sum_{i=1}^2\pi_i=1	偽	和が 6
+6	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\pi=\left(\frac{5}{6},\frac{1}{6}\right);;\forall j\in\left\{1,2\right\}\left(\pi_j=\sum_{i=1}^2\pi_iP_{ij}\right)	真	成分で
+7	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\pi=\left(\frac{5}{6},\frac{1}{6}\right);;\forall j\in\left\{1,2\right\}\left(\pi_j=\sum_{i=1}^2\pi_iP_{ji}\right)	偽	転置
+8	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\left\{\left(a,b\right)\in\mathbb R^2\mid\left(a,b\right)P=\left(a,b\right)\land a+b=1\right\}=\left\{\left(\frac{5}{6},\frac{1}{6}\right)\right\}	真	集合で
+9	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\left\{\left(a,b\right)\in\mathbb R^2\mid\left(a,b\right)P=\left(a,b\right)\land a+b=1\right\}=\left\{\left(\frac{1}{2},\frac{1}{2}\right)\right\}	偽	集合で
+10	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\exists!v\in\mathbb R^2\left(vP=v\land v_1+v_2=1\right)	真	ただ 1 つ
+11	定常分布	P=\begin{pmatrix}1&0\\0&1\end{pmatrix};;\exists!v\in\mathbb R^2\left(vP=v\land v_1+v_2=1\right)	偽	無数
+12	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall v\in\mathbb R^2\left(\left(vP=v\land v_1+v_2=1\right)\Rightarrow v=\left(\frac{5}{6},\frac{1}{6}\right)\right)	真	ただ 1 つ
+13	定常分布	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall v\in\mathbb R^2\left(vP=v\Rightarrow v=\left(\frac{5}{6},\frac{1}{6}\right)\right)	偽	倍
+14	定常分布	P=\begin{pmatrix}0&1&0\\\frac12&0&\frac12\\0&1&0\end{pmatrix};;\left\{\left(a,b,c\right)\in\mathbb R^3\mid\left(a,b,c\right)P=\left(a,b,c\right)\land a+b+c=1\right\}=\left\{\left(\frac14,\frac12,\frac14\right)\right\}	真	3 状態
+15	定常分布	p=0.3;;q=0.2;;P=\begin{pmatrix}1-p&p\\q&1-q\end{pmatrix};;\left(\frac{q}{p+q},\frac{p}{p+q}\right)P=\left(\frac{q}{p+q},\frac{p}{p+q}\right)	真	2 状態
+16	定常分布	\forall p\in\left(0,1\right)\,\forall q\in\left(0,1\right)\left(\left(\frac{q}{p+q},\frac{p}{p+q}\right)\begin{pmatrix}1-p&p\\q&1-q\end{pmatrix}=\left(\frac{q}{p+q},\frac{p}{p+q}\right)\right)	真	2 状態
+17	定常分布	\forall p\in\left(0,1\right)\,\forall q\in\left(0,1\right)\left(\left(\frac{p}{p+q},\frac{q}{p+q}\right)\begin{pmatrix}1-p&p\\q&1-q\end{pmatrix}=\left(\frac{p}{p+q},\frac{q}{p+q}\right)\right)	偽	逆
+18	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\lim_{n\to\infty}\left(P^n\right)_{1,2}=\frac{1}{6}	真	極限
+19	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\lim_{n\to\infty}\left(P^n\right)_{12}=\frac{1}{6}	真	極限
+20	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\lim_{n\to\infty}\left(P^n\right)_{12}=\frac{5}{6}	偽	極限
+21	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\lim_{n\to\infty}P^n=\begin{pmatrix}\frac56&\frac16\\\frac56&\frac16\end{pmatrix}	真	極限
+22	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\lim_{n\to\infty}P^n=\begin{pmatrix}\frac12&\frac12\\\frac12&\frac12\end{pmatrix}	偽	極限
+23	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall n\in\mathbb N\left(\left(P^n\right)_{12}=\frac{1}{6}\left(1-\left(\frac{2}{5}\right)^n\right)\right)	真	固有値 2/5
+24	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall n\in\mathbb N\left(\left(P^n\right)_{12}=\frac{1}{6}\left(1-\left(\frac{3}{5}\right)^n\right)\right)	偽	固有値
+25	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall n\in\mathbb N\,\forall i\in\left\{1,2\right\}\left(\sum_{j=1}^2\left(P^n\right)_{ij}=1\right)	真	行の和
+26	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall n\in\mathbb N\,\forall j\in\left\{1,2\right\}\left(\sum_{i=1}^2\left(P^n\right)_{ij}=1\right)	偽	列の和
+27	行列のべき	P=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\lim_{n\to\infty}\left(P^{2n}\right)_{12}=0	真	周期 2
+28	行列のべき	P=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\lim_{n\to\infty}\left(P^{n}\right)_{12}=\frac12	偽	極限が無い
+29	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall m\in\mathbb N\,\forall n\in\mathbb N\left(\left(P^{m+n}\right)_{12}=\sum_{k=1}^2\left(P^m\right)_{1k}\left(P^n\right)_{k2}\right)	真	チャップマン・コルモゴロフ
+30	行列のべき	P=\begin{pmatrix}\frac{9}{10}&\frac{1}{10}\\\frac{1}{2}&\frac{1}{2}\end{pmatrix};;\forall m\in\mathbb N\,\forall n\in\mathbb N\left(\left(P^{m+n}\right)_{12}=\left(P^m\right)_{12}\left(P^n\right)_{12}\right)	偽	掛けるだけ
+31	行列のべき	Q=\begin{pmatrix}\frac12&\frac12&0\\\frac14&\frac12&\frac14\\0&\frac12&\frac12\end{pmatrix};;\lim_{n\to\infty}\left(Q^n\right)_{1,3}=\frac14	真	3 状態
+32	行列のべき	Q=\begin{pmatrix}\frac12&\frac12&0\\\frac14&\frac12&\frac14\\0&\frac12&\frac12\end{pmatrix};;\lim_{n\to\infty}\left(Q^n\right)_{1,3}=\frac13	偽	3 状態
+33	吸収	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\left(a=\frac12b\land b=\frac12a+\frac12\right)\Rightarrow\left(a=\frac13\land b=\frac23\right)\right)	真	破産の問題
+34	吸収	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\left(a=\frac12b\land b=\frac12a+\frac12\right)\Rightarrow\left(a=\frac12\land b=\frac12\right)\right)	偽	破産の問題
+35	吸収	\left\{\left(a,b\right)\in\mathbb R^2\mid a=\frac12b\land b=\frac12a+\frac12\right\}=\left\{\left(\frac13,\frac23\right)\right\}	真	連立
+36	吸収	h\left(k\right)=\frac{k}{5};;h\left(0\right)=0\land h\left(5\right)=1\land\forall k\in\left\{1,2,3,4\right\}\left(h\left(k\right)=\frac12h\left(k-1\right)+\frac12h\left(k+1\right)\right)	真	破産の問題
+37	吸収	h\left(k\right)=\frac{k^2}{25};;h\left(0\right)=0\land h\left(5\right)=1\land\forall k\in\left\{1,2,3,4\right\}\left(h\left(k\right)=\frac12h\left(k-1\right)+\frac12h\left(k+1\right)\right)	偽	破産の問題
+38	吸収	p=0.6;;q=0.4;;h\left(k\right)=\frac{1-\left(\frac{q}{p}\right)^k}{1-\left(\frac{q}{p}\right)^5};;\forall k\in\left\{1,2,3,4\right\}\left(h\left(k\right)=ph\left(k+1\right)+qh\left(k-1\right)\right)	真	かたよった
+39	吸収	p=0.6;;q=0.4;;h\left(k\right)=\frac{1-\left(\frac{q}{p}\right)^k}{1-\left(\frac{q}{p}\right)^5};;\forall k\in\left\{1,2,3,4\right\}\left(h\left(k\right)=ph\left(k-1\right)+qh\left(k+1\right)\right)	偽	かたよった
+40	吸収	P=\begin{pmatrix}1&0&0\\\frac12&0&\frac12\\0&0&1\end{pmatrix};;\lim_{n\to\infty}\left(P^n\right)_{2,3}=\frac12	真	吸収
+41	吸収	Q=\begin{pmatrix}0&\frac12\\\frac12&0\end{pmatrix};;\left(I_2-Q\right)^{-1}=\begin{pmatrix}\frac43&\frac23\\\frac23&\frac43\end{pmatrix}	真	基本行列
+42	吸収	Q=\begin{pmatrix}0&\frac12\\\frac12&0\end{pmatrix};;\sum_{n=0}^{\infty}Q^n=\left(I_2-Q\right)^{-1}	真	ノイマン級数
+43	吸収	Q=\begin{pmatrix}0&\frac12\\\frac12&0\end{pmatrix};;\sum_{n=0}^{\infty}Q^n=\left(I_2+Q\right)^{-1}	偽	ノイマン級数
+44	吸収	e_2=\frac{E}{1};;\left\{\left(x,y\right)\in\mathbb R^2\mid x=1+\frac12y\land y=1+\frac12x\right\}=\left\{\left(2,2\right)\right\}	真	平均の時間
+45	吸収	\left\{\left(x,y\right)\in\mathbb R^2\mid x=1+\frac12y\land y=1+\frac12x\right\}=\left\{\left(2,2\right)\right\}	真	平均の時間
+46	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{F_n}{2^n}=2	真	母関数 x = 1/2
+47	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{F_n}{2^n}=1	偽	2
+48	漸化式	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\sum_{n=1}^{\infty}\frac{F_n}{3^n}=\frac{3}{5}	真	3/(9−3−1)
+49	漸化式	F_1=1;;F_2=1;;F_n=F_{n-1}+F_{n-2};;\sum_{n=1}^{\infty}\frac{F_n}{10^n}=\frac{10}{89}	真	10/89
+50	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{nF_n}{2^n}=10	真	x d/dx: 10
+51	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\sum_{n=0}^{\infty}\frac{nF_n}{2^n}=8	偽	10
+52	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N\left(F_{n+1}F_{n-1}-F_n^2=\left(-1\right)^n\right)	真	カッシーニ
+53	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N\left(F_{n+1}F_{n-1}-F_n^2=1\right)	偽	n = 1
+54	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N_0\left(\sum_{k=0}^nF_k=F_{n+2}-1\right)	真	和
+55	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N_0\left(\sum_{k=0}^nF_k^2=F_nF_{n+1}\right)	真	2 乗の和
+56	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N_0\left(\sum_{k=0}^nF_k^2=F_n^2\right)	偽	2 乗の和
+57	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\lim_{n\to\infty}\frac{F_{n+1}}{F_n}=\frac{1+\sqrt5}{2}	真	黄金比
+58	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N\left(\begin{pmatrix}1&1\\1&0\end{pmatrix}^n=\begin{pmatrix}F_{n+1}&F_n\\F_n&F_{n-1}\end{pmatrix}\right)	真	行列
+59	漸化式	F_0=0;;F_1=1;;F_{n+1}=F_n+F_{n-1};;\forall n\in\mathbb N\left(\begin{pmatrix}1&1\\1&0\end{pmatrix}^n=\begin{pmatrix}F_n&F_{n+1}\\F_n&F_{n-1}\end{pmatrix}\right)	偽	行列
+60	漸化式	a_0=1;;a_{n+1}=\frac{9}{10}a_n+\frac12\left(1-a_n\right);;\lim_{n\to\infty}a_n=\frac56	真	定常
+61	漸化式	a_0=1;;a_{n+1}=\frac{9}{10}a_n+\frac12\left(1-a_n\right);;\forall n\in\mathbb N_0\left(a_n=\frac56+\frac16\left(\frac25\right)^n\right)	真	閉じた式
+62	漸化式	a_0=1;;a_{n+1}=\frac{9}{10}a_n+\frac12\left(1-a_n\right);;\forall n\in\mathbb N_0\left(a_n=\frac56+\frac16\left(\frac35\right)^n\right)	偽	閉じた式

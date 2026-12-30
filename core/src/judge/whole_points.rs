@@ -254,8 +254,10 @@ fn folded(written: &Expr, open: &Expr) -> bool {
         });
         all.into_inner()
     };
+    // 2⁵³ より小さくても、階乗と二項係数を f64 で足した和は 1 ずれていることがある（Σ(−1)ᵏC(18,k)(18−k)!）
+    const SURE: f64 = 1e12;
     let own = numbers(written);
-    numbers(open).iter().any(|v| (v.fract() != 0.0 || *v >= 9_007_199_254_740_992.0) && !own.contains(v))
+    numbers(open).iter().any(|v| (v.fract() != 0.0 || *v >= SURE) && !own.contains(v))
 }
 
 /// 文字の無い条件の真偽を、展開して分数のまま
@@ -342,7 +344,12 @@ pub(crate) fn least(s: &SetE, params: &Params) -> Option<f64> {
     crate::relation::conjuncts(cond, &mut parts);
     let natural = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(n), SetE::Numbers('ℕ')) if n == v))?;
     parts.remove(natural);
-    let rest = Formula::And(parts);
+    let mut used = Vec::new();
+    let fixed = |m: &str| params.get(m).filter(|c| c.im == 0.0 && m != v).and_then(|c| super::literal::exact(c.re)).map(|q| super::literal::written(&q));
+    parts.iter().for_each(|p| p.collect_vars(&mut used));
+    used.retain(|m| fixed(m).is_some());
+    let rest = crate::logic::substitute(&Formula::And(parts), &fixed);
+    crate::expand::note_params(&used);
     // ほかの条件は、今までの道が端から決める
     let prime = std::cell::Cell::new(false);
     rest.rewrite_exprs(&|e| {

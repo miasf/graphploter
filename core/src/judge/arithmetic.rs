@@ -87,6 +87,11 @@ impl Part {
         Part { v: (0..len as i64).map(|a| if a == 0 { Ratio::number(Rat::ONE) } else { f(a) }).collect(), order, late, geometric }
     }
 
+    /// $n=1$ のとき 1、ほかは 0
+    fn unit(len: usize) -> Part {
+        Part::new(len, 0, 1, false, |_| Ratio::number(Rat::ZERO))
+    }
+
     /// $b^{\Omega(n)}n^k$
     fn power(len: usize, b: &Rat, k: i64) -> Part {
         Part::new(len, 1, 0, true, |a| Ratio::power(k * a).times(&Ratio::number(b.pow(a as isize))))
@@ -193,6 +198,20 @@ impl Env {
         (!used.is_empty() && (used.len() == 1 || self.coprime)).then_some(used)
     }
 
+    /// 条件が $n=1$（`one` でなければ $n>1$・$n\ge2$・$n\ne1$）なら、その文字の番号
+    fn only(&self, f: &Formula, one: bool) -> Option<usize> {
+        let place = |e: &Expr| if let Expr::Var(n) = e { self.names.iter().position(|(m, _)| m == n) } else { None };
+        match f {
+            Formula::Chain(c) => match (c.exprs.as_slice(), c.rels.as_slice()) {
+                ([e, Expr::Num(v)], [r]) => place(e).filter(|_| if one { *r == Rel::Eq && *v == 1.0 } else { *r == Rel::Gt && *v == 1.0 || *r == Rel::Ge && *v == 2.0 }),
+                ([Expr::Num(v), e], [r]) => place(e).filter(|_| if one { *r == Rel::Eq && *v == 1.0 } else { *r == Rel::Lt && *v == 1.0 || *r == Rel::Le && *v == 2.0 }),
+                _ => None,
+            },
+            Formula::Ne(e, o) if !one && *o == Expr::Num(1.0) => place(e),
+            _ => None,
+        }
+    }
+
     fn at(&self, used: &[usize], l: &Part) -> Product {
         let mut p = self.number(Rat::ONE);
         used.iter().for_each(|i| p.parts[*i] = l.clone());
@@ -251,6 +270,39 @@ impl Env {
             }
             Expr::Call(f @ (Func::Totient | Func::Moebius), a) if a.len() == 1 => Some(vec![self.at(&self.argument(&a[0])?, &Part::of(self.len, *f, None)?)]),
             Expr::Call(Func::DivisorSigma, a) if a.len() == 2 => Some(vec![self.at(&self.argument(&a[1])?, &Part::of(self.len, Func::DivisorSigma, Some(whole(&a[0])?))?)]),
+            // 1 のときだけ 1 で、ほかは 0（約数の和 Σμ(d)）
+            Expr::Op { op, args } if op == "cases" => {
+                let case = |e: &Expr| -> Option<(Expr, Option<Formula>)> {
+                    let Expr::Op { args, .. } = e else { return None };
+                    match args.as_slice() {
+                        [v] => Some((v.clone(), None)),
+                        [v, c] => Some((v.clone(), Some(crate::expand::condition_formula(c).ok()?))),
+                        _ => None,
+                    }
+                };
+                let [first, rest] = args.as_slice() else { return None };
+                let ((a, c), (b, d)) = (case(first)?, case(rest)?);
+                let c = c?;
+                // n = 1 の値を先に
+                let (at, a, b, swapped) = match (self.only(&c, true), self.only(&c, false)) {
+                    (Some(k), _) => (k, a, b, false),
+                    (_, Some(k)) => (k, b, a, true),
+                    _ => return None,
+                };
+                d.is_none_or(|d| self.only(&d, swapped) == Some(at)).then_some(())?;
+                let (a, b) = (self.read(&a)?, self.read(&b)?);
+                let mut unit = self.number(Rat::ONE);
+                unit.parts[at] = Part::unit(self.len);
+                // b + (a − b)·[n = 1]
+                let gap = spread([a, scaled(b.clone(), -1)].concat(), vec![unit])?;
+                Some([b, gap].concat())
+            }
+            // ⌊1/n⌋
+            Expr::Call(Func::Floor, a) if matches!(a.as_slice(), [Expr::Bin(BinOp::Div, o, _)] if **o == Expr::Num(1.0)) => {
+                let [Expr::Bin(_, _, n)] = a.as_slice() else { return None };
+                let [at] = self.argument(n)?[..] else { return None };
+                Some(vec![self.at(&[at], &Part::unit(self.len))])
+            }
             Expr::Op { op, args } if op == "sumset" => {
                 let [vars, Expr::Cond(cond), body] = args.as_slice() else { return None };
                 let Expr::Var(d) = vars else { return None };
@@ -310,6 +362,11 @@ fn concerned(e: &Expr) -> bool {
 
 /// どの正の整数 `names` でも $a=b$ と示せるか。`coprime` なら、2 つの文字は互いに素
 pub(crate) fn same(a: &Expr, b: &Expr, names: &[String], coprime: bool, params: &Params) -> bool {
+    same_past(a, b, names, coprime, false, params)
+}
+
+/// [`same`]。`past` なら、文字 1 つの 2 以上の値だけで（$n=1$ だけで違ってよい）
+fn same_past(a: &Expr, b: &Expr, names: &[String], coprime: bool, past: bool, params: &Params) -> bool {
     if names.is_empty() || names.len() > 3 || !concerned(a) && !concerned(b) {
         return false;
     }
@@ -332,7 +389,9 @@ pub(crate) fn same(a: &Expr, b: &Expr, names: &[String], coprime: bool, params: 
                 None => left.push(p),
             }
         }
-        Some(left.iter().all(|p| p.c.is_zero()))
+        // 1 だけで値を持つ項は、2 以上では 0（比べる項の数 `len` は、その項の late + order 以上なので、並びの 0 は先まで続く）
+        let one = |p: &Product| past && names.len() == 1 && p.parts[0].late + p.parts[0].order <= len && p.parts[0].v == Part::unit(len).v;
+        Some(left.iter().all(|p| p.c.is_zero() || one(p)))
     };
     zero() == Some(true)
 }
@@ -341,6 +400,7 @@ pub(crate) fn same(a: &Expr, b: &Expr, names: &[String], coprime: bool, params: 
 pub(super) fn holds(f: &Formula, sure: &dyn Fn(Formula) -> bool, params: &Params) -> bool {
     let mut names: Vec<String> = Vec::new();
     let mut coprime = false;
+    let mut past = false;
     let mut now = f;
     loop {
         match now {
@@ -350,6 +410,10 @@ pub(super) fn holds(f: &Formula, sure: &dyn Fn(Formula) -> bool, params: &Params
             }
             Formula::Implies(a, b) => {
                 let all = if let Formula::And(v) = &**a { v.as_slice() } else { std::slice::from_ref(&**a) };
+                if names.len() == 1 {
+                    let env = Env { names: vec![(names[0].clone(), vec![1])], size: 1, coprime: false, len: 0 };
+                    past |= all.iter().any(|c| env.only(c, false).is_some());
+                }
                 coprime |= all.iter().any(|c| {
                     let Formula::Chain(c) = c else { return false };
                     let ([p, q], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return false };
@@ -363,9 +427,96 @@ pub(super) fn holds(f: &Formula, sure: &dyn Fn(Formula) -> bool, params: &Params
             Formula::Chain(c) if c.exprs.len() >= 2 && c.rels.iter().all(|r| *r == Rel::Eq) => {
                 let sides: Vec<Expr> = c.exprs.iter().map(super::induction::opened).collect();
                 let positive = |n: &String| sure(Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(n.clone()), Expr::Num(1.0)], rels: vec![Rel::Ge], pos: vec![0; 2] }));
-                return sides.windows(2).all(|p| same(&p[0], &p[1], &names, coprime, params)) && names.iter().all(positive);
+                // 範囲・条件から n ≥ 2 と言えれば（ℕ ∩ [2, ∞)）
+                past |= names.len() == 1 && sure(Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(names[0].clone()), Expr::Num(2.0)], rels: vec![Rel::Ge], pos: vec![0; 2] }));
+                return sides.windows(2).all(|p| same_past(&p[0], &p[1], &names, coprime, past, params)) && names.iter().all(positive);
             }
             _ => return false,
         }
     }
+}
+
+/// オイラーの定理 $\gcd(a,n)=1\Rightarrow a^{\varphi(n)}\equiv1\pmod n$（指数は $\varphi(n)$ の倍数でも）と、素数を動く
+/// フェルマーの小定理 $a^p\equiv a\pmod p$・$p\nmid a\Rightarrow a^{p-1}\equiv1\pmod p$ の文か。その注を返す
+pub(super) fn power_one(f: &Formula, params: &Params) -> Option<&'static str> {
+    let (mut whole, mut natural, mut prime): (Vec<&str>, Vec<&str>, Vec<&str>) = Default::default();
+    let mut now = f;
+    let mut given: Vec<&Formula> = Vec::new();
+    loop {
+        match now {
+            Formula::Quant { exists: false, var, range: Some(r), body } => {
+                match &**r {
+                    crate::parser::SetE::Numbers('ℤ') => whole.push(var),
+                    crate::parser::SetE::Numbers('ℕ') => natural.push(var),
+                    crate::parser::SetE::Named(n) if matches!(n.as_str(), "vec_P" | "bb_P") && crate::expand::set_def(n).is_none() => prime.push(var),
+                    _ => return None,
+                }
+                now = body;
+            }
+            Formula::Implies(a, b) => {
+                match &**a {
+                    Formula::And(v) => given.extend(v),
+                    a => given.push(a),
+                }
+                now = b;
+            }
+            _ => break,
+        }
+    }
+    let number = |n: &str| whole.contains(&n) || natural.contains(&n) || prime.contains(&n);
+    // 割り切る m ∣ E は、E mod m = 0 ∧ 1 ≤ m でも届く
+    let parts = if let Formula::And(v) = now { v.as_slice() } else { std::slice::from_ref(now) };
+    let mut left = None;
+    for p in parts {
+        let Formula::Chain(c) = p else { return None };
+        match (c.exprs.as_slice(), c.rels.as_slice()) {
+            ([Expr::Call(Func::Mod, v), Expr::Num(z)], [Rel::Eq]) if *z == 0.0 && left.is_none() => left = Some(v),
+            ([Expr::Num(o), Expr::Var(n)], [Rel::Le]) if *o <= 1.0 && (natural.contains(&n.as_str()) || prime.contains(&n.as_str())) => {}
+            _ => return None,
+        }
+    }
+    let [gap, Expr::Var(n)] = left?.as_slice() else { return None };
+    let Expr::Bin(BinOp::Sub, power, rest) = gap else { return None };
+    let Expr::Bin(BinOp::Pow, a, k) = &**power else { return None };
+    // 整数の文字の、足し算・掛け算だけの底
+    fn plain(e: &Expr, number: &dyn Fn(&str) -> bool) -> bool {
+        match e {
+            Expr::Num(v) => v.fract() == 0.0,
+            Expr::Var(v) => number(v),
+            Expr::Neg(a) => plain(a, number),
+            Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => plain(a, number) && plain(b, number),
+            _ => false,
+        }
+    }
+    if !plain(a, &number) || a.uses_var(n) && !prime.contains(&n.as_str()) {
+        return None;
+    }
+    let one = **rest == Expr::Num(1.0);
+    // a と n が互いに素、という仮定
+    let coprime = given.iter().any(|g| match g {
+        Formula::Chain(c) => matches!((c.exprs.as_slice(), c.rels.as_slice()), ([Expr::Call(Func::Gcd, v), o], [Rel::Eq]) | ([o, Expr::Call(Func::Gcd, v)], [Rel::Eq])
+            if *o == Expr::Num(1.0) && matches!(v.as_slice(), [p, q] if (p == &**a && matches!(q, Expr::Var(m) if m == n)) || (q == &**a && matches!(p, Expr::Var(m) if m == n)))),
+        // p ∤ a
+        Formula::Not(h) if prime.contains(&n.as_str()) => divided(h, "").is_none() && matches!(&**h, Formula::Chain(c) if matches!((c.exprs.as_slice(), c.rels.as_slice()), ([Expr::Call(Func::Mod, v), z], [Rel::Eq]) if *z == Expr::Num(0.0) && matches!(v.as_slice(), [p, Expr::Var(m)] if p == &**a && m == n))),
+        Formula::Ne(Expr::Call(Func::Mod, v), z) if prime.contains(&n.as_str()) => *z == Expr::Num(0.0) && matches!(v.as_slice(), [p, Expr::Var(m)] if p == &**a && m == n),
+        _ => false,
+    });
+    let own = |e: &Expr| matches!(e, Expr::Call(Func::Totient, v) if matches!(v.as_slice(), [Expr::Var(m)] if m == n));
+    let k = crate::expand::with_arithmetic(k, params);
+    if one && coprime && (natural.contains(&n.as_str()) || prime.contains(&n.as_str())) {
+        let multiple = match &k {
+            Expr::Bin(BinOp::Mul, a, b) => {
+                let count = |e: &Expr| matches!(e, Expr::Num(v) if v.fract() == 0.0 && *v >= 0.0) || matches!(e, Expr::Var(v) if natural.contains(&v.as_str()));
+                own(a) && count(b) || own(b) && count(a)
+            }
+            k => own(k),
+        };
+        if multiple {
+            return Some("オイラーの定理: a と n が互いに素なら a^φ(n) ≡ 1 (mod n)");
+        }
+        if prime.contains(&n.as_str()) && matches!(&k, Expr::Bin(BinOp::Sub, p, o) if **p == Expr::Var(n.clone()) && **o == Expr::Num(1.0)) {
+            return Some("フェルマーの小定理: p が素数で a を割り切らなければ a^(p−1) ≡ 1 (mod p)");
+        }
+    }
+    (prime.contains(&n.as_str()) && *rest == *a && k == Expr::Var(n.clone())).then_some("フェルマーの小定理: p が素数なら a^p ≡ a (mod p)")
 }

@@ -405,6 +405,7 @@ fn waves_wallis_and_derivative_rules() {
             "@forall(a∈(0,∞)) @int(x,-∞,∞)((cos(x))/(x^2+a^2))=(pi e^(-a))/a",
             "@forall(n∈ℕ) @int(x,0,((pi)/(2)))(sin(x)^(2n))=(((2n)!)/(4^(n)(n!)^(2)))*(pi/2)",
             "@forall(n∈ℕ) @diff(x) x^(n)=n x^(n-1)",
+            "@forall(n∈ℕ) (x^(n))'=n x^(n-1)",
             "@forall(a∈(0,∞)) @diff(x) a^(x)=a^(x)ln(a)",
         ],
         &[

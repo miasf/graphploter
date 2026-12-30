@@ -1,0 +1,74 @@
+G=(ℤ/7ℤ)^(×) ; {ord} (3)=6
+min ⦃k∣(k∈ℕ)∧(mod((4k)-(0),10)=0)⦄=5
+min ⦃k∣(k∈ℕ)∧(mod((4k)-(0),10)=0)⦄=((10)/(gcd (4,10)))
+min ⦃k∣(k∈ℕ)∧(mod((4k)-(0),10)=0)⦄=4
+@forall(a∈⦃1,2,3,4,5,6,7,8,9,10,11,12⦄) min ⦃k∣(k∈ℕ)∧(mod((ak)-(0),12)=0)⦄=((12)/(gcd (a,12)))
+@forall(a∈⦃1,2,3,4,5,6,7,8,9,10,11,12⦄) min ⦃k∣(k∈ℕ)∧(mod((ak)-(0),12)=0)⦄=gcd (a,12)
+@forall(a∈⦃1,2,3,4,5,6⦄) min ⦃k∣(k∈ℕ)∧(mod((a^(k))-(1),7)=0)⦄ ∣6
+@forall(a∈⦃1,2,3,4,5,6⦄) min ⦃k∣(k∈ℕ)∧(mod((a^(k))-(1),7)=0)⦄ ∣4
+A= ⟦0,-1;1,0⟧ ; min ⦃k∣(k∈ℕ)∧(A^(k)=I_2)⦄=4
+A= ⟦0,-1;1,0⟧ ; min ⦃k∣(k∈ℕ)∧(A^(k)=I_2)⦄=2
+sigma =(1 2 3)(4 5) ; {ord} ( sigma )=6
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; ⦃mod (1+h,6)∣h∈H⦄=⦃1,4⦄
+H=(⦃0,3⦄) ; ⦃mod (1+h,6)∣h∈H⦄=⦃1,3⦄
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; @forall(a∈G) @forall(b∈G) mod (a-b,6)∈H⇔ ⦃mod (a+h,6)∣h∈H⦄ = ⦃mod (b+h,6)∣h∈H⦄
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; @forall(a∈G) @forall(b∈G) ⦃mod (a+h,6)∣h∈H⦄=⦃mod (b+h,6)∣h∈H⦄
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; abs( ⦃⦃mod (a+h,6)∣h∈H⦄∣a∈G⦄ )=3
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; abs( ⦃⦃mod (a+h,6)∣h∈H⦄∣a∈G⦄ )=((abs(G))/(abs(H)))
+H=(⦃0,3⦄) ; G=(⦃0,1,2,3,4,5⦄) ; @bigcup(a; a∈G) ⦃mod (a+h,6)∣h∈H⦄=G
+H=(⦃0,2,4⦄) ; 0∈H∧ @forall(a∈H) @forall(b∈H) mod (a-b,6)∈H
+H=(⦃0,1,3⦄) ; 0∈H∧ @forall(a∈H) @forall(b∈H) mod (a-b,6)∈H
+H=(⦃1,2,4⦄) ; @forall(a∈H) @forall(b∈H) mod (ab,7)∈H
+H=(⦃1,2,3⦄) ; @forall(a∈H) @forall(b∈H) mod (ab,7)∈H
+G=(⦃1,2,3,4,5,6⦄) ; @forall(a∈G) @exists(b∈G) mod (ab,7)=1
+G=(⦃1,2,3,4,5⦄) ; @forall(a∈G) @exists(b∈G) mod (ab,6)=1
+G=(⦃1,2,3,4,5,6⦄) ; @forall(a∈G) @unique(b∈G) mod (ab,7)=1
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; @forall(x∈G) @forall(y∈G) f( mod (x+y,6))= mod (f(x)+f(y),6)
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (x^(2),6) ; @forall(x∈G) @forall(y∈G) f( mod (x+y,6))= mod (f(x)+f(y),6)
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; ⦃x∣(x∈G)∧(f(x)=0)⦄=⦃0,3⦄
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; ⦃f(x)∣x∈G⦄=⦃0,2,4⦄
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; ⦃f(x)∣x∈G⦄=⦃0,2⦄
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; abs(G)= abs( ⦃x∣(x∈G)∧(f(x)=0)⦄ )* abs( ⦃f(x)∣x∈G⦄ )
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; abs(G)= abs( ⦃x∣(x∈G)∧(f(x)=0)⦄ )+ abs( ⦃f(x)∣x∈G⦄ )
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; K= ⦃x∣(x∈G)∧(f(x)=0)⦄ ; @forall(x∈G) @forall(y∈G) f(x)=f(y)⇔ mod (x-y,6)∈K
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (3x,6) ; K=(⦃0,3⦄) ; @forall(x∈G) @forall(y∈G) f(x)=f(y)⇔ mod (x-y,6)∈K
+G=(⦃0,1,2,3,4,5⦄) ; f(x)= mod (2x,6) ; K= ⦃x∣(x∈G)∧(f(x)=0)⦄ ; ⦃⦃mod (x+k,6)∣k∈K⦄∣x∈G⦄=⦃⦃0,3⦄,⦃1,4⦄,⦃2,5⦄⦄
+@quotmap(f;ℤ/6ℤ;ℤ/6ℤ;x;2x) ; @ker f=⦃0,3⦄
+x^(2)+x+1 は {vec_F}_2 @gauss(x) で既約
+x^(2)+1 は {vec_F}_2 @gauss(x) で既約
+@forall(a∈⦃0,1⦄) mod (a^(2)+a+1,2)≠0
+@forall(a∈⦃0,1⦄) mod((a^(2)+a+1)-(0),2)≠0
+@forall(a∈{vec_F}_2) a^(2)+a+1≠0
+@forall(a∈{vec_F}_3) a^(2)+a+1≠0
+@exists(a∈{vec_F}_5) a^(2)+1=0
+@exists(a∈{vec_F}_7) a^(2)+1=0
+@forall(a∈{vec_F}_3) a^(2)+1≠0
+x^(3)-2 は ℚ @gauss(x) で既約
+x^(4)+4 は ℚ @gauss(x) で既約
+@forall(r∈ℚ) r^(3)-2≠0
+@forall(r∈ℚ) r^(3)-8≠0
+@exists(a∈ℚ) @exists(b∈ℚ) @forall(x) x^(2)-2=(x-a)(x-b)
+@exists(a∈ℚ) @exists(b∈ℚ) @forall(x) x^(2)-x-2=(x-a)(x-b)
+@exists(a∈ℤ) @exists(b∈ℤ) @exists(c∈ℤ) @exists(d∈ℤ) @forall(x) x^(4)+4=(x^(2)+ax+b)(x^(2)+cx+d)
+@exists(a∈ℤ) @exists(b∈ℤ) @exists(c∈ℤ) @exists(d∈ℤ) @forall(x) x^(4)+1=(x^(2)+ax+b)(x^(2)+cx+d)
+@exists(a) @exists(b) @exists(c) @exists(d) @forall(x) x^(4)+1=(x^(2)+ax+b)(x^(2)+cx+d)
+@forall(p∈⦃2,3,5,7⦄) @forall(a∈(ℤ∩[0,p-1])) mod((a^(p))-(a),p)=0
+{minpoly} ( sqrt(2)+ sqrt(3))=x^(4)-10x^(2)+1
+{minpoly} ( sqrt(2)+ sqrt(3))=x^(4)-10x^(2)-1
+@forall(a∈ℚ) @forall(b∈ℚ) ( sqrt(2))^(2)+a sqrt(2)+b=0⇒(a=0∧b=-2)
+@forall(a∈ℚ) @forall(b∈ℚ) ( sqrt(2))^(2)+a sqrt(2)+b=0⇒(a=1∧b=-2)
+@forall(a∈ℚ) @forall(b∈ℚ) a+b sqrt(2)=0⇒(a=0∧b=0)
+@forall(a) @forall(b) a+b sqrt(2)=0⇒(a=0∧b=0)
+@forall(a∈ℚ) @forall(b∈ℚ) @forall(c∈ℚ) a+b surd(2,3)+c surd(4,3)=0⇒(a=0∧b=0∧c=0)
+@forall(a∈ℚ) @forall(b∈ℚ) @forall(c∈ℚ) a+b sqrt(2)+c sqrt(8)=0⇒(a=0∧b=0∧c=0)
+@exists(a∈ℚ) @exists(b∈ℚ) ( sqrt(2)+ sqrt(3))^(2)+a( sqrt(2)+ sqrt(3))+b=0
+@exists(a∈ℚ) @exists(b∈ℚ) (1+ sqrt(5))^(2)+a(1+ sqrt(5))+b=0
+A= ⟦2,1;0,2⟧ ; @exists(c) A-cI_2=O_2
+A= ⟦2,1;0,2⟧ ; (A-2I_2)^(2)=O_2
+A= ⟦2,1;0,2⟧ ; @unique(b) @unique(c) A^(2)+bA+cI_2=O_2
+@forall(a∈{vec_F}_7) a≠0⇒ @exists(b∈{vec_F}_7) ab=1
+@forall(a∈ℤ/6ℤ) a≠0⇒ @exists(b∈ℤ/6ℤ) ab=1
+@forall(a∈ℤ/6ℤ) @forall(b∈ℤ/6ℤ) ab=0⇒(a=0∨b=0)
+@forall(a∈ℤ/7ℤ) @forall(b∈ℤ/7ℤ) ab=0⇒(a=0∨b=0)
+@forall(a∈{vec_F}_5) @forall(b∈{vec_F}_5) (a+b)^(5)=a^(5)+b^(5)
+@forall(a∈{vec_F}_5) @forall(b∈{vec_F}_5) (a+b)^(2)=a^(2)+b^(2)

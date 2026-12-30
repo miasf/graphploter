@@ -310,7 +310,7 @@ pub(super) fn sentence(text: &str) -> Option<String> {
 
 fn formula(text: &str, letters: &Letters, hit: &mut bool) -> Option<String> {
     let t = bare(text);
-    for q in ["@forall", "@exists"] {
+    for q in ["@forall", "@exists", "@unique"] {
         let Some(rest) = t.strip_prefix(q) else { continue };
         // 範囲は丸括弧の中（@exists⦃…⦄ は書き間違い。波括弧は 1 字でないので、中身も取り出せない）
         let rest = rest.trim_start();
