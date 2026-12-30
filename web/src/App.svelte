@@ -14071,9 +14071,9 @@
     if (item.param || item.boolean || isAux(item) || shadowedDefs[item.id]) return null
     return lineMapOf(item.latex, (letter) => complexNamed.includes(letter))
   }
-  /** 札を開いている行 */
+  /** 札を開いている行（開いた札のあるサンプルを足したときは、後から足した行） */
   const lineCard = $derived.by(() => {
-    const item = items.find((it) => it.lines?.open && it.visible)
+    const item = items.findLast((it) => it.lines?.open && it.visible)
     const map = item && lineMap(item)
     return item?.lines && map ? { item, map, lines: item.lines } : null
   })
@@ -16804,7 +16804,7 @@
   {#if ndOrigin}
     <OriginList told={ndOrigin.told} now={ndNow} movable={ndMove !== null} moved={ndBefore !== null} onGo={goOrigin} onBack={backOrigin} stages={originStages} place={placeOrigins} />
   {/if}
-  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth, ...(ndView?.second === depth ? { second: observedAxes(space, ndView.n, ndView.depth)[3] } : {}) })} onSecond={(second) => { if (second !== undefined) setMeasuring(false); changeNdView({ second, ...(second !== undefined ? { look: 'lens' as const } : {}) }) }} onStrength={(stage, v) => { setMeasuring(false); changeNdView(stage === 1 ? { strength: v } : { strength2: v }) }} onMix={changeDepthMix} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={ndSix && viewerW < NARROW_SIX} />
+  <NdMode {flat} view={ndView} {space} onDims={setViewDims} {measuring} onMeasure={(on) => setMeasuring(on)} onPeek={() => setMeasuring(!peeking, true)} onLook={(look) => { setMeasuring(false); changeNdView({ look }) }} onRange={(range) => changeNdView({ range })} lens={ndLens} half={ndHalf} onPlane={(p) => (ndPlane = p)} onDepth={(depth) => changeNdView({ depth, ...(ndView?.second === depth ? { second: observedAxes(space, ndView.n, ndView.depth)[3] } : {}) })} onSecond={(second) => { if (second !== undefined) setMeasuring(false); changeNdView({ second, ...(second !== undefined ? { look: 'lens' as const } : {}) }) }} onStrength={(stage, v) => { setMeasuring(false); changeNdView(stage === 1 ? { strength: v } : { strength2: v }) }} onMix={changeDepthMix} onEye={(eye) => changeNdView({ eye: Object.fromEntries(Object.entries(eye).filter(([, a]) => a !== 0)) })} onHome={() => { ndPlane = null; changeNdView({ turn: undefined, eye: undefined }) }} onTurn={setWorldTurn} onEqual={equalizeAxes} onMany={changeMany} onSliceAt={setSliceAt} onTour={() => (ndTourOpen = true)} onSix={() => (ndSix = true)} comparing={!!compare} onCompare={() => (compare = compare ? undefined : { v: 1, with: ndView && !measured && ndView.look === 'lens' ? 'look' : 'flat' })} covered={(ndSix || !!lineCard) && viewerW < NARROW_SIX} />
   {#if ndTourOpen && ndView && !isMany(ndView) && !flat}
     <NdTour view={ndView} {space} distance={ndLens?.distance ?? 0} second={ndLens?.second} ranges={ndView.range === 'screen' ? undefined : ndRanges} points={ndSamples} onView={(change) => ('turn' in change ? changeNdView(change) : ndView && (ndView = { ...ndView, ...change }))} onMoving={(on) => { ndTouring = on; if (on) viewer?.setBusy(true); else refine() }} onClose={() => (ndTourOpen = false)} />
   {/if}

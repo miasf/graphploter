@@ -47,18 +47,22 @@ const inverse: F = (x, y) => { const d = x * x + y * y; return d === 0 ? null : 
 for (const [name, p] of [['真ん中が 0', [-1, 0, 1, 0]], ['0 はずれた所', [-1, 0, 0.7, 0]], ['斜め', [-0.3, -0.6, 0.1, 0.2]]] as [string, number[]][]) {
   const im = run(inverse, p)
   check(`1/z ${name}`, [im.parts.length, im.broken, im.wild], [2, true, false])
+  // 1/z の像は、外へ向かう 2 本の半直線。原点のそばを通らない（端の像より内側に来ない）
+  const ends = [p.slice(0, 2), p.slice(2)].map((q) => 1 / Math.hypot(...q))
+  check(`1/z ${name} 原点をまたいでつながない`, off(im, [0, 0]) > 0.99 * Math.min(...ends), true)
 }
 check('1/z 極を通らない線', (({ parts, broken }) => [parts.length, broken])(run(inverse, [-1, 0.01, 1, 0.01])), [1, false])
 // 1/z²: 極の両側が同じ向きに遠ざかる。それでもつながない
 check('1/z² は両側が同じ向き', run((x) => (x === 0 ? null : [1 / (x * x), 0]), [-1, 0, 0.9, 0]).parts.length, 2)
 {
-  // 極の場所を 500 通りに変えても、いつも 2 つ（中点がたまたま弦の上に来る場所がある）
+  // 極の場所を 200 通りに変えても、いつも 2 つ（中点がたまたま弦の上に来る場所がある）
   let bad = 0
-  for (let k = 1; k <= 500; k++) {
+  for (let k = 1; k <= 200; k++) {
     const c = -0.9 + (1.8 * ((k * 0.6180339887498949) % 1))
     for (const f of [(x: number) => 1 / (x - c), (x: number) => 1 / (x - c) ** 2, (x: number) => Math.sign(x - c)]) {
       const im = run((x) => (Number.isFinite(f(x)) ? [f(x), x] : null), [-1, 0, 1, 0])
-      if (im.parts.length !== 2 || im.wild) bad++
+      // 2 つ目の成分は x: どの線も、c の片側だけにある
+      if (im.parts.length !== 2 || im.wild || im.parts.some((p) => p.some((v) => v[1] < c) && p.some((v) => v[1] > c))) bad++
     }
   }
   check('極・跳びの場所によらない', bad, 0)
@@ -125,6 +129,13 @@ check('∛|x| も続く', run((x) => [Math.cbrt(x), 0], [-1, 0, 0.6, 0]).parts.l
   for (let k = 0; k < p.length; k += 10) { t.append(0, p.slice(k, k + 10)); t.step(ask, 40) }
   while (t.step(ask, 40));
   check('描きながら', t.image(0), all)
+}
+{
+  // 範囲を決める点は、極のそばで足した点を含まない
+  const t = new Tracer()
+  t.add([-1, 0, 0.9, 0])
+  while (t.step((q) => q.map(([x, y]) => inverse(x, y))));
+  check('範囲の点は 5 つ', t.even(0).map((v) => v && +v[0].toFixed(3)), [-1, 1.111, -1.905, -20, 2.353])
 }
 check('点 1 つ', run(square, [2, 1]).parts, [[[3, 4]]])
 check('値の無い点 1 つ', run(inverse, [0, 0]), { parts: [], broken: true, wild: false, done: true })

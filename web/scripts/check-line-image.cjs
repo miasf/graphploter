@@ -21,6 +21,7 @@ const run = async (name, f) => { if (only && only !== name) return; try { await 
 async function fresh(browser, width, height) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(width < 500 ? { hasTouch: true, isMobile: true } : {}) })
   const page = await context.newPage()
+  page.setDefaultTimeout(8000)
   page.errors = []
   page.on('pageerror', (e) => page.errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text().slice(0, 300)))
@@ -94,6 +95,11 @@ async function draw(page, points, steps = 12) {
   }
   await page.waitForTimeout(500)
 }
+/** 計算エンジンの準備ができて、像が出るまで（説明に最後の点の値が出る） */
+const counted = async (page) => {
+  await page.waitForFunction(() => document.querySelector('.line-card .said')?.textContent.includes('↦'), null, { timeout: 40000 })
+  await page.waitForTimeout(800)
+}
 const cardButton = (page, name) => page.locator('.line-card').getByRole('button', { name, exact: true })
 const strokesOf = (page) => page.evaluate(() => {
   for (const k of Object.keys(localStorage)) {
@@ -114,7 +120,7 @@ async function openCard(page, k) {
   const link = page.locator('.lines-open')
   for (const tab of await page.locator('[role="tab"]').all()) {
     if (await link.count()) break
-    if (await tab.isVisible()) await tab.click()
+    if ((await tab.isVisible()) && (await tab.isEnabled())) await tab.click()
     await page.waitForTimeout(200)
   }
   const before = await boxes(page, '.lines-open')
@@ -135,6 +141,11 @@ async function lines(browser, width, height, name) {
   await openCard(page, 1)
   const card = (await boxes(page, '.line-card'))[0].split(',').map(Number)
   check(`${name} 札が画面に収まる`, card[0] >= 0 && card[1] >= 0 && card[0] + card[2] <= width && card[1] + card[3] <= height, card)
+  const covered = await page.evaluate(() => [...document.querySelectorAll('.line-card button, .line-card canvas')].filter((e) => {
+    const r = e.getBoundingClientRect()
+    return ![[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.9, 0.85]].every(([a, b]) => e.contains(document.elementFromPoint(r.x + r.width * a, r.y + r.height * b)))
+  }).map((e) => e.getAttribute('aria-label') ?? e.textContent))
+  check(`${name} 札のボタンと図が、ほかの欄に隠れない`, covered.length === 0, covered)
   check(`${name} 図は定義域と 2 つの成分`, (await page.locator('.line-card canvas').count()) === 3, null)
   const parts = '.line-card canvas, .line-card button, .line-card p'
   const [b0, r0] = [await boxes(page, parts), await rowTops(page)]
@@ -182,10 +193,7 @@ async function lines(browser, width, height, name) {
   await page.waitForTimeout(900)
   await cardButton(page, '描く').click()
 
-  // 0 を通る線: a/z の像は切れ、説明が出る
   await draw(page, [[0.3, 0.3], [0.7, 0.7]])
-  const said = await page.locator('.line-card .note').textContent()
-  check(`${name} 0 を通ると、切った所があると言う`, said.includes('切っています'), said)
 
   // 表示範囲を動かしても、線の座標は同じ
   await page.waitForTimeout(1500)
@@ -199,10 +207,17 @@ async function lines(browser, width, height, name) {
   await page.reload()
   await page.waitForFunction(() => !!window.__viewer, null, { timeout: 60000 })
   await page.waitForTimeout(3000)
+  await counted(page)
   check(`${name} 開き直しても、札と線がある`, (await page.locator('.line-card').count()) === 1 && (await inked(page, BLUE)).every((n) => n > 5), await inked(page, BLUE).catch(() => null))
   await cardButton(page, '全部消す').click()
   await page.waitForTimeout(500)
   check(`${name} 全部消す`, (await inked(page, BLUE)).every((n) => n < 5), await inked(page, BLUE))
+  // サンプルの青い線分は、0 をちょうど通る: c/z の像は切れ、説明が出る
+  await sample(page, '定義域の曲線の像（ℂ から ℂ² への写像')
+  await counted(page)
+  const said = await page.locator('.line-card .note').textContent()
+  check(`${name} 0 を通ると、切った所があると言う`, said.includes('切っています'), said)
+  await shot(page, `${name}-sample`)
   check(`${name} console の誤り 0`, page.errors.length === 0, page.errors)
   await page.context().close()
 }
@@ -228,7 +243,8 @@ async function depth(browser, width, height, name) {
   // 円の像の半径（原点からの最大の距離）を、頂点から。half = 2 なので 1/D = 0.8·0.4/2 = 0.16
   const radii = async () => {
     const all = await vertices(page)
-    const of = (c) => Math.max(...all.filter((o) => o[0] === c && o[2] > 20).map((o) => o[1]))
+    // 点の玉などの、半径がちょうど 1 の部品は、曲線の半径が 1 でないときは数えない
+    const of = (c) => all.filter((o) => o[0] === c && o[2] > 20).map((o) => o[1]).find((v) => v !== 1) ?? 1
     return [of(RED), of(BLUE)]
   }
   const want = (deg) => { const a = (deg * Math.PI) / 180; return [1 / (1 - 0.16 * Math.cos(a)), 1 / (1 - 0.16 * Math.sin(a))] }

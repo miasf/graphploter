@@ -3670,6 +3670,9 @@
         {#if onAsRange}
           <button class="add-slider" title="この式の内側を、すべての式の表示範囲にする（設定の「表示範囲」で直方体に戻せます）" onclick={onAsRange}>この中だけを表示</button>
         {/if}
+          {#if onLines}
+            <button type="button" class="link lines-open" aria-pressed={linesOpen} title="定義域に線を描くと、写した先の線を成分ごとの図に出す" onclick={onLines}>定義域に線を描いて像を見る札を{linesOpen ? '閉じる' : '開く'}</button>
+          {/if}
           <!-- 分野ごとの見方のうち、入れると行の種類が変わって下の項目が出入りするもの（べき級数の収束円。文書 33 の TS4） -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} top />
           <!-- 出す場所（小窓・本体。文書 18 の D2・文書 25 の FV14a）: 本体が 3D 表示だと、選ぶと曲面 ⇄ 2D の曲線で下の項目が入れ替わるので、
@@ -4805,9 +4808,6 @@
               x, y, z の虚部を Im x, Im y, Im z という座標にしています。表示する座標に実部と虚部を混ぜて選ぶと、
               実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
             </p>
-          {/if}
-          {#if onLines}
-            <button type="button" class="link lines-open" aria-pressed={linesOpen} title="定義域に線を描くと、写した先の線を成分ごとの図に出す" onclick={onLines}>定義域に線を描いて像を見る札を{linesOpen ? '閉じる' : '開く'}</button>
           {/if}
           {#if hiddenView && onShadow}
             <button type="button" class="link shadow-open" aria-pressed={shadowOpen} onclick={onShadow}>座標の一覧と、射影・断面の小窓を{shadowOpen ? '閉じる' : '開く'}</button>

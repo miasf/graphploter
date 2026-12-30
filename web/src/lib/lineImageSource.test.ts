@@ -78,6 +78,8 @@ else {
     return t.image(0).parts
   }
   check('0 を通る線: 1/z で分かれる', parts(C2[0], [-1, -0.5, 1, 0.5]).length, 2)
+  // サンプルの線分: 1/z の実部の符号は、1 本の中で変わらない
+  check('極の両側をつながない', parts(C2[0], [-1.5, -0.75, 1, 0.5]).map((l) => new Set(l.map((v) => Math.sign(v[2]))).size), [1, 1])
   check('0 を通らない線', parts(C2[0], [-1, 0.5, 1, 0.5]).length, 1)
   check('主値の log', [parts(R`f(z)=(z,\ln z)`, [-1, 0.5, -1, -0.4]).length, parts(R`f(z)=(z,\ln z)`, [1, 0.5, 1, -0.4]).length], [2, 1])
   check('√z の枝分かれの点', parts(R`f(z)=\sqrt z`, [-1, 0, 0.6, 0]).length, 1)

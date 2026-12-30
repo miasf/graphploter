@@ -32,12 +32,14 @@
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
   const barH = coarse ? 44 : 28
   const GAP = 8
+  /** 上に空ける高さ（右上の［視点］［3D］の欄に重ならないように） */
+  const TOP = 52
   const cardW = $derived(Math.min(width - 16, 640))
   /** 図に使える幅・高さ（題とボタンの列・説明 2 行の分を除く） */
-  const room = $derived([cardW - 18, height - 16 - 2 * (barH + 6) - 44 - 12] as const)
+  const room = $derived([cardW - 18, height - 16 - TOP - 2 * (barH + 6) - 44 - 12] as const)
   const beside = $derived(Math.min((room[0] - GAP) / 2, room[1]))
   const stacked = $derived(Math.min(room[0], (room[1] - GAP) / 2))
-  const tall = $derived(stacked > beside)
+  const tall = $derived(Math.min(300, stacked) > Math.min(300, beside))
   const side = $derived(Math.floor(Math.max(110, Math.min(300, Math.max(beside, stacked)))))
   /** 像の図の並べ方。全部で、定義域の図と同じ大きさ */
   const count = $derived(map.frames.length)
@@ -203,8 +205,8 @@
       const k = shown?.tracks.get(s.key)
       return k === undefined ? [] : [{ color: s.color, k, image: shown!.tracer.image(k) }]
     })
-    const known = images.flatMap((s) => s.image.parts.flat())
-    // 描いている間に範囲が行き来しないように、範囲は、描いた点の値だけから決める
+    // 範囲は、線の上に等しく並ぶ点の値から決める（極のそばで細かくした点に引かれない）
+    const known = images.flatMap((s) => shown!.tracer.even(s.k))
     windows = map.frames.map((_, f) => imageWindow(known, 2 * f, cell[1] / cell[0]))
     map.frames.forEach((f, i) => {
       const el = imageEls[i]
@@ -313,16 +315,16 @@
   const said = $derived(
     problem ? `この式の値を計算できません: ${problem}`
     : lines.strokes.length === 0 && !probe ? `左の図（${map.domain}）に線を描くと、その像を同じ色で表示します`.replace('左', tall ? '上' : '左')
-    : probe ? valueText(map, probe.p, probe.v) : '',
+    : probe ? valueText(map, probe.p, probe.v) : '計算中',
   )
   const note = $derived(
     told.wild ? '値が細かく振動して描ききれない所は、像の線を切っています'
-    : told.broken ? '値の無い点・値が跳ぶ点・値が図のずっと外へ出る所で、像の線を切っています'
+    : told.broken ? '値の無い点・跳びのある点で、像の線を切っています'
     : '',
   )
 </script>
 
-<div class="line-card" style:width="{cardW}px" style:max-height="{height - 16}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の定義域に描いた線の像">
+<div class="line-card" style:width="{cardW}px" style:max-height="{height - 16 - TOP}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の定義域に描いた線の像">
   <div class="bar">
     <span class="which">式 {index}</span>
     <span class="head">定義域に描いた線の像</span>

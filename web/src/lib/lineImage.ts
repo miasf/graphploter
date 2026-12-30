@@ -205,8 +205,9 @@ export class Tracer {
       let hole = -1
       nodes.forEach((n, j) => {
         // 並んだ切れ目の中の点は、線にしない
-        if (n.t < hole || (leg.cuts.has(n.t) && ended.has(n.t))) return
-        hole = leg.cuts.get(n.t) ?? hole
+        const inside = n.t < hole || (leg.cuts.has(n.t) && ended.has(n.t))
+        hole = Math.max(hole, leg.cuts.get(n.t) ?? hole)
+        if (inside) return
         if (!n.v) {
           out.broken = true
           return flush()
@@ -222,6 +223,12 @@ export class Tracer {
     flush()
     if (out.done) t.made = out
     return out
+  }
+
+  /** 線 k の上の、等しい割合で選んだ点（描いた点と、その間の 4 等分の点）の値。図の範囲を決めるため（極のそばに足した中点は入れない） */
+  even(k: number): Values {
+    const t = this.tracks[k]
+    return [...t.ends.filter(Boolean).map((n) => n.v), ...t.legs.flatMap((l) => (l ? l.nodes.slice(1, 4).map((n) => n.v) : []))]
   }
 
   /** 線 k の、描いた最後の点の値（まだなら undefined、値が無ければ null） */
