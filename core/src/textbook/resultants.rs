@@ -132,7 +132,7 @@ fn discriminant_call(tail: &str) -> Option<(Vec<String>, Option<String>, usize)>
 }
 
 /// 1 変数の関数の行 $f(t)=\dots$ の、引数と右辺
-fn function(name: &str, sheet: &Sheet) -> Option<(String, String)> {
+pub(super) fn function(name: &str, sheet: &Sheet) -> Option<(String, String)> {
     sheet.lines.iter().find_map(|l| {
         let (head, right) = l.split_once('=')?;
         let (f, arg) = head.trim().split_once('(')?;

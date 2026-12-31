@@ -95,3 +95,17 @@ fn eigenvectors_without_a_written_space() {
     holds(&[a, "@forall(v∈ℝ∖⦃0⦄) Av≠0"]);
     fails(&["A=⟦1,2;2,4⟧", "@forall(v∈ℝ∖⦃0⦄) Av≠0"]);
 }
+
+/// 多項式の最大公約・最小公倍。整数の gcd はそのまま
+#[test]
+fn greatest_common_divisors_of_polynomials() {
+    holds(&["gcd(x^(2)-1,x^(3)-1)=x-1"]);
+    fails(&["gcd(x^(2)-1,x^(3)-1)=x+1"]);
+    holds(&["lcm(x-1,x^(2)-1)=x^(2)-1"]);
+    fails(&["lcm(x-1,x^(2)-1)=x^(3)-1"]);
+    let p = "p(x)=x^(3)-3x+2";
+    holds(&[p, "gcd(p(x),p'(x))=x-1"]);
+    fails(&[p, "gcd(p(x),p'(x))=x+2"]);
+    holds(&["gcd(12,18)=6"]);
+    fails(&["@forall(n∈ℤ) gcd(n,n+2)=1"]);
+}

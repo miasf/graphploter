@@ -1762,6 +1762,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 行列の核・像を動く $\forall v\in\ker A\ Av=0$・$\exists v\in\ker(A-2I)\ v\ne0$・$\forall y\in\operatorname{im}A\ y\cdot u=0$ は、$\mathbb R^n$ のベクトルを動く文に。宣言した写像 $T:\mathbb R^2\to\mathbb R^2$ の核・像も同じ（`kernel_ranges.rs`）
   - **文字の入った集合の長さ・面積** $\forall a>0\ \mu([0,a])=a$・$\forall a,b>0\ \mu([0,a]\times[0,b])=ab$・$\lim_n\mu([0,\frac1n])=0$ と、
     平行移動・拡大 $\forall t\in\mathbb R\ \mu(A+t)=\mu(A)$・$\forall c>0\ \mu(cA)=c\mu(A)$（`letter_measures.rs`。$\mu$ を決めた行があれば、その測度のまま）
+  - 座標を式で決めた行 $x=r\cos\theta,\ y=r\sin\theta$ の下の $\frac{\partial(x,y)}{\partial(r,\theta)}=r$・$\frac{\partial x}{\partial r}$ と、記号で書いたフーリエ変換
+    $\mathcal F[f](\xi)$（$e^{-2\pi ix\xi}$。$\omega$・$k$ なら $e^{-i\omega x}$。使った約束は注に出る）・$\mathcal F^{-1}[g](x)$（`coordinate_rows.rs`）
+  - 多項式の $\gcd(x^2-1,x^3-1)=x-1$・$\operatorname{lcm}$（最高次の係数は 1。`polynomial_gcd.rs`）
   - 曲面の行が 1 本だけなら、$EG-F^2=\dots$・$\frac{LN-M^2}{EG-F^2}$ の $E,F,G$・$L,M,N$ を、その曲面の第一・第二基本量と読む（行で決めた名前が優先）
   - 第 2 種スターリング数は $\left\{{n\atop k}\right\}$・`{n\brace k}`・`Bmatrix` のどれでも（`web/src/lib/stirlingBraces.ts`）
 - **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 485 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）
